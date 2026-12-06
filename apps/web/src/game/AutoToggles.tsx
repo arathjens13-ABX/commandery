@@ -1,6 +1,56 @@
 // Engine automation toggles (stored inside StopSettings so they are sent with setStops).
 import type { StopSettings } from '@commandery/shared';
+import { useState } from 'react';
 import { useSettings } from '../lib/settings';
+
+/** Add a card name to one of the stop lists (deduplicated, case-insensitive, max 50). */
+export function addStopName(stops: StopSettings, key: 'autoYield' | 'watchFor', name: string): StopSettings {
+  const n = name.trim();
+  const cur = stops[key] ?? [];
+  if (!n || cur.some((x) => x.toLowerCase() === n.toLowerCase())) return stops;
+  return { ...stops, [key]: [...cur, n].slice(-50) };
+}
+
+function NameList({ k, label, hint }: { k: 'autoYield' | 'watchFor'; label: string; hint: string }) {
+  const stops = useSettings((s) => s.stops);
+  const set = useSettings((s) => s.set);
+  const [txt, setTxt] = useState('');
+  const list = stops[k] ?? [];
+  const add = () => {
+    set({ stops: addStopName(stops, k, txt) });
+    setTxt('');
+  };
+  return (
+    <div className="col gap name-list">
+      <span className="small" title={hint}>
+        {label}
+      </span>
+      <div className="row gap wrap">
+        {list.map((n) => (
+          <span key={n} className="chip chip-x">
+            {n}
+            <button type="button" className="chip-del" aria-label={`Remove ${n}`} onClick={() => set({ stops: { ...stops, [k]: list.filter((x) => x !== n) } })}>
+              ×
+            </button>
+          </span>
+        ))}
+        {!list.length && <span className="muted small">none</span>}
+      </div>
+      <form
+        className="row gap"
+        onSubmit={(e) => {
+          e.preventDefault();
+          add();
+        }}
+      >
+        <input className="input input-sm grow" placeholder="Card name" value={txt} onChange={(e) => setTxt(e.target.value)} aria-label={label} />
+        <button className="btn btn-sm" type="submit" disabled={!txt.trim()}>
+          Add
+        </button>
+      </form>
+    </div>
+  );
+}
 
 type PayMode = NonNullable<StopSettings['autoPay']>;
 
@@ -27,6 +77,8 @@ export function AutoToggles() {
           <option value="never">never (I tap my lands)</option>
         </select>
       </label>
+      <NameList k="watchFor" label="Stop me when an opponent casts:" hint="You get priority while one of these is on top of the stack, even if you would auto-pass or have passed until end of turn." />
+      <NameList k="autoYield" label="Never stop for triggers from:" hint="Triggered abilities from these cards resolve without asking you (you still see them in the log)." />
     </div>
   );
 }

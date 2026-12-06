@@ -77,11 +77,21 @@ export function autoPassEnabled(g: G, pid: PlayerId): boolean {
   return g.player(pid).stops.autoPassNoActions !== false && !manualToolsRelevant(g, pid);
 }
 
+const nameIn = (list: readonly string[] | undefined, name: string) => !!list?.length && list.some((n) => n.toLowerCase() === name.toLowerCase());
+
+/** An opponent's spell on top of the stack is on `pid`'s watch list: they get priority even when they would auto-pass or yield. */
+export function watchHit(g: G, pid: PlayerId): boolean {
+  const top = g.s.stack[g.s.stack.length - 1];
+  return !!top && top.kind === 'spell' && top.controller !== pid && nameIn(g.player(pid).stops.watchFor, top.sourceName);
+}
+
 /** Should `pid` be considered for a priority decision right now (yields, stack, stops)? Auto-pass for "nothing to do" is applied by the caller. */
-function wantsPriority(g: G, pid: PlayerId): boolean {
+export function wantsPriority(g: G, pid: PlayerId): boolean {
   const s = g.s;
   const p = g.player(pid);
   const top: StackItem | undefined = s.stack[s.stack.length - 1];
+  // auto-yield to triggers from named sources
+  if (top && top.kind === 'triggered' && nameIn(p.stops.autoYield, top.sourceName)) return false;
   // yields
   const y = p.yieldUntil;
   if (y) {
@@ -120,14 +130,15 @@ export function* priorityRound(g: G): Gen<void> {
     }
     const alive = g.alivePlayers().length;
     let acts: ActionAux[] | null = null;
-    if (!wantsPriority(g, pid)) {
+    const watched = watchHit(g, pid);
+    if (!watched && !wantsPriority(g, pid)) {
       passes++;
-    } else if (autoPassEnabled(g, pid) && !hasRealAction((acts = legalActions(g, pid)))) {
+    } else if (!watched && autoPassEnabled(g, pid) && !hasRealAction((acts = legalActions(g, pid)))) {
       passes++; // smart auto-pass: no spell, ability or special action available, so passing is the only possible answer
     } else {
       acts ??= legalActions(g, pid);
       const resp = yield {
-        kind: 'priority', player: pid, prompt: s2.stack.length ? 'You have priority (stack is not empty)' : 'You have priority',
+        kind: 'priority', player: pid, prompt: watched ? `${s2.stack[s2.stack.length - 1]!.sourceName} was cast (on your watch list)` : s2.stack.length ? 'You have priority (stack is not empty)' : 'You have priority',
         actions: acts.map((a) => a.action), manualAllowed: true, aux: acts,
       } as never;
       if (g.finished()) return;

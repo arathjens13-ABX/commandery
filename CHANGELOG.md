@@ -6,6 +6,13 @@ The shared progress doc mirrors this file: https://claude.ai/artifact/WZYRAqupeA
 ## [Unreleased]
 _Next: owner go-live on a host (see docs/DEPLOY.md), then the next improvement loop._
 
+### Features, round 9: priority control
+- **Watch list** ("Stop me when an opponent casts"): name cards you always want to see coming (Cyclonic Rift, a wincon). When an opponent casts one you get priority while it's on top of the stack, even with smart auto-pass on or after "pass until end of turn"; the prompt says "Cyclonic Rift was cast (on your watch list)". Add from Settings or the in-game Menu, or with "Watch this card" on an opponent's spell on the stack.
+- **Auto-yield** ("Never stop for triggers from"): triggers from these sources resolve without asking you. Add from Settings/Menu or with "Always yield" on a trigger on the stack.
+- **Auto-pay preview**: the pay-mana panel says which sources Auto pay will tap ("Forest, Island") and marks them on the table with "auto G" tags until you start picking sources yourself. The engine sends the solver's plan as `autoPlan`.
+- My play area packs tighter: lands share a row with artifacts, enchantments and planeswalkers, and empty zones are shorter, so lands stay on screen while the stack is up.
+- Engine: `StopSettings.watchFor` / `autoYield` (validated, max 50 names each, recorded through setStops).
+
 ### Features, round 8: game trackers
 - **Storm count** on the turn bar as soon as anyone casts a spell this turn.
 - **This turn** badge on each mat: spells cast, lands played, cards drawn, life gained and lost (engine now sends `turnStats` per player).

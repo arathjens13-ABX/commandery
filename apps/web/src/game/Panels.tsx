@@ -12,6 +12,7 @@ import { classifyLog, filterLog, friendlyLog, groupLogByTurn, type LogFilter } f
 import { useSettings } from '../lib/settings';
 import type { ChatLine } from '../net/stores';
 import { useStackHover } from './StackFx';
+import { addStopName } from './AutoToggles';
 
 export function useNow(ms = 500): number {
   const [now, setNow] = useState(() => Date.now());
@@ -120,6 +121,16 @@ export function StackPanel({ view }: { view: GameView }) {
                     </span>
                   ))}
                   {it.targets.length > 0 && <span className="muted">→ {it.targets.map((t) => refName(view, t)).join(', ')}</span>}
+                  {view.you && it.kind === 'triggered' && (
+                    <button type="button" className="stack-tool" title={`Don't stop for ${it.name} triggers again this session (undo in Settings)`} onClick={(e) => { e.stopPropagation(); const st = useSettings.getState(); st.set({ stops: addStopName(st.stops, 'autoYield', it.name) }); }}>
+                      Always yield
+                    </button>
+                  )}
+                  {view.you && it.kind === 'spell' && it.controller !== view.you && (
+                    <button type="button" className="stack-tool" title={`Always stop when an opponent casts ${it.name}`} onClick={(e) => { e.stopPropagation(); const st = useSettings.getState(); st.set({ stops: addStopName(st.stops, 'watchFor', it.name) }); }}>
+                      Watch this card
+                    </button>
+                  )}
                 </div>
               </li>
             );

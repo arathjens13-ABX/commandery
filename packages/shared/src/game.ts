@@ -344,6 +344,8 @@ export type Decision = { id: number; player: PlayerId; prompt: string; sourceId?
       /** Phyrexian symbols in the cost that may be paid with 2 life each. */
       phyrexian: number;
       canAutoPay: boolean;
+      /** What auto-pay would tap (when it can pay), so the client can preview it. */
+      autoPlan?: { id: ObjectId; ability: number; option: number }[];
       cancellable: boolean;
     }
   | {
@@ -456,6 +458,16 @@ export interface StopSettings {
    * 'turnDraw' and a single 'draw' option) instead of drawing for you. Purely a feel setting: the rules draw is the same.
    */
   manualDraw?: boolean;
+  /**
+   * Auto-yield (default none): names of cards whose triggered abilities you never want to stop for. While the top of the
+   * stack is a trigger from a source with one of these names, you are not offered priority. Case-insensitive, max 50.
+   */
+  autoYield?: string[];
+  /**
+   * Watch list (default none): names of cards you always want to see coming. When an opponent casts one, you get
+   * priority while it is on top of the stack even if you would auto-pass or have yielded. Case-insensitive, max 50.
+   */
+  watchFor?: string[];
 }
 /**
  * Default stops: your own two main phases, and the end step of opponents' turns. Upkeep / beginning of combat / your end step are
