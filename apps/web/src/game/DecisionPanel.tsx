@@ -16,6 +16,7 @@ import type { Interaction } from './interaction';
 import { mapKey, type KeyIntent } from './keymap';
 import { filterOptions, filterSortCards, groupByType, manaValue, prioritize, typeCounts, type CardSort, type PickCard } from './pickers';
 import { describePerm, labelDuplicates } from './stack';
+import { passOutcome } from './turnCues';
 
 type Respond = (r: DecisionResponse) => void;
 
@@ -102,7 +103,7 @@ export function DecisionPanel({ view, ix, respond }: { view: GameView; ix: Inter
     return (
       <div className="decision decision-wait">
         <span className="spinner" /> <span>{p.mine ? 'Working...' : p.prompt}</span>
-        {!p.mine && <span className="muted small">&nbsp;({playerName(view, p.player)})</span>}
+        {!p.mine && !p.prompt.includes(playerName(view, p.player)) && <span className="muted small">&nbsp;({playerName(view, p.player)})</span>}
       </div>
     );
   }
@@ -215,6 +216,11 @@ function PriorityPanel({ d, title, ix, respond }: { d: DecisionOf<'priority'>; t
       />
       <div className="row gap wrap">
         {pa.plain && <ActionButton key={pa.plain.id} a={pa.plain} onGo={() => go(pa.plain!)} keyHint={keyHint(pa.plain)} hero />}
+        {pa.plain && (
+          <span className="pass-outcome muted small" data-peek="">
+            If everyone passes: <strong>{passOutcome(g.view)}</strong>
+          </span>
+        )}
         {free.filter((a) => a !== pa.plain).map((a) => (
           <ActionButton key={a.id} a={a} onGo={() => go(a)} keyHint={keyHint(a)} />
         ))}

@@ -13,6 +13,7 @@ import { attackedByText } from './combat';
 import { useGame } from './ctx';
 import { STEP_LABELS, STEP_ORDER, playerName } from './helpers';
 import { CmdSlot, CommanderDamage } from './PlayerBoard';
+import { pendingVerb } from './turnCues';
 
 const MANA_KEYS = ['W', 'U', 'B', 'R', 'G', 'C'] as const;
 const STARTING_LIFE = 40;
@@ -35,10 +36,16 @@ export function PhaseBar({ view }: { view: GameView }) {
     <div className="wt-phase" aria-label="Turn tracker">
       <div className="wt-turn">
         <span className="wt-turn-n">{mulligan ? 'MULLIGANS' : `TURN ${view.turn}`}</span>
-        <span className="wt-turn-who">
-          {mulligan ? 'Choose your opening hand' : myTurn ? 'Your turn' : `${pv?.name ?? view.activePlayer}'s turn`}
-          {view.status !== 'finished' && (pend?.mine ? <span className="wt-yours"> · your move</span> : waitOn ? <span className="muted"> · waiting for {waitOn.name}</span> : null)}
-        </span>
+        <span className={cx('wt-turn-who', myTurn && !mulligan && 'wt-turn-mine')}>{mulligan ? 'Choose your opening hand' : myTurn ? 'Your turn' : `${pv?.name ?? view.activePlayer}'s turn`}</span>
+        {view.status !== 'finished' &&
+          (pend?.mine && view.you ? (
+            <span className="wt-move wt-move-mine">Your move</span>
+          ) : waitOn ? (
+            <span className="wt-move">
+              <span className="wt-dots" aria-hidden />
+              Waiting for {waitOn.name}
+            </span>
+          ) : null)}
       </div>
       {!mulligan && (
         <ol className="wt-steps">
@@ -114,6 +121,7 @@ export function Mat({ p, me = false }: { p: PlayerView; me?: boolean }) {
   const isYou = g.you === p.id;
   const isActive = v.activePlayer === p.id;
   const hasPriority = v.priorityPlayer === p.id;
+  const thinking = !isYou && v.status !== 'finished' && v.pending && !v.pending.mine && v.pending.player === p.id ? (v.pending.kind === 'priority' && hasPriority && !isActive ? 'has priority' : pendingVerb(v.pending.kind)) : null;
   const hl = g.playerHl[p.id];
   const clk = g.clockFor(p.id);
   const maxCmd = Math.max(0, ...Object.values(p.commanderDamageTaken));
@@ -169,7 +177,14 @@ export function Mat({ p, me = false }: { p: PlayerView; me?: boolean }) {
   const badges = (
     <>
       {isActive && <span className="wt-badge wt-badge-turn">Turn</span>}
-      {hasPriority && !isActive && <span className="wt-badge wt-badge-prio">Priority</span>}
+      {thinking ? (
+        <span className="wt-badge wt-badge-think" title={v.pending && !v.pending.mine ? v.pending.prompt : undefined}>
+          <span className="wt-dots" aria-hidden />
+          {thinking}
+        </span>
+      ) : (
+        hasPriority && !isActive && <span className="wt-badge wt-badge-prio">Priority</span>
+      )}
       {p.isMonarch && <span className="wt-badge wt-badge-gold">Monarch</span>}
       {p.hasInitiative && <span className="wt-badge wt-badge-gold">Initiative</span>}
       {out && <span className="wt-badge wt-badge-bad">{statusText}</span>}
@@ -216,7 +231,7 @@ export function Mat({ p, me = false }: { p: PlayerView; me?: boolean }) {
 
   return (
     <section
-      className={cx('wt-mat', me ? 'wt-mat-me' : 'wt-mat-opp', 'seat', me ? 'pos-me' : 'pos-opp', isYou && 'seat-you', isActive && 'wt-mat-active', hasPriority && 'wt-mat-prio', out && 'seat-out', hl && 'hl-' + hl, atkd && 'wt-mat-attacked')}
+      className={cx('wt-mat', me ? 'wt-mat-me' : 'wt-mat-opp', 'seat', me ? 'pos-me' : 'pos-opp', isYou && 'seat-you', isActive && 'wt-mat-active', hasPriority && 'wt-mat-prio', thinking && 'wt-mat-thinking', out && 'seat-out', hl && 'hl-' + hl, atkd && 'wt-mat-attacked')}
       data-player={p.id}
       {...trig}
     >

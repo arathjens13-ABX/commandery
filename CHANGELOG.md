@@ -6,6 +6,14 @@ The shared progress doc mirrors this file: https://claude.ai/artifact/WZYRAqupeA
 ## [Unreleased]
 _Next: owner go-live on a host (see docs/DEPLOY.md), then the next improvement loop._
 
+### Gameplay UX, step 1: whose move is it? (`docs/reviews/gameplay-ux/`)
+- Turn banner when the turn changes hands: large "Your turn" for you, a smaller one for opponents (Settings: every turn / only my turns / off).
+- While the game waits on you, your mat and the decision panel glow and the panel carries a "Your move" tag. The phase bar shows a "Your turn" pill and "Your move" or "Waiting for <name>".
+- The opponent the game is waiting on gets a "thinking / choosing targets / declaring blockers..." badge and a pulsing portrait.
+- Under the Pass button: what happens if everyone passes ("Arc Lightning resolves", "go to combat", "Bot 2's turn starts").
+- Background tab title changes to "● Your move" / "● Your turn". Optional chime (Settings, or the in-game Menu) when your turn starts or the game needs you while the tab is hidden; the old disabled Sound setting is gone.
+- All motion is off under `prefers-reduced-motion`. Dev harness: `/dev/fixtures?f=priority&wait=1` shows the waiting state.
+
 ## [0.4.0] — 2026-12-06 — improvement loop, round 3 (release QA, deploy-ready hosting)
 Review: `docs/reviews/round-3-qa.md` (verdict "conditionally ready"; its blockers are fixed below).
 Measured: 439 tests passing; 40-game soak 0 exceptions, 0 invariant failures, 0 replay mismatches, 0 cancel-probe mismatches.

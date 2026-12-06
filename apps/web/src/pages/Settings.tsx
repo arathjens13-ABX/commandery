@@ -81,10 +81,19 @@ export function SettingsPage() {
       </section>
 
       <section className="panel">
-        <h2>Sound</h2>
+        <h2>Turn alerts</h2>
         <label className="row gap">
-          <input type="checkbox" checked={false} disabled /> Sound effects (not available in v1; always off)
+          Turn banner
+          <select className="input input-sm" value={s.turnBanner} onChange={(e) => s.set({ turnBanner: e.target.value as 'all' | 'mine' | 'off' })} aria-label="Turn banner">
+            <option value="all">every turn</option>
+            <option value="mine">only my turns</option>
+            <option value="off">off</option>
+          </select>
         </label>
+        <label className="row gap">
+          <input type="checkbox" checked={s.sound} onChange={(e) => s.set({ sound: e.target.checked })} /> Play a chime when my turn starts, and when the game needs me while this tab is in the background
+        </label>
+        <p className="muted small">While the game is waiting on you and the tab is in the background, its title changes to "Your move".</p>
       </section>
     </div>
   );

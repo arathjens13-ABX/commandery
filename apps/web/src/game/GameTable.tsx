@@ -24,6 +24,7 @@ import { HandFan, ManaOrbs, Mat, PhaseBar, SideRail, commanderThemeVars, type Dr
 import { useSettings } from '../lib/settings';
 import { swipeDir } from './keymap';
 import { GameOver } from './GameOver';
+import { TurnHerald, useTurnAlerts } from './turnCues';
 
 export interface GameTableProps {
   view: GameView;
@@ -184,6 +185,7 @@ export function GameTable(props: GameTableProps) {
   const mark = useRef<RecapMark | null>(null);
   const logMax = maxSeq(props.log);
   const mineId = !readOnly && view.pending?.mine ? view.pending.decision.id : null;
+  useTurnAlerts(view, finished ? null : mineId, readOnly);
   mark.current = mark.current ? advanceMark(mark.current, mineId, logMax) : initMark(logMax);
   const shownBase = mark.current.shownBase;
   const recap = useMemo(() => (readOnly ? [] : buildRecap(props.log, shownBase, (id) => view.players.find((p) => p.id === id)?.name ?? id, you)), [props.log, shownBase, readOnly, view.players, you]);
@@ -326,6 +328,7 @@ export function GameTable(props: GameTableProps) {
   const overlays = (
     <>
       {zoneView && <ZoneViewer pid={zoneView.pid} zone={zoneView.zone} onClose={() => setZoneView(null)} />}
+      {!finished && <TurnHerald view={view} readOnly={readOnly} />}
       {finished && overOpen && <GameOver view={view} result={props.result ?? view.result ?? null} changes={props.ratingChanges ?? null} onClose={() => setOverOpen(false)} onRematch={props.onRematch} onLeave={props.onLeave} spectator={readOnly} />}
     </>
   );
@@ -339,7 +342,7 @@ export function GameTable(props: GameTableProps) {
     ];
     return (
       <GameCtx.Provider value={ctx}>
-        <div className={cx('table-root', 'table-phone', landscape && 'table-landscape', attach && 'picking-attach')}>
+        <div className={cx('table-root', 'table-phone', landscape && 'table-landscape', attach && 'picking-attach', decision && 'my-move')}>
           <div className="ph-head">
             <div className="ph-bar">
               <StepTracker view={view} />
@@ -407,7 +410,7 @@ export function GameTable(props: GameTableProps) {
   const hasCenter = view.stack.length > 0 || !!view.combat?.attackers.length || !!ticker;
   return (
     <GameCtx.Provider value={ctx}>
-      <div className={cx('table-root', 'wt', attach && 'picking-attach', drawer && 'wt-drawer-open')} data-wt-theme={tableTheme} style={tableTheme === 'commander' ? (commanderThemeVars(view) as CSSProperties) : undefined}>
+      <div className={cx('table-root', 'wt', attach && 'picking-attach', drawer && 'wt-drawer-open', decision && 'my-move', !decision && !finished && view.pending && 'their-move')} data-wt-theme={tableTheme} style={tableTheme === 'commander' ? (commanderThemeVars(view) as CSSProperties) : undefined}>
         <div className="wt-main">
           <div className="wt-top">
             <PhaseBar view={view} />

@@ -25,6 +25,8 @@ export function TableMenu({ onConcede, onLeave, canPlay }: { onConcede?: (() => 
   const g = useGameMaybe();
   const stops = useSettings((s) => s.stops);
   const autoConfirm = useSettings((s) => s.autoConfirm);
+  const sound = useSettings((s) => s.sound);
+  const turnBanner = useSettings((s) => s.turnBanner);
   const set = useSettings((s) => s.set);
   useEffect(() => {
     if (!open) return;
@@ -74,6 +76,17 @@ export function TableMenu({ onConcede, onLeave, canPlay }: { onConcede?: (() => 
               <option value={500}>0.5 s</option>
               <option value={1000}>1 s</option>
             </select>
+          </label>
+          <label className="row gap small">
+            Turn banner
+            <select className="input input-sm" value={turnBanner} aria-label="Turn banner" onChange={(e) => set({ turnBanner: e.target.value as 'all' | 'mine' | 'off' })}>
+              <option value="all">every turn</option>
+              <option value="mine">my turns</option>
+              <option value="off">off</option>
+            </select>
+          </label>
+          <label className="row gap small">
+            <input type="checkbox" checked={sound} onChange={(e) => set({ sound: e.target.checked })} /> Chime when it's my turn
           </label>
           {canPlay && (
             <>

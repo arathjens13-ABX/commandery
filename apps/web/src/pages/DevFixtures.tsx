@@ -60,6 +60,13 @@ export function withDemoStack(view: GameView): GameView {
   return { ...view, stack, players };
 }
 
+/** `?wait=1`: the game is waiting on the first opponent (choosing targets), to eyeball the "waiting for" cues. */
+export function withWaitOnOpponent(view: GameView): GameView {
+  const opp = view.players.find((p) => p.id !== view.you);
+  if (!opp) return view;
+  return { ...view, priorityPlayer: opp.id, pending: { player: opp.id, mine: false, kind: 'chooseTargets', prompt: `${opp.name} is choosing targets` } };
+}
+
 export function DevFixturesPage() {
   const fixtures = useMemo(loadFixtures, []);
   const want = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('f') : null;
@@ -72,7 +79,9 @@ export function DevFixturesPage() {
   const found = fixtures.find((f) => f.name === name);
   const demoStack = typeof location !== 'undefined' && new URLSearchParams(location.search).get('stack') === '1';
   const fx0 = found && demoCombat ? { ...found, view: withDemoCombat(found.view) } : found;
-  const fx = fx0 && demoStack ? { ...fx0, view: withDemoStack(fx0.view) } : fx0;
+  const fx1 = fx0 && demoStack ? { ...fx0, view: withDemoStack(fx0.view) } : fx0;
+  const demoWait = typeof location !== 'undefined' && new URLSearchParams(location.search).get('wait') === '1';
+  const fx = fx1 && demoWait ? { ...fx1, view: withWaitOnOpponent(fx1.view) } : fx1;
   const ensure = useCardCache((s) => s.put);
   const loadSample = () => {
     setCardService(new LocalService(SAMPLE_CARDS, 'sample'));
