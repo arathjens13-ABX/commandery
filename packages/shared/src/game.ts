@@ -288,6 +288,7 @@ export type ChoicePurpose =
   | 'name'
   | 'player'
   | 'manualRequest' // consent to an opponent's manual op (unrated)
+  | 'turnDraw' // StopSettings.manualDraw: the draw step waits for the player to draw (click their library)
   | 'other';
 
 /** Every decision has a unique `id` (monotonic per game). Responses must echo it. */
@@ -442,6 +443,11 @@ export interface StopSettings {
    * option choices with exactly one legal answer. A private log line "Auto-chose ..." is written for hidden-zone picks.
    */
   autoPick?: boolean;
+  /**
+   * Manual draw (default false): in your draw step the engine waits for you to draw (a chooseOption with purpose
+   * 'turnDraw' and a single 'draw' option) instead of drawing for you. Purely a feel setting: the rules draw is the same.
+   */
+  manualDraw?: boolean;
 }
 /**
  * Default stops: your own two main phases, and the end step of opponents' turns. Upkeep / beginning of combat / your end step are

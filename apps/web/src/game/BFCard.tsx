@@ -58,6 +58,7 @@ export function CardTile({ id, size = 'md', onClickOverride, extraClass, showBad
   const flashed = useFlash((s) => s.ids.length > 0 && (members ?? [id]).some((m) => s.ids.includes(m)));
   const changedNow = (members ?? [id]).some((m) => g.changed.has(m));
   const dmg = (members ?? [id]).reduce((n, m) => n + (g.dmgDelta?.[m] ?? 0), 0);
+  const entered = g.entered?.get(id);
   const o = g.view.objects[id];
   if (!o) return null;
   const d = g.cardOf(o);
@@ -85,6 +86,7 @@ export function CardTile({ id, size = 'md', onClickOverride, extraClass, showBad
         count > 1 && 'stacked',
         flashed && 'flash',
         changedNow && 'just-changed',
+        entered && 'enter-' + entered,
         extraClass,
       )}
       data-id={id}

@@ -56,8 +56,8 @@ export class GameImpl implements Game {
       say(req.from.map((id) => this.g.r(id)).join(', '));
       return { kind: 'cards', cards: [...req.from] };
     }
-    if (req.kind === 'chooseOption' && req.options.length === 1 && req.min === 1 && !req.options[0].disabled && !req.cancellable && req.purpose !== 'commanderZone') return { kind: 'options', ids: [req.options[0].id] };
-    if (autoPick && req.kind === 'chooseOption' && !req.cancellable && req.min > 0 && !['commanderZone', 'optional', 'optionalTrigger', 'replacement', 'manualRequest', 'kicker', 'altCost', 'additionalCost'].includes(req.purpose)) {
+    if (req.kind === 'chooseOption' && req.options.length === 1 && req.min === 1 && !req.options[0].disabled && !req.cancellable && req.purpose !== 'commanderZone' && req.purpose !== 'turnDraw') return { kind: 'options', ids: [req.options[0].id] };
+    if (autoPick && req.kind === 'chooseOption' && !req.cancellable && req.min > 0 && !['commanderZone', 'optional', 'optionalTrigger', 'replacement', 'manualRequest', 'kicker', 'altCost', 'additionalCost', 'turnDraw'].includes(req.purpose)) {
       const enabled = req.options.filter((o) => !o.disabled);
       if (enabled.length === req.min && enabled.length > 0) {
         say(enabled.map((o) => o.label).join(', '));
@@ -163,11 +163,11 @@ export class GameImpl implements Game {
     const same = (a: readonly unknown[], b: readonly unknown[]) => a.length === b.length && a.every((x, i) => x === b[i]);
     const next = {
       myTurn: [...stops.myTurn], opponentsTurn: [...stops.opponentsTurn],
-      autoPassNoActions: stops.autoPassNoActions ?? true, autoPay: stops.autoPay ?? 'whenUnambiguous', autoPick: stops.autoPick ?? true,
+      autoPassNoActions: stops.autoPassNoActions ?? true, autoPay: stops.autoPay ?? 'whenUnambiguous', autoPick: stops.autoPick ?? true, manualDraw: stops.manualDraw ?? false,
     };
     const cur = pl.stops;
     if (same(cur.myTurn, next.myTurn) && same(cur.opponentsTurn, next.opponentsTurn) && (cur.autoPassNoActions ?? true) === next.autoPassNoActions
-      && (cur.autoPay ?? 'whenUnambiguous') === next.autoPay && (cur.autoPick ?? true) === next.autoPick) return { ok: true }; // unchanged: no log entry, no version bump
+      && (cur.autoPay ?? 'whenUnambiguous') === next.autoPay && (cur.autoPick ?? true) === next.autoPick && (cur.manualDraw ?? false) === next.manualDraw) return { ok: true }; // unchanged: no log entry, no version bump
     pl.stops = next;
     this.inputs.push({ player, type: 'setStops', stops });
     this.g.touch();

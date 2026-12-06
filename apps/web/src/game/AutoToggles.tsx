@@ -16,6 +16,9 @@ export function AutoToggles() {
       <label className="row gap small">
         <input type="checkbox" checked={stops.autoPick ?? true} onChange={(e) => patch({ autoPick: e.target.checked })} /> Auto-pick a single legal target
       </label>
+      <label className="row gap small" title="Your draw step waits until you click your library (or the Draw button). The rules are the same; it only changes the feel.">
+        <input type="checkbox" checked={stops.manualDraw ?? false} onChange={(e) => patch({ manualDraw: e.target.checked })} /> Draw my own card each turn (click my library)
+      </label>
       <label className="row gap small">
         Auto-pay mana
         <select className="input input-sm" value={stops.autoPay ?? 'whenUnambiguous'} onChange={(e) => patch({ autoPay: e.target.value as PayMode })} aria-label="Auto-pay mana">
