@@ -6,6 +6,10 @@ The shared progress doc mirrors this file: https://claude.ai/artifact/WZYRAqupeA
 ## [Unreleased]
 _Next: owner go-live on a host (see docs/DEPLOY.md), then the next improvement loop._
 
+### Features, round 12: end-of-game summary
+- The game-over window adds "How the game went": per player final life (with poison and commander damage), spells cast, lands played, attacks declared over the whole game, the worst single turn of life loss, how they lost, and the life chart for the full game.
+- Dev harness: `&stats=1&over=1`.
+
 ### Features, round 11: board readability
 - **Power/toughness colors**: green when a creature is bigger than its printed card, red when smaller, amber when one is up and the other down; hover for "Printed 1/1, now 3/3". Damage still turns it red.
 - **Keyword tags** on permanents: FLY, RCH, 1ST, 2X, DTH, TRM, LL, VIG, MEN, HST, HEX, SHR, WRD, IND, DEF, INF, FSH (up to four on a card image, all of them on chips; hover for the full keyword, such as "Ward {2}").

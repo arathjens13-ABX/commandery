@@ -48,3 +48,19 @@ describe('table talk', () => {
     expect(chatCardNames('watch out for [[Cyclonic Rift]] and [[Sol Ring]]')).toEqual(['Cyclonic Rift', 'Sol Ring']);
   });
 });
+
+import { gameSummary } from './Trackers';
+describe('game summary', () => {
+  it('counts spells, lands, attacks and the worst turn per player', () => {
+    const v = { players: [pl('a', 30)] } as unknown as GameView;
+    const log = [
+      { kind: 'action', player: 'a', text: 'A casts [[o1]].' },
+      { kind: 'action', player: 'a', text: 'A plays [[o2]].' },
+      { kind: 'action', player: 'a', text: 'A attacks B with [[o3]].' },
+      { kind: 'action', player: 'a', text: 'A casts [[o4]].' },
+      { kind: 'game', player: 'a', text: 'A casts nothing' },
+    ];
+    const h = { a: [{ turn: 1, life: 40 }, { turn: 2, life: 37 }, { turn: 2, life: 33 }, { turn: 3, life: 30 }] };
+    expect(gameSummary(v, log, h)).toEqual([{ pid: 'a', spells: 2, lands: 1, attacks: 1, worstTurn: 7 }]);
+  });
+});

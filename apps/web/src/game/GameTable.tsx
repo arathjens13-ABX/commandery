@@ -14,7 +14,7 @@ import { GameCtx, type GameCtxValue } from './ctx';
 import { useInteraction } from './interaction';
 import { ManualToolbar, ZoneViewer, objectMenu, playerMenu } from './ManualTools';
 import { TableKit, mapTableKey, runTableKey } from './TableKit';
-import { StatsPanel, useLifeHistory } from './Trackers';
+import { GameSummary, StatsPanel, useLifeHistory } from './Trackers';
 import { TalkOverlay, pingText } from './TableTalk';
 import { MANUAL_WHY, opAllowed } from './manualRules';
 import { attackedBy as attackedByOf, buildCombatLines, seatFlows } from './combat';
@@ -386,7 +386,11 @@ export function GameTable(props: GameTableProps) {
           return o ? <CardFrame d={ctx.cardOf(o)} size="sm" /> : <span className="play-flight-name">{name}</span>;
         }}
       />
-      {finished && overOpen && <GameOver view={view} result={props.result ?? view.result ?? null} changes={props.ratingChanges ?? null} onClose={() => setOverOpen(false)} onRematch={props.onRematch} onLeave={props.onLeave} spectator={readOnly} />}
+      {finished && overOpen && (
+        <GameOver view={view} result={props.result ?? view.result ?? null} changes={props.ratingChanges ?? null} onClose={() => setOverOpen(false)} onRematch={props.onRematch} onLeave={props.onLeave} spectator={readOnly}>
+          <GameSummary v={view} log={props.log} history={lifeHistory} />
+        </GameOver>
+      )}
     </>
   );
 

@@ -2,7 +2,7 @@ import type { GameResult, GameView } from '@commandery/shared';
 import { Modal } from '../components/Modal';
 import { playerName } from './helpers';
 
-export function GameOver({ view, result, changes, onClose, onRematch, onLeave, spectator }: { view: GameView; result: GameResult | null; changes: Record<string, { before: number; after: number }> | null; onClose(): void; onRematch?(): void; onLeave?(): void; spectator?: boolean }) {
+export function GameOver({ view, result, changes, onClose, onRematch, onLeave, spectator, children }: { view: GameView; result: GameResult | null; changes: Record<string, { before: number; after: number }> | null; onClose(): void; onRematch?(): void; onLeave?(): void; spectator?: boolean; children?: import('react').ReactNode }) {
   const winner = result?.winner ? playerName(view, result.winner) : null;
   const me = view.players.find((p) => p.id === view.you);
   const youConceded = !spectator && me?.status === 'conceded';
@@ -53,6 +53,7 @@ export function GameOver({ view, result, changes, onClose, onRematch, onLeave, s
           )}
         </tbody>
       </table>}
+      {children}
       <div className="row gap end" style={{ marginTop: 12 }}>
         {onRematch && !spectator && (
           <button className="btn btn-primary" onClick={onRematch}>

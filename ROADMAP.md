@@ -42,6 +42,8 @@ Live, editable version: https://claude.ai/artifact/WZYRAqupeAawkN9DmNxgqw (keep 
 | 9 | Priority control: auto-yield to a trigger, stop on a named card (watch list), auto-pay preview (hold priority already works: you get priority back after casting) | In review |
 | 10 | Table talk: quick messages, point at a card, chat bubbles, card links in chat | In review |
 | 11 | Board readability: P/T colors vs printed, keyword tags, summoning-sick marker | In review |
+| 12 | End-of-game summary: per-player totals and the full life chart | In review |
+| later | Undo / takeback request (needs engine rollback), Day/Night and City's Blessing (engine), Planechase / Archenemy | Planned |
 | later | Engine: play with top of library revealed (Courser), look at top any time (Bolas's Citadel) | Planned |
 
 ## Improvement loop
