@@ -234,6 +234,11 @@ export function DevFixturesPage() {
   if (fx4 && demoStats) fx4 = { ...fx4, view: withDemoStats(fx4.view, statStep) };
   if (fx4 && params.get('board') === '1') fx4 = { ...fx4, view: withDemoBoard(fx4.view) };
   if (fx4 && params.get('draw') === '1') fx4 = { ...fx4, view: withDrawPrompt(fx4.view) };
+  // `&plan=1`: the pay-mana fixture says what auto pay would tap (the first two sources)
+  if (fx4 && params.get('plan') === '1' && fx4.view.pending?.mine && fx4.view.pending.decision.kind === 'payMana' && 'sources' in fx4.view.pending.decision) {
+    const d = fx4.view.pending.decision;
+    fx4 = { ...fx4, view: { ...fx4.view, pending: { ...fx4.view.pending, decision: { ...d, autoPlan: d.sources.slice(0, 2).map((x) => ({ id: x.id, ability: x.ability, option: 0 })) } } } };
+  }
   if (fx4 && demoPlay) fx4 = { ...fx4, view: withDemoPlay(fx4.view, motionStep) };
   // `?src=1`: the pending decision names a card in my hand as its source (to eyeball the source thumbnail)
   const demoSrc = typeof location !== 'undefined' && new URLSearchParams(location.search).get('src') === '1';

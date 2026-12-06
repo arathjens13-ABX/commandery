@@ -164,10 +164,12 @@ export class GameImpl implements Game {
     const next = {
       myTurn: [...stops.myTurn], opponentsTurn: [...stops.opponentsTurn],
       autoPassNoActions: stops.autoPassNoActions ?? true, autoPay: stops.autoPay ?? 'whenUnambiguous', autoPick: stops.autoPick ?? true, manualDraw: stops.manualDraw ?? false,
+      autoYield: [...(stops.autoYield ?? [])], watchFor: [...(stops.watchFor ?? [])],
     };
     const cur = pl.stops;
     if (same(cur.myTurn, next.myTurn) && same(cur.opponentsTurn, next.opponentsTurn) && (cur.autoPassNoActions ?? true) === next.autoPassNoActions
-      && (cur.autoPay ?? 'whenUnambiguous') === next.autoPay && (cur.autoPick ?? true) === next.autoPick && (cur.manualDraw ?? false) === next.manualDraw) return { ok: true }; // unchanged: no log entry, no version bump
+      && (cur.autoPay ?? 'whenUnambiguous') === next.autoPay && (cur.autoPick ?? true) === next.autoPick && (cur.manualDraw ?? false) === next.manualDraw
+      && same(cur.autoYield ?? [], next.autoYield) && same(cur.watchFor ?? [], next.watchFor)) return { ok: true }; // unchanged: no log entry, no version bump
     pl.stops = next;
     this.inputs.push({ player, type: 'setStops', stops });
     this.g.touch();

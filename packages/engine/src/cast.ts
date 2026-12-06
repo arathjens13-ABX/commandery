@@ -229,7 +229,8 @@ export function* payManaSlots(g: G, player: PlayerId, slots: CostSlot[], source:
   const srcs = manaSources(g, player, exclude);
   const p = g.player(player);
   const phyCount = slots.filter((s) => s.t === 'phyrexian').length;
-  const canAuto = solveCost(slots, p.mana, solverSources(srcs), { life: p.life, allowLife: true }) !== null;
+  const plan = solveCost(slots, p.mana, solverSources(srcs), { life: p.life, allowLife: true });
+  const canAuto = plan !== null;
   const aux: PaymentAux = { slots, sources: srcs, phyCount };
   const policy = p.stops.autoPay ?? 'whenUnambiguous';
   const autoNow = canAuto && policy !== 'never' && (policy === 'always' || paymentIsUnambiguous(g, player, slots, srcs));
@@ -238,6 +239,7 @@ export function* payManaSlots(g: G, player: PlayerId, slots: CostSlot[], source:
     cost: slotsToText(slots), pool: { ...p.mana },
     sources: srcs.map((s) => ({ id: s.obj.id, ability: s.abIdx, options: s.options, activationCostText: s.costText })),
     phyrexian: phyCount, canAutoPay: canAuto, cancellable, aux,
+    ...(plan ? { autoPlan: plan.taps.map((t) => ({ id: srcs[t.src]!.obj.id, ability: srcs[t.src]!.abIdx, option: t.option })) } : {}),
   } as never;
   if (resp.kind === 'cancel') return null;
   if (resp.kind !== 'payMana') return null;

@@ -80,6 +80,8 @@ export function checkStopsShape(s: unknown): string | null {
   if (s.autoPassNoActions !== undefined && typeof s.autoPassNoActions !== 'boolean') return bad;
   if (s.autoPick !== undefined && typeof s.autoPick !== 'boolean') return bad;
   if (s.manualDraw !== undefined && typeof s.manualDraw !== 'boolean') return bad;
+  const names = (v: unknown) => v === undefined || (isArr(v) && v.length <= 50 && v.every((x) => typeof x === 'string' && x.length > 0 && x.length <= 200));
+  if (!names(s.autoYield) || !names(s.watchFor)) return bad;
   if (s.autoPay !== undefined && s.autoPay !== 'always' && s.autoPay !== 'whenUnambiguous' && s.autoPay !== 'never') return bad;
   return ok(s.myTurn) && ok(s.opponentsTurn) ? null : bad;
 }

@@ -26,3 +26,14 @@ describe('trackers', () => {
     expect(h.a).toEqual([{ turn: 1, life: 40 }, { turn: 3, life: 35 }]);
   });
 });
+
+import { addStopName } from './AutoToggles';
+describe('stop name lists', () => {
+  it('adds names once, case-insensitively, and trims', () => {
+    const base = { myTurn: [], opponentsTurn: [] };
+    const a = addStopName(base, 'watchFor', ' Cyclonic Rift ');
+    expect(a.watchFor).toEqual(['Cyclonic Rift']);
+    expect(addStopName(a, 'watchFor', 'cyclonic rift')).toBe(a);
+    expect(addStopName(a, 'autoYield', '')).toBe(a);
+  });
+});

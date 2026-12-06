@@ -852,6 +852,16 @@ function costSymbolCount(cost: string): number {
   return n;
 }
 
+/** "Forest, Island x2" for the sources auto pay would tap. */
+export function autoPlanText(d: DecisionOf<'payMana'>, view: GameView): string {
+  const n = new Map<string, number>();
+  for (const t of d.autoPlan ?? []) {
+    const name = view.objects[t.id]?.name ?? 'a source';
+    n.set(name, (n.get(name) ?? 0) + 1);
+  }
+  return [...n].map(([k, c]) => (c > 1 ? `${k} x${c}` : k)).join(', ') || 'mana from your pool';
+}
+
 function PayManaPanel({ d, title, ix, respond, view }: { d: DecisionOf<'payMana'>; title: string; ix: Interaction; respond: Respond; view: GameView }) {
   const { taps, usePool, phyLife } = ix.st;
   const made = producedMana(d, taps);
@@ -977,11 +987,12 @@ function PayManaPanel({ d, title, ix, respond, view }: { d: DecisionOf<'payMana'
       </div>
       <div className="row gap wrap">
         {d.canAutoPay && (
-          <button className="btn btn-primary" onClick={auto}>
+          <button className="btn btn-primary" onClick={auto} title={d.autoPlan?.length ? `Taps ${autoPlanText(d, view)}` : undefined}>
             Auto pay
             <kbd className="kbd">Space</kbd>
           </button>
         )}
+        {d.canAutoPay && !taps.length && <span className="muted small autopay-note">Auto pay taps: {autoPlanText(d, view)} (marked on the table)</span>}
         <button className="btn" onClick={manual} disabled={!taps.length && !poolUsed && !phyLife} title="Pay using the selected sources">
           Pay with selected
         </button>

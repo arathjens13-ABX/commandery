@@ -134,6 +134,13 @@ export function useInteraction(view: GameView, decision: Decision | null, attach
       }
       case 'payMana': {
         for (const s of decision.sources) hl[s.id] = 'playable';
+        // until you pick sources yourself, show what auto pay would tap
+        if (!st.taps.length)
+          for (const t of decision.autoPlan ?? []) {
+            hl[t.id] = 'autopay';
+            const src = decision.sources.find((s) => s.id === t.id && s.ability === t.ability);
+            tags[t.id] = `auto ${(src?.options[t.option] ?? []).join('')}`;
+          }
         for (const t of st.taps) {
           hl[t.id] = 'selected';
           const src = decision.sources.find((s) => s.id === t.id && s.ability === t.ability);
