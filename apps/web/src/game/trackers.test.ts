@@ -1,0 +1,28 @@
+import { describe, expect, it } from 'vitest';
+import type { GameView, PlayerView } from '@commandery/shared';
+import { graveyardInfo, nextLifeHistory, stormCount, turnLine } from './Trackers';
+
+const pl = (id: string, life: number, t?: PlayerView['turnStats'], lands = 0) => ({ id, name: id, life, status: 'playing', landsPlayedThisTurn: lands, turnStats: t }) as unknown as PlayerView;
+
+describe('trackers', () => {
+  it('counts storm across all players', () => {
+    const v = { players: [pl('a', 40, { spellsCast: 2, cardsDrawn: 0, lifeGained: 0, lifeLost: 0 }), pl('b', 40, { spellsCast: 1, cardsDrawn: 0, lifeGained: 0, lifeLost: 0 }), pl('c', 40)] } as unknown as GameView;
+    expect(stormCount(v)).toBe(3);
+  });
+  it('summarises a turn, or nothing when nothing happened', () => {
+    expect(turnLine(pl('a', 40, { spellsCast: 1, cardsDrawn: 2, lifeGained: 3, lifeLost: 0 }, 1))).toBe('1 spell · 1 land · drew 2 · +3 life');
+    expect(turnLine(pl('a', 40, { spellsCast: 0, cardsDrawn: 0, lifeGained: 0, lifeLost: 0 }))).toBeNull();
+  });
+  it('finds graveyard card types for delirium', () => {
+    const v = { zones: { a: { graveyard: ['1', '2', '3'] } }, objects: { 1: { types: ['artifact', 'creature'] }, 2: { types: ['instant'] }, 3: { types: ['creature'] } } } as unknown as GameView;
+    expect(graveyardInfo(v, 'a')).toEqual({ count: 3, types: ['artifact', 'creature', 'instant'] });
+  });
+  it('records life changes only', () => {
+    const v = (turn: number, life: number) => ({ turn, players: [pl('a', life)] }) as unknown as GameView;
+    let h = nextLifeHistory({}, v(1, 40));
+    const same = nextLifeHistory(h, v(2, 40));
+    expect(same).toBe(h);
+    h = nextLifeHistory(h, v(3, 35));
+    expect(h.a).toEqual([{ turn: 1, life: 40 }, { turn: 3, life: 35 }]);
+  });
+});

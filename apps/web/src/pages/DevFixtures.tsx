@@ -134,6 +134,26 @@ export function withDemoBoard(view: GameView): GameView {
   return { ...view, objects, zones };
 }
 
+/** `?stats=1`: eight turns of life changes and this-turn stats, to eyeball the trackers. */
+export function withDemoStats(view: GameView, step: number): GameView {
+  const drops = [[0, 3, 0, 2], [5, 0, 4, 0], [0, 7, 0, 3], [2, 0, 9, 0], [0, 4, 0, 6], [6, 0, 3, 0], [0, 5, 0, 8], [3, 0, 6, 0]];
+  const players = view.players.map((p, i) => {
+    let life = 40;
+    for (let k = 0; k < step; k++) life -= drops[k]![i % 4]!;
+    return { ...p, life, turnStats: { spellsCast: i === 0 ? 3 : i, cardsDrawn: i === 0 ? 2 : 0, lifeGained: i === 1 ? 2 : 0, lifeLost: drops[Math.max(0, step - 1)]![i % 4]! }, landsPlayedThisTurn: i === 0 ? 1 : 0 };
+  });
+  const objects = { ...view.objects };
+  const me = view.you!;
+  const gy: string[] = [];
+  const kinds = [['instant'], ['creature'], ['land'], ['sorcery'], ['artifact'], ['instant'], ['creature']];
+  kinds.forEach((t, k) => {
+    const id = `gy${k}`;
+    objects[id] = { ...Object.values(view.objects)[0]!, id, name: `Card ${k + 1}`, types: t, zone: 'graveyard', owner: me, controller: me };
+    gy.push(id);
+  });
+  return { ...view, players, objects, turn: 1 + step, version: view.version + step, zones: { ...view.zones, [me]: { ...view.zones[me]!, graveyard: gy } } };
+}
+
 /** `?draw=1`: the game asks me to draw my card for the turn (manual draw setting). */
 export function withDrawPrompt(view: GameView): GameView {
   if (!view.you) return view;
@@ -204,6 +224,14 @@ export function DevFixturesPage() {
     return () => clearTimeout(t);
   }, [demoPlay]);
   let fx4 = fx3 && demoMotion && motionStep === 1 ? { ...fx3, view: withDemoAftermath(fx3.view) } : fx3;
+  const demoStats = params.get('stats') === '1';
+  const [statStep, setStatStep] = useState(0);
+  useEffect(() => {
+    if (!demoStats || statStep >= 8) return;
+    const t = setTimeout(() => setStatStep((n) => n + 1), 250);
+    return () => clearTimeout(t);
+  }, [demoStats, statStep]);
+  if (fx4 && demoStats) fx4 = { ...fx4, view: withDemoStats(fx4.view, statStep) };
   if (fx4 && params.get('board') === '1') fx4 = { ...fx4, view: withDemoBoard(fx4.view) };
   if (fx4 && params.get('draw') === '1') fx4 = { ...fx4, view: withDrawPrompt(fx4.view) };
   if (fx4 && demoPlay) fx4 = { ...fx4, view: withDemoPlay(fx4.view, motionStep) };
