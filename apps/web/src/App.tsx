@@ -3,6 +3,7 @@ import { NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'reac
 import { DialogHost, MenuHost } from './components/Dialogs';
 import { CardSheetHost } from './components/CardSheet';
 import { Footer } from './components/Footer';
+import { Icon } from './components/Icon';
 import { ImagesToggle } from './components/ImageControls';
 import { PreviewHost } from './components/Preview';
 import { Toasts } from './components/Toasts';
@@ -140,14 +141,17 @@ function NavBar() {
   return (
     <header className="navbar">
       <NavLink to="/" className="brand" aria-label="Commandery home">
-        Command<span>ery</span>
+        <Icon name="sigil" size={22} className="brand-mark" />
+        <span className="brand-word">
+          Command<span>ery</span>
+        </span>
       </NavLink>
       {narrow ? (
         <>
           <span className="grow" />
           <ReturnToGame />
           <button ref={btn} className="btn nav-menu-btn" aria-expanded={open} aria-controls="nav-sheet" onClick={() => setOpen(!open)}>
-            <span aria-hidden>{open ? '✕' : '☰'}</span> Pages
+            <Icon name={open ? 'close' : 'menu'} size={18} /> Pages
           </button>
           {open && (
             <nav id="nav-sheet" className="nav-sheet" aria-label="Main">

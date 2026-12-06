@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { DEFAULT_STOPS, type StopSettings } from '@commandery/shared';
 import { loadJSON, saveJSON } from './storage';
 
-export const TABLE_THEMES = ['felt', 'stone', 'ember', 'contrast', 'commander'] as const;
+export const TABLE_THEMES = ['starfall', 'felt', 'stone', 'ember', 'contrast', 'commander'] as const;
 export type TableTheme = (typeof TABLE_THEMES)[number];
 
 export interface SettingsState {
@@ -35,7 +35,7 @@ export const useSettings = create<SettingsState>((set, get) => {
     sound: false,
     autoConfirm: saved.autoConfirm ?? true,
     pacingMs: saved.pacingMs === 500 || saved.pacingMs === 1000 ? saved.pacingMs : 0,
-    tableTheme: (TABLE_THEMES as readonly string[]).includes(saved.tableTheme as string) ? (saved.tableTheme as TableTheme) : 'felt',
+    tableTheme: (TABLE_THEMES as readonly string[]).includes(saved.tableTheme as string) ? (saved.tableTheme as TableTheme) : 'starfall',
     stops: saved.stops ?? { myTurn: [...DEFAULT_STOPS.myTurn], opponentsTurn: [...DEFAULT_STOPS.opponentsTurn] },
     set(patch) {
       set(patch);
