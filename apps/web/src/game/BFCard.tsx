@@ -87,6 +87,7 @@ export function CardTile({ id, size = 'md', onClickOverride, extraClass, showBad
       )}
       data-id={id}
       data-count={count > 1 ? count : undefined}
+      data-members={members && members.length > 1 ? members.join(' ') : undefined}
       onClick={(e) => {
         e.stopPropagation();
         (onClickOverride ?? (() => g.onObjectClick(id)))();

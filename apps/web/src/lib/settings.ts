@@ -12,6 +12,8 @@ export interface SettingsState {
   sound: boolean;
   /** Banner when the turn changes hands: every turn, only mine, or never. */
   turnBanner: 'all' | 'mine' | 'off';
+  /** Show an opponent's spell large in the middle of the table for a moment when it is cast. */
+  castSpotlight: boolean;
   stops: StopSettings;
   /** Submit a single-target choice as soon as the target is clicked. */
   autoConfirm: boolean;
@@ -36,6 +38,7 @@ export const useSettings = create<SettingsState>((set, get) => {
     textOnly: saved.textOnly ?? false,
     imageSize: saved.imageSize ?? 'normal',
     sound: saved.sound ?? false,
+    castSpotlight: saved.castSpotlight ?? true,
     turnBanner: saved.turnBanner === 'mine' || saved.turnBanner === 'off' ? saved.turnBanner : 'all',
     autoConfirm: saved.autoConfirm ?? true,
     pacingMs: saved.pacingMs === 500 || saved.pacingMs === 1000 ? saved.pacingMs : 0,

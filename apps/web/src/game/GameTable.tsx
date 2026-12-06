@@ -26,6 +26,7 @@ import { swipeDir } from './keymap';
 import { GameOver } from './GameOver';
 import { TurnHerald, useTurnAlerts } from './turnCues';
 import { RevealTray, SeenPanel, useSeenCards } from './Reveals';
+import { CastSpotlight, TargetArrows } from './StackFx';
 
 export interface GameTableProps {
   view: GameView;
@@ -332,6 +333,8 @@ export function GameTable(props: GameTableProps) {
       {zoneView && <ZoneViewer pid={zoneView.pid} zone={zoneView.zone} onClose={() => setZoneView(null)} />}
       {!finished && <TurnHerald view={view} readOnly={readOnly} />}
       {!finished && <RevealTray />}
+      {!finished && <TargetArrows />}
+      {!finished && <CastSpotlight />}
       {finished && overOpen && <GameOver view={view} result={props.result ?? view.result ?? null} changes={props.ratingChanges ?? null} onClose={() => setOverOpen(false)} onRematch={props.onRematch} onLeave={props.onLeave} spectator={readOnly} />}
     </>
   );
