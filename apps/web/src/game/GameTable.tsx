@@ -15,6 +15,7 @@ import { useInteraction } from './interaction';
 import { ManualToolbar, ZoneViewer, objectMenu, playerMenu } from './ManualTools';
 import { TableKit, mapTableKey, runTableKey } from './TableKit';
 import { StatsPanel, useLifeHistory } from './Trackers';
+import { TalkOverlay, pingText } from './TableTalk';
 import { MANUAL_WHY, opAllowed } from './manualRules';
 import { attackedBy as attackedByOf, buildCombatLines, seatFlows } from './combat';
 import { advanceMark, buildRecap, diffViews, initMark, maxSeq, type RecapMark } from './recap';
@@ -197,6 +198,7 @@ export function GameTable(props: GameTableProps) {
   useTurnAlerts(view, finished ? null : mineId, readOnly);
   const seen = useSeenCards(view);
   const lifeHistory = useLifeHistory(view);
+  const [localPing, setLocalPing] = useState<{ id: ObjectId; n: number } | null>(null);
   mark.current = mark.current ? advanceMark(mark.current, mineId, logMax) : initMark(logMax);
   const shownBase = mark.current.shownBase;
   const recap = useMemo(() => (readOnly ? [] : buildRecap(props.log, shownBase, (id) => view.players.find((p) => p.id === id)?.name ?? id, you)), [props.log, shownBase, readOnly, view.players, you]);
@@ -225,8 +227,9 @@ export function GameTable(props: GameTableProps) {
     onPlayerClick: ix.onPlayerClick,
     objectMenu: (o): MenuItem[] => {
       const base: MenuItem[] = readOnly ? [{ header: true, label: o.name ?? 'Card' }] : objectMenu(mctx, o);
+      const point: MenuItem[] = props.onChat && o.name && !readOnly ? [{ label: 'Point at this card (everyone sees it)', onClick: () => props.onChat?.(pingText(o.name!, o.id)) }] : [];
       const inspect: MenuItem = { label: 'Inspect card', onClick: () => usePreview.getState().pin(displayFromView(o, o.cardId ? byId[o.cardId] : undefined, o.tokenScript ? tokenMap.get(o.tokenScript) : undefined)) };
-      return [base[0]!, inspect, ...base.slice(1)];
+      return [base[0]!, inspect, ...point, ...base.slice(1)];
     },
     playerMenu: (pid): MenuItem[] => (readOnly ? [] : playerMenu(mctx, pid)),
     openZone: (pid, zone) => setZoneView({ pid, zone }),
@@ -364,7 +367,7 @@ export function GameTable(props: GameTableProps) {
           </button>
         )}
       </div>
-      {tab === 'seen' ? <SeenPanel seen={seen} /> : tab === 'log' ? <LogPanel view={view} log={props.log} /> : <ChatPanel lines={props.chatLines ?? []} onSend={(t) => props.onChat?.(t)} disabled={!props.onChat} label={`${props.chatLabel ?? 'Game'} message`} />}
+      {tab === 'seen' ? <SeenPanel seen={seen} /> : tab === 'log' ? <LogPanel view={view} log={props.log} /> : <ChatPanel lines={props.chatLines ?? []} onSend={(t) => props.onChat?.(t)} disabled={!props.onChat} label={`${props.chatLabel ?? 'Game'} message`} quick={!!props.onChat} onPing={(id) => setLocalPing({ id, n: Date.now() })} />}
     </>
   );
   const overlays = (
@@ -375,6 +378,7 @@ export function GameTable(props: GameTableProps) {
       {!finished && <TargetArrows />}
       {!finished && <CastSpotlight />}
       <LeaveGhosts view={view} on={motionOn && !finished} />
+      {!phone && <TalkOverlay lines={props.chatLines ?? []} view={view} localPing={localPing} />}
       <PlayFlights
         moves={play.moves}
         render={(id, name) => {
@@ -455,7 +459,7 @@ export function GameTable(props: GameTableProps) {
     drawer === 'log' ? (
       <LogPanel view={view} log={props.log} />
     ) : drawer === 'chat' ? (
-      <ChatPanel lines={props.chatLines ?? []} onSend={(t) => props.onChat?.(t)} disabled={!props.onChat} label={`${props.chatLabel ?? 'Game'} message`} />
+      <ChatPanel lines={props.chatLines ?? []} onSend={(t) => props.onChat?.(t)} disabled={!props.onChat} label={`${props.chatLabel ?? 'Game'} message`} quick={!!props.onChat} onPing={(id) => setLocalPing({ id, n: Date.now() })} />
     ) : drawer === 'seen' ? (
       <SeenPanel seen={seen} />
     ) : drawer === 'stats' ? (

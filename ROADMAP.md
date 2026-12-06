@@ -40,7 +40,7 @@ Live, editable version: https://claude.ai/artifact/WZYRAqupeAawkN9DmNxgqw (keep 
 | 7 | Hands-on table: table kit, library pile menu, drag and drop, dice/coin/random player, quick tokens, hotkeys | In review |
 | 8 | Game trackers: storm and spells this turn, lands played, cards drawn, graveyard types, designations (Monarch, Initiative, Day/Night, City's Blessing), life history | In review (Day/Night and City's Blessing need engine support first) |
 | 9 | Priority control: auto-yield to a trigger, stop on a named card (watch list), auto-pay preview (hold priority already works: you get priority back after casting) | In review |
-| 10 | Table talk: emotes, ping a card, "wait" request, card links in chat | Planned |
+| 10 | Table talk: quick messages, point at a card, chat bubbles, card links in chat | In review |
 | later | Engine: play with top of library revealed (Courser), look at top any time (Bolas's Citadel) | Planned |
 
 ## Improvement loop

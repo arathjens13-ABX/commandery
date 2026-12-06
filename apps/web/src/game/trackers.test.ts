@@ -37,3 +37,14 @@ describe('stop name lists', () => {
     expect(addStopName(a, 'autoYield', '')).toBe(a);
   });
 });
+
+import { chatCardNames, parsePing, pingText } from './TableTalk';
+describe('table talk', () => {
+  it('round-trips a ping and finds card links', () => {
+    const t = pingText('Sol Ring', 'o12');
+    expect(t).toBe('/me points at [[Sol Ring]] ⌖o12');
+    expect(parsePing(t)).toEqual({ text: '/me points at [[Sol Ring]]', ping: 'o12' });
+    expect(parsePing('hello')).toEqual({ text: 'hello', ping: null });
+    expect(chatCardNames('watch out for [[Cyclonic Rift]] and [[Sol Ring]]')).toEqual(['Cyclonic Rift', 'Sol Ring']);
+  });
+});
