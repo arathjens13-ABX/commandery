@@ -160,6 +160,11 @@ function finishMove(g: G, old: GameObject, lki: LKI, from: ZoneName, dest: ZoneN
   for (const o of Object.values(s.objects)) {
     if (o.chosen.card === old.id) o.chosen.card = noo.id;
   }
+  // a revealed card stays known while its reveal window lasts (players saw where it went), unless it turns face down
+  for (const r of s.revealed) {
+    const i = r.cards.indexOf(old.id);
+    if (i >= 0) { if (noo.faceDown) r.cards.splice(i, 1); else r.cards[i] = noo.id; }
+  }
   if (dest === 'battlefield') s.battlefield.push(noo.id);
   else if (dest === 'stack') { /* caller pushes the stack item */ }
   else {
@@ -395,7 +400,11 @@ export function* millCards(g: G, player: PlayerId, n: number): Gen<GameObject[]>
 }
 
 export function shuffleLibrary(g: G, player: PlayerId): void {
-  g.shuffleArr(g.s.lists[player].library);
+  const lib = g.s.lists[player].library;
+  g.shuffleArr(lib);
+  // a shuffled card's position is unknown again: drop it from any reveal window so the view can't place it
+  const inLib = new Set(lib);
+  for (const r of g.s.revealed) if (r.cards.some((id) => inLib.has(id))) r.cards = r.cards.filter((id) => !inLib.has(id));
   g.touch();
 }
 

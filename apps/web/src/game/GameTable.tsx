@@ -25,6 +25,7 @@ import { useSettings } from '../lib/settings';
 import { swipeDir } from './keymap';
 import { GameOver } from './GameOver';
 import { TurnHerald, useTurnAlerts } from './turnCues';
+import { RevealTray, SeenPanel, useSeenCards } from './Reveals';
 
 export interface GameTableProps {
   view: GameView;
@@ -115,7 +116,7 @@ export function GameTable(props: GameTableProps) {
     if (typeof window === 'undefined') return null;
     const saved = window.localStorage?.getItem('wt-drawer');
     if (saved === 'none') return null;
-    if (saved === 'log' || saved === 'chat' || saved === 'tools') return saved;
+    if (saved === 'log' || saved === 'chat' || saved === 'seen' || saved === 'tools') return saved;
     return window.innerWidth >= 1700 ? 'log' : null;
   });
   const tableTheme = useSettings((st) => st.tableTheme);
@@ -186,6 +187,7 @@ export function GameTable(props: GameTableProps) {
   const logMax = maxSeq(props.log);
   const mineId = !readOnly && view.pending?.mine ? view.pending.decision.id : null;
   useTurnAlerts(view, finished ? null : mineId, readOnly);
+  const seen = useSeenCards(view);
   mark.current = mark.current ? advanceMark(mark.current, mineId, logMax) : initMark(logMax);
   const shownBase = mark.current.shownBase;
   const recap = useMemo(() => (readOnly ? [] : buildRecap(props.log, shownBase, (id) => view.players.find((p) => p.id === id)?.name ?? id, you)), [props.log, shownBase, readOnly, view.players, you]);
@@ -329,6 +331,7 @@ export function GameTable(props: GameTableProps) {
     <>
       {zoneView && <ZoneViewer pid={zoneView.pid} zone={zoneView.zone} onClose={() => setZoneView(null)} />}
       {!finished && <TurnHerald view={view} readOnly={readOnly} />}
+      {!finished && <RevealTray />}
       {finished && overOpen && <GameOver view={view} result={props.result ?? view.result ?? null} changes={props.ratingChanges ?? null} onClose={() => setOverOpen(false)} onRematch={props.onRematch} onLeave={props.onLeave} spectator={readOnly} />}
     </>
   );
@@ -403,6 +406,8 @@ export function GameTable(props: GameTableProps) {
       <LogPanel view={view} log={props.log} />
     ) : drawer === 'chat' ? (
       <ChatPanel lines={props.chatLines ?? []} onSend={(t) => props.onChat?.(t)} disabled={!props.onChat} label={`${props.chatLabel ?? 'Game'} message`} />
+    ) : drawer === 'seen' ? (
+      <SeenPanel seen={seen} />
     ) : drawer === 'tools' ? (
       <ManualToolbar />
     ) : null;
@@ -447,11 +452,11 @@ export function GameTable(props: GameTableProps) {
             </div>
           </div>
         </div>
-        <SideRail open={drawer} onOpen={setDrawer} chatCount={props.chatLines?.length ?? 0} showTools={showTools} />
+        <SideRail open={drawer} onOpen={setDrawer} chatCount={props.chatLines?.length ?? 0} seenCount={seen.length} showTools={showTools} />
         {drawer && (
-          <aside className="wt-drawer" aria-label={drawer === 'log' ? 'Game log' : drawer === 'chat' ? 'Chat' : 'Table tools'}>
+          <aside className="wt-drawer" aria-label={drawer === 'log' ? 'Game log' : drawer === 'chat' ? 'Chat' : drawer === 'seen' ? 'Cards you have seen' : 'Table tools'}>
             <div className="wt-drawer-head">
-              <strong>{drawer === 'log' ? 'Game log' : drawer === 'chat' ? (props.chatLabel ?? 'Chat') : 'Table tools'}</strong>
+              <strong>{drawer === 'log' ? 'Game log' : drawer === 'chat' ? (props.chatLabel ?? 'Chat') : drawer === 'seen' ? 'Seen this game' : 'Table tools'}</strong>
               <button className="btn btn-sm" onClick={() => setDrawer(null)} aria-label="Close panel">
                 Close
               </button>

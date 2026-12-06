@@ -9,6 +9,7 @@ import { CardTile, Battlefield } from './BFCard';
 import { useGame } from './ctx';
 import { groupBattlefield, playerName } from './helpers';
 import { attackedByText } from './combat';
+import { KnownHand, LibraryTop } from './Reveals';
 
 const MANA_KEYS = ['W', 'U', 'B', 'R', 'G', 'C'] as const;
 
@@ -160,6 +161,7 @@ export function PlayerBoard({ p, pos, summary = false }: { p: PlayerView; pos: s
         <div className="seat-row2">
           <span className="zone-chip" title="Cards in hand">Hand {p.handCount}</span>
           <span className="zone-chip" title="Cards in library">Lib {p.libraryCount}</span>
+          <LibraryTop pid={p.id} />
           <button className="zone-chip btn-link" onClick={(e) => { e.stopPropagation(); g.openZone(p.id, 'graveyard'); }}>
             GY {z?.graveyard.length ?? 0}
           </button>
@@ -222,6 +224,7 @@ export function PlayerBoard({ p, pos, summary = false }: { p: PlayerView; pos: s
           </div>
         )}
       </header>
+      {open && p.id !== g.you && <KnownHand pid={p.id} />}
       {open && <Battlefield pid={p.id} />}
       {cmdOpen && <CommanderDamage p={p} onClose={() => setCmdOpen(false)} />}
       {zoom && (

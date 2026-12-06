@@ -67,6 +67,28 @@ export function withWaitOnOpponent(view: GameView): GameView {
   return { ...view, priorityPlayer: opp.id, pending: { player: opp.id, mine: false, kind: 'chooseTargets', prompt: `${opp.name} is choosing targets` } };
 }
 
+/** `?reveal=1`: I look at the first opponent's hand (Gitaxian Probe) and the second reveals their top card. */
+export function withDemoReveal(view: GameView): GameView {
+  const [opp, opp2] = view.players.filter((p) => p.id !== view.you);
+  if (!opp || !view.you) return view;
+  const mine = (view.zones[view.you]?.hand ?? []).map((id) => view.objects[id]).filter(Boolean);
+  const objects = { ...view.objects };
+  const known: string[] = [];
+  mine.slice(0, 2).forEach((o, i) => {
+    const id = `rv${i}`;
+    objects[id] = { ...o!, id, owner: opp.id, controller: opp.id, zone: 'hand' };
+    known.push(id);
+  });
+  const zones = { ...view.zones, [opp.id]: { ...view.zones[opp.id]!, hand: known } };
+  const revealed: GameView['revealed'] = [{ id: 1, cards: known, by: opp.id, to: [view.you], reason: 'Gitaxian Probe' }];
+  if (opp2 && mine[2]) {
+    objects.rvTop = { ...mine[2]!, id: 'rvTop', owner: opp2.id, controller: opp2.id, zone: 'library' };
+    zones[opp2.id] = { ...view.zones[opp2.id]!, libraryTopKnown: 'rvTop' };
+    revealed.push({ id: 2, cards: ['rvTop'], by: opp2.id, to: 'all', reason: 'explore' });
+  }
+  return { ...view, objects, zones, revealed };
+}
+
 export function DevFixturesPage() {
   const fixtures = useMemo(loadFixtures, []);
   const want = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('f') : null;
@@ -81,7 +103,9 @@ export function DevFixturesPage() {
   const fx0 = found && demoCombat ? { ...found, view: withDemoCombat(found.view) } : found;
   const fx1 = fx0 && demoStack ? { ...fx0, view: withDemoStack(fx0.view) } : fx0;
   const demoWait = typeof location !== 'undefined' && new URLSearchParams(location.search).get('wait') === '1';
-  const fx = fx1 && demoWait ? { ...fx1, view: withWaitOnOpponent(fx1.view) } : fx1;
+  const fx2 = fx1 && demoWait ? { ...fx1, view: withWaitOnOpponent(fx1.view) } : fx1;
+  const demoReveal = typeof location !== 'undefined' && new URLSearchParams(location.search).get('reveal') === '1';
+  const fx = fx2 && demoReveal ? { ...fx2, view: withDemoReveal(fx2.view) } : fx2;
   const ensure = useCardCache((s) => s.put);
   const loadSample = () => {
     setCardService(new LocalService(SAMPLE_CARDS, 'sample'));

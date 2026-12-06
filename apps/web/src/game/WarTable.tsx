@@ -14,6 +14,7 @@ import { useGame } from './ctx';
 import { STEP_LABELS, STEP_ORDER, playerName } from './helpers';
 import { CmdSlot, CommanderDamage } from './PlayerBoard';
 import { pendingVerb } from './turnCues';
+import { KnownHand, LibraryTop } from './Reveals';
 
 const MANA_KEYS = ['W', 'U', 'B', 'R', 'G', 'C'] as const;
 const STARTING_LIFE = 40;
@@ -142,6 +143,7 @@ export function Mat({ p, me = false }: { p: PlayerView; me?: boolean }) {
     <div className="wt-chips">
       <span className="wt-chip" title="Cards in hand">Hand {p.handCount}</span>
       <span className="wt-chip" title="Cards in library">Lib {p.libraryCount}</span>
+      <LibraryTop pid={p.id} />
       <button className="wt-chip wt-chip-btn" onClick={(e) => { e.stopPropagation(); g.openZone(p.id, 'graveyard'); }}>
         GY {z?.graveyard.length ?? 0}
       </button>
@@ -257,6 +259,7 @@ export function Mat({ p, me = false }: { p: PlayerView; me?: boolean }) {
       </header>
       <div className="wt-field">
         {!me && command}
+        {!me && <KnownHand pid={p.id} />}
         <Battlefield pid={p.id} />
       </div>
       {cmdOpen && <CommanderDamage p={p} onClose={() => setCmdOpen(false)} />}
@@ -312,17 +315,23 @@ export function ManaOrbs({ p }: { p: PlayerView | undefined }) {
 }
 
 // ------------------------------------------------------------------ rail + drawer ----
-export type DrawerTab = 'log' | 'chat' | 'tools';
+export type DrawerTab = 'log' | 'chat' | 'seen' | 'tools';
 
 const ICONS: Record<DrawerTab, ReactNode> = {
   log: <path d="M5 4h14v16H5zM8 8h8M8 12h8M8 16h5" />,
   chat: <path d="M4 5h16v11H9l-5 4z" />,
+  seen: (
+    <>
+      <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" />
+      <circle cx="12" cy="12" r="3" />
+    </>
+  ),
   tools: <path d="M14.5 6.5l3-3 3 3-3 3M3.5 20.5l10-10M7 3v7M3.5 6.5h7" />,
 };
-const TAB_LABEL: Record<DrawerTab, string> = { log: 'Game log', chat: 'Chat', tools: 'Table tools' };
+const TAB_LABEL: Record<DrawerTab, string> = { log: 'Game log', chat: 'Chat', seen: 'Cards you have seen', tools: 'Table tools' };
 
-export function SideRail({ open, onOpen, chatCount, showTools }: { open: DrawerTab | null; onOpen(t: DrawerTab | null): void; chatCount: number; showTools: boolean }) {
-  const tabs: DrawerTab[] = showTools ? ['log', 'chat', 'tools'] : ['log', 'chat'];
+export function SideRail({ open, onOpen, chatCount, seenCount = 0, showTools }: { open: DrawerTab | null; onOpen(t: DrawerTab | null): void; chatCount: number; seenCount?: number; showTools: boolean }) {
+  const tabs: DrawerTab[] = showTools ? ['log', 'chat', 'seen', 'tools'] : ['log', 'chat'];
   return (
     <nav className="wt-rail" aria-label="Side panels">
       {tabs.map((t) => (
@@ -331,6 +340,7 @@ export function SideRail({ open, onOpen, chatCount, showTools }: { open: DrawerT
             {ICONS[t]}
           </svg>
           {t === 'chat' && chatCount > 0 && <span className="wt-rail-n">{chatCount > 99 ? '99+' : chatCount}</span>}
+          {t === 'seen' && seenCount > 0 && <span className="wt-rail-n wt-rail-n-soft">{seenCount > 99 ? '99+' : seenCount}</span>}
         </button>
       ))}
     </nav>

@@ -6,6 +6,13 @@ The shared progress doc mirrors this file: https://claude.ai/artifact/WZYRAqupeA
 ## [Unreleased]
 _Next: owner go-live on a host (see docs/DEPLOY.md), then the next improvement loop._
 
+### Gameplay UX, step 2: hidden information you're allowed to see
+- **Fix:** reveal windows sent by the engine (Duress-style hand reveals, "look at target player's hand", "reveal the top N", explore, revealed costs, the manual Reveal tool) were ignored by the game screen. A reveal panel now opens for each one: who revealed what, why, and where each card is now. Dismiss with "Got it".
+- **Fix (engine):** cards revealed from a library were hidden from everyone, because the view never showed library cards. Library cards in a reveal window shown to you are now visible. Revealed cards stay known while the window lasts, even after they move, unless they turn face down. A shuffle forgets them. `libraryTopKnown` is now filled in when the top card is known.
+- Opponents' known hand cards show on their mat (dashed "Hand" strip), with card backs for the cards you haven't seen. A known top card shows as a "Top: <card>" chip.
+- New "Seen this game" drawer (eye icon): every card from an opponent's hand or library you were shown, with turn and reason.
+- Dev harness: `/dev/fixtures?f=priority&reveal=1`.
+
 ### Gameplay UX, step 1: whose move is it? (`docs/reviews/gameplay-ux/`)
 - Turn banner when the turn changes hands: large "Your turn" for you, a smaller one for opponents (Settings: every turn / only my turns / off).
 - While the game waits on you, your mat and the decision panel glow and the panel carries a "Your move" tag. The phase bar shows a "Your turn" pill and "Your move" or "Waiting for <name>".
