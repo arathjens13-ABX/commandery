@@ -1,0 +1,6 @@
+/* Bundled fonts for the Starfall style. Both are SIL Open Font License 1.1; license texts sit next to the files in assets/fonts/. Latin subset. */
+@font-face { font-family: 'Cormorant Unicase'; font-style: normal; font-weight: 600; font-display: swap; src: url('../assets/fonts/cormorant-unicase-600.woff2') format('woff2'); }
+@font-face { font-family: 'Cormorant Unicase'; font-style: normal; font-weight: 700; font-display: swap; src: url('../assets/fonts/cormorant-unicase-700.woff2') format('woff2'); }
+@font-face { font-family: 'Philosopher'; font-style: normal; font-weight: 400; font-display: swap; src: url('../assets/fonts/philosopher-400.woff2') format('woff2'); }
+@font-face { font-family: 'Philosopher'; font-style: italic; font-weight: 400; font-display: swap; src: url('../assets/fonts/philosopher-400-italic.woff2') format('woff2'); }
+@font-face { font-family: 'Philosopher'; font-style: normal; font-weight: 700; font-display: swap; src: url('../assets/fonts/philosopher-700.woff2') format('woff2'); }

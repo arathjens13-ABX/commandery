@@ -324,7 +324,8 @@ export function SideRail({ open, onOpen, chatCount, showTools }: { open: DrawerT
 
 // ------------------------------------------------------------------ themes ----
 const THEME_INFO: Record<TableTheme, { name: string; note: string }> = {
-  felt: { name: 'War Table', note: 'Green felt and brass (default)' },
+  starfall: { name: 'Starfall', note: 'Indigo night with violet glow (default)' },
+  felt: { name: 'War Table', note: 'Green felt and brass' },
   stone: { name: 'Stone Hall', note: 'Cool slate with silver trim' },
   ember: { name: 'Ember Forge', note: 'Dark forge with orange glow' },
   contrast: { name: 'High Contrast', note: 'Black, white and yellow; thicker outlines' },

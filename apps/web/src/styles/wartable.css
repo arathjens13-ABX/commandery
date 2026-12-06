@@ -2,34 +2,34 @@
    [ main: top bar / board (opponent mats, center: feed + stack + combat, my mat) / bottom: mana pool + hand fan + action dock ] [ rail ] [ drawer ]
    Phones keep the tabbed layout from table.css; everything here is scoped to .table-root.wt. */
 :root {
-  --wt-display: 'Cinzel', 'Trajan Pro', Georgia, 'Times New Roman', serif;
+  --wt-display: var(--display);
 }
 /* Theme tokens. Every table color comes from these; a theme (data-wt-theme on .table-root.wt) overrides them. */
 .table-root.wt, .wt-theme-swatch {
   --wt-bg: radial-gradient(ellipse 75% 65% at 50% 55%, #1a3532 0%, #12262a 45%, #0b1517 100%);
   --wt-felt2: #0b1517;
-  --wt-panel: var(--wt-panel);
-  --wt-panel-solid: var(--wt-panel-solid);
-  --wt-mat: var(--wt-mat);
-  --wt-mat-me: var(--wt-mat-me);
-  --wt-chip-bg: var(--wt-chip-bg);
-  --wt-btn: var(--wt-btn);
-  --wt-btn-hover: var(--wt-btn-hover);
+  --wt-panel: #0a1314cc;
+  --wt-panel-solid: #0b1415ee;
+  --wt-mat: linear-gradient(#10201fcc, #0b1415cc);
+  --wt-mat-me: linear-gradient(#13262580, #0e1b1bcc);
+  --wt-chip-bg: #0c1617;
+  --wt-btn: #132022;
+  --wt-btn-hover: #182a2b;
   --wt-edge: #24393a;
   --wt-edge2: #2f4b49;
-  --wt-edge3: var(--wt-edge3);
-  --wt-track: var(--wt-track);
-  --wt-orb-core: var(--wt-orb-core);
+  --wt-edge3: #4b6a66;
+  --wt-track: #263a3b;
+  --wt-orb-core: radial-gradient(circle at 40% 30%, #233a39, #0c1516 80%);
   --wt-ink: #e9efe9;
   --wt-dim: #a3b4b0;
-  --wt-faint: var(--wt-faint);
-  --wt-chip-ink: var(--wt-chip-ink);
+  --wt-faint: #8a9d99;
+  --wt-chip-ink: #cfe0da;
   --wt-brass: #e0b860;
   --wt-accent-hi: #f0c66e;
   --wt-accent-lo: #c08a2c;
-  --wt-on-accent: var(--wt-on-accent);
-  --wt-stack-top: var(--wt-stack-top);
-  --wt-stack: var(--wt-stack);
+  --wt-on-accent: #1b1306;
+  --wt-stack-top: linear-gradient(135deg, #3a2a18, #1b1410);
+  --wt-stack: linear-gradient(135deg, #1d2a2b, #121b1c);
   --wt-ember: #ec6b4c;
   --wt-border-w: 1px;
 }
@@ -213,6 +213,19 @@ button.wt-chip:hover { border-color: var(--wt-brass); color: var(--wt-ink); }
 .dev-fixtures .table-root.wt { height: calc(100vh - 120px); height: calc(100dvh - 120px); }
 
 /* ===== table themes ===== */
+.wt[data-wt-theme='starfall'], .wt-theme-swatch[data-wt-theme='starfall'] {
+  --wt-bg: radial-gradient(1px 1px at 14% 20%, #ffffff70 50%, transparent 51%), radial-gradient(1px 1px at 72% 12%, #ffffff5c 50%, transparent 51%), radial-gradient(1.5px 1.5px at 90% 64%, #ffffff66 50%, transparent 51%), radial-gradient(1px 1px at 33% 84%, #ffffff4d 50%, transparent 51%), radial-gradient(ellipse 75% 65% at 50% 50%, #241f5a 0%, #15163a 50%, #0a0b1c 100%);
+  --wt-felt2: #0a0b1c;
+  --wt-panel: #0d0e24cc; --wt-panel-solid: #0f1029ee;
+  --wt-mat: linear-gradient(#1a1a44cc, #11122ecc); --wt-mat-me: linear-gradient(#211d5299, #13143acc);
+  --wt-chip-bg: #10112c; --wt-btn: #1a1b42; --wt-btn-hover: #24265a;
+  --wt-edge: #2c2e62; --wt-edge2: #3d3f85; --wt-edge3: #5a5cb0; --wt-track: #262855;
+  --wt-orb-core: radial-gradient(circle at 40% 30%, #2c2a6a, #0d0e24 80%);
+  --wt-ink: #ebe8f8; --wt-dim: #b4b0dc; --wt-faint: #8f8bc0; --wt-chip-ink: #d8d4f2;
+  --wt-brass: #b8a8ff; --wt-accent-hi: #c9bdff; --wt-accent-lo: #8f7cff; --wt-on-accent: #0b0a22;
+  --wt-ember: #f0708f;
+  --wt-stack: linear-gradient(135deg, #1d1e48, #121331); --wt-stack-top: linear-gradient(135deg, #352a86, #15153a);
+}
 .wt[data-wt-theme='stone'], .wt-theme-swatch[data-wt-theme='stone'] {
   --wt-bg: radial-gradient(ellipse 75% 65% at 50% 50%, #2c323b 0%, #1d2229 50%, #111419 100%);
   --wt-felt2: #111419;
