@@ -17,6 +17,8 @@ import { mapKey, type KeyIntent } from './keymap';
 import { filterOptions, filterSortCards, groupByType, manaValue, prioritize, typeCounts, type CardSort, type PickCard } from './pickers';
 import { describePerm, labelDuplicates } from './stack';
 import { passOutcome } from './turnCues';
+import { CardFrame } from '../components/CardFrame';
+import { hoverProps, usePreview } from '../components/Preview';
 
 type Respond = (r: DecisionResponse) => void;
 
@@ -67,6 +69,8 @@ function Keys(props: KeyHandlers) {
   return null;
 }
 
+const SRC_SKIP = new Set(['priority', 'mulligan', 'attackers', 'blockers', 'unknown']);
+
 function Shell({ title, hint, children, kind, peek = true }: { title: string; hint?: string; children?: React.ReactNode; kind: string; peek?: boolean }) {
   const g = useGame();
   const compactDefault = g.phone && !g.landscape && peek;
@@ -75,9 +79,18 @@ function Shell({ title, hint, children, kind, peek = true }: { title: string; hi
   // every new decision starts compact on a portrait phone: one line + the primary buttons; tap to expand
   useEffect(() => setOpen(!compactDefault), [did, compactDefault]);
   const peeking = compactDefault && !open;
+  // show which card is asking, for choices made while a spell or ability resolves
+  const srcId = g.view.pending?.mine && !SRC_SKIP.has(kind) ? g.view.pending.decision.sourceId : undefined;
+  const srcObj = srcId ? g.view.objects[srcId] : undefined;
+  const srcCard = srcObj ? g.cardOf(srcObj) : null;
   return (
     <div className={cx('decision', `decision-${kind}`, !open && !compactDefault && 'decision-collapsed', peeking && 'decision-peek')} role="region" aria-label="Decision">
       <div className="decision-head">
+        {srcCard && (
+          <button className="decision-src" title="The card asking for this choice (click to inspect)" onClick={() => usePreview.getState().pin(srcCard)} {...hoverProps(srcCard)}>
+            <CardFrame d={srcCard} size="xs" />
+          </button>
+        )}
         <button className="decision-titlebtn" onClick={() => setOpen(!open)} aria-expanded={open} title={open ? 'Collapse' : 'Expand to see all options'}>
           <strong className="decision-title">{title}</strong>
         </button>

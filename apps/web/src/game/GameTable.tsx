@@ -113,7 +113,7 @@ export function GameTable(props: GameTableProps) {
   const tokenMap = useMemo(() => new Map((tokens ?? []).map((t) => [t.id, t])), [tokens]);
   const [zoneView, setZoneView] = useState<{ pid: PlayerId; zone: 'graveyard' | 'exile' | 'library' | 'command' } | null>(null);
   const [attach, setAttach] = useState<ObjectId | null>(null);
-  const [tab, setTab] = useState<'log' | 'chat'>('log');
+  const [tab, setTab] = useState<'log' | 'chat' | 'seen'>('log');
   const [drawer, setDrawerState] = useState<DrawerTab | null>(() => {
     if (typeof window === 'undefined') return null;
     const saved = window.localStorage?.getItem('wt-drawer');
@@ -328,8 +328,13 @@ export function GameTable(props: GameTableProps) {
           {props.chatLabel ?? 'Chat'}
           {props.chatLines?.length ? ` (${props.chatLines.length})` : ''}
         </button>
+        {!readOnly && (
+          <button className={cx('tab', tab === 'seen' && 'tab-on')} onClick={() => setTab('seen')}>
+            Seen{seen.length ? ` (${seen.length})` : ''}
+          </button>
+        )}
       </div>
-      {tab === 'log' ? <LogPanel view={view} log={props.log} /> : <ChatPanel lines={props.chatLines ?? []} onSend={(t) => props.onChat?.(t)} disabled={!props.onChat} label={`${props.chatLabel ?? 'Game'} message`} />}
+      {tab === 'seen' ? <SeenPanel seen={seen} /> : tab === 'log' ? <LogPanel view={view} log={props.log} /> : <ChatPanel lines={props.chatLines ?? []} onSend={(t) => props.onChat?.(t)} disabled={!props.onChat} label={`${props.chatLabel ?? 'Game'} message`} />}
     </>
   );
   const overlays = (

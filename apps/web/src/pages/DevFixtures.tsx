@@ -134,7 +134,10 @@ export function DevFixturesPage() {
     const t = setTimeout(() => setMotionStep(1), 2500);
     return () => clearTimeout(t);
   }, [demoMotion]);
-  const fx = fx3 && demoMotion && motionStep === 1 ? { ...fx3, view: withDemoAftermath(fx3.view) } : fx3;
+  const fx4 = fx3 && demoMotion && motionStep === 1 ? { ...fx3, view: withDemoAftermath(fx3.view) } : fx3;
+  // `?src=1`: the pending decision names a card in my hand as its source (to eyeball the source thumbnail)
+  const demoSrc = typeof location !== 'undefined' && new URLSearchParams(location.search).get('src') === '1';
+  const fx = fx4 && demoSrc && fx4.view.pending?.mine && fx4.view.you ? { ...fx4, view: { ...fx4.view, pending: { ...fx4.view.pending, decision: { ...fx4.view.pending.decision, sourceId: fx4.view.zones[fx4.view.you]?.hand.at(-1) } } } } : fx4;
   const ensure = useCardCache((s) => s.put);
   const loadSample = () => {
     setCardService(new LocalService(SAMPLE_CARDS, 'sample'));
