@@ -109,6 +109,8 @@ export interface PlayerView {
   manaPool: ManaPool;
   commanders: CommanderState[];
   landsPlayedThisTurn: number;
+  /** This turn so far (reset when a turn starts): spells cast, cards drawn, life gained and lost. */
+  turnStats?: { spellsCast: number; cardsDrawn: number; lifeGained: number; lifeLost: number };
   status: 'playing' | 'lost' | 'won' | 'conceded' | 'draw';
   lossReason?: string;
   isMonarch?: boolean;

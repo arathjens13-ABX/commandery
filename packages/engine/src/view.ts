@@ -171,6 +171,7 @@ export function buildView(g: G, viewer: PlayerId | null, pend: { player: PlayerI
     const pv: PlayerView = {
       id: p.id, name: p.name, seat: p.seat, life: p.life, poison: p.poison, commanderDamageTaken: { ...p.cmdrDamage }, counters: { ...p.counters },
       handCount: s.lists[p.id].hand.length, libraryCount: s.lists[p.id].library.length, manaPool: { ...p.mana }, commanders, landsPlayedThisTurn: p.landsPlayed,
+      turnStats: { spellsCast: p.spellsCast, cardsDrawn: p.cardsDrawn, lifeGained: p.lifeGained, lifeLost: p.lifeLost },
       status: p.status,
     };
     if (p.lossReason) pv.lossReason = p.lossReason;

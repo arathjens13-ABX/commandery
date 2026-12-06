@@ -16,6 +16,7 @@ import { CmdSlot, CommanderDamage } from './PlayerBoard';
 import { pendingVerb } from './turnCues';
 import { KnownHand, LibraryTop } from './Reveals';
 import { Piles, ZonedBattlefield, useDropZone } from './Zones';
+import { GraveyardBadges, stormCount, turnLine } from './Trackers';
 
 const MANA_KEYS = ['W', 'U', 'B', 'R', 'G', 'C'] as const;
 const STARTING_LIFE = 40;
@@ -39,6 +40,11 @@ export function PhaseBar({ view }: { view: GameView }) {
       <div className="wt-turn">
         <span className="wt-turn-n">{mulligan ? 'MULLIGANS' : `TURN ${view.turn}`}</span>
         <span className={cx('wt-turn-who', myTurn && !mulligan && 'wt-turn-mine')}>{mulligan ? 'Choose your opening hand' : myTurn ? 'Your turn' : `${pv?.name ?? view.activePlayer}'s turn`}</span>
+        {!mulligan && stormCount(view) > 0 && (
+          <span className="wt-storm" title="Spells cast this turn by all players (storm count)">
+            Storm {stormCount(view)}
+          </span>
+        )}
         {view.status !== 'finished' &&
           (pend?.mine && view.you ? (
             <span className="wt-move wt-move-mine">Your move</span>
@@ -194,8 +200,10 @@ export function Mat({ p, me = false }: { p: PlayerView; me?: boolean }) {
       ) : (
         hasPriority && !isActive && <span className="wt-badge wt-badge-prio">Priority</span>
       )}
-      {p.isMonarch && <span className="wt-badge wt-badge-gold">Monarch</span>}
-      {p.hasInitiative && <span className="wt-badge wt-badge-gold">Initiative</span>}
+      {p.isMonarch && <span className="wt-badge wt-badge-gold" title="The monarch draws a card at the end of their turn. Deal combat damage to them to take it.">Monarch</span>}
+      {p.hasInitiative && <span className="wt-badge wt-badge-gold" title="Ventures into the Undercity at upkeep. Deal combat damage to them to take it.">Initiative</span>}
+      <GraveyardBadges v={v} pid={p.id} />
+      {turnLine(p) && <span className="wt-badge wt-badge-turnline" title="This turn so far">{turnLine(p)}</span>}
       {out && <span className="wt-badge wt-badge-bad">{statusText}</span>}
       {clk.connected === false && <span className="wt-badge wt-badge-bad" title="Disconnected">offline</span>}
       {atkCount > 0 && <span className="wt-badge wt-badge-bad">{atkCount} attacking</span>}
@@ -331,7 +339,7 @@ export function ManaOrbs({ p }: { p: PlayerView | undefined }) {
 }
 
 // ------------------------------------------------------------------ rail + drawer ----
-export type DrawerTab = 'log' | 'chat' | 'seen' | 'tools';
+export type DrawerTab = 'log' | 'chat' | 'seen' | 'stats' | 'tools';
 
 const ICONS: Record<DrawerTab, ReactNode> = {
   log: <path d="M5 4h14v16H5zM8 8h8M8 12h8M8 16h5" />,
@@ -342,12 +350,13 @@ const ICONS: Record<DrawerTab, ReactNode> = {
       <circle cx="12" cy="12" r="3" />
     </>
   ),
+  stats: <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />,
   tools: <path d="M14.5 6.5l3-3 3 3-3 3M3.5 20.5l10-10M7 3v7M3.5 6.5h7" />,
 };
-const TAB_LABEL: Record<DrawerTab, string> = { log: 'Game log', chat: 'Chat', seen: 'Cards you have seen', tools: 'Table tools' };
+const TAB_LABEL: Record<DrawerTab, string> = { log: 'Game log', chat: 'Chat', seen: 'Cards you have seen', stats: 'Game stats', tools: 'Table tools' };
 
 export function SideRail({ open, onOpen, chatCount, seenCount = 0, showTools }: { open: DrawerTab | null; onOpen(t: DrawerTab | null): void; chatCount: number; seenCount?: number; showTools: boolean }) {
-  const tabs: DrawerTab[] = showTools ? ['log', 'chat', 'seen', 'tools'] : ['log', 'chat'];
+  const tabs: DrawerTab[] = showTools ? ['log', 'chat', 'seen', 'stats', 'tools'] : ['log', 'chat', 'stats'];
   return (
     <nav className="wt-rail" aria-label="Side panels">
       {tabs.map((t) => (

@@ -6,6 +6,13 @@ The shared progress doc mirrors this file: https://claude.ai/artifact/WZYRAqupeA
 ## [Unreleased]
 _Next: owner go-live on a host (see docs/DEPLOY.md), then the next improvement loop._
 
+### Features, round 8: game trackers
+- **Storm count** on the turn bar as soon as anyone casts a spell this turn.
+- **This turn** badge on each mat: spells cast, lands played, cards drawn, life gained and lost (engine now sends `turnStats` per player).
+- **Threshold** and **Delirium** badges when a graveyard has 7+ cards or 4+ card types. Monarch and Initiative badges explain themselves on hover.
+- **Game stats** drawer (chart icon on the side rail): per-player table (life with this turn's gain/loss, spells, lands, cards drawn, graveyard cards/types) and a life-over-the-game chart, one line per player.
+- Dev harness: `&stats=1`.
+
 ### Features, round 7: hands-on table
 - **Table kit** (the tools drawer on the side rail) replaces the old collapsed toolbar: library actions (draw 1, draw N, mill N, look at the top N and arrange them, reveal the top card, search, shuffle), dice and chance (coin, d4 to d20, any-sided die, random player), a quick token palette (Treasure, Clue, Food, Blood, Map and 15 common creature tokens, with count, tapped and a "recent" row), and board tools (untap all, note).
 - **Library pile menu**: click (or right-click) your library pile for the same library actions. Graveyard and exile piles have a right-click menu too.
