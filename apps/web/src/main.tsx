@@ -5,6 +5,7 @@ import { App } from './App';
 import { conn } from './net/socket';
 import './styles/global.css';
 import './styles/table.css';
+import './styles/wartable.css';
 
 conn.start();
 

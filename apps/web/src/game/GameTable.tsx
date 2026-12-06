@@ -20,6 +20,7 @@ import { CombatArrows, EventTicker, OutBanner } from './Extras';
 import { ChatPanel, CombatSummary, LogPanel, StackPanel, StepTracker, useNow } from './Panels';
 import { OppStrip, PlayerBoard } from './PlayerBoard';
 import { TableMenu } from './TableMenu';
+import { HandFan, ManaOrbs, Mat, PhaseBar, SideRail, type DrawerTab } from './WarTable';
 import { swipeDir } from './keymap';
 import { GameOver } from './GameOver';
 
@@ -108,6 +109,21 @@ export function GameTable(props: GameTableProps) {
   const [zoneView, setZoneView] = useState<{ pid: PlayerId; zone: 'graveyard' | 'exile' | 'library' | 'command' } | null>(null);
   const [attach, setAttach] = useState<ObjectId | null>(null);
   const [tab, setTab] = useState<'log' | 'chat'>('log');
+  const [drawer, setDrawerState] = useState<DrawerTab | null>(() => {
+    if (typeof window === 'undefined') return null;
+    const saved = window.localStorage?.getItem('wt-drawer');
+    if (saved === 'none') return null;
+    if (saved === 'log' || saved === 'chat' || saved === 'tools') return saved;
+    return window.innerWidth >= 1700 ? 'log' : null;
+  });
+  const setDrawer = (t: DrawerTab | null) => {
+    setDrawerState(t);
+    try {
+      window.localStorage?.setItem('wt-drawer', t ?? 'none');
+    } catch {
+      /* private mode */
+    }
+  };
   const [overOpen, setOverOpen] = useState(true);
   const [watching, setWatching] = useState(false);
   const now = useNow(1000);
@@ -377,35 +393,67 @@ export function GameTable(props: GameTableProps) {
     );
   }
 
+  const drawerBody =
+    drawer === 'log' ? (
+      <LogPanel view={view} log={props.log} />
+    ) : drawer === 'chat' ? (
+      <ChatPanel lines={props.chatLines ?? []} onSend={(t) => props.onChat?.(t)} disabled={!props.onChat} label={`${props.chatLabel ?? 'Game'} message`} />
+    ) : drawer === 'tools' ? (
+      <ManualToolbar />
+    ) : null;
+  const showTools = !readOnly && !!you;
+  const hasCenter = view.stack.length > 0 || !!view.combat?.attackers.length || !!ticker;
   return (
     <GameCtx.Provider value={ctx}>
-      <div className={cx('table-root', attach && 'picking-attach')}>
-        <div className="table-main">
-          <div className="table-top">
-            <StepTracker view={view} />
+      <div className={cx('table-root', 'wt', attach && 'picking-attach', drawer && 'wt-drawer-open')}>
+        <div className="wt-main">
+          <div className="wt-top">
+            <PhaseBar view={view} />
             {topButtons}
           </div>
           {attachBanner}
           {outBanner}
           {endedBanner}
-          {ticker}
-          <div className={cx('seats', 'seats-' + players.length)} ref={seatsRef}>
+          <div className={cx('wt-board', 'seats', 'seats-' + players.length)} ref={seatsRef}>
             <CombatArrows flows={flows} container={seatsRef} nameOf={(id) => view.players.find((p) => p.id === id)?.name ?? id} version={view.version} />
-            <div className="seats-opps" style={{ ['--n' as string]: opps.length }}>
-              {opps.map((p) => (
-                <PlayerBoard key={p.id} p={p} pos="opp" />
-              ))}
+            {opps.length > 0 && (
+              <div className="wt-opps" style={{ ['--n' as string]: opps.length }}>
+                {opps.map((p) => (
+                  <Mat key={p.id} p={p} />
+                ))}
+              </div>
+            )}
+            {hasCenter && (
+              <div className="wt-center">
+                <div className="wt-feed">{ticker}</div>
+                <div className="wt-stack">{view.stack.length > 0 && <StackPanel view={view} />}</div>
+                <div className="wt-combat">
+                  <CombatSummary view={view} />
+                </div>
+              </div>
+            )}
+            <Mat key={me.id} p={me} me />
+          </div>
+          <div className="wt-bottom">
+            <ManaOrbs p={you ? me : undefined} />
+            {you ? <HandFan ids={hand} /> : <div className="wt-hand" />}
+            <div className="wt-dock dock">
+              <DecisionPanel view={view} ix={ix} respond={respond} />
             </div>
-            <PlayerBoard key={me.id} p={me} pos="me" />
           </div>
-          {handBar}
         </div>
-        <aside className="table-side">
-          <div className="dock">
-            <DecisionPanel view={view} ix={ix} respond={respond} />
-          </div>
-          {sidebar}
-        </aside>
+        <SideRail open={drawer} onOpen={setDrawer} chatCount={props.chatLines?.length ?? 0} showTools={showTools} />
+        {drawer && (
+          <aside className="wt-drawer" aria-label={drawer === 'log' ? 'Game log' : drawer === 'chat' ? 'Chat' : 'Table tools'}>
+            <div className="wt-drawer-head">
+              <strong>{drawer === 'log' ? 'Game log' : drawer === 'chat' ? (props.chatLabel ?? 'Chat') : 'Table tools'}</strong>
+              <button className="btn btn-sm" onClick={() => setDrawer(null)} aria-label="Close panel">
+                Close
+              </button>
+            </div>
+            {drawerBody}
+          </aside>
+        )}
         {overlays}
       </div>
     </GameCtx.Provider>
