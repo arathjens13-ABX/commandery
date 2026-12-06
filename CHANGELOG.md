@@ -6,6 +6,14 @@ The shared progress doc mirrors this file: https://claude.ai/artifact/WZYRAqupeA
 ## [Unreleased]
 _Next: owner go-live on a host (see docs/DEPLOY.md), then the next improvement loop._
 
+### Gameplay UX, step 4: combat motion
+- Attackers step toward their target (up on your mat, down on opponents'), with a red glow. Tapped attackers keep their rotation because the slide uses the separate `translate` property.
+- Blocks clash: blockers and the attackers they block do a short pop-and-shake, and blockers glow blue.
+- Damage numbers float up from a permanent when damage is marked on it ("-3").
+- A permanent that leaves the battlefield (dies, bounced, exiled) dissolves where it stood. Capped at 24 at once, so a board wipe stays readable.
+- New "Combat animations" setting (Settings and the in-game Menu, on by default). Everything is off when the system asks for reduced motion.
+- Dev harness: `/dev/fixtures?f=priority&combat=1&motion=1` (blocks, damage and a creature leaving after 2.5 s).
+
 ### Gameplay UX, step 3: seeing spells and what they target
 - Cast spotlight: when an opponent casts a spell or activates an ability, the card shows large in the middle of the table for a moment, with "Bot 2 casts Root Out targeting Fellwar Stone". Triggers are left out because they're frequent. It can be turned off in Settings or the in-game Menu. Bots play fast, so this is often the only way to notice their spells.
 - Target arrows: animated arrows run from the top stack item (or the one under the pointer) to each target, whether that's a player's life orb, a permanent (including grouped tokens) or another spell. Red for opponents' items, violet for yours.

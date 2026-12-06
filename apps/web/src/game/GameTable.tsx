@@ -27,6 +27,7 @@ import { GameOver } from './GameOver';
 import { TurnHerald, useTurnAlerts } from './turnCues';
 import { RevealTray, SeenPanel, useSeenCards } from './Reveals';
 import { CastSpotlight, TargetArrows } from './StackFx';
+import { LeaveGhosts, useDamageFloat, useMotionOn } from './motion';
 
 export interface GameTableProps {
   view: GameView;
@@ -180,6 +181,8 @@ export function GameTable(props: GameTableProps) {
     return () => document.body.classList.remove('phone-table');
   }, [phone]);
   const flash = useChangeFlash(view);
+  const motionOn = useMotionOn();
+  const dmgDelta = useDamageFloat(view, motionOn);
   const lines = useMemo(() => buildCombatLines(view), [view]);
   const flows = useMemo(() => seatFlows(lines), [lines]);
   const attackedBy = useMemo(() => attackedByOf(lines), [lines]);
@@ -230,6 +233,7 @@ export function GameTable(props: GameTableProps) {
     resolving,
     changed: flash.changed,
     lifeDelta: flash.life,
+    dmgDelta,
     attackedBy,
     landscape,
     clockFor: (pid) => {
@@ -335,6 +339,7 @@ export function GameTable(props: GameTableProps) {
       {!finished && <RevealTray />}
       {!finished && <TargetArrows />}
       {!finished && <CastSpotlight />}
+      <LeaveGhosts view={view} on={motionOn && !finished} />
       {finished && overOpen && <GameOver view={view} result={props.result ?? view.result ?? null} changes={props.ratingChanges ?? null} onClose={() => setOverOpen(false)} onRematch={props.onRematch} onLeave={props.onLeave} spectator={readOnly} />}
     </>
   );
@@ -348,7 +353,7 @@ export function GameTable(props: GameTableProps) {
     ];
     return (
       <GameCtx.Provider value={ctx}>
-        <div className={cx('table-root', 'table-phone', landscape && 'table-landscape', attach && 'picking-attach', decision && 'my-move')}>
+        <div className={cx('table-root', 'table-phone', landscape && 'table-landscape', attach && 'picking-attach', motionOn && 'wt-motion', decision && 'my-move')}>
           <div className="ph-head">
             <div className="ph-bar">
               <StepTracker view={view} />
@@ -418,7 +423,7 @@ export function GameTable(props: GameTableProps) {
   const hasCenter = view.stack.length > 0 || !!view.combat?.attackers.length || !!ticker;
   return (
     <GameCtx.Provider value={ctx}>
-      <div className={cx('table-root', 'wt', attach && 'picking-attach', drawer && 'wt-drawer-open', decision && 'my-move', !decision && !finished && view.pending && 'their-move')} data-wt-theme={tableTheme} style={tableTheme === 'commander' ? (commanderThemeVars(view) as CSSProperties) : undefined}>
+      <div className={cx('table-root', 'wt', attach && 'picking-attach', drawer && 'wt-drawer-open', motionOn && 'wt-motion', decision && 'my-move', !decision && !finished && view.pending && 'their-move')} data-wt-theme={tableTheme} style={tableTheme === 'commander' ? (commanderThemeVars(view) as CSSProperties) : undefined}>
         <div className="wt-main">
           <div className="wt-top">
             <PhaseBar view={view} />

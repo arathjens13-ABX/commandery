@@ -14,6 +14,8 @@ export interface SettingsState {
   turnBanner: 'all' | 'mine' | 'off';
   /** Show an opponent's spell large in the middle of the table for a moment when it is cast. */
   castSpotlight: boolean;
+  /** Combat and board motion (attack slide, block clash, damage numbers, leave-the-battlefield fade). */
+  animations: boolean;
   stops: StopSettings;
   /** Submit a single-target choice as soon as the target is clicked. */
   autoConfirm: boolean;
@@ -39,6 +41,7 @@ export const useSettings = create<SettingsState>((set, get) => {
     imageSize: saved.imageSize ?? 'normal',
     sound: saved.sound ?? false,
     castSpotlight: saved.castSpotlight ?? true,
+    animations: saved.animations ?? true,
     turnBanner: saved.turnBanner === 'mine' || saved.turnBanner === 'off' ? saved.turnBanner : 'all',
     autoConfirm: saved.autoConfirm ?? true,
     pacingMs: saved.pacingMs === 500 || saved.pacingMs === 1000 ? saved.pacingMs : 0,

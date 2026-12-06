@@ -1,5 +1,5 @@
 // Dev harness: render the table against the orchestrator's GameView fixtures without a server.
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { GameInput, GameView } from '@commandery/shared';
 import { GameTable } from '../game/GameTable';
 import { setCardService, LocalService } from '../cards/service';
@@ -89,6 +89,27 @@ export function withDemoReveal(view: GameView): GameView {
   return { ...view, objects, zones, revealed };
 }
 
+/** `?motion=1` step 2: my creature blocks the first attacker, takes 2 damage, and another opponent's creature leaves the battlefield. */
+export function withDemoAftermath(view: GameView): GameView {
+  const objects = { ...view.objects };
+  const me = view.you;
+  const mine = Object.values(objects).find((o) => o.controller === me && o.zone === 'battlefield' && o.types?.includes('creature'));
+  const atk = view.combat?.attackers[0];
+  const combat = view.combat ? { attackers: view.combat.attackers.map((a, i) => (i === 0 && mine ? { ...a, blockedBy: [mine.id] } : a)) } : null;
+  if (mine && atk) {
+    objects[mine.id] = { ...mine, blocking: [atk.id], damage: 2 };
+    objects[atk.id] = { ...objects[atk.id]!, blockedBy: [mine.id], damage: 2 };
+  }
+  const gone = Object.values(objects).find((o) => o.controller !== me && o.zone === 'battlefield' && o.types?.includes('creature') && o.id !== atk?.id);
+  const zones = { ...view.zones };
+  if (gone) {
+    delete objects[gone.id];
+    zones[gone.controller] = { ...zones[gone.controller]!, battlefield: zones[gone.controller]!.battlefield.filter((id) => id !== gone.id) };
+  }
+  const combat2 = combat && gone ? { attackers: combat.attackers.filter((a) => a.id !== gone.id) } : combat;
+  return { ...view, objects, zones, combat: combat2, version: view.version + 1 };
+}
+
 export function DevFixturesPage() {
   const fixtures = useMemo(loadFixtures, []);
   const want = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('f') : null;
@@ -105,7 +126,15 @@ export function DevFixturesPage() {
   const demoWait = typeof location !== 'undefined' && new URLSearchParams(location.search).get('wait') === '1';
   const fx2 = fx1 && demoWait ? { ...fx1, view: withWaitOnOpponent(fx1.view) } : fx1;
   const demoReveal = typeof location !== 'undefined' && new URLSearchParams(location.search).get('reveal') === '1';
-  const fx = fx2 && demoReveal ? { ...fx2, view: withDemoReveal(fx2.view) } : fx2;
+  const fx3 = fx2 && demoReveal ? { ...fx2, view: withDemoReveal(fx2.view) } : fx2;
+  const demoMotion = typeof location !== 'undefined' && new URLSearchParams(location.search).get('motion') === '1';
+  const [motionStep, setMotionStep] = useState(0);
+  useEffect(() => {
+    if (!demoMotion) return;
+    const t = setTimeout(() => setMotionStep(1), 2500);
+    return () => clearTimeout(t);
+  }, [demoMotion]);
+  const fx = fx3 && demoMotion && motionStep === 1 ? { ...fx3, view: withDemoAftermath(fx3.view) } : fx3;
   const ensure = useCardCache((s) => s.put);
   const loadSample = () => {
     setCardService(new LocalService(SAMPLE_CARDS, 'sample'));

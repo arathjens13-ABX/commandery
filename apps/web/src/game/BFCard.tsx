@@ -57,6 +57,7 @@ export function CardTile({ id, size = 'md', onClickOverride, extraClass, showBad
   const g = useGame();
   const flashed = useFlash((s) => s.ids.length > 0 && (members ?? [id]).some((m) => s.ids.includes(m)));
   const changedNow = (members ?? [id]).some((m) => g.changed.has(m));
+  const dmg = (members ?? [id]).reduce((n, m) => n + (g.dmgDelta?.[m] ?? 0), 0);
   const o = g.view.objects[id];
   if (!o) return null;
   const d = g.cardOf(o);
@@ -80,6 +81,7 @@ export function CardTile({ id, size = 'md', onClickOverride, extraClass, showBad
         hl && 'hl-' + hl,
         o.attacking && 'is-attacking',
         !!o.blocking?.length && 'is-blocking',
+        !!o.blockedBy?.length && 'is-blocked',
         count > 1 && 'stacked',
         flashed && 'flash',
         changedNow && 'just-changed',
@@ -151,6 +153,11 @@ export function CardTile({ id, size = 'md', onClickOverride, extraClass, showBad
           {o.tapped && <span className="tap-glyph" title="Tapped">⟳</span>}
           {extra}
         </>
+      )}
+      {dmg > 0 && (
+        <span className="dmg-float" key={g.view.version} aria-hidden>
+          -{dmg}
+        </span>
       )}
     </div>
   );
