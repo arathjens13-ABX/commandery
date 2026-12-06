@@ -1,5 +1,5 @@
 // The game table: seats, stack, step tracker, hand, decision panel, log/chat, manual tools. Used live, for spectating, replay and the dev harness.
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { CardView, ClockState, DecisionResponse, GameInput, GameResult, GameView, LogEntry, ManualOp, ObjectId, PlayerId } from '@commandery/shared';
 import { useCardCache } from '../cards/store';
 import { displayFromView } from '../components/CardFrame';
@@ -20,7 +20,8 @@ import { CombatArrows, EventTicker, OutBanner } from './Extras';
 import { ChatPanel, CombatSummary, LogPanel, StackPanel, StepTracker, useNow } from './Panels';
 import { OppStrip, PlayerBoard } from './PlayerBoard';
 import { TableMenu } from './TableMenu';
-import { HandFan, ManaOrbs, Mat, PhaseBar, SideRail, type DrawerTab } from './WarTable';
+import { HandFan, ManaOrbs, Mat, PhaseBar, SideRail, commanderThemeVars, type DrawerTab } from './WarTable';
+import { useSettings } from '../lib/settings';
 import { swipeDir } from './keymap';
 import { GameOver } from './GameOver';
 
@@ -116,6 +117,7 @@ export function GameTable(props: GameTableProps) {
     if (saved === 'log' || saved === 'chat' || saved === 'tools') return saved;
     return window.innerWidth >= 1700 ? 'log' : null;
   });
+  const tableTheme = useSettings((st) => st.tableTheme);
   const setDrawer = (t: DrawerTab | null) => {
     setDrawerState(t);
     try {
@@ -405,7 +407,7 @@ export function GameTable(props: GameTableProps) {
   const hasCenter = view.stack.length > 0 || !!view.combat?.attackers.length || !!ticker;
   return (
     <GameCtx.Provider value={ctx}>
-      <div className={cx('table-root', 'wt', attach && 'picking-attach', drawer && 'wt-drawer-open')}>
+      <div className={cx('table-root', 'wt', attach && 'picking-attach', drawer && 'wt-drawer-open')} data-wt-theme={tableTheme} style={tableTheme === 'commander' ? (commanderThemeVars(view) as CSSProperties) : undefined}>
         <div className="wt-main">
           <div className="wt-top">
             <PhaseBar view={view} />
