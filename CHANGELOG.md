@@ -6,6 +6,14 @@ The shared progress doc mirrors this file: https://claude.ai/artifact/WZYRAqupeA
 ## [Unreleased]
 _Next: owner go-live on a host (see docs/DEPLOY.md), then the next improvement loop._
 
+### Gameplay UX, step 6: play areas, card-play motion, manual draw
+- **Zoned play areas (new default).** Every player's area is laid out in labeled zones: Creatures across the top, then Artifacts, Enchantments and "Planeswalkers & other", then Lands. A permanent with several types goes to the first that fits in that order (an artifact creature is a creature, an artifact land is a land). Attachments stay with their host. Each zone shows its count; empty zones stay as a dashed outline so the layout never shifts around.
+- **Library, graveyard and exile piles.** Your mat has a pile column: library (card back and count, or the known top card), graveyard and exile (top card and count; click to look through). Opponents get the same piles in small, inline with their hand count. The old Lib/GY/Exile chips are gone in this layout.
+- "Play areas" setting (Settings) and "Zoned play areas" (in-game Menu) switch back to the compact rows.
+- **Card-play animations.** A spell you cast flies from your hand to the stack; an opponent's flies from their seat. When a permanent spell resolves it flies from the stack to its zone, and a land played from hand flies straight there. Tokens and other arrivals drop in. Cards you draw slide up into your hand, and new stack items slide in. Capped so a big turn stays readable; off with the Animations setting or when the system asks for reduced motion.
+- **Manual draw (engine + client).** New option "Draw my own card each turn (click my library)" in Settings and the in-game Menu (sent with your stops as `manualDraw`). Your draw step then waits: your library pile glows and says "Draw", and clicking it (or the "Draw a card" button) draws. The rules draw is unchanged; skipped draws and empty libraries behave as before.
+- Dev harness: `&board=1` (fuller boards), `&play=1` (cast, resolve and an opponent's play after 2.5 s), `&draw=1` (manual draw prompt).
+
 ### Gameplay UX, step 5: polish
 - The hand fan fits a 1080p screen: cards sit 20px higher, droop less and tilt less, so the bottom edge (power/toughness) stays visible. Playable cards stand up out of the fan.
 - Choices made while a spell or ability resolves (modes, X, targets, cards, scry, damage assignment) show a thumbnail of the card asking. Hover it to preview, click to pin.

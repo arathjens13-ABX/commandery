@@ -97,7 +97,14 @@ export function SettingsPage() {
           <input type="checkbox" checked={s.castSpotlight} onChange={(e) => s.set({ castSpotlight: e.target.checked })} /> Show an opponent's spell large on the table for a moment when they cast it
         </label>
         <label className="row gap">
-          <input type="checkbox" checked={s.animations} onChange={(e) => s.set({ animations: e.target.checked })} /> Combat animations: attackers step forward, blocks clash, damage numbers float up, and permanents fade out when they leave the battlefield (always off if your system asks for reduced motion)
+          <input type="checkbox" checked={s.animations} onChange={(e) => s.set({ animations: e.target.checked })} /> Animations: played cards fly to the stack and the battlefield, drawn cards slide in, attackers step forward, blocks clash, damage numbers float up, and permanents fade out when they leave (always off if your system asks for reduced motion)
+        </label>
+        <label className="row gap">
+          Play areas
+          <select className="input input-sm" value={s.boardLayout} onChange={(e) => s.set({ boardLayout: e.target.value as 'zones' | 'compact' })} aria-label="Play areas">
+            <option value="zones">zones: creatures, artifacts, enchantments, planeswalkers, lands, with library, graveyard and exile piles</option>
+            <option value="compact">compact rows</option>
+          </select>
         </label>
         <p className="muted small">While the game is waiting on you and the tab is in the background, its title changes to "Your move".</p>
       </section>

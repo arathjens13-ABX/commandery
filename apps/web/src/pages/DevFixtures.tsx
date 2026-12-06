@@ -110,6 +110,68 @@ export function withDemoAftermath(view: GameView): GameView {
   return { ...view, objects, zones, combat: combat2, version: view.version + 1 };
 }
 
+/** `?board=1`: a fuller board (artifacts, an enchantment, a planeswalker, more lands, graveyard and exile) to eyeball the zones. */
+export function withDemoBoard(view: GameView): GameView {
+  const objects = { ...view.objects };
+  const zones = { ...view.zones };
+  let n = 0;
+  const base = Object.values(view.objects)[0]!;
+  const add = (pid: string, zone: 'battlefield' | 'graveyard' | 'exile', name: string, typeLine: string, types: string[], extra: Partial<typeof base> = {}) => {
+    const id = `bd${n++}`;
+    objects[id] = { ...base, id, cardId: name === 'Sol Ring' ? 'sol-ring' : name === 'Forest' ? 'forest' : name === 'Island' ? 'island' : name === 'Llanowar Elves' ? 'llanowar-elves' : `demo-${n}`, name, typeLine, types, owner: pid, controller: pid, zone, tapped: false, counters: {}, attachments: [], ...extra };
+    zones[pid] = { ...zones[pid]!, [zone]: [...zones[pid]![zone], id] };
+  };
+  view.players.forEach((p, i) => {
+    add(p.id, 'battlefield', 'Sol Ring', 'Artifact', ['artifact'], { tapped: i === 0 });
+    if (i !== 2) add(p.id, 'battlefield', 'Arcane Signet', 'Artifact', ['artifact']);
+    add(p.id, 'battlefield', 'Rhystic Study', 'Enchantment', ['enchantment']);
+    if (i % 2 === 0) add(p.id, 'battlefield', 'Teferi, Hero of Dominaria', 'Legendary Planeswalker — Teferi', ['planeswalker'], { counters: { loyalty: 4 } });
+    add(p.id, 'battlefield', 'Llanowar Elves', 'Creature — Elf Druid', ['creature'], { power: 1, toughness: 1 });
+    for (let k = 0; k < (i === 0 ? 4 : 2); k++) add(p.id, 'battlefield', k % 2 ? 'Island' : 'Forest', 'Basic Land', ['land'], { tapped: k === 0 });
+    add(p.id, 'graveyard', 'Lightning Bolt', 'Instant', ['instant']);
+    if (i < 2) add(p.id, 'exile', 'Swords to Plowshares', 'Instant', ['instant']);
+  });
+  return { ...view, objects, zones };
+}
+
+/** `?draw=1`: the game asks me to draw my card for the turn (manual draw setting). */
+export function withDrawPrompt(view: GameView): GameView {
+  if (!view.you) return view;
+  return { ...view, step: 'draw', pending: { player: view.you, mine: true, decision: { id: 'd-draw', player: view.you, prompt: 'Draw your card for the turn', kind: 'chooseOption', purpose: 'turnDraw', options: [{ id: 'draw', label: 'Draw a card' }], min: 1, max: 1, cancellable: false } as never } };
+}
+
+/** `?play=1` step 2: I play a land and cast Lightning Bolt; an opponent's Sol Ring resolves onto their battlefield. */
+export function withDemoPlay(view: GameView, step: number): GameView {
+  const me = view.you;
+  if (!me) return view;
+  const objects = { ...view.objects };
+  const zones = { ...view.zones };
+  const hand = zones[me]!.hand;
+  const ring = hand.find((id) => objects[id]?.name === 'Sol Ring');
+  const bolt = hand.find((id) => objects[id]?.name === 'Lightning Bolt');
+  let stack = view.stack;
+  if (step >= 1 && ring) {
+    // Sol Ring "played" straight onto my battlefield (as if it resolved)
+    objects.pl1 = { ...objects[ring]!, id: 'pl1', zone: 'battlefield' };
+    zones[me] = { ...zones[me]!, hand: zones[me]!.hand.filter((x) => x !== ring), battlefield: [...zones[me]!.battlefield, 'pl1'] };
+    delete objects[ring];
+  }
+  if (step >= 1 && bolt) {
+    objects.pl2 = { ...objects[bolt]!, id: 'pl2', zone: 'stack' };
+    zones[me] = { ...zones[me]!, hand: zones[me]!.hand.filter((x) => x !== bolt) };
+    delete objects[bolt];
+    stack = [{ id: 'st-bolt', sourceId: 'pl2', cardId: objects.pl2.cardId, controller: me, kind: 'spell', name: 'Lightning Bolt', text: 'Lightning Bolt deals 3 damage to any target.', targets: [] }];
+  }
+  if (step >= 1) {
+    const opp = view.players.find((p) => p.id !== me)!;
+    objects.pl3 = { ...Object.values(view.objects).find((o) => o.name === 'Grizzly Bears' && o.controller === opp.id)!, id: 'pl3' };
+    zones[opp.id] = { ...zones[opp.id]!, battlefield: [...zones[opp.id]!.battlefield, 'pl3'] };
+    const players = view.players.map((p) => (p.id === opp.id ? { ...p, handCount: p.handCount - 1 } : p.id === me ? { ...p, handCount: p.handCount - 2 } : p));
+    return { ...view, objects, zones, stack, players, version: view.version + 1 };
+  }
+  return view;
+}
+
 export function DevFixturesPage() {
   const fixtures = useMemo(loadFixtures, []);
   const want = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('f') : null;
@@ -134,7 +196,17 @@ export function DevFixturesPage() {
     const t = setTimeout(() => setMotionStep(1), 2500);
     return () => clearTimeout(t);
   }, [demoMotion]);
-  const fx4 = fx3 && demoMotion && motionStep === 1 ? { ...fx3, view: withDemoAftermath(fx3.view) } : fx3;
+  const params = typeof location !== 'undefined' ? new URLSearchParams(location.search) : new URLSearchParams();
+  const demoPlay = params.get('play') === '1';
+  useEffect(() => {
+    if (!demoPlay) return;
+    const t = setTimeout(() => setMotionStep(1), 2500);
+    return () => clearTimeout(t);
+  }, [demoPlay]);
+  let fx4 = fx3 && demoMotion && motionStep === 1 ? { ...fx3, view: withDemoAftermath(fx3.view) } : fx3;
+  if (fx4 && params.get('board') === '1') fx4 = { ...fx4, view: withDemoBoard(fx4.view) };
+  if (fx4 && params.get('draw') === '1') fx4 = { ...fx4, view: withDrawPrompt(fx4.view) };
+  if (fx4 && demoPlay) fx4 = { ...fx4, view: withDemoPlay(fx4.view, motionStep) };
   // `?src=1`: the pending decision names a card in my hand as its source (to eyeball the source thumbnail)
   const demoSrc = typeof location !== 'undefined' && new URLSearchParams(location.search).get('src') === '1';
   const fx = fx4 && demoSrc && fx4.view.pending?.mine && fx4.view.you ? { ...fx4, view: { ...fx4.view, pending: { ...fx4.view.pending, decision: { ...fx4.view.pending.decision, sourceId: fx4.view.zones[fx4.view.you]?.hand.at(-1) } } } } : fx4;

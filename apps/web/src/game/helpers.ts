@@ -117,6 +117,7 @@ export const PURPOSE_TITLES: Record<string, string> = {
   name: 'Choose a name',
   player: 'Choose a player',
   manualRequest: 'Consent requested',
+  turnDraw: 'Draw step',
   other: 'Choose',
 };
 
@@ -152,6 +153,32 @@ export function groupBattlefield(v: GameView, pid: string): { lands: ObjectId[];
     if (isCreature(o)) out.creatures.push(id);
     else if (isLand(o)) out.lands.push(id);
     else out.other.push(id);
+  }
+  return out;
+}
+
+export type BoardZone = 'creatures' | 'artifacts' | 'enchantments' | 'planeswalkers' | 'lands';
+export const BOARD_ZONES: BoardZone[] = ['creatures', 'artifacts', 'enchantments', 'planeswalkers', 'lands'];
+
+/** Which labeled zone of a play area a permanent sits in: creature > land > planeswalker/battle/other > artifact > enchantment. */
+export function zoneOfPermanent(o: Pick<CardView, 'types'>): BoardZone {
+  const t = o.types ?? [];
+  if (t.includes('creature')) return 'creatures';
+  if (t.includes('land')) return 'lands';
+  if (t.includes('planeswalker') || t.includes('battle')) return 'planeswalkers';
+  if (t.includes('artifact')) return 'artifacts';
+  if (t.includes('enchantment')) return 'enchantments';
+  return 'planeswalkers';
+}
+
+/** A player's permanents sorted into labeled zones; attachments stay with their host. */
+export function zonedBattlefield(v: GameView, pid: string): Record<BoardZone, ObjectId[]> {
+  const out: Record<BoardZone, ObjectId[]> = { creatures: [], artifacts: [], enchantments: [], planeswalkers: [], lands: [] };
+  for (const id of v.zones[pid]?.battlefield ?? []) {
+    const o = v.objects[id];
+    if (!o) continue;
+    if (o.attachedTo && v.objects[o.attachedTo]?.zone === 'battlefield') continue;
+    out[zoneOfPermanent(o)].push(id);
   }
   return out;
 }

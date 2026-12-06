@@ -185,7 +185,17 @@ export function* takeTurn(g: G): Gen<void> {
       case 'upkeep': break;
       case 'draw': {
         const skip = s.turnsTaken[s.activePlayer] === 1 && s.activePlayer === s.startingPlayer && s.players.length === 2 && s.turn === 1;
-        if (!skip) yield* drawCards(g, s.activePlayer, 1);
+        if (!skip) {
+          const ap = g.player(s.activePlayer);
+          // manual draw: wait for the player to draw (the client lights up their library); the draw itself is the same
+          if (ap.stops.manualDraw && s.lists[s.activePlayer].library.length > 0) {
+            yield {
+              kind: 'chooseOption', purpose: 'turnDraw', player: s.activePlayer, prompt: 'Draw your card for the turn',
+              options: [{ id: 'draw', label: 'Draw a card' }], min: 1, max: 1, cancellable: false,
+            };
+          }
+          yield* drawCards(g, s.activePlayer, 1);
+        }
         break;
       }
       case 'main1': yield* addLoreCounters(g); break;

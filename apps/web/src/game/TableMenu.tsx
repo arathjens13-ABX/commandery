@@ -29,6 +29,7 @@ export function TableMenu({ onConcede, onLeave, canPlay }: { onConcede?: (() => 
   const turnBanner = useSettings((s) => s.turnBanner);
   const castSpotlight = useSettings((s) => s.castSpotlight);
   const animations = useSettings((s) => s.animations);
+  const boardLayout = useSettings((s) => s.boardLayout);
   const set = useSettings((s) => s.set);
   useEffect(() => {
     if (!open) return;
@@ -94,7 +95,10 @@ export function TableMenu({ onConcede, onLeave, canPlay }: { onConcede?: (() => 
             <input type="checkbox" checked={castSpotlight} onChange={(e) => set({ castSpotlight: e.target.checked })} /> Spotlight opponents' spells
           </label>
           <label className="row gap small">
-            <input type="checkbox" checked={animations} onChange={(e) => set({ animations: e.target.checked })} /> Combat animations
+            <input type="checkbox" checked={animations} onChange={(e) => set({ animations: e.target.checked })} /> Animations
+          </label>
+          <label className="row gap small">
+            <input type="checkbox" checked={boardLayout === 'zones'} onChange={(e) => set({ boardLayout: e.target.checked ? 'zones' : 'compact' })} /> Zoned play areas
           </label>
           {canPlay && (
             <>

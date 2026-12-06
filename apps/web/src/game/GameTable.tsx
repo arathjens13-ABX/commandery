@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { CardView, ClockState, DecisionResponse, GameInput, GameResult, GameView, LogEntry, ManualOp, ObjectId, PlayerId } from '@commandery/shared';
 import { useCardCache } from '../cards/store';
-import { displayFromView } from '../components/CardFrame';
+import { CardFrame, displayFromView } from '../components/CardFrame';
 import { confirmDialog, type MenuItem } from '../components/Dialogs';
 import { useTokens } from '../lib/data';
 import { cx } from '../lib/util';
@@ -27,7 +27,7 @@ import { GameOver } from './GameOver';
 import { TurnHerald, useTurnAlerts } from './turnCues';
 import { RevealTray, SeenPanel, useSeenCards } from './Reveals';
 import { CastSpotlight, TargetArrows } from './StackFx';
-import { LeaveGhosts, useDamageFloat, useMotionOn } from './motion';
+import { LeaveGhosts, PlayFlights, useDamageFloat, useMotionOn, usePlayMotion } from './motion';
 
 export interface GameTableProps {
   view: GameView;
@@ -183,6 +183,8 @@ export function GameTable(props: GameTableProps) {
   const flash = useChangeFlash(view);
   const motionOn = useMotionOn();
   const dmgDelta = useDamageFloat(view, motionOn);
+  const play = usePlayMotion(view, motionOn && !finished);
+  const drawPending = !!decision && decision.kind === 'chooseOption' && decision.purpose === 'turnDraw';
   const lines = useMemo(() => buildCombatLines(view), [view]);
   const flows = useMemo(() => seatFlows(lines), [lines]);
   const attackedBy = useMemo(() => attackedByOf(lines), [lines]);
@@ -235,6 +237,9 @@ export function GameTable(props: GameTableProps) {
     lifeDelta: flash.life,
     dmgDelta,
     attackedBy,
+    drawPending,
+    drawNow: () => drawPending && respond({ kind: 'options', ids: ['draw'] }),
+    entered: play.entered,
     landscape,
     clockFor: (pid) => {
       const running = clock?.running === pid;
@@ -345,6 +350,13 @@ export function GameTable(props: GameTableProps) {
       {!finished && <TargetArrows />}
       {!finished && <CastSpotlight />}
       <LeaveGhosts view={view} on={motionOn && !finished} />
+      <PlayFlights
+        moves={play.moves}
+        render={(id, name) => {
+          const o = id ? view.objects[id] : undefined;
+          return o ? <CardFrame d={ctx.cardOf(o)} size="sm" /> : <span className="play-flight-name">{name}</span>;
+        }}
+      />
       {finished && overOpen && <GameOver view={view} result={props.result ?? view.result ?? null} changes={props.ratingChanges ?? null} onClose={() => setOverOpen(false)} onRematch={props.onRematch} onLeave={props.onLeave} spectator={readOnly} />}
     </>
   );

@@ -15,6 +15,7 @@ import { STEP_LABELS, STEP_ORDER, playerName } from './helpers';
 import { CmdSlot, CommanderDamage } from './PlayerBoard';
 import { pendingVerb } from './turnCues';
 import { KnownHand, LibraryTop } from './Reveals';
+import { Piles, ZonedBattlefield } from './Zones';
 
 const MANA_KEYS = ['W', 'U', 'B', 'R', 'G', 'C'] as const;
 const STARTING_LIFE = 40;
@@ -118,6 +119,7 @@ export function Mat({ p, me = false }: { p: PlayerView; me?: boolean }) {
   const v = g.view;
   const [cmdOpen, setCmdOpen] = useState(false);
   const [zoom, setZoom] = useState(false);
+  const zoned = useSettings((s) => s.boardLayout) === 'zones';
   const z = v.zones[p.id];
   const isYou = g.you === p.id;
   const isActive = v.activePlayer === p.id;
@@ -142,14 +144,19 @@ export function Mat({ p, me = false }: { p: PlayerView; me?: boolean }) {
   const chips = (
     <div className="wt-chips">
       <span className="wt-chip" title="Cards in hand">Hand {p.handCount}</span>
-      <span className="wt-chip" title="Cards in library">Lib {p.libraryCount}</span>
-      <LibraryTop pid={p.id} />
-      <button className="wt-chip wt-chip-btn" onClick={(e) => { e.stopPropagation(); g.openZone(p.id, 'graveyard'); }}>
-        GY {z?.graveyard.length ?? 0}
-      </button>
-      <button className="wt-chip wt-chip-btn" onClick={(e) => { e.stopPropagation(); g.openZone(p.id, 'exile'); }}>
-        Exile {z?.exile.length ?? 0}
-      </button>
+      {zoned && !me && <Piles p={p} />}
+      {!zoned && (
+        <>
+          <span className="wt-chip" title="Cards in library">Lib {p.libraryCount}</span>
+          <LibraryTop pid={p.id} />
+          <button className="wt-chip wt-chip-btn" onClick={(e) => { e.stopPropagation(); g.openZone(p.id, 'graveyard'); }}>
+            GY {z?.graveyard.length ?? 0}
+          </button>
+          <button className="wt-chip wt-chip-btn" onClick={(e) => { e.stopPropagation(); g.openZone(p.id, 'exile'); }}>
+            Exile {z?.exile.length ?? 0}
+          </button>
+        </>
+      )}
       <button className={cx('wt-chip wt-chip-btn', maxCmd >= 15 && 'wt-chip-warn')} onClick={(e) => { e.stopPropagation(); setCmdOpen(true); }} title="Commander damage taken (click for details)">
         Cmdr dmg {maxCmd}
       </button>
@@ -257,16 +264,23 @@ export function Mat({ p, me = false }: { p: PlayerView; me?: boolean }) {
         {chips}
         {me && command}
       </header>
-      <div className="wt-field">
+      <div className={cx('wt-field', zoned && 'wt-field-zoned')}>
         {!me && command}
         {!me && <KnownHand pid={p.id} />}
-        <Battlefield pid={p.id} />
+        {zoned ? (
+          <div className="wt-zoned">
+            <ZonedBattlefield pid={p.id} />
+            {me && <Piles p={p} />}
+          </div>
+        ) : (
+          <Battlefield pid={p.id} />
+        )}
       </div>
       {cmdOpen && <CommanderDamage p={p} onClose={() => setCmdOpen(false)} />}
       {zoom && (
         <Modal title={`${p.name}: battlefield`} onClose={() => setZoom(false)} wide>
           <div className="seat seat-zoom" style={{ ['--sw' as string]: '104px', ['--sh' as string]: '146px' }}>
-            <Battlefield pid={p.id} />
+            {zoned ? <ZonedBattlefield pid={p.id} /> : <Battlefield pid={p.id} />}
           </div>
         </Modal>
       )}

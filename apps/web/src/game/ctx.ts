@@ -44,6 +44,12 @@ export interface GameCtxValue {
   dmgDelta?: Record<ObjectId, number>;
   /** Defending seats: how many creatures attack them and from where. */
   attackedBy: Record<PlayerId, AttackedBy>;
+  /** The game is asking me to draw my card for the turn (manual draw setting). */
+  drawPending?: boolean;
+  /** Answer the manual draw prompt. */
+  drawNow(): void;
+  /** Cards that just arrived: 'fly' (a played card lands), 'drop' (entered from elsewhere), 'draw' (new in hand). */
+  entered?: ReadonlyMap<ObjectId, 'fly' | 'drop' | 'draw'>;
 }
 
 export const GameCtx = createContext<GameCtxValue | null>(null);
