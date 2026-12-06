@@ -209,6 +209,58 @@ button.wt-chip:hover { border-color: var(--wt-brass); color: var(--wt-ink); }
   .wt-hand-slot { transition: none; }
 }
 
+/* ===== whose move is it? ===== */
+.wt-turn { flex-direction: row; align-items: center; gap: 10px; flex-wrap: wrap; row-gap: 2px; }
+.wt-turn-n { flex-basis: 100%; }
+.wt-turn-who { font-size: 13px; color: var(--wt-ink); font-weight: 600; }
+.wt-turn-mine { color: var(--wt-on-accent); background: linear-gradient(var(--wt-accent-hi), var(--wt-accent-lo)); padding: 1px 10px; border-radius: 999px; font: 700 13px var(--wt-display); letter-spacing: .06em; box-shadow: 0 0 14px color-mix(in srgb, var(--wt-brass) 45%, transparent); }
+.wt-move { font-size: 12px; color: var(--wt-dim); white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; }
+.wt-move-mine { color: var(--wt-brass); font-weight: 700; letter-spacing: .04em; }
+.wt-move-mine::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--wt-brass); box-shadow: 0 0 8px var(--wt-brass); animation: wt-pulse-dot 1.6s ease-in-out infinite; }
+.wt-dots { display: inline-block; width: 18px; height: 6px; flex: none; background: radial-gradient(circle, currentColor 2px, transparent 2.5px) 0 50% / 6px 6px repeat-x; animation: wt-dots 1.2s steps(3, end) infinite; clip-path: inset(0 100% 0 0); }
+@keyframes wt-dots { to { clip-path: inset(0 0 0 0); } }
+@keyframes wt-pulse-dot { 50% { opacity: .35; } }
+
+/* the opponent the game is waiting on */
+.wt-badge-think { display: inline-flex; align-items: center; gap: 6px; text-transform: none; letter-spacing: .02em; border-color: var(--wt-brass); color: var(--wt-ink); background: color-mix(in srgb, var(--wt-brass) 16%, var(--wt-chip-bg)); }
+.wt .wt-mat-thinking { border-color: color-mix(in srgb, var(--wt-brass) 80%, transparent); }
+.wt .wt-mat-thinking .wt-portrait { animation: wt-think 1.8s ease-in-out infinite; }
+@keyframes wt-think { 50% { box-shadow: 0 0 0 2px var(--wt-felt2), 0 0 0 3px var(--wt-brass), 0 0 22px var(--wt-brass); } }
+
+/* the game is waiting on me: my mat, hand and the decision panel light up */
+.wt.my-move .wt-mat-me { border-color: var(--wt-brass); box-shadow: 0 0 0 1px var(--wt-brass), 0 0 34px color-mix(in srgb, var(--wt-brass) 30%, transparent), 0 8px 24px #0006; }
+.wt.my-move .wt-dock .decision { border-color: var(--wt-brass); box-shadow: 0 0 0 1px var(--wt-brass), 0 0 30px color-mix(in srgb, var(--wt-brass) 35%, transparent), 0 10px 30px #000a; animation: wt-dock-in .35s ease-out; }
+.wt.my-move .wt-dock .decision::before { content: 'Your move'; align-self: flex-start; font: 700 10px var(--font); letter-spacing: .12em; text-transform: uppercase; color: var(--wt-on-accent); background: var(--wt-brass); padding: 1px 8px; border-radius: 999px; margin-bottom: -2px; }
+.wt.their-move .wt-mat-me { opacity: .92; }
+@keyframes wt-dock-in { from { transform: translateY(8px); opacity: .6; } }
+.pass-outcome { flex-basis: 100%; text-align: center; margin-top: -2px; }
+.pass-outcome strong { color: var(--wt-ink, inherit); font-weight: 600; }
+
+/* turn banner */
+.wt-herald { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; z-index: 60; }
+.wt-herald-band { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 18px 120px; background: linear-gradient(90deg, transparent, var(--wt-panel-solid, #0f1029ee) 22%, var(--wt-panel-solid, #0f1029ee) 78%, transparent); border-block: 1px solid color-mix(in srgb, var(--wt-brass, #b8a8ff) 60%, transparent); animation: wt-herald 1.9s cubic-bezier(.2, .8, .2, 1) forwards; }
+.wt-herald-title { font: 700 54px var(--wt-display, var(--display, serif)); letter-spacing: .1em; color: var(--wt-brass, #b8a8ff); text-shadow: 0 0 24px color-mix(in srgb, var(--wt-brass, #b8a8ff) 60%, transparent); line-height: 1.05; }
+.wt-herald-sub { font: 600 13px var(--font); letter-spacing: .18em; text-transform: uppercase; color: var(--wt-dim, #b4b0dc); }
+.wt-herald-opp .wt-herald-band { padding: 10px 90px; animation-duration: 1.3s; }
+.wt-herald-opp .wt-herald-title { font-size: 30px; color: var(--wt-ink, #ebe8f8); text-shadow: none; }
+@keyframes wt-herald {
+  0% { opacity: 0; transform: scaleX(.6); letter-spacing: .3em; }
+  14% { opacity: 1; transform: none; }
+  78% { opacity: 1; transform: none; }
+  100% { opacity: 0; transform: translateY(-14px); }
+}
+.table-phone .wt-herald-band { padding: 12px 40px; }
+.table-phone .wt-herald-title { font-size: 34px; }
+.table-phone .wt-herald-opp .wt-herald-title { font-size: 22px; }
+.table-phone.my-move .ph-dock .decision { box-shadow: 0 0 0 2px var(--accent), 0 0 18px color-mix(in srgb, var(--accent) 40%, transparent); }
+
+@media (prefers-reduced-motion: reduce) {
+  .wt-herald-band { animation-name: wt-herald-fade; }
+  .wt-dots, .wt-move-mine::before, .wt .wt-mat-thinking .wt-portrait, .wt.my-move .wt-dock .decision { animation: none; }
+  .wt-dots { clip-path: none; }
+}
+@keyframes wt-herald-fade { 0%, 100% { opacity: 0; } 12%, 80% { opacity: 1; } }
+
 /* dev harness: the fixture picker sits above the table */
 .dev-fixtures .table-root.wt { height: calc(100vh - 120px); height: calc(100dvh - 120px); }
 

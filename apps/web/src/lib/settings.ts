@@ -8,7 +8,10 @@ export type TableTheme = (typeof TABLE_THEMES)[number];
 export interface SettingsState {
   textOnly: boolean; // default OFF: images enabled
   imageSize: 'small' | 'normal';
-  sound: boolean; // v1: always off
+  /** Chime when your turn starts and when a decision arrives while the tab is in the background. */
+  sound: boolean;
+  /** Banner when the turn changes hands: every turn, only mine, or never. */
+  turnBanner: 'all' | 'mine' | 'off';
   stops: StopSettings;
   /** Submit a single-target choice as soon as the target is clicked. */
   autoConfirm: boolean;
@@ -32,7 +35,8 @@ export const useSettings = create<SettingsState>((set, get) => {
   return {
     textOnly: saved.textOnly ?? false,
     imageSize: saved.imageSize ?? 'normal',
-    sound: false,
+    sound: saved.sound ?? false,
+    turnBanner: saved.turnBanner === 'mine' || saved.turnBanner === 'off' ? saved.turnBanner : 'all',
     autoConfirm: saved.autoConfirm ?? true,
     pacingMs: saved.pacingMs === 500 || saved.pacingMs === 1000 ? saved.pacingMs : 0,
     tableTheme: (TABLE_THEMES as readonly string[]).includes(saved.tableTheme as string) ? (saved.tableTheme as TableTheme) : 'starfall',
