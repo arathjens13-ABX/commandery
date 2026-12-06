@@ -1,0 +1,169 @@
+// Priority rounds (CR 117): the loop that gives players priority, handles passes, stops/yields, stack resolution.
+import type { PlayerId, StopSettings, Step } from '@commandery/shared';
+import type { G } from './core.js';
+import type { Gen } from './util.js';
+import { performSBA } from './sba.js';
+import { putPendingTriggers, resolveTop } from './stack.js';
+import { legalActions, castSpell, activateAbility, playLand, performSpecial, type ActionAux } from './cast.js';
+import { chars } from './characteristics.js';
+import type { StackItem } from './state.js';
+import { removeEffects } from './effectsUtil.js';
+import { emit } from './events.js';
+import { cardSupport } from './support.js';
+
+/** SBA + trigger placement until nothing changes (117.5). */
+export function* checkpoint(g: G): Gen<void> {
+  for (let i = 0; i < 1000; i++) {
+    const a = yield* performSBA(g);
+    if (g.finished()) return;
+    cleanupEffects(g);
+    emit(g, { type: 'Always' }); // state triggers (603.8)
+    const b = yield* putPendingTriggers(g);
+    if (!a && !b) return;
+  }
+  throw new Error('checkpoint did not converge');
+}
+
+/** Remove continuous effects whose duration ended because their source left. */
+export function cleanupEffects(g: G): void {
+  const s = g.s;
+  removeEffects(g, (e) => (e.duration === 'whileSource' || e.duration === 'untilLeaves') && !(!!e.source && !!s.objects[e.source] && s.objects[e.source].zone === 'battlefield'));
+}
+
+function stepName(s: Step): Step {
+  return s;
+}
+
+function stopsFor(g: G, pid: PlayerId): StopSettings {
+  return g.player(pid).stops;
+}
+
+/** Does something on the stack target `pid` or their permanents (forces priority)? */
+function stackTargetsPlayer(g: G, pid: PlayerId): boolean {
+  for (const it of g.s.stack) {
+    if (it.controller === pid) continue;
+    for (const ts of Object.values(it.targets)) for (const t of ts) {
+      if (t.kind === 'player' && t.id === pid) return true;
+      if (t.kind === 'object') { const o = g.obj(t.id); if (o && o.controller === pid) return true; }
+    }
+  }
+  return false;
+}
+
+/** Is there anything for `pid` to do besides passing (mana abilities alone don't count)? */
+export function hasRealAction(acts: ActionAux[]): boolean {
+  return acts.some((a) => a.kind !== 'pass' && !(a.kind === 'activate' && a.action.type === 'activate' && a.action.isManaAbility));
+}
+
+/**
+ * Manual table tools are only usable while holding priority, and the engine can't offer actions for parts of a card it doesn't
+ * automate (a permanent whose abilities are partly or fully manual). So on their own main phase (empty stack, step in their
+ * `myTurn` stops) a player who controls such a permanent still gets the stop: that is where they would reach for the tools.
+ */
+function manualToolsRelevant(g: G, pid: PlayerId): boolean {
+  const s = g.s;
+  if (s.activePlayer !== pid || s.stack.length > 0 || (s.step !== 'main1' && s.step !== 'main2')) return false;
+  if (!g.player(pid).stops.myTurn.includes(s.step)) return false;
+  for (const o of g.battlefieldOf(pid)) {
+    if (o.isToken) continue;
+    const d = g.def(o);
+    if (d && cardSupport(d).level !== 'full') return true;
+  }
+  return false;
+}
+
+/** Smart auto-pass (StopSettings.autoPassNoActions, default on). Derived purely from state + the recorded setStops input. */
+export function autoPassEnabled(g: G, pid: PlayerId): boolean {
+  return g.player(pid).stops.autoPassNoActions !== false && !manualToolsRelevant(g, pid);
+}
+
+/** Should `pid` be considered for a priority decision right now (yields, stack, stops)? Auto-pass for "nothing to do" is applied by the caller. */
+function wantsPriority(g: G, pid: PlayerId): boolean {
+  const s = g.s;
+  const p = g.player(pid);
+  const top: StackItem | undefined = s.stack[s.stack.length - 1];
+  // yields
+  const y = p.yieldUntil;
+  if (y) {
+    let active = true;
+    if (y.kind === 'stackResolves') active = !!top && y.stackTop === top.id && y.turn === s.turn;
+    else if (y.kind === 'endOfTurn') active = y.turn === s.turn;
+    else if (y.kind === 'myTurn') active = !(s.activePlayer === pid && s.turn > y.turn);
+    if (!active) p.yieldUntil = undefined;
+    else if (!stackTargetsPlayer(g, pid)) return false;
+  }
+  if (s.stack.length > 0) return true;
+  const stops = stopsFor(g, pid);
+  const list = s.activePlayer === pid ? stops.myTurn : stops.opponentsTurn;
+  return list.includes(stepName(s.step));
+}
+
+/**
+ * Run one priority round (a step's worth): returns when the step ends (everyone passed in succession with an empty stack)
+ * or the game/turn ended.
+ */
+export function* priorityRound(g: G): Gen<void> {
+  const s = g.s;
+  let passes = 0;
+  s.priority = s.activePlayer;
+  if (g.player(s.priority).status !== 'playing') s.priority = g.nextPlayer(s.activePlayer);
+  let guard = 0;
+  while (true) {
+    if (++guard > 200000) throw new Error('priority loop runaway');
+    yield* checkpoint(g);
+    if (g.finished() || g.s.turnAborted) return;
+    const s2 = g.s;
+    let pid = s2.priority;
+    if (!pid || g.player(pid).status !== 'playing') {
+      pid = g.nextPlayer(s2.activePlayer);
+      s2.priority = pid;
+    }
+    const alive = g.alivePlayers().length;
+    let acts: ActionAux[] | null = null;
+    if (!wantsPriority(g, pid)) {
+      passes++;
+    } else if (autoPassEnabled(g, pid) && !hasRealAction((acts = legalActions(g, pid)))) {
+      passes++; // smart auto-pass: no spell, ability or special action available, so passing is the only possible answer
+    } else {
+      acts ??= legalActions(g, pid);
+      const resp = yield {
+        kind: 'priority', player: pid, prompt: s2.stack.length ? 'You have priority (stack is not empty)' : 'You have priority',
+        actions: acts.map((a) => a.action), manualAllowed: true, aux: acts,
+      } as never;
+      if (g.finished()) return;
+      if (resp.kind !== 'action') { continue; }
+      const act = (acts as ActionAux[]).find((a) => a.action.id === resp.actionId);
+      if (!act) continue;
+      if (act.kind === 'pass') {
+        passes++;
+        if (act.until) {
+          const top = g.s.stack[g.s.stack.length - 1];
+          g.player(pid).yieldUntil = { kind: act.until, stackTop: top?.id, turn: g.s.turn };
+        }
+      } else {
+        let done = false;
+        if (act.kind === 'playLand') { yield* playLand(g, pid, act.objId!, act.faceIndex ?? 0); done = true; }
+        else if (act.kind === 'cast') done = yield* castSpell(g, pid, act.objId!, act.optionKey ?? 0);
+        else if (act.kind === 'activate') done = yield* activateAbility(g, pid, act.objId!, act.abIdx!);
+        else if (act.kind === 'special') done = yield* performSpecial(g, pid, act);
+        if (done) {
+          passes = 0;
+          g.player(pid).yieldUntil = undefined;
+          g.s.priority = pid;
+        }
+        continue;
+      }
+    }
+    if (passes >= alive) {
+      if (g.s.stack.length === 0) return;
+      yield* resolveTop(g);
+      passes = 0;
+      g.s.priority = g.s.activePlayer;
+      if (g.player(g.s.priority).status !== 'playing') g.s.priority = g.nextPlayer(g.s.activePlayer);
+      continue;
+    }
+    g.s.priority = g.nextPlayer(pid);
+  }
+}
+
+export { chars };

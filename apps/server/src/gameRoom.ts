@@ -1,0 +1,640 @@
+import type { ClockState, DeckList, FormatId, GameInput, GameResult, GameSummary, PlayerId, ServerMsg } from '@commandery/shared';
+import type { Config } from './config.js';
+import type { Db, GameRow, StoredSeat } from './db.js';
+import type { EngineAdapter } from './engine/adapter.js';
+import type { CardStore } from './cards/store.js';
+import type { Game, GameConfig, InputResult } from './engine/types.js';
+import { applyRatings } from './ladder.js';
+import { errMsg, randHex, rint, type Logger } from './util.js';
+
+export interface RoomSeat {
+  id: PlayerId;
+  name: string;
+  bot: boolean;
+  userId?: string;
+  deck: DeckList;
+  preconId?: string;
+}
+
+export interface RoomDeps {
+  cfg: Config;
+  adapter: EngineAdapter;
+  db: Db;
+  store: CardStore;
+  log: Logger;
+  /** Deliver to a user's live connection if any. */
+  send(userId: string, msg: ServerMsg): void;
+  isOnline(userId: string): boolean;
+  /** Lobby changed (game list / spectator count / turn). */
+  onChange(room: GameRoom): void;
+  onFinished(room: GameRoom, aborted: boolean): void;
+}
+
+export interface RoomParams {
+  format: FormatId;
+  rated: boolean;
+  bracket: 1 | 2 | 3 | 4 | 5 | null;
+  seats: RoomSeat[];
+  tableId?: string;
+  source: 'table' | 'queue' | 'challenge' | 'sim';
+  simulated?: boolean;
+}
+
+export type InputOutcome = { ok: true } | { ok: false; code: 'stale' | 'not_your_turn' | 'illegal' | 'not_found' | 'internal' | 'rate_limited'; message: string };
+
+const codeFor = (err: string): 'stale' | 'not_your_turn' | 'illegal' =>
+  /stale/i.test(err) ? 'stale' : /not your|not the player|wrong player|not awaited|not pending/i.test(err) ? 'not_your_turn' : 'illegal';
+
+interface ClockRun { player: PlayerId; decisionId: number; startedAt: number; allowance: number; bankAtStart: number; bot: boolean }
+
+export class GameRoom {
+  readonly id: string;
+  readonly format: FormatId;
+  readonly rated: boolean;
+  readonly bracket: GameParamsBracket;
+  readonly seats: RoomSeat[];
+  readonly tableId?: string;
+  readonly source: RoomParams['source'];
+  readonly simulated: boolean;
+  readonly startedAt = Date.now();
+  readonly spectators = new Set<string>();
+  readonly eliminated = new Set<PlayerId>();
+  /** Seats whose human left the game page for good (only possible once eliminated); they no longer count as playing. */
+  readonly left = new Set<PlayerId>();
+  private noHumansSince = 0;
+  state: 'running' | 'finished' = 'running';
+  /** Password-protected table game: not listed, not spectatable. */
+  isPrivate = false;
+  turn = 1;
+  finishedAt = 0;
+  lastResult: GameResult | null = null;
+  lastRatingChanges: Record<string, { before: number; after: number }> = {};
+
+  private game: Game;
+  private bank: Record<PlayerId, number> = {};
+  private timeouts: Record<PlayerId, number> = {};
+  private lastStops: Record<PlayerId, string> = {};
+  private lastStopsAt: Record<PlayerId, number> = {};
+  private connected: Record<PlayerId, boolean> = {};
+  private disconnectedSince: Record<PlayerId, number> = {};
+  private clock: ClockRun | null = null;
+  private lastPushed = -1;
+  private pushTimer: NodeJS.Timeout | null = null;
+  private botTimer: NodeJS.Timeout | null = null;
+  private clockTimer: NodeJS.Timeout | null = null;
+  private tick: NodeJS.Timeout | null = null;
+  private persist: NodeJS.Timeout | null = null;
+  private botFailStreak = 0;
+  private started = false;
+
+  private constructor(private deps: RoomDeps, id: string, params: RoomParams, game: Game, rated: boolean) {
+    this.id = id;
+    this.format = params.format;
+    this.rated = rated;
+    this.bracket = params.bracket;
+    this.seats = params.seats;
+    this.tableId = params.tableId;
+    this.source = params.source;
+    this.simulated = !!params.simulated;
+    this.game = game;
+    for (const s of this.seats) {
+      this.bank[s.id] = deps.cfg.clockBankMs;
+      this.timeouts[s.id] = 0;
+      this.connected[s.id] = s.bot ? true : deps.isOnline(s.userId!);
+    }
+  }
+
+  /** Builds the engine game, persists the games row. Throws on any problem (nothing is left half-created). */
+  static create(deps: RoomDeps, params: RoomParams): GameRoom {
+    const { adapter, db, cfg, store } = deps;
+    const id = `g${randHex(5)}`;
+    const rated = params.rated && !params.simulated && params.seats.every((s) => !s.bot) && params.seats.length >= 2;
+    const seed = randHex(16); // 128-bit, never sent to clients
+    const seatCfgs = params.seats.map((s) => {
+      const { commanders, library } = adapter.resolveDeck(s.deck);
+      return { id: s.id, name: s.name, commanders, library, bot: !!s.bot };
+    });
+    const config: GameConfig = { gameId: id, format: params.format, seed, rated, seats: seatCfgs, randomizeFirst: true, cards: adapter.cards };
+    const game = adapter.createGame(config);
+    const stored: StoredSeat[] = params.seats.map((s) => ({
+      id: s.id, name: s.name, bot: s.bot, userId: s.userId, preconId: s.preconId,
+      deck: { name: s.deck.name, format: s.deck.format, commanders: store.commanderNames(s.deck), cards: s.deck.cards },
+    }));
+    db.insertGame({
+      id, format: params.format, rated: rated ? 1 : 0, bracket: params.bracket, pod_size: params.seats.length, seed,
+      engine: adapter.name, engine_version: adapter.version, card_db_version: store.version, seats: JSON.stringify(stored),
+      config: JSON.stringify({ randomizeFirst: true }), started_at: Date.now(), simulated: params.simulated ? 1 : 0,
+    });
+    void cfg;
+    return new GameRoom(deps, id, params, game, rated);
+  }
+
+  // ------------------------------------------------------------- lookups ----
+  seatOf(userId: string): RoomSeat | undefined { return this.seats.find((s) => s.userId === userId); }
+  humans(): RoomSeat[] { return this.seats.filter((s) => !s.bot); }
+  /** Is this seat out of the game (conceded, died, timed out)? Reads the engine, not the lazily-updated `eliminated` cache. */
+  isOut(pid: PlayerId): boolean {
+    if (this.eliminated.has(pid)) return true;
+    try {
+      const st = this.game.view(null).players.find((p) => p.id === pid)?.status;
+      if (st && st !== 'playing') { this.eliminated.add(pid); return true; }
+    } catch { /* ignore */ }
+    return false;
+  }
+  /** Is this user still a participant (seated, in the game, has not left)? */
+  isPlaying(userId: string): boolean {
+    const seat = this.seatOf(userId);
+    return !!seat && this.state === 'running' && !this.left.has(seat.id) && !this.isOut(seat.id);
+  }
+  /** A conceded / eliminated human leaves the game and its table at once. Returns false when they are still playing. */
+  leave(userId: string): boolean {
+    const seat = this.seatOf(userId);
+    if (!seat) return false;
+    if (this.state === 'running' && !this.isOut(seat.id)) return false;
+    this.left.add(seat.id);
+    this.removeSpectator(userId);
+    this.checkAbandoned(true);
+    return true;
+  }
+  /**
+   * No human is playing any more (all conceded / eliminated / left, or all disconnected past the grace period): a game of bots only
+   * is not kept running. It ends unrated and drops out of the Live games list.
+   */
+  checkAbandoned(now = false): void {
+    if (this.state !== 'running' || this.simulated) return;
+    const humans = this.humans();
+    if (humans.length === 0) return;
+    const active = humans.filter((s) => !this.left.has(s.id) && !this.isOut(s.id));
+    if (active.length > 0) {
+      if (active.some((s) => this.connected[s.id])) { this.noHumansSince = 0; return; }
+      // everybody still in is offline: give them the grace period to come back
+      if (!this.noHumansSince) this.noHumansSince = Date.now();
+      if (Date.now() - this.noHumansSince < this.deps.cfg.abandonGameMs) return;
+    } else if (!now && humans.some((s) => !this.left.has(s.id) && this.connected[s.id])) {
+      // Everyone is out, but somebody out is still looking at the table ("You're out: Leave table / Keep watching"):
+      // the bots play on for the grace period (or until that player presses Leave), then the game ends.
+      if (!this.noHumansSince) this.noHumansSince = Date.now();
+      if (Date.now() - this.noHumansSince < this.deps.cfg.abandonGameMs) return;
+    }
+    void now;
+    this.deps.log.info(`game ${this.id}: no human players left, ending unrated`);
+    this.finish(true, 'abandoned', true);
+  }
+  isAlive(pid: PlayerId): boolean { return this.state === 'running' && !this.eliminated.has(pid); }
+
+  private turnVersion = -1;
+  /** Turn number for the Live games list: refreshed from the engine whenever its state changed (not only when views are pushed). */
+  private liveTurn(): number {
+    if (this.state === 'running') {
+      try {
+        const v = this.game.version();
+        if (v !== this.turnVersion) { this.turnVersion = v; this.turn = Math.max(this.turn, this.game.view(null).turn); }
+      } catch { /* keep the last known turn */ }
+    }
+    return Math.max(1, this.turn);
+  }
+
+  summary(): GameSummary {
+    return {
+      id: this.id, format: this.format, turn: this.liveTurn(), spectators: this.spectators.size, rated: this.rated, bracket: this.bracket,
+      players: this.seats.map((s) => ({ id: s.id, name: s.name, commanders: this.deps.store.commanderNames(s.deck) })),
+    };
+  }
+
+  /** Users who should receive `game:<id>` chat: seated humans still in the game. */
+  gameChatAudience(): string[] {
+    if (this.state !== 'running') return [];
+    return this.humans().filter((s) => !this.eliminated.has(s.id)).map((s) => s.userId!);
+  }
+  /** `spectate:<id>` chat: spectators + eliminated players (+ everyone seated once finished). */
+  spectateChatAudience(): string[] {
+    const out = new Set<string>(this.spectators);
+    for (const s of this.humans()) if (this.state === 'finished' || this.eliminated.has(s.id)) out.add(s.userId!);
+    return [...out];
+  }
+
+  // --------------------------------------------------------------- start ----
+  start(): void {
+    if (this.started) return;
+    this.started = true;
+    for (const s of this.humans()) this.deps.send(s.userId!, { t: 'gameStart', gameId: this.id, spectating: false });
+    this.tick = setInterval(() => this.onTick(), 1000);
+    this.tick.unref?.();
+    this.persist = setInterval(() => this.persistInputs(), this.deps.cfg.persistEveryMs);
+    this.persist.unref?.();
+    this.afterChange();
+    this.flush(true);
+  }
+
+  private persistInputs(): void {
+    try {
+      this.deps.db.saveInputs(this.id, JSON.stringify(this.game.inputLog()));
+    } catch (e) {
+      this.deps.log.warn(`persist inputs failed for ${this.id}: ${errMsg(e)}`);
+    }
+  }
+
+  // --------------------------------------------------------------- input ----
+  handleInput(userId: string, input: GameInput, version: number): InputOutcome {
+    if (this.state !== 'running') return { ok: false, code: 'not_found', message: 'This game is over.' };
+    const seat = this.seatOf(userId);
+    if (!seat) return { ok: false, code: 'illegal', message: 'You are not a player in this game.' };
+    const pid = seat.id;
+    let r: InputResult;
+    try {
+      switch (input.type) {
+        case 'respond':
+          if (version !== this.game.version()) return this.stale(userId);
+          r = this.game.respond(pid, input.decisionId, input.response);
+          if (r.ok) this.timeouts[pid] = 0;
+          break;
+        case 'manual':
+          if (version !== this.game.version()) return this.stale(userId);
+          r = this.game.manual(pid, input.op);
+          break;
+        case 'setStops': {
+          const key = JSON.stringify(input.stops);
+          if (this.lastStops[pid] === key) return { ok: true }; // unchanged: ignore (no input-log entry, no version bump)
+          const t = Date.now();
+          if (t - (this.lastStopsAt[pid] ?? 0) < this.deps.cfg.setStopsMinMs) return { ok: false, code: 'rate_limited', message: 'You are changing stops too fast.' };
+          r = this.game.setStops(pid, input.stops);
+          if (r.ok) { this.lastStops[pid] = key; this.lastStopsAt[pid] = t; }
+          break;
+        }
+        case 'concede':
+          r = this.game.concede(pid);
+          break;
+        default:
+          return { ok: false, code: 'illegal', message: 'Unknown input.' };
+      }
+    } catch (e) {
+      this.abort(`engine error: ${errMsg(e)}`);
+      return { ok: false, code: 'internal', message: 'The game hit an internal error and was aborted (unrated).' };
+    }
+    if (!r.ok) return { ok: false, code: codeFor(r.error), message: r.error };
+    this.afterChange();
+    return { ok: true };
+  }
+
+  private stale(userId: string): InputOutcome {
+    this.sendView(userId); // let the client recover immediately
+    return { ok: false, code: 'stale', message: 'Your view was out of date; the latest state has been sent.' };
+  }
+
+  // ---------------------------------------------------------- state sync ----
+  /** Call after ANY state change. */
+  private afterChange(): void {
+    if (this.state !== 'running') return;
+    let over = false;
+    try { over = this.game.isOver(); } catch (e) { this.abort(`engine error: ${errMsg(e)}`); return; }
+    if (over) { this.finish(false); return; }
+    try { this.syncClock(); } catch (e) { this.abort(`engine error: ${errMsg(e)}`); return; }
+    this.scheduleBot();
+    if (this.started) this.schedulePush();
+    this.checkAbandoned();
+    if (this.state !== 'running') return;
+    this.deps.onChange(this);
+  }
+
+  private schedulePush(): void {
+    if (this.pushTimer) return;
+    this.pushTimer = setTimeout(() => { this.pushTimer = null; this.flush(false); }, 16);
+  }
+
+  private clockState(): ClockState {
+    const c = this.clock && !this.clock.bot ? this.clock : null;
+    return {
+      running: c ? c.player : null,
+      deadlineTs: c ? c.startedAt + c.allowance + c.bankAtStart : null,
+      bankMs: { ...this.bank },
+      connected: { ...this.connected },
+    };
+  }
+
+  /** Push per-viewer views if the engine version changed (or force). */
+  private flush(force: boolean): void {
+    if (this.state === 'finished' && !force) return;
+    try {
+      const v = this.game.version();
+      if (v === this.lastPushed && !force) return;
+      this.lastPushed = v;
+      const clock = this.clockState();
+      const pub = this.game.view(null);
+      this.turn = Math.max(this.turn, pub.turn);
+      for (const p of pub.players) if (p.status !== 'playing') this.eliminated.add(p.id);
+      for (const s of this.humans()) {
+        if (!this.connected[s.id] || this.left.has(s.id)) continue;
+        this.deps.send(s.userId!, { t: 'gameView', gameId: this.id, view: this.game.view(s.id), clock });
+      }
+      for (const u of this.spectators) this.deps.send(u, { t: 'gameView', gameId: this.id, view: pub, clock });
+    } catch (e) {
+      if (this.state === 'running') this.abort(`engine error: ${errMsg(e)}`);
+    }
+  }
+
+  /** Re-send the current view (reconnect, stale input, spectate). */
+  sendView(userId: string): void {
+    try {
+      const seat = this.seatOf(userId);
+      if (!seat && !this.spectators.has(userId)) return;
+      this.deps.send(userId, { t: 'gameView', gameId: this.id, view: this.game.view(seat ? seat.id : null), clock: this.clockState() });
+    } catch (e) {
+      this.deps.log.error(`sendView failed: ${errMsg(e)}`);
+    }
+  }
+
+  private broadcastClock(): void {
+    const msg: ServerMsg = { t: 'clock', gameId: this.id, clock: this.clockState() };
+    for (const s of this.humans()) if (this.connected[s.id]) this.deps.send(s.userId!, msg);
+    for (const u of this.spectators) this.deps.send(u, msg);
+  }
+
+  addSpectator(userId: string): void {
+    this.spectators.add(userId);
+    this.deps.send(userId, { t: 'gameStart', gameId: this.id, spectating: true });
+    try {
+      this.deps.send(userId, { t: 'gameView', gameId: this.id, view: this.game.view(null), clock: this.clockState() });
+    } catch (e) {
+      this.deps.log.error(`spectate view failed: ${errMsg(e)}`);
+    }
+    this.deps.onChange(this);
+  }
+  removeSpectator(userId: string): void {
+    if (this.spectators.delete(userId)) this.deps.onChange(this);
+  }
+
+  setConnected(userId: string, on: boolean): void {
+    const seat = this.seatOf(userId);
+    if (!seat) return;
+    this.connected[seat.id] = on;
+    if (on) delete this.disconnectedSince[seat.id];
+    else this.disconnectedSince[seat.id] = Date.now();
+    if (this.state === 'running') this.broadcastClock();
+  }
+
+  // ---------------------------------------------------------------- clock ----
+  private settle(): void {
+    const c = this.clock;
+    if (!c || c.bot) return;
+    const charge = Math.max(0, Date.now() - c.startedAt - c.allowance);
+    this.bank[c.player] = Math.max(0, c.bankAtStart - charge);
+  }
+
+  private syncClock(): void {
+    const p = this.game.pending();
+    if (!p) {
+      this.settle();
+      this.clock = null;
+      this.clearClockTimer();
+      return;
+    }
+    if (this.clock && this.clock.decisionId === p.decision.id && this.clock.player === p.player) return;
+    this.settle();
+    this.clearClockTimer();
+    const seat = this.seats.find((s) => s.id === p.player);
+    const bot = !seat || seat.bot;
+    const allowance = this.deps.cfg.clockDecisionMs;
+    this.clock = { player: p.player, decisionId: p.decision.id, startedAt: Date.now(), allowance, bankAtStart: this.bank[p.player] ?? 0, bot };
+    if (!bot && !this.simulated) {
+      const ms = allowance + this.clock.bankAtStart;
+      const did = p.decision.id;
+      this.clockTimer = setTimeout(() => this.onClockExpired(did), ms);
+      this.clockTimer.unref?.();
+    }
+  }
+
+  private clearClockTimer(): void {
+    if (this.clockTimer) clearTimeout(this.clockTimer);
+    this.clockTimer = null;
+  }
+
+  private onClockExpired(decisionId: number): void {
+    this.clockTimer = null;
+    if (this.state !== 'running') return;
+    const c = this.clock;
+    if (!c || c.decisionId !== decisionId || c.bot) return;
+    this.bank[c.player] = 0;
+    this.timeouts[c.player] = (this.timeouts[c.player] ?? 0) + 1;
+    this.clock = null;
+    const pid = c.player;
+    try {
+      const r = this.game.timeoutDefault();
+      if (!r.ok) throw new Error(`timeoutDefault rejected: ${r.error}`);
+      if (this.timeouts[pid]! >= this.deps.cfg.maxConsecutiveTimeouts && !this.game.isOver()) {
+        this.deps.log.info(`game ${this.id}: ${pid} auto-conceded after ${this.timeouts[pid]} timeouts`);
+        this.game.concede(pid);
+      }
+    } catch (e) {
+      this.abort(`engine error: ${errMsg(e)}`);
+      return;
+    }
+    this.afterChange();
+  }
+
+  private onTick(): void {
+    if (this.state !== 'running') return;
+    this.checkAbandoned();
+    if (this.state !== 'running') return;
+    const t = Date.now();
+    for (const s of this.humans()) {
+      const since = this.disconnectedSince[s.id];
+      if (since !== undefined && !this.eliminated.has(s.id) && this.bank[s.id]! <= 0 && t - since >= this.deps.cfg.disconnectConcedeMs) {
+        this.deps.log.info(`game ${this.id}: ${s.id} auto-conceded (disconnected, empty bank)`);
+        delete this.disconnectedSince[s.id];
+        try {
+          this.game.concede(s.id);
+        } catch (e) {
+          this.abort(`engine error: ${errMsg(e)}`);
+          return;
+        }
+        this.afterChange();
+        if (this.state !== 'running') return;
+      }
+    }
+  }
+
+  // ----------------------------------------------------------------- bots ----
+  private scheduleBot(): void {
+    if (this.botTimer || this.simulated) return;
+    const p = this.game.pending();
+    if (!p || !this.seats.find((s) => s.id === p.player)?.bot) return;
+    const { botMinMs, botMaxMs } = this.deps.cfg;
+    const delay = botMaxMs <= 0 ? 0 : rint(botMinMs, Math.max(botMinMs, botMaxMs));
+    this.botTimer = setTimeout(() => { this.botTimer = null; this.botMove(); }, delay);
+    this.botTimer.unref?.();
+  }
+
+  /** One bot decision. Returns false when the game ended/aborted. */
+  private botMove(): boolean {
+    if (this.state !== 'running') return false;
+    try {
+      const p = this.game.pending();
+      if (!p || !this.seats.find((s) => s.id === p.player)?.bot) { this.afterChange(); return this.state === 'running'; }
+      let ok = false;
+      try {
+        const t0 = performance.now();
+        const resp = this.deps.adapter.botRespond(this.game, p.player);
+        const dt = performance.now() - t0;
+        if (dt > 2000) this.deps.log.warn(`game ${this.id}: bot think time ${Math.round(dt)}ms exceeded the 2s cap`);
+        const r = this.game.respond(p.player, p.decision.id, resp);
+        ok = r.ok;
+        if (!r.ok) this.deps.log.warn(`game ${this.id}: bot response rejected: ${r.error}`);
+      } catch (e) {
+        this.deps.log.warn(`game ${this.id}: bot failed (${errMsg(e)}); using timeoutDefault`);
+      }
+      if (!ok) {
+        // The failed attempt may have partially changed state; the default is always safe to apply to whatever is pending now.
+        const cur = this.game.pending();
+        if (cur) {
+          const r = this.game.timeoutDefault();
+          if (!r.ok) throw new Error(`timeoutDefault rejected: ${r.error}`);
+        }
+        if (++this.botFailStreak > 25) throw new Error('bot keeps failing');
+      } else this.botFailStreak = 0;
+    } catch (e) {
+      this.abort(`engine error: ${errMsg(e)}`);
+      return false;
+    }
+    this.afterChange();
+    return this.state === 'running';
+  }
+
+  /**
+   * Socket-less run to completion for seeding/simulation (all seats bots). Returns 'finished' or 'discarded' (cap hit
+   * with a real engine; the game is stored as aborted so it never reaches stats).
+   */
+  runSync(maxInputs: number, concedeAtCap: boolean): 'finished' | 'discarded' {
+    let n = 0;
+    try {
+      while (!this.isFinished() && !this.game.isOver()) {
+        if (n++ >= maxInputs) {
+          if (!concedeAtCap) { this.abort('input cap reached'); break; }
+          const alive = this.seats.filter((s) => this.game.view(null).players.find((p) => p.id === s.id)?.status === 'playing');
+          const keep = alive[rint(0, alive.length - 1)];
+          for (const s of alive) if (s !== keep) this.game.concede(s.id);
+          break;
+        }
+        if (!this.botMoveSync()) break;
+      }
+    } catch (e) {
+      this.abort(`engine error: ${errMsg(e)}`);
+    }
+    if (!this.isFinished()) this.finish(false);
+    return this.lastResult && !this.lastResult.reason.startsWith('Game aborted') ? 'finished' : 'discarded';
+  }
+
+  isFinished(): boolean { return this.state === 'finished'; }
+
+  private botMoveSync(): boolean {
+    const p = this.game.pending();
+    if (!p) return false;
+    let ok = false;
+    try {
+      const resp = this.deps.adapter.botRespond(this.game, p.player);
+      ok = this.game.respond(p.player, p.decision.id, resp).ok;
+    } catch { /* fall through to default */ }
+    if (!ok) {
+      const r = this.game.timeoutDefault();
+      if (!r.ok) throw new Error(`timeoutDefault rejected: ${r.error}`);
+      if (++this.botFailStreak > 25) throw new Error('bot keeps failing');
+    } else this.botFailStreak = 0;
+    return true;
+  }
+
+  // --------------------------------------------------------------- finish ----
+  private stopTimers(): void {
+    for (const t of [this.pushTimer, this.botTimer, this.clockTimer]) if (t) clearTimeout(t);
+    this.pushTimer = this.botTimer = this.clockTimer = null;
+    if (this.tick) clearInterval(this.tick);
+    if (this.persist) clearInterval(this.persist);
+    this.tick = this.persist = null;
+  }
+
+  /** Engine error / unrecoverable problem: game ends unrated, process keeps running. */
+  abort(reason: string): void {
+    if (this.state === 'finished') return;
+    this.deps.log.error(`game ${this.id} aborted: ${reason}`);
+    this.finish(true, reason);
+  }
+
+  private finish(aborted: boolean, reason?: string, quiet = false): void {
+    if (this.state === 'finished') return;
+    this.stopTimers();
+    this.settle();
+    this.flush(true); // final per-viewer views before gameOver (also when abandoned, so conceded players see their final state)
+    this.state = 'finished';
+    this.finishedAt = Date.now();
+    let result: GameResult | null = null;
+    if (!aborted) {
+      try { result = this.game.result(); } catch (e) { aborted = true; reason = `engine error: ${errMsg(e)}`; }
+    }
+    if (!result) {
+      result = { winner: null, placements: [this.seats.map((s) => s.id)], turns: this.turn, abandoned: true, reason: quiet ? 'Game ended: no players left; unrated' : 'Game aborted due to an internal error; unrated' };
+      if (!quiet) this.deps.log.error(`game ${this.id} abort details: ${reason ?? 'unknown'}`); // details stay in server logs only
+      aborted = true;
+    }
+    this.lastResult = result;
+    let inputs = '[]';
+    try { inputs = JSON.stringify(this.game.inputLog()); } catch { /* keep [] */ }
+    // Anti-farming: a rated game only counts once every player has had `ratedMinTurnsEach` turns. Shorter games are recorded
+    // unrated; if at least one full round was played the players who lost still take the loss (nobody gains), so quitting early
+    // is never a free escape from a lost game.
+    const n = this.seats.length;
+    const minTurns = n * this.deps.cfg.ratedMinTurnsEach;
+    const fullRating = result.turns >= minTurns;
+    const lossOnly = !fullRating && result.turns >= n && !!result.winner;
+    const ratedEffective = this.rated && !aborted && !this.simulated && (fullRating || lossOnly);
+    let changes: Record<string, { before: number; after: number }> = {};
+    try {
+      this.deps.db.tx(() => {
+        this.deps.db.finishGame(this.id, inputs, aborted ? { ...result!, aborted: true } : result!, aborted, ratedEffective);
+        if (!aborted) {
+          const pod = this.seats.length;
+          for (const s of this.humans()) {
+            let place = result!.placements.findIndex((g) => g.includes(s.id)) + 1;
+            if (place === 0) place = result!.placements.length + 1;
+            this.deps.db.insertGamePlayer(this.id, s.userId!, place, pod, this.deps.store.commanderNames(s.deck), this.format);
+          }
+          if (ratedEffective) changes = applyRatings(this.deps.db, this.format, this.humans().map((s) => s.userId!), result!, lossOnly);
+        }
+      });
+    } catch (e) {
+      this.deps.log.error(`persisting game ${this.id} failed: ${errMsg(e)}`);
+    }
+    this.lastRatingChanges = changes;
+    if (aborted && !quiet) {
+      for (const s of this.humans()) this.deps.send(s.userId!, { t: 'error', code: 'internal', message: result.reason });
+      for (const u of this.spectators) this.deps.send(u, { t: 'error', code: 'internal', message: result.reason });
+    }
+    const over: ServerMsg = { t: 'gameOver', gameId: this.id, result, ratingChanges: changes };
+    for (const s of this.humans()) this.deps.send(s.userId!, over);
+    for (const u of this.spectators) this.deps.send(u, over);
+    this.deps.onFinished(this, aborted);
+    this.deps.onChange(this);
+  }
+
+  /** Server shutdown: save inputs, leave the row unfinished (marked aborted on next boot). */
+  shutdown(): void {
+    if (this.state === 'running') this.persistInputs();
+    this.stopTimers();
+  }
+
+  /** Test/diagnostic only. */
+  get engineGame(): Game { return this.game; }
+}
+
+type GameParamsBracket = RoomParams['bracket'];
+
+/** Rebuild the engine config of a stored game (for replays). */
+export function replayConfigFor(adapter: EngineAdapter, row: GameRow): GameConfig {
+  const seats = JSON.parse(row.seats) as StoredSeat[];
+  const extra = JSON.parse(row.config) as { randomizeFirst?: boolean };
+  return {
+    gameId: row.id, format: row.format as FormatId, seed: row.seed, rated: !!row.rated, randomizeFirst: extra.randomizeFirst,
+    cards: adapter.cards,
+    seats: seats.map((s) => {
+      const { commanders, library } = adapter.resolveDeck({ name: s.deck.name, format: s.deck.format, commanders: s.deck.commanders, cards: s.deck.cards });
+      return { id: s.id, name: s.name, commanders, library, bot: !!s.bot };
+    }),
+  };
+}

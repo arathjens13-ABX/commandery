@@ -1,0 +1,80 @@
+// Replacement `Event$ Moved`: enters tapped / with counters, destination swaps ("exile instead"), Rest in Peace, ETB
+// choices ("as ~ enters, choose a color" -> any sub-ability run against the entering object) and "may pay ... or it enters tapped".
+import { registerReplacement, type ReplacementCtx } from '../registry.js';
+import type { GameEvent } from '../state.js';
+import { svarAbility } from '../abilities.js';
+import { filterCtxFor, matchesFilter } from '../filters.js';
+import { counterKey, evalNum, ctxForSource } from '../values.js';
+import { ctxFor, runChain, offerUnlessCost, resolveDefinedPlayers } from '../resolve.js';
+import type { MoveOpts } from '../ops.js';
+
+function fc(rc: ReplacementCtx, ev: GameEvent) {
+  const f = filterCtxFor(rc.g, rc.controller, rc.source, rc.svars);
+  f.selfIds = [rc.source.id];
+  void ev;
+  return f;
+}
+
+registerReplacement('Moved', {
+  // Params that are NOT understood (ValidCause, ValidStackSa, ValidLKI with relational props...) stay out of this list on
+  // purpose: a card using them is reported partial instead of being applied too broadly.
+  handledParams: ['ValidCard', 'Destination', 'Origin', 'ReplaceWith', 'ReplacementResult', 'ActiveZones', 'Description', 'ValidLKI', 'ExcludeDestination', 'Optional', 'EffectOnly', 'Secondary', 'Discard', 'Layer', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone', 'PresentPlayer'],
+  applies(rc, ev) {
+    const p = rc.repl.params;
+    if (!ev.card) return false;
+    const obj = rc.g.obj(ev.card);
+    if (!obj) return false;
+    if (p.Destination && p.Destination !== 'Any' && !p.Destination.toLowerCase().split(',').includes(ev.to ?? '')) return false;
+    if (p.ExcludeDestination && p.ExcludeDestination.toLowerCase().split(',').includes(ev.to ?? '')) return false;
+    if (p.Origin && p.Origin !== 'Any' && p.Origin !== 'All' && !p.Origin.toLowerCase().split(',').includes(ev.from ?? '')) return false;
+    const spec = p.ValidCard ?? p.ValidLKI;
+    if (spec && !matchesFilter(fc(rc, ev), spec.replace(/\+inZone\w+/g, ''), obj)) return false;
+    if (p.Discard === 'True' && (ev.extra?.opts as MoveOpts | undefined)?.cause !== 'discard') return false;
+    if (!p.ReplaceWith) return false;
+    return true;
+  },
+  *apply(rc, ev) {
+    const g = rc.g;
+    const sub = svarAbility(rc.svars, rc.repl.params.ReplaceWith);
+    const out: GameEvent = { ...ev, extra: { ...(ev.extra ?? {}) } };
+    if (!sub) return { ev: out };
+    const x = out.extra as Record<string, unknown>;
+    const eo = ev.card ? g.obj(ev.card) : undefined;
+    if (rc.repl.params.Optional === 'True') {
+      const who = eo?.controller ?? rc.controller;
+      const resp = yield {
+        kind: 'chooseOption', purpose: 'optional', player: who, sourceId: rc.source.id, prompt: `${g.nameOf(rc.source)}: ${rc.repl.params.Description ?? sub.params.SpellDescription ?? 'apply this replacement effect?'}`,
+        options: [{ id: 'yes', label: 'Yes' }, { id: 'no', label: 'No' }], min: 1, max: 1, cancellable: false,
+      };
+      if (!(resp.kind === 'options' && resp.ids[0] === 'yes')) return { ev: out };
+    }
+    if (sub.api === 'Tap') {
+      // "enters tapped unless you pay / reveal ..." (shock lands, pain-free fast lands, reveal lands)
+      if (sub.params.UnlessCost) {
+        const ctx = ctxFor(g, { controller: eo?.controller ?? rc.controller, source: eo ?? rc.source, svars: rc.svars });
+        const payers = resolveDefinedPlayers(ctx, sub.params.UnlessPayer ?? 'You');
+        let paid = false;
+        for (const payer of payers) paid = (yield* offerUnlessCost(ctx, payer, sub.params.UnlessCost)) || paid;
+        if (!paid) x.tapped = true;
+      } else x.tapped = true;
+    } else if (sub.api === 'PutCounter' && sub.params.ETB === 'True') {
+      const ct = counterKey(sub.params.CounterType ?? 'P1P1');
+      const vctx = ctxForSource(g, eo ?? rc.source, rc.svars);
+      vctx.x = eo?.cast?.x ?? 0;
+      let n = 1;
+      try { n = evalNum(vctx, sub.params.CounterNum ?? '1'); } catch { n = 1; }
+      const counters = { ...((x.counters as Record<string, number>) ?? {}) };
+      counters[ct] = (counters[ct] ?? 0) + n;
+      x.counters = counters;
+    } else if (sub.api === 'ChangeZone' && sub.params.Destination) {
+      out.to = sub.params.Destination.toLowerCase() as GameEvent['to'];
+    } else if (eo) {
+      // "As ~ enters, choose a color / enter as a copy of ..." etc.: run the sub-ability with the entering object as its source.
+      // Choices land on `eo.chosen` / `eo.copyFace`, which moveObject carries over to the new object.
+      const ctx = ctxFor(g, { controller: eo.controller, source: eo, svars: rc.svars });
+      ctx.scratch.replacedCard = eo;
+      yield* runChain(ctx, sub);
+    }
+    return { ev: out };
+  },
+});

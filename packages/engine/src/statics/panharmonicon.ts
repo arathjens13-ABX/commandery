@@ -1,0 +1,37 @@
+// Panharmonicon (603.2d): "If a [permanent entering / creature dying / attack ...] causes a triggered ability of a permanent you control to
+// trigger, that ability triggers an additional time." `ValidMode` lists the trigger modes affected; `ValidCard` is the permanent whose
+// trigger is doubled, `ValidCause` the object that caused the event. The Room/Dungeon variant (ValidMode RoomEntered) is not modelled.
+import { registerStatic } from '../registry.js';
+import { matchesFilter } from '../filters.js';
+import { staticFc } from './common.js';
+import type { GameEvent, GameObject } from '../state.js';
+import { zoneMatch } from '../triggers/common.js';
+
+const MODE_EVENTS: Record<string, string[]> = {
+  ChangesZone: ['ChangesZone'], ChangesZoneAll: ['ChangesZone'], Attacks: ['Attacks'], AttackersDeclared: ['AttackersDeclared'], AttackersDeclaredOneTarget: ['AttackersDeclared'],
+  SpellCast: ['SpellCast'], SpellCopy: ['SpellCast'], SpellCastOrCopy: ['SpellCast'], TurnFaceUp: ['TurnFaceUp'],
+};
+
+registerStatic('Panharmonicon', {
+  handledParams: ['ValidMode', 'ValidCard', 'ValidCause', 'Origin', 'Destination', 'Secondary', 'ValidActivator', 'ValidTurned', 'EffectZone', 'Description', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone'],
+  amount(sc, subject, extra) {
+    const ev = extra?.event as GameEvent | undefined;
+    if (!ev || !subject || typeof subject === 'string') return 0;
+    const p = sc.st.params;
+    const modes = (p.ValidMode ?? '').split(',').map((m) => m.trim());
+    if (!modes.some((m) => MODE_EVENTS[m]?.includes(ev.type))) return 0;
+    const fc = staticFc(sc);
+    if (p.ValidCard && !matchesFilter(fc, p.ValidCard, subject as GameObject)) return 0;
+    if (ev.type === 'ChangesZone') {
+      if (p.Origin && !zoneMatch(p.Origin, ev.from)) return 0;
+      if (p.Destination && !zoneMatch(p.Destination, ev.to)) return 0;
+    }
+    if (p.ValidCause) {
+      const cause = ev.card ? sc.g.obj(ev.card) ?? ev.cardLki?.obj : ev.cardLki?.obj;
+      const o = cause ?? (ev.attackers?.[0] ? sc.g.obj(ev.attackers[0]) : undefined);
+      if (!o || !matchesFilter(fc, p.ValidCause, o)) return 0;
+    }
+    if (p.ValidActivator && ev.player && !matchesFilter(fc, p.ValidActivator, ev.player)) return 0;
+    return 1;
+  },
+});

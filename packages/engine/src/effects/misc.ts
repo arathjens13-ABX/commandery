@@ -1,0 +1,207 @@
+// Assorted effects: AddTurn, Amass, Explore, Connive, Shuffle, SetLife, MultiplyCounter, TapOrUntap, RevealHand, FlipCoin.
+import type { PlayerId } from '@commandery/shared';
+import { registerEffect } from '../registry.js';
+import { drawCards, createToken, gainLife, loseLife, moveObject, shuffleLibrary, tapObject } from '../ops.js';
+import { emit } from '../events.js';
+import { EngineUnsupported, runChain } from '../resolve.js';
+import { evalNum } from '../values.js';
+import { svarAbility } from '../abilities.js';
+import { addEffect } from '../effectsUtil.js';
+import { chars } from '../characteristics.js';
+import { counterKey } from '../values.js';
+import { putCountersOn } from './putCounter.js';
+import { subjects, playersOf, num, chooseCards, ensureUntargeted } from './util.js';
+import type { GameObject } from '../state.js';
+
+registerEffect('AddTurn', {
+  handledParams: ['NumTurns', 'Defined', 'ValidTgts'],
+  *resolve(ctx, ab) {
+    const n = num(ctx, ab, 'NumTurns', 1);
+    for (const p of playersOf(ctx, ab, 'You')) {
+      // the queue is LIFO (turn.ts pops), so the turns taken "after this one" come out in order
+      for (let i = 0; i < n; i++) ctx.g.s.extraTurns.push(p);
+      ctx.g.log(`${ctx.g.pn(p)} will take ${n === 1 ? 'an extra turn' : n + ' extra turns'} after this one.`);
+    }
+  },
+});
+
+registerEffect('Amass', {
+  handledParams: ['Type', 'Num', 'RememberAmass'],
+  *resolve(ctx, ab) {
+    const g = ctx.g;
+    const type = ab.params.Type ?? 'Zombie';
+    const n = num(ctx, ab, 'Num', 1);
+    for (const who of playersOf(ctx, ab, 'You')) {
+      let army = g.battlefieldOf(who).filter((o) => chars(g, o).subtypes.includes('Army') && chars(g, o).types.includes('creature'));
+      let target: GameObject | undefined;
+      if (!army.length) {
+        const td = g.db.tokens.get(`b_0_0_${type.toLowerCase().replace(/\s+/g, '_')}_army`);
+        if (!td) throw new EngineUnsupported(`no Army token for ${type}`);
+        const tok = yield* createToken(g, td.face, td.id, who, {});
+        if (!tok) continue;
+        target = tok;
+      } else {
+        army = army.filter((o) => g.obj(o.id));
+        target = (yield* chooseCards(ctx, who, army, 1, 1, 'Amass: choose an Army you control'))[0];
+        if (target && !chars(g, target).subtypes.includes(type)) addEffect(g, { controller: who, source: ctx.source?.id, duration: 'forever', objs: [target.id], mods: { addSubtypes: [type] } });
+      }
+      if (!target) continue;
+      yield* putCountersOn(ctx, { kind: 'object', id: target.id }, 'P1P1', n);
+      if (ab.params.RememberAmass === 'True') ctx.remembered.push(target.id);
+      g.log(`${g.pn(who)} amasses ${n}.`);
+    }
+  },
+});
+
+registerEffect('Explore', {
+  handledParams: ['Num'],
+  *resolve(ctx, ab) {
+    const g = ctx.g;
+    const times = num(ctx, ab, 'Num', 1);
+    for (const o0 of subjects(ctx, ab, 'Self').objects) {
+      for (let i = 0; i < times; i++) {
+        const o = g.obj(o0.id);
+        if (!o || o.zone !== 'battlefield') break;
+        const lib = g.s.lists[o.controller].library;
+        const topId = lib[lib.length - 1];
+        const top = topId ? g.obj(topId) : undefined;
+        let needCounter = true;
+        if (top) {
+          g.s.revealed.push({ id: ++g.s.nextReveal, cards: [top.id], by: o.controller, to: 'all', reason: 'explore' });
+          g.log(`${g.r(o)} explores and reveals ${g.r(top)}.`);
+          if (chars(g, top).types.includes('land')) { yield* moveObject(g, top.id, 'hand', {}); needCounter = false; }
+        }
+        if (needCounter) {
+          yield* putCountersOn(ctx, { kind: 'object', id: o.id }, 'P1P1', 1);
+          const t2 = topId ? g.obj(topId) : undefined;
+          if (t2 && t2.zone === 'library') {
+            const resp = yield { kind: 'chooseOption', purpose: 'optional', player: o.controller, sourceId: o.id, prompt: `Explore: put ${g.nameOf(t2)} into your graveyard?`, options: [{ id: 'yes', label: 'Graveyard' }, { id: 'no', label: 'Leave on top' }], min: 1, max: 1, cancellable: false };
+            if (resp.kind === 'options' && resp.ids[0] === 'yes') yield* moveObject(g, t2.id, 'graveyard', {});
+          }
+        }
+        emit(g, { type: 'Explored', card: o.id, player: o.controller });
+      }
+    }
+  },
+});
+
+registerEffect('Connive', {
+  handledParams: ['ConniveNum'],
+  *resolve(ctx, ab) {
+    const g = ctx.g;
+    const n = num(ctx, ab, 'ConniveNum', 1);
+    for (const o0 of subjects(ctx, ab, 'Self').objects) {
+      const o = g.obj(o0.id);
+      if (!o || o.zone !== 'battlefield') continue;
+      const who = o.controller;
+      for (let i = 0; i < n; i++) {
+        yield* drawCards(g, who, 1);
+      }
+      const hand = g.inZone('hand', who);
+      const k = Math.min(n, hand.length);
+      const chosen = yield* chooseCards(ctx, who, hand, k, k, `Connive: discard ${k} card${k === 1 ? '' : 's'}`);
+      let nonland = 0;
+      for (const c of chosen) {
+        const isLand = chars(g, c).types.includes('land');
+        const moved = yield* moveObject(g, c.id, 'graveyard', { cause: 'discard' });
+        if (moved) { emit(g, { type: 'Discarded', card: moved.id, oldId: c.id, player: who, cardLki: g.s.lki[c.id] }); if (!isLand) nonland++; }
+      }
+      const cur = g.obj(o.id);
+      if (nonland && cur && cur.zone === 'battlefield') yield* putCountersOn(ctx, { kind: 'object', id: cur.id }, 'P1P1', nonland);
+      g.log(`${g.r(o.id)} connives.`);
+    }
+  },
+});
+
+registerEffect('Shuffle', {
+  handledParams: [],
+  *resolve(ctx, ab) {
+    if (ab.params.Optional) throw new EngineUnsupported('optional shuffle');
+    for (const p of playersOf(ctx, ab, 'You')) { shuffleLibrary(ctx.g, p); ctx.g.log(`${ctx.g.pn(p)} shuffles their library.`); }
+  },
+});
+
+registerEffect('SetLife', {
+  handledParams: ['LifeAmount'],
+  *resolve(ctx, ab) {
+    if (ab.params.Redistribute || ab.params.PlayerChoices) throw new EngineUnsupported('SetLife variant');
+    const target = num(ctx, ab, 'LifeAmount', 0);
+    for (const p of playersOf(ctx, ab, 'You')) {
+      const cur = ctx.g.player(p).life;
+      if (target > cur) gainLife(ctx.g, p, target - cur, ctx.source);
+      else if (target < cur) loseLife(ctx.g, p, cur - target, ctx.source);
+    }
+  },
+});
+
+registerEffect('MultiplyCounter', {
+  handledParams: ['CounterType', 'Multiplier'],
+  *resolve(ctx, ab) {
+    const type = counterKey(ab.params.CounterType ?? 'P1P1');
+    const mult = num(ctx, ab, 'Multiplier', 2);
+    for (const o of subjects(ctx, ab, 'Self').objects) {
+      const cur = ctx.g.obj(o.id);
+      if (!cur) continue;
+      const have = cur.counters[type] ?? 0;
+      if (have > 0 && mult > 1) yield* putCountersOn(ctx, { kind: 'object', id: cur.id }, type, have * (mult - 1));
+    }
+  },
+});
+
+registerEffect('TapOrUntap', {
+  handledParams: [],
+  *resolve(ctx, ab) {
+    if (ab.params.Tapper || ab.params.TargetingPlayer) throw new EngineUnsupported('TapOrUntap variant');
+    for (const o0 of subjects(ctx, ab, 'Self').objects) {
+      const o = ctx.g.obj(o0.id);
+      if (!o || o.zone !== 'battlefield') continue;
+      const resp = yield { kind: 'chooseOption', purpose: 'other', player: ctx.controller, sourceId: ctx.source?.id, prompt: `Tap or untap ${ctx.g.nameOf(o)}?`, options: [{ id: 'tap', label: 'Tap' }, { id: 'untap', label: 'Untap' }], min: 1, max: 1, cancellable: false };
+      tapObject(ctx.g, o, !(resp.kind === 'options' && resp.ids[0] === 'untap'));
+    }
+  },
+});
+
+registerEffect('RevealHand', {
+  handledParams: ['Look', 'RememberRevealed'],
+  *resolve(ctx, ab) {
+    const g = ctx.g;
+    for (const p of playersOf(ctx, ab, 'You')) {
+      const cards = g.inZone('hand', p);
+      const to: PlayerId[] | 'all' = ab.params.Look === 'True' ? [ctx.controller] : 'all';
+      if (cards.length) g.s.revealed.push({ id: ++g.s.nextReveal, cards: cards.map((o) => o.id), by: p, to, reason: ctx.sourceName });
+      g.log(ab.params.Look === 'True' ? `${g.pn(ctx.controller)} looks at ${g.pn(p)}'s hand.` : `${g.pn(p)} reveals their hand: ${cards.map((o) => g.r(o)).join(', ') || 'no cards'}.`);
+      if (ab.params.RememberRevealed === 'True') for (const o of cards) ctx.remembered.push(o.id);
+    }
+  },
+});
+
+registerEffect('FlipCoin', {
+  handledParams: ['WinSubAbility', 'LoseSubAbility', 'HeadsSubAbility', 'TailsSubAbility', 'NoCall', 'Flipper', 'Amount'],
+  *resolve(ctx, ab) {
+    const g = ctx.g;
+    const p = ab.params;
+    if (p.FlipUntilYouLose) throw new EngineUnsupported('FlipUntilYouLose');
+    const flippers = p.Flipper ? playersOf(ctx, { ...ab, params: { Defined: p.Flipper } }, 'You') : [ctx.controller];
+    const times = p.Amount !== undefined ? evalNum(ctx, p.Amount) : 1;
+    const run = function* (name: string | undefined) {
+      if (!name) return;
+      const sub = svarAbility(ctx.svars, name);
+      if (!sub) throw new EngineUnsupported(`missing SVar ${name}`);
+      ensureUntargeted(ctx, sub);
+      yield* runChain(ctx, sub, name, ctx.targets);
+    };
+    for (const who of flippers) {
+      for (let i = 0; i < times; i++) {
+        const heads = g.coin();
+        g.log(`${g.pn(who)} flips a coin: ${heads ? 'heads' : 'tails'}.`);
+        emit(g, { type: 'FlippedCoin', player: who, extra: { heads } });
+        if (p.NoCall === 'True') yield* run(heads ? p.HeadsSubAbility : p.TailsSubAbility);
+        else {
+          // the call has no effect on the odds, so it is made by the engine: the flipper "wins" when the coin matches the call
+          const call = g.coin();
+          yield* run(call === heads ? p.WinSubAbility : p.LoseSubAbility);
+        }
+      }
+    }
+  },
+});

@@ -1,0 +1,44 @@
+// Continuous-effect bookkeeping helpers (creation and expiry, including control-change reverts).
+import type { PlayerId, ObjectId } from '@commandery/shared';
+import type { G } from './core.js';
+import type { ContEffect, Mods } from './state.js';
+
+export type Duration = ContEffect['duration'];
+
+export function durationFromForge(d: string | undefined): Duration {
+  switch ((d ?? 'EndOfTurn').trim()) {
+    case 'Permanent': return 'forever';
+    case 'UntilYourNextTurn': case 'UntilYourNextUntap': case 'UntilTheEndOfYourNextTurn': return 'yourNextTurn';
+    case 'UntilEndOfCombat': return 'endOfCombat';
+    case 'UntilHostLeavesPlay': case 'UntilHostLeavesPlayOrEOT': case 'WhileHostRemains': return 'whileSource';
+    default: return 'eot';
+  }
+}
+
+export function addEffect(g: G, e: { controller: PlayerId; source?: ObjectId; duration: Duration; objs?: ObjectId[]; filter?: string; mods: Mods; untilPlayer?: PlayerId }): ContEffect {
+  const eff: ContEffect = { id: ++g.s.nextMisc, ts: g.ts(), turn: g.s.turn, ...e };
+  g.s.effects.push(eff);
+  g.touch();
+  return eff;
+}
+
+/** Remove effects matching `pred`; reverts control changes. */
+export function removeEffects(g: G, pred: (e: ContEffect) => boolean): void {
+  const keep: ContEffect[] = [];
+  let changed = false;
+  for (const e of g.s.effects) {
+    if (!pred(e)) { keep.push(e); continue; }
+    changed = true;
+    if (e.mods.control && e.mods.prevControl) {
+      for (const [id, prev] of Object.entries(e.mods.prevControl)) {
+        const o = g.obj(id);
+        if (o && o.zone === 'battlefield' && o.controller === e.mods.control) {
+          const p = g.s.players.find((x) => x.id === prev);
+          o.controller = p && p.status === 'playing' ? prev : o.owner;
+          o.ctrlTs = g.ts();
+        }
+      }
+    }
+  }
+  if (changed) { g.s.effects = keep; g.touch(); }
+}

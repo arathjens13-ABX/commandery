@@ -1,0 +1,25 @@
+{
+  "name": "commandery",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "build:cards": "npm run build -w @commandery/shared && npm run build -w @commandery/carddb",
+    "build": "npm run build -w @commandery/shared && npm run build -w @commandery/engine && npm run build -w @commandery/server && npm run build -w @commandery/web",
+    "test": "npm test --workspaces --if-present",
+    "dev:server": "npm run dev -w @commandery/server",
+    "dev:web": "npm run dev -w @commandery/web",
+    "start": "npm start -w @commandery/server",
+    "fetch:forge": "bash scripts/fetch-forge.sh",
+    "coverage": "npm run coverage -w @commandery/engine",
+    "setup": "npm run fetch:forge && npm run build:cards && npm run build && npm run coverage"
+  },
+  "engines": {
+    "node": ">=22.13"
+  },
+  "license": "GPL-3.0-or-later"
+}

@@ -1,0 +1,84 @@
+import { DEFAULT_STOPS, type Step } from '@commandery/shared';
+import { STEP_LABELS } from '../game/helpers';
+import { useSettings } from '../lib/settings';
+import { AutoToggles } from '../game/AutoToggles';
+
+const STOP_STEPS: Step[] = ['upkeep', 'draw', 'main1', 'beginCombat', 'declareAttackers', 'declareBlockers', 'combatDamage', 'endCombat', 'main2', 'end'];
+
+export function SettingsPage() {
+  const s = useSettings();
+  const toggle = (which: 'myTurn' | 'opponentsTurn', step: Step) => {
+    const cur = s.stops[which];
+    const next = cur.includes(step) ? cur.filter((x) => x !== step) : [...cur, step];
+    s.set({ stops: { ...s.stops, [which]: next } });
+  };
+  return (
+    <div className="page prose">
+      <h1>Settings</h1>
+      <section className="panel">
+        <h2>Card images</h2>
+        <label className="row gap">
+          <input type="checkbox" checked={s.textOnly} onChange={(e) => s.set({ textOnly: e.target.checked })} />
+          <span>
+            <strong>Text-only cards</strong> - never contact Scryfall; cards are drawn as text frames.
+          </span>
+        </label>
+        <p className="muted small">With images on, your browser asks Scryfall for card art (batched and rate limited) and caches the links locally. Images are never hosted by Commandery.</p>
+        <label className="row gap">
+          Image size
+          <select className="input" value={s.imageSize} onChange={(e) => s.set({ imageSize: e.target.value as 'small' | 'normal' })} disabled={s.textOnly}>
+            <option value="small">Small (faster)</option>
+            <option value="normal">Normal</option>
+          </select>
+        </label>
+      </section>
+
+      <section className="panel">
+        <h2>Automation</h2>
+        <AutoToggles />
+        <label className="row gap small">
+          <input type="checkbox" checked={s.autoConfirm} onChange={(e) => s.set({ autoConfirm: e.target.checked })} /> Submit a single-target choice as soon as I click the target
+        </label>
+      </section>
+
+      <section className="panel">
+        <h2>Auto-pass stops</h2>
+        <p className="muted">
+          With an empty stack you only receive priority in the steps ticked here. You always get priority when something is on the stack, when something targets you or your permanents, and when you are a defending player at declare blockers. Changes are sent to the game immediately.
+        </p>
+        <table className="tbl">
+          <thead>
+            <tr>
+              <th>Step</th>
+              <th>My turn</th>
+              <th>Opponents' turns</th>
+            </tr>
+          </thead>
+          <tbody>
+            {STOP_STEPS.map((st) => (
+              <tr key={st}>
+                <td>{STEP_LABELS[st]}</td>
+                <td>
+                  <input type="checkbox" checked={s.stops.myTurn.includes(st)} onChange={() => toggle('myTurn', st)} aria-label={`Stop at ${STEP_LABELS[st]} on my turn`} />
+                </td>
+                <td>
+                  <input type="checkbox" checked={s.stops.opponentsTurn.includes(st)} onChange={() => toggle('opponentsTurn', st)} aria-label={`Stop at ${STEP_LABELS[st]} on opponents' turns`} />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <button className="btn" onClick={() => s.set({ stops: { ...s.stops, myTurn: [...DEFAULT_STOPS.myTurn], opponentsTurn: [...DEFAULT_STOPS.opponentsTurn] } })}>
+          Reset to defaults
+        </button>
+      </section>
+
+      <section className="panel">
+        <h2>Sound</h2>
+        <label className="row gap">
+          <input type="checkbox" checked={false} disabled /> Sound effects (not available in v1; always off)
+        </label>
+      </section>
+    </div>
+  );
+}

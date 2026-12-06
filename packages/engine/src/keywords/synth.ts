@@ -1,0 +1,103 @@
+// Keywords implemented by synthesizing ordinary Forge script lines (triggers / activated abilities / replacements).
+import type { ScriptAbility } from '@commandery/shared';
+import { registerKeyword } from '../registry.js';
+import { parseInlineScript } from '../characteristics.js';
+
+function t(line: string): ScriptAbility {
+  const s = parseInlineScript(line, 'T');
+  if (!s) throw new Error('bad synthetic trigger ' + line);
+  return s;
+}
+function ab(line: string): ScriptAbility {
+  const s = parseInlineScript(line, 'AB');
+  if (!s) throw new Error('bad synthetic ability ' + line);
+  return s;
+}
+
+registerKeyword('Equip', {
+  abilities(_g, _o, arg) {
+    const [cost, filter] = arg.split(':');
+    return [ab(`AB$ Attach | Cost$ ${cost} | ValidTgts$ ${filter || 'Creature.YouCtrl'} | TgtPrompt$ Select target creature you control | SorcerySpeed$ True | Equip$ True | SpellDescription$ Equip ${cost}`)];
+  },
+});
+
+registerKeyword('Cycling', {
+  abilities(_g, _o, arg) {
+    return [ab(`AB$ Draw | Cost$ ${arg.split(':')[0]} Discard<1/CARDNAME> | ActivationZone$ Hand | NumCards$ 1 | Cycling$ True | SpellDescription$ Cycling ${arg}`)];
+  },
+});
+registerKeyword('TypeCycling', {
+  abilities(_g, _o, arg) {
+    const [type, cost] = arg.split(':');
+    const f = type === 'Basic' ? 'Land.Basic' : type === 'Basic landcycling' ? 'Land.Basic' : type;
+    return [ab(`AB$ ChangeZone | Cost$ ${cost} Discard<1/CARDNAME> | ActivationZone$ Hand | Cycling$ True | Origin$ Library | Destination$ Hand | ChangeType$ ${f} | SpellDescription$ ${type}cycling ${cost}`)];
+  },
+});
+
+registerKeyword('Prowess', {
+  triggers() {
+    return [{
+      trigger: t('Mode$ SpellCast | ValidCard$ Card.nonCreature | ValidActivatingPlayer$ You | TriggerZones$ Battlefield | Execute$ KWProwess | TriggerDescription$ Prowess'),
+      svars: { KWProwess: 'DB$ Pump | Defined$ Self | NumAtt$ +1 | NumDef$ +1' },
+    }];
+  },
+});
+
+registerKeyword('Ward', {
+  triggers(_g, _o, arg) {
+    return [{
+      trigger: t('Mode$ BecomesTarget | ValidTarget$ Card.Self | ValidSource$ Card.OppCtrl | TriggerZones$ Battlefield | Execute$ KWWard | TriggerDescription$ Ward'),
+      svars: { KWWard: `DB$ WardCounter | WardCost$ ${arg}` },
+    }];
+  },
+});
+
+registerKeyword('Annihilator', {
+  triggers(_g, _o, arg) {
+    return [{
+      trigger: t('Mode$ Attacks | ValidCard$ Card.Self | TriggerZones$ Battlefield | Execute$ KWAnnihilator | TriggerDescription$ Annihilator'),
+      svars: { KWAnnihilator: `DB$ Sacrifice | SacValid$ Permanent | Amount$ ${arg.split(':')[0]} | Defined$ TriggeredDefendingPlayer` },
+    }];
+  },
+});
+
+registerKeyword('Undying', {
+  triggers() {
+    return [{
+      trigger: t('Mode$ ChangesZone | Origin$ Battlefield | Destination$ Graveyard | ValidCard$ Card.Self+counters_EQ0_P1P1 | TriggerZones$ Battlefield | Execute$ KWUndying | TriggerDescription$ Undying'),
+      svars: { KWUndying: 'DB$ ChangeZone | Defined$ TriggeredCard | Origin$ Graveyard | Destination$ Battlefield | WithCountersType$ P1P1 | WithCountersAmount$ 1' },
+    }];
+  },
+});
+registerKeyword('Persist', {
+  triggers() {
+    return [{
+      trigger: t('Mode$ ChangesZone | Origin$ Battlefield | Destination$ Graveyard | ValidCard$ Card.Self+counters_EQ0_M1M1 | TriggerZones$ Battlefield | Execute$ KWPersist | TriggerDescription$ Persist'),
+      svars: { KWPersist: 'DB$ ChangeZone | Defined$ TriggeredCard | Origin$ Graveyard | Destination$ Battlefield | WithCountersType$ M1M1 | WithCountersAmount$ 1' },
+    }];
+  },
+});
+
+registerKeyword('etbCounter', {
+  replacements(_g, _o, arg) {
+    const [type, num] = arg.split(':');
+    return [{
+      repl: { kind: 'R', api: 'Moved', params: { ValidCard: 'Card.Self', Destination: 'Battlefield', ReplaceWith: 'KWEtbCounter', Description: 'enters with counters' }, raw: '' },
+      svars: { KWEtbCounter: `DB$ PutCounter | ETB$ True | Defined$ Self | CounterType$ ${type} | CounterNum$ ${num ?? '1'}` },
+    }];
+  },
+});
+
+// Job select (Final Fantasy equipment): "When this Equipment enters, create a 1/1 colorless Hero creature token, then attach this to it."
+registerKeyword('Job select', {
+  triggers() {
+    return [{
+      trigger: t('Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Card.Self | TriggerZones$ Battlefield | Execute$ KWJob | TriggerDescription$ Job select (When this Equipment enters, create a 1/1 colorless Hero creature token, then attach this to it.)'),
+      svars: {
+        KWJob: 'DB$ Token | TokenAmount$ 1 | TokenScript$ c_1_1_hero | RememberTokens$ True | SubAbility$ KWJobAttach',
+        KWJobAttach: 'DB$ Attach | Defined$ Remembered | SubAbility$ KWJobClean',
+        KWJobClean: 'DB$ Cleanup | ClearRemembered$ True',
+      },
+    }];
+  },
+});

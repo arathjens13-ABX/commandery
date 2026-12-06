@@ -1,0 +1,142 @@
+import { chooseCardsPrompt, describeFilter } from '../text.js';
+// ChangeZone / ChangeZoneAll: bounce, exile, reanimate, tutors (hidden-origin search), flicker, etc.
+import type { PlayerId, ZoneName } from '@commandery/shared';
+import { registerEffect } from '../registry.js';
+import type { Ctx } from '../registry.js';
+import { moveObject, shuffleLibrary, type MoveOpts } from '../ops.js';
+import type { GameObject } from '../state.js';
+import type { Gen } from '../util.js';
+import { subjects, num, chooseCards } from './util.js';
+import { matchesFilter, filterCtxFor } from '../filters.js';
+import { resolveDefined } from '../defined.js';
+import type { ScriptAbility } from '@commandery/shared';
+
+const ZONES: Record<string, ZoneName> = { battlefield: 'battlefield', hand: 'hand', graveyard: 'graveyard', library: 'library', exile: 'exile', stack: 'stack', command: 'command' };
+const zoneOf = (s: string | undefined, d: ZoneName): ZoneName => ZONES[(s ?? '').trim().toLowerCase()] ?? d;
+
+function moveOptsFor(ctx: Ctx, ab: ScriptAbility, chooser: PlayerId): MoveOpts {
+  const p = ab.params;
+  const o: MoveOpts = {};
+  if (p.Tapped === 'True') o.tapped = true;
+  if (p.GainControl === 'True') o.controller = ctx.controller;
+  else o.controller = undefined;
+  if (p.LibraryPosition !== undefined) o.position = parseInt(p.LibraryPosition, 10) < 0 ? 'bottom' : 'top';
+  if (p.FaceDown === 'True') o.faceDown = true;
+  if (p.WithCountersType) o.counters = { [p.WithCountersType]: p.WithCountersAmount ? parseInt(p.WithCountersAmount, 10) || 1 : 1 };
+  void chooser;
+  return o;
+}
+
+export function* moveAll(ctx: Ctx, ab: ScriptAbility, objs: GameObject[], dest: ZoneName, chooser: PlayerId): Gen<GameObject[]> {
+  const g = ctx.g;
+  const out: GameObject[] = [];
+  for (const o of objs) {
+    const cur = g.obj(o.id);
+    if (!cur) continue;
+    const opts = moveOptsFor(ctx, ab, chooser);
+    if (dest === 'battlefield' && opts.controller === undefined && ab.params.Hidden === 'True') opts.controller = chooser;
+    const moved = yield* moveObject(g, cur.id, dest, opts);
+    if (moved) {
+      out.push(moved);
+      if (ab.params.RememberChanged === 'True') ctx.remembered.push(moved.id);
+    }
+  }
+  return out;
+}
+
+const PARAMS = [
+  'Origin', 'Destination', 'Defined', 'ValidTgts', 'ChangeType', 'ChangeTypeDesc', 'ChangeNum', 'RememberChanged', 'Reveal', 'Shuffle', 'ShuffleNonMandatory', 'Tapped',
+  'Mandatory', 'Optional', 'GainControl', 'LibraryPosition', 'Hidden', 'NoLooking', 'SelectPrompt', 'DefinedPlayer', 'Chooser', 'NoReveal', 'FaceDown', 'WithCountersType',
+  'WithCountersAmount', 'Imprint', 'ForgetChanged', 'TgtZone', 'AtEOT', 'Reorder', 'RememberLKI', 'Fizzle', 'Optional', 'Exiler', 'ExileFaceDown',
+];
+
+registerEffect('ChangeZone', {
+  handledParams: PARAMS,
+  aiKind: 'removal',
+  *resolve(ctx, ab) {
+    const g = ctx.g;
+    const p = ab.params;
+    const dest = zoneOf(p.Destination, 'battlefield');
+    const origins = (p.Origin ?? 'Battlefield').split(',').map((x) => zoneOf(x, 'battlefield'));
+    const searching = p.ValidTgts === undefined && p.Defined === undefined;
+    if (!searching) {
+      const subj = subjects(ctx, ab, 'Self');
+      const objs = subj.objects.map((o) => g.obj(o.id) ?? followMoved(ctx, o)).filter((o): o is GameObject => !!o).filter((o) => origins.includes(o.zone) || origins.includes('stack' as ZoneName) && o.zone === 'stack');
+      const moved = yield* moveAll(ctx, ab, objs, dest, ctx.controller);
+      // hidden -> hidden moves (e.g. Brainstorm's hand -> library) must never publish the card's identity
+      const hiddenMove = (dest === 'hand' || dest === 'library') && origins.some((z) => z === 'hand' || z === 'library');
+      for (const m of moved) g.log(hiddenMove ? `A card moves to the ${dest}.` : `${g.r(m)} moves to the ${dest}.`);
+      return;
+    }
+    // search / choose mode
+    const owners: PlayerId[] = p.DefinedPlayer ? [...new Set(resolveDefined(ctx, p.DefinedPlayer).players)] : [ctx.controller];
+    const chooser: PlayerId = p.Chooser ? resolveDefined(ctx, p.Chooser).players[0] ?? ctx.controller : owners[0] === undefined ? ctx.controller : (p.DefinedPlayer ? owners[0] : ctx.controller);
+    for (const owner of owners.length ? owners : [ctx.controller]) {
+      const searcher = p.DefinedPlayer ? owner : chooser;
+      const fc = filterCtxFor(g, searcher, ctx.source, ctx.svars);
+      fc.remembered = ctx.remembered;
+      const cands: GameObject[] = [];
+      for (const z of origins) {
+        const list = z === 'battlefield' ? g.inZone('battlefield') : g.inZone(z, owner);
+        for (const o of list) if (o.id !== ctx.source?.id || z !== 'battlefield' || true) if (matchesFilter(fc, p.ChangeType ?? 'Card', o)) cands.push(o);
+      }
+      const maxN = p.ChangeNum !== undefined ? num(ctx, ab, 'ChangeNum', 1) : 1;
+      const fromLibrary = origins.includes('library');
+      const mandatory = p.Mandatory === 'True' && !fromLibrary;
+      const min = mandatory ? Math.min(maxN, cands.length) : 0;
+      if (cands.length === 0 && !fromLibrary) continue;
+      if (p.Optional === 'True' && cands.length > 0 && !fromLibrary) { /* optional handled by min=0 */ }
+      const chosen = yield* chooseCards(ctx, searcher, cands, min, maxN, p.SelectPrompt ?? chooseCardsPrompt(maxN, p.ChangeTypeDesc ?? describeFilter(p.ChangeType)));
+      if (fromLibrary) g.log(`${g.pn(searcher)} searches ${searcher === owner ? 'their' : g.pn(owner) + "'s"} library.`);
+      if (chosen.length && (p.Reveal === 'True' || (dest !== 'hand' && dest !== 'battlefield' && p.NoReveal !== 'True' && false))) {
+        g.s.revealed.push({ id: ++g.s.nextReveal, cards: chosen.map((o) => o.id), by: searcher, to: 'all', reason: ctx.sourceName });
+        g.log(`${g.pn(searcher)} reveals ${chosen.map((o) => g.r(o)).join(', ')}.`);
+      }
+      if (origins.length === 1 && origins[0] === dest && dest === 'library') {
+        // "search, reveal, then ..." only remembers the cards
+        if (p.RememberChanged === 'True') ctx.remembered.push(...chosen.map((o) => o.id));
+      } else {
+        const opts: GameObject[] = chosen;
+        const moved: GameObject[] = [];
+        for (const o of opts) {
+          const mo = moveOptsFor(ctx, ab, searcher);
+          if (dest === 'battlefield' && mo.controller === undefined) mo.controller = searcher;
+          const m = yield* moveObject(g, o.id, dest, mo);
+          if (m) { moved.push(m); if (p.RememberChanged === 'True') ctx.remembered.push(m.id); }
+        }
+        if (moved.length) g.log(`${g.pn(searcher)} puts ${moved.map((o) => ((dest === 'hand' || dest === 'library') && (fromLibrary || origins.includes('hand')) ? 'a card' : g.r(o))).join(', ')} into the ${dest}.`);
+      }
+      if (fromLibrary && p.Shuffle !== 'False') {
+        shuffleLibrary(g, owner);
+      }
+    }
+  },
+});
+
+/** An object that changed zones since the ability was created: follow it via the event that moved it (400.7). */
+function followMoved(ctx: Ctx, o: GameObject): GameObject | undefined {
+  const ev = ctx.event;
+  if (ev && ev.oldId === o.id && ev.card) return ctx.g.obj(ev.card);
+  return undefined;
+}
+
+registerEffect('ChangeZoneAll', {
+  handledParams: ['ChangeType', 'Origin', 'Destination', 'Defined', 'DefinedPlayer', 'Tapped', 'RememberChanged', 'LibraryPosition', 'GainControl', 'Shuffle', 'ChangeTypeDesc', 'Chooser', 'UnlessCost', 'Imprint', 'Optional', 'FaceDown'],
+  aiKind: 'wrath',
+  *resolve(ctx, ab) {
+    const g = ctx.g;
+    const p = ab.params;
+    const dest = zoneOf(p.Destination, 'graveyard');
+    const origins = (p.Origin ?? 'Battlefield').split(',').map((x) => zoneOf(x, 'battlefield'));
+    const fc = filterCtxFor(g, ctx.controller, ctx.source, ctx.svars);
+    fc.remembered = ctx.remembered;
+    const cands: GameObject[] = [];
+    for (const z of origins) {
+      const list = z === 'battlefield' ? g.inZone('battlefield') : g.inZone(z);
+      for (const o of list) if (matchesFilter(fc, p.ChangeType ?? 'Card', o)) cands.push(o);
+    }
+    const moved = yield* moveAll(ctx, ab, cands, dest, ctx.controller);
+    if (origins.includes('library') || dest === 'library') for (const pl of g.alivePlayers()) if (p.Shuffle !== 'False') shuffleLibrary(g, pl.id);
+    if (moved.length) g.log(`${ctx.sourceName} moves ${moved.length} card${moved.length > 1 ? 's' : ''} to the ${dest}.`);
+  },
+});

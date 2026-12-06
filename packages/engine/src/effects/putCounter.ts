@@ -1,0 +1,50 @@
+import { registerEffect } from '../registry.js';
+import { addCounters, removeCounters } from '../ops.js';
+import { subjects, num } from './util.js';
+import { counterKey } from '../values.js';
+import { matchesFilter, filterCtxFor } from '../filters.js';
+import { applyReplacements } from '../replace.js';
+import type { Ctx } from '../registry.js';
+import type { Gen } from '../util.js';
+import type { TargetRef } from '@commandery/shared';
+
+export function* putCountersOn(ctx: Ctx, ref: TargetRef, type: string, n: number): Gen<number> {
+  const rep = yield* applyReplacements(ctx.g, { type: 'AddCounter', target: ref, amount: n, extra: { counter: type } });
+  if (rep.prevented) return 0;
+  const k = rep.ev.amount ?? n;
+  return addCounters(ctx.g, ref, type, k);
+}
+
+registerEffect('PutCounter', {
+  handledParams: ['CounterType', 'CounterNum', 'Defined', 'ValidTgts', 'Placer', 'ETB', 'SpellDescription'],
+  aiKind: 'counters',
+  *resolve(ctx, ab) {
+    const type = counterKey(ab.params.CounterType ?? 'P1P1');
+    const n = num(ctx, ab, 'CounterNum', 1);
+    const sub = subjects(ctx, ab, 'Self');
+    for (const o of sub.objects) if (ctx.g.obj(o.id)) { const k = yield* putCountersOn(ctx, { kind: 'object', id: o.id }, type, n); if (k) ctx.g.log(`${ctx.sourceName} puts ${k} ${type} counter${k > 1 ? 's' : ''} on ${ctx.g.r(o.id)}.`); }
+    for (const p of sub.players) yield* putCountersOn(ctx, { kind: 'player', id: p }, type, n);
+  },
+});
+
+registerEffect('PutCounterAll', {
+  handledParams: ['CounterType', 'CounterNum', 'ValidCards', 'ValidDescription'],
+  aiKind: 'counters',
+  *resolve(ctx, ab) {
+    const type = counterKey(ab.params.CounterType ?? 'P1P1');
+    const n = num(ctx, ab, 'CounterNum', 1);
+    const fc = filterCtxFor(ctx.g, ctx.controller, ctx.source, ctx.svars);
+    for (const o of ctx.g.inZone('battlefield')) if (matchesFilter(fc, ab.params.ValidCards ?? 'Creature', o)) yield* putCountersOn(ctx, { kind: 'object', id: o.id }, type, n);
+  },
+});
+
+registerEffect('RemoveCounter', {
+  handledParams: ['CounterType', 'CounterNum', 'Defined', 'ValidTgts'],
+  *resolve(ctx, ab) {
+    const type = counterKey(ab.params.CounterType ?? 'P1P1');
+    const n = num(ctx, ab, 'CounterNum', 1);
+    const sub = subjects(ctx, ab, 'Self');
+    for (const o of sub.objects) removeCounters(ctx.g, { kind: 'object', id: o.id }, type, n);
+    for (const p of sub.players) removeCounters(ctx.g, { kind: 'player', id: p }, type, n);
+  },
+});

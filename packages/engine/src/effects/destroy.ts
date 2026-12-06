@@ -1,0 +1,20 @@
+import { registerEffect } from '../registry.js';
+import { destroyObject } from '../ops.js';
+import { subjects } from './util.js';
+
+registerEffect('Destroy', {
+  handledParams: ['Defined', 'ValidTgts', 'NoRegen', 'RememberDestroyed', 'Sacrifice'],
+  aiKind: 'removal',
+  *resolve(ctx, ab) {
+    const g = ctx.g;
+    for (const o of subjects(ctx, ab, 'Self').objects) {
+      const cur = g.obj(o.id);
+      if (!cur || cur.zone !== 'battlefield') continue;
+      const moved = yield* destroyObject(g, cur, { noRegen: ab.params.NoRegen === 'True' });
+      if (moved) {
+        g.log(`${g.r(moved)} is destroyed.`);
+        if (ab.params.RememberDestroyed === 'True') ctx.remembered.push(moved.id);
+      } else if (!g.obj(cur.id)) g.log(`${g.r(cur.id)} is destroyed.`); // a token
+    }
+  },
+});

@@ -1,0 +1,132 @@
+// Event bus: `emit` finds triggered abilities (T: lines) and delayed triggers matching an event and queues them as
+// pending triggers. They are put on the stack the next time a player would receive priority (CR 603.3).
+import type { ScriptAbility } from '@commandery/shared';
+import type { G } from './core.js';
+import type { GameEvent, GameObject, LKI, PendingTrigger } from './state.js';
+import { chars } from './characteristics.js';
+import { getTrigger, type TrigCtx } from './registry.js';
+import { svarAbility } from './abilities.js';
+import { conditionOk, ctxForSource, UnsupportedValue } from './values.js';
+import { staticAmount } from './statics.js';
+
+const otherZoneCache = new Map<string, boolean>();
+function usesOtherZones(g: G, o: GameObject): boolean {
+  if (!o.cardId) return false;
+  let r = otherZoneCache.get(o.cardId);
+  if (r === undefined) {
+    const d = g.def(o);
+    r = !!d?.faces.some((f) => f.triggers.some((t) => t.params.TriggerZones && t.params.TriggerZones !== 'Battlefield'));
+    otherZoneCache.set(o.cardId, r);
+  }
+  return r;
+}
+
+export function emit(g: G, ev: GameEvent): void {
+  const s = g.s;
+  const seen = new Set<string>();
+  const cands: { obj: GameObject; lki?: LKI }[] = [];
+  const add = (o: GameObject | undefined, lki?: LKI) => {
+    if (o && !seen.has(o.id)) { seen.add(o.id); cands.push({ obj: o, lki }); }
+  };
+  for (const id of s.battlefield) add(s.objects[id]);
+  for (const p of s.seatOrder) for (const id of s.lists[p].command) add(s.objects[id]);
+  if (ev.card) add(s.objects[ev.card]);
+  if (ev.type === 'ChangesZone' && ev.from === 'battlefield' && ev.cardLki && ev.oldId) add(ev.cardLki.obj, ev.cardLki);
+  if (ev.type === 'ChangesZone' || ev.type === 'SpellCast' || ev.type === 'Drawn' || ev.type === 'Phase' || ev.type === 'Discarded') {
+    for (const p of s.seatOrder) for (const z of ['hand', 'graveyard', 'exile'] as const) for (const id of s.lists[p][z]) {
+      const o = s.objects[id];
+      if (o && usesOtherZones(g, o)) add(o);
+    }
+  }
+  for (const { obj, lki } of cands) {
+    if (obj.phasedOut) continue;
+    const ch = lki ? lki.chars : chars(g, obj);
+    const zoneNow = lki ? 'battlefield' : obj.zone;
+    for (let ti = 0; ti < ch.triggers.length; ti++) {
+      const trig = ch.triggers[ti];
+      const handler = getTrigger(trig.api);
+      if (!handler) continue;
+      const zones = (trig.params.TriggerZones ?? 'Battlefield').toLowerCase().split(',').map((z) => z.trim());
+      if (!zones.includes(zoneNow) && !zones.includes('all')) continue;
+      const controller = lki ? lki.obj.controller : obj.controller;
+      const tc: TrigCtx = { g, source: obj, lki, controller, trig, svars: ch.svars };
+      if (!matchesEvent(handler, tc, ev)) continue;
+      if (!commonTriggerChecks(g, tc, ev)) continue;
+      const exec = svarAbility(ch.svars, trig.params.Execute);
+      if (!exec) continue;
+      if (trig.params.ActivationLimit) {
+        const key = `trig:${obj.id}:${ti}@${s.turn}`;
+        const n = s.abilityUses[key] ?? 0;
+        if (n >= parseInt(trig.params.ActivationLimit, 10)) continue;
+        s.abilityUses[key] = n + 1;
+      }
+      queueTrigger(g, obj, lki, controller, trig, exec, ch.svars, ev);
+      // Panharmonicon-style statics: the trigger triggers an additional time (603.2d)
+      if (trig.params.Static !== 'True') {
+        const extra = staticAmount(g, 'Panharmonicon', lki ? lki.obj : obj, { event: ev, trigger: trig });
+        for (let k = 0; k < extra; k++) queueTrigger(g, obj, lki, controller, trig, exec, ch.svars, ev);
+      }
+    }
+  }
+  // delayed triggers
+  if (s.delayed.length) {
+    for (const d of [...s.delayed]) {
+      const handler = getTrigger(d.mode);
+      if (!handler) continue;
+      const srcObj = d.source ? s.objects[d.source] ?? d.lki?.obj : undefined;
+      const fake = srcObj ?? firstObj(g);
+      if (!fake) continue;
+      const trig: ScriptAbility = { kind: 'T', api: d.mode, params: d.params, raw: '' };
+      const tc: TrigCtx = { g, source: fake, lki: d.lki, controller: d.controller, trig, svars: d.svars };
+      if (!matchesEvent(handler, tc, ev)) continue;
+      s.pending.push({
+        id: ++s.nextMisc, source: d.source ?? fake.id, lki: d.lki, controller: d.controller, ability: d.execute, trigger: trig, svars: d.svars, event: ev,
+        isDelayed: true, remembered: [...d.remembered], desc: d.params.TriggerDescription,
+      });
+      if (d.oneShot) s.delayed = s.delayed.filter((x) => x.id !== d.id);
+    }
+  }
+}
+
+function firstObj(g: G): GameObject | undefined {
+  const id = g.s.battlefield[0];
+  return id ? g.s.objects[id] : Object.values(g.s.objects)[0];
+}
+
+function matchesEvent(handler: ReturnType<typeof getTrigger> & object, tc: TrigCtx, ev: GameEvent): boolean {
+  const events = handler.events ?? [tc.trig.api];
+  if (!events.includes(ev.type)) return false;
+  try {
+    return handler.matches(tc, ev);
+  } catch {
+    return false;
+  }
+}
+
+function commonTriggerChecks(g: G, tc: TrigCtx, _ev: GameEvent): boolean {
+  const p = tc.trig.params;
+  const ctrl = tc.controller;
+  if (p.PlayerTurn === 'True' && g.s.activePlayer !== ctrl) return false;
+  if (p.OpponentTurn === 'True' && g.s.activePlayer === ctrl) return false;
+  const ctx = ctxForSource(g, tc.source, tc.svars);
+  ctx.controller = ctrl;
+  try { return conditionOk(ctx, p); } catch (e) {
+    // CR 603.4 condition we cannot evaluate: fire the trigger anyway; its resolution falls back to manualResolve if needed.
+    if (e instanceof UnsupportedValue) return true;
+    throw e;
+  }
+}
+
+function queueTrigger(g: G, source: GameObject, lki: LKI | undefined, controller: string, trigger: ScriptAbility, ability: ScriptAbility, svars: Record<string, string>, ev: GameEvent): void {
+  g.s.pending.push({
+    id: ++g.s.nextMisc, source: source.id, lki: lki ?? (source.zone !== 'battlefield' ? undefined : undefined), controller, ability, trigger, svars, event: ev,
+    desc: trigger.params.TriggerDescription,
+  } as PendingTrigger);
+}
+
+/** Queue a keyword-generated or synthetic triggered ability directly. */
+export function queueSyntheticTrigger(g: G, source: GameObject, ability: ScriptAbility, svars: Record<string, string>, ev: GameEvent, desc: string): void {
+  g.s.pending.push({
+    id: ++g.s.nextMisc, source: source.id, controller: source.controller, ability, trigger: { kind: 'T', api: 'Synthetic', params: {}, raw: '' }, svars, event: ev, desc,
+  });
+}

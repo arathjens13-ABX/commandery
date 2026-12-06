@@ -1,0 +1,130 @@
+// Card rendering: Scryfall image when available, otherwise a text-mode frame.
+import type { CSSProperties } from 'react';
+import type { CardView, ClientCard, ClientToken, SupportLevel } from '@commandery/shared';
+import { useImageSet, type ImageRef } from '../cards/images';
+import { useSettings } from '../lib/settings';
+import { ManaCost, RichText } from './ManaCost';
+import { cx } from '../lib/util';
+
+export interface CardDisplay {
+  key: string;
+  name: string;
+  manaCost?: string | null;
+  typeLine?: string;
+  oracle?: string;
+  power?: string | number;
+  toughness?: string | number;
+  loyalty?: string | number;
+  defense?: string | number;
+  colors: string[];
+  image?: ImageRef;
+  faceIndex: number;
+  /** Face-down / unknown card. */
+  hidden?: boolean;
+  support?: SupportLevel;
+  notes?: string[];
+}
+
+export function displayFromClient(card: ClientCard, faceIndex = 0): CardDisplay {
+  const f = card.faces[faceIndex] ?? card.faces[0]!;
+  return {
+    key: card.id + ':' + faceIndex,
+    name: f.name,
+    manaCost: f.manaCost,
+    typeLine: f.typeLine,
+    oracle: f.oracle,
+    power: f.power,
+    toughness: f.toughness,
+    loyalty: f.loyalty,
+    defense: f.defense,
+    colors: f.colors,
+    image: card.image,
+    faceIndex,
+    support: card.support,
+  };
+}
+
+export function displayFromToken(t: ClientToken): CardDisplay {
+  return { key: 'tok:' + t.id, name: t.name, typeLine: t.typeLine, oracle: t.oracle, power: t.power, toughness: t.toughness, colors: t.colors, image: t.image, faceIndex: 0 };
+}
+
+export function displayFromView(o: CardView, card?: ClientCard, token?: ClientToken): CardDisplay {
+  if (!o.name && !card && !token) return { key: o.id, name: 'Face-down card', colors: [], faceIndex: 0, hidden: true };
+  const face = card?.faces[o.faceIndex] ?? card?.faces[0];
+  const notes: string[] = [];
+  if (o.damage) notes.push(`Damage: ${o.damage}`);
+  for (const [k, v] of Object.entries(o.counters)) notes.push(`${k}: ${v}`);
+  if (o.keywords.length) notes.push(o.keywords.join(', '));
+  return {
+    key: o.id,
+    name: o.name ?? face?.name ?? token?.name ?? 'Unknown',
+    manaCost: o.manaCost ?? face?.manaCost ?? null,
+    typeLine: o.typeLine ?? face?.typeLine ?? token?.typeLine,
+    oracle: o.text ?? face?.oracle ?? token?.oracle,
+    power: o.power ?? face?.power ?? token?.power,
+    toughness: o.toughness ?? face?.toughness ?? token?.toughness,
+    loyalty: o.loyalty ?? face?.loyalty,
+    defense: o.defense ?? face?.defense,
+    colors: o.colors ?? face?.colors ?? token?.colors ?? [],
+    image: o.isToken ? token?.image : o.faceDown && !o.cardId ? undefined : card?.image,
+    faceIndex: o.faceIndex,
+    hidden: o.faceDown && !o.name,
+    support: o.support,
+    notes,
+  };
+}
+
+function frameColor(colors: string[], typeLine?: string): string {
+  if (typeLine?.includes('Land') && !colors.length) return 'land';
+  if (colors.length === 0) return 'art';
+  if (colors.length > 1) return 'gold';
+  return colors[0]!.toLowerCase();
+}
+
+export type CardSize = 'xs' | 'sm' | 'md' | 'lg';
+
+export function CardFrame({ d, size = 'md', className, style }: { d: CardDisplay; size?: CardSize; className?: string; style?: CSSProperties }) {
+  const imageSize = useSettings((s) => s.imageSize);
+  const set = useImageSet(d.hidden ? undefined : d.image);
+  const useSmall = size === 'xs' || size === 'sm' || (size === 'md' && imageSize === 'small');
+  const url = set ? (useSmall ? set.small : set.normal)[d.faceIndex] ?? (useSmall ? set.small : set.normal)[0] : undefined;
+  if (d.hidden) {
+    return (
+      <div className={cx('card', 'card-' + size, 'card-back', className)} style={style} title="Face-down card">
+        <span>?</span>
+      </div>
+    );
+  }
+  if (url) {
+    return (
+      <div className={cx('card', 'card-' + size, 'card-img', className)} style={style}>
+        <img src={url} alt={d.name} loading="lazy" draggable={false} />
+      </div>
+    );
+  }
+  const fc = frameColor(d.colors, d.typeLine);
+  const hasPT = d.power != null && d.toughness != null;
+  return (
+    <div className={cx('card', 'card-' + size, 'card-text', 'fc-' + fc, className)} style={style}>
+      <div className="card-head">
+        <span className="card-name">{d.name}</span>
+        {d.manaCost ? <ManaCost cost={d.manaCost} size="sm" /> : null}
+      </div>
+      <div className="card-type">{d.typeLine}</div>
+      {size !== 'xs' && d.oracle ? (
+        <div className="card-oracle">
+          <RichText text={d.oracle} />
+        </div>
+      ) : null}
+      {hasPT ? (
+        <div className="card-pt">
+          {d.power}/{d.toughness}
+        </div>
+      ) : d.loyalty != null ? (
+        <div className="card-pt">◆{d.loyalty}</div>
+      ) : d.defense != null ? (
+        <div className="card-pt">▣{d.defense}</div>
+      ) : null}
+    </div>
+  );
+}

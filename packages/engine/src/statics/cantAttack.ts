@@ -1,0 +1,42 @@
+import { registerStatic } from '../registry.js';
+import { matchSubject } from './common.js';
+import { matchesFilter } from '../filters.js';
+import { staticFc } from './common.js';
+import type { GameObject } from '../state.js';
+
+registerStatic('CantAttack', {
+  handledParams: ['ValidCard', 'Target', 'EffectZone', 'Description', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone'],
+  applies(sc, subject, extra) {
+    if (!subject || typeof subject === 'string') return false;
+    if (!matchSubject(sc, 'ValidCard', subject)) return false;
+    const tgt = sc.st.params.Target;
+    if (tgt && extra?.defender) return matchesFilter(staticFc(sc), tgt, extra.defender as string);
+    if (tgt && !extra?.defender) return false; // a restricted "can't attack X" only matters when a defender is known
+    return true;
+  },
+});
+registerStatic('CantBlock', {
+  handledParams: ['ValidCard', 'EffectZone', 'Description', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone'],
+  applies(sc, subject) {
+    if (!subject || typeof subject === 'string') return false;
+    return matchSubject(sc, 'ValidCard', subject);
+  },
+});
+registerStatic('CantBlockBy', {
+  handledParams: ['ValidAttacker', 'ValidBlocker', 'EffectZone', 'Description', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone'],
+  applies(sc, subject, extra) {
+    // subject = attacker; extra.blocker = candidate blocker
+    if (!subject || typeof subject === 'string') return false;
+    const blocker = extra?.blocker as GameObject | undefined;
+    if (!blocker) return false;
+    return matchSubject(sc, 'ValidAttacker', subject) && matchSubject(sc, 'ValidBlocker', blocker);
+  },
+});
+registerStatic('MustAttack', {
+  handledParams: ['ValidCreature', 'ValidCard', 'EffectZone', 'Description', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone'],
+  applies(sc, subject) {
+    if (!subject || typeof subject === 'string') return false;
+    const key = sc.st.params.ValidCreature !== undefined ? 'ValidCreature' : 'ValidCard';
+    return matchSubject(sc, key, subject);
+  },
+});

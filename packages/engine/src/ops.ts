@@ -1,0 +1,431 @@
+// State-mutating primitives: zone changes (rule 400.7 new object ids, LKI, commander replacement 903.9b), tokens,
+// counters, damage, life, drawing. Everything that can ask a player something is a generator.
+import type { PlayerId, ObjectId, ZoneName, TargetRef, CardFace, ScriptAbility } from '@commandery/shared';
+import type { G } from './core.js';
+import type { GameObject, GameEvent, LKI } from './state.js';
+import type { Gen } from './util.js';
+import { chars, hasKeyword, type Chars } from './characteristics.js';
+import { emit } from './events.js';
+import { applyReplacements } from './replace.js';
+import { matchesFilter, filterCtxFor } from './filters.js';
+import { keywordName, keywordArg } from './registry.js';
+import { queryStatic } from './statics.js';
+
+export interface MoveOpts {
+  /** For library: 'top' (default) | 'bottom'. */
+  position?: 'top' | 'bottom';
+  tapped?: boolean;
+  faceDown?: boolean;
+  /** New controller on the battlefield (default: owner). */
+  controller?: PlayerId;
+  /** Counters to put on it as it enters. */
+  counters?: Record<string, number>;
+  /** Face index to enter as (MDFC / transform). */
+  faceIndex?: number;
+  /** Don't ask the commander replacement question (e.g. forced). */
+  noCommanderReplacement?: boolean;
+  /** Info stored on the object as it enters (cast info). */
+  cast?: GameObject['cast'];
+  /** Cause: 'destroy' | 'sacrifice' | 'discard' | 'draw' | 'mill' | 'state' ... (events use it). */
+  cause?: string;
+  /** Skip replacement effects entirely (used by manual tools & internal setup). */
+  raw?: boolean;
+  /** Attach to this object when entering (auras). */
+  attachTo?: ObjectId;
+  /** Owner's whose zone for exile/etc. */
+  zoneOwner?: PlayerId;
+}
+
+export function zoneArr(g: G, zone: ZoneName, owner: PlayerId): ObjectId[] {
+  if (zone === 'battlefield') return g.s.battlefield;
+  if (zone === 'stack') return [];
+  return g.s.lists[owner][zone];
+}
+
+function removeFromZone(g: G, o: GameObject): void {
+  if (o.zone === 'battlefield') {
+    const i = g.s.battlefield.indexOf(o.id);
+    if (i >= 0) g.s.battlefield.splice(i, 1);
+  } else if (o.zone === 'stack') {
+    const i = g.s.stack.findIndex((x) => x.id === o.id);
+    if (i >= 0) g.s.stack.splice(i, 1);
+  } else {
+    const arr = g.s.lists[o.zoneOwner][o.zone];
+    const i = arr.indexOf(o.id);
+    if (i >= 0) arr.splice(i, 1);
+  }
+}
+
+/** Detach everything attached to `o` (they stay on the battlefield; SBA cleans up auras). */
+function unattachAll(g: G, id: ObjectId): void {
+  for (const x of Object.values(g.s.objects)) if (x.attachedTo === id) x.attachedTo = undefined;
+}
+
+export function newObject(g: G, base: Partial<GameObject> & Pick<GameObject, 'owner' | 'zone'>): GameObject {
+  const ts = g.ts();
+  const o: GameObject = {
+    id: g.newObjId(), cardId: null, controller: base.owner, zoneOwner: base.owner, faceIndex: 0, faceDown: false, tapped: false, phasedOut: false,
+    ts, ctrlTs: ts, damage: 0, deathtouched: false, counters: {}, isToken: false, chosen: {}, remembered: [], imprinted: [], flags: {},
+    ...base,
+  };
+  g.s.objects[o.id] = o;
+  return o;
+}
+
+/** Make a brand-new card object in a zone (game setup / manual tools). No events. */
+export function createCardObject(g: G, cardId: string, owner: PlayerId, zone: ZoneName, opts: { faceIndex?: number } = {}): GameObject {
+  const o = newObject(g, { owner, zone, cardId, faceIndex: opts.faceIndex ?? 0 });
+  if (zone === 'battlefield') g.s.battlefield.push(o.id);
+  else if (zone !== 'stack') g.s.lists[owner][zone].push(o.id);
+  g.touch();
+  return o;
+}
+
+/**
+ * Move an object between zones. The object gets a NEW id (400.7); returns the new object (or null if the move was
+ * prevented, or the object was a token that ceased to exist). Fires ChangesZone.
+ */
+export function* moveObject(g: G, id: ObjectId, to: ZoneName, opts: MoveOpts = {}): Gen<GameObject | null> {
+  const old = g.obj(id);
+  if (!old) return null;
+  const from = old.zone;
+  const oldChars = chars(g, old);
+  const lki = g.saveLki(old, structuredClone(oldChars), from);
+  let dest: ZoneName = to;
+  let ev: GameEvent = { type: 'Moved', card: old.id, from, to: dest, player: old.controller, extra: { opts, tapped: opts.tapped, counters: { ...(opts.counters ?? {}) } } };
+  if (!opts.raw) {
+    const r = yield* applyReplacements(g, ev);
+    if (r.prevented) return null;
+    ev = r.ev;
+    dest = ev.to ?? dest;
+  }
+  // 903.9b: commander that would be put into hand or library may go to the command zone instead
+  if (old.commanderKey && (dest === 'hand' || dest === 'library') && !opts.noCommanderReplacement && !opts.raw && from !== 'command') {
+    const cn = g.face(old).name;
+    const resp = yield {
+      kind: 'chooseOption', purpose: 'commanderZone', player: old.owner, sourceId: old.id,
+      prompt: `${cn} would be put into your ${dest}. Put it into the command zone instead?`,
+      options: [{ id: 'yes', label: 'Command zone' }, { id: 'no', label: dest === 'hand' ? 'Hand' : 'Library' }], min: 1, max: 1, cancellable: false,
+    };
+    if (resp.kind === 'options' && resp.ids[0] === 'yes') dest = 'command';
+  }
+  const evx = (ev.extra ?? {}) as { tapped?: boolean; counters?: Record<string, number>; faceDown?: boolean };
+  return finishMove(g, old, lki, from, dest, { ...opts, tapped: evx.tapped ?? opts.tapped, counters: evx.counters ?? opts.counters });
+}
+
+function finishMove(g: G, old: GameObject, lki: LKI, from: ZoneName, dest: ZoneName, opts: MoveOpts): GameObject | null {
+  const s = g.s;
+  const wasOnBattlefield = from === 'battlefield';
+  removeFromZone(g, old);
+  if (wasOnBattlefield) {
+    unattachAll(g, old.id);
+    if (s.combat) {
+      s.combat.attackers = s.combat.attackers.filter((a) => a.id !== old.id);
+      delete s.combat.blocks[old.id];
+      for (const a of s.combat.attackers) a.blockedBy = a.blockedBy.filter((b) => b !== old.id);
+    }
+  }
+  // tokens cease to exist outside the battlefield (111.7) -- we still report the event
+  if (old.isToken && dest !== 'battlefield') {
+    delete s.objects[old.id];
+    g.touch();
+    const ev: GameEvent = { type: 'ChangesZone', oldId: old.id, cardLki: lki, from, to: dest, player: old.controller };
+    recordMove(g, old, lki, from, dest, old.id);
+    emit(g, ev);
+    return null;
+  }
+  const ts = g.ts();
+  const ownerZone = dest === 'battlefield' || dest === 'stack' ? (opts.controller ?? old.owner) : old.owner;
+  const noo: GameObject = {
+    id: g.newObjId(), cardId: old.cardId, token: old.token, copyFace: (old.token || dest === 'battlefield') ? old.copyFace : undefined, owner: old.owner,
+    controller: dest === 'battlefield' || dest === 'stack' ? (opts.controller ?? (dest === 'stack' ? old.controller : old.owner)) : old.owner,
+    zone: dest, zoneOwner: ownerZone,
+    faceIndex: opts.faceIndex ?? (dest === 'battlefield' || dest === 'stack' ? old.faceIndex : 0),
+    faceDown: !!opts.faceDown || (old.faceDown && from === 'stack' && dest === 'battlefield'), tapped: dest === 'battlefield' ? !!opts.tapped : false, phasedOut: false, ts, ctrlTs: ts, damage: 0, deathtouched: false,
+    counters: dest === 'battlefield' ? { ...(opts.counters ?? {}) } : {}, isToken: old.isToken, commanderKey: old.commanderKey,
+    chosen: dest === 'battlefield' ? { ...old.chosen } : {}, remembered: [], imprinted: [], flags: {}, cast: opts.cast ?? (dest === 'battlefield' ? old.cast : undefined),
+  };
+  if (dest === 'battlefield') {
+    try {
+      const f = g.face(noo);
+      if (f.loyalty !== undefined && noo.counters['LOYALTY'] === undefined && !noo.faceDown) noo.counters['LOYALTY'] = parseInt(f.loyalty, 10) || 0;
+      if (f.defense !== undefined && noo.counters['DEFENSE'] === undefined && !noo.faceDown) noo.counters['DEFENSE'] = parseInt(f.defense, 10) || 0;
+    } catch { /* ignore */ }
+  }
+  if (dest === 'battlefield' && opts.attachTo) noo.attachedTo = opts.attachTo;
+  // keep "cast" info for permanents that were spells
+  s.objects[noo.id] = noo;
+  delete s.objects[old.id];
+  // remap stack-item references and remembered lists
+  for (const o of Object.values(s.objects)) {
+    if (o.chosen.card === old.id) o.chosen.card = noo.id;
+  }
+  if (dest === 'battlefield') s.battlefield.push(noo.id);
+  else if (dest === 'stack') { /* caller pushes the stack item */ }
+  else {
+    const arr = s.lists[noo.zoneOwner][dest];
+    if (dest === 'library' && opts.position !== 'bottom') arr.push(noo.id); // top = end of array
+    else if (dest === 'library') arr.unshift(noo.id);
+    else arr.push(noo.id);
+  }
+  g.touch();
+  recordMove(g, old, lki, from, dest, noo.id);
+  if (noo.commanderKey && (dest === 'graveyard' || dest === 'exile')) s.cmdrZoneCheck.push(noo.id);
+  const ev: GameEvent = { type: 'ChangesZone', card: noo.id, oldId: old.id, cardLki: lki, from, to: dest, player: old.controller, extra: { cause: opts.cause } };
+  emit(g, ev);
+  // "enters with N counters" counts as counters being put on it (Saga chapter I, Evolve-style counter triggers)
+  if (dest === 'battlefield') for (const [ct, n] of Object.entries(noo.counters)) if (n > 0 && ct !== 'LOYALTY' && ct !== 'DEFENSE') emit(g, { type: 'CounterAdded', card: noo.id, amount: n, player: noo.controller, extra: { counter: ct, old: 0, new: n, etb: true } });
+  return noo;
+}
+
+function recordMove(g: G, old: GameObject, lki: LKI, from: ZoneName, to: ZoneName, newId: ObjectId): void {
+  const ti = g.s.turnInfo;
+  ti.entered.push({ id: newId, owner: old.owner, controller: old.controller, types: lki.chars.types, from, to, cardId: old.cardId });
+  if (from === 'battlefield' && to === 'graveyard' && lki.chars.types.includes('creature')) ti.diedCreatures.push({ id: newId, owner: old.owner, controller: old.controller, cardId: old.cardId });
+}
+
+// ------------------------------------------------------------------------------------------------ tokens
+export function* createToken(g: G, face: CardFace, script: string, controller: PlayerId, opts: { tapped?: boolean; attacking?: TargetRef; counters?: Record<string, number>; owner?: PlayerId } = {}): Gen<GameObject | null> {
+  const ev: GameEvent = { type: 'Moved', from: undefined, to: 'battlefield', player: controller, extra: { token: true, tapped: opts.tapped, counters: { ...(opts.counters ?? {}) } } };
+  void ev;
+  const o = newObject(g, { owner: opts.owner ?? controller, controller, zone: 'battlefield', isToken: true, token: { script, face: structuredClone(face) }, tapped: !!opts.tapped, counters: { ...(opts.counters ?? {}) } });
+  g.s.battlefield.push(o.id);
+  g.touch();
+  const ch = chars(g, o);
+  g.s.turnInfo.entered.push({ id: o.id, owner: o.owner, controller, types: ch.types, from: 'stack', to: 'battlefield', cardId: null });
+  emit(g, { type: 'ChangesZone', card: o.id, from: undefined, to: 'battlefield', player: controller });
+  return o;
+}
+
+// ------------------------------------------------------------------------------------------------ tap / counters
+export function tapObject(g: G, o: GameObject, tapped = true): boolean {
+  if (o.tapped === tapped) return false;
+  o.tapped = tapped;
+  g.touch();
+  emit(g, { type: tapped ? 'Taps' : 'Untaps', card: o.id, player: o.controller });
+  return true;
+}
+
+export function addCounters(g: G, target: TargetRef, type: string, n: number): number {
+  if (n <= 0) return 0;
+  if (target.kind === 'object') {
+    const o = g.obj(target.id);
+    if (!o) return 0;
+    // replacement effects (doublers) are applied by the AddCounter effect handler via applyCounterModifiers
+    const before = o.counters[type] ?? 0;
+    o.counters[type] = before + n;
+    g.touch();
+    emit(g, { type: 'CounterAdded', card: o.id, amount: n, player: o.controller, extra: { counter: type, old: before, new: before + n } });
+    return n;
+  }
+  const p = g.player(target.id);
+  if (type === 'POISON') p.poison += n;
+  else p.counters[type] = (p.counters[type] ?? 0) + n;
+  g.touch();
+  emit(g, { type: 'CounterAdded', player: p.id, amount: n, extra: { counter: type } });
+  return n;
+}
+export function removeCounters(g: G, target: TargetRef, type: string, n: number): number {
+  if (target.kind === 'object') {
+    const o = g.obj(target.id);
+    if (!o) return 0;
+    const have = o.counters[type] ?? 0;
+    const k = Math.min(have, n);
+    if (k <= 0) return 0;
+    o.counters[type] = have - k;
+    if (o.counters[type] === 0) delete o.counters[type];
+    g.touch();
+    emit(g, { type: 'CounterRemoved', card: o.id, amount: k, extra: { counter: type } });
+    return k;
+  }
+  const p = g.player(target.id);
+  const have = type === 'POISON' ? p.poison : p.counters[type] ?? 0;
+  const k = Math.min(have, n);
+  if (type === 'POISON') p.poison -= k;
+  else { p.counters[type] = have - k; if (!p.counters[type]) delete p.counters[type]; }
+  g.touch();
+  return k;
+}
+
+// ------------------------------------------------------------------------------------------------ life
+export function gainLife(g: G, player: PlayerId, n: number, source?: GameObject): number {
+  if (n <= 0) return 0;
+  const p = g.player(player);
+  if (p.status !== 'playing') return 0;
+  if (queryStatic(g, 'CantGainLife', player)) return 0;
+  p.life += n;
+  p.lifeGained += n;
+  g.touch();
+  emit(g, { type: 'LifeGained', player, amount: n, source: source?.id });
+  return n;
+}
+export function loseLife(g: G, player: PlayerId, n: number, source?: GameObject): number {
+  if (n <= 0) return 0;
+  const p = g.player(player);
+  if (p.status !== 'playing') return 0;
+  p.life -= n;
+  p.lifeLost += n;
+  g.touch();
+  emit(g, { type: 'LifeLost', player, amount: n, source: source?.id });
+  return n;
+}
+
+// ------------------------------------------------------------------------------------------------ damage
+/** Protection from the source? (CR 702.16) */
+export function hasProtectionFrom(g: G, target: GameObject, source: GameObject): boolean {
+  const tc = chars(g, target);
+  for (const k of tc.keywords) {
+    if (keywordName(k) !== 'Protection') continue;
+    let spec: string;
+    const m = /^Protection from (.+)$/i.exec(k);
+    if (m) spec = m[1].trim();
+    else spec = keywordArg(k).split(':')[0];
+    if (!spec) continue;
+    const fc = filterCtxFor(g, target.controller, target);
+    // "Protection from red" / "Protection from creatures" / "Protection from Card.Red" / everything
+    const norm = /^[a-z ]+$/.test(spec) ? spec.split(/ and from |, | and /).map((x) => x.replace(/s$/, '').replace(/^from /, '')) : [spec];
+    for (const part of norm) {
+      if (part === 'everything' || part === 'all') return true;
+      const f = /^[a-z]/.test(part) ? part[0].toUpperCase() + part.slice(1) : part;
+      if (matchesFilter(fc, f.includes('.') ? f : `Card.${f}`, source)) return true;
+      if (matchesFilter(fc, f, source)) return true;
+    }
+  }
+  return false;
+}
+
+export interface DamageResult {
+  dealt: number;
+}
+
+/**
+ * Deal damage from `source` to a target. Handles protection (702.16e), indestructible-irrelevant marking, infect/wither,
+ * lifelink, deathtouch flag, commander damage (903.10a), and fires DamageDone.
+ */
+export function* dealDamage(g: G, source: GameObject | null, target: TargetRef, amount: number, opts: { combat?: boolean; sourceLki?: LKI } = {}): Gen<number> {
+  if (amount <= 0) return 0;
+  const srcChars: Chars | undefined = source ? chars(g, source) : opts.sourceLki?.chars;
+  const srcObj = source ?? opts.sourceLki?.obj ?? null;
+  let amt = amount;
+  // Prevention / replacement of damage
+  const ev: GameEvent = { type: 'DamageDone', source: srcObj?.id, target, amount: amt, isCombat: !!opts.combat, extra: {} };
+  const r = yield* applyReplacements(g, ev);
+  if (r.prevented) return 0;
+  amt = r.ev.amount ?? amt;
+  if (amt <= 0) return 0;
+  if (target.kind === 'object') {
+    const t = g.obj(target.id);
+    if (!t) return 0;
+    const tc = chars(g, t);
+    if (srcObj && hasProtectionFrom(g, t, srcObj)) return 0;
+    if (srcObj) { const dt = (g.s.turnInfo.damageTo ??= {}); (dt[t.id] ??= []).push(srcObj.id); }
+    if (tc.types.includes('planeswalker')) {
+      t.counters['LOYALTY'] = Math.max(0, (t.counters['LOYALTY'] ?? 0) - amt);
+    } else if (tc.types.includes('battle')) {
+      t.counters['DEFENSE'] = Math.max(0, (t.counters['DEFENSE'] ?? 0) - amt);
+    }
+    if (tc.types.includes('creature')) {
+      const infect = srcChars && hasKeyword(srcChars, 'Infect');
+      const wither = srcChars && hasKeyword(srcChars, 'Wither');
+      if (infect || wither) t.counters['M1M1'] = (t.counters['M1M1'] ?? 0) + amt;
+      else t.damage += amt;
+      if (srcChars && hasKeyword(srcChars, 'Deathtouch')) t.deathtouched = true;
+    }
+  } else {
+    const p = g.player(target.id);
+    if (p.status !== 'playing') return 0;
+    const infect = srcChars && hasKeyword(srcChars, 'Infect');
+    if (infect) p.poison += amt;
+    else {
+      p.life -= amt;
+      p.lifeLost += amt;
+    }
+    g.s.turnInfo.damageDealtToPlayers[p.id] = (g.s.turnInfo.damageDealtToPlayers[p.id] ?? 0) + amt;
+    if (srcObj) { const dt = (g.s.turnInfo.damageTo ??= {}); (dt[p.id] ??= []).push(srcObj.id); }
+    // commander damage: combat damage from a commander (903.10a)
+    if (opts.combat && srcObj?.commanderKey) p.cmdrDamage[srcObj.commanderKey] = (p.cmdrDamage[srcObj.commanderKey] ?? 0) + amt;
+    const toxic = srcChars?.keywords.filter((k) => keywordName(k) === 'Toxic') ?? [];
+    if (opts.combat && toxic.length) for (const k of toxic) p.poison += parseInt(keywordArg(k), 10) || 0;
+  }
+  if (srcObj && srcChars && hasKeyword(srcChars, 'Lifelink')) {
+    const got = gainLife(g, srcObj.controller, amt, srcObj);
+    if (got > 0) {
+      if (opts.combat && g.lifelinkBuf) g.lifelinkBuf.push({ src: srcObj.id, player: srcObj.controller, amt: got });
+      else g.log(`${g.pn(srcObj.controller)} gains ${got} life (lifelink from ${g.r(srcObj.id)}).`, { kind: 'game' });
+    }
+  }
+  if (srcObj) srcObj.flags['dealtDamage'] = true;
+  g.touch();
+  emit(g, { type: 'DamageDone', source: srcObj?.id, sourceLki: opts.sourceLki, target, amount: amt, isCombat: !!opts.combat, player: target.kind === 'player' ? target.id : undefined });
+  return amt;
+}
+
+// ------------------------------------------------------------------------------------------------ drawing etc.
+export function* drawCards(g: G, player: PlayerId, n: number): Gen<GameObject[]> {
+  const out: GameObject[] = [];
+  const p = g.player(player);
+  for (let i = 0; i < n; i++) {
+    if (p.status !== 'playing') break;
+    const lib = g.s.lists[player].library;
+    if (lib.length === 0) {
+      p.triedDrawEmpty = true; // 704.5b
+      continue;
+    }
+    const top = lib[lib.length - 1];
+    const o = yield* moveObject(g, top, 'hand', { cause: 'draw' });
+    if (o) {
+      o.drawnTurn = g.s.turn;
+      p.cardsDrawn++;
+      out.push(o);
+      emit(g, { type: 'Drawn', card: o.id, player });
+    }
+  }
+  return out;
+}
+
+export function* millCards(g: G, player: PlayerId, n: number): Gen<GameObject[]> {
+  const out: GameObject[] = [];
+  for (let i = 0; i < n; i++) {
+    const lib = g.s.lists[player].library;
+    if (!lib.length) break;
+    const o = yield* moveObject(g, lib[lib.length - 1], 'graveyard', { cause: 'mill' });
+    if (o) out.push(o);
+  }
+  return out;
+}
+
+export function shuffleLibrary(g: G, player: PlayerId): void {
+  g.shuffleArr(g.s.lists[player].library);
+  g.touch();
+}
+
+export function attachTo(g: G, att: GameObject, to: GameObject | null): void {
+  att.attachedTo = to?.id;
+  g.touch();
+  if (to) emit(g, { type: 'Attached', card: att.id, target: { kind: 'object', id: to.id } });
+}
+
+/** Mark that this is a spell ability source etc. */
+export type { ScriptAbility };
+
+// ------------------------------------------------------------------------------------------------ destroy / regenerate
+/** Destroy a permanent (CR 701.7): indestructible and regeneration shields apply. Returns the new object or null. */
+export function* destroyObject(g: G, o: GameObject, opts: { noRegen?: boolean } = {}): Gen<GameObject | null> {
+  const c = chars(g, o);
+  if (hasKeyword(c, 'Indestructible')) return null;
+  if (!opts.noRegen && (o.flags['regenShield'] as number | undefined)) {
+    o.flags['regenShield'] = (o.flags['regenShield'] as number) - 1;
+    o.tapped = true;
+    o.damage = 0;
+    o.deathtouched = false;
+    if (g.s.combat) {
+      g.s.combat.attackers = g.s.combat.attackers.filter((a) => a.id !== o.id);
+      delete g.s.combat.blocks[o.id];
+    }
+    g.touch();
+    g.log(`${g.r(o)} regenerates.`);
+    return null;
+  }
+  const moved = yield* moveObject(g, o.id, 'graveyard', { cause: 'destroy' });
+  return moved;
+}

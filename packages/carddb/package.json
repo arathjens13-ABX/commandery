@@ -1,0 +1,9 @@
+{
+  "name": "@commandery/carddb",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": { "build": "tsx src/build.ts", "test": "vitest run" },
+  "dependencies": { "@commandery/shared": "0.1.0" },
+  "devDependencies": { "tsx": "^4.23.0", "typescript": "5.9.3", "vitest": "^5.1.2", "@types/node": "^22.10.0" }
+}

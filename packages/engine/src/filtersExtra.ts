@@ -1,0 +1,134 @@
+// Additional Forge filter props (WS-C1). Each prop here has real semantics; unknown ones stay unregistered so cards report them.
+import { registerFilterProp, registerFilterPropPrefix } from './registry.js';
+import { definedSetHas, DEFINED_WORDS, definedSet, isPlayerCand, charsOf, asObject as obj, type FilterCtx } from './filters.js';
+import type { GameObject } from './state.js';
+import type { PlayerId } from '@commandery/shared';
+
+const r = registerFilterProp;
+const ZONES = ['Battlefield', 'Graveyard', 'Hand', 'Stack', 'Exile', 'Library', 'Command'];
+for (const z of ZONES) r('inZone' + z, (_fc, c) => !!obj(c) && obj(c)!.zone === z.toLowerCase());
+r('inRealZoneExile', (_fc, c) => !!obj(c) && obj(c)!.zone === 'exile');
+
+const linked = (fc: FilterCtx, o: GameObject) => !!fc.source?.linked?.includes(o.id);
+r('ExiledWithSource', (fc, c) => { const o = obj(c); return !!o && o.zone === 'exile' && linked(fc, o); });
+r('ExiledWithSourceLKI', (fc, c) => { const o = obj(c); return !!o && o.zone === 'exile' && linked(fc, o); });
+
+// cast information (lands are played, never cast)
+const castInfo = (fc: FilterCtx, o: GameObject) => (o.cast && !charsOf(fc, o).types.includes('land') && (o.zone === 'stack' || o.zone === 'battlefield') ? o.cast : undefined);
+const caster = (o: GameObject) => o.controller;
+r('wasCast', (fc, c) => { const o = obj(c); return !!o && !!castInfo(fc, o); });
+r('wasCastByYou', (fc, c) => { const o = obj(c); return !!o && !!castInfo(fc, o) && caster(o) === fc.controller; });
+r('kicked', (fc, c) => { const o = obj(c); return !!o && (castInfo(fc, o)?.kicked ?? 0) > 0; });
+const castFrom = (zone: string, own: 'you' | 'their' | 'any', byYou: boolean) => (fc: FilterCtx, c: GameObject | PlayerId) => {
+  const o = obj(c);
+  const ci = o && castInfo(fc, o);
+  if (!o || !ci || ci.from !== zone) return false;
+  if (byYou && caster(o) !== fc.controller) return false;
+  if (own === 'you' && o.owner !== fc.controller) return false;
+  if (own === 'their' && o.owner !== caster(o)) return false;
+  return true;
+};
+r('wasCastFromHand', castFrom('hand', 'any', false));
+r('wasCastFromYourHand', castFrom('hand', 'you', false));
+r('wasCastFromYourHandByYou', castFrom('hand', 'you', true));
+r('wasCastFromTheirHand', castFrom('hand', 'their', false));
+r('wasCastFromExile', castFrom('exile', 'any', false));
+r('wasCastFromGraveyard', castFrom('graveyard', 'any', false));
+r('wasCastFromYourGraveyard', castFrom('graveyard', 'you', false));
+r('wasCastFromYourGraveyardByYou', castFrom('graveyard', 'you', true));
+registerFilterPropPrefix('ManaSpent ', (fc, c, arg) => {
+  const o = obj(c); const ci = o && castInfo(fc, o);
+  const m = /^(GE|LE|EQ|NE|GT|LT)(\w+)$/.exec(arg.trim());
+  if (!ci || !m) return false;
+  const n = /^\d+$/.test(m[2]) ? parseInt(m[2], 10) : fc.svars[m[2]] && /^\d+$/.test(fc.svars[m[2]]) ? parseInt(fc.svars[m[2]], 10) : NaN;
+  if (Number.isNaN(n)) return false;
+  const l = ci.manaSpent;
+  return m[1] === 'GE' ? l >= n : m[1] === 'LE' ? l <= n : m[1] === 'EQ' ? l === n : m[1] === 'NE' ? l !== n : m[1] === 'GT' ? l > n : l < n;
+});
+
+r('HasCounters', (_fc, c) => { const o = obj(c); return !!o && Object.values(o.counters).some((n) => n > 0); });
+r('IsTriggerRemembered', (fc, c) => !!fc.remembered?.includes(isPlayerCand(c) ? 'p:' + c : c.id));
+r('sameName', (fc, c) => { const o = obj(c); return !!o && !!fc.source && charsOf(fc, o).name === charsOf(fc, fc.source).name; });
+r('attackedThisTurn', (fc, c) => { const o = obj(c); return !!o && fc.g.s.turnInfo.attacked.includes(o.id); });
+registerFilterPropPrefix('ThisTurnEnteredFrom_', (fc, c, arg) => { const o = obj(c); return !!o && fc.g.s.turnInfo.entered.some((e) => e.id === o.id && e.from === arg.toLowerCase()); });
+r('hasABasicLandType', (fc, c) => { const o = obj(c); return !!o && charsOf(fc, o).subtypes.some((s) => ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest'].includes(s)); });
+r('cmcEven', (fc, c) => { const o = obj(c); return !!o && charsOf(fc, o).cmc % 2 === 0; });
+r('cmcOdd', (fc, c) => { const o = obj(c); return !!o && charsOf(fc, o).cmc % 2 === 1; });
+r('equalPT', (fc, c) => { const o = obj(c); if (!o) return false; const ch = charsOf(fc, o); return ch.power !== null && ch.power === ch.toughness; });
+r('hasManaAbility', (fc, c) => { const o = obj(c); return !!o && charsOf(fc, o).abilities.some((a) => a.api === 'Mana'); });
+r('modified', (fc, c) => {
+  const o = obj(c);
+  if (!o) return false;
+  if (Object.values(o.counters).some((n) => n > 0)) return true;
+  return fc.g.inZone('battlefield').some((x) => x.attachedTo === o.id && x.controller === o.controller && (charsOf(fc, x).subtypes.includes('Equipment') || charsOf(fc, x).subtypes.includes('Aura')));
+});
+// damage
+r('wasDealtDamageThisTurn', (fc, c) => (isPlayerCand(c) ? (fc.g.s.turnInfo.damageDealtToPlayers[c] ?? 0) > 0 : (fc.g.s.turnInfo.damageTo?.[c.id]?.length ?? 0) > 0));
+r('DamagedBy', (fc, c) => { const o = obj(c); return !!o && !!fc.source && !!fc.g.s.turnInfo.damageTo?.[o.id]?.includes(fc.source.id); });
+r('dealtDamageThisTurn', (_fc, c) => !!obj(c)?.flags['dealtDamage']);
+r('dealtDamageToYouThisTurn', (fc, c) => { const o = obj(c); return !!o && !!fc.g.s.turnInfo.damageTo?.[fc.controller]?.includes(o.id); });
+// combat relations
+r('blockingSource', (fc, c) => { const o = obj(c); return !!o && !!fc.source && !!fc.g.s.combat?.blocks[o.id]?.includes(fc.source.id); });
+r('blockedBySource', (fc, c) => { const o = obj(c); return !!o && !!fc.source && !!fc.g.s.combat?.attackers.find((a) => a.id === o.id)?.blockedBy.includes(fc.source.id); });
+// controller / owner relations
+r('EnchantedController', (fc, c) => { const o = obj(c); const a = fc.source?.attachedTo ? fc.g.obj(fc.source.attachedTo) : undefined; return !!o && !!a && o.controller === a.controller; });
+r('ChosenCtrl', (fc, c) => { const o = obj(c); return !!o && !!fc.source?.chosen.player && o.controller === fc.source.chosen.player; });
+r('TargetedPlayerCtrl', (fc, c) => { const o = obj(c); return !!o && !!fc.targets?.some((t) => t.kind === 'player' && t.id === o.controller); });
+r('TargetedPlayerOwn', (fc, c) => { const o = obj(c); return !!o && !!fc.targets?.some((t) => t.kind === 'player' && t.id === o.owner); });
+r('RememberedPlayerCtrl', (fc, c) => { const o = obj(c); return !!o && !!fc.remembered?.includes('p:' + o.controller); });
+r('RememberedPlayerOwn', (fc, c) => { const o = obj(c); return !!o && !!fc.remembered?.includes('p:' + o.owner); });
+
+// "ControlledBy <Defined>" / "OwnedBy <Defined>": only well-understood Defined words are registered.
+const playersOfDefined = (fc: FilterCtx, word: string): PlayerId[] => {
+  const w = word.toLowerCase();
+  const out: PlayerId[] = [];
+  const ev = fc.event;
+  const lookup = (id?: string) => (id ? fc.g.s.objects[id] ?? fc.g.s.lki[id]?.obj : undefined);
+  switch (w) {
+    case 'triggeredtarget': { const t = ev?.target; if (t) { if (t.kind === 'player') out.push(t.id); else { const o = lookup(t.id); if (o) out.push(o.controller); } } break; }
+    case 'triggereddefendingplayer': { const d = ev?.defender; if (d) { if (d.kind === 'player') out.push(d.id); else { const o = lookup(d.id); if (o) out.push(o.controller); } } break; }
+    case 'triggeredplayer': if (ev?.player) out.push(ev.player); break;
+    case 'triggeredcardcontroller': { const o = lookup(ev?.card ?? ev?.oldId); if (o) out.push(o.controller); break; }
+    case 'targetedorcontroller': { const t = fc.targets?.[0]; if (t) { if (t.kind === 'player') out.push(t.id); else { const o = lookup(t.id); if (o) out.push(o.controller); } } else out.push(fc.controller); break; }
+    case 'targetedcontroller': for (const t of fc.targets ?? []) if (t.kind === 'object') { const o = lookup(t.id); if (o) out.push(o.controller); } break;
+    case 'parenttarget': for (const t of fc.targets ?? []) { if (t.kind === 'player') out.push(t.id); else { const o = lookup(t.id); if (o) out.push(o.controller); } } break;
+    case 'delaytriggerremembered': for (const x of fc.remembered ?? []) if (x.startsWith('p:')) out.push(x.slice(2)); else { const o = lookup(x); if (o) out.push(o.controller); } break;
+    case 'player': for (const p of fc.g.alivePlayers()) out.push(p.id); break;
+    case 'opponent': out.push(...fc.g.opponents(fc.controller)); break;
+    case 'you': out.push(fc.controller); break;
+  }
+  return out;
+};
+for (const w of ['TriggeredTarget', 'TriggeredDefendingPlayer', 'TriggeredPlayer', 'TriggeredCardController', 'TargetedOrController', 'TargetedController', 'ParentTarget', 'DelayTriggerRemembered', 'Player', 'Opponent', 'You']) {
+  r('ControlledBy ' + w, (fc, c) => { const o = obj(c); return !!o && playersOfDefined(fc, w).includes(o.controller); });
+  r('OwnedBy ' + w, (fc, c) => { const o = obj(c); return !!o && playersOfDefined(fc, w).includes(o.owner); });
+}
+r('OwnedBy TriggeredDefendingPlayer', (fc, c) => { const o = obj(c); return !!o && playersOfDefined(fc, 'TriggeredDefendingPlayer').includes(o.owner); });
+
+// Defined-set identity props: "Card.TriggeredNewCard", "Creature.!TriggeredCard", "Permanent.Targeted"
+for (const w of DEFINED_WORDS) {
+  const name = w === 'triggeredcard' ? 'TriggeredCard' : w === 'triggerednewcard' ? 'TriggeredNewCard' : w === 'triggered' ? 'Triggered' : w === 'triggeredtarget' ? 'TriggeredTarget' : w === 'triggeredsource' ? 'TriggeredSource' : w === 'parenttarget' ? 'ParentTarget' : w === 'targetedcard' ? 'TargetedCard' : w === 'chosencard' ? 'ChosenCard2' : w[0].toUpperCase() + w.slice(1);
+  if (['Remembered', 'Imprinted', 'Targeted'].includes(name) || name.startsWith('Triggered') || name === 'ParentTarget' || name === 'TargetedCard') r(name, (fc, c) => definedSetHas(fc, w, c, false) === true);
+}
+
+// "sharesXWith <Defined>": only registered for well-understood Defined words.
+type Shares = (fc: FilterCtx, a: GameObject, b: GameObject) => boolean;
+const SHARES: Record<string, Shares> = {
+  sharesNameWith: (fc, a, b) => charsOf(fc, a).name === charsOf(fc, b).name,
+  sharesCreatureTypeWith: (fc, a, b) => { const x = charsOf(fc, a).subtypes; return charsOf(fc, b).subtypes.some((t) => x.includes(t)) && charsOf(fc, a).types.includes('creature') ; },
+  sharesColorWith: (fc, a, b) => { const x = charsOf(fc, a).colors; return charsOf(fc, b).colors.some((t) => x.includes(t)); },
+  sharesCardTypeWith: (fc, a, b) => { const x = charsOf(fc, a).types; return charsOf(fc, b).types.some((t) => x.includes(t)); },
+};
+for (const [name, fn] of Object.entries(SHARES)) {
+  r(name, (fc, c) => { const o = obj(c); return !!o && !!fc.source && fn(fc, o, fc.source); });
+  for (const w of ['Remembered', 'Imprinted', 'Targeted', 'TriggeredCard', 'TriggeredNewCard', 'TriggeredAttacker']) {
+    const key = w === 'TriggeredAttacker' ? 'triggeredcard' : w.toLowerCase();
+    r(`${name} ${w}`, (fc, c) => {
+      const o = obj(c);
+      if (!o) return false;
+      let objs = definedSet(fc, key).objs;
+      if (w === 'TriggeredAttacker') objs = (fc.event?.attackers ?? []).map((id) => fc.g.s.objects[id] ?? fc.g.s.lki[id]?.obj).filter((x): x is GameObject => !!x);
+      return objs.some((b) => fn(fc, o, b));
+    });
+  }
+}

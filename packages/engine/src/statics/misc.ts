@@ -1,0 +1,72 @@
+import { registerStatic } from '../registry.js';
+import { matchSubject } from './common.js';
+import type { GameObject } from '../state.js';
+import { matchesFilter } from '../filters.js';
+import { staticFc } from './common.js';
+
+const COND = ['EffectZone', 'Description', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone'];
+
+registerStatic('CastWithFlash', {
+  handledParams: ['ValidCard', 'ValidSpell', 'Caster', 'Activator', ...COND],
+  applies(sc, subject, extra) {
+    if (!subject || typeof subject === 'string') return false;
+    const player = extra?.player as string | undefined;
+    const who = sc.st.params.Caster ?? sc.st.params.Activator;
+    if (who && player && !matchesFilter(staticFc(sc), who, player)) return false;
+    const key = sc.st.params.ValidCard !== undefined ? 'ValidCard' : 'ValidSpell';
+    return matchSubject(sc, key, subject);
+  },
+});
+registerStatic('CantBeCast', {
+  handledParams: ['ValidCard', 'Caster', 'NonCasterTurn', 'Activator', ...COND],
+  applies(sc, subject, extra) {
+    if (!subject || typeof subject === 'string') return false;
+    const player = extra?.player as string | undefined;
+    if (sc.st.params.Caster && player && !matchesFilter(staticFc(sc), sc.st.params.Caster, player)) return false;
+    return matchSubject(sc, 'ValidCard', subject);
+  },
+});
+registerStatic('CantBeActivated', {
+  handledParams: ['ValidCard', 'ValidSA', 'Activator', ...COND],
+  applies(sc, subject, extra) {
+    if (!subject || typeof subject === 'string') return false;
+    const player = extra?.player as string | undefined;
+    if (sc.st.params.Activator && player && !matchesFilter(staticFc(sc), sc.st.params.Activator, player)) return false;
+    if (sc.st.params.ValidSA) return false; // spell-ability filters not modelled
+    return matchSubject(sc, 'ValidCard', subject);
+  },
+});
+registerStatic('CantTarget', {
+  handledParams: ['ValidCard', 'ValidPlayer', 'ValidSource', 'Hexproof', ...COND],
+  applies(sc, subject, extra) {
+    if (!subject) return false;
+    const src = extra?.source as GameObject | undefined;
+    const ctrl = extra?.controller as string | undefined;
+    const p = sc.st.params;
+    if (typeof subject === 'string') {
+      if (p.ValidPlayer === undefined) return false;
+    } else if (p.ValidCard === undefined) return false;
+    const key = typeof subject === 'string' ? 'ValidPlayer' : 'ValidCard';
+    if (!matchSubject(sc, key, subject)) return false;
+    if (p.ValidSource) {
+      if (!src) return false;
+      if (!matchesFilter(staticFc(sc), p.ValidSource, src)) return false;
+    }
+    void ctrl;
+    return true;
+  },
+});
+registerStatic('IgnoreLegendRule', { handledParams: ['ValidCard', ...COND], applies: () => true });
+registerStatic('CantGainLife', {
+  handledParams: ['ValidPlayer', ...COND],
+  applies(sc, subject) {
+    if (typeof subject !== 'string') return false;
+    return matchSubject(sc, 'ValidPlayer', subject);
+  },
+});
+registerStatic('MinMaxBlocker', { handledParams: ['Min', 'Max', ...COND], amount: () => 0 });
+registerStatic('AdditionalLandDrop', { handledParams: ['Num', 'Player', ...COND], amount: (sc) => parseInt(sc.st.params.Num ?? '1', 10) || 1 });
+registerStatic('DoesntUntap', { handledParams: ['ValidCard', ...COND], applies(sc, subject) { return !!subject && typeof subject !== 'string' && matchSubject(sc, 'ValidCard', subject); } });
+
+// Alternative costs are collected by cast.ts (staticAlternativeCosts); this registration declares the params it understands.
+registerStatic('AlternativeCost', { handledParams: ['ValidSA', 'ValidCard', 'ValidPlayer', 'Cost', ...COND] });

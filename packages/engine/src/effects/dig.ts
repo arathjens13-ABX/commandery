@@ -1,0 +1,56 @@
+import type { PlayerId, ZoneName } from '@commandery/shared';
+import { registerEffect } from '../registry.js';
+import { moveObject } from '../ops.js';
+import { playersOf, num, chooseCards } from './util.js';
+import { matchesFilter, filterCtxFor } from '../filters.js';
+import { placeOnLibrary } from './scry.js';
+import type { GameObject } from '../state.js';
+
+registerEffect('Dig', {
+  handledParams: ['DigNum', 'ChangeNum', 'ChangeValid', 'DestinationZone', 'DestinationZone2', 'LibraryPosition', 'LibraryPosition2', 'Reveal', 'RestRandomOrder', 'Optional', 'Defined', 'ValidTgts', 'Mandatory', 'NoReveal', 'SelectPrompt', 'AnyNumber', 'ForceRevealToController', 'RememberRevealed', 'RememberChanged', 'Tapped', 'Imprint'],
+  aiKind: 'draw',
+  *resolve(ctx, ab) {
+    const g = ctx.g;
+    const p = ab.params;
+    const n = num(ctx, ab, 'DigNum', 1);
+    const changeNum = p.ChangeNum === 'All' ? 999 : num(ctx, ab, 'ChangeNum', 1);
+    const dest = (p.DestinationZone ?? 'Hand').toLowerCase() as ZoneName;
+    const dest2 = (p.DestinationZone2 ?? 'Library').toLowerCase() as ZoneName;
+    for (const pl of playersOf(ctx, ab, 'You') as PlayerId[]) {
+      const lib = g.s.lists[pl].library;
+      const top = lib.slice(-n).reverse().map((id) => g.mustObj(id));
+      if (!top.length) continue;
+      if (p.Reveal === 'True') {
+        g.s.revealed.push({ id: ++g.s.nextReveal, cards: top.map((o) => o.id), by: pl, to: 'all', reason: ctx.sourceName });
+        g.log(`${g.pn(pl)} reveals ${top.map((o) => g.r(o)).join(', ')}.`);
+      } else g.log(`${g.pn(pl)} looks at the top ${top.length} card${top.length > 1 ? 's' : ''} of their library.`);
+      const fc = filterCtxFor(g, pl, ctx.source, ctx.svars);
+      const matching: GameObject[] = p.ChangeValid ? top.filter((o) => matchesFilter(fc, p.ChangeValid, o)) : top;
+      const optional = p.Optional === 'True' || p.AnyNumber === 'True';
+      const maxPick = Math.min(changeNum, matching.length);
+      const picked = yield* chooseCards(ctx, pl, matching, optional ? 0 : maxPick, maxPick, p.SelectPrompt ?? 'Choose a card');
+      const pickedIds = new Set(picked.map((o) => o.id));
+      const rest = top.filter((o) => !pickedIds.has(o.id));
+      // rest of the cards first (they must leave the top before reordering)
+      if (dest2 === 'library') {
+        let order = rest.map((o) => o.id);
+        if (rest.length > 1 && p.RestRandomOrder !== 'True') {
+          const resp = yield {
+            kind: 'arrange', player: pl, prompt: 'Put the remaining cards on the bottom of your library in any order', cards: order, sourceId: ctx.source?.id,
+            piles: [{ id: 'bottom', label: 'Bottom of library', min: order.length, max: order.length, ordered: true }],
+          };
+          if (resp.kind === 'arrange') order = resp.piles['bottom'] ?? order;
+        } else if (p.RestRandomOrder === 'True') order = g.shuffleArr([...order]);
+        const toTop = p.LibraryPosition2 === '0';
+        placeOnLibrary(ctx, pl, order, toTop ? order : [], toTop ? [] : order);
+      } else {
+        for (const o of rest) yield* moveObject(g, o.id, dest2, { cause: 'dig' });
+      }
+      for (const o of picked) {
+        const m = yield* moveObject(g, o.id, dest, { tapped: p.Tapped === 'True', controller: dest === 'battlefield' ? pl : undefined });
+        if (m && p.RememberChanged === 'True') ctx.remembered.push(m.id);
+      }
+      if (picked.length) g.log(`${g.pn(pl)} puts ${picked.length} card${picked.length > 1 ? 's' : ''} into the ${dest}.`);
+    }
+  },
+});

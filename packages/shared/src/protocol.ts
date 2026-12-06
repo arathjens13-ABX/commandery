@@ -1,0 +1,159 @@
+// ============================================================================
+// WebSocket protocol between browser and server. JSON messages, one per frame.
+// Every client message may carry `rid` (request id); the server echoes it on the
+// direct reply (`ok` / `error` or the typed reply) so the client can await it.
+// ============================================================================
+import type { DeckList, FormatId, GameInput, GameView, GameResult, DeckValidation, PlayerId } from './game.js';
+
+export interface UserInfo {
+  id: string;
+  name: string;
+  registered: boolean;
+  ratings: Partial<Record<FormatId, number>>;
+}
+
+export interface TableSummary {
+  id: string;
+  format: FormatId;
+  host: string; // user name
+  title: string;
+  maxPlayers: number;
+  bracket: 1 | 2 | 3 | 4 | 5 | null; // requested power bracket (null = any)
+  rated: boolean;
+  players: { id: string; name: string; ready: boolean; commanders: string[] }[];
+  status: 'open' | 'playing';
+  gameId?: string;
+  hasPassword: boolean;
+  /** Bots-only practice table (never listed to other players). */
+  practice?: boolean;
+}
+
+export interface GameSummary {
+  id: string;
+  format: FormatId;
+  players: { id: string; name: string; commanders: string[] }[];
+  turn: number;
+  spectators: number;
+  rated: boolean;
+  bracket: 1 | 2 | 3 | 4 | 5 | null;
+}
+
+/** Clock + connection state, pushed with every gameView and whenever it changes. */
+export interface ClockState {
+  /** Player whose decision is pending (whose clock runs), or null. */
+  running: PlayerId | null;
+  /** Epoch ms when the running player's current per-decision allowance + bank runs out. */
+  deadlineTs: number | null;
+  bankMs: Record<PlayerId, number>;
+  connected: Record<PlayerId, boolean>;
+}
+
+export interface LadderRow {
+  rank: number;
+  userId: string;
+  name: string;
+  rating: number;
+  games: number;
+  wins: number;
+}
+
+export interface UsageRow {
+  name: string; // card or commander (pairs joined with " + ")
+  cardId?: string;
+  games: number;
+  usagePct: number; // % of decks in period
+  wins: number;
+  winPct: number;
+  /** Expected win rate in a pod = 1/podSize; delta vs expected, percentage points */
+  /** Win rate minus expected (1/podSize), in percentage points */
+  winDeltaPts: number;
+  tier?: string; // S, A, B, C, D (commanders only)
+}
+
+export interface MetaStats {
+  format: FormatId;
+  period: string; // "all" | "YYYY-MM"
+  bracket: number | null;
+  totalGames: number;
+  totalDecks: number;
+  commanders: UsageRow[];
+  cards: UsageRow[];
+  colorIdentities: { identity: string; usagePct: number; winPct: number }[];
+  generatedAt: string;
+  /** true when data came from simulated bot games (dev seed), shown with a banner */
+  simulated: boolean;
+}
+
+// ------------------------------------------------------- client -> server ---
+export type ClientMsg = { rid?: number } & (
+  | { t: 'hello'; token?: string; name?: string } // resume session by token, or start a guest session
+  | { t: 'register'; name: string; password: string }
+  | { t: 'login'; name: string; password: string }
+  | { t: 'logout' }
+  | { t: 'ping' }
+  | { t: 'chat'; room: string; text: string } // room: "lobby" | "table:<id>" | "game:<id>" (players only) | "spectate:<id>" (spectators + finished players)
+  | { t: 'pm'; to: string; text: string }
+  | { t: 'validateDeck'; deck: DeckList }
+  | { t: 'createTable'; format: FormatId; title?: string; maxPlayers: number; bracket: 1 | 2 | 3 | 4 | 5 | null; rated: boolean; password?: string; deck: DeckList; practice?: boolean /* bots-only practice table: never listed in Open Tables, dissolved when its game ends */ }
+  | { t: 'joinTable'; tableId: string; deck: DeckList; password?: string }
+  | { t: 'setDeck'; tableId: string; deck: DeckList }
+  | { t: 'ready'; tableId: string; ready: boolean }
+  | { t: 'leaveTable'; tableId: string; gameId?: string /* fallback: leave the table of this game when the client does not know the table id */ }
+  | { t: 'kick'; tableId: string; userId: string }
+  | { t: 'addBot'; tableId: string; preconId?: string } // host fills a seat with the practice bot (table becomes unrated); random precon if omitted
+  | { t: 'startTable'; tableId: string } // host; all seated players must be ready
+  | { t: 'queue'; format: FormatId; podSize: number; bracket: 1 | 2 | 3 | 4 | 5 | null; deck: DeckList }
+  | { t: 'unqueue' }
+  | { t: 'challenge'; to: string; format: FormatId; deck: DeckList }
+  | { t: 'challengeReply'; challengeId: string; accept: boolean; deck?: DeckList }
+  | { t: 'cancelChallenge'; challengeId: string }
+  | { t: 'rematch'; gameId: string } // re-opens a table with the same seats (needs everyone's ready)
+  /** `version` = GameView.version the client acted on; server rejects manual ops / respond on stale versions with code 'stale'. */
+  | { t: 'game'; gameId: string; input: GameInput; version: number }
+  | { t: 'spectate'; gameId: string }
+  | { t: 'unspectate'; gameId: string }
+  | { t: 'getReplay'; gameId: string }
+  | { t: 'getLadder'; format: FormatId }
+  | { t: 'getMeta'; format: FormatId; period?: string; bracket?: number | null }
+  | { t: 'getUser'; name: string }
+);
+
+// ------------------------------------------------------- server -> client ---
+export type ServerMsg = { rid?: number } & (
+  | {
+      t: 'welcome';
+      user: UserInfo;
+      token: string;
+      serverVersion: string;
+      cardDbVersion: string;
+      /** Things to resume after reconnect; server re-sends gameView/table/queueStatus for each right after. */
+      activeGames: { gameId: string; spectating: boolean }[];
+      activeTableId?: string;
+      queued?: boolean;
+    }
+  | { t: 'pong' }
+  | { t: 'ok' }
+  | { t: 'error'; message: string; /** 'replaced': another tab / window took over this session; the socket is closed with code 4001 right after */ code?: 'stale' | 'not_your_turn' | 'illegal' | 'auth' | 'replaced' | 'rate_limited' | 'not_found' | 'invalid' | 'internal'; /** only with code 'rate_limited' when known: how long until the limit lets this request through */ retryAfterMs?: number }
+  | { t: 'lobby'; online: number; users: { id: string; name: string; status: 'idle' | 'playing' | 'queued' }[]; tables: TableSummary[]; games: GameSummary[] }
+  | { t: 'chat'; room: string; from: string; text: string; ts: number; system?: boolean }
+  | { t: 'pm'; from: string; to: string; text: string; ts: number }
+  | { t: 'deckValidation'; result: DeckValidation }
+  | { t: 'table'; table: TableSummary } // update for a table you're in
+  | { t: 'tableClosed'; tableId: string; reason: string; silent?: boolean /* routine clean-up (practice game ended): no toast */ }
+  | { t: 'queueStatus'; queued: boolean; format?: FormatId; podSize?: number; waiting?: number; since?: number }
+  | { t: 'challengeIn'; challengeId: string; from: string; format: FormatId }
+  | { t: 'challengeOut'; challengeId: string; to: string; status: 'pending' | 'declined' | 'accepted' | 'expired' }
+  | { t: 'gameStart'; gameId: string; spectating: boolean }
+  | { t: 'gameView'; gameId: string; view: GameView; clock: ClockState }
+  | { t: 'clock'; gameId: string; clock: ClockState }
+  /** Reply to `spectate` for a game that is no longer running: its stored result (replay only when !aborted). */
+  | { t: 'gameEnded'; gameId: string; result: GameResult | null; aborted: boolean; rated: boolean; players?: { id: string; name: string }[] }
+  | { t: 'gameOver'; gameId: string; result: GameResult; ratingChanges: Record<string, { before: number; after: number }> }
+  /** Only for finished games. Frames are spectator views (view(null)) after each input, sent in chunks. */
+  | { t: 'replay'; gameId: string; frames: GameView[]; chunk: number; totalChunks: number; result?: GameResult }
+  | { t: 'ladder'; format: FormatId; rows: LadderRow[] }
+  | { t: 'meta'; stats: MetaStats }
+  | { t: 'userInfo'; user: UserInfo & { recentGames: { gameId: string; format: FormatId; placement: number; pod: number; commanders: string[]; at: string }[] } }
+);
+
+export const PROTOCOL_VERSION = 1;

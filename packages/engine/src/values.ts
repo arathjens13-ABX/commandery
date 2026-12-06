@@ -1,0 +1,429 @@
+// Value expression evaluator: ints, X, SVar refs, `Count$...`, `Targeted$CardPower`, ..., with `/Plus.N` style math suffixes.
+// Evaluators are registered with registerValue('Count$Valid', fn). Unknown expression => throws UnsupportedValue.
+import type { GameObject } from './state.js';
+import type { G } from './core.js';
+import type { Ctx } from './registry.js';
+import { getValue, registerValue } from './registry.js';
+import { matchesFilter, filterCtxFor, charsOf } from './filters.js';
+import { resolveDefined, objOrLki } from './defined.js';
+import { chars } from './characteristics.js';
+import { splitTop } from './util.js';
+import { FORMATS } from '@commandery/shared';
+
+const BOOL_VALUES = new Set<string>();
+/** A yes/no Count$ (Kicked, Morbid, ...): `Count$Name` = 1/0 and `Count$Name.A.B` = A if true else B. */
+export function registerBoolValue(name: string, pred: (ctx: Ctx, arg: string) => boolean): void {
+  BOOL_VALUES.add(name);
+  registerValue(name, (ctx, arg) => (pred(ctx, arg) ? 1 : 0));
+}
+interface Found { fn: ValueFn; arg: string; bool: boolean; extra: string; pred?: never }
+/** Lookup `Ns$Key` (key may be dotted: `CardCounters.P1P1`, `Kicked.1.0`): exact, then longest dotted prefix, then wildcard. */
+function findValue(ns: string, key: string, spaceArg: string): Found | undefined {
+  const exact = getValue(`${ns}$${key}`);
+  if (exact) return { fn: exact, arg: spaceArg, bool: false, extra: '' };
+  const segs = key.split('.');
+  for (let k = segs.length - 1; k >= 1; k--) {
+    const name = `${ns}$${segs.slice(0, k).join('.')}`;
+    const fn = getValue(name);
+    if (!fn) continue;
+    const extra = segs.slice(k).join('.');
+    if (BOOL_VALUES.has(name)) return { fn, arg: spaceArg, bool: true, extra };
+    return { fn, arg: spaceArg ? `${extra} ${spaceArg}` : extra, bool: false, extra };
+  }
+  const wild = getValue(`${ns}$*`);
+  if (wild) return { fn: wild, arg: spaceArg, bool: false, extra: '' };
+  return undefined;
+}
+function evalBool(ctx: Ctx, f: Found, spaceArg: string): number | string {
+  const truth = Number(f.fn(ctx, spaceArg, '')) > 0;
+  const parts = f.extra.split('.');
+  if (parts.length < 2) return truth ? 1 : 0;
+  return evalValue(ctx, truth ? parts[0] : parts[1]);
+}
+
+import type { ValueFn } from './registry.js';
+export class UnsupportedValue extends Error {
+  constructor(public expr: string) {
+    super(`unsupported value expression: ${expr}`);
+  }
+}
+
+export function ctxForSource(g: G, source: GameObject | undefined, svars?: Record<string, string>): Ctx {
+  let sv = svars;
+  if (!sv && source) {
+    try {
+      sv = g.face(source).svars;
+    } catch {
+      sv = {};
+    }
+  }
+  return {
+    g, controller: source?.controller ?? g.s.activePlayer, source, sourceName: source ? safeName(g, source) : '',
+    svars: sv ?? {}, targets: [], allTargets: {}, x: 0, remembered: source?.remembered ?? [], imprinted: source?.imprinted ?? [], abKey: '', scratch: {}, depth: 0,
+  };
+}
+function safeName(g: G, o: GameObject): string {
+  try {
+    return g.face(o).name;
+  } catch {
+    return '?';
+  }
+}
+
+/** Evaluate an expression to a number (strings only for names/types in some Count$ results). */
+export function evalValue(ctx: Ctx, expr: string | number | undefined, depth = 0): number | string {
+  if (expr === undefined) return 0;
+  if (typeof expr === 'number') return expr;
+  let e = expr.trim();
+  if (e === '') return 0;
+  if (depth > 12) throw new UnsupportedValue(`${expr} (too deep)`);
+  if (/^[+-]?\d+$/.test(e)) return parseInt(e, 10);
+  // math suffix chain: "<base>/Plus.1/Times.2"
+  const parts = splitTop(e, '/');
+  if (parts.length > 1 && !/^Count\$.*\bValid\w* [^/]*$/.test(parts[0]) === false) {
+    // fall through; handled below
+  }
+  let base = parts[0];
+  const ops = parts.slice(1);
+  // Some Count$ args legitimately contain '/', e.g. "Count$ValidGraveyard Card.YouOwn/Plus.1": only suffixes of the form Name.Arg or bare names are math.
+  const mathOps: string[] = [];
+  for (const p of ops) {
+    if (/^(Plus|Minus|Times|NMinus|DivideEvenlyDown|DivideEvenlyUp|LimitMax|LimitMin|Half(Up|Down)|Twice|Negative|Thrice|Abs|Mod|Div)(\.|$)/.test(p)) mathOps.push(p);
+    else base += '/' + p;
+  }
+  let v = evalBase(ctx, base, depth);
+  if (mathOps.length) {
+    let n = typeof v === 'number' ? v : parseInt(String(v), 10) || 0;
+    for (const op of mathOps) {
+      const [name, arg] = op.split('.');
+      const a = arg === undefined ? 0 : /^-?\d+$/.test(arg) ? parseInt(arg, 10) : Number(evalValue(ctx, arg, depth + 1));
+      switch (name) {
+        case 'Plus': n += a; break;
+        case 'Minus': n -= a; break;
+        case 'NMinus': n = a - n; break;
+        case 'Times': n *= a; break;
+        case 'Twice': n *= 2; break;
+        case 'Thrice': n *= 3; break;
+        case 'HalfUp': n = Math.ceil(n / 2); break;
+        case 'HalfDown': n = Math.floor(n / 2); break;
+        case 'DivideEvenlyDown': case 'Div': n = a ? Math.floor(n / a) : 0; break;
+        case 'DivideEvenlyUp': n = a ? Math.ceil(n / a) : 0; break;
+        case 'LimitMax': n = Math.min(n, a); break;
+        case 'LimitMin': n = Math.max(n, a); break;
+        case 'Negative': n = -n; break;
+        case 'Abs': n = Math.abs(n); break;
+        case 'Mod': n = a ? n % a : 0; break;
+      }
+    }
+    v = n;
+  }
+  e = '';
+  return v;
+}
+
+export function evalNum(ctx: Ctx, expr: string | number | undefined): number {
+  const v = evalValue(ctx, expr);
+  if (typeof v === 'number') return v;
+  const n = parseInt(String(v), 10);
+  return Number.isNaN(n) ? 0 : n;
+}
+
+function evalBase(ctx: Ctx, base: string, depth: number): number | string {
+  const b = base.trim();
+  if (/^[+-]?\d+$/.test(b)) return parseInt(b, 10);
+  const dollar = b.indexOf('$');
+  if (dollar > 0) {
+    const ns = b.slice(0, dollar);
+    const rest = b.slice(dollar + 1);
+    const sp = rest.indexOf(' ');
+    const key = sp < 0 ? rest : rest.slice(0, sp);
+    const arg = sp < 0 ? '' : rest.slice(sp + 1).trim();
+    const full = `${ns}$${key}`;
+    const found = findValue(ns, key, arg);
+    if (found) return found.bool ? evalBool(ctx, found, arg) : found.fn(ctx, found.arg, b);
+    if (ns === 'Number') return parseInt(rest, 10) || 0;
+    if (!ctx.strict) return 0;
+    throw new UnsupportedValue(b);
+  }
+  // SVar reference
+  const sv = ctx.svars[b];
+  if (sv !== undefined) {
+    // SVar X may be "Count$xPaid"
+    return evalValue(ctx, sv, depth + 1);
+  }
+  if (b === 'X' || b === 'xPaid') return ctx.x;
+  if (/^[A-Za-z_]\w*$/.test(b) && ctx.item?.paid && b in ctx.item.paid) return Number(ctx.item.paid[b]);
+  if (!ctx.strict) return 0;
+  throw new UnsupportedValue(b);
+}
+
+/** Check whether an expression is evaluable (support analysis). Returns the unsupported key or null. */
+export function unsupportedValueKey(expr: string, svars: Record<string, string>, seen = new Set<string>()): string | null {
+  const e = expr.trim();
+  if (/^[+-]?\d+$/.test(e) || e === 'X' && !svars.X || e === 'xPaid') return null;
+  const parts = splitTop(e, '/');
+  let base = parts[0];
+  for (const p of parts.slice(1)) {
+    if (/^(Plus|Minus|Times|NMinus|DivideEvenlyDown|DivideEvenlyUp|LimitMax|LimitMin|Half(Up|Down)|Twice|Negative|Thrice|Abs|Mod|Div)(\.|$)/.test(p)) {
+      const arg = p.split('.')[1];
+      if (arg && !/^-?\d+$/.test(arg) && svars[arg] !== undefined && !seen.has(arg)) {
+        seen.add(arg);
+        const r = unsupportedValueKey(svars[arg], svars, seen);
+        if (r) return r;
+      }
+    } else base += '/' + p;
+  }
+  base = base.trim();
+  const dollar = base.indexOf('$');
+  if (dollar > 0) {
+    const ns = base.slice(0, dollar);
+    const rest = base.slice(dollar + 1);
+    const key = rest.split(' ')[0];
+    if (ns === 'Number') return null;
+    if (findValue(ns, key, '')) return null;
+    return `value:${ns}$${key.split('.')[0]}${key.includes('.') && !/^\d/.test(key.split('.')[1] ?? '') ? '.' + key.split('.')[1] : ''}`;
+  }
+  if (svars[base] !== undefined) {
+    if (seen.has(base)) return null;
+    seen.add(base);
+    return unsupportedValueKey(svars[base], svars, seen);
+  }
+  if (/^[+-]?\d+$/.test(base)) return null;
+  return `value:${base}`;
+}
+
+// ------------------------------------------------------------------------------------------------------------------
+// Conditions (statics, triggers, abilities)
+// ------------------------------------------------------------------------------------------------------------------
+function compare(op: string, l: number, r: number): boolean {
+  switch (op) {
+    case 'GE': return l >= r;
+    case 'LE': return l <= r;
+    case 'EQ': return l === r;
+    case 'NE': return l !== r;
+    case 'GT': return l > r;
+    case 'LT': return l < r;
+  }
+  return false;
+}
+/** "GE3" / "LEX" -> evaluates RHS as value. */
+export function compareStr(ctx: Ctx, lhs: number, spec: string): boolean {
+  const m = /^(GE|LE|EQ|NE|GT|LT)(.+)$/.exec(spec.trim());
+  if (!m) return false;
+  return compare(m[1], lhs, evalNum(ctx, m[2]));
+}
+
+/** Evaluate the generic condition params of a script line. prefix '' for statics/triggers, 'Condition' for abilities. */
+export function conditionOk(ctx: Ctx, p: Record<string, string>, prefix = ''): boolean {
+  const g = ctx.g;
+  const you = ctx.controller;
+  const named = p[prefix ? 'ConditionDefined' : 'Condition'];
+  void named;
+  const cond = p[prefix === '' ? 'Condition' : ''];
+  if (cond) {
+    switch (cond) {
+      case 'PlayerTurn': if (g.s.activePlayer !== you) return false; break;
+      case 'NotPlayerTurn': if (g.s.activePlayer === you) return false; break;
+      case 'Threshold': if (g.s.lists[you].graveyard.length < 7) return false; break;
+      case 'Hellbent': if (g.s.lists[you].hand.length > 0) return false; break;
+      case 'Metalcraft': if (g.battlefieldOf(you).filter((o) => chars(g, o).types.includes('artifact')).length < 3) return false; break;
+      case 'Delirium': {
+        const ts = new Set<string>();
+        for (const id of g.s.lists[you].graveyard) { const o = g.obj(id); if (o) for (const t of chars(g, o).types) ts.add(t); }
+        if (ts.size < 4) return false;
+        break;
+      }
+      case 'Kicked': if (!(ctx.item?.kicked || ctx.source?.cast?.kicked)) return false; break;
+      case 'True': break;
+      case 'Monarch': if (g.s.monarch !== you) return false; break;
+      case 'Blessing': if (!g.s.initiative && g.s.monarch !== you) { /* city's blessing approximated: 10 permanents */ if (g.battlefieldOf(you).length < 10) return false; } break;
+      default: return false; // unknown condition -> not satisfied (support analysis reports it)
+    }
+  }
+  const chk = p[prefix + 'CheckSVar'] ?? p[prefix === '' ? 'CheckSVar' : 'ConditionCheckSVar'];
+  const cmp = p[prefix + 'SVarCompare'] ?? p[prefix === '' ? 'SVarCompare' : 'ConditionSVarCompare'];
+  if (chk && cmp) {
+    if (!compareStr(ctx, evalNum(ctx, chk), cmp)) return false;
+  }
+  const pres = p[prefix === '' ? 'IsPresent' : 'ConditionPresent'];
+  if (pres) {
+    const zone = (p[prefix === '' ? 'PresentZone' : 'ConditionZone'] ?? 'Battlefield').toLowerCase();
+    const pc = p[prefix === '' ? 'PresentCompare' : 'ConditionCompare'] ?? 'GE1';
+    const pp = p[prefix === '' ? 'PresentPlayer' : 'ConditionPlayer'];
+    const fc = filterCtxFor(g, ctx.controller, ctx.source, ctx.svars);
+    fc.remembered = ctx.remembered;
+    let cands: GameObject[];
+    // "ConditionDefined$ Self | ConditionPresent$ Creature.powerGE7": the filter is applied to the defined objects only (not to every
+    // permanent in the zone). Ignoring it made "if NICKNAME has power 7 or greater" true whenever anything had power 7.
+    const defd = prefix === '' ? undefined : p['ConditionDefined'];
+    if (defd !== undefined) cands = resolveDefined(ctx, defd).objects;
+    else if (zone === 'battlefield') cands = g.inZone('battlefield');
+    else if (zone === 'stack') cands = g.s.stack.filter((i) => i.kind === 'spell').map((i) => g.s.objects[i.id]).filter(Boolean);
+    else cands = g.inZone(zone as GameObject['zone']);
+    let n = cands.filter((o) => matchesFilter(fc, pres, o)).length;
+    if (pp === 'You') n = cands.filter((o) => o.controller === you && matchesFilter(fc, pres, o)).length;
+    if (!compareStr(ctx, n, pc)) return false;
+  }
+  return true;
+}
+
+// ------------------------------------------------------------------------------------------------------------------
+// Core value registrations
+// ------------------------------------------------------------------------------------------------------------------
+function countZone(zone: GameObject['zone'] | 'any'): (ctx: Ctx, arg: string) => number {
+  return (ctx, arg) => {
+    const g = ctx.g;
+    const fc = filterCtxFor(g, ctx.controller, ctx.source, ctx.svars);
+    fc.remembered = ctx.remembered;
+    fc.targets = ctx.targets;
+    fc.imprinted = ctx.imprinted;
+    fc.event = ctx.event;
+    const spec = arg.split(' ')[0] === '' ? 'Card' : arg;
+    const cands = zone === 'any' ? (['battlefield', 'graveyard', 'hand', 'exile', 'library'] as const).flatMap((z) => g.inZone(z)) : g.inZone(zone);
+    return cands.filter((o) => matchesFilter(fc, spec, o)).length;
+  };
+}
+
+function targetObj(ctx: Ctx): GameObject | undefined {
+  const t = ctx.targets.find((x) => x.kind === 'object');
+  return t && t.kind === 'object' ? objOrLki(ctx, t.id) : undefined;
+}
+function chInfo(ctx: Ctx, o: GameObject | undefined, what: string): number {
+  if (!o) return 0;
+  const lki = ctx.g.s.lki[o.id];
+  const c = lki ? lki.chars : charsOf(filterCtxFor(ctx.g, ctx.controller, ctx.source), o);
+  switch (what) {
+    case 'Power': return c.power ?? 0;
+    case 'Toughness': return c.toughness ?? 0;
+    case 'ManaCost': return c.cmc;
+    case 'Colors': return c.colors.length;
+  }
+  return 0;
+}
+
+export function registerCoreValues(): void {
+  const rv = registerValue;
+  rv('Count$Valid', countZone('battlefield'));
+  rv('Count$ValidBattlefield', countZone('battlefield'));
+  rv('Count$ValidGraveyard', countZone('graveyard'));
+  rv('Count$ValidHand', countZone('hand'));
+  rv('Count$ValidLibrary', countZone('library'));
+  rv('Count$ValidExile', countZone('exile'));
+  rv('Count$xPaid', (ctx) => ctx.x);
+  rv('Count$YourLifeTotal', (ctx) => ctx.g.player(ctx.controller).life);
+  rv('Count$OppLifeTotal', (ctx) => Math.max(0, ...ctx.g.opponents(ctx.controller).map((p) => ctx.g.player(p).life)));
+  rv('Count$YourStartingLife', (ctx) => FORMATS[ctx.g.s.format].startingLife);
+  rv('Count$CardsInYourHand', (ctx) => ctx.g.s.lists[ctx.controller].hand.length);
+  rv('Count$CardsInYourLibrary', (ctx) => ctx.g.s.lists[ctx.controller].library.length);
+  rv('Count$CardsInYourYard', (ctx) => ctx.g.s.lists[ctx.controller].graveyard.length);
+  rv('Count$CardPower', (ctx) => chInfo(ctx, ctx.source ?? ctx.sourceLki?.obj, 'Power'));
+  rv('Count$CardToughness', (ctx) => chInfo(ctx, ctx.source ?? ctx.sourceLki?.obj, 'Toughness'));
+  rv('Count$CardManaCost', (ctx) => chInfo(ctx, ctx.source ?? ctx.sourceLki?.obj, 'ManaCost'));
+  rv('Count$CardCounters', (ctx, arg) => {
+    const o = ctx.source ?? ctx.sourceLki?.obj;
+    if (!o) return 0;
+    const t = counterKey(arg);
+    if (t === 'ALL') return Object.values(o.counters).reduce((a, b) => a + b, 0);
+    return o.counters[t] ?? 0;
+  });
+  registerBoolValue('Count$Kicked', (ctx) => ((ctx.item?.kicked ?? ctx.source?.cast?.kicked ?? 0) > 0));
+  rv('Count$TimesKicked', (ctx) => ctx.item?.kicked ?? ctx.source?.cast?.kicked ?? 0);
+  rv('Count$ChosenNumber', (ctx) => ctx.source?.chosen.number ?? 0);
+  rv('Count$RememberedSize', (ctx) => ctx.remembered.length);
+  rv('Count$DamageAmount', (ctx) => ctx.event?.amount ?? 0);
+  rv('Count$LifeYouGainedThisTurn', (ctx) => ctx.g.player(ctx.controller).lifeGained);
+  rv('Count$LifeGained', (ctx) => ctx.g.player(ctx.controller).lifeGained);
+  rv('Count$YouDrewThisTurn', (ctx) => ctx.g.player(ctx.controller).cardsDrawn);
+  rv('Count$LifeOppsLostThisTurn', (ctx) => Math.max(0, ...ctx.g.opponents(ctx.controller).map((p) => ctx.g.player(p).lifeLost)));
+  registerBoolValue('Count$Monarch', (ctx) => (ctx.g.s.monarch === ctx.controller));
+  registerBoolValue('Count$Morbid', (ctx) => (ctx.g.s.turnInfo.diedCreatures.length > 0));
+  rv('Count$AttackersDeclared', (ctx) => ctx.g.s.combat?.attackers.length ?? 0);
+  rv('Count$CastTotalManaSpent', (ctx) => ctx.item?.manaSpent?.total ?? ctx.source?.cast?.manaSpent ?? 0);
+  rv('Count$Converge', (ctx) => ctx.source?.cast?.colorsSpent.length ?? 0);
+  rv('Count$TotalCommanderCastFromCommandZone', (ctx) => Object.values(ctx.g.player(ctx.controller).cmdrCasts).reduce((a, b) => a + b, 0));
+  rv('Count$YourCountersEnergy', (ctx) => ctx.g.player(ctx.controller).counters['ENERGY'] ?? 0);
+  rv('Count$YourCountersExperience', (ctx) => ctx.g.player(ctx.controller).counters['EXPERIENCE'] ?? 0);
+  rv('Count$Domain', (ctx) => {
+    const cols = new Set<string>();
+    for (const o of ctx.g.battlefieldOf(ctx.controller)) for (const st of chars(ctx.g, o).subtypes) if (['Plains', 'Island', 'Swamp', 'Mountain', 'Forest'].includes(st)) cols.add(st);
+    return cols.size;
+  });
+  rv('Count$Devotion', (ctx, arg) => {
+    const colorWord = arg.split(' ')[0].toLowerCase();
+    const map: Record<string, string> = { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' };
+    const col = map[colorWord];
+    let n = 0;
+    for (const o of ctx.g.battlefieldOf(ctx.controller)) {
+      const mc = chars(ctx.g, o).manaCost ?? '';
+      if (col) n += (mc.match(new RegExp(`\\{[^}]*${col}[^}]*\\}`, 'g')) ?? []).length;
+    }
+    return n;
+  });
+  rv('Count$ThisTurnCast_Card', (ctx) => (ctx.g.s.turnInfo.cast[ctx.controller] ?? []).length);
+  rv('Count$ThisTurnCast_Instant', (ctx) => (ctx.g.s.turnInfo.cast[ctx.controller] ?? []).filter((c) => c.types.includes('instant')).length);
+  rv('Count$ThisTurnCast_Sorcery', (ctx) => (ctx.g.s.turnInfo.cast[ctx.controller] ?? []).filter((c) => c.types.includes('sorcery')).length);
+  rv('Count$ThisTurnCast_Creature', (ctx) => (ctx.g.s.turnInfo.cast[ctx.controller] ?? []).filter((c) => c.types.includes('creature')).length);
+  rv('Count$ThisTurnEntered_Battlefield_Creature', (ctx) => ctx.g.s.turnInfo.entered.filter((e) => e.to === 'battlefield' && e.types.includes('creature')).length);
+  rv('Count$ThisTurnEntered_Graveyard_from_Battlefield_Creature', (ctx) => ctx.g.s.turnInfo.entered.filter((e) => e.to === 'graveyard' && e.from === 'battlefield' && e.types.includes('creature')).length);
+  rv('Count$Compare', (ctx, arg) => {
+    // "X GE3.1.0": if X >= 3 then 1 else 0   (forms: <expr> <OP><n>.<then>.<else>)
+    const m = /^(\S+)\s+(GE|LE|EQ|NE|GT|LT)(\w+)\.(\w+)\.(\w+)$/.exec(arg);
+    if (!m) throw new UnsupportedValue(`Count$Compare ${arg}`);
+    return compare(m[2], evalNum(ctx, m[1]), evalNum(ctx, m[3])) ? evalNum(ctx, m[4]) : evalNum(ctx, m[5]);
+  });
+  rv('Count$Random', (ctx, arg) => {
+    const m = /^(\d+)\.(\d+)$/.exec(arg.trim());
+    return m ? parseInt(m[1], 10) + ctx.g.int(parseInt(m[2], 10) - parseInt(m[1], 10) + 1) : 0;
+  });
+
+  // Targeted$ / Sacrificed$ / Remembered$ / Triggered$ namespaces
+  const cardInfo = (getter: (ctx: Ctx) => GameObject[]) => (what: string) => (ctx: Ctx) => {
+    const objs = getter(ctx);
+    return objs.reduce((a, o) => a + chInfo(ctx, o, what), 0);
+  };
+  const targeted = cardInfo((ctx) => ctx.targets.filter((t) => t.kind === 'object').map((t) => objOrLki(ctx, (t as { id: string }).id)).filter(Boolean) as GameObject[]);
+  rv('Targeted$CardPower', targeted('Power'));
+  rv('Targeted$CardToughness', targeted('Toughness'));
+  rv('Targeted$CardManaCost', targeted('ManaCost'));
+  rv('Targeted$Amount', (ctx) => ctx.targets.length);
+  rv('Targeted$Valid', (ctx, arg) => {
+    const fc = filterCtxFor(ctx.g, ctx.controller, ctx.source, ctx.svars);
+    return ctx.targets.filter((t) => t.kind === 'object' && objOrLki(ctx, t.id) && matchesFilter(fc, arg, objOrLki(ctx, t.id)!)).length;
+  });
+  const remembered = cardInfo((ctx) => ctx.remembered.filter((r) => !r.startsWith('p:')).map((r) => objOrLki(ctx, r)).filter(Boolean) as GameObject[]);
+  rv('Remembered$CardPower', remembered('Power'));
+  rv('Remembered$CardToughness', remembered('Toughness'));
+  rv('Remembered$CardManaCost', remembered('ManaCost'));
+  rv('Remembered$Amount', (ctx) => ctx.remembered.length);
+  rv('Remembered$Valid', (ctx, arg) => {
+    const fc = filterCtxFor(ctx.g, ctx.controller, ctx.source, ctx.svars);
+    return ctx.remembered.filter((r) => { const o = objOrLki(ctx, r); return o && matchesFilter(fc, arg, o); }).length;
+  });
+  const sacrificed = cardInfo((ctx) => (ctx.scratch.sacrificed as GameObject[] | undefined) ?? []);
+  rv('Sacrificed$CardPower', sacrificed('Power'));
+  rv('Sacrificed$CardToughness', sacrificed('Toughness'));
+  rv('Sacrificed$CardManaCost', sacrificed('ManaCost'));
+  const discarded = cardInfo((ctx) => (ctx.scratch.discarded as GameObject[] | undefined) ?? []);
+  rv('Discarded$CardManaCost', discarded('ManaCost'));
+  rv('Self$CardPower', (ctx) => chInfo(ctx, ctx.source ?? ctx.sourceLki?.obj, 'Power'));
+  rv('Self$CardToughness', (ctx) => chInfo(ctx, ctx.source ?? ctx.sourceLki?.obj, 'Toughness'));
+  rv('Self$CardManaCost', (ctx) => chInfo(ctx, ctx.source ?? ctx.sourceLki?.obj, 'ManaCost'));
+  rv('TriggerCount$DamageAmount', (ctx) => ctx.event?.amount ?? 0);
+  rv('TriggerCount$LifeAmount', (ctx) => ctx.event?.amount ?? 0);
+  rv('TriggerCount$Amount', (ctx) => ctx.event?.amount ?? 0);
+  rv('TriggerCount$CardPower', (ctx) => { const id = ctx.event?.card; return chInfo(ctx, id ? objOrLki(ctx, id) : undefined, 'Power'); });
+  rv('TriggerCount$CardManaCost', (ctx) => { const id = ctx.event?.card; return chInfo(ctx, id ? objOrLki(ctx, id) : undefined, 'ManaCost'); });
+  rv('Triggered$CardPower', (ctx) => { const id = ctx.event?.card; return chInfo(ctx, id ? objOrLki(ctx, id) : undefined, 'Power'); });
+  rv('Triggered$CardManaCost', (ctx) => { const id = ctx.event?.card; return chInfo(ctx, id ? objOrLki(ctx, id) : undefined, 'ManaCost'); });
+  rv('Triggered$CardToughness', (ctx) => { const id = ctx.event?.card; return chInfo(ctx, id ? objOrLki(ctx, id) : undefined, 'Toughness'); });
+  void targetObj;
+  void resolveDefined;
+}
+
+export function counterKey(name: string): string {
+  const n = name.trim();
+  const map: Record<string, string> = { '+1/+1': 'P1P1', '-1/-1': 'M1M1', P1P1: 'P1P1', M1M1: 'M1M1' };
+  if (map[n]) return map[n];
+  return n.toUpperCase().replace(/\s+/g, '');
+}
+registerCoreValues();

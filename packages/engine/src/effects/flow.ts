@@ -1,0 +1,169 @@
+// Control-flow / bookkeeping effects: ImmediateTrigger (reflexive triggers), RepeatEach, Repeat, Branch, Bookkeeping, StoreSVar.
+import type { ScriptAbility } from '@commandery/shared';
+import { registerEffect } from '../registry.js';
+import type { Ctx } from '../registry.js';
+import { svarAbility } from '../abilities.js';
+import { resolveDefined } from '../defined.js';
+import { EngineUnsupported, runChain } from '../resolve.js';
+import { evalNum, evalValue, compareStr } from '../values.js';
+import { filterCtxOf, matchesFilter } from '../filters.js';
+import { chars } from '../characteristics.js';
+import { chooseCards, ensureUntargeted } from './util.js';
+import type { GameObject } from '../state.js';
+
+function rememberRefs(ctx: Ctx, def: string): string[] {
+  const out: string[] = [];
+  for (const d of def.split(',').map((x) => x.trim()).filter(Boolean)) {
+    const r = resolveDefined(ctx, d);
+    out.push(...r.objects.map((o) => o.id), ...r.players.map((p) => 'p:' + p));
+  }
+  return out;
+}
+
+registerEffect('ImmediateTrigger', {
+  handledParams: ['Execute', 'TriggerDescription', 'RememberObjects', 'UnlessCost', 'UnlessPayer', 'UnlessSwitched', 'Secondary'],
+  *resolve(ctx, ab) {
+    const g = ctx.g;
+    const exec = svarAbility(ctx.svars, ab.params.Execute);
+    if (!exec) throw new EngineUnsupported('ImmediateTrigger without Execute');
+    const sourceId = ctx.source?.id ?? ctx.sourceLki?.obj.id;
+    if (!sourceId) throw new EngineUnsupported('ImmediateTrigger without source');
+    const remembered = ab.params.RememberObjects ? rememberRefs(ctx, ab.params.RememberObjects) : [...ctx.remembered];
+    // CR 603.12: a reflexive trigger goes on the stack the next time a player would receive priority
+    g.s.pending.push({
+      id: ++g.s.nextMisc, source: sourceId, lki: ctx.sourceLki, controller: ctx.controller, ability: exec,
+      trigger: { kind: 'T', api: 'Immediate', params: {}, raw: '' }, svars: { ...ctx.svars }, event: ctx.event ?? { type: 'Immediate' },
+      isDelayed: true, remembered, desc: ab.params.TriggerDescription,
+    });
+    g.touch();
+  },
+});
+
+/** Run the SVar chain `name` once with `ctx.remembered`/`imprinted` extended by `ref`. */
+function* runWith(ctx: Ctx, subName: string, ref: string, useImprinted: boolean): Generator<any, void, any> {
+  const sub = svarAbility(ctx.svars, subName);
+  if (!sub) throw new EngineUnsupported(`missing SVar ${subName}`);
+  ensureUntargeted(ctx, sub);
+  const list = useImprinted ? ctx.imprinted : ctx.remembered;
+  list.push(ref);
+  try {
+    yield* runChain(ctx, sub, subName, ctx.targets);
+  } finally {
+    const i = list.lastIndexOf(ref);
+    if (i >= 0) list.splice(i, 1);
+  }
+}
+
+registerEffect('RepeatEach', {
+  handledParams: ['RepeatSubAbility', 'RepeatPlayers', 'RepeatCards', 'DefinedCards', 'UseImprinted', 'Zone', 'StartingWith', 'ClearRememberedBeforeLoop', 'ClearRemembered', 'DamageMap', 'ChangeZoneTable', 'ChooseOrder'],
+  *resolve(ctx, ab) {
+    const g = ctx.g;
+    const p = ab.params;
+    const sub = p.RepeatSubAbility;
+    if (!sub) throw new EngineUnsupported('RepeatEach without RepeatSubAbility');
+    if (p.ClearRememberedBeforeLoop === 'True') ctx.remembered.length = 0;
+    const imp = p.UseImprinted === 'True';
+    if (p.RepeatPlayers) {
+      let players = [...new Set(resolveDefined(ctx, p.RepeatPlayers).players)].filter((x) => g.player(x).status === 'playing');
+      // turn order starting with the active player (APNAP), or "StartingWith"
+      const start = p.StartingWith ? resolveDefined(ctx, p.StartingWith).players[0] : g.s.activePlayer;
+      const order = g.apnap(start ?? g.s.activePlayer);
+      players = order.filter((x) => players.includes(x));
+      for (const pl of players) yield* runWith(ctx, sub, 'p:' + pl, imp);
+    } else {
+      let cards: GameObject[];
+      if (p.DefinedCards) cards = resolveDefined(ctx, p.DefinedCards).objects;
+      else if (p.RepeatCards) {
+        const zone = (p.Zone ?? 'Battlefield').toLowerCase();
+        const fc = filterCtxOf(ctx);
+        const pool = zone === 'battlefield' ? g.inZone('battlefield') : g.inZone(zone as GameObject['zone']);
+        cards = pool.filter((o) => matchesFilter(fc, p.RepeatCards, o));
+      } else throw new EngineUnsupported('RepeatEach without players or cards');
+      if (p.ChooseOrder === 'True' && cards.length > 1) {
+        const ordered: GameObject[] = [];
+        let rest = [...cards];
+        while (rest.length > 1) {
+          const [one] = yield* chooseCards(ctx, ctx.controller, rest, 1, 1, 'Choose the next one to process');
+          ordered.push(one);
+          rest = rest.filter((o) => o.id !== one.id);
+        }
+        cards = [...ordered, ...rest];
+      }
+      for (const c of cards) if (g.obj(c.id) || g.s.lki[c.id]) yield* runWith(ctx, sub, c.id, imp);
+    }
+    if (p.ClearRemembered === 'True') ctx.remembered.length = 0;
+  },
+});
+
+registerEffect('Repeat', {
+  handledParams: ['RepeatSubAbility', 'RepeatCheckSVar', 'RepeatSVarCompare', 'MaxRepeat', 'RepeatOptional', 'RepeatOptionalDecider'],
+  *resolve(ctx, ab) {
+    const p = ab.params;
+    const sub = svarAbility(ctx.svars, p.RepeatSubAbility);
+    if (!sub) throw new EngineUnsupported('Repeat without RepeatSubAbility');
+    ensureUntargeted(ctx, sub);
+    if (!p.RepeatCheckSVar || !p.RepeatSVarCompare) throw new EngineUnsupported('Repeat without a loop condition');
+    const max = p.MaxRepeat !== undefined ? evalNum(ctx, p.MaxRepeat) : 1000;
+    for (let i = 0; i < Math.min(max, 200); i++) {
+      yield* runChain(ctx, sub, p.RepeatSubAbility, ctx.targets);
+      // "repeat this process until / while": loop again while the compare holds
+      if (!compareStr(ctx, evalNum(ctx, p.RepeatCheckSVar), p.RepeatSVarCompare)) break;
+      if (p.RepeatOptional === 'True') {
+        const who = p.RepeatOptionalDecider ? resolveDefined(ctx, p.RepeatOptionalDecider).players[0] ?? ctx.controller : ctx.controller;
+        const resp = yield { kind: 'chooseOption', purpose: 'optional', player: who, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: repeat?`, options: [{ id: 'yes', label: 'Yes' }, { id: 'no', label: 'No' }], min: 1, max: 1, cancellable: false };
+        if (!(resp.kind === 'options' && resp.ids[0] === 'yes')) break;
+      }
+    }
+  },
+});
+
+registerEffect('Branch', {
+  handledParams: ['BranchConditionSVar', 'BranchConditionSVarCompare', 'TrueSubAbility', 'FalseSubAbility', 'Defined'],
+  *resolve(ctx, ab) {
+    const p = ab.params;
+    const v = evalNum(ctx, p.BranchConditionSVar);
+    const ok = p.BranchConditionSVarCompare ? compareStr(ctx, v, p.BranchConditionSVarCompare) : v > 0;
+    const name = ok ? p.TrueSubAbility : p.FalseSubAbility;
+    if (!name) return;
+    const sub = svarAbility(ctx.svars, name);
+    if (!sub) throw new EngineUnsupported(`missing SVar ${name}`);
+    ensureUntargeted(ctx, sub);
+    yield* runChain(ctx, sub, name, ctx.targets);
+  },
+});
+
+registerEffect('Bookkeeping', {
+  handledParams: ['RememberObjects', 'ForgetObjects', 'ImprintCards', 'ForgetImprinted', 'RememberAll', 'RememberZone', 'UnlessCost', 'UnlessPayer', 'Defined'],
+  *resolve(ctx, ab) {
+    const p = ab.params;
+    const g = ctx.g;
+    if (p.RememberObjects) for (const r of rememberRefs(ctx, p.RememberObjects)) if (!ctx.remembered.includes(r)) ctx.remembered.push(r);
+    if (p.ImprintCards) for (const r of rememberRefs(ctx, p.ImprintCards)) if (!ctx.imprinted.includes(r)) ctx.imprinted.push(r);
+    if (p.ForgetObjects) { const gone = new Set(rememberRefs(ctx, p.ForgetObjects)); ctx.remembered = ctx.remembered.filter((x) => !gone.has(x)); }
+    if (p.ForgetImprinted) { const gone = new Set(rememberRefs(ctx, p.ForgetImprinted)); ctx.imprinted = ctx.imprinted.filter((x) => !gone.has(x)); }
+    if (p.RememberAll) {
+      const fc = filterCtxOf(ctx);
+      const zone = (p.RememberZone ?? 'Battlefield').toLowerCase();
+      const pool = zone === 'battlefield' ? g.inZone('battlefield') : g.inZone(zone as GameObject['zone']);
+      for (const o of pool) if (matchesFilter(fc, p.RememberAll, o) && !ctx.remembered.includes(o.id)) ctx.remembered.push(o.id);
+    }
+    void chars;
+  },
+});
+
+registerEffect('StoreSVar', {
+  handledParams: ['SVar', 'Type', 'Expression'],
+  *resolve(ctx, ab) {
+    const p = ab.params;
+    if (!p.SVar || !p.Expression) throw new EngineUnsupported('StoreSVar without SVar/Expression');
+    let v: number;
+    switch (p.Type) {
+      case 'Number': v = evalNum(ctx, p.Expression); break;
+      case 'CountSVar': case 'Calculate': v = evalNum(ctx, p.Expression); break;
+      case 'Count': v = evalNum(ctx, 'Count$' + p.Expression); break;
+      default: throw new EngineUnsupported(`StoreSVar type ${p.Type}`);
+    }
+    ctx.svars[p.SVar] = String(v);
+    void evalValue;
+  },
+});

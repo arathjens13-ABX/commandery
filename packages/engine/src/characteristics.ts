@@ -1,0 +1,465 @@
+// Layered characteristic computation (CR 613; PLAN §4.1). Dependencies are not modelled (documented simplification).
+// Results are memoised per state `ver` (bumped by G.touch()).
+import type { Color, CardFace, ScriptAbility } from '@commandery/shared';
+import type { G } from './core.js';
+import type { GameObject, ContEffect, Mods } from './state.js';
+import { parseManaCost } from './mana.js';
+import { matchesFilter, filterCtxFor } from './filters.js';
+import { evalValue, conditionOk, ctxForSource, UnsupportedValue } from './values.js';
+import { getKeyword, keywordName, keywordArg } from './registry.js';
+import { splitTop } from './util.js';
+
+export interface Chars {
+  name: string;
+  manaCost: string | null;
+  cmc: number;
+  colors: Color[];
+  supertypes: string[];
+  types: string[]; // lowercased card types
+  subtypes: string[];
+  power: number | null;
+  toughness: number | null;
+  loyalty: number | null;
+  defense: number | null;
+  keywords: string[];
+  abilities: ScriptAbility[]; // SP/AB incl. keyword-granted synthetic abilities
+  triggers: ScriptAbility[];
+  statics: ScriptAbility[];
+  replacements: ScriptAbility[];
+  svars: Record<string, string>;
+  controller: string;
+  text: string;
+  /** which extra scripts came from effects (index start) -- informational */
+  abilitiesLost: boolean;
+  faceDown: boolean;
+}
+
+export const CARD_TYPES = new Set([
+  'creature', 'artifact', 'enchantment', 'land', 'planeswalker', 'instant', 'sorcery', 'battle', 'kindred', 'tribal', 'conspiracy', 'dungeon', 'plane', 'phenomenon', 'scheme', 'vanguard',
+]);
+export const COLOR_NAME: Record<string, Color> = { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G', w: 'W', u: 'U', b: 'B', r: 'R', g: 'G' };
+export const COLOR_ORDER: Color[] = ['W', 'U', 'B', 'R', 'G'];
+
+function intOrZero(s: string | undefined): number {
+  if (!s) return 0;
+  const n = parseInt(s, 10);
+  return Number.isNaN(n) ? 0 : n;
+}
+
+export function baseChars(g: G, o: GameObject): Chars {
+  const face: CardFace = g.face(o);
+  if (o.faceDown) {
+    return {
+      name: '', manaCost: null, cmc: 0, colors: [], supertypes: [], types: ['creature'], subtypes: [], power: 2, toughness: 2,
+      loyalty: null, defense: null, keywords: face.keywords.some((k) => keywordName(k) === 'Disguise') ? ['Ward:2'] : [], abilities: [], triggers: [], statics: [], replacements: [], svars: {}, controller: o.controller,
+      text: '', abilitiesLost: true, faceDown: true,
+    };
+  }
+  const pc = parseManaCost(face.manaCost);
+  return {
+    name: face.name,
+    manaCost: face.manaCost,
+    cmc: pc.cmc,
+    colors: [...face.colors],
+    supertypes: [...face.types.supertypes],
+    types: face.types.cardTypes.map((t) => t.toLowerCase()),
+    subtypes: [...face.types.subtypes],
+    power: face.power !== undefined ? intOrZero(face.power) : null,
+    toughness: face.toughness !== undefined ? intOrZero(face.toughness) : null,
+    loyalty: face.loyalty !== undefined ? intOrZero(face.loyalty) : null,
+    defense: face.defense !== undefined ? intOrZero(face.defense) : null,
+    keywords: [...face.keywords],
+    abilities: [...face.abilities],
+    triggers: [...face.triggers],
+    statics: [...face.statics],
+    replacements: [...face.replacements],
+    svars: { ...face.svars },
+    controller: o.controller,
+    text: face.oracle,
+    abilitiesLost: false,
+    faceDown: false,
+  };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+interface EffInst {
+  ts: number;
+  controller: string;
+  source?: GameObject;
+  mods: Mods;
+  /** static line (for Affected$ filter evaluation) */
+  st?: ScriptAbility;
+  svars?: Record<string, string>;
+  explicit?: ContEffect;
+  active?: boolean;
+  evaluating?: boolean;
+  cda?: boolean;
+}
+interface EffCache {
+  list: EffInst[];
+}
+
+function gatherEffects(g: G): EffInst[] {
+  const cached = g.effectCache as EffCache | null;
+  if (cached) return cached.list;
+  const list: EffInst[] = [];
+  const cache: EffCache = { list };
+  g.effectCache = cache;
+  const s = g.s;
+  for (const e of s.effects) {
+    list.push({ ts: e.ts, controller: e.controller, source: e.source ? s.objects[e.source] : undefined, mods: e.mods, explicit: e, active: true });
+  }
+  const scan = (o: GameObject) => {
+    if (o.phasedOut || o.faceDown) return;
+    // statics come from the printed face plus script lines granted by effects (addScripts kind 'S')
+    const face = g.face(o);
+    for (const st of face.statics) if (st.api === 'Continuous') list.push(instFromStatic(g, o, st, face.svars));
+    for (const e of s.effects) {
+      if (!e.mods.addScripts) continue;
+      const affects = e.objs ? e.objs.includes(o.id) : false;
+      if (!affects) continue;
+      for (const sc of e.mods.addScripts) if (sc.kind === 'S' && sc.ab.api === 'Continuous') list.push(instFromStatic(g, o, sc.ab, sc.svars));
+    }
+  };
+  for (const id of s.battlefield) {
+    const o = s.objects[id];
+    if (o) scan(o);
+  }
+  for (const p of s.seatOrder) for (const id of s.lists[p].command) {
+    const o = s.objects[id];
+    if (o) scan(o);
+  }
+  return list;
+}
+
+function instFromStatic(g: G, o: GameObject, st: ScriptAbility, svars: Record<string, string>): EffInst {
+  const p = st.params;
+  const mods: Mods = {};
+  const ctxFor = () => ctxForSource(g, o, svars);
+  const num = (k: string): number | undefined => {
+    const v = p[k];
+    if (v === undefined) return undefined;
+    const n = evalValue(ctxFor(), v);
+    return typeof n === 'number' ? n : parseInt(String(n), 10) || 0;
+  };
+  // Evaluate lazily where values may depend on the board: store expressions and evaluate at apply time (see applyInst).
+  if (p.AddPower !== undefined) mods.addPowerExpr = p.AddPower;
+  if (p.AddToughness !== undefined) mods.addToughnessExpr = p.AddToughness;
+  void num;
+  if (p.SetPower !== undefined) (mods as Mods & { setPowerExpr?: string }).setPowerExpr = p.SetPower;
+  if (p.SetToughness !== undefined) (mods as Mods & { setToughnessExpr?: string }).setToughnessExpr = p.SetToughness;
+  if (p.AddKeyword) mods.addKeywords = p.AddKeyword.split(/\s*&\s*/).map((s) => s.trim()).filter(Boolean);
+  if (p.RemoveKeyword) mods.removeKeywords = p.RemoveKeyword.split(/\s*&\s*/).map((s) => s.trim());
+  if (p.RemoveAllAbilities === 'True') mods.removeAllAbilities = true;
+  if (p.AddType) {
+    const items = p.AddType.split(/\s*&\s*/).map((s) => s.trim());
+    mods.addTypes = items.filter((t) => CARD_TYPES.has(t.toLowerCase())).map((t) => t.toLowerCase());
+    mods.addSubtypes = items.filter((t) => !CARD_TYPES.has(t.toLowerCase()) && t !== 'ChosenType');
+    if (items.includes('ChosenType') && o.chosen.type) mods.addSubtypes.push(o.chosen.type);
+  }
+  if (p.RemoveType) {
+    const items = p.RemoveType.split(/\s*&\s*/).map((s) => s.trim());
+    mods.removeTypes = items.filter((t) => CARD_TYPES.has(t.toLowerCase())).map((t) => t.toLowerCase());
+    mods.removeSubtypes = items.filter((t) => !CARD_TYPES.has(t.toLowerCase()));
+  }
+  if (p.RemoveCreatureTypes === 'True') mods.removeCreatureTypes = true;
+  if (p.SetColor) mods.setColors = parseColors(p.SetColor, o);
+  if (p.AddColor) mods.addColors = parseColors(p.AddColor, o);
+  if (p.CantAttack) mods.cantAttack = true;
+  return { ts: o.ts, controller: o.controller, source: o, mods, st, svars, cda: p.CharacteristicDefining === 'True' };
+}
+
+function parseColors(s: string, o: GameObject): Color[] {
+  const out: Color[] = [];
+  for (const part of s.split(/\s*[&,]\s*/)) {
+    const t = part.trim().toLowerCase();
+    if (t === 'chosencolor' && o.chosen.color) out.push(o.chosen.color);
+    else if (t === 'all') out.push(...COLOR_ORDER);
+    else if (COLOR_NAME[t]) out.push(COLOR_NAME[t]);
+  }
+  return out;
+}
+
+/** Does effect instance `e` apply to `o` given its (partial) characteristics? */
+function affects(g: G, e: EffInst, o: GameObject): boolean {
+  if (e.explicit) {
+    const ex = e.explicit;
+    if (ex.objs) return ex.objs.includes(o.id);
+    if (ex.filter) {
+      const src = e.source;
+      const fc = filterCtxFor(g, ex.controller, src);
+      return matchesFilter(fc, ex.filter, o);
+    }
+    return false;
+  }
+  const st = e.st!;
+  const src = e.source!;
+  // activation conditions (once per gather, memoised)
+  if (e.active === undefined) {
+    if (e.evaluating) return false;
+    e.evaluating = true;
+    try {
+      e.active = conditionOk(ctxForSource(g, src, e.svars!), st.params);
+    } finally {
+      e.evaluating = false;
+    }
+  }
+  if (!e.active) return false;
+  const p = st.params;
+  const fc = filterCtxFor(g, src.controller, src);
+  if (p.AffectedDefined) {
+    const d = p.AffectedDefined;
+    let ok = false;
+    if (d === 'Self') ok = o.id === src.id;
+    else if (d === 'Equipped' || d === 'Enchanted') ok = src.attachedTo === o.id;
+    else if (d === 'Remembered') ok = src.remembered.includes(o.id);
+    else if (d === 'ChosenCard') ok = src.chosen.card === o.id;
+    else if (d === 'You' || d === 'Player') return false;
+    else ok = o.id === src.id;
+    if (!ok) return false;
+    if (p.Affected && p.Affected !== 'Card.Self') return matchesFilter(fc, p.Affected, o);
+    return true;
+  }
+  const spec = p.Affected ?? 'Card.Self';
+  // statics on the battlefield normally only affect the battlefield, unless AffectedZone says otherwise
+  const zone = p.AffectedZone ?? 'Battlefield';
+  if (zone !== 'All' && !zone.split(',').map((z) => z.trim().toLowerCase()).includes(o.zone)) return false;
+  return matchesFilter(fc, spec, o);
+}
+
+function applyInstLayerPart(g: G, e: EffInst, o: GameObject, c: Chars, layer: string): void {
+  const m = e.mods as Mods & { setPowerExpr?: string; setToughnessExpr?: string };
+  const ev = (expr: string): number => {
+    const src = e.source ?? o;
+    try {
+      const v = evalValue(ctxForSource(g, src, e.svars ?? src ? (e.svars ?? g.face(src).svars) : {}), expr);
+      return typeof v === 'number' ? v : parseInt(String(v), 10) || 0;
+    } catch (err) {
+      if (err instanceof UnsupportedValue) return 0; // characteristics never throw: unknown expressions read 0 outside resolution (REGISTRY rule 7)
+      throw err;
+    }
+  };
+  switch (layer) {
+    case 'copy':
+      if (m.copyFace) {
+        const f = m.copyFace;
+        const pc = parseManaCost(f.manaCost);
+        c.name = f.name; c.manaCost = f.manaCost; c.cmc = pc.cmc; c.colors = [...f.colors];
+        c.supertypes = [...f.types.supertypes]; c.types = f.types.cardTypes.map((t) => t.toLowerCase()); c.subtypes = [...f.types.subtypes];
+        c.power = f.power !== undefined ? intOrZero(f.power) : null; c.toughness = f.toughness !== undefined ? intOrZero(f.toughness) : null;
+        c.keywords = [...f.keywords]; c.abilities = [...f.abilities]; c.triggers = [...f.triggers]; c.statics = [...f.statics];
+        c.replacements = [...f.replacements]; c.svars = { ...f.svars }; c.text = f.oracle;
+      }
+      break;
+    case 'type':
+      if (m.removeCreatureTypes) c.subtypes = c.subtypes.filter((t) => !isCreatureSubtype(t, c));
+      if (m.removeTypes) c.types = c.types.filter((t) => !m.removeTypes!.includes(t));
+      if (m.removeSubtypes) c.subtypes = c.subtypes.filter((t) => !m.removeSubtypes!.includes(t));
+      if (m.addTypes) for (const t of m.addTypes) if (!c.types.includes(t)) c.types.push(t);
+      if (m.addSubtypes) for (const t of m.addSubtypes) if (!c.subtypes.includes(t)) c.subtypes.push(t);
+      break;
+    case 'color':
+      if (m.setColors) c.colors = [...m.setColors];
+      if (m.addColors) for (const col of m.addColors) if (!c.colors.includes(col)) c.colors.push(col);
+      break;
+    case 'ability':
+      if (m.removeAllAbilities) {
+        c.keywords = []; c.abilities = []; c.triggers = []; c.statics = []; c.replacements = []; c.abilitiesLost = true; c.text = '';
+      }
+      if (m.removeKeywords) {
+        c.keywords = c.keywords.filter((k) => !m.removeKeywords!.some((r) => r === 'All' || r.toLowerCase() === k.toLowerCase() || r.toLowerCase() === keywordName(k).toLowerCase()));
+      }
+      if (m.addKeywords) for (const k of m.addKeywords) if (!c.keywords.some((x) => x.toLowerCase() === k.toLowerCase())) c.keywords.push(k);
+      if (m.addScripts) {
+        for (const sc of m.addScripts) {
+          if (sc.kind === 'SP' || sc.kind === 'AB') c.abilities.push(sc.ab);
+          else if (sc.kind === 'T') c.triggers.push(sc.ab);
+          else if (sc.kind === 'S') c.statics.push(sc.ab);
+          else if (sc.kind === 'R') c.replacements.push(sc.ab);
+          Object.assign(c.svars, sc.svars);
+        }
+      }
+      if (e.st) {
+        // AddTrigger$/AddAbility$/AddStaticAbility$ from static lines: names of SVars holding the script
+        const p = e.st.params;
+        const gain = (key: string, kind: 'T' | 'AB' | 'S' | 'R') => {
+          if (!p[key]) return;
+          for (const nm of p[key].split(/\s*&\s*/)) {
+            const line = e.svars?.[nm.trim()] ?? (e.source ? g.face(e.source).svars[nm.trim()] : undefined);
+            if (!line) continue;
+            const ab = parseInlineScript(line, kind);
+            if (ab) {
+              if (kind === 'T') c.triggers.push(ab);
+              else if (kind === 'S') c.statics.push(ab);
+              else if (kind === 'R') c.replacements.push(ab);
+              else c.abilities.push(ab);
+              if (e.svars) for (const [k, v] of Object.entries(e.svars)) if (!(k in c.svars)) c.svars[k] = v;
+              else if (e.source) Object.assign(c.svars, {});
+            }
+          }
+        };
+        if (p.AddSVar) for (const nm of p.AddSVar.split(/\s*&\s*/)) {
+          const v = e.svars?.[nm.trim()] ?? (e.source ? g.face(e.source).svars[nm.trim()] : undefined);
+          if (v !== undefined && !(nm.trim() in c.svars)) c.svars[nm.trim()] = v;
+        }
+        gain('AddTrigger', 'T'); gain('AddAbility', 'AB'); gain('AddStaticAbility', 'S'); gain('AddReplacementEffects', 'R');
+        if (p.AddHiddenKeyword) for (const k of p.AddHiddenKeyword.split(/\s*&\s*/)) if (!c.keywords.includes(k)) c.keywords.push(k);
+      }
+      break;
+    case 'cda':
+      if (e.cda) {
+        if (m.setPowerExpr !== undefined) c.power = ev(m.setPowerExpr);
+        if (m.setToughnessExpr !== undefined) c.toughness = ev(m.setToughnessExpr);
+      }
+      break;
+    case 'setpt':
+      if (!e.cda) {
+        if (m.setPowerExpr !== undefined) c.power = ev(m.setPowerExpr);
+        if (m.setToughnessExpr !== undefined) c.toughness = ev(m.setToughnessExpr);
+      }
+      if (m.setPower !== undefined) c.power = m.setPower;
+      if (m.setToughness !== undefined) c.toughness = m.setToughness;
+      break;
+    case 'modpt':
+      if (m.addPower !== undefined && c.power !== null) c.power += m.addPower;
+      if (m.addToughness !== undefined && c.toughness !== null) c.toughness += m.addToughness;
+      if (m.addPowerExpr !== undefined && c.power !== null) c.power += ev(m.addPowerExpr);
+      if (m.addToughnessExpr !== undefined && c.toughness !== null) c.toughness += ev(m.addToughnessExpr);
+      break;
+    case 'switch':
+      if (m.switchPT && c.power !== null && c.toughness !== null) [c.power, c.toughness] = [c.toughness, c.power];
+      break;
+  }
+}
+
+/** Parse "Mode$ X | k$ v" / "DB$ ..." inline script text into a ScriptAbility. */
+export function parseInlineScript(line: string, kind: 'T' | 'AB' | 'S' | 'R' | 'DB' | 'SP'): ScriptAbility | null {
+  const parts = splitTop(line, ' | ').map((x) => x.trim());
+  const params: Record<string, string> = {};
+  let api = '';
+  let k: ScriptAbility['kind'] = kind;
+  for (const part of parts) {
+    const i = part.indexOf('$');
+    if (i < 0) continue;
+    const key = part.slice(0, i).trim();
+    const val = part.slice(i + 1).trim();
+    if (key === 'AB' || key === 'SP' || key === 'DB') {
+      k = key as ScriptAbility['kind'];
+      api = val;
+    } else if (key === 'Mode' && (kind === 'T' || kind === 'S')) api = val;
+    else if (key === 'Event' && kind === 'R') api = val;
+    else params[key] = val;
+  }
+  if (!api) return null;
+  return { kind: k, api, params, raw: line };
+}
+
+const CREATURE_TYPE_EXCLUDE = new Set(['Aura', 'Equipment', 'Saga', 'Vehicle', 'Treasure', 'Food', 'Clue', 'Blood', 'Forest', 'Island', 'Swamp', 'Mountain', 'Plains', 'Fortification', 'Siege', 'Curse', 'Shrine', 'Class', 'Case', 'Room', 'Contraption', 'Gate', 'Lair', 'Desert', 'Cave', 'Aura']);
+function isCreatureSubtype(t: string, _c: Chars): boolean {
+  return !CREATURE_TYPE_EXCLUDE.has(t);
+}
+
+const LAYERS = ['copy', 'type', 'color', 'ability', 'cda', 'setpt', 'modpt', 'switch'] as const;
+
+export function chars(g: G, o: GameObject): Chars {
+  const partial = g.computing.get(o.id);
+  if (partial) return partial;
+  if (g.cacheVer !== g.s.ver) {
+    g.charCache.clear();
+    g.effectCache = null;
+    g.cacheVer = g.s.ver;
+  }
+  const hit = g.charCache.get(o.id);
+  if (hit) return hit;
+  if (g.computing.size > 0) { const nested = g.nestedChars.get(o.id); if (nested) return nested; }
+  const c = baseChars(g, o);
+  g.computing.set(o.id, c);
+  try {
+    const effs = gatherEffects(g).slice().sort((a, b) => a.ts - b.ts);
+    // Which effects apply: determined per layer against partially computed characteristics (rule 613.6-ish)
+    for (const layer of LAYERS) {
+      for (const e of effs) {
+        if (!layerRelevant(e, layer)) continue;
+        if (affects(g, e, o)) applyInstLayerPart(g, e, o, c, layer);
+      }
+      if (layer === 'ability') { synthesizeKeywordScripts(g, o, c); addIntrinsicLandAbilities(c); }
+      if (layer === 'modpt') {
+        // counters (7c): +1/+1 and -1/-1, plus custom power/toughness counters
+        const plus = o.counters['P1P1'] ?? 0;
+        const minus = o.counters['M1M1'] ?? 0;
+        if (c.power !== null) c.power += plus - minus;
+        if (c.toughness !== null) c.toughness += plus - minus;
+      }
+    }
+    if (c.types.includes('planeswalker') && o.zone === 'battlefield') c.loyalty = o.counters['LOYALTY'] ?? 0;
+    if (c.types.includes('battle') && o.zone === 'battlefield') c.defense = o.counters['DEFENSE'] ?? 0;
+  } finally {
+    g.computing.delete(o.id);
+  }
+  if (g.computing.size === 0) {
+    g.nestedChars.clear();
+    if (g.cacheVer === g.s.ver) g.charCache.set(o.id, c);
+  } else g.nestedChars.set(o.id, c);
+  return c;
+}
+
+function layerRelevant(e: EffInst, layer: string): boolean {
+  const m = e.mods as Mods & { setPowerExpr?: string; setToughnessExpr?: string };
+  switch (layer) {
+    case 'copy': return !!m.copyFace;
+    case 'type': return !!(m.addTypes || m.removeTypes || m.addSubtypes || m.removeSubtypes || m.removeCreatureTypes);
+    case 'color': return !!(m.setColors || m.addColors);
+    case 'ability': return !!(m.addKeywords || m.removeKeywords || m.removeAllAbilities || m.addScripts || e.st?.params.AddTrigger || e.st?.params.AddAbility || e.st?.params.AddStaticAbility || e.st?.params.AddReplacementEffects || e.st?.params.AddHiddenKeyword || e.st?.params.AddSVar);
+    case 'cda': return !!e.cda && (m.setPowerExpr !== undefined || m.setToughnessExpr !== undefined);
+    case 'setpt': return !e.cda && (m.setPower !== undefined || m.setToughness !== undefined || m.setPowerExpr !== undefined || m.setToughnessExpr !== undefined);
+    case 'modpt': return m.addPower !== undefined || m.addToughness !== undefined || m.addPowerExpr !== undefined || m.addToughnessExpr !== undefined;
+    case 'switch': return !!m.switchPT;
+  }
+  return false;
+}
+
+const BASIC_LAND_MANA: Record<string, string> = { Plains: 'W', Island: 'U', Swamp: 'B', Mountain: 'R', Forest: 'G' };
+/** CR 305.6: a land with a basic land type has the intrinsic "{T}: Add {X}" ability (unless an effect already gave it). */
+function addIntrinsicLandAbilities(c: Chars): void {
+  if (!c.types.includes('land')) return;
+  for (const st of c.subtypes) {
+    const col = BASIC_LAND_MANA[st];
+    if (!col) continue;
+    if (c.abilities.some((a) => a.params.Intrinsic === col)) continue;
+    const ab = parseInlineScript(`AB$ Mana | Cost$ T | Produced$ ${col} | Intrinsic$ ${col} | SpellDescription$ Add {${col}}.`, 'AB');
+    if (ab) c.abilities.push(ab);
+  }
+}
+
+/** Keywords may grant synthetic activated abilities / triggers / statics (Equip, Cycling, Prowess...). */
+function synthesizeKeywordScripts(g: G, o: GameObject, c: Chars): void {
+  if (c.faceDown && c.keywords.length === 0) return;
+  for (const k of c.keywords) {
+    const impl = getKeyword(keywordName(k));
+    if (!impl) continue;
+    const arg = keywordArg(k);
+    if (impl.abilities) for (const a of impl.abilities(g, o, arg, c)) c.abilities.push(a);
+    if (impl.triggers) for (const t of impl.triggers(g, o, arg)) { c.triggers.push(t.trigger); Object.assign(c.svars, t.svars); }
+    if (impl.statics) for (const t of impl.statics(g, o, arg)) { c.statics.push(t.st); Object.assign(c.svars, t.svars); }
+    if (impl.replacements) for (const t of impl.replacements(g, o, arg)) { c.replacements.push(t.repl); Object.assign(c.svars, t.svars); }
+  }
+}
+
+// ------------------------------------------------------------------------------------- convenience predicates
+export function hasKeyword(c: Chars, name: string): boolean {
+  const n = name.toLowerCase();
+  return c.keywords.some((k) => keywordName(k).toLowerCase() === n || k.toLowerCase() === n);
+}
+export function keywordArgs(c: Chars, name: string): string[] {
+  const n = name.toLowerCase();
+  return c.keywords.filter((k) => keywordName(k).toLowerCase() === n).map((k) => keywordArg(k));
+}
+export const isCreature = (c: Chars) => c.types.includes('creature');
+export const isLand = (c: Chars) => c.types.includes('land');
+export const isPermanentType = (c: Chars) => c.types.some((t) => ['creature', 'artifact', 'enchantment', 'land', 'planeswalker', 'battle'].includes(t));
+export const isLegendary = (c: Chars) => c.supertypes.some((t) => t === 'Legendary');
+
+export function cardChars(g: G, id: string): Chars | undefined {
+  const o = g.s.objects[id];
+  return o ? chars(g, o) : undefined;
+}

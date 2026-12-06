@@ -1,0 +1,39 @@
+import { create } from 'zustand';
+import { DEFAULT_STOPS, type StopSettings } from '@commandery/shared';
+import { loadJSON, saveJSON } from './storage';
+
+export interface SettingsState {
+  textOnly: boolean; // default OFF: images enabled
+  imageSize: 'small' | 'normal';
+  sound: boolean; // v1: always off
+  stops: StopSettings;
+  /** Submit a single-target choice as soon as the target is clicked. */
+  autoConfirm: boolean;
+  /** Pause between views while opponents act (0 = off, 500, 1000 ms). Client-side only. */
+  pacingMs: 0 | 500 | 1000;
+  set(patch: Partial<Omit<SettingsState, 'set'>>): void;
+}
+
+const KEY = 'commandery.settings.v1';
+type Saved = Partial<Omit<SettingsState, 'set'>>;
+
+function persist(s: SettingsState) {
+  const { set: _set, ...rest } = s;
+  saveJSON(KEY, rest);
+}
+
+export const useSettings = create<SettingsState>((set, get) => {
+  const saved = loadJSON<Saved>(KEY, {});
+  return {
+    textOnly: saved.textOnly ?? false,
+    imageSize: saved.imageSize ?? 'normal',
+    sound: false,
+    autoConfirm: saved.autoConfirm ?? true,
+    pacingMs: saved.pacingMs === 500 || saved.pacingMs === 1000 ? saved.pacingMs : 0,
+    stops: saved.stops ?? { myTurn: [...DEFAULT_STOPS.myTurn], opponentsTurn: [...DEFAULT_STOPS.opponentsTurn] },
+    set(patch) {
+      set(patch);
+      persist(get());
+    },
+  };
+});

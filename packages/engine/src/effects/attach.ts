@@ -1,0 +1,45 @@
+import { registerEffect } from '../registry.js';
+import { attachTo } from '../ops.js';
+import { resolveDefined } from '../defined.js';
+import { auraLegal } from '../sba.js';
+import { chars } from '../characteristics.js';
+import { EngineUnsupported } from '../resolve.js';
+import type { GameObject } from '../state.js';
+
+// Forge semantics: `Object$` is the attachment (default Self), `Defined$` is the host it goes onto; with neither
+// `Defined$` nor `Object$`, the targeted object is the host ("Self | Targeted | Equipment" = attach the targeted
+// Equipment to Self; " | | Creature.YouCtrl" = attach Self to the targeted creature).
+registerEffect('Attach', {
+  handledParams: ['Defined', 'ValidTgts', 'Object', 'AILogic', 'Equip'],
+  *resolve(ctx, ab) {
+    const g = ctx.g;
+    const p = ab.params;
+    const targeted = ctx.targets.map((t) => (t.kind === 'object' ? g.obj(t.id) : undefined)).filter((o): o is GameObject => !!o);
+    let attachments: GameObject[];
+    let hosts: GameObject[];
+    if (p.Object !== undefined) {
+      attachments = resolveDefined(ctx, p.Object).objects;
+      if (p.Defined !== undefined) hosts = resolveDefined(ctx, p.Defined).objects;
+      else hosts = targeted;
+    } else if (p.Defined !== undefined) {
+      // "Defined$ X" alone: Self is attached to X
+      attachments = resolveDefined(ctx, 'Self').objects;
+      const d = resolveDefined(ctx, p.Defined);
+      if (d.objects.length === 0 && d.players.length > 0) throw new EngineUnsupported('Attach to a player');
+      hosts = d.objects;
+    } else {
+      attachments = resolveDefined(ctx, 'Self').objects;
+      hosts = targeted;
+    }
+    const target = hosts[0] ? g.obj(hosts[0].id) : undefined;
+    for (const att of attachments) {
+      const a = g.obj(att.id);
+      if (!a || !target || a.zone !== 'battlefield' || target.zone !== 'battlefield' || a.id === target.id) continue;
+      const ac = chars(g, a);
+      if (ac.subtypes.includes('Aura') && !auraLegal(g, a, target)) continue;
+      if (ac.subtypes.includes('Equipment') && !chars(g, target).types.includes('creature')) continue;
+      attachTo(g, a, target);
+      g.log(`${g.r(a)} becomes attached to ${g.r(target)}.`);
+    }
+  },
+});

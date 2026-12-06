@@ -1,0 +1,201 @@
+// Running an ability chain: conditions, optional / unless-cost, effect handler dispatch, SubAbility links, manual fallback.
+import type { ScriptAbility, PlayerId } from '@commandery/shared';
+import { restoreSnapshot, type G } from './core.js';
+import type { StackItem, GameObject, GameEvent } from './state.js';
+import type { Ctx } from './registry.js';
+import type { Gen } from './util.js';
+import { getEffect } from './registry.js';
+import { subAbility } from './abilities.js';
+import { conditionOk, evalNum, UnsupportedValue } from './values.js';
+import { resolveDefined, UnsupportedDefined } from './defined.js';
+import { parseCosts, payParts, canPayParts } from './costs.js';
+import { payManaCostFor, canAffordSlots } from './cast.js';
+import { resolveX } from './mana.js';
+import { cleanText } from './sanitize.js';
+
+export function ctxFromItem(g: G, item: StackItem): Ctx {
+  const src = g.obj(item.sourceId);
+  const lki = g.s.lki[item.sourceId];
+  return {
+    g, controller: item.controller, source: src, sourceLki: item.sourceLki ?? lki, sourceName: item.sourceName, svars: item.svars,
+    targets: item.targets[''] ?? [], allTargets: structuredClone(item.targets), x: item.x, item, event: item.event, trigger: item.trigger,
+    remembered: [...(item.remembered ?? [])], imprinted: [], abKey: '', scratch: { ...(item.scratch ?? {}) }, depth: 0, modes: item.modes, strict: true,
+  };
+}
+
+/** Context for evaluating targets/choices before the item exists (casting, trigger put on stack). */
+export function ctxFor(g: G, opts: { controller: PlayerId; source?: GameObject; sourceName?: string; svars: Record<string, string>; x?: number; event?: GameEvent; trigger?: ScriptAbility; remembered?: string[]; item?: StackItem }): Ctx {
+  const lki = opts.source ? undefined : undefined;
+  return {
+    g, controller: opts.controller, source: opts.source, sourceLki: lki, sourceName: opts.sourceName ?? (opts.source ? g.nameOf(opts.source) : ''),
+    svars: opts.svars, targets: [], allTargets: {}, x: opts.x ?? 0, event: opts.event, trigger: opts.trigger, remembered: opts.remembered ? [...opts.remembered] : [],
+    imprinted: [], abKey: '', scratch: {}, depth: 0, item: opts.item,
+  };
+}
+
+export function describe(ctx: Ctx, ab: ScriptAbility): string {
+  const d = ab.params.StackDescription && ab.params.StackDescription !== 'SpellDescription' && ab.params.StackDescription !== 'None'
+    ? ab.params.StackDescription : ab.params.SpellDescription ?? ab.params.TriggerDescription ?? '';
+  return cleanText(d, { name: ctx.sourceName, base: ab.params.SpellDescription });
+}
+
+/** Resolve a whole ability chain starting at `ab`. */
+export function* runChain(ctx: Ctx, ab: ScriptAbility, key = '', inherited?: import('@commandery/shared').TargetRef[]): Gen<void> {
+  let cur: ScriptAbility | undefined = ab;
+  let curKey = key;
+  let inh = inherited ?? ctx.targets;
+  for (let guard = 0; cur && guard < 40; guard++) {
+    ctx.abKey = curKey;
+    const own = ctx.allTargets[curKey];
+    ctx.parentTargets = inh;
+    ctx.targets = cur.params.ValidTgts !== undefined ? own ?? [] : inh;
+    yield* runOne(ctx, cur);
+    inh = ctx.targets;
+    const sub = subAbility(ctx.svars, cur);
+    if (!sub) break;
+    cur = sub.ab;
+    curKey = sub.name;
+  }
+}
+
+function* runOne(ctx: Ctx, ab: ScriptAbility): Gen<void> {
+  try {
+    yield* runOneInner(ctx, ab);
+  } catch (e) {
+    // anything the interpreter cannot evaluate (conditions, optional/unless checks) falls back to the manual table tools
+    if (e instanceof UnsupportedValue || e instanceof UnsupportedDefined || e instanceof EngineUnsupported) yield* manualFallback(ctx, ab, e.message);
+    else {
+      ctx.g.log(`Engine error while resolving ${ctx.sourceName} (${ab.api}): ${(e as Error).message}`, { kind: 'system' });
+      yield* manualFallback(ctx, ab, `Engine error: ${(e as Error).message}`);
+    }
+  }
+}
+
+function* runOneInner(ctx: Ctx, ab: ScriptAbility): Gen<void> {
+  const g = ctx.g;
+  const p = ab.params;
+  // ability-level condition (Condition* params)
+  if (hasConditionParams(p) && !conditionOk(ctx, p, 'Condition')) return;
+  if (p.ConditionDefined || p.ConditionPresent) { /* handled in conditionOk */ }
+  const h = getEffect(ab.api);
+  if (!h) {
+    yield* manualFallback(ctx, ab, `Unsupported effect ${ab.api}`);
+    return;
+  }
+  // Optional ("you may")
+  if (p.OptionalDecider || p.Optional === 'True') {
+    const deciders = p.OptionalDecider ? resolveDefinedPlayers(ctx, p.OptionalDecider) : [ctx.controller];
+    for (const d of deciders) {
+      const prompt = describe(ctx, ab) || `${ctx.sourceName}: do you want to do this?`;
+      const resp = yield { kind: 'chooseOption', purpose: 'optional', player: d, sourceId: ctx.source?.id, prompt, options: [{ id: 'yes', label: 'Yes' }, { id: 'no', label: 'No' }], min: 1, max: 1, cancellable: false };
+      if (!(resp.kind === 'options' && resp.ids[0] === 'yes')) return;
+    }
+  }
+  // "AB$ ... | Cost$ ..." inside a triggered / delayed / sub-ability chain: "you may pay [cost]. If you do, ..." (the root of an
+  // activated ability has already had its cost paid at activation time, and spells pay at cast time).
+  if (ab.kind === 'AB' && p.Cost && p.Cost !== '0' && ctx.item && ctx.item.kind === 'triggered') {
+    const paid = yield* offerUnlessCost(ctx, ctx.controller, p.Cost, true);
+    if (!paid) return;
+  }
+  // UnlessCost
+  if (p.UnlessCost) {
+    const payers = resolveDefinedPlayers(ctx, p.UnlessPayer ?? 'You');
+    if (p.UnlessSwitched === 'True') {
+      // "If [payer] pays [cost], [effect]": the effect only happens when the cost is paid (each payer in turn order)
+      for (const payer of payers) {
+        const paid = yield* offerUnlessCost(ctx, payer, p.UnlessCost, true);
+        if (!paid) return;
+      }
+    } else {
+      for (const payer of payers) {
+        const paid = yield* offerUnlessCost(ctx, payer, p.UnlessCost);
+        if (paid) return; // "unless" paid: effect doesn't happen
+      }
+    }
+  }
+  try {
+    yield* h.resolve(ctx, ab);
+  } catch (e) {
+    if (e instanceof UnsupportedValue || e instanceof UnsupportedDefined || e instanceof EngineUnsupported) {
+      yield* manualFallback(ctx, ab, e.message);
+    } else {
+      g.log(`Engine error while resolving ${ctx.sourceName} (${ab.api}): ${(e as Error).message}`, { kind: 'system' });
+      yield* manualFallback(ctx, ab, `Engine error: ${(e as Error).message}`);
+    }
+  }
+}
+
+export class EngineUnsupported extends Error {}
+
+function hasConditionParams(p: Record<string, string>): boolean {
+  for (const k in p) if (k.startsWith('Condition') && k !== 'ConditionDescription') return true;
+  return false;
+}
+
+export function resolveDefinedPlayers(ctx: Ctx, def: string): PlayerId[] {
+  const r = resolveDefined(ctx, def);
+  const out = [...r.players];
+  return [...new Set(out)].filter((x) => ctx.g.s.players.some((pl) => pl.id === x && pl.status === 'playing'));
+}
+
+/** "...unless [player] pays X": returns true if the payer paid. */
+export function* offerUnlessCost(ctx: Ctx, payer: PlayerId, costStr: string, willing = false): Gen<boolean> {
+  const g = ctx.g;
+  let cs = costStr;
+  if (/^[A-Za-z]\w*$/.test(cs) && ctx.svars[cs] !== undefined) cs = ctx.svars[cs];
+  if (/^\d+$/.test(cs.trim()) || /^[WUBRGCX\d\s/]+$/.test(cs.trim())) {
+    // mana cost "1" or "2 G"
+  }
+  const pc = parseCosts(cs);
+  if (pc.unsupported.length) throw new EngineUnsupported(`unless cost ${cs}`);
+  const canPayAny = canPayParts(g, payer, ctx.source, pc, 0, ctx);
+  if (!canPayAny) return false;
+  // never offer a payment the player can't make (mana included): decline for them and say so
+  const slots = resolveX(pc.slots, ctx.x ?? 0);
+  if (slots.length && !canAffordSlots(g, payer, slots)) {
+    g.log(`${g.pn(payer)} can't pay ${cs.replace(/ /g, '')} for ${ctx.sourceName}.`, { kind: 'game', player: payer });
+    return false;
+  }
+  const resp = yield {
+    kind: 'chooseOption', purpose: 'optional', player: payer, sourceId: ctx.source?.id,
+    prompt: `${ctx.sourceName}: ${willing ? 'you may pay' : 'pay'} ${cs.replace(/ /g, '')}?`, options: [{ id: 'yes', label: 'Pay' }, { id: 'no', label: "Don't pay" }], min: 1, max: 1, cancellable: false,
+  };
+  if (!(resp.kind === 'options' && resp.ids[0] === 'yes')) return false;
+  const snap = structuredClone(g.s);
+  const ok = yield* payManaCostFor(g, payer, pc, ctx.source, ctx, true);
+  if (!ok) { restoreSnapshot(g, snap); return false; }
+  const scratch: Record<string, unknown> = {};
+  const ok2 = yield* payParts(g, payer, ctx.source, pc, 0, ctx, scratch, true);
+  if (!ok2) { restoreSnapshot(g, snap); return false; }
+  for (const [k, v] of Object.entries(scratch)) ctx.scratch[k] = v;
+  return true;
+}
+
+/** Cannot automate: hand the controller a manualResolve decision. */
+export function* manualFallback(ctx: Ctx, ab: ScriptAbility, why: string): Gen<void> {
+  const g = ctx.g;
+  const text = describe(ctx, ab) || `Resolve ${ctx.sourceName} (${ab.api}) manually`;
+  // plain English for the log (the technical reason stays out of it, see g.manualReasons for coverage / debugging)
+  g.manualReasons.push({ source: ctx.sourceName, api: ab.api, why });
+  if (g.manualReasons.length > 400) g.manualReasons.shift();
+  const isBot = !!g.cfg.seats.find((x) => x.id === ctx.controller)?.bot;
+  const what = text ? `${text.replace(/[.\s]+$/, '')}.` : '';
+  g.log(isBot
+    ? `${ctx.sourceName}: ${what} (not automated; skipped for ${g.pn(ctx.controller)}).`.replace(/\s+/g, ' ')
+    : `${ctx.sourceName}: ${what} (not automated; ${g.pn(ctx.controller)} resolves it by hand).`.replace(/\s+/g, ' '), { kind: 'system' });
+  g.manualAffected = collectAffected(ctx);
+  yield { kind: 'manualResolve', player: ctx.controller, prompt: `Resolve manually: ${ctx.sourceName}`, sourceId: ctx.source?.id, text: `${ctx.sourceName}: ${text}` };
+  g.manualAffected = null;
+}
+
+export function collectAffected(ctx: Ctx): { objects: string[]; players: string[] } {
+  const objects = new Set<string>();
+  const players = new Set<string>();
+  for (const ts of Object.values(ctx.allTargets)) for (const t of ts) (t.kind === 'object' ? objects : players).add(t.id);
+  for (const t of ctx.targets) (t.kind === 'object' ? objects : players).add(t.id);
+  if (ctx.source) objects.add(ctx.source.id);
+  for (const r of ctx.remembered) (r.startsWith('p:') ? players.add(r.slice(2)) : objects.add(r));
+  return { objects: [...objects], players: [...players] };
+}
+
+void evalNum;

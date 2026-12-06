@@ -1,0 +1,124 @@
+// Additional Count$ / <Defined>$ / PlayerCount* values (WS-C1).
+import { registerValue } from './registry.js';
+import type { Ctx } from './registry.js';
+import type { GameObject } from './state.js';
+import type { PlayerId } from '@commandery/shared';
+import { matchesFilter } from './filters.js';
+import { filterCtxOf } from './filters.js';
+import { resolveDefined, objOrLki, UnsupportedDefined } from './defined.js';
+import { chars } from './characteristics.js';
+import { evalNum, evalValue, counterKey, UnsupportedValue } from './values.js';
+
+function numColors(ctx: Ctx, o: GameObject): number {
+  const lki = ctx.g.s.lki[o.id];
+  return (lki ? lki.chars : chars(ctx.g, o)).colors.length;
+}
+function charsFor(ctx: Ctx, o: GameObject) {
+  const lki = ctx.g.s.lki[o.id];
+  return lki ? lki.chars : chars(ctx.g, o);
+}
+
+/** <Defined>$<Property>: sums a property over the objects/players the Defined string refers to. */
+function definedNs(ns: string, def: string): void {
+  registerValue(`${ns}$*`, (ctx, arg, full) => {
+    const rest = full.slice(full.indexOf('$') + 1);
+    const sp = rest.indexOf(' ');
+    const key = sp < 0 ? rest : rest.slice(0, sp);
+    const farg = sp < 0 ? '' : rest.slice(sp + 1).trim();
+    let r;
+    try { r = resolveDefined(ctx, def); } catch (e) { if (e instanceof UnsupportedDefined) throw new UnsupportedValue(full); throw e; }
+    const objs = r.objects.map((o) => objOrLki(ctx, o.id) ?? o);
+    const sum = (f: (o: GameObject) => number) => objs.reduce((a, o) => a + f(o), 0);
+    const psum = (f: (p: PlayerId) => number) => r.players.reduce((a, p) => a + f(p), 0);
+    const g = ctx.g;
+    void arg;
+    switch (key) {
+      case 'CardPower': return sum((o) => charsFor(ctx, o).power ?? 0);
+      case 'CardToughness': return sum((o) => charsFor(ctx, o).toughness ?? 0);
+      case 'CardManaCost': case 'CardManaCostLKI': return sum((o) => charsFor(ctx, o).cmc);
+      case 'CardNumColors': return sum((o) => numColors(ctx, o));
+      case 'CastTotalManaSpent': return sum((o) => o.cast?.manaSpent ?? 0);
+      case 'Amount': return objs.length + r.players.length;
+      case 'LifeTotal': return psum((p) => g.player(p).life);
+      case 'CardsInHand': return psum((p) => g.s.lists[p].hand.length);
+      case 'CardsInLibrary': return psum((p) => g.s.lists[p].library.length);
+      case 'CardsInGraveyard': return psum((p) => g.s.lists[p].graveyard.length);
+      case 'CreaturesInPlay': return psum((p) => g.battlefieldOf(p).filter((o) => chars(g, o).types.includes('creature')).length);
+      case 'Valid': {
+        const fc = filterCtxOf(ctx);
+        return objs.filter((o) => matchesFilter(fc, farg, o)).length + r.players.filter((p) => matchesFilter(fc, farg, p)).length;
+      }
+      default:
+        if (key.startsWith('CardCounters.')) {
+          const t = key.slice('CardCounters.'.length);
+          return sum((o) => (t === 'ALL' ? Object.values(o.counters).reduce((a, b) => a + b, 0) : o.counters[counterKey(t)] ?? 0));
+        }
+        throw new UnsupportedValue(full);
+    }
+  });
+}
+const DEFS: Record<string, string> = {
+  ParentTargeted: 'ParentTarget', TriggeredCard: 'TriggeredCard', Triggered: 'TriggeredCard', RememberedLKI: 'Remembered', TriggerRemembered: 'Remembered',
+  TriggeredAttacker: 'TriggeredAttacker', Enchanted: 'Enchanted', Equipped: 'Equipped', Imprinted: 'Imprinted', Exiled: 'Exiled', Sacrificed: 'Sacrificed', Discarded: 'Discarded',
+  TriggeredTarget: 'TriggeredTarget', TargetedPlayer: 'TargetedPlayer', TargetedController: 'TargetedController', TriggeredPlayer: 'TriggeredPlayer', Targeted: 'Targeted',
+  Remembered: 'Remembered', Self: 'Self', TriggeredSource: 'TriggeredSource',
+};
+for (const [ns, def] of Object.entries(DEFS)) definedNs(ns, def);
+
+registerValue('SVar$*', (ctx, _arg, full) => {
+  const name = full.slice(full.indexOf('$') + 1).trim();
+  if (ctx.svars[name] === undefined) throw new UnsupportedValue(full);
+  return evalValue(ctx, ctx.svars[name]);
+});
+
+// PlayerCount<Who>$<Quality>[ filter]
+const WHO: Record<string, string> = { Opponents: 'Opponent', Players: 'Player', PropertyYou: 'You', Remembered: 'Remembered', RegisteredOpponents: 'Opponent', RememberedController: 'RememberedController' };
+for (const [who, def] of Object.entries(WHO)) {
+  registerValue(`PlayerCount${who}$*`, (ctx, _a, full) => {
+    const g = ctx.g;
+    const rest = full.slice(full.indexOf('$') + 1);
+    const sp = rest.indexOf(' ');
+    const key = sp < 0 ? rest : rest.slice(0, sp);
+    const farg = sp < 0 ? '' : rest.slice(sp + 1).trim();
+    let players: PlayerId[];
+    try {
+      if (def === 'RememberedController') players = [...new Set(resolveDefined(ctx, 'Remembered').objects.map((o) => o.controller))];
+      else players = resolveDefined(ctx, def).players;
+    } catch (e) { if (e instanceof UnsupportedDefined) throw new UnsupportedValue(full); throw e; }
+    if (who === 'RegisteredOpponents') players = g.s.players.filter((p) => p.id !== ctx.controller).map((p) => p.id);
+    else players = [...new Set(players)].filter((p) => g.s.players.some((x) => x.id === p && x.status === 'playing'));
+    const m = /^(Highest|Lowest)?(.*)$/.exec(key)!;
+    const agg = (vals: number[]) => (m[1] === 'Highest' ? Math.max(0, ...vals) : m[1] === 'Lowest' ? (vals.length ? Math.min(...vals) : 0) : vals.reduce((a, b) => a + b, 0));
+    const per = (f: (p: PlayerId) => number) => agg(players.map(f));
+    const zoneCount = (zone: 'battlefield' | 'graveyard' | 'hand' | 'library' | 'exile') => (p: PlayerId) => {
+      const fc = filterCtxOf(ctx);
+      fc.controller = p;
+      const cands = zone === 'battlefield' ? g.battlefieldOf(p) : g.inZone(zone, p);
+      return cands.filter((o) => matchesFilter(fc, farg || 'Card', o)).length;
+    };
+    switch (m[2]) {
+      case 'Amount': return players.length;
+      case 'LifeTotal': return per((p) => g.player(p).life);
+      case 'CardsInHand': return per((p) => g.s.lists[p].hand.length);
+      case 'CardsInLibrary': return per((p) => g.s.lists[p].library.length);
+      case 'CardsInGraveyard': return per((p) => g.s.lists[p].graveyard.length);
+      case 'CardsDrawn': return per((p) => g.player(p).cardsDrawn);
+      case 'LifeLostThisTurn': return per((p) => g.player(p).lifeLost);
+      case 'LandsPlayed': if (farg) throw new UnsupportedValue(full); return per((p) => g.player(p).landsPlayed);
+      case 'Valid': return key === 'Valid' && !m[1] ? matchCount(ctx, farg) : per(zoneCount('battlefield'));
+      case 'ValidGraveyard': return per(zoneCount('graveyard'));
+      case 'ValidHand': return per(zoneCount('hand'));
+      case 'ValidLibrary': return per(zoneCount('library'));
+      case 'ValidExile': return per(zoneCount('exile'));
+      case 'AttackersDeclared': return g.s.combat?.attackers.length ?? 0;
+      default:
+        if (m[2].startsWith('Counters.')) { const t = counterKey(m[2].slice(9)); return per((p) => (t === 'POISON' ? g.player(p).poison : g.player(p).counters[t] ?? 0)); }
+        throw new UnsupportedValue(full);
+    }
+  });
+}
+function matchCount(ctx: Ctx, spec: string): number {
+  const fc = filterCtxOf(ctx);
+  return ctx.g.inZone('battlefield').filter((o) => matchesFilter(fc, spec || 'Card', o)).length;
+}
+void evalNum;

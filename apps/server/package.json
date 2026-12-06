@@ -1,0 +1,9 @@
+{
+  "name": "@commandery/server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": { "build": "tsc -p tsconfig.json", "dev": "tsx watch src/main.ts --dev", "start": "node --no-warnings dist/main.js", "test": "vitest run", "seed:sim": "tsx src/tools/seedSim.ts" },
+  "dependencies": { "@commandery/shared": "0.1.0", "@commandery/engine": "0.1.0", "ws": "^8.23.0" },
+  "devDependencies": { "@types/ws": "^8.18.0", "tsx": "^4.23.0", "typescript": "5.9.3", "vitest": "^5.1.2", "@types/node": "^22.10.0" }
+}

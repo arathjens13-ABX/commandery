@@ -1,0 +1,362 @@
+// Game state model (PLAN §4.1). Everything here is plain JSON-able data so the whole state can be
+// structuredClone()d (casting rollback, cheap snapshots) and never contains functions or Maps.
+import type {
+  PlayerId, ObjectId, ZoneName, Step, ManaPool, TargetRef, CommanderKey, Color, StopSettings, LogEntry, RevealWindow,
+  GameResult, FormatId, CardFace, ScriptAbility,
+} from '@commandery/shared';
+import type { RngState } from './rng.js';
+import type { Chars } from './characteristics.js';
+
+export interface GameObject {
+  id: ObjectId;
+  /** CardDef id; null for tokens. */
+  cardId: string | null;
+  /** Token data (tokens, and token copies of permanents). */
+  token?: { script: string; face: CardFace };
+  /** Layer-1 copy: the copiable values this object currently has (set by Clone/CopyPermanent). */
+  copyFace?: CardFace;
+  owner: PlayerId;
+  controller: PlayerId;
+  zone: ZoneName;
+  /** Whose zone list it sits in (library/hand/graveyard/exile/command); for battlefield/stack = controller. */
+  zoneOwner: PlayerId;
+  faceIndex: number;
+  faceDown: boolean;
+  tapped: boolean;
+  phasedOut: boolean;
+  /** Timestamp when it entered its current zone (rule 613.7). */
+  ts: number;
+  /** Timestamp at which it came under its current controller's control (summoning sickness). */
+  ctrlTs: number;
+  damage: number;
+  /** Damage dealt this turn by a deathtouch source (704.5h). */
+  deathtouched: boolean;
+  counters: Record<string, number>;
+  attachedTo?: ObjectId;
+  isToken: boolean;
+  /** Set when the card is one of its owner's commanders. */
+  commanderKey?: CommanderKey;
+  chosen: { color?: Color; type?: string; player?: PlayerId; card?: ObjectId; name?: string; number?: number };
+  remembered: string[]; // object ids or "p:<player>"
+  imprinted: string[];
+  /** Info captured when cast / put on the battlefield (kicker, X, from zone) for Count$Kicked etc. */
+  cast?: { from: ZoneName; x: number; kicked: number; alt?: string; manaSpent: number; colorsSpent: Color[] };
+  /** Adventure: card is in exile "on an adventure" (may be cast as creature later). */
+  onAdventure?: boolean;
+  /** Per-turn flags: 'attackedThisTurn', 'dealtDamage', ... */
+  flags: Record<string, number | string | boolean>;
+  /** Mulligan / draw bookkeeping: turn the card was drawn (DrawnThisTurn). */
+  drawnTurn?: number;
+  /** Foretold, plotted, suspended, etc. */
+  special?: Record<string, number | string | boolean>;
+  /** Exiled-with / linked reference. */
+  linked?: ObjectId[];
+  /** Cards put into exile "face down" by effects etc. are identified by faceDown. */
+}
+
+/** Snapshot of an object at the moment it left a zone (last-known information, rule 113.7a / 400.7). */
+export interface LKI {
+  obj: GameObject;
+  chars: Chars;
+  /** zone it left */
+  from: ZoneName;
+}
+
+
+export interface PlayerState {
+  id: PlayerId;
+  name: string;
+  seat: number;
+  life: number;
+  poison: number;
+  counters: Record<string, number>;
+  mana: ManaPool;
+  landsPlayed: number;
+  status: 'playing' | 'lost' | 'won' | 'conceded' | 'draw';
+  lossReason?: string;
+  /** Commander keys this player owns. */
+  commanderKeys: CommanderKey[];
+  /** Combat damage taken from each commander (CR 903.10a). */
+  cmdrDamage: Record<CommanderKey, number>;
+  /** Times each commander was cast from the command zone (tax = 2 each). */
+  cmdrCasts: Record<CommanderKey, number>;
+  stops: StopSettings;
+  yieldUntil?: { kind: 'stackResolves' | 'endOfTurn' | 'myTurn'; stackTop?: string; turn: number };
+  mulligans: number;
+  mulliganDone: boolean;
+  triedDrawEmpty: boolean;
+  maxHandSize: number;
+  // per-turn counters
+  spellsCast: number;
+  cardsDrawn: number;
+  lifeGained: number;
+  lifeLost: number;
+  landsPlayableExtra: number;
+  eliminatedTurn?: number;
+}
+
+export interface ContEffect {
+  id: number;
+  ts: number;
+  controller: PlayerId;
+  source?: ObjectId;
+  duration: 'eot' | 'forever' | 'yourNextTurn' | 'whileSource' | 'endOfCombat' | 'untilLeaves';
+  /** for 'yourNextTurn': expires when this player's next turn begins. */
+  untilPlayer?: PlayerId;
+  /** turn number in which created (for eot / yourNextTurn) */
+  turn: number;
+  /** Fixed affected objects (Pump etc.) */
+  objs?: ObjectId[];
+  /** Or a filter evaluated live. */
+  filter?: string;
+  mods: Mods;
+  /** Player-level effects (e.g. "can't gain life", extra land drop) */
+  playerFx?: { player: PlayerId; key: string; value: number | string | boolean }[];
+}
+
+export interface Mods {
+  addPower?: number;
+  addToughness?: number;
+  setPower?: number;
+  setToughness?: number;
+  addKeywords?: string[];
+  removeKeywords?: string[];
+  removeAllAbilities?: boolean;
+  addTypes?: string[];
+  removeTypes?: string[];
+  addSubtypes?: string[];
+  removeSubtypes?: string[];
+  removeCreatureTypes?: boolean;
+  setColors?: Color[];
+  addColors?: Color[];
+  switchPT?: boolean;
+  /** Extra script lines gained (Forge raw lines): triggers "T:...", abilities "A:...", statics "S:...". */
+  addScripts?: { kind: 'SP' | 'AB' | 'T' | 'S' | 'R'; ab: ScriptAbility; svars: Record<string, string> }[];
+  /** Layer 2 handled via obj.controller; this flags the mod for revert tracking */
+  control?: PlayerId;
+  /** Controller each object had before a GainControl effect (restored when the effect ends). */
+  prevControl?: Record<ObjectId, PlayerId>;
+  /** Copy effect (layer 1) */
+  copyFace?: CardFace;
+  cantAttack?: boolean;
+  cantBlock?: boolean;
+  mustAttack?: boolean;
+  /** Characteristic-defining set by evaluated value at apply time (e.g. "+X/+X where X=..."): keep as exprs. */
+  addPowerExpr?: string;
+  addToughnessExpr?: string;
+}
+
+export interface DelayedTrigger {
+  id: number;
+  controller: PlayerId;
+  source?: ObjectId;
+  sourceName: string;
+  mode: string;
+  params: Record<string, string>;
+  execute: ScriptAbility;
+  svars: Record<string, string>;
+  remembered: string[];
+  /** Expires at the end of the turn of creation if not fired (e.g. "this turn" triggers) */
+  oneShot: boolean;
+  turn: number;
+  expireEndOfTurn?: boolean;
+  lki?: LKI;
+}
+
+export interface PendingTrigger {
+  id: number;
+  /** Source object id (may be gone; then lki holds it). */
+  source: ObjectId;
+  lki?: LKI;
+  controller: PlayerId;
+  ability: ScriptAbility; // the Execute$ target ability (resolved from SVar) or the full trigger for mana etc.
+  trigger: ScriptAbility;
+  svars: Record<string, string>;
+  event: GameEvent;
+  /** The rest of the SVar chain is looked up from svars. */
+  isDelayed?: boolean;
+  remembered?: string[];
+  /** from a keyword (cascade, annihilator ...) description */
+  desc?: string;
+}
+
+/** Normalised game event passed to trigger matchers and replacement handlers. */
+export interface GameEvent {
+  type: string; // 'ChangesZone' | 'SpellCast' | 'DamageDone' | 'Phase' | 'Attacks' | 'Drawn' | ...
+  /** The primary object (new object after a zone change). */
+  card?: ObjectId;
+  /** Previous id of the object (before zone change). */
+  oldId?: ObjectId;
+  cardLki?: LKI;
+  from?: ZoneName;
+  to?: ZoneName;
+  player?: PlayerId; // acting / affected player
+  source?: ObjectId;
+  sourceLki?: LKI;
+  target?: TargetRef;
+  amount?: number;
+  isCombat?: boolean;
+  phase?: string;
+  attackers?: ObjectId[];
+  defender?: TargetRef;
+  blockers?: ObjectId[];
+  extra?: Record<string, unknown>;
+}
+
+export interface CombatAttacker {
+  id: ObjectId;
+  target: TargetRef;
+  /** the defending player (for planeswalker/battle targets: the controller/protector) */
+  defender: PlayerId;
+  blockedBy: ObjectId[];
+  blocked: boolean;
+  /** distribution chosen for damage: blockerId|'player' -> amount (per damage step) */
+  firstStrikeDone?: boolean;
+  dealtFirstStrike?: boolean;
+}
+
+export interface CombatState {
+  attackers: CombatAttacker[];
+  /** attackers declared yet? */
+  attackersDeclared: boolean;
+  blockersDeclared: boolean;
+  /** blocker -> attackers it blocks */
+  blocks: Record<ObjectId, ObjectId[]>;
+  /** Objects that have dealt first-strike damage already this combat */
+  dealtFirstStrike: ObjectId[];
+}
+
+export interface StackItem {
+  id: ObjectId;
+  kind: 'spell' | 'activated' | 'triggered';
+  /** For spells: same as id (the card object lives in zone 'stack'). For abilities: the source permanent. */
+  sourceId: ObjectId;
+  sourceLki?: LKI;
+  sourceName: string;
+  controller: PlayerId;
+  ability: ScriptAbility;
+  /** SVars valid for this ability (copied from the face at creation). */
+  svars: Record<string, string>;
+  /** Targets chosen, keyed by ability key ('' for the root, otherwise the SVar name of the sub-ability). */
+  targets: Record<string, TargetRef[]>;
+  x: number;
+  modes: string[]; // chosen SVar names for Charm
+  alt?: string;
+  kicked: number;
+  castFrom?: ZoneName;
+  isCopy: boolean;
+  text: string;
+  /** Event data for triggered abilities */
+  event?: GameEvent;
+  /** The trigger itself (for TriggeredCard etc.) */
+  trigger?: ScriptAbility;
+  remembered?: string[];
+  /** Unsupported -> manualResolve on resolution */
+  manual?: boolean;
+  /** Mana ability style (never on the stack, kept for completeness) */
+  manaSpent?: { total: number; colors: Color[] };
+  /** Spell-specific: face index being cast. */
+  faceIndex?: number;
+  /** Alternate state for replacement ("additional cost paid") */
+  paid?: Record<string, number | string | boolean>;
+  /** Choices recorded during cast, e.g. chosen color for Ward etc. */
+  chosen?: Record<string, string>;
+  /** Number of times this ability has been activated this turn is tracked on the source. */
+  abilityIndex?: number;
+  /** Cost-payment bookkeeping (sacrificed/discarded objects) for Count$ values. */
+  scratch?: Record<string, unknown>;
+}
+
+export interface TurnInfo {
+  /** Counters reset every turn used by Count$ values / conditions. */
+  cast: Record<PlayerId, { id: ObjectId; cardId: string | null; types: string[]; cmc: number; colors: Color[] }[]>;
+  diedCreatures: { id: ObjectId; owner: PlayerId; controller: PlayerId; cardId: string | null }[];
+  entered: { id: ObjectId; owner: PlayerId; controller: PlayerId; types: string[]; from: ZoneName; to: ZoneName; cardId: string | null }[];
+  attacked: ObjectId[];
+  landsPlayed: number;
+  /** activations per (sourceCardId:ability index) per source object */
+  activations: Record<string, number>;
+  damageDealtToPlayers: Record<PlayerId, number>;
+  combatDamageDealtBy: ObjectId[];
+  /** Damage-dealt tracking for filters (wasDealtDamageThisTurn, DamagedBy): target object -> source object ids (WS-C1). */
+  damageTo?: Record<ObjectId, ObjectId[]>;
+  /** Per-turn event tallies used by Count$ values / filters (WS-C1): sacrificed permanents, exploring, etc. */
+  tally?: Record<string, number>;
+}
+
+export interface GameState {
+  gameId: string;
+  format: FormatId;
+  rated: boolean;
+  status: 'mulligan' | 'playing' | 'finished';
+  turn: number;
+  /** Seat of the player whose turn it is. */
+  activePlayer: PlayerId;
+  step: Step;
+  /** Player holding priority; null when none. */
+  priority: PlayerId | null;
+  startingPlayer: PlayerId;
+  /** Turn-order seat list at game start (immutable). */
+  seatOrder: PlayerId[];
+  players: PlayerState[];
+  objects: Record<ObjectId, GameObject>;
+  lists: Record<PlayerId, { library: ObjectId[]; hand: ObjectId[]; graveyard: ObjectId[]; exile: ObjectId[]; command: ObjectId[] }>;
+  battlefield: ObjectId[];
+  stack: StackItem[];
+  combat: CombatState | null;
+  effects: ContEffect[];
+  delayed: DelayedTrigger[];
+  pending: PendingTrigger[];
+  lki: Record<ObjectId, LKI>;
+  lkiOrder: ObjectId[];
+  rng: RngState;
+  nextObj: number;
+  nextTs: number;
+  nextDecision: number;
+  nextSeq: number;
+  nextMisc: number;
+  log: LogEntry[];
+  monarch?: PlayerId;
+  initiative?: PlayerId;
+  revealed: RevealWindow[];
+  nextReveal: number;
+  /** Commander objects that moved to graveyard/exile since the last SBA check (903.9a). */
+  cmdrZoneCheck: ObjectId[];
+  turnInfo: TurnInfo;
+  /** timestamp at which each player's most recent turn began (summoning sickness check). */
+  turnStartTs: Record<PlayerId, number>;
+  /** Extra turns queue (LIFO) */
+  extraTurns: PlayerId[];
+  skipTurn: Record<PlayerId, number>;
+  /** current spell/ability resolution context pointer for 'Remembered' etc. not stored */
+  result?: GameResult;
+  /** counters for the unique game-wide "activation" ids */
+  turnsTaken: Record<PlayerId, number>;
+  firstTurnDone: boolean;
+  /** Set when the active player left the game mid-turn */
+  turnAborted: boolean;
+  /** Bumped on every mutation; keys the characteristics cache. */
+  ver: number;
+  /** Public version counter for `Game.version()` */
+  version: number;
+  /** Extra phases / combat requests */
+  extraCombats: number;
+  /** Ability-use counters for ActivationLimit */
+  abilityUses: Record<string, number>;
+  /** Players who already got the "free" mulligan etc. kept in PlayerState */
+  /** Tracks per-turn "Spells cast count" for storm. */
+  stormCount: number;
+  /** Mulligan phase pointer */
+  mulliganPhase?: boolean;
+  /** Elimination order: groups of players eliminated in the same SBA pass, earliest first. */
+  elimGroups: PlayerId[][];
+}
+
+export const STEP_ORDER: Step[] = [
+  'untap', 'upkeep', 'draw', 'main1', 'beginCombat', 'declareAttackers', 'declareBlockers', 'firstStrikeDamage',
+  'combatDamage', 'endCombat', 'main2', 'end', 'cleanup',
+];
+
+export function newTurnInfo(): TurnInfo {
+  return { cast: {}, diedCreatures: [], entered: [], attacked: [], landsPlayed: 0, activations: {}, damageDealtToPlayers: {}, combatDamageDealtBy: [] };
+}

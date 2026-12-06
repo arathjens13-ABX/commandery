@@ -1,0 +1,323 @@
+// Forge `Cost$` parsing and non-mana cost payment (CR 118, 601.2h).
+import type { PlayerId, ObjectId } from '@commandery/shared';
+import type { G } from './core.js';
+import type { GameObject } from './state.js';
+import type { Ctx } from './registry.js';
+import type { Gen } from './util.js';
+import { splitCost } from './abilities.js';
+import { parseManaCost, forgeManaToBraces, type CostSlot } from './mana.js';
+import { chars, hasKeyword } from './characteristics.js';
+import { matchesFilter, filterCtxFor } from './filters.js';
+import { moveObject, tapObject, addCounters, removeCounters, loseLife, millCards, drawCards } from './ops.js';
+import { counterKey, evalNum } from './values.js';
+import { emit } from './events.js';
+
+export interface CostPart {
+  t: 'sac' | 'discard' | 'life' | 'exileFromGrave' | 'exileFromHand' | 'exile' | 'subCounter' | 'addCounter' | 'tapXType' | 'untapXType' | 'return' | 'mill' | 'gainLife' | 'unattach' | 'reveal' | 'energy' | 'draw' | 'exert' | 'removeAnyCounter' | 'tapPower';
+  n: string; // count expression (int or 'X')
+  filter?: string; // valid-card filter ('CARDNAME' => self)
+  desc?: string;
+  counter?: string;
+  raw: string;
+}
+export interface ParsedCosts {
+  manaText: string; // "{2}{G}" (may be '')
+  slots: CostSlot[];
+  hasX: boolean;
+  tap: boolean;
+  untap: boolean;
+  parts: CostPart[];
+  unsupported: string[];
+}
+
+const MANA_TOKEN = /^(\d+|[WUBRGCSXYZ]|[WUBRGC]\/[WUBRGC]|2\/[WUBRG]|[WUBRG](\/[WUBRG])?\/P)$/;
+const cache = new Map<string, ParsedCosts>();
+
+/** Forge writes hybrid / Phyrexian symbols in `Cost$` lines without slashes: "UR" = {U/R}, "WP" = {W/P}, "2W" = {2/W}. */
+function normalizeManaToken(t: string): string {
+  let m = /^([WUBRG])([WUBRG])$/.exec(t);
+  if (m && m[1] !== m[2]) return `${m[1]}/${m[2]}`;
+  m = /^([WUBRG])P$/.exec(t);
+  if (m) return `${m[1]}/P`;
+  m = /^2([WUBRG])$/.exec(t);
+  if (m) return `2/${m[1]}`;
+  return t;
+}
+
+export function parseCosts(cost: string | undefined): ParsedCosts {
+  const key = cost ?? '';
+  let r = cache.get(key);
+  if (r) return r;
+  const out: ParsedCosts = { manaText: '', slots: [], hasX: false, tap: false, untap: false, parts: [], unsupported: [] };
+  const manaTokens: string[] = [];
+  for (const tok0 of splitCost(key)) {
+    const tok = normalizeManaToken(tok0);
+    if (tok === 'T') out.tap = true;
+    else if (tok === 'Q') out.untap = true;
+    else if (MANA_TOKEN.test(tok)) manaTokens.push(tok);
+    else {
+      const m = /^(\w+)<(.*)>$/.exec(tok);
+      if (!m) { out.unsupported.push(`cost:${tok}`); continue; }
+      const [name, argstr] = [m[1], m[2]];
+      const a = argstr.split('/');
+      const part = (t: CostPart['t'], extra: Partial<CostPart> = {}) => out.parts.push({ t, n: a[0], raw: tok, ...extra });
+      switch (name) {
+        case 'Sac': part('sac', { filter: a[1] ?? 'CARDNAME', desc: a[2] }); break;
+        case 'Discard': part('discard', { filter: a[1] ?? 'Card', desc: a[2] }); break;
+        case 'PayLife': part('life'); break;
+        case 'ExileFromGrave': part('exileFromGrave', { filter: a[1] ?? 'Card', desc: a[2] }); break;
+        case 'ExileFromHand': part('exileFromHand', { filter: a[1] ?? 'Card', desc: a[2] }); break;
+        case 'Exile': part('exile', { filter: a[1] ?? 'CARDNAME', desc: a[2] }); break;
+        case 'SubCounter': part('subCounter', { counter: a[1], filter: a[2] }); break;
+        case 'AddCounter': part('addCounter', { counter: a[1], filter: a[2] }); break;
+        case 'tapXType': part('tapXType', { filter: a[1] ?? 'Creature', desc: a[2] }); break;
+        case 'untapYType': part('untapXType', { filter: a[1] ?? 'Creature', desc: a[2] }); break;
+        case 'Return': part('return', { filter: a[1] ?? 'CARDNAME', desc: a[2] }); break;
+        case 'Mill': part('mill'); break;
+        case 'GainLife': part('gainLife'); break;
+        case 'Unattach': out.parts.push({ t: 'unattach', n: '1', raw: tok }); break;
+        case 'PayEnergy': part('energy'); break;
+        case 'Reveal': part('reveal', { filter: (a[1] ?? 'Card').replace(/;/g, ','), desc: a[2] }); break;
+        case 'Draw': part('draw'); break;
+        case 'tapPower': part('tapPower', { filter: a[1] ?? 'Creature', desc: a[2] }); break;
+        case 'Exert': part('exert', { filter: a[1] ?? 'CARDNAME' }); break;
+        case 'RemoveAnyCounter': part('removeAnyCounter', { counter: a[1] ?? 'Any', filter: a[2] ?? 'CARDNAME', desc: a[3] }); break;
+        default: out.unsupported.push(`cost:${name}`);
+      }
+    }
+  }
+  if (manaTokens.length) {
+    out.manaText = forgeManaToBraces(manaTokens.join(' '));
+    const pc = parseManaCost(out.manaText);
+    out.slots = pc.slots;
+    out.hasX = pc.hasX;
+  }
+  cache.set(key, out);
+  return out;
+}
+
+export function isSummoningSick(g: G, o: GameObject): boolean {
+  const c = chars(g, o);
+  if (!c.types.includes('creature')) return false;
+  if (hasKeyword(c, 'Haste')) return false;
+  const start = g.s.turnStartTs[o.controller] ?? 0;
+  return o.ctrlTs > start;
+}
+
+function costFc(g: G, ctrl: PlayerId, source: GameObject | undefined, ctx?: Ctx) {
+  const fc = filterCtxFor(g, ctrl, source, ctx?.svars);
+  return fc;
+}
+
+function nOf(ctx: Ctx | undefined, g: G, ctrl: PlayerId, n: string, x: number): number {
+  if (n === 'X') return x;
+  if (/^\d+$/.test(n)) return parseInt(n, 10);
+  if (ctx) return evalNum(ctx, n);
+  void g; void ctrl;
+  return 1;
+}
+
+/** Candidate objects for a cost part. */
+export function costCandidates(g: G, ctrl: PlayerId, source: GameObject | undefined, part: CostPart, ctx?: Ctx): GameObject[] {
+  const fc = costFc(g, ctrl, source, ctx);
+  const f = part.filter ?? 'Card';
+  const self = f === 'CARDNAME';
+  switch (part.t) {
+    case 'sac': case 'return': case 'exile': {
+      if (self) return source && source.zone === 'battlefield' ? [source] : [];
+      return g.battlefieldOf(ctrl).filter((o) => matchesFilter(fc, f, o) && (!source || o.id !== source.id || !/\bOther\b/.test(f)));
+    }
+    case 'tapXType': case 'untapXType': {
+      const wantTapped = part.t === 'untapXType';
+      const base = g.battlefieldOf(ctrl).filter((o) => o.tapped === wantTapped && matchesFilter(fc, f.replace(/\bUntapped\b/g, 'Card'), o));
+      // convoke-like exclusion of source when "Other" in filter is handled by filter itself
+      return base.filter((o) => !(part.t === 'tapXType' && isSummoningSick(g, o) && chars(g, o).types.includes('creature') && false));
+    }
+    case 'discard': {
+      if (self) return source && source.zone === 'hand' ? [source] : [];
+      return g.inZone('hand', ctrl).filter((o) => matchesFilter(fc, f, o) && o.id !== source?.id);
+    }
+    case 'exileFromGrave': return g.inZone('graveyard', ctrl).filter((o) => (f === 'CARDNAME' ? o.id === source?.id : matchesFilter(fc, f, o)));
+    case 'exileFromHand': return g.inZone('hand', ctrl).filter((o) => matchesFilter(fc, f, o) && o.id !== source?.id);
+    case 'tapPower': return g.battlefieldOf(ctrl).filter((o) => !o.tapped && matchesFilter(fc, f, o));
+    case 'reveal': return g.inZone('hand', ctrl).filter((o) => matchesFilter(fc, f, o) && o.id !== source?.id);
+    default: return [];
+  }
+}
+
+/** Can the non-mana parts of the cost be paid right now? */
+export function canPayParts(g: G, ctrl: PlayerId, source: GameObject | undefined, pc: ParsedCosts, x = 0, ctx?: Ctx): boolean {
+  if (pc.unsupported.length) return false;
+  if (pc.tap) {
+    if (!source || source.tapped || source.zone !== 'battlefield') return false;
+    if (isSummoningSick(g, source)) return false;
+  }
+  if (pc.untap) {
+    if (!source || !source.tapped || source.zone !== 'battlefield') return false;
+    if (isSummoningSick(g, source)) return false;
+  }
+  const used = new Set<string>();
+  for (const p of pc.parts) {
+    const n = nOf(ctx, g, ctrl, p.n, x);
+    switch (p.t) {
+      case 'life': if (n > 0 && g.player(ctrl).life < n) return false; break;
+      case 'sac': case 'return': case 'exile': case 'discard': case 'exileFromGrave': case 'exileFromHand': case 'tapXType': case 'untapXType': {
+        let c = costCandidates(g, ctrl, source, p, ctx).filter((o) => !used.has(o.id));
+        if (p.t === 'tapXType' && source) c = c.filter((o) => !(o.id === source.id && pc.tap));
+        if (c.length < n) return false;
+        // reserve for subsequent parts
+        for (const o of c.slice(0, n)) used.add(o.id);
+        break;
+      }
+      case 'subCounter': {
+        const t = counterKey(p.counter ?? '');
+        if (!source || (source.counters[t] ?? 0) < n) return false;
+        break;
+      }
+      case 'mill': if (g.s.lists[ctrl].library.length < n) return false; break;
+      case 'energy': if ((g.player(ctrl).counters['ENERGY'] ?? 0) < n) return false; break;
+      case 'tapPower': {
+        const total = costCandidates(g, ctrl, source, p, ctx).filter((o) => !(source && o.id === source.id && pc.tap)).reduce((a, o) => a + Math.max(0, chars(g, o).power ?? 0), 0);
+        if (total < n) return false;
+        break;
+      }
+      case 'draw': if (g.s.lists[ctrl].library.length < n) return false; break; // allowed to try; drawing from an empty library loses later
+      case 'exert': if (!source || source.zone !== 'battlefield') return false; break;
+      case 'reveal': {
+        if (costCandidates(g, ctrl, source, p, ctx).length < n) return false;
+        break;
+      }
+      case 'removeAnyCounter': if (removableCounterObjects(g, ctrl, source, p, ctx).reduce((a, o) => a + totalRemovable(o, p.counter ?? 'Any'), 0) < n) return false; break;
+      default: break;
+    }
+  }
+  return true;
+}
+
+function totalRemovable(o: GameObject, type: string): number {
+  if (type === 'Any') return Object.values(o.counters).reduce((a, b) => a + b, 0);
+  return o.counters[counterKey(type)] ?? 0;
+}
+function removableCounterObjects(g: G, ctrl: PlayerId, source: GameObject | undefined, part: CostPart, ctx?: Ctx): GameObject[] {
+  const f = part.filter ?? 'CARDNAME';
+  if (f === 'CARDNAME') return source ? [source] : [];
+  const fc = costFc(g, ctrl, source, ctx);
+  return g.battlefieldOf(ctrl).filter((o) => matchesFilter(fc, f, o) && totalRemovable(o, part.counter ?? 'Any') > 0);
+}
+
+/** Pay the non-mana parts. Returns false if the player cancelled. Records sacrificed etc. in `scratch`. */
+export function* payParts(g: G, ctrl: PlayerId, source: GameObject | undefined, pc: ParsedCosts, x: number, ctx: Ctx | undefined, scratch: Record<string, unknown>, cancellable = true): Gen<boolean> {
+  if (pc.tap && source) tapObject(g, source, true);
+  if (pc.untap && source) tapObject(g, source, false);
+  const taken = new Set<string>();
+  for (const p of pc.parts) {
+    const n = nOf(ctx, g, ctrl, p.n, x);
+    switch (p.t) {
+      case 'life': loseLife(g, ctrl, n, source); break;
+      case 'gainLife': break;
+      case 'energy': removeCounters(g, { kind: 'player', id: ctrl }, 'ENERGY', n); break;
+      case 'draw': yield* drawCards(g, ctrl, n); break;
+      case 'tapPower': {
+        // Crew / Saddle style: tap any number of untapped creatures with total power N or more (summoning-sick creatures may be tapped)
+        const cands = costCandidates(g, ctrl, source, p, ctx).filter((o) => !taken.has(o.id));
+        const power = (o: GameObject) => Math.max(0, chars(g, o).power ?? 0);
+        let chosen: GameObject[] = [];
+        for (let attempt = 0; attempt < 5; attempt++) {
+          const resp = yield { kind: 'chooseCards', purpose: 'additionalCost', player: ctrl, prompt: `Tap any number of untapped ${p.desc ?? 'creatures'} with total power ${n} or more`, sourceId: source?.id, from: cands.map((o) => o.id), min: 1, max: cands.length, cancellable };
+          if (resp.kind === 'cancel') return false;
+          chosen = resp.kind === 'cards' ? resp.cards.map((id) => g.mustObj(id)) : [];
+          if (chosen.reduce((a, o) => a + power(o), 0) >= n) break;
+          chosen = [];
+        }
+        if (!chosen.length) {
+          // no valid selection made: take the strongest creatures greedily so a non-cancellable payment still completes
+          let tot = 0;
+          for (const o of [...cands].sort((a, b) => power(b) - power(a))) { if (tot >= n) break; chosen.push(o); tot += power(o); }
+        }
+        for (const o of chosen) { taken.add(o.id); tapObject(g, o, true); }
+        const list = (scratch['tapped'] ??= []) as GameObject[];
+        for (const o of chosen) list.push(structuredClone(o));
+        break;
+      }
+      case 'exert': if (source) { source.special = { ...(source.special ?? {}), exerted: g.s.turn }; g.log(`${g.r(source)} is exerted.`, { kind: 'game' }); g.touch(); } break;
+      case 'reveal': {
+        const cands = costCandidates(g, ctrl, source, p, ctx).filter((o) => !taken.has(o.id));
+        let chosen: GameObject[] = cands.slice(0, n);
+        if (cands.length > n) {
+          const resp = yield { kind: 'chooseCards', purpose: 'additionalCost', player: ctrl, prompt: `Choose ${n} ${p.desc ?? 'card(s)'} to reveal`, sourceId: source?.id, from: cands.map((o) => o.id), min: n, max: n, cancellable };
+          if (resp.kind === 'cancel') return false;
+          chosen = resp.kind === 'cards' ? resp.cards.map((id) => g.mustObj(id)) : chosen;
+        }
+        for (const o of chosen) taken.add(o.id);
+        g.s.revealed.push({ id: ++g.s.nextReveal, cards: chosen.map((o) => o.id), by: ctrl, to: 'all', reason: source ? g.nameOf(source) : 'cost' });
+        g.log(`${g.pn(ctrl)} reveals ${chosen.map((o) => g.nameOf(o)).join(', ')}.`, { kind: 'game', player: ctrl });
+        g.touch();
+        break;
+      }
+      case 'removeAnyCounter': {
+        let left = n;
+        const objs = removableCounterObjects(g, ctrl, source, p, ctx);
+        while (left > 0 && objs.length) {
+          let target = objs[0];
+          if (objs.length > 1) {
+            const resp = yield { kind: 'chooseCards', purpose: 'additionalCost', player: ctrl, prompt: `Choose a permanent to remove a counter from`, sourceId: source?.id, from: objs.map((o) => o.id), min: 1, max: 1, cancellable };
+            if (resp.kind === 'cancel') return false;
+            if (resp.kind === 'cards' && resp.cards[0]) target = g.mustObj(resp.cards[0]);
+          }
+          let type = counterKey(p.counter === 'Any' ? '' : p.counter ?? '');
+          if (p.counter === 'Any') {
+            const kinds = Object.keys(target.counters).filter((k) => target.counters[k] > 0);
+            type = kinds[0];
+            if (kinds.length > 1) {
+              const resp = yield { kind: 'chooseOption', purpose: 'additionalCost', player: ctrl, prompt: 'Choose a kind of counter to remove', sourceId: source?.id, options: kinds.map((k) => ({ id: k, label: k })), min: 1, max: 1, cancellable };
+              if (resp.kind === 'cancel') return false;
+              if (resp.kind === 'options' && resp.ids[0]) type = resp.ids[0];
+            }
+          }
+          removeCounters(g, { kind: 'object', id: target.id }, type, 1);
+          left--;
+          const idx = objs.findIndex((o) => totalRemovable(g.obj(o.id) ?? o, p.counter ?? 'Any') <= 0);
+          if (idx >= 0) objs.splice(idx, 1);
+        }
+        break;
+      }
+      case 'mill': yield* millCards(g, ctrl, n); break;
+      case 'subCounter': if (source) removeCounters(g, { kind: 'object', id: source.id }, counterKey(p.counter ?? ''), n); break;
+      case 'addCounter': if (source) addCounters(g, { kind: 'object', id: source.id }, counterKey(p.counter ?? ''), n); break;
+      case 'unattach': if (source) { source.attachedTo = undefined; g.touch(); } break;
+      case 'sac': case 'return': case 'exile': case 'discard': case 'exileFromGrave': case 'exileFromHand': case 'tapXType': case 'untapXType': {
+        const cands = costCandidates(g, ctrl, source, p, ctx).filter((o) => !taken.has(o.id));
+        let chosen: GameObject[];
+        if (p.filter === 'CARDNAME' || cands.length <= n) chosen = cands.slice(0, n);
+        else {
+          const verb = { sac: 'sacrifice', return: 'return', exile: 'exile', discard: 'discard', exileFromGrave: 'exile', exileFromHand: 'exile', tapXType: 'tap', untapXType: 'untap' }[p.t];
+          const resp = yield {
+            kind: 'chooseCards', purpose: 'additionalCost', player: ctrl, prompt: `Choose ${n} ${p.desc ?? 'card(s)'} to ${verb}`, sourceId: source?.id,
+            from: cands.map((o) => o.id), min: n, max: n, cancellable,
+          };
+          if (resp.kind === 'cancel') return false;
+          chosen = resp.kind === 'cards' ? resp.cards.map((id) => g.mustObj(id)) : cands.slice(0, n);
+        }
+        for (const o of chosen) taken.add(o.id);
+        const list = (scratch[p.t === 'sac' ? 'sacrificed' : p.t === 'discard' ? 'discarded' : 'exiled'] ??= []) as GameObject[];
+        for (const o of chosen) {
+          list.push(structuredClone(o));
+          if (p.t === 'tapXType') tapObject(g, o, true);
+          else if (p.t === 'untapXType') tapObject(g, o, false);
+          else {
+            const dest = p.t === 'sac' ? 'graveyard' : p.t === 'discard' ? 'graveyard' : p.t === 'return' ? 'hand' : 'exile';
+            const lkiBefore = chars(g, o);
+            const moved = yield* moveObject(g, o.id, dest, { cause: p.t });
+            if (p.t === 'sac') emit(g, { type: 'Sacrificed', card: moved?.id, oldId: o.id, player: ctrl, cardLki: g.s.lki[o.id] });
+            if (p.t === 'discard') emit(g, { type: 'Discarded', card: moved?.id, oldId: o.id, player: ctrl, cardLki: g.s.lki[o.id] });
+            void lkiBefore;
+          }
+        }
+        break;
+      }
+    }
+  }
+  return true;
+}
+
+export type { ObjectId };

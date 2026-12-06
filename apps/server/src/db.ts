@@ -1,0 +1,233 @@
+import { createRequire } from 'node:module';
+import fs from 'node:fs';
+import path from 'node:path';
+import type { DatabaseSync as DatabaseSyncT, StatementSync } from 'node:sqlite';
+import type { FormatId, GameResult } from '@commandery/shared';
+
+const require_ = createRequire(import.meta.url);
+const { DatabaseSync } = require_('node:sqlite') as typeof import('node:sqlite');
+
+export interface UserRow {
+  id: string; name: string; name_lower: string; registered: number; pass: string | null; created_at: number; last_seen: number;
+}
+export interface RatingRow { user_id: string; format: string; rating: number; games: number; wins: number }
+export interface StoredSeat {
+  id: string; name: string; bot: boolean; userId?: string; preconId?: string;
+  deck: { name: string; format: FormatId; commanders: string[]; cards: { name: string; count: number }[] };
+}
+export interface GameRow {
+  id: string; format: string; rated: number; bracket: number | null; pod_size: number; seed: string; engine: string;
+  engine_version: string; card_db_version: string; seats: string; config: string; inputs: string; result: string | null;
+  started_at: number; ended_at: number | null; simulated: number; aborted: number; private: number;
+}
+
+const MIGRATIONS: string[] = [
+  `CREATE TABLE users (
+     id TEXT PRIMARY KEY, name TEXT NOT NULL, name_lower TEXT NOT NULL, registered INTEGER NOT NULL DEFAULT 0,
+     pass TEXT, created_at INTEGER NOT NULL, last_seen INTEGER NOT NULL
+   );
+   CREATE INDEX users_name ON users(name_lower);
+   CREATE TABLE sessions (
+     token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL, expires_at INTEGER NOT NULL, created_at INTEGER NOT NULL
+   );
+   CREATE INDEX sessions_user ON sessions(user_id);
+   CREATE TABLE ratings (
+     user_id TEXT NOT NULL, format TEXT NOT NULL, rating REAL NOT NULL, games INTEGER NOT NULL DEFAULT 0, wins INTEGER NOT NULL DEFAULT 0,
+     PRIMARY KEY (user_id, format)
+   );
+   CREATE INDEX ratings_fmt ON ratings(format, rating DESC);
+   CREATE TABLE games (
+     id TEXT PRIMARY KEY, format TEXT NOT NULL, rated INTEGER NOT NULL, bracket INTEGER, pod_size INTEGER NOT NULL,
+     seed TEXT NOT NULL, engine TEXT NOT NULL, engine_version TEXT NOT NULL, card_db_version TEXT NOT NULL,
+     seats TEXT NOT NULL, config TEXT NOT NULL, inputs TEXT NOT NULL DEFAULT '[]', result TEXT,
+     started_at INTEGER NOT NULL, ended_at INTEGER, simulated INTEGER NOT NULL DEFAULT 0, aborted INTEGER NOT NULL DEFAULT 0
+   );
+   CREATE INDEX games_fmt ON games(format, ended_at);
+   CREATE TABLE game_players (
+     game_id TEXT NOT NULL, user_id TEXT NOT NULL, placement INTEGER NOT NULL, pod INTEGER NOT NULL,
+     commanders TEXT NOT NULL, format TEXT NOT NULL, ended_at INTEGER NOT NULL, PRIMARY KEY (game_id, user_id)
+   );
+   CREATE INDEX game_players_user ON game_players(user_id, ended_at DESC);`,
+  `ALTER TABLE games ADD COLUMN private INTEGER NOT NULL DEFAULT 0;`,
+];
+
+export class Db {
+  readonly raw: DatabaseSyncT;
+  private stmts = new Map<string, StatementSync>();
+
+  constructor(file: string) {
+    if (file !== ':memory:') fs.mkdirSync(path.dirname(file), { recursive: true });
+    this.raw = new DatabaseSync(file);
+    this.raw.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON;');
+    this.migrate();
+  }
+
+  private migrate(): void {
+    this.raw.exec('CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY)');
+    const row = this.raw.prepare('SELECT MAX(version) AS v FROM schema_migrations').get() as { v: number | null };
+    let v = row.v ?? 0;
+    while (v < MIGRATIONS.length) {
+      this.raw.exec('BEGIN');
+      try {
+        this.raw.exec(MIGRATIONS[v]!);
+        v++;
+        this.raw.prepare('INSERT INTO schema_migrations(version) VALUES (?)').run(v);
+        this.raw.exec('COMMIT');
+      } catch (e) {
+        this.raw.exec('ROLLBACK');
+        throw e;
+      }
+    }
+  }
+
+  private st(sql: string): StatementSync {
+    let s = this.stmts.get(sql);
+    if (!s) {
+      s = this.raw.prepare(sql);
+      this.stmts.set(sql, s);
+    }
+    return s;
+  }
+
+  tx<T>(fn: () => T): T {
+    this.raw.exec('BEGIN');
+    try {
+      const r = fn();
+      this.raw.exec('COMMIT');
+      return r;
+    } catch (e) {
+      this.raw.exec('ROLLBACK');
+      throw e;
+    }
+  }
+
+  close(): void {
+    try { this.raw.close(); } catch { /* already closed */ }
+  }
+
+  // ------------------------------------------------------------ users ----
+  insertUser(u: { id: string; name: string; registered: boolean; pass?: string | null }): void {
+    const t = Date.now();
+    this.st('INSERT INTO users(id,name,name_lower,registered,pass,created_at,last_seen) VALUES (?,?,?,?,?,?,?)')
+      .run(u.id, u.name, u.name.toLowerCase(), u.registered ? 1 : 0, u.pass ?? null, t, t);
+  }
+  userById(id: string): UserRow | undefined {
+    return this.st('SELECT * FROM users WHERE id = ?').get(id) as UserRow | undefined;
+  }
+  registeredByName(name: string): UserRow | undefined {
+    return this.st('SELECT * FROM users WHERE name_lower = ? AND registered = 1').get(name.toLowerCase()) as UserRow | undefined;
+  }
+  /** Prefer registered, then most recently seen. */
+  anyByName(name: string): UserRow | undefined {
+    return this.st('SELECT * FROM users WHERE name_lower = ? ORDER BY registered DESC, last_seen DESC LIMIT 1').get(name.toLowerCase()) as UserRow | undefined;
+  }
+  registerUser(id: string, name: string, pass: string): void {
+    this.st('UPDATE users SET name=?, name_lower=?, registered=1, pass=? WHERE id=?').run(name, name.toLowerCase(), pass, id);
+  }
+  touchUser(id: string): void {
+    this.st('UPDATE users SET last_seen=? WHERE id=?').run(Date.now(), id);
+  }
+
+  // --------------------------------------------------------- sessions ----
+  insertSession(tokenHash: string, userId: string, expiresAt: number): void {
+    this.st('INSERT INTO sessions(token_hash,user_id,expires_at,created_at) VALUES (?,?,?,?)').run(tokenHash, userId, expiresAt, Date.now());
+  }
+  sessionUser(tokenHash: string): { user_id: string; expires_at: number } | undefined {
+    return this.st('SELECT user_id, expires_at FROM sessions WHERE token_hash = ?').get(tokenHash) as { user_id: string; expires_at: number } | undefined;
+  }
+  extendSession(tokenHash: string, expiresAt: number): void {
+    this.st('UPDATE sessions SET expires_at=? WHERE token_hash=?').run(expiresAt, tokenHash);
+  }
+  deleteSession(tokenHash: string): void {
+    this.st('DELETE FROM sessions WHERE token_hash=?').run(tokenHash);
+  }
+  purgeExpiredSessions(): void {
+    this.st('DELETE FROM sessions WHERE expires_at < ?').run(Date.now());
+  }
+
+  /** Drop expired sessions and guest users that are old, session-less and have no games (with their rating rows). */
+  cleanup(now: number, guestRetentionMs: number, keepIds: Iterable<string> = []): { sessions: number; guests: number } {
+    const keep = new Set(keepIds);
+    return this.tx(() => {
+      const sessions = Number(this.st('DELETE FROM sessions WHERE expires_at < ?').run(now).changes);
+      const rows = this.st(
+        `SELECT id FROM users WHERE registered = 0 AND last_seen < ?
+           AND id NOT IN (SELECT user_id FROM game_players)
+           AND id NOT IN (SELECT user_id FROM sessions WHERE expires_at >= ?)`,
+      ).all(now - guestRetentionMs, now) as unknown as { id: string }[];
+      let guests = 0;
+      for (const { id } of rows) {
+        if (keep.has(id)) continue;
+        this.st('DELETE FROM ratings WHERE user_id = ?').run(id);
+        this.st('DELETE FROM users WHERE id = ?').run(id);
+        guests++;
+      }
+      return { sessions, guests };
+    });
+  }
+
+  // ---------------------------------------------------------- ratings ----
+  ratingsFor(userId: string): RatingRow[] {
+    return this.st('SELECT * FROM ratings WHERE user_id = ?').all(userId) as unknown as RatingRow[];
+  }
+  rating(userId: string, format: string): RatingRow | undefined {
+    return this.st('SELECT * FROM ratings WHERE user_id=? AND format=?').get(userId, format) as RatingRow | undefined;
+  }
+  upsertRating(userId: string, format: string, rating: number, gamesDelta: number, winsDelta: number): void {
+    this.st(
+      `INSERT INTO ratings(user_id,format,rating,games,wins) VALUES (?,?,?,?,?)
+       ON CONFLICT(user_id,format) DO UPDATE SET rating=excluded.rating, games=games+excluded.games, wins=wins+excluded.wins`,
+    ).run(userId, format, rating, gamesDelta, winsDelta);
+  }
+  ladder(format: string, limit: number): { user_id: string; name: string; rating: number; games: number; wins: number }[] {
+    return this.st(
+      `SELECT r.user_id, u.name, r.rating, r.games, r.wins FROM ratings r JOIN users u ON u.id = r.user_id
+       WHERE r.format = ? AND u.registered = 1 AND r.games > 0 ORDER BY r.rating DESC, r.games DESC LIMIT ?`,
+    ).all(format, limit) as unknown as { user_id: string; name: string; rating: number; games: number; wins: number }[];
+  }
+
+  // ------------------------------------------------------------ games ----
+  insertGame(g: Omit<GameRow, 'inputs' | 'result' | 'ended_at' | 'aborted' | 'private'>): void {
+    this.st(
+      `INSERT INTO games(id,format,rated,bracket,pod_size,seed,engine,engine_version,card_db_version,seats,config,inputs,result,started_at,ended_at,simulated,aborted)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,'[]',NULL,?,NULL,?,0)`,
+    ).run(g.id, g.format, g.rated, g.bracket, g.pod_size, g.seed, g.engine, g.engine_version, g.card_db_version, g.seats, g.config, g.started_at, g.simulated);
+  }
+  saveInputs(id: string, inputsJson: string): void {
+    this.st('UPDATE games SET inputs=? WHERE id=?').run(inputsJson, id);
+  }
+  finishGame(id: string, inputsJson: string, result: GameResult | (GameResult & { aborted: true }), aborted: boolean, rated: boolean): void {
+    this.st('UPDATE games SET inputs=?, result=?, ended_at=?, aborted=?, rated=? WHERE id=?')
+      .run(inputsJson, JSON.stringify(result), Date.now(), aborted ? 1 : 0, rated ? 1 : 0, id);
+  }
+  insertGamePlayer(gameId: string, userId: string, placement: number, pod: number, commanders: string[], format: string): void {
+    this.st('INSERT OR REPLACE INTO game_players(game_id,user_id,placement,pod,commanders,format,ended_at) VALUES (?,?,?,?,?,?,?)')
+      .run(gameId, userId, placement, pod, JSON.stringify(commanders), format, Date.now());
+  }
+  setGamePrivate(id: string): void {
+    this.st('UPDATE games SET private=1 WHERE id=?').run(id);
+  }
+  game(id: string): GameRow | undefined {
+    return this.st('SELECT * FROM games WHERE id = ?').get(id) as GameRow | undefined;
+  }
+  recentGamesFor(userId: string, limit: number): { game_id: string; format: string; placement: number; pod: number; commanders: string; ended_at: number }[] {
+    return this.st('SELECT game_id, format, placement, pod, commanders, ended_at FROM game_players WHERE user_id=? ORDER BY ended_at DESC LIMIT ?')
+      .all(userId, limit) as unknown as { game_id: string; format: string; placement: number; pod: number; commanders: string; ended_at: number }[];
+  }
+  /** Finished, non-aborted games for the meta aggregation. */
+  finishedGames(format: string, fromMs: number | null, toMs: number | null, bracket: number | null): GameRow[] {
+    let sql = 'SELECT * FROM games WHERE format=? AND ended_at IS NOT NULL AND aborted=0 AND result IS NOT NULL';
+    const args: (string | number)[] = [format];
+    if (fromMs !== null) { sql += ' AND ended_at >= ?'; args.push(fromMs); }
+    if (toMs !== null) { sql += ' AND ended_at < ?'; args.push(toMs); }
+    if (bracket !== null) { sql += ' AND bracket = ?'; args.push(bracket); }
+    return this.raw.prepare(sql).all(...args) as unknown as GameRow[];
+  }
+  /** Games left unfinished by a crash/restart: mark aborted. */
+  abortOrphans(): number {
+    const res = this.raw.prepare(
+      `UPDATE games SET aborted=1, ended_at=?, result=? WHERE ended_at IS NULL`,
+    ).run(Date.now(), JSON.stringify({ winner: null, placements: [], turns: 0, reason: 'Server restarted', aborted: true }));
+    return Number(res.changes);
+  }
+}

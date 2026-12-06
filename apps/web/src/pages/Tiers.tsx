@@ -1,0 +1,166 @@
+import { useEffect, useMemo, useState } from 'react';
+import type { MetaStats, UsageRow } from '@commandery/shared';
+import { Link } from 'react-router-dom';
+import { conn } from '../net/socket';
+import { useSession } from '../net/stores';
+import { cx } from '../lib/util';
+
+type SortKey = 'name' | 'games' | 'usagePct' | 'winPct' | 'winDeltaPts' | 'tier';
+
+export function TierBadge({ tier }: { tier?: string }) {
+  if (!tier) return <span className="muted">-</span>;
+  return <span className={`badge tier tier-${tier}`}>{tier}</span>;
+}
+
+export function TiersPage() {
+  const connState = useSession((s) => s.conn);
+  const [period, setPeriod] = useState('all');
+  const [bracket, setBracket] = useState<number | null>(null);
+  const [stats, setStats] = useState<MetaStats | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [tab, setTab] = useState<'commanders' | 'cards' | 'colors'>('commanders');
+  const [q, setQ] = useState('');
+  const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: 'tier', dir: 1 });
+
+  useEffect(() => {
+    if (connState !== 'open') return;
+    let live = true;
+    setErr(null);
+    conn.request<{ t: 'meta'; stats: MetaStats }>({ t: 'getMeta', format: 'commander', period, bracket }).then(
+      (m) => live && setStats(m.stats),
+      (e) => live && setErr(String(e.message ?? e)),
+    );
+    return () => {
+      live = false;
+    };
+  }, [connState, period, bracket]);
+
+  const rows = useMemo<UsageRow[]>(() => {
+    const src = tab === 'cards' ? (stats?.cards ?? []) : (stats?.commanders ?? []);
+    const k = q.trim().toLowerCase();
+    const f = k ? src.filter((r) => r.name.toLowerCase().includes(k)) : src;
+    const val = (r: UsageRow) => (sort.key === 'tier' ? (r.tier ? 'SABCD'.indexOf(r.tier) : 9) : (r[sort.key] as number | string));
+    return [...f].sort((a, b) => (val(a) < val(b) ? -1 : val(a) > val(b) ? 1 : 0) * sort.dir);
+  }, [stats, tab, q, sort]);
+
+  const th = (key: SortKey, label: string, num = true) => (
+    <th className={cx(num && 'num', 'sortable')} onClick={() => setSort((s) => ({ key, dir: s.key === key ? (-s.dir as 1 | -1) : key === 'name' || key === 'tier' ? 1 : -1 }))}>
+      {label}
+      {sort.key === key ? (sort.dir === 1 ? ' ^' : ' v') : ''}
+    </th>
+  );
+
+  return (
+    <div className="page">
+      <h1>Meta and tiers</h1>
+      {stats?.simulated && <div className="banner banner-warn">Simulated data: these numbers come from bot-vs-bot games used to seed the site, not from real players.</div>}
+      {connState !== 'open' && <div className="banner banner-warn">Connect to the server to load stats.</div>}
+      {err && <div className="error-box">{err}</div>}
+      <div className="row gap wrap" style={{ marginBottom: 8 }}>
+        <div className="tabs">
+          {(['commanders', 'cards', 'colors'] as const).map((t) => (
+            <button key={t} className={cx('tab', tab === t && 'tab-on')} onClick={() => setTab(t)}>
+              {t === 'colors' ? 'Color identities' : t[0]!.toUpperCase() + t.slice(1)}
+            </button>
+          ))}
+        </div>
+        <label className="row gap small">
+          Period
+          <input className="input" aria-label="Period" style={{ width: 110 }} value={period} onChange={(e) => setPeriod(e.target.value.trim() || 'all')} placeholder="all or YYYY-MM" />
+        </label>
+        <label className="row gap small">
+          Bracket
+          <select className="input" aria-label="Bracket" value={bracket ?? ''} onChange={(e) => setBracket(e.target.value === '' ? null : Number(e.target.value))}>
+            <option value="">All</option>
+            {[1, 2, 3, 4, 5].map((b) => (
+              <option key={b} value={b}>
+                {b}
+              </option>
+            ))}
+          </select>
+        </label>
+        {tab !== 'colors' && <input className="input" aria-label="Filter by name" placeholder="Filter by name..." value={q} onChange={(e) => setQ(e.target.value)} />}
+        {stats && (
+          <span className="muted small">
+            {stats.totalGames} games, {stats.totalDecks} decks
+          </span>
+        )}
+      </div>
+      {tab === 'colors' ? (
+        <table className="tbl tbl-hover">
+          <thead>
+            <tr>
+              <th>Identity</th>
+              <th className="num">Usage %</th>
+              <th className="num">Win %</th>
+            </tr>
+          </thead>
+          <tbody>
+            {(stats?.colorIdentities ?? []).map((c) => (
+              <tr key={c.identity}>
+                <td>{c.identity || 'Colorless'}</td>
+                <td className="num">{c.usagePct.toFixed(1)}</td>
+                <td className="num">{c.winPct.toFixed(1)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : (
+        <table className="tbl tbl-hover">
+          <thead>
+            <tr>
+              {tab === 'commanders' && th('tier', 'Tier', false)}
+              {th('name', tab === 'cards' ? 'Card' : 'Commander', false)}
+              {th('games', 'Games')}
+              {th('usagePct', 'Usage %')}
+              {th('winPct', 'Win %')}
+              {th('winDeltaPts', 'vs expected')}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.name}>
+                {tab === 'commanders' && (
+                  <td>
+                    <TierBadge tier={r.tier} />
+                  </td>
+                )}
+                <td>{r.name}</td>
+                <td className="num">{r.games}</td>
+                <td className="num">{r.usagePct.toFixed(1)}</td>
+                <td className="num">{r.winPct.toFixed(1)}</td>
+                <td className={cx('num', r.winDeltaPts >= 0 ? 'good' : 'bad')}>
+                  {r.winDeltaPts >= 0 ? '+' : ''}
+                  {r.winDeltaPts.toFixed(1)}
+                </td>
+              </tr>
+            ))}
+            {stats && !rows.length && (
+              <tr>
+                <td colSpan={6}>
+                  <div className="empty-cta">
+                    <strong>No data for these filters yet.</strong>
+                    <p className="muted small">
+                      Tiers are built from finished games on this server. A commander is ranked once it has at least 10 games
+                      {stats && stats.commanders.length ? `; the most played so far has ${Math.max(...stats.commanders.map((c) => c.games))} of 10` : ''}. Try clearing the bracket or period filter, or play a game to add to the data.
+                      {stats?.simulated ? ' Numbers shown with a "Simulated data" banner come from bot-vs-bot games used to seed the site.' : ' If you see a "Simulated data" banner, those numbers come from bot-vs-bot games, not real players.'}
+                    </p>
+                    <div className="row gap wrap">
+                      <Link className="btn btn-primary" to="/">
+                        Play a game
+                      </Link>
+                      <a className="btn" href="#tier-help" onClick={(e) => { e.preventDefault(); document.getElementById('tier-help')?.scrollIntoView(); }}>
+                        How tiers work
+                      </a>
+                    </div>
+                  </div>
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      )}
+      <p id="tier-help" className="muted small">Tiers use a Bayesian win rate weighted by games played; only commanders with at least 10 games are ranked. "vs expected" is win rate minus 1/pod size.</p>
+    </div>
+  );
+}

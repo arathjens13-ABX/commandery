@@ -1,0 +1,322 @@
+// Combat (CR 506-511). No damage assignment order (Foundations rules): attackers with several blockers use a
+// `distribute` decision. Commander damage is tracked in ops.dealDamage.
+import type { PlayerId, ObjectId, TargetRef } from '@commandery/shared';
+import { FORMATS } from '@commandery/shared';
+import type { G } from './core.js';
+import type { GameObject, CombatAttacker } from './state.js';
+import type { Gen } from './util.js';
+import { chars, hasKeyword, keywordArgs, type Chars } from './characteristics.js';
+import { isSummoningSick } from './costs.js';
+import { queryStatic, staticAmount } from './statics.js';
+import { tapObject, dealDamage, hasProtectionFrom } from './ops.js';
+import { emit } from './events.js';
+import { matchesFilter, filterCtxFor } from './filters.js';
+
+// ------------------------------------------------------------------------------------------------ attack
+export function canAttackAtAll(g: G, o: GameObject): boolean {
+  if (o.phasedOut || o.zone !== 'battlefield' || o.tapped) return false;
+  const c = chars(g, o);
+  if (!c.types.includes('creature')) return false;
+  if (hasKeyword(c, 'Defender')) return false;
+  if (isSummoningSick(g, o)) return false;
+  if (queryStatic(g, 'CantAttack', o)) return false;
+  return true;
+}
+
+export function attackTargetsFor(g: G, o: GameObject): TargetRef[] {
+  const out: TargetRef[] = [];
+  const me = o.controller;
+  for (const p of g.alivePlayers()) {
+    if (p.id === me) continue;
+    if (queryStatic(g, 'CantAttack', o, { defender: p.id })) continue;
+    out.push({ kind: 'player', id: p.id });
+    for (const pw of g.battlefieldOf(p.id)) {
+      const c = chars(g, pw);
+      if (c.types.includes('planeswalker') || c.types.includes('battle')) out.push({ kind: 'object', id: pw.id });
+    }
+  }
+  return out;
+}
+
+export function* declareAttackers(g: G): Gen<void> {
+  const s = g.s;
+  const ap = s.activePlayer;
+  const cands = g.battlefieldOf(ap).filter((o) => canAttackAtAll(g, o));
+  s.combat = { attackers: [], attackersDeclared: false, blockersDeclared: false, blocks: {}, dealtFirstStrike: [] };
+  if (cands.length === 0) { s.combat.attackersDeclared = true; return; }
+  const list = cands.map((o) => ({ id: o.id, canAttack: attackTargetsFor(g, o), mustAttack: queryStatic(g, 'MustAttack', o) })).filter((x) => x.canAttack.length > 0);
+  if (list.length === 0) { s.combat.attackersDeclared = true; return; }
+  const resp = yield { kind: 'declareAttackers', player: ap, prompt: 'Declare attackers', attackers: list };
+  const attacks = resp.kind === 'attackers' ? resp.attacks : [];
+  const declared: CombatAttacker[] = [];
+  for (const a of attacks) {
+    const o = g.obj(a.attacker);
+    if (!o) continue;
+    const defender = a.target.kind === 'player' ? a.target.id : g.obj(a.target.id)?.controller ?? '';
+    declared.push({ id: o.id, target: a.target, defender, blockedBy: [], blocked: false });
+  }
+  s.combat.attackers = declared;
+  s.combat.attackersDeclared = true;
+  for (const a of declared) {
+    const o = g.mustObj(a.id);
+    if (!hasKeyword(chars(g, o), 'Vigilance')) tapObject(g, o, true);
+    o.flags['attacked'] = true;
+    s.turnInfo.attacked.push(o.id);
+  }
+  g.touch();
+  if (declared.length) {
+    // one clause per defender: "Bot 2 attacks Guest with X, Y; attacks Bot 3 with Z."
+    const groups = new Map<string, { label: string; ids: string[] }>();
+    for (const a of declared) {
+      const key = a.target.kind === 'player' ? 'p:' + a.target.id : 'o:' + a.target.id;
+      let label: string;
+      if (a.target.kind === 'player') label = g.pn(a.target.id);
+      else {
+        const t = g.obj(a.target.id);
+        label = t ? `${g.r(t.id)} (${g.pn(t.controller)})` : g.pn(a.defender);
+      }
+      const grp = groups.get(key) ?? { label, ids: [] };
+      grp.ids.push(a.id);
+      groups.set(key, grp);
+    }
+    const clauses = [...groups.values()].map((grp) => `attacks ${grp.label} with ${grp.ids.map((id) => g.r(id)).join(', ')}`);
+    g.log(`${g.pn(ap)} ${clauses.join('; ')}.`, { kind: 'action', player: ap });
+    for (const a of declared) emit(g, { type: 'Attacks', card: a.id, player: ap, defender: a.target, attackers: declared.map((x) => x.id) });
+    emit(g, { type: 'AttackersDeclared', player: ap, attackers: declared.map((x) => x.id) });
+  }
+}
+
+// ------------------------------------------------------------------------------------------------ block
+/** Can `blocker` legally block `attacker`? (509.1b, 702.9, 702.28 ...) */
+export function canBlock(g: G, blocker: GameObject, attacker: GameObject): boolean {
+  if (blocker.tapped || blocker.phasedOut) return false;
+  const bc = chars(g, blocker);
+  const ac = chars(g, attacker);
+  if (!bc.types.includes('creature')) return false;
+  if (queryStatic(g, 'CantBlock', blocker)) return false;
+  if (hasKeyword(ac, 'Flying') && !hasKeyword(bc, 'Flying') && !hasKeyword(bc, 'Reach')) return false;
+  if (hasKeyword(ac, 'Shadow') !== hasKeyword(bc, 'Shadow')) return false;
+  if (hasKeyword(ac, 'Horsemanship') && !hasKeyword(bc, 'Horsemanship')) return false;
+  if (hasKeyword(ac, 'Fear') && !(bc.colors.includes('B') || bc.types.includes('artifact'))) return false;
+  if (hasKeyword(ac, 'Intimidate') && !(bc.types.includes('artifact') || bc.colors.some((c) => ac.colors.includes(c)))) return false;
+  if (hasKeyword(ac, 'Skulk') && (bc.power ?? 0) > (ac.power ?? 0)) return false;
+  if (hasKeyword(ac, 'Unblockable') || ac.keywords.some((k) => /^Can't be blocked$/i.test(k))) return false;
+  // landwalk
+  for (const k of ac.keywords) {
+    const lw = /^Landwalk:(.+)$/i.exec(k);
+    if (lw && g.battlefieldOf(blocker.controller).some((l) => chars(g, l).subtypes.includes(lw[1].trim()))) return false;
+    const m = /^(Plains|Island|Swamp|Mountain|Forest|Snow|Desert|Nonbasic)walk$/i.exec(k);
+    if (m && g.battlefieldOf(blocker.controller).some((l) => chars(g, l).subtypes.includes(m[1][0].toUpperCase() + m[1].slice(1).toLowerCase()))) return false;
+  }
+  if (hasProtectionFrom(g, attacker, blocker)) return false;
+  if (queryStatic(g, 'CantBlockBy', attacker, { blocker })) return false;
+  return true;
+}
+
+export function* declareBlockers(g: G): Gen<void> {
+  const s = g.s;
+  const combat = s.combat;
+  if (!combat || combat.attackers.length === 0) return;
+  const order = g.apnap(s.activePlayer).filter((p) => p !== s.activePlayer);
+  for (const defender of order) {
+    if (g.player(defender).status !== 'playing') continue;
+    const attacking = combat.attackers.filter((a) => a.defender === defender);
+    if (attacking.length === 0) continue;
+    const blockers = g.battlefieldOf(defender).filter((o) => !o.tapped && chars(g, o).types.includes('creature'));
+    const entries = blockers
+      .map((b) => ({ id: b.id, canBlock: attacking.filter((a) => canBlock(g, b, g.mustObj(a.id))).map((a) => a.id), maxBlocks: 1 + staticAmount(g, 'CanBlockAdditional', b) }))
+      .filter((e) => e.canBlock.length > 0);
+    if (entries.length === 0) continue;
+    const minBlockers: Record<ObjectId, number> = {};
+    for (const a of attacking) {
+      const ac = chars(g, g.mustObj(a.id));
+      let min = 1;
+      if (hasKeyword(ac, 'Menace')) min = 2;
+      const mm = staticAmount(g, 'MinMaxBlocker', g.mustObj(a.id));
+      if (mm > 1) min = Math.max(min, mm);
+      if (min > 1) minBlockers[a.id] = min;
+    }
+    const resp = yield {
+      kind: 'declareBlockers', player: defender, prompt: 'Declare blockers', attackers: attacking.map((a) => a.id), blockers: entries, minBlockers,
+    };
+    const blocks = resp.kind === 'blockers' ? resp.blocks : [];
+    for (const b of blocks) {
+      const att = combat.attackers.find((a) => a.id === b.attacker);
+      if (!att) continue;
+      att.blockedBy.push(b.blocker);
+      att.blocked = true;
+      (combat.blocks[b.blocker] ??= []).push(b.attacker);
+    }
+  }
+  combat.blockersDeclared = true;
+  g.touch();
+  for (const a of combat.attackers) {
+    if (a.blocked) {
+      g.log(`${g.r(a.id)} is blocked by ${a.blockedBy.map((b) => g.r(b)).join(', ')}.`, { kind: 'action' });
+      emit(g, { type: 'AttackerBlocked', card: a.id, blockers: [...a.blockedBy], attackers: [a.id] });
+      for (const b of a.blockedBy) emit(g, { type: 'Blocks', card: b, attackers: [a.id], blockers: [b] });
+    } else emit(g, { type: 'AttackerUnblocked', card: a.id, attackers: [a.id] });
+  }
+}
+
+// ------------------------------------------------------------------------------------------------ damage
+export function needsFirstStrikeStep(g: G): boolean {
+  const combat = g.s.combat;
+  if (!combat) return false;
+  const ids = new Set<ObjectId>();
+  for (const a of combat.attackers) { ids.add(a.id); for (const b of a.blockedBy) ids.add(b); }
+  for (const id of ids) {
+    const o = g.obj(id);
+    if (!o) continue;
+    const c = chars(g, o);
+    if (hasKeyword(c, 'First Strike') || hasKeyword(c, 'Double Strike')) return true;
+  }
+  return false;
+}
+
+function dealsThisStep(c: Chars, id: ObjectId, step: 'first' | 'regular', dealtFS: ObjectId[]): boolean {
+  const fs = hasKeyword(c, 'First Strike');
+  const ds = hasKeyword(c, 'Double Strike');
+  if (step === 'first') return fs || ds;
+  return ds || !dealtFS.includes(id) && !fs || (!dealtFS.includes(id));
+}
+
+/** Lethal damage amount for `target` from a source with/without deathtouch. */
+export function lethalFor(g: G, target: GameObject, deathtouch: boolean): number {
+  const c = chars(g, target);
+  if (!c.types.includes('creature')) return 0;
+  const need = Math.max(0, (c.toughness ?? 0) - target.damage);
+  return deathtouch ? Math.min(1, need) : need;
+}
+
+interface Assignment {
+  source: ObjectId;
+  to: TargetRef;
+  amount: number;
+}
+
+export function* combatDamage(g: G, step: 'first' | 'regular'): Gen<void> {
+  const s = g.s;
+  const combat = s.combat;
+  if (!combat) return;
+  const assignments: Assignment[] = [];
+  // attackers
+  for (const a of combat.attackers) {
+    const o = g.obj(a.id);
+    if (!o) continue;
+    const c = chars(g, o);
+    if (!dealsThisStep(c, a.id, step, combat.dealtFirstStrike)) continue;
+    const power = c.power ?? 0;
+    if (power <= 0) continue;
+    const trample = hasKeyword(c, 'Trample');
+    const dt = hasKeyword(c, 'Deathtouch');
+    const blockers = a.blockedBy.map((b) => g.obj(b)).filter((b): b is GameObject => !!b);
+    const defenderRef: TargetRef = a.target;
+    if (!a.blocked) {
+      if (g.obj(a.target.kind === 'object' ? a.target.id : '') || a.target.kind === 'player') assignments.push({ source: a.id, to: defenderRef, amount: power });
+      continue;
+    }
+    if (blockers.length === 0) {
+      if (trample) assignments.push({ source: a.id, to: defenderRef, amount: power });
+      continue;
+    }
+    if (blockers.length === 1 && !trample) {
+      assignments.push({ source: a.id, to: { kind: 'object', id: blockers[0].id }, amount: power });
+      continue;
+    }
+    if (blockers.length === 1 && trample) {
+      const lethal = lethalFor(g, blockers[0], dt);
+      if (power <= lethal) { assignments.push({ source: a.id, to: { kind: 'object', id: blockers[0].id }, amount: power }); continue; }
+      // 702.19b: lethal damage must go to the blocker first, but the attacker's controller may assign more than lethal to it
+      const resp1 = yield {
+        kind: 'distribute', player: o.controller, prompt: `Assign ${power} combat damage from ${g.nameOf(o)} (at least ${lethal} to the blocker before any to the defender)`, sourceId: o.id, total: power,
+        targets: [{ ref: { kind: 'object', id: blockers[0].id } as TargetRef, min: 0 }, { ref: defenderRef, min: 0 }], aux: { lethal: { [blockers[0].id]: lethal }, defender: defenderRef },
+      } as never;
+      if (resp1.kind === 'distribute') for (const x of resp1.amounts) if (x.amount > 0) assignments.push({ source: a.id, to: x.ref, amount: x.amount });
+      continue;
+    }
+    // several blockers: attacker's controller distributes
+    const targets: { ref: TargetRef; min: number; max?: number }[] = blockers.map((b) => ({ ref: { kind: 'object', id: b.id } as TargetRef, min: 0 }));
+    const lethal: Record<string, number> = {};
+    for (const b of blockers) lethal[b.id] = lethalFor(g, b, dt);
+    if (trample) targets.push({ ref: defenderRef, min: 0 });
+    // aux: with trample, damage may go to the defender only after every blocker has been assigned lethal damage (702.19b)
+    const resp = yield { kind: 'distribute', player: o.controller, prompt: `Assign ${power} combat damage from ${g.nameOf(o)}`, sourceId: o.id, total: power, targets, aux: trample ? { lethal, defender: defenderRef } : undefined } as never;
+    if (resp.kind === 'distribute') for (const x of resp.amounts) if (x.amount > 0) assignments.push({ source: a.id, to: x.ref, amount: x.amount });
+  }
+  // blockers
+  const blockerIds = Object.keys(combat.blocks);
+  for (const bid of blockerIds) {
+    const b = g.obj(bid);
+    if (!b) continue;
+    const c = chars(g, b);
+    if (!dealsThisStep(c, bid, step, combat.dealtFirstStrike)) continue;
+    const power = c.power ?? 0;
+    if (power <= 0) continue;
+    const atts = (combat.blocks[bid] ?? []).map((id) => g.obj(id)).filter((x): x is GameObject => !!x && combat.attackers.some((a) => a.id === x.id));
+    if (atts.length === 0) continue;
+    if (atts.length === 1) { assignments.push({ source: bid, to: { kind: 'object', id: atts[0].id }, amount: power }); continue; }
+    const resp = yield {
+      kind: 'distribute', player: b.controller, prompt: `Assign ${power} combat damage from ${g.nameOf(b)}`, sourceId: b.id, total: power,
+      targets: atts.map((x) => ({ ref: { kind: 'object', id: x.id } as TargetRef, min: 0 })),
+    };
+    if (resp.kind === 'distribute') for (const x of resp.amounts) if (x.amount > 0) assignments.push({ source: bid, to: x.ref, amount: x.amount });
+  }
+  if (step === 'first') {
+    for (const a of assignments) combat.dealtFirstStrike.push(a.source);
+    for (const a of combat.attackers) {
+      const o = g.obj(a.id);
+      if (o && dealsThisStep(chars(g, o), a.id, 'first', [])) combat.dealtFirstStrike.push(a.id);
+    }
+    for (const bid of blockerIds) { const b = g.obj(bid); if (b && dealsThisStep(chars(g, b), bid, 'first', [])) combat.dealtFirstStrike.push(bid); }
+  }
+  // deal simultaneously: capture sources' LKI first (dealDamage reads chars live; objects may die only after)
+  const dealtLog: { src: string; to: TargetRef; amt: number; cmdr: boolean }[] = [];
+  const lifeBefore: Record<string, number> = {};
+  for (const p of g.s.players) lifeBefore[p.id] = p.life;
+  const cmdrBefore: Record<string, number> = {};
+  for (const p of g.s.players) for (const [k, v] of Object.entries(p.cmdrDamage)) cmdrBefore[`${p.id}|${k}`] = v;
+  g.lifelinkBuf = [];
+  for (const a of assignments) {
+    const src = g.obj(a.source);
+    if (!src) continue;
+    const dealt = yield* dealDamage(g, src, a.to, a.amount, { combat: true });
+    s.turnInfo.combatDamageDealtBy.push(src.id);
+    if (dealt > 0) dealtLog.push({ src: src.id, to: a.to, amt: dealt, cmdr: !!src.commanderKey });
+  }
+  // one summary line per damage step (not one per creature), then lifelink and commander damage
+  if (dealtLog.length) {
+    const merged = new Map<string, { src: string; to: TargetRef; amt: number }>();
+    for (const d of dealtLog) {
+      const k = `${d.src}>${d.to.kind}:${d.to.id}`;
+      const m = merged.get(k);
+      if (m) m.amt += d.amt; else merged.set(k, { src: d.src, to: d.to, amt: d.amt });
+    }
+    const parts = [...merged.values()].map((d) => `${g.r(d.src)} deals ${d.amt} to ${d.to.kind === 'player' ? g.pn(d.to.id) : g.r(d.to.id)}`);
+    const lifeParts: string[] = [];
+    for (const p of g.s.players) if (p.life !== lifeBefore[p.id]) lifeParts.push(`${p.name} ${lifeBefore[p.id]} -> ${p.life}`);
+    g.log(`${step === 'first' ? 'First-strike combat damage' : 'Combat damage'}: ${parts.join('; ')}.${lifeParts.length ? ' Life: ' + lifeParts.join(', ') + '.' : ''}`, { kind: 'game' });
+  }
+  const ll = new Map<string, number>();
+  for (const x of g.lifelinkBuf) ll.set(`${x.src}|${x.player}`, (ll.get(`${x.src}|${x.player}`) ?? 0) + x.amt);
+  for (const [k, amt] of ll) { const [src, pl] = k.split('|'); g.log(`${g.pn(pl)} gains ${amt} life (lifelink from ${g.r(src)}).`, { kind: 'game' }); }
+  g.lifelinkBuf = [];
+  const limit = FORMATS[g.s.format].commanderDamageLethal;
+  for (const p of g.s.players) {
+    for (const [k, v] of Object.entries(p.cmdrDamage)) {
+      const before = cmdrBefore[`${p.id}|${k}`] ?? 0;
+      if (v > before) {
+        const srcId = dealtLog.find((d) => d.cmdr && d.to.kind === 'player' && d.to.id === p.id && g.obj(d.src)?.commanderKey === k)?.src;
+        g.log(`Commander damage: ${p.name} has taken ${v}/${limit} from ${srcId ? g.r(srcId) : k.split(':').slice(1).join(':')}.`, { kind: 'game' });
+      }
+    }
+  }
+}
+
+export function removeFromCombatCleanup(g: G): void {
+  g.s.combat = null;
+  g.touch();
+}
+
+export { filterCtxFor, matchesFilter, keywordArgs };
+export type { PlayerId };

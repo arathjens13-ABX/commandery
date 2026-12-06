@@ -1,0 +1,94 @@
+// More trigger modes: ChangesZoneAll (batched "one or more"), Cycled, AttackerBlockedByCreature, Always (state triggers),
+// CounterAddedOnce, AttackersDeclaredOneTarget, Exerted, Surveil-like simple events.
+import { registerTrigger, type TrigCtx } from '../registry.js';
+import type { GameEvent } from '../state.js';
+import { matchesFilter } from '../filters.js';
+import { trigFc, validCard, validPlayer, zoneMatch, eventCard } from './common.js';
+
+/** Is an identical trigger from this source already waiting / on the stack? (batching and state-trigger rules 603.8) */
+function alreadyQueued(tc: TrigCtx, onStack: boolean): boolean {
+  const g = tc.g;
+  if (g.s.pending.some((t) => t.source === tc.source.id && t.trigger.raw === tc.trig.raw && t.trigger.params.Execute === tc.trig.params.Execute)) return true;
+  if (onStack && g.s.stack.some((i) => i.kind === 'triggered' && i.sourceId === tc.source.id && i.trigger?.raw === tc.trig.raw)) return true;
+  return false;
+}
+
+// "Whenever one or more creatures enter / die ...": triggers once for the batch of moves made while resolving one effect.
+registerTrigger('ChangesZoneAll', {
+  handledParams: ['ValidCards', 'Origin', 'Destination', 'ExcludedDestinations', 'ExcludedOrigins'],
+  events: ['ChangesZone'],
+  matches(tc, ev) {
+    const p = tc.trig.params;
+    if (!zoneMatch(p.Origin, ev.from) && p.Origin !== 'Any') return false;
+    if (!zoneMatch(p.Destination, ev.to)) return false;
+    if (p.ExcludedDestinations && zoneMatch(p.ExcludedDestinations, ev.to)) return false;
+    if (p.ExcludedOrigins && zoneMatch(p.ExcludedOrigins, ev.from)) return false;
+    if (!validCard(tc, ev, 'ValidCards')) return false;
+    return !alreadyQueued(tc, false);
+  },
+});
+
+registerTrigger('Cycled', {
+  handledParams: ['ValidCard', 'ValidPlayer'],
+  events: ['Cycled'],
+  matches(tc, ev) { return validCard(tc, ev) && validPlayer(tc, ev, 'ValidPlayer', ev.player); },
+});
+
+// One trigger per blocking creature; ValidCard = the attacker, ValidBlocker = the blocker.
+registerTrigger('AttackerBlockedByCreature', {
+  handledParams: ['ValidCard', 'ValidBlocker'],
+  events: ['Blocks'],
+  matches(tc, ev) {
+    const attacker = ev.attackers?.[0] ? tc.g.obj(ev.attackers[0]) : undefined;
+    const blocker = ev.card ? tc.g.obj(ev.card) : undefined;
+    if (!attacker || !blocker) return false;
+    const fc = trigFc(tc, ev);
+    const p = tc.trig.params;
+    if (p.ValidCard && !matchesFilter(fc, p.ValidCard, attacker)) return false;
+    if (p.ValidBlocker && !matchesFilter(fc, p.ValidBlocker, blocker)) return false;
+    return true;
+  },
+});
+
+// State trigger (603.8): checked after every state-based-action pass; does not retrigger while an instance is waiting / on the stack.
+// AI-only hint params (LowPriority, MaxRollsPerTurn, ...) carry no rules meaning.
+registerTrigger('Always', {
+  handledParams: ['LowPriority', 'MaxRollsPerTurn', 'HasAttackableCreature', 'HasValidOpponentTarget', 'HasAvailableInstantSorcery', 'DevotionExceedsRollCost', 'StopIfUnlimitedHandSize'],
+  events: ['Always'],
+  matches(tc) { return !alreadyQueued(tc, true); },
+});
+
+registerTrigger('CounterAddedOnce', {
+  handledParams: ['ValidCard', 'CounterType', 'ValidPlayer'],
+  events: ['CounterAdded'],
+  matches(tc, ev) {
+    const t = tc.trig.params.CounterType;
+    if (t && (ev.extra?.counter as string | undefined) !== t) return false;
+    if (tc.trig.params.ValidPlayer && !validPlayer(tc, ev, 'ValidPlayer', ev.player)) return false;
+    if (!validCard(tc, ev)) return false;
+    return !alreadyQueued(tc, false);
+  },
+});
+
+registerTrigger('AttackersDeclaredOneTarget', {
+  handledParams: ['AttackedTarget', 'ValidAttackers', 'AttackingPlayer'],
+  events: ['AttackersDeclared'],
+  matches(tc, ev) {
+    const p = tc.trig.params;
+    if (!validPlayer(tc, ev, 'AttackingPlayer', ev.player)) return false;
+    const combat = tc.g.s.combat;
+    if (!combat) return false;
+    const fc = trigFc(tc, ev);
+    const ids = (ev.attackers ?? []).filter((id) => { const o = tc.g.obj(id); return o && (!p.ValidAttackers || matchesFilter(fc, p.ValidAttackers, o)); });
+    if (!ids.length) return false;
+    const targets = new Set(ids.map((id) => { const a = combat.attackers.find((x) => x.id === id); return a ? `${a.target.kind}:${a.target.id}` : ''; }));
+    if (targets.size !== 1) return false;
+    const a0 = combat.attackers.find((x) => x.id === ids[0])!;
+    if (!p.AttackedTarget) return true;
+    const cand = a0.target.kind === 'player' ? a0.target.id : tc.g.obj(a0.target.id);
+    return !!cand && matchesFilter(fc, p.AttackedTarget, cand);
+  },
+});
+
+export type { GameEvent };
+void eventCard;

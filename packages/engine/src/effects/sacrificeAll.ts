@@ -1,0 +1,28 @@
+import { registerEffect } from '../registry.js';
+import { moveObject } from '../ops.js';
+import { emit } from '../events.js';
+import { filterCtxFor, matchesFilter } from '../filters.js';
+import { resolveDefined } from '../defined.js';
+
+registerEffect('SacrificeAll', {
+  handledParams: ['ValidCards', 'Defined', 'ValidTgts', 'RememberSacrificed', 'ImprintSacrificed'],
+  aiKind: 'sacrifice',
+  *resolve(ctx, ab) {
+    const g = ctx.g;
+    let victims = g.s.battlefield.map((id) => g.s.objects[id]).filter(Boolean);
+    if (ab.params.ValidCards) {
+      const fc = filterCtxFor(g, ctx.controller, ctx.source, ctx.svars);
+      victims = victims.filter((o) => matchesFilter(fc, ab.params.ValidCards, o));
+    } else if (ab.params.Defined || ab.params.ValidTgts) {
+      const ids = ab.params.ValidTgts !== undefined ? ctx.targets.filter((t) => t.kind === 'object').map((t) => t.id) : resolveDefined(ctx, ab.params.Defined).objects.map((o) => o.id);
+      victims = victims.filter((o) => ids.includes(o.id));
+    }
+    for (const o of victims) {
+      if (!g.obj(o.id) || o.zone !== 'battlefield') continue;
+      const who = o.controller;
+      const moved = yield* moveObject(g, o.id, 'graveyard', { cause: 'sacrifice' });
+      emit(g, { type: 'Sacrificed', card: moved?.id, oldId: o.id, player: who, cardLki: g.s.lki[o.id] });
+      if (moved && ab.params.RememberSacrificed === 'True') ctx.remembered.push(moved.id);
+    }
+  },
+});

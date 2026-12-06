@@ -1,0 +1,54 @@
+// Smaller trigger modes sharing the same matcher shape.
+import { registerTrigger } from '../registry.js';
+import { validCard, validPlayer } from './common.js';
+import { matchesFilter } from '../filters.js';
+import { trigFc } from './common.js';
+
+registerTrigger('Sacrificed', { handledParams: ['ValidCard', 'ValidPlayer'], events: ['Sacrificed'], matches(tc, ev) { return validCard(tc, ev) && validPlayer(tc, ev, 'ValidPlayer', ev.player); } });
+registerTrigger('Discarded', { handledParams: ['ValidCard', 'ValidPlayer'], events: ['Discarded'], matches(tc, ev) { return validCard(tc, ev) && validPlayer(tc, ev, 'ValidPlayer', ev.player); } });
+registerTrigger('LifeGained', {
+  handledParams: ['ValidPlayer', 'Spell', 'FirstTime', 'ValidSource'],
+  events: ['LifeGained'],
+  matches(tc, ev) { return validPlayer(tc, ev, 'ValidPlayer', ev.player); },
+});
+registerTrigger('LifeLost', { handledParams: ['ValidPlayer', 'ValidSource'], events: ['LifeLost'], matches(tc, ev) { return validPlayer(tc, ev, 'ValidPlayer', ev.player); } });
+registerTrigger('CounterAdded', {
+  handledParams: ['ValidCard', 'CounterType', 'ValidPlayer', 'ChapterNum'],
+  events: ['CounterAdded'],
+  matches(tc, ev) {
+    const t = tc.trig.params.CounterType;
+    if (t && (ev.extra?.counter as string | undefined) !== t) return false;
+    const ch = tc.trig.params.ChapterNum;
+    if (ch !== undefined) {
+      // Saga chapter: lore counters went from below the chapter number to at least that number (714.2b)
+      const n = parseInt(ch, 10);
+      const before = (ev.extra?.old as number | undefined) ?? 0;
+      const after = (ev.extra?.new as number | undefined) ?? before + (ev.amount ?? 0);
+      if (!(before < n && after >= n)) return false;
+    }
+    if (tc.trig.params.ValidPlayer) { if (!validPlayer(tc, ev, 'ValidPlayer', ev.player)) return false; }
+    return validCard(tc, ev);
+  },
+});
+registerTrigger('Taps', { handledParams: ['ValidCard'], events: ['Taps'], matches(tc, ev) { return validCard(tc, ev); } });
+registerTrigger('Untaps', { handledParams: ['ValidCard'], events: ['Untaps'], matches(tc, ev) { return validCard(tc, ev); } });
+registerTrigger('TapsForMana', { handledParams: ['ValidCard', 'Produced', 'Static'], events: ['TapsForMana'], matches(tc, ev) { return validCard(tc, ev); } });
+registerTrigger('LandPlayed', { handledParams: ['ValidCard', 'ValidPlayer'], events: ['LandPlayed'], matches(tc, ev) { return validCard(tc, ev) && validPlayer(tc, ev, 'ValidPlayer', ev.player); } });
+registerTrigger('TurnFaceUp', { handledParams: ['ValidCard'], events: ['TurnFaceUp'], matches(tc, ev) { return validCard(tc, ev); } });
+registerTrigger('BecomesTarget', {
+  handledParams: ['ValidTarget', 'ValidSource', 'SourceType', 'Ward'],
+  events: ['BecomesTarget'],
+  matches(tc, ev) {
+    const p = tc.trig.params;
+    if (!validCard(tc, ev, 'ValidTarget')) return false;
+    if (p.ValidSource) {
+      const fc = trigFc(tc, ev);
+      const spec = p.ValidSource;
+      // sources: spells/abilities controlled by a player; we only check controller words
+      if (/OppCtrl/.test(spec) && ev.player === tc.controller) return false;
+      if (/YouCtrl/.test(spec) && ev.player !== tc.controller) return false;
+      void fc; void matchesFilter;
+    }
+    return true;
+  },
+});

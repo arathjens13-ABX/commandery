@@ -1,0 +1,21 @@
+import { registerEffect } from '../registry.js';
+import { destroyObject } from '../ops.js';
+import { matchesFilter, filterCtxFor } from '../filters.js';
+
+registerEffect('DestroyAll', {
+  handledParams: ['ValidCards', 'NoRegen', 'RememberDestroyed', 'ValidDescription'],
+  aiKind: 'wrath',
+  *resolve(ctx, ab) {
+    const g = ctx.g;
+    const fc = filterCtxFor(g, ctx.controller, ctx.source, ctx.svars);
+    fc.remembered = ctx.remembered;
+    const victims = g.inZone('battlefield').filter((o) => matchesFilter(fc, ab.params.ValidCards ?? 'Permanent', o));
+    for (const o of victims) {
+      const cur = g.obj(o.id);
+      if (!cur || cur.zone !== 'battlefield') continue;
+      const moved = yield* destroyObject(g, cur, { noRegen: ab.params.NoRegen === 'True' });
+      if (moved && ab.params.RememberDestroyed === 'True') ctx.remembered.push(moved.id);
+    }
+    g.log(`${ctx.sourceName} destroys ${victims.length} permanent${victims.length === 1 ? '' : 's'}.`);
+  },
+});

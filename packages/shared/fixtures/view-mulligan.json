@@ -1,0 +1,814 @@
+{
+ "gameId": "g-fixture",
+ "format": "commander",
+ "you": "alice",
+ "status": "mulligan",
+ "turn": 1,
+ "activePlayer": "alice",
+ "step": "main1",
+ "priorityPlayer": null,
+ "players": [
+  {
+   "id": "alice",
+   "name": "Alice",
+   "seat": 0,
+   "life": 40,
+   "poison": 0,
+   "commanderDamageTaken": {},
+   "counters": {},
+   "handCount": 3,
+   "libraryCount": 80,
+   "manaPool": {
+    "W": 0,
+    "U": 0,
+    "B": 0,
+    "R": 0,
+    "G": 0,
+    "C": 0
+   },
+   "commanders": [
+    {
+     "key": "alice:atraxa-praetors-voice",
+     "cardId": "atraxa-praetors-voice",
+     "name": "Atraxa, Praetors' Voice",
+     "zone": "command",
+     "timesCastFromCommandZone": 0,
+     "tax": 0,
+     "objectId": "o1"
+    }
+   ],
+   "landsPlayedThisTurn": 0,
+   "status": "playing"
+  },
+  {
+   "id": "bob",
+   "name": "Bob",
+   "seat": 1,
+   "life": 40,
+   "poison": 0,
+   "commanderDamageTaken": {},
+   "counters": {},
+   "handCount": 3,
+   "libraryCount": 80,
+   "manaPool": {
+    "W": 0,
+    "U": 0,
+    "B": 0,
+    "R": 0,
+    "G": 0,
+    "C": 0
+   },
+   "commanders": [
+    {
+     "key": "bob:atraxa-praetors-voice",
+     "cardId": "atraxa-praetors-voice",
+     "name": "Krenko, Mob Boss",
+     "zone": "command",
+     "timesCastFromCommandZone": 0,
+     "tax": 0,
+     "objectId": "o9"
+    }
+   ],
+   "landsPlayedThisTurn": 0,
+   "status": "playing"
+  },
+  {
+   "id": "cara",
+   "name": "Cara",
+   "seat": 2,
+   "life": 40,
+   "poison": 0,
+   "commanderDamageTaken": {},
+   "counters": {},
+   "handCount": 3,
+   "libraryCount": 80,
+   "manaPool": {
+    "W": 0,
+    "U": 0,
+    "B": 0,
+    "R": 0,
+    "G": 0,
+    "C": 0
+   },
+   "commanders": [
+    {
+     "key": "cara:atraxa-praetors-voice",
+     "cardId": "atraxa-praetors-voice",
+     "name": "Atraxa, Praetors' Voice",
+     "zone": "command",
+     "timesCastFromCommandZone": 0,
+     "tax": 0,
+     "objectId": "o17"
+    }
+   ],
+   "landsPlayedThisTurn": 0,
+   "status": "playing"
+  },
+  {
+   "id": "dan",
+   "name": "Dan",
+   "seat": 3,
+   "life": 40,
+   "poison": 0,
+   "commanderDamageTaken": {},
+   "counters": {},
+   "handCount": 3,
+   "libraryCount": 80,
+   "manaPool": {
+    "W": 0,
+    "U": 0,
+    "B": 0,
+    "R": 0,
+    "G": 0,
+    "C": 0
+   },
+   "commanders": [
+    {
+     "key": "dan:atraxa-praetors-voice",
+     "cardId": "atraxa-praetors-voice",
+     "name": "Atraxa, Praetors' Voice",
+     "zone": "command",
+     "timesCastFromCommandZone": 0,
+     "tax": 0,
+     "objectId": "o25"
+    }
+   ],
+   "landsPlayedThisTurn": 0,
+   "status": "playing"
+  }
+ ],
+ "objects": {
+  "o5": {
+   "id": "o5",
+   "cardId": "sol-ring",
+   "name": "Sol Ring",
+   "owner": "alice",
+   "controller": "alice",
+   "zone": "hand",
+   "faceIndex": 0,
+   "faceDown": false,
+   "tapped": false,
+   "summoningSick": false,
+   "isToken": false,
+   "isCommander": false,
+   "damage": 0,
+   "counters": {},
+   "keywords": [],
+   "attachments": [],
+   "support": "full",
+   "typeLine": "Artifact",
+   "types": [
+    "artifact"
+   ]
+  },
+  "o6": {
+   "id": "o6",
+   "cardId": "lightning-bolt",
+   "name": "Lightning Bolt",
+   "owner": "alice",
+   "controller": "alice",
+   "zone": "hand",
+   "faceIndex": 0,
+   "faceDown": false,
+   "tapped": false,
+   "summoningSick": false,
+   "isToken": false,
+   "isCommander": false,
+   "damage": 0,
+   "counters": {},
+   "keywords": [],
+   "attachments": [],
+   "support": "full",
+   "typeLine": "Instant",
+   "types": [
+    "instant"
+   ]
+  },
+  "o7": {
+   "id": "o7",
+   "cardId": "cultivate",
+   "name": "Cultivate",
+   "owner": "alice",
+   "controller": "alice",
+   "zone": "hand",
+   "faceIndex": 0,
+   "faceDown": false,
+   "tapped": false,
+   "summoningSick": false,
+   "isToken": false,
+   "isCommander": false,
+   "damage": 0,
+   "counters": {},
+   "keywords": [],
+   "attachments": [],
+   "support": "full",
+   "typeLine": "Sorcery",
+   "types": [
+    "sorcery"
+   ]
+  },
+  "o8": {
+   "id": "o8",
+   "cardId": "llanowar-elves",
+   "name": "Llanowar Elves",
+   "owner": "alice",
+   "controller": "alice",
+   "zone": "graveyard",
+   "faceIndex": 0,
+   "faceDown": false,
+   "tapped": false,
+   "summoningSick": false,
+   "isToken": false,
+   "isCommander": false,
+   "damage": 0,
+   "counters": {},
+   "keywords": [],
+   "attachments": [],
+   "support": "full",
+   "typeLine": "Creature — Elf Druid",
+   "types": [
+    "creature"
+   ],
+   "power": 1,
+   "toughness": 1
+  },
+  "o1": {
+   "id": "o1",
+   "cardId": "atraxa-praetors-voice",
+   "name": "Atraxa, Praetors' Voice",
+   "owner": "alice",
+   "controller": "alice",
+   "zone": "command",
+   "faceIndex": 0,
+   "faceDown": false,
+   "tapped": false,
+   "summoningSick": false,
+   "isToken": false,
+   "isCommander": true,
+   "damage": 0,
+   "counters": {},
+   "keywords": [
+    "Flying",
+    "Vigilance",
+    "Deathtouch",
+    "Lifelink"
+   ],
+   "attachments": [],
+   "support": "full",
+   "typeLine": "Legendary Creature — Phyrexian Angel Horror",
+   "power": 4,
+   "toughness": 4,
+   "types": [
+    "creature"
+   ]
+  },
+  "o2": {
+   "id": "o2",
+   "cardId": "forest",
+   "name": "Forest",
+   "owner": "alice",
+   "controller": "alice",
+   "zone": "battlefield",
+   "faceIndex": 0,
+   "faceDown": false,
+   "tapped": false,
+   "summoningSick": false,
+   "isToken": false,
+   "isCommander": false,
+   "damage": 0,
+   "counters": {},
+   "keywords": [],
+   "attachments": [],
+   "support": "full",
+   "typeLine": "Basic Land — Forest",
+   "types": [
+    "land"
+   ]
+  },
+  "o3": {
+   "id": "o3",
+   "cardId": "island",
+   "name": "Island",
+   "owner": "alice",
+   "controller": "alice",
+   "zone": "battlefield",
+   "faceIndex": 0,
+   "faceDown": false,
+   "tapped": false,
+   "summoningSick": false,
+   "isToken": false,
+   "isCommander": false,
+   "damage": 0,
+   "counters": {},
+   "keywords": [],
+   "attachments": [],
+   "support": "full",
+   "typeLine": "Basic Land — Island",
+   "types": [
+    "land"
+   ]
+  },
+  "o4": {
+   "id": "o4",
+   "cardId": "grizzly-bears",
+   "name": "Grizzly Bears",
+   "owner": "alice",
+   "controller": "alice",
+   "zone": "battlefield",
+   "faceIndex": 0,
+   "faceDown": false,
+   "tapped": false,
+   "summoningSick": false,
+   "isToken": false,
+   "isCommander": false,
+   "damage": 0,
+   "counters": {},
+   "keywords": [],
+   "attachments": [],
+   "support": "full",
+   "typeLine": "Creature — Bear",
+   "types": [
+    "creature"
+   ],
+   "power": 2,
+   "toughness": 2
+  },
+  "o16": {
+   "id": "o16",
+   "cardId": "llanowar-elves",
+   "name": "Llanowar Elves",
+   "owner": "bob",
+   "controller": "bob",
+   "zone": "graveyard",
+   "faceIndex": 0,
+   "faceDown": false,
+   "tapped": false,
+   "summoningSick": false,
+   "isToken": false,
+   "isCommander": false,
+   "damage": 0,
+   "counters": {},
+   "keywords": [],
+   "attachments": [],
+   "support": "full",
+   "typeLine": "Creature — Elf Druid",
+   "types": [
+    "creature"
+   ],
+   "power": 1,
+   "toughness": 1
+  },
+  "o9": {
+   "id": "o9",
+   "cardId": "krenko-mob-boss",
+   "name": "Krenko, Mob Boss",
+   "owner": "bob",
+   "controller": "bob",
+   "zone": "command",
+   "faceIndex": 0,
+   "faceDown": false,
+   "tapped": false,
+   "summoningSick": false,
+   "isToken": false,
+   "isCommander": true,
+   "damage": 0,
+   "counters": {},
+   "keywords": [
+    "Flying",
+    "Vigilance",
+    "Deathtouch",
+    "Lifelink"
+   ],
+   "attachments": [],
+   "support": "full",
+   "typeLine": "Legendary Creature — Phyrexian Angel Horror",
+   "power": 4,
+   "toughness": 4,
+   "types": [
+    "creature"
+   ]
+  },
+  "o10": {
+   "id": "o10",
+   "cardId": "forest",
+   "name": "Forest",
+   "owner": "bob",
+   "controller": "bob",
+   "zone": "battlefield",
+   "faceIndex": 0,
+   "faceDown": false,
+   "tapped": false,
+   "summoningSick": false,
+   "isToken": false,
+   "isCommander": false,
+   "damage": 0,
+   "counters": {},
+   "keywords": [],
+   "attachments": [],
+   "support": "full",
+   "typeLine": "Basic Land — Forest",
+   "types": [
+    "land"
+   ]
+  },
+  "o11": {
+   "id": "o11",
+   "cardId": "island",
+   "name": "Island",
+   "owner": "bob",
+   "controller": "bob",
+   "zone": "battlefield",
+   "faceIndex": 0,
+   "faceDown": false,
+   "tapped": false,
+   "summoningSick": false,
+   "isToken": false,
+   "isCommander": false,
+   "damage": 0,
+   "counters": {},
+   "keywords": [],
+   "attachments": [],
+   "support": "full",
+   "typeLine": "Basic Land — Island",
+   "types": [
+    "land"
+   ]
+  },
+  "o12": {
+   "id": "o12",
+   "cardId": "grizzly-bears",
+   "name": "Grizzly Bears",
+   "owner": "bob",
+   "controller": "bob",
+   "zone": "battlefield",
+   "faceIndex": 0,
+   "faceDown": false,
+   "tapped": false,
+   "summoningSick": false,
+   "isToken": false,
+   "isCommander": false,
+   "damage": 0,
+   "counters": {},
+   "keywords": [],
+   "attachments": [],
+   "support": "full",
+   "typeLine": "Creature — Bear",
+   "types": [
+    "creature"
+   ],
+   "power": 2,
+   "toughness": 2
+  },
+  "o24": {
+   "id": "o24",
+   "cardId": "llanowar-elves",
+   "name": "Llanowar Elves",
+   "owner": "cara",
+   "controller": "cara",
+   "zone": "graveyard",
+   "faceIndex": 0,
+   "faceDown": false,
+   "tapped": false,
+   "summoningSick": false,
+   "isToken": false,
+   "isCommander": false,
+   "damage": 0,
+   "counters": {},
+   "keywords": [],
+   "attachments": [],
+   "support": "full",
+   "typeLine": "Creature — Elf Druid",
+   "types": [
+    "creature"
+   ],
+   "power": 1,
+   "toughness": 1
+  },
+  "o17": {
+   "id": "o17",
+   "cardId": "atraxa-praetors-voice",
+   "name": "Atraxa, Praetors' Voice",
+   "owner": "cara",
+   "controller": "cara",
+   "zone": "command",
+   "faceIndex": 0,
+   "faceDown": false,
+   "tapped": false,
+   "summoningSick": false,
+   "isToken": false,
+   "isCommander": true,
+   "damage": 0,
+   "counters": {},
+   "keywords": [
+    "Flying",
+    "Vigilance",
+    "Deathtouch",
+    "Lifelink"
+   ],
+   "attachments": [],
+   "support": "full",
+   "typeLine": "Legendary Creature — Phyrexian Angel Horror",
+   "power": 4,
+   "toughness": 4,
+   "types": [
+    "creature"
+   ]
+  },
+  "o18": {
+   "id": "o18",
+   "cardId": "forest",
+   "name": "Forest",
+   "owner": "cara",
+   "controller": "cara",
+   "zone": "battlefield",
+   "faceIndex": 0,
+   "faceDown": false,
+   "tapped": false,
+   "summoningSick": false,
+   "isToken": false,
+   "isCommander": false,
+   "damage": 0,
+   "counters": {},
+   "keywords": [],
+   "attachments": [],
+   "support": "full",
+   "typeLine": "Basic Land — Forest",
+   "types": [
+    "land"
+   ]
+  },
+  "o19": {
+   "id": "o19",
+   "cardId": "island",
+   "name": "Island",
+   "owner": "cara",
+   "controller": "cara",
+   "zone": "battlefield",
+   "faceIndex": 0,
+   "faceDown": false,
+   "tapped": false,
+   "summoningSick": false,
+   "isToken": false,
+   "isCommander": false,
+   "damage": 0,
+   "counters": {},
+   "keywords": [],
+   "attachments": [],
+   "support": "full",
+   "typeLine": "Basic Land — Island",
+   "types": [
+    "land"
+   ]
+  },
+  "o20": {
+   "id": "o20",
+   "cardId": "grizzly-bears",
+   "name": "Grizzly Bears",
+   "owner": "cara",
+   "controller": "cara",
+   "zone": "battlefield",
+   "faceIndex": 0,
+   "faceDown": false,
+   "tapped": false,
+   "summoningSick": false,
+   "isToken": false,
+   "isCommander": false,
+   "damage": 0,
+   "counters": {},
+   "keywords": [],
+   "attachments": [],
+   "support": "full",
+   "typeLine": "Creature — Bear",
+   "types": [
+    "creature"
+   ],
+   "power": 2,
+   "toughness": 2
+  },
+  "o32": {
+   "id": "o32",
+   "cardId": "llanowar-elves",
+   "name": "Llanowar Elves",
+   "owner": "dan",
+   "controller": "dan",
+   "zone": "graveyard",
+   "faceIndex": 0,
+   "faceDown": false,
+   "tapped": false,
+   "summoningSick": false,
+   "isToken": false,
+   "isCommander": false,
+   "damage": 0,
+   "counters": {},
+   "keywords": [],
+   "attachments": [],
+   "support": "full",
+   "typeLine": "Creature — Elf Druid",
+   "types": [
+    "creature"
+   ],
+   "power": 1,
+   "toughness": 1
+  },
+  "o25": {
+   "id": "o25",
+   "cardId": "atraxa-praetors-voice",
+   "name": "Atraxa, Praetors' Voice",
+   "owner": "dan",
+   "controller": "dan",
+   "zone": "command",
+   "faceIndex": 0,
+   "faceDown": false,
+   "tapped": false,
+   "summoningSick": false,
+   "isToken": false,
+   "isCommander": true,
+   "damage": 0,
+   "counters": {},
+   "keywords": [
+    "Flying",
+    "Vigilance",
+    "Deathtouch",
+    "Lifelink"
+   ],
+   "attachments": [],
+   "support": "full",
+   "typeLine": "Legendary Creature — Phyrexian Angel Horror",
+   "power": 4,
+   "toughness": 4,
+   "types": [
+    "creature"
+   ]
+  },
+  "o26": {
+   "id": "o26",
+   "cardId": "forest",
+   "name": "Forest",
+   "owner": "dan",
+   "controller": "dan",
+   "zone": "battlefield",
+   "faceIndex": 0,
+   "faceDown": false,
+   "tapped": false,
+   "summoningSick": false,
+   "isToken": false,
+   "isCommander": false,
+   "damage": 0,
+   "counters": {},
+   "keywords": [],
+   "attachments": [],
+   "support": "full",
+   "typeLine": "Basic Land — Forest",
+   "types": [
+    "land"
+   ]
+  },
+  "o27": {
+   "id": "o27",
+   "cardId": "island",
+   "name": "Island",
+   "owner": "dan",
+   "controller": "dan",
+   "zone": "battlefield",
+   "faceIndex": 0,
+   "faceDown": false,
+   "tapped": false,
+   "summoningSick": false,
+   "isToken": false,
+   "isCommander": false,
+   "damage": 0,
+   "counters": {},
+   "keywords": [],
+   "attachments": [],
+   "support": "full",
+   "typeLine": "Basic Land — Island",
+   "types": [
+    "land"
+   ]
+  },
+  "o28": {
+   "id": "o28",
+   "cardId": "grizzly-bears",
+   "name": "Grizzly Bears",
+   "owner": "dan",
+   "controller": "dan",
+   "zone": "battlefield",
+   "faceIndex": 0,
+   "faceDown": false,
+   "tapped": false,
+   "summoningSick": false,
+   "isToken": false,
+   "isCommander": false,
+   "damage": 0,
+   "counters": {},
+   "keywords": [],
+   "attachments": [],
+   "support": "full",
+   "typeLine": "Creature — Bear",
+   "types": [
+    "creature"
+   ],
+   "power": 2,
+   "toughness": 2
+  }
+ },
+ "zones": {
+  "alice": {
+   "hand": [
+    "o5",
+    "o6",
+    "o7"
+   ],
+   "libraryCount": 80,
+   "graveyard": [
+    "o8"
+   ],
+   "exile": [],
+   "command": [
+    "o1"
+   ],
+   "battlefield": [
+    "o2",
+    "o3",
+    "o4"
+   ]
+  },
+  "bob": {
+   "hand": [],
+   "libraryCount": 80,
+   "graveyard": [
+    "o16"
+   ],
+   "exile": [],
+   "command": [
+    "o9"
+   ],
+   "battlefield": [
+    "o10",
+    "o11",
+    "o12"
+   ]
+  },
+  "cara": {
+   "hand": [],
+   "libraryCount": 80,
+   "graveyard": [
+    "o24"
+   ],
+   "exile": [],
+   "command": [
+    "o17"
+   ],
+   "battlefield": [
+    "o18",
+    "o19",
+    "o20"
+   ]
+  },
+  "dan": {
+   "hand": [],
+   "libraryCount": 80,
+   "graveyard": [
+    "o32"
+   ],
+   "exile": [],
+   "command": [
+    "o25"
+   ],
+   "battlefield": [
+    "o26",
+    "o27",
+    "o28"
+   ]
+  }
+ },
+ "stack": [],
+ "combat": null,
+ "revealed": [],
+ "pending": {
+  "player": "alice",
+  "mine": true,
+  "decision": {
+   "id": 1,
+   "player": "alice",
+   "kind": "mulligan",
+   "prompt": "Keep this hand?",
+   "mulligansTaken": 0,
+   "freeMulligan": true,
+   "hand": [
+    "o5",
+    "o6",
+    "o7"
+   ]
+  }
+ },
+ "log": [
+  {
+   "seq": 1,
+   "turn": 1,
+   "text": "Game started (MOCK ENGINE).",
+   "kind": "system"
+  }
+ ],
+ "version": 2
+}

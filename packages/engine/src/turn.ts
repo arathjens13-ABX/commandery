@@ -1,0 +1,281 @@
+// Game setup, mulligans (PLAN §0.3), and the turn structure (CR 500-514).
+import type { PlayerId, Step } from '@commandery/shared';
+import { FORMATS, DEFAULT_STOPS } from '@commandery/shared';
+import { G } from './core.js';
+import type { GameConfig } from './api.js';
+import type { GameState, PlayerState } from './state.js';
+import { newTurnInfo } from './state.js';
+import type { Gen } from './util.js';
+import { seedFromString } from './rng.js';
+import { emptyPool } from './mana.js';
+import { createCardObject, drawCards, moveObject, shuffleLibrary } from './ops.js';
+import { chars } from './characteristics.js';
+import { checkpoint, priorityRound } from './priority.js';
+import { emit } from './events.js';
+import { declareAttackers, declareBlockers, combatDamage, needsFirstStrikeStep } from './combat.js';
+import { queryStatic } from './statics.js';
+import { removeEffects } from './effectsUtil.js';
+import { applyReplacements } from './replace.js';
+import { putCountersOn } from './effects/putCounter.js';
+
+export function buildGame(cfg: GameConfig): G {
+  const g = new G(cfg);
+  const fmt = FORMATS[cfg.format];
+  const players: PlayerState[] = cfg.seats.map((seat, i) => ({
+    id: seat.id, name: seat.name, seat: i, life: fmt.startingLife, poison: 0, counters: {}, mana: emptyPool(), landsPlayed: 0, status: 'playing',
+    commanderKeys: [], cmdrDamage: {}, cmdrCasts: {}, stops: structuredClone(DEFAULT_STOPS), mulligans: 0, mulliganDone: false, triedDrawEmpty: false,
+    maxHandSize: 7, spellsCast: 0, cardsDrawn: 0, lifeGained: 0, lifeLost: 0, landsPlayableExtra: 0,
+  }));
+  const lists: GameState['lists'] = {};
+  for (const p of players) lists[p.id] = { library: [], hand: [], graveyard: [], exile: [], command: [] };
+  const s: GameState = {
+    gameId: cfg.gameId, format: cfg.format, rated: cfg.rated, status: 'mulligan', turn: 0, activePlayer: cfg.seats[0].id, step: 'untap', priority: null,
+    startingPlayer: cfg.seats[0].id, seatOrder: cfg.seats.map((x) => x.id), players, objects: {}, lists, battlefield: [], stack: [], combat: null, effects: [],
+    delayed: [], pending: [], lki: {}, lkiOrder: [], rng: seedFromString(cfg.seed), nextObj: 0, nextTs: 0, nextDecision: 0, nextSeq: 0, nextMisc: 0, log: [],
+    revealed: [], nextReveal: 0, cmdrZoneCheck: [], turnInfo: newTurnInfo(), turnStartTs: {}, extraTurns: [], skipTurn: {}, turnsTaken: {}, firstTurnDone: false,
+    turnAborted: false, ver: 1, version: 1, extraCombats: 0, abilityUses: {}, stormCount: 0, elimGroups: [],
+  };
+  g.s = s;
+  for (const seat of cfg.seats) {
+    const p = g.player(seat.id);
+    for (const c of seat.commanders) {
+      const o = createCardObject(g, c.id, seat.id, 'command');
+      o.commanderKey = `${seat.id}:${c.id}`;
+      p.commanderKeys.push(o.commanderKey);
+    }
+    for (const c of seat.library) createCardObject(g, c.id, seat.id, 'library');
+    shuffleLibrary(g, seat.id);
+  }
+  if (cfg.randomizeFirst) s.startingPlayer = cfg.seats[g.int(cfg.seats.length)].id;
+  s.activePlayer = s.startingPlayer;
+  g.log(`Game start. ${g.pn(s.startingPlayer)} goes first.`, { kind: 'system' });
+  return g;
+}
+
+// ------------------------------------------------------------------------------------------------ mulligans
+function* mulliganPhase(g: G): Gen<void> {
+  const s = g.s;
+  const fmt = FORMATS[s.format];
+  const order = g.apnap(s.startingPlayer);
+  for (const pid of order) yield* drawCards(g, pid, 7);
+  const free = fmt.freeMulligan === 'always' || (fmt.freeMulligan === 'multiplayer' && s.players.length > 2);
+  for (const pid of order) {
+    const p = g.player(pid);
+    if (p.status !== 'playing') continue; // conceded during the mulligan phase
+    for (;;) {
+      if (p.status !== 'playing') break;
+      const hand = [...s.lists[pid].hand];
+      if (p.mulligans >= 7) break;
+      const resp = yield {
+        kind: 'mulligan', player: pid, prompt: p.mulligans === 0 ? 'Keep this hand or mulligan?' : `Keep this hand or mulligan again? (${p.mulligans} taken)`, mulligansTaken: p.mulligans,
+        freeMulligan: free && p.mulligans === 0, hand,
+      };
+      if (resp.kind === 'mulligan' && !resp.keep) {
+        p.mulligans++;
+        g.log(`${g.pn(pid)} takes a mulligan.`, { kind: 'game' });
+        // shuffle hand into library, redraw 7 (London mulligan, 103.5)
+        for (const id of [...s.lists[pid].hand]) yield* moveObject(g, id, 'library', { raw: true });
+        shuffleLibrary(g, pid);
+        yield* drawCards(g, pid, 7);
+        continue;
+      }
+      break;
+    }
+    p.mulliganDone = true;
+    g.log(`${g.pn(pid)} keeps${p.mulligans ? ` after ${p.mulligans} mulligan${p.mulligans > 1 ? 's' : ''}` : ''}.`, { kind: 'game' });
+  }
+  // bottom cards in turn order
+  for (const pid of order) {
+    const p = g.player(pid);
+    if (p.status !== 'playing') continue;
+    const bottom = Math.max(0, p.mulligans - (free ? 1 : 0));
+    const n = Math.min(bottom, s.lists[pid].hand.length);
+    if (n <= 0) continue;
+    const hand = [...s.lists[pid].hand];
+    const resp = yield {
+      kind: 'arrange', player: pid, prompt: `Put ${n} card${n > 1 ? 's' : ''} from your hand on the bottom of your library`, cards: hand,
+      piles: [{ id: 'bottom', label: 'Bottom of library', min: n, max: n, ordered: true }],
+    };
+    const chosen = resp.kind === 'arrange' ? resp.piles['bottom'] ?? hand.slice(0, n) : hand.slice(0, n);
+    for (const id of chosen) yield* moveObject(g, id, 'library', { position: 'bottom', raw: true });
+    g.log(`${g.pn(pid)} puts ${n} card${n > 1 ? 's' : ''} on the bottom of their library.`, { kind: 'game' });
+  }
+  s.status = 'playing';
+}
+
+// ------------------------------------------------------------------------------------------------ turns
+export function* gameLoop(g: G): Gen<void> {
+  yield* mulliganPhase(g);
+  for (let guard = 0; guard < 100000; guard++) {
+    if (g.finished()) return;
+    yield* takeTurn(g);
+    if (g.finished()) return;
+    nextTurnPlayer(g);
+  }
+}
+
+function nextTurnPlayer(g: G): void {
+  const s = g.s;
+  let nxt: PlayerId | undefined;
+  while (s.extraTurns.length) {
+    const c = s.extraTurns.pop()!;
+    if (g.player(c).status === 'playing') { nxt = c; break; }
+  }
+  if (!nxt) {
+    // after an aborted turn the "current" seat may be dead; nextPlayer handles it
+    nxt = g.nextPlayer(s.activePlayer);
+    // skipped turns
+    for (let i = 0; i < 20 && (s.skipTurn[nxt] ?? 0) > 0; i++) {
+      s.skipTurn[nxt]--;
+      nxt = g.nextPlayer(nxt);
+    }
+  }
+  s.activePlayer = nxt;
+}
+
+const STEPS: Step[] = ['untap', 'upkeep', 'draw', 'main1', 'beginCombat', 'declareAttackers', 'declareBlockers', 'firstStrikeDamage', 'combatDamage', 'endCombat', 'main2', 'end', 'cleanup'];
+
+const PHASE_NAME: Partial<Record<Step, string>> = {
+  untap: 'Untap', upkeep: 'Upkeep', draw: 'Draw', main1: 'Main1', beginCombat: 'BeginCombat', declareAttackers: 'Declare Attackers', declareBlockers: 'Declare Blockers',
+  combatDamage: 'Combat Damage', endCombat: 'EndCombat', main2: 'Main2', end: 'End of Turn', cleanup: 'Cleanup', firstStrikeDamage: 'First Strike Damage',
+};
+
+function emptyPools(g: G): void {
+  for (const p of g.s.players) {
+    const m = p.mana;
+    m.W = m.U = m.B = m.R = m.G = m.C = 0;
+  }
+  g.touch();
+}
+
+function beginTurn(g: G): void {
+  const s = g.s;
+  s.turn++;
+  s.turnAborted = false;
+  s.turnInfo = newTurnInfo();
+  s.stormCount = 0;
+  const ap = g.player(s.activePlayer);
+  s.turnsTaken[ap.id] = (s.turnsTaken[ap.id] ?? 0) + 1;
+  s.turnStartTs[ap.id] = g.ts();
+  for (const p of s.players) {
+    p.landsPlayed = 0; p.spellsCast = 0; p.cardsDrawn = 0; p.lifeGained = 0; p.lifeLost = 0; p.landsPlayableExtra = 0;
+  }
+  for (const k of Object.keys(s.abilityUses)) if (!k.endsWith(`@${s.turn}`)) delete s.abilityUses[k];
+  for (const o of Object.values(s.objects)) { o.flags = {}; o.deathtouched = o.deathtouched && o.damage > 0; }
+  // "until your next turn" effects end
+  removeEffects(g, (e) => e.duration === 'yourNextTurn' && e.untilPlayer === s.activePlayer && e.turn < s.turn);
+  s.combat = null;
+  g.log(`Turn ${s.turn}: ${ap.name}`, { kind: 'game', player: ap.id });
+  g.touch();
+}
+
+export function* takeTurn(g: G): Gen<void> {
+  beginTurn(g);
+  const s = g.s;
+  for (let i = 0; i < STEPS.length; i++) {
+    const step = STEPS[i];
+    if (g.finished() || s.turnAborted) break;
+    s.step = step;
+    s.revealed = []; // reveal windows last until the next step begins
+    g.touch();
+    if (step === 'firstStrikeDamage' && !needsFirstStrikeStep(g)) continue;
+    if (['declareBlockers', 'firstStrikeDamage', 'combatDamage'].includes(step) && (!s.combat || s.combat.attackers.length === 0)) continue;
+    switch (step) {
+      case 'untap': yield* untapStep(g); break;
+      case 'upkeep': break;
+      case 'draw': {
+        const skip = s.turnsTaken[s.activePlayer] === 1 && s.activePlayer === s.startingPlayer && s.players.length === 2 && s.turn === 1;
+        if (!skip) yield* drawCards(g, s.activePlayer, 1);
+        break;
+      }
+      case 'main1': yield* addLoreCounters(g); break;
+      case 'declareAttackers': yield* declareAttackers(g); break;
+      case 'declareBlockers': yield* declareBlockers(g); break;
+      case 'firstStrikeDamage': yield* combatDamage(g, 'first'); break;
+      case 'combatDamage': yield* combatDamage(g, 'regular'); break;
+      case 'endCombat': break;
+      default: break;
+    }
+    if (step === 'cleanup') { yield* cleanupStep(g); break; }
+    if (g.finished() || s.turnAborted) break;
+    const pn = PHASE_NAME[step];
+    if (step !== 'untap' && pn) emit(g, { type: 'Phase', phase: pn, player: s.activePlayer });
+    if (step !== 'untap') yield* priorityRound(g);
+    else yield* checkpoint(g);
+    if (step === 'endCombat') {
+      s.combat = null;
+      removeEffects(g, (e) => e.duration === 'endOfCombat');
+      g.touch();
+    }
+    emptyPools(g);
+    // additional combat phases
+    if (step === 'endCombat' && s.extraCombats > 0) { /* extra combat handled by AddPhase effect: not in v1 */ }
+  }
+  // end of turn bookkeeping when aborted
+  if (s.turnAborted) { s.combat = null; emptyPools(g); }
+}
+
+/** 714.3b: at the beginning of the precombat main phase, the active player puts a lore counter on each Saga they control (a turn-based action). */
+function* addLoreCounters(g: G): Gen<void> {
+  for (const o of g.battlefieldOf(g.s.activePlayer)) {
+    if (!chars(g, o).subtypes.includes('Saga')) continue;
+    yield* putCountersOn({ g, controller: o.controller, source: o, sourceName: g.nameOf(o), svars: {}, targets: [], allTargets: {}, x: 0, remembered: [], imprinted: [], abKey: '', scratch: {}, depth: 0 }, { kind: 'object', id: o.id }, 'LORE', 1);
+  }
+}
+
+function* untapStep(g: G): Gen<void> {
+  const s = g.s;
+  for (const o of g.battlefieldOf(s.activePlayer)) {
+    // exerted creatures skip exactly one untap step (702.124)
+    if (o.special?.['exerted'] !== undefined) { delete o.special['exerted']; continue; }
+    if (!o.tapped) continue;
+    if (queryStatic(g, 'DoesntUntap', o) || o.flags['noUntap'] || o.special?.['skipUntap']) continue;
+    const rep = yield* applyReplacements(g, { type: 'Untap', card: o.id, player: o.controller });
+    if (rep.prevented) continue;
+    if (chars(g, o).keywords.some((k) => /^You may choose not to untap/i.test(k))) {
+      const resp = yield {
+        kind: 'chooseOption', purpose: 'optional', player: o.controller, sourceId: o.id, prompt: `Untap ${g.nameOf(o)}?`,
+        options: [{ id: 'yes', label: 'Untap' }, { id: 'no', label: 'Keep tapped' }], min: 1, max: 1, cancellable: false,
+      };
+      if (!(resp.kind === 'options' && resp.ids[0] === 'yes')) continue;
+    }
+    o.tapped = false;
+  }
+  g.touch();
+  emit(g, { type: 'Phase', phase: 'Untap', player: s.activePlayer });
+}
+
+function* cleanupStep(g: G): Gen<void> {
+  const s = g.s;
+  for (let round = 0; round < 50; round++) {
+    // 514.1 discard to hand size
+    const pid = s.activePlayer;
+    const p = g.player(pid);
+    if (p.status === 'playing') {
+      const hand = s.lists[pid].hand;
+      const excess = hand.length - (queryStatic(g, 'NoMaxHandSize', pid) ? 999 : p.maxHandSize);
+      if (excess > 0) {
+        const resp = yield { kind: 'chooseCards', purpose: 'other', player: pid, prompt: `Discard ${excess} card${excess > 1 ? 's' : ''} down to your maximum hand size`, from: [...hand], min: excess, max: excess, cancellable: false };
+        const chosen = resp.kind === 'cards' ? resp.cards : hand.slice(0, excess);
+        for (const id of chosen) {
+          const moved = yield* moveObject(g, id, 'graveyard', { cause: 'discard' });
+          if (moved) emit(g, { type: 'Discarded', card: moved.id, player: pid });
+        }
+        g.log(`${g.pn(pid)} discards ${excess} card${excess > 1 ? 's' : ''} to hand size.`, { kind: 'game' });
+      }
+    }
+    // 514.2 damage wears off, "until end of turn" effects end
+    for (const o of Object.values(s.objects)) { o.damage = 0; o.deathtouched = false; }
+    removeEffects(g, (e) => e.duration === 'eot');
+    s.delayed = s.delayed.filter((d) => !d.expireEndOfTurn);
+    g.touch();
+    // 514.3a: if SBA/triggers happen, players get priority and another cleanup step follows
+    yield* checkpoint(g);
+    if (g.finished()) return;
+    if (s.stack.length === 0 && s.pending.length === 0) break;
+    yield* priorityRound(g);
+    if (g.finished() || s.turnAborted) return;
+  }
+  emptyPools(g);
+  void chars;
+}

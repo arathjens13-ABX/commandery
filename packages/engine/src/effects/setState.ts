@@ -1,0 +1,43 @@
+// SetState: Transform (CR 701.28), TurnFaceUp / TurnFaceDown (CR 701.40 / 702.37e).
+import { registerEffect } from '../registry.js';
+import { emit } from '../events.js';
+import { EngineUnsupported } from '../resolve.js';
+import { subjects } from './util.js';
+
+registerEffect('SetState', {
+  handledParams: ['Mode', 'RememberChanged'],
+  *resolve(ctx, ab) {
+    const g = ctx.g;
+    const mode = ab.params.Mode;
+    if (mode !== 'Transform' && mode !== 'TurnFaceUp' && mode !== 'TurnFaceDown') throw new EngineUnsupported(`SetState ${mode}`);
+    for (const o0 of subjects(ctx, ab, 'Self').objects) {
+      const o = g.obj(o0.id);
+      if (!o || o.zone !== 'battlefield') continue;
+      if (mode === 'Transform') {
+        const def = g.def(o);
+        // only true double-faced cards transform (modal DFCs and single-faced permanents do nothing); tokens/copies are left to manual
+        if (o.token || o.copyFace) throw new EngineUnsupported('transforming a token or copy');
+        if (!def || def.layout !== 'transform' || def.faces.length < 2 || o.faceDown) continue;
+        o.faceIndex = o.faceIndex === 0 ? 1 : 0;
+        const f = g.face(o);
+        if (f.loyalty !== undefined && o.counters['LOYALTY'] === undefined) o.counters['LOYALTY'] = parseInt(f.loyalty, 10) || 0;
+        g.touch();
+        g.log(`${g.r(o)} transforms.`);
+        emit(g, { type: 'Transformed', card: o.id, player: o.controller });
+      } else if (mode === 'TurnFaceUp') {
+        if (!o.faceDown) continue;
+        o.faceDown = false;
+        g.touch();
+        g.log(`${g.r(o)} is turned face up.`);
+        emit(g, { type: 'TurnFaceUp', card: o.id, player: o.controller });
+      } else {
+        if (o.faceDown) continue;
+        o.faceDown = true;
+        g.touch();
+        g.log(`A permanent is turned face down.`);
+        emit(g, { type: 'TurnFaceDown', card: o.id, player: o.controller });
+      }
+      if (ab.params.RememberChanged === 'True') ctx.remembered.push(o.id);
+    }
+  },
+});

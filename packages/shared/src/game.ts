@@ -1,0 +1,527 @@
+// ============================================================================
+// Game contract between the rules engine, the server and the web client.
+// The engine is the single source of truth; clients only ever see a GameView
+// redacted for them and answer exactly the Decision addressed to them.
+// (Revision 2 — after independent plan review.)
+// ============================================================================
+import type { Color } from './cards.js';
+
+/** Player ids never contain ':' (server guarantees). */
+export type PlayerId = string;
+/** Engine object id, e.g. "o57". A card gets a NEW id whenever it changes zones (rule 400.7). */
+export type ObjectId = string;
+export type FormatId = 'commander' | 'duel-commander';
+
+export type ZoneName = 'library' | 'hand' | 'battlefield' | 'graveyard' | 'exile' | 'command' | 'stack';
+
+export type Step =
+  | 'untap'
+  | 'upkeep'
+  | 'draw'
+  | 'main1'
+  | 'beginCombat'
+  | 'declareAttackers'
+  | 'declareBlockers'
+  | 'firstStrikeDamage'
+  | 'combatDamage'
+  | 'endCombat'
+  | 'main2'
+  | 'end'
+  | 'cleanup';
+
+export type ManaSymbol = Color | 'C';
+export type ManaPool = Record<ManaSymbol, number>;
+
+export type TargetRef = { kind: 'player'; id: PlayerId } | { kind: 'object'; id: ObjectId };
+
+/** Commander identity used for tax and commander damage: `${ownerId}:${cardId}`. */
+export type CommanderKey = string;
+
+// ---------------------------------------------------------------- views ----
+
+export interface CardView {
+  id: ObjectId;
+  /** CardDef id; omitted when the viewer may not know the card (face-down to them). */
+  cardId?: string;
+  /** Display name (tokens, copies, known cards). Omitted when unknown to the viewer. */
+  name?: string;
+  owner: PlayerId;
+  controller: PlayerId;
+  zone: ZoneName;
+  /** Index into CardDef.faces currently shown (transformed / MDFC back / adventure). */
+  faceIndex: number;
+  faceDown: boolean;
+  tapped: boolean;
+  /** Creature that can't attack / use {T} this turn (no haste, not continuously controlled since turn start). */
+  summoningSick: boolean;
+  phasedOut?: boolean;
+  isToken: boolean;
+  isCommander: boolean;
+  /** Current characteristics after continuous effects (present for objects the viewer knows). */
+  typeLine?: string;
+  types?: string[]; // lowercased card types
+  subtypes?: string[];
+  colors?: Color[];
+  manaCost?: string | null;
+  power?: number;
+  toughness?: number;
+  loyalty?: number;
+  defense?: number;
+  damage: number;
+  counters: Record<string, number>;
+  keywords: string[]; // current keyword abilities, e.g. ["Flying","Deathtouch"]
+  /** Current rules text (may differ from printed when animated / abilities removed). */
+  text?: string;
+  attachedTo?: ObjectId;
+  attachments: ObjectId[];
+  attacking?: TargetRef;
+  blocking?: ObjectId[]; // attackers this creature blocks
+  blockedBy?: ObjectId[];
+  /** Token script id for token art lookup. */
+  tokenScript?: string;
+  /** Rules automation level for this object's abilities. */
+  support?: 'full' | 'partial' | 'manual';
+  /** If this view exists only because the card is currently revealed to the viewer. */
+  revealed?: boolean;
+}
+
+export interface CommanderState {
+  key: CommanderKey;
+  cardId: string;
+  name: string;
+  objectId?: ObjectId; // current object id if the viewer can see it
+  zone: ZoneName;
+  timesCastFromCommandZone: number;
+  tax: number; // 2 × timesCastFromCommandZone
+}
+
+export interface PlayerView {
+  id: PlayerId;
+  name: string;
+  seat: number;
+  life: number;
+  poison: number;
+  /** Combat damage taken from each commander, keyed by CommanderKey. */
+  commanderDamageTaken: Record<CommanderKey, number>;
+  counters: Record<string, number>; // energy, experience, rad, ...
+  handCount: number;
+  libraryCount: number;
+  manaPool: ManaPool;
+  commanders: CommanderState[];
+  landsPlayedThisTurn: number;
+  status: 'playing' | 'lost' | 'won' | 'conceded' | 'draw';
+  lossReason?: string;
+  isMonarch?: boolean;
+  hasInitiative?: boolean;
+}
+
+export interface StackItemView {
+  id: ObjectId;
+  sourceId?: ObjectId; // card on stack for spells; source permanent for abilities
+  cardId?: string;
+  controller: PlayerId;
+  kind: 'spell' | 'activated' | 'triggered';
+  name: string;
+  text: string;
+  targets: TargetRef[];
+  x?: number;
+  modes?: string[]; // chosen mode labels
+  alt?: string; // alternative cost used, e.g. "flashback"
+  kicked?: number; // times kicked
+  castFrom?: ZoneName;
+  isCopy?: boolean;
+  /** true if the engine can't automate this and the controller will resolve it manually */
+  manual?: boolean;
+}
+
+export interface LogRef {
+  cardId?: string;
+  name: string;
+  tokenScript?: string;
+  faceIndex?: number;
+}
+
+export interface LogEntry {
+  seq: number;
+  turn: number;
+  /** Plain text with refs [[o12]] (object) / [[p:alice]] (player). Literal "[[" in user text is escaped as "[​[". */
+  text: string;
+  kind: 'game' | 'action' | 'manual' | 'chat' | 'system' | 'private';
+  player?: PlayerId;
+  /** Snapshot of referenced objects at log time, so refs stay hoverable after zone changes. */
+  refs?: Record<ObjectId, LogRef>;
+  /** Omitted = public. Engine filters entries per viewer; spectators see only public. */
+  visibleTo?: PlayerId[];
+}
+
+export interface RevealWindow {
+  id: number;
+  cards: ObjectId[];
+  by: PlayerId;
+  to: PlayerId[] | 'all';
+  reason: string;
+}
+
+export interface GameView {
+  gameId: string;
+  format: FormatId;
+  /** The viewer; null for spectators (spectators see no hidden information). */
+  you: PlayerId | null;
+  status: 'mulligan' | 'playing' | 'finished';
+  turn: number;
+  activePlayer: PlayerId;
+  step: Step;
+  priorityPlayer: PlayerId | null;
+  /** In seat / turn order. */
+  players: PlayerView[];
+  /** Every object the viewer can currently see. Hidden cards are not present at all. */
+  objects: Record<ObjectId, CardView>;
+  zones: Record<
+    PlayerId,
+    {
+      hand: ObjectId[]; // the viewer's own hand, plus any of this player's hand cards revealed to the viewer
+      libraryCount: number;
+      libraryTopKnown?: ObjectId; // top card if revealed/known to the viewer
+      graveyard: ObjectId[]; // bottom -> top
+      exile: ObjectId[]; // face-down exiled objects appear with faceDown=true and no cardId unless the viewer may look
+      command: ObjectId[];
+      battlefield: ObjectId[];
+    }
+  >;
+  /** Bottom -> top. */
+  stack: StackItemView[];
+  combat: { attackers: { id: ObjectId; target: TargetRef; blockedBy: ObjectId[] }[] } | null;
+  /** Active reveal windows relevant to the viewer (cleared when the effect that revealed finishes). */
+  revealed: RevealWindow[];
+  /** The decision currently awaited (full detail only if addressed to the viewer). */
+  pending: PendingView | null;
+  /** Last ≤200 log entries visible to the viewer. Client appends by seq (dedupe). */
+  log: LogEntry[];
+  version: number;
+  result?: GameResult;
+}
+
+export type PendingView =
+  | { player: PlayerId; mine: true; decision: Decision }
+  /** `prompt` here is always public-safe (e.g. "Alice is choosing targets"). */
+  | { player: PlayerId; mine: false; kind: Decision['kind']; prompt: string };
+
+export interface GameResult {
+  winner: PlayerId | null; // null = draw
+  /** Groups of players, best first. Ties (simultaneous elimination) share a group. */
+  placements: PlayerId[][];
+  turns: number;
+  reason: string;
+  /** Set by the server when the game was ended without a real outcome (everyone left / internal abort). */
+  abandoned?: boolean;
+}
+
+// ------------------------------------------------------------ decisions ----
+
+/** Something a player can do at priority. Every action has a stable id within this decision.
+ *  The client shows a clicked card's options as `actions.filter(a => 'card' in a && a.card === id)`. */
+export type LegalAction =
+  | { id: string; type: 'pass'; label: string; /** yield until: */ until?: 'stackResolves' | 'endOfTurn' | 'myTurn' }
+  | { id: string; type: 'playLand'; card: ObjectId; faceIndex?: number; label: string }
+  | {
+      id: string;
+      type: 'cast';
+      card: ObjectId;
+      faceIndex?: number; // MDFC back / adventure / split half
+      /** alternative way of casting: 'flashback', 'foretell', 'madness', 'evoke', 'overload', 'dash', 'escape', 'disturb', 'commander' ... */
+      alt?: string;
+      label: string;
+      /** cost shown on the button incl. commander tax, e.g. "{2}{G} (+{2} tax)" */
+      costText: string;
+      /** false when the engine's solver finds no way to pay right now (still listed: you may begin casting and cancel). */
+      affordable?: boolean;
+    }
+  | {
+      id: string;
+      type: 'activate';
+      card: ObjectId;
+      ability: number; // index into the engine's activated-ability list for that object
+      label: string;
+      costText: string;
+      isManaAbility: boolean;
+      affordable?: boolean;
+    }
+  | {
+      /** Special actions (rule 116): turn face up, foretell, suspend, companion, etc. */
+      id: string;
+      type: 'special';
+      card: ObjectId;
+      special: 'turnFaceUp' | 'foretell' | 'suspend' | 'plot' | 'other';
+      label: string;
+      costText: string;
+    };
+
+export interface TargetSpec {
+  id: string; // e.g. "t0"
+  prompt: string; // "Choose target creature"
+  min: number;
+  max: number;
+  legal: TargetRef[];
+}
+
+export interface ChoiceOption {
+  id: string;
+  label: string;
+  hint?: string;
+  disabled?: boolean;
+  /** When the option IS an object (choose a card by name/permanent). */
+  ref?: TargetRef;
+}
+
+export type ChoicePurpose =
+  | 'mode'
+  | 'x'
+  | 'kicker'
+  | 'altCost'
+  | 'additionalCost'
+  | 'optional' // "you may"
+  | 'optionalTrigger'
+  | 'replacement'
+  | 'commanderZone' // move commander to command zone?
+  | 'color'
+  | 'type'
+  | 'name'
+  | 'player'
+  | 'manualRequest' // consent to an opponent's manual op (unrated)
+  | 'other';
+
+/** Every decision has a unique `id` (monotonic per game). Responses must echo it. */
+export type Decision = { id: number; player: PlayerId; prompt: string; sourceId?: ObjectId } & (
+  | { kind: 'mulligan'; mulligansTaken: number; freeMulligan: boolean; hand: ObjectId[] }
+  | {
+      kind: 'priority';
+      actions: LegalAction[];
+      /** Manual table tools allowed now (see ManualOp rules). */
+      manualAllowed: boolean;
+    }
+  | { kind: 'declareAttackers'; attackers: { id: ObjectId; canAttack: TargetRef[]; mustAttack?: boolean }[] }
+  | {
+      kind: 'declareBlockers';
+      attackers: ObjectId[]; // attackers attacking this player or their permanents
+      blockers: { id: ObjectId; canBlock: ObjectId[]; maxBlocks: number }[];
+      /** attackers with menace etc. need at least this many blockers */
+      minBlockers?: Record<ObjectId, number>;
+    }
+  | { kind: 'chooseTargets'; specs: TargetSpec[]; cancellable: boolean }
+  | {
+      kind: 'chooseCards';
+      purpose?: ChoicePurpose;
+      /** Candidates. Hidden candidates (library search) are added to THIS viewer's `objects` only while pending. */
+      from: ObjectId[];
+      min: number;
+      max: number;
+      cancellable: boolean;
+    }
+  | {
+      /** Split cards into ordered piles: scry (top/bottom), surveil (top/graveyard), mulligan bottom,
+       *  "one onto the battlefield, one to hand", trigger ordering ... First card of a pile = top. */
+      kind: 'arrange';
+      cards: ObjectId[];
+      piles: { id: string; label: string; min: number; max: number; ordered: boolean }[];
+    }
+  | { kind: 'chooseOption'; purpose: ChoicePurpose; options: ChoiceOption[]; min: number; max: number; cancellable: boolean }
+  | { kind: 'chooseNumber'; purpose: ChoicePurpose; min: number; max: number; cancellable: boolean }
+  | {
+      /** Pay a mana cost. Client answers auto (engine solver) or explicit taps + pool usage. */
+      kind: 'payMana';
+      cost: string; // remaining cost, e.g. "{2}{G}"
+      pool: ManaPool;
+      sources: {
+        id: ObjectId;
+        ability: number;
+        /** each inner array is one possible output of a single activation, e.g. [["G"],["W"]] or [["G","G"]] */
+        options: ManaSymbol[][];
+        activationCostText?: string; // e.g. "{T}, Pay 1 life" or "{1}, {T}" for filter lands
+      }[];
+      /** Phyrexian symbols in the cost that may be paid with 2 life each. */
+      phyrexian: number;
+      canAutoPay: boolean;
+      cancellable: boolean;
+    }
+  | {
+      /** Engine can't automate this effect. Controller uses manual tools, then answers {kind:'done'}. */
+      kind: 'manualResolve';
+      text: string;
+    }
+  | {
+      /** Distribute `total` among targets (divided damage, counters, combat damage assignment). */
+      kind: 'distribute';
+      total: number;
+      targets: { ref: TargetRef; min: number; max?: number }[];
+    }
+);
+
+export type DecisionResponse =
+  | { kind: 'mulligan'; keep: boolean }
+  | { kind: 'action'; actionId: string }
+  | { kind: 'attackers'; attacks: { attacker: ObjectId; target: TargetRef }[] }
+  | { kind: 'blockers'; blocks: { blocker: ObjectId; attacker: ObjectId }[] }
+  | { kind: 'targets'; targets: Record<string, TargetRef[]> }
+  | { kind: 'cards'; cards: ObjectId[] }
+  | { kind: 'arrange'; piles: Record<string, ObjectId[]> }
+  | { kind: 'options'; ids: string[] }
+  | { kind: 'number'; value: number }
+  | { kind: 'payMana'; auto: true }
+  | {
+      kind: 'payMana';
+      auto: false;
+      tap: { id: ObjectId; ability: number; option: number /* index into options */ }[];
+      usePool: Partial<ManaPool>;
+      phyrexianLife: number; // how many phyrexian symbols paid with life
+    }
+  | { kind: 'distribute'; amounts: { ref: TargetRef; amount: number }[] }
+  | { kind: 'done' }
+  | { kind: 'cancel' };
+
+// --------------------------------------------------------- manual tools ----
+// Cockatrice-style table tools. Permission rules (enforced by the engine):
+//  * Only the player holding priority or a manualResolve decision may use them.
+//  * Self-scope ops (your own objects/zones/life/counters, your library, tokens for you) are always allowed then.
+//  * Ops touching another player's objects, zones or life:
+//      - during a manualResolve, allowed on the objects/players the resolving ability targets or names
+//        ("affected"), otherwise
+//      - rated games: refused;  unrated games: the affected player gets a chooseOption(purpose:'manualRequest')
+//        consent decision first.
+//  * Every op is logged publicly (kind:'manual') with the actor; hidden info stays hidden (e.g. 'lookAtTop' is private).
+
+export type ManualOp =
+  | { op: 'move'; card: ObjectId; to: ZoneName; position?: 'top' | 'bottom'; faceDown?: boolean; tapped?: boolean }
+  | { op: 'tap'; card: ObjectId; tapped: boolean }
+  | { op: 'counter'; target: TargetRef; counter: string; delta: number }
+  | { op: 'life'; player: PlayerId; delta: number }
+  | { op: 'commanderDamage'; player: PlayerId; commanderKey: CommanderKey; delta: number }
+  | { op: 'createToken'; tokenScript: string; count: number; tapped?: boolean }
+  | { op: 'createCopyToken'; of: ObjectId; count: number }
+  | { op: 'draw'; count: number }
+  | { op: 'mill'; count: number }
+  | { op: 'shuffle' }
+  | { op: 'reveal'; cards: ObjectId[]; to: PlayerId[] | 'all' }
+  | { op: 'lookAtTop'; count: number } // opens an 'arrange' decision (top / bottom / graveyard piles) for the actor
+  | { op: 'searchLibrary' } // opens a 'chooseCards' over the actor's library, chosen cards go to hand (move them after)
+  | { op: 'transform'; card: ObjectId }
+  | { op: 'turnFaceUp'; card: ObjectId }
+  | { op: 'attach'; card: ObjectId; to: ObjectId | null }
+  | { op: 'gainControl'; card: ObjectId; controller: PlayerId }
+  | { op: 'addMana'; mana: Partial<ManaPool> }
+  | { op: 'untapAll' }
+  | { op: 'note'; text: string };
+
+/** Anything a client can send for a game. */
+export type GameInput =
+  | { type: 'respond'; decisionId: number; response: DecisionResponse }
+  | { type: 'manual'; op: ManualOp }
+  | { type: 'setStops'; stops: StopSettings }
+  | { type: 'concede' };
+
+/** Steps where the player wants to receive priority even with an empty stack. Default = DEFAULT_STOPS. */
+export interface StopSettings {
+  myTurn: Step[];
+  opponentsTurn: Step[];
+  /**
+   * Smart auto-pass (default true). When on, the engine does not offer priority to this player while their only legal
+   * actions are passing and mana abilities (no castable spell, no activatable non-mana ability, no special action),
+   * whether or not the stack is empty and regardless of `myTurn`/`opponentsTurn` stops (a stop only matters when there
+   * is something to do). Derived from game state, never recorded as input. One exception: in your own main phases (steps
+   * you listed in `myTurn`, empty stack) you still get priority while you control a permanent the engine only partly
+   * automates, because the manual table tools are only usable while holding priority. Turn the setting off to always
+   * receive priority at stops / when the stack is non-empty (e.g. to use the manual table tools at every step).
+   */
+  autoPassNoActions?: boolean;
+  /**
+   * Mana payment prompt policy (default 'whenUnambiguous'): 'always' = never show the pay panel when the solver can pay;
+   * 'whenUnambiguous' = skip it when every solution taps the same set of (indistinguishable) sources; 'never' = always ask.
+   */
+  autoPay?: 'always' | 'whenUnambiguous' | 'never';
+  /**
+   * Auto-answer forced choices (default true): targets where every spec has exactly `min` legal targets, and card /
+   * option choices with exactly one legal answer. A private log line "Auto-chose ..." is written for hidden-zone picks.
+   */
+  autoPick?: boolean;
+}
+/**
+ * Default stops: your own two main phases, and the end step of opponents' turns. Upkeep / beginning of combat / your end step are
+ * opt-in (Menu / Settings): with auto-pass on, a held instant otherwise cost one pass per step (upkeep, main 1, begin combat ...) every
+ * turn. The declare-attackers decision is not a stop: it is asked whenever you have a creature that can attack, whatever the stops
+ * or an active "pass until end of turn" yield say, so attacking never depends on stopping at beginning of combat.
+ */
+export const DEFAULT_STOPS: StopSettings = {
+  myTurn: ['main1', 'main2'],
+  opponentsTurn: ['end'],
+};
+// Engine rule: a player always gets priority when the stack is non-empty, or when something targets them or their
+// permanents, or during declareBlockers when they are a defending player — stops only apply to empty-stack priority.
+
+// ---------------------------------------------------------------- decks ----
+
+export interface DeckList {
+  name: string;
+  format: FormatId;
+  commanders: string[]; // card names (1, or 2 with partner/background)
+  cards: { name: string; count: number }[]; // the 99 (excludes commanders)
+}
+
+export interface DeckValidation {
+  ok: boolean;
+  errors: string[];
+  warnings: string[];
+  size: number;
+  colorIdentity: Color[];
+  bracket: BracketEstimate;
+}
+
+export interface BracketEstimate {
+  bracket: 1 | 2 | 3 | 4 | 5;
+  label: string; // Exhibition / Core / Upgraded / Optimized / cEDH
+  gameChangers: string[];
+  massLandDenial: string[];
+  extraTurns: string[];
+  chainedExtraTurns: string[];
+  earlyCombos: string[][];
+  lateCombos: string[][];
+  reasons: string[];
+}
+
+export const BRACKET_LABELS = ['', 'Exhibition', 'Core', 'Upgraded', 'Optimized', 'cEDH'] as const;
+
+export interface FormatInfo {
+  id: FormatId;
+  name: string;
+  enabled: boolean;
+  minPlayers: number;
+  maxPlayers: number;
+  startingLife: number;
+  deckSize: number; // including commanders
+  commanderDamageLethal: number;
+  /** CR 103.5c: free first mulligan in multiplayer games. */
+  freeMulligan: 'always' | 'multiplayer' | 'never';
+}
+
+export const FORMATS: Record<FormatId, FormatInfo> = {
+  commander: {
+    id: 'commander',
+    name: 'Commander',
+    enabled: true,
+    minPlayers: 2,
+    maxPlayers: 4,
+    startingLife: 40,
+    deckSize: 100,
+    commanderDamageLethal: 21,
+    freeMulligan: 'always', // casual Commander convention; all pods (incl. 1v1) get one free mulligan
+  },
+  'duel-commander': {
+    id: 'duel-commander',
+    name: 'Duel Commander',
+    enabled: false, // Phase 2 — rules details to be verified against the official DC rules before enabling
+    minPlayers: 2,
+    maxPlayers: 2,
+    startingLife: 20,
+    deckSize: 100,
+    commanderDamageLethal: 21,
+    freeMulligan: 'never',
+  },
+};

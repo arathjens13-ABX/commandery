@@ -1,0 +1,190 @@
+import { cleanText } from './sanitize.js';
+import { describeFilter } from './text.js';
+// Targets: legal-target enumeration (ValidTgts$), targetability (hexproof/shroud/protection/CantTarget), re-check on
+// resolution (CR 608.2b), and the choose-targets step used by casting/activation/triggers.
+import type { PlayerId, ScriptAbility, TargetRef, TargetSpec } from '@commandery/shared';
+import type { G } from './core.js';
+import type { GameObject } from './state.js';
+import type { Ctx } from './registry.js';
+import type { Gen } from './util.js';
+import { chars, hasKeyword } from './characteristics.js';
+import { matchesFilter, filterCtxFor } from './filters.js';
+import { hasProtectionFrom } from './ops.js';
+import { queryStatic } from './statics.js';
+import { evalNum } from './values.js';
+import { chainOf, svarAbility } from './abilities.js';
+
+export interface TargetNeed {
+  key: string; // ability key in the chain
+  ab: ScriptAbility;
+  prompt: string;
+  min: number;
+  max: number;
+  legal: TargetRef[];
+}
+
+export function targetsRequired(ab: ScriptAbility): boolean {
+  return ab.params.ValidTgts !== undefined;
+}
+
+function tgtZones(ab: ScriptAbility): string[] {
+  const p = ab.params;
+  if (p.TgtZone) return p.TgtZone.toLowerCase().split(',').map((s) => s.trim());
+  if (p.TargetType && /spell|ability/i.test(p.TargetType)) return ['stack'];
+  if (ab.api === 'Counter' || ab.api === 'CopySpellAbility') return ['stack'];
+  if ((ab.api === 'ChangeZone' || ab.api === 'ChangeZoneAll') && p.Origin && p.Origin.toLowerCase() !== 'battlefield') return p.Origin.toLowerCase().split(',').map((s) => s.trim());
+  return ['battlefield'];
+}
+
+/** Can `obj` be the target of something controlled by `ctrl` coming from `source`? (CR 115.4, 702.11, 702.18) */
+export function canTargetObject(g: G, obj: GameObject, ctrl: PlayerId, source?: GameObject): boolean {
+  // Shroud / hexproof / protection are abilities of permanents (CR 702.11a, 702.18a, 702.16): a creature SPELL with
+  // hexproof on the stack can still be targeted (e.g. countered). Only battlefield objects get them.
+  if (obj.zone === 'battlefield') {
+    const c = chars(g, obj);
+    if (hasKeyword(c, 'Shroud')) return false;
+    if (hasKeyword(c, 'Hexproof') && obj.controller !== ctrl) return false;
+    if (source && hasProtectionFrom(g, obj, source)) return false;
+  }
+  if (queryStatic(g, 'CantTarget', obj, { source, controller: ctrl })) return false;
+  return true;
+}
+export function canTargetPlayer(g: G, p: PlayerId, ctrl: PlayerId, source?: GameObject): boolean {
+  return !queryStatic(g, 'CantTarget', p, { source, controller: ctrl }) && g.player(p).status === 'playing';
+}
+
+export function legalTargetsFor(ctx: Ctx, ab: ScriptAbility): TargetRef[] {
+  const g = ctx.g;
+  const spec = ab.params.ValidTgts;
+  if (spec === undefined) return [];
+  const fc = filterCtxFor(g, ctx.controller, ctx.source, ctx.svars);
+  fc.remembered = ctx.remembered;
+  fc.activator = ctx.controller;
+  const out: TargetRef[] = [];
+  const zones = tgtZones(ab);
+  const tt = (ab.params.TargetType ?? '').toLowerCase();
+  // players
+  if (!zones.includes('stack') || tt === '') {
+    for (const p of g.alivePlayers()) {
+      if (zones.length === 1 && zones[0] !== 'battlefield') continue;
+      if (matchesFilter(fc, spec, p.id) && canTargetPlayer(g, p.id, ctx.controller, ctx.source)) out.push({ kind: 'player', id: p.id });
+    }
+  }
+  for (const z of zones) {
+    if (z === 'stack') {
+      for (const it of g.s.stack) {
+        if (it.kind !== 'spell') continue;
+        if (ctx.item && it.id === ctx.item.id) continue;
+        if (ctx.source && it.id === ctx.source.id) continue;
+        if (tt && !/spell/.test(tt)) continue;
+        const o = g.obj(it.id);
+        if (o && matchesFilter(fc, spec, o) && canTargetObject(g, o, ctx.controller, ctx.source)) out.push({ kind: 'object', id: o.id });
+      }
+    } else {
+      const cands = z === 'battlefield' ? g.inZone('battlefield') : g.inZone(z as GameObject['zone']);
+      for (const o of cands) {
+        if (o.phasedOut) continue;
+        if (matchesFilter(fc, spec, o) && canTargetObject(g, o, ctx.controller, ctx.source)) out.push({ kind: 'object', id: o.id });
+      }
+    }
+  }
+  return out;
+}
+
+export function targetCounts(ctx: Ctx, ab: ScriptAbility): { min: number; max: number } {
+  const p = ab.params;
+  // an unevaluable count (UnsupportedValue) degrades to the Forge default of exactly one target
+  const num = (e: string, d: number): number => { try { return evalNum(ctx, e); } catch { return d; } };
+  const min = p.TargetMin !== undefined ? num(p.TargetMin, 1) : 1;
+  const max = p.TargetMax !== undefined ? num(p.TargetMax, Math.max(1, min)) : Math.max(1, min);
+  return { min, max: Math.max(min, max) };
+}
+
+/** Collect the target needs of an ability chain (root + sub-abilities, and any chosen Charm modes). */
+export function collectNeeds(ctx: Ctx, root: ScriptAbility, modes: string[] = []): TargetNeed[] {
+  const needs: TargetNeed[] = [];
+  const visit = (key: string, ab: ScriptAbility) => {
+    if (!targetsRequired(ab)) return;
+    const { min, max } = targetCounts(ctx, ab);
+    needs.push({ key, ab, prompt: ab.params.TgtPrompt ? cleanText(ab.params.TgtPrompt, { name: ctx.sourceName }) : defaultPrompt(ab), min, max, legal: legalTargetsFor(ctx, ab) });
+  };
+  for (const { key, ab } of chainOf(ctx.svars, root)) visit(key, ab);
+  for (const m of modes) {
+    const mab = svarAbility(ctx.svars, m);
+    if (!mab) continue;
+    for (const { key, ab } of chainOf(ctx.svars, mab)) visit(key === '' ? m : key, ab);
+  }
+  return needs;
+}
+
+function defaultPrompt(ab: ScriptAbility): string {
+  const d = describeFilter(ab.params.ValidTgts, 'target');
+  return d === 'any target' ? 'Choose any target' : `Choose target ${d}`;
+}
+
+/** Is `ref` still a legal target for `ab` (resolution-time re-check)? */
+export function targetStillLegal(ctx: Ctx, ab: ScriptAbility, ref: TargetRef): boolean {
+  const legal = legalTargetsFor(ctx, ab);
+  return legal.some((t) => t.kind === ref.kind && t.id === ref.id);
+}
+
+/**
+ * Ask the controller to choose targets for all needs. Returns the chosen targets by key, or null if cancelled.
+ * Auto-chooses when there is nothing to choose (exactly min legal targets and min===max). Returns 'fail' when a
+ * required target has no legal choice (the ability can't be put on the stack, 601.2c / 603.3d).
+ */
+export function* chooseTargetsFor(ctx: Ctx, needs: TargetNeed[], cancellable: boolean, player: PlayerId = ctx.controller): Gen<Record<string, TargetRef[]> | null | 'fail'> {
+  const result: Record<string, TargetRef[]> = {};
+  const ask: TargetNeed[] = [];
+  const autoPick = g0(ctx, player).stops.autoPick !== false;
+  for (const n of needs) {
+    if (n.legal.length < n.min) return 'fail';
+    // forced: exactly `min` legal targets (so the only legal answer is "all of them"); with autoPick off only the unconditional min===max case
+    if (n.legal.length === n.min && n.min > 0 && (autoPick || n.min === n.max)) result[n.key] = [...n.legal];
+    else if (n.legal.length === 0) result[n.key] = [];
+    else ask.push(n);
+  }
+  if (ask.length) {
+    const specs: TargetSpec[] = ask.map((n, i) => ({ id: `t${i}`, prompt: n.prompt, min: n.min, max: Math.min(n.max, n.legal.length), legal: n.legal }));
+    const resp = yield { kind: 'chooseTargets', player, prompt: `Choose targets for ${ctx.sourceName}`, sourceId: ctx.source?.id, specs, cancellable };
+    if (resp.kind === 'cancel') return null;
+    if (resp.kind !== 'targets') return null;
+    ask.forEach((n, i) => { result[n.key] = resp.targets[`t${i}`] ?? []; });
+  }
+  return result;
+}
+
+function g0(ctx: Ctx, player: PlayerId) {
+  return ctx.g.player(player);
+}
+
+/** On resolution: filter out targets that became illegal. Returns whether anything legal remains among targeting abilities. */
+export function recheckTargets(ctx: Ctx, abs: { key: string; ab: ScriptAbility }[]): { fizzled: boolean } {
+  let hadAny = false;
+  let anyLegal = false;
+  for (const { key, ab } of abs) {
+    const t = ctx.allTargets[key];
+    if (!t || !targetsRequired(ab)) continue;
+    if (t.length > 0) hadAny = true;
+    const legal = legalTargetsFor(ctx, ab);
+    const kept = t.filter((x) => {
+      if (x.kind === 'object') {
+        const o = ctx.g.obj(x.id);
+        if (!o) return false;
+      }
+      return legal.some((l) => l.kind === x.kind && l.id === x.id);
+    });
+    ctx.allTargets[key] = kept;
+    if (kept.length > 0) anyLegal = true;
+  }
+  // fizzles if it had targets and all became illegal (608.2b)
+  return { fizzled: hadAny && !anyLegal };
+}
+
+/** Fire BecomesTarget for every object targeted by a new stack item (Ward etc., CR 603.2). */
+export function announceTargets(g: G, item: import('./state.js').StackItem): void {
+  for (const ts of Object.values(item.targets)) {
+    for (const t of ts) if (t.kind === 'object') emit(g, { type: 'BecomesTarget', card: t.id, player: item.controller, source: item.sourceId, extra: { itemId: item.id } });
+  }
+}
+import { emit } from './events.js';

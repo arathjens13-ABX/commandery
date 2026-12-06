@@ -1,0 +1,304 @@
+// State-based actions (CR 704), commander rules (903.9, 903.10), players leaving the game (800.4), game end.
+import type { PlayerId, ObjectId, GameResult } from '@commandery/shared';
+import { FORMATS } from '@commandery/shared';
+import type { G } from './core.js';
+import type { GameObject } from './state.js';
+import type { Gen } from './util.js';
+import { chars, hasKeyword, isLegendary } from './characteristics.js';
+import { moveObject, destroyObject } from './ops.js';
+import { queryStatic } from './statics.js';
+import { keywordName, keywordArg } from './registry.js';
+
+function isFinished(g: G): boolean {
+  return g.s.status === 'finished';
+}
+
+/** Run SBAs to a fixed point (704.3). Returns true if anything happened. */
+export function* performSBA(g: G): Gen<boolean> {
+  let any = false;
+  for (let iter = 0; iter < 200; iter++) {
+    if (isFinished(g)) return any;
+    let changed = false;
+    // ---- players (704.5a-c, 704.5u/903.10a)
+    const losing = new Map<PlayerId, string>();
+    const limit = FORMATS[g.s.format].commanderDamageLethal;
+    for (const p of g.alivePlayers()) {
+      if (p.life <= 0) losing.set(p.id, 'life total 0 or less');
+      else if (p.triedDrawEmpty) losing.set(p.id, 'drew from an empty library');
+      else if (p.poison >= 10) losing.set(p.id, 'ten or more poison counters');
+      else {
+        for (const [k, v] of Object.entries(p.cmdrDamage)) {
+          if (v >= limit) { losing.set(p.id, `${v} combat damage from commander ${k.split(':').slice(1).join(':')}`); break; }
+        }
+      }
+    }
+    if (losing.size) {
+      eliminate(g, [...losing.keys()], 'lost', losing);
+      changed = true;
+      if (isFinished(g)) return true;
+    }
+    // ---- objects, determined simultaneously
+    const toGrave: GameObject[] = [];
+    const toDestroy: GameObject[] = [];
+    const bf = g.inZone('battlefield');
+    for (const o of bf) {
+      const c = chars(g, o);
+      if (c.types.includes('creature')) {
+        if (c.toughness !== null && c.toughness <= 0) toGrave.push(o); // 704.5f
+        else if (c.toughness !== null && ((o.damage >= c.toughness && o.damage > 0) || (o.deathtouched && o.damage > 0))) toDestroy.push(o); // 704.5g/h
+      }
+      if (c.types.includes('planeswalker') && (o.counters['LOYALTY'] ?? 0) <= 0) toGrave.push(o); // 704.5i
+      if (c.types.includes('battle') && (o.counters['DEFENSE'] ?? 0) <= 0) toGrave.push(o); // 704.5v
+    }
+    // auras & equipment (704.5m-n)
+    for (const o of bf) {
+      const c = chars(g, o);
+      if (c.subtypes.includes('Aura')) {
+        const to = o.attachedTo ? g.obj(o.attachedTo) : undefined;
+        if (!to || to.zone !== 'battlefield' || !auraLegal(g, o, to)) { if (!toGrave.includes(o)) toGrave.push(o); }
+      } else if (c.subtypes.includes('Equipment') && o.attachedTo) {
+        const to = g.obj(o.attachedTo);
+        if (!to || to.zone !== 'battlefield' || !chars(g, to).types.includes('creature')) { o.attachedTo = undefined; changed = true; g.touch(); }
+      } else if (c.subtypes.includes('Fortification') && o.attachedTo) {
+        const to = g.obj(o.attachedTo);
+        if (!to || to.zone !== 'battlefield' || !chars(g, to).types.includes('land')) { o.attachedTo = undefined; changed = true; g.touch(); }
+      } else if (o.attachedTo && !c.subtypes.includes('Aura')) {
+        // non-attachment permanents can't be attached (704.5p)
+        if (!c.subtypes.includes('Equipment')) { o.attachedTo = undefined; changed = true; g.touch(); }
+      }
+    }
+    // sagas (704.5s)
+    for (const o of bf) {
+      const c = chars(g, o);
+      if (!c.subtypes.includes('Saga')) continue;
+      const final = finalChapter(c.keywords);
+      if (final > 0 && (o.counters['LORE'] ?? 0) >= final && !g.s.stack.some((it) => it.kind !== 'spell' && it.sourceId === o.id) && !g.s.pending.some((t) => t.source === o.id)) toGrave.push(o);
+    }
+    // +1/+1 and -1/-1 counters (704.5q)
+    for (const o of bf) {
+      const a = o.counters['P1P1'] ?? 0;
+      const b = o.counters['M1M1'] ?? 0;
+      if (a > 0 && b > 0) {
+        const m = Math.min(a, b);
+        o.counters['P1P1'] = a - m; o.counters['M1M1'] = b - m;
+        if (!o.counters['P1P1']) delete o.counters['P1P1'];
+        if (!o.counters['M1M1']) delete o.counters['M1M1'];
+        changed = true;
+        g.touch();
+      }
+    }
+    for (const o of toGrave) {
+      if (o.zone !== 'battlefield') continue;
+      const moved = yield* moveObject(g, o.id, 'graveyard', { cause: 'state' });
+      if (moved || !g.obj(o.id)) changed = true;
+      g.log(`${g.r(moved ?? o)} is put into a graveyard (state-based action).`);
+    }
+    for (const o of toDestroy) {
+      if (o.zone !== 'battlefield' || toGrave.includes(o)) continue;
+      const cur = g.obj(o.id);
+      if (!cur) continue;
+      const before = cur.id;
+      const moved = yield* destroyObject(g, cur);
+      if (moved) { changed = true; g.log(`${g.r(moved)} dies.`); }
+      else if (!g.obj(before)) { changed = true; g.log(`${g.r(before)} dies.`); } // a token: it ceased to exist
+      else if (g.obj(before) && (g.obj(before)!.damage === 0)) changed = true; // regenerated
+    }
+    // legend rule (704.5j)
+    if (!queryStatic(g, 'IgnoreLegendRule', null)) {
+      const groups = new Map<string, GameObject[]>();
+      for (const o of g.inZone('battlefield')) {
+        const c = chars(g, o);
+        if (!isLegendary(c) || o.phasedOut) continue;
+        const k = `${o.controller}|${c.name}`;
+        const arr = groups.get(k) ?? [];
+        arr.push(o);
+        groups.set(k, arr);
+      }
+      for (const [, arr] of groups) {
+        if (arr.length < 2) continue;
+        const ctrl = arr[0].controller;
+        const resp = yield {
+          kind: 'chooseCards', purpose: 'other', player: ctrl, prompt: `Legend rule: choose one ${g.nameOf(arr[0])} to keep`, from: arr.map((o) => o.id), min: 1, max: 1, cancellable: false,
+        };
+        const keep = resp.kind === 'cards' ? resp.cards[0] : arr[0].id;
+        for (const o of arr) if (o.id !== keep) {
+          yield* moveObject(g, o.id, 'graveyard', { cause: 'legend' });
+          changed = true;
+        }
+        g.log(`Legend rule: ${g.pn(ctrl)} keeps one ${g.nameOf(g.obj(keep) ?? arr[0])}.`);
+      }
+    }
+    // commander to command zone (903.9a)
+    if (g.s.cmdrZoneCheck.length) {
+      const list = [...g.s.cmdrZoneCheck];
+      g.s.cmdrZoneCheck = [];
+      for (const id of list) {
+        const o = g.obj(id);
+        if (!o || (o.zone !== 'graveyard' && o.zone !== 'exile') || !o.commanderKey) continue;
+        const resp = yield {
+          kind: 'chooseOption', purpose: 'commanderZone', player: o.owner, sourceId: o.id,
+          prompt: `${g.nameOf(o)} is in your ${o.zone}. Put it into the command zone?`,
+          options: [{ id: 'yes', label: 'Command zone' }, { id: 'no', label: `Leave in ${o.zone}` }], min: 1, max: 1, cancellable: false,
+        };
+        if (resp.kind === 'options' && resp.ids[0] === 'yes') {
+          const cur = g.obj(id);
+          if (cur) {
+            yield* moveObject(g, cur.id, 'command', { raw: true });
+            g.log(`${g.pn(o.owner)} puts ${g.nameOf(o)} into the command zone.`);
+            changed = true;
+          }
+        }
+      }
+    }
+    if (!changed) break;
+    any = true;
+  }
+  return any;
+}
+
+function finalChapter(keywords: string[]): number {
+  let max = 0;
+  for (const k of keywords) {
+    if (keywordName(k) !== 'Chapter') continue;
+    const n = parseInt(keywordArg(k).split(':')[0], 10);
+    if (n > max) max = n;
+  }
+  return max;
+}
+
+/** Is `aura` allowed to be attached to `to`? (checks the Enchant keyword and protection) */
+export function auraLegal(g: G, aura: GameObject, to: GameObject): boolean {
+  const c = chars(g, aura);
+  const tc = chars(g, to);
+  let spec = 'Permanent';
+  for (const k of c.keywords) if (keywordName(k) === 'Enchant') spec = keywordArg(k).split(':')[0] || 'Permanent';
+  const s = spec.toLowerCase();
+  const lower = (x: string) => x.toLowerCase();
+  const base = lower(spec.split('.')[0]);
+  if (base === 'creature' && !tc.types.includes('creature')) return false;
+  if (base === 'land' && !tc.types.includes('land')) return false;
+  if (base === 'artifact' && !tc.types.includes('artifact')) return false;
+  if (base === 'planeswalker' && !tc.types.includes('planeswalker')) return false;
+  if (base === 'player') return false;
+  void s;
+  // protection from the aura
+  if (tc.keywords.some((k) => keywordName(k) === 'Protection')) {
+    // checked via hasProtectionFrom lazily to avoid import cycle
+    return !protectionCheck(g, to, aura);
+  }
+  return true;
+}
+import { hasProtectionFrom } from './ops.js';
+function protectionCheck(g: G, to: GameObject, src: GameObject): boolean {
+  return hasProtectionFrom(g, to, src);
+}
+
+// ------------------------------------------------------------------------------------------------ leaving / ending
+/** Eliminate players simultaneously (same SBA pass => tie group). */
+export function eliminate(g: G, pids: PlayerId[], status: 'lost' | 'conceded' | 'draw', reasons: Map<PlayerId, string> | string): void {
+  const s = g.s;
+  const group: PlayerId[] = [];
+  for (const pid of pids) {
+    const p = g.player(pid);
+    if (p.status !== 'playing') continue;
+    p.status = status;
+    p.lossReason = typeof reasons === 'string' ? reasons : reasons.get(pid) ?? 'lost';
+    p.eliminatedTurn = s.turn;
+    group.push(pid);
+    g.log(`${g.pn(pid)} ${status === 'conceded' ? 'concedes' : 'loses the game'}: ${p.lossReason}.`, { kind: 'game' });
+  }
+  if (!group.length) return;
+  s.elimGroups.push(group);
+  for (const pid of group) playerLeaves(g, pid);
+  g.touch();
+  checkGameEnd(g);
+}
+
+/** 800.4a: a player leaving a multiplayer game. */
+function playerLeaves(g: G, pid: PlayerId): void {
+  const s = g.s;
+  // control effects that gave pid control end: objects revert to their owners
+  for (const o of Object.values(s.objects)) {
+    if (o.controller === pid && o.owner !== pid && o.zone === 'battlefield') {
+      const owner = g.player(o.owner);
+      if (owner.status === 'playing') { o.controller = o.owner; o.ctrlTs = g.ts(); }
+    }
+  }
+  s.effects = s.effects.filter((e) => e.controller !== pid || e.duration === 'forever' && false);
+  // stack: spells and abilities controlled by pid cease to exist
+  const gone = new Set<ObjectId>();
+  s.stack = s.stack.filter((it) => {
+    if (it.controller !== pid) return true;
+    if (it.kind === 'spell') gone.add(it.id);
+    return false;
+  });
+  s.pending = s.pending.filter((t) => t.controller !== pid);
+  s.delayed = s.delayed.filter((d) => d.controller !== pid);
+  // all objects owned by pid leave the game
+  for (const o of Object.values(s.objects)) {
+    if (o.owner === pid || gone.has(o.id)) gone.add(o.id);
+  }
+  // remaining objects they still control are exiled (800.4a final sentence)
+  for (const o of Object.values(s.objects)) if (o.controller === pid && o.zone === 'battlefield') gone.add(o.id);
+  for (const id of gone) {
+    const o = s.objects[id];
+    if (!o) continue;
+    if (o.zone === 'battlefield') {
+      const i = s.battlefield.indexOf(id);
+      if (i >= 0) s.battlefield.splice(i, 1);
+    }
+    delete s.objects[id];
+  }
+  for (const x of Object.values(s.objects)) if (x.attachedTo && gone.has(x.attachedTo)) x.attachedTo = undefined;
+  const lists = s.lists[pid];
+  lists.library = []; lists.hand = []; lists.graveyard = []; lists.exile = []; lists.command = [];
+  s.battlefield = s.battlefield.filter((id) => !gone.has(id));
+  s.cmdrZoneCheck = s.cmdrZoneCheck.filter((id) => !gone.has(id));
+  // combat: attackers controlled by pid vanish; attackers attacking pid are removed from combat
+  if (s.combat) {
+    s.combat.attackers = s.combat.attackers.filter((a) => !gone.has(a.id) && a.defender !== pid);
+    for (const a of s.combat.attackers) a.blockedBy = a.blockedBy.filter((b) => !gone.has(b));
+    for (const b of Object.keys(s.combat.blocks)) if (gone.has(b)) delete s.combat.blocks[b];
+  }
+  // monarch passes (724.? / plan): to the active player, or next in turn order if the leaver was active
+  if (s.monarch === pid) {
+    const next = s.activePlayer !== pid ? s.activePlayer : g.nextPlayer(pid);
+    s.monarch = g.player(next).status === 'playing' ? next : undefined;
+  }
+  if (s.initiative === pid) s.initiative = undefined;
+  if (s.activePlayer === pid) s.turnAborted = true;
+  if (s.priority === pid) s.priority = null;
+}
+
+/** If at most one player remains, end the game. */
+export function checkGameEnd(g: G): void {
+  const s = g.s;
+  if (s.status === 'finished') return;
+  const alive = g.alivePlayers();
+  if (alive.length > 1) return;
+  const groups = s.elimGroups.slice();
+  let winner: PlayerId | null = null;
+  const placements: PlayerId[][] = [];
+  let reason = '';
+  if (alive.length === 1) {
+    winner = alive[0].id;
+    alive[0].status = 'won';
+    placements.push([winner]);
+    for (const grp of groups.slice().reverse()) placements.push(grp);
+    reason = `${g.pn(winner)} is the last player standing`;
+  } else {
+    // everyone eliminated: the last group is a tie for first
+    const rev = groups.slice().reverse();
+    for (const grp of rev) placements.push(grp);
+    for (const pid of rev[0] ?? []) g.player(pid).status = 'draw';
+    reason = 'the game is a draw';
+  }
+  const res: GameResult = { winner, placements, turns: s.turn, reason };
+  s.result = res;
+  s.status = 'finished';
+  s.priority = null;
+  g.log(`Game over: ${reason}.`, { kind: 'game' });
+  g.touch();
+}
+
+void hasKeyword;

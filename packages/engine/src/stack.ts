@@ -1,0 +1,217 @@
+// Stack: putting triggers on the stack (603.3), resolving the top item (608), fizzling (608.2b).
+import type { ScriptAbility, TargetRef } from '@commandery/shared';
+import type { G } from './core.js';
+import type { StackItem, PendingTrigger, GameObject } from './state.js';
+import type { Gen } from './util.js';
+import { chars } from './characteristics.js';
+import { ctxFor, ctxFromItem, runChain, describe } from './resolve.js';
+import { collectNeeds, chooseTargetsFor, recheckTargets, announceTargets } from './targeting.js';
+import { chainOf, svarAbility } from './abilities.js';
+import { moveObject, attachTo } from './ops.js';
+import { conditionOk, ctxForSource, UnsupportedValue } from './values.js';
+import { getEffect } from './registry.js';
+import { evalValue } from './values.js';
+import { cleanText } from './sanitize.js';
+import { cardSupport } from './support.js';
+
+/** Put all pending triggers on the stack in APNAP order. Returns true if anything was added. */
+export function* putPendingTriggers(g: G): Gen<boolean> {
+  const s = g.s;
+  if (s.pending.length === 0) return false;
+  let added = false;
+  const order = g.apnap(s.activePlayer);
+  // players who left may still have triggers pending: drop them
+  s.pending = s.pending.filter((t) => g.s.players.find((p) => p.id === t.controller)?.status === 'playing');
+  for (const pid of order) {
+    let mine = s.pending.filter((t) => t.controller === pid);
+    if (mine.length === 0) continue;
+    s.pending = s.pending.filter((t) => t.controller !== pid);
+    if (mine.length > 1) mine = yield* orderTriggers(g, pid, mine);
+    for (const t of mine) {
+      const item = yield* triggerToItem(g, t);
+      if (item) {
+        s.stack.push(item);
+        announceTargets(g, item);
+        added = true;
+        const tg = Object.values(item.targets).flat();
+        g.log(`${g.r(t.source)} triggers: ${item.text}${tg.length ? ` (targeting ${tg.map((x) => (x.kind === 'player' ? g.pn(x.id) : g.obj(x.id) ? g.r(x.id) : '(gone)')).join(', ')})` : ''}`, { kind: 'game' });
+      }
+    }
+  }
+  g.touch();
+  return added;
+}
+
+function* orderTriggers(g: G, pid: string, ts: PendingTrigger[]): Gen<PendingTrigger[]> {
+  // Ordering matters unless all triggers are identical
+  const sig = (t: PendingTrigger) => t.ability.raw + '|' + (g.obj(t.source)?.cardId ?? t.source);
+  if (ts.every((t) => sig(t) === sig(ts[0]))) return ts;
+  const srcIds = [...new Set(ts.map((t) => t.source))].filter((id) => g.obj(id));
+  if (srcIds.length !== ts.length) return ts; // several triggers from one source: keep order
+  const resp = yield {
+    kind: 'arrange', player: pid, prompt: 'Order your triggered abilities (first = resolves first, i.e. put on the stack last)', cards: srcIds,
+    piles: [{ id: 'order', label: 'Resolution order', min: srcIds.length, max: srcIds.length, ordered: true }],
+  };
+  if (resp.kind !== 'arrange') return ts;
+  const wanted = resp.piles['order'] ?? srcIds;
+  // first resolves first => put on stack last
+  const bySrc = new Map(ts.map((t) => [t.source, t]));
+  return [...wanted].reverse().map((id) => bySrc.get(id)!).filter(Boolean);
+}
+
+function* triggerToItem(g: G, t: PendingTrigger): Gen<StackItem | null> {
+  const srcObj = g.obj(t.source) ?? g.s.lki[t.source]?.obj;
+  const ctx = ctxFor(g, { controller: t.controller, source: g.obj(t.source), sourceName: srcObj ? safeName(g, srcObj) : '?', svars: t.svars, event: t.event, trigger: t.trigger, remembered: t.remembered });
+  if (!g.obj(t.source) && srcObj) ctx.sourceLki = g.s.lki[t.source];
+  // intervening "if" rechecked at put time was done on trigger; targets now
+  let modes: string[] = [];
+  const h = getEffect(t.ability.api);
+  if (h?.castTimeAbilities) {
+    const r = yield* h.castTimeAbilities(ctx, t.ability);
+    if (r === null) return null;
+    modes = ctx.modes ?? [];
+  }
+  const needs = collectNeeds(ctx, t.ability, modes);
+  let targets: Record<string, TargetRef[]> = {};
+  if (needs.length) {
+    const r = yield* chooseTargetsFor(ctx, needs, false);
+    if (r === 'fail' || r === null) return null;
+    targets = r;
+  }
+  const text = t.desc ? cleanText(t.desc, { name: ctx.sourceName, ability: describe(ctx, t.ability), base: t.ability.params.SpellDescription }) : describe(ctx, t.ability);
+  return {
+    id: g.newMiscId('a'), kind: 'triggered', sourceId: t.source, sourceName: ctx.sourceName, controller: t.controller, ability: t.ability, svars: t.svars, targets,
+    x: 0, modes, kicked: 0, isCopy: false, text, event: t.event, trigger: t.trigger, remembered: t.remembered, sourceLki: g.s.lki[t.source],
+  };
+}
+
+function safeName(g: G, o: GameObject): string {
+  try {
+    return g.nameOf(o);
+  } catch {
+    return '?';
+  }
+}
+
+/**
+ * Run a resolving ability / spell and make sure it leaves a trace in the log: an effect that logs its own outcome ("X deals 3 damage",
+ * "P draws a card") is left alone; one that changed the game without saying so gets "<source> resolves: <effect text>"; one that changed
+ * nothing at all is logged as such and recorded in `g.noops` (the soak's "silent no-op" audit).
+ */
+function* runLogged(g: G, ctx: ReturnType<typeof ctxFromItem>, root: ScriptAbility, srcRef: string, text: string, kind: string): Gen<void> {
+  const logLen = g.s.log.length;
+  const ver = g.s.ver;
+  yield* runChain(ctx, root, '', ctx.targets);
+  if (g.s.log.length !== logLen) return;
+  const what = text ? text.replace(/[.\s]+$/, '') : root.api;
+  if (g.s.ver === ver) {
+    g.log(`${srcRef} resolves, but nothing happens (${what}).`);
+    g.noops.push({ source: ctx.sourceName, api: root.api, text: what, turn: g.s.turn });
+    if (g.noops.length > 400) g.noops.shift();
+  } else g.log(`${srcRef} resolves: ${what}.`);
+}
+
+/** Resolve the top object of the stack. */
+export function* resolveTop(g: G): Gen<void> {
+  const s = g.s;
+  const item = s.stack.pop();
+  if (!item) return;
+  g.touch();
+  const ctx = ctxFromItem(g, item);
+  if (item.kind === 'spell') {
+    yield* resolveSpell(g, item, ctx);
+    return;
+  }
+  // abilities: source may be gone => LKI
+  if (item.kind === 'triggered' && item.trigger) {
+    // intervening-if re-check on resolution (603.4)
+    const p = item.trigger.params;
+    let stillTrue = true;
+    if (p.CheckSVar || p.IsPresent || p.Condition) {
+      try { stillTrue = conditionOk(ctxForSource(g, ctx.source ?? ctx.sourceLki?.obj, item.svars), p); } catch (e) { if (!(e instanceof UnsupportedValue)) throw e; /* can't re-check an unsupported expression: it held when the trigger fired, so resolve */ }
+    }
+    if (!stillTrue) {
+      g.log(`${item.sourceName}'s ability does nothing (condition no longer true).`);
+      return;
+    }
+  }
+  const chain = chainOf(item.svars, item.ability);
+  const { fizzled } = recheckTargets(ctx, chain);
+  if (fizzled) {
+    g.log(`${item.sourceName}'s ability fizzles (no legal targets).`);
+    return;
+  }
+  ctx.targets = ctx.allTargets[''] ?? [];
+  yield* runLogged(g, ctx, item.ability, g.obj(item.sourceId) ? g.r(item.sourceId) : item.sourceName, item.text || describe(ctx, item.ability), item.kind);
+  void evalValue;
+}
+
+function* resolveSpell(g: G, item: StackItem, ctx: ReturnType<typeof ctxFromItem>): Gen<void> {
+  const obj = g.obj(item.id);
+  if (!obj) return;
+  const root = item.ability;
+  const c = chars(g, obj);
+  const isPermanentSpell = !c.types.some((t) => t === 'instant' || t === 'sorcery');
+  // targets re-check (608.2b)
+  const chain: { key: string; ab: ScriptAbility }[] = chainOf(item.svars, root);
+  for (const m of item.modes) {
+    const mab = svarAbility(item.svars, m);
+    if (mab) for (const e of chainOf(item.svars, mab)) chain.push({ key: e.key === '' ? m : e.key, ab: e.ab });
+  }
+  if (item.targets['__aura']) chain.push({ key: '__aura', ab: { kind: 'SP', api: '__Aura', params: { ValidTgts: auraSpecOf(c) }, raw: '' } });
+  const { fizzled } = recheckTargets(ctx, chain);
+  if (fizzled) {
+    g.log(`${g.r(obj)} fizzles (all targets illegal).`);
+    yield* moveObject(g, obj.id, 'graveyard', { cause: 'fizzle', raw: false });
+    return;
+  }
+  if (isPermanentSpell) {
+    const aura = item.targets['__aura']?.[0];
+    const to = aura && aura.kind === 'object' ? aura.id : undefined;
+    const entered = yield* moveObject(g, obj.id, 'battlefield', { controller: item.controller, attachTo: to, cast: obj.cast });
+    if (entered) {
+      g.log(`${g.r(entered)} enters the battlefield.`);
+      noteUnautomatedKeywords(g, entered);
+      if (to) {
+        const t = g.obj(to);
+        if (t) attachTo(g, entered, t);
+      }
+    }
+    return;
+  }
+  ctx.targets = ctx.allTargets[''] ?? [];
+  yield* runLogged(g, ctx, root, g.r(obj), describe(ctx, root), 'spell');
+  // spell ends up in graveyard (or exile for flashback / adventure); it may have been moved by its own effects (e.g. returned to hand)
+  const still = g.obj(obj.id);
+  if (still && still.zone === 'stack') {
+    if (item.isCopy) {
+      yield* moveObject(g, still.id, 'graveyard', { raw: true });
+    } else if (item.alt === 'flashback') {
+      yield* moveObject(g, still.id, 'exile', {});
+    } else if (item.faceIndex === 1 && g.def(still)?.layout === 'adventure') {
+      const moved = yield* moveObject(g, still.id, 'exile', {});
+      if (moved) moved.onAdventure = true;
+    } else {
+      yield* moveObject(g, still.id, 'graveyard', {});
+    }
+  }
+}
+
+function auraSpecOf(c: ReturnType<typeof chars>): string {
+  for (const k of c.keywords) if (k.startsWith('Enchant')) return k.split(':')[1] || 'Permanent';
+  return 'Permanent';
+}
+
+/** Keywords that only matter in deck construction / before the game: never worth a note. */
+const DECKBUILDING_KEYWORDS = /^(Partner|Friends forever|Doctor's companion|Choose a Background|Background|Companion|Commander|CARDNAME can be your commander|Hexproof from)/i;
+
+/**
+ * An unsupported keyword (no handler registered) would otherwise do nothing, silently. Say so once when the permanent arrives, so the
+ * player knows to use the table tools. (cardSupport already marks such cards Partial/Manual in the UI badge.)
+ */
+function noteUnautomatedKeywords(g: G, o: GameObject): void {
+  const d = g.def(o);
+  if (!d || o.isToken) return;
+  const kws = cardSupport(d).unsupported.filter((u) => u.startsWith('keyword:')).map((u) => u.slice(8)).filter((k) => !DECKBUILDING_KEYWORDS.test(k));
+  if (kws.length) g.log(`${g.r(o)} has ${kws.join(', ')}, which isn't automated: use the table tools if it matters.`, { kind: 'system' });
+}

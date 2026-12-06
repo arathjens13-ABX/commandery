@@ -1,0 +1,191 @@
+// Scryfall image resolver: batches {set, collector_number} identifiers into POST /cards/collection
+// (<=75 per request, <=5 requests/s), caches card -> image urls in memory + IndexedDB.
+// Never runs when "Text-only cards" is on.
+import { useEffect, useState } from 'react';
+import { idbGet, idbSet } from './idb';
+import { create } from 'zustand';
+import { useSettings } from '../lib/settings';
+import { useToasts } from '../net/stores';
+
+/** Card-art health: `failed` once the image service could not be reached repeatedly; `epoch` bumps on retry so hooks refetch. */
+export const useImageHealth = create<{ failed: boolean; epoch: number }>(() => ({ failed: false, epoch: 0 }));
+
+export interface ImageSet {
+  /** Per face (index 0 = front). */
+  normal: string[];
+  small: string[];
+  large?: string[];
+}
+export interface ImageRef {
+  scryfallSet: string;
+  collectorNumber: string;
+}
+
+const keyOf = (r: ImageRef) => `${r.scryfallSet.toLowerCase()}/${r.collectorNumber.toLowerCase()}`;
+
+const mem = new Map<string, ImageSet | null>();
+const waiters = new Map<string, ((v: ImageSet | null) => void)[]>();
+const queue: ImageRef[] = [];
+const queued = new Set<string>();
+let timer: ReturnType<typeof setTimeout> | null = null;
+let lastRequest = 0;
+let failures = 0;
+let blockedUntil = 0;
+const MIN_GAP = 220; // ms -> < 5 req/s
+const MAX_BATCH = 75;
+let persistTimer: ReturnType<typeof setTimeout> | null = null;
+const dirty = new Map<string, ImageSet | null>();
+
+export function textOnly(): boolean {
+  return useSettings.getState().textOnly;
+}
+
+function schedulePersist() {
+  if (persistTimer) return;
+  persistTimer = setTimeout(() => {
+    persistTimer = null;
+    const batch = [...dirty.entries()];
+    dirty.clear();
+    for (const [k, v] of batch) void idbSet('images', k, v);
+  }, 1500);
+}
+
+function settle(k: string, v: ImageSet | null, persist: boolean) {
+  mem.set(k, v);
+  if (persist) {
+    dirty.set(k, v);
+    schedulePersist();
+  }
+  const ws = waiters.get(k);
+  waiters.delete(k);
+  queued.delete(k);
+  ws?.forEach((w) => w(v));
+}
+
+interface ScryCard {
+  set: string;
+  collector_number: string;
+  image_uris?: Record<string, string>;
+  card_faces?: { image_uris?: Record<string, string> }[];
+}
+
+function toImageSet(c: ScryCard): ImageSet | null {
+  const faces = c.card_faces?.some((f) => f.image_uris) ? c.card_faces!.map((f) => f.image_uris) : [c.image_uris];
+  const pick = (k: string) => faces.map((u) => u?.[k] ?? '').filter(Boolean) as string[];
+  const normal = pick('normal');
+  if (!normal.length) return null;
+  const small = pick('small');
+  return { normal, small: small.length ? small : normal, large: pick('large') };
+}
+
+async function flush() {
+  timer = null;
+  if (textOnly()) {
+    queue.length = 0;
+    return;
+  }
+  if (!queue.length) return;
+  const now = Date.now();
+  const wait = Math.max(lastRequest + MIN_GAP - now, blockedUntil - now, 0);
+  if (wait > 0) {
+    timer = setTimeout(flush, wait);
+    return;
+  }
+  const batch = queue.splice(0, MAX_BATCH);
+  lastRequest = Date.now();
+  try {
+    const res = await fetch('https://api.scryfall.com/cards/collection', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ identifiers: batch.map((b) => ({ set: b.scryfallSet.toLowerCase(), collector_number: b.collectorNumber })) }),
+    });
+    if (res.status === 429) {
+      blockedUntil = Date.now() + (Number(res.headers.get('Retry-After')) || 5) * 1000;
+      queue.unshift(...batch);
+    } else if (!res.ok) {
+      throw new Error(String(res.status));
+    } else {
+      failures = 0;
+      if (useImageHealth.getState().failed) useImageHealth.setState({ failed: false });
+      const json = (await res.json()) as { data?: ScryCard[]; not_found?: { set?: string; collector_number?: string }[] };
+      const got = new Set<string>();
+      for (const c of json.data ?? []) {
+        const k = `${c.set.toLowerCase()}/${c.collector_number.toLowerCase()}`;
+        got.add(k);
+        settle(k, toImageSet(c), true);
+      }
+      for (const b of batch) if (!got.has(keyOf(b))) settle(keyOf(b), null, true);
+    }
+  } catch {
+    failures++;
+    if (failures >= 4) {
+      if (!useImageHealth.getState().failed) {
+        useImageHealth.setState({ failed: true });
+        useToasts.getState().push('Card art could not be loaded, so cards are shown as text. You can turn art off or retry from the Images button.', 'info');
+      }
+      // give up for this session; callers fall back to text frames
+      for (const b of batch) settle(keyOf(b), null, false);
+      blockedUntil = Date.now() + 60_000;
+    } else {
+      blockedUntil = Date.now() + 1000 * 2 ** failures;
+      queue.unshift(...batch);
+    }
+  }
+  if (queue.length && !timer) timer = setTimeout(flush, MIN_GAP);
+}
+
+/** Resolve an image set. Resolves null when unavailable or text-only. */
+export function resolveImage(ref: ImageRef | undefined | null): Promise<ImageSet | null> {
+  if (!ref || textOnly() || typeof window === 'undefined') return Promise.resolve(null);
+  const k = keyOf(ref);
+  if (mem.has(k)) return Promise.resolve(mem.get(k) ?? null);
+  return new Promise((resolve) => {
+    const list = waiters.get(k) ?? [];
+    list.push(resolve);
+    waiters.set(k, list);
+    if (queued.has(k)) return;
+    queued.add(k);
+    void idbGet<ImageSet | null>('images', k).then((cached) => {
+      if (cached !== undefined && cached !== null) settle(k, cached, false);
+      else {
+        queue.push(ref);
+        if (!timer) timer = setTimeout(flush, 60); // small debounce so one render pass batches together
+      }
+    });
+  });
+}
+
+/** Forget failed lookups and try the image service again. */
+export function retryImages(): void {
+  for (const [k, v] of [...mem.entries()]) if (v === null) mem.delete(k);
+  failures = 0;
+  blockedUntil = 0;
+  useImageHealth.setState({ failed: false, epoch: useImageHealth.getState().epoch + 1 });
+}
+
+export function cachedImage(ref: ImageRef | undefined | null): ImageSet | null | undefined {
+  return ref ? mem.get(keyOf(ref)) : null;
+}
+
+/** React hook: image set for a card printing, or null while loading / unavailable / text-only. */
+export function useImageSet(ref: ImageRef | undefined | null): ImageSet | null {
+  const off = useSettings((s) => s.textOnly);
+  const epoch = useImageHealth((s) => s.epoch);
+  const k = ref ? keyOf(ref) : '';
+  const [set, setSet] = useState<ImageSet | null>(() => (ref && !off ? cachedImage(ref) ?? null : null));
+  useEffect(() => {
+    let live = true;
+    if (!ref || off) {
+      setSet(null);
+      return;
+    }
+    const c = cachedImage(ref);
+    if (c !== undefined) setSet(c);
+    else void resolveImage(ref).then((v) => live && setSet(v));
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [k, off, epoch]);
+  return off ? null : set;
+}

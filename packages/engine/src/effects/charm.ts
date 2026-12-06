@@ -1,0 +1,38 @@
+import { cleanText } from '../sanitize.js';
+import { registerEffect } from '../registry.js';
+import { svarAbility } from '../abilities.js';
+import { runChain } from '../resolve.js';
+import { collectNeeds } from '../targeting.js';
+import { evalNum } from '../values.js';
+
+registerEffect('Charm', {
+  handledParams: ['Choices', 'CharmNum', 'MinCharmNum', 'CanRepeatModes', 'Defined', 'ChoiceRestriction', 'AdditionalDescription'],
+  *castTimeAbilities(ctx, ab) {
+    const names = (ab.params.Choices ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+    const max = Math.max(1, ab.params.CharmNum ? evalNum(ctx, ab.params.CharmNum) : 1); // an unevaluable CharmNum reads 0: treat as 1
+    const min = Math.min(max, ab.params.MinCharmNum ? evalNum(ctx, ab.params.MinCharmNum) : max);
+    const modes = names.map((n) => ({ n, ab: svarAbility(ctx.svars, n) })).filter((m) => m.ab);
+    const options = modes.map((m) => {
+      const needs = collectNeeds(ctx, m.ab!);
+      const label = cleanText(m.ab!.params.SpellDescription ?? m.n, { name: ctx.sourceName });
+      return { id: m.n, label, disabled: needs.some((x) => x.legal.length < x.min) };
+    });
+    const avail = options.filter((o) => !o.disabled).length;
+    if (avail === 0) return [];
+    const lo = Math.min(min, avail);
+    const hi = Math.min(max, avail);
+    const resp = yield { kind: 'chooseOption', purpose: 'mode', player: ctx.controller, prompt: `${ctx.sourceName}: choose ${hi === lo ? (hi === 1 ? 'one' : hi) : `${lo} to ${hi}`}`, sourceId: ctx.source?.id, options, min: lo, max: hi, cancellable: ctx.item?.kind === 'spell' };
+    if (resp.kind === 'cancel') return null;
+    const ids = resp.kind === 'options' ? resp.ids : options.filter((o) => !o.disabled).slice(0, lo).map((o) => o.id);
+    ctx.modes = ids;
+    return ids.map((id) => svarAbility(ctx.svars, id)!);
+  },
+  *resolve(ctx, ab) {
+    void ab;
+    for (const m of ctx.modes ?? []) {
+      const mab = svarAbility(ctx.svars, m);
+      if (!mab) continue;
+      yield* runChain(ctx, mab, m, ctx.allTargets[m] ?? []);
+    }
+  },
+});

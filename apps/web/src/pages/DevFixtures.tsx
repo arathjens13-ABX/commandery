@@ -1,0 +1,100 @@
+// Dev harness: render the table against the orchestrator's GameView fixtures without a server.
+import { useMemo, useState } from 'react';
+import type { GameInput, GameView } from '@commandery/shared';
+import { GameTable } from '../game/GameTable';
+import { setCardService, LocalService } from '../cards/service';
+import { useCardCache } from '../cards/store';
+import { SAMPLE_CARDS } from '../dev/sampleCards';
+import { useSettings } from '../lib/settings';
+
+const modules = import.meta.glob('../../../../packages/shared/fixtures/*.json', { eager: true, import: 'default' }) as Record<string, GameView>;
+
+export interface Fixture {
+  name: string;
+  view: GameView;
+}
+
+export function loadFixtures(): Fixture[] {
+  return Object.entries(modules)
+    .map(([path, view]) => ({ name: path.replace(/^.*view-/, '').replace(/\.json$/, ''), view }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** `?combat=1`: mark opponent creatures as attacking (opponent vs opponent and at me) so the combat arrows can be eyeballed. */
+export function withDemoCombat(view: GameView): GameView {
+  const others = view.players.filter((p) => p.id !== view.you);
+  const mine = view.you;
+  const objects = { ...view.objects };
+  const attackers: NonNullable<GameView['combat']>['attackers'] = [];
+  others.forEach((p, i) => {
+    const creatures = Object.values(objects).filter((o) => o.controller === p.id && o.zone === 'battlefield' && o.types?.includes('creature')).slice(0, 2);
+    const target = i === 0 ? (others[1] ?? null)?.id ?? mine : mine;
+    if (!target) return;
+    for (const c of creatures) {
+      const t = { kind: 'player' as const, id: target };
+      objects[c.id] = { ...c, attacking: t, tapped: true };
+      attackers.push({ id: c.id, target: t, blockedBy: [] });
+    }
+  });
+  return { ...view, objects, combat: { attackers } };
+}
+
+export function DevFixturesPage() {
+  const fixtures = useMemo(loadFixtures, []);
+  const want = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('f') : null;
+  const [name, setName] = useState(fixtures.find((f) => f.name === (want ?? 'priority'))?.name ?? fixtures[0]?.name ?? '');
+  const [out, setOut] = useState<GameInput[]>([]);
+  const textOnly = useSettings((s) => s.textOnly);
+  const setSettings = useSettings((s) => s.set);
+  const [useSample, setUseSample] = useState(false);
+  const demoCombat = typeof location !== 'undefined' && new URLSearchParams(location.search).get('combat') === '1';
+  const found = fixtures.find((f) => f.name === name);
+  const fx = found && demoCombat ? { ...found, view: withDemoCombat(found.view) } : found;
+  const ensure = useCardCache((s) => s.put);
+  const loadSample = () => {
+    setCardService(new LocalService(SAMPLE_CARDS, 'sample'));
+    ensure(SAMPLE_CARDS);
+    setUseSample(true);
+  };
+  return (
+    <div className="dev-fixtures">
+      <div className="dev-bar">
+        <strong>Fixtures</strong>
+        {fixtures.map((f) => (
+          <button key={f.name} className={`btn btn-sm ${f.name === name ? 'btn-primary' : ''}`} onClick={() => { setName(f.name); setOut([]); }}>
+            {f.name}
+          </button>
+        ))}
+        <span className="grow" />
+        <label className="row gap small">
+          <input type="checkbox" checked={textOnly} onChange={(e) => setSettings({ textOnly: e.target.checked })} /> text-only
+        </label>
+        <button className="btn btn-sm" onClick={loadSample} disabled={useSample}>
+          Use sample cards
+        </button>
+      </div>
+      {fx ? (
+        <GameTable
+          key={fx.name}
+          rated={new URLSearchParams(location.search).has('rated') ? new URLSearchParams(location.search).get('rated') === '1' : null}
+          view={fx.view}
+          log={fx.view.log}
+          onInput={(i) => {
+            // eslint-disable-next-line no-console
+            console.log('[fixture input]', JSON.stringify(i));
+            setOut((o) => [i, ...o].slice(0, 6));
+          }}
+          chatLines={[{ from: 'Alice', text: 'good luck', ts: 0 }]}
+          onChat={(t) => console.log('[fixture chat]', t)}
+          header={
+            <div className="dev-out mono small" title="Last inputs (also in the console)">
+              {out.length ? JSON.stringify(out[0]).slice(0, 160) : 'no input yet'}
+            </div>
+          }
+        />
+      ) : (
+        <div className="empty">No fixtures found.</div>
+      )}
+    </div>
+  );
+}

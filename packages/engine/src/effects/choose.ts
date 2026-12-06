@@ -1,0 +1,195 @@
+// Choice effects: ChooseCard, ChoosePlayer, ChooseType, ChooseColor, ChooseNumber, GenericChoice.
+// Choices are stored on the source object (`source.chosen`), as Forge's ChosenCard / ChosenPlayer / ChosenType / ChosenColor / ChosenNumber.
+import type { Color, PlayerId } from '@commandery/shared';
+import { registerEffect } from '../registry.js';
+import type { Ctx } from '../registry.js';
+import { svarAbility } from '../abilities.js';
+import { resolveDefined } from '../defined.js';
+import { EngineUnsupported, runChain } from '../resolve.js';
+import { evalNum } from '../values.js';
+import { filterCtxOf, matchesFilter } from '../filters.js';
+import { COLOR_NAME } from '../characteristics.js';
+import { chooseCards, ensureUntargeted } from './util.js';
+import type { GameObject } from '../state.js';
+import type { CardDef } from '@commandery/shared';
+
+function choosers(ctx: Ctx, def: string | undefined): PlayerId[] {
+  const r = resolveDefined(ctx, def ?? 'You');
+  const ps = [...new Set(r.players)].filter((p) => ctx.g.player(p).status === 'playing');
+  return ctx.g.apnap(ctx.g.s.activePlayer).filter((p) => ps.includes(p));
+}
+
+registerEffect('ChooseCard', {
+  handledParams: ['Choices', 'ChoiceZone', 'ChoiceTitle', 'Amount', 'MinAmount', 'Mandatory', 'AtRandom', 'RememberChosen', 'ImprintChosen', 'ForgetChosen', 'DefinedCards', 'Reveal'],
+  *resolve(ctx, ab) {
+    const g = ctx.g;
+    const p = ab.params;
+    if (p.ChooseEach || p.ControlledByPlayer || p.IncludeSpellsOnStack || p.LockInText || p.Secretly || p.ChooseEach) throw new EngineUnsupported('ChooseCard variant');
+    const max = p.Amount !== undefined ? evalNum(ctx, p.Amount) : 1;
+    if (max > 1 && p.RememberChosen !== 'True' && p.ImprintChosen !== 'True') throw new EngineUnsupported('ChooseCard of several cards without Remember/Imprint');
+    const zones = (p.ChoiceZone ?? 'Battlefield').toLowerCase().split(',').map((z) => z.trim());
+    for (const who of choosers(ctx, p.Defined)) {
+      const fc = filterCtxOf(ctx);
+      fc.controller = ctx.controller;
+      let pool: GameObject[];
+      if (p.DefinedCards) pool = resolveDefined(ctx, p.DefinedCards).objects.filter((o) => g.obj(o.id));
+      else pool = zones.flatMap((z) => (z === 'battlefield' ? g.inZone('battlefield') : g.inZone(z as GameObject['zone'])));
+      if (p.Choices) pool = pool.filter((o) => matchesFilter(fc, p.Choices, o));
+      const mandatory = p.Mandatory === 'True';
+      const minDefault = mandatory ? max : 0;
+      const min = Math.min(p.MinAmount !== undefined ? evalNum(ctx, p.MinAmount) : minDefault, pool.length);
+      if (!pool.length) continue;
+      let chosen: GameObject[];
+      if (p.AtRandom === 'True') {
+        chosen = g.shuffleArr([...pool]).slice(0, Math.min(max, pool.length));
+      } else chosen = yield* chooseCards(ctx, who, pool, min, Math.min(max, pool.length), p.ChoiceTitle ?? `${ctx.sourceName}: choose a card`);
+      if (!chosen.length) continue;
+      if (p.Reveal === 'True') g.log(`${g.pn(who)} chooses ${chosen.map((o) => g.r(o)).join(', ')}.`);
+      if (ctx.source && max === 1) ctx.source.chosen.card = chosen[0].id;
+      if (p.RememberChosen === 'True') for (const o of chosen) if (!ctx.remembered.includes(o.id)) ctx.remembered.push(o.id);
+      if (p.ImprintChosen === 'True') for (const o of chosen) if (!ctx.imprinted.includes(o.id)) ctx.imprinted.push(o.id);
+    }
+  },
+});
+
+registerEffect('ChoosePlayer', {
+  handledParams: ['Choices', 'ChoiceTitle', 'Random', 'RememberChosen'],
+  *resolve(ctx, ab) {
+    const g = ctx.g;
+    const p = ab.params;
+    if (p.Secretly || p.Optional) throw new EngineUnsupported('ChoosePlayer variant');
+    for (const who of choosers(ctx, p.Defined)) {
+      const fc = filterCtxOf(ctx);
+      const cands = g.alivePlayers().map((x) => x.id).filter((id) => !p.Choices || matchesFilter({ ...fc, controller: ctx.controller }, p.Choices, id));
+      if (!cands.length) continue;
+      let pick: PlayerId;
+      if (p.Random === 'True') pick = cands[g.int(cands.length)];
+      else if (cands.length === 1) pick = cands[0];
+      else {
+        const resp = yield { kind: 'chooseOption', purpose: 'other', player: who, sourceId: ctx.source?.id, prompt: p.ChoiceTitle ?? `${ctx.sourceName}: choose a player`, options: cands.map((id) => ({ id, label: g.pn(id) })), min: 1, max: 1, cancellable: false };
+        pick = resp.kind === 'options' && cands.includes(resp.ids[0]) ? resp.ids[0] : cands[0];
+      }
+      if (ctx.source) ctx.source.chosen.player = pick;
+      if (p.RememberChosen === 'True') ctx.remembered.push('p:' + pick);
+      g.log(`${g.pn(who)} chooses ${g.pn(pick)}.`);
+    }
+  },
+});
+
+const typeCache = new WeakMap<object, { creature: string[]; land: string[]; artifact: string[]; enchantment: string[] }>();
+function subtypeLists(ctx: Ctx) {
+  const db = ctx.g.db as unknown as { byId: Map<string, CardDef> };
+  let r = typeCache.get(db);
+  if (!r) {
+    const sets = { creature: new Set<string>(), land: new Set<string>(), artifact: new Set<string>(), enchantment: new Set<string>() };
+    for (const c of db.byId.values()) for (const f of c.faces) for (const k of Object.keys(sets) as (keyof typeof sets)[]) if (f.types.cardTypes.some((t) => t.toLowerCase() === k)) for (const st of f.types.subtypes) sets[k].add(st);
+    r = { creature: [...sets.creature].sort(), land: [...sets.land].sort(), artifact: [...sets.artifact].sort(), enchantment: [...sets.enchantment].sort() };
+    typeCache.set(db, r);
+  }
+  return r;
+}
+
+registerEffect('ChooseType', {
+  handledParams: ['Type', 'ValidTypes', 'InvalidTypes', 'AtRandom'],
+  *resolve(ctx, ab) {
+    const g = ctx.g;
+    const p = ab.params;
+    if (p.MostPrevalentInDefinedZone || p.TypesFromDefined || p.ChooseType2 || p.Secretly) throw new EngineUnsupported('ChooseType variant');
+    let options: string[];
+    switch (p.Type) {
+      case 'Creature': options = subtypeLists(ctx).creature; break;
+      case 'Land': options = subtypeLists(ctx).land; break;
+      case 'Artifact': options = subtypeLists(ctx).artifact; break;
+      case 'Enchantment': options = subtypeLists(ctx).enchantment; break;
+      case 'Basic Land': options = ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest']; break;
+      case 'Card': options = (p.ValidTypes ? p.ValidTypes.split(',') : ['Artifact', 'Battle', 'Creature', 'Enchantment', 'Instant', 'Kindred', 'Land', 'Planeswalker', 'Sorcery']).map((x) => x.trim()); break;
+      default: throw new EngineUnsupported(`ChooseType ${p.Type}`);
+    }
+    if (p.InvalidTypes) { const bad = p.InvalidTypes.split(',').map((x) => x.trim()); options = options.filter((o) => !bad.includes(o)); }
+    for (const who of choosers(ctx, p.Defined)) {
+      let pick: string;
+      if (p.AtRandom === 'True') pick = options[g.int(options.length)];
+      else {
+        const resp = yield { kind: 'chooseOption', purpose: 'other', player: who, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: choose a ${p.Type === 'Card' ? 'card type' : p.Type === 'Creature' ? 'creature type' : 'type'}`, options: options.map((o) => ({ id: o, label: o })), min: 1, max: 1, cancellable: false };
+        pick = resp.kind === 'options' && options.includes(resp.ids[0]) ? resp.ids[0] : options[0];
+      }
+      if (ctx.source) ctx.source.chosen.type = pick;
+      g.log(`${g.pn(who)} chooses ${pick}.`);
+    }
+  },
+});
+
+registerEffect('ChooseColor', {
+  handledParams: ['Exclude', 'Random'],
+  *resolve(ctx, ab) {
+    const g = ctx.g;
+    const p = ab.params;
+    if (p.OrColors || p.TwoColors || p.UpTo || p.ExcludeColorsFrom) throw new EngineUnsupported('ChooseColor variant');
+    const all: Color[] = ['W', 'U', 'B', 'R', 'G'];
+    const excl = (p.Exclude ?? '').split(',').map((x) => COLOR_NAME[x.trim().toLowerCase()]).filter(Boolean);
+    const options = all.filter((c) => !excl.includes(c));
+    const names: Record<string, string> = { W: 'White', U: 'Blue', B: 'Black', R: 'Red', G: 'Green' };
+    for (const who of choosers(ctx, p.Defined)) {
+      let pick: Color;
+      if (p.Random === 'True') pick = options[g.int(options.length)];
+      else {
+        const resp = yield { kind: 'chooseOption', purpose: 'other', player: who, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: choose a color`, options: options.map((c) => ({ id: c, label: names[c] })), min: 1, max: 1, cancellable: false };
+        pick = resp.kind === 'options' && (options as string[]).includes(resp.ids[0]) ? (resp.ids[0] as Color) : options[0];
+      }
+      if (ctx.source) ctx.source.chosen.color = pick;
+      g.log(`${g.pn(who)} chooses ${names[pick]}.`);
+    }
+  },
+});
+
+registerEffect('ChooseNumber', {
+  handledParams: ['Min', 'Max', 'Random', 'ListTitle'],
+  *resolve(ctx, ab) {
+    const g = ctx.g;
+    const p = ab.params;
+    if (p.ChooseAnyNumber || p.Secretly || p.Highest || p.UnmatchedAbility || p.RemoveChoices) throw new EngineUnsupported('ChooseNumber variant');
+    const min = p.Min !== undefined ? evalNum(ctx, p.Min) : 0;
+    const max = p.Max !== undefined ? evalNum(ctx, p.Max) : 20;
+    for (const who of choosers(ctx, p.Defined)) {
+      let n: number;
+      if (p.Random === 'True') n = min + g.int(max - min + 1);
+      else {
+        const resp = yield { kind: 'chooseNumber', purpose: 'other', player: who, sourceId: ctx.source?.id, prompt: p.ListTitle ?? `${ctx.sourceName}: choose a number`, min, max, cancellable: false };
+        n = resp.kind === 'number' ? Math.max(min, Math.min(max, resp.value)) : min;
+      }
+      if (ctx.source) ctx.source.chosen.number = n;
+      g.log(`${g.pn(who)} chooses ${n}.`);
+    }
+  },
+});
+
+registerEffect('GenericChoice', {
+  handledParams: ['Choices', 'ChoicePrompt', 'AtRandom', 'SetChosenMode', 'TempRemember', 'ShowChoice', 'FallbackAbility'],
+  *resolve(ctx, ab) {
+    const g = ctx.g;
+    const p = ab.params;
+    if (p.Secretly || p.Guess || p.NumRandomChoices || p.Pawprint || p.LockInText) throw new EngineUnsupported('GenericChoice variant');
+    const names = (p.Choices ?? '').split(',').map((x) => x.trim()).filter(Boolean);
+    const abs = names.map((n) => ({ name: n, ab: svarAbility(ctx.svars, n) }));
+    const whoList = p.ValidTgts !== undefined ? ctx.targets.filter((t) => t.kind === 'player').map((t) => t.id) : choosers(ctx, p.Defined);
+    for (const who of whoList) {
+      const labelOf = (e: { name: string; ab?: ReturnType<typeof svarAbility> }) => (e.ab?.params.SpellDescription ?? e.ab?.params.ChoiceDesc ?? e.name).replace(/CARDNAME/g, ctx.sourceName);
+      let pick: { name: string; ab?: ReturnType<typeof svarAbility> } | undefined;
+      if (p.AtRandom === 'True') pick = abs[g.int(abs.length)];
+      else if (abs.length === 1) pick = abs[0];
+      else {
+        const resp = yield { kind: 'chooseOption', purpose: 'mode', player: who, sourceId: ctx.source?.id, prompt: p.ChoicePrompt ?? `${ctx.sourceName}: choose one`, options: abs.map((e) => ({ id: e.name, label: labelOf(e) })), min: 1, max: 1, cancellable: false };
+        pick = abs.find((e) => resp.kind === 'options' && e.name === resp.ids[0]) ?? abs[0];
+      }
+      if (!pick) continue;
+      if (p.SetChosenMode === 'True' && ctx.source) (ctx.source.special ??= {}).chosenMode = pick.name;
+      if (!pick.ab) { g.log(`${g.pn(who)} chooses ${pick.name}.`); continue; }
+      ensureUntargeted(ctx, pick.ab);
+      const mark = p.TempRemember === 'Chooser' ? 'p:' + who : undefined;
+      if (mark) ctx.remembered.push(mark);
+      try { yield* runChain(ctx, pick.ab, pick.name, ctx.targets); } finally {
+        if (mark) { const i = ctx.remembered.lastIndexOf(mark); if (i >= 0) ctx.remembered.splice(i, 1); }
+      }
+    }
+  },
+});

@@ -1,0 +1,1084 @@
+// Legal action generation, mana sources/payment, casting (601.2), activation (602.2), land plays (305).
+import type { PlayerId, ObjectId, ScriptAbility, LegalAction, ManaSymbol, ManaPool, TargetRef, Color, CardFace, DecisionResponse } from '@commandery/shared';
+import { restoreSnapshot, type G } from './core.js';
+import type { GameObject, StackItem } from './state.js';
+import type { Ctx } from './registry.js';
+import type { Gen } from './util.js';
+import { chars, hasKeyword, keywordArgs, isCreature, type Chars } from './characteristics.js';
+import { parseManaCost, resolveX, addGeneric, slotsToText, emptyPool, MANA_SYMBOLS, type CostSlot } from './mana.js';
+import { parseCosts, canPayParts, payParts, isSummoningSick, type ParsedCosts } from './costs.js';
+import { solveCost, type SolverSource } from './manaSolver.js';
+import { getEffect, getKeyword, keywordName, keywordArg } from './registry.js';
+import { ctxFor, runChain, describe } from './resolve.js';
+import { collectNeeds, chooseTargetsFor, announceTargets } from './targeting.js';
+import { moveObject, tapObject, loseLife, addCounters } from './ops.js';
+import { filterCtxFor, matchesFilter } from './filters.js';
+import { emit } from './events.js';
+import { staticAmount, queryStatic } from './statics.js';
+import { evalNum } from './values.js';
+import { svarAbility } from './abilities.js';
+import { conditionOk, ctxForSource } from './values.js';
+import { cleanText } from './sanitize.js';
+
+// ---------------------------------------------------------------------------------------------------------------
+// Activated abilities
+// ---------------------------------------------------------------------------------------------------------------
+export function activatedAbilities(c: Chars): ScriptAbility[] {
+  return c.abilities.filter((a) => a.kind === 'AB');
+}
+export function isManaAbility(ab: ScriptAbility): boolean {
+  // 605.1a: no target, could add mana, not a loyalty ability. (Forge: api Mana without targets)
+  return ab.api === 'Mana' && ab.params.ValidTgts === undefined && !ab.params.Planeswalker;
+}
+
+export interface ManaSource {
+  obj: GameObject;
+  abIdx: number;
+  ab: ScriptAbility;
+  options: ManaSymbol[][];
+  costText: string;
+  rank: number;
+  /** "filter" sources (Signet: {1},{T}: Add {R}{G}; filter lands): the mana that must be paid to activate */
+  inputs?: CostSlot[];
+}
+
+/** Mana abilities a player can activate right now by paying only simple costs (tap, sac self, life). */
+export function manaSources(g: G, player: PlayerId, exclude?: Set<ObjectId>): ManaSource[] {
+  const out: ManaSource[] = [];
+  for (const o of g.battlefieldOf(player)) {
+    if (o.phasedOut || exclude?.has(o.id)) continue;
+    const c = chars(g, o);
+    const abs = activatedAbilities(c);
+    for (let i = 0; i < abs.length; i++) {
+      const ab = abs[i];
+      if (!isManaAbility(ab)) continue;
+      const pc = parseCosts(ab.params.Cost);
+      if (pc.unsupported.length || pc.hasX) continue;
+      // Filter sources (Signet `{1},{T}: Add {R}{G}`, filter lands `{W/U},{T}: Add {W}{W}, {W}{U} or {U}{U}`) pay a mana cost to activate: the solver
+      // sequences that. Their output must be a fixed/choice amount (a variable output such as Cabal Coffers is left for manual activation).
+      const isFilter = pc.slots.length > 0;
+      if (isFilter && ab.params.Amount !== undefined && !/^\d+$/.test(ab.params.Amount.trim())) continue;
+      if (pc.parts.some((p) => p.t !== 'life' && !(p.t === 'sac' && p.filter === 'CARDNAME') && !(p.t === 'subCounter'))) continue;
+      if (!canPayParts(g, player, o, pc)) continue;
+      const h = getEffect('Mana');
+      if (!h?.manaOptions) continue;
+      const ctx = ctxForSource(g, o, c.svars);
+      ctx.controller = player;
+      let options: ManaSymbol[][] | null = null;
+      try {
+        options = h.manaOptions(ctx, ab);
+      } catch {
+        options = null;
+      }
+      if (!options || options.length === 0) continue;
+      // Restricted mana ("spend this mana only to cast Dragon spells") isn't tracked through the pool, so it is never
+      // used automatically; the player can still activate it at priority and spend it knowingly.
+      if (ab.params.RestrictValid) continue;
+      const colors = new Set(options.flat());
+      let rank = colors.size * 10 + (isCreature(c) ? 5 : 0) + (pc.parts.length ? 20 : 0) + (o.commanderKey ? 3 : 0);
+      if (pc.parts.some((p) => p.t === 'sac')) rank += 50;
+      if (isFilter) rank += 200; // only when a plain source cannot do the job
+      const slotText = isFilter ? slotsToText(pc.slots) : '';
+      out.push({
+        obj: o, abIdx: i, ab, options, rank, inputs: isFilter ? pc.slots : undefined,
+        costText: [slotText, pc.tap ? '{T}' : '', ...pc.parts.map((p) => p.raw)].filter(Boolean).join(', '),
+      });
+    }
+  }
+  return out;
+}
+
+export function solverSources(srcs: ManaSource[]): SolverSource[] {
+  // abilities that tap the same object are mutually exclusive (one object can only be tapped once)
+  return srcs.map((s) => ({ options: s.options, rank: s.rank, group: parseCosts(s.ab.params.Cost).tap ? s.obj.id : undefined, inputs: s.inputs }));
+}
+
+export function lifeAllowsPhyrexian(g: G, player: PlayerId): number {
+  return Math.max(0, Math.floor((g.player(player).life - 1) / 2));
+}
+
+/** Total slots after applying X and cost changes (see computeCost). */
+export function canAffordSlots(g: G, player: PlayerId, slots: CostSlot[], exclude?: Set<ObjectId>): boolean {
+  if (slots.length === 0) return true;
+  const srcs = manaSources(g, player, exclude);
+  const p = g.player(player);
+  return solveCost(slots, p.mana, solverSources(srcs), { life: p.life, allowLife: true }) !== null;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Mana payment
+// ---------------------------------------------------------------------------------------------------------------
+export interface PaymentAux {
+  slots: CostSlot[];
+  sources: ManaSource[];
+  phyCount: number;
+}
+
+/** Activate a mana ability: pay its (simple) costs and add mana to the pool. */
+export function* activateManaAbility(g: G, player: PlayerId, obj: GameObject, abIdx: number, optionIdx: number, feed?: ManaSymbol[]): Gen<boolean> {
+  const c = chars(g, obj);
+  const ab = activatedAbilities(c)[abIdx];
+  if (!ab) return false;
+  const pc = parseCosts(ab.params.Cost);
+  if (!canPayParts(g, player, obj, pc)) return false;
+  if (feed && feed.length) {
+    // filter source: the activation cost (mana) is paid from exactly these pool symbols
+    const pool = g.player(player).mana;
+    const need = emptyPool();
+    for (const sy of feed) need[sy]++;
+    for (const sy of MANA_SYMBOLS) if (pool[sy] < need[sy]) return false;
+    for (const sy of MANA_SYMBOLS) pool[sy] -= need[sy];
+  }
+  const ctx = ctxForSource(g, obj, c.svars);
+  ctx.controller = player;
+  ctx.manaChoice = optionIdx;
+  const scratch: Record<string, unknown> = {};
+  const ok = yield* payParts(g, player, obj, pc, 0, ctx, scratch, false);
+  if (!ok) return false;
+  yield* runChain(ctx, ab);
+  emit(g, { type: 'TapsForMana', card: obj.id, player, extra: { ability: abIdx } });
+  yield* resolveManaTriggers(g);
+  return true;
+}
+
+/** Mana triggers (TapsForMana whose effect is Mana) resolve immediately (605.5a / 603.8). */
+export function* resolveManaTriggers(g: G): Gen<void> {
+  const keep: typeof g.s.pending = [];
+  const now: typeof g.s.pending = [];
+  for (const t of g.s.pending) {
+    if (t.trigger.api === 'TapsForMana' && t.ability.api === 'Mana') now.push(t);
+    else keep.push(t);
+  }
+  g.s.pending = keep;
+  for (const t of now) {
+    const src = g.obj(t.source);
+    const ctx = ctxFor(g, { controller: t.controller, source: src, svars: t.svars, event: t.event, trigger: t.trigger });
+    yield* runChain(ctx, t.ability);
+  }
+}
+
+/** Compute total mana cost (X, commander tax, increases/reductions). */
+export function costModifiers(g: G, player: PlayerId, obj: GameObject): number {
+  const raise = staticAmount(g, 'RaiseCost', obj, { player });
+  const reduce = staticAmount(g, 'ReduceCost', obj, { player });
+  return raise - reduce;
+}
+
+export function commanderTax(g: G, player: PlayerId, obj: GameObject): number {
+  if (!obj.commanderKey || obj.zone !== 'command') return 0;
+  return 2 * (g.player(player).cmdrCasts[obj.commanderKey] ?? 0);
+}
+
+/**
+ * Pay the mana part of a ParsedCosts (used by unless-costs and activated abilities).
+ * Returns true if paid, false if cancelled.
+ */
+export function* payManaCostFor(g: G, player: PlayerId, pc: ParsedCosts, source: GameObject | undefined, ctx: Ctx | undefined, cancellable: boolean): Gen<boolean> {
+  const slots = resolveX(pc.slots, ctx?.x ?? 0);
+  const r = yield* payManaSlots(g, player, slots, source, cancellable);
+  return r !== null;
+}
+
+export interface Spent {
+  total: number;
+  colors: Color[];
+}
+
+/** Signature under which two mana sources are interchangeable for gameplay (same card, same state, same output). */
+function sourceClass(g: G, s: ManaSource): string {
+  const o = s.obj;
+  const attached = g.s.battlefield.filter((id) => g.obj(id)?.attachedTo === o.id).length;
+  return [o.cardId ?? o.token?.script ?? 'x', o.faceIndex, o.isToken ? 't' : 'c', o.faceDown ? 'fd' : '', JSON.stringify(o.counters), attached, o.commanderKey ?? '',
+    isSummoningSick(g, o) ? 'sick' : '', s.options.map((x) => x.join('')).join('|'), s.rank, s.costText].join('~');
+}
+
+/**
+ * Is the payment forced? True when the cheapest payment taps a set of sources that every possible payment must tap
+ * (checked per interchangeable class: with one fewer source of that class the cost is no longer payable), none of the
+ * taps has a side cost (sacrifice / life), and there are no Phyrexian symbols to decide.
+ */
+export function paymentIsUnambiguous(g: G, player: PlayerId, slots: CostSlot[], srcs: ManaSource[]): boolean {
+  const p = g.player(player);
+  if (slots.some((sl) => sl.t === 'phyrexian')) return false;
+  const sol = solveCost(slots, p.mana, solverSources(srcs), { life: p.life, allowLife: true });
+  if (!sol) return false;
+  if (sol.phyLife > 0) return false;
+  const byClass = new Map<string, number[]>();
+  for (const t of sol.taps) {
+    const src = srcs[t.src];
+    if (src.costText.replace('{T}', '').replace(/[, ]/g, '') !== '') return false; // sacrifice / pay life / other side costs
+    const k = sourceClass(g, src);
+    const arr = byClass.get(k) ?? [];
+    arr.push(t.src);
+    byClass.set(k, arr);
+  }
+  for (const [k, used] of byClass) {
+    // allow only (used - 1) sources of this class: if the cost is still payable, a cheaper/different set of sources works too
+    const members = srcs.map((s2, i) => ({ s2, i })).filter((x) => sourceClass(g, x.s2) === k).map((x) => x.i);
+    const drop = new Set(members.slice(0, members.length - used.length + 1));
+    const rest = srcs.filter((_, i) => !drop.has(i));
+    if (solveCost(slots, p.mana, solverSources(rest), { life: p.life, allowLife: true })) return false;
+  }
+  return true;
+}
+
+/** The payMana decision + settlement. Returns null if cancelled. */
+export function* payManaSlots(g: G, player: PlayerId, slots: CostSlot[], source: GameObject | undefined, cancellable: boolean, label = '', excludeSources?: Set<ObjectId>): Gen<Spent | null> {
+  if (slots.length === 0) return { total: 0, colors: [] };
+  const exclude = excludeSources ?? new Set<ObjectId>();
+  const srcs = manaSources(g, player, exclude);
+  const p = g.player(player);
+  const phyCount = slots.filter((s) => s.t === 'phyrexian').length;
+  const canAuto = solveCost(slots, p.mana, solverSources(srcs), { life: p.life, allowLife: true }) !== null;
+  const aux: PaymentAux = { slots, sources: srcs, phyCount };
+  const policy = p.stops.autoPay ?? 'whenUnambiguous';
+  const autoNow = canAuto && policy !== 'never' && (policy === 'always' || paymentIsUnambiguous(g, player, slots, srcs));
+  const resp: DecisionResponse = autoNow ? { kind: 'payMana', auto: true } : yield {
+    kind: 'payMana', player, sourceId: source?.id, prompt: `Pay ${slotsToText(slots)}${label ? ' for ' + label : ''}`,
+    cost: slotsToText(slots), pool: { ...p.mana },
+    sources: srcs.map((s) => ({ id: s.obj.id, ability: s.abIdx, options: s.options, activationCostText: s.costText })),
+    phyrexian: phyCount, canAutoPay: canAuto, cancellable, aux,
+  } as never;
+  if (resp.kind === 'cancel') return null;
+  if (resp.kind !== 'payMana') return null;
+  const lifeAllowed = true;
+  let useTaps: { src: ManaSource; option: number; feed?: ManaSymbol[] }[] = [];
+  let poolAvail: ManaPool = { ...p.mana };
+  let forcedLife = -1;
+  if (resp.auto) {
+    const sol = solveCost(slots, p.mana, solverSources(srcs), { life: p.life, allowLife: lifeAllowed });
+    if (!sol) return null;
+    useTaps = sol.taps.map((t) => ({ src: srcs[t.src], option: t.option, feed: t.feed }));
+  } else {
+    useTaps = [];
+    for (const t of resp.tap) {
+      const src = srcs.find((s) => s.obj.id === t.id && s.abIdx === t.ability);
+      if (!src) return null;
+      useTaps.push({ src, option: t.option });
+    }
+    poolAvail = { ...emptyPool() };
+    for (const sy of MANA_SYMBOLS) poolAvail[sy] = Math.min(resp.usePool[sy] ?? 0, p.mana[sy]);
+    forcedLife = resp.phyrexianLife;
+  }
+  const before = { ...p.mana };
+  // Run the taps. A filter source can only be activated once the mana for its cost is in the pool, so run whatever is runnable (plain
+  // sources first); the solver guarantees an order exists.
+  const todo = useTaps.slice();
+  const pool = () => g.player(player).mana;
+  const feedFor = (t: { src: ManaSource; feed?: ManaSymbol[] }): ManaSymbol[] | null => {
+    if (!t.src.inputs) return [];
+    if (t.feed) return t.feed;
+    // manual payment: pay the filter's cost from the pool as it stands (generic prefers colourless, then the least useful colours)
+    // spend what the rest of the cost needs least: order symbols by surplus (pool count minus coloured slots of the cost)
+    const need = emptyPool();
+    for (const sl of slots) if (sl.t === 'color') need[sl.c]++;
+    const symOrder = [...MANA_SYMBOLS].sort((a, b) => (pool()[b] - need[b]) - (pool()[a] - need[a]));
+    const sol = solveCost(t.src.inputs, pool(), [], { life: p.life, allowLife: false, symOrder });
+    if (!sol) return null;
+    const feed: ManaSymbol[] = [];
+    for (const sy of MANA_SYMBOLS) for (let k = 0; k < sol.poolUse[sy]; k++) feed.push(sy);
+    return feed;
+  };
+  const have = (feed: ManaSymbol[]): boolean => {
+    const need = emptyPool();
+    for (const sy of feed) need[sy]++;
+    return MANA_SYMBOLS.every((sy) => pool()[sy] >= need[sy]);
+  };
+  while (todo.length) {
+    let idx = todo.findIndex((t) => !t.src.inputs);
+    if (idx < 0) idx = todo.findIndex((t) => { const f = feedFor(t); return !!f && have(f); });
+    if (idx < 0) return null;
+    const t = todo.splice(idx, 1)[0];
+    const o = g.obj(t.src.obj.id);
+    if (!o) continue;
+    const ok = yield* activateManaAbility(g, player, o, t.src.abIdx, t.option, t.src.inputs ? feedFor(t) ?? [] : undefined);
+    if (!ok) return null;
+  }
+  // mana added by taps (and by mana triggers)
+  const pnow = g.player(player).mana;
+  const added = emptyPool();
+  for (const sy of MANA_SYMBOLS) added[sy] = pnow[sy] - before[sy];
+  if (!resp.auto) for (const sy of MANA_SYMBOLS) poolAvail[sy] = Math.max(0, Math.min(pnow[sy], poolAvail[sy] + Math.max(0, added[sy])));
+  else for (const sy of MANA_SYMBOLS) poolAvail[sy] = pnow[sy];
+  const sol2 = solveCost(slots, poolAvail, [], { life: p.life, allowLife: forcedLife !== 0 });
+  if (!sol2) return null;
+  let total = 0;
+  const colors = new Set<Color>();
+  for (const sy of MANA_SYMBOLS) {
+    pnow[sy] -= sol2.poolUse[sy];
+    total += sol2.poolUse[sy];
+    if (sol2.poolUse[sy] > 0 && sy !== 'C') colors.add(sy as Color);
+  }
+  if (sol2.phyLife > 0) loseLife(g, player, sol2.phyLife * 2);
+  g.touch();
+  return { total, colors: [...colors] };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Timing helpers
+// ---------------------------------------------------------------------------------------------------------------
+export function sorceryTiming(g: G, player: PlayerId): boolean {
+  const s = g.s;
+  return s.activePlayer === player && (s.step === 'main1' || s.step === 'main2') && s.stack.length === 0;
+}
+
+export function canPlayLandNow(g: G, player: PlayerId): boolean {
+  const p = g.player(player);
+  return sorceryTiming(g, player) && p.landsPlayed < 1 + p.landsPlayableExtra + staticAmount(g, 'AdditionalLandDrop', player);
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Cast options
+// ---------------------------------------------------------------------------------------------------------------
+export interface CastOption {
+  obj: GameObject;
+  faceIndex: number;
+  alt?: string;
+  label: string;
+  /** mana cost slots (before X, tax, modifiers) */
+  slots: CostSlot[];
+  hasX: boolean;
+  extra: ParsedCosts | null; // non-mana costs (flashback sacrifice etc.)
+  castFrom: GameObject['zone'];
+  commander: boolean;
+}
+
+function faceFor(g: G, obj: GameObject, idx: number): CardFace | undefined {
+  const d = g.def(obj);
+  if (!d) return obj.token ? obj.token.face : undefined;
+  return d.faces[idx];
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// MayPlay statics ("You may play lands from your graveyard", "you may cast the top card of your library", ...)
+// ---------------------------------------------------------------------------------------------------------------
+export interface MayPlayGrant { free: boolean }
+const MAYPLAY_OK = new Set(['Mode', 'MayPlay', 'Affected', 'AffectedZone', 'EffectZone', 'MayPlayWithoutManaCost', 'Description', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone', 'PresentPlayer']);
+const mayPlayCache = new WeakMap<G, { ver: number; player: PlayerId; map: Map<ObjectId, MayPlayGrant> }>();
+
+/** Objects `player` may play/cast from where they are because of a supported `Continuous | MayPlay$ True` static. */
+export function mayPlayGrants(g: G, player: PlayerId): Map<ObjectId, MayPlayGrant> {
+  const hit = mayPlayCache.get(g);
+  if (hit && hit.ver === g.s.ver && hit.player === player) return hit.map;
+  const map = new Map<ObjectId, MayPlayGrant>();
+  const sources: GameObject[] = [...g.s.battlefield.map((id) => g.s.objects[id]), ...g.s.seatOrder.flatMap((p) => ['command', 'graveyard', 'exile', 'hand'].flatMap((z) => g.s.lists[p][z as 'hand'].map((id) => g.s.objects[id])))].filter(Boolean);
+  for (const src of sources) {
+    if (src.controller !== player && src.owner !== player) continue;
+    if (src.phasedOut) continue;
+    const onBf = src.zone === 'battlefield';
+    const def = g.def(src);
+    if (!onBf && !def?.faces.some((f) => f.statics.some((s) => s.params.MayPlay))) continue;
+    const sts = onBf ? chars(g, src).statics : (g.face(src).statics);
+    const svars = onBf ? chars(g, src).svars : g.face(src).svars;
+    for (const st of sts) {
+      if (st.api !== 'Continuous' || st.params.MayPlay !== 'True') continue;
+      if (Object.keys(st.params).some((k) => !MAYPLAY_OK.has(k))) continue; // limits, alt costs, raise costs...: not automated
+      const ez = (st.params.EffectZone ?? 'Battlefield').toLowerCase();
+      if (ez !== 'all' && !ez.split(',').includes(src.zone)) continue;
+      const cx = ctxForSource(g, src, svars);
+      try { if (!conditionOk(cx, st.params)) continue; } catch { continue; }
+      if (src.controller !== player) continue;
+      const fc = filterCtxFor(g, src.controller, src, svars);
+      const zones = (st.params.AffectedZone ?? 'Battlefield').toLowerCase().split(',').map((z) => z.trim());
+      for (const z of zones) {
+        if (z === 'battlefield' || z === 'stack') continue;
+        for (const p of g.s.seatOrder) {
+          const list = z === 'library' ? g.s.lists[p].library.slice(-1) : g.s.lists[p][z as 'hand'] ?? [];
+          for (const id of list) {
+            const cand = g.s.objects[id];
+            if (!cand || !matchesFilter(fc, st.params.Affected ?? 'Card.Self', cand)) continue;
+            const prev = map.get(cand.id);
+            map.set(cand.id, { free: st.params.MayPlayWithoutManaCost === 'True' || !!prev?.free });
+          }
+        }
+      }
+    }
+  }
+  mayPlayCache.set(g, { ver: g.s.ver, player, map });
+  return map;
+}
+
+/** Alternative costs granted by `S:Mode$ AlternativeCost` lines (on the spell itself or on permanents you control). */
+function staticAlternativeCosts(g: G, player: PlayerId, obj: GameObject): { cost: string; label: string }[] {
+  const out: { cost: string; label: string }[] = [];
+  const consider = (st: ScriptAbility, src: GameObject, svars: Record<string, string>) => {
+    const p = st.params;
+    if (!st.api.split(',').includes('AlternativeCost') || !p.Cost) return;
+    if (p.ValidSA && p.ValidSA !== 'Spell' && p.ValidSA !== 'Spell.Self') return;
+    const fc = filterCtxFor(g, src.controller, src, svars);
+    fc.selfIds = [src.id];
+    if (p.ValidCard && !matchesFilter(fc, p.ValidCard, obj)) return;
+    if (p.ValidSA === 'Spell.Self' && src.id !== obj.id) return;
+    if (p.ValidPlayer && !matchesFilter(fc, p.ValidPlayer, player)) return;
+    const ez = (p.EffectZone ?? 'Battlefield').toLowerCase();
+    if (ez !== 'all' && !ez.split(',').includes(src.zone)) return;
+    try { if (!conditionOk(ctxForSource(g, src, svars), p)) return; } catch { return; }
+    out.push({ cost: p.Cost, label: p.Description ?? 'alternative cost' });
+  };
+  const c0 = chars(g, obj);
+  for (const st of c0.statics) consider(st, obj, c0.svars);
+  for (const id of g.s.battlefield) {
+    const src = g.s.objects[id];
+    if (!src || src.id === obj.id || src.controller !== player) continue;
+    const c = chars(g, src);
+    for (const st of c.statics) consider(st, src, c.svars);
+  }
+  return out;
+}
+
+export function castOptionsFor(g: G, player: PlayerId, obj: GameObject): CastOption[] {
+  const out: CastOption[] = [];
+  const grant = obj.zone === 'hand' || obj.zone === 'command' ? undefined : mayPlayGrants(g, player).get(obj.id);
+  if (grant && g.def(obj) && !obj.isToken) {
+    const d0 = g.def(obj)!;
+    const fcount = d0.layout === 'modal_dfc' || d0.layout === 'split' || d0.layout === 'adventure' ? d0.faces.length : 1;
+    for (let fi = 0; fi < fcount; fi++) {
+      const f = d0.faces[fi];
+      if (!f || f.types.cardTypes.includes('Land')) continue;
+      const pc = parseManaCost(f.manaCost);
+      out.push({ obj, faceIndex: fi, alt: grant.free ? 'free' : 'mayplay', label: `${f.name} (from ${obj.zone})`, slots: grant.free ? [] : pc.slots, hasX: !grant.free && pc.hasX, extra: null, castFrom: obj.zone, commander: false });
+    }
+  }
+  const d = g.def(obj);
+  if (!d || obj.isToken) return out;
+  const zone = obj.zone;
+  const faces: number[] = [];
+  if (zone === 'hand' || zone === 'command') {
+    if (d.layout === 'modal_dfc' || d.layout === 'adventure' || d.layout === 'split') faces.push(...d.faces.map((_, i) => i));
+    else faces.push(0);
+  } else if (zone === 'exile' && obj.onAdventure) faces.push(0);
+  for (const fi of faces) {
+    const f = d.faces[fi];
+    if (!f) continue;
+    if (f.types.cardTypes.includes('Land')) continue;
+    const pc = parseManaCost(f.manaCost);
+    out.push({
+      obj, faceIndex: fi, label: fi === 0 ? f.name : f.name, slots: pc.slots, hasX: pc.hasX, extra: null, castFrom: zone,
+      commander: !!obj.commanderKey && zone === 'command', alt: undefined,
+    });
+  }
+  // static alternative costs (Force of Will, Fireblast, Fist of Suns, ...)
+  if ((zone === 'hand' || zone === 'command') && !obj.faceDown) {
+    for (const alt of staticAlternativeCosts(g, player, obj)) {
+      const pcs = parseCosts(alt.cost);
+      if (pcs.unsupported.length || pcs.tap || pcs.untap) continue;
+      const f = d.faces[0];
+      if (f.types.cardTypes.includes('Land')) continue;
+      out.push({ obj, faceIndex: 0, alt: 'altcost', label: `${f.name} (${alt.label.replace(/\s*\(.*\)\s*$/, '').slice(0, 60)})`, slots: pcs.slots, hasX: pcs.hasX, extra: pcs.parts.length ? pcs : null, castFrom: zone, commander: !!obj.commanderKey && zone === 'command' });
+    }
+  }
+  // Morph / Megamorph / Disguise (702.37, 702.168): cast face down as a 2/2 creature spell for {3}
+  if ((zone === 'hand' || zone === 'command') && d.faces[0] && !obj.faceDown) {
+    const f0 = d.faces[0];
+    if (f0.keywords.some((k) => ['Morph', 'Megamorph', 'Disguise'].includes(keywordName(k)))) {
+      out.push({ obj, faceIndex: 0, alt: 'facedown', label: `Face-down creature (${f0.name})`, slots: parseManaCost('{3}').slots, hasX: false, extra: null, castFrom: zone, commander: !!obj.commanderKey && zone === 'command' });
+    }
+  }
+  // Flashback
+  if (zone === 'graveyard') {
+    const f = d.faces[0];
+    for (const k of f.keywords) {
+      if (keywordName(k) !== 'Flashback') continue;
+      const cost = keywordArg(k);
+      const pcs = parseCosts(cost);
+      if (pcs.unsupported.length) continue;
+      out.push({ obj, faceIndex: 0, alt: 'flashback', label: `${f.name} (flashback)`, slots: pcs.slots, hasX: pcs.hasX, extra: pcs, castFrom: 'graveyard', commander: false });
+    }
+  }
+  return out;
+}
+
+function isInstantSpeed(c: Chars, g: G, obj: GameObject, player: PlayerId): boolean {
+  return c.types.includes('instant') || hasKeyword(c, 'Flash') || queryStatic(g, 'CastWithFlash', obj, { player });
+}
+
+function faceChars(g: G, obj: GameObject, fi: number): Chars {
+  if (obj.faceIndex === fi) return chars(g, obj);
+  const d = g.def(obj);
+  const f = d!.faces[fi];
+  return {
+    name: f.name, manaCost: f.manaCost, cmc: parseManaCost(f.manaCost).cmc, colors: [...f.colors], supertypes: [...f.types.supertypes],
+    types: f.types.cardTypes.map((t) => t.toLowerCase()), subtypes: [...f.types.subtypes], power: null, toughness: null, loyalty: null, defense: null,
+    keywords: [...f.keywords], abilities: [...f.abilities], triggers: [...f.triggers], statics: [...f.statics], replacements: [...f.replacements], svars: { ...f.svars },
+    controller: obj.controller, text: f.oracle, abilitiesLost: false, faceDown: false,
+  };
+}
+
+export function totalCastSlots(g: G, player: PlayerId, opt: CastOption, x: number, kickerExtra: CostSlot[] = []): CostSlot[] {
+  if (opt.alt === 'free') return [];
+  let slots = [...opt.slots, ...kickerExtra];
+  slots = resolveX(slots, x);
+  slots = addGeneric(slots, commanderTax(g, player, opt.obj) + costModifiers(g, player, opt.obj));
+  // Affinity for X (702.41): costs {1} less for each matching permanent you control
+  if (opt.alt !== 'facedown') {
+    for (const k of chars(g, opt.obj).keywords) {
+      if (keywordName(k) !== 'Affinity') continue;
+      const fc = filterCtxFor(g, player, opt.obj);
+      const n = g.battlefieldOf(player).filter((o) => matchesFilter(fc, keywordArg(k).split(':')[0] || 'Permanent', o)).length;
+      slots = addGeneric(slots, -n);
+    }
+  }
+  return slots;
+}
+
+type PayKind = 'Convoke' | 'Delve' | 'Improvise';
+/** Resources that can pay generic (and, for convoke, colored) mana: tap creatures / tap artifacts / exile graveyard cards. */
+function resourceCandidates(g: G, player: PlayerId, kind: PayKind, source: GameObject): GameObject[] {
+  if (kind === 'Delve') return g.inZone('graveyard', player);
+  const fc = filterCtxFor(g, player, source);
+  return g.battlefieldOf(player).filter((o) => !o.tapped && matchesFilter(fc, kind === 'Convoke' ? 'Creature' : 'Artifact', o));
+}
+function payKindsOf(c: Chars): PayKind[] {
+  const out: PayKind[] = [];
+  for (const k of ['Convoke', 'Delve', 'Improvise'] as const) if (hasKeyword(c, k)) out.push(k);
+  return out;
+}
+/** Upper bound of generic mana that convoke / delve / improvise could pay (used for affordability checks only). */
+function potentialResourceReduction(g: G, player: PlayerId, obj: GameObject, c: Chars): number {
+  let n = 0;
+  for (const k of payKindsOf(c)) n += resourceCandidates(g, player, k, obj).length;
+  return n;
+}
+/** Optimistic cost for the "can I cast this" check: convoke can also pay colored symbols (the exact split is chosen at payment). */
+function reduceForAffordability(g: G, player: PlayerId, o: GameObject, slots: CostSlot[]): CostSlot[] {
+  const c = chars(g, o);
+  const kinds = payKindsOf(c);
+  if (!kinds.length) return slots;
+  let out = addGeneric(slots, -potentialResourceReduction(g, player, o, c));
+  if (kinds.includes('Convoke')) {
+    let left = Math.max(0, resourceCandidates(g, player, 'Convoke', o).length - slots.reduce((a, s) => a + (s.t === 'generic' ? s.n : 0), 0));
+    out = out.filter((s) => { if (s.t === 'color' && left > 0) { left--; return false; } return true; });
+  }
+  return out;
+}
+function slotCount(slots: CostSlot[]): number {
+  let n = 0;
+  for (const s of slots) n += s.t === 'generic' ? s.n : s.t === 'x' ? 0 : 1;
+  return n;
+}
+/** Let the player pay part of the cost with convoke / delve / improvise (601.2h). Returns the remaining slots, or null when cancelled. */
+function* payWithResources(g: G, player: PlayerId, obj: GameObject, c: Chars, slots: CostSlot[], label: string): Gen<CostSlot[] | null> {
+  let cur = slots;
+  for (const kind of payKindsOf(c)) {
+    const cands = resourceCandidates(g, player, kind, obj);
+    const room = slotCount(cur);
+    if (!cands.length || room <= 0) continue;
+    const verb = kind === 'Delve' ? 'exile from your graveyard' : 'tap';
+    const resp = yield { kind: 'chooseCards', purpose: 'additionalCost', player, prompt: `${kind} for ${label}: choose cards to ${verb} (each pays for {1}${kind === 'Convoke' ? ' or one mana of its color' : ''})`, sourceId: obj.id, from: cands.map((o) => o.id), min: 0, max: Math.min(room, cands.length), cancellable: true };
+    if (resp.kind === 'cancel') return null;
+    const chosen = resp.kind === 'cards' ? resp.cards.slice(0, room).map((id) => g.mustObj(id)) : [];
+    for (const o of chosen) {
+      if (kind === 'Delve') { yield* moveObject(g, o.id, 'exile', { cause: 'delve' }); cur = addGeneric(cur, -1); continue; }
+      const oc = chars(g, o);
+      tapObject(g, o, true);
+      if (kind === 'Convoke') {
+        const i = cur.findIndex((s) => s.t === 'color' && oc.colors.includes(s.c));
+        if (i >= 0) { cur = cur.filter((_, j) => j !== i); continue; }
+      }
+      cur = addGeneric(cur, -1);
+    }
+  }
+  return cur;
+}
+
+/** Spell abilities root for a face (first SP) or a synthetic permanent-spell marker. */
+export function spellRoot(face: CardFace | Chars): ScriptAbility {
+  const sp = face.abilities.find((a) => a.kind === 'SP');
+  if (sp) return sp;
+  return { kind: 'SP', api: '__Permanent', params: {}, raw: '' };
+}
+
+function auraSpec(c: Chars): string | null {
+  if (!c.subtypes.includes('Aura')) return null;
+  for (const k of c.keywords) if (keywordName(k) === 'Enchant') return keywordArg(k).split(':')[0] || 'Permanent';
+  return null;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Legal actions
+// ---------------------------------------------------------------------------------------------------------------
+export interface ActionAux {
+  action: LegalAction;
+  kind: 'pass' | 'playLand' | 'cast' | 'activate' | 'special';
+  objId?: ObjectId;
+  faceIndex?: number;
+  alt?: string;
+  abIdx?: number;
+  optionKey?: number; // index into cast options for obj
+  until?: 'stackResolves' | 'endOfTurn' | 'myTurn';
+}
+
+export function legalActions(g: G, player: PlayerId): ActionAux[] {
+  const s = g.s;
+  const out: ActionAux[] = [];
+  let n = 0;
+  const id = () => `a${n++}`;
+  const p = g.player(player);
+  out.push({ kind: 'pass', action: { id: id(), type: 'pass', label: 'Pass priority' } });
+  // yields
+  if (s.stack.length > 0) out.push({ kind: 'pass', until: 'stackResolves', action: { id: id(), type: 'pass', label: 'Pass until stack resolves', until: 'stackResolves' } });
+  out.push({ kind: 'pass', until: 'endOfTurn', action: { id: id(), type: 'pass', label: 'Pass until end of turn', until: 'endOfTurn' } });
+  if (s.activePlayer !== player) out.push({ kind: 'pass', until: 'myTurn', action: { id: id(), type: 'pass', label: 'Pass until my turn', until: 'myTurn' } });
+
+  const landOk = canPlayLandNow(g, player);
+  // hand
+  for (const o of g.inZone('hand', player)) {
+    const d = g.def(o);
+    if (!d) continue;
+    if (landOk) {
+      for (let fi = 0; fi < (d.layout === 'modal_dfc' ? d.faces.length : 1); fi++) {
+        const f = d.faces[fi];
+        if (f?.types.cardTypes.includes('Land')) {
+          out.push({ kind: 'playLand', objId: o.id, faceIndex: fi, action: { id: id(), type: 'playLand', card: o.id, faceIndex: fi, label: `Play ${f.name}` } });
+        }
+      }
+    }
+  }
+  const grants = mayPlayGrants(g, player);
+  const granted = [...grants.keys()].map((id) => g.obj(id)).filter((o): o is GameObject => !!o && o.zone !== 'hand' && o.zone !== 'command');
+  if (landOk) {
+    for (const o of granted) {
+      const f = g.def(o)?.faces[0];
+      if (f?.types.cardTypes.includes('Land') && !o.isToken) out.push({ kind: 'playLand', objId: o.id, faceIndex: 0, action: { id: id(), type: 'playLand', card: o.id, faceIndex: 0, label: `Play ${f.name} (from ${o.zone})` } });
+    }
+  }
+  const castable = [...new Set([...g.inZone('hand', player), ...g.inZone('command', player), ...g.inZone('graveyard', player), ...g.inZone('exile', player).filter((o) => o.onAdventure), ...granted])];
+  for (const o of castable) {
+    const opts = castOptionsFor(g, player, o);
+    for (let oi = 0; oi < opts.length; oi++) {
+      const opt = opts[oi];
+      const fc = faceChars(g, o, opt.faceIndex);
+      const instant = isInstantSpeed(fc, g, o, player);
+      if (!instant && !sorceryTiming(g, player)) continue;
+      if (queryStatic(g, 'CantBeCast', o, { player })) continue;
+      let slots0 = totalCastSlots(g, player, opt, 0);
+      if (opt.alt !== 'facedown') slots0 = reduceForAffordability(g, player, o, slots0);
+      // X spells: assume X=0 for affordability
+      if (!canAffordSlots(g, player, slots0)) continue;
+      // extra costs
+      if (opt.extra && !canPayParts(g, player, o, opt.extra)) continue;
+      // targets must exist for required target abilities
+      if (!hasLegalTargetsToCast(g, player, o, opt, fc)) continue;
+      const tax = commanderTax(g, player, o);
+      const label = opt.commander ? `Cast ${opt.label} from command zone` : `Cast ${opt.label}`;
+      const cost = slotsToText(slots0) + (opt.hasX ? ' + X' : '');
+      out.push({
+        kind: 'cast', objId: o.id, faceIndex: opt.faceIndex, alt: opt.alt, optionKey: oi,
+        action: { id: id(), type: 'cast', card: o.id, faceIndex: opt.faceIndex, alt: opt.alt ?? (opt.commander ? 'commander' : undefined), label, costText: cost + (tax ? ` (incl. {${tax}} tax)` : '') },
+      });
+    }
+  }
+  // activated abilities on battlefield (and hand/graveyard via ActivationZone)
+  const abilityObjs: GameObject[] = [...g.battlefieldOf(player), ...g.inZone('hand', player), ...g.inZone('graveyard', player), ...g.inZone('exile', player), ...g.inZone('command', player)];
+  for (const o of abilityObjs) {
+    if (o.phasedOut) continue;
+    const c = chars(g, o);
+    const abs = activatedAbilities(c);
+    for (let i = 0; i < abs.length; i++) {
+      const ab = abs[i];
+      if (!canActivate(g, player, o, c, ab, i)) continue;
+      const pc = parseCosts(ab.params.Cost);
+      const label = abilityLabel(g, o, ab);
+      out.push({
+        kind: 'activate', objId: o.id, abIdx: i,
+        action: { id: id(), type: 'activate', card: o.id, ability: i, label, costText: costTextOf(ab, pc), isManaAbility: isManaAbility(ab) },
+      });
+    }
+  }
+  // special actions: turn a face-down permanent face up (116.2b)
+  for (const o of g.battlefieldOf(player)) {
+    if (!o.faceDown || o.phasedOut) continue;
+    const opts = faceUpCosts(g, o);
+    for (let i = 0; i < opts.length; i++) {
+      const pcs = opts[i].pc;
+      if (pcs.unsupported.length || !canPayParts(g, player, o, pcs, 0)) continue;
+      if (pcs.slots.length && !canAffordSlots(g, player, pcs.slots)) continue;
+      out.push({
+        kind: 'special', objId: o.id, abIdx: i,
+        action: { id: id(), type: 'special', card: o.id, special: 'turnFaceUp', label: `Turn ${g.def(o)?.faces[0]?.name ?? 'creature'} face up`, costText: opts[i].text },
+      });
+    }
+  }
+  void p;
+  return out;
+}
+
+interface FaceUpOption { pc: ParsedCosts; text: string; megamorph: boolean }
+/** Costs to turn a face-down permanent face up (Morph / Megamorph / Disguise keywords of its real face). */
+function faceUpCosts(g: G, o: GameObject): FaceUpOption[] {
+  const out: FaceUpOption[] = [];
+  const f = g.face(o);
+  for (const k of f.keywords) {
+    const n = keywordName(k);
+    if (n !== 'Morph' && n !== 'Megamorph' && n !== 'Disguise') continue;
+    const cost = keywordArg(k);
+    out.push({ pc: parseCosts(cost), text: parseCosts(cost).manaText || cost, megamorph: n === 'Megamorph' });
+  }
+  return out;
+}
+
+/** Perform a special action (turn face up). Costs are paid first; cancelling restores the pre-action state. */
+export function* performSpecial(g: G, player: PlayerId, act: ActionAux): Gen<boolean> {
+  const o = g.obj(act.objId!);
+  if (!o || !o.faceDown || o.controller !== player) return false;
+  const opt = faceUpCosts(g, o)[act.abIdx ?? 0];
+  if (!opt) return false;
+  const snap = structuredClone(g.s);
+  const ctx = ctxForSource(g, o, g.face(o).svars);
+  ctx.controller = player;
+  const scratch: Record<string, unknown> = {};
+  if (!(yield* payParts(g, player, o, opt.pc, 0, ctx, scratch, true))) { restoreSnapshot(g, snap); return false; }
+  if (opt.pc.slots.length) {
+    const spent = yield* payManaSlots(g, player, opt.pc.slots, o, true, g.face(o).name);
+    if (spent === null) { restoreSnapshot(g, snap); return false; }
+  }
+  const cur = g.mustObj(o.id);
+  cur.faceDown = false;
+  g.touch();
+  g.log(`${g.pn(player)} turns ${g.r(cur)} face up.`, { kind: 'action', player });
+  if (opt.megamorph) addCounters(g, { kind: 'object', id: cur.id }, 'P1P1', 1);
+  emit(g, { type: 'TurnFaceUp', card: cur.id, player });
+  return true;
+}
+
+function abilityLabel(g: G, o: GameObject, ab: ScriptAbility): string {
+  const d = ab.params.SpellDescription ?? ab.params.StackDescription ?? ab.api;
+  return `${g.nameOf(o)}: ${cleanText(d, { name: g.nameOf(o), base: ab.params.SpellDescription }).slice(0, 120)}`;
+}
+function costTextOf(ab: ScriptAbility, pc: ParsedCosts): string {
+  const bits: string[] = [];
+  if (pc.manaText) bits.push(pc.manaText);
+  if (pc.tap) bits.push('{T}');
+  for (const p of pc.parts) bits.push(p.t === 'life' ? `Pay ${p.n} life` : p.t === 'sac' ? 'Sacrifice' : p.t === 'discard' ? 'Discard' : p.raw);
+  return bits.join(', ') || '0';
+}
+
+function hasLegalTargetsToCast(g: G, player: PlayerId, o: GameObject, opt: CastOption, fc: Chars): boolean {
+  const face = faceFor(g, o, opt.faceIndex);
+  if (!face) return false;
+  const root = spellRoot(face);
+  if (root.api === 'Charm') return true;
+  const ctx = ctxFor(g, { controller: player, source: o, svars: face.svars });
+  const needs = collectNeeds(ctx, root);
+  const aura = auraSpec(fc);
+  if (aura && root.api === '__Permanent') {
+    const ab: ScriptAbility = { kind: 'SP', api: '__Aura', params: { ValidTgts: aura }, raw: '' };
+    needs.push(...collectNeeds(ctx, ab));
+  }
+  return needs.every((n) => n.legal.length >= n.min);
+}
+
+export function canActivate(g: G, player: PlayerId, o: GameObject, c: Chars, ab: ScriptAbility, idx: number): boolean {
+  const p = ab.params;
+  const s = g.s;
+  const zones = (p.ActivationZone ?? 'Battlefield').toLowerCase().split(',').map((z) => z.trim());
+  if (!zones.includes(o.zone)) return false;
+  if (o.zone === 'battlefield' && o.controller !== player) return false;
+  if (o.zone !== 'battlefield' && o.owner !== player) return false;
+  if (queryStatic(g, 'CantBeActivated', o, { player, ability: ab })) return false;
+  const pc = parseCosts(p.Cost);
+  if (pc.unsupported.length) return false;
+  const mana = isManaAbility(ab);
+  // timing
+  if (!mana) {
+    const loyalty = pc.parts.some((x) => (x.t === 'subCounter' || x.t === 'addCounter') && x.counter === 'LOYALTY');
+    if (p.SorcerySpeed === 'True' || loyalty || p.Planeswalker === 'True') {
+      if (!sorceryTiming(g, player)) return false;
+    }
+    if (loyalty && (s.abilityUses[`pw:${o.id}@${s.turn}`] ?? 0) >= 1) return false;
+  }
+  if (p.PlayerTurn === 'True' && s.activePlayer !== player) return false;
+  if (p.OpponentTurn === 'True' && s.activePlayer === player) return false;
+  if (p.ActivationPhases) {
+    const names = p.ActivationPhases.split(',').map((x) => x.trim().toLowerCase().replace(/[^a-z0-9]/g, ''));
+    const stepName = s.step.toLowerCase();
+    const aliases: Record<string, string[]> = { main1: ['main1'], main2: ['main2'], beginCombat: ['begincombat'], declareAttackers: ['declareattackers'], declareBlockers: ['declareblockers'], upkeep: ['upkeep'], draw: ['draw'], end: ['end', 'endofturn'], combatDamage: ['combatdamage'], endCombat: ['endcombat'] };
+    const mine = aliases[s.step] ?? [stepName];
+    if (!names.some((n) => mine.includes(n) || (n.includes('->') ))) {
+      // ranges like "BeginCombat->EndCombat" are not parsed; allow combat steps for them
+      if (!p.ActivationPhases.includes('->')) return false;
+    }
+  }
+  if (p.ActivationLimit) {
+    const lim = parseInt(p.ActivationLimit, 10);
+    if ((s.abilityUses[`act:${o.id}:${idx}@${s.turn}`] ?? 0) >= lim) return false;
+  }
+  if (p.Threshold || p.Metalcraft) { /* conditions handled below */ }
+  const ctx = ctxForSource(g, o, c.svars);
+  ctx.controller = player;
+  try {
+    if (!conditionOk(ctx, p)) return false;
+  } catch {
+    return false;
+  }
+  if (!canPayParts(g, player, o, pc, 0, ctx)) return false;
+  // mana
+  if (pc.slots.length) {
+    const exclude = new Set<ObjectId>();
+    if (pc.tap || pc.parts.some((x) => x.t === 'sac' && x.filter === 'CARDNAME')) exclude.add(o.id);
+    const slots = resolveX(pc.slots, 0);
+    if (!canAffordSlots(g, player, slots, exclude)) return false;
+  }
+  // targets
+  if (p.ValidTgts !== undefined && !mana) {
+    const cx = ctxFor(g, { controller: player, source: o, svars: c.svars });
+    const needs = collectNeeds(cx, ab);
+    if (!needs.every((n) => n.legal.length >= n.min)) return false;
+  }
+  return true;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Playing a land
+// ---------------------------------------------------------------------------------------------------------------
+export function* playLand(g: G, player: PlayerId, objId: ObjectId, faceIndex: number): Gen<void> {
+  const o = g.mustObj(objId);
+  const name = g.def(o)?.faces[faceIndex]?.name ?? g.nameOf(o);
+  const moved = yield* moveObject(g, objId, 'battlefield', { faceIndex, controller: player, cast: { from: o.zone, x: 0, kicked: 0, manaSpent: 0, colorsSpent: [] } });
+  const p = g.player(player);
+  p.landsPlayed++;
+  g.s.turnInfo.landsPlayed++;
+  g.log(`${g.pn(player)} plays ${moved ? g.r(moved) : name}.`, { kind: 'action', player });
+  if (moved) emit(g, { type: 'LandPlayed', card: moved.id, player });
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Casting a spell (601.2)
+// ---------------------------------------------------------------------------------------------------------------
+export function* castSpell(g: G, player: PlayerId, objId: ObjectId, optionKey: number): Gen<boolean> {
+  const obj0 = g.mustObj(objId);
+  const opts = castOptionsFor(g, player, obj0);
+  const opt = opts[optionKey];
+  if (!opt) return false;
+  const snap = structuredClone(g.s);
+  const fail = (): boolean => {
+    restoreSnapshot(g, snap);
+    return false;
+  };
+  const faceIdx = opt.faceIndex;
+  const fromZone = obj0.zone;
+  const wasCommander = opt.commander;
+  const cmdKey = obj0.commanderKey;
+  const tax = commanderTax(g, player, obj0);
+  void tax;
+  // 601.2a: move to stack
+  const faceDownCast = opt.alt === 'facedown';
+  const moved = yield* moveObject(g, objId, 'stack', { faceIndex: faceIdx, controller: player, raw: true, faceDown: faceDownCast });
+  if (!moved) return fail();
+  moved.controller = player;
+  const face = faceFor(g, moved, faceIdx)!;
+  const mc = chars(g, moved);
+  const root0 = faceDownCast ? spellRoot({ abilities: [] } as unknown as CardFace) : spellRoot(face);
+  const item: StackItem = {
+    id: moved.id, kind: 'spell', sourceId: moved.id, sourceName: faceDownCast ? 'Face-down creature' : face.name, controller: player, ability: root0,
+    svars: faceDownCast ? {} : { ...face.svars }, targets: {}, x: 0, modes: [],
+    alt: faceDownCast ? undefined : opt.alt, kicked: 0, castFrom: fromZone, isCopy: false, text: faceDownCast ? '' : face.oracle, faceIndex: faceIdx,
+  };
+  g.s.stack.push(item);
+  g.touch();
+  const ctx = ctxFor(g, { controller: player, source: moved, sourceName: face.name, svars: item.svars, item });
+  // modes (Charm)
+  let rootForTargets = root0;
+  const handler = getEffect(root0.api);
+  let modeAbilities: ScriptAbility[] | null = null;
+  if (handler?.castTimeAbilities) {
+    const r = yield* handler.castTimeAbilities(ctx, root0);
+    if (r === null) return fail();
+    modeAbilities = r;
+    item.modes = ctx.modes ?? [];
+  }
+  void modeAbilities;
+  // X
+  let x = 0;
+  const needsX = opt.hasX || (opt.extra?.hasX ?? false);
+  if (needsX) {
+    const resp = yield { kind: 'chooseNumber', purpose: 'x', player, prompt: `Choose X for ${face.name}`, sourceId: moved.id, min: 0, max: maxAffordableX(g, player, opt), cancellable: true };
+    if (resp.kind === 'cancel') return fail();
+    x = resp.kind === 'number' ? resp.value : 0;
+  }
+  item.x = x;
+  ctx.x = x;
+  // Kicker / optional additional costs
+  let kickerSlots: CostSlot[] = [];
+  const kcostParts: ParsedCosts[] = [];
+  for (const k of mc.keywords) {
+    const kn = keywordName(k);
+    if (kn === 'Kicker' || kn === 'Multikicker') {
+      const parts = keywordArg(k).split(':');
+      const pcs = parseCosts(parts[0]);
+      if (pcs.unsupported.length) continue;
+      let times = 0;
+      if (kn === 'Multikicker') {
+        const max = 5;
+        const resp = yield { kind: 'chooseNumber', purpose: 'kicker', player, prompt: `Multikicker times for ${face.name} (${slotsToText(pcs.slots)} each)`, sourceId: moved.id, min: 0, max, cancellable: true };
+        if (resp.kind === 'cancel') return fail();
+        times = resp.kind === 'number' ? resp.value : 0;
+      } else {
+        const resp = yield {
+          kind: 'chooseOption', purpose: 'kicker', player, prompt: `Pay kicker ${pcs.manaText || parts[0]} for ${face.name}?`, sourceId: moved.id,
+          options: [{ id: 'yes', label: 'Kicked' }, { id: 'no', label: 'Not kicked' }], min: 1, max: 1, cancellable: true,
+        };
+        if (resp.kind === 'cancel') return fail();
+        times = resp.kind === 'options' && resp.ids[0] === 'yes' ? 1 : 0;
+      }
+      for (let i = 0; i < times; i++) {
+        kickerSlots = kickerSlots.concat(pcs.slots);
+        kcostParts.push(pcs);
+      }
+      item.kicked += times;
+    }
+  }
+  // targets (601.2c)
+  let needs = collectNeeds(ctx, rootForTargets, item.modes);
+  const aura = auraSpec(mc);
+  if (aura && root0.api === '__Permanent') {
+    const ab: ScriptAbility = { kind: 'SP', api: '__Aura', params: { ValidTgts: aura }, raw: '' };
+    needs = needs.concat(collectNeeds(ctx, ab).map((n) => ({ ...n, key: '__aura' })));
+  }
+  rootForTargets = root0;
+  if (needs.length) {
+    const r = yield* chooseTargetsFor(ctx, needs, true);
+    if (r === 'fail' || r === null) return fail();
+    item.targets = r;
+  }
+  // 601.2f total cost
+  const slots = totalCastSlots(g, player, opt, x, kickerSlots);
+  // 601.2h pay
+  if (wasCommander && cmdKey) g.player(player).cmdrCasts[cmdKey] = (g.player(player).cmdrCasts[cmdKey] ?? 0) + 1;
+  const scratch: Record<string, unknown> = {};
+  let spent: Spent | null = { total: 0, colors: [] };
+  if (opt.extra) {
+    const ok = yield* payParts(g, player, moved, opt.extra, x, ctx, scratch, true);
+    if (!ok) return fail();
+  }
+  let payslots = slots;
+  if (!faceDownCast) {
+    const rest = yield* payWithResources(g, player, moved, mc, slots, face.name);
+    if (rest === null) return fail();
+    payslots = rest;
+  }
+  spent = yield* payManaSlots(g, player, payslots, moved, true, face.name);
+  if (spent === null) return fail();
+  moved.cast = { from: fromZone, x, kicked: item.kicked, alt: opt.alt, manaSpent: spent.total, colorsSpent: spent.colors };
+  item.manaSpent = { total: spent.total, colors: spent.colors };
+  // cast!
+  const chNow = chars(g, moved);
+  const ti = g.s.turnInfo;
+  (ti.cast[player] ??= []).push({ id: moved.id, cardId: moved.cardId, types: chNow.types, cmc: chNow.cmc, colors: chNow.colors });
+  g.player(player).spellsCast++;
+  g.s.stormCount++;
+  g.log(`${g.pn(player)} casts ${faceDownCast ? 'a face-down creature spell' : g.r(moved)}${item.alt ? ` (${item.alt})` : ''}${Object.values(item.targets).flat().length ? ' targeting ' + describeTargets(g, Object.values(item.targets).flat()) : ''}.`, { kind: 'action', player });
+  g.touch();
+  emit(g, { type: 'SpellCast', card: moved.id, player, extra: { from: fromZone, x } });
+  announceTargets(g, item);
+  return true;
+}
+
+export function describeTargets(g: G, ts: TargetRef[]): string {
+  return ts.map((t) => (t.kind === 'player' ? g.pn(t.id) : g.obj(t.id) ? g.r(t.id) : '(gone)')).join(', ');
+}
+
+function maxAffordableX(g: G, player: PlayerId, opt: CastOption): number {
+  let lo = 0;
+  for (let x = 0; x <= 30; x++) {
+    const slots = totalCastSlots(g, player, opt, x);
+    if (canAffordSlots(g, player, slots)) lo = x;
+    else break;
+  }
+  return lo;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Activating an ability (602.2)
+// ---------------------------------------------------------------------------------------------------------------
+export function* activateAbility(g: G, player: PlayerId, objId: ObjectId, abIdx: number): Gen<boolean> {
+  const obj = g.mustObj(objId);
+  const c = chars(g, obj);
+  const ab = activatedAbilities(c)[abIdx];
+  if (!ab) return false;
+  if (isManaAbility(ab)) {
+    // choose option if several
+    const h = getEffect('Mana');
+    const ctx0 = ctxForSource(g, obj, c.svars);
+    ctx0.controller = player;
+    const opts = h?.manaOptions?.(ctx0, ab) ?? [[]];
+    let option = 0;
+    if (opts.length > 1) {
+      const resp = yield {
+        kind: 'chooseOption', purpose: 'other', player, prompt: `Choose mana from ${g.nameOf(obj)}`, sourceId: obj.id, min: 1, max: 1, cancellable: true,
+        options: opts.map((o, i) => ({ id: String(i), label: o.map((s) => `{${s}}`).join('') })),
+      };
+      if (resp.kind === 'cancel') return false;
+      option = resp.kind === 'options' ? parseInt(resp.ids[0], 10) : 0;
+    }
+    const mpc = parseCosts(ab.params.Cost);
+    if (mpc.slots.length) {
+      // filter source activated by hand: pay its mana cost from the other sources first, then activate (the tap pays itself)
+      const msnap = structuredClone(g.s);
+      if (!canPayParts(g, player, obj, mpc)) return false;
+      const spent = yield* payManaSlots(g, player, resolveX(mpc.slots, 0), obj, true, g.nameOf(obj), new Set([obj.id]));
+      if (spent === null) { restoreSnapshot(g, msnap); return false; }
+      const ok = yield* activateManaAbility(g, player, obj, abIdx, option);
+      if (!ok) restoreSnapshot(g, msnap);
+      return ok;
+    }
+    return yield* activateManaAbility(g, player, obj, abIdx, option);
+  }
+  const snap = structuredClone(g.s);
+  const fail = (): boolean => {
+    restoreSnapshot(g, snap);
+    return false;
+  };
+  const pc = parseCosts(ab.params.Cost);
+  const ctx = ctxFor(g, { controller: player, source: obj, svars: c.svars });
+  let x = 0;
+  if (pc.hasX || ab.params.Announce === 'X') {
+    const resp = yield { kind: 'chooseNumber', purpose: 'x', player, prompt: `Choose X for ${g.nameOf(obj)}`, sourceId: obj.id, min: 0, max: 20, cancellable: true };
+    if (resp.kind === 'cancel') return fail();
+    x = resp.kind === 'number' ? resp.value : 0;
+  }
+  ctx.x = x;
+  const needs = collectNeeds(ctx, ab);
+  let targets: Record<string, TargetRef[]> = {};
+  if (needs.length) {
+    const r = yield* chooseTargetsFor(ctx, needs, true);
+    if (r === 'fail' || r === null) return fail();
+    targets = r;
+  }
+  const scratch: Record<string, unknown> = {};
+  const exclude = new Set<ObjectId>();
+  void exclude;
+  // non-mana costs first (tap/sac the source before mana is paid so it can't pay for itself)
+  const ok = yield* payParts(g, player, obj, pc, x, ctx, scratch, true);
+  if (!ok) return fail();
+  let spent: Spent | null = { total: 0, colors: [] };
+  if (pc.slots.length) {
+    spent = yield* payManaSlots(g, player, resolveX(pc.slots, x), obj, true, g.nameOf(obj));
+    if (spent === null) return fail();
+  }
+  const s = g.s;
+  if (ab.params.Cycling === 'True' && Array.isArray(scratch.discarded) && scratch.discarded.length) {
+    const gy = g.s.lists[player].graveyard;
+    const cyc = gy[gy.length - 1];
+    emit(g, { type: 'Cycled', card: cyc, player });
+  }
+  const loyalty = pc.parts.some((p) => (p.t === 'subCounter' || p.t === 'addCounter') && p.counter === 'LOYALTY');
+  if (loyalty) s.abilityUses[`pw:${obj.id}@${s.turn}`] = (s.abilityUses[`pw:${obj.id}@${s.turn}`] ?? 0) + 1;
+  s.abilityUses[`act:${obj.id}:${abIdx}@${s.turn}`] = (s.abilityUses[`act:${obj.id}:${abIdx}@${s.turn}`] ?? 0) + 1;
+  g.saveLki(obj.zone === 'battlefield' || true ? (g.obj(obj.id) ?? obj) : obj, structuredClone(chars(g, g.obj(obj.id) ?? obj)), obj.zone);
+  const item: StackItem = {
+    id: g.newMiscId('a'), kind: 'activated', sourceId: obj.id, sourceName: g.nameOf(obj), controller: player, ability: ab, svars: { ...c.svars }, targets, x, modes: [],
+    kicked: 0, isCopy: false, text: describe(ctx, ab), abilityIndex: abIdx, remembered: [...obj.remembered],
+    manaSpent: spent ? { total: spent.total, colors: spent.colors } : undefined,
+  };
+  // activation-time cost info (e.g. sacrificed creature's power for X)
+  item.scratch = scratch;
+  s.stack.push(item);
+  g.log(`${g.pn(player)} activates ${g.r(obj)}: ${item.text || ab.api}`, { kind: 'action', player });
+  g.touch();
+  emit(g, { type: 'AbilityCast', card: obj.id, player });
+  announceTargets(g, item);
+  return true;
+}
+
+void getKeyword; void keywordArgs; void tapObject; void svarAbility; void evalNum;

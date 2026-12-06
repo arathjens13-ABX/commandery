@@ -1,0 +1,151 @@
+// Resolution of Forge `Defined$` references into objects / players.
+import type { PlayerId, TargetRef } from '@commandery/shared';
+import type { GameObject } from './state.js';
+import type { Ctx } from './registry.js';
+import { matchesFilter, filterCtxOf } from './filters.js';
+
+export interface DefinedResult {
+  objects: GameObject[];
+  players: PlayerId[];
+}
+
+/** Find an object by id, falling back to its last-known-information copy. */
+export function objOrLki(ctx: Ctx, id: string): GameObject | undefined {
+  return ctx.g.s.objects[id] ?? ctx.g.s.lki[id]?.obj;
+}
+
+function refToResult(ctx: Ctx, refs: TargetRef[], out: DefinedResult): void {
+  for (const t of refs) {
+    if (t.kind === 'player') out.players.push(t.id);
+    else {
+      const o = objOrLki(ctx, t.id);
+      if (o) out.objects.push(o);
+    }
+  }
+}
+
+function remToResult(ctx: Ctx, list: string[], out: DefinedResult): void {
+  for (const r of list) {
+    if (r.startsWith('p:')) out.players.push(r.slice(2));
+    else {
+      const o = ctx.g.s.objects[r]; // remembered objects follow to the zone they are in now only if same id
+      if (o) out.objects.push(o);
+    }
+  }
+}
+
+/** Resolve `Defined$ X` (may be a comma list). */
+export function resolveDefined(ctx: Ctx, def: string | undefined, ownTargets?: TargetRef[]): DefinedResult {
+  const out: DefinedResult = { objects: [], players: [] };
+  if (!def) return out;
+  const g = ctx.g;
+  const ev = ctx.event;
+  for (const raw of def.split(/\s*&\s*|,(?![^<]*>)/)) {
+    const d = raw.trim();
+    const targets = ownTargets ?? ctx.targets;
+    switch (d) {
+      case 'Self': {
+        const o = ctx.source ?? (ctx.sourceLki?.obj);
+        if (o) out.objects.push(o);
+        break;
+      }
+      case 'You': out.players.push(ctx.controller); break;
+      case 'Opponent': case 'Opponents': out.players.push(...g.opponents(ctx.controller)); break;
+      case 'Player': case 'Players': out.players.push(...g.alivePlayers().map((p) => p.id)); break;
+      case 'Player.Other': out.players.push(...g.opponents(ctx.controller)); break;
+      case 'Targeted': refToResult(ctx, targets, out); break;
+      case 'ParentTarget': refToResult(ctx, ctx.parentTargets ?? targets, out); break;
+      case 'TargetedPlayer': for (const t of targets) if (t.kind === 'player') out.players.push(t.id); break;
+      case 'TargetedCard': for (const t of targets) if (t.kind === 'object') refToResult(ctx, [t], out); break;
+      case 'TargetedController': case 'TargetedOwner': {
+        for (const t of targets) {
+          if (t.kind === 'player') out.players.push(t.id);
+          else {
+            const o = objOrLki(ctx, t.id);
+            if (o) out.players.push(d === 'TargetedOwner' ? o.owner : o.controller);
+          }
+        }
+        break;
+      }
+      case 'Remembered': remToResult(ctx, ctx.remembered, out); break;
+      case 'RememberedLKI': case 'DelayTriggerRememberedLKI': case 'DelayTriggerRemembered': remToResult(ctx, ctx.remembered, out); break;
+      case 'Imprinted': remToResult(ctx, ctx.imprinted, out); break;
+      case 'Enchanted': case 'Equipped': case 'AttachedTo': case 'EnchantedBy': {
+        const src = ctx.source ?? ctx.sourceLki?.obj;
+        if (src?.attachedTo) {
+          const o = g.obj(src.attachedTo);
+          if (o) out.objects.push(o);
+        }
+        break;
+      }
+      case 'EnchantedController': case 'EquippedController': case 'EnchantedPlayer': {
+        const src = ctx.source ?? ctx.sourceLki?.obj;
+        if (src?.attachedTo) {
+          const o = g.obj(src.attachedTo);
+          if (o) out.players.push(o.controller);
+        }
+        break;
+      }
+      case 'ChosenCard': {
+        const id = ctx.source?.chosen.card;
+        const o = id ? g.obj(id) : undefined;
+        if (o) out.objects.push(o);
+        break;
+      }
+      case 'ChosenPlayer': if (ctx.source?.chosen.player) out.players.push(ctx.source.chosen.player); break;
+      case 'You.Controller': break;
+      case 'TriggeredCard': case 'TriggeredNewCard': if (ev?.card) { const o = objOrLki(ctx, ev.card); if (o) out.objects.push(o); } break;
+      case 'TriggeredCardLKICopy': case 'TriggeredCardLKI': if (ev?.oldId) { const o = objOrLki(ctx, ev.oldId) ?? (ev.card ? objOrLki(ctx, ev.card) : undefined); if (o) out.objects.push(o); } break;
+      case 'TriggeredCardController': if (ev?.card) { const o = objOrLki(ctx, ev.card); if (o) out.players.push(o.controller); } break;
+      case 'TriggeredCardOwner': if (ev?.card) { const o = objOrLki(ctx, ev.card); if (o) out.players.push(o.owner); } break;
+      case 'TriggeredPlayer': case 'TriggeredActivator': case 'TriggeredCardController.': if (ev?.player) out.players.push(ev.player); break;
+      case 'TriggeredSourceCard': case 'TriggeredSource': if (ev?.source) { const o = objOrLki(ctx, ev.source); if (o) out.objects.push(o); } break;
+      case 'TriggeredSourceController': if (ev?.source) { const o = objOrLki(ctx, ev.source); if (o) out.players.push(o.controller); } break;
+      case 'TriggeredTarget': case 'TriggeredTargets': if (ev?.target) refToResult(ctx, [ev.target], out); break;
+      case 'TriggeredDefender': case 'TriggeredDefendingPlayer': {
+        if (ev?.defender) {
+          if (ev.defender.kind === 'player') out.players.push(ev.defender.id);
+          else { const o = objOrLki(ctx, ev.defender.id); if (o) { if (d === 'TriggeredDefender') out.objects.push(o); else out.players.push(o.controller); } }
+        }
+        break;
+      }
+      case 'TriggeredAttacker': case 'TriggeredAttackers': for (const a of ev?.attackers ?? []) { const o = objOrLki(ctx, a); if (o) out.objects.push(o); } break;
+      case 'TriggeredBlocker': case 'TriggeredBlockers': for (const a of ev?.blockers ?? []) { const o = objOrLki(ctx, a); if (o) out.objects.push(o); } break;
+      case 'Controller': { const src = ctx.source ?? ctx.sourceLki?.obj; out.players.push(src ? src.controller : ctx.controller); break; }
+      case 'Owner': { const src = ctx.source ?? ctx.sourceLki?.obj; out.players.push(src ? src.owner : ctx.controller); break; }
+      case 'ActivePlayer': out.players.push(g.s.activePlayer); break;
+      case 'Sacrificed': case 'Discarded': case 'Exiled': case 'Cost': {
+        const key = d === 'Sacrificed' ? 'sacrificed' : d === 'Discarded' ? 'discarded' : 'exiled';
+        const ids = (ctx.scratch[key] as GameObject[] | undefined) ?? [];
+        out.objects.push(...ids);
+        break;
+      }
+      default: {
+        if (d.startsWith('Valid ')) {
+          const spec = d.slice(6);
+          const fc = filterCtxOf(ctx);
+          for (const o of g.inZone('battlefield')) if (matchesFilter(fc, spec, o)) out.objects.push(o);
+        } else if (d.startsWith('Player.') || d.startsWith('Opponent.')) {
+          const fc = filterCtxOf(ctx);
+          for (const p of g.alivePlayers()) if (matchesFilter(fc, d, p.id)) out.players.push(p.id);
+        } else {
+          throw new UnsupportedDefined(d);
+        }
+      }
+    }
+  }
+  return out;
+}
+
+export class UnsupportedDefined extends Error {
+  constructor(public what: string) {
+    super(`unsupported Defined$ ${what}`);
+  }
+}
+
+export function definedPlayers(ctx: Ctx, def: string | undefined): PlayerId[] {
+  const r = resolveDefined(ctx, def);
+  const players = [...r.players];
+  // Defined that resolves to cards means "controller of"? Not in Forge (explicit TargetedController) -> ignore objects.
+  return [...new Set(players)].filter((p) => ctx.g.s.players.some((x) => x.id === p));
+}

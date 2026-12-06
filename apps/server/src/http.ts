@@ -1,0 +1,158 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import zlib from 'node:zlib';
+import { createHash } from 'node:crypto';
+import { promisify } from 'node:util';
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import type { Config } from './config.js';
+import { DATA_FILES, type CardStore } from './cards/store.js';
+import { ImportService } from './import/index.js';
+
+const gzip = promisify(zlib.gzip);
+
+const MIME: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png',
+  '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif', '.ico': 'image/x-icon',
+  '.woff': 'font/woff', '.woff2': 'font/woff2', '.ttf': 'font/ttf', '.txt': 'text/plain; charset=utf-8', '.map': 'application/json',
+  '.webmanifest': 'application/manifest+json', '.wasm': 'application/wasm',
+};
+const COMPRESSIBLE = new Set(['.html', '.js', '.mjs', '.css', '.json', '.svg', '.txt', '.map', '.webmanifest']);
+
+interface Blob { raw: Buffer; gz: Buffer | null; etag: string; type: string }
+
+function etagOf(b: Buffer): string {
+  return `"${createHash('sha1').update(b).digest('base64url').slice(0, 27)}"`;
+}
+
+/** Process-level deploy state surfaced on /health (set by main.ts). */
+export const runtime: { draining: boolean; lastBackupAt: number | null; lastBackupFile: string | null } = {
+  draining: false, lastBackupAt: null, lastBackupFile: null,
+};
+
+export class HttpHandler {
+  private data = new Map<string, Blob>();
+  private staticCache = new Map<string, { mtimeMs: number; blob: Blob }>();
+  private indexCache: { mtimeMs: number; blob: Blob } | null = null;
+
+  private importer: ImportService;
+
+  constructor(private cfg: Config, private store: CardStore, private health: () => unknown) {
+    this.importer = new ImportService(cfg);
+  }
+
+  /** Pre-compress the data files once and keep them in memory. */
+  async init(): Promise<void> {
+    await Promise.all(
+      [...this.store.files.entries()].map(async ([name, raw]) => {
+        const gz = raw.length > 512 ? await gzip(raw, { level: 6 }) : null;
+        this.data.set(name, { raw, gz, etag: etagOf(raw), type: MIME['.json']! });
+      }),
+    );
+  }
+
+  handle(req: IncomingMessage, res: ServerResponse): void {
+    try {
+      this.route(req, res);
+    } catch (e) {
+      console.error('http error', e);
+      if (!res.headersSent) res.writeHead(500, { 'content-type': 'text/plain' });
+      res.end('Internal error');
+    }
+  }
+
+  private route(req: IncomingMessage, res: ServerResponse): void {
+    res.setHeader('x-content-type-options', 'nosniff');
+    res.setHeader('referrer-policy', 'same-origin');
+    res.setHeader('x-frame-options', 'DENY');
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      res.writeHead(405, { allow: 'GET, HEAD' });
+      return void res.end();
+    }
+    const url = new URL(req.url ?? '/', 'http://x');
+    let pathname: string;
+    try { pathname = decodeURIComponent(url.pathname); } catch { res.writeHead(400); return void res.end(); }
+
+    // Behind a trusted TLS-terminating proxy: tell browsers to stay on HTTPS.
+    if (this.cfg.trustProxy && String(req.headers['x-forwarded-proto'] ?? '').split(',')[0]?.trim() === 'https') {
+      res.setHeader('strict-transport-security', 'max-age=15552000');
+    }
+    if (pathname === '/health') {
+      // 503 while draining (SIGTERM received) so a proxy / orchestrator stops routing here.
+      const body = Buffer.from(JSON.stringify({
+        ...(this.health() as object), version: this.cfg.serverVersion, draining: runtime.draining,
+        lastBackupAt: runtime.lastBackupAt,
+      }));
+      res.writeHead(runtime.draining ? 503 : 200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+      return void res.end(req.method === 'HEAD' ? undefined : body);
+    }
+    const dataName = pathname.startsWith('/data/') ? pathname.slice(6) : pathname.slice(1);
+    if ((DATA_FILES as readonly string[]).includes(dataName)) {
+      const blob = this.data.get(dataName);
+      if (!blob) {
+        res.writeHead(404, { 'content-type': 'application/json' });
+        return void res.end('{"error":"not generated"}');
+      }
+      const versioned = url.searchParams.has('v');
+      return this.send(req, res, blob, versioned ? 'public, max-age=31536000, immutable' : 'public, max-age=3600, must-revalidate');
+    }
+    if (pathname === '/api/import') return void this.importer.handle(req, res, url);
+    if (pathname === '/ws' || pathname.startsWith('/data/') || pathname.startsWith('/api/')) {
+      res.writeHead(404, { 'content-type': 'text/plain' });
+      return void res.end('Not found');
+    }
+    this.serveStatic(req, res, pathname);
+  }
+
+  private serveStatic(req: IncomingMessage, res: ServerResponse, pathname: string): void {
+    const root = path.resolve(this.cfg.webDist);
+    const rel = pathname.replace(/^\/+/, '');
+    const file = path.resolve(root, rel);
+    if (file !== root && !file.startsWith(root + path.sep)) { res.writeHead(403); return void res.end(); }
+    let st: fs.Stats | null = null;
+    try { st = fs.statSync(file); } catch { /* not found */ }
+    if (st?.isFile()) {
+      const ext = path.extname(file).toLowerCase();
+      const cached = this.staticCache.get(file);
+      let blob: Blob;
+      if (cached && cached.mtimeMs === st.mtimeMs) blob = cached.blob;
+      else {
+        const raw = fs.readFileSync(file);
+        blob = { raw, gz: COMPRESSIBLE.has(ext) && raw.length > 512 ? zlib.gzipSync(raw, { level: 6 }) : null, etag: etagOf(raw), type: MIME[ext] ?? 'application/octet-stream' };
+        if (raw.length < 5 * 1024 * 1024) {
+          this.staticCache.set(file, { mtimeMs: st.mtimeMs, blob });
+          if (this.staticCache.size > 500) this.staticCache.delete(this.staticCache.keys().next().value as string);
+        }
+      }
+      const hashed = /\/assets\//.test(pathname) || /[.-][A-Za-z0-9_-]{8,}\.(js|css|woff2?)$/.test(pathname);
+      return this.send(req, res, blob, hashed ? 'public, max-age=31536000, immutable' : 'public, max-age=300');
+    }
+    // SPA fallback (only for paths that look like routes, not missing assets).
+    if (path.extname(rel) && path.extname(rel) !== '.html') { res.writeHead(404, { 'content-type': 'text/plain' }); return void res.end('Not found'); }
+    const index = path.join(root, 'index.html');
+    let ist: fs.Stats;
+    try { ist = fs.statSync(index); } catch {
+      res.writeHead(404, { 'content-type': 'text/plain' });
+      return void res.end('Web app not built (apps/web/dist/index.html missing). Run: npm run build -w @commandery/web');
+    }
+    if (!this.indexCache || this.indexCache.mtimeMs !== ist.mtimeMs) {
+      const raw = fs.readFileSync(index);
+      this.indexCache = { mtimeMs: ist.mtimeMs, blob: { raw, gz: raw.length > 512 ? zlib.gzipSync(raw) : null, etag: etagOf(raw), type: MIME['.html']! } };
+    }
+    this.send(req, res, this.indexCache.blob, 'no-cache');
+  }
+
+  private send(req: IncomingMessage, res: ServerResponse, blob: Blob, cacheControl: string): void {
+    const headers: Record<string, string | number> = { 'content-type': blob.type, etag: blob.etag, 'cache-control': cacheControl, vary: 'Accept-Encoding' };
+    if (req.headers['if-none-match'] === blob.etag) {
+      res.writeHead(304, headers);
+      return void res.end();
+    }
+    const wantsGzip = blob.gz !== null && /\bgzip\b/.test(String(req.headers['accept-encoding'] ?? ''));
+    const body = wantsGzip ? blob.gz! : blob.raw;
+    if (wantsGzip) headers['content-encoding'] = 'gzip';
+    headers['content-length'] = body.length;
+    res.writeHead(200, headers);
+    res.end(req.method === 'HEAD' ? undefined : body);
+  }
+}

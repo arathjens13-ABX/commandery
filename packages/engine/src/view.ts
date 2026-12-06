@@ -1,0 +1,194 @@
+import { cleanText } from './sanitize.js';
+// Per-viewer redaction (PLAN §0.1): never leaks library order, other hands, face-down identity, the seed, or another
+// player's pending decision details.
+import type { PlayerId, ObjectId, GameView, CardView, PlayerView, StackItemView, LogEntry, PendingView, Decision, ZoneName, CommanderState, TargetRef } from '@commandery/shared';
+import type { G } from './core.js';
+import type { GameObject, StackItem } from './state.js';
+import { chars } from './characteristics.js';
+import { isSummoningSick } from './costs.js';
+import { cardSupport } from './support.js';
+import { keywordName } from './registry.js';
+
+const supportCache = new Map<string, 'full' | 'partial' | 'manual'>();
+function supportOf(g: G, o: GameObject): 'full' | 'partial' | 'manual' | undefined {
+  if (!o.cardId) return undefined;
+  const hit = supportCache.get(o.cardId);
+  if (hit) return hit;
+  const d = g.db.byId.get(o.cardId);
+  if (!d) return undefined;
+  const level = cardSupport(d).level;
+  supportCache.set(o.cardId, level);
+  return level;
+}
+
+/** Can `viewer` see the identity of object `o`? */
+export function canSee(g: G, viewer: PlayerId | null, o: GameObject, extra?: Set<ObjectId>): boolean {
+  if (extra?.has(o.id)) return true;
+  const s = g.s;
+  switch (o.zone) {
+    case 'library': return false;
+    case 'hand': {
+      if (viewer && o.owner === viewer) return true;
+      return s.revealed.some((r) => r.cards.includes(o.id) && (r.to === 'all' || (viewer !== null && r.to.includes(viewer))));
+    }
+    case 'battlefield': return !o.faceDown || (viewer !== null && o.controller === viewer);
+    case 'exile': return !o.faceDown || (viewer !== null && o.owner === viewer);
+    case 'stack': return !o.faceDown || (viewer !== null && o.controller === viewer);
+    default: return true;
+  }
+}
+
+function visibleObjectIds(g: G, viewer: PlayerId | null, extra: Set<ObjectId>): ObjectId[] {
+  const s = g.s;
+  const out: ObjectId[] = [];
+  for (const id of s.battlefield) out.push(id);
+  for (const it of s.stack) if (it.kind === 'spell') out.push(it.id);
+  for (const p of s.seatOrder) {
+    const l = s.lists[p];
+    out.push(...l.graveyard, ...l.exile, ...l.command);
+    for (const id of l.hand) { const o = s.objects[id]; if (o && canSee(g, viewer, o)) out.push(id); }
+  }
+  for (const id of extra) out.push(id);
+  return [...new Set(out)];
+}
+
+function cardView(g: G, viewer: PlayerId | null, o: GameObject, known: boolean): CardView {
+  const base: CardView = {
+    id: o.id, owner: o.owner, controller: o.controller, zone: o.zone, faceIndex: o.faceIndex, faceDown: o.faceDown, tapped: o.tapped,
+    summoningSick: false, isToken: o.isToken, isCommander: known && !!o.commanderKey, damage: o.damage, counters: { ...o.counters }, keywords: [], attachments: [],
+  };
+  if (o.phasedOut) base.phasedOut = true;
+  if (o.attachedTo) base.attachedTo = o.attachedTo;
+  for (const x of Object.values(g.s.objects)) if (x.attachedTo === o.id && x.zone === 'battlefield') base.attachments.push(x.id);
+  if (!known) return base;
+  const c = chars(g, o);
+  base.cardId = o.cardId ?? undefined;
+  base.name = c.name || undefined;
+  if (o.token) base.tokenScript = o.token.script;
+  base.typeLine = [c.supertypes.join(' '), c.types.map((t) => t[0].toUpperCase() + t.slice(1)).join(' ')].filter(Boolean).join(' ') + (c.subtypes.length ? ' — ' + c.subtypes.join(' ') : '');
+  base.types = [...c.types];
+  base.subtypes = [...c.subtypes];
+  base.colors = [...c.colors];
+  base.manaCost = c.manaCost;
+  if (c.power !== null) base.power = c.power;
+  if (c.toughness !== null) base.toughness = c.toughness;
+  if (c.loyalty !== null) base.loyalty = c.loyalty;
+  if (c.defense !== null) base.defense = c.defense;
+  base.keywords = c.keywords.map((k) => keywordName(k) === k ? k : k);
+  base.text = c.text;
+  base.summoningSick = o.zone === 'battlefield' && isSummoningSick(g, o);
+  const combat = g.s.combat;
+  if (combat) {
+    const a = combat.attackers.find((x) => x.id === o.id);
+    if (a) { base.attacking = a.target; base.blockedBy = [...a.blockedBy]; }
+    const bl = combat.blocks[o.id];
+    if (bl) base.blocking = [...bl];
+  }
+  const sup = supportOf(g, o);
+  if (sup) base.support = sup;
+  if (viewer !== null && o.zone === 'hand' && o.owner !== viewer) base.revealed = true;
+  return base;
+}
+
+function stackItemView(g: G, it: StackItem): StackItemView {
+  const targets: TargetRef[] = [];
+  for (const ts of Object.values(it.targets)) targets.push(...ts);
+  const v: StackItemView = {
+    id: it.id, sourceId: it.sourceId, controller: it.controller, kind: it.kind, name: it.sourceName, text: it.text, targets,
+  };
+  if (it.kind === 'spell') { const o = g.obj(it.id); if (o?.cardId && !o.faceDown) v.cardId = o.cardId; }
+  else { const o = g.obj(it.sourceId); if (o?.cardId && !o.faceDown) v.cardId = o.cardId; }
+  if (it.x) v.x = it.x;
+  if (it.modes.length) v.modes = it.modes.map((m) => cleanText(it.svars[m]?.match(/SpellDescription\$ ([^|]*)/)?.[1]?.trim() ?? m, { name: it.sourceName }));
+  if (it.alt) v.alt = it.alt;
+  if (it.kicked) v.kicked = it.kicked;
+  if (it.castFrom) v.castFrom = it.castFrom;
+  if (it.isCopy) v.isCopy = true;
+  if (it.manual) v.manual = true;
+  return v;
+}
+
+function pendingView(g: G, viewer: PlayerId | null, pend: { player: PlayerId; decision: Decision } | null): PendingView | null {
+  if (!pend) return null;
+  if (viewer !== null && pend.player === viewer) return { player: pend.player, mine: true, decision: pend.decision };
+  const name = g.s.players.find((p) => p.id === pend.player)?.name ?? pend.player;
+  const k = pend.decision.kind;
+  const prompts: Record<Decision['kind'], string> = {
+    mulligan: `${name} is deciding whether to mulligan`,
+    priority: `${name} has priority`,
+    declareAttackers: `${name} is declaring attackers`,
+    declareBlockers: `${name} is declaring blockers`,
+    chooseTargets: `${name} is choosing targets`,
+    chooseCards: `${name} is choosing cards`,
+    arrange: `${name} is arranging cards`,
+    chooseOption: `${name} is making a choice`,
+    chooseNumber: `${name} is choosing a number`,
+    payMana: `${name} is paying a cost`,
+    manualResolve: `${name} is resolving an effect manually`,
+    distribute: `${name} is assigning damage`,
+  };
+  return { player: pend.player, mine: false, kind: k, prompt: prompts[k] };
+}
+
+export function visibleLog(g: G, viewer: PlayerId | null): LogEntry[] {
+  return g.s.log.filter((e) => !e.visibleTo || (viewer !== null && e.visibleTo.includes(viewer)));
+}
+
+export function buildView(g: G, viewer: PlayerId | null, pend: { player: PlayerId; decision: Decision } | null): GameView {
+  const s = g.s;
+  const extra = new Set<ObjectId>();
+  // hidden candidates / arranged cards are shown to the chooser while the decision is pending
+  if (pend && viewer !== null && pend.player === viewer) {
+    const d = pend.decision;
+    if (d.kind === 'chooseCards') for (const id of d.from) extra.add(id);
+    if (d.kind === 'arrange') for (const id of d.cards) extra.add(id);
+    if (d.kind === 'mulligan') for (const id of d.hand) extra.add(id);
+  }
+  const objects: Record<ObjectId, CardView> = {};
+  for (const id of visibleObjectIds(g, viewer, extra)) {
+    const o = s.objects[id];
+    if (!o) continue;
+    objects[id] = cardView(g, viewer, o, canSee(g, viewer, o, extra));
+  }
+  const players: PlayerView[] = s.players.map((p) => {
+    const commanders: CommanderState[] = p.commanderKeys.map((key) => {
+      const o = Object.values(s.objects).find((x) => x.commanderKey === key);
+      const cid = key.slice(key.indexOf(':') + 1);
+      const times = p.cmdrCasts[key] ?? 0;
+      const def = g.db.byId.get(cid);
+      return {
+        key, cardId: cid, name: def?.name ?? cid, objectId: o && objects[o.id] && canSee(g, viewer, o, extra) ? o.id : undefined, zone: (o?.zone ?? 'command') as ZoneName,
+        timesCastFromCommandZone: times, tax: 2 * times,
+      };
+    });
+    const pv: PlayerView = {
+      id: p.id, name: p.name, seat: p.seat, life: p.life, poison: p.poison, commanderDamageTaken: { ...p.cmdrDamage }, counters: { ...p.counters },
+      handCount: s.lists[p.id].hand.length, libraryCount: s.lists[p.id].library.length, manaPool: { ...p.mana }, commanders, landsPlayedThisTurn: p.landsPlayed,
+      status: p.status,
+    };
+    if (p.lossReason) pv.lossReason = p.lossReason;
+    if (s.monarch === p.id) pv.isMonarch = true;
+    if (s.initiative === p.id) pv.hasInitiative = true;
+    return pv;
+  });
+  const zones: GameView['zones'] = {};
+  for (const p of s.seatOrder) {
+    const l = s.lists[p];
+    zones[p] = {
+      hand: l.hand.filter((id) => objects[id] !== undefined),
+      libraryCount: l.library.length,
+      graveyard: [...l.graveyard], exile: [...l.exile], command: [...l.command],
+      battlefield: s.battlefield.filter((id) => s.objects[id]?.controller === p),
+    };
+  }
+  const combat = s.combat ? { attackers: s.combat.attackers.map((a) => ({ id: a.id, target: a.target, blockedBy: [...a.blockedBy] })) } : null;
+  const log = visibleLog(g, viewer);
+  const view: GameView = {
+    gameId: s.gameId, format: s.format, you: viewer, status: s.status, turn: s.turn, activePlayer: s.activePlayer, step: s.step, priorityPlayer: s.priority,
+    players, objects, zones, stack: s.stack.map((it) => stackItemView(g, it)), combat,
+    revealed: s.revealed.filter((r) => r.to === 'all' || (viewer !== null && (r.to.includes(viewer) || r.by === viewer))).map((r) => ({ ...r })),
+    pending: pendingView(g, viewer, pend), log: log.slice(-200), version: s.version,
+  };
+  if (s.result) view.result = s.result;
+  return view;
+}

@@ -1,0 +1,71 @@
+// Shared helpers for effect handlers.
+import type { PlayerId, ScriptAbility } from '@commandery/shared';
+import type { GameObject } from '../state.js';
+import type { Ctx } from '../registry.js';
+import type { Gen } from '../util.js';
+import { resolveDefined } from '../defined.js';
+import { evalNum } from '../values.js';
+import { chainOf } from '../abilities.js';
+import { EngineUnsupported } from '../resolve.js';
+
+/** Objects and players an effect applies to: targets when the ability targets, else `Defined$` (default given). */
+export function subjects(ctx: Ctx, ab: ScriptAbility, defaultDef?: string): { objects: GameObject[]; players: PlayerId[] } {
+  const p = ab.params;
+  if (p.ValidTgts !== undefined) {
+    const objects: GameObject[] = [];
+    const players: PlayerId[] = [];
+    for (const t of ctx.targets) {
+      if (t.kind === 'player') players.push(t.id);
+      else { const o = ctx.g.obj(t.id); if (o) objects.push(o); }
+    }
+    return { objects, players };
+  }
+  const def = p.Defined ?? defaultDef;
+  if (!def) return { objects: [], players: [] };
+  const r = resolveDefined(ctx, def);
+  return { objects: r.objects.filter((o) => ctx.g.obj(o.id) === o || ctx.g.obj(o.id)), players: r.players };
+}
+
+/** Current (live) version of an object, following the object through zone changes only via its id. */
+export function live(ctx: Ctx, o: GameObject): GameObject | undefined {
+  return ctx.g.obj(o.id);
+}
+
+export function playersOf(ctx: Ctx, ab: ScriptAbility, defaultDef = 'You', key = 'Defined'): PlayerId[] {
+  const p = ab.params;
+  if (p.ValidTgts !== undefined) return ctx.targets.filter((t) => t.kind === 'player').map((t) => t.id);
+  const def = p[key] ?? defaultDef;
+  return [...new Set(resolveDefined(ctx, def).players)].filter((x) => ctx.g.s.players.some((pl) => pl.id === x && pl.status === 'playing'));
+}
+
+export function num(ctx: Ctx, ab: ScriptAbility, key: string, dflt: number): number {
+  const v = ab.params[key];
+  if (v === undefined) return dflt;
+  return evalNum(ctx, v);
+}
+
+/** Ask `player` to choose between min and max cards of `from` (auto when forced). */
+export function* chooseCards(ctx: Ctx, player: PlayerId, from: GameObject[], min: number, max: number, prompt: string, purpose: 'other' | 'additionalCost' = 'other'): Gen<GameObject[]> {
+  const g = ctx.g;
+  min = Math.min(min, from.length);
+  max = Math.min(max, from.length);
+  if (max <= 0 || from.length === 0) return [];
+  if (min === max && from.length === min) return [...from];
+  const resp = yield { kind: 'chooseCards', purpose, player, prompt, sourceId: ctx.source?.id, from: from.map((o) => o.id), min, max, cancellable: false };
+  const ids = resp.kind === 'cards' ? resp.cards : from.slice(0, min).map((o) => o.id);
+  return ids.map((id) => g.mustObj(id));
+}
+
+export function* yesNo(ctx: Ctx, player: PlayerId, prompt: string): Gen<boolean> {
+  const resp = yield { kind: 'chooseOption', purpose: 'optional', player, prompt, sourceId: ctx.source?.id, options: [{ id: 'yes', label: 'Yes' }, { id: 'no', label: 'No' }], min: 1, max: 1, cancellable: false };
+  return resp.kind === 'options' && resp.ids[0] === 'yes';
+}
+
+export function remember(ctx: Ctx, ids: string[]): void {
+  for (const id of ids) if (!ctx.remembered.includes(id)) ctx.remembered.push(id);
+}
+
+/** Abilities run from inside another effect (Branch, Repeat, GenericChoice...) cannot ask for targets mid-resolution: send them to manual. */
+export function ensureUntargeted(ctx: Ctx, ab: ScriptAbility): void {
+  for (const e of chainOf(ctx.svars, ab)) if (e.ab.params.ValidTgts !== undefined) throw new EngineUnsupported(`${e.ab.api} needs targets chosen during resolution`);
+}

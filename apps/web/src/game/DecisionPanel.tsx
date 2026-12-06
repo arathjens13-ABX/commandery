@@ -1,0 +1,1033 @@
+// Renders the pending decision (every Decision kind from shared/game.ts) and builds the DecisionResponse.
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { CardView, DecisionResponse, GameView, LegalAction, ManaPool, ManaSymbol, ObjectId, TargetRef } from '@commandery/shared';
+import { ManaCost, ManaSymbol as Pip } from '../components/ManaCost';
+import { Modal } from '../components/Modal';
+import { cx } from '../lib/util';
+import { useSettings } from '../lib/settings';
+import { parseManaCost, parseSymbol } from '../lib/mana';
+import { CardTile } from './BFCard';
+import { arrangeResponse, initArrange, mustPlaceAll, moveCard, shiftCard, validateArrange, type ArrangeDecision, type ArrangeState } from './arrange';
+import { distributeResponse, distributeSum, initDistribute, refKey, stepAmount, validateDistribute, type DistributeDecision } from './distribute';
+import { useGame } from './ctx';
+import { flashProps } from './flash';
+import { MANA_ORDER, activeSpec, attackAllTo, blocksToResponse, cardsSelectionOk, manaTotal, objName, passActions, playerName, producedMana, purposeTitle, specsSatisfied, validateBlocks, type DecisionOf } from './helpers';
+import type { Interaction } from './interaction';
+import { mapKey, type KeyIntent } from './keymap';
+import { filterOptions, filterSortCards, groupByType, manaValue, prioritize, typeCounts, type CardSort, type PickCard } from './pickers';
+import { describePerm, labelDuplicates } from './stack';
+
+type Respond = (r: DecisionResponse) => void;
+
+interface KeyHandlers {
+  onPrimary?: (() => void) | null;
+  onCancel?: (() => void) | null;
+  onAttackAll?: (() => void) | null;
+  onPassEnd?: (() => void) | null;
+  onPassStack?: (() => void) | null;
+  onPassTurn?: (() => void) | null;
+  /** Legacy names. */
+  onEnter?: (() => void) | null;
+  onEsc?: (() => void) | null;
+  onSpace?: (() => void) | null;
+  /** Ignore keys while a dialog / viewer window is open (so Space in a card viewer never passes priority). */
+  noModal?: boolean;
+}
+
+/** Window-level keyboard shortcuts for the active panel (ignored while typing). See keymap.ts. */
+function Keys(props: KeyHandlers) {
+  const ref = useRef(props);
+  ref.current = props;
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      const typing = !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable);
+      const intent = mapKey(e, null, typing);
+      // 'A' needs the decision kind: the handler's presence tells us (only the attackers panel sets onAttackAll)
+      const p = ref.current;
+      if (p.noModal && typeof document !== 'undefined' && document.querySelector('.modal-backdrop')) return;
+      const intent2: KeyIntent | null = intent ?? (p.onAttackAll ? mapKey(e, 'declareAttackers', typing) : null);
+      if (!intent2) return;
+      const fn =
+        intent2 === 'primary' ? (p.onPrimary ?? p.onEnter ?? p.onSpace)
+        : intent2 === 'cancel' ? (p.onCancel ?? p.onEsc)
+        : intent2 === 'attackAll' ? p.onAttackAll
+        : intent2 === 'passEnd' ? p.onPassEnd
+        : intent2 === 'passStack' ? p.onPassStack
+        : p.onPassTurn;
+      if (!fn) return;
+      e.preventDefault();
+      if (t && t.tagName === 'BUTTON') (t as HTMLButtonElement).blur();
+      fn();
+    };
+    window.addEventListener('keydown', h);
+    return () => window.removeEventListener('keydown', h);
+  }, []);
+  return null;
+}
+
+function Shell({ title, hint, children, kind, peek = true }: { title: string; hint?: string; children?: React.ReactNode; kind: string; peek?: boolean }) {
+  const g = useGame();
+  const compactDefault = g.phone && !g.landscape && peek;
+  const did = g.view.pending?.mine ? g.view.pending.decision.id : null;
+  const [open, setOpen] = useState(!compactDefault);
+  // every new decision starts compact on a portrait phone: one line + the primary buttons; tap to expand
+  useEffect(() => setOpen(!compactDefault), [did, compactDefault]);
+  const peeking = compactDefault && !open;
+  return (
+    <div className={cx('decision', `decision-${kind}`, !open && !compactDefault && 'decision-collapsed', peeking && 'decision-peek')} role="region" aria-label="Decision">
+      <div className="decision-head">
+        <button className="decision-titlebtn" onClick={() => setOpen(!open)} aria-expanded={open} title={open ? 'Collapse' : 'Expand to see all options'}>
+          <strong className="decision-title">{title}</strong>
+        </button>
+        <button className="decision-fold" onClick={() => setOpen(!open)} aria-expanded={open} aria-label={open ? 'Collapse decision panel' : 'Expand decision panel'} title={open ? 'Collapse' : 'Expand'}>
+          {compactDefault ? (open ? 'Less ▾' : 'More ▴') : open ? '▾' : '▴'}
+        </button>
+      </div>
+      {open && hint && <div className="muted small decision-hint">{hint}</div>}
+      <div className="decision-body" hidden={!open && !compactDefault}>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ main ----
+export function DecisionPanel({ view, ix, respond }: { view: GameView; ix: Interaction; respond: Respond }) {
+  const g = useGame();
+  const p = view.pending;
+  if (view.status === 'finished' || g.finished) return null;
+  if (!p) return <div className="decision decision-wait muted">Nothing pending.</div>;
+  if (!p.mine || g.readOnly) {
+    return (
+      <div className="decision decision-wait">
+        <span className="spinner" /> <span>{p.mine ? 'Working...' : p.prompt}</span>
+        {!p.mine && <span className="muted small">&nbsp;({playerName(view, p.player)})</span>}
+      </div>
+    );
+  }
+  const d = p.decision;
+  const src = d.sourceId ? objName(view, d.sourceId) : null;
+  const title = d.prompt || src || '';
+  switch (d.kind) {
+    case 'mulligan':
+      return <MulliganPanel d={d} title={title} respond={respond} />;
+    case 'priority':
+      return <PriorityPanel d={d} title={title} ix={ix} respond={respond} />;
+    case 'declareAttackers':
+      return <AttackersPanel d={d} title={title} ix={ix} respond={respond} view={view} />;
+    case 'declareBlockers':
+      return <BlockersPanel d={d} title={title} ix={ix} respond={respond} view={view} />;
+    case 'chooseTargets':
+      return <TargetsPanel d={d} title={title} ix={ix} respond={respond} view={view} />;
+    case 'chooseCards':
+      return <CardsPanel d={d} title={title} ix={ix} respond={respond} />;
+    case 'arrange':
+      return <ArrangePanel key={d.id} d={d} title={title} respond={respond} />;
+    case 'chooseOption':
+      return <OptionPanel key={d.id} d={d} title={title} respond={respond} view={view} />;
+    case 'chooseNumber':
+      return <NumberPanel key={d.id} d={d} title={title} respond={respond} />;
+    case 'payMana':
+      return <PayManaPanel d={d} title={title} ix={ix} respond={respond} view={view} />;
+    case 'distribute':
+      return <DistributePanel key={d.id} d={d} title={title} respond={respond} view={view} />;
+    case 'manualResolve':
+      return <ManualResolvePanel d={d} title={title} respond={respond} />;
+    default:
+      return <Shell kind="unknown" title="Unsupported decision">{JSON.stringify(d)}</Shell>;
+  }
+}
+
+// -------------------------------------------------------------- mulligan ----
+function MulliganPanel({ d, title, respond }: { d: DecisionOf<'mulligan'>; title: string; respond: Respond }) {
+  const g = useGame();
+  const keep = () => respond({ kind: 'mulligan', keep: true });
+  // the hand bar already shows these cards; only repeat them here when it does not
+  const inBar = new Set(g.you ? (g.view.zones[g.you]?.hand ?? []) : []);
+  const missing = d.hand.filter((id) => !inBar.has(id));
+  return (
+    <Shell kind="mulligan" title={title || 'Keep this hand?'} hint={`Your hand is below. Mulligans taken: ${d.mulligansTaken}.${d.freeMulligan ? ' Your next mulligan is free (you keep seven cards).' : ''}`}>
+      <Keys onPrimary={keep} />
+      {missing.length > 0 && (
+        <div className="tile-row">
+          {missing.map((id) => (
+            <CardTile key={id} id={id} size="md" />
+          ))}
+        </div>
+      )}
+      <div className="row gap">
+        <button className="btn btn-primary" onClick={keep} autoFocus>
+          Keep hand
+        </button>
+        <button className="btn" onClick={() => respond({ kind: 'mulligan', keep: false })} title={d.freeMulligan ? 'Draw a new seven. This mulligan is free: you keep seven cards.' : 'Draw a new seven, then put cards from it on the bottom of your library.'}>
+          {d.freeMulligan ? 'Mulligan (free)' : 'Mulligan (new 7, bottom 1 more)'}
+        </button>
+      </div>
+    </Shell>
+  );
+}
+
+// -------------------------------------------------------------- priority ----
+function actionTag(a: LegalAction): string | null {
+  if (a.type === 'cast' && a.alt) return a.alt;
+  if (a.type === 'activate' && a.isManaAbility) return 'mana';
+  if (a.type === 'special') return a.special;
+  return null;
+}
+
+function ActionButton({ a, onGo, keyHint }: { a: LegalAction; onGo(): void; keyHint?: string | null }) {
+  const tag = actionTag(a);
+  const unaffordable = 'affordable' in a && a.affordable === false;
+  return (
+    <button
+      className={cx('btn', a.type === 'pass' ? '' : 'btn-action', unaffordable && 'btn-unaffordable')}
+      data-peek={a.type === 'pass' ? '' : undefined}
+      onClick={onGo}
+      title={unaffordable ? `${a.label} — you can't pay for this right now (you can still start and cancel)` : a.label}
+    >
+      {a.label}
+      {keyHint && <kbd className="kbd">{keyHint}</kbd>}
+      {'costText' in a && a.costText ? <span className="cost"> <ManaCost cost={a.costText.replace(/\s*\(.*?\)\s*/g, '')} size="sm" />{/\(.*\)/.test(a.costText) ? <span className="muted small"> {a.costText.match(/\(.*\)/)![0]}</span> : null}</span> : null}
+      {tag && <span className="badge">{tag}</span>}
+    </button>
+  );
+}
+
+function PriorityPanel({ d, title, ix, respond }: { d: DecisionOf<'priority'>; title: string; ix: Interaction; respond: Respond }) {
+  const g = useGame();
+  const go = (a: LegalAction) => respond({ kind: 'action', actionId: a.id });
+  const free = d.actions.filter((a) => !('card' in a));
+  const sel = ix.st.actionCard;
+  const cardActions = sel ? d.actions.filter((a) => 'card' in a && a.card === sel) : [];
+  const pa = passActions(d.actions);
+  const withCard = d.actions.filter((a) => 'card' in a);
+  const keyHint = (a: LegalAction) => (a === pa.plain ? 'Space' : a === pa.end ? 'F2' : a === pa.stack ? 'F4' : a === pa.turn ? 'F6' : null);
+  return (
+    <Shell kind="priority" title={title || 'You have priority'} hint="Click a highlighted card: a single action runs at once. Space = pass, F2 = to end of turn, F6 = to my turn.">
+      <Keys
+        noModal
+        onPrimary={pa.plain ? () => go(pa.plain!) : null}
+        onPassEnd={pa.end ? () => go(pa.end!) : null}
+        onPassStack={pa.stack ? () => go(pa.stack!) : null}
+        onPassTurn={pa.turn ? () => go(pa.turn!) : null}
+        onCancel={() => ix.patch(() => ({ actionCard: null }))}
+      />
+      <div className="row gap wrap">
+        {free.map((a) => (
+          <ActionButton key={a.id} a={a} onGo={() => go(a)} keyHint={keyHint(a)} />
+        ))}
+        {!d.manualAllowed && <span className="muted small">(manual tools unavailable)</span>}
+      </div>
+      {sel && (
+        <div className="action-box">
+          <strong>{objName(g.view, sel)}</strong>
+          {cardActions.length ? (
+            <div className="row gap wrap">
+              {cardActions.map((a) => (
+                <ActionButton key={a.id} a={a} onGo={() => go(a)} />
+              ))}
+            </div>
+          ) : (
+            <span className="muted"> no actions</span>
+          )}
+        </div>
+      )}
+      {withCard.length > 0 && (
+        <details className="all-actions">
+          <summary className="muted small">All available actions ({withCard.length})</summary>
+          <div className="row gap wrap">
+            {withCard.map((a) => (
+              <ActionButton key={a.id} a={a} onGo={() => go(a)} />
+            ))}
+          </div>
+        </details>
+      )}
+    </Shell>
+  );
+}
+
+// ------------------------------------------------------------- attackers ----
+/** "Goblin Token #2 2/2 tapped" labels for creature lists. */
+function useLabels(view: GameView, ids: ObjectId[]): Record<string, string> {
+  return useMemo(() => labelDuplicates(ids.map((id) => ({ id, name: objName(view, id) }))), [view, ids]);
+}
+
+function AttackersPanel({ d, title, ix, respond, view }: { d: DecisionOf<'declareAttackers'>; title: string; ix: Interaction; respond: Respond; view: GameView }) {
+  const attacks = ix.st.attacks;
+  const defenders = useMemo(() => {
+    const m = new Map<string, TargetRef>();
+    for (const a of d.attackers) for (const r of a.canAttack) m.set(refKey(r), r);
+    return [...m.values()].filter((r) => r.kind === 'player');
+  }, [d]);
+  const n = Object.keys(attacks).length;
+  const confirm = () => respond({ kind: 'attackers', attacks: Object.entries(attacks).map(([attacker, target]) => ({ attacker, target })) });
+  const attackAll = (def: string) => ix.patch(() => ({ attacks: attackAllTo(d.attackers, def), atkPick: null }));
+  const label = (r: TargetRef) => (r.kind === 'player' ? playerName(view, r.id) : objName(view, r.id));
+  const labels = useLabels(view, d.attackers.map((a) => a.id));
+  const allRefs = (a: (typeof d.attackers)[number]) => a.canAttack;
+  return (
+    <Shell kind="attackers" title={title || 'Declare attackers'} hint={ix.st.atkPick ? `Click a defending player (or planeswalker) for ${objName(view, ix.st.atkPick)}` : 'Click a creature (again = next defender), or use Attack all. Space = confirm, A = attack all.'}>
+      <Keys onPrimary={confirm} onAttackAll={defenders[0] ? () => attackAll(defenders[0]!.id) : null} />
+      <div className="row gap wrap">
+        <button className="btn btn-primary" onClick={confirm}>
+          {n ? `Attack with ${n}` : 'No attackers'}
+          <kbd className="kbd">Space</kbd>
+        </button>
+        {defenders.map((r, i) => (
+          <button key={r.id} className="btn" onClick={() => attackAll(r.id)} title={`Attack ${label(r)} with everything`}>
+            Attack all → {label(r)}
+            {i === 0 && <kbd className="kbd">A</kbd>}
+          </button>
+        ))}
+        <button className="btn" onClick={() => ix.patch(() => ({ attacks: {}, atkPick: null }))} disabled={!n}>
+          Clear
+        </button>
+      </div>
+      <ul className="plain-list small pick-list">
+        {d.attackers.map((a) => {
+          const cur = attacks[a.id];
+          const o = view.objects[a.id];
+          return (
+            <li key={a.id} className={cx(cur && 'on')} {...flashProps(a.id)}>
+              <button className="btn-link" onClick={() => ix.onObjectClick(a.id)}>
+                {labels[a.id]}
+              </button>{' '}
+              <span className="muted">{describePerm(o)}</span>
+              {a.mustAttack && <span className="badge badge-warn">must attack</span>}{' '}
+              <select
+                className="input input-sm"
+                aria-label={`Defender for ${labels[a.id]}`}
+                value={cur ? refKey(cur) : ''}
+                onChange={(e) => {
+                  const r = allRefs(a).find((x) => refKey(x) === e.target.value);
+                  ix.patch((s) => {
+                    const { [a.id]: _x, ...rest } = s.attacks;
+                    return { attacks: r ? { ...rest, [a.id]: r } : rest, atkPick: null };
+                  });
+                }}
+              >
+                <option value="">{a.mustAttack ? 'choose...' : 'not attacking'}</option>
+                {allRefs(a).map((r) => (
+                  <option key={refKey(r)} value={refKey(r)}>
+                    → {label(r)}
+                  </option>
+                ))}
+              </select>
+            </li>
+          );
+        })}
+      </ul>
+    </Shell>
+  );
+}
+
+// -------------------------------------------------------------- blockers ----
+function BlockersPanel({ d, title, ix, respond, view }: { d: DecisionOf<'declareBlockers'>; title: string; ix: Interaction; respond: Respond; view: GameView }) {
+  const blocks = ix.st.blocks;
+  const errs = validateBlocks(d, blocks);
+  const n = Object.values(blocks).reduce((a, l) => a + l.length, 0);
+  const confirm = () => {
+    if (!errs.length) respond({ kind: 'blockers', blocks: blocksToResponse(blocks) });
+  };
+  const labels = useLabels(view, [...d.attackers, ...d.blockers.map((b) => b.id)]);
+  const blockedBy = (a: ObjectId) => Object.entries(blocks).filter(([, l]) => l.includes(a)).map(([b]) => labels[b] ?? objName(view, b));
+  return (
+    <Shell kind="blockers" title={title || 'Declare blockers'} hint={ix.st.blkPick ? `Click an attacker (here or on the table) for ${labels[ix.st.blkPick] ?? objName(view, ix.st.blkPick)} to block` : 'Click a blocker, then the attacker it blocks. Space = confirm.'}>
+      <Keys onPrimary={confirm} onCancel={() => ix.patch(() => ({ blkPick: null }))} />
+      <div className="row gap wrap">
+        <button className="btn btn-primary" disabled={errs.length > 0} onClick={confirm}>
+          {n ? `Confirm ${n} block${n === 1 ? '' : 's'}` : 'No blocks'}
+          <kbd className="kbd">Space</kbd>
+        </button>
+        <button className="btn" onClick={() => ix.patch(() => ({ blocks: {}, blkPick: null }))} disabled={!n}>
+          Clear
+        </button>
+      </div>
+      {errs.map((e, i) => (
+        <div key={i} className="warn-line">
+          {e}
+        </div>
+      ))}
+      <div className="small">
+        <div className="muted">Attackers {ix.st.blkPick ? '(click one to block it)' : ''}</div>
+        <div className="row gap wrap">
+          {d.attackers.map((a) => {
+            const bb = blockedBy(a);
+            const can = !!ix.st.blkPick && !!d.blockers.find((b) => b.id === ix.st.blkPick)?.canBlock.includes(a);
+            return (
+              <button
+                key={a}
+                className={cx('chip', bb.length > 0 && 'chip-on', can && 'chip-can')}
+                {...flashProps(a)}
+                onClick={() => ix.onObjectClick(a)}
+                title={d.minBlockers?.[a] ? `needs ${d.minBlockers[a]}+ blockers` : ix.st.blkPick ? 'Block this attacker' : 'Select a blocker first'}
+              >
+                {labels[a]} <span className="muted">{describePerm(view.objects[a])}</span>
+                {d.minBlockers?.[a] && d.minBlockers[a]! > 1 ? ` (min ${d.minBlockers[a]})` : ''}
+                {bb.length > 0 && <span> ← {bb.join(', ')}</span>}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+      <ul className="plain-list small pick-list">
+        {d.blockers.map((b) => (
+          <li key={b.id} className={cx(!!blocks[b.id]?.length && 'on', ix.st.blkPick === b.id && 'picking')} {...flashProps(b.id)}>
+            <button className="btn-link" onClick={() => ix.onObjectClick(b.id)}>
+              {labels[b.id]}
+            </button>{' '}
+            <span className="muted">{describePerm(view.objects[b.id])}</span>
+            {blocks[b.id]?.length ? <span> blocks {blocks[b.id]!.map((a) => labels[a] ?? objName(view, a)).join(', ')}</span> : <span className="muted"> (no block)</span>}
+            {b.maxBlocks > 1 && <span className="badge">can block {b.maxBlocks}</span>}
+          </li>
+        ))}
+      </ul>
+    </Shell>
+  );
+}
+
+// --------------------------------------------------------------- targets ----
+function TargetsPanel({ d, title, ix, respond, view }: { d: DecisionOf<'chooseTargets'>; title: string; ix: Interaction; respond: Respond; view: GameView }) {
+  const sel = ix.st.targets;
+  const autoConfirm = useSettings((s) => s.autoConfirm);
+  const ok = specsSatisfied(d.specs, sel);
+  const confirm = () => ok && respond({ kind: 'targets', targets: Object.fromEntries(d.specs.map((s) => [s.id, sel[s.id] ?? []])) });
+  const cancel = d.cancellable ? () => respond({ kind: 'cancel' }) : null;
+  const cur = activeSpec(d.specs, sel);
+  const allRefs = d.specs.flatMap((s) => s.legal).filter((r) => r.kind === 'object');
+  const labels = useLabels(view, [...new Set(allRefs.map((r) => r.id))]);
+  const name = (r: TargetRef) => (r.kind === 'player' ? playerName(view, r.id) : (labels[r.id] ?? view.stack.find((s) => s.id === r.id)?.name ?? r.id));
+  const whose = (r: TargetRef) => {
+    const o = r.kind === 'object' ? view.objects[r.id] : undefined;
+    return o && o.zone === 'battlefield' ? (o.controller === view.you ? 'yours' : playerName(view, o.controller)) : '';
+  };
+  const extra = (r: TargetRef) => (r.kind === 'object' ? [whose(r), describePerm(view.objects[r.id])].filter(Boolean).join(' · ') : '');
+  const click = (r: TargetRef) => (r.kind === 'player' ? ix.onPlayerClick(r.id) : ix.onObjectClick(r.id));
+  const [filter, setFilter] = useState('');
+  const many = d.specs.some((s) => s.legal.length > 12);
+  // auto-confirm: one spec, exactly min = max targets chosen -> submit (clicking the target again before it fires undoes it)
+  const auto = autoConfirm && d.specs.length === 1 && d.specs[0]!.min === d.specs[0]!.max && d.specs[0]!.min >= 1;
+  const confirmRef = useRef(confirm);
+  confirmRef.current = confirm;
+  const selKey = JSON.stringify(sel);
+  useEffect(() => {
+    if (!auto || !ok) return;
+    const t = setTimeout(() => confirmRef.current(), 320);
+    return () => clearTimeout(t);
+  }, [auto, ok, selKey]);
+  return (
+    <Shell kind="targets" title={title || 'Choose targets'} hint={auto && ok ? 'Confirming... click the target again to undo.' : 'Click highlighted cards or players on the table, or pick below. Space = confirm.'}>
+      <Keys onPrimary={confirm} onCancel={cancel} />
+      {many && <input className="input" placeholder="Filter targets..." value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="Filter targets" />}
+      {d.specs.map((s) => {
+        const chosen = sel[s.id] ?? [];
+        const rest = filterOptions(
+          s.legal.filter((r) => !chosen.some((x) => x.kind === r.kind && x.id === r.id)).map((r) => ({ r, label: name(r) })),
+          filter,
+        );
+        return (
+          <div key={s.id} className={cx('spec', cur?.id === s.id && 'spec-cur')}>
+            <div>
+              <strong>{s.prompt}</strong> <span className="muted small">({s.min === s.max ? s.min : `${s.min}-${s.max}`})</span>
+            </div>
+            <div className="row gap wrap chip-box">
+              {chosen.map((r) => (
+                <button key={refKey(r)} className="chip chip-on" onClick={() => click(r)} title="Click to remove" {...(r.kind === 'object' ? flashProps(r.id) : {})}>
+                  {name(r)} x
+                </button>
+              ))}
+              {rest.map(({ r, label }) => (
+                <button key={refKey(r)} className="chip" onClick={() => click(r)} {...(r.kind === 'object' ? flashProps(r.id) : {})}>
+                  {label} <span className="muted">{extra(r)}</span>
+                </button>
+              ))}
+              {!rest.length && filter && <span className="muted small">No match.</span>}
+            </div>
+          </div>
+        );
+      })}
+      <div className="row gap">
+        <button className="btn btn-primary" disabled={!ok} onClick={confirm}>
+          Confirm targets
+          <kbd className="kbd">Space</kbd>
+        </button>
+        {cancel && (
+          <button className="btn" onClick={cancel}>
+            Cancel
+          </button>
+        )}
+      </div>
+    </Shell>
+  );
+}
+
+// ----------------------------------------------------------------- cards ----
+const TYPE_LABEL: Record<string, string> = { creature: 'Creatures', planeswalker: 'Planeswalkers', instant: 'Instants', sorcery: 'Sorceries', artifact: 'Artifacts', enchantment: 'Enchantments', battle: 'Battles', land: 'Lands', other: 'Other' };
+
+function pickCards(ids: ObjectId[], objs: Record<string, CardView | undefined>): PickCard[] {
+  return ids.map((id) => {
+    const o = objs[id];
+    return { id, name: o?.name ?? 'Unknown card', types: o?.types ?? [], typeLine: o?.typeLine ?? '', mv: manaValue(o?.manaCost) };
+  });
+}
+
+/** Card grid with a filter box, sort and type grouping (for library searches and other big lists). */
+export function CardPicker({ ids, onPick }: { ids: ObjectId[]; onPick(id: ObjectId): void }) {
+  const g = useGame();
+  const items = useMemo(() => pickCards(ids, g.view.objects), [ids, g.view.objects]);
+  const big = items.length > 12;
+  const [q, setQ] = useState('');
+  const [sort, setSort] = useState<CardSort>('default');
+  const [type, setType] = useState<string | null>(null);
+  const [grouped, setGrouped] = useState(true);
+  const shown = useMemo(() => filterSortCards(items, { query: q, sort, type }), [items, q, sort, type]);
+  const groups = grouped && big ? groupByType(shown) : [{ type: '', cards: shown }];
+  const types = useMemo(() => typeCounts(items), [items]);
+  return (
+    <div className="picker">
+      {big && (
+        <div className="picker-bar row gap wrap">
+          <input
+            className="input grow"
+            autoFocus
+            placeholder={`Filter ${items.length} cards by name or type...`}
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && shown.length === 1) onPick(shown[0]!.id);
+            }}
+            aria-label="Filter cards"
+          />
+          <select className="input" value={sort} onChange={(e) => setSort(e.target.value as CardSort)} aria-label="Sort cards">
+            <option value="default">Sort: as listed</option>
+            <option value="name">Sort: name</option>
+            <option value="type">Sort: type</option>
+            <option value="mv">Sort: mana value</option>
+          </select>
+          <label className="row gap small">
+            <input type="checkbox" checked={grouped} onChange={(e) => setGrouped(e.target.checked)} /> Group by type
+          </label>
+          <div className="row gap wrap picker-types">
+            <button className={cx('chip', type === null && 'chip-on')} onClick={() => setType(null)}>
+              All {items.length}
+            </button>
+            {types.map((t) => (
+              <button key={t.type} className={cx('chip', type === t.type && 'chip-on')} onClick={() => setType(type === t.type ? null : t.type)}>
+                {TYPE_LABEL[t.type] ?? t.type} {t.n}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      {!shown.length && <div className="muted">No cards match.</div>}
+      {groups.map((grp) => (
+        <div key={grp.type || 'all'}>
+          {grp.type && <div className="group-title">{TYPE_LABEL[grp.type] ?? grp.type} ({grp.cards.length})</div>}
+          <div className="zone-grid">
+            {grp.cards.map((c) => (
+              <CardTile key={c.id} id={c.id} size="md" onClickOverride={() => onPick(c.id)} />
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function CardsPanel({ d, title, ix, respond }: { d: DecisionOf<'chooseCards'>; title: string; ix: Interaction; respond: Respond }) {
+  const g = useGame();
+  const [hidden, setHidden] = useState(false);
+  const sel = ix.st.cards;
+  const ok = cardsSelectionOk(d.min, d.max, sel.length);
+  const confirm = () => ok && respond({ kind: 'cards', cards: sel });
+  const cancel = d.cancellable ? () => respond({ kind: 'cancel' }) : null;
+  const need = d.min === d.max ? `${d.min}` : `${d.min}-${d.max}`;
+  const ttl = title || purposeTitle(d.purpose);
+  // sacrifice / destroy style choices among permanents: pick them right on the table, no window
+  const myHand = new Set(g.you ? (g.view.zones[g.you]?.hand ?? []) : []);
+  const onTable = d.from.length > 0 && d.from.every((id) => g.view.objects[id]?.zone === 'battlefield' || myHand.has(id));
+  const labels = useLabels(g.view, sel);
+  const actions = (
+    <div className="row gap wrap">
+      <span className="muted">
+        Selected {sel.length} (choose {need})
+      </span>
+      <button className="btn btn-primary" disabled={!ok} onClick={confirm}>
+        Confirm
+        <kbd className="kbd">Space</kbd>
+      </button>
+      {cancel && (
+        <button className="btn" onClick={cancel}>
+          Cancel
+        </button>
+      )}
+    </div>
+  );
+  if (onTable) {
+    return (
+      <Shell kind="cards" title={ttl} hint="Click the highlighted cards on the table or in your hand.">
+        <Keys onPrimary={confirm} onCancel={cancel} />
+        {sel.length > 0 && (
+          <div className="row gap wrap">
+            {sel.map((id) => (
+              <button key={id} className="chip chip-on" onClick={() => ix.onObjectClick(id)} {...flashProps(id)}>
+                {labels[id]} x
+              </button>
+            ))}
+          </div>
+        )}
+        {actions}
+      </Shell>
+    );
+  }
+  return (
+    <>
+      <Shell kind="cards" title={ttl} hint={hidden ? 'Window hidden.' : 'Choose cards in the window.'}>
+        <Keys onPrimary={confirm} onCancel={cancel} />
+        {hidden ? (
+          actions
+        ) : (
+          <span className="muted">
+            Selected {sel.length} (choose {need})
+          </span>
+        )}
+        <div className="row gap">
+          <button className="btn btn-sm" onClick={() => setHidden(!hidden)}>
+            {hidden ? 'Show cards' : 'Hide window'}
+          </button>
+        </div>
+      </Shell>
+      {!hidden && (
+        <Modal title={`${ttl} - choose ${need}`} footer={actions} wide>
+          <CardPicker ids={d.from} onPick={(id) => ix.onObjectClick(id)} />
+        </Modal>
+      )}
+    </>
+  );
+}
+
+// --------------------------------------------------------------- arrange ----
+function ArrangePanel({ d, title, respond }: { d: ArrangeDecision; title: string; respond: Respond }) {
+  const [st, setSt] = useState<ArrangeState>(() => initArrange(d));
+  const [drag, setDrag] = useState<string | null>(null);
+  const errs = validateArrange(d, st);
+  const confirm = () => !errs.length && respond({ kind: 'arrange', piles: arrangeResponse(d, st) });
+  const order = [...d.piles.map((p) => p.id)];
+  // click on a card cycles it through: pool -> piles -> pool
+  const cycle = (card: ObjectId) => {
+    const cur = d.piles.find((p) => st.piles[p.id]?.includes(card))?.id ?? null;
+    const i = cur === null ? -1 : order.indexOf(cur);
+    const next = i + 1 < order.length ? order[i + 1]! : mustPlaceAll(d) ? order[0]! : null;
+    setSt(moveCard(st, card, next));
+  };
+  const col = (id: string | null, label: string, cards: ObjectId[], ordered: boolean, hint?: string) => (
+    <div
+      key={id ?? 'pool'}
+      className={cx('pile', drag && 'pile-drop')}
+      onDragOver={(e) => e.preventDefault()}
+      onDrop={(e) => {
+        e.preventDefault();
+        const c = e.dataTransfer.getData('text/plain') || drag;
+        if (c) setSt(moveCard(st, c, id));
+        setDrag(null);
+      }}
+    >
+      <div className="pile-title">
+        {label} <span className="muted small">({cards.length}){hint ? ' ' + hint : ''}</span>
+      </div>
+      <div className="pile-cards">
+        {cards.map((c, i) => (
+          <div
+            key={c}
+            className="pile-card"
+            draggable
+            onDragStart={(e) => {
+              e.dataTransfer.setData('text/plain', c);
+              setDrag(c);
+            }}
+            onDragEnd={() => setDrag(null)}
+            onDragOver={(e) => e.preventDefault()}
+            onDrop={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              const dc = e.dataTransfer.getData('text/plain') || drag;
+              if (dc && dc !== c) setSt(moveCard(st, dc, id, i));
+              setDrag(null);
+            }}
+          >
+            <CardTile id={c} size="md" onClickOverride={() => cycle(c)} showBadges={false} />
+            {ordered && id && (
+              <div className="pile-ctl">
+                <button className="btn btn-xs" onClick={() => setSt(shiftCard(st, id, c, -1))} disabled={i === 0} aria-label="Move earlier">
+                  &lt;
+                </button>
+                <button className="btn btn-xs" onClick={() => setSt(shiftCard(st, id, c, 1))} disabled={i === cards.length - 1} aria-label="Move later">
+                  &gt;
+                </button>
+              </div>
+            )}
+          </div>
+        ))}
+        {!cards.length && <div className="muted small pile-empty">Drop cards here</div>}
+      </div>
+    </div>
+  );
+  const footer = (
+    <div className="row gap">
+      {errs.map((e, i) => (
+        <span key={i} className="warn-line">
+          {e}
+        </span>
+      ))}
+      <button className="btn btn-primary" disabled={errs.length > 0} onClick={confirm}>
+        Confirm
+      </button>
+    </div>
+  );
+  return (
+    <>
+      <Shell kind="arrange" title={title || 'Arrange cards'} hint="Drag cards between piles, or click a card to move it to the next pile.">
+        <Keys onPrimary={confirm} />
+        {footer}
+      </Shell>
+      <Modal title={title || 'Arrange cards'} footer={footer} wide>
+        <div className="piles">
+          {!mustPlaceAll(d) && col(null, 'Unassigned', st.pool, false)}
+          {d.piles.map((p) => col(p.id, p.label, st.piles[p.id] ?? [], p.ordered, `${p.min === p.max ? p.min : `${p.min}-${p.max}`}${p.ordered ? ', first = top' : ''}`))}
+        </div>
+      </Modal>
+    </>
+  );
+}
+
+// ---------------------------------------------------------------- option ----
+function OptionPanel({ d, title, respond, view }: { d: DecisionOf<'chooseOption'>; title: string; respond: Respond; view: GameView }) {
+  const g = useGame();
+  const [sel, setSel] = useState<string[]>([]);
+  const [q, setQ] = useState('');
+  const single = d.min === 1 && d.max === 1;
+  const cancel = d.cancellable ? () => respond({ kind: 'cancel' }) : null;
+  const ok = sel.length >= d.min && sel.length <= d.max;
+  const confirm = () => ok && respond({ kind: 'options', ids: sel });
+  const label = (o: (typeof d.options)[number]) => o.label || (o.ref ? (o.ref.kind === 'player' ? playerName(view, o.ref.id) : objName(view, o.ref.id)) : o.id);
+  const big = d.options.length > 12;
+  const rows = useMemo(() => d.options.map((o) => ({ o, label: label(o) })), [d.options, view]); // eslint-disable-line react-hooks/exhaustive-deps
+  const filtered = filterOptions(rows, q);
+  // creature types you control first
+  const mine = useMemo(() => {
+    const s = new Set<string>();
+    if (d.purpose === 'type' && g.you) for (const id of view.zones[g.you]?.battlefield ?? []) for (const t of view.objects[id]?.subtypes ?? []) s.add(t);
+    return s;
+  }, [d.purpose, g.you, view]);
+  const { top, rest } = prioritize(filtered, q ? [] : mine);
+  const toggle = (o: (typeof d.options)[number]) => {
+    const on = sel.includes(o.id);
+    if (single) respond({ kind: 'options', ids: [o.id] });
+    else setSel(on ? sel.filter((x) => x !== o.id) : sel.length < d.max ? [...sel, o.id] : sel);
+  };
+  const btn = (r: (typeof rows)[number]) => {
+    const o = r.o;
+    const on = sel.includes(o.id);
+    return (
+      <button key={o.id} className={cx('btn', on && 'btn-on', d.purpose === 'color' && 'btn-color')} disabled={o.disabled} title={o.hint} onClick={() => toggle(o)}>
+        {r.label}
+        {o.hint && <span className="muted small"> {o.hint}</span>}
+      </button>
+    );
+  };
+  return (
+    <Shell kind="options" peek={false} title={title || purposeTitle(d.purpose)} hint={single ? undefined : `Choose ${d.min === d.max ? d.min : `${d.min}-${d.max}`}`}>
+      <Keys onPrimary={single ? null : confirm} onCancel={cancel} />
+      {big && (
+        <input
+          className="input"
+          autoFocus
+          placeholder={`Search ${d.options.length} options...`}
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && filtered.length >= 1 && !filtered[0]!.o.disabled && (q || filtered.length === 1)) toggle(filtered[0]!.o);
+          }}
+          aria-label="Search options"
+        />
+      )}
+      <div className={cx('row gap wrap', big && 'opt-list')}>
+        {top.length > 0 && <span className="muted small opt-head">Your types</span>}
+        {top.map(btn)}
+        {top.length > 0 && rest.length > 0 && <span className="muted small opt-head">All</span>}
+        {rest.map(btn)}
+        {big && !filtered.length && <span className="muted small">No match.</span>}
+      </div>
+      {!single && (
+        <div className="row gap">
+          <button className="btn btn-primary" disabled={!ok} onClick={confirm}>
+            Confirm ({sel.length})
+          </button>
+        </div>
+      )}
+      {cancel && (
+        <div className="row gap">
+          <button className="btn" onClick={cancel}>
+            Cancel
+          </button>
+        </div>
+      )}
+    </Shell>
+  );
+}
+
+// ---------------------------------------------------------------- number ----
+function NumberPanel({ d, title, respond }: { d: DecisionOf<'chooseNumber'>; title: string; respond: Respond }) {
+  // X is asked with its largest affordable value pre-filled (the engine caps `max`); other numbers start at the minimum
+  const [v, setV] = useState(d.purpose === 'x' && d.max < 20 ? d.max : d.min); // activated abilities cap X at a flat 20 (not affordability): start those at the minimum
+  const clampV = (n: number) => Math.max(d.min, Math.min(d.max, Math.trunc(Number.isFinite(n) ? n : d.min)));
+  const confirm = () => respond({ kind: 'number', value: v });
+  const cancel = d.cancellable ? () => respond({ kind: 'cancel' }) : null;
+  return (
+    <Shell kind="number" peek={false} title={title || purposeTitle(d.purpose)} hint={`${d.min} to ${d.max}`}>
+      <Keys onPrimary={confirm} onCancel={cancel} />
+      <div className="row gap wrap">
+        <button className="btn" onClick={() => setV(clampV(v - 1))} disabled={v <= d.min} aria-label="Decrease">
+          -
+        </button>
+        <input className="input num-input" type="number" min={d.min} max={d.max} value={v} onChange={(e) => setV(clampV(Number(e.target.value)))} aria-label="Value" />
+        <button className="btn" onClick={() => setV(clampV(v + 1))} disabled={v >= d.max} aria-label="Increase">
+          +
+        </button>
+        {d.max - d.min <= 100 && <input type="range" min={d.min} max={d.max} value={v} onChange={(e) => setV(clampV(Number(e.target.value)))} aria-label="Slider" />}
+        <button className="btn btn-xs" onClick={() => setV(d.min)}>
+          min
+        </button>
+        <button className="btn btn-xs" onClick={() => setV(d.max)}>
+          max
+        </button>
+        <button className="btn btn-primary" onClick={confirm}>
+          Confirm {v}
+        </button>
+        {cancel && (
+          <button className="btn" onClick={cancel}>
+            Cancel
+          </button>
+        )}
+      </div>
+    </Shell>
+  );
+}
+
+// --------------------------------------------------------------- pay mana ----
+function costSymbolCount(cost: string): number {
+  let n = 0;
+  for (const sy of parseManaCost(cost)) n += sy.kind === 'generic' ? (sy.value ?? 0) : sy.kind === 'x' ? 0 : 1;
+  return n;
+}
+
+function PayManaPanel({ d, title, ix, respond, view }: { d: DecisionOf<'payMana'>; title: string; ix: Interaction; respond: Respond; view: GameView }) {
+  const { taps, usePool, phyLife } = ix.st;
+  const made = producedMana(d, taps);
+  const pool = d.pool;
+  const poolUsed = manaTotal(usePool);
+  const cancel = d.cancellable ? () => respond({ kind: 'cancel' }) : null;
+  const auto = () => d.canAutoPay && respond({ kind: 'payMana', auto: true });
+  const manual = () => respond({ kind: 'payMana', auto: false, tap: taps, usePool, phyrexianLife: phyLife });
+  // identical sources (5 Mountains) collapse into one row: "Mountain x5"
+  const groups = useMemo(() => {
+    const m = new Map<string, { key: string; name: string; ability: number; options: ManaSymbol[][]; cost?: string; ids: string[] }>();
+    for (const sc of d.sources) {
+      const name = objName(view, sc.id);
+      const key = `${name}|${sc.ability}|${JSON.stringify(sc.options)}|${sc.activationCostText ?? ''}`;
+      const g = m.get(key);
+      if (g) g.ids.push(sc.id);
+      else m.set(key, { key, name, ability: sc.ability, options: sc.options, cost: sc.activationCostText, ids: [sc.id] });
+    }
+    return [...m.values()];
+  }, [d, view]);
+  const add = (grp: (typeof groups)[number], option: number) =>
+    ix.patch((st) => {
+      const used = new Set(st.taps.map((t) => t.id));
+      const free = grp.ids.find((id) => !used.has(id));
+      if (free) return { taps: [...st.taps, { id: free, ability: grp.ability, option }], srcPick: null };
+      // all used: single source toggles off
+      if (grp.ids.length === 1) return { taps: st.taps.filter((t) => t.id !== grp.ids[0]), srcPick: null };
+      return {};
+    });
+  const remove = (grp: (typeof groups)[number], option: number) =>
+    ix.patch((st) => {
+      const i = [...st.taps].reverse().findIndex((t) => grp.ids.includes(t.id) && t.ability === grp.ability && t.option === option);
+      if (i < 0) return {};
+      const idx = st.taps.length - 1 - i;
+      return { taps: st.taps.filter((_, k) => k !== idx) };
+    });
+  const setPool = (k: ManaSymbol, n: number) => ix.patch((s) => ({ usePool: { ...s.usePool, [k]: Math.max(0, Math.min(pool[k] ?? 0, n)) } }));
+  const need = costSymbolCount(d.cost);
+  const have = manaTotal(made) + poolUsed;
+  return (
+    <Shell kind="pay" title={title || `Pay ${d.cost}`} hint="Click your lands on the table (or below), or Auto pay. Space = auto pay.">
+      <Keys onPrimary={d.canAutoPay ? auto : null} onCancel={cancel} />
+      <div className="row gap wrap">
+        <span>
+          Need <ManaCost cost={d.cost} size="lg" />
+        </span>
+        <span className={cx('muted', have >= need && need > 0 && 'good')}>
+          selected {have} of {need}
+          {have > 0 && (
+            <>
+              {' '}
+              {MANA_ORDER.filter((k) => made[k] + (usePool[k] ?? 0) > 0).map((k) => (
+                <span key={k} className="paychip">
+                  <Pip sym={parseSymbol(k)} size="sm" />×{made[k] + (usePool[k] ?? 0)}
+                </span>
+              ))}
+            </>
+          )}
+        </span>
+      </div>
+      {manaTotal(pool) > 0 && (
+        <div className="row gap wrap small">
+          <span className="muted">Mana pool:</span>
+          {MANA_ORDER.filter((k) => pool[k] > 0).map((k) => (
+            <span key={k} className="row gap">
+              <Pip sym={parseSymbol(k)} size="sm" />
+              <button className="btn btn-xs" onClick={() => setPool(k, (usePool[k] ?? 0) - 1)}>
+                -
+              </button>
+              {usePool[k] ?? 0}/{pool[k]}
+              <button className="btn btn-xs" onClick={() => setPool(k, (usePool[k] ?? 0) + 1)}>
+                +
+              </button>
+            </span>
+          ))}
+        </div>
+      )}
+      {d.phyrexian > 0 && (
+        <div className="row gap small">
+          <span>Pay Phyrexian symbols with life (2 each):</span>
+          <button className="btn btn-xs" onClick={() => ix.patch((s) => ({ phyLife: Math.max(0, s.phyLife - 1) }))}>
+            -
+          </button>
+          {phyLife}/{d.phyrexian}
+          <button className="btn btn-xs" onClick={() => ix.patch((s) => ({ phyLife: Math.min(d.phyrexian, s.phyLife + 1) }))}>
+            +
+          </button>
+          <span className="muted">({phyLife * 2} life)</span>
+        </div>
+      )}
+      <div className="sources">
+        {groups.map((grp) => {
+          const used = taps.filter((t) => grp.ids.includes(t.id) && t.ability === grp.ability);
+          return (
+            <div key={grp.key} className={cx('source', used.length > 0 && 'source-on')} {...flashProps(...grp.ids)}>
+              <span className="source-name">
+                {grp.name}
+                {grp.ids.length > 1 ? ` ×${grp.ids.length}` : ''}
+              </span>
+              {grp.cost && <span className="muted small">{grp.cost}</span>}
+              {grp.options.map((opt, oi) => {
+                const n = used.filter((t) => t.option === oi).length;
+                return (
+                  <span key={oi} className="row gap">
+                    <button className={cx('btn btn-xs', n > 0 && 'btn-on')} onClick={() => (grp.ids.length === 1 && n > 0 ? remove(grp, oi) : add(grp, oi))} title={`Add ${opt.join('')}`}>
+                      {opt.map((m, i) => (
+                        <Pip key={i} sym={parseSymbol(m)} size="sm" />
+                      ))}
+                      {grp.ids.length > 1 && n > 0 ? ` ×${n}` : ''}
+                    </button>
+                    {grp.ids.length > 1 && n > 0 && (
+                      <button className="btn btn-xs" onClick={() => remove(grp, oi)} aria-label="Remove one">
+                        -
+                      </button>
+                    )}
+                  </span>
+                );
+              })}
+            </div>
+          );
+        })}
+        {!groups.length && <span className="muted small">No mana sources available.</span>}
+      </div>
+      <div className="row gap wrap">
+        {d.canAutoPay && (
+          <button className="btn btn-primary" onClick={auto}>
+            Auto pay
+            <kbd className="kbd">Space</kbd>
+          </button>
+        )}
+        <button className="btn" onClick={manual} disabled={!taps.length && !poolUsed && !phyLife} title="Pay using the selected sources">
+          Pay with selected
+        </button>
+        <button className="btn" onClick={() => ix.patch(() => ({ taps: [], usePool: {}, phyLife: 0, srcPick: null }))} disabled={!taps.length && !poolUsed && !phyLife}>
+          Reset
+        </button>
+        {cancel && (
+          <button className="btn" onClick={cancel}>
+            Cancel
+          </button>
+        )}
+      </div>
+    </Shell>
+  );
+}
+
+// ------------------------------------------------------------ distribute ----
+function DistributePanel({ d, title, respond, view }: { d: DistributeDecision; title: string; respond: Respond; view: GameView }) {
+  const [a, setA] = useState<Record<string, number>>(() => initDistribute(d));
+  const errs = validateDistribute(d, a);
+  const confirm = () => !errs.length && respond({ kind: 'distribute', amounts: distributeResponse(d, a) });
+  const name = (r: TargetRef) => (r.kind === 'player' ? playerName(view, r.id) : objName(view, r.id));
+  return (
+    <Shell kind="distribute" peek={false} title={title || `Divide ${d.total}`} hint={`Total ${distributeSum(a)} / ${d.total}`}>
+      <Keys onPrimary={confirm} />
+      <div className="dist">
+        {d.targets.map((t) => (
+          <div key={refKey(t.ref)} className="dist-row">
+            <span className="dist-name">{name(t.ref)}</span>
+            <button className="btn btn-xs" onClick={() => setA(stepAmount(d, a, t.ref, -1))}>
+              -
+            </button>
+            <input
+              className="input num-input"
+              type="number"
+              value={a[refKey(t.ref)] ?? 0}
+              min={t.min}
+              max={t.max}
+              onChange={(e) => setA(stepAmount(d, a, t.ref, Number(e.target.value) - (a[refKey(t.ref)] ?? 0)))}
+              aria-label={`Amount for ${name(t.ref)}`}
+            />
+            <button className="btn btn-xs" onClick={() => setA(stepAmount(d, a, t.ref, 1))}>
+              +
+            </button>
+            {(t.min > 0 || t.max != null) && (
+              <span className="muted small">
+                {t.min > 0 ? `min ${t.min}` : ''} {t.max != null ? `max ${t.max}` : ''}
+              </span>
+            )}
+          </div>
+        ))}
+      </div>
+      {errs.map((e, i) => (
+        <div key={i} className="warn-line">
+          {e}
+        </div>
+      ))}
+      <button className="btn btn-primary" disabled={errs.length > 0} onClick={confirm}>
+        Confirm
+      </button>
+    </Shell>
+  );
+}
+
+// --------------------------------------------------------- manual resolve ----
+function ManualResolvePanel({ d, title, respond }: { d: DecisionOf<'manualResolve'>; title: string; respond: Respond }) {
+  const done = () => respond({ kind: 'done' });
+  return (
+    <Shell kind="manual" title={title || 'Resolve manually'} hint="The engine can't automate this. Use the table tools (right-click cards/players or the toolbar), then press Done.">
+      <Keys onPrimary={done} />
+      <blockquote className="oracle-quote">{d.text}</blockquote>
+      <button className="btn btn-primary" onClick={done}>
+        Done
+      </button>
+    </Shell>
+  );
+}
+
+export type { ManaPool };
