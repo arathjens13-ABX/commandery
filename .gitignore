@@ -5,3 +5,6 @@ data/*.db
 data/generated
 vendor
 .env
+data/*.db-shm
+data/*.db-wal
+data/backups
