@@ -1,0 +1,53 @@
+# Commandery on any VPS with Docker: the app + Caddy (automatic HTTPS via Let's Encrypt, WebSocket proxying built in).
+#   cd deploy/compose && cp .env.example .env && $EDITOR .env && docker compose up -d --build
+# Requirements: DNS A/AAAA record for $DOMAIN pointing at this host, ports 80 and 443 open.
+services:
+  commandery:
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+      args:
+        FORGE_REF: ${FORGE_REF:-0fe10df9469adae50a6645b81e14847445aaefaf}
+    image: commandery:local
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 30s
+    environment:
+      NODE_ENV: production
+      PORT: "8080"
+      DB_PATH: /data/commandery.db
+      BACKUP_DIR: /data/backups
+      TRUST_PROXY: "1"                    # exactly one proxy (Caddy) in front
+      PUBLIC_ORIGIN: https://${DOMAIN:?set DOMAIN in .env}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-}
+    volumes:
+      - commandery-data:/data
+    expose:
+      - "8080"                             # only reachable from the Caddy container, never published on the host
+    deploy:
+      resources:
+        limits:
+          memory: 1g
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on:
+      commandery:
+        condition: service_healthy
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DOMAIN: ${DOMAIN}
+      ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL in .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data                   # certificates: keep this volume, or you will hit Let's Encrypt rate limits
+      - caddy-config:/config
+
+volumes:
+  commandery-data:
+  caddy-data:
+  caddy-config:

@@ -1,0 +1,47 @@
+# Commandery on Fly.io: ONE machine + ONE volume (SQLite lives on the volume). Do not scale past 1 machine until Postgres lands.
+#
+# Use:   cp deploy/fly/fly.toml fly.toml   (from the repo root; fly reads ./fly.toml and builds with ./Dockerfile)
+#        edit `app` and PUBLIC_ORIGIN, then follow docs/DEPLOY.md.
+app = "commandery-CHANGE-ME"          # must be globally unique: fly launch / fly apps create will tell you
+primary_region = "sea"                # Seattle, closest to Portland. Others: sjc, lax, ord, iad, ams, lhr ...
+kill_signal = "SIGTERM"
+kill_timeout = 30                     # seconds; the server needs ~2 s (restart notice + save inputs + close), 30 leaves headroom
+
+[build]
+  dockerfile = "Dockerfile"
+  [build.args]
+    FORGE_REF = "0fe10df9469adae50a6645b81e14847445aaefaf"   # Forge card-data commit (see docs/DEPLOY.md "Upgrading")
+
+[env]
+  PORT = "8080"
+  NODE_ENV = "production"
+  DB_PATH = "/data/commandery.db"
+  BACKUP_DIR = "/data/backups"
+  TRUST_PROXY = "1"                   # Fly's proxy is exactly one hop in front of the app
+  PUBLIC_ORIGIN = "https://commandery-CHANGE-ME.fly.dev"   # your final public https origin (custom domain once you add one)
+
+[[mounts]]
+  source = "commandery_data"
+  destination = "/data"
+  initial_size = "3gb"                # volumes cannot shrink; extendable later with `fly volumes extend`
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = "off"          # WebSockets + in-memory games: never stop an idle machine
+  auto_start_machines = true
+  min_machines_running = 1
+  [http_service.concurrency]
+    type = "connections"
+    soft_limit = 200                  # websockets are long-lived connections; the app caps sockets per IP itself
+    hard_limit = 250
+  [[http_service.checks]]
+    grace_period = "30s"              # card database load takes ~5 s on shared CPU, more on a cold volume
+    interval = "15s"
+    timeout = "5s"
+    method = "GET"
+    path = "/health"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "1gb"                      # measured idle RSS is ~320-430 MB (34k-card database, real engine); 512 MB is too tight
