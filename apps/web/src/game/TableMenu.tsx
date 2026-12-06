@@ -28,6 +28,7 @@ export function TableMenu({ onConcede, onLeave, canPlay }: { onConcede?: (() => 
   const sound = useSettings((s) => s.sound);
   const turnBanner = useSettings((s) => s.turnBanner);
   const castSpotlight = useSettings((s) => s.castSpotlight);
+  const animations = useSettings((s) => s.animations);
   const set = useSettings((s) => s.set);
   useEffect(() => {
     if (!open) return;
@@ -91,6 +92,9 @@ export function TableMenu({ onConcede, onLeave, canPlay }: { onConcede?: (() => 
           </label>
           <label className="row gap small">
             <input type="checkbox" checked={castSpotlight} onChange={(e) => set({ castSpotlight: e.target.checked })} /> Spotlight opponents' spells
+          </label>
+          <label className="row gap small">
+            <input type="checkbox" checked={animations} onChange={(e) => set({ animations: e.target.checked })} /> Combat animations
           </label>
           {canPlay && (
             <>

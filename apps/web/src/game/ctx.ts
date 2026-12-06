@@ -40,6 +40,8 @@ export interface GameCtxValue {
   changed: ReadonlySet<ObjectId>;
   /** Recent life changes per player (brief pop). */
   lifeDelta: Record<PlayerId, number>;
+  /** Damage just marked on permanents (floating numbers); empty when animations are off. */
+  dmgDelta?: Record<ObjectId, number>;
   /** Defending seats: how many creatures attack them and from where. */
   attackedBy: Record<PlayerId, AttackedBy>;
 }

@@ -329,6 +329,39 @@ button.wt-chip:hover { border-color: var(--wt-brass); color: var(--wt-ink); }
 .pile-next { position: absolute; top: -8px; left: 50%; transform: translateX(-50%); font: 700 9px var(--font); letter-spacing: .1em; text-transform: uppercase; background: var(--accent, #8f7cff); color: #0b0a22; padding: 1px 7px; border-radius: 999px; white-space: nowrap; z-index: 2; }
 .pile-moves { display: flex; gap: 4px; justify-content: center; margin-top: 4px; flex-wrap: wrap; }
 
+/* ===== combat motion (only with .wt-motion: setting on and no reduced-motion request) ===== */
+.wt-motion .tile { transition: transform .12s, box-shadow .12s, translate .32s cubic-bezier(.2, .8, .2, 1); }
+.wt-motion .wt-mat-me .tile.is-attacking, .wt-motion .pos-me .tile.is-attacking { translate: 0 -12px; }
+.wt-motion .wt-mat-opp .tile.is-attacking, .wt-motion .pos-opp .tile.is-attacking { translate: 0 10px; }
+.wt-motion .tile.is-attacking { box-shadow: 0 0 0 2px var(--wt-ember, #f0708f), 0 0 18px color-mix(in srgb, var(--wt-ember, #f0708f) 60%, transparent); }
+.wt-motion .tile.is-blocking, .wt-motion .tile.is-blocked { animation: clash .5s cubic-bezier(.3, 1.6, .5, 1) 1; }
+.wt-motion .tile.is-blocking { box-shadow: 0 0 0 2px #7fb2ff, 0 0 16px #7fb2ff99; }
+@keyframes clash {
+  0% { scale: 1; filter: brightness(1); }
+  30% { scale: 1.08; filter: brightness(1.6); }
+  55% { rotate: -2deg; }
+  75% { rotate: 1.5deg; }
+  100% { scale: 1; rotate: 0deg; filter: brightness(1); }
+}
+.dmg-float { position: absolute; left: 50%; top: 30%; z-index: 9; pointer-events: none; font: 800 30px var(--wt-display, var(--display)); color: #ff5a5a; -webkit-text-stroke: 1px #fff6; text-shadow: 0 2px 0 #000, 0 0 14px #ff3b3b, 0 0 2px #000; animation: dmg-float 1.2s ease-out forwards; translate: -50% 0; }
+@keyframes dmg-float {
+  0% { opacity: 0; transform: translateY(8px) scale(.6); }
+  15% { opacity: 1; transform: translateY(0) scale(1.15); }
+  30% { opacity: 1; transform: scale(1); }
+  70% { opacity: 1; transform: translateY(-18px); }
+  100% { opacity: 0; transform: translateY(-34px); }
+}
+.leave-ghosts { position: fixed; inset: 0; pointer-events: none; z-index: 25; }
+.leave-ghost { position: fixed; display: flex; align-items: center; justify-content: center; border-radius: 8px; background: radial-gradient(circle, #ffffff40, color-mix(in srgb, var(--wt-brass, #b8a8ff) 35%, transparent) 60%, transparent 75%); border: 1px solid color-mix(in srgb, var(--wt-brass, #b8a8ff) 70%, transparent); animation: leave-ghost .9s ease-out forwards; }
+.leave-ghost span { font: 700 11px var(--font); color: #fff; text-shadow: 0 1px 3px #000; text-align: center; padding: 2px; overflow: hidden; }
+@keyframes leave-ghost {
+  0% { opacity: 1; transform: scale(1); filter: blur(0); }
+  100% { opacity: 0; transform: scale(.7) translateY(18px); filter: blur(4px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dmg-float, .leave-ghost { animation: none; display: none; }
+}
+
 /* dev harness: the fixture picker sits above the table */
 .dev-fixtures .table-root.wt { height: calc(100vh - 120px); height: calc(100dvh - 120px); }
 
