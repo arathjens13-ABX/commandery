@@ -606,3 +606,13 @@ button.wt-chip:hover { border-color: var(--wt-brass); color: var(--wt-ink); }
 .say-bubble { position: fixed; max-width: 280px; font: 600 13px var(--font); color: #14122e; background: #f3efff; padding: 6px 10px; border-radius: 12px 12px 12px 3px; box-shadow: 0 6px 18px #000a; animation: say-in .25s ease-out; }
 @keyframes say-in { from { opacity: 0; transform: translateY(6px) scale(.95); } }
 @media (prefers-reduced-motion: reduce) { .ping-ring, .say-bubble { animation: none; } }
+
+/* ===== board readability ===== */
+.pt-badge.pt-up, .chip-pt.pt-up { color: #8ff0a8; border-color: #4f9a62; }
+.pt-badge.pt-down, .chip-pt.pt-down { color: #ff9a8a; border-color: #9a4f4f; }
+.pt-badge.pt-mixed, .chip-pt.pt-mixed { color: #ffd98a; border-color: #9a8a4f; }
+.pt-badge.hurt, .chip-pt.hurt { color: var(--bad, #ff6a6a); }
+.kw-row { position: absolute; left: 1px; bottom: 1px; display: flex; flex-wrap: wrap; gap: 1px; max-width: 64%; z-index: 3; pointer-events: auto; }
+.kw-tag { font: 800 8px var(--font); letter-spacing: .04em; padding: 0 3px; border-radius: 3px; background: #101319e6; color: #cfe6ff; border: 1px solid #5f7fa8aa; line-height: 12px; }
+.chip-kw { font: 700 9px var(--font); letter-spacing: .04em; padding: 0 4px; border-radius: 3px; background: #1a2a3a; color: #cfe6ff; }
+.sick-mark { position: absolute; left: 50%; top: 38%; transform: translateX(-50%); font: 800 12px var(--wt-display, var(--display)); color: #cfd8ff; text-shadow: 0 1px 3px #000, 0 0 6px #6a7aff; opacity: .85; z-index: 3; pointer-events: none; }

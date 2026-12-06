@@ -11,6 +11,8 @@ import { useGame } from './ctx';
 import { useFlash } from './flash';
 import { groupBattlefield, playerName } from './helpers';
 import { groupPermanents } from './stack';
+import { useCardCache } from '../cards/store';
+import { keywordTags, ptShift } from './readability';
 
 export function CounterBadges({ counters }: { counters: Record<string, number> }) {
   const entries = Object.entries(counters).filter(([, n]) => n);
@@ -59,6 +61,7 @@ export function CardTile({ id, size = 'md', onClickOverride, extraClass, showBad
   const changedNow = (members ?? [id]).some((m) => g.changed.has(m));
   const dmg = (members ?? [id]).reduce((n, m) => n + (g.dmgDelta?.[m] ?? 0), 0);
   const entered = g.entered?.get(id);
+  const printedCard = useCardCache((s) => (g.view.objects[id]?.cardId ? s.byId[g.view.objects[id]!.cardId!] : undefined));
   const o = g.view.objects[id];
   if (!o) return null;
   const d = g.cardOf(o);
@@ -67,6 +70,10 @@ export function CardTile({ id, size = 'md', onClickOverride, extraClass, showBad
   const atkTarget = o.attacking ? (o.attacking.kind === 'player' ? playerName(g.view, o.attacking.id) : (g.view.objects[o.attacking.id]?.name ?? 'permanent')) : null;
   const isPerm = o.zone === 'battlefield' || o.isToken;
   const pt = o.power != null && o.toughness != null && isPerm ? `${o.power}/${o.toughness}` : null;
+  const face = printedCard?.faces[o.faceIndex] ?? printedCard?.faces[0];
+  const shift = pt && !o.faceDown ? ptShift(o, face) : null;
+  const kws = o.zone === 'battlefield' ? keywordTags(o.keywords) : [];
+  const ptTitle = shift && face ? `Printed ${face.power}/${face.toughness}, now ${o.power}/${o.toughness}${o.damage ? ` with ${o.damage} damage` : ''}` : o.damage ? `${o.damage} damage marked` : undefined;
   const tag = g.tags[id];
   const chip = variant === 'chip';
   const canDrag = !g.readOnly && !g.phone && !!g.you && (o.zone === 'hand' ? o.owner === g.you : o.zone === 'battlefield' ? o.controller === g.you : false);
@@ -120,12 +127,16 @@ export function CardTile({ id, size = 'md', onClickOverride, extraClass, showBad
           <div className="chip-line">
             {count > 1 && <span className="chip-n">×{count}</span>}
             <span className="chip-name">{d.name}</span>
-            {pt && <span className={cx('chip-pt', o.damage > 0 && 'hurt')}>{pt}</span>}
+            {pt && (
+              <span className={cx('chip-pt', o.damage > 0 && 'hurt', shift && 'pt-' + shift)} title={ptTitle}>
+                {pt}
+              </span>
+            )}
             {o.tapped && <span className="chip-tap" title="Tapped">⟳</span>}
             {o.isCommander && <span className="chip-star" title="Commander">★</span>}
             {o.summoningSick && !o.tapped && o.types?.includes('creature') && <span className="chip-sick" title="Summoning sick">z</span>}
           </div>
-          {showBadges && (o.attacking || o.blocking?.length || tag || o.damage > 0 || Object.values(o.counters).some(Boolean) || o.faceDown) && (
+          {showBadges && (o.attacking || o.blocking?.length || tag || o.damage > 0 || Object.values(o.counters).some(Boolean) || o.faceDown || kws.length > 0) && (
             <div className="chip-line chip-sub">
               {o.attacking && <span className="chip-atk" title={`Attacking ${atkTarget}`}>ATK → {atkTarget}</span>}
               {!!o.blocking?.length && <span className="chip-blk">BLK</span>}
@@ -139,6 +150,11 @@ export function CardTile({ id, size = 'md', onClickOverride, extraClass, showBad
                   </span>
                 ))}
               {o.faceDown && o.name && <span className="chip-ctr">face down</span>}
+              {kws.map((k) => (
+                <span key={k.tag} className="chip-kw" title={k.full}>
+                  {k.tag}
+                </span>
+              ))}
             </div>
           )}
           {extra}
@@ -150,7 +166,24 @@ export function CardTile({ id, size = 'md', onClickOverride, extraClass, showBad
           {showBadges && (
             <>
               {pt && (
-                <span className={cx('pt-badge', o.damage > 0 && 'hurt')}>{pt}</span>
+                <span className={cx('pt-badge', o.damage > 0 && 'hurt', shift && 'pt-' + shift)} title={ptTitle}>
+                  {pt}
+                </span>
+              )}
+              {kws.length > 0 && (
+                <span className="kw-row" title={kws.map((k) => k.full).join(', ')}>
+                  {kws.slice(0, 4).map((k) => (
+                    <span key={k.tag} className="kw-tag">
+                      {k.tag}
+                    </span>
+                  ))}
+                  {kws.length > 4 && <span className="kw-tag">+{kws.length - 4}</span>}
+                </span>
+              )}
+              {o.summoningSick && !o.tapped && o.types?.includes('creature') && o.zone === 'battlefield' && (
+                <span className="sick-mark" title="Summoning sick: can't attack or use {T} abilities this turn">
+                  zz
+                </span>
               )}
               {o.damage > 0 && <span className="dmg-badge">-{o.damage}</span>}
               <CounterBadges counters={o.counters} />

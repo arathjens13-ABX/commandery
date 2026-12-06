@@ -6,6 +6,12 @@ The shared progress doc mirrors this file: https://claude.ai/artifact/WZYRAqupeA
 ## [Unreleased]
 _Next: owner go-live on a host (see docs/DEPLOY.md), then the next improvement loop._
 
+### Features, round 11: board readability
+- **Power/toughness colors**: green when a creature is bigger than its printed card, red when smaller, amber when one is up and the other down; hover for "Printed 1/1, now 3/3". Damage still turns it red.
+- **Keyword tags** on permanents: FLY, RCH, 1ST, 2X, DTH, TRM, LL, VIG, MEN, HST, HEX, SHR, WRD, IND, DEF, INF, FSH (up to four on a card image, all of them on chips; hover for the full keyword, such as "Ward {2}").
+- **Summoning sickness** shows a small "zz" on untapped creatures that can't attack yet.
+- Dev harness: `&board=1` now includes a buffed flier and a shrunken, summoning-sick creature with three keywords.
+
 ### Features, round 10: table talk
 - **Quick messages** above the game chat box: GL HF, Wait!, One moment, Go ahead, Nice play, Oops, Thanks, GG.
 - **Point at a card**: right-click any card you can see and choose "Point at this card". Everyone in the game gets a chat line ("* Ana points at Sol Ring") and a pulsing gold ring on the card with your name; the "show" button in chat rings it again.

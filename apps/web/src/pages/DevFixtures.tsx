@@ -126,7 +126,8 @@ export function withDemoBoard(view: GameView): GameView {
     if (i !== 2) add(p.id, 'battlefield', 'Arcane Signet', 'Artifact', ['artifact']);
     add(p.id, 'battlefield', 'Rhystic Study', 'Enchantment', ['enchantment']);
     if (i % 2 === 0) add(p.id, 'battlefield', 'Teferi, Hero of Dominaria', 'Legendary Planeswalker — Teferi', ['planeswalker'], { counters: { loyalty: 4 } });
-    add(p.id, 'battlefield', 'Llanowar Elves', 'Creature — Elf Druid', ['creature'], { power: 1, toughness: 1 });
+    add(p.id, 'battlefield', 'Llanowar Elves', 'Creature — Elf Druid', ['creature'], i === 0 ? { power: 3, toughness: 3, counters: { '+1/+1': 2 }, keywords: ['Flying', 'Trample'] } : { power: 1, toughness: 1, summoningSick: i === 1 });
+    if (i === 0) add(p.id, 'battlefield', 'Grizzly Bears', 'Creature — Bear', ['creature'], { power: 1, toughness: 1, keywords: ['Deathtouch', 'Lifelink', 'Vigilance'], summoningSick: true });
     for (let k = 0; k < (i === 0 ? 4 : 2); k++) add(p.id, 'battlefield', k % 2 ? 'Island' : 'Forest', 'Basic Land', ['land'], { tapped: k === 0 });
     add(p.id, 'graveyard', 'Lightning Bolt', 'Instant', ['instant']);
     if (i < 2) add(p.id, 'exile', 'Swords to Plowshares', 'Instant', ['instant']);
