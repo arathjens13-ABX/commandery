@@ -6,6 +6,13 @@ The shared progress doc mirrors this file: https://claude.ai/artifact/WZYRAqupeA
 ## [Unreleased]
 _Next: owner go-live on a host (see docs/DEPLOY.md), then the next improvement loop._
 
+### Features, round 10: table talk
+- **Quick messages** above the game chat box: GL HF, Wait!, One moment, Go ahead, Nice play, Oops, Thanks, GG.
+- **Point at a card**: right-click any card you can see and choose "Point at this card". Everyone in the game gets a chat line ("* Ana points at Sol Ring") and a pulsing gold ring on the card with your name; the "show" button in chat rings it again.
+- **Card links in chat**: write [[Card Name]] and it becomes a link with the hover preview.
+- **Chat bubbles**: what another player says pops up beside their portrait for 5 seconds, so you notice "Wait, I have a response!" without the chat open.
+- All of it is ordinary game chat (the ping is a `/me` line with a marker), so the server is unchanged and the rate limit still applies.
+
 ### Features, round 9: priority control
 - **Watch list** ("Stop me when an opponent casts"): name cards you always want to see coming (Cyclonic Rift, a wincon). When an opponent casts one you get priority while it's on top of the stack, even with smart auto-pass on or after "pass until end of turn"; the prompt says "Cyclonic Rift was cast (on your watch list)". Add from Settings or the in-game Menu, or with "Watch this card" on an opponent's spell on the stack.
 - **Auto-yield** ("Never stop for triggers from"): triggers from these sources resolve without asking you. Add from Settings/Menu or with "Always yield" on a trigger on the stack.

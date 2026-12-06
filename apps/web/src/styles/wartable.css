@@ -593,3 +593,16 @@ button.wt-chip:hover { border-color: var(--wt-brass); color: var(--wt-ink); }
 .chip-del { background: none; border: 0; color: inherit; cursor: pointer; padding: 0 2px; font-size: 13px; line-height: 1; }
 .tile.hl-autopay { box-shadow: 0 0 0 2px #e8c45a, 0 0 14px #e8c45a88 !important; }
 .autopay-note { flex-basis: 100%; }
+
+/* ===== table talk ===== */
+.quick-talk { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px 0; }
+.quick-talk .chip { font-size: 11px; padding: 1px 8px; }
+.chat-card { color: var(--wt-brass, #b8a8ff); text-decoration: underline dotted; cursor: help; }
+.chat-ping { margin-left: 6px; font: 600 10px var(--font); padding: 0 6px; border-radius: 999px; border: 1px solid var(--wt-edge2, #3d3f85); background: transparent; color: var(--wt-dim, #b9b5e0); cursor: pointer; }
+.talk-overlay { position: fixed; inset: 0; pointer-events: none; z-index: 27; }
+.ping-ring { position: fixed; border-radius: 12px; border: 3px solid #ffd45a; box-shadow: 0 0 0 4px #ffd45a44, 0 0 30px #ffd45a; animation: ping-ring 1s ease-in-out 3; }
+.ping-who { position: absolute; top: -20px; left: 50%; transform: translateX(-50%); font: 700 11px var(--font); background: #ffd45a; color: #1b1400; padding: 1px 8px; border-radius: 999px; white-space: nowrap; }
+@keyframes ping-ring { 50% { transform: scale(1.06); box-shadow: 0 0 0 8px #ffd45a22, 0 0 44px #ffd45a; } }
+.say-bubble { position: fixed; max-width: 280px; font: 600 13px var(--font); color: #14122e; background: #f3efff; padding: 6px 10px; border-radius: 12px 12px 12px 3px; box-shadow: 0 6px 18px #000a; animation: say-in .25s ease-out; }
+@keyframes say-in { from { opacity: 0; transform: translateY(6px) scale(.95); } }
+@media (prefers-reduced-motion: reduce) { .ping-ring, .say-bubble { animation: none; } }

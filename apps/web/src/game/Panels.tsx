@@ -13,6 +13,7 @@ import { useSettings } from '../lib/settings';
 import type { ChatLine } from '../net/stores';
 import { useStackHover } from './StackFx';
 import { addStopName } from './AutoToggles';
+import { ChatText, QuickTalk } from './TableTalk';
 
 export function useNow(ms = 500): number {
   const [now, setNow] = useState(() => Date.now());
@@ -240,7 +241,7 @@ export function LogPanel({ view, log }: { view: GameView; log: LogEntry[] }) {
   );
 }
 
-export function ChatPanel({ lines, onSend, disabled, placeholder, label }: { lines: ChatLine[]; onSend(text: string): void; disabled?: boolean; placeholder?: string; label?: string }) {
+export function ChatPanel({ lines, onSend, disabled, placeholder, label, quick, onPing }: { lines: ChatLine[]; onSend(text: string): void; disabled?: boolean; placeholder?: string; label?: string; quick?: boolean; onPing?(id: string): void }) {
   const [text, setText] = useState('');
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -252,12 +253,19 @@ export function ChatPanel({ lines, onSend, disabled, placeholder, label }: { lin
       <div className="log-box" ref={box}>
         {lines.map((l, i) => (
           <div key={i} className={cx('chat-line', l.system && 'chat-system')}>
-            {l.system ? null : l.text.startsWith('/me ') ? <em className="chat-emote">* {l.from} {l.text.slice(4)}</em> : <strong className="chat-from">{l.from}: </strong>}
-            {l.system || !l.text.startsWith('/me ') ? l.text : null}
+            {l.system ? null : l.text.startsWith('/me ') ? (
+              <em className="chat-emote">
+                * {l.from} <ChatText text={l.text.slice(4)} onPing={onPing} />
+              </em>
+            ) : (
+              <strong className="chat-from">{l.from}: </strong>
+            )}
+            {l.system ? l.text : !l.text.startsWith('/me ') ? <ChatText text={l.text} onPing={onPing} /> : null}
           </div>
         ))}
         {!lines.length && <div className="muted small">No messages yet.</div>}
       </div>
+      {quick && <QuickTalk onSend={onSend} disabled={disabled} />}
       <form
         className="chat-form"
         onSubmit={(e) => {
@@ -268,7 +276,7 @@ export function ChatPanel({ lines, onSend, disabled, placeholder, label }: { lin
           setText('');
         }}
       >
-        <input className="input" value={text} onChange={(e) => setText(e.target.value)} placeholder={placeholder ?? 'Say something...'} maxLength={300} disabled={disabled} aria-label={label ?? placeholder ?? 'Chat message'} />
+        <input className="input" value={text} onChange={(e) => setText(e.target.value)} placeholder={placeholder ?? (quick ? 'Say something... ([[Card Name]] links a card)' : 'Say something...')} maxLength={300} disabled={disabled} aria-label={label ?? placeholder ?? 'Chat message'} />
       </form>
     </div>
   );
