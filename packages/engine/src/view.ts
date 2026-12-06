@@ -21,15 +21,21 @@ function supportOf(g: G, o: GameObject): 'full' | 'partial' | 'manual' | undefin
   return level;
 }
 
+/** Is `id` in a reveal window shown to `viewer` (or revealed by them)? */
+function revealedTo(g: G, viewer: PlayerId | null, id: ObjectId): boolean {
+  return g.s.revealed.some((r) => r.cards.includes(id) && (r.to === 'all' || (viewer !== null && (r.to.includes(viewer) || r.by === viewer))));
+}
+
 /** Can `viewer` see the identity of object `o`? */
 export function canSee(g: G, viewer: PlayerId | null, o: GameObject, extra?: Set<ObjectId>): boolean {
   if (extra?.has(o.id)) return true;
   const s = g.s;
   switch (o.zone) {
-    case 'library': return false;
+    // a library card is only known while it is in a reveal window shown to the viewer ("reveal the top three", explore ...)
+    case 'library': return revealedTo(g, viewer, o.id);
     case 'hand': {
       if (viewer && o.owner === viewer) return true;
-      return s.revealed.some((r) => r.cards.includes(o.id) && (r.to === 'all' || (viewer !== null && r.to.includes(viewer))));
+      return revealedTo(g, viewer, o.id);
     }
     case 'battlefield': return !o.faceDown || (viewer !== null && o.controller === viewer);
     case 'exile': return !o.faceDown || (viewer !== null && o.owner === viewer);
@@ -48,6 +54,7 @@ function visibleObjectIds(g: G, viewer: PlayerId | null, extra: Set<ObjectId>): 
     out.push(...l.graveyard, ...l.exile, ...l.command);
     for (const id of l.hand) { const o = s.objects[id]; if (o && canSee(g, viewer, o)) out.push(id); }
   }
+  for (const r of s.revealed) for (const id of r.cards) { const o = s.objects[id]; if (o && o.zone === 'library' && canSee(g, viewer, o)) out.push(id); }
   for (const id of extra) out.push(id);
   return [...new Set(out)];
 }
@@ -177,6 +184,7 @@ export function buildView(g: G, viewer: PlayerId | null, pend: { player: PlayerI
     zones[p] = {
       hand: l.hand.filter((id) => objects[id] !== undefined),
       libraryCount: l.library.length,
+      ...(l.library.length && objects[l.library.at(-1)!] ? { libraryTopKnown: l.library.at(-1)! } : {}),
       graveyard: [...l.graveyard], exile: [...l.exile], command: [...l.command],
       battlefield: s.battlefield.filter((id) => s.objects[id]?.controller === p),
     };

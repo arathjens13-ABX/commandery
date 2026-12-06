@@ -32,7 +32,7 @@ Live, editable version: https://claude.ai/artifact/WZYRAqupeAawkN9DmNxgqw (keep 
 | Step | What | Status |
 |---|---|---|
 | 1 | Whose move is it: turn banner, "your move" glow, opponent "thinking" badge, pass outcome, tab title, optional chime | In review |
-| 2 | Hidden info: show reveal windows, opponents' revealed/looked-at hands on their mat, library reveals visible (engine), "seen this game" list | Planned |
+| 2 | Hidden info: show reveal windows, opponents' revealed/looked-at hands on their mat, library reveals visible (engine), "seen this game" list | In review |
 | 3 | Card effects: opponent cast spotlight, stack-to-target arrows, better scry/surveil/search windows, mode and X choices | Planned |
 | 4 | Combat motion: attack slide, block clash, damage numbers, death fade; reduced motion + speed setting | Planned |
 | 5 | Polish: hand fan fit at 1080p, clearer playable cards, phone parity | Planned |

@@ -20,7 +20,8 @@ function hiddenFor(game: GameImpl, viewer: PlayerId | null): Set<string> {
   }
   for (const o of Object.values(s.objects)) {
     if (mine.has(o.id)) continue;
-    if (o.zone === 'library') out.add(o.id);
+    const shown = s.revealed.some((r) => r.cards.includes(o.id) && (r.to === 'all' || (viewer && (r.to.includes(viewer) || r.by === viewer))));
+    if (o.zone === 'library') { if (!shown) out.add(o.id); }
     else if (o.zone === 'hand' && o.owner !== viewer && !s.revealed.some((r) => r.cards.includes(o.id) && (r.to === 'all' || (viewer && r.to.includes(viewer))))) out.add(o.id);
     else if (o.faceDown && ['battlefield', 'stack'].includes(o.zone) && o.controller !== viewer) out.add(o.id);
   }
