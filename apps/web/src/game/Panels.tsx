@@ -11,6 +11,7 @@ import { linkify } from './log';
 import { classifyLog, filterLog, friendlyLog, groupLogByTurn, type LogFilter } from './logview';
 import { useSettings } from '../lib/settings';
 import type { ChatLine } from '../net/stores';
+import { useStackHover } from './StackFx';
 
 export function useNow(ms = 500): number {
   const [now, setNow] = useState(() => Date.now());
@@ -88,7 +89,15 @@ export function StackPanel({ view }: { view: GameView }) {
           {items.map((it, i) => {
             const hl = g.hl[it.id];
             return (
-              <li key={it.id} className={cx('stack-item', i === 0 && 'stack-top', hl && 'hl-' + hl)} onClick={() => g.onObjectClick(it.id)} {...hoverProps(preview(it))}>
+              <li
+                key={it.id}
+                className={cx('stack-item', i === 0 && 'stack-top', hl && 'hl-' + hl, it.targets.length > 0 && 'has-targets')}
+                data-stack-id={it.id}
+                onClick={() => g.onObjectClick(it.id)}
+                {...hoverProps(preview(it))}
+                onPointerEnter={() => useStackHover.getState().set(it.id)}
+                onPointerLeave={() => useStackHover.getState().set(null)}
+              >
                 <div className="stack-head">
                   <span className={`badge kind-${it.kind}`}>{it.kind === 'spell' ? 'Spell' : it.kind === 'activated' ? 'Ability' : 'Trigger'}</span>
                   <strong>{it.name}</strong>

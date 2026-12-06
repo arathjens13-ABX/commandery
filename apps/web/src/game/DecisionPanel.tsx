@@ -664,6 +664,16 @@ function ArrangePanel({ d, title, respond }: { d: ArrangeDecision; title: string
             }}
           >
             <CardTile id={c} size="md" onClickOverride={() => cycle(c)} showBadges={false} />
+            {id && ordered && i === 0 && /top/i.test(d.piles.find((p) => p.id === id)?.label ?? '') && <span className="pile-next">next draw</span>}
+            <div className="pile-moves">
+              {d.piles
+                .filter((p) => p.id !== id)
+                .map((p) => (
+                  <button key={p.id} className="btn btn-xs" onClick={() => setSt(moveCard(st, c, p.id))} title={`Move to ${p.label}`}>
+                    To {p.label.toLowerCase()}
+                  </button>
+                ))}
+            </div>
             {ordered && id && (
               <div className="pile-ctl">
                 <button className="btn btn-xs" onClick={() => setSt(shiftCard(st, id, c, -1))} disabled={i === 0} aria-label="Move earlier">

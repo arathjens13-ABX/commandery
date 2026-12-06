@@ -93,6 +93,9 @@ export function SettingsPage() {
         <label className="row gap">
           <input type="checkbox" checked={s.sound} onChange={(e) => s.set({ sound: e.target.checked })} /> Play a chime when my turn starts, and when the game needs me while this tab is in the background
         </label>
+        <label className="row gap">
+          <input type="checkbox" checked={s.castSpotlight} onChange={(e) => s.set({ castSpotlight: e.target.checked })} /> Show an opponent's spell large on the table for a moment when they cast it
+        </label>
         <p className="muted small">While the game is waiting on you and the tab is in the background, its title changes to "Your move".</p>
       </section>
     </div>

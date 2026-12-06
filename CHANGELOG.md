@@ -6,6 +6,11 @@ The shared progress doc mirrors this file: https://claude.ai/artifact/WZYRAqupeA
 ## [Unreleased]
 _Next: owner go-live on a host (see docs/DEPLOY.md), then the next improvement loop._
 
+### Gameplay UX, step 3: seeing spells and what they target
+- Cast spotlight: when an opponent casts a spell or activates an ability, the card shows large in the middle of the table for a moment, with "Bot 2 casts Root Out targeting Fellwar Stone". Triggers are left out because they're frequent. It can be turned off in Settings or the in-game Menu. Bots play fast, so this is often the only way to notice their spells.
+- Target arrows: animated arrows run from the top stack item (or the one under the pointer) to each target, whether that's a player's life orb, a permanent (including grouped tokens) or another spell. Red for opponents' items, violet for yours.
+- Scry, surveil and other "arrange" windows: each card gets one-click "To top / To bottom / To graveyard" buttons, and the card you'll draw next is tagged.
+
 ### Gameplay UX, step 2: hidden information you're allowed to see
 - **Fix:** reveal windows sent by the engine (Duress-style hand reveals, "look at target player's hand", "reveal the top N", explore, revealed costs, the manual Reveal tool) were ignored by the game screen. A reveal panel now opens for each one: who revealed what, why, and where each card is now. Dismiss with "Got it".
 - **Fix (engine):** cards revealed from a library were hidden from everyone, because the view never showed library cards. Library cards in a reveal window shown to you are now visible. Revealed cards stay known while the window lasts, even after they move, unless they turn face down. A shuffle forgets them. `libraryTopKnown` is now filled in when the top card is known.
