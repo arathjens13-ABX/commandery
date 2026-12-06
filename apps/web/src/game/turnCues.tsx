@@ -84,6 +84,7 @@ export function TurnHerald({ view, readOnly }: { view: GameView; readOnly: boole
   const key = view.status === 'playing' && view.turn > 0 ? `${view.turn}:${view.activePlayer}` : '';
   const last = useRef(key);
   const [h, setH] = useState<Herald | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
     if (key === last.current) return;
     last.current = key;
@@ -92,9 +93,11 @@ export function TurnHerald({ view, readOnly }: { view: GameView; readOnly: boole
     if (!mine && mode === 'mine') return;
     const who = view.players.find((p) => p.id === view.activePlayer)?.name ?? view.activePlayer;
     setH({ key, mine, title: mine ? 'Your turn' : `${who}'s turn`, sub: `Turn ${view.turn}` });
-    const t = setTimeout(() => setH(null), mine ? 1900 : 1300);
-    return () => clearTimeout(t);
+    // the timer lives outside the effect: later views (same turn) must not cancel it
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => setH((x) => (x?.key === key ? null : x)), mine ? 1900 : 1300);
   }, [key, mode, readOnly, view.activePlayer, view.you, view.players, view.turn]);
+  useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
   if (!h) return null;
   return (
     <div className={`wt-herald ${h.mine ? 'wt-herald-mine' : 'wt-herald-opp'}`} key={h.key} role="status" aria-live="polite">
