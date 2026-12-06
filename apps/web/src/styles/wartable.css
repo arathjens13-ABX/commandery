@@ -616,3 +616,4 @@ button.wt-chip:hover { border-color: var(--wt-brass); color: var(--wt-ink); }
 .kw-tag { font: 800 8px var(--font); letter-spacing: .04em; padding: 0 3px; border-radius: 3px; background: #101319e6; color: #cfe6ff; border: 1px solid #5f7fa8aa; line-height: 12px; }
 .chip-kw { font: 700 9px var(--font); letter-spacing: .04em; padding: 0 4px; border-radius: 3px; background: #1a2a3a; color: #cfe6ff; }
 .sick-mark { position: absolute; left: 50%; top: 38%; transform: translateX(-50%); font: 800 12px var(--wt-display, var(--display)); color: #cfd8ff; text-shadow: 0 1px 3px #000, 0 0 6px #6a7aff; opacity: .85; z-index: 3; pointer-events: none; }
+.game-summary { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }

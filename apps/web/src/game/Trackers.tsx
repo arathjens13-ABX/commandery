@@ -159,3 +159,81 @@ export function GraveyardBadges({ v, pid }: { v: GameView; pid: PlayerId }) {
     </>
   );
 }
+
+// ------------------------------------------------------------------ end of game ----
+export interface PlayerSummary {
+  pid: PlayerId;
+  spells: number;
+  lands: number;
+  attacks: number;
+  /** Most life lost in a single turn. */
+  worstTurn: number;
+}
+
+/** Per-player totals for the whole game, from the public log and the life history. */
+export function gameSummary(v: GameView, log: readonly { kind: string; player?: PlayerId; text: string }[], h: LifeHistory): PlayerSummary[] {
+  return v.players.map((p) => {
+    let spells = 0;
+    let lands = 0;
+    let attacks = 0;
+    for (const l of log) {
+      if (l.kind !== 'action' || l.player !== p.id) continue;
+      if (/ casts /.test(l.text)) spells++;
+      else if (/ plays /.test(l.text)) lands++;
+      else if (/ attacks /.test(l.text)) attacks++;
+    }
+    const pts = h[p.id] ?? [];
+    const lostByTurn = new Map<number, number>();
+    for (let i = 1; i < pts.length; i++) {
+      const d = pts[i - 1]!.life - pts[i]!.life;
+      if (d > 0) lostByTurn.set(pts[i]!.turn, (lostByTurn.get(pts[i]!.turn) ?? 0) + d);
+    }
+    return { pid: p.id, spells, lands, attacks, worstTurn: Math.max(0, ...lostByTurn.values()) };
+  });
+}
+
+export function GameSummary({ v, log, history }: { v: GameView; log: readonly { kind: string; player?: PlayerId; text: string }[]; history: LifeHistory }) {
+  const rows = gameSummary(v, log, history);
+  return (
+    <div className="game-summary">
+      <h4 className="kit-h">How the game went</h4>
+      <table className="stats-table">
+        <thead>
+          <tr>
+            <th>Player</th>
+            <th>Life</th>
+            <th title="Spells cast over the game">Spells</th>
+            <th title="Lands played">Lands</th>
+            <th title="Attacks declared">Attacks</th>
+            <th title="Most life lost in one turn">Worst turn</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r, i) => {
+            const p = v.players.find((x) => x.id === r.pid)!;
+            const cmd = Math.max(0, ...Object.values(p.commanderDamageTaken));
+            return (
+              <tr key={r.pid} className={cx(p.status !== 'playing' && p.status !== 'won' && 'stats-out')}>
+                <td>
+                  <span className="stats-dot" style={{ background: LINE_COLORS[i % LINE_COLORS.length] }} />
+                  {p.name}
+                  {p.lossReason ? <span className="muted small"> ({p.lossReason})</span> : null}
+                </td>
+                <td>
+                  {p.life}
+                  {p.poison ? <span className="stats-loss"> · {p.poison} poison</span> : null}
+                  {cmd ? <span className="stats-loss"> · {cmd} cmdr</span> : null}
+                </td>
+                <td>{r.spells}</td>
+                <td>{r.lands}</td>
+                <td>{r.attacks}</td>
+                <td>{r.worstTurn ? `-${r.worstTurn}` : '-'}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      <LifeChart v={v} h={history} />
+    </div>
+  );
+}

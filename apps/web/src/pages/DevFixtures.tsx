@@ -233,6 +233,12 @@ export function DevFixturesPage() {
     return () => clearTimeout(t);
   }, [demoStats, statStep]);
   if (fx4 && demoStats) fx4 = { ...fx4, view: withDemoStats(fx4.view, statStep) };
+  // `&over=1`: the game has ended (after the stats demo has run), to eyeball the game-over summary
+  if (fx4 && params.get('over') === '1' && (!demoStats || statStep >= 8)) {
+    const v = fx4.view;
+    const ids = v.players.map((p) => p.id);
+    fx4 = { ...fx4, view: { ...v, status: 'finished', pending: null, players: v.players.map((p, i) => (i === 2 ? { ...p, status: 'lost', lossReason: 'life', life: 0 } : p)), result: { winner: ids[0]!, placements: ids.map((id) => [id]), reason: 'last player standing', turns: v.turn } as never } };
+  }
   if (fx4 && params.get('board') === '1') fx4 = { ...fx4, view: withDemoBoard(fx4.view) };
   if (fx4 && params.get('draw') === '1') fx4 = { ...fx4, view: withDrawPrompt(fx4.view) };
   // `&plan=1`: the pay-mana fixture says what auto pay would tap (the first two sources)
