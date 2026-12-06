@@ -1,0 +1,126 @@
+// Table menu: keyboard shortcuts, auto-confirm, stop settings, concede / leave. A popover next to the step bar.
+import { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
+import type { Step } from '@commandery/shared';
+import { useSettings } from '../lib/settings';
+import { cx } from '../lib/util';
+import { STEP_LABELS } from './helpers';
+import { SHORTCUT_HELP } from './keymap';
+import { AutoToggles } from './AutoToggles';
+import { ImagesToggle } from '../components/ImageControls';
+import { useGameMaybe } from './ctx';
+
+const STOP_STEPS: Step[] = ['upkeep', 'draw', 'main1', 'beginCombat', 'declareAttackers', 'declareBlockers', 'combatDamage', 'main2', 'end'];
+
+export function toggleStop(list: Step[], step: Step): Step[] {
+  return list.includes(step) ? list.filter((s) => s !== step) : [...list, step];
+}
+
+export function TableMenu({ onConcede, onLeave, canPlay }: { onConcede?: (() => void) | null; onLeave?: (() => void) | null; canPlay: boolean }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  const btn = useRef<HTMLButtonElement>(null);
+  const pacing = useSettings((s) => s.pacingMs);
+  const g = useGameMaybe();
+  const stops = useSettings((s) => s.stops);
+  const autoConfirm = useSettings((s) => s.autoConfirm);
+  const set = useSettings((s) => s.set);
+  useEffect(() => {
+    if (!open) return;
+    const h = (e: MouseEvent) => {
+      if (!ref.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const k = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setOpen(false);
+        btn.current?.focus();
+      }
+    };
+    window.addEventListener('mousedown', h);
+    window.addEventListener('keydown', k);
+    return () => {
+      window.removeEventListener('mousedown', h);
+      window.removeEventListener('keydown', k);
+    };
+  }, [open]);
+  return (
+    <div className="table-menu" ref={ref}>
+      <button ref={btn} className="btn btn-sm" onClick={() => setOpen(!open)} aria-expanded={open} aria-haspopup="true">
+        Menu
+      </button>
+      {open && (
+        <div className="table-menu-pop panel" role="menu">
+          <div className="row gap wrap">
+            <ImagesToggle />
+            {g?.phone && (
+              <>
+                <Link className="btn btn-sm" to="/">Lobby</Link>
+                <Link className="btn btn-sm" to="/decks">Decks</Link>
+                <Link className="btn btn-sm" to="/settings">Settings</Link>
+              </>
+            )}
+          </div>
+          <label className="row gap small" title="Waits a moment between what opponents do so you can follow it. Only affects what you see; nothing is skipped.">
+            Pause on opponent actions
+            <select className="input input-sm" value={pacing} aria-label="Pause briefly on opponent actions" onChange={(e) => set({ pacingMs: Number(e.target.value) as 0 | 500 | 1000 })}>
+              <option value={0}>off</option>
+              <option value={500}>0.5 s</option>
+              <option value={1000}>1 s</option>
+            </select>
+          </label>
+          {canPlay && (
+            <>
+              <label className="row gap small">
+                <input type="checkbox" checked={autoConfirm} onChange={(e) => set({ autoConfirm: e.target.checked })} /> Auto-confirm a single target
+              </label>
+              <AutoToggles />
+              <div className="panel-title small">Stop at (my turn)</div>
+              <div className="row gap wrap">
+                {STOP_STEPS.map((st) => (
+                  <label key={st} className={cx('chip', stops.myTurn.includes(st) && 'chip-on')}>
+                    <input type="checkbox" hidden checked={stops.myTurn.includes(st)} onChange={() => set({ stops: { ...stops, myTurn: toggleStop(stops.myTurn, st) } })} />
+                    {STEP_LABELS[st]}
+                  </label>
+                ))}
+              </div>
+              <div className="panel-title small">Stop at (opponents' turns)</div>
+              <div className="row gap wrap">
+                {STOP_STEPS.map((st) => (
+                  <label key={st} className={cx('chip', stops.opponentsTurn.includes(st) && 'chip-on')}>
+                    <input type="checkbox" hidden checked={stops.opponentsTurn.includes(st)} onChange={() => set({ stops: { ...stops, opponentsTurn: toggleStop(stops.opponentsTurn, st) } })} />
+                    {STEP_LABELS[st]}
+                  </label>
+                ))}
+              </div>
+            </>
+          )}
+          <div className="panel-title small">Keyboard</div>
+          <table className="tbl small">
+            <tbody>
+              {SHORTCUT_HELP.map((k) => (
+                <tr key={k.keys}>
+                  <td>
+                    <kbd className="kbd">{k.keys}</kbd>
+                  </td>
+                  <td>{k.what}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <div className="row gap">
+            {onConcede && (
+              <button className="btn btn-sm btn-danger" onClick={() => { setOpen(false); onConcede(); }}>
+                Concede
+              </button>
+            )}
+            {onLeave && (
+              <button className="btn btn-sm" onClick={() => { setOpen(false); onLeave(); }}>
+                Leave table
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

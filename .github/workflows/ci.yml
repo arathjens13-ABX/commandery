@@ -1,0 +1,86 @@
+name: CI
+
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Build, test, soak
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Read pinned Forge ref
+        id: forge
+        run: echo "ref=$(sed -n 's/^DEFAULT_REF="\(.*\)"/\1/p' scripts/fetch-forge.sh)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Forge card data
+        uses: actions/cache@v4
+        with:
+          path: vendor/forge
+          key: forge-${{ steps.forge.outputs.ref }}
+
+      - run: npm ci
+
+      - name: Fetch Forge card data (sparse, pinned)
+        run: bash scripts/fetch-forge.sh
+
+      - name: Generate card database
+        run: npm run build:cards
+
+      - name: Build all workspaces (type-checks)
+        run: npm run build
+
+      - name: Automation coverage report
+        run: npm run coverage
+
+      - name: Tests (all workspaces)
+        run: npm test
+
+      - name: Engine soak (10 bot games, invariants + replay checks)
+        run: npm run soak -w @commandery/engine -- 10
+
+  docker:
+    name: Docker image
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build image (no push)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          load: true
+          push: false
+          tags: commandery:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Smoke test /health
+        run: |
+          docker run -d --name cmdry -p 8080:8080 -v cmdry-data:/data commandery:ci
+          for i in $(seq 1 40); do
+            if curl -fsS http://127.0.0.1:8080/health; then echo; exit 0; fi
+            sleep 3
+          done
+          docker logs cmdry
+          exit 1
+      - name: Server process runs as non-root
+        run: |
+          docker exec cmdry sh -c "grep '^Uid:' /proc/1/status"
+          test "$(docker exec cmdry sh -c "awk '/^Uid:/{print \$2}' /proc/1/status")" != "0"

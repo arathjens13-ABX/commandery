@@ -1,0 +1,147 @@
+# Changelog
+
+All notable changes to Commandery. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow SemVer (pre-1.0: minor = feature round).
+The shared progress doc mirrors this file: https://claude.ai/artifact/WZYRAqupeAawkN9DmNxgqw
+
+## [Unreleased]
+_Next: owner go-live on a host (see docs/DEPLOY.md), then the next improvement loop._
+
+## [0.4.0] — 2026-12-06 — improvement loop, round 3 (release QA, deploy-ready hosting)
+Review: `docs/reviews/round-3-qa.md` (verdict "conditionally ready"; its blockers are fixed below).
+Measured: 439 tests passing; 40-game soak 0 exceptions, 0 invariant failures, 0 replay mismatches, 0 cancel-probe mismatches.
+
+### Added (deploy-ready hosting; go-live needs the owner's hosting account)
+- Hardened multi-stage `Dockerfile`: Forge card data fetched in its own cached stage and **pinned to a commit** (`FORGE_REF`), build + coverage stage, `npm prune --omit=dev`, runtime image with only compiled server/engine/web and generated data (105 MB tree), `NODE_ENV=production`, `HEALTHCHECK`, `SIGTERM` stop signal, non-root `node` user (entrypoint fixes ownership of a root-owned volume, then drops privileges), one-shot `RESTORE_FROM`. New `.dockerignore`.
+- `scripts/fetch-forge.sh`: pinned SHA/tag/branch via `FORGE_REF` (default = pinned commit), `FORGE_DIR`, and a `FORGE_SRC` local-checkout override for offline builds.
+- Recipes: `deploy/fly/fly.toml` (volume at `/data`, `/health` check, no auto-stop, websocket concurrency, 1 GB), `deploy/render/render.yaml` (Docker web service, persistent disk, health check), `deploy/compose/` (docker-compose + Caddy automatic HTTPS and websocket proxying, `TRUST_PROXY=1`).
+- Server: `PUBLIC_ORIGIN` (auto-allowed WebSocket origin), HSTS behind a trusted HTTPS proxy, `/health` adds `version`, `draining`, `lastBackupAt` and returns 503 while draining, graceful SIGTERM (players get a "server restarting" notice, inputs saved, final backup, then close), online SQLite backups every 6 h to `BACKUP_DIR` keeping `BACKUP_KEEP` (`BACKUP_EVERY_MS`, `SHUTDOWN_NOTICE_MS`), boot-time config log. 5 new server tests.
+- CI (`.github/workflows/ci.yml`): Node 22, npm cache, Forge cache keyed by `FORGE_REF`, card DB, build, coverage, all workspace tests, engine soak (10 games), Docker build (no push) with a `/health` and non-root smoke test.
+- `docs/DEPLOY.md`: Fly.io, Render and VPS step by step, env table, custom domain and HTTPS, backups and restore, upgrading, monitoring, costs, pre-launch checklist, and a list of what could not be verified without Docker or a hosting account.
+### Round 3 fixes (from `docs/reviews/round-3-qa.md`)
+- **P0 concede / game over.** Conceding in a bot game now shows the "You're out" banner (Leave table / Keep watching) at once, on desktop and phone. The server pushes a final per-viewer `gameView` before `gameOver` even when the game is abandoned, the conceded player may keep watching the bots for `ABANDON_GAME_MS` (120 s; Leave table ends it immediately), and `GameTable` treats the server's `gameOver` result as authoritative (`finished = view.status === 'finished' || view.result || props.result`), so no "You have priority" panel survives the end. The "no players left" result reads "Game ended ... nothing was rated" instead of "The game is a draw" (`GameResult.abandoned`). Reloading a finished game shows "This game has ended" with the result, a replay link when one exists, and Back to lobby (new `gameEnded` reply to `spectate`) instead of "No such running game".
+- **P1 ghost tables.** "Play vs 3 bots" creates a `practice` table: never listed, not joinable, dissolved (silently) when its game ends or the last human leaves. Open Tables also hides any table nobody is online at, and a table whose host closed the tab is removed after the disconnect grace (also after a game ends, seats of offline players are dropped).
+- **P1 leaving after a game.** Back to lobby / Leave after a practice game lands on a clean lobby (no pre-game room); Rematch on a practice game deals straight away. After a human game, Back to lobby gives up the rematch seat; Rematch stays explicit. Leaving a table yourself no longer toasts "Table closed".
+- **Rating farming.** A rated game counts only when every player has had `RATED_MIN_TURNS_EACH` turns (default 4); earlier ends are unrated, except that after one full round the losers still lose rating and the winner gains nothing. Documented on Formats, Ladder, README, DEPLOY.
+- Guest name: a returning guest asking for their old name gets it back when only their own idle, offline guest state holds it.
+- Phone search rows no longer truncate names (name gets its own line, actions wrap); colour pips and "Show them" are at least 40 px on touch/phone; "Within identity" is aligned with the pips and checkboxes; a new deck is named after its commander until you rename it; the Find-a-game card without decks points to Play vs 3 bots / Find players instead of a dead form; the hand-card preview opens right above the hovered card instead of over opponents; "Choose up to 2 cards (card)" is now "Choose up to 2 cards".
+- Tests: the replay/leak test no longer flakes (it treated a legitimately revealed opponent card as a leak); +9 server, +6 web, +2 engine tests.
+- Contracts (additive, optional): `createTable.practice`, `TableSummary.practice`, `leaveTable.gameId`, `tableClosed.silent`, `GameResult.abandoned`, new server message `gameEnded`.
+
+### Fixed
+- Engine: when the active player conceded mid-turn, another player could keep a priority decision in the aborted turn; it is now settled automatically (soak cancel-probe mismatch 1 in 1,052 → 0).
+- `npm run build:cards` (and so `npm run setup` and the old Dockerfile) failed on a clean checkout because the card compiler imports the built `@commandery/shared`; `build:cards` now builds it first.
+- Running games on a restart are saved and marked aborted (unchanged), now announced to players beforehand and documented.
+
+## [0.3.0] — 2026-12-06 — improvement loop, round 2 (new-user journey, table feel, engine accuracy)
+Reviews: `docs/reviews/round-2-decks.md`, `docs/reviews/round-2-table.md`.
+Measured: coverage 68.3% full / 19.7% partial / 12.0% manual of Commander-legal cards (stricter analysis: cards that previously
+claimed Full but fell back to manual mid-game are now counted honestly); precon slots 78.5% full; soak 9.4 decisions per
+player-turn, 0 exceptions, 0 replay mismatches (1 cancel-probe state mismatch in 1,052 probes still open); 416 tests.
+
+### Added (decks and new-user journey)
+- Lobby hero ("Play Magic: Commander in your browser" + one-line pitch) with a "Play now" flow: searchable precon dropdown (sensible default, remembers the last pick), **Play vs 3 bots** (creates the table, adds bots, readies and starts: one click from a cold start) and **Find players** (queue). The precon is saved as a deck automatically (no duplicates), so it works with zero saved decks. Links to Formats / settings / deck builder.
+- Phone navigation: below 760px the nav becomes a "Pages" button with a full-height sheet (48px rows, Settings and Formats included, card-art toggle and connection status inside).
+- "Play this deck" on every deck (vs bots / find players / open a table), also in the sticky phone bar; lobby deck defaults to the last-edited deck or the one just chosen.
+- Queue panel: live elapsed time, explanation of bracket widening (neighbouring brackets after 60 s) and "Play vs bots instead" (highlighted after 30 s); "Play vs 3 bots" next to "Queue up".
+- Table room: inline reason when Start is disabled, one-click "Fill with bots" (fills every seat and readies the host), "Use deck" re-readies automatically.
+- Deck sharing: "Copy share link" (deck page and Export). The deck is deflate-compressed + base64url into the URL hash (about 1.3 KB for 100 cards); `/decks/import#d=...` opens the import review with a clear error for damaged links. Client-only, no server change.
+- Deckbuilder keyboard: `/` focuses search, Up/Down/PageUp/PageDown move a highlighted result (`aria-activedescendant`), Enter adds, Shift+Enter sets the commander; a new empty deck starts with a "Step 1: choose a commander" banner and commander-only results (one click to show all cards); "N more outside your commander's colors - show" hint; tap a card on a phone to open a readable card sheet with Add / Remove / Set commander.
+- Card art on/off button (`Art: On/Off`) in the navbar (so also at the table) and the deckbuilder toolbar; a notice with Retry / "text only" when the image service cannot be reached.
+- Test hand: shows your commander, Keep / Mulligan (London, first free, click cards to bottom), Draw for turn 1-5 one at a time, land / curve hints and a turn table (land drops, castable spells).
+- Export styles: Plain, Moxfield (`1 Sol Ring (CMM) 400`) and Archidekt (`1x Sol Ring (cmm) 400 [Ramp]`), optional set codes and categories.
+- Import from an open deck shows "Import into: a new deck / Replace this deck" up front (also for precons); companions are kept in their own slot (not counted in the 100, shown in the commander box, exported and shared) instead of being dropped.
+- Automation legend (F / P / M) under the result count, F/P/M text badge on grid tiles; Ladder and Tiers empty states with calls to action ("Find a game", "Play a game", "How tiers work"), guests-are-not-ranked note, simulated-data note and the 10-game progress.
+- Accessibility: one `h1` per page, skip link, modals with `aria-labelledby`, focus trap and focus return (only the topmost modal handles Escape), Ctrl+Z runs the newest Undo toast (Undo toasts live 15 s), validity dot has a text alternative, aria-labels for lobby / tiers / formats fields.
+### Added (engine and server, table review)
+- Log: every attack line names its defenders ("Bot 2 attacks Guest with X, Y; attacks Bot 3 with Z."); every resolving spell / ability leaves a line ("X resolves: <effect>", or "resolves, but nothing happens" when it changed nothing); manual fallbacks read "(not automated; P resolves it by hand)" or "skipped for Bot N" instead of engine jargon; unautomated keywords are announced once when the permanent enters.
+- `sanitize.ts`: one cleaner for oracle-derived text in logs, the stack and prompts (CARDNAME / NICKNAME / EFFECTSOURCE, `{c:..}` `{p:..}` `{s:..}` `{n:..}`, `REP a_b` tables, `ABILITY`, `[optional]` brackets, "Token token"), tested over 2,000 real cards; a last-resort scrub also runs on every log line.
+- Auto-pay and affordability understand filter mana sources (Signets, Talismans, filter lands such as Mystic Gate / Mossfire Valley: `{1},{T}: Add {R}{G}`): the solver pays the filter's cost from other sources first, then uses its output; they appear in `payMana` sources with their activation cost; activating one by hand now charges its cost. Variable-output sources (Cabal Coffers) stay manual.
+- Job select keyword (Sage's Nouliths): creates the Hero token and attaches. Explore: extra land drop supported (`Effect` static `AdjustLandPlays`), fully automated.
+- `G.noops` / soak "silent no-op" audit: abilities that resolve with no state change and no log are recorded and listed by card.
+- Server: a conceded or eliminated player can `leaveTable` at once (their seat leaves the game too) and can create or join other tables; games with no human left (all conceded / left / disconnected past `ABANDON_GAME_MS`) end promptly, unrated, and leave Live games; Live games show the real turn.
+- Session takeover sends `error{code:'replaced'}` to the old socket, then closes it with 4001.
+### Changed (engine and server)
+- `DEFAULT_STOPS.myTurn` is now `['main1','main2']` (upkeep, beginning of combat and end step are opt-in); declare-attackers is a decision, not a stop, so attacking never depends on stopping at beginning of combat.
+- Coverage is more honest: an `Effect` whose embedded static uses a param the handler lacks (MayPlay, AffectedZone, ...) is now Partial/Manual (full 70.4% -> 68.3%).
+### Fixed (engine and server, table review)
+- `Attach`: `Defined$` is the host and `Object$` the attachment; Cloud / Final Fantasy equipment was attached backwards (log reversed, Equipment shown unattached).
+- `ConditionDefined$ Self | ConditionPresent$ ...` ignored the defined object, so Cloud made Treasure whenever any creature had power 7+.
+- Factorial slowdown of characteristics for self-referential statics (Heroes' Podium with many legendary creatures) could hang a game.
+- Unaffordable-looking spells with filter lands in play (Maddening Hex with Mountain, Forest, Mossfire Valley) are castable again.
+### Fixed (decks and new-user journey)
+- Hover preview no longer covers the search toolbar or the deck list: it opens after 250 ms beside the hovered row (scaled to the free space) and stays below `[data-preview-avoid]` regions; still off on touch.
+- Deck grid view: the copy count and +/- controls moved under the card, names no longer clipped.
+- Import review: the "1 issue" badge now reads "5/100 cards - you can add the rest in the editor" (real rule problems are counted separately, hover shows details).
+- Contrast: B mana pip (4.4:1 on panels, was 2.0:1), white-on-primary-button 5.3:1 (was 4.1:1) and hover 4.7:1; muted text slightly lighter. Selects / inputs show a visible `:focus-visible` outline (the `outline: none` is gone).
+- Touch targets: +/- and the deck-editor buttons, nav rows, modal buttons and phone inputs are at least 44 px on phones.
+- Documented hand-offs (game table, not changed here): chat input has no label, mulligan label and conceded-game copy live in `game/**`.
+
+### Added (table UI, round 2)
+Review: `docs/reviews/round-2-table.md` (screenshots `docs/reviews/r2-table/after-*.png`).
+- Phones: the global nav is hidden during a game (Menu has Lobby / Decks / Settings links); the decision sheet is a one-line "peek" (title + primary buttons, tap "More" to expand) and every new decision starts compact; landscape is side by side (board left, decision + hand docked right). The board gets 70% of the viewport in portrait and 57% in landscape (it was ~27% and ~0%). The footer is hidden in games on every screen (no more page-height scroll).
+- Event ticker: "Since your last move" (or "Happening now" while opponents act) with the casts, resolutions, attacks, damage and deaths since your previous decision, expandable to the full list; changed permanents pulse briefly and life totals pop a +/- delta.
+- Pacing setting (Menu > "Pause on opponent actions": off / 0.5 s / 1 s): client-side queue that spaces out views while opponents act. Views are never dropped; your decision, game over and reconnect flush the queue at once.
+- Combat clarity: an arrow with a label ("Bot 1 -> Bot 2 (3)") for every seat-to-seat attack, opponent vs opponent included (dashed when blocked); defending seats show "Attacked by 3 (Bot 1, Bot 2)"; phone opponent chips show "atk by N".
+- "You're out" banner after conceding or being eliminated: "Leave table / Keep watching". Leave frees the table, drops the "Return to game" pill and goes to the lobby.
+- Rated / Casual badge in the table header. In rated games the disallowed table tools are disabled up front with the reason (only tap, attach, transform, turn face up, reveal and notes work, the rest while a manual effect resolves); context menus, +/- life and commander damage follow the same rule.
+- Second tab: when the server reports the session was taken over (error code `replaced` or close code 4001 / 4409) the offline banner becomes "This game is open in another tab or window - Use here". No automatic reconnect war; the nav status reads "open in another tab".
+- Table menu: card art toggle, pacing, Escape closes it. Token picker shows the token's rules text. X prompts start at the largest affordable X.
+### Fixed (table UI, round 2)
+- The header no longer shows a stale "priority: Bot N"; it says "waiting for Bot N" or a "your decision" badge.
+- Clicking an unaffordable card (a commander without enough mana, with its tax) explains why in a toast; the command-zone chip says "Can't cast yet: {cost} (includes +N tax)".
+- Stack text is no longer ellipsised (scrolls instead); long option / charm-mode buttons wrap instead of clipping.
+- Target chips say whose permanent it is ("yours", "Bot 2"). Mulligan buttons: "Keep hand" / "Mulligan (free)" with an explanation tooltip; conceded players see "You conceded" on the game-over screen and "conceded" on their seat.
+- Lobby / game chat inputs have an accessible label.
+- A conceded or eliminated player no longer counts as having an active game in the nav pill and lobby banner.
+
+## [0.2.0] — 2026-12-06 — improvement loop, round 1 (deck import & building, game-table UX)
+Reviews: `docs/reviews/round-1-decks.md`, `docs/reviews/round-1-table.md`.
+### Added (decks)
+- Import review step for paste / file / link: matched, not-found (with "did you mean" fixes), ignored (sideboard, maybeboard, companion) and unreadable lines, commander picker (auto-detected from headers, `[Commander]` tags, `*CMDR*`, a bare first block, or an MTGO sideboard), editable deck name, count toast.
+- "From link" import for Archidekt and Moxfield through a new server endpoint `GET /api/import` (host allow-list, timeout, size cap, per-IP rate limit, cache); file upload for `.txt`/`.dek`/`.csv`; Download `.txt` export; backup/restore of all decks as `.json`.
+- Scryfall-style search syntax (`c:` `id:` `t:` `o:` `mv` `pow` `tou` `r:` `is:` `set:`, `or`, parentheses, negation, regex), unknown-filter hints and "did you mean" for misspelt names.
+- Deck editor: ramp/draw/removal/wipe counts, average MV, colour pips vs mana sources, group by type / mana value / category, list / compact / grid views, collapsible validation summary grouped by kind with jump-to-card and Remove, "Needs attention" list for unknown cards with one-click fixes, partner slot that filters the search to legal pairings, commander replacement toast with Undo.
+- Deck library: unique default names, duplicate-name checks, colour pips, N/100, validity dot and last-edited time per deck, filter, sort, folders.
+- Mobile deck editor: Decks / Search / Deck / Stats tabs, a sticky summary bar, always-visible `+ -` controls, no hover-preview takeover.
+### Fixed (decks)
+- A category header after `Commander` no longer turns every following card into a commander; section headers of every common form (`// Commander`, `Ramp (3)`, `SIDEBOARD:`, `[Commander{top}]`) are understood; CSV and `.dek` no longer import header rows as cards; Æ and single-slash names resolve; imports store canonical card names; an empty import can no longer be created.
+
+### Added (table UI)
+- New table layout: the decision panel is docked in the right column (collapsible) with the stack, table tools and log, so your own battlefield is never squeezed out by a prompt; seats are sized by their content and only the seats area scrolls. Opponent seats show life big, zone counts, commander damage, clocks and attackers at a glance, and any opponent board can be opened full size.
+- Compact battlefield: identical permanents stack into one tile with a count ("Mountain x5", "Goblin Token x7"), lands sit in a compact row, and in text mode permanents are one-line chips (name, P/T, counters, attack/block target) where tapped = dimmed + hatched + a glyph instead of sideways text.
+- Phone layout (<= 760px wide or short landscape): You / Opponents / Stack+Log tabs (tap or swipe), one-tap opponent chips for defenders and targets, the decision panel as a bottom sheet above a horizontally scrolling hand, 40px touch targets, long-press menu with "Inspect card".
+- Fewer clicks: clicking a hand card with a single affordable action plays or casts it at once; Space/Enter = primary action, Esc = cancel, A = attack all, F2 / F4 / F6 = pass until end of turn / stack resolves / my turn; "Attack all -> player" per defender, clicking an attacker again cycles its defender, per-attacker defender dropdown; a lone single-target choice auto-confirms (toggle in Menu); mana sources collapse into "Mountain x5" with +/- and "selected 2 of 3" copy.
+- Lists are fully clickable: attacker / blocker chips select, duplicates are numbered ("Goblin Token #2") with P/T and tapped state, and hovering a row flashes the matching tile on the table.
+- Big pickers: option lists over 12 entries get a search box (your creature types first); card windows (library search, graveyards) get filter, sort (name / type / mana value) and type grouping; choices among permanents or cards in hand are made directly on the table / hand bar instead of in a window.
+- Return to game: a "Return to game" pill in the nav (with your remaining decision time) and a banner in the lobby while a game runs, no stale pre-game table, and a confirmation before leaving a live game's page.
+- Log grouped by turn with sticky headers, All / Mine / Combat filter, damage / death / life lines colour-coded, engine jargon translated.
+- One non-stacking offline / rate-limited banner with a retry countdown and "Retry now" (identical toasts no longer stack).
+- Table menu: stop steps (also marked on the step bar), auto-confirm, keyboard cheat sheet, concede / leave.
+### Added (engine & server)
+- Smart auto-pass: priority with nothing to do but pass (mana abilities don't count) is skipped. Measured in a 40-game soak: decisions per player-turn 19.5 → 8.0; forced pass-only stops 10.3 → 0.8.
+- Auto-pick of forced choices (exactly as many legal targets/cards/options as required; never for optional, cost or commander-zone choices); unambiguous mana payments pay themselves. New settings in `StopSettings`: `autoPassNoActions`, `autoPick`, `autoPay` (`always` / `whenUnambiguous` / `never`), with toggles in Settings and the table Menu.
+- Log lines for combat damage (one per damage step, with life totals), lifelink, commander damage totals and token deaths.
+- Rate-limit errors carry `retryAfterMs`; guest limit raised to 60 per IP per hour.
+### Fixed (engine)
+- A "Cast" click after a table-tool action could run a different (stale) action, e.g. tap a land with no spell cast.
+- Unaffordable "you may pay" costs are declined automatically instead of prompting.
+- Library-search lists are sorted by name, so they no longer reveal library order.
+- A commander moved to graveyard/exile with table tools now gets the command-zone choice immediately.
+- Two crash cases found by the new soak seeds (unsupported `Count$` in a layer, intervening-if re-check).
+
+## [0.1.0] — 2026-12-04
+### Added
+- Card database built from Forge scripts: 34,482 cards (32,517 Commander-legal), legality, color identity, Game Changers, partners, 188 precons, 864 tokens, bracket data.
+- Deck parsing/export/validation and bracket estimator shared by client and server.
+- Rules engine (TypeScript, deterministic, seeded): priority/stack, mana auto-pay solver, combat, SBAs, layers, all Commander rules; Forge-script interpreter (70.4% of Commander-legal cards fully automated, 80.0% of precon slots); manual-resolution fallback with table tools; practice bot; coverage and soak tools.
+- Server: lobby, tables, queue, challenges, spectating, reconnect, clocks, SQLite persistence, Elo ladder, meta/tiers, replays.
+- Web client: lobby, deckbuilder (search, validation, curve, precon import, goldfish), game table for every decision kind, ladder, tiers, formats, cards, settings, replays.
+- README, Dockerfile, GPL-3.0 license, Forge fetch script.
+### Fixed
+- Mana abilities produced no mana with real cards (re-asked for {T} cost); solver could tap one land for two abilities; restricted mana used for any spell.
+- Hexproof/shroud wrongly applied to spells on the stack; "can't be countered" not honoured.
+### Security
+- Strict input shape validation (malformed input could abort rated games).
+- Closed leaks: hand→library log names, copy-token of hidden cards, face-down manual moves, consent prompt names, face-down commander flag.
+- Per-IP auth/guest limits, replay limits, TRUST_PROXY, explicit dev mode, consent-based rematch, generic abort messages.
+- Rated games: resource-creating table tools only during manual resolution.

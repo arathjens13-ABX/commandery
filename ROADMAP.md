@@ -1,0 +1,32 @@
+# Roadmap
+
+Live, editable version: https://claude.ai/artifact/WZYRAqupeAawkN9DmNxgqw (keep both in sync after each round).
+
+| Item | Area | Horizon | Status |
+|---|---|---|---|
+| Import decks from Moxfield and Archidekt links | Decks | Now | Done (0.2.0) |
+| Stronger paste import: set codes, categories, maybeboards, clear error report | Decks | Now | Done (0.2.0) |
+| Deckbuilder flow: commander picker, identity-aware search, quick add | Decks | Now | Done (0.2.0) |
+| Table readability: seat sizing, hand, stack, clearer prompts | Table | Now | Done (0.2.0) |
+| Fewer clicks: smarter auto-pass, hotkeys, auto-pick a single legal target | Table | Now | Done (0.2.0) |
+| Mobile-friendly table layout | Table | Now | Done (0.2.0) |
+| Auto-pay with Signets and filter mana sources | Engine | Now | Done (0.3.0) |
+| Automate Cascade, Storm, spell copies, cast-without-paying, Suspend | Engine | Next | Planned |
+| Deck sharing links | Social | Now | Done (0.3.0) |
+| Profiles, friends list | Social | Next | Planned |
+| Replay viewer polish | Social | Next | Planned |
+| Duel Commander, Brawl, Oathbreaker | Formats | Later | Planned |
+| Stronger practice bot | Engine | Later | Planned |
+| Public hosting: Deploy-ready (0.4.0); go-live needs owner's account (single instance + SQLite volume; Postgres for multi-instance is later) | Ops | Now | Deploy-ready |
+| Postgres + multi-instance scale, resume games after restart | Ops | Later | Planned |
+| Link import verified against live Archidekt/Moxfield (sandbox can't reach them) | Decks | Now | Planned |
+| Deck view on the table: card images mode check, hand bar sizing | Table | Now | Planned (needs real Scryfall access to check art mode) |
+| Release blockers from round-3 QA (concede/game over, ghost tables, clean exit, rating farming) | Release | Now | Done (0.4.0) |
+| Resume running games after a deploy (replay saved inputs) | Ops | Next | Planned |
+| Takedown contact email in README | Release | Now | Needs owner |
+| New-user path: play a precon vs bots in one click | Onboarding | Now | Done (0.3.0) |
+| Impulse-play effects (MayPlay/exile-play, ~460 cards) | Engine | Next | Planned |
+| Cancel-rollback probe mismatch (1 in 1,052) | Engine | Now | Done (0.4.0): decisions left in a turn aborted by a concede are now settled |
+
+## Improvement loop
+Each round: (1) independent reviewer agents use the running site in a real browser and write ranked findings to `docs/reviews/round-N-*.md`; (2) triage; (3) builder agents implement with tests; (4) orchestrator verifies (all suites + browser walkthrough), updates CHANGELOG/ROADMAP/the shared doc, commits.

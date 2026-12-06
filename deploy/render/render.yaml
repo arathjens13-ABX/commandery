@@ -1,0 +1,32 @@
+# Commandery on Render (Blueprint). One web service with a persistent disk (SQLite). Persistent disks need a paid instance type.
+# Use: push the repo to GitHub -> Render dashboard -> New -> Blueprint -> pick the repo; Render reads this file.
+# NOTE: Render only looks for render.yaml at the repo root by default; either copy it there (cp deploy/render/render.yaml render.yaml)
+# or choose this path when creating the Blueprint.
+services:
+  - type: web
+    name: commandery
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    plan: starter                     # 512 MB RAM is too small for the 34k-card database: use `standard` (2 GB) if you see OOM restarts
+    region: oregon                    # Portland
+    numInstances: 1                   # never more than 1 (SQLite on a disk)
+    healthCheckPath: /health
+    autoDeploy: false                 # deploys drop running games (see docs/DEPLOY.md); trigger them yourself
+    disk:
+      name: commandery-data
+      mountPath: /data
+      sizeGB: 3
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: "8080"
+      - key: DB_PATH
+        value: /data/commandery.db
+      - key: BACKUP_DIR
+        value: /data/backups
+      - key: TRUST_PROXY
+        value: "1"                    # UNVERIFIED hop count on Render: see docs/DEPLOY.md "Render"
+      - key: PUBLIC_ORIGIN
+        sync: false                   # Render prompts for it: https://<service>.onrender.com or your custom domain
