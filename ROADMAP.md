@@ -37,6 +37,10 @@ Live, editable version: https://claude.ai/artifact/WZYRAqupeAawkN9DmNxgqw (keep 
 | 4 | Combat motion: attack slide, block clash, damage numbers, death fade; reduced motion + on/off setting | Done (PR #8) |
 | 5 | Polish: hand fan fit at 1080p, clearer playable cards, source card on choices, phone parity | Done (PR #9) |
 | 6 | Play areas and feel: labeled zones (creatures, artifacts, enchantments, planeswalkers and other, lands) with library/graveyard/exile piles; card-play animations; optional manual draw | In review |
+| 7 | Hands-on table: table kit, library pile menu, drag and drop, dice/coin/random player, quick tokens, hotkeys | In review |
+| 8 | Game trackers: storm and spells this turn, lands played, cards drawn, graveyard types, designations (Monarch, Initiative, Day/Night, City's Blessing), life history | Planned |
+| 9 | Priority control: hold priority, auto-yield to a trigger, stop on a named card, auto-pay preview | Planned |
+| 10 | Table talk: emotes, ping a card, "wait" request, card links in chat | Planned |
 | later | Engine: play with top of library revealed (Courser), look at top any time (Bolas's Citadel) | Planned |
 
 ## Improvement loop

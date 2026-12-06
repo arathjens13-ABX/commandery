@@ -6,6 +6,13 @@ The shared progress doc mirrors this file: https://claude.ai/artifact/WZYRAqupeA
 ## [Unreleased]
 _Next: owner go-live on a host (see docs/DEPLOY.md), then the next improvement loop._
 
+### Features, round 7: hands-on table
+- **Table kit** (the tools drawer on the side rail) replaces the old collapsed toolbar: library actions (draw 1, draw N, mill N, look at the top N and arrange them, reveal the top card, search, shuffle), dice and chance (coin, d4 to d20, any-sided die, random player), a quick token palette (Treasure, Clue, Food, Blood, Map and 15 common creature tokens, with count, tapped and a "recent" row), and board tools (untap all, note).
+- **Library pile menu**: click (or right-click) your library pile for the same library actions. Graveyard and exile piles have a right-click menu too.
+- **Drag and drop**: drag a card from your hand onto your play area to play it (the normal rules path when it's playable, otherwise a table-tool move), or drag your cards onto your hand, library (top), graveyard or exile pile to move them.
+- **Hotkeys**: D draw (or answer the manual draw prompt), T tap/untap the permanent under the pointer, U untap all, G graveyard, X exile. Listed in the shortcut help.
+- **Engine**: new manual ops `roll` (2 to 1000 sides; 2 is a coin), `randomPlayer` and `revealTop`. They use the seeded game RNG (replays match), log for everyone, and are allowed in rated games because they gain no resources.
+
 ### Gameplay UX, step 6: play areas, card-play motion, manual draw
 - **Zoned play areas (new default).** Every player's area is laid out in labeled zones: Creatures across the top, then Artifacts, Enchantments and "Planeswalkers & other", then Lands. A permanent with several types goes to the first that fits in that order (an artifact creature is a creature, an artifact land is a land). Attachments stay with their host. Each zone shows its count; empty zones stay as a dashed outline so the layout never shifts around.
 - **Library, graveyard and exile piles.** Your mat has a pile column: library (card back and count, or the known top card), graveyard and exile (top card and count; click to look through). Opponents get the same piles in small, inline with their hand count. The old Lib/GY/Exile chips are gone in this layout.

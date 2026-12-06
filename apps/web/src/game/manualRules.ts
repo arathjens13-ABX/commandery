@@ -4,7 +4,7 @@ import type { ManualOp } from '@commandery/shared';
 export const MANUAL_WHY = 'Manual tools are available only while you hold priority or are resolving a manual effect.';
 export const RATED_WHY = 'Rated game: only tap, attach, transform, turn face up, reveal and notes are allowed, and other tools only while resolving a manual effect.';
 
-export const RATED_OK_OPS: ManualOp['op'][] = ['note', 'reveal', 'tap', 'attach', 'transform', 'turnFaceUp'];
+export const RATED_OK_OPS: ManualOp['op'][] = ['note', 'reveal', 'tap', 'attach', 'transform', 'turnFaceUp', 'roll', 'randomPlayer', 'revealTop'];
 
 export interface ManualState {
   /** The engine would accept manual ops now (priority holder or manual resolution). */

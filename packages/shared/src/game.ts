@@ -410,7 +410,13 @@ export type ManualOp =
   | { op: 'gainControl'; card: ObjectId; controller: PlayerId }
   | { op: 'addMana'; mana: Partial<ManaPool> }
   | { op: 'untapAll' }
-  | { op: 'note'; text: string };
+  | { op: 'note'; text: string }
+  /** Roll a die with `sides` sides (2 = flip a coin). The result is logged for everyone and uses the game's seeded RNG. */
+  | { op: 'roll'; sides: number }
+  /** Pick a player at random (all players still in the game). */
+  | { op: 'randomPlayer' }
+  /** Reveal the top card of your library to everyone. */
+  | { op: 'revealTop' };
 
 /** Anything a client can send for a game. */
 export type GameInput =
