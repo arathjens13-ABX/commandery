@@ -176,12 +176,12 @@ function actionTag(a: LegalAction): string | null {
   return null;
 }
 
-function ActionButton({ a, onGo, keyHint }: { a: LegalAction; onGo(): void; keyHint?: string | null }) {
+function ActionButton({ a, onGo, keyHint, hero }: { a: LegalAction; onGo(): void; keyHint?: string | null; hero?: boolean }) {
   const tag = actionTag(a);
   const unaffordable = 'affordable' in a && a.affordable === false;
   return (
     <button
-      className={cx('btn', a.type === 'pass' ? '' : 'btn-action', unaffordable && 'btn-unaffordable')}
+      className={cx('btn', a.type === 'pass' ? '' : 'btn-action', hero && 'btn-primary btn-hero', unaffordable && 'btn-unaffordable')}
       data-peek={a.type === 'pass' ? '' : undefined}
       onClick={onGo}
       title={unaffordable ? `${a.label} — you can't pay for this right now (you can still start and cancel)` : a.label}
@@ -214,7 +214,8 @@ function PriorityPanel({ d, title, ix, respond }: { d: DecisionOf<'priority'>; t
         onCancel={() => ix.patch(() => ({ actionCard: null }))}
       />
       <div className="row gap wrap">
-        {free.map((a) => (
+        {pa.plain && <ActionButton key={pa.plain.id} a={pa.plain} onGo={() => go(pa.plain!)} keyHint={keyHint(pa.plain)} hero />}
+        {free.filter((a) => a !== pa.plain).map((a) => (
           <ActionButton key={a.id} a={a} onGo={() => go(a)} keyHint={keyHint(a)} />
         ))}
         {!d.manualAllowed && <span className="muted small">(manual tools unavailable)</span>}

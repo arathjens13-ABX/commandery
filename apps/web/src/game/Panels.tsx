@@ -93,6 +93,7 @@ export function StackPanel({ view }: { view: GameView }) {
                   <span className={`badge kind-${it.kind}`}>{it.kind === 'spell' ? 'Spell' : it.kind === 'activated' ? 'Ability' : 'Trigger'}</span>
                   <strong>{it.name}</strong>
                   <span className="muted small">{playerName(view, it.controller)}</span>
+                  {i === 0 && <span className="stack-next">resolves next</span>}
                   {it.isCopy && <span className="badge">copy</span>}
                   {it.manual && <span className="badge badge-warn" title="The engine cannot automate this; its controller will resolve it manually">manual</span>}
                 </div>

@@ -39,6 +39,27 @@ export function withDemoCombat(view: GameView): GameView {
   return { ...view, objects, combat: { attackers } };
 }
 
+/** `?stack=1`: put an opponent spell and a trigger on the stack and some mana in my pool, to eyeball the center of the table. */
+export function withDemoStack(view: GameView): GameView {
+  const opp = view.players.find((p) => p.id !== view.you);
+  if (!opp || !view.you) return view;
+  const me = view.you;
+  const myCreature = Object.values(view.objects).find((o) => o.controller === me && o.zone === 'battlefield' && o.types?.includes('creature'));
+  const stack: GameView['stack'] = [
+    { id: 'demo-trig', controller: opp.id, kind: 'triggered', name: 'Soul Warden', text: 'Whenever another creature enters, you gain 1 life.', targets: [] },
+    {
+      id: 'demo-spell',
+      controller: opp.id,
+      kind: 'spell',
+      name: 'Arc Lightning',
+      text: 'Arc Lightning deals 3 damage divided as you choose among one, two, or three targets.',
+      targets: [{ kind: 'player', id: me }, ...(myCreature ? [{ kind: 'object' as const, id: myCreature.id }] : [])],
+    },
+  ];
+  const players = view.players.map((p) => (p.id === me ? { ...p, manaPool: { ...p.manaPool, R: 2, G: 1 } } : p));
+  return { ...view, stack, players };
+}
+
 export function DevFixturesPage() {
   const fixtures = useMemo(loadFixtures, []);
   const want = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('f') : null;
@@ -49,7 +70,9 @@ export function DevFixturesPage() {
   const [useSample, setUseSample] = useState(false);
   const demoCombat = typeof location !== 'undefined' && new URLSearchParams(location.search).get('combat') === '1';
   const found = fixtures.find((f) => f.name === name);
-  const fx = found && demoCombat ? { ...found, view: withDemoCombat(found.view) } : found;
+  const demoStack = typeof location !== 'undefined' && new URLSearchParams(location.search).get('stack') === '1';
+  const fx0 = found && demoCombat ? { ...found, view: withDemoCombat(found.view) } : found;
+  const fx = fx0 && demoStack ? { ...fx0, view: withDemoStack(fx0.view) } : fx0;
   const ensure = useCardCache((s) => s.put);
   const loadSample = () => {
     setCardService(new LocalService(SAMPLE_CARDS, 'sample'));

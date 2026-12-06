@@ -71,7 +71,7 @@ export function CommanderDamage({ p, onClose }: { p: PlayerView; onClose: () => 
   );
 }
 
-function CmdSlot({ id, tax }: { id: string; tax: number }) {
+export function CmdSlot({ id, tax }: { id: string; tax: number }) {
   const g = useGame();
   const o = g.view.objects[id];
   const d = o ? g.cardOf(o) : null;
