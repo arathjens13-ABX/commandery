@@ -15,7 +15,7 @@ import { STEP_LABELS, STEP_ORDER, playerName } from './helpers';
 import { CmdSlot, CommanderDamage } from './PlayerBoard';
 import { pendingVerb } from './turnCues';
 import { KnownHand, LibraryTop } from './Reveals';
-import { Piles, ZonedBattlefield } from './Zones';
+import { Piles, ZonedBattlefield, useDropZone } from './Zones';
 
 const MANA_KEYS = ['W', 'U', 'B', 'R', 'G', 'C'] as const;
 const STARTING_LIFE = 40;
@@ -291,11 +291,13 @@ export function Mat({ p, me = false }: { p: PlayerView; me?: boolean }) {
 // ------------------------------------------------------------------ hand ----
 /** The hand as a fan of overlapping cards; hover lifts a card, playable cards glow. */
 export function HandFan({ ids }: { ids: ObjectId[] }) {
+  const g = useGame();
+  const drop = useDropZone('hand', !g.readOnly && !!g.you);
   const n = ids.length;
-  if (!n) return <div className="wt-hand wt-hand-empty muted small">Your hand is empty</div>;
+  if (!n) return <div className={cx('wt-hand wt-hand-empty muted small', drop.over && 'drop-over')} {...drop.props}>Your hand is empty</div>;
   const spread = Math.min(3.5, 24 / Math.max(n, 1));
   return (
-    <div className="wt-hand" aria-label="Your hand" style={{ ['--n' as string]: n }}>
+    <div className={cx('wt-hand', drop.over && 'drop-over')} aria-label="Your hand" style={{ ['--n' as string]: n }} {...drop.props}>
       {ids.map((id, i) => {
         const off = i - (n - 1) / 2;
         return (

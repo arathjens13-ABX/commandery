@@ -65,3 +65,18 @@ describe('card play motion', () => {
     expect(playMotion(a, view(1, { b: { zone: 'battlefield' } })).entered.size).toBe(0);
   });
 });
+
+import { mapTableKey, QUICK_TOKENS } from './TableKit';
+describe('table hotkeys and quick tokens', () => {
+  it('maps letters to table actions, not while typing or with modifiers', () => {
+    expect(mapTableKey({ key: 'd' }, false)).toBe('draw');
+    expect(mapTableKey({ key: 'T' }, false)).toBe('tap');
+    expect(mapTableKey({ key: 'u' }, false)).toBe('untapAll');
+    expect(mapTableKey({ key: 'd' }, true)).toBeNull();
+    expect(mapTableKey({ key: 'd', ctrlKey: true }, false)).toBeNull();
+    expect(mapTableKey({ key: 'q' }, false)).toBeNull();
+  });
+  it('quick token ids are unique', () => {
+    expect(new Set(QUICK_TOKENS.map((t) => t.id)).size).toBe(QUICK_TOKENS.length);
+  });
+});

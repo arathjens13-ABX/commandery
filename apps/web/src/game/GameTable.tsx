@@ -13,6 +13,7 @@ import { DecisionPanel } from './DecisionPanel';
 import { GameCtx, type GameCtxValue } from './ctx';
 import { useInteraction } from './interaction';
 import { ManualToolbar, ZoneViewer, objectMenu, playerMenu } from './ManualTools';
+import { TableKit, mapTableKey, runTableKey } from './TableKit';
 import { MANUAL_WHY, opAllowed } from './manualRules';
 import { attackedBy as attackedByOf, buildCombatLines, seatFlows } from './combat';
 import { advanceMark, buildRecap, diffViews, initMark, maxSeq, type RecapMark } from './recap';
@@ -239,6 +240,14 @@ export function GameTable(props: GameTableProps) {
     attackedBy,
     drawPending,
     drawNow: () => drawPending && respond({ kind: 'options', ids: ['draw'] }),
+    dropCard: (id, to) => {
+      const o = view.objects[id];
+      if (!o || readOnly) return;
+      if (o.zone === to) return;
+      // playing from hand onto the battlefield goes through the normal rules path (land drop / cast with costs)
+      if (to === 'battlefield' && o.zone === 'hand' && ix.hl[id] === 'playable') return ix.onObjectClick(id);
+      manual({ op: 'move', card: id, to, position: to === 'library' ? 'top' : undefined });
+    },
     entered: play.entered,
     landscape,
     clockFor: (pid) => {
@@ -254,6 +263,20 @@ export function GameTable(props: GameTableProps) {
     pickMode: attach ? { kind: 'attach', card: attach } : null,
     phone,
   };
+
+  const ctxRef = useRef(ctx);
+  ctxRef.current = ctx;
+  useEffect(() => {
+    if (phone) return;
+    const h = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      const typing = !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable);
+      const k = mapTableKey(e, typing);
+      if (k && runTableKey(k, ctxRef.current)) e.preventDefault();
+    };
+    window.addEventListener('keydown', h);
+    return () => window.removeEventListener('keydown', h);
+  }, [phone]);
 
   const players = view.players;
   const youIdx = Math.max(0, players.findIndex((p) => p.id === you));
@@ -434,7 +457,7 @@ export function GameTable(props: GameTableProps) {
     ) : drawer === 'seen' ? (
       <SeenPanel seen={seen} />
     ) : drawer === 'tools' ? (
-      <ManualToolbar />
+      <TableKit />
     ) : null;
   const showTools = !readOnly && !!you;
   const hasCenter = view.stack.length > 0 || !!view.combat?.attackers.length || !!ticker;

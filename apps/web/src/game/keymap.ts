@@ -43,6 +43,10 @@ export const SHORTCUT_HELP: { keys: string; what: string }[] = [
   { keys: 'F2', what: 'Pass until end of turn' },
   { keys: 'F4', what: 'Pass until the stack resolves' },
   { keys: 'F6', what: 'Pass until my next turn' },
+  { keys: 'D', what: 'Draw a card (answers the draw prompt when you draw your own)' },
+  { keys: 'T', what: 'Tap or untap the permanent under the pointer' },
+  { keys: 'U', what: 'Untap all your permanents' },
+  { keys: 'G / X', what: 'Look through your graveyard / exile' },
 ];
 
 /** Horizontal swipe detector for the phone tabs: -1 = next tab (swipe left), 1 = previous, 0 = none. */

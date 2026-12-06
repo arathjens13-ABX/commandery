@@ -69,6 +69,7 @@ export function CardTile({ id, size = 'md', onClickOverride, extraClass, showBad
   const pt = o.power != null && o.toughness != null && isPerm ? `${o.power}/${o.toughness}` : null;
   const tag = g.tags[id];
   const chip = variant === 'chip';
+  const canDrag = !g.readOnly && !g.phone && !!g.you && (o.zone === 'hand' ? o.owner === g.you : o.zone === 'battlefield' ? o.controller === g.you : false);
   return (
     <div
       className={cx(
@@ -90,6 +91,15 @@ export function CardTile({ id, size = 'md', onClickOverride, extraClass, showBad
         extraClass,
       )}
       data-id={id}
+      draggable={canDrag || undefined}
+      onDragStart={
+        canDrag
+          ? (e) => {
+              e.dataTransfer.setData('application/x-commandery-card', id);
+              e.dataTransfer.effectAllowed = 'move';
+            }
+          : undefined
+      }
       data-count={count > 1 ? count : undefined}
       data-members={members && members.length > 1 ? members.join(' ') : undefined}
       onClick={(e) => {

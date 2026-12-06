@@ -82,7 +82,7 @@ function affectedBy(g: G, actor: PlayerId, op: ManualOp): { players: Set<PlayerI
   return { players, objects };
 }
 
-const RATED_PRIORITY_OPS = new Set<ManualOp['op']>(['note', 'reveal', 'tap', 'attach', 'transform', 'turnFaceUp']);
+const RATED_PRIORITY_OPS = new Set<ManualOp['op']>(['note', 'reveal', 'tap', 'attach', 'transform', 'turnFaceUp', 'roll', 'randomPlayer', 'revealTop']);
 
 export function checkManualPermission(g: G, pend: PendLike, actor: PlayerId, op: ManualOp): PermResult {
   const s = g.s;
@@ -320,6 +320,28 @@ function* applyManual(g: G, actor: PlayerId, op: ManualOp): Gen<void> {
       break;
     }
     case 'note': log(`${me}: ${esc(op.text.slice(0, 300))}`); break;
+    case 'roll': {
+      const n = Math.max(2, Math.min(op.sides, 1000));
+      const r = g.int(n) + 1;
+      log(n === 2 ? `${me} flips a coin: ${r === 1 ? 'heads' : 'tails'}.` : `${me} rolls a d${n}: ${r}.`);
+      break;
+    }
+    case 'randomPlayer': {
+      const alive = s.players.filter((p) => p.status === 'playing');
+      if (!alive.length) return;
+      const p = alive[g.int(alive.length)]!;
+      log(`${me} picks a random player: ${g.pn(p.id)}.`);
+      break;
+    }
+    case 'revealTop': {
+      const lib = s.lists[actor].library;
+      const top = lib.at(-1);
+      if (!top) { log(`${me}'s library is empty.`); return; }
+      s.revealed.push({ id: ++s.nextReveal, cards: [top], by: actor, to: 'all', reason: 'top of library' });
+      g.touch();
+      log(`${me} reveals the top card of their library: ${g.r(top)}.`);
+      break;
+    }
   }
   void newObject; void chars; void ({} as ZoneName);
 }

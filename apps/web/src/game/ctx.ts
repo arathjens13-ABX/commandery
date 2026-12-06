@@ -48,6 +48,8 @@ export interface GameCtxValue {
   drawPending?: boolean;
   /** Answer the manual draw prompt. */
   drawNow(): void;
+  /** A card was dragged onto a zone: play it (hand to battlefield, when playable) or move it with the table tools. */
+  dropCard(id: ObjectId, to: import('@commandery/shared').ZoneName): void;
   /** Cards that just arrived: 'fly' (a played card lands), 'drop' (entered from elsewhere), 'draw' (new in hand). */
   entered?: ReadonlyMap<ObjectId, 'fly' | 'drop' | 'draw'>;
 }

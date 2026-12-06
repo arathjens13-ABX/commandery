@@ -66,6 +66,8 @@ export function checkManualShape(op: unknown): string | null {
     case 'attach': return isStr(op.card) && (op.to === null || isStr(op.to)) ? null : bad;
     case 'gainControl': return isStr(op.card) && isStr(op.controller) ? null : bad;
     case 'addMana': return isObj(op.mana) && Object.entries(op.mana).every(([k, v]) => MANA.includes(k) && isInt(v) && v >= 0 && v <= 100) ? null : bad;
+    case 'roll': return isInt(op.sides) && (op.sides as number) >= 2 && (op.sides as number) <= 1000 ? null : bad;
+    case 'randomPlayer': case 'revealTop': return null;
     case 'note': return typeof op.text === 'string' && op.text.length <= 1000 ? null : bad;
     default: return 'unknown manual op';
   }
