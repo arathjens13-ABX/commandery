@@ -2,6 +2,9 @@ import { create } from 'zustand';
 import { DEFAULT_STOPS, type StopSettings } from '@commandery/shared';
 import { loadJSON, saveJSON } from './storage';
 
+export const TABLE_THEMES = ['felt', 'stone', 'ember', 'contrast', 'commander'] as const;
+export type TableTheme = (typeof TABLE_THEMES)[number];
+
 export interface SettingsState {
   textOnly: boolean; // default OFF: images enabled
   imageSize: 'small' | 'normal';
@@ -11,6 +14,8 @@ export interface SettingsState {
   autoConfirm: boolean;
   /** Pause between views while opponents act (0 = off, 500, 1000 ms). Client-side only. */
   pacingMs: 0 | 500 | 1000;
+  /** Look of the desktop game table. */
+  tableTheme: TableTheme;
   set(patch: Partial<Omit<SettingsState, 'set'>>): void;
 }
 
@@ -30,6 +35,7 @@ export const useSettings = create<SettingsState>((set, get) => {
     sound: false,
     autoConfirm: saved.autoConfirm ?? true,
     pacingMs: saved.pacingMs === 500 || saved.pacingMs === 1000 ? saved.pacingMs : 0,
+    tableTheme: (TABLE_THEMES as readonly string[]).includes(saved.tableTheme as string) ? (saved.tableTheme as TableTheme) : 'felt',
     stops: saved.stops ?? { myTurn: [...DEFAULT_STOPS.myTurn], opponentsTurn: [...DEFAULT_STOPS.opponentsTurn] },
     set(patch) {
       set(patch);

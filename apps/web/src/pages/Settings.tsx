@@ -1,3 +1,4 @@
+import { ThemePicker } from '../game/WarTable';
 import { DEFAULT_STOPS, type Step } from '@commandery/shared';
 import { STEP_LABELS } from '../game/helpers';
 import { useSettings } from '../lib/settings';
@@ -31,6 +32,12 @@ export function SettingsPage() {
             <option value="normal">Normal</option>
           </select>
         </label>
+      </section>
+
+      <section className="panel">
+        <h2>Table theme</h2>
+        <p className="muted small">How the game table looks on a computer screen. Phones keep the compact layout.</p>
+        <ThemePicker />
       </section>
 
       <section className="panel">

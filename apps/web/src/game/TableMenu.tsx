@@ -1,4 +1,5 @@
 // Table menu: keyboard shortcuts, auto-confirm, stop settings, concede / leave. A popover next to the step bar.
+import { ThemePicker } from './WarTable';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { Step } from '@commandery/shared';
@@ -60,6 +61,12 @@ export function TableMenu({ onConcede, onLeave, canPlay }: { onConcede?: (() => 
               </>
             )}
           </div>
+          {!g?.phone && (
+            <>
+              <div className="panel-title small">Table theme</div>
+              <ThemePicker />
+            </>
+          )}
           <label className="row gap small" title="Waits a moment between what opponents do so you can follow it. Only affects what you see; nothing is skipped.">
             Pause on opponent actions
             <select className="input input-sm" value={pacing} aria-label="Pause briefly on opponent actions" onChange={(e) => set({ pacingMs: Number(e.target.value) as 0 | 500 | 1000 })}>

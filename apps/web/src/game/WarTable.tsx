@@ -1,12 +1,12 @@
 // "War Table" desktop layout pieces: phase bar, player mats, the stack in the middle of the table,
 // the fanned hand, the floating mana pool and the side rail with its drawer (log / chat / tools).
 // Phones keep the tabbed layout in GameTable; these components are desktop-only.
-import { useState, type ReactNode } from 'react';
+import { useState, type CSSProperties, type ReactNode } from 'react';
 import type { GameView, ObjectId, PlayerView } from '@commandery/shared';
 import { contextTrigger } from '../components/Dialogs';
 import { Modal } from '../components/Modal';
 import { useImageSet } from '../cards/images';
-import { useSettings } from '../lib/settings';
+import { TABLE_THEMES, useSettings, type TableTheme } from '../lib/settings';
 import { cx, fmtClock } from '../lib/util';
 import { Battlefield, CardTile } from './BFCard';
 import { attackedByText } from './combat';
@@ -319,5 +319,41 @@ export function SideRail({ open, onOpen, chatCount, showTools }: { open: DrawerT
         </button>
       ))}
     </nav>
+  );
+}
+
+// ------------------------------------------------------------------ themes ----
+const THEME_INFO: Record<TableTheme, { name: string; note: string }> = {
+  felt: { name: 'War Table', note: 'Green felt and brass (default)' },
+  stone: { name: 'Stone Hall', note: 'Cool slate with silver trim' },
+  ember: { name: 'Ember Forge', note: 'Dark forge with orange glow' },
+  contrast: { name: 'High Contrast', note: 'Black, white and yellow; thicker outlines' },
+  commander: { name: 'Commander Colors', note: "Tinted by your commander's colors" },
+};
+const IDENTITY_ACCENT: Record<string, string> = { W: '#e8d59a', U: '#6aa8f0', B: '#b38ad6', R: '#f07a50', G: '#6cc68a' };
+
+/** Inline CSS variables for the Commander Colors theme: --wt-cmd (and --wt-cmd2 for two or more colors). */
+export function commanderThemeVars(view: GameView): Record<string, string> {
+  const me = view.players.find((p) => p.id === view.you);
+  const cols: string[] = [];
+  for (const c of me?.commanders ?? []) for (const col of (c.objectId ? view.objects[c.objectId]?.colors : undefined) ?? []) if (!cols.includes(col)) cols.push(col);
+  const a = IDENTITY_ACCENT[cols[0] ?? ''] ?? '#c9c2b0';
+  const b = IDENTITY_ACCENT[cols[1] ?? ''];
+  return b ? { '--wt-cmd': a, '--wt-cmd2': b } : { '--wt-cmd': a };
+}
+
+export function ThemePicker() {
+  const theme = useSettings((s) => s.tableTheme);
+  const set = useSettings((s) => s.set);
+  return (
+    <div className="wt-themes" role="group" aria-label="Table theme">
+      {TABLE_THEMES.map((t) => (
+        <button key={t} type="button" className="wt-theme-opt" aria-pressed={theme === t} onClick={() => set({ tableTheme: t })}>
+          <span className="wt-theme-swatch" data-wt-theme={t} style={t === 'commander' ? ({ '--wt-cmd': '#f07a50', '--wt-cmd2': '#6cc68a' } as CSSProperties) : undefined} aria-hidden />
+          <span className="wt-theme-name">{THEME_INFO[t].name}</span>
+          <span className="wt-theme-note">{THEME_INFO[t].note}</span>
+        </button>
+      ))}
+    </div>
   );
 }
