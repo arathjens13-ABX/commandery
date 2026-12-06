@@ -165,7 +165,7 @@ button.wt-chip:hover { border-color: var(--wt-brass); color: var(--wt-ink); }
 
 .wt-hand { display: flex; justify-content: center; align-items: flex-end; height: calc(clamp(96px, 12vh, 132px) * 1.4 + 8px); padding: 0 30px; min-width: 0; overflow: visible; }
 .wt-hand-empty { align-items: center; color: var(--wt-faint); }
-.wt-hand-slot { --w: clamp(96px, 12vh, 132px); flex: 0 1 var(--w); min-width: 34px; max-width: var(--w); display: flex; justify-content: center; transform: translateY(calc(var(--drop) + 6px)) rotate(var(--rot)); transform-origin: 50% 120%; transition: transform .16s ease, flex-basis .16s ease; position: relative; }
+.wt-hand-slot { --w: clamp(96px, 12vh, 132px); flex: 0 1 var(--w); min-width: 34px; max-width: var(--w); display: flex; justify-content: center; transform: translateY(calc(var(--drop) - 14px)) rotate(var(--rot)); transform-origin: 50% 120%; transition: transform .16s ease, flex-basis .16s ease; position: relative; }
 .wt-hand-slot:hover, .wt-hand-slot:focus-within { transform: translateY(-34px) rotate(0deg) scale(1.12); z-index: 60 !important; flex-basis: calc(var(--w) * 1.25); }
 .wt-hand .tile { flex: none; }
 .wt-hand .card-md { width: var(--w); height: calc(var(--w) * 1.4); font-size: clamp(9px, 1.15vh, 12px); box-shadow: 0 6px 16px #000b; border-radius: 8px; }
@@ -288,8 +288,11 @@ button.wt-chip:hover { border-color: var(--wt-brass); color: var(--wt-ink); }
 .seen-name { font-weight: 700; color: var(--wt-ink, #ebe8f8); }
 .seen-empty { padding: 8px 2px; }
 .wt-rail-n-soft { background: var(--wt-brass); color: var(--wt-on-accent); }
-.table-phone .reveal-tray { top: 76px; max-height: calc(100dvh - 160px); }
-.table-phone .reveal-win .tile-md { --cw: 96px; }
+.table-phone .reveal-tray { top: 76px; left: 3vw; transform: none; width: 94vw; max-height: calc(100dvh - 180px); }
+.table-phone .reveal-win { padding: 8px 10px 10px; }
+.table-phone .reveal-title strong { font-size: 14px; }
+.table-phone .reveal-cards { flex-wrap: nowrap; overflow-x: auto; justify-content: flex-start; padding-bottom: 4px; }
+.table-phone .reveal-cards .card-md { width: 96px; height: 134px; font-size: 7px; }
 
 @media (prefers-reduced-motion: reduce) {
   .reveal-win, .reveal-card { animation: none; }
@@ -361,6 +364,15 @@ button.wt-chip:hover { border-color: var(--wt-brass); color: var(--wt-ink); }
 @media (prefers-reduced-motion: reduce) {
   .dmg-float, .leave-ghost { animation: none; display: none; }
 }
+
+/* ===== polish ===== */
+.decision-src + .decision-titlebtn { flex: 1; text-align: left; }
+.decision-src { flex: none; padding: 0; border: 0; background: none; cursor: zoom-in; border-radius: 6px; margin-right: 8px; box-shadow: 0 0 0 1px var(--wt-edge2, #3d3f85), 0 4px 10px #0008; line-height: 0; }
+.decision-src .card-xs { width: 44px; height: 61px; font-size: 5.5px; border-radius: 5px; }
+.decision-src:hover { box-shadow: 0 0 0 2px var(--wt-brass, #b8a8ff); }
+/* playable cards in hand stand up a little */
+.wt-hand-slot:has(.hl-playable) { transform: translateY(calc(var(--drop) - 30px)) rotate(var(--rot)); }
+.wt-hand-slot:has(.hl-playable):hover, .wt-hand-slot:has(.hl-playable):focus-within { transform: translateY(-34px) rotate(0deg) scale(1.12); }
 
 /* dev harness: the fixture picker sits above the table */
 .dev-fixtures .table-root.wt { height: calc(100vh - 120px); height: calc(100dvh - 120px); }

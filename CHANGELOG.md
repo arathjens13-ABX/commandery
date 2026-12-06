@@ -6,6 +6,12 @@ The shared progress doc mirrors this file: https://claude.ai/artifact/WZYRAqupeA
 ## [Unreleased]
 _Next: owner go-live on a host (see docs/DEPLOY.md), then the next improvement loop._
 
+### Gameplay UX, step 5: polish
+- The hand fan fits a 1080p screen: cards sit 20px higher, droop less and tilt less, so the bottom edge (power/toughness) stays visible. Playable cards stand up out of the fan.
+- Choices made while a spell or ability resolves (modes, X, targets, cards, scry, damage assignment) show a thumbnail of the card asking. Hover it to preview, click to pin.
+- Phone: the reveal panel fits the screen (cards scroll sideways), and the Stack/Log tab gets a "Seen" list.
+- Dev harness: `&src=1` puts a source card on the pending choice.
+
 ### Gameplay UX, step 4: combat motion
 - Attackers step toward their target (up on your mat, down on opponents'), with a red glow. Tapped attackers keep their rotation because the slide uses the separate `translate` property.
 - Blocks clash: blockers and the attackers they block do a short pop-and-shake, and blockers glow blue.

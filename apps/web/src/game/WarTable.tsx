@@ -279,13 +279,13 @@ export function Mat({ p, me = false }: { p: PlayerView; me?: boolean }) {
 export function HandFan({ ids }: { ids: ObjectId[] }) {
   const n = ids.length;
   if (!n) return <div className="wt-hand wt-hand-empty muted small">Your hand is empty</div>;
-  const spread = Math.min(4.5, 36 / Math.max(n, 1));
+  const spread = Math.min(3.5, 24 / Math.max(n, 1));
   return (
     <div className="wt-hand" aria-label="Your hand" style={{ ['--n' as string]: n }}>
       {ids.map((id, i) => {
         const off = i - (n - 1) / 2;
         return (
-          <div key={id} className="wt-hand-slot" style={{ ['--rot' as string]: `${off * spread}deg`, ['--drop' as string]: `${Math.abs(off) * Math.abs(off) * 1.6}px`, zIndex: i + 1 }}>
+          <div key={id} className="wt-hand-slot" style={{ ['--rot' as string]: `${off * spread}deg`, ['--drop' as string]: `${Math.abs(off) * Math.abs(off) * 1}px`, zIndex: i + 1 }}>
             <CardTile id={id} size="md" extraClass="hand-card" />
           </div>
         );
