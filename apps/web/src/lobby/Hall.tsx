@@ -1,4 +1,5 @@
 // Open tables as round-table tiles, plus the live games anyone can watch.
+import { VARIANT_INFO } from './playActions';
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { TableSummary } from '@commandery/shared';
@@ -51,6 +52,7 @@ function TableTile({ t }: { t: TableSummary }) {
           <span className="tag">{bracketLabel(t.bracket)}</span>
           <span className={cx('tag', t.rated && 'tag-gold')}>{t.rated ? 'Rated' : 'Casual'}</span>
           {t.hasPassword && <span className="tag tag-lock">Password</span>}
+          {t.variant && <span className="tag tag-variant">{VARIANT_INFO[t.variant].name}</span>}
           {t.format !== 'commander' && <span className="tag">{t.format}</span>}
         </div>
         {commanders.length > 0 && <div className="tt-cmdrs small">{commanders.join(' · ')}</div>}

@@ -20,6 +20,7 @@ import { queryStatic } from './statics.js';
 import { removeEffects } from './effectsUtil.js';
 import { applyReplacements } from './replace.js';
 import { putCountersOn } from './effects/putCounter.js';
+import { setupVariant, revealFirstPlane, variantTurnStart, setSchemeInMotion } from './variant.js';
 
 export function buildGame(cfg: GameConfig): G {
   const g = new G(cfg);
@@ -50,8 +51,11 @@ export function buildGame(cfg: GameConfig): G {
     shuffleLibrary(g, seat.id);
   }
   if (cfg.randomizeFirst) s.startingPlayer = cfg.seats[g.int(cfg.seats.length)].id;
+  if (cfg.variant && !cfg.rated) setupVariant(g, cfg.variant);
   s.activePlayer = s.startingPlayer;
   g.log(`Game start. ${g.pn(s.startingPlayer)} goes first.`, { kind: 'system' });
+  if (s.variant?.kind === 'archenemy') g.log(`${g.pn(s.variant.archenemy!)} is the archenemy.`, { kind: 'game' });
+  revealFirstPlane(g);
   return g;
 }
 
@@ -177,6 +181,7 @@ function beginTurn(g: G): void {
   removeEffects(g, (e) => e.duration === 'yourNextTurn' && e.untilPlayer === s.activePlayer && e.turn < s.turn);
   s.combat = null;
   g.log(`Turn ${s.turn}: ${ap.name}`, { kind: 'game', player: ap.id });
+  variantTurnStart(g);
   if (pendingDayNight) setDayNight(g, pendingDayNight);
   g.touch();
 }
@@ -210,7 +215,7 @@ export function* takeTurn(g: G): Gen<void> {
         }
         break;
       }
-      case 'main1': yield* addLoreCounters(g); break;
+      case 'main1': yield* addLoreCounters(g); setSchemeInMotion(g, s.activePlayer); break;
       case 'declareAttackers': yield* declareAttackers(g); break;
       case 'declareBlockers': yield* declareBlockers(g); break;
       case 'firstStrikeDamage': yield* combatDamage(g, 'first'); break;

@@ -76,7 +76,7 @@ function decide(game: GameImpl, g: G, d: Decision, aux: unknown, me: PlayerId): 
             if (isLand(g, a.card)) return /discard|pay \d+ life/i.test(a.costText) ? -1 : 90; // fetchlands and the like
             return /sacrifice|discard|pay \d+ life/i.test(a.costText) ? -1 : 30;
           }
-          case 'special': return -1;
+          case 'special': return a.special === 'planarDie' && a.costText === 'Free' && s.step === 'main1' ? 5 : -1;
           default: return -1;
         }
       };

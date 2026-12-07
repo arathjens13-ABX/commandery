@@ -46,7 +46,7 @@ export function emit(g: G, ev: GameEvent): void {
       const trig = ch.triggers[ti];
       const handler = getTrigger(trig.api);
       if (!handler) continue;
-      const zones = (trig.params.TriggerZones ?? 'Battlefield').toLowerCase().split(',').map((z) => z.trim());
+      const zones = (trig.params.TriggerZones ?? (obj.variant ? 'Command' : 'Battlefield')).toLowerCase().split(',').map((z) => z.trim());
       if (!zones.includes(zoneNow) && !zones.includes('all')) continue;
       const controller = lki ? lki.obj.controller : obj.controller;
       const tc: TrigCtx = { g, source: obj, lki, controller, trig, svars: ch.svars };

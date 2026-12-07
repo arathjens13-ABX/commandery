@@ -189,7 +189,7 @@ export function buildView(g: G, viewer: PlayerId | null, pend: { player: PlayerI
       hand: l.hand.filter((id) => objects[id] !== undefined),
       libraryCount: l.library.length,
       ...(l.library.length && objects[l.library.at(-1)!] ? { libraryTopKnown: l.library.at(-1)! } : {}),
-      graveyard: [...l.graveyard], exile: [...l.exile], command: [...l.command],
+      graveyard: [...l.graveyard], exile: [...l.exile], command: l.command.filter((id) => !s.objects[id]?.variant),
       battlefield: s.battlefield.filter((id) => s.objects[id]?.controller === p),
     };
   }
@@ -201,6 +201,17 @@ export function buildView(g: G, viewer: PlayerId | null, pend: { player: PlayerI
     revealed: s.revealed.filter((r) => r.to === 'all' || (viewer !== null && (r.to.includes(viewer) || r.by === viewer))).map((r) => ({ ...r })),
     pending: pendingView(g, viewer, pend), log: log.slice(-200), version: s.version,
   };
+  if (s.variant) {
+    const v = s.variant;
+    view.variant = {
+      kind: v.kind, deckCount: v.deck.length, schemes: v.schemes.filter((id) => objects[id] !== undefined),
+      ...(v.plane && objects[v.plane] ? { plane: v.plane } : {}),
+      ...(v.kind === 'planechase' ? { dieCost: v.rollsTurn === s.turn ? v.rolls : 0, rollsThisTurn: v.rollsTurn === s.turn ? v.rolls : 0 } : {}),
+      ...(v.lastRoll ? { lastRoll: v.lastRoll } : {}),
+      ...(v.archenemy ? { archenemy: v.archenemy } : {}),
+      ...(v.lastScheme && g.db.byId.get(v.lastScheme) ? { lastScheme: { cardId: v.lastScheme, name: g.db.byId.get(v.lastScheme)!.name, text: g.db.byId.get(v.lastScheme)!.faces[0]?.oracle ?? '' } } : {}),
+    };
+  }
   if (s.result) view.result = s.result;
   return view;
 }
@@ -209,7 +220,7 @@ export function buildView(g: G, viewer: PlayerId | null, pend: { player: PlayerI
 function deckListOf(g: G, pid: PlayerId): NonNullable<PlayerView['deckList']> {
   const by = new Map<string, { name: string; count: number; types: string[]; cmc: number }>();
   for (const o of Object.values(g.s.objects)) {
-    if (o.owner !== pid || o.isToken || o.commanderKey || !o.cardId) continue;
+    if (o.owner !== pid || o.isToken || o.commanderKey || !o.cardId || o.variant) continue;
     const f = g.db.byId.get(o.cardId)?.faces[0];
     if (!f) continue;
     const e = by.get(f.name);

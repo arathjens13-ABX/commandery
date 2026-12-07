@@ -30,6 +30,7 @@ import { GameOver } from './GameOver';
 import { TurnHerald, useTurnAlerts } from './turnCues';
 import { RevealTray, SeenPanel, useSeenCards } from './Reveals';
 import { CastSpotlight, TargetArrows } from './StackFx';
+import { VariantPlaque, planarDieAction } from './Variant';
 import { LeaveGhosts, PlayFlights, useDamageFloat, useMotionOn, usePlayMotion } from './motion';
 
 export interface GameTableProps {
@@ -518,7 +519,8 @@ export function GameTable(props: GameTableProps) {
       <TableKit />
     ) : null;
   const showTools = !readOnly && !!you;
-  const hasCenter = view.stack.length > 0 || !!view.combat?.attackers.length || !!ticker;
+  const hasCenter = view.stack.length > 0 || !!view.combat?.attackers.length || !!ticker || !!view.variant;
+  const dieAct = decision?.kind === 'priority' ? planarDieAction(decision.actions) : undefined;
   return (
     <GameCtx.Provider value={ctx}>
       <div className={cx('table-root', 'wt', attach && 'picking-attach', drawer && 'wt-drawer-open', motionOn && 'wt-motion', decision && 'my-move', !decision && !finished && view.pending && 'their-move')} data-wt-theme={tableTheme} style={tableTheme === 'commander' ? (commanderThemeVars(view) as CSSProperties) : undefined}>
@@ -545,6 +547,7 @@ export function GameTable(props: GameTableProps) {
                 <div className="wt-feed">{ticker}</div>
                 <div className="wt-stack">{view.stack.length > 0 && <StackPanel view={view} />}</div>
                 <div className="wt-combat">
+                  {view.variant && <VariantPlaque view={view} cardOf={ctx.cardOf} die={dieAct} onRoll={dieAct && decision ? () => respond({ kind: 'action', actionId: dieAct.id }) : undefined} />}
                   <CombatSummary view={view} />
                 </div>
               </div>

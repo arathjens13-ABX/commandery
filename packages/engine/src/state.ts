@@ -11,6 +11,8 @@ export interface GameObject {
   id: ObjectId;
   /** CardDef id; null for tokens. */
   cardId: string | null;
+  /** A plane or scheme card of a casual variant (lives in a command list; see variant.ts). */
+  variant?: 'plane' | 'scheme';
   /** Token data (tokens, and token copies of permanents). */
   token?: { script: string; face: CardFace };
   /** Layer-1 copy: the copiable values this object currently has (set by Clone/CopyPermanent). */
@@ -335,6 +337,8 @@ export interface GameState {
   initiative?: PlayerId;
   /** 726: day / night (undefined = neither yet). */
   dayNight?: 'day' | 'night';
+  /** Planechase / Archenemy (variant.ts). */
+  variant?: import('./variant.js').VariantState;
   /** The previous turn's active player (for the day/night check at the start of a turn). */
   prevActive?: PlayerId;
   revealed: RevealWindow[];

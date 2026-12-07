@@ -180,6 +180,8 @@ export interface GameView {
   status: 'mulligan' | 'playing' | 'finished';
   /** Day / night (726); absent while it's neither. */
   dayNight?: 'day' | 'night';
+  /** Casual variants (Planechase / Archenemy). Plane and scheme objects are in `objects` but not in any zone list. */
+  variant?: VariantView;
   turn: number;
   activePlayer: PlayerId;
   step: Step;
@@ -263,7 +265,7 @@ export type LegalAction =
       id: string;
       type: 'special';
       card: ObjectId;
-      special: 'turnFaceUp' | 'foretell' | 'suspend' | 'plot' | 'other';
+      special: 'turnFaceUp' | 'foretell' | 'suspend' | 'plot' | 'planarDie' | 'other';
       label: string;
       costText: string;
     };
@@ -563,3 +565,20 @@ export const FORMATS: Record<FormatId, FormatInfo> = {
     freeMulligan: 'never',
   },
 };
+
+export interface VariantView {
+  kind: 'planechase' | 'archenemy';
+  /** Cards left in the planar or scheme deck. */
+  deckCount: number;
+  /** Planechase: the face-up plane. */
+  plane?: ObjectId;
+  /** Planechase: what the next roll costs this turn (generic mana) and how many rolls were made. */
+  dieCost?: number;
+  rollsThisTurn?: number;
+  lastRoll?: 'chaos' | 'planeswalk' | 'blank';
+  /** Archenemy: who it is, and their face-up schemes (ongoing ones stay until abandoned). */
+  archenemy?: PlayerId;
+  schemes: ObjectId[];
+  /** The scheme most recently set in motion (stays listed after a one-shot scheme goes back to the deck). */
+  lastScheme?: { cardId: string; name: string; text: string };
+}
