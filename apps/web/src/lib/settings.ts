@@ -4,6 +4,8 @@ import { loadJSON, saveJSON } from './storage';
 
 export const TABLE_THEMES = ['starfall', 'felt', 'stone', 'ember', 'contrast', 'commander'] as const;
 export type TableTheme = (typeof TABLE_THEMES)[number];
+export const APP_THEMES = ['starfall', 'codex', 'forge', 'atlas'] as const;
+export type AppTheme = (typeof APP_THEMES)[number];
 
 export interface SettingsState {
   textOnly: boolean; // default OFF: images enabled
@@ -27,6 +29,8 @@ export interface SettingsState {
   expandActive: boolean;
   /** Look of the desktop game table. */
   tableTheme: TableTheme;
+  /** Look of everything outside the game table: colors, fonts, corners. */
+  appTheme: AppTheme;
   set(patch: Partial<Omit<SettingsState, 'set'>>): void;
 }
 
@@ -52,10 +56,22 @@ export const useSettings = create<SettingsState>((set, get) => {
     boardLayout: saved.boardLayout === 'compact' ? 'compact' : 'zones',
     expandActive: saved.expandActive ?? true,
     tableTheme: (TABLE_THEMES as readonly string[]).includes(saved.tableTheme as string) ? (saved.tableTheme as TableTheme) : 'starfall',
+    appTheme: (APP_THEMES as readonly string[]).includes(saved.appTheme as string) ? (saved.appTheme as AppTheme) : 'starfall',
     stops: saved.stops ?? { myTurn: [...DEFAULT_STOPS.myTurn], opponentsTurn: [...DEFAULT_STOPS.opponentsTurn] },
     set(patch) {
       set(patch);
       persist(get());
     },
   };
+});
+
+/** Put the app theme on <html> so the tokens in themes.css apply everywhere, portals and modals included. */
+export function applyAppTheme(theme: AppTheme) {
+  if (typeof document === 'undefined') return;
+  if (theme === 'starfall') delete document.documentElement.dataset.appTheme;
+  else document.documentElement.dataset.appTheme = theme;
+}
+applyAppTheme(useSettings.getState().appTheme);
+useSettings.subscribe((s, prev) => {
+  if (s.appTheme !== prev.appTheme) applyAppTheme(s.appTheme);
 });
