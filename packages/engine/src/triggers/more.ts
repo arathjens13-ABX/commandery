@@ -1,3 +1,4 @@
+import { alwaysKey } from '../events.js';
 // More trigger modes: ChangesZoneAll (batched "one or more"), Cycled, AttackerBlockedByCreature, Always (state triggers),
 // CounterAddedOnce, AttackersDeclaredOneTarget, Exerted, Surveil-like simple events.
 import { registerTrigger, type TrigCtx } from '../registry.js';
@@ -55,7 +56,12 @@ registerTrigger('AttackerBlockedByCreature', {
 registerTrigger('Always', {
   handledParams: ['LowPriority', 'MaxRollsPerTurn', 'HasAttackableCreature', 'HasValidOpponentTarget', 'HasAvailableInstantSorcery', 'DevotionExceedsRollCost', 'StopIfUnlimitedHandSize'],
   events: ['Always'],
-  matches(tc) { return !alreadyQueued(tc, true); },
+  matches(tc) {
+    if (alreadyQueued(tc, true)) return false;
+    // a state trigger whose condition stays true after it resolves (e.g. it resolved by hand) would trigger forever: cap it per turn
+    // (counted in events.ts when it actually triggers)
+    return (tc.g.s.abilityUses[alwaysKey(tc.g.s.turn, tc.source.id, tc.trig)] ?? 0) < 5;
+  },
 });
 
 registerTrigger('CounterAddedOnce', {
@@ -92,3 +98,4 @@ registerTrigger('AttackersDeclaredOneTarget', {
 
 export type { GameEvent };
 void eventCard;
+
