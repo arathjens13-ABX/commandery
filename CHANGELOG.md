@@ -6,6 +6,15 @@ The shared progress doc mirrors this file: https://claude.ai/artifact/WZYRAqupeA
 ## [Unreleased]
 _Next: owner go-live on a host (see docs/DEPLOY.md), then the next improvement loop._
 
+### Lobby redesign and table invite links
+- **One deck for the whole lobby**: a deck bar at the top shows the deck you play with (commander art, colours, saved or ready-made). Change deck opens one chooser with My decks and Ready-made tabs. Practice, the queue, hosting, joining, challenges and the table room all use it. A ready-made deck is saved to your decks the first time you play it.
+- **Three ways to play side by side**: Practice (pick 1-3 bot opponents), Find a pod (pod size and bracket on the tile; while queued it shows a live timer and a way out), and Host a table.
+- **Open tables as round-table tiles** with a seat marker for each seat (you, ready, not ready, bot, open), commanders, bracket and tags, with filters (free seat, no password, bracket). Live games are a compact list with Watch.
+- **Your table** gets the whole main column: seats around a table (yours at the bottom), Host/You tags, ready states, remove a player, seat a bot from any open seat, add/fill bots, Start with the reason it is disabled, a Switch deck button when your seat uses a different deck from the deck bar, and table chat.
+- **Invite links**: every table has a link (`/join/<table>/<code>`) with Copy and New link (host; the old link stops working). Opening it shows the table and your deck with one Take a seat button. The link skips the table password. Tables can be made invite-only, which keeps them out of Open tables. Server: `createTable.unlisted`, `joinTable.invite`, new `peekTable` and `newInvite`; the code is only sent to players at the table.
+- Right rail: compact account (sign in on demand), challenges, players online with status and Message/Challenge, lobby and private chat tabs, theme switch.
+- The first-visit banner is now one dismissible line.
+
 ### Features, round 13: clearer counters, labelled stats, plain-text Inspect, keyword tool
 - **Counters you can read**: each counter is a solid pill with a big number. +1/+1 green (shows the total, like +2/+2), -1/-1 red, other counters violet with their name (3 CHARGE, 2 OIL). Loyalty and defense sit as a shield in the card's corner. Counters stay upright on tapped cards. Engine names like P1P1 or LOYALTY are shown as +1/+1 and Loyalty everywhere, including player counters and the right-click menu.
 - **Life chart labels**: Life and Turn axes with tick values, gridlines, each player's current life at the end of their line, and a legend with names.
