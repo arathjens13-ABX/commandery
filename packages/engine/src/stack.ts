@@ -8,6 +8,7 @@ import { ctxFor, ctxFromItem, runChain, describe } from './resolve.js';
 import { collectNeeds, chooseTargetsFor, recheckTargets, announceTargets } from './targeting.js';
 import { chainOf, svarAbility } from './abilities.js';
 import { moveObject, attachTo } from './ops.js';
+import { emit } from './events.js';
 import { conditionOk, ctxForSource, UnsupportedValue } from './values.js';
 import { getEffect } from './registry.js';
 import { evalValue } from './values.js';
@@ -143,6 +144,8 @@ export function* resolveTop(g: G): Gen<void> {
   }
   ctx.targets = ctx.allTargets[''] ?? [];
   yield* runLogged(g, ctx, item.ability, g.obj(item.sourceId) ? g.r(item.sourceId) : item.sourceName, item.text || describe(ctx, item.ability), item.kind);
+  // "Whenever the final chapter ability of a Saga you control resolves" (Tom Bombadil)
+  emit(g, { type: 'AbilityResolves', card: item.sourceId, player: item.controller, extra: { kind: item.kind, lastChapter: item.trigger?.params.LastChapter === 'True' } });
   void evalValue;
 }
 

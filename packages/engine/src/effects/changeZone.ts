@@ -30,6 +30,13 @@ function moveOptsFor(ctx: Ctx, ab: ScriptAbility, chooser: PlayerId): MoveOpts {
   return o;
 }
 
+/** "Return it to the battlefield transformed" (Fable of the Mirror-Breaker, Ixalan flip sagas): only true transforming DFCs flip. */
+function transformedOpt(ctx: Ctx, ab: ScriptAbility, o: GameObject, dest: ZoneName, opts: MoveOpts): void {
+  if (ab.params.Transformed !== 'True' || dest !== 'battlefield') return;
+  const d = ctx.g.def(o);
+  if (d?.layout === 'transform' && d.faces.length > 1) opts.faceIndex = 1;
+}
+
 export function* moveAll(ctx: Ctx, ab: ScriptAbility, objs: GameObject[], dest: ZoneName, chooser: PlayerId): Gen<GameObject[]> {
   const g = ctx.g;
   const out: GameObject[] = [];
@@ -38,6 +45,7 @@ export function* moveAll(ctx: Ctx, ab: ScriptAbility, objs: GameObject[], dest: 
     if (!cur) continue;
     const opts = moveOptsFor(ctx, ab, chooser);
     if (dest === 'battlefield' && opts.controller === undefined && ab.params.Hidden === 'True') opts.controller = chooser;
+    transformedOpt(ctx, ab, cur, dest, opts);
     const moved = yield* moveObject(g, cur.id, dest, opts);
     if (moved) {
       out.push(moved);
@@ -67,7 +75,7 @@ export function* moveAll(ctx: Ctx, ab: ScriptAbility, objs: GameObject[], dest: 
 }
 
 const PARAMS = [
-  'Origin', 'Destination', 'Defined', 'ValidTgts', 'ChangeType', 'ChangeTypeDesc', 'ChangeNum', 'RememberChanged', 'Reveal', 'Shuffle', 'ShuffleNonMandatory', 'Tapped', 'Attacking', 'Unearth',
+  'Origin', 'Destination', 'Defined', 'ValidTgts', 'ChangeType', 'ChangeTypeDesc', 'ChangeNum', 'RememberChanged', 'Reveal', 'Shuffle', 'ShuffleNonMandatory', 'Tapped', 'Attacking', 'Unearth', 'Transformed',
   'Mandatory', 'Optional', 'GainControl', 'LibraryPosition', 'Hidden', 'NoLooking', 'SelectPrompt', 'DefinedPlayer', 'Chooser', 'NoReveal', 'FaceDown', 'WithCountersType',
   'WithCountersAmount', 'Imprint', 'ForgetChanged', 'TgtZone', 'AtEOT', 'Reorder', 'RememberLKI', 'Fizzle', 'Optional', 'Exiler', 'ExileFaceDown',
 ];
@@ -131,6 +139,7 @@ registerEffect('ChangeZone', {
         for (const o of opts) {
           const mo = moveOptsFor(ctx, ab, searcher);
           if (dest === 'battlefield' && mo.controller === undefined) mo.controller = searcher;
+          transformedOpt(ctx, ab, o, dest, mo);
           const m = yield* moveObject(g, o.id, dest, mo);
           if (m) { moved.push(m); if (p.RememberChanged === 'True') ctx.remembered.push(m.id); }
         }

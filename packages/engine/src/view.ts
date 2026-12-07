@@ -172,6 +172,7 @@ export function buildView(g: G, viewer: PlayerId | null, pend: { player: PlayerI
       id: p.id, name: p.name, seat: p.seat, life: p.life, poison: p.poison, commanderDamageTaken: { ...p.cmdrDamage }, counters: { ...p.counters },
       handCount: s.lists[p.id].hand.length, libraryCount: s.lists[p.id].library.length, manaPool: { ...p.mana }, commanders, landsPlayedThisTurn: p.landsPlayed,
       turnStats: { spellsCast: p.spellsCast, cardsDrawn: p.cardsDrawn, lifeGained: p.lifeGained, lifeLost: p.lifeLost },
+      turnsTaken: g.s.turnsTaken[p.id] ?? 0,
       status: p.status,
     };
     if (viewer === p.id) pv.deckList = deckListOf(g, p.id);

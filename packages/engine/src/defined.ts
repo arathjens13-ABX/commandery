@@ -108,7 +108,7 @@ export function resolveDefined(ctx: Ctx, def: string | undefined, ownTargets?: T
       case 'ChosenPlayer': if (ctx.source?.chosen.player) out.players.push(ctx.source.chosen.player); break;
       case 'You.Controller': break;
       case 'TriggeredCard': case 'TriggeredNewCard': case 'TriggeredNewCardLKICopy': if (ev?.card) { const o = objOrLki(ctx, ev.card); if (o) out.objects.push(o); } break;
-      case 'TriggeredCardLKICopy': case 'TriggeredCardLKI': if (ev?.oldId) { const o = objOrLki(ctx, ev.oldId) ?? (ev.card ? objOrLki(ctx, ev.card) : undefined); if (o) out.objects.push(o); } break;
+      case 'TriggeredCardLKICopy': case 'TriggeredCardLKI': if (ev?.oldId || ev?.card) { const o = (ev.oldId ? objOrLki(ctx, ev.oldId) : undefined) ?? (ev.card ? objOrLki(ctx, ev.card) : undefined); if (o) out.objects.push(o); } break;
       case 'TriggeredCardLKIController': if (ev?.oldId || ev?.card) { const o = objOrLki(ctx, (ev.oldId ?? ev.card)!); if (o) out.players.push(o.controller); } break;
       case 'TriggeredCardController': if (ev?.card) { const o = objOrLki(ctx, ev.card); if (o) out.players.push(o.controller); } break;
       case 'TriggeredCardOwner': if (ev?.card) { const o = objOrLki(ctx, ev.card); if (o) out.players.push(o.owner); } break;

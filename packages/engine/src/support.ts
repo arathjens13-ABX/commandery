@@ -8,6 +8,7 @@ import { unknownFilterParts } from './filters.js';
 import { unsupportedValueKey } from './values.js';
 import { parseCosts } from './costs.js';
 import { parseInlineScript } from './characteristics.js';
+import { damageAmountReplacer } from './replacements/damageDone.js';
 import { EFFECT_STATIC_PARAMS, EFFECT_PLAY_PARAMS } from './effects/effect.js';
 
 const CONDITIONS = new Set(['PlayerTurn', 'NotPlayerTurn', 'Threshold', 'Hellbent', 'Metalcraft', 'Delirium', 'Kicked', 'True', 'Monarch', 'Blessing', 'Night', 'Day']);
@@ -55,6 +56,15 @@ function visitChain(svars: Record<string, string>, ab: ScriptAbility, out: Set<s
         const allowed = st.params.MayPlay === 'True' ? EFFECT_PLAY_PARAMS : EFFECT_STATIC_PARAMS;
         for (const k of Object.keys(st.params)) if (!allowed.includes(k)) out.add(`param:Effect.static.${k}`);
       }
+    }
+  }
+  // damage-changing replacements (Torbran, Furnace of Rath): the ReplaceEffect sub is applied by the DamageDone handler itself
+  if (ab.kind === 'R' && ab.api === 'DamageDone' && ab.params.ReplaceWith) {
+    const sub = damageAmountReplacer(svars, ab.params.ReplaceWith);
+    if (sub) {
+      seen.add(ab.params.ReplaceWith);
+      const r = unsupportedValueKey(sub.params.VarValue ?? 'X', svars);
+      if (r) out.add(r);
     }
   }
   for (const [k, v] of Object.entries(ab.params)) {

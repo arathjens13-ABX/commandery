@@ -169,7 +169,10 @@ export function useInteraction(view: GameView, decision: Decision | null, attach
       case 'priority': {
         const has = decision.actions.some((a) => 'card' in a && a.card === id);
         // one obvious action (play this land, cast this spell): just do it
-        const sole = act ? soleAction(decision.actions, id) : null;
+        let sole = act ? soleAction(decision.actions, id) : null;
+        // an ability activated from hand (cycling, channel...) is never the "obvious" click on a card in hand: a land with cycling
+        // whose land drop is used up would otherwise get cycled by a click meant to play it. Show the action menu instead.
+        if (sole && sole.type === 'activate' && view.objects[id]?.zone === 'hand') sole = null;
         if (sole && act) {
           act({ kind: 'action', actionId: sole.id });
           break;

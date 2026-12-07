@@ -116,6 +116,8 @@ export interface PlayerView {
   deckList?: { name: string; count: number; types: string[]; cmc: number }[];
   /** This turn so far (reset when a turn starts): spells cast, cards drawn, life gained and lost. */
   turnStats?: { spellsCast: number; cardsDrawn: number; lifeGained: number; lifeLost: number };
+  /** Turns this player has taken so far (their own turn count, including the current one). */
+  turnsTaken?: number;
   status: 'playing' | 'lost' | 'won' | 'conceded' | 'draw';
   lossReason?: string;
   isMonarch?: boolean;

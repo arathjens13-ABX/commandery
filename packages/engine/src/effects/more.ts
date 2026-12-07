@@ -12,6 +12,7 @@ import { emit } from '../events.js';
 import { resolveDefined } from '../defined.js';
 import { becomeMonarch } from '../ops.js';
 import { addEffect } from '../effectsUtil.js';
+import { putCountersOn } from './putCounter.js';
 
 // "DB$ Nothing": placeholder ability (the Siege cards' Khans / Dragons choices, "choose one" labels). Does nothing by design.
 registerEffect('Nothing', { handledParams: [], *resolve() { /* intentionally empty */ } });
@@ -200,5 +201,28 @@ registerEffect('KWUpkeepCost', {
     g.log(`${g.pn(ctx.controller)} doesn't pay; ${g.r(cur)} is sacrificed.`);
     const moved = yield* moveObject(g, cur.id, 'graveyard', { cause: 'sacrifice' });
     emit(g, { type: 'Sacrificed', card: moved?.id, oldId: cur.id, player: ctx.controller, cardLki: g.s.lki[cur.id] });
+  },
+});
+
+// Earthbend N (Avatar: The Last Airbender): target land you control becomes a 0/0 creature with haste that's still a land; put N +1/+1
+// counters on it; when it dies or is exiled, return it to the battlefield tapped. (The target is implied: see targeting.ts IMPLICIT_TARGETS.)
+const EARTHBEND_RETURN = parseInlineScript('Mode$ ChangesZone | Origin$ Battlefield | Destination$ Graveyard,Exile | ValidCard$ Card.Self | Execute$ EarthbendReturn | TriggerDescription$ When this land dies or is exiled, return it to the battlefield tapped.', 'T')!;
+registerEffect('Earthbend', {
+  handledParams: ['Num', 'ValidTgts', 'TgtPrompt', 'RememberObjects'],
+  *resolve(ctx, ab) {
+    const g = ctx.g;
+    const n = num(ctx, ab, 'Num', 0);
+    for (const t of ctx.targets) {
+      if (t.kind !== 'object') continue;
+      const o = g.obj(t.id);
+      if (!o || o.zone !== 'battlefield') continue;
+      addEffect(g, {
+        controller: ctx.controller, source: ctx.source?.id, duration: 'forever', objs: [o.id], untilPlayer: ctx.controller,
+        mods: { addTypes: ['creature'], setPower: 0, setToughness: 0, addKeywords: ['Haste'], addScripts: [{ kind: 'T', ab: EARTHBEND_RETURN, svars: { EarthbendReturn: 'DB$ ChangeZone | Defined$ TriggeredNewCardLKICopy | Origin$ Graveyard,Exile | Destination$ Battlefield | Tapped$ True' } }] },
+      });
+      g.log(`${ctx.sourceName} earthbends ${g.nameOf(o)}: it's a 0/0 creature with haste.`);
+      if (n > 0) yield* putCountersOn(ctx, { kind: 'object', id: o.id }, 'P1P1', n);
+      if (ab.params.RememberObjects) ctx.remembered.push(o.id);
+    }
   },
 });

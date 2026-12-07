@@ -13,9 +13,10 @@ registerKeyword('Chapter', {
     const [, list] = arg.split(':');
     if (!list) return [];
     const out: { trigger: ScriptAbility; svars: Record<string, string> }[] = [];
-    list.split(',').map((x) => x.trim()).forEach((svar, i) => {
+    const all = list.split(',').map((x) => x.trim());
+    all.forEach((svar, i) => {
       if (!svar) return;
-      const t = parseInlineScript(`Mode$ CounterAdded | ValidCard$ Card.Self | CounterType$ LORE | ChapterNum$ ${i + 1} | TriggerZones$ Battlefield | Execute$ ${svar} | TriggerDescription$ Chapter ${ROMAN[i + 1] ?? i + 1}`, 'T');
+      const t = parseInlineScript(`Mode$ CounterAdded | ValidCard$ Card.Self | CounterType$ LORE | ChapterNum$ ${i + 1}${i === all.length - 1 ? ' | LastChapter$ True' : ''} | TriggerZones$ Battlefield | Execute$ ${svar} | TriggerDescription$ Chapter ${ROMAN[i + 1] ?? i + 1}`, 'T');
       if (t) out.push({ trigger: t, svars: {} });
     });
     return out;

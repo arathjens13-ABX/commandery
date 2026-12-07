@@ -168,6 +168,10 @@ function beginTurn(g: G): void {
     if (s.dayNight === 'day' && n === 0) pendingDayNight = 'night';
     else if (s.dayNight === 'night' && n >= 2) pendingDayNight = 'day';
   }
+  if (s.turn > 1) {
+    const counts = Object.values(s.turnInfo.cast).map((l) => l.length);
+    s.lastTurnSpells = { total: counts.reduce((a, b) => a + b, 0), max: Math.max(0, ...counts) };
+  }
   s.prevActive = s.activePlayer;
   s.turnInfo = newTurnInfo();
   s.stormCount = 0;
@@ -279,6 +283,7 @@ function* untapStep(g: G): Gen<void> {
   for (const o of g.battlefieldOf(s.activePlayer)) {
     // exerted creatures skip exactly one untap step (702.124)
     if (o.special?.['exerted'] !== undefined) { delete o.special['exerted']; continue; }
+    if (o.special?.['skipNextUntap'] !== undefined) { delete o.special['skipNextUntap']; if (o.tapped) continue; }
     if (!o.tapped) continue;
     if (queryStatic(g, 'DoesntUntap', o) || o.flags['noUntap'] || o.special?.['skipUntap']) continue;
     const rep = yield* applyReplacements(g, { type: 'Untap', card: o.id, player: o.controller });

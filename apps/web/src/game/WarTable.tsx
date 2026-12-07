@@ -40,7 +40,14 @@ export function PhaseBar({ view }: { view: GameView }) {
     <div className="wt-phase" aria-label="Turn tracker">
       <div className="wt-turn">
         <span className="wt-turn-n">{mulligan ? 'MULLIGANS' : `TURN ${view.turn}`}</span>
-        <span className={cx('wt-turn-who', myTurn && !mulligan && 'wt-turn-mine')}>{mulligan ? 'Choose your opening hand' : myTurn ? 'Your turn' : `${pv?.name ?? view.activePlayer}'s turn`}</span>
+        <span className={cx('wt-turn-who', myTurn && !mulligan && 'wt-turn-mine')}>
+          {mulligan ? 'Choose your opening hand' : myTurn ? `Your turn ${pv?.turnsTaken ?? ''}`.trim() : `${pv?.name ?? view.activePlayer}'s turn ${pv?.turnsTaken ?? ''}`.trim()}
+        </span>
+        {!mulligan && !myTurn && view.you && (
+          <span className="wt-turn-count muted small" title="How many turns you have taken this game">
+            You: {view.players.find((p) => p.id === view.you)?.turnsTaken ?? 0} turns
+          </span>
+        )}
         {!mulligan && stormCount(view) > 0 && (
           <span className="wt-storm" title="Spells cast this turn by all players (storm count)">
             Storm {stormCount(view)}

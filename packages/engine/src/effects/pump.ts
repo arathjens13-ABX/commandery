@@ -35,6 +35,14 @@ registerEffect('Pump', {
       return;
     }
     const mods = modsFrom(ctx, ab);
+    // "HIDDEN This card doesn't untap during your next untap step." (Vorinclex, Voice of Hunger; Frost Breath-style): skip exactly one untap step
+    const skip = /doesn't untap during (its controller's|your) next untap step/i;
+    if (mods.addKeywords?.some((k) => skip.test(k))) {
+      mods.addKeywords = mods.addKeywords.filter((k) => !skip.test(k));
+      for (const o of objs) { const live = ctx.g.obj(o.id); if (live) { (live.special ??= {})['skipNextUntap'] = 1; ctx.g.log(`${ctx.g.nameOf(live)} doesn't untap during its controller's next untap step.`); } }
+      if (!mods.addKeywords.length) delete mods.addKeywords;
+      if (!Object.keys(mods).length) return;
+    }
     addEffect(ctx.g, { controller: ctx.controller, source: ctx.source?.id, duration: durationFromForge(ab.params.Duration), objs: objs.map((o) => o.id), mods, untilPlayer: ctx.controller });
   },
 });
