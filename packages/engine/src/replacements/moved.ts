@@ -3,13 +3,13 @@
 import { registerReplacement, type ReplacementCtx } from '../registry.js';
 import type { GameEvent } from '../state.js';
 import { svarAbility } from '../abilities.js';
-import { filterCtxFor, matchesFilter } from '../filters.js';
+import { filterCtxFor, matchesFilter, withRemembered } from '../filters.js';
 import { counterKey, evalNum, ctxForSource, conditionOk } from '../values.js';
 import { ctxFor, runChain, offerUnlessCost, resolveDefinedPlayers, hasConditionParams } from '../resolve.js';
 import type { MoveOpts } from '../ops.js';
 
 function fc(rc: ReplacementCtx, ev: GameEvent) {
-  const f = filterCtxFor(rc.g, rc.controller, rc.source, rc.svars);
+  const f = withRemembered(filterCtxFor(rc.g, rc.controller, rc.source, rc.svars), rc.remembered);
   f.selfIds = [rc.source.id];
   void ev;
   return f;

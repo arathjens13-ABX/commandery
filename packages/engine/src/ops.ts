@@ -93,6 +93,8 @@ export function* moveObject(g: G, id: ObjectId, to: ZoneName, opts: MoveOpts = {
   const oldChars = chars(g, old);
   const lki = g.saveLki(old, structuredClone(oldChars), from);
   let dest: ZoneName = to;
+  // 702.84a: an unearthed permanent that would leave the battlefield is exiled instead
+  if (old.unearthed && from === 'battlefield' && dest !== 'exile') dest = 'exile';
   let ev: GameEvent = { type: 'Moved', card: old.id, from, to: dest, player: old.controller, extra: { opts, tapped: opts.tapped, counters: { ...(opts.counters ?? {}) } } };
   if (!opts.raw) {
     const r = yield* applyReplacements(g, ev);

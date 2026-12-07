@@ -1,7 +1,7 @@
 // CreateToken / AddCounter doublers (Parallel Lives, Doubling Season, Hardened Scales ...)
 import { registerReplacement, registerValue } from '../registry.js';
 import { svarAbility } from '../abilities.js';
-import { filterCtxFor, matchesFilter } from '../filters.js';
+import { filterCtxFor, matchesFilter, withRemembered } from '../filters.js';
 import { evalNum, ctxForSource } from '../values.js';
 
 registerValue('ReplaceCount$CounterNum', (ctx) => ctx.event?.amount ?? 0);
@@ -28,7 +28,7 @@ registerReplacement('AddCounter', {
     const t = rc.g.obj(ev.target.id);
     if (!t) return false;
     if (p.ValidCard) {
-      const fc = filterCtxFor(rc.g, rc.controller, rc.source, rc.svars);
+      const fc = withRemembered(filterCtxFor(rc.g, rc.controller, rc.source, rc.svars), rc.remembered);
       if (!matchesFilter(fc, p.ValidCard.replace(/\+inZoneBattlefield/g, ''), t)) return false;
     }
     if (p.ValidCounterType && (ev.extra?.counter as string | undefined) !== p.ValidCounterType) return false;

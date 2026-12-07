@@ -142,6 +142,8 @@ function nextTurnPlayer(g: G): void {
 
 const STEPS: Step[] = ['untap', 'upkeep', 'draw', 'main1', 'beginCombat', 'declareAttackers', 'declareBlockers', 'firstStrikeDamage', 'combatDamage', 'endCombat', 'main2', 'end', 'cleanup'];
 
+const COMBAT_STEPS: Step[] = ['beginCombat', 'declareAttackers', 'declareBlockers', 'firstStrikeDamage', 'combatDamage', 'endCombat'];
+
 const PHASE_NAME: Partial<Record<Step, string>> = {
   untap: 'Untap', upkeep: 'Upkeep', draw: 'Draw', main1: 'Main1', beginCombat: 'BeginCombat', declareAttackers: 'Declare Attackers', declareBlockers: 'Declare Blockers',
   combatDamage: 'Combat Damage', endCombat: 'EndCombat', main2: 'Main2', end: 'End of Turn', cleanup: 'Cleanup', firstStrikeDamage: 'First Strike Damage',
@@ -189,8 +191,10 @@ function beginTurn(g: G): void {
 export function* takeTurn(g: G): Gen<void> {
   beginTurn(g);
   const s = g.s;
-  for (let i = 0; i < STEPS.length; i++) {
-    const step = STEPS[i];
+  const queue: Step[] = [...STEPS];
+  s.extraPhases = [];
+  while (queue.length) {
+    const step = queue.shift()!;
     if (g.finished() || s.turnAborted) break;
     s.step = step;
     s.revealed = []; // reveal windows last until the next step begins
@@ -242,8 +246,16 @@ export function* takeTurn(g: G): Gen<void> {
       g.touch();
     }
     emptyPools(g);
-    // additional combat phases
-    if (step === 'endCombat' && s.extraCombats > 0) { /* extra combat handled by AddPhase effect: not in v1 */ }
+    // additional combat phases (AddPhase: "after this main phase / combat, there is an additional combat phase [followed by an
+    // additional main phase]"), 505.1a / 500.8
+    const extras: { after: string; followedByMain: boolean }[] = (s.extraPhases ?? []).filter((x) => x.after === step || (x.after === 'main' && (step === 'main1' || step === 'main2')));
+    if (extras.length) {
+      s.extraPhases = (s.extraPhases ?? []).filter((x: { after: string }) => !extras.some((y) => y === x));
+      const add: Step[] = [];
+      for (const x of extras) add.push(...COMBAT_STEPS, ...(x.followedByMain ? ['main2' as Step] : []));
+      queue.unshift(...add);
+      g.log(`There ${extras.length > 1 ? `are ${extras.length} additional combat phases` : 'is an additional combat phase'}.`, { kind: 'game' });
+    }
   }
   // end of turn bookkeeping when aborted
   if (s.turnAborted) { s.combat = null; emptyPools(g); }

@@ -1,7 +1,7 @@
 // `Layer$ CantHappen` replacements: the event simply does not happen ("doesn't untap during your untap step", "can't be countered").
 // Variants that substitute another effect (ReplaceWith$ on an Untap/Counter event) are not modelled and never apply.
 import { registerReplacement } from '../registry.js';
-import { filterCtxFor, matchesFilter } from '../filters.js';
+import { filterCtxFor, matchesFilter, withRemembered } from '../filters.js';
 
 registerReplacement('Untap', {
   handledParams: ['ValidCard', 'ValidStepTurnToController', 'ActiveZones', 'Layer', 'Description'],
@@ -10,7 +10,7 @@ registerReplacement('Untap', {
     if (p.Layer !== 'CantHappen' || p.ReplaceWith) return false;
     const o = ev.card ? rc.g.obj(ev.card) : undefined;
     if (!o) return false;
-    const fc = filterCtxFor(rc.g, rc.controller, rc.source, rc.svars);
+    const fc = withRemembered(filterCtxFor(rc.g, rc.controller, rc.source, rc.svars), rc.remembered);
     if (p.ValidCard && !matchesFilter(fc, p.ValidCard, o)) return false;
     if (p.ValidStepTurnToController) {
       // evaluated from the untapping player's point of view ("You" = the player whose untap step it is)
@@ -33,7 +33,7 @@ export function registerCantBeCountered(): void {
       if (p.Layer !== 'CantHappen' || p.ReplaceWith) return false;
       const o = ev.card ? rc.g.obj(ev.card) : undefined;
       if (!o) return false;
-      const fc = filterCtxFor(rc.g, rc.controller, rc.source, rc.svars);
+      const fc = withRemembered(filterCtxFor(rc.g, rc.controller, rc.source, rc.svars), rc.remembered);
       fc.selfIds = [rc.source.id];
       if (p.ValidSA && p.ValidSA !== 'Spell') return false;
       if (p.ValidCard && !matchesFilter(fc, p.ValidCard, o)) return false;

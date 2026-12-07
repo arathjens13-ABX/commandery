@@ -32,6 +32,11 @@ export interface FilterCtx {
   activator?: PlayerId;
 }
 
+/** A replacement/static created by a resolved effect carries that effect's remembered objects ("prevent damage those creatures would deal"). */
+export function withRemembered(fc: FilterCtx, rem: string[] | undefined): FilterCtx {
+  if (rem && rem.length) fc.remembered = [...(fc.remembered ?? []), ...rem];
+  return fc;
+}
 export function filterCtxFor(g: G, controller: PlayerId, source?: GameObject, svars?: Record<string, string>): FilterCtx {
   return {
     g, controller, source, selfIds: source ? [source.id] : [],

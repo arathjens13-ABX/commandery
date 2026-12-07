@@ -8,7 +8,7 @@ import { unknownFilterParts } from './filters.js';
 import { unsupportedValueKey } from './values.js';
 import { parseCosts } from './costs.js';
 import { parseInlineScript } from './characteristics.js';
-import { EFFECT_STATIC_PARAMS } from './effects/effect.js';
+import { EFFECT_STATIC_PARAMS, EFFECT_PLAY_PARAMS } from './effects/effect.js';
 
 const CONDITIONS = new Set(['PlayerTurn', 'NotPlayerTurn', 'Threshold', 'Hellbent', 'Metalcraft', 'Delirium', 'Kicked', 'True', 'Monarch', 'Blessing', 'Night', 'Day']);
 /** Params understood by the engine for every trigger/static/replacement line (conditions, zones, bookkeeping). */
@@ -35,13 +35,25 @@ function visitChain(svars: Record<string, string>, ab: ScriptAbility, out: Set<s
     if (ab.params.Cost) for (const u of parseCosts(ab.params.Cost).unsupported) out.add(u);
     // `Effect` with an embedded static ability: the handler only understands a few Continuous params; anything else throws at resolution
     // (so a card that looks fully automated would go to manual resolution mid-game: the "Explore" bug)
+    if (ab.api === 'Effect' && ab.params.Abilities) out.add('effect-abilities');
+    // mirrors effects/effect.ts: each ReplacementEffects$ line becomes an effect-created replacement, so its event must have a handler
+    if (ab.api === 'Effect' && ab.params.ReplacementEffects) {
+      for (const nm of ab.params.ReplacementEffects.split(',').map((x) => x.trim())) {
+        const line = svars[nm];
+        const r = line ? parseInlineScript(line, 'R') : null;
+        if (!r || !getReplacement(r.api)) { out.add(`effect-replacement:${nm}`); continue; }
+        visitChain(svars, r, out, seen, where);
+      }
+    }
     if (ab.api === 'Effect' && ab.params.StaticAbilities) {
       for (const nm of ab.params.StaticAbilities.split(',').map((x) => x.trim())) {
         const line = svars[nm];
         const st = line ? parseInlineScript(line, 'S') : null;
         if (!st) { out.add(`effect-static:${nm}`); continue; }
-        if (st.api !== 'Continuous') { out.add(`effect-static-mode:${st.api}`); continue; }
-        for (const k of Object.keys(st.params)) if (!EFFECT_STATIC_PARAMS.includes(k)) out.add(`param:Effect.static.${k}`);
+        // mirrors effects/effect.ts: rule-modifying statics are queried live, MayPlay grants go to playGrants
+        if (st.api !== 'Continuous') { if (!st.api.split(',').every((m) => getStatic(m.trim()))) out.add(`effect-static-mode:${st.api}`); continue; }
+        const allowed = st.params.MayPlay === 'True' ? EFFECT_PLAY_PARAMS : EFFECT_STATIC_PARAMS;
+        for (const k of Object.keys(st.params)) if (!allowed.includes(k)) out.add(`param:Effect.static.${k}`);
       }
     }
   }

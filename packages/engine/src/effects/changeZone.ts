@@ -1,3 +1,4 @@
+import { addEffect } from '../effectsUtil.js';
 import { enterAttacking } from '../combat.js';
 import type { TargetRef } from '@commandery/shared';
 import { chooseCardsPrompt, describeFilter } from '../text.js';
@@ -40,6 +41,16 @@ export function* moveAll(ctx: Ctx, ab: ScriptAbility, objs: GameObject[], dest: 
     const moved = yield* moveObject(g, cur.id, dest, opts);
     if (moved) {
       out.push(moved);
+      if (dest === 'battlefield' && ab.params.Unearth === 'True') {
+        // 702.84: it gains haste; exile it at the beginning of the next end step (and if it would leave, ops.moveObject exiles it)
+        moved.unearthed = true;
+        addEffect(g, { controller: ctx.controller, source: moved.id, duration: 'forever', objs: [moved.id], mods: { addKeywords: ['Haste'] } });
+        g.s.delayed.push({
+          id: ++g.s.nextMisc, controller: ctx.controller, source: moved.id, sourceName: g.nameOf(moved), mode: 'Phase', params: { Phase: 'End of Turn' },
+          execute: { kind: 'DB', api: 'ChangeZone', params: { Defined: 'DelayTriggerRememberedLKI', Origin: 'Battlefield', Destination: 'Exile' }, raw: '' },
+          svars: {}, remembered: [moved.id], oneShot: true, turn: g.s.turn,
+        });
+      }
       if (dest === 'battlefield' && ab.params.Attacking && g.s.combat) {
         let prefer = ctx.scratch.returnedAttack as TargetRef | undefined;
         if (ab.params.Attacking !== 'True') {
@@ -56,7 +67,7 @@ export function* moveAll(ctx: Ctx, ab: ScriptAbility, objs: GameObject[], dest: 
 }
 
 const PARAMS = [
-  'Origin', 'Destination', 'Defined', 'ValidTgts', 'ChangeType', 'ChangeTypeDesc', 'ChangeNum', 'RememberChanged', 'Reveal', 'Shuffle', 'ShuffleNonMandatory', 'Tapped', 'Attacking',
+  'Origin', 'Destination', 'Defined', 'ValidTgts', 'ChangeType', 'ChangeTypeDesc', 'ChangeNum', 'RememberChanged', 'Reveal', 'Shuffle', 'ShuffleNonMandatory', 'Tapped', 'Attacking', 'Unearth',
   'Mandatory', 'Optional', 'GainControl', 'LibraryPosition', 'Hidden', 'NoLooking', 'SelectPrompt', 'DefinedPlayer', 'Chooser', 'NoReveal', 'FaceDown', 'WithCountersType',
   'WithCountersAmount', 'Imprint', 'ForgetChanged', 'TgtZone', 'AtEOT', 'Reorder', 'RememberLKI', 'Fizzle', 'Optional', 'Exiler', 'ExileFaceDown',
 ];

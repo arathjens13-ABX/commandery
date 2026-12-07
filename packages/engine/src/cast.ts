@@ -1147,7 +1147,15 @@ export function* activateAbility(g: G, player: PlayerId, objId: ObjectId, abIdx:
     x = resp.kind === 'number' ? resp.value : 0;
   }
   ctx.x = x;
-  const needs = collectNeeds(ctx, ab);
+  // modal activated abilities ("Choose one —", AB$ Charm): pick the modes before targets (602.2b / 601.2b)
+  let modes: string[] = [];
+  const mh = getEffect(ab.api);
+  if (mh?.castTimeAbilities) {
+    const r = yield* mh.castTimeAbilities(ctx, ab);
+    if (r === null) return fail();
+    modes = ctx.modes ?? [];
+  }
+  const needs = collectNeeds(ctx, ab, modes);
   let targets: Record<string, TargetRef[]> = {};
   if (needs.length) {
     const r = yield* chooseTargetsFor(ctx, needs, true);
@@ -1176,7 +1184,7 @@ export function* activateAbility(g: G, player: PlayerId, objId: ObjectId, abIdx:
   s.abilityUses[`act:${obj.id}:${abIdx}@${s.turn}`] = (s.abilityUses[`act:${obj.id}:${abIdx}@${s.turn}`] ?? 0) + 1;
   g.saveLki(obj.zone === 'battlefield' || true ? (g.obj(obj.id) ?? obj) : obj, structuredClone(chars(g, g.obj(obj.id) ?? obj)), obj.zone);
   const item: StackItem = {
-    id: g.newMiscId('a'), kind: 'activated', sourceId: obj.id, sourceName: g.nameOf(obj), controller: player, ability: ab, svars: { ...c.svars }, targets, x, modes: [],
+    id: g.newMiscId('a'), kind: 'activated', sourceId: obj.id, sourceName: g.nameOf(obj), controller: player, ability: ab, svars: { ...c.svars }, targets, x, modes,
     kicked: 0, isCopy: false, text: describe(ctx, ab), abilityIndex: abIdx, remembered: [...obj.remembered],
     manaSpent: spent ? { total: spent.total, colors: spent.colors } : undefined,
   };
