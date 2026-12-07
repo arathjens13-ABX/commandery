@@ -9,6 +9,7 @@ import { collectNeeds, chooseTargetsFor, recheckTargets, announceTargets } from 
 import { chainOf, svarAbility } from './abilities.js';
 import { moveObject, attachTo } from './ops.js';
 import { emit } from './events.js';
+import { addEffect } from './effectsUtil.js';
 import { conditionOk, ctxForSource, UnsupportedValue } from './values.js';
 import { getEffect } from './registry.js';
 import { evalValue } from './values.js';
@@ -174,6 +175,8 @@ function* resolveSpell(g: G, item: StackItem, ctx: ReturnType<typeof ctxFromItem
     const entered = yield* moveObject(g, obj.id, 'battlefield', { controller: item.controller, attachTo: to, cast: obj.cast });
     if (entered) {
       g.log(`${g.r(entered)} enters the battlefield.`);
+      // 702.62a: a creature cast by its last time counter being removed has haste
+      if (entered.cast?.alt === 'suspend' && chars(g, entered).types.includes('creature')) addEffect(g, { controller: entered.controller, source: entered.id, duration: 'forever', objs: [entered.id], mods: { addKeywords: ['Haste'] }, untilPlayer: entered.controller });
       noteUnautomatedKeywords(g, entered);
       if (to) {
         const t = g.obj(to);
@@ -194,7 +197,9 @@ function* resolveSpell(g: G, item: StackItem, ctx: ReturnType<typeof ctxFromItem
   if (still && still.zone === 'stack') {
     if (item.isCopy) {
       yield* moveObject(g, still.id, 'graveyard', { raw: true });
-    } else if (item.alt === 'flashback' || item.exileAfter) {
+    } else if (item.alt === 'buyback') {
+      yield* moveObject(g, still.id, 'hand', {});
+    } else if (item.alt === 'flashback' || item.alt === 'disturb' || item.exileAfter) {
       yield* moveObject(g, still.id, 'exile', {});
     } else if (item.faceIndex === 1 && g.def(still)?.layout === 'adventure') {
       const moved = yield* moveObject(g, still.id, 'exile', {});

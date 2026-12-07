@@ -15,7 +15,7 @@ function usesOtherZones(g: G, o: GameObject): boolean {
   let r = otherZoneCache.get(o.cardId);
   if (r === undefined) {
     const d = g.def(o);
-    r = !!d?.faces.some((f) => f.triggers.some((t) => t.params.TriggerZones && t.params.TriggerZones !== 'Battlefield'));
+    r = !!d?.faces.some((f) => f.triggers.some((t) => t.params.TriggerZones && t.params.TriggerZones !== 'Battlefield') || f.keywords.some((k) => /^(Suspend|Madness)\b/.test(k)));
     otherZoneCache.set(o.cardId, r);
   }
   return r;

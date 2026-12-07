@@ -492,7 +492,7 @@ function staticAlternativeCosts(g: G, player: PlayerId, obj: GameObject): { cost
 }
 
 /** Set by the Play effect while it casts a card during resolution (608.2g: timing restrictions are ignored; the card may be in hand, exile, ...). */
-export const forcedPlay: { objId: ObjectId | null; free: boolean } = { objId: null, free: false };
+export const forcedPlay: { objId: ObjectId | null; free: boolean; cost?: string; alt?: string } = { objId: null, free: false };
 
 export function castOptionsFor(g: G, player: PlayerId, obj: GameObject): CastOption[] {
   if (obj.variant) return []; // planes and schemes are never cast
@@ -504,7 +504,14 @@ export function castOptionsFor(g: G, player: PlayerId, obj: GameObject): CastOpt
       const f = d0.faces[fi];
       if (!f || f.types.cardTypes.includes('Land')) continue;
       const pc = parseManaCost(f.manaCost);
-      forced.push({ obj, faceIndex: fi, alt: forcedPlay.free ? 'free' : 'mayplay', label: f.name, slots: forcedPlay.free ? [] : pc.slots, hasX: !forcedPlay.free && pc.hasX, extra: null, castFrom: obj.zone, commander: false });
+      if (forcedPlay.cost !== undefined) {
+        // an alternative cost given by the effect (madness)
+        const pcs = parseCosts(forcedPlay.cost);
+        if (pcs.unsupported.length) continue;
+        forced.push({ obj, faceIndex: fi, alt: forcedPlay.alt ?? 'altcost', label: f.name, slots: pcs.slots, hasX: pcs.hasX, extra: pcs.parts.length ? pcs : null, castFrom: obj.zone, commander: false });
+        continue;
+      }
+      forced.push({ obj, faceIndex: fi, alt: forcedPlay.alt ?? (forcedPlay.free ? 'free' : 'mayplay'), label: f.name, slots: forcedPlay.free ? [] : pc.slots, hasX: !forcedPlay.free && pc.hasX, extra: null, castFrom: obj.zone, commander: false });
     }
     return forced;
   }
@@ -553,6 +560,36 @@ export function castOptionsFor(g: G, player: PlayerId, obj: GameObject): CastOpt
     const f0 = d.faces[0];
     if (f0.keywords.some((k) => ['Morph', 'Megamorph', 'Disguise'].includes(keywordName(k)))) {
       out.push({ obj, faceIndex: 0, alt: 'facedown', label: `Face-down creature (${f0.name})`, slots: parseManaCost('{3}').slots, hasX: false, extra: null, castFrom: zone, commander: !!obj.commanderKey && zone === 'command' });
+    }
+  }
+  // Buyback (702.27): an additional cost; the spell returns to its owner's hand as it resolves (stack.ts)
+  if ((zone === 'hand' || zone === 'command') && !obj.faceDown) {
+    const f = d.faces[0];
+    for (const k of f.keywords) {
+      if (keywordName(k) !== 'Buyback') continue;
+      const bpcs = parseCosts(keywordArg(k));
+      if (bpcs.unsupported.length || bpcs.tap || bpcs.untap) continue;
+      const pc = parseManaCost(f.manaCost);
+      out.push({ obj, faceIndex: 0, alt: 'buyback', label: `${f.name} (with buyback)`, slots: [...pc.slots, ...bpcs.slots], hasX: pc.hasX || bpcs.hasX, extra: bpcs.parts.length ? bpcs : null, castFrom: zone, commander: !!obj.commanderKey && zone === 'command' });
+    }
+  }
+  // Foretell (702.143): a foretold card may be cast from exile for its foretell cost on a later turn
+  if (zone === 'exile' && obj.foretoldTurn !== undefined && obj.foretoldTurn < g.s.turn && obj.owner === player) {
+    const f = d.faces[0];
+    for (const k of f.keywords) {
+      if (keywordName(k) !== 'Foretell') continue;
+      const pcs = parseCosts(keywordArg(k));
+      if (pcs.unsupported.length) continue;
+      out.push({ obj, faceIndex: 0, alt: 'foretell', label: `${f.name} (foretold)`, slots: pcs.slots, hasX: pcs.hasX, extra: pcs.parts.length ? pcs : null, castFrom: 'exile', commander: false });
+    }
+  }
+  // Disturb (702.146): cast the back face from the graveyard; if it would go to a graveyard later, exile it instead (ops.moveObject)
+  if (zone === 'graveyard' && d.layout === 'transform' && d.faces[1]) {
+    for (const k of d.faces[0].keywords) {
+      if (keywordName(k) !== 'Disturb') continue;
+      const pcs = parseCosts(keywordArg(k));
+      if (pcs.unsupported.length) continue;
+      out.push({ obj, faceIndex: 1, alt: 'disturb', label: `${d.faces[1].name} (disturb)`, slots: pcs.slots, hasX: pcs.hasX, extra: pcs.parts.length ? pcs : null, castFrom: 'graveyard', commander: false });
     }
   }
   // Flashback
@@ -662,6 +699,19 @@ function* payWithResources(g: G, player: PlayerId, obj: GameObject, c: Chars, sl
   return cur;
 }
 
+/**
+ * Non-mana additional costs written into the spell's own Cost$ ("As an additional cost to cast this spell, discard a card / sacrifice a
+ * creature": Tormenting Voice, Village Rites, Deadly Dispute, Fling). The mana part comes from the mana cost (or the alternative cost); these
+ * parts are paid on top of whichever cost is used (601.2f). Before this they were never paid.
+ */
+export function spellAdditionalParts(face: CardFace | Chars): ParsedCosts | null {
+  const sp = face.abilities.find((a) => a.kind === 'SP');
+  if (!sp?.params.Cost) return null;
+  const pc = parseCosts(sp.params.Cost);
+  if (!pc.parts.length) return null;
+  return { ...pc, manaText: '', slots: [], hasX: false, tap: false, untap: false };
+}
+
 /** Spell abilities root for a face (first SP) or a synthetic permanent-spell marker. */
 export function spellRoot(face: CardFace | Chars): ScriptAbility {
   const sp = face.abilities.find((a) => a.kind === 'SP');
@@ -723,7 +773,7 @@ export function legalActions(g: G, player: PlayerId): ActionAux[] {
       if (f?.types.cardTypes.includes('Land') && !o.isToken) out.push({ kind: 'playLand', objId: o.id, faceIndex: 0, action: { id: id(), type: 'playLand', card: o.id, faceIndex: 0, label: `Play ${f.name} (from ${o.zone})` } });
     }
   }
-  const castable = [...new Set([...g.inZone('hand', player), ...g.inZone('command', player), ...g.inZone('graveyard', player), ...g.inZone('exile', player).filter((o) => o.onAdventure), ...granted])];
+  const castable = [...new Set([...g.inZone('hand', player), ...g.inZone('command', player), ...g.inZone('graveyard', player), ...g.inZone('exile', player).filter((o) => o.onAdventure || o.foretoldTurn !== undefined), ...granted])];
   for (const o of castable) {
     const opts = castOptionsFor(g, player, o);
     for (let oi = 0; oi < opts.length; oi++) {
@@ -738,6 +788,8 @@ export function legalActions(g: G, player: PlayerId): ActionAux[] {
       if (!canAffordSlots(g, player, slots0)) continue;
       // extra costs
       if (opt.extra && !canPayParts(g, player, o, opt.extra)) continue;
+      const addl = opt.alt === 'facedown' ? null : spellAdditionalParts(fc);
+      if (addl && (addl.unsupported.length || !canPayParts(g, player, o, addl))) continue;
       // targets must exist for required target abilities
       if (!hasLegalTargetsToCast(g, player, o, opt, fc)) continue;
       const tax = commanderTax(g, player, o);
@@ -1060,6 +1112,14 @@ export function* castSpell(g: G, player: PlayerId, objId: ObjectId, optionKey: n
     const ok = yield* payParts(g, player, moved, opt.extra, x, ctx, scratch, true);
     if (!ok) return fail();
   }
+  const addl = faceDownCast ? null : spellAdditionalParts(face);
+  if (addl) {
+    if (addl.unsupported.length) return fail();
+    const ok = yield* payParts(g, player, moved, addl, x, ctx, scratch, true);
+    if (!ok) return fail();
+  }
+  // what was sacrificed / discarded / exiled to cast it (Fling: "damage equal to the sacrificed creature's power")
+  if (Object.keys(scratch).length) item.scratch = { ...(item.scratch ?? {}), ...scratch };
   let payslots = slots;
   if (!faceDownCast) {
     const rest = yield* payWithResources(g, player, moved, mc, slots, face.name);
@@ -1174,6 +1234,23 @@ export function* activateAbility(g: G, player: PlayerId, objId: ObjectId, abIdx:
     if (spent === null) return fail();
   }
   const s = g.s;
+  // Foretell and Suspend are special actions (116.2f, 116.2h): no stack, nobody can respond. A foretold card stays hidden.
+  if (obj.zone === 'hand' && (ab.params.Foretold === 'True' || ab.params.Suspend)) {
+    const foretell = ab.params.Foretold === 'True';
+    const moved = yield* moveObject(g, obj.id, 'exile', { faceDown: foretell });
+    if (!moved) return fail();
+    if (foretell) {
+      moved.foretoldTurn = s.turn;
+      g.log(`${g.pn(player)} foretells a card.`, { kind: 'action', player });
+    } else {
+      const n = parseInt(ab.params.Suspend!, 10) || 1;
+      moved.suspended = true;
+      moved.counters.TIME = (moved.counters.TIME ?? 0) + n;
+      g.log(`${g.pn(player)} suspends ${g.r(moved)} with ${n} time counter${n === 1 ? '' : 's'}.`, { kind: 'action', player });
+    }
+    g.touch();
+    return true;
+  }
   if (ab.params.Cycling === 'True' && Array.isArray(scratch.discarded) && scratch.discarded.length) {
     const gy = g.s.lists[player].graveyard;
     const cyc = gy[gy.length - 1];

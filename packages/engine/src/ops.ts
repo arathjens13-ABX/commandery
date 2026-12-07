@@ -95,6 +95,11 @@ export function* moveObject(g: G, id: ObjectId, to: ZoneName, opts: MoveOpts = {
   let dest: ZoneName = to;
   // 702.84a: an unearthed permanent that would leave the battlefield is exiled instead
   if (old.unearthed && from === 'battlefield' && dest !== 'exile') dest = 'exile';
+  // Disturb (702.146b): a permanent or spell cast with disturb is exiled instead of going to a graveyard
+  if (old.cast?.alt === 'disturb' && (from === 'battlefield' || from === 'stack') && dest === 'graveyard') dest = 'exile';
+  // Madness (702.35a): a discarded card with madness is exiled instead (the cast offer is a trigger, see keywords/synth.ts)
+  const madness = from === 'hand' && dest === 'graveyard' && (opts.cause === 'discard') && oldChars.keywords.some((k) => /^Madness\b/.test(k));
+  if (madness) dest = 'exile';
   let ev: GameEvent = { type: 'Moved', card: old.id, from, to: dest, player: old.controller, extra: { opts, tapped: opts.tapped, counters: { ...(opts.counters ?? {}) } } };
   if (!opts.raw) {
     const r = yield* applyReplacements(g, ev);
@@ -113,7 +118,13 @@ export function* moveObject(g: G, id: ObjectId, to: ZoneName, opts: MoveOpts = {
     if (resp.kind === 'options' && resp.ids[0] === 'yes') dest = 'command';
   }
   const evx = (ev.extra ?? {}) as { tapped?: boolean; counters?: Record<string, number>; faceDown?: boolean };
-  return finishMove(g, old, lki, from, dest, { ...opts, tapped: evx.tapped ?? opts.tapped, counters: evx.counters ?? opts.counters });
+  const moved = finishMove(g, old, lki, from, dest, { ...opts, tapped: evx.tapped ?? opts.tapped, counters: evx.counters ?? opts.counters });
+  if (madness && moved && dest === 'exile') {
+    moved.madness = true;
+    g.log(`${g.r(moved)} is exiled with madness.`);
+    emit(g, { type: 'MadnessExiled', card: moved.id, player: moved.owner });
+  }
+  return moved;
 }
 
 function finishMove(g: G, old: GameObject, lki: LKI, from: ZoneName, dest: ZoneName, opts: MoveOpts): GameObject | null {
