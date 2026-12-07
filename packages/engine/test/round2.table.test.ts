@@ -180,9 +180,10 @@ describe('engine suspect 3: Explore', () => {
     expect(again.length).toBeGreaterThan(0);
   });
   it('coverage: an Effect whose embedded static uses an unhandled param is Partial, not Full (static analysis matches runtime)', () => {
-    // Furious Rise / Yasmin Khan use MayPlay in an Effect static, which the Effect handler cannot do
-    expect(cardSupport(c('Yasmin Khan')).level).not.toBe('full');
-    expect(cardSupport(c('Furious Rise')).level).not.toBe('full');
+    // Ancient Silver Dragon (SetMaxHandSize) / Aquitect's Will (AddType) use params the Effect handler cannot do.
+    // (Yasmin Khan / Furious Rise used to be the examples; their MayPlay grant is supported now.)
+    expect(cardSupport(c('Ancient Silver Dragon')).level).not.toBe('full');
+    expect(cardSupport(c("Aquitect's Will")).level).not.toBe('full');
   });
 });
 

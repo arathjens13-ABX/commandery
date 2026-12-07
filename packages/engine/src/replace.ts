@@ -52,7 +52,50 @@ export function* applyReplacements(g: G, ev0: GameEvent): Gen<ReplOutcome> {
       }
       if (applied) break;
     }
+    // replacement effects created by resolved spells and abilities (Fog, "if it would die this turn, exile it instead", ...)
+    if (!applied) {
+      for (const e of g.s.effects) {
+        if (!e.repl || e.repl.line.api !== ev.type) continue;
+        const key = `eff${e.id}`;
+        if (used.has(key)) continue;
+        const h = getReplacement(e.repl.line.api);
+        if (!h) continue;
+        const src = (e.source ? g.obj(e.source) ?? g.s.lki[e.source]?.obj : undefined) ?? firstObject(g);
+        if (!src) continue;
+        const rc = { g, source: src, controller: e.controller, repl: e.repl.line, svars: e.repl.svars, remembered: e.repl.remembered };
+        if (!h.applies(rc, ev)) continue;
+        used.add(key);
+        const res = yield* h.apply(rc, ev);
+        if (res.prevented) return { ev: res.ev, prevented: true };
+        ev = res.ev;
+        applied = true;
+        break;
+      }
+    }
+    // prevention shields ("prevent the next 3 damage that would be dealt to any target this turn")
+    if (!applied && ev.type === 'DamageDone' && ev.target && (ev.amount ?? 0) > 0) {
+      for (const e of g.s.effects) {
+        const sh = e.shield;
+        if (!sh || sh.remaining <= 0 || used.has(`sh${e.id}`) || sh.target.kind !== ev.target.kind || sh.target.id !== ev.target.id) continue;
+        used.add(`sh${e.id}`);
+        const n = Math.min(sh.remaining, ev.amount ?? 0);
+        sh.remaining -= n;
+        g.log(`${sh.sourceName} prevents ${n} damage.`);
+        g.touch();
+        const left = (ev.amount ?? 0) - n;
+        if (left <= 0) return { ev: { ...ev, amount: 0 }, prevented: true };
+        ev = { ...ev, amount: left };
+        applied = true;
+        break;
+      }
+    }
     if (!applied) break;
   }
   return { ev, prevented: false };
+}
+
+function firstObject(g: G): GameObject | undefined {
+  for (const id of g.s.battlefield) { const o = g.obj(id); if (o) return o; }
+  for (const o of Object.values(g.s.objects)) return o;
+  return undefined;
 }

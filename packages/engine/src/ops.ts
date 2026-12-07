@@ -93,6 +93,8 @@ export function* moveObject(g: G, id: ObjectId, to: ZoneName, opts: MoveOpts = {
   const oldChars = chars(g, old);
   const lki = g.saveLki(old, structuredClone(oldChars), from);
   let dest: ZoneName = to;
+  // 702.84a: an unearthed permanent that would leave the battlefield is exiled instead
+  if (old.unearthed && from === 'battlefield' && dest !== 'exile') dest = 'exile';
   let ev: GameEvent = { type: 'Moved', card: old.id, from, to: dest, player: old.controller, extra: { opts, tapped: opts.tapped, counters: { ...(opts.counters ?? {}) } } };
   if (!opts.raw) {
     const r = yield* applyReplacements(g, ev);
@@ -191,9 +193,20 @@ function recordMove(g: G, old: GameObject, lki: LKI, from: ZoneName, to: ZoneNam
 }
 
 // ------------------------------------------------------------------------------------------------ tokens
+/** Safety valve: exponential token engines (Scute Swarm with six lands) would otherwise create thousands of permanents and stall the
+ *  server for minutes. Past this many tokens a player controls, further tokens aren't created (logged once per turn). */
+export const TOKEN_CAP = 300;
 export function* createToken(g: G, face: CardFace, script: string, controller: PlayerId, opts: { tapped?: boolean; attacking?: TargetRef; counters?: Record<string, number>; owner?: PlayerId } = {}): Gen<GameObject | null> {
   const ev: GameEvent = { type: 'Moved', from: undefined, to: 'battlefield', player: controller, extra: { token: true, tapped: opts.tapped, counters: { ...(opts.counters ?? {}) } } };
   void ev;
+  if (g.s.battlefield.reduce((n, id) => n + (g.s.objects[id]?.isToken && g.s.objects[id].controller === controller ? 1 : 0), 0) >= TOKEN_CAP) {
+    const key = `tokencap:${controller}`;
+    if (g.s.turnInfo.tally?.[key] === undefined) {
+      g.s.turnInfo.tally = { ...(g.s.turnInfo.tally ?? {}), [key]: 1 };
+      g.log(`${g.pn(controller)} controls ${TOKEN_CAP} tokens: no more tokens are created this turn (table limit).`, { kind: 'game', player: controller });
+    }
+    return null;
+  }
   const o = newObject(g, { owner: opts.owner ?? controller, controller, zone: 'battlefield', isToken: true, token: { script, face: structuredClone(face) }, tapped: !!opts.tapped, counters: { ...(opts.counters ?? {}) } });
   g.s.battlefield.push(o.id);
   g.touch();

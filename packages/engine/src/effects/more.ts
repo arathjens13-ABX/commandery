@@ -4,7 +4,12 @@ import { venture, takeInitiative } from '../dungeon.js';
 import { registerEffect } from '../registry.js';
 import type { GameObject } from '../state.js';
 import { filterCtxOf, matchesFilter } from '../filters.js';
-import { subjects, playersOf } from './util.js';
+import { subjects, playersOf, num } from './util.js';
+import { parseInlineScript } from '../characteristics.js';
+import { EngineUnsupported, offerUnlessCost } from '../resolve.js';
+import { moveObject } from '../ops.js';
+import { emit } from '../events.js';
+import { resolveDefined } from '../defined.js';
 import { becomeMonarch } from '../ops.js';
 import { addEffect } from '../effectsUtil.js';
 
@@ -79,5 +84,121 @@ registerEffect('DayTime', {
     const v = ab.params.Value;
     if (v === 'Day' || v === 'Night') setDayNight(ctx.g, v === 'Day' ? 'day' : 'night');
     else if (v === 'Switch' && ctx.g.s.dayNight) setDayNight(ctx.g, ctx.g.s.dayNight === 'day' ? 'night' : 'day');
+  },
+});
+
+// Fog: "Prevent all combat damage that would be dealt this turn."
+registerEffect('Fog', {
+  handledParams: ['AILogic'],
+  aiKind: 'pump',
+  *resolve(ctx) {
+    const g = ctx.g;
+    const line = parseInlineScript('Event$ DamageDone | Prevent$ True | IsCombat$ True | Description$ Prevent all combat damage this turn.', 'R');
+    if (!line) return;
+    addEffect(g, { controller: ctx.controller, source: ctx.source?.id, duration: 'eot', mods: {} });
+    g.s.effects[g.s.effects.length - 1].repl = { line, svars: {}, remembered: [], sourceName: ctx.sourceName };
+    g.log(`All combat damage this turn will be prevented (${ctx.sourceName}).`);
+  },
+});
+
+// PreventDamage: "Prevent the next N damage that would be dealt to any target this turn." (a shield per target)
+registerEffect('PreventDamage', {
+  handledParams: ['Amount', 'ValidTgts', 'Defined', 'TgtPrompt', 'TargetMin', 'TargetMax', 'AILogic', 'PrecostDesc'],
+  aiKind: 'pump',
+  *resolve(ctx, ab) {
+    const g = ctx.g;
+    const p = ab.params;
+    if (p.ShieldEffectTarget || p.PreventionSubAbility || p.DividedAsYouChoose || p.PreventionEffect) throw new EngineUnsupported('PreventDamage variant');
+    const n = p.Amount === 'All' ? 1e9 : num(ctx, ab, 'Amount', 1);
+    const refs = p.ValidTgts !== undefined ? ctx.targets : (() => { const r = resolveDefined(ctx, p.Defined ?? 'Self'); return [...r.players.map((id) => ({ kind: 'player' as const, id })), ...r.objects.map((o) => ({ kind: 'object' as const, id: o.id }))]; })();
+    for (const t of refs) {
+      addEffect(g, { controller: ctx.controller, source: ctx.source?.id, duration: 'eot', mods: {} });
+      g.s.effects[g.s.effects.length - 1].shield = { target: t, remaining: n, sourceName: ctx.sourceName };
+      g.log(`${ctx.sourceName}: the next ${n >= 1e9 ? 'all' : n} damage to ${t.kind === 'player' ? g.pn(t.id) : g.r(t.id)} this turn will be prevented.`);
+    }
+  },
+});
+
+// AddPhase: additional combat phases (Relentless Assault, Aurelia, Moraug, Hellkite Charger)
+registerEffect('AddPhase', {
+  handledParams: ['ExtraPhase', 'AfterPhase', 'FollowedBy', 'ConditionPhases', 'ConditionPlayerTurn', 'ConditionFirstCombat'],
+  aiKind: 'pump',
+  *resolve(ctx, ab) {
+    const g = ctx.g;
+    const p = ab.params;
+    if ((p.ExtraPhase ?? 'Combat') !== 'Combat' || p.ExtraPhaseDelayedTrigger) throw new EngineUnsupported(`AddPhase ${p.ExtraPhase}`);
+    if (p.ConditionPlayerTurn === 'True' && g.s.activePlayer !== ctx.controller) return;
+    if (p.ConditionPhases) {
+      const ok = p.ConditionPhases.split(',').map((x) => x.trim().toLowerCase()).some((x) => x === g.s.step.toLowerCase());
+      if (!ok) { g.log(`${ctx.sourceName}: no additional combat (not during a main phase).`); return; }
+    }
+    const after = p.AfterPhase ? (/combat/i.test(p.AfterPhase) ? 'endCombat' : p.AfterPhase.toLowerCase()) : (g.s.step === 'main1' || g.s.step === 'main2' ? g.s.step : 'endCombat');
+    (g.s.extraPhases ??= []).push({ after, followedByMain: (p.FollowedBy ?? '').toLowerCase().startsWith('main') });
+    g.touch();
+    g.log(`${ctx.sourceName}: there will be an additional combat phase${p.FollowedBy ? ' followed by an additional main phase' : ''}.`);
+  },
+});
+
+// Protection: "target creature gains protection from the color of your choice until end of turn" (Gains$ Choice | Choices$ AnyColor)
+registerEffect('Protection', {
+  handledParams: ['ValidTgts', 'Defined', 'Gains', 'Choices', 'TgtPrompt', 'TargetMin', 'TargetMax', 'Duration', 'AILogic'],
+  aiKind: 'pump',
+  *resolve(ctx, ab) {
+    const g = ctx.g;
+    const p = ab.params;
+    const COLORS = ['white', 'blue', 'black', 'red', 'green'];
+    let gains: string[];
+    if (p.Gains === 'Choice') {
+      if (p.Choices && p.Choices !== 'AnyColor') throw new EngineUnsupported(`Protection choices ${p.Choices}`);
+      const resp = yield { kind: 'chooseOption', purpose: 'other', player: ctx.controller, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: choose a color for protection`, options: COLORS.map((c) => ({ id: c, label: c[0].toUpperCase() + c.slice(1) })), min: 1, max: 1, cancellable: false };
+      gains = [resp.kind === 'options' && COLORS.includes(resp.ids[0]) ? resp.ids[0] : 'black'];
+    } else {
+      gains = (p.Gains ?? '').split(',').map((x) => x.trim().toLowerCase()).filter((x) => COLORS.includes(x) || ['artifacts', 'creatures', 'everything', 'colorless'].includes(x));
+      if (!gains.length) throw new EngineUnsupported(`Protection from ${p.Gains}`);
+    }
+    const objs = p.ValidTgts !== undefined ? ctx.targets.filter((t) => t.kind === 'object').map((t) => t.id) : resolveDefined(ctx, p.Defined ?? 'Self').objects.map((o) => o.id);
+    if (!objs.length) return;
+    const dur = p.Duration === 'Permanent' ? 'forever' : p.Duration === 'UntilYourNextTurn' ? 'yourNextTurn' : 'eot';
+    addEffect(g, { controller: ctx.controller, source: ctx.source?.id, duration: dur, objs, mods: { addKeywords: gains.map((c) => `Protection from ${c}`) }, untilPlayer: ctx.controller });
+    g.log(`${objs.map((id) => g.r(id)).join(', ')} gain${objs.length > 1 ? '' : 's'} protection from ${gains.join(' and ')}${dur === 'eot' ? ' until end of turn' : ''}.`);
+  },
+});
+
+/** "1 1" x3 / "PayLife<1>" x3 / "Sac<1/Land>" x3: a cost paid once for each age counter (cumulative upkeep). */
+function multiplyCost(cost: string, n: number): string {
+  const c = cost.trim();
+  if (/^[WUBRGCS\d\s/]+$/.test(c)) {
+    // mana: hybrid pairs like "WU" are single symbols in Forge cost syntax
+    return Array.from({ length: n }, () => c).join(' ');
+  }
+  const m = /^(\w+)<(\d+)(\/.*)?>$/.exec(c);
+  if (m) return `${m[1]}<${parseInt(m[2], 10) * n}${m[3] ?? ''}>`;
+  throw new EngineUnsupported(`cumulative upkeep cost ${c}`);
+}
+
+registerEffect('KWUpkeepCost', {
+  handledParams: ['Mode', 'UpkeepCost'],
+  aiKind: 'pump',
+  *resolve(ctx, ab) {
+    const g = ctx.g;
+    const src = ctx.source;
+    if (!src || src.zone !== 'battlefield') return;
+    let cost = ab.params.UpkeepCost ?? '0';
+    if (ab.params.Mode === 'Echo') {
+      if (src.echoDone) return;
+      src.echoDone = true;
+    } else {
+      src.counters.AGE = (src.counters.AGE ?? 0) + 1;
+      g.log(`${g.r(src)} gets an age counter (${src.counters.AGE}).`);
+      cost = multiplyCost(cost, src.counters.AGE);
+    }
+    g.touch();
+    const paid = yield* offerUnlessCost(ctx, ctx.controller, cost, true);
+    if (paid) { g.log(`${g.pn(ctx.controller)} pays ${ab.params.Mode === 'Echo' ? 'echo' : 'cumulative upkeep'} for ${g.r(src)}.`); return; }
+    const cur = g.obj(src.id);
+    if (!cur || cur.zone !== 'battlefield') return;
+    g.log(`${g.pn(ctx.controller)} doesn't pay; ${g.r(cur)} is sacrificed.`);
+    const moved = yield* moveObject(g, cur.id, 'graveyard', { cause: 'sacrifice' });
+    emit(g, { type: 'Sacrificed', card: moved?.id, oldId: cur.id, player: ctx.controller, cardLki: g.s.lki[cur.id] });
   },
 });

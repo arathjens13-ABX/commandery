@@ -55,6 +55,10 @@ export interface GameObject {
   linked?: ObjectId[];
   /** Manifested (701.40): may be turned face up for its mana cost if it's a creature card. */
   manifested?: boolean;
+  /** Echo already handled for this permanent (702.30). */
+  echoDone?: boolean;
+  /** Returned with unearth: exiled at the next end step or if it would leave the battlefield (702.84). */
+  unearthed?: boolean;
   /** Cards put into exile "face down" by effects etc. are identified by faceDown. */
 }
 
@@ -123,6 +127,10 @@ export interface ContEffect {
   /** A non-Continuous static line created by a resolved `Effect` ("those creatures can't be blocked this turn", "target creature can't
    * block", goad-like "attacks each combat"): queried by statics.ts like a static of a permanent, with these remembered objects. */
   st?: { line: ScriptAbility; svars: Record<string, string>; remembered: string[]; sourceName: string };
+  /** A replacement effect created by a resolved spell/ability (Fog, "exile it instead", Effect | ReplacementEffects$). */
+  repl?: { line: ScriptAbility; svars: Record<string, string>; remembered: string[]; sourceName: string };
+  /** Damage prevention shield (PreventDamage): prevents the next `remaining` damage to `target`. */
+  shield?: { target: import('@commandery/shared').TargetRef; remaining: number; sourceName: string };
 }
 
 export interface Mods {
@@ -364,6 +372,8 @@ export interface GameState {
   version: number;
   /** Extra phases / combat requests */
   extraCombats: number;
+  /** Additional phases created this turn (AddPhase). */
+  extraPhases?: { after: string; followedByMain: boolean }[];
   /** Ability-use counters for ActivationLimit */
   abilityUses: Record<string, number>;
   /** Players who already got the "free" mulligan etc. kept in PlayerState */

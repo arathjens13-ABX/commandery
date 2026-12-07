@@ -144,3 +144,30 @@ registerKeyword('Cascade', {
     }];
   },
 });
+
+// Echo {cost} (702.30): at the beginning of your upkeep, if this came under your control since your last upkeep, sacrifice it unless
+// you pay its echo cost. Cumulative upkeep {cost} (702.24): put an age counter on it, then sacrifice it unless you pay the cost for each.
+registerKeyword('Echo', {
+  triggers(_g, _o, arg) {
+    return [{
+      trigger: t('Mode$ Phase | Phase$ Upkeep | ValidPlayer$ You | TriggerZones$ Battlefield | Execute$ KWEcho | TriggerDescription$ Echo'),
+      svars: { KWEcho: `DB$ KWUpkeepCost | Mode$ Echo | UpkeepCost$ ${arg.split(':')[0]}` },
+    }];
+  },
+});
+registerKeyword('Cumulative upkeep', {
+  triggers(_g, _o, arg) {
+    return [{
+      trigger: t('Mode$ Phase | Phase$ Upkeep | ValidPlayer$ You | TriggerZones$ Battlefield | Execute$ KWCumulative | TriggerDescription$ Cumulative upkeep'),
+      svars: { KWCumulative: `DB$ KWUpkeepCost | Mode$ Cumulative | UpkeepCost$ ${arg.split(':')[0]}` },
+    }];
+  },
+});
+
+// Unearth {cost} (702.84): return this card from your graveyard to the battlefield; it gains haste; exile it at the beginning of the next
+// end step or if it would leave the battlefield. Activate only as a sorcery.
+registerKeyword('Unearth', {
+  abilities(_g, _o, arg) {
+    return [ab(`AB$ ChangeZone | Cost$ ${arg.split(':')[0]} | ActivationZone$ Graveyard | SorcerySpeed$ True | Origin$ Graveyard | Destination$ Battlefield | Defined$ Self | Unearth$ True | SpellDescription$ Unearth ${arg.split(':')[0]}`)];
+  },
+});
