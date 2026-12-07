@@ -66,7 +66,7 @@ describe('review: view redaction over full bot games', () => {
         if (!game.respond(p.player, p.decision.id, resp).ok) game.timeoutDefault();
       }
     }
-  });
+  }, 60_000); // two full 4-player bot games: ~2s locally, over 5s on CI runners since the bots got smarter (#28)
 });
 
 describe('review: log leaks', () => {
