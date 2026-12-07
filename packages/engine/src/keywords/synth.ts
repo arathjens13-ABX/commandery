@@ -113,3 +113,34 @@ registerKeyword('Hideaway', {
     }];
   },
 });
+
+// Ninjutsu {cost}: {cost}, return an unblocked attacker you control to hand: put this card onto the battlefield from your hand
+// tapped and attacking (what the returned creature was attacking). "Commander ninjutsu" also works from the command zone.
+registerKeyword('Ninjutsu', {
+  abilities(_g, _o, arg) {
+    const [cost, extra] = arg.split(':');
+    const zones = extra === 'Commander' ? 'Hand,Command' : 'Hand';
+    return [ab(`AB$ ChangeZone | Cost$ ${cost} Return<1/Creature.attacking+unblocked+YouCtrl/unblocked attacker you control> | ActivationZone$ ${zones} | ActivationPhases$ DeclareBlockers,CombatDamage,EndCombat | Origin$ ${zones} | Destination$ Battlefield | Defined$ Self | Tapped$ True | Attacking$ True | Ninjutsu$ True | SpellDescription$ ${extra === 'Commander' ? 'Commander ninjutsu' : 'Ninjutsu'} ${cost}`)];
+  },
+});
+
+// Storm: when you cast this spell, copy it for each other spell cast before it this turn.
+registerKeyword('Storm', {
+  triggers() {
+    return [{
+      trigger: t('Mode$ SpellCast | ValidCard$ Card.Self | TriggerZones$ Stack | Execute$ KWStorm | TriggerDescription$ Storm'),
+      svars: { KWStorm: 'DB$ CopySpellAbility | Defined$ TriggeredSpellAbility | Amount$ KWStormCount | MayChooseTarget$ True', KWStormCount: 'Count$KWStormBefore' },
+    }];
+  },
+});
+
+// Cascade: when you cast this spell, exile cards from the top of your library until you exile a nonland card with lesser mana value.
+// You may cast it without paying its mana cost. Put the exiled cards on the bottom in a random order.
+registerKeyword('Cascade', {
+  triggers() {
+    return [{
+      trigger: t('Mode$ SpellCast | ValidCard$ Card.Self | TriggerZones$ Stack | Execute$ KWCascade | TriggerDescription$ Cascade'),
+      svars: { KWCascade: 'DB$ KWCascade' },
+    }];
+  },
+});

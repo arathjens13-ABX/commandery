@@ -16,6 +16,14 @@ registerEffect('SetState', {
       if (mode === 'Transform') {
         const def = g.def(o);
         // only true double-faced cards transform (modal DFCs and single-faced permanents do nothing); tokens/copies are left to manual
+        if (o.token && !o.copyFace && o.token.face.types.subtypes.includes('Incubator')) {
+          // Incubator tokens (Incubate, 701.53) transform into a 0/0 colorless Phyrexian artifact creature
+          o.token = { script: 'phyrexian_incubated', face: { ...structuredClone(o.token.face), name: 'Phyrexian Token', types: { supertypes: [], cardTypes: ['Artifact', 'Creature'], subtypes: ['Phyrexian'] }, typeLine: 'Artifact Creature — Phyrexian', oracle: '', power: '0', toughness: '0', abilities: [] } };
+          g.touch();
+          g.log(`${g.r(o)} transforms into a Phyrexian artifact creature.`);
+          emit(g, { type: 'Transformed', card: o.id, player: o.controller });
+          continue;
+        }
         if (o.token || o.copyFace) throw new EngineUnsupported('transforming a token or copy');
         if (!def || def.layout !== 'transform' || def.faces.length < 2 || o.faceDown) continue;
         o.faceIndex = o.faceIndex === 0 ? 1 : 0;

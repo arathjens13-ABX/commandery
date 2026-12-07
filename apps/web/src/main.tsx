@@ -7,6 +7,7 @@ import './styles/fonts.css';
 import './styles/themes.css';
 import './styles/global.css';
 import './styles/skin.css';
+import './styles/lobby.css';
 import './lib/settings';
 import './styles/table.css';
 import './styles/wartable.css';

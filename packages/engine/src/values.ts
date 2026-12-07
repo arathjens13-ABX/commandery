@@ -243,7 +243,9 @@ export function conditionOk(ctx: Ctx, p: Record<string, string>, prefix = ''): b
       case 'Kicked': if (!(ctx.item?.kicked || ctx.source?.cast?.kicked)) return false; break;
       case 'True': break;
       case 'Monarch': if (g.s.monarch !== you) return false; break;
-      case 'Blessing': if (!g.s.initiative && g.s.monarch !== you) { /* city's blessing approximated: 10 permanents */ if (g.battlefieldOf(you).length < 10) return false; } break;
+      case 'Blessing': if (!g.player(you).cityBlessing) return false; break;
+      case 'Night': if (g.s.dayNight !== 'night') return false; break;
+      case 'Day': if (g.s.dayNight !== 'day') return false; break;
       default: return false; // unknown condition -> not satisfied (support analysis reports it)
     }
   }
@@ -343,6 +345,15 @@ export function registerCoreValues(): void {
   rv('Count$ValidLibrary', countZone('library'));
   rv('Count$ValidExile', countZone('exile'));
   rv('Count$xPaid', (ctx) => ctx.x);
+  // dungeons (309.7) and the initiative (725)
+  rv('DungeonsCompleted$Amount', (ctx) => (ctx.g.player(ctx.controller).dungeonsCompleted ?? []).length);
+  rv('DungeonsCompleted$DifferentCardNames', (ctx) => new Set(ctx.g.player(ctx.controller).dungeonsCompleted ?? []).size);
+  registerBoolValue('Count$Initiative', (ctx) => ctx.g.s.initiative === ctx.controller);
+  registerBoolValue('Count$Blessing', (ctx) => !!ctx.g.player(ctx.controller).cityBlessing);
+  registerBoolValue('Count$Night', (ctx) => ctx.g.s.dayNight === 'night');
+  registerBoolValue('Count$Day', (ctx) => ctx.g.s.dayNight === 'day');
+  // Storm: spells cast before the triggering one this turn
+  rv('Count$KWStormBefore', (ctx) => Number((ctx.event?.extra as { stormBefore?: number } | undefined)?.stormBefore ?? 0));
   rv('Count$YourLifeTotal', (ctx) => ctx.g.player(ctx.controller).life);
   rv('Count$OppLifeTotal', (ctx) => Math.max(0, ...ctx.g.opponents(ctx.controller).map((p) => ctx.g.player(p).life)));
   rv('Count$YourStartingLife', (ctx) => FORMATS[ctx.g.s.format].startingLife);

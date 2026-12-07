@@ -337,3 +337,34 @@ export function removeFromCombatCleanup(g: G): void {
 
 export { filterCtxFor, matchesFilter, keywordArgs };
 export type { PlayerId };
+
+/**
+ * Put `o` (already on the battlefield) into combat as an attacking creature (506.3: it was never declared, so "whenever ...
+ * attacks" doesn't trigger). It attacks `prefer` if given, else what `like` is attacking, else a player/planeswalker its
+ * controller picks.
+ */
+export function* enterAttacking(g: G, o: GameObject, opts: { prefer?: TargetRef; like?: ObjectId } = {}): Gen<boolean> {
+  const cb = g.s.combat;
+  if (!cb || !cb.attackersDeclared || cb.attackers.some((a) => a.id === o.id)) return false;
+  let target = opts.prefer;
+  if (!target && opts.like) target = cb.attackers.find((a) => a.id === opts.like)?.target;
+  const legal = attackTargetsRaw(g, o);
+  if (target && !legal.some((t) => t.id === target!.id)) target = undefined;
+  if (!target) {
+    if (!legal.length) return false;
+    if (legal.length === 1) target = legal[0];
+    else {
+      const resp = yield {
+        kind: 'chooseOption', purpose: 'other', player: o.controller, prompt: `Choose what ${g.nameOf(o)} is attacking`, sourceId: o.id,
+        options: legal.map((t) => ({ id: t.id, label: t.kind === 'player' ? g.pn(t.id) : g.nameOf(g.mustObj(t.id)) })), min: 1, max: 1, cancellable: false,
+      };
+      const id = resp.kind === 'options' ? resp.ids[0] : legal[0].id;
+      target = legal.find((t) => t.id === id) ?? legal[0];
+    }
+  }
+  const defender = target.kind === 'player' ? target.id : (g.obj(target.id)?.controller ?? o.controller);
+  cb.attackers.push({ id: o.id, target, defender, blockedBy: [], blocked: false });
+  g.log(`${g.r(o)} enters attacking ${target.kind === 'player' ? g.pn(target.id) : g.r(target.id)}.`);
+  g.touch();
+  return true;
+}

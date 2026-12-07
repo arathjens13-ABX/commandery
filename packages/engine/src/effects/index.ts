@@ -41,3 +41,6 @@ import './more.js';
 import './play.js';
 import './clone.js';
 import './library.js';
+import './copySpell.js';
+import './vote.js';
+import './counters2.js';

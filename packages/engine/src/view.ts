@@ -178,6 +178,8 @@ export function buildView(g: G, viewer: PlayerId | null, pend: { player: PlayerI
     if (p.lossReason) pv.lossReason = p.lossReason;
     if (s.monarch === p.id) pv.isMonarch = true;
     if (s.initiative === p.id) pv.hasInitiative = true;
+    if (p.dungeonsCompleted?.length) pv.dungeonsCompleted = [...p.dungeonsCompleted];
+    if (p.cityBlessing) pv.hasCityBlessing = true;
     return pv;
   });
   const zones: GameView['zones'] = {};
@@ -194,7 +196,7 @@ export function buildView(g: G, viewer: PlayerId | null, pend: { player: PlayerI
   const combat = s.combat ? { attackers: s.combat.attackers.map((a) => ({ id: a.id, target: a.target, blockedBy: [...a.blockedBy] })) } : null;
   const log = visibleLog(g, viewer);
   const view: GameView = {
-    gameId: s.gameId, format: s.format, you: viewer, status: s.status, turn: s.turn, activePlayer: s.activePlayer, step: s.step, priorityPlayer: s.priority,
+    gameId: s.gameId, format: s.format, you: viewer, status: s.status, ...(s.dayNight ? { dayNight: s.dayNight } : {}), turn: s.turn, activePlayer: s.activePlayer, step: s.step, priorityPlayer: s.priority,
     players, objects, zones, stack: s.stack.map((it) => stackItemView(g, it)), combat,
     revealed: s.revealed.filter((r) => r.to === 'all' || (viewer !== null && (r.to.includes(viewer) || r.by === viewer))).map((r) => ({ ...r })),
     pending: pendingView(g, viewer, pend), log: log.slice(-200), version: s.version,

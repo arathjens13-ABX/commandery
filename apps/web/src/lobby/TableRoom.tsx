@@ -1,0 +1,231 @@
+// Your table before the game: seats around the table, ready states, the invite link, host controls and table chat.
+import { useMemo, useState } from 'react';
+import type { TableSummary } from '@commandery/shared';
+import { ChatPanel } from '../game/Panels';
+import { usePrecons } from '../lib/data';
+import { cx } from '../lib/util';
+import { conn } from '../net/socket';
+import { useLobby, useSession, useToasts } from '../net/stores';
+import { useLobbyDeck } from './deckChoice';
+import { fillWithBots } from './playActions';
+import { bracketLabel, call } from './PlayModes';
+import { CommanderPortrait, seatPositions } from './visuals';
+
+export function inviteUrl(t: Pick<TableSummary, 'id' | 'invite'>, origin = typeof location !== 'undefined' ? location.origin : ''): string | null {
+  return t.invite ? `${origin}/join/${t.id}/${t.invite}` : null;
+}
+
+async function copy(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function InviteBox({ table, isHost }: { table: TableSummary; isHost: boolean }) {
+  const url = inviteUrl(table);
+  const [copied, setCopied] = useState(false);
+  if (!url) return null;
+  return (
+    <div className="invite">
+      <div className="invite-head">
+        <strong>Invite link</strong>
+        <span className="small muted">{table.unlisted ? 'This table is invite-only.' : table.hasPassword ? 'The link skips the password.' : 'Anyone with the link can sit down.'}</span>
+      </div>
+      <div className="invite-row">
+        <code className="invite-url" aria-label="Invite link">
+          {url}
+        </code>
+        <button
+          className="btn btn-primary"
+          onClick={async () => {
+            const ok = await copy(url);
+            if (ok) {
+              setCopied(true);
+              setTimeout(() => setCopied(false), 1800);
+            } else useToasts.getState().push('Could not copy. Select the link and copy it yourself.', 'error');
+          }}
+        >
+          {copied ? 'Copied' : 'Copy link'}
+        </button>
+        {isHost && (
+          <button className="btn btn-ghost" title="Make a new link. The old one stops working." onClick={() => void call({ t: 'newInvite', tableId: table.id })}>
+            New link
+          </button>
+        )}
+      </div>
+      {location.hostname === 'localhost' || location.hostname === '127.0.0.1' ? (
+        <p className="small muted invite-warn">This link points at localhost, so it only works on this computer. Friends need your LAN or public address.</p>
+      ) : null}
+    </div>
+  );
+}
+
+function SeatPlate({ table, i, isHost }: { table: TableSummary; i: number; isHost: boolean }) {
+  const me = useSession((s) => s.user);
+  const p = table.players[i];
+  const mine = p && (p.id === me?.id || p.name === me?.name);
+  if (!p)
+    return (
+      <div className="plate plate-open">
+        <span className="plate-name">Open seat</span>
+        {isHost && (
+          <button className="btn btn-xs" onClick={() => void call({ t: 'addBot', tableId: table.id })}>
+            Seat a bot
+          </button>
+        )}
+      </div>
+    );
+  return (
+    <div className={cx('plate', mine && 'plate-me', p.ready && 'plate-ready', p.bot && 'plate-bot')}>
+      {(mine || p.name === table.host) && (
+        <span className="plate-tags">
+          {p.name === table.host && <span className="plate-host">Host</span>}
+          {mine && <span className="plate-you">You</span>}
+        </span>
+      )}
+      <CommanderPortrait names={p.commanders} size="sm" />
+      <div className="plate-text">
+        <span className="plate-name">{p.name}</span>
+        <span className="plate-cmdr">{p.commanders.join(' + ') || 'No deck'}</span>
+      </div>
+      <span className={cx('plate-state', p.ready ? 'ready' : 'wait')}>{p.bot ? 'Bot' : p.ready ? 'Ready' : 'Not ready'}</span>
+      {isHost && !mine && (
+        <button className="plate-kick" aria-label={`Remove ${p.name}`} title={`Remove ${p.name}`} onClick={() => void call({ t: 'kick', tableId: table.id, userId: p.id })}>
+          ×
+        </button>
+      )}
+    </div>
+  );
+}
+
+export function TableRoom({ table }: { table: TableSummary }) {
+  const me = useSession((s) => s.user);
+  const rooms = useLobby((s) => s.rooms);
+  const { deck, take } = useLobbyDeck();
+  const precons = usePrecons();
+  const [botQ, setBotQ] = useState('');
+  const [bot, setBot] = useState('');
+  const [busy, setBusy] = useState(false);
+  const isHost = me?.name === table.host;
+  const mine = table.players.find((p) => p.id === me?.id || p.name === me?.name);
+  const notReady = table.players.filter((p) => !p.ready);
+  const canStart = table.players.length >= 2 && !notReady.length;
+  const startBlock = table.players.length < 2 ? 'Needs at least one more player or a bot.' : notReady.length ? `Waiting for ${notReady.map((p) => p.name).join(', ')}.` : null;
+  const deckDiffers = !!deck && !!mine && deck.commanders.join('|') !== mine.commanders.join('|');
+  const pos = seatPositions(table.maxPlayers, 50, 50);
+  // rotate so that my seat is at the bottom
+  const myIdx = Math.max(0, table.players.findIndex((p) => p === mine));
+  const filtered = useMemo(() => {
+    const k = botQ.trim().toLowerCase();
+    return (precons.data ?? []).filter((p) => !k || `${p.name} ${p.set} ${p.commanders.join(' ')}`.toLowerCase().includes(k)).slice(0, 80);
+  }, [precons.data, botQ]);
+  const room = `table:${table.id}`;
+  return (
+    <section className="room" aria-labelledby="room-title">
+      <header className="room-head">
+        <div>
+          <span className="db-label">Your table</span>
+          <h2 id="room-title">{table.title || 'Table'}</h2>
+          <div className="tt-tags">
+            <span className="tag">{table.format}</span>
+            <span className="tag">{bracketLabel(table.bracket)}</span>
+            <span className={cx('tag', table.rated && 'tag-gold')}>{table.rated ? 'Rated' : 'Casual'}</span>
+            {table.unlisted && <span className="tag tag-lock">Invite only</span>}
+            {table.hasPassword && <span className="tag tag-lock">Password</span>}
+          </div>
+        </div>
+        <button className="btn" onClick={() => void call({ t: 'leaveTable', tableId: table.id })}>
+          Leave table
+        </button>
+      </header>
+      <div className="room-body">
+        <div className="room-main">
+          <div className="room-table">
+            <div className="room-felt" aria-hidden>
+              <span>{table.players.length}/{table.maxPlayers}</span>
+            </div>
+            <div className="room-seats">
+            {Array.from({ length: table.maxPlayers }, (_, k) => {
+              const i = (k + myIdx) % table.maxPlayers;
+              return (
+                <div key={i} className="room-seat" style={{ left: `${pos[k]!.x}%`, top: `${pos[k]!.y}%` }}>
+                  <SeatPlate table={table} i={i} isHost={isHost} />
+                </div>
+              );
+            })}
+            </div>
+          </div>
+          <div className="room-controls">
+            <div className="rc-me">
+              <button className={cx('btn btn-lg', mine?.ready ? '' : 'btn-primary')} onClick={() => void call({ t: 'ready', tableId: table.id, ready: !mine?.ready })}>
+                {mine?.ready ? 'Not ready yet' : 'I am ready'}
+              </button>
+              {deckDiffers && (
+                <button
+                  className="btn"
+                  onClick={async () => {
+                    const list = take();
+                    if (list && (await call({ t: 'setDeck', tableId: table.id, deck: list }))) await call({ t: 'ready', tableId: table.id, ready: true });
+                  }}
+                  title="Your seat uses a different deck from the one in the deck bar"
+                >
+                  Switch to {deck!.name}
+                </button>
+              )}
+            </div>
+            {isHost ? (
+              <div className="rc-host">
+                <div className="rc-bots">
+                  <input className="input" placeholder="Bot deck: search precons..." aria-label="Find a precon for the bot" value={botQ} onChange={(e) => setBotQ(e.target.value)} />
+                  <select className="input" value={bot} onChange={(e) => setBot(e.target.value)} aria-label="Bot precon">
+                    <option value="">Random precon</option>
+                    {filtered.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name} ({p.set}) - {p.commanders.join(' + ')}
+                      </option>
+                    ))}
+                  </select>
+                  <button className="btn" disabled={table.players.length >= table.maxPlayers} onClick={() => void call({ t: 'addBot', tableId: table.id, preconId: bot || undefined })}>
+                    Add bot
+                  </button>
+                  <button
+                    className="btn"
+                    disabled={table.players.length >= table.maxPlayers || busy}
+                    onClick={async () => {
+                      setBusy(true);
+                      await fillWithBots(table);
+                      setBusy(false);
+                    }}
+                    title="Fill every open seat with a practice bot and mark you ready"
+                  >
+                    Fill with bots
+                  </button>
+                </div>
+                <div className="rc-start">
+                  <button className="btn btn-primary btn-lg" disabled={!canStart} aria-describedby="start-reason" onClick={() => void call({ t: 'startTable', tableId: table.id })}>
+                    Start the game
+                  </button>
+                  <span id="start-reason" className="small muted" role="status">
+                    {startBlock ?? 'Everyone is ready.'}
+                  </span>
+                </div>
+              </div>
+            ) : (
+              <p className="small muted">{table.host} starts the game once everyone is ready.</p>
+            )}
+          </div>
+        </div>
+        <aside className="room-side">
+          <InviteBox table={table} isHost={isHost} />
+          <div className="room-chat">
+            <div className="rail-title">Table chat</div>
+            <ChatPanel lines={rooms[room] ?? []} onSend={(text) => conn.send({ t: 'chat', room, text })} placeholder="Talk to your table..." />
+          </div>
+        </aside>
+      </div>
+    </section>
+  );
+}

@@ -36,7 +36,7 @@ export interface GameObject {
   isToken: boolean;
   /** Set when the card is one of its owner's commanders. */
   commanderKey?: CommanderKey;
-  chosen: { color?: Color; type?: string; player?: PlayerId; card?: ObjectId; name?: string; number?: number; mode?: string };
+  chosen: { color?: Color; type?: string; player?: PlayerId; card?: ObjectId; name?: string; number?: number; mode?: string; room?: string };
   remembered: string[]; // object ids or "p:<player>"
   imprinted: string[];
   /** Info captured when cast / put on the battlefield (kicker, X, from zone) for Count$Kicked etc. */
@@ -51,6 +51,8 @@ export interface GameObject {
   special?: Record<string, number | string | boolean>;
   /** Exiled-with / linked reference. */
   linked?: ObjectId[];
+  /** Manifested (701.40): may be turned face up for its mana cost if it's a creature card. */
+  manifested?: boolean;
   /** Cards put into exile "face down" by effects etc. are identified by faceDown. */
 }
 
@@ -93,6 +95,10 @@ export interface PlayerState {
   lifeLost: number;
   landsPlayableExtra: number;
   eliminatedTurn?: number;
+  /** Names of dungeons completed (309.7). */
+  dungeonsCompleted?: string[];
+  /** 702.131: the city's blessing (permanent once gained). */
+  cityBlessing?: boolean;
 }
 
 export interface ContEffect {
@@ -327,6 +333,10 @@ export interface GameState {
   log: LogEntry[];
   monarch?: PlayerId;
   initiative?: PlayerId;
+  /** 726: day / night (undefined = neither yet). */
+  dayNight?: 'day' | 'night';
+  /** The previous turn's active player (for the day/night check at the start of a turn). */
+  prevActive?: PlayerId;
   revealed: RevealWindow[];
   nextReveal: number;
   /** Commander objects that moved to graveyard/exile since the last SBA check (903.9a). */

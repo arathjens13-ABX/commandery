@@ -120,6 +120,9 @@ export interface PlayerView {
   lossReason?: string;
   isMonarch?: boolean;
   hasInitiative?: boolean;
+  /** Completed dungeon names (309.7). */
+  dungeonsCompleted?: string[];
+  hasCityBlessing?: boolean;
 }
 
 export interface StackItemView {
@@ -175,6 +178,8 @@ export interface GameView {
   /** The viewer; null for spectators (spectators see no hidden information). */
   you: PlayerId | null;
   status: 'mulligan' | 'playing' | 'finished';
+  /** Day / night (726); absent while it's neither. */
+  dayNight?: 'day' | 'night';
   turn: number;
   activePlayer: PlayerId;
   step: Step;
