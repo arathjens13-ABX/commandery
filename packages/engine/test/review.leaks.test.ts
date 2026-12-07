@@ -131,7 +131,10 @@ describe('review: real precon games never publish hidden-zone identities in the 
             const revealed = game.g.s.revealed.some((rv) => rv.to === 'all' && rv.cards.includes(oid));
             // a land bounced from the battlefield by a "return a land you control" ETB is public information (it was on the table)
             const bouncedLand = /into the hand\.$/.test(e.text) && !!db.byId.get(e.refs![oid].cardId ?? '')?.faces[0]?.typeLine?.includes('Land');
-            if ((o.zone === 'hand' || o.zone === 'library') && !revealed && e.refs![oid].cardId && !bouncedLand) offenders.set(e.text.replace(/\[\[o\d+\]\]/g, 'X'), `${o.zone}: ${e.refs![oid].name}`);
+            // ChangeZone names a card moving to a hand / library only when it came from a public zone (a milled card put into hand,
+            // "put target permanent on top of its owner's library"); hidden-origin moves are logged as "a card" (approved by AGR, Dec 2026)
+            const publicOrigin = /^\w+ puts \[\[o\d+\]\] into the hand\.$|^\[\[o\d+\]\] moves to the (library|hand)\.$/.test(e.text);
+            if ((o.zone === 'hand' || o.zone === 'library') && !revealed && e.refs![oid].cardId && !bouncedLand && !publicOrigin) offenders.set(e.text.replace(/\[\[o\d+\]\]/g, 'X'), `${o.zone}: ${e.refs![oid].name}`);
           }
         }
       }

@@ -1,0 +1,74 @@
+// Clone (CR 707): "You may have CARDNAME enter as a copy of any creature on the battlefield" (as an ETB replacement), and
+// "CARDNAME becomes a copy of target creature [until end of turn]". Copiable values are the copied object's face (its own
+// copy effects included), plus the listed exceptions (AddTypes / AddKeywords / SetPower / NonLegendary / NewName / AddTriggers).
+import type { CardFace, ScriptAbility } from '@commandery/shared';
+import { registerEffect } from '../registry.js';
+import type { Ctx } from '../registry.js';
+import { EngineUnsupported } from '../resolve.js';
+import { resolveDefined } from '../defined.js';
+import { addEffect, durationFromForge } from '../effectsUtil.js';
+import { CARD_TYPES, parseInlineScript } from '../characteristics.js';
+import { filterCtxOf, matchesFilter } from '../filters.js';
+import type { GameObject } from '../state.js';
+import { chooseCards, num } from './util.js';
+
+export function copiedFace(ctx: Ctx, ab: ScriptAbility, from: GameObject): CardFace {
+  const g = ctx.g;
+  const p = ab.params;
+  const face: CardFace = structuredClone(g.face(from));
+  if (p.NewName) face.name = p.NewName;
+  if (p.NonLegendary === 'True') face.types.supertypes = face.types.supertypes.filter((t) => t !== 'Legendary');
+  if (p.AddTypes) for (const t of p.AddTypes.split(/\s*[&,]\s*/).map((x) => x.trim()).filter(Boolean)) {
+    if (CARD_TYPES.has(t.toLowerCase())) { if (!face.types.cardTypes.some((c) => c.toLowerCase() === t.toLowerCase())) face.types.cardTypes.push(t); }
+    else if (t === 'Legendary') { if (!face.types.supertypes.includes(t)) face.types.supertypes.push(t); }
+    else if (!face.types.subtypes.includes(t)) face.types.subtypes.push(t);
+  }
+  if (p.AddKeywords) face.keywords.push(...p.AddKeywords.split(/\s*&\s*/).map((x) => x.trim()));
+  if (p.SetPower !== undefined) face.power = String(num(ctx, ab, 'SetPower', 0));
+  if (p.SetToughness !== undefined) face.toughness = String(num(ctx, ab, 'SetToughness', 0));
+  if (p.AddSVars) for (const n of p.AddSVars.split(',').map((x) => x.trim())) if (ctx.svars[n] !== undefined) face.svars[n] = ctx.svars[n];
+  if (p.AddTriggers) for (const n of p.AddTriggers.split(',').map((x) => x.trim())) {
+    const t = ctx.svars[n] ? parseInlineScript(ctx.svars[n], 'T') : null;
+    if (!t) throw new EngineUnsupported(`Clone AddTriggers ${n}`);
+    face.triggers.push(t);
+    const ex = t.params.Execute;
+    if (ex && ctx.svars[ex] !== undefined && face.svars[ex] === undefined) face.svars[ex] = ctx.svars[ex];
+  }
+  return face;
+}
+
+registerEffect('Clone', {
+  handledParams: ['Choices', 'ChoiceZone', 'ChoiceTitle', 'Defined', 'ValidTgts', 'TgtPrompt', 'ValidTgtsDesc', 'TargetMin', 'TargetMax', 'TgtZone', 'CloneTarget', 'Duration',
+    'AddTypes', 'AddKeywords', 'SetPower', 'SetToughness', 'NewName', 'NonLegendary', 'AddTriggers', 'AddSVars', 'Optional', 'AILogic'],
+  *resolve(ctx, ab) {
+    const g = ctx.g;
+    const p = ab.params;
+    if (p.GainThisAbility || p.SetColor || p.AddColors || p.SetCreatureTypes) throw new EngineUnsupported('Clone variant');
+    // what to copy
+    let from: GameObject | undefined;
+    if (p.Choices) {
+      const fc = filterCtxOf(ctx);
+      const zones = (p.ChoiceZone ?? 'Battlefield').toLowerCase().split(',').map((z) => z.trim());
+      const pool = zones.flatMap((z) => g.inZone(z as 'battlefield')).filter((o) => o.id !== ctx.source?.id && !o.faceDown && matchesFilter(fc, p.Choices, o));
+      if (!pool.length) { g.log(`${ctx.sourceName}: there is nothing to copy.`); return; }
+      from = (yield* chooseCards(ctx, ctx.controller, pool, p.Optional === 'True' ? 0 : 1, 1, p.ChoiceTitle ?? `${ctx.sourceName}: choose what to copy`))[0];
+    } else if (p.ValidTgts !== undefined) {
+      const t = ctx.targets.find((x) => x.kind === 'object');
+      from = t ? g.obj(t.id) : undefined;
+    } else if (p.Defined) from = resolveDefined(ctx, p.Defined).objects[0];
+    if (!from) return;
+    // what becomes the copy
+    const tgt = p.CloneTarget ? resolveDefined(ctx, p.CloneTarget).objects[0] : (ctx.scratch.replacedCard as GameObject | undefined) ?? ctx.source;
+    const live = tgt ? g.obj(tgt.id) ?? (tgt === ctx.scratch.replacedCard ? tgt : undefined) : undefined;
+    if (!live) return;
+    const face = copiedFace(ctx, ab, from);
+    const name = g.nameOf(from);
+    if (p.Duration && p.Duration !== 'Permanent') {
+      addEffect(g, { controller: ctx.controller, source: ctx.source?.id, duration: durationFromForge(p.Duration), objs: [live.id], mods: { copyFace: face }, untilPlayer: ctx.controller });
+    } else {
+      live.copyFace = face;
+      g.touch();
+    }
+    g.log(`${ctx.sourceName} ${live.zone === 'battlefield' ? 'becomes' : 'enters as'} a copy of ${name}.`);
+  },
+});

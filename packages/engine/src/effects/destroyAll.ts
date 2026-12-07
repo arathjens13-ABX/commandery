@@ -8,6 +8,9 @@ registerEffect('DestroyAll', {
   *resolve(ctx, ab) {
     const g = ctx.g;
     const fc = filterCtxFor(g, ctx.controller, ctx.source, ctx.svars);
+    fc.x = ctx.x;
+    if (!fc.targets) fc.targets = ctx.targets;
+    if (!fc.remembered) fc.remembered = ctx.remembered;
     fc.remembered = ctx.remembered;
     const victims = g.inZone('battlefield').filter((o) => matchesFilter(fc, ab.params.ValidCards ?? 'Permanent', o));
     for (const o of victims) {

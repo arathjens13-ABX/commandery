@@ -1,5 +1,6 @@
 // Game setup, mulligans (PLAN §0.3), and the turn structure (CR 500-514).
 import type { PlayerId, Step } from '@commandery/shared';
+import { prunePlayGrants } from './cast.js';
 import { FORMATS, DEFAULT_STOPS } from '@commandery/shared';
 import { G } from './core.js';
 import type { GameConfig } from './api.js';
@@ -210,6 +211,11 @@ export function* takeTurn(g: G): Gen<void> {
     if (g.finished() || s.turnAborted) break;
     const pn = PHASE_NAME[step];
     if (step !== 'untap' && pn) emit(g, { type: 'Phase', phase: pn, player: s.activePlayer });
+    // 724.1: at the beginning of the monarch's end step, they draw a card
+    if (step === 'end' && s.monarch === s.activePlayer && g.player(s.activePlayer).status === 'playing') {
+      g.log(`${g.pn(s.activePlayer)} draws a card for being the monarch.`);
+      yield* drawCards(g, s.activePlayer, 1);
+    }
     if (step !== 'untap') yield* priorityRound(g);
     else yield* checkpoint(g);
     if (step === 'endCombat') {
@@ -235,6 +241,11 @@ function* addLoreCounters(g: G): Gen<void> {
 
 function* untapStep(g: G): Gen<void> {
   const s = g.s;
+  // 502.1: phasing happens first; the active player's phased-out permanents phase in
+  for (const id of s.battlefield) {
+    const o = s.objects[id];
+    if (o?.phasedOut && o.controller === s.activePlayer) { o.phasedOut = false; g.touch(); g.log(`${g.r(o)} phases in.`); }
+  }
   for (const o of g.battlefieldOf(s.activePlayer)) {
     // exerted creatures skip exactly one untap step (702.124)
     if (o.special?.['exerted'] !== undefined) { delete o.special['exerted']; continue; }
@@ -257,6 +268,7 @@ function* untapStep(g: G): Gen<void> {
 
 function* cleanupStep(g: G): Gen<void> {
   const s = g.s;
+  prunePlayGrants(g);
   for (let round = 0; round < 50; round++) {
     // 514.1 discard to hand size
     const pid = s.activePlayer;

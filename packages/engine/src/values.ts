@@ -145,6 +145,12 @@ function evalBase(ctx: Ctx, base: string, depth: number): number | string {
     if (!ctx.strict) return 0;
     throw new UnsupportedValue(b);
   }
+  // signed SVar reference: Pump's "NumAtt$ +X" / "NumDef$ -X"
+  if (/^[+-][A-Za-z_]\w*$/.test(b)) {
+    const v = evalBase(ctx, b.slice(1), depth + 1);
+    const n = typeof v === 'number' ? v : parseInt(String(v), 10) || 0;
+    return b[0] === '-' ? -n : n;
+  }
   // SVar reference
   const sv = ctx.svars[b];
   if (sv !== undefined) {
@@ -161,6 +167,7 @@ function evalBase(ctx: Ctx, base: string, depth: number): number | string {
 export function unsupportedValueKey(expr: string, svars: Record<string, string>, seen = new Set<string>()): string | null {
   const e = expr.trim();
   if (/^[+-]?\d+$/.test(e) || e === 'X' && !svars.X || e === 'xPaid') return null;
+  if (/^[+-][A-Za-z_]\w*$/.test(e)) return unsupportedValueKey(e.slice(1), svars, seen);
   const parts = splitTop(e, '/');
   let base = parts[0];
   for (const p of parts.slice(1)) {
@@ -278,9 +285,35 @@ function countZone(zone: GameObject['zone'] | 'any'): (ctx: Ctx, arg: string) =>
     fc.targets = ctx.targets;
     fc.imprinted = ctx.imprinted;
     fc.event = ctx.event;
-    const spec = arg.split(' ')[0] === '' ? 'Card' : arg;
+    // "Count$Valid Creature.YouCtrl$GreatestCardPower": an aggregate over the matching objects
+    const dl = arg.lastIndexOf('$');
+    const agg = dl > 0 && /^[A-Za-z]+(\.[A-Za-z0-9_]+)?$/.test(arg.slice(dl + 1)) ? arg.slice(dl + 1) : '';
+    const filt = agg ? arg.slice(0, dl) : arg;
+    const spec = filt.split(' ')[0] === '' ? 'Card' : filt;
     const cands = zone === 'any' ? (['battlefield', 'graveyard', 'hand', 'exile', 'library'] as const).flatMap((z) => g.inZone(z)) : g.inZone(zone);
-    return cands.filter((o) => matchesFilter(fc, spec, o)).length;
+    const hits = cands.filter((o) => matchesFilter(fc, spec, o));
+    if (!agg) return hits.length;
+    const cs = hits.map((o) => chars(g, o));
+    const max = (xs: number[]) => (xs.length ? Math.max(...xs) : 0);
+    switch (agg) {
+      case 'GreatestCardPower': return max(cs.map((c) => c.power ?? 0));
+      case 'GreatestCardToughness': return max(cs.map((c) => c.toughness ?? 0));
+      case 'GreatestCardManaCost': return max(cs.map((c) => c.cmc));
+      case 'LeastCardPower': return cs.length ? Math.min(...cs.map((c) => c.power ?? 0)) : 0;
+      case 'CardPower': return cs.reduce((a, c) => a + (c.power ?? 0), 0);
+      case 'CardToughness': return cs.reduce((a, c) => a + (c.toughness ?? 0), 0);
+      case 'CardManaCost': return cs.reduce((a, c) => a + c.cmc, 0);
+      case 'DifferentCardNames': return new Set(cs.map((c) => c.name)).size;
+      case 'DifferentCardPower': return new Set(cs.map((c) => c.power ?? 0)).size;
+      case 'DifferentCardManaCost': return new Set(cs.map((c) => c.cmc)).size;
+      case 'Colors': return new Set(cs.flatMap((c) => c.colors)).size;
+      case 'CardTypes': return new Set(cs.flatMap((c) => c.types)).size;
+      case 'CreatureType': return new Set(cs.flatMap((c) => c.subtypes)).size;
+      default:
+        if (agg.startsWith('CardCounters.')) { const t = counterKey(agg.slice(13)); return hits.reduce((a, o) => a + (o.counters[t] ?? 0), 0); }
+        if (!ctx.strict) return 0;
+        throw new UnsupportedValue(`Count$Valid ...$${agg}`);
+    }
   };
 }
 

@@ -28,6 +28,9 @@ registerEffect('Sacrifice', {
     if (valid === 'Targeted') { for (const r of resolveDefined(ctx, 'Targeted').objects) yield* doSac(r.id, r.controller); return; }
     for (const p of playersOf(ctx, ab, 'You')) {
       const fc = filterCtxFor(g, p, ctx.source, ctx.svars);
+      fc.x = ctx.x;
+      if (!fc.targets) fc.targets = ctx.targets;
+      if (!fc.remembered) fc.remembered = ctx.remembered;
       const cands = g.battlefieldOf(p).filter((o) => matchesFilter(fc, valid, o));
       const chosen = yield* chooseCards(ctx, p, cands, ab.params.AnyNumber === 'True' ? 0 : Math.min(n, cands.length), Math.min(n, cands.length), `Choose ${n} permanent${n > 1 ? 's' : ''} to sacrifice`);
       for (const o of chosen) yield* doSac(o.id, p);

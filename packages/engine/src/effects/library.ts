@@ -1,0 +1,144 @@
+// Library effects added in the Dec 2026 hardening pass:
+// PeekAndReveal ("look at / reveal the top card of your library"), DigUntil ("reveal cards until you reveal a creature card"),
+// Poison ("target player gets a poison counter"), RollDice ("roll a d20; 1-9 | ...").
+import type { PlayerId, ZoneName } from '@commandery/shared';
+import { registerEffect } from '../registry.js';
+import type { Ctx } from '../registry.js';
+import type { GameObject } from '../state.js';
+import { moveObject, shuffleLibrary } from '../ops.js';
+import { filterCtxOf, matchesFilter } from '../filters.js';
+import { svarAbility } from '../abilities.js';
+import { runChain, EngineUnsupported } from '../resolve.js';
+import { evalNum } from '../values.js';
+import { playersOf, num, yesNo } from './util.js';
+
+const ZONES: Record<string, ZoneName> = { battlefield: 'battlefield', hand: 'hand', graveyard: 'graveyard', library: 'library', exile: 'exile' };
+const topN = (ctx: Ctx, p: PlayerId, n: number): GameObject[] => ctx.g.s.lists[p].library.slice(-n).reverse().map((id) => ctx.g.mustObj(id));
+
+registerEffect('PeekAndReveal', {
+  handledParams: ['Defined', 'ValidTgts', 'TgtPrompt', 'PeekAmount', 'NoPeek', 'NoReveal', 'RevealValid', 'RevealOptional', 'RememberRevealed', 'RememberPeeked', 'ImprintRevealed', 'AILogic'],
+  *resolve(ctx, ab) {
+    const g = ctx.g;
+    const p = ab.params;
+    const n = p.PeekAmount !== undefined ? num(ctx, ab, 'PeekAmount', 1) : 1;
+    for (const pl of playersOf(ctx, ab, 'You')) {
+      const cards = topN(ctx, pl, n);
+      if (!cards.length) continue;
+      if (p.NoPeek !== 'True') {
+        g.s.revealed.push({ id: ++g.s.nextReveal, cards: cards.map((o) => o.id), by: pl, to: [ctx.controller], reason: ctx.sourceName });
+        g.log(`${g.pn(ctx.controller)} looks at the top ${n === 1 ? 'card' : `${cards.length} cards`} of ${pl === ctx.controller ? 'their' : `${g.pn(pl)}'s`} library.`);
+        if (p.RememberPeeked === 'True') ctx.remembered.push(...cards.map((o) => o.id));
+      }
+      if (p.NoReveal === 'True') continue;
+      let show = cards;
+      if (p.RevealValid) { const fc = filterCtxOf(ctx); show = cards.filter((o) => matchesFilter(fc, p.RevealValid, o)); }
+      if (!show.length) continue;
+      if (p.RevealOptional === 'True' && !(yield* yesNo(ctx, ctx.controller, `${ctx.sourceName}: reveal ${show.length === 1 ? g.nameOf(show[0]) : 'those cards'}?`))) continue;
+      g.s.revealed.push({ id: ++g.s.nextReveal, cards: show.map((o) => o.id), by: pl, to: 'all', reason: ctx.sourceName });
+      g.log(`${g.pn(pl)} reveals ${show.map((o) => g.r(o)).join(', ')} from the top of their library.`);
+      if (p.RememberRevealed === 'True') ctx.remembered.push(...show.map((o) => o.id));
+      if (p.ImprintRevealed === 'True') ctx.imprinted.push(...show.map((o) => o.id));
+    }
+    g.touch();
+  },
+});
+
+registerEffect('DigUntil', {
+  handledParams: ['Defined', 'ValidTgts', 'TgtPrompt', 'Valid', 'ValidDescription', 'Amount', 'FoundDestination', 'RevealedDestination', 'RevealedLibraryPosition', 'FoundLibraryPosition',
+    'RevealRandomOrder', 'RememberFound', 'RememberRevealed', 'ImprintFound', 'Shuffle', 'Tapped', 'IsCurse', 'NoReveal', 'MaxRevealed', 'AILogic', 'GainControl', 'OptionalFoundMove'],
+  *resolve(ctx, ab) {
+    const g = ctx.g;
+    const p = ab.params;
+    if (p.FoundDestination === 'PlanarDeck' || p.RevealedDestination === 'PlanarDeck') throw new EngineUnsupported('DigUntil planar deck');
+    const want = p.Amount !== undefined ? Math.max(1, num(ctx, ab, 'Amount', 1)) : 1;
+    const maxRevealed = p.MaxRevealed !== undefined ? evalNum(ctx, p.MaxRevealed) : Infinity;
+    const fc = filterCtxOf(ctx);
+    for (const pl of playersOf(ctx, ab, 'You')) {
+      const found: GameObject[] = [];
+      const revealed: GameObject[] = [];
+      const lib = g.s.lists[pl].library;
+      let k = lib.length - 1;
+      while (k >= 0 && found.length < want && found.length + revealed.length < maxRevealed) {
+        const o = g.mustObj(lib[k--]);
+        if (matchesFilter(fc, p.Valid ?? 'Card', o)) found.push(o); else revealed.push(o);
+      }
+      const all = [...revealed, ...found];
+      if (all.length && p.NoReveal !== 'True') {
+        g.s.revealed.push({ id: ++g.s.nextReveal, cards: all.map((o) => o.id), by: pl, to: 'all', reason: ctx.sourceName });
+        g.log(`${g.pn(pl)} reveals ${all.length} card${all.length === 1 ? '' : 's'}${found.length ? `, finding ${found.map((o) => g.r(o)).join(', ')}` : ''}.`);
+      }
+      if (p.RememberRevealed === 'True') ctx.remembered.push(...revealed.map((o) => o.id));
+      // found cards
+      const fdest = p.FoundDestination ? ZONES[p.FoundDestination.toLowerCase()] : undefined;
+      for (const o of found) {
+        let id = o.id;
+        if (fdest && !(p.OptionalFoundMove === 'True' && !(yield* yesNo(ctx, ctx.controller, `${ctx.sourceName}: put ${g.nameOf(o)} into the ${fdest}?`)))) {
+          const m = yield* moveObject(g, o.id, fdest, { tapped: p.Tapped === 'True', controller: fdest === 'battlefield' ? (p.GainControl === 'True' ? ctx.controller : pl) : undefined, position: p.FoundLibraryPosition !== undefined && parseInt(p.FoundLibraryPosition, 10) < 0 ? 'bottom' : 'top' });
+          if (m) { id = m.id; if (fdest === 'battlefield') g.log(`${g.r(m)} is put onto the battlefield.`); else if (fdest !== 'hand') g.log(`${g.r(m)} is put into ${fdest === 'exile' ? 'exile' : 'the ' + fdest}.`); else g.log(`${g.pn(pl)} puts ${g.r(m)} into their hand.`); }
+        }
+        if (p.RememberFound === 'True') ctx.remembered.push(id);
+        if (p.ImprintFound === 'True') ctx.imprinted.push(id);
+      }
+      // the other revealed cards
+      const rdest = ZONES[(p.RevealedDestination ?? 'Graveyard').toLowerCase()] ?? 'graveyard';
+      const rest = p.RevealRandomOrder === 'True' ? g.shuffleArr([...revealed]) : revealed;
+      for (const o of rest) {
+        if (!g.obj(o.id)) continue;
+        if (rdest === 'library') {
+          // RevealedLibraryPosition$ -1: bottom (default for "the rest on the bottom")
+          const bottom = p.RevealedLibraryPosition === undefined || parseInt(p.RevealedLibraryPosition, 10) < 0;
+          const i = lib.indexOf(o.id);
+          if (i >= 0) { lib.splice(i, 1); if (bottom) lib.unshift(o.id); else lib.push(o.id); }
+        } else yield* moveObject(g, o.id, rdest, {});
+      }
+      if (p.Shuffle === 'True') shuffleLibrary(g, pl);
+      g.touch();
+    }
+  },
+});
+
+registerEffect('Poison', {
+  handledParams: ['Defined', 'ValidTgts', 'TgtPrompt', 'Num'],
+  *resolve(ctx, ab) {
+    const g = ctx.g;
+    const n = num(ctx, ab, 'Num', 1);
+    for (const pl of playersOf(ctx, ab, 'You')) {
+      if (g.player(pl).status !== 'playing' || n <= 0) continue;
+      g.player(pl).poison += n;
+      g.log(`${g.pn(pl)} gets ${n} poison counter${n === 1 ? '' : 's'}.`);
+    }
+    g.touch();
+  },
+});
+
+registerEffect('RollDice', {
+  handledParams: ['Sides', 'Amount', 'ResultSubAbilities', 'ResultSVar', 'Modifier', 'Defined', 'ValidTgts', 'AILogic', 'RememberHighestPlayer', 'IgnoreLower'],
+  *resolve(ctx, ab) {
+    const g = ctx.g;
+    const p = ab.params;
+    if (p.UseDifferenceBetweenRolls || p.ChosenSVar || p.OtherSVar) throw new EngineUnsupported('RollDice variant');
+    const sides = p.Sides !== undefined ? Math.max(1, evalNum(ctx, p.Sides)) : 20;
+    const amount = p.Amount !== undefined ? Math.max(1, evalNum(ctx, p.Amount)) : 1;
+    const mod = p.Modifier !== undefined ? evalNum(ctx, p.Modifier) : 0;
+    const rolls: number[] = [];
+    for (let i = 0; i < amount; i++) rolls.push(1 + g.int(sides));
+    const total = rolls.reduce((a, b) => a + b, 0) + mod;
+    g.log(`${g.pn(ctx.controller)} rolls ${amount > 1 ? `${amount}d${sides}` : `a d${sides}`}: ${rolls.join(' + ')}${mod ? ` ${mod > 0 ? '+' : '-'} ${Math.abs(mod)}` : ''}${amount > 1 || mod ? ` = ${total}` : ''}.`);
+    if (p.ResultSVar) ctx.svars = { ...ctx.svars, [p.ResultSVar]: String(total) };
+    if (p.ResultSubAbilities) {
+      for (const part of p.ResultSubAbilities.split(',')) {
+        const [range, name] = part.split(':').map((x) => x.trim());
+        if (!range || !name) continue;
+        const m = /^(\d+)(?:-(\d+))?(\+)?$/.exec(range);
+        if (!m) continue;
+        const lo = parseInt(m[1], 10);
+        const hi = m[3] ? Infinity : m[2] ? parseInt(m[2], 10) : lo;
+        if (total < lo || total > hi) continue;
+        const sub = svarAbility(ctx.svars, name);
+        if (sub) yield* runChain(ctx, sub, name, ctx.targets);
+        break;
+      }
+    }
+    g.touch();
+  },
+});

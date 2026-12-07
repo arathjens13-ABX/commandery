@@ -132,7 +132,8 @@ export class G {
     const out: GameObject[] = [];
     for (const id of ids) {
       const o = s.objects[id];
-      if (o) out.push(o);
+      // 702.26b: a phased-out permanent is treated as though it doesn't exist
+      if (o && !(o.phasedOut && zone === 'battlefield')) out.push(o);
     }
     return out;
   }

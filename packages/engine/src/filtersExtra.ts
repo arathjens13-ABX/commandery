@@ -55,7 +55,7 @@ r('hasABasicLandType', (fc, c) => { const o = obj(c); return !!o && charsOf(fc, 
 r('cmcEven', (fc, c) => { const o = obj(c); return !!o && charsOf(fc, o).cmc % 2 === 0; });
 r('cmcOdd', (fc, c) => { const o = obj(c); return !!o && charsOf(fc, o).cmc % 2 === 1; });
 r('equalPT', (fc, c) => { const o = obj(c); if (!o) return false; const ch = charsOf(fc, o); return ch.power !== null && ch.power === ch.toughness; });
-r('hasManaAbility', (fc, c) => { const o = obj(c); return !!o && charsOf(fc, o).abilities.some((a) => a.api === 'Mana'); });
+r('hasManaAbility', (fc, c) => { const o = obj(c); return !!o && charsOf(fc, o).abilities.some((a) => a.api === 'Mana' || a.api === 'ManaReflected'); });
 r('modified', (fc, c) => {
   const o = obj(c);
   if (!o) return false;
@@ -132,3 +132,5 @@ for (const [name, fn] of Object.entries(SHARES)) {
     });
   }
 }
+// "As CARDNAME enters, choose Khans or Dragons" (GenericChoice SetChosenMode$ True stores the pick on the object)
+registerFilterPropPrefix('ChosenMode', (_fc, c, arg) => { const o = obj(c); return !!o && o.chosen?.mode === arg; });

@@ -32,7 +32,24 @@ registerTrigger('CounterAdded', {
 });
 registerTrigger('Taps', { handledParams: ['ValidCard'], events: ['Taps'], matches(tc, ev) { return validCard(tc, ev); } });
 registerTrigger('Untaps', { handledParams: ['ValidCard'], events: ['Untaps'], matches(tc, ev) { return validCard(tc, ev); } });
-registerTrigger('TapsForMana', { handledParams: ['ValidCard', 'Produced', 'Static'], events: ['TapsForMana'], matches(tc, ev) { return validCard(tc, ev); } });
+registerTrigger('TapsForMana', {
+  handledParams: ['ValidCard', 'Produced', 'Static', 'Activator'],
+  events: ['TapsForMana'],
+  matches(tc, ev) {
+    if (!validCard(tc, ev)) return false;
+    // "Whenever you tap a land for mana" (Mirari's Wake, Zendikar Resurgent): only the activating player
+    if (tc.trig.params.Activator && !validPlayer(tc, ev, 'Activator', ev.player)) return false;
+    const want = tc.trig.params.Produced;
+    if (want) {
+      const prod = (ev.extra?.produced as string[] | undefined) ?? [];
+      // "Produced$ G" (tapped for {G}); "Produced$ Any"-style words accept any mana
+      if (/^[WUBRGC]$/.test(want.trim()) && !prod.includes(want.trim())) return false;
+      if (want === 'ChosenColor' && !(tc.source.chosen.color && prod.includes(tc.source.chosen.color))) return false;
+      if (!prod.length) return false;
+    }
+    return true;
+  },
+});
 registerTrigger('LandPlayed', { handledParams: ['ValidCard', 'ValidPlayer'], events: ['LandPlayed'], matches(tc, ev) { return validCard(tc, ev) && validPlayer(tc, ev, 'ValidPlayer', ev.player); } });
 registerTrigger('TurnFaceUp', { handledParams: ['ValidCard'], events: ['TurnFaceUp'], matches(tc, ev) { return validCard(tc, ev); } });
 registerTrigger('BecomesTarget', {

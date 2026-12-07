@@ -150,9 +150,11 @@ function decide(game: GameImpl, g: G, d: Decision, aux: unknown, me: PlayerId): 
       return { kind: 'targets', targets };
     }
     case 'chooseCards': {
-      const bad = /discard|sacrifice|exile.*graveyard|legend/i.test(d.prompt);
+      // costs and losses (discard, sacrifice, ...) take as few as allowed; everything else ("Choose up to 2 cards (basic land)",
+      // "return up to ...", searches) is a gain, so take as many as allowed
+      const bad = /discard|sacrifice|exile|legend|bottom|lose|destroy|counter|opponent/i.test(d.prompt) || d.purpose === 'additionalCost';
       const sorted = [...d.from].sort((a, b) => cmcOfObj(g, a) - cmcOfObj(g, b));
-      const want = /search|put|return|reveal/i.test(d.prompt) && !bad ? d.max : d.min;
+      const want = bad ? d.min : d.max;
       const n = Math.max(d.min, Math.min(d.max, want));
       const ordered = bad ? sorted : sorted.reverse();
       return { kind: 'cards', cards: ordered.slice(0, n) };

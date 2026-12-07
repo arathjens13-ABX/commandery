@@ -28,7 +28,7 @@ export function activatedAbilities(c: Chars): ScriptAbility[] {
 }
 export function isManaAbility(ab: ScriptAbility): boolean {
   // 605.1a: no target, could add mana, not a loyalty ability. (Forge: api Mana without targets)
-  return ab.api === 'Mana' && ab.params.ValidTgts === undefined && !ab.params.Planeswalker;
+  return (ab.api === 'Mana' || ab.api === 'ManaReflected') && ab.params.ValidTgts === undefined && !ab.params.Planeswalker;
 }
 
 export interface ManaSource {
@@ -60,7 +60,7 @@ export function manaSources(g: G, player: PlayerId, exclude?: Set<ObjectId>): Ma
       if (isFilter && ab.params.Amount !== undefined && !/^\d+$/.test(ab.params.Amount.trim())) continue;
       if (pc.parts.some((p) => p.t !== 'life' && !(p.t === 'sac' && p.filter === 'CARDNAME') && !(p.t === 'subCounter'))) continue;
       if (!canPayParts(g, player, o, pc)) continue;
-      const h = getEffect('Mana');
+      const h = getEffect(ab.api);
       if (!h?.manaOptions) continue;
       const ctx = ctxForSource(g, o, c.svars);
       ctx.controller = player;
@@ -135,10 +135,47 @@ export function* activateManaAbility(g: G, player: PlayerId, obj: GameObject, ab
   const scratch: Record<string, unknown> = {};
   const ok = yield* payParts(g, player, obj, pc, 0, ctx, scratch, false);
   if (!ok) return false;
+  const before = { ...g.player(player).mana };
   yield* runChain(ctx, ab);
-  emit(g, { type: 'TapsForMana', card: obj.id, player, extra: { ability: abIdx } });
+  // what this activation produced (Mana Reflection / Zendikar Resurgent: "add one mana of any type that land produced")
+  applyProduceManaReplacements(g, player, obj, before);
+  const after = g.player(player).mana;
+  const produced: ManaSymbol[] = [];
+  for (const sy of MANA_SYMBOLS) for (let k = before[sy]; k < after[sy]; k++) produced.push(sy);
+  emit(g, { type: 'TapsForMana', card: obj.id, player, extra: { ability: abIdx, produced } });
   yield* resolveManaTriggers(g);
   return true;
+}
+
+/**
+ * "If you tap a permanent for mana, it produces twice/three times as much of that mana instead" (Mana Reflection, Nyxbloom Ancient,
+ * Virtue of Strength) and Damping Sphere's "produces {C} instead": `R:Event$ ProduceMana` replacements, applied to what the activation added.
+ */
+function applyProduceManaReplacements(g: G, player: PlayerId, source: GameObject, before: ManaPool): void {
+  const pool = g.player(player).mana;
+  for (const o of g.inZone('battlefield')) {
+    if (o.phasedOut) continue;
+    const c = chars(g, o);
+    for (const r of c.replacements) {
+      if (r.api !== 'ProduceMana') continue;
+      const p = r.params;
+      const fc = filterCtxFor(g, o.controller, o, c.svars);
+      if (p.ValidActivator && !matchesFilter(fc, p.ValidActivator, player)) continue;
+      if (p.ValidCard && !matchesFilter(fc, p.ValidCard, source)) continue;
+      const delta = MANA_SYMBOLS.map((sy) => [sy, pool[sy] - before[sy]] as const).filter(([, n]) => n > 0);
+      const total = delta.reduce((a, [, n]) => a + n, 0);
+      if (!total) return;
+      const m = /^(GE|LE|EQ)(\d+)$/.exec(p.ManaAmount ?? '');
+      if (m && !(m[1] === 'GE' ? total >= +m[2] : m[1] === 'LE' ? total <= +m[2] : total === +m[2])) continue;
+      const rw = c.svars[p.ReplaceWith ?? ''] ?? '';
+      const amt = /ReplaceAmount\$\s*(\d+)/.exec(rw);
+      const to = /ReplaceMana\$\s*([WUBRGC])/.exec(rw);
+      if (amt) for (const [sy, n] of delta) pool[sy] += n * (parseInt(amt[1], 10) - 1);
+      else if (to) { for (const [sy, n] of delta) pool[sy] -= n; pool[to[1] as ManaSymbol] += 1; }
+      else continue;
+      g.touch();
+    }
+  }
 }
 
 /** Mana triggers (TapsForMana whose effect is Mana) resolve immediately (605.5a / 603.8). */
@@ -146,7 +183,7 @@ export function* resolveManaTriggers(g: G): Gen<void> {
   const keep: typeof g.s.pending = [];
   const now: typeof g.s.pending = [];
   for (const t of g.s.pending) {
-    if (t.trigger.api === 'TapsForMana' && t.ability.api === 'Mana') now.push(t);
+    if (t.trigger.api === 'TapsForMana' && (t.ability.api === 'Mana' || t.ability.api === 'ManaReflected')) now.push(t);
     else keep.push(t);
   }
   g.s.pending = keep;
@@ -396,8 +433,33 @@ export function mayPlayGrants(g: G, player: PlayerId): Map<ObjectId, MayPlayGran
       }
     }
   }
+  // one-shot permissions from resolved effects (impulse draw)
+  for (const gr of g.s.playGrants ?? []) {
+    if (gr.player !== player || !playGrantActive(g, gr)) continue;
+    const left = gr.objs.filter((id) => g.s.objects[id]);
+    if (gr.limit !== undefined && gr.objs.length - left.length >= gr.limit) continue;
+    for (const id of left) { const prev = map.get(id); map.set(id, { free: gr.free || !!prev?.free }); }
+  }
   mayPlayCache.set(g, { ver: g.s.ver, player, map });
   return map;
+}
+
+export function playGrantActive(g: G, gr: import('./state.js').PlayGrant): boolean {
+  const taken = g.s.turnsTaken[gr.player] ?? 0;
+  switch (gr.until) {
+    case 'forever': return true;
+    case 'eot': return g.s.turn === gr.turn;
+    case 'yourNextTurn': return taken === gr.taken;
+    case 'endOfYourNextTurn': return taken <= gr.taken + 1;
+    case 'whileSource': return !!gr.source && g.s.objects[gr.source]?.zone === 'battlefield';
+  }
+}
+
+/** Drop permissions that can no longer be used (called at cleanup). */
+export function prunePlayGrants(g: G): void {
+  if (!g.s.playGrants?.length) return;
+  const keep = g.s.playGrants.filter((gr) => gr.objs.some((id) => g.s.objects[id]) && (gr.until === 'eot' ? false : playGrantActive(g, gr)));
+  if (keep.length !== g.s.playGrants.length) { g.s.playGrants = keep; g.touch(); }
 }
 
 /** Alternative costs granted by `S:Mode$ AlternativeCost` lines (on the spell itself or on permanents you control). */
@@ -428,7 +490,22 @@ function staticAlternativeCosts(g: G, player: PlayerId, obj: GameObject): { cost
   return out;
 }
 
+/** Set by the Play effect while it casts a card during resolution (608.2g: timing restrictions are ignored; the card may be in hand, exile, ...). */
+export const forcedPlay: { objId: ObjectId | null; free: boolean } = { objId: null, free: false };
+
 export function castOptionsFor(g: G, player: PlayerId, obj: GameObject): CastOption[] {
+  if (forcedPlay.objId === obj.id && g.def(obj) && !obj.isToken) {
+    const d0 = g.def(obj)!;
+    const fcount = d0.layout === 'modal_dfc' || d0.layout === 'split' || d0.layout === 'adventure' ? d0.faces.length : 1;
+    const forced: CastOption[] = [];
+    for (let fi = 0; fi < fcount; fi++) {
+      const f = d0.faces[fi];
+      if (!f || f.types.cardTypes.includes('Land')) continue;
+      const pc = parseManaCost(f.manaCost);
+      forced.push({ obj, faceIndex: fi, alt: forcedPlay.free ? 'free' : 'mayplay', label: f.name, slots: forcedPlay.free ? [] : pc.slots, hasX: !forcedPlay.free && pc.hasX, extra: null, castFrom: obj.zone, commander: false });
+    }
+    return forced;
+  }
   const out: CastOption[] = [];
   const grant = obj.zone === 'hand' || obj.zone === 'command' ? undefined : mayPlayGrants(g, player).get(obj.id);
   if (grant && g.def(obj) && !obj.isToken) {
@@ -1000,7 +1077,7 @@ export function* activateAbility(g: G, player: PlayerId, objId: ObjectId, abIdx:
   if (!ab) return false;
   if (isManaAbility(ab)) {
     // choose option if several
-    const h = getEffect('Mana');
+    const h = getEffect(ab.api);
     const ctx0 = ctxForSource(g, obj, c.svars);
     ctx0.controller = player;
     const opts = h?.manaOptions?.(ctx0, ab) ?? [[]];

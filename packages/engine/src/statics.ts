@@ -24,6 +24,14 @@ export function activeStatics(g: G, mode: string): StaticCtx[] {
   };
   for (const id of g.s.battlefield) { const o = g.s.objects[id]; if (o) scan(o); }
   for (const p of g.s.seatOrder) for (const id of g.s.lists[p].command) { const o = g.s.objects[id]; if (o) scan(o); }
+  // statics created by resolved Effects (their source may be gone: use its last known info, or any object as a stand-in)
+  for (const e of g.s.effects) {
+    if (!e.st || !e.st.line.api.split(',').includes(mode)) continue;
+    const src = (e.source ? g.s.objects[e.source] ?? g.s.lki[e.source]?.obj : undefined) ?? g.s.objects[g.s.battlefield[0]] ?? Object.values(g.s.objects)[0];
+    if (!src) continue;
+    try { if (!conditionOk(ctxForSource(g, src, e.st.svars), e.st.line.params)) continue; } catch { continue; }
+    out.push({ g, source: src, controller: e.controller, st: e.st.line, svars: e.st.svars, remembered: e.st.remembered });
+  }
   return out;
 }
 

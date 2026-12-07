@@ -173,7 +173,14 @@ registerEffect('GenericChoice', {
     const abs = names.map((n) => ({ name: n, ab: svarAbility(ctx.svars, n) }));
     const whoList = p.ValidTgts !== undefined ? ctx.targets.filter((t) => t.kind === 'player').map((t) => t.id) : choosers(ctx, p.Defined);
     for (const who of whoList) {
-      const labelOf = (e: { name: string; ab?: ReturnType<typeof svarAbility> }) => (e.ab?.params.SpellDescription ?? e.ab?.params.ChoiceDesc ?? e.name).replace(/CARDNAME/g, ctx.sourceName);
+      // "choose Khans or Dragons": show the mode's rules text from the Oracle bullet ("• Khans — At the beginning of ...")
+      const oracle = ctx.source ? (() => { try { return g.face(ctx.source!).oracle ?? ''; } catch { return ''; } })() : '';
+      const bullet = (name: string) => p.SetChosenMode === 'True' ? new RegExp(`•\\s*${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*[—-]\\s*([^\\n]+)`).exec(oracle)?.[1] : undefined;
+      const labelOf = (e: { name: string; ab?: ReturnType<typeof svarAbility> }) => {
+        const base = (e.ab?.params.SpellDescription ?? e.ab?.params.ChoiceDesc ?? e.name).replace(/CARDNAME/g, ctx.sourceName);
+        const b = bullet(e.name);
+        return b ? `${e.name}: ${b.replace(/CARDNAME/g, ctx.sourceName)}` : base;
+      };
       let pick: { name: string; ab?: ReturnType<typeof svarAbility> } | undefined;
       if (p.AtRandom === 'True') pick = abs[g.int(abs.length)];
       else if (abs.length === 1) pick = abs[0];
@@ -182,7 +189,7 @@ registerEffect('GenericChoice', {
         pick = abs.find((e) => resp.kind === 'options' && e.name === resp.ids[0]) ?? abs[0];
       }
       if (!pick) continue;
-      if (p.SetChosenMode === 'True' && ctx.source) (ctx.source.special ??= {}).chosenMode = pick.name;
+      if (p.SetChosenMode === 'True' && ctx.source) { ctx.source.chosen.mode = pick.name; g.log(`${g.pn(who)} chooses ${pick.name} for ${ctx.sourceName}.`); g.touch(); }
       if (!pick.ab) { g.log(`${g.pn(who)} chooses ${pick.name}.`); continue; }
       ensureUntargeted(ctx, pick.ab);
       const mark = p.TempRemember === 'Chooser' ? 'p:' + who : undefined;
