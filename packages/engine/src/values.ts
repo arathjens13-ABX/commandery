@@ -355,6 +355,11 @@ export function registerCoreValues(): void {
   // Storm: spells cast before the triggering one this turn
   rv('Count$KWStormBefore', (ctx) => Number((ctx.event?.extra as { stormBefore?: number } | undefined)?.stormBefore ?? 0));
   rv('Count$YourLifeTotal', (ctx) => ctx.g.player(ctx.controller).life);
+  // the Ring (701.54): how many times the Ring has tempted you
+  rv('Count$RingTemptedYou', (ctx) => ctx.g.player(ctx.controller).ringTempted ?? 0);
+  rv('Count$NumRingTempted', (ctx) => ctx.g.player(ctx.controller).ringTempted ?? 0);
+  // "if this is the second time this ability has resolved this turn" (stack.ts counts resolutions per source + ability)
+  rv('Count$ResolvedThisTurn', (ctx) => { const it = ctx.item; if (!it) return 0; return ctx.g.s.abilityUses[resolvedKey(ctx.g.s.turn, it.sourceId, it.trigger?.raw || it.ability.raw)] ?? 0; });
   rv('Count$OppLifeTotal', (ctx) => Math.max(0, ...ctx.g.opponents(ctx.controller).map((p) => ctx.g.player(p).life)));
   rv('Count$YourStartingLife', (ctx) => FORMATS[ctx.g.s.format].startingLife);
   rv('Count$CardsInYourHand', (ctx) => ctx.g.s.lists[ctx.controller].hand.length);
@@ -471,3 +476,10 @@ export function counterKey(name: string): string {
   return n.toUpperCase().replace(/\s+/g, '');
 }
 registerCoreValues();
+
+/** abilityUses key counting how often an ability of a source resolved this turn (Count$ResolvedThisTurn). */
+export function resolvedKey(turn: number, sourceId: string, raw: string): string {
+  let h = 0;
+  for (let i = 0; i < raw.length; i++) h = (h * 31 + raw.charCodeAt(i)) | 0;
+  return `res:${sourceId}:${h}@${turn}`;
+}
