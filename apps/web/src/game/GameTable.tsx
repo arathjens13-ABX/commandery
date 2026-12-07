@@ -254,7 +254,13 @@ export function GameTable(props: GameTableProps) {
       if (!o || readOnly) return;
       if (o.zone === to) return;
       // playing from hand onto the battlefield goes through the normal rules path (land drop / cast with costs)
-      if (to === 'battlefield' && o.zone === 'hand' && ix.hl[id] === 'playable') return ix.onObjectClick(id);
+      if (to === 'battlefield' && o.zone === 'hand' && ix.hl[id] === 'playable') {
+        // dropping a card on the battlefield means "play it": play the land / cast the spell, never cycle or channel it
+        const d = decision;
+        const plays = d?.kind === 'priority' ? d.actions.filter((a) => 'card' in a && a.card === id && (a.type === 'playLand' || a.type === 'cast') && !('affordable' in a && a.affordable === false)) : [];
+        if (plays.length === 1) return respond({ kind: 'action', actionId: plays[0]!.id });
+        return ix.onObjectClick(id);
+      }
       manual({ op: 'move', card: id, to, position: to === 'library' ? 'top' : undefined });
     },
     entered: play.entered,

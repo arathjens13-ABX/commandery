@@ -4,7 +4,7 @@ import { validPlayer } from './common.js';
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
 
 registerTrigger('Phase', {
-  handledParams: ['Phase', 'ValidPlayer', 'TriggerPhases'],
+  handledParams: ['Phase', 'ValidPlayer', 'TriggerPhases', 'WerewolfTransformCondition', 'WerewolfUntransformCondition'],
   events: ['Phase'],
   matches(tc, ev) {
     const want = tc.trig.params.Phase;
@@ -14,6 +14,10 @@ registerTrigger('Phase', {
       const ok = have === w || (w === 'main' && (have === 'main1' || have === 'main2')) || (w === 'combat' && have === 'begincombat');
       if (!ok) return false;
     }
+    // werewolves (Innistrad): "if no spells were cast last turn" / "if a player cast two or more spells last turn"
+    const last = tc.g.s.lastTurnSpells;
+    if (tc.trig.params.WerewolfTransformCondition === 'True' && !(last && last.total === 0)) return false;
+    if (tc.trig.params.WerewolfUntransformCondition === 'True' && !(last && last.max >= 2)) return false;
     // ValidPlayer relative to the active player of the phase
     return validPlayer(tc, ev, 'ValidPlayer', ev.player);
   },

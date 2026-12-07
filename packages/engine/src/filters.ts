@@ -193,6 +193,8 @@ function wordMatch(c: Chars, w: string, cand: GameObject): boolean {
   if (c.supertypes.some((s) => s.toLowerCase() === l)) return true;
   if (c.subtypes.some((s) => s.toLowerCase() === l)) return true;
   if (COLOR_NAME[l]) return c.colors.includes(COLOR_NAME[l]);
+  // "RedSource" (Torbran, Fire Servant): a source of that color
+  if (l.endsWith('source') && COLOR_NAME[l.slice(0, -6)]) return c.colors.includes(COLOR_NAME[l.slice(0, -6)]);
   if (l === 'colorless') return c.colors.length === 0;
   if (l === 'multicolor' || l === 'multicolored') return c.colors.length > 1;
   if (l === 'monocolor' || l === 'monocolored') return c.colors.length === 1;

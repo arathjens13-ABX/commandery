@@ -13,7 +13,7 @@ registerTrigger('LifeGained', {
 });
 registerTrigger('LifeLost', { handledParams: ['ValidPlayer', 'ValidSource'], events: ['LifeLost'], matches(tc, ev) { return validPlayer(tc, ev, 'ValidPlayer', ev.player); } });
 registerTrigger('CounterAdded', {
-  handledParams: ['ValidCard', 'CounterType', 'ValidPlayer', 'ChapterNum'],
+  handledParams: ['ValidCard', 'CounterType', 'ValidPlayer', 'ChapterNum', 'LastChapter'],
   events: ['CounterAdded'],
   matches(tc, ev) {
     const t = tc.trig.params.CounterType;
@@ -32,6 +32,19 @@ registerTrigger('CounterAdded', {
 });
 registerTrigger('Taps', { handledParams: ['ValidCard'], events: ['Taps'], matches(tc, ev) { return validCard(tc, ev); } });
 registerTrigger('Untaps', { handledParams: ['ValidCard'], events: ['Untaps'], matches(tc, ev) { return validCard(tc, ev); } });
+registerTrigger('AbilityResolves', {
+  handledParams: ['ValidSource', 'ValidSpellAbility'],
+  events: ['AbilityResolves'],
+  matches(tc, ev) {
+    if (!validCard(tc, ev, 'ValidSource')) return false;
+    const want = tc.trig.params.ValidSpellAbility;
+    if (!want) return true;
+    const m = /^(Ability|Triggered)(\.LastChapter)?$/.exec(want);
+    if (!m) return false;
+    if (m[1] === 'Triggered' && ev.extra?.kind !== 'triggered') return false;
+    return !m[2] || ev.extra?.lastChapter === true;
+  },
+});
 registerTrigger('TapsForMana', {
   handledParams: ['ValidCard', 'Produced', 'Static', 'Activator'],
   events: ['TapsForMana'],
@@ -51,6 +64,7 @@ registerTrigger('TapsForMana', {
   },
 });
 registerTrigger('LandPlayed', { handledParams: ['ValidCard', 'ValidPlayer'], events: ['LandPlayed'], matches(tc, ev) { return validCard(tc, ev) && validPlayer(tc, ev, 'ValidPlayer', ev.player); } });
+registerTrigger('Transformed', { handledParams: ['ValidCard'], events: ['Transformed'], matches(tc, ev) { return validCard(tc, ev); } });
 registerTrigger('TurnFaceUp', { handledParams: ['ValidCard'], events: ['TurnFaceUp'], matches(tc, ev) { return validCard(tc, ev); } });
 registerTrigger('BecomesTarget', {
   handledParams: ['ValidTarget', 'ValidSource', 'SourceType', 'Ward'],

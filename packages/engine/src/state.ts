@@ -349,6 +349,8 @@ export interface GameState {
   variant?: import('./variant.js').VariantState;
   /** The previous turn's active player (for the day/night check at the start of a turn). */
   prevActive?: PlayerId;
+  /** Spells cast during the previous turn (werewolves: "if no spells were cast last turn"): total, and the most by one player. */
+  lastTurnSpells?: { total: number; max: number };
   revealed: RevealWindow[];
   nextReveal: number;
   /** Commander objects that moved to graveyard/exile since the last SBA check (903.9a). */
