@@ -2,6 +2,8 @@
 import type { PlayerId, ObjectId, GameResult } from '@commandery/shared';
 import { FORMATS } from '@commandery/shared';
 import type { G } from './core.js';
+import { dungeonSBA } from './dungeon.js';
+import { syncDayNight } from './daynight.js';
 import type { GameObject } from './state.js';
 import type { Gen } from './util.js';
 import { chars, hasKeyword, isLegendary } from './characteristics.js';
@@ -36,6 +38,16 @@ export function* performSBA(g: G): Gen<boolean> {
       eliminate(g, [...losing.keys()], 'lost', losing);
       changed = true;
       if (isFinished(g)) return true;
+    }
+    // ---- 704.5t: completed dungeons leave the command zone
+    if (dungeonSBA(g)) changed = true;
+    // ---- 726.2 / 702.145: day/night begins with the first daybound permanent; daybound cards show the matching face
+    if (syncDayNight(g)) changed = true;
+    // ---- 702.131: Ascend on a permanent: ten permanents gives its controller the city's blessing
+    for (const pl of g.alivePlayers()) {
+      if (pl.cityBlessing) continue;
+      const mine = g.battlefieldOf(pl.id);
+      if (mine.length >= 10 && mine.some((o) => hasKeyword(chars(g, o), 'Ascend'))) { pl.cityBlessing = true; g.log(`${g.pn(pl.id)} gets the city's blessing.`); g.touch(); }
     }
     // ---- objects, determined simultaneously
     const toGrave: GameObject[] = [];

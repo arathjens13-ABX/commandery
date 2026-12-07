@@ -10,7 +10,7 @@ import { parseCosts } from './costs.js';
 import { parseInlineScript } from './characteristics.js';
 import { EFFECT_STATIC_PARAMS } from './effects/effect.js';
 
-const CONDITIONS = new Set(['PlayerTurn', 'NotPlayerTurn', 'Threshold', 'Hellbent', 'Metalcraft', 'Delirium', 'Kicked', 'True', 'Monarch', 'Blessing']);
+const CONDITIONS = new Set(['PlayerTurn', 'NotPlayerTurn', 'Threshold', 'Hellbent', 'Metalcraft', 'Delirium', 'Kicked', 'True', 'Monarch', 'Blessing', 'Night', 'Day']);
 /** Params understood by the engine for every trigger/static/replacement line (conditions, zones, bookkeeping). */
 const LINE_PARAMS = new Set([
   'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentZone', 'PresentCompare', 'PresentPlayer', 'TriggerZones', 'Execute', 'TriggerDescription',

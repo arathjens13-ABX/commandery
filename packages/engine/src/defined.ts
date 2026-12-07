@@ -49,6 +49,13 @@ export function resolveDefined(ctx: Ctx, def: string | undefined, ownTargets?: T
         if (o) out.objects.push(o);
         break;
       }
+      case 'TriggeredSpellAbility': case 'TriggeredSA': {
+        // the spell that triggered this (SpellCast / magecraft); only while it's still on the stack
+        const id = ev?.card;
+        const o = id ? g.obj(id) : undefined;
+        if (o && o.zone === 'stack') out.objects.push(o);
+        break;
+      }
       case 'ExiledWith': case 'ExiledWithSource': {
         // cards exiled "with" this permanent (Hideaway, linked exile abilities)
         for (const id of ctx.source?.linked ?? []) { const o = g.obj(id); if (o && o.zone === 'exile') out.objects.push(o); }

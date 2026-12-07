@@ -1,0 +1,125 @@
+// `CopySpellAbility`: copy a spell on the stack (Twincast, Reverberate, Dualcaster Mage, magecraft "copy that spell", Storm, Double Vision...).
+// A copy is a new stack object controlled by the copier with the same characteristics, choices and targets (707.10); its controller may
+// choose new targets when the effect says so. Spell copies are tokens of a sort: they cease to exist when they leave the stack, and a
+// copy of a permanent spell becomes a token permanent (707.10f / 111.12).
+import type { PlayerId, TargetRef } from '@commandery/shared';
+import type { G } from '../core.js';
+import { registerEffect } from '../registry.js';
+import type { Ctx } from '../registry.js';
+import type { GameObject, StackItem } from '../state.js';
+import type { Gen } from '../util.js';
+import { resolveDefined } from '../defined.js';
+import { newObject, moveObject } from '../ops.js';
+import { chars } from '../characteristics.js';
+import { getEffect } from '../registry.js';
+import { collectNeeds, chooseTargetsFor, announceTargets } from '../targeting.js';
+import { ctxFor } from '../resolve.js';
+import { emit } from '../events.js';
+import { num, yesNo } from './util.js';
+import { EngineUnsupported } from '../resolve.js';
+
+/** Put a copy of the spell `item` on the stack under `controller`. Returns the new stack item (or null). */
+export function* copySpellOnStack(g: G, item: StackItem, controller: PlayerId, opts: { mayChooseTargets?: boolean; ctx?: Ctx } = {}): Gen<StackItem | null> {
+  const orig = g.obj(item.id);
+  if (!orig || item.kind !== 'spell') return null;
+  const o: GameObject = newObject(g, {
+    owner: controller, controller, zone: 'stack', cardId: orig.cardId, token: orig.token, copyFace: orig.copyFace, faceIndex: orig.faceIndex,
+    isToken: true, cast: orig.cast ? { ...orig.cast } : undefined, chosen: { ...orig.chosen },
+  });
+  const copy: StackItem = {
+    ...structuredClone(item), id: o.id, sourceId: o.id, controller, isCopy: true, exileAfter: false, sourceLki: undefined,
+  };
+  delete (copy as Partial<StackItem>).sourceLki;
+  if (opts.mayChooseTargets) {
+    const cx = ctxFor(g, { controller, source: o, svars: copy.svars, x: copy.x });
+    cx.item = copy;
+    cx.modes = copy.modes;
+    const needs = collectNeeds(cx, copy.ability, copy.modes);
+    if (needs.length && needs.some((n) => n.legal.length > n.min || (n.legal.length && !sameTargets(copy.targets[n.key], n.legal)))) {
+      const want = yield* yesNo(opts.ctx ?? cx, controller, `Choose new targets for the copy of ${g.nameOf(orig)}?`);
+      if (want) {
+        const r = yield* chooseTargetsFor(cx, needs, false, controller);
+        if (r && r !== 'fail') copy.targets = { ...copy.targets, ...r };
+      }
+    }
+  }
+  g.s.stack.push(copy);
+  const tg = Object.values(copy.targets).flat();
+  g.log(`${g.pn(controller)} puts a copy of ${g.r(orig)} on the stack${tg.length ? ` targeting ${describe(g, tg)}` : ''}.`, { kind: 'game' });
+  g.touch();
+  emit(g, { type: 'SpellCopied', card: o.id, player: controller });
+  announceTargets(g, copy);
+  return copy;
+}
+
+function sameTargets(a: TargetRef[] | undefined, b: TargetRef[]): boolean {
+  return !!a && a.length === b.length && a.every((x, i) => x.id === b[i].id);
+}
+function describe(g: G, ts: TargetRef[]): string {
+  return ts.map((t) => (t.kind === 'player' ? g.pn(t.id) : g.obj(t.id) ? g.r(t.id) : '(gone)')).join(', ');
+}
+
+registerEffect('CopySpellAbility', {
+  handledParams: ['Defined', 'ValidTgts', 'TargetType', 'MayChooseTarget', 'Amount', 'Controller', 'Optional', 'TgtPrompt', 'ValidTgtsDesc', 'RememberCopies', 'RememberNewCard', 'AILogic', 'StackDescription'],
+  aiKind: 'draw',
+  *resolve(ctx, ab) {
+    const g = ctx.g;
+    const p = ab.params;
+    if (p.CopyForEachCanTarget || p.SetPower || p.AddTypes || p.NonLegendary || p.DefinedTarget) throw new EngineUnsupported('CopySpellAbility variant');
+    let objs: GameObject[];
+    if (p.ValidTgts !== undefined) objs = ctx.targets.filter((t) => t.kind === 'object').map((t) => g.obj(t.id)).filter((o): o is GameObject => !!o);
+    else objs = resolveDefined(ctx, p.Defined ?? 'Targeted').objects.map((o) => g.obj(o.id)).filter((o): o is GameObject => !!o);
+    const items = objs.map((o) => g.s.stack.find((i) => i.id === o.id && i.kind === 'spell')).filter((i): i is StackItem => !!i);
+    if (!items.length) {
+      if (objs.some((o) => o.zone === 'stack') || /Activated|Triggered|Ability/i.test(p.TargetType ?? '') || (p.Defined ?? '').includes('Ability')) {
+        throw new EngineUnsupported('CopySpellAbility of an ability');
+      }
+      g.log(`${ctx.sourceName}: there is no spell to copy.`);
+      return;
+    }
+    const who: PlayerId = p.Controller ? resolveDefined(ctx, p.Controller).players[0] ?? ctx.controller : ctx.controller;
+    const n = p.Amount ? num(ctx, ab, 'Amount', 1) : 1;
+    if (p.Optional === 'True' && !(yield* yesNo(ctx, who, `${ctx.sourceName}: copy ${g.nameOf(g.mustObj(items[0].id))}?`))) return;
+    for (const it of items) {
+      for (let i = 0; i < n; i++) {
+        const c = yield* copySpellOnStack(g, it, who, { mayChooseTargets: p.MayChooseTarget === 'True', ctx });
+        if (c && (p.RememberCopies === 'True' || p.RememberNewCard === 'True')) ctx.remembered.push(c.id);
+      }
+    }
+  },
+});
+
+registerEffect('KWCascade', {
+  handledParams: [],
+  aiKind: 'draw',
+  *resolve(ctx) {
+    const g = ctx.g;
+    const me = ctx.controller;
+    const src = ctx.source ?? ctx.sourceLki?.obj;
+    const cmc = ctx.source ? chars(g, ctx.source).cmc : ctx.sourceLki?.chars.cmc ?? 0;
+    const exiled: GameObject[] = [];
+    let hit: GameObject | undefined;
+    for (;;) {
+      const lib = g.s.lists[me].library;
+      if (!lib.length) break;
+      const top = g.mustObj(lib[lib.length - 1]);
+      const moved = yield* moveObject(g, top.id, 'exile', { cause: 'cascade' });
+      if (!moved) continue;
+      exiled.push(moved);
+      const c = chars(g, moved);
+      if (!c.types.includes('land') && c.cmc < cmc) { hit = moved; break; }
+    }
+    g.log(`${g.pn(me)} cascades${src ? ` (${g.nameOf(src)})` : ''}, exiling ${exiled.map((o) => g.r(o)).join(', ') || 'nothing'}.`);
+    let castId: string | undefined;
+    if (hit && (yield* yesNo(ctx, me, `Cascade: cast ${g.nameOf(hit)} without paying its mana cost?`))) {
+      const playAb = { kind: 'DB', api: 'Play', params: { Defined: 'Remembered', WithoutManaCost: 'True' }, raw: '' } as const;
+      const sub: Ctx = { ...ctx, remembered: [hit.id] };
+      const before = g.s.stack.length;
+      yield* getEffect('Play')!.resolve(sub, playAb as never);
+      if (g.s.stack.length > before) castId = hit.id;
+    }
+    const rest = exiled.filter((o) => o.id !== castId && g.obj(o.id)?.zone === 'exile');
+    const order = g.shuffleArr(rest.map((o) => o.id));
+    for (const id of order) yield* moveObject(g, id, 'library', { position: 'bottom' });
+  },
+});

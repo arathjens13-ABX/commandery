@@ -1,3 +1,4 @@
+import { takeInitiative } from './dungeon.js';
 // State-mutating primitives: zone changes (rule 400.7 new object ids, LKI, commander replacement 903.9b), tokens,
 // counters, damage, life, drawing. Everything that can ask a player something is a generator.
 import type { PlayerId, ObjectId, ZoneName, TargetRef, CardFace, ScriptAbility } from '@commandery/shared';
@@ -354,6 +355,8 @@ export function* dealDamage(g: G, source: GameObject | null, target: TargetRef, 
     if (opts.combat && toxic.length) for (const k of toxic) p.poison += parseInt(keywordArg(k), 10) || 0;
     // the monarch: a creature dealing combat damage to the monarch makes its controller the monarch (724.2)
     if (opts.combat && g.s.monarch === p.id && srcObj && srcObj.controller !== p.id && srcChars?.types.includes('creature')) becomeMonarch(g, srcObj.controller);
+    // 725.2: combat damage to the player with the initiative: the creature's controller takes it (and ventures into Undercity)
+    if (opts.combat && g.s.initiative === p.id && srcObj && srcObj.controller !== p.id && srcChars?.types.includes('creature')) yield* takeInitiative(g, srcObj.controller);
   }
   if (srcObj && srcChars && hasKeyword(srcChars, 'Lifelink')) {
     const got = gainLife(g, srcObj.controller, amt, srcObj);
