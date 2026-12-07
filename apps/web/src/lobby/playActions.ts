@@ -45,17 +45,19 @@ export async function joinQueue(deck: DeckList, podSize = 4, bracket: 1 | 2 | 3 
   }
 }
 
-export async function openTable(deck: DeckList, title?: string): Promise<boolean> {
+export async function openTable(deck: DeckList, title?: string, unlisted = false): Promise<boolean> {
   try {
-    await conn.request({ t: 'createTable', format: 'commander', title, maxPlayers: 4, bracket: null, rated: false, deck });
+    await conn.request({ t: 'createTable', format: 'commander', title, maxPlayers: 4, bracket: null, rated: false, deck, unlisted });
     return true;
   } catch (e) {
     return fail(e);
   }
 }
 
+/** Make a saved deck the lobby's deck (from the Decks page "Play this deck"). */
 export function rememberLobbyDeck(id: string): void {
   setItem(LOBBY_DECK_KEY, id);
+  setItem('commandery.lobbyPickKind', 'saved');
 }
 
 /** "What happens at 60 s" copy for the queue panel (kept in one place so the lobby and tests agree). */
