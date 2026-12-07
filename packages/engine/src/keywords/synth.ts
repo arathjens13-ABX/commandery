@@ -164,6 +164,42 @@ registerKeyword('Cumulative upkeep', {
   },
 });
 
+// Foretell (702.143): during your turn, pay {2} and exile this card from your hand face down. (A special action in the rules; here it
+// uses the stack like an activated ability.) Casting it later for its foretell cost is a cast option (cast.ts castOptionsFor).
+registerKeyword('Foretell', {
+  abilities() {
+    return [ab('AB$ ChangeZone | Cost$ 2 | ActivationZone$ Hand | PlayerTurn$ True | Origin$ Hand | Destination$ Exile | Defined$ Self | FaceDown$ True | Foretold$ True | SpellDescription$ Foretell (pay {2} and exile this card face down; cast it on a later turn for its foretell cost)')];
+  },
+});
+
+// Suspend N—{cost} (702.62): any time you could cast it, pay the cost and exile it from your hand with N time counters. At the beginning
+// of your upkeep, remove a time counter; when the last is removed, cast it without paying its mana cost (a creature gains haste).
+registerKeyword('Suspend', {
+  abilities(_g, o, arg, ch) {
+    const [n, cost] = arg.split(':');
+    if (!/^\d+$/.test(n ?? '') || !cost) return [];
+    const fast = ch.types.includes('instant') || ch.keywords.some((k) => k === 'Flash');
+    void o;
+    return [ab(`AB$ ChangeZone | Cost$ ${cost} | ActivationZone$ Hand |${fast ? '' : ' SorcerySpeed$ True |'} Origin$ Hand | Destination$ Exile | Defined$ Self | Suspend$ ${n} | SpellDescription$ Suspend ${n} (exile it with ${n} time counters; at your upkeep remove one, and cast it for free when the last is removed)`)];
+  },
+  triggers(_g, _o, arg) {
+    if (!/^\d+$/.test(arg.split(':')[0] ?? '')) return [];
+    return [{
+      trigger: t('Mode$ Phase | Phase$ Upkeep | ValidPlayer$ You | TriggerZones$ Exile | Execute$ KWSuspendTick | TriggerDescription$ Suspend: remove a time counter'),
+      svars: { KWSuspendTick: 'DB$ SuspendTick' },
+    }];
+  },
+});
+// Madness {cost} (702.35): if you discard it, exile it instead; you may cast it for its madness cost, or put it into your graveyard.
+registerKeyword('Madness', {
+  triggers(_g, _o, arg) {
+    return [{
+      trigger: t('Mode$ MadnessExiled | ValidCard$ Card.Self | TriggerZones$ Exile | Execute$ KWMadnessCast | TriggerDescription$ Madness: you may cast it for its madness cost'),
+      svars: { KWMadnessCast: `DB$ MadnessCast | MadnessCost$ ${arg.split(':')[0]}` },
+    }];
+  },
+});
+
 // Unearth {cost} (702.84): return this card from your graveyard to the battlefield; it gains haste; exile it at the beginning of the next
 // end step or if it would leave the battlefield. Activate only as a sorcery.
 registerKeyword('Unearth', {

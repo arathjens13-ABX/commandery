@@ -45,6 +45,12 @@ export interface GameObject {
   cast?: { from: ZoneName; x: number; kicked: number; alt?: string; manaSpent: number; colorsSpent: Color[] };
   /** Adventure: card is in exile "on an adventure" (may be cast as creature later). */
   onAdventure?: boolean;
+  /** Foretell (702.143): the turn this card was foretold (exiled face down); it may be cast for its foretell cost on a later turn. */
+  foretoldTurn?: number;
+  /** Suspend (702.62): exiled with time counters by its suspend ability. */
+  suspended?: boolean;
+  /** Madness (702.35): exiled instead of discarded; its owner may cast it for its madness cost. */
+  madness?: boolean;
   /** Per-turn flags: 'attackedThisTurn', 'dealtDamage', ... */
   flags: Record<string, number | string | boolean>;
   /** Mulligan / draw bookkeeping: turn the card was drawn (DrawnThisTurn). */
