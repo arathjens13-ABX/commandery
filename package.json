@@ -13,6 +13,7 @@
     "test": "npm test --workspaces --if-present",
     "dev:server": "npm run dev -w @commandery/server",
     "dev:web": "npm run dev -w @commandery/web",
+    "prestart": "node scripts/check-build.mjs",
     "start": "npm start -w @commandery/server",
     "fetch:forge": "bash scripts/fetch-forge.sh",
     "coverage": "npm run coverage -w @commandery/engine",

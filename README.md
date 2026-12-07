@@ -35,7 +35,7 @@ Requires Node ≥ 22.13 and git.
 ```bash
 npm install
 npm run setup        # fetch Forge card data -> build card DB -> build all packages -> measure coverage
-npm start            # http://localhost:8080
+npm start            # http://localhost:8080 (rebuilds first if the source changed since the last build, e.g. after git pull)
 ```
 
 Development (hot reload):

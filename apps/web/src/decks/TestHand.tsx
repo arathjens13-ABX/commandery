@@ -6,7 +6,7 @@ import { deckHover } from '../components/Preview';
 import { cacheLookup, useCardCache } from '../cards/store';
 import { cx } from '../lib/util';
 import { expandDeck } from './deckOps';
-import { MAX_TURNS, bottomCard, bottomNeeded, canDraw, handCards, handHints, keep, mulligan, newHand, nextTurn, turnRows } from './testHand';
+import { MAX_TURNS, bottomCard, bottomNeeded, canDraw, handCards, handHints, keep, mulligan, newHand, nextTurn, turnRows } from './testHandLogic';
 
 const rnd = () => Math.floor(Math.random() * 2 ** 31);
 
