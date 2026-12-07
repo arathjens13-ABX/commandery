@@ -1,33 +1,11 @@
 // Hardening pass batch 3: spell copies, Storm, Cascade, Ninjutsu, creatures entering attacking.
 import { describe, it, expect } from 'vitest';
-import type { PlayerId, ObjectId, CardDef } from '@commandery/shared';
-import { createGame } from '../src/game.js';
+import type { PlayerId, ObjectId } from '@commandery/shared';
 import type { GameImpl } from '../src/game.js';
-import { createCardObject } from '../src/ops.js';
 import { botRespond } from '../src/bot.js';
 import { chars } from '../src/characteristics.js';
-import { loadDbSync } from '../src/tools/shared.js';
-import { advanceTo, keepAll, pend, respond, drive, addMana, stopAt, nameOf, namesIn } from './helpers.js';
-
-const db = loadDbSync();
-const c = (n: string): CardDef => { const d = db.byName.get(n.toLowerCase()); if (!d) throw new Error('missing ' + n); return d; };
-
-export function setup(perms: string[], hand: string[], oppPerms: string[] = [], lib: string[] = []) {
-  const seat = (i: number) => ({ id: `p${i + 1}`, name: `P${i + 1}`, commanders: [c('Kenrith, the Returned King')], library: Array.from({ length: 40 }, (_, k) => c(k % 2 ? 'Forest' : 'Swamp')) });
-  const game = createGame({ gameId: 'h4', format: 'commander', seed: '12'.repeat(16), rated: false, seats: [seat(0), seat(1)], cards: db }) as GameImpl;
-  keepAll(game);
-  const me = game.g.s.activePlayer as PlayerId;
-  const opp = (me === 'p1' ? 'p2' : 'p1') as PlayerId;
-  for (const n of perms) createCardObject(game.g, c(n).id, me, 'battlefield');
-  for (const n of oppPerms) createCardObject(game.g, c(n).id, opp, 'battlefield');
-  for (const n of hand) createCardObject(game.g, c(n).id, me, 'hand');
-  for (const n of lib) createCardObject(game.g, c(n).id, me, 'library');
-  for (const id of game.g.s.battlefield) game.g.s.objects[id].ctrlTs = 0;
-  game.g.touch();
-  game.refreshPending();
-  advanceTo(game, 'main1');
-  return { game, me, opp };
-}
+import { pend, respond, drive, addMana, stopAt, nameOf, namesIn } from './helpers.js';
+import { setup, c } from './boardSetup.js';
 const find = (game: GameImpl, name: string, pid?: PlayerId) => game.g.s.battlefield.find((id) => game.g.s.objects[id].cardId === c(name).id && (!pid || game.g.s.objects[id].controller === pid)) as ObjectId;
 type Answer = (d: ReturnType<typeof pend>['decision'], gm: GameImpl) => unknown;
 /** Act (cast/activate), then answer decisions until the stack is empty again. `answer` can override any decision. */

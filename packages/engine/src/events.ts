@@ -52,6 +52,7 @@ export function emit(g: G, ev: GameEvent): void {
       const tc: TrigCtx = { g, source: obj, lki, controller, trig, svars: ch.svars };
       if (!matchesEvent(handler, tc, ev)) continue;
       if (!commonTriggerChecks(g, tc, ev)) continue;
+      if (trig.api === 'Always') { const k = alwaysKey(s.turn, obj.id, trig); s.abilityUses[k] = (s.abilityUses[k] ?? 0) + 1; }
       const exec = svarAbility(ch.svars, trig.params.Execute);
       if (!exec) continue;
       if (trig.params.ActivationLimit) {
@@ -129,4 +130,8 @@ export function queueSyntheticTrigger(g: G, source: GameObject, ability: ScriptA
   g.s.pending.push({
     id: ++g.s.nextMisc, source: source.id, controller: source.controller, ability, trigger: { kind: 'T', api: 'Synthetic', params: {}, raw: '' }, svars, event: ev, desc,
   });
+}
+
+export function alwaysKey(turn: number, sourceId: string, trig: { raw: string; params: Record<string, string> }): string {
+  return `always:${sourceId}:${trig.raw.length}:${trig.params.Execute ?? ''}@${turn}`;
 }

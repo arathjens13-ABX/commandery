@@ -7,6 +7,9 @@ import { defaultResponse } from './defaults.js';
 import { validateResponse } from './validate.js';
 import { chars } from './characteristics.js';
 import type { G } from './core.js';
+import type { GameObject, StackItem } from './state.js';
+import { canBlock } from './combat.js';
+import { hasKeyword } from './characteristics.js';
 
 interface Memory { tried: Set<string>; lastAction?: string; lastKey?: string }
 const MEM = new WeakMap<object, Memory>();
@@ -62,13 +65,26 @@ function decide(game: GameImpl, g: G, d: Decision, aux: unknown, me: PlayerId): 
             const o = g.s.objects[a.card];
             const ch = o ? chars(g, o) : null;
             const inst = !!ch && (ch.types.includes('instant') || ch.keywords.includes('Flash'));
+            const role = o ? spellRole(g, o) : 'other';
             if (s.stack.length > 0) {
-              // respond only with instants, only to opponents' stuff
+              // respond only to opponents' stuff: counter what matters, otherwise only removal/protection on their turn
               const top = s.stack[s.stack.length - 1];
-              return inst && top.controller !== me ? 20 : -1;
+              if (!inst || top.controller === me) return -1;
+              if (role === 'counter') return worthCountering(g, top, me) ? 40 : -1;
+              if (role === 'removal') return s.activePlayer !== me && hasRemovalTarget(g, me) ? 15 : -1;
+              return -1;
             }
-            if (inst && s.activePlayer === me) return -1; // hold instants during own main phase
-            if (inst && s.step !== 'declareBlockers' && s.step !== 'end') return -1;
+            if (role === 'counter') return -1; // hold counterspells for something to counter
+            if (inst && s.activePlayer === me) {
+              // own turn: removal at sorcery speed is fine when it clears a blocker before combat
+              return role === 'removal' && s.step === 'main1' && hasRemovalTarget(g, me) ? 45 : -1;
+            }
+            if (inst) {
+              // opponent's turn: removal on an attacker, anything else at their end step
+              if (role === 'removal') return (s.step === 'declareAttackers' || s.step === 'declareBlockers') && attackingMe(g, me) ? 35 : s.step === 'end' && hasRemovalTarget(g, me) ? 25 : -1;
+              return s.step === 'end' ? 20 : -1;
+            }
+            if (role === 'removal' && !hasRemovalTarget(g, me)) return -1;
             return 50 + c;
           }
           case 'activate': {
@@ -92,43 +108,8 @@ function decide(game: GameImpl, g: G, d: Decision, aux: unknown, me: PlayerId): 
       m.tried.add(m.lastKey);
       return { kind: 'action', actionId: best.id };
     }
-    case 'declareAttackers': {
-      const oppsCreatures = g.alivePlayers().map((pl) => pl.id).filter((p) => p !== me).reduce((a, p) => a + g.battlefieldOf(p).filter((o) => chars(g, o).types.includes('creature') && !o.tapped).length, 0);
-      const living = g.alivePlayers().map((pl) => pl.id).filter((p) => p !== me);
-      const weakest = [...living].sort((a, b) => lifeOf(g, a) - lifeOf(g, b))[0];
-      const attacks: { attacker: ObjectId; target: TargetRef }[] = [];
-      const mine = d.attackers.length;
-      for (const a of d.attackers) {
-        const o = g.s.objects[a.id];
-        if (!o) continue;
-        const ch = chars(g, o);
-        const tgt = a.canAttack.find((t) => t.kind === 'player' && t.id === weakest) ?? a.canAttack.find((t) => t.kind === 'player') ?? a.canAttack[0];
-        if (!tgt) continue;
-        const power = ch.power ?? 0;
-        const go = a.mustAttack || (power >= 1 && (oppsCreatures === 0 || mine > 1 || ch.keywords.includes('Flying')) && (lifeOf(g, me) > 8 || oppsCreatures === 0));
-        if (go) attacks.push({ attacker: a.id, target: tgt });
-      }
-      return { kind: 'attackers', attacks };
-    }
-    case 'declareBlockers': {
-      const blocks: { blocker: ObjectId; attacker: ObjectId }[] = [];
-      const used = new Set<ObjectId>();
-      const life = lifeOf(g, me);
-      let incoming = 0;
-      for (const aid of d.attackers) { const ao = g.s.objects[aid]; if (ao) incoming += chars(g, ao).power ?? 0; }
-      for (const aid of d.attackers) {
-        const ao = g.s.objects[aid];
-        if (!ao) continue;
-        const ach = chars(g, ao);
-        const need = d.minBlockers?.[aid] ?? 1;
-        const cands = d.blockers.filter((b) => !used.has(b.id) && b.canBlock.includes(aid));
-        const safe = cands.filter((b) => { const bo = g.s.objects[b.id]; if (!bo) return false; const bc = chars(g, bo); return (bc.toughness ?? 0) > (ach.power ?? 0) || (incoming >= life - 3); });
-        if (safe.length >= need && need <= 2) {
-          for (const b of safe.slice(0, need)) { blocks.push({ blocker: b.id, attacker: aid }); used.add(b.id); }
-        }
-      }
-      return { kind: 'blockers', blocks };
-    }
+    case 'declareAttackers': return { kind: 'attackers', attacks: planAttacks(g, d, me) };
+    case 'declareBlockers': return { kind: 'blockers', blocks: planBlocks(g, d, me) };
     case 'chooseTargets': {
       const src = d.sourceId ? g.s.objects[d.sourceId] : undefined;
       const text = src ? chars(g, src).text + ' ' + d.prompt : d.prompt;
@@ -202,4 +183,116 @@ function decide(game: GameImpl, g: G, d: Decision, aux: unknown, me: PlayerId): 
     }
     case 'manualResolve': return { kind: 'done' };
   }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Combat and instant-speed heuristics
+// ---------------------------------------------------------------------------------------------------------------
+type AttackDecision = Extract<Decision, { kind: 'declareAttackers' }>;
+type BlockDecision = Extract<Decision, { kind: 'declareBlockers' }>;
+
+const pw = (g: G, o: GameObject) => Math.max(0, chars(g, o).power ?? 0);
+const tough = (g: G, o: GameObject) => Math.max(0, (chars(g, o).toughness ?? 0) - o.damage);
+const kw = (g: G, o: GameObject, k: string) => hasKeyword(chars(g, o), k);
+const isCreature = (g: G, o: GameObject) => chars(g, o).types.includes('creature');
+/** Would `a` (dealing damage first if it has first strike) kill `b` in a fight between them? */
+function kills(g: G, a: GameObject, b: GameObject): boolean {
+  return pw(g, a) > 0 && (pw(g, a) >= tough(g, b) || kw(g, a, 'Deathtouch')) && !kw(g, b, 'Indestructible');
+}
+/** Does `a` survive being blocked by / blocking `b`? */
+function survives(g: G, a: GameObject, b: GameObject): boolean {
+  const aFirst = (kw(g, a, 'First Strike') || kw(g, a, 'Double Strike')) && !kw(g, b, 'First Strike') && !kw(g, b, 'Double Strike');
+  if (aFirst && kills(g, a, b)) return true;
+  return !kills(g, b, a);
+}
+const value = (g: G, o: GameObject) => chars(g, o).cmc + pw(g, o) + tough(g, o) / 2;
+
+function planAttacks(g: G, d: AttackDecision, me: PlayerId): { attacker: ObjectId; target: TargetRef }[] {
+  const opps = g.alivePlayers().map((p) => p.id).filter((p) => p !== me);
+  const myLife = lifeOf(g, me);
+  // potential blockers per defending player
+  const blockersOf = (p: PlayerId) => g.battlefieldOf(p).filter((o) => isCreature(g, o) && !o.tapped && !o.phasedOut);
+  // how much could come back at me next turn (all their creatures, untapped or not)
+  const threat = opps.reduce((a, p) => a + g.battlefieldOf(p).filter((o) => isCreature(g, o)).reduce((x, o) => x + pw(g, o), 0), 0);
+  const cand = d.attackers.map((a) => ({ a, o: g.s.objects[a.id] })).filter((x): x is { a: AttackDecision['attackers'][number]; o: GameObject } => !!x.o);
+  // pick the defending player: one we can kill this turn, else the one with the lowest life we can reach
+  const totalPower = cand.reduce((x, c) => x + pw(g, c.o), 0);
+  const targetPlayer = [...opps].sort((a, b) => {
+    const ka = lifeOf(g, a) <= totalPower ? 0 : 1, kb = lifeOf(g, b) <= totalPower ? 0 : 1;
+    return ka - kb || lifeOf(g, a) - lifeOf(g, b);
+  })[0];
+  const out: { attacker: ObjectId; target: TargetRef }[] = [];
+  const unblockableDamage = (p: PlayerId) => cand.filter((c) => !blockersOf(p).some((b) => canBlock(g, b, c.o))).reduce((x, c) => x + pw(g, c.o), 0);
+  const lethal = targetPlayer !== undefined && unblockableDamage(targetPlayer) >= lifeOf(g, targetPlayer);
+  // keep enough back to survive the crack-back when it's close
+  const defenders = cand.filter((c) => !kw(g, c.o, 'Vigilance'));
+  let keepBack = threat >= myLife ? Math.ceil(defenders.length / 2) : 0;
+  const sorted = [...cand].sort((x, y) => value(g, x.o) - value(g, y.o));
+  for (const { a, o } of sorted) {
+    const tgt = (targetPlayer && a.canAttack.find((t) => t.kind === 'player' && t.id === targetPlayer)) ?? a.canAttack.find((t) => t.kind === 'player') ?? a.canAttack[0];
+    if (!tgt) continue;
+    if (a.mustAttack) { out.push({ attacker: a.id, target: tgt }); continue; }
+    if (pw(g, o) <= 0) continue;
+    const defender = tgt.kind === 'player' ? tgt.id : g.s.objects[tgt.id]?.controller ?? targetPlayer;
+    const blockers = defender ? blockersOf(defender).filter((b) => canBlock(g, b, o)) : [];
+    // safe: nothing can block it, or every blocker either dies without killing it or would be a bad trade for them
+    const safe = blockers.every((b) => survives(g, o, b) || (kills(g, o, b) && value(g, b) >= value(g, o)));
+    const go = lethal || safe;
+    if (!go) continue;
+    if (keepBack > 0 && !kw(g, o, 'Vigilance') && !lethal) { keepBack--; continue; }
+    out.push({ attacker: a.id, target: tgt });
+  }
+  return out;
+}
+
+function planBlocks(g: G, d: BlockDecision, me: PlayerId): { blocker: ObjectId; attacker: ObjectId }[] {
+  const blocks: { blocker: ObjectId; attacker: ObjectId }[] = [];
+  const used = new Set<ObjectId>();
+  const life = lifeOf(g, me);
+  const attackers = d.attackers.map((id) => g.s.objects[id]).filter((o): o is GameObject => !!o);
+  let incoming = attackers.reduce((x, a) => x + pw(g, a) * (kw(g, a, 'Double Strike') ? 2 : 1), 0);
+  const infect = attackers.some((a) => kw(g, a, 'Infect'));
+  // biggest threats first
+  const order = [...attackers].sort((x, y) => pw(g, y) - pw(g, x));
+  const pick = (a: GameObject, pred: (b: GameObject) => boolean): GameObject | undefined => {
+    const need = d.minBlockers?.[a.id] ?? 1;
+    if (need > 1) return undefined;
+    const cands = d.blockers.filter((b) => !used.has(b.id) && b.canBlock.includes(a.id)).map((b) => g.s.objects[b.id]).filter((o): o is GameObject => !!o && pred(o));
+    return cands.sort((x, y) => value(g, x) - value(g, y))[0];
+  };
+  for (const a of order) {
+    // 1) a block where my blocker survives (and ideally kills it)
+    let b = pick(a, (x) => survives(g, x, a) && kills(g, x, a)) ?? pick(a, (x) => survives(g, x, a));
+    // 2) a good trade: both die, theirs is worth at least as much
+    if (!b) b = pick(a, (x) => kills(g, x, a) && value(g, x) <= value(g, a));
+    // 3) chump only to stay alive (or against poison)
+    const dmg = pw(g, a) * (kw(g, a, 'Double Strike') ? 2 : 1);
+    if (!b && (incoming >= life || (infect && kw(g, a, 'Infect') && g.player(me).poison + dmg >= 10))) b = pick(a, () => true);
+    if (!b) continue;
+    if (kw(g, a, 'Trample')) incoming -= Math.min(dmg, tough(g, b)); else incoming -= dmg;
+    used.add(b.id);
+    blocks.push({ blocker: b.id, attacker: a.id });
+  }
+  return blocks;
+}
+
+type Role = 'counter' | 'removal' | 'other';
+function spellRole(g: G, o: GameObject): Role {
+  const t = chars(g, o).text ?? '';
+  if (/counter target (spell|.*spell)/i.test(t)) return 'counter';
+  if (/(destroy|exile) target (creature|nonland permanent|permanent|artifact or creature)|deals? \d+ damage to (any target|target creature)|target creature gets -\d+\/-\d+/i.test(t)) return 'removal';
+  return 'other';
+}
+function worthCountering(g: G, it: StackItem, me: PlayerId): boolean {
+  const o = it.kind === 'spell' ? g.s.objects[it.id] : undefined;
+  if (!o) return false;
+  const c = chars(g, o);
+  const targetsMine = Object.values(it.targets).flat().some((t) => (t.kind === 'player' ? t.id === me : g.s.objects[t.id]?.controller === me));
+  return targetsMine || c.cmc >= 4 || /each|all|destroy|exile/i.test(c.text ?? '') && c.cmc >= 3;
+}
+function hasRemovalTarget(g: G, me: PlayerId): boolean {
+  return g.alivePlayers().some((p) => p.id !== me && g.battlefieldOf(p.id).some((o) => isCreature(g, o) && (pw(g, o) >= 3 || chars(g, o).cmc >= 4)));
+}
+function attackingMe(g: G, me: PlayerId): boolean {
+  return !!g.s.combat?.attackers.some((a) => a.defender === me);
 }
