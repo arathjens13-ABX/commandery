@@ -1,4 +1,6 @@
+import { setDayNight } from '../daynight.js';
 // Hardening batch 1 (2026-12): small effects that showed up as "not automated" in bot games and the card probe.
+import { venture, takeInitiative } from '../dungeon.js';
 import { registerEffect } from '../registry.js';
 import type { GameObject } from '../state.js';
 import { filterCtxOf, matchesFilter } from '../filters.js';
@@ -50,5 +52,32 @@ registerEffect('Goad', {
     if (!objs.length) return;
     addEffect(g, { controller: ctx.controller, source: ctx.source?.id, duration: ab.params.Duration === 'Permanent' ? 'forever' : 'yourNextTurn', objs: objs.map((o) => o.id), mods: { goadedBy: ctx.controller }, untilPlayer: ctx.controller });
     g.log(`${g.pn(ctx.controller)} goads ${objs.map((o) => g.r(o)).join(', ')}.`);
+  },
+});
+
+// Venture into the dungeon (701.49) / take the initiative (725): dungeon.ts
+registerEffect('Venture', {
+  handledParams: ['Defined', 'Dungeon'],
+  aiKind: 'draw',
+  *resolve(ctx, ab) {
+    for (const who of playersOf(ctx, ab, 'You')) yield* venture(ctx.g, who, ab.params.Dungeon === 'Undercity');
+  },
+});
+registerEffect('TakeInitiative', {
+  handledParams: ['Defined'],
+  aiKind: 'draw',
+  *resolve(ctx, ab) {
+    const who = playersOf(ctx, ab, 'You')[0];
+    if (who) yield* takeInitiative(ctx.g, who);
+  },
+});
+
+// It becomes day / night (726)
+registerEffect('DayTime', {
+  handledParams: ['Value'],
+  *resolve(ctx, ab) {
+    const v = ab.params.Value;
+    if (v === 'Day' || v === 'Night') setDayNight(ctx.g, v === 'Day' ? 'day' : 'night');
+    else if (v === 'Switch' && ctx.g.s.dayNight) setDayNight(ctx.g, ctx.g.s.dayNight === 'day' ? 'night' : 'day');
   },
 });

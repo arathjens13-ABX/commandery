@@ -18,10 +18,11 @@ function fc(rc: ReplacementCtx, ev: GameEvent) {
 registerReplacement('Moved', {
   // Params that are NOT understood (ValidCause, ValidStackSa, ValidLKI with relational props...) stay out of this list on
   // purpose: a card using them is reported partial instead of being applied too broadly.
-  handledParams: ['ValidCard', 'Destination', 'Origin', 'ReplaceWith', 'ReplacementResult', 'ActiveZones', 'Description', 'ValidLKI', 'ExcludeDestination', 'Optional', 'EffectOnly', 'Secondary', 'Discard', 'Layer', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone', 'PresentPlayer'],
+  handledParams: ['ValidCard', 'Destination', 'Origin', 'ReplaceWith', 'ReplacementResult', 'ActiveZones', 'Description', 'ValidLKI', 'ExcludeDestination', 'Optional', 'EffectOnly', 'Secondary', 'Discard', 'Layer', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone', 'PresentPlayer', 'DayTime'],
   applies(rc, ev) {
     const p = rc.repl.params;
     if (!ev.card) return false;
+    if (p.DayTime === 'Neither' && rc.g.s.dayNight) return false;
     const obj = rc.g.obj(ev.card);
     if (!obj) return false;
     if (p.Destination && p.Destination !== 'Any' && !p.Destination.toLowerCase().split(',').includes(ev.to ?? '')) return false;
