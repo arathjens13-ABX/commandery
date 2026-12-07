@@ -1,3 +1,5 @@
+import { enterAttacking } from '../combat.js';
+import type { TargetRef } from '@commandery/shared';
 import { chooseCardsPrompt, describeFilter } from '../text.js';
 // ChangeZone / ChangeZoneAll: bounce, exile, reanimate, tutors (hidden-origin search), flicker, etc.
 import type { PlayerId, ZoneName } from '@commandery/shared';
@@ -38,6 +40,15 @@ export function* moveAll(ctx: Ctx, ab: ScriptAbility, objs: GameObject[], dest: 
     const moved = yield* moveObject(g, cur.id, dest, opts);
     if (moved) {
       out.push(moved);
+      if (dest === 'battlefield' && ab.params.Attacking && g.s.combat) {
+        let prefer = ctx.scratch.returnedAttack as TargetRef | undefined;
+        if (ab.params.Attacking !== 'True') {
+          const r = resolveDefined(ctx, ab.params.Attacking);
+          if (r.players[0]) prefer = { kind: 'player', id: r.players[0] };
+          else if (r.objects[0]) prefer = { kind: 'object', id: r.objects[0].id };
+        }
+        yield* enterAttacking(g, moved, { prefer, like: ctx.source?.id !== cur.id ? ctx.source?.id : undefined });
+      }
       if (ab.params.RememberChanged === 'True') ctx.remembered.push(moved.id);
     }
   }
@@ -45,7 +56,7 @@ export function* moveAll(ctx: Ctx, ab: ScriptAbility, objs: GameObject[], dest: 
 }
 
 const PARAMS = [
-  'Origin', 'Destination', 'Defined', 'ValidTgts', 'ChangeType', 'ChangeTypeDesc', 'ChangeNum', 'RememberChanged', 'Reveal', 'Shuffle', 'ShuffleNonMandatory', 'Tapped',
+  'Origin', 'Destination', 'Defined', 'ValidTgts', 'ChangeType', 'ChangeTypeDesc', 'ChangeNum', 'RememberChanged', 'Reveal', 'Shuffle', 'ShuffleNonMandatory', 'Tapped', 'Attacking',
   'Mandatory', 'Optional', 'GainControl', 'LibraryPosition', 'Hidden', 'NoLooking', 'SelectPrompt', 'DefinedPlayer', 'Chooser', 'NoReveal', 'FaceDown', 'WithCountersType',
   'WithCountersAmount', 'Imprint', 'ForgetChanged', 'TgtZone', 'AtEOT', 'Reorder', 'RememberLKI', 'Fizzle', 'Optional', 'Exiler', 'ExileFaceDown',
 ];

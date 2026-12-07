@@ -3,7 +3,7 @@ import type { ScriptAbility, TargetRef } from '@commandery/shared';
 import type { G } from './core.js';
 import type { StackItem, PendingTrigger, GameObject } from './state.js';
 import type { Gen } from './util.js';
-import { chars } from './characteristics.js';
+import { chars, hasKeyword } from './characteristics.js';
 import { ctxFor, ctxFromItem, runChain, describe } from './resolve.js';
 import { collectNeeds, chooseTargetsFor, recheckTargets, announceTargets } from './targeting.js';
 import { chainOf, svarAbility } from './abilities.js';
@@ -180,6 +180,11 @@ function* resolveSpell(g: G, item: StackItem, ctx: ReturnType<typeof ctxFromItem
     return;
   }
   ctx.targets = ctx.allTargets[''] ?? [];
+  // 702.131b: an instant or sorcery with ascend gives the city's blessing as it resolves, with ten permanents
+  if (hasKeyword(c, 'Ascend') && !g.player(item.controller).cityBlessing && g.battlefieldOf(item.controller).length >= 10) {
+    g.player(item.controller).cityBlessing = true;
+    g.log(`${g.pn(item.controller)} gets the city's blessing.`);
+  }
   yield* runLogged(g, ctx, root, g.r(obj), describe(ctx, root), 'spell');
   // spell ends up in graveyard (or exile for flashback / adventure); it may have been moved by its own effects (e.g. returned to hand)
   const still = g.obj(obj.id);

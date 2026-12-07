@@ -1,3 +1,5 @@
+import { setDayNight } from './daynight.js';
+import { venture } from './dungeon.js';
 // Game setup, mulligans (PLAN §0.3), and the turn structure (CR 500-514).
 import type { PlayerId, Step } from '@commandery/shared';
 import { prunePlayGrants } from './cast.js';
@@ -153,6 +155,14 @@ function beginTurn(g: G): void {
   const s = g.s;
   s.turn++;
   s.turnAborted = false;
+  let pendingDayNight: 'day' | 'night' | undefined;
+  // 726.2: day becomes night if last turn's active player cast no spells; night becomes day if they cast two or more
+  if (s.dayNight && s.prevActive) {
+    const n = (s.turnInfo.cast[s.prevActive] ?? []).length;
+    if (s.dayNight === 'day' && n === 0) pendingDayNight = 'night';
+    else if (s.dayNight === 'night' && n >= 2) pendingDayNight = 'day';
+  }
+  s.prevActive = s.activePlayer;
   s.turnInfo = newTurnInfo();
   s.stormCount = 0;
   const ap = g.player(s.activePlayer);
@@ -167,6 +177,7 @@ function beginTurn(g: G): void {
   removeEffects(g, (e) => e.duration === 'yourNextTurn' && e.untilPlayer === s.activePlayer && e.turn < s.turn);
   s.combat = null;
   g.log(`Turn ${s.turn}: ${ap.name}`, { kind: 'game', player: ap.id });
+  if (pendingDayNight) setDayNight(g, pendingDayNight);
   g.touch();
 }
 
@@ -211,6 +222,8 @@ export function* takeTurn(g: G): Gen<void> {
     if (g.finished() || s.turnAborted) break;
     const pn = PHASE_NAME[step];
     if (step !== 'untap' && pn) emit(g, { type: 'Phase', phase: pn, player: s.activePlayer });
+    // 725.2: at the beginning of the upkeep of the player with the initiative, they venture into Undercity
+    if (step === 'upkeep' && s.initiative === s.activePlayer && g.player(s.activePlayer).status === 'playing') yield* venture(g, s.activePlayer, true);
     // 724.1: at the beginning of the monarch's end step, they draw a card
     if (step === 'end' && s.monarch === s.activePlayer && g.player(s.activePlayer).status === 'playing') {
       g.log(`${g.pn(s.activePlayer)} draws a card for being the monarch.`);

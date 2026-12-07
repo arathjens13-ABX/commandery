@@ -793,6 +793,12 @@ function faceUpCosts(g: G, o: GameObject): FaceUpOption[] {
     const cost = keywordArg(k);
     out.push({ pc: parseCosts(cost), text: parseCosts(cost).manaText || cost, megamorph: n === 'Megamorph' });
   }
+  // 701.40b: a manifested creature card can be turned face up for its mana cost
+  if (o.manifested && f.types.cardTypes.includes('Creature') && f.manaCost) {
+    const cost = (f.manaCost.match(/\{([^}]+)\}/g) ?? []).map((x) => x.slice(1, -1).replace('/', '')).join(' ');
+    const pc = parseCosts(cost);
+    if (!pc.unsupported.length) out.push({ pc, text: pc.manaText || f.manaCost, megamorph: false });
+  }
   return out;
 }
 
@@ -1048,7 +1054,7 @@ export function* castSpell(g: G, player: PlayerId, objId: ObjectId, optionKey: n
   g.s.stormCount++;
   g.log(`${g.pn(player)} casts ${faceDownCast ? 'a face-down creature spell' : g.r(moved)}${item.alt ? ` (${item.alt})` : ''}${Object.values(item.targets).flat().length ? ' targeting ' + describeTargets(g, Object.values(item.targets).flat()) : ''}.`, { kind: 'action', player });
   g.touch();
-  emit(g, { type: 'SpellCast', card: moved.id, player, extra: { from: fromZone, x } });
+  emit(g, { type: 'SpellCast', card: moved.id, player, extra: { from: fromZone, x, stormBefore: g.s.stormCount - 1 } });
   announceTargets(g, item);
   return true;
 }
