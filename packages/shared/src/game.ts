@@ -109,6 +109,11 @@ export interface PlayerView {
   manaPool: ManaPool;
   commanders: CommanderState[];
   landsPlayedThisTurn: number;
+  /**
+   * Only on your own player: the cards your deck started with (not counting commanders or tokens), as name counts
+   * with front-face card types and mana value. The client subtracts what it can see to show what is left in the library.
+   */
+  deckList?: { name: string; count: number; types: string[]; cmc: number }[];
   /** This turn so far (reset when a turn starts): spells cast, cards drawn, life gained and lost. */
   turnStats?: { spellsCast: number; cardsDrawn: number; lifeGained: number; lifeLost: number };
   status: 'playing' | 'lost' | 'won' | 'conceded' | 'draw';

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { LegalAction, PlayerView } from '@commandery/shared';
+import type { GameView, LegalAction, PlayerView } from '@commandery/shared';
 import { contextTrigger } from '../components/Dialogs';
 import { Modal } from '../components/Modal';
 import { cx, fmtClock } from '../lib/util';
@@ -14,61 +14,73 @@ import { counterName } from './readability';
 
 const MANA_KEYS = ['W', 'U', 'B', 'R', 'G', 'C'] as const;
 
+/** Opposing commanders that can deal commander damage to `p`, with their damage so far and current power. */
+export function commanderThreats(v: GameView, p: PlayerView): { key: string; name: string; owner: string; dealt: number; power: number | null }[] {
+  return v.players.flatMap((pl) =>
+    pl.id === p.id
+      ? []
+      : pl.commanders.map((c) => {
+          const o = c.objectId ? v.objects[c.objectId] : undefined;
+          return { key: c.key, name: c.name, owner: pl.name, dealt: p.commanderDamageTaken[c.key] ?? 0, power: o && o.zone === 'battlefield' && o.power != null ? o.power : null };
+        }),
+  );
+}
+
 export function CommanderDamage({ p, onClose }: { p: PlayerView; onClose: () => void }) {
   const g = useGame();
-  const nameOf = (key: string) => {
-    for (const pl of g.view.players) {
-      const c = pl.commanders.find((x) => x.key === key);
-      if (c) return `${c.name} (${pl.name})`;
-    }
-    return key;
+  const threats = commanderThreats(g.view, p);
+  const extra = Object.entries(p.commanderDamageTaken).filter(([k, n]) => n > 0 && !threats.some((t) => t.key === k));
+  const can = g.can('commanderDamage');
+  const canLife = g.can('life');
+  const add = (key: string, n: number, alsoLife: boolean) => {
+    g.manual({ op: 'commanderDamage', player: p.id, commanderKey: key, delta: n });
+    if (alsoLife) g.manual({ op: 'life', player: p.id, delta: -n });
   };
-  const rows = Object.entries(p.commanderDamageTaken).filter(([, n]) => n > 0);
-  const all = g.view.players.flatMap((pl) => pl.commanders.filter((c) => c.key !== undefined && pl.id !== p.id).map((c) => ({ key: c.key, name: `${c.name} (${pl.name})` })));
   return (
-    <Modal title={`Commander damage to ${p.name}`} onClose={onClose}>
-      <table className="tbl">
-        <thead>
-          <tr>
-            <th>Commander</th>
-            <th>Damage</th>
-            <th />
-          </tr>
-        </thead>
-        <tbody>
-          {all.map((c) => {
-            const n = p.commanderDamageTaken[c.key] ?? 0;
-            return (
-              <tr key={c.key}>
-                <td>{c.name}</td>
-                <td className={cx('num', n >= 21 && 'bad')}>{n} / 21</td>
-                <td>
-                  <button className="btn btn-sm" disabled={!g.can('commanderDamage').ok} title={g.can('commanderDamage').why ?? ''} onClick={() => g.manual({ op: 'commanderDamage', player: p.id, commanderKey: c.key, delta: 1 })}>
-                    +1
-                  </button>{' '}
-                  <button className="btn btn-sm" disabled={!g.can('commanderDamage').ok || n <= 0} title={g.can('commanderDamage').why ?? ''} onClick={() => g.manual({ op: 'commanderDamage', player: p.id, commanderKey: c.key, delta: -1 })}>
-                    -1
+    <Modal title={`Commander damage to ${p.name}`} onClose={onClose} wide>
+      <p className="muted small">Combat damage from commanders is counted automatically. Use these when you play it out by hand. "Hit" adds the commander's power as commander damage and takes the same life.</p>
+      <div className="cmdd">
+        {threats.map((c) => {
+          const pct = Math.min(100, (c.dealt / 21) * 100);
+          return (
+            <div key={c.key} className={cx('cmdd-row', c.dealt >= 21 && 'cmdd-dead', c.dealt >= 15 && c.dealt < 21 && 'cmdd-warn')}>
+              <div className="cmdd-name">
+                <strong>{c.name}</strong>
+                <span className="muted small">{c.owner}</span>
+              </div>
+              <div className="cmdd-bar" role="meter" aria-valuemin={0} aria-valuemax={21} aria-valuenow={c.dealt} aria-label={`${c.name}: ${c.dealt} of 21`}>
+                <span style={{ width: pct + '%' }} />
+                <b>{c.dealt} / 21</b>
+              </div>
+              <div className="cmdd-btns">
+                <button className="btn btn-sm" disabled={!can.ok || c.dealt <= 0} title={can.why ?? 'Remove 1 commander damage'} onClick={() => add(c.key, -1, false)}>
+                  −1
+                </button>
+                <button className="btn btn-sm" disabled={!can.ok} title={can.why ?? 'Add 1 commander damage'} onClick={() => add(c.key, 1, false)}>
+                  +1
+                </button>
+                {c.power != null && c.power > 0 && (
+                  <button className="btn btn-sm btn-primary" disabled={!can.ok || !canLife.ok} title={can.why ?? canLife.why ?? `Add ${c.power} commander damage and lose ${c.power} life`} onClick={() => add(c.key, c.power!, true)}>
+                    Hit for {c.power}
                   </button>
-                </td>
-              </tr>
-            );
-          })}
-          {rows.filter(([k]) => !all.some((a) => a.key === k)).map(([k, n]) => (
-            <tr key={k}>
-              <td>{nameOf(k)}</td>
-              <td className="num">{n} / 21</td>
-              <td />
-            </tr>
-          ))}
-          {!all.length && (
-            <tr>
-              <td colSpan={3} className="muted">
-                No opposing commanders.
-              </td>
-            </tr>
-          )}
-        </tbody>
-      </table>
+                )}
+              </div>
+            </div>
+          );
+        })}
+        {extra.map(([k, n]) => (
+          <div key={k} className="cmdd-row">
+            <div className="cmdd-name">
+              <strong>{k}</strong>
+            </div>
+            <div className="cmdd-bar">
+              <span style={{ width: Math.min(100, (n / 21) * 100) + '%' }} />
+              <b>{n} / 21</b>
+            </div>
+          </div>
+        ))}
+        {!threats.length && !extra.length && <p className="muted">No opposing commanders.</p>}
+      </div>
     </Modal>
   );
 }

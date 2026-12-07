@@ -8,6 +8,7 @@ import { cx } from '../lib/util';
 import { STEP_LABELS } from './helpers';
 import { SHORTCUT_HELP } from './keymap';
 import { AutoToggles } from './AutoToggles';
+import { PresetsPanel } from './Presets';
 import { ImagesToggle } from '../components/ImageControls';
 import { useGameMaybe } from './ctx';
 
@@ -128,6 +129,7 @@ export function TableMenu({ onConcede, onLeave, canPlay }: { onConcede?: (() => 
                   </label>
                 ))}
               </div>
+              <PresetsPanel />
             </>
           )}
           <div className="panel-title small">Keyboard</div>

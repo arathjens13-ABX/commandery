@@ -6,6 +6,11 @@ The shared progress doc mirrors this file: https://claude.ai/artifact/WZYRAqupeA
 ## [Unreleased]
 _Next: owner go-live on a host (see docs/DEPLOY.md), then the next improvement loop._
 
+### Features, round 14: commander damage, table presets, deck tracker
+- **Commander damage panel**: one row per opposing commander with a bar toward 21, -1 / +1, and "Hit for N" (when the commander is on the battlefield) that adds its power as commander damage and takes the same life in one click. Opponents' mats show a chip per commander that has hit them ("Atraxa 7/21"), amber from 15 and red at 21.
+- **Table presets** (table Menu): save your stops, auto-yield and watch list, layout, motion and table theme under a name, apply one in a click, and tick "use whenever I play <commander>" so that deck opens with it (a toast says when it applied).
+- **Deck tracker** (Stats drawer): what's left in your library (your deck list minus every card of yours you can see), counts by type, average mana value, the chance your next draw is a land and of a land in 2 or 3 draws, and the full list of cards left. Engine: `PlayerView.deckList`, sent only to its owner.
+
 ### Lobby redesign and table invite links
 - **One deck for the whole lobby**: a deck bar at the top shows the deck you play with (commander art, colours, saved or ready-made). Change deck opens one chooser with My decks and Ready-made tabs. Practice, the queue, hosting, joining, challenges and the table room all use it. A ready-made deck is saved to your decks the first time you play it.
 - **Three ways to play side by side**: Practice (pick 1-3 bot opponents), Find a pod (pod size and bracket on the tile; while queued it shows a live timer and a way out), and Host a table.

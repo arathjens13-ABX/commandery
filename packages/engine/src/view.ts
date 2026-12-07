@@ -174,6 +174,7 @@ export function buildView(g: G, viewer: PlayerId | null, pend: { player: PlayerI
       turnStats: { spellsCast: p.spellsCast, cardsDrawn: p.cardsDrawn, lifeGained: p.lifeGained, lifeLost: p.lifeLost },
       status: p.status,
     };
+    if (viewer === p.id) pv.deckList = deckListOf(g, p.id);
     if (p.lossReason) pv.lossReason = p.lossReason;
     if (s.monarch === p.id) pv.isMonarch = true;
     if (s.initiative === p.id) pv.hasInitiative = true;
@@ -202,4 +203,18 @@ export function buildView(g: G, viewer: PlayerId | null, pend: { player: PlayerI
   };
   if (s.result) view.result = s.result;
   return view;
+}
+
+/** The cards a player's deck started with: every non-token, non-commander card they own, by name. */
+function deckListOf(g: G, pid: PlayerId): NonNullable<PlayerView['deckList']> {
+  const by = new Map<string, { name: string; count: number; types: string[]; cmc: number }>();
+  for (const o of Object.values(g.s.objects)) {
+    if (o.owner !== pid || o.isToken || o.commanderKey || !o.cardId) continue;
+    const f = g.db.byId.get(o.cardId)?.faces[0];
+    if (!f) continue;
+    const e = by.get(f.name);
+    if (e) e.count++;
+    else by.set(f.name, { name: f.name, count: 1, types: f.types.cardTypes.map((t) => t.toLowerCase()), cmc: f.cmc });
+  }
+  return [...by.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
