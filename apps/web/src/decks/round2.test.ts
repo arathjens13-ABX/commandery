@@ -3,7 +3,7 @@ import type { ClientCard } from '@commandery/shared';
 import { parseDeckText } from '@commandery/shared';
 import { decodeDeck, encodeDeck, fromBase64Url, payloadFromHash, shareUrl, toBase64Url, type SharedDeck } from './shareLink';
 import { NAV_INITIAL, isSlashFocus, navReduce, searchKeyAction, targetIndex } from './searchNav';
-import { bottomCard, bottomNeeded, canDraw, handCards, handHints, keep, mulligan, newHand, nextTurn, turnRows, MAX_TURNS } from './testHand';
+import { bottomCard, bottomNeeded, canDraw, handCards, handHints, keep, mulligan, newHand, nextTurn, turnRows, MAX_TURNS } from './testHandLogic';
 import { exportDeck } from './exportFormats';
 import { defaultPrecon, filterPrecons, findSavedPrecon } from '../lobby/quickPlay';
 import { queueExplain } from '../lobby/playActions';
