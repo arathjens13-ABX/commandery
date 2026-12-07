@@ -86,8 +86,12 @@ export class GameRoom {
   private persist: NodeJS.Timeout | null = null;
   private botFailStreak = 0;
   private started = false;
+  /** Added to the engine's version so views keep counting up after an undo rebuilds the game from fewer inputs. */
+  private vOff = 0;
+  private lastUndoAsk: Record<PlayerId, number> = {};
+  private undo: { by: PlayerId; at: number; cut: number; waiting: Set<PlayerId>; timer: NodeJS.Timeout } | null = null;
 
-  private constructor(private deps: RoomDeps, id: string, params: RoomParams, game: Game, rated: boolean) {
+  private constructor(private deps: RoomDeps, id: string, params: RoomParams, game: Game, rated: boolean, private config?: GameConfig) {
     this.id = id;
     this.format = params.format;
     this.rated = rated;
@@ -126,7 +130,7 @@ export class GameRoom {
       config: JSON.stringify({ randomizeFirst: true }), started_at: Date.now(), simulated: params.simulated ? 1 : 0,
     });
     void cfg;
-    return new GameRoom(deps, id, params, game, rated);
+    return new GameRoom(deps, id, params, game, rated, config);
   }
 
   // ------------------------------------------------------------- lookups ----
@@ -187,7 +191,7 @@ export class GameRoom {
   private liveTurn(): number {
     if (this.state === 'running') {
       try {
-        const v = this.game.version();
+        const v = this.ver();
         if (v !== this.turnVersion) { this.turnVersion = v; this.turn = Math.max(this.turn, this.game.view(null).turn); }
       } catch { /* keep the last known turn */ }
     }
@@ -244,12 +248,12 @@ export class GameRoom {
     try {
       switch (input.type) {
         case 'respond':
-          if (version !== this.game.version()) return this.stale(userId);
+          if (version !== this.ver()) return this.stale(userId);
           r = this.game.respond(pid, input.decisionId, input.response);
           if (r.ok) this.timeouts[pid] = 0;
           break;
         case 'manual':
-          if (version !== this.game.version()) return this.stale(userId);
+          if (version !== this.ver()) return this.stale(userId);
           r = this.game.manual(pid, input.op);
           break;
         case 'setStops': {
@@ -279,6 +283,111 @@ export class GameRoom {
   private stale(userId: string): InputOutcome {
     this.sendView(userId); // let the client recover immediately
     return { ok: false, code: 'stale', message: 'Your view was out of date; the latest state has been sent.' };
+  }
+
+  private ver(): number {
+    return this.game.version() + this.vOff;
+  }
+  private viewFor(pid: PlayerId | null) {
+    const v = this.game.view(pid);
+    return this.vOff ? { ...v, version: v.version + this.vOff } : v;
+  }
+
+  // ---------------------------------------------------------------- undo ----
+  /**
+   * Undo requests (unrated games only). Rewinds to just before the requester's most recent action (a decision answer or
+   * a table-tool use), dropping it and everything after it, by rebuilding the engine game from the shortened input log.
+   * Every other human still in the game must allow it; bots always do. Stop settings sent after the cut are kept.
+   */
+  undoAction(userId: string, action: 'request' | 'allow' | 'deny' | 'cancel'): InputOutcome {
+    if (this.state !== 'running') return { ok: false, code: 'not_found', message: 'This game is over.' };
+    const seat = this.seatOf(userId);
+    if (!seat || this.isOut(seat.id)) return { ok: false, code: 'illegal', message: 'You are not playing in this game.' };
+    if (action === 'request') {
+      if (this.rated) return { ok: false, code: 'illegal', message: 'Undo is not available in rated games.' };
+      if (this.undo) return { ok: false, code: 'illegal', message: 'An undo request is already waiting for an answer.' };
+      if (Date.now() - (this.lastUndoAsk[seat.id] ?? 0) < 10_000) return { ok: false, code: 'rate_limited', message: 'Wait a few seconds before asking to undo again.' };
+      this.lastUndoAsk[seat.id] = Date.now();
+      if (!this.deps.adapter.replayGame || !this.config) return { ok: false, code: 'illegal', message: 'This server cannot rewind games.' };
+      const log = this.game.inputLog();
+      let cut = -1;
+      for (let i = log.length - 1; i >= 0; i--) {
+        const x = log[i]!;
+        if (x.player === seat.id && (x.type === 'respond' || x.type === 'manual')) { cut = i; break; }
+      }
+      if (cut < 0) return { ok: false, code: 'illegal', message: 'You have not done anything that can be undone yet.' };
+      const others = this.humans().filter((h) => h.id !== seat.id && !this.isOut(h.id) && !this.left.has(h.id)).map((h) => h.id);
+      const timer = setTimeout(() => this.endUndo('expired'), this.deps.cfg.undoTimeoutMs ?? 30_000);
+      this.undo = { by: seat.id, at: Date.now(), cut, waiting: new Set(others), timer };
+      if (!others.length) return this.applyUndo();
+      this.broadcastUndo();
+      return { ok: true };
+    }
+    const u = this.undo;
+    if (!u) return { ok: false, code: 'illegal', message: 'There is no undo request.' };
+    if (action === 'cancel') {
+      if (u.by !== seat.id) return { ok: false, code: 'illegal', message: 'Only the player who asked can cancel it.' };
+      this.endUndo('cancelled');
+      return { ok: true };
+    }
+    if (!u.waiting.has(seat.id)) return { ok: false, code: 'illegal', message: 'You are not being asked about this undo.' };
+    if (action === 'deny') {
+      this.endUndo('denied', seat.name);
+      return { ok: true };
+    }
+    u.waiting.delete(seat.id);
+    if (u.waiting.size === 0) return this.applyUndo();
+    this.broadcastUndo();
+    return { ok: true };
+  }
+
+  private nameOf(pid: PlayerId): string {
+    return this.seats.find((s) => s.id === pid)?.name ?? pid;
+  }
+
+  private broadcastUndo(outcome?: 'done' | 'denied' | 'expired' | 'cancelled', who?: string): void {
+    const u = this.undo;
+    const msg: ServerMsg = {
+      t: 'undo', gameId: this.id,
+      state: u ? { by: u.by, byName: this.nameOf(u.by), waitingOn: [...u.waiting], waitingNames: [...u.waiting].map((p) => this.nameOf(p)), expiresAt: u.at + this.deps.cfg.undoTimeoutMs } : null,
+      outcome, who,
+    };
+    for (const s of this.humans()) if (this.connected[s.id] && !this.left.has(s.id)) this.deps.send(s.userId!, msg);
+  }
+
+  private endUndo(outcome: 'denied' | 'expired' | 'cancelled', who?: string): void {
+    if (!this.undo) return;
+    clearTimeout(this.undo.timer);
+    this.undo = null;
+    this.broadcastUndo(outcome, who);
+  }
+
+  private applyUndo(): InputOutcome {
+    const u = this.undo!;
+    clearTimeout(u.timer);
+    this.undo = null;
+    const log = this.game.inputLog();
+    const keep = [...log.slice(0, u.cut), ...log.slice(u.cut + 1).filter((x) => x.type === 'setStops')];
+    let next: Game;
+    try {
+      next = this.deps.adapter.replayGame!(this.config!, keep);
+    } catch (e) {
+      this.deps.log.error(`undo replay failed in ${this.id}: ${errMsg(e)}`);
+      this.broadcastUndo();
+      return { ok: false, code: 'internal', message: 'The game could not be rewound; nothing changed.' };
+    }
+    const before = this.ver();
+    this.settle();
+    this.game = next;
+    this.vOff = before + 1 - next.version();
+    this.clock = null;
+    this.clearClockTimer();
+    this.lastPushed = -1;
+    this.persistInputs();
+    this.broadcastUndo('done', this.nameOf(u.by));
+    this.afterChange();
+    this.flush(true);
+    return { ok: true };
   }
 
   // ---------------------------------------------------------- state sync ----
@@ -315,16 +424,16 @@ export class GameRoom {
   private flush(force: boolean): void {
     if (this.state === 'finished' && !force) return;
     try {
-      const v = this.game.version();
+      const v = this.ver();
       if (v === this.lastPushed && !force) return;
       this.lastPushed = v;
       const clock = this.clockState();
-      const pub = this.game.view(null);
+      const pub = this.viewFor(null);
       this.turn = Math.max(this.turn, pub.turn);
       for (const p of pub.players) if (p.status !== 'playing') this.eliminated.add(p.id);
       for (const s of this.humans()) {
         if (!this.connected[s.id] || this.left.has(s.id)) continue;
-        this.deps.send(s.userId!, { t: 'gameView', gameId: this.id, view: this.game.view(s.id), clock });
+        this.deps.send(s.userId!, { t: 'gameView', gameId: this.id, view: this.viewFor(s.id), clock });
       }
       for (const u of this.spectators) this.deps.send(u, { t: 'gameView', gameId: this.id, view: pub, clock });
     } catch (e) {
@@ -337,7 +446,7 @@ export class GameRoom {
     try {
       const seat = this.seatOf(userId);
       if (!seat && !this.spectators.has(userId)) return;
-      this.deps.send(userId, { t: 'gameView', gameId: this.id, view: this.game.view(seat ? seat.id : null), clock: this.clockState() });
+      this.deps.send(userId, { t: 'gameView', gameId: this.id, view: this.viewFor(seat ? seat.id : null), clock: this.clockState() });
     } catch (e) {
       this.deps.log.error(`sendView failed: ${errMsg(e)}`);
     }
@@ -353,7 +462,7 @@ export class GameRoom {
     this.spectators.add(userId);
     this.deps.send(userId, { t: 'gameStart', gameId: this.id, spectating: true });
     try {
-      this.deps.send(userId, { t: 'gameView', gameId: this.id, view: this.game.view(null), clock: this.clockState() });
+      this.deps.send(userId, { t: 'gameView', gameId: this.id, view: this.viewFor(null), clock: this.clockState() });
     } catch (e) {
       this.deps.log.error(`spectate view failed: ${errMsg(e)}`);
     }
@@ -559,6 +668,7 @@ export class GameRoom {
 
   private finish(aborted: boolean, reason?: string, quiet = false): void {
     if (this.state === 'finished') return;
+    if (this.undo) { clearTimeout(this.undo.timer); this.undo = null; }
     this.stopTimers();
     this.settle();
     this.flush(true); // final per-viewer views before gameOver (also when abandoned, so conceded players see their final state)

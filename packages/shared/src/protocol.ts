@@ -113,6 +113,8 @@ export type ClientMsg = { rid?: number } & (
   | { t: 'spectate'; gameId: string }
   | { t: 'unspectate'; gameId: string }
   | { t: 'getReplay'; gameId: string }
+  /** Undo (unrated games): ask to take back your last action, answer someone else's request, or withdraw yours. */
+  | { t: 'undo'; gameId: string; action: 'request' | 'allow' | 'deny' | 'cancel' }
   | { t: 'getLadder'; format: FormatId }
   | { t: 'getMeta'; format: FormatId; period?: string; bracket?: number | null }
   | { t: 'getUser'; name: string }
@@ -150,6 +152,15 @@ export type ServerMsg = { rid?: number } & (
   | { t: 'gameEnded'; gameId: string; result: GameResult | null; aborted: boolean; rated: boolean; players?: { id: string; name: string }[] }
   | { t: 'gameOver'; gameId: string; result: GameResult; ratingChanges: Record<string, { before: number; after: number }> }
   /** Only for finished games. Frames are spectator views (view(null)) after each input, sent in chunks. */
+  /** An undo request opened, changed (someone allowed it) or ended. `state` null = no request waiting. */
+  | {
+      t: 'undo';
+      gameId: string;
+      state: { by: PlayerId; byName: string; waitingOn: PlayerId[]; waitingNames: string[]; expiresAt: number } | null;
+      outcome?: 'done' | 'denied' | 'expired' | 'cancelled';
+      /** Who denied it, or who undid their action. */
+      who?: string;
+    }
   | { t: 'replay'; gameId: string; frames: GameView[]; chunk: number; totalChunks: number; result?: GameResult }
   | { t: 'ladder'; format: FormatId; rows: LadderRow[] }
   | { t: 'meta'; stats: MetaStats }

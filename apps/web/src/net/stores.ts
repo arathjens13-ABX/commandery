@@ -8,6 +8,7 @@ import type {
   TableSummary,
   UserInfo,
   FormatId,
+  ServerMsg,
 } from '@commandery/shared';
 import { mergeLog } from '../game/log';
 
@@ -148,6 +149,10 @@ export interface GameEntry {
   gone?: boolean;
   /** I left the table after being eliminated / conceding: it no longer counts as my active game. */
   left?: boolean;
+  /** An undo request waiting for answers (null / missing = none). */
+  undo?: Extract<ServerMsg, { t: 'undo' }>['state'];
+  /** The game was just rewound: the next view replaces the log entries it no longer has. */
+  rewound?: boolean;
 }
 export interface GamesState {
   games: Record<string, GameEntry>;
@@ -158,6 +163,7 @@ export interface GamesState {
   applyOver(gameId: string, result: GameResult, changes: GameEntry['ratingChanges']): void;
   markStart(gameId: string, spectating: boolean): void;
   drop(gameId: string): void;
+  applyUndo(gameId: string, state: GameEntry['undo'], rewound: boolean): void;
   markLeft(gameId: string): void;
   /** After a (re)connect: running games the server does not list are gone. */
   reconcile(activeIds: string[]): void;
@@ -181,13 +187,19 @@ export const useGames = create<GamesState>((set, get) => ({
           ...prev,
           view,
           clock: clock ?? prev.clock,
-          log: mergeLog(prev.log, view.log),
+          log: prev.rewound && view.log.length ? mergeLog(prev.log.filter((e) => e.seq < view.log[0]!.seq), view.log) : mergeLog(prev.log, view.log),
+          rewound: false,
           result: view.result ?? prev.result,
           spectating: view.you === null,
           receivedAt: Date.now(),
         },
       },
     });
+  },
+  applyUndo(gameId, state, rewound) {
+    const prev = get().games[gameId];
+    if (!prev) return;
+    set({ games: { ...get().games, [gameId]: { ...prev, undo: state, rewound: prev.rewound || rewound } } });
   },
   applyClock(gameId, clock) {
     const prev = get().games[gameId];
