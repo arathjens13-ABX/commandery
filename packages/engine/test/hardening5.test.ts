@@ -144,3 +144,20 @@ describe('upkeep costs and Unearth', () => {
     expect(namesIn(game, 'exile', me)).toContain('Dregscape Zombie');
   });
 });
+
+describe('token table limit', () => {
+  it('stops creating tokens past the per-player cap instead of stalling the game', async () => {
+    const { TOKEN_CAP } = await import('../src/ops.js');
+    const { game, me } = setup([], []);
+    const tok = c('Grizzly Bears');
+    for (let i = 0; i < TOKEN_CAP + 5; i++) {
+      const o = createCardObject(game.g, tok.id, me, 'battlefield'); o.isToken = true;
+    }
+    game.g.touch();
+    const { createToken } = await import('../src/ops.js');
+    const gen = createToken(game.g, game.g.face(game.g.s.objects[game.g.s.battlefield[0]]), 'copy', me);
+    const r = gen.next();
+    expect(r.done && r.value).toBe(null);
+    expect(game.g.s.log.some((l) => /table limit/.test(l.text))).toBe(true);
+  });
+});
