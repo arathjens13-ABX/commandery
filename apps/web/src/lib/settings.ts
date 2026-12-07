@@ -23,6 +23,8 @@ export interface SettingsState {
   pacingMs: 0 | 500 | 1000;
   /** Play areas: labeled zones for each card type with library/graveyard/exile piles, or the compact free-flowing rows. */
   boardLayout: 'zones' | 'compact';
+  /** Give the opponent whose turn it is a wider board with bigger cards. */
+  expandActive: boolean;
   /** Look of the desktop game table. */
   tableTheme: TableTheme;
   set(patch: Partial<Omit<SettingsState, 'set'>>): void;
@@ -48,6 +50,7 @@ export const useSettings = create<SettingsState>((set, get) => {
     autoConfirm: saved.autoConfirm ?? true,
     pacingMs: saved.pacingMs === 500 || saved.pacingMs === 1000 ? saved.pacingMs : 0,
     boardLayout: saved.boardLayout === 'compact' ? 'compact' : 'zones',
+    expandActive: saved.expandActive ?? true,
     tableTheme: (TABLE_THEMES as readonly string[]).includes(saved.tableTheme as string) ? (saved.tableTheme as TableTheme) : 'starfall',
     stops: saved.stops ?? { myTurn: [...DEFAULT_STOPS.myTurn], opponentsTurn: [...DEFAULT_STOPS.opponentsTurn] },
     set(patch) {

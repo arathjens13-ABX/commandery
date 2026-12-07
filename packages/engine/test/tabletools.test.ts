@@ -1,6 +1,6 @@
 // Table tools: dice, coin, random player, reveal the top card. Seeded, logged for everyone, allowed in rated games.
 import { describe, it, expect } from 'vitest';
-import { newGame } from './helpers.js';
+import { newGame, put, must, advanceToTurn } from './helpers.js';
 
 const texts = (g: ReturnType<typeof newGame>) => g.log(null).map((l) => l.text);
 
@@ -42,5 +42,30 @@ describe('table tools: dice, coin, random player, reveal top', () => {
     const b = newGame({ seed: 'abc' } as never);
     for (const g of [a, b]) for (let i = 0; i < 5; i++) g.manual(g.g.s.activePlayer, { op: 'roll', sides: 6 });
     expect(texts(a).filter((x) => x.includes('d6'))).toEqual(texts(b).filter((x) => x.includes('d6')));
+  });
+});
+
+describe('table tools: give or take a keyword', () => {
+  const chars = (g: ReturnType<typeof newGame>, id: string) => g.view(g.g.s.activePlayer).objects[id]!.keywords;
+  it('gives a keyword until end of turn, then it wears off', () => {
+    const g = newGame();
+    const me = g.g.s.activePlayer;
+    const id = put(g, me, 'Grizzly Bears');
+    expect(g.manual(me, { op: 'keyword', card: id, keyword: 'Double Strike', until: 'eot' }).ok).toBe(true);
+    expect(chars(g, id)).toContain('Double Strike');
+    expect(texts(g).some((x) => /gives Double Strike to .* until end of turn/.test(x))).toBe(true);
+    advanceToTurn(g, g.g.s.turn + 1);
+    expect(chars(g, id)).not.toContain('Double Strike');
+  });
+  it('a permanent grant lasts across turns and can be taken away', () => {
+    const g = newGame({ players: 2 });
+    const me = g.g.s.activePlayer;
+    const id = put(g, me, 'Grizzly Bears');
+    must(g.manual(me, { op: 'keyword', card: id, keyword: 'Trample', until: 'permanent' }));
+    advanceToTurn(g, g.g.s.turn + 2);
+    expect(g.g.s.activePlayer).toBe(me);
+    expect(chars(g, id)).toContain('Trample');
+    must(g.manual(me, { op: 'keyword', card: id, keyword: 'Trample', until: 'permanent', remove: true }));
+    expect(chars(g, id)).not.toContain('Trample');
   });
 });

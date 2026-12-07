@@ -42,3 +42,54 @@ export function keywordTags(keywords: readonly string[]): { tag: string; full: s
   }
   return out;
 }
+
+export type CounterKind = 'plus' | 'minus' | 'loyalty' | 'defense' | 'lore' | 'poison' | 'other';
+
+/** How a counter reads on the table: its kind (for color), a big value, a short label and the full sentence. */
+export interface CounterInfo {
+  kind: CounterKind;
+  /** Big text: "+2/+2", "5", "3". */
+  value: string;
+  /** Small label under or beside the value: "LOYALTY", "CHARGE". Empty for +1/+1 and -1/-1. */
+  label: string;
+  /** Plain sentence for tooltips and screen readers: "3 charge counters". */
+  full: string;
+}
+
+const COUNTER_ALIASES: Record<string, string> = { P1P1: '+1/+1', M1M1: '-1/-1', P1P0: '+1/+0', P0P1: '+0/+1', M1M0: '-1/-0', M0M1: '-0/-1', P2P2: '+2/+2', M2M2: '-2/-2' };
+
+/** Forge-style counter keys ("P1P1", "LOYALTY", "ICE") turned into readable labels. */
+export function counterName(key: string): string {
+  const k = COUNTER_ALIASES[key.toUpperCase()] ?? key;
+  if (/^[+-]\d+\/[+-]\d+$/.test(k)) return k;
+  return k
+    .replace(/_/g, ' ')
+    .toLowerCase()
+    .replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+export function counterInfo(key: string, n: number): CounterInfo {
+  const name = counterName(key);
+  const plural = n === 1 ? '' : 's';
+  const pt = /^([+-])(\d+)\/([+-])(\d+)$/.exec(name);
+  if (pt) {
+    const [, ps, p, ts, t] = pt;
+    const value = `${ps}${Number(p) * n}/${ts}${Number(t) * n}`;
+    const kind: CounterKind = ps === '-' || ts === '-' ? 'minus' : 'plus';
+    return { kind, value, label: '', full: `${n} ${name} counter${plural} (${value})` };
+  }
+  const low = name.toLowerCase();
+  const kind: CounterKind = low === 'loyalty' ? 'loyalty' : low === 'defense' ? 'defense' : low === 'lore' ? 'lore' : low === 'poison' ? 'poison' : 'other';
+  return { kind, value: String(n), label: name.toUpperCase(), full: `${n} ${low} counter${plural}` };
+}
+
+/** Counters in display order: +1/+1 and -1/-1 first, then loyalty/defense/lore, then the rest by name. */
+export function sortedCounters(counters: Record<string, number>): [string, number][] {
+  const rank = (k: string): number => {
+    const kind = counterInfo(k, 1).kind;
+    return kind === 'plus' || kind === 'minus' ? 0 : kind === 'other' ? 2 : 1;
+  };
+  return Object.entries(counters)
+    .filter(([, n]) => n)
+    .sort(([a], [b]) => rank(a) - rank(b) || a.localeCompare(b));
+}

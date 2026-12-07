@@ -1,7 +1,8 @@
 // Global card preview: a large card near the cursor edge on hover, or pinned (tap-to-inspect) on touch devices.
 import { create } from 'zustand';
 import type { MouseEvent } from 'react';
-import { CardFrame, type CardDisplay } from './CardFrame';
+import { CardFrame, type CardDisplay, type CardFaceText } from './CardFrame';
+import { ManaCost, RichText } from './ManaCost';
 
 /** Bounding box of the hovered element (viewport coordinates). Optional: only set by anchored hovers (deckbuilder). */
 export interface PreviewAnchor {
@@ -163,16 +164,76 @@ export function PreviewHost() {
     return (
       <div className="preview-pinned" onClick={unpin} role="dialog" aria-label={`Card: ${d.name}`}>
         <div className="preview-pinned-card" onClick={(e) => e.stopPropagation()}>
-          {body}
-          <button className="btn btn-primary" onClick={unpin}>
-            Close
-          </button>
+          <div className="inspect-card">
+            <CardFrame d={d} size="lg" />
+            <button className="btn btn-primary" onClick={unpin} autoFocus>
+              Close
+            </button>
+          </div>
+          {!d.hidden && <CardTextPanel d={d} />}
         </div>
       </div>
     );
   return (
     <div className={`preview-host ${left ? 'left' : 'right'}`} style={style} aria-hidden>
       {body}
+    </div>
+  );
+}
+
+function ptLine(f: CardFaceText): string | null {
+  if (f.power != null && f.toughness != null) return `${f.power}/${f.toughness}`;
+  if (f.loyalty != null) return `Loyalty ${f.loyalty}`;
+  if (f.defense != null) return `Defense ${f.defense}`;
+  return null;
+}
+
+function FaceText({ f }: { f: CardFaceText }) {
+  const pt = ptLine(f);
+  return (
+    <section className="inspect-face">
+      <h3 className="inspect-name">
+        <span>{f.name}</span>
+        {f.manaCost ? <ManaCost cost={f.manaCost} size="sm" /> : null}
+      </h3>
+      {f.typeLine && <div className="inspect-type">{f.typeLine}</div>}
+      {f.oracle ? (
+        <div className="inspect-oracle">
+          {f.oracle.split('\n').map((line, i) => (
+            <p key={i}>
+              <RichText text={line} />
+            </p>
+          ))}
+        </div>
+      ) : (
+        <p className="inspect-oracle muted">No rules text.</p>
+      )}
+      {pt && <div className="inspect-pt">{pt}</div>}
+    </section>
+  );
+}
+
+/** The card's rules text in plain type, so it can be read on non-English, full-art or busy printings. */
+export function CardTextPanel({ d }: { d: CardDisplay }) {
+  return (
+    <div className="inspect-text" aria-label={`Rules text of ${d.name}`}>
+      <FaceText f={d} />
+      {d.notes && d.notes.length > 0 && (
+        <section className="inspect-state">
+          <h4>On the table now</h4>
+          <ul>
+            {d.notes.map((n, i) => (
+              <li key={i}>{n}</li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {d.altFaces?.map((f) => (
+        <div key={f.name} className="inspect-alt">
+          <div className="inspect-alt-h">Other face</div>
+          <FaceText f={f} />
+        </div>
+      ))}
     </div>
   );
 }

@@ -420,7 +420,9 @@ export type ManualOp =
   /** Pick a player at random (all players still in the game). */
   | { op: 'randomPlayer' }
   /** Reveal the top card of your library to everyone. */
-  | { op: 'revealTop' };
+  | { op: 'revealTop' }
+  /** Give a permanent a keyword (or take one away with remove), until end of turn or for as long as it stays on the battlefield. */
+  | { op: 'keyword'; card: ObjectId; keyword: string; until: 'eot' | 'permanent'; remove?: boolean };
 
 /** Anything a client can send for a game. */
 export type GameInput =

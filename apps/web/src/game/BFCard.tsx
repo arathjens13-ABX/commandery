@@ -12,24 +12,38 @@ import { useFlash } from './flash';
 import { groupBattlefield, playerName } from './helpers';
 import { groupPermanents } from './stack';
 import { useCardCache } from '../cards/store';
-import { keywordTags, ptShift } from './readability';
+import { counterInfo, counterName, keywordTags, ptShift, sortedCounters } from './readability';
 
 export function CounterBadges({ counters }: { counters: Record<string, number> }) {
-  const entries = Object.entries(counters).filter(([, n]) => n);
+  const entries = sortedCounters(counters).map(([k, n]) => counterInfo(k, n));
+  const big = entries.filter((c) => c.kind === 'loyalty' || c.kind === 'defense');
+  const rest = entries.filter((c) => c.kind !== 'loyalty' && c.kind !== 'defense');
   if (!entries.length) return null;
   return (
-    <div className="bf-counters">
-      {entries.map(([k, n]) => (
-        <span key={k} className="badge counter" title={`${n} ${k} counter${n === 1 ? '' : 's'}`}>
-          {counterText(k, n)}
+    <>
+      {rest.length > 0 && (
+        <div className="bf-counters" aria-label={rest.map((c) => c.full).join(', ')}>
+          {rest.map((c) => (
+            <span key={c.full} className={`ctr ctr-${c.kind}`} title={c.full}>
+              <b>{c.value}</b>
+              {c.label && <small>{c.label}</small>}
+            </span>
+          ))}
+        </div>
+      )}
+      {big.map((c) => (
+        <span key={c.full} className={`ctr-shield ctr-${c.kind}`} title={c.full} aria-label={c.full}>
+          {c.value}
         </span>
       ))}
-    </div>
+    </>
   );
 }
 
+/** Short counter text for compact chips, e.g. "+2/+2", "Charge 3". */
 export function counterText(k: string, n: number): string {
-  return k === '+1/+1' || k === 'P1P1' ? `+${n}/+${n}` : k === '-1/-1' || k === 'M1M1' ? `-${n}/-${n}` : `${k} ${n}`;
+  const c = counterInfo(k, n);
+  return c.label ? `${counterName(k)} ${c.value}` : c.value;
 }
 
 const COLOR_CLASS: Record<string, string> = { W: 'w', U: 'u', B: 'b', R: 'r', G: 'g' };
@@ -142,13 +156,11 @@ export function CardTile({ id, size = 'md', onClickOverride, extraClass, showBad
               {!!o.blocking?.length && <span className="chip-blk">BLK</span>}
               {tag && <span className="chip-tag">{tag}</span>}
               {o.damage > 0 && <span className="chip-dmg">-{o.damage}</span>}
-              {Object.entries(o.counters)
-                .filter(([, n]) => n)
-                .map(([k, n]) => (
-                  <span key={k} className="chip-ctr">
-                    {counterText(k, n)}
-                  </span>
-                ))}
+              {sortedCounters(o.counters).map(([k, n]) => (
+                <span key={k} className={`chip-ctr ctr-${counterInfo(k, n).kind}`} title={counterInfo(k, n).full}>
+                  {counterText(k, n)}
+                </span>
+              ))}
               {o.faceDown && o.name && <span className="chip-ctr">face down</span>}
               {kws.map((k) => (
                 <span key={k.tag} className="chip-kw" title={k.full}>

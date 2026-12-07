@@ -2,6 +2,8 @@
 import { useMemo, useState } from 'react';
 import type { CardView, GameView, ManualOp, ObjectId, PlayerId, ZoneName } from '@commandery/shared';
 import { askNumber, askText, type MenuItem } from '../components/Dialogs';
+import { askKeyword } from './KeywordDialog';
+import { counterName } from './readability';
 import { Modal } from '../components/Modal';
 import { CardFrame, displayFromToken } from '../components/CardFrame';
 import { hoverProps } from '../components/Preview';
@@ -101,8 +103,8 @@ function objectMenuRaw(c: ManualCtx, o: CardView): MenuItem[] {
   for (const [k, n] of Object.entries(o.counters)) {
     if (k === '+1/+1' || k === 'P1P1' || !n) continue;
     items.push(
-      { label: `+1 ${k} counter`, disabled: d, title: t, onClick: () => c.op({ op: 'counter', target: tgt, counter: k, delta: 1 }) },
-      { label: `-1 ${k} counter`, disabled: d, title: t, onClick: () => c.op({ op: 'counter', target: tgt, counter: k, delta: -1 }) },
+      { label: `+1 ${counterName(k).toLowerCase()} counter`, disabled: d, title: t, onClick: () => c.op({ op: 'counter', target: tgt, counter: k, delta: 1 }) },
+      { label: `-1 ${counterName(k).toLowerCase()} counter`, disabled: d, title: t, onClick: () => c.op({ op: 'counter', target: tgt, counter: k, delta: -1 }) },
     );
   }
   items.push({
@@ -116,6 +118,17 @@ function objectMenuRaw(c: ManualCtx, o: CardView): MenuItem[] {
       if (n) c.op({ op: 'counter', target: tgt, counter: name, delta: n });
     },
   });
+  if (o.zone === 'battlefield') {
+    items.push({
+      label: 'Give or remove a keyword...',
+      disabled: d,
+      title: t,
+      onClick: async () => {
+        const r = await askKeyword(o.name ?? 'Permanent', o.keywords);
+        if (r) c.op({ op: 'keyword', card: o.id, keyword: r.keyword, until: r.until, remove: r.remove || undefined });
+      },
+    });
+  }
   items.push({ separator: true });
   items.push({ label: 'Transform', disabled: d, title: t, onClick: () => c.op({ op: 'transform', card: o.id }) });
   if (o.faceDown) items.push({ label: 'Turn face up', disabled: d, title: t, onClick: () => c.op({ op: 'turnFaceUp', card: o.id }) });

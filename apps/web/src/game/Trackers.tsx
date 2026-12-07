@@ -55,36 +55,95 @@ export function useLifeHistory(v: GameView): LifeHistory {
 
 const LINE_COLORS = ['#b8a8ff', '#6ec9c0', '#f0a35e', '#f07a9a', '#9fd36a', '#e8d59a'];
 
+/** Evenly spaced "nice" tick values from lo to hi (inclusive), about `count` of them. */
+export function niceTicks(lo: number, hi: number, count = 5): number[] {
+  const span = Math.max(1, hi - lo);
+  const raw = span / Math.max(1, count - 1);
+  const mag = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 5, 10].map((m) => m * mag).find((x) => x >= raw) ?? 10 * mag;
+  const out: number[] = [];
+  for (let t = Math.ceil(lo / step) * step; t <= hi + 1e-9; t += step) out.push(Math.round(t) || 0);
+  return out;
+}
+
 function LifeChart({ v, h }: { v: GameView; h: LifeHistory }) {
-  const W = 300;
-  const H = 120;
+  const W = 320;
+  const H = 170;
+  const L = 30; // left margin: life ticks + "Life" label
+  const R = 26; // right margin: end-of-line life values
+  const T = 8;
+  const B = 28; // bottom margin: turn ticks + "Turn" label
   const all = v.players.flatMap((p) => h[p.id] ?? []);
   if (all.length < 2) return <p className="muted small">The chart fills in as life totals change.</p>;
   const maxT = Math.max(1, v.turn, ...all.map((x) => x.turn));
   const minT = Math.min(...all.map((x) => x.turn));
   const maxL = Math.max(40, ...all.map((x) => x.life));
   const minL = Math.min(0, ...all.map((x) => x.life));
-  const X = (t: number) => ((t - minT) / Math.max(1, maxT - minT)) * (W - 8) + 4;
-  const Y = (l: number) => H - 4 - ((l - minL) / Math.max(1, maxL - minL)) * (H - 8);
+  const X = (t: number) => L + ((t - minT) / Math.max(1, maxT + 0.9 - minT)) * (W - L - R);
+  const Y = (l: number) => H - B - ((l - minL) / Math.max(1, maxL - minL)) * (H - T - B);
+  const lifeTicks = niceTicks(minL, maxL, 5);
+  const turnTicks = niceTicks(minT, maxT, Math.min(8, maxT - minT + 1)).filter((t) => t >= minT && t <= maxT);
+  // end labels: nudge apart so equal totals don't overprint
+  const ends = v.players
+    .map((p, i) => ({ p, i, y: Y(p.life) }))
+    .filter((e) => (h[e.p.id] ?? []).length)
+    .sort((a, b) => a.y - b.y);
+  for (let k = 1; k < ends.length; k++) if (ends[k]!.y - ends[k - 1]!.y < 10) ends[k]!.y = ends[k - 1]!.y + 10;
   return (
-    <svg className="life-chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Life totals over the game">
-      <line x1={0} x2={W} y1={Y(0)} y2={Y(0)} className="life-chart-zero" />
-      {v.players.map((p, i) => {
-        const pts = h[p.id] ?? [];
-        if (!pts.length) return null;
-        // step line: life holds until the next change; spread changes within a turn across the turn
-        const byTurn = new Map<number, number>();
-        const d = pts
-          .map((pt) => {
-            const k = byTurn.get(pt.turn) ?? 0;
-            byTurn.set(pt.turn, k + 1);
-            return `${X(pt.turn + Math.min(0.9, k * 0.15)).toFixed(1)},${Y(pt.life).toFixed(1)}`;
-          })
-          .join(' L');
-        const lastX = X(maxT + 0.9);
-        return <path key={p.id} d={`M${d} L${lastX.toFixed(1)},${Y(p.life).toFixed(1)}`} fill="none" stroke={LINE_COLORS[i % LINE_COLORS.length]} strokeWidth={p.id === v.you ? 2.4 : 1.5} opacity={p.status === 'playing' ? 1 : 0.4} />;
-      })}
-    </svg>
+    <figure className="life-fig">
+      <svg className="life-chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Life totals by turn for each player">
+        {lifeTicks.map((l) => (
+          <g key={'l' + l}>
+            <line x1={L} x2={W - R} y1={Y(l)} y2={Y(l)} className={l === 0 ? 'life-chart-zero' : 'life-chart-grid'} />
+            <text x={L - 4} y={Y(l) + 3} className="life-chart-tick" textAnchor="end">
+              {l}
+            </text>
+          </g>
+        ))}
+        {turnTicks.map((t) => (
+          <text key={'t' + t} x={X(t + 0.45)} y={H - B + 12} className="life-chart-tick" textAnchor="middle">
+            {t}
+          </text>
+        ))}
+        <line x1={L} x2={W - R} y1={H - B} y2={H - B} className="life-chart-axis" />
+        <line x1={L} x2={L} y1={T} y2={H - B} className="life-chart-axis" />
+        <text x={(L + W - R) / 2} y={H - 3} className="life-chart-label" textAnchor="middle">
+          Turn
+        </text>
+        <text x={9} y={(T + H - B) / 2} className="life-chart-label" textAnchor="middle" transform={`rotate(-90 9 ${(T + H - B) / 2})`}>
+          Life
+        </text>
+        {v.players.map((p, i) => {
+          const pts = h[p.id] ?? [];
+          if (!pts.length) return null;
+          // step line: life holds until the next change; spread changes within a turn across the turn
+          const byTurn = new Map<number, number>();
+          const d = pts
+            .map((pt) => {
+              const k = byTurn.get(pt.turn) ?? 0;
+              byTurn.set(pt.turn, k + 1);
+              return `${X(pt.turn + Math.min(0.9, k * 0.15)).toFixed(1)},${Y(pt.life).toFixed(1)}`;
+            })
+            .join(' L');
+          const lastX = X(maxT + 0.9);
+          return <path key={p.id} d={`M${d} L${lastX.toFixed(1)},${Y(p.life).toFixed(1)}`} fill="none" stroke={LINE_COLORS[i % LINE_COLORS.length]} strokeWidth={p.id === v.you ? 2.4 : 1.5} opacity={p.status === 'playing' ? 1 : 0.4} />;
+        })}
+        {ends.map((e) => (
+          <text key={'e' + e.p.id} x={W - R + 4} y={e.y + 3} className="life-chart-end" fill={LINE_COLORS[e.i % LINE_COLORS.length]}>
+            {e.p.life}
+          </text>
+        ))}
+      </svg>
+      <figcaption className="life-legend">
+        {v.players.map((p, i) => (
+          <span key={p.id} className={cx('life-legend-item', p.status !== 'playing' && 'stats-out')}>
+            <span className="stats-swatch" style={{ background: LINE_COLORS[i % LINE_COLORS.length] }} />
+            {p.name}
+            {p.id === v.you ? ' (you)' : ''}
+          </span>
+        ))}
+      </figcaption>
+    </figure>
   );
 }
 
