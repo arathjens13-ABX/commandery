@@ -1,4 +1,4 @@
-import type { ClockState, DeckList, FormatId, GameInput, GameResult, GameSummary, PlayerId, ServerMsg } from '@commandery/shared';
+import type { ClockState, DeckList, FormatId, GameInput, GameResult, GameSummary, GameVariant, PlayerId, ServerMsg } from '@commandery/shared';
 import type { Config } from './config.js';
 import type { Db, GameRow, StoredSeat } from './db.js';
 import type { EngineAdapter } from './engine/adapter.js';
@@ -38,6 +38,8 @@ export interface RoomParams {
   tableId?: string;
   source: 'table' | 'queue' | 'challenge' | 'sim';
   simulated?: boolean;
+  /** Planechase / Archenemy (`archenemy` is a seat id). */
+  variant?: { kind: GameVariant; archenemy?: string };
 }
 
 export type InputOutcome = { ok: true } | { ok: false; code: 'stale' | 'not_your_turn' | 'illegal' | 'not_found' | 'internal' | 'rate_limited'; message: string };
@@ -51,6 +53,8 @@ export class GameRoom {
   readonly id: string;
   readonly format: FormatId;
   readonly rated: boolean;
+  /** Planechase / Archenemy, if this game plays one. */
+  get variantKind(): GameVariant | undefined { return this.config?.variant?.kind; }
   readonly bracket: GameParamsBracket;
   readonly seats: RoomSeat[];
   readonly tableId?: string;
@@ -118,7 +122,8 @@ export class GameRoom {
       const { commanders, library } = adapter.resolveDeck(s.deck);
       return { id: s.id, name: s.name, commanders, library, bot: !!s.bot };
     });
-    const config: GameConfig = { gameId: id, format: params.format, seed, rated, seats: seatCfgs, randomizeFirst: true, cards: adapter.cards };
+    const variant = params.variant && !rated ? { kind: params.variant.kind, ...(params.variant.kind === 'archenemy' && params.variant.archenemy ? { archenemy: params.variant.archenemy } : {}) } : undefined;
+    const config: GameConfig = { gameId: id, format: params.format, seed, rated, seats: seatCfgs, randomizeFirst: true, cards: adapter.cards, ...(variant ? { variant } : {}) };
     const game = adapter.createGame(config);
     const stored: StoredSeat[] = params.seats.map((s) => ({
       id: s.id, name: s.name, bot: s.bot, userId: s.userId, preconId: s.preconId,
@@ -127,7 +132,7 @@ export class GameRoom {
     db.insertGame({
       id, format: params.format, rated: rated ? 1 : 0, bracket: params.bracket, pod_size: params.seats.length, seed,
       engine: adapter.name, engine_version: adapter.version, card_db_version: store.version, seats: JSON.stringify(stored),
-      config: JSON.stringify({ randomizeFirst: true }), started_at: Date.now(), simulated: params.simulated ? 1 : 0,
+      config: JSON.stringify({ randomizeFirst: true, ...(variant ? { variant } : {}) }), started_at: Date.now(), simulated: params.simulated ? 1 : 0,
     });
     void cfg;
     return new GameRoom(deps, id, params, game, rated, config);
@@ -738,9 +743,9 @@ type GameParamsBracket = RoomParams['bracket'];
 /** Rebuild the engine config of a stored game (for replays). */
 export function replayConfigFor(adapter: EngineAdapter, row: GameRow): GameConfig {
   const seats = JSON.parse(row.seats) as StoredSeat[];
-  const extra = JSON.parse(row.config) as { randomizeFirst?: boolean };
+  const extra = JSON.parse(row.config) as { randomizeFirst?: boolean; variant?: GameConfig['variant'] };
   return {
-    gameId: row.id, format: row.format as FormatId, seed: row.seed, rated: !!row.rated, randomizeFirst: extra.randomizeFirst,
+    gameId: row.id, format: row.format as FormatId, seed: row.seed, rated: !!row.rated, randomizeFirst: extra.randomizeFirst, ...(extra.variant ? { variant: extra.variant } : {}),
     cards: adapter.cards,
     seats: seats.map((s) => {
       const { commanders, library } = adapter.resolveDeck({ name: s.deck.name, format: s.deck.format, commanders: s.deck.commanders, cards: s.deck.cards });

@@ -1,4 +1,5 @@
 // Landing for a table invite link (/join/<table>/<code>): shows the table, the deck you would sit with, and one Join button.
+import { VARIANT_INFO } from './playActions';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { TableSummary } from '@commandery/shared';
@@ -68,6 +69,7 @@ export function InviteJoin({ tableId, code }: { tableId: string; code: string })
                 <span className="tag">{bracketLabel(table.bracket)}</span>
                 <span className={table.rated ? 'tag tag-gold' : 'tag'}>{table.rated ? 'Rated' : 'Casual'}</span>
                 {table.unlisted && <span className="tag tag-lock">Invite only</span>}
+                {table.variant && <span className="tag tag-variant">{VARIANT_INFO[table.variant].name}</span>}
               </div>
               <ul className="ij-players small">
                 {table.players.map((p) => (

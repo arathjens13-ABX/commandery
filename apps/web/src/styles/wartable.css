@@ -722,3 +722,36 @@ button.wt-chip:hover { border-color: var(--wt-brass); color: var(--wt-ink); }
 
 .replay-where { font: 700 13px var(--font); white-space: nowrap; color: var(--gold); }
 .replay-range { width: 180px; }
+
+/* ---- Planechase / Archenemy plaque (game/Variant.tsx) ---- */
+.wt-combat { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.wt-combat .vp { margin-left: auto; }
+.vp { background: var(--wt-panel); border: 1px solid var(--wt-edge); border-left: 3px solid var(--wt-brass); border-radius: 12px; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; max-width: 360px; }
+.vp-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.vp-kicker { font: 700 11px var(--font); letter-spacing: .14em; text-transform: uppercase; color: var(--wt-brass); }
+.vp-who { font-size: 12px; font-weight: 600; }
+.vp-count { margin-left: auto; font-size: 11px; color: var(--wt-muted, var(--text-muted)); }
+.vp-card { all: unset; cursor: zoom-in; display: block; border-radius: 10px; overflow: hidden; box-shadow: 0 6px 18px #0008; }
+.vp-card:focus-visible { outline: 2px solid var(--wt-brass); outline-offset: 2px; }
+.vp-body { display: flex; gap: 10px; align-items: center; }
+.vp-name { font-weight: 700; font-size: 13px; }
+.vp-art { display: block; width: 150px; aspect-ratio: 680 / 488; object-fit: cover; }
+.vp-art-text { box-sizing: border-box; padding: 6px 8px; background: var(--wt-stack); display: flex; flex-direction: column; gap: 3px; overflow: hidden; }
+.vp-art-text strong { font-size: 12px; }
+.vp-art-text .vp-oracle { font-size: 10.5px; }
+.vp-type { font-size: 11px; opacity: .8; }
+.vp-oracle { font-size: 12px; line-height: 1.35; white-space: pre-line; }
+.vp-die-col { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; }
+.vp-die { display: inline-flex; align-items: center; gap: 6px; }
+.vp-die-face { font-size: 16px; line-height: 1; }
+.vp-die-note { opacity: .85; }
+.vp-schemes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; max-height: 200px; overflow: auto; }
+.vp-scheme-card { all: unset; cursor: zoom-in; display: flex; flex-direction: column; gap: 3px; background: var(--wt-stack); border: 1px solid var(--wt-edge2); border-radius: 10px; padding: 6px 10px; }
+.vp-scheme-card .tag { align-self: flex-start; }
+.vp-empty { margin: 0; opacity: .8; }
+.wt-badge-arch { background: #7a1f2b; color: #fff; }
+.wt-badge-plane { background: color-mix(in srgb, var(--wt-brass) 30%, transparent); }
+.tag-variant { background: color-mix(in srgb, var(--accent, #8b6cf0) 25%, transparent); }
+.mode-variant-note, .host-variant-note { margin: 0; }
+.vp-scheme-last { cursor: default; opacity: .9; }
+.vp-last-label { text-transform: uppercase; letter-spacing: .1em; font-size: 10px; opacity: .75; }

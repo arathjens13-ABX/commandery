@@ -208,6 +208,8 @@ export function Mat({ p, me = false }: { p: PlayerView; me?: boolean }) {
       ) : (
         hasPriority && !isActive && <span className="wt-badge wt-badge-prio">Priority</span>
       )}
+      {v.variant?.archenemy === p.id && <span className="wt-badge wt-badge-arch" title="The archenemy sets a scheme in motion each turn. If they lose, everyone else wins together.">Archenemy</span>}
+      {v.variant?.kind === 'planechase' && isActive && <span className="wt-badge wt-badge-plane" title="The active player controls the plane and may roll the planar die.">Planar controller</span>}
       {p.isMonarch && <span className="wt-badge wt-badge-gold" title="The monarch draws a card at the end of their turn. Deal combat damage to them to take it.">Monarch</span>}
       {p.hasInitiative && <span className="wt-badge wt-badge-gold" title="Ventures into the Undercity at upkeep. Deal combat damage to them to take it.">Initiative</span>}
       <GraveyardBadges v={v} pid={p.id} />

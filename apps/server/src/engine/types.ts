@@ -30,6 +30,7 @@ export interface GameConfig {
   rated: boolean;
   seats: SeatConfig[];
   randomizeFirst?: boolean;
+  variant?: { kind: 'planechase' | 'archenemy'; archenemy?: PlayerId; deck?: string[] };
   cards: CardDatabase;
 }
 

@@ -2,7 +2,7 @@
 import type { IncomingMessage } from 'node:http';
 import type { WebSocket } from 'ws';
 import {
-  FORMATS, type ClientMsg, type DeckList, type FormatId, type GameInput, type GameSummary,
+  FORMATS, GAME_VARIANTS, type GameVariant, type ClientMsg, type DeckList, type FormatId, type GameInput, type GameSummary,
   type ServerMsg, type TableSummary, type UserInfo,
 } from '@commandery/shared';
 import type { Config } from './config.js';
@@ -35,6 +35,8 @@ interface Table {
   unlisted?: boolean;
   /** Bots-only practice table: never listed to others, dissolved when its game ends. */
   practice?: boolean;
+  /** Planechase / Archenemy (casual only; the host is the archenemy). */
+  variant?: GameVariant;
 }
 interface Challenge { id: string; from: string; to: string; format: FormatId; deck: DeckList; timer: NodeJS.Timeout }
 
@@ -690,7 +692,7 @@ export class Hub {
     return {
       unlisted: t.unlisted || undefined, invite: member ? t.invite : undefined,
       id: t.id, format: t.format, host: t.seats.find((s) => s.id === t.host)?.name ?? '', title: t.title, maxPlayers: t.maxPlayers,
-      bracket: t.bracket, rated: t.rated, status: t.status, gameId: t.gameId, hasPassword: !!t.passwordHash, practice: t.practice || undefined,
+      bracket: t.bracket, rated: t.rated, status: t.status, gameId: t.gameId, hasPassword: !!t.passwordHash, practice: t.practice || undefined, variant: t.variant,
       players: t.seats.map((s) => ({ id: s.id, name: s.name, ready: s.ready, commanders: this.store.commanderNames(s.deck), bot: s.bot || undefined })),
     };
   }
@@ -718,6 +720,8 @@ export class Hub {
     if (m.bracket !== null && ![1, 2, 3, 4, 5].includes(m.bracket as number)) return this.err(c, m, 'invalid', 'Bracket must be 1-5 or null.');
     if (typeof m.rated !== 'boolean') return this.err(c, m, 'invalid', 'rated must be a boolean.');
     if (m.password !== undefined && (typeof m.password !== 'string' || m.password.length > 64)) return this.err(c, m, 'invalid', 'Invalid password.');
+    if (m.variant !== undefined && !GAME_VARIANTS.includes(m.variant)) return this.err(c, m, 'invalid', 'Unknown variant.');
+    if (m.variant && m.rated) return this.err(c, m, 'invalid', 'Planechase and Archenemy tables are casual (unrated).');
     const deck = this.checkDeck(c, m, m.deck, m.format);
     if (!deck) return;
     const title = typeof m.title === 'string' ? cleanText(m.title).slice(0, 40) : '';
@@ -726,7 +730,7 @@ export class Hub {
     if (this.busyReason(u)) return this.err(c, m, 'illegal', 'You are busy.');
     const t: Table = {
       id: `t${randHex(4)}`, format: m.format, title: title || `${u.name}'s table`, host: u.id, maxPlayers: m.maxPlayers,
-      bracket: m.bracket as Bracket, rated: m.rated, passwordHash, status: 'open', rematch: false, createdAt: Date.now(), invite: randHex(5), unlisted: m.unlisted === true && !m.practice ? true : undefined, practice: m.practice === true && !m.rated && !passwordHash ? true : undefined,
+      bracket: m.bracket as Bracket, rated: m.rated, passwordHash, status: 'open', rematch: false, createdAt: Date.now(), invite: randHex(5), unlisted: m.unlisted === true && !m.practice ? true : undefined, practice: m.practice === true && !m.rated && !passwordHash ? true : undefined, variant: m.variant,
       seats: [{ id: u.id, name: u.name, ready: false, bot: false, deck }],
     };
     this.tables.set(t.id, t);
@@ -868,7 +872,7 @@ export class Hub {
     const seats: RoomSeat[] = t.seats.map((s) => ({ id: s.id, name: s.name, bot: s.bot, userId: s.bot ? undefined : s.id, deck: s.deck, preconId: s.preconId }));
     const rated = t.rated && !seats.some((s) => s.bot);
     try {
-      const room = this.createRoom({ format: t.format, rated, bracket: t.bracket, seats, tableId: t.id, source: 'table' });
+      const room = this.createRoom({ format: t.format, rated, bracket: t.bracket, seats, tableId: t.id, source: 'table', variant: t.variant ? { kind: t.variant, archenemy: t.host } : undefined });
       room.isPrivate = !!t.passwordHash;
       if (room.isPrivate) this.db.setGamePrivate(room.id);
       t.status = 'playing';
@@ -1164,7 +1168,7 @@ export class Hub {
     for (const s of room.seats) if (s.bot) seats.push({ id: `b_${randHex(4)}`, name: s.name, ready: true, bot: true, deck: s.deck, preconId: s.preconId });
     const tbl: Table = {
       id: `t${randHex(4)}`, format: room.format, title: 'Rematch', host: u.id, maxPlayers: room.seats.length, bracket: room.bracket,
-      rated: false, passwordHash: null, seats, status: 'open', rematch: true, createdAt: Date.now(), invite: randHex(5),
+      rated: false, passwordHash: null, seats, status: 'open', rematch: true, createdAt: Date.now(), invite: randHex(5), variant: room.variantKind,
     };
     seats[0]!.ready = false;
     const solo = room.humans().length === 1; // you vs. bots: a practice table, so Rematch just deals again

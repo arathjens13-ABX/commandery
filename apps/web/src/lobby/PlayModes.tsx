@@ -1,12 +1,14 @@
 // Three ways into a game, side by side: practice against bots, queue for a pod, or host a table.
 import { useEffect, useState } from 'react';
-import { FORMATS, type FormatId } from '@commandery/shared';
+import { FORMATS, GAME_VARIANTS, type FormatId, type GameVariant } from '@commandery/shared';
 import { Modal } from '../components/Modal';
 import { cx } from '../lib/util';
 import { conn } from '../net/socket';
 import { useActiveGame, useLobby, useSession, useToasts } from '../net/stores';
 import { useLobbyDeck } from './deckChoice';
-import { playVsBots, queueExplain } from './playActions';
+import { playVsBots, queueExplain, VARIANT_INFO } from './playActions';
+
+const variantLabel = (v: GameVariant | null) => (v ? VARIANT_INFO[v].name : 'Standard');
 
 export const BRACKETS = [1, 2, 3, 4, 5] as const;
 export type Bracket = (typeof BRACKETS)[number] | null;
@@ -51,6 +53,7 @@ function PracticeMode() {
   const { deck, take } = useLobbyDeck();
   const busy = useBusy();
   const [bots, setBots] = useState(3);
+  const [variant, setVariant] = useState<GameVariant | null>(null);
   const [starting, setStarting] = useState(false);
   return (
     <article className="mode mode-practice">
@@ -60,6 +63,8 @@ function PracticeMode() {
       </header>
       <p className="mode-copy">A casual game against practice bots. Starts at once and never touches your rating.</p>
       <Chips label="Opponents" options={[1, 2, 3]} value={bots} onChange={(v: number) => setBots(v)} disabled={starting} />
+      <Chips label="Variant" options={[null, ...GAME_VARIANTS] as const} value={variant} onChange={(v) => setVariant(v as GameVariant | null)} fmt={(v) => variantLabel(v as GameVariant | null)} disabled={starting} />
+      {variant && <p className="mode-variant-note small muted">{VARIANT_INFO[variant].blurb.replace('The host is', 'You are')}</p>}
       <button
         className="btn btn-primary mode-go"
         disabled={!deck || !!busy || starting}
@@ -68,7 +73,7 @@ function PracticeMode() {
           const list = take();
           if (!list) return;
           setStarting(true);
-          await playVsBots(list, bots);
+          await playVsBots(list, bots, variant ? `${VARIANT_INFO[variant].name} practice` : undefined, variant ?? undefined);
           setStarting(false);
         }}
       >
@@ -158,6 +163,7 @@ function HostMode() {
       <ul className="mode-points">
         <li>Public, password or invite-only</li>
         <li>Rated or casual</li>
+        <li>Planechase or Archenemy</li>
       </ul>
       <button className="btn mode-go" disabled={!deck || !!busy} title={busy ?? undefined} onClick={() => setOpen(true)}>
         Set up a table
@@ -177,6 +183,7 @@ export function CreateTableDialog({ onClose }: { onClose(): void }) {
   const [seats, setSeats] = useState(4);
   const [bracket, setBracket] = useState<Bracket>(null);
   const [rated, setRated] = useState(false);
+  const [variant, setVariant] = useState<GameVariant | null>(null);
   const [access, setAccess] = useState<Access>('public');
   const [pw, setPw] = useState('');
   const fmts = Object.values(FORMATS).filter((f) => f.enabled);
@@ -189,7 +196,7 @@ export function CreateTableDialog({ onClose }: { onClose(): void }) {
     const list = take();
     if (!list) return;
     if (access === 'password' && !pw) return useToasts.getState().push('Enter a password, or pick another access option.', 'error');
-    const ok = await call({ t: 'createTable', format: fmt, title: title.trim() || undefined, maxPlayers: seats, bracket, rated, password: access === 'password' ? pw : undefined, unlisted: access === 'invite', deck: list });
+    const ok = await call({ t: 'createTable', format: fmt, title: title.trim() || undefined, maxPlayers: seats, bracket, rated, password: access === 'password' ? pw : undefined, unlisted: access === 'invite', deck: list, ...(variant ? { variant } : {}) });
     if (ok) onClose();
   };
   return (
@@ -238,8 +245,10 @@ export function CreateTableDialog({ onClose }: { onClose(): void }) {
           ))}
           {access === 'password' && <input className="input" type="password" placeholder="Table password" aria-label="Table password" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="off" maxLength={64} />}
         </fieldset>
+        <Chips label="Variant" options={[null, ...GAME_VARIANTS] as const} value={variant} onChange={(v) => { setVariant(v as GameVariant | null); if (v) setRated(false); }} fmt={(v) => variantLabel(v as GameVariant | null)} />
+        {variant && <p className="small muted host-variant-note">{VARIANT_INFO[variant].blurb} Variant games are casual.</p>}
         <label className="row gap check">
-          <input type="checkbox" checked={rated} onChange={(e) => setRated(e.target.checked)} /> Rated game (counts for the ladder; adding a bot makes it casual)
+          <input type="checkbox" checked={rated} disabled={!!variant} onChange={(e) => setRated(e.target.checked)} /> Rated game (counts for the ladder; adding a bot makes it casual)
         </label>
         <div className="host-deck small muted">You sit down with <strong>{deck?.name ?? 'no deck'}</strong>. Change it in the deck bar.</div>
         <div className="row gap end">

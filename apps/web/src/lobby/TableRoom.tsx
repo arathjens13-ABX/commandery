@@ -7,7 +7,7 @@ import { cx } from '../lib/util';
 import { conn } from '../net/socket';
 import { useLobby, useSession, useToasts } from '../net/stores';
 import { useLobbyDeck } from './deckChoice';
-import { fillWithBots } from './playActions';
+import { fillWithBots, VARIANT_INFO } from './playActions';
 import { bracketLabel, call } from './PlayModes';
 import { CommanderPortrait, seatPositions } from './visuals';
 
@@ -134,6 +134,7 @@ export function TableRoom({ table }: { table: TableSummary }) {
             <span className="tag">{bracketLabel(table.bracket)}</span>
             <span className={cx('tag', table.rated && 'tag-gold')}>{table.rated ? 'Rated' : 'Casual'}</span>
             {table.unlisted && <span className="tag tag-lock">Invite only</span>}
+            {table.variant && <span className="tag tag-variant">{VARIANT_INFO[table.variant].name}</span>}
             {table.hasPassword && <span className="tag tag-lock">Password</span>}
           </div>
         </div>

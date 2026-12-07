@@ -24,6 +24,8 @@ export interface TableSummary {
   status: 'open' | 'playing';
   gameId?: string;
   hasPassword: boolean;
+  /** Casual variant played at this table. */
+  variant?: GameVariant;
   /** Bots-only practice table (never listed to other players). */
   practice?: boolean;
   /** Invite-only: kept out of Open Tables; reachable through its invite link. */
@@ -98,7 +100,7 @@ export type ClientMsg = { rid?: number } & (
   | { t: 'chat'; room: string; text: string } // room: "lobby" | "table:<id>" | "game:<id>" (players only) | "spectate:<id>" (spectators + finished players)
   | { t: 'pm'; to: string; text: string }
   | { t: 'validateDeck'; deck: DeckList }
-  | { t: 'createTable'; format: FormatId; title?: string; maxPlayers: number; bracket: 1 | 2 | 3 | 4 | 5 | null; rated: boolean; password?: string; deck: DeckList; practice?: boolean /* bots-only practice table: never listed in Open Tables, dissolved when its game ends */; unlisted?: boolean /* invite-only: not in Open Tables */ }
+  | { t: 'createTable'; format: FormatId; title?: string; maxPlayers: number; bracket: 1 | 2 | 3 | 4 | 5 | null; rated: boolean; password?: string; deck: DeckList; practice?: boolean /* bots-only practice table: never listed in Open Tables, dissolved when its game ends */; unlisted?: boolean /* invite-only: not in Open Tables */; variant?: GameVariant /* casual only: planechase, or archenemy with the host as the archenemy */ }
   | { t: 'joinTable'; tableId: string; deck: DeckList; password?: string; invite?: string /* a valid invite code skips the password */ }
   | { t: 'peekTable'; tableId: string; invite?: string } // details for an invite link (open tables, or any table with its invite code)
   | { t: 'newInvite'; tableId: string } // host: replace the invite code, so old links stop working
@@ -175,3 +177,7 @@ export type ServerMsg = { rid?: number } & (
 );
 
 export const PROTOCOL_VERSION = 1;
+
+/** Casual variants a table can play. */
+export type GameVariant = 'planechase' | 'archenemy';
+export const GAME_VARIANTS: GameVariant[] = ['planechase', 'archenemy'];

@@ -19,6 +19,7 @@ import { evalNum } from './values.js';
 import { svarAbility } from './abilities.js';
 import { conditionOk, ctxForSource } from './values.js';
 import { cleanText } from './sanitize.js';
+import { canRollPlanarDie, planarDieCost, rollPlanarDie } from './variant.js';
 
 // ---------------------------------------------------------------------------------------------------------------
 // Activated abilities
@@ -494,6 +495,7 @@ function staticAlternativeCosts(g: G, player: PlayerId, obj: GameObject): { cost
 export const forcedPlay: { objId: ObjectId | null; free: boolean } = { objId: null, free: false };
 
 export function castOptionsFor(g: G, player: PlayerId, obj: GameObject): CastOption[] {
+  if (obj.variant) return []; // planes and schemes are never cast
   if (forcedPlay.objId === obj.id && g.def(obj) && !obj.isToken) {
     const d0 = g.def(obj)!;
     const fcount = d0.layout === 'modal_dfc' || d0.layout === 'split' || d0.layout === 'adventure' ? d0.faces.length : 1;
@@ -778,6 +780,17 @@ export function legalActions(g: G, player: PlayerId): ActionAux[] {
       });
     }
   }
+  // Planechase: roll the planar die (901.9), costs {N} where N = rolls already made this turn
+  if (canRollPlanarDie(g, player) && g.s.priority === player) {
+    const n = planarDieCost(g);
+    const slots = n ? parseManaCost(`{${n}}`).slots : [];
+    if (!slots.length || canAffordSlots(g, player, slots)) {
+      out.push({
+        kind: 'special', objId: g.s.variant!.plane!, abIdx: -1,
+        action: { id: id(), type: 'special', card: g.s.variant!.plane!, special: 'planarDie', label: 'Roll the planar die', costText: n ? `{${n}}` : 'Free' },
+      });
+    }
+  }
   void p;
   return out;
 }
@@ -804,6 +817,17 @@ function faceUpCosts(g: G, o: GameObject): FaceUpOption[] {
 
 /** Perform a special action (turn face up). Costs are paid first; cancelling restores the pre-action state. */
 export function* performSpecial(g: G, player: PlayerId, act: ActionAux): Gen<boolean> {
+  if (act.abIdx === -1) {
+    if (!canRollPlanarDie(g, player)) return false;
+    const n = planarDieCost(g);
+    if (n) {
+      const snap = structuredClone(g.s);
+      const spent = yield* payManaSlots(g, player, parseManaCost(`{${n}}`).slots, g.obj(act.objId!), true, 'Roll the planar die');
+      if (spent === null) { restoreSnapshot(g, snap); return false; }
+    }
+    yield* rollPlanarDie(g, player);
+    return true;
+  }
   const o = g.obj(act.objId!);
   if (!o || !o.faceDown || o.controller !== player) return false;
   const opt = faceUpCosts(g, o)[act.abIdx ?? 0];
