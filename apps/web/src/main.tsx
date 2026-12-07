@@ -4,8 +4,10 @@ import { BrowserRouter } from 'react-router-dom';
 import { App } from './App';
 import { conn } from './net/socket';
 import './styles/fonts.css';
+import './styles/themes.css';
 import './styles/global.css';
-import './styles/starfall.css';
+import './styles/skin.css';
+import './lib/settings';
 import './styles/table.css';
 import './styles/wartable.css';
 

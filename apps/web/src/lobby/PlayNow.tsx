@@ -9,6 +9,7 @@ import { useActiveGame, useLobby, useSession } from '../net/stores';
 import { PreconPicker } from './PreconPicker';
 import { joinQueue, playVsBots, rememberLobbyDeck } from './playActions';
 import { defaultPrecon, findSavedPrecon } from './quickPlay';
+import { AppThemeSelect } from '../components/AppThemePicker';
 
 const PLAY_KEY = 'commandery.playNowPrecon';
 
@@ -80,7 +81,10 @@ export function PlayNow() {
       </div>
       {blocked && <div className="muted small" role="status">{blocked}</div>}
       <div className="small muted hero-links">
-        New here? <Link to="/formats">Formats and rules</Link> · <Link to="/decks">Build or import your own deck</Link> · <Link to="/settings">Settings</Link>
+        <span>
+          New here? <Link to="/formats">Formats and rules</Link> · <Link to="/decks">Build or import your own deck</Link> · <Link to="/settings">Settings</Link>
+        </span>
+        <AppThemeSelect />
       </div>
     </section>
   );
