@@ -4,8 +4,8 @@ import { registerReplacement, type ReplacementCtx } from '../registry.js';
 import type { GameEvent } from '../state.js';
 import { svarAbility } from '../abilities.js';
 import { filterCtxFor, matchesFilter } from '../filters.js';
-import { counterKey, evalNum, ctxForSource } from '../values.js';
-import { ctxFor, runChain, offerUnlessCost, resolveDefinedPlayers } from '../resolve.js';
+import { counterKey, evalNum, ctxForSource, conditionOk } from '../values.js';
+import { ctxFor, runChain, offerUnlessCost, resolveDefinedPlayers, hasConditionParams } from '../resolve.js';
 import type { MoveOpts } from '../ops.js';
 
 function fc(rc: ReplacementCtx, ev: GameEvent) {
@@ -49,7 +49,10 @@ registerReplacement('Moved', {
       if (!(resp.kind === 'options' && resp.ids[0] === 'yes')) return { ev: out };
     }
     if (sub.api === 'Tap') {
-      // "enters tapped unless you pay / reveal ..." (shock lands, pain-free fast lands, reveal lands)
+      // "enters tapped unless you control two or more basic lands" (check lands, fast lands, ...): the Tap only happens if its
+      // Condition holds, judged before the land is on the battlefield
+      const cctx = ctxFor(g, { controller: eo?.controller ?? rc.controller, source: eo ?? rc.source, svars: rc.svars });
+      if (hasConditionParams(sub.params) && !conditionOk(cctx, sub.params, 'Condition')) return { ev: out };
       if (sub.params.UnlessCost) {
         const ctx = ctxFor(g, { controller: eo?.controller ?? rc.controller, source: eo ?? rc.source, svars: rc.svars });
         const payers = resolveDefinedPlayers(ctx, sub.params.UnlessPayer ?? 'You');

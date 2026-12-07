@@ -127,7 +127,7 @@ for (const [name, fn] of Object.entries(SHARES)) {
       const o = obj(c);
       if (!o) return false;
       let objs = definedSet(fc, key).objs;
-      if (w === 'TriggeredAttacker') objs = (fc.event?.attackers ?? []).map((id) => fc.g.s.objects[id] ?? fc.g.s.lki[id]?.obj).filter((x): x is GameObject => !!x);
+      if (w === 'TriggeredAttacker') objs = (fc.event?.type === 'Attacks' && fc.event.card ? [fc.event.card] : fc.event?.attackers ?? []).map((id) => fc.g.s.objects[id] ?? fc.g.s.lki[id]?.obj).filter((x): x is GameObject => !!x);
       return objs.some((b) => fn(fc, o, b));
     });
   }

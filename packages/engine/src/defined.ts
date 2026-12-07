@@ -49,6 +49,11 @@ export function resolveDefined(ctx: Ctx, def: string | undefined, ownTargets?: T
         if (o) out.objects.push(o);
         break;
       }
+      case 'ExiledWith': case 'ExiledWithSource': {
+        // cards exiled "with" this permanent (Hideaway, linked exile abilities)
+        for (const id of ctx.source?.linked ?? []) { const o = g.obj(id); if (o && o.zone === 'exile') out.objects.push(o); }
+        break;
+      }
       case 'You': out.players.push(ctx.controller); break;
       case 'Opponent': case 'Opponents': out.players.push(...g.opponents(ctx.controller)); break;
       case 'Player': case 'Players': out.players.push(...g.alivePlayers().map((p) => p.id)); break;
@@ -111,8 +116,14 @@ export function resolveDefined(ctx: Ctx, def: string | undefined, ownTargets?: T
         }
         break;
       }
-      case 'TriggeredAttacker': case 'TriggeredAttackers': case 'TriggeredAttackerLKICopy': for (const a of ev?.attackers ?? []) { const o = objOrLki(ctx, a); if (o) out.objects.push(o); } break;
+      case 'TriggeredAttacker': case 'TriggeredAttackers': case 'TriggeredAttackerLKICopy': for (const a of (ev?.type === 'Attacks' && ev.card && d !== 'TriggeredAttackers' ? [ev.card] : ev?.attackers ?? [])) { const o = objOrLki(ctx, a); if (o) out.objects.push(o); } break;
       case 'TriggeredBlocker': case 'TriggeredBlockers': case 'TriggeredBlockerLKICopy': for (const a of ev?.blockers ?? []) { const o = objOrLki(ctx, a); if (o) out.objects.push(o); } break;
+      case 'TriggeredAttackerController': {
+        const a = ev?.type === 'Attacks' && ev.card ? ev.card : ev?.attackers?.[0];
+        const o = a ? objOrLki(ctx, a) : undefined;
+        if (o) out.players.push(o.controller); else if (ev?.player) out.players.push(ev.player);
+        break;
+      }
       case 'TriggeredAttackingPlayer': {
         // the attacking player of an Attacks / AttackersDeclared event
         if (ev?.player) out.players.push(ev.player);

@@ -101,3 +101,15 @@ registerKeyword('Job select', {
     }];
   },
 });
+
+// Hideaway N: when this enters, look at the top N cards, exile one face down (linked to this permanent), the rest go to the
+// bottom in a random order. "Defined$ ExiledWith" on its other abilities finds that card.
+registerKeyword('Hideaway', {
+  triggers(_g, _o, arg) {
+    const n = parseInt(arg, 10) || 4;
+    return [{
+      trigger: t('Mode$ ChangesZone | Destination$ Battlefield | ValidCard$ Card.Self | TriggerZones$ Battlefield | Execute$ KWHideaway | TriggerDescription$ Hideaway ' + n),
+      svars: { KWHideaway: `DB$ Dig | DigNum$ ${n} | ChangeNum$ 1 | DestinationZone$ Exile | ExileFaceDown$ True | LinkToSource$ True | RestRandomOrder$ True | SelectPrompt$ Choose a card to exile face down` },
+    }];
+  },
+});

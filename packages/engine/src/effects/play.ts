@@ -8,7 +8,8 @@ import type { ScriptAbility } from '@commandery/shared';
 import type { GameObject } from '../state.js';
 import { resolveDefined } from '../defined.js';
 import { filterCtxOf, matchesFilter } from '../filters.js';
-import { castSpell, castOptionsFor, forcedPlay } from '../cast.js';
+import { castSpell, castOptionsFor, forcedPlay, playLand } from '../cast.js';
+import { staticAmount } from '../statics.js';
 import { EngineUnsupported } from '../resolve.js';
 import { chars } from '../characteristics.js';
 import { evalNum } from '../values.js';
@@ -40,7 +41,10 @@ registerEffect('Play', {
       fc.controller = who;
       cands = zones.flatMap((z) => g.inZone(z as 'hand')).filter((o) => matchesFilter(fc, p.Valid ?? 'Card.YouOwn', o));
     }
-    cands = cands.filter((o) => o.zone !== 'battlefield' && o.zone !== 'stack' && !chars(g, o).types.includes('land') && saOk(ctx, p.ValidSA, o));
+    const isLand = (o: GameObject) => (g.def(o)?.faces[0]?.types.cardTypes.map((x) => x.toLowerCase()) ?? chars(g, o).types).includes('land');
+    // "play" (not "cast") may put a land onto the battlefield, if it's your turn and you have a land drop left (305.1)
+    const landOk = ab.api === 'Play' && !p.ValidSA && g.s.activePlayer === who && landDropLeft(g, who);
+    cands = cands.filter((o) => o.zone !== 'battlefield' && o.zone !== 'stack' && (!isLand(o) || landOk) && saOk(ctx, p.ValidSA, o));
     if (!cands.length) return;
     const amount = p.Amount === 'All' ? cands.length : p.Amount !== undefined ? Math.max(0, evalNum(ctx, p.Amount)) : 1;
     const optional = p.Optional === 'True';
@@ -57,6 +61,15 @@ registerEffect('Play', {
       }
       if (!pick) break;
       cands = cands.filter((o) => o.id !== pick!.id);
+      if (isLand(pick)) {
+        if (!landDropLeft(g, who)) continue;
+        if (pick.faceDown) pick.faceDown = false;
+        yield* playLand(g, who, pick.id, 0);
+        played++;
+        continue;
+      }
+      // a face-down exiled card (Hideaway) is turned face up as it's cast
+      if (pick.faceDown && pick.zone === 'exile') pick.faceDown = false;
       const ok = yield* castNow(ctx, ab, who, pick, free);
       if (ok) played++;
     }
@@ -89,4 +102,9 @@ function* castNow(ctx: Ctx, ab: ScriptAbility, who: PlayerId, card: GameObject, 
   if (ab.params.RememberPlayed === 'True' && item) ctx.remembered.push(item.id);
   if (ab.params.ForgetPlayed === 'True') { const i = ctx.remembered.indexOf(card.id); if (i >= 0) ctx.remembered.splice(i, 1); }
   return true;
+}
+
+function landDropLeft(g: Ctx['g'], who: PlayerId): boolean {
+  const p = g.player(who);
+  return p.landsPlayed < 1 + p.landsPlayableExtra + staticAmount(g, 'AdditionalLandDrop', who);
 }
