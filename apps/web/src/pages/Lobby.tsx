@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { FORMATS, type DeckList, type FormatId, type TableSummary } from '@commandery/shared';
 import { ChatPanel } from '../game/Panels';
 import { askText } from '../components/Dialogs';
@@ -9,6 +9,8 @@ import { useDecks } from '../decks/deckStore';
 import { usePrecons } from '../lib/data';
 import { getItem, setItem } from '../lib/storage';
 import { PlayNow } from '../lobby/PlayNow';
+import { defaultPrecon, findSavedPrecon } from '../lobby/quickPlay';
+import { preconToDeck } from '../decks/ImportExport';
 import { fillWithBots, LOBBY_DECK_KEY, playVsBots, queueExplain } from '../lobby/playActions';
 import { cx } from '../lib/util';
 import { conn, type OutMsg } from '../net/socket';
@@ -450,6 +452,7 @@ function TableRoom({ table, pick }: { table: TableSummary; pick: ReturnType<type
           );
         })}
       </div>
+      <InviteRow table={table} />
       <div className="col gap" style={{ marginTop: 8 }}>
         <div className="row gap">
           <div className="grow">
@@ -617,7 +620,126 @@ function ChatTabs({ pmTarget, setPmTarget }: { pmTarget: string | null; setPmTar
   );
 }
 
+/** Build the shareable link for a table. */
+export function inviteUrl(origin: string, tableId: string, invite: string): string {
+  return `${origin}/join/${encodeURIComponent(tableId)}?k=${encodeURIComponent(invite)}`;
+}
+
+function InviteRow({ table }: { table: TableSummary }) {
+  if (!table.invite) return null;
+  const url = inviteUrl(location.origin, table.id, table.invite);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(url);
+      useToasts.getState().push('Invite link copied. Anyone with it can join this table, even with a password.', 'good');
+    } catch {
+      useToasts.getState().push('Could not copy; select the link and copy it yourself.', 'error');
+    }
+  };
+  return (
+    <div className="invite-row">
+      <span className="muted small">Invite friends</span>
+      <input className="input input-sm grow" readOnly value={url} onFocus={(e) => e.target.select()} aria-label="Invite link" />
+      <button className="btn btn-sm btn-primary" onClick={copy}>
+        Copy link
+      </button>
+    </div>
+  );
+}
+
+/** /join/:tableId?k=code: show the invited table and join it with the chosen deck. */
+function InvitePanel({ tableId, code, pick }: { tableId: string; code: string | null; pick: ReturnType<typeof useDeckPick> }) {
+  const connState = useSession((s) => s.conn);
+  const myTable = useLobby((s) => s.myTable);
+  const nav = useNavigate();
+  const [info, setInfo] = useState<TableSummary | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const precons = usePrecons();
+  /** No saved decks: save the default ready-made deck and select it. */
+  const pickReadyMade = () => {
+    const all = precons.data ?? [];
+    const pc = defaultPrecon(all, null);
+    if (!pc) return;
+    const store = useDecks.getState();
+    const id = findSavedPrecon(store.decks, pc)?.id ?? store.createFrom({ ...preconToDeck(pc), check: { ok: true, errors: 0, at: Date.now() } });
+    pick.pick(id);
+  };
+  useEffect(() => {
+    if (connState !== 'open') return;
+    conn
+      .request({ t: 'getTable', tableId })
+      .then((m) => m.t === 'tableInfo' && setInfo(m.table))
+      .catch((e: Error) => setErr(e.message));
+  }, [tableId, connState]);
+  if (myTable?.id === tableId) return null; // joined: the table room shows below
+  const done = () => nav('/', { replace: true });
+  return (
+    <div className="panel invite-panel" role="region" aria-label="Table invite">
+      <div className="panel-title row gap">
+        <span className="grow">You're invited to a table</span>
+        <button className="btn btn-sm" onClick={done}>
+          Dismiss
+        </button>
+      </div>
+      {err && <div className="error-box">{err}</div>}
+      {!err && !info && <p className="muted">Looking up the table...</p>}
+      {info && (
+        <>
+          <p>
+            <strong>{info.title}</strong> hosted by {info.host}: {FORMATS[info.format]?.name ?? info.format}, {info.players.length}/{info.maxPlayers} players
+            {info.bracket ? `, bracket ${info.bracket}` : ''}
+            {info.rated ? ', rated' : ', casual'}
+          </p>
+          <p className="muted small">At the table: {info.players.map((p) => p.name + (p.commanders.length ? ` (${p.commanders.join(' + ')})` : '')).join(', ')}</p>
+          {info.status !== 'open' ? (
+            <p className="muted">
+              This table is already playing.{' '}
+              {info.gameId && (
+                <Link to={`/game/${info.gameId}`} className="btn btn-sm">
+                  Watch
+                </Link>
+              )}
+            </p>
+          ) : info.players.length >= info.maxPlayers ? (
+            <p className="muted">This table is full.</p>
+          ) : (
+            <div className="row gap">
+              <div className="grow">
+                {pick.decks.length ? (
+                  <DeckSelect pick={pick} />
+                ) : (
+                  <button className="btn" onClick={pickReadyMade} disabled={!precons.data?.length}>
+                    No deck yet? Use a ready-made deck
+                  </button>
+                )}
+              </div>
+              <button
+                className="btn btn-primary"
+                disabled={!pick.list}
+                onClick={async () => {
+                  if (!pick.list) return;
+                  let password: string | undefined;
+                  if (info.hasPassword && !code) {
+                    const p = await askText('Table password');
+                    if (p == null) return;
+                    password = p;
+                  }
+                  if (await call({ t: 'joinTable', tableId, deck: pick.list, password, invite: code ?? undefined })) nav('/', { replace: true });
+                }}
+              >
+                Join table
+              </button>
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
 export function LobbyPage() {
+  const { tableId: inviteTable } = useParams();
+  const [search] = useSearchParams();
   const pick = useDeckPick();
   const table = useLobby((s) => s.myTable);
   const [pmTarget, setPmTarget] = useState<string | null>(null);
@@ -646,7 +768,10 @@ export function LobbyPage() {
           <QueuePanel pick={pick} />
           <Challenges pick={pick} />
         </div>
-        <div className="col gap">{showTable && table ? <TableRoom table={table} pick={pick} /> : <TablesList pick={pick} />}</div>
+        <div className="col gap">
+          {inviteTable && <InvitePanel tableId={inviteTable} code={search.get('k')} pick={pick} />}
+          {showTable && table ? <TableRoom table={table} pick={pick} /> : <TablesList pick={pick} />}
+        </div>
         <div className="col gap">
           <UsersPanel pick={pick} onPm={setPmTarget} />
           <ChatTabs pmTarget={pmTarget} setPmTarget={setPmTarget} />

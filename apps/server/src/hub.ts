@@ -29,6 +29,8 @@ interface Table {
   id: string; format: FormatId; title: string; host: string; maxPlayers: number; bracket: Bracket; rated: boolean;
   passwordHash: string | null; seats: TableSeat[]; status: 'open' | 'playing'; gameId?: string; lastGameId?: string;
   rematch: boolean; createdAt: number;
+  /** Secret for invite links (sent only to seated players). */
+  invite: string;
   /** Bots-only practice table: never listed to others, dissolved when its game ends. */
   practice?: boolean;
 }
@@ -272,6 +274,11 @@ export class Hub {
       }
       case 'createTable': return this.onCreateTable(c, u, m);
       case 'joinTable': return this.onJoinTable(c, u, m);
+      case 'getTable': {
+        const t = typeof m.tableId === 'string' && idRe.test(m.tableId) ? this.tables.get(m.tableId) : undefined;
+        if (!t || t.practice) return this.err(c, m, 'not_found', 'That table is gone. Ask for a new invite link.');
+        return this.reply(c, m, { t: 'tableInfo', table: this.tableSummary(t, t.seats.some((s) => s.id === u.id)) });
+      }
       case 'setDeck': return this.onSetDeck(c, u, m);
       case 'ready': return this.onReady(c, u, m);
       case 'leaveTable': return this.onLeaveTable(c, u, m);
@@ -432,7 +439,7 @@ export class Hub {
     });
     // Resume state.
     const t = u.tableId ? this.tables.get(u.tableId) : undefined;
-    if (t) c.send({ t: 'table', table: this.tableSummary(t) });
+    if (t) c.send({ t: 'table', table: this.tableSummary(t, true) });
     if (u.queue) c.send(this.queueStatusMsg(u.queue));
     for (const g of activeGames) this.rooms.get(g.gameId)?.sendView(u.id);
     c.send(this.lobbyMsg());
@@ -680,8 +687,9 @@ export class Hub {
   }
 
   // =========================================================== tables ======
-  tableSummary(t: Table): TableSummary {
+  tableSummary(t: Table, member = false): TableSummary {
     return {
+      ...(member ? { invite: t.invite } : {}),
       id: t.id, format: t.format, host: t.seats.find((s) => s.id === t.host)?.name ?? '', title: t.title, maxPlayers: t.maxPlayers,
       bracket: t.bracket, rated: t.rated, status: t.status, gameId: t.gameId, hasPassword: !!t.passwordHash, practice: t.practice || undefined,
       players: t.seats.map((s) => ({ id: s.id, name: s.name, ready: s.ready, commanders: this.store.commanderNames(s.deck) })),
@@ -689,7 +697,7 @@ export class Hub {
   }
 
   private pushTable(t: Table, reply?: { c: Client; m: ClientMsg }): void {
-    const msg: ServerMsg = { t: 'table', table: this.tableSummary(t) };
+    const msg: ServerMsg = { t: 'table', table: this.tableSummary(t, true) };
     for (const s of t.seats) if (!s.bot) this.sendUser(s.id, msg, reply);
     this.lobbyDirty();
   }
@@ -719,7 +727,7 @@ export class Hub {
     if (this.busyReason(u)) return this.err(c, m, 'illegal', 'You are busy.');
     const t: Table = {
       id: `t${randHex(4)}`, format: m.format, title: title || `${u.name}'s table`, host: u.id, maxPlayers: m.maxPlayers,
-      bracket: m.bracket as Bracket, rated: m.rated, passwordHash, status: 'open', rematch: false, createdAt: Date.now(), practice: m.practice === true && !m.rated && !passwordHash ? true : undefined,
+      bracket: m.bracket as Bracket, rated: m.rated, passwordHash, status: 'open', rematch: false, createdAt: Date.now(), invite: randHex(8), practice: m.practice === true && !m.rated && !passwordHash ? true : undefined,
       seats: [{ id: u.id, name: u.name, ready: false, bot: false, deck }],
     };
     this.tables.set(t.id, t);
@@ -736,7 +744,8 @@ export class Hub {
     if (t.practice) return this.err(c, m, 'illegal', 'That is a private practice table.');
     if (t.status !== 'open') return this.err(c, m, 'illegal', 'That table is already playing.');
     if (t.seats.length >= t.maxPlayers) return this.err(c, m, 'illegal', 'That table is full.');
-    if (t.passwordHash) {
+    const invited = typeof m.invite === 'string' && m.invite.length <= 32 && m.invite === t.invite;
+    if (t.passwordHash && !invited) {
       if (!this.authBudget.hit(c.ip)) return this.err(c, m, 'rate_limited', 'Too many attempts from your address; try again in a minute.', this.authBudget.retryAfterMs(c.ip));
       if (typeof m.password !== 'string' || m.password.length > 64 || !(await verifyPassword(m.password, t.passwordHash))) return this.err(c, m, 'auth', 'Wrong table password.');
     }
@@ -1138,7 +1147,7 @@ export class Hub {
     for (const s of room.seats) if (s.bot) seats.push({ id: `b_${randHex(4)}`, name: s.name, ready: true, bot: true, deck: s.deck, preconId: s.preconId });
     const tbl: Table = {
       id: `t${randHex(4)}`, format: room.format, title: 'Rematch', host: u.id, maxPlayers: room.seats.length, bracket: room.bracket,
-      rated: false, passwordHash: null, seats, status: 'open', rematch: true, createdAt: Date.now(),
+      rated: false, passwordHash: null, seats, status: 'open', rematch: true, createdAt: Date.now(), invite: randHex(8),
     };
     seats[0]!.ready = false;
     const solo = room.humans().length === 1; // you vs. bots: a practice table, so Rematch just deals again

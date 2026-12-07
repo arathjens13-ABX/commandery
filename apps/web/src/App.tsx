@@ -204,6 +204,7 @@ export function App() {
       <main className="main" id="main" tabIndex={-1}>
         <Routes>
           <Route path="/" element={<LobbyPage />} />
+          <Route path="/join/:tableId" element={<LobbyPage />} />
           <Route path="/decks" element={<DecksPage />} />
           <Route path="/decks/import" element={<DecksPage shareImport />} />
           <Route path="/game/:id" element={<GamePage />} />

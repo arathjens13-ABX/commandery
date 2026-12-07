@@ -6,6 +6,9 @@ The shared progress doc mirrors this file: https://claude.ai/artifact/WZYRAqupeA
 ## [Unreleased]
 _Next: owner go-live on a host (see docs/DEPLOY.md), then the next improvement loop._
 
+### Features, round 16: invite links
+- **Invite link** on your table (Copy link): `/join/<table>?k=<code>`. Whoever opens it sees the table (title, host, format, who's seated) and can join with one of their decks, or with a ready-made deck if they have none, without typing the table password. The code is only sent to players seated at the table, never in the public table list. Server: `getTable` / `tableInfo`, `joinTable.invite`.
+
 ### Features, round 15: undo requests, a better replay viewer
 - **Undo** (casual games): the new Undo button next to Concede asks the table to take back your last action (a choice, a pass or a table tool). Everyone else still in the game gets Allow / Deny on a banner (30 seconds to answer; bots always allow); when all allow, the game rewinds to just before that action and everything after it is dropped. You can withdraw your request. Not available in rated games. Server: client message `undo`, server message `undo`; the room rebuilds the engine game from the shortened input log and keeps view versions counting up.
 - **Replay viewer**: shows the turn, whose turn and the step; previous / next turn buttons and a "jump to turn" list; playback speed (0.5× to 4×); keys Left / Right (step), Shift+Left / Right (turn), Space (play / pause). The game-over window links to "Watch the replay", and games that ended because no human was left (for example after conceding to bots) can now be replayed.
