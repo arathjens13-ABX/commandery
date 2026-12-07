@@ -13,7 +13,7 @@ registerTrigger('LifeGained', {
 });
 registerTrigger('LifeLost', { handledParams: ['ValidPlayer', 'ValidSource'], events: ['LifeLost'], matches(tc, ev) { return validPlayer(tc, ev, 'ValidPlayer', ev.player); } });
 registerTrigger('CounterAdded', {
-  handledParams: ['ValidCard', 'CounterType', 'ValidPlayer', 'ChapterNum', 'LastChapter'],
+  handledParams: ['ValidCard', 'CounterType', 'ValidPlayer', 'ChapterNum', 'LastChapter', 'CounterAmount'],
   events: ['CounterAdded'],
   matches(tc, ev) {
     const t = tc.trig.params.CounterType;
@@ -27,6 +27,15 @@ registerTrigger('CounterAdded', {
       if (!(before < n && after >= n)) return false;
     }
     if (tc.trig.params.ValidPlayer) { if (!validPlayer(tc, ev, 'ValidPlayer', ev.player)) return false; }
+    // "when the fourth time counter is put on it" (CounterAmount$ EQ4): the count reached exactly that number with this event
+    const ca = tc.trig.params.CounterAmount ? /^EQ(\d+)$/.exec(tc.trig.params.CounterAmount) : null;
+    if (tc.trig.params.CounterAmount) {
+      if (!ca) return false;
+      const n = +ca[1];
+      const before = (ev.extra?.old as number | undefined) ?? 0;
+      const after = (ev.extra?.new as number | undefined) ?? before + (ev.amount ?? 0);
+      if (!(before < n && after >= n)) return false;
+    }
     return validCard(tc, ev);
   },
 });

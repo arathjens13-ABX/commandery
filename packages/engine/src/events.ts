@@ -55,10 +55,19 @@ export function emit(g: G, ev: GameEvent): void {
       if (trig.api === 'Always') { const k = alwaysKey(s.turn, obj.id, trig); s.abilityUses[k] = (s.abilityUses[k] ?? 0) + 1; }
       const exec = svarAbility(ch.svars, trig.params.Execute);
       if (!exec) continue;
-      if (trig.params.ActivationLimit) {
+      // "the first time each turn" (FirstTime$, valiant): only the first matching event this turn triggers it
+      if (trig.params.FirstTime === 'True' || trig.params.Valiant === 'True') {
+        const key = `first:${obj.id}:${ti}@${s.turn}`;
+        const seen = s.abilityUses[key] ?? 0;
+        s.abilityUses[key] = seen + 1;
+        if (seen > 0) continue;
+      }
+      // "This ability triggers only once each turn" (ActivationLimit$ / ResolvedLimit$)
+      const lim = trig.params.ActivationLimit ?? trig.params.ResolvedLimit;
+      if (lim) {
         const key = `trig:${obj.id}:${ti}@${s.turn}`;
         const n = s.abilityUses[key] ?? 0;
-        if (n >= parseInt(trig.params.ActivationLimit, 10)) continue;
+        if (n >= parseInt(lim, 10)) continue;
         s.abilityUses[key] = n + 1;
       }
       queueTrigger(g, obj, lki, controller, trig, exec, ch.svars, ev);
@@ -111,6 +120,23 @@ function commonTriggerChecks(g: G, tc: TrigCtx, _ev: GameEvent): boolean {
   if (p.OpponentTurn === 'True' && g.s.activePlayer === ctrl) return false;
   const ctx = ctxForSource(g, tc.source, tc.svars);
   ctx.controller = ctrl;
+  // intervening "if" words on the trigger line itself (603.4): these were ignored, so the trigger fired even when false
+  if (p.Revolt === 'True' && !g.s.turnInfo.entered.some((e) => e.from === 'battlefield' && e.controller === ctrl)) return false;
+  if (p.Delirium === 'True' && !conditionOk(ctx, { Condition: 'Delirium' })) return false;
+  if (p.LifeAmount) {
+    const who = p.LifeTotal ?? 'You';
+    if (who !== 'You') return true; // other players' life totals: not evaluated (support reports it)
+    if (!/^(EQ|GE|LE|GT|LT|NE)/.test(p.LifeAmount) || !conditionOk(ctx, { CheckSVar: 'Count$YourLifeTotal', SVarCompare: p.LifeAmount })) return false;
+  }
+  try {
+    if (p.IsPresent2 && !conditionOk(ctx, { IsPresent: p.IsPresent2, PresentCompare: p.PresentCompare2 ?? 'GE1', PresentZone: p.PresentZone2 ?? 'Battlefield', ...(p.PresentPlayer2 ? { PresentPlayer: p.PresentPlayer2 } : {}) })) return false;
+    // "PresentDefined$ Self": the IsPresent filter applies to this object only ("if it's untapped", "if it has no counters")
+    if (p.PresentDefined === 'Self' && p.IsPresent) {
+      const rest = { ...p }; delete rest.IsPresent; delete rest.PresentCompare; delete rest.PresentZone; delete rest.PresentDefined;
+      if (!conditionOk(ctx, { ConditionPresent: p.IsPresent, ConditionCompare: p.PresentCompare ?? 'GE1', ConditionDefined: 'Self' }, 'Condition')) return false;
+      return conditionOk(ctx, rest);
+    }
+  } catch (e) { if (!(e instanceof UnsupportedValue)) throw e; }
   try { return conditionOk(ctx, p); } catch (e) {
     // CR 603.4 condition we cannot evaluate: fire the trigger anyway; its resolution falls back to manualResolve if needed.
     if (e instanceof UnsupportedValue) return true;
