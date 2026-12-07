@@ -127,7 +127,7 @@ function* runOneInner(ctx: Ctx, ab: ScriptAbility): Gen<void> {
 
 export class EngineUnsupported extends Error {}
 
-function hasConditionParams(p: Record<string, string>): boolean {
+export function hasConditionParams(p: Record<string, string>): boolean {
   for (const k in p) if (k.startsWith('Condition') && k !== 'ConditionDescription') return true;
   return false;
 }
