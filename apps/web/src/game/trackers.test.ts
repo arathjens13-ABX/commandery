@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { GameView, PlayerView } from '@commandery/shared';
-import { graveyardInfo, nextLifeHistory, stormCount, turnLine } from './Trackers';
+import { graveyardInfo, nextLifeHistory, niceTicks, stormCount, turnLine } from './Trackers';
 
 const pl = (id: string, life: number, t?: PlayerView['turnStats'], lands = 0) => ({ id, name: id, life, status: 'playing', landsPlayedThisTurn: lands, turnStats: t }) as unknown as PlayerView;
 
@@ -62,5 +62,13 @@ describe('game summary', () => {
     ];
     const h = { a: [{ turn: 1, life: 40 }, { turn: 2, life: 37 }, { turn: 2, life: 33 }, { turn: 3, life: 30 }] };
     expect(gameSummary(v, log, h)).toEqual([{ pid: 'a', spells: 2, lands: 1, attacks: 1, worstTurn: 7 }]);
+  });
+});
+
+describe('niceTicks', () => {
+  it('picks round steps for life and turn axes', () => {
+    expect(niceTicks(0, 40, 5)).toEqual([0, 10, 20, 30, 40]);
+    expect(niceTicks(1, 7, 7)).toEqual([1, 2, 3, 4, 5, 6, 7]);
+    expect(niceTicks(-5, 40, 5)).toEqual([0, 20, 40]);
   });
 });

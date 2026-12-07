@@ -4,6 +4,9 @@ import type { CardView, ClientCard, ClientToken, SupportLevel } from '@commander
 import { useImageSet, type ImageRef } from '../cards/images';
 import { useSettings } from '../lib/settings';
 import { ManaCost, RichText } from './ManaCost';
+import { counterInfo, sortedCounters } from '../game/readability';
+
+const capFirst = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 import { cx } from '../lib/util';
 
 export interface CardDisplay {
@@ -23,6 +26,27 @@ export interface CardDisplay {
   hidden?: boolean;
   support?: SupportLevel;
   notes?: string[];
+  /** The card's other faces (back of a double-faced card, adventure, split half), for the Inspect panel. */
+  altFaces?: CardFaceText[];
+}
+
+/** One face of a card as plain text. */
+export interface CardFaceText {
+  name: string;
+  manaCost?: string | null;
+  typeLine?: string;
+  oracle?: string;
+  power?: string | number;
+  toughness?: string | number;
+  loyalty?: string | number;
+  defense?: string | number;
+}
+
+function otherFaces(card: ClientCard | undefined, faceIndex: number): CardFaceText[] | undefined {
+  if (!card || card.faces.length < 2) return undefined;
+  return card.faces
+    .filter((_, i) => i !== faceIndex)
+    .map((f) => ({ name: f.name, manaCost: f.manaCost, typeLine: f.typeLine, oracle: f.oracle, power: f.power, toughness: f.toughness, loyalty: f.loyalty, defense: f.defense }));
 }
 
 export function displayFromClient(card: ClientCard, faceIndex = 0): CardDisplay {
@@ -41,6 +65,7 @@ export function displayFromClient(card: ClientCard, faceIndex = 0): CardDisplay 
     image: card.image,
     faceIndex,
     support: card.support,
+    altFaces: otherFaces(card, faceIndex),
   };
 }
 
@@ -53,8 +78,8 @@ export function displayFromView(o: CardView, card?: ClientCard, token?: ClientTo
   const face = card?.faces[o.faceIndex] ?? card?.faces[0];
   const notes: string[] = [];
   if (o.damage) notes.push(`Damage: ${o.damage}`);
-  for (const [k, v] of Object.entries(o.counters)) notes.push(`${k}: ${v}`);
-  if (o.keywords.length) notes.push(o.keywords.join(', '));
+  for (const [k, v] of sortedCounters(o.counters)) notes.push(capFirst(counterInfo(k, v).full));
+  if (o.keywords.length) notes.push('Keywords: ' + o.keywords.map((k) => k.replace(':', ' ')).join(', '));
   return {
     key: o.id,
     name: o.name ?? face?.name ?? token?.name ?? 'Unknown',
@@ -71,6 +96,7 @@ export function displayFromView(o: CardView, card?: ClientCard, token?: ClientTo
     hidden: o.faceDown && !o.name,
     support: o.support,
     notes,
+    altFaces: o.faceDown && !o.name ? undefined : otherFaces(card, o.faceIndex),
   };
 }
 

@@ -68,6 +68,7 @@ export function checkManualShape(op: unknown): string | null {
     case 'addMana': return isObj(op.mana) && Object.entries(op.mana).every(([k, v]) => MANA.includes(k) && isInt(v) && v >= 0 && v <= 100) ? null : bad;
     case 'roll': return isInt(op.sides) && (op.sides as number) >= 2 && (op.sides as number) <= 1000 ? null : bad;
     case 'randomPlayer': case 'revealTop': return null;
+    case 'keyword': return isStr(op.card) && isStr(op.keyword) && (op.keyword as string).length <= 40 && (op.until === 'eot' || op.until === 'permanent') && (op.remove === undefined || typeof op.remove === 'boolean') ? null : bad;
     case 'note': return typeof op.text === 'string' && op.text.length <= 1000 ? null : bad;
     default: return 'unknown manual op';
   }

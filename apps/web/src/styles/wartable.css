@@ -617,3 +617,77 @@ button.wt-chip:hover { border-color: var(--wt-brass); color: var(--wt-ink); }
 .chip-kw { font: 700 9px var(--font); letter-spacing: .04em; padding: 0 4px; border-radius: 3px; background: #1a2a3a; color: #cfe6ff; }
 .sick-mark { position: absolute; left: 50%; top: 38%; transform: translateX(-50%); font: 800 12px var(--wt-display, var(--display)); color: #cfd8ff; text-shadow: 0 1px 3px #000, 0 0 6px #6a7aff; opacity: .85; z-index: 3; pointer-events: none; }
 .game-summary { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+
+/* Round 13: counters you can read from across the table. Each counter is a solid pill with a big value;
+   +1/+1 green, -1/-1 red, others violet with their name. Loyalty and defense sit as a shield in the corner. */
+.bf-counters { left: 2px; top: 2px; gap: 2px; max-width: 92%; align-items: flex-start; }
+.ctr { display: inline-flex; align-items: baseline; gap: 3px; padding: 1px 6px; border-radius: 999px; border: 1px solid #000c;
+  box-shadow: 0 1px 3px #000a; font-family: var(--font); line-height: 15px; white-space: nowrap; }
+.ctr b { font-size: 13px; font-weight: 800; letter-spacing: .01em; }
+.ctr small { font-size: 9px; font-weight: 700; letter-spacing: .06em; opacity: .9; }
+.ctr-plus { background: #1d6b45; color: #eafff2; border-color: #7fe0a8; }
+.ctr-minus { background: #7a2238; color: #ffecef; border-color: #ff9aae; }
+.ctr-lore { background: #5a4a18; color: #fff3c8; border-color: var(--gold); }
+.ctr-poison { background: #2f5a1a; color: #e8ffd0; border-color: #a7e06a; }
+.ctr-other { background: #3a2f86; color: #f1edff; border-color: var(--accent); }
+.tile-sm .ctr b { font-size: 11px; }
+.tile-sm .ctr small { font-size: 8px; letter-spacing: .03em; }
+.tile-sm .ctr { padding: 0 4px; gap: 2px; }
+.ctr-shield { position: absolute; right: 2px; bottom: 2px; z-index: 4; min-width: 26px; height: 26px; padding: 0 5px;
+  display: inline-flex; align-items: center; justify-content: center; font: 800 15px/1 var(--font); color: #1a1206;
+  clip-path: polygon(50% 100%, 0 72%, 0 0, 100% 0, 100% 72%); box-shadow: 0 1px 3px #000a; }
+.ctr-shield.ctr-loyalty { background: linear-gradient(#ffe6a6, #d8a640); }
+.ctr-shield.ctr-defense { background: linear-gradient(#ffd0c0, #c8603e); }
+.pt-badge ~ .ctr-shield { bottom: 22px; }
+.chip-ctr { padding: 0 5px; border-radius: 999px; font-weight: 700; }
+.chip-ctr.ctr-plus { background: #1d6b45; color: #eafff2; }
+.chip-ctr.ctr-minus { background: #7a2238; color: #ffecef; }
+.chip-ctr.ctr-loyalty, .chip-ctr.ctr-defense, .chip-ctr.ctr-lore { background: #6a5420; color: #fff3c8; }
+.chip-ctr.ctr-other, .chip-ctr.ctr-poison { background: #3a2f86; color: #f1edff; }
+
+/* Round 13: labelled life chart */
+.life-fig { margin: 0; display: flex; flex-direction: column; gap: 6px; }
+.life-chart-grid { stroke: color-mix(in srgb, var(--wt-edge, #2c2d66) 70%, transparent); stroke-width: .6; }
+.life-chart-axis { stroke: var(--wt-faint, #8a86b8); stroke-width: .8; }
+.life-chart-tick { font: 600 8px var(--font); fill: var(--wt-faint, #8a86b8); font-variant-numeric: tabular-nums; }
+.life-chart-label { font: 700 8px var(--font); letter-spacing: .12em; text-transform: uppercase; fill: var(--muted); }
+.life-chart-end { font: 800 9px var(--font); font-variant-numeric: tabular-nums; }
+.life-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; color: var(--wt-ink, var(--text)); }
+.life-legend-item { display: inline-flex; align-items: center; gap: 5px; }
+.stats-swatch { display: inline-block; width: 14px; height: 3px; border-radius: 2px; }
+
+/* Round 13: keyword dialog */
+.kwd { display: flex; flex-direction: column; gap: 12px; min-width: min(460px, 86vw); }
+.kwd .seg { display: flex; border: 1px solid var(--border); border-radius: 999px; padding: 2px; background: var(--input-bg); }
+.kwd .seg-btn { flex: 1; border: 0; background: transparent; color: var(--muted); padding: 6px 10px; border-radius: 999px; font: 600 13px var(--font); cursor: pointer; }
+.kwd .seg-btn.on { background: var(--sel-bg); color: var(--text); box-shadow: inset 0 0 0 1px var(--accent); }
+.kwd-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.kwd-chip { border: 1px solid var(--border); background: var(--panel2); color: var(--text); border-radius: 999px; padding: 4px 10px; font: 600 12px var(--font); cursor: pointer; }
+.kwd-chip:hover { border-color: var(--accent); }
+.kwd-chip.on { background: var(--accent2); border-color: var(--accent); color: #fff; }
+.kwd-other { display: flex; flex-direction: column; gap: 4px; }
+
+/* Round 13: Inspect shows the rules text in plain type next to the card */
+.preview-pinned-card { flex-direction: row; align-items: flex-start; gap: 18px; max-width: min(960px, 96vw); }
+.inspect-card { display: flex; flex-direction: column; align-items: center; gap: 8px; flex: none; }
+.inspect-text { width: min(380px, 52vw); max-height: 88vh; overflow: auto; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius);
+  padding: 14px 16px; color: var(--text); font: 400 15px/1.5 var(--font); display: flex; flex-direction: column; gap: 12px; }
+.inspect-name { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 0; font: 700 18px/1.25 var(--font); }
+.inspect-type { font-style: italic; color: var(--muted); padding-bottom: 6px; border-bottom: 1px solid var(--border-soft); }
+.inspect-oracle p { margin: 6px 0; }
+.inspect-pt { text-align: right; font-weight: 700; font-size: 16px; }
+.inspect-state h4, .inspect-alt-h { margin: 0 0 4px; font: 700 10px var(--font); letter-spacing: .12em; text-transform: uppercase; color: var(--teal); }
+.inspect-state ul { margin: 0; padding-left: 18px; }
+.inspect-alt { border-top: 1px solid var(--border-soft); padding-top: 10px; }
+@media (max-width: 700px) {
+  .preview-pinned-card { flex-direction: column; align-items: center; }
+  .inspect-text { width: min(420px, 92vw); max-height: none; }
+}
+
+/* Round 13: the opponent whose turn it is gets a wider board and bigger cards */
+.wt-opps { transition: grid-template-columns .35s var(--ease); }
+.wt-opps-grow .wt-mat-active { --sw: 76px; --sh: 106px; }
+@media (prefers-reduced-motion: reduce) { .wt-opps { transition: none; } }
+/* keep counters upright on tapped (rotated) cards */
+.tile.tapped > .bf-counters { max-width: none; transform: rotate(-90deg) translate(calc(-100% - 22px), 0); transform-origin: top left; flex-direction: row; left: 2px; top: 2px; }
+.tile.tapped > .ctr-shield { transform: rotate(-90deg); }

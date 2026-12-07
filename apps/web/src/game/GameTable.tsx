@@ -125,6 +125,7 @@ export function GameTable(props: GameTableProps) {
     return window.innerWidth >= 1700 ? 'log' : null;
   });
   const tableTheme = useSettings((st) => st.tableTheme);
+  const expandActive = useSettings((st) => st.expandActive);
   const setDrawer = (t: DrawerTab | null) => {
     setDrawerState(t);
     try {
@@ -288,6 +289,10 @@ export function GameTable(props: GameTableProps) {
   const ordered = [...players.slice(youIdx), ...players.slice(0, youIdx)];
   const me = ordered[0]!;
   const opps = ordered.slice(1);
+  // the opponent whose turn it is gets a wider column (and bigger cards via .wt-mat-active in .wt-opps-grow)
+  const activeOpp = opps.findIndex((p) => p.id === view.activePlayer && p.status === 'playing');
+  const growActive = expandActive && activeOpp >= 0;
+  const oppColumns = growActive && opps.length > 1 ? opps.map((_, i) => (i === activeOpp ? 'minmax(0, 2fr)' : 'minmax(0, 1fr)')).join(' ') : undefined;
   const hand = you ? (view.zones[you]?.hand ?? []).filter((id) => view.objects[id]) : [];
   const stillPlaying = !readOnly && !finished && me.status === 'playing';
 
@@ -487,7 +492,7 @@ export function GameTable(props: GameTableProps) {
           <div className={cx('wt-board', 'seats', 'seats-' + players.length)} ref={seatsRef}>
             <CombatArrows flows={flows} container={seatsRef} nameOf={(id) => view.players.find((p) => p.id === id)?.name ?? id} version={view.version} />
             {opps.length > 0 && (
-              <div className="wt-opps" style={{ ['--n' as string]: opps.length }}>
+              <div className={cx('wt-opps', growActive && 'wt-opps-grow')} style={{ ['--n' as string]: opps.length, gridTemplateColumns: oppColumns }}>
                 {opps.map((p) => (
                   <Mat key={p.id} p={p} />
                 ))}

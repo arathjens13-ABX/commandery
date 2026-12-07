@@ -9,6 +9,7 @@ import { MANA_SYMBOLS } from './mana.js';
 import { chars } from './characteristics.js';
 import { emit } from './events.js';
 import { canSee } from './view.js';
+import { addEffect } from './effectsUtil.js';
 
 interface PendLike {
   player: PlayerId;
@@ -45,7 +46,7 @@ function affectedBy(g: G, actor: PlayerId, op: ManualOp): { players: Set<PlayerI
       if (o.owner !== actor && op.to !== 'battlefield') players.add(o.owner);
       break;
     }
-    case 'tap': case 'transform': case 'turnFaceUp': case 'attach': {
+    case 'tap': case 'transform': case 'turnFaceUp': case 'attach': case 'keyword': {
       const o = needObj(op.card);
       if (!o) return { players, objects, error: 'no such card' };
       touchObj(o);
@@ -121,6 +122,7 @@ function describeOp(g: G, op: ManualOp, viewer: PlayerId): string {
     case 'life': return `change a player's life by ${op.delta}`;
     case 'commanderDamage': return `change commander damage by ${op.delta}`;
     case 'gainControl': return `give control of ${nm(op.card)} to ${g.pn(op.controller)}`;
+    case 'keyword': return `${op.remove ? 'remove' : 'give'} ${op.keyword} ${op.remove ? 'from' : 'to'} ${nm(op.card)} ${op.until === 'eot' ? 'until end of turn' : 'while it stays on the battlefield'}`;
     default: return op.op;
   }
 }
@@ -162,6 +164,19 @@ function* applyManual(g: G, actor: PlayerId, op: ManualOp): Gen<void> {
         log(`${me} moves a card from ${from} to ${to}.`);
         log(`${me} moves ${g.r(moved)} from ${from} to ${to}.`, [actor]);
       } else log(`${me} moves ${pubName} from ${from} to ${to}.`);
+      break;
+    }
+    case 'keyword': {
+      const o = g.obj(op.card);
+      if (!o || o.zone !== 'battlefield') return;
+      const kw = op.keyword.replace(/[\[\]\n]/g, '').trim().slice(0, 40);
+      if (!kw) return;
+      addEffect(g, {
+        controller: actor, source: op.until === 'permanent' ? o.id : undefined, objs: [o.id],
+        duration: op.until === 'permanent' ? 'untilLeaves' : 'eot',
+        mods: op.remove ? { removeKeywords: [kw] } : { addKeywords: [kw] },
+      });
+      log(`${me} ${op.remove ? 'removes' : 'gives'} ${esc(kw)} ${op.remove ? 'from' : 'to'} ${g.r(o)} ${op.until === 'eot' ? 'until end of turn' : 'while it stays on the battlefield'}.`);
       break;
     }
     case 'tap': {

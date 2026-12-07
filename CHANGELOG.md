@@ -6,6 +6,14 @@ The shared progress doc mirrors this file: https://claude.ai/artifact/WZYRAqupeA
 ## [Unreleased]
 _Next: owner go-live on a host (see docs/DEPLOY.md), then the next improvement loop._
 
+### Features, round 13: clearer counters, labelled stats, plain-text Inspect, keyword tool
+- **Counters you can read**: each counter is a solid pill with a big number. +1/+1 green (shows the total, like +2/+2), -1/-1 red, other counters violet with their name (3 CHARGE, 2 OIL). Loyalty and defense sit as a shield in the card's corner. Counters stay upright on tapped cards. Engine names like P1P1 or LOYALTY are shown as +1/+1 and Loyalty everywhere, including player counters and the right-click menu.
+- **Life chart labels**: Life and Turn axes with tick values, gridlines, each player's current life at the end of their line, and a legend with names.
+- **Inspect card** now shows the rules text in plain type beside the card (name, cost, type line, text, P/T), what's on it right now (counters, keywords, damage), and the other face of double-faced cards. Helps with non-English, full-art and busy printings.
+- **Bigger board for whoever's turn it is**: when it's an opponent's turn their play area gets twice the width and their cards get bigger (on by default; toggle in the table Menu or Settings).
+- **Give or remove a keyword** (right-click a permanent): pick Flying, Double Strike, Trample and others, or type one (Protection from red, Ward:2), until end of turn or for as long as it stays on the battlefield. Logged for everyone; touching another player's permanent asks them first, and rated games only allow it while resolving an effect manually. Engine: manual op `keyword`.
+- Dev harness: `&board=1` adds charge, oil and -1/-1 counters; `&active=N` makes seat N the active player.
+
 ### Features, round 12: end-of-game summary
 - The game-over window adds "How the game went": per player final life (with poison and commander damage), spells cast, lands played, attacks declared over the whole game, the worst single turn of life loss, how they lost, and the life chart for the full game.
 - Dev harness: `&stats=1&over=1`.

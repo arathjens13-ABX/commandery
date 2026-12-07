@@ -10,6 +10,7 @@ import { useGame } from './ctx';
 import { groupBattlefield, playerName } from './helpers';
 import { attackedByText } from './combat';
 import { KnownHand, LibraryTop } from './Reveals';
+import { counterName } from './readability';
 
 const MANA_KEYS = ['W', 'U', 'B', 'R', 'G', 'C'] as const;
 
@@ -177,8 +178,8 @@ export function PlayerBoard({ p, pos, summary = false }: { p: PlayerView; pos: s
             </span>
           )}
           {counters.map(([k, n]) => (
-            <span key={k} className="badge" title={`${k} counters`}>
-              {k} {n}
+            <span key={k} className="badge" title={`${n} ${counterName(k).toLowerCase()} counter${n === 1 ? "" : "s"}`}>
+              {counterName(k)} {n}
             </span>
           ))}
           {clk.bankMs != null && (

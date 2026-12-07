@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { keywordTags, ptShift } from './readability';
+import { counterInfo, counterName, keywordTags, ptShift, sortedCounters } from './readability';
 
 describe('board readability', () => {
   it('compares power/toughness with the printed card', () => {
@@ -11,5 +11,20 @@ describe('board readability', () => {
   });
   it('tags keywords in a fixed order, including Ward {2}', () => {
     expect(keywordTags(['Trample', 'flying', 'Ward {2}', 'Prowess']).map((k) => k.tag)).toEqual(['FLY', 'TRM', 'WRD']);
+  });
+});
+
+describe('counterInfo', () => {
+  it('shows +1/+1 and -1/-1 counters as the total change', () => {
+    expect(counterInfo('P1P1', 3)).toMatchObject({ kind: 'plus', value: '+3/+3' });
+    expect(counterInfo('-1/-1', 2)).toMatchObject({ kind: 'minus', value: '-2/-2' });
+  });
+  it('names other counters readably', () => {
+    expect(counterInfo('LOYALTY', 4)).toMatchObject({ kind: 'loyalty', value: '4', label: 'LOYALTY', full: '4 loyalty counters' });
+    expect(counterInfo('CHARGE', 1)).toMatchObject({ kind: 'other', label: 'CHARGE', full: '1 charge counter' });
+    expect(counterName('TIME_TRAVEL')).toBe('Time Travel');
+  });
+  it('puts power/toughness counters first, then loyalty-like, then the rest', () => {
+    expect(sortedCounters({ CHARGE: 1, LOYALTY: 3, P1P1: 2, OIL: 0 }).map(([k]) => k)).toEqual(['P1P1', 'LOYALTY', 'CHARGE']);
   });
 });

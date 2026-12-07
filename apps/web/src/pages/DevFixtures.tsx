@@ -118,15 +118,15 @@ export function withDemoBoard(view: GameView): GameView {
   const base = Object.values(view.objects)[0]!;
   const add = (pid: string, zone: 'battlefield' | 'graveyard' | 'exile', name: string, typeLine: string, types: string[], extra: Partial<typeof base> = {}) => {
     const id = `bd${n++}`;
-    objects[id] = { ...base, id, cardId: name === 'Sol Ring' ? 'sol-ring' : name === 'Forest' ? 'forest' : name === 'Island' ? 'island' : name === 'Llanowar Elves' ? 'llanowar-elves' : `demo-${n}`, name, typeLine, types, owner: pid, controller: pid, zone, tapped: false, counters: {}, attachments: [], ...extra };
+    objects[id] = { ...base, id, cardId: name === 'Sol Ring' ? 'sol-ring' : name.startsWith('Teferi') ? 'island' : name === 'Forest' ? 'forest' : name === 'Island' ? 'island' : name === 'Llanowar Elves' ? 'llanowar-elves' : `demo-${n}`, name, typeLine, types, owner: pid, controller: pid, zone, tapped: false, counters: {}, attachments: [], ...extra };
     zones[pid] = { ...zones[pid]!, [zone]: [...zones[pid]![zone], id] };
   };
   view.players.forEach((p, i) => {
-    add(p.id, 'battlefield', 'Sol Ring', 'Artifact', ['artifact'], { tapped: i === 0 });
+    add(p.id, 'battlefield', 'Sol Ring', 'Artifact', ['artifact'], { tapped: i === 0, counters: i === 0 ? { CHARGE: 3 } : i === 1 ? { OIL: 2 } : {} });
     if (i !== 2) add(p.id, 'battlefield', 'Arcane Signet', 'Artifact', ['artifact']);
     add(p.id, 'battlefield', 'Rhystic Study', 'Enchantment', ['enchantment']);
     if (i % 2 === 0) add(p.id, 'battlefield', 'Teferi, Hero of Dominaria', 'Legendary Planeswalker — Teferi', ['planeswalker'], { counters: { loyalty: 4 } });
-    add(p.id, 'battlefield', 'Llanowar Elves', 'Creature — Elf Druid', ['creature'], i === 0 ? { power: 3, toughness: 3, counters: { '+1/+1': 2 }, keywords: ['Flying', 'Trample'] } : { power: 1, toughness: 1, summoningSick: i === 1 });
+    add(p.id, 'battlefield', 'Llanowar Elves', 'Creature — Elf Druid', ['creature'], i === 0 ? { power: 3, toughness: 3, counters: { '+1/+1': 2 }, keywords: ['Flying', 'Trample'] } : { power: i === 1 ? 0 : 1, toughness: i === 1 ? 0 : 1, summoningSick: i === 1, counters: i === 1 ? { M1M1: 1 } : {} });
     if (i === 0) add(p.id, 'battlefield', 'Grizzly Bears', 'Creature — Bear', ['creature'], { power: 1, toughness: 1, keywords: ['Deathtouch', 'Lifelink', 'Vigilance'], summoningSick: true });
     for (let k = 0; k < (i === 0 ? 4 : 2); k++) add(p.id, 'battlefield', k % 2 ? 'Island' : 'Forest', 'Basic Land', ['land'], { tapped: k === 0 });
     add(p.id, 'graveyard', 'Lightning Bolt', 'Instant', ['instant']);
@@ -240,6 +240,11 @@ export function DevFixturesPage() {
     fx4 = { ...fx4, view: { ...v, status: 'finished', pending: null, players: v.players.map((p, i) => (i === 2 ? { ...p, status: 'lost', lossReason: 'life', life: 0 } : p)), result: { winner: ids[0]!, placements: ids.map((id) => [id]), reason: 'last player standing', turns: v.turn } as never } };
   }
   if (fx4 && params.get('board') === '1') fx4 = { ...fx4, view: withDemoBoard(fx4.view) };
+  // `&active=N`: make seat N (0 = you) the active player, to eyeball the enlarged board of the opponent whose turn it is
+  if (fx4 && params.get('active')) {
+    const who = fx4.view.players[Number(params.get('active'))];
+    if (who) fx4 = { ...fx4, view: { ...fx4.view, activePlayer: who.id } };
+  }
   if (fx4 && params.get('draw') === '1') fx4 = { ...fx4, view: withDrawPrompt(fx4.view) };
   // `&plan=1`: the pay-mana fixture says what auto pay would tap (the first two sources)
   if (fx4 && params.get('plan') === '1' && fx4.view.pending?.mine && fx4.view.pending.decision.kind === 'payMana' && 'sources' in fx4.view.pending.decision) {

@@ -106,6 +106,9 @@ export function SettingsPage() {
             <option value="compact">compact rows</option>
           </select>
         </label>
+        <label className="row gap">
+          <input type="checkbox" checked={s.expandActive} onChange={(e) => s.set({ expandActive: e.target.checked })} /> Enlarge the active opponent's board: on an opponent's turn their play area gets wider and their cards bigger
+        </label>
         <p className="muted small">While the game is waiting on you and the tab is in the background, its title changes to "Your move".</p>
       </section>
     </div>

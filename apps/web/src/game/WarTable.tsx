@@ -17,6 +17,7 @@ import { pendingVerb } from './turnCues';
 import { KnownHand, LibraryTop } from './Reveals';
 import { Piles, ZonedBattlefield, useDropZone } from './Zones';
 import { GraveyardBadges, stormCount, turnLine } from './Trackers';
+import { counterName } from './readability';
 
 const MANA_KEYS = ['W', 'U', 'B', 'R', 'G', 'C'] as const;
 const STARTING_LIFE = 40;
@@ -168,8 +169,8 @@ export function Mat({ p, me = false }: { p: PlayerView; me?: boolean }) {
       </button>
       {p.poison > 0 && <span className={cx('wt-chip', p.poison >= 8 ? 'wt-chip-bad' : 'wt-chip-warn')} title="Poison counters">Poison {p.poison}</span>}
       {counters.map(([k, n]) => (
-        <span key={k} className="wt-chip" title={`${k} counters`}>
-          {k} {n}
+        <span key={k} className="wt-chip" title={`${n} ${counterName(k).toLowerCase()} counter${n === 1 ? "" : "s"}`}>
+          {counterName(k)} {n}
         </span>
       ))}
       {!me && pool.length > 0 && (
