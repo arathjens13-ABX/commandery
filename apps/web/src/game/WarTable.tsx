@@ -12,7 +12,7 @@ import { Battlefield, CardTile } from './BFCard';
 import { attackedByText } from './combat';
 import { useGame } from './ctx';
 import { STEP_LABELS, STEP_ORDER, playerName } from './helpers';
-import { CmdSlot, CommanderDamage } from './PlayerBoard';
+import { CmdSlot, CommanderDamage, commanderThreats } from './PlayerBoard';
 import { pendingVerb } from './turnCues';
 import { KnownHand, LibraryTop } from './Reveals';
 import { Piles, ZonedBattlefield, useDropZone } from './Zones';
@@ -167,6 +167,13 @@ export function Mat({ p, me = false }: { p: PlayerView; me?: boolean }) {
       <button className={cx('wt-chip wt-chip-btn', maxCmd >= 15 && 'wt-chip-warn')} onClick={(e) => { e.stopPropagation(); setCmdOpen(true); }} title="Commander damage taken (click for details)">
         Cmdr dmg {maxCmd}
       </button>
+      {commanderThreats(v, p)
+        .filter((c) => c.dealt > 0)
+        .map((c) => (
+          <button key={c.key} className={cx('wt-chip wt-chip-btn wt-chip-cmdr', c.dealt >= 15 && 'wt-chip-warn', c.dealt >= 21 && 'wt-chip-bad')} onClick={(e) => { e.stopPropagation(); setCmdOpen(true); }} title={`${c.name} (${c.owner}) has dealt ${c.dealt} commander damage to ${p.name}`}>
+            {c.name.split(',')[0]} {c.dealt}/21
+          </button>
+        ))}
       {p.poison > 0 && <span className={cx('wt-chip', p.poison >= 8 ? 'wt-chip-bad' : 'wt-chip-warn')} title="Poison counters">Poison {p.poison}</span>}
       {counters.map(([k, n]) => (
         <span key={k} className="wt-chip" title={`${n} ${counterName(k).toLowerCase()} counter${n === 1 ? "" : "s"}`}>

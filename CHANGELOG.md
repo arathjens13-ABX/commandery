@@ -6,6 +6,11 @@ The shared progress doc mirrors this file: https://claude.ai/artifact/WZYRAqupeA
 ## [Unreleased]
 _Next: owner go-live on a host (see docs/DEPLOY.md), then the next improvement loop._
 
+### Features, round 14: commander damage, table presets, deck tracker
+- **Commander damage panel**: one row per opposing commander with a bar toward 21, -1 / +1, and "Hit for N" (when the commander is on the battlefield) that adds its power as commander damage and takes the same life in one click. Opponents' mats show a chip per commander that has hit them ("Atraxa 7/21"), amber from 15 and red at 21.
+- **Table presets** (table Menu): save your stops, auto-yield and watch list, layout, motion and table theme under a name, apply one in a click, and tick "use whenever I play <commander>" so that deck opens with it (a toast says when it applied).
+- **Deck tracker** (Stats drawer): what's left in your library (your deck list minus every card of yours you can see), counts by type, average mana value, the chance your next draw is a land and of a land in 2 or 3 draws, and the full list of cards left. Engine: `PlayerView.deckList`, sent only to its owner.
+
 ### Features, round 13: clearer counters, labelled stats, plain-text Inspect, keyword tool
 - **Counters you can read**: each counter is a solid pill with a big number. +1/+1 green (shows the total, like +2/+2), -1/-1 red, other counters violet with their name (3 CHARGE, 2 OIL). Loyalty and defense sit as a shield in the card's corner. Counters stay upright on tapped cards. Engine names like P1P1 or LOYALTY are shown as +1/+1 and Loyalty everywhere, including player counters and the right-click menu.
 - **Life chart labels**: Life and Turn axes with tick values, gridlines, each player's current life at the end of their line, and a legend with names.
