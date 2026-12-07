@@ -4,6 +4,9 @@ import type { Ctx } from '../registry.js';
 import { evalNum } from '../values.js';
 import { chars } from '../characteristics.js';
 import { MANA_SYMBOLS } from '../mana.js';
+import { resolveDefined } from '../defined.js';
+import { filterCtxFor, matchesFilter } from '../filters.js';
+import { ctxForSource } from '../values.js';
 
 const COLORS: ManaSymbol[] = ['W', 'U', 'B', 'R', 'G'];
 const NAME: Record<string, ManaSymbol> = { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G', colorless: 'C' };
@@ -64,9 +67,75 @@ registerEffect('Mana', {
     const opts = options(ctx, ab);
     if (!opts || !opts.length) return;
     const choice = Math.min(ctx.manaChoice ?? 0, opts.length - 1);
-    const pool = ctx.g.player(ctx.controller).mana;
-    for (const sy of opts[choice]) pool[sy]++;
-    ctx.g.touch();
+    addTo(ctx, ab, opts[choice]);
+  },
+});
+
+/** Mana goes to the ability's controller, or to `Defined$` players (Mana Flare-style "that player adds ..."). */
+function addTo(ctx: Ctx, ab: ScriptAbility, syms: ManaSymbol[]): void {
+  const who = ab.params.Defined && ab.params.Defined !== 'You' ? resolveDefined(ctx, ab.params.Defined).players : [ctx.controller];
+  for (const pid of who.length ? who : [ctx.controller]) {
+    const pool = ctx.g.player(pid).mana;
+    for (const sy of syms) pool[sy]++;
+  }
+  ctx.g.touch();
+}
+
+/**
+ * ManaReflected: Exotic Orchard / Reflecting Pool / Fellwar Stone ("any color/type a land ... could produce"),
+ * Mana Reflection / Zendikar Resurgent / Heartbeat of Spring ("one mana of any type that land produced"),
+ * "any of this creature's colors".
+ */
+function reflectedOptions(ctx: Ctx, ab: ScriptAbility): ManaSymbol[][] | null {
+  const g = ctx.g;
+  const p = ab.params;
+  const colorOnly = (p.ColorOrType ?? 'Color') === 'Color';
+  const set = new Set<ManaSymbol>();
+  const prop = p.ReflectProperty ?? 'Produce';
+  if (prop === 'Produced') {
+    for (const sy of (ctx.event?.extra?.produced as ManaSymbol[] | undefined) ?? []) set.add(sy);
+  } else {
+    const fc = filterCtxFor(g, ctx.controller, ctx.source, ctx.svars);
+    fc.x = ctx.x;
+    if (!fc.targets) fc.targets = ctx.targets;
+    if (!fc.remembered) fc.remembered = ctx.remembered;
+    const objs = (p.Valid ?? 'Land.YouCtrl') === 'Defined.Self' ? (ctx.source ? [ctx.source] : []) : g.inZone('battlefield').filter((o) => matchesFilter(fc, p.Valid ?? 'Land.YouCtrl', o));
+    for (const o of objs) {
+      const c = chars(g, o);
+      if (prop === 'Is') { for (const col of c.colors) set.add(col as ManaSymbol); continue; }
+      // "could produce": the outputs of its plain mana abilities (reflected ones are not followed, so two Orchards can't loop)
+      for (const a of c.abilities.filter((x) => x.kind === 'AB')) {
+        if (a.api !== 'Mana') continue;
+        try {
+          const sub = ctxForSource(g, o, c.svars);
+          sub.controller = o.controller;
+          for (const opt of options(sub, a) ?? []) for (const sy of opt) set.add(sy);
+        } catch { /* ignore */ }
+      }
+    }
+  }
+  const out = (['W', 'U', 'B', 'R', 'G', 'C'] as ManaSymbol[]).filter((sy) => set.has(sy) && (!colorOnly || sy !== 'C'));
+  return out.map((sy) => [sy]);
+}
+
+registerEffect('ManaReflected', {
+  handledParams: ['ColorOrType', 'ReflectProperty', 'Valid', 'Defined', 'RestrictValid'],
+  aiKind: 'ramp',
+  manaOptions: reflectedOptions,
+  *resolve(ctx, ab) {
+    const opts = reflectedOptions(ctx, ab);
+    if (!opts || !opts.length) { ctx.g.log(`${ctx.sourceName} produces no mana.`); return; }
+    let choice = ctx.manaChoice ?? -1;
+    if (choice < 0 || choice >= opts.length) {
+      // a triggered mana ability (Mana Reflection) picks the type now: the activator chooses when there's more than one
+      choice = 0;
+      if (opts.length > 1) {
+        const who = ab.params.Defined && ab.params.Defined !== 'You' ? resolveDefined(ctx, ab.params.Defined).players[0] ?? ctx.controller : ctx.controller;
+        const resp = yield { kind: 'chooseOption', purpose: 'other', player: who, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: choose the extra mana`, options: opts.map((o, i) => ({ id: String(i), label: o.map((sy) => `{${sy}}`).join('') })), min: 1, max: 1, cancellable: false };
+        if (resp.kind === 'options') choice = Math.max(0, Math.min(opts.length - 1, parseInt(resp.ids[0], 10) || 0));
+      }
+    }
+    addTo(ctx, ab, opts[choice]);
   },
 });
 void chars;

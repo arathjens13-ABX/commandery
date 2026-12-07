@@ -23,7 +23,24 @@ export function canAttackAtAll(g: G, o: GameObject): boolean {
   return true;
 }
 
+/** Players who goaded `o` (effects still running). */
+export function goaders(g: G, o: GameObject): PlayerId[] {
+  const out: PlayerId[] = [];
+  for (const e of g.s.effects) if (e.mods.goadedBy && e.objs?.includes(o.id) && !out.includes(e.mods.goadedBy)) out.push(e.mods.goadedBy);
+  return out;
+}
+
 export function attackTargetsFor(g: G, o: GameObject): TargetRef[] {
+  const all = attackTargetsRaw(g, o);
+  // a goaded creature attacks a player other than the goading players if able (701.15b)
+  const gs = goaders(g, o);
+  if (!gs.length) return all;
+  const owner = (t: TargetRef) => (t.kind === 'player' ? t.id : g.obj(t.id)?.controller ?? '');
+  const others = all.filter((t) => !gs.includes(owner(t)));
+  return others.length ? others : all;
+}
+
+function attackTargetsRaw(g: G, o: GameObject): TargetRef[] {
   const out: TargetRef[] = [];
   const me = o.controller;
   for (const p of g.alivePlayers()) {
@@ -44,7 +61,7 @@ export function* declareAttackers(g: G): Gen<void> {
   const cands = g.battlefieldOf(ap).filter((o) => canAttackAtAll(g, o));
   s.combat = { attackers: [], attackersDeclared: false, blockersDeclared: false, blocks: {}, dealtFirstStrike: [] };
   if (cands.length === 0) { s.combat.attackersDeclared = true; return; }
-  const list = cands.map((o) => ({ id: o.id, canAttack: attackTargetsFor(g, o), mustAttack: queryStatic(g, 'MustAttack', o) })).filter((x) => x.canAttack.length > 0);
+  const list = cands.map((o) => ({ id: o.id, canAttack: attackTargetsFor(g, o), mustAttack: queryStatic(g, 'MustAttack', o) || goaders(g, o).length > 0 })).filter((x) => x.canAttack.length > 0);
   if (list.length === 0) { s.combat.attackersDeclared = true; return; }
   const resp = yield { kind: 'declareAttackers', player: ap, prompt: 'Declare attackers', attackers: list };
   const attacks = resp.kind === 'attackers' ? resp.attacks : [];

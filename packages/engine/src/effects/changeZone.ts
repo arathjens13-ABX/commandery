@@ -58,7 +58,9 @@ registerEffect('ChangeZone', {
     const p = ab.params;
     const dest = zoneOf(p.Destination, 'battlefield');
     const origins = (p.Origin ?? 'Battlefield').split(',').map((x) => zoneOf(x, 'battlefield'));
-    const searching = p.ValidTgts === undefined && p.Defined === undefined;
+    // "Exile CARDNAME" on a resolving spell: `ChangeZone | Origin$ Stack | Destination$ Exile` with no Defined$ means the spell itself
+    if (p.ValidTgts === undefined && p.Defined === undefined && origins.length === 1 && origins[0] === 'stack' && ctx.source) ab = { ...ab, params: { ...p, Defined: 'Self' } };
+    const searching = ab.params.ValidTgts === undefined && ab.params.Defined === undefined;
     if (!searching) {
       const subj = subjects(ctx, ab, 'Self');
       const objs = subj.objects.map((o) => g.obj(o.id) ?? followMoved(ctx, o)).filter((o): o is GameObject => !!o).filter((o) => origins.includes(o.zone) || origins.includes('stack' as ZoneName) && o.zone === 'stack');
@@ -74,6 +76,9 @@ registerEffect('ChangeZone', {
     for (const owner of owners.length ? owners : [ctx.controller]) {
       const searcher = p.DefinedPlayer ? owner : chooser;
       const fc = filterCtxFor(g, searcher, ctx.source, ctx.svars);
+      fc.x = ctx.x;
+      if (!fc.targets) fc.targets = ctx.targets;
+      if (!fc.remembered) fc.remembered = ctx.remembered;
       fc.remembered = ctx.remembered;
       const cands: GameObject[] = [];
       for (const z of origins) {
@@ -82,12 +87,15 @@ registerEffect('ChangeZone', {
       }
       const maxN = p.ChangeNum !== undefined ? num(ctx, ab, 'ChangeNum', 1) : 1;
       const fromLibrary = origins.includes('library');
-      const mandatory = p.Mandatory === 'True' && !fromLibrary;
+      // a hidden-zone search may "fail to find" (701.19b), but picking among cards already revealed / remembered
+      // (Cultivate's "put one onto the battlefield and the other into your hand") is not a search
+      const knownCards = /IsRemembered|IsImprinted/.test(p.ChangeType ?? '') || p.NoLooking === 'True';
+      const mandatory = p.Mandatory === 'True' && (!fromLibrary || knownCards);
       const min = mandatory ? Math.min(maxN, cands.length) : 0;
       if (cands.length === 0 && !fromLibrary) continue;
       if (p.Optional === 'True' && cands.length > 0 && !fromLibrary) { /* optional handled by min=0 */ }
       const chosen = yield* chooseCards(ctx, searcher, cands, min, maxN, p.SelectPrompt ?? chooseCardsPrompt(maxN, p.ChangeTypeDesc ?? describeFilter(p.ChangeType)));
-      if (fromLibrary) g.log(`${g.pn(searcher)} searches ${searcher === owner ? 'their' : g.pn(owner) + "'s"} library.`);
+      if (fromLibrary && !knownCards) g.log(`${g.pn(searcher)} searches ${searcher === owner ? 'their' : g.pn(owner) + "'s"} library.`);
       if (chosen.length && (p.Reveal === 'True' || (dest !== 'hand' && dest !== 'battlefield' && p.NoReveal !== 'True' && false))) {
         g.s.revealed.push({ id: ++g.s.nextReveal, cards: chosen.map((o) => o.id), by: searcher, to: 'all', reason: ctx.sourceName });
         g.log(`${g.pn(searcher)} reveals ${chosen.map((o) => g.r(o)).join(', ')}.`);
@@ -129,6 +137,9 @@ registerEffect('ChangeZoneAll', {
     const dest = zoneOf(p.Destination, 'graveyard');
     const origins = (p.Origin ?? 'Battlefield').split(',').map((x) => zoneOf(x, 'battlefield'));
     const fc = filterCtxFor(g, ctx.controller, ctx.source, ctx.svars);
+    fc.x = ctx.x;
+    if (!fc.targets) fc.targets = ctx.targets;
+    if (!fc.remembered) fc.remembered = ctx.remembered;
     fc.remembered = ctx.remembered;
     const cands: GameObject[] = [];
     for (const z of origins) {

@@ -41,6 +41,9 @@ registerEffect('AnimateAll', {
   handledParams: [...PARAMS, 'ValidCards'],
   *resolve(ctx, ab) {
     const fc = filterCtxFor(ctx.g, ctx.controller, ctx.source, ctx.svars);
+    fc.x = ctx.x;
+    if (!fc.targets) fc.targets = ctx.targets;
+    if (!fc.remembered) fc.remembered = ctx.remembered;
     const objs = ctx.g.inZone('battlefield').filter((o) => matchesFilter(fc, ab.params.ValidCards ?? 'Creature', o));
     if (!objs.length) return;
     addEffect(ctx.g, { controller: ctx.controller, source: ctx.source?.id, duration: durationFromForge(ab.params.Duration), objs: objs.map((o) => o.id), mods: build(ctx, ab), untilPlayer: ctx.controller });

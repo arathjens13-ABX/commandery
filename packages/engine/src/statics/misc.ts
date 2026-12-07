@@ -64,6 +64,8 @@ registerStatic('CantGainLife', {
     return matchSubject(sc, 'ValidPlayer', subject);
   },
 });
+// "Your life total can't change" (Teferi's Protection, Platinum Emperion) / "You can't lose life" (Phyrexian Unlife-likes): ops.ts gainLife / loseLife / damage
+for (const mode of ['CantChangeLife', 'CantLoseLife']) registerStatic(mode, { handledParams: ['ValidPlayer', ...COND], applies(sc, subject) { return typeof subject === 'string' && matchSubject(sc, 'ValidPlayer', subject); } });
 registerStatic('MinMaxBlocker', { handledParams: ['Min', 'Max', ...COND], amount: () => 0 });
 registerStatic('AdditionalLandDrop', { handledParams: ['Num', 'Player', ...COND], amount: (sc) => parseInt(sc.st.params.Num ?? '1', 10) || 1 });
 registerStatic('DoesntUntap', { handledParams: ['ValidCard', ...COND], applies(sc, subject) { return !!subject && typeof subject !== 'string' && matchSubject(sc, 'ValidCard', subject); } });

@@ -4,7 +4,9 @@ import { matchesFilter, filterCtxFor, type FilterCtx } from '../filters.js';
 import { evalNum, ctxForSource } from '../values.js';
 
 export function staticFc(sc: StaticCtx): FilterCtx {
-  return filterCtxFor(sc.g, sc.controller, sc.source, sc.svars);
+  const fc = filterCtxFor(sc.g, sc.controller, sc.source, sc.svars);
+  if (sc.remembered) fc.remembered = sc.remembered;
+  return fc;
 }
 export function matchSubject(sc: StaticCtx, key: string, subject: GameObject | string | null): boolean {
   const spec = sc.st.params[key];

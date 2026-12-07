@@ -257,7 +257,7 @@ export function gainLife(g: G, player: PlayerId, n: number, source?: GameObject)
   if (n <= 0) return 0;
   const p = g.player(player);
   if (p.status !== 'playing') return 0;
-  if (queryStatic(g, 'CantGainLife', player)) return 0;
+  if (queryStatic(g, 'CantGainLife', player) || queryStatic(g, 'CantChangeLife', player)) return 0;
   p.life += n;
   p.lifeGained += n;
   g.touch();
@@ -268,6 +268,7 @@ export function loseLife(g: G, player: PlayerId, n: number, source?: GameObject)
   if (n <= 0) return 0;
   const p = g.player(player);
   if (p.status !== 'playing') return 0;
+  if (queryStatic(g, 'CantChangeLife', player) || queryStatic(g, 'CantLoseLife', player)) return 0;
   p.life -= n;
   p.lifeLost += n;
   g.touch();
@@ -341,7 +342,7 @@ export function* dealDamage(g: G, source: GameObject | null, target: TargetRef, 
     if (p.status !== 'playing') return 0;
     const infect = srcChars && hasKeyword(srcChars, 'Infect');
     if (infect) p.poison += amt;
-    else {
+    else if (!queryStatic(g, 'CantChangeLife', p.id) && !queryStatic(g, 'CantLoseLife', p.id)) {
       p.life -= amt;
       p.lifeLost += amt;
     }
@@ -351,6 +352,8 @@ export function* dealDamage(g: G, source: GameObject | null, target: TargetRef, 
     if (opts.combat && srcObj?.commanderKey) p.cmdrDamage[srcObj.commanderKey] = (p.cmdrDamage[srcObj.commanderKey] ?? 0) + amt;
     const toxic = srcChars?.keywords.filter((k) => keywordName(k) === 'Toxic') ?? [];
     if (opts.combat && toxic.length) for (const k of toxic) p.poison += parseInt(keywordArg(k), 10) || 0;
+    // the monarch: a creature dealing combat damage to the monarch makes its controller the monarch (724.2)
+    if (opts.combat && g.s.monarch === p.id && srcObj && srcObj.controller !== p.id && srcChars?.types.includes('creature')) becomeMonarch(g, srcObj.controller);
   }
   if (srcObj && srcChars && hasKeyword(srcChars, 'Lifelink')) {
     const got = gainLife(g, srcObj.controller, amt, srcObj);
@@ -363,6 +366,15 @@ export function* dealDamage(g: G, source: GameObject | null, target: TargetRef, 
   g.touch();
   emit(g, { type: 'DamageDone', source: srcObj?.id, sourceLki: opts.sourceLki, target, amount: amt, isCombat: !!opts.combat, player: target.kind === 'player' ? target.id : undefined });
   return amt;
+}
+
+/** 724: the monarch designation (draws a card at the beginning of their end step: turn.ts). */
+export function becomeMonarch(g: G, player: PlayerId): void {
+  if (g.s.monarch === player || g.player(player).status !== 'playing') return;
+  g.s.monarch = player;
+  g.touch();
+  g.log(`${g.pn(player)} becomes the monarch.`);
+  emit(g, { type: 'BecomeMonarch', player });
 }
 
 // ------------------------------------------------------------------------------------------------ drawing etc.

@@ -25,6 +25,9 @@ registerEffect('Dig', {
         g.log(`${g.pn(pl)} reveals ${top.map((o) => g.r(o)).join(', ')}.`);
       } else g.log(`${g.pn(pl)} looks at the top ${top.length} card${top.length > 1 ? 's' : ''} of their library.`);
       const fc = filterCtxFor(g, pl, ctx.source, ctx.svars);
+      fc.x = ctx.x;
+      if (!fc.targets) fc.targets = ctx.targets;
+      if (!fc.remembered) fc.remembered = ctx.remembered;
       const matching: GameObject[] = p.ChangeValid ? top.filter((o) => matchesFilter(fc, p.ChangeValid, o)) : top;
       const optional = p.Optional === 'True' || p.AnyNumber === 'True';
       const maxPick = Math.min(changeNum, matching.length);

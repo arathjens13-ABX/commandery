@@ -12,6 +12,9 @@ registerEffect('Discard', {
     const mode = ab.params.Mode ?? 'TgtChoose';
     for (const p of playersOf(ctx, ab, 'You')) {
       const fc = filterCtxFor(g, ctx.controller, ctx.source, ctx.svars);
+      fc.x = ctx.x;
+      if (!fc.targets) fc.targets = ctx.targets;
+      if (!fc.remembered) fc.remembered = ctx.remembered;
       let hand = g.inZone('hand', p);
       if (ab.params.DiscardValid) hand = hand.filter((o) => matchesFilter(fc, ab.params.DiscardValid, o));
       let n = num(ctx, ab, 'NumCards', 1);

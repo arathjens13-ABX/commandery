@@ -36,7 +36,7 @@ export interface GameObject {
   isToken: boolean;
   /** Set when the card is one of its owner's commanders. */
   commanderKey?: CommanderKey;
-  chosen: { color?: Color; type?: string; player?: PlayerId; card?: ObjectId; name?: string; number?: number };
+  chosen: { color?: Color; type?: string; player?: PlayerId; card?: ObjectId; name?: string; number?: number; mode?: string };
   remembered: string[]; // object ids or "p:<player>"
   imprinted: string[];
   /** Info captured when cast / put on the battlefield (kicker, X, from zone) for Count$Kicked etc. */
@@ -112,6 +112,9 @@ export interface ContEffect {
   mods: Mods;
   /** Player-level effects (e.g. "can't gain life", extra land drop) */
   playerFx?: { player: PlayerId; key: string; value: number | string | boolean }[];
+  /** A non-Continuous static line created by a resolved `Effect` ("those creatures can't be blocked this turn", "target creature can't
+   * block", goad-like "attacks each combat"): queried by statics.ts like a static of a permanent, with these remembered objects. */
+  st?: { line: ScriptAbility; svars: Record<string, string>; remembered: string[]; sourceName: string };
 }
 
 export interface Mods {
@@ -141,6 +144,8 @@ export interface Mods {
   cantAttack?: boolean;
   cantBlock?: boolean;
   mustAttack?: boolean;
+  /** Goad (701.15): attacks each combat if able, and attacks a player other than the goading player if able */
+  goadedBy?: PlayerId;
   /** Characteristic-defining set by evaluated value at apply time (e.g. "+X/+X where X=..."): keep as exprs. */
   addPowerExpr?: string;
   addToughnessExpr?: string;
@@ -245,6 +250,8 @@ export interface StackItem {
   kicked: number;
   castFrom?: ZoneName;
   isCopy: boolean;
+  /** "If that spell would be put into your graveyard, exile it instead" (cast via a Play effect with ReplaceGraveyard$ Exile) */
+  exileAfter?: boolean;
   text: string;
   /** Event data for triggered abilities */
   event?: GameEvent;
@@ -306,6 +313,8 @@ export interface GameState {
   combat: CombatState | null;
   effects: ContEffect[];
   delayed: DelayedTrigger[];
+  /** "Until end of turn, you may play that card" (impulse draw): temporary permission to play specific cards from where they are. */
+  playGrants?: PlayGrant[];
   pending: PendingTrigger[];
   lki: Record<ObjectId, LKI>;
   lkiOrder: ObjectId[];
@@ -359,4 +368,20 @@ export const STEP_ORDER: Step[] = [
 
 export function newTurnInfo(): TurnInfo {
   return { cast: {}, diedCreatures: [], entered: [], attacked: [], landsPlayed: 0, activations: {}, damageDealtToPlayers: {}, combatDamageDealtBy: [] };
+}
+
+export interface PlayGrant {
+  id: number;
+  player: PlayerId;
+  /** the cards (ids at grant time: a card that changes zones becomes a new object, so the permission ends with the move) */
+  objs: ObjectId[];
+  free: boolean;
+  /** how many of `objs` may be played in total (MayPlayLimit$), undefined = all */
+  limit?: number;
+  until: 'eot' | 'yourNextTurn' | 'endOfYourNextTurn' | 'forever' | 'whileSource';
+  turn: number;
+  /** turnsTaken[player] when granted */
+  taken: number;
+  source?: ObjectId;
+  sourceName: string;
 }

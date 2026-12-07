@@ -10,6 +10,9 @@ registerEffect('DamageAll', {
     const g = ctx.g;
     const n = num(ctx, ab, 'NumDmg', 1);
     const fc = filterCtxFor(g, ctx.controller, ctx.source, ctx.svars);
+    fc.x = ctx.x;
+    if (!fc.targets) fc.targets = ctx.targets;
+    if (!fc.remembered) fc.remembered = ctx.remembered;
     const src = ctx.source ? g.obj(ctx.source.id) ?? null : null;
     const objs = ab.params.ValidCards ? g.inZone('battlefield').filter((o) => matchesFilter(fc, ab.params.ValidCards, o)) : [];
     const players = ab.params.ValidPlayers ? g.alivePlayers().filter((p) => matchesFilter(fc, ab.params.ValidPlayers, p.id)) : [];

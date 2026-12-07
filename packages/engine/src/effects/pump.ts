@@ -3,6 +3,7 @@ import { addEffect, durationFromForge } from '../effectsUtil.js';
 import { subjects, num } from './util.js';
 import { matchesFilter, filterCtxFor } from '../filters.js';
 import type { Mods } from '../state.js';
+import { chars } from '../characteristics.js';
 
 function modsFrom(ctx: Parameters<typeof num>[0], ab: Parameters<typeof num>[1]): Mods {
   const m: Mods = {};
@@ -21,6 +22,18 @@ registerEffect('Pump', {
   *resolve(ctx, ab) {
     const objs = subjects(ctx, ab, 'Self').objects.filter((o) => ctx.g.obj(o.id));
     if (!objs.length) return;
+    const p = ab.params;
+    if (p.NumAtt === 'Double' || p.NumDef === 'Double') {
+      // "double target creature's power (and toughness)": +X/+X where X is its current value, fixed now
+      for (const o of objs) {
+        const c = chars(ctx.g, o);
+        const m = modsFrom(ctx, { ...ab, params: { ...p, NumAtt: p.NumAtt === 'Double' ? String(Math.max(0, c.power ?? 0)) : p.NumAtt, NumDef: p.NumDef === 'Double' ? String(Math.max(0, c.toughness ?? 0)) : p.NumDef } } as typeof ab);
+        if (p.NumAtt === undefined) delete m.addPower;
+        if (p.NumDef === undefined) delete m.addToughness;
+        addEffect(ctx.g, { controller: ctx.controller, source: ctx.source?.id, duration: durationFromForge(p.Duration), objs: [o.id], mods: m, untilPlayer: ctx.controller });
+      }
+      return;
+    }
     const mods = modsFrom(ctx, ab);
     addEffect(ctx.g, { controller: ctx.controller, source: ctx.source?.id, duration: durationFromForge(ab.params.Duration), objs: objs.map((o) => o.id), mods, untilPlayer: ctx.controller });
   },
@@ -31,6 +44,9 @@ registerEffect('PumpAll', {
   aiKind: 'pump',
   *resolve(ctx, ab) {
     const fc = filterCtxFor(ctx.g, ctx.controller, ctx.source, ctx.svars);
+    fc.x = ctx.x;
+    if (!fc.targets) fc.targets = ctx.targets;
+    if (!fc.remembered) fc.remembered = ctx.remembered;
     fc.remembered = ctx.remembered;
     const objs = ctx.g.inZone('battlefield').filter((o) => matchesFilter(fc, ab.params.ValidCards ?? 'Creature', o));
     if (!objs.length) return;

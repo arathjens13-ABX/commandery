@@ -1,6 +1,7 @@
 // `Effect` (basic): creates short-lived continuous effects / delayed triggered abilities.
 import type { ScriptAbility } from '@commandery/shared';
-import { registerEffect } from '../registry.js';
+import { registerEffect, getStatic } from '../registry.js';
+import type { Ctx } from '../registry.js';
 import { svarAbility } from '../abilities.js';
 import { addEffect, durationFromForge } from '../effectsUtil.js';
 import { evalNum } from '../values.js';
@@ -25,8 +26,21 @@ registerEffect('Effect', {
         const line = ctx.svars[nm];
         const st = line ? parseInlineScript(line, 'S') : null;
         if (!st) throw new EngineUnsupported(`Effect static ${nm}`);
-        if (st.api !== 'Continuous') throw new EngineUnsupported(`Effect static mode ${st.api}`);
+        if (st.api !== 'Continuous') {
+          // a rules-modifying static (CantBlockBy, CantAttack, MustAttack, ReduceCost, ...): keep the line itself; statics.ts queries it
+          if (!st.api.split(',').every((m) => getStatic(m))) throw new EngineUnsupported(`Effect static mode ${st.api}`);
+          const rem: string[] = [...ctx.remembered];
+          for (const n of (p.RememberObjects ?? '').split(',').map((x) => x.trim()).filter(Boolean)) {
+            if (n === 'Remembered' || n === 'RememberedCard' || n === 'RememberedLKI' || n === 'DirectRemembered') continue;
+            const r = resolveDefined(ctx, n); rem.push(...r.objects.map((o) => o.id), ...r.players.map((x) => 'p:' + x));
+          }
+          const owner = p.EffectOwner ? resolveDefined(ctx, p.EffectOwner).players[0] ?? ctx.controller : ctx.controller;
+          addEffect(g, { controller: owner, source: ctx.source?.id, duration: dur, mods: {}, untilPlayer: owner });
+          g.s.effects[g.s.effects.length - 1].st = { line: st, svars: { ...ctx.svars }, remembered: rem, sourceName: ctx.sourceName };
+          continue;
+        }
         const sp = st.params;
+        if (sp.MayPlay === 'True') { grantPlay(ctx, p, sp); continue; }
         if (sp.AdjustLandPlays !== undefined) {
           // "You may play an additional land this turn." (Explore, Exploration-style one-shots): the extra drop lasts until end of turn
           if (!['You', undefined].includes(sp.Affected) || (dur !== 'eot')) throw new EngineUnsupported(`Effect static AdjustLandPlays ${sp.Affected ?? ''}`);
@@ -53,6 +67,9 @@ registerEffect('Effect', {
         if (!objs && filter) {
           // freeze the affected set at resolution time (rule 611.2c: continuous effects from resolving spells affect only objects at that time)
           const fc = filterCtxFor(g, ctx.controller, ctx.source, ctx.svars);
+          fc.x = ctx.x;
+          if (!fc.targets) fc.targets = ctx.targets;
+          if (!fc.remembered) fc.remembered = ctx.remembered;
           objs = g.inZone('battlefield').filter((o) => matchesFilter(fc, filter!, o)).map((o) => o.id);
           filter = undefined;
         }
@@ -75,6 +92,50 @@ registerEffect('Effect', {
     }
   },
 });
+
+const PLAY_OK = new Set(['Mode', 'MayPlay', 'Affected', 'AffectedZone', 'EffectZone', 'MayPlayWithoutManaCost', 'MayPlayLimit', 'MayPlayIgnoreType', 'MayPlayIgnoreColor', 'MayLookAt', 'Description', 'Secondary', 'MayPlayDontGrantZonePermissions', 'MayPlayText']);
+
+/**
+ * `Effect | StaticAbilities$ Play` with `SVar:Play:Mode$ Continuous | MayPlay$ True | Affected$ Card.IsRemembered | AffectedZone$ Exile`:
+ * "exile the top card of your library; until end of turn (until the end of your next turn, ...) you may play it". The affected cards are
+ * fixed now; the permission is checked by mayPlayGrants (cast.ts) and ends when the card changes zones or the duration runs out.
+ */
+function grantPlay(ctx: Ctx, p: Record<string, string>, sp: Record<string, string>): void {
+  const g = ctx.g;
+  for (const k of Object.keys(sp)) if (!PLAY_OK.has(k)) throw new EngineUnsupported(`Effect static param ${k}`);
+  const rem: string[] = [];
+  for (const n of (p.RememberObjects ?? '').split(',').map((x) => x.trim()).filter(Boolean)) {
+    if (n === 'Remembered' || n === 'RememberedCard' || n === 'RememberedLKI' || n === 'DirectRemembered') rem.push(...ctx.remembered);
+    else { const r = resolveDefined(ctx, n); rem.push(...r.objects.map((o) => o.id)); }
+  }
+  if (p.ImprintCards) for (const n of p.ImprintCards.split(',')) rem.push(...resolveDefined(ctx, n.trim()).objects.map((o) => o.id));
+  const zones = (sp.AffectedZone ?? 'Exile').toLowerCase().split(',').map((z) => z.trim());
+  const fc = filterCtxFor(g, ctx.controller, ctx.source, ctx.svars);
+  fc.x = ctx.x;
+  if (!fc.targets) fc.targets = ctx.targets;
+  if (!fc.remembered) fc.remembered = ctx.remembered;
+  fc.remembered = [...rem, ...ctx.remembered];
+  const objs: string[] = [];
+  for (const z of zones) {
+    if (z === 'battlefield' || z === 'stack') continue;
+    for (const o of g.inZone(z as 'exile')) if (matchesFilter(fc, sp.Affected ?? 'Card.IsRemembered', o)) objs.push(o.id);
+  }
+  if (!objs.length) return;
+  const who = p.EffectOwner ? resolveDefined(ctx, p.EffectOwner).players[0] ?? ctx.controller : ctx.controller;
+  const d = (p.Duration ?? 'EndOfTurn').trim();
+  const until = d === 'Permanent' || d === 'Perpetual' ? 'forever'
+    : d === 'UntilYourNextTurn' || d === 'UntilYourNextUpkeep' ? 'yourNextTurn'
+      : d === 'UntilTheEndOfYourNextTurn' || d === 'UntilYourNextEndStep' || d === 'UntilEndOfCombatYourNextTurn' ? (d === 'UntilYourNextEndStep' && g.s.activePlayer === who ? 'eot' : 'endOfYourNextTurn')
+        : d === 'AsLongAsControl' || d === 'UntilHostLeavesPlay' ? 'whileSource' : 'eot';
+  const limit = sp.MayPlayLimit !== undefined ? parseInt(sp.MayPlayLimit, 10) || 1 : undefined;
+  (g.s.playGrants ??= []).push({
+    id: ++g.s.nextMisc, player: who, objs, free: sp.MayPlayWithoutManaCost === 'True', limit, until, turn: g.s.turn, taken: g.s.turnsTaken[who] ?? 0,
+    source: ctx.source?.id, sourceName: ctx.sourceName,
+  });
+  g.touch();
+  const when = until === 'eot' ? 'this turn' : until === 'forever' ? 'for as long as they remain there' : until === 'yourNextTurn' ? 'until their next turn' : until === 'whileSource' ? `while ${ctx.sourceName} remains` : 'until the end of their next turn';
+  g.log(`${g.pn(who)} may play ${objs.length === 1 ? 'that card' : (limit ? `${limit === 1 ? 'one' : limit} of those cards` : 'those cards')}${sp.MayPlayWithoutManaCost === 'True' ? ' without paying its mana cost' : ''} ${when}.`);
+}
 
 registerEffect('DelayedTrigger', {
   handledParams: ['Mode', 'Phase', 'Execute', 'RememberObjects', 'ThisTurn', 'TriggerDescription', 'DelayedTriggerDefinedPlayer', 'CopyTriggeringObjects', 'ValidPlayer', 'ValidCard', 'Origin', 'Destination', 'TriggerZones', 'Static', 'ValidSpell'],

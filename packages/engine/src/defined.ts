@@ -44,7 +44,7 @@ export function resolveDefined(ctx: Ctx, def: string | undefined, ownTargets?: T
     const d = raw.trim();
     const targets = ownTargets ?? ctx.targets;
     switch (d) {
-      case 'Self': {
+      case 'Self': case 'Parent': {
         const o = ctx.source ?? (ctx.sourceLki?.obj);
         if (o) out.objects.push(o);
         break;
@@ -67,7 +67,8 @@ export function resolveDefined(ctx: Ctx, def: string | undefined, ownTargets?: T
         }
         break;
       }
-      case 'Remembered': remToResult(ctx, ctx.remembered, out); break;
+      case 'Remembered': case 'DirectRemembered': remToResult(ctx, ctx.remembered, out); break;
+      case 'ReplacedCard': { const o = ctx.scratch.replacedCard as GameObject | undefined; if (o) out.objects.push(o); break; }
       case 'RememberedLKI': case 'DelayTriggerRememberedLKI': case 'DelayTriggerRemembered': remToResult(ctx, ctx.remembered, out); break;
       case 'Imprinted': remToResult(ctx, ctx.imprinted, out); break;
       case 'Enchanted': case 'Equipped': case 'AttachedTo': case 'EnchantedBy': {
@@ -94,12 +95,13 @@ export function resolveDefined(ctx: Ctx, def: string | undefined, ownTargets?: T
       }
       case 'ChosenPlayer': if (ctx.source?.chosen.player) out.players.push(ctx.source.chosen.player); break;
       case 'You.Controller': break;
-      case 'TriggeredCard': case 'TriggeredNewCard': if (ev?.card) { const o = objOrLki(ctx, ev.card); if (o) out.objects.push(o); } break;
+      case 'TriggeredCard': case 'TriggeredNewCard': case 'TriggeredNewCardLKICopy': if (ev?.card) { const o = objOrLki(ctx, ev.card); if (o) out.objects.push(o); } break;
       case 'TriggeredCardLKICopy': case 'TriggeredCardLKI': if (ev?.oldId) { const o = objOrLki(ctx, ev.oldId) ?? (ev.card ? objOrLki(ctx, ev.card) : undefined); if (o) out.objects.push(o); } break;
+      case 'TriggeredCardLKIController': if (ev?.oldId || ev?.card) { const o = objOrLki(ctx, (ev.oldId ?? ev.card)!); if (o) out.players.push(o.controller); } break;
       case 'TriggeredCardController': if (ev?.card) { const o = objOrLki(ctx, ev.card); if (o) out.players.push(o.controller); } break;
       case 'TriggeredCardOwner': if (ev?.card) { const o = objOrLki(ctx, ev.card); if (o) out.players.push(o.owner); } break;
       case 'TriggeredPlayer': case 'TriggeredActivator': case 'TriggeredCardController.': if (ev?.player) out.players.push(ev.player); break;
-      case 'TriggeredSourceCard': case 'TriggeredSource': if (ev?.source) { const o = objOrLki(ctx, ev.source); if (o) out.objects.push(o); } break;
+      case 'TriggeredSourceCard': case 'TriggeredSource': case 'TriggeredSourceLKICopy': case 'TriggeredSources': if (ev?.source) { const o = objOrLki(ctx, ev.source); if (o) out.objects.push(o); } break;
       case 'TriggeredSourceController': if (ev?.source) { const o = objOrLki(ctx, ev.source); if (o) out.players.push(o.controller); } break;
       case 'TriggeredTarget': case 'TriggeredTargets': if (ev?.target) refToResult(ctx, [ev.target], out); break;
       case 'TriggeredDefender': case 'TriggeredDefendingPlayer': {
@@ -109,10 +111,16 @@ export function resolveDefined(ctx: Ctx, def: string | undefined, ownTargets?: T
         }
         break;
       }
-      case 'TriggeredAttacker': case 'TriggeredAttackers': for (const a of ev?.attackers ?? []) { const o = objOrLki(ctx, a); if (o) out.objects.push(o); } break;
-      case 'TriggeredBlocker': case 'TriggeredBlockers': for (const a of ev?.blockers ?? []) { const o = objOrLki(ctx, a); if (o) out.objects.push(o); } break;
+      case 'TriggeredAttacker': case 'TriggeredAttackers': case 'TriggeredAttackerLKICopy': for (const a of ev?.attackers ?? []) { const o = objOrLki(ctx, a); if (o) out.objects.push(o); } break;
+      case 'TriggeredBlocker': case 'TriggeredBlockers': case 'TriggeredBlockerLKICopy': for (const a of ev?.blockers ?? []) { const o = objOrLki(ctx, a); if (o) out.objects.push(o); } break;
+      case 'TriggeredAttackingPlayer': {
+        // the attacking player of an Attacks / AttackersDeclared event
+        if (ev?.player) out.players.push(ev.player);
+        else for (const a of ev?.attackers ?? []) { const o = objOrLki(ctx, a); if (o) { out.players.push(o.controller); break; } }
+        break;
+      }
       case 'Controller': { const src = ctx.source ?? ctx.sourceLki?.obj; out.players.push(src ? src.controller : ctx.controller); break; }
-      case 'Owner': { const src = ctx.source ?? ctx.sourceLki?.obj; out.players.push(src ? src.owner : ctx.controller); break; }
+      case 'Owner': case 'CardOwner': { const src = ctx.source ?? ctx.sourceLki?.obj; out.players.push(src ? src.owner : ctx.controller); break; }
       case 'ActivePlayer': out.players.push(g.s.activePlayer); break;
       case 'Sacrificed': case 'Discarded': case 'Exiled': case 'Cost': {
         const key = d === 'Sacrificed' ? 'sacrificed' : d === 'Discarded' ? 'discarded' : 'exiled';
@@ -128,6 +136,15 @@ export function resolveDefined(ctx: Ctx, def: string | undefined, ownTargets?: T
         } else if (d.startsWith('Player.') || d.startsWith('Opponent.')) {
           const fc = filterCtxOf(ctx);
           for (const p of g.alivePlayers()) if (matchesFilter(fc, d, p.id)) out.players.push(p.id);
+        } else if (/^[A-Za-z]+\.[A-Za-z!]/.test(d) && !d.startsWith('Valid')) {
+          // "Targeted.Creature", "ReplacedNewCard.Creature", "Remembered.withoutSuspend": a Defined word narrowed by a filter
+          const dot = d.indexOf('.');
+          const base = resolveDefined(ctx, d.slice(0, dot), ownTargets);
+          const rest = d.slice(dot + 1);
+          const spec = /^[A-Z]/.test(rest) ? rest : 'Card.' + rest;
+          const fc = filterCtxOf(ctx);
+          for (const o of base.objects) if (matchesFilter(fc, spec, o)) out.objects.push(o);
+          out.players.push(...base.players);
         } else {
           throw new UnsupportedDefined(d);
         }

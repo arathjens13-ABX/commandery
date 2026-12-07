@@ -186,7 +186,7 @@ function* resolveSpell(g: G, item: StackItem, ctx: ReturnType<typeof ctxFromItem
   if (still && still.zone === 'stack') {
     if (item.isCopy) {
       yield* moveObject(g, still.id, 'graveyard', { raw: true });
-    } else if (item.alt === 'flashback') {
+    } else if (item.alt === 'flashback' || item.exileAfter) {
       yield* moveObject(g, still.id, 'exile', {});
     } else if (item.faceIndex === 1 && g.def(still)?.layout === 'adventure') {
       const moved = yield* moveObject(g, still.id, 'exile', {});

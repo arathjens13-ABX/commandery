@@ -37,3 +37,7 @@ import './choose.js';
 import './misc.js';
 import './setState.js';
 import './copy.js';
+import './more.js';
+import './play.js';
+import './clone.js';
+import './library.js';

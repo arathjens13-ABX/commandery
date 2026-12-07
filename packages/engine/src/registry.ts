@@ -101,6 +101,8 @@ export interface StaticCtx {
   controller: PlayerId;
   st: ScriptAbility;
   svars: Record<string, string>;
+  /** remembered objects of an Effect-created static (Card.IsRemembered) */
+  remembered?: string[];
 }
 
 export interface ReplacementCtx {

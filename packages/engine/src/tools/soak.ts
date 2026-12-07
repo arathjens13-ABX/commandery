@@ -10,6 +10,7 @@ import { probeCancel, checkInvariants, loadDbSync, loadPrecons, seatFromPrecon }
 const N = parseInt(process.argv[2] ?? '50', 10);
 const BASE = process.argv[3] ?? 'soak';
 const TURN_CAP = 40;
+const TOP = parseInt(process.env.SOAK_TOP ?? '0', 10); // SOAK_TOP=40 lists more no-ops / manual fallbacks
 void FORMATS;
 
 const db = loadDbSync();
@@ -125,8 +126,8 @@ console.log('  results:', Object.fromEntries(resultKinds));
 for (const [k, v] of [...errors.entries()].sort((a, b) => b[1] - a[1]).slice(0, 25)) console.log(`  ${v}x ${k}`);
 console.log(`  decisions: total=${totalDecisions} perPlayerTurn=${(totalDecisions / Math.max(1, playerTurns)).toFixed(2)} forcedPasses=${forcedPasses} (${(forcedPasses / Math.max(1, playerTurns)).toFixed(2)}/playerTurn) byKind=${JSON.stringify(Object.fromEntries(decisionsByKind))}`);
 console.log(`  resolution lines: ${resolutions}; silent no-op resolutions: ${noopTotal} (${noopByCard.size} distinct); manual fallbacks: ${manualTotal}`);
-for (const [k, v] of [...noopByCard.entries()].sort((a, b) => b[1] - a[1]).slice(0, 12)) console.log(`    no-op ${v}x ${k}`);
-for (const [k, v] of [...manualByReason.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8)) console.log(`    manual ${v}x ${k}`);
+for (const [k, v] of [...noopByCard.entries()].sort((a, b) => b[1] - a[1]).slice(0, TOP || 12)) console.log(`    no-op ${v}x ${k}`);
+for (const [k, v] of [...manualByReason.entries()].sort((a, b) => b[1] - a[1]).slice(0, TOP || 8)) console.log(`    manual ${v}x ${k}`);
 const spt = playerTurns ? spellsCast / playerTurns : 0;
 console.log(`  cancel probes: attempted=${probeStats.attempted} rolledBack=${probeStats.rolledBack} stateMismatch=${probeStats.mismatches}`);
 console.log(`  activity: spellsCast=${spellsCast} activations=${activations} attacks=${attacks} combatDamageEvents=${combatDamageEvents} gamesEndedByPlay=${endedByDamage} playerTurns=${playerTurns} spells/playerTurn=${spt.toFixed(2)}`);

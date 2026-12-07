@@ -17,6 +17,8 @@ export interface FilterCtx {
   /** All object ids that count as "Self" (source id, pre-zone-change id, ...). */
   selfIds: string[];
   svars: Record<string, string>;
+  /** X of the resolving spell/ability (so `cmcLEX` with `SVar:X:Count$xPaid` reads the paid X) */
+  x?: number;
   /** Targets / remembered lists for `TargetedBy`, `IsRemembered`... */
   targets?: TargetRef[];
   remembered?: string[];
@@ -53,6 +55,7 @@ export function filterCtxOf(ctx: import('./registry.js').Ctx): FilterCtx {
   fc.event = ctx.event;
   fc.activator = ctx.controller;
   fc.eventPlayer = ctx.event?.player;
+  fc.x = ctx.x;
   return fc;
 }
 
@@ -242,6 +245,10 @@ function numArg(fc: FilterCtx, a: string): number {
   const ctx = src ? ctxForSource(fc.g, src, fc.svars) : undefined;
   if (ctx) {
     ctx.controller = fc.controller;
+    if (fc.x !== undefined) ctx.x = fc.x;
+    if (fc.targets) ctx.targets = fc.targets;
+    if (fc.remembered) ctx.remembered = fc.remembered;
+    if (fc.event) ctx.event = fc.event;
     const v = evalValue(ctx, a);
     return typeof v === 'number' ? v : parseInt(String(v), 10) || 0;
   }
