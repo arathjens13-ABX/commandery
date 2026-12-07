@@ -6,6 +6,10 @@ The shared progress doc mirrors this file: https://claude.ai/artifact/WZYRAqupeA
 ## [Unreleased]
 _Next: owner go-live on a host (see docs/DEPLOY.md), then the next improvement loop._
 
+### Features, round 15: undo requests, a better replay viewer
+- **Undo** (casual games): the new Undo button next to Concede asks the table to take back your last action (a choice, a pass or a table tool). Everyone else still in the game gets Allow / Deny on a banner (30 seconds to answer; bots always allow); when all allow, the game rewinds to just before that action and everything after it is dropped. You can withdraw your request. Not available in rated games. Server: client message `undo`, server message `undo`; the room rebuilds the engine game from the shortened input log and keeps view versions counting up.
+- **Replay viewer**: shows the turn, whose turn and the step; previous / next turn buttons and a "jump to turn" list; playback speed (0.5× to 4×); keys Left / Right (step), Shift+Left / Right (turn), Space (play / pause). The game-over window links to "Watch the replay", and games that ended because no human was left (for example after conceding to bots) can now be replayed.
+
 ### Features, round 14: commander damage, table presets, deck tracker
 - **Commander damage panel**: one row per opposing commander with a bar toward 21, -1 / +1, and "Hit for N" (when the commander is on the battlefield) that adds its power as commander damage and takes the same life in one click. Opponents' mats show a chip per commander that has hit them ("Atraxa 7/21"), amber from 15 and red at 21.
 - **Table presets** (table Menu): save your stops, auto-yield and watch list, layout, motion and table theme under a name, apply one in a click, and tick "use whenever I play <commander>" so that deck opens with it (a toast says when it applied).

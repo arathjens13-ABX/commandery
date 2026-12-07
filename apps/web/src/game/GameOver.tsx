@@ -1,8 +1,9 @@
 import type { GameResult, GameView } from '@commandery/shared';
+import { Link } from 'react-router-dom';
 import { Modal } from '../components/Modal';
 import { playerName } from './helpers';
 
-export function GameOver({ view, result, changes, onClose, onRematch, onLeave, spectator, children }: { view: GameView; result: GameResult | null; changes: Record<string, { before: number; after: number }> | null; onClose(): void; onRematch?(): void; onLeave?(): void; spectator?: boolean; children?: import('react').ReactNode }) {
+export function GameOver({ view, result, changes, onClose, onRematch, onLeave, spectator, children, replayHref }: { view: GameView; result: GameResult | null; changes: Record<string, { before: number; after: number }> | null; onClose(): void; onRematch?(): void; onLeave?(): void; spectator?: boolean; children?: import('react').ReactNode; replayHref?: string }) {
   const winner = result?.winner ? playerName(view, result.winner) : null;
   const me = view.players.find((p) => p.id === view.you);
   const youConceded = !spectator && me?.status === 'conceded';
@@ -59,6 +60,11 @@ export function GameOver({ view, result, changes, onClose, onRematch, onLeave, s
           <button className="btn btn-primary" onClick={onRematch}>
             Rematch
           </button>
+        )}
+        {replayHref && (
+          <Link className="btn" to={replayHref}>
+            Watch the replay
+          </Link>
         )}
         {onLeave && (
           <button className="btn" onClick={onLeave}>

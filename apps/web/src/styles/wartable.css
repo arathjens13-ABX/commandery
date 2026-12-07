@@ -718,3 +718,7 @@ button.wt-chip:hover { border-color: var(--wt-brass); color: var(--wt-ink); }
 .deckstats-list ul { list-style: none; margin: 2px 0 0; padding: 0; }
 .deckstats-h { font: 700 10px var(--font); letter-spacing: .1em; text-transform: uppercase; color: var(--wt-faint, var(--muted)); }
 .deckstats-n { display: inline-block; min-width: 16px; text-align: right; color: var(--teal); font-variant-numeric: tabular-nums; }
+.undo-banner { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+
+.replay-where { font: 700 13px var(--font); white-space: nowrap; color: var(--gold); }
+.replay-range { width: 180px; }

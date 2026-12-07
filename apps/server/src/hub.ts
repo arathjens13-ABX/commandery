@@ -291,6 +291,13 @@ export class Hub {
       case 'cancelChallenge': return this.onCancelChallenge(c, u, m);
       case 'rematch': return this.onRematch(c, u, m);
       case 'game': return this.onGame(c, u, m);
+      case 'undo': {
+        if (typeof m.gameId !== 'string' || !['request', 'allow', 'deny', 'cancel'].includes(m.action as string)) return this.err(c, m, 'invalid', 'Malformed undo message.');
+        const room = this.rooms.get(m.gameId);
+        if (!room) return this.err(c, m, 'not_found', 'No such game.');
+        const r = room.undoAction(u.id, m.action);
+        return r.ok ? this.ok(c, m) : this.err(c, m, r.code, r.message);
+      }
       case 'spectate': return this.onSpectate(c, u, m);
       case 'unspectate': {
         if (typeof m.gameId !== 'string') return this.err(c, m, 'invalid', 'gameId required.');
@@ -1200,7 +1207,10 @@ export class Hub {
   private async onGetReplay(c: Client, u: UserState, m: Extract<ClientMsg, { t: 'getReplay' }>): Promise<void> {
     if (typeof m.gameId !== 'string' || !idRe.test(m.gameId)) return this.err(c, m, 'invalid', 'gameId required.');
     const row = this.db.game(m.gameId);
-    if (!row || row.ended_at === null || row.aborted || !row.result) return this.err(c, m, 'not_found', 'No finished game with that id.');
+    // A game that ended because no human was left (e.g. you conceded against bots) is replayable too; one stopped by an
+    // engine error is not (its input log may not replay).
+    const endedQuietly = !!row?.aborted && !!row.result && /no players left/i.test(row.result);
+    if (!row || row.ended_at === null || (row.aborted && !endedQuietly) || !row.result) return this.err(c, m, 'not_found', 'No finished game with that id.');
     if (row.private) {
       // Password-table games are private: only players who were seated may replay them.
       const seated = (JSON.parse(row.seats) as { userId?: string }[]).some((s) => s.userId === u.id);

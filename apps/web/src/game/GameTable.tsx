@@ -53,6 +53,8 @@ export interface GameTableProps {
   rated?: boolean | null;
   /** After I conceded or was eliminated: leave the table and go back to the lobby. */
   onLeaveOut?(): void;
+  /** Undo requests (unrated games): the request waiting for answers, and how to ask / answer. */
+  undo?: { state: { by: string; byName: string; waitingOn: string[]; waitingNames: string[]; expiresAt: number } | null; send(action: 'request' | 'allow' | 'deny' | 'cancel'): void } | null;
 }
 
 /** True on phones (narrow or very short landscape screens): the table switches to tabs + a bottom sheet. */
@@ -319,6 +321,39 @@ export function GameTable(props: GameTableProps) {
       Click the permanent to attach {view.objects[attach]?.name ?? 'the card'} to (Esc to cancel).
     </div>
   );
+  const u = props.undo?.state;
+  const undoBanner = u && !finished && (
+    <div className="banner banner-warn undo-banner" role="status">
+      {u.by === you ? (
+        <>
+          <span>
+            <strong>Undo requested.</strong> Waiting for {u.waitingNames.join(', ')} to allow it.
+          </span>
+          <button className="btn btn-sm" onClick={() => props.undo!.send('cancel')}>
+            Withdraw
+          </button>
+        </>
+      ) : (
+        <>
+          <span>
+            <strong>{u.byName}</strong> asks to take back their last action. The game rewinds to just before it.
+          </span>
+          {you && u.waitingOn.includes(you) ? (
+            <span className="row gap">
+              <button className="btn btn-sm btn-primary" onClick={() => props.undo!.send('allow')}>
+                Allow
+              </button>
+              <button className="btn btn-sm" onClick={() => props.undo!.send('deny')}>
+                Deny
+              </button>
+            </span>
+          ) : (
+            <span className="muted small">Waiting for {u.waitingNames.join(', ')}</span>
+          )}
+        </>
+      )}
+    </div>
+  );
   const endedBanner = finished && !overOpen && (
     <div className="banner banner-info" role="status">
       <span><strong>Game over.</strong> {props.result?.abandoned ? 'The game ended without a result.' : 'This table is read-only now.'}</span>
@@ -336,6 +371,11 @@ export function GameTable(props: GameTableProps) {
         <span className={cx('badge', rated ? 'badge-rated' : 'badge-casual')} title={rated ? 'Rated game: counts for the ladder. Table tools are limited.' : 'Casual game: not rated. All table tools are available.'}>
           {rated ? 'Rated' : 'Casual'}
         </span>
+      )}
+      {stillPlaying && props.undo && rated === false && !props.undo.state && (
+        <button className="btn btn-sm" onClick={() => props.undo!.send('request')} title="Ask the table to take back your last action (a choice, a pass or a table tool). Everyone else has to allow it.">
+          Undo
+        </button>
       )}
       {stillPlaying && !phone && (
         <button className="btn btn-sm btn-danger" onClick={concede}>
@@ -392,7 +432,7 @@ export function GameTable(props: GameTableProps) {
         }}
       />
       {finished && overOpen && (
-        <GameOver view={view} result={props.result ?? view.result ?? null} changes={props.ratingChanges ?? null} onClose={() => setOverOpen(false)} onRematch={props.onRematch} onLeave={props.onLeave} spectator={readOnly}>
+        <GameOver view={view} result={props.result ?? view.result ?? null} changes={props.ratingChanges ?? null} onClose={() => setOverOpen(false)} onRematch={props.onRematch} onLeave={props.onLeave} spectator={readOnly} replayHref={props.replay ? undefined : `/replay/${view.gameId}`}>
           <GameSummary v={view} log={props.log} history={lifeHistory} />
         </GameOver>
       )}
@@ -442,6 +482,7 @@ export function GameTable(props: GameTableProps) {
             }}
           >
             {attachBanner}
+          {undoBanner}
             {outBanner}
             {endedBanner}
             {ptab === 'you' && ticker}
@@ -487,6 +528,7 @@ export function GameTable(props: GameTableProps) {
             {topButtons}
           </div>
           {attachBanner}
+          {undoBanner}
           {outBanner}
           {endedBanner}
           <div className={cx('wt-board', 'seats', 'seats-' + players.length)} ref={seatsRef}>

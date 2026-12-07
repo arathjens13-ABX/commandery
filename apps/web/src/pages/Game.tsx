@@ -140,6 +140,7 @@ export function GamePage() {
       rated={rated}
       onLeaveOut={leaveOut}
       onRematch={() => conn.send({ t: 'rematch', gameId: id })}
+      undo={spectating ? null : { state: entry?.undo ?? null, send: (action) => conn.request({ t: 'undo', gameId: id, action }).catch((e: Error) => useToasts.getState().push(e.message, 'error')) }}
       onLeave={async () => {
         if (spectating) conn.send({ t: 'unspectate', gameId: id });
         else if (!finished && !(await confirmDialog('Leave the table view?', 'Your game keeps running and your clock keeps ticking. Use "Return to game" in the top bar to come back.'))) return;

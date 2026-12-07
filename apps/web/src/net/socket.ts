@@ -256,6 +256,18 @@ class Connection {
       case 'clock':
         useGames.getState().applyClock(msg.gameId, msg.clock);
         break;
+      case 'undo': {
+        useGames.getState().applyUndo(msg.gameId, msg.state, msg.outcome === 'done');
+        const me = useSession.getState().user?.name;
+        const text =
+          msg.outcome === 'done' ? (msg.who === me ? 'Your last action was undone.' : `${msg.who} took back their last action.`)
+          : msg.outcome === 'denied' ? `${msg.who === me ? 'You' : msg.who} declined the undo request.`
+          : msg.outcome === 'expired' ? 'The undo request ran out of time.'
+          : msg.outcome === 'cancelled' ? 'The undo request was withdrawn.'
+          : null;
+        if (text) useToasts.getState().push(text, 'info');
+        break;
+      }
       case 'gameOver':
         pacer.flush(msg.gameId);
         useGames.getState().applyOver(msg.gameId, msg.result, msg.ratingChanges);
