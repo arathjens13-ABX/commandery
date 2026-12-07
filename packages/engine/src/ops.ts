@@ -410,7 +410,14 @@ export function* drawCards(g: G, player: PlayerId, n: number): Gen<GameObject[]>
       o.drawnTurn = g.s.turn;
       p.cardsDrawn++;
       out.push(o);
-      emit(g, { type: 'Drawn', card: o.id, player });
+      // the first card a player draws in their own draw step (Orcish Bowmasters: "except the first one they draw in each of their draw steps")
+      let firstInDrawStep = false;
+      if (g.s.step === 'draw' && g.s.activePlayer === player) {
+        const t = (g.s.turnInfo.tally ??= {});
+        firstInDrawStep = !t[`drawstep:${player}`];
+        t[`drawstep:${player}`] = (t[`drawstep:${player}`] ?? 0) + 1;
+      }
+      emit(g, { type: 'Drawn', card: o.id, player, extra: { firstInDrawStep } });
     }
   }
   return out;
