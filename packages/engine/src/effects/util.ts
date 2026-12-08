@@ -61,6 +61,12 @@ export function* yesNo(ctx: Ctx, player: PlayerId, prompt: string): Gen<boolean>
   return resp.kind === 'options' && resp.ids[0] === 'yes';
 }
 
+/** RememberAmount$ True / RememberCounteredCMC$ True: Forge remembers a number, read back by Count$RememberedNumber. */
+export function rememberNumber(ctx: Ctx, ab: { params: Record<string, string | undefined> }, n: number, param = 'RememberAmount'): void {
+  if (ab.params[param] !== 'True') return;
+  ctx.scratch.rememberedNumber = (Number(ctx.scratch.rememberedNumber) || 0) + n;
+}
+
 export function remember(ctx: Ctx, ids: string[]): void {
   for (const id of ids) if (!ctx.remembered.includes(id)) ctx.remembered.push(id);
 }

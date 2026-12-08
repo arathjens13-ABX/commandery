@@ -7,16 +7,26 @@ import { resolveDefined } from '../defined.js';
 import { addEffect } from '../effectsUtil.js';
 import { CARD_TYPES, COLOR_NAME } from '../characteristics.js';
 import { applyReplacements } from '../replace.js';
-import { subjects, num } from './util.js';
+import { subjects, num, chooseCards } from './util.js';
+import { filterCtxOf, matchesFilter } from '../filters.js';
 import type { DelayedTrigger } from '../state.js';
 
 registerEffect('CopyPermanent', {
-  handledParams: ['NumCopies', 'AtEOT', 'NonLegendary', 'Controller', 'RememberTokens', 'TokenTapped', 'TokenAttacking', 'AddTypes', 'AddKeywords', 'SetPower', 'SetToughness', 'PumpKeywords'],
+  handledParams: ['NumCopies', 'AtEOT', 'NonLegendary', 'Controller', 'RememberTokens', 'TokenTapped', 'TokenAttacking', 'AddTypes', 'AddKeywords', 'SetPower', 'SetToughness', 'PumpKeywords', 'Populate', 'Choices', 'ChoiceTitle', 'SetColor'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;
-    if (p.Populate || p.Choices || p.DefinedName || p.SetColor || p.AddAbilities || p.AddTriggers) throw new EngineUnsupported('CopyPermanent variant');
-    const srcs = subjects(ctx, ab, 'Self').objects;
+    if (p.DefinedName || p.AddAbilities || p.AddTriggers) throw new EngineUnsupported('CopyPermanent variant');
+    let srcs = subjects(ctx, ab, 'Self').objects;
+    // Populate (701.36): copy a creature token you control. Choices$: copy one of the matching permanents (or of the Defined cards).
+    const choice = p.Populate === 'True' ? 'Creature.token+YouCtrl' : p.Choices;
+    if (choice) {
+      const fc = filterCtxOf(ctx);
+      const pool = (p.Defined ? srcs : g.inZone('battlefield')).filter((o) => matchesFilter(fc, choice, o));
+      if (!pool.length) return;
+      srcs = pool.length === 1 ? pool : yield* chooseCards(ctx, ctx.controller, pool, 1, 1, p.ChoiceTitle ?? `${ctx.sourceName}: choose a permanent to copy`);
+    }
+    const setColors = p.SetColor ? p.SetColor.split(',').map((c) => COLOR_NAME[c.trim().toLowerCase()]).filter(Boolean) : undefined;
     const owners = p.Controller ? [...new Set(resolveDefined(ctx, p.Controller).players)] : [ctx.controller];
     const copies = num(ctx, ab, 'NumCopies', 1);
     for (const s of srcs) {
@@ -33,6 +43,7 @@ registerEffect('CopyPermanent', {
             else if (!face.types.subtypes.includes(t)) face.types.subtypes.push(t);
           }
           if (p.AddKeywords) face.keywords.push(...p.AddKeywords.split(/\s*&\s*/).map((x) => x.trim()));
+          if (setColors) face.colors = setColors as CardFace['colors'];
           if (p.SetPower !== undefined) face.power = String(num(ctx, ab, 'SetPower', 0));
           if (p.SetToughness !== undefined) face.toughness = String(num(ctx, ab, 'SetToughness', 0));
           const tok = yield* createToken(g, face, 'copy', owner, { tapped: p.TokenTapped === 'True' });

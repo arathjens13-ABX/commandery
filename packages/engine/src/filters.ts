@@ -246,7 +246,7 @@ function looksLikeProp(t: string): boolean {
 const obj = (c: GameObject | PlayerId): GameObject | null => (isPlayerCand(c) ? null : c);
 export { obj as asObject };
 
-function numArg(fc: FilterCtx, a: string): number {
+export function numArg(fc: FilterCtx, a: string): number {
   if (/^-?\d+$/.test(a)) return parseInt(a, 10);
   const src = fc.source;
   const ctx = src ? ctxForSource(fc.g, src, fc.svars) : undefined;
@@ -262,7 +262,7 @@ function numArg(fc: FilterCtx, a: string): number {
   const sv = fc.svars[a];
   return sv && /^-?\d+$/.test(sv) ? parseInt(sv, 10) : 0;
 }
-function cmp(op: string, left: number, right: number): boolean {
+export function cmp(op: string, left: number, right: number): boolean {
   switch (op) {
     case 'GE': return left >= right;
     case 'LE': return left <= right;

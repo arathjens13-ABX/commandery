@@ -1,0 +1,44 @@
+// Player properties used by Forge's `PlayerCount<Who>$HasProperty<prop>` and `Player.<prop>` filters.
+import { registerFilterProp, registerFilterPropPrefix } from './registry.js';
+import { isPlayerCand, matchesFilter, cmp, numArg, charsOf, type FilterCtx } from './filters.js';
+import type { GameObject } from './state.js';
+import type { PlayerId } from '@commandery/shared';
+
+const r = (name: string, pred: (fc: FilterCtx, p: PlayerId, arg: string) => boolean) =>
+  registerFilterProp(name, (fc, c, arg) => isPlayerCand(c) && pred(fc, c, arg ?? ''));
+const rp = (prefix: string, pred: (fc: FilterCtx, p: PlayerId, arg: string) => boolean) =>
+  registerFilterPropPrefix(prefix, (fc, c, arg) => isPlayerCand(c) && pred(fc, c, arg));
+
+const countType = (fc: FilterCtx, p: PlayerId, type: string) => fc.g.battlefieldOf(p).filter((o) => charsOf(fc, o).types.includes(type)).length;
+const tally = (fc: FilterCtx, key: string) => fc.g.s.turnInfo.tally?.[key] ?? 0;
+
+r('isMonarch', (fc, p) => fc.g.s.monarch === p);
+r('hasInitiative', (fc, p) => fc.g.s.initiative === p);
+r('Active', (fc, p) => fc.g.s.activePlayer === p);
+r('IsCorrupted', (fc, p) => fc.g.player(p).poison >= 3);
+r('LostLifeThisTurn', (fc, p) => fc.g.player(p).lifeLost > 0);
+r('wasDealtCombatDamageThisTurn', (fc, p) => tally(fc, `cdmg:${p}`) > 0);
+r('wasDealtNonCombatDamageThisTurn', (fc, p) => tally(fc, `ncdmg:${p}`) > 0);
+r('BeenAttackedThisCombat', (fc, p) => !!fc.g.s.combat?.attackers.some((a) => a.defender === p));
+r('Defending', (fc, p) => !!fc.g.s.combat?.attackers.some((a) => a.defender === p || fc.g.obj(a.defender)?.controller === p));
+r('withMoreLandsThanYou', (fc, p) => countType(fc, p, 'land') > countType(fc, fc.controller, 'land'));
+r('withMoreCreaturesThanYou', (fc, p) => countType(fc, p, 'creature') > countType(fc, fc.controller, 'creature'));
+r('hasFewerCreaturesInPlayThanYou', (fc, p) => countType(fc, p, 'creature') < countType(fc, fc.controller, 'creature'));
+// lifeGE10, lifeLTX
+for (const op of ['GE', 'LE', 'EQ', 'NE', 'GT', 'LT']) rp('life' + op, (fc, p, a) => cmp(op, fc.g.player(p).life, numArg(fc, a)));
+// HasCardsInHand_<filter>_<op><n>, HasCardsInGraveyard_..., HasCardsInLibrary_...
+for (const z of ['Hand', 'Graveyard', 'Library', 'Exile'] as const) {
+  rp(`HasCardsIn${z}_`, (fc, p, a) => {
+    const m = /^(.*)_(GE|LE|EQ|NE|GT|LT)(\w+)$/.exec(a);
+    if (!m) return false;
+    const pfc = { ...fc, controller: p };
+    const n = fc.g.inZone(z.toLowerCase() as 'hand', p).filter((o: GameObject) => matchesFilter(pfc, m[1], o)).length;
+    return cmp(m[2], n, numArg(fc, m[3]));
+  });
+}
+// controlsCreature.powerGE4: the player controls a permanent matching the filter
+rp('controls', (fc, p, a) => {
+  if (!a) return false;
+  const pfc = { ...fc, controller: p };
+  return fc.g.battlefieldOf(p).some((o) => matchesFilter(pfc, a, o));
+});
