@@ -24,11 +24,11 @@ function refToResult(ctx: Ctx, refs: TargetRef[], out: DefinedResult): void {
   }
 }
 
-function remToResult(ctx: Ctx, list: string[], out: DefinedResult): void {
+function remToResult(ctx: Ctx, list: string[], out: DefinedResult, lki = false): void {
   for (const r of list) {
     if (r.startsWith('p:')) out.players.push(r.slice(2));
     else {
-      const o = ctx.g.s.objects[r]; // remembered objects follow to the zone they are in now only if same id
+      const o = ctx.g.s.objects[r] ?? (lki ? ctx.g.s.lki[r]?.obj : undefined); // remembered objects follow to the zone they are in now only if same id
       if (o) out.objects.push(o);
     }
   }
@@ -79,7 +79,9 @@ export function resolveDefined(ctx: Ctx, def: string | undefined, ownTargets?: T
         }
         break;
       }
-      case 'Remembered': case 'DirectRemembered': remToResult(ctx, ctx.remembered, out); break;
+      case 'Remembered': remToResult(ctx, ctx.remembered, out); break;
+      // remembered "as it last existed" (RememberLKI$): a card that left the battlefield still counts for its controller / power
+      case 'DirectRemembered': remToResult(ctx, ctx.remembered, out, true); break;
       case 'RememberedPlayer': for (const r of ctx.remembered) if (r.startsWith('p:')) out.players.push(r.slice(2)); break;
       case 'RememberedController': case 'RememberedOwner': case 'RememberedCardController': {
         for (const r of ctx.remembered) {
@@ -89,9 +91,17 @@ export function resolveDefined(ctx: Ctx, def: string | undefined, ownTargets?: T
         }
         break;
       }
-      case 'OppNonRememberedController': {
-        // "each opponent who doesn't control a remembered card"
-        const ctrl = new Set(ctx.remembered.filter((r) => !r.startsWith('p:')).map((r) => objOrLki(ctx, r)?.controller).filter(Boolean));
+      case 'ImprintedController': case 'ImprintedOwner': {
+        for (const r of ctx.imprinted) {
+          if (r.startsWith('p:')) continue;
+          const o = objOrLki(ctx, r);
+          if (o) out.players.push(d === 'ImprintedOwner' ? o.owner : o.controller);
+        }
+        break;
+      }
+      case 'OppNonRememberedController': case 'OppNonRememberedOwner': {
+        // "each opponent who doesn't control (own) a remembered card"
+        const ctrl = new Set(ctx.remembered.filter((r) => !r.startsWith('p:')).map((r) => { const o = objOrLki(ctx, r); return d === 'OppNonRememberedOwner' ? o?.owner : o?.controller; }).filter(Boolean));
         out.players.push(...g.opponents(ctx.controller).filter((p) => !ctrl.has(p)));
         break;
       }
@@ -147,7 +157,16 @@ export function resolveDefined(ctx: Ctx, def: string | undefined, ownTargets?: T
         }
         break;
       }
-      case 'TriggeredAttacker': case 'TriggeredAttackers': case 'TriggeredAttackerLKICopy': for (const a of (ev?.type === 'Attacks' && ev.card && d !== 'TriggeredAttackers' ? [ev.card] : ev?.attackers ?? [])) { const o = objOrLki(ctx, a); if (o) out.objects.push(o); } break;
+      case 'TriggeredAttacker': case 'TriggeredAttackers': case 'TriggeredAttackerLKICopy': {
+        // "Whenever one or more Dragons you control attack, draw that many cards": only the attackers the trigger names
+        const va = d === 'TriggeredAttackers' && ev?.type !== 'Attacks' ? ctx.trigger?.params.ValidAttackers : undefined;
+        const fc = va ? filterCtxOf(ctx) : undefined;
+        for (const a of (ev?.type === 'Attacks' && ev.card && d !== 'TriggeredAttackers' ? [ev.card] : ev?.attackers ?? [])) {
+          const o = objOrLki(ctx, a);
+          if (o && (!va || matchesFilter(fc!, va, o))) out.objects.push(o);
+        }
+        break;
+      }
       case 'TriggeredBlocker': case 'TriggeredBlockers': case 'TriggeredBlockerLKICopy': for (const a of ev?.blockers ?? []) { const o = objOrLki(ctx, a); if (o) out.objects.push(o); } break;
       case 'TriggeredAttackerController': {
         const a = ev?.type === 'Attacks' && ev.card ? ev.card : ev?.attackers?.[0];

@@ -47,6 +47,8 @@ export function* moveAll(ctx: Ctx, ab: ScriptAbility, objs: GameObject[], dest: 
     if (dest === 'battlefield' && opts.controller === undefined && ab.params.Hidden === 'True') opts.controller = chooser;
     transformedOpt(ctx, ab, cur, dest, opts);
     const moved = yield* moveObject(g, cur.id, dest, opts);
+    // "RememberLKI$ True": remember the object as it last existed (Curse of the Swine: "its controller creates a Boar")
+    if (ab.params.RememberLKI === 'True' && cur.zone !== dest && g.s.lki[cur.id]) ctx.remembered.push(cur.id);
     if (moved) {
       out.push(moved);
       if (dest === 'battlefield' && ab.params.Unearth === 'True') {

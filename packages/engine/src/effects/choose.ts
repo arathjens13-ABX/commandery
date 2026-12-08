@@ -20,11 +20,12 @@ function choosers(ctx: Ctx, def: string | undefined): PlayerId[] {
 }
 
 registerEffect('ChooseCard', {
-  handledParams: ['Choices', 'ChoiceZone', 'ChoiceTitle', 'Amount', 'MinAmount', 'Mandatory', 'AtRandom', 'RememberChosen', 'ImprintChosen', 'ForgetChosen', 'DefinedCards', 'Reveal'],
+  handledParams: ['Choices', 'ChoiceZone', 'ChoiceTitle', 'Amount', 'MinAmount', 'Mandatory', 'AtRandom', 'RememberChosen', 'ImprintChosen', 'ForgetChosen', 'DefinedCards', 'Reveal', 'ControlledByPlayer', 'ChooseEach'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;
-    if (p.ChooseEach || p.ControlledByPlayer || p.IncludeSpellsOnStack || p.LockInText || p.Secretly || p.ChooseEach) throw new EngineUnsupported('ChooseCard variant');
+    if (p.IncludeSpellsOnStack || p.LockInText || p.Secretly) throw new EngineUnsupported('ChooseCard variant');
+    if (p.ChooseEach && ctx.source) ctx.source.chosen.cards = [];
     const max = p.Amount !== undefined ? evalNum(ctx, p.Amount) : 1;
     if (max > 1 && p.RememberChosen !== 'True' && p.ImprintChosen !== 'True') throw new EngineUnsupported('ChooseCard of several cards without Remember/Imprint');
     const zones = (p.ChoiceZone ?? 'Battlefield').toLowerCase().split(',').map((z) => z.trim());
@@ -35,6 +36,27 @@ registerEffect('ChooseCard', {
       if (p.DefinedCards) pool = resolveDefined(ctx, p.DefinedCards).objects.filter((o) => g.obj(o.id));
       else pool = zones.flatMap((z) => (z === 'battlefield' ? g.inZone('battlefield') : g.inZone(z as GameObject['zone'])));
       if (p.Choices) pool = pool.filter((o) => matchesFilter(fc, p.Choices, o));
+      // "ControlledByPlayer$ Chooser": each chooser picks among their own cards; otherwise among the named players' cards
+      if (p.ControlledByPlayer) {
+        const owners = p.ControlledByPlayer === 'Chooser' ? [who] : resolveDefined(ctx, p.ControlledByPlayer).players;
+        pool = pool.filter((o) => owners.includes(o.zone === 'battlefield' || o.zone === 'stack' ? o.controller : o.owner));
+      }
+      // "ChooseEach$ Artifact & Creature & Enchantment & Planeswalker" (Cataclysm-style): one card of each type, if any
+      if (p.ChooseEach) {
+        const picked: GameObject[] = [];
+        for (const type of p.ChooseEach.split('&').map((x) => x.trim()).filter(Boolean)) {
+          const cands = pool.filter((o) => !picked.includes(o) && matchesFilter(fc, type, o));
+          if (!cands.length) continue;
+          const one = cands.length === 1 ? cands : yield* chooseCards(ctx, who, cands, 1, 1, `${ctx.sourceName}: choose ${/^[aeiou]/i.test(type) ? 'an' : 'a'} ${type.toLowerCase()}`);
+          if (one[0]) picked.push(one[0]);
+        }
+        if (!picked.length) continue;
+        if (p.Reveal === 'True') g.log(`${g.pn(who)} chooses ${picked.map((o) => g.r(o)).join(', ')}.`);
+        if (ctx.source) ctx.source.chosen.cards = [...(ctx.source.chosen.cards ?? []), ...picked.map((o) => o.id)];
+        if (p.RememberChosen === 'True') for (const o of picked) if (!ctx.remembered.includes(o.id)) ctx.remembered.push(o.id);
+        if (p.ImprintChosen === 'True') for (const o of picked) if (!ctx.imprinted.includes(o.id)) ctx.imprinted.push(o.id);
+        continue;
+      }
       const mandatory = p.Mandatory === 'True';
       const minDefault = mandatory ? max : 0;
       const min = Math.min(p.MinAmount !== undefined ? evalNum(ctx, p.MinAmount) : minDefault, pool.length);
