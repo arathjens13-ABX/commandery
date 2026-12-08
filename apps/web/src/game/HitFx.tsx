@@ -7,6 +7,7 @@ import { useEffect, useLayoutEffect, useRef } from 'react';
 import { create } from 'zustand';
 import type { GameView, ObjectId, PlayerId, PlayerView } from '@commandery/shared';
 import { beatGap, hitsBetween, MAX_QUEUE, type Hit, type HitSource, type HitTarget } from './hits';
+import { effectsBetween, type EffectBeat, type Tone } from './effects';
 
 // ------------------------------------------------------------------ shown life ----
 /** Life totals held back while their hits are still queued, so the number drains with the beat. */
@@ -44,8 +45,11 @@ function rectOf(el: Element): Rect | undefined {
   const r = el.getBoundingClientRect();
   return r.width ? { x: r.left, y: r.top, w: r.width, h: r.height } : undefined;
 }
+/** The first visible match, trying each comma-separated selector in order (a list is a preference order here). */
 function findEl(sel: string): HTMLElement | null {
-  for (const el of document.querySelectorAll<HTMLElement>(sel)) if (el.getBoundingClientRect().width) return el;
+  for (const part of sel.split(', ')) {
+    for (const el of document.querySelectorAll<HTMLElement>(part)) if (el.getBoundingClientRect().width) return el;
+  }
   return null;
 }
 function resolve(a: Anchor | null): Rect | undefined {
@@ -107,6 +111,8 @@ interface Beat {
   from: Anchor | null;
   to: Anchor;
 }
+/** A queued beat: a hit, or a non-damage effect (poison, counters, the monarch moving ...). */
+type Item = Beat | { fx: EffectBeat };
 
 const COLORS = { spell: '#ff8a4c', combat: 'var(--wt-ember, #f0708f)', gain: 'var(--teal, #5fe0c8)', loss: '#ff5a7a' };
 const NS = 'http://www.w3.org/2000/svg';
@@ -259,7 +265,7 @@ export function HitFx({ view, on }: { view: GameView; on: boolean }) {
   const prev = useRef<GameView | null>(null);
   const lastSeq = useRef(0);
   const seen = useRef<Seen>({ byId: new Map(), byName: new Map() });
-  const queue = useRef<Beat[]>([]);
+  const queue = useRef<Item[]>([]);
   const running = useRef(false);
   const drain = useRef(new LifeDrain());
 
@@ -281,10 +287,11 @@ export function HitFx({ view, on }: { view: GameView; on: boolean }) {
       }
       queue.current.push({ hit, from: sourceAnchor(hit.src, view, seen.current), to: targetAnchor(hit.to, seen.current) });
     }
+    for (const fx of effectsBetween(before, view)) queue.current.push({ fx });
     // far behind (bots trading blows fast): apply the oldest beats at once instead of replaying them all
     while (queue.current.length > MAX_QUEUE) {
       const b = queue.current.shift()!;
-      if (b.hit.to.kind === 'player' && b.hit.life) {
+      if ('hit' in b && b.hit.to.kind === 'player' && b.hit.life) {
         drain.current.step(b.hit.to.id, b.hit.life);
         drain.current.done(b.hit.to.id);
       }
@@ -309,7 +316,8 @@ export function HitFx({ view, on }: { view: GameView; on: boolean }) {
     try {
       while (queue.current.length) {
         const b = queue.current.shift()!;
-        await play(b);
+        if ('hit' in b) await play(b);
+        else if (layer.current && svg.current) await playEffect(layer.current, svg.current, b.fx);
         await sleep(beatGap(queue.current.length + 1));
       }
     } finally {
@@ -367,4 +375,127 @@ export function HitFx({ view, on }: { view: GameView; on: boolean }) {
 /** A player's life total as text, held back while a hit is on its way. */
 export function ShownLife({ p }: { p: PlayerView }) {
   return <>{useLifeShown(p)}</>;
+}
+
+// ------------------------------------------------------------------ effects ----
+const TONE: Record<Tone | 'day' | 'night', string> = {
+  poison: '#8fdc4a',
+  energy: '#ffd75a',
+  experience: '#c9a8ff',
+  rad: '#b6f04a',
+  counter: '#b8a8ff',
+  plus: '#5fe0a8',
+  minus: '#ff6b8a',
+  cmdr: '#f3c66b',
+  crown: '#f3d58a',
+  blessing: '#f3d58a',
+  out: '#9aa0b8',
+  day: '#ffd98a',
+  night: '#7d8cff',
+};
+
+function label(layer: HTMLElement, r: Rect, text: string, color: string, above: boolean): void {
+  const c = mid(r);
+  const f = el(layer, 'fx-label', c.x, above ? r.y - 12 : c.y, text);
+  f.style.setProperty('--c', color);
+  f.animate(
+    [
+      { opacity: 0, transform: 'translateY(8px) scale(.7)' },
+      { opacity: 1, transform: 'scale(1.08)', offset: 0.15 },
+      { opacity: 1, transform: 'scale(1)', offset: 0.3 },
+      { opacity: 1, transform: 'translateY(-16px)', offset: 0.8 },
+      { opacity: 0, transform: 'translateY(-28px)' },
+    ],
+    { duration: 1500, easing: 'ease-out' },
+  ).finished.then(() => f.remove(), () => f.remove());
+}
+
+/** Poison: sickly bubbles rising off the target. */
+function bubbles(layer: HTMLElement, r: Rect, color: string): void {
+  for (let i = 0; i < 9; i++) {
+    const b = el(layer, 'fx-bubble', r.x + Math.random() * r.w, r.y + r.h * (0.4 + Math.random() * 0.6));
+    b.style.setProperty('--c', color);
+    const s = 0.6 + Math.random() * 0.9;
+    b.animate([{ opacity: 0, transform: `scale(${s * 0.4})` }, { opacity: 0.95, transform: `scale(${s})`, offset: 0.25 }, { opacity: 0, transform: `translate(${(Math.random() - 0.5) * 24}px, ${-40 - Math.random() * 40}px) scale(${s * 1.2})` }], {
+      duration: 900 + Math.random() * 400,
+      delay: Math.random() * 260,
+      easing: 'ease-out',
+    }).finished.then(() => b.remove(), () => b.remove());
+  }
+}
+
+function glow(target: Element | null, color: string, inset = false): void {
+  target?.animate([{ boxShadow: `${inset ? 'inset ' : ''}0 0 0 2px ${color}, ${inset ? 'inset ' : ''}0 0 34px color-mix(in srgb, ${color} 55%, transparent)` }, { boxShadow: `${inset ? 'inset ' : ''}0 0 0 0 transparent` }], { duration: 900, easing: 'ease-out' });
+}
+
+function pop(target: Element | null): void {
+  target?.animate([{ transform: 'none' }, { transform: 'scale(1.08)', offset: 0.35 }, { transform: 'none' }], { duration: 420, easing: 'cubic-bezier(.3,1.6,.5,1)', composite: 'add' });
+}
+
+const matSel = (pid: PlayerId) => `[data-player="${esc(pid)}"]`;
+const faceSel = (pid: PlayerId) => `[data-player="${esc(pid)}"] .wt-portrait, [data-player="${esc(pid)}"] .seat-nm, [data-player="${esc(pid)}"] .opp-name, [data-player="${esc(pid)}"]`;
+
+async function playEffect(layer: HTMLElement, svg: SVGSVGElement, fx: EffectBeat): Promise<void> {
+  if (fx.kind === 'table') {
+    const root = findEl('.table-root') ?? document.body;
+    const r = rectOf(root);
+    if (!r) return;
+    const veil = el(layer, `fx-veil fx-veil-${fx.tone}`, r.x, r.y);
+    veil.style.width = `${r.w}px`;
+    veil.style.height = `${r.h}px`;
+    const t = el(veil, 'fx-veil-text', r.w / 2, r.h / 2, fx.text);
+    t.style.position = 'absolute';
+    await veil.animate([{ opacity: 0, backgroundPosition: '100% 0' }, { opacity: 1, offset: 0.25 }, { opacity: 1, offset: 0.7 }, { opacity: 0, backgroundPosition: '0% 0' }], { duration: 1800, easing: 'ease-in-out' }).finished.catch(() => undefined);
+    veil.remove();
+    return;
+  }
+  if (fx.kind === 'pass') {
+    const color = TONE.crown;
+    const toEl = findEl(faceSel(fx.to));
+    const to = toEl && rectOf(toEl);
+    if (!to) return;
+    const fromEl = fx.from ? findEl(faceSel(fx.from)) : null;
+    const from = fromEl && rectOf(fromEl);
+    if (from) await streak(layer, svg, from, to, color, 520);
+    burst(layer, to, color, true);
+    glow(findEl(matSel(fx.to)), color, true);
+    label(layer, to, fx.text, color, true);
+    return;
+  }
+  const color = TONE[fx.tone];
+  if (fx.kind === 'objects') {
+    const many = fx.ids.length > 4;
+    for (const [i, id] of fx.ids.entries()) {
+      const t = findEl(objSel(id));
+      const r = t && rectOf(t);
+      if (!r) continue;
+      glow(t, color);
+      pop(t);
+      if (fx.tone === 'minus') bubbles(layer, r, color);
+      if (!many || i === 0) label(layer, r, many ? `${fx.text} on ${fx.ids.length}` : fx.text, color, false);
+    }
+    return;
+  }
+  // a player
+  const mat = findEl(matSel(fx.player));
+  const spot =
+    (fx.anchor === 'poison' && findEl(`${matSel(fx.player)} [title="Poison counters"], ${matSel(fx.player)} .badge-warn, ${matSel(fx.player)} .badge-bad`)) ||
+    findEl(lifeSel(fx.player)) ||
+    mat;
+  const r = spot && rectOf(spot);
+  if (!r) return;
+  if (fx.tone === 'poison') {
+    bubbles(layer, r, color);
+    burst(layer, r, color, false);
+    glow(mat, color, true);
+  } else if (fx.tone === 'out') {
+    mat?.animate([{ filter: 'none' }, { filter: 'grayscale(1) brightness(.55)', offset: 0.5 }, { filter: 'grayscale(.6) brightness(.8)' }], { duration: 1400, easing: 'ease-out' });
+  } else if (fx.tone === 'cmdr') {
+    glow(mat, color, true);
+    pop(spot);
+  } else {
+    burst(layer, r, color, false);
+    glow(fx.tone === 'blessing' ? mat : spot, color, fx.tone === 'blessing');
+  }
+  label(layer, r, fx.text, color, true);
 }

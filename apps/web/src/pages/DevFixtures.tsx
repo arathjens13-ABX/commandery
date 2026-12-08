@@ -250,6 +250,28 @@ export function withDemoHits(view: GameView, step: number): GameView {
   return { ...view, objects, players, stack, log, version: view.version + step + 1 };
 }
 
+/** `&effects=1`: poison, energy, the monarch moving, counters, a pump and nightfall, a step at a time. */
+export function withDemoEffects(view: GameView, step: number): GameView {
+  const me = view.you ?? view.players[0]!.id;
+  const opps = view.players.filter((p) => p.id !== me);
+  const creatures = (pid: string) => (view.zones[pid]?.battlefield ?? []).filter((id) => view.objects[id]?.types?.includes('creature'));
+  const objects = { ...view.objects };
+  let players = view.players.map((p, i) => ({ ...p, isMonarch: i === 1 }));
+  let dayNight: GameView['dayNight'] = 'day';
+  if (step >= 1) players = players.map((p) => (p.id === opps[0]!.id ? { ...p, poison: p.poison + 3 } : p));
+  if (step >= 2) players = players.map((p) => (p.id === me ? { ...p, counters: { ...p.counters, ENERGY: (p.counters.ENERGY ?? 0) + 2 }, isMonarch: true } : { ...p, isMonarch: false }));
+  if (step >= 3) {
+    const m = creatures(me)[0];
+    if (m) objects[m] = { ...objects[m]!, counters: { ...objects[m]!.counters, P1P1: 2 }, power: (objects[m]!.power ?? 0) + 2, toughness: (objects[m]!.toughness ?? 0) + 2 };
+    for (const o of opps.slice(1)) {
+      const t = creatures(o.id)[0];
+      if (t) objects[t] = { ...objects[t]!, counters: { ...objects[t]!.counters, M1M1: 1 }, power: (objects[t]!.power ?? 0) - 1, toughness: (objects[t]!.toughness ?? 0) - 1 };
+    }
+  }
+  if (step >= 4) dayNight = 'night';
+  return { ...view, objects, players, dayNight, version: view.version + step + 1 };
+}
+
 export function DevFixturesPage() {
   const fixtures = useMemo(loadFixtures, []);
   const want = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('f') : null;
@@ -318,6 +340,14 @@ export function DevFixturesPage() {
     return () => clearTimeout(t);
   }, [demoHits, hitStep]);
   if (fx4 && demoHits) fx4 = { ...fx4, view: withDemoHits(fx4.view, hitStep) };
+  const demoEffects = params.get('effects') === '1';
+  const [fxStep, setFxStep] = useState(0);
+  useEffect(() => {
+    if (!demoEffects || fxStep >= 4) return;
+    const t = setTimeout(() => setFxStep((n) => n + 1), 2200);
+    return () => clearTimeout(t);
+  }, [demoEffects, fxStep]);
+  if (fx4 && demoEffects) fx4 = { ...fx4, view: withDemoEffects(fx4.view, fxStep) };
   // `?src=1`: the pending decision names a card in my hand as its source (to eyeball the source thumbnail)
   const demoSrc = typeof location !== 'undefined' && new URLSearchParams(location.search).get('src') === '1';
   const fx = fx4 && demoSrc && fx4.view.pending?.mine && fx4.view.you ? { ...fx4, view: { ...fx4.view, pending: { ...fx4.view.pending, decision: { ...fx4.view.pending.decision, sourceId: fx4.view.zones[fx4.view.you]?.hand.at(-1) } } } } : fx4;
