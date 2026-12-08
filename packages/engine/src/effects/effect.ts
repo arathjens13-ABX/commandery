@@ -12,7 +12,7 @@ import { resolveDefined } from '../defined.js';
 import { matchesFilter, filterCtxFor } from '../filters.js';
 
 /** Params of an `Effect`'s embedded static (`StaticAbilities$ Foo` -> `SVar:Foo:Mode$ Continuous | ...`) that the handler understands. Shared with cardSupport. */
-export const EFFECT_STATIC_PARAMS = ['Mode', 'Affected', 'AffectedDefined', 'AddPower', 'AddToughness', 'SetPower', 'SetToughness', 'AddKeyword', 'RemoveKeyword', 'RemoveAllAbilities', 'Description', 'EffectZone', 'AdjustLandPlays'];
+export const EFFECT_STATIC_PARAMS = ['Mode', 'Affected', 'AffectedDefined', 'AddPower', 'AddToughness', 'SetPower', 'SetToughness', 'AddKeyword', 'RemoveKeyword', 'RemoveAllAbilities', 'Description', 'EffectZone', 'AdjustLandPlays', 'AffectedZone'];
 
 registerEffect('Effect', {
   handledParams: ['StaticAbilities', 'Triggers', 'Duration', 'Name', 'RememberObjects', 'ImprintCards', 'EffectOwner', 'AILogic', 'Image', 'ValidTgts', 'Defined', 'SVars', 'Abilities', 'ReplacementEffects', 'Boon', 'ExileOnMoved'],
@@ -85,7 +85,10 @@ registerEffect('Effect', {
           fc.x = ctx.x;
           if (!fc.targets) fc.targets = ctx.targets;
           if (!fc.remembered) fc.remembered = ctx.remembered;
-          objs = g.inZone('battlefield').filter((o) => matchesFilter(fc, filter!, o)).map((o) => o.id);
+          // AffectedZone$ Graveyard: "each instant and sorcery card in your graveyard gains flashback until end of turn" (Past in Flames)
+          const zones = (sp.AffectedZone ?? 'Battlefield').split(',').map((z) => z.trim().toLowerCase());
+          if (zones.some((z) => !['battlefield', 'graveyard', 'hand', 'exile', 'library'].includes(z))) throw new EngineUnsupported(`Effect static AffectedZone ${sp.AffectedZone}`);
+          objs = zones.flatMap((z) => g.inZone(z as 'battlefield')).filter((o) => matchesFilter(fc, filter!, o)).map((o) => o.id);
           filter = undefined;
         }
         addEffect(g, { controller: ctx.controller, source: ctx.source?.id, duration: dur, objs, filter, mods, untilPlayer: ctx.controller });

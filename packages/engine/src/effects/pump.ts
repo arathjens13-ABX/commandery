@@ -48,7 +48,7 @@ registerEffect('Pump', {
 });
 
 registerEffect('PumpAll', {
-  handledParams: ['NumAtt', 'NumDef', 'KW', 'ValidCards', 'Duration', 'IsCurse', 'ValidDescription'],
+  handledParams: ['NumAtt', 'NumDef', 'KW', 'ValidCards', 'Duration', 'IsCurse', 'ValidDescription', 'PumpZone'],
   aiKind: 'pump',
   *resolve(ctx, ab) {
     const fc = filterCtxFor(ctx.g, ctx.controller, ctx.source, ctx.svars);
@@ -56,7 +56,9 @@ registerEffect('PumpAll', {
     if (!fc.targets) fc.targets = ctx.targets;
     if (!fc.remembered) fc.remembered = ctx.remembered;
     fc.remembered = ctx.remembered;
-    const objs = ctx.g.inZone('battlefield').filter((o) => matchesFilter(fc, ab.params.ValidCards ?? 'Creature', o));
+    // PumpZone$ Graveyard: "each instant and sorcery card in your graveyard gains flashback until end of turn" (Past in Flames)
+    const zones = (ab.params.PumpZone ?? 'Battlefield').split(',').map((z) => z.trim().toLowerCase()) as 'battlefield'[];
+    const objs = zones.flatMap((z) => ctx.g.inZone(z)).filter((o) => matchesFilter(fc, ab.params.ValidCards ?? 'Creature', o));
     if (!objs.length) return;
     addEffect(ctx.g, { controller: ctx.controller, source: ctx.source?.id, duration: durationFromForge(ab.params.Duration), objs: objs.map((o) => o.id), mods: modsFrom(ctx, ab), untilPlayer: ctx.controller });
   },

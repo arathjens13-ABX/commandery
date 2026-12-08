@@ -2,6 +2,7 @@
 import { registerEffect } from '../registry.js';
 import { subjects, playersOf } from './util.js';
 import { EngineUnsupported } from '../resolve.js';
+import { addEffect, durationFromForge } from '../effectsUtil.js';
 import type { ScriptAbility } from '@commandery/shared';
 import type { DelayedTrigger } from '../state.js';
 
@@ -72,5 +73,20 @@ registerEffect('EndOfTurn', {
     const dt: DelayedTrigger = { id: ++g.s.nextMisc, controller: ctx.controller, source: ctx.source?.id, sourceName: ctx.sourceName, mode: 'Phase', params: { Phase: 'End of Turn' }, execute: exec, svars: {}, remembered: ids, oneShot: true, turn: g.s.turn };
     g.s.delayed.push(dt);
     g.touch();
+  },
+});
+
+// Debuff: "target creature loses flying until end of turn" / "CARDNAME loses defender"
+registerEffect('Debuff', {
+  handledParams: ['Defined', 'ValidTgts', 'TgtPrompt', 'Keywords', 'Duration', 'TargetMin', 'TargetMax'],
+  aiKind: 'pump',
+  *resolve(ctx, ab) {
+    const g = ctx.g;
+    const kws = (ab.params.Keywords ?? '').split(/\s*&\s*/).map((k) => k.trim()).filter(Boolean);
+    if (!kws.length) return;
+    const objs = subjects(ctx, ab, 'Self').objects.filter((o) => g.obj(o.id)?.zone === 'battlefield').map((o) => o.id);
+    if (!objs.length) return;
+    addEffect(g, { controller: ctx.controller, source: ctx.source?.id, duration: durationFromForge(ab.params.Duration), objs, mods: { removeKeywords: kws }, untilPlayer: ctx.controller });
+    for (const id of objs) g.log(`${g.r(id)} loses ${kws.join(' and ').toLowerCase()}${ab.params.Duration === 'Permanent' ? '' : ' until end of turn'}.`);
   },
 });

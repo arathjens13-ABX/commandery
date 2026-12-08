@@ -88,7 +88,7 @@ export function evalValue(ctx: Ctx, expr: string | number | undefined, depth = 0
   // Some Count$ args legitimately contain '/', e.g. "Count$ValidGraveyard Card.YouOwn/Plus.1": only suffixes of the form Name.Arg or bare names are math.
   const mathOps: string[] = [];
   for (const p of ops) {
-    if (/^(Plus|Minus|Times|NMinus|DivideEvenlyDown|DivideEvenlyUp|LimitMax|LimitMin|Half(Up|Down)|Twice|Negative|Thrice|Abs|Mod|Div)(\.|$)/.test(p)) mathOps.push(p);
+    if (/^(Plus|Minus|Times|NMinus|DivideEvenlyDown|DivideEvenlyUp|LimitMax|LimitMin|Half(Up|Down)|Third(Up|Down)|Twice|Negative|Thrice|Abs|Mod|Div)(\.|$)/.test(p)) mathOps.push(p);
     else base += '/' + p;
   }
   let v = evalBase(ctx, base, depth);
@@ -106,6 +106,8 @@ export function evalValue(ctx: Ctx, expr: string | number | undefined, depth = 0
         case 'Thrice': n *= 3; break;
         case 'HalfUp': n = Math.ceil(n / 2); break;
         case 'HalfDown': n = Math.floor(n / 2); break;
+        case 'ThirdUp': n = Math.ceil(n / 3); break;
+        case 'ThirdDown': n = Math.floor(n / 3); break;
         case 'DivideEvenlyDown': case 'Div': n = a ? Math.floor(n / a) : 0; break;
         case 'DivideEvenlyUp': n = a ? Math.ceil(n / a) : 0; break;
         case 'LimitMax': n = Math.min(n, a); break;

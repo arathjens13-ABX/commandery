@@ -161,6 +161,8 @@ registerEffect('StoreSVar', {
       case 'Number': v = evalNum(ctx, p.Expression); break;
       case 'CountSVar': case 'Calculate': v = evalNum(ctx, p.Expression); break;
       case 'Count': v = evalNum(ctx, 'Count$' + p.Expression); break;
+      case 'Triggered': v = evalNum(ctx, 'Triggered$' + p.Expression); break;
+      case 'Targeted': v = evalNum(ctx, 'Targeted$' + p.Expression); break;
       default: throw new EngineUnsupported(`StoreSVar type ${p.Type}`);
     }
     ctx.svars[p.SVar] = String(v);

@@ -595,9 +595,11 @@ export function castOptionsFor(g: G, player: PlayerId, obj: GameObject): CastOpt
   // Flashback
   if (zone === 'graveyard') {
     const f = d.faces[0];
-    for (const k of f.keywords) {
+    // printed flashback, plus flashback granted to the card (Snapcaster Mage, Past in Flames: "equal to its mana cost")
+    const kws = [...new Set([...f.keywords, ...(obj.faceIndex === 0 ? chars(g, obj).keywords : [])])];
+    for (const k of kws) {
       if (keywordName(k) !== 'Flashback') continue;
-      const cost = keywordArg(k);
+      const cost = keywordArg(k) || (f.manaCost ?? '').replace(/\{([^}]+)\}/g, ' $1').trim();
       const pcs = parseCosts(cost);
       if (pcs.unsupported.length) continue;
       out.push({ obj, faceIndex: 0, alt: 'flashback', label: `${f.name} (flashback)`, slots: pcs.slots, hasX: pcs.hasX, extra: pcs, castFrom: 'graveyard', commander: false });
