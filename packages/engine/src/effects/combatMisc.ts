@@ -1,6 +1,9 @@
 // RemoveFromCombat (506.4): the creature stops being an attacking / blocking creature.
 import { registerEffect } from '../registry.js';
-import { subjects } from './util.js';
+import { subjects, playersOf } from './util.js';
+import { EngineUnsupported } from '../resolve.js';
+import type { ScriptAbility } from '@commandery/shared';
+import type { DelayedTrigger } from '../state.js';
 
 registerEffect('RemoveFromCombat', {
   handledParams: ['Defined', 'ValidTgts', 'TgtPrompt', 'UnblockCreaturesBlockedOnlyBy', 'RememberRemovedFromCombat'],
@@ -25,6 +28,49 @@ registerEffect('RemoveFromCombat', {
       if (ab.params.RememberRemovedFromCombat === 'True') ctx.remembered.push(id);
       g.log(`${g.r(id)} is removed from combat.`);
     }
+    g.touch();
+  },
+});
+
+// SkipPhase: "target player skips their next untap step / combat phase [this turn] / all combat phases of their next turn"
+registerEffect('SkipPhase', {
+  handledParams: ['Defined', 'ValidTgts', 'Step', 'Phase', 'Duration', 'Start', 'IsCurse', 'TgtPrompt'],
+  *resolve(ctx, ab) {
+    const g = ctx.g;
+    const p = ab.params;
+    const raw = (p.Step ?? p.Phase ?? '').toLowerCase();
+    const what = raw === 'begincombat' || raw === 'combat' ? 'combat' : raw === 'main' || raw === 'main1' || raw === 'main2' ? 'main' : raw;
+    if (!['untap', 'upkeep', 'draw', 'combat', 'main', 'end'].includes(what)) throw new EngineUnsupported(`SkipPhase ${raw}`);
+    const dur = p.Duration ?? '';
+    for (const pid of playersOf(ctx, ab, 'You')) {
+      const pl = g.player(pid);
+      const e = { what, once: true, since: g.s.turn } as NonNullable<typeof pl.skipSteps>[number];
+      if (dur === 'NextThisTurn') e.turn = g.s.turn;
+      else if (dur === 'EndOfTurn') { e.turn = g.s.turn; e.once = false; }
+      else if (dur === 'UntilTheEndOfTargetedNextTurn' || p.Start === 'FromNext') { e.nextTurn = true; e.once = false; }
+      else if (dur) throw new EngineUnsupported(`SkipPhase Duration ${dur}`);
+      (pl.skipSteps ??= []).push(e);
+      g.log(`${g.pn(pid)} will skip ${e.once ? 'their next' : e.nextTurn ? 'every' : 'each'} ${what === 'combat' ? 'combat phase' : what === 'main' ? 'main phase' : `${what} step`}${e.nextTurn ? ' of their next turn' : e.turn ? ' this turn' : ''}.`);
+    }
+    g.touch();
+  },
+});
+
+// EndOfTurn: "sacrifice / exile it at the beginning of the next end step" (Ball Lightning style delayed cleanup)
+registerEffect('EndOfTurn', {
+  handledParams: ['Defined', 'AtEOT'],
+  *resolve(ctx, ab) {
+    const g = ctx.g;
+    const how = ab.params.AtEOT ?? 'Sacrifice';
+    if (!['Sacrifice', 'Exile', 'Hand', 'Destroy'].includes(how)) throw new EngineUnsupported(`EndOfTurn AtEOT ${how}`);
+    const ids = subjects(ctx, ab, 'Self').objects.map((o) => o.id);
+    if (!ids.length) return;
+    const params: Record<string, string> = how === 'Sacrifice' ? { SacValid: 'DelayTriggerRememberedLKI', Defined: 'You' }
+      : how === 'Destroy' ? { Defined: 'DelayTriggerRememberedLKI' }
+      : { Defined: 'DelayTriggerRememberedLKI', Origin: 'Battlefield', Destination: how === 'Exile' ? 'Exile' : 'Hand' };
+    const exec: ScriptAbility = { kind: 'DB', api: how === 'Sacrifice' ? 'Sacrifice' : how === 'Destroy' ? 'Destroy' : 'ChangeZone', params, raw: '' };
+    const dt: DelayedTrigger = { id: ++g.s.nextMisc, controller: ctx.controller, source: ctx.source?.id, sourceName: ctx.sourceName, mode: 'Phase', params: { Phase: 'End of Turn' }, execute: exec, svars: {}, remembered: ids, oneShot: true, turn: g.s.turn };
+    g.s.delayed.push(dt);
     g.touch();
   },
 });

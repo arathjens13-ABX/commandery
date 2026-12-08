@@ -158,6 +158,23 @@ function emptyPools(g: G): void {
   g.touch();
 }
 
+/** SkipPhase (500.11): does the active player skip this step (or, at beginCombat, the whole combat phase)? */
+function shouldSkip(g: G, step: Step): boolean {
+  const p = g.player(g.s.activePlayer);
+  const list = p.skipSteps;
+  if (!list?.length) return false;
+  const what = step === 'beginCombat' ? 'combat' : step === 'main1' || step === 'main2' ? 'main' : step;
+  const turn = g.s.turn;
+  for (const e of list) if (e.nextTurn && e.since < turn) { e.nextTurn = false; e.turn = turn; e.once = false; }
+  p.skipSteps = list.filter((e) => e.nextTurn || e.turn === undefined || e.turn >= turn);
+  const i = p.skipSteps.findIndex((e) => !e.nextTurn && e.what === what && (e.turn === undefined || e.turn === turn));
+  if (i < 0) return false;
+  if (p.skipSteps[i].once) p.skipSteps.splice(i, 1);
+  if (!p.skipSteps.length) delete p.skipSteps;
+  g.touch();
+  return true;
+}
+
 function beginTurn(g: G): void {
   const s = g.s;
   s.turn++;
@@ -204,6 +221,11 @@ export function* takeTurn(g: G): Gen<void> {
     s.step = step;
     s.revealed = []; // reveal windows last until the next step begins
     g.touch();
+    if (shouldSkip(g, step)) {
+      g.log(`${g.pn(s.activePlayer)} skips their ${step === 'beginCombat' ? 'combat phase' : step === 'main1' || step === 'main2' ? 'main phase' : `${step} step`}.`, { kind: 'game' });
+      if (step === 'beginCombat') while (queue.length && COMBAT_STEPS.includes(queue[0]) && queue[0] !== 'beginCombat') queue.shift();
+      continue;
+    }
     if (step === 'firstStrikeDamage' && !needsFirstStrikeStep(g)) continue;
     if (['declareBlockers', 'firstStrikeDamage', 'combatDamage'].includes(step) && (!s.combat || s.combat.attackers.length === 0)) continue;
     switch (step) {

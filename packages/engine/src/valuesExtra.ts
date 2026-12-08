@@ -111,6 +111,21 @@ for (const [who, def] of Object.entries(WHO)) {
       case 'ValidLibrary': return per(zoneCount('library'));
       case 'ValidExile': return per(zoneCount('exile'));
       case 'AttackersDeclared': return g.s.combat?.attackers.length ?? 0;
+      case 'CardsDiscardedThisTurn': return per((p) => g.s.turnInfo.tally?.[`disc:${p}`] ?? 0);
+      case 'SacrificedThisTurn': {
+        const fc = filterCtxOf(ctx);
+        return per((p) => (g.s.turnInfo.sacrificedIds ?? []).filter((x) => x.by === p && (() => { const o = objOrLki(ctx, x.id); return !!o && matchesFilter(fc, farg || 'Permanent', o); })()).length);
+      }
+      case 'OpponentsAttackedThisTurn': case 'OpponentsAttackedThisCombat': {
+        // players attacked by the counted player's creatures (this combat: the current combat only)
+        const attackedBy = (p: PlayerId) => {
+          const set = new Set<string>();
+          if (m[2] === 'OpponentsAttackedThisCombat') { for (const a of g.s.combat?.attackers ?? []) if (g.obj(a.id)?.controller === p) set.add(a.defender); }
+          else for (const k of Object.keys(g.s.turnInfo.tally ?? {})) { const mm = /^attacked:(.+)>(.+)$/.exec(k); if (mm && mm[1] === p) set.add(mm[2]); }
+          return set.size;
+        };
+        return per(attackedBy);
+      }
       default:
         if (m[2].startsWith('HasProperty')) {
           const prop = m[2].slice('HasProperty'.length) + (farg ? ' ' + farg : '');

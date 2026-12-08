@@ -176,11 +176,10 @@ registerEffect('RevealHand', {
 });
 
 registerEffect('FlipCoin', {
-  handledParams: ['WinSubAbility', 'LoseSubAbility', 'HeadsSubAbility', 'TailsSubAbility', 'NoCall', 'Flipper', 'Amount'],
+  handledParams: ['WinSubAbility', 'LoseSubAbility', 'HeadsSubAbility', 'TailsSubAbility', 'NoCall', 'Flipper', 'Amount', 'FlipUntilYouLose'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;
-    if (p.FlipUntilYouLose) throw new EngineUnsupported('FlipUntilYouLose');
     const flippers = p.Flipper ? playersOf(ctx, { ...ab, params: { Defined: p.Flipper } }, 'You') : [ctx.controller];
     const times = p.Amount !== undefined ? evalNum(ctx, p.Amount) : 1;
     const run = function* (name: string | undefined) {
@@ -190,15 +189,34 @@ registerEffect('FlipCoin', {
       ensureUntargeted(ctx, sub);
       yield* runChain(ctx, sub, name, ctx.targets);
     };
+    if (p.FlipUntilYouLose === 'True') {
+      // "flip a coin until you lose a flip. For each flip you won, ..." (WinSubAbility runs once, with Wins = the count)
+      for (const who of flippers) {
+        let wins = 0;
+        for (let i = 0; i < 200; i++) {
+          const won = g.coin() === g.coin();
+          g.log(`${g.pn(who)} flips a coin and ${won ? 'wins' : 'loses'} the flip.`);
+          emit(g, { type: 'FlippedCoin', player: who, extra: { won } });
+          if (!won) break;
+          wins++;
+        }
+        if (wins > 0 && p.WinSubAbility) {
+          const saved = ctx.svars;
+          ctx.svars = { ...saved, Wins: String(wins) };
+          try { yield* run(p.WinSubAbility); } finally { ctx.svars = saved; }
+        }
+      }
+      return;
+    }
     for (const who of flippers) {
       for (let i = 0; i < times; i++) {
         const heads = g.coin();
         g.log(`${g.pn(who)} flips a coin: ${heads ? 'heads' : 'tails'}.`);
-        emit(g, { type: 'FlippedCoin', player: who, extra: { heads } });
-        if (p.NoCall === 'True') yield* run(heads ? p.HeadsSubAbility : p.TailsSubAbility);
+        if (p.NoCall === 'True') { emit(g, { type: 'FlippedCoin', player: who, extra: { heads } }); yield* run(heads ? p.HeadsSubAbility : p.TailsSubAbility); }
         else {
           // the call has no effect on the odds, so it is made by the engine: the flipper "wins" when the coin matches the call
           const call = g.coin();
+          emit(g, { type: 'FlippedCoin', player: who, extra: { heads, won: call === heads } });
           yield* run(call === heads ? p.WinSubAbility : p.LoseSubAbility);
         }
       }

@@ -73,6 +73,7 @@ export function* declareAttackers(g: G): Gen<void> {
     declared.push({ id: o.id, target: a.target, defender, blockedBy: [], blocked: false });
   }
   s.combat.attackers = declared;
+  { const t = (s.turnInfo.tally ??= {}); for (const a of declared) t[`attacked:${ap}>${a.defender}`] = 1; }
   s.combat.attackersDeclared = true;
   for (const a of declared) {
     const o = g.mustObj(a.id);
