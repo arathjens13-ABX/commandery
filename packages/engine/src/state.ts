@@ -114,6 +114,8 @@ export interface PlayerState {
   /** The Ring (701.54): how many times the Ring has tempted this player, and their current Ring-bearer. */
   ringTempted?: number;
   ringBearer?: ObjectId;
+  /** SkipPhase: steps/phases this player skips (once = only the next one; turn = only during that turn; nextTurn = all of them in their next turn). */
+  skipSteps?: { what: string; once: boolean; turn?: number; nextTurn?: boolean; since: number }[];
 }
 
 export interface ContEffect {
@@ -314,6 +316,8 @@ export interface TurnInfo {
   damageTo?: Record<ObjectId, ObjectId[]>;
   /** Per-turn event tallies used by Count$ values / filters (WS-C1): sacrificed permanents, exploring, etc. */
   tally?: Record<string, number>;
+  /** Permanents sacrificed this turn (LKI ids) and who sacrificed them. */
+  sacrificedIds?: { by: PlayerId; id: ObjectId }[];
 }
 
 export interface GameState {

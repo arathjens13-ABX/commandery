@@ -23,6 +23,13 @@ function usesOtherZones(g: G, o: GameObject): boolean {
 
 export function emit(g: G, ev: GameEvent): void {
   const s = g.s;
+  // per-turn records for PlayerCount…$SacrificedThisTurn / CardsDiscardedThisTurn
+  if ((ev.type === 'Sacrificed' || ev.type === 'Discarded') && ev.player) {
+    const t = (s.turnInfo.tally ??= {});
+    const k = `${ev.type === 'Sacrificed' ? 'sac' : 'disc'}:${ev.player}`;
+    t[k] = (t[k] ?? 0) + 1;
+    if (ev.type === 'Sacrificed' && (ev.oldId || ev.card)) (s.turnInfo.sacrificedIds ??= []).push({ by: ev.player, id: (ev.oldId ?? ev.card)! });
+  }
   const seen = new Set<string>();
   const cands: { obj: GameObject; lki?: LKI }[] = [];
   const add = (o: GameObject | undefined, lki?: LKI) => {

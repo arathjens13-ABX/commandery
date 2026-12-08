@@ -69,7 +69,7 @@ export function resolveDefined(ctx: Ctx, def: string | undefined, ownTargets?: T
       case 'ParentTarget': refToResult(ctx, ctx.parentTargets ?? targets, out); break;
       case 'TargetedPlayer': for (const t of targets) if (t.kind === 'player') out.players.push(t.id); break;
       case 'TargetedCard': for (const t of targets) if (t.kind === 'object') refToResult(ctx, [t], out); break;
-      case 'TargetedController': case 'TargetedOwner': {
+      case 'TargetedController': case 'TargetedOwner': case 'TargetedOrController': case 'ThisTargetedController': {
         for (const t of targets) {
           if (t.kind === 'player') out.players.push(t.id);
           else {
@@ -80,6 +80,30 @@ export function resolveDefined(ctx: Ctx, def: string | undefined, ownTargets?: T
         break;
       }
       case 'Remembered': case 'DirectRemembered': remToResult(ctx, ctx.remembered, out); break;
+      case 'RememberedPlayer': for (const r of ctx.remembered) if (r.startsWith('p:')) out.players.push(r.slice(2)); break;
+      case 'RememberedController': case 'RememberedOwner': case 'RememberedCardController': {
+        for (const r of ctx.remembered) {
+          if (r.startsWith('p:')) continue;
+          const o = objOrLki(ctx, r);
+          if (o) out.players.push(d === 'RememberedOwner' ? o.owner : o.controller);
+        }
+        break;
+      }
+      case 'OppNonRememberedController': {
+        // "each opponent who doesn't control a remembered card"
+        const ctrl = new Set(ctx.remembered.filter((r) => !r.startsWith('p:')).map((r) => objOrLki(ctx, r)?.controller).filter(Boolean));
+        out.players.push(...g.opponents(ctx.controller).filter((p) => !ctrl.has(p)));
+        break;
+      }
+      case 'ChosenCardController': case 'ChosenCardOwner': {
+        const id = ctx.source?.chosen.card;
+        const o = id ? objOrLki(ctx, id) : undefined;
+        if (o) out.players.push(d === 'ChosenCardOwner' ? o.owner : o.controller);
+        break;
+      }
+      case 'NextPlayerToYourLeft': out.players.push(g.nextPlayer(ctx.controller)); break;
+      case 'NextPlayerToYourRight': { const ord = g.apnap(ctx.controller); if (ord.length > 1) out.players.push(ord[ord.length - 1]); break; }
+      case 'TopOfLibrary': { const id = g.s.lists[ctx.controller].library.at(-1); const o = id ? g.obj(id) : undefined; if (o) out.objects.push(o); break; }
       case 'ReplacedCard': { const o = ctx.scratch.replacedCard as GameObject | undefined; if (o) out.objects.push(o); break; }
       case 'RememberedLKI': case 'DelayTriggerRememberedLKI': case 'DelayTriggerRemembered': remToResult(ctx, ctx.remembered, out); break;
       case 'Imprinted': remToResult(ctx, ctx.imprinted, out); break;

@@ -74,6 +74,17 @@ registerTrigger('TapsForMana', {
 });
 registerTrigger('LandPlayed', { handledParams: ['ValidCard', 'ValidPlayer'], events: ['LandPlayed'], matches(tc, ev) { return validCard(tc, ev) && validPlayer(tc, ev, 'ValidPlayer', ev.player); } });
 registerTrigger('RingTemptsYou', { handledParams: ['ValidCard', 'ValidPlayer'], events: ['RingTemptsYou'], matches(tc, ev) { return validCard(tc, ev) && validPlayer(tc, ev, 'ValidPlayer', ev.player); } });
+// "Whenever you win a coin flip" (Krark's Thumb, Toothy and Zndrsplt): only called flips have a winner
+registerTrigger('FlippedCoin', {
+  handledParams: ['ValidPlayer', 'ValidResult'],
+  events: ['FlippedCoin'],
+  matches(tc, ev) {
+    const r = tc.trig.params.ValidResult;
+    const won = (ev.extra as { won?: boolean } | undefined)?.won;
+    if (r && (won === undefined || (r === 'Win') !== won)) return false;
+    return validPlayer(tc, ev, 'ValidPlayer', ev.player);
+  },
+});
 registerTrigger('MadnessExiled', { handledParams: ['ValidCard'], events: ['MadnessExiled'], matches(tc, ev) { return validCard(tc, ev); } });
 registerTrigger('Transformed', { handledParams: ['ValidCard'], events: ['Transformed'], matches(tc, ev) { return validCard(tc, ev); } });
 registerTrigger('TurnFaceUp', { handledParams: ['ValidCard'], events: ['TurnFaceUp'], matches(tc, ev) { return validCard(tc, ev); } });
