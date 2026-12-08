@@ -82,7 +82,7 @@ sed -i 's/commandery-CHANGE-ME/<your-app-name>/g' fly.toml
 
 # 3. Create the app and its single volume (same region as primary_region in fly.toml)
 fly apps create <your-app-name>
-fly volumes create commandery_data --region sea --size 3 --app <your-app-name>   # answer "yes" to the single-volume warning
+fly volumes create commandery_data --region sjc --size 3 --app <your-app-name>   # answer "yes" to the single-volume warning
 
 # 4. Build remotely and deploy exactly one machine
 fly deploy --ha=false
