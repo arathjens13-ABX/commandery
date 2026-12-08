@@ -16,13 +16,21 @@ export function* putCountersOn(ctx: Ctx, ref: TargetRef, type: string, n: number
 }
 
 registerEffect('PutCounter', {
-  handledParams: ['CounterType', 'CounterNum', 'Defined', 'ValidTgts', 'Placer', 'ETB', 'SpellDescription', 'RememberAmount'],
+  handledParams: ['CounterType', 'CounterNum', 'Defined', 'ValidTgts', 'Placer', 'ETB', 'SpellDescription', 'RememberAmount', 'CounterTypePerDefined'],
   aiKind: 'counters',
   *resolve(ctx, ab) {
-    const type = counterKey(ab.params.CounterType ?? 'P1P1');
+    const raw = ab.params.CounterType ?? 'P1P1';
+    const choices = raw.split(',').map((x) => x.trim()).filter(Boolean);
+    let type = counterKey(choices[0]);
     const n = num(ctx, ab, 'CounterNum', 1);
     const sub = subjects(ctx, ab, 'Self');
-    for (const o of sub.objects) if (ctx.g.obj(o.id)) { const k = yield* putCountersOn(ctx, { kind: 'object', id: o.id }, type, n); rememberNumber(ctx, ab, k); if (k) ctx.g.log(`${ctx.sourceName} puts ${k} ${type} counter${k > 1 ? 's' : ''} on ${ctx.g.r(o.id)}.`); }
+    // "put your choice of a vigilance, reach or trample counter on it" (CounterType$ A,B,C: chosen for each object)
+    const pick = function* (label: string): Gen<string> {
+      if (choices.length < 2) return type;
+      const resp = yield { kind: 'chooseOption', purpose: 'other', player: ctx.controller, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: choose a counter to put on ${label}`, options: choices.map((c) => ({ id: c, label: `${c} counter` })), min: 1, max: 1, cancellable: false };
+      return counterKey(resp.kind === 'options' && choices.includes(resp.ids[0]) ? resp.ids[0] : choices[0]);
+    };
+    for (const o of sub.objects) if (ctx.g.obj(o.id)) { type = yield* pick(ctx.g.nameOf(o)); const k = yield* putCountersOn(ctx, { kind: 'object', id: o.id }, type, n); rememberNumber(ctx, ab, k); if (k) ctx.g.log(`${ctx.sourceName} puts ${k} ${type} counter${k > 1 ? 's' : ''} on ${ctx.g.r(o.id)}.`); }
     for (const p of sub.players) rememberNumber(ctx, ab, yield* putCountersOn(ctx, { kind: 'player', id: p }, type, n));
   },
 });

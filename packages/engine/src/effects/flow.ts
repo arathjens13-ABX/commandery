@@ -140,7 +140,7 @@ registerEffect('Bookkeeping', {
     if (p.RememberObjects) for (const r of rememberRefs(ctx, p.RememberObjects)) if (!ctx.remembered.includes(r)) ctx.remembered.push(r);
     if (p.ImprintCards) for (const r of rememberRefs(ctx, p.ImprintCards)) if (!ctx.imprinted.includes(r)) ctx.imprinted.push(r);
     if (p.ForgetObjects) { const gone = new Set(rememberRefs(ctx, p.ForgetObjects)); ctx.remembered = ctx.remembered.filter((x) => !gone.has(x)); }
-    if (p.ForgetImprinted) { const gone = new Set(rememberRefs(ctx, p.ForgetImprinted)); ctx.imprinted = ctx.imprinted.filter((x) => !gone.has(x)); }
+    if (p.ForgetImprinted) { const gone = new Set(rememberRefs(ctx, p.ForgetImprinted)); for (let i = ctx.imprinted.length - 1; i >= 0; i--) if (gone.has(ctx.imprinted[i])) ctx.imprinted.splice(i, 1); }
     if (p.RememberAll) {
       const fc = filterCtxOf(ctx);
       const zone = (p.RememberZone ?? 'Battlefield').toLowerCase();

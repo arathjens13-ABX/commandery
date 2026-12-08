@@ -69,6 +69,7 @@ export function* moveAll(ctx: Ctx, ab: ScriptAbility, objs: GameObject[], dest: 
         yield* enterAttacking(g, moved, { prefer, like: ctx.source?.id !== cur.id ? ctx.source?.id : undefined });
       }
       if (ab.params.RememberChanged === 'True') ctx.remembered.push(moved.id);
+      imprintMoved(ctx, ab, moved);
     }
   }
   return out;
@@ -141,7 +142,7 @@ registerEffect('ChangeZone', {
           if (dest === 'battlefield' && mo.controller === undefined) mo.controller = searcher;
           transformedOpt(ctx, ab, o, dest, mo);
           const m = yield* moveObject(g, o.id, dest, mo);
-          if (m) { moved.push(m); if (p.RememberChanged === 'True') ctx.remembered.push(m.id); }
+          if (m) { moved.push(m); if (p.RememberChanged === 'True') ctx.remembered.push(m.id); imprintMoved(ctx, ab, m); }
         }
         if (moved.length) g.log(`${g.pn(searcher)} puts ${moved.map((o) => ((dest === 'hand' || dest === 'library') && (fromLibrary || origins.includes('hand')) ? 'a card' : g.r(o))).join(', ')} into the ${dest}.`);
       }
@@ -151,6 +152,15 @@ registerEffect('ChangeZone', {
     }
   },
 });
+
+/** Imprint$ True (Isochron Scepter, Chrome Mox): the card is imprinted on — and, in exile, "exiled with" — the source. */
+function imprintMoved(ctx: Ctx, ab: { params: Record<string, string | undefined> }, m: GameObject): void {
+  if (ab.params.Imprint !== 'True' || !ctx.source) return;
+  if (!ctx.source.imprinted.includes(m.id)) ctx.source.imprinted.push(m.id);
+  if (ctx.imprinted !== ctx.source.imprinted && !ctx.imprinted.includes(m.id)) ctx.imprinted.push(m.id);
+  if (m.zone === 'exile') (ctx.source.linked ??= []).includes(m.id) || ctx.source.linked!.push(m.id);
+  ctx.g.touch();
+}
 
 /** An object that changed zones since the ability was created: follow it via the event that moved it (400.7). */
 function followMoved(ctx: Ctx, o: GameObject): GameObject | undefined {

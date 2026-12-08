@@ -62,7 +62,14 @@ registerReplacement('Moved', {
         if (!paid) x.tapped = true;
       } else x.tapped = true;
     } else if (sub.api === 'PutCounter' && sub.params.ETB === 'True') {
-      const ct = counterKey(sub.params.CounterType ?? 'P1P1');
+      const choices = (sub.params.CounterType ?? 'P1P1').split(',').map((c) => c.trim()).filter(Boolean);
+      let ct = counterKey(choices[0]);
+      if (choices.length > 1) {
+        // "enters with your choice of a flying counter or a hexproof counter"
+        const who = eo?.controller ?? rc.source?.controller ?? g.s.activePlayer;
+        const resp = yield { kind: 'chooseOption', purpose: 'other', player: who, sourceId: eo?.id, prompt: `${eo ? g.nameOf(eo) : 'It'} enters with your choice of counter`, options: choices.map((c) => ({ id: c, label: `${c} counter` })), min: 1, max: 1, cancellable: false };
+        if (resp.kind === 'options' && choices.includes(resp.ids[0])) ct = counterKey(resp.ids[0]);
+      }
       const vctx = ctxForSource(g, eo ?? rc.source, rc.svars);
       vctx.x = eo?.cast?.x ?? 0;
       let n = 1;

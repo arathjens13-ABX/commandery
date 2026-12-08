@@ -389,6 +389,11 @@ export function chars(g: G, o: GameObject): Chars {
           if (!c.supertypes.includes('Legendary')) c.supertypes.push('Legendary');
           c.keywords.push(`Ring-bearer:${Math.min(4, pl.ringTempted ?? 1)}`);
         }
+        // keyword counters (122.1b): a flying / deathtouch / hexproof … counter gives the permanent that keyword
+        for (const [k, n] of Object.entries(o.counters)) {
+          const kw = n > 0 ? KEYWORD_COUNTERS[k] : undefined;
+          if (kw && !c.keywords.includes(kw)) c.keywords.push(kw);
+        }
         synthesizeKeywordScripts(g, o, c); addIntrinsicLandAbilities(c);
       }
       if (layer === 'modpt') {
@@ -410,6 +415,12 @@ export function chars(g: G, o: GameObject): Chars {
   } else g.nestedChars.set(o.id, c);
   return c;
 }
+
+const KEYWORD_COUNTERS: Record<string, string> = {
+  FLYING: 'Flying', FIRSTSTRIKE: 'First Strike', DOUBLESTRIKE: 'Double Strike', DEATHTOUCH: 'Deathtouch', DECAYED: 'Decayed', EXALTED: 'Exalted',
+  HASTE: 'Haste', HEXPROOF: 'Hexproof', INDESTRUCTIBLE: 'Indestructible', LIFELINK: 'Lifelink', MENACE: 'Menace', REACH: 'Reach', SHADOW: 'Shadow',
+  TRAMPLE: 'Trample', VIGILANCE: 'Vigilance',
+};
 
 function layerRelevant(e: EffInst, layer: string): boolean {
   const m = e.mods as Mods & { setPowerExpr?: string; setToughnessExpr?: string };
