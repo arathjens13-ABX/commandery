@@ -44,7 +44,19 @@ export interface ManaSource {
 }
 
 /** Mana abilities a player can activate right now by paying only simple costs (tap, sac self, life). */
-export function manaSources(g: G, player: PlayerId, exclude?: Set<ObjectId>): ManaSource[] {
+/** Restricted mana ("spend this mana only to cast a creature spell of the chosen type") may pay for `spell`. */
+function restrictionAllows(g: G, src: GameObject, svars: Record<string, string>, restrict: string, spell: GameObject): boolean {
+  const fc = filterCtxFor(g, src.controller, src, svars);
+  for (const part of restrict.split(',').map((x) => x.trim()).filter(Boolean)) {
+    // the spell is checked before it is on the stack: "Spell.Creature+ChosenType" -> "Card.Creature+ChosenType"
+    const spec = /^Spell\b/.test(part) ? 'Card' + part.slice(5) : part;
+    if (!/^(Card|Creature|Instant|Sorcery|Artifact|Enchantment|Planeswalker|Permanent|Legendary|Historic)\b/.test(spec)) continue;
+    try { if (matchesFilter(fc, spec, spell)) return true; } catch { /* unknown property: not allowed */ }
+  }
+  return false;
+}
+
+export function manaSources(g: G, player: PlayerId, exclude?: Set<ObjectId>, spell?: GameObject): ManaSource[] {
   const out: ManaSource[] = [];
   for (const o of g.battlefieldOf(player)) {
     if (o.phasedOut || exclude?.has(o.id)) continue;
@@ -74,9 +86,11 @@ export function manaSources(g: G, player: PlayerId, exclude?: Set<ObjectId>): Ma
       if (!options || options.length === 0) continue;
       // Restricted mana ("spend this mana only to cast Dragon spells") isn't tracked through the pool, so it is never
       // used automatically; the player can still activate it at priority and spend it knowingly.
-      if (ab.params.RestrictValid) continue;
+      // When paying for a spell the restriction allows (Pillar of Origins, Cavern of Souls), it is used first.
+      const restricted = !!ab.params.RestrictValid;
+      if (restricted && !(spell && restrictionAllows(g, o, c.svars, ab.params.RestrictValid!, spell))) continue;
       const colors = new Set(options.flat());
-      let rank = colors.size * 10 + (isCreature(c) ? 5 : 0) + (pc.parts.length ? 20 : 0) + (o.commanderKey ? 3 : 0);
+      let rank = colors.size * 10 + (isCreature(c) ? 5 : 0) + (pc.parts.length ? 20 : 0) + (o.commanderKey ? 3 : 0) - (restricted ? 100 : 0);
       if (pc.parts.some((p) => p.t === 'sac')) rank += 50;
       if (isFilter) rank += 200; // only when a plain source cannot do the job
       const slotText = isFilter ? slotsToText(pc.slots) : '';
@@ -99,9 +113,9 @@ export function lifeAllowsPhyrexian(g: G, player: PlayerId): number {
 }
 
 /** Total slots after applying X and cost changes (see computeCost). */
-export function canAffordSlots(g: G, player: PlayerId, slots: CostSlot[], exclude?: Set<ObjectId>): boolean {
+export function canAffordSlots(g: G, player: PlayerId, slots: CostSlot[], exclude?: Set<ObjectId>, spell?: GameObject): boolean {
   if (slots.length === 0) return true;
-  const srcs = manaSources(g, player, exclude);
+  const srcs = manaSources(g, player, exclude, spell);
   const p = g.player(player);
   return solveCost(slots, p.mana, solverSources(srcs), { life: p.life, allowLife: true }) !== null;
 }
@@ -261,10 +275,10 @@ export function paymentIsUnambiguous(g: G, player: PlayerId, slots: CostSlot[], 
 }
 
 /** The payMana decision + settlement. Returns null if cancelled. */
-export function* payManaSlots(g: G, player: PlayerId, slots: CostSlot[], source: GameObject | undefined, cancellable: boolean, label = '', excludeSources?: Set<ObjectId>): Gen<Spent | null> {
+export function* payManaSlots(g: G, player: PlayerId, slots: CostSlot[], source: GameObject | undefined, cancellable: boolean, label = '', excludeSources?: Set<ObjectId>, spell?: GameObject): Gen<Spent | null> {
   if (slots.length === 0) return { total: 0, colors: [] };
   const exclude = excludeSources ?? new Set<ObjectId>();
-  const srcs = manaSources(g, player, exclude);
+  const srcs = manaSources(g, player, exclude, spell);
   const p = g.player(player);
   const phyCount = slots.filter((s) => s.t === 'phyrexian').length;
   const plan = solveCost(slots, p.mana, solverSources(srcs), { life: p.life, allowLife: true });
@@ -787,7 +801,7 @@ export function legalActions(g: G, player: PlayerId): ActionAux[] {
       let slots0 = totalCastSlots(g, player, opt, 0);
       if (opt.alt !== 'facedown') slots0 = reduceForAffordability(g, player, o, slots0);
       // X spells: assume X=0 for affordability
-      if (!canAffordSlots(g, player, slots0)) continue;
+      if (!canAffordSlots(g, player, slots0, undefined, o)) continue;
       // extra costs
       if (opt.extra && !canPayParts(g, player, o, opt.extra)) continue;
       const addl = opt.alt === 'facedown' ? null : spellAdditionalParts(fc);
@@ -1128,7 +1142,7 @@ export function* castSpell(g: G, player: PlayerId, objId: ObjectId, optionKey: n
     if (rest === null) return fail();
     payslots = rest;
   }
-  spent = yield* payManaSlots(g, player, payslots, moved, true, face.name);
+  spent = yield* payManaSlots(g, player, payslots, moved, true, face.name, undefined, moved);
   if (spent === null) return fail();
   moved.cast = { from: fromZone, x, kicked: item.kicked, alt: opt.alt, manaSpent: spent.total, colorsSpent: spent.colors };
   item.manaSpent = { total: spent.total, colors: spent.colors };

@@ -66,7 +66,17 @@ registerEffect('Mana', {
   *resolve(ctx, ab) {
     const opts = options(ctx, ab);
     if (!opts || !opts.length) return;
-    const choice = Math.min(ctx.manaChoice ?? 0, opts.length - 1);
+    let choice = ctx.manaChoice ?? -1;
+    if (choice < 0 || choice >= opts.length) {
+      // resolved off the stack (a loyalty ability such as Domri, Anarch of Bolas' +1, or a triggered/spell "add one mana of
+      // any color"): nobody picked an option while activating it, so the player chooses now
+      choice = 0;
+      if (opts.length > 1) {
+        const who = ab.params.Defined && ab.params.Defined !== 'You' ? resolveDefined(ctx, ab.params.Defined).players[0] ?? ctx.controller : ctx.controller;
+        const resp = yield { kind: 'chooseOption', purpose: 'other', player: who, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: choose the mana to add`, options: opts.map((o, i) => ({ id: String(i), label: o.map((sy) => `{${sy}}`).join('') })), min: 1, max: 1, cancellable: false };
+        if (resp.kind === 'options') choice = Math.max(0, Math.min(opts.length - 1, parseInt(resp.ids[0], 10) || 0));
+      }
+    }
     addTo(ctx, ab, opts[choice]);
   },
 });
