@@ -17,10 +17,14 @@
     "start": "npm start -w @commandery/server",
     "fetch:forge": "bash scripts/fetch-forge.sh",
     "coverage": "npm run coverage -w @commandery/engine",
-    "setup": "npm run fetch:forge && npm run build:cards && npm run build && npm run coverage"
+    "setup": "npm run fetch:forge && npm run build:cards && npm run build && npm run coverage",
+    "e2e": "playwright test -c e2e/playwright.config.ts"
   },
   "engines": {
     "node": ">=22.13"
   },
-  "license": "GPL-3.0-or-later"
+  "license": "GPL-3.0-or-later",
+  "devDependencies": {
+    "@playwright/test": "1.63.0"
+  }
 }

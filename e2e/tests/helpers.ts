@@ -1,0 +1,67 @@
+import { expect, type Page } from '@playwright/test';
+
+/** Card art comes from Scryfall in real use; tests answer with blank placeholders so they never touch the network. */
+export async function mockArt(page: Page): Promise<void> {
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="488" height="680"><rect width="488" height="680" fill="#4a5568"/></svg>';
+  await page.route(/scryfall\.(com|io)/, async (r) => {
+    if (r.request().url().includes('/cards/collection')) return r.fulfill({ status: 200, contentType: 'application/json', body: '{"object":"list","data":[],"not_found":[]}' });
+    return r.fulfill({ status: 200, contentType: 'image/svg+xml', body: svg });
+  });
+}
+
+/** Collects page errors and console errors; assert it is empty at the end of a test. */
+export function watchErrors(page: Page): string[] {
+  const errs: string[] = [];
+  page.on('pageerror', (e) => errs.push(`pageerror: ${e.message}`));
+  page.on('console', (m) => {
+    if (m.type() === 'error') errs.push(`console: ${m.text()}`);
+  });
+  return errs;
+}
+
+export const decision = (page: Page) => page.locator('.decision').first();
+
+/** Starts a practice game against one bot from the lobby and keeps the opening hand. */
+export async function startPracticeGame(page: Page): Promise<void> {
+  await page.goto('/');
+  await page.getByRole('button', { name: /^1$/ }).first().click();
+  await page.getByRole('button', { name: /^Play vs 1 bot/ }).click();
+  await page.waitForURL(/\/game\//);
+  await expect(decision(page)).toContainText(/Keep this hand/, { timeout: 30_000 });
+  await decision(page).getByRole('button', { name: /^Keep hand/ }).click();
+}
+
+async function atMyMain(page: Page): Promise<boolean> {
+  const head = ((await decision(page).innerText({ timeout: 1000 }).catch(() => '')) ?? '').split('\n')[0]?.trim() ?? '';
+  const mine = /^Your turn/.test((await page.locator('.wt-turn-who').innerText({ timeout: 1000 }).catch(() => '')) ?? '');
+  const step = ((await page.locator('[aria-current=step]').first().innerText({ timeout: 1000 }).catch(() => '')) ?? '').trim();
+  return mine && step === 'Main 1' && head === 'You have priority';
+}
+
+/** Passes priority (and answers any other prompt with its first choice) until it is your own first main phase,
+ *  the stack is empty and you hold priority. Checks twice so a view that is still updating is not mistaken for it. */
+export async function untilMyMain(page: Page, maxSteps = 150): Promise<void> {
+  for (let i = 0; i < maxSteps; i++) {
+    if ((await atMyMain(page)) && (await page.waitForTimeout(500), await atMyMain(page))) return;
+    const d = decision(page);
+    const head = ((await d.innerText({ timeout: 1000 }).catch(() => '')) ?? '').split('\n')[0] ?? '';
+    const before = head;
+    if (/^You have priority/.test(head)) await d.getByRole('button', { name: /^Pass priority/ }).click({ timeout: 2000 }).catch(() => {});
+    else if (/is (deciding|choosing)|has priority|^Waiting/.test(head) || !head) await page.waitForTimeout(300);
+    else if (await page.locator('.tile.hl-legal').count()) {
+      // choose cards (discard to hand size and the like): pick the first legal card, then confirm
+      await page.locator('.tile.hl-legal').first().click({ timeout: 2000 }).catch(() => {});
+      await d.getByRole('button', { name: /^Confirm/ }).first().click({ timeout: 2000 }).catch(() => {});
+    } else {
+      const named = d.getByRole('button', { name: /^(Keep hand|No attackers|No blocks|Auto pay|Done|OK|Confirm)/ });
+      if (await named.count()) await named.first().click({ timeout: 2000 }).catch(() => {});
+      else await d.locator('.opt-list button, button.btn:not(.btn-ghost)').first().click({ timeout: 2000 }).catch(() => {});
+    }
+    await expect.poll(async () => ((await d.innerText({ timeout: 1000 }).catch(() => '')) ?? '').split('\n')[0] !== before || (await atMyMain(page)), { timeout: 5000 }).toBe(true).catch(() => {});
+  }
+  throw new Error('never reached my main phase');
+}
+
+export async function handNames(page: Page): Promise<string[]> {
+  return page.locator('.hand-card').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label') ?? ''));
+}

@@ -17,6 +17,8 @@ import { TableKit, mapTableKey, runTableKey } from './TableKit';
 import { GameSummary, StatsPanel, useLifeHistory } from './Trackers';
 import { TalkOverlay, pingText } from './TableTalk';
 import { MANUAL_WHY, opAllowed } from './manualRules';
+import { planDrop } from './dropRules';
+import { useToasts } from '../net/stores';
 import { attackedBy as attackedByOf, buildCombatLines, seatFlows } from './combat';
 import { advanceMark, buildRecap, diffViews, initMark, maxSeq, type RecapMark } from './recap';
 import { CombatArrows, EventTicker, OutBanner } from './Extras';
@@ -250,22 +252,25 @@ export function GameTable(props: GameTableProps) {
     drawPending,
     drawNow: () => drawPending && respond({ kind: 'options', ids: ['draw'] }),
     dropCard: (id, to) => {
-      const o = view.objects[id];
-      if (!o || readOnly) return;
-      if (o.zone === to) return;
-      // playing from hand onto the battlefield goes through the normal rules path (land drop / cast with costs)
-      // dropping a card from hand on the battlefield means "play it": play the land / cast the spell, never cycle or channel it.
-      // Decided from the actions the game offers, not the card's highlight: a card whose action menu is already open is
-      // highlighted 'selected', and a card you can't pay for must not be moved onto the battlefield for free.
-      const d = decision;
-      const mine = to === 'battlefield' && o.zone === 'hand' && d?.kind === 'priority' ? d.actions.filter((a) => 'card' in a && a.card === id) : [];
-      if (mine.length) {
-        const plays = mine.filter((a) => (a.type === 'playLand' || a.type === 'cast') && !('affordable' in a && a.affordable === false));
-        if (plays.length === 1) return respond({ kind: 'action', actionId: plays[0]!.id });
-        if (ix.hl[id] === 'selected') return; // its action menu is already open
-        return ix.onObjectClick(id); // shows the action menu, or says why it can't be paid for
+      // see dropRules.ts: hand -> battlefield is "play it" (never a free move); other drags are confirmed manual moves
+      const plan = planDrop({ obj: view.objects[id], to, decision, readOnly, menuOpen: ix.hl[id] === 'selected' });
+      switch (plan.kind) {
+        case 'action':
+          return respond({ kind: 'action', actionId: plan.actionId });
+        case 'click':
+          return ix.onObjectClick(id);
+        case 'refuse':
+          return void useToasts.getState().push(plan.why);
+        case 'manual': {
+          if (!can(plan.op.op).ok) return void useToasts.getState().push(can(plan.op.op).why ?? MANUAL_WHY);
+          if (!plan.confirm) return void manual(plan.op);
+          const op = plan.op;
+          void confirmDialog(plan.confirm.title, plan.confirm.body).then((ok) => ok && manual(op));
+          return;
+        }
+        default:
+          return;
       }
-      manual({ op: 'move', card: id, to, position: to === 'library' ? 'top' : undefined });
     },
     entered: play.entered,
     landscape,
