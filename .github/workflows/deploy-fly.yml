@@ -1,0 +1,109 @@
+name: Deploy to Fly.io
+
+# One-click deploy from GitHub: Actions -> "Deploy to Fly.io" -> Run workflow.
+# It builds the Docker image on Fly's remote builder and replaces the single machine.
+#
+# One-time setup (see docs/DEPLOY.md, "Deploy from GitHub Actions"); no flyctl needed on your PC:
+#   - repository secret   FLY_API_TOKEN   an org token: fly.io dashboard -> your organization -> Tokens -> create
+#                                         (or `fly tokens create org`). An app-scoped deploy token also works once the app exists.
+#   - repository variable FLY_APP         the Fly app name, e.g. commandery-agr. The first run creates the app and its volume.
+#   - repository variable FLY_ORG         optional, Fly organization slug (default: personal)
+#   - repository variable PUBLIC_ORIGIN   optional, e.g. https://play.example.com (defaults to https://<FLY_APP>.fly.dev)
+#
+# A deploy ends every running game, so by default the job checks /health first and stops if games are in progress.
+# Tick "force" to deploy anyway. Set the repository variable AUTO_DEPLOY=1 to also deploy on every push to main
+# (the same running-games check applies; a skipped deploy is reported as a notice, not a failure).
+
+on:
+  workflow_dispatch:
+    inputs:
+      force:
+        description: Deploy even if games are running (they will end)
+        type: boolean
+        default: false
+  push:
+    branches: [main]
+
+concurrency:
+  group: deploy-fly
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: Deploy
+    if: github.event_name == 'workflow_dispatch' || vars.AUTO_DEPLOY == '1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+      FLY_APP: ${{ vars.FLY_APP }}
+      PUBLIC_ORIGIN: ${{ vars.PUBLIC_ORIGIN }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check setup
+        run: |
+          if [ -z "$FLY_API_TOKEN" ]; then echo "::error::Repository secret FLY_API_TOKEN is not set (see docs/DEPLOY.md)"; exit 1; fi
+          if [ -z "$FLY_APP" ]; then echo "::error::Repository variable FLY_APP is not set (see docs/DEPLOY.md)"; exit 1; fi
+
+      - name: Stop if games are running
+        id: games
+        if: ${{ !inputs.force }}
+        run: |
+          origin="${PUBLIC_ORIGIN:-https://$FLY_APP.fly.dev}"
+          health="$(curl -fsS --max-time 10 "$origin/health" || true)"
+          if [ -z "$health" ]; then echo "No /health answer from $origin (first deploy or app down): deploying."; exit 0; fi
+          games="$(printf '%s' "$health" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{console.log(JSON.parse(s).games??0)}catch{console.log(0)}})')"
+          echo "Running games: $games"
+          if [ "$games" != "0" ]; then
+            echo "skip=1" >> "$GITHUB_OUTPUT"
+            echo "::notice::Deploy skipped: $games game(s) running on $origin. Re-run with 'force' to deploy anyway."
+          fi
+
+      - name: Write fly.toml
+        if: steps.games.outputs.skip != '1'
+        run: |
+          origin="${PUBLIC_ORIGIN:-https://$FLY_APP.fly.dev}"
+          sed -e "s/^app = .*/app = \"$FLY_APP\"/" \
+              -e "s#^  PUBLIC_ORIGIN = .*#  PUBLIC_ORIGIN = \"$origin\"#" \
+              deploy/fly/fly.toml > fly.toml
+          grep -E '^app =|PUBLIC_ORIGIN' fly.toml
+
+      - uses: superfly/flyctl-actions/setup-flyctl@master
+        if: steps.games.outputs.skip != '1'
+
+      - name: Create the app and its volume on first run
+        if: steps.games.outputs.skip != '1'
+        run: |
+          region="$(sed -n 's/^primary_region = "\([a-z]*\)".*/\1/p' fly.toml)"
+          if flyctl apps list --json | jq -e --arg a "$FLY_APP" 'map(.Name // .name) | index($a)' >/dev/null; then
+            echo "App $FLY_APP exists."
+          else
+            echo "Creating app $FLY_APP (org ${FLY_ORG:-personal})"
+            flyctl apps create "$FLY_APP" --org "${FLY_ORG:-personal}"
+          fi
+          if [ "$(flyctl volumes list -a "$FLY_APP" --json | jq 'length')" = "0" ]; then
+            echo "Creating 3 GB volume commandery_data in $region"
+            flyctl volumes create commandery_data -a "$FLY_APP" --region "$region" --size 3 --yes
+          else
+            echo "Volume exists."
+          fi
+        env:
+          FLY_ORG: ${{ vars.FLY_ORG }}
+
+      - name: Deploy (remote build, one machine)
+        if: steps.games.outputs.skip != '1'
+        run: flyctl deploy --remote-only --ha=false --wait-timeout 600
+
+      - name: Check /health
+        if: steps.games.outputs.skip != '1'
+        run: |
+          origin="${PUBLIC_ORIGIN:-https://$FLY_APP.fly.dev}"
+          for i in $(seq 1 30); do
+            if curl -fsS --max-time 10 "$origin/health"; then echo; exit 0; fi
+            sleep 5
+          done
+          echo "::error::$origin/health did not answer 200 after the deploy"; exit 1

@@ -64,9 +64,9 @@ Practical advice: deploy when `/health` shows `"games":0` (`curl -s https://<hos
 
 ---
 
-## Option A: Fly.io (recommended, about $6-7/month)
+## Option A: Fly.io (recommended, about $7/month)
 
-A `shared-cpu-1x` machine with 1 GB RAM is roughly $6/month plus a few cents for the volume; check the current price at https://fly.io/docs/about/pricing/ [unverified, pricing changes].
+A `shared-cpu-1x` machine with 1 GB RAM is $6.70/month in the cheapest regions plus $0.15/GB/month for the volume (3 GB = $0.45), so about **$7/month**. Fly has no free tier for new accounts (a short trial, then a card on file). Shared IPv4/IPv6 and the first 10 certificates are free; do not buy a dedicated IPv4. Prices checked December 2026 at https://fly.io/docs/about/pricing/.
 Fly gives you HTTPS, WebSockets, a `*.fly.dev` domain and volume snapshots.
 
 All commands run from the repo root. You need a Fly account and a payment method.
@@ -99,6 +99,20 @@ Notes
 - `[build] dockerfile` and the build context are resolved from the directory containing `fly.toml`, which is why it is copied to the repo root. [unverified]
 - The first build downloads about 190 MB of Forge card scripts and runs the card compiler; expect several minutes. Later deploys reuse cached layers unless `FORGE_REF`, `package*.json` or sources change.
 - If the machine is OOM-killed (`fly logs` shows `Out of memory`), raise `memory` in `[[vm]]` or run `fly scale memory 2048`.
+
+### Deploy from GitHub Actions (no CLI needed)
+
+`.github/workflows/deploy-fly.yml` deploys with one click from GitHub, and its first run also creates the Fly app and its volume, so you can skip steps 1-4 above entirely.
+
+1. fly.io dashboard -> pick your organization -> **Tokens** -> create an org token and copy it (CLI alternative: `fly tokens create org`).
+2. GitHub repo -> Settings -> Secrets and variables -> Actions:
+   - **Secrets** tab: `FLY_API_TOKEN` = the token.
+   - **Variables** tab: `FLY_APP` = `<your-app-name>` (globally unique; becomes `https://<app>.fly.dev`); optionally `FLY_ORG` (default `personal`) and `PUBLIC_ORIGIN` = `https://play.example.com` once a custom domain is live.
+3. Actions -> **Deploy to Fly.io** -> Run workflow.
+
+The workflow writes `fly.toml` from `deploy/fly/fly.toml` with your app name and origin, creates the app and a 3 GB volume in `primary_region` if they do not exist, builds on Fly's remote builder, deploys one machine and checks `/health`.
+Because a deploy ends running games, it first reads `/health` and **skips the deploy if any game is running**; tick "force" to deploy anyway.
+To deploy automatically on every push to `main`, add the variable `AUTO_DEPLOY` = `1` (same running-games check).
 
 ### Custom domain + HTTPS on Fly
 
@@ -198,9 +212,9 @@ fly deploy --ha=false          # Render: Manual Deploy; VPS: docker compose up -
 
 | | Compute | Storage | Total |
 |---|---|---|---|
-| Fly.io | shared-cpu-1x 1 GB about $6 | 3 GB volume about $0.5 | about $6-7 |
+| Fly.io | shared-cpu-1x 1 GB $6.70 | 3 GB volume $0.45 | about $7 |
 | Render | Starter $7 (probably too small) / Standard about $25 | disk $0.25/GB | $8 - $26 |
-| VPS | $4-6 | included | $4-6, plus a domain (about $10-15/year) |
+| VPS | $5-20 (small plans rose sharply in 2026; several are sold out) | included | varies, plus a domain (about $10-15/year) |
 
 Card images are loaded by players' browsers directly from Scryfall (never hosted or proxied here), so there is no image bandwidth cost.
 
