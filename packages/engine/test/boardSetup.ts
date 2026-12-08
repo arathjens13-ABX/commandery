@@ -9,9 +9,9 @@ import { advanceTo, keepAll } from './helpers.js';
 const db = loadDbSync();
 export const c = (n: string): CardDef => { const d = db.byName.get(n.toLowerCase()); if (!d) throw new Error('missing ' + n); return d; };
 
-export function setup(perms: string[], hand: string[], oppPerms: string[] = [], lib: string[] = []) {
+export function setup(perms: string[], hand: string[], oppPerms: string[] = [], lib: string[] = [], nSeats = 2) {
   const seat = (i: number) => ({ id: `p${i + 1}`, name: `P${i + 1}`, commanders: [c('Kenrith, the Returned King')], library: Array.from({ length: 40 }, (_, k) => c(k % 2 ? 'Forest' : 'Swamp')) });
-  const game = createGame({ gameId: 'h4', format: 'commander', seed: '12'.repeat(16), rated: false, seats: [seat(0), seat(1)], cards: db }) as GameImpl;
+  const game = createGame({ gameId: 'h4', format: 'commander', seed: '12'.repeat(16), rated: false, seats: Array.from({ length: nSeats }, (_, i) => seat(i)), cards: db }) as GameImpl;
   keepAll(game);
   const me = game.g.s.activePlayer as PlayerId;
   const opp = (me === 'p1' ? 'p2' : 'p1') as PlayerId;

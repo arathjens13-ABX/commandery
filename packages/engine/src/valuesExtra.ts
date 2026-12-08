@@ -49,6 +49,8 @@ function definedNs(ns: string, def: string): void {
       case 'CreaturesInPlay': return psum((p) => g.battlefieldOf(p).filter((o) => chars(g, o).types.includes('creature')).length);
       case 'Valid': {
         const fc = filterCtxOf(ctx);
+        // a player namespace counts what that player controls ("TriggeredTarget$Valid Land.YouCtrl": lands that player controls)
+        if (!objs.length && r.players.length) return psum((p) => { const pf = filterCtxOf(ctx); pf.controller = p; return g.inZone('battlefield').filter((o) => matchesFilter(pf, farg, o)).length; });
         return objs.filter((o) => matchesFilter(fc, farg, o)).length + r.players.filter((p) => matchesFilter(fc, farg, p)).length;
       }
       default:
@@ -75,7 +77,7 @@ registerValue('SVar$*', (ctx, _arg, full) => {
 });
 
 // PlayerCount<Who>$<Quality>[ filter]
-const WHO: Record<string, string> = { Opponents: 'Opponent', Players: 'Player', PropertyYou: 'You', Remembered: 'Remembered', RegisteredOpponents: 'Opponent', RememberedController: 'RememberedController', RememberedPlayer: 'Remembered', '': 'Player' };
+const WHO: Record<string, string> = { Opponents: 'Opponent', Players: 'Player', PropertyYou: 'You', Remembered: 'Remembered', RegisteredOpponents: 'Opponent', RememberedController: 'RememberedController', RememberedPlayer: 'Remembered', DefinedNonTriggeredTarget: 'NonTriggeredTarget', '': 'Player' };
 for (const [who, def] of Object.entries(WHO)) {
   registerValue(`PlayerCount${who}$*`, (ctx, _a, full) => {
     const g = ctx.g;
@@ -85,7 +87,8 @@ for (const [who, def] of Object.entries(WHO)) {
     const farg = sp < 0 ? '' : rest.slice(sp + 1).trim();
     let players: PlayerId[];
     try {
-      if (def === 'RememberedController') players = [...new Set(resolveDefined(ctx, 'Remembered').objects.map((o) => o.controller))];
+      if (def === 'NonTriggeredTarget') { const t = new Set(resolveDefined(ctx, 'TriggeredTarget').players); players = g.s.players.map((p) => p.id).filter((p) => !t.has(p)); }
+      else if (def === 'RememberedController') players = [...new Set(resolveDefined(ctx, 'Remembered').objects.map((o) => o.controller))];
       else players = resolveDefined(ctx, def).players;
     } catch (e) { if (e instanceof UnsupportedDefined) throw new UnsupportedValue(full); throw e; }
     if (who === 'RegisteredOpponents') players = g.s.players.filter((p) => p.id !== ctx.controller).map((p) => p.id);
