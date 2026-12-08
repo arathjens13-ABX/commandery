@@ -2,7 +2,8 @@ import { setDayNight } from '../daynight.js';
 // Hardening batch 1 (2026-12): small effects that showed up as "not automated" in bot games and the card probe.
 import { venture, takeInitiative } from '../dungeon.js';
 import { registerEffect } from '../registry.js';
-import type { GameObject } from '../state.js';
+import type { GameObject, DelayedTrigger } from '../state.js';
+import { svarAbility } from '../abilities.js';
 import { filterCtxOf, matchesFilter } from '../filters.js';
 import { subjects, playersOf, num } from './util.js';
 import { parseInlineScript } from '../characteristics.js';
@@ -124,19 +125,28 @@ registerEffect('PreventDamage', {
 
 // AddPhase: additional combat phases (Relentless Assault, Aurelia, Moraug, Hellkite Charger)
 registerEffect('AddPhase', {
-  handledParams: ['ExtraPhase', 'AfterPhase', 'FollowedBy', 'ConditionPhases', 'ConditionPlayerTurn', 'ConditionFirstCombat'],
+  handledParams: ['ExtraPhase', 'AfterPhase', 'FollowedBy', 'ConditionPhases', 'ConditionPlayerTurn', 'ConditionFirstCombat', 'ExtraPhaseDelayedTrigger', 'ExtraPhaseDelayedTriggerExecute', 'BeforeFirstPostCombatMainEnd'],
   aiKind: 'pump',
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;
-    if ((p.ExtraPhase ?? 'Combat') !== 'Combat' || p.ExtraPhaseDelayedTrigger) throw new EngineUnsupported(`AddPhase ${p.ExtraPhase}`);
+    if ((p.ExtraPhase ?? 'Combat') !== 'Combat') throw new EngineUnsupported(`AddPhase ${p.ExtraPhase}`);
     if (p.ConditionPlayerTurn === 'True' && g.s.activePlayer !== ctx.controller) return;
     if (p.ConditionPhases) {
       const ok = p.ConditionPhases.split(',').map((x) => x.trim().toLowerCase()).some((x) => x === g.s.step.toLowerCase());
       if (!ok) { g.log(`${ctx.sourceName}: no additional combat (not during a main phase).`); return; }
     }
     const after = p.AfterPhase ? (/combat/i.test(p.AfterPhase) ? 'endCombat' : p.AfterPhase.toLowerCase()) : (g.s.step === 'main1' || g.s.step === 'main2' ? g.s.step : 'endCombat');
-    (g.s.extraPhases ??= []).push({ after, followedByMain: (p.FollowedBy ?? '').toLowerCase().startsWith('main') });
+    // "At the beginning of that combat, untap all creatures you control" (Moraug, World at War): a delayed trigger armed when
+    // the extra combat is queued, so it fires at that combat's beginning
+    let delayed: DelayedTrigger | undefined;
+    if (p.ExtraPhaseDelayedTrigger) {
+      const trig = ctx.svars[p.ExtraPhaseDelayedTrigger] ? parseInlineScript(ctx.svars[p.ExtraPhaseDelayedTrigger], 'T') : null;
+      const exec = svarAbility(ctx.svars, p.ExtraPhaseDelayedTriggerExecute);
+      if (!trig || !exec) throw new EngineUnsupported('AddPhase delayed trigger');
+      delayed = { id: 0, controller: ctx.controller, source: ctx.source?.id, sourceName: ctx.sourceName, mode: 'Phase', params: { ...trig.params }, execute: exec, svars: { ...ctx.svars }, remembered: [...ctx.remembered], oneShot: true, turn: g.s.turn };
+    }
+    (g.s.extraPhases ??= []).push({ after, followedByMain: (p.FollowedBy ?? '').toLowerCase().startsWith('main'), ...(delayed ? { delayed } : {}) });
     g.touch();
     g.log(`${ctx.sourceName}: there will be an additional combat phase${p.FollowedBy ? ' followed by an additional main phase' : ''}.`);
   },

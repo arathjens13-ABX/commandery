@@ -114,6 +114,7 @@ for (const [who, def] of Object.entries(WHO)) {
       case 'ValidLibrary': return per(zoneCount('library'));
       case 'ValidExile': return per(zoneCount('exile'));
       case 'AttackersDeclared': return g.s.combat?.attackers.length ?? 0;
+      case 'SpellsCastThisTurn': return per((p) => (g.s.turnInfo.cast[p] ?? []).length);
       case 'CardsDiscardedThisTurn': return per((p) => g.s.turnInfo.tally?.[`disc:${p}`] ?? 0);
       case 'SacrificedThisTurn': {
         const fc = filterCtxOf(ctx);
@@ -130,6 +131,28 @@ for (const [who, def] of Object.entries(WHO)) {
         return per(attackedBy);
       }
       default:
+        // "two or more opponents drew ...": ConditionGE2 <quality> counts the players whose own <quality> passes
+        if (m[2].startsWith('Condition')) {
+          const cm = /^Condition(GE|LE|EQ|NE|GT|LT)(\w+)$/.exec(m[2]);
+          if (!cm || !farg) throw new UnsupportedValue(full);
+          const want = Number(evalValue(ctx, cm[2]));
+          return players.filter((p) => {
+            const sub = { ...ctx, remembered: ['p:' + p] };
+            const v = evalNum(sub, `PlayerCountRemembered$${farg}`);
+            return cmpNum(cm[1], v, want);
+          }).length;
+        }
+        if (m[2].startsWith('ThisTurnEntered_')) {
+          // ThisTurnEntered_Battlefield_Land.YouCtrl: objects that entered that zone this turn, "You" = the counted player
+          const em = /^ThisTurnEntered_([A-Za-z]+)_(.+)$/.exec(m[2] + (farg ? ' ' + farg : ''));
+          if (!em) throw new UnsupportedValue(full);
+          const zone = em[1].toLowerCase();
+          return per((p) => {
+            const fc = filterCtxOf(ctx);
+            fc.controller = p;
+            return g.s.turnInfo.entered.filter((e) => e.to === zone && (() => { const o = objOrLki(ctx, e.id); return !!o && matchesFilter(fc, em[2], o); })()).length;
+          });
+        }
         if (m[2].startsWith('HasProperty')) {
           const prop = m[2].slice('HasProperty'.length) + (farg ? ' ' + farg : '');
           const found = getFilterProp(prop);
@@ -141,6 +164,9 @@ for (const [who, def] of Object.entries(WHO)) {
         throw new UnsupportedValue(full);
     }
   });
+}
+function cmpNum(op: string, a: number, b: number): boolean {
+  switch (op) { case 'GE': return a >= b; case 'LE': return a <= b; case 'EQ': return a === b; case 'NE': return a !== b; case 'GT': return a > b; default: return a < b; }
 }
 function matchCount(ctx: Ctx, spec: string): number {
   const fc = filterCtxOf(ctx);

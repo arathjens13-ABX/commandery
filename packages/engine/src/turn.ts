@@ -275,11 +275,12 @@ export function* takeTurn(g: G): Gen<void> {
     emptyPools(g);
     // additional combat phases (AddPhase: "after this main phase / combat, there is an additional combat phase [followed by an
     // additional main phase]"), 505.1a / 500.8
-    const extras: { after: string; followedByMain: boolean }[] = (s.extraPhases ?? []).filter((x) => x.after === step || (x.after === 'main' && (step === 'main1' || step === 'main2')));
+    const extras: { after: string; followedByMain: boolean; delayed?: import('./state.js').DelayedTrigger }[] = (s.extraPhases ?? []).filter((x) => x.after === step || (x.after === 'main' && (step === 'main1' || step === 'main2')));
     if (extras.length) {
       s.extraPhases = (s.extraPhases ?? []).filter((x: { after: string }) => !extras.some((y) => y === x));
       const add: Step[] = [];
       for (const x of extras) add.push(...COMBAT_STEPS, ...(x.followedByMain ? ['main2' as Step] : []));
+      for (const x of extras) if (x.delayed) s.delayed.push({ ...x.delayed, id: ++s.nextMisc, turn: s.turn });
       queue.unshift(...add);
       g.log(`There ${extras.length > 1 ? `are ${extras.length} additional combat phases` : 'is an additional combat phase'}.`, { kind: 'game' });
     }
