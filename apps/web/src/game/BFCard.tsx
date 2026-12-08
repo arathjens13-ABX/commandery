@@ -26,6 +26,7 @@ export function CounterBadges({ counters }: { counters: Record<string, number> }
           {rest.map((c) => (
             <span key={c.full} className={`ctr ctr-${c.kind}`} title={c.full}>
               <b>{c.value}</b>
+              {c.times && <small className="ctr-times">×{c.times}</small>}
               {c.label && <small>{c.label}</small>}
             </span>
           ))}
@@ -40,10 +41,11 @@ export function CounterBadges({ counters }: { counters: Record<string, number> }
   );
 }
 
-/** Short counter text for compact chips, e.g. "+2/+2", "Charge 3". */
+/** Short counter text for compact chips, e.g. "+1/+1 ×2", "Charge 3". */
 export function counterText(k: string, n: number): string {
   const c = counterInfo(k, n);
-  return c.label ? `${counterName(k)} ${c.value}` : c.value;
+  if (c.label) return `${counterName(k)} ${c.value}`;
+  return c.times ? `${c.value} ×${c.times}` : c.value;
 }
 
 const COLOR_CLASS: Record<string, string> = { W: 'w', U: 'u', B: 'b', R: 'r', G: 'g' };

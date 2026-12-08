@@ -18,6 +18,7 @@ import { KnownHand, LibraryTop } from './Reveals';
 import { Piles, ZonedBattlefield, useDropZone } from './Zones';
 import { GraveyardBadges, stormCount, turnLine } from './Trackers';
 import { counterName } from './readability';
+import { useLifeShown } from './HitFx';
 
 const MANA_KEYS = ['W', 'U', 'B', 'R', 'G', 'C'] as const;
 const STARTING_LIFE = 40;
@@ -111,11 +112,12 @@ function Portrait({ p, size }: { p: PlayerView; size: number }) {
 function LifeOrb({ p, big }: { p: PlayerView; big?: boolean }) {
   const g = useGame();
   const delta = g.lifeDelta[p.id];
-  const frac = Math.max(0, Math.min(1, p.life / STARTING_LIFE));
-  const low = p.life <= 10;
+  const life = useLifeShown(p);
+  const frac = Math.max(0, Math.min(1, life / STARTING_LIFE));
+  const low = life <= 10;
   return (
     <div className={cx('wt-life', big && 'wt-life-big', low && 'wt-life-low')} style={{ ['--frac' as string]: `${frac * 100}%` }} title="Life total (right-click the mat for tools)">
-      <span className="wt-life-n">{p.life}</span>
+      <span className="wt-life-n">{life}</span>
       {delta ? (
         <span className={cx('life-delta', delta < 0 ? 'neg' : 'pos')} aria-hidden>
           {delta > 0 ? '+' : ''}

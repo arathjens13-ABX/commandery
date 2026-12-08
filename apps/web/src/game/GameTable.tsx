@@ -31,7 +31,8 @@ import { TurnHerald, useTurnAlerts } from './turnCues';
 import { RevealTray, SeenPanel, useSeenCards } from './Reveals';
 import { CastSpotlight, TargetArrows } from './StackFx';
 import { VariantPlaque, planarDieAction } from './Variant';
-import { LeaveGhosts, PlayFlights, useDamageFloat, useMotionOn, usePlayMotion } from './motion';
+import { LeaveGhosts, PlayFlights, useMotionOn, usePlayMotion } from './motion';
+import { HitFx } from './HitFx';
 
 export interface GameTableProps {
   view: GameView;
@@ -189,7 +190,6 @@ export function GameTable(props: GameTableProps) {
   }, [phone]);
   const flash = useChangeFlash(view);
   const motionOn = useMotionOn();
-  const dmgDelta = useDamageFloat(view, motionOn);
   const play = usePlayMotion(view, motionOn && !finished);
   const drawPending = !!decision && decision.kind === 'chooseOption' && decision.purpose === 'turnDraw';
   const lines = useMemo(() => buildCombatLines(view), [view]);
@@ -244,8 +244,8 @@ export function GameTable(props: GameTableProps) {
     rated,
     resolving,
     changed: flash.changed,
-    lifeDelta: flash.life,
-    dmgDelta,
+    // with animations on, hits (HitFx) show life and damage changes as beats; the small pops are for animations off
+    lifeDelta: motionOn && !finished ? {} : flash.life,
     attackedBy,
     drawPending,
     drawNow: () => drawPending && respond({ kind: 'options', ids: ['draw'] }),
@@ -430,6 +430,7 @@ export function GameTable(props: GameTableProps) {
       {!finished && <TargetArrows />}
       {!finished && <CastSpotlight />}
       <LeaveGhosts view={view} on={motionOn && !finished} />
+      <HitFx view={view} on={motionOn && !finished} />
       {!phone && <TalkOverlay lines={props.chatLines ?? []} view={view} localPing={localPing} />}
       <PlayFlights
         moves={play.moves}
