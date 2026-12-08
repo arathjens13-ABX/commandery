@@ -19,7 +19,7 @@ export function ctxFromItem(g: G, item: StackItem): Ctx {
   return {
     g, controller: item.controller, source: src, sourceLki: item.sourceLki ?? lki, sourceName: item.sourceName, svars: item.svars,
     targets: item.targets[''] ?? [], allTargets: structuredClone(item.targets), x: item.x, item, event: item.event, trigger: item.trigger,
-    remembered: [...(item.remembered ?? [])], imprinted: [], abKey: '', scratch: { ...(item.scratch ?? {}) }, depth: 0, modes: item.modes, strict: true,
+    remembered: [...(item.remembered ?? [])], imprinted: src?.imprinted ?? [], abKey: '', scratch: { ...(item.scratch ?? {}) }, depth: 0, modes: item.modes, strict: true,
   };
 }
 
@@ -29,7 +29,7 @@ export function ctxFor(g: G, opts: { controller: PlayerId; source?: GameObject; 
   return {
     g, controller: opts.controller, source: opts.source, sourceLki: lki, sourceName: opts.sourceName ?? (opts.source ? g.nameOf(opts.source) : ''),
     svars: opts.svars, targets: [], allTargets: {}, x: opts.x ?? 0, event: opts.event, trigger: opts.trigger, remembered: opts.remembered ? [...opts.remembered] : [],
-    imprinted: [], abKey: '', scratch: {}, depth: 0, item: opts.item,
+    imprinted: opts.source?.imprinted ?? [], abKey: '', scratch: {}, depth: 0, item: opts.item,
   };
 }
 

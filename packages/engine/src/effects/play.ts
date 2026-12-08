@@ -9,7 +9,7 @@ import type { GameObject } from '../state.js';
 import { resolveDefined } from '../defined.js';
 import { filterCtxOf, matchesFilter } from '../filters.js';
 import { castSpell, castOptionsFor, forcedPlay, playLand } from '../cast.js';
-import { moveObject } from '../ops.js';
+import { moveObject, newObject } from '../ops.js';
 import { staticAmount } from '../statics.js';
 import { EngineUnsupported } from '../resolve.js';
 import { chars } from '../characteristics.js';
@@ -26,12 +26,12 @@ function saOk(ctx: Ctx, spec: string | undefined, o: GameObject): boolean {
 }
 
 registerEffect('Play', {
-  handledParams: ['Defined', 'Valid', 'ValidSA', 'ValidZone', 'WithoutManaCost', 'Amount', 'Controller', 'Optional', 'ReplaceGraveyard', 'ReplaceGraveyardValid', 'ForgetPlayed', 'RememberPlayed', 'ValidTgts', 'TgtZone', 'TgtPrompt', 'DefinedDesc', 'AILogic', 'StackDescription'],
+  handledParams: ['Defined', 'Valid', 'ValidSA', 'ValidZone', 'WithoutManaCost', 'Amount', 'Controller', 'Optional', 'ReplaceGraveyard', 'ReplaceGraveyardValid', 'ForgetPlayed', 'RememberPlayed', 'ValidTgts', 'TgtZone', 'TgtPrompt', 'DefinedDesc', 'AILogic', 'StackDescription', 'CopyCard'],
   aiKind: 'draw',
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;
-    if (p.CopyCard || p.PlayCost) throw new EngineUnsupported('Play variant');
+    if (p.PlayCost) throw new EngineUnsupported('Play variant');
     const who: PlayerId = p.Controller ? resolveDefined(ctx, p.Controller).players[0] ?? ctx.controller : ctx.controller;
     let cands: GameObject[];
     if (p.ValidTgts !== undefined) cands = ctx.targets.filter((t) => t.kind === 'object').map((t) => g.obj(t.id)).filter((o): o is GameObject => !!o);
@@ -71,6 +71,23 @@ registerEffect('Play', {
       }
       // a face-down exiled card (Hideaway) is turned face up as it's cast
       if (pick.faceDown && pick.zone === 'exile') pick.faceDown = false;
+      if (p.CopyCard === 'True') {
+        // 707.12: cast a copy of the card (Isochron Scepter, Mizzix's Mastery): the copy is created in exile and cast from there;
+        // if it isn't cast it ceases to exist, and once cast it's a copy (a permanent spell becomes a token)
+        const copy = newObject(g, { owner: who, controller: who, zone: 'exile', cardId: pick.cardId, faceIndex: pick.faceIndex, copyFace: pick.copyFace });
+        g.s.lists[who].exile.push(copy.id);
+        const before = g.s.stack.length;
+        const ok = yield* castNow(ctx, ab, who, copy, free);
+        const item = g.s.stack.length > before ? g.s.stack[g.s.stack.length - 1] : undefined;
+        // marked a copy once cast: it ceases to exist off the stack, and a permanent spell copy becomes a token (707.10, 111.12)
+        if (ok && item) { item.isCopy = true; const so = g.obj(item.id); if (so) so.isToken = true; played++; }
+        else if (g.s.objects[copy.id]?.zone === 'exile') {
+          g.s.lists[who].exile = g.s.lists[who].exile.filter((x) => x !== copy.id);
+          delete g.s.objects[copy.id];
+          g.touch();
+        }
+        continue;
+      }
       const ok = yield* castNow(ctx, ab, who, pick, free);
       if (ok) played++;
     }

@@ -37,6 +37,9 @@ function definedNs(ns: string, def: string): void {
       case 'CardToughness': return sum((o) => charsFor(ctx, o).toughness ?? 0);
       case 'CardManaCost': case 'CardManaCostLKI': return sum((o) => charsFor(ctx, o).cmc);
       case 'CardNumColors': return sum((o) => numColors(ctx, o));
+      case 'DifferentCardManaCost': return new Set(objs.map((o) => charsFor(ctx, o).cmc)).size;
+      case 'DifferentCardNames': return new Set(objs.map((o) => charsFor(ctx, o).name)).size;
+      case 'Colors': return new Set(objs.flatMap((o) => charsFor(ctx, o).colors)).size;
       case 'CastTotalManaSpent': return sum((o) => o.cast?.manaSpent ?? 0);
       case 'Amount': return objs.length + r.players.length;
       case 'LifeTotal': return psum((p) => g.player(p).life);
@@ -61,7 +64,7 @@ const DEFS: Record<string, string> = {
   ParentTargeted: 'ParentTarget', TriggeredCard: 'TriggeredCard', Triggered: 'TriggeredCard', RememberedLKI: 'Remembered', TriggerRemembered: 'Remembered',
   TriggeredAttacker: 'TriggeredAttacker', Enchanted: 'Enchanted', Equipped: 'Equipped', Imprinted: 'Imprinted', Exiled: 'Exiled', Sacrificed: 'Sacrificed', Discarded: 'Discarded',
   TriggeredTarget: 'TriggeredTarget', TargetedPlayer: 'TargetedPlayer', TargetedController: 'TargetedController', TriggeredPlayer: 'TriggeredPlayer', Targeted: 'Targeted',
-  Remembered: 'Remembered', Self: 'Self', TriggeredSource: 'TriggeredSource', TriggeredSpellAbility: 'TriggeredCard',
+  Remembered: 'Remembered', Self: 'Self', TriggeredSource: 'TriggeredSource', TriggeredSpellAbility: 'TriggeredCard', ExiledWith: 'ExiledWith',
 };
 for (const [ns, def] of Object.entries(DEFS)) definedNs(ns, def);
 
