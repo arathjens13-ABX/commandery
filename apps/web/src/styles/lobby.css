@@ -207,3 +207,48 @@
   .room-side { flex-direction: row; }
   .room-side > * { flex: 1; }
 }
+
+/* ---- small screens (Dec 8 review: below 1180px the layout had no plan, and on a phone the rail crushed the main column) ---- */
+@media (max-width: 980px) {
+  .lobby-layout { grid-template-columns: minmax(0, 1fr); }
+  .rail { position: static; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+  .rail > * { min-width: 0; }
+  .rail-chat { grid-column: 1 / -1; height: 300px; }
+  .rail-foot { grid-column: 1 / -1; }
+}
+@media (max-width: 860px) {
+  .modes { grid-template-columns: minmax(0, 1fr); }
+  .mode + .mode { border-left: 0; border-top: 1px solid var(--border-soft); }
+  .room-table { height: 380px; }
+  .room-seats { inset: 34px 70px; }
+  .room-seat { width: 190px; }
+}
+@media (max-width: 640px) {
+  .rail { grid-template-columns: minmax(0, 1fr); }
+  .deck-bar-lobby { flex-wrap: wrap; gap: 12px; }
+  .deck-bar-lobby .db-text { flex: 1 1 calc(100% - 80px); }
+  .db-name { font-size: 21px; white-space: normal; }
+  .db-actions { flex: 1 1 100%; }
+  .db-actions > * { flex: 1; }
+  .welcome { flex-direction: column; align-items: flex-start; }
+  .section-head { flex-wrap: wrap; align-items: center; }
+  .hall-filters { flex-wrap: wrap; gap: 8px 14px; }
+  .table-tiles { grid-template-columns: minmax(0, 1fr); }
+  .hall-empty { flex-direction: column; align-items: flex-start; }
+  .live-list li { grid-template-columns: 40px minmax(0, 1fr) auto; }
+  .live-list li > :nth-child(4) { grid-column: 2 / -1; justify-self: start; }
+  .chooser { min-width: 0; width: 100%; }
+  .chooser-head { flex-wrap: wrap; }
+  .chooser-list { grid-template-columns: minmax(0, 1fr); }
+  .host-form { min-width: 0; }
+  .invite-join { min-width: 0; }
+  .ij-table { flex-direction: column; align-items: flex-start; }
+  .room-head { flex-wrap: wrap; }
+  .room-head h2 { font-size: 24px; }
+  .room-table { height: auto; }
+  .room-felt { display: none; }
+  .room-seats { position: static; display: flex; flex-direction: column; gap: 10px; }
+  .room-seat { position: static; transform: none; width: auto; left: auto !important; top: auto !important; }
+  .rc-bots .input:first-child { width: 100%; }
+  .room-side { flex-direction: column; }
+}

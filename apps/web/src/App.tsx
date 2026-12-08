@@ -112,7 +112,7 @@ function NavBar() {
   const user = useSession((s) => s.user);
   const takenOver = useSession((s) => s.takenOver);
   const label = conn === 'open' ? (user ? user.name : 'connected') : takenOver ? 'open in another tab' : conn === 'connecting' ? 'connecting...' : 'offline - reconnecting';
-  const narrow = useMedia('(max-width: 760px)');
+  const narrow = useMedia('(max-width: 900px)');
   const [open, setOpen] = useState(false);
   const loc = useLocation();
   const btn = useRef<HTMLButtonElement>(null);

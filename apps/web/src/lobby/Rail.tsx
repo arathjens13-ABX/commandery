@@ -108,9 +108,16 @@ function Challenges() {
 
 const STATUS_TEXT = { idle: 'In the lobby', playing: 'Playing', queued: 'In the queue' } as const;
 
+/** What the online list says about a player: someone idle but seated at an open table is "At a table". */
+export function presenceText(status: keyof typeof STATUS_TEXT, seated: boolean): string {
+  return status === 'idle' && seated ? 'At a table' : STATUS_TEXT[status];
+}
+
 function Players({ onPm }: { onPm(name: string): void }) {
   const users = useLobby((s) => s.users);
   const online = useLobby((s) => s.online);
+  const tables = useLobby((s) => s.tables);
+  const seated = new Set(tables.filter((t) => t.status === 'open').flatMap((t) => t.players.filter((p) => !p.bot).map((p) => p.id)));
   const me = useSession((s) => s.user);
   const { deck, take } = useLobbyDeck();
   const [sel, setSel] = useState<string | null>(null);
@@ -131,7 +138,7 @@ function Players({ onPm }: { onPm(name: string): void }) {
                   {u.name}
                   {self && <span className="muted small"> (you)</span>}
                 </span>
-                <span className="small muted">{STATUS_TEXT[u.status]}</span>
+                <span className="small muted">{presenceText(u.status, seated.has(u.id))}</span>
               </button>
               {sel === u.name && !self && (
                 <span className="player-acts">
