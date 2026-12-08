@@ -115,4 +115,4 @@ Current results:
 
 - **Card data and rules scripts:** derived from [Forge](https://github.com/Card-Forge/forge) (GPL-3.0). Commandery is therefore GPL-3.0 too (see [LICENSE](LICENSE)).
 - **Images:** loaded by your browser directly from [Scryfall](https://scryfall.com).
-- **Magic: The Gathering:** card names, Oracle text and symbols are property of Wizards of the Coast. This is a non-commercial fan project: no ads, no paywalls. Takedown requests and contact: **TODO before launch: put the maintainer's contact email here** (see docs/DEPLOY.md, pre-launch checklist).
+- **Magic: The Gathering:** card names, Oracle text and symbols are property of Wizards of the Coast. This is a non-commercial fan project: no ads, no paywalls. Takedown requests and contact: eisberg123@gmail.com.
