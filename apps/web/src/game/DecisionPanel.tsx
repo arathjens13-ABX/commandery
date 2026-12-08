@@ -1,4 +1,5 @@
 // Renders the pending decision (every Decision kind from shared/game.ts) and builds the DecisionResponse.
+import { readablePrompt } from './forgeText';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { CardView, DecisionResponse, GameView, LegalAction, ManaPool, ManaSymbol, ObjectId, TargetRef } from '@commandery/shared';
 import { ManaCost, ManaSymbol as Pip } from '../components/ManaCost';
@@ -115,14 +116,14 @@ export function DecisionPanel({ view, ix, respond }: { view: GameView; ix: Inter
   if (!p.mine || g.readOnly) {
     return (
       <div className="decision decision-wait">
-        <span className="spinner" /> <span>{p.mine ? 'Working...' : p.prompt}</span>
+        <span className="spinner" /> <span>{p.mine ? 'Working...' : readablePrompt(p.prompt)}</span>
         {!p.mine && !p.prompt.includes(playerName(view, p.player)) && <span className="muted small">&nbsp;({playerName(view, p.player)})</span>}
       </div>
     );
   }
   const d = p.decision;
   const src = d.sourceId ? objName(view, d.sourceId) : null;
-  const title = d.prompt || src || '';
+  const title = readablePrompt(d.prompt || src || '');
   switch (d.kind) {
     case 'mulligan':
       return <MulliganPanel d={d} title={title} respond={respond} />;
@@ -922,6 +923,26 @@ function PayManaPanel({ d, title, ix, respond, view }: { d: DecisionOf<'payMana'
           )}
         </span>
       </div>
+      <div className="row gap wrap pay-actions">
+        {d.canAutoPay && (
+          <button className="btn btn-primary" onClick={auto} title={d.autoPlan?.length ? `Taps ${autoPlanText(d, view)}` : undefined}>
+            Auto pay
+            <kbd className="kbd">Space</kbd>
+          </button>
+        )}
+        {d.canAutoPay && !taps.length && <span className="muted small autopay-note">Auto pay taps: {autoPlanText(d, view)} (marked on the table)</span>}
+        <button className="btn" onClick={manual} disabled={!taps.length && !poolUsed && !phyLife} title="Pay using the selected sources">
+          Pay with selected
+        </button>
+        <button className="btn" onClick={() => ix.patch(() => ({ taps: [], usePool: {}, phyLife: 0, srcPick: null }))} disabled={!taps.length && !poolUsed && !phyLife}>
+          Reset
+        </button>
+        {cancel && (
+          <button className="btn" onClick={cancel}>
+            Cancel
+          </button>
+        )}
+      </div>
       {manaTotal(pool) > 0 && (
         <div className="row gap wrap small">
           <span className="muted">Mana pool:</span>
@@ -984,26 +1005,6 @@ function PayManaPanel({ d, title, ix, respond, view }: { d: DecisionOf<'payMana'
           );
         })}
         {!groups.length && <span className="muted small">No mana sources available.</span>}
-      </div>
-      <div className="row gap wrap">
-        {d.canAutoPay && (
-          <button className="btn btn-primary" onClick={auto} title={d.autoPlan?.length ? `Taps ${autoPlanText(d, view)}` : undefined}>
-            Auto pay
-            <kbd className="kbd">Space</kbd>
-          </button>
-        )}
-        {d.canAutoPay && !taps.length && <span className="muted small autopay-note">Auto pay taps: {autoPlanText(d, view)} (marked on the table)</span>}
-        <button className="btn" onClick={manual} disabled={!taps.length && !poolUsed && !phyLife} title="Pay using the selected sources">
-          Pay with selected
-        </button>
-        <button className="btn" onClick={() => ix.patch(() => ({ taps: [], usePool: {}, phyLife: 0, srcPick: null }))} disabled={!taps.length && !poolUsed && !phyLife}>
-          Reset
-        </button>
-        {cancel && (
-          <button className="btn" onClick={cancel}>
-            Cancel
-          </button>
-        )}
       </div>
     </Shell>
   );

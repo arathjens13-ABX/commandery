@@ -778,3 +778,13 @@ button.wt-chip:hover { border-color: var(--wt-brass); color: var(--wt-ink); }
 .fx-veil-text { translate: -50% -50%; font: 700 clamp(28px, 4vw, 48px) var(--wt-display, var(--display)); letter-spacing: .04em; color: #fff; text-shadow: 0 2px 0 #000, 0 0 24px currentColor; }
 .fx-veil-night .fx-veil-text { color: #c9d0ff; }
 .fx-veil-day .fx-veil-text { color: #ffe9b0; }
+
+/* Fit (Dec 8 review): the action dock never pushes your own board off screen.
+   - The dock is capped lower, and a long list of mana sources scrolls inside the pay panel; the pay buttons sit above it.
+   - Opponents' mats shrink and scroll on their own before your mat gets squeezed: your mat keeps at least ~a third of the board. */
+.wt-dock { max-height: min(36vh, 400px); }
+.wt .wt-dock .decision-pay .sources { max-height: min(18vh, 200px); overflow-y: auto; align-content: flex-start; scrollbar-width: thin; }
+.wt-board { overflow-y: hidden; }
+.wt-board > .wt-opps { flex: 0 1 auto; min-height: 96px; max-height: 55%; overflow-y: auto; scrollbar-width: thin; }
+.wt-board > .wt-center { flex: 0 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
+.wt .wt-board > .wt-mat-me { flex: 1 1 auto; min-height: max(180px, 34%); overflow-y: auto; scrollbar-width: thin; }
