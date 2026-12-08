@@ -100,17 +100,17 @@ Notes
 - The first build downloads about 190 MB of Forge card scripts and runs the card compiler; expect several minutes. Later deploys reuse cached layers unless `FORGE_REF`, `package*.json` or sources change.
 - If the machine is OOM-killed (`fly logs` shows `Out of memory`), raise `memory` in `[[vm]]` or run `fly scale memory 2048`.
 
-### Deploy from GitHub Actions (after the first manual deploy)
+### Deploy from GitHub Actions (no CLI needed)
 
-`.github/workflows/deploy-fly.yml` deploys with one click from GitHub, so later updates need no CLI on your PC.
+`.github/workflows/deploy-fly.yml` deploys with one click from GitHub, and its first run also creates the Fly app and its volume, so you can skip steps 1-4 above entirely.
 
-1. Create a deploy token: `fly tokens create deploy -a <your-app-name>` and copy the whole output.
+1. fly.io dashboard -> pick your organization -> **Tokens** -> create an org token and copy it (CLI alternative: `fly tokens create org`).
 2. GitHub repo -> Settings -> Secrets and variables -> Actions:
    - **Secrets** tab: `FLY_API_TOKEN` = the token.
-   - **Variables** tab: `FLY_APP` = `<your-app-name>`; optionally `PUBLIC_ORIGIN` = `https://play.example.com` once a custom domain is live (defaults to `https://<app>.fly.dev`).
+   - **Variables** tab: `FLY_APP` = `<your-app-name>` (globally unique; becomes `https://<app>.fly.dev`); optionally `FLY_ORG` (default `personal`) and `PUBLIC_ORIGIN` = `https://play.example.com` once a custom domain is live.
 3. Actions -> **Deploy to Fly.io** -> Run workflow.
 
-The workflow writes `fly.toml` from `deploy/fly/fly.toml` with your app name and origin, builds on Fly's remote builder, deploys one machine and checks `/health`.
+The workflow writes `fly.toml` from `deploy/fly/fly.toml` with your app name and origin, creates the app and a 3 GB volume in `primary_region` if they do not exist, builds on Fly's remote builder, deploys one machine and checks `/health`.
 Because a deploy ends running games, it first reads `/health` and **skips the deploy if any game is running**; tick "force" to deploy anyway.
 To deploy automatically on every push to `main`, add the variable `AUTO_DEPLOY` = `1` (same running-games check).
 

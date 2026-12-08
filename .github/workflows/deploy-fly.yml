@@ -3,9 +3,11 @@ name: Deploy to Fly.io
 # One-click deploy from GitHub: Actions -> "Deploy to Fly.io" -> Run workflow.
 # It builds the Docker image on Fly's remote builder and replaces the single machine.
 #
-# One-time setup (see docs/DEPLOY.md, "Deploy from GitHub Actions"):
-#   - repository secret   FLY_API_TOKEN   output of `fly tokens create deploy -a <app>`
-#   - repository variable FLY_APP         the Fly app name, e.g. commandery-agr
+# One-time setup (see docs/DEPLOY.md, "Deploy from GitHub Actions"); no flyctl needed on your PC:
+#   - repository secret   FLY_API_TOKEN   an org token: fly.io dashboard -> your organization -> Tokens -> create
+#                                         (or `fly tokens create org`). An app-scoped deploy token also works once the app exists.
+#   - repository variable FLY_APP         the Fly app name, e.g. commandery-agr. The first run creates the app and its volume.
+#   - repository variable FLY_ORG         optional, Fly organization slug (default: personal)
 #   - repository variable PUBLIC_ORIGIN   optional, e.g. https://play.example.com (defaults to https://<FLY_APP>.fly.dev)
 #
 # A deploy ends every running game, so by default the job checks /health first and stops if games are in progress.
@@ -72,6 +74,25 @@ jobs:
 
       - uses: superfly/flyctl-actions/setup-flyctl@master
         if: steps.games.outputs.skip != '1'
+
+      - name: Create the app and its volume on first run
+        if: steps.games.outputs.skip != '1'
+        run: |
+          region="$(sed -n 's/^primary_region = "\([a-z]*\)".*/\1/p' fly.toml)"
+          if flyctl apps list --json | jq -e --arg a "$FLY_APP" 'map(.Name // .name) | index($a)' >/dev/null; then
+            echo "App $FLY_APP exists."
+          else
+            echo "Creating app $FLY_APP (org ${FLY_ORG:-personal})"
+            flyctl apps create "$FLY_APP" --org "${FLY_ORG:-personal}"
+          fi
+          if [ "$(flyctl volumes list -a "$FLY_APP" --json | jq 'length')" = "0" ]; then
+            echo "Creating 3 GB volume commandery_data in $region"
+            flyctl volumes create commandery_data -a "$FLY_APP" --region "$region" --size 3 --yes
+          else
+            echo "Volume exists."
+          fi
+        env:
+          FLY_ORG: ${{ vars.FLY_ORG }}
 
       - name: Deploy (remote build, one machine)
         if: steps.games.outputs.skip != '1'
