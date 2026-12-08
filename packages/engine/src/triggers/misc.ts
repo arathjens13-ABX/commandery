@@ -13,7 +13,7 @@ registerTrigger('LifeGained', {
 });
 registerTrigger('LifeLost', { handledParams: ['ValidPlayer', 'ValidSource'], events: ['LifeLost'], matches(tc, ev) { return validPlayer(tc, ev, 'ValidPlayer', ev.player); } });
 registerTrigger('CounterAdded', {
-  handledParams: ['ValidCard', 'CounterType', 'ValidPlayer', 'ChapterNum'],
+  handledParams: ['ValidCard', 'CounterType', 'ValidPlayer', 'ChapterNum', 'LastChapter', 'CounterAmount'],
   events: ['CounterAdded'],
   matches(tc, ev) {
     const t = tc.trig.params.CounterType;
@@ -27,11 +27,33 @@ registerTrigger('CounterAdded', {
       if (!(before < n && after >= n)) return false;
     }
     if (tc.trig.params.ValidPlayer) { if (!validPlayer(tc, ev, 'ValidPlayer', ev.player)) return false; }
+    // "when the fourth time counter is put on it" (CounterAmount$ EQ4): the count reached exactly that number with this event
+    const ca = tc.trig.params.CounterAmount ? /^EQ(\d+)$/.exec(tc.trig.params.CounterAmount) : null;
+    if (tc.trig.params.CounterAmount) {
+      if (!ca) return false;
+      const n = +ca[1];
+      const before = (ev.extra?.old as number | undefined) ?? 0;
+      const after = (ev.extra?.new as number | undefined) ?? before + (ev.amount ?? 0);
+      if (!(before < n && after >= n)) return false;
+    }
     return validCard(tc, ev);
   },
 });
 registerTrigger('Taps', { handledParams: ['ValidCard'], events: ['Taps'], matches(tc, ev) { return validCard(tc, ev); } });
 registerTrigger('Untaps', { handledParams: ['ValidCard'], events: ['Untaps'], matches(tc, ev) { return validCard(tc, ev); } });
+registerTrigger('AbilityResolves', {
+  handledParams: ['ValidSource', 'ValidSpellAbility'],
+  events: ['AbilityResolves'],
+  matches(tc, ev) {
+    if (!validCard(tc, ev, 'ValidSource')) return false;
+    const want = tc.trig.params.ValidSpellAbility;
+    if (!want) return true;
+    const m = /^(Ability|Triggered)(\.LastChapter)?$/.exec(want);
+    if (!m) return false;
+    if (m[1] === 'Triggered' && ev.extra?.kind !== 'triggered') return false;
+    return !m[2] || ev.extra?.lastChapter === true;
+  },
+});
 registerTrigger('TapsForMana', {
   handledParams: ['ValidCard', 'Produced', 'Static', 'Activator'],
   events: ['TapsForMana'],
@@ -51,6 +73,9 @@ registerTrigger('TapsForMana', {
   },
 });
 registerTrigger('LandPlayed', { handledParams: ['ValidCard', 'ValidPlayer'], events: ['LandPlayed'], matches(tc, ev) { return validCard(tc, ev) && validPlayer(tc, ev, 'ValidPlayer', ev.player); } });
+registerTrigger('RingTemptsYou', { handledParams: ['ValidCard', 'ValidPlayer'], events: ['RingTemptsYou'], matches(tc, ev) { return validCard(tc, ev) && validPlayer(tc, ev, 'ValidPlayer', ev.player); } });
+registerTrigger('MadnessExiled', { handledParams: ['ValidCard'], events: ['MadnessExiled'], matches(tc, ev) { return validCard(tc, ev); } });
+registerTrigger('Transformed', { handledParams: ['ValidCard'], events: ['Transformed'], matches(tc, ev) { return validCard(tc, ev); } });
 registerTrigger('TurnFaceUp', { handledParams: ['ValidCard'], events: ['TurnFaceUp'], matches(tc, ev) { return validCard(tc, ev); } });
 registerTrigger('BecomesTarget', {
   handledParams: ['ValidTarget', 'ValidSource', 'SourceType', 'Ward'],

@@ -49,6 +49,13 @@ export function resolveDefined(ctx: Ctx, def: string | undefined, ownTargets?: T
         if (o) out.objects.push(o);
         break;
       }
+      case 'TriggeredSpellAbility': case 'TriggeredSA': {
+        // the spell that triggered this (SpellCast / magecraft); only while it's still on the stack
+        const id = ev?.card;
+        const o = id ? g.obj(id) : undefined;
+        if (o && o.zone === 'stack') out.objects.push(o);
+        break;
+      }
       case 'ExiledWith': case 'ExiledWithSource': {
         // cards exiled "with" this permanent (Hideaway, linked exile abilities)
         for (const id of ctx.source?.linked ?? []) { const o = g.obj(id); if (o && o.zone === 'exile') out.objects.push(o); }
@@ -98,10 +105,10 @@ export function resolveDefined(ctx: Ctx, def: string | undefined, ownTargets?: T
         if (o) out.objects.push(o);
         break;
       }
-      case 'ChosenPlayer': if (ctx.source?.chosen.player) out.players.push(ctx.source.chosen.player); break;
+      case 'ChosenPlayer': case 'Player.Chosen': case '.Chosen': if (ctx.source?.chosen.player) out.players.push(ctx.source.chosen.player); break;
       case 'You.Controller': break;
       case 'TriggeredCard': case 'TriggeredNewCard': case 'TriggeredNewCardLKICopy': if (ev?.card) { const o = objOrLki(ctx, ev.card); if (o) out.objects.push(o); } break;
-      case 'TriggeredCardLKICopy': case 'TriggeredCardLKI': if (ev?.oldId) { const o = objOrLki(ctx, ev.oldId) ?? (ev.card ? objOrLki(ctx, ev.card) : undefined); if (o) out.objects.push(o); } break;
+      case 'TriggeredCardLKICopy': case 'TriggeredCardLKI': if (ev?.oldId || ev?.card) { const o = (ev.oldId ? objOrLki(ctx, ev.oldId) : undefined) ?? (ev.card ? objOrLki(ctx, ev.card) : undefined); if (o) out.objects.push(o); } break;
       case 'TriggeredCardLKIController': if (ev?.oldId || ev?.card) { const o = objOrLki(ctx, (ev.oldId ?? ev.card)!); if (o) out.players.push(o.controller); } break;
       case 'TriggeredCardController': if (ev?.card) { const o = objOrLki(ctx, ev.card); if (o) out.players.push(o.controller); } break;
       case 'TriggeredCardOwner': if (ev?.card) { const o = objOrLki(ctx, ev.card); if (o) out.players.push(o.owner); } break;
@@ -140,7 +147,13 @@ export function resolveDefined(ctx: Ctx, def: string | undefined, ownTargets?: T
         break;
       }
       default: {
-        if (d.startsWith('Valid ')) {
+        if (d.startsWith('ValidStack ')) {
+          // "copy each other spell you control" (spells only: abilities on the stack aren't objects here)
+          const spec = d.slice(11);
+          if (/Activated|Triggered|Ability/.test(spec)) throw new UnsupportedDefined(d);
+          const fc = filterCtxOf(ctx);
+          for (const it of g.s.stack) if (it.kind === 'spell') { const o = g.obj(it.id); if (o && matchesFilter(fc, spec, o)) out.objects.push(o); }
+        } else if (d.startsWith('Valid ')) {
           const spec = d.slice(6);
           const fc = filterCtxOf(ctx);
           for (const o of g.inZone('battlefield')) if (matchesFilter(fc, spec, o)) out.objects.push(o);

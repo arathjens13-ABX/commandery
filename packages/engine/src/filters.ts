@@ -32,6 +32,11 @@ export interface FilterCtx {
   activator?: PlayerId;
 }
 
+/** A replacement/static created by a resolved effect carries that effect's remembered objects ("prevent damage those creatures would deal"). */
+export function withRemembered(fc: FilterCtx, rem: string[] | undefined): FilterCtx {
+  if (rem && rem.length) fc.remembered = [...(fc.remembered ?? []), ...rem];
+  return fc;
+}
 export function filterCtxFor(g: G, controller: PlayerId, source?: GameObject, svars?: Record<string, string>): FilterCtx {
   return {
     g, controller, source, selfIds: source ? [source.id] : [],
@@ -188,6 +193,8 @@ function wordMatch(c: Chars, w: string, cand: GameObject): boolean {
   if (c.supertypes.some((s) => s.toLowerCase() === l)) return true;
   if (c.subtypes.some((s) => s.toLowerCase() === l)) return true;
   if (COLOR_NAME[l]) return c.colors.includes(COLOR_NAME[l]);
+  // "RedSource" (Torbran, Fire Servant): a source of that color
+  if (l.endsWith('source') && COLOR_NAME[l.slice(0, -6)]) return c.colors.includes(COLOR_NAME[l.slice(0, -6)]);
   if (l === 'colorless') return c.colors.length === 0;
   if (l === 'multicolor' || l === 'multicolored') return c.colors.length > 1;
   if (l === 'monocolor' || l === 'monocolored') return c.colors.length === 1;
@@ -239,7 +246,7 @@ function looksLikeProp(t: string): boolean {
 const obj = (c: GameObject | PlayerId): GameObject | null => (isPlayerCand(c) ? null : c);
 export { obj as asObject };
 
-function numArg(fc: FilterCtx, a: string): number {
+export function numArg(fc: FilterCtx, a: string): number {
   if (/^-?\d+$/.test(a)) return parseInt(a, 10);
   const src = fc.source;
   const ctx = src ? ctxForSource(fc.g, src, fc.svars) : undefined;
@@ -255,7 +262,7 @@ function numArg(fc: FilterCtx, a: string): number {
   const sv = fc.svars[a];
   return sv && /^-?\d+$/.test(sv) ? parseInt(sv, 10) : 0;
 }
-function cmp(op: string, left: number, right: number): boolean {
+export function cmp(op: string, left: number, right: number): boolean {
   switch (op) {
     case 'GE': return left >= right;
     case 'LE': return left <= right;

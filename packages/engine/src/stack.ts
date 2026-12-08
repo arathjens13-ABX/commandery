@@ -3,12 +3,14 @@ import type { ScriptAbility, TargetRef } from '@commandery/shared';
 import type { G } from './core.js';
 import type { StackItem, PendingTrigger, GameObject } from './state.js';
 import type { Gen } from './util.js';
-import { chars } from './characteristics.js';
+import { chars, hasKeyword } from './characteristics.js';
 import { ctxFor, ctxFromItem, runChain, describe } from './resolve.js';
 import { collectNeeds, chooseTargetsFor, recheckTargets, announceTargets } from './targeting.js';
 import { chainOf, svarAbility } from './abilities.js';
 import { moveObject, attachTo } from './ops.js';
-import { conditionOk, ctxForSource, UnsupportedValue } from './values.js';
+import { emit } from './events.js';
+import { addEffect } from './effectsUtil.js';
+import { conditionOk, ctxForSource, UnsupportedValue, resolvedKey } from './values.js';
 import { getEffect } from './registry.js';
 import { evalValue } from './values.js';
 import { cleanText } from './sanitize.js';
@@ -142,7 +144,10 @@ export function* resolveTop(g: G): Gen<void> {
     return;
   }
   ctx.targets = ctx.allTargets[''] ?? [];
+  { const k = resolvedKey(g.s.turn, item.sourceId, item.trigger?.raw || item.ability.raw); g.s.abilityUses[k] = (g.s.abilityUses[k] ?? 0) + 1; }
   yield* runLogged(g, ctx, item.ability, g.obj(item.sourceId) ? g.r(item.sourceId) : item.sourceName, item.text || describe(ctx, item.ability), item.kind);
+  // "Whenever the final chapter ability of a Saga you control resolves" (Tom Bombadil)
+  emit(g, { type: 'AbilityResolves', card: item.sourceId, player: item.controller, extra: { kind: item.kind, lastChapter: item.trigger?.params.LastChapter === 'True' } });
   void evalValue;
 }
 
@@ -171,6 +176,8 @@ function* resolveSpell(g: G, item: StackItem, ctx: ReturnType<typeof ctxFromItem
     const entered = yield* moveObject(g, obj.id, 'battlefield', { controller: item.controller, attachTo: to, cast: obj.cast });
     if (entered) {
       g.log(`${g.r(entered)} enters the battlefield.`);
+      // 702.62a: a creature cast by its last time counter being removed has haste
+      if (entered.cast?.alt === 'suspend' && chars(g, entered).types.includes('creature')) addEffect(g, { controller: entered.controller, source: entered.id, duration: 'forever', objs: [entered.id], mods: { addKeywords: ['Haste'] }, untilPlayer: entered.controller });
       noteUnautomatedKeywords(g, entered);
       if (to) {
         const t = g.obj(to);
@@ -180,13 +187,20 @@ function* resolveSpell(g: G, item: StackItem, ctx: ReturnType<typeof ctxFromItem
     return;
   }
   ctx.targets = ctx.allTargets[''] ?? [];
+  // 702.131b: an instant or sorcery with ascend gives the city's blessing as it resolves, with ten permanents
+  if (hasKeyword(c, 'Ascend') && !g.player(item.controller).cityBlessing && g.battlefieldOf(item.controller).length >= 10) {
+    g.player(item.controller).cityBlessing = true;
+    g.log(`${g.pn(item.controller)} gets the city's blessing.`);
+  }
   yield* runLogged(g, ctx, root, g.r(obj), describe(ctx, root), 'spell');
   // spell ends up in graveyard (or exile for flashback / adventure); it may have been moved by its own effects (e.g. returned to hand)
   const still = g.obj(obj.id);
   if (still && still.zone === 'stack') {
     if (item.isCopy) {
       yield* moveObject(g, still.id, 'graveyard', { raw: true });
-    } else if (item.alt === 'flashback' || item.exileAfter) {
+    } else if (item.alt === 'buyback') {
+      yield* moveObject(g, still.id, 'hand', {});
+    } else if (item.alt === 'flashback' || item.alt === 'disturb' || item.exileAfter) {
       yield* moveObject(g, still.id, 'exile', {});
     } else if (item.faceIndex === 1 && g.def(still)?.layout === 'adventure') {
       const moved = yield* moveObject(g, still.id, 'exile', {});

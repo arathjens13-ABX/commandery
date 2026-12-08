@@ -7,6 +7,7 @@ import { useSettings } from '../lib/settings';
 import { conn, sendGameInput } from '../net/socket';
 import { useGames, useLobby, useSession, useToasts } from '../net/stores';
 import { pacer } from '../net/socket';
+import { useAutoPreset } from '../game/Presets';
 
 export function GamePage() {
   const { id = '' } = useParams();
@@ -53,6 +54,13 @@ export function GamePage() {
     },
     [id],
   );
+
+  // a table preset linked to my commanders applies once when the game first shows
+  const myCmdrs = view?.you ? (view.players.find((p) => p.id === view.you)?.commanders.map((c) => c.name) ?? null) : null;
+  const autoPreset = useAutoPreset(id, myCmdrs);
+  useEffect(() => {
+    if (autoPreset) useToasts.getState().push(`Table preset "${autoPreset}" applied for this deck.`, 'info');
+  }, [autoPreset]);
 
   // push stop settings when edited mid-game
   useEffect(() => {
@@ -132,6 +140,7 @@ export function GamePage() {
       rated={rated}
       onLeaveOut={leaveOut}
       onRematch={() => conn.send({ t: 'rematch', gameId: id })}
+      undo={spectating ? null : { state: entry?.undo ?? null, send: (action) => conn.request({ t: 'undo', gameId: id, action }).catch((e: Error) => useToasts.getState().push(e.message, 'error')) }}
       onLeave={async () => {
         if (spectating) conn.send({ t: 'unspectate', gameId: id });
         else if (!finished && !(await confirmDialog('Leave the table view?', 'Your game keeps running and your clock keeps ticking. Use "Return to game" in the top bar to come back.'))) return;

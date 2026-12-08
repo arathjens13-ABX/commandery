@@ -4,7 +4,7 @@ registerEffect('Cleanup', {
   handledParams: ['ClearRemembered', 'ClearImprinted', 'ClearTriggered', 'ClearChosenCard', 'ClearChosenType', 'ClearChosenColor', 'ClearChosenPlayer', 'ClearNamedCard', 'ClearChosenNumber', 'ForgetDefined'],
   *resolve(ctx, ab) {
     const p = ab.params;
-    if (p.ClearRemembered === 'True') { ctx.remembered.length = 0; }
+    if (p.ClearRemembered === 'True') { ctx.remembered.length = 0; delete ctx.scratch.rememberedNumber; }
     if (p.ClearImprinted === 'True') ctx.imprinted.length = 0;
     const s = ctx.source;
     if (s) {

@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { DEFAULT_STOPS, type StopSettings } from '@commandery/shared';
 import { loadJSON, saveJSON } from './storage';
+import type { TablePreset } from './presets';
 
 export const TABLE_THEMES = ['starfall', 'felt', 'stone', 'ember', 'contrast', 'commander'] as const;
 export type TableTheme = (typeof TABLE_THEMES)[number];
@@ -27,6 +28,10 @@ export interface SettingsState {
   boardLayout: 'zones' | 'compact';
   /** Give the opponent whose turn it is a wider board with bigger cards. */
   expandActive: boolean;
+  /** Saved table presets (see lib/presets.ts). */
+  presets: TablePreset[];
+  /** Preset to apply automatically when a game starts with these commanders (key from commanderKey). */
+  presetByCommander: Record<string, string>;
   /** Look of the desktop game table. */
   tableTheme: TableTheme;
   /** Look of everything outside the game table: colors, fonts, corners. */
@@ -55,6 +60,8 @@ export const useSettings = create<SettingsState>((set, get) => {
     pacingMs: saved.pacingMs === 500 || saved.pacingMs === 1000 ? saved.pacingMs : 0,
     boardLayout: saved.boardLayout === 'compact' ? 'compact' : 'zones',
     expandActive: saved.expandActive ?? true,
+    presets: Array.isArray(saved.presets) ? saved.presets.filter((p) => p && typeof p.name === 'string' && p.data) : [],
+    presetByCommander: saved.presetByCommander && typeof saved.presetByCommander === 'object' ? saved.presetByCommander : {},
     tableTheme: (TABLE_THEMES as readonly string[]).includes(saved.tableTheme as string) ? (saved.tableTheme as TableTheme) : 'starfall',
     appTheme: (APP_THEMES as readonly string[]).includes(saved.appTheme as string) ? (saved.appTheme as AppTheme) : 'starfall',
     stops: saved.stops ?? { myTurn: [...DEFAULT_STOPS.myTurn], opponentsTurn: [...DEFAULT_STOPS.opponentsTurn] },

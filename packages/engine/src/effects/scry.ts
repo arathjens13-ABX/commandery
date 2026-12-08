@@ -1,6 +1,7 @@
 import { registerEffect } from '../registry.js';
 import { moveObject } from '../ops.js';
 import { playersOf, num } from './util.js';
+import { resolveDefinedPlayers } from '../resolve.js';
 import type { Ctx } from '../registry.js';
 import type { Gen } from '../util.js';
 import type { PlayerId } from '@commandery/shared';
@@ -56,6 +57,39 @@ registerEffect('Surveil', {
       placeOnLibrary(ctx, p, cards, top, []);
       for (const id of gy) yield* moveObject(ctx.g, id, 'graveyard', { cause: 'surveil' });
       ctx.g.log(`${ctx.g.pn(p)} surveils ${cards.length}.`);
+    }
+  },
+});
+
+// "Look at the top N cards of target player's library, then put them back in any order [. You may have that player shuffle.]"
+registerEffect('RearrangeTopOfLibrary', {
+  handledParams: ['NumCards', 'Defined', 'ValidTgts', 'MayShuffle', 'RearrangePlayer', 'TgtPrompt'],
+  *resolve(ctx, ab) {
+    const g = ctx.g;
+    const n = num(ctx, ab, 'NumCards', 1);
+    const who = ab.params.RearrangePlayer ? resolveDefinedPlayers(ctx, ab.params.RearrangePlayer)[0] ?? ctx.controller : ctx.controller;
+    for (const p of playersOf(ctx, ab, 'You')) {
+      const cards = yield* lookAtTop(ctx, p, n);
+      if (!cards.length) continue;
+      if (ab.params.MayShuffle === 'True') {
+        const resp = yield { kind: 'chooseOption', purpose: 'optional', player: who, prompt: `${ctx.sourceName}: shuffle ${g.pn(p)}'s library instead of reordering the top ${cards.length}?`, sourceId: ctx.source?.id, options: [{ id: 'no', label: 'Put them back in any order' }, { id: 'yes', label: 'Shuffle' }], min: 1, max: 1, cancellable: false };
+        if (resp.kind === 'options' && resp.ids[0] === 'yes') {
+          g.s.lists[p].library = g.shuffleArr([...g.s.lists[p].library]);
+          g.touch();
+          g.log(`${g.pn(p)} shuffles their library.`);
+          continue;
+        }
+      }
+      let order = cards;
+      if (cards.length > 1) {
+        const resp = yield {
+          kind: 'arrange', player: who, prompt: `Put the top ${cards.length} cards of ${who === p ? 'your' : `${g.pn(p)}'s`} library back in any order`, sourceId: ctx.source?.id, cards,
+          piles: [{ id: 'top', label: 'Top of library', min: cards.length, max: cards.length, ordered: true }],
+        };
+        if (resp.kind === 'arrange') order = resp.piles['top'] ?? cards;
+      }
+      placeOnLibrary(ctx, p, cards, order, []);
+      g.log(`${g.pn(who)} looks at the top ${cards.length} card${cards.length > 1 ? 's' : ''} of ${who === p ? 'their' : `${g.pn(p)}'s`} library and puts them back in any order.`);
     }
   },
 });

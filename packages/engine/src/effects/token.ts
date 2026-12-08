@@ -1,3 +1,5 @@
+import { enterAttacking } from '../combat.js';
+import type { TargetRef } from '@commandery/shared';
 import { registerEffect } from '../registry.js';
 import { createToken } from '../ops.js';
 import { resolveDefined } from '../defined.js';
@@ -28,9 +30,14 @@ registerEffect('Token', {
           const tok = yield* createToken(g, td.face, td.id, owner, { tapped: p.TokenTapped === 'True' });
           if (!tok) continue;
           if (p.RememberTokens === 'True') ctx.remembered.push(tok.id);
-          if (p.TokenAttacking === 'True' && g.s.combat) {
-            const base = g.s.combat.attackers.find((a) => a.id === ctx.source?.id);
-            if (base) g.s.combat.attackers.push({ id: tok.id, target: base.target, defender: base.defender, blockedBy: [], blocked: false });
+          if (p.TokenAttacking && g.s.combat) {
+            let prefer: TargetRef | undefined;
+            if (p.TokenAttacking !== 'True') {
+              const r = resolveDefined(ctx, p.TokenAttacking);
+              if (r.players[0]) prefer = { kind: 'player', id: r.players[0] };
+              else if (r.objects[0]) prefer = { kind: 'object', id: r.objects[0].id };
+            }
+            yield* enterAttacking(g, tok, { prefer, like: ctx.source?.id });
           }
           if (p.PumpKeywords) addEffect(g, { controller: ctx.controller, duration: 'eot', objs: [tok.id], mods: { addKeywords: p.PumpKeywords.split(/\s*&\s*/) } });
           if (p.AtEOT) {

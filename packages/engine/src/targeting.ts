@@ -23,7 +23,13 @@ export interface TargetNeed {
   legal: TargetRef[];
 }
 
+/** Keyword actions whose target is implied by the keyword itself (the script omits ValidTgts$). */
+const IMPLICIT_TARGETS: Record<string, { spec: string; prompt: string }> = {
+  Earthbend: { spec: 'Land.YouCtrl', prompt: 'Choose target land you control to earthbend' },
+};
 export function targetsRequired(ab: ScriptAbility): boolean {
+  const imp = IMPLICIT_TARGETS[ab.api];
+  if (imp && ab.params.ValidTgts === undefined) { ab.params.ValidTgts = imp.spec; ab.params.TgtPrompt ??= imp.prompt; }
   return ab.params.ValidTgts !== undefined;
 }
 

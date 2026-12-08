@@ -1,3 +1,4 @@
+import { takeInitiative } from './dungeon.js';
 // State-mutating primitives: zone changes (rule 400.7 new object ids, LKI, commander replacement 903.9b), tokens,
 // counters, damage, life, drawing. Everything that can ask a player something is a generator.
 import type { PlayerId, ObjectId, ZoneName, TargetRef, CardFace, ScriptAbility } from '@commandery/shared';
@@ -92,6 +93,13 @@ export function* moveObject(g: G, id: ObjectId, to: ZoneName, opts: MoveOpts = {
   const oldChars = chars(g, old);
   const lki = g.saveLki(old, structuredClone(oldChars), from);
   let dest: ZoneName = to;
+  // 702.84a: an unearthed permanent that would leave the battlefield is exiled instead
+  if (old.unearthed && from === 'battlefield' && dest !== 'exile') dest = 'exile';
+  // Disturb (702.146b): a permanent or spell cast with disturb is exiled instead of going to a graveyard
+  if (old.cast?.alt === 'disturb' && (from === 'battlefield' || from === 'stack') && dest === 'graveyard') dest = 'exile';
+  // Madness (702.35a): a discarded card with madness is exiled instead (the cast offer is a trigger, see keywords/synth.ts)
+  const madness = from === 'hand' && dest === 'graveyard' && (opts.cause === 'discard') && oldChars.keywords.some((k) => /^Madness\b/.test(k));
+  if (madness) dest = 'exile';
   let ev: GameEvent = { type: 'Moved', card: old.id, from, to: dest, player: old.controller, extra: { opts, tapped: opts.tapped, counters: { ...(opts.counters ?? {}) } } };
   if (!opts.raw) {
     const r = yield* applyReplacements(g, ev);
@@ -110,7 +118,13 @@ export function* moveObject(g: G, id: ObjectId, to: ZoneName, opts: MoveOpts = {
     if (resp.kind === 'options' && resp.ids[0] === 'yes') dest = 'command';
   }
   const evx = (ev.extra ?? {}) as { tapped?: boolean; counters?: Record<string, number>; faceDown?: boolean };
-  return finishMove(g, old, lki, from, dest, { ...opts, tapped: evx.tapped ?? opts.tapped, counters: evx.counters ?? opts.counters });
+  const moved = finishMove(g, old, lki, from, dest, { ...opts, tapped: evx.tapped ?? opts.tapped, counters: evx.counters ?? opts.counters });
+  if (madness && moved && dest === 'exile') {
+    moved.madness = true;
+    g.log(`${g.r(moved)} is exiled with madness.`);
+    emit(g, { type: 'MadnessExiled', card: moved.id, player: moved.owner });
+  }
+  return moved;
 }
 
 function finishMove(g: G, old: GameObject, lki: LKI, from: ZoneName, dest: ZoneName, opts: MoveOpts): GameObject | null {
@@ -190,9 +204,20 @@ function recordMove(g: G, old: GameObject, lki: LKI, from: ZoneName, to: ZoneNam
 }
 
 // ------------------------------------------------------------------------------------------------ tokens
+/** Safety valve: exponential token engines (Scute Swarm with six lands) would otherwise create thousands of permanents and stall the
+ *  server for minutes. Past this many tokens a player controls, further tokens aren't created (logged once per turn). */
+export const TOKEN_CAP = 300;
 export function* createToken(g: G, face: CardFace, script: string, controller: PlayerId, opts: { tapped?: boolean; attacking?: TargetRef; counters?: Record<string, number>; owner?: PlayerId } = {}): Gen<GameObject | null> {
   const ev: GameEvent = { type: 'Moved', from: undefined, to: 'battlefield', player: controller, extra: { token: true, tapped: opts.tapped, counters: { ...(opts.counters ?? {}) } } };
   void ev;
+  if (g.s.battlefield.reduce((n, id) => n + (g.s.objects[id]?.isToken && g.s.objects[id].controller === controller ? 1 : 0), 0) >= TOKEN_CAP) {
+    const key = `tokencap:${controller}`;
+    if (g.s.turnInfo.tally?.[key] === undefined) {
+      g.s.turnInfo.tally = { ...(g.s.turnInfo.tally ?? {}), [key]: 1 };
+      g.log(`${g.pn(controller)} controls ${TOKEN_CAP} tokens: no more tokens are created this turn (table limit).`, { kind: 'game', player: controller });
+    }
+    return null;
+  }
   const o = newObject(g, { owner: opts.owner ?? controller, controller, zone: 'battlefield', isToken: true, token: { script, face: structuredClone(face) }, tapped: !!opts.tapped, counters: { ...(opts.counters ?? {}) } });
   g.s.battlefield.push(o.id);
   g.touch();
@@ -347,6 +372,7 @@ export function* dealDamage(g: G, source: GameObject | null, target: TargetRef, 
       p.lifeLost += amt;
     }
     g.s.turnInfo.damageDealtToPlayers[p.id] = (g.s.turnInfo.damageDealtToPlayers[p.id] ?? 0) + amt;
+    { const tl = (g.s.turnInfo.tally ??= {}); const k = `${opts.combat ? 'cdmg' : 'ncdmg'}:${p.id}`; tl[k] = (tl[k] ?? 0) + amt; }
     if (srcObj) { const dt = (g.s.turnInfo.damageTo ??= {}); (dt[p.id] ??= []).push(srcObj.id); }
     // commander damage: combat damage from a commander (903.10a)
     if (opts.combat && srcObj?.commanderKey) p.cmdrDamage[srcObj.commanderKey] = (p.cmdrDamage[srcObj.commanderKey] ?? 0) + amt;
@@ -354,6 +380,8 @@ export function* dealDamage(g: G, source: GameObject | null, target: TargetRef, 
     if (opts.combat && toxic.length) for (const k of toxic) p.poison += parseInt(keywordArg(k), 10) || 0;
     // the monarch: a creature dealing combat damage to the monarch makes its controller the monarch (724.2)
     if (opts.combat && g.s.monarch === p.id && srcObj && srcObj.controller !== p.id && srcChars?.types.includes('creature')) becomeMonarch(g, srcObj.controller);
+    // 725.2: combat damage to the player with the initiative: the creature's controller takes it (and ventures into Undercity)
+    if (opts.combat && g.s.initiative === p.id && srcObj && srcObj.controller !== p.id && srcChars?.types.includes('creature')) yield* takeInitiative(g, srcObj.controller);
   }
   if (srcObj && srcChars && hasKeyword(srcChars, 'Lifelink')) {
     const got = gainLife(g, srcObj.controller, amt, srcObj);
@@ -394,7 +422,14 @@ export function* drawCards(g: G, player: PlayerId, n: number): Gen<GameObject[]>
       o.drawnTurn = g.s.turn;
       p.cardsDrawn++;
       out.push(o);
-      emit(g, { type: 'Drawn', card: o.id, player });
+      // the first card a player draws in their own draw step (Orcish Bowmasters: "except the first one they draw in each of their draw steps")
+      let firstInDrawStep = false;
+      if (g.s.step === 'draw' && g.s.activePlayer === player) {
+        const t = (g.s.turnInfo.tally ??= {});
+        firstInDrawStep = !t[`drawstep:${player}`];
+        t[`drawstep:${player}`] = (t[`drawstep:${player}`] ?? 0) + 1;
+      }
+      emit(g, { type: 'Drawn', card: o.id, player, extra: { firstInDrawStep } });
     }
   }
   return out;

@@ -243,7 +243,9 @@ export function conditionOk(ctx: Ctx, p: Record<string, string>, prefix = ''): b
       case 'Kicked': if (!(ctx.item?.kicked || ctx.source?.cast?.kicked)) return false; break;
       case 'True': break;
       case 'Monarch': if (g.s.monarch !== you) return false; break;
-      case 'Blessing': if (!g.s.initiative && g.s.monarch !== you) { /* city's blessing approximated: 10 permanents */ if (g.battlefieldOf(you).length < 10) return false; } break;
+      case 'Blessing': if (!g.player(you).cityBlessing) return false; break;
+      case 'Night': if (g.s.dayNight !== 'night') return false; break;
+      case 'Day': if (g.s.dayNight !== 'day') return false; break;
       default: return false; // unknown condition -> not satisfied (support analysis reports it)
     }
   }
@@ -290,7 +292,7 @@ function countZone(zone: GameObject['zone'] | 'any'): (ctx: Ctx, arg: string) =>
     const agg = dl > 0 && /^[A-Za-z]+(\.[A-Za-z0-9_]+)?$/.test(arg.slice(dl + 1)) ? arg.slice(dl + 1) : '';
     const filt = agg ? arg.slice(0, dl) : arg;
     const spec = filt.split(' ')[0] === '' ? 'Card' : filt;
-    const cands = zone === 'any' ? (['battlefield', 'graveyard', 'hand', 'exile', 'library'] as const).flatMap((z) => g.inZone(z)) : g.inZone(zone);
+    const cands = zone === 'any' ? (['battlefield', 'graveyard', 'hand', 'exile', 'library', 'command', 'stack'] as const).flatMap((z) => g.inZone(z)) : g.inZone(zone);
     const hits = cands.filter((o) => matchesFilter(fc, spec, o));
     if (!agg) return hits.length;
     const cs = hits.map((o) => chars(g, o));
@@ -342,8 +344,25 @@ export function registerCoreValues(): void {
   rv('Count$ValidHand', countZone('hand'));
   rv('Count$ValidLibrary', countZone('library'));
   rv('Count$ValidExile', countZone('exile'));
+  rv('Count$ValidAll', countZone('any'));
+  rv('Count$ValidCommand', countZone('command'));
+  rv('Count$ValidStack', countZone('stack'));
   rv('Count$xPaid', (ctx) => ctx.x);
+  // dungeons (309.7) and the initiative (725)
+  rv('DungeonsCompleted$Amount', (ctx) => (ctx.g.player(ctx.controller).dungeonsCompleted ?? []).length);
+  rv('DungeonsCompleted$DifferentCardNames', (ctx) => new Set(ctx.g.player(ctx.controller).dungeonsCompleted ?? []).size);
+  registerBoolValue('Count$Initiative', (ctx) => ctx.g.s.initiative === ctx.controller);
+  registerBoolValue('Count$Blessing', (ctx) => !!ctx.g.player(ctx.controller).cityBlessing);
+  registerBoolValue('Count$Night', (ctx) => ctx.g.s.dayNight === 'night');
+  registerBoolValue('Count$Day', (ctx) => ctx.g.s.dayNight === 'day');
+  // Storm: spells cast before the triggering one this turn
+  rv('Count$KWStormBefore', (ctx) => Number((ctx.event?.extra as { stormBefore?: number } | undefined)?.stormBefore ?? 0));
   rv('Count$YourLifeTotal', (ctx) => ctx.g.player(ctx.controller).life);
+  // the Ring (701.54): how many times the Ring has tempted you
+  rv('Count$RingTemptedYou', (ctx) => ctx.g.player(ctx.controller).ringTempted ?? 0);
+  rv('Count$NumRingTempted', (ctx) => ctx.g.player(ctx.controller).ringTempted ?? 0);
+  // "if this is the second time this ability has resolved this turn" (stack.ts counts resolutions per source + ability)
+  rv('Count$ResolvedThisTurn', (ctx) => { const it = ctx.item; if (!it) return 0; return ctx.g.s.abilityUses[resolvedKey(ctx.g.s.turn, it.sourceId, it.trigger?.raw || it.ability.raw)] ?? 0; });
   rv('Count$OppLifeTotal', (ctx) => Math.max(0, ...ctx.g.opponents(ctx.controller).map((p) => ctx.g.player(p).life)));
   rv('Count$YourStartingLife', (ctx) => FORMATS[ctx.g.s.format].startingLife);
   rv('Count$CardsInYourHand', (ctx) => ctx.g.s.lists[ctx.controller].hand.length);
@@ -363,6 +382,8 @@ export function registerCoreValues(): void {
   rv('Count$TimesKicked', (ctx) => ctx.item?.kicked ?? ctx.source?.cast?.kicked ?? 0);
   rv('Count$ChosenNumber', (ctx) => ctx.source?.chosen.number ?? 0);
   rv('Count$RememberedSize', (ctx) => ctx.remembered.length);
+  rv('Count$RememberedNumber', (ctx) => Number(ctx.scratch.rememberedNumber) || 0);
+  rv('Count$MaxOppDamageThisTurn', (ctx) => Math.max(0, ...ctx.g.opponents(ctx.controller).map((p) => ctx.g.s.turnInfo.damageDealtToPlayers[p] ?? 0)));
   rv('Count$DamageAmount', (ctx) => ctx.event?.amount ?? 0);
   rv('Count$LifeYouGainedThisTurn', (ctx) => ctx.g.player(ctx.controller).lifeGained);
   rv('Count$LifeGained', (ctx) => ctx.g.player(ctx.controller).lifeGained);
@@ -460,3 +481,10 @@ export function counterKey(name: string): string {
   return n.toUpperCase().replace(/\s+/g, '');
 }
 registerCoreValues();
+
+/** abilityUses key counting how often an ability of a source resolved this turn (Count$ResolvedThisTurn). */
+export function resolvedKey(turn: number, sourceId: string, raw: string): string {
+  let h = 0;
+  for (let i = 0; i < raw.length; i++) h = (h * 31 + raw.charCodeAt(i)) | 0;
+  return `res:${sourceId}:${h}@${turn}`;
+}

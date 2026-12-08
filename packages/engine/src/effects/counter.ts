@@ -1,10 +1,11 @@
 import { registerEffect } from '../registry.js';
 import { moveObject } from '../ops.js';
+import { chars } from '../characteristics.js';
 import { applyReplacements } from '../replace.js';
 import type { ZoneName } from '@commandery/shared';
 
 registerEffect('Counter', {
-  handledParams: ['TargetType', 'Destination', 'ValidTgts', 'RememberCountered', 'UnlessCost', 'UnlessPayer', 'SubAbility', 'ForgetCounter'],
+  handledParams: ['TargetType', 'Destination', 'ValidTgts', 'RememberCountered', 'UnlessCost', 'UnlessPayer', 'SubAbility', 'ForgetCounter', 'RememberCounteredCMC'],
   aiKind: 'counter',
   *resolve(ctx, ab) {
     const g = ctx.g;
@@ -21,6 +22,7 @@ registerEffect('Counter', {
       const moved = yield* moveObject(g, o.id, dest, {});
       g.log(`${g.r(moved ?? o)} is countered.`);
       if (moved && ab.params.RememberCountered === 'True') ctx.remembered.push(moved.id);
+      if (ab.params.RememberCounteredCMC === 'True') ctx.scratch.rememberedNumber = (Number(ctx.scratch.rememberedNumber) || 0) + chars(g, moved ?? o).cmc;
     }
   },
 });

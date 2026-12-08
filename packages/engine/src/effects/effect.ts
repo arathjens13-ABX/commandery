@@ -1,6 +1,6 @@
 // `Effect` (basic): creates short-lived continuous effects / delayed triggered abilities.
 import type { ScriptAbility } from '@commandery/shared';
-import { registerEffect, getStatic } from '../registry.js';
+import { getReplacement, registerEffect, getStatic } from '../registry.js';
 import type { Ctx } from '../registry.js';
 import { svarAbility } from '../abilities.js';
 import { addEffect, durationFromForge } from '../effectsUtil.js';
@@ -19,8 +19,23 @@ registerEffect('Effect', {
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;
-    if (p.ReplacementEffects || p.Abilities) throw new EngineUnsupported('Effect with replacement effects / abilities');
+    if (p.Abilities) throw new EngineUnsupported('Effect with abilities');
     const dur = durationFromForge(p.Duration);
+    if (p.ReplacementEffects) {
+      const rem: string[] = [...ctx.remembered];
+      for (const n of (p.RememberObjects ?? '').split(',').map((x) => x.trim()).filter(Boolean)) {
+        if (n === 'Remembered' || n === 'RememberedCard' || n === 'RememberedLKI' || n === 'DirectRemembered') continue;
+        const r = resolveDefined(ctx, n); rem.push(...r.objects.map((o) => o.id), ...r.players.map((x) => 'p:' + x));
+      }
+      const owner = p.EffectOwner ? resolveDefined(ctx, p.EffectOwner).players[0] ?? ctx.controller : ctx.controller;
+      for (const nm of p.ReplacementEffects.split(',').map((x) => x.trim())) {
+        const line = ctx.svars[nm];
+        const r = line ? parseInlineScript(line, 'R') : null;
+        if (!r || !getReplacement(r.api)) throw new EngineUnsupported(`Effect replacement ${nm}`);
+        addEffect(g, { controller: owner, source: ctx.source?.id, duration: dur, mods: {}, untilPlayer: owner });
+        g.s.effects[g.s.effects.length - 1].repl = { line: r, svars: { ...ctx.svars }, remembered: rem, sourceName: ctx.sourceName };
+      }
+    }
     if (p.StaticAbilities) {
       for (const nm of p.StaticAbilities.split(',').map((x) => x.trim())) {
         const line = ctx.svars[nm];
@@ -93,7 +108,8 @@ registerEffect('Effect', {
   },
 });
 
-const PLAY_OK = new Set(['Mode', 'MayPlay', 'Affected', 'AffectedZone', 'EffectZone', 'MayPlayWithoutManaCost', 'MayPlayLimit', 'MayPlayIgnoreType', 'MayPlayIgnoreColor', 'MayLookAt', 'Description', 'Secondary', 'MayPlayDontGrantZonePermissions', 'MayPlayText']);
+export const EFFECT_PLAY_PARAMS = ['Mode', 'MayPlay', 'Affected', 'AffectedZone', 'EffectZone', 'MayPlayWithoutManaCost', 'MayPlayLimit', 'MayPlayIgnoreType', 'MayPlayIgnoreColor', 'MayLookAt', 'Description', 'Secondary', 'MayPlayDontGrantZonePermissions', 'MayPlayText'];
+const PLAY_OK = new Set(EFFECT_PLAY_PARAMS);
 
 /**
  * `Effect | StaticAbilities$ Play` with `SVar:Play:Mode$ Continuous | MayPlay$ True | Affected$ Card.IsRemembered | AffectedZone$ Exile`:

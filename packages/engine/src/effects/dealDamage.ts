@@ -23,3 +23,10 @@ registerEffect('DealDamage', {
     }
   },
 });
+
+// "DamageMap$ True ... DB$ DamageResolve": Forge batches damage and deals it at once. Damage here is dealt as each
+// DealDamage resolves (the batching only matters for simultaneity triggers), so there is nothing left to do.
+registerEffect('DamageResolve', {
+  handledParams: [],
+  *resolve() { /* damage already dealt */ },
+});

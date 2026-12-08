@@ -1,5 +1,5 @@
 // Additional Count$ / <Defined>$ / PlayerCount* values (WS-C1).
-import { registerValue } from './registry.js';
+import { registerValue, getFilterProp } from './registry.js';
 import type { Ctx } from './registry.js';
 import type { GameObject } from './state.js';
 import type { PlayerId } from '@commandery/shared';
@@ -61,7 +61,7 @@ const DEFS: Record<string, string> = {
   ParentTargeted: 'ParentTarget', TriggeredCard: 'TriggeredCard', Triggered: 'TriggeredCard', RememberedLKI: 'Remembered', TriggerRemembered: 'Remembered',
   TriggeredAttacker: 'TriggeredAttacker', Enchanted: 'Enchanted', Equipped: 'Equipped', Imprinted: 'Imprinted', Exiled: 'Exiled', Sacrificed: 'Sacrificed', Discarded: 'Discarded',
   TriggeredTarget: 'TriggeredTarget', TargetedPlayer: 'TargetedPlayer', TargetedController: 'TargetedController', TriggeredPlayer: 'TriggeredPlayer', Targeted: 'Targeted',
-  Remembered: 'Remembered', Self: 'Self', TriggeredSource: 'TriggeredSource',
+  Remembered: 'Remembered', Self: 'Self', TriggeredSource: 'TriggeredSource', TriggeredSpellAbility: 'TriggeredCard',
 };
 for (const [ns, def] of Object.entries(DEFS)) definedNs(ns, def);
 
@@ -72,7 +72,7 @@ registerValue('SVar$*', (ctx, _arg, full) => {
 });
 
 // PlayerCount<Who>$<Quality>[ filter]
-const WHO: Record<string, string> = { Opponents: 'Opponent', Players: 'Player', PropertyYou: 'You', Remembered: 'Remembered', RegisteredOpponents: 'Opponent', RememberedController: 'RememberedController' };
+const WHO: Record<string, string> = { Opponents: 'Opponent', Players: 'Player', PropertyYou: 'You', Remembered: 'Remembered', RegisteredOpponents: 'Opponent', RememberedController: 'RememberedController', RememberedPlayer: 'Remembered', '': 'Player' };
 for (const [who, def] of Object.entries(WHO)) {
   registerValue(`PlayerCount${who}$*`, (ctx, _a, full) => {
     const g = ctx.g;
@@ -112,6 +112,13 @@ for (const [who, def] of Object.entries(WHO)) {
       case 'ValidExile': return per(zoneCount('exile'));
       case 'AttackersDeclared': return g.s.combat?.attackers.length ?? 0;
       default:
+        if (m[2].startsWith('HasProperty')) {
+          const prop = m[2].slice('HasProperty'.length) + (farg ? ' ' + farg : '');
+          const found = getFilterProp(prop);
+          if (!found) throw new UnsupportedValue(full);
+          const fc = filterCtxOf(ctx);
+          return players.filter((p) => found.pred(fc, p, found.arg)).length;
+        }
         if (m[2].startsWith('Counters.')) { const t = counterKey(m[2].slice(9)); return per((p) => (t === 'POISON' ? g.player(p).poison : g.player(p).counters[t] ?? 0)); }
         throw new UnsupportedValue(full);
     }

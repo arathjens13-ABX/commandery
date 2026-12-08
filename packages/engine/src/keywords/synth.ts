@@ -113,3 +113,114 @@ registerKeyword('Hideaway', {
     }];
   },
 });
+
+// Ninjutsu {cost}: {cost}, return an unblocked attacker you control to hand: put this card onto the battlefield from your hand
+// tapped and attacking (what the returned creature was attacking). "Commander ninjutsu" also works from the command zone.
+registerKeyword('Ninjutsu', {
+  abilities(_g, _o, arg) {
+    const [cost, extra] = arg.split(':');
+    const zones = extra === 'Commander' ? 'Hand,Command' : 'Hand';
+    return [ab(`AB$ ChangeZone | Cost$ ${cost} Return<1/Creature.attacking+unblocked+YouCtrl/unblocked attacker you control> | ActivationZone$ ${zones} | ActivationPhases$ DeclareBlockers,CombatDamage,EndCombat | Origin$ ${zones} | Destination$ Battlefield | Defined$ Self | Tapped$ True | Attacking$ True | Ninjutsu$ True | SpellDescription$ ${extra === 'Commander' ? 'Commander ninjutsu' : 'Ninjutsu'} ${cost}`)];
+  },
+});
+
+// Storm: when you cast this spell, copy it for each other spell cast before it this turn.
+registerKeyword('Storm', {
+  triggers() {
+    return [{
+      trigger: t('Mode$ SpellCast | ValidCard$ Card.Self | TriggerZones$ Stack | Execute$ KWStorm | TriggerDescription$ Storm'),
+      svars: { KWStorm: 'DB$ CopySpellAbility | Defined$ TriggeredSpellAbility | Amount$ KWStormCount | MayChooseTarget$ True', KWStormCount: 'Count$KWStormBefore' },
+    }];
+  },
+});
+
+// Cascade: when you cast this spell, exile cards from the top of your library until you exile a nonland card with lesser mana value.
+// You may cast it without paying its mana cost. Put the exiled cards on the bottom in a random order.
+registerKeyword('Cascade', {
+  triggers() {
+    return [{
+      trigger: t('Mode$ SpellCast | ValidCard$ Card.Self | TriggerZones$ Stack | Execute$ KWCascade | TriggerDescription$ Cascade'),
+      svars: { KWCascade: 'DB$ KWCascade' },
+    }];
+  },
+});
+
+// Echo {cost} (702.30): at the beginning of your upkeep, if this came under your control since your last upkeep, sacrifice it unless
+// you pay its echo cost. Cumulative upkeep {cost} (702.24): put an age counter on it, then sacrifice it unless you pay the cost for each.
+registerKeyword('Echo', {
+  triggers(_g, _o, arg) {
+    return [{
+      trigger: t('Mode$ Phase | Phase$ Upkeep | ValidPlayer$ You | TriggerZones$ Battlefield | Execute$ KWEcho | TriggerDescription$ Echo'),
+      svars: { KWEcho: `DB$ KWUpkeepCost | Mode$ Echo | UpkeepCost$ ${arg.split(':')[0]}` },
+    }];
+  },
+});
+registerKeyword('Cumulative upkeep', {
+  triggers(_g, _o, arg) {
+    return [{
+      trigger: t('Mode$ Phase | Phase$ Upkeep | ValidPlayer$ You | TriggerZones$ Battlefield | Execute$ KWCumulative | TriggerDescription$ Cumulative upkeep'),
+      svars: { KWCumulative: `DB$ KWUpkeepCost | Mode$ Cumulative | UpkeepCost$ ${arg.split(':')[0]}` },
+    }];
+  },
+});
+
+// Foretell (702.143): during your turn, pay {2} and exile this card from your hand face down. (A special action in the rules; here it
+// uses the stack like an activated ability.) Casting it later for its foretell cost is a cast option (cast.ts castOptionsFor).
+registerKeyword('Foretell', {
+  abilities() {
+    return [ab('AB$ ChangeZone | Cost$ 2 | ActivationZone$ Hand | PlayerTurn$ True | Origin$ Hand | Destination$ Exile | Defined$ Self | FaceDown$ True | Foretold$ True | SpellDescription$ Foretell (pay {2} and exile this card face down; cast it on a later turn for its foretell cost)')];
+  },
+});
+
+// Suspend N—{cost} (702.62): any time you could cast it, pay the cost and exile it from your hand with N time counters. At the beginning
+// of your upkeep, remove a time counter; when the last is removed, cast it without paying its mana cost (a creature gains haste).
+registerKeyword('Suspend', {
+  abilities(_g, o, arg, ch) {
+    const [n, cost] = arg.split(':');
+    if (!/^\d+$/.test(n ?? '') || !cost) return [];
+    const fast = ch.types.includes('instant') || ch.keywords.some((k) => k === 'Flash');
+    void o;
+    return [ab(`AB$ ChangeZone | Cost$ ${cost} | ActivationZone$ Hand |${fast ? '' : ' SorcerySpeed$ True |'} Origin$ Hand | Destination$ Exile | Defined$ Self | Suspend$ ${n} | SpellDescription$ Suspend ${n} (exile it with ${n} time counters; at your upkeep remove one, and cast it for free when the last is removed)`)];
+  },
+  triggers(_g, _o, arg) {
+    if (!/^\d+$/.test(arg.split(':')[0] ?? '')) return [];
+    return [{
+      trigger: t('Mode$ Phase | Phase$ Upkeep | ValidPlayer$ You | TriggerZones$ Exile | Execute$ KWSuspendTick | TriggerDescription$ Suspend: remove a time counter'),
+      svars: { KWSuspendTick: 'DB$ SuspendTick' },
+    }];
+  },
+});
+// Madness {cost} (702.35): if you discard it, exile it instead; you may cast it for its madness cost, or put it into your graveyard.
+registerKeyword('Madness', {
+  triggers(_g, _o, arg) {
+    return [{
+      trigger: t('Mode$ MadnessExiled | ValidCard$ Card.Self | TriggerZones$ Exile | Execute$ KWMadnessCast | TriggerDescription$ Madness: you may cast it for its madness cost'),
+      svars: { KWMadnessCast: `DB$ MadnessCast | MadnessCost$ ${arg.split(':')[0]}` },
+    }];
+  },
+});
+
+// The Ring's abilities on your Ring-bearer (701.54c), by temptation level
+registerKeyword('Ring-bearer', {
+  statics(_g, _o, arg) {
+    const st = parseInlineScript('Mode$ CantBlockBy | ValidAttacker$ Card.Self | ValidBlocker$ Creature.powerGTX | Description$ Your Ring-bearer can\'t be blocked by creatures with greater power.', 'S');
+    return st ? [{ st, svars: { X: 'Count$CardPower' } }] : [];
+    void arg;
+  },
+  triggers(_g, _o, arg) {
+    const lvl = parseInt(arg, 10) || 1;
+    const out: { trigger: ScriptAbility; svars: Record<string, string> }[] = [];
+    if (lvl >= 2) out.push({ trigger: t('Mode$ Attacks | ValidCard$ Card.Self | Execute$ RingLoot | TriggerDescription$ Whenever your Ring-bearer attacks, draw a card, then discard a card.'), svars: { RingLoot: 'DB$ Draw | NumCards$ 1 | SubAbility$ RingDiscard', RingDiscard: 'DB$ Discard | NumCards$ 1 | Mode$ TgtChoose | Defined$ You' } });
+    if (lvl >= 3) out.push({ trigger: t('Mode$ AttackerBlockedByCreature | ValidCard$ Card.Self | Execute$ RingSac | TriggerDescription$ Whenever your Ring-bearer becomes blocked by a creature, that creature\'s controller sacrifices it at end of combat.'), svars: { RingSac: 'DB$ DelayedTrigger | Mode$ Phase | Phase$ EndCombat | RememberObjects$ TriggeredBlockerLKICopy | Execute$ RingSacIt | TriggerDescription$ Sacrifice the blocker at end of combat.', RingSacIt: 'DB$ SacrificeAll | Defined$ DelayTriggerRememberedLKI' } });
+    if (lvl >= 4) out.push({ trigger: t('Mode$ DamageDone | ValidSource$ Card.Self | ValidTarget$ Player | CombatDamage$ True | Execute$ RingDrain | TriggerDescription$ Whenever your Ring-bearer deals combat damage to a player, each opponent loses 3 life.'), svars: { RingDrain: 'DB$ LoseLife | Defined$ Player.Opponent | LifeAmount$ 3' } });
+    return out;
+  },
+});
+
+// Unearth {cost} (702.84): return this card from your graveyard to the battlefield; it gains haste; exile it at the beginning of the next
+// end step or if it would leave the battlefield. Activate only as a sorcery.
+registerKeyword('Unearth', {
+  abilities(_g, _o, arg) {
+    return [ab(`AB$ ChangeZone | Cost$ ${arg.split(':')[0]} | ActivationZone$ Graveyard | SorcerySpeed$ True | Origin$ Graveyard | Destination$ Battlefield | Defined$ Self | Unearth$ True | SpellDescription$ Unearth ${arg.split(':')[0]}`)];
+  },
+});

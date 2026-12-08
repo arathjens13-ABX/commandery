@@ -53,6 +53,8 @@ export interface Config {
   guestRetentionMs: number;
   /** Min gap between two setStops changes of one player. */
   setStopsMinMs: number;
+  /** How long other players have to answer an undo request. */
+  undoTimeoutMs: number;
   replayCooldownMs: number;
   replayMaxConcurrent: number;
   serverVersion: string;
@@ -137,6 +139,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, overrides: Part
     cleanupEveryMs: num(env.CLEANUP_EVERY_MS, 3600_000),
     guestRetentionMs: num(env.GUEST_RETENTION_MS, 30 * 24 * 3600_000),
     setStopsMinMs: num(env.SET_STOPS_MIN_MS, 1000),
+    undoTimeoutMs: num(env.UNDO_TIMEOUT_MS, 30_000),
     replayCooldownMs: num(env.REPLAY_COOLDOWN_MS, 10_000),
     replayMaxConcurrent: num(env.REPLAY_MAX_CONCURRENT, 2),
     serverVersion: '0.1.0',

@@ -110,6 +110,28 @@ export function withDemoAftermath(view: GameView): GameView {
   return { ...view, objects, zones, combat: combat2, version: view.version + 1 };
 }
 
+/** `&variant=planechase|archenemy`: a face-up plane with the planar die, or the archenemy's schemes. */
+export function withDemoVariant(view: GameView, kind: string): GameView {
+  const base = Object.values(view.objects)[0]!;
+  const objects = { ...view.objects };
+  const mk = (id: string, name: string, typeLine: string, text: string, cardId: string) => {
+    objects[id] = { ...base, id, cardId, name, typeLine, text, types: [typeLine.split(' ')[0]!.toLowerCase()], zone: 'command', owner: view.activePlayer, controller: view.activePlayer, tapped: false, counters: {}, attachments: [], keywords: [] };
+  };
+  if (kind === 'archenemy') {
+    const ae = view.players[1]?.id ?? view.you!;
+    mk('sc1', 'The Very Soil Shall Shake', 'Ongoing Scheme', "Creatures you control get +2/+2 and have trample.\nWhen a creature you control dies, abandon this scheme.", 'the-very-soil-shall-shake');
+    mk('sc2', 'Feed the Machine', 'Scheme', 'When you set this scheme in motion, target opponent chooses self or others. If that player chooses self, they sacrifice two creatures. If they choose others, each of your other opponents sacrifices a creature.', 'feed-the-machine');
+    return { ...view, objects, players: view.players.map((p) => (p.id === ae ? { ...p, life: 60 } : p)), variant: { kind: 'archenemy', deckCount: 18, schemes: ['sc1', 'sc2'], archenemy: ae } };
+  }
+  mk('pl1', 'Tazeem', 'Plane — Zendikar', "Creatures can't block.\nWhenever chaos ensues, draw a card for each land you control.", 'tazeem');
+  const d = view.pending?.mine && view.pending.decision.kind === 'priority' ? view.pending.decision : null;
+  const die = { id: 'die', type: 'special' as const, card: 'pl1', special: 'planarDie' as const, label: 'Roll the planar die', costText: 'Free' };
+  return {
+    ...view, objects, variant: { kind: 'planechase', deckCount: 9, plane: 'pl1', dieCost: 0, rollsThisTurn: 0, schemes: [] },
+    ...(d && view.pending?.mine ? { pending: { ...view.pending, decision: { ...d, actions: [...d.actions, die] } } } : {}),
+  };
+}
+
 /** `?board=1`: a fuller board (artifacts, an enchantment, a planeswalker, more lands, graveyard and exile) to eyeball the zones. */
 export function withDemoBoard(view: GameView): GameView {
   const objects = { ...view.objects };
@@ -240,6 +262,7 @@ export function DevFixturesPage() {
     fx4 = { ...fx4, view: { ...v, status: 'finished', pending: null, players: v.players.map((p, i) => (i === 2 ? { ...p, status: 'lost', lossReason: 'life', life: 0 } : p)), result: { winner: ids[0]!, placements: ids.map((id) => [id]), reason: 'last player standing', turns: v.turn } as never } };
   }
   if (fx4 && params.get('board') === '1') fx4 = { ...fx4, view: withDemoBoard(fx4.view) };
+  if (fx4 && params.get('variant')) fx4 = { ...fx4, view: withDemoVariant(fx4.view, params.get('variant')!) };
   // `&active=N`: make seat N (0 = you) the active player, to eyeball the enlarged board of the opponent whose turn it is
   if (fx4 && params.get('active')) {
     const who = fx4.view.players[Number(params.get('active'))];

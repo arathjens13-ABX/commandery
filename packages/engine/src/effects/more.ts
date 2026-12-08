@@ -1,10 +1,20 @@
+import { setDayNight } from '../daynight.js';
 // Hardening batch 1 (2026-12): small effects that showed up as "not automated" in bot games and the card probe.
+import { venture, takeInitiative } from '../dungeon.js';
 import { registerEffect } from '../registry.js';
 import type { GameObject } from '../state.js';
 import { filterCtxOf, matchesFilter } from '../filters.js';
-import { subjects, playersOf } from './util.js';
+import { subjects, playersOf, num } from './util.js';
+import { parseInlineScript } from '../characteristics.js';
+import { EngineUnsupported, offerUnlessCost } from '../resolve.js';
+import { moveObject } from '../ops.js';
+import { emit } from '../events.js';
+import { resolveDefined } from '../defined.js';
 import { becomeMonarch } from '../ops.js';
 import { addEffect } from '../effectsUtil.js';
+import { putCountersOn } from './putCounter.js';
+import { chars } from '../characteristics.js';
+import { chooseCards } from './util.js';
 
 // "DB$ Nothing": placeholder ability (the Siege cards' Khans / Dragons choices, "choose one" labels). Does nothing by design.
 registerEffect('Nothing', { handledParams: [], *resolve() { /* intentionally empty */ } });
@@ -50,5 +60,196 @@ registerEffect('Goad', {
     if (!objs.length) return;
     addEffect(g, { controller: ctx.controller, source: ctx.source?.id, duration: ab.params.Duration === 'Permanent' ? 'forever' : 'yourNextTurn', objs: objs.map((o) => o.id), mods: { goadedBy: ctx.controller }, untilPlayer: ctx.controller });
     g.log(`${g.pn(ctx.controller)} goads ${objs.map((o) => g.r(o)).join(', ')}.`);
+  },
+});
+
+// Venture into the dungeon (701.49) / take the initiative (725): dungeon.ts
+registerEffect('Venture', {
+  handledParams: ['Defined', 'Dungeon'],
+  aiKind: 'draw',
+  *resolve(ctx, ab) {
+    for (const who of playersOf(ctx, ab, 'You')) yield* venture(ctx.g, who, ab.params.Dungeon === 'Undercity');
+  },
+});
+registerEffect('TakeInitiative', {
+  handledParams: ['Defined'],
+  aiKind: 'draw',
+  *resolve(ctx, ab) {
+    const who = playersOf(ctx, ab, 'You')[0];
+    if (who) yield* takeInitiative(ctx.g, who);
+  },
+});
+
+// It becomes day / night (726)
+registerEffect('DayTime', {
+  handledParams: ['Value'],
+  *resolve(ctx, ab) {
+    const v = ab.params.Value;
+    if (v === 'Day' || v === 'Night') setDayNight(ctx.g, v === 'Day' ? 'day' : 'night');
+    else if (v === 'Switch' && ctx.g.s.dayNight) setDayNight(ctx.g, ctx.g.s.dayNight === 'day' ? 'night' : 'day');
+  },
+});
+
+// Fog: "Prevent all combat damage that would be dealt this turn."
+registerEffect('Fog', {
+  handledParams: ['AILogic'],
+  aiKind: 'pump',
+  *resolve(ctx) {
+    const g = ctx.g;
+    const line = parseInlineScript('Event$ DamageDone | Prevent$ True | IsCombat$ True | Description$ Prevent all combat damage this turn.', 'R');
+    if (!line) return;
+    addEffect(g, { controller: ctx.controller, source: ctx.source?.id, duration: 'eot', mods: {} });
+    g.s.effects[g.s.effects.length - 1].repl = { line, svars: {}, remembered: [], sourceName: ctx.sourceName };
+    g.log(`All combat damage this turn will be prevented (${ctx.sourceName}).`);
+  },
+});
+
+// PreventDamage: "Prevent the next N damage that would be dealt to any target this turn." (a shield per target)
+registerEffect('PreventDamage', {
+  handledParams: ['Amount', 'ValidTgts', 'Defined', 'TgtPrompt', 'TargetMin', 'TargetMax', 'AILogic', 'PrecostDesc'],
+  aiKind: 'pump',
+  *resolve(ctx, ab) {
+    const g = ctx.g;
+    const p = ab.params;
+    if (p.ShieldEffectTarget || p.PreventionSubAbility || p.DividedAsYouChoose || p.PreventionEffect) throw new EngineUnsupported('PreventDamage variant');
+    const n = p.Amount === 'All' ? 1e9 : num(ctx, ab, 'Amount', 1);
+    const refs = p.ValidTgts !== undefined ? ctx.targets : (() => { const r = resolveDefined(ctx, p.Defined ?? 'Self'); return [...r.players.map((id) => ({ kind: 'player' as const, id })), ...r.objects.map((o) => ({ kind: 'object' as const, id: o.id }))]; })();
+    for (const t of refs) {
+      addEffect(g, { controller: ctx.controller, source: ctx.source?.id, duration: 'eot', mods: {} });
+      g.s.effects[g.s.effects.length - 1].shield = { target: t, remaining: n, sourceName: ctx.sourceName };
+      g.log(`${ctx.sourceName}: the next ${n >= 1e9 ? 'all' : n} damage to ${t.kind === 'player' ? g.pn(t.id) : g.r(t.id)} this turn will be prevented.`);
+    }
+  },
+});
+
+// AddPhase: additional combat phases (Relentless Assault, Aurelia, Moraug, Hellkite Charger)
+registerEffect('AddPhase', {
+  handledParams: ['ExtraPhase', 'AfterPhase', 'FollowedBy', 'ConditionPhases', 'ConditionPlayerTurn', 'ConditionFirstCombat'],
+  aiKind: 'pump',
+  *resolve(ctx, ab) {
+    const g = ctx.g;
+    const p = ab.params;
+    if ((p.ExtraPhase ?? 'Combat') !== 'Combat' || p.ExtraPhaseDelayedTrigger) throw new EngineUnsupported(`AddPhase ${p.ExtraPhase}`);
+    if (p.ConditionPlayerTurn === 'True' && g.s.activePlayer !== ctx.controller) return;
+    if (p.ConditionPhases) {
+      const ok = p.ConditionPhases.split(',').map((x) => x.trim().toLowerCase()).some((x) => x === g.s.step.toLowerCase());
+      if (!ok) { g.log(`${ctx.sourceName}: no additional combat (not during a main phase).`); return; }
+    }
+    const after = p.AfterPhase ? (/combat/i.test(p.AfterPhase) ? 'endCombat' : p.AfterPhase.toLowerCase()) : (g.s.step === 'main1' || g.s.step === 'main2' ? g.s.step : 'endCombat');
+    (g.s.extraPhases ??= []).push({ after, followedByMain: (p.FollowedBy ?? '').toLowerCase().startsWith('main') });
+    g.touch();
+    g.log(`${ctx.sourceName}: there will be an additional combat phase${p.FollowedBy ? ' followed by an additional main phase' : ''}.`);
+  },
+});
+
+// Protection: "target creature gains protection from the color of your choice until end of turn" (Gains$ Choice | Choices$ AnyColor)
+registerEffect('Protection', {
+  handledParams: ['ValidTgts', 'Defined', 'Gains', 'Choices', 'TgtPrompt', 'TargetMin', 'TargetMax', 'Duration', 'AILogic'],
+  aiKind: 'pump',
+  *resolve(ctx, ab) {
+    const g = ctx.g;
+    const p = ab.params;
+    const COLORS = ['white', 'blue', 'black', 'red', 'green'];
+    let gains: string[];
+    if (p.Gains === 'Choice') {
+      if (p.Choices && p.Choices !== 'AnyColor') throw new EngineUnsupported(`Protection choices ${p.Choices}`);
+      const resp = yield { kind: 'chooseOption', purpose: 'other', player: ctx.controller, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: choose a color for protection`, options: COLORS.map((c) => ({ id: c, label: c[0].toUpperCase() + c.slice(1) })), min: 1, max: 1, cancellable: false };
+      gains = [resp.kind === 'options' && COLORS.includes(resp.ids[0]) ? resp.ids[0] : 'black'];
+    } else {
+      gains = (p.Gains ?? '').split(',').map((x) => x.trim().toLowerCase()).filter((x) => COLORS.includes(x) || ['artifacts', 'creatures', 'everything', 'colorless'].includes(x));
+      if (!gains.length) throw new EngineUnsupported(`Protection from ${p.Gains}`);
+    }
+    const objs = p.ValidTgts !== undefined ? ctx.targets.filter((t) => t.kind === 'object').map((t) => t.id) : resolveDefined(ctx, p.Defined ?? 'Self').objects.map((o) => o.id);
+    if (!objs.length) return;
+    const dur = p.Duration === 'Permanent' ? 'forever' : p.Duration === 'UntilYourNextTurn' ? 'yourNextTurn' : 'eot';
+    addEffect(g, { controller: ctx.controller, source: ctx.source?.id, duration: dur, objs, mods: { addKeywords: gains.map((c) => `Protection from ${c}`) }, untilPlayer: ctx.controller });
+    g.log(`${objs.map((id) => g.r(id)).join(', ')} gain${objs.length > 1 ? '' : 's'} protection from ${gains.join(' and ')}${dur === 'eot' ? ' until end of turn' : ''}.`);
+  },
+});
+
+/** "1 1" x3 / "PayLife<1>" x3 / "Sac<1/Land>" x3: a cost paid once for each age counter (cumulative upkeep). */
+function multiplyCost(cost: string, n: number): string {
+  const c = cost.trim();
+  if (/^[WUBRGCS\d\s/]+$/.test(c)) {
+    // mana: hybrid pairs like "WU" are single symbols in Forge cost syntax
+    return Array.from({ length: n }, () => c).join(' ');
+  }
+  const m = /^(\w+)<(\d+)(\/.*)?>$/.exec(c);
+  if (m) return `${m[1]}<${parseInt(m[2], 10) * n}${m[3] ?? ''}>`;
+  throw new EngineUnsupported(`cumulative upkeep cost ${c}`);
+}
+
+registerEffect('KWUpkeepCost', {
+  handledParams: ['Mode', 'UpkeepCost'],
+  aiKind: 'pump',
+  *resolve(ctx, ab) {
+    const g = ctx.g;
+    const src = ctx.source;
+    if (!src || src.zone !== 'battlefield') return;
+    let cost = ab.params.UpkeepCost ?? '0';
+    if (ab.params.Mode === 'Echo') {
+      if (src.echoDone) return;
+      src.echoDone = true;
+    } else {
+      src.counters.AGE = (src.counters.AGE ?? 0) + 1;
+      g.log(`${g.r(src)} gets an age counter (${src.counters.AGE}).`);
+      cost = multiplyCost(cost, src.counters.AGE);
+    }
+    g.touch();
+    const paid = yield* offerUnlessCost(ctx, ctx.controller, cost, true);
+    if (paid) { g.log(`${g.pn(ctx.controller)} pays ${ab.params.Mode === 'Echo' ? 'echo' : 'cumulative upkeep'} for ${g.r(src)}.`); return; }
+    const cur = g.obj(src.id);
+    if (!cur || cur.zone !== 'battlefield') return;
+    g.log(`${g.pn(ctx.controller)} doesn't pay; ${g.r(cur)} is sacrificed.`);
+    const moved = yield* moveObject(g, cur.id, 'graveyard', { cause: 'sacrifice' });
+    emit(g, { type: 'Sacrificed', card: moved?.id, oldId: cur.id, player: ctx.controller, cardLki: g.s.lki[cur.id] });
+  },
+});
+
+// Earthbend N (Avatar: The Last Airbender): target land you control becomes a 0/0 creature with haste that's still a land; put N +1/+1
+// counters on it; when it dies or is exiled, return it to the battlefield tapped. (The target is implied: see targeting.ts IMPLICIT_TARGETS.)
+const EARTHBEND_RETURN = parseInlineScript('Mode$ ChangesZone | Origin$ Battlefield | Destination$ Graveyard,Exile | ValidCard$ Card.Self | Execute$ EarthbendReturn | TriggerDescription$ When this land dies or is exiled, return it to the battlefield tapped.', 'T')!;
+registerEffect('Earthbend', {
+  handledParams: ['Num', 'ValidTgts', 'TgtPrompt', 'RememberObjects'],
+  *resolve(ctx, ab) {
+    const g = ctx.g;
+    const n = num(ctx, ab, 'Num', 0);
+    for (const t of ctx.targets) {
+      if (t.kind !== 'object') continue;
+      const o = g.obj(t.id);
+      if (!o || o.zone !== 'battlefield') continue;
+      addEffect(g, {
+        controller: ctx.controller, source: ctx.source?.id, duration: 'forever', objs: [o.id], untilPlayer: ctx.controller,
+        mods: { addTypes: ['creature'], setPower: 0, setToughness: 0, addKeywords: ['Haste'], addScripts: [{ kind: 'T', ab: EARTHBEND_RETURN, svars: { EarthbendReturn: 'DB$ ChangeZone | Defined$ TriggeredNewCardLKICopy | Origin$ Graveyard,Exile | Destination$ Battlefield | Tapped$ True' } }] },
+      });
+      g.log(`${ctx.sourceName} earthbends ${g.nameOf(o)}: it's a 0/0 creature with haste.`);
+      if (n > 0) yield* putCountersOn(ctx, { kind: 'object', id: o.id }, 'P1P1', n);
+      if (ab.params.RememberObjects) ctx.remembered.push(o.id);
+    }
+  },
+});
+
+// The Ring tempts you (701.54): your Ring gains its next ability (up to four), then you choose a creature you control as your Ring-bearer.
+// The Ring-bearer's abilities come from the synthetic "Ring-bearer:N" keyword (characteristics.ts, keywords/synth.ts).
+registerEffect('RingTemptsYou', {
+  handledParams: ['Defined'],
+  *resolve(ctx, ab) {
+    const g = ctx.g;
+    for (const who of playersOf(ctx, ab, 'You')) {
+      const pl = g.player(who);
+      pl.ringTempted = (pl.ringTempted ?? 0) + 1;
+      const creatures = g.battlefieldOf(who).filter((o) => chars(g, o).types.includes('creature'));
+      const cur = pl.ringBearer && creatures.some((o) => o.id === pl.ringBearer) ? pl.ringBearer : undefined;
+      let bearer: GameObject | undefined;
+      if (creatures.length) {
+        const picked = yield* chooseCards(ctx, who, creatures, 1, 1, 'The Ring tempts you: choose your Ring-bearer');
+        bearer = picked[0] ?? creatures.find((o) => o.id === cur) ?? creatures[0];
+      }
+      pl.ringBearer = bearer?.id;
+      g.touch();
+      const lvl = Math.min(4, pl.ringTempted);
+      g.log(`The Ring tempts ${g.pn(who)} (level ${lvl})${bearer ? `: ${g.r(bearer)} is their Ring-bearer` : ''}.`);
+      emit(g, { type: 'RingTemptsYou', card: bearer?.id, player: who });
+    }
   },
 });

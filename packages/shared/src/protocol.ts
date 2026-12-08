@@ -20,12 +20,18 @@ export interface TableSummary {
   maxPlayers: number;
   bracket: 1 | 2 | 3 | 4 | 5 | null; // requested power bracket (null = any)
   rated: boolean;
-  players: { id: string; name: string; ready: boolean; commanders: string[] }[];
+  players: { id: string; name: string; ready: boolean; commanders: string[]; bot?: boolean }[];
   status: 'open' | 'playing';
   gameId?: string;
   hasPassword: boolean;
+  /** Casual variant played at this table. */
+  variant?: GameVariant;
   /** Bots-only practice table (never listed to other players). */
   practice?: boolean;
+  /** Invite-only: kept out of Open Tables; reachable through its invite link. */
+  unlisted?: boolean;
+  /** Invite code for the table's link (/join/<id>/<invite>); only sent to players seated at the table. */
+  invite?: string;
 }
 
 export interface GameSummary {
@@ -94,8 +100,10 @@ export type ClientMsg = { rid?: number } & (
   | { t: 'chat'; room: string; text: string } // room: "lobby" | "table:<id>" | "game:<id>" (players only) | "spectate:<id>" (spectators + finished players)
   | { t: 'pm'; to: string; text: string }
   | { t: 'validateDeck'; deck: DeckList }
-  | { t: 'createTable'; format: FormatId; title?: string; maxPlayers: number; bracket: 1 | 2 | 3 | 4 | 5 | null; rated: boolean; password?: string; deck: DeckList; practice?: boolean /* bots-only practice table: never listed in Open Tables, dissolved when its game ends */ }
-  | { t: 'joinTable'; tableId: string; deck: DeckList; password?: string }
+  | { t: 'createTable'; format: FormatId; title?: string; maxPlayers: number; bracket: 1 | 2 | 3 | 4 | 5 | null; rated: boolean; password?: string; deck: DeckList; practice?: boolean /* bots-only practice table: never listed in Open Tables, dissolved when its game ends */; unlisted?: boolean /* invite-only: not in Open Tables */; variant?: GameVariant /* casual only: planechase, or archenemy with the host as the archenemy */ }
+  | { t: 'joinTable'; tableId: string; deck: DeckList; password?: string; invite?: string /* a valid invite code skips the password */ }
+  | { t: 'peekTable'; tableId: string; invite?: string } // details for an invite link (open tables, or any table with its invite code)
+  | { t: 'newInvite'; tableId: string } // host: replace the invite code, so old links stop working
   | { t: 'setDeck'; tableId: string; deck: DeckList }
   | { t: 'ready'; tableId: string; ready: boolean }
   | { t: 'leaveTable'; tableId: string; gameId?: string /* fallback: leave the table of this game when the client does not know the table id */ }
@@ -113,6 +121,8 @@ export type ClientMsg = { rid?: number } & (
   | { t: 'spectate'; gameId: string }
   | { t: 'unspectate'; gameId: string }
   | { t: 'getReplay'; gameId: string }
+  /** Undo (unrated games): ask to take back your last action, answer someone else's request, or withdraw yours. */
+  | { t: 'undo'; gameId: string; action: 'request' | 'allow' | 'deny' | 'cancel' }
   | { t: 'getLadder'; format: FormatId }
   | { t: 'getMeta'; format: FormatId; period?: string; bracket?: number | null }
   | { t: 'getUser'; name: string }
@@ -139,6 +149,7 @@ export type ServerMsg = { rid?: number } & (
   | { t: 'pm'; from: string; to: string; text: string; ts: number }
   | { t: 'deckValidation'; result: DeckValidation }
   | { t: 'table'; table: TableSummary } // update for a table you're in
+  | { t: 'tablePeek'; table: TableSummary; inviteOk: boolean } // reply to peekTable
   | { t: 'tableClosed'; tableId: string; reason: string; silent?: boolean /* routine clean-up (practice game ended): no toast */ }
   | { t: 'queueStatus'; queued: boolean; format?: FormatId; podSize?: number; waiting?: number; since?: number }
   | { t: 'challengeIn'; challengeId: string; from: string; format: FormatId }
@@ -150,6 +161,15 @@ export type ServerMsg = { rid?: number } & (
   | { t: 'gameEnded'; gameId: string; result: GameResult | null; aborted: boolean; rated: boolean; players?: { id: string; name: string }[] }
   | { t: 'gameOver'; gameId: string; result: GameResult; ratingChanges: Record<string, { before: number; after: number }> }
   /** Only for finished games. Frames are spectator views (view(null)) after each input, sent in chunks. */
+  /** An undo request opened, changed (someone allowed it) or ended. `state` null = no request waiting. */
+  | {
+      t: 'undo';
+      gameId: string;
+      state: { by: PlayerId; byName: string; waitingOn: PlayerId[]; waitingNames: string[]; expiresAt: number } | null;
+      outcome?: 'done' | 'denied' | 'expired' | 'cancelled';
+      /** Who denied it, or who undid their action. */
+      who?: string;
+    }
   | { t: 'replay'; gameId: string; frames: GameView[]; chunk: number; totalChunks: number; result?: GameResult }
   | { t: 'ladder'; format: FormatId; rows: LadderRow[] }
   | { t: 'meta'; stats: MetaStats }
@@ -157,3 +177,7 @@ export type ServerMsg = { rid?: number } & (
 );
 
 export const PROTOCOL_VERSION = 1;
+
+/** Casual variants a table can play. */
+export type GameVariant = 'planechase' | 'archenemy';
+export const GAME_VARIANTS: GameVariant[] = ['planechase', 'archenemy'];

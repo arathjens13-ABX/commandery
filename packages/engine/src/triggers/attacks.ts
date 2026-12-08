@@ -21,14 +21,19 @@ registerTrigger('Attacks', {
 });
 
 registerTrigger('AttackersDeclared', {
-  handledParams: ['AttackingPlayer', 'AttackedTarget', 'ValidAttackers', 'AttackedPlayer'],
+  handledParams: ['AttackingPlayer', 'AttackedTarget', 'ValidAttackers', 'AttackedPlayer', 'ValidAttackersAmount'],
   events: ['AttackersDeclared'],
   matches(tc, ev) {
     const p = tc.trig.params;
     if (!validPlayer(tc, ev, 'AttackingPlayer', ev.player)) return false;
-    if (p.ValidAttackers) {
-      const fc = trigFc(tc, ev);
-      if (!(ev.attackers ?? []).some((id) => { const o = tc.g.obj(id); return o && matchesFilter(fc, p.ValidAttackers, o); })) return false;
+    const fc = trigFc(tc, ev);
+    const atk = (ev.attackers ?? []).filter((id) => { const o = tc.g.obj(id); return !!o && (!p.ValidAttackers || matchesFilter(fc, p.ValidAttackers, o)); });
+    if (p.ValidAttackers && !atk.length) return false;
+    // "Whenever you attack with two or more creatures" (Argent Dais, Legion's Landing): this was ignored, so any attack triggered it
+    const m = p.ValidAttackersAmount ? /^(EQ|GE|LE|GT|LT)(\d+)$/.exec(p.ValidAttackersAmount) : null;
+    if (m) {
+      const n = atk.length, k = +m[2];
+      if (!(m[1] === 'EQ' ? n === k : m[1] === 'GE' ? n >= k : m[1] === 'LE' ? n <= k : m[1] === 'GT' ? n > k : n < k)) return false;
     }
     return true;
   },

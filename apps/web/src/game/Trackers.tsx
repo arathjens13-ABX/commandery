@@ -1,6 +1,7 @@
 // Game trackers: storm count, what each player did this turn, graveyard thresholds (threshold, delirium),
 // and a life history per player with a small chart. All from public information in the view.
 import { useRef } from 'react';
+import { DeckStats } from './DeckStats';
 import type { GameView, PlayerId, PlayerView } from '@commandery/shared';
 import { cx } from '../lib/util';
 
@@ -196,6 +197,7 @@ export function StatsPanel({ v, history }: { v: GameView; history: LifeHistory }
       <p className="muted small">GY shows cards and card types: threshold needs 7 cards, delirium 4 types.</p>
       <h4 className="kit-h">Life over the game</h4>
       <LifeChart v={v} h={history} />
+      <DeckStats v={v} />
     </div>
   );
 }

@@ -30,6 +30,7 @@ import { GameOver } from './GameOver';
 import { TurnHerald, useTurnAlerts } from './turnCues';
 import { RevealTray, SeenPanel, useSeenCards } from './Reveals';
 import { CastSpotlight, TargetArrows } from './StackFx';
+import { VariantPlaque, planarDieAction } from './Variant';
 import { LeaveGhosts, PlayFlights, useDamageFloat, useMotionOn, usePlayMotion } from './motion';
 
 export interface GameTableProps {
@@ -53,6 +54,8 @@ export interface GameTableProps {
   rated?: boolean | null;
   /** After I conceded or was eliminated: leave the table and go back to the lobby. */
   onLeaveOut?(): void;
+  /** Undo requests (unrated games): the request waiting for answers, and how to ask / answer. */
+  undo?: { state: { by: string; byName: string; waitingOn: string[]; waitingNames: string[]; expiresAt: number } | null; send(action: 'request' | 'allow' | 'deny' | 'cancel'): void } | null;
 }
 
 /** True on phones (narrow or very short landscape screens): the table switches to tabs + a bottom sheet. */
@@ -251,7 +254,13 @@ export function GameTable(props: GameTableProps) {
       if (!o || readOnly) return;
       if (o.zone === to) return;
       // playing from hand onto the battlefield goes through the normal rules path (land drop / cast with costs)
-      if (to === 'battlefield' && o.zone === 'hand' && ix.hl[id] === 'playable') return ix.onObjectClick(id);
+      if (to === 'battlefield' && o.zone === 'hand' && ix.hl[id] === 'playable') {
+        // dropping a card on the battlefield means "play it": play the land / cast the spell, never cycle or channel it
+        const d = decision;
+        const plays = d?.kind === 'priority' ? d.actions.filter((a) => 'card' in a && a.card === id && (a.type === 'playLand' || a.type === 'cast') && !('affordable' in a && a.affordable === false)) : [];
+        if (plays.length === 1) return respond({ kind: 'action', actionId: plays[0]!.id });
+        return ix.onObjectClick(id);
+      }
       manual({ op: 'move', card: id, to, position: to === 'library' ? 'top' : undefined });
     },
     entered: play.entered,
@@ -319,6 +328,39 @@ export function GameTable(props: GameTableProps) {
       Click the permanent to attach {view.objects[attach]?.name ?? 'the card'} to (Esc to cancel).
     </div>
   );
+  const u = props.undo?.state;
+  const undoBanner = u && !finished && (
+    <div className="banner banner-warn undo-banner" role="status">
+      {u.by === you ? (
+        <>
+          <span>
+            <strong>Undo requested.</strong> Waiting for {u.waitingNames.join(', ')} to allow it.
+          </span>
+          <button className="btn btn-sm" onClick={() => props.undo!.send('cancel')}>
+            Withdraw
+          </button>
+        </>
+      ) : (
+        <>
+          <span>
+            <strong>{u.byName}</strong> asks to take back their last action. The game rewinds to just before it.
+          </span>
+          {you && u.waitingOn.includes(you) ? (
+            <span className="row gap">
+              <button className="btn btn-sm btn-primary" onClick={() => props.undo!.send('allow')}>
+                Allow
+              </button>
+              <button className="btn btn-sm" onClick={() => props.undo!.send('deny')}>
+                Deny
+              </button>
+            </span>
+          ) : (
+            <span className="muted small">Waiting for {u.waitingNames.join(', ')}</span>
+          )}
+        </>
+      )}
+    </div>
+  );
   const endedBanner = finished && !overOpen && (
     <div className="banner banner-info" role="status">
       <span><strong>Game over.</strong> {props.result?.abandoned ? 'The game ended without a result.' : 'This table is read-only now.'}</span>
@@ -336,6 +378,11 @@ export function GameTable(props: GameTableProps) {
         <span className={cx('badge', rated ? 'badge-rated' : 'badge-casual')} title={rated ? 'Rated game: counts for the ladder. Table tools are limited.' : 'Casual game: not rated. All table tools are available.'}>
           {rated ? 'Rated' : 'Casual'}
         </span>
+      )}
+      {stillPlaying && props.undo && rated === false && !props.undo.state && (
+        <button className="btn btn-sm" onClick={() => props.undo!.send('request')} title="Ask the table to take back your last action (a choice, a pass or a table tool). Everyone else has to allow it.">
+          Undo
+        </button>
       )}
       {stillPlaying && !phone && (
         <button className="btn btn-sm btn-danger" onClick={concede}>
@@ -392,7 +439,7 @@ export function GameTable(props: GameTableProps) {
         }}
       />
       {finished && overOpen && (
-        <GameOver view={view} result={props.result ?? view.result ?? null} changes={props.ratingChanges ?? null} onClose={() => setOverOpen(false)} onRematch={props.onRematch} onLeave={props.onLeave} spectator={readOnly}>
+        <GameOver view={view} result={props.result ?? view.result ?? null} changes={props.ratingChanges ?? null} onClose={() => setOverOpen(false)} onRematch={props.onRematch} onLeave={props.onLeave} spectator={readOnly} replayHref={props.replay ? undefined : `/replay/${view.gameId}`}>
           <GameSummary v={view} log={props.log} history={lifeHistory} />
         </GameOver>
       )}
@@ -442,6 +489,7 @@ export function GameTable(props: GameTableProps) {
             }}
           >
             {attachBanner}
+          {undoBanner}
             {outBanner}
             {endedBanner}
             {ptab === 'you' && ticker}
@@ -477,7 +525,8 @@ export function GameTable(props: GameTableProps) {
       <TableKit />
     ) : null;
   const showTools = !readOnly && !!you;
-  const hasCenter = view.stack.length > 0 || !!view.combat?.attackers.length || !!ticker;
+  const hasCenter = view.stack.length > 0 || !!view.combat?.attackers.length || !!ticker || !!view.variant;
+  const dieAct = decision?.kind === 'priority' ? planarDieAction(decision.actions) : undefined;
   return (
     <GameCtx.Provider value={ctx}>
       <div className={cx('table-root', 'wt', attach && 'picking-attach', drawer && 'wt-drawer-open', motionOn && 'wt-motion', decision && 'my-move', !decision && !finished && view.pending && 'their-move')} data-wt-theme={tableTheme} style={tableTheme === 'commander' ? (commanderThemeVars(view) as CSSProperties) : undefined}>
@@ -487,6 +536,7 @@ export function GameTable(props: GameTableProps) {
             {topButtons}
           </div>
           {attachBanner}
+          {undoBanner}
           {outBanner}
           {endedBanner}
           <div className={cx('wt-board', 'seats', 'seats-' + players.length)} ref={seatsRef}>
@@ -503,6 +553,7 @@ export function GameTable(props: GameTableProps) {
                 <div className="wt-feed">{ticker}</div>
                 <div className="wt-stack">{view.stack.length > 0 && <StackPanel view={view} />}</div>
                 <div className="wt-combat">
+                  {view.variant && <VariantPlaque view={view} cardOf={ctx.cardOf} die={dieAct} onRoll={dieAct && decision ? () => respond({ kind: 'action', actionId: dieAct.id }) : undefined} />}
                   <CombatSummary view={view} />
                 </div>
               </div>

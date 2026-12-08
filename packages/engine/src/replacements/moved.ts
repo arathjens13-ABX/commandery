@@ -3,13 +3,13 @@
 import { registerReplacement, type ReplacementCtx } from '../registry.js';
 import type { GameEvent } from '../state.js';
 import { svarAbility } from '../abilities.js';
-import { filterCtxFor, matchesFilter } from '../filters.js';
+import { filterCtxFor, matchesFilter, withRemembered } from '../filters.js';
 import { counterKey, evalNum, ctxForSource, conditionOk } from '../values.js';
 import { ctxFor, runChain, offerUnlessCost, resolveDefinedPlayers, hasConditionParams } from '../resolve.js';
 import type { MoveOpts } from '../ops.js';
 
 function fc(rc: ReplacementCtx, ev: GameEvent) {
-  const f = filterCtxFor(rc.g, rc.controller, rc.source, rc.svars);
+  const f = withRemembered(filterCtxFor(rc.g, rc.controller, rc.source, rc.svars), rc.remembered);
   f.selfIds = [rc.source.id];
   void ev;
   return f;
@@ -18,10 +18,11 @@ function fc(rc: ReplacementCtx, ev: GameEvent) {
 registerReplacement('Moved', {
   // Params that are NOT understood (ValidCause, ValidStackSa, ValidLKI with relational props...) stay out of this list on
   // purpose: a card using them is reported partial instead of being applied too broadly.
-  handledParams: ['ValidCard', 'Destination', 'Origin', 'ReplaceWith', 'ReplacementResult', 'ActiveZones', 'Description', 'ValidLKI', 'ExcludeDestination', 'Optional', 'EffectOnly', 'Secondary', 'Discard', 'Layer', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone', 'PresentPlayer'],
+  handledParams: ['ValidCard', 'Destination', 'Origin', 'ReplaceWith', 'ReplacementResult', 'ActiveZones', 'Description', 'ValidLKI', 'ExcludeDestination', 'Optional', 'EffectOnly', 'Secondary', 'Discard', 'Layer', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone', 'PresentPlayer', 'DayTime'],
   applies(rc, ev) {
     const p = rc.repl.params;
     if (!ev.card) return false;
+    if (p.DayTime === 'Neither' && rc.g.s.dayNight) return false;
     const obj = rc.g.obj(ev.card);
     if (!obj) return false;
     if (p.Destination && p.Destination !== 'Any' && !p.Destination.toLowerCase().split(',').includes(ev.to ?? '')) return false;

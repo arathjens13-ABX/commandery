@@ -691,3 +691,67 @@ button.wt-chip:hover { border-color: var(--wt-brass); color: var(--wt-ink); }
 /* keep counters upright on tapped (rotated) cards */
 .tile.tapped > .bf-counters { max-width: none; transform: rotate(-90deg) translate(calc(-100% - 22px), 0); transform-origin: top left; flex-direction: row; left: 2px; top: 2px; }
 .tile.tapped > .ctr-shield { transform: rotate(-90deg); }
+
+/* Round 14: commander damage panel */
+.cmdd { display: flex; flex-direction: column; gap: 10px; }
+.cmdd-row { display: grid; grid-template-columns: minmax(140px, 1fr) minmax(120px, 1.2fr) auto; gap: 10px; align-items: center; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--panel2); }
+.cmdd-name { display: flex; flex-direction: column; min-width: 0; }
+.cmdd-name strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cmdd-bar { position: relative; height: 22px; border-radius: 999px; background: var(--input-bg); border: 1px solid var(--border); overflow: hidden; }
+.cmdd-bar span { position: absolute; inset: 0 auto 0 0; background: linear-gradient(90deg, var(--accent2), var(--accent)); transition: width .3s var(--ease); }
+.cmdd-warn .cmdd-bar span { background: linear-gradient(90deg, #b0782a, var(--warn)); }
+.cmdd-dead .cmdd-bar span { background: linear-gradient(90deg, #8a2a44, var(--bad)); }
+.cmdd-bar b { position: relative; display: block; text-align: center; font: 700 12px/22px var(--font); font-variant-numeric: tabular-nums; color: #fff; text-shadow: 0 1px 2px #000; }
+.cmdd-btns { display: flex; gap: 4px; }
+.wt-chip-cmdr { max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.good-line { color: var(--good); }
+
+/* Round 14: in-game deck tracker */
+.deckstats { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--wt-edge, var(--border)); padding-top: 10px; }
+.deckstats-odds { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.deckstats-odds > div { display: flex; flex-direction: column; align-items: center; padding: 6px 4px; border-radius: var(--radius-sm); background: var(--panel2); border: 1px solid var(--border); text-align: center; }
+.deckstats-odds b { font: 700 18px var(--font); color: var(--teal); font-variant-numeric: tabular-nums; }
+.deckstats-odds span { font-size: 11px; color: var(--muted); }
+.deckstats-types { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; }
+.deckstats-type b { font-variant-numeric: tabular-nums; }
+.deckstats-list { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 14px; font-size: 12px; max-height: 340px; overflow: auto; }
+.deckstats-list ul { list-style: none; margin: 2px 0 0; padding: 0; }
+.deckstats-h { font: 700 10px var(--font); letter-spacing: .1em; text-transform: uppercase; color: var(--wt-faint, var(--muted)); }
+.deckstats-n { display: inline-block; min-width: 16px; text-align: right; color: var(--teal); font-variant-numeric: tabular-nums; }
+.undo-banner { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+
+.replay-where { font: 700 13px var(--font); white-space: nowrap; color: var(--gold); }
+.replay-range { width: 180px; }
+
+/* ---- Planechase / Archenemy plaque (game/Variant.tsx) ---- */
+.wt-combat { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.wt-combat .vp { margin-left: auto; }
+.vp { background: var(--wt-panel); border: 1px solid var(--wt-edge); border-left: 3px solid var(--wt-brass); border-radius: 12px; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; max-width: 360px; }
+.vp-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.vp-kicker { font: 700 11px var(--font); letter-spacing: .14em; text-transform: uppercase; color: var(--wt-brass); }
+.vp-who { font-size: 12px; font-weight: 600; }
+.vp-count { margin-left: auto; font-size: 11px; color: var(--wt-muted, var(--text-muted)); }
+.vp-card { all: unset; cursor: zoom-in; display: block; border-radius: 10px; overflow: hidden; box-shadow: 0 6px 18px #0008; }
+.vp-card:focus-visible { outline: 2px solid var(--wt-brass); outline-offset: 2px; }
+.vp-body { display: flex; gap: 10px; align-items: center; }
+.vp-name { font-weight: 700; font-size: 13px; }
+.vp-art { display: block; width: 150px; aspect-ratio: 680 / 488; object-fit: cover; }
+.vp-art-text { box-sizing: border-box; padding: 6px 8px; background: var(--wt-stack); display: flex; flex-direction: column; gap: 3px; overflow: hidden; }
+.vp-art-text strong { font-size: 12px; }
+.vp-art-text .vp-oracle { font-size: 10.5px; }
+.vp-type { font-size: 11px; opacity: .8; }
+.vp-oracle { font-size: 12px; line-height: 1.35; white-space: pre-line; }
+.vp-die-col { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; }
+.vp-die { display: inline-flex; align-items: center; gap: 6px; }
+.vp-die-face { font-size: 16px; line-height: 1; }
+.vp-die-note { opacity: .85; }
+.vp-schemes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; max-height: 200px; overflow: auto; }
+.vp-scheme-card { all: unset; cursor: zoom-in; display: flex; flex-direction: column; gap: 3px; background: var(--wt-stack); border: 1px solid var(--wt-edge2); border-radius: 10px; padding: 6px 10px; }
+.vp-scheme-card .tag { align-self: flex-start; }
+.vp-empty { margin: 0; opacity: .8; }
+.wt-badge-arch { background: #7a1f2b; color: #fff; }
+.wt-badge-plane { background: color-mix(in srgb, var(--wt-brass) 30%, transparent); }
+.tag-variant { background: color-mix(in srgb, var(--accent, #8b6cf0) 25%, transparent); }
+.mode-variant-note, .host-variant-note { margin: 0; }
+.vp-scheme-last { cursor: default; opacity: .9; }
+.vp-last-label { text-transform: uppercase; letter-spacing: .1em; font-size: 10px; opacity: .75; }

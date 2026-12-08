@@ -382,7 +382,15 @@ export function chars(g: G, o: GameObject): Chars {
         if (!layerRelevant(e, layer)) continue;
         if (affects(g, e, o)) applyInstLayerPart(g, e, o, c, layer);
       }
-      if (layer === 'ability') { synthesizeKeywordScripts(g, o, c); addIntrinsicLandAbilities(c); }
+      if (layer === 'ability') {
+        // the Ring-bearer (701.54c): legendary, plus the Ring's abilities for its controller's temptation level
+        const pl = o.zone === 'battlefield' ? g.s.players.find((p) => p.id === c.controller) : undefined;
+        if (pl?.ringBearer === o.id && (pl.ringTempted ?? 0) > 0 && c.types.includes('creature')) {
+          if (!c.supertypes.includes('Legendary')) c.supertypes.push('Legendary');
+          c.keywords.push(`Ring-bearer:${Math.min(4, pl.ringTempted ?? 1)}`);
+        }
+        synthesizeKeywordScripts(g, o, c); addIntrinsicLandAbilities(c);
+      }
       if (layer === 'modpt') {
         // counters (7c): +1/+1 and -1/-1, plus custom power/toughness counters
         const plus = o.counters['P1P1'] ?? 0;

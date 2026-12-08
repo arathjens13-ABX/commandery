@@ -6,6 +6,31 @@ The shared progress doc mirrors this file: https://claude.ai/artifact/WZYRAqupeA
 ## [Unreleased]
 _Next: owner go-live on a host (see docs/DEPLOY.md), then the next improvement loop._
 
+### Features, round 17: Planechase and Archenemy
+- **Planechase**: a shared planar deck of 10 random planes. The face-up plane sits with whoever's turn it is and changes the rules for everyone. On your turn, in a main phase with an empty stack, roll the planar die from the plane panel: the first roll each turn is free, then {1}, {2} and so on. Chaos (1 in 6) sets off the plane's chaos ability; planeswalk (1 in 6) moves to the next plane. Planeswalk-to, planeswalk-from and "whenever you roll the planar die" abilities work.
+- **Archenemy**: the host is the archenemy, with 60 life and the first turn. At the start of each of their main phases they set the top scheme of a 20-card scheme deck in motion. One-shot schemes go back to the bottom once their ability is done, and ongoing schemes stay until they're abandoned. If the archenemy loses, everyone still in the game wins together.
+- Pick a variant with the new Variant chips on Practice and in Set up a table. Variant tables are always casual and show a Planechase or Archenemy tag in the lobby, the table room and the invite page.
+- Planes and schemes are chosen only from cards the rules engine fully automates (90 planes, 69 schemes), so nothing has to be resolved by hand. Phenomena are left out for now.
+- Engine: `GameConfig.variant`, `GameView.variant` (plane, die cost, last roll, archenemy, face-up schemes, last scheme); trigger modes ChaosEnsues, PlanarDice, PlaneswalkedTo/From, SetInMotion and Abandoned; effects Planeswalk, ChaosEnsues, Abandon and RollPlanarDice. Planes and schemes can never be cast from the command zone. Server: `createTable.variant` (stored with the game, so replays rebuild it). Dev harness: `&variant=planechase` or `&variant=archenemy`.
+
+### Features, round 15: undo requests, a better replay viewer
+- **Undo** (casual games): the new Undo button next to Concede asks the table to take back your last action (a choice, a pass or a table tool). Everyone else still in the game gets Allow / Deny on a banner (30 seconds to answer; bots always allow); when all allow, the game rewinds to just before that action and everything after it is dropped. You can withdraw your request. Not available in rated games. Server: client message `undo`, server message `undo`; the room rebuilds the engine game from the shortened input log and keeps view versions counting up.
+- **Replay viewer**: shows the turn, whose turn and the step; previous / next turn buttons and a "jump to turn" list; playback speed (0.5× to 4×); keys Left / Right (step), Shift+Left / Right (turn), Space (play / pause). The game-over window links to "Watch the replay", and games that ended because no human was left (for example after conceding to bots) can now be replayed.
+
+### Features, round 14: commander damage, table presets, deck tracker
+- **Commander damage panel**: one row per opposing commander with a bar toward 21, -1 / +1, and "Hit for N" (when the commander is on the battlefield) that adds its power as commander damage and takes the same life in one click. Opponents' mats show a chip per commander that has hit them ("Atraxa 7/21"), amber from 15 and red at 21.
+- **Table presets** (table Menu): save your stops, auto-yield and watch list, layout, motion and table theme under a name, apply one in a click, and tick "use whenever I play <commander>" so that deck opens with it (a toast says when it applied).
+- **Deck tracker** (Stats drawer): what's left in your library (your deck list minus every card of yours you can see), counts by type, average mana value, the chance your next draw is a land and of a land in 2 or 3 draws, and the full list of cards left. Engine: `PlayerView.deckList`, sent only to its owner.
+
+### Lobby redesign and table invite links
+- **One deck for the whole lobby**: a deck bar at the top shows the deck you play with (commander art, colours, saved or ready-made). Change deck opens one chooser with My decks and Ready-made tabs. Practice, the queue, hosting, joining, challenges and the table room all use it. A ready-made deck is saved to your decks the first time you play it.
+- **Three ways to play side by side**: Practice (pick 1-3 bot opponents), Find a pod (pod size and bracket on the tile; while queued it shows a live timer and a way out), and Host a table.
+- **Open tables as round-table tiles** with a seat marker for each seat (you, ready, not ready, bot, open), commanders, bracket and tags, with filters (free seat, no password, bracket). Live games are a compact list with Watch.
+- **Your table** gets the whole main column: seats around a table (yours at the bottom), Host/You tags, ready states, remove a player, seat a bot from any open seat, add/fill bots, Start with the reason it is disabled, a Switch deck button when your seat uses a different deck from the deck bar, and table chat.
+- **Invite links**: every table has a link (`/join/<table>/<code>`) with Copy and New link (host; the old link stops working). Opening it shows the table and your deck with one Take a seat button. The link skips the table password. Tables can be made invite-only, which keeps them out of Open tables. Server: `createTable.unlisted`, `joinTable.invite`, new `peekTable` and `newInvite`; the code is only sent to players at the table.
+- Right rail: compact account (sign in on demand), challenges, players online with status and Message/Challenge, lobby and private chat tabs, theme switch.
+- The first-visit banner is now one dismissible line.
+
 ### Features, round 13: clearer counters, labelled stats, plain-text Inspect, keyword tool
 - **Counters you can read**: each counter is a solid pill with a big number. +1/+1 green (shows the total, like +2/+2), -1/-1 red, other counters violet with their name (3 CHARGE, 2 OIL). Loyalty and defense sit as a shield in the card's corner. Counters stay upright on tapped cards. Engine names like P1P1 or LOYALTY are shown as +1/+1 and Loyalty everywhere, including player counters and the right-click menu.
 - **Life chart labels**: Life and Turn axes with tick values, gridlines, each player's current life at the end of their line, and a legend with names.

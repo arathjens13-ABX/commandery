@@ -43,6 +43,7 @@ export function StepTracker({ view }: { view: GameView }) {
         ) : (
           <>
             <span className="badge">Turn {view.turn}</span>
+            {view.you && <span className="badge" title="How many turns you have taken this game">You: {view.players.find((p) => p.id === view.you)?.turnsTaken ?? 0} turns</span>}
             <span>
               <strong>{pv?.name ?? view.activePlayer}</strong>'s turn
             </span>

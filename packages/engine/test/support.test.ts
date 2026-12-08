@@ -38,8 +38,8 @@ describe('cardSupport', () => {
     const r = cardSupport(c);
     expect(r.level).not.toBe('full');
     expect(r.unsupported).toContain('api:SomeFutureEffect');
-    const k = parseScript('Name:Weird2\nManaCost:1\nTypes:Creature Dude\nPT:1/1\nK:Flying\nK:Cascade');
-    expect(cardSupport(k).unsupported).toContain('keyword:Cascade');
+    const k = parseScript('Name:Weird2\nManaCost:1\nTypes:Creature Dude\nPT:1/1\nK:Flying\nK:Banding');
+    expect(cardSupport(k).unsupported).toContain('keyword:Banding');
     expect(cardSupport(k).level).toBe('partial');
   });
   it('every fixture produces a report', () => {

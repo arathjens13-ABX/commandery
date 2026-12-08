@@ -11,6 +11,8 @@ export interface GameObject {
   id: ObjectId;
   /** CardDef id; null for tokens. */
   cardId: string | null;
+  /** A plane or scheme card of a casual variant (lives in a command list; see variant.ts). */
+  variant?: 'plane' | 'scheme';
   /** Token data (tokens, and token copies of permanents). */
   token?: { script: string; face: CardFace };
   /** Layer-1 copy: the copiable values this object currently has (set by Clone/CopyPermanent). */
@@ -36,13 +38,19 @@ export interface GameObject {
   isToken: boolean;
   /** Set when the card is one of its owner's commanders. */
   commanderKey?: CommanderKey;
-  chosen: { color?: Color; type?: string; player?: PlayerId; card?: ObjectId; name?: string; number?: number; mode?: string };
+  chosen: { color?: Color; type?: string; player?: PlayerId; card?: ObjectId; name?: string; number?: number; mode?: string; room?: string };
   remembered: string[]; // object ids or "p:<player>"
   imprinted: string[];
   /** Info captured when cast / put on the battlefield (kicker, X, from zone) for Count$Kicked etc. */
   cast?: { from: ZoneName; x: number; kicked: number; alt?: string; manaSpent: number; colorsSpent: Color[] };
   /** Adventure: card is in exile "on an adventure" (may be cast as creature later). */
   onAdventure?: boolean;
+  /** Foretell (702.143): the turn this card was foretold (exiled face down); it may be cast for its foretell cost on a later turn. */
+  foretoldTurn?: number;
+  /** Suspend (702.62): exiled with time counters by its suspend ability. */
+  suspended?: boolean;
+  /** Madness (702.35): exiled instead of discarded; its owner may cast it for its madness cost. */
+  madness?: boolean;
   /** Per-turn flags: 'attackedThisTurn', 'dealtDamage', ... */
   flags: Record<string, number | string | boolean>;
   /** Mulligan / draw bookkeeping: turn the card was drawn (DrawnThisTurn). */
@@ -51,6 +59,12 @@ export interface GameObject {
   special?: Record<string, number | string | boolean>;
   /** Exiled-with / linked reference. */
   linked?: ObjectId[];
+  /** Manifested (701.40): may be turned face up for its mana cost if it's a creature card. */
+  manifested?: boolean;
+  /** Echo already handled for this permanent (702.30). */
+  echoDone?: boolean;
+  /** Returned with unearth: exiled at the next end step or if it would leave the battlefield (702.84). */
+  unearthed?: boolean;
   /** Cards put into exile "face down" by effects etc. are identified by faceDown. */
 }
 
@@ -93,6 +107,13 @@ export interface PlayerState {
   lifeLost: number;
   landsPlayableExtra: number;
   eliminatedTurn?: number;
+  /** Names of dungeons completed (309.7). */
+  dungeonsCompleted?: string[];
+  /** 702.131: the city's blessing (permanent once gained). */
+  cityBlessing?: boolean;
+  /** The Ring (701.54): how many times the Ring has tempted this player, and their current Ring-bearer. */
+  ringTempted?: number;
+  ringBearer?: ObjectId;
 }
 
 export interface ContEffect {
@@ -115,6 +136,10 @@ export interface ContEffect {
   /** A non-Continuous static line created by a resolved `Effect` ("those creatures can't be blocked this turn", "target creature can't
    * block", goad-like "attacks each combat"): queried by statics.ts like a static of a permanent, with these remembered objects. */
   st?: { line: ScriptAbility; svars: Record<string, string>; remembered: string[]; sourceName: string };
+  /** A replacement effect created by a resolved spell/ability (Fog, "exile it instead", Effect | ReplacementEffects$). */
+  repl?: { line: ScriptAbility; svars: Record<string, string>; remembered: string[]; sourceName: string };
+  /** Damage prevention shield (PreventDamage): prevents the next `remaining` damage to `target`. */
+  shield?: { target: import('@commandery/shared').TargetRef; remaining: number; sourceName: string };
 }
 
 export interface Mods {
@@ -327,6 +352,14 @@ export interface GameState {
   log: LogEntry[];
   monarch?: PlayerId;
   initiative?: PlayerId;
+  /** 726: day / night (undefined = neither yet). */
+  dayNight?: 'day' | 'night';
+  /** Planechase / Archenemy (variant.ts). */
+  variant?: import('./variant.js').VariantState;
+  /** The previous turn's active player (for the day/night check at the start of a turn). */
+  prevActive?: PlayerId;
+  /** Spells cast during the previous turn (werewolves: "if no spells were cast last turn"): total, and the most by one player. */
+  lastTurnSpells?: { total: number; max: number };
   revealed: RevealWindow[];
   nextReveal: number;
   /** Commander objects that moved to graveyard/exile since the last SBA check (903.9a). */
@@ -350,6 +383,8 @@ export interface GameState {
   version: number;
   /** Extra phases / combat requests */
   extraCombats: number;
+  /** Additional phases created this turn (AddPhase). */
+  extraPhases?: { after: string; followedByMain: boolean }[];
   /** Ability-use counters for ActivationLimit */
   abilityUses: Record<string, number>;
   /** Players who already got the "free" mulligan etc. kept in PlayerState */

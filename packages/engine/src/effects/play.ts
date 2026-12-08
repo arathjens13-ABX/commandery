@@ -9,6 +9,7 @@ import type { GameObject } from '../state.js';
 import { resolveDefined } from '../defined.js';
 import { filterCtxOf, matchesFilter } from '../filters.js';
 import { castSpell, castOptionsFor, forcedPlay, playLand } from '../cast.js';
+import { moveObject } from '../ops.js';
 import { staticAmount } from '../statics.js';
 import { EngineUnsupported } from '../resolve.js';
 import { chars } from '../characteristics.js';
@@ -108,3 +109,50 @@ function landDropLeft(g: Ctx['g'], who: PlayerId): boolean {
   const p = g.player(who);
   return p.landsPlayed < 1 + p.landsPlayableExtra + staticAmount(g, 'AdditionalLandDrop', who);
 }
+
+/** Cast `card` now with an alternative cost (madness) or for free (suspend), ignoring timing (608.2g). Returns true if it was cast. */
+function* castSpecial(g: Ctx['g'], who: PlayerId, card: GameObject, o: { free?: boolean; cost?: string; alt: string }): Gen<boolean> {
+  const set = () => { forcedPlay.objId = card.id; forcedPlay.free = !!o.free; forcedPlay.cost = o.cost; forcedPlay.alt = o.alt; };
+  const clear = () => { forcedPlay.objId = null; forcedPlay.cost = undefined; forcedPlay.alt = undefined; };
+  set();
+  let opts;
+  try { opts = castOptionsFor(g, who, card); } finally { clear(); }
+  if (!opts.length) return false;
+  set();
+  try { return yield* castSpell(g, who, card.id, 0); } finally { clear(); }
+}
+
+// Suspend (702.62): remove a time counter from the suspended card; when the last is removed, its owner casts it without paying its mana cost
+registerEffect('SuspendTick', {
+  handledParams: [],
+  *resolve(ctx) {
+    const g = ctx.g;
+    const card = ctx.source ? g.obj(ctx.source.id) : undefined;
+    if (!card || card.zone !== 'exile' || !card.suspended) return;
+    const n = card.counters.TIME ?? 0;
+    if (n <= 0) return;
+    card.counters.TIME = n - 1;
+    g.touch();
+    g.log(`${g.r(card)} has ${n - 1} time counter${n - 1 === 1 ? '' : 's'} left.`);
+    if (n - 1 > 0) return;
+    const ok = yield* castSpecial(g, card.owner, card, { free: true, alt: 'suspend' });
+    if (!ok) g.log(`${g.pn(card.owner)} can't cast ${g.nameOf(card)}; it stays exiled.`);
+  },
+});
+
+// Madness (702.35): the owner may cast the exiled card for its madness cost; if they don't, it goes to their graveyard
+registerEffect('MadnessCast', {
+  handledParams: ['MadnessCost'],
+  *resolve(ctx, ab) {
+    const g = ctx.g;
+    const card = ctx.source ? g.obj(ctx.source.id) : undefined;
+    if (!card || card.zone !== 'exile' || !card.madness) return;
+    const cost = (ab.params.MadnessCost ?? '0').trim();
+    let cast = false;
+    if (yield* yesNo(ctx, card.owner, `Cast ${g.nameOf(card)} for its madness cost (${cost})?`)) cast = yield* castSpecial(g, card.owner, card, { cost, alt: 'madness' });
+    if (!cast) {
+      const still = g.obj(card.id);
+      if (still && still.zone === 'exile') yield* moveObject(g, still.id, 'graveyard', {});
+    }
+  },
+});

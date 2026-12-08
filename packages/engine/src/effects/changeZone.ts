@@ -1,3 +1,6 @@
+import { addEffect } from '../effectsUtil.js';
+import { enterAttacking } from '../combat.js';
+import type { TargetRef } from '@commandery/shared';
 import { chooseCardsPrompt, describeFilter } from '../text.js';
 // ChangeZone / ChangeZoneAll: bounce, exile, reanimate, tutors (hidden-origin search), flicker, etc.
 import type { PlayerId, ZoneName } from '@commandery/shared';
@@ -27,6 +30,13 @@ function moveOptsFor(ctx: Ctx, ab: ScriptAbility, chooser: PlayerId): MoveOpts {
   return o;
 }
 
+/** "Return it to the battlefield transformed" (Fable of the Mirror-Breaker, Ixalan flip sagas): only true transforming DFCs flip. */
+function transformedOpt(ctx: Ctx, ab: ScriptAbility, o: GameObject, dest: ZoneName, opts: MoveOpts): void {
+  if (ab.params.Transformed !== 'True' || dest !== 'battlefield') return;
+  const d = ctx.g.def(o);
+  if (d?.layout === 'transform' && d.faces.length > 1) opts.faceIndex = 1;
+}
+
 export function* moveAll(ctx: Ctx, ab: ScriptAbility, objs: GameObject[], dest: ZoneName, chooser: PlayerId): Gen<GameObject[]> {
   const g = ctx.g;
   const out: GameObject[] = [];
@@ -35,9 +45,29 @@ export function* moveAll(ctx: Ctx, ab: ScriptAbility, objs: GameObject[], dest: 
     if (!cur) continue;
     const opts = moveOptsFor(ctx, ab, chooser);
     if (dest === 'battlefield' && opts.controller === undefined && ab.params.Hidden === 'True') opts.controller = chooser;
+    transformedOpt(ctx, ab, cur, dest, opts);
     const moved = yield* moveObject(g, cur.id, dest, opts);
     if (moved) {
       out.push(moved);
+      if (dest === 'battlefield' && ab.params.Unearth === 'True') {
+        // 702.84: it gains haste; exile it at the beginning of the next end step (and if it would leave, ops.moveObject exiles it)
+        moved.unearthed = true;
+        addEffect(g, { controller: ctx.controller, source: moved.id, duration: 'forever', objs: [moved.id], mods: { addKeywords: ['Haste'] } });
+        g.s.delayed.push({
+          id: ++g.s.nextMisc, controller: ctx.controller, source: moved.id, sourceName: g.nameOf(moved), mode: 'Phase', params: { Phase: 'End of Turn' },
+          execute: { kind: 'DB', api: 'ChangeZone', params: { Defined: 'DelayTriggerRememberedLKI', Origin: 'Battlefield', Destination: 'Exile' }, raw: '' },
+          svars: {}, remembered: [moved.id], oneShot: true, turn: g.s.turn,
+        });
+      }
+      if (dest === 'battlefield' && ab.params.Attacking && g.s.combat) {
+        let prefer = ctx.scratch.returnedAttack as TargetRef | undefined;
+        if (ab.params.Attacking !== 'True') {
+          const r = resolveDefined(ctx, ab.params.Attacking);
+          if (r.players[0]) prefer = { kind: 'player', id: r.players[0] };
+          else if (r.objects[0]) prefer = { kind: 'object', id: r.objects[0].id };
+        }
+        yield* enterAttacking(g, moved, { prefer, like: ctx.source?.id !== cur.id ? ctx.source?.id : undefined });
+      }
       if (ab.params.RememberChanged === 'True') ctx.remembered.push(moved.id);
     }
   }
@@ -45,7 +75,7 @@ export function* moveAll(ctx: Ctx, ab: ScriptAbility, objs: GameObject[], dest: 
 }
 
 const PARAMS = [
-  'Origin', 'Destination', 'Defined', 'ValidTgts', 'ChangeType', 'ChangeTypeDesc', 'ChangeNum', 'RememberChanged', 'Reveal', 'Shuffle', 'ShuffleNonMandatory', 'Tapped',
+  'Origin', 'Destination', 'Defined', 'ValidTgts', 'ChangeType', 'ChangeTypeDesc', 'ChangeNum', 'RememberChanged', 'Reveal', 'Shuffle', 'ShuffleNonMandatory', 'Tapped', 'Attacking', 'Unearth', 'Transformed',
   'Mandatory', 'Optional', 'GainControl', 'LibraryPosition', 'Hidden', 'NoLooking', 'SelectPrompt', 'DefinedPlayer', 'Chooser', 'NoReveal', 'FaceDown', 'WithCountersType',
   'WithCountersAmount', 'Imprint', 'ForgetChanged', 'TgtZone', 'AtEOT', 'Reorder', 'RememberLKI', 'Fizzle', 'Optional', 'Exiler', 'ExileFaceDown',
 ];
@@ -109,6 +139,7 @@ registerEffect('ChangeZone', {
         for (const o of opts) {
           const mo = moveOptsFor(ctx, ab, searcher);
           if (dest === 'battlefield' && mo.controller === undefined) mo.controller = searcher;
+          transformedOpt(ctx, ab, o, dest, mo);
           const m = yield* moveObject(g, o.id, dest, mo);
           if (m) { moved.push(m); if (p.RememberChanged === 'True') ctx.remembered.push(m.id); }
         }

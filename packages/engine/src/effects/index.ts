@@ -1,5 +1,6 @@
 import '../valuesExtra.js';
 import '../filtersExtra.js';
+import '../filtersPlayer.js';
 import './animate.js';
 import './attach.js';
 import './changeZone.js';
@@ -41,3 +42,7 @@ import './more.js';
 import './play.js';
 import './clone.js';
 import './library.js';
+import './copySpell.js';
+import './vote.js';
+import './counters2.js';
+import './combatMisc.js';

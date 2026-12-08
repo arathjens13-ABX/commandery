@@ -12,7 +12,7 @@ import { Battlefield, CardTile } from './BFCard';
 import { attackedByText } from './combat';
 import { useGame } from './ctx';
 import { STEP_LABELS, STEP_ORDER, playerName } from './helpers';
-import { CmdSlot, CommanderDamage } from './PlayerBoard';
+import { CmdSlot, CommanderDamage, commanderThreats } from './PlayerBoard';
 import { pendingVerb } from './turnCues';
 import { KnownHand, LibraryTop } from './Reveals';
 import { Piles, ZonedBattlefield, useDropZone } from './Zones';
@@ -40,7 +40,14 @@ export function PhaseBar({ view }: { view: GameView }) {
     <div className="wt-phase" aria-label="Turn tracker">
       <div className="wt-turn">
         <span className="wt-turn-n">{mulligan ? 'MULLIGANS' : `TURN ${view.turn}`}</span>
-        <span className={cx('wt-turn-who', myTurn && !mulligan && 'wt-turn-mine')}>{mulligan ? 'Choose your opening hand' : myTurn ? 'Your turn' : `${pv?.name ?? view.activePlayer}'s turn`}</span>
+        <span className={cx('wt-turn-who', myTurn && !mulligan && 'wt-turn-mine')}>
+          {mulligan ? 'Choose your opening hand' : myTurn ? `Your turn ${pv?.turnsTaken ?? ''}`.trim() : `${pv?.name ?? view.activePlayer}'s turn ${pv?.turnsTaken ?? ''}`.trim()}
+        </span>
+        {!mulligan && !myTurn && view.you && (
+          <span className="wt-turn-count muted small" title="How many turns you have taken this game">
+            You: {view.players.find((p) => p.id === view.you)?.turnsTaken ?? 0} turns
+          </span>
+        )}
         {!mulligan && stormCount(view) > 0 && (
           <span className="wt-storm" title="Spells cast this turn by all players (storm count)">
             Storm {stormCount(view)}
@@ -167,6 +174,13 @@ export function Mat({ p, me = false }: { p: PlayerView; me?: boolean }) {
       <button className={cx('wt-chip wt-chip-btn', maxCmd >= 15 && 'wt-chip-warn')} onClick={(e) => { e.stopPropagation(); setCmdOpen(true); }} title="Commander damage taken (click for details)">
         Cmdr dmg {maxCmd}
       </button>
+      {commanderThreats(v, p)
+        .filter((c) => c.dealt > 0)
+        .map((c) => (
+          <button key={c.key} className={cx('wt-chip wt-chip-btn wt-chip-cmdr', c.dealt >= 15 && 'wt-chip-warn', c.dealt >= 21 && 'wt-chip-bad')} onClick={(e) => { e.stopPropagation(); setCmdOpen(true); }} title={`${c.name} (${c.owner}) has dealt ${c.dealt} commander damage to ${p.name}`}>
+            {c.name.split(',')[0]} {c.dealt}/21
+          </button>
+        ))}
       {p.poison > 0 && <span className={cx('wt-chip', p.poison >= 8 ? 'wt-chip-bad' : 'wt-chip-warn')} title="Poison counters">Poison {p.poison}</span>}
       {counters.map(([k, n]) => (
         <span key={k} className="wt-chip" title={`${n} ${counterName(k).toLowerCase()} counter${n === 1 ? "" : "s"}`}>
@@ -201,6 +215,8 @@ export function Mat({ p, me = false }: { p: PlayerView; me?: boolean }) {
       ) : (
         hasPriority && !isActive && <span className="wt-badge wt-badge-prio">Priority</span>
       )}
+      {v.variant?.archenemy === p.id && <span className="wt-badge wt-badge-arch" title="The archenemy sets a scheme in motion each turn. If they lose, everyone else wins together.">Archenemy</span>}
+      {v.variant?.kind === 'planechase' && isActive && <span className="wt-badge wt-badge-plane" title="The active player controls the plane and may roll the planar die.">Planar controller</span>}
       {p.isMonarch && <span className="wt-badge wt-badge-gold" title="The monarch draws a card at the end of their turn. Deal combat damage to them to take it.">Monarch</span>}
       {p.hasInitiative && <span className="wt-badge wt-badge-gold" title="Ventures into the Undercity at upkeep. Deal combat damage to them to take it.">Initiative</span>}
       <GraveyardBadges v={v} pid={p.id} />

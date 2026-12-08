@@ -109,12 +109,22 @@ export interface PlayerView {
   manaPool: ManaPool;
   commanders: CommanderState[];
   landsPlayedThisTurn: number;
+  /**
+   * Only on your own player: the cards your deck started with (not counting commanders or tokens), as name counts
+   * with front-face card types and mana value. The client subtracts what it can see to show what is left in the library.
+   */
+  deckList?: { name: string; count: number; types: string[]; cmc: number }[];
   /** This turn so far (reset when a turn starts): spells cast, cards drawn, life gained and lost. */
   turnStats?: { spellsCast: number; cardsDrawn: number; lifeGained: number; lifeLost: number };
+  /** Turns this player has taken so far (their own turn count, including the current one). */
+  turnsTaken?: number;
   status: 'playing' | 'lost' | 'won' | 'conceded' | 'draw';
   lossReason?: string;
   isMonarch?: boolean;
   hasInitiative?: boolean;
+  /** Completed dungeon names (309.7). */
+  dungeonsCompleted?: string[];
+  hasCityBlessing?: boolean;
 }
 
 export interface StackItemView {
@@ -170,6 +180,10 @@ export interface GameView {
   /** The viewer; null for spectators (spectators see no hidden information). */
   you: PlayerId | null;
   status: 'mulligan' | 'playing' | 'finished';
+  /** Day / night (726); absent while it's neither. */
+  dayNight?: 'day' | 'night';
+  /** Casual variants (Planechase / Archenemy). Plane and scheme objects are in `objects` but not in any zone list. */
+  variant?: VariantView;
   turn: number;
   activePlayer: PlayerId;
   step: Step;
@@ -253,7 +267,7 @@ export type LegalAction =
       id: string;
       type: 'special';
       card: ObjectId;
-      special: 'turnFaceUp' | 'foretell' | 'suspend' | 'plot' | 'other';
+      special: 'turnFaceUp' | 'foretell' | 'suspend' | 'plot' | 'planarDie' | 'other';
       label: string;
       costText: string;
     };
@@ -553,3 +567,20 @@ export const FORMATS: Record<FormatId, FormatInfo> = {
     freeMulligan: 'never',
   },
 };
+
+export interface VariantView {
+  kind: 'planechase' | 'archenemy';
+  /** Cards left in the planar or scheme deck. */
+  deckCount: number;
+  /** Planechase: the face-up plane. */
+  plane?: ObjectId;
+  /** Planechase: what the next roll costs this turn (generic mana) and how many rolls were made. */
+  dieCost?: number;
+  rollsThisTurn?: number;
+  lastRoll?: 'chaos' | 'planeswalk' | 'blank';
+  /** Archenemy: who it is, and their face-up schemes (ongoing ones stay until abandoned). */
+  archenemy?: PlayerId;
+  schemes: ObjectId[];
+  /** The scheme most recently set in motion (stays listed after a one-shot scheme goes back to the deck). */
+  lastScheme?: { cardId: string; name: string; text: string };
+}

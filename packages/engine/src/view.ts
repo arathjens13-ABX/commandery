@@ -172,11 +172,15 @@ export function buildView(g: G, viewer: PlayerId | null, pend: { player: PlayerI
       id: p.id, name: p.name, seat: p.seat, life: p.life, poison: p.poison, commanderDamageTaken: { ...p.cmdrDamage }, counters: { ...p.counters },
       handCount: s.lists[p.id].hand.length, libraryCount: s.lists[p.id].library.length, manaPool: { ...p.mana }, commanders, landsPlayedThisTurn: p.landsPlayed,
       turnStats: { spellsCast: p.spellsCast, cardsDrawn: p.cardsDrawn, lifeGained: p.lifeGained, lifeLost: p.lifeLost },
+      turnsTaken: g.s.turnsTaken[p.id] ?? 0,
       status: p.status,
     };
+    if (viewer === p.id) pv.deckList = deckListOf(g, p.id);
     if (p.lossReason) pv.lossReason = p.lossReason;
     if (s.monarch === p.id) pv.isMonarch = true;
     if (s.initiative === p.id) pv.hasInitiative = true;
+    if (p.dungeonsCompleted?.length) pv.dungeonsCompleted = [...p.dungeonsCompleted];
+    if (p.cityBlessing) pv.hasCityBlessing = true;
     return pv;
   });
   const zones: GameView['zones'] = {};
@@ -186,18 +190,43 @@ export function buildView(g: G, viewer: PlayerId | null, pend: { player: PlayerI
       hand: l.hand.filter((id) => objects[id] !== undefined),
       libraryCount: l.library.length,
       ...(l.library.length && objects[l.library.at(-1)!] ? { libraryTopKnown: l.library.at(-1)! } : {}),
-      graveyard: [...l.graveyard], exile: [...l.exile], command: [...l.command],
+      graveyard: [...l.graveyard], exile: [...l.exile], command: l.command.filter((id) => !s.objects[id]?.variant),
       battlefield: s.battlefield.filter((id) => s.objects[id]?.controller === p),
     };
   }
   const combat = s.combat ? { attackers: s.combat.attackers.map((a) => ({ id: a.id, target: a.target, blockedBy: [...a.blockedBy] })) } : null;
   const log = visibleLog(g, viewer);
   const view: GameView = {
-    gameId: s.gameId, format: s.format, you: viewer, status: s.status, turn: s.turn, activePlayer: s.activePlayer, step: s.step, priorityPlayer: s.priority,
+    gameId: s.gameId, format: s.format, you: viewer, status: s.status, ...(s.dayNight ? { dayNight: s.dayNight } : {}), turn: s.turn, activePlayer: s.activePlayer, step: s.step, priorityPlayer: s.priority,
     players, objects, zones, stack: s.stack.map((it) => stackItemView(g, it)), combat,
     revealed: s.revealed.filter((r) => r.to === 'all' || (viewer !== null && (r.to.includes(viewer) || r.by === viewer))).map((r) => ({ ...r })),
     pending: pendingView(g, viewer, pend), log: log.slice(-200), version: s.version,
   };
+  if (s.variant) {
+    const v = s.variant;
+    view.variant = {
+      kind: v.kind, deckCount: v.deck.length, schemes: v.schemes.filter((id) => objects[id] !== undefined),
+      ...(v.plane && objects[v.plane] ? { plane: v.plane } : {}),
+      ...(v.kind === 'planechase' ? { dieCost: v.rollsTurn === s.turn ? v.rolls : 0, rollsThisTurn: v.rollsTurn === s.turn ? v.rolls : 0 } : {}),
+      ...(v.lastRoll ? { lastRoll: v.lastRoll } : {}),
+      ...(v.archenemy ? { archenemy: v.archenemy } : {}),
+      ...(v.lastScheme && g.db.byId.get(v.lastScheme) ? { lastScheme: { cardId: v.lastScheme, name: g.db.byId.get(v.lastScheme)!.name, text: g.db.byId.get(v.lastScheme)!.faces[0]?.oracle ?? '' } } : {}),
+    };
+  }
   if (s.result) view.result = s.result;
   return view;
+}
+
+/** The cards a player's deck started with: every non-token, non-commander card they own, by name. */
+function deckListOf(g: G, pid: PlayerId): NonNullable<PlayerView['deckList']> {
+  const by = new Map<string, { name: string; count: number; types: string[]; cmc: number }>();
+  for (const o of Object.values(g.s.objects)) {
+    if (o.owner !== pid || o.isToken || o.commanderKey || !o.cardId || o.variant) continue;
+    const f = g.db.byId.get(o.cardId)?.faces[0];
+    if (!f) continue;
+    const e = by.get(f.name);
+    if (e) e.count++;
+    else by.set(f.name, { name: f.name, count: 1, types: f.types.cardTypes.map((t) => t.toLowerCase()), cmc: f.cmc });
+  }
+  return [...by.values()].sort((a, b) => a.name.localeCompare(b.name));
 }

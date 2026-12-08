@@ -8,14 +8,17 @@ import { unknownFilterParts } from './filters.js';
 import { unsupportedValueKey } from './values.js';
 import { parseCosts } from './costs.js';
 import { parseInlineScript } from './characteristics.js';
-import { EFFECT_STATIC_PARAMS } from './effects/effect.js';
+import { damageAmountReplacer } from './replacements/damageDone.js';
+import { EFFECT_STATIC_PARAMS, EFFECT_PLAY_PARAMS } from './effects/effect.js';
 
-const CONDITIONS = new Set(['PlayerTurn', 'NotPlayerTurn', 'Threshold', 'Hellbent', 'Metalcraft', 'Delirium', 'Kicked', 'True', 'Monarch', 'Blessing']);
+const CONDITIONS = new Set(['PlayerTurn', 'NotPlayerTurn', 'Threshold', 'Hellbent', 'Metalcraft', 'Delirium', 'Kicked', 'True', 'Monarch', 'Blessing', 'Night', 'Day']);
 /** Params understood by the engine for every trigger/static/replacement line (conditions, zones, bookkeeping). */
 const LINE_PARAMS = new Set([
   'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentZone', 'PresentCompare', 'PresentPlayer', 'TriggerZones', 'Execute', 'TriggerDescription',
   'Description', 'Secondary', 'Static', 'NoResolvingCheck', 'ActivationLimit', 'ResolvingCheck', 'OncePerEffect', 'Optional', 'OptionalDecider', 'PlayerTurn', 'OpponentTurn',
   'ReplaceWith', 'ActiveZones', 'EffectZone', 'Layer', 'CharacteristicDefining', 'Mode', 'Event', 'AILogic', 'ValidStackSa', 'ExtraDesc', 'Origin', 'Destination', 'Duration',
+  // trigger-line conditions checked in events.ts commonTriggerChecks / the trigger loop
+  'Revolt', 'Delirium', 'LifeTotal', 'LifeAmount', 'IsPresent2', 'PresentCompare2', 'PresentZone2', 'PresentPlayer2', 'FirstTime', 'Valiant', 'ResolvedLimit', 'PresentDefined',
 ]);
 const NOT_A_VALUE = new Set([
   'Cost', 'SubAbility', 'Execute', 'ReplaceWith', 'Choices', 'Defined', 'ValidTgts', 'SpellDescription', 'StackDescription', 'TriggerDescription', 'Description', 'TgtPrompt', 'Mode',
@@ -35,14 +38,35 @@ function visitChain(svars: Record<string, string>, ab: ScriptAbility, out: Set<s
     if (ab.params.Cost) for (const u of parseCosts(ab.params.Cost).unsupported) out.add(u);
     // `Effect` with an embedded static ability: the handler only understands a few Continuous params; anything else throws at resolution
     // (so a card that looks fully automated would go to manual resolution mid-game: the "Explore" bug)
+    if (ab.api === 'Effect' && ab.params.Abilities) out.add('effect-abilities');
+    // mirrors effects/effect.ts: each ReplacementEffects$ line becomes an effect-created replacement, so its event must have a handler
+    if (ab.api === 'Effect' && ab.params.ReplacementEffects) {
+      for (const nm of ab.params.ReplacementEffects.split(',').map((x) => x.trim())) {
+        const line = svars[nm];
+        const r = line ? parseInlineScript(line, 'R') : null;
+        if (!r || !getReplacement(r.api)) { out.add(`effect-replacement:${nm}`); continue; }
+        visitChain(svars, r, out, seen, where);
+      }
+    }
     if (ab.api === 'Effect' && ab.params.StaticAbilities) {
       for (const nm of ab.params.StaticAbilities.split(',').map((x) => x.trim())) {
         const line = svars[nm];
         const st = line ? parseInlineScript(line, 'S') : null;
         if (!st) { out.add(`effect-static:${nm}`); continue; }
-        if (st.api !== 'Continuous') { out.add(`effect-static-mode:${st.api}`); continue; }
-        for (const k of Object.keys(st.params)) if (!EFFECT_STATIC_PARAMS.includes(k)) out.add(`param:Effect.static.${k}`);
+        // mirrors effects/effect.ts: rule-modifying statics are queried live, MayPlay grants go to playGrants
+        if (st.api !== 'Continuous') { if (!st.api.split(',').every((m) => getStatic(m.trim()))) out.add(`effect-static-mode:${st.api}`); continue; }
+        const allowed = st.params.MayPlay === 'True' ? EFFECT_PLAY_PARAMS : EFFECT_STATIC_PARAMS;
+        for (const k of Object.keys(st.params)) if (!allowed.includes(k)) out.add(`param:Effect.static.${k}`);
       }
+    }
+  }
+  // damage-changing replacements (Torbran, Furnace of Rath): the ReplaceEffect sub is applied by the DamageDone handler itself
+  if (ab.kind === 'R' && ab.api === 'DamageDone' && ab.params.ReplaceWith) {
+    const sub = damageAmountReplacer(svars, ab.params.ReplaceWith);
+    if (sub) {
+      seen.add(ab.params.ReplaceWith);
+      const r = unsupportedValueKey(sub.params.VarValue ?? 'X', svars);
+      if (r) out.add(r);
     }
   }
   for (const [k, v] of Object.entries(ab.params)) {
@@ -62,7 +86,7 @@ function visitChain(svars: Record<string, string>, ab: ScriptAbility, out: Set<s
       }
     }
     // value expressions
-    if (!NOT_A_VALUE.has(k) && !FILTER_KEYS.test(k) && v && /^[A-Za-z0-9_$+\-. /]+$/.test(v) && (v.includes('$') || svars[v.trim()] !== undefined) && !/^(DB|AB|SP|Mode|Event)\$/.test(svars[v.trim()] ?? '')) {
+    if (!NOT_A_VALUE.has(k) && !FILTER_KEYS.test(k) && v && !(k === 'CounterNum' && v === 'All' && ab.api === 'RemoveCounter') && /^[A-Za-z0-9_$+\-. /]+$/.test(v) && (v.includes('$') || svars[v.trim()] !== undefined) && !/^(DB|AB|SP|Mode|Event)\$/.test(svars[v.trim()] ?? '')) {
       if (/^[A-Z][A-Za-z]+\$/.test(v) || svars[v.trim()] !== undefined) {
         const r = unsupportedValueKey(v, svars);
         if (r) out.add(r);
@@ -81,7 +105,12 @@ function faceSupport(f: CardFace, out: Set<string>, stats: { ok: number; bad: nu
   };
   for (const k of f.keywords) {
     const n = keywordName(k);
-    if (!getKeyword(n)) { out.add(`keyword:${n}`); stats.bad++; } else stats.ok++;
+    if (!getKeyword(n)) { out.add(`keyword:${n}`); stats.bad++; continue; }
+    // keyword variants the handler skips: X time counters, costs the cost parser can't pay
+    const arg = k.slice(n.length + 1);
+    if (n === 'Suspend' && !/^\d+:/.test(arg)) { out.add('keyword:Suspend X'); stats.bad++; continue; }
+    if (['Buyback', 'Foretell', 'Disturb', 'Madness'].includes(n) && parseCosts(arg.split(':')[0]).unsupported.length) { out.add(`keyword:${n} cost`); stats.bad++; continue; }
+    stats.ok++;
   }
   for (const a of f.abilities) check(a, (o) => visitChain(f.svars, a, o, new Set(), 'ability'));
   for (const t of f.triggers) {

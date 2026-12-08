@@ -2,6 +2,9 @@
 import type { PlayerId, ObjectId, GameResult } from '@commandery/shared';
 import { FORMATS } from '@commandery/shared';
 import type { G } from './core.js';
+import { dungeonSBA } from './dungeon.js';
+import { variantSBA, archenemyDefeated } from './variant.js';
+import { syncDayNight } from './daynight.js';
 import type { GameObject } from './state.js';
 import type { Gen } from './util.js';
 import { chars, hasKeyword, isLegendary } from './characteristics.js';
@@ -36,6 +39,17 @@ export function* performSBA(g: G): Gen<boolean> {
       eliminate(g, [...losing.keys()], 'lost', losing);
       changed = true;
       if (isFinished(g)) return true;
+    }
+    // ---- 704.5t: completed dungeons leave the command zone
+    if (dungeonSBA(g)) changed = true;
+    if (variantSBA(g)) changed = true;
+    // ---- 726.2 / 702.145: day/night begins with the first daybound permanent; daybound cards show the matching face
+    if (syncDayNight(g)) changed = true;
+    // ---- 702.131: Ascend on a permanent: ten permanents gives its controller the city's blessing
+    for (const pl of g.alivePlayers()) {
+      if (pl.cityBlessing) continue;
+      const mine = g.battlefieldOf(pl.id);
+      if (mine.length >= 10 && mine.some((o) => hasKeyword(chars(g, o), 'Ascend'))) { pl.cityBlessing = true; g.log(`${g.pn(pl.id)} gets the city's blessing.`); g.touch(); }
     }
     // ---- objects, determined simultaneously
     const toGrave: GameObject[] = [];
@@ -275,6 +289,19 @@ export function checkGameEnd(g: G): void {
   const s = g.s;
   if (s.status === 'finished') return;
   const alive = g.alivePlayers();
+  const team = archenemyDefeated(g);
+  if (team && alive.length > 0) {
+    // Archenemy: the archenemy is out, so the players still in the game win together
+    for (const p of alive) p.status = 'won';
+    const placements: PlayerId[][] = [alive.map((p) => p.id), ...s.elimGroups.slice().reverse()];
+    const reason = `the archenemy ${g.pn(s.variant!.archenemy!)} is defeated`;
+    s.result = { winner: alive[0].id, placements, turns: s.turn, reason };
+    s.status = 'finished';
+    s.priority = null;
+    g.log(`Game over: ${reason}.`, { kind: 'game' });
+    g.touch();
+    return;
+  }
   if (alive.length > 1) return;
   const groups = s.elimGroups.slice();
   let winner: PlayerId | null = null;

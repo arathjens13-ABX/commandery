@@ -99,7 +99,8 @@ function* runOneInner(ctx: Ctx, ab: ScriptAbility): Gen<void> {
   }
   // UnlessCost
   if (p.UnlessCost) {
-    const payers = resolveDefinedPlayers(ctx, p.UnlessPayer ?? 'You');
+    // Forge's default payer is the targeted object's controller: "counter target spell unless its controller pays {3}"
+    const payers = resolveDefinedPlayers(ctx, p.UnlessPayer ?? (ab.api === 'Counter' && ctx.targets.length ? 'TargetedController' : 'You'));
     if (p.UnlessSwitched === 'True') {
       // "If [payer] pays [cost], [effect]": the effect only happens when the cost is paid (each payer in turn order)
       for (const payer of payers) {
@@ -142,7 +143,16 @@ export function resolveDefinedPlayers(ctx: Ctx, def: string): PlayerId[] {
 export function* offerUnlessCost(ctx: Ctx, payer: PlayerId, costStr: string, willing = false): Gen<boolean> {
   const g = ctx.g;
   let cs = costStr;
-  if (/^[A-Za-z]\w*$/.test(cs) && ctx.svars[cs] !== undefined) cs = ctx.svars[cs];
+  // "Cost$ Mandatory Sac<1/CARDNAME>": a cost that must be paid if possible ("sacrifice it. If you do, ...")
+  let mandatory = false;
+  if (/^Mandatory\s+/.test(cs)) { mandatory = true; cs = cs.replace(/^Mandatory\s+/, ''); }
+  if (/^[A-Za-z]\w*$/.test(cs) && ctx.svars[cs] !== undefined) {
+    // "UnlessCost$ X" with SVar:X:Count$ChosenNumber: the svar is a number of generic mana, not a cost string
+    const v = ctx.svars[cs];
+    if (parseCosts(v).unsupported.length) {
+      try { cs = String(Math.max(0, evalNum(ctx, v))); } catch { cs = v; }
+    } else cs = v;
+  }
   if (/^\d+$/.test(cs.trim()) || /^[WUBRGCX\d\s/]+$/.test(cs.trim())) {
     // mana cost "1" or "2 G"
   }
@@ -156,11 +166,13 @@ export function* offerUnlessCost(ctx: Ctx, payer: PlayerId, costStr: string, wil
     g.log(`${g.pn(payer)} can't pay ${cs.replace(/ /g, '')} for ${ctx.sourceName}.`, { kind: 'game', player: payer });
     return false;
   }
-  const resp = yield {
-    kind: 'chooseOption', purpose: 'optional', player: payer, sourceId: ctx.source?.id,
-    prompt: `${ctx.sourceName}: ${willing ? 'you may pay' : 'pay'} ${cs.replace(/ /g, '')}?`, options: [{ id: 'yes', label: 'Pay' }, { id: 'no', label: "Don't pay" }], min: 1, max: 1, cancellable: false,
-  };
-  if (!(resp.kind === 'options' && resp.ids[0] === 'yes')) return false;
+  if (!mandatory) {
+    const resp = yield {
+      kind: 'chooseOption', purpose: 'optional', player: payer, sourceId: ctx.source?.id,
+      prompt: `${ctx.sourceName}: ${willing ? 'you may pay' : 'pay'} ${cs.replace(/ /g, '')}?`, options: [{ id: 'yes', label: 'Pay' }, { id: 'no', label: "Don't pay" }], min: 1, max: 1, cancellable: false,
+    };
+    if (!(resp.kind === 'options' && resp.ids[0] === 'yes')) return false;
+  }
   const snap = structuredClone(g.s);
   const ok = yield* payManaCostFor(g, payer, pc, ctx.source, ctx, true);
   if (!ok) { restoreSnapshot(g, snap); return false; }

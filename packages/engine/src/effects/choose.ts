@@ -143,23 +143,49 @@ registerEffect('ChooseColor', {
 });
 
 registerEffect('ChooseNumber', {
-  handledParams: ['Min', 'Max', 'Random', 'ListTitle'],
+  handledParams: ['Min', 'Max', 'Random', 'ListTitle', 'ChooseAnyNumber', 'Secretly', 'Highest', 'NotLowest', 'Lowest', 'RememberHighest', 'Notify', 'KeepSecret'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;
-    if (p.ChooseAnyNumber || p.Secretly || p.Highest || p.UnmatchedAbility || p.RemoveChoices) throw new EngineUnsupported('ChooseNumber variant');
+    if (p.UnmatchedAbility || p.RemoveChoices || p.Guesser) throw new EngineUnsupported('ChooseNumber variant');
     const min = p.Min !== undefined ? evalNum(ctx, p.Min) : 0;
-    const max = p.Max !== undefined ? evalNum(ctx, p.Max) : 20;
+    // "pay any amount of mana" / "choose a number 0 or greater": open-ended (an unless cost checks what can be paid)
+    const max = p.Max !== undefined ? evalNum(ctx, p.Max) : p.ChooseAnyNumber === 'True' || p.Secretly === 'True' ? 99 : 20;
+    const secret = p.Secretly === 'True';
+    const picks: { who: PlayerId; n: number }[] = [];
     for (const who of choosers(ctx, p.Defined)) {
       let n: number;
       if (p.Random === 'True') n = min + g.int(max - min + 1);
       else {
-        const resp = yield { kind: 'chooseNumber', purpose: 'other', player: who, sourceId: ctx.source?.id, prompt: p.ListTitle ?? `${ctx.sourceName}: choose a number`, min, max, cancellable: false };
+        const resp = yield { kind: 'chooseNumber', purpose: 'other', player: who, sourceId: ctx.source?.id, prompt: p.ListTitle ?? `${ctx.sourceName}: ${secret ? 'secretly ' : ''}choose a number`, min, max, cancellable: false };
         n = resp.kind === 'number' ? Math.max(min, Math.min(max, resp.value)) : min;
       }
+      picks.push({ who, n });
       if (ctx.source) ctx.source.chosen.number = n;
-      g.log(`${g.pn(who)} chooses ${n}.`);
+      if (!secret) g.log(`${g.pn(who)} chooses ${n}.`);
     }
+    if (!secret || !picks.length) return;
+    // secret choices are revealed together once everyone has chosen ("KeepSecret": the number stays hidden, e.g. Ominous Lockbox)
+    if (p.KeepSecret !== 'True') for (const x of picks) g.log(`${g.pn(x.who)} chose ${x.n}.`);
+    const hi = Math.max(...picks.map((x) => x.n));
+    const lo = Math.min(...picks.map((x) => x.n));
+    // Wheel of Misfortune / Menacing Ogre: "each player with the highest number loses that much life"
+    if (ctx.source && (p.Highest || p.RememberHighest)) ctx.source.chosen.number = hi;
+    const runFor = function* (svar: string | undefined, who: PlayerId[]) {
+      if (!svar || !who.length) return;
+      const sub = svarAbility(ctx.svars, svar);
+      if (!sub) return;
+      ensureUntargeted(ctx, sub);
+      const marks = who.map((x) => 'p:' + x);
+      ctx.remembered.push(...marks);
+      try { yield* runChain(ctx, sub, svar, ctx.targets); } finally {
+        if (p.RememberHighest !== 'True' || svar !== p.Highest) for (const m of marks) { const i = ctx.remembered.lastIndexOf(m); if (i >= 0) ctx.remembered.splice(i, 1); }
+      }
+    };
+    yield* runFor(p.Highest, picks.filter((x) => x.n === hi).map((x) => x.who));
+    if (p.RememberHighest === 'True' && !p.Highest) ctx.remembered.push(...picks.filter((x) => x.n === hi).map((x) => 'p:' + x.who));
+    yield* runFor(p.NotLowest, picks.filter((x) => x.n !== lo).map((x) => x.who));
+    yield* runFor(p.Lowest, picks.filter((x) => x.n === lo).map((x) => x.who));
   },
 });
 

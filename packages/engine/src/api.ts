@@ -38,6 +38,8 @@ export interface GameConfig {
   rated: boolean; // affects manual-op permissions (see ManualOp rules in shared/game.ts)
   seats: SeatConfig[]; // seat order = turn order; seats[0] goes first unless randomizeFirst
   randomizeFirst?: boolean;
+  /** Casual variants: Planechase or Archenemy (never in rated games). */
+  variant?: { kind: 'planechase' | 'archenemy'; archenemy?: PlayerId; deck?: string[] };
   cards: CardDatabase;
 }
 

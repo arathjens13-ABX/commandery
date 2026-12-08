@@ -1,3 +1,6 @@
+import { radiation } from './radiation.js';
+import { setDayNight } from './daynight.js';
+import { venture } from './dungeon.js';
 // Game setup, mulligans (PLAN §0.3), and the turn structure (CR 500-514).
 import type { PlayerId, Step } from '@commandery/shared';
 import { prunePlayGrants } from './cast.js';
@@ -18,6 +21,7 @@ import { queryStatic } from './statics.js';
 import { removeEffects } from './effectsUtil.js';
 import { applyReplacements } from './replace.js';
 import { putCountersOn } from './effects/putCounter.js';
+import { setupVariant, revealFirstPlane, variantTurnStart, setSchemeInMotion } from './variant.js';
 
 export function buildGame(cfg: GameConfig): G {
   const g = new G(cfg);
@@ -48,8 +52,11 @@ export function buildGame(cfg: GameConfig): G {
     shuffleLibrary(g, seat.id);
   }
   if (cfg.randomizeFirst) s.startingPlayer = cfg.seats[g.int(cfg.seats.length)].id;
+  if (cfg.variant && !cfg.rated) setupVariant(g, cfg.variant);
   s.activePlayer = s.startingPlayer;
   g.log(`Game start. ${g.pn(s.startingPlayer)} goes first.`, { kind: 'system' });
+  if (s.variant?.kind === 'archenemy') g.log(`${g.pn(s.variant.archenemy!)} is the archenemy.`, { kind: 'game' });
+  revealFirstPlane(g);
   return g;
 }
 
@@ -136,6 +143,8 @@ function nextTurnPlayer(g: G): void {
 
 const STEPS: Step[] = ['untap', 'upkeep', 'draw', 'main1', 'beginCombat', 'declareAttackers', 'declareBlockers', 'firstStrikeDamage', 'combatDamage', 'endCombat', 'main2', 'end', 'cleanup'];
 
+const COMBAT_STEPS: Step[] = ['beginCombat', 'declareAttackers', 'declareBlockers', 'firstStrikeDamage', 'combatDamage', 'endCombat'];
+
 const PHASE_NAME: Partial<Record<Step, string>> = {
   untap: 'Untap', upkeep: 'Upkeep', draw: 'Draw', main1: 'Main1', beginCombat: 'BeginCombat', declareAttackers: 'Declare Attackers', declareBlockers: 'Declare Blockers',
   combatDamage: 'Combat Damage', endCombat: 'EndCombat', main2: 'Main2', end: 'End of Turn', cleanup: 'Cleanup', firstStrikeDamage: 'First Strike Damage',
@@ -153,6 +162,18 @@ function beginTurn(g: G): void {
   const s = g.s;
   s.turn++;
   s.turnAborted = false;
+  let pendingDayNight: 'day' | 'night' | undefined;
+  // 726.2: day becomes night if last turn's active player cast no spells; night becomes day if they cast two or more
+  if (s.dayNight && s.prevActive) {
+    const n = (s.turnInfo.cast[s.prevActive] ?? []).length;
+    if (s.dayNight === 'day' && n === 0) pendingDayNight = 'night';
+    else if (s.dayNight === 'night' && n >= 2) pendingDayNight = 'day';
+  }
+  if (s.turn > 1) {
+    const counts = Object.values(s.turnInfo.cast).map((l) => l.length);
+    s.lastTurnSpells = { total: counts.reduce((a, b) => a + b, 0), max: Math.max(0, ...counts) };
+  }
+  s.prevActive = s.activePlayer;
   s.turnInfo = newTurnInfo();
   s.stormCount = 0;
   const ap = g.player(s.activePlayer);
@@ -167,14 +188,18 @@ function beginTurn(g: G): void {
   removeEffects(g, (e) => e.duration === 'yourNextTurn' && e.untilPlayer === s.activePlayer && e.turn < s.turn);
   s.combat = null;
   g.log(`Turn ${s.turn}: ${ap.name}`, { kind: 'game', player: ap.id });
+  variantTurnStart(g);
+  if (pendingDayNight) setDayNight(g, pendingDayNight);
   g.touch();
 }
 
 export function* takeTurn(g: G): Gen<void> {
   beginTurn(g);
   const s = g.s;
-  for (let i = 0; i < STEPS.length; i++) {
-    const step = STEPS[i];
+  const queue: Step[] = [...STEPS];
+  s.extraPhases = [];
+  while (queue.length) {
+    const step = queue.shift()!;
     if (g.finished() || s.turnAborted) break;
     s.step = step;
     s.revealed = []; // reveal windows last until the next step begins
@@ -199,7 +224,7 @@ export function* takeTurn(g: G): Gen<void> {
         }
         break;
       }
-      case 'main1': yield* addLoreCounters(g); break;
+      case 'main1': yield* addLoreCounters(g); setSchemeInMotion(g, s.activePlayer); yield* radiation(g, s.activePlayer); break;
       case 'declareAttackers': yield* declareAttackers(g); break;
       case 'declareBlockers': yield* declareBlockers(g); break;
       case 'firstStrikeDamage': yield* combatDamage(g, 'first'); break;
@@ -211,6 +236,8 @@ export function* takeTurn(g: G): Gen<void> {
     if (g.finished() || s.turnAborted) break;
     const pn = PHASE_NAME[step];
     if (step !== 'untap' && pn) emit(g, { type: 'Phase', phase: pn, player: s.activePlayer });
+    // 725.2: at the beginning of the upkeep of the player with the initiative, they venture into Undercity
+    if (step === 'upkeep' && s.initiative === s.activePlayer && g.player(s.activePlayer).status === 'playing') yield* venture(g, s.activePlayer, true);
     // 724.1: at the beginning of the monarch's end step, they draw a card
     if (step === 'end' && s.monarch === s.activePlayer && g.player(s.activePlayer).status === 'playing') {
       g.log(`${g.pn(s.activePlayer)} draws a card for being the monarch.`);
@@ -224,8 +251,16 @@ export function* takeTurn(g: G): Gen<void> {
       g.touch();
     }
     emptyPools(g);
-    // additional combat phases
-    if (step === 'endCombat' && s.extraCombats > 0) { /* extra combat handled by AddPhase effect: not in v1 */ }
+    // additional combat phases (AddPhase: "after this main phase / combat, there is an additional combat phase [followed by an
+    // additional main phase]"), 505.1a / 500.8
+    const extras: { after: string; followedByMain: boolean }[] = (s.extraPhases ?? []).filter((x) => x.after === step || (x.after === 'main' && (step === 'main1' || step === 'main2')));
+    if (extras.length) {
+      s.extraPhases = (s.extraPhases ?? []).filter((x: { after: string }) => !extras.some((y) => y === x));
+      const add: Step[] = [];
+      for (const x of extras) add.push(...COMBAT_STEPS, ...(x.followedByMain ? ['main2' as Step] : []));
+      queue.unshift(...add);
+      g.log(`There ${extras.length > 1 ? `are ${extras.length} additional combat phases` : 'is an additional combat phase'}.`, { kind: 'game' });
+    }
   }
   // end of turn bookkeeping when aborted
   if (s.turnAborted) { s.combat = null; emptyPools(g); }
@@ -249,6 +284,7 @@ function* untapStep(g: G): Gen<void> {
   for (const o of g.battlefieldOf(s.activePlayer)) {
     // exerted creatures skip exactly one untap step (702.124)
     if (o.special?.['exerted'] !== undefined) { delete o.special['exerted']; continue; }
+    if (o.special?.['skipNextUntap'] !== undefined) { delete o.special['skipNextUntap']; if (o.tapped) continue; }
     if (!o.tapped) continue;
     if (queryStatic(g, 'DoesntUntap', o) || o.flags['noUntap'] || o.special?.['skipUntap']) continue;
     const rep = yield* applyReplacements(g, { type: 'Untap', card: o.id, player: o.controller });
