@@ -86,7 +86,7 @@ function visitChain(svars: Record<string, string>, ab: ScriptAbility, out: Set<s
       }
     }
     // value expressions
-    if (!NOT_A_VALUE.has(k) && !FILTER_KEYS.test(k) && v && /^[A-Za-z0-9_$+\-. /]+$/.test(v) && (v.includes('$') || svars[v.trim()] !== undefined) && !/^(DB|AB|SP|Mode|Event)\$/.test(svars[v.trim()] ?? '')) {
+    if (!NOT_A_VALUE.has(k) && !FILTER_KEYS.test(k) && v && !(k === 'CounterNum' && v === 'All' && ab.api === 'RemoveCounter') && /^[A-Za-z0-9_$+\-. /]+$/.test(v) && (v.includes('$') || svars[v.trim()] !== undefined) && !/^(DB|AB|SP|Mode|Event)\$/.test(svars[v.trim()] ?? '')) {
       if (/^[A-Z][A-Za-z]+\$/.test(v) || svars[v.trim()] !== undefined) {
         const r = unsupportedValueKey(v, svars);
         if (r) out.add(r);

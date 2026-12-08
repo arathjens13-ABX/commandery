@@ -1,3 +1,4 @@
+import { radiation } from './radiation.js';
 import { setDayNight } from './daynight.js';
 import { venture } from './dungeon.js';
 // Game setup, mulligans (PLAN §0.3), and the turn structure (CR 500-514).
@@ -223,7 +224,7 @@ export function* takeTurn(g: G): Gen<void> {
         }
         break;
       }
-      case 'main1': yield* addLoreCounters(g); setSchemeInMotion(g, s.activePlayer); break;
+      case 'main1': yield* addLoreCounters(g); setSchemeInMotion(g, s.activePlayer); yield* radiation(g, s.activePlayer); break;
       case 'declareAttackers': yield* declareAttackers(g); break;
       case 'declareBlockers': yield* declareBlockers(g); break;
       case 'firstStrikeDamage': yield* combatDamage(g, 'first'); break;

@@ -200,6 +200,23 @@ registerKeyword('Madness', {
   },
 });
 
+// The Ring's abilities on your Ring-bearer (701.54c), by temptation level
+registerKeyword('Ring-bearer', {
+  statics(_g, _o, arg) {
+    const st = parseInlineScript('Mode$ CantBlockBy | ValidAttacker$ Card.Self | ValidBlocker$ Creature.powerGTX | Description$ Your Ring-bearer can\'t be blocked by creatures with greater power.', 'S');
+    return st ? [{ st, svars: { X: 'Count$CardPower' } }] : [];
+    void arg;
+  },
+  triggers(_g, _o, arg) {
+    const lvl = parseInt(arg, 10) || 1;
+    const out: { trigger: ScriptAbility; svars: Record<string, string> }[] = [];
+    if (lvl >= 2) out.push({ trigger: t('Mode$ Attacks | ValidCard$ Card.Self | Execute$ RingLoot | TriggerDescription$ Whenever your Ring-bearer attacks, draw a card, then discard a card.'), svars: { RingLoot: 'DB$ Draw | NumCards$ 1 | SubAbility$ RingDiscard', RingDiscard: 'DB$ Discard | NumCards$ 1 | Mode$ TgtChoose | Defined$ You' } });
+    if (lvl >= 3) out.push({ trigger: t('Mode$ AttackerBlockedByCreature | ValidCard$ Card.Self | Execute$ RingSac | TriggerDescription$ Whenever your Ring-bearer becomes blocked by a creature, that creature\'s controller sacrifices it at end of combat.'), svars: { RingSac: 'DB$ DelayedTrigger | Mode$ Phase | Phase$ EndCombat | RememberObjects$ TriggeredBlockerLKICopy | Execute$ RingSacIt | TriggerDescription$ Sacrifice the blocker at end of combat.', RingSacIt: 'DB$ SacrificeAll | Defined$ DelayTriggerRememberedLKI' } });
+    if (lvl >= 4) out.push({ trigger: t('Mode$ DamageDone | ValidSource$ Card.Self | ValidTarget$ Player | CombatDamage$ True | Execute$ RingDrain | TriggerDescription$ Whenever your Ring-bearer deals combat damage to a player, each opponent loses 3 life.'), svars: { RingDrain: 'DB$ LoseLife | Defined$ Player.Opponent | LifeAmount$ 3' } });
+    return out;
+  },
+});
+
 // Unearth {cost} (702.84): return this card from your graveyard to the battlefield; it gains haste; exile it at the beginning of the next
 // end step or if it would leave the battlefield. Activate only as a sorcery.
 registerKeyword('Unearth', {

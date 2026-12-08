@@ -134,3 +134,6 @@ for (const [name, fn] of Object.entries(SHARES)) {
 }
 // "As CARDNAME enters, choose Khans or Dragons" (GenericChoice SetChosenMode$ True stores the pick on the object)
 registerFilterPropPrefix('ChosenMode', (_fc, c, arg) => { const o = obj(c); return !!o && o.chosen?.mode === arg; });
+
+// the Ring (701.54): this creature is its controller's Ring-bearer
+r('IsRingbearer', (fc, c) => { const o = obj(c); return !!o && fc.g.s.players.some((p) => p.ringBearer === o.id); });

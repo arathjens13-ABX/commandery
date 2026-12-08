@@ -45,9 +45,23 @@ registerEffect('RemoveCounter', {
   handledParams: ['CounterType', 'CounterNum', 'Defined', 'ValidTgts'],
   *resolve(ctx, ab) {
     const type = counterKey(ab.params.CounterType ?? 'P1P1');
-    const n = num(ctx, ab, 'CounterNum', 1);
+    // "remove all +1/+1 counters from it" (CounterNum$ All)
+    const n = ab.params.CounterNum === 'All' ? 1e9 : num(ctx, ab, 'CounterNum', 1);
     const sub = subjects(ctx, ab, 'Self');
     for (const o of sub.objects) removeCounters(ctx.g, { kind: 'object', id: o.id }, type, n);
     for (const p of sub.players) removeCounters(ctx.g, { kind: 'player', id: p }, type, n);
+  },
+});
+
+// Rad counters (Fallout): "each opponent gets N rad counters" (radiation.ts mills them away at the precombat main phase)
+registerEffect('Radiation', {
+  handledParams: ['Defined', 'Num', 'ValidTgts'],
+  *resolve(ctx, ab) {
+    const n = num(ctx, ab, 'Num', 1);
+    if (n <= 0) return;
+    for (const p of subjects(ctx, ab, 'You').players) {
+      const k = yield* putCountersOn(ctx, { kind: 'player', id: p }, 'RAD', n);
+      if (k) ctx.g.log(`${ctx.g.pn(p)} gets ${k} rad counter${k === 1 ? '' : 's'}.`);
+    }
   },
 });

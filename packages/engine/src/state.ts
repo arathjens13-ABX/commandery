@@ -111,6 +111,9 @@ export interface PlayerState {
   dungeonsCompleted?: string[];
   /** 702.131: the city's blessing (permanent once gained). */
   cityBlessing?: boolean;
+  /** The Ring (701.54): how many times the Ring has tempted this player, and their current Ring-bearer. */
+  ringTempted?: number;
+  ringBearer?: ObjectId;
 }
 
 export interface ContEffect {

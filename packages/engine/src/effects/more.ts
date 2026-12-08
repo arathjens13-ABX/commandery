@@ -13,6 +13,8 @@ import { resolveDefined } from '../defined.js';
 import { becomeMonarch } from '../ops.js';
 import { addEffect } from '../effectsUtil.js';
 import { putCountersOn } from './putCounter.js';
+import { chars } from '../characteristics.js';
+import { chooseCards } from './util.js';
 
 // "DB$ Nothing": placeholder ability (the Siege cards' Khans / Dragons choices, "choose one" labels). Does nothing by design.
 registerEffect('Nothing', { handledParams: [], *resolve() { /* intentionally empty */ } });
@@ -223,6 +225,31 @@ registerEffect('Earthbend', {
       g.log(`${ctx.sourceName} earthbends ${g.nameOf(o)}: it's a 0/0 creature with haste.`);
       if (n > 0) yield* putCountersOn(ctx, { kind: 'object', id: o.id }, 'P1P1', n);
       if (ab.params.RememberObjects) ctx.remembered.push(o.id);
+    }
+  },
+});
+
+// The Ring tempts you (701.54): your Ring gains its next ability (up to four), then you choose a creature you control as your Ring-bearer.
+// The Ring-bearer's abilities come from the synthetic "Ring-bearer:N" keyword (characteristics.ts, keywords/synth.ts).
+registerEffect('RingTemptsYou', {
+  handledParams: ['Defined'],
+  *resolve(ctx, ab) {
+    const g = ctx.g;
+    for (const who of playersOf(ctx, ab, 'You')) {
+      const pl = g.player(who);
+      pl.ringTempted = (pl.ringTempted ?? 0) + 1;
+      const creatures = g.battlefieldOf(who).filter((o) => chars(g, o).types.includes('creature'));
+      const cur = pl.ringBearer && creatures.some((o) => o.id === pl.ringBearer) ? pl.ringBearer : undefined;
+      let bearer: GameObject | undefined;
+      if (creatures.length) {
+        const picked = yield* chooseCards(ctx, who, creatures, 1, 1, 'The Ring tempts you: choose your Ring-bearer');
+        bearer = picked[0] ?? creatures.find((o) => o.id === cur) ?? creatures[0];
+      }
+      pl.ringBearer = bearer?.id;
+      g.touch();
+      const lvl = Math.min(4, pl.ringTempted);
+      g.log(`The Ring tempts ${g.pn(who)} (level ${lvl})${bearer ? `: ${g.r(bearer)} is their Ring-bearer` : ''}.`);
+      emit(g, { type: 'RingTemptsYou', card: bearer?.id, player: who });
     }
   },
 });

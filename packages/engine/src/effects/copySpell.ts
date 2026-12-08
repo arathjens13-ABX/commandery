@@ -2,6 +2,7 @@
 // A copy is a new stack object controlled by the copier with the same characteristics, choices and targets (707.10); its controller may
 // choose new targets when the effect says so. Spell copies are tokens of a sort: they cease to exist when they leave the stack, and a
 // copy of a permanent spell becomes a token permanent (707.10f / 111.12).
+import { evalNum } from '../values.js';
 import type { PlayerId, TargetRef } from '@commandery/shared';
 import type { G } from '../core.js';
 import { registerEffect } from '../registry.js';
@@ -121,5 +122,44 @@ registerEffect('KWCascade', {
     const rest = exiled.filter((o) => o.id !== castId && g.obj(o.id)?.zone === 'exile');
     const order = g.shuffleArr(rest.map((o) => o.id));
     for (const id of order) yield* moveObject(g, id, 'library', { position: 'bottom' });
+  },
+});
+
+// Discover N (701.57): exile cards from the top of your library until you exile a nonland card with mana value N or less. Cast it without
+// paying its mana cost or put it into your hand; put the rest on the bottom of your library in a random order.
+registerEffect('Discover', {
+  handledParams: ['Num', 'Defined'],
+  aiKind: 'draw',
+  *resolve(ctx, ab) {
+    const g = ctx.g;
+    const me = ctx.controller;
+    const n = evalNum(ctx, ab.params.Num ?? '0');
+    const exiled: GameObject[] = [];
+    let hit: GameObject | undefined;
+    for (;;) {
+      const lib = g.s.lists[me].library;
+      if (!lib.length) break;
+      const moved = yield* moveObject(g, lib[lib.length - 1], 'exile', { cause: 'discover' });
+      if (!moved) continue;
+      exiled.push(moved);
+      const c = chars(g, moved);
+      if (!c.types.includes('land') && c.cmc <= n) { hit = moved; break; }
+    }
+    g.log(`${g.pn(me)} discovers ${n}, exiling ${exiled.map((o) => g.r(o)).join(', ') || 'nothing'}.`);
+    let kept: string | undefined;
+    if (hit) {
+      if (yield* yesNo(ctx, me, `Discover: cast ${g.nameOf(hit)} without paying its mana cost? (No puts it into your hand.)`)) {
+        const playAb = { kind: 'DB', api: 'Play', params: { Defined: 'Remembered', WithoutManaCost: 'True' }, raw: '' } as const;
+        const before = g.s.stack.length;
+        yield* getEffect('Play')!.resolve({ ...ctx, remembered: [hit.id] }, playAb as never);
+        if (g.s.stack.length > before) kept = hit.id;
+      }
+      if (!kept) {
+        const h = g.obj(hit.id);
+        if (h && h.zone === 'exile') { const m = yield* moveObject(g, h.id, 'hand', {}); if (m) { kept = hit.id; g.log(`${g.pn(me)} puts ${g.r(m)} into their hand.`); } }
+      }
+    }
+    const rest = exiled.filter((o) => o.id !== kept && g.obj(o.id)?.zone === 'exile');
+    for (const id of g.shuffleArr(rest.map((o) => o.id))) yield* moveObject(g, id, 'library', { position: 'bottom' });
   },
 });

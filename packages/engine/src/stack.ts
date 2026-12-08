@@ -10,7 +10,7 @@ import { chainOf, svarAbility } from './abilities.js';
 import { moveObject, attachTo } from './ops.js';
 import { emit } from './events.js';
 import { addEffect } from './effectsUtil.js';
-import { conditionOk, ctxForSource, UnsupportedValue } from './values.js';
+import { conditionOk, ctxForSource, UnsupportedValue, resolvedKey } from './values.js';
 import { getEffect } from './registry.js';
 import { evalValue } from './values.js';
 import { cleanText } from './sanitize.js';
@@ -144,6 +144,7 @@ export function* resolveTop(g: G): Gen<void> {
     return;
   }
   ctx.targets = ctx.allTargets[''] ?? [];
+  { const k = resolvedKey(g.s.turn, item.sourceId, item.trigger?.raw || item.ability.raw); g.s.abilityUses[k] = (g.s.abilityUses[k] ?? 0) + 1; }
   yield* runLogged(g, ctx, item.ability, g.obj(item.sourceId) ? g.r(item.sourceId) : item.sourceName, item.text || describe(ctx, item.ability), item.kind);
   // "Whenever the final chapter ability of a Saga you control resolves" (Tom Bombadil)
   emit(g, { type: 'AbilityResolves', card: item.sourceId, player: item.controller, extra: { kind: item.kind, lastChapter: item.trigger?.params.LastChapter === 'True' } });
