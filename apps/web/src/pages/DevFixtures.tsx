@@ -331,6 +331,20 @@ export function DevFixturesPage() {
     const d = fx4.view.pending.decision;
     fx4 = { ...fx4, view: { ...fx4.view, pending: { ...fx4.view.pending, decision: { ...d, autoPlan: d.sources.slice(0, 2).map((x) => ({ id: x.id, ability: x.ability, option: 0 })) } } } };
   }
+  // `&sources=N`: the pay-mana fixture gets N extra mana sources (copies of its first land), to check that a long list fits
+  const extraSources = Number(params.get('sources') ?? 0);
+  if (fx4 && extraSources > 0 && fx4.view.pending?.mine && fx4.view.pending.decision.kind === 'payMana' && 'sources' in fx4.view.pending.decision) {
+    const d = fx4.view.pending.decision;
+    const base = fx4.view.objects[d.sources[0]!.id]!;
+    const objects = { ...fx4.view.objects };
+    const colors = ['W', 'U', 'B', 'R', 'G'] as const;
+    const added = Array.from({ length: extraSources }, (_, i) => {
+      const id = `xs${i}`;
+      objects[id] = { ...base, id, name: `${base.name ?? 'Land'} ${i + 2}` };
+      return { id, ability: 0, options: [[colors[i % 5]!], [colors[(i + 2) % 5]!]] };
+    });
+    fx4 = { ...fx4, view: { ...fx4.view, objects, pending: { ...fx4.view.pending, decision: { ...d, sources: [...d.sources, ...added] } } } };
+  }
   if (fx4 && demoPlay) fx4 = { ...fx4, view: withDemoPlay(fx4.view, motionStep) };
   const demoHits = params.get('hits') === '1';
   const [hitStep, setHitStep] = useState(0);

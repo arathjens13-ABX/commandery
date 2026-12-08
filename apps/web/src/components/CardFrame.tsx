@@ -1,4 +1,5 @@
 // Card rendering: Scryfall image when available, otherwise a text-mode frame.
+import { readableKeywords } from '../game/forgeText';
 import type { CSSProperties } from 'react';
 import type { CardView, ClientCard, ClientToken, SupportLevel } from '@commandery/shared';
 import { useImageSet, type ImageRef } from '../cards/images';
@@ -79,7 +80,8 @@ export function displayFromView(o: CardView, card?: ClientCard, token?: ClientTo
   const notes: string[] = [];
   if (o.damage) notes.push(`Damage: ${o.damage}`);
   for (const [k, v] of sortedCounters(o.counters)) notes.push(capFirst(counterInfo(k, v).full));
-  if (o.keywords.length) notes.push('Keywords: ' + o.keywords.map((k) => k.replace(':', ' ')).join(', '));
+  const kws = readableKeywords(o.keywords);
+  if (kws.length) notes.push('Keywords: ' + kws.join(', '));
   return {
     key: o.id,
     name: o.name ?? face?.name ?? token?.name ?? 'Unknown',
