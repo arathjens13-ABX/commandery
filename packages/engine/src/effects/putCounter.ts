@@ -1,6 +1,6 @@
 import { registerEffect } from '../registry.js';
 import { addCounters, removeCounters } from '../ops.js';
-import { subjects, num } from './util.js';
+import { subjects, num, rememberNumber } from './util.js';
 import { counterKey } from '../values.js';
 import { matchesFilter, filterCtxFor } from '../filters.js';
 import { applyReplacements } from '../replace.js';
@@ -16,19 +16,19 @@ export function* putCountersOn(ctx: Ctx, ref: TargetRef, type: string, n: number
 }
 
 registerEffect('PutCounter', {
-  handledParams: ['CounterType', 'CounterNum', 'Defined', 'ValidTgts', 'Placer', 'ETB', 'SpellDescription'],
+  handledParams: ['CounterType', 'CounterNum', 'Defined', 'ValidTgts', 'Placer', 'ETB', 'SpellDescription', 'RememberAmount'],
   aiKind: 'counters',
   *resolve(ctx, ab) {
     const type = counterKey(ab.params.CounterType ?? 'P1P1');
     const n = num(ctx, ab, 'CounterNum', 1);
     const sub = subjects(ctx, ab, 'Self');
-    for (const o of sub.objects) if (ctx.g.obj(o.id)) { const k = yield* putCountersOn(ctx, { kind: 'object', id: o.id }, type, n); if (k) ctx.g.log(`${ctx.sourceName} puts ${k} ${type} counter${k > 1 ? 's' : ''} on ${ctx.g.r(o.id)}.`); }
-    for (const p of sub.players) yield* putCountersOn(ctx, { kind: 'player', id: p }, type, n);
+    for (const o of sub.objects) if (ctx.g.obj(o.id)) { const k = yield* putCountersOn(ctx, { kind: 'object', id: o.id }, type, n); rememberNumber(ctx, ab, k); if (k) ctx.g.log(`${ctx.sourceName} puts ${k} ${type} counter${k > 1 ? 's' : ''} on ${ctx.g.r(o.id)}.`); }
+    for (const p of sub.players) rememberNumber(ctx, ab, yield* putCountersOn(ctx, { kind: 'player', id: p }, type, n));
   },
 });
 
 registerEffect('PutCounterAll', {
-  handledParams: ['CounterType', 'CounterNum', 'ValidCards', 'ValidDescription'],
+  handledParams: ['CounterType', 'CounterNum', 'ValidCards', 'ValidDescription', 'RememberAmount'],
   aiKind: 'counters',
   *resolve(ctx, ab) {
     const type = counterKey(ab.params.CounterType ?? 'P1P1');
@@ -37,19 +37,19 @@ registerEffect('PutCounterAll', {
     fc.x = ctx.x;
     if (!fc.targets) fc.targets = ctx.targets;
     if (!fc.remembered) fc.remembered = ctx.remembered;
-    for (const o of ctx.g.inZone('battlefield')) if (matchesFilter(fc, ab.params.ValidCards ?? 'Creature', o)) yield* putCountersOn(ctx, { kind: 'object', id: o.id }, type, n);
+    for (const o of ctx.g.inZone('battlefield')) if (matchesFilter(fc, ab.params.ValidCards ?? 'Creature', o)) rememberNumber(ctx, ab, yield* putCountersOn(ctx, { kind: 'object', id: o.id }, type, n));
   },
 });
 
 registerEffect('RemoveCounter', {
-  handledParams: ['CounterType', 'CounterNum', 'Defined', 'ValidTgts'],
+  handledParams: ['CounterType', 'CounterNum', 'Defined', 'ValidTgts', 'RememberAmount'],
   *resolve(ctx, ab) {
     const type = counterKey(ab.params.CounterType ?? 'P1P1');
     // "remove all +1/+1 counters from it" (CounterNum$ All)
     const n = ab.params.CounterNum === 'All' ? 1e9 : num(ctx, ab, 'CounterNum', 1);
     const sub = subjects(ctx, ab, 'Self');
-    for (const o of sub.objects) removeCounters(ctx.g, { kind: 'object', id: o.id }, type, n);
-    for (const p of sub.players) removeCounters(ctx.g, { kind: 'player', id: p }, type, n);
+    for (const o of sub.objects) rememberNumber(ctx, ab, removeCounters(ctx.g, { kind: 'object', id: o.id }, type, n));
+    for (const p of sub.players) rememberNumber(ctx, ab, removeCounters(ctx.g, { kind: 'player', id: p }, type, n));
   },
 });
 

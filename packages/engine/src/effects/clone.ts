@@ -7,7 +7,7 @@ import type { Ctx } from '../registry.js';
 import { EngineUnsupported } from '../resolve.js';
 import { resolveDefined } from '../defined.js';
 import { addEffect, durationFromForge } from '../effectsUtil.js';
-import { CARD_TYPES, parseInlineScript } from '../characteristics.js';
+import { CARD_TYPES, COLOR_NAME, parseInlineScript } from '../characteristics.js';
 import { filterCtxOf, matchesFilter } from '../filters.js';
 import type { GameObject } from '../state.js';
 import { chooseCards, num } from './util.js';
@@ -26,6 +26,11 @@ export function copiedFace(ctx: Ctx, ab: ScriptAbility, from: GameObject): CardF
   if (p.AddKeywords) face.keywords.push(...p.AddKeywords.split(/\s*&\s*/).map((x) => x.trim()));
   if (p.SetPower !== undefined) face.power = String(num(ctx, ab, 'SetPower', 0));
   if (p.SetToughness !== undefined) face.toughness = String(num(ctx, ab, 'SetToughness', 0));
+  // "except it's a blue Bird / it's black in addition to its other colors"
+  const colorsOf = (v: string) => v.split(/\s*[,&]\s*/).map((c) => COLOR_NAME[c.trim().toLowerCase()]).filter(Boolean);
+  if (p.SetColor) face.colors = colorsOf(p.SetColor);
+  if (p.AddColors) face.colors = [...new Set([...face.colors, ...colorsOf(p.AddColors)])];
+  if (p.SetCreatureTypes) face.types.subtypes = p.SetCreatureTypes.split(/[\s,&]+/).filter(Boolean);
   if (p.AddSVars) for (const n of p.AddSVars.split(',').map((x) => x.trim())) if (ctx.svars[n] !== undefined) face.svars[n] = ctx.svars[n];
   if (p.AddTriggers) for (const n of p.AddTriggers.split(',').map((x) => x.trim())) {
     const t = ctx.svars[n] ? parseInlineScript(ctx.svars[n], 'T') : null;
@@ -39,11 +44,11 @@ export function copiedFace(ctx: Ctx, ab: ScriptAbility, from: GameObject): CardF
 
 registerEffect('Clone', {
   handledParams: ['Choices', 'ChoiceZone', 'ChoiceTitle', 'Defined', 'ValidTgts', 'TgtPrompt', 'ValidTgtsDesc', 'TargetMin', 'TargetMax', 'TgtZone', 'CloneTarget', 'Duration',
-    'AddTypes', 'AddKeywords', 'SetPower', 'SetToughness', 'NewName', 'NonLegendary', 'AddTriggers', 'AddSVars', 'Optional', 'AILogic'],
+    'AddTypes', 'AddKeywords', 'SetPower', 'SetToughness', 'NewName', 'NonLegendary', 'AddTriggers', 'AddSVars', 'Optional', 'AILogic', 'SetColor', 'AddColors', 'SetCreatureTypes'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;
-    if (p.GainThisAbility || p.SetColor || p.AddColors || p.SetCreatureTypes) throw new EngineUnsupported('Clone variant');
+    if (p.GainThisAbility) throw new EngineUnsupported('Clone variant');
     // what to copy
     let from: GameObject | undefined;
     if (p.Choices) {

@@ -292,7 +292,7 @@ function countZone(zone: GameObject['zone'] | 'any'): (ctx: Ctx, arg: string) =>
     const agg = dl > 0 && /^[A-Za-z]+(\.[A-Za-z0-9_]+)?$/.test(arg.slice(dl + 1)) ? arg.slice(dl + 1) : '';
     const filt = agg ? arg.slice(0, dl) : arg;
     const spec = filt.split(' ')[0] === '' ? 'Card' : filt;
-    const cands = zone === 'any' ? (['battlefield', 'graveyard', 'hand', 'exile', 'library'] as const).flatMap((z) => g.inZone(z)) : g.inZone(zone);
+    const cands = zone === 'any' ? (['battlefield', 'graveyard', 'hand', 'exile', 'library', 'command', 'stack'] as const).flatMap((z) => g.inZone(z)) : g.inZone(zone);
     const hits = cands.filter((o) => matchesFilter(fc, spec, o));
     if (!agg) return hits.length;
     const cs = hits.map((o) => chars(g, o));
@@ -344,6 +344,9 @@ export function registerCoreValues(): void {
   rv('Count$ValidHand', countZone('hand'));
   rv('Count$ValidLibrary', countZone('library'));
   rv('Count$ValidExile', countZone('exile'));
+  rv('Count$ValidAll', countZone('any'));
+  rv('Count$ValidCommand', countZone('command'));
+  rv('Count$ValidStack', countZone('stack'));
   rv('Count$xPaid', (ctx) => ctx.x);
   // dungeons (309.7) and the initiative (725)
   rv('DungeonsCompleted$Amount', (ctx) => (ctx.g.player(ctx.controller).dungeonsCompleted ?? []).length);
@@ -379,6 +382,8 @@ export function registerCoreValues(): void {
   rv('Count$TimesKicked', (ctx) => ctx.item?.kicked ?? ctx.source?.cast?.kicked ?? 0);
   rv('Count$ChosenNumber', (ctx) => ctx.source?.chosen.number ?? 0);
   rv('Count$RememberedSize', (ctx) => ctx.remembered.length);
+  rv('Count$RememberedNumber', (ctx) => Number(ctx.scratch.rememberedNumber) || 0);
+  rv('Count$MaxOppDamageThisTurn', (ctx) => Math.max(0, ...ctx.g.opponents(ctx.controller).map((p) => ctx.g.s.turnInfo.damageDealtToPlayers[p] ?? 0)));
   rv('Count$DamageAmount', (ctx) => ctx.event?.amount ?? 0);
   rv('Count$LifeYouGainedThisTurn', (ctx) => ctx.g.player(ctx.controller).lifeGained);
   rv('Count$LifeGained', (ctx) => ctx.g.player(ctx.controller).lifeGained);

@@ -7,13 +7,13 @@ import { filterCtxOf, matchesFilter } from '../filters.js';
 import { addCounters, removeCounters, createToken, moveObject } from '../ops.js';
 import { counterKey } from '../values.js';
 import { EngineUnsupported } from '../resolve.js';
-import { chooseCards, num, playersOf } from './util.js';
+import { chooseCards, num, playersOf, rememberNumber } from './util.js';
 
 const objsOf = (ctx: Parameters<NonNullable<ReturnType<typeof import('../registry.js').getEffect>>['resolve']>[0], def: string) =>
   resolveDefined(ctx, def).objects.map((o) => ctx.g.obj(o.id)).filter((o): o is GameObject => !!o && o.zone === 'battlefield');
 
 registerEffect('MoveCounter', {
-  handledParams: ['Source', 'ValidSource', 'Defined', 'ValidTgts', 'CounterType', 'CounterNum', 'TgtPrompt', 'TargetMin', 'TargetMax', 'AILogic', 'StackDescription'],
+  handledParams: ['Source', 'ValidSource', 'Defined', 'ValidTgts', 'CounterType', 'CounterNum', 'TgtPrompt', 'TargetMin', 'TargetMax', 'AILogic', 'StackDescription', 'RememberAmount'],
   aiKind: 'pump',
   *resolve(ctx, ab) {
     const g = ctx.g;
@@ -56,6 +56,7 @@ registerEffect('MoveCounter', {
       if (n <= 0) continue;
       const removed = removeCounters(g, { kind: 'object', id: src.id }, type, n);
       const added = addCounters(g, { kind: 'object', id: dest.id }, type, removed);
+      rememberNumber(ctx, ab, added);
       if (added) g.log(`${g.pn(ctx.controller)} moves ${added} ${type} counter${added > 1 ? 's' : ''} from ${g.r(src)} to ${g.r(dest)}.`);
     }
   },
