@@ -3,6 +3,7 @@ import type { PreconDeck, TableSummary } from '@commandery/shared';
 import type { SavedDeck } from '../decks/deckOps';
 import { resolveChoice } from './deckChoice';
 import { seatMarks } from './Hall';
+import { presenceText } from './Rail';
 import { inviteUrl } from './TableRoom';
 import { seatPositions } from './visuals';
 
@@ -45,5 +46,13 @@ describe('table helpers', () => {
     const [p] = seatPositions(4, 50, 50);
     expect(Math.round(p!.x)).toBe(50);
     expect(Math.round(p!.y)).toBe(100);
+  });
+});
+
+describe('presenceText', () => {
+  it('shows seated idle players as at a table', () => {
+    expect(presenceText('idle', true)).toBe('At a table');
+    expect(presenceText('idle', false)).toBe('In the lobby');
+    expect(presenceText('playing', true)).toBe('Playing');
   });
 });

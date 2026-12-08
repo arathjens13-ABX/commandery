@@ -32,9 +32,9 @@ export async function startPracticeGame(page: Page): Promise<void> {
 }
 
 async function atMyMain(page: Page): Promise<boolean> {
-  const head = ((await decision(page).innerText().catch(() => '')) ?? '').split('\n')[0]?.trim() ?? '';
-  const mine = /^Your turn/.test((await page.locator('.wt-turn-who').innerText().catch(() => '')) ?? '');
-  const step = ((await page.locator('[aria-current=step]').first().innerText().catch(() => '')) ?? '').trim();
+  const head = ((await decision(page).innerText({ timeout: 1000 }).catch(() => '')) ?? '').split('\n')[0]?.trim() ?? '';
+  const mine = /^Your turn/.test((await page.locator('.wt-turn-who').innerText({ timeout: 1000 }).catch(() => '')) ?? '');
+  const step = ((await page.locator('[aria-current=step]').first().innerText({ timeout: 1000 }).catch(() => '')) ?? '').trim();
   return mine && step === 'Main 1' && head === 'You have priority';
 }
 
@@ -44,16 +44,20 @@ export async function untilMyMain(page: Page, maxSteps = 150): Promise<void> {
   for (let i = 0; i < maxSteps; i++) {
     if ((await atMyMain(page)) && (await page.waitForTimeout(500), await atMyMain(page))) return;
     const d = decision(page);
-    const head = ((await d.innerText().catch(() => '')) ?? '').split('\n')[0] ?? '';
+    const head = ((await d.innerText({ timeout: 1000 }).catch(() => '')) ?? '').split('\n')[0] ?? '';
     const before = head;
     if (/^You have priority/.test(head)) await d.getByRole('button', { name: /^Pass priority/ }).click({ timeout: 2000 }).catch(() => {});
     else if (/is (deciding|choosing)|has priority|^Waiting/.test(head) || !head) await page.waitForTimeout(300);
-    else {
+    else if (await page.locator('.tile.hl-legal').count()) {
+      // choose cards (discard to hand size and the like): pick the first legal card, then confirm
+      await page.locator('.tile.hl-legal').first().click({ timeout: 2000 }).catch(() => {});
+      await d.getByRole('button', { name: /^Confirm/ }).first().click({ timeout: 2000 }).catch(() => {});
+    } else {
       const named = d.getByRole('button', { name: /^(Keep hand|No attackers|No blocks|Auto pay|Done|OK|Confirm)/ });
       if (await named.count()) await named.first().click({ timeout: 2000 }).catch(() => {});
       else await d.locator('.opt-list button, button.btn:not(.btn-ghost)').first().click({ timeout: 2000 }).catch(() => {});
     }
-    await expect.poll(async () => ((await d.innerText().catch(() => '')) ?? '').split('\n')[0] !== before || (await atMyMain(page)), { timeout: 5000 }).toBe(true).catch(() => {});
+    await expect.poll(async () => ((await d.innerText({ timeout: 1000 }).catch(() => '')) ?? '').split('\n')[0] !== before || (await atMyMain(page)), { timeout: 5000 }).toBe(true).catch(() => {});
   }
   throw new Error('never reached my main phase');
 }
