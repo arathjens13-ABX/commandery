@@ -10,6 +10,7 @@ import { useGame } from './ctx';
 import { groupBattlefield, playerName } from './helpers';
 import { attackedByText } from './combat';
 import { KnownHand, LibraryTop } from './Reveals';
+import { ShownLife } from './HitFx';
 import { counterName } from './readability';
 
 const MANA_KEYS = ['W', 'U', 'B', 'R', 'G', 'C'] as const;
@@ -157,7 +158,7 @@ export function PlayerBoard({ p, pos, summary = false }: { p: PlayerView; pos: s
           {atkd && <span className="badge badge-bad" title="Creatures attacking this player or their permanents">{attackedByText(atkd, (id) => playerName(v, id))}</span>}
           <span className="grow" />
           <div className="life" title="Life total (right-click for tools)">
-            {p.life}
+            <ShownLife p={p} />
             {delta ? <span className={cx('life-delta', delta < 0 ? 'neg' : 'pos')} aria-hidden>{delta > 0 ? '+' : ''}{delta}</span> : null}
           </div>
           {isYou && !g.readOnly && (
@@ -263,7 +264,7 @@ export function OppStrip({ opps }: { opps: PlayerView[] }) {
         return (
           <button key={p.id} className={cx('opp-chip', hl && 'hl-' + hl, p.status !== 'playing' && 'seat-out', g.view.activePlayer === p.id && 'opp-active')} onClick={() => g.onPlayerClick(p.id)} data-player={p.id}>
             <span className="opp-name">{p.name}</span>
-            <span className="opp-life">{p.life}</span>
+            <span className="opp-life"><ShownLife p={p} /></span>
             <span className="opp-meta">
               {nCreat} cr · H{p.handCount}
               {maxCmd ? ` · cmd ${maxCmd}` : ''}

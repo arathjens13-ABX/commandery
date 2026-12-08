@@ -16,8 +16,10 @@ describe('board readability', () => {
 
 describe('counterInfo', () => {
   it('shows +1/+1 and -1/-1 counters as the total change', () => {
-    expect(counterInfo('P1P1', 3)).toMatchObject({ kind: 'plus', value: '+3/+3' });
-    expect(counterInfo('-1/-1', 2)).toMatchObject({ kind: 'minus', value: '-2/-2' });
+    expect(counterInfo('P1P1', 3)).toMatchObject({ kind: 'plus', value: '+1/+1', times: 3, full: '3 +1/+1 counters (+3/+3 in all)' });
+    expect(counterInfo('P1P1', 1)).toMatchObject({ kind: 'plus', value: '+1/+1', full: '1 +1/+1 counter' });
+    expect(counterInfo('P1P1', 1).times).toBeUndefined();
+    expect(counterInfo('-1/-1', 2)).toMatchObject({ kind: 'minus', value: '-1/-1', times: 2 });
   });
   it('names other counters readably', () => {
     expect(counterInfo('LOYALTY', 4)).toMatchObject({ kind: 'loyalty', value: '4', label: 'LOYALTY', full: '4 loyalty counters' });

@@ -96,6 +96,8 @@ export function StackPanel({ view }: { view: GameView }) {
                 key={it.id}
                 className={cx('stack-item', i === 0 && 'stack-top', hl && 'hl-' + hl, it.targets.length > 0 && 'has-targets')}
                 data-stack-id={it.id}
+                data-stack-source={it.sourceId}
+                data-stack-name={it.name}
                 onClick={() => g.onObjectClick(it.id)}
                 {...hoverProps(preview(it))}
                 onPointerEnter={() => useStackHover.getState().set(it.id)}

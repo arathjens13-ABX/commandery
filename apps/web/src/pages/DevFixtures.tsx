@@ -215,6 +215,63 @@ export function withDemoPlay(view: GameView, step: number): GameView {
   return view;
 }
 
+/** `&hits=1`: a bolt on the stack resolves into a player, then a combat step with lifelink and a creature hit. */
+export function withDemoHits(view: GameView, step: number): GameView {
+  const me = view.you ?? view.players[0]!.id;
+  const opps = view.players.filter((p) => p.id !== me);
+  const o1 = opps[0]!;
+  const o2 = opps[1] ?? o1;
+  const mine = (view.zones[me]?.battlefield ?? []).filter((id) => view.objects[id]?.types?.includes('creature'));
+  const theirs = (view.zones[o2.id]?.battlefield ?? []).filter((id) => view.objects[id]?.types?.includes('creature'));
+  const objects = { ...view.objects };
+  if (mine[0]) objects[mine[0]] = { ...objects[mine[0]]!, counters: { ...objects[mine[0]]!.counters, P1P1: 3 } };
+  let players = view.players;
+  let stack = view.stack;
+  const log = [...view.log];
+  let seq = view.log.reduce((m, e) => Math.max(m, e.seq), 0);
+  const add = (text: string) => log.push({ seq: ++seq, turn: view.turn, text, kind: 'game' });
+  const life = (pid: string, d: number) => (players = players.map((p) => (p.id === pid ? { ...p, life: p.life + d } : p)));
+  if (step === 0) {
+    stack = [{ id: 'st-hit', controller: me, kind: 'spell', name: 'Fire Lance', text: 'Fire Lance deals 3 damage to any target.', targets: [{ kind: 'player', id: o1.id }] }];
+  }
+  if (step >= 1) {
+    add(`Fire Lance deals 3 damage to ${o1.name}.`);
+    life(o1.id, -3);
+  }
+  if (step >= 2 && mine.length) {
+    const parts = [`[[${mine[0]}]] deals 4 to ${o2.name}`];
+    if (mine[1] && theirs[0]) parts.push(`[[${mine[1]}]] deals 2 to [[${theirs[0]}]]`);
+    add(`Combat damage: ${parts.join('; ')}.`);
+    life(o2.id, -4);
+    if (mine[1] && theirs[0]) objects[theirs[0]] = { ...objects[theirs[0]]!, damage: (objects[theirs[0]]!.damage ?? 0) + 2 };
+    add(`${view.players.find((p) => p.id === me)!.name} gains 4 life (lifelink from [[${mine[0]}]]).`);
+    life(me, 4);
+  }
+  return { ...view, objects, players, stack, log, version: view.version + step + 1 };
+}
+
+/** `&effects=1`: poison, energy, the monarch moving, counters, a pump and nightfall, a step at a time. */
+export function withDemoEffects(view: GameView, step: number): GameView {
+  const me = view.you ?? view.players[0]!.id;
+  const opps = view.players.filter((p) => p.id !== me);
+  const creatures = (pid: string) => (view.zones[pid]?.battlefield ?? []).filter((id) => view.objects[id]?.types?.includes('creature'));
+  const objects = { ...view.objects };
+  let players = view.players.map((p, i) => ({ ...p, isMonarch: i === 1 }));
+  let dayNight: GameView['dayNight'] = 'day';
+  if (step >= 1) players = players.map((p) => (p.id === opps[0]!.id ? { ...p, poison: p.poison + 3 } : p));
+  if (step >= 2) players = players.map((p) => (p.id === me ? { ...p, counters: { ...p.counters, ENERGY: (p.counters.ENERGY ?? 0) + 2 }, isMonarch: true } : { ...p, isMonarch: false }));
+  if (step >= 3) {
+    const m = creatures(me)[0];
+    if (m) objects[m] = { ...objects[m]!, counters: { ...objects[m]!.counters, P1P1: 2 }, power: (objects[m]!.power ?? 0) + 2, toughness: (objects[m]!.toughness ?? 0) + 2 };
+    for (const o of opps.slice(1)) {
+      const t = creatures(o.id)[0];
+      if (t) objects[t] = { ...objects[t]!, counters: { ...objects[t]!.counters, M1M1: 1 }, power: (objects[t]!.power ?? 0) - 1, toughness: (objects[t]!.toughness ?? 0) - 1 };
+    }
+  }
+  if (step >= 4) dayNight = 'night';
+  return { ...view, objects, players, dayNight, version: view.version + step + 1 };
+}
+
 export function DevFixturesPage() {
   const fixtures = useMemo(loadFixtures, []);
   const want = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('f') : null;
@@ -275,6 +332,22 @@ export function DevFixturesPage() {
     fx4 = { ...fx4, view: { ...fx4.view, pending: { ...fx4.view.pending, decision: { ...d, autoPlan: d.sources.slice(0, 2).map((x) => ({ id: x.id, ability: x.ability, option: 0 })) } } } };
   }
   if (fx4 && demoPlay) fx4 = { ...fx4, view: withDemoPlay(fx4.view, motionStep) };
+  const demoHits = params.get('hits') === '1';
+  const [hitStep, setHitStep] = useState(0);
+  useEffect(() => {
+    if (!demoHits || hitStep >= 2) return;
+    const t = setTimeout(() => setHitStep((n) => n + 1), 2500);
+    return () => clearTimeout(t);
+  }, [demoHits, hitStep]);
+  if (fx4 && demoHits) fx4 = { ...fx4, view: withDemoHits(fx4.view, hitStep) };
+  const demoEffects = params.get('effects') === '1';
+  const [fxStep, setFxStep] = useState(0);
+  useEffect(() => {
+    if (!demoEffects || fxStep >= 4) return;
+    const t = setTimeout(() => setFxStep((n) => n + 1), 2200);
+    return () => clearTimeout(t);
+  }, [demoEffects, fxStep]);
+  if (fx4 && demoEffects) fx4 = { ...fx4, view: withDemoEffects(fx4.view, fxStep) };
   // `?src=1`: the pending decision names a card in my hand as its source (to eyeball the source thumbnail)
   const demoSrc = typeof location !== 'undefined' && new URLSearchParams(location.search).get('src') === '1';
   const fx = fx4 && demoSrc && fx4.view.pending?.mine && fx4.view.you ? { ...fx4, view: { ...fx4.view, pending: { ...fx4.view.pending, decision: { ...fx4.view.pending.decision, sourceId: fx4.view.zones[fx4.view.you]?.hand.at(-1) } } } } : fx4;

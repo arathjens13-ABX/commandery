@@ -6,6 +6,15 @@ The shared progress doc mirrors this file: https://claude.ai/artifact/WZYRAqupeA
 ## [Unreleased]
 _Next: owner go-live on a host (see docs/DEPLOY.md), then the next improvement loop._
 
+### Table animations: hits with a source
+- **Every hit comes from somewhere**: when a spell, ability or attacker deals damage, a streak flies from the source (the stack item, or the creature) to its target and lands with an impact burst. Attackers lunge toward what they hit first. Players' mats jolt and flash red when they take damage.
+- **Life totals drain instead of snapping**: the life orb counts down (or up) as each hit lands, with a big -3 / +4 rising above it. Lifelink shows a teal streak from the creature into its controller's life.
+- **One beat at a time**: damage and life changes play in log order with a short gap, so a combat with several attackers reads as several hits. The gap shrinks when many are waiting, and when the table is far behind (bots playing fast) the oldest beats are applied at once.
+- Life changes the log does not explain (manual life changes, paying life) still get a beat, with no streak. All of it is off when animations are off or the system asks for reduced motion; then the small number pops are back.
+- **Counters name themselves**: four +1/+1 counters now read "+1/+1 ×4" on the card instead of "+4/+4" (the total stays in the tooltip and the P/T box).
+- **Effects get their own beats too**: poison bubbles up off the poison count and tints the mat green; energy, experience and rad counters pop with their own colour; commander damage flashes gold with "Commander damage 14/21"; the monarch and the initiative fly as a gold streak from the old holder to the new one; the city's blessing shimmers; a player who is out of the game greys out. On permanents, +1/+1 counters ("+1/+1 ×2"), -1/-1 counters (red drip), other counters and pumps ("+3/+3") glow and label the card; the same change on many cards at once (an anthem, proliferate) is one beat. Day and night sweep across the table ("Night falls"). Effects ending at cleanup are not shown.
+- Dev harness: `&hits=1` (a spell resolves into a player, then combat with lifelink), `&effects=1` (poison, energy, monarch, counters, nightfall).
+
 ### Features, round 17: Planechase and Archenemy
 - **Planechase**: a shared planar deck of 10 random planes. The face-up plane sits with whoever's turn it is and changes the rules for everyone. On your turn, in a main phase with an empty stack, roll the planar die from the plane panel: the first roll each turn is free, then {1}, {2} and so on. Chaos (1 in 6) sets off the plane's chaos ability; planeswalk (1 in 6) moves to the next plane. Planeswalk-to, planeswalk-from and "whenever you roll the planar die" abilities work.
 - **Archenemy**: the host is the archenemy, with 60 life and the first turn. At the start of each of their main phases they set the top scheme of a 20-card scheme deck in motion. One-shot schemes go back to the bottom once their ability is done, and ongoing schemes stay until they're abandoned. If the archenemy loses, everyone still in the game wins together.

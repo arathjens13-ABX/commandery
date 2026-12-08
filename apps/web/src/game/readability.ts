@@ -54,6 +54,8 @@ export interface CounterInfo {
   label: string;
   /** Plain sentence for tooltips and screen readers: "3 charge counters". */
   full: string;
+  /** How many of a P/T counter ("+1/+1 ×4"); absent when there is just one. */
+  times?: number;
 }
 
 const COUNTER_ALIASES: Record<string, string> = { P1P1: '+1/+1', M1M1: '-1/-1', P1P0: '+1/+0', P0P1: '+0/+1', M1M0: '-1/-0', M0M1: '-0/-1', P2P2: '+2/+2', M2M2: '-2/-2' };
@@ -74,9 +76,10 @@ export function counterInfo(key: string, n: number): CounterInfo {
   const pt = /^([+-])(\d+)\/([+-])(\d+)$/.exec(name);
   if (pt) {
     const [, ps, p, ts, t] = pt;
-    const value = `${ps}${Number(p) * n}/${ts}${Number(t) * n}`;
+    // name the counter ("+1/+1 ×4"), not just the total, so it reads as counters and not a pump
+    const total = `${ps}${Number(p) * n}/${ts}${Number(t) * n}`;
     const kind: CounterKind = ps === '-' || ts === '-' ? 'minus' : 'plus';
-    return { kind, value, label: '', full: `${n} ${name} counter${plural} (${value})` };
+    return { kind, value: name, label: '', full: `${n} ${name} counter${plural}${n > 1 ? ` (${total} in all)` : ''}`, ...(n > 1 ? { times: n } : {}) };
   }
   const low = name.toLowerCase();
   const kind: CounterKind = low === 'loyalty' ? 'loyalty' : low === 'defense' ? 'defense' : low === 'lore' ? 'lore' : low === 'poison' ? 'poison' : 'other';
