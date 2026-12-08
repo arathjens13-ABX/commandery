@@ -118,13 +118,47 @@ export function* moveObject(g: G, id: ObjectId, to: ZoneName, opts: MoveOpts = {
     if (resp.kind === 'options' && resp.ids[0] === 'yes') dest = 'command';
   }
   const evx = (ev.extra ?? {}) as { tapped?: boolean; counters?: Record<string, number>; faceDown?: boolean };
+  // Riot (702.136): "You may have this permanent enter with an additional +1/+1 counter. If you don't, it gains haste."
+  // Read off the permanent as it would exist on the battlefield (614.12), so Rhythm of the Wild's granted riot counts.
+  let riotHaste = 0;
+  if (dest === 'battlefield' && from !== 'battlefield' && !opts.raw && !opts.faceDown) {
+    const ctl = opts.controller ?? (from === 'stack' ? old.controller : old.owner);
+    const riots = enteringChars(g, old, ctl).keywords.filter((k) => /^riot$/i.test(k.trim())).length;
+    for (let i = 0; i < riots; i++) {
+      const resp = yield {
+        kind: 'chooseOption', purpose: 'other', player: ctl, sourceId: old.id,
+        prompt: `Riot: ${g.face(old).name} enters with a +1/+1 counter, or gains haste?`,
+        options: [{ id: 'counter', label: '+1/+1 counter' }, { id: 'haste', label: 'Haste' }], min: 1, max: 1, cancellable: false,
+      };
+      if (resp.kind === 'options' && resp.ids[0] === 'haste') riotHaste++;
+      else evx.counters = { ...(evx.counters ?? opts.counters ?? {}), P1P1: ((evx.counters ?? opts.counters ?? {})['P1P1'] ?? 0) + 1 };
+    }
+  }
   const moved = finishMove(g, old, lki, from, dest, { ...opts, tapped: evx.tapped ?? opts.tapped, counters: evx.counters ?? opts.counters });
+  if (moved && riotHaste > 0) {
+    g.s.effects.push({ id: ++g.s.nextMisc, ts: g.ts(), turn: g.s.turn, controller: moved.controller, source: moved.id, duration: 'forever', objs: [moved.id], mods: { addKeywords: ['Haste'] } });
+    g.touch();
+  }
   if (madness && moved && dest === 'exile') {
     moved.madness = true;
     g.log(`${g.r(moved)} is exiled with madness.`);
     emit(g, { type: 'MadnessExiled', card: moved.id, player: moved.owner });
   }
   return moved;
+}
+
+/** The characteristics an object would have as it enters the battlefield under `controller` (614.12): a probe copy is
+ *  evaluated as if it were already there, so static abilities such as "creatures you control have riot" apply. */
+export function enteringChars(g: G, o: GameObject, controller: PlayerId): Chars {
+  const probe: GameObject = { ...o, id: `${o.id}~etb`, zone: 'battlefield', zoneOwner: controller, controller, counters: {}, tapped: false, attachedTo: undefined };
+  g.s.objects[probe.id] = probe;
+  try {
+    g.charCache.delete(probe.id);
+    return structuredClone(chars(g, probe));
+  } finally {
+    delete g.s.objects[probe.id];
+    g.charCache.delete(probe.id);
+  }
 }
 
 function finishMove(g: G, old: GameObject, lki: LKI, from: ZoneName, dest: ZoneName, opts: MoveOpts): GameObject | null {

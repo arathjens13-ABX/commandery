@@ -1,6 +1,9 @@
 // Combat triggers synthesized from keywords: Exalted, Battle cry, Bushido, Evolve.
-import type { ScriptAbility } from '@commandery/shared';
-import { registerKeyword } from '../registry.js';
+import type { ScriptAbility, CardFace } from '@commandery/shared';
+import type { DelayedTrigger } from '../state.js';
+import { registerKeyword, registerEffect } from '../registry.js';
+import { applyReplacements } from '../replace.js';
+import { createToken } from '../ops.js';
 import { parseInlineScript } from '../characteristics.js';
 
 function t(line: string): ScriptAbility {
@@ -46,3 +49,53 @@ registerKeyword('Evolve', {
     }];
   },
 });
+
+// Myriad (702.116): "Whenever this creature attacks, for each opponent other than defending player, you may create a token
+// that's a copy of this creature that's tapped and attacking that player or a planeswalker they control. Exile the
+// tokens at end of combat." The copies attack the player.
+registerKeyword('Myriad', {
+  triggers() {
+    return [{
+      trigger: t('Mode$ Attacks | ValidCard$ Card.Self | TriggerZones$ Battlefield | Execute$ KWMyriad | TriggerDescription$ Myriad'),
+      svars: { KWMyriad: 'DB$ MyriadCopies' },
+    }];
+  },
+});
+
+registerEffect('MyriadCopies', {
+  handledParams: [],
+  *resolve(ctx) {
+    const g = ctx.g;
+    const src = ctx.source;
+    const cb = g.s.combat;
+    if (!src || !cb) return;
+    const me = g.obj(src.id) ?? g.s.lki[src.id]?.obj;
+    if (!me) return;
+    const base = cb.attackers.find((a) => a.id === src.id);
+    const defending = base?.defender;
+    const made: string[] = [];
+    for (const opp of g.opponents(ctx.controller)) {
+      if (opp === defending) continue;
+      const pl = g.s.players.find((p) => p.id === opp);
+      if (!pl || pl.status !== 'playing') continue;
+      const rep = yield* applyReplacements(g, { type: 'CreateToken', player: ctx.controller, amount: 1 });
+      const n = rep.prevented ? 0 : rep.ev.amount ?? 1;
+      for (let i = 0; i < n; i++) {
+        const face: CardFace = structuredClone(g.face(me));
+        const tok = yield* createToken(g, face, 'copy', ctx.controller, { tapped: true });
+        if (!tok || !g.s.combat) continue;
+        g.s.combat.attackers.push({ id: tok.id, target: { kind: 'player', id: opp }, defender: opp, blockedBy: [], blocked: false });
+        made.push(tok.id);
+        g.log(`${g.pn(ctx.controller)} creates a token copy of ${g.r(me)} attacking ${g.pn(opp)} (myriad).`);
+      }
+    }
+    if (!made.length) return;
+    g.touch();
+    const exec: ScriptAbility = { kind: 'DB', api: 'ChangeZone', params: { Defined: 'DelayTriggerRememberedLKI', Origin: 'Battlefield', Destination: 'Exile' }, raw: '' };
+    const dt: DelayedTrigger = { id: ++g.s.nextMisc, controller: ctx.controller, source: src.id, sourceName: ctx.sourceName, mode: 'Phase', params: { Phase: 'EndCombat' }, execute: exec, svars: {}, remembered: made, oneShot: true, turn: g.s.turn };
+    g.s.delayed.push(dt);
+  },
+});
+
+// Riot is applied as the permanent enters (ops.ts moveObject), reading granted riot too (Rhythm of the Wild).
+registerKeyword('Riot', { passive: true });

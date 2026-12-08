@@ -254,12 +254,16 @@ export function GameTable(props: GameTableProps) {
       if (!o || readOnly) return;
       if (o.zone === to) return;
       // playing from hand onto the battlefield goes through the normal rules path (land drop / cast with costs)
-      if (to === 'battlefield' && o.zone === 'hand' && ix.hl[id] === 'playable') {
-        // dropping a card on the battlefield means "play it": play the land / cast the spell, never cycle or channel it
-        const d = decision;
-        const plays = d?.kind === 'priority' ? d.actions.filter((a) => 'card' in a && a.card === id && (a.type === 'playLand' || a.type === 'cast') && !('affordable' in a && a.affordable === false)) : [];
+      // dropping a card from hand on the battlefield means "play it": play the land / cast the spell, never cycle or channel it.
+      // Decided from the actions the game offers, not the card's highlight: a card whose action menu is already open is
+      // highlighted 'selected', and a card you can't pay for must not be moved onto the battlefield for free.
+      const d = decision;
+      const mine = to === 'battlefield' && o.zone === 'hand' && d?.kind === 'priority' ? d.actions.filter((a) => 'card' in a && a.card === id) : [];
+      if (mine.length) {
+        const plays = mine.filter((a) => (a.type === 'playLand' || a.type === 'cast') && !('affordable' in a && a.affordable === false));
         if (plays.length === 1) return respond({ kind: 'action', actionId: plays[0]!.id });
-        return ix.onObjectClick(id);
+        if (ix.hl[id] === 'selected') return; // its action menu is already open
+        return ix.onObjectClick(id); // shows the action menu, or says why it can't be paid for
       }
       manual({ op: 'move', card: id, to, position: to === 'library' ? 'top' : undefined });
     },
