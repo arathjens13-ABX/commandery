@@ -7,3 +7,15 @@ Requires the server running on :8080 (`npm start`) and Python Playwright with Ch
   (keep, lands, spells, auto-pay, targets, attacks), then concedes. Screenshots go to `e2e/out/`.
 
 `play_vs_bots.py [width height steps tag]` also takes a viewport (`1440 900`, `1920 1080`, `390 844` for the phone layout), saves a screenshot of the first decision of each kind (`<tag>-kind-*.png`) and prints how many steps your own battlefield was visible ("SEAT VISIBLE").
+
+## Playwright browser tests (run in CI)
+
+`e2e/tests/*.spec.ts` drive the real server, engine and built client in Chromium. They run in CI after the unit tests.
+
+```bash
+npm run build                                   # the tests use the built server and client
+npx playwright install chromium                 # once
+npm run e2e                                     # starts its own server on :8099 with an in-memory database
+```
+
+On failure, CI uploads a `playwright-report` artifact with screenshots and traces (`npx playwright show-trace <trace.zip>`).

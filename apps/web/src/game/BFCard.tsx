@@ -114,6 +114,7 @@ export function CardTile({ id, size = 'md', onClickOverride, extraClass, showBad
         extraClass,
       )}
       data-id={id}
+      data-land={o.types?.includes('land') || undefined}
       draggable={canDrag || undefined}
       onDragStart={
         canDrag
