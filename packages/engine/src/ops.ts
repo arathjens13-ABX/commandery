@@ -59,7 +59,7 @@ function removeFromZone(g: G, o: GameObject): void {
 
 /** Detach everything attached to `o` (they stay on the battlefield; SBA cleans up auras). */
 function unattachAll(g: G, id: ObjectId): void {
-  for (const x of Object.values(g.s.objects)) if (x.attachedTo === id) x.attachedTo = undefined;
+  for (const x of Object.values(g.s.objects)) if (x.attachedTo === id) { x.attachedTo = undefined; x.lastAttachedTo = id; }
 }
 
 export function newObject(g: G, base: Partial<GameObject> & Pick<GameObject, 'owner' | 'zone'>): GameObject {
@@ -233,7 +233,7 @@ function finishMove(g: G, old: GameObject, lki: LKI, from: ZoneName, dest: ZoneN
 
 function recordMove(g: G, old: GameObject, lki: LKI, from: ZoneName, to: ZoneName, newId: ObjectId): void {
   const ti = g.s.turnInfo;
-  ti.entered.push({ id: newId, owner: old.owner, controller: old.controller, types: lki.chars.types, from, to, cardId: old.cardId });
+  ti.entered.push({ id: newId, oldId: old.id, owner: old.owner, controller: old.controller, types: lki.chars.types, from, to, cardId: old.cardId });
   if (from === 'battlefield' && to === 'graveyard' && lki.chars.types.includes('creature')) ti.diedCreatures.push({ id: newId, owner: old.owner, controller: old.controller, cardId: old.cardId });
 }
 

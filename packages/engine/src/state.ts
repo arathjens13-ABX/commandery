@@ -35,6 +35,8 @@ export interface GameObject {
   deathtouched: boolean;
   counters: Record<string, number>;
   attachedTo?: ObjectId;
+  /** what it was attached to when that object left the battlefield ("when enchanted creature dies" looks back, 603.10a) */
+  lastAttachedTo?: ObjectId;
   isToken: boolean;
   /** Set when the card is one of its owner's commanders. */
   commanderKey?: CommanderKey;
@@ -305,7 +307,7 @@ export interface TurnInfo {
   /** Counters reset every turn used by Count$ values / conditions. */
   cast: Record<PlayerId, { id: ObjectId; cardId: string | null; types: string[]; cmc: number; colors: Color[] }[]>;
   diedCreatures: { id: ObjectId; owner: PlayerId; controller: PlayerId; cardId: string | null }[];
-  entered: { id: ObjectId; owner: PlayerId; controller: PlayerId; types: string[]; from: ZoneName; to: ZoneName; cardId: string | null }[];
+  entered: { id: ObjectId; oldId?: ObjectId; owner: PlayerId; controller: PlayerId; types: string[]; from: ZoneName; to: ZoneName; cardId: string | null }[];
   attacked: ObjectId[];
   landsPlayed: number;
   /** activations per (sourceCardId:ability index) per source object */

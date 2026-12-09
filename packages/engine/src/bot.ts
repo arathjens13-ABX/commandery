@@ -145,8 +145,24 @@ function decide(game: GameImpl, g: G, d: Decision, aux: unknown, me: PlayerId): 
     case 'chooseCards': {
       // costs and losses (discard, sacrifice, ...) take as few as allowed; everything else ("Choose up to 2 cards (basic land)",
       // "return up to ...", searches) is a gain, so take as many as allowed
-      const bad = /discard|sacrifice|exile|legend|bottom|lose|destroy|counter|opponent/i.test(d.prompt) || d.purpose === 'additionalCost';
-      const sorted = [...d.from].sort((a, b) => cmcOfObj(g, a) - cmcOfObj(g, b));
+      // picking among your own permanents on the battlefield (Boros Garrison "return a land you control", Karoo lands,
+      // "sacrifice a creature") is a loss too: give up as few as allowed, never the card doing it if there is another
+      // choice, and prefer what has already been used this turn (tapped) and plain basics
+      const own = d.from.length > 0 && d.from.every((id) => { const o = g.obj(id); return !!o && o.zone === 'battlefield' && o.controller === me; });
+      const bad = /discard|sacrifice|exile|legend|bottom|lose|destroy|counter|opponent/i.test(d.prompt) || d.purpose === 'additionalCost' || (own && /return|hand|bounce/i.test(d.prompt));
+      const src = (d as { sourceId?: ObjectId }).sourceId;
+      const keepScore = (id: ObjectId): number => {
+        const o = g.obj(id);
+        if (!o || !own) return cmcOfObj(g, id);
+        const c = chars(g, o);
+        let v = cmcOfObj(g, id) * 2;
+        if (id === src) v += 100;
+        if (!o.tapped) v += 3;
+        if (c.types.includes('land') && !c.supertypes.includes('Basic')) v += 2;
+        if (o.isToken) v -= 1;
+        return v;
+      };
+      const sorted = [...d.from].sort((a, b) => (bad ? keepScore(a) - keepScore(b) : cmcOfObj(g, a) - cmcOfObj(g, b)));
       const want = bad ? d.min : d.max;
       const n = Math.max(d.min, Math.min(d.max, want));
       const ordered = bad ? sorted : sorted.reverse();

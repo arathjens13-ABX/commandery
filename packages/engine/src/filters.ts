@@ -305,8 +305,8 @@ export function registerCoreFilterProps(): void {
   r('attackingYou', (fc, c) => { const o = obj(c); return !!o && !!fc.g.s.combat?.attackers.find((a) => a.id === o.id && a.defender === fc.controller); });
   r('enchanted', (fc, c) => { const o = obj(c); return !!o && fc.g.battlefieldOf(o.controller).concat(fc.g.inZone('battlefield')).some((x) => x.attachedTo === o.id && charsOf(fc, x).subtypes.includes('Aura')); });
   r('equipped', (fc, c) => { const o = obj(c); return !!o && fc.g.inZone('battlefield').some((x) => x.attachedTo === o.id && charsOf(fc, x).subtypes.includes('Equipment')); });
-  r('EnchantedBy', (fc, c) => { const o = obj(c); const src = fc.source; return !!o && !!src && src.attachedTo === o.id; });
-  r('EquippedBy', (fc, c) => { const o = obj(c); const src = fc.source; return !!o && !!src && src.attachedTo === o.id; });
+  r('EnchantedBy', (fc, c) => { const o = obj(c); const src = fc.source; return !!o && !!src && (src.attachedTo === o.id || (src.lastAttachedTo === o.id && !fc.g.s.objects[o.id])); });
+  r('EquippedBy', (fc, c) => { const o = obj(c); const src = fc.source; return !!o && !!src && (src.attachedTo === o.id || (src.lastAttachedTo === o.id && !fc.g.s.objects[o.id])); });
   r('Enchanting', (fc, c) => { const o = obj(c); const src = fc.source; return !!o && !!src && o.attachedTo === src.id; });
   r('Equipping', (fc, c) => { const o = obj(c); const src = fc.source; return !!o && !!src && o.attachedTo === src.id; });
   r('AttachedTo', (fc, c) => { const o = obj(c); const src = fc.source; return !!o && !!src && o.attachedTo === src.id; });

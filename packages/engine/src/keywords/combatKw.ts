@@ -1,7 +1,7 @@
 // Combat triggers synthesized from keywords: Exalted, Battle cry, Bushido, Evolve.
 import type { ScriptAbility, CardFace } from '@commandery/shared';
 import type { DelayedTrigger } from '../state.js';
-import { registerKeyword, registerEffect } from '../registry.js';
+import { registerKeyword, registerEffect, registerFilterProp } from '../registry.js';
 import { applyReplacements } from '../replace.js';
 import { createToken } from '../ops.js';
 import { parseInlineScript } from '../characteristics.js';
@@ -99,3 +99,28 @@ registerEffect('MyriadCopies', {
 
 // Riot is applied as the permanent enters (ops.ts moveObject), reading granted riot too (Rhythm of the Wild).
 registerKeyword('Riot', { passive: true });
+
+// Evoke (702.74): cast for the evoke cost (cast.ts castOptionsFor), then "when it enters, if its evoke cost was paid, its
+// controller sacrifices it". The enters triggers it has still trigger (Solitude, Fury, Endurance).
+registerKeyword('Evoke', {
+  triggers() {
+    return [{
+      trigger: t('Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Card.Self+evoked | TriggerZones$ Battlefield | Execute$ KWEvokeSac | TriggerDescription$ Evoke'),
+      svars: { KWEvokeSac: 'DB$ Sacrifice | Defined$ Self' },
+    }];
+  },
+});
+registerFilterProp('evoked', (_fc, c) => typeof c !== 'string' && c.cast?.alt === 'evoke');
+
+// Cast-time keywords implemented in cast.ts castOptionsFor (no triggers or statics of their own): declared so cards
+// using them are not reported as partly manual.
+registerKeyword('Disturb', { passive: true });
+registerKeyword('More Than Meets the Eye', { passive: true });
+
+// Living metal (702.161): "As long as it's your turn, this Vehicle is also a creature."
+registerKeyword('Living metal', {
+  statics() {
+    const st = parseInlineScript('Mode$ Continuous | Affected$ Card.Self | AddType$ Creature | Condition$ PlayerTurn | Description$ Living metal', 'S');
+    return st ? [{ st, svars: {} }] : [];
+  },
+});

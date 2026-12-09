@@ -96,6 +96,7 @@ registerEffect('ChangeZone', {
     const searching = ab.params.ValidTgts === undefined && ab.params.Defined === undefined;
     if (!searching) {
       const subj = subjects(ctx, ab, 'Self');
+      if (!subj.objects.length && ab.params.Defined === 'Self' && ctx.sourceLki) subj.objects.push(ctx.sourceLki.obj);
       const objs = subj.objects.map((o) => g.obj(o.id) ?? followMoved(ctx, o)).filter((o): o is GameObject => !!o).filter((o) => origins.includes(o.zone) || origins.includes('stack' as ZoneName) && o.zone === 'stack');
       const moved = yield* moveAll(ctx, ab, objs, dest, ctx.controller);
       // hidden -> hidden moves (e.g. Brainstorm's hand -> library) must never publish the card's identity
@@ -127,7 +128,9 @@ registerEffect('ChangeZone', {
       const min = mandatory ? Math.min(maxN, cands.length) : 0;
       if (cands.length === 0 && !fromLibrary) continue;
       if (p.Optional === 'True' && cands.length > 0 && !fromLibrary) { /* optional handled by min=0 */ }
-      const chosen = yield* chooseCards(ctx, searcher, cands, min, maxN, p.SelectPrompt ?? chooseCardsPrompt(maxN, p.ChangeTypeDesc ?? describeFilter(p.ChangeType)));
+      // say where it goes when that is a loss ("return a land you control to its owner's hand": Boros Garrison)
+      const where = origins.length === 1 && origins[0] === 'battlefield' && dest === 'hand' ? ' to return to its owner\'s hand' : '';
+      const chosen = yield* chooseCards(ctx, searcher, cands, min, maxN, p.SelectPrompt ?? chooseCardsPrompt(maxN, p.ChangeTypeDesc ?? describeFilter(p.ChangeType)) + where);
       if (fromLibrary && !knownCards) g.log(`${g.pn(searcher)} searches ${searcher === owner ? 'their' : g.pn(owner) + "'s"} library.`);
       if (chosen.length && (p.Reveal === 'True' || (dest !== 'hand' && dest !== 'battlefield' && p.NoReveal !== 'True' && false))) {
         g.s.revealed.push({ id: ++g.s.nextReveal, cards: chosen.map((o) => o.id), by: searcher, to: 'all', reason: ctx.sourceName });
@@ -168,6 +171,18 @@ function imprintMoved(ctx: Ctx, ab: { params: Record<string, string | undefined>
 function followMoved(ctx: Ctx, o: GameObject): GameObject | undefined {
   const ev = ctx.event;
   if (ev && ev.oldId === o.id && ev.card) return ctx.g.obj(ev.card);
+  // the ability's own source moved this turn (Journey to Eternity: the Aura went to the graveyard as its creature died,
+  // then "return CARDNAME to the battlefield transformed" finds it there)
+  if (o.id === (ctx.source?.id ?? ctx.sourceLki?.obj.id)) {
+    let id: string | undefined = o.id;
+    for (let hop = 0; hop < 4 && id; hop++) {
+      const e = ctx.g.s.turnInfo.entered.find((x) => x.oldId === id);
+      if (!e) break;
+      id = e.id;
+      const now = ctx.g.obj(id);
+      if (now) return now;
+    }
+  }
   return undefined;
 }
 
