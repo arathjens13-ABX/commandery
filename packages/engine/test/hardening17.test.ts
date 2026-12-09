@@ -175,4 +175,14 @@ describe('batch 17', () => {
     playUntil(game, (gm) => gm.g.s.activePlayer !== me && gm.g.s.step === 'main1');
     expect(chars(game.g, game.g.mustObj(bw)).types).not.toContain('creature');
   });
+  it('Craft: Inverted Iceberg exiles itself and an artifact from the graveyard and returns as Iceberg Titan', () => {
+    const { game, me } = setup(['Inverted Iceberg'], []);
+    createCardObject(game.g, c('Sol Ring').id, me, 'graveyard');
+    addMana(game, me, { U: 2, C: 4 }); game.refreshPending();
+    const ice = find(game, 'Inverted Iceberg', me);
+    act(game, (a) => a.type === 'activate' && a.card === ice && /Craft/.test(a.label));
+    expect(game.g.manualReasons).toEqual([]);
+    expect(namesIn(game, 'battlefield', me)).toContain('Iceberg Titan');
+    expect(namesIn(game, 'exile', me)).toContain('Sol Ring');
+  });
 });
