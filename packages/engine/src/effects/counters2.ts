@@ -92,12 +92,28 @@ function* manifestOne(ctx: Parameters<NonNullable<ReturnType<typeof import('../r
 }
 
 registerEffect('Manifest', {
-  handledParams: ['Amount', 'Defined', 'DefinedPlayer', 'RememberManifested'],
+  handledParams: ['Amount', 'Defined', 'DefinedPlayer', 'RememberManifested', 'Choices', 'ChoiceZone', 'ValidTgts', 'TgtPrompt', 'TargetMin', 'TargetMax'],
   aiKind: 'token',
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;
-    if (p.Choices || p.ChoiceZone || p.ValidTgts) throw new EngineUnsupported('Manifest variant');
+    // "Manifest a card from your hand" (Scroll of Fate); "up to two target players each manifest two cards from their hands" (Kozilek)
+    if (p.Choices || p.ChoiceZone) {
+      const zone = (p.ChoiceZone ?? 'Hand').toLowerCase() as GameObject['zone'];
+      const players = p.ValidTgts ? ctx.targets.filter((t) => t.kind === 'player').map((t) => t.id) : [p.DefinedPlayer ? resolveDefined(ctx, p.DefinedPlayer).players[0] ?? ctx.controller : ctx.controller];
+      const n = num(ctx, ab, 'Amount', 1);
+      for (const who of players) {
+        const fc = filterCtxOf(ctx);
+        // the cards come from that player's own zone, so ownership words in Choices$ are already satisfied
+        const spec = (p.Choices ?? 'Card').replace(/[.+](TargetedPlayerOwn|YouCtrl|YouOwn)\b/g, '');
+        const pool = g.inZone(zone, who).filter((o) => spec === 'Card' || matchesFilter(fc, spec, o));
+        if (!pool.length) continue;
+        const pick = yield* chooseCards(ctx, who, pool, Math.min(n, pool.length), Math.min(n, pool.length), `${ctx.sourceName}: choose ${n > 1 ? n + ' cards' : 'a card'} to manifest`);
+        for (const c of pick) yield* manifestOne(ctx, who, c, p.RememberManifested === 'True');
+      }
+      return;
+    }
+    if (p.ValidTgts) throw new EngineUnsupported('Manifest variant');
     const who: PlayerId = p.DefinedPlayer ? resolveDefined(ctx, p.DefinedPlayer).players[0] ?? ctx.controller : ctx.controller;
     let cards: GameObject[];
     if (p.Defined) cards = resolveDefined(ctx, p.Defined).objects.map((o) => g.obj(o.id)).filter((o): o is GameObject => !!o);

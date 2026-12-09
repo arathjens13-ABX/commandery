@@ -38,7 +38,7 @@ export interface GameObject {
   isToken: boolean;
   /** Set when the card is one of its owner's commanders. */
   commanderKey?: CommanderKey;
-  chosen: { color?: Color; type?: string; player?: PlayerId; card?: ObjectId; name?: string; number?: number; mode?: string; room?: string };
+  chosen: { color?: Color; type?: string; player?: PlayerId; card?: ObjectId; /** several chosen cards (Cataclysm) */ cards?: ObjectId[]; name?: string; number?: number; mode?: string; room?: string };
   remembered: string[]; // object ids or "p:<player>"
   imprinted: string[];
   /** Info captured when cast / put on the battlefield (kicker, X, from zone) for Count$Kicked etc. */

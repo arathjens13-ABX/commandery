@@ -21,7 +21,7 @@ function rememberRefs(ctx: Ctx, def: string): string[] {
 }
 
 registerEffect('ImmediateTrigger', {
-  handledParams: ['Execute', 'TriggerDescription', 'RememberObjects', 'UnlessCost', 'UnlessPayer', 'UnlessSwitched', 'Secondary'],
+  handledParams: ['Execute', 'TriggerDescription', 'RememberObjects', 'RememberSVarAmount', 'UnlessCost', 'UnlessPayer', 'UnlessSwitched', 'Secondary'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     const exec = svarAbility(ctx.svars, ab.params.Execute);
@@ -29,10 +29,13 @@ registerEffect('ImmediateTrigger', {
     const sourceId = ctx.source?.id ?? ctx.sourceLki?.obj.id;
     if (!sourceId) throw new EngineUnsupported('ImmediateTrigger without source');
     const remembered = ab.params.RememberObjects ? rememberRefs(ctx, ab.params.RememberObjects) : [...ctx.remembered];
+    // "When you do, ... X damage": the amount is fixed now and read back by Count$TriggerRememberAmount
+    const svars = { ...ctx.svars };
+    if (ab.params.RememberSVarAmount) svars.__TriggerRememberAmount = String(evalNum(ctx, ab.params.RememberSVarAmount));
     // CR 603.12: a reflexive trigger goes on the stack the next time a player would receive priority
     g.s.pending.push({
       id: ++g.s.nextMisc, source: sourceId, lki: ctx.sourceLki, controller: ctx.controller, ability: exec,
-      trigger: { kind: 'T', api: 'Immediate', params: {}, raw: '' }, svars: { ...ctx.svars }, event: ctx.event ?? { type: 'Immediate' },
+      trigger: { kind: 'T', api: 'Immediate', params: {}, raw: '' }, svars, event: ctx.event ?? { type: 'Immediate' },
       isDelayed: true, remembered, desc: ab.params.TriggerDescription,
     });
     g.touch();

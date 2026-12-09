@@ -44,11 +44,10 @@ export function copiedFace(ctx: Ctx, ab: ScriptAbility, from: GameObject): CardF
 
 registerEffect('Clone', {
   handledParams: ['Choices', 'ChoiceZone', 'ChoiceTitle', 'Defined', 'ValidTgts', 'TgtPrompt', 'ValidTgtsDesc', 'TargetMin', 'TargetMax', 'TgtZone', 'CloneTarget', 'Duration',
-    'AddTypes', 'AddKeywords', 'SetPower', 'SetToughness', 'NewName', 'NonLegendary', 'AddTriggers', 'AddSVars', 'Optional', 'AILogic', 'SetColor', 'AddColors', 'SetCreatureTypes'],
+    'AddTypes', 'AddKeywords', 'SetPower', 'SetToughness', 'NewName', 'NonLegendary', 'AddTriggers', 'AddSVars', 'Optional', 'AILogic', 'SetColor', 'AddColors', 'SetCreatureTypes', 'GainThisAbility'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;
-    if (p.GainThisAbility) throw new EngineUnsupported('Clone variant');
     // what to copy
     let from: GameObject | undefined;
     if (p.Choices) {
@@ -67,6 +66,14 @@ registerEffect('Clone', {
     const live = tgt ? g.obj(tgt.id) ?? (tgt === ctx.scratch.replacedCard ? tgt : undefined) : undefined;
     if (!live) return;
     const face = copiedFace(ctx, ab, from);
+    // "except it has this ability": the activated ability (or the trigger) that made the copy carries over, with its SVars
+    if (p.GainThisAbility === 'True') {
+      const own = ab.kind === 'AB' ? ab : ctx.trigger;
+      if (own) {
+        if (own.kind === 'AB') face.abilities.push(own); else face.triggers.push(own);
+        for (const [k, v] of Object.entries(ctx.svars)) if (face.svars[k] === undefined) face.svars[k] = v;
+      }
+    }
     const name = g.nameOf(from);
     if (p.Duration && p.Duration !== 'Permanent') {
       addEffect(g, { controller: ctx.controller, source: ctx.source?.id, duration: durationFromForge(p.Duration), objs: [live.id], mods: { copyFace: face }, untilPlayer: ctx.controller });

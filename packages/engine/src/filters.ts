@@ -205,6 +205,8 @@ function propMatches(fc: FilterCtx, text: string, cand: GameObject | PlayerId): 
   let neg = false;
   let t = text;
   if (t.startsWith('!')) { neg = true; t = t.slice(1); }
+  // "nonChosenCard" / "nonRemembered": the negation of a registered property (not a type word)
+  if (/^non[A-Z]/.test(t) && !getFilterProp(t) && getFilterProp(t.slice(3))) { neg = !neg; t = t.slice(3); }
   const found = getFilterProp(t);
   let res: boolean;
   if (found) res = found.pred(fc, cand, found.arg);
@@ -312,7 +314,7 @@ export function registerCoreFilterProps(): void {
   r('IsRemembered', (fc, c) => !!fc.remembered?.includes(remKey(c)));
   r('IsNotRemembered', (fc, c) => !fc.remembered?.includes(remKey(c)));
   r('IsImprinted', (fc, c) => !!fc.imprinted?.includes(remKey(c)));
-  r('ChosenCard', (fc, c) => { const o = obj(c); return !!o && !!fc.source && fc.source.chosen.card === o.id; });
+  r('ChosenCard', (fc, c) => { const o = obj(c); return !!o && !!fc.source && (fc.source.chosen.card === o.id || !!fc.source.chosen.cards?.includes(o.id)); });
   r('ChosenType', (fc, c) => { const o = obj(c); return !!o && !!fc.source?.chosen.type && charsOf(fc, o).subtypes.includes(fc.source.chosen.type); });
   r('ChosenColor', (fc, c) => { const o = obj(c); return !!o && !!fc.source?.chosen.color && charsOf(fc, o).colors.includes(fc.source.chosen.color); });
   r('ChosenPlayer', (fc, c) => isPlayerCand(c) && fc.source?.chosen.player === c);

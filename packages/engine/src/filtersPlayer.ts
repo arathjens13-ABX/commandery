@@ -18,6 +18,7 @@ r('Active', (fc, p) => fc.g.s.activePlayer === p);
 r('IsCorrupted', (fc, p) => fc.g.player(p).poison >= 3);
 r('LostLifeThisTurn', (fc, p) => fc.g.player(p).lifeLost > 0);
 r('wasDealtCombatDamageThisTurn', (fc, p) => tally(fc, `cdmg:${p}`) > 0);
+r('wasDealtDamageThisTurn', (fc, p) => tally(fc, `cdmg:${p}`) > 0 || tally(fc, `ncdmg:${p}`) > 0);
 r('wasDealtNonCombatDamageThisTurn', (fc, p) => tally(fc, `ncdmg:${p}`) > 0);
 r('BeenAttackedThisCombat', (fc, p) => !!fc.g.s.combat?.attackers.some((a) => a.defender === p));
 r('Defending', (fc, p) => !!fc.g.s.combat?.attackers.some((a) => a.defender === p || fc.g.obj(a.defender)?.controller === p));

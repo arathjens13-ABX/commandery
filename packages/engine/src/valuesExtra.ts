@@ -34,6 +34,7 @@ function definedNs(ns: string, def: string): void {
     void arg;
     switch (key) {
       case 'CardPower': return sum((o) => charsFor(ctx, o).power ?? 0);
+      case 'GreatestCardPower': return Math.max(0, ...objs.map((o) => charsFor(ctx, o).power ?? 0));
       case 'CardToughness': return sum((o) => charsFor(ctx, o).toughness ?? 0);
       case 'CardManaCost': case 'CardManaCostLKI': return sum((o) => charsFor(ctx, o).cmc);
       case 'CardNumColors': return sum((o) => numColors(ctx, o));
@@ -66,6 +67,7 @@ const DEFS: Record<string, string> = {
   ParentTargeted: 'ParentTarget', TriggeredCard: 'TriggeredCard', Triggered: 'TriggeredCard', RememberedLKI: 'Remembered', TriggerRemembered: 'Remembered',
   TriggeredAttacker: 'TriggeredAttacker', Enchanted: 'Enchanted', Equipped: 'Equipped', Imprinted: 'Imprinted', Exiled: 'Exiled', Sacrificed: 'Sacrificed', Discarded: 'Discarded',
   TriggeredTarget: 'TriggeredTarget', TargetedPlayer: 'TargetedPlayer', TargetedController: 'TargetedController', TriggeredPlayer: 'TriggeredPlayer', Targeted: 'Targeted',
+  TriggerObjectsAttackers: 'TriggeredAttackers',
   Remembered: 'Remembered', Self: 'Self', TriggeredSource: 'TriggeredSource', TriggeredSpellAbility: 'TriggeredCard', ExiledWith: 'ExiledWith',
 };
 for (const [ns, def] of Object.entries(DEFS)) definedNs(ns, def);
