@@ -8,6 +8,7 @@ import { registerEffect } from '../registry.js';
 import type { Ctx } from '../registry.js';
 import { moveObject, shuffleLibrary, type MoveOpts } from '../ops.js';
 import type { GameObject } from '../state.js';
+import { chars } from '../characteristics.js';
 import type { Gen } from '../util.js';
 import { subjects, num, chooseCards } from './util.js';
 import { matchesFilter, filterCtxFor } from '../filters.js';
@@ -77,10 +78,12 @@ export function* moveAll(ctx: Ctx, ab: ScriptAbility, objs: GameObject[], dest: 
   return out;
 }
 
+const LAND_TYPES = new Set(['Plains', 'Island', 'Swamp', 'Mountain', 'Forest', 'Desert', 'Gate', 'Lair', 'Locus', 'Cave', 'Sphere', 'Town', 'Urza\'s', 'Mine', 'Power-Plant', 'Tower', 'Planet']);
+
 const PARAMS = [
   'Origin', 'Destination', 'Defined', 'ValidTgts', 'ChangeType', 'ChangeTypeDesc', 'ChangeNum', 'RememberChanged', 'Reveal', 'Shuffle', 'ShuffleNonMandatory', 'Tapped', 'Attacking', 'Unearth', 'Transformed',
   'Mandatory', 'Optional', 'GainControl', 'LibraryPosition', 'Hidden', 'NoLooking', 'SelectPrompt', 'DefinedPlayer', 'Chooser', 'NoReveal', 'FaceDown', 'WithCountersType',
-  'WithCountersAmount', 'Imprint', 'ForgetChanged', 'TgtZone', 'AtEOT', 'Reorder', 'RememberLKI', 'Fizzle', 'Optional', 'Exiler', 'ExileFaceDown',
+  'WithCountersAmount', 'Imprint', 'ForgetChanged', 'TgtZone', 'AtEOT', 'Reorder', 'RememberLKI', 'Fizzle', 'Optional', 'Exiler', 'ExileFaceDown', 'ShareLandType', 'NoShuffle', 'AtRandom',
 ];
 
 registerEffect('ChangeZone', {
@@ -130,7 +133,22 @@ registerEffect('ChangeZone', {
       if (p.Optional === 'True' && cands.length > 0 && !fromLibrary) { /* optional handled by min=0 */ }
       // say where it goes when that is a loss ("return a land you control to its owner's hand": Boros Garrison)
       const where = origins.length === 1 && origins[0] === 'battlefield' && dest === 'hand' ? ' to return to its owner\'s hand' : '';
-      const chosen = yield* chooseCards(ctx, searcher, cands, min, maxN, p.SelectPrompt ?? chooseCardsPrompt(maxN, p.ChangeTypeDesc ?? describeFilter(p.ChangeType)) + where);
+      let chosen: GameObject[];
+      if (p.ShareLandType === 'True' && maxN > 1) {
+        // Myriad Landscape: "up to two basic land cards that share a land type": the first pick limits the rest
+        const landTypes = (o: GameObject) => chars(g, o).subtypes.filter((t) => LAND_TYPES.has(t));
+        const first = yield* chooseCards(ctx, searcher, cands, Math.min(min, 1), 1, chooseCardsPrompt(1, p.ChangeTypeDesc ?? describeFilter(p.ChangeType)));
+        chosen = [...first];
+        if (first[0]) {
+          const lt = landTypes(first[0]);
+          const rest = cands.filter((o) => o !== first[0] && landTypes(o).some((t) => lt.includes(t)));
+          chosen.push(...(yield* chooseCards(ctx, searcher, rest, Math.max(0, min - 1), maxN - 1, `Choose up to ${maxN - 1} more that share a land type with ${g.r(first[0])}`)));
+        }
+      } else if (p.AtRandom === 'True') {
+        // "return a creature card at random from your graveyard"
+        const pool = [...cands]; chosen = [];
+        while (pool.length && chosen.length < maxN) chosen.push(pool.splice(g.int(pool.length), 1)[0]);
+      } else chosen = yield* chooseCards(ctx, searcher, cands, min, maxN, p.SelectPrompt ?? chooseCardsPrompt(maxN, p.ChangeTypeDesc ?? describeFilter(p.ChangeType)) + where);
       if (fromLibrary && !knownCards) g.log(`${g.pn(searcher)} searches ${searcher === owner ? 'their' : g.pn(owner) + "'s"} library.`);
       if (chosen.length && (p.Reveal === 'True' || (dest !== 'hand' && dest !== 'battlefield' && p.NoReveal !== 'True' && false))) {
         g.s.revealed.push({ id: ++g.s.nextReveal, cards: chosen.map((o) => o.id), by: searcher, to: 'all', reason: ctx.sourceName });
@@ -151,7 +169,7 @@ registerEffect('ChangeZone', {
         }
         if (moved.length) g.log(`${g.pn(searcher)} puts ${moved.map((o) => ((dest === 'hand' || dest === 'library') && (fromLibrary || origins.includes('hand')) ? 'a card' : g.r(o))).join(', ')} into the ${dest}.`);
       }
-      if (fromLibrary && p.Shuffle !== 'False') {
+      if (fromLibrary && p.Shuffle !== 'False' && p.NoShuffle !== 'True') {
         shuffleLibrary(g, owner);
       }
     }
@@ -187,7 +205,7 @@ function followMoved(ctx: Ctx, o: GameObject): GameObject | undefined {
 }
 
 registerEffect('ChangeZoneAll', {
-  handledParams: ['ChangeType', 'Origin', 'Destination', 'Defined', 'DefinedPlayer', 'Tapped', 'RememberChanged', 'LibraryPosition', 'GainControl', 'Shuffle', 'ChangeTypeDesc', 'Chooser', 'UnlessCost', 'Imprint', 'Optional', 'FaceDown'],
+  handledParams: ['ChangeType', 'Origin', 'Destination', 'Defined', 'DefinedPlayer', 'Tapped', 'RememberChanged', 'LibraryPosition', 'GainControl', 'Shuffle', 'ChangeTypeDesc', 'Chooser', 'UnlessCost', 'Imprint', 'Optional', 'FaceDown', 'RandomOrder'],
   aiKind: 'wrath',
   *resolve(ctx, ab) {
     const g = ctx.g;
@@ -204,8 +222,10 @@ registerEffect('ChangeZoneAll', {
       const list = z === 'battlefield' ? g.inZone('battlefield') : g.inZone(z);
       for (const o of list) if (matchesFilter(fc, p.ChangeType ?? 'Card', o)) cands.push(o);
     }
+    // "put them on the bottom of their owners' libraries in a random order"
+    if (p.RandomOrder === 'True') for (let i = cands.length - 1; i > 0; i--) { const j = g.int(i + 1); [cands[i], cands[j]] = [cands[j], cands[i]]; }
     const moved = yield* moveAll(ctx, ab, cands, dest, ctx.controller);
-    if (origins.includes('library') || dest === 'library') for (const pl of g.alivePlayers()) if (p.Shuffle !== 'False') shuffleLibrary(g, pl.id);
+    if (origins.includes('library') || (dest === 'library' && (p.LibraryPosition === undefined || p.Shuffle === 'True'))) for (const pl of g.alivePlayers()) if (p.Shuffle !== 'False') shuffleLibrary(g, pl.id);
     if (moved.length) g.log(`${ctx.sourceName} moves ${moved.length} card${moved.length > 1 ? 's' : ''} to the ${dest}.`);
   },
 });

@@ -116,6 +116,20 @@ registerFilterProp('evoked', (_fc, c) => typeof c !== 'string' && c.cast?.alt ==
 // using them are not reported as partly manual.
 registerKeyword('Disturb', { passive: true });
 registerKeyword('More Than Meets the Eye', { passive: true });
+registerKeyword('Overload', { passive: true });
+// Living weapon (702.92): "When this Equipment enters, create a 0/0 black Phyrexian Germ creature token, then attach this to it."
+registerKeyword('Living Weapon', {
+  triggers() {
+    return [{
+      trigger: t('Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Card.Self | TriggerZones$ Battlefield | Execute$ KWLivingWeaponToken | TriggerDescription$ Living weapon (When this Equipment enters, create a 0/0 black Phyrexian Germ creature token, then attach this to it.)'),
+      svars: {
+        KWLivingWeaponToken: 'DB$ Token | TokenScript$ b_0_0_phyrexian_germ | RememberTokens$ True | SubAbility$ KWLivingWeaponAttach',
+        KWLivingWeaponAttach: 'DB$ Attach | Defined$ Remembered | SubAbility$ KWLivingWeaponCleanup',
+        KWLivingWeaponCleanup: 'DB$ Cleanup | ClearRemembered$ True',
+      },
+    }];
+  },
+}); // cast.ts castOptionsFor / overloadAbility
 
 // Living metal (702.161): "As long as it's your turn, this Vehicle is also a creature."
 registerKeyword('Living metal', {

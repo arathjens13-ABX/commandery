@@ -9,6 +9,7 @@ import { subjects, playersOf, num } from './util.js';
 import { parseInlineScript } from '../characteristics.js';
 import { EngineUnsupported, offerUnlessCost } from '../resolve.js';
 import { moveObject } from '../ops.js';
+import { eliminate } from '../sba.js';
 import { emit } from '../events.js';
 import { resolveDefined } from '../defined.js';
 import { becomeMonarch } from '../ops.js';
@@ -261,5 +262,26 @@ registerEffect('RingTemptsYou', {
       g.log(`The Ring tempts ${g.pn(who)} (level ${lvl})${bearer ? `: ${g.r(bearer)} is their Ring-bearer` : ''}.`);
       emit(g, { type: 'RingTemptsYou', card: bearer?.id, player: who });
     }
+  },
+});
+
+// "You win the game" (Triskaidekaphile, Simic Ascendancy, Thassa's Oracle) / "you lose the game" (104.2a, 104.3a)
+registerEffect('WinsGame', {
+  handledParams: ['Defined'],
+  *resolve(ctx, ab) {
+    const g = ctx.g;
+    const winners = playersOf(ctx, ab, 'You').filter((p) => g.player(p).status === 'playing');
+    if (!winners.length) return;
+    const losers = g.alivePlayers().map((p) => p.id).filter((p) => !winners.includes(p));
+    g.log(`${winners.map((p) => g.pn(p)).join(', ')} wins the game (${ctx.sourceName}).`, { kind: 'game' });
+    if (losers.length) eliminate(g, losers, 'lost', `${g.pn(winners[0])} won with ${ctx.sourceName}`);
+  },
+});
+registerEffect('LosesGame', {
+  handledParams: ['Defined'],
+  *resolve(ctx, ab) {
+    const g = ctx.g;
+    const losers = playersOf(ctx, ab, 'You').filter((p) => g.player(p).status === 'playing');
+    if (losers.length) eliminate(g, losers, 'lost', ctx.sourceName);
   },
 });

@@ -1,7 +1,7 @@
 // Game state model (PLAN §4.1). Everything here is plain JSON-able data so the whole state can be
 // structuredClone()d (casting rollback, cheap snapshots) and never contains functions or Maps.
 import type {
-  PlayerId, ObjectId, ZoneName, Step, ManaPool, TargetRef, CommanderKey, Color, StopSettings, LogEntry, RevealWindow,
+  PlayerId, ObjectId, ZoneName, Step, ManaPool, TargetRef, CommanderKey, Color, StopSettings, LogEntry, RevealWindow, ManaSymbol,
   GameResult, FormatId, CardFace, ScriptAbility,
 } from '@commandery/shared';
 import type { RngState } from './rng.js';
@@ -102,6 +102,8 @@ export interface PlayerState {
   mulliganDone: boolean;
   triedDrawEmpty: boolean;
   maxHandSize: number;
+  /** Mana in the pool with a "when that mana is spent" rider (Path of Ancestry, Pyromancer's Goggles): cast.ts fireSpentHooks */
+  spentHooks?: { source: ObjectId; controller: PlayerId; svar: string; svars: Record<string, string>; syms: ManaSymbol[] }[];
   // per-turn counters
   spellsCast: number;
   cardsDrawn: number;
@@ -278,6 +280,8 @@ export interface StackItem {
   alt?: string;
   kicked: number;
   castFrom?: ZoneName;
+  /** cast by the active player in a main phase (Count$IfCastInOwnMainPhase: Return to Dust) */
+  castInOwnMain?: boolean;
   isCopy: boolean;
   /** "If that spell would be put into your graveyard, exile it instead" (cast via a Play effect with ReplaceGraveyard$ Exile) */
   exileAfter?: boolean;

@@ -1,3 +1,4 @@
+import { effectiveMaxHandSize } from './statics/continuous.js';
 import { radiation } from './radiation.js';
 import { setDayNight } from './daynight.js';
 import { venture } from './dungeon.js';
@@ -154,6 +155,7 @@ function emptyPools(g: G): void {
   for (const p of g.s.players) {
     const m = p.mana;
     m.W = m.U = m.B = m.R = m.G = m.C = 0;
+    p.spentHooks = undefined;
   }
   g.touch();
 }
@@ -338,7 +340,7 @@ function* cleanupStep(g: G): Gen<void> {
     const p = g.player(pid);
     if (p.status === 'playing') {
       const hand = s.lists[pid].hand;
-      const excess = hand.length - (queryStatic(g, 'NoMaxHandSize', pid) ? 999 : p.maxHandSize);
+      const excess = hand.length - (queryStatic(g, 'NoMaxHandSize', pid) ? 999 : effectiveMaxHandSize(g, pid, p.maxHandSize));
       if (excess > 0) {
         const resp = yield { kind: 'chooseCards', purpose: 'other', player: pid, prompt: `Discard ${excess} card${excess > 1 ? 's' : ''} down to your maximum hand size`, from: [...hand], min: excess, max: excess, cancellable: false };
         const chosen = resp.kind === 'cards' ? resp.cards : hand.slice(0, excess);

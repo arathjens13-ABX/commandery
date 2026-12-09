@@ -90,6 +90,8 @@ export function emit(g: G, ev: GameEvent): void {
     for (const d of [...s.delayed]) {
       const handler = getTrigger(d.mode);
       if (!handler) continue;
+      // NextTurn$ True: "at the beginning of the next turn's upkeep" never fires in the turn it was created
+      if (d.params.NextTurn === 'True' && s.turn <= d.turn) continue;
       const srcObj = d.source ? s.objects[d.source] ?? d.lki?.obj : undefined;
       const fake = srcObj ?? firstObj(g);
       if (!fake) continue;

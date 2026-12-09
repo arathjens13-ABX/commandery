@@ -7,7 +7,10 @@ import type { GameObject, CombatAttacker } from './state.js';
 import type { Gen } from './util.js';
 import { chars, hasKeyword, keywordArgs, type Chars } from './characteristics.js';
 import { isSummoningSick } from './costs.js';
-import { queryStatic, staticAmount } from './statics.js';
+import { queryStatic, staticAmount, activeStatics } from './statics.js';
+import { getStatic } from './registry.js';
+import { ctxForSource, evalNum } from './values.js';
+import { offerUnlessCost } from './resolve.js';
 import { tapObject, dealDamage, hasProtectionFrom } from './ops.js';
 import { emit } from './events.js';
 import { matchesFilter, filterCtxFor } from './filters.js';
@@ -20,6 +23,7 @@ export function canAttackAtAll(g: G, o: GameObject): boolean {
   if (hasKeyword(c, 'Defender')) return false;
   if (isSummoningSick(g, o)) return false;
   if (queryStatic(g, 'CantAttack', o)) return false;
+  if (c.keywords.some((k) => /^CARDNAME can't attack( or block)?\.?$/.test(k))) return false;
   return true;
 }
 
@@ -27,6 +31,17 @@ export function canAttackAtAll(g: G, o: GameObject): boolean {
 export function goaders(g: G, o: GameObject): PlayerId[] {
   const out: PlayerId[] = [];
   for (const e of g.s.effects) if (e.mods.goadedBy && e.objs?.includes(o.id) && !out.includes(e.mods.goadedBy)) out.push(e.mods.goadedBy);
+  // "Enchanted creature ... is goaded" (Impetus cycle, Bloodthirsty Blade): a Continuous static with Goad$ True
+  if (o.zone === 'battlefield') for (const sc of activeStatics(g, 'Continuous')) {
+    const p = sc.st.params;
+    if (p.Goad !== 'True' || out.includes(sc.controller)) continue;
+    const d = p.AffectedDefined;
+    let ok: boolean;
+    if (d === 'Enchanted' || d === 'Equipped') ok = sc.source.attachedTo === o.id && (!p.Affected || matchesFilter(filterCtxFor(g, sc.controller, sc.source, sc.svars), p.Affected, o));
+    else if (d) ok = false;
+    else ok = matchesFilter(filterCtxFor(g, sc.controller, sc.source, sc.svars), p.Affected ?? 'Card.Self', o);
+    if (ok) out.push(sc.controller);
+  }
   return out;
 }
 
@@ -72,6 +87,7 @@ export function* declareAttackers(g: G): Gen<void> {
     const defender = a.target.kind === 'player' ? a.target.id : g.obj(a.target.id)?.controller ?? '';
     declared.push({ id: o.id, target: a.target, defender, blockedBy: [], blocked: false });
   }
+  yield* payAttackTaxes(g, ap, declared);
   s.combat.attackers = declared;
   { const t = (s.turnInfo.tally ??= {}); for (const a of declared) t[`attacked:${ap}>${a.defender}`] = 1; }
   s.combat.attackersDeclared = true;
@@ -104,6 +120,47 @@ export function* declareAttackers(g: G): Gen<void> {
   }
 }
 
+/** CantAttackUnless (Propaganda, Ghostly Prison, Sphere of Safety): generic mana taxes are summed into one payment; any
+ *  other cost is offered per attacker. An attacker whose tax isn't paid is removed from the declaration (508.1d-h). */
+function* payAttackTaxes(g: G, ap: PlayerId, declared: CombatAttacker[]): Gen<void> {
+  const statics = activeStatics(g, 'CantAttackUnless');
+  if (!statics.length) return;
+  const h = getStatic('CantAttackUnless');
+  let generic = 0; const genericIds = new Set<ObjectId>(); const other: { id: ObjectId; cost: string; sc: typeof statics[number] }[] = [];
+  for (const a of declared) {
+    const o = g.obj(a.id); if (!o) continue;
+    for (const sc of statics) {
+      if (!h?.applies?.(sc, o, { defender: a.defender })) continue;
+      const cost = (sc.st.params.Cost ?? '0').trim();
+      const ctx = ctxForSource(g, sc.source, sc.svars);
+      let n: number | undefined;
+      if (/^\d+$/.test(cost)) n = parseInt(cost, 10);
+      else if (/^[A-Za-z]\w*$/.test(cost) && sc.svars[cost] !== undefined) { try { n = evalNum(ctx, sc.svars[cost]); } catch { n = undefined; } }
+      if (n !== undefined) { if (n > 0) { generic += n; genericIds.add(a.id); } }
+      else other.push({ id: a.id, cost, sc });
+    }
+  }
+  const drop = new Set<ObjectId>();
+  if (generic > 0) {
+    const src = statics[0].source;
+    const ctx = ctxForSource(g, src, statics[0].svars);
+    ctx.sourceName = genericIds.size === 1 ? `Attacking with ${g.r([...genericIds][0])}` : `Attacking with ${genericIds.size} creatures`;
+    const paid = yield* offerUnlessCost(ctx, ap, String(generic), true);
+    if (!paid) for (const id of genericIds) drop.add(id);
+  }
+  for (const x of other) {
+    if (drop.has(x.id)) continue;
+    const ctx = ctxForSource(g, x.sc.source, x.sc.svars);
+    ctx.sourceName = `Attacking with ${g.r(x.id)}`;
+    let paid = false;
+    try { paid = yield* offerUnlessCost(ctx, ap, x.cost, true); } catch { paid = false; }
+    if (!paid) drop.add(x.id);
+  }
+  if (!drop.size) return;
+  g.log(`${g.pn(ap)} doesn't pay to attack with ${[...drop].map((id) => g.r(id)).join(', ')}.`, { kind: 'game', player: ap });
+  for (let i = declared.length - 1; i >= 0; i--) if (drop.has(declared[i].id)) declared.splice(i, 1);
+}
+
 // ------------------------------------------------------------------------------------------------ block
 /** Can `blocker` legally block `attacker`? (509.1b, 702.9, 702.28 ...) */
 export function canBlock(g: G, blocker: GameObject, attacker: GameObject): boolean {
@@ -112,6 +169,7 @@ export function canBlock(g: G, blocker: GameObject, attacker: GameObject): boole
   const ac = chars(g, attacker);
   if (!bc.types.includes('creature')) return false;
   if (queryStatic(g, 'CantBlock', blocker)) return false;
+  if (bc.keywords.some((k) => /^CARDNAME can't (attack or )?block\.?$/.test(k))) return false;
   if (hasKeyword(ac, 'Flying') && !hasKeyword(bc, 'Flying') && !hasKeyword(bc, 'Reach')) return false;
   if (hasKeyword(ac, 'Shadow') !== hasKeyword(bc, 'Shadow')) return false;
   if (hasKeyword(ac, 'Horsemanship') && !hasKeyword(bc, 'Horsemanship')) return false;

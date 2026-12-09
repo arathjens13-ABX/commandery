@@ -12,7 +12,7 @@ import { resolveDefined } from '../defined.js';
 import { matchesFilter, filterCtxFor } from '../filters.js';
 
 /** Params of an `Effect`'s embedded static (`StaticAbilities$ Foo` -> `SVar:Foo:Mode$ Continuous | ...`) that the handler understands. Shared with cardSupport. */
-export const EFFECT_STATIC_PARAMS = ['Mode', 'Affected', 'AffectedDefined', 'AddPower', 'AddToughness', 'SetPower', 'SetToughness', 'AddKeyword', 'RemoveKeyword', 'RemoveAllAbilities', 'Description', 'EffectZone', 'AdjustLandPlays', 'AffectedZone'];
+export const EFFECT_STATIC_PARAMS = ['Mode', 'Affected', 'AffectedDefined', 'AddPower', 'AddToughness', 'SetPower', 'SetToughness', 'AddKeyword', 'RemoveKeyword', 'RemoveAllAbilities', 'Description', 'EffectZone', 'AdjustLandPlays', 'AffectedZone', 'AddHiddenKeyword'];
 
 registerEffect('Effect', {
   handledParams: ['StaticAbilities', 'Triggers', 'Duration', 'Name', 'RememberObjects', 'ImprintCards', 'EffectOwner', 'AILogic', 'Image', 'ValidTgts', 'Defined', 'SVars', 'Abilities', 'ReplacementEffects', 'Boon', 'ExileOnMoved'],
@@ -74,6 +74,12 @@ registerEffect('Effect', {
         if (sp.AddKeyword) mods.addKeywords = sp.AddKeyword.split(/\s*&\s*/).map((x) => x.trim());
         if (sp.RemoveKeyword) mods.removeKeywords = sp.RemoveKeyword.split(/\s*&\s*/).map((x) => x.trim());
         if (sp.RemoveAllAbilities === 'True') mods.removeAllAbilities = true;
+        // only the hidden keywords combat.ts enforces ("CARDNAME can't block.", "CARDNAME can't attack or block.")
+        if (sp.AddHiddenKeyword) {
+          const hk = sp.AddHiddenKeyword.split(/\s*&\s*/).map((x) => x.trim());
+          if (!hk.every((k) => /^CARDNAME can't (attack or block|block|attack)\.?$/.test(k))) throw new EngineUnsupported(`Effect hidden keyword ${sp.AddHiddenKeyword}`);
+          mods.addKeywords = [...(mods.addKeywords ?? []), ...hk];
+        }
         for (const k of Object.keys(sp)) if (!EFFECT_STATIC_PARAMS.includes(k)) throw new EngineUnsupported(`Effect static param ${k}`);
         let objs: string[] | undefined;
         let filter: string | undefined;
@@ -157,7 +163,7 @@ function grantPlay(ctx: Ctx, p: Record<string, string>, sp: Record<string, strin
 }
 
 registerEffect('DelayedTrigger', {
-  handledParams: ['Mode', 'Phase', 'Execute', 'RememberObjects', 'ThisTurn', 'TriggerDescription', 'DelayedTriggerDefinedPlayer', 'CopyTriggeringObjects', 'ValidPlayer', 'ValidCard', 'Origin', 'Destination', 'TriggerZones', 'Static', 'ValidSpell'],
+  handledParams: ['Mode', 'Phase', 'Execute', 'RememberObjects', 'ThisTurn', 'TriggerDescription', 'DelayedTriggerDefinedPlayer', 'CopyTriggeringObjects', 'ValidPlayer', 'ValidCard', 'Origin', 'Destination', 'TriggerZones', 'Static', 'ValidSpell', 'NextTurn'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;

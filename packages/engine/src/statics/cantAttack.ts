@@ -40,3 +40,15 @@ registerStatic('MustAttack', {
     return matchSubject(sc, key, subject);
   },
 });
+
+// "Creatures can't attack you unless their controller pays {2} for each ..." (Propaganda, Ghostly Prison): combat.ts payAttackTaxes
+registerStatic('CantAttackUnless', {
+  handledParams: ['ValidCard', 'Target', 'Cost', 'EffectZone', 'Description', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone'],
+  applies(sc, subject, extra) {
+    if (!subject || typeof subject === 'string') return false;
+    if (!matchSubject(sc, 'ValidCard', subject)) return false;
+    const tgt = sc.st.params.Target;
+    if (tgt && extra?.defender) return tgt.split(',').some((t) => matchesFilter(staticFc(sc), t, extra.defender as string));
+    return !tgt;
+  },
+});

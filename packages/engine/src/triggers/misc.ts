@@ -87,6 +87,7 @@ registerTrigger('FlippedCoin', {
 });
 registerTrigger('MadnessExiled', { handledParams: ['ValidCard'], events: ['MadnessExiled'], matches(tc, ev) { return validCard(tc, ev); } });
 registerTrigger('Transformed', { handledParams: ['ValidCard'], events: ['Transformed'], matches(tc, ev) { return validCard(tc, ev); } });
+registerTrigger('BecomeMonstrous', { handledParams: ['ValidCard'], events: ['BecomeMonstrous'], matches(tc, ev) { return validCard(tc, ev); } });
 registerTrigger('TurnFaceUp', { handledParams: ['ValidCard'], events: ['TurnFaceUp'], matches(tc, ev) { return validCard(tc, ev); } });
 registerTrigger('BecomesTarget', {
   handledParams: ['ValidTarget', 'ValidSource', 'SourceType', 'Ward'],

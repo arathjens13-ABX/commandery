@@ -385,6 +385,7 @@ export function registerCoreValues(): void {
   rv('Count$ChosenNumber', (ctx) => ctx.source?.chosen.number ?? 0);
   rv('Count$RememberedSize', (ctx) => ctx.remembered.length);
   rv('Count$TriggerRememberAmount', (ctx) => Number(ctx.svars.__TriggerRememberAmount) || 0);
+  registerBoolValue('Count$IfCastInOwnMainPhase', (ctx) => !!ctx.item?.castInOwnMain);
   rv('Count$RememberedNumber', (ctx) => Number(ctx.scratch.rememberedNumber) || 0);
   rv('Count$MaxOppDamageThisTurn', (ctx) => Math.max(0, ...ctx.g.opponents(ctx.controller).map((p) => ctx.g.s.turnInfo.damageDealtToPlayers[p] ?? 0)));
   rv('Count$DamageAmount', (ctx) => ctx.event?.amount ?? 0);
