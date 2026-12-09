@@ -15,10 +15,12 @@ import { matchesFilter, filterCtxFor } from '../filters.js';
 export const EFFECT_STATIC_PARAMS = ['Mode', 'Affected', 'AffectedDefined', 'AddPower', 'AddToughness', 'SetPower', 'SetToughness', 'AddKeyword', 'RemoveKeyword', 'RemoveAllAbilities', 'Description', 'EffectZone', 'AdjustLandPlays', 'AffectedZone', 'AddHiddenKeyword'];
 
 registerEffect('Effect', {
-  handledParams: ['StaticAbilities', 'Triggers', 'Duration', 'Name', 'RememberObjects', 'ImprintCards', 'EffectOwner', 'AILogic', 'Image', 'ValidTgts', 'Defined', 'SVars', 'Abilities', 'ReplacementEffects', 'Boon', 'ExileOnMoved'],
+  handledParams: ['StaticAbilities', 'Triggers', 'Duration', 'Name', 'RememberObjects', 'ImprintCards', 'EffectOwner', 'AILogic', 'Image', 'ValidTgts', 'Defined', 'SVars', 'Abilities', 'ReplacementEffects', 'Boon', 'ExileOnMoved', 'SetChosenNumber'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;
+    // the effect's "chosen number" (Droning Bureaucrats: "each creature with mana value X") lives on its source here
+    if (p.SetChosenNumber !== undefined && ctx.source) ctx.source.chosen.number = evalNum(ctx, p.SetChosenNumber);
     if (p.Abilities) throw new EngineUnsupported('Effect with abilities');
     const dur = durationFromForge(p.Duration);
     if (p.ReplacementEffects) {

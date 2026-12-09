@@ -7,6 +7,7 @@ import { resolveDefined } from '../defined.js';
 import { evalNum } from '../values.js';
 import { chainOf } from '../abilities.js';
 import { EngineUnsupported } from '../resolve.js';
+import { filterCtxOf, matchesFilter } from '../filters.js';
 
 /** Objects and players an effect applies to: targets when the ability targets, else `Defined$` (default given). */
 export function subjects(ctx: Ctx, ab: ScriptAbility, defaultDef?: string): { objects: GameObject[]; players: PlayerId[] } {
@@ -74,4 +75,18 @@ export function remember(ctx: Ctx, ids: string[]): void {
 /** Abilities run from inside another effect (Branch, Repeat, GenericChoice...) cannot ask for targets mid-resolution: send them to manual. */
 export function ensureUntargeted(ctx: Ctx, ab: ScriptAbility): void {
   for (const e of chainOf(ctx.svars, ab)) if (e.ab.params.ValidTgts !== undefined) throw new EngineUnsupported(`${e.ab.api} needs targets chosen during resolution`);
+}
+
+/** ReplaceDyingDefined$ X: "if it would die this turn, exile it instead" (ops.moveObject reads special.exileIfDiesTurn).
+ *  "ThisTargetedCard.Creature" means the targets that are creatures. */
+export function markExileIfDies(ctx: Ctx, spec: string | undefined): void {
+  if (!spec) return;
+  const g = ctx.g;
+  let objs: GameObject[];
+  const m = /^ThisTargetedCard(?:\.(.+))?$/.exec(spec);
+  if (m) {
+    const fc = filterCtxOf(ctx);
+    objs = ctx.targets.filter((t) => t.kind === 'object').map((t) => g.obj(t.id)).filter((o): o is GameObject => !!o && (!m[1] || matchesFilter(fc, m[1], o)));
+  } else objs = resolveDefined(ctx, spec).objects;
+  for (const o of objs) { const cur = g.obj(o.id); if (cur && cur.zone === 'battlefield') (cur.special ??= {}).exileIfDiesTurn = g.s.turn; }
 }

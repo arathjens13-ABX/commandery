@@ -95,6 +95,8 @@ export function* moveObject(g: G, id: ObjectId, to: ZoneName, opts: MoveOpts = {
   let dest: ZoneName = to;
   // 702.84a: an unearthed permanent that would leave the battlefield is exiled instead
   if (old.unearthed && from === 'battlefield' && dest !== 'exile') dest = 'exile';
+  // "If that creature would die this turn, exile it instead" (Disintegrate, Anger of the Gods): effects/util markExileIfDies
+  if (from === 'battlefield' && dest === 'graveyard' && old.special?.exileIfDiesTurn === g.s.turn) dest = 'exile';
   // Disturb (702.146b): a permanent or spell cast with disturb is exiled instead of going to a graveyard
   if (old.cast?.alt === 'disturb' && (from === 'battlefield' || from === 'stack') && dest === 'graveyard') dest = 'exile';
   // Madness (702.35a): a discarded card with madness is exiled instead (the cast offer is a trigger, see keywords/synth.ts)
@@ -503,7 +505,7 @@ export type { ScriptAbility };
 export function* destroyObject(g: G, o: GameObject, opts: { noRegen?: boolean } = {}): Gen<GameObject | null> {
   const c = chars(g, o);
   if (hasKeyword(c, 'Indestructible')) return null;
-  if (!opts.noRegen && (o.flags['regenShield'] as number | undefined)) {
+  if (!opts.noRegen && !queryStatic(g, 'CantRegenerate', o) && (o.flags['regenShield'] as number | undefined)) {
     o.flags['regenShield'] = (o.flags['regenShield'] as number) - 1;
     o.tapped = true;
     o.damage = 0;

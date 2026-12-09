@@ -112,7 +112,7 @@ function faceSupport(f: CardFace, out: Set<string>, stats: { ok: number; bad: nu
     if (!getKeyword(n)) { out.add(`keyword:${n}`); stats.bad++; continue; }
     // keyword variants the handler skips: X time counters, costs the cost parser can't pay
     const arg = k.slice(n.length + 1);
-    if (n === 'Suspend' && !/^\d+:/.test(arg)) { out.add('keyword:Suspend X'); stats.bad++; continue; }
+    if (n === 'Suspend' && !/^(\d+|X):/.test(arg)) { out.add('keyword:Suspend X'); stats.bad++; continue; }
     if (['Buyback', 'Foretell', 'Disturb', 'Madness'].includes(n) && parseCosts(arg.split(':')[0]).unsupported.length) { out.add(`keyword:${n} cost`); stats.bad++; continue; }
     stats.ok++;
   }

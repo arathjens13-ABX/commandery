@@ -88,6 +88,22 @@ registerKeyword('etbCounter', {
   },
 });
 
+// Ravenous (702.156): "This creature enters with X +1/+1 counters on it. If X is 5 or more, draw a card when it enters."
+registerKeyword('Ravenous', {
+  replacements() {
+    return [{
+      repl: { kind: 'R', api: 'Moved', params: { ValidCard: 'Card.Self', Destination: 'Battlefield', ReplaceWith: 'KWRavenousCounters', Description: 'Ravenous' }, raw: '' },
+      svars: { KWRavenousCounters: 'DB$ PutCounter | ETB$ True | Defined$ Self | CounterType$ P1P1 | CounterNum$ KWRavenousX', KWRavenousX: 'Count$xPaid' },
+    }];
+  },
+  triggers() {
+    return [{
+      trigger: t('Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Card.Self | TriggerZones$ Battlefield | CheckSVar$ KWRavenousX | SVarCompare$ GE5 | Execute$ KWRavenousDraw | TriggerDescription$ Ravenous (If X is 5 or more, draw a card when it enters.)'),
+      svars: { KWRavenousDraw: 'DB$ Draw | Defined$ You | NumCards$ 1', KWRavenousX: 'Count$xPaid' },
+    }];
+  },
+});
+
 // Job select (Final Fantasy equipment): "When this Equipment enters, create a 1/1 colorless Hero creature token, then attach this to it."
 registerKeyword('Job select', {
   triggers() {
@@ -177,16 +193,25 @@ registerKeyword('Foretell', {
 registerKeyword('Suspend', {
   abilities(_g, o, arg, ch) {
     const [n, cost] = arg.split(':');
-    if (!/^\d+$/.test(n ?? '') || !cost) return [];
+    if (!/^(\d+|X)$/.test(n ?? '') || !cost) return [];
     const fast = ch.types.includes('instant') || ch.keywords.some((k) => k === 'Flash');
     void o;
     return [ab(`AB$ ChangeZone | Cost$ ${cost} | ActivationZone$ Hand |${fast ? '' : ' SorcerySpeed$ True |'} Origin$ Hand | Destination$ Exile | Defined$ Self | Suspend$ ${n} | SpellDescription$ Suspend ${n} (exile it with ${n} time counters; at your upkeep remove one, and cast it for free when the last is removed)`)];
   },
   triggers(_g, _o, arg) {
-    if (!/^\d+$/.test(arg.split(':')[0] ?? '')) return [];
+    if (!/^(\d+|X)$/.test(arg.split(':')[0] ?? '')) return [];
     return [{
       trigger: t('Mode$ Phase | Phase$ Upkeep | ValidPlayer$ You | TriggerZones$ Exile | Execute$ KWSuspendTick | TriggerDescription$ Suspend: remove a time counter'),
       svars: { KWSuspendTick: 'DB$ SuspendTick' },
+    }];
+  },
+});
+// Miracle {cost} (702.94): when you draw it as the first card you drew this turn, you may reveal it and cast it for its miracle cost
+registerKeyword('Miracle', {
+  triggers(_g, _o, arg) {
+    return [{
+      trigger: t('Mode$ Drawn | ValidCard$ Card.Self | Number$ 1 | TriggerZones$ Hand | Execute$ KWMiracleCast | TriggerDescription$ Miracle: you may cast it for its miracle cost'),
+      svars: { KWMiracleCast: `DB$ MiracleCast | OptionalDecider$ You | MiracleCost$ ${arg.split(':')[0]}` },
     }];
   },
 });

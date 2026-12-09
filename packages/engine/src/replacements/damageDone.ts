@@ -2,6 +2,24 @@ import { registerReplacement, registerValue } from '../registry.js';
 import { svarAbility } from '../abilities.js';
 import { filterCtxFor, matchesFilter, withRemembered } from '../filters.js';
 import { evalNum, ctxForSource } from '../values.js';
+import { runChain } from '../resolve.js';
+import { queryStatic } from '../statics.js';
+import { registerEffect } from '../registry.js';
+
+/** `DB$ ReplaceDamage | Amount$ N` inside a damage prevention replacement (Rock Hydra): prevent only N of the damage. */
+registerEffect('ReplaceDamage', {
+  handledParams: ['Amount'],
+  *resolve(ctx, ab) {
+    const n = Math.max(0, evalNum(ctx, ab.params.Amount ?? '0'));
+    ctx.scratch.preventedDamage = Math.min(n, ctx.event?.amount ?? n);
+  },
+});
+/** A damage prevention replacement that does something else instead (Protean Hydra: remove that many counters). */
+function preventionChain(svars: Record<string, string>, p: Record<string, string>) {
+  if (p.PreventionEffect !== 'True' || !p.ReplaceWith) return undefined;
+  const sub = svarAbility(svars, p.ReplaceWith);
+  return sub && sub.api !== 'ReplaceEffect' ? sub : undefined;
+}
 
 registerValue('ReplaceCount$DamageAmount', (ctx) => ctx.event?.amount ?? 0);
 
@@ -12,11 +30,16 @@ export function damageAmountReplacer(svars: Record<string, string>, name: string
 }
 
 registerReplacement('DamageDone', {
-  handledParams: ['ValidSource', 'ValidTarget', 'IsCombat', 'Prevent', 'ReplaceWith', 'ActiveZones', 'Description', 'PreventionEffect', 'ValidCard', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone'],
+  handledParams: ['ValidSource', 'ValidTarget', 'IsCombat', 'Prevent', 'ReplaceWith', 'ActiveZones', 'Description', 'PreventionEffect', 'AlwaysReplace', 'ValidCard', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone'],
   applies(rc, ev) {
     const p = rc.repl.params;
-    if (p.Prevent !== 'True' && !damageAmountReplacer(rc.svars, p.ReplaceWith)) return false;
+    if (p.Prevent !== 'True' && !damageAmountReplacer(rc.svars, p.ReplaceWith) && !preventionChain(rc.svars, p)) return false;
     if ((ev.amount ?? 0) <= 0) return false;
+    // "the damage can't be prevented" (Banefire with X >= 5, Skullcrack)
+    if (p.Prevent === 'True' || p.PreventionEffect === 'True') {
+      const s = ev.source ? rc.g.obj(ev.source) ?? rc.g.s.lki[ev.source]?.obj : undefined;
+      if (s && queryStatic(rc.g, 'CantPreventDamage', s)) return false;
+    }
     const fc = withRemembered(filterCtxFor(rc.g, rc.controller, rc.source, rc.svars), rc.remembered);
     if (p.IsCombat === 'True' && !ev.isCombat) return false;
     if (p.IsCombat === 'False' && ev.isCombat) return false;
@@ -34,6 +57,18 @@ registerReplacement('DamageDone', {
   },
   *apply(rc, ev) {
     if (rc.repl.params.Prevent === 'True') return { ev, prevented: true };
+    const chain = preventionChain(rc.svars, rc.repl.params);
+    if (chain) {
+      const ctx = ctxForSource(rc.g, rc.source, rc.svars);
+      ctx.event = ev;
+      const t = ev.target?.kind === 'object' ? rc.g.obj(ev.target.id) : undefined;
+      if (t) ctx.scratch.replacedCard = t;
+      yield* runChain(ctx, chain, rc.repl.params.ReplaceWith);
+      const prevent = typeof ctx.scratch.preventedDamage === 'number' ? (ctx.scratch.preventedDamage as number) : (ev.amount ?? 0);
+      const left = Math.max(0, (ev.amount ?? 0) - prevent);
+      if (prevent > 0) rc.g.log(`${rc.g.nameOf(rc.source)}: ${prevent} damage is prevented.`);
+      return left <= 0 ? { ev: { ...ev, amount: 0 }, prevented: true } : { ev: { ...ev, amount: left } };
+    }
     const sub = damageAmountReplacer(rc.svars, rc.repl.params.ReplaceWith)!;
     const ctx = ctxForSource(rc.g, rc.source, rc.svars);
     ctx.event = ev;

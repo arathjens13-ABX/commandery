@@ -117,6 +117,7 @@ registerFilterProp('evoked', (_fc, c) => typeof c !== 'string' && c.cast?.alt ==
 registerKeyword('Disturb', { passive: true });
 registerKeyword('More Than Meets the Eye', { passive: true });
 registerKeyword('Overload', { passive: true });
+registerKeyword('Harmonize', { passive: true }); // cast.ts castOptionsFor / castSpell
 // Living weapon (702.92): "When this Equipment enters, create a 0/0 black Phyrexian Germ creature token, then attach this to it."
 registerKeyword('Living Weapon', {
   triggers() {

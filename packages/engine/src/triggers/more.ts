@@ -76,6 +76,21 @@ registerTrigger('CounterAddedOnce', {
   },
 });
 
+// "Whenever a time counter is removed from CARDNAME while it's exiled" (Aeon Chronicler, suspend payoffs)
+registerTrigger('CounterRemoved', {
+  handledParams: ['ValidCard', 'CounterType', 'NewCounterAmount'],
+  events: ['CounterRemoved'],
+  matches(tc, ev) {
+    const p = tc.trig.params;
+    if (p.CounterType && (ev.extra?.counter as string | undefined) !== p.CounterType) return false;
+    if (p.NewCounterAmount !== undefined) {
+      const o = ev.card ? tc.g.s.objects[ev.card] : undefined;
+      if (!o || (o.counters[p.CounterType ?? ''] ?? 0) !== parseInt(p.NewCounterAmount, 10)) return false;
+    }
+    return validCard(tc, ev);
+  },
+});
+
 registerTrigger('AttackersDeclaredOneTarget', {
   handledParams: ['AttackedTarget', 'ValidAttackers', 'AttackingPlayer'],
   events: ['AttackersDeclared'],

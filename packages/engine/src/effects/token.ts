@@ -1,3 +1,4 @@
+import { evalNum } from '../values.js';
 import { enterAttacking } from '../combat.js';
 import type { TargetRef } from '@commandery/shared';
 import { registerEffect } from '../registry.js';
@@ -27,7 +28,14 @@ registerEffect('Token', {
         for (const sc of scripts) {
           const td = g.db.tokens.get(sc);
           if (!td) throw new EngineUnsupported(`unknown token ${sc}`);
-          const tok = yield* createToken(g, td.face, td.id, owner, { tapped: p.TokenTapped === 'True' });
+          // "create X X/X Hydra tokens": TokenPower$ / TokenToughness$ set the token's printed P/T
+          let face = td.face;
+          if (p.TokenPower !== undefined || p.TokenToughness !== undefined) {
+            face = { ...face };
+            if (p.TokenPower !== undefined) face.power = String(evalNum(ctx, p.TokenPower));
+            if (p.TokenToughness !== undefined) face.toughness = String(evalNum(ctx, p.TokenToughness));
+          }
+          const tok = yield* createToken(g, face, td.id, owner, { tapped: p.TokenTapped === 'True' });
           if (!tok) continue;
           if (p.RememberTokens === 'True') ctx.remembered.push(tok.id);
           if (p.TokenAttacking && g.s.combat) {
