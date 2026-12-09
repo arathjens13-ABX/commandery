@@ -83,6 +83,16 @@ function cardView(g: G, viewer: PlayerId | null, o: GameObject, known: boolean):
   if (c.defense !== null) base.defense = c.defense;
   base.keywords = c.keywords.map((k) => keywordName(k) === k ? k : k);
   base.text = c.text;
+  // a face-down permanent you control (manifest, morph, disguise, cloak): you may look at it (708.5). Show it as the 2/2 it is,
+  // named after the real card, so the table draws the real card marked "face down" instead of a nameless blank.
+  if (o.faceDown && o.cardId) {
+    const real = g.def(o)?.faces[0]?.name;
+    if (real) {
+      base.name = real;
+      const how = o.manifested ? 'manifested' : 'face down';
+      base.text = `Face-down ${c.power ?? 2}/${c.toughness ?? 2} creature with no name, abilities or mana cost (${how}). Only you can see it's ${real}.`;
+    }
+  }
   base.summoningSick = o.zone === 'battlefield' && isSummoningSick(g, o);
   const combat = g.s.combat;
   if (combat) {
