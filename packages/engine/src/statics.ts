@@ -24,6 +24,8 @@ export function activeStatics(g: G, mode: string): StaticCtx[] {
   };
   for (const id of g.s.battlefield) { const o = g.s.objects[id]; if (o) scan(o); }
   for (const p of g.s.seatOrder) for (const id of g.s.lists[p].command) { const o = g.s.objects[id]; if (o) scan(o); }
+  // spells' own statics (EffectZone$ Stack: Banefire "the damage can't be prevented")
+  for (const it of g.s.stack) if (it.kind === 'spell') { const o = g.s.objects[it.sourceId]; if (o && o.zone === 'stack') scan(o); }
   // statics created by resolved Effects (their source may be gone: use its last known info, or any object as a stand-in)
   for (const e of g.s.effects) {
     if (!e.st || !e.st.line.api.split(',').includes(mode)) continue;

@@ -210,7 +210,7 @@ function decide(game: GameImpl, g: G, d: Decision, aux: unknown, me: PlayerId): 
     case 'chooseNumber': {
       if (d.purpose === 'x') return { kind: 'number', value: Math.max(d.min, Math.min(d.max, 2)) };
       // "draw up to N": draw them all unless the library is nearly empty
-      if (/draw how many cards/.test(d.prompt)) return { kind: 'number', value: g.s.lists[me].library.length > d.max + 2 ? d.max : d.min };
+      if (/draw how many cards|how many \S+ counters/.test(d.prompt)) return { kind: 'number', value: g.s.lists[me].library.length > d.max + 2 ? d.max : d.min };
       return { kind: 'number', value: d.min };
     }
     case 'payMana': {

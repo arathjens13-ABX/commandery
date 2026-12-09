@@ -1,3 +1,4 @@
+import { markExileIfDies } from './util.js';
 // Fight (CR 701.14): each creature deals damage equal to its power to the other. Worked example in REGISTRY.md.
 import { registerEffect } from '../registry.js';
 import { dealDamage } from '../ops.js';
@@ -20,6 +21,7 @@ registerEffect('Fight', {
     const pa = Math.max(0, chars(g, a).power ?? 0);
     const pb = Math.max(0, chars(g, second).power ?? 0);
     g.log(`${g.r(a)} fights ${g.r(second)}.`);
+    markExileIfDies(ctx, ab.params.ReplaceDyingDefined);
     yield* dealDamage(g, a, { kind: 'object', id: second.id }, pa);
     yield* dealDamage(g, second, { kind: 'object', id: a.id }, pb);
   },

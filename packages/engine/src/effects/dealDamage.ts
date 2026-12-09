@@ -1,14 +1,14 @@
 import type { TargetRef } from '@commandery/shared';
 import { registerEffect } from '../registry.js';
 import { dealDamage } from '../ops.js';
-import { subjects, num } from './util.js';
+import { subjects, num, markExileIfDies } from './util.js';
 import { resolveDefined } from '../defined.js';
 import { evalNum } from '../values.js';
 import { filterCtxOf, matchesFilter } from '../filters.js';
 import type { GameObject } from '../state.js';
 
 registerEffect('DealDamage', {
-  handledParams: ['NumDmg', 'Defined', 'ValidTgts', 'DamageSource', 'DividedAsYouChoose'],
+  handledParams: ['NumDmg', 'Defined', 'ValidTgts', 'DamageSource', 'DividedAsYouChoose', 'ReplaceDyingDefined', 'NoPrevention', 'RememberDamaged'],
   aiKind: 'damage',
   *resolve(ctx, ab) {
     const g = ctx.g;
@@ -20,10 +20,22 @@ registerEffect('DealDamage', {
     }
     const sub = subjects(ctx, ab, 'You');
     const refs: TargetRef[] = [...sub.players.map((id) => ({ kind: 'player', id }) as TargetRef), ...sub.objects.map((o) => ({ kind: 'object', id: o.id }) as TargetRef)];
+    // "N damage divided as you choose among any number of targets" (601.2d): each target gets at least 1
+    const amounts = new Map<string, number>();
+    if (ab.params.DividedAsYouChoose !== undefined && refs.length > 1) {
+      const resp = yield { kind: 'distribute', player: ctx.controller, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: divide ${n} damage`, total: n, targets: refs.map((ref) => ({ ref, min: Math.min(1, n) })) } as never;
+      const r = resp as { kind: string; amounts?: { ref: TargetRef; amount: number }[] };
+      if (r.kind === 'distribute' && r.amounts) for (const x of r.amounts) amounts.set(x.ref.kind + ':' + x.ref.id, Math.max(0, x.amount));
+      else { let rest = n; for (const ref of refs) { const k = Math.min(1, rest); amounts.set(ref.kind + ':' + ref.id, k); rest -= k; } if (rest > 0) amounts.set(refs[0].kind + ':' + refs[0].id, (amounts.get(refs[0].kind + ':' + refs[0].id) ?? 0) + rest); }
+    } else if (ab.params.DividedAsYouChoose !== undefined) for (const ref of refs) amounts.set(ref.kind + ':' + ref.id, n);
     for (const ref of refs) {
-      const dealt = yield* dealDamage(g, src && g.obj(src.id) ? g.obj(src.id)! : null, ref, n, { sourceLki: ctx.sourceLki });
+      const amt = amounts.size ? amounts.get(ref.kind + ':' + ref.id) ?? 0 : n;
+      if (amt <= 0) continue;
+      const dealt = yield* dealDamage(g, src && g.obj(src.id) ? g.obj(src.id)! : null, ref, amt, { sourceLki: ctx.sourceLki });
+      if (dealt > 0 && ref.kind === 'object' && ab.params.RememberDamaged === 'True' && !ctx.remembered.includes(ref.id)) ctx.remembered.push(ref.id);
       if (dealt > 0) g.log(`${src && src !== ctx.source ? g.r(src.id) : ctx.sourceName} deals ${dealt} damage to ${ref.kind === 'player' ? g.pn(ref.id) : g.r(ref.id)}.`);
     }
+    markExileIfDies(ctx, ab.params.ReplaceDyingDefined);
   },
 });
 

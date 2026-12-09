@@ -113,7 +113,7 @@ export function* performSBA(g: G): Gen<boolean> {
       if (!cur) continue;
       const before = cur.id;
       const moved = yield* destroyObject(g, cur);
-      if (moved) { changed = true; g.log(`${g.r(moved)} dies.`); }
+      if (moved) { changed = true; g.log(moved.zone === 'exile' ? `${g.r(moved)} is exiled instead of dying.` : `${g.r(moved)} dies.`); }
       else if (!g.obj(before)) { changed = true; g.log(`${g.r(before)} dies.`); } // a token: it ceased to exist
       else if (g.obj(before) && (g.obj(before)!.damage === 0)) changed = true; // regenerated
     }

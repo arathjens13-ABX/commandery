@@ -42,6 +42,13 @@ function evalBool(ctx: Ctx, f: Found, spaceArg: string): number | string {
 }
 
 import type { ValueFn } from './registry.js';
+/** X paid: the resolving spell's / activated ability's own X; anything else on a permanent (its triggers, its statics, targets
+ *  being chosen for a trigger) reads the X paid to cast it (107.3m). */
+function xPaidOf(ctx: Ctx): number {
+  const k = ctx.item?.kind;
+  if (k === 'spell' || k === 'activated' || ctx.x) return ctx.x ?? 0;
+  return ctx.source?.cast?.x ?? 0;
+}
 export class UnsupportedValue extends Error {
   constructor(public expr: string) {
     super(`unsupported value expression: ${expr}`);
@@ -159,7 +166,9 @@ function evalBase(ctx: Ctx, base: string, depth: number): number | string {
     // SVar X may be "Count$xPaid"
     return evalValue(ctx, sv, depth + 1);
   }
-  if (b === 'X' || b === 'xPaid') return ctx.x;
+  if (b === 'X' || b === 'xPaid') return xPaidOf(ctx);
+  // "cmcEQChosen": the number chosen for the source (ChooseNumber, Effect SetChosenNumber$)
+  if (b === 'Chosen' || b === 'ChosenNumber') return ctx.source?.chosen.number ?? 0;
   if (/^[A-Za-z_]\w*$/.test(b) && ctx.item?.paid && b in ctx.item.paid) return Number(ctx.item.paid[b]);
   if (!ctx.strict) return 0;
   throw new UnsupportedValue(b);
@@ -349,7 +358,8 @@ export function registerCoreValues(): void {
   rv('Count$ValidAll', countZone('any'));
   rv('Count$ValidCommand', countZone('command'));
   rv('Count$ValidStack', countZone('stack'));
-  rv('Count$xPaid', (ctx) => ctx.x);
+  // a permanent's triggered ability ("When this enters, draw X cards") reads the X paid to cast it (107.3m)
+  rv('Count$xPaid', (ctx) => xPaidOf(ctx));
   // dungeons (309.7) and the initiative (725)
   rv('DungeonsCompleted$Amount', (ctx) => (ctx.g.player(ctx.controller).dungeonsCompleted ?? []).length);
   rv('DungeonsCompleted$DifferentCardNames', (ctx) => new Set(ctx.g.player(ctx.controller).dungeonsCompleted ?? []).size);

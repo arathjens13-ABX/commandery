@@ -9,7 +9,7 @@ import type { GameObject } from '../state.js';
 import { resolveDefined } from '../defined.js';
 import { filterCtxOf, matchesFilter } from '../filters.js';
 import { castSpell, castOptionsFor, forcedPlay, playLand } from '../cast.js';
-import { moveObject, newObject } from '../ops.js';
+import { moveObject, newObject, removeCounters } from '../ops.js';
 import { staticAmount } from '../statics.js';
 import { EngineUnsupported } from '../resolve.js';
 import { chars } from '../characteristics.js';
@@ -148,12 +148,25 @@ registerEffect('SuspendTick', {
     if (!card || card.zone !== 'exile' || !card.suspended) return;
     const n = card.counters.TIME ?? 0;
     if (n <= 0) return;
-    card.counters.TIME = n - 1;
-    g.touch();
+    removeCounters(g, { kind: 'object', id: card.id }, 'TIME', 1);
     g.log(`${g.r(card)} has ${n - 1} time counter${n - 1 === 1 ? '' : 's'} left.`);
     if (n - 1 > 0) return;
     const ok = yield* castSpecial(g, card.owner, card, { free: true, alt: 'suspend' });
     if (!ok) g.log(`${g.pn(card.owner)} can't cast ${g.nameOf(card)}; it stays exiled.`);
+  },
+});
+
+// Miracle (702.94): the revealed card may be cast for its miracle cost while the trigger resolves
+registerEffect('MiracleCast', {
+  handledParams: ['MiracleCost'],
+  *resolve(ctx, ab) {
+    const g = ctx.g;
+    const card = ctx.source ? g.obj(ctx.source.id) : undefined;
+    if (!card || card.zone !== 'hand') return;
+    const cost = (ab.params.MiracleCost ?? '0').trim();
+    g.log(`${g.pn(card.owner)} reveals ${g.r(card)} (miracle).`);
+    const ok = yield* castSpecial(g, card.owner, card, { cost, alt: 'miracle' });
+    if (!ok) g.log(`${g.pn(card.owner)} doesn't cast ${g.nameOf(card)} for its miracle cost.`);
   },
 });
 

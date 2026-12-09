@@ -1,6 +1,6 @@
 import { registerEffect } from '../registry.js';
 import { addCounters, removeCounters } from '../ops.js';
-import { subjects, num, rememberNumber } from './util.js';
+import { subjects, num, rememberNumber, chooseCards } from './util.js';
 import { counterKey, evalNum } from '../values.js';
 import { emit } from '../events.js';
 import { registerFilterProp } from '../registry.js';
@@ -19,7 +19,7 @@ export function* putCountersOn(ctx: Ctx, ref: TargetRef, type: string, n: number
 }
 
 registerEffect('PutCounter', {
-  handledParams: ['CounterType', 'CounterNum', 'Defined', 'ValidTgts', 'Placer', 'ETB', 'SpellDescription', 'RememberAmount', 'CounterTypePerDefined', 'Monstrosity'],
+  handledParams: ['CounterType', 'CounterNum', 'Defined', 'ValidTgts', 'Placer', 'ETB', 'SpellDescription', 'RememberAmount', 'CounterTypePerDefined', 'Monstrosity', 'UpTo', 'MaxFromEffect', 'Choices', 'ChoiceAmount', 'MinChoiceAmount', 'ChoiceTitle', 'DividedAsYouChoose'],
   aiKind: 'counters',
   *resolve(ctx, ab) {
     // Monstrosity N (701.37): "if this creature isn't monstrous, put N +1/+1 counters on it and it becomes monstrous"
@@ -32,13 +32,46 @@ registerEffect('PutCounter', {
       if (k) g.log(`${ctx.sourceName} puts ${k} +1/+1 counter${k > 1 ? 's' : ''} on ${g.r(me.id)}.`);
       (me.special ??= {}).monstrous = true;
       g.log(`${g.r(me.id)} becomes monstrous.`);
-      emit(g, { type: 'BecomeMonstrous', card: me.id, player: me.controller });
+      emit(g, { type: 'BecomeMonstrous', card: me.id, player: me.controller, amount: n });
       return;
     }
     const raw = ab.params.CounterType ?? 'P1P1';
     const choices = raw.split(',').map((x) => x.trim()).filter(Boolean);
     let type = counterKey(choices[0]);
-    const n = num(ctx, ab, 'CounterNum', 1);
+    let n = num(ctx, ab, 'CounterNum', 1);
+    const g = ctx.g;
+    const p = ab.params;
+    // "Distribute N +1/+1 counters among any number of creatures you control" / "put a counter on each of up to N creatures"
+    if (p.Choices) {
+      const fc = filterCtxFor(g, ctx.controller, ctx.source, ctx.svars);
+      fc.remembered = ctx.remembered; fc.targets = ctx.targets; fc.x = ctx.x;
+      const pool = g.inZone('battlefield').filter((o) => matchesFilter(fc, p.Choices!, o));
+      const max = p.ChoiceAmount !== undefined ? (p.ChoiceAmount === 'Any' ? pool.length : evalNum(ctx, p.ChoiceAmount)) : 1;
+      const min = p.MinChoiceAmount !== undefined ? evalNum(ctx, p.MinChoiceAmount) : max;
+      const picked = yield* chooseCards(ctx, ctx.controller, pool, Math.min(min, pool.length), Math.min(max, pool.length), p.ChoiceTitle ?? `${ctx.sourceName}: choose where to put the counters`);
+      if (!picked.length) return;
+      const amounts = new Map<string, number>();
+      if (p.DividedAsYouChoose !== undefined && picked.length > 1) {
+        const resp = yield { kind: 'distribute', player: ctx.controller, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: divide ${n} counters`, total: n, targets: picked.map((o) => ({ ref: { kind: 'object', id: o.id } as TargetRef, min: Math.min(1, n) })) } as never;
+        const r = resp as { kind: string; amounts?: { ref: TargetRef; amount: number }[] };
+        if (r.kind === 'distribute' && r.amounts) for (const x of r.amounts) amounts.set(x.ref.id, Math.max(0, x.amount));
+        else { let rest = n; for (const o of picked) { const k = Math.min(1, rest); amounts.set(o.id, k); rest -= k; } amounts.set(picked[0].id, (amounts.get(picked[0].id) ?? 0) + rest); }
+      } else for (const o of picked) amounts.set(o.id, n);
+      for (const o of picked) {
+        const k0 = amounts.get(o.id) ?? 0;
+        if (k0 <= 0 || !g.obj(o.id)) continue;
+        const k = yield* putCountersOn(ctx, { kind: 'object', id: o.id }, type, k0);
+        rememberNumber(ctx, ab, k);
+        if (k) g.log(`${ctx.sourceName} puts ${k} ${type} counter${k > 1 ? 's' : ''} on ${g.r(o.id)}.`);
+      }
+      return;
+    }
+    // "Put up to X +1/+0 counters ... can't cause the total to be greater than seven" (Clockwork Beast)
+    if (p.MaxFromEffect !== undefined && ctx.source) n = Math.max(0, Math.min(n, evalNum(ctx, p.MaxFromEffect) - (g.obj(ctx.source.id)?.counters[type] ?? 0)));
+    if (p.UpTo === 'True' && n > 0) {
+      const resp = yield { kind: 'chooseNumber', purpose: 'other', player: ctx.controller, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: how many ${type} counters? (up to ${n})`, min: 0, max: n, cancellable: false };
+      n = resp.kind === 'number' ? Math.max(0, Math.min(n, resp.value)) : n;
+    }
     const sub = subjects(ctx, ab, 'Self');
     // "put your choice of a vigilance, reach or trample counter on it" (CounterType$ A,B,C: chosen for each object)
     const pick = function* (label: string): Gen<string> {

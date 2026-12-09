@@ -28,6 +28,8 @@ export interface ParsedCosts {
   untap: boolean;
   parts: CostPart[];
   unsupported: string[];
+  /** "XMin1": X must be at least this much */
+  xMin?: number;
 }
 
 const MANA_TOKEN = /^(\d+|[WUBRGCSXYZ]|[WUBRGC]\/[WUBRGC]|2\/[WUBRG]|[WUBRG](\/[WUBRG])?\/P)$/;
@@ -55,6 +57,7 @@ export function parseCosts(cost: string | undefined): ParsedCosts {
     if (tok === 'T') out.tap = true;
     else if (tok === 'Q') out.untap = true;
     else if (MANA_TOKEN.test(tok)) manaTokens.push(tok);
+    else if (/^XMin\d+$/.test(tok)) out.xMin = parseInt(tok.slice(4), 10);
     else {
       const m = /^(\w+)<(.*)>$/.exec(tok);
       if (!m) { out.unsupported.push(`cost:${tok}`); continue; }

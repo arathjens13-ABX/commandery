@@ -678,6 +678,13 @@ export function castOptionsFor(g: G, player: PlayerId, obj: GameObject): CastOpt
       if (pcs.unsupported.length) continue;
       out.push({ obj, faceIndex: 0, alt: 'flashback', label: `${f.name} (flashback)`, slots: pcs.slots, hasX: pcs.hasX, extra: pcs, castFrom: 'graveyard', commander: false });
     }
+    // Harmonize (702.180): cast from the graveyard for its harmonize cost, then exile it; castSpell offers the creature tap
+    for (const k of f.keywords) {
+      if (keywordName(k) !== 'Harmonize') continue;
+      const pcs = parseCosts(keywordArg(k));
+      if (pcs.unsupported.length || pcs.tap || pcs.untap) continue;
+      out.push({ obj, faceIndex: 0, alt: 'harmonize', label: `${f.name} (harmonize)`, slots: pcs.slots, hasX: pcs.hasX, extra: pcs.parts.length ? pcs : null, castFrom: 'graveyard', commander: false });
+    }
   }
   return out;
 }
@@ -860,6 +867,7 @@ export function legalActions(g: G, player: PlayerId): ActionAux[] {
       if (queryStatic(g, 'CantBeCast', o, { player })) continue;
       let slots0 = totalCastSlots(g, player, opt, 0);
       if (opt.alt !== 'facedown') slots0 = reduceForAffordability(g, player, o, slots0);
+      if (opt.alt === 'harmonize') slots0 = addGeneric(slots0, -Math.max(0, ...g.battlefieldOf(player).filter((c) => !c.tapped && chars(g, c).types.includes('creature')).map((c) => chars(g, c).power ?? 0)));
       // X spells: assume X=0 for affordability
       if (!canAffordSlots(g, player, slots0, undefined, o)) continue;
       // extra costs
@@ -1211,8 +1219,22 @@ export function* castSpell(g: G, player: PlayerId, objId: ObjectId, optionKey: n
   // what was sacrificed / discarded / exiled to cast it (Fling: "damage equal to the sacrificed creature's power")
   if (Object.keys(scratch).length) item.scratch = { ...(item.scratch ?? {}), ...scratch };
   let payslots = slots;
+  // Harmonize: "you may tap an untapped creature you control to reduce that cost by {X}, where X is its power"
+  if (opt.alt === 'harmonize') {
+    const generic = slots.reduce((a, s) => a + (s.t === 'generic' ? s.n : 0), 0);
+    const cands = g.battlefieldOf(player).filter((o) => !o.tapped && chars(g, o).types.includes('creature') && (chars(g, o).power ?? 0) > 0);
+    if (generic > 0 && cands.length) {
+      const resp = yield { kind: 'chooseCards', purpose: 'additionalCost', player, prompt: `Harmonize: you may tap a creature to reduce the cost by its power`, sourceId: moved.id, from: cands.map((o) => o.id), min: 0, max: 1, cancellable: true };
+      if (resp.kind === 'cancel') return fail();
+      const pick = resp.kind === 'cards' && resp.cards[0] ? g.obj(resp.cards[0]) : undefined;
+      if (pick && cands.includes(pick)) {
+        tapObject(g, pick, true);
+        payslots = addGeneric(slots, -Math.min(generic, chars(g, pick).power ?? 0));
+      }
+    }
+  }
   if (!faceDownCast) {
-    const rest = yield* payWithResources(g, player, moved, mc, slots, face.name);
+    const rest = yield* payWithResources(g, player, moved, mc, payslots, face.name);
     if (rest === null) return fail();
     payslots = rest;
   }
@@ -1292,9 +1314,10 @@ export function* activateAbility(g: G, player: PlayerId, objId: ObjectId, abIdx:
   const ctx = ctxFor(g, { controller: player, source: obj, svars: c.svars });
   let x = 0;
   if (pc.hasX || ab.params.Announce === 'X') {
-    const resp = yield { kind: 'chooseNumber', purpose: 'x', player, prompt: `Choose X for ${g.nameOf(obj)}`, sourceId: obj.id, min: 0, max: 20, cancellable: true };
+    const xMin = pc.xMin ?? 0;
+    const resp = yield { kind: 'chooseNumber', purpose: 'x', player, prompt: `Choose X for ${g.nameOf(obj)}`, sourceId: obj.id, min: xMin, max: Math.max(xMin, 20), cancellable: true };
     if (resp.kind === 'cancel') return fail();
-    x = resp.kind === 'number' ? resp.value : 0;
+    x = resp.kind === 'number' ? Math.max(xMin, resp.value) : xMin;
   }
   ctx.x = x;
   // modal activated abilities ("Choose one —", AB$ Charm): pick the modes before targets (602.2b / 601.2b)
@@ -1333,7 +1356,8 @@ export function* activateAbility(g: G, player: PlayerId, objId: ObjectId, abIdx:
       moved.foretoldTurn = s.turn;
       g.log(`${g.pn(player)} foretells a card.`, { kind: 'action', player });
     } else {
-      const n = parseInt(ab.params.Suspend!, 10) || 1;
+      // "Suspend X—{X}{3}{U}": X time counters
+      const n = ab.params.Suspend === 'X' ? Math.max(1, x) : parseInt(ab.params.Suspend!, 10) || 1;
       moved.suspended = true;
       moved.counters.TIME = (moved.counters.TIME ?? 0) + n;
       g.log(`${g.pn(player)} suspends ${g.r(moved)} with ${n} time counter${n === 1 ? '' : 's'}.`, { kind: 'action', player });
