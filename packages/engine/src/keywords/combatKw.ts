@@ -1,7 +1,7 @@
 // Combat triggers synthesized from keywords: Exalted, Battle cry, Bushido, Evolve.
 import type { ScriptAbility, CardFace } from '@commandery/shared';
 import type { DelayedTrigger } from '../state.js';
-import { registerKeyword, registerEffect } from '../registry.js';
+import { registerKeyword, registerEffect, registerFilterProp } from '../registry.js';
 import { applyReplacements } from '../replace.js';
 import { createToken } from '../ops.js';
 import { parseInlineScript } from '../characteristics.js';
@@ -99,3 +99,15 @@ registerEffect('MyriadCopies', {
 
 // Riot is applied as the permanent enters (ops.ts moveObject), reading granted riot too (Rhythm of the Wild).
 registerKeyword('Riot', { passive: true });
+
+// Evoke (702.74): cast for the evoke cost (cast.ts castOptionsFor), then "when it enters, if its evoke cost was paid, its
+// controller sacrifices it". The enters triggers it has still trigger (Solitude, Fury, Endurance).
+registerKeyword('Evoke', {
+  triggers() {
+    return [{
+      trigger: t('Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Card.Self+evoked | TriggerZones$ Battlefield | Execute$ KWEvokeSac | TriggerDescription$ Evoke'),
+      svars: { KWEvokeSac: 'DB$ Sacrifice | Defined$ Self' },
+    }];
+  },
+});
+registerFilterProp('evoked', (_fc, c) => typeof c !== 'string' && c.cast?.alt === 'evoke');

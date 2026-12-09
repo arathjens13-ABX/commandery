@@ -304,6 +304,7 @@ function* untapStep(g: G): Gen<void> {
     const o = s.objects[id];
     if (o?.phasedOut && o.controller === s.activePlayer) { o.phasedOut = false; g.touch(); g.log(`${g.r(o)} phases in.`); }
   }
+  const untapped: string[] = [];
   for (const o of g.battlefieldOf(s.activePlayer)) {
     // exerted creatures skip exactly one untap step (702.124)
     if (o.special?.['exerted'] !== undefined) { delete o.special['exerted']; continue; }
@@ -320,8 +321,11 @@ function* untapStep(g: G): Gen<void> {
       if (!(resp.kind === 'options' && resp.ids[0] === 'yes')) continue;
     }
     o.tapped = false;
+    untapped.push(o.id);
   }
   g.touch();
+  // "whenever a permanent becomes untapped" (Mesmeric Orb) sees the untap step too
+  for (const id of untapped) emit(g, { type: 'Untaps', card: id, player: s.objects[id]?.controller ?? s.activePlayer });
   emit(g, { type: 'Phase', phase: 'Untap', player: s.activePlayer });
 }
 

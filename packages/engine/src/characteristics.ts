@@ -222,7 +222,9 @@ function affects(g: G, e: EffInst, o: GameObject): boolean {
   }
   const spec = p.Affected ?? 'Card.Self';
   // statics on the battlefield normally only affect the battlefield, unless AffectedZone says otherwise
-  const zone = p.AffectedZone ?? 'Battlefield';
+  // "As long as Grist isn't on the battlefield, it's a 1/1 Insect creature": ExcludeZone$ names where it does NOT apply
+  if (p.ExcludeZone && p.ExcludeZone.split(',').map((z) => z.trim().toLowerCase()).includes(o.zone)) return false;
+  const zone = p.AffectedZone ?? (p.ExcludeZone ? 'All' : 'Battlefield');
   if (zone !== 'All' && !zone.split(',').map((z) => z.trim().toLowerCase()).includes(o.zone)) return false;
   return matchesFilter(fc, spec, o);
 }
@@ -375,7 +377,13 @@ export function chars(g: G, o: GameObject): Chars {
   const c = baseChars(g, o);
   g.computing.set(o.id, c);
   try {
-    const effs = gatherEffects(g).slice().sort((a, b) => a.ts - b.ts);
+    const effs = gatherEffects(g).slice();
+    // a card's own characteristic-defining statics apply in every zone (604.3), not only from the battlefield
+    if (o.zone !== 'battlefield' && o.zone !== 'command' && !o.faceDown) {
+      const face = g.face(o);
+      for (const st of face.statics) if (st.api === 'Continuous' && st.params.CharacteristicDefining === 'True' && (st.params.Affected ?? 'Card.Self') === 'Card.Self') effs.push(instFromStatic(g, o, st, face.svars));
+    }
+    effs.sort((a, b) => a.ts - b.ts);
     // Which effects apply: determined per layer against partially computed characteristics (rule 613.6-ish)
     for (const layer of LAYERS) {
       for (const e of effs) {

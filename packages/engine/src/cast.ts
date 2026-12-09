@@ -587,6 +587,16 @@ export function castOptionsFor(g: G, player: PlayerId, obj: GameObject): CastOpt
       out.push({ obj, faceIndex: 0, alt: 'buyback', label: `${f.name} (with buyback)`, slots: [...pc.slots, ...bpcs.slots], hasX: pc.hasX || bpcs.hasX, extra: bpcs.parts.length ? bpcs : null, castFrom: zone, commander: !!obj.commanderKey && zone === 'command' });
     }
   }
+  // Evoke (702.74): an alternative cost; the permanent is sacrificed when it enters (keywords/combatKw.ts trigger)
+  if ((zone === 'hand' || zone === 'command') && !obj.faceDown) {
+    const f = d.faces[0];
+    for (const k of f.keywords) {
+      if (keywordName(k) !== 'Evoke') continue;
+      const epcs = parseCosts(keywordArg(k).split(':')[0]);
+      if (epcs.unsupported.length || epcs.tap || epcs.untap) continue;
+      out.push({ obj, faceIndex: 0, alt: 'evoke', label: `${f.name} (evoke)`, slots: epcs.slots, hasX: epcs.hasX, extra: epcs.parts.length ? epcs : null, castFrom: zone, commander: !!obj.commanderKey && zone === 'command' });
+    }
+  }
   // Foretell (702.143): a foretold card may be cast from exile for its foretell cost on a later turn
   if (zone === 'exile' && obj.foretoldTurn !== undefined && obj.foretoldTurn < g.s.turn && obj.owner === player) {
     const f = d.faces[0];
