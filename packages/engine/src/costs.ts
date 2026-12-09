@@ -13,7 +13,7 @@ import { counterKey, evalNum } from './values.js';
 import { emit } from './events.js';
 
 export interface CostPart {
-  t: 'sac' | 'discard' | 'life' | 'exileFromGrave' | 'exileFromHand' | 'exile' | 'subCounter' | 'addCounter' | 'tapXType' | 'untapXType' | 'return' | 'mill' | 'gainLife' | 'unattach' | 'reveal' | 'energy' | 'draw' | 'exert' | 'removeAnyCounter' | 'tapPower';
+  t: 'sac' | 'discard' | 'life' | 'exileFromGrave' | 'exileCtrlOrGrave' | 'exileFromHand' | 'exile' | 'subCounter' | 'addCounter' | 'tapXType' | 'untapXType' | 'return' | 'mill' | 'gainLife' | 'unattach' | 'reveal' | 'energy' | 'draw' | 'exert' | 'removeAnyCounter' | 'tapPower';
   n: string; // count expression (int or 'X')
   filter?: string; // valid-card filter ('CARDNAME' => self)
   desc?: string;
@@ -66,6 +66,7 @@ export function parseCosts(cost: string | undefined): ParsedCosts {
         case 'Discard': part('discard', { filter: a[1] ?? 'Card', desc: a[2] }); break;
         case 'PayLife': part('life'); break;
         case 'ExileFromGrave': part('exileFromGrave', { filter: a[1] ?? 'Card', desc: a[2] }); break;
+        case 'ExileCtrlOrGrave': part('exileCtrlOrGrave', { filter: a[1] ?? 'Permanent', desc: a[2] }); break;
         case 'ExileFromHand': part('exileFromHand', { filter: a[1] ?? 'Card', desc: a[2] }); break;
         case 'Exile': part('exile', { filter: a[1] ?? 'CARDNAME', desc: a[2] }); break;
         case 'SubCounter': part('subCounter', { counter: a[1], filter: a[2] }); break;
@@ -139,6 +140,8 @@ export function costCandidates(g: G, ctrl: PlayerId, source: GameObject | undefi
     }
     case 'exileFromGrave': return g.inZone('graveyard', ctrl).filter((o) => (f === 'CARDNAME' ? o.id === source?.id : matchesFilter(fc, f, o)));
     case 'exileFromHand': return g.inZone('hand', ctrl).filter((o) => matchesFilter(fc, f, o) && o.id !== source?.id);
+    // Craft: "exile [N things] you control and/or from your graveyard"
+    case 'exileCtrlOrGrave': return [...g.battlefieldOf(ctrl), ...g.inZone('graveyard', ctrl)].filter((o) => o.id !== source?.id && matchesFilter(fc, f, o));
     case 'tapPower': return g.battlefieldOf(ctrl).filter((o) => !o.tapped && matchesFilter(fc, f, o));
     case 'reveal': return g.inZone('hand', ctrl).filter((o) => matchesFilter(fc, f, o) && o.id !== source?.id);
     default: return [];
@@ -161,7 +164,7 @@ export function canPayParts(g: G, ctrl: PlayerId, source: GameObject | undefined
     const n = nOf(ctx, g, ctrl, p.n, x);
     switch (p.t) {
       case 'life': if (n > 0 && g.player(ctrl).life < n) return false; break;
-      case 'sac': case 'return': case 'exile': case 'discard': case 'exileFromGrave': case 'exileFromHand': case 'tapXType': case 'untapXType': {
+      case 'sac': case 'return': case 'exile': case 'discard': case 'exileFromGrave': case 'exileCtrlOrGrave': case 'exileFromHand': case 'tapXType': case 'untapXType': {
         let c = costCandidates(g, ctrl, source, p, ctx).filter((o) => !used.has(o.id));
         if (p.t === 'tapXType' && source) c = c.filter((o) => !(o.id === source.id && pc.tap));
         if (c.length < n) return false;
@@ -285,12 +288,12 @@ export function* payParts(g: G, ctrl: PlayerId, source: GameObject | undefined, 
       case 'subCounter': if (source) removeCounters(g, { kind: 'object', id: source.id }, counterKey(p.counter ?? ''), n); break;
       case 'addCounter': if (source) addCounters(g, { kind: 'object', id: source.id }, counterKey(p.counter ?? ''), n); break;
       case 'unattach': if (source) { source.attachedTo = undefined; g.touch(); } break;
-      case 'sac': case 'return': case 'exile': case 'discard': case 'exileFromGrave': case 'exileFromHand': case 'tapXType': case 'untapXType': {
+      case 'sac': case 'return': case 'exile': case 'discard': case 'exileFromGrave': case 'exileCtrlOrGrave': case 'exileFromHand': case 'tapXType': case 'untapXType': {
         const cands = costCandidates(g, ctrl, source, p, ctx).filter((o) => !taken.has(o.id));
         let chosen: GameObject[];
         if (p.filter === 'CARDNAME' || cands.length <= n) chosen = cands.slice(0, n);
         else {
-          const verb = { sac: 'sacrifice', return: 'return', exile: 'exile', discard: 'discard', exileFromGrave: 'exile', exileFromHand: 'exile', tapXType: 'tap', untapXType: 'untap' }[p.t];
+          const verb = { sac: 'sacrifice', return: 'return', exile: 'exile', discard: 'discard', exileFromGrave: 'exile', exileCtrlOrGrave: 'exile', exileFromHand: 'exile', tapXType: 'tap', untapXType: 'untap' }[p.t];
           const resp = yield {
             kind: 'chooseCards', purpose: 'additionalCost', player: ctrl, prompt: `Choose ${n} ${p.desc ?? 'card(s)'} to ${verb}`, sourceId: source?.id,
             from: cands.map((o) => o.id), min: n, max: n, cancellable,

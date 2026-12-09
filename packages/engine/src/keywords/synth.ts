@@ -224,3 +224,13 @@ registerKeyword('Unearth', {
     return [ab(`AB$ ChangeZone | Cost$ ${arg.split(':')[0]} | ActivationZone$ Graveyard | SorcerySpeed$ True | Origin$ Graveyard | Destination$ Battlefield | Defined$ Self | Unearth$ True | SpellDescription$ Unearth ${arg.split(':')[0]}`)];
   },
 });
+
+// Craft (702.167): "<cost>, Exile this artifact, Exile <N things> you control and/or from your graveyard: Return this card
+// transformed under its owner's control. Activate only as a sorcery." (the X versions are left to the table tools)
+registerKeyword('Craft', {
+  abilities(_g, _o, arg) {
+    const cost = arg.split(':')[0];
+    if (/XMin/.test(cost)) return [];
+    return [ab(`AB$ ChangeZone | Cost$ ${cost} Exile<1/CARDNAME> | Defined$ Self | Origin$ Exile | Destination$ Battlefield | Transformed$ True | SorcerySpeed$ True | SpellDescription$ Craft`)];
+  },
+});
