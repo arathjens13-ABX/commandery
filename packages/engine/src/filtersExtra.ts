@@ -131,6 +131,12 @@ for (const [name, fn] of Object.entries(SHARES)) {
       return objs.some((b) => fn(fc, o, b));
     });
   }
+  // "shares a creature type with your commander" (Path of Ancestry, Herald's Horn-likes): wherever the commander is
+  r(`${name} Commander`, (fc, c) => {
+    const o = obj(c);
+    if (!o) return false;
+    return Object.values(fc.g.s.objects).some((b) => !!b.commanderKey && b.owner === fc.controller && b.id !== o.id && fn(fc, o, b));
+  });
 }
 // "As CARDNAME enters, choose Khans or Dragons" (GenericChoice SetChosenMode$ True stores the pick on the object)
 registerFilterPropPrefix('ChosenMode', (_fc, c, arg) => { const o = obj(c); return !!o && o.chosen?.mode === arg; });

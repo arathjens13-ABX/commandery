@@ -4,6 +4,10 @@ import type { CardDef, CardFace, ScriptAbility } from '@commandery/shared';
 import type { SupportReport } from './api.js';
 import './index-registrations.js';
 import { COMMON_PARAMS, getEffect, getKeyword, getReplacement, getStatic, getTrigger, keywordName } from './registry.js';
+
+/** Params every line may carry, plus Forge's AI-only hints (AITgts, AIManaPref, AILifeThreshold ...), which only steer
+ *  Forge's own computer player and change nothing about how the card works. */
+const isCommonParam = (k: string): boolean => COMMON_PARAMS.has(k) || /^AI[A-Z]/.test(k);
 import { unknownFilterParts } from './filters.js';
 import { unsupportedValueKey } from './values.js';
 import { parseCosts } from './costs.js';
@@ -33,7 +37,7 @@ function visitChain(svars: Record<string, string>, ab: ScriptAbility, out: Set<s
     if (!h) out.add(`api:${ab.api}`);
     else {
       const handled = new Set(h.handledParams);
-      for (const k of Object.keys(ab.params)) if (!handled.has(k) && !COMMON_PARAMS.has(k) && !LINE_PARAMS.has(k) && !FILTER_KEYS.test(k) && !/^(Condition|Unless|Remember|Imprint|Forget|Sub|Else|Repeat|Choose|Tgt|Target|Defined)/.test(k)) out.add(`param:${ab.api}.${k}`);
+      for (const k of Object.keys(ab.params)) if (!handled.has(k) && !isCommonParam(k) && !LINE_PARAMS.has(k) && !FILTER_KEYS.test(k) && !/^(Condition|Unless|Remember|Imprint|Forget|Sub|Else|Repeat|Choose|Tgt|Target|Defined)/.test(k)) out.add(`param:${ab.api}.${k}`);
     }
     if (ab.params.Cost) for (const u of parseCosts(ab.params.Cost).unsupported) out.add(u);
     // `Effect` with an embedded static ability: the handler only understands a few Continuous params; anything else throws at resolution
@@ -119,7 +123,7 @@ function faceSupport(f: CardFace, out: Set<string>, stats: { ok: number; bad: nu
       if (!h) o.add(`trigger:${t.api}`);
       else {
         const handled = new Set(h.handledParams);
-        for (const k of Object.keys(t.params)) if (!handled.has(k) && !COMMON_PARAMS.has(k) && !LINE_PARAMS.has(k) && !FILTER_KEYS.test(k) && !/^(Condition|Unless)/.test(k)) o.add(`param:T.${t.api}.${k}`);
+        for (const k of Object.keys(t.params)) if (!handled.has(k) && !isCommonParam(k) && !LINE_PARAMS.has(k) && !FILTER_KEYS.test(k) && !/^(Condition|Unless)/.test(k)) o.add(`param:T.${t.api}.${k}`);
         for (const [k, v] of Object.entries(t.params)) if (FILTER_KEYS.test(k) && v) for (const u of unknownFilterParts(v)) o.add(`filter:${u}`);
         if (t.params.Condition && !CONDITIONS.has(t.params.Condition)) o.add(`condition:${t.params.Condition}`);
       }
@@ -139,7 +143,7 @@ function faceSupport(f: CardFace, out: Set<string>, stats: { ok: number; bad: nu
         const h = getStatic(m);
         if (!h) { o.add(`static:${m}`); continue; }
         const handled = new Set(h.handledParams);
-        for (const k of Object.keys(s.params)) if (!handled.has(k) && !COMMON_PARAMS.has(k) && !LINE_PARAMS.has(k) && !FILTER_KEYS.test(k) && !/^(Condition|Unless)/.test(k)) o.add(`param:S.${m}.${k}`);
+        for (const k of Object.keys(s.params)) if (!handled.has(k) && !isCommonParam(k) && !LINE_PARAMS.has(k) && !FILTER_KEYS.test(k) && !/^(Condition|Unless)/.test(k)) o.add(`param:S.${m}.${k}`);
       }
       for (const [k, v] of Object.entries(s.params)) {
         if (FILTER_KEYS.test(k) && v) for (const u of unknownFilterParts(v)) o.add(`filter:${u}`);
@@ -156,7 +160,7 @@ function faceSupport(f: CardFace, out: Set<string>, stats: { ok: number; bad: nu
       if (!h) o.add(`replacement:${r.api}`);
       else {
         const handled = new Set(h.handledParams);
-        for (const k of Object.keys(r.params)) if (!handled.has(k) && !COMMON_PARAMS.has(k) && !LINE_PARAMS.has(k) && !FILTER_KEYS.test(k) && !/^(Condition|Unless)/.test(k)) o.add(`param:R.${r.api}.${k}`);
+        for (const k of Object.keys(r.params)) if (!handled.has(k) && !isCommonParam(k) && !LINE_PARAMS.has(k) && !FILTER_KEYS.test(k) && !/^(Condition|Unless)/.test(k)) o.add(`param:R.${r.api}.${k}`);
         for (const [k, v] of Object.entries(r.params)) if (FILTER_KEYS.test(k) && v) for (const u of unknownFilterParts(v)) o.add(`filter:${u}`);
       }
       const rw = r.params.ReplaceWith;

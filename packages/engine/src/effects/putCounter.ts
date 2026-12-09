@@ -1,7 +1,10 @@
 import { registerEffect } from '../registry.js';
 import { addCounters, removeCounters } from '../ops.js';
 import { subjects, num, rememberNumber } from './util.js';
-import { counterKey } from '../values.js';
+import { counterKey, evalNum } from '../values.js';
+import { emit } from '../events.js';
+import { registerFilterProp } from '../registry.js';
+registerFilterProp('IsMonstrous', (_fc, c) => typeof c !== 'string' && !!c.special?.monstrous);
 import { matchesFilter, filterCtxFor } from '../filters.js';
 import { applyReplacements } from '../replace.js';
 import type { Ctx } from '../registry.js';
@@ -16,9 +19,22 @@ export function* putCountersOn(ctx: Ctx, ref: TargetRef, type: string, n: number
 }
 
 registerEffect('PutCounter', {
-  handledParams: ['CounterType', 'CounterNum', 'Defined', 'ValidTgts', 'Placer', 'ETB', 'SpellDescription', 'RememberAmount', 'CounterTypePerDefined'],
+  handledParams: ['CounterType', 'CounterNum', 'Defined', 'ValidTgts', 'Placer', 'ETB', 'SpellDescription', 'RememberAmount', 'CounterTypePerDefined', 'Monstrosity'],
   aiKind: 'counters',
   *resolve(ctx, ab) {
+    // Monstrosity N (701.37): "if this creature isn't monstrous, put N +1/+1 counters on it and it becomes monstrous"
+    if (ab.params.Monstrosity !== undefined) {
+      const g = ctx.g;
+      const me = ctx.source && g.obj(ctx.source.id);
+      if (!me || me.zone !== 'battlefield' || me.special?.monstrous) return;
+      const n = Math.max(0, evalNum(ctx, ab.params.Monstrosity));
+      const k = yield* putCountersOn(ctx, { kind: 'object', id: me.id }, counterKey('P1P1'), n);
+      if (k) g.log(`${ctx.sourceName} puts ${k} +1/+1 counter${k > 1 ? 's' : ''} on ${g.r(me.id)}.`);
+      (me.special ??= {}).monstrous = true;
+      g.log(`${g.r(me.id)} becomes monstrous.`);
+      emit(g, { type: 'BecomeMonstrous', card: me.id, player: me.controller });
+      return;
+    }
     const raw = ab.params.CounterType ?? 'P1P1';
     const choices = raw.split(',').map((x) => x.trim()).filter(Boolean);
     let type = counterKey(choices[0]);

@@ -44,5 +44,6 @@ import './clone.js';
 import './library.js';
 import './copySpell.js';
 import './vote.js';
+import './twoPiles.js';
 import './counters2.js';
 import './combatMisc.js';

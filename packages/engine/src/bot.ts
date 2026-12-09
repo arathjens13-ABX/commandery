@@ -143,6 +143,11 @@ function decide(game: GameImpl, g: G, d: Decision, aux: unknown, me: PlayerId): 
       return { kind: 'targets', targets };
     }
     case 'chooseCards': {
+      // TwoPiles: the classic split, the best card alone against the rest
+      if (/separate the cards into two piles/.test(d.prompt)) {
+        const best = [...d.from].sort((a, b) => cmcOfObj(g, b) - cmcOfObj(g, a))[0];
+        return { kind: 'cards', cards: best && d.from.length > 1 ? [best] : [] };
+      }
       // costs and losses (discard, sacrifice, ...) take as few as allowed; everything else ("Choose up to 2 cards (basic land)",
       // "return up to ...", searches) is a gain, so take as many as allowed
       // picking among your own permanents on the battlefield (Boros Garrison "return a land you control", Karoo lands,
@@ -191,6 +196,11 @@ function decide(game: GameImpl, g: G, d: Decision, aux: unknown, me: PlayerId): 
         const yes = ok.find((o) => o.id === 'yes');
         return { kind: 'options', ids: [yes ? yes.id : ok[0].id].slice(0, Math.max(d.min, 1)) };
       }
+      // TwoPiles: take the bigger pile
+      if (/choose a pile/.test(d.prompt) && ok.length === 2) {
+        const size = (label: string) => { const m = /\((\d+) card/.exec(label); if (m) return +m[1]; const t = label.replace(/^Pile \d+: ?/, ''); return t === 'empty' ? 0 : t.split(', ').length; };
+        return { kind: 'options', ids: [size(ok[1].label) > size(ok[0].label) ? ok[1].id : ok[0].id] };
+      }
       if (d.purpose === 'kicker') return { kind: 'options', ids: [ok.find((o) => o.id === 'no')?.id ?? ok[0].id] };
       const ids: string[] = [];
       for (const o of ok) if (ids.length < Math.max(d.min, 1) && ids.length < d.max) ids.push(o.id);
@@ -199,6 +209,8 @@ function decide(game: GameImpl, g: G, d: Decision, aux: unknown, me: PlayerId): 
     }
     case 'chooseNumber': {
       if (d.purpose === 'x') return { kind: 'number', value: Math.max(d.min, Math.min(d.max, 2)) };
+      // "draw up to N": draw them all unless the library is nearly empty
+      if (/draw how many cards/.test(d.prompt)) return { kind: 'number', value: g.s.lists[me].library.length > d.max + 2 ? d.max : d.min };
       return { kind: 'number', value: d.min };
     }
     case 'payMana': {

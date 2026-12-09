@@ -49,6 +49,8 @@ export function* runChain(ctx: Ctx, ab: ScriptAbility, key = '', inherited?: imp
     const own = ctx.allTargets[curKey];
     ctx.parentTargets = inh;
     ctx.targets = cur.params.ValidTgts !== undefined ? own ?? [] : inh;
+    // RememberTargets$ True (Arcane Denial "its controller may draw ..."): remember what it targets before it resolves
+    if (cur.params.RememberTargets === 'True') for (const t of ctx.targets) { const k = t.kind === 'player' ? 'p:' + t.id : t.id; if (!ctx.remembered.includes(k)) ctx.remembered.push(k); }
     yield* runOne(ctx, cur);
     inh = ctx.targets;
     const sub = subAbility(ctx.svars, cur);

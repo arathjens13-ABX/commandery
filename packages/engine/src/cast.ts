@@ -4,7 +4,7 @@ import { restoreSnapshot, type G } from './core.js';
 import type { GameObject, StackItem } from './state.js';
 import type { Ctx } from './registry.js';
 import type { Gen } from './util.js';
-import { chars, hasKeyword, keywordArgs, isCreature, type Chars } from './characteristics.js';
+import { chars, hasKeyword, keywordArgs, isCreature, parseInlineScript, type Chars } from './characteristics.js';
 import { parseManaCost, resolveX, addGeneric, slotsToText, emptyPool, MANA_SYMBOLS, type CostSlot } from './mana.js';
 import { parseCosts, canPayParts, payParts, isSummoningSick, type ParsedCosts } from './costs.js';
 import { solveCost, type SolverSource } from './manaSolver.js';
@@ -364,8 +364,39 @@ export function* payManaSlots(g: G, player: PlayerId, slots: CostSlot[], source:
     if (sol2.poolUse[sy] > 0 && sy !== 'C') colors.add(sy as Color);
   }
   if (sol2.phyLife > 0) loseLife(g, player, sol2.phyLife * 2);
+  fireSpentHooks(g, player, sol2.poolUse, spell);
   g.touch();
   return { total, colors: [...colors] };
+}
+
+/** "When that mana is spent to cast ..." (TriggersWhenSpent$): spending a symbol that carries a rider uses the rider up; if it
+ *  paid for a spell its SpellCast-style trigger (ValidCard$) is checked against that spell and queued. Pool mana has no
+ *  identity here, so a spent symbol consumes the oldest rider of that symbol. */
+function fireSpentHooks(g: G, player: PlayerId, used: ManaPool, spell: GameObject | undefined): void {
+  const p = g.player(player);
+  if (!p.spentHooks?.length) return;
+  const left: Record<string, number> = { ...used };
+  const keep: NonNullable<typeof p.spentHooks> = [];
+  for (const h of p.spentHooks) {
+    const idx = h.syms.findIndex((sy) => left[sy] > 0);
+    if (idx < 0) { keep.push(h); continue; }
+    left[h.syms[idx]]--;
+    if (!spell) continue;
+    const raw = h.svars[h.svar];
+    const src = g.obj(h.source) ?? g.s.lki[h.source]?.obj;
+    if (!raw || !src) continue;
+    try {
+      const trig = parseInlineScript(raw, 'T');
+      if (!trig) continue;
+      const fc = filterCtxFor(g, h.controller, src, h.svars);
+      const vc = trig.params.ValidCard ?? trig.params.ValidSA;
+      if (vc && !matchesFilter(fc, vc.replace(/^Spell\.?/, '') || 'Card', spell)) continue;
+      const exec = trig.params.Execute ? svarAbility(h.svars, trig.params.Execute) : undefined;
+      if (!exec) continue;
+      g.s.pending.push({ id: ++g.s.nextMisc, source: src.id, controller: h.controller, ability: exec, trigger: trig, svars: h.svars, event: { type: 'SpellCast', card: spell.id, player } as never, desc: trig.params.TriggerDescription });
+    } catch { /* an unreadable rider just doesn't fire */ }
+  }
+  p.spentHooks = keep.length ? keep : undefined;
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -595,6 +626,16 @@ export function castOptionsFor(g: G, player: PlayerId, obj: GameObject): CastOpt
       const epcs = parseCosts(keywordArg(k).split(':')[0]);
       if (epcs.unsupported.length || epcs.tap || epcs.untap) continue;
       out.push({ obj, faceIndex: 0, alt: 'evoke', label: `${f.name} (evoke)`, slots: epcs.slots, hasX: epcs.hasX, extra: epcs.parts.length ? epcs : null, castFrom: zone, commander: !!obj.commanderKey && zone === 'command' });
+    }
+  }
+  // Overload (702.96): an alternative cost; "target" becomes "each" (overloadAbility)
+  if ((zone === 'hand' || zone === 'command') && !obj.faceDown) {
+    const f = d.faces[0];
+    for (const k of f.keywords) {
+      if (keywordName(k) !== 'Overload') continue;
+      const opcs = parseCosts(keywordArg(k));
+      if (opcs.unsupported.length || opcs.tap || opcs.untap) continue;
+      out.push({ obj, faceIndex: 0, alt: 'overload', label: `${f.name} (overload)`, slots: opcs.slots, hasX: opcs.hasX, extra: opcs.parts.length ? opcs : null, castFrom: zone, commander: !!obj.commanderKey && zone === 'command' });
     }
   }
   // Foretell (702.143): a foretold card may be cast from exile for its foretell cost on a later turn
@@ -1038,6 +1079,18 @@ export function* playLand(g: G, player: PlayerId, objId: ObjectId, faceIndex: nu
   if (moved) emit(g, { type: 'LandPlayed', card: moved.id, player });
 }
 
+/** Overload: the spell's "target X" becomes "each X" (no targets at all, so hexproof and fizzling don't apply). Sub-abilities
+ *  that say "Targeted" refer to the same objects. `svars` is rewritten in place. */
+export function overloadAbility(root: ScriptAbility, svars: Record<string, string>): ScriptAbility {
+  const spec = root.params.ValidTgts;
+  if (!spec) return root;
+  const each = 'Valid ' + spec;
+  const params: Record<string, string> = { ...root.params, Defined: each };
+  for (const k of ['ValidTgts', 'TgtPrompt', 'TargetMin', 'TargetMax', 'TargetType', 'TgtZone', 'TargetUnique']) delete params[k];
+  for (const [k, v] of Object.entries(svars)) if (/\|\s*Defined\$\s*Targeted\s*(\||$)/.test(v)) svars[k] = v.replace(/Defined\$\s*Targeted\b/, `Defined$ ${each}`);
+  return { ...root, params };
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 // Casting a spell (601.2)
 // ---------------------------------------------------------------------------------------------------------------
@@ -1064,11 +1117,13 @@ export function* castSpell(g: G, player: PlayerId, objId: ObjectId, optionKey: n
   moved.controller = player;
   const face = faceFor(g, moved, faceIdx)!;
   const mc = chars(g, moved);
-  const root0 = faceDownCast ? spellRoot({ abilities: [] } as unknown as CardFace) : spellRoot(face);
+  let root0 = faceDownCast ? spellRoot({ abilities: [] } as unknown as CardFace) : spellRoot(face);
+  const castSvars: Record<string, string> = faceDownCast ? {} : { ...face.svars };
+  if (opt.alt === 'overload') root0 = overloadAbility(root0, castSvars);
   const item: StackItem = {
     id: moved.id, kind: 'spell', sourceId: moved.id, sourceName: faceDownCast ? 'Face-down creature' : face.name, controller: player, ability: root0,
-    svars: faceDownCast ? {} : { ...face.svars }, targets: {}, x: 0, modes: [],
-    alt: faceDownCast ? undefined : opt.alt, kicked: 0, castFrom: fromZone, isCopy: false, text: faceDownCast ? '' : face.oracle, faceIndex: faceIdx,
+    svars: castSvars, targets: {}, x: 0, modes: [],
+    alt: faceDownCast ? undefined : opt.alt, kicked: 0, castFrom: fromZone, castInOwnMain: g.s.activePlayer === player && (g.s.step === 'main1' || g.s.step === 'main2'), isCopy: false, text: faceDownCast ? '' : face.oracle, faceIndex: faceIdx,
   };
   g.s.stack.push(item);
   g.touch();

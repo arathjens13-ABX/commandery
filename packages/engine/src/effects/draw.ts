@@ -3,12 +3,19 @@ import { drawCards } from '../ops.js';
 import { playersOf, num } from './util.js';
 
 registerEffect('Draw', {
-  handledParams: ['NumCards', 'Defined', 'Optional', 'RememberDrawn', 'Reveal', 'ValidTgts'],
+  handledParams: ['NumCards', 'Defined', 'Optional', 'RememberDrawn', 'Reveal', 'ValidTgts', 'Upto'],
   aiKind: 'draw',
   *resolve(ctx, ab) {
     const n = num(ctx, ab, 'NumCards', 1);
     for (const p of playersOf(ctx, ab, 'You')) {
-      const got = yield* drawCards(ctx.g, p, n);
+      let k = n;
+      // "draw up to N cards"
+      if (ab.params.Upto === 'True' && n > 0) {
+        const resp = yield { kind: 'chooseNumber', purpose: 'other', player: p, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: draw how many cards? (up to ${n})`, min: 0, max: n, cancellable: false };
+        k = resp.kind === 'number' ? Math.max(0, Math.min(n, resp.value)) : n;
+      }
+      if (k <= 0) continue;
+      const got = yield* drawCards(ctx.g, p, k);
       if (got.length) ctx.g.log(`${ctx.g.pn(p)} draws ${got.length} card${got.length > 1 ? 's' : ''}.`);
       if (ab.params.RememberDrawn === 'True') ctx.remembered.push(...got.map((o) => o.id));
     }
