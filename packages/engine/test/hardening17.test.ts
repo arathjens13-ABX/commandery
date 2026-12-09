@@ -130,4 +130,49 @@ describe('batch 17', () => {
     expect(namesIn(game, 'battlefield', me)).toContain('Boros Garrison');
     expect(namesIn(game, 'hand', me).filter((n) => n === 'Mountain' || n === 'Plains').length).toBe(1);
   });
+  it('Journey to Eternity: when the enchanted creature dies, it returns and the Aura comes back transformed into Atzal', () => {
+    const { game, me } = setup(['Grizzly Bears'], ['Journey to Eternity', 'Murder']);
+    const bears = find(game, 'Grizzly Bears', me);
+    addMana(game, me, { B: 4, G: 2, C: 2 }); game.refreshPending();
+    castName(game, 'Journey to Eternity', targetIs({ kind: 'object', id: bears }));
+    castName(game, 'Murder', targetIs({ kind: 'object', id: bears }));
+    expect(game.g.manualReasons).toEqual([]);
+    const bf = namesIn(game, 'battlefield', me);
+    if (!bf.includes('Atzal, Cave of Eternity')) throw new Error(JSON.stringify(bf) + game.g.s.log.slice(-10).map((l) => String((l as { text?: string }).text ?? l)).join('\n'));
+    expect(bf).toContain('Grizzly Bears');
+  });
+  it("Legion's Landing transforms when you attack with three or more creatures", () => {
+    const { game, me, opp } = setup(["Legion's Landing", 'Grizzly Bears', 'Grizzly Bears', 'Grizzly Bears'], []);
+    const bears = game.g.s.battlefield.filter((id) => game.g.s.objects[id].cardId === c('Grizzly Bears').id);
+    playUntil(game, (gm) => gm.g.s.activePlayer === me && gm.g.s.step === 'main1');
+    playUntil(game, (gm) => gm.g.s.activePlayer !== me, (gm, pid) => (pid === me ? bears.map((a) => ({ attacker: a, target: { kind: 'player' as const, id: opp } })) : []));
+    expect(game.g.manualReasons).toEqual([]);
+    expect(namesIn(game, 'battlefield', me)).toContain('Adanto, the First Fort');
+  });
+  it('Westvale Abbey transforms into Ormendahl by sacrificing five creatures', () => {
+    const { game, me } = setup(['Westvale Abbey', 'Grizzly Bears', 'Grizzly Bears', 'Grizzly Bears', 'Grizzly Bears', 'Grizzly Bears'], []);
+    addMana(game, me, { C: 5 }); game.refreshPending();
+    const abbey = find(game, 'Westvale Abbey', me);
+    act(game, (a) => a.type === 'activate' && a.card === abbey && /Ormendahl|transform/i.test(a.label));
+    expect(game.g.manualReasons).toEqual([]);
+    expect(namesIn(game, 'battlefield', me)).toContain('Ormendahl, Profane Prince');
+    expect(namesIn(game, 'battlefield', me)).not.toContain('Grizzly Bears');
+  });
+  it('a modal double-faced card can be played as its land back face', () => {
+    const { game, me } = setup([], ['Shatterskull Smashing']);
+    act(game, (a) => a.type === 'playLand' && /Shatterskull, the Hammer Pass/.test(a.label), pickOpt(/./));
+    expect(game.g.manualReasons).toEqual([]);
+    expect(namesIn(game, 'battlefield', me)).toContain('Shatterskull, the Hammer Pass');
+  });
+  it('More Than Meets the Eye casts the converted face, and living metal makes it a creature on your turn only', () => {
+    const { game, me } = setup([], ['Blitzwing, Cruel Tormentor']);
+    addMana(game, me, { B: 1, C: 3 }); game.refreshPending();
+    act(game, (a) => a.type === 'cast' && /converted/.test(a.label));
+    expect(game.g.manualReasons).toEqual([]);
+    const bw = game.g.s.battlefield.find((id) => game.g.s.objects[id].cardId === c('Blitzwing, Cruel Tormentor').id)!;
+    expect(chars(game.g, game.g.mustObj(bw)).name).toBe('Blitzwing, Adaptive Assailant');
+    expect(chars(game.g, game.g.mustObj(bw)).types).toContain('creature');
+    playUntil(game, (gm) => gm.g.s.activePlayer !== me && gm.g.s.step === 'main1');
+    expect(chars(game.g, game.g.mustObj(bw)).types).not.toContain('creature');
+  });
 });

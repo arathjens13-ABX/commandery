@@ -96,6 +96,7 @@ registerEffect('ChangeZone', {
     const searching = ab.params.ValidTgts === undefined && ab.params.Defined === undefined;
     if (!searching) {
       const subj = subjects(ctx, ab, 'Self');
+      if (!subj.objects.length && ab.params.Defined === 'Self' && ctx.sourceLki) subj.objects.push(ctx.sourceLki.obj);
       const objs = subj.objects.map((o) => g.obj(o.id) ?? followMoved(ctx, o)).filter((o): o is GameObject => !!o).filter((o) => origins.includes(o.zone) || origins.includes('stack' as ZoneName) && o.zone === 'stack');
       const moved = yield* moveAll(ctx, ab, objs, dest, ctx.controller);
       // hidden -> hidden moves (e.g. Brainstorm's hand -> library) must never publish the card's identity
@@ -170,6 +171,18 @@ function imprintMoved(ctx: Ctx, ab: { params: Record<string, string | undefined>
 function followMoved(ctx: Ctx, o: GameObject): GameObject | undefined {
   const ev = ctx.event;
   if (ev && ev.oldId === o.id && ev.card) return ctx.g.obj(ev.card);
+  // the ability's own source moved this turn (Journey to Eternity: the Aura went to the graveyard as its creature died,
+  // then "return CARDNAME to the battlefield transformed" finds it there)
+  if (o.id === (ctx.source?.id ?? ctx.sourceLki?.obj.id)) {
+    let id: string | undefined = o.id;
+    for (let hop = 0; hop < 4 && id; hop++) {
+      const e = ctx.g.s.turnInfo.entered.find((x) => x.oldId === id);
+      if (!e) break;
+      id = e.id;
+      const now = ctx.g.obj(id);
+      if (now) return now;
+    }
+  }
   return undefined;
 }
 

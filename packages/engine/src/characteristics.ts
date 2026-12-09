@@ -114,6 +114,12 @@ function gatherEffects(g: G): EffInst[] {
     // statics come from the printed face plus script lines granted by effects (addScripts kind 'S')
     const face = g.face(o);
     for (const st of face.statics) if (st.api === 'Continuous') list.push(instFromStatic(g, o, st, face.svars));
+    // continuous statics a printed keyword stands for (living metal); granted keywords can't add layer effects here
+    for (const k of face.keywords) {
+      const impl = getKeyword(keywordName(k));
+      if (!impl?.statics) continue;
+      for (const x of impl.statics(g, o, keywordArg(k))) if (x.st.api === 'Continuous') list.push(instFromStatic(g, o, x.st, { ...face.svars, ...x.svars }));
+    }
     for (const e of s.effects) {
       if (!e.mods.addScripts) continue;
       const affects = e.objs ? e.objs.includes(o.id) : false;

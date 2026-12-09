@@ -616,6 +616,15 @@ export function castOptionsFor(g: G, player: PlayerId, obj: GameObject): CastOpt
       out.push({ obj, faceIndex: 1, alt: 'disturb', label: `${d.faces[1].name} (disturb)`, slots: pcs.slots, hasX: pcs.hasX, extra: pcs.parts.length ? pcs : null, castFrom: 'graveyard', commander: false });
     }
   }
+  // More Than Meets the Eye (702.162): cast the card converted (its back face) from hand for this cost
+  if ((zone === 'hand' || zone === 'command') && d.layout === 'transform' && d.faces[1] && !obj.faceDown) {
+    for (const k of d.faces[0].keywords) {
+      if (keywordName(k) !== 'More Than Meets the Eye') continue;
+      const pcs = parseCosts(keywordArg(k));
+      if (pcs.unsupported.length) continue;
+      out.push({ obj, faceIndex: 1, alt: 'mtmte', label: `${d.faces[1].name} (converted)`, slots: pcs.slots, hasX: pcs.hasX, extra: pcs.parts.length ? pcs : null, castFrom: zone, commander: !!obj.commanderKey && zone === 'command' });
+    }
+  }
   // Flashback
   if (zone === 'graveyard') {
     const f = d.faces[0];

@@ -111,3 +111,16 @@ registerKeyword('Evoke', {
   },
 });
 registerFilterProp('evoked', (_fc, c) => typeof c !== 'string' && c.cast?.alt === 'evoke');
+
+// Cast-time keywords implemented in cast.ts castOptionsFor (no triggers or statics of their own): declared so cards
+// using them are not reported as partly manual.
+registerKeyword('Disturb', { passive: true });
+registerKeyword('More Than Meets the Eye', { passive: true });
+
+// Living metal (702.161): "As long as it's your turn, this Vehicle is also a creature."
+registerKeyword('Living metal', {
+  statics() {
+    const st = parseInlineScript('Mode$ Continuous | Affected$ Card.Self | AddType$ Creature | Condition$ PlayerTurn | Description$ Living metal', 'S');
+    return st ? [{ st, svars: {} }] : [];
+  },
+});
