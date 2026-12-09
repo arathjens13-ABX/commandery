@@ -124,4 +124,10 @@ describe('batch 17', () => {
     expect(namesIn(game, 'graveyard', me)).toContain('Solitude');
     expect(game.g.player(opp).life).toBe(42);
   });
+  it('bots playing Boros Garrison return another land, not the Garrison', () => {
+    const { game, me } = setup(['Mountain', 'Plains'], ['Boros Garrison']);
+    act(game, (a) => a.type === 'playLand' && !!a.card && nameOf(game, a.card as ObjectId) === 'Boros Garrison');
+    expect(namesIn(game, 'battlefield', me)).toContain('Boros Garrison');
+    expect(namesIn(game, 'hand', me).filter((n) => n === 'Mountain' || n === 'Plains').length).toBe(1);
+  });
 });
