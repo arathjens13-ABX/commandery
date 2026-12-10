@@ -13,7 +13,7 @@ import { counterKey, evalNum } from './values.js';
 import { emit } from './events.js';
 
 export interface CostPart {
-  t: 'sac' | 'discard' | 'life' | 'exileFromGrave' | 'exileAnyGrave' | 'exiledToGrave' | 'exileCtrlOrGrave' | 'exileFromHand' | 'exile' | 'subCounter' | 'addCounter' | 'tapXType' | 'untapXType' | 'return' | 'mill' | 'gainLife' | 'unattach' | 'reveal' | 'energy' | 'draw' | 'exert' | 'removeAnyCounter' | 'tapPower';
+  t: 'sac' | 'discard' | 'life' | 'exileFromGrave' | 'exileAnyGrave' | 'exiledToGrave' | 'exileCtrlOrGrave' | 'exileFromHand' | 'exile' | 'subCounter' | 'addCounter' | 'tapXType' | 'untapXType' | 'return' | 'mill' | 'gainLife' | 'unattach' | 'reveal' | 'energy' | 'draw' | 'exert' | 'removeAnyCounter' | 'tapPower' | 'collectEvidence' | 'blight' | 'behold';
   n: string; // count expression (int or 'X')
   filter?: string; // valid-card filter ('CARDNAME' => self)
   desc?: string;
@@ -87,6 +87,12 @@ export function parseCosts(cost: string | undefined): ParsedCosts {
         case 'Draw': part('draw'); break;
         case 'tapPower': part('tapPower', { filter: a[1] ?? 'Creature', desc: a[2] }); break;
         case 'Exert': part('exert', { filter: a[1] ?? 'CARDNAME' }); break;
+        // Collect evidence N (701.59): exile cards with total mana value N or more from your graveyard
+        case 'CollectEvidence': out.parts.push({ t: 'collectEvidence', n: a[0] ?? '1', raw: tok }); break;
+        // Blight N (Lorwyn Eclipsed): put N -1/-1 counters on a creature you control
+        case 'Blight': out.parts.push({ t: 'blight', n: a[0] ?? '1', raw: tok }); break;
+        // Behold a <type> (Lorwyn Eclipsed): choose a <type> you control or reveal one from your hand
+        case 'Behold': part('behold', { filter: a[1] ?? 'Card', desc: a[2] }); break;
         case 'RemoveAnyCounter': part('removeAnyCounter', { counter: a[1] ?? 'Any', filter: a[2] ?? 'CARDNAME', desc: a[3] }); break;
         default: out.unsupported.push(`cost:${name}`);
       }
@@ -198,6 +204,9 @@ export function canPayParts(g: G, ctrl: PlayerId, source: GameObject | undefined
         if (costCandidates(g, ctrl, source, p, ctx).length < n) return false;
         break;
       }
+      case 'collectEvidence': if (g.inZone('graveyard', ctrl).reduce((a, o) => a + chars(g, o).cmc, 0) < n) return false; break;
+      case 'blight': if (!g.battlefieldOf(ctrl).some((o) => chars(g, o).types.includes('creature'))) return false; break;
+      case 'behold': if (!beholdCands(g, ctrl, source, p, ctx).length) return false; break;
       case 'removeAnyCounter': if (removableCounterObjects(g, ctrl, source, p, ctx).reduce((a, o) => a + totalRemovable(o, p.counter ?? 'Any'), 0) < n) return false; break;
       default: break;
     }
@@ -263,6 +272,48 @@ export function* payParts(g: G, ctrl: PlayerId, source: GameObject | undefined, 
         g.s.revealed.push({ id: ++g.s.nextReveal, cards: chosen.map((o) => o.id), by: ctrl, to: 'all', reason: source ? g.nameOf(source) : 'cost' });
         g.log(`${g.pn(ctrl)} reveals ${chosen.map((o) => g.nameOf(o)).join(', ')}.`, { kind: 'game', player: ctrl });
         g.touch();
+        break;
+      }
+      case 'collectEvidence': {
+        const gy = g.inZone('graveyard', ctrl);
+        let chosen: GameObject[] = [];
+        for (;;) {
+          const resp = yield { kind: 'chooseCards', purpose: 'additionalCost', player: ctrl, prompt: `Collect evidence ${n}: exile cards with total mana value ${n} or more from your graveyard`, sourceId: source?.id, from: gy.map((o) => o.id), min: 1, max: gy.length, cancellable };
+          if (resp.kind === 'cancel') return false;
+          chosen = resp.kind === 'cards' ? resp.cards.map((id) => g.mustObj(id)) : [];
+          if (chosen.reduce((a, o) => a + chars(g, o).cmc, 0) >= n) break;
+          if (resp.kind !== 'cards') { chosen = [...gy]; break; }
+        }
+        const list = (scratch.collected ??= []) as GameObject[];
+        for (const o of chosen) { list.push(structuredClone(o)); yield* moveObject(g, o.id, 'exile', { cause: 'collectEvidence' }); }
+        g.log(`${g.pn(ctrl)} collects evidence ${n}.`);
+        break;
+      }
+      case 'blight': {
+        const cands = g.battlefieldOf(ctrl).filter((o) => chars(g, o).types.includes('creature'));
+        let pick = cands[0];
+        if (cands.length > 1) {
+          const resp = yield { kind: 'chooseCards', purpose: 'additionalCost', player: ctrl, prompt: `Blight ${n}: choose a creature you control to get ${n} -1/-1 counter${n === 1 ? '' : 's'}`, sourceId: source?.id, from: cands.map((o) => o.id), min: 1, max: 1, cancellable };
+          if (resp.kind === 'cancel') return false;
+          if (resp.kind === 'cards' && resp.cards[0]) pick = g.mustObj(resp.cards[0]);
+        }
+        if (pick) { addCounters(g, { kind: 'object', id: pick.id }, 'M1M1', n); g.log(`${g.pn(ctrl)} blights ${n}: ${g.r(pick)} gets ${n} -1/-1 counter${n === 1 ? '' : 's'}.`); }
+        break;
+      }
+      case 'behold': {
+        const cands = beholdCands(g, ctrl, source, p, ctx);
+        let pick = cands[0];
+        if (cands.length > 1) {
+          const resp = yield { kind: 'chooseCards', purpose: 'additionalCost', player: ctrl, prompt: `Behold ${p.desc ?? 'a card'}: choose one you control or reveal one from your hand`, sourceId: source?.id, from: cands.map((o) => o.id), min: 1, max: 1, cancellable };
+          if (resp.kind === 'cancel') return false;
+          if (resp.kind === 'cards' && resp.cards[0]) pick = g.mustObj(resp.cards[0]);
+        }
+        if (pick) {
+          if (pick.zone === 'hand') g.s.revealed.push({ id: ++g.s.nextReveal, cards: [pick.id], by: ctrl, to: 'all', reason: source ? g.nameOf(source) : 'behold' });
+          g.log(`${g.pn(ctrl)} beholds ${g.nameOf(pick)}.`, { kind: 'game', player: ctrl });
+          ((scratch.beheld ??= []) as GameObject[]).push(structuredClone(pick));
+          g.touch();
+        }
         break;
       }
       case 'removeAnyCounter': {
@@ -333,3 +384,9 @@ export function* payParts(g: G, ctrl: PlayerId, source: GameObject | undefined, 
 }
 
 export type { ObjectId };
+
+function beholdCands(g: G, ctrl: PlayerId, source: GameObject | undefined, p: CostPart, ctx?: Ctx): GameObject[] {
+  const fc = costFc(g, ctrl, source, ctx);
+  const f = p.filter ?? 'Card';
+  return [...g.battlefieldOf(ctrl), ...g.inZone('hand', ctrl)].filter((o) => o.id !== source?.id && matchesFilter(fc, f, o));
+}

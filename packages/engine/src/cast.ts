@@ -1360,6 +1360,31 @@ export function* castSpell(g: G, player: PlayerId, objId: ObjectId, optionKey: n
       if (pick && pick !== 'none') { paid.promised = pick; g.log(`${g.pn(player)} promises ${g.pn(pick)} a gift (${what}).`); }
     }
   }
+  // "As an additional cost to cast this spell, <cost A> or pay <cost B>" (K:AlternateAdditionalCost:A:B): choose one, then pay it
+  if (!faceDownCast) for (const k of mc.keywords) {
+    if (keywordName(k) !== 'AlternateAdditionalCost') continue;
+    const alts = keywordArg(k).split(':').map((c0) => ({ raw: c0, pc: parseCosts(c0) })).filter((a) => !a.pc.unsupported.length && !a.pc.tap);
+    const ok = alts.filter((a) => canPayParts(g, player, moved, a.pc, x, ctx));
+    if (!ok.length) return fail();
+    let pick = ok[0];
+    if (ok.length > 1) {
+      const resp = yield { kind: 'chooseOption', purpose: 'additionalCost', player, prompt: `${face.name}: choose the additional cost`, sourceId: moved.id, options: ok.map((a, i) => ({ id: String(i), label: a.pc.manaText && !a.pc.parts.length ? `Pay ${a.pc.manaText}` : costLabel(a.raw) })), min: 1, max: 1, cancellable: true };
+      if (resp.kind === 'cancel') return fail();
+      if (resp.kind === 'options') pick = ok[parseInt(resp.ids[0], 10) || 0] ?? ok[0];
+    }
+    optSlots.push(...pick.pc.slots);
+    optParts.push(pick.pc);
+  }
+  // "As an additional cost to cast this spell, you may <cost>" (Mode$ OptionalCost on the card itself: collect evidence, blight, behold)
+  if (!faceDownCast) for (const st of mc.statics) {
+    if (st.api !== 'OptionalCost' || (st.params.ValidCard ?? 'Card.Self') !== 'Card.Self') continue;
+    const pcs = parseCosts(st.params.Cost);
+    if (pcs.unsupported.length || pcs.tap || !canPayParts(g, player, moved, pcs, x, ctx)) continue;
+    const what = (st.params.Description ?? '').replace(/^As an additional cost to cast this spell, you may /i, '').replace(/\s*\(.*$/, '').replace(/\.$/, '') || st.params.Cost;
+    const resp = yield { kind: 'chooseOption', purpose: 'kicker', player, prompt: `${face.name}: ${what}?`, sourceId: moved.id, options: [{ id: 'yes', label: 'Yes' }, { id: 'no', label: 'No' }], min: 1, max: 1, cancellable: true };
+    if (resp.kind === 'cancel') return fail();
+    if (resp.kind === 'options' && resp.ids[0] === 'yes') { optSlots.push(...pcs.slots); optParts.push(pcs); paid.optionalCost = true; }
+  }
   kickerSlots = kickerSlots.concat(optSlots);
   // targets (601.2c)
   let needs = collectNeeds(ctx, rootForTargets, item.modes);
@@ -1621,4 +1646,21 @@ export function powerUpSlots(g: G, o: GameObject, ab: ScriptAbility, slots: Cost
   }
   out = addGeneric(out, -extra);
   return out;
+}
+
+/** "Sac<1/Creature>" -> "Sacrifice a creature", "Blight<1>" -> "Blight 1", "Discard<1/Card>" -> "Discard a card" (decision labels). */
+function costLabel(raw: string): string {
+  const m = /^([A-Za-z]+)<([^>]*)>$/.exec(raw.trim());
+  if (!m) return raw;
+  const [n, f, desc] = m[2].split('/');
+  const what = desc ?? (f ? f.split('.')[0].toLowerCase() : '');
+  const cnt = n === '1' ? (/^[aeiou]/.test(what) ? 'an' : 'a') : n;
+  switch (m[1]) {
+    case 'Sac': return `Sacrifice ${cnt} ${what}`;
+    case 'Discard': return `Discard ${cnt} ${what || 'card'}`;
+    case 'PayLife': return `Pay ${n} life`;
+    case 'Blight': return `Blight ${n}`;
+    case 'CollectEvidence': return `Collect evidence ${n}`;
+    default: return `${m[1]} ${m[2]}`;
+  }
 }

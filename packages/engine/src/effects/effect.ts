@@ -1,4 +1,5 @@
 // `Effect` (basic): creates short-lived continuous effects / delayed triggered abilities.
+import type { Gen } from '../util.js';
 import type { ScriptAbility } from '@commandery/shared';
 import { getReplacement, registerEffect, getStatic } from '../registry.js';
 import type { Ctx } from '../registry.js';
@@ -15,13 +16,26 @@ import { matchesFilter, filterCtxFor } from '../filters.js';
 export const EFFECT_STATIC_PARAMS = ['Mode', 'Affected', 'AffectedDefined', 'AddPower', 'AddToughness', 'SetPower', 'SetToughness', 'AddKeyword', 'RemoveKeyword', 'RemoveAllAbilities', 'Description', 'EffectZone', 'AdjustLandPlays', 'AffectedZone', 'AddHiddenKeyword'];
 
 registerEffect('Effect', {
-  handledParams: ['StaticAbilities', 'Triggers', 'Duration', 'Name', 'RememberObjects', 'ImprintCards', 'EffectOwner', 'AILogic', 'Image', 'ValidTgts', 'Defined', 'SVars', 'Abilities', 'ReplacementEffects', 'Boon', 'ExileOnMoved', 'SetChosenNumber'],
+  handledParams: ['Stackable', 'StaticAbilities', 'Triggers', 'Duration', 'Name', 'RememberObjects', 'ImprintCards', 'EffectOwner', 'AILogic', 'Image', 'ValidTgts', 'Defined', 'SVars', 'Abilities', 'ReplacementEffects', 'Boon', 'ExileOnMoved', 'SetChosenNumber'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;
     // the effect's "chosen number" (Droning Bureaucrats: "each creature with mana value X") lives on its source here
     if (p.SetChosenNumber !== undefined && ctx.source) ctx.source.chosen.number = evalNum(ctx, p.SetChosenNumber);
     if (p.Abilities) throw new EngineUnsupported('Effect with abilities');
+    // "Stackable$ False": a second copy of the same named effect (an emblem you already have) adds nothing
+    if (p.Stackable === 'False' && p.Name && g.s.effects.some((e) => e.name === p.Name && e.controller === ctx.controller)) return;
+    const before = new Set(g.s.effects.map((e) => e.id));
+    try { yield* resolveEffectBody(ctx, ab); } finally {
+      if (p.Name) for (const e of g.s.effects) if (!before.has(e.id)) e.name = p.Name;
+    }
+  },
+});
+
+function* resolveEffectBody(ctx: Ctx, ab: ScriptAbility): Gen<void> {
+  {
+    const g = ctx.g;
+    const p = ab.params;
     const dur = durationFromForge(p.Duration);
     if (p.ReplacementEffects) {
       const rem: string[] = [...ctx.remembered, ...chosenMarks(ctx)];
@@ -116,8 +130,8 @@ registerEffect('Effect', {
         g.s.delayed.push(dt);
       }
     }
-  },
-});
+  }
+}
 
 export const EFFECT_PLAY_PARAMS = ['Mode', 'MayPlay', 'Affected', 'AffectedZone', 'EffectZone', 'MayPlayWithoutManaCost', 'MayPlayLimit', 'MayPlayIgnoreType', 'MayPlayIgnoreColor', 'MayLookAt', 'Description', 'Secondary', 'MayPlayDontGrantZonePermissions', 'MayPlayText'];
 const PLAY_OK = new Set(EFFECT_PLAY_PARAMS);

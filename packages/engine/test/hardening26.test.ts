@@ -6,6 +6,7 @@ import { botRespond } from '../src/bot.js';
 import { chars } from '../src/characteristics.js';
 import { createCardObject } from '../src/ops.js';
 import { buildView } from '../src/view.js';
+import { performSBA } from '../src/sba.js';
 import { pend, respond, drive, nameOf, namesIn } from './helpers.js';
 import { setup, c } from './boardSetup.js';
 const find = (game: GameImpl, name: string, pid?: PlayerId) => game.g.s.battlefield.find((id) => game.g.s.objects[id].cardId === c(name).id && (!pid || game.g.s.objects[id].controller === pid)) as ObjectId;
@@ -122,5 +123,42 @@ describe('batch 26', () => {
     activate(game, tm);
     expect(jace()?.counters.LOYALTY).toBe(4);
     expect(game.g.s.objects[tm].counters.P1P1).toBe(2);
+  });
+  it('Optional additional cost: Burning Curiosity with blight 1 exiles three, without exiles two', () => {
+    for (const pay of [true, false]) {
+      const { game, me } = setup(['Grizzly Bears'], ['Burning Curiosity']);
+      addMana(game, me, { R: 1, C: 2 }); game.refreshPending();
+      const ex0 = namesIn(game, 'exile', me).length;
+      castName(game, 'Burning Curiosity', pickOpt(pay ? /^yes$/i : /^no$/i));
+      expect(namesIn(game, 'exile', me).length - ex0).toBe(pay ? 3 : 2);
+      expect(game.g.s.objects[find(game, 'Grizzly Bears', me)].counters.M1M1 ?? 0).toBe(pay ? 1 : 0);
+    }
+  });
+  it('Alternate additional cost: Bone Shards by discarding a card instead of sacrificing', () => {
+    const { game, me, opp } = setup(['Llanowar Elves'], ['Bone Shards', 'Lightning Bolt'], ['Grizzly Bears']);
+    addMana(game, me, { B: 1 }); game.refreshPending();
+    let offered: string[] = [];
+    castName(game, 'Bone Shards', both((d) => {
+      if (d.kind !== 'chooseOption' || !/additional cost/.test(d.prompt)) return undefined;
+      offered = d.options.map((o) => o.label);
+      return { kind: 'options', ids: [d.options.find((o) => /Discard/.test(o.label))!.id] };
+    }, targetIs({ kind: 'object', id: find(game, 'Grizzly Bears', opp) })));
+    expect(offered).toEqual(['Sacrifice a creature', 'Discard a card']);
+    expect(mine(game, opp, 'Grizzly Bears')).toHaveLength(0);
+    expect(mine(game, me, 'Llanowar Elves')).toHaveLength(1);
+    expect(namesIn(game, 'graveyard', me)).toHaveLength(2);
+  });
+  it('Control Magic: you control the enchanted creature, and it goes back when the aura leaves', () => {
+    const { game, me, opp } = setup([], ['Control Magic'], ['Grizzly Bears']);
+    addMana(game, me, { U: 2, C: 2 }); game.refreshPending();
+    const bears = find(game, 'Grizzly Bears', opp);
+    castName(game, 'Control Magic', targetIs({ kind: 'object', id: bears }));
+    expect(game.g.s.objects[bears].controller).toBe(me);
+    const cm = find(game, 'Control Magic', me);
+    game.g.s.objects[cm].attachedTo = undefined;
+    const it = performSBA(game.g);
+    for (let r = it.next(); !r.done; r = it.next(undefined as never)) { /* no decisions expected */ }
+    expect(namesIn(game, 'graveyard', me)).toContain('Control Magic');
+    expect(game.g.s.objects[bears].controller).toBe(opp);
   });
 });

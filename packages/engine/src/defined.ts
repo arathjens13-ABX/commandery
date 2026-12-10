@@ -191,8 +191,8 @@ export function resolveDefined(ctx: Ctx, def: string | undefined, ownTargets?: T
         if (typeof pr === 'string') out.players.push(pr);
         break;
       }
-      case 'Sacrificed': case 'Discarded': case 'Exiled': case 'Cost': {
-        const key = d === 'Sacrificed' ? 'sacrificed' : d === 'Discarded' ? 'discarded' : 'exiled';
+      case 'Sacrificed': case 'Discarded': case 'Exiled': case 'Cost': case 'Collected': case 'Beheld': {
+        const key = d === 'Sacrificed' ? 'sacrificed' : d === 'Discarded' ? 'discarded' : d === 'Collected' ? 'collected' : d === 'Beheld' ? 'beheld' : 'exiled';
         const ids = (ctx.scratch[key] as GameObject[] | undefined) ?? [];
         out.objects.push(...ids);
         break;
