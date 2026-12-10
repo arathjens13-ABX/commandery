@@ -89,6 +89,36 @@ describe('batch 29 blocks', () => {
   });
 });
 
+describe('batch 29 more', () => {
+  it('Prototype: Boulderbranch Golem cast prototyped is a green 3/3', () => {
+    const { game, me } = setup([], ['Boulderbranch Golem']);
+    addMana(game, me, { G: 1, C: 3 }); game.refreshPending();
+    act(game, (a) => a.type === 'cast' && /prototype/i.test(a.label));
+    const id = find(game, 'Boulderbranch Golem', me);
+    const ch = chars(game.g, game.g.s.objects[id]);
+    expect([ch.power, ch.toughness]).toEqual([3, 3]);
+    expect(ch.colors).toEqual(['G']);
+    expect(life(game, me)).toBe(43);
+  });
+  it('Awaken: Ondu Rising awakened makes a land a 4/4 creature', () => {
+    const { game, me } = setup(['Plains'], ['Ondu Rising']);
+    addMana(game, me, { W: 1, C: 4 }); game.refreshPending();
+    act(game, (a) => a.type === 'cast' && /awaken/i.test(a.label));
+    const pl = find(game, 'Plains', me);
+    const ch = chars(game.g, game.g.s.objects[pl]);
+    expect(ch.types).toContain('creature');
+    expect([ch.power, ch.toughness]).toEqual([4, 4]);
+  });
+  it('Learn: Igneous Inspiration lets you discard a card to draw one', () => {
+    const { game, me, opp } = setup([], ['Igneous Inspiration', 'Forest']);
+    addMana(game, me, { R: 1, C: 2 }); game.refreshPending();
+    const lib = game.g.s.lists[me].library.length;
+    castName(game, 'Igneous Inspiration', both(targetIs({ kind: 'player', id: opp }), (d) => d.kind === 'chooseCards' && /learn/i.test(d.prompt) ? { kind: 'cards', cards: d.from.filter((id) => nameOf(game, id as ObjectId) === 'Forest').slice(0, 1) } : undefined));
+    expect(namesIn(game, 'graveyard', me)).toContain('Forest');
+    expect(game.g.s.lists[me].library.length).toBe(lib - 1);
+  });
+});
+
 describe('batch 28', () => {
   it('DiscardedAll: Marauding Mako gets a counter per card discarded in one batch', () => {
     const { game, me } = setup(['Marauding Mako'], ['Faithless Looting']);

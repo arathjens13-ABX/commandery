@@ -676,6 +676,8 @@ export function castOptionsFor(g: G, player: PlayerId, obj: GameObject): CastOpt
       let timing: CastOption['timing'];
       let costStr = cost;
       if (kn === 'Dash') alt = 'dash';
+      else if (kn === 'Prototype') alt = 'prototype';
+      else if (kn === 'Awaken') { alt = 'awaken'; costStr = keywordArg(k).split(':')[1] ?? ''; }
       else if (kn === 'Mutate') alt = 'mutate';
       else if (kn === 'Warp') alt = 'warp';
       else if (kn === 'Bestow') alt = 'bestow';

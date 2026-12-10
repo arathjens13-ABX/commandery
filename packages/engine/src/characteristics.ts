@@ -57,12 +57,18 @@ export function baseChars(g: G, o: GameObject): Chars {
       text: '', abilitiesLost: true, faceDown: true,
     };
   }
-  const pc = parseManaCost(face.manaCost);
-  return {
+  // Prototype (702.160): cast prototyped, it has the prototype mana cost, power and toughness (and the colors of that cost)
+  let proto: { cost: string; p: string; t: string } | undefined;
+  if (o.cast?.alt === 'prototype' && (o.zone === 'stack' || o.zone === 'battlefield')) {
+    const k = face.keywords.find((x) => keywordName(x) === 'Prototype');
+    if (k) { const [cost, p, t] = keywordArg(k).split(':'); proto = { cost, p, t }; }
+  }
+  const pc = parseManaCost(proto ? proto.cost : face.manaCost);
+  const res: Chars = {
     name: face.name,
-    manaCost: face.manaCost,
+    manaCost: proto ? proto.cost : face.manaCost,
     cmc: pc.cmc,
-    colors: [...face.colors],
+    colors: proto ? (['W', 'U', 'B', 'R', 'G'] as const).filter((col) => new RegExp(`\\b${col}\\b|${col}/|/${col}`).test(proto!.cost)) as typeof face.colors : [...face.colors],
     supertypes: [...face.types.supertypes],
     types: face.types.cardTypes.map((t) => t.toLowerCase()),
     subtypes: [...face.types.subtypes],
@@ -81,6 +87,8 @@ export function baseChars(g: G, o: GameObject): Chars {
     abilitiesLost: false,
     faceDown: false,
   };
+  if (proto) { res.power = intOrZero(proto.p); res.toughness = intOrZero(proto.t); }
+  return res;
 }
 
 // ---------------------------------------------------------------------------------------------------------------

@@ -3,7 +3,10 @@ import type { ScriptAbility, TargetRef } from '@commandery/shared';
 import type { G } from './core.js';
 import type { StackItem, PendingTrigger, GameObject } from './state.js';
 import type { Gen } from './util.js';
-import { chars, hasKeyword } from './characteristics.js';
+import { chars, hasKeyword, parseInlineScript } from './characteristics.js';
+import { keywordName, keywordArg } from './registry.js';
+import { chooseCards } from './effects/util.js';
+import { putCountersOn } from './effects/putCounter.js';
 import { ctxFor, ctxFromItem, runChain, describe } from './resolve.js';
 import { collectNeeds, chooseTargetsFor, recheckTargets, announceTargets } from './targeting.js';
 import { chainOf, svarAbility } from './abilities.js';
@@ -213,6 +216,21 @@ function* resolveSpell(g: G, item: StackItem, ctx: ReturnType<typeof ctxFromItem
     if (gab) yield* runChain(ctx, gab, 'GiftAbility', []);
   }
   yield* runLogged(g, ctx, root, g.r(obj), describe(ctx, root), 'spell');
+  // Awaken N (702.113): cast for its awaken cost, put N +1/+1 counters on a land you control; it becomes a 0/0 Elemental
+  // creature with haste (the land is chosen here rather than targeted on cast)
+  if (item.alt === 'awaken') {
+    const k = c.keywords.find((x) => keywordName(x) === 'Awaken');
+    const n = k ? parseInt(keywordArg(k).split(':')[0], 10) || 0 : 0;
+    const lands = g.battlefieldOf(item.controller).filter((o) => chars(g, o).types.includes('land'));
+    const pick = lands.length ? (yield* chooseCards(ctx, item.controller, lands, 1, 1, `Awaken ${n}: choose a land you control`))[0] : undefined;
+    if (pick) {
+      const sub = ctxFor(g, { controller: item.controller, source: obj, sourceName: g.nameOf(obj), svars: {}, remembered: [pick.id] });
+      const anim = parseInlineScript('DB$ Animate | Defined$ Remembered | Power$ 0 | Toughness$ 0 | Types$ Creature,Elemental | Keywords$ Haste | Duration$ Permanent', 'DB');
+      if (anim) yield* runChain(sub, anim, 'Awaken', []);
+      yield* putCountersOn(sub, { kind: 'object', id: pick.id }, 'P1P1', n);
+      g.log(`${g.r(pick)} awakens with ${n} +1/+1 counter${n === 1 ? '' : 's'}.`);
+    }
+  }
   // spell ends up in graveyard (or exile for flashback / adventure); it may have been moved by its own effects (e.g. returned to hand)
   const still = g.obj(obj.id);
   if (still && still.zone === 'stack') {
