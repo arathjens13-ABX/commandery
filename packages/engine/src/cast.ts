@@ -437,8 +437,8 @@ function faceFor(g: G, obj: GameObject, idx: number): CardFace | undefined {
 // ---------------------------------------------------------------------------------------------------------------
 // MayPlay statics ("You may play lands from your graveyard", "you may cast the top card of your library", ...)
 // ---------------------------------------------------------------------------------------------------------------
-export interface MayPlayGrant { free: boolean }
-const MAYPLAY_OK = new Set(['Mode', 'MayPlay', 'Affected', 'AffectedZone', 'EffectZone', 'MayPlayWithoutManaCost', 'Description', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone', 'PresentPlayer']);
+export interface MayPlayGrant { free: boolean; /** MayPlayLimit$: turn tally key counting uses of this static */ limitKey?: string }
+const MAYPLAY_OK = new Set(['Mode', 'MayPlay', 'Affected', 'AffectedZone', 'EffectZone', 'MayPlayWithoutManaCost', 'Description', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone', 'PresentPlayer', 'MayPlayLimit']);
 const mayPlayCache = new WeakMap<G, { ver: number; player: PlayerId; map: Map<ObjectId, MayPlayGrant> }>();
 
 /** Objects `player` may play/cast from where they are because of a supported `Continuous | MayPlay$ True` static. */
@@ -455,7 +455,8 @@ export function mayPlayGrants(g: G, player: PlayerId): Map<ObjectId, MayPlayGran
     if (!onBf && !def?.faces.some((f) => f.statics.some((s) => s.params.MayPlay))) continue;
     const sts = onBf ? chars(g, src).statics : (g.face(src).statics);
     const svars = onBf ? chars(g, src).svars : g.face(src).svars;
-    for (const st of sts) {
+    for (let si = 0; si < sts.length; si++) {
+      const st = sts[si];
       if (st.api !== 'Continuous' || st.params.MayPlay !== 'True') continue;
       if (Object.keys(st.params).some((k) => !MAYPLAY_OK.has(k))) continue; // limits, alt costs, raise costs...: not automated
       const ez = (st.params.EffectZone ?? 'Battlefield').toLowerCase();
@@ -463,6 +464,9 @@ export function mayPlayGrants(g: G, player: PlayerId): Map<ObjectId, MayPlayGran
       const cx = ctxForSource(g, src, svars);
       try { if (!conditionOk(cx, st.params)) continue; } catch { continue; }
       if (src.controller !== player) continue;
+      // "Once during each of your turns, you may cast ...": counted per source static per turn
+      const limitKey = st.params.MayPlayLimit ? `mayplay:${src.id}:${si}` : undefined;
+      if (limitKey && (g.s.turnInfo.tally?.[limitKey] ?? 0) >= (parseInt(st.params.MayPlayLimit, 10) || 1)) continue;
       const fc = filterCtxFor(g, src.controller, src, svars);
       const zones = (st.params.AffectedZone ?? 'Battlefield').toLowerCase().split(',').map((z) => z.trim());
       for (const z of zones) {
@@ -473,7 +477,7 @@ export function mayPlayGrants(g: G, player: PlayerId): Map<ObjectId, MayPlayGran
             const cand = g.s.objects[id];
             if (!cand || !matchesFilter(fc, st.params.Affected ?? 'Card.Self', cand)) continue;
             const prev = map.get(cand.id);
-            map.set(cand.id, { free: st.params.MayPlayWithoutManaCost === 'True' || !!prev?.free });
+            map.set(cand.id, { free: st.params.MayPlayWithoutManaCost === 'True' || !!prev?.free, limitKey: prev && !prev.limitKey ? undefined : limitKey });
           }
         }
       }
@@ -584,6 +588,8 @@ export function castOptionsFor(g: G, player: PlayerId, obj: GameObject): CastOpt
     const f = d.faces[fi];
     if (!f) continue;
     if (f.types.cardTypes.includes('Land')) continue;
+    // Aftermath (702.127): that half can be cast only from a graveyard
+    if (f.keywords.some((k) => keywordName(k) === 'Aftermath')) continue;
     const pc = parseManaCost(f.manaCost);
     out.push({
       obj, faceIndex: fi, label: fi === 0 ? f.name : f.name, slots: pc.slots, hasX: pc.hasX, extra: null, castFrom: zone,
@@ -626,6 +632,16 @@ export function castOptionsFor(g: G, player: PlayerId, obj: GameObject): CastOpt
       const epcs = parseCosts(keywordArg(k).split(':')[0]);
       if (epcs.unsupported.length || epcs.tap || epcs.untap) continue;
       out.push({ obj, faceIndex: 0, alt: 'evoke', label: `${f.name} (evoke)`, slots: epcs.slots, hasX: epcs.hasX, extra: epcs.parts.length ? epcs : null, castFrom: zone, commander: !!obj.commanderKey && zone === 'command' });
+    }
+  }
+  // Blitz (702.152): an alternative cost; haste, "dies: draw a card", sacrificed at the next end step (keywords/combatKw.ts)
+  if ((zone === 'hand' || zone === 'command') && !obj.faceDown) {
+    const f = d.faces[0];
+    for (const k of f.keywords) {
+      if (keywordName(k) !== 'Blitz') continue;
+      const bpcs = parseCosts(keywordArg(k).split(':')[0]);
+      if (bpcs.unsupported.length || bpcs.tap || bpcs.untap) continue;
+      out.push({ obj, faceIndex: 0, alt: 'blitz', label: `${f.name} (blitz)`, slots: bpcs.slots, hasX: bpcs.hasX, extra: bpcs.parts.length ? bpcs : null, castFrom: zone, commander: !!obj.commanderKey && zone === 'command' });
     }
   }
   // Overload (702.96): an alternative cost; "target" becomes "each" (overloadAbility)
@@ -678,6 +694,27 @@ export function castOptionsFor(g: G, player: PlayerId, obj: GameObject): CastOpt
       if (pcs.unsupported.length) continue;
       out.push({ obj, faceIndex: 0, alt: 'flashback', label: `${f.name} (flashback)`, slots: pcs.slots, hasX: pcs.hasX, extra: pcs, castFrom: 'graveyard', commander: false });
     }
+    // Escape (702.138): cast it from the graveyard for its escape cost (usually mana plus exiling other cards from your graveyard)
+    // Retrace (702.81): cast it from the graveyard by discarding a land card in addition to its other costs
+    // Jump-start (702.133): cast it from the graveyard by discarding a card in addition; then exile it
+    // Mayhem: "you may cast this card from your graveyard for its mayhem cost if you discarded it this turn"
+    const mc0 = parseManaCost(f.manaCost);
+    for (const k of f.keywords) {
+      const kn = keywordName(k);
+      let pcs: ParsedCosts | null = null; let alt = ''; let slots: CostSlot[] = []; let hasX = false;
+      if (kn === 'Escape') { pcs = parseCosts(keywordArg(k).split(':')[0]); alt = 'escape'; slots = pcs.slots; hasX = pcs.hasX; }
+      else if (kn === 'Retrace') { pcs = parseCosts('Discard<1/Land/land card>'); alt = 'retrace'; slots = mc0.slots; hasX = mc0.hasX; }
+      else if (kn === 'Jump-start') { pcs = parseCosts('Discard<1/Card/card>'); alt = 'jumpstart'; slots = mc0.slots; hasX = mc0.hasX; }
+      else if (kn === 'Mayhem' && obj.flags.discardedThisTurn) { pcs = parseCosts(keywordArg(k).split(':')[0]); alt = 'mayhem'; slots = pcs.slots; hasX = pcs.hasX; }
+      if (!pcs || pcs.unsupported.length || pcs.tap || pcs.untap || f.types.cardTypes.includes('Land')) continue;
+      out.push({ obj, faceIndex: 0, alt, label: `${f.name} (${kn.toLowerCase()})`, slots, hasX, extra: pcs.parts.length ? pcs : null, castFrom: 'graveyard', commander: false });
+    }
+    // Aftermath: the second half of a split card, from the graveyard; exiled afterwards
+    if (d.layout === 'split') d.faces.forEach((af, fi) => {
+      if (!af.keywords.some((k) => keywordName(k) === 'Aftermath')) return;
+      const pc = parseManaCost(af.manaCost);
+      out.push({ obj, faceIndex: fi, alt: 'aftermath', label: `${af.name} (aftermath)`, slots: pc.slots, hasX: pc.hasX, extra: null, castFrom: 'graveyard', commander: false });
+    });
     // Harmonize (702.180): cast from the graveyard for its harmonize cost, then exile it; castSpell offers the creature tap
     for (const k of f.keywords) {
       if (keywordName(k) !== 'Harmonize') continue;
@@ -1079,6 +1116,8 @@ export function canActivate(g: G, player: PlayerId, o: GameObject, c: Chars, ab:
 export function* playLand(g: G, player: PlayerId, objId: ObjectId, faceIndex: number): Gen<void> {
   const o = g.mustObj(objId);
   const name = g.def(o)?.faces[faceIndex]?.name ?? g.nameOf(o);
+  const limKey = o.zone !== 'hand' ? mayPlayGrants(g, player).get(objId)?.limitKey : undefined;
+  if (limKey) { const t = (g.s.turnInfo.tally ??= {}); t[limKey] = (t[limKey] ?? 0) + 1; }
   const moved = yield* moveObject(g, objId, 'battlefield', { faceIndex, controller: player, cast: { from: o.zone, x: 0, kicked: 0, manaSpent: 0, colorsSpent: [] } });
   const p = g.player(player);
   p.landsPlayed++;
@@ -1107,6 +1146,7 @@ export function* castSpell(g: G, player: PlayerId, objId: ObjectId, optionKey: n
   const opts = castOptionsFor(g, player, obj0);
   const opt = opts[optionKey];
   if (!opt) return false;
+  const limKey = opt.alt === 'mayplay' || opt.alt === 'free' ? mayPlayGrants(g, player).get(objId)?.limitKey : undefined;
   const snap = structuredClone(g.s);
   const fail = (): boolean => {
     restoreSnapshot(g, snap);
@@ -1248,6 +1288,7 @@ export function* castSpell(g: G, player: PlayerId, objId: ObjectId, optionKey: n
   (ti.cast[player] ??= []).push({ id: moved.id, cardId: moved.cardId, types: chNow.types, cmc: chNow.cmc, colors: chNow.colors });
   g.player(player).spellsCast++;
   g.s.stormCount++;
+  if (limKey) { const t = (ti.tally ??= {}); t[limKey] = (t[limKey] ?? 0) + 1; }
   g.log(`${g.pn(player)} casts ${faceDownCast ? 'a face-down creature spell' : g.r(moved)}${item.alt ? ` (${item.alt})` : ''}${Object.values(item.targets).flat().length ? ' targeting ' + describeTargets(g, Object.values(item.targets).flat()) : ''}.`, { kind: 'action', player });
   g.touch();
   emit(g, { type: 'SpellCast', card: moved.id, player, extra: { from: fromZone, x, stormBefore: g.s.stormCount - 1 } });

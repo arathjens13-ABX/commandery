@@ -193,7 +193,7 @@ function finishMove(g: G, old: GameObject, lki: LKI, from: ZoneName, dest: ZoneN
     faceIndex: opts.faceIndex ?? (dest === 'battlefield' || dest === 'stack' ? old.faceIndex : 0),
     faceDown: !!opts.faceDown || (old.faceDown && from === 'stack' && dest === 'battlefield'), tapped: dest === 'battlefield' ? !!opts.tapped : false, phasedOut: false, ts, ctrlTs: ts, damage: 0, deathtouched: false,
     counters: dest === 'battlefield' ? { ...(opts.counters ?? {}) } : {}, isToken: old.isToken, commanderKey: old.commanderKey,
-    chosen: dest === 'battlefield' ? { ...old.chosen } : {}, remembered: [], imprinted: [], flags: {}, cast: opts.cast ?? (dest === 'battlefield' ? old.cast : undefined),
+    chosen: dest === 'battlefield' ? { ...old.chosen } : {}, remembered: [], imprinted: [], flags: opts.cause === 'discard' && dest === 'graveyard' ? { discardedThisTurn: true } : opts.cause === 'mill' && dest === 'graveyard' ? { milledThisTurn: true } : {}, cast: opts.cast ?? (dest === 'battlefield' ? old.cast : undefined),
   };
   if (dest === 'battlefield') {
     try {
@@ -451,6 +451,24 @@ export function* drawCards(g: G, player: PlayerId, n: number): Gen<GameObject[]>
     if (lib.length === 0) {
       p.triedDrawEmpty = true; // 704.5b
       continue;
+    }
+    // Dredge N (702.52): instead of drawing, mill N cards and return a card with dredge from your graveyard to your hand
+    const dredgers = g.s.lists[player].graveyard.map((id) => g.s.objects[id]).filter((c): c is GameObject => {
+      if (!c) return false;
+      const k = chars(g, c).keywords.find((x) => /^Dredge:\d+/.test(x));
+      return !!k && lib.length >= parseInt(k.split(':')[1], 10);
+    });
+    if (dredgers.length) {
+      const resp = yield { kind: 'chooseCards', purpose: 'other', player, prompt: 'Dredge instead of drawing? Choose a card with dredge to return to your hand (or none to draw)', from: dredgers.map((c) => c.id), min: 0, max: 1, cancellable: false } as never;
+      const pickId = (resp as { kind: string; cards?: string[] }).kind === 'cards' ? (resp as { cards: string[] }).cards[0] : undefined;
+      const pick = pickId ? dredgers.find((c) => c.id === pickId) : undefined;
+      if (pick) {
+        const k = parseInt(chars(g, pick).keywords.find((x) => /^Dredge:\d+/.test(x))!.split(':')[1], 10);
+        g.log(`${g.pn(player)} dredges ${g.r(pick)} (mills ${k}).`);
+        yield* millCards(g, player, k);
+        yield* moveObject(g, pick.id, 'hand', {});
+        continue;
+      }
     }
     const top = lib[lib.length - 1];
     const o = yield* moveObject(g, top, 'hand', { cause: 'draw' });

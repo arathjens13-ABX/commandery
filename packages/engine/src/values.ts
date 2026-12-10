@@ -265,6 +265,10 @@ export function conditionOk(ctx: Ctx, p: Record<string, string>, prefix = ''): b
   if (chk && cmp) {
     if (!compareStr(ctx, evalNum(ctx, chk), cmp)) return false;
   }
+  // "ConditionNotPresent$ Card.Self+escaped" (Uro): the same check, wanting none
+  if (prefix !== '' && p.ConditionNotPresent && !p.ConditionPresent) {
+    if (!conditionOk(ctx, { ...p, ConditionNotPresent: '', ConditionPresent: p.ConditionNotPresent, ConditionCompare: 'EQ0' }, prefix)) return false;
+  }
   const pres = p[prefix === '' ? 'IsPresent' : 'ConditionPresent'];
   if (pres) {
     const zone = (p[prefix === '' ? 'PresentZone' : 'ConditionZone'] ?? 'Battlefield').toLowerCase();
@@ -290,7 +294,7 @@ export function conditionOk(ctx: Ctx, p: Record<string, string>, prefix = ''): b
 // ------------------------------------------------------------------------------------------------------------------
 // Core value registrations
 // ------------------------------------------------------------------------------------------------------------------
-function countZone(zone: GameObject['zone'] | 'any'): (ctx: Ctx, arg: string) => number {
+function countZone(zone: GameObject['zone'] | 'any' | GameObject['zone'][]): (ctx: Ctx, arg: string) => number {
   return (ctx, arg) => {
     const g = ctx.g;
     const fc = filterCtxFor(g, ctx.controller, ctx.source, ctx.svars);
@@ -303,7 +307,7 @@ function countZone(zone: GameObject['zone'] | 'any'): (ctx: Ctx, arg: string) =>
     const agg = dl > 0 && /^[A-Za-z]+(\.[A-Za-z0-9_]+)?$/.test(arg.slice(dl + 1)) ? arg.slice(dl + 1) : '';
     const filt = agg ? arg.slice(0, dl) : arg;
     const spec = filt.split(' ')[0] === '' ? 'Card' : filt;
-    const cands = zone === 'any' ? (['battlefield', 'graveyard', 'hand', 'exile', 'library', 'command', 'stack'] as const).flatMap((z) => g.inZone(z)) : g.inZone(zone);
+    const cands = zone === 'any' ? (['battlefield', 'graveyard', 'hand', 'exile', 'library', 'command', 'stack'] as const).flatMap((z) => g.inZone(z)) : Array.isArray(zone) ? zone.flatMap((z) => g.inZone(z)) : g.inZone(zone);
     const hits = cands.filter((o) => matchesFilter(fc, spec, o));
     if (!agg) return hits.length;
     const cs = hits.map((o) => chars(g, o));
@@ -352,6 +356,18 @@ export function registerCoreValues(): void {
   rv('Count$Valid', countZone('battlefield'));
   rv('Count$ValidBattlefield', countZone('battlefield'));
   rv('Count$ValidGraveyard', countZone('graveyard'));
+  rv('Count$ValidBattlefield,Graveyard', countZone(['battlefield', 'graveyard']));
+  rv('Count$ValidGraveyard,Battlefield', countZone(['battlefield', 'graveyard']));
+  rv('Count$ValidGraveyard,Exile', countZone(['graveyard', 'exile']));
+  // "Count$LeftGraveyardThisTurn Card.YouOwn": cards that left a graveyard this turn (matched as they were)
+  rv('Count$LeftGraveyardThisTurn', (ctx, arg) => {
+    const fc = filterCtxFor(ctx.g, ctx.controller, ctx.source, ctx.svars);
+    const spec = arg.trim() || 'Card';
+    return ctx.g.s.turnInfo.entered.filter((e) => e.from === 'graveyard').filter((e) => {
+      const o = ctx.g.s.lki[e.oldId ?? '']?.obj ?? ctx.g.s.objects[e.id];
+      return !!o && matchesFilter(fc, spec, { ...o, zone: 'graveyard' });
+    }).length;
+  });
   rv('Count$ValidHand', countZone('hand'));
   rv('Count$ValidLibrary', countZone('library'));
   rv('Count$ValidExile', countZone('exile'));
@@ -390,11 +406,16 @@ export function registerCoreValues(): void {
     if (t === 'ALL') return Object.values(o.counters).reduce((a, b) => a + b, 0);
     return o.counters[t] ?? 0;
   });
+  for (const c of ['Threshold', 'Delirium', 'Hellbent', 'Metalcraft']) registerBoolValue('Count$' + c, (ctx) => conditionOk(ctx, { Condition: c }));
   registerBoolValue('Count$Kicked', (ctx) => ((ctx.item?.kicked ?? ctx.source?.cast?.kicked ?? 0) > 0));
   rv('Count$TimesKicked', (ctx) => ctx.item?.kicked ?? ctx.source?.cast?.kicked ?? 0);
   rv('Count$ChosenNumber', (ctx) => ctx.source?.chosen.number ?? 0);
   rv('Count$RememberedSize', (ctx) => ctx.remembered.length);
   rv('Count$TriggerRememberAmount', (ctx) => Number(ctx.svars.__TriggerRememberAmount) || 0);
+  registerBoolValue('Count$Escaped', (ctx) => ctx.source?.cast?.alt === 'escape');
+  for (const [k, z] of [['Graveyard', 'graveyard'], ['Exile', 'exile'], ['YourHand', 'hand'], ['YourHandByYou', 'hand'], ['YourLibrary', 'library']] as const) {
+    registerBoolValue(`Count$wasCastFrom${k}`, (ctx) => ctx.source?.cast?.from === z && !(ctx.source.cast as { alt?: string }).alt?.startsWith('copy'));
+  }
   registerBoolValue('Count$IfCastInOwnMainPhase', (ctx) => !!ctx.item?.castInOwnMain);
   rv('Count$RememberedNumber', (ctx) => Number(ctx.scratch.rememberedNumber) || 0);
   rv('Count$MaxOppDamageThisTurn', (ctx) => Math.max(0, ...ctx.g.opponents(ctx.controller).map((p) => ctx.g.s.turnInfo.damageDealtToPlayers[p] ?? 0)));

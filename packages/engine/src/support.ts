@@ -14,6 +14,7 @@ import { parseCosts } from './costs.js';
 import { parseInlineScript } from './characteristics.js';
 import { damageAmountReplacer } from './replacements/damageDone.js';
 import { EFFECT_STATIC_PARAMS, EFFECT_PLAY_PARAMS } from './effects/effect.js';
+import { STATIC_EFFECT_PARAMS } from './effects/changeZone.js';
 
 const CONDITIONS = new Set(['PlayerTurn', 'NotPlayerTurn', 'Threshold', 'Hellbent', 'Metalcraft', 'Delirium', 'Kicked', 'True', 'Monarch', 'Blessing', 'Night', 'Day']);
 /** Params understood by the engine for every trigger/static/replacement line (conditions, zones, bookkeeping). */
@@ -63,6 +64,13 @@ function visitChain(svars: Record<string, string>, ab: ScriptAbility, out: Set<s
         for (const k of Object.keys(st.params)) if (!allowed.includes(k)) out.add(`param:Effect.static.${k}`);
       }
     }
+  }
+  if (ab.api === 'ChangeZone' && ab.params.StaticEffect) {
+    const line = svars[ab.params.StaticEffect];
+    const st = line ? parseInlineScript(line, 'S') : null;
+    if (!st || st.api !== 'Continuous') out.add('param:ChangeZone.StaticEffect');
+    else for (const k of Object.keys(st.params)) if (!STATIC_EFFECT_PARAMS.includes(k)) out.add(`param:ChangeZone.StaticEffect.${k}`);
+    seen.add(ab.params.StaticEffect);
   }
   // damage-changing replacements (Torbran, Furnace of Rath): the ReplaceEffect sub is applied by the DamageDone handler itself
   if (ab.kind === 'R' && ab.api === 'DamageDone' && ab.params.ReplaceWith) {

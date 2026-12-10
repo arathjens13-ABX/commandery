@@ -12,12 +12,14 @@ import { filterCtxOf, matchesFilter } from '../filters.js';
 import type { DelayedTrigger } from '../state.js';
 
 registerEffect('CopyPermanent', {
-  handledParams: ['NumCopies', 'AtEOT', 'NonLegendary', 'Controller', 'RememberTokens', 'TokenTapped', 'TokenAttacking', 'AddTypes', 'AddKeywords', 'SetPower', 'SetToughness', 'PumpKeywords', 'Populate', 'Choices', 'ChoiceTitle', 'SetColor'],
+  handledParams: ['NumCopies', 'AtEOT', 'NonLegendary', 'Controller', 'RememberTokens', 'TokenTapped', 'TokenAttacking', 'AddTypes', 'AddKeywords', 'SetPower', 'SetToughness', 'PumpKeywords', 'Populate', 'Choices', 'ChoiceTitle', 'SetColor', 'SetManaCost'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;
     if (p.DefinedName || p.AddAbilities || p.AddTriggers) throw new EngineUnsupported('CopyPermanent variant');
     let srcs = subjects(ctx, ab, 'Self').objects;
+    // Embalm / eternalize / encore: the card was exiled to pay the cost, so "Self" is the card as it last existed
+    if (!srcs.length && (p.Defined ?? 'Self') === 'Self' && ctx.sourceLki?.obj) srcs = [ctx.sourceLki.obj];
     // Populate (701.36): copy a creature token you control. Choices$: copy one of the matching permanents (or of the Defined cards).
     const choice = p.Populate === 'True' ? 'Creature.token+YouCtrl' : p.Choices;
     if (choice) {
@@ -30,7 +32,8 @@ registerEffect('CopyPermanent', {
     const owners = p.Controller ? [...new Set(resolveDefined(ctx, p.Controller).players)] : [ctx.controller];
     const copies = num(ctx, ab, 'NumCopies', 1);
     for (const s of srcs) {
-      const o = g.obj(s.id) ?? g.s.lki[s.id]?.obj;
+      // Embalm / eternalize: the card was exiled to pay the cost, so copy it as it last existed
+      const o = g.obj(s.id) ?? g.s.lki[s.id]?.obj ?? (s.id === ctx.source?.id ? ctx.source : undefined);
       if (!o) continue;
       for (const owner of owners) {
         const rep = yield* applyReplacements(g, { type: 'CreateToken', player: owner, amount: copies });
@@ -43,6 +46,7 @@ registerEffect('CopyPermanent', {
             else if (!face.types.subtypes.includes(t)) face.types.subtypes.push(t);
           }
           if (p.AddKeywords) face.keywords.push(...p.AddKeywords.split(/\s*&\s*/).map((x) => x.trim()));
+          if (p.SetManaCost !== undefined) face.manaCost = p.SetManaCost === 'no cost' ? '' : p.SetManaCost;
           if (setColors) face.colors = setColors as CardFace['colors'];
           if (p.SetPower !== undefined) face.power = String(num(ctx, ab, 'SetPower', 0));
           if (p.SetToughness !== undefined) face.toughness = String(num(ctx, ab, 'SetToughness', 0));
