@@ -60,7 +60,7 @@ function options(ctx: Ctx, ab: ScriptAbility): ManaSymbol[][] | null {
 }
 
 registerEffect('Mana', {
-  handledParams: ['Produced', 'PersistentMana', 'Intrinsic', 'Amount', 'RestrictValid', 'ExtraManaRestriction', 'Defined', 'ValidTgts', 'AILogic', 'TriggersWhenSpent'],
+  handledParams: ['Produced', 'PersistentMana', 'CombatMana', 'Intrinsic', 'Amount', 'RestrictValid', 'ExtraManaRestriction', 'Defined', 'ValidTgts', 'AILogic', 'TriggersWhenSpent'],
   aiKind: 'ramp',
   manaOptions: options,
   *resolve(ctx, ab) {
@@ -87,6 +87,11 @@ function addTo(ctx: Ctx, ab: ScriptAbility, syms: ManaSymbol[]): void {
   for (const pid of who.length ? who : [ctx.controller]) {
     const pool = ctx.g.player(pid).mana;
     for (const sy of syms) pool[sy]++;
+    if (ab.params.CombatMana === 'True' && syms.length) {
+      const pl = ctx.g.player(pid);
+      if (pl.combatMana?.turn !== ctx.g.s.turn) pl.combatMana = { turn: ctx.g.s.turn, pool: {} };
+      for (const sy of syms) pl.combatMana.pool[sy] = (pl.combatMana.pool[sy] ?? 0) + 1;
+    }
     if (ab.params.PersistentMana === 'True' && syms.length) {
       const pl = ctx.g.player(pid);
       if (pl.persistentMana?.turn !== ctx.g.s.turn) pl.persistentMana = { turn: ctx.g.s.turn, pool: {} };

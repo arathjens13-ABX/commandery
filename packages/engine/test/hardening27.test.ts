@@ -4,7 +4,7 @@ import type { PlayerId, ObjectId } from '@commandery/shared';
 import type { GameImpl } from '../src/game.js';
 import { botRespond } from '../src/bot.js';
 import { chars } from '../src/characteristics.js';
-import { createCardObject } from '../src/ops.js';
+import { createCardObject, millCards } from '../src/ops.js';
 import { buildView } from '../src/view.js';
 import { performSBA } from '../src/sba.js';
 import { pend, respond, drive, nameOf, namesIn } from './helpers.js';
@@ -81,5 +81,40 @@ describe('batch 27', () => {
     expect(canAttackAtAll(game.g, ia)).toBe(false);
     createCardObject(game.g, c('Colossal Dreadmaw').id, me, 'battlefield'); game.g.touch();
     expect(canAttackAtAll(game.g, ia)).toBe(true);
+  });
+  it('Firebending: attack mana lasts through combat but not past it', () => {
+    const { game, me, opp } = setup(['Fire Lord Azula'], []);
+    const az = find(game, 'Fire Lord Azula', me);
+    const seen: Record<string, number> = {};
+    const log = game.g.log.bind(game.g);
+    (game.g as any).log = (...a: any[]) => { const st = game.g.s; if (st.activePlayer === me) seen[st.step] = Math.max(seen[st.step] ?? 0, game.g.player(me).mana.R); return (log as any)(...a); };
+    playUntil(game, (gm) => gm.g.s.activePlayer !== me, (gm, pid) => (pid === me && gm.g.s.objects[az] ? [{ attacker: az, target: { kind: 'player', id: opp } }] : []));
+    expect(seen.combatDamage).toBe(2);
+    expect(game.g.player(me).mana.R).toBe(0);
+  });
+  it('GainControl AllValid: Broadcast Takeover takes every artifact an opponent controls', () => {
+    const { game, me, opp } = setup([], ['Broadcast Takeover'], ['Sol Ring', 'Mind Stone']);
+    addMana(game, me, { R: 3, C: 2 }); game.refreshPending();
+    castName(game, 'Broadcast Takeover');
+    expect(mine(game, me, 'Sol Ring')).toHaveLength(1);
+    expect(mine(game, me, 'Mind Stone')).toHaveLength(1);
+    expect(mine(game, opp, 'Sol Ring')).toHaveLength(0);
+  });
+  it('PermanentCreature line: Mardu Outrider is a creature spell with a discard cost', () => {
+    const { game, me } = setup([], ['Mardu Outrider', 'Lightning Bolt']);
+    addMana(game, me, { B: 2, C: 1 }); game.refreshPending();
+    castName(game, 'Mardu Outrider');
+    expect(mine(game, me, 'Mardu Outrider')).toHaveLength(1);
+    expect(namesIn(game, 'graveyard', me)).toHaveLength(1);
+    expect(game.g.manualReasons).toEqual([]);
+  });
+  it('Mill replacement: Bruvac doubles opponent mills, not mine', () => {
+    const { game, me, opp } = setup(['Bruvac the Grandiloquent'], []);
+    const oppLib = game.g.s.lists[opp].library.length, myLib = game.g.s.lists[me].library.length;
+    const run = (pid: PlayerId) => { const it = millCards(game.g, pid, 3); let r = it.next(); while (!r.done) r = it.next(); return r.value; };
+    expect(run(opp)).toHaveLength(6);
+    expect(run(me)).toHaveLength(3);
+    expect(game.g.s.lists[opp].library.length).toBe(oppLib - 6);
+    expect(game.g.s.lists[me].library.length).toBe(myLib - 3);
   });
 });

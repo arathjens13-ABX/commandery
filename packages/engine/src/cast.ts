@@ -902,6 +902,8 @@ export function spellAdditionalParts(face: CardFace | Chars): ParsedCosts | null
 /** Spell abilities root for a face (first SP) or a synthetic permanent-spell marker. */
 export function spellRoot(face: CardFace | Chars): ScriptAbility {
   const sp = face.abilities.find((a) => a.kind === 'SP');
+  // "SP$ PermanentCreature | Cost$ 2 W tapXType<...>": a permanent spell whose line only carries extra costs (paid via spellAdditionalParts)
+  if (sp && /^Permanent(Creature|Noncreature)$/.test(sp.api)) return { kind: 'SP', api: '__Permanent', params: {}, raw: '' };
   if (sp) return sp;
   return { kind: 'SP', api: '__Permanent', params: {}, raw: '' };
 }

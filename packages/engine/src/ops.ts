@@ -10,7 +10,7 @@ import type { Gen } from './util.js';
 import { chars, hasKeyword, type Chars } from './characteristics.js';
 import { emit } from './events.js';
 import { applyReplacements } from './replace.js';
-import { applyLifeGainReplacements } from './replacements/lifeGain.js';
+import { applyLifeGainReplacements, applyAmountReplacements } from './replacements/lifeGain.js';
 import { matchesFilter, filterCtxFor } from './filters.js';
 import { keywordName, keywordArg } from './registry.js';
 import { queryStatic } from './statics.js';
@@ -505,6 +505,7 @@ export function* drawCards(g: G, player: PlayerId, n: number): Gen<GameObject[]>
 
 export function* millCards(g: G, player: PlayerId, n: number): Gen<GameObject[]> {
   const out: GameObject[] = [];
+  if (n > 0) n = applyAmountReplacements(g, 'Mill', 'Number', player, n);
   for (let i = 0; i < n; i++) {
     const lib = g.s.lists[player].library;
     if (!lib.length) break;

@@ -619,3 +619,15 @@ registerKeyword('Mobilize', {
     }];
   },
 });
+
+// Firebending N (Avatar): "Whenever this creature attacks, add N {R}. This mana lasts until end of combat."
+registerKeyword('Firebending', {
+  triggers(_g, _o, arg) {
+    const n = (arg ?? '1').split(':')[0].trim();
+    const amount = n === 'X' ? 'KWFirebendX' : n;
+    return [{
+      trigger: t(`Mode$ Attacks | ValidCard$ Card.Self | TriggerZones$ Battlefield | Execute$ KWFirebend | TriggerDescription$ Firebending ${n}`),
+      svars: { KWFirebend: `DB$ Mana | Produced$ R | Amount$ ${amount} | CombatMana$ True`, KWFirebendX: 'Count$CardPower' },
+    }];
+  },
+});

@@ -16,7 +16,7 @@ import { damageAmountReplacer, redirectReplacer } from './replacements/damageDon
 import { EFFECT_STATIC_PARAMS, EFFECT_PLAY_PARAMS } from './effects/effect.js';
 import { STATIC_EFFECT_PARAMS } from './effects/changeZone.js';
 import { REPLACE_TOKEN_TYPES } from './replacements/counters.js';
-import { lifeGainReplacer } from './replacements/lifeGain.js';
+import { lifeGainReplacer, millReplacer } from './replacements/lifeGain.js';
 import { SUPPORTED_ATTRIBUTES } from './effects/attributes.js';
 
 const CONDITIONS = new Set(['MaxSpeed', 'PlayerTurn', 'NotPlayerTurn', 'Threshold', 'Hellbent', 'Metalcraft', 'Delirium', 'Kicked', 'OptionalCost', 'True', 'Monarch', 'Blessing', 'Night', 'Day']);
@@ -88,8 +88,8 @@ function visitChain(svars: Record<string, string>, ab: ScriptAbility, out: Set<s
       if (r) out.add(r);
     }
   }
-  if (ab.kind === 'R' && ab.api === 'GainLife' && ab.params.ReplaceWith) {
-    const sub = lifeGainReplacer(svars, ab.params.ReplaceWith);
+  if (ab.kind === 'R' && (ab.api === 'GainLife' || ab.api === 'Mill') && ab.params.ReplaceWith) {
+    const sub = ab.api === 'Mill' ? millReplacer(svars, ab.params.ReplaceWith) : lifeGainReplacer(svars, ab.params.ReplaceWith);
     if (sub) {
       seen.add(ab.params.ReplaceWith);
       const r = unsupportedValueKey(sub.params.VarValue ?? 'X', svars);
@@ -189,7 +189,7 @@ function faceSupport(f: CardFace, out: Set<string>, stats: { ok: number; bad: nu
       const rw = r.params.ReplaceWith;
       const sv = rw ? f.svars[rw] : undefined;
       // amount-changing replacements (Torbran, Furnace of Rath, Boon Reflection): the ReplaceEffect is applied by the handler itself
-      const amountSub = r.api === 'DamageDone' ? damageAmountReplacer(f.svars, rw) : r.api === 'GainLife' ? lifeGainReplacer(f.svars, rw) : undefined;
+      const amountSub = r.api === 'DamageDone' ? damageAmountReplacer(f.svars, rw) : r.api === 'GainLife' ? lifeGainReplacer(f.svars, rw) : r.api === 'Mill' ? millReplacer(f.svars, rw) : undefined;
       if (amountSub) { const u = unsupportedValueKey(amountSub.params.VarValue ?? 'X', f.svars); if (u) o.add(u); }
       else if (r.api === 'DamageDone' && redirectReplacer(f.svars, rw)) {
         // damage redirection (Pariah, Palisade Giant): the handler moves the damage; only its follow-up sub-abilities need checking

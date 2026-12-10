@@ -309,3 +309,7 @@ registerEffect('Empower', {
     g.log(`${g.pn(ctx.controller)} empowers ${g.r(tok)} (${n}).`);
   },
 });
+
+// "SP$ PermanentCreature | Cost$ ..." only carries the permanent spell's additional costs: cast.ts spellRoot casts it as a plain
+// permanent spell, so these never resolve as effects themselves.
+for (const api of ['PermanentCreature', 'PermanentNoncreature']) registerEffect(api, { handledParams: ['Cost'], *resolve() { /* see spellRoot */ } });

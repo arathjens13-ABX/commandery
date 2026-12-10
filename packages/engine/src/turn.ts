@@ -188,12 +188,17 @@ function emptyPools(g: G): void {
   for (const p of g.s.players) {
     const m = p.mana;
     const keep = p.persistentMana && p.persistentMana.turn === g.s.turn ? p.persistentMana.pool : undefined;
+    // Firebending mana lasts until end of combat: kept while a combat step other than end of combat is ending
+    const inCombat = ['beginCombat', 'declareAttackers', 'declareBlockers', 'firstStrikeDamage', 'combatDamage'].includes(g.s.step);
+    const keepC = p.combatMana && p.combatMana.turn === g.s.turn && inCombat ? p.combatMana.pool : undefined;
     for (const k of ['W', 'U', 'B', 'R', 'G', 'C'] as const) {
-      const kept = Math.min(m[k], keep?.[k] ?? 0);
-      if (keep) keep[k] = kept;
+      const kept = Math.min(m[k], (keep?.[k] ?? 0) + (keepC?.[k] ?? 0));
+      if (keepC) keepC[k] = Math.min(keepC[k] ?? 0, kept);
+      if (keep) keep[k] = Math.min(keep[k] ?? 0, kept - (keepC?.[k] ?? 0));
       m[k] = kept;
     }
     if (!keep) delete p.persistentMana;
+    if (!keepC) delete p.combatMana;
     p.spentHooks = undefined;
   }
   g.touch();
