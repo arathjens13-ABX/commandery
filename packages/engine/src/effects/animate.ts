@@ -1,7 +1,25 @@
 import { registerEffect } from '../registry.js';
 import { addEffect, durationFromForge } from '../effectsUtil.js';
 import { subjects, num } from './util.js';
-import { CARD_TYPES, COLOR_NAME } from '../characteristics.js';
+import { CARD_TYPES, COLOR_NAME, parseInlineScript } from '../characteristics.js';
+import { EngineUnsupported } from '../resolve.js';
+import { atNextEndStep } from './combatMisc.js';
+
+const LAND_TYPES = ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest', 'Desert', 'Gate', 'Lair', 'Locus', 'Mine', 'Power-Plant', 'Tower', 'Urza\'s', 'Cave', 'Sphere', 'Town'];
+const ENCHANTMENT_TYPES = ['Aura', 'Background', 'Cartouche', 'Case', 'Class', 'Curse', 'Role', 'Room', 'Rune', 'Saga', 'Shard', 'Shrine'];
+
+/** The named SVars plus every SVar they mention, transitively (Execute$, SubAbility$, values ...). */
+export function svarClosure(all: Record<string, string>, names: string[]): Record<string, string> {
+  const out: Record<string, string> = {};
+  const todo = [...names];
+  while (todo.length) {
+    const n = todo.pop()!;
+    if (out[n] !== undefined || all[n] === undefined) continue;
+    out[n] = all[n];
+    for (const w of all[n].match(/[A-Za-z][A-Za-z0-9_]*/g) ?? []) if (all[w] !== undefined && out[w] === undefined) todo.push(w);
+  }
+  return out;
+}
 import type { Mods } from '../state.js';
 import type { Color } from '@commandery/shared';
 import { matchesFilter, filterCtxFor } from '../filters.js';
@@ -22,11 +40,30 @@ function build(ctx: Parameters<typeof num>[0], ab: Parameters<typeof num>[1]): M
     const cols = p.Colors.split(',').map((x) => COLOR_NAME[x.trim().toLowerCase()]).filter((x): x is Color => !!x);
     if (p.OverwriteColors === 'True') m.setColors = cols; else m.addColors = cols;
   }
+  if (p.RemoveAllAbilities === 'True') m.removeAllAbilities = true;
+  if (p.AddAllCreatureTypes === 'True') m.allCreatureTypes = true;
+  // "loses all other card types" (Kenrith's Transformation-likes): every card type it doesn't gain
+  if (p.RemoveCardTypes === 'True') m.removeTypes = [...CARD_TYPES].filter((t) => !(m.addTypes ?? []).includes(t));
+  if (p.RemoveLandTypes === 'True') m.removeSubtypes = [...(m.removeSubtypes ?? []), ...LAND_TYPES];
+  if (p.RemoveEnchantmentTypes === 'True') m.removeSubtypes = [...(m.removeSubtypes ?? []), ...ENCHANTMENT_TYPES];
+  // granted script lines: Triggers$ / Abilities$ / staticAbilities$ / Replacements$ name SVars of the source
+  const scripts: NonNullable<Mods['addScripts']> = [];
+  const grant = (key: string, kind: 'T' | 'AB' | 'S' | 'R') => {
+    if (!p[key]) return;
+    for (const nm of p[key].split(/\s*[,&]\s*/).map((x) => x.trim()).filter(Boolean)) {
+      const line = ctx.svars[nm];
+      const parsed = line ? parseInlineScript(line, kind) : null;
+      if (!parsed) throw new EngineUnsupported(`Animate ${key} ${nm}`);
+      scripts.push({ kind, ab: parsed, svars: svarClosure(ctx.svars, [nm, ...(p.sVars ?? '').split(',').map((x) => x.trim()).filter(Boolean)]) });
+    }
+  };
+  grant('Triggers', 'T'); grant('Abilities', 'AB'); grant('staticAbilities', 'S'); grant('StaticAbilities', 'S'); grant('Replacements', 'R');
+  if (scripts.length) m.addScripts = scripts;
   if (p.Keywords) m.addKeywords = p.Keywords.split(/\s*&\s*/).map((x) => x.trim());
   if (p.RemoveKeywords) m.removeKeywords = p.RemoveKeywords.split(/\s*&\s*/).map((x) => x.trim());
   return m;
 }
-const PARAMS = ['Power', 'Toughness', 'Types', 'RemoveTypes', 'RemoveCreatureTypes', 'Colors', 'OverwriteColors', 'Keywords', 'RemoveKeywords', 'Duration', 'Defined', 'ValidTgts', 'RememberAnimated', 'Permanent'];
+const PARAMS = ['AtEOT', 'AddAllCreatureTypes', 'RemoveAllAbilities', 'RemoveCardTypes', 'RemoveLandTypes', 'RemoveEnchantmentTypes', 'Triggers', 'Abilities', 'staticAbilities', 'StaticAbilities', 'Replacements', 'sVars', 'Power', 'Toughness', 'Types', 'RemoveTypes', 'RemoveCreatureTypes', 'Colors', 'OverwriteColors', 'Keywords', 'RemoveKeywords', 'Duration', 'Defined', 'ValidTgts', 'RememberAnimated', 'Permanent'];
 
 registerEffect('Animate', {
   handledParams: PARAMS,
@@ -35,6 +72,7 @@ registerEffect('Animate', {
     if (!objs.length) return;
     const dur = ab.params.Permanent === 'True' ? 'forever' : durationFromForge(ab.params.Duration);
     addEffect(ctx.g, { controller: ctx.controller, source: ctx.source?.id, duration: dur, objs: objs.map((o) => o.id), mods: build(ctx, ab), untilPlayer: ctx.controller });
+    if (ab.params.AtEOT) atNextEndStep(ctx, objs.map((o) => o.id), ab.params.AtEOT);
   },
 });
 registerEffect('AnimateAll', {
@@ -47,5 +85,6 @@ registerEffect('AnimateAll', {
     const objs = ctx.g.inZone('battlefield').filter((o) => matchesFilter(fc, ab.params.ValidCards ?? 'Creature', o));
     if (!objs.length) return;
     addEffect(ctx.g, { controller: ctx.controller, source: ctx.source?.id, duration: durationFromForge(ab.params.Duration), objs: objs.map((o) => o.id), mods: build(ctx, ab), untilPlayer: ctx.controller });
+    if (ab.params.AtEOT) atNextEndStep(ctx, objs.map((o) => o.id), ab.params.AtEOT);
   },
 });

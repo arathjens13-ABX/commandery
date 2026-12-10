@@ -6,6 +6,7 @@ import type { Chars } from './characteristics.js';
 import { rngInt, rngShuffle, rngCoin } from './rng.js';
 import { scrubLogText } from './sanitize.js';
 
+import { noteCreatureTypes } from './creatureTypes.js';
 export class G {
   s!: GameState;
   readonly db: CardDatabase;
@@ -31,6 +32,7 @@ export class G {
   constructor(cfg: GameConfig) {
     this.cfg = cfg;
     this.db = cfg.cards;
+    noteCreatureTypes(this.db);
   }
 
   finished(): boolean {

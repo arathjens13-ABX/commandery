@@ -6,3 +6,4 @@ import './saga.js';
 import './morph.js';
 import './costs.js';
 import './combatKw.js';
+import './classes.js';

@@ -62,10 +62,17 @@ registerEffect('EndOfTurn', {
   handledParams: ['Defined', 'AtEOT'],
   *resolve(ctx, ab) {
     const g = ctx.g;
-    const how = ab.params.AtEOT ?? 'Sacrifice';
-    if (!['Sacrifice', 'Exile', 'Hand', 'Destroy'].includes(how)) throw new EngineUnsupported(`EndOfTurn AtEOT ${how}`);
     const ids = subjects(ctx, ab, 'Self').objects.map((o) => o.id);
     if (!ids.length) return;
+    atNextEndStep(ctx, ids, ab.params.AtEOT ?? 'Sacrifice');
+  },
+});
+
+/** "Sacrifice / exile / return it to hand at the beginning of the next end step" for `ids` (AtEOT$ on EndOfTurn, Animate ...). */
+export function atNextEndStep(ctx: import('../registry.js').Ctx, ids: string[], how0: string): void {
+    const g = ctx.g;
+    const how = how0 === 'YourExile' ? 'Exile' : how0 === 'SacrificeCtrl' ? 'Sacrifice' : how0;
+    if (!['Sacrifice', 'Exile', 'Hand', 'Destroy'].includes(how)) throw new EngineUnsupported(`AtEOT ${how0}`);
     const params: Record<string, string> = how === 'Sacrifice' ? { SacValid: 'DelayTriggerRememberedLKI', Defined: 'You' }
       : how === 'Destroy' ? { Defined: 'DelayTriggerRememberedLKI' }
       : { Defined: 'DelayTriggerRememberedLKI', Origin: 'Battlefield', Destination: how === 'Exile' ? 'Exile' : 'Hand' };
@@ -73,8 +80,7 @@ registerEffect('EndOfTurn', {
     const dt: DelayedTrigger = { id: ++g.s.nextMisc, controller: ctx.controller, source: ctx.source?.id, sourceName: ctx.sourceName, mode: 'Phase', params: { Phase: 'End of Turn' }, execute: exec, svars: {}, remembered: ids, oneShot: true, turn: g.s.turn };
     g.s.delayed.push(dt);
     g.touch();
-  },
-});
+}
 
 // Debuff: "target creature loses flying until end of turn" / "CARDNAME loses defender"
 registerEffect('Debuff', {

@@ -1,0 +1,63 @@
+// AlterAttribute (Murders at Karlov Manor and later): solved Cases, suspected creatures, saddled Mounts, harnessed artifacts.
+// Kept in obj.special; a new object (after a zone change) starts without them. "Prepared" is tracked, but casting the
+// prepared spell is not automated, so those cards stay partial (support.ts).
+import { registerEffect, registerFilterProp, registerKeyword, registerValue } from '../registry.js';
+import { subjects } from './util.js';
+import { EngineUnsupported } from '../resolve.js';
+import { parseInlineScript } from '../characteristics.js';
+import { matchesFilter, filterCtxOf } from '../filters.js';
+import type { GameObject } from '../state.js';
+
+export const SUPPORTED_ATTRIBUTES = ['Solved', 'Suspected', 'Saddled', 'Harnessed'];
+
+registerEffect('AlterAttribute', {
+  handledParams: ['Attributes', 'Activate'],
+  *resolve(ctx, ab) {
+    const g = ctx.g;
+    const attrs = (ab.params.Attributes ?? '').split(',').map((x) => x.trim()).filter(Boolean);
+    const on = ab.params.Activate !== 'False';
+    for (const a of attrs) if (!SUPPORTED_ATTRIBUTES.includes(a) && a !== 'Prepared') throw new EngineUnsupported(`AlterAttribute ${a}`);
+    for (const o0 of subjects(ctx, ab, 'Self').objects) {
+      const o = g.obj(o0.id);
+      if (!o || o.zone !== 'battlefield') continue;
+      const sp = (o.special ??= {});
+      for (const a of attrs) {
+        const key = a.toLowerCase();
+        if (a === 'Saddled') { if (on) sp.saddledTurn = g.s.turn; else delete sp.saddledTurn; }
+        else if (on) sp[key] = true; else delete sp[key];
+        const verb = a === 'Solved' ? 'is solved' : a === 'Suspected' ? (on ? 'becomes suspected' : 'is no longer suspected') : a === 'Saddled' ? 'becomes saddled' : a === 'Harnessed' ? 'becomes harnessed' : on ? 'becomes prepared' : 'becomes unprepared';
+        g.log(`${g.r(o.id)} ${verb}.`);
+      }
+      g.touch();
+    }
+  },
+});
+
+const objOf = (c: GameObject | string): GameObject | undefined => (typeof c === 'string' ? undefined : c);
+registerFilterProp('IsSolved', (_fc, c) => !!objOf(c)?.special?.solved);
+registerFilterProp('IsSuspected', (_fc, c) => !!objOf(c)?.special?.suspected);
+registerFilterProp('IsHarnessed', (_fc, c) => !!objOf(c)?.special?.harnessed);
+registerFilterProp('IsPrepared', (_fc, c) => !!objOf(c)?.special?.prepared);
+registerFilterProp('IsSaddled', (fc, c) => { const o = objOf(c); return !!o && o.special?.saddledTurn === fc.g.s.turn; });
+
+// "Count$ValidSelf Card.IsSuspected": 1 if the source itself matches
+registerValue('Count$ValidSelf', (ctx, arg) => (ctx.source && matchesFilter(filterCtxOf(ctx), arg.trim() || 'Card', ctx.source) ? 1 : 0));
+
+// Station (702.184): "Tap another untapped creature you control: put charge counters equal to its power on this permanent.
+// Station only as a sorcery." The `Station$ N` statics apply from N counters on (values.ts conditionOk).
+registerKeyword('Station', {
+  abilities() {
+    const a = parseInlineScript('AB$ PutCounter | Cost$ tapXType<1/Creature.Other/another untapped creature you control> | Defined$ Self | CounterType$ CHARGE | CounterNum$ Tapped$CardPower | SorcerySpeed$ True | SpellDescription$ Station', 'AB');
+    return a ? [a] : [];
+  },
+});
+
+// Saddle N (702.171): tap other untapped creatures with total power N or more: this Mount becomes saddled until end of turn.
+// Saddle only as a sorcery.
+registerKeyword('Saddle', {
+  abilities(_g, _o, arg) {
+    const n = parseInt(arg, 10) || 1;
+    const a = parseInlineScript(`AB$ AlterAttribute | Cost$ tapPower<${n}/Creature.Other/creatures> | Defined$ Self | Attributes$ Saddled | SorcerySpeed$ True | SpellDescription$ Saddle ${n}`, 'AB');
+    return a ? [a] : [];
+  },
+});

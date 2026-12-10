@@ -47,3 +47,4 @@ import './vote.js';
 import './twoPiles.js';
 import './counters2.js';
 import './combatMisc.js';
+import './attributes.js';

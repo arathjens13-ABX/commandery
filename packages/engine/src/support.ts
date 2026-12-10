@@ -17,6 +17,7 @@ import { EFFECT_STATIC_PARAMS, EFFECT_PLAY_PARAMS } from './effects/effect.js';
 import { STATIC_EFFECT_PARAMS } from './effects/changeZone.js';
 import { REPLACE_TOKEN_TYPES } from './replacements/counters.js';
 import { lifeGainReplacer } from './replacements/lifeGain.js';
+import { SUPPORTED_ATTRIBUTES } from './effects/attributes.js';
 
 const CONDITIONS = new Set(['PlayerTurn', 'NotPlayerTurn', 'Threshold', 'Hellbent', 'Metalcraft', 'Delirium', 'Kicked', 'True', 'Monarch', 'Blessing', 'Night', 'Day']);
 /** Params understood by the engine for every trigger/static/replacement line (conditions, zones, bookkeeping). */
@@ -67,6 +68,7 @@ function visitChain(svars: Record<string, string>, ab: ScriptAbility, out: Set<s
       }
     }
   }
+  if (ab.api === 'AlterAttribute') for (const at of (ab.params.Attributes ?? '').split(',').map((x) => x.trim())) if (!SUPPORTED_ATTRIBUTES.includes(at)) out.add(`param:AlterAttribute.${at}`);
   if (ab.api === 'ReplaceToken' && !REPLACE_TOKEN_TYPES.includes(ab.params.Type ?? 'Amount')) out.add(`param:ReplaceToken.Type.${ab.params.Type}`);
   if (ab.api === 'ReplaceToken' && ab.params.TokenScript === 'Chosen') out.add('param:ReplaceToken.Chosen');
   if (ab.api === 'ChangeZone' && ab.params.StaticEffect) {
