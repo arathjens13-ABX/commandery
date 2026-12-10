@@ -272,6 +272,17 @@ export function conditionOk(ctx: Ctx, p: Record<string, string>, prefix = ''): b
       default: return false; // unknown condition -> not satisfied (support analysis reports it)
     }
   }
+  // "If you have less life than an opponent" (ConditionLifeTotal$ You | ConditionLifeAmount$ LTX)
+  if (prefix !== '' && p.ConditionLifeTotal && p.ConditionLifeAmount) {
+    const who = p.ConditionLifeTotal === 'You' ? [you] : resolveDefined(ctx, p.ConditionLifeTotal).players;
+    if (!who.length || !who.every((pl) => compareStr(ctx, g.player(pl).life, p.ConditionLifeAmount))) return false;
+  }
+  // "ConditionPlayerDefined$ Remembered | ConditionPlayerContains$ You": was it you (e.g. the voter / chooser)
+  if (prefix !== '' && p.ConditionPlayerDefined && p.ConditionPlayerContains) {
+    const have = resolveDefined(ctx, p.ConditionPlayerDefined).players;
+    const want = p.ConditionPlayerContains === 'You' ? [you] : resolveDefined(ctx, p.ConditionPlayerContains).players;
+    if (!want.some((pl) => have.includes(pl))) return false;
+  }
   const chk = p[prefix + 'CheckSVar'] ?? p[prefix === '' ? 'CheckSVar' : 'ConditionCheckSVar'];
   const cmp = p[prefix + 'SVarCompare'] ?? p[prefix === '' ? 'SVarCompare' : 'ConditionSVarCompare'];
   if (chk && cmp) {

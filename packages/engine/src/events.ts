@@ -1,4 +1,5 @@
 import type { PlayerId } from '@commandery/shared';
+import { filterCtxFor, matchesFilter } from './filters.js';
 // Event bus: `emit` finds triggered abilities (T: lines) and delayed triggers matching an event and queues them as
 // pending triggers. They are put on the stack the next time a player would receive priority (CR 603.3).
 import type { ScriptAbility } from '@commandery/shared';
@@ -137,6 +138,13 @@ function commonTriggerChecks(g: G, tc: TrigCtx, _ev: GameEvent): boolean {
   const ctx = ctxForSource(g, tc.source, tc.svars);
   ctx.controller = ctrl;
   // intervening "if" words on the trigger line itself (603.4): these were ignored, so the trigger fired even when false
+  // CheckDefinedPlayer$ Opponent.isMonarch / You.hasInitiative: "if an opponent is the monarch" (603.4)
+  if (p.CheckDefinedPlayer) {
+    try {
+      const fc = filterCtxFor(g, ctrl, tc.source, tc.svars);
+      if (!g.alivePlayers().some((pl) => matchesFilter(fc, p.CheckDefinedPlayer!, pl.id))) return false;
+    } catch { /* unknown player property: fire anyway */ }
+  }
   if (p.Revolt === 'True' && !g.s.turnInfo.entered.some((e) => e.from === 'battlefield' && e.controller === ctrl)) return false;
   if (p.Delirium === 'True' && !conditionOk(ctx, { Condition: 'Delirium' })) return false;
   if (p.LifeAmount) {

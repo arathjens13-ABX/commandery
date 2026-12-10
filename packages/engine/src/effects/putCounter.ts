@@ -21,7 +21,7 @@ export function* putCountersOn(ctx: Ctx, ref: TargetRef, type: string, n: number
 }
 
 registerEffect('PutCounter', {
-  handledParams: ['CounterType', 'CounterNum', 'Defined', 'ValidTgts', 'Placer', 'ETB', 'SpellDescription', 'RememberAmount', 'CounterTypePerDefined', 'Monstrosity', 'UpTo', 'MaxFromEffect', 'Choices', 'ChoiceAmount', 'MinChoiceAmount', 'ChoiceTitle', 'DividedAsYouChoose', 'Bolster', 'Adapt', 'Support', 'EachFromSource'],
+  handledParams: ['CounterType', 'CounterNum', 'Defined', 'ValidTgts', 'Placer', 'ETB', 'SpellDescription', 'RememberAmount', 'CounterTypePerDefined', 'Monstrosity', 'UpTo', 'MaxFromEffect', 'Choices', 'ChoiceAmount', 'MinChoiceAmount', 'ChoiceTitle', 'DividedAsYouChoose', 'Bolster', 'Adapt', 'Support', 'EachFromSource', 'CounterTypes'],
   aiKind: 'counters',
   *resolve(ctx, ab) {
     // Monstrosity N (701.37): "if this creature isn't monstrous, put N +1/+1 counters on it and it becomes monstrous"
@@ -84,6 +84,17 @@ registerEffect('PutCounter', {
           const got = yield* putCountersOn(ctx, { kind: 'object', id: o.id }, k, fixed ?? v);
           if (got) g.log(`${ctx.sourceName} puts ${got} ${k} counter${got > 1 ? 's' : ''} on ${g.r(o.id)}.`);
         }
+      }
+      return;
+    }
+    // CounterTypes$ P1P1,Double Strike: "put a +1/+1 counter and a double strike counter on it" (one of each, CounterNum$ each)
+    if (ab.params.CounterTypes && !ab.params.CounterTypes.startsWith('EachType') && ab.params.CounterTypes !== 'True') {
+      const g = ctx.g;
+      const n = num(ctx, ab, 'CounterNum', 1);
+      const kinds = ab.params.CounterTypes.split(',').map((x) => counterKey(x.trim())).filter(Boolean);
+      for (const o of subjects(ctx, ab, 'Self').objects) {
+        if (!g.obj(o.id)) continue;
+        for (const k of kinds) { const got = yield* putCountersOn(ctx, { kind: 'object', id: o.id }, k, n); if (got) g.log(`${ctx.sourceName} puts ${got} ${k} counter${got > 1 ? 's' : ''} on ${g.r(o.id)}.`); }
       }
       return;
     }

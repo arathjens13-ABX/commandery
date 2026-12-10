@@ -18,7 +18,7 @@ import { chars, hasKeyword } from './characteristics.js';
 import { checkpoint, priorityRound } from './priority.js';
 import { emit, emitDiscardedAll } from './events.js';
 import { declareAttackers, declareBlockers, combatDamage, needsFirstStrikeStep } from './combat.js';
-import { queryStatic } from './statics.js';
+import { queryStatic, activeStatics } from './statics.js';
 import { removeEffects } from './effectsUtil.js';
 import { applyReplacements } from './replace.js';
 import { putCountersOn } from './effects/putCounter.js';
@@ -377,6 +377,15 @@ function* untapStep(g: G): Gen<void> {
     }
     o.tapped = false;
     untapped.push(o.id);
+  }
+  // "Untap CARDNAME during each other player's untap step" (Seedborn Muse, Unwinding Clock-likes: UntapOtherPlayer statics)
+  if (activeStatics(g, 'UntapOtherPlayer').length) {
+    for (const o of g.inZone('battlefield')) {
+      if (!o.tapped || o.controller === s.activePlayer || o.phasedOut) continue;
+      if (!queryStatic(g, 'UntapOtherPlayer', o) || queryStatic(g, 'DoesntUntap', o)) continue;
+      o.tapped = false;
+      untapped.push(o.id);
+    }
   }
   g.touch();
   // "whenever a permanent becomes untapped" (Mesmeric Orb) sees the untap step too

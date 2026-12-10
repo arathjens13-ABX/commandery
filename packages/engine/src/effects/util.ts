@@ -19,6 +19,8 @@ export function subjects(ctx: Ctx, ab: ScriptAbility, defaultDef?: string): { ob
       if (t.kind === 'player') players.push(t.id);
       else { const o = ctx.g.obj(t.id); if (o) objects.push(o); }
     }
+    // ThisDefinedAndTgts$ Self: "return CARDNAME and target creature you control" (the source is affected too, untargeted)
+    if (p.ThisDefinedAndTgts) for (const o of resolveDefined(ctx, p.ThisDefinedAndTgts).objects) if (ctx.g.obj(o.id) && !objects.some((x) => x.id === o.id)) objects.unshift(ctx.g.obj(o.id)!);
     return { objects, players };
   }
   const def = p.Defined ?? defaultDef;

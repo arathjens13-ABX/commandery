@@ -7,7 +7,7 @@ import { placeOnLibrary } from './scry.js';
 import type { GameObject } from '../state.js';
 
 registerEffect('Dig', {
-  handledParams: ['DigNum', 'ChangeNum', 'ChangeValid', 'DestinationZone', 'DestinationZone2', 'LibraryPosition', 'LibraryPosition2', 'Reveal', 'RestRandomOrder', 'Optional', 'Defined', 'ValidTgts', 'Mandatory', 'NoReveal', 'SelectPrompt', 'AnyNumber', 'ForceRevealToController', 'RememberRevealed', 'RememberChanged', 'Tapped', 'Imprint', 'ExileFaceDown', 'LinkToSource', 'WithMayLook'],
+  handledParams: ['DigNum', 'ChangeNum', 'ChangeValid', 'DestinationZone', 'DestinationZone2', 'LibraryPosition', 'LibraryPosition2', 'Reveal', 'RestRandomOrder', 'Optional', 'Defined', 'ValidTgts', 'Mandatory', 'NoReveal', 'SelectPrompt', 'AnyNumber', 'ForceRevealToController', 'RememberRevealed', 'RememberChanged', 'Tapped', 'Imprint', 'ExileFaceDown', 'LinkToSource', 'WithMayLook', 'SkipReorder'],
   aiKind: 'draw',
   *resolve(ctx, ab) {
     const g = ctx.g;
@@ -37,7 +37,7 @@ registerEffect('Dig', {
       // rest of the cards first (they must leave the top before reordering)
       if (dest2 === 'library') {
         let order = rest.map((o) => o.id);
-        if (rest.length > 1 && p.RestRandomOrder !== 'True') {
+        if (rest.length > 1 && p.RestRandomOrder !== 'True' && p.SkipReorder !== 'True') {
           const resp = yield {
             kind: 'arrange', player: pl, prompt: 'Put the remaining cards on the bottom of your library in any order', cards: order, sourceId: ctx.source?.id,
             piles: [{ id: 'bottom', label: 'Bottom of library', min: order.length, max: order.length, ordered: true }],

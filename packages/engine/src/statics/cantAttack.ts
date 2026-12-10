@@ -72,3 +72,9 @@ registerStatic('CantPlayLand', {
   handledParams: ['Player', 'Origin', 'EffectZone', 'Description', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone'],
   applies(sc, subject) { return typeof subject === 'string' && matchSubject(sc, 'Player', subject); },
 });
+
+// "Untap CARDNAME during each other player's untap step" (turn.ts untapStep)
+registerStatic('UntapOtherPlayer', {
+  handledParams: ['ValidCard', 'EffectZone', 'Description', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone'],
+  applies(sc, subject) { return !!subject && typeof subject !== 'string' && matchSubject(sc, 'ValidCard', subject); },
+});

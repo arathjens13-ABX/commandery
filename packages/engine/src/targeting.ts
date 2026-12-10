@@ -158,7 +158,35 @@ export function* chooseTargetsFor(ctx: Ctx, needs: TargetNeed[], cancellable: bo
     if (resp.kind !== 'targets') return null;
     ask.forEach((n, i) => { result[n.key] = resp.targets[`t${i}`] ?? []; });
   }
+  // group restrictions across the chosen targets (the choice UI only knows min/max): trim to what's allowed
+  for (const n of needs) {
+    const fixed = groupRestrict(ctx, n, result[n.key] ?? []);
+    if (fixed.length < Math.min(n.min, (result[n.key] ?? []).length)) return cancellable ? null : 'fail';
+    result[n.key] = fixed;
+  }
   return result;
+}
+
+/** TargetsWithSameController$ ("two target creatures controlled by the same player"), TargetsWithDifferentControllers$,
+ *  MaxTotalTargetCMC$ / MaxTotalTargetPower$ ("with total mana value 6 or less"). Keeps the targets in order while they fit. */
+function groupRestrict(ctx: Ctx, n: TargetNeed, picked: TargetRef[]): TargetRef[] {
+  const p = n.ab.params;
+  if (!p.TargetsWithSameController && !p.TargetsWithDifferentControllers && !p.MaxTotalTargetCMC && !p.MaxTotalTargetPower) return picked;
+  const g = ctx.g;
+  const ctrlOf = (t: TargetRef) => (t.kind === 'player' ? t.id : g.obj(t.id)?.controller);
+  const out: TargetRef[] = [];
+  let cmc = 0, pow = 0;
+  const maxCmc = p.MaxTotalTargetCMC ? evalNum(ctx, p.MaxTotalTargetCMC) : Infinity;
+  const maxPow = p.MaxTotalTargetPower ? evalNum(ctx, p.MaxTotalTargetPower) : Infinity;
+  for (const t of picked) {
+    const c = t.kind === 'object' && g.obj(t.id) ? chars(g, g.obj(t.id)!) : undefined;
+    if (p.TargetsWithSameController === 'True' && out.length && ctrlOf(out[0]) !== ctrlOf(t)) continue;
+    if (p.TargetsWithDifferentControllers === 'True' && out.some((x) => ctrlOf(x) === ctrlOf(t))) continue;
+    if (cmc + (c?.cmc ?? 0) > maxCmc || pow + (c?.power ?? 0) > maxPow) continue;
+    cmc += c?.cmc ?? 0; pow += c?.power ?? 0;
+    out.push(t);
+  }
+  return out;
 }
 
 function g0(ctx: Ctx, player: PlayerId) {

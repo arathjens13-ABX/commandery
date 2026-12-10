@@ -156,6 +156,23 @@ describe('batch 30 effects', () => {
   });
 });
 
+describe('batch 31', () => {
+  it('CheckDefinedPlayer: Queen Marchesa makes no Assassin while you are the monarch', () => {
+    const { game, me } = setup(['Queen Marchesa'], []);
+    game.g.s.monarch = me; game.g.touch();
+    playUntil(game, (gm) => gm.g.s.activePlayer !== me);
+    playUntil(game, (gm) => gm.g.s.activePlayer === me && gm.g.s.step === 'main1');
+    expect(named(game, me, 'Assassin Token')).toHaveLength(0);
+  });
+  it('UntapOtherPlayer: Seedborn Muse untaps your permanents in other players\' untap steps', () => {
+    const { game, me } = setup(['Seedborn Muse', 'Grizzly Bears'], []);
+    const gb = find(game, 'Grizzly Bears', me);
+    game.g.s.objects[gb].tapped = true; game.g.touch();
+    playUntil(game, (gm) => gm.g.s.activePlayer !== me);
+    expect(game.g.s.objects[gb].tapped).toBe(false);
+  });
+});
+
 describe('batch 28', () => {
   it('DiscardedAll: Marauding Mako gets a counter per card discarded in one batch', () => {
     const { game, me } = setup(['Marauding Mako'], ['Faithless Looting']);
