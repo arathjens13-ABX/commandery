@@ -19,6 +19,7 @@ import { evalValue } from './values.js';
 import { cleanText } from './sanitize.js';
 import { cardSupport } from './support.js';
 import { mutateOnto } from './mutate.js';
+import { enterAttacking } from './combat.js';
 
 /** Put all pending triggers on the stack in APNAP order. Returns true if anything was added. */
 export function* putPendingTriggers(g: G): Gen<boolean> {
@@ -197,6 +198,11 @@ function* resolveSpell(g: G, item: StackItem, ctx: ReturnType<typeof ctxFromItem
       { const d = g.def(entered); if (d && d.faces.length === 2 && d.faces.every((f) => f.types.subtypes.includes('Room'))) { (entered.special ??= {}).doors = String(entered.faceIndex); emit(g, { type: 'UnlockDoor', card: entered.id, player: item.controller, extra: { door: entered.faceIndex } }); } }
       // 702.62a: a creature cast by its last time counter being removed has haste
       if (entered.cast?.alt === 'suspend' && chars(g, entered).types.includes('creature')) addEffect(g, { controller: entered.controller, source: entered.id, duration: 'forever', objs: [entered.id], mods: { addKeywords: ['Haste'] }, untilPlayer: entered.controller });
+      // Sneak: a permanent cast this way enters tapped and attacking the player or permanent the returned creature was attacking
+      if (entered.cast?.alt === 'sneak' && g.s.combat && chars(g, entered).types.includes('creature')) {
+        entered.tapped = true;
+        yield* enterAttacking(g, entered, { prefer: item.scratch?.returnedAttack as TargetRef | undefined });
+      }
       noteUnautomatedKeywords(g, entered);
       if (to) {
         const t = g.obj(to);
@@ -218,6 +224,22 @@ function* resolveSpell(g: G, item: StackItem, ctx: ReturnType<typeof ctxFromItem
     if (gab) yield* runChain(ctx, gab, 'GiftAbility', []);
   }
   yield* runLogged(g, ctx, root, g.r(obj), describe(ctx, root), 'spell');
+  // Splice (702.47): the spliced cards' effects follow, in the order they were revealed, with their own targets
+  const spl = item.scratch?.splices as string[] | undefined;
+  if (spl?.length) {
+    const baseSvars = ctx.svars, baseTargets = ctx.allTargets;
+    for (let i = 0; i < spl.length; i++) {
+      const sf = g.db.byId.get(spl[i])?.faces[0];
+      if (!sf) continue;
+      const pre = `__splice${i}:`;
+      const own: Record<string, TargetRef[]> = {};
+      for (const [k, v] of Object.entries(baseTargets)) if (k.startsWith(pre)) own[k.slice(pre.length)] = v;
+      ctx.svars = sf.svars; ctx.allTargets = own; ctx.targets = own[''] ?? [];
+      const sroot = sf.abilities.find((a) => a.kind === 'SP');
+      if (sroot) yield* runLogged(g, ctx, sroot, g.r(obj), describe(ctx, sroot), 'spell');
+    }
+    ctx.svars = baseSvars; ctx.allTargets = baseTargets;
+  }
   // Awaken N (702.113): cast for its awaken cost, put N +1/+1 counters on a land you control; it becomes a 0/0 Elemental
   // creature with haste (the land is chosen here rather than targeted on cast)
   if (item.alt === 'awaken') {

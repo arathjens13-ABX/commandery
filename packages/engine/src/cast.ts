@@ -710,6 +710,12 @@ export function castOptionsFor(g: G, player: PlayerId, obj: GameObject): CastOpt
           return !!o.commanderKey || chars(g, o).subtypes.includes('Assassin') || chars(g, o).keywords.includes('Changeling');
         });
       }
+      // Sneak (702.190): cast for its sneak cost during the declare blockers step by also returning an unblocked attacker you control
+      else if (kn === 'Sneak') {
+        alt = 'sneak'; timing = 'instant';
+        ok = g.s.step === 'declareBlockers' && !!g.s.combat?.attackers.some((a) => !a.blocked && g.obj(a.id)?.controller === player);
+        costStr = `${cost} Return<1/Creature.attacking+unblocked+YouCtrl/unblocked attacker you control>`;
+      }
       // MayFlashCost: "You may cast this spell as though it had flash if you pay {N} more to cast it."
       else if (kn === 'MayFlashCost') { alt = 'flashcost'; timing = 'instant'; costStr = ''; }
       if (!alt || !ok) continue;
@@ -1415,9 +1421,41 @@ export function* castSpell(g: G, player: PlayerId, objId: ObjectId, optionKey: n
     if (resp.kind === 'cancel') return fail();
     if (resp.kind === 'options' && resp.ids[0] === 'yes') { optSlots.push(...pcs.slots); optParts.push(pcs); paid.optionalCost = true; }
   }
+  // Splice onto <type> (702.47): reveal cards with splice from your hand and pay their splice costs; their text is added to this spell
+  const splices: string[] = [];
+  if (!faceDownCast) {
+    const myTypes = new Set([...face.types.cardTypes, ...face.types.subtypes]);
+    for (const hid of [...g.s.lists[player].hand]) {
+      const ho = g.obj(hid);
+      const hd = ho && hid !== moved.id ? g.def(ho) : undefined;
+      if (!hd || !ho) continue;
+      for (const k of hd.faces[0].keywords) {
+        if (keywordName(k) !== 'Splice') continue;
+        const [onto, ...rest] = keywordArg(k).split(':');
+        if (!onto.split(',').some((t) => myTypes.has(t.trim()))) continue;
+        const pcs = parseCosts(rest.join(':'));
+        if (pcs.unsupported.length || pcs.tap) continue;
+        const resp = yield { kind: 'chooseOption', purpose: 'kicker', player, prompt: `Splice ${hd.faces[0].name} onto ${face.name} for ${pcs.manaText || rest.join(':')}?`, sourceId: hid, options: [{ id: 'yes', label: 'Splice' }, { id: 'no', label: 'No' }], min: 1, max: 1, cancellable: true };
+        if (resp.kind === 'cancel') return fail();
+        if (resp.kind === 'options' && resp.ids[0] === 'yes') {
+          optSlots.push(...pcs.slots); if (pcs.parts.length) optParts.push(pcs);
+          splices.push(ho.cardId!);
+          g.log(`${g.pn(player)} reveals ${hd.faces[0].name} and splices it onto ${face.name}.`);
+        }
+        break;
+      }
+    }
+    if (splices.length) item.scratch = { ...(item.scratch ?? {}), splices };
+  }
   kickerSlots = kickerSlots.concat(optSlots);
   // targets (601.2c)
   let needs = collectNeeds(ctx, rootForTargets, item.modes);
+  splices.forEach((cid, i) => {
+    const sf = g.db.byId.get(cid)?.faces[0];
+    if (!sf) return;
+    const sctx = { ...ctx, svars: sf.svars, sourceName: face.name };
+    needs = needs.concat(collectNeeds(sctx, spellRoot(sf)).map((n) => ({ ...n, key: `__splice${i}:${n.key}` })));
+  });
   // Bestow (702.103): cast as an Aura spell with enchant creature
   const aura = opt.alt === 'bestow' ? 'Creature' : opt.alt === 'mutate' ? 'Creature.nonHuman+YouOwn' : auraSpec(mc);
   if (aura && root0.api === '__Permanent') {

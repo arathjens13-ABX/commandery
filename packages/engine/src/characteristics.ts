@@ -306,6 +306,33 @@ function affects(g: G, e: EffInst, o: GameObject): boolean {
   return matchesFilter(fc, spec, o);
 }
 
+function gainAbilitiesOf(g: G, e: EffInst, o: GameObject, c: Chars, p: Record<string, string>): void {
+  const src = e.source;
+  const pool: GameObject[] = [];
+  const add = (x: GameObject | undefined) => { if (x && x.id !== o.id && x.cardId && !pool.includes(x)) pool.push(x); };
+  const look = (id: string) => g.obj(id) ?? g.s.lki[id]?.obj;
+  if (p.GainsAbilitiesOfDefined) {
+    const d = p.GainsAbilitiesOfDefined;
+    if (d === 'Self') add(src);
+    else if (d === 'ChosenCard') { if (src?.chosen.card) add(look(src.chosen.card)); }
+    else if (/^Remembered/.test(d)) for (const id of e.explicit?.st?.remembered ?? src?.remembered ?? []) { if (!id.startsWith('p:')) add(look(id)); }
+    else if (d === 'Imprinted') for (const id of src?.imprinted ?? []) add(look(id));
+    else if (d === 'ExiledWith' && src) { const fc = filterCtxFor(g, src.controller, src); for (const x of g.inZone('exile')) if (matchesFilter(fc, 'Card.ExiledWithSource', x)) add(x); }
+  } else if (src) {
+    const zones = (p.GainsAbilitiesOfZones ?? 'Battlefield').split(',').map((z) => z.trim().toLowerCase()) as GameObject['zone'][];
+    const fc = filterCtxFor(g, src.controller, src);
+    fc.imprinted = src.imprinted;
+    const spec = p.GainsAbilitiesOf ?? p.GainsTriggerAbsOf;
+    for (const z of zones) for (const x of g.inZone(z)) if (x.id !== o.id && matchesFilter(fc, spec, x)) add(x);
+  }
+  for (const x of pool) {
+    const f = g.face(x);
+    if (p.GainsAbilitiesOf || p.GainsAbilitiesOfDefined) for (const ab of f.abilities) if (ab.kind === 'AB' && !c.abilities.some((a) => a.raw === ab.raw)) c.abilities.push(ab);
+    if (p.GainsTriggerAbsOf) for (const t of f.triggers) if (!c.triggers.some((a) => a.raw === t.raw)) c.triggers.push(t);
+    for (const [k, v] of Object.entries(f.svars)) if (!(k in c.svars)) c.svars[k] = v;
+  }
+}
+
 function applyInstLayerPart(g: G, e: EffInst, o: GameObject, c: Chars, layer: string): void {
   const m = e.mods as Mods & { setPowerExpr?: string; setToughnessExpr?: string };
   const ev = (expr: string): number => {
@@ -383,6 +410,9 @@ function applyInstLayerPart(g: G, e: EffInst, o: GameObject, c: Chars, layer: st
           if (v !== undefined && !(nm.trim() in c.svars)) c.svars[nm.trim()] = v;
         }
         gain('AddTrigger', 'T'); gain('AddAbility', 'AB'); gain('AddStaticAbility', 'S'); gain('AddReplacementEffects', 'R');
+        // GainsAbilitiesOf$ / GainsAbilitiesOfDefined$ (Myr Welder, Quicksilver Elemental, Mairsil): all activated (and with
+        // GainsTriggerAbsOf$, triggered) abilities of other cards, read from their printed faces
+        if (p.GainsAbilitiesOf || p.GainsAbilitiesOfDefined || p.GainsTriggerAbsOf) gainAbilitiesOf(g, e, o, c, p);
         if (p.AddHiddenKeyword) for (const k of p.AddHiddenKeyword.split(/\s*&\s*/)) if (!c.keywords.includes(k)) c.keywords.push(k);
       }
       break;
@@ -521,7 +551,7 @@ function layerRelevant(e: EffInst, layer: string): boolean {
     case 'copy': return !!m.copyFace;
     case 'type': return !!(m.allCreatureTypes || m.addTypes || m.removeTypes || m.addSubtypes || m.removeSubtypes || m.removeCreatureTypes);
     case 'color': return !!(m.setColors || m.addColors);
-    case 'ability': return !!(m.addKeywords || m.removeKeywords || m.removeAllAbilities || m.addScripts || e.st?.params.AddTrigger || e.st?.params.AddAbility || e.st?.params.AddStaticAbility || e.st?.params.AddReplacementEffects || e.st?.params.AddHiddenKeyword || e.st?.params.AddSVar);
+    case 'ability': return !!(m.addKeywords || m.removeKeywords || m.removeAllAbilities || m.addScripts || e.st?.params.AddTrigger || e.st?.params.AddAbility || e.st?.params.AddStaticAbility || e.st?.params.AddReplacementEffects || e.st?.params.AddHiddenKeyword || e.st?.params.AddSVar || e.st?.params.GainsAbilitiesOf || e.st?.params.GainsAbilitiesOfDefined || e.st?.params.GainsTriggerAbsOf);
     case 'cda': return !!e.cda && (m.setPowerExpr !== undefined || m.setToughnessExpr !== undefined);
     case 'setpt': return !e.cda && (m.setPower !== undefined || m.setToughness !== undefined || m.setPowerExpr !== undefined || m.setToughnessExpr !== undefined);
     case 'modpt': return m.addPower !== undefined || m.addToughness !== undefined || m.addPowerExpr !== undefined || m.addToughnessExpr !== undefined;

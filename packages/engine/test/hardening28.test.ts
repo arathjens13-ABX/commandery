@@ -7,7 +7,7 @@ import { chars } from '../src/characteristics.js';
 import { createCardObject } from '../src/ops.js';
 import { buildView } from '../src/view.js';
 import { performSBA } from '../src/sba.js';
-import { pend, respond, drive, nameOf, namesIn } from './helpers.js';
+import { pend, respond, drive, nameOf, namesIn, stopAt } from './helpers.js';
 import { setup, c } from './boardSetup.js';
 const find = (game: GameImpl, name: string, pid?: PlayerId) => game.g.s.battlefield.find((id) => game.g.s.objects[id].cardId === c(name).id && (!pid || game.g.s.objects[id].controller === pid)) as ObjectId;
 type Answer = (d: ReturnType<typeof pend>['decision'], gm: GameImpl) => unknown;
@@ -204,6 +204,50 @@ describe('batch 32 prepare', () => {
   });
 });
 
+describe('batch 32 sneak', () => {
+  it('Sneak: cast for the sneak cost by returning an unblocked attacker; it enters tapped and attacking', () => {
+    const { game, me, opp } = setup(['Grizzly Bears', 'Forest', 'Forest', 'Forest', 'Forest'], ['Michelangelo, Improviser']);
+    stopAt(game, me, ['declareBlockers']);
+    const bears = find(game, 'Grizzly Bears', me);
+    game.g.s.objects[bears].sick = false; game.g.touch();
+    drive(game, (p, gm) => {
+      const d = p.decision;
+      if (d.kind === 'declareAttackers') return { kind: 'attackers', attacks: p.player === me ? [{ attacker: bears, target: { kind: 'player', id: opp } }] : [] };
+      if (d.kind === 'declareBlockers') return { kind: 'blockers', blocks: [] };
+      if (d.kind === 'priority' && gm.g.s.step === 'declareBlockers' && p.player === me) return 'stop';
+      return undefined;
+    });
+    const life0 = life(game, opp);
+    act(game, (a) => a.type === 'cast' && /sneak/i.test(a.label));
+    expect(namesIn(game, 'hand', me)).toContain('Grizzly Bears');
+    const m = find(game, 'Michelangelo, Improviser', me);
+    expect(m).toBeTruthy();
+    expect(game.g.s.log.some((l) => /enters attacking P2/.test(l.text))).toBe(true);
+    expect(life0 - life(game, opp)).toBe(4);
+  });
+});
+describe('batch 32 splice', () => {
+  it('Splice onto Arcane: the spliced card adds its effect with its own target and stays in hand', () => {
+    const { game, me, opp } = setup([], ['Glacial Ray', 'Glacial Ray']);
+    addMana(game, me, { R: 3, C: 1 }); game.refreshPending();
+    const before = life(game, opp);
+    castName(game, 'Glacial Ray', both(targetIs({ kind: 'player', id: opp }), (d) => d.kind === 'chooseOption' && /^Splice/.test(d.prompt) ? { kind: 'options', ids: ['yes'] } : undefined));
+    expect(before - life(game, opp)).toBe(4);
+    expect(namesIn(game, 'hand', me)).toContain('Glacial Ray');
+  });
+});
+describe('batch 32 gains abilities', () => {
+  it('GainsAbilitiesOf: Myr Welder has the activated abilities of the artifact it exiled', () => {
+    const { game, me } = setup(['Myr Welder'], []);
+    const w = find(game, 'Myr Welder', me);
+    game.g.s.objects[w].sick = false;
+    const ms = createCardObject(game.g, c('Mind Stone').id, me, 'graveyard');
+    game.g.touch(); game.refreshPending();
+    act(game, (a) => a.type === 'activate' && a.card === w && /exile/i.test(a.label), targetIs({ kind: 'object', id: ms.id }));
+    expect(game.g.s.objects[ms.id]?.zone ?? 'exile').toBe('exile');
+    expect(chars(game.g, game.g.s.objects[w]).abilities.some((a) => a.api === 'Draw')).toBe(true);
+  });
+});
 describe('batch 28', () => {
   it('DiscardedAll: Marauding Mako gets a counter per card discarded in one batch', () => {
     const { game, me } = setup(['Marauding Mako'], ['Faithless Looting']);
