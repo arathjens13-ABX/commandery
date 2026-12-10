@@ -788,3 +788,5 @@ button.wt-chip:hover { border-color: var(--wt-brass); color: var(--wt-ink); }
 .wt-board > .wt-opps { flex: 0 1 auto; min-height: 96px; max-height: 55%; overflow-y: auto; scrollbar-width: thin; }
 .wt-board > .wt-center { flex: 0 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
 .wt .wt-board > .wt-mat-me { flex: 1 1 auto; min-height: max(180px, 34%); overflow-y: auto; scrollbar-width: thin; }
+.seen-name-btn { background: none; border: 0; padding: 0; font: inherit; font-weight: 700; text-align: left; cursor: zoom-in; text-decoration: underline dotted; text-underline-offset: 3px; }
+.seen-name-btn:hover, .seen-name-btn:focus-visible { color: var(--wt-accent, #c9b8ff); }

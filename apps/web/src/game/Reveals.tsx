@@ -2,8 +2,8 @@
 // "reveal the top three"), opponents' known hand cards on their mat, a known top of library, and a list of
 // everything you were shown this game.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { GameView, ObjectId, PlayerId, RevealWindow } from '@commandery/shared';
-import { usePreview } from '../components/Preview';
+import type { CardView, GameView, ObjectId, PlayerId, RevealWindow } from '@commandery/shared';
+import { hoverProps, usePreview } from '../components/Preview';
 import { cx } from '../lib/util';
 import { CardTile } from './BFCard';
 import { useGame } from './ctx';
@@ -37,6 +37,8 @@ export function interestingReveals(view: GameView): RevealWindow[] {
 
 export interface SeenCard {
   key: string;
+  /** the object it was when seen (it may have moved or gone since) */
+  objId?: ObjectId;
   cardId?: string;
   name: string;
   owner: PlayerId;
@@ -58,7 +60,7 @@ export function useSeenCards(view: GameView): SeenCard[] {
       const key = `${view.turn}:${id}`;
       if (keys.current.has(key)) return;
       keys.current.add(key);
-      add.push({ key, cardId: o.cardId, name: o.name, owner: o.owner, turn: view.turn, how, from: o.zone });
+      add.push({ key, objId: id, cardId: o.cardId, name: o.name, owner: o.owner, turn: view.turn, how, from: o.zone });
     };
     for (const r of view.revealed) for (const id of r.cards) note(id, r.reason);
     for (const p of view.players) {
@@ -160,6 +162,18 @@ export function LibraryTop({ pid }: { pid: PlayerId }) {
 }
 
 // ------------------------------------------------------------------ seen list ----
+/** The card's name: hover for the full card preview, click to pin it. */
+function SeenName({ s }: { s: SeenCard }) {
+  const g = useGame();
+  const live = s.objId ? g.view.objects[s.objId] : undefined;
+  const d = g.cardOf(live && live.name === s.name ? live : ({ id: s.key, cardId: s.cardId, name: s.name, faceIndex: 0, counters: {}, keywords: [] } as unknown as CardView));
+  return (
+    <button type="button" className="seen-name seen-name-btn" title="Hover to see the card, click to pin it" {...hoverProps(d, { anchored: true })} onClick={() => usePreview.getState().pin(d)}>
+      {s.name}
+    </button>
+  );
+}
+
 export function SeenPanel({ seen }: { seen: SeenCard[] }) {
   const g = useGame();
   const v = g.view;
@@ -185,7 +199,7 @@ export function SeenPanel({ seen }: { seen: SeenCard[] }) {
         <ul className="seen-list">
           {rows.map((s) => (
             <li key={s.key}>
-              <span className="seen-name">{s.name}</span>
+              <SeenName s={s} />
               <span className="muted small">
                 {playerName(v, s.owner)}'s {s.from} · turn {s.turn}
                 {s.how ? ` · ${s.how}` : ''}
