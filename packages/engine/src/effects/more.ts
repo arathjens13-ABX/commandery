@@ -83,6 +83,18 @@ registerEffect('MustBlock', {
   },
 });
 
+// Detain (701.35): until your next turn, it can't attack or block and its activated abilities can't be activated
+registerEffect('Detain', {
+  handledParams: ['Defined', 'ValidTgts', 'ValidTgtsDesc', 'TgtPrompt', 'TargetMin', 'TargetMax'],
+  *resolve(ctx, ab) {
+    const g = ctx.g;
+    const objs = subjects(ctx, ab, 'Self').objects.filter((o) => g.obj(o.id)?.zone === 'battlefield');
+    if (!objs.length) return;
+    addEffect(g, { controller: ctx.controller, source: ctx.source?.id, duration: 'yourNextTurn', objs: objs.map((o) => o.id), mods: { addKeywords: ["CARDNAME can't attack or block.", "CARDNAME's activated abilities can't be activated."] }, untilPlayer: ctx.controller });
+    g.log(`${g.pn(ctx.controller)} detains ${objs.map((o) => g.r(o)).join(', ')}.`);
+  },
+});
+
 // Learn (701.48): with no sideboard in Commander, learning means "you may discard a card. If you do, draw a card" (701.48a)
 registerEffect('Learn', {
   handledParams: ['Defined'],

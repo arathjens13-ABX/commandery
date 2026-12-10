@@ -14,7 +14,7 @@ import type { Gen } from './util.js';
 import { seedFromString } from './rng.js';
 import { emptyPool } from './mana.js';
 import { createCardObject, drawCards, moveObject, shuffleLibrary } from './ops.js';
-import { chars } from './characteristics.js';
+import { chars, hasKeyword } from './characteristics.js';
 import { checkpoint, priorityRound } from './priority.js';
 import { emit, emitDiscardedAll } from './events.js';
 import { declareAttackers, declareBlockers, combatDamage, needsFirstStrikeStep } from './combat.js';
@@ -348,7 +348,16 @@ function* untapStep(g: G): Gen<void> {
   // 502.1: phasing happens first; the active player's phased-out permanents phase in
   for (const id of s.battlefield) {
     const o = s.objects[id];
-    if (o?.phasedOut && o.controller === s.activePlayer) { o.phasedOut = false; g.touch(); g.log(`${g.r(o)} phases in.`); }
+    if (o?.phasedOut && o.controller === s.activePlayer) { o.phasedOut = false; (o.special ??= {}).phasedInTurn = s.turn; g.touch(); g.log(`${g.r(o)} phases in.`); }
+  }
+  // Phasing (702.26): the active player's permanents with phasing that didn't just phase in phase out (with what's attached to them)
+  for (const id of [...s.battlefield]) {
+    const o = s.objects[id];
+    if (!o || o.phasedOut || o.controller !== s.activePlayer || o.special?.phasedInTurn === s.turn) continue;
+    if (!hasKeyword(chars(g, o), 'Phasing')) continue;
+    o.phasedOut = true;
+    for (const a of g.inZone('battlefield')) if (a.attachedTo === o.id) a.phasedOut = true;
+    g.touch(); g.log(`${g.r(o)} phases out.`);
   }
   const untapped: string[] = [];
   for (const o of g.battlefieldOf(s.activePlayer)) {

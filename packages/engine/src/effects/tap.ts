@@ -4,8 +4,19 @@ import { subjects, playersOf, chooseCards, num } from './util.js';
 import { filterCtxFor, matchesFilter } from '../filters.js';
 
 registerEffect('Tap', {
-  handledParams: ['Defined', 'ValidTgts', 'RememberTapped', 'ETB'],
+  handledParams: ['Defined', 'ValidTgts', 'RememberTapped', 'ETB', 'CardChoices', 'AnyNumber', 'ChoiceAmount', 'ChoicePrompt'],
   *resolve(ctx, ab) {
+    // CardChoices$: "tap any number of untapped creatures you control" / "tap N ..." chosen as it resolves
+    if (ab.params.CardChoices) {
+      const g = ctx.g;
+      const fc = filterCtxFor(g, ctx.controller, ctx.source, ctx.svars);
+      fc.remembered = ctx.remembered; fc.targets = ctx.targets; fc.event = ctx.event;
+      const pool = g.inZone('battlefield').filter((o) => !o.tapped && matchesFilter(fc, ab.params.CardChoices!, o));
+      const max = Math.min(pool.length, ab.params.ChoiceAmount !== undefined ? num(ctx, ab, 'ChoiceAmount', 1) : 1);
+      const picked = yield* chooseCards(ctx, ctx.controller, pool, ab.params.AnyNumber === 'True' ? 0 : max, max, ab.params.ChoicePrompt ?? `${ctx.sourceName}: choose what to tap`);
+      for (const o of picked) { tapObject(g, o, true); if (ab.params.RememberTapped === 'True') ctx.remembered.push(o.id); }
+      return;
+    }
     for (const o of subjects(ctx, ab, 'Self').objects) { const c = ctx.g.obj(o.id); if (c && c.zone === 'battlefield') { const was = c.tapped; tapObject(ctx.g, c, true); if (!was && ab.params.RememberTapped === 'True' && !ctx.remembered.includes(c.id)) ctx.remembered.push(c.id); } }
   },
 });

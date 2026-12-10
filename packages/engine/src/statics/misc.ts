@@ -20,11 +20,16 @@ registerStatic('CastWithFlash', {
   },
 });
 registerStatic('CantBeCast', {
-  handledParams: ['ValidCard', 'Caster', 'NonCasterTurn', 'Activator', ...COND],
+  handledParams: ['ValidCard', 'Caster', 'NonCasterTurn', 'Activator', 'NumLimitEachTurn', ...COND],
   applies(sc, subject, extra) {
     if (!subject || typeof subject === 'string') return false;
     const player = extra?.player as string | undefined;
     if (sc.st.params.Caster && player && !matchesFilter(staticFc(sc), sc.st.params.Caster, player)) return false;
+    // "can't cast more than one spell each turn" (Rule of Law, Deafening Silence-likes): only once the limit is reached
+    if (sc.st.params.NumLimitEachTurn !== undefined) {
+      if (!player) return false;
+      if ((sc.g.s.turnInfo.cast[player] ?? []).length < (parseInt(sc.st.params.NumLimitEachTurn, 10) || 0)) return false;
+    }
     return matchSubject(sc, 'ValidCard', subject);
   },
 });

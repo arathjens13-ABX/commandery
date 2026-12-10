@@ -137,7 +137,7 @@ registerEffect('PutCounter', {
 });
 
 registerEffect('PutCounterAll', {
-  handledParams: ['CounterType', 'CounterNum', 'ValidCards', 'ValidDescription', 'RememberAmount'],
+  handledParams: ['CounterType', 'CounterNum', 'ValidCards', 'ValidDescription', 'RememberAmount', 'CounterType2', 'CounterNum2', 'ValidCards2'],
   aiKind: 'counters',
   *resolve(ctx, ab) {
     const type = counterKey(ab.params.CounterType ?? 'P1P1');
@@ -146,7 +146,15 @@ registerEffect('PutCounterAll', {
     fc.x = ctx.x;
     if (!fc.targets) fc.targets = ctx.targets;
     if (!fc.remembered) fc.remembered = ctx.remembered;
-    for (const o of ctx.g.inZone('battlefield')) if (matchesFilter(fc, ab.params.ValidCards ?? 'Creature', o)) rememberNumber(ctx, ab, yield* putCountersOn(ctx, { kind: 'object', id: o.id }, type, n));
+    const objs = ctx.g.inZone('battlefield').filter((o) => matchesFilter(fc, ab.params.ValidCards ?? 'Creature', o));
+    for (const o of objs) rememberNumber(ctx, ab, yield* putCountersOn(ctx, { kind: 'object', id: o.id }, type, n));
+    // a second kind of counter: on the same cards (CounterType2$) or on ValidCards2$ ("and a loyalty counter on each planeswalker you control")
+    if (ab.params.CounterType2) {
+      const t2 = counterKey(ab.params.CounterType2);
+      const n2 = ab.params.CounterNum2 !== undefined ? num(ctx, ab, 'CounterNum2', 1) : n;
+      const objs2 = ab.params.ValidCards2 ? ctx.g.inZone('battlefield').filter((o) => matchesFilter(fc, ab.params.ValidCards2!, o)) : objs;
+      for (const o of objs2) if (ctx.g.obj(o.id)) yield* putCountersOn(ctx, { kind: 'object', id: o.id }, t2, n2);
+    }
   },
 });
 

@@ -133,6 +133,8 @@ export interface PlayerState {
 export interface ContEffect {
   /** the Forge effect's Name$ (an emblem's name): "Stackable$ False" effects aren't created twice */
   name?: string;
+  /** ForgetCounter$: the effect applies to each object only while it has a counter of this kind (Aquitect's Will) */
+  whileCounter?: string;
   id: number;
   ts: number;
   controller: PlayerId;

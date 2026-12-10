@@ -427,6 +427,12 @@ export function registerCoreValues(): void {
   registerBoolValue('Count$Kicked', (ctx) => ((ctx.item?.kicked ?? ctx.source?.cast?.kicked ?? 0) > 0));
   registerBoolValue('Count$OptionalGenericCostPaid', (ctx) => optionalPaid(ctx));
   registerBoolValue('Count$Bargained', (ctx) => bargained(ctx));
+  // Void (EOE): a nonland permanent left the battlefield this turn, or a spell was warped this turn
+  registerBoolValue('Count$Void', (ctx) => {
+    const ti = ctx.g.s.turnInfo;
+    if (ti.entered.some((e) => e.from === 'battlefield' && !e.types.includes('land'))) return true;
+    return Object.values(ti.cast).flat().some((c) => { const o = ctx.g.s.objects[c.id] ?? ctx.g.s.lki[c.id]?.obj; return o?.cast?.alt === 'warp'; });
+  });
   rv('Count$TimesKicked', (ctx) => ctx.item?.kicked ?? ctx.source?.cast?.kicked ?? 0);
   rv('Count$ChosenNumber', (ctx) => ctx.source?.chosen.number ?? 0);
   rv('Count$RememberedSize', (ctx) => ctx.remembered.length);

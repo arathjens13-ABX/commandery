@@ -414,7 +414,7 @@ registerEffect('KWExtortDrain', {
 
 // ----------------------------------------------------------------------------------------------- casting keywords
 // Costs and casting live in cast.ts (castOptionsFor / castSpell / totalCastSlots / splitSecondActive) and stack.ts (Rebound, Gift).
-for (const k of ['Buyback', 'Rebound', 'Split second', 'Entwine', 'Replicate', 'Strive', 'Escalate', 'Casualty', 'Spectacle', 'Surge', 'Prowl', 'Emerge', 'Undaunted', 'MayFlashCost', 'Spree', 'Bargain', 'CARDNAME must be blocked if able.', 'Prototype', 'Umbra armor', 'Awaken']) registerKeyword(k, { passive: true });
+for (const k of ['Buyback', 'Rebound', 'Split second', 'Entwine', 'Replicate', 'Strive', 'Escalate', 'Casualty', 'Spectacle', 'Surge', 'Prowl', 'Emerge', 'Undaunted', 'MayFlashCost', 'Spree', 'Bargain', 'CARDNAME must be blocked if able.', 'Prototype', 'Umbra armor', 'Awaken', 'Freerunning', 'Phasing', 'Enlist']) registerKeyword(k, { passive: true });
 // Assist only lets another player help pay the generic cost; cast alone, the card plays exactly as printed.
 registerKeyword('Assist', { passive: true });
 

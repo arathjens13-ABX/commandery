@@ -411,6 +411,7 @@ export function sorceryTiming(g: G, player: PlayerId): boolean {
 
 export function canPlayLandNow(g: G, player: PlayerId): boolean {
   const p = g.player(player);
+  if (queryStatic(g, 'CantPlayLand', player)) return false;
   return sorceryTiming(g, player) && p.landsPlayed < 1 + p.landsPlayableExtra + staticAmount(g, 'AdditionalLandDrop', player) + extraLandPlays(g, player);
 }
 
@@ -696,6 +697,15 @@ export function castOptionsFor(g: G, player: PlayerId, obj: GameObject): CastOpt
           const c = chars(g, o);
           return c.subtypes.some((st) => types.has(st)) || c.keywords.includes('Changeling');
         }) && Object.values(ti.damageDealtToPlayers ?? {}).some((n) => n > 0);
+      }
+      // Freerunning (702.173): if you dealt combat damage to a player this turn with an Assassin or a commander
+      else if (kn === 'Freerunning') {
+        alt = 'freerunning';
+        ok = Object.values(ti.damageDealtToPlayers ?? {}).some((n) => n > 0) && (ti.combatDamageDealtBy ?? []).some((id) => {
+          const o = g.obj(id) ?? g.s.lki[id]?.obj;
+          if (!o || o.controller !== player) return false;
+          return !!o.commanderKey || chars(g, o).subtypes.includes('Assassin') || chars(g, o).keywords.includes('Changeling');
+        });
       }
       // MayFlashCost: "You may cast this spell as though it had flash if you pay {N} more to cast it."
       else if (kn === 'MayFlashCost') { alt = 'flashcost'; timing = 'instant'; costStr = ''; }
@@ -1131,6 +1141,8 @@ export function canActivate(g: G, player: PlayerId, o: GameObject, c: Chars, ab:
   if (o.zone === 'battlefield' && o.controller !== player) return false;
   if (o.zone !== 'battlefield' && o.owner !== player) return false;
   if (queryStatic(g, 'CantBeActivated', o, { player, ability: ab })) return false;
+  // detained (701.35) and similar: "its activated abilities can't be activated" (mana abilities included)
+  if (o.zone === 'battlefield' && c.keywords.includes("CARDNAME's activated abilities can't be activated.")) return false;
   const pc = parseCosts(p.Cost);
   if (pc.unsupported.length) return false;
   const mana = isManaAbility(ab);

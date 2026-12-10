@@ -11,7 +11,7 @@ import { resolveDefined } from '../defined.js';
 import { filterCtxOf, matchesFilter } from '../filters.js';
 import { castSpell, castOptionsFor, forcedPlay, playLand } from '../cast.js';
 import { moveObject, newObject, removeCounters } from '../ops.js';
-import { staticAmount } from '../statics.js';
+import { staticAmount, queryStatic } from '../statics.js';
 import { EngineUnsupported } from '../resolve.js';
 import { chars } from '../characteristics.js';
 import { evalNum } from '../values.js';
@@ -125,6 +125,7 @@ function* castNow(ctx: Ctx, ab: ScriptAbility, who: PlayerId, card: GameObject, 
 
 function landDropLeft(g: Ctx['g'], who: PlayerId): boolean {
   const p = g.player(who);
+  if (queryStatic(g, 'CantPlayLand', who)) return false;
   return p.landsPlayed < 1 + p.landsPlayableExtra + staticAmount(g, 'AdditionalLandDrop', who) + extraLandPlays(g, who);
 }
 

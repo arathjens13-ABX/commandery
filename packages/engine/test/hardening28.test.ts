@@ -119,6 +119,43 @@ describe('batch 29 more', () => {
   });
 });
 
+describe('batch 30', () => {
+  it('Detain: Inaction Injunction stops the creature attacking and activating', () => {
+    const { game, me, opp } = setup([], ['Inaction Injunction'], ['Grizzly Bears']);
+    const gb = find(game, 'Grizzly Bears', opp);
+    addMana(game, me, { U: 1, C: 1 }); game.refreshPending();
+    castName(game, 'Inaction Injunction', targetIs({ kind: 'object', id: gb }));
+    expect(canAttackAtAll(game.g, gb)).toBe(false);
+  });
+  it('Rule of Law: a second spell in a turn cannot be cast', () => {
+    const { game, me } = setup(['Rule of Law'], ['Lightning Bolt', 'Shock']);
+    addMana(game, me, { R: 2 }); game.refreshPending();
+    castName(game, 'Lightning Bolt', (d) => d.kind === 'chooseTargets' ? { kind: 'targets', targets: Object.fromEntries(d.specs.map((sp) => [sp.id, sp.legal.filter((t) => t.kind === 'player').slice(0, 1)])) } : undefined);
+    game.refreshPending();
+    expect(actions(game).some((a) => a.type === 'cast' && !!a.card && nameOf(game, a.card as ObjectId) === 'Shock')).toBe(false);
+  });
+  it('Phasing: Breezekeeper phases out in its controller\'s untap step', () => {
+    const { game, me } = setup(['Breezekeeper'], []);
+    const bk = find(game, 'Breezekeeper', me);
+    playUntil(game, (gm) => gm.g.s.activePlayer !== me);
+    playUntil(game, (gm) => gm.g.s.activePlayer === me && gm.g.s.step === 'main1');
+    expect(game.g.s.objects[bk].phasedOut).toBe(true);
+  });
+});
+
+describe('batch 30 effects', () => {
+  it("ForgetCounter: Aquitect's Will makes a land an Island only while it has a flood counter", () => {
+    const { game, me } = setup(['Mountain'], ["Aquitect's Will"]);
+    const mt = find(game, 'Mountain', me);
+    addMana(game, me, { U: 1 }); game.refreshPending();
+    castName(game, "Aquitect's Will", targetIs({ kind: 'object', id: mt }));
+    expect(chars(game.g, game.g.s.objects[mt]).subtypes).toContain('Island');
+    game.g.s.objects[mt].counters.FLOOD = 0; game.g.touch();
+    const it = performSBA(game.g); let r = it.next(); while (!r.done) r = it.next();
+    expect(chars(game.g, game.g.s.objects[mt]).subtypes).not.toContain('Island');
+  });
+});
+
 describe('batch 28', () => {
   it('DiscardedAll: Marauding Mako gets a counter per card discarded in one batch', () => {
     const { game, me } = setup(['Marauding Mako'], ['Faithless Looting']);

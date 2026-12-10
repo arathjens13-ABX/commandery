@@ -14,6 +14,7 @@ import { getStatic } from './registry.js';
 import { ctxForSource, evalNum } from './values.js';
 import { offerUnlessCost } from './resolve.js';
 import { tapObject, dealDamage, hasProtectionFrom } from './ops.js';
+import { addEffect } from './effectsUtil.js';
 import { emit } from './events.js';
 import { matchesFilter, filterCtxFor } from './filters.js';
 
@@ -489,6 +490,21 @@ function* optionalAttackCosts(g: G, ap: PlayerId, declared: CombatAttacker[]): G
           id: ++g.s.nextMisc, source: o.id, controller: ap, ability: exec, trigger: { kind: 'T', api: 'Immediate', params: {}, raw: '' },
           svars: c.svars, event: { type: 'Immediate' }, isDelayed: true, remembered: [], desc: st.params.Description,
         });
+      }
+    }
+    // Enlist (702.154): as it attacks, you may tap a nonattacking creature you control without summoning sickness; it gets +X/+0
+    // until end of turn, where X is the tapped creature's power
+    if (hasKeyword(c, 'Enlist')) {
+      const pool = g.battlefieldOf(ap).filter((x) => !x.tapped && x.id !== o.id && !g.s.combat?.attackers.some((at) => at.id === x.id) && chars(g, x).types.includes('creature') && !isSummoningSick(g, x));
+      if (pool.length) {
+        const resp = yield { kind: 'chooseCards', purpose: 'other', player: ap, prompt: `${g.nameOf(o)}: enlist? (tap a creature to add its power)`, sourceId: o.id, from: pool.map((x) => x.id), min: 0, max: 1, cancellable: false };
+        const pick = resp.kind === 'cards' && resp.cards[0] ? g.obj(resp.cards[0]) : undefined;
+        if (pick) {
+          tapObject(g, pick, true);
+          const pw = Math.max(0, chars(g, pick).power ?? 0);
+          addEffect(g, { controller: ap, source: o.id, duration: 'eot', objs: [o.id], mods: { addPower: pw }, untilPlayer: ap });
+          g.log(`${g.r(o)} enlists ${g.r(pick)} (+${pw}/+0).`);
+        }
       }
     }
   }
