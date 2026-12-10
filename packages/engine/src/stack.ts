@@ -200,7 +200,7 @@ function* resolveSpell(g: G, item: StackItem, ctx: ReturnType<typeof ctxFromItem
       yield* moveObject(g, still.id, 'graveyard', { raw: true });
     } else if (item.alt === 'buyback') {
       yield* moveObject(g, still.id, 'hand', {});
-    } else if (item.alt === 'flashback' || item.alt === 'disturb' || item.alt === 'harmonize' || item.exileAfter) {
+    } else if (item.alt === 'flashback' || item.alt === 'disturb' || item.alt === 'harmonize' || item.alt === 'jumpstart' || item.alt === 'aftermath' || item.exileAfter) {
       yield* moveObject(g, still.id, 'exile', {});
     } else if (item.faceIndex === 1 && g.def(still)?.layout === 'adventure') {
       const moved = yield* moveObject(g, still.id, 'exile', {});

@@ -4,6 +4,7 @@ import type { DelayedTrigger } from '../state.js';
 import { registerKeyword, registerEffect, registerFilterProp } from '../registry.js';
 import { applyReplacements } from '../replace.js';
 import { createToken } from '../ops.js';
+import { addEffect } from '../effectsUtil.js';
 import { parseInlineScript } from '../characteristics.js';
 
 function t(line: string): ScriptAbility {
@@ -97,6 +98,36 @@ registerEffect('MyriadCopies', {
   },
 });
 
+// Encore (702.141): one token copy per opponent, with haste, that must attack that opponent this turn; sacrificed at the next end step.
+// "attacks that opponent if able" is approximated by goading the copy (it must attack, and not its controller).
+registerEffect('EncoreCopies', {
+  handledParams: [],
+  *resolve(ctx) {
+    const g = ctx.g;
+    const src = ctx.source ?? ctx.sourceLki?.obj;
+    if (!src) return;
+    const me = g.obj(src.id) ?? g.s.lki[src.id]?.obj ?? src;
+    const made: string[] = [];
+    for (const opp of g.opponents(ctx.controller)) {
+      if (g.player(opp).status !== 'playing') continue;
+      const rep = yield* applyReplacements(g, { type: 'CreateToken', player: ctx.controller, amount: 1 });
+      const n = rep.prevented ? 0 : rep.ev.amount ?? 1;
+      for (let i = 0; i < n; i++) {
+        const face: CardFace = structuredClone(g.face(me));
+        const tok = yield* createToken(g, face, 'copy', ctx.controller, {});
+        if (!tok) continue;
+        made.push(tok.id);
+        addEffect(g, { controller: ctx.controller, source: src.id, duration: 'eot', objs: [tok.id], mods: { addKeywords: ['Haste'], goadedBy: ctx.controller } });
+        g.log(`${g.pn(ctx.controller)} creates a token copy of ${g.r(me)} for ${g.pn(opp)} (encore).`);
+      }
+    }
+    if (!made.length) return;
+    const exec: ScriptAbility = { kind: 'DB', api: 'Sacrifice', params: { SacValid: 'DelayTriggerRememberedLKI', Defined: 'You' }, raw: '' };
+    g.s.delayed.push({ id: ++g.s.nextMisc, controller: ctx.controller, source: src.id, sourceName: ctx.sourceName, mode: 'Phase', params: { Phase: 'End of Turn', TriggerDescription: 'At the beginning of the next end step, sacrifice the encore copies.' }, execute: exec, svars: {}, remembered: made, oneShot: true, turn: g.s.turn } as DelayedTrigger);
+    g.touch();
+  },
+});
+
 // Riot is applied as the permanent enters (ops.ts moveObject), reading granted riot too (Rhythm of the Wild).
 registerKeyword('Riot', { passive: true });
 
@@ -110,6 +141,34 @@ registerKeyword('Evoke', {
     }];
   },
 });
+// Blitz (702.152): cast for the blitz cost (cast.ts castOptionsFor); the permanent has haste and "When this creature dies,
+// draw a card", and is sacrificed at the beginning of the next end step.
+registerKeyword('Blitz', {
+  statics() {
+    const st = parseInlineScript('Mode$ Continuous | Affected$ Card.Self+blitzed | AddKeyword$ Haste | Description$ Blitz', 'S');
+    return st ? [{ st, svars: {} }] : [];
+  },
+  triggers() {
+    return [
+      { trigger: t('Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Card.Self+blitzed | TriggerZones$ Battlefield | Execute$ KWBlitzSac | TriggerDescription$ Blitz'), svars: { KWBlitzSac: 'DB$ BlitzSacAtEnd', KWBlitzDraw: 'DB$ Draw | NumCards$ 1' } },
+      { trigger: t('Mode$ ChangesZone | Origin$ Battlefield | Destination$ Graveyard | ValidCard$ Card.Self+blitzed | TriggerZones$ Battlefield | Execute$ KWBlitzDraw | TriggerDescription$ When this creature dies, draw a card.'), svars: { KWBlitzSac: 'DB$ BlitzSacAtEnd', KWBlitzDraw: 'DB$ Draw | NumCards$ 1' } },
+    ];
+  },
+});
+registerEffect('BlitzSacAtEnd', {
+  handledParams: [],
+  *resolve(ctx) {
+    const g = ctx.g;
+    const src = ctx.source;
+    if (!src || src.zone !== 'battlefield') return;
+    const exec: ScriptAbility = { kind: 'DB', api: 'Sacrifice', params: { SacValid: 'DelayTriggerRememberedLKI', Defined: 'You' }, raw: '' };
+    g.s.delayed.push({ id: ++g.s.nextMisc, controller: ctx.controller, source: src.id, sourceName: ctx.sourceName, mode: 'Phase', params: { Phase: 'End of Turn', TriggerDescription: 'Blitz: sacrifice it at the beginning of the next end step.' }, execute: exec, svars: {}, remembered: [src.id], oneShot: true, turn: g.s.turn } as DelayedTrigger);
+    g.touch();
+  },
+});
+registerFilterProp('blitzed', (_fc, c) => typeof c !== 'string' && c.cast?.alt === 'blitz');
+registerFilterProp('escaped', (_fc, c) => typeof c !== 'string' && c.cast?.alt === 'escape');
+registerFilterProp('milledThisTurn', (_fc, c) => typeof c !== 'string' && !!c.flags?.milledThisTurn && c.zone === 'graveyard');
 registerFilterProp('evoked', (_fc, c) => typeof c !== 'string' && c.cast?.alt === 'evoke');
 
 // Cast-time keywords implemented in cast.ts castOptionsFor (no triggers or statics of their own): declared so cards
@@ -117,7 +176,8 @@ registerFilterProp('evoked', (_fc, c) => typeof c !== 'string' && c.cast?.alt ==
 registerKeyword('Disturb', { passive: true });
 registerKeyword('More Than Meets the Eye', { passive: true });
 registerKeyword('Overload', { passive: true });
-registerKeyword('Harmonize', { passive: true }); // cast.ts castOptionsFor / castSpell
+registerKeyword('Harmonize', { passive: true });
+for (const k of ['Dredge', 'Escape', 'Retrace', 'Jump-start', 'Mayhem', 'Aftermath']) registerKeyword(k, { passive: true }); // cast.ts castOptionsFor (graveyard) // cast.ts castOptionsFor / castSpell
 // Living weapon (702.92): "When this Equipment enters, create a 0/0 black Phyrexian Germ creature token, then attach this to it."
 registerKeyword('Living Weapon', {
   triggers() {

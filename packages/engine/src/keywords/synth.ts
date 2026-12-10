@@ -250,6 +250,48 @@ registerKeyword('Unearth', {
   },
 });
 
+// Embalm / Eternalize (702.128, 702.129): exile this card from your graveyard to create a token copy of it with no mana cost;
+// embalm makes it a white Zombie, eternalize a 4/4 black Zombie. Activate only as a sorcery.
+registerKeyword('Embalm', {
+  abilities(_g, _o, arg) {
+    const cost = arg.split(':')[0];
+    return [ab(`AB$ CopyPermanent | Cost$ ${cost} ExileFromGrave<1/CARDNAME> | ActivationZone$ Graveyard | SorcerySpeed$ True | Defined$ Self | SetColor$ White | AddTypes$ Zombie | SetManaCost$ no cost | SpellDescription$ Embalm ${cost}`)];
+  },
+});
+registerKeyword('Eternalize', {
+  abilities(_g, _o, arg) {
+    const cost = arg.split(':')[0];
+    return [ab(`AB$ CopyPermanent | Cost$ ${cost} ExileFromGrave<1/CARDNAME> | ActivationZone$ Graveyard | SorcerySpeed$ True | Defined$ Self | SetColor$ Black | AddTypes$ Zombie | SetPower$ 4 | SetToughness$ 4 | SetManaCost$ no cost | SpellDescription$ Eternalize ${cost}`)];
+  },
+});
+// Encore (702.141): exile this card from your graveyard: for each opponent, create a token copy that attacks that opponent this turn
+// if able; they gain haste; sacrifice them at the beginning of the next end step. Activate only as a sorcery.
+registerKeyword('Encore', {
+  abilities(_g, _o, arg, ch) {
+    // "Encore:X:XAlternative$ Number$ConvertedManaCost" (Sliver Gravemother grants encore {X}, X = its mana value)
+    let cost = arg.split(':')[0];
+    if (cost === 'X' && /ConvertedManaCost/.test(arg)) cost = String(ch.cmc ?? 0);
+    return [ab(`AB$ EncoreCopies | Cost$ ${cost} ExileFromGrave<1/CARDNAME> | ActivationZone$ Graveyard | SorcerySpeed$ True | SpellDescription$ Encore ${cost}`)];
+  },
+});
+// Scavenge (702.97): exile this card from your graveyard: put +1/+1 counters equal to its power on target creature. Sorcery speed.
+registerKeyword('Scavenge', {
+  abilities(_g, _o, arg) {
+    const cost = arg.split(':')[0];
+    return [ab(`AB$ PutCounter | Cost$ ${cost} ExileFromGrave<1/CARDNAME> | ActivationZone$ Graveyard | SorcerySpeed$ True | ValidTgts$ Creature | TgtPrompt$ Select target creature | CounterType$ P1P1 | CounterNum$ Count$CardPower | SpellDescription$ Scavenge ${cost}`)];
+  },
+});
+// Soulshift N (702.46): when this dies, you may return target Spirit card with mana value N or less from your graveyard to your hand
+registerKeyword('Soulshift', {
+  triggers(_g, _o, arg) {
+    const n = parseInt(arg, 10) || 0;
+    return [{
+      trigger: t(`Mode$ ChangesZone | Origin$ Battlefield | Destination$ Graveyard | ValidCard$ Card.Self | TriggerZones$ Battlefield | OptionalDecider$ You | Execute$ KWSoulshift | TriggerDescription$ Soulshift ${n}`),
+      svars: { KWSoulshift: `DB$ ChangeZone | Origin$ Graveyard | Destination$ Hand | ValidTgts$ Card.Spirit+YouOwn+cmcLE${n} | TgtZone$ Graveyard | TgtPrompt$ Select target Spirit card with mana value ${n} or less | TargetMin$ 0 | TargetMax$ 1` },
+    }];
+  },
+});
+
 // Craft (702.167): "<cost>, Exile this artifact, Exile <N things> you control and/or from your graveyard: Return this card
 // transformed under its owner's control. Activate only as a sorcery." (the X versions are left to the table tools)
 registerKeyword('Craft', {

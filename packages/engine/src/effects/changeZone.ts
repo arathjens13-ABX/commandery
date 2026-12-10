@@ -7,13 +7,40 @@ import type { PlayerId, ZoneName } from '@commandery/shared';
 import { registerEffect } from '../registry.js';
 import type { Ctx } from '../registry.js';
 import { moveObject, shuffleLibrary, type MoveOpts } from '../ops.js';
-import type { GameObject } from '../state.js';
-import { chars } from '../characteristics.js';
+import type { GameObject, Mods } from '../state.js';
+import type { Color } from '@commandery/shared';
+import { chars, parseInlineScript, CARD_TYPES, COLOR_NAME } from '../characteristics.js';
 import type { Gen } from '../util.js';
 import { subjects, num, chooseCards } from './util.js';
 import { matchesFilter, filterCtxFor } from '../filters.js';
 import { resolveDefined } from '../defined.js';
 import type { ScriptAbility } from '@commandery/shared';
+
+/** Mods of a `StaticEffect$` SVar (`Mode$ Continuous | Affected$ Card.IsRemembered | AddType$ Zombie | AddColor$ Black`). */
+export function staticEffectMods(ctx: Ctx, name: string): Mods | null {
+  const line = ctx.svars[name];
+  const st = line ? parseInlineScript(line, 'S') : null;
+  if (!st || st.api !== 'Continuous') return null;
+  const sp = st.params;
+  const m: Mods = {};
+  for (const k of Object.keys(sp)) if (!STATIC_EFFECT_PARAMS.includes(k)) return null;
+  if (sp.AddType) {
+    const items = sp.AddType.split(/\s*&\s*/).map((x) => x.trim());
+    m.addTypes = items.filter((t) => CARD_TYPES.has(t.toLowerCase())).map((t) => t.toLowerCase());
+    m.addSubtypes = items.filter((t) => !CARD_TYPES.has(t.toLowerCase()));
+  }
+  if (sp.RemoveCardTypes === 'True') m.removeTypes = [...CARD_TYPES].filter((t) => !(m.addTypes ?? []).includes(t));
+  if (sp.RemoveCreatureTypes === 'True') m.removeCreatureTypes = true;
+  const cols = (v: string) => v.split(/\s*[,&]\s*/).map((x) => COLOR_NAME[x.trim().toLowerCase()]).filter((x): x is Color => !!x);
+  if (sp.AddColor) m.addColors = cols(sp.AddColor);
+  if (sp.SetColor) m.setColors = cols(sp.SetColor);
+  if (sp.SetPower !== undefined) m.setPower = num(ctx, st, 'SetPower', 0);
+  if (sp.SetToughness !== undefined) m.setToughness = num(ctx, st, 'SetToughness', 0);
+  if (sp.AddKeyword) m.addKeywords = sp.AddKeyword.split(/\s*&\s*/).map((x) => x.trim());
+  if (sp.RemoveAllAbilities === 'True') m.removeAllAbilities = true;
+  return m;
+}
+export const STATIC_EFFECT_PARAMS = ['Mode', 'Affected', 'AddType', 'RemoveCardTypes', 'RemoveCreatureTypes', 'AddColor', 'SetColor', 'SetPower', 'SetToughness', 'AddKeyword', 'RemoveAllAbilities', 'Description', 'EffectZone'];
 
 const ZONES: Record<string, ZoneName> = { battlefield: 'battlefield', hand: 'hand', graveyard: 'graveyard', library: 'library', exile: 'exile', stack: 'stack', command: 'command' };
 const zoneOf = (s: string | undefined, d: ZoneName): ZoneName => ZONES[(s ?? '').trim().toLowerCase()] ?? d;
@@ -73,6 +100,11 @@ export function* moveAll(ctx: Ctx, ab: ScriptAbility, objs: GameObject[], dest: 
       }
       if (ab.params.RememberChanged === 'True') ctx.remembered.push(moved.id);
       imprintMoved(ctx, ab, moved);
+      // "StaticEffect$ Animate": the returned permanent is a black Zombie / an Enchantment ... for as long as it stays there
+      if (ab.params.StaticEffect && dest === 'battlefield') {
+        const mods = staticEffectMods(ctx, ab.params.StaticEffect);
+        if (mods) addEffect(g, { controller: ctx.controller, source: ctx.source?.id, duration: 'forever', objs: [moved.id], mods });
+      }
     }
   }
   return out;
@@ -83,7 +115,7 @@ const LAND_TYPES = new Set(['Plains', 'Island', 'Swamp', 'Mountain', 'Forest', '
 const PARAMS = [
   'Origin', 'Destination', 'Defined', 'ValidTgts', 'ChangeType', 'ChangeTypeDesc', 'ChangeNum', 'RememberChanged', 'Reveal', 'Shuffle', 'ShuffleNonMandatory', 'Tapped', 'Attacking', 'Unearth', 'Transformed',
   'Mandatory', 'Optional', 'GainControl', 'LibraryPosition', 'Hidden', 'NoLooking', 'SelectPrompt', 'DefinedPlayer', 'Chooser', 'NoReveal', 'FaceDown', 'WithCountersType',
-  'WithCountersAmount', 'Imprint', 'ForgetChanged', 'TgtZone', 'AtEOT', 'Reorder', 'RememberLKI', 'Fizzle', 'Optional', 'Exiler', 'ExileFaceDown', 'ShareLandType', 'NoShuffle', 'AtRandom',
+  'WithCountersAmount', 'Imprint', 'ForgetChanged', 'TgtZone', 'AtEOT', 'Reorder', 'RememberLKI', 'Fizzle', 'Optional', 'Exiler', 'ExileFaceDown', 'ShareLandType', 'NoShuffle', 'AtRandom', 'OriginAlternative', 'AlternativeDecider', 'AlternativeMessage', 'StaticEffect',
 ];
 
 registerEffect('ChangeZone', {
@@ -94,6 +126,8 @@ registerEffect('ChangeZone', {
     const p = ab.params;
     const dest = zoneOf(p.Destination, 'battlefield');
     const origins = (p.Origin ?? 'Battlefield').split(',').map((x) => zoneOf(x, 'battlefield'));
+    // "search your library and/or graveyard" (OriginAlternative$ Graveyard): look through both
+    if (p.OriginAlternative) for (const z of p.OriginAlternative.split(',').map((x) => x.trim()).filter((x) => x !== 'Sideboard')) { const zz = zoneOf(z, 'graveyard'); if (!origins.includes(zz)) origins.push(zz); }
     // "Exile CARDNAME" on a resolving spell: `ChangeZone | Origin$ Stack | Destination$ Exile` with no Defined$ means the spell itself
     if (p.ValidTgts === undefined && p.Defined === undefined && origins.length === 1 && origins[0] === 'stack' && ctx.source) ab = { ...ab, params: { ...p, Defined: 'Self' } };
     const searching = ab.params.ValidTgts === undefined && ab.params.Defined === undefined;
@@ -205,7 +239,7 @@ function followMoved(ctx: Ctx, o: GameObject): GameObject | undefined {
 }
 
 registerEffect('ChangeZoneAll', {
-  handledParams: ['ChangeType', 'Origin', 'Destination', 'Defined', 'DefinedPlayer', 'Tapped', 'RememberChanged', 'LibraryPosition', 'GainControl', 'Shuffle', 'ChangeTypeDesc', 'Chooser', 'UnlessCost', 'Imprint', 'Optional', 'FaceDown', 'RandomOrder'],
+  handledParams: ['ChangeType', 'Origin', 'Destination', 'Defined', 'DefinedPlayer', 'Tapped', 'RememberChanged', 'LibraryPosition', 'GainControl', 'Shuffle', 'ChangeTypeDesc', 'Chooser', 'UnlessCost', 'Imprint', 'Optional', 'FaceDown', 'RandomOrder', 'UseAllOriginZones'],
   aiKind: 'wrath',
   *resolve(ctx, ab) {
     const g = ctx.g;
