@@ -1,6 +1,6 @@
 // Forge "valid card" filter grammar:  `Type.Prop+Prop,Type2.Prop`   (comma = OR of alternatives, '.'/'+' = AND of props)
 // Props live in a table (registerFilterProp / registerFilterPropPrefix, see registry.ts). Unknown props make a card `partial`.
-import { isCreatureType } from './creatureTypes.js';
+import { isCreatureType, isUnknownTypeWord } from './creatureTypes.js';
 import type { PlayerId, TargetRef, Color } from '@commandery/shared';
 import type { G } from './core.js';
 import type { GameObject, LKI, GameEvent } from './state.js';
@@ -228,16 +228,27 @@ function propMatches(fc: FilterCtx, text: string, cand: GameObject | PlayerId): 
 export function unknownFilterParts(spec: string): string[] {
   const out: string[] = [];
   for (const alt of parseFilter(spec)) {
+    const saSpec = ['Activated', 'SpellAbility', 'Ability'].includes(alt.type.trim());
     for (const p of alt.props) {
       let t = p.text;
       if (t.startsWith('!')) t = t.slice(1);
+      // ability filters (ValidSA$ Activated.Equip): see triggers/abilityCast.ts saMatches
+      if (saSpec) { if (SA_PROPS.has(t) || /^ManaSpent ?(GE|LE|EQ)\d+$/.test(t)) continue; out.push(t); continue; }
       if (getFilterProp(t)) continue;
       // generic type/color/subtype words are fine: start with capital (or non + capital)
-      if (/^(non)?[A-Z][A-Za-z\-]*$/.test(t) && !looksLikeProp(t)) continue;
+      if (/^non[A-Z]/.test(t) && getFilterProp(t.slice(3))) continue;
+      if (/^(non)?[A-Z][A-Za-z\-]*$/.test(t) && !looksLikeProp(t) && knownWord(t.replace(/^non(?=[A-Z])/, '').toLowerCase())) continue;
       out.push(t);
     }
   }
   return out;
+}
+const SA_PROPS = new Set(['ManaAbility', 'Loyalty', 'Ninjutsu', 'Exhaust', 'PowerUp', 'Equip', 'Cycling', 'Crew', 'YouCtrl', 'OppCtrl']);
+/** A word wordMatch understands: card type, colour, or a type the database has seen (else it would silently match nothing). */
+function knownWord(l: string): boolean {
+  if (CARD_TYPES.has(l) || COLOR_NAME[l] || ['permanent', 'token', 'colorless', 'multicolor', 'multicolored', 'monocolor', 'monocolored', 'card'].includes(l)) return true;
+  if (l.endsWith('source') && COLOR_NAME[l.slice(0, -6)]) return true;
+  return !isUnknownTypeWord(l);
 }
 /** Capitalised words that are really unsupported Forge props rather than subtypes. */
 function looksLikeProp(t: string): boolean {

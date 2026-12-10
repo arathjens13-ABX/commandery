@@ -1,9 +1,10 @@
 // Additional Forge filter props (WS-C1). Each prop here has real semantics; unknown ones stay unregistered so cards report them.
 import { registerFilterProp, registerFilterPropPrefix } from './registry.js';
-import { definedSetHas, DEFINED_WORDS, definedSet, isPlayerCand, charsOf, asObject as obj, type FilterCtx } from './filters.js';
+import { matchesFilter, definedSetHas, DEFINED_WORDS, definedSet, isPlayerCand, charsOf, asObject as obj, type FilterCtx } from './filters.js';
 import type { GameObject } from './state.js';
 import type { PlayerId } from '@commandery/shared';
 
+import { goaders } from './combat.js';
 const r = registerFilterProp;
 const ZONES = ['Battlefield', 'Graveyard', 'Hand', 'Stack', 'Exile', 'Library', 'Command'];
 for (const z of ZONES) r('inZone' + z, (_fc, c) => !!obj(c) && obj(c)!.zone === z.toLowerCase());
@@ -143,3 +144,28 @@ registerFilterPropPrefix('ChosenMode', (_fc, c, arg) => { const o = obj(c); retu
 
 // the Ring (701.54): this creature is its controller's Ring-bearer
 r('IsRingbearer', (fc, c) => { const o = obj(c); return !!o && fc.g.s.players.some((p) => p.ringBearer === o.id); });
+
+// ---- props that used to be read as subtypes (so matched nothing) ----
+// "StrictlyOther"/"StrictlySelf": Other/Self that never look through copies (Deathbringer Regent, 221 cards).
+r('StrictlyOther', (fc, c) => { const o = obj(c); return o ? !fc.selfIds.includes(o.id) : c !== fc.controller; });
+r('StrictlySelf', (fc, c) => { const o = obj(c); return !!o && fc.selfIds.includes(o.id); });
+// "AttachedBy": the permanent the source is attached to ("Whenever enchanted creature dies").
+r('AttachedBy', (fc, c) => { const o = obj(c); const src = fc.source; return !!o && !!src && (src.attachedTo === o.id || (src.lastAttachedTo === o.id && !fc.g.s.objects[o.id])); });
+r('YouDontOwn', (fc, c) => { const o = obj(c); return !!o && o.owner !== fc.controller; });
+r('YourTeamCtrl', (fc, c) => { const o = obj(c); return o ? o.controller === fc.controller : c === fc.controller; });
+r('ActivePlayerCtrl', (fc, c) => { const o = obj(c); return o ? o.controller === fc.g.s.activePlayer : c === fc.g.s.activePlayer; });
+// controlled by the player the source is attacking (or the triggering event's defender)
+r('DefenderCtrl', (fc, c) => {
+  const o = obj(c); if (!o) return false;
+  const ev = fc.event as { defender?: { kind: string; id: string } } | undefined;
+  let def: string | undefined;
+  if (ev?.defender) def = ev.defender.kind === 'player' ? ev.defender.id : fc.g.s.objects[ev.defender.id]?.controller;
+  if (!def && fc.source) def = fc.g.s.combat?.attackers.find((a) => a.id === fc.source!.id)?.defender;
+  return !!def && o.controller === def;
+});
+r('NotDefinedTargeted', (fc, c) => { const o = obj(c); return !!o && !(fc.targets ?? []).some((t) => t.kind === 'object' && t.id === o.id); });
+r('IsGoaded', (fc, c) => { const o = obj(c); return !!o && goaders(fc.g, o).length > 0; });
+// "Outlaw": Assassin, Mercenary, Pirate, Rogue or Warlock (OTJ)
+r('Outlaw', (fc, c) => { const o = obj(c); return !!o && (charsOf(fc, o).allCreatureTypes || charsOf(fc, o).subtypes.some((t) => ['Assassin', 'Mercenary', 'Pirate', 'Rogue', 'Warlock'].includes(t))); });
+// "AttachedTo Creature" / "AttachedTo Targeted": attached to an object matching the spec
+registerFilterPropPrefix('AttachedTo ', (fc, c, arg) => { const o = obj(c); const host = o?.attachedTo ? fc.g.s.objects[o.attachedTo] : undefined; return !!host && matchesFilter(fc, arg, host); });

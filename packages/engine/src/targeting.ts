@@ -38,7 +38,8 @@ function tgtZones(ab: ScriptAbility): string[] {
   if (p.TgtZone) return p.TgtZone.toLowerCase().split(',').map((s) => s.trim());
   if (p.TargetType && /spell|ability/i.test(p.TargetType)) return ['stack'];
   if (ab.api === 'Counter' || ab.api === 'CopySpellAbility') return ['stack'];
-  if ((ab.api === 'ChangeZone' || ab.api === 'ChangeZoneAll') && p.Origin && p.Origin.toLowerCase() !== 'battlefield') return p.Origin.toLowerCase().split(',').map((s) => s.trim());
+  // ChangeZoneAll's Origin is where the moved cards are, not where its target is ("exile target player's graveyard")
+  if (ab.api === 'ChangeZone' && p.Origin && p.Origin.toLowerCase() !== 'battlefield') return p.Origin.toLowerCase().split(',').map((s) => s.trim());
   return ['battlefield'];
 }
 
