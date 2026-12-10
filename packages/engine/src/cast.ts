@@ -675,6 +675,7 @@ export function castOptionsFor(g: G, player: PlayerId, obj: GameObject): CastOpt
       let timing: CastOption['timing'];
       let costStr = cost;
       if (kn === 'Dash') alt = 'dash';
+      else if (kn === 'Mutate') alt = 'mutate';
       else if (kn === 'Warp') alt = 'warp';
       else if (kn === 'Bestow') alt = 'bestow';
       else if (kn === 'Emerge') alt = 'emerge';
@@ -1109,7 +1110,7 @@ function hasLegalTargetsToCast(g: G, player: PlayerId, o: GameObject, opt: CastO
   if (root.api === 'Charm') return true;
   const ctx = ctxFor(g, { controller: player, source: o, svars: face.svars });
   const needs = collectNeeds(ctx, root);
-  const aura = opt.alt === 'bestow' ? 'Creature' : auraSpec(fc);
+  const aura = opt.alt === 'bestow' ? 'Creature' : opt.alt === 'mutate' ? 'Creature.nonHuman+YouOwn' : auraSpec(fc);
   if (aura && root.api === '__Permanent') {
     const ab: ScriptAbility = { kind: 'SP', api: '__Aura', params: { ValidTgts: aura }, raw: '' };
     needs.push(...collectNeeds(ctx, ab));
@@ -1361,7 +1362,7 @@ export function* castSpell(g: G, player: PlayerId, objId: ObjectId, optionKey: n
   // targets (601.2c)
   let needs = collectNeeds(ctx, rootForTargets, item.modes);
   // Bestow (702.103): cast as an Aura spell with enchant creature
-  const aura = opt.alt === 'bestow' ? 'Creature' : auraSpec(mc);
+  const aura = opt.alt === 'bestow' ? 'Creature' : opt.alt === 'mutate' ? 'Creature.nonHuman+YouOwn' : auraSpec(mc);
   if (aura && root0.api === '__Permanent') {
     const ab: ScriptAbility = { kind: 'SP', api: '__Aura', params: { ValidTgts: aura }, raw: '' };
     needs = needs.concat(collectNeeds(ctx, ab).map((n) => ({ ...n, key: '__aura' })));
@@ -1592,7 +1593,7 @@ export function* activateAbility(g: G, player: PlayerId, objId: ObjectId, abIdx:
   s.stack.push(item);
   g.log(`${g.pn(player)} activates ${g.r(obj)}: ${item.text || ab.api}`, { kind: 'action', player });
   g.touch();
-  emit(g, { type: 'AbilityCast', card: obj.id, player });
+  emit(g, { type: 'AbilityCast', card: obj.id, player, extra: { stackId: item.id, manaSpent: spent?.total ?? 0 } });
   announceTargets(g, item);
   return true;
 }

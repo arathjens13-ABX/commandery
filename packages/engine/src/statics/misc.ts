@@ -1,3 +1,5 @@
+import { saMatches } from '../triggers/abilityCast.js';
+import type { ScriptAbility } from '@commandery/shared';
 import { registerStatic } from '../registry.js';
 import { matchSubject } from './common.js';
 import type { GameObject } from '../state.js';
@@ -32,7 +34,11 @@ registerStatic('CantBeActivated', {
     if (!subject || typeof subject === 'string') return false;
     const player = extra?.player as string | undefined;
     if (sc.st.params.Activator && player && !matchesFilter(staticFc(sc), sc.st.params.Activator, player)) return false;
-    if (sc.st.params.ValidSA) return false; // spell-ability filters not modelled
+    // "ValidSA$ Activated.!ManaAbility" (Pithing Needle, Sorcerous Spyglass): which abilities of the card are stopped
+    if (sc.st.params.ValidSA) {
+      const ab = extra?.ability as ScriptAbility | undefined;
+      if (!ab || !saMatches(sc.g, sc.st.params.ValidSA, ab, subject.controller, sc.controller)) return false;
+    }
     return matchSubject(sc, 'ValidCard', subject);
   },
 });

@@ -2,7 +2,7 @@ import { evalNum } from '../values.js';
 import { enterAttacking } from '../combat.js';
 import type { TargetRef } from '@commandery/shared';
 import { registerEffect } from '../registry.js';
-import { createToken } from '../ops.js';
+import { createToken, attachTo } from '../ops.js';
 import { resolveDefined } from '../defined.js';
 import { num } from './util.js';
 import { applyReplacements } from '../replace.js';
@@ -25,7 +25,7 @@ export function* tokenPlan(g: import('../core.js').G, owner: import('@commandery
 }
 
 registerEffect('Token', {
-  handledParams: ['TokenScript', 'TokenAmount', 'TokenOwner', 'TokenTapped', 'TokenAttacking', 'RememberTokens', 'AtEOT', 'LegacyImage', 'PumpKeywords', 'PumpDuration', 'TokenPower', 'TokenToughness', 'ValidTgts', 'Defined'],
+  handledParams: ['TokenScript', 'TokenAmount', 'TokenOwner', 'TokenTapped', 'TokenAttacking', 'RememberTokens', 'AtEOT', 'LegacyImage', 'PumpKeywords', 'PumpDuration', 'TokenPower', 'TokenToughness', 'ValidTgts', 'Defined', 'AttachedTo', 'TgtPrompt'],
   aiKind: 'token',
   *resolve(ctx, ab) {
     const g = ctx.g;
@@ -53,6 +53,11 @@ registerEffect('Token', {
           const tok = yield* createToken(g, face, td.id, owner, { tapped: p.TokenTapped === 'True' });
           if (!tok) continue;
           if (p.RememberTokens === 'True') ctx.remembered.push(tok.id);
+          // "create a Monster Role token attached to target creature" (Roles, Aura tokens)
+          if (p.AttachedTo) {
+            const host = resolveDefined(ctx, p.AttachedTo).objects.map((x) => g.obj(x.id)).find((x) => x && x.zone === 'battlefield');
+            if (host) attachTo(g, tok, host);
+          }
           if (p.TokenAttacking && g.s.combat) {
             let prefer: TargetRef | undefined;
             if (p.TokenAttacking !== 'True') {

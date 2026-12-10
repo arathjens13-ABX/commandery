@@ -67,6 +67,8 @@ export interface GameObject {
   echoDone?: boolean;
   /** Returned with unearth: exiled at the next end step or if it would leave the battlefield (702.84). */
   unearthed?: boolean;
+  /** Mutate (702.140): the other cards merged into this permanent (each leaves the battlefield with it). */
+  mergedParts?: { cardId: string | null; faceIndex: number; isToken: boolean }[];
   /** Cards put into exile "face down" by effects etc. are identified by faceDown. */
 }
 
@@ -118,6 +120,8 @@ export interface PlayerState {
   /** The Ring (701.54): how many times the Ring has tempted this player, and their current Ring-bearer. */
   ringTempted?: number;
   ringBearer?: ObjectId;
+  /** Speed (702.179): 1-4 once a "Start your engines!" permanent has given it; max speed is 4. */
+  speed?: number;
   /** SkipPhase: steps/phases this player skips (once = only the next one; turn = only during that turn; nextTurn = all of them in their next turn). */
   skipSteps?: { what: string; once: boolean; turn?: number; nextTurn?: boolean; since: number }[];
 }

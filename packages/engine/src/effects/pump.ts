@@ -14,7 +14,8 @@ function modsFrom(ctx: Parameters<typeof num>[0], ab: Parameters<typeof num>[1])
   return m;
 }
 
-const PUMP_PARAMS = ['NumAtt', 'NumDef', 'KW', 'Defined', 'ValidTgts', 'Duration', 'IsCurse', 'RememberObjects'];
+// PumpZone$: the defined/targeted cards may be in another zone (Past in Flames-style grants to graveyard or exile cards); subjects() finds them.
+const PUMP_PARAMS = ['NumAtt', 'NumDef', 'KW', 'Defined', 'ValidTgts', 'Duration', 'IsCurse', 'RememberObjects', 'PumpZone', 'KWChoice', 'TgtZone'];
 
 registerEffect('Pump', {
   handledParams: PUMP_PARAMS,
@@ -35,6 +36,13 @@ registerEffect('Pump', {
       return;
     }
     const mods = modsFrom(ctx, ab);
+    // KWChoice$ Flying,Vigilance,Lifelink: "gains your choice of flying, vigilance or lifelink"
+    if (p.KWChoice) {
+      const opts = p.KWChoice.split(',').map((k) => k.trim()).filter(Boolean);
+      const resp = yield { kind: 'chooseOption', purpose: 'other', player: ctx.controller, prompt: `${ctx.sourceName}: choose a keyword`, sourceId: ctx.source?.id, options: opts.map((k) => ({ id: k, label: k })), min: 1, max: 1, cancellable: false };
+      const pick = resp.kind === 'options' && opts.includes(resp.ids[0]) ? resp.ids[0] : opts[0];
+      if (pick) mods.addKeywords = [...(mods.addKeywords ?? []), pick];
+    }
     // "HIDDEN This card doesn't untap during your next untap step." (Vorinclex, Voice of Hunger; Frost Breath-style): skip exactly one untap step
     const skip = /doesn't untap during (its controller's|your) next untap step/i;
     if (mods.addKeywords?.some((k) => skip.test(k))) {

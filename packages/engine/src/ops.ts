@@ -3,6 +3,8 @@ import { takeInitiative } from './dungeon.js';
 // counters, damage, life, drawing. Everything that can ask a player something is a generator.
 import type { PlayerId, ObjectId, ZoneName, TargetRef, CardFace, ScriptAbility } from '@commandery/shared';
 import type { G } from './core.js';
+import { speedOnLifeLoss } from './speed.js';
+import { scatterMerged } from './mutate.js';
 import type { GameObject, GameEvent, LKI } from './state.js';
 import type { Gen } from './util.js';
 import { chars, hasKeyword, type Chars } from './characteristics.js';
@@ -176,6 +178,8 @@ function finishMove(g: G, old: GameObject, lki: LKI, from: ZoneName, dest: ZoneN
       for (const a of s.combat.attackers) a.blockedBy = a.blockedBy.filter((b) => b !== old.id);
     }
   }
+  // Mutate: the other cards of a merged permanent leave with it (702.140e)
+  if (wasOnBattlefield && old.mergedParts?.length) scatterMerged(g, old, dest, (cardId, fi) => { createCardObject(g, cardId, old.owner, dest, { faceIndex: fi }); });
   // tokens cease to exist outside the battlefield (111.7) -- we still report the event
   if (old.isToken && dest !== 'battlefield') {
     delete s.objects[old.id];
@@ -336,6 +340,7 @@ export function loseLife(g: G, player: PlayerId, n: number, source?: GameObject)
   p.life -= n;
   p.lifeLost += n;
   g.touch();
+  speedOnLifeLoss(g, player);
   emit(g, { type: 'LifeLost', player, amount: n, source: source?.id });
   return n;
 }
@@ -409,6 +414,7 @@ export function* dealDamage(g: G, source: GameObject | null, target: TargetRef, 
     else if (!queryStatic(g, 'CantChangeLife', p.id) && !queryStatic(g, 'CantLoseLife', p.id)) {
       p.life -= amt;
       p.lifeLost += amt;
+      speedOnLifeLoss(g, p.id);
     }
     g.s.turnInfo.damageDealtToPlayers[p.id] = (g.s.turnInfo.damageDealtToPlayers[p.id] ?? 0) + amt;
     { const tl = (g.s.turnInfo.tally ??= {}); const k = `${opts.combat ? 'cdmg' : 'ncdmg'}:${p.id}`; tl[k] = (tl[k] ?? 0) + amt; }

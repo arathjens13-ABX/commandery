@@ -72,14 +72,33 @@ export function* moveAll(ctx: Ctx, ab: ScriptAbility, objs: GameObject[], dest: 
     const cur = g.obj(o.id);
     if (!cur) continue;
     const opts = moveOptsFor(ctx, ab, chooser);
-    if (dest === 'battlefield' && opts.controller === undefined && ab.params.Hidden === 'True') opts.controller = chooser;
-    transformedOpt(ctx, ab, cur, dest, opts);
-    const moved = yield* moveObject(g, cur.id, dest, opts);
+    let to = dest;
+    // "Its owner puts it on the top or bottom of their library" (DestinationAlternative$ + AlternativeDecider$)
+    if (ab.params.DestinationAlternative) {
+      const dec = ab.params.AlternativeDecider === 'TargetedOwner' || ab.params.AlternativeDecider === 'Owner' ? cur.owner : ab.params.AlternativeDecider === 'TargetedController' ? cur.controller : (resolveDefined(ctx, ab.params.AlternativeDecider ?? 'You').players[0] ?? ctx.controller);
+      const altZone = zoneOf(ab.params.DestinationAlternative, dest);
+      const altPos = ab.params.LibraryPositionAlternative !== undefined ? (parseInt(ab.params.LibraryPositionAlternative, 10) < 0 ? 'bottom' : 'top') : undefined;
+      const describe = (z: ZoneName, pos?: string) => (z === 'library' ? `${pos ?? 'top'} of library` : z);
+      const primary = describe(dest, opts.position);
+      const second = describe(altZone, altPos);
+      if (primary !== second) {
+        const resp = yield { kind: 'chooseOption', purpose: 'other', player: dec, prompt: `${ctx.sourceName}: put ${g.nameOf(cur)} on the ${primary} or the ${second}?`, sourceId: cur.id, options: [{ id: 'a', label: `The ${primary}` }, { id: 'b', label: `The ${second}` }], min: 1, max: 1, cancellable: false };
+        if (resp.kind === 'options' && resp.ids[0] === 'b') { to = altZone; opts.position = altPos as typeof opts.position; }
+      }
+    }
+    // "AttachedTo$ <Defined>": it enters attached to that permanent (Auras returned from the graveyard)
+    if (to === 'battlefield' && ab.params.AttachedTo) {
+      const host = resolveDefined(ctx, ab.params.AttachedTo).objects.map((x) => g.obj(x.id)).find((x) => x && x.zone === 'battlefield');
+      if (host) opts.attachTo = host.id;
+    }
+    if (to === 'battlefield' && opts.controller === undefined && ab.params.Hidden === 'True') opts.controller = chooser;
+    transformedOpt(ctx, ab, cur, to, opts);
+    const moved = yield* moveObject(g, cur.id, to, opts);
     // "RememberLKI$ True": remember the object as it last existed (Curse of the Swine: "its controller creates a Boar")
-    if (ab.params.RememberLKI === 'True' && cur.zone !== dest && g.s.lki[cur.id]) ctx.remembered.push(cur.id);
+    if (ab.params.RememberLKI === 'True' && cur.zone !== to && g.s.lki[cur.id]) ctx.remembered.push(cur.id);
     if (moved) {
       out.push(moved);
-      if (dest === 'battlefield' && ab.params.Unearth === 'True') {
+      if (to === 'battlefield' && ab.params.Unearth === 'True') {
         // 702.84: it gains haste; exile it at the beginning of the next end step (and if it would leave, ops.moveObject exiles it)
         moved.unearthed = true;
         addEffect(g, { controller: ctx.controller, source: moved.id, duration: 'forever', objs: [moved.id], mods: { addKeywords: ['Haste'] } });
@@ -89,7 +108,7 @@ export function* moveAll(ctx: Ctx, ab: ScriptAbility, objs: GameObject[], dest: 
           svars: {}, remembered: [moved.id], oneShot: true, turn: g.s.turn,
         });
       }
-      if (dest === 'battlefield' && ab.params.Attacking && g.s.combat) {
+      if (to === 'battlefield' && ab.params.Attacking && g.s.combat) {
         let prefer = ctx.scratch.returnedAttack as TargetRef | undefined;
         if (ab.params.Attacking !== 'True') {
           const r = resolveDefined(ctx, ab.params.Attacking);
@@ -101,7 +120,7 @@ export function* moveAll(ctx: Ctx, ab: ScriptAbility, objs: GameObject[], dest: 
       if (ab.params.RememberChanged === 'True') ctx.remembered.push(moved.id);
       imprintMoved(ctx, ab, moved);
       // "StaticEffect$ Animate": the returned permanent is a black Zombie / an Enchantment ... for as long as it stays there
-      if (ab.params.StaticEffect && dest === 'battlefield') {
+      if (ab.params.StaticEffect && to === 'battlefield') {
         const mods = staticEffectMods(ctx, ab.params.StaticEffect);
         if (mods) addEffect(g, { controller: ctx.controller, source: ctx.source?.id, duration: 'forever', objs: [moved.id], mods });
       }
@@ -115,7 +134,7 @@ const LAND_TYPES = new Set(['Plains', 'Island', 'Swamp', 'Mountain', 'Forest', '
 const PARAMS = [
   'Origin', 'Destination', 'Defined', 'ValidTgts', 'ChangeType', 'ChangeTypeDesc', 'ChangeNum', 'RememberChanged', 'Reveal', 'Shuffle', 'ShuffleNonMandatory', 'Tapped', 'Attacking', 'Unearth', 'Transformed',
   'Mandatory', 'Optional', 'GainControl', 'LibraryPosition', 'Hidden', 'NoLooking', 'SelectPrompt', 'DefinedPlayer', 'Chooser', 'NoReveal', 'FaceDown', 'WithCountersType',
-  'WithCountersAmount', 'Imprint', 'ForgetChanged', 'TgtZone', 'AtEOT', 'Reorder', 'RememberLKI', 'Fizzle', 'Optional', 'Exiler', 'ExileFaceDown', 'ShareLandType', 'NoShuffle', 'AtRandom', 'OriginAlternative', 'AlternativeDecider', 'AlternativeMessage', 'StaticEffect',
+  'WithCountersAmount', 'Imprint', 'ForgetChanged', 'TgtZone', 'AtEOT', 'Reorder', 'RememberLKI', 'Fizzle', 'Optional', 'Exiler', 'ExileFaceDown', 'ShareLandType', 'NoShuffle', 'AtRandom', 'OriginAlternative', 'AlternativeDecider', 'AlternativeMessage', 'StaticEffect', 'DestinationAlternative', 'LibraryPositionAlternative', 'AttachedTo',
 ];
 
 registerEffect('ChangeZone', {
