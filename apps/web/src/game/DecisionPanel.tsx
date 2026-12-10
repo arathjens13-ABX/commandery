@@ -733,6 +733,8 @@ function ArrangePanel({ d, title, respond }: { d: ArrangeDecision; title: string
 }
 
 // ---------------------------------------------------------------- option ----
+/** Long option lists ("choose a card name" offers every card) render only this many buttons; the search box narrows the rest. */
+const OPTION_RENDER_CAP = 150;
 function OptionPanel({ d, title, respond, view }: { d: DecisionOf<'chooseOption'>; title: string; respond: Respond; view: GameView }) {
   const g = useGame();
   const [sel, setSel] = useState<string[]>([]);
@@ -787,7 +789,8 @@ function OptionPanel({ d, title, respond, view }: { d: DecisionOf<'chooseOption'
         {top.length > 0 && <span className="muted small opt-head">Your types</span>}
         {top.map(btn)}
         {top.length > 0 && rest.length > 0 && <span className="muted small opt-head">All</span>}
-        {rest.map(btn)}
+        {rest.slice(0, OPTION_RENDER_CAP).map(btn)}
+        {rest.length > OPTION_RENDER_CAP && <span className="muted small">{rest.length - OPTION_RENDER_CAP} more: type to narrow the list.</span>}
         {big && !filtered.length && <span className="muted small">No match.</span>}
       </div>
       {!single && (

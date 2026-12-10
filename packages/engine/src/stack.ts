@@ -15,6 +15,7 @@ import { getEffect } from './registry.js';
 import { evalValue } from './values.js';
 import { cleanText } from './sanitize.js';
 import { cardSupport } from './support.js';
+import { mutateOnto } from './mutate.js';
 
 /** Put all pending triggers on the stack in APNAP order. Returns true if anything was added. */
 export function* putPendingTriggers(g: G): Gen<boolean> {
@@ -164,7 +165,7 @@ function* resolveSpell(g: G, item: StackItem, ctx: ReturnType<typeof ctxFromItem
     if (mab) for (const e of chainOf(item.svars, mab)) chain.push({ key: e.key === '' ? m : e.key, ab: e.ab });
   }
   // Bestow (702.103e): with an illegal target it resolves as an enchantment creature spell instead (checked below)
-  const bestow = item.alt === 'bestow';
+  const bestow = item.alt === 'bestow' || item.alt === 'mutate';
   if (item.targets['__aura'] && !bestow) chain.push({ key: '__aura', ab: { kind: 'SP', api: '__Aura', params: { ValidTgts: auraSpecOf(c) }, raw: '' } });
   const { fizzled } = recheckTargets(ctx, chain);
   if (fizzled) {
@@ -177,7 +178,14 @@ function* resolveSpell(g: G, item: StackItem, ctx: ReturnType<typeof ctxFromItem
     let to = aura && aura.kind === 'object' ? aura.id : undefined;
     if (bestow && to) {
       const tgt = g.obj(to);
-      if (!tgt || tgt.zone !== 'battlefield' || !chars(g, tgt).types.includes('creature')) { to = undefined; if (obj.cast) obj.cast = { ...obj.cast, alt: undefined }; }
+      const ok = !!tgt && tgt.zone === 'battlefield' && chars(g, tgt).types.includes('creature') && (item.alt !== 'mutate' || (!chars(g, tgt).subtypes.includes('Human') && tgt.owner === obj.owner));
+      if (!ok) { to = undefined; if (obj.cast) obj.cast = { ...obj.cast, alt: undefined }; }
+      // Mutate (702.140): merge with the target, on top or underneath, instead of entering
+      else if (item.alt === 'mutate' && tgt) {
+        const resp = yield { kind: 'chooseOption', purpose: 'other', player: item.controller, prompt: `Mutate: put ${g.nameOf(obj)} over or under ${g.nameOf(tgt)}?`, sourceId: obj.id, options: [{ id: 'over', label: 'Over (on top)' }, { id: 'under', label: 'Under' }], min: 1, max: 1, cancellable: false };
+        yield* mutateOnto(g, obj, tgt, !(resp.kind === 'options' && resp.ids[0] === 'under'));
+        return;
+      }
     }
     const entered = yield* moveObject(g, obj.id, 'battlefield', { controller: item.controller, attachTo: to, cast: obj.cast });
     if (entered) {
