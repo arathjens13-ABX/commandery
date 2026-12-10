@@ -259,7 +259,7 @@ export function* payParts(g: G, ctrl: PlayerId, source: GameObject | undefined, 
         for (const o of chosen) list.push(structuredClone(o));
         break;
       }
-      case 'exert': if (source) { source.special = { ...(source.special ?? {}), exerted: g.s.turn }; g.log(`${g.r(source)} is exerted.`, { kind: 'game' }); g.touch(); } break;
+      case 'exert': if (source) { source.special = { ...(source.special ?? {}), exerted: g.s.turn }; g.log(`${g.r(source)} is exerted.`, { kind: 'game' }); g.touch(); emit(g, { type: 'Exerted', card: source.id, player: ctrl }); } break;
       case 'reveal': {
         const cands = costCandidates(g, ctrl, source, p, ctx).filter((o) => !taken.has(o.id));
         let chosen: GameObject[] = cands.slice(0, n);

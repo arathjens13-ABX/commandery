@@ -86,3 +86,16 @@ registerStatic('OptionalCost', {
   handledParams: ['ValidCard', 'ValidSA', 'Cost', 'EffectZone', 'Description'],
   applies() { return false; },
 });
+// "You may exert ~ as it attacks" (Mode$ OptionalAttackCost): offered by combat.ts as attackers are declared
+registerStatic('OptionalAttackCost', {
+  handledParams: ['ValidCard', 'Cost', 'Trigger', 'Description'],
+  applies() { return false; },
+});
+// "~ can attack as though it didn't have defender" (Mode$ CanAttackDefender)
+registerStatic('CanAttackDefender', {
+  handledParams: ['ValidCard', ...COND],
+  applies(sc, subject) {
+    if (!subject || typeof subject === 'string') return false;
+    return matchSubject(sc, 'ValidCard', subject);
+  },
+});

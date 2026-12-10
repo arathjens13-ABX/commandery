@@ -6,7 +6,8 @@ import type { G } from './core.js';
 import type { GameObject, CombatAttacker } from './state.js';
 import type { Gen } from './util.js';
 import { chars, hasKeyword, keywordArgs, type Chars } from './characteristics.js';
-import { isSummoningSick } from './costs.js';
+import { isSummoningSick, parseCosts, canPayParts, payParts } from './costs.js';
+import { svarAbility } from './abilities.js';
 import { queryStatic, staticAmount, activeStatics } from './statics.js';
 import { getStatic } from './registry.js';
 import { ctxForSource, evalNum } from './values.js';
@@ -20,7 +21,7 @@ export function canAttackAtAll(g: G, o: GameObject): boolean {
   if (o.phasedOut || o.zone !== 'battlefield' || o.tapped) return false;
   const c = chars(g, o);
   if (!c.types.includes('creature')) return false;
-  if (hasKeyword(c, 'Defender')) return false;
+  if (hasKeyword(c, 'Defender') && !queryStatic(g, 'CanAttackDefender', o)) return false;
   if (isSummoningSick(g, o)) return false;
   if (queryStatic(g, 'CantAttack', o)) return false;
   if (c.keywords.some((k) => /^CARDNAME can't attack( or block)?\.?$/.test(k))) return false;
@@ -97,6 +98,7 @@ export function* declareAttackers(g: G): Gen<void> {
     o.flags['attacked'] = true;
     s.turnInfo.attacked.push(o.id);
   }
+  yield* optionalAttackCosts(g, ap, declared);
   g.touch();
   if (declared.length) {
     // one clause per defender: "Bot 2 attacks Guest with X, Y; attacks Bot 3 with Z."
@@ -426,4 +428,31 @@ export function* enterAttacking(g: G, o: GameObject, opts: { prefer?: TargetRef;
   g.log(`${g.r(o)} enters attacking ${target.kind === 'player' ? g.pn(target.id) : g.r(target.id)}.`);
   g.touch();
   return true;
+}
+
+/** "You may exert ~ as it attacks. When you do, ..." (Mode$ OptionalAttackCost on the attacker): offered per attacker as attackers
+ *  are declared; paying it puts the reflexive Trigger$ on the stack (603.12). */
+function* optionalAttackCosts(g: G, ap: PlayerId, declared: CombatAttacker[]): Gen<void> {
+  for (const a of declared) {
+    const o = g.obj(a.id);
+    if (!o) continue;
+    const c = chars(g, o);
+    for (const st of c.statics) {
+      if (st.api !== 'OptionalAttackCost' || (st.params.ValidCard ?? 'Card.Self') !== 'Card.Self') continue;
+      const pc = parseCosts(st.params.Cost);
+      if (pc.unsupported.length || !canPayParts(g, ap, o, pc)) continue;
+      const what = (st.params.Description ?? '').replace(/^You may /, '').replace(/ as it attacks.*$/i, '').trim() || 'pay the attack cost';
+      const resp = yield { kind: 'chooseOption', purpose: 'other', player: ap, sourceId: o.id, prompt: `${g.nameOf(o)}: ${what}?`, options: [{ id: 'yes', label: 'Yes' }, { id: 'no', label: 'No' }], min: 1, max: 1, cancellable: false };
+      if (resp.kind !== 'options' || resp.ids[0] !== 'yes') continue;
+      const ok = yield* payParts(g, ap, o, pc, 0, ctxForSource(g, o, c.svars), {}, false);
+      if (!ok) continue;
+      const exec = st.params.Trigger ? svarAbility(c.svars, st.params.Trigger) : undefined;
+      if (exec) {
+        g.s.pending.push({
+          id: ++g.s.nextMisc, source: o.id, controller: ap, ability: exec, trigger: { kind: 'T', api: 'Immediate', params: {}, raw: '' },
+          svars: c.svars, event: { type: 'Immediate' }, isDelayed: true, remembered: [], desc: st.params.Description,
+        });
+      }
+    }
+  }
 }

@@ -114,3 +114,12 @@ registerTrigger('AttackersDeclaredOneTarget', {
 export type { GameEvent };
 void eventCard;
 
+
+// "Whenever you exert a creature" (Mode$ Exerted): exerting as an attack cost or as an ability cost
+registerTrigger('Exerted', {
+  handledParams: ['ValidCard', 'ValidPlayer'],
+  events: ['Exerted'],
+  matches(tc, ev) {
+    return validCard(tc, ev, 'ValidCard');
+  },
+});

@@ -12,7 +12,7 @@ import { unknownFilterParts } from './filters.js';
 import { unsupportedValueKey } from './values.js';
 import { parseCosts } from './costs.js';
 import { parseInlineScript } from './characteristics.js';
-import { damageAmountReplacer } from './replacements/damageDone.js';
+import { damageAmountReplacer, redirectReplacer } from './replacements/damageDone.js';
 import { EFFECT_STATIC_PARAMS, EFFECT_PLAY_PARAMS } from './effects/effect.js';
 import { STATIC_EFFECT_PARAMS } from './effects/changeZone.js';
 import { REPLACE_TOKEN_TYPES } from './replacements/counters.js';
@@ -80,6 +80,7 @@ function visitChain(svars: Record<string, string>, ab: ScriptAbility, out: Set<s
   }
   // damage-changing replacements (Torbran, Furnace of Rath): the ReplaceEffect sub is applied by the DamageDone handler itself
   if (ab.kind === 'R' && ab.api === 'DamageDone' && ab.params.ReplaceWith) {
+    if (redirectReplacer(svars, ab.params.ReplaceWith)) seen.add(ab.params.ReplaceWith);
     const sub = damageAmountReplacer(svars, ab.params.ReplaceWith);
     if (sub) {
       seen.add(ab.params.ReplaceWith);
@@ -190,6 +191,12 @@ function faceSupport(f: CardFace, out: Set<string>, stats: { ok: number; bad: nu
       // amount-changing replacements (Torbran, Furnace of Rath, Boon Reflection): the ReplaceEffect is applied by the handler itself
       const amountSub = r.api === 'DamageDone' ? damageAmountReplacer(f.svars, rw) : r.api === 'GainLife' ? lifeGainReplacer(f.svars, rw) : undefined;
       if (amountSub) { const u = unsupportedValueKey(amountSub.params.VarValue ?? 'X', f.svars); if (u) o.add(u); }
+      else if (r.api === 'DamageDone' && redirectReplacer(f.svars, rw)) {
+        // damage redirection (Pariah, Palisade Giant): the handler moves the damage; only its follow-up sub-abilities need checking
+        const next = redirectReplacer(f.svars, rw)!.params.SubAbility;
+        const nsv = next ? f.svars[next] : undefined;
+        if (next && nsv) { const sub = parseInlineScript(nsv, 'DB'); if (sub) visitChain(f.svars, sub, o, new Set([rw!, next]), 'replacement'); }
+      }
       else if (rw && sv && /^(DB|AB|SP)\$/.test(sv)) { const sub = parseInlineScript(sv, 'DB'); if (sub) visitChain(f.svars, sub, o, new Set([rw]), 'replacement'); }
     });
   }

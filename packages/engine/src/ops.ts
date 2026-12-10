@@ -388,6 +388,8 @@ export function* dealDamage(g: G, source: GameObject | null, target: TargetRef, 
   if (r.prevented) return 0;
   amt = r.ev.amount ?? amt;
   if (amt <= 0) return 0;
+  // redirection replacements ("that damage is dealt to ~ instead": Pariah, Palisade Giant)
+  if (r.ev.target && (r.ev.target.kind !== target.kind || r.ev.target.id !== target.id)) target = r.ev.target;
   if (target.kind === 'object') {
     const t = g.obj(target.id);
     if (!t) return 0;
