@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { CardDef, TokenDef } from '@commandery/shared';
 import type { CardDatabase } from '../api.js';
+import { noteCreatureTypes } from '../creatureTypes.js';
 
 export function buildDatabase(cards: CardDef[], tokens: TokenDef[]): CardDatabase {
   const byId = new Map<string, CardDef>();
@@ -13,7 +14,9 @@ export function buildDatabase(cards: CardDef[], tokens: TokenDef[]): CardDatabas
   }
   const tk = new Map<string, TokenDef>();
   for (const t of tokens) tk.set(t.id, t);
-  return { byId, byName, tokens: tk };
+  const db = { byId, byName, tokens: tk };
+  noteCreatureTypes(db);
+  return db;
 }
 
 /** Load data/generated/cards.full.json + tokens.json from `dir`. */

@@ -270,10 +270,20 @@ registerEffect('ChangeZoneAll', {
     if (!fc.targets) fc.targets = ctx.targets;
     if (!fc.remembered) fc.remembered = ctx.remembered;
     fc.remembered = ctx.remembered;
+    // "target player's graveyard" / "Defined$ You": only those players' zones (battlefield: what they control)
+    let only: Set<string> | undefined;
+    if (p.UseAllOriginZones !== 'True') {
+      const tp = p.ValidTgts !== undefined ? ctx.targets.filter((t) => t.kind === 'player').map((t) => t.id) : [];
+      if (tp.length) only = new Set(tp);
+      else if (p.Defined) { const dp = resolveDefined(ctx, p.Defined).players; if (dp.length) only = new Set(dp); }
+    }
     const cands: GameObject[] = [];
     for (const z of origins) {
       const list = z === 'battlefield' ? g.inZone('battlefield') : g.inZone(z);
-      for (const o of list) if (matchesFilter(fc, p.ChangeType ?? 'Card', o)) cands.push(o);
+      for (const o of list) {
+        if (only && !only.has(z === 'battlefield' ? o.controller : o.owner)) continue;
+        if (matchesFilter(fc, p.ChangeType ?? 'Card', o)) cands.push(o);
+      }
     }
     // "put them on the bottom of their owners' libraries in a random order"
     if (p.RandomOrder === 'True') for (let i = cands.length - 1; i > 0; i--) { const j = g.int(i + 1); [cands[i], cands[j]] = [cands[j], cands[i]]; }
