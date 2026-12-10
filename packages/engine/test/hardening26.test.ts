@@ -80,4 +80,47 @@ describe('batch 26', () => {
     createCardObject(game.g, c('Courser of Kruphix').id, me, 'battlefield'); game.g.touch();
     expect(buildView(game.g, opp, null).objects[top]?.name).toBeTruthy();
   });
+  it('Soulbond: Silverblade Paladin pairs with a creature that enters, both get double strike', () => {
+    const { game, me } = setup(['Silverblade Paladin'], ['Grizzly Bears']);
+    addMana(game, me, { G: 2 }); game.refreshPending();
+    castName(game, 'Grizzly Bears', pickOpt(/^yes$/i));
+    const bears = find(game, 'Grizzly Bears', me); const pal = find(game, 'Silverblade Paladin', me);
+    expect(game.g.s.objects[pal].special?.pairedWith).toBe(bears);
+    expect(chars(game.g, game.g.s.objects[bears]).keywords.some((k) => /double strike/i.test(k))).toBe(true);
+    expect(chars(game.g, game.g.s.objects[pal]).keywords.some((k) => /double strike/i.test(k))).toBe(true);
+  });
+  it('Soulbond: pairing ends when the partner leaves', () => {
+    const { game, me } = setup(['Silverblade Paladin', 'Grizzly Bears'], []);
+    const bears = find(game, 'Grizzly Bears', me); const pal = find(game, 'Silverblade Paladin', me);
+    game.g.s.objects[pal].special = { pairedWith: bears }; game.g.s.objects[bears].special = { pairedWith: pal };
+    game.g.touch();
+    expect(chars(game.g, game.g.s.objects[pal]).keywords.some((k) => /double strike/i.test(k))).toBe(true);
+    delete game.g.s.objects[bears].special;
+    game.g.touch();
+    expect(chars(game.g, game.g.s.objects[pal]).keywords.some((k) => /double strike/i.test(k))).toBe(false);
+  });
+  it('Power-up: once only, and cheaper by its mana cost the turn it entered', () => {
+    const { game, me } = setup([], ['Brave Brawler']);
+    addMana(game, me, { W: 2 }); game.refreshPending();
+    castName(game, 'Brave Brawler');
+    const bb = find(game, 'Brave Brawler', me);
+    addMana(game, me, { C: 3 }); game.refreshPending();
+    activate(game, bb);
+    expect(game.g.s.objects[bb].counters.P1P1).toBe(2);
+    addMana(game, me, { W: 5 }); game.refreshPending();
+    const d = pend(game).decision as { kind: string; actions?: { type: string; card?: string }[] };
+    expect(d.actions?.some((a) => a.type === 'activate' && a.card === bb)).toBe(false);
+  });
+  it('Empower Jace: creates the Jace token the first time, then adds loyalty', () => {
+    const { game, me } = setup(['Inspired Tethermage'], []);
+    const tm = find(game, 'Inspired Tethermage', me);
+    addMana(game, me, { C: 6 }); game.refreshPending();
+    activate(game, tm);
+    const jace = () => game.g.s.battlefield.map((id) => game.g.s.objects[id]).find((o) => o.isToken && o.controller === me && chars(game.g, o).subtypes.includes('Jace'));
+    expect(jace()?.counters.LOYALTY).toBe(2);
+    addMana(game, me, { C: 6 }); game.refreshPending();
+    activate(game, tm);
+    expect(jace()?.counters.LOYALTY).toBe(4);
+    expect(game.g.s.objects[tm].counters.P1P1).toBe(2);
+  });
 });

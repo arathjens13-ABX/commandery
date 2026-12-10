@@ -1150,6 +1150,8 @@ export function canActivate(g: G, player: PlayerId, o: GameObject, c: Chars, ab:
       if (!p.ActivationPhases.includes('->')) return false;
     }
   }
+  // Power-up (702.183): activate only once (for this object); costs less by its mana cost if it entered this turn
+  if (p.PowerUp === 'True' && (s.abilityUses[`pu:${o.id}:${idx}`] ?? 0) >= 1) return false;
   if (p.ActivationLimit) {
     const lim = parseInt(p.ActivationLimit, 10);
     if ((s.abilityUses[`act:${o.id}:${idx}@${s.turn}`] ?? 0) >= lim) return false;
@@ -1167,7 +1169,7 @@ export function canActivate(g: G, player: PlayerId, o: GameObject, c: Chars, ab:
   if (pc.slots.length) {
     const exclude = new Set<ObjectId>();
     if (pc.tap || pc.parts.some((x) => x.t === 'sac' && x.filter === 'CARDNAME')) exclude.add(o.id);
-    const slots = resolveX(pc.slots, 0);
+    const slots = powerUpSlots(g, o, ab, resolveX(pc.slots, 0));
     if (!canAffordSlots(g, player, slots, exclude)) return false;
   }
   // targets
@@ -1552,10 +1554,11 @@ export function* activateAbility(g: G, player: PlayerId, objId: ObjectId, abIdx:
   if (!ok) return fail();
   let spent: Spent | null = { total: 0, colors: [] };
   if (pc.slots.length) {
-    spent = yield* payManaSlots(g, player, resolveX(pc.slots, x), obj, true, g.nameOf(obj));
+    spent = yield* payManaSlots(g, player, powerUpSlots(g, obj, ab, resolveX(pc.slots, x)), obj, true, g.nameOf(obj));
     if (spent === null) return fail();
   }
   const s = g.s;
+  if (ab.params.PowerUp === 'True') s.abilityUses[`pu:${obj.id}:${abIdx}`] = 1;
   // Foretell and Suspend are special actions (116.2f, 116.2h): no stack, nobody can respond. A foretold card stays hidden.
   if (obj.zone === 'hand' && (ab.params.Foretold === 'True' || ab.params.Suspend)) {
     const foretell = ab.params.Foretold === 'True';
@@ -1599,3 +1602,23 @@ export function* activateAbility(g: G, player: PlayerId, objId: ObjectId, abIdx:
 }
 
 void getKeyword; void keywordArgs; void tapObject; void svarAbility; void evalNum;
+
+/** Power-up's discount: "This ability costs {X} less to activate, where X is this permanent's mana cost, if it entered this turn."
+ *  Coloured symbols of the mana cost remove matching coloured symbols first, the rest comes off the generic part. */
+export function powerUpSlots(g: G, o: GameObject, ab: ScriptAbility, slots: CostSlot[]): CostSlot[] {
+  if (ab.params.PowerUp !== 'True' || !g.s.turnInfo.entered.some((e) => e.id === o.id && e.to === 'battlefield')) return slots;
+  let mc;
+  try { mc = parseManaCost(g.face(o).manaCost); } catch { return slots; }
+  let out = slots.map((x) => ({ ...x }));
+  let extra = 0;
+  for (const r of mc.slots) {
+    if (r.t === 'generic') { extra += r.n; continue; }
+    if (r.t === 'color') {
+      const i = out.findIndex((x) => x.t === 'color' && x.c === r.c);
+      if (i >= 0) { out.splice(i, 1); continue; }
+    }
+    if (r.t !== 'x') extra += 1;
+  }
+  out = addGeneric(out, -extra);
+  return out;
+}
