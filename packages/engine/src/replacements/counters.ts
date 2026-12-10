@@ -1,39 +1,111 @@
-// CreateToken / AddCounter doublers (Parallel Lives, Doubling Season, Hardened Scales ...)
-import { registerReplacement, registerValue } from '../registry.js';
+// CreateToken / AddCounter doublers (Parallel Lives, Doubling Season, Hardened Scales, Chatterfang, Academy Manufactor ...)
+import type { CardFace, PlayerId } from '@commandery/shared';
+import { registerReplacement, registerValue, registerEffect } from '../registry.js';
 import { svarAbility } from '../abilities.js';
 import { filterCtxFor, matchesFilter, withRemembered } from '../filters.js';
-import { evalNum, ctxForSource } from '../values.js';
+import { evalNum, ctxForSource, counterKey } from '../values.js';
+import type { G } from '../core.js';
+import { EngineUnsupported } from '../resolve.js';
 
 registerValue('ReplaceCount$CounterNum', (ctx) => ctx.event?.amount ?? 0);
 registerValue('ReplaceCount$TokenNum', (ctx) => ctx.event?.amount ?? 0);
 
+/** The replacement-only sub abilities. They are applied by the handlers below, never resolved on their own. */
+export const REPLACE_TOKEN_TYPES = ['Amount', 'AddToken', 'ReplaceToken'];
+registerEffect('ReplaceCounter', {
+  handledParams: ['ValidCounterType', 'ChooseCounter', 'Amount', 'ValidSource'],
+  *resolve() { throw new EngineUnsupported('ReplaceCounter outside a replacement'); },
+});
+registerEffect('ReplaceToken', {
+  handledParams: ['Type', 'Amount', 'TokenScript'],
+  *resolve() { throw new EngineUnsupported('ReplaceToken outside a replacement'); },
+});
+
+/** "Card.YouCtrl", "Treasure", "Clue,Food,Treasure", "Creature.YouCtrl": checked against the token's face and its controller. */
+function tokenMatches(g: G, spec: string, face: CardFace | undefined, owner: PlayerId, you: PlayerId): boolean {
+  if (!spec) return true;
+  return spec.split(',').some((alt) => {
+    const [type, ...props] = alt.trim().split(/[.+]/);
+    const t = type.toLowerCase();
+    if (face && !['card', 'permanent'].includes(t) && !face.types.cardTypes.some((x) => x.toLowerCase() === t) && !face.types.subtypes.some((x) => x.toLowerCase() === t)) return false;
+    if (!face && !['card', 'permanent'].includes(t)) return false;
+    for (const pr of props) {
+      if (pr === 'YouCtrl' && owner !== you) return false;
+      if (pr === 'OppCtrl' && (owner === you || !g.opponents(you).includes(owner))) return false;
+    }
+    return true;
+  });
+}
+
 registerReplacement('CreateToken', {
-  handledParams: ['ActiveZones', 'ValidToken', 'ReplaceWith', 'EffectOnly', 'Description'],
+  handledParams: ['ActiveZones', 'ValidToken', 'ValidPlayer', 'ReplaceWith', 'EffectOnly', 'Description'],
   applies(rc, ev) {
-    const spec = rc.repl.params.ValidToken ?? '';
-    if (/YouCtrl/.test(spec) && ev.player !== rc.controller) return false;
-    const sub = svarAbility(rc.svars, rc.repl.params.ReplaceWith);
-    return sub?.api === 'ReplaceToken';
+    const p = rc.repl.params;
+    const sub = svarAbility(rc.svars, p.ReplaceWith);
+    if (sub?.api !== 'ReplaceToken') return false;
+    if (!REPLACE_TOKEN_TYPES.includes(sub.params.Type ?? 'Amount')) return false;
+    if (sub.params.Type === 'ReplaceToken' && !(sub.params.TokenScript ?? '').split(',').every((s) => rc.g.db.tokens.get(s.trim()))) return false;
+    const owner = ev.player as PlayerId;
+    if (p.ValidPlayer === 'You' && owner !== rc.controller) return false;
+    if (p.ValidPlayer === 'Opponent' && !rc.g.opponents(rc.controller).includes(owner)) return false;
+    const face = (ev.extra?.face as CardFace | undefined);
+    if (p.ValidToken && !tokenMatches(rc.g, p.ValidToken, face, owner, rc.controller)) return false;
+    return true;
   },
-  *apply(_rc, ev) {
-    return { ev: { ...ev, amount: (ev.amount ?? 1) * 2 } };
+  *apply(rc, ev) {
+    const sub = svarAbility(rc.svars, rc.repl.params.ReplaceWith)!;
+    const n = ev.amount ?? 1;
+    const type = sub.params.Type ?? 'Amount';
+    if (type === 'Amount') {
+      const a = sub.params.Amount ?? 'Twice';
+      const k = a === 'Thrice' ? n * 3 : a === 'HalfDown' ? Math.floor(n / 2) : n * 2;
+      return { ev: { ...ev, amount: k } };
+    }
+    const scripts = (sub.params.TokenScript ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+    if (type === 'AddToken') {
+      // Chatterfang / Academy Manufactor-likes: "create that many <token>s in addition"
+      const add = [...((ev.extra?.addScripts as { script: string; n: number }[] | undefined) ?? []), ...scripts.map((s) => ({ script: s, n: n * (parseInt(sub.params.Amount ?? '1', 10) || 1) }))];
+      return { ev: { ...ev, extra: { ...ev.extra, addScripts: add } } };
+    }
+    // ReplaceToken: "create that many <other token>s instead" (Academy Manufactor: one of each)
+    return { ev: { ...ev, extra: { ...ev.extra, replaceScripts: scripts } } };
   },
 });
 
 registerReplacement('AddCounter', {
-  handledParams: ['ActiveZones', 'ValidCard', 'ValidCounterType', 'ReplaceWith', 'EffectOnly', 'Description', 'ValidPlayer'],
+  handledParams: ['ActiveZones', 'ValidCard', 'ValidObject', 'ValidCounterType', 'ReplaceWith', 'EffectOnly', 'Description', 'ValidPlayer', 'ValidSource'],
   applies(rc, ev) {
     const p = rc.repl.params;
+    const sub = svarAbility(rc.svars, p.ReplaceWith);
+    if (sub?.api !== 'ReplaceCounter') return false;
+    const counter = ev.extra?.counter as string | undefined;
+    for (const vt of [p.ValidCounterType, sub.params.ValidCounterType]) if (vt && counter !== counterKey(vt)) return false;
+    const placer = ev.extra?.placer as PlayerId | undefined;
+    for (const vs of [p.ValidSource, sub.params.ValidSource]) {
+      if (vs === 'You' && placer !== rc.controller) return false;
+      if (vs === 'Opponent' && (!placer || !rc.g.opponents(rc.controller).includes(placer))) return false;
+    }
+    if (ev.target?.kind === 'player') {
+      const spec = p.ValidObject ?? p.ValidPlayer;
+      if (!spec) return false;
+      const ok = spec.split(',').some((a) => a === 'Player' || (a === 'You' && ev.target!.id === rc.controller) || (a === 'Opponent' && rc.g.opponents(rc.controller).includes(ev.target!.id as PlayerId)));
+      return ok;
+    }
     if (ev.target?.kind !== 'object') return false;
     const t = rc.g.obj(ev.target.id);
     if (!t) return false;
-    if (p.ValidCard) {
+    const spec = p.ValidCard ?? p.ValidObject;
+    if (p.ValidPlayer && !spec) return false;
+    if (spec) {
+      const objAlts = spec.split(',').filter((a) => !['Player', 'You', 'Opponent'].includes(a));
+      if (!objAlts.length) return false;
       const fc = withRemembered(filterCtxFor(rc.g, rc.controller, rc.source, rc.svars), rc.remembered);
-      if (!matchesFilter(fc, p.ValidCard.replace(/\+inZoneBattlefield/g, ''), t)) return false;
+      // an object entering with counters isn't a permanent yet (it is on the stack or in a graveyard)
+      let f = objAlts.join(',').replace(/\+inZoneBattlefield/g, '').replace(/\.inZoneBattlefield(?=,|$)/g, '');
+      if (ev.extra?.entering) f = f.replace(/\bPermanent\b/g, 'Card');
+      if (!matchesFilter(fc, f, t)) return false;
     }
-    if (p.ValidCounterType && (ev.extra?.counter as string | undefined) !== p.ValidCounterType) return false;
-    const sub = svarAbility(rc.svars, p.ReplaceWith);
-    return sub?.api === 'ReplaceCounter';
+    return true;
   },
   *apply(rc, ev) {
     const sub = svarAbility(rc.svars, rc.repl.params.ReplaceWith)!;

@@ -1,5 +1,5 @@
 import { registerEffect } from '../registry.js';
-import { addCounters } from '../ops.js';
+import { putCountersOn } from './putCounter.js';
 
 registerEffect('Proliferate', {
   handledParams: [],
@@ -13,15 +13,15 @@ registerEffect('Proliferate', {
     for (const id of chosen) {
       const o = g.obj(id);
       if (!o) continue;
-      for (const [k, v] of Object.entries(o.counters)) if (v > 0) addCounters(g, { kind: 'object', id }, k, 1);
+      for (const [k, v] of Object.entries(o.counters)) if (v > 0) yield* putCountersOn(ctx, { kind: 'object', id }, k, 1);
     }
     if (players.length) {
       const r2 = yield { kind: 'chooseOption', purpose: 'player', player: ctx.controller, prompt: 'Proliferate: choose players with counters', sourceId: ctx.source?.id, options: players.map((p) => ({ id: p.id, label: p.name })), min: 0, max: players.length, cancellable: false };
       const ps = r2.kind === 'options' ? r2.ids : [];
       for (const pid of ps) {
         const p = g.player(pid);
-        if (p.poison > 0) addCounters(g, { kind: 'player', id: pid }, 'POISON', 1);
-        for (const [k, v] of Object.entries(p.counters)) if (v > 0) addCounters(g, { kind: 'player', id: pid }, k, 1);
+        if (p.poison > 0) yield* putCountersOn(ctx, { kind: 'player', id: pid }, 'POISON', 1);
+        for (const [k, v] of Object.entries(p.counters)) if (v > 0) yield* putCountersOn(ctx, { kind: 'player', id: pid }, k, 1);
       }
     }
   },

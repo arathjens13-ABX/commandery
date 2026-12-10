@@ -114,6 +114,7 @@ export function resolveDefined(ctx: Ctx, def: string | undefined, ownTargets?: T
       case 'NextPlayerToYourLeft': out.players.push(g.nextPlayer(ctx.controller)); break;
       case 'NextPlayerToYourRight': { const ord = g.apnap(ctx.controller); if (ord.length > 1) out.players.push(ord[ord.length - 1]); break; }
       case 'TopOfLibrary': { const id = g.s.lists[ctx.controller].library.at(-1); const o = id ? g.obj(id) : undefined; if (o) out.objects.push(o); break; }
+      case 'ReplacedPlayer': { const pl = ctx.scratch.replacedPlayer as string | undefined; if (pl) out.players.push(pl as never); break; }
       case 'ReplacedCard': case 'ReplacedTarget': { const o = ctx.scratch.replacedCard as GameObject | undefined; if (o) out.objects.push(o); break; }
       case 'RememberedLKI': case 'DelayTriggerRememberedLKI': case 'DelayTriggerRemembered': remToResult(ctx, ctx.remembered, out); break;
       case 'Imprinted': remToResult(ctx, ctx.imprinted, out); break;

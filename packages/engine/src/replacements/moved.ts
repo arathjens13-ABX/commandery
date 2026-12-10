@@ -7,6 +7,7 @@ import { filterCtxFor, matchesFilter, withRemembered } from '../filters.js';
 import { counterKey, evalNum, ctxForSource, conditionOk } from '../values.js';
 import { ctxFor, runChain, offerUnlessCost, resolveDefinedPlayers, hasConditionParams } from '../resolve.js';
 import type { MoveOpts } from '../ops.js';
+import { applyReplacements } from '../replace.js';
 
 function fc(rc: ReplacementCtx, ev: GameEvent) {
   const f = withRemembered(filterCtxFor(rc.g, rc.controller, rc.source, rc.svars), rc.remembered);
@@ -74,6 +75,11 @@ registerReplacement('Moved', {
       vctx.x = eo?.cast?.x ?? 0;
       let n = 1;
       try { n = evalNum(vctx, sub.params.CounterNum ?? '1'); } catch { n = 1; }
+      // "enters with N counters" is affected by counter replacements too (Hardened Scales, Doubling Season: 122.6, 614.1c)
+      if (eo && n > 0) {
+        const rep = yield* applyReplacements(g, { type: 'AddCounter', target: { kind: 'object', id: eo.id }, amount: n, extra: { counter: ct, placer: eo.controller, entering: true } });
+        n = rep.prevented ? 0 : rep.ev.amount ?? n;
+      }
       const counters = { ...((x.counters as Record<string, number>) ?? {}) };
       counters[ct] = (counters[ct] ?? 0) + n;
       x.counters = counters;

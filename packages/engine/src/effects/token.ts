@@ -11,6 +11,19 @@ import { addEffect } from '../effectsUtil.js';
 import { tokenLabel } from '../sanitize.js';
 import type { DelayedTrigger } from '../state.js';
 
+/** Token kinds and counts `owner` actually creates when an effect would create `amount` `script` tokens (doublers, Chatterfang,
+ *  Academy Manufactor ...). */
+export function* tokenPlan(g: import('../core.js').G, owner: import('@commandery/shared').PlayerId, script: string, amount: number): import('../util.js').Gen<{ sc: string; n: number }[]> {
+  const td0 = g.db.tokens.get(script);
+  if (!td0) throw new EngineUnsupported(`unknown token ${script}`);
+  const rep = yield* applyReplacements(g, { type: 'CreateToken', player: owner, amount, extra: { face: td0.face, script } });
+  const k = rep.prevented ? 0 : rep.ev.amount ?? amount;
+  const plan: { sc: string; n: number }[] = [];
+  for (const sc of (rep.ev.extra?.replaceScripts as string[] | undefined) ?? [script]) plan.push({ sc, n: k });
+  for (const a of (rep.ev.extra?.addScripts as { script: string; n: number }[] | undefined) ?? []) plan.push({ sc: a.script, n: a.n });
+  return plan;
+}
+
 registerEffect('Token', {
   handledParams: ['TokenScript', 'TokenAmount', 'TokenOwner', 'TokenTapped', 'TokenAttacking', 'RememberTokens', 'AtEOT', 'LegacyImage', 'PumpKeywords', 'PumpDuration', 'TokenPower', 'TokenToughness', 'ValidTgts', 'Defined'],
   aiKind: 'token',
@@ -22,10 +35,12 @@ registerEffect('Token', {
     const owners = p.TokenOwner ? resolveDefined(ctx, p.TokenOwner).players : [ctx.controller];
     let amount = num(ctx, ab, 'TokenAmount', 1);
     for (const owner of owners.length ? owners : [ctx.controller]) {
-      const rep = yield* applyReplacements(g, { type: 'CreateToken', player: owner, amount });
-      const n = rep.prevented ? 0 : rep.ev.amount ?? amount;
-      for (let i = 0; i < n; i++) {
-        for (const sc of scripts) {
+      // one replacement pass per token kind (Chatterfang adds Squirrels, Academy Manufactor swaps Clues for one of each ...)
+      const plan: { sc: string; n: number }[] = [];
+      for (const sc0 of scripts) plan.push(...(yield* tokenPlan(g, owner, sc0, amount)));
+      const n = plan.reduce((a, x) => a + x.n, 0);
+      for (const { sc, n: cnt } of plan) {
+        for (let i = 0; i < cnt; i++) {
           const td = g.db.tokens.get(sc);
           if (!td) throw new EngineUnsupported(`unknown token ${sc}`);
           // "create X X/X Hydra tokens": TokenPower$ / TokenToughness$ set the token's printed P/T
@@ -58,7 +73,8 @@ registerEffect('Token', {
           }
         }
       }
-      if (n) g.log(`${g.pn(owner)} creates ${n} ${scripts.map((s) => tokenLabel(g.db.tokens.get(s)?.face.name ?? s)).join(', ')}${n > 1 ? 's' : ''}.`);
+      const made = [...new Set(plan.filter((x) => x.n > 0).map((x) => x.sc))];
+      if (n) g.log(`${g.pn(owner)} creates ${n} ${made.map((s) => tokenLabel(g.db.tokens.get(s)?.face.name ?? s)).join(', ')}${n > 1 ? 's' : ''}.`);
     }
   },
 });
