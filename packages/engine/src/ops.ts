@@ -8,6 +8,7 @@ import type { Gen } from './util.js';
 import { chars, hasKeyword, type Chars } from './characteristics.js';
 import { emit } from './events.js';
 import { applyReplacements } from './replace.js';
+import { applyLifeGainReplacements } from './replacements/lifeGain.js';
 import { matchesFilter, filterCtxFor } from './filters.js';
 import { keywordName, keywordArg } from './registry.js';
 import { queryStatic } from './statics.js';
@@ -319,6 +320,8 @@ export function gainLife(g: G, player: PlayerId, n: number, source?: GameObject)
   const p = g.player(player);
   if (p.status !== 'playing') return 0;
   if (queryStatic(g, 'CantGainLife', player) || queryStatic(g, 'CantChangeLife', player)) return 0;
+  n = applyLifeGainReplacements(g, player, n);
+  if (n <= 0) return 0;
   p.life += n;
   p.lifeGained += n;
   g.touch();
@@ -448,6 +451,16 @@ export function* drawCards(g: G, player: PlayerId, n: number): Gen<GameObject[]>
   for (let i = 0; i < n; i++) {
     if (p.status !== 'playing') break;
     const lib = g.s.lists[player].library;
+    // the first card a player draws in their own draw step (Orcish Bowmasters: "except the first one they draw in each of their draw steps")
+    let firstInDrawStep = false;
+    if (g.s.step === 'draw' && g.s.activePlayer === player) {
+      const t = (g.s.turnInfo.tally ??= {});
+      firstInDrawStep = !t[`drawstep:${player}`];
+      t[`drawstep:${player}`] = (t[`drawstep:${player}`] ?? 0) + 1;
+    }
+    // "If you would draw a card, <something else> instead" (Laboratory Maniac, Underrealm Lich, Notion Thief ...)
+    const rep = yield* applyReplacements(g, { type: 'Draw', player, amount: 1, extra: { firstInDrawStep } });
+    if (rep.prevented || rep.ev.extra?.replaced) continue;
     if (lib.length === 0) {
       p.triedDrawEmpty = true; // 704.5b
       continue;
@@ -476,13 +489,6 @@ export function* drawCards(g: G, player: PlayerId, n: number): Gen<GameObject[]>
       o.drawnTurn = g.s.turn;
       p.cardsDrawn++;
       out.push(o);
-      // the first card a player draws in their own draw step (Orcish Bowmasters: "except the first one they draw in each of their draw steps")
-      let firstInDrawStep = false;
-      if (g.s.step === 'draw' && g.s.activePlayer === player) {
-        const t = (g.s.turnInfo.tally ??= {});
-        firstInDrawStep = !t[`drawstep:${player}`];
-        t[`drawstep:${player}`] = (t[`drawstep:${player}`] ?? 0) + 1;
-      }
       emit(g, { type: 'Drawn', card: o.id, player, extra: { firstInDrawStep } });
     }
   }

@@ -15,6 +15,8 @@ import { parseInlineScript } from './characteristics.js';
 import { damageAmountReplacer } from './replacements/damageDone.js';
 import { EFFECT_STATIC_PARAMS, EFFECT_PLAY_PARAMS } from './effects/effect.js';
 import { STATIC_EFFECT_PARAMS } from './effects/changeZone.js';
+import { REPLACE_TOKEN_TYPES } from './replacements/counters.js';
+import { lifeGainReplacer } from './replacements/lifeGain.js';
 
 const CONDITIONS = new Set(['PlayerTurn', 'NotPlayerTurn', 'Threshold', 'Hellbent', 'Metalcraft', 'Delirium', 'Kicked', 'True', 'Monarch', 'Blessing', 'Night', 'Day']);
 /** Params understood by the engine for every trigger/static/replacement line (conditions, zones, bookkeeping). */
@@ -65,6 +67,8 @@ function visitChain(svars: Record<string, string>, ab: ScriptAbility, out: Set<s
       }
     }
   }
+  if (ab.api === 'ReplaceToken' && !REPLACE_TOKEN_TYPES.includes(ab.params.Type ?? 'Amount')) out.add(`param:ReplaceToken.Type.${ab.params.Type}`);
+  if (ab.api === 'ReplaceToken' && ab.params.TokenScript === 'Chosen') out.add('param:ReplaceToken.Chosen');
   if (ab.api === 'ChangeZone' && ab.params.StaticEffect) {
     const line = svars[ab.params.StaticEffect];
     const st = line ? parseInlineScript(line, 'S') : null;
@@ -75,6 +79,14 @@ function visitChain(svars: Record<string, string>, ab: ScriptAbility, out: Set<s
   // damage-changing replacements (Torbran, Furnace of Rath): the ReplaceEffect sub is applied by the DamageDone handler itself
   if (ab.kind === 'R' && ab.api === 'DamageDone' && ab.params.ReplaceWith) {
     const sub = damageAmountReplacer(svars, ab.params.ReplaceWith);
+    if (sub) {
+      seen.add(ab.params.ReplaceWith);
+      const r = unsupportedValueKey(sub.params.VarValue ?? 'X', svars);
+      if (r) out.add(r);
+    }
+  }
+  if (ab.kind === 'R' && ab.api === 'GainLife' && ab.params.ReplaceWith) {
+    const sub = lifeGainReplacer(svars, ab.params.ReplaceWith);
     if (sub) {
       seen.add(ab.params.ReplaceWith);
       const r = unsupportedValueKey(sub.params.VarValue ?? 'X', svars);
@@ -173,7 +185,10 @@ function faceSupport(f: CardFace, out: Set<string>, stats: { ok: number; bad: nu
       }
       const rw = r.params.ReplaceWith;
       const sv = rw ? f.svars[rw] : undefined;
-      if (rw && sv && /^(DB|AB|SP)\$/.test(sv)) { const sub = parseInlineScript(sv, 'DB'); if (sub) visitChain(f.svars, sub, o, new Set([rw]), 'replacement'); }
+      // amount-changing replacements (Torbran, Furnace of Rath, Boon Reflection): the ReplaceEffect is applied by the handler itself
+      const amountSub = r.api === 'DamageDone' ? damageAmountReplacer(f.svars, rw) : r.api === 'GainLife' ? lifeGainReplacer(f.svars, rw) : undefined;
+      if (amountSub) { const u = unsupportedValueKey(amountSub.params.VarValue ?? 'X', f.svars); if (u) o.add(u); }
+      else if (rw && sv && /^(DB|AB|SP)\$/.test(sv)) { const sub = parseInlineScript(sv, 'DB'); if (sub) visitChain(f.svars, sub, o, new Set([rw]), 'replacement'); }
     });
   }
 }

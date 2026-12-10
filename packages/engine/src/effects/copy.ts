@@ -36,7 +36,7 @@ registerEffect('CopyPermanent', {
       const o = g.obj(s.id) ?? g.s.lki[s.id]?.obj ?? (s.id === ctx.source?.id ? ctx.source : undefined);
       if (!o) continue;
       for (const owner of owners) {
-        const rep = yield* applyReplacements(g, { type: 'CreateToken', player: owner, amount: copies });
+        const rep = yield* applyReplacements(g, { type: 'CreateToken', player: owner, amount: copies, extra: { face: g.face(o) } });
         const n = rep.prevented ? 0 : rep.ev.amount ?? copies;
         for (let i = 0; i < n; i++) {
           const face: CardFace = structuredClone(g.face(o));
