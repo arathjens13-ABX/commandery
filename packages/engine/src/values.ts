@@ -287,7 +287,12 @@ export function conditionOk(ctx: Ctx, p: Record<string, string>, prefix = ''): b
     const defd = prefix === '' ? undefined : p['ConditionDefined'];
     if (defd !== undefined) cands = resolveDefined(ctx, defd).objects;
     else if (zone === 'battlefield') cands = g.inZone('battlefield');
-    else if (zone === 'stack') cands = g.s.stack.filter((i) => i.kind === 'spell').map((i) => g.s.objects[i.id]).filter(Boolean);
+    else if (zone === 'stack') {
+      cands = g.s.stack.filter((i) => i.kind === 'spell').map((i) => g.s.objects[i.id]).filter(Boolean);
+      // the resolving spell itself is already off the stack list but still in the stack zone ("ConditionPresent$ Card.Self+kicked")
+      const me = ctx.source && g.s.objects[ctx.source.id];
+      if (me && me.zone === 'stack' && !cands.includes(me)) cands.push(me);
+    }
     else cands = g.inZone(zone as GameObject['zone']);
     let n = cands.filter((o) => matchesFilter(fc, pres, o)).length;
     if (pp === 'You') n = cands.filter((o) => o.controller === you && matchesFilter(fc, pres, o)).length;

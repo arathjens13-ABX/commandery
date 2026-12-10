@@ -1,4 +1,5 @@
 import { registerEffect } from '../registry.js';
+import { chars } from '../characteristics.js';
 import { addCounters, removeCounters } from '../ops.js';
 import { subjects, num, rememberNumber, chooseCards } from './util.js';
 import { counterKey, evalNum } from '../values.js';
@@ -19,7 +20,7 @@ export function* putCountersOn(ctx: Ctx, ref: TargetRef, type: string, n: number
 }
 
 registerEffect('PutCounter', {
-  handledParams: ['CounterType', 'CounterNum', 'Defined', 'ValidTgts', 'Placer', 'ETB', 'SpellDescription', 'RememberAmount', 'CounterTypePerDefined', 'Monstrosity', 'UpTo', 'MaxFromEffect', 'Choices', 'ChoiceAmount', 'MinChoiceAmount', 'ChoiceTitle', 'DividedAsYouChoose'],
+  handledParams: ['CounterType', 'CounterNum', 'Defined', 'ValidTgts', 'Placer', 'ETB', 'SpellDescription', 'RememberAmount', 'CounterTypePerDefined', 'Monstrosity', 'UpTo', 'MaxFromEffect', 'Choices', 'ChoiceAmount', 'MinChoiceAmount', 'ChoiceTitle', 'DividedAsYouChoose', 'Bolster', 'Adapt', 'Support'],
   aiKind: 'counters',
   *resolve(ctx, ab) {
     // Monstrosity N (701.37): "if this creature isn't monstrous, put N +1/+1 counters on it and it becomes monstrous"
@@ -33,6 +34,39 @@ registerEffect('PutCounter', {
       (me.special ??= {}).monstrous = true;
       g.log(`${g.r(me.id)} becomes monstrous.`);
       emit(g, { type: 'BecomeMonstrous', card: me.id, player: me.controller, amount: n });
+      return;
+    }
+    // Bolster N (701.39): N +1/+1 counters on the creature you control with the least toughness (you choose among ties).
+    // Adapt N (701.46): if this has no +1/+1 counters, put N on it. Support N (701.40 in the rules text): a +1/+1 counter on each of
+    // up to N other target creatures (here: chosen as it resolves).
+    if (ab.params.Bolster !== undefined || ab.params.Adapt !== undefined || ab.params.Support !== undefined) {
+      const g = ctx.g;
+      if (ab.params.Adapt !== undefined) {
+        const me = ctx.source && g.obj(ctx.source.id);
+        if (!me || me.zone !== 'battlefield' || (me.counters.P1P1 ?? 0) > 0) return;
+        const n = Math.max(0, evalNum(ctx, ab.params.Adapt));
+        yield* putCountersOn(ctx, { kind: 'object', id: me.id }, 'P1P1', n);
+        g.log(`${g.r(me)} adapts ${n}.`);
+        return;
+      }
+      if (ab.params.Bolster !== undefined) {
+        const n = Math.max(0, evalNum(ctx, ab.params.Bolster));
+        const mine = g.battlefieldOf(ctx.controller).filter((o) => chars(g, o).types.includes('creature'));
+        if (!mine.length) return;
+        const least = Math.min(...mine.map((o) => chars(g, o).toughness ?? 0));
+        const tied = mine.filter((o) => (chars(g, o).toughness ?? 0) === least);
+        const pick = tied.length > 1 ? (yield* chooseCards(ctx, ctx.controller, tied, 1, 1, `${ctx.sourceName}: bolster ${n} — choose a creature with the least toughness`))[0] : tied[0];
+        if (!pick) return;
+        const k = yield* putCountersOn(ctx, { kind: 'object', id: pick.id }, 'P1P1', n);
+        if (k) g.log(`${g.pn(ctx.controller)} bolsters ${n}: ${g.r(pick)} gets ${k} +1/+1 counter${k > 1 ? 's' : ''}.`);
+        return;
+      }
+      const n = Math.max(0, evalNum(ctx, ab.params.Support!));
+      const self = ctx.source && g.obj(ctx.source.id);
+      const pool = g.inZone('battlefield').filter((o) => chars(g, o).types.includes('creature') && (!self || self.zone !== 'battlefield' || o.id !== self.id));
+      const picked = yield* chooseCards(ctx, ctx.controller, pool, 0, Math.min(n, pool.length), `${ctx.sourceName}: support ${n} — choose up to ${n} other creature${n > 1 ? 's' : ''}`);
+      for (const o of picked) yield* putCountersOn(ctx, { kind: 'object', id: o.id }, 'P1P1', 1);
+      if (picked.length) g.log(`${ctx.sourceName} supports ${picked.map((o) => g.r(o)).join(', ')}.`);
       return;
     }
     const raw = ab.params.CounterType ?? 'P1P1';

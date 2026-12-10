@@ -115,7 +115,10 @@ export function solveCost(slots: CostSlot[], pool: ManaPool, sources: SolverSour
 
   function attemptSym(accept: ManaSymbol[] | 'any', rest: Node | null, feed?: SolverTap): boolean {
     const baseOrder = opts.symOrder ?? MANA_SYMBOLS;
-    const syms = accept === 'any' ? baseOrder : opts.symOrder ? baseOrder.filter((x) => accept.includes(x)) : accept;
+    // generic mana from the pool: colourless first, then the colour there is most of (keeps the colours later costs need)
+    const syms = accept === 'any'
+      ? (opts.symOrder ? baseOrder : [...baseOrder].sort((a, b) => (a === 'C' ? -1 : b === 'C' ? 1 : poolLeft[b] - poolLeft[a])))
+      : opts.symOrder ? baseOrder.filter((x) => accept.includes(x)) : accept;
     // 1. pool
     for (const sy of syms) {
       if (poolLeft[sy] > 0) {

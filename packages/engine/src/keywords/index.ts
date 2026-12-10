@@ -7,3 +7,4 @@ import './morph.js';
 import './costs.js';
 import './combatKw.js';
 import './classes.js';
+import './mechanics.js';

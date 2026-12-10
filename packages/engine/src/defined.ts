@@ -184,6 +184,13 @@ export function resolveDefined(ctx: Ctx, def: string | undefined, ownTargets?: T
       case 'Controller': { const src = ctx.source ?? ctx.sourceLki?.obj; out.players.push(src ? src.controller : ctx.controller); break; }
       case 'Owner': case 'CardOwner': { const src = ctx.source ?? ctx.sourceLki?.obj; out.players.push(src ? src.owner : ctx.controller); break; }
       case 'ActivePlayer': out.players.push(g.s.activePlayer); break;
+      // Gift (702.174): the opponent the gift was promised to
+      case 'Promised': {
+        const src = ctx.source ?? ctx.sourceLki?.obj;
+        const pr = ctx.item?.paid?.promised ?? src?.cast?.paid?.promised ?? (src ? g.s.lki[src.id]?.obj.cast?.paid?.promised : undefined);
+        if (typeof pr === 'string') out.players.push(pr);
+        break;
+      }
       case 'Sacrificed': case 'Discarded': case 'Exiled': case 'Cost': {
         const key = d === 'Sacrificed' ? 'sacrificed' : d === 'Discarded' ? 'discarded' : 'exiled';
         const ids = (ctx.scratch[key] as GameObject[] | undefined) ?? [];
