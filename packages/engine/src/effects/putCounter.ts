@@ -4,6 +4,7 @@ import { addCounters, removeCounters } from '../ops.js';
 import { subjects, num, rememberNumber, chooseCards } from './util.js';
 import { counterKey, evalNum } from '../values.js';
 import { emit } from '../events.js';
+import { resolveDefined } from '../defined.js';
 import { registerFilterProp } from '../registry.js';
 registerFilterProp('IsMonstrous', (_fc, c) => typeof c !== 'string' && !!c.special?.monstrous);
 import { matchesFilter, filterCtxFor } from '../filters.js';
@@ -20,7 +21,7 @@ export function* putCountersOn(ctx: Ctx, ref: TargetRef, type: string, n: number
 }
 
 registerEffect('PutCounter', {
-  handledParams: ['CounterType', 'CounterNum', 'Defined', 'ValidTgts', 'Placer', 'ETB', 'SpellDescription', 'RememberAmount', 'CounterTypePerDefined', 'Monstrosity', 'UpTo', 'MaxFromEffect', 'Choices', 'ChoiceAmount', 'MinChoiceAmount', 'ChoiceTitle', 'DividedAsYouChoose', 'Bolster', 'Adapt', 'Support'],
+  handledParams: ['CounterType', 'CounterNum', 'Defined', 'ValidTgts', 'Placer', 'ETB', 'SpellDescription', 'RememberAmount', 'CounterTypePerDefined', 'Monstrosity', 'UpTo', 'MaxFromEffect', 'Choices', 'ChoiceAmount', 'MinChoiceAmount', 'ChoiceTitle', 'DividedAsYouChoose', 'Bolster', 'Adapt', 'Support', 'EachFromSource'],
   aiKind: 'counters',
   *resolve(ctx, ab) {
     // Monstrosity N (701.37): "if this creature isn't monstrous, put N +1/+1 counters on it and it becomes monstrous"
@@ -67,6 +68,23 @@ registerEffect('PutCounter', {
       const picked = yield* chooseCards(ctx, ctx.controller, pool, 0, Math.min(n, pool.length), `${ctx.sourceName}: support ${n} — choose up to ${n} other creature${n > 1 ? 's' : ''}`);
       for (const o of picked) yield* putCountersOn(ctx, { kind: 'object', id: o.id }, 'P1P1', 1);
       if (picked.length) g.log(`${ctx.sourceName} supports ${picked.map((o) => g.r(o)).join(', ')}.`);
+      return;
+    }
+    // CounterType$ EachFromSource: "put its counters on target creature" (The Ozolith, Bred for the Hunt-likes): each kind of counter the
+    // EachFromSource$ card has; CounterNum$ given = that many of each kind, else as many as it had
+    if (ab.params.CounterType === 'EachFromSource') {
+      const g = ctx.g;
+      const from = resolveDefined(ctx, ab.params.EachFromSource ?? 'Self').objects;
+      const kinds: Record<string, number> = {};
+      for (const f of from) for (const [k, v] of Object.entries(f.counters ?? {})) if (v > 0) kinds[k] = (kinds[k] ?? 0) + v;
+      const fixed = ab.params.CounterNum !== undefined ? num(ctx, ab, 'CounterNum', 1) : undefined;
+      for (const o of subjects(ctx, ab, 'Self').objects) {
+        if (!g.obj(o.id)) continue;
+        for (const [k, v] of Object.entries(kinds)) {
+          const got = yield* putCountersOn(ctx, { kind: 'object', id: o.id }, k, fixed ?? v);
+          if (got) g.log(`${ctx.sourceName} puts ${got} ${k} counter${got > 1 ? 's' : ''} on ${g.r(o.id)}.`);
+        }
+      }
       return;
     }
     const raw = ab.params.CounterType ?? 'P1P1';

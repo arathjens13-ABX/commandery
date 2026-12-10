@@ -1154,6 +1154,8 @@ export function canActivate(g: G, player: PlayerId, o: GameObject, c: Chars, ab:
   }
   // Power-up (702.183): activate only once (for this object); costs less by its mana cost if it entered this turn
   if (p.PowerUp === 'True' && (s.abilityUses[`pu:${o.id}:${idx}`] ?? 0) >= 1) return false;
+  // Exhaust (702.177): activate each exhaust ability only once (for this object)
+  if (p.Exhaust === 'True' && (s.abilityUses[`ex:${o.id}:${idx}`] ?? 0) >= 1) return false;
   if (p.ActivationLimit) {
     const lim = parseInt(p.ActivationLimit, 10);
     if ((s.abilityUses[`act:${o.id}:${idx}@${s.turn}`] ?? 0) >= lim) return false;
@@ -1586,6 +1588,7 @@ export function* activateAbility(g: G, player: PlayerId, objId: ObjectId, abIdx:
   }
   const s = g.s;
   if (ab.params.PowerUp === 'True') s.abilityUses[`pu:${obj.id}:${abIdx}`] = 1;
+  if (ab.params.Exhaust === 'True') s.abilityUses[`ex:${obj.id}:${abIdx}`] = 1;
   // Foretell and Suspend are special actions (116.2f, 116.2h): no stack, nobody can respond. A foretold card stays hidden.
   if (obj.zone === 'hand' && (ab.params.Foretold === 'True' || ab.params.Suspend)) {
     const foretell = ab.params.Foretold === 'True';

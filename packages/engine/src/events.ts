@@ -1,3 +1,4 @@
+import type { PlayerId } from '@commandery/shared';
 // Event bus: `emit` finds triggered abilities (T: lines) and delayed triggers matching an event and queues them as
 // pending triggers. They are put on the stack the next time a player would receive priority (CR 603.3).
 import type { ScriptAbility } from '@commandery/shared';
@@ -19,6 +20,12 @@ function usesOtherZones(g: G, o: GameObject): boolean {
     otherZoneCache.set(o.cardId, r);
   }
   return r;
+}
+
+/** "Whenever you discard one or more cards" (DiscardedAll): one event for a batch of discards by one player. */
+export function emitDiscardedAll(g: G, player: PlayerId, ids: (string | undefined)[]): void {
+  const cards = ids.filter((x): x is string => !!x);
+  if (cards.length) emit(g, { type: 'DiscardedAll', player, amount: cards.length, card: cards[0], extra: { cards } });
 }
 
 export function emit(g: G, ev: GameEvent): void {

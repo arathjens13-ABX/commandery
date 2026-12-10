@@ -16,7 +16,7 @@ import { emptyPool } from './mana.js';
 import { createCardObject, drawCards, moveObject, shuffleLibrary } from './ops.js';
 import { chars } from './characteristics.js';
 import { checkpoint, priorityRound } from './priority.js';
-import { emit } from './events.js';
+import { emit, emitDiscardedAll } from './events.js';
 import { declareAttackers, declareBlockers, combatDamage, needsFirstStrikeStep } from './combat.js';
 import { queryStatic } from './statics.js';
 import { removeEffects } from './effectsUtil.js';
@@ -388,10 +388,12 @@ function* cleanupStep(g: G): Gen<void> {
       if (excess > 0) {
         const resp = yield { kind: 'chooseCards', purpose: 'other', player: pid, prompt: `Discard ${excess} card${excess > 1 ? 's' : ''} down to your maximum hand size`, from: [...hand], min: excess, max: excess, cancellable: false };
         const chosen = resp.kind === 'cards' ? resp.cards : hand.slice(0, excess);
+        const batch: string[] = [];
         for (const id of chosen) {
           const moved = yield* moveObject(g, id, 'graveyard', { cause: 'discard' });
-          if (moved) emit(g, { type: 'Discarded', card: moved.id, player: pid });
+          if (moved) { batch.push(moved.id); emit(g, { type: 'Discarded', card: moved.id, player: pid }); }
         }
+        emitDiscardedAll(g, pid, batch);
         g.log(`${g.pn(pid)} discards ${excess} card${excess > 1 ? 's' : ''} to hand size.`, { kind: 'game' });
       }
     }

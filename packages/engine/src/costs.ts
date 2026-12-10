@@ -10,7 +10,7 @@ import { chars, hasKeyword } from './characteristics.js';
 import { matchesFilter, filterCtxFor } from './filters.js';
 import { moveObject, tapObject, addCounters, removeCounters, loseLife, millCards, drawCards } from './ops.js';
 import { counterKey, evalNum } from './values.js';
-import { emit } from './events.js';
+import { emit, emitDiscardedAll } from './events.js';
 
 export interface CostPart {
   t: 'sac' | 'discard' | 'life' | 'exileFromGrave' | 'exileAnyGrave' | 'exiledToGrave' | 'exileCtrlOrGrave' | 'exileFromHand' | 'exile' | 'subCounter' | 'addCounter' | 'tapXType' | 'untapXType' | 'return' | 'mill' | 'gainLife' | 'unattach' | 'reveal' | 'energy' | 'draw' | 'exert' | 'removeAnyCounter' | 'tapPower' | 'collectEvidence' | 'blight' | 'behold';
@@ -361,6 +361,7 @@ export function* payParts(g: G, ctrl: PlayerId, source: GameObject | undefined, 
           chosen = resp.kind === 'cards' ? resp.cards.map((id) => g.mustObj(id)) : cands.slice(0, n);
         }
         for (const o of chosen) taken.add(o.id);
+        const discBatch: (string | undefined)[] = [];
         const list = (scratch[p.t === 'sac' ? 'sacrificed' : p.t === 'discard' ? 'discarded' : p.t === 'tapXType' ? 'tapped' : 'exiled'] ??= []) as GameObject[];
         for (const o of chosen) {
           list.push(structuredClone(o));
@@ -372,10 +373,11 @@ export function* payParts(g: G, ctrl: PlayerId, source: GameObject | undefined, 
             if (p.t === 'return') { const at = g.s.combat?.attackers.find((a) => a.id === o.id); if (at) scratch.returnedAttack = at.target; }
             const moved = yield* moveObject(g, o.id, dest, { cause: p.t });
             if (p.t === 'sac') emit(g, { type: 'Sacrificed', card: moved?.id, oldId: o.id, player: ctrl, cardLki: g.s.lki[o.id] });
-            if (p.t === 'discard') emit(g, { type: 'Discarded', card: moved?.id, oldId: o.id, player: ctrl, cardLki: g.s.lki[o.id] });
+            if (p.t === 'discard') { emit(g, { type: 'Discarded', card: moved?.id, oldId: o.id, player: ctrl, cardLki: g.s.lki[o.id] }); discBatch.push(moved?.id); }
             void lkiBefore;
           }
         }
+        if (p.t === 'discard') emitDiscardedAll(g, ctrl, discBatch);
         break;
       }
     }

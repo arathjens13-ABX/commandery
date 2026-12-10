@@ -1,11 +1,11 @@
 import { registerEffect } from '../registry.js';
 import { moveObject } from '../ops.js';
-import { emit } from '../events.js';
+import { emit, emitDiscardedAll } from '../events.js';
 import { playersOf, num, chooseCards } from './util.js';
 import { matchesFilter, filterCtxFor } from '../filters.js';
 
 registerEffect('Discard', {
-  handledParams: ['NumCards', 'Mode', 'Defined', 'ValidTgts', 'DiscardValid', 'RememberDiscarded', 'Optional', 'AnyNumber', 'UnlessType', 'Chooser'],
+  handledParams: ['NumCards', 'Mode', 'Defined', 'ValidTgts', 'DiscardValid', 'RememberDiscarded', 'Optional', 'AnyNumber', 'UnlessType', 'Chooser', 'DiscardValidDesc'],
   aiKind: 'discard',
   *resolve(ctx, ab) {
     const g = ctx.g;
@@ -28,13 +28,16 @@ registerEffect('Discard', {
         n = Math.min(n, hand.length);
         chosen = yield* chooseCards(ctx, p, hand, ab.params.AnyNumber === 'True' ? 0 : n, n, `Discard ${n} card${n === 1 ? '' : 's'}`);
       }
+      const batch: string[] = [];
       for (const o of chosen) {
         const moved = yield* moveObject(g, o.id, 'graveyard', { cause: 'discard' });
         if (moved) {
+          batch.push(moved.id);
           emit(g, { type: 'Discarded', card: moved.id, oldId: o.id, player: p, cardLki: g.s.lki[o.id] });
           if (ab.params.RememberDiscarded === 'True') ctx.remembered.push(moved.id);
         }
       }
+      emitDiscardedAll(g, p, batch);
       if (chosen.length) g.log(`${g.pn(p)} discards ${chosen.map((o) => g.r(g.obj(o.id) ?? o.id)).join(', ')}.`);
     }
   },

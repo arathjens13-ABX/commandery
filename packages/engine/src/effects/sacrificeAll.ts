@@ -5,7 +5,7 @@ import { filterCtxFor, matchesFilter } from '../filters.js';
 import { resolveDefined } from '../defined.js';
 
 registerEffect('SacrificeAll', {
-  handledParams: ['ValidCards', 'Defined', 'ValidTgts', 'RememberSacrificed', 'ImprintSacrificed'],
+  handledParams: ['Controller', 'ValidCards', 'Defined', 'ValidTgts', 'RememberSacrificed', 'ImprintSacrificed'],
   aiKind: 'sacrifice',
   *resolve(ctx, ab) {
     const g = ctx.g;
@@ -20,6 +20,8 @@ registerEffect('SacrificeAll', {
       const ids = ab.params.ValidTgts !== undefined ? ctx.targets.filter((t) => t.kind === 'object').map((t) => t.id) : resolveDefined(ctx, ab.params.Defined).objects.map((o) => o.id);
       victims = victims.filter((o) => ids.includes(o.id));
     }
+    // Controller$ You: "sacrifice it" only if you still control it
+    if (ab.params.Controller === 'You') victims = victims.filter((o) => o.controller === ctx.controller);
     for (const o of victims) {
       if (!g.obj(o.id) || o.zone !== 'battlefield') continue;
       const who = o.controller;

@@ -108,7 +108,7 @@ r('OwnedBy TriggeredDefendingPlayer', (fc, c) => { const o = obj(c); return !!o 
 
 // Defined-set identity props: "Card.TriggeredNewCard", "Creature.!TriggeredCard", "Permanent.Targeted"
 for (const w of DEFINED_WORDS) {
-  const name = w === 'triggeredcard' ? 'TriggeredCard' : w === 'triggerednewcard' ? 'TriggeredNewCard' : w === 'triggered' ? 'Triggered' : w === 'triggeredtarget' ? 'TriggeredTarget' : w === 'triggeredsource' ? 'TriggeredSource' : w === 'parenttarget' ? 'ParentTarget' : w === 'targetedcard' ? 'TargetedCard' : w === 'chosencard' ? 'ChosenCard2' : w[0].toUpperCase() + w.slice(1);
+  const name = w === 'triggeredcard' ? 'TriggeredCard' : w === 'triggerednewcard' ? 'TriggeredNewCard' : w === 'triggeredcards' ? 'TriggeredCards' : w === 'triggered' ? 'Triggered' : w === 'triggeredtarget' ? 'TriggeredTarget' : w === 'triggeredsource' ? 'TriggeredSource' : w === 'parenttarget' ? 'ParentTarget' : w === 'targetedcard' ? 'TargetedCard' : w === 'chosencard' ? 'ChosenCard2' : w[0].toUpperCase() + w.slice(1);
   if (['Remembered', 'Imprinted', 'Targeted'].includes(name) || name.startsWith('Triggered') || name === 'ParentTarget' || name === 'TargetedCard') r(name, (fc, c) => definedSetHas(fc, w, c, false) === true);
 }
 

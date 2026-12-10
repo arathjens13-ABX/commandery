@@ -2,7 +2,7 @@
 import type { PlayerId } from '@commandery/shared';
 import { registerEffect } from '../registry.js';
 import { drawCards, createToken, gainLife, loseLife, moveObject, shuffleLibrary, tapObject } from '../ops.js';
-import { emit } from '../events.js';
+import { emit, emitDiscardedAll } from '../events.js';
 import { EngineUnsupported, runChain } from '../resolve.js';
 import { evalNum } from '../values.js';
 import { svarAbility } from '../abilities.js';
@@ -101,11 +101,13 @@ registerEffect('Connive', {
       const k = Math.min(n, hand.length);
       const chosen = yield* chooseCards(ctx, who, hand, k, k, `Connive: discard ${k} card${k === 1 ? '' : 's'}`);
       let nonland = 0;
+      const batch: string[] = [];
       for (const c of chosen) {
         const isLand = chars(g, c).types.includes('land');
         const moved = yield* moveObject(g, c.id, 'graveyard', { cause: 'discard' });
-        if (moved) { emit(g, { type: 'Discarded', card: moved.id, oldId: c.id, player: who, cardLki: g.s.lki[c.id] }); if (!isLand) nonland++; }
+        if (moved) { batch.push(moved.id); emit(g, { type: 'Discarded', card: moved.id, oldId: c.id, player: who, cardLki: g.s.lki[c.id] }); if (!isLand) nonland++; }
       }
+      emitDiscardedAll(g, who, batch);
       const cur = g.obj(o.id);
       if (nonland && cur && cur.zone === 'battlefield') yield* putCountersOn(ctx, { kind: 'object', id: cur.id }, 'P1P1', nonland);
       g.log(`${g.r(o.id)} connives.`);

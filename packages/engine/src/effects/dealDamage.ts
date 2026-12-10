@@ -4,11 +4,12 @@ import { dealDamage } from '../ops.js';
 import { subjects, num, markExileIfDies } from './util.js';
 import { resolveDefined } from '../defined.js';
 import { evalNum } from '../values.js';
+import { chars } from '../characteristics.js';
 import { filterCtxOf, matchesFilter } from '../filters.js';
 import type { GameObject } from '../state.js';
 
 registerEffect('DealDamage', {
-  handledParams: ['NumDmg', 'Defined', 'ValidTgts', 'DamageSource', 'DividedAsYouChoose', 'ReplaceDyingDefined', 'NoPrevention', 'RememberDamaged'],
+  handledParams: ['NumDmg', 'Defined', 'ValidTgts', 'DamageSource', 'DividedAsYouChoose', 'ReplaceDyingDefined', 'NoPrevention', 'RememberDamaged', 'ExcessSVar'],
   aiKind: 'damage',
   *resolve(ctx, ab) {
     const g = ctx.g;
@@ -28,10 +29,18 @@ registerEffect('DealDamage', {
       if (r.kind === 'distribute' && r.amounts) for (const x of r.amounts) amounts.set(x.ref.kind + ':' + x.ref.id, Math.max(0, x.amount));
       else { let rest = n; for (const ref of refs) { const k = Math.min(1, rest); amounts.set(ref.kind + ':' + ref.id, k); rest -= k; } if (rest > 0) amounts.set(refs[0].kind + ':' + refs[0].id, (amounts.get(refs[0].kind + ':' + refs[0].id) ?? 0) + rest); }
     } else if (ab.params.DividedAsYouChoose !== undefined) for (const ref of refs) amounts.set(ref.kind + ':' + ref.id, n);
+    if (ab.params.ExcessSVar) ctx.svars[ab.params.ExcessSVar] = '0';
     for (const ref of refs) {
       const amt = amounts.size ? amounts.get(ref.kind + ':' + ref.id) ?? 0 : n;
       if (amt <= 0) continue;
+      // ExcessSVar$: "excess damage" (120.4a) = damage beyond lethal for a creature, beyond loyalty for a planeswalker
+      let lethal: number | undefined;
+      if (ref.kind === 'object' && ab.params.ExcessSVar) {
+        const t = g.obj(ref.id);
+        if (t) { const c = chars(g, t); lethal = c.types.includes('creature') ? Math.max(0, (c.toughness ?? 0) - t.damage) : c.types.includes('planeswalker') ? t.counters.LOYALTY ?? 0 : undefined; }
+      }
       const dealt = yield* dealDamage(g, src && g.obj(src.id) ? g.obj(src.id)! : null, ref, amt, { sourceLki: ctx.sourceLki });
+      if (ab.params.ExcessSVar && lethal !== undefined) ctx.svars[ab.params.ExcessSVar] = String(Math.max(0, dealt - lethal));
       if (dealt > 0 && ref.kind === 'object' && ab.params.RememberDamaged === 'True' && !ctx.remembered.includes(ref.id)) ctx.remembered.push(ref.id);
       if (dealt > 0) g.log(`${src && src !== ctx.source ? g.r(src.id) : ctx.sourceName} deals ${dealt} damage to ${ref.kind === 'player' ? g.pn(ref.id) : g.r(ref.id)}.`);
     }

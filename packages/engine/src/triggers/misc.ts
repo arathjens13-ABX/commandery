@@ -6,6 +6,32 @@ import { trigFc } from './common.js';
 
 registerTrigger('Sacrificed', { handledParams: ['ValidCard', 'ValidPlayer'], events: ['Sacrificed'], matches(tc, ev) { return validCard(tc, ev) && validPlayer(tc, ev, 'ValidPlayer', ev.player); } });
 registerTrigger('Discarded', { handledParams: ['ValidCard', 'ValidPlayer'], events: ['Discarded'], matches(tc, ev) { return validCard(tc, ev) && validPlayer(tc, ev, 'ValidPlayer', ev.player); } });
+// "Whenever you discard one or more cards": once per batch; ValidCard keeps only matching cards and TriggerCount$Amount counts them
+registerTrigger('DiscardedAll', {
+  handledParams: ['ValidCard', 'ValidPlayer'],
+  events: ['DiscardedAll'],
+  matches(tc, ev) {
+    if (!validPlayer(tc, ev, 'ValidPlayer', ev.player)) return false;
+    const vc = tc.trig.params.ValidCard;
+    if (!vc) return true;
+    const fc = trigFc(tc, ev);
+    const ids = ((ev.extra?.cards as string[] | undefined) ?? []).filter((id) => { const o = tc.g.s.objects[id]; return !!o && matchesFilter(fc, vc, o); });
+    if (!ids.length) return false;
+    ev.amount = ids.length; ev.extra = { ...ev.extra, cards: ids };
+    return true;
+  },
+});
+// "Whenever you scry / surveil": once per scry; ToBottom$ only when cards went to the bottom (amount = that many)
+registerTrigger('Scry', {
+  handledParams: ['ValidPlayer', 'ToBottom'],
+  events: ['Scry'],
+  matches(tc, ev) { return validPlayer(tc, ev, 'ValidPlayer', ev.player) && (tc.trig.params.ToBottom !== 'True' || ((ev.extra?.bottom as number | undefined) ?? 0) > 0); },
+});
+registerTrigger('Surveil', {
+  handledParams: ['ValidPlayer'],
+  events: ['Surveil'],
+  matches(tc, ev) { return validPlayer(tc, ev, 'ValidPlayer', ev.player); },
+});
 registerTrigger('LifeGained', {
   handledParams: ['ValidPlayer', 'Spell', 'FirstTime', 'ValidSource'],
   events: ['LifeGained'],
