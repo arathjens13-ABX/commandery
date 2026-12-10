@@ -89,6 +89,8 @@ export interface PlayerState {
   poison: number;
   counters: Record<string, number>;
   mana: ManaPool;
+  /** mana that doesn't empty as steps and phases end this turn (PersistentMana$: Savage Ventmaw, Grand Warlord Radha) */
+  persistentMana?: { turn: number; pool: Partial<Record<string, number>> };
   landsPlayed: number;
   status: 'playing' | 'lost' | 'won' | 'conceded' | 'draw';
   lossReason?: string;

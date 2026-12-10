@@ -187,7 +187,13 @@ const PHASE_NAME: Partial<Record<Step, string>> = {
 function emptyPools(g: G): void {
   for (const p of g.s.players) {
     const m = p.mana;
-    m.W = m.U = m.B = m.R = m.G = m.C = 0;
+    const keep = p.persistentMana && p.persistentMana.turn === g.s.turn ? p.persistentMana.pool : undefined;
+    for (const k of ['W', 'U', 'B', 'R', 'G', 'C'] as const) {
+      const kept = Math.min(m[k], keep?.[k] ?? 0);
+      if (keep) keep[k] = kept;
+      m[k] = kept;
+    }
+    if (!keep) delete p.persistentMana;
     p.spentHooks = undefined;
   }
   g.touch();
