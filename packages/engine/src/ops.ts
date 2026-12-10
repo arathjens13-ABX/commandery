@@ -529,6 +529,16 @@ export type { ScriptAbility };
 export function* destroyObject(g: G, o: GameObject, opts: { noRegen?: boolean } = {}): Gen<GameObject | null> {
   const c = chars(g, o);
   if (hasKeyword(c, 'Indestructible')) return null;
+  // Umbra armor (702.89): "If enchanted permanent would be destroyed, instead remove all damage marked on it and destroy this Aura."
+  const umbra = g.inZone('battlefield').find((a) => a.attachedTo === o.id && hasKeyword(chars(g, a), 'Umbra armor'));
+  if (umbra) {
+    o.damage = 0;
+    o.deathtouched = false;
+    g.log(`${g.r(umbra)}'s umbra armor saves ${g.r(o)}.`);
+    yield* moveObject(g, umbra.id, 'graveyard', { cause: 'destroy' });
+    g.touch();
+    return null;
+  }
   if (!opts.noRegen && !queryStatic(g, 'CantRegenerate', o) && (o.flags['regenShield'] as number | undefined)) {
     o.flags['regenShield'] = (o.flags['regenShield'] as number) - 1;
     o.tapped = true;

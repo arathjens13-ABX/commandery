@@ -19,6 +19,11 @@ registerEffect('Charm', {
     });
     const avail = options.filter((o) => !o.disabled).length;
     if (avail === 0) return [];
+    // Entwine paid (cast.ts): all modes are chosen
+    if (ctx.item?.paid?.entwine) {
+      ctx.modes = options.filter((o) => !o.disabled).map((o) => o.id);
+      return ctx.modes.map((id) => svarAbility(ctx.svars, id)!);
+    }
     const lo = Math.min(min, avail);
     const hi = Math.min(max, avail);
     const resp = yield { kind: 'chooseOption', purpose: 'mode', player: ctx.controller, prompt: `${ctx.sourceName}: choose ${hi === lo ? (hi === 1 ? 'one' : hi) : `${lo} to ${hi}`}`, sourceId: ctx.source?.id, options, min: lo, max: hi, cancellable: ctx.item?.kind === 'spell' };

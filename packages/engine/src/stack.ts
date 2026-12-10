@@ -163,7 +163,9 @@ function* resolveSpell(g: G, item: StackItem, ctx: ReturnType<typeof ctxFromItem
     const mab = svarAbility(item.svars, m);
     if (mab) for (const e of chainOf(item.svars, mab)) chain.push({ key: e.key === '' ? m : e.key, ab: e.ab });
   }
-  if (item.targets['__aura']) chain.push({ key: '__aura', ab: { kind: 'SP', api: '__Aura', params: { ValidTgts: auraSpecOf(c) }, raw: '' } });
+  // Bestow (702.103e): with an illegal target it resolves as an enchantment creature spell instead (checked below)
+  const bestow = item.alt === 'bestow';
+  if (item.targets['__aura'] && !bestow) chain.push({ key: '__aura', ab: { kind: 'SP', api: '__Aura', params: { ValidTgts: auraSpecOf(c) }, raw: '' } });
   const { fizzled } = recheckTargets(ctx, chain);
   if (fizzled) {
     g.log(`${g.r(obj)} fizzles (all targets illegal).`);
@@ -172,7 +174,11 @@ function* resolveSpell(g: G, item: StackItem, ctx: ReturnType<typeof ctxFromItem
   }
   if (isPermanentSpell) {
     const aura = item.targets['__aura']?.[0];
-    const to = aura && aura.kind === 'object' ? aura.id : undefined;
+    let to = aura && aura.kind === 'object' ? aura.id : undefined;
+    if (bestow && to) {
+      const tgt = g.obj(to);
+      if (!tgt || tgt.zone !== 'battlefield' || !chars(g, tgt).types.includes('creature')) { to = undefined; if (obj.cast) obj.cast = { ...obj.cast, alt: undefined }; }
+    }
     const entered = yield* moveObject(g, obj.id, 'battlefield', { controller: item.controller, attachTo: to, cast: obj.cast });
     if (entered) {
       g.log(`${g.r(entered)} enters the battlefield.`);
@@ -192,6 +198,12 @@ function* resolveSpell(g: G, item: StackItem, ctx: ReturnType<typeof ctxFromItem
     g.player(item.controller).cityBlessing = true;
     g.log(`${g.pn(item.controller)} gets the city's blessing.`);
   }
+  // Gift (702.174): a promised gift is given before the spell's other effects
+  const giftTo = item.paid?.promised;
+  if (giftTo && typeof giftTo === 'string' && item.svars.GiftAbility && g.player(giftTo)?.status === 'playing') {
+    const gab = svarAbility(item.svars, 'GiftAbility');
+    if (gab) yield* runChain(ctx, gab, 'GiftAbility', []);
+  }
   yield* runLogged(g, ctx, root, g.r(obj), describe(ctx, root), 'spell');
   // spell ends up in graveyard (or exile for flashback / adventure); it may have been moved by its own effects (e.g. returned to hand)
   const still = g.obj(obj.id);
@@ -200,6 +212,16 @@ function* resolveSpell(g: G, item: StackItem, ctx: ReturnType<typeof ctxFromItem
       yield* moveObject(g, still.id, 'graveyard', { raw: true });
     } else if (item.alt === 'buyback') {
       yield* moveObject(g, still.id, 'hand', {});
+    } else if (item.castFrom === 'hand' && !item.exileAfter && hasKeyword(c, 'Rebound')) {
+      // Rebound (702.88): exile it; at the beginning of your next upkeep you may cast it from exile without paying its mana cost
+      const ex = yield* moveObject(g, still.id, 'exile', {});
+      if (ex) {
+        g.log(`${g.r(ex)} is exiled (rebound).`);
+        g.s.delayed.push({
+          id: ++g.s.nextMisc, controller: item.controller, source: ex.id, sourceName: g.nameOf(ex), mode: 'Phase', params: { Phase: 'Upkeep', ValidPlayer: 'You', TriggerDescription: 'Rebound: you may cast it from exile without paying its mana cost.' },
+          execute: { kind: 'DB', api: 'Play', params: { Defined: 'DelayTriggerRemembered', WithoutManaCost: 'True', Optional: 'True' }, raw: '' }, svars: {}, remembered: [ex.id], oneShot: true, turn: g.s.turn,
+        });
+      }
     } else if (item.alt === 'flashback' || item.alt === 'disturb' || item.alt === 'harmonize' || item.alt === 'jumpstart' || item.alt === 'aftermath' || item.exileAfter) {
       yield* moveObject(g, still.id, 'exile', {});
     } else if (item.faceIndex === 1 && g.def(still)?.layout === 'adventure') {

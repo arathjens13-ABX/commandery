@@ -20,6 +20,7 @@ import { svarAbility } from './abilities.js';
 import { conditionOk, ctxForSource } from './values.js';
 import { cleanText } from './sanitize.js';
 import { canRollPlanarDie, planarDieCost, rollPlanarDie } from './variant.js';
+import { copySpellOnStack } from './effects/copySpell.js';
 
 // ---------------------------------------------------------------------------------------------------------------
 // Activated abilities
@@ -426,6 +427,14 @@ export interface CastOption {
   extra: ParsedCosts | null; // non-mana costs (flashback sacrifice etc.)
   castFrom: GameObject['zone'];
   commander: boolean;
+  /** 'sorcery': only when a sorcery could be cast (plot); 'instant': any time you have priority (MayFlashCost) */
+  timing?: 'sorcery' | 'instant';
+}
+
+/** 702.61 Split second: while a spell with split second is on the stack, players can't cast spells or activate abilities that
+ *  aren't mana abilities. */
+export function splitSecondActive(g: G): boolean {
+  return g.s.stack.some((it) => it.kind === 'spell' && !!g.obj(it.id) && hasKeyword(chars(g, g.obj(it.id)!), 'Split second'));
 }
 
 function faceFor(g: G, obj: GameObject, idx: number): CardFace | undefined {
@@ -654,6 +663,61 @@ export function castOptionsFor(g: G, player: PlayerId, obj: GameObject): CastOpt
       out.push({ obj, faceIndex: 0, alt: 'overload', label: `${f.name} (overload)`, slots: opcs.slots, hasX: opcs.hasX, extra: opcs.parts.length ? opcs : null, castFrom: zone, commander: !!obj.commanderKey && zone === 'command' });
     }
   }
+  // Hand alternative costs (batch 24): Dash, Spectacle, Surge, Prowl, Emerge, Warp, Bestow; MayFlashCost (cast as though it had flash)
+  if ((zone === 'hand' || zone === 'command') && !obj.faceDown && d.faces[0] && !d.faces[0].types.cardTypes.includes('Land')) {
+    const f = d.faces[0];
+    const ti = g.s.turnInfo;
+    for (const k of f.keywords) {
+      const kn = keywordName(k);
+      const cost = keywordArg(k).split(':')[0];
+      let alt = '';
+      let ok = true;
+      let timing: CastOption['timing'];
+      let costStr = cost;
+      if (kn === 'Dash') alt = 'dash';
+      else if (kn === 'Warp') alt = 'warp';
+      else if (kn === 'Bestow') alt = 'bestow';
+      else if (kn === 'Emerge') alt = 'emerge';
+      // Spectacle (702.137): if an opponent lost life this turn
+      else if (kn === 'Spectacle') { alt = 'spectacle'; ok = g.opponents(player).some((p) => g.player(p).lifeLost > 0); }
+      // Surge (702.117): if you or a teammate cast another spell this turn
+      else if (kn === 'Surge') { alt = 'surge'; ok = (ti.cast[player] ?? []).length > 0; }
+      // Prowl (702.76): if you dealt combat damage to a player this turn with a creature that shares a creature type with it
+      else if (kn === 'Prowl') {
+        alt = 'prowl';
+        const types = new Set(f.types.subtypes);
+        ok = (ti.combatDamageDealtBy ?? []).some((id) => {
+          const o = g.obj(id) ?? g.s.lki[id]?.obj;
+          if (!o || o.controller !== player) return false;
+          const c = chars(g, o);
+          return c.subtypes.some((st) => types.has(st)) || c.keywords.includes('Changeling');
+        }) && Object.values(ti.damageDealtToPlayers ?? {}).some((n) => n > 0);
+      }
+      // MayFlashCost: "You may cast this spell as though it had flash if you pay {N} more to cast it."
+      else if (kn === 'MayFlashCost') { alt = 'flashcost'; timing = 'instant'; costStr = ''; }
+      if (!alt || !ok) continue;
+      if (alt === 'flashcost') {
+        const extra = parseCosts(keywordArg(k));
+        if (extra.unsupported.length || extra.tap || extra.untap) continue;
+        const pc = parseManaCost(f.manaCost);
+        out.push({ obj, faceIndex: 0, alt, label: `${f.name} (as though it had flash)`, slots: [...pc.slots, ...extra.slots], hasX: pc.hasX, extra: extra.parts.length ? extra : null, castFrom: zone, commander: !!obj.commanderKey && zone === 'command', timing });
+        continue;
+      }
+      const pcs = parseCosts(costStr);
+      if (pcs.unsupported.length || pcs.tap || pcs.untap) continue;
+      out.push({ obj, faceIndex: 0, alt, label: `${f.name} (${kn.toLowerCase()})`, slots: pcs.slots, hasX: pcs.hasX, extra: pcs.parts.length ? pcs : null, castFrom: zone, commander: !!obj.commanderKey && zone === 'command', timing });
+    }
+  }
+  // Plot (702.170): a plotted card may be cast from exile without paying its mana cost on a later turn, as a sorcery.
+  // Warp (702.185): a card exiled by its warp ability may be cast from exile on a later turn.
+  if (zone === 'exile' && obj.owner === player && d.faces[0]) {
+    const f = d.faces[0];
+    if (typeof obj.special?.plotted === 'number' && obj.special.plotted < g.s.turn) out.push({ obj, faceIndex: 0, alt: 'plot', label: `${f.name} (plotted)`, slots: [], hasX: false, extra: null, castFrom: 'exile', commander: false, timing: 'sorcery' });
+    if (typeof obj.special?.warpedTurn === 'number' && obj.special.warpedTurn < g.s.turn) {
+      const pc = parseManaCost(f.manaCost);
+      out.push({ obj, faceIndex: 0, alt: 'warped', label: `${f.name} (from exile)`, slots: pc.slots, hasX: pc.hasX, extra: null, castFrom: 'exile', commander: false });
+    }
+  }
   // Foretell (702.143): a foretold card may be cast from exile for its foretell cost on a later turn
   if (zone === 'exile' && obj.foretoldTurn !== undefined && obj.foretoldTurn < g.s.turn && obj.owner === player) {
     const f = d.faces[0];
@@ -747,6 +811,8 @@ export function totalCastSlots(g: G, player: PlayerId, opt: CastOption, x: numbe
   let slots = [...opt.slots, ...kickerExtra];
   slots = resolveX(slots, x);
   slots = addGeneric(slots, commanderTax(g, player, opt.obj) + costModifiers(g, player, opt.obj));
+  // Undaunted (702.125): costs {1} less for each opponent you have
+  if (opt.alt !== 'facedown' && hasKeyword(chars(g, opt.obj), 'Undaunted')) slots = addGeneric(slots, -g.opponents(player).filter((p) => g.player(p).status === 'playing').length);
   // Affinity for X (702.41): costs {1} less for each matching permanent you control
   if (opt.alt !== 'facedown') {
     for (const k of chars(g, opt.obj).keywords) {
@@ -893,13 +959,14 @@ export function legalActions(g: G, player: PlayerId): ActionAux[] {
       if (f?.types.cardTypes.includes('Land') && !o.isToken) out.push({ kind: 'playLand', objId: o.id, faceIndex: 0, action: { id: id(), type: 'playLand', card: o.id, faceIndex: 0, label: `Play ${f.name} (from ${o.zone})` } });
     }
   }
-  const castable = [...new Set([...g.inZone('hand', player), ...g.inZone('command', player), ...g.inZone('graveyard', player), ...g.inZone('exile', player).filter((o) => o.onAdventure || o.foretoldTurn !== undefined), ...granted])];
-  for (const o of castable) {
+  const castable = [...new Set([...g.inZone('hand', player), ...g.inZone('command', player), ...g.inZone('graveyard', player), ...g.inZone('exile', player).filter((o) => o.onAdventure || o.foretoldTurn !== undefined || o.special?.plotted !== undefined || o.special?.warpedTurn !== undefined), ...granted])];
+  const splitSecond = splitSecondActive(g);
+  for (const o of splitSecond ? [] : castable) {
     const opts = castOptionsFor(g, player, o);
     for (let oi = 0; oi < opts.length; oi++) {
       const opt = opts[oi];
       const fc = faceChars(g, o, opt.faceIndex);
-      const instant = isInstantSpeed(fc, g, o, player);
+      const instant = opt.timing === 'instant' || (opt.timing !== 'sorcery' && isInstantSpeed(fc, g, o, player));
       if (!instant && !sorceryTiming(g, player)) continue;
       if (queryStatic(g, 'CantBeCast', o, { player })) continue;
       let slots0 = totalCastSlots(g, player, opt, 0);
@@ -1042,7 +1109,7 @@ function hasLegalTargetsToCast(g: G, player: PlayerId, o: GameObject, opt: CastO
   if (root.api === 'Charm') return true;
   const ctx = ctxFor(g, { controller: player, source: o, svars: face.svars });
   const needs = collectNeeds(ctx, root);
-  const aura = auraSpec(fc);
+  const aura = opt.alt === 'bestow' ? 'Creature' : auraSpec(fc);
   if (aura && root.api === '__Permanent') {
     const ab: ScriptAbility = { kind: 'SP', api: '__Aura', params: { ValidTgts: aura }, raw: '' };
     needs.push(...collectNeeds(ctx, ab));
@@ -1061,6 +1128,7 @@ export function canActivate(g: G, player: PlayerId, o: GameObject, c: Chars, ab:
   const pc = parseCosts(p.Cost);
   if (pc.unsupported.length) return false;
   const mana = isManaAbility(ab);
+  if (!mana && splitSecondActive(g)) return false;
   // timing
   if (!mana) {
     const loyalty = pc.parts.some((x) => (x.t === 'subCounter' || x.t === 'addCounter') && x.counter === 'LOYALTY');
@@ -1176,6 +1244,25 @@ export function* castSpell(g: G, player: PlayerId, objId: ObjectId, optionKey: n
   g.s.stack.push(item);
   g.touch();
   const ctx = ctxFor(g, { controller: player, source: moved, sourceName: face.name, svars: item.svars, item });
+  // Entwine (702.42): choose all modes by paying the entwine cost too (asked before the modes)
+  const optSlots: CostSlot[] = [];
+  const optParts: ParsedCosts[] = [];
+  const paid: Record<string, number | string | boolean> = {};
+  item.paid = paid;
+  if (!faceDownCast && root0.api === 'Charm') {
+    for (const k of mc.keywords) {
+      if (keywordName(k) !== 'Entwine') continue;
+      const pcs = parseCosts(keywordArg(k).split(':')[0]);
+      if (pcs.unsupported.length) continue;
+      const resp = yield {
+        kind: 'chooseOption', purpose: 'kicker', player, prompt: `Pay entwine ${pcs.manaText || keywordArg(k)} for ${face.name} (choose all modes)?`, sourceId: moved.id,
+        options: [{ id: 'yes', label: 'Entwine' }, { id: 'no', label: 'No' }], min: 1, max: 1, cancellable: true,
+      };
+      if (resp.kind === 'cancel') return fail();
+      if (resp.kind === 'options' && resp.ids[0] === 'yes') { paid.entwine = true; optSlots.push(...pcs.slots); optParts.push(pcs); }
+      break;
+    }
+  }
   // modes (Charm)
   let rootForTargets = root0;
   const handler = getEffect(root0.api);
@@ -1227,9 +1314,54 @@ export function* castSpell(g: G, player: PlayerId, objId: ObjectId, optionKey: n
       item.kicked += times;
     }
   }
+  // Optional additional costs (batch 24): Offspring, Squad, Replicate (any number of times), Casualty N, Gift
+  if (!faceDownCast) for (const k of mc.keywords) {
+    const kn = keywordName(k);
+    const arg = keywordArg(k);
+    if (kn === 'Offspring' || kn === 'Squad' || kn === 'Replicate') {
+      const pcs = parseCosts(arg.split(':')[0]);
+      if (pcs.unsupported.length || pcs.tap) continue;
+      let times = 0;
+      if (kn === 'Offspring') {
+        const resp = yield { kind: 'chooseOption', purpose: 'kicker', player, prompt: `Pay offspring ${pcs.manaText || arg} for ${face.name}?`, sourceId: moved.id, options: [{ id: 'yes', label: 'Pay offspring' }, { id: 'no', label: 'No' }], min: 1, max: 1, cancellable: true };
+        if (resp.kind === 'cancel') return fail();
+        times = resp.kind === 'options' && resp.ids[0] === 'yes' ? 1 : 0;
+      } else {
+        const resp = yield { kind: 'chooseNumber', purpose: 'kicker', player, prompt: `${kn} ${pcs.manaText || arg}: how many times for ${face.name}?`, sourceId: moved.id, min: 0, max: 6, cancellable: true };
+        if (resp.kind === 'cancel') return fail();
+        times = resp.kind === 'number' ? resp.value : 0;
+      }
+      for (let i = 0; i < times; i++) { optSlots.push(...pcs.slots); optParts.push(pcs); }
+      if (times) paid[kn.toLowerCase()] = kn === 'Offspring' ? true : times;
+    } else if (kn === 'Casualty') {
+      // Casualty N (702.153): as you cast it, you may sacrifice a creature with power N or greater; when you do, copy this spell
+      const n = arg.split(':')[0];
+      const fc = filterCtxFor(g, player, moved);
+      const ok = g.battlefieldOf(player).some((o) => matchesFilter(fc, `Creature.powerGE${n === 'X' ? x : n}`, o));
+      if (!ok) continue;
+      const resp = yield { kind: 'chooseOption', purpose: 'kicker', player, prompt: `Casualty ${n}: sacrifice a creature with power ${n === 'X' ? x : n} or greater to copy ${face.name}?`, sourceId: moved.id, options: [{ id: 'yes', label: 'Sacrifice one' }, { id: 'no', label: 'No' }], min: 1, max: 1, cancellable: true };
+      if (resp.kind === 'cancel') return fail();
+      if (resp.kind === 'options' && resp.ids[0] === 'yes') {
+        optParts.push(parseCosts(`Sac<1/Creature.powerGE${n === 'X' ? x : n}/creature with power ${n === 'X' ? x : n} or greater>`));
+        paid.casualty = true;
+      }
+    } else if (kn === 'Gift') {
+      // Gift (702.174): you may promise an opponent a gift as you cast it
+      const opps = g.opponents(player).filter((p) => g.player(p).status === 'playing');
+      if (!opps.length) continue;
+      const giftLine = face.svars.GiftAbility ?? '';
+      const what = /GiftDescription\$\s*([^|]+)/.exec(giftLine)?.[1]?.trim() ?? 'a gift';
+      const resp = yield { kind: 'chooseOption', purpose: 'kicker', player, prompt: `Gift ${what}: promise it to an opponent?`, sourceId: moved.id, options: [...opps.map((p) => ({ id: p, label: `Promise ${g.pn(p)}` })), { id: 'none', label: 'No gift' }], min: 1, max: 1, cancellable: true };
+      if (resp.kind === 'cancel') return fail();
+      const pick = resp.kind === 'options' ? resp.ids[0] : 'none';
+      if (pick && pick !== 'none') { paid.promised = pick; g.log(`${g.pn(player)} promises ${g.pn(pick)} a gift (${what}).`); }
+    }
+  }
+  kickerSlots = kickerSlots.concat(optSlots);
   // targets (601.2c)
   let needs = collectNeeds(ctx, rootForTargets, item.modes);
-  const aura = auraSpec(mc);
+  // Bestow (702.103): cast as an Aura spell with enchant creature
+  const aura = opt.alt === 'bestow' ? 'Creature' : auraSpec(mc);
   if (aura && root0.api === '__Permanent') {
     const ab: ScriptAbility = { kind: 'SP', api: '__Aura', params: { ValidTgts: aura }, raw: '' };
     needs = needs.concat(collectNeeds(ctx, ab).map((n) => ({ ...n, key: '__aura' })));
@@ -1239,6 +1371,15 @@ export function* castSpell(g: G, player: PlayerId, objId: ObjectId, optionKey: n
     const r = yield* chooseTargetsFor(ctx, needs, true);
     if (r === 'fail' || r === null) return fail();
     item.targets = r;
+  }
+  // Strive (702.108): costs more for each target beyond the first; Escalate (702.120): more for each mode beyond the first
+  for (const k of faceDownCast ? [] : mc.keywords) {
+    const kn = keywordName(k);
+    if (kn !== 'Strive' && kn !== 'Escalate') continue;
+    const pcs = parseCosts(keywordArg(k).split(':')[0]);
+    if (pcs.unsupported.length) continue;
+    const extra = kn === 'Strive' ? Math.max(0, (item.targets[''] ?? []).length - 1) : Math.max(0, item.modes.length - 1);
+    for (let i = 0; i < extra; i++) { kickerSlots = kickerSlots.concat(pcs.slots); if (pcs.parts.length || pcs.tap) optParts.push(pcs); }
   }
   // 601.2f total cost
   const slots = totalCastSlots(g, player, opt, x, kickerSlots);
@@ -1254,6 +1395,12 @@ export function* castSpell(g: G, player: PlayerId, objId: ObjectId, optionKey: n
   if (addl) {
     if (addl.unsupported.length) return fail();
     const ok = yield* payParts(g, player, moved, addl, x, ctx, scratch, true);
+    if (!ok) return fail();
+  }
+  // non-mana parts of kicker and the other optional costs (Kicker—Sacrifice a creature, Squad—exile cards, casualty's sacrifice)
+  for (const pcs of [...kcostParts, ...optParts]) {
+    if (!pcs.parts.length && !pcs.tap) continue;
+    const ok = yield* payParts(g, player, moved, { ...pcs, slots: [] }, x, ctx, scratch, true);
     if (!ok) return fail();
   }
   // what was sacrificed / discarded / exiled to cast it (Fling: "damage equal to the sacrificed creature's power")
@@ -1273,6 +1420,20 @@ export function* castSpell(g: G, player: PlayerId, objId: ObjectId, optionKey: n
       }
     }
   }
+  // Emerge (702.119): sacrifice a creature as you cast it; the emerge cost is reduced by that creature's mana value
+  if (opt.alt === 'emerge') {
+    const cands = g.battlefieldOf(player).filter((o) => chars(g, o).types.includes('creature'));
+    const resp = yield { kind: 'chooseCards', purpose: 'additionalCost', player, prompt: `Emerge: sacrifice a creature (the cost is reduced by its mana value)`, sourceId: moved.id, from: cands.map((o) => o.id), min: 1, max: 1, cancellable: true };
+    if (resp.kind === 'cancel') return fail();
+    const pick = resp.kind === 'cards' && resp.cards[0] ? g.obj(resp.cards[0]) : undefined;
+    if (!pick || !cands.includes(pick)) return fail();
+    const mv = chars(g, pick).cmc;
+    const gone = yield* moveObject(g, pick.id, 'graveyard', { cause: 'sacrifice' });
+    emit(g, { type: 'Sacrificed', card: gone?.id, oldId: pick.id, player, cardLki: g.s.lki[pick.id] });
+    g.log(`${g.pn(player)} sacrifices ${g.r(gone ?? pick.id)} (emerge).`);
+    const generic = payslots.reduce((a, sl) => a + (sl.t === 'generic' ? sl.n : 0), 0);
+    payslots = addGeneric(payslots, -Math.min(generic, mv));
+  }
   if (!faceDownCast) {
     const rest = yield* payWithResources(g, player, moved, mc, payslots, face.name);
     if (rest === null) return fail();
@@ -1280,7 +1441,7 @@ export function* castSpell(g: G, player: PlayerId, objId: ObjectId, optionKey: n
   }
   spent = yield* payManaSlots(g, player, payslots, moved, true, face.name, undefined, moved);
   if (spent === null) return fail();
-  moved.cast = { from: fromZone, x, kicked: item.kicked, alt: opt.alt, manaSpent: spent.total, colorsSpent: spent.colors };
+  moved.cast = { from: fromZone, x, kicked: item.kicked, alt: opt.alt, manaSpent: spent.total, colorsSpent: spent.colors, ...(Object.keys(paid).length ? { paid: { ...paid } } : {}) };
   item.manaSpent = { total: spent.total, colors: spent.colors };
   // cast!
   const chNow = chars(g, moved);
@@ -1293,6 +1454,12 @@ export function* castSpell(g: G, player: PlayerId, objId: ObjectId, optionKey: n
   g.touch();
   emit(g, { type: 'SpellCast', card: moved.id, player, extra: { from: fromZone, x, stormBefore: g.s.stormCount - 1 } });
   announceTargets(g, item);
+  // Replicate (702.56) / Casualty (702.153): "when you cast this spell, copy it" (for each time replicate was paid)
+  const copies = Number(paid.replicate ?? 0) + (paid.casualty ? 1 : 0);
+  for (let i = 0; i < copies; i++) {
+    if (!g.s.stack.includes(item)) break;
+    yield* copySpellOnStack(g, item, player, { mayChooseTargets: true });
+  }
   return true;
 }
 

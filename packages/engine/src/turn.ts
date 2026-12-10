@@ -23,6 +23,10 @@ import { removeEffects } from './effectsUtil.js';
 import { applyReplacements } from './replace.js';
 import { putCountersOn } from './effects/putCounter.js';
 import { setupVariant, revealFirstPlane, variantTurnStart, setSchemeInMotion } from './variant.js';
+import { keywordName, keywordArg } from './registry.js';
+import { svarAbility } from './abilities.js';
+import { cleanText } from './sanitize.js';
+import { ctxFor, runChain } from './resolve.js';
 
 export function buildGame(cfg: GameConfig): G {
   const g = new G(cfg);
@@ -110,6 +114,35 @@ function* mulliganPhase(g: G): Gen<void> {
     g.log(`${g.pn(pid)} puts ${n} card${n > 1 ? 's' : ''} on the bottom of their library.`, { kind: 'game' });
   }
   s.status = 'playing';
+  yield* openingHandEffects(g, order);
+}
+
+/** "If this card is in your opening hand, you may ..." (K:MayEffectFromOpeningHand:<SVar>[:!PlayFirst]): Leylines, Chancellors,
+ *  Gemstone Caverns. Offered in turn order once mulligans are done, before the first turn. */
+function* openingHandEffects(g: G, order: PlayerId[]): Gen<void> {
+  for (const pid of order) {
+    if (g.player(pid).status !== 'playing') continue;
+    for (const id of [...g.s.lists[pid].hand]) {
+      const o = g.obj(id);
+      if (!o || o.zone !== 'hand') continue;
+      const face = g.face(o);
+      for (const k of face.keywords) {
+        if (keywordName(k) !== 'MayEffectFromOpeningHand') continue;
+        const [svar, cond] = keywordArg(k).split(':');
+        if (cond === '!PlayFirst' && g.s.startingPlayer === pid) continue;
+        const ab = svar ? svarAbility(face.svars, svar) : undefined;
+        if (!ab) continue;
+        const cur = g.obj(id);
+        if (!cur || cur.zone !== 'hand') break;
+        const text = cleanText(ab.params.SpellDescription ?? `Use ${face.name} from your opening hand?`, { name: face.name });
+        const resp = yield { kind: 'chooseOption', purpose: 'other', player: pid, prompt: `${face.name}: ${text}`, sourceId: id, options: [{ id: 'yes', label: 'Yes' }, { id: 'no', label: 'No' }], min: 1, max: 1, cancellable: false };
+        if (!(resp.kind === 'options' && resp.ids[0] === 'yes')) continue;
+        const ctx = ctxFor(g, { controller: pid, source: cur, sourceName: face.name, svars: face.svars });
+        g.log(`${g.pn(pid)} uses ${face.name} from their opening hand.`, { kind: 'game' });
+        yield* runChain(ctx, ab, svar, []);
+      }
+    }
+  }
 }
 
 // ------------------------------------------------------------------------------------------------ turns

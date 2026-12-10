@@ -229,7 +229,7 @@ export function* declareBlockers(g: G): Gen<void> {
   for (const a of combat.attackers) {
     if (a.blocked) {
       g.log(`${g.r(a.id)} is blocked by ${a.blockedBy.map((b) => g.r(b)).join(', ')}.`, { kind: 'action' });
-      emit(g, { type: 'AttackerBlocked', card: a.id, blockers: [...a.blockedBy], attackers: [a.id] });
+      emit(g, { type: 'AttackerBlocked', card: a.id, blockers: [...a.blockedBy], attackers: [a.id], defender: a.target.kind === 'player' ? a.target : { kind: 'player', id: a.defender } });
       for (const b of a.blockedBy) emit(g, { type: 'Blocks', card: b, attackers: [a.id], blockers: [b] });
     } else emit(g, { type: 'AttackerUnblocked', card: a.id, attackers: [a.id] });
   }
