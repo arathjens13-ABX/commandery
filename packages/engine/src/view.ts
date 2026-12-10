@@ -5,6 +5,8 @@ import type { PlayerId, ObjectId, GameView, CardView, PlayerView, StackItemView,
 import type { G } from './core.js';
 import type { GameObject, StackItem } from './state.js';
 import { chars } from './characteristics.js';
+import { activeStatics } from './statics.js';
+import { matchesFilter, withRemembered, filterCtxFor } from './filters.js';
 import { isSummoningSick } from './costs.js';
 import { cardSupport } from './support.js';
 import { keywordName } from './registry.js';
@@ -161,6 +163,7 @@ export function buildView(g: G, viewer: PlayerId | null, pend: { player: PlayerI
     if (d.kind === 'arrange') for (const id of d.cards) extra.add(id);
     if (d.kind === 'mulligan') for (const id of d.hand) extra.add(id);
   }
+  if (viewer !== null) for (const id of lookGrants(g, viewer)) extra.add(id);
   const objects: Record<ObjectId, CardView> = {};
   for (const id of visibleObjectIds(g, viewer, extra)) {
     const o = s.objects[id];
@@ -239,4 +242,31 @@ function deckListOf(g: G, pid: PlayerId): NonNullable<PlayerView['deckList']> {
     else by.set(f.name, { name: f.name, count: 1, types: f.types.cardTypes.map((t) => t.toLowerCase()), cmc: f.cmc });
   }
   return [...by.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** Cards a static lets `viewer` look at: "You may look at the top card of your library any time" (MayLookAt$ You),
+ *  "Play with the top card of your library revealed" (MayLookAt$ Player), "You may look at cards exiled with ~". */
+export function lookGrants(g: G, viewer: PlayerId): ObjectId[] {
+  const out: ObjectId[] = [];
+  let statics;
+  try { statics = activeStatics(g, 'Continuous'); } catch { return out; }
+  for (const sc of statics) {
+    const p = sc.st.params;
+    if (!p.MayLookAt || !p.Affected) continue;
+    const who = p.MayLookAt;
+    if (!(who === 'Player' || who === 'True' || (who === 'You' && sc.controller === viewer) || (who === 'Opponent' && sc.controller !== viewer))) continue;
+    const fc = withRemembered(filterCtxFor(g, sc.controller, sc.source, sc.svars), sc.remembered);
+    for (const z of (p.AffectedZone ?? 'Battlefield').toLowerCase().split(',').map((x) => x.trim())) {
+      for (const pid of g.s.seatOrder) {
+        const l = g.s.lists[pid];
+        // libraries: only the top card can be affected in practice ("TopLibrary"); don't filter a whole library per view
+        const ids = z === 'library' ? l.library.slice(-1) : z === 'hand' ? l.hand : z === 'exile' ? l.exile : z === 'battlefield' && pid === g.s.seatOrder[0] ? g.s.battlefield : [];
+        for (const id of ids) {
+          const o = g.s.objects[id];
+          try { if (o && matchesFilter(fc, p.Affected, o)) out.push(id); } catch { /* unsupported filter: show nothing */ }
+        }
+      }
+    }
+  }
+  return out;
 }

@@ -24,7 +24,7 @@ registerEffect('Effect', {
     if (p.Abilities) throw new EngineUnsupported('Effect with abilities');
     const dur = durationFromForge(p.Duration);
     if (p.ReplacementEffects) {
-      const rem: string[] = [...ctx.remembered];
+      const rem: string[] = [...ctx.remembered, ...chosenMarks(ctx)];
       for (const n of (p.RememberObjects ?? '').split(',').map((x) => x.trim()).filter(Boolean)) {
         if (n === 'Remembered' || n === 'RememberedCard' || n === 'RememberedLKI' || n === 'DirectRemembered') continue;
         const r = resolveDefined(ctx, n); rem.push(...r.objects.map((o) => o.id), ...r.players.map((x) => 'p:' + x));
@@ -46,7 +46,7 @@ registerEffect('Effect', {
         if (st.api !== 'Continuous') {
           // a rules-modifying static (CantBlockBy, CantAttack, MustAttack, ReduceCost, ...): keep the line itself; statics.ts queries it
           if (!st.api.split(',').every((m) => getStatic(m))) throw new EngineUnsupported(`Effect static mode ${st.api}`);
-          const rem: string[] = [...ctx.remembered];
+          const rem: string[] = [...ctx.remembered, ...chosenMarks(ctx)];
           for (const n of (p.RememberObjects ?? '').split(',').map((x) => x.trim()).filter(Boolean)) {
             if (n === 'Remembered' || n === 'RememberedCard' || n === 'RememberedLKI' || n === 'DirectRemembered') continue;
             const r = resolveDefined(ctx, n); rem.push(...r.objects.map((o) => o.id), ...r.players.map((x) => 'p:' + x));
@@ -188,3 +188,11 @@ registerEffect('DelayedTrigger', {
     g.s.delayed.push(dt);
   },
 });
+
+/** The source's chosen card(s) when the effect is created, kept as 'ch:<id>' marks: a later Cleanup (ClearChosenCard) must not
+ *  change what the effect refers to ("the chosen source" of Circle of Protection). */
+function chosenMarks(ctx: Ctx): string[] {
+  const c = ctx.source?.chosen;
+  if (!c) return [];
+  return [...(c.card ? [c.card] : []), ...(c.cards ?? [])].map((id) => 'ch:' + id);
+}

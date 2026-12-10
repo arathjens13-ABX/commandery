@@ -248,3 +248,27 @@ registerEffect('GenericChoice', {
     }
   },
 });
+
+// "Choose a source" (Circle of Protection, Healing Salve-style prevention, Deflecting Palm): any object that could deal
+// damage — a permanent, a spell on the stack, or a card in a graveyard / exile / command zone (an emblem).
+registerEffect('ChooseSource', {
+  handledParams: ['Choices', 'ChoiceTitle', 'RememberChosen', 'AILogic'],
+  *resolve(ctx, ab) {
+    const g = ctx.g;
+    const p = ab.params;
+    const fc = filterCtxOf(ctx);
+    fc.controller = ctx.controller;
+    const zones: GameObject['zone'][] = ['battlefield', 'stack', 'graveyard', 'exile'];
+    // emblems aren't objects here, so "Emblem" choices have nothing to offer
+    const specs = (p.Choices ?? 'Card').split(',').map((x) => x.trim()).filter((sp) => !/^Emblem/.test(sp));
+    // permanents and spells first: those are the sources that usually matter
+    const pool = zones.flatMap((z) => g.inZone(z)).filter((o) => specs.some((sp) => matchesFilter(fc, sp, o)));
+    if (!pool.length) return;
+    const chosen = pool.length === 1 ? pool : yield* chooseCards(ctx, ctx.controller, pool, 1, 1, p.ChoiceTitle ?? `${ctx.sourceName}: choose a source`);
+    const o = chosen[0];
+    if (!o) return;
+    g.log(`${g.pn(ctx.controller)} chooses ${g.r(o)}.`);
+    if (ctx.source) ctx.source.chosen.card = o.id;
+    if (p.RememberChosen === 'True' && !ctx.remembered.includes(o.id)) ctx.remembered.push(o.id);
+  },
+});
