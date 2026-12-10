@@ -49,6 +49,8 @@ function intOrZero(s: string | undefined): number {
 }
 
 export function baseChars(g: G, o: GameObject): Chars {
+  const room = roomChars(g, o);
+  if (room) return room;
   const face: CardFace = g.face(o);
   if (o.faceDown) {
     return {
@@ -88,7 +90,49 @@ export function baseChars(g: G, o: GameObject): Chars {
     faceDown: false,
   };
   if (proto) { res.power = intOrZero(proto.p); res.toughness = intOrZero(proto.t); }
+  // a prepared creature with a prepare spell: casting a copy of that spell is offered as an action (cast.ts CastPrepared)
+  if (o.special?.prepared && o.zone === 'battlefield') {
+    const d = g.def(o);
+    const spell = d && d.layout === 'prepare' ? d.faces[d.faces.length - 1] : undefined;
+    if (spell) {
+      const sorcery = !spell.types.cardTypes.includes('Instant');
+      const ab = parseInlineScript(`AB$ CastPrepared | Cost$ 0 |${sorcery ? ' SorcerySpeed$ True |' : ''} SpellDescription$ Cast a copy of ${spell.name} (prepared)`, 'AB');
+      if (ab) res.abilities.push(ab);
+    }
+  }
   return res;
+}
+
+/** A Room on the battlefield (709.5): the characteristics of its unlocked doors together, plus "unlock" special actions for the locked
+ *  ones (pay that door's mana cost, as a sorcery). */
+function roomChars(g: G, o: GameObject): Chars | null {
+  if (o.zone !== 'battlefield' || o.faceDown || o.copyFace || o.token) return null;
+  const d = g.def(o);
+  if (!d || d.faces.length !== 2 || !d.faces.every((f) => f.types.subtypes.includes('Room'))) return null;
+  const v = o.special?.doors;
+  const open = typeof v === 'string' && v.length ? v.split(',').map((x) => parseInt(x, 10)) : [o.faceIndex];
+  const faces = open.map((i) => d.faces[i]).filter(Boolean);
+  const base = { ...o, faceIndex: open[0] ?? 0, special: { ...(o.special ?? {}), doors: '' } } as GameObject;
+  const c = baseChars(g, { ...base, zone: 'exile' } as GameObject);
+  c.controller = o.controller;
+  for (const f of faces.slice(1)) {
+    c.name = `${c.name} // ${f.name}`;
+    const pc = parseManaCost(f.manaCost);
+    c.cmc += pc.cmc;
+    for (const col of f.colors) if (!c.colors.includes(col)) c.colors.push(col);
+    c.keywords.push(...f.keywords); c.abilities.push(...f.abilities); c.triggers.push(...f.triggers); c.statics.push(...f.statics); c.replacements.push(...f.replacements);
+    Object.assign(c.svars, f.svars);
+    c.text = `${c.text}\n${f.oracle}`;
+  }
+  // locked doors: their "When you unlock this door" triggers still matter (they trigger as the door unlocks), so keep them
+  d.faces.forEach((f, i) => {
+    if (open.includes(i)) return;
+    const cost = (f.manaCost ?? '').replace(/\{([^}]+)\}/g, ' $1').trim().replace(/\//g, '/') || '0';
+    const ab = parseInlineScript(`AB$ UnlockDoor | Cost$ ${cost} | SorcerySpeed$ True | Door$ ${i} | SpellDescription$ Unlock ${f.name}`, 'AB');
+    if (ab) c.abilities.push(ab);
+    for (const t of f.triggers) if (t.api === 'UnlockDoor') { c.triggers.push(t); Object.assign(c.svars, f.svars); }
+  });
+  return c;
 }
 
 // ---------------------------------------------------------------------------------------------------------------

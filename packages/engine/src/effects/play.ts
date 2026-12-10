@@ -130,7 +130,7 @@ function landDropLeft(g: Ctx['g'], who: PlayerId): boolean {
 }
 
 /** Cast `card` now with an alternative cost (madness) or for free (suspend), ignoring timing (608.2g). Returns true if it was cast. */
-function* castSpecial(g: Ctx['g'], who: PlayerId, card: GameObject, o: { free?: boolean; cost?: string; alt: string }): Gen<boolean> {
+export function* castSpecial(g: Ctx['g'], who: PlayerId, card: GameObject, o: { free?: boolean; cost?: string; alt: string }): Gen<boolean> {
   const set = () => { forcedPlay.objId = card.id; forcedPlay.free = !!o.free; forcedPlay.cost = o.cost; forcedPlay.alt = o.alt; };
   const clear = () => { forcedPlay.objId = null; forcedPlay.cost = undefined; forcedPlay.alt = undefined; };
   set();

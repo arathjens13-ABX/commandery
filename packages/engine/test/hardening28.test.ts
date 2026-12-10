@@ -173,6 +173,37 @@ describe('batch 31', () => {
   });
 });
 
+describe('batch 32 rooms', () => {
+  it('Rooms: cast one door (its unlock trigger fires), then unlock the other as a special action', () => {
+    const { game, me, opp } = setup([], ['Bottomless Pool // Locker Room'], ['Grizzly Bears']);
+    const gb = find(game, 'Grizzly Bears', opp);
+    addMana(game, me, { U: 1 }); game.refreshPending();
+    act(game, (a) => a.type === 'cast' && /Bottomless Pool/.test(a.label), targetIs({ kind: 'object', id: gb }));
+    expect(namesIn(game, 'hand', opp)).toContain('Grizzly Bears');
+    const room = game.g.s.battlefield.find((id) => /Bottomless/.test(nameOf(game, id as ObjectId))) as ObjectId;
+    expect(chars(game.g, game.g.s.objects[room]).triggers.some((t) => t.api === 'DamageDoneOnce')).toBe(false);
+    addMana(game, me, { U: 1, C: 4 }); game.refreshPending();
+    act(game, (a) => a.type === 'activate' && a.card === room);
+    const ch = chars(game.g, game.g.s.objects[room]);
+    expect(ch.name).toBe('Bottomless Pool // Locker Room');
+    expect(ch.triggers.some((t) => t.api === 'DamageDoneOnce')).toBe(true);
+  });
+});
+
+describe('batch 32 prepare', () => {
+  it('Prepared: cast a copy of the prepare spell, which unprepares the creature', () => {
+    const { game, me, opp } = setup(['Bloodline Recollector'], []);
+    const br = find(game, 'Bloodline Recollector', me);
+    (game.g.s.objects[br].special ??= {}).prepared = true; game.g.touch();
+    addMana(game, me, { B: 1 }); game.refreshPending();
+    const hand = game.g.s.lists[opp].hand.length;
+    act(game, (a) => a.type === 'activate' && a.card === br, targetIs({ kind: 'player', id: opp }));
+    expect(game.g.s.lists[opp].hand.length).toBe(hand + 3);
+    expect(game.g.s.objects[br].special?.prepared).toBeFalsy();
+    expect(namesIn(game, 'graveyard', me)).not.toContain('Ancestral Craving');
+  });
+});
+
 describe('batch 28', () => {
   it('DiscardedAll: Marauding Mako gets a counter per card discarded in one batch', () => {
     const { game, me } = setup(['Marauding Mako'], ['Faithless Looting']);

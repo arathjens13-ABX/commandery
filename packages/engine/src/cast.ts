@@ -10,9 +10,10 @@ import { parseManaCost, resolveX, addGeneric, slotsToText, emptyPool, MANA_SYMBO
 import { parseCosts, canPayParts, payParts, isSummoningSick, type ParsedCosts } from './costs.js';
 import { solveCost, type SolverSource } from './manaSolver.js';
 import { getEffect, getKeyword, keywordName, keywordArg } from './registry.js';
+import { castSpecial } from './effects/play.js';
 import { ctxFor, runChain, describe } from './resolve.js';
 import { collectNeeds, chooseTargetsFor, announceTargets } from './targeting.js';
-import { moveObject, tapObject, loseLife, addCounters } from './ops.js';
+import { moveObject, tapObject, loseLife, addCounters, newObject } from './ops.js';
 import { filterCtxFor, matchesFilter } from './filters.js';
 import { emit } from './events.js';
 import { staticAmount, queryStatic } from './statics.js';
@@ -560,7 +561,9 @@ export function castOptionsFor(g: G, player: PlayerId, obj: GameObject): CastOpt
     const d0 = g.def(obj)!;
     const fcount = d0.layout === 'modal_dfc' || d0.layout === 'split' || d0.layout === 'adventure' ? d0.faces.length : 1;
     const forced: CastOption[] = [];
-    for (let fi = 0; fi < fcount; fi++) {
+    // a prepared copy is cast as its prepare spell (the last face)
+    const faceList = forcedPlay.alt === 'prepared' ? [d0.faces.length - 1] : Array.from({ length: fcount }, (_, i) => i);
+    for (const fi of faceList) {
       const f = d0.faces[fi];
       if (!f || f.types.cardTypes.includes('Land')) continue;
       const pc = parseManaCost(f.manaCost);
@@ -1640,6 +1643,27 @@ export function* activateAbility(g: G, player: PlayerId, objId: ObjectId, abIdx:
     const cyc = gy[gy.length - 1];
     emit(g, { type: 'Cycled', card: cyc, player });
   }
+  // Prepared (SOS): "you may cast a copy of its spell. Doing so unprepares it." The copy is made in exile and cast from there.
+  if (ab.api === 'CastPrepared') {
+    const d = g.def(obj);
+    const fi = d ? d.faces.length - 1 : 0;
+    const f = d?.faces[fi];
+    if (!f || !obj.special?.prepared) return fail();
+    const copy = newObject(g, { owner: player, controller: player, zone: 'exile', cardId: obj.cardId, faceIndex: fi });
+    g.s.lists[player].exile.push(copy.id);
+    const before = g.s.stack.length;
+    const cost = (f.manaCost ?? '').replace(/\{([^}]+)\}/g, ' $1').trim() || '0';
+    const ok = yield* castSpecial(g, player, copy, { cost, alt: 'prepared' });
+    const item = g.s.stack.length > before ? g.s.stack[g.s.stack.length - 1] : undefined;
+    if (ok && item) { item.isCopy = true; const so = g.obj(item.id); if (so) so.isToken = true; delete obj.special.prepared; g.log(`${g.r(obj)} is no longer prepared.`); g.touch(); return true; }
+    if (g.s.objects[copy.id]?.zone === 'exile') { g.s.lists[player].exile = g.s.lists[player].exile.filter((x) => x !== copy.id); delete g.s.objects[copy.id]; g.touch(); }
+    return fail();
+  }
+  // Unlocking a Room's door is a special action (709.5g): it doesn't use the stack
+  if (ab.api === 'UnlockDoor') {
+    unlockDoor(g, obj, parseInt(ab.params.Door ?? '1', 10) || 0, player);
+    return true;
+  }
   const loyalty = pc.parts.some((p) => (p.t === 'subCounter' || p.t === 'addCounter') && p.counter === 'LOYALTY');
   if (loyalty) s.abilityUses[`pw:${obj.id}@${s.turn}`] = (s.abilityUses[`pw:${obj.id}@${s.turn}`] ?? 0) + 1;
   s.abilityUses[`act:${obj.id}:${abIdx}@${s.turn}`] = (s.abilityUses[`act:${obj.id}:${abIdx}@${s.turn}`] ?? 0) + 1;
@@ -1657,6 +1681,24 @@ export function* activateAbility(g: G, player: PlayerId, objId: ObjectId, abIdx:
   emit(g, { type: 'AbilityCast', card: obj.id, player, extra: { stackId: item.id, manaSpent: spent?.total ?? 0 } });
   announceTargets(g, item);
   return true;
+}
+
+/** Rooms (709.5): which doors of a Room permanent are unlocked (indices into its faces). */
+export function unlockedDoors(g: G, o: GameObject): number[] {
+  const v = o.special?.doors;
+  if (typeof v === 'string' && v.length) return v.split(',').map((x) => parseInt(x, 10)).filter((n) => !Number.isNaN(n));
+  return [o.faceIndex];
+}
+export function unlockDoor(g: G, o: GameObject, door: number, player: PlayerId): void {
+  const now = unlockedDoors(g, o);
+  if (now.includes(door)) return;
+  const all = [...now, door].sort();
+  (o.special ??= {}).doors = all.join(',');
+  const d = g.def(o);
+  g.log(`${g.pn(player)} unlocks ${d?.faces[door]?.name ?? 'a door'}.`, { kind: 'action', player });
+  g.touch();
+  emit(g, { type: 'UnlockDoor', card: o.id, player, extra: { door } });
+  if (d && all.length >= d.faces.length) emit(g, { type: 'FullyUnlock', card: o.id, player });
 }
 
 void getKeyword; void keywordArgs; void tapObject; void svarAbility; void evalNum;

@@ -1,3 +1,4 @@
+import { unlockDoor, unlockedDoors } from '../cast.js';
 import { setDayNight } from '../daynight.js';
 // Hardening batch 1 (2026-12): small effects that showed up as "not automated" in bot games and the card probe.
 import { venture, takeInitiative } from '../dungeon.js';
@@ -92,6 +93,22 @@ registerEffect('Detain', {
     if (!objs.length) return;
     addEffect(g, { controller: ctx.controller, source: ctx.source?.id, duration: 'yourNextTurn', objs: objs.map((o) => o.id), mods: { addKeywords: ["CARDNAME can't attack or block.", "CARDNAME's activated abilities can't be activated."] }, untilPlayer: ctx.controller });
     g.log(`${g.pn(ctx.controller)} detains ${objs.map((o) => g.r(o)).join(', ')}.`);
+  },
+});
+
+// UnlockDoor: only reached by "unlock a door" effects (the Room's own unlock is a special action in cast.ts)
+registerEffect('UnlockDoor', {
+  handledParams: ['Door', 'Defined', 'ValidTgts', 'Mode'],
+  *resolve(ctx, ab) {
+    const g = ctx.g;
+    for (const o of subjects(ctx, ab, 'Self').objects) {
+      const live = g.obj(o.id);
+      const d = live && g.def(live);
+      if (!live || !d || live.zone !== 'battlefield' || d.faces.length !== 2) continue;
+      const open = unlockedDoors(g, live);
+      const want = ab.params.Door !== undefined ? parseInt(ab.params.Door, 10) : [0, 1].find((i) => !open.includes(i));
+      if (want !== undefined && !open.includes(want)) unlockDoor(g, live, want, ctx.controller);
+    }
   },
 });
 

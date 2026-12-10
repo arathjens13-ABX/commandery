@@ -138,3 +138,23 @@ registerTrigger('BecomesTarget', {
     return true;
   },
 });
+
+// Rooms (709.5): "When you unlock this door" (ThisDoor$: only the door the trigger is printed on) and "whenever you fully unlock a Room"
+registerTrigger('UnlockDoor', {
+  handledParams: ['ValidPlayer', 'ValidCard', 'ThisDoor'],
+  events: ['UnlockDoor'],
+  matches(tc, ev) {
+    if (!validPlayer(tc, ev, 'ValidPlayer', ev.player) || !validCard(tc, ev)) return false;
+    if (tc.trig.params.ThisDoor === 'True') {
+      const d = tc.g.def(tc.source);
+      const door = d?.faces.findIndex((f) => f.triggers.includes(tc.trig));
+      if (door === undefined || door < 0 || door !== ev.extra?.door) return false;
+    }
+    return true;
+  },
+});
+registerTrigger('FullyUnlock', {
+  handledParams: ['ValidPlayer', 'ValidCard'],
+  events: ['FullyUnlock'],
+  matches(tc, ev) { return validPlayer(tc, ev, 'ValidPlayer', ev.player) && validCard(tc, ev); },
+});
