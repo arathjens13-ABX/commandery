@@ -31,6 +31,8 @@ export interface Chars {
   text: string;
   /** which extra scripts came from effects (index start) -- informational */
   abilitiesLost: boolean;
+  /** Changeling / "is every creature type" */
+  allCreatureTypes?: boolean;
   faceDown: boolean;
 }
 
@@ -113,7 +115,20 @@ function gatherEffects(g: G): EffInst[] {
     if (o.phasedOut || o.faceDown) return;
     // statics come from the printed face plus script lines granted by effects (addScripts kind 'S')
     const face = g.face(o);
-    for (const st of face.statics) if (st.api === 'Continuous') list.push(instFromStatic(g, o, st, face.svars));
+    for (const st of face.statics) {
+      if (st.api !== 'Continuous') continue;
+      list.push(instFromStatic(g, o, st, face.svars));
+      // "STATION 6+ ... Artifact creatures you control have flying": a static the permanent grants itself carries its own
+      // continuous effect too, under the same condition (Station$, Condition$, IsPresent$ ...)
+      if (st.params.AddStaticAbility && (st.params.AffectedDefined === 'Self' || st.params.Affected === 'Card.Self')) {
+        const cond: Record<string, string> = {};
+        for (const k of ['Station', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone', 'PresentPlayer']) if (st.params[k] !== undefined) cond[k] = st.params[k];
+        for (const nm of st.params.AddStaticAbility.split(/\s*&\s*/)) {
+          const sub = face.svars[nm] ? parseInlineScript(face.svars[nm], 'S') : null;
+          if (sub && sub.api === 'Continuous' && !Object.keys(cond).some((k) => sub.params[k] !== undefined)) list.push(instFromStatic(g, o, { ...sub, params: { ...sub.params, ...cond } }, face.svars));
+        }
+      }
+    }
     // continuous statics a printed keyword stands for (living metal); granted keywords can't add layer effects here
     for (const k of face.keywords) {
       const impl = getKeyword(keywordName(k));
@@ -169,6 +184,10 @@ function instFromStatic(g: G, o: GameObject, st: ScriptAbility, svars: Record<st
     mods.removeSubtypes = items.filter((t) => !CARD_TYPES.has(t.toLowerCase()));
   }
   if (p.RemoveCreatureTypes === 'True') mods.removeCreatureTypes = true;
+  if (p.AddAllCreatureTypes === 'True') mods.allCreatureTypes = true;
+  // "it loses all other card types" (Darksteel Mutation, Kenrith's Transformation)
+  if (p.RemoveCardTypes === 'True') mods.removeTypes = [...(mods.removeTypes ?? []), ...[...CARD_TYPES].filter((t) => !(mods.addTypes ?? []).includes(t))];
+  if (p.RemoveLandTypes === 'True') mods.removeSubtypes = [...(mods.removeSubtypes ?? []), 'Plains', 'Island', 'Swamp', 'Mountain', 'Forest', 'Desert', 'Gate', 'Lair', 'Locus', 'Mine', 'Power-Plant', 'Tower', 'Urza\'s', 'Cave', 'Sphere', 'Town'];
   if (p.SetColor) mods.setColors = parseColors(p.SetColor, o);
   if (p.AddColor) mods.addColors = parseColors(p.AddColor, o);
   if (p.CantAttack) mods.cantAttack = true;
@@ -260,7 +279,8 @@ function applyInstLayerPart(g: G, e: EffInst, o: GameObject, c: Chars, layer: st
       }
       break;
     case 'type':
-      if (m.removeCreatureTypes) c.subtypes = c.subtypes.filter((t) => !isCreatureSubtype(t, c));
+      if (m.removeCreatureTypes) { c.subtypes = c.subtypes.filter((t) => !isCreatureSubtype(t, c)); c.allCreatureTypes = false; }
+      if (m.allCreatureTypes) c.allCreatureTypes = true;
       if (m.removeTypes) c.types = c.types.filter((t) => !m.removeTypes!.includes(t));
       if (m.removeSubtypes) c.subtypes = c.subtypes.filter((t) => !m.removeSubtypes!.includes(t));
       if (m.addTypes) for (const t of m.addTypes) if (!c.types.includes(t)) c.types.push(t);
@@ -391,6 +411,8 @@ export function chars(g: G, o: GameObject): Chars {
     }
     effs.sort((a, b) => a.ts - b.ts);
     // Which effects apply: determined per layer against partially computed characteristics (rule 613.6-ish)
+    // Changeling is a characteristic-defining ability (604.3): it holds before other effects look at the object's types
+    if (c.keywords.includes('Changeling')) c.allCreatureTypes = true;
     for (const layer of LAYERS) {
       for (const e of effs) {
         if (!layerRelevant(e, layer)) continue;
@@ -402,6 +424,11 @@ export function chars(g: G, o: GameObject): Chars {
         if (pl?.ringBearer === o.id && (pl.ringTempted ?? 0) > 0 && c.types.includes('creature')) {
           if (!c.supertypes.includes('Legendary')) c.supertypes.push('Legendary');
           c.keywords.push(`Ring-bearer:${Math.min(4, pl.ringTempted ?? 1)}`);
+        }
+        // suspected (701.60): menace and "this creature can't block"
+        if (o.special?.suspected && o.zone === 'battlefield' && c.types.includes('creature')) {
+          if (!c.keywords.includes('Menace')) c.keywords.push('Menace');
+          c.keywords.push("CARDNAME can't block.");
         }
         // keyword counters (122.1b): a flying / deathtouch / hexproof … counter gives the permanent that keyword
         for (const [k, n] of Object.entries(o.counters)) {
@@ -440,7 +467,7 @@ function layerRelevant(e: EffInst, layer: string): boolean {
   const m = e.mods as Mods & { setPowerExpr?: string; setToughnessExpr?: string };
   switch (layer) {
     case 'copy': return !!m.copyFace;
-    case 'type': return !!(m.addTypes || m.removeTypes || m.addSubtypes || m.removeSubtypes || m.removeCreatureTypes);
+    case 'type': return !!(m.allCreatureTypes || m.addTypes || m.removeTypes || m.addSubtypes || m.removeSubtypes || m.removeCreatureTypes);
     case 'color': return !!(m.setColors || m.addColors);
     case 'ability': return !!(m.addKeywords || m.removeKeywords || m.removeAllAbilities || m.addScripts || e.st?.params.AddTrigger || e.st?.params.AddAbility || e.st?.params.AddStaticAbility || e.st?.params.AddReplacementEffects || e.st?.params.AddHiddenKeyword || e.st?.params.AddSVar);
     case 'cda': return !!e.cda && (m.setPowerExpr !== undefined || m.setToughnessExpr !== undefined);

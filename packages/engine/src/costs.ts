@@ -310,7 +310,7 @@ export function* payParts(g: G, ctrl: PlayerId, source: GameObject | undefined, 
           chosen = resp.kind === 'cards' ? resp.cards.map((id) => g.mustObj(id)) : cands.slice(0, n);
         }
         for (const o of chosen) taken.add(o.id);
-        const list = (scratch[p.t === 'sac' ? 'sacrificed' : p.t === 'discard' ? 'discarded' : 'exiled'] ??= []) as GameObject[];
+        const list = (scratch[p.t === 'sac' ? 'sacrificed' : p.t === 'discard' ? 'discarded' : p.t === 'tapXType' ? 'tapped' : 'exiled'] ??= []) as GameObject[];
         for (const o of chosen) {
           list.push(structuredClone(o));
           if (p.t === 'tapXType') tapObject(g, o, true);

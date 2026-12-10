@@ -1,5 +1,6 @@
 // Forge "valid card" filter grammar:  `Type.Prop+Prop,Type2.Prop`   (comma = OR of alternatives, '.'/'+' = AND of props)
 // Props live in a table (registerFilterProp / registerFilterPropPrefix, see registry.ts). Unknown props make a card `partial`.
+import { isCreatureType } from './creatureTypes.js';
 import type { PlayerId, TargetRef, Color } from '@commandery/shared';
 import type { G } from './core.js';
 import type { GameObject, LKI, GameEvent } from './state.js';
@@ -192,6 +193,7 @@ function wordMatch(c: Chars, w: string, cand: GameObject): boolean {
   if (l === 'token') return cand.isToken;
   if (c.supertypes.some((s) => s.toLowerCase() === l)) return true;
   if (c.subtypes.some((s) => s.toLowerCase() === l)) return true;
+  if (c.allCreatureTypes && isCreatureType(l)) return true;
   if (COLOR_NAME[l]) return c.colors.includes(COLOR_NAME[l]);
   // "RedSource" (Torbran, Fire Servant): a source of that color
   if (l.endsWith('source') && COLOR_NAME[l.slice(0, -6)]) return c.colors.includes(COLOR_NAME[l.slice(0, -6)]);

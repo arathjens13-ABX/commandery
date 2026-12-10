@@ -25,7 +25,7 @@ export function effectiveMaxHandSize(g: G, pid: PlayerId, base: number): number 
 registerStatic('Continuous', {
   handledParams: [
     'Affected', 'AffectedDefined', 'AddPower', 'AddToughness', 'SetPower', 'SetToughness', 'AddKeyword', 'RemoveKeyword', 'RemoveAllAbilities', 'AddType', 'RemoveType',
-    'RemoveCreatureTypes', 'SetColor', 'AddColor', 'CharacteristicDefining', 'AddTrigger', 'AddAbility', 'AddStaticAbility', 'AddReplacementEffects', 'AddHiddenKeyword',
+    'RemoveCreatureTypes', 'RemoveCardTypes', 'RemoveLandTypes', 'AddAllCreatureTypes', 'Station', 'SetColor', 'AddColor', 'CharacteristicDefining', 'AddTrigger', 'AddAbility', 'AddStaticAbility', 'AddReplacementEffects', 'AddHiddenKeyword',
     'AddSVar', 'MayPlay', 'MayPlayWithoutManaCost', 'MayPlayLimit', 'EffectZone', 'AffectedZone', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone', 'PresentPlayer', 'Description', 'CantAttack', 'SetMaxHandSize', 'RaiseMaxHandSize', 'Goad',
   ],
 });

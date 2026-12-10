@@ -161,6 +161,8 @@ export interface Mods {
   addSubtypes?: string[];
   removeSubtypes?: string[];
   removeCreatureTypes?: boolean;
+  /** "is every creature type" (Amoeboid Changeling, Mirror Entity) */
+  allCreatureTypes?: boolean;
   setColors?: Color[];
   addColors?: Color[];
   switchPT?: boolean;

@@ -237,6 +237,11 @@ export function conditionOk(ctx: Ctx, p: Record<string, string>, prefix = ''): b
   const you = ctx.controller;
   const named = p[prefix ? 'ConditionDefined' : 'Condition'];
   void named;
+  // "STATION 6+": the Spacecraft has at least that many charge counters (702.184)
+  if (prefix === '' && p.Station !== undefined) {
+    const src = ctx.source && g.obj(ctx.source.id);
+    if (!src || (src.counters.CHARGE ?? 0) < (parseInt(p.Station, 10) || 0)) return false;
+  }
   const cond = p[prefix === '' ? 'Condition' : ''];
   if (cond) {
     switch (cond) {
@@ -494,6 +499,8 @@ export function registerCoreValues(): void {
   rv('Sacrificed$CardManaCost', sacrificed('ManaCost'));
   const discarded = cardInfo((ctx) => (ctx.scratch.discarded as GameObject[] | undefined) ?? []);
   rv('Discarded$CardManaCost', discarded('ManaCost'));
+  const tappedCost = cardInfo((ctx) => (ctx.scratch.tapped as GameObject[] | undefined) ?? []);
+  rv('Tapped$CardPower', tappedCost('Power'));
   rv('Self$CardPower', (ctx) => chInfo(ctx, ctx.source ?? ctx.sourceLki?.obj, 'Power'));
   rv('Self$CardToughness', (ctx) => chInfo(ctx, ctx.source ?? ctx.sourceLki?.obj, 'Toughness'));
   rv('Self$CardManaCost', (ctx) => chInfo(ctx, ctx.source ?? ctx.sourceLki?.obj, 'ManaCost'));
