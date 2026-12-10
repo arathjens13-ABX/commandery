@@ -49,6 +49,7 @@ registerReplacement('DamageDone', {
     if ((ev.amount ?? 0) <= 0) return false;
     // "the damage can't be prevented" (Banefire with X >= 5, Skullcrack)
     if (p.Prevent === 'True' || p.PreventionEffect === 'True') {
+      if (ev.extra?.noPrevention) return false;
       const s = ev.source ? rc.g.obj(ev.source) ?? rc.g.s.lki[ev.source]?.obj : undefined;
       if (s && queryStatic(rc.g, 'CantPreventDamage', s)) return false;
     }

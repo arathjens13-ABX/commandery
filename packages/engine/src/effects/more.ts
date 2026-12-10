@@ -8,10 +8,10 @@ import { filterCtxOf, matchesFilter } from '../filters.js';
 import { subjects, playersOf, num } from './util.js';
 import { parseInlineScript } from '../characteristics.js';
 import { EngineUnsupported, offerUnlessCost } from '../resolve.js';
-import { moveObject, createToken } from '../ops.js';
+import { moveObject, createToken, drawCards } from '../ops.js';
 import { evalNum } from '../values.js';
 import { eliminate } from '../sba.js';
-import { emit } from '../events.js';
+import { emit, emitDiscardedAll } from '../events.js';
 import { resolveDefined } from '../defined.js';
 import { becomeMonarch } from '../ops.js';
 import { addEffect } from '../effectsUtil.js';
@@ -63,6 +63,44 @@ registerEffect('Goad', {
     if (!objs.length) return;
     addEffect(g, { controller: ctx.controller, source: ctx.source?.id, duration: ab.params.Duration === 'Permanent' ? 'forever' : 'yourNextTurn', objs: objs.map((o) => o.id), mods: { goadedBy: ctx.controller }, untilPlayer: ctx.controller });
     g.log(`${g.pn(ctx.controller)} goads ${objs.map((o) => g.r(o)).join(', ')}.`);
+  },
+});
+
+// MustBlock: "target creature blocks CARDNAME this turn if able" (Lure-likes on one creature; combat.ts applyBlockRequirements)
+registerEffect('MustBlock', {
+  handledParams: ['Defined', 'ValidTgts', 'TgtPrompt', 'DefinedAttacker', 'BlockAllDefined', 'Duration'],
+  *resolve(ctx, ab) {
+    const g = ctx.g;
+    const blockers = subjects(ctx, ab, 'Self').objects.filter((o) => g.obj(o.id)?.zone === 'battlefield');
+    let attacker = ctx.source && g.obj(ctx.source.id)?.zone === 'battlefield' ? ctx.source.id : '';
+    if (ab.params.DefinedAttacker) {
+      const d = ab.params.DefinedAttacker.startsWith('Valid ') ? undefined : resolveDefined(ctx, ab.params.DefinedAttacker).objects[0];
+      attacker = d?.id ?? '';
+    }
+    const req = (g.s.turnInfo.mustBlock ??= {});
+    for (const b of blockers) { req[b.id] = attacker as string; g.log(`${g.r(b)} must block${attacker ? ' ' + g.r(attacker) : ''} this turn if able.`); }
+    g.touch();
+  },
+});
+
+// Learn (701.48): with no sideboard in Commander, learning means "you may discard a card. If you do, draw a card" (701.48a)
+registerEffect('Learn', {
+  handledParams: ['Defined'],
+  aiKind: 'draw',
+  *resolve(ctx, ab) {
+    const g = ctx.g;
+    for (const who of playersOf(ctx, ab, 'You')) {
+      const hand = g.inZone('hand', who);
+      if (!hand.length) continue;
+      const pick = yield* chooseCards(ctx, who, hand, 0, 1, `${ctx.sourceName}: learn — you may discard a card to draw a card`);
+      if (!pick[0]) continue;
+      const moved = yield* moveObject(g, pick[0].id, 'graveyard', { cause: 'discard' });
+      if (!moved) continue;
+      emit(g, { type: 'Discarded', card: moved.id, oldId: pick[0].id, player: who, cardLki: g.s.lki[pick[0].id] });
+      emitDiscardedAll(g, who, [moved.id]);
+      yield* drawCards(g, who, 1);
+      g.log(`${g.pn(who)} learns: discards ${g.r(moved)} and draws a card.`);
+    }
   },
 });
 

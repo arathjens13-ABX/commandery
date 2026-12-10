@@ -39,7 +39,7 @@ registerEffect('DealDamage', {
         const t = g.obj(ref.id);
         if (t) { const c = chars(g, t); lethal = c.types.includes('creature') ? Math.max(0, (c.toughness ?? 0) - t.damage) : c.types.includes('planeswalker') ? t.counters.LOYALTY ?? 0 : undefined; }
       }
-      const dealt = yield* dealDamage(g, src && g.obj(src.id) ? g.obj(src.id)! : null, ref, amt, { sourceLki: ctx.sourceLki });
+      const dealt = yield* dealDamage(g, src && g.obj(src.id) ? g.obj(src.id)! : null, ref, amt, { sourceLki: ctx.sourceLki, noPrevention: ab.params.NoPrevention === 'True' });
       if (ab.params.ExcessSVar && lethal !== undefined) ctx.svars[ab.params.ExcessSVar] = String(Math.max(0, dealt - lethal));
       if (dealt > 0 && ref.kind === 'object' && ab.params.RememberDamaged === 'True' && !ctx.remembered.includes(ref.id)) ctx.remembered.push(ref.id);
       if (dealt > 0) g.log(`${src && src !== ctx.source ? g.r(src.id) : ctx.sourceName} deals ${dealt} damage to ${ref.kind === 'player' ? g.pn(ref.id) : g.r(ref.id)}.`);

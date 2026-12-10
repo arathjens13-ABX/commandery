@@ -59,6 +59,36 @@ const life = (game: GameImpl, pid: PlayerId) => game.g.player(pid).life;
 const named = (game: GameImpl, pid: PlayerId, name: string) => game.g.s.battlefield.filter((id) => game.g.s.objects[id].controller === pid && nameOf(game, id as ObjectId) === name);
 const actions = (game: GameImpl) => { const d = pend(game).decision; return d.kind === 'priority' ? d.actions : []; };
 
+describe('batch 29', () => {
+  it('Duress: the caster chooses the discarded card from the revealed hand', () => {
+    const { game, me, opp } = setup([], ['Duress']);
+    for (const n of ['Lightning Bolt', 'Giant Growth']) createCardObject(game.g, c(n).id, opp, 'hand');
+    game.g.touch();
+    addMana(game, me, { B: 1 }); game.refreshPending();
+    let asked: string | undefined;
+    castName(game, 'Duress', both(targetIs({ kind: 'player', id: opp }), (d) => { if (d.kind !== 'chooseCards') return undefined; asked = pend(game).player as string; const gg = d.from.find((id) => nameOf(game, id as ObjectId) === 'Giant Growth'); return { kind: 'cards', cards: [gg!] }; }));
+    expect(asked).toBe(me);
+    expect(namesIn(game, 'graveyard', opp)).toContain('Giant Growth');
+  });
+  it('NoPrevention: damage that can\'t be prevented gets through protection', () => {
+    const { game, me, opp } = setup([], ['Skullcrack'], ['Grizzly Bears']);
+    addMana(game, me, { R: 2, C: 1 }); game.refreshPending();
+    castName(game, 'Skullcrack', targetIs({ kind: 'player', id: opp }));
+    expect(life(game, opp)).toBe(37);
+  });
+});
+
+describe('batch 29 blocks', () => {
+  it('"must be blocked if able": an unblocked Inescapable Brute gets a required blocker', () => {
+    const { game, me, opp } = setup(['Inescapable Brute'], [], ['Grizzly Bears']);
+    const br = find(game, 'Inescapable Brute', me);
+    game.g.s.objects[br].sick = false; game.g.touch();
+    playUntil(game, (gm) => gm.g.s.activePlayer !== me, (gm, pid) => (pid === me ? [{ attacker: br, target: { kind: 'player', id: opp } }] : []));
+    expect(game.g.s.log.some((l) => /\(required\)/.test(l.text))).toBe(true);
+    expect(life(game, opp)).toBe(40);
+  });
+});
+
 describe('batch 28', () => {
   it('DiscardedAll: Marauding Mako gets a counter per card discarded in one batch', () => {
     const { game, me } = setup(['Marauding Mako'], ['Faithless Looting']);

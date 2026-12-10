@@ -60,3 +60,9 @@ for (const mode of ['AssignNoCombatDamage', 'CombatDamageToughness']) {
     applies(sc, subject) { return !!subject && typeof subject !== 'string' && matchSubject(sc, 'ValidCard', subject); },
   });
 }
+
+// "<creatures> block this turn if able" (Effect statics; combat.ts applyBlockRequirements)
+registerStatic('MustBlock', {
+  handledParams: ['ValidCreature', 'EffectZone', 'Description', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone'],
+  applies(sc, subject) { return !!subject && typeof subject !== 'string' && matchSubject(sc, 'ValidCreature', subject); },
+});

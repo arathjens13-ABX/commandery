@@ -7,7 +7,7 @@ import { placeOnLibrary } from './scry.js';
 import type { GameObject } from '../state.js';
 
 registerEffect('Dig', {
-  handledParams: ['DigNum', 'ChangeNum', 'ChangeValid', 'DestinationZone', 'DestinationZone2', 'LibraryPosition', 'LibraryPosition2', 'Reveal', 'RestRandomOrder', 'Optional', 'Defined', 'ValidTgts', 'Mandatory', 'NoReveal', 'SelectPrompt', 'AnyNumber', 'ForceRevealToController', 'RememberRevealed', 'RememberChanged', 'Tapped', 'Imprint', 'ExileFaceDown', 'LinkToSource'],
+  handledParams: ['DigNum', 'ChangeNum', 'ChangeValid', 'DestinationZone', 'DestinationZone2', 'LibraryPosition', 'LibraryPosition2', 'Reveal', 'RestRandomOrder', 'Optional', 'Defined', 'ValidTgts', 'Mandatory', 'NoReveal', 'SelectPrompt', 'AnyNumber', 'ForceRevealToController', 'RememberRevealed', 'RememberChanged', 'Tapped', 'Imprint', 'ExileFaceDown', 'LinkToSource', 'WithMayLook'],
   aiKind: 'draw',
   *resolve(ctx, ab) {
     const g = ctx.g;
@@ -51,6 +51,7 @@ registerEffect('Dig', {
       }
       for (const o of picked) {
         const m = yield* moveObject(g, o.id, dest, { tapped: p.Tapped === 'True', controller: dest === 'battlefield' ? pl : undefined, faceDown: dest === 'exile' && p.ExileFaceDown === 'True' });
+        if (m && p.WithMayLook === 'True' && m.faceDown) (m.special ??= {}).lookBy = ctx.controller;
         if (m && p.RememberChanged === 'True') ctx.remembered.push(m.id);
         if (m && p.LinkToSource === 'True' && ctx.source) (ctx.source.linked ??= []).push(m.id);
       }

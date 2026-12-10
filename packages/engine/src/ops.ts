@@ -377,13 +377,13 @@ export interface DamageResult {
  * Deal damage from `source` to a target. Handles protection (702.16e), indestructible-irrelevant marking, infect/wither,
  * lifelink, deathtouch flag, commander damage (903.10a), and fires DamageDone.
  */
-export function* dealDamage(g: G, source: GameObject | null, target: TargetRef, amount: number, opts: { combat?: boolean; sourceLki?: LKI } = {}): Gen<number> {
+export function* dealDamage(g: G, source: GameObject | null, target: TargetRef, amount: number, opts: { combat?: boolean; sourceLki?: LKI; noPrevention?: boolean } = {}): Gen<number> {
   if (amount <= 0) return 0;
   const srcChars: Chars | undefined = source ? chars(g, source) : opts.sourceLki?.chars;
   const srcObj = source ?? opts.sourceLki?.obj ?? null;
   let amt = amount;
   // Prevention / replacement of damage
-  const ev: GameEvent = { type: 'DamageDone', source: srcObj?.id, target, amount: amt, isCombat: !!opts.combat, extra: {} };
+  const ev: GameEvent = { type: 'DamageDone', source: srcObj?.id, target, amount: amt, isCombat: !!opts.combat, extra: opts.noPrevention ? { noPrevention: true } : {} };
   const r = yield* applyReplacements(g, ev);
   if (r.prevented) return 0;
   amt = r.ev.amount ?? amt;
@@ -394,7 +394,7 @@ export function* dealDamage(g: G, source: GameObject | null, target: TargetRef, 
     const t = g.obj(target.id);
     if (!t) return 0;
     const tc = chars(g, t);
-    if (srcObj && hasProtectionFrom(g, t, srcObj)) return 0;
+    if (srcObj && !opts.noPrevention && hasProtectionFrom(g, t, srcObj)) return 0;
     if (srcObj) { const dt = (g.s.turnInfo.damageTo ??= {}); (dt[t.id] ??= []).push(srcObj.id); }
     if (tc.types.includes('planeswalker')) {
       t.counters['LOYALTY'] = Math.max(0, (t.counters['LOYALTY'] ?? 0) - amt);

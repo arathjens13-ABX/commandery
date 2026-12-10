@@ -6,7 +6,7 @@ import { filterCtxFor, matchesFilter } from '../filters.js';
 registerEffect('Tap', {
   handledParams: ['Defined', 'ValidTgts', 'RememberTapped', 'ETB'],
   *resolve(ctx, ab) {
-    for (const o of subjects(ctx, ab, 'Self').objects) { const c = ctx.g.obj(o.id); if (c && c.zone === 'battlefield') tapObject(ctx.g, c, true); }
+    for (const o of subjects(ctx, ab, 'Self').objects) { const c = ctx.g.obj(o.id); if (c && c.zone === 'battlefield') { const was = c.tapped; tapObject(ctx.g, c, true); if (!was && ab.params.RememberTapped === 'True' && !ctx.remembered.includes(c.id)) ctx.remembered.push(c.id); } }
   },
 });
 registerEffect('Untap', {

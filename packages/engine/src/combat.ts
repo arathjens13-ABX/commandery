@@ -192,6 +192,34 @@ export function canBlock(g: G, blocker: GameObject, attacker: GameObject): boole
   return true;
 }
 
+const MUST_BE_BLOCKED = /^(HIDDEN )?CARDNAME must be blocked if able\.?$/;
+
+/**
+ * Block requirements (509.1c) the declaration left unmet are filled in: an attacker that "must be blocked if able" gets the first
+ * free creature that can block it, and a creature that "blocks this turn if able" (MustBlock effects and statics) blocks the attacker
+ * it must block, or the first one it can. Attackers needing two or more blockers (menace) are left alone.
+ */
+function applyBlockRequirements(g: G, attackers: ObjectId[], entries: { id: ObjectId; canBlock: ObjectId[] }[], minBlockers: Record<ObjectId, number>, blocks: { blocker: ObjectId; attacker: ObjectId }[]): void {
+  const busy = new Set(blocks.map((b) => b.blocker));
+  const add = (blocker: ObjectId, attacker: ObjectId) => { blocks.push({ blocker, attacker }); busy.add(blocker); g.log(`${g.r(blocker)} blocks ${g.r(attacker)} (required).`, { kind: 'game' }); };
+  for (const a of attackers) {
+    if (minBlockers[a] || blocks.some((b) => b.attacker === a)) continue;
+    if (!chars(g, g.mustObj(a)).keywords.some((k) => MUST_BE_BLOCKED.test(k))) continue;
+    const e = entries.find((x) => !busy.has(x.id) && x.canBlock.includes(a));
+    if (e) add(e.id, a);
+  }
+  const req = g.s.turnInfo.mustBlock ?? {};
+  for (const e of entries) {
+    if (busy.has(e.id)) continue;
+    const o = g.obj(e.id);
+    if (!o) continue;
+    const want = req[e.id];
+    if (want === undefined && !queryStatic(g, 'MustBlock', o)) continue;
+    const opts = e.canBlock.filter((a) => !minBlockers[a] && (!want || a === want));
+    if (opts.length) add(e.id, opts[0]);
+  }
+}
+
 export function* declareBlockers(g: G): Gen<void> {
   const s = g.s;
   const combat = s.combat;
@@ -218,7 +246,8 @@ export function* declareBlockers(g: G): Gen<void> {
     const resp = yield {
       kind: 'declareBlockers', player: defender, prompt: 'Declare blockers', attackers: attacking.map((a) => a.id), blockers: entries, minBlockers,
     };
-    const blocks = resp.kind === 'blockers' ? resp.blocks : [];
+    const blocks = resp.kind === 'blockers' ? [...resp.blocks] : [];
+    applyBlockRequirements(g, attacking.map((a) => a.id), entries, minBlockers, blocks);
     for (const b of blocks) {
       const att = combat.attackers.find((a) => a.id === b.attacker);
       if (!att) continue;
