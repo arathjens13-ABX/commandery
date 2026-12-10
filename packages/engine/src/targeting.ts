@@ -189,9 +189,20 @@ export function recheckTargets(ctx: Ctx, abs: { key: string; ab: ScriptAbility }
 }
 
 /** Fire BecomesTarget for every object targeted by a new stack item (Ward etc., CR 603.2). */
-export function announceTargets(g: G, item: import('./state.js').StackItem): void {
+export function announceTargets(g: G, item: import('./state.js').StackItem, crime = true): void {
   for (const ts of Object.values(item.targets)) {
     for (const t of ts) if (t.kind === 'object') emit(g, { type: 'BecomesTarget', card: t.id, player: item.controller, source: item.sourceId, extra: { itemId: item.id } });
+  }
+  // 700.13: casting a spell, activating an ability or putting a trigger on the stack that targets an opponent, something an
+  // opponent controls or a card in an opponent's graveyard is committing a crime (once per spell / ability)
+  if (crime && !item.isCopy) {
+    const opps = g.opponents(item.controller);
+    const isCrime = Object.values(item.targets).flat().some((t) => {
+      if (t.kind === 'player') return opps.includes(t.id);
+      const o = g.obj(t.id);
+      return !!o && (o.zone === 'battlefield' || o.zone === 'stack' ? opps.includes(o.controller) : o.zone === 'graveyard' && opps.includes(o.owner));
+    });
+    if (isCrime) emit(g, { type: 'CommitCrime', player: item.controller, source: item.sourceId });
   }
 }
 import { emit } from './events.js';

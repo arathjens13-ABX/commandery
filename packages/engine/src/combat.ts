@@ -1,5 +1,6 @@
 // Combat (CR 506-511). No damage assignment order (Foundations rules): attackers with several blockers use a
 // `distribute` decision. Commander damage is tracked in ops.dealDamage.
+import { extraBlocks } from './statics/continuous.js';
 import type { PlayerId, ObjectId, TargetRef } from '@commandery/shared';
 import { FORMATS } from '@commandery/shared';
 import type { G } from './core.js';
@@ -202,7 +203,7 @@ export function* declareBlockers(g: G): Gen<void> {
     if (attacking.length === 0) continue;
     const blockers = g.battlefieldOf(defender).filter((o) => !o.tapped && chars(g, o).types.includes('creature'));
     const entries = blockers
-      .map((b) => ({ id: b.id, canBlock: attacking.filter((a) => canBlock(g, b, g.mustObj(a.id))).map((a) => a.id), maxBlocks: 1 + staticAmount(g, 'CanBlockAdditional', b) }))
+      .map((b) => ({ id: b.id, canBlock: attacking.filter((a) => canBlock(g, b, g.mustObj(a.id))).map((a) => a.id), maxBlocks: 1 + staticAmount(g, 'CanBlockAdditional', b) + extraBlocks(g, b) }))
       .filter((e) => e.canBlock.length > 0);
     if (entries.length === 0) continue;
     const minBlockers: Record<ObjectId, number> = {};
@@ -273,6 +274,13 @@ interface Assignment {
   amount: number;
 }
 
+/** The combat damage a creature assigns: none (AssignNoCombatDamage), its toughness (Doran: CombatDamageToughness) or its power. */
+function combatPower(g: G, o: GameObject, c: ReturnType<typeof chars>): number {
+  if (queryStatic(g, 'AssignNoCombatDamage', o)) return 0;
+  if (queryStatic(g, 'CombatDamageToughness', o)) return c.toughness ?? 0;
+  return c.power ?? 0;
+}
+
 export function* combatDamage(g: G, step: 'first' | 'regular'): Gen<void> {
   const s = g.s;
   const combat = s.combat;
@@ -284,7 +292,7 @@ export function* combatDamage(g: G, step: 'first' | 'regular'): Gen<void> {
     if (!o) continue;
     const c = chars(g, o);
     if (!dealsThisStep(c, a.id, step, combat.dealtFirstStrike)) continue;
-    const power = c.power ?? 0;
+    const power = combatPower(g, o, c);
     if (power <= 0) continue;
     const trample = hasKeyword(c, 'Trample');
     const dt = hasKeyword(c, 'Deathtouch');
@@ -329,7 +337,7 @@ export function* combatDamage(g: G, step: 'first' | 'regular'): Gen<void> {
     if (!b) continue;
     const c = chars(g, b);
     if (!dealsThisStep(c, bid, step, combat.dealtFirstStrike)) continue;
-    const power = c.power ?? 0;
+    const power = combatPower(g, b, c);
     if (power <= 0) continue;
     const atts = (combat.blocks[bid] ?? []).map((id) => g.obj(id)).filter((x): x is GameObject => !!x && combat.attackers.some((a) => a.id === x.id));
     if (atts.length === 0) continue;

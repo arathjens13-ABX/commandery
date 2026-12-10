@@ -32,6 +32,12 @@ registerTrigger('Surveil', {
   events: ['Surveil'],
   matches(tc, ev) { return validPlayer(tc, ev, 'ValidPlayer', ev.player); },
 });
+// "Whenever you commit a crime" (700.13): emitted by announceTargets
+registerTrigger('CommitCrime', {
+  handledParams: ['ValidPlayer'],
+  events: ['CommitCrime'],
+  matches(tc, ev) { return validPlayer(tc, ev, 'ValidPlayer', ev.player); },
+});
 registerTrigger('LifeGained', {
   handledParams: ['ValidPlayer', 'Spell', 'FirstTime', 'ValidSource'],
   events: ['LifeGained'],

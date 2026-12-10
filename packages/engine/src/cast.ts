@@ -1,4 +1,5 @@
 // Legal action generation, mana sources/payment, casting (601.2), activation (602.2), land plays (305).
+import { extraLandPlays } from './statics/continuous.js';
 import type { PlayerId, ObjectId, ScriptAbility, LegalAction, ManaSymbol, ManaPool, TargetRef, Color, CardFace, DecisionResponse } from '@commandery/shared';
 import { restoreSnapshot, type G } from './core.js';
 import type { GameObject, StackItem } from './state.js';
@@ -410,7 +411,7 @@ export function sorceryTiming(g: G, player: PlayerId): boolean {
 
 export function canPlayLandNow(g: G, player: PlayerId): boolean {
   const p = g.player(player);
-  return sorceryTiming(g, player) && p.landsPlayed < 1 + p.landsPlayableExtra + staticAmount(g, 'AdditionalLandDrop', player);
+  return sorceryTiming(g, player) && p.landsPlayed < 1 + p.landsPlayableExtra + staticAmount(g, 'AdditionalLandDrop', player) + extraLandPlays(g, player);
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -1352,6 +1353,14 @@ export function* castSpell(g: G, player: PlayerId, objId: ObjectId, optionKey: n
         optParts.push(parseCosts(`Sac<1/Creature.powerGE${n === 'X' ? x : n}/creature with power ${n === 'X' ? x : n} or greater>`));
         paid.casualty = true;
       }
+    } else if (kn === 'Bargain') {
+      // Bargain (702.166): you may sacrifice an artifact, enchantment or token as you cast this spell
+      const fc = filterCtxFor(g, player, moved);
+      const spec = 'Artifact,Enchantment,Card.token';
+      if (!g.battlefieldOf(player).some((o) => matchesFilter(fc, spec, o))) continue;
+      const resp = yield { kind: 'chooseOption', purpose: 'kicker', player, prompt: `Bargain ${face.name}? (sacrifice an artifact, enchantment or token)`, sourceId: moved.id, options: [{ id: 'yes', label: 'Bargain' }, { id: 'no', label: 'No' }], min: 1, max: 1, cancellable: true };
+      if (resp.kind === 'cancel') return fail();
+      if (resp.kind === 'options' && resp.ids[0] === 'yes') { optParts.push(parseCosts(`Sac<1/${spec}/artifact, enchantment or token>`)); paid.bargain = true; }
     } else if (kn === 'Gift') {
       // Gift (702.174): you may promise an opponent a gift as you cast it
       const opps = g.opponents(player).filter((p) => g.player(p).status === 'playing');
@@ -1407,6 +1416,11 @@ export function* castSpell(g: G, player: PlayerId, objId: ObjectId, optionKey: n
   // Strive (702.108): costs more for each target beyond the first; Escalate (702.120): more for each mode beyond the first
   for (const k of faceDownCast ? [] : mc.keywords) {
     const kn = keywordName(k);
+    // Spree (702.172): each chosen mode adds its ModeCost$
+    if (kn === 'Spree') {
+      for (const m of item.modes) { const mc0 = (ctx.svars[m] ?? face.svars[m] ?? '').match(/ModeCost\$\s*([^|]+)/)?.[1]?.trim(); if (mc0) kickerSlots = kickerSlots.concat(parseCosts(mc0).slots); }
+      continue;
+    }
     if (kn !== 'Strive' && kn !== 'Escalate') continue;
     const pcs = parseCosts(keywordArg(k).split(':')[0]);
     if (pcs.unsupported.length) continue;

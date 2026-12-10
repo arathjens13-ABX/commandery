@@ -52,3 +52,11 @@ registerStatic('CantAttackUnless', {
     return !tgt;
   },
 });
+
+// "assigns no combat damage this turn" (Effect statics) and Doran-style "assigns combat damage equal to its toughness"
+for (const mode of ['AssignNoCombatDamage', 'CombatDamageToughness']) {
+  registerStatic(mode, {
+    handledParams: ['ValidCard', 'EffectZone', 'Description', 'Secondary', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone'],
+    applies(sc, subject) { return !!subject && typeof subject !== 'string' && matchSubject(sc, 'ValidCard', subject); },
+  });
+}

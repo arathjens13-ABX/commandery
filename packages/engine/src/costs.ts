@@ -57,6 +57,7 @@ export function parseCosts(cost: string | undefined): ParsedCosts {
     if (tok === 'T') out.tap = true;
     else if (tok === 'Q') out.untap = true;
     else if (MANA_TOKEN.test(tok)) manaTokens.push(tok);
+    else if (tok === 'Mandatory') continue; // "must be paid if able": handled by resolve.offerUnlessCost
     else if (/^XMin\d+$/.test(tok)) out.xMin = parseInt(tok.slice(4), 10);
     else {
       const m = /^(\w+)<(.*)>$/.exec(tok);

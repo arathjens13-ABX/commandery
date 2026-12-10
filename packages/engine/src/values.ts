@@ -262,6 +262,7 @@ export function conditionOk(ctx: Ctx, p: Record<string, string>, prefix = ''): b
       }
       case 'Kicked': if (!(ctx.item?.kicked || ctx.source?.cast?.kicked)) return false; break;
       case 'OptionalCost': if (!optionalPaid(ctx)) return false; break;
+      case 'Bargain': if (!bargained(ctx)) return false; break;
       case 'True': break;
       case 'Monarch': if (g.s.monarch !== you) return false; break;
       case 'Blessing': if (!g.player(you).cityBlessing) return false; break;
@@ -425,6 +426,7 @@ export function registerCoreValues(): void {
   for (const c of ['Threshold', 'Delirium', 'Hellbent', 'Metalcraft']) registerBoolValue('Count$' + c, (ctx) => conditionOk(ctx, { Condition: c }));
   registerBoolValue('Count$Kicked', (ctx) => ((ctx.item?.kicked ?? ctx.source?.cast?.kicked ?? 0) > 0));
   registerBoolValue('Count$OptionalGenericCostPaid', (ctx) => optionalPaid(ctx));
+  registerBoolValue('Count$Bargained', (ctx) => bargained(ctx));
   rv('Count$TimesKicked', (ctx) => ctx.item?.kicked ?? ctx.source?.cast?.kicked ?? 0);
   rv('Count$ChosenNumber', (ctx) => ctx.source?.chosen.number ?? 0);
   rv('Count$RememberedSize', (ctx) => ctx.remembered.length);
@@ -544,6 +546,10 @@ export function resolvedKey(turn: number, sourceId: string, raw: string): string
   return `res:${sourceId}:${h}@${turn}`;
 }
 
+function bargained(ctx: Ctx): boolean {
+  const pd = ctx.item?.paid ?? ctx.source?.cast?.paid;
+  return !!pd?.bargain;
+}
 function optionalPaid(ctx: Ctx): boolean {
   const pd = ctx.item?.paid ?? ctx.source?.cast?.paid;
   return !!pd?.optionalCost;

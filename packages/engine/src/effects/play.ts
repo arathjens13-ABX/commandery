@@ -1,6 +1,7 @@
 // `Play`: cast (or play) a card right now, during the resolution of this ability (Etali, Mind's Desire-style "you may cast it
 // without paying its mana cost", "cast a spell with mana value X or less from your hand", "cast target instant from your graveyard").
 // Timing restrictions are ignored (608.2g). The spell goes on the stack above whatever is resolving.
+import { extraLandPlays } from '../statics/continuous.js';
 import type { PlayerId } from '@commandery/shared';
 import { registerEffect } from '../registry.js';
 import type { Ctx } from '../registry.js';
@@ -124,7 +125,7 @@ function* castNow(ctx: Ctx, ab: ScriptAbility, who: PlayerId, card: GameObject, 
 
 function landDropLeft(g: Ctx['g'], who: PlayerId): boolean {
   const p = g.player(who);
-  return p.landsPlayed < 1 + p.landsPlayableExtra + staticAmount(g, 'AdditionalLandDrop', who);
+  return p.landsPlayed < 1 + p.landsPlayableExtra + staticAmount(g, 'AdditionalLandDrop', who) + extraLandPlays(g, who);
 }
 
 /** Cast `card` now with an alternative cost (madness) or for free (suspend), ignoring timing (608.2g). Returns true if it was cast. */

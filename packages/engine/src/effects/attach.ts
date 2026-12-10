@@ -5,19 +5,31 @@ import { auraLegal } from '../sba.js';
 import { chars } from '../characteristics.js';
 import { EngineUnsupported } from '../resolve.js';
 import type { GameObject } from '../state.js';
+import { chooseCards } from './util.js';
+import { filterCtxFor, matchesFilter } from '../filters.js';
 
 // Forge semantics: `Object$` is the attachment (default Self), `Defined$` is the host it goes onto; with neither
 // `Defined$` nor `Object$`, the targeted object is the host ("Self | Targeted | Equipment" = attach the targeted
 // Equipment to Self; " | | Creature.YouCtrl" = attach Self to the targeted creature).
 registerEffect('Attach', {
-  handledParams: ['Defined', 'ValidTgts', 'Object', 'AILogic', 'Equip'],
+  handledParams: ['Defined', 'ValidTgts', 'Object', 'AILogic', 'Equip', 'Choices', 'ChoiceTitle', 'Optional', 'RememberAttached'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;
     const targeted = ctx.targets.map((t) => (t.kind === 'object' ? g.obj(t.id) : undefined)).filter((o): o is GameObject => !!o);
     let attachments: GameObject[];
     let hosts: GameObject[];
-    if (p.Object !== undefined) {
+    // Choices$: chosen as it resolves. With Object$ the choice is the host ("attach it to a creature you control");
+    // otherwise the choice is the attachment and Defined$ the host ("attach an Equipment you control to it").
+    if (p.Choices) {
+      const fc = filterCtxFor(g, ctx.controller, ctx.source, ctx.svars);
+      fc.remembered = ctx.remembered; fc.targets = ctx.targets; fc.event = ctx.event;
+      const pool = g.inZone('battlefield').filter((o) => matchesFilter(fc, p.Choices!, o));
+      const picked = yield* chooseCards(ctx, ctx.controller, pool, p.Optional === 'True' || !pool.length ? 0 : 1, Math.min(1, pool.length), p.ChoiceTitle ?? `${ctx.sourceName}: choose`);
+      if (!picked.length) return;
+      if (p.Object !== undefined) { attachments = resolveDefined(ctx, p.Object).objects; hosts = picked; }
+      else { attachments = picked; hosts = resolveDefined(ctx, p.Defined ?? 'Self').objects; }
+    } else if (p.Object !== undefined) {
       attachments = resolveDefined(ctx, p.Object).objects;
       if (p.Defined !== undefined) hosts = resolveDefined(ctx, p.Defined).objects;
       else hosts = targeted;
@@ -39,6 +51,7 @@ registerEffect('Attach', {
       if (ac.subtypes.includes('Aura') && !auraLegal(g, a, target)) continue;
       if (ac.subtypes.includes('Equipment') && !chars(g, target).types.includes('creature')) continue;
       attachTo(g, a, target);
+      if (p.RememberAttached === 'True' && !ctx.remembered.includes(target.id)) ctx.remembered.push(target.id);
       g.log(`${g.r(a)} becomes attached to ${g.r(target)}.`);
     }
   },

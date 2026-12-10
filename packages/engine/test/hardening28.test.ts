@@ -100,4 +100,38 @@ describe('batch 28', () => {
     castName(game, 'Opt', targetIs({ kind: 'player', id: opp }));
     expect(life(game, opp)).toBe(before - 2);
   });
+  it('Untap up to N lands: Frantic Search untaps three lands', () => {
+    const { game, me } = setup(['Island', 'Island', 'Island', 'Island'], ['Frantic Search', 'Lightning Bolt', 'Shock']);
+    for (const id of game.g.battlefieldOf(me).map((o) => o.id)) game.g.s.objects[id].tapped = true;
+    addMana(game, me, { U: 1, C: 2 }); game.refreshPending();
+    castName(game, 'Frantic Search', (d) => d.kind === 'chooseCards' && /untap/i.test(d.prompt) ? { kind: 'cards', cards: d.from.slice(0, 3) } : undefined);
+    expect(game.g.battlefieldOf(me).filter((o) => !o.tapped)).toHaveLength(3);
+  });
+  it('AdjustLandPlays: Exploration lets you play two lands', () => {
+    const { game, me } = setup(['Exploration'], ['Forest', 'Island']);
+    const isLand = (n: string) => (a: { type: string; card?: string }) => a.type !== 'cast' && a.type !== 'activate' && !!a.card && nameOf(game, a.card as ObjectId) === n;
+    act(game, isLand('Forest'));
+    act(game, isLand('Island'));
+    expect(named(game, me, 'Forest').length + named(game, me, 'Island').length).toBe(2);
+  });
+  it('CommitCrime: Blood Hustler grows when you target an opponent', () => {
+    const { game, me, opp } = setup(['Blood Hustler'], ['Lightning Bolt']);
+    addMana(game, me, { R: 1 }); game.refreshPending();
+    castName(game, 'Lightning Bolt', targetIs({ kind: 'player', id: opp }));
+    expect(game.g.s.objects[find(game, 'Blood Hustler', me)].counters.P1P1 ?? 0).toBe(1);
+  });
+  it('CommitCrime: targeting your own stuff is not a crime', () => {
+    const { game, me } = setup(['Blood Hustler', 'Grizzly Bears'], ['Giant Growth']);
+    addMana(game, me, { G: 1 }); game.refreshPending();
+    castName(game, 'Giant Growth', targetIs({ kind: 'object', id: find(game, 'Grizzly Bears', me) }));
+    expect(game.g.s.objects[find(game, 'Blood Hustler', me)].counters.P1P1 ?? 0).toBe(0);
+  });
+  it('CombatDamageToughness: Doran makes creatures deal damage equal to toughness', () => {
+    const { game, me, opp } = setup(['Doran, the Siege Tower'], []);
+    const d = find(game, 'Doran, the Siege Tower', me);
+    game.g.s.objects[d].sick = false; game.g.touch();
+    const before = life(game, opp);
+    playUntil(game, (gm) => gm.g.s.activePlayer !== me, (gm, pid) => (pid === me ? [{ attacker: d, target: { kind: 'player', id: opp } }] : []));
+    expect(before - life(game, opp)).toBe(5);
+  });
 });
