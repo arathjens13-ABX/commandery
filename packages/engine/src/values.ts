@@ -160,6 +160,8 @@ function evalBase(ctx: Ctx, base: string, depth: number): number | string {
     const n = typeof v === 'number' ? v : parseInt(String(v), 10) || 0;
     return b[0] === '-' ? -n : n;
   }
+  // life lost by the LoseLife earlier in this chain (overrides the script's "Number$0" placeholder)
+  if (b === 'AFLifeLost' && ctx.scratch.AFLifeLost !== undefined) return Number(ctx.scratch.AFLifeLost) || 0;
   // SVar reference
   const sv = ctx.svars[b];
   if (sv !== undefined) {
