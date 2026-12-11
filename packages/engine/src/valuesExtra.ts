@@ -181,6 +181,23 @@ void evalNum;
 
 // Count$ThisTurnEntered_<Zone>[_from_<Zone>]_<filter>: cards that entered a zone this turn (Idol of Oblivion, Bennie Bracks)
 registerValue('Count$*', (ctx, arg) => {
+  // Count$ThisTurnActivated_Activated.<props>: abilities activated this turn whose source matches (Equip / Loyalty are ability kinds)
+  const act = /^ThisTurnActivated_Activated\.(.+)$/.exec(arg.split(' ')[0]);
+  if (act) {
+    const parts = act[1].split('+');
+    const wantEquip = parts.includes('Equip'), wantLoyalty = parts.includes('Loyalty');
+    const rest = parts.filter((x) => x !== 'Equip' && x !== 'Loyalty' && x !== 'inZoneBattlefield');
+    const fc = filterCtxOf(ctx);
+    return (ctx.g.s.turnInfo.activatedLog ?? []).filter((e) => {
+      if (wantEquip && !e.equip) return false;
+      if (wantLoyalty && !e.loyalty) return false;
+      const o = objOrLki(ctx, e.id);
+      if (!o) return false;
+      const TYPES = ['Card', 'Permanent', 'Artifact', 'Creature', 'Enchantment', 'Land', 'Planeswalker', 'Battle'];
+      const spec = !rest.length ? 'Card' : TYPES.includes(rest[0]) ? (rest.length > 1 ? `${rest[0]}.${rest.slice(1).join('+')}` : rest[0]) : `Card.${rest.join('+')}`;
+      return matchesFilter(fc, spec, o);
+    }).length;
+  }
   const m = /^ThisTurnEntered_([A-Za-z]+)(?:_from_([A-Za-z]+))?_(.+)$/.exec(arg);
   if (!m) throw new UnsupportedValue(`Count$${arg}`);
   const to = m[1].toLowerCase(), from = m[2]?.toLowerCase();
@@ -194,4 +211,16 @@ registerValue('Count$MostCardName', (ctx, arg) => {
   const by = new Map<string, number>();
   for (const o of ctx.g.inZone('battlefield')) if (matchesFilter(fc, arg || 'Permanent', o)) { const n = chars(ctx.g, o).name; by.set(n, (by.get(n) ?? 0) + 1); }
   return Math.max(0, ...by.values());
+});
+
+// Count$HasNumChosenColors.<Defined>: how many of the source's chosen colors the defined card has (Tablet of the Guilds)
+registerValue('Count$HasNumChosenColors', (ctx, arg) => {
+  const src = ctx.source ?? ctx.sourceLki?.obj;
+  const ch = src?.chosen.colors ?? (src?.chosen.color ? [src.chosen.color] : []);
+  const def = arg.split(' ')[0] || 'Self';
+  if (def === 'OriginalHost') return 0;
+  const o = resolveDefined(ctx, def).objects[0];
+  if (!o) return 0;
+  const cols = chars(ctx.g, o).colors;
+  return ch.filter((c) => cols.includes(c)).length;
 });

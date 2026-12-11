@@ -552,4 +552,13 @@ describe('batch 35', () => {
     const ctx = { g: game.g, controller: me, source: game.g.s.objects[find(game, 'Grizzly Bears', me)] } as never;
     expect(evalNum(ctx, 'Count$DevotionDual.Green.White')).toBe(4);
   });
+  it('Count$ThisTurnActivated counts abilities activated this turn by matching sources', () => {
+    const { game, me } = setup(['Sol Ring'], []);
+    const ring = find(game, 'Sol Ring', me);
+    const ctx = { g: game.g, controller: me, source: game.g.s.objects[ring] } as never;
+    expect(evalNum(ctx, 'Count$ThisTurnActivated_Activated.Artifact+YouCtrl+inZoneBattlefield')).toBe(0);
+    game.g.s.turnInfo.activatedLog = [{ id: ring, controller: me, loyalty: false, equip: false }];
+    expect(evalNum(ctx, 'Count$ThisTurnActivated_Activated.Artifact+YouCtrl+inZoneBattlefield')).toBe(1);
+    expect(evalNum(ctx, 'Count$ThisTurnActivated_Activated.Equip+YouCtrl')).toBe(0);
+  });
 });

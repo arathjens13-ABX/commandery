@@ -40,7 +40,7 @@ export interface GameObject {
   isToken: boolean;
   /** Set when the card is one of its owner's commanders. */
   commanderKey?: CommanderKey;
-  chosen: { color?: Color; type?: string; player?: PlayerId; card?: ObjectId; /** several chosen cards (Cataclysm) */ cards?: ObjectId[]; name?: string; number?: number; mode?: string; room?: string };
+  chosen: { color?: Color; /** two chosen colors (Seal of the Guildpact) */ colors?: Color[]; type?: string; player?: PlayerId; card?: ObjectId; /** several chosen cards (Cataclysm) */ cards?: ObjectId[]; name?: string; number?: number; mode?: string; room?: string };
   remembered: string[]; // object ids or "p:<player>"
   imprinted: string[];
   /** Info captured when cast / put on the battlefield (kicker, X, from zone) for Count$Kicked etc. */
@@ -338,6 +338,8 @@ export interface TurnInfo {
   damageTo?: Record<ObjectId, ObjectId[]>;
   /** Per-turn event tallies used by Count$ values / filters (WS-C1): sacrificed permanents, exploring, etc. */
   tally?: Record<string, number>;
+  /** activated abilities this turn: source object, its controller, and loyalty / equip flags (Count$ThisTurnActivated) */
+  activatedLog?: { id: ObjectId; controller: PlayerId; loyalty: boolean; equip: boolean }[];
   /** Permanents sacrificed this turn (LKI ids) and who sacrificed them. */
   sacrificedIds?: { by: PlayerId; id: ObjectId }[];
 }

@@ -287,7 +287,10 @@ export function conditionOk(ctx: Ctx, p: Record<string, string>, prefix = ''): b
   const cmp = p[prefix + 'SVarCompare'] ?? p[prefix === '' ? 'SVarCompare' : 'ConditionSVarCompare'];
   // CheckSVar$ with no SVarCompare$ means "GE1" (Forge's default): "Activate only if you created a token this turn"
   if (chk) {
-    if (!compareStr(ctx, evalNum(ctx, chk), cmp ?? 'GE1')) return false;
+    // with the implied GE1, a value the engine can't compute yet keeps the old lenient behaviour instead of crashing
+    let v: number | undefined;
+    try { v = evalNum(ctx, chk); } catch (e) { if (cmp || !(e instanceof UnsupportedValue)) throw e; }
+    if (v !== undefined && !compareStr(ctx, v, cmp ?? 'GE1')) return false;
   }
   // "ConditionNotPresent$ Card.Self+escaped" (Uro): the same check, wanting none
   if (prefix !== '' && p.ConditionNotPresent && !p.ConditionPresent) {

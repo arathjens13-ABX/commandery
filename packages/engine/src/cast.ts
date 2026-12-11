@@ -1745,6 +1745,7 @@ export function* activateAbility(g: G, player: PlayerId, objId: ObjectId, abIdx:
   const loyalty = pc.parts.some((p) => (p.t === 'subCounter' || p.t === 'addCounter') && p.counter === 'LOYALTY');
   if (loyalty) s.abilityUses[`pw:${obj.id}@${s.turn}`] = (s.abilityUses[`pw:${obj.id}@${s.turn}`] ?? 0) + 1;
   s.abilityUses[`act:${obj.id}:${abIdx}@${s.turn}`] = (s.abilityUses[`act:${obj.id}:${abIdx}@${s.turn}`] ?? 0) + 1;
+  (s.turnInfo.activatedLog ??= []).push({ id: obj.id, controller: player, loyalty, equip: ab.params.Equip === 'True' });
   g.saveLki(obj.zone === 'battlefield' || true ? (g.obj(obj.id) ?? obj) : obj, structuredClone(chars(g, g.obj(obj.id) ?? obj)), obj.zone);
   const item: StackItem = {
     id: g.newMiscId('a'), kind: 'activated', sourceId: obj.id, sourceName: g.nameOf(obj), controller: player, ability: ab, svars: { ...c.svars }, targets, x, modes,

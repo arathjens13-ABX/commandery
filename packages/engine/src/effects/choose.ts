@@ -142,11 +142,21 @@ registerEffect('ChooseType', {
 });
 
 registerEffect('ChooseColor', {
-  handledParams: ['Exclude', 'Random'],
+  handledParams: ['Exclude', 'Random', 'TwoColors'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;
-    if (p.OrColors || p.TwoColors || p.UpTo || p.ExcludeColorsFrom) throw new EngineUnsupported('ChooseColor variant');
+    if (p.TwoColors === 'True') {
+      const names2: Record<string, string> = { W: 'White', U: 'Blue', B: 'Black', R: 'Red', G: 'Green' };
+      const who = choosers(ctx, p.Defined)[0] ?? ctx.controller;
+      const resp = yield { kind: 'chooseOption', purpose: 'other', player: who, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: choose two colors`, options: Object.keys(names2).map((c) => ({ id: c, label: names2[c] })), min: 2, max: 2, cancellable: false };
+      const picks = (resp.kind === 'options' ? resp.ids : []).filter((c) => c in names2).slice(0, 2) as Color[];
+      while (picks.length < 2) picks.push((['W', 'U', 'B', 'R', 'G'] as Color[]).find((c) => !picks.includes(c))!);
+      if (ctx.source) { ctx.source.chosen.colors = picks; ctx.source.chosen.color = picks[0]; }
+      g.log(`${g.pn(who)} chooses ${picks.map((c) => names2[c]).join(' and ')}.`);
+      return;
+    }
+    if (p.OrColors || p.UpTo || p.ExcludeColorsFrom) throw new EngineUnsupported('ChooseColor variant');
     const all: Color[] = ['W', 'U', 'B', 'R', 'G'];
     const excl = (p.Exclude ?? '').split(',').map((x) => COLOR_NAME[x.trim().toLowerCase()]).filter(Boolean);
     const options = all.filter((c) => !excl.includes(c));
