@@ -372,3 +372,56 @@ describe('batch 28', () => {
     expect(before - life(game, opp)).toBe(5);
   });
 });
+
+describe('batch 33', () => {
+  it('Fuse: Far // Away cast fused bounces one creature and makes the player sacrifice another', () => {
+    const { game, me, opp } = setup([], ['Far // Away']);
+    const a = createCardObject(game.g, c('Grizzly Bears').id, opp, 'battlefield');
+    createCardObject(game.g, c('Savannah Lions').id, opp, 'battlefield');
+    game.g.touch();
+    addMana(game, me, { U: 1, B: 1, C: 3 }); game.refreshPending();
+    act(game, (x) => x.type === 'cast' && /fused/.test(x.label));
+    expect(game.g.battlefieldOf(opp).filter((o) => chars(game.g, o).types.includes('creature'))).toHaveLength(0);
+    expect(namesIn(game, 'hand', opp).length + namesIn(game, 'graveyard', opp).length).toBeGreaterThanOrEqual(2);
+    expect(a).toBeTruthy();
+  });
+  it('Cipher: Shadow Slice is encoded on a creature and recast when it deals combat damage', () => {
+    const { game, me, opp } = setup(['Grizzly Bears'], ['Shadow Slice']);
+    const bears = find(game, 'Grizzly Bears', me);
+    game.g.s.objects[bears].sick = false; game.g.touch();
+    addMana(game, me, { B: 1, C: 4 }); game.refreshPending();
+    const life0 = life(game, opp);
+    castName(game, 'Shadow Slice', both(targetIs({ kind: 'player', id: opp }), (d) => d.kind === 'chooseCards' && /Cipher/.test(d.prompt) ? { kind: 'cards', cards: [bears] } : undefined));
+    expect(life0 - life(game, opp)).toBe(3);
+    expect(namesIn(game, 'exile', me)).toContain('Shadow Slice');
+    playUntil(game, (gm) => gm.g.s.activePlayer !== me, (gm, pid) => (pid === me ? [{ attacker: bears, target: { kind: 'player', id: opp } }] : []), (d) => {
+      if (d.kind === 'chooseOption' && d.options.some((o) => /yes|cast/i.test(o.id + o.label))) return { kind: 'options', ids: [d.options.find((o) => /yes|cast/i.test(o.id + o.label))!.id] };
+      return targetIs({ kind: 'player', id: opp })(d);
+    });
+    expect(life0 - life(game, opp)).toBe(3 + 2 + 3);
+  });
+  it('Champion: Boggart Mob exiles a Goblin, which returns when the Mob leaves', () => {
+    const { game, me } = setup(['Goblin Guide'], ['Boggart Mob', 'Unsummon']);
+    addMana(game, me, { B: 1, C: 3 }); game.refreshPending();
+    castName(game, 'Boggart Mob', (d) => d.kind === 'chooseCards' && /Champion/.test(d.prompt) ? { kind: 'cards', cards: [d.from[0]] } : undefined);
+    expect(named(game, me, 'Boggart Mob')).toHaveLength(1);
+    expect(namesIn(game, 'exile', me)).toContain('Goblin Guide');
+    addMana(game, me, { U: 1 }); game.refreshPending();
+    castName(game, 'Unsummon', targetIs({ kind: 'object', id: find(game, 'Boggart Mob', me) }));
+    expect(named(game, me, 'Goblin Guide')).toHaveLength(1);
+  });
+  it('Champion: with nothing to champion, the creature is sacrificed', () => {
+    const { game, me } = setup([], ['Boggart Mob']);
+    addMana(game, me, { B: 1, C: 3 }); game.refreshPending();
+    castName(game, 'Boggart Mob');
+    expect(namesIn(game, 'graveyard', me)).toContain('Boggart Mob');
+  });
+  it('Conspire: Burn Trail taps two red creatures and is copied', () => {
+    const { game, me, opp } = setup(['Goblin Guide', 'Raging Goblin'], ['Burn Trail']);
+    addMana(game, me, { R: 1, C: 3 }); game.refreshPending();
+    const life0 = life(game, opp);
+    castName(game, 'Burn Trail', both(targetIs({ kind: 'player', id: opp }), (d) => d.kind === 'chooseOption' && /Conspire/.test(d.prompt) ? { kind: 'options', ids: ['yes'] } : undefined));
+    expect(life0 - life(game, opp)).toBe(6);
+    expect(game.g.battlefieldOf(me).filter((o) => o.tapped)).toHaveLength(2);
+  });
+});

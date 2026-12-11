@@ -301,3 +301,14 @@ registerKeyword('Craft', {
     return [ab(`AB$ ChangeZone | Cost$ ${cost} Exile<1/CARDNAME> | Defined$ Self | Origin$ Exile | Destination$ Battlefield | Transformed$ True | SorcerySpeed$ True | SpellDescription$ Craft`)];
   },
 });
+
+// Champion a <type> (702.72): when it enters, sacrifice it unless you exile another <type> you control; when it leaves, the exiled
+// card returns to the battlefield under its owner's control (effects/more.ts ChampionExile / ChampionReturn)
+registerKeyword('Champion', {
+  triggers(_g, _o, arg) {
+    return [
+      { trigger: t('Mode$ ChangesZone | Destination$ Battlefield | ValidCard$ Card.Self | Execute$ KWChampion | TriggerDescription$ Champion'), svars: { KWChampion: `DB$ ChampionExile | Type$ ${arg}` } as Record<string, string> },
+      { trigger: t('Mode$ ChangesZone | Origin$ Battlefield | Destination$ Any | ValidCard$ Card.Self | Execute$ KWChampionReturn | TriggerDescription$ Champion (return)'), svars: { KWChampionReturn: 'DB$ ChampionReturn' } as Record<string, string> },
+    ];
+  },
+});

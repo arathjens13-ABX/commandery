@@ -229,7 +229,8 @@ function* resolveSpell(g: G, item: StackItem, ctx: ReturnType<typeof ctxFromItem
   if (spl?.length) {
     const baseSvars = ctx.svars, baseTargets = ctx.allTargets;
     for (let i = 0; i < spl.length; i++) {
-      const sf = g.db.byId.get(spl[i])?.faces[0];
+      const [cid0, fi] = spl[i].split('#');
+      const sf = g.db.byId.get(cid0)?.faces[Number(fi ?? 0)];
       if (!sf) continue;
       const pre = `__splice${i}:`;
       const own: Record<string, TargetRef[]> = {};
@@ -274,6 +275,8 @@ function* resolveSpell(g: G, item: StackItem, ctx: ReturnType<typeof ctxFromItem
       }
     } else if (item.alt === 'flashback' || item.alt === 'disturb' || item.alt === 'harmonize' || item.alt === 'jumpstart' || item.alt === 'aftermath' || item.exileAfter) {
       yield* moveObject(g, still.id, 'exile', {});
+    } else if (hasKeyword(c, 'Cipher') && g.battlefieldOf(item.controller).some((o) => chars(g, o).types.includes('creature')) && (yield* cipherEncode(g, still, item.controller))) {
+      // encoded (702.99): exiled on a creature you control
     } else if (item.faceIndex === 1 && g.def(still)?.layout === 'adventure') {
       const moved = yield* moveObject(g, still.id, 'exile', {});
       if (moved) moved.onAdventure = true;
@@ -281,6 +284,23 @@ function* resolveSpell(g: G, item: StackItem, ctx: ReturnType<typeof ctxFromItem
       yield* moveObject(g, still.id, 'graveyard', {});
     }
   }
+}
+
+/** Cipher (702.99): you may exile the spell card encoded on a creature you control; whenever that creature deals combat damage to a
+ * player, its controller may cast a copy of the encoded card without paying its mana cost. */
+function* cipherEncode(g: G, card: GameObject, player: string): Gen<boolean> {
+  const cands = g.battlefieldOf(player).filter((o) => chars(g, o).types.includes('creature'));
+  const resp = yield { kind: 'chooseCards', player, prompt: `Cipher: encode ${g.nameOf(card)} on a creature you control? (choose none to skip)`, sourceId: card.id, from: cands.map((o) => o.id), min: 0, max: 1, cancellable: false };
+  const pick = resp.kind === 'cards' ? resp.cards[0] : undefined;
+  const host = pick ? g.obj(pick) : undefined;
+  if (!host) return false;
+  const ex = yield* moveObject(g, card.id, 'exile', {});
+  if (!ex) return false;
+  (ex.special ??= {}).encodedOn = host.id;
+  const trig = parseInlineScript('Mode$ DamageDone | ValidSource$ Card.Self | ValidTarget$ Player | CombatDamage$ True | Execute$ CipherCast | TriggerZones$ Battlefield | TriggerDescription$ Cipher: you may cast a copy of the encoded card without paying its mana cost.', 'T');
+  if (trig) addEffect(g, { controller: player, source: host.id, duration: 'forever', objs: [host.id], mods: { addScripts: [{ kind: 'T', ab: trig, svars: { CipherCast: 'DB$ Play | Defined$ Encoded | WithoutManaCost$ True | CopyCard$ True | Optional$ True' } }] } });
+  g.log(`${g.r(ex)} is encoded on ${g.r(host)}.`);
+  return true;
 }
 
 function auraSpecOf(c: ReturnType<typeof chars>): string {

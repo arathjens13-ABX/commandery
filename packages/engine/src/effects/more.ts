@@ -425,3 +425,36 @@ registerEffect('Empower', {
 // "SP$ PermanentCreature | Cost$ ..." only carries the permanent spell's additional costs: cast.ts spellRoot casts it as a plain
 // permanent spell, so these never resolve as effects themselves.
 for (const api of ['PermanentCreature', 'PermanentNoncreature']) registerEffect(api, { handledParams: ['Cost'], *resolve() { /* see spellRoot */ } });
+
+registerEffect('ChampionExile', {
+  handledParams: ['Type'],
+  *resolve(ctx, ab) {
+    const g = ctx.g;
+    const src = ctx.source;
+    if (!src || src.zone !== 'battlefield') return;
+    const types = (ab.params.Type ?? 'Creature').split(',').map((x) => x.trim());
+    const fc = filterCtxOf(ctx);
+    const cands = g.battlefieldOf(src.controller).filter((o) => o.id !== src.id && types.some((t) => matchesFilter(fc, `${t}.YouCtrl`, o)));
+    const pick = cands.length ? (yield* chooseCards(ctx, src.controller, cands, 0, 1, `Champion: exile another ${types.join(' or ')} you control, or sacrifice ${g.nameOf(src)}`))[0] : undefined;
+    if (pick) {
+      const ex = yield* moveObject(g, pick.id, 'exile', {});
+      if (ex) { (src.special ??= {}).championed = ex.id; g.log(`${g.r(src)} champions ${g.r(ex)}.`); return; }
+    }
+    const moved = yield* moveObject(g, src.id, 'graveyard', { cause: 'sacrifice' });
+    emit(g, { type: 'Sacrificed', card: moved?.id, oldId: src.id, player: src.controller, cardLki: g.s.lki[src.id] });
+    g.log(`${g.pn(src.controller)} sacrifices ${g.r(moved ?? src.id)} (nothing championed).`);
+  },
+});
+
+registerEffect('ChampionReturn', {
+  handledParams: [],
+  *resolve(ctx) {
+    const g = ctx.g;
+    const src = ctx.sourceLki?.obj ?? ctx.source;
+    const id = src?.special?.championed as string | undefined;
+    const o = id ? g.obj(id) : undefined;
+    if (!o || o.zone !== 'exile') return;
+    const back = yield* moveObject(g, o.id, 'battlefield', { controller: o.owner });
+    if (back) g.log(`${g.r(back)} returns to the battlefield.`);
+  },
+});

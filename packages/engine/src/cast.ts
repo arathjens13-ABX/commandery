@@ -731,6 +731,11 @@ export function castOptionsFor(g: G, player: PlayerId, obj: GameObject): CastOpt
       out.push({ obj, faceIndex: 0, alt, label: `${f.name} (${kn.toLowerCase()})`, slots: pcs.slots, hasX: pcs.hasX, extra: pcs.parts.length ? pcs : null, castFrom: zone, commander: !!obj.commanderKey && zone === 'command', timing });
     }
   }
+  // Fuse (702.102): cast both halves of a split card from hand, paying both costs; the right half's effects follow the left's
+  if (zone === 'hand' && !obj.faceDown && d.faces.length === 2 && d.faces[0].keywords.includes('Fuse')) {
+    const a = parseManaCost(d.faces[0].manaCost), b = parseManaCost(d.faces[1].manaCost);
+    out.push({ obj, faceIndex: 0, alt: 'fuse', label: `${d.faces[0].name} // ${d.faces[1].name} (fused)`, slots: [...a.slots, ...b.slots], hasX: a.hasX || b.hasX, extra: null, castFrom: zone, commander: false });
+  }
   // Plot (702.170): a plotted card may be cast from exile without paying its mana cost on a later turn, as a sorcery.
   // Warp (702.185): a card exiled by its warp ability may be cast from exile on a later turn.
   if (zone === 'exile' && obj.owner === player && d.faces[0]) {
@@ -1376,6 +1381,13 @@ export function* castSpell(g: G, player: PlayerId, objId: ObjectId, optionKey: n
         optParts.push(parseCosts(`Sac<1/Creature.powerGE${n === 'X' ? x : n}/creature with power ${n === 'X' ? x : n} or greater>`));
         paid.casualty = true;
       }
+    } else if (kn === 'Conspire') {
+      // Conspire (702.78): as you cast it, you may tap two untapped creatures you control that share a color with it; when you do, copy it
+      const fc = filterCtxFor(g, player, moved);
+      if (g.battlefieldOf(player).filter((o) => !o.tapped && matchesFilter(fc, 'Creature.sharesColorWith', o)).length < 2) continue;
+      const resp = yield { kind: 'chooseOption', purpose: 'kicker', player, prompt: `Conspire: tap two untapped creatures that share a color with ${face.name} to copy it?`, sourceId: moved.id, options: [{ id: 'yes', label: 'Conspire' }, { id: 'no', label: 'No' }], min: 1, max: 1, cancellable: true };
+      if (resp.kind === 'cancel') return fail();
+      if (resp.kind === 'options' && resp.ids[0] === 'yes') { optParts.push(parseCosts('tapXType<2/Creature.sharesColorWith/untapped creatures that share a color with it>')); paid.conspire = true; }
     } else if (kn === 'Bargain') {
       // Bargain (702.166): you may sacrifice an artifact, enchantment or token as you cast this spell
       const fc = filterCtxFor(g, player, moved);
@@ -1423,6 +1435,7 @@ export function* castSpell(g: G, player: PlayerId, objId: ObjectId, optionKey: n
   }
   // Splice onto <type> (702.47): reveal cards with splice from your hand and pay their splice costs; their text is added to this spell
   const splices: string[] = [];
+  if (opt.alt === 'fuse' && moved.cardId) splices.push(`${moved.cardId}#1`);
   if (!faceDownCast) {
     const myTypes = new Set([...face.types.cardTypes, ...face.types.subtypes]);
     for (const hid of [...g.s.lists[player].hand]) {
@@ -1445,13 +1458,14 @@ export function* castSpell(g: G, player: PlayerId, objId: ObjectId, optionKey: n
         break;
       }
     }
-    if (splices.length) item.scratch = { ...(item.scratch ?? {}), splices };
   }
+  if (splices.length) item.scratch = { ...(item.scratch ?? {}), splices };
   kickerSlots = kickerSlots.concat(optSlots);
   // targets (601.2c)
   let needs = collectNeeds(ctx, rootForTargets, item.modes);
   splices.forEach((cid, i) => {
-    const sf = g.db.byId.get(cid)?.faces[0];
+    const [cid0, fi] = cid.split('#');
+    const sf = g.db.byId.get(cid0)?.faces[Number(fi ?? 0)];
     if (!sf) return;
     const sctx = { ...ctx, svars: sf.svars, sourceName: face.name };
     needs = needs.concat(collectNeeds(sctx, spellRoot(sf)).map((n) => ({ ...n, key: `__splice${i}:${n.key}` })));
@@ -1556,7 +1570,7 @@ export function* castSpell(g: G, player: PlayerId, objId: ObjectId, optionKey: n
   emit(g, { type: 'SpellCast', card: moved.id, player, extra: { from: fromZone, x, stormBefore: g.s.stormCount - 1 } });
   announceTargets(g, item);
   // Replicate (702.56) / Casualty (702.153): "when you cast this spell, copy it" (for each time replicate was paid)
-  const copies = Number(paid.replicate ?? 0) + (paid.casualty ? 1 : 0);
+  const copies = Number(paid.replicate ?? 0) + (paid.casualty ? 1 : 0) + (paid.conspire ? 1 : 0);
   for (let i = 0; i < copies; i++) {
     if (!g.s.stack.includes(item)) break;
     yield* copySpellOnStack(g, item, player, { mayChooseTargets: true });
