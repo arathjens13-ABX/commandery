@@ -2,6 +2,7 @@
 import { registerStatic } from '../registry.js';
 import type { PlayerId } from '@commandery/shared';
 import type { G } from '../core.js';
+import type { GameObject } from '../state.js';
 import { activeStatics } from '../statics.js';
 import { matchSubject, staticNum } from './common.js';
 
@@ -21,11 +22,37 @@ export function effectiveMaxHandSize(g: G, pid: PlayerId, base: number): number 
   return Math.max(0, (set ?? base) + raise);
 }
 
+/** Extra land plays from `AdjustLandPlays$` continuous statics (Exploration, Azusa, Oracle of Mul Daya). */
+export function extraLandPlays(g: G, pid: PlayerId): number {
+  let n = 0;
+  for (const sc of activeStatics(g, 'Continuous')) {
+    if (sc.st.params.AdjustLandPlays === undefined || !matchSubject(sc, 'Affected', pid)) continue;
+    n += staticNum(sc, 'AdjustLandPlays', 0);
+  }
+  return n;
+}
+
+function affectsObj(sc: Parameters<typeof matchSubject>[0], o: GameObject): boolean {
+  const d = sc.st.params.AffectedDefined;
+  if (d === 'Self' && o.id !== sc.source.id) return false;
+  if ((d === 'Enchanted' || d === 'Equipped') && sc.source.attachedTo !== o.id) return false;
+  return matchSubject(sc, 'Affected', o);
+}
+
+/** "Can block an additional N creatures each combat" (`CanBlockAmount$`; Palace Guard-likes, Brave the Sands). */
+export function extraBlocks(g: G, o: GameObject): number {
+  let n = 0;
+  for (const sc of activeStatics(g, 'Continuous')) {
+    if (sc.st.params.CanBlockAmount === undefined || !affectsObj(sc, o)) continue;
+    n += staticNum(sc, 'CanBlockAmount', 0);
+  }
+  return n;
+}
 
 registerStatic('Continuous', {
   handledParams: [
     'Affected', 'AffectedDefined', 'MayLookAt', 'GainControl', 'AddPower', 'AddToughness', 'SetPower', 'SetToughness', 'AddKeyword', 'RemoveKeyword', 'RemoveAllAbilities', 'AddType', 'RemoveType',
     'RemoveCreatureTypes', 'RemoveCardTypes', 'RemoveLandTypes', 'AddAllCreatureTypes', 'Station', 'SetColor', 'AddColor', 'CharacteristicDefining', 'AddTrigger', 'AddAbility', 'AddStaticAbility', 'AddReplacementEffects', 'AddHiddenKeyword',
-    'AddSVar', 'MayPlay', 'MayPlayWithoutManaCost', 'MayPlayLimit', 'EffectZone', 'AffectedZone', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone', 'PresentPlayer', 'Description', 'CantAttack', 'SetMaxHandSize', 'RaiseMaxHandSize', 'Goad',
+    'AddSVar', 'MayPlay', 'MayPlayWithoutManaCost', 'MayPlayLimit', 'EffectZone', 'AffectedZone', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone', 'PresentPlayer', 'Description', 'CantAttack', 'SetMaxHandSize', 'RaiseMaxHandSize', 'Goad', 'AdjustLandPlays', 'CanBlockAmount', 'GainsAbilitiesOf', 'GainsAbilitiesOfDefined', 'GainsAbilitiesOfZones', 'GainsTriggerAbsOf',
   ],
 });

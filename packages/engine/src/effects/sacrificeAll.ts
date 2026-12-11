@@ -1,3 +1,4 @@
+import { queryStatic } from '../statics.js';
 import { registerEffect } from '../registry.js';
 import { moveObject } from '../ops.js';
 import { emit } from '../events.js';
@@ -5,7 +6,7 @@ import { filterCtxFor, matchesFilter } from '../filters.js';
 import { resolveDefined } from '../defined.js';
 
 registerEffect('SacrificeAll', {
-  handledParams: ['ValidCards', 'Defined', 'ValidTgts', 'RememberSacrificed', 'ImprintSacrificed'],
+  handledParams: ['Controller', 'ValidCards', 'Defined', 'ValidTgts', 'RememberSacrificed', 'ImprintSacrificed'],
   aiKind: 'sacrifice',
   *resolve(ctx, ab) {
     const g = ctx.g;
@@ -20,8 +21,11 @@ registerEffect('SacrificeAll', {
       const ids = ab.params.ValidTgts !== undefined ? ctx.targets.filter((t) => t.kind === 'object').map((t) => t.id) : resolveDefined(ctx, ab.params.Defined).objects.map((o) => o.id);
       victims = victims.filter((o) => ids.includes(o.id));
     }
+    // Controller$ You: "sacrifice it" only if you still control it
+    if (ab.params.Controller === 'You') victims = victims.filter((o) => o.controller === ctx.controller);
     for (const o of victims) {
       if (!g.obj(o.id) || o.zone !== 'battlefield') continue;
+      if (queryStatic(g, 'CantSacrifice', o, { causeController: ctx.controller, triggered: !!ctx.trigger })) continue;
       const who = o.controller;
       const moved = yield* moveObject(g, o.id, 'graveyard', { cause: 'sacrifice' });
       emit(g, { type: 'Sacrificed', card: moved?.id, oldId: o.id, player: who, cardLki: g.s.lki[o.id] });

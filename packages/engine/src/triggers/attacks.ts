@@ -42,7 +42,12 @@ registerTrigger('AttackersDeclared', {
 registerTrigger('Blocks', {
   handledParams: ['ValidCard', 'ValidBlocked'],
   events: ['Blocks'],
-  matches(tc, ev) { return validCard(tc, ev); },
+  matches(tc, ev) {
+    if (!validCard(tc, ev)) return false;
+    const spec = tc.trig.params.ValidBlocked;
+    if (spec) { const fc = trigFc(tc, ev); if (!(ev.attackers ?? []).some((id) => { const o = tc.g.obj(id); return o && matchesFilter(fc, spec, o); })) return false; }
+    return true;
+  },
 });
 registerTrigger('AttackerBlocked', {
   handledParams: ['ValidCard', 'ValidBlocker'],

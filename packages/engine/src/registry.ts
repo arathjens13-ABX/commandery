@@ -163,7 +163,7 @@ export type FilterPred = (
 export type ValueFn = (ctx: Ctx, arg: string, full: string) => number | string;
 
 /** Params every ability line may carry that the engine itself understands (never make a card partial). */
-export const COMMON_PARAMS = new Set<string>(['PowerUp', 
+export const COMMON_PARAMS = new Set<string>(['PowerUp', 'ReduceCost', 'Exhaust', 'ModeCost', 
   'Cost', 'SubAbility', 'ValidTgts', 'TgtPrompt', 'TargetMin', 'TargetMax', 'TargetsWithDifferentControllers', 'TargetsWithSameController',
   'SpellDescription', 'StackDescription', 'Defined', 'PrecostDesc', 'CostDesc', 'Announce', 'AILogic', 'AIPreference',
   'AICheckSVar', 'AISVarCompare', 'AIPlayOffensive', 'SorcerySpeed', 'ActivationLimit', 'ActivationZone', 'PlayerTurn',

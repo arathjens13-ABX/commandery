@@ -180,10 +180,10 @@ describe('engine suspect 3: Explore', () => {
     expect(again.length).toBeGreaterThan(0);
   });
   it('coverage: an Effect whose embedded static uses an unhandled param is Partial, not Full (static analysis matches runtime)', () => {
-    // Ancient Silver Dragon (SetMaxHandSize) / Aquitect's Will (AddType) use params the Effect handler cannot do.
-    // (Yasmin Khan / Furious Rise used to be the examples; their MayPlay grant is supported now.)
-    expect(cardSupport(c('Ancient Silver Dragon')).level).not.toBe('full');
-    expect(cardSupport(c("Aquitect's Will")).level).not.toBe('full');
+    // Koth of the Hammer / Masked Bandits (AddAbility) use a param the Effect handler cannot do.
+    // (Yasmin Khan / Furious Rise, then Ancient Silver Dragon / Aquitect's Will used to be the examples; supported since batch 30.)
+    expect(cardSupport(c('Koth of the Hammer')).level).not.toBe('full');
+    expect(cardSupport(c('Masked Bandits')).level).not.toBe('full');
   });
 });
 

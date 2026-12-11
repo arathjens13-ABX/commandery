@@ -4,6 +4,7 @@ import { subjects, num } from './util.js';
 import { matchesFilter, filterCtxFor } from '../filters.js';
 import type { Mods } from '../state.js';
 import { chars } from '../characteristics.js';
+import { atNextEndStep } from './combatMisc.js';
 
 function modsFrom(ctx: Parameters<typeof num>[0], ab: Parameters<typeof num>[1]): Mods {
   const m: Mods = {};
@@ -18,9 +19,20 @@ function modsFrom(ctx: Parameters<typeof num>[0], ab: Parameters<typeof num>[1])
 const PUMP_PARAMS = ['NumAtt', 'NumDef', 'KW', 'Defined', 'ValidTgts', 'Duration', 'IsCurse', 'RememberObjects', 'PumpZone', 'KWChoice', 'TgtZone'];
 
 registerEffect('Pump', {
-  handledParams: PUMP_PARAMS,
+  handledParams: [...PUMP_PARAMS, 'AtEOT'],
   aiKind: 'pump',
   *resolve(ctx, ab) {
+    yield* pumpBody(ctx, ab);
+    // AtEOT$ Sacrifice/Exile/...: "sacrifice it at the beginning of the next end step" (Kiki-style haste grants, Sneak Attack)
+    if (ab.params.AtEOT) {
+      const ids = subjects(ctx, ab, 'Self').objects.filter((o) => ctx.g.obj(o.id)?.zone === 'battlefield').map((o) => o.id);
+      if (ids.length) atNextEndStep(ctx, ids, ab.params.AtEOT);
+    }
+  },
+});
+
+function* pumpBody(ctx: Parameters<typeof num>[0], ab: Parameters<typeof num>[1]): Generator<any, void, any> {
+  {
     const objs = subjects(ctx, ab, 'Self').objects.filter((o) => ctx.g.obj(o.id));
     if (!objs.length) return;
     const p = ab.params;
@@ -52,8 +64,8 @@ registerEffect('Pump', {
       if (!Object.keys(mods).length) return;
     }
     addEffect(ctx.g, { controller: ctx.controller, source: ctx.source?.id, duration: durationFromForge(ab.params.Duration), objs: objs.map((o) => o.id), mods, untilPlayer: ctx.controller });
-  },
-});
+  }
+}
 
 registerEffect('PumpAll', {
   handledParams: ['NumAtt', 'NumDef', 'KW', 'ValidCards', 'Duration', 'IsCurse', 'ValidDescription', 'PumpZone'],

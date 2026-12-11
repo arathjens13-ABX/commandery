@@ -3,7 +3,10 @@ import type { ScriptAbility, TargetRef } from '@commandery/shared';
 import type { G } from './core.js';
 import type { StackItem, PendingTrigger, GameObject } from './state.js';
 import type { Gen } from './util.js';
-import { chars, hasKeyword } from './characteristics.js';
+import { chars, hasKeyword, parseInlineScript } from './characteristics.js';
+import { keywordName, keywordArg } from './registry.js';
+import { chooseCards } from './effects/util.js';
+import { putCountersOn } from './effects/putCounter.js';
 import { ctxFor, ctxFromItem, runChain, describe } from './resolve.js';
 import { collectNeeds, chooseTargetsFor, recheckTargets, announceTargets } from './targeting.js';
 import { chainOf, svarAbility } from './abilities.js';
@@ -16,6 +19,7 @@ import { evalValue } from './values.js';
 import { cleanText } from './sanitize.js';
 import { cardSupport } from './support.js';
 import { mutateOnto } from './mutate.js';
+import { enterAttacking } from './combat.js';
 
 /** Put all pending triggers on the stack in APNAP order. Returns true if anything was added. */
 export function* putPendingTriggers(g: G): Gen<boolean> {
@@ -190,8 +194,15 @@ function* resolveSpell(g: G, item: StackItem, ctx: ReturnType<typeof ctxFromItem
     const entered = yield* moveObject(g, obj.id, 'battlefield', { controller: item.controller, attachTo: to, cast: obj.cast });
     if (entered) {
       g.log(`${g.r(entered)} enters the battlefield.`);
+      // a Room enters with the cast door unlocked, and that counts as unlocking it (709.5e)
+      { const d = g.def(entered); if (d && d.faces.length === 2 && d.faces.every((f) => f.types.subtypes.includes('Room'))) { (entered.special ??= {}).doors = String(entered.faceIndex); emit(g, { type: 'UnlockDoor', card: entered.id, player: item.controller, extra: { door: entered.faceIndex } }); } }
       // 702.62a: a creature cast by its last time counter being removed has haste
       if (entered.cast?.alt === 'suspend' && chars(g, entered).types.includes('creature')) addEffect(g, { controller: entered.controller, source: entered.id, duration: 'forever', objs: [entered.id], mods: { addKeywords: ['Haste'] }, untilPlayer: entered.controller });
+      // Sneak: a permanent cast this way enters tapped and attacking the player or permanent the returned creature was attacking
+      if (entered.cast?.alt === 'sneak' && g.s.combat && chars(g, entered).types.includes('creature')) {
+        entered.tapped = true;
+        yield* enterAttacking(g, entered, { prefer: item.scratch?.returnedAttack as TargetRef | undefined });
+      }
       noteUnautomatedKeywords(g, entered);
       if (to) {
         const t = g.obj(to);
@@ -213,6 +224,38 @@ function* resolveSpell(g: G, item: StackItem, ctx: ReturnType<typeof ctxFromItem
     if (gab) yield* runChain(ctx, gab, 'GiftAbility', []);
   }
   yield* runLogged(g, ctx, root, g.r(obj), describe(ctx, root), 'spell');
+  // Splice (702.47): the spliced cards' effects follow, in the order they were revealed, with their own targets
+  const spl = item.scratch?.splices as string[] | undefined;
+  if (spl?.length) {
+    const baseSvars = ctx.svars, baseTargets = ctx.allTargets;
+    for (let i = 0; i < spl.length; i++) {
+      const [cid0, fi] = spl[i].split('#');
+      const sf = g.db.byId.get(cid0)?.faces[Number(fi ?? 0)];
+      if (!sf) continue;
+      const pre = `__splice${i}:`;
+      const own: Record<string, TargetRef[]> = {};
+      for (const [k, v] of Object.entries(baseTargets)) if (k.startsWith(pre)) own[k.slice(pre.length)] = v;
+      ctx.svars = sf.svars; ctx.allTargets = own; ctx.targets = own[''] ?? [];
+      const sroot = sf.abilities.find((a) => a.kind === 'SP');
+      if (sroot) yield* runLogged(g, ctx, sroot, g.r(obj), describe(ctx, sroot), 'spell');
+    }
+    ctx.svars = baseSvars; ctx.allTargets = baseTargets;
+  }
+  // Awaken N (702.113): cast for its awaken cost, put N +1/+1 counters on a land you control; it becomes a 0/0 Elemental
+  // creature with haste (the land is chosen here rather than targeted on cast)
+  if (item.alt === 'awaken') {
+    const k = c.keywords.find((x) => keywordName(x) === 'Awaken');
+    const n = k ? parseInt(keywordArg(k).split(':')[0], 10) || 0 : 0;
+    const lands = g.battlefieldOf(item.controller).filter((o) => chars(g, o).types.includes('land'));
+    const pick = lands.length ? (yield* chooseCards(ctx, item.controller, lands, 1, 1, `Awaken ${n}: choose a land you control`))[0] : undefined;
+    if (pick) {
+      const sub = ctxFor(g, { controller: item.controller, source: obj, sourceName: g.nameOf(obj), svars: {}, remembered: [pick.id] });
+      const anim = parseInlineScript('DB$ Animate | Defined$ Remembered | Power$ 0 | Toughness$ 0 | Types$ Creature,Elemental | Keywords$ Haste | Duration$ Permanent', 'DB');
+      if (anim) yield* runChain(sub, anim, 'Awaken', []);
+      yield* putCountersOn(sub, { kind: 'object', id: pick.id }, 'P1P1', n);
+      g.log(`${g.r(pick)} awakens with ${n} +1/+1 counter${n === 1 ? '' : 's'}.`);
+    }
+  }
   // spell ends up in graveyard (or exile for flashback / adventure); it may have been moved by its own effects (e.g. returned to hand)
   const still = g.obj(obj.id);
   if (still && still.zone === 'stack') {
@@ -232,6 +275,8 @@ function* resolveSpell(g: G, item: StackItem, ctx: ReturnType<typeof ctxFromItem
       }
     } else if (item.alt === 'flashback' || item.alt === 'disturb' || item.alt === 'harmonize' || item.alt === 'jumpstart' || item.alt === 'aftermath' || item.exileAfter) {
       yield* moveObject(g, still.id, 'exile', {});
+    } else if (hasKeyword(c, 'Cipher') && g.battlefieldOf(item.controller).some((o) => chars(g, o).types.includes('creature')) && (yield* cipherEncode(g, still, item.controller))) {
+      // encoded (702.99): exiled on a creature you control
     } else if (item.faceIndex === 1 && g.def(still)?.layout === 'adventure') {
       const moved = yield* moveObject(g, still.id, 'exile', {});
       if (moved) moved.onAdventure = true;
@@ -239,6 +284,23 @@ function* resolveSpell(g: G, item: StackItem, ctx: ReturnType<typeof ctxFromItem
       yield* moveObject(g, still.id, 'graveyard', {});
     }
   }
+}
+
+/** Cipher (702.99): you may exile the spell card encoded on a creature you control; whenever that creature deals combat damage to a
+ * player, its controller may cast a copy of the encoded card without paying its mana cost. */
+function* cipherEncode(g: G, card: GameObject, player: string): Gen<boolean> {
+  const cands = g.battlefieldOf(player).filter((o) => chars(g, o).types.includes('creature'));
+  const resp = yield { kind: 'chooseCards', player, prompt: `Cipher: encode ${g.nameOf(card)} on a creature you control? (choose none to skip)`, sourceId: card.id, from: cands.map((o) => o.id), min: 0, max: 1, cancellable: false };
+  const pick = resp.kind === 'cards' ? resp.cards[0] : undefined;
+  const host = pick ? g.obj(pick) : undefined;
+  if (!host) return false;
+  const ex = yield* moveObject(g, card.id, 'exile', {});
+  if (!ex) return false;
+  (ex.special ??= {}).encodedOn = host.id;
+  const trig = parseInlineScript('Mode$ DamageDone | ValidSource$ Card.Self | ValidTarget$ Player | CombatDamage$ True | Execute$ CipherCast | TriggerZones$ Battlefield | TriggerDescription$ Cipher: you may cast a copy of the encoded card without paying its mana cost.', 'T');
+  if (trig) addEffect(g, { controller: player, source: host.id, duration: 'forever', objs: [host.id], mods: { addScripts: [{ kind: 'T', ab: trig, svars: { CipherCast: 'DB$ Play | Defined$ Encoded | WithoutManaCost$ True | CopyCard$ True | Optional$ True' } }] } });
+  g.log(`${g.r(ex)} is encoded on ${g.r(host)}.`);
+  return true;
 }
 
 function auraSpecOf(c: ReturnType<typeof chars>): string {

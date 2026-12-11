@@ -91,6 +91,8 @@ export interface PlayerState {
   mana: ManaPool;
   /** mana that doesn't empty as steps and phases end this turn (PersistentMana$: Savage Ventmaw, Grand Warlord Radha) */
   persistentMana?: { turn: number; pool: Partial<Record<string, number>> };
+  /** mana that lasts until end of combat (Firebending) */
+  combatMana?: { turn: number; pool: Partial<Record<string, number>> };
   landsPlayed: number;
   status: 'playing' | 'lost' | 'won' | 'conceded' | 'draw';
   lossReason?: string;
@@ -131,6 +133,8 @@ export interface PlayerState {
 export interface ContEffect {
   /** the Forge effect's Name$ (an emblem's name): "Stackable$ False" effects aren't created twice */
   name?: string;
+  /** ForgetCounter$: the effect applies to each object only while it has a counter of this kind (Aquitect's Will) */
+  whileCounter?: string;
   id: number;
   ts: number;
   controller: PlayerId;
@@ -318,6 +322,8 @@ export interface StackItem {
 }
 
 export interface TurnInfo {
+  /** "blocks this turn if able" requirements: blocker id -> attacker id it must block ('' = any attacker) */
+  mustBlock?: Record<ObjectId, ObjectId | ''>;
   /** Counters reset every turn used by Count$ values / conditions. */
   cast: Record<PlayerId, { id: ObjectId; cardId: string | null; types: string[]; cmc: number; colors: Color[] }[]>;
   diedCreatures: { id: ObjectId; owner: PlayerId; controller: PlayerId; cardId: string | null }[];

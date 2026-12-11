@@ -1,3 +1,4 @@
+import { unlockDoor, unlockedDoors } from '../cast.js';
 import { setDayNight } from '../daynight.js';
 // Hardening batch 1 (2026-12): small effects that showed up as "not automated" in bot games and the card probe.
 import { venture, takeInitiative } from '../dungeon.js';
@@ -8,16 +9,17 @@ import { filterCtxOf, matchesFilter } from '../filters.js';
 import { subjects, playersOf, num } from './util.js';
 import { parseInlineScript } from '../characteristics.js';
 import { EngineUnsupported, offerUnlessCost } from '../resolve.js';
-import { moveObject, createToken } from '../ops.js';
+import { moveObject, createToken, drawCards } from '../ops.js';
 import { evalNum } from '../values.js';
 import { eliminate } from '../sba.js';
-import { emit } from '../events.js';
+import { emit, emitDiscardedAll } from '../events.js';
 import { resolveDefined } from '../defined.js';
 import { becomeMonarch } from '../ops.js';
 import { addEffect } from '../effectsUtil.js';
 import { putCountersOn } from './putCounter.js';
 import { chars } from '../characteristics.js';
 import { chooseCards } from './util.js';
+import type { Gen } from '../util.js';
 
 // "DB$ Nothing": placeholder ability (the Siege cards' Khans / Dragons choices, "choose one" labels). Does nothing by design.
 registerEffect('Nothing', { handledParams: [], *resolve() { /* intentionally empty */ } });
@@ -63,6 +65,72 @@ registerEffect('Goad', {
     if (!objs.length) return;
     addEffect(g, { controller: ctx.controller, source: ctx.source?.id, duration: ab.params.Duration === 'Permanent' ? 'forever' : 'yourNextTurn', objs: objs.map((o) => o.id), mods: { goadedBy: ctx.controller }, untilPlayer: ctx.controller });
     g.log(`${g.pn(ctx.controller)} goads ${objs.map((o) => g.r(o)).join(', ')}.`);
+  },
+});
+
+// MustBlock: "target creature blocks CARDNAME this turn if able" (Lure-likes on one creature; combat.ts applyBlockRequirements)
+registerEffect('MustBlock', {
+  handledParams: ['Defined', 'ValidTgts', 'TgtPrompt', 'DefinedAttacker', 'BlockAllDefined', 'Duration'],
+  *resolve(ctx, ab) {
+    const g = ctx.g;
+    const blockers = subjects(ctx, ab, 'Self').objects.filter((o) => g.obj(o.id)?.zone === 'battlefield');
+    let attacker = ctx.source && g.obj(ctx.source.id)?.zone === 'battlefield' ? ctx.source.id : '';
+    if (ab.params.DefinedAttacker) {
+      const d = ab.params.DefinedAttacker.startsWith('Valid ') ? undefined : resolveDefined(ctx, ab.params.DefinedAttacker).objects[0];
+      attacker = d?.id ?? '';
+    }
+    const req = (g.s.turnInfo.mustBlock ??= {});
+    for (const b of blockers) { req[b.id] = attacker as string; g.log(`${g.r(b)} must block${attacker ? ' ' + g.r(attacker) : ''} this turn if able.`); }
+    g.touch();
+  },
+});
+
+// Detain (701.35): until your next turn, it can't attack or block and its activated abilities can't be activated
+registerEffect('Detain', {
+  handledParams: ['Defined', 'ValidTgts', 'ValidTgtsDesc', 'TgtPrompt', 'TargetMin', 'TargetMax'],
+  *resolve(ctx, ab) {
+    const g = ctx.g;
+    const objs = subjects(ctx, ab, 'Self').objects.filter((o) => g.obj(o.id)?.zone === 'battlefield');
+    if (!objs.length) return;
+    addEffect(g, { controller: ctx.controller, source: ctx.source?.id, duration: 'yourNextTurn', objs: objs.map((o) => o.id), mods: { addKeywords: ["CARDNAME can't attack or block.", "CARDNAME's activated abilities can't be activated."] }, untilPlayer: ctx.controller });
+    g.log(`${g.pn(ctx.controller)} detains ${objs.map((o) => g.r(o)).join(', ')}.`);
+  },
+});
+
+// UnlockDoor: only reached by "unlock a door" effects (the Room's own unlock is a special action in cast.ts)
+registerEffect('UnlockDoor', {
+  handledParams: ['Door', 'Defined', 'ValidTgts', 'Mode'],
+  *resolve(ctx, ab) {
+    const g = ctx.g;
+    for (const o of subjects(ctx, ab, 'Self').objects) {
+      const live = g.obj(o.id);
+      const d = live && g.def(live);
+      if (!live || !d || live.zone !== 'battlefield' || d.faces.length !== 2) continue;
+      const open = unlockedDoors(g, live);
+      const want = ab.params.Door !== undefined ? parseInt(ab.params.Door, 10) : [0, 1].find((i) => !open.includes(i));
+      if (want !== undefined && !open.includes(want)) unlockDoor(g, live, want, ctx.controller);
+    }
+  },
+});
+
+// Learn (701.48): with no sideboard in Commander, learning means "you may discard a card. If you do, draw a card" (701.48a)
+registerEffect('Learn', {
+  handledParams: ['Defined'],
+  aiKind: 'draw',
+  *resolve(ctx, ab) {
+    const g = ctx.g;
+    for (const who of playersOf(ctx, ab, 'You')) {
+      const hand = g.inZone('hand', who);
+      if (!hand.length) continue;
+      const pick = yield* chooseCards(ctx, who, hand, 0, 1, `${ctx.sourceName}: learn — you may discard a card to draw a card`);
+      if (!pick[0]) continue;
+      const moved = yield* moveObject(g, pick[0].id, 'graveyard', { cause: 'discard' });
+      if (!moved) continue;
+      emit(g, { type: 'Discarded', card: moved.id, oldId: pick[0].id, player: who, cardLki: g.s.lki[pick[0].id] });
+      emitDiscardedAll(g, who, [moved.id]);
+      yield* drawCards(g, who, 1);
+      g.log(`${g.pn(who)} learns: discards ${g.r(moved)} and draws a card.`);
+    }
   },
 });
 
@@ -155,22 +223,66 @@ registerEffect('AddPhase', {
 });
 
 // Protection: "target creature gains protection from the color of your choice until end of turn" (Gains$ Choice | Choices$ AnyColor)
+registerEffect('SkipTurn', {
+  handledParams: ['NumTurns', 'Defined'],
+  *resolve(ctx, ab) {
+    const n = num(ctx, ab, 'NumTurns', 1);
+    for (const pl of playersOf(ctx, ab, 'You')) {
+      ctx.g.s.skipTurn[pl] = (ctx.g.s.skipTurn[pl] ?? 0) + n;
+      ctx.g.log(`${ctx.g.pn(pl)} will skip ${n === 1 ? 'their next turn' : `their next ${n} turns`}.`);
+    }
+  },
+});
+
+/** The protection colors an effect gives: chosen, from a chosen color, or from a targeted card's colors. */
+function* protectionGains(ctx: import('../registry.js').Ctx, p: Record<string, string>): Gen<string[]> {
+  const COLORS = ['white', 'blue', 'black', 'red', 'green'];
+  if (p.Gains === 'Choice') {
+    if (p.Choices && p.Choices !== 'AnyColor') throw new EngineUnsupported(`Protection choices ${p.Choices}`);
+    const resp = yield { kind: 'chooseOption', purpose: 'other', player: ctx.controller, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: choose a color for protection`, options: COLORS.map((c) => ({ id: c, label: c[0].toUpperCase() + c.slice(1) })), min: 1, max: 1, cancellable: false };
+    return [resp.kind === 'options' && COLORS.includes(resp.ids[0]) ? resp.ids[0] : 'black'];
+  }
+  if (p.Gains === 'ChosenColor') {
+    const raw = (ctx.source?.chosen.color ?? (ctx.scratch.chosenColor as string | undefined) ?? '').toString();
+    const c = (({ W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green' } as Record<string, string>)[raw] ?? raw).toLowerCase();
+    if (!COLORS.includes(c)) throw new EngineUnsupported('Protection from ChosenColor without a chosen color');
+    return [c];
+  }
+  if (p.Gains === 'TargetedCardColor') {
+    const t = ctx.allTargets ? Object.values(ctx.allTargets).flat().find((x) => x.kind === 'object') : undefined;
+    const o = t ? ctx.g.obj(t.id) ?? ctx.g.s.lki[t.id]?.obj : undefined;
+    return o ? chars(ctx.g, o).colors.map((c) => ({ W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green' } as Record<string, string>)[c]).filter(Boolean) : [];
+  }
+  const gains = (p.Gains ?? '').split(',').map((x) => x.trim().toLowerCase()).filter((x) => COLORS.includes(x) || ['artifacts', 'creatures', 'everything', 'colorless'].includes(x));
+  if (!gains.length) throw new EngineUnsupported(`Protection from ${p.Gains}`);
+  return gains;
+}
+
+registerEffect('ProtectionAll', {
+  handledParams: ['ValidCards', 'ValidPlayers', 'Gains', 'Choices', 'Duration'],
+  aiKind: 'pump',
+  *resolve(ctx, ab) {
+    const g = ctx.g;
+    const p = ab.params;
+    if (p.ValidPlayers && !p.ValidCards) throw new EngineUnsupported('player protection');
+    const gains = yield* protectionGains(ctx, p as Record<string, string>);
+    if (!gains.length) return;
+    const fc = filterCtxOf(ctx);
+    const objs = g.inZone('battlefield').filter((o) => matchesFilter(fc, p.ValidCards ?? 'Creature', o)).map((o) => o.id);
+    if (!objs.length) return;
+    addEffect(g, { controller: ctx.controller, source: ctx.source?.id, duration: p.Duration === 'Permanent' ? 'forever' : 'eot', objs, mods: { addKeywords: gains.map((c) => `Protection from ${c}`) } });
+    g.log(`${objs.length} permanent${objs.length === 1 ? '' : 's'} gain protection from ${gains.join(' and ')} until end of turn.`);
+  },
+});
+
 registerEffect('Protection', {
   handledParams: ['ValidTgts', 'Defined', 'Gains', 'Choices', 'TgtPrompt', 'TargetMin', 'TargetMax', 'Duration', 'AILogic'],
   aiKind: 'pump',
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;
-    const COLORS = ['white', 'blue', 'black', 'red', 'green'];
-    let gains: string[];
-    if (p.Gains === 'Choice') {
-      if (p.Choices && p.Choices !== 'AnyColor') throw new EngineUnsupported(`Protection choices ${p.Choices}`);
-      const resp = yield { kind: 'chooseOption', purpose: 'other', player: ctx.controller, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: choose a color for protection`, options: COLORS.map((c) => ({ id: c, label: c[0].toUpperCase() + c.slice(1) })), min: 1, max: 1, cancellable: false };
-      gains = [resp.kind === 'options' && COLORS.includes(resp.ids[0]) ? resp.ids[0] : 'black'];
-    } else {
-      gains = (p.Gains ?? '').split(',').map((x) => x.trim().toLowerCase()).filter((x) => COLORS.includes(x) || ['artifacts', 'creatures', 'everything', 'colorless'].includes(x));
-      if (!gains.length) throw new EngineUnsupported(`Protection from ${p.Gains}`);
-    }
+    const gains = yield* protectionGains(ctx, p as Record<string, string>);
+    if (!gains.length) return;
     const objs = p.ValidTgts !== undefined ? ctx.targets.filter((t) => t.kind === 'object').map((t) => t.id) : resolveDefined(ctx, p.Defined ?? 'Self').objects.map((o) => o.id);
     if (!objs.length) return;
     const dur = p.Duration === 'Permanent' ? 'forever' : p.Duration === 'UntilYourNextTurn' ? 'yourNextTurn' : 'eot';
@@ -307,5 +419,42 @@ registerEffect('Empower', {
     }
     yield* putCountersOn(ctx, { kind: 'object', id: tok.id }, 'LOYALTY', n);
     g.log(`${g.pn(ctx.controller)} empowers ${g.r(tok)} (${n}).`);
+  },
+});
+
+// "SP$ PermanentCreature | Cost$ ..." only carries the permanent spell's additional costs: cast.ts spellRoot casts it as a plain
+// permanent spell, so these never resolve as effects themselves.
+for (const api of ['PermanentCreature', 'PermanentNoncreature']) registerEffect(api, { handledParams: ['Cost'], *resolve() { /* see spellRoot */ } });
+
+registerEffect('ChampionExile', {
+  handledParams: ['Type'],
+  *resolve(ctx, ab) {
+    const g = ctx.g;
+    const src = ctx.source;
+    if (!src || src.zone !== 'battlefield') return;
+    const types = (ab.params.Type ?? 'Creature').split(',').map((x) => x.trim());
+    const fc = filterCtxOf(ctx);
+    const cands = g.battlefieldOf(src.controller).filter((o) => o.id !== src.id && types.some((t) => matchesFilter(fc, `${t}.YouCtrl`, o)));
+    const pick = cands.length ? (yield* chooseCards(ctx, src.controller, cands, 0, 1, `Champion: exile another ${types.join(' or ')} you control, or sacrifice ${g.nameOf(src)}`))[0] : undefined;
+    if (pick) {
+      const ex = yield* moveObject(g, pick.id, 'exile', {});
+      if (ex) { (src.special ??= {}).championed = ex.id; g.log(`${g.r(src)} champions ${g.r(ex)}.`); return; }
+    }
+    const moved = yield* moveObject(g, src.id, 'graveyard', { cause: 'sacrifice' });
+    emit(g, { type: 'Sacrificed', card: moved?.id, oldId: src.id, player: src.controller, cardLki: g.s.lki[src.id] });
+    g.log(`${g.pn(src.controller)} sacrifices ${g.r(moved ?? src.id)} (nothing championed).`);
+  },
+});
+
+registerEffect('ChampionReturn', {
+  handledParams: [],
+  *resolve(ctx) {
+    const g = ctx.g;
+    const src = ctx.sourceLki?.obj ?? ctx.source;
+    const id = src?.special?.championed as string | undefined;
+    const o = id ? g.obj(id) : undefined;
+    if (!o || o.zone !== 'exile') return;
+    const back = yield* moveObject(g, o.id, 'battlefield', { controller: o.owner });
+    if (back) g.log(`${g.r(back)} returns to the battlefield.`);
   },
 });

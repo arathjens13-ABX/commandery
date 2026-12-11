@@ -4,6 +4,7 @@ import { addCounters, removeCounters } from '../ops.js';
 import { subjects, num, rememberNumber, chooseCards } from './util.js';
 import { counterKey, evalNum } from '../values.js';
 import { emit } from '../events.js';
+import { resolveDefined } from '../defined.js';
 import { registerFilterProp } from '../registry.js';
 registerFilterProp('IsMonstrous', (_fc, c) => typeof c !== 'string' && !!c.special?.monstrous);
 import { matchesFilter, filterCtxFor } from '../filters.js';
@@ -20,7 +21,7 @@ export function* putCountersOn(ctx: Ctx, ref: TargetRef, type: string, n: number
 }
 
 registerEffect('PutCounter', {
-  handledParams: ['CounterType', 'CounterNum', 'Defined', 'ValidTgts', 'Placer', 'ETB', 'SpellDescription', 'RememberAmount', 'CounterTypePerDefined', 'Monstrosity', 'UpTo', 'MaxFromEffect', 'Choices', 'ChoiceAmount', 'MinChoiceAmount', 'ChoiceTitle', 'DividedAsYouChoose', 'Bolster', 'Adapt', 'Support'],
+  handledParams: ['CounterType', 'CounterNum', 'Defined', 'ValidTgts', 'Placer', 'ETB', 'SpellDescription', 'RememberAmount', 'CounterTypePerDefined', 'Monstrosity', 'UpTo', 'MaxFromEffect', 'Choices', 'ChoiceAmount', 'MinChoiceAmount', 'ChoiceTitle', 'DividedAsYouChoose', 'Bolster', 'Adapt', 'Support', 'EachFromSource', 'CounterTypes'],
   aiKind: 'counters',
   *resolve(ctx, ab) {
     // Monstrosity N (701.37): "if this creature isn't monstrous, put N +1/+1 counters on it and it becomes monstrous"
@@ -67,6 +68,34 @@ registerEffect('PutCounter', {
       const picked = yield* chooseCards(ctx, ctx.controller, pool, 0, Math.min(n, pool.length), `${ctx.sourceName}: support ${n} — choose up to ${n} other creature${n > 1 ? 's' : ''}`);
       for (const o of picked) yield* putCountersOn(ctx, { kind: 'object', id: o.id }, 'P1P1', 1);
       if (picked.length) g.log(`${ctx.sourceName} supports ${picked.map((o) => g.r(o)).join(', ')}.`);
+      return;
+    }
+    // CounterType$ EachFromSource: "put its counters on target creature" (The Ozolith, Bred for the Hunt-likes): each kind of counter the
+    // EachFromSource$ card has; CounterNum$ given = that many of each kind, else as many as it had
+    if (ab.params.CounterType === 'EachFromSource') {
+      const g = ctx.g;
+      const from = resolveDefined(ctx, ab.params.EachFromSource ?? 'Self').objects;
+      const kinds: Record<string, number> = {};
+      for (const f of from) for (const [k, v] of Object.entries(f.counters ?? {})) if (v > 0) kinds[k] = (kinds[k] ?? 0) + v;
+      const fixed = ab.params.CounterNum !== undefined ? num(ctx, ab, 'CounterNum', 1) : undefined;
+      for (const o of subjects(ctx, ab, 'Self').objects) {
+        if (!g.obj(o.id)) continue;
+        for (const [k, v] of Object.entries(kinds)) {
+          const got = yield* putCountersOn(ctx, { kind: 'object', id: o.id }, k, fixed ?? v);
+          if (got) g.log(`${ctx.sourceName} puts ${got} ${k} counter${got > 1 ? 's' : ''} on ${g.r(o.id)}.`);
+        }
+      }
+      return;
+    }
+    // CounterTypes$ P1P1,Double Strike: "put a +1/+1 counter and a double strike counter on it" (one of each, CounterNum$ each)
+    if (ab.params.CounterTypes && !ab.params.CounterTypes.startsWith('EachType') && ab.params.CounterTypes !== 'True') {
+      const g = ctx.g;
+      const n = num(ctx, ab, 'CounterNum', 1);
+      const kinds = ab.params.CounterTypes.split(',').map((x) => counterKey(x.trim())).filter(Boolean);
+      for (const o of subjects(ctx, ab, 'Self').objects) {
+        if (!g.obj(o.id)) continue;
+        for (const k of kinds) { const got = yield* putCountersOn(ctx, { kind: 'object', id: o.id }, k, n); if (got) g.log(`${ctx.sourceName} puts ${got} ${k} counter${got > 1 ? 's' : ''} on ${g.r(o.id)}.`); }
+      }
       return;
     }
     const raw = ab.params.CounterType ?? 'P1P1';
@@ -119,7 +148,7 @@ registerEffect('PutCounter', {
 });
 
 registerEffect('PutCounterAll', {
-  handledParams: ['CounterType', 'CounterNum', 'ValidCards', 'ValidDescription', 'RememberAmount'],
+  handledParams: ['CounterType', 'CounterNum', 'ValidCards', 'ValidDescription', 'RememberAmount', 'CounterType2', 'CounterNum2', 'ValidCards2'],
   aiKind: 'counters',
   *resolve(ctx, ab) {
     const type = counterKey(ab.params.CounterType ?? 'P1P1');
@@ -128,7 +157,15 @@ registerEffect('PutCounterAll', {
     fc.x = ctx.x;
     if (!fc.targets) fc.targets = ctx.targets;
     if (!fc.remembered) fc.remembered = ctx.remembered;
-    for (const o of ctx.g.inZone('battlefield')) if (matchesFilter(fc, ab.params.ValidCards ?? 'Creature', o)) rememberNumber(ctx, ab, yield* putCountersOn(ctx, { kind: 'object', id: o.id }, type, n));
+    const objs = ctx.g.inZone('battlefield').filter((o) => matchesFilter(fc, ab.params.ValidCards ?? 'Creature', o));
+    for (const o of objs) rememberNumber(ctx, ab, yield* putCountersOn(ctx, { kind: 'object', id: o.id }, type, n));
+    // a second kind of counter: on the same cards (CounterType2$) or on ValidCards2$ ("and a loyalty counter on each planeswalker you control")
+    if (ab.params.CounterType2) {
+      const t2 = counterKey(ab.params.CounterType2);
+      const n2 = ab.params.CounterNum2 !== undefined ? num(ctx, ab, 'CounterNum2', 1) : n;
+      const objs2 = ab.params.ValidCards2 ? ctx.g.inZone('battlefield').filter((o) => matchesFilter(fc, ab.params.ValidCards2!, o)) : objs;
+      for (const o of objs2) if (ctx.g.obj(o.id)) yield* putCountersOn(ctx, { kind: 'object', id: o.id }, t2, n2);
+    }
   },
 });
 
@@ -144,6 +181,24 @@ registerEffect('RemoveCounter', {
   },
 });
 
+// RemoveCounterAll: "remove all <type> counters from each <ValidCards>" (AllCounters$ True) or N from each
+registerEffect('RemoveCounterAll', {
+  handledParams: ['ValidCards', 'CounterType', 'AllCounters', 'CounterNum', 'ValidZone', 'RememberAmount'],
+  *resolve(ctx, ab) {
+    const g = ctx.g;
+    const fc = filterCtxFor(g, ctx.controller, ctx.source, ctx.svars);
+    fc.remembered = ctx.remembered; fc.targets = ctx.targets; fc.x = ctx.x;
+    const zones = (ab.params.ValidZone ?? 'Battlefield').split(',').map((z) => z.trim().toLowerCase()) as 'battlefield'[];
+    const type = ab.params.CounterType === 'Any' ? undefined : counterKey(ab.params.CounterType ?? 'P1P1');
+    const n = ab.params.AllCounters === 'True' ? 1e9 : num(ctx, ab, 'CounterNum', 1);
+    let total = 0;
+    for (const o of zones.flatMap((z) => g.inZone(z)).filter((o) => matchesFilter(fc, ab.params.ValidCards ?? 'Card', o))) {
+      for (const t of type ? [type] : Object.keys(o.counters)) total += removeCounters(g, { kind: 'object', id: o.id }, t, n);
+    }
+    rememberNumber(ctx, ab, total);
+  },
+});
+
 // Rad counters (Fallout): "each opponent gets N rad counters" (radiation.ts mills them away at the precombat main phase)
 registerEffect('Radiation', {
   handledParams: ['Defined', 'Num', 'ValidTgts'],
@@ -153,6 +208,49 @@ registerEffect('Radiation', {
     for (const p of subjects(ctx, ab, 'You').players) {
       const k = yield* putCountersOn(ctx, { kind: 'player', id: p }, 'RAD', n);
       if (k) ctx.g.log(`${ctx.g.pn(p)} gets ${k} rad counter${k === 1 ? '' : 's'}.`);
+    }
+  },
+});
+
+// "Put a <kind> counter on it or remove one from it" (Clockspinning, Aether Snap-likes, battles' Saga boast, Dralnu's Crusade-likes)
+registerEffect('AddOrRemoveCounter', {
+  handledParams: ['CounterType', 'CounterNum', 'Defined', 'ValidTgts', 'TgtZone', 'EachExistingCounter', 'RemoveConditionSVar', 'Optional', 'DefinedPlayer', 'RememberRemovedCards'],
+  *resolve(ctx, ab) {
+    const g = ctx.g;
+    const p = ab.params;
+    const n = num(ctx, ab, 'CounterNum', 1);
+    const chooser = p.DefinedPlayer ? (resolveDefined(ctx, p.DefinedPlayer).players[0] ?? ctx.controller) : ctx.controller;
+    for (const o of subjects(ctx, ab, 'Self').objects) {
+      const cur = g.obj(o.id);
+      if (!cur) continue;
+      let kinds: string[];
+      if (p.CounterType) kinds = [counterKey(p.CounterType)];
+      else {
+        const have = Object.keys(cur.counters).filter((k) => (cur.counters[k] ?? 0) > 0);
+        if (p.EachExistingCounter === 'True' || have.length <= 1) kinds = have;
+        else {
+          const resp = yield { kind: 'chooseOption', purpose: 'other', player: chooser, sourceId: ctx.source?.id, prompt: `Choose a kind of counter on ${g.nameOf(cur)}`, options: have.map((k) => ({ id: k, label: k })), min: 1, max: 1, cancellable: false };
+          kinds = [resp.kind === 'options' && have.includes(resp.ids[0]) ? resp.ids[0] : have[0]];
+        }
+      }
+      for (const k of kinds) {
+        const now = g.obj(o.id);
+        if (!now) break;
+        let mode: 'add' | 'remove' | 'none';
+        if (p.RemoveConditionSVar) mode = evalNum(ctx, p.RemoveConditionSVar) > 0 ? 'remove' : 'add';
+        else {
+          const opts = [{ id: 'add', label: `Put ${n === 1 ? 'a' : n} ${k} counter${n === 1 ? '' : 's'}` }];
+          if ((now.counters[k] ?? 0) > 0) opts.push({ id: 'remove', label: `Remove ${n === 1 ? 'a' : n} ${k} counter${n === 1 ? '' : 's'}` });
+          if (p.Optional === 'True') opts.push({ id: 'none', label: 'Neither' });
+          const resp = yield { kind: 'chooseOption', purpose: 'other', player: chooser, sourceId: ctx.source?.id, prompt: `${g.nameOf(now)}: put or remove a ${k} counter?`, options: opts, min: 1, max: 1, cancellable: false };
+          mode = (resp.kind === 'options' ? resp.ids[0] : 'add') as typeof mode;
+        }
+        if (mode === 'add') yield* putCountersOn(ctx, { kind: 'object', id: now.id }, k, n);
+        else if (mode === 'remove') {
+          const r = removeCounters(g, { kind: 'object', id: now.id }, k, n);
+          if (r > 0 && p.RememberRemovedCards === 'True' && !ctx.remembered.includes(now.id)) ctx.remembered.push(now.id);
+        }
+      }
     }
   },
 });

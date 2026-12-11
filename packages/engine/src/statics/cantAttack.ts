@@ -52,3 +52,50 @@ registerStatic('CantAttackUnless', {
     return !tgt;
   },
 });
+
+// "assigns no combat damage this turn" (Effect statics) and Doran-style "assigns combat damage equal to its toughness"
+for (const mode of ['AssignNoCombatDamage', 'CombatDamageToughness']) {
+  registerStatic(mode, {
+    handledParams: ['ValidCard', 'EffectZone', 'Description', 'Secondary', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone'],
+    applies(sc, subject) { return !!subject && typeof subject !== 'string' && matchSubject(sc, 'ValidCard', subject); },
+  });
+}
+
+// "<creatures> block this turn if able" (Effect statics; combat.ts applyBlockRequirements)
+registerStatic('MustBlock', {
+  handledParams: ['ValidCreature', 'EffectZone', 'Description', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone'],
+  applies(sc, subject) { return !!subject && typeof subject !== 'string' && matchSubject(sc, 'ValidCreature', subject); },
+});
+
+// "Players can't play lands" (Worms, Solitary Confinement-likes); checked by cast.ts canPlayLandNow / effects/play.ts
+registerStatic('CantPlayLand', {
+  handledParams: ['Player', 'Origin', 'EffectZone', 'Description', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone'],
+  applies(sc, subject) { return typeof subject === 'string' && matchSubject(sc, 'Player', subject); },
+});
+
+// "Untap CARDNAME during each other player's untap step" (turn.ts untapStep)
+registerStatic('UntapOtherPlayer', {
+  handledParams: ['ValidCard', 'EffectZone', 'Description', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone'],
+  applies(sc, subject) { return !!subject && typeof subject !== 'string' && matchSubject(sc, 'ValidCard', subject); },
+});
+
+// "<permanents> can't be sacrificed" / "Spells and abilities your opponents control can't cause you to sacrifice permanents"
+// (extra: forCost, causeController, triggered). Checked by effects/sacrifice*.ts and costs.ts.
+registerStatic('CantSacrifice', {
+  handledParams: ['ValidCard', 'ValidCause', 'ForCost', 'EffectZone', 'ActiveZones', 'Secondary', 'Description', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone'],
+  applies(sc, subject, extra) {
+    if (!subject || typeof subject === 'string' || !matchSubject(sc, 'ValidCard', subject)) return false;
+    const forCost = !!extra?.forCost;
+    if (sc.st.params.ForCost === 'False' && forCost) return false;
+    const vc = sc.st.params.ValidCause;
+    if (vc) {
+      if (forCost) return false;
+      const cc = extra?.causeController as string | undefined;
+      if (!cc) return false;
+      if (/OppCtrl/.test(vc) && !sc.g.opponents(sc.controller).includes(cc)) return false;
+      if (/YouCtrl/.test(vc) && cc !== sc.controller) return false;
+      if (/^Triggered/.test(vc) && !extra?.triggered) return false;
+    }
+    return true;
+  },
+});

@@ -5,6 +5,10 @@ import { evalNum, ctxForSource } from '../values.js';
 import { runChain } from '../resolve.js';
 import { queryStatic } from '../statics.js';
 import { registerEffect } from '../registry.js';
+import { resolveDefined } from '../defined.js';
+import type { ReplacementCtx } from '../registry.js';
+import type { GameEvent } from '../state.js';
+import type { TargetRef } from '@commandery/shared';
 
 /** `DB$ ReplaceDamage | Amount$ N` inside a damage prevention replacement (Rock Hydra): prevent only N of the damage. */
 registerEffect('ReplaceDamage', {
@@ -29,14 +33,23 @@ export function damageAmountReplacer(svars: Record<string, string>, name: string
   return sub && sub.api === 'ReplaceEffect' && sub.params.VarName === 'DamageAmount' && !sub.params.SubAbility ? sub : undefined;
 }
 
+/** `ReplaceWith$ X` where X is `DB$ ReplaceEffect | VarName$ Affected | VarValue$ Self` (Pariah, Palisade Giant, Kjeldoran Royal
+ *  Guard): the damage is dealt to something else instead. `DamageTarget$` on the replacement names the new recipient. */
+export function redirectReplacer(svars: Record<string, string>, name: string | undefined) {
+  const sub = svarAbility(svars, name);
+  return sub && sub.api === 'ReplaceEffect' && sub.params.VarName === 'Affected' ? sub : undefined;
+}
+
 registerReplacement('DamageDone', {
-  handledParams: ['ValidSource', 'ValidTarget', 'IsCombat', 'Prevent', 'ReplaceWith', 'ActiveZones', 'Description', 'PreventionEffect', 'AlwaysReplace', 'ValidCard', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone'],
+  handledParams: ['ValidSource', 'ValidTarget', 'IsCombat', 'Prevent', 'ReplaceWith', 'ActiveZones', 'Description', 'PreventionEffect', 'AlwaysReplace', 'ValidCard', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone', 'DamageTarget'],
   applies(rc, ev) {
     const p = rc.repl.params;
-    if (p.Prevent !== 'True' && !damageAmountReplacer(rc.svars, p.ReplaceWith) && !preventionChain(rc.svars, p)) return false;
+    if (p.Prevent !== 'True' && !damageAmountReplacer(rc.svars, p.ReplaceWith) && !preventionChain(rc.svars, p) && !redirectReplacer(rc.svars, p.ReplaceWith)) return false;
+    if (redirectReplacer(rc.svars, p.ReplaceWith) && !redirectTarget(rc, ev)) return false;
     if ((ev.amount ?? 0) <= 0) return false;
     // "the damage can't be prevented" (Banefire with X >= 5, Skullcrack)
     if (p.Prevent === 'True' || p.PreventionEffect === 'True') {
+      if (ev.extra?.noPrevention) return false;
       const s = ev.source ? rc.g.obj(ev.source) ?? rc.g.s.lki[ev.source]?.obj : undefined;
       if (s && queryStatic(rc.g, 'CantPreventDamage', s)) return false;
     }
@@ -57,6 +70,19 @@ registerReplacement('DamageDone', {
   },
   *apply(rc, ev) {
     if (rc.repl.params.Prevent === 'True') return { ev, prevented: true };
+    const redirect = redirectReplacer(rc.svars, rc.repl.params.ReplaceWith);
+    if (redirect) {
+      const to = redirectTarget(rc, ev)!;
+      const name = to.kind === 'player' ? rc.g.pn(to.id) : rc.g.r(to.id);
+      rc.g.log(`${rc.g.nameOf(rc.source)}: the damage is dealt to ${name} instead.`);
+      const next = redirect.params.SubAbility ? svarAbility(rc.svars, redirect.params.SubAbility) : undefined;
+      if (next) {
+        const ctx = ctxForSource(rc.g, rc.source, rc.svars);
+        ctx.event = ev;
+        yield* runChain(ctx, next, redirect.params.SubAbility);
+      }
+      return { ev: { ...ev, target: to } };
+    }
     const chain = preventionChain(rc.svars, rc.repl.params);
     if (chain) {
       const ctx = ctxForSource(rc.g, rc.source, rc.svars);
@@ -77,3 +103,25 @@ registerReplacement('DamageDone', {
     return n <= 0 ? { ev: { ...ev, amount: 0 }, prevented: true } : { ev: { ...ev, amount: n } };
   },
 });
+
+function redirectTarget(rc: ReplacementCtx, ev: GameEvent): TargetRef | undefined {
+  const sub = redirectReplacer(rc.svars, rc.repl.params.ReplaceWith)!;
+  const def = rc.repl.params.DamageTarget ?? sub.params.VarValue ?? 'Self';
+  let to: TargetRef | undefined;
+  if (def === 'Self' || def === 'EffectSource') to = rc.source.zone === 'battlefield' || def === 'Self' ? { kind: 'object', id: rc.source.id } : undefined;
+  else if (def === 'Enchanted' || def === 'Equipped') to = rc.source.attachedTo ? { kind: 'object', id: rc.source.attachedTo } : undefined;
+  else {
+    const ctx = ctxForSource(rc.g, rc.source, rc.svars);
+    ctx.event = ev;
+    const r = resolveDefined(ctx, def);
+    to = r.objects[0] ? { kind: 'object', id: r.objects[0].id } : r.players[0] ? { kind: 'player', id: r.players[0] } : undefined;
+  }
+  if (!to) return undefined;
+  if (to.kind === 'object') {
+    const o = rc.g.obj(to.id);
+    if (!o || o.zone !== 'battlefield') return undefined;
+  }
+  // already going there: nothing to replace
+  if (ev.target && ev.target.kind === to.kind && ev.target.id === to.id) return undefined;
+  return to;
+}

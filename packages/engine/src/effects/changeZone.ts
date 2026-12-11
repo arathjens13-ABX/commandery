@@ -132,7 +132,7 @@ export function* moveAll(ctx: Ctx, ab: ScriptAbility, objs: GameObject[], dest: 
 const LAND_TYPES = new Set(['Plains', 'Island', 'Swamp', 'Mountain', 'Forest', 'Desert', 'Gate', 'Lair', 'Locus', 'Cave', 'Sphere', 'Town', 'Urza\'s', 'Mine', 'Power-Plant', 'Tower', 'Planet']);
 
 const PARAMS = [
-  'Origin', 'Destination', 'Defined', 'ValidTgts', 'ChangeType', 'ChangeTypeDesc', 'ChangeNum', 'RememberChanged', 'Reveal', 'Shuffle', 'ShuffleNonMandatory', 'Tapped', 'Attacking', 'Unearth', 'Transformed',
+  'Origin', 'Destination', 'Defined', 'ValidTgts', 'ThisDefinedAndTgts', 'DifferentNames', 'ChangeType', 'ChangeTypeDesc', 'ChangeNum', 'RememberChanged', 'Reveal', 'Shuffle', 'ShuffleNonMandatory', 'Tapped', 'Attacking', 'Unearth', 'Transformed',
   'Mandatory', 'Optional', 'GainControl', 'LibraryPosition', 'Hidden', 'NoLooking', 'SelectPrompt', 'DefinedPlayer', 'Chooser', 'NoReveal', 'FaceDown', 'WithCountersType',
   'WithCountersAmount', 'Imprint', 'ForgetChanged', 'TgtZone', 'AtEOT', 'Reorder', 'RememberLKI', 'Fizzle', 'Optional', 'Exiler', 'ExileFaceDown', 'ShareLandType', 'NoShuffle', 'AtRandom', 'OriginAlternative', 'AlternativeDecider', 'AlternativeMessage', 'StaticEffect', 'DestinationAlternative', 'LibraryPositionAlternative', 'AttachedTo',
 ];
@@ -196,6 +196,18 @@ registerEffect('ChangeZone', {
           const lt = landTypes(first[0]);
           const rest = cands.filter((o) => o !== first[0] && landTypes(o).some((t) => lt.includes(t)));
           chosen.push(...(yield* chooseCards(ctx, searcher, rest, Math.max(0, min - 1), maxN - 1, `Choose up to ${maxN - 1} more that share a land type with ${g.r(first[0])}`)));
+        }
+      } else if (p.DifferentNames === 'True' && maxN > 1) {
+        // "up to three Aura cards with different names": one at a time, each pick removes its name from the rest
+        chosen = [];
+        let pool = [...cands];
+        while (chosen.length < maxN && pool.length) {
+          const left = maxN - chosen.length;
+          const pick = yield* chooseCards(ctx, searcher, pool, chosen.length < min ? 1 : 0, 1, `${chooseCardsPrompt(maxN, p.ChangeTypeDesc ?? describeFilter(p.ChangeType))} (different names; ${left} left)`);
+          if (!pick[0]) break;
+          chosen.push(pick[0]);
+          const nm = g.nameOf(pick[0]);
+          pool = pool.filter((o) => o !== pick[0] && g.nameOf(o) !== nm);
         }
       } else if (p.AtRandom === 'True') {
         // "return a creature card at random from your graveyard"

@@ -8,7 +8,7 @@ import { parseInlineScript } from '../characteristics.js';
 import { matchesFilter, filterCtxOf } from '../filters.js';
 import type { GameObject } from '../state.js';
 
-export const SUPPORTED_ATTRIBUTES = ['Solved', 'Suspected', 'Saddled', 'Harnessed'];
+export const SUPPORTED_ATTRIBUTES = ['Solved', 'Suspected', 'Saddled', 'Harnessed', 'Prepared'];
 
 registerEffect('AlterAttribute', {
   handledParams: ['Attributes', 'Activate'],

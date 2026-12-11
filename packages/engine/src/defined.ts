@@ -118,6 +118,8 @@ export function resolveDefined(ctx: Ctx, def: string | undefined, ownTargets?: T
       case 'ReplacedCard': case 'ReplacedTarget': { const o = ctx.scratch.replacedCard as GameObject | undefined; if (o) out.objects.push(o); break; }
       case 'RememberedLKI': case 'DelayTriggerRememberedLKI': case 'DelayTriggerRemembered': remToResult(ctx, ctx.remembered, out); break;
       case 'Imprinted': remToResult(ctx, ctx.imprinted, out); break;
+      // cards encoded on this creature (Cipher)
+      case 'Encoded': { const src = ctx.source; if (src) for (const o of g.inZone('exile')) if (o.special?.encodedOn === src.id) out.objects.push(o); break; }
       case 'Enchanted': case 'Equipped': case 'AttachedTo': case 'EnchantedBy': {
         const src = ctx.source ?? ctx.sourceLki?.obj;
         if (src?.attachedTo) {
@@ -142,6 +144,7 @@ export function resolveDefined(ctx: Ctx, def: string | undefined, ownTargets?: T
       }
       case 'ChosenPlayer': case 'Player.Chosen': case '.Chosen': if (ctx.source?.chosen.player) out.players.push(ctx.source.chosen.player); break;
       case 'You.Controller': break;
+      case 'TriggeredCards': { const ids = (ev?.extra?.cards as string[] | undefined) ?? (ev?.card ? [ev.card] : []); for (const id of ids) { const o = objOrLki(ctx, id); if (o) out.objects.push(o); } break; }
       case 'TriggeredCard': case 'TriggeredNewCard': case 'TriggeredNewCardLKICopy': if (ev?.card) { const o = objOrLki(ctx, ev.card); if (o) out.objects.push(o); } break;
       case 'TriggeredCardLKICopy': case 'TriggeredCardLKI': if (ev?.oldId || ev?.card) { const o = (ev.oldId ? objOrLki(ctx, ev.oldId) : undefined) ?? (ev.card ? objOrLki(ctx, ev.card) : undefined); if (o) out.objects.push(o); } break;
       case 'TriggeredCardLKIController': if (ev?.oldId || ev?.card) { const o = objOrLki(ctx, (ev.oldId ?? ev.card)!); if (o) out.players.push(o.controller); } break;

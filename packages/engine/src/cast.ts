@@ -1,4 +1,5 @@
 // Legal action generation, mana sources/payment, casting (601.2), activation (602.2), land plays (305).
+import { extraLandPlays } from './statics/continuous.js';
 import type { PlayerId, ObjectId, ScriptAbility, LegalAction, ManaSymbol, ManaPool, TargetRef, Color, CardFace, DecisionResponse } from '@commandery/shared';
 import { restoreSnapshot, type G } from './core.js';
 import type { GameObject, StackItem } from './state.js';
@@ -9,9 +10,10 @@ import { parseManaCost, resolveX, addGeneric, slotsToText, emptyPool, MANA_SYMBO
 import { parseCosts, canPayParts, payParts, isSummoningSick, type ParsedCosts } from './costs.js';
 import { solveCost, type SolverSource } from './manaSolver.js';
 import { getEffect, getKeyword, keywordName, keywordArg } from './registry.js';
+import { castSpecial } from './effects/play.js';
 import { ctxFor, runChain, describe } from './resolve.js';
 import { collectNeeds, chooseTargetsFor, announceTargets } from './targeting.js';
-import { moveObject, tapObject, loseLife, addCounters } from './ops.js';
+import { moveObject, tapObject, loseLife, addCounters, newObject } from './ops.js';
 import { filterCtxFor, matchesFilter } from './filters.js';
 import { emit } from './events.js';
 import { staticAmount, queryStatic } from './statics.js';
@@ -410,7 +412,8 @@ export function sorceryTiming(g: G, player: PlayerId): boolean {
 
 export function canPlayLandNow(g: G, player: PlayerId): boolean {
   const p = g.player(player);
-  return sorceryTiming(g, player) && p.landsPlayed < 1 + p.landsPlayableExtra + staticAmount(g, 'AdditionalLandDrop', player);
+  if (queryStatic(g, 'CantPlayLand', player)) return false;
+  return sorceryTiming(g, player) && p.landsPlayed < 1 + p.landsPlayableExtra + staticAmount(g, 'AdditionalLandDrop', player) + extraLandPlays(g, player);
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -558,7 +561,9 @@ export function castOptionsFor(g: G, player: PlayerId, obj: GameObject): CastOpt
     const d0 = g.def(obj)!;
     const fcount = d0.layout === 'modal_dfc' || d0.layout === 'split' || d0.layout === 'adventure' ? d0.faces.length : 1;
     const forced: CastOption[] = [];
-    for (let fi = 0; fi < fcount; fi++) {
+    // a prepared copy is cast as its prepare spell (the last face)
+    const faceList = forcedPlay.alt === 'prepared' ? [d0.faces.length - 1] : Array.from({ length: fcount }, (_, i) => i);
+    for (const fi of faceList) {
       const f = d0.faces[fi];
       if (!f || f.types.cardTypes.includes('Land')) continue;
       const pc = parseManaCost(f.manaCost);
@@ -675,6 +680,8 @@ export function castOptionsFor(g: G, player: PlayerId, obj: GameObject): CastOpt
       let timing: CastOption['timing'];
       let costStr = cost;
       if (kn === 'Dash') alt = 'dash';
+      else if (kn === 'Prototype') alt = 'prototype';
+      else if (kn === 'Awaken') { alt = 'awaken'; costStr = keywordArg(k).split(':')[1] ?? ''; }
       else if (kn === 'Mutate') alt = 'mutate';
       else if (kn === 'Warp') alt = 'warp';
       else if (kn === 'Bestow') alt = 'bestow';
@@ -694,6 +701,21 @@ export function castOptionsFor(g: G, player: PlayerId, obj: GameObject): CastOpt
           return c.subtypes.some((st) => types.has(st)) || c.keywords.includes('Changeling');
         }) && Object.values(ti.damageDealtToPlayers ?? {}).some((n) => n > 0);
       }
+      // Freerunning (702.173): if you dealt combat damage to a player this turn with an Assassin or a commander
+      else if (kn === 'Freerunning') {
+        alt = 'freerunning';
+        ok = Object.values(ti.damageDealtToPlayers ?? {}).some((n) => n > 0) && (ti.combatDamageDealtBy ?? []).some((id) => {
+          const o = g.obj(id) ?? g.s.lki[id]?.obj;
+          if (!o || o.controller !== player) return false;
+          return !!o.commanderKey || chars(g, o).subtypes.includes('Assassin') || chars(g, o).keywords.includes('Changeling');
+        });
+      }
+      // Sneak (702.190): cast for its sneak cost during the declare blockers step by also returning an unblocked attacker you control
+      else if (kn === 'Sneak') {
+        alt = 'sneak'; timing = 'instant';
+        ok = g.s.step === 'declareBlockers' && !!g.s.combat?.attackers.some((a) => !a.blocked && g.obj(a.id)?.controller === player);
+        costStr = `${cost} Return<1/Creature.attacking+unblocked+YouCtrl/unblocked attacker you control>`;
+      }
       // MayFlashCost: "You may cast this spell as though it had flash if you pay {N} more to cast it."
       else if (kn === 'MayFlashCost') { alt = 'flashcost'; timing = 'instant'; costStr = ''; }
       if (!alt || !ok) continue;
@@ -708,6 +730,11 @@ export function castOptionsFor(g: G, player: PlayerId, obj: GameObject): CastOpt
       if (pcs.unsupported.length || pcs.tap || pcs.untap) continue;
       out.push({ obj, faceIndex: 0, alt, label: `${f.name} (${kn.toLowerCase()})`, slots: pcs.slots, hasX: pcs.hasX, extra: pcs.parts.length ? pcs : null, castFrom: zone, commander: !!obj.commanderKey && zone === 'command', timing });
     }
+  }
+  // Fuse (702.102): cast both halves of a split card from hand, paying both costs; the right half's effects follow the left's
+  if (zone === 'hand' && !obj.faceDown && d.faces.length === 2 && d.faces[0].keywords.includes('Fuse')) {
+    const a = parseManaCost(d.faces[0].manaCost), b = parseManaCost(d.faces[1].manaCost);
+    out.push({ obj, faceIndex: 0, alt: 'fuse', label: `${d.faces[0].name} // ${d.faces[1].name} (fused)`, slots: [...a.slots, ...b.slots], hasX: a.hasX || b.hasX, extra: null, castFrom: zone, commander: false });
   }
   // Plot (702.170): a plotted card may be cast from exile without paying its mana cost on a later turn, as a sorcery.
   // Warp (702.185): a card exiled by its warp ability may be cast from exile on a later turn.
@@ -902,6 +929,8 @@ export function spellAdditionalParts(face: CardFace | Chars): ParsedCosts | null
 /** Spell abilities root for a face (first SP) or a synthetic permanent-spell marker. */
 export function spellRoot(face: CardFace | Chars): ScriptAbility {
   const sp = face.abilities.find((a) => a.kind === 'SP');
+  // "SP$ PermanentCreature | Cost$ 2 W tapXType<...>": a permanent spell whose line only carries extra costs (paid via spellAdditionalParts)
+  if (sp && /^Permanent(Creature|Noncreature)$/.test(sp.api)) return { kind: 'SP', api: '__Permanent', params: {}, raw: '' };
   if (sp) return sp;
   return { kind: 'SP', api: '__Permanent', params: {}, raw: '' };
 }
@@ -1126,6 +1155,8 @@ export function canActivate(g: G, player: PlayerId, o: GameObject, c: Chars, ab:
   if (o.zone === 'battlefield' && o.controller !== player) return false;
   if (o.zone !== 'battlefield' && o.owner !== player) return false;
   if (queryStatic(g, 'CantBeActivated', o, { player, ability: ab })) return false;
+  // detained (701.35) and similar: "its activated abilities can't be activated" (mana abilities included)
+  if (o.zone === 'battlefield' && c.keywords.includes("CARDNAME's activated abilities can't be activated.")) return false;
   const pc = parseCosts(p.Cost);
   if (pc.unsupported.length) return false;
   const mana = isManaAbility(ab);
@@ -1152,6 +1183,8 @@ export function canActivate(g: G, player: PlayerId, o: GameObject, c: Chars, ab:
   }
   // Power-up (702.183): activate only once (for this object); costs less by its mana cost if it entered this turn
   if (p.PowerUp === 'True' && (s.abilityUses[`pu:${o.id}:${idx}`] ?? 0) >= 1) return false;
+  // Exhaust (702.177): activate each exhaust ability only once (for this object)
+  if (p.Exhaust === 'True' && (s.abilityUses[`ex:${o.id}:${idx}`] ?? 0) >= 1) return false;
   if (p.ActivationLimit) {
     const lim = parseInt(p.ActivationLimit, 10);
     if ((s.abilityUses[`act:${o.id}:${idx}@${s.turn}`] ?? 0) >= lim) return false;
@@ -1348,6 +1381,21 @@ export function* castSpell(g: G, player: PlayerId, objId: ObjectId, optionKey: n
         optParts.push(parseCosts(`Sac<1/Creature.powerGE${n === 'X' ? x : n}/creature with power ${n === 'X' ? x : n} or greater>`));
         paid.casualty = true;
       }
+    } else if (kn === 'Conspire') {
+      // Conspire (702.78): as you cast it, you may tap two untapped creatures you control that share a color with it; when you do, copy it
+      const fc = filterCtxFor(g, player, moved);
+      if (g.battlefieldOf(player).filter((o) => !o.tapped && matchesFilter(fc, 'Creature.sharesColorWith', o)).length < 2) continue;
+      const resp = yield { kind: 'chooseOption', purpose: 'kicker', player, prompt: `Conspire: tap two untapped creatures that share a color with ${face.name} to copy it?`, sourceId: moved.id, options: [{ id: 'yes', label: 'Conspire' }, { id: 'no', label: 'No' }], min: 1, max: 1, cancellable: true };
+      if (resp.kind === 'cancel') return fail();
+      if (resp.kind === 'options' && resp.ids[0] === 'yes') { optParts.push(parseCosts('tapXType<2/Creature.sharesColorWith/untapped creatures that share a color with it>')); paid.conspire = true; }
+    } else if (kn === 'Bargain') {
+      // Bargain (702.166): you may sacrifice an artifact, enchantment or token as you cast this spell
+      const fc = filterCtxFor(g, player, moved);
+      const spec = 'Artifact,Enchantment,Card.token';
+      if (!g.battlefieldOf(player).some((o) => matchesFilter(fc, spec, o))) continue;
+      const resp = yield { kind: 'chooseOption', purpose: 'kicker', player, prompt: `Bargain ${face.name}? (sacrifice an artifact, enchantment or token)`, sourceId: moved.id, options: [{ id: 'yes', label: 'Bargain' }, { id: 'no', label: 'No' }], min: 1, max: 1, cancellable: true };
+      if (resp.kind === 'cancel') return fail();
+      if (resp.kind === 'options' && resp.ids[0] === 'yes') { optParts.push(parseCosts(`Sac<1/${spec}/artifact, enchantment or token>`)); paid.bargain = true; }
     } else if (kn === 'Gift') {
       // Gift (702.174): you may promise an opponent a gift as you cast it
       const opps = g.opponents(player).filter((p) => g.player(p).status === 'playing');
@@ -1385,9 +1433,43 @@ export function* castSpell(g: G, player: PlayerId, objId: ObjectId, optionKey: n
     if (resp.kind === 'cancel') return fail();
     if (resp.kind === 'options' && resp.ids[0] === 'yes') { optSlots.push(...pcs.slots); optParts.push(pcs); paid.optionalCost = true; }
   }
+  // Splice onto <type> (702.47): reveal cards with splice from your hand and pay their splice costs; their text is added to this spell
+  const splices: string[] = [];
+  if (opt.alt === 'fuse' && moved.cardId) splices.push(`${moved.cardId}#1`);
+  if (!faceDownCast) {
+    const myTypes = new Set([...face.types.cardTypes, ...face.types.subtypes]);
+    for (const hid of [...g.s.lists[player].hand]) {
+      const ho = g.obj(hid);
+      const hd = ho && hid !== moved.id ? g.def(ho) : undefined;
+      if (!hd || !ho) continue;
+      for (const k of hd.faces[0].keywords) {
+        if (keywordName(k) !== 'Splice') continue;
+        const [onto, ...rest] = keywordArg(k).split(':');
+        if (!onto.split(',').some((t) => myTypes.has(t.trim()))) continue;
+        const pcs = parseCosts(rest.join(':'));
+        if (pcs.unsupported.length || pcs.tap) continue;
+        const resp = yield { kind: 'chooseOption', purpose: 'kicker', player, prompt: `Splice ${hd.faces[0].name} onto ${face.name} for ${pcs.manaText || rest.join(':')}?`, sourceId: hid, options: [{ id: 'yes', label: 'Splice' }, { id: 'no', label: 'No' }], min: 1, max: 1, cancellable: true };
+        if (resp.kind === 'cancel') return fail();
+        if (resp.kind === 'options' && resp.ids[0] === 'yes') {
+          optSlots.push(...pcs.slots); if (pcs.parts.length) optParts.push(pcs);
+          splices.push(ho.cardId!);
+          g.log(`${g.pn(player)} reveals ${hd.faces[0].name} and splices it onto ${face.name}.`);
+        }
+        break;
+      }
+    }
+  }
+  if (splices.length) item.scratch = { ...(item.scratch ?? {}), splices };
   kickerSlots = kickerSlots.concat(optSlots);
   // targets (601.2c)
   let needs = collectNeeds(ctx, rootForTargets, item.modes);
+  splices.forEach((cid, i) => {
+    const [cid0, fi] = cid.split('#');
+    const sf = g.db.byId.get(cid0)?.faces[Number(fi ?? 0)];
+    if (!sf) return;
+    const sctx = { ...ctx, svars: sf.svars, sourceName: face.name };
+    needs = needs.concat(collectNeeds(sctx, spellRoot(sf)).map((n) => ({ ...n, key: `__splice${i}:${n.key}` })));
+  });
   // Bestow (702.103): cast as an Aura spell with enchant creature
   const aura = opt.alt === 'bestow' ? 'Creature' : opt.alt === 'mutate' ? 'Creature.nonHuman+YouOwn' : auraSpec(mc);
   if (aura && root0.api === '__Permanent') {
@@ -1403,6 +1485,11 @@ export function* castSpell(g: G, player: PlayerId, objId: ObjectId, optionKey: n
   // Strive (702.108): costs more for each target beyond the first; Escalate (702.120): more for each mode beyond the first
   for (const k of faceDownCast ? [] : mc.keywords) {
     const kn = keywordName(k);
+    // Spree (702.172): each chosen mode adds its ModeCost$
+    if (kn === 'Spree') {
+      for (const m of item.modes) { const mc0 = (ctx.svars[m] ?? face.svars[m] ?? '').match(/ModeCost\$\s*([^|]+)/)?.[1]?.trim(); if (mc0) kickerSlots = kickerSlots.concat(parseCosts(mc0).slots); }
+      continue;
+    }
     if (kn !== 'Strive' && kn !== 'Escalate') continue;
     const pcs = parseCosts(keywordArg(k).split(':')[0]);
     if (pcs.unsupported.length) continue;
@@ -1483,7 +1570,7 @@ export function* castSpell(g: G, player: PlayerId, objId: ObjectId, optionKey: n
   emit(g, { type: 'SpellCast', card: moved.id, player, extra: { from: fromZone, x, stormBefore: g.s.stormCount - 1 } });
   announceTargets(g, item);
   // Replicate (702.56) / Casualty (702.153): "when you cast this spell, copy it" (for each time replicate was paid)
-  const copies = Number(paid.replicate ?? 0) + (paid.casualty ? 1 : 0);
+  const copies = Number(paid.replicate ?? 0) + (paid.casualty ? 1 : 0) + (paid.conspire ? 1 : 0);
   for (let i = 0; i < copies; i++) {
     if (!g.s.stack.includes(item)) break;
     yield* copySpellOnStack(g, item, player, { mayChooseTargets: true });
@@ -1584,6 +1671,7 @@ export function* activateAbility(g: G, player: PlayerId, objId: ObjectId, abIdx:
   }
   const s = g.s;
   if (ab.params.PowerUp === 'True') s.abilityUses[`pu:${obj.id}:${abIdx}`] = 1;
+  if (ab.params.Exhaust === 'True') s.abilityUses[`ex:${obj.id}:${abIdx}`] = 1;
   // Foretell and Suspend are special actions (116.2f, 116.2h): no stack, nobody can respond. A foretold card stays hidden.
   if (obj.zone === 'hand' && (ab.params.Foretold === 'True' || ab.params.Suspend)) {
     const foretell = ab.params.Foretold === 'True';
@@ -1607,6 +1695,27 @@ export function* activateAbility(g: G, player: PlayerId, objId: ObjectId, abIdx:
     const cyc = gy[gy.length - 1];
     emit(g, { type: 'Cycled', card: cyc, player });
   }
+  // Prepared (SOS): "you may cast a copy of its spell. Doing so unprepares it." The copy is made in exile and cast from there.
+  if (ab.api === 'CastPrepared') {
+    const d = g.def(obj);
+    const fi = d ? d.faces.length - 1 : 0;
+    const f = d?.faces[fi];
+    if (!f || !obj.special?.prepared) return fail();
+    const copy = newObject(g, { owner: player, controller: player, zone: 'exile', cardId: obj.cardId, faceIndex: fi });
+    g.s.lists[player].exile.push(copy.id);
+    const before = g.s.stack.length;
+    const cost = (f.manaCost ?? '').replace(/\{([^}]+)\}/g, ' $1').trim() || '0';
+    const ok = yield* castSpecial(g, player, copy, { cost, alt: 'prepared' });
+    const item = g.s.stack.length > before ? g.s.stack[g.s.stack.length - 1] : undefined;
+    if (ok && item) { item.isCopy = true; const so = g.obj(item.id); if (so) so.isToken = true; delete obj.special.prepared; g.log(`${g.r(obj)} is no longer prepared.`); g.touch(); return true; }
+    if (g.s.objects[copy.id]?.zone === 'exile') { g.s.lists[player].exile = g.s.lists[player].exile.filter((x) => x !== copy.id); delete g.s.objects[copy.id]; g.touch(); }
+    return fail();
+  }
+  // Unlocking a Room's door is a special action (709.5g): it doesn't use the stack
+  if (ab.api === 'UnlockDoor') {
+    unlockDoor(g, obj, parseInt(ab.params.Door ?? '1', 10) || 0, player);
+    return true;
+  }
   const loyalty = pc.parts.some((p) => (p.t === 'subCounter' || p.t === 'addCounter') && p.counter === 'LOYALTY');
   if (loyalty) s.abilityUses[`pw:${obj.id}@${s.turn}`] = (s.abilityUses[`pw:${obj.id}@${s.turn}`] ?? 0) + 1;
   s.abilityUses[`act:${obj.id}:${abIdx}@${s.turn}`] = (s.abilityUses[`act:${obj.id}:${abIdx}@${s.turn}`] ?? 0) + 1;
@@ -1626,11 +1735,35 @@ export function* activateAbility(g: G, player: PlayerId, objId: ObjectId, abIdx:
   return true;
 }
 
+/** Rooms (709.5): which doors of a Room permanent are unlocked (indices into its faces). */
+export function unlockedDoors(g: G, o: GameObject): number[] {
+  const v = o.special?.doors;
+  if (typeof v === 'string' && v.length) return v.split(',').map((x) => parseInt(x, 10)).filter((n) => !Number.isNaN(n));
+  return [o.faceIndex];
+}
+export function unlockDoor(g: G, o: GameObject, door: number, player: PlayerId): void {
+  const now = unlockedDoors(g, o);
+  if (now.includes(door)) return;
+  const all = [...now, door].sort();
+  (o.special ??= {}).doors = all.join(',');
+  const d = g.def(o);
+  g.log(`${g.pn(player)} unlocks ${d?.faces[door]?.name ?? 'a door'}.`, { kind: 'action', player });
+  g.touch();
+  emit(g, { type: 'UnlockDoor', card: o.id, player, extra: { door } });
+  if (d && all.length >= d.faces.length) emit(g, { type: 'FullyUnlock', card: o.id, player });
+}
+
 void getKeyword; void keywordArgs; void tapObject; void svarAbility; void evalNum;
 
 /** Power-up's discount: "This ability costs {X} less to activate, where X is this permanent's mana cost, if it entered this turn."
  *  Coloured symbols of the mana cost remove matching coloured symbols first, the rest comes off the generic part. */
 export function powerUpSlots(g: G, o: GameObject, ab: ScriptAbility, slots: CostSlot[]): CostSlot[] {
+  // "This ability costs {1} less to activate for each Island you control" (ReduceCost$ on the ability)
+  if (ab.params.ReduceCost) {
+    let n = 0;
+    try { n = evalNum(ctxForSource(g, o, chars(g, o).svars), ab.params.ReduceCost); } catch { n = 0; }
+    if (n > 0) slots = addGeneric(slots.map((x) => ({ ...x })), -n);
+  }
   if (ab.params.PowerUp !== 'True' || !g.s.turnInfo.entered.some((e) => e.id === o.id && e.to === 'battlefield')) return slots;
   let mc;
   try { mc = parseManaCost(g.face(o).manaCost); } catch { return slots; }

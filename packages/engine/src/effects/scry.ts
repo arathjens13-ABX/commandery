@@ -1,3 +1,4 @@
+import { emit } from '../events.js';
 import { registerEffect } from '../registry.js';
 import { moveObject } from '../ops.js';
 import { playersOf, num } from './util.js';
@@ -37,6 +38,7 @@ registerEffect('Scry', {
       const bottom = resp.kind === 'arrange' ? resp.piles['bottom'] ?? [] : [];
       placeOnLibrary(ctx, p, cards, top, bottom);
       ctx.g.log(`${ctx.g.pn(p)} scries ${cards.length}.`);
+      emit(ctx.g, { type: 'Scry', player: p, amount: cards.length, extra: { bottom: bottom.length } });
     }
   },
 });
@@ -57,6 +59,7 @@ registerEffect('Surveil', {
       placeOnLibrary(ctx, p, cards, top, []);
       for (const id of gy) yield* moveObject(ctx.g, id, 'graveyard', { cause: 'surveil' });
       ctx.g.log(`${ctx.g.pn(p)} surveils ${cards.length}.`);
+      emit(ctx.g, { type: 'Surveil', player: p, amount: cards.length, extra: { graveyard: gy.length } });
     }
   },
 });

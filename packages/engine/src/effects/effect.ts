@@ -1,3 +1,4 @@
+import { counterKey } from '../values.js';
 // `Effect` (basic): creates short-lived continuous effects / delayed triggered abilities.
 import type { Gen } from '../util.js';
 import type { ScriptAbility } from '@commandery/shared';
@@ -13,7 +14,7 @@ import { resolveDefined } from '../defined.js';
 import { matchesFilter, filterCtxFor } from '../filters.js';
 
 /** Params of an `Effect`'s embedded static (`StaticAbilities$ Foo` -> `SVar:Foo:Mode$ Continuous | ...`) that the handler understands. Shared with cardSupport. */
-export const EFFECT_STATIC_PARAMS = ['Mode', 'Affected', 'AffectedDefined', 'AddPower', 'AddToughness', 'SetPower', 'SetToughness', 'AddKeyword', 'RemoveKeyword', 'RemoveAllAbilities', 'Description', 'EffectZone', 'AdjustLandPlays', 'AffectedZone', 'AddHiddenKeyword'];
+export const EFFECT_STATIC_PARAMS = ['Mode', 'Affected', 'AffectedDefined', 'AddPower', 'AddToughness', 'SetPower', 'SetToughness', 'AddKeyword', 'RemoveKeyword', 'RemoveAllAbilities', 'Description', 'EffectZone', 'AdjustLandPlays', 'AffectedZone', 'AddHiddenKeyword', 'SetMaxHandSize', 'RaiseMaxHandSize', 'AddType', 'RemoveCardTypes'];
 
 registerEffect('Effect', {
   handledParams: ['Stackable', 'StaticAbilities', 'Triggers', 'Duration', 'Name', 'RememberObjects', 'ImprintCards', 'EffectOwner', 'AILogic', 'Image', 'ValidTgts', 'Defined', 'SVars', 'Abilities', 'ReplacementEffects', 'Boon', 'ExileOnMoved', 'SetChosenNumber'],
@@ -52,6 +53,7 @@ function* resolveEffectBody(ctx: Ctx, ab: ScriptAbility): Gen<void> {
         g.s.effects[g.s.effects.length - 1].repl = { line: r, svars: { ...ctx.svars }, remembered: rem, sourceName: ctx.sourceName };
       }
     }
+    const effectsBefore = g.s.effects.length;
     if (p.StaticAbilities) {
       for (const nm of p.StaticAbilities.split(',').map((x) => x.trim())) {
         const line = ctx.svars[nm];
@@ -72,9 +74,18 @@ function* resolveEffectBody(ctx: Ctx, ab: ScriptAbility): Gen<void> {
         }
         const sp = st.params;
         if (sp.MayPlay === 'True') { grantPlay(ctx, p, sp); continue; }
+        // player-only continuous statics ("you have no maximum hand size", "you may play an additional land on each of your turns"):
+        // kept as a static line, read by statics/continuous.ts (effectiveMaxHandSize, extraLandPlays)
+        const PLAYER_ONLY = ['SetMaxHandSize', 'RaiseMaxHandSize', 'AdjustLandPlays'];
+        if (Object.keys(sp).some((k) => PLAYER_ONLY.includes(k)) && Object.keys(sp).every((k) => PLAYER_ONLY.includes(k) || ['Mode', 'Affected', 'Description', 'EffectZone'].includes(k)) && (sp.AdjustLandPlays === undefined || dur !== 'eot')) {
+          const owner = p.EffectOwner ? resolveDefined(ctx, p.EffectOwner).players[0] ?? ctx.controller : ctx.controller;
+          addEffect(g, { controller: owner, source: ctx.source?.id, duration: dur, mods: {}, untilPlayer: owner });
+          g.s.effects[g.s.effects.length - 1].st = { line: st, svars: { ...ctx.svars }, remembered: [...ctx.remembered], sourceName: ctx.sourceName };
+          continue;
+        }
         if (sp.AdjustLandPlays !== undefined) {
           // "You may play an additional land this turn." (Explore, Exploration-style one-shots): the extra drop lasts until end of turn
-          if (!['You', undefined].includes(sp.Affected) || (dur !== 'eot')) throw new EngineUnsupported(`Effect static AdjustLandPlays ${sp.Affected ?? ''}`);
+          if (!['You', undefined].includes(sp.Affected)) throw new EngineUnsupported(`Effect static AdjustLandPlays ${sp.Affected ?? ''}`);
           const n = evalNum(ctx, sp.AdjustLandPlays);
           g.player(ctx.controller).landsPlayableExtra += n;
           g.touch();
@@ -90,6 +101,15 @@ function* resolveEffectBody(ctx: Ctx, ab: ScriptAbility): Gen<void> {
         if (sp.AddKeyword) mods.addKeywords = sp.AddKeyword.split(/\s*&\s*/).map((x) => x.trim());
         if (sp.RemoveKeyword) mods.removeKeywords = sp.RemoveKeyword.split(/\s*&\s*/).map((x) => x.trim());
         if (sp.RemoveAllAbilities === 'True') mods.removeAllAbilities = true;
+        // "it's an artifact creature in addition to its other types" (AddType$ A & B), "loses all other card types"
+        const CT = ['artifact', 'battle', 'creature', 'enchantment', 'instant', 'kindred', 'land', 'planeswalker', 'sorcery'];
+        if (sp.AddType) {
+          const items = sp.AddType.split(/\s*&\s*/).map((x) => x.trim()).filter(Boolean);
+          if (items.includes('ChosenType')) throw new EngineUnsupported('Effect static AddType ChosenType');
+          mods.addTypes = items.filter((t) => CT.includes(t.toLowerCase())).map((t) => t.toLowerCase());
+          mods.addSubtypes = items.filter((t) => !CT.includes(t.toLowerCase()));
+        }
+        if (sp.RemoveCardTypes === 'True') mods.removeTypes = CT.filter((t) => !(mods.addTypes ?? []).includes(t));
         // only the hidden keywords combat.ts enforces ("CARDNAME can't block.", "CARDNAME can't attack or block.")
         if (sp.AddHiddenKeyword) {
           const hk = sp.AddHiddenKeyword.split(/\s*&\s*/).map((x) => x.trim());
@@ -107,6 +127,15 @@ function* resolveEffectBody(ctx: Ctx, ab: ScriptAbility): Gen<void> {
           fc.x = ctx.x;
           if (!fc.targets) fc.targets = ctx.targets;
           if (!fc.remembered) fc.remembered = ctx.remembered;
+          // Card.IsRemembered here means the effect's own RememberObjects$ (Aquitect's Will: "That land is an Island ...")
+          if (p.RememberObjects) {
+            const rem = [...ctx.remembered];
+            for (const n of p.RememberObjects.split(',').map((x) => x.trim()).filter(Boolean)) {
+              if (n === 'Remembered' || n === 'RememberedCard' || n === 'DirectRemembered') continue;
+              const r = resolveDefined(ctx, n); rem.push(...r.objects.map((o) => o.id), ...r.players.map((x) => 'p:' + x));
+            }
+            fc.remembered = rem;
+          }
           // AffectedZone$ Graveyard: "each instant and sorcery card in your graveyard gains flashback until end of turn" (Past in Flames)
           const zones = (sp.AffectedZone ?? 'Battlefield').split(',').map((z) => z.trim().toLowerCase());
           if (zones.some((z) => !['battlefield', 'graveyard', 'hand', 'exile', 'library'].includes(z))) throw new EngineUnsupported(`Effect static AffectedZone ${sp.AffectedZone}`);
@@ -116,6 +145,8 @@ function* resolveEffectBody(ctx: Ctx, ab: ScriptAbility): Gen<void> {
         addEffect(g, { controller: ctx.controller, source: ctx.source?.id, duration: dur, objs, filter, mods, untilPlayer: ctx.controller });
       }
     }
+    // ForgetCounter$ FLOOD: "for as long as it has a flood counter on it" (the SBA pass drops objects without one)
+    if (p.ForgetCounter) for (const e of g.s.effects.slice(effectsBefore)) e.whileCounter = counterKey(p.ForgetCounter);
     if (p.Triggers) {
       for (const nm of p.Triggers.split(',').map((x) => x.trim())) {
         const line = ctx.svars[nm];

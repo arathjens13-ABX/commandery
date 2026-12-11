@@ -3,7 +3,7 @@ import { validCard, zoneMatch } from './common.js';
 import { chars } from '../characteristics.js';
 
 registerTrigger('ChangesZone', {
-  handledParams: ['Origin', 'Destination', 'ValidCard', 'ExcludedDestinations', 'ExcludedOrigins', 'EvolveCondition'],
+  handledParams: ['Origin', 'Destination', 'ValidCard', 'ExcludedDestinations', 'ExcludedOrigins', 'EvolveCondition', 'Phase'],
   events: ['ChangesZone'],
   matches(tc, ev) {
     const p = tc.trig.params;
@@ -11,6 +11,8 @@ registerTrigger('ChangesZone', {
     if (!zoneMatch(p.Destination, ev.to)) return false;
     if (p.ExcludedDestinations && zoneMatch(p.ExcludedDestinations, ev.to)) return false;
     if (p.ExcludedOrigins && zoneMatch(p.ExcludedOrigins, ev.from)) return false;
+    // Phase$ Declare Attackers: "when it enters during the declare attackers step" (ninjutsu-style payoffs)
+    if (p.Phase && p.Phase.toLowerCase().replace(/[^a-z]/g, '') !== String(tc.g.s.step).toLowerCase().replace(/[^a-z]/g, '')) return false;
     if (p.EvolveCondition === 'True') {
       // Evolve (702.100): the entering creature has greater power and/or toughness than this creature
       const ent = ev.card ? tc.g.obj(ev.card) : undefined;

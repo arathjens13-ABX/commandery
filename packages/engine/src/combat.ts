@@ -1,17 +1,20 @@
 // Combat (CR 506-511). No damage assignment order (Foundations rules): attackers with several blockers use a
 // `distribute` decision. Commander damage is tracked in ops.dealDamage.
+import { extraBlocks } from './statics/continuous.js';
 import type { PlayerId, ObjectId, TargetRef } from '@commandery/shared';
 import { FORMATS } from '@commandery/shared';
 import type { G } from './core.js';
 import type { GameObject, CombatAttacker } from './state.js';
 import type { Gen } from './util.js';
 import { chars, hasKeyword, keywordArgs, type Chars } from './characteristics.js';
-import { isSummoningSick } from './costs.js';
+import { isSummoningSick, parseCosts, canPayParts, payParts } from './costs.js';
+import { svarAbility } from './abilities.js';
 import { queryStatic, staticAmount, activeStatics } from './statics.js';
 import { getStatic } from './registry.js';
 import { ctxForSource, evalNum } from './values.js';
 import { offerUnlessCost } from './resolve.js';
 import { tapObject, dealDamage, hasProtectionFrom } from './ops.js';
+import { addEffect } from './effectsUtil.js';
 import { emit } from './events.js';
 import { matchesFilter, filterCtxFor } from './filters.js';
 
@@ -20,7 +23,7 @@ export function canAttackAtAll(g: G, o: GameObject): boolean {
   if (o.phasedOut || o.zone !== 'battlefield' || o.tapped) return false;
   const c = chars(g, o);
   if (!c.types.includes('creature')) return false;
-  if (hasKeyword(c, 'Defender')) return false;
+  if (hasKeyword(c, 'Defender') && !queryStatic(g, 'CanAttackDefender', o)) return false;
   if (isSummoningSick(g, o)) return false;
   if (queryStatic(g, 'CantAttack', o)) return false;
   if (c.keywords.some((k) => /^CARDNAME can't attack( or block)?\.?$/.test(k))) return false;
@@ -97,6 +100,7 @@ export function* declareAttackers(g: G): Gen<void> {
     o.flags['attacked'] = true;
     s.turnInfo.attacked.push(o.id);
   }
+  yield* optionalAttackCosts(g, ap, declared);
   g.touch();
   if (declared.length) {
     // one clause per defender: "Bot 2 attacks Guest with X, Y; attacks Bot 3 with Z."
@@ -189,6 +193,41 @@ export function canBlock(g: G, blocker: GameObject, attacker: GameObject): boole
   return true;
 }
 
+const MUST_BE_BLOCKED = /^(HIDDEN )?CARDNAME must be blocked if able\.?$/;
+
+/**
+ * Block requirements (509.1c) the declaration left unmet are filled in: an attacker that "must be blocked if able" gets the first
+ * free creature that can block it, and a creature that "blocks this turn if able" (MustBlock effects and statics) blocks the attacker
+ * it must block, or the first one it can. Attackers needing two or more blockers (menace) are left alone.
+ */
+function applyBlockRequirements(g: G, attackers: ObjectId[], entries: { id: ObjectId; canBlock: ObjectId[] }[], minBlockers: Record<ObjectId, number>, blocks: { blocker: ObjectId; attacker: ObjectId }[]): void {
+  const busy = new Set(blocks.map((b) => b.blocker));
+  const add = (blocker: ObjectId, attacker: ObjectId) => { blocks.push({ blocker, attacker }); busy.add(blocker); g.log(`${g.r(blocker)} blocks ${g.r(attacker)} (required).`, { kind: 'game' }); };
+  for (const a of attackers) {
+    if (minBlockers[a] || blocks.some((b) => b.attacker === a)) continue;
+    if (!chars(g, g.mustObj(a)).keywords.some((k) => MUST_BE_BLOCKED.test(k))) continue;
+    const e = entries.find((x) => !busy.has(x.id) && x.canBlock.includes(a));
+    if (e) add(e.id, a);
+  }
+  // Lure (509.1c): "All creatures able to block CARDNAME do so."
+  const lures = attackers.filter((a) => chars(g, g.mustObj(a)).keywords.includes('All creatures able to block CARDNAME do so.'));
+  if (lures.length) for (const e of entries) {
+    if (busy.has(e.id)) continue;
+    const a = lures.find((l) => e.canBlock.includes(l));
+    if (a) add(e.id, a);
+  }
+  const req = g.s.turnInfo.mustBlock ?? {};
+  for (const e of entries) {
+    if (busy.has(e.id)) continue;
+    const o = g.obj(e.id);
+    if (!o) continue;
+    const want = req[e.id];
+    if (want === undefined && !queryStatic(g, 'MustBlock', o)) continue;
+    const opts = e.canBlock.filter((a) => !minBlockers[a] && (!want || a === want));
+    if (opts.length) add(e.id, opts[0]);
+  }
+}
+
 export function* declareBlockers(g: G): Gen<void> {
   const s = g.s;
   const combat = s.combat;
@@ -200,7 +239,7 @@ export function* declareBlockers(g: G): Gen<void> {
     if (attacking.length === 0) continue;
     const blockers = g.battlefieldOf(defender).filter((o) => !o.tapped && chars(g, o).types.includes('creature'));
     const entries = blockers
-      .map((b) => ({ id: b.id, canBlock: attacking.filter((a) => canBlock(g, b, g.mustObj(a.id))).map((a) => a.id), maxBlocks: 1 + staticAmount(g, 'CanBlockAdditional', b) }))
+      .map((b) => ({ id: b.id, canBlock: attacking.filter((a) => canBlock(g, b, g.mustObj(a.id))).map((a) => a.id), maxBlocks: 1 + staticAmount(g, 'CanBlockAdditional', b) + extraBlocks(g, b) }))
       .filter((e) => e.canBlock.length > 0);
     if (entries.length === 0) continue;
     const minBlockers: Record<ObjectId, number> = {};
@@ -215,7 +254,8 @@ export function* declareBlockers(g: G): Gen<void> {
     const resp = yield {
       kind: 'declareBlockers', player: defender, prompt: 'Declare blockers', attackers: attacking.map((a) => a.id), blockers: entries, minBlockers,
     };
-    const blocks = resp.kind === 'blockers' ? resp.blocks : [];
+    const blocks = resp.kind === 'blockers' ? [...resp.blocks] : [];
+    applyBlockRequirements(g, attacking.map((a) => a.id), entries, minBlockers, blocks);
     for (const b of blocks) {
       const att = combat.attackers.find((a) => a.id === b.attacker);
       if (!att) continue;
@@ -271,6 +311,13 @@ interface Assignment {
   amount: number;
 }
 
+/** The combat damage a creature assigns: none (AssignNoCombatDamage), its toughness (Doran: CombatDamageToughness) or its power. */
+function combatPower(g: G, o: GameObject, c: ReturnType<typeof chars>): number {
+  if (queryStatic(g, 'AssignNoCombatDamage', o)) return 0;
+  if (queryStatic(g, 'CombatDamageToughness', o)) return c.toughness ?? 0;
+  return c.power ?? 0;
+}
+
 export function* combatDamage(g: G, step: 'first' | 'regular'): Gen<void> {
   const s = g.s;
   const combat = s.combat;
@@ -282,7 +329,7 @@ export function* combatDamage(g: G, step: 'first' | 'regular'): Gen<void> {
     if (!o) continue;
     const c = chars(g, o);
     if (!dealsThisStep(c, a.id, step, combat.dealtFirstStrike)) continue;
-    const power = c.power ?? 0;
+    const power = combatPower(g, o, c);
     if (power <= 0) continue;
     const trample = hasKeyword(c, 'Trample');
     const dt = hasKeyword(c, 'Deathtouch');
@@ -327,7 +374,7 @@ export function* combatDamage(g: G, step: 'first' | 'regular'): Gen<void> {
     if (!b) continue;
     const c = chars(g, b);
     if (!dealsThisStep(c, bid, step, combat.dealtFirstStrike)) continue;
-    const power = c.power ?? 0;
+    const power = combatPower(g, b, c);
     if (power <= 0) continue;
     const atts = (combat.blocks[bid] ?? []).map((id) => g.obj(id)).filter((x): x is GameObject => !!x && combat.attackers.some((a) => a.id === x.id));
     if (atts.length === 0) continue;
@@ -426,4 +473,46 @@ export function* enterAttacking(g: G, o: GameObject, opts: { prefer?: TargetRef;
   g.log(`${g.r(o)} enters attacking ${target.kind === 'player' ? g.pn(target.id) : g.r(target.id)}.`);
   g.touch();
   return true;
+}
+
+/** "You may exert ~ as it attacks. When you do, ..." (Mode$ OptionalAttackCost on the attacker): offered per attacker as attackers
+ *  are declared; paying it puts the reflexive Trigger$ on the stack (603.12). */
+function* optionalAttackCosts(g: G, ap: PlayerId, declared: CombatAttacker[]): Gen<void> {
+  for (const a of declared) {
+    const o = g.obj(a.id);
+    if (!o) continue;
+    const c = chars(g, o);
+    for (const st of c.statics) {
+      if (st.api !== 'OptionalAttackCost' || (st.params.ValidCard ?? 'Card.Self') !== 'Card.Self') continue;
+      const pc = parseCosts(st.params.Cost);
+      if (pc.unsupported.length || !canPayParts(g, ap, o, pc)) continue;
+      const what = (st.params.Description ?? '').replace(/^You may /, '').replace(/ as it attacks.*$/i, '').trim() || 'pay the attack cost';
+      const resp = yield { kind: 'chooseOption', purpose: 'other', player: ap, sourceId: o.id, prompt: `${g.nameOf(o)}: ${what}?`, options: [{ id: 'yes', label: 'Yes' }, { id: 'no', label: 'No' }], min: 1, max: 1, cancellable: false };
+      if (resp.kind !== 'options' || resp.ids[0] !== 'yes') continue;
+      const ok = yield* payParts(g, ap, o, pc, 0, ctxForSource(g, o, c.svars), {}, false);
+      if (!ok) continue;
+      const exec = st.params.Trigger ? svarAbility(c.svars, st.params.Trigger) : undefined;
+      if (exec) {
+        g.s.pending.push({
+          id: ++g.s.nextMisc, source: o.id, controller: ap, ability: exec, trigger: { kind: 'T', api: 'Immediate', params: {}, raw: '' },
+          svars: c.svars, event: { type: 'Immediate' }, isDelayed: true, remembered: [], desc: st.params.Description,
+        });
+      }
+    }
+    // Enlist (702.154): as it attacks, you may tap a nonattacking creature you control without summoning sickness; it gets +X/+0
+    // until end of turn, where X is the tapped creature's power
+    if (hasKeyword(c, 'Enlist')) {
+      const pool = g.battlefieldOf(ap).filter((x) => !x.tapped && x.id !== o.id && !g.s.combat?.attackers.some((at) => at.id === x.id) && chars(g, x).types.includes('creature') && !isSummoningSick(g, x));
+      if (pool.length) {
+        const resp = yield { kind: 'chooseCards', purpose: 'other', player: ap, prompt: `${g.nameOf(o)}: enlist? (tap a creature to add its power)`, sourceId: o.id, from: pool.map((x) => x.id), min: 0, max: 1, cancellable: false };
+        const pick = resp.kind === 'cards' && resp.cards[0] ? g.obj(resp.cards[0]) : undefined;
+        if (pick) {
+          tapObject(g, pick, true);
+          const pw = Math.max(0, chars(g, pick).power ?? 0);
+          addEffect(g, { controller: ap, source: o.id, duration: 'eot', objs: [o.id], mods: { addPower: pw }, untilPlayer: ap });
+          g.log(`${g.r(o)} enlists ${g.r(pick)} (+${pw}/+0).`);
+        }
+      }
+    }
+  }
 }

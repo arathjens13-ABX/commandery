@@ -1,3 +1,4 @@
+import { queryStatic } from './statics.js';
 // Forge `Cost$` parsing and non-mana cost payment (CR 118, 601.2h).
 import type { PlayerId, ObjectId } from '@commandery/shared';
 import type { G } from './core.js';
@@ -10,7 +11,7 @@ import { chars, hasKeyword } from './characteristics.js';
 import { matchesFilter, filterCtxFor } from './filters.js';
 import { moveObject, tapObject, addCounters, removeCounters, loseLife, millCards, drawCards } from './ops.js';
 import { counterKey, evalNum } from './values.js';
-import { emit } from './events.js';
+import { emit, emitDiscardedAll } from './events.js';
 
 export interface CostPart {
   t: 'sac' | 'discard' | 'life' | 'exileFromGrave' | 'exileAnyGrave' | 'exiledToGrave' | 'exileCtrlOrGrave' | 'exileFromHand' | 'exile' | 'subCounter' | 'addCounter' | 'tapXType' | 'untapXType' | 'return' | 'mill' | 'gainLife' | 'unattach' | 'reveal' | 'energy' | 'draw' | 'exert' | 'removeAnyCounter' | 'tapPower' | 'collectEvidence' | 'blight' | 'behold';
@@ -57,6 +58,7 @@ export function parseCosts(cost: string | undefined): ParsedCosts {
     if (tok === 'T') out.tap = true;
     else if (tok === 'Q') out.untap = true;
     else if (MANA_TOKEN.test(tok)) manaTokens.push(tok);
+    else if (tok === 'Mandatory') continue; // "must be paid if able": handled by resolve.offerUnlessCost
     else if (/^XMin\d+$/.test(tok)) out.xMin = parseInt(tok.slice(4), 10);
     else {
       const m = /^(\w+)<(.*)>$/.exec(tok);
@@ -137,8 +139,9 @@ export function costCandidates(g: G, ctrl: PlayerId, source: GameObject | undefi
   const self = f === 'CARDNAME';
   switch (part.t) {
     case 'sac': case 'return': case 'exile': {
-      if (self) return source && source.zone === 'battlefield' ? [source] : [];
-      return g.battlefieldOf(ctrl).filter((o) => matchesFilter(fc, f, o) && (!source || o.id !== source.id || !/\bOther\b/.test(f)));
+      const sacOk = (o: GameObject) => part.t !== 'sac' || !queryStatic(g, 'CantSacrifice', o, { forCost: true });
+      if (self) return source && source.zone === 'battlefield' && sacOk(source) ? [source] : [];
+      return g.battlefieldOf(ctrl).filter((o) => matchesFilter(fc, f, o) && sacOk(o) && (!source || o.id !== source.id || !/\bOther\b/.test(f)));
     }
     case 'tapXType': case 'untapXType': {
       const wantTapped = part.t === 'untapXType';
@@ -259,7 +262,7 @@ export function* payParts(g: G, ctrl: PlayerId, source: GameObject | undefined, 
         for (const o of chosen) list.push(structuredClone(o));
         break;
       }
-      case 'exert': if (source) { source.special = { ...(source.special ?? {}), exerted: g.s.turn }; g.log(`${g.r(source)} is exerted.`, { kind: 'game' }); g.touch(); } break;
+      case 'exert': if (source) { source.special = { ...(source.special ?? {}), exerted: g.s.turn }; g.log(`${g.r(source)} is exerted.`, { kind: 'game' }); g.touch(); emit(g, { type: 'Exerted', card: source.id, player: ctrl }); } break;
       case 'reveal': {
         const cands = costCandidates(g, ctrl, source, p, ctx).filter((o) => !taken.has(o.id));
         let chosen: GameObject[] = cands.slice(0, n);
@@ -361,6 +364,7 @@ export function* payParts(g: G, ctrl: PlayerId, source: GameObject | undefined, 
           chosen = resp.kind === 'cards' ? resp.cards.map((id) => g.mustObj(id)) : cands.slice(0, n);
         }
         for (const o of chosen) taken.add(o.id);
+        const discBatch: (string | undefined)[] = [];
         const list = (scratch[p.t === 'sac' ? 'sacrificed' : p.t === 'discard' ? 'discarded' : p.t === 'tapXType' ? 'tapped' : 'exiled'] ??= []) as GameObject[];
         for (const o of chosen) {
           list.push(structuredClone(o));
@@ -372,10 +376,11 @@ export function* payParts(g: G, ctrl: PlayerId, source: GameObject | undefined, 
             if (p.t === 'return') { const at = g.s.combat?.attackers.find((a) => a.id === o.id); if (at) scratch.returnedAttack = at.target; }
             const moved = yield* moveObject(g, o.id, dest, { cause: p.t });
             if (p.t === 'sac') emit(g, { type: 'Sacrificed', card: moved?.id, oldId: o.id, player: ctrl, cardLki: g.s.lki[o.id] });
-            if (p.t === 'discard') emit(g, { type: 'Discarded', card: moved?.id, oldId: o.id, player: ctrl, cardLki: g.s.lki[o.id] });
+            if (p.t === 'discard') { emit(g, { type: 'Discarded', card: moved?.id, oldId: o.id, player: ctrl, cardLki: g.s.lki[o.id] }); discBatch.push(moved?.id); }
             void lkiBefore;
           }
         }
+        if (p.t === 'discard') emitDiscardedAll(g, ctrl, discBatch);
         break;
       }
     }

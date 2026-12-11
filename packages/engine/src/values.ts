@@ -262,6 +262,7 @@ export function conditionOk(ctx: Ctx, p: Record<string, string>, prefix = ''): b
       }
       case 'Kicked': if (!(ctx.item?.kicked || ctx.source?.cast?.kicked)) return false; break;
       case 'OptionalCost': if (!optionalPaid(ctx)) return false; break;
+      case 'Bargain': if (!bargained(ctx)) return false; break;
       case 'True': break;
       case 'Monarch': if (g.s.monarch !== you) return false; break;
       case 'Blessing': if (!g.player(you).cityBlessing) return false; break;
@@ -270,6 +271,17 @@ export function conditionOk(ctx: Ctx, p: Record<string, string>, prefix = ''): b
       case 'Day': if (g.s.dayNight !== 'day') return false; break;
       default: return false; // unknown condition -> not satisfied (support analysis reports it)
     }
+  }
+  // "If you have less life than an opponent" (ConditionLifeTotal$ You | ConditionLifeAmount$ LTX)
+  if (prefix !== '' && p.ConditionLifeTotal && p.ConditionLifeAmount) {
+    const who = p.ConditionLifeTotal === 'You' ? [you] : resolveDefined(ctx, p.ConditionLifeTotal).players;
+    if (!who.length || !who.every((pl) => compareStr(ctx, g.player(pl).life, p.ConditionLifeAmount))) return false;
+  }
+  // "ConditionPlayerDefined$ Remembered | ConditionPlayerContains$ You": was it you (e.g. the voter / chooser)
+  if (prefix !== '' && p.ConditionPlayerDefined && p.ConditionPlayerContains) {
+    const have = resolveDefined(ctx, p.ConditionPlayerDefined).players;
+    const want = p.ConditionPlayerContains === 'You' ? [you] : resolveDefined(ctx, p.ConditionPlayerContains).players;
+    if (!want.some((pl) => have.includes(pl))) return false;
   }
   const chk = p[prefix + 'CheckSVar'] ?? p[prefix === '' ? 'CheckSVar' : 'ConditionCheckSVar'];
   const cmp = p[prefix + 'SVarCompare'] ?? p[prefix === '' ? 'SVarCompare' : 'ConditionSVarCompare'];
@@ -425,6 +437,13 @@ export function registerCoreValues(): void {
   for (const c of ['Threshold', 'Delirium', 'Hellbent', 'Metalcraft']) registerBoolValue('Count$' + c, (ctx) => conditionOk(ctx, { Condition: c }));
   registerBoolValue('Count$Kicked', (ctx) => ((ctx.item?.kicked ?? ctx.source?.cast?.kicked ?? 0) > 0));
   registerBoolValue('Count$OptionalGenericCostPaid', (ctx) => optionalPaid(ctx));
+  registerBoolValue('Count$Bargained', (ctx) => bargained(ctx));
+  // Void (EOE): a nonland permanent left the battlefield this turn, or a spell was warped this turn
+  registerBoolValue('Count$Void', (ctx) => {
+    const ti = ctx.g.s.turnInfo;
+    if (ti.entered.some((e) => e.from === 'battlefield' && !e.types.includes('land'))) return true;
+    return Object.values(ti.cast).flat().some((c) => { const o = ctx.g.s.objects[c.id] ?? ctx.g.s.lki[c.id]?.obj; return o?.cast?.alt === 'warp'; });
+  });
   rv('Count$TimesKicked', (ctx) => ctx.item?.kicked ?? ctx.source?.cast?.kicked ?? 0);
   rv('Count$ChosenNumber', (ctx) => ctx.source?.chosen.number ?? 0);
   rv('Count$RememberedSize', (ctx) => ctx.remembered.length);
@@ -544,6 +563,10 @@ export function resolvedKey(turn: number, sourceId: string, raw: string): string
   return `res:${sourceId}:${h}@${turn}`;
 }
 
+function bargained(ctx: Ctx): boolean {
+  const pd = ctx.item?.paid ?? ctx.source?.cast?.paid;
+  return !!pd?.bargain;
+}
 function optionalPaid(ctx: Ctx): boolean {
   const pd = ctx.item?.paid ?? ctx.source?.cast?.paid;
   return !!pd?.optionalCost;

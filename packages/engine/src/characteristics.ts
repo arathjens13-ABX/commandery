@@ -49,6 +49,8 @@ function intOrZero(s: string | undefined): number {
 }
 
 export function baseChars(g: G, o: GameObject): Chars {
+  const room = roomChars(g, o);
+  if (room) return room;
   const face: CardFace = g.face(o);
   if (o.faceDown) {
     return {
@@ -57,12 +59,18 @@ export function baseChars(g: G, o: GameObject): Chars {
       text: '', abilitiesLost: true, faceDown: true,
     };
   }
-  const pc = parseManaCost(face.manaCost);
-  return {
+  // Prototype (702.160): cast prototyped, it has the prototype mana cost, power and toughness (and the colors of that cost)
+  let proto: { cost: string; p: string; t: string } | undefined;
+  if (o.cast?.alt === 'prototype' && (o.zone === 'stack' || o.zone === 'battlefield')) {
+    const k = face.keywords.find((x) => keywordName(x) === 'Prototype');
+    if (k) { const [cost, p, t] = keywordArg(k).split(':'); proto = { cost, p, t }; }
+  }
+  const pc = parseManaCost(proto ? proto.cost : face.manaCost);
+  const res: Chars = {
     name: face.name,
-    manaCost: face.manaCost,
+    manaCost: proto ? proto.cost : face.manaCost,
     cmc: pc.cmc,
-    colors: [...face.colors],
+    colors: proto ? (['W', 'U', 'B', 'R', 'G'] as const).filter((col) => new RegExp(`\\b${col}\\b|${col}/|/${col}`).test(proto!.cost)) as typeof face.colors : [...face.colors],
     supertypes: [...face.types.supertypes],
     types: face.types.cardTypes.map((t) => t.toLowerCase()),
     subtypes: [...face.types.subtypes],
@@ -81,6 +89,50 @@ export function baseChars(g: G, o: GameObject): Chars {
     abilitiesLost: false,
     faceDown: false,
   };
+  if (proto) { res.power = intOrZero(proto.p); res.toughness = intOrZero(proto.t); }
+  // a prepared creature with a prepare spell: casting a copy of that spell is offered as an action (cast.ts CastPrepared)
+  if (o.special?.prepared && o.zone === 'battlefield') {
+    const d = g.def(o);
+    const spell = d && d.layout === 'prepare' ? d.faces[d.faces.length - 1] : undefined;
+    if (spell) {
+      const sorcery = !spell.types.cardTypes.includes('Instant');
+      const ab = parseInlineScript(`AB$ CastPrepared | Cost$ 0 |${sorcery ? ' SorcerySpeed$ True |' : ''} SpellDescription$ Cast a copy of ${spell.name} (prepared)`, 'AB');
+      if (ab) res.abilities.push(ab);
+    }
+  }
+  return res;
+}
+
+/** A Room on the battlefield (709.5): the characteristics of its unlocked doors together, plus "unlock" special actions for the locked
+ *  ones (pay that door's mana cost, as a sorcery). */
+function roomChars(g: G, o: GameObject): Chars | null {
+  if (o.zone !== 'battlefield' || o.faceDown || o.copyFace || o.token) return null;
+  const d = g.def(o);
+  if (!d || d.faces.length !== 2 || !d.faces.every((f) => f.types.subtypes.includes('Room'))) return null;
+  const v = o.special?.doors;
+  const open = typeof v === 'string' && v.length ? v.split(',').map((x) => parseInt(x, 10)) : [o.faceIndex];
+  const faces = open.map((i) => d.faces[i]).filter(Boolean);
+  const base = { ...o, faceIndex: open[0] ?? 0, special: { ...(o.special ?? {}), doors: '' } } as GameObject;
+  const c = baseChars(g, { ...base, zone: 'exile' } as GameObject);
+  c.controller = o.controller;
+  for (const f of faces.slice(1)) {
+    c.name = `${c.name} // ${f.name}`;
+    const pc = parseManaCost(f.manaCost);
+    c.cmc += pc.cmc;
+    for (const col of f.colors) if (!c.colors.includes(col)) c.colors.push(col);
+    c.keywords.push(...f.keywords); c.abilities.push(...f.abilities); c.triggers.push(...f.triggers); c.statics.push(...f.statics); c.replacements.push(...f.replacements);
+    Object.assign(c.svars, f.svars);
+    c.text = `${c.text}\n${f.oracle}`;
+  }
+  // locked doors: their "When you unlock this door" triggers still matter (they trigger as the door unlocks), so keep them
+  d.faces.forEach((f, i) => {
+    if (open.includes(i)) return;
+    const cost = (f.manaCost ?? '').replace(/\{([^}]+)\}/g, ' $1').trim().replace(/\//g, '/') || '0';
+    const ab = parseInlineScript(`AB$ UnlockDoor | Cost$ ${cost} | SorcerySpeed$ True | Door$ ${i} | SpellDescription$ Unlock ${f.name}`, 'AB');
+    if (ab) c.abilities.push(ab);
+    for (const t of f.triggers) if (t.api === 'UnlockDoor') { c.triggers.push(t); Object.assign(c.svars, f.svars); }
+  });
+  return c;
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -254,6 +306,33 @@ function affects(g: G, e: EffInst, o: GameObject): boolean {
   return matchesFilter(fc, spec, o);
 }
 
+function gainAbilitiesOf(g: G, e: EffInst, o: GameObject, c: Chars, p: Record<string, string>): void {
+  const src = e.source;
+  const pool: GameObject[] = [];
+  const add = (x: GameObject | undefined) => { if (x && x.id !== o.id && x.cardId && !pool.includes(x)) pool.push(x); };
+  const look = (id: string) => g.obj(id) ?? g.s.lki[id]?.obj;
+  if (p.GainsAbilitiesOfDefined) {
+    const d = p.GainsAbilitiesOfDefined;
+    if (d === 'Self') add(src);
+    else if (d === 'ChosenCard') { if (src?.chosen.card) add(look(src.chosen.card)); }
+    else if (/^Remembered/.test(d)) for (const id of e.explicit?.st?.remembered ?? src?.remembered ?? []) { if (!id.startsWith('p:')) add(look(id)); }
+    else if (d === 'Imprinted') for (const id of src?.imprinted ?? []) add(look(id));
+    else if (d === 'ExiledWith' && src) { const fc = filterCtxFor(g, src.controller, src); for (const x of g.inZone('exile')) if (matchesFilter(fc, 'Card.ExiledWithSource', x)) add(x); }
+  } else if (src) {
+    const zones = (p.GainsAbilitiesOfZones ?? 'Battlefield').split(',').map((z) => z.trim().toLowerCase()) as GameObject['zone'][];
+    const fc = filterCtxFor(g, src.controller, src);
+    fc.imprinted = src.imprinted;
+    const spec = p.GainsAbilitiesOf ?? p.GainsTriggerAbsOf;
+    for (const z of zones) for (const x of g.inZone(z)) if (x.id !== o.id && matchesFilter(fc, spec, x)) add(x);
+  }
+  for (const x of pool) {
+    const f = g.face(x);
+    if (p.GainsAbilitiesOf || p.GainsAbilitiesOfDefined) for (const ab of f.abilities) if (ab.kind === 'AB' && !c.abilities.some((a) => a.raw === ab.raw)) c.abilities.push(ab);
+    if (p.GainsTriggerAbsOf) for (const t of f.triggers) if (!c.triggers.some((a) => a.raw === t.raw)) c.triggers.push(t);
+    for (const [k, v] of Object.entries(f.svars)) if (!(k in c.svars)) c.svars[k] = v;
+  }
+}
+
 function applyInstLayerPart(g: G, e: EffInst, o: GameObject, c: Chars, layer: string): void {
   const m = e.mods as Mods & { setPowerExpr?: string; setToughnessExpr?: string };
   const ev = (expr: string): number => {
@@ -331,6 +410,9 @@ function applyInstLayerPart(g: G, e: EffInst, o: GameObject, c: Chars, layer: st
           if (v !== undefined && !(nm.trim() in c.svars)) c.svars[nm.trim()] = v;
         }
         gain('AddTrigger', 'T'); gain('AddAbility', 'AB'); gain('AddStaticAbility', 'S'); gain('AddReplacementEffects', 'R');
+        // GainsAbilitiesOf$ / GainsAbilitiesOfDefined$ (Myr Welder, Quicksilver Elemental, Mairsil): all activated (and with
+        // GainsTriggerAbsOf$, triggered) abilities of other cards, read from their printed faces
+        if (p.GainsAbilitiesOf || p.GainsAbilitiesOfDefined || p.GainsTriggerAbsOf) gainAbilitiesOf(g, e, o, c, p);
         if (p.AddHiddenKeyword) for (const k of p.AddHiddenKeyword.split(/\s*&\s*/)) if (!c.keywords.includes(k)) c.keywords.push(k);
       }
       break;
@@ -469,7 +551,7 @@ function layerRelevant(e: EffInst, layer: string): boolean {
     case 'copy': return !!m.copyFace;
     case 'type': return !!(m.allCreatureTypes || m.addTypes || m.removeTypes || m.addSubtypes || m.removeSubtypes || m.removeCreatureTypes);
     case 'color': return !!(m.setColors || m.addColors);
-    case 'ability': return !!(m.addKeywords || m.removeKeywords || m.removeAllAbilities || m.addScripts || e.st?.params.AddTrigger || e.st?.params.AddAbility || e.st?.params.AddStaticAbility || e.st?.params.AddReplacementEffects || e.st?.params.AddHiddenKeyword || e.st?.params.AddSVar);
+    case 'ability': return !!(m.addKeywords || m.removeKeywords || m.removeAllAbilities || m.addScripts || e.st?.params.AddTrigger || e.st?.params.AddAbility || e.st?.params.AddStaticAbility || e.st?.params.AddReplacementEffects || e.st?.params.AddHiddenKeyword || e.st?.params.AddSVar || e.st?.params.GainsAbilitiesOf || e.st?.params.GainsAbilitiesOfDefined || e.st?.params.GainsTriggerAbsOf);
     case 'cda': return !!e.cda && (m.setPowerExpr !== undefined || m.setToughnessExpr !== undefined);
     case 'setpt': return !e.cda && (m.setPower !== undefined || m.setToughness !== undefined || m.setPowerExpr !== undefined || m.setToughnessExpr !== undefined);
     case 'modpt': return m.addPower !== undefined || m.addToughness !== undefined || m.addPowerExpr !== undefined || m.addToughnessExpr !== undefined;

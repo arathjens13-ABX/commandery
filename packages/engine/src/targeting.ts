@@ -158,7 +158,35 @@ export function* chooseTargetsFor(ctx: Ctx, needs: TargetNeed[], cancellable: bo
     if (resp.kind !== 'targets') return null;
     ask.forEach((n, i) => { result[n.key] = resp.targets[`t${i}`] ?? []; });
   }
+  // group restrictions across the chosen targets (the choice UI only knows min/max): trim to what's allowed
+  for (const n of needs) {
+    const fixed = groupRestrict(ctx, n, result[n.key] ?? []);
+    if (fixed.length < Math.min(n.min, (result[n.key] ?? []).length)) return cancellable ? null : 'fail';
+    result[n.key] = fixed;
+  }
   return result;
+}
+
+/** TargetsWithSameController$ ("two target creatures controlled by the same player"), TargetsWithDifferentControllers$,
+ *  MaxTotalTargetCMC$ / MaxTotalTargetPower$ ("with total mana value 6 or less"). Keeps the targets in order while they fit. */
+function groupRestrict(ctx: Ctx, n: TargetNeed, picked: TargetRef[]): TargetRef[] {
+  const p = n.ab.params;
+  if (!p.TargetsWithSameController && !p.TargetsWithDifferentControllers && !p.MaxTotalTargetCMC && !p.MaxTotalTargetPower) return picked;
+  const g = ctx.g;
+  const ctrlOf = (t: TargetRef) => (t.kind === 'player' ? t.id : g.obj(t.id)?.controller);
+  const out: TargetRef[] = [];
+  let cmc = 0, pow = 0;
+  const maxCmc = p.MaxTotalTargetCMC ? evalNum(ctx, p.MaxTotalTargetCMC) : Infinity;
+  const maxPow = p.MaxTotalTargetPower ? evalNum(ctx, p.MaxTotalTargetPower) : Infinity;
+  for (const t of picked) {
+    const c = t.kind === 'object' && g.obj(t.id) ? chars(g, g.obj(t.id)!) : undefined;
+    if (p.TargetsWithSameController === 'True' && out.length && ctrlOf(out[0]) !== ctrlOf(t)) continue;
+    if (p.TargetsWithDifferentControllers === 'True' && out.some((x) => ctrlOf(x) === ctrlOf(t))) continue;
+    if (cmc + (c?.cmc ?? 0) > maxCmc || pow + (c?.power ?? 0) > maxPow) continue;
+    cmc += c?.cmc ?? 0; pow += c?.power ?? 0;
+    out.push(t);
+  }
+  return out;
 }
 
 function g0(ctx: Ctx, player: PlayerId) {
@@ -189,9 +217,20 @@ export function recheckTargets(ctx: Ctx, abs: { key: string; ab: ScriptAbility }
 }
 
 /** Fire BecomesTarget for every object targeted by a new stack item (Ward etc., CR 603.2). */
-export function announceTargets(g: G, item: import('./state.js').StackItem): void {
+export function announceTargets(g: G, item: import('./state.js').StackItem, crime = true): void {
   for (const ts of Object.values(item.targets)) {
     for (const t of ts) if (t.kind === 'object') emit(g, { type: 'BecomesTarget', card: t.id, player: item.controller, source: item.sourceId, extra: { itemId: item.id } });
+  }
+  // 700.13: casting a spell, activating an ability or putting a trigger on the stack that targets an opponent, something an
+  // opponent controls or a card in an opponent's graveyard is committing a crime (once per spell / ability)
+  if (crime && !item.isCopy) {
+    const opps = g.opponents(item.controller);
+    const isCrime = Object.values(item.targets).flat().some((t) => {
+      if (t.kind === 'player') return opps.includes(t.id);
+      const o = g.obj(t.id);
+      return !!o && (o.zone === 'battlefield' || o.zone === 'stack' ? opps.includes(o.controller) : o.zone === 'graveyard' && opps.includes(o.owner));
+    });
+    if (isCrime) emit(g, { type: 'CommitCrime', player: item.controller, source: item.sourceId });
   }
 }
 import { emit } from './events.js';

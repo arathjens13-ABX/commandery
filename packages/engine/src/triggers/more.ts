@@ -37,7 +37,7 @@ registerTrigger('Cycled', {
 
 // One trigger per blocking creature; ValidCard = the attacker, ValidBlocker = the blocker.
 registerTrigger('AttackerBlockedByCreature', {
-  handledParams: ['ValidCard', 'ValidBlocker'],
+  handledParams: ['ValidCard', 'ValidBlocker', 'ValidBlocked'],
   events: ['Blocks'],
   matches(tc, ev) {
     const attacker = ev.attackers?.[0] ? tc.g.obj(ev.attackers[0]) : undefined;
@@ -47,6 +47,8 @@ registerTrigger('AttackerBlockedByCreature', {
     const p = tc.trig.params;
     if (p.ValidCard && !matchesFilter(fc, p.ValidCard, attacker)) return false;
     if (p.ValidBlocker && !matchesFilter(fc, p.ValidBlocker, blocker)) return false;
+    // ValidBlocked$ (on this mode) describes the blocking creature too: "becomes blocked by a creature"
+    if (p.ValidBlocked && !matchesFilter(fc, p.ValidBlocked, blocker)) return false;
     return true;
   },
 });
@@ -114,3 +116,12 @@ registerTrigger('AttackersDeclaredOneTarget', {
 export type { GameEvent };
 void eventCard;
 
+
+// "Whenever you exert a creature" (Mode$ Exerted): exerting as an attack cost or as an ability cost
+registerTrigger('Exerted', {
+  handledParams: ['ValidCard', 'ValidPlayer'],
+  events: ['Exerted'],
+  matches(tc, ev) {
+    return validCard(tc, ev, 'ValidCard');
+  },
+});

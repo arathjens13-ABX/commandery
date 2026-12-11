@@ -414,7 +414,7 @@ registerEffect('KWExtortDrain', {
 
 // ----------------------------------------------------------------------------------------------- casting keywords
 // Costs and casting live in cast.ts (castOptionsFor / castSpell / totalCastSlots / splitSecondActive) and stack.ts (Rebound, Gift).
-for (const k of ['Buyback', 'Rebound', 'Split second', 'Entwine', 'Replicate', 'Strive', 'Escalate', 'Casualty', 'Spectacle', 'Surge', 'Prowl', 'Emerge', 'Undaunted', 'MayFlashCost']) registerKeyword(k, { passive: true });
+for (const k of ['Buyback', 'Rebound', 'Split second', 'Entwine', 'Replicate', 'Strive', 'Escalate', 'Casualty', 'Spectacle', 'Surge', 'Prowl', 'Emerge', 'Undaunted', 'MayFlashCost', 'Spree', 'Bargain', 'CARDNAME must be blocked if able.', 'Prototype', 'Umbra armor', 'Awaken', 'Freerunning', 'Phasing', 'Enlist', 'Sneak', 'Splice', 'Fuse', 'Cipher', 'Conspire', 'All creatures able to block CARDNAME do so.', 'A deck can have any number of cards named CARDNAME.']) registerKeyword(k, { passive: true });
 // Assist only lets another player help pay the generic cost; cast alone, the card plays exactly as printed.
 registerKeyword('Assist', { passive: true });
 
@@ -616,6 +616,18 @@ registerKeyword('Mobilize', {
       svars: {
         KWMobilize: `DB$ Token | TokenAmount$ ${n} | TokenScript$ r_1_1_warrior | TokenTapped$ True | TokenAttacking$ True | AtEOT$ Sacrifice`,
       },
+    }];
+  },
+});
+
+// Firebending N (Avatar): "Whenever this creature attacks, add N {R}. This mana lasts until end of combat."
+registerKeyword('Firebending', {
+  triggers(_g, _o, arg) {
+    const n = (arg ?? '1').split(':')[0].trim();
+    const amount = n === 'X' ? 'KWFirebendX' : n;
+    return [{
+      trigger: t(`Mode$ Attacks | ValidCard$ Card.Self | TriggerZones$ Battlefield | Execute$ KWFirebend | TriggerDescription$ Firebending ${n}`),
+      svars: { KWFirebend: `DB$ Mana | Produced$ R | Amount$ ${amount} | CombatMana$ True`, KWFirebendX: 'Count$CardPower' },
     }];
   },
 });

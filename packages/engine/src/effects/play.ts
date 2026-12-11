@@ -1,6 +1,7 @@
 // `Play`: cast (or play) a card right now, during the resolution of this ability (Etali, Mind's Desire-style "you may cast it
 // without paying its mana cost", "cast a spell with mana value X or less from your hand", "cast target instant from your graveyard").
 // Timing restrictions are ignored (608.2g). The spell goes on the stack above whatever is resolving.
+import { extraLandPlays } from '../statics/continuous.js';
 import type { PlayerId } from '@commandery/shared';
 import { registerEffect } from '../registry.js';
 import type { Ctx } from '../registry.js';
@@ -10,7 +11,7 @@ import { resolveDefined } from '../defined.js';
 import { filterCtxOf, matchesFilter } from '../filters.js';
 import { castSpell, castOptionsFor, forcedPlay, playLand } from '../cast.js';
 import { moveObject, newObject, removeCounters } from '../ops.js';
-import { staticAmount } from '../statics.js';
+import { staticAmount, queryStatic } from '../statics.js';
 import { EngineUnsupported } from '../resolve.js';
 import { chars } from '../characteristics.js';
 import { evalNum } from '../values.js';
@@ -124,11 +125,12 @@ function* castNow(ctx: Ctx, ab: ScriptAbility, who: PlayerId, card: GameObject, 
 
 function landDropLeft(g: Ctx['g'], who: PlayerId): boolean {
   const p = g.player(who);
-  return p.landsPlayed < 1 + p.landsPlayableExtra + staticAmount(g, 'AdditionalLandDrop', who);
+  if (queryStatic(g, 'CantPlayLand', who)) return false;
+  return p.landsPlayed < 1 + p.landsPlayableExtra + staticAmount(g, 'AdditionalLandDrop', who) + extraLandPlays(g, who);
 }
 
 /** Cast `card` now with an alternative cost (madness) or for free (suspend), ignoring timing (608.2g). Returns true if it was cast. */
-function* castSpecial(g: Ctx['g'], who: PlayerId, card: GameObject, o: { free?: boolean; cost?: string; alt: string }): Gen<boolean> {
+export function* castSpecial(g: Ctx['g'], who: PlayerId, card: GameObject, o: { free?: boolean; cost?: string; alt: string }): Gen<boolean> {
   const set = () => { forcedPlay.objId = card.id; forcedPlay.free = !!o.free; forcedPlay.cost = o.cost; forcedPlay.alt = o.alt; };
   const clear = () => { forcedPlay.objId = null; forcedPlay.cost = undefined; forcedPlay.alt = undefined; };
   set();

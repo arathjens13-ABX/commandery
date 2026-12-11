@@ -14,11 +14,11 @@ import type { Gen } from './util.js';
 import { seedFromString } from './rng.js';
 import { emptyPool } from './mana.js';
 import { createCardObject, drawCards, moveObject, shuffleLibrary } from './ops.js';
-import { chars } from './characteristics.js';
+import { chars, hasKeyword } from './characteristics.js';
 import { checkpoint, priorityRound } from './priority.js';
-import { emit } from './events.js';
+import { emit, emitDiscardedAll } from './events.js';
 import { declareAttackers, declareBlockers, combatDamage, needsFirstStrikeStep } from './combat.js';
-import { queryStatic } from './statics.js';
+import { queryStatic, activeStatics } from './statics.js';
 import { removeEffects } from './effectsUtil.js';
 import { applyReplacements } from './replace.js';
 import { putCountersOn } from './effects/putCounter.js';
@@ -188,12 +188,17 @@ function emptyPools(g: G): void {
   for (const p of g.s.players) {
     const m = p.mana;
     const keep = p.persistentMana && p.persistentMana.turn === g.s.turn ? p.persistentMana.pool : undefined;
+    // Firebending mana lasts until end of combat: kept while a combat step other than end of combat is ending
+    const inCombat = ['beginCombat', 'declareAttackers', 'declareBlockers', 'firstStrikeDamage', 'combatDamage'].includes(g.s.step);
+    const keepC = p.combatMana && p.combatMana.turn === g.s.turn && inCombat ? p.combatMana.pool : undefined;
     for (const k of ['W', 'U', 'B', 'R', 'G', 'C'] as const) {
-      const kept = Math.min(m[k], keep?.[k] ?? 0);
-      if (keep) keep[k] = kept;
+      const kept = Math.min(m[k], (keep?.[k] ?? 0) + (keepC?.[k] ?? 0));
+      if (keepC) keepC[k] = Math.min(keepC[k] ?? 0, kept);
+      if (keep) keep[k] = Math.min(keep[k] ?? 0, kept - (keepC?.[k] ?? 0));
       m[k] = kept;
     }
     if (!keep) delete p.persistentMana;
+    if (!keepC) delete p.combatMana;
     p.spentHooks = undefined;
   }
   g.touch();
@@ -343,7 +348,16 @@ function* untapStep(g: G): Gen<void> {
   // 502.1: phasing happens first; the active player's phased-out permanents phase in
   for (const id of s.battlefield) {
     const o = s.objects[id];
-    if (o?.phasedOut && o.controller === s.activePlayer) { o.phasedOut = false; g.touch(); g.log(`${g.r(o)} phases in.`); }
+    if (o?.phasedOut && o.controller === s.activePlayer) { o.phasedOut = false; (o.special ??= {}).phasedInTurn = s.turn; g.touch(); g.log(`${g.r(o)} phases in.`); }
+  }
+  // Phasing (702.26): the active player's permanents with phasing that didn't just phase in phase out (with what's attached to them)
+  for (const id of [...s.battlefield]) {
+    const o = s.objects[id];
+    if (!o || o.phasedOut || o.controller !== s.activePlayer || o.special?.phasedInTurn === s.turn) continue;
+    if (!hasKeyword(chars(g, o), 'Phasing')) continue;
+    o.phasedOut = true;
+    for (const a of g.inZone('battlefield')) if (a.attachedTo === o.id) a.phasedOut = true;
+    g.touch(); g.log(`${g.r(o)} phases out.`);
   }
   const untapped: string[] = [];
   for (const o of g.battlefieldOf(s.activePlayer)) {
@@ -364,6 +378,15 @@ function* untapStep(g: G): Gen<void> {
     o.tapped = false;
     untapped.push(o.id);
   }
+  // "Untap CARDNAME during each other player's untap step" (Seedborn Muse, Unwinding Clock-likes: UntapOtherPlayer statics)
+  if (activeStatics(g, 'UntapOtherPlayer').length) {
+    for (const o of g.inZone('battlefield')) {
+      if (!o.tapped || o.controller === s.activePlayer || o.phasedOut) continue;
+      if (!queryStatic(g, 'UntapOtherPlayer', o) || queryStatic(g, 'DoesntUntap', o)) continue;
+      o.tapped = false;
+      untapped.push(o.id);
+    }
+  }
   g.touch();
   // "whenever a permanent becomes untapped" (Mesmeric Orb) sees the untap step too
   for (const id of untapped) emit(g, { type: 'Untaps', card: id, player: s.objects[id]?.controller ?? s.activePlayer });
@@ -383,10 +406,12 @@ function* cleanupStep(g: G): Gen<void> {
       if (excess > 0) {
         const resp = yield { kind: 'chooseCards', purpose: 'other', player: pid, prompt: `Discard ${excess} card${excess > 1 ? 's' : ''} down to your maximum hand size`, from: [...hand], min: excess, max: excess, cancellable: false };
         const chosen = resp.kind === 'cards' ? resp.cards : hand.slice(0, excess);
+        const batch: string[] = [];
         for (const id of chosen) {
           const moved = yield* moveObject(g, id, 'graveyard', { cause: 'discard' });
-          if (moved) emit(g, { type: 'Discarded', card: moved.id, player: pid });
+          if (moved) { batch.push(moved.id); emit(g, { type: 'Discarded', card: moved.id, player: pid }); }
         }
+        emitDiscardedAll(g, pid, batch);
         g.log(`${g.pn(pid)} discards ${excess} card${excess > 1 ? 's' : ''} to hand size.`, { kind: 'game' });
       }
     }
