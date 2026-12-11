@@ -244,6 +244,8 @@ export function conditionOk(ctx: Ctx, p: Record<string, string>, prefix = ''): b
     const src = ctx.source && g.obj(ctx.source.id);
     if (!src || (src.counters.CHARGE ?? 0) < (parseInt(p.Station, 10) || 0)) return false;
   }
+  // "ConditionOptionalPaid$ True/False": was the spell's optional additional cost paid (OptionalCost statics)
+  if (prefix !== '' && p.ConditionOptionalPaid !== undefined && optionalPaid(ctx) !== (p.ConditionOptionalPaid === 'True')) return false;
   const cond = p[prefix === '' ? 'Condition' : ''];
   if (cond) {
     switch (cond) {
@@ -259,6 +261,7 @@ export function conditionOk(ctx: Ctx, p: Record<string, string>, prefix = ''): b
         break;
       }
       case 'Kicked': if (!(ctx.item?.kicked || ctx.source?.cast?.kicked)) return false; break;
+      case 'OptionalCost': if (!optionalPaid(ctx)) return false; break;
       case 'True': break;
       case 'Monarch': if (g.s.monarch !== you) return false; break;
       case 'Blessing': if (!g.player(you).cityBlessing) return false; break;
@@ -421,6 +424,7 @@ export function registerCoreValues(): void {
   });
   for (const c of ['Threshold', 'Delirium', 'Hellbent', 'Metalcraft']) registerBoolValue('Count$' + c, (ctx) => conditionOk(ctx, { Condition: c }));
   registerBoolValue('Count$Kicked', (ctx) => ((ctx.item?.kicked ?? ctx.source?.cast?.kicked ?? 0) > 0));
+  registerBoolValue('Count$OptionalGenericCostPaid', (ctx) => optionalPaid(ctx));
   rv('Count$TimesKicked', (ctx) => ctx.item?.kicked ?? ctx.source?.cast?.kicked ?? 0);
   rv('Count$ChosenNumber', (ctx) => ctx.source?.chosen.number ?? 0);
   rv('Count$RememberedSize', (ctx) => ctx.remembered.length);
@@ -502,6 +506,7 @@ export function registerCoreValues(): void {
     return ctx.remembered.filter((r) => { const o = objOrLki(ctx, r); return o && matchesFilter(fc, arg, o); }).length;
   });
   const sacrificed = cardInfo((ctx) => (ctx.scratch.sacrificed as GameObject[] | undefined) ?? []);
+  rv('Collected$Amount', (ctx) => ((ctx.scratch.collected as unknown[] | undefined) ?? []).length);
   rv('Sacrificed$CardPower', sacrificed('Power'));
   rv('Sacrificed$CardToughness', sacrificed('Toughness'));
   rv('Sacrificed$CardManaCost', sacrificed('ManaCost'));
@@ -537,4 +542,9 @@ export function resolvedKey(turn: number, sourceId: string, raw: string): string
   let h = 0;
   for (let i = 0; i < raw.length; i++) h = (h * 31 + raw.charCodeAt(i)) | 0;
   return `res:${sourceId}:${h}@${turn}`;
+}
+
+function optionalPaid(ctx: Ctx): boolean {
+  const pd = ctx.item?.paid ?? ctx.source?.cast?.paid;
+  return !!pd?.optionalCost;
 }

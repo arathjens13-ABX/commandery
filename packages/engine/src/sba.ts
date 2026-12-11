@@ -1,6 +1,7 @@
 // State-based actions (CR 704), commander rules (903.9, 903.10), players leaving the game (800.4), game end.
 import type { PlayerId, ObjectId, GameResult } from '@commandery/shared';
 import { startEngines } from './speed.js';
+import { applyControlStatics } from './statics/controlStatic.js';
 import { FORMATS } from '@commandery/shared';
 import type { G } from './core.js';
 import { dungeonSBA } from './dungeon.js';
@@ -24,6 +25,7 @@ export function* performSBA(g: G): Gen<boolean> {
     if (isFinished(g)) return any;
     let changed = false;
     if (startEngines(g)) changed = true;
+    if (applyControlStatics(g)) changed = true;
     // ---- players (704.5a-c, 704.5u/903.10a)
     const losing = new Map<PlayerId, string>();
     const limit = FORMATS[g.s.format].commanderDamageLethal;

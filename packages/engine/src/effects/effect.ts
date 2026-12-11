@@ -1,4 +1,5 @@
 // `Effect` (basic): creates short-lived continuous effects / delayed triggered abilities.
+import type { Gen } from '../util.js';
 import type { ScriptAbility } from '@commandery/shared';
 import { getReplacement, registerEffect, getStatic } from '../registry.js';
 import type { Ctx } from '../registry.js';
@@ -15,16 +16,29 @@ import { matchesFilter, filterCtxFor } from '../filters.js';
 export const EFFECT_STATIC_PARAMS = ['Mode', 'Affected', 'AffectedDefined', 'AddPower', 'AddToughness', 'SetPower', 'SetToughness', 'AddKeyword', 'RemoveKeyword', 'RemoveAllAbilities', 'Description', 'EffectZone', 'AdjustLandPlays', 'AffectedZone', 'AddHiddenKeyword'];
 
 registerEffect('Effect', {
-  handledParams: ['StaticAbilities', 'Triggers', 'Duration', 'Name', 'RememberObjects', 'ImprintCards', 'EffectOwner', 'AILogic', 'Image', 'ValidTgts', 'Defined', 'SVars', 'Abilities', 'ReplacementEffects', 'Boon', 'ExileOnMoved', 'SetChosenNumber'],
+  handledParams: ['Stackable', 'StaticAbilities', 'Triggers', 'Duration', 'Name', 'RememberObjects', 'ImprintCards', 'EffectOwner', 'AILogic', 'Image', 'ValidTgts', 'Defined', 'SVars', 'Abilities', 'ReplacementEffects', 'Boon', 'ExileOnMoved', 'SetChosenNumber'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;
     // the effect's "chosen number" (Droning Bureaucrats: "each creature with mana value X") lives on its source here
     if (p.SetChosenNumber !== undefined && ctx.source) ctx.source.chosen.number = evalNum(ctx, p.SetChosenNumber);
     if (p.Abilities) throw new EngineUnsupported('Effect with abilities');
+    // "Stackable$ False": a second copy of the same named effect (an emblem you already have) adds nothing
+    if (p.Stackable === 'False' && p.Name && g.s.effects.some((e) => e.name === p.Name && e.controller === ctx.controller)) return;
+    const before = new Set(g.s.effects.map((e) => e.id));
+    try { yield* resolveEffectBody(ctx, ab); } finally {
+      if (p.Name) for (const e of g.s.effects) if (!before.has(e.id)) e.name = p.Name;
+    }
+  },
+});
+
+function* resolveEffectBody(ctx: Ctx, ab: ScriptAbility): Gen<void> {
+  {
+    const g = ctx.g;
+    const p = ab.params;
     const dur = durationFromForge(p.Duration);
     if (p.ReplacementEffects) {
-      const rem: string[] = [...ctx.remembered];
+      const rem: string[] = [...ctx.remembered, ...chosenMarks(ctx)];
       for (const n of (p.RememberObjects ?? '').split(',').map((x) => x.trim()).filter(Boolean)) {
         if (n === 'Remembered' || n === 'RememberedCard' || n === 'RememberedLKI' || n === 'DirectRemembered') continue;
         const r = resolveDefined(ctx, n); rem.push(...r.objects.map((o) => o.id), ...r.players.map((x) => 'p:' + x));
@@ -46,7 +60,7 @@ registerEffect('Effect', {
         if (st.api !== 'Continuous') {
           // a rules-modifying static (CantBlockBy, CantAttack, MustAttack, ReduceCost, ...): keep the line itself; statics.ts queries it
           if (!st.api.split(',').every((m) => getStatic(m))) throw new EngineUnsupported(`Effect static mode ${st.api}`);
-          const rem: string[] = [...ctx.remembered];
+          const rem: string[] = [...ctx.remembered, ...chosenMarks(ctx)];
           for (const n of (p.RememberObjects ?? '').split(',').map((x) => x.trim()).filter(Boolean)) {
             if (n === 'Remembered' || n === 'RememberedCard' || n === 'RememberedLKI' || n === 'DirectRemembered') continue;
             const r = resolveDefined(ctx, n); rem.push(...r.objects.map((o) => o.id), ...r.players.map((x) => 'p:' + x));
@@ -116,8 +130,8 @@ registerEffect('Effect', {
         g.s.delayed.push(dt);
       }
     }
-  },
-});
+  }
+}
 
 export const EFFECT_PLAY_PARAMS = ['Mode', 'MayPlay', 'Affected', 'AffectedZone', 'EffectZone', 'MayPlayWithoutManaCost', 'MayPlayLimit', 'MayPlayIgnoreType', 'MayPlayIgnoreColor', 'MayLookAt', 'Description', 'Secondary', 'MayPlayDontGrantZonePermissions', 'MayPlayText'];
 const PLAY_OK = new Set(EFFECT_PLAY_PARAMS);
@@ -188,3 +202,11 @@ registerEffect('DelayedTrigger', {
     g.s.delayed.push(dt);
   },
 });
+
+/** The source's chosen card(s) when the effect is created, kept as 'ch:<id>' marks: a later Cleanup (ClearChosenCard) must not
+ *  change what the effect refers to ("the chosen source" of Circle of Protection). */
+function chosenMarks(ctx: Ctx): string[] {
+  const c = ctx.source?.chosen;
+  if (!c) return [];
+  return [...(c.card ? [c.card] : []), ...(c.cards ?? [])].map((id) => 'ch:' + id);
+}

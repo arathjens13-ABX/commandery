@@ -4,6 +4,8 @@ import type { GameEvent, GameObject } from './state.js';
 import type { Gen } from './util.js';
 import { chars } from './characteristics.js';
 import { getReplacement } from './registry.js';
+import { svarAbility } from './abilities.js';
+import { removeEffects } from './effectsUtil.js';
 import { conditionOk, ctxForSource } from './values.js';
 
 export interface ReplOutcome {
@@ -66,6 +68,8 @@ export function* applyReplacements(g: G, ev0: GameEvent): Gen<ReplOutcome> {
         if (!h.applies(rc, ev)) continue;
         used.add(key);
         const res = yield* h.apply(rc, ev);
+        // "the next time ...": the effect exiles itself from the command zone once it has applied (ExileEffect sub-ability)
+        if (exilesItself(e.repl.svars, e.repl.line.params.ReplaceWith)) removeEffects(g, (x) => x.id === e.id);
         if (res.prevented) return { ev: res.ev, prevented: true };
         ev = res.ev;
         applied = true;
@@ -98,4 +102,19 @@ function firstObject(g: G): GameObject | undefined {
   for (const id of g.s.battlefield) { const o = g.obj(id); if (o) return o; }
   for (const o of Object.values(g.s.objects)) return o;
   return undefined;
+}
+
+/** Does the `ReplaceWith$` chain contain `ChangeZone | Defined$ Self | Origin$ Command` (the Forge effect card leaving)? */
+function exilesItself(svars: Record<string, string>, name: string | undefined): boolean {
+  const seen = new Set<string>();
+  let n = name;
+  while (n && !seen.has(n)) {
+    seen.add(n);
+    const sub = svarAbility(svars, n);
+    if (!sub) return false;
+    const p = sub.params;
+    if (sub.api === 'ChangeZone' && (p.Defined ?? 'Self') === 'Self' && (p.Origin ?? '').toLowerCase() === 'command') return true;
+    n = p.SubAbility;
+  }
+  return false;
 }

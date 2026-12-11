@@ -129,6 +129,8 @@ export interface PlayerState {
 }
 
 export interface ContEffect {
+  /** the Forge effect's Name$ (an emblem's name): "Stackable$ False" effects aren't created twice */
+  name?: string;
   id: number;
   ts: number;
   controller: PlayerId;

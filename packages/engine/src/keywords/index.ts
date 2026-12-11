@@ -8,3 +8,4 @@ import './costs.js';
 import './combatKw.js';
 import './classes.js';
 import './mechanics.js';
+import './soulbond.js';

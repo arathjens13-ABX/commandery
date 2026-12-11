@@ -8,7 +8,8 @@ import { filterCtxOf, matchesFilter } from '../filters.js';
 import { subjects, playersOf, num } from './util.js';
 import { parseInlineScript } from '../characteristics.js';
 import { EngineUnsupported, offerUnlessCost } from '../resolve.js';
-import { moveObject } from '../ops.js';
+import { moveObject, createToken } from '../ops.js';
+import { evalNum } from '../values.js';
 import { eliminate } from '../sba.js';
 import { emit } from '../events.js';
 import { resolveDefined } from '../defined.js';
@@ -283,5 +284,28 @@ registerEffect('LosesGame', {
     const g = ctx.g;
     const losers = playersOf(ctx, ab, 'You').filter((p) => g.player(p).status === 'playing');
     if (losers.length) eliminate(g, losers, 'lost', ctx.sourceName);
+  },
+});
+
+// Empower <Type> N (Marvel/Jace cards): put N loyalty counters on a <Type> token you control; if you control none, first
+// create the "empower" planeswalker token for that type (tokenscripts u_empower_jace: "[-1]: Surveil 1", "[-3]: Draw a card").
+registerEffect('Empower', {
+  handledParams: ['Type', 'Num'],
+  *resolve(ctx, ab) {
+    const g = ctx.g;
+    const type = ab.params.Type ?? 'Jace';
+    const n = ab.params.Num !== undefined ? Math.max(0, evalNum(ctx, ab.params.Num)) : 1;
+    let tok = g.battlefieldOf(ctx.controller).find((o) => o.isToken && chars(g, o).types.includes('planeswalker') && chars(g, o).subtypes.includes(type));
+    if (!tok) {
+      const td = [...g.db.tokens.values()].find((t) => t.id.startsWith('u_empower_') && t.face.types.subtypes.includes(type)) ?? g.db.tokens.get(`u_empower_${type.toLowerCase()}`);
+      if (!td) throw new EngineUnsupported(`Empower ${type}: no token script`);
+      // created with no loyalty, then given N right away (still mid-resolution, so no state check in between; 122.6 counts it as "put")
+      const made = yield* createToken(g, td.face, td.id, ctx.controller);
+      if (!made) return;
+      g.log(`${g.pn(ctx.controller)} creates a ${type} planeswalker token.`);
+      tok = made;
+    }
+    yield* putCountersOn(ctx, { kind: 'object', id: tok.id }, 'LOYALTY', n);
+    g.log(`${g.pn(ctx.controller)} empowers ${g.r(tok)} (${n}).`);
   },
 });

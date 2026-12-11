@@ -289,6 +289,13 @@ export function cmp(op: string, left: number, right: number): boolean {
   return false;
 }
 
+function chosenCardMatch(fc: FilterCtx, c: GameObject | PlayerId): boolean {
+  const o = obj(c);
+  if (!o) return false;
+  const marks = (fc.remembered ?? []).filter((x) => x.startsWith('ch:'));
+  if (marks.length) return marks.includes('ch:' + o.id);
+  return !!fc.source && (fc.source.chosen.card === o.id || !!fc.source.chosen.cards?.includes(o.id));
+}
 export function registerCoreFilterProps(): void {
   const r = registerFilterProp;
   r('YouCtrl', (fc, c) => { const o = obj(c); return o ? o.controller === fc.controller : c === fc.controller; });
@@ -327,7 +334,10 @@ export function registerCoreFilterProps(): void {
   r('IsRemembered', (fc, c) => !!fc.remembered?.includes(remKey(c)));
   r('IsNotRemembered', (fc, c) => !fc.remembered?.includes(remKey(c)));
   r('IsImprinted', (fc, c) => !!fc.imprinted?.includes(remKey(c)));
-  r('ChosenCard', (fc, c) => { const o = obj(c); return !!o && !!fc.source && (fc.source.chosen.card === o.id || !!fc.source.chosen.cards?.includes(o.id)); });
+  r('ChosenCard', (fc, c) => chosenCardMatch(fc, c));
+  r('ChosenCardStrict', (fc, c) => chosenCardMatch(fc, c));
+  // "EffectSource": the card that created the effect whose replacement/static is being checked (that effect's source here)
+  r('EffectSource', (fc, c) => { const o = obj(c); return !!o && fc.selfIds.includes(o.id); });
   r('ChosenType', (fc, c) => { const o = obj(c); return !!o && !!fc.source?.chosen.type && charsOf(fc, o).subtypes.includes(fc.source.chosen.type); });
   r('ChosenColor', (fc, c) => { const o = obj(c); return !!o && !!fc.source?.chosen.color && charsOf(fc, o).colors.includes(fc.source.chosen.color); });
   r('ChosenPlayer', (fc, c) => isPlayerCand(c) && fc.source?.chosen.player === c);
