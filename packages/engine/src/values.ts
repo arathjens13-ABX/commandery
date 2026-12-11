@@ -411,6 +411,14 @@ export function registerCoreValues(): void {
   registerBoolValue('Count$Initiative', (ctx) => ctx.g.s.initiative === ctx.controller);
   registerBoolValue('Count$Blessing', (ctx) => !!ctx.g.player(ctx.controller).cityBlessing);
   registerBoolValue('Count$Night', (ctx) => ctx.g.s.dayNight === 'night');
+  // Urza's Mine / Power-Plant / Tower: "if you control an Urza's Power-Plant and an Urza's Tower" (the other two Urza lands)
+  registerBoolValue('Count$UrzaLands', (ctx) => {
+    const g = ctx.g, me = ctx.source;
+    const URZA = ['Mine', 'Power-Plant', 'Tower'];
+    const names = new Set(g.inZone('battlefield').filter((o) => o.controller === ctx.controller).flatMap((o) => { const st = chars(g, o).subtypes ?? []; return st.includes("Urza's") ? st.filter((t) => URZA.includes(t)) : []; }));
+    const mine = me ? (chars(g, me).subtypes ?? []).filter((t) => URZA.includes(t)) : [];
+    return URZA.filter((t) => !mine.includes(t)).every((t) => names.has(t));
+  });
   registerBoolValue('Count$Day', (ctx) => ctx.g.s.dayNight === 'day');
   // Storm: spells cast before the triggering one this turn
   rv('Count$KWStormBefore', (ctx) => Number((ctx.event?.extra as { stormBefore?: number } | undefined)?.stormBefore ?? 0));

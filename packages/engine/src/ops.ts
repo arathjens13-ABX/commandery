@@ -382,6 +382,15 @@ export function* dealDamage(g: G, source: GameObject | null, target: TargetRef, 
   const srcChars: Chars | undefined = source ? chars(g, source) : opts.sourceLki?.chars;
   const srcObj = source ?? opts.sourceLki?.obj ?? null;
   let amt = amount;
+  // keyword prevention shields (Fog Bank, Wall of Vines-style "Prevent all [combat] damage that would be dealt to CARDNAME")
+  if (!opts.noPrevention) {
+    const kws = (c?: Chars) => c?.keywords ?? [];
+    const tgtObj = target.kind === 'object' ? g.obj(target.id) : undefined;
+    const tk = tgtObj ? kws(chars(g, tgtObj)) : [];
+    if (tk.includes('Prevent all damage that would be dealt to CARDNAME.')) return 0;
+    if (opts.combat && tk.some((k) => k === 'Prevent all combat damage that would be dealt to CARDNAME.' || k === 'Prevent all combat damage that would be dealt to and dealt by CARDNAME.')) return 0;
+    if (opts.combat && kws(srcChars).includes('Prevent all combat damage that would be dealt to and dealt by CARDNAME.')) return 0;
+  }
   // Prevention / replacement of damage
   const ev: GameEvent = { type: 'DamageDone', source: srcObj?.id, target, amount: amt, isCombat: !!opts.combat, extra: opts.noPrevention ? { noPrevention: true } : {} };
   const r = yield* applyReplacements(g, ev);
@@ -421,6 +430,7 @@ export function* dealDamage(g: G, source: GameObject | null, target: TargetRef, 
     g.s.turnInfo.damageDealtToPlayers[p.id] = (g.s.turnInfo.damageDealtToPlayers[p.id] ?? 0) + amt;
     { const tl = (g.s.turnInfo.tally ??= {}); const k = `${opts.combat ? 'cdmg' : 'ncdmg'}:${p.id}`; tl[k] = (tl[k] ?? 0) + amt; }
     if (srcObj) { const dt = (g.s.turnInfo.damageTo ??= {}); (dt[p.id] ??= []).push(srcObj.id); }
+    if (srcObj && opts.combat) { const tl = (g.s.turnInfo.tally ??= {}); tl[`cdmgby:${srcObj.id}:${p.id}`] = 1; }
     // commander damage: combat damage from a commander (903.10a)
     if (opts.combat && srcObj?.commanderKey) p.cmdrDamage[srcObj.commanderKey] = (p.cmdrDamage[srcObj.commanderKey] ?? 0) + amt;
     const toxic = srcChars?.keywords.filter((k) => keywordName(k) === 'Toxic') ?? [];

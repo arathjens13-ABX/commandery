@@ -134,7 +134,7 @@ const LAND_TYPES = new Set(['Plains', 'Island', 'Swamp', 'Mountain', 'Forest', '
 const PARAMS = [
   'Origin', 'Destination', 'Defined', 'ValidTgts', 'ThisDefinedAndTgts', 'DifferentNames', 'ChangeType', 'ChangeTypeDesc', 'ChangeNum', 'RememberChanged', 'Reveal', 'Shuffle', 'ShuffleNonMandatory', 'Tapped', 'Attacking', 'Unearth', 'Transformed',
   'Mandatory', 'Optional', 'GainControl', 'LibraryPosition', 'Hidden', 'NoLooking', 'SelectPrompt', 'DefinedPlayer', 'Chooser', 'NoReveal', 'FaceDown', 'WithCountersType',
-  'WithCountersAmount', 'Imprint', 'ForgetChanged', 'TgtZone', 'AtEOT', 'Reorder', 'RememberLKI', 'Fizzle', 'Optional', 'Exiler', 'ExileFaceDown', 'ShareLandType', 'NoShuffle', 'AtRandom', 'OriginAlternative', 'AlternativeDecider', 'AlternativeMessage', 'StaticEffect', 'DestinationAlternative', 'LibraryPositionAlternative', 'AttachedTo',
+  'WithCountersAmount', 'Imprint', 'Unimprint', 'ImprintLast', 'ForgetChanged', 'TgtZone', 'AtEOT', 'Reorder', 'RememberLKI', 'Fizzle', 'Optional', 'Exiler', 'ExileFaceDown', 'ShareLandType', 'NoShuffle', 'AtRandom', 'OriginAlternative', 'AlternativeDecider', 'AlternativeMessage', 'StaticEffect', 'DestinationAlternative', 'LibraryPositionAlternative', 'AttachedTo',
 ];
 
 registerEffect('ChangeZone', {
@@ -244,6 +244,12 @@ registerEffect('ChangeZone', {
 /** Imprint$ True (Isochron Scepter, Chrome Mox): the card is imprinted on — and, in exile, "exiled with" — the source. */
 function imprintMoved(ctx: Ctx, ab: { params: Record<string, string | undefined> }, m: GameObject): void {
   if (ab.params.Imprint !== 'True' || !ctx.source) return;
+  // Unimprint$ (Duplicant): the previously imprinted card is forgotten before the new one is imprinted
+  if (ab.params.Unimprint === 'True' && !(ctx.scratch as Record<string, unknown>).__unimprinted) {
+    (ctx.scratch as Record<string, unknown>).__unimprinted = true;
+    ctx.source.imprinted.splice(0);
+    if (ctx.imprinted !== ctx.source.imprinted) ctx.imprinted.splice(0);
+  }
   if (!ctx.source.imprinted.includes(m.id)) ctx.source.imprinted.push(m.id);
   if (ctx.imprinted !== ctx.source.imprinted && !ctx.imprinted.includes(m.id)) ctx.imprinted.push(m.id);
   if (m.zone === 'exile') (ctx.source.linked ??= []).includes(m.id) || ctx.source.linked!.push(m.id);

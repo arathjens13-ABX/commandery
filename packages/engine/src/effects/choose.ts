@@ -1,7 +1,7 @@
 // Choice effects: ChooseCard, ChoosePlayer, ChooseType, ChooseColor, ChooseNumber, GenericChoice.
 // Choices are stored on the source object (`source.chosen`), as Forge's ChosenCard / ChosenPlayer / ChosenType / ChosenColor / ChosenNumber.
 import type { Color, PlayerId } from '@commandery/shared';
-import { registerEffect } from '../registry.js';
+import { registerEffect, getEffect } from '../registry.js';
 import type { Ctx } from '../registry.js';
 import { svarAbility } from '../abilities.js';
 import { resolveDefined } from '../defined.js';
@@ -270,5 +270,14 @@ registerEffect('ChooseSource', {
     g.log(`${g.pn(ctx.controller)} chooses ${g.r(o)}.`);
     if (ctx.source) ctx.source.chosen.card = o.id;
     if (p.RememberChosen === 'True' && !ctx.remembered.includes(o.id)) ctx.remembered.push(o.id);
+  },
+});
+
+// Villainous choice (Doctor Who): each defined player picks one of two outcomes; the chooser is Remembered while it resolves
+registerEffect('VillainousChoice', {
+  handledParams: ['Choices', 'Defined'],
+  *resolve(ctx, ab) {
+    const gen = getEffect('GenericChoice')!;
+    yield* gen.resolve(ctx, { ...ab, params: { ...ab.params, Defined: ab.params.Defined ?? 'Opponent', TempRemember: 'Chooser', ChoicePrompt: `${ctx.sourceName}: you face a villainous choice` } });
   },
 });

@@ -1587,6 +1587,20 @@ export function* castSpell(g: G, player: PlayerId, objId: ObjectId, optionKey: n
     if (!g.s.stack.includes(item)) break;
     yield* copySpellOnStack(g, item, player, { mayChooseTargets: true });
   }
+  // Demonstrate (702.144): when you cast it, you may copy it; if you do, an opponent you choose also copies it
+  if (!faceDownCast && mc.keywords.includes('Demonstrate') && g.s.stack.includes(item)) {
+    const resp = yield { kind: 'chooseOption', purpose: 'optional', player, prompt: `Demonstrate: copy ${face.name}? (an opponent you choose also gets a copy)`, sourceId: moved.id, options: [{ id: 'yes', label: 'Copy it' }, { id: 'no', label: 'No' }], min: 1, max: 1, cancellable: false };
+    if (resp.kind === 'options' && resp.ids[0] === 'yes') {
+      yield* copySpellOnStack(g, item, player, { mayChooseTargets: true });
+      const opps = g.opponents(player).filter((p) => g.player(p).status === 'playing');
+      let opp = opps[0];
+      if (opps.length > 1) {
+        const r2 = yield { kind: 'chooseOption', purpose: 'other', player, prompt: 'Demonstrate: choose an opponent to also copy it', sourceId: moved.id, options: opps.map((p) => ({ id: p, label: g.pn(p) })), min: 1, max: 1, cancellable: false };
+        if (r2.kind === 'options' && opps.includes(r2.ids[0])) opp = r2.ids[0];
+      }
+      if (opp && g.s.stack.includes(item)) yield* copySpellOnStack(g, item, opp, { mayChooseTargets: true });
+    }
+  }
   return true;
 }
 

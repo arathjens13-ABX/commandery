@@ -4,10 +4,12 @@ import type { PlayerId, ObjectId } from '@commandery/shared';
 import type { GameImpl } from '../src/game.js';
 import { botRespond } from '../src/bot.js';
 import { chars } from '../src/characteristics.js';
-import { createCardObject } from '../src/ops.js';
+import { createCardObject, dealDamage } from '../src/ops.js';
+import { evalNum } from '../src/values.js';
 import { buildView } from '../src/view.js';
 import { performSBA } from '../src/sba.js';
 import { queryStatic } from '../src/statics.js';
+import { matchesFilter, filterCtxFor } from '../src/filters.js';
 import { pend, respond, drive, nameOf, namesIn, stopAt } from './helpers.js';
 import { setup, c } from './boardSetup.js';
 const find = (game: GameImpl, name: string, pid?: PlayerId) => game.g.s.battlefield.find((id) => game.g.s.objects[id].cardId === c(name).id && (!pid || game.g.s.objects[id].controller === pid)) as ObjectId;
@@ -497,5 +499,52 @@ describe('batch 35', () => {
     addMana(game, me, { W: 1, C: 1 }); game.refreshPending();
     castName(game, 'Raise the Alarm');
     expect(canDraw()).toBe(true);
+  });
+  it('Demonstrate: you and a chosen opponent each get a copy', () => {
+    const { game, me, opp } = setup([], ['Incarnation Technique']);
+    for (let i = 0; i < 12; i++) { createCardObject(game.g, c('Island').id, me, 'library'); createCardObject(game.g, c('Island').id, opp, 'library'); }
+    game.g.touch();
+    addMana(game, me, { B: 1, C: 4 }); game.refreshPending();
+    const oppGy = game.g.s.lists[opp].graveyard.length;
+    castName(game, 'Incarnation Technique', (d) => d.kind === 'chooseOption' && /Demonstrate: copy/.test(d.prompt) ? { kind: 'options', ids: ['yes'] } : undefined);
+    expect(game.g.s.lists[opp].graveyard.length - oppGy).toBe(5);
+    expect(game.g.s.lists[me].graveyard.filter((id) => nameOf(game, id as ObjectId) === 'Island').length).toBe(10);
+  });
+  it('wasDealtCombatDamageThisTurnBySource: Steel Hellkite only hits the player it damaged', () => {
+    const { game, me, opp } = setup(['Steel Hellkite'], []);
+    const hk = game.g.s.objects[find(game, 'Steel Hellkite', me)];
+    const sol = createCardObject(game.g, c('Sol Ring').id, opp, 'battlefield');
+    const spec = 'Permanent.nonLand+ControlledBy Player.wasDealtCombatDamageThisTurnBySource';
+    expect(matchesFilter(filterCtxFor(game.g, me, hk), spec, sol)).toBe(false);
+    (game.g.s.turnInfo.tally ??= {})[`cdmgby:${hk.id}:${opp}`] = 1;
+    expect(matchesFilter(filterCtxFor(game.g, me, hk), spec, sol)).toBe(true);
+  });
+  it('GainControlVariant: Homeward Path returns creatures to their owners', () => {
+    const { game, me, opp } = setup(['Homeward Path'], []);
+    const bear = createCardObject(game.g, c('Grizzly Bears').id, opp, 'battlefield');
+    bear.controller = me; game.g.touch(); game.refreshPending();
+    const hp = find(game, 'Homeward Path', me);
+    act(game, (a) => a.type === 'activate' && a.card === hp && /control/i.test(a.label));
+    expect(game.g.s.objects[bear.id].controller).toBe(opp);
+  });
+  it('Fog Bank: combat damage to and from it is prevented, other damage is not', () => {
+    const { game, me } = setup(['Fog Bank'], []);
+    const fb = find(game, 'Fog Bank', me);
+    const run = (combat: boolean) => { const it = dealDamage(game.g, null, { kind: 'object', id: fb }, 1, { combat }); let r = it.next(); while (!r.done) r = it.next(undefined as never); return r.value; };
+    expect(run(true)).toBe(0);
+    expect(run(false)).toBe(1);
+  });
+  it('Count$UrzaLands: Urza\'s Tower makes 3 only with Mine and Power-Plant', () => {
+    const { game, me } = setup(["Urza's Tower", "Urza's Mine"], []);
+    const tower = game.g.s.objects[find(game, "Urza's Tower", me)];
+    const ctx = { g: game.g, controller: me, source: tower } as never;
+    expect(evalNum(ctx, 'Count$UrzaLands.3.1')).toBe(1);
+    createCardObject(game.g, c("Urza's Power Plant").id, me, 'battlefield');
+    expect(evalNum(ctx, 'Count$UrzaLands.3.1')).toBe(3);
+  });
+  it('Count$MostCardName counts the largest group of same-named permanents', () => {
+    const { game, me } = setup(['Island', 'Island', 'Forest'], []);
+    const ctx = { g: game.g, controller: me, source: game.g.s.objects[find(game, 'Forest', me)] } as never;
+    expect(evalNum(ctx, 'Count$MostCardName Land.YouCtrl')).toBe(2);
   });
 });

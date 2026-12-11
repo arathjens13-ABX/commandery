@@ -88,7 +88,8 @@ export function parseFilter(spec: string): ParsedAlt[] {
     // first segment up to the first '.' is the type
     const dot = alt.indexOf('.');
     const type = dot < 0 ? alt : alt.slice(0, dot);
-    const rest = dot < 0 ? '' : alt.slice(dot + 1);
+    // "ControlledBy Player.<prop>" keeps its player filter together (Steel Hellkite)
+    const rest = dot < 0 ? '' : alt.slice(dot + 1).replace(/\b(ControlledBy|OwnedBy) Player\./g, '$1 Player~');
     const props = rest
       ? splitTop(rest, /[.+]/).map((t) => t.trim()).filter(Boolean).map((t) => ({ neg: false, text: t }))
       : [];
@@ -343,6 +344,7 @@ export function registerCoreFilterProps(): void {
   r('ChosenCardStrict', (fc, c) => chosenCardMatch(fc, c));
   // "EffectSource": the card that created the effect whose replacement/static is being checked (that effect's source here)
   r('EffectSource', (fc, c) => { const o = obj(c); return !!o && fc.selfIds.includes(o.id); });
+  r('IsNotChosenType', (fc, c) => { const o = obj(c); return !!o && !!fc.source?.chosen.type && !charsOf(fc, o).subtypes.includes(fc.source.chosen.type); });
   r('ChosenType', (fc, c) => { const o = obj(c); return !!o && !!fc.source?.chosen.type && charsOf(fc, o).subtypes.includes(fc.source.chosen.type); });
   r('ChosenColor', (fc, c) => { const o = obj(c); return !!o && !!fc.source?.chosen.color && charsOf(fc, o).colors.includes(fc.source.chosen.color); });
   r('ChosenPlayer', (fc, c) => isPlayerCand(c) && fc.source?.chosen.player === c);

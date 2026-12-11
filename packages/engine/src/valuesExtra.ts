@@ -187,3 +187,11 @@ registerValue('Count$*', (ctx, arg) => {
   const fc = filterCtxOf(ctx);
   return ctx.g.s.turnInfo.entered.filter((e) => e.to === to && (!from || e.from === from) && (() => { const o = objOrLki(ctx, e.id) ?? objOrLki(ctx, e.oldId ?? ''); return !!o && matchesFilter(fc, m[3], o); })()).length;
 });
+
+// Count$MostCardName <filter>: the greatest number of matching permanents that share one name (Mechanized Production)
+registerValue('Count$MostCardName', (ctx, arg) => {
+  const fc = filterCtxOf(ctx);
+  const by = new Map<string, number>();
+  for (const o of ctx.g.inZone('battlefield')) if (matchesFilter(fc, arg || 'Permanent', o)) { const n = chars(ctx.g, o).name; by.set(n, (by.get(n) ?? 0) + 1); }
+  return Math.max(0, ...by.values());
+});
