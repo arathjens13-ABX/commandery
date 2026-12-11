@@ -494,6 +494,16 @@ export function registerCoreValues(): void {
     }
     return n;
   });
+  // devotion to two colors (Athreos, Purphoros' Emissary-style gods): a hybrid symbol of both counts once
+  rv('Count$DevotionDual', (ctx, arg) => {
+    const map: Record<string, string> = { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' };
+    const cols = arg.split(/[.\s]/).map((w) => map[w.toLowerCase()]).filter(Boolean);
+    if (!cols.length) return 0;
+    const re = new RegExp(`\\{[^}]*[${cols.join('')}][^}]*\\}`, 'g');
+    let n = 0;
+    for (const o of ctx.g.battlefieldOf(ctx.controller)) n += ((chars(ctx.g, o).manaCost ?? '').match(re) ?? []).length;
+    return n;
+  });
   rv('Count$ThisTurnCast_Card', (ctx) => (ctx.g.s.turnInfo.cast[ctx.controller] ?? []).length);
   rv('Count$ThisTurnCast_Instant', (ctx) => (ctx.g.s.turnInfo.cast[ctx.controller] ?? []).filter((c) => c.types.includes('instant')).length);
   rv('Count$ThisTurnCast_Sorcery', (ctx) => (ctx.g.s.turnInfo.cast[ctx.controller] ?? []).filter((c) => c.types.includes('sorcery')).length);

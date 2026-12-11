@@ -329,6 +329,8 @@ export function registerCoreFilterProps(): void {
   r('blocked', (fc, c) => { const o = obj(c); return !!o && !!fc.g.s.combat?.attackers.find((a) => a.id === o.id)?.blocked; });
   r('unblocked', (fc, c) => { const o = obj(c); return !!o && !!fc.g.s.combat?.attackers.find((a) => a.id === o.id && !a.blocked); });
   r('attackingYou', (fc, c) => { const o = obj(c); return !!o && !!fc.g.s.combat?.attackers.find((a) => a.id === o.id && a.defender === fc.controller); });
+  // the defender of a creature attacking a planeswalker is that planeswalker's controller, so this covers both
+  for (const k of ['attackingYouOrYourPW', 'attackingYouOrYourPWLKI']) r(k, (fc, c) => { const o = obj(c); return !!o && !!fc.g.s.combat?.attackers.find((a) => a.id === o.id && a.defender === fc.controller); });
   r('enchanted', (fc, c) => { const o = obj(c); return !!o && fc.g.battlefieldOf(o.controller).concat(fc.g.inZone('battlefield')).some((x) => x.attachedTo === o.id && charsOf(fc, x).subtypes.includes('Aura')); });
   r('equipped', (fc, c) => { const o = obj(c); return !!o && fc.g.inZone('battlefield').some((x) => x.attachedTo === o.id && charsOf(fc, x).subtypes.includes('Equipment')); });
   r('EnchantedBy', (fc, c) => { const o = obj(c); const src = fc.source; return !!o && !!src && (src.attachedTo === o.id || (src.lastAttachedTo === o.id && !fc.g.s.objects[o.id])); });

@@ -547,4 +547,9 @@ describe('batch 35', () => {
     const ctx = { g: game.g, controller: me, source: game.g.s.objects[find(game, 'Forest', me)] } as never;
     expect(evalNum(ctx, 'Count$MostCardName Land.YouCtrl')).toBe(2);
   });
+  it('Count$DevotionDual counts hybrid symbols once', () => {
+    const { game, me } = setup(['Kitchen Finks', 'Grizzly Bears', 'Savannah Lions'], []);
+    const ctx = { g: game.g, controller: me, source: game.g.s.objects[find(game, 'Grizzly Bears', me)] } as never;
+    expect(evalNum(ctx, 'Count$DevotionDual.Green.White')).toBe(4);
+  });
 });
