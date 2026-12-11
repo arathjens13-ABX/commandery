@@ -312,3 +312,15 @@ registerKeyword('Champion', {
     ];
   },
 });
+
+// Tribute N (702.104): as it enters, an opponent of your choice may put N +1/+1 counters on it; "when it enters, if tribute wasn't
+// paid" runs the card's TrigNotTribute (effects/more.ts TributeOffer / TributeCheck; paid is marked as chosen.mode 'tributePaid')
+registerKeyword('Tribute', {
+  replacements(_g, _o, arg) {
+    const repl = parseInlineScript('Event$ Moved | ValidCard$ Card.Self | Destination$ Battlefield | ReplaceWith$ KWTributeOffer | ReplacementResult$ Updated | Description$ Tribute', 'R');
+    return repl ? [{ repl, svars: { KWTributeOffer: `DB$ TributeOffer | Num$ ${arg.split(':')[0] || '1'}` } }] : [];
+  },
+  triggers() {
+    return [{ trigger: t('Mode$ ChangesZone | Destination$ Battlefield | ValidCard$ Card.Self | Execute$ KWTributeCheck | TriggerDescription$ When it enters, if tribute wasn\'t paid'), svars: { KWTributeCheck: 'DB$ TributeCheck' } as Record<string, string> }];
+  },
+});

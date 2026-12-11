@@ -1,4 +1,4 @@
-import { registerEffect } from '../registry.js';
+import { registerEffect, getEffect } from '../registry.js';
 import { chars } from '../characteristics.js';
 import { addCounters, removeCounters } from '../ops.js';
 import { subjects, num, rememberNumber, chooseCards } from './util.js';
@@ -252,5 +252,26 @@ registerEffect('AddOrRemoveCounter', {
         }
       }
     }
+  },
+});
+
+// Endure N (701.63): put N +1/+1 counters on it, or create an N/N white Spirit creature token (always the token if it left the battlefield)
+registerEffect('Endure', {
+  handledParams: ['Num', 'Defined'],
+  *resolve(ctx, ab) {
+    const g = ctx.g;
+    const n = num(ctx, ab, 'Num', 1);
+    if (n <= 0) return;
+    const def = ab.params.Defined ?? 'Self';
+    const objs = resolveDefined(ctx, def).objects;
+    const o = objs[0] ? g.obj(objs[0].id) : undefined;
+    let counters = false;
+    if (o && o.zone === 'battlefield') {
+      const resp = yield { kind: 'chooseOption', purpose: 'other', player: ctx.controller, sourceId: ctx.source?.id, prompt: `${g.nameOf(o)} endures ${n}`, options: [{ id: 'counters', label: `Put ${n} +1/+1 counter${n === 1 ? '' : 's'} on it` }, { id: 'token', label: `Create a ${n}/${n} white Spirit` }], min: 1, max: 1, cancellable: false };
+      counters = !(resp.kind === 'options' && resp.ids[0] === 'token');
+    }
+    if (counters && o) { yield* putCountersOn(ctx, { kind: 'object', id: o.id }, 'P1P1', n); return; }
+    const tok = getEffect('Token');
+    if (tok) yield* tok.resolve(ctx, { kind: 'DB', api: 'Token', params: { TokenScript: 'w_x_x_spirit', TokenPower: String(n), TokenToughness: String(n), TokenOwner: 'You' }, raw: '' });
   },
 });
