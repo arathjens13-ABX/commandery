@@ -1,3 +1,4 @@
+import { queryStatic } from './statics.js';
 // Forge `Cost$` parsing and non-mana cost payment (CR 118, 601.2h).
 import type { PlayerId, ObjectId } from '@commandery/shared';
 import type { G } from './core.js';
@@ -138,8 +139,9 @@ export function costCandidates(g: G, ctrl: PlayerId, source: GameObject | undefi
   const self = f === 'CARDNAME';
   switch (part.t) {
     case 'sac': case 'return': case 'exile': {
-      if (self) return source && source.zone === 'battlefield' ? [source] : [];
-      return g.battlefieldOf(ctrl).filter((o) => matchesFilter(fc, f, o) && (!source || o.id !== source.id || !/\bOther\b/.test(f)));
+      const sacOk = (o: GameObject) => part.t !== 'sac' || !queryStatic(g, 'CantSacrifice', o, { forCost: true });
+      if (self) return source && source.zone === 'battlefield' && sacOk(source) ? [source] : [];
+      return g.battlefieldOf(ctrl).filter((o) => matchesFilter(fc, f, o) && sacOk(o) && (!source || o.id !== source.id || !/\bOther\b/.test(f)));
     }
     case 'tapXType': case 'untapXType': {
       const wantTapped = part.t === 'untapXType';

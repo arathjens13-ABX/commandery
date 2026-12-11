@@ -132,7 +132,7 @@ export function* moveAll(ctx: Ctx, ab: ScriptAbility, objs: GameObject[], dest: 
 const LAND_TYPES = new Set(['Plains', 'Island', 'Swamp', 'Mountain', 'Forest', 'Desert', 'Gate', 'Lair', 'Locus', 'Cave', 'Sphere', 'Town', 'Urza\'s', 'Mine', 'Power-Plant', 'Tower', 'Planet']);
 
 const PARAMS = [
-  'Origin', 'Destination', 'Defined', 'ValidTgts', 'DifferentNames', 'ChangeType', 'ChangeTypeDesc', 'ChangeNum', 'RememberChanged', 'Reveal', 'Shuffle', 'ShuffleNonMandatory', 'Tapped', 'Attacking', 'Unearth', 'Transformed',
+  'Origin', 'Destination', 'Defined', 'ValidTgts', 'ThisDefinedAndTgts', 'DifferentNames', 'ChangeType', 'ChangeTypeDesc', 'ChangeNum', 'RememberChanged', 'Reveal', 'Shuffle', 'ShuffleNonMandatory', 'Tapped', 'Attacking', 'Unearth', 'Transformed',
   'Mandatory', 'Optional', 'GainControl', 'LibraryPosition', 'Hidden', 'NoLooking', 'SelectPrompt', 'DefinedPlayer', 'Chooser', 'NoReveal', 'FaceDown', 'WithCountersType',
   'WithCountersAmount', 'Imprint', 'ForgetChanged', 'TgtZone', 'AtEOT', 'Reorder', 'RememberLKI', 'Fizzle', 'Optional', 'Exiler', 'ExileFaceDown', 'ShareLandType', 'NoShuffle', 'AtRandom', 'OriginAlternative', 'AlternativeDecider', 'AlternativeMessage', 'StaticEffect', 'DestinationAlternative', 'LibraryPositionAlternative', 'AttachedTo',
 ];

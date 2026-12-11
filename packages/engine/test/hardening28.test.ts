@@ -7,6 +7,7 @@ import { chars } from '../src/characteristics.js';
 import { createCardObject } from '../src/ops.js';
 import { buildView } from '../src/view.js';
 import { performSBA } from '../src/sba.js';
+import { queryStatic } from '../src/statics.js';
 import { pend, respond, drive, nameOf, namesIn, stopAt } from './helpers.js';
 import { setup, c } from './boardSetup.js';
 const find = (game: GameImpl, name: string, pid?: PlayerId) => game.g.s.battlefield.find((id) => game.g.s.objects[id].cardId === c(name).id && (!pid || game.g.s.objects[id].controller === pid)) as ObjectId;
@@ -246,6 +247,53 @@ describe('batch 32 gains abilities', () => {
     act(game, (a) => a.type === 'activate' && a.card === w && /exile/i.test(a.label), targetIs({ kind: 'object', id: ms.id }));
     expect(game.g.s.objects[ms.id]?.zone ?? 'exile').toBe('exile');
     expect(chars(game.g, game.g.s.objects[w]).abilities.some((a) => a.api === 'Draw')).toBe(true);
+  });
+});
+describe('batch 32 misc', () => {
+  it('SkipTurn: Meditate draws four and skips your next turn', () => {
+    const { game, me } = setup([], ['Meditate']);
+    addMana(game, me, { U: 1, C: 2 }); game.refreshPending();
+    castName(game, 'Meditate');
+    expect(game.g.s.skipTurn[me]).toBe(1);
+  });
+  it('ProtectionAll: Brave the Elements gives white creatures protection from the chosen color', () => {
+    const { game, me } = setup(['Savannah Lions', 'Grizzly Bears'], ['Brave the Elements']);
+    addMana(game, me, { W: 1 }); game.refreshPending();
+    castName(game, 'Brave the Elements', (d) => d.kind === 'chooseOption' && /color/.test(d.prompt) ? { kind: 'options', ids: ['R'] } : undefined);
+    expect(chars(game.g, game.g.s.objects[find(game, 'Savannah Lions', me)]).keywords).toContain('Protection from red');
+    expect(chars(game.g, game.g.s.objects[find(game, 'Grizzly Bears', me)]).keywords).not.toContain('Protection from red');
+  });
+  it('AddOrRemoveCounter: Plague Boiler adds or removes a plague counter', () => {
+    const { game, me } = setup(['Plague Boiler'], []);
+    const pb = find(game, 'Plague Boiler', me);
+    addMana(game, me, { B: 1, G: 1, C: 1 }); game.refreshPending();
+    act(game, (a) => a.type === 'activate' && a.card === pb, (d) => d.kind === 'chooseOption' && /put or remove/.test(d.prompt) ? { kind: 'options', ids: ['add'] } : undefined);
+    expect(game.g.s.objects[pb].counters.PLAGUE).toBe(1);
+  });
+  it('Lure: all creatures able to block it do so', () => {
+    const { game, me, opp } = setup(['Taunting Elf'], []);
+    for (const n of ['Grizzly Bears', 'Savannah Lions']) createCardObject(game.g, c(n).id, opp, 'battlefield');
+    const elf = find(game, 'Taunting Elf', me);
+    game.g.s.objects[elf].sick = false; game.g.touch();
+    playUntil(game, (gm) => gm.g.s.activePlayer !== me, (gm, pid) => (pid === me ? [{ attacker: elf, target: { kind: 'player', id: opp } }] : []));
+    expect(game.g.s.log.filter((l) => /blocks .* \(required\)/.test(l.text)).length).toBe(2);
+  });
+});
+describe('batch 32 sacrifice and cost', () => {
+  it('CantSacrifice: Sigarda stops opponents making you sacrifice, but not your own sacrifice costs', () => {
+    const { game, me, opp } = setup(['Sigarda, Host of Herons', 'Grizzly Bears'], []);
+    const bears = game.g.s.objects[find(game, 'Grizzly Bears', me)];
+    expect(queryStatic(game.g, 'CantSacrifice', bears, { causeController: opp })).toBe(true);
+    expect(queryStatic(game.g, 'CantSacrifice', bears, { causeController: me })).toBe(false);
+    expect(queryStatic(game.g, 'CantSacrifice', bears, { forCost: true })).toBe(false);
+  });
+  it('ReduceCost on an ability: Waterbending Scroll costs {1} less per Island', () => {
+    const { game, me } = setup(['Waterbending Scroll', 'Island', 'Island', 'Island', 'Island', 'Island'], []);
+    const ws = find(game, 'Waterbending Scroll', me);
+    const hand = game.g.s.lists[me].hand.length;
+    act(game, (a) => a.type === 'activate' && a.card === ws);
+    expect(game.g.s.lists[me].hand.length).toBe(hand + 1);
+    expect(game.g.battlefieldOf(me).filter((o) => o.tapped && nameOf(game, o.id as ObjectId) === 'Island')).toHaveLength(1);
   });
 });
 describe('batch 28', () => {

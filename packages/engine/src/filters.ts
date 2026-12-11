@@ -22,6 +22,8 @@ export interface FilterCtx {
   x?: number;
   /** Targets / remembered lists for `TargetedBy`, `IsRemembered`... */
   targets?: TargetRef[];
+  /** every target slot of the resolving spell/ability ("Card.targetedBy") */
+  allTargets?: Record<string, TargetRef[]>;
   remembered?: string[];
   imprinted?: string[];
   event?: GameEvent;
@@ -58,6 +60,7 @@ export function filterCtxOf(ctx: import('./registry.js').Ctx): FilterCtx {
   fc.remembered = ctx.remembered;
   fc.imprinted = ctx.imprinted;
   fc.targets = ctx.targets;
+  fc.allTargets = ctx.allTargets;
   fc.event = ctx.event;
   fc.activator = ctx.controller;
   fc.eventPlayer = ctx.event?.player;
@@ -342,6 +345,15 @@ export function registerCoreFilterProps(): void {
   r('ChosenType', (fc, c) => { const o = obj(c); return !!o && !!fc.source?.chosen.type && charsOf(fc, o).subtypes.includes(fc.source.chosen.type); });
   r('ChosenColor', (fc, c) => { const o = obj(c); return !!o && !!fc.source?.chosen.color && charsOf(fc, o).colors.includes(fc.source.chosen.color); });
   r('ChosenPlayer', (fc, c) => isPlayerCand(c) && fc.source?.chosen.player === c);
+  // "Card.targetedBy": targeted by this spell or ability (any of its target slots)
+  r('targetedBy', (fc, c) => {
+    const o = obj(c);
+    if (!o) return false;
+    const it = fc.source ? fc.g.s.stack.find((x) => x.sourceId === fc.source!.id || x.id === fc.source!.id) : undefined;
+    if (it && Object.values(it.targets).some((ts) => ts.some((t) => t.kind === 'object' && t.id === o.id))) return true;
+    if (fc.allTargets && Object.values(fc.allTargets).some((ts) => ts.some((t) => t.kind === 'object' && t.id === o.id))) return true;
+    return !!fc.targets?.some((t) => t.kind === 'object' && t.id === o.id);
+  });
   r('TargetedBy', (fc, c) => { const o = obj(c); return !!o && !!fc.targets?.some((t) => t.kind === 'object' && t.id === o.id); });
   r('IsTargeted', (fc, c) => { const o = obj(c); return !!o && !!fc.targets?.some((t) => t.kind === 'object' && t.id === o.id); });
   r('IsCommander', (_fc, c) => !!obj(c)?.commanderKey);

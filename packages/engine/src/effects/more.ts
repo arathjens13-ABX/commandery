@@ -19,6 +19,7 @@ import { addEffect } from '../effectsUtil.js';
 import { putCountersOn } from './putCounter.js';
 import { chars } from '../characteristics.js';
 import { chooseCards } from './util.js';
+import type { Gen } from '../util.js';
 
 // "DB$ Nothing": placeholder ability (the Siege cards' Khans / Dragons choices, "choose one" labels). Does nothing by design.
 registerEffect('Nothing', { handledParams: [], *resolve() { /* intentionally empty */ } });
@@ -222,22 +223,66 @@ registerEffect('AddPhase', {
 });
 
 // Protection: "target creature gains protection from the color of your choice until end of turn" (Gains$ Choice | Choices$ AnyColor)
+registerEffect('SkipTurn', {
+  handledParams: ['NumTurns', 'Defined'],
+  *resolve(ctx, ab) {
+    const n = num(ctx, ab, 'NumTurns', 1);
+    for (const pl of playersOf(ctx, ab, 'You')) {
+      ctx.g.s.skipTurn[pl] = (ctx.g.s.skipTurn[pl] ?? 0) + n;
+      ctx.g.log(`${ctx.g.pn(pl)} will skip ${n === 1 ? 'their next turn' : `their next ${n} turns`}.`);
+    }
+  },
+});
+
+/** The protection colors an effect gives: chosen, from a chosen color, or from a targeted card's colors. */
+function* protectionGains(ctx: import('../registry.js').Ctx, p: Record<string, string>): Gen<string[]> {
+  const COLORS = ['white', 'blue', 'black', 'red', 'green'];
+  if (p.Gains === 'Choice') {
+    if (p.Choices && p.Choices !== 'AnyColor') throw new EngineUnsupported(`Protection choices ${p.Choices}`);
+    const resp = yield { kind: 'chooseOption', purpose: 'other', player: ctx.controller, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: choose a color for protection`, options: COLORS.map((c) => ({ id: c, label: c[0].toUpperCase() + c.slice(1) })), min: 1, max: 1, cancellable: false };
+    return [resp.kind === 'options' && COLORS.includes(resp.ids[0]) ? resp.ids[0] : 'black'];
+  }
+  if (p.Gains === 'ChosenColor') {
+    const raw = (ctx.source?.chosen.color ?? (ctx.scratch.chosenColor as string | undefined) ?? '').toString();
+    const c = (({ W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green' } as Record<string, string>)[raw] ?? raw).toLowerCase();
+    if (!COLORS.includes(c)) throw new EngineUnsupported('Protection from ChosenColor without a chosen color');
+    return [c];
+  }
+  if (p.Gains === 'TargetedCardColor') {
+    const t = ctx.allTargets ? Object.values(ctx.allTargets).flat().find((x) => x.kind === 'object') : undefined;
+    const o = t ? ctx.g.obj(t.id) ?? ctx.g.s.lki[t.id]?.obj : undefined;
+    return o ? chars(ctx.g, o).colors.map((c) => ({ W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green' } as Record<string, string>)[c]).filter(Boolean) : [];
+  }
+  const gains = (p.Gains ?? '').split(',').map((x) => x.trim().toLowerCase()).filter((x) => COLORS.includes(x) || ['artifacts', 'creatures', 'everything', 'colorless'].includes(x));
+  if (!gains.length) throw new EngineUnsupported(`Protection from ${p.Gains}`);
+  return gains;
+}
+
+registerEffect('ProtectionAll', {
+  handledParams: ['ValidCards', 'ValidPlayers', 'Gains', 'Choices', 'Duration'],
+  aiKind: 'pump',
+  *resolve(ctx, ab) {
+    const g = ctx.g;
+    const p = ab.params;
+    if (p.ValidPlayers && !p.ValidCards) throw new EngineUnsupported('player protection');
+    const gains = yield* protectionGains(ctx, p as Record<string, string>);
+    if (!gains.length) return;
+    const fc = filterCtxOf(ctx);
+    const objs = g.inZone('battlefield').filter((o) => matchesFilter(fc, p.ValidCards ?? 'Creature', o)).map((o) => o.id);
+    if (!objs.length) return;
+    addEffect(g, { controller: ctx.controller, source: ctx.source?.id, duration: p.Duration === 'Permanent' ? 'forever' : 'eot', objs, mods: { addKeywords: gains.map((c) => `Protection from ${c}`) } });
+    g.log(`${objs.length} permanent${objs.length === 1 ? '' : 's'} gain protection from ${gains.join(' and ')} until end of turn.`);
+  },
+});
+
 registerEffect('Protection', {
   handledParams: ['ValidTgts', 'Defined', 'Gains', 'Choices', 'TgtPrompt', 'TargetMin', 'TargetMax', 'Duration', 'AILogic'],
   aiKind: 'pump',
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;
-    const COLORS = ['white', 'blue', 'black', 'red', 'green'];
-    let gains: string[];
-    if (p.Gains === 'Choice') {
-      if (p.Choices && p.Choices !== 'AnyColor') throw new EngineUnsupported(`Protection choices ${p.Choices}`);
-      const resp = yield { kind: 'chooseOption', purpose: 'other', player: ctx.controller, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: choose a color for protection`, options: COLORS.map((c) => ({ id: c, label: c[0].toUpperCase() + c.slice(1) })), min: 1, max: 1, cancellable: false };
-      gains = [resp.kind === 'options' && COLORS.includes(resp.ids[0]) ? resp.ids[0] : 'black'];
-    } else {
-      gains = (p.Gains ?? '').split(',').map((x) => x.trim().toLowerCase()).filter((x) => COLORS.includes(x) || ['artifacts', 'creatures', 'everything', 'colorless'].includes(x));
-      if (!gains.length) throw new EngineUnsupported(`Protection from ${p.Gains}`);
-    }
+    const gains = yield* protectionGains(ctx, p as Record<string, string>);
+    if (!gains.length) return;
     const objs = p.ValidTgts !== undefined ? ctx.targets.filter((t) => t.kind === 'object').map((t) => t.id) : resolveDefined(ctx, p.Defined ?? 'Self').objects.map((o) => o.id);
     if (!objs.length) return;
     const dur = p.Duration === 'Permanent' ? 'forever' : p.Duration === 'UntilYourNextTurn' ? 'yourNextTurn' : 'eot';

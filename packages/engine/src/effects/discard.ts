@@ -6,7 +6,7 @@ import { matchesFilter, filterCtxFor } from '../filters.js';
 import { resolveDefined } from '../defined.js';
 
 registerEffect('Discard', {
-  handledParams: ['NumCards', 'Mode', 'Defined', 'ValidTgts', 'DiscardValid', 'RememberDiscarded', 'Optional', 'AnyNumber', 'UnlessType', 'Chooser', 'DiscardValidDesc', 'DefinedCards'],
+  handledParams: ['RevealNumber', 'NumCards', 'Mode', 'Defined', 'ValidTgts', 'DiscardValid', 'RememberDiscarded', 'Optional', 'AnyNumber', 'UnlessType', 'Chooser', 'DiscardValidDesc', 'DefinedCards'],
   aiKind: 'discard',
   *resolve(ctx, ab) {
     const g = ctx.g;
@@ -23,7 +23,17 @@ registerEffect('Discard', {
       // who picks: "target player reveals their hand. You choose a nonland card from it" (Duress, Thoughtseize: RevealYouChoose)
       const youChoose = mode === 'RevealYouChoose' || mode === 'LookYouChoose' || mode === 'YouChoose';
       const chooser = ab.params.Chooser ? (playersOf(ctx, ab, 'You', 'Chooser')[0] ?? ctx.controller) : youChoose ? ctx.controller : p;
-      if (mode.startsWith('Reveal') || mode === 'LookYouChoose') {
+      // "Target player reveals three cards from their hand and you choose one of them" (RevealNumber$): that player picks what to reveal
+      let revealOnly: typeof hand | null = null;
+      if (ab.params.RevealNumber && mode.startsWith('Reveal')) {
+        const rn = num(ctx, ab, 'RevealNumber', 1);
+        const all = g.inZone('hand', p);
+        revealOnly = all.length <= rn ? all : yield* chooseCards(ctx, p, all, rn, rn, `${ctx.sourceName}: choose ${rn} card${rn === 1 ? '' : 's'} to reveal`);
+        const ids = new Set(revealOnly.map((o) => o.id));
+        hand = hand.filter((o) => ids.has(o.id));
+        if (revealOnly.length) g.s.revealed.push({ id: ++g.s.nextReveal, cards: revealOnly.map((o) => o.id), by: p, to: 'all', reason: ctx.sourceName });
+        g.log(`${g.pn(p)} reveals ${revealOnly.length ? revealOnly.map((o) => g.r(o)).join(', ') : 'no cards'}.`);
+      } else if (mode.startsWith('Reveal') || mode === 'LookYouChoose') {
         const all = g.inZone('hand', p);
         if (all.length) g.s.revealed.push({ id: ++g.s.nextReveal, cards: all.map((o) => o.id), by: p, to: mode.startsWith('Reveal') ? 'all' : [chooser], reason: ctx.sourceName });
         if (mode.startsWith('Reveal')) g.log(`${g.pn(p)} reveals their hand${all.length ? ': ' + all.map((o) => g.r(o)).join(', ') : ' (empty)'}.`);

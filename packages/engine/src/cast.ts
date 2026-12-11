@@ -1744,6 +1744,12 @@ void getKeyword; void keywordArgs; void tapObject; void svarAbility; void evalNu
 /** Power-up's discount: "This ability costs {X} less to activate, where X is this permanent's mana cost, if it entered this turn."
  *  Coloured symbols of the mana cost remove matching coloured symbols first, the rest comes off the generic part. */
 export function powerUpSlots(g: G, o: GameObject, ab: ScriptAbility, slots: CostSlot[]): CostSlot[] {
+  // "This ability costs {1} less to activate for each Island you control" (ReduceCost$ on the ability)
+  if (ab.params.ReduceCost) {
+    let n = 0;
+    try { n = evalNum(ctxForSource(g, o, chars(g, o).svars), ab.params.ReduceCost); } catch { n = 0; }
+    if (n > 0) slots = addGeneric(slots.map((x) => ({ ...x })), -n);
+  }
   if (ab.params.PowerUp !== 'True' || !g.s.turnInfo.entered.some((e) => e.id === o.id && e.to === 'battlefield')) return slots;
   let mc;
   try { mc = parseManaCost(g.face(o).manaCost); } catch { return slots; }

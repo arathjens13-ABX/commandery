@@ -211,3 +211,46 @@ registerEffect('Radiation', {
     }
   },
 });
+
+// "Put a <kind> counter on it or remove one from it" (Clockspinning, Aether Snap-likes, battles' Saga boast, Dralnu's Crusade-likes)
+registerEffect('AddOrRemoveCounter', {
+  handledParams: ['CounterType', 'CounterNum', 'Defined', 'ValidTgts', 'TgtZone', 'EachExistingCounter', 'RemoveConditionSVar', 'Optional', 'DefinedPlayer', 'RememberRemovedCards'],
+  *resolve(ctx, ab) {
+    const g = ctx.g;
+    const p = ab.params;
+    const n = num(ctx, ab, 'CounterNum', 1);
+    const chooser = p.DefinedPlayer ? (resolveDefined(ctx, p.DefinedPlayer).players[0] ?? ctx.controller) : ctx.controller;
+    for (const o of subjects(ctx, ab, 'Self').objects) {
+      const cur = g.obj(o.id);
+      if (!cur) continue;
+      let kinds: string[];
+      if (p.CounterType) kinds = [counterKey(p.CounterType)];
+      else {
+        const have = Object.keys(cur.counters).filter((k) => (cur.counters[k] ?? 0) > 0);
+        if (p.EachExistingCounter === 'True' || have.length <= 1) kinds = have;
+        else {
+          const resp = yield { kind: 'chooseOption', purpose: 'other', player: chooser, sourceId: ctx.source?.id, prompt: `Choose a kind of counter on ${g.nameOf(cur)}`, options: have.map((k) => ({ id: k, label: k })), min: 1, max: 1, cancellable: false };
+          kinds = [resp.kind === 'options' && have.includes(resp.ids[0]) ? resp.ids[0] : have[0]];
+        }
+      }
+      for (const k of kinds) {
+        const now = g.obj(o.id);
+        if (!now) break;
+        let mode: 'add' | 'remove' | 'none';
+        if (p.RemoveConditionSVar) mode = evalNum(ctx, p.RemoveConditionSVar) > 0 ? 'remove' : 'add';
+        else {
+          const opts = [{ id: 'add', label: `Put ${n === 1 ? 'a' : n} ${k} counter${n === 1 ? '' : 's'}` }];
+          if ((now.counters[k] ?? 0) > 0) opts.push({ id: 'remove', label: `Remove ${n === 1 ? 'a' : n} ${k} counter${n === 1 ? '' : 's'}` });
+          if (p.Optional === 'True') opts.push({ id: 'none', label: 'Neither' });
+          const resp = yield { kind: 'chooseOption', purpose: 'other', player: chooser, sourceId: ctx.source?.id, prompt: `${g.nameOf(now)}: put or remove a ${k} counter?`, options: opts, min: 1, max: 1, cancellable: false };
+          mode = (resp.kind === 'options' ? resp.ids[0] : 'add') as typeof mode;
+        }
+        if (mode === 'add') yield* putCountersOn(ctx, { kind: 'object', id: now.id }, k, n);
+        else if (mode === 'remove') {
+          const r = removeCounters(g, { kind: 'object', id: now.id }, k, n);
+          if (r > 0 && p.RememberRemovedCards === 'True' && !ctx.remembered.includes(now.id)) ctx.remembered.push(now.id);
+        }
+      }
+    }
+  },
+});

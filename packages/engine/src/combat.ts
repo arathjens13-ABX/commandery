@@ -209,6 +209,13 @@ function applyBlockRequirements(g: G, attackers: ObjectId[], entries: { id: Obje
     const e = entries.find((x) => !busy.has(x.id) && x.canBlock.includes(a));
     if (e) add(e.id, a);
   }
+  // Lure (509.1c): "All creatures able to block CARDNAME do so."
+  const lures = attackers.filter((a) => chars(g, g.mustObj(a)).keywords.includes('All creatures able to block CARDNAME do so.'));
+  if (lures.length) for (const e of entries) {
+    if (busy.has(e.id)) continue;
+    const a = lures.find((l) => e.canBlock.includes(l));
+    if (a) add(e.id, a);
+  }
   const req = g.s.turnInfo.mustBlock ?? {};
   for (const e of entries) {
     if (busy.has(e.id)) continue;
