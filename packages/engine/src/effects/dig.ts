@@ -59,3 +59,43 @@ registerEffect('Dig', {
     }
   },
 });
+
+// "Reveal the top N cards. You may put a creature card and/or a land card from among them into your hand. Put the rest into your
+// graveyard." (DigMultiple: at most one card for each ChangeValid$ entry)
+registerEffect('DigMultiple', {
+  handledParams: ['DigNum', 'ChangeValid', 'DestinationZone', 'DestinationZone2', 'LibraryPosition', 'Reveal', 'RestRandomOrder', 'Optional', 'RememberChanged'],
+  *resolve(ctx, ab) {
+    const g = ctx.g;
+    const p = ab.params;
+    const pl = ctx.controller;
+    const lib = g.s.lists[pl].library;
+    const top = lib.slice(-num(ctx, ab, 'DigNum', 1)).reverse().map((id) => g.obj(id)).filter((o): o is GameObject => !!o);
+    if (!top.length) return;
+    if (p.Reveal === 'True') {
+      g.s.revealed.push({ id: ++g.s.nextReveal, cards: top.map((o) => o.id), by: pl, to: 'all', reason: ctx.sourceName });
+      g.log(`${g.pn(pl)} reveals ${top.map((o) => g.r(o)).join(', ')}.`);
+    }
+    const fc = filterCtxFor(g, pl, ctx.source, ctx.svars);
+    const kinds = (p.ChangeValid ?? 'Card').split(',').map((x) => x.trim());
+    const taken: GameObject[] = [];
+    for (const k of kinds) {
+      const cands = top.filter((o) => !taken.includes(o) && matchesFilter(fc, k, o));
+      if (!cands.length) continue;
+      const pick = yield* chooseCards(ctx, pl, cands, p.Optional === 'True' ? 0 : 1, 1, `${ctx.sourceName}: choose a ${k.toLowerCase()} card`);
+      taken.push(...pick);
+    }
+    const dest = (p.DestinationZone ?? 'Hand').toLowerCase() as ZoneName;
+    for (const o of taken) {
+      const moved = yield* moveObject(g, o.id, dest, {});
+      if (moved && p.RememberChanged === 'True') ctx.remembered.push(moved.id);
+    }
+    const rest = top.filter((o) => !taken.includes(o) && g.obj(o.id)?.zone === 'library');
+    const dest2 = (p.DestinationZone2 ?? 'Library').toLowerCase() as ZoneName;
+    if (dest2 === 'library') {
+      let order = rest.map((o) => o.id);
+      if (p.RestRandomOrder === 'True') order = g.shuffleArr([...order]);
+      const toTop = p.LibraryPosition === '0';
+      placeOnLibrary(ctx, pl, order, toTop ? order : [], toTop ? [] : order);
+    } else for (const o of rest) yield* moveObject(g, o.id, dest2, {});
+  },
+});

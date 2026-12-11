@@ -424,4 +424,14 @@ describe('batch 33', () => {
     expect(life0 - life(game, opp)).toBe(6);
     expect(game.g.battlefieldOf(me).filter((o) => o.tapped)).toHaveLength(2);
   });
+  it('DigMultiple: Benefaction of Rhonas takes a creature and an enchantment, the rest go to the graveyard', () => {
+    const { game, me } = setup([], ['Benefaction of Rhonas']);
+    for (const n of ['Forest', 'Forest', 'Pacifism', 'Grizzly Bears', 'Island']) createCardObject(game.g, c(n).id, me, 'library');
+    game.g.touch();
+    addMana(game, me, { G: 1, C: 2 }); game.refreshPending();
+    const gy = game.g.s.lists[me].graveyard.length;
+    castName(game, 'Benefaction of Rhonas', (d) => d.kind === 'chooseCards' && d.min === 0 ? { kind: 'cards', cards: [d.from[0]] } : undefined);
+    expect(namesIn(game, 'hand', me)).toEqual(expect.arrayContaining(['Grizzly Bears', 'Pacifism']));
+    expect(game.g.s.lists[me].graveyard.length - gy).toBe(4);
+  });
 });
