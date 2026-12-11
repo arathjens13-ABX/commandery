@@ -385,6 +385,18 @@ function fireSpentHooks(g: G, player: PlayerId, used: ManaPool, spell: GameObjec
     if (idx < 0) { keep.push(h); continue; }
     left[h.syms[idx]]--;
     if (!spell) continue;
+    if (h.addsCounters) {
+      // Filter_TYPE_N: the spell enters with N more counters of that type (stack.ts reads special.etbc_<TYPE>)
+      const m = /^(.*)_([A-Z0-9]+)_([^_]+)$/.exec(h.addsCounters);
+      const src0 = g.obj(h.source) ?? g.s.lki[h.source]?.obj;
+      if (!m || !src0) continue;
+      const fc = filterCtxFor(g, h.controller, spell, h.svars);
+      if (!matchesFilter(fc, m[1], spell)) continue;
+      let n = 0;
+      try { n = evalNum(ctxForSource(g, src0, h.svars), /^\d+$/.test(m[3]) ? m[3] : m[3]); } catch { n = 0; }
+      if (n > 0) { const k = `etbc_${m[2]}`; (spell.special ??= {})[k] = Number(spell.special[k] ?? 0) + n; }
+      continue;
+    }
     const raw = h.svars[h.svar];
     const src = g.obj(h.source) ?? g.s.lki[h.source]?.obj;
     if (!raw || !src) continue;

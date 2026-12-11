@@ -31,7 +31,7 @@ function findValue(ns: string, key: string, spaceArg: string): Found | undefined
     return { fn, arg: spaceArg ? `${extra} ${spaceArg}` : extra, bool: false, extra };
   }
   const wild = getValue(`${ns}$*`);
-  if (wild) return { fn: wild, arg: spaceArg, bool: false, extra: '' };
+  if (wild) return { fn: wild, arg: spaceArg ? `${key} ${spaceArg}` : key, bool: false, extra: '' };
   return undefined;
 }
 function evalBool(ctx: Ctx, f: Found, spaceArg: string): number | string {
@@ -285,8 +285,9 @@ export function conditionOk(ctx: Ctx, p: Record<string, string>, prefix = ''): b
   }
   const chk = p[prefix + 'CheckSVar'] ?? p[prefix === '' ? 'CheckSVar' : 'ConditionCheckSVar'];
   const cmp = p[prefix + 'SVarCompare'] ?? p[prefix === '' ? 'SVarCompare' : 'ConditionSVarCompare'];
-  if (chk && cmp) {
-    if (!compareStr(ctx, evalNum(ctx, chk), cmp)) return false;
+  // CheckSVar$ with no SVarCompare$ means "GE1" (Forge's default): "Activate only if you created a token this turn"
+  if (chk) {
+    if (!compareStr(ctx, evalNum(ctx, chk), cmp ?? 'GE1')) return false;
   }
   // "ConditionNotPresent$ Card.Self+escaped" (Uro): the same check, wanting none
   if (prefix !== '' && p.ConditionNotPresent && !p.ConditionPresent) {
@@ -466,6 +467,7 @@ export function registerCoreValues(): void {
   rv('Count$CastTotalManaSpent', (ctx) => ctx.item?.manaSpent?.total ?? ctx.source?.cast?.manaSpent ?? 0);
   rv('Count$Converge', (ctx) => ctx.source?.cast?.colorsSpent.length ?? 0);
   rv('Count$TotalCommanderCastFromCommandZone', (ctx) => Object.values(ctx.g.player(ctx.controller).cmdrCasts).reduce((a, b) => a + b, 0));
+  rv('Count$CommanderCastFromCommandZone', (ctx) => Object.values(ctx.g.player(ctx.controller).cmdrCasts).reduce((a, b) => a + b, 0));
   rv('Count$YourCountersEnergy', (ctx) => ctx.g.player(ctx.controller).counters['ENERGY'] ?? 0);
   rv('Count$YourCountersExperience', (ctx) => ctx.g.player(ctx.controller).counters['EXPERIENCE'] ?? 0);
   rv('Count$Domain', (ctx) => {

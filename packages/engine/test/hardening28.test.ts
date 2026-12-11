@@ -481,3 +481,21 @@ describe('batch 34', () => {
     expect(game.g.s.objects[find(game, 'Ornitharch', me)].counters.P1P1).toBe(2);
   });
 });
+
+describe('batch 35', () => {
+  it('AddsCounters: mana from Biophagus makes the creature enter with an extra +1/+1 counter', () => {
+    const { game, me } = setup(['Biophagus', 'Forest'], ['Grizzly Bears']);
+    game.g.s.objects[find(game, 'Biophagus', me)].sick = false; game.g.touch(); game.refreshPending();
+    castName(game, 'Grizzly Bears', (d) => d.kind === 'chooseOption' && /color|mana/i.test(d.prompt) ? { kind: 'options', ids: [d.options.find((o) => /G|green/i.test(o.id + o.label))?.id ?? d.options[0].id] } : undefined);
+    expect(game.g.s.objects[find(game, 'Grizzly Bears', me)].counters.P1P1).toBe(1);
+  });
+  it('Count$ThisTurnEntered: Idol of Oblivion draws only after you created a token this turn', () => {
+    const { game, me } = setup(['Idol of Oblivion'], ['Raise the Alarm']);
+    const idol = find(game, 'Idol of Oblivion', me);
+    const canDraw = () => actions(game).some((a) => a.type === 'activate' && a.card === idol && /Draw/i.test(a.label));
+    expect(canDraw()).toBe(false);
+    addMana(game, me, { W: 1, C: 1 }); game.refreshPending();
+    castName(game, 'Raise the Alarm');
+    expect(canDraw()).toBe(true);
+  });
+});

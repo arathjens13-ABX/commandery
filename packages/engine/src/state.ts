@@ -109,7 +109,7 @@ export interface PlayerState {
   triedDrawEmpty: boolean;
   maxHandSize: number;
   /** Mana in the pool with a "when that mana is spent" rider (Path of Ancestry, Pyromancer's Goggles): cast.ts fireSpentHooks */
-  spentHooks?: { source: ObjectId; controller: PlayerId; svar: string; svars: Record<string, string>; syms: ManaSymbol[] }[];
+  spentHooks?: { source: ObjectId; controller: PlayerId; svar: string; svars: Record<string, string>; syms: ManaSymbol[]; addsCounters?: string }[];
   // per-turn counters
   spellsCast: number;
   cardsDrawn: number;

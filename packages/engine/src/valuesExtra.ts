@@ -178,3 +178,12 @@ function matchCount(ctx: Ctx, spec: string): number {
   return ctx.g.inZone('battlefield').filter((o) => matchesFilter(fc, spec || 'Card', o)).length;
 }
 void evalNum;
+
+// Count$ThisTurnEntered_<Zone>[_from_<Zone>]_<filter>: cards that entered a zone this turn (Idol of Oblivion, Bennie Bracks)
+registerValue('Count$*', (ctx, arg) => {
+  const m = /^ThisTurnEntered_([A-Za-z]+)(?:_from_([A-Za-z]+))?_(.+)$/.exec(arg);
+  if (!m) throw new UnsupportedValue(`Count$${arg}`);
+  const to = m[1].toLowerCase(), from = m[2]?.toLowerCase();
+  const fc = filterCtxOf(ctx);
+  return ctx.g.s.turnInfo.entered.filter((e) => e.to === to && (!from || e.from === from) && (() => { const o = objOrLki(ctx, e.id) ?? objOrLki(ctx, e.oldId ?? ''); return !!o && matchesFilter(fc, m[3], o); })()).length;
+});

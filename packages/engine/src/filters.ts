@@ -316,6 +316,7 @@ export function registerCoreFilterProps(): void {
   r('Token', (_fc, c) => !!obj(c)?.isToken);
   r('nonToken', (_fc, c) => { const o = obj(c); return !!o && !o.isToken; });
   r('token', (_fc, c) => !!obj(c)?.isToken);
+  r('tokenCreated', (_fc, c) => !!obj(c)?.isToken);
   r('nonBasic', (fc, c) => { const o = obj(c); return !!o && !charsOf(fc, o).supertypes.includes('Basic'); });
   r('Basic', (fc, c) => { const o = obj(c); return !!o && charsOf(fc, o).supertypes.includes('Basic'); });
   r('Legendary', (fc, c) => { const o = obj(c); return !!o && charsOf(fc, o).supertypes.includes('Legendary'); });
