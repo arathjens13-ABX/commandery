@@ -1,6 +1,7 @@
 // RemoveFromCombat (506.4): the creature stops being an attacking / blocking creature.
 import { registerEffect } from '../registry.js';
 import { subjects, playersOf } from './util.js';
+import { attackTargetsFor } from '../combat.js';
 import { EngineUnsupported } from '../resolve.js';
 import { addEffect, durationFromForge } from '../effectsUtil.js';
 import type { ScriptAbility } from '@commandery/shared';
@@ -94,5 +95,33 @@ registerEffect('Debuff', {
     if (!objs.length) return;
     addEffect(g, { controller: ctx.controller, source: ctx.source?.id, duration: durationFromForge(ab.params.Duration), objs, mods: { removeKeywords: kws }, untilPlayer: ctx.controller });
     for (const id of objs) g.log(`${g.r(id)} loses ${kws.join(' and ').toLowerCase()}${ab.params.Duration === 'Permanent' ? '' : ' until end of turn'}.`);
+  },
+});
+
+// ChangeCombatants (Portal Mage, Gustcloak Cavalier-likes): an attacking creature's controller reselects what it attacks
+registerEffect('ChangeCombatants', {
+  handledParams: ['Defined', 'ValidTgts', 'TgtPrompt', 'Attacking', 'Optional', 'TargetMin', 'TargetMax', 'TargetsWithDefinedController', 'ValidTgtsDesc'],
+  *resolve(ctx, ab) {
+    const g = ctx.g;
+    const cb = g.s.combat;
+    if (!cb) return;
+    for (const o of subjects(ctx, ab, 'Self').objects) {
+      const a = cb.attackers.find((x) => x.id === o.id);
+      if (!a) continue;
+      const legal = attackTargetsFor(g, g.mustObj(o.id));
+      if (!legal.length) continue;
+      const keep = ab.params.Optional === 'True' ? [{ id: '__keep', label: 'Keep attacking the same target' }] : [];
+      const resp = yield {
+        kind: 'chooseOption', purpose: 'other', player: ctx.controller, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: choose what ${g.nameOf(o)} attacks`,
+        options: [...keep, ...legal.map((t) => ({ id: t.id, label: t.kind === 'player' ? g.pn(t.id) : g.nameOf(g.mustObj(t.id)) }))], min: 1, max: 1, cancellable: false,
+      };
+      const id = resp.kind === 'options' ? resp.ids[0] : '__keep';
+      const t = legal.find((x) => x.id === id);
+      if (!t) continue;
+      a.target = t;
+      a.defender = t.kind === 'player' ? t.id : (g.obj(t.id)?.controller ?? a.defender);
+      g.log(`${g.r(o.id)} now attacks ${t.kind === 'player' ? g.pn(t.id) : g.r(t.id)}.`);
+    }
+    g.touch();
   },
 });

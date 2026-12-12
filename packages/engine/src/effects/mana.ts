@@ -60,7 +60,7 @@ function options(ctx: Ctx, ab: ScriptAbility): ManaSymbol[][] | null {
 }
 
 registerEffect('Mana', {
-  handledParams: ['Produced', 'PersistentMana', 'CombatMana', 'Intrinsic', 'Amount', 'RestrictValid', 'ExtraManaRestriction', 'Defined', 'ValidTgts', 'AILogic', 'TriggersWhenSpent'],
+  handledParams: ['Produced', 'PersistentMana', 'CombatMana', 'Intrinsic', 'Amount', 'RestrictValid', 'ExtraManaRestriction', 'Defined', 'ValidTgts', 'AILogic', 'TriggersWhenSpent', 'AddsCounters'],
   aiKind: 'ramp',
   manaOptions: options,
   *resolve(ctx, ab) {
@@ -100,6 +100,11 @@ function addTo(ctx: Ctx, ab: ScriptAbility, syms: ManaSymbol[]): void {
     if (ab.params.TriggersWhenSpent && ctx.source && syms.length) {
       const pl = ctx.g.player(pid);
       (pl.spentHooks ??= []).push({ source: ctx.source.id, controller: ctx.controller, svar: ab.params.TriggersWhenSpent, svars: ctx.svars, syms: [...syms] });
+    }
+    // "If this mana is spent to cast a creature spell, that creature enters with an additional +1/+1 counter" (AddsCounters$ Filter_TYPE_N)
+    if (ab.params.AddsCounters && ctx.source && syms.length) {
+      const pl = ctx.g.player(pid);
+      (pl.spentHooks ??= []).push({ source: ctx.source.id, controller: ctx.controller, svar: '', svars: ctx.svars, syms: [...syms], addsCounters: ab.params.AddsCounters });
     }
   }
   ctx.g.touch();

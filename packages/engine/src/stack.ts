@@ -191,7 +191,10 @@ function* resolveSpell(g: G, item: StackItem, ctx: ReturnType<typeof ctxFromItem
         return;
       }
     }
-    const entered = yield* moveObject(g, obj.id, 'battlefield', { controller: item.controller, attachTo: to, cast: obj.cast });
+    // extra counters from the mana spent on it (Opal Palace, Biophagus: special.etbc_<TYPE>)
+    const etbc: Record<string, number> = {};
+    for (const [k, v] of Object.entries(obj.special ?? {})) if (k.startsWith('etbc_') && typeof v === 'number') etbc[k.slice(5)] = v;
+    const entered = yield* moveObject(g, obj.id, 'battlefield', { controller: item.controller, attachTo: to, cast: obj.cast, ...(Object.keys(etbc).length ? { counters: etbc } : {}) });
     if (entered) {
       g.log(`${g.r(entered)} enters the battlefield.`);
       // a Room enters with the cast door unlocked, and that counts as unlocking it (709.5e)

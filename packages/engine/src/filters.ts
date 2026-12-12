@@ -88,7 +88,8 @@ export function parseFilter(spec: string): ParsedAlt[] {
     // first segment up to the first '.' is the type
     const dot = alt.indexOf('.');
     const type = dot < 0 ? alt : alt.slice(0, dot);
-    const rest = dot < 0 ? '' : alt.slice(dot + 1);
+    // "ControlledBy Player.<prop>" keeps its player filter together (Steel Hellkite)
+    const rest = dot < 0 ? '' : alt.slice(dot + 1).replace(/\b(ControlledBy|OwnedBy) Player\./g, '$1 Player~');
     const props = rest
       ? splitTop(rest, /[.+]/).map((t) => t.trim()).filter(Boolean).map((t) => ({ neg: false, text: t }))
       : [];
@@ -316,6 +317,7 @@ export function registerCoreFilterProps(): void {
   r('Token', (_fc, c) => !!obj(c)?.isToken);
   r('nonToken', (_fc, c) => { const o = obj(c); return !!o && !o.isToken; });
   r('token', (_fc, c) => !!obj(c)?.isToken);
+  r('tokenCreated', (_fc, c) => !!obj(c)?.isToken);
   r('nonBasic', (fc, c) => { const o = obj(c); return !!o && !charsOf(fc, o).supertypes.includes('Basic'); });
   r('Basic', (fc, c) => { const o = obj(c); return !!o && charsOf(fc, o).supertypes.includes('Basic'); });
   r('Legendary', (fc, c) => { const o = obj(c); return !!o && charsOf(fc, o).supertypes.includes('Legendary'); });
@@ -327,6 +329,8 @@ export function registerCoreFilterProps(): void {
   r('blocked', (fc, c) => { const o = obj(c); return !!o && !!fc.g.s.combat?.attackers.find((a) => a.id === o.id)?.blocked; });
   r('unblocked', (fc, c) => { const o = obj(c); return !!o && !!fc.g.s.combat?.attackers.find((a) => a.id === o.id && !a.blocked); });
   r('attackingYou', (fc, c) => { const o = obj(c); return !!o && !!fc.g.s.combat?.attackers.find((a) => a.id === o.id && a.defender === fc.controller); });
+  // the defender of a creature attacking a planeswalker is that planeswalker's controller, so this covers both
+  for (const k of ['attackingYouOrYourPW', 'attackingYouOrYourPWLKI']) r(k, (fc, c) => { const o = obj(c); return !!o && !!fc.g.s.combat?.attackers.find((a) => a.id === o.id && a.defender === fc.controller); });
   r('enchanted', (fc, c) => { const o = obj(c); return !!o && fc.g.battlefieldOf(o.controller).concat(fc.g.inZone('battlefield')).some((x) => x.attachedTo === o.id && charsOf(fc, x).subtypes.includes('Aura')); });
   r('equipped', (fc, c) => { const o = obj(c); return !!o && fc.g.inZone('battlefield').some((x) => x.attachedTo === o.id && charsOf(fc, x).subtypes.includes('Equipment')); });
   r('EnchantedBy', (fc, c) => { const o = obj(c); const src = fc.source; return !!o && !!src && (src.attachedTo === o.id || (src.lastAttachedTo === o.id && !fc.g.s.objects[o.id])); });
@@ -342,6 +346,7 @@ export function registerCoreFilterProps(): void {
   r('ChosenCardStrict', (fc, c) => chosenCardMatch(fc, c));
   // "EffectSource": the card that created the effect whose replacement/static is being checked (that effect's source here)
   r('EffectSource', (fc, c) => { const o = obj(c); return !!o && fc.selfIds.includes(o.id); });
+  r('IsNotChosenType', (fc, c) => { const o = obj(c); return !!o && !!fc.source?.chosen.type && !charsOf(fc, o).subtypes.includes(fc.source.chosen.type); });
   r('ChosenType', (fc, c) => { const o = obj(c); return !!o && !!fc.source?.chosen.type && charsOf(fc, o).subtypes.includes(fc.source.chosen.type); });
   r('ChosenColor', (fc, c) => { const o = obj(c); return !!o && !!fc.source?.chosen.color && charsOf(fc, o).colors.includes(fc.source.chosen.color); });
   r('ChosenPlayer', (fc, c) => isPlayerCand(c) && fc.source?.chosen.player === c);

@@ -122,8 +122,8 @@ const SHARES: Record<string, Shares> = {
 };
 for (const [name, fn] of Object.entries(SHARES)) {
   r(name, (fc, c) => { const o = obj(c); return !!o && !!fc.source && fn(fc, o, fc.source); });
-  for (const w of ['Remembered', 'Imprinted', 'Targeted', 'TriggeredCard', 'TriggeredNewCard', 'TriggeredAttacker']) {
-    const key = w === 'TriggeredAttacker' ? 'triggeredcard' : w.toLowerCase();
+  for (const w of ['Remembered', 'Imprinted', 'Targeted', 'TriggeredCard', 'TriggeredNewCard', 'TriggeredAttacker', 'TriggeredCardLKICopy']) {
+    const key = w === 'TriggeredAttacker' || w === 'TriggeredCardLKICopy' ? 'triggeredcard' : w.toLowerCase();
     r(`${name} ${w}`, (fc, c) => {
       const o = obj(c);
       if (!o) return false;
@@ -169,3 +169,6 @@ r('IsGoaded', (fc, c) => { const o = obj(c); return !!o && goaders(fc.g, o).leng
 r('Outlaw', (fc, c) => { const o = obj(c); return !!o && (charsOf(fc, o).allCreatureTypes || charsOf(fc, o).subtypes.some((t) => ['Assassin', 'Mercenary', 'Pirate', 'Rogue', 'Warlock'].includes(t))); });
 // "AttachedTo Creature" / "AttachedTo Targeted": attached to an object matching the spec
 registerFilterPropPrefix('AttachedTo ', (fc, c, arg) => { const o = obj(c); const host = o?.attachedTo ? fc.g.s.objects[o.attachedTo] : undefined; return !!host && matchesFilter(fc, arg, host); });
+// "ControlledBy Player.wasDealtCombatDamageThisTurnBySource": the controller matches a player filter (Steel Hellkite)
+registerFilterPropPrefix('ControlledBy Player~', (fc, c, arg) => { const o = obj(c); return !!o && matchesFilter(fc, `Player.${arg}`, o.controller); });
+registerFilterPropPrefix('OwnedBy Player~', (fc, c, arg) => { const o = obj(c); return !!o && matchesFilter(fc, `Player.${arg}`, o.owner); });

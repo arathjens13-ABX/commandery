@@ -16,6 +16,8 @@ r('isMonarch', (fc, p) => fc.g.s.monarch === p);
 r('hasInitiative', (fc, p) => fc.g.s.initiative === p);
 r('Active', (fc, p) => fc.g.s.activePlayer === p);
 r('IsCorrupted', (fc, p) => fc.g.player(p).poison >= 3);
+// "whose controller was dealt combat damage by CARDNAME this turn" (Steel Hellkite)
+r('wasDealtCombatDamageThisTurnBySource', (fc, p) => !!fc.source && !!fc.g.s.turnInfo.tally?.[`cdmgby:${fc.source.id}:${p}`]);
 // descended (CR 700.11): a permanent card was put into your graveyard from anywhere this turn
 r('descended', (fc, p) => fc.g.s.turnInfo.entered.some((e) => e.to === 'graveyard' && e.owner === p && !!e.cardId && e.types.some((t) => ['creature', 'artifact', 'enchantment', 'land', 'planeswalker', 'battle'].includes(t))));
 r('LostLifeThisTurn', (fc, p) => fc.g.player(p).lifeLost > 0);

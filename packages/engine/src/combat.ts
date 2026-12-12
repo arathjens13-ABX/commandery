@@ -273,6 +273,10 @@ export function* declareBlockers(g: G): Gen<void> {
       for (const b of a.blockedBy) emit(g, { type: 'Blocks', card: b, attackers: [a.id], blockers: [b] });
     } else emit(g, { type: 'AttackerUnblocked', card: a.id, attackers: [a.id] });
   }
+  // "Whenever one or more creatures … attack you and aren't blocked" (Coveted Jewel): once per defending player
+  const byDef = new Map<string, ObjectId[]>();
+  for (const a of combat.attackers) if (!a.blocked) { const d = a.target.kind === 'player' ? a.target.id : a.defender; byDef.set(d, [...(byDef.get(d) ?? []), a.id]); }
+  for (const [d, ids] of byDef) emit(g, { type: 'AttackerUnblockedOnce', player: g.s.activePlayer, attackers: ids, defender: { kind: 'player', id: d } });
 }
 
 // ------------------------------------------------------------------------------------------------ damage

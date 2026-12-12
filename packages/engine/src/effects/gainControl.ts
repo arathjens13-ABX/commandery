@@ -1,6 +1,6 @@
 import { registerEffect } from '../registry.js';
 import { addEffect, durationFromForge } from '../effectsUtil.js';
-import { subjects } from './util.js';
+import { subjects, chooseCards } from './util.js';
 import { resolveDefined } from '../defined.js';
 import { matchesFilter, filterCtxOf } from '../filters.js';
 
@@ -27,5 +27,50 @@ registerEffect('GainControl', {
     g.touch();
     const dur = ab.params.LoseControl ? durationFromForge(ab.params.LoseControl === 'EOT' ? 'EndOfTurn' : ab.params.LoseControl === 'Untap' ? 'UntilYourNextTurn' : 'Permanent') : durationFromForge(ab.params.Duration ?? 'Permanent');
     addEffect(g, { controller: ctx.controller, source: ctx.source?.id, duration: dur, objs: objs.map((o) => o.id), mods: { control: newCtrl, prevControl: prev, ...(ab.params.AddKWs ? { addKeywords: ab.params.AddKWs.split(/\s*&\s*/).map((x) => x.trim()) } : {}) }, untilPlayer: ctx.controller });
+  },
+});
+
+// "Each player gains control of …" (Homeward Path, Scrambleverse, Inniaz, Order of Succession)
+registerEffect('GainControlVariant', {
+  handledParams: ['AllValid', 'ChangeController'],
+  *resolve(ctx, ab) {
+    const g = ctx.g;
+    const fc = filterCtxOf(ctx);
+    const pool = () => g.inZone('battlefield').filter((o) => matchesFilter(fc, ab.params.AllValid ?? 'Permanent', o));
+    const moves: Array<[string, string]> = [];
+    const mode = ab.params.ChangeController ?? 'CardOwner';
+    const order = g.apnap(ctx.controller);
+    const prevOf = (p: string) => order[(order.indexOf(p) - 1 + order.length) % order.length];
+    if (mode === 'CardOwner') {
+      for (const o of pool()) if (o.owner !== o.controller && g.player(o.owner).status === 'playing') moves.push([o.id, o.owner]);
+    } else if (mode === 'Random') {
+      for (const o of pool()) moves.push([o.id, order[g.int(order.length)]]);
+    } else {
+      let dirNext = (p: string) => g.nextPlayer(p);
+      if (mode === 'ChooseFromPlayerToTheirRight') dirNext = prevOf;
+      else {
+        const resp = yield { kind: 'chooseOption', purpose: 'other', player: ctx.controller, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: choose a direction`, options: [{ id: 'left', label: 'Left' }, { id: 'right', label: 'Right' }], min: 1, max: 1, cancellable: false };
+        if (resp.kind === 'options' && resp.ids[0] === 'right') dirNext = prevOf;
+      }
+      if (order.length < 2) return;
+      for (const p of order) {
+        const from = dirNext(p);
+        const cands = pool().filter((o) => o.controller === from);
+        if (!cands.length) continue;
+        const chooser = mode === 'ChooseFromPlayerToTheirRight' ? ctx.controller : p;
+        const pick = (yield* chooseCards(ctx, chooser, cands, 1, 1, `${ctx.sourceName}: choose a permanent ${g.pn(from)} controls for ${g.pn(p)} to gain control of`))[0];
+        if (pick) moves.push([pick.id, p]);
+      }
+    }
+    for (const [id, to] of moves) {
+      const o = g.obj(id);
+      if (!o || o.controller === to) continue;
+      const prev = { [o.id]: o.controller };
+      o.controller = to;
+      o.ctrlTs = g.ts();
+      g.log(`${g.pn(to)} gains control of ${g.r(o)}.`);
+      addEffect(g, { controller: to, source: ctx.source?.id, duration: durationFromForge('Permanent'), objs: [o.id], mods: { control: to, prevControl: prev } });
+    }
+    g.touch();
   },
 });

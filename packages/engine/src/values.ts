@@ -31,7 +31,7 @@ function findValue(ns: string, key: string, spaceArg: string): Found | undefined
     return { fn, arg: spaceArg ? `${extra} ${spaceArg}` : extra, bool: false, extra };
   }
   const wild = getValue(`${ns}$*`);
-  if (wild) return { fn: wild, arg: spaceArg, bool: false, extra: '' };
+  if (wild) return { fn: wild, arg: spaceArg ? `${key} ${spaceArg}` : key, bool: false, extra: '' };
   return undefined;
 }
 function evalBool(ctx: Ctx, f: Found, spaceArg: string): number | string {
@@ -285,8 +285,12 @@ export function conditionOk(ctx: Ctx, p: Record<string, string>, prefix = ''): b
   }
   const chk = p[prefix + 'CheckSVar'] ?? p[prefix === '' ? 'CheckSVar' : 'ConditionCheckSVar'];
   const cmp = p[prefix + 'SVarCompare'] ?? p[prefix === '' ? 'SVarCompare' : 'ConditionSVarCompare'];
-  if (chk && cmp) {
-    if (!compareStr(ctx, evalNum(ctx, chk), cmp)) return false;
+  // CheckSVar$ with no SVarCompare$ means "GE1" (Forge's default): "Activate only if you created a token this turn"
+  if (chk) {
+    // with the implied GE1, a value the engine can't compute yet keeps the old lenient behaviour instead of crashing
+    let v: number | undefined;
+    try { v = evalNum(ctx, chk); } catch (e) { if (cmp || !(e instanceof UnsupportedValue)) throw e; }
+    if (v !== undefined && !compareStr(ctx, v, cmp ?? 'GE1')) return false;
   }
   // "ConditionNotPresent$ Card.Self+escaped" (Uro): the same check, wanting none
   if (prefix !== '' && p.ConditionNotPresent && !p.ConditionPresent) {
@@ -410,6 +414,14 @@ export function registerCoreValues(): void {
   registerBoolValue('Count$Initiative', (ctx) => ctx.g.s.initiative === ctx.controller);
   registerBoolValue('Count$Blessing', (ctx) => !!ctx.g.player(ctx.controller).cityBlessing);
   registerBoolValue('Count$Night', (ctx) => ctx.g.s.dayNight === 'night');
+  // Urza's Mine / Power-Plant / Tower: "if you control an Urza's Power-Plant and an Urza's Tower" (the other two Urza lands)
+  registerBoolValue('Count$UrzaLands', (ctx) => {
+    const g = ctx.g, me = ctx.source;
+    const URZA = ['Mine', 'Power-Plant', 'Tower'];
+    const names = new Set(g.inZone('battlefield').filter((o) => o.controller === ctx.controller).flatMap((o) => { const st = chars(g, o).subtypes ?? []; return st.includes("Urza's") ? st.filter((t) => URZA.includes(t)) : []; }));
+    const mine = me ? (chars(g, me).subtypes ?? []).filter((t) => URZA.includes(t)) : [];
+    return URZA.filter((t) => !mine.includes(t)).every((t) => names.has(t));
+  });
   registerBoolValue('Count$Day', (ctx) => ctx.g.s.dayNight === 'day');
   // Storm: spells cast before the triggering one this turn
   rv('Count$KWStormBefore', (ctx) => Number((ctx.event?.extra as { stormBefore?: number } | undefined)?.stormBefore ?? 0));
@@ -466,6 +478,7 @@ export function registerCoreValues(): void {
   rv('Count$CastTotalManaSpent', (ctx) => ctx.item?.manaSpent?.total ?? ctx.source?.cast?.manaSpent ?? 0);
   rv('Count$Converge', (ctx) => ctx.source?.cast?.colorsSpent.length ?? 0);
   rv('Count$TotalCommanderCastFromCommandZone', (ctx) => Object.values(ctx.g.player(ctx.controller).cmdrCasts).reduce((a, b) => a + b, 0));
+  rv('Count$CommanderCastFromCommandZone', (ctx) => Object.values(ctx.g.player(ctx.controller).cmdrCasts).reduce((a, b) => a + b, 0));
   rv('Count$YourCountersEnergy', (ctx) => ctx.g.player(ctx.controller).counters['ENERGY'] ?? 0);
   rv('Count$YourCountersExperience', (ctx) => ctx.g.player(ctx.controller).counters['EXPERIENCE'] ?? 0);
   rv('Count$Domain', (ctx) => {
@@ -482,6 +495,16 @@ export function registerCoreValues(): void {
       const mc = chars(ctx.g, o).manaCost ?? '';
       if (col) n += (mc.match(new RegExp(`\\{[^}]*${col}[^}]*\\}`, 'g')) ?? []).length;
     }
+    return n;
+  });
+  // devotion to two colors (Athreos, Purphoros' Emissary-style gods): a hybrid symbol of both counts once
+  rv('Count$DevotionDual', (ctx, arg) => {
+    const map: Record<string, string> = { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' };
+    const cols = arg.split(/[.\s]/).map((w) => map[w.toLowerCase()]).filter(Boolean);
+    if (!cols.length) return 0;
+    const re = new RegExp(`\\{[^}]*[${cols.join('')}][^}]*\\}`, 'g');
+    let n = 0;
+    for (const o of ctx.g.battlefieldOf(ctx.controller)) n += ((chars(ctx.g, o).manaCost ?? '').match(re) ?? []).length;
     return n;
   });
   rv('Count$ThisTurnCast_Card', (ctx) => (ctx.g.s.turnInfo.cast[ctx.controller] ?? []).length);

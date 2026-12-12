@@ -385,6 +385,18 @@ function fireSpentHooks(g: G, player: PlayerId, used: ManaPool, spell: GameObjec
     if (idx < 0) { keep.push(h); continue; }
     left[h.syms[idx]]--;
     if (!spell) continue;
+    if (h.addsCounters) {
+      // Filter_TYPE_N: the spell enters with N more counters of that type (stack.ts reads special.etbc_<TYPE>)
+      const m = /^(.*)_([A-Z0-9]+)_([^_]+)$/.exec(h.addsCounters);
+      const src0 = g.obj(h.source) ?? g.s.lki[h.source]?.obj;
+      if (!m || !src0) continue;
+      const fc = filterCtxFor(g, h.controller, spell, h.svars);
+      if (!matchesFilter(fc, m[1], spell)) continue;
+      let n = 0;
+      try { n = evalNum(ctxForSource(g, src0, h.svars), /^\d+$/.test(m[3]) ? m[3] : m[3]); } catch { n = 0; }
+      if (n > 0) { const k = `etbc_${m[2]}`; (spell.special ??= {})[k] = Number(spell.special[k] ?? 0) + n; }
+      continue;
+    }
     const raw = h.svars[h.svar];
     const src = g.obj(h.source) ?? g.s.lki[h.source]?.obj;
     if (!raw || !src) continue;
@@ -1575,6 +1587,20 @@ export function* castSpell(g: G, player: PlayerId, objId: ObjectId, optionKey: n
     if (!g.s.stack.includes(item)) break;
     yield* copySpellOnStack(g, item, player, { mayChooseTargets: true });
   }
+  // Demonstrate (702.144): when you cast it, you may copy it; if you do, an opponent you choose also copies it
+  if (!faceDownCast && mc.keywords.includes('Demonstrate') && g.s.stack.includes(item)) {
+    const resp = yield { kind: 'chooseOption', purpose: 'optional', player, prompt: `Demonstrate: copy ${face.name}? (an opponent you choose also gets a copy)`, sourceId: moved.id, options: [{ id: 'yes', label: 'Copy it' }, { id: 'no', label: 'No' }], min: 1, max: 1, cancellable: false };
+    if (resp.kind === 'options' && resp.ids[0] === 'yes') {
+      yield* copySpellOnStack(g, item, player, { mayChooseTargets: true });
+      const opps = g.opponents(player).filter((p) => g.player(p).status === 'playing');
+      let opp = opps[0];
+      if (opps.length > 1) {
+        const r2 = yield { kind: 'chooseOption', purpose: 'other', player, prompt: 'Demonstrate: choose an opponent to also copy it', sourceId: moved.id, options: opps.map((p) => ({ id: p, label: g.pn(p) })), min: 1, max: 1, cancellable: false };
+        if (r2.kind === 'options' && opps.includes(r2.ids[0])) opp = r2.ids[0];
+      }
+      if (opp && g.s.stack.includes(item)) yield* copySpellOnStack(g, item, opp, { mayChooseTargets: true });
+    }
+  }
   return true;
 }
 
@@ -1719,6 +1745,7 @@ export function* activateAbility(g: G, player: PlayerId, objId: ObjectId, abIdx:
   const loyalty = pc.parts.some((p) => (p.t === 'subCounter' || p.t === 'addCounter') && p.counter === 'LOYALTY');
   if (loyalty) s.abilityUses[`pw:${obj.id}@${s.turn}`] = (s.abilityUses[`pw:${obj.id}@${s.turn}`] ?? 0) + 1;
   s.abilityUses[`act:${obj.id}:${abIdx}@${s.turn}`] = (s.abilityUses[`act:${obj.id}:${abIdx}@${s.turn}`] ?? 0) + 1;
+  (s.turnInfo.activatedLog ??= []).push({ id: obj.id, controller: player, loyalty, equip: ab.params.Equip === 'True' });
   g.saveLki(obj.zone === 'battlefield' || true ? (g.obj(obj.id) ?? obj) : obj, structuredClone(chars(g, g.obj(obj.id) ?? obj)), obj.zone);
   const item: StackItem = {
     id: g.newMiscId('a'), kind: 'activated', sourceId: obj.id, sourceName: g.nameOf(obj), controller: player, ability: ab, svars: { ...c.svars }, targets, x, modes,

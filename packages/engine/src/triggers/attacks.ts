@@ -60,3 +60,14 @@ registerTrigger('AttackerBlocked', {
   },
 });
 registerTrigger('AttackerUnblocked', { handledParams: ['ValidCard'], events: ['AttackerUnblocked'], matches(tc, ev) { return validCard(tc, ev); } });
+
+registerTrigger('AttackerUnblockedOnce', {
+  handledParams: ['ValidAttackingPlayer', 'ValidDefenders'],
+  events: ['AttackerUnblockedOnce'],
+  matches(tc, ev) {
+    if (!validPlayer(tc, ev, 'ValidAttackingPlayer', ev.player)) return false;
+    const spec = tc.trig.params.ValidDefenders;
+    if (spec && ev.defender && !matchesFilter(trigFc(tc, ev), spec, ev.defender.id)) return false;
+    return true;
+  },
+});
