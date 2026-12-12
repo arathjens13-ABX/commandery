@@ -52,7 +52,7 @@ function moveOptsFor(ctx: Ctx, ab: ScriptAbility, chooser: PlayerId): MoveOpts {
   if (p.GainControl === 'True') o.controller = ctx.controller;
   else o.controller = undefined;
   if (p.LibraryPosition !== undefined) o.position = parseInt(p.LibraryPosition, 10) < 0 ? 'bottom' : 'top';
-  if (p.FaceDown === 'True') o.faceDown = true;
+  if (p.FaceDown === 'True' || (p.ExileFaceDown === 'True' && (p.Destination ?? '').toLowerCase() === 'exile')) o.faceDown = true;
   if (p.WithCountersType) o.counters = { [p.WithCountersType]: p.WithCountersAmount ? parseInt(p.WithCountersAmount, 10) || 1 : 1 };
   void chooser;
   return o;
@@ -270,7 +270,7 @@ function followMoved(ctx: Ctx, o: GameObject): GameObject | undefined {
 }
 
 registerEffect('ChangeZoneAll', {
-  handledParams: ['ChangeType', 'Origin', 'Destination', 'Defined', 'DefinedPlayer', 'Tapped', 'RememberChanged', 'LibraryPosition', 'GainControl', 'Shuffle', 'ChangeTypeDesc', 'Chooser', 'UnlessCost', 'Imprint', 'Optional', 'FaceDown', 'RandomOrder', 'UseAllOriginZones'],
+  handledParams: ['ChangeType', 'Origin', 'Destination', 'Defined', 'DefinedPlayer', 'Tapped', 'RememberChanged', 'LibraryPosition', 'GainControl', 'Shuffle', 'ChangeTypeDesc', 'Chooser', 'UnlessCost', 'Imprint', 'Optional', 'FaceDown', 'ExileFaceDown', 'RandomOrder', 'UseAllOriginZones'],
   aiKind: 'wrath',
   *resolve(ctx, ab) {
     const g = ctx.g;

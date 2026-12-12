@@ -75,6 +75,15 @@ registerReplacement('Moved', {
       vctx.x = eo?.cast?.x ?? 0;
       let n = 1;
       try { n = evalNum(vctx, sub.params.CounterNum ?? '1'); } catch { n = 1; }
+      // Read ahead (714.3c): choose the chapter the Saga enters on; earlier chapters don't trigger (ops.moveObject)
+      if (eo && ct === 'LORE' && g.face(eo).keywords.includes('Read ahead')) {
+        const chap = g.face(eo).keywords.find((k) => k.startsWith('Chapter:'));
+        const fin = chap ? parseInt(chap.split(':')[1], 10) || 1 : 1;
+        if (fin > 1) {
+          const resp = yield { kind: 'chooseOption', purpose: 'other', player: eo.controller, sourceId: eo.id, prompt: `Read ahead: choose the chapter ${g.nameOf(eo)} starts on`, options: Array.from({ length: fin }, (_, i) => ({ id: String(i + 1), label: `Chapter ${i + 1}` })), min: 1, max: 1, cancellable: false };
+          n = resp.kind === 'options' ? Math.max(1, Math.min(fin, parseInt(resp.ids[0], 10) || 1)) : 1;
+        }
+      }
       // "enters with N counters" is affected by counter replacements too (Hardened Scales, Doubling Season: 122.6, 614.1c)
       if (eo && n > 0) {
         const rep = yield* applyReplacements(g, { type: 'AddCounter', target: { kind: 'object', id: eo.id }, amount: n, extra: { counter: ct, placer: eo.controller, entering: true } });

@@ -435,3 +435,49 @@ describe('batch 33', () => {
     expect(game.g.s.lists[me].graveyard.length - gy).toBe(4);
   });
 });
+
+describe('batch 34', () => {
+  it('Endure: Inspirited Vanguard puts counters or makes a Spirit token', () => {
+    const { game, me } = setup([], ['Inspirited Vanguard', 'Inspirited Vanguard']);
+    addMana(game, me, { G: 1, C: 4 }); game.refreshPending();
+    castName(game, 'Inspirited Vanguard', (d) => d.kind === 'chooseOption' && /endures/.test(d.prompt) ? { kind: 'options', ids: ['counters'] } : undefined);
+    expect(game.g.s.objects[find(game, 'Inspirited Vanguard', me)].counters.P1P1).toBe(2);
+    addMana(game, me, { G: 1, C: 4 }); game.refreshPending();
+    castName(game, 'Inspirited Vanguard', (d) => d.kind === 'chooseOption' && /endures/.test(d.prompt) ? { kind: 'options', ids: ['token'] } : undefined);
+    const spirit = game.g.battlefieldOf(me).find((o) => chars(game.g, o).subtypes.includes('Spirit'));
+    expect(spirit && chars(game.g, spirit).power).toBe(2);
+  });
+  it('descended: Broodrage Mycoid makes a Fungus only if a permanent card hit your graveyard', () => {
+    const { game, me } = setup(['Broodrage Mycoid', 'Grizzly Bears'], []);
+    const fungi = () => game.g.battlefieldOf(me).filter((o) => chars(game.g, o).name.includes('Fungus') && o.isToken).length;
+    playUntil(game, (gm) => gm.g.s.activePlayer !== me);
+    expect(fungi()).toBe(0);
+    playUntil(game, (gm) => gm.g.s.activePlayer === me);
+    const bears = find(game, 'Grizzly Bears', me);
+    game.g.s.objects[bears].damage = 5; performSBA(game.g); game.g.touch(); game.refreshPending();
+    playUntil(game, (gm) => gm.g.s.activePlayer !== me);
+    expect(fungi()).toBe(1);
+  });
+  it('Read ahead: The Cruelty of Gix entering on chapter III skips I and II', () => {
+    const { game, me, opp } = setup([], ['The Cruelty of Gix']);
+    createCardObject(game.g, c('Grizzly Bears').id, opp, 'graveyard'); game.g.touch();
+    addMana(game, me, { B: 2, C: 3 }); game.refreshPending();
+    const life0 = life(game, me);
+    castName(game, 'The Cruelty of Gix', (d) => d.kind === 'chooseOption' && /Read ahead/.test(d.prompt) ? { kind: 'options', ids: ['3'] } : undefined);
+    expect(named(game, me, 'Grizzly Bears')).toHaveLength(1);
+    expect(life(game, me)).toBe(life0);
+  });
+  it('Tribute: Ornitharch makes birds when tribute is refused', () => {
+    const { game, me } = setup([], ['Ornitharch']);
+    addMana(game, me, { W: 2, C: 3 }); game.refreshPending();
+    castName(game, 'Ornitharch', (d) => d.kind === 'chooseOption' && /Tribute/.test(d.prompt) ? { kind: 'options', ids: ['no'] } : undefined);
+    expect(game.g.battlefieldOf(me).filter((o) => o.isToken)).toHaveLength(2);
+  });
+  it('Tribute: paid tribute gives counters and no birds', () => {
+    const { game, me } = setup([], ['Ornitharch']);
+    addMana(game, me, { W: 2, C: 3 }); game.refreshPending();
+    castName(game, 'Ornitharch', (d) => d.kind === 'chooseOption' && /Tribute/.test(d.prompt) ? { kind: 'options', ids: ['yes'] } : undefined);
+    expect(game.g.battlefieldOf(me).filter((o) => o.isToken)).toHaveLength(0);
+    expect(game.g.s.objects[find(game, 'Ornitharch', me)].counters.P1P1).toBe(2);
+  });
+});

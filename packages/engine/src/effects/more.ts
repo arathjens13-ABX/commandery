@@ -8,7 +8,7 @@ import { svarAbility } from '../abilities.js';
 import { filterCtxOf, matchesFilter } from '../filters.js';
 import { subjects, playersOf, num } from './util.js';
 import { parseInlineScript } from '../characteristics.js';
-import { EngineUnsupported, offerUnlessCost } from '../resolve.js';
+import { EngineUnsupported, offerUnlessCost, runChain } from '../resolve.js';
 import { moveObject, createToken, drawCards } from '../ops.js';
 import { evalNum } from '../values.js';
 import { eliminate } from '../sba.js';
@@ -456,5 +456,38 @@ registerEffect('ChampionReturn', {
     if (!o || o.zone !== 'exile') return;
     const back = yield* moveObject(g, o.id, 'battlefield', { controller: o.owner });
     if (back) g.log(`${g.r(back)} returns to the battlefield.`);
+  },
+});
+
+registerEffect('TributeOffer', {
+  handledParams: ['Num'],
+  *resolve(ctx, ab) {
+    const g = ctx.g;
+    const src = ctx.source;
+    if (!src) return;
+    const n = num(ctx, ab, 'Num', 1);
+    const opps = g.opponents(src.controller).filter((p) => g.player(p).status === 'playing');
+    if (!opps.length) return;
+    let opp = opps[0];
+    if (opps.length > 1) {
+      const resp = yield { kind: 'chooseOption', purpose: 'other', player: src.controller, sourceId: src.id, prompt: `Tribute: choose an opponent`, options: opps.map((p) => ({ id: p, label: g.pn(p) })), min: 1, max: 1, cancellable: false };
+      if (resp.kind === 'options' && opps.includes(resp.ids[0])) opp = resp.ids[0];
+    }
+    const resp = yield { kind: 'chooseOption', purpose: 'other', player: opp, sourceId: src.id, prompt: `Tribute ${n}: put ${n} +1/+1 counter${n === 1 ? '' : 's'} on ${g.nameOf(src)}?`, options: [{ id: 'yes', label: 'Pay tribute' }, { id: 'no', label: 'Refuse' }], min: 1, max: 1, cancellable: false };
+    if (resp.kind === 'options' && resp.ids[0] === 'yes') {
+      src.counters.P1P1 = (src.counters.P1P1 ?? 0) + n;
+      src.chosen.mode = 'tributePaid';
+      g.log(`${g.pn(opp)} pays tribute: ${g.nameOf(src)} enters with ${n} +1/+1 counter${n === 1 ? '' : 's'}.`);
+    } else g.log(`${g.pn(opp)} refuses tribute.`);
+  },
+});
+
+registerEffect('TributeCheck', {
+  handledParams: [],
+  *resolve(ctx) {
+    const src = ctx.source ?? ctx.sourceLki?.obj;
+    if (!src || src.chosen.mode === 'tributePaid') return;
+    const sub = svarAbility(ctx.svars, 'TrigNotTribute');
+    if (sub) yield* runChain(ctx, sub);
   },
 });
