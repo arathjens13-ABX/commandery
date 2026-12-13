@@ -125,3 +125,6 @@ registerEffect('ChangeCombatants', {
     g.touch();
   },
 });
+
+// BlankLine (Path of the Animist & co.): a spacer in Forge's text layout, does nothing
+registerEffect('BlankLine', { handledParams: [], *resolve() { /* nothing */ } });

@@ -269,6 +269,7 @@ export function conditionOk(ctx: Ctx, p: Record<string, string>, prefix = ''): b
       case 'MaxSpeed': if ((g.player(you).speed ?? 0) < 4) return false; break;
       case 'Night': if (g.s.dayNight !== 'night') return false; break;
       case 'Day': if (g.s.dayNight !== 'day') return false; break;
+      case 'Solved': if (!ctx.source?.special?.solved) return false; break;
       default: return false; // unknown condition -> not satisfied (support analysis reports it)
     }
   }

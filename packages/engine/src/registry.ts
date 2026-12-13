@@ -163,7 +163,7 @@ export type FilterPred = (
 export type ValueFn = (ctx: Ctx, arg: string, full: string) => number | string;
 
 /** Params every ability line may carry that the engine itself understands (never make a card partial). */
-export const COMMON_PARAMS = new Set<string>(['PowerUp', 'ReduceCost', 'ActivationGameTypes', 'Exhaust', 'ModeCost', 
+export const COMMON_PARAMS = new Set<string>(['PowerUp', 'ReduceCost', 'ActivationGameTypes', 'Activation', 'Exhaust', 'ModeCost', 
   'Cost', 'SubAbility', 'ValidTgts', 'TgtPrompt', 'TargetMin', 'TargetMax', 'TargetsWithDifferentControllers', 'TargetsWithSameController',
   'SpellDescription', 'StackDescription', 'Defined', 'PrecostDesc', 'CostDesc', 'Announce', 'AILogic', 'AIPreference',
   'AICheckSVar', 'AISVarCompare', 'AIPlayOffensive', 'SorcerySpeed', 'ActivationLimit', 'ActivationZone', 'PlayerTurn',
@@ -177,7 +177,7 @@ export const COMMON_PARAMS = new Set<string>(['PowerUp', 'ReduceCost', 'Activati
   'ActivationNumberSacrifice', 'ForgetOtherTargets', 'ForgetCounter', 'Bonus', 'DefinedDesc', 'Hidden', 'UseDifferentTargets',
   'ChosenPlayerCanSeeInfo', 'Ability', 'WithStackDescription', 'ShowCardInPrompt', 'SelectPrompt', 'AILogicNoPlayChance', 'AIRemoveDeck',
   'Dummy', 'ActivationCondition', 'CheckSVar', 'SVarCompare', 'TriggerDescription', 'Description', 'Mode', 'Execute', 'TriggerZones',
-  'Secondary', 'Zone', 'ChoiceDesc', 'CheckDefinedPlayer', 'AIPhase', 'ForgetOnMoved', 'Duration', 'PrecostDesc', 'ValidTgtsDesc', 'SpellType',
+  'Secondary', 'Zone', 'ChoiceDesc', 'ManaNotSpent', 'CheckDefinedPlayer', 'AIPhase', 'ForgetOnMoved', 'Duration', 'PrecostDesc', 'ValidTgtsDesc', 'SpellType',
 ]);
 
 const effects = new Map<string, EffectHandler>();

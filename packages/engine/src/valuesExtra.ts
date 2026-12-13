@@ -224,3 +224,10 @@ registerValue('Count$HasNumChosenColors', (ctx, arg) => {
   const cols = chars(ctx.g, o).colors;
   return ch.filter((c) => cols.includes(c)).length;
 });
+
+// Oreskos Explorer: "for each player who controls more lands than you"
+registerValue('PlayerCountPropertywithAtLeast1MoreLandsThanYou$Amount', (ctx) => {
+  const lands = (p: PlayerId) => ctx.g.battlefieldOf(p).filter((o) => chars(ctx.g, o).types.includes('land')).length;
+  const mine = lands(ctx.controller);
+  return ctx.g.alivePlayers().filter((p) => p.id !== ctx.controller && lands(p.id) > mine).length;
+});

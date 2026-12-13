@@ -1,4 +1,5 @@
 import { evalNum } from '../values.js';
+import { emit } from '../events.js';
 import { enterAttacking } from '../combat.js';
 import type { TargetRef } from '@commandery/shared';
 import { registerEffect } from '../registry.js';
@@ -80,6 +81,14 @@ registerEffect('Token', {
         }
       }
       const made = [...new Set(plan.filter((x) => x.n > 0).map((x) => x.sc))];
+      if (n) {
+        // "Whenever you create one or more tokens" (TokenCreatedOnce): once per batch, with the tokens made
+        const ids = g.s.battlefield.slice(-n).filter((id) => g.s.objects[id]?.isToken);
+        const key = `tokcreated:${owner}`;
+        const first = !(g.s.turnInfo.tally ?? {})[key];
+        (g.s.turnInfo.tally ??= {})[key] = 1;
+        emit(g, { type: 'TokenCreatedOnce', player: owner, attackers: ids, extra: { firstThisTurn: first } });
+      }
       if (n) g.log(`${g.pn(owner)} creates ${n} ${made.map((s) => tokenLabel(g.db.tokens.get(s)?.face.name ?? s)).join(', ')}${n > 1 ? 's' : ''}.`);
     }
   },

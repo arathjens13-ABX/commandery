@@ -402,6 +402,8 @@ export interface GameState {
   result?: GameResult;
   /** counters for the unique game-wide "activation" ids */
   turnsTaken: Record<PlayerId, number>;
+  /** players each player attacked during their most recent turn */
+  lastTurnAttacked?: Record<PlayerId, PlayerId[]>;
   firstTurnDone: boolean;
   /** Set when the active player left the game mid-turn */
   turnAborted: boolean;

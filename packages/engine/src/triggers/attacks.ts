@@ -4,12 +4,14 @@ import { matchesFilter } from '../filters.js';
 import { trigFc } from './common.js';
 
 registerTrigger('Attacks', {
-  handledParams: ['ValidCard', 'Attacked', 'AttackedTarget', 'Alone', 'ValidAttackedBy', 'NotFirstCombat', 'ValidDefender'],
+  handledParams: ['ValidCard', 'Attacked', 'AttackedTarget', 'Alone', 'ValidAttackedBy', 'NotFirstCombat', 'ValidDefender', 'FirstAttack'],
   events: ['Attacks'],
   matches(tc, ev) {
     const p = tc.trig.params;
     if (!validCard(tc, ev)) return false;
     if (p.Alone === 'True' && (ev.attackers?.length ?? 0) !== 1) return false;
+    // "attacks for the first time each turn" (Godo, Scourge of the Throne): counted when attackers are declared
+    if (p.FirstAttack === 'True' && ev.card && (tc.g.s.turnInfo.tally?.[`atkcount:${ev.card}`] ?? 0) > 1) return false;
     const spec = p.Attacked ?? p.AttackedTarget ?? p.ValidDefender;
     if (spec && ev.defender) {
       const fc = trigFc(tc, ev);
@@ -75,5 +77,28 @@ registerTrigger('AttackerUnblockedOnce', {
     const spec = tc.trig.params.ValidDefenders;
     if (spec && ev.defender && !matchesFilter(trigFc(tc, ev), spec, ev.defender.id)) return false;
     return true;
+  },
+});
+
+// Whenever [you] create a token / one or more tokens (Mahadi? Tireless Provisioner-likes, Akim, Staff of the Storyteller)
+registerTrigger('TokenCreated', {
+  handledParams: ['ValidPlayer', 'ValidToken'],
+  events: ['TokenCreated'],
+  matches(tc, ev) {
+    if (!validPlayer(tc, ev, 'ValidPlayer', ev.player)) return false;
+    const o = ev.card ? tc.g.obj(ev.card) : undefined;
+    return !!o && (!tc.trig.params.ValidToken || matchesFilter(trigFc(tc, ev), tc.trig.params.ValidToken, o));
+  },
+});
+registerTrigger('TokenCreatedOnce', {
+  handledParams: ['ValidPlayer', 'ValidToken', 'OnlyFirst'],
+  events: ['TokenCreatedOnce'],
+  matches(tc, ev) {
+    const p = tc.trig.params;
+    if (!validPlayer(tc, ev, 'ValidPlayer', ev.player)) return false;
+    if (p.OnlyFirst) { if (!(ev.extra as { firstThisTurn?: boolean })?.firstThisTurn) return false; if (p.OnlyFirst === 'You' && ev.player !== tc.controller) return false; }
+    if (!p.ValidToken) return !p.OnlyFirst || ev.player === tc.controller;
+    const fc = trigFc(tc, ev);
+    return (ev.attackers ?? []).some((id) => { const o = tc.g.obj(id); return !!o && matchesFilter(fc, p.ValidToken!, o); });
   },
 });

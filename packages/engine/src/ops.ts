@@ -265,6 +265,7 @@ export function* createToken(g: G, face: CardFace, script: string, controller: P
   const ch = chars(g, o);
   g.s.turnInfo.entered.push({ id: o.id, owner: o.owner, controller, types: ch.types, from: 'stack', to: 'battlefield', cardId: null });
   emit(g, { type: 'ChangesZone', card: o.id, from: undefined, to: 'battlefield', player: controller });
+  emit(g, { type: 'TokenCreated', card: o.id, player: controller });
   return o;
 }
 

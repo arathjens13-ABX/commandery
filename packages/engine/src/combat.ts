@@ -92,7 +92,7 @@ export function* declareAttackers(g: G): Gen<void> {
   }
   yield* payAttackTaxes(g, ap, declared);
   s.combat.attackers = declared;
-  { const t = (s.turnInfo.tally ??= {}); for (const a of declared) t[`attacked:${ap}>${a.defender}`] = 1; }
+  { const t = (s.turnInfo.tally ??= {}); for (const a of declared) { t[`attacked:${ap}>${a.defender}`] = 1; t[`atkcount:${a.id}`] = (t[`atkcount:${a.id}`] ?? 0) + 1; } }
   s.combat.attackersDeclared = true;
   for (const a of declared) {
     const o = g.mustObj(a.id);
@@ -346,6 +346,14 @@ export function* combatDamage(g: G, step: 'first' | 'regular'): Gen<void> {
     if (blockers.length === 0) {
       if (trample) assignments.push({ source: a.id, to: defenderRef, amount: power });
       continue;
+    }
+    // assign combat damage as though it weren't blocked (702.? / Thorn Elemental, Rhox, Indomitable Might)
+    if (c.keywords.some((k) => /assign its combat damage as though it weren't blocked/.test(k)) || queryStatic(g, 'AssignCombatDamageAsUnblocked', o)) {
+      const r = yield {
+        kind: 'chooseOption', purpose: 'other', player: o.controller, sourceId: o.id, prompt: `Have ${g.nameOf(o)} assign its combat damage as though it weren't blocked?`,
+        options: [{ id: 'yes', label: 'Yes, to the player or planeswalker it attacks' }, { id: 'no', label: 'No, to its blockers' }], min: 1, max: 1, cancellable: false,
+      };
+      if (r.kind === 'options' && r.ids[0] === 'yes') { assignments.push({ source: a.id, to: defenderRef, amount: power }); continue; }
     }
     if (blockers.length === 1 && !trample) {
       assignments.push({ source: a.id, to: { kind: 'object', id: blockers[0].id }, amount: power });
