@@ -148,7 +148,10 @@ function* payAttackTaxes(g: G, ap: PlayerId, declared: CombatAttacker[]): Gen<vo
   if (generic > 0) {
     const src = statics[0].source;
     const ctx = ctxForSource(g, src, statics[0].svars);
-    ctx.sourceName = genericIds.size === 1 ? `Attacking with ${g.r([...genericIds][0])}` : `Attacking with ${genericIds.size} creatures`;
+    // name the card that taxes the attack (Propaganda, Ghostly Prison ...) so the prompt doesn't read like the attacker's own ability
+    const taxNames = [...new Set(statics.map((sc) => (sc.source ? g.nameOf(sc.source) : '')).filter(Boolean))].join(' / ');
+    const what = genericIds.size === 1 ? g.r([...genericIds][0]) : `${genericIds.size} creatures`;
+    ctx.sourceName = `${taxNames || 'Attack tax'} (attacking with ${what})`;
     const paid = yield* offerUnlessCost(ctx, ap, String(generic), true);
     if (!paid) for (const id of genericIds) drop.add(id);
   }
@@ -161,7 +164,7 @@ function* payAttackTaxes(g: G, ap: PlayerId, declared: CombatAttacker[]): Gen<vo
     if (!paid) drop.add(x.id);
   }
   if (!drop.size) return;
-  g.log(`${g.pn(ap)} doesn't pay to attack with ${[...drop].map((id) => g.r(id)).join(', ')}.`, { kind: 'game', player: ap });
+  g.log(`${g.pn(ap)} doesn't pay the attack tax, so ${[...drop].map((id) => g.r(id)).join(', ')} ${drop.size === 1 ? 'doesn\'t' : 'don\'t'} attack.`, { kind: 'game', player: ap });
   for (let i = declared.length - 1; i >= 0; i--) if (drop.has(declared[i].id)) declared.splice(i, 1);
 }
 

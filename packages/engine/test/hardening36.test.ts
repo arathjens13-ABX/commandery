@@ -162,3 +162,29 @@ describe('batch 36', () => {
     expect(birds.length).toBe(1);
   });
 });
+
+describe('AGR bugs 2', () => {
+  it('Propaganda only taxes attacks on its controller', () => {
+    const { game, me, opp } = setup([], [], [], [], 3);
+    const third = game.g.s.seatOrder.find((p) => p !== me && p !== opp)!;
+    createCardObject(game.g, c('Propaganda').id, opp, 'battlefield');
+    const bear = createCardObject(game.g, c('Grizzly Bears').id, me, 'battlefield'); bear.sick = false;
+    game.g.touch(); game.refreshPending();
+    let prompts = 0;
+    let attacked = false;
+    playUntil(game, (gm) => attacked && gm.g.s.step !== 'declareAttackers', (gm, pid) => { if (pid !== me || attacked) return []; attacked = true; return [{ attacker: bear.id, target: { kind: 'player', id: third } }]; }, (d, gm) => { if (pend(gm).player === me && d.kind === 'chooseOption' && /Attacking/.test(d.prompt)) prompts++; return undefined; });
+    expect(prompts).toBe(0);
+    expect(game.g.s.log.some((l) => /attacks .* with/.test(l.text))).toBe(true);
+  });
+  it('Frontier Siege (Khans) adds {G}{G} at the beginning of each of your main phases', () => {
+    const { game, me } = setup([], ['Frontier Siege']);
+    for (let i = 0; i < 10; i++) { createCardObject(game.g, c('Island').id, me, 'library'); createCardObject(game.g, c('Island').id, game.g.s.seatOrder[1], 'library'); }
+    addMana(game, me, { G: 1, C: 3 }); game.refreshPending();
+    castName(game, 'Frontier Siege', (d) => d.kind === 'chooseOption' && d.options.some((o) => o.id === 'Khans') ? { kind: 'options', ids: ['Khans'] } : undefined);
+    const fs = game.g.s.objects[find(game, 'Frontier Siege', me)];
+    expect(fs.chosen.mode).toBe('Khans');
+    let g2 = -1;
+    playUntil(game, (gm) => { if (gm.g.s.activePlayer === me && gm.g.s.turn > 1 && gm.g.s.step === 'main1' && gm.g.s.stack.length === 0) { g2 = (gm.g.player(me).mana as unknown as Record<string, number>).G ?? 0; return true; } return false; });
+    expect(g2).toBe(2);
+  });
+});

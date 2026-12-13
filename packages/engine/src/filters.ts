@@ -85,6 +85,8 @@ export function parseFilter(spec: string): ParsedAlt[] {
   if (r) return r;
   r = splitTop(spec, /[,;]/).map((alt) => {
     alt = alt.trim();
+    // "TriggeredAttacker.Creature+ControlledBy TriggeredDefendingPlayer" (Silumgar): the leading word only scopes the defender
+    if (alt.startsWith('TriggeredAttacker.')) alt = alt.slice('TriggeredAttacker.'.length).replace(/^(\w+)\+/, '$1.');
     // first segment up to the first '.' is the type
     const dot = alt.indexOf('.');
     const type = dot < 0 ? alt : alt.slice(0, dot);

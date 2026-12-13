@@ -1,7 +1,7 @@
 import { registerEffect } from '../registry.js';
 import { addEffect, durationFromForge } from '../effectsUtil.js';
 import { subjects, num } from './util.js';
-import { matchesFilter, filterCtxFor } from '../filters.js';
+import { matchesFilter, filterCtxFor, filterCtxOf } from '../filters.js';
 import type { Mods } from '../state.js';
 import { chars } from '../characteristics.js';
 import { atNextEndStep } from './combatMisc.js';
@@ -71,7 +71,7 @@ registerEffect('PumpAll', {
   handledParams: ['NumAtt', 'NumDef', 'KW', 'ValidCards', 'Duration', 'IsCurse', 'ValidDescription', 'PumpZone'],
   aiKind: 'pump',
   *resolve(ctx, ab) {
-    const fc = filterCtxFor(ctx.g, ctx.controller, ctx.source, ctx.svars);
+    const fc = filterCtxOf(ctx);
     fc.x = ctx.x;
     if (!fc.targets) fc.targets = ctx.targets;
     if (!fc.remembered) fc.remembered = ctx.remembered;

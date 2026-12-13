@@ -1,12 +1,12 @@
 import { registerEffect } from '../registry.js';
 import { tapObject } from '../ops.js';
-import { matchesFilter, filterCtxFor } from '../filters.js';
+import { matchesFilter, filterCtxFor, filterCtxOf } from '../filters.js';
 
 for (const [api, tapped] of [['TapAll', true], ['UntapAll', false]] as const) {
   registerEffect(api, {
     handledParams: ['ValidCards', 'ValidDescription', 'RememberTapped', 'RememberUntapped'],
     *resolve(ctx, ab) {
-      const fc = filterCtxFor(ctx.g, ctx.controller, ctx.source, ctx.svars);
+      const fc = filterCtxOf(ctx);
       fc.x = ctx.x;
       if (!fc.targets) fc.targets = ctx.targets;
       if (!fc.remembered) fc.remembered = ctx.remembered;
