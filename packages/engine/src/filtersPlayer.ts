@@ -44,6 +44,7 @@ for (const z of ['Hand', 'Graveyard', 'Library', 'Exile'] as const) {
 // controlsCreature.powerGE4: the player controls a permanent matching the filter
 rp('controls', (fc, p, a) => {
   if (!a) return false;
+  a = a.replace('~', '.');
   const pfc = { ...fc, controller: p };
   return fc.g.battlefieldOf(p).some((o) => matchesFilter(pfc, a, o));
 });

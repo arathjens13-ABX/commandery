@@ -130,7 +130,8 @@ export function resolveDefined(ctx: Ctx, def: string | undefined, ownTargets?: T
       }
       case 'EnchantedController': case 'EquippedController': case 'EnchantedPlayer': {
         const src = ctx.source ?? ctx.sourceLki?.obj;
-        if (src?.attachedTo) {
+        if (src?.attachedTo && g.s.players.some((p) => p.id === src.attachedTo)) out.players.push(src.attachedTo);
+        else if (src?.attachedTo) {
           const o = g.obj(src.attachedTo);
           if (o) out.players.push(o.controller);
         }

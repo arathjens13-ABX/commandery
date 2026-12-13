@@ -179,7 +179,8 @@ function* resolveSpell(g: G, item: StackItem, ctx: ReturnType<typeof ctxFromItem
   }
   if (isPermanentSpell) {
     const aura = item.targets['__aura']?.[0];
-    let to = aura && aura.kind === 'object' ? aura.id : undefined;
+    // an Aura with "Enchant player" (curses) attaches to the targeted player
+    let to = aura ? aura.id : undefined;
     if (bestow && to) {
       const tgt = g.obj(to);
       const ok = !!tgt && tgt.zone === 'battlefield' && chars(g, tgt).types.includes('creature') && (item.alt !== 'mutate' || (!chars(g, tgt).subtypes.includes('Human') && tgt.owner === obj.owner));

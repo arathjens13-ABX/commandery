@@ -29,6 +29,12 @@ registerTrigger('AttackersDeclared', {
     const fc = trigFc(tc, ev);
     const atk = (ev.attackers ?? []).filter((id) => { const o = tc.g.obj(id); return !!o && (!p.ValidAttackers || matchesFilter(fc, p.ValidAttackers, o)); });
     if (p.ValidAttackers && !atk.length) return false;
+    // "Whenever enchanted player is attacked" (curses: AttackedTarget$ Player.EnchantedBy): some attacker must attack a matching player / permanent
+    const spec = p.AttackedTarget ?? p.AttackedPlayer;
+    if (spec) {
+      const targets = (tc.g.s.combat?.attackers ?? []).filter((a) => (ev.attackers ?? []).includes(a.id)).map((a) => a.target);
+      if (!targets.some((t) => { const cand = t.kind === 'player' ? t.id : tc.g.obj(t.id); return !!cand && matchesFilter(fc, spec, cand); })) return false;
+    }
     // "Whenever you attack with two or more creatures" (Argent Dais, Legion's Landing): this was ignored, so any attack triggered it
     const m = p.ValidAttackersAmount ? /^(EQ|GE|LE|GT|LT)(\d+)$/.exec(p.ValidAttackersAmount) : null;
     if (m) {

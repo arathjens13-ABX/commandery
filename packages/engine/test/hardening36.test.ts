@@ -92,3 +92,24 @@ describe('Paradigm', () => {
     expect(namesIn(game, 'exile', me)).toContain('Germination Practicum');
   });
 });
+
+describe('Auras that enchant players (Ur-Dragon precon curses)', () => {
+  it('Curse of Opulence attaches to the target player', () => {
+    const { game, me, opp } = setup([], ['Curse of Opulence']);
+    addMana(game, me, { R: 1 }); game.refreshPending();
+    castName(game, 'Curse of Opulence', targetIs({ kind: 'player', id: opp }));
+    const curse = find(game, 'Curse of Opulence', me);
+    expect(curse).toBeTruthy();
+    expect(game.g.s.objects[curse].attachedTo).toBe(opp);
+  });
+  it('Curse of Opulence makes a Gold token when the enchanted player is attacked', () => {
+    const { game, me, opp } = setup(['Grizzly Bears'], ['Curse of Opulence']);
+    game.g.s.objects[find(game, 'Grizzly Bears', me)].sick = false;
+    addMana(game, me, { R: 1 }); game.refreshPending();
+    castName(game, 'Curse of Opulence', targetIs({ kind: 'player', id: opp }));
+    const bear = find(game, 'Grizzly Bears', me);
+    let attacked = false;
+    playUntil(game, (gm) => attacked && gm.g.s.step !== 'declareAttackers' && gm.g.s.stack.length === 0, (gm, pid) => { if (pid !== me || attacked) return []; attacked = true; return [{ attacker: bear, target: { kind: 'player', id: opp } }]; });
+    expect(game.g.s.battlefield.filter((id) => game.g.s.objects[id].controller === me && /Gold/.test(nameOf(game, id as ObjectId))).length).toBe(1);
+  });
+});

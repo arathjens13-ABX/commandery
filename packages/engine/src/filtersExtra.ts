@@ -172,3 +172,12 @@ registerFilterPropPrefix('AttachedTo ', (fc, c, arg) => { const o = obj(c); cons
 // "ControlledBy Player.wasDealtCombatDamageThisTurnBySource": the controller matches a player filter (Steel Hellkite)
 registerFilterPropPrefix('ControlledBy Player~', (fc, c, arg) => { const o = obj(c); return !!o && matchesFilter(fc, `Player.${arg}`, o.controller); });
 registerFilterPropPrefix('OwnedBy Player~', (fc, c, arg) => { const o = obj(c); return !!o && matchesFilter(fc, `Player.${arg}`, o.owner); });
+
+// "attacking Opponent" / "attacking Player~EnchantedBy" (curses): the creature attacks a player (or that player's permanent) matching the filter
+registerFilterPropPrefix('attacking ', (fc, c, arg) => {
+  if (typeof c === 'string') return false;
+  const a = fc.g.s.combat?.attackers.find((x) => x.id === c.id);
+  if (!a) return false;
+  const spec = arg.replace(/~/g, '.');
+  return matchesFilter(fc, spec.includes('.') ? spec : `Player.${spec}`, a.defender);
+});
