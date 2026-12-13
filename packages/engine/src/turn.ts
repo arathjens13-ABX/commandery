@@ -10,6 +10,7 @@ import { G } from './core.js';
 import type { GameConfig } from './api.js';
 import type { GameState, PlayerState } from './state.js';
 import { newTurnInfo } from './state.js';
+import { paradigmTriggers } from './stack.js';
 import type { Gen } from './util.js';
 import { seedFromString } from './rng.js';
 import { emptyPool } from './mana.js';
@@ -292,7 +293,7 @@ export function* takeTurn(g: G): Gen<void> {
         }
         break;
       }
-      case 'main1': yield* addLoreCounters(g); setSchemeInMotion(g, s.activePlayer); yield* radiation(g, s.activePlayer); break;
+      case 'main1': paradigmTriggers(g); yield* addLoreCounters(g); setSchemeInMotion(g, s.activePlayer); yield* radiation(g, s.activePlayer); break;
       case 'declareAttackers': yield* declareAttackers(g); break;
       case 'declareBlockers': yield* declareBlockers(g); break;
       case 'firstStrikeDamage': yield* combatDamage(g, 'first'); break;

@@ -62,7 +62,9 @@ export function emit(g: G, ev: GameEvent): void {
       const handler = getTrigger(trig.api);
       if (!handler) continue;
       const zones = (trig.params.TriggerZones ?? (obj.variant ? 'Command' : 'Battlefield')).toLowerCase().split(',').map((z) => z.trim());
-      if (!zones.includes(zoneNow) && !zones.includes('all')) continue;
+      // "When you cast this spell" (Ulamog, Old Stickfingers): a self SpellCast trigger works from the stack
+      const selfCast = ev.type === 'SpellCast' && obj.id === ev.card && zoneNow === 'stack' && !trig.params.TriggerZones && /^SpellCast/.test(trig.api);
+      if (!selfCast && !zones.includes(zoneNow) && !zones.includes('all')) continue;
       const controller = lki ? lki.obj.controller : obj.controller;
       const tc: TrigCtx = { g, source: obj, lki, controller, trig, svars: ch.svars };
       if (!matchesEvent(handler, tc, ev)) continue;

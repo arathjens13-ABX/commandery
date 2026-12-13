@@ -276,6 +276,18 @@ function* resolveSpell(g: G, item: StackItem, ctx: ReturnType<typeof ctxFromItem
           execute: { kind: 'DB', api: 'Play', params: { Defined: 'DelayTriggerRemembered', WithoutManaCost: 'True', Optional: 'True' }, raw: '' }, svars: {}, remembered: [ex.id], oneShot: true, turn: g.s.turn,
         });
       }
+    } else if (hasKeyword(c, 'Paradigm')) {
+      // Paradigm (702.188): then exile it; after you first resolve a spell with this name, you may cast a copy of it from exile
+      // without paying its mana cost at the beginning of each of your first main phases
+      const ex = yield* moveObject(g, still.id, 'exile', {});
+      if (ex) {
+        const pl = g.player(item.controller) as { paradigmNames?: string[] };
+        const name = g.nameOf(ex);
+        const names = (pl.paradigmNames ??= []);
+        if (!names.includes(name)) { names.push(name); (ex.special ??= {}).paradigm = item.controller; }
+        g.log(`${g.r(ex)} is exiled (paradigm).`);
+        g.touch();
+      }
     } else if (item.alt === 'flashback' || item.alt === 'disturb' || item.alt === 'harmonize' || item.alt === 'jumpstart' || item.alt === 'aftermath' || item.exileAfter) {
       yield* moveObject(g, still.id, 'exile', {});
     } else if (hasKeyword(c, 'Cipher') && g.battlefieldOf(item.controller).some((o) => chars(g, o).types.includes('creature')) && (yield* cipherEncode(g, still, item.controller))) {
@@ -323,4 +335,17 @@ function noteUnautomatedKeywords(g: G, o: GameObject): void {
   if (!d || o.isToken) return;
   const kws = cardSupport(d).unsupported.filter((u) => u.startsWith('keyword:')).map((u) => u.slice(8)).filter((k) => !DECKBUILDING_KEYWORDS.test(k));
   if (kws.length) g.log(`${g.r(o)} has ${kws.join(', ')}, which isn't automated: use the table tools if it matters.`, { kind: 'system' });
+}
+
+/** Paradigm: at the beginning of the active player's first main phase, each of their paradigm cards in exile offers a free copy. */
+export function paradigmTriggers(g: G): void {
+  const ap = g.s.activePlayer;
+  for (const p of g.s.seatOrder) for (const id of g.s.lists[p].exile) {
+    const o = g.obj(id);
+    if (!o || o.special?.paradigm !== ap) continue;
+    const trigger = parseInlineScript('Mode$ Phase | Phase$ Main1 | TriggerZones$ Exile | Execute$ ParadigmCast | TriggerDescription$ Paradigm: you may cast a copy of it from exile without paying its mana cost.', 'T');
+    const ability = parseInlineScript('DB$ Play | Defined$ Self | CopyCard$ True | WithoutManaCost$ True | Optional$ True | ValidSA$ Spell', 'DB');
+    if (!trigger || !ability) continue;
+    g.s.pending.push({ id: ++g.s.nextMisc, source: o.id, controller: ap, ability, trigger, svars: {}, event: { type: 'Phase', player: ap } as never, desc: 'Paradigm: you may cast a copy of it from exile without paying its mana cost.' });
+  }
 }
