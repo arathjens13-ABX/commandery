@@ -20,3 +20,17 @@ describe('neededOption (Commander\'s Sphere and other any-colour sources)', () =
     expect(neededOption('{R/G}', [sphere], [], combos)).toBeNull();
   });
 });
+
+describe('neededOption with a charge land (Vivid Crag: {R}, or any colour for a counter)', () => {
+  const vivid = [{ id: 'v', ability: 0, options: [['R']] }, { id: 'v', ability: 1, options: any }];
+  const vc = [{ id: 'v', ability: 0, option: 0 }, ...any.map((_, option) => ({ id: 'v', ability: 1, option }))];
+  it('uses its own colour without spending a counter', () => {
+    expect(neededOption('{1}{R}', vivid, [], vc)).toEqual({ id: 'v', ability: 0, option: 0 });
+  });
+  it('spends a counter for another colour', () => {
+    expect(neededOption('{G}', vivid, [], vc)).toEqual({ id: 'v', ability: 1, option: 4 });
+  });
+  it('keeps counters for generic mana', () => {
+    expect(neededOption('{2}', vivid, [], vc)).toEqual({ id: 'v', ability: 0, option: 0 });
+  });
+});
