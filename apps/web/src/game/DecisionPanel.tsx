@@ -217,19 +217,22 @@ function PriorityPanel({ d, title, ix, respond }: { d: DecisionOf<'priority'>; t
   const cardActions = sel ? d.actions.filter((a) => 'card' in a && a.card === sel) : [];
   const pa = passActions(d.actions);
   const withCard = d.actions.filter((a) => 'card' in a);
-  const keyHint = (a: LegalAction) => (a === pa.plain ? 'Space' : a === pa.end ? 'F2' : a === pa.stack ? 'F4' : a === pa.turn ? 'F6' : null);
+  // A card with several ways to play it (normal cost, Fist of Suns, flashback...) is waiting on a pick: Space plays the
+  // first (normal) way and Pass steps back, so a stray pass can't silently drop the card the player meant to cast.
+  const picking = cardActions.length > 1 ? cardActions.find((a) => !actionTag(a)) ?? cardActions[0]! : null;
+  const keyHint = (a: LegalAction) => (a === picking ? 'Space' : a === pa.plain && !picking ? 'Space' : a === pa.end ? 'F2' : a === pa.stack ? 'F4' : a === pa.turn ? 'F6' : null);
   return (
-    <Shell kind="priority" title={title || 'You have priority'} hint="Click a highlighted card: a single action runs at once. Space = pass, F2 = to end of turn, F6 = to my turn.">
+    <Shell kind="priority" title={title || 'You have priority'} hint={picking ? `Choose how to play ${objName(g.view, sel!)}. Space = the first way, Esc = back.` : 'Click a highlighted card: a single action runs at once. Space = pass, F2 = to end of turn, F6 = to my turn.'}>
       <Keys
         noModal
-        onPrimary={pa.plain ? () => go(pa.plain!) : null}
+        onPrimary={picking ? () => go(picking) : pa.plain ? () => go(pa.plain!) : null}
         onPassEnd={pa.end ? () => go(pa.end!) : null}
         onPassStack={pa.stack ? () => go(pa.stack!) : null}
         onPassTurn={pa.turn ? () => go(pa.turn!) : null}
         onCancel={() => ix.patch(() => ({ actionCard: null }))}
       />
       <div className="row gap wrap">
-        {pa.plain && <ActionButton key={pa.plain.id} a={pa.plain} onGo={() => go(pa.plain!)} keyHint={keyHint(pa.plain)} hero />}
+        {pa.plain && <ActionButton key={pa.plain.id} a={pa.plain} onGo={() => go(pa.plain!)} keyHint={keyHint(pa.plain)} hero={!picking} />}
         {pa.plain && (
           <span className="pass-outcome muted small" data-peek="">
             If everyone passes: <strong>{passOutcome(g.view)}</strong>
@@ -246,7 +249,7 @@ function PriorityPanel({ d, title, ix, respond }: { d: DecisionOf<'priority'>; t
           {cardActions.length ? (
             <div className="row gap wrap">
               {cardActions.map((a) => (
-                <ActionButton key={a.id} a={a} onGo={() => go(a)} />
+                <ActionButton key={a.id} a={a} onGo={() => go(a)} keyHint={keyHint(a)} hero={a === picking} />
               ))}
             </div>
           ) : (

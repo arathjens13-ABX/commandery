@@ -200,7 +200,11 @@ export function restoreSnapshot(g: G, snap: GameState): void {
   snap.nextSeq = Math.max(snap.nextSeq, cur.nextSeq);
   snap.ver = cur.ver + 1;
   snap.version = cur.version + 1;
-  g.s = snap;
+  // Restore in place: running turn/priority/combat generators hold `const s = g.s`, so swapping the object left them on a
+  // stale copy (a rolled-back cast mid-turn made the turn loop see no combat and skip blockers and combat damage).
+  const rec = cur as unknown as Record<string, unknown>;
+  for (const k of Object.keys(rec)) if (!(k in snap)) delete rec[k];
+  Object.assign(cur, snap);
   g.charCache.clear();
   g.effectCache = null;
   g.cacheVer = -1;
