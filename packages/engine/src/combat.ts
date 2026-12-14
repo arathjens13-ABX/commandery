@@ -222,6 +222,8 @@ const MUST_BE_BLOCKED = /^(HIDDEN )?CARDNAME must be blocked if able\.?$/;
  * it must block, or the first one it can. Attackers needing two or more blockers (menace) are left alone.
  */
 function applyBlockRequirements(g: G, attackers: ObjectId[], entries: { id: ObjectId; canBlock: ObjectId[] }[], minBlockers: Record<ObjectId, number>, blocks: { blocker: ObjectId; attacker: ObjectId }[]): void {
+  // an attacker that left the battlefield before blockers (removed by a trigger at declare-blockers) has no requirements
+  attackers = attackers.filter((a) => !!g.obj(a));
   const busy = new Set(blocks.map((b) => b.blocker));
   const add = (blocker: ObjectId, attacker: ObjectId) => { blocks.push({ blocker, attacker }); busy.add(blocker); g.log(`${g.r(blocker)} blocks ${g.r(attacker)} (required).`, { kind: 'game' }); };
   for (const a of attackers) {
