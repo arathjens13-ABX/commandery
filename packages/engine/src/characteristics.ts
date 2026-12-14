@@ -54,8 +54,13 @@ export function baseChars(g: G, o: GameObject): Chars {
   if (room) return room;
   const face: CardFace = g.face(o);
   if (o.faceDown) {
+    // FaceDownSetType$ "Land & Forest" / "Artifact & Creature & Cyberman" (Missy, Yedora): face down as something other than a 2/2
+    const fdt = typeof o.special?.fdTypes === 'string' ? o.special.fdTypes.split(/\s*&\s*/).filter(Boolean) : undefined;
+    const fdCard = fdt?.filter((t) => CARD_TYPES.has(t.toLowerCase())).map((t) => t.toLowerCase());
+    const isCre = fdCard ? fdCard.includes('creature') : true;
     return {
-      name: '', manaCost: null, cmc: 0, colors: [], supertypes: [], types: ['creature'], subtypes: [], power: 2, toughness: 2,
+      name: '', manaCost: null, cmc: 0, colors: [], supertypes: [], types: fdCard ?? ['creature'], subtypes: fdt ? fdt.filter((t) => !CARD_TYPES.has(t.toLowerCase())) : [],
+      power: isCre ? (typeof o.special?.fdPower === 'number' ? o.special.fdPower : 2) : null, toughness: isCre ? (typeof o.special?.fdToughness === 'number' ? o.special.fdToughness : 2) : null,
       loyalty: null, defense: null, keywords: o.cloaked || face.keywords.some((k) => keywordName(k) === 'Disguise') ? ['Ward:2'] : [], abilities: [], triggers: [], statics: [], replacements: [], svars: {}, controller: o.controller,
       text: '', abilitiesLost: true, faceDown: true,
     };

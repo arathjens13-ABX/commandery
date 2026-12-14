@@ -141,6 +141,35 @@ registerTrigger('BecomesTarget', {
   },
 });
 
+registerTrigger('BecomesTargetOnce', {
+  handledParams: ['ValidTarget', 'ValidSource', 'ValidCause'],
+  events: ['BecomesTargetOnce'],
+  matches(tc, ev) {
+    const p = tc.trig.params;
+    const ex = (ev.extra ?? {}) as { kind?: string; cards?: string[]; players?: string[] };
+    const fc = trigFc(tc, ev);
+    if (p.ValidTarget) {
+      const cands: (string | import('../state.js').GameObject)[] = [...(ex.players ?? []), ...(ex.cards ?? []).map((id) => tc.g.obj(id)).filter((o): o is import('../state.js').GameObject => !!o)];
+      if (!cands.some((c) => matchesFilter(fc, p.ValidTarget, c))) return false;
+    }
+    if (p.ValidSource) {
+      const alts = p.ValidSource.split(',').map((x) => x.trim());
+      const ok = alts.some((a) => {
+        const [head, ...props] = a.split(/[.+]/);
+        if (head === 'Activated' && ex.kind !== 'activated') return false;
+        if (head === 'Spell' && ex.kind !== 'spell') return false;
+        if (head === 'Triggered' && ex.kind !== 'triggered') return false;
+        return props.every((pr) => pr === 'OppCtrl' ? tc.g.opponents(tc.controller).includes(ev.player!) : pr === 'YouCtrl' ? ev.player === tc.controller : false);
+      });
+      if (!ok) return false;
+    }
+    if (p.ValidCause) {
+      const src = ev.source ? tc.g.obj(ev.source) ?? tc.g.s.lki[ev.source]?.obj : undefined;
+      if (!src || !matchesFilter(fc, p.ValidCause, src)) return false;
+    }
+    return true;
+  },
+});
 // Rooms (709.5): "When you unlock this door" (ThisDoor$: only the door the trigger is printed on) and "whenever you fully unlock a Room"
 registerTrigger('UnlockDoor', {
   handledParams: ['ValidPlayer', 'ValidCard', 'ThisDoor'],

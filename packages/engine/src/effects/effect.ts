@@ -14,7 +14,7 @@ import { resolveDefined } from '../defined.js';
 import { matchesFilter, filterCtxFor } from '../filters.js';
 
 /** Params of an `Effect`'s embedded static (`StaticAbilities$ Foo` -> `SVar:Foo:Mode$ Continuous | ...`) that the handler understands. Shared with cardSupport. */
-export const EFFECT_STATIC_PARAMS = ['Mode', 'Affected', 'AffectedDefined', 'AddPower', 'AddToughness', 'SetPower', 'SetToughness', 'AddKeyword', 'RemoveKeyword', 'RemoveAllAbilities', 'Description', 'EffectZone', 'AdjustLandPlays', 'AffectedZone', 'AddHiddenKeyword', 'SetMaxHandSize', 'RaiseMaxHandSize', 'AddType', 'RemoveCardTypes', 'Goad'];
+export const EFFECT_STATIC_PARAMS = ['Mode', 'Affected', 'AffectedDefined', 'AddPower', 'AddToughness', 'SetPower', 'SetToughness', 'AddKeyword', 'RemoveKeyword', 'RemoveAllAbilities', 'Description', 'EffectZone', 'AdjustLandPlays', 'AffectedZone', 'AddHiddenKeyword', 'SetMaxHandSize', 'RaiseMaxHandSize', 'AddType', 'RemoveCardTypes', 'Goad', 'AddTrigger', 'AddAbility', 'AddStaticAbility', 'AddSVar'];
 
 registerEffect('Effect', {
   handledParams: ['Stackable', 'StaticAbilities', 'Triggers', 'Duration', 'Name', 'RememberObjects', 'ImprintCards', 'EffectOwner', 'AILogic', 'Image', 'ValidTgts', 'Defined', 'SVars', 'Abilities', 'ReplacementEffects', 'Boon', 'ExileOnMoved', 'SetChosenNumber', 'ForgetOnPhasedIn'],
@@ -136,6 +136,14 @@ function* resolveEffectBody(ctx: Ctx, ab: ScriptAbility): Gen<void> {
           const hk = sp.AddHiddenKeyword.split(/\s*&\s*/).map((x) => x.trim());
           if (!hk.every((k) => /^CARDNAME can't (attack or block|block|attack)\.?$/.test(k))) throw new EngineUnsupported(`Effect hidden keyword ${sp.AddHiddenKeyword}`);
           mods.addKeywords = [...(mods.addKeywords ?? []), ...hk];
+        }
+        // "creatures you control gain '<triggered ability>' until end of turn" (Mathas, Hellish Rebuke): abilities named by SVar
+        for (const [key, kind] of [['AddTrigger', 'T'], ['AddAbility', 'AB'], ['AddStaticAbility', 'S']] as const) {
+          for (const nm of (sp[key] ?? '').split(/\s*[,&]\s*/).filter(Boolean)) {
+            const parsed = ctx.svars[nm] ? parseInlineScript(ctx.svars[nm], kind) : null;
+            if (!parsed) throw new EngineUnsupported(`Effect static ${key} ${nm}`);
+            (mods.addScripts ??= []).push({ kind, ab: parsed, svars: { ...ctx.svars } });
+          }
         }
         for (const k of Object.keys(sp)) if (!EFFECT_STATIC_PARAMS.includes(k)) throw new EngineUnsupported(`Effect static param ${k}`);
         let objs: string[] | undefined;
