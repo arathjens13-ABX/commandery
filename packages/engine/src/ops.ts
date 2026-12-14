@@ -531,6 +531,7 @@ export function* millCards(g: G, player: PlayerId, n: number): Gen<GameObject[]>
     const o = yield* moveObject(g, lib[lib.length - 1], 'graveyard', { cause: 'mill' });
     if (o) { out.push(o); emit(g, { type: 'Milled', card: o.id, player }); }
   }
+  if (out.length) emit(g, { type: 'MilledAll', player, card: out[0].id, amount: out.length, extra: { cards: out.map((o) => o.id) } });
   return out;
 }
 

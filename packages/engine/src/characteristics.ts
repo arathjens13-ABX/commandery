@@ -240,6 +240,9 @@ function instFromStatic(g: G, o: GameObject, st: ScriptAbility, svars: Record<st
   // "it loses all other card types" (Darksteel Mutation, Kenrith's Transformation)
   if (p.RemoveCardTypes === 'True') mods.removeTypes = [...(mods.removeTypes ?? []), ...[...CARD_TYPES].filter((t) => !(mods.addTypes ?? []).includes(t))];
   if (p.RemoveLandTypes === 'True') mods.removeSubtypes = [...(mods.removeSubtypes ?? []), 'Plains', 'Island', 'Swamp', 'Mountain', 'Forest', 'Desert', 'Gate', 'Lair', 'Locus', 'Mine', 'Power-Plant', 'Tower', 'Urza\'s', 'Cave', 'Sphere', 'Town'];
+  // "is a Treasure artifact ... (loses its other artifact types)" (Minimus Containment, Swift Reconfiguration)
+  if (p.RemoveArtifactTypes === 'True') mods.removeSubtypes = [...(mods.removeSubtypes ?? []), 'Equipment', 'Vehicle', 'Fortification', 'Clue', 'Food', 'Gold', 'Blood', 'Powerstone', 'Map', 'Incubator', 'Contraption', 'Attraction', 'Bobblehead', 'Junk', 'Spacecraft', 'Lander', 'Terminus'];
+  if (p.CantHaveKeyword) mods.cantHaveKeywords = p.CantHaveKeyword.split(/\s*&\s*/).map((x) => x.trim());
   if (p.SetColor) mods.setColors = parseColors(p.SetColor, o);
   if (p.AddColor) mods.addColors = parseColors(p.AddColor, o);
   if (p.CantAttack) mods.cantAttack = true;

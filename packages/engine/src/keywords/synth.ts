@@ -150,6 +150,16 @@ registerKeyword('Storm', {
   },
 });
 
+// Gravestorm (702.69): when you cast this spell, copy it for each permanent put into a graveyard from the battlefield this turn.
+registerKeyword('Gravestorm', {
+  triggers() {
+    return [{
+      trigger: t('Mode$ SpellCast | ValidCard$ Card.Self | TriggerZones$ Stack | Execute$ KWGravestorm | TriggerDescription$ Gravestorm'),
+      svars: { KWGravestorm: 'DB$ CopySpellAbility | Defined$ TriggeredSpellAbility | Amount$ KWGravestormCount | MayChooseTarget$ True', KWGravestormCount: 'Count$PermanentsToGraveyardThisTurn' },
+    }];
+  },
+});
+
 // Cascade: when you cast this spell, exile cards from the top of your library until you exile a nonland card with lesser mana value.
 // You may cast it without paying its mana cost. Put the exiled cards on the bottom in a random order.
 registerKeyword('Cascade', {

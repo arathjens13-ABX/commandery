@@ -1,4 +1,5 @@
 // Choice effects: ChooseCard, ChoosePlayer, ChooseType, ChooseColor, ChooseNumber, GenericChoice.
+import { chars } from '../characteristics.js';
 // Choices are stored on the source object (`source.chosen`), as Forge's ChosenCard / ChosenPlayer / ChosenType / ChosenColor / ChosenNumber.
 import type { Color, PlayerId } from '@commandery/shared';
 import { registerEffect, getEffect } from '../registry.js';
@@ -20,14 +21,15 @@ function choosers(ctx: Ctx, def: string | undefined): PlayerId[] {
 }
 
 registerEffect('ChooseCard', {
-  handledParams: ['Choices', 'ChoiceZone', 'ChoiceTitle', 'Amount', 'MinAmount', 'Mandatory', 'AtRandom', 'RememberChosen', 'ImprintChosen', 'ForgetChosen', 'DefinedCards', 'Reveal', 'ControlledByPlayer', 'ChooseEach', 'StartingWith', 'Optional'],
+  handledParams: ['Choices', 'ChoiceZone', 'ChoiceTitle', 'Amount', 'MinAmount', 'Mandatory', 'AtRandom', 'RememberChosen', 'ImprintChosen', 'ForgetChosen', 'DefinedCards', 'Reveal', 'ControlledByPlayer', 'ChooseEach', 'StartingWith', 'Optional', 'ChoiceTitleAppend', 'WithDifferentPowers'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;
     if (p.IncludeSpellsOnStack || p.LockInText || p.Secretly) throw new EngineUnsupported('ChooseCard variant');
     if (p.ChooseEach && ctx.source) ctx.source.chosen.cards = [];
-    const max = p.Amount !== undefined ? evalNum(ctx, p.Amount) : 1;
-    if (max > 1 && p.RememberChosen !== 'True' && p.ImprintChosen !== 'True') throw new EngineUnsupported('ChooseCard of several cards without Remember/Imprint');
+    const max = p.Amount === 'Max' ? 999 : p.Amount !== undefined ? evalNum(ctx, p.Amount) : 1;
+    // several cards without Remember/Imprint: kept as the source's chosen cards (Defined ChosenCard / Card.ChosenCard read them)
+    if (max > 1 && p.RememberChosen !== 'True' && p.ImprintChosen !== 'True' && !ctx.source) throw new EngineUnsupported('ChooseCard of several cards without Remember/Imprint');
     const zones = (p.ChoiceZone ?? 'Battlefield').toLowerCase().split(',').map((z) => z.trim());
     // "Starting with you / the next opponent in turn order, each player chooses ..." (Druid of Purification, Sadistic Shell Game)
     let order = choosers(ctx, p.Defined);
@@ -36,7 +38,7 @@ registerEffect('ChooseCard', {
       order = all.filter((x) => order.includes(x));
     }
     const several = order.length > 1;
-    if (several && ctx.source && !p.ChooseEach) ctx.source.chosen.cards = [];
+    if ((several || max > 1) && ctx.source && !p.ChooseEach) { ctx.source.chosen.cards = []; if (max > 1) ctx.source.chosen.card = undefined; }
     for (const who of order) {
       const fc = filterCtxOf(ctx);
       fc.controller = ctx.controller;
@@ -72,10 +74,13 @@ registerEffect('ChooseCard', {
       let chosen: GameObject[];
       if (p.AtRandom === 'True') {
         chosen = g.shuffleArr([...pool]).slice(0, Math.min(max, pool.length));
-      } else chosen = yield* chooseCards(ctx, who, pool, min, Math.min(max, pool.length), p.ChoiceTitle ?? `${ctx.sourceName}: choose a card`);
+      } else chosen = yield* chooseCards(ctx, who, pool, min, Math.min(max, pool.length), (p.ChoiceTitle ?? `${ctx.sourceName}: choose a card`) + (p.ChoiceTitleAppend === 'ChosenType' && ctx.source?.chosen.type ? ` (${ctx.source.chosen.type})` : ''));
+      // "any number of creatures with different powers" (Sigarda's Vanguard): one per power
+      if (p.WithDifferentPowers === 'True') { const seen = new Set<number>(); chosen = chosen.filter((o) => { const pw = chars(g, o).power ?? 0; if (seen.has(pw)) return false; seen.add(pw); return true; }); }
       if (!chosen.length) continue;
       if (p.Reveal === 'True') g.log(`${g.pn(who)} chooses ${chosen.map((o) => g.r(o)).join(', ')}.`);
       if (ctx.source && max === 1) ctx.source.chosen.card = chosen[0].id;
+      if (ctx.source && max > 1 && !several) ctx.source.chosen.cards = chosen.map((o) => o.id);
       if (ctx.source && several) ctx.source.chosen.cards = [...(ctx.source.chosen.cards ?? []), ...chosen.map((o) => o.id)];
       if (p.RememberChosen === 'True') for (const o of chosen) if (!ctx.remembered.includes(o.id)) ctx.remembered.push(o.id);
       if (p.ImprintChosen === 'True') for (const o of chosen) if (!ctx.imprinted.includes(o.id)) ctx.imprinted.push(o.id);

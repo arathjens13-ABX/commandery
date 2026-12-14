@@ -1,4 +1,5 @@
 import { registerEffect } from '../registry.js';
+import { emit } from '../events.js';
 import { addEffect, durationFromForge } from '../effectsUtil.js';
 import { subjects, num } from './util.js';
 import { CARD_TYPES, COLOR_NAME, parseInlineScript } from '../characteristics.js';
@@ -70,11 +71,13 @@ function build(ctx: Parameters<typeof num>[0], ab: Parameters<typeof num>[1]): M
   if (p.CantHaveKeyword) m.cantHaveKeywords = p.CantHaveKeyword.split(/\s*&\s*/).map((x) => x.trim());
   return m;
 }
-const PARAMS = ['AtEOT', 'AddAllCreatureTypes', 'RemoveAllAbilities', 'RemoveCardTypes', 'RemoveLandTypes', 'RemoveEnchantmentTypes', 'Triggers', 'Abilities', 'staticAbilities', 'StaticAbilities', 'Replacements', 'sVars', 'Power', 'Toughness', 'Types', 'RemoveTypes', 'RemoveCreatureTypes', 'Colors', 'OverwriteColors', 'Keywords', 'RemoveKeywords', 'CantHaveKeyword', 'HiddenKeywords', 'Duration', 'Defined', 'ValidTgts', 'RememberAnimated', 'Permanent'];
+const PARAMS = ['AtEOT', 'AddAllCreatureTypes', 'RemoveAllAbilities', 'RemoveCardTypes', 'RemoveLandTypes', 'RemoveEnchantmentTypes', 'Triggers', 'Abilities', 'staticAbilities', 'StaticAbilities', 'Replacements', 'sVars', 'Power', 'Toughness', 'Types', 'RemoveTypes', 'RemoveCreatureTypes', 'Colors', 'OverwriteColors', 'Keywords', 'RemoveKeywords', 'CantHaveKeyword', 'HiddenKeywords', 'Duration', 'Defined', 'ValidTgts', 'RememberAnimated', 'Permanent', 'Crew'];
 
 registerEffect('Animate', {
   handledParams: PARAMS,
   *resolve(ctx, ab) {
+    // "Whenever CARDNAME becomes crewed" (Ghost Ark, Mobilizer Mech)
+    if (ab.params.Crew === 'True' && ctx.source) emit(ctx.g, { type: 'BecomesCrewed', card: ctx.source.id, player: ctx.controller });
     const objs = subjects(ctx, ab, 'Self').objects.filter((o) => ctx.g.obj(o.id));
     if (!objs.length) return;
     const dur = ab.params.Permanent === 'True' ? 'forever' : durationFromForge(ab.params.Duration);

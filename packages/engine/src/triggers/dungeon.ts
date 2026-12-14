@@ -1,6 +1,7 @@
 // DungeonCompleted / RoomEntered / TakeInitiative triggers (dungeon.ts)
 import { registerTrigger } from '../registry.js';
-import { validPlayer, validCard } from './common.js';
+import { validPlayer, validCard, trigFc } from './common.js';
+import { matchesFilter } from '../filters.js';
 
 registerTrigger('DungeonCompleted', {
   handledParams: ['ValidPlayer'],
@@ -29,4 +30,47 @@ registerTrigger('Milled', {
   handledParams: ['ValidPlayer', 'ValidCard'],
   events: ['Milled'],
   matches(tc, ev) { return validPlayer(tc, ev, 'ValidPlayer', ev.player) && (!tc.trig.params.ValidCard || validCard(tc, ev)); },
+});
+// "Whenever a creature you control explores" (Merfolk Cave-Diver, Nicanzil)
+registerTrigger('Explores', {
+  handledParams: ['ValidCard'],
+  events: ['Explored'],
+  matches(tc, ev) { return validCard(tc, ev); },
+});
+// "Whenever you roll a 4 or higher" (Mr. House, Netherese Puzzle-Ward)
+registerTrigger('RolledDie', {
+  handledParams: ['ValidPlayer', 'ValidResult', 'ValidSides'],
+  events: ['RolledDie'],
+  matches(tc, ev) {
+    if (!validPlayer(tc, ev, 'ValidPlayer', ev.player)) return false;
+    const vr = tc.trig.params.ValidResult;
+    if (vr) { const m = /^(GE|LE|EQ)(\d+)$/.exec(vr); const n = ev.amount ?? 0; if (!m || !(m[1] === 'GE' ? n >= +m[2] : m[1] === 'LE' ? n <= +m[2] : n === +m[2])) return false; }
+    const vs = tc.trig.params.ValidSides;
+    if (vs && Number(vs) !== Number((ev.extra as { sides?: number } | undefined)?.sides)) return false;
+    return true;
+  },
+});
+// "Whenever you copy a spell" (Parnesse, The Twelfth Doctor)
+registerTrigger('SpellCopy', {
+  handledParams: ['ValidActivatingPlayer', 'ValidCard'],
+  events: ['SpellCopied'],
+  matches(tc, ev) { return validPlayer(tc, ev, 'ValidActivatingPlayer', ev.player) && (!tc.trig.params.ValidCard || validCard(tc, ev)); },
+});
+// "Whenever one or more nonland cards are milled" (Mirelurk Queen): once per mill
+registerTrigger('MilledAll', {
+  handledParams: ['ValidPlayer', 'ValidCard'],
+  events: ['MilledAll'],
+  matches(tc, ev) {
+    if (!validPlayer(tc, ev, 'ValidPlayer', ev.player)) return false;
+    const vc = tc.trig.params.ValidCard;
+    if (!vc) return true;
+    const ids = ((ev.extra as { cards?: string[] } | undefined)?.cards ?? []);
+    return ids.some((id) => { const o = tc.g.obj(id); return !!o && matchesFilter(trigFc(tc, ev), vc, o); });
+  },
+});
+// "Whenever CARDNAME becomes crewed" (Ghost Ark)
+registerTrigger('BecomesCrewed', {
+  handledParams: ['ValidCard'],
+  events: ['BecomesCrewed'],
+  matches(tc, ev) { return validCard(tc, ev); },
 });

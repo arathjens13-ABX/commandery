@@ -426,6 +426,7 @@ export function registerCoreValues(): void {
   });
   registerBoolValue('Count$Day', (ctx) => ctx.g.s.dayNight === 'day');
   // Storm: spells cast before the triggering one this turn
+  rv('Count$PermanentsToGraveyardThisTurn', (ctx) => ctx.g.s.turnInfo.tally?.bf2gy ?? 0);
   rv('Count$KWStormBefore', (ctx) => Number((ctx.event?.extra as { stormBefore?: number } | undefined)?.stormBefore ?? 0));
   rv('Count$YourLifeTotal', (ctx) => ctx.g.player(ctx.controller).life);
   // the Ring (701.54): how many times the Ring has tempted you

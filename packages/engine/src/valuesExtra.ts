@@ -78,6 +78,8 @@ registerValue('SVar$*', (ctx, _arg, full) => {
   return evalValue(ctx, ctx.svars[name]);
 });
 
+// "two or more players have lost the game" (Hot Pursuit, Rampant Frogantua)
+registerValue('PlayerCountHasLost$Amount', (ctx) => ctx.g.s.players.filter((p) => p.status === 'lost').length);
 // PlayerCount<Who>$<Quality>[ filter]
 const WHO: Record<string, string> = { Opponents: 'Opponent', Players: 'Player', PropertyYou: 'You', Remembered: 'Remembered', RegisteredOpponents: 'Opponent', RememberedController: 'RememberedController', RememberedPlayer: 'Remembered', DefinedNonTriggeredTarget: 'NonTriggeredTarget', '': 'Player' };
 for (const [who, def] of Object.entries(WHO)) {
