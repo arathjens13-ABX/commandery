@@ -10,6 +10,9 @@ import { evalNum, ctxForSource, conditionOk } from '../values.js';
 
 registerValue('ReplaceCount$LifeGained', (ctx) => ctx.event?.amount ?? 0);
 registerValue('ReplaceCount$Number', (ctx) => ctx.event?.amount ?? 0);
+registerValue('ReplaceCount$Amount', (ctx) => ctx.event?.amount ?? 0);
+registerValue('ReplaceCount$Num', (ctx) => ctx.event?.amount ?? 0);
+registerValue('ReplaceCount$Ignore', (ctx) => ctx.event?.amount ?? 0);
 
 /** `ReplaceWith$ X` = `DB$ ReplaceEffect | VarName$ LifeGained | VarValue$ Y` with nothing after it. */
 export function lifeGainReplacer(svars: Record<string, string>, name: string | undefined, varName = 'LifeGained'): ScriptAbility | undefined {
@@ -25,6 +28,12 @@ const LIFE_PARAMS = ['ActiveZones', 'ValidPlayer', 'ReplaceWith', 'Prevent', 'De
 registerReplacement('Mill', {
   handledParams: LIFE_PARAMS,
   // applied by applyAmountReplacements from ops.millCards
+  applies() { return false; },
+  *apply(_rc, ev) { return { ev }; },
+});
+registerReplacement('LifeReduced', {
+  handledParams: [...LIFE_PARAMS, 'Result', 'IsDamage', 'PlayerTurn'],
+  // applied by applyLifeReduced from ops.loseLife / ops.dealDamage
   applies() { return false; },
   *apply(_rc, ev) { return { ev }; },
 });
@@ -77,4 +86,90 @@ export function applyAmountReplacements(g: G, api: string, varName: string, play
     if (src) apply(src, e.controller, e.repl.line, e.repl.svars, e.repl.remembered);
   }
   return amount;
+}
+
+/** "If an opponent would lose life during your turn, they lose twice that much" and "damage that would reduce your life total
+ * to less than 1 reduces it to 1 instead" (Bloodletter of Aclazotz, Ali from Cairo, Worship). Returns the life actually lost. */
+export function applyLifeReduced(g: G, player: PlayerId, n: number, isDamage: boolean): number {
+  let amount = n;
+  const apply = (src: GameObject, ctrl: PlayerId, line: ScriptAbility, svars: Record<string, string>): void => {
+    const p = line.params;
+    const m = /^(.*?)(?:\.lifeGE(\d+))?$/.exec(p.ValidPlayer ?? '');
+    const life = g.player(player).life;
+    if (m?.[2] && life < parseInt(m[2], 10)) return;
+    if (!playerOk(g, m?.[1] || undefined, ctrl, player)) return;
+    if (p.IsDamage === 'True' && !isDamage) return;
+    if (p.PlayerTurn === 'True' && g.s.activePlayer !== ctrl) return;
+    const lt = /^LT(\d+)$/.exec(p.Result ?? '');
+    if (lt && !(life - amount < parseInt(lt[1], 10))) return;
+    const sub = lifeGainReplacer(svars, p.ReplaceWith, 'Amount');
+    if (!sub) return;
+    const ctx = ctxForSource(g, src, svars);
+    ctx.controller = ctrl;
+    if (!conditionOk(ctx, p)) return;
+    ctx.event = { type: 'LifeReduced', player, amount } as typeof ctx.event;
+    amount = Math.max(0, evalNum(ctx, sub.params.VarValue ?? 'X'));
+  };
+  const objs = [...g.s.battlefield, ...g.s.seatOrder.flatMap((p) => g.s.lists[p].command)].map((id) => g.obj(id)).filter((o): o is GameObject => !!o);
+  for (const o of objs.sort((a, b) => a.ts - b.ts)) {
+    const c = chars(g, o);
+    for (const r of c.replacements) {
+      if (r.api !== 'LifeReduced' || amount <= 0) continue;
+      if (!(r.params.ActiveZones ?? 'Battlefield').toLowerCase().split(',').includes(o.zone)) continue;
+      apply(o, o.controller, r, c.svars);
+    }
+  }
+  return amount;
+}
+
+/** A `ReplaceWith$` chain made only of `DB$ ReplaceEffect` steps (Pixie Guide: Number+1 then Ignore+1). */
+export function replaceChain(svars: Record<string, string>, name: string | undefined): ScriptAbility[] | undefined {
+  const out: ScriptAbility[] = [];
+  const seen = new Set<string>();
+  let cur = name;
+  while (cur && !seen.has(cur)) {
+    seen.add(cur);
+    const sub = svarAbility(svars, cur);
+    if (!sub || sub.api !== 'ReplaceEffect' || !sub.params.VarName) return undefined;
+    out.push(sub);
+    cur = sub.params.SubAbility;
+  }
+  return out.length ? out : undefined;
+}
+
+/** Multi-variable replacements ("roll that many dice plus one and ignore the lowest", "proliferate twice", "scry that many plus one",
+ * "copy it that many times plus one"). `vars` holds the event's numbers; the returned object has them after every matching replacement. */
+export function applyVarReplacements(g: G, api: string, player: PlayerId, vars: Record<string, number>): Record<string, number> {
+  const out = { ...vars };
+  const apply = (src: GameObject, ctrl: PlayerId, line: ScriptAbility, svars: Record<string, string>): void => {
+    if (!playerOk(g, line.params.ValidPlayer, ctrl, player)) return;
+    const chain = replaceChain(svars, line.params.ReplaceWith);
+    if (!chain) return;
+    const ctx = ctxForSource(g, src, svars);
+    ctx.controller = ctrl;
+    if (!conditionOk(ctx, line.params)) return;
+    for (const step of chain) {
+      const k = step.params.VarName;
+      ctx.event = { type: api, player, amount: out[k] ?? 0 } as typeof ctx.event;
+      out[k] = Math.max(0, evalNum(ctx, step.params.VarValue ?? 'X'));
+    }
+  };
+  const objs = [...g.s.battlefield, ...g.s.seatOrder.flatMap((p) => g.s.lists[p].command)].map((id) => g.obj(id)).filter((o): o is GameObject => !!o);
+  for (const o of objs.sort((a, b) => a.ts - b.ts)) {
+    const c = chars(g, o);
+    for (const r of c.replacements) {
+      if (r.api !== api) continue;
+      if (!(r.params.ActiveZones ?? 'Battlefield').toLowerCase().split(',').includes(o.zone)) continue;
+      apply(o, o.controller, r, c.svars);
+    }
+  }
+  return out;
+}
+for (const api of ['RollDice', 'RollPlanarDice', 'Proliferate', 'Scry', 'CopySpell']) {
+  registerReplacement(api, {
+    handledParams: [...LIFE_PARAMS, 'ValidSpell', 'AILogic'],
+    // applied by applyVarReplacements from the effect itself
+    applies() { return false; },
+    *apply(_rc, ev) { return { ev }; },
+  });
 }

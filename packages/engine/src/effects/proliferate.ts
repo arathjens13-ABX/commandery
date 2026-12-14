@@ -1,13 +1,14 @@
 import { registerEffect } from '../registry.js';
 import { putCountersOn } from './putCounter.js';
 import { num } from './util.js';
+import { applyVarReplacements } from '../replacements/lifeGain.js';
 import type { Gen } from '../util.js';
 
 registerEffect('Proliferate', {
   handledParams: ['Amount'],
   *resolve(ctx, ab) {
     // "proliferate a number of times equal to …" (Expand the Sphere)
-    const times = Math.max(0, num(ctx, ab, 'Amount', 1));
+    const times = applyVarReplacements(ctx.g, 'Proliferate', ctx.controller, { Num: Math.max(0, num(ctx, ab, 'Amount', 1)) }).Num;
     for (let t = 0; t < times; t++) yield* proliferateOnce(ctx);
   },
 });

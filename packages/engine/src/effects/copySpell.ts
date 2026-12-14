@@ -2,6 +2,7 @@
 // A copy is a new stack object controlled by the copier with the same characteristics, choices and targets (707.10); its controller may
 // choose new targets when the effect says so. Spell copies are tokens of a sort: they cease to exist when they leave the stack, and a
 // copy of a permanent spell becomes a token permanent (707.10f / 111.12).
+import { applyVarReplacements } from '../replacements/lifeGain.js';
 import { evalNum } from '../values.js';
 import type { PlayerId, TargetRef, Color } from '@commandery/shared';
 import type { G } from '../core.js';
@@ -95,7 +96,7 @@ registerEffect('CopySpellAbility', {
       return;
     }
     const who: PlayerId = p.Controller ? resolveDefined(ctx, p.Controller).players[0] ?? ctx.controller : ctx.controller;
-    const n = p.Amount ? num(ctx, ab, 'Amount', 1) : 1;
+    const n = applyVarReplacements(ctx.g, 'CopySpell', ctx.controller, { Amount: p.Amount ? num(ctx, ab, 'Amount', 1) : 1 }).Amount;
     if (p.Optional === 'True' && !(yield* yesNo(ctx, who, `${ctx.sourceName}: copy ${g.nameOf(g.mustObj(items[0].id))}?`))) return;
     // "copy that spell for each other creature it could target; each copy targets a different one of them"
     // (Mirrorwing Dragon, Zada, Precursor Golem, Ink-Treader Nephilim)

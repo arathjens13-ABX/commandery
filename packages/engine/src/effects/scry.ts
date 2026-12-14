@@ -3,6 +3,7 @@ import { emit } from '../events.js';
 import { registerEffect } from '../registry.js';
 import { moveObject } from '../ops.js';
 import { playersOf, num } from './util.js';
+import { applyVarReplacements } from '../replacements/lifeGain.js';
 import { resolveDefinedPlayers } from '../resolve.js';
 import type { Ctx } from '../registry.js';
 import type { Gen } from '../util.js';
@@ -27,8 +28,9 @@ function* lookAtTop(ctx: Ctx, player: PlayerId, n: number): Gen<string[]> {
 registerEffect('Scry', {
   handledParams: ['ScryNum', 'Defined', 'ValidTgts'],
   *resolve(ctx, ab) {
-    const n = num(ctx, ab, 'ScryNum', 1);
+    const n0 = num(ctx, ab, 'ScryNum', 1);
     for (const p of playersOf(ctx, ab, 'You')) {
+      const n = n0 > 0 ? applyVarReplacements(ctx.g, 'Scry', p, { Num: n0 }).Num : n0;
       const cards = yield* lookAtTop(ctx, p, n);
       if (!cards.length) continue;
       const resp = yield {
