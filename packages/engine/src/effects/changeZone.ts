@@ -45,6 +45,12 @@ export const STATIC_EFFECT_PARAMS = ['Mode', 'Affected', 'AddType', 'RemoveCardT
 
 const ZONES: Record<string, ZoneName> = { battlefield: 'battlefield', hand: 'hand', graveyard: 'graveyard', library: 'library', exile: 'exile', stack: 'stack', command: 'command' };
 const zoneOf = (s: string | undefined, d: ZoneName): ZoneName => ZONES[(s ?? '').trim().toLowerCase()] ?? d;
+/** Origin$ list; "All" / "Any" means from wherever it is (Conjurer's Closet: "then return it to the battlefield" after exiling it). */
+const originsOf = (s: string | undefined): ZoneName[] => {
+  const parts = (s ?? 'Battlefield').split(',').map((x) => x.trim());
+  if (parts.some((x) => /^(all|any)$/i.test(x))) return Object.values(ZONES);
+  return parts.map((x) => zoneOf(x, 'battlefield'));
+};
 
 function moveOptsFor(ctx: Ctx, ab: ScriptAbility, chooser: PlayerId): MoveOpts {
   const p = ab.params;
@@ -170,7 +176,7 @@ registerEffect('ChangeZone', {
     const g = ctx.g;
     const p = ab.params;
     const dest = zoneOf(p.Destination, 'battlefield');
-    const origins = (p.Origin ?? 'Battlefield').split(',').map((x) => zoneOf(x, 'battlefield'));
+    const origins = originsOf(p.Origin);
     // "search your library and/or graveyard" (OriginAlternative$ Graveyard): look through both
     if (p.OriginAlternative) for (const z of p.OriginAlternative.split(',').map((x) => x.trim()).filter((x) => x !== 'Sideboard')) { const zz = zoneOf(z, 'graveyard'); if (!origins.includes(zz)) origins.push(zz); }
     // "Exile CARDNAME" on a resolving spell: `ChangeZone | Origin$ Stack | Destination$ Exile` with no Defined$ means the spell itself
@@ -314,7 +320,7 @@ registerEffect('ChangeZoneAll', {
     const g = ctx.g;
     const p = ab.params;
     const dest = zoneOf(p.Destination, 'graveyard');
-    const origins = (p.Origin ?? 'Battlefield').split(',').map((x) => zoneOf(x, 'battlefield'));
+    const origins = originsOf(p.Origin);
     const fc = filterCtxFor(g, ctx.controller, ctx.source, ctx.svars);
     fc.x = ctx.x;
     if (!fc.targets) fc.targets = ctx.targets;
