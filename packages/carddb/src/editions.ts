@@ -109,6 +109,12 @@ function collectorQuality(c: string): number {
   return /^\d+[a-z★]?$/.test(c) ? 0 : 1;
 }
 
+/** Printings written in an in-world script instead of English (unreadable at the table), by Scryfall set code. */
+const SCRIPT_FRAMES: Record<string, (collector: string) => boolean> = {
+  // The Hobbit Eternal: Dwarven-rune reprints (The Reaver Cleaver #94, Mox Amber #96, ...)
+  hoc: (c) => { const n = parseInt(c, 10); return n >= 93 && n <= 96; },
+};
+
 /** Choose the printing to use for the card image. */
 export function pickImagePrinting(ps: Printing[]): Printing | undefined {
   if (!ps.length) return undefined;
@@ -122,9 +128,14 @@ export function pickImagePrinting(ps: Printing[]): Printing | undefined {
   };
   const today = new Date().toISOString().slice(0, 10);
   const future = (p: Printing) => (p.date > today ? 1 : 0); // not yet on Scryfall
+  // A mythic/special printing of a card that is otherwise common, uncommon or rare is a bonus-sheet showcase (The Hobbit
+  // Eternal's Dwarven-script reprints, Secret Lair-style frames): often hard to read, so any normal printing comes first.
+  const usual = ps.some((p) => p.section === 'cards' && ['C', 'U', 'R', 'L'].includes(p.rarity));
+  const showcase = (p: Printing) => (usual && (p.rarity === 'M' || p.rarity === 'S') ? 1 : SCRIPT_FRAMES[p.set.toLowerCase()]?.(p.collector) ? 1 : 0);
   const sorted = [...ps].sort(
     (a, b) =>
       future(a) - future(b) ||
+      showcase(a) - showcase(b) ||
       tier(a) - tier(b) ||
       collectorQuality(a.collector) - collectorQuality(b.collector) ||
       (b.date || '').localeCompare(a.date || '') ||
