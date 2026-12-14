@@ -10,7 +10,7 @@ import type { Gen } from './util.js';
 import { chars, hasKeyword, type Chars } from './characteristics.js';
 import { emit } from './events.js';
 import { applyReplacements } from './replace.js';
-import { applyLifeGainReplacements, applyAmountReplacements } from './replacements/lifeGain.js';
+import { applyLifeGainReplacements, applyAmountReplacements, applyLifeReduced } from './replacements/lifeGain.js';
 import { matchesFilter, filterCtxFor } from './filters.js';
 import { keywordName, keywordArg } from './registry.js';
 import { queryStatic } from './statics.js';
@@ -350,6 +350,8 @@ export function loseLife(g: G, player: PlayerId, n: number, source?: GameObject)
   const p = g.player(player);
   if (p.status !== 'playing') return 0;
   if (queryStatic(g, 'CantChangeLife', player) || queryStatic(g, 'CantLoseLife', player)) return 0;
+  n = applyLifeReduced(g, player, n, false);
+  if (n <= 0) return 0;
   p.life -= n;
   p.lifeLost += n;
   g.touch();
@@ -440,9 +442,10 @@ export function* dealDamage(g: G, source: GameObject | null, target: TargetRef, 
     const infect = srcChars && hasKeyword(srcChars, 'Infect');
     if (infect) p.poison += amt;
     else if (!queryStatic(g, 'CantChangeLife', p.id) && !queryStatic(g, 'CantLoseLife', p.id)) {
-      p.life -= amt;
-      p.lifeLost += amt;
-      speedOnLifeLoss(g, p.id);
+      const lost = applyLifeReduced(g, p.id, amt, true);
+      p.life -= lost;
+      p.lifeLost += lost;
+      if (lost > 0) speedOnLifeLoss(g, p.id);
     }
     g.s.turnInfo.damageDealtToPlayers[p.id] = (g.s.turnInfo.damageDealtToPlayers[p.id] ?? 0) + amt;
     { const tl = (g.s.turnInfo.tally ??= {}); const k = `${opts.combat ? 'cdmg' : 'ncdmg'}:${p.id}`; tl[k] = (tl[k] ?? 0) + amt; }

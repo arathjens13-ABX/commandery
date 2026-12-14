@@ -8,6 +8,7 @@ import { registerEffect } from '../registry.js';
 import type { Ctx } from '../registry.js';
 import type { GameObject } from '../state.js';
 import { moveObject, shuffleLibrary } from '../ops.js';
+import { applyVarReplacements } from '../replacements/lifeGain.js';
 import { filterCtxOf, matchesFilter } from '../filters.js';
 import { svarAbility } from '../abilities.js';
 import { runChain, EngineUnsupported } from '../resolve.js';
@@ -122,10 +123,14 @@ registerEffect('RollDice', {
     const p = ab.params;
     if (p.UseDifferenceBetweenRolls) throw new EngineUnsupported('RollDice variant');
     const sides = p.Sides !== undefined ? Math.max(1, evalNum(ctx, p.Sides)) : 20;
-    const amount = p.Amount !== undefined ? Math.max(1, evalNum(ctx, p.Amount)) : 1;
+    const amount0 = p.Amount !== undefined ? Math.max(1, evalNum(ctx, p.Amount)) : 1;
+    const rv = applyVarReplacements(g, 'RollDice', ctx.controller, { Number: amount0, Ignore: 0 });
+    const amount = rv.Number;
     const mod = p.Modifier !== undefined ? evalNum(ctx, p.Modifier) : 0;
-    const rolls: number[] = [];
-    for (let i = 0; i < amount; i++) rolls.push(1 + g.int(sides));
+    const rolled: number[] = [];
+    for (let i = 0; i < amount; i++) rolled.push(1 + g.int(sides));
+    // "ignore the lowest roll" (Pixie Guide, Wyll): the lowest results are dropped before totalling
+    const rolls = rv.Ignore > 0 ? [...rolled].sort((a, b) => b - a).slice(0, Math.max(1, amount - rv.Ignore)) : rolled;
     for (const r of rolls) emit(g, { type: 'RolledDie', player: ctx.controller, amount: r, extra: { sides } });
     const total = rolls.reduce((a, b) => a + b, 0) + mod;
     g.log(`${g.pn(ctx.controller)} rolls ${amount > 1 ? `${amount}d${sides}` : `a d${sides}`}: ${rolls.join(' + ')}${mod ? ` ${mod > 0 ? '+' : '-'} ${Math.abs(mod)}` : ''}${amount > 1 || mod ? ` = ${total}` : ''}.`);
