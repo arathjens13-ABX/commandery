@@ -1,8 +1,11 @@
 // EndTurn (Time Stop, Sundial of the Infinite, Discontinuity; 724.1) and EndCombatPhase (Mandate of Peace):
 // exile every spell and ability on the stack (this one too), then skip straight to the cleanup step / past combat.
 import { registerEffect } from '../registry.js';
-import { moveObject } from '../ops.js';
+
 import { resolveDefined } from '../defined.js';
+import { chars } from '../characteristics.js';
+import { gainLife, loseLife, moveObject } from '../ops.js';
+import { addEffect } from '../effectsUtil.js';
 import type { Ctx } from '../registry.js';
 import type { Gen } from '../util.js';
 
@@ -71,3 +74,24 @@ export function nextInDirection(g: import('../core.js').G, p: string, dir: 'left
   const order = g.apnap(p);
   return order[order.length - 1] ?? p;
 }
+
+// "Exchange target opponent's life total with CARDNAME's toughness" (Tree of Perdition, Tree of Redemption)
+registerEffect('ExchangeLifeVariant', {
+  handledParams: ['ValidTgts', 'Defined', 'Mode'],
+  *resolve(ctx, ab) {
+    const g = ctx.g;
+    const src = ctx.source && g.obj(ctx.source.id);
+    if (!src || src.zone !== 'battlefield') return;
+    const pid = ab.params.ValidTgts ? ctx.targets.find((t) => t.kind === 'player')?.id : resolveDefined(ctx, ab.params.Defined ?? 'You').players[0];
+    if (!pid || g.player(pid)?.status !== 'playing') return;
+    const power = ab.params.Mode === 'Power';
+    const c = chars(g, src);
+    const stat = (power ? c.power : c.toughness) ?? 0;
+    const life = g.player(pid).life;
+    if (stat > life) gainLife(g, pid, stat - life, src);
+    else if (stat < life) loseLife(g, pid, life - stat, src);
+    addEffect(g, { controller: ctx.controller, source: src.id, duration: 'forever', objs: [src.id], mods: power ? { setPower: life } : { setToughness: life } });
+    g.log(`${g.pn(pid)}'s life total and ${g.r(src)}'s ${power ? 'power' : 'toughness'} are exchanged.`);
+    g.touch();
+  },
+});

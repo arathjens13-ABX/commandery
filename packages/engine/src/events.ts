@@ -38,6 +38,8 @@ export function emit(g: G, ev: GameEvent): void {
     t[k] = (t[k] ?? 0) + 1;
     if (ev.type === 'Sacrificed' && (ev.oldId || ev.card)) (s.turnInfo.sacrificedIds ??= []).push({ by: ev.player, id: (ev.oldId ?? ev.card)! });
   }
+  // Gravestorm: permanents put into a graveyard from the battlefield this turn
+  if (ev.type === 'ChangesZone' && ev.from === 'battlefield' && ev.to === 'graveyard') { const t = (s.turnInfo.tally ??= {}); t.bf2gy = (t.bf2gy ?? 0) + 1; }
   const seen = new Set<string>();
   const cands: { obj: GameObject; lki?: LKI }[] = [];
   const add = (o: GameObject | undefined, lki?: LKI) => {

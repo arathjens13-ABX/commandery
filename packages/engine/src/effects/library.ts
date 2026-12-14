@@ -1,4 +1,5 @@
 // Library effects added in the Dec 2026 hardening pass:
+import { emit } from '../events.js';
 // PeekAndReveal ("look at / reveal the top card of your library"), DigUntil ("reveal cards until you reveal a creature card"),
 // Poison ("target player gets a poison counter"), RollDice ("roll a d20; 1-9 | ...").
 import type { PlayerId, ZoneName } from '@commandery/shared';
@@ -122,6 +123,7 @@ registerEffect('RollDice', {
     const mod = p.Modifier !== undefined ? evalNum(ctx, p.Modifier) : 0;
     const rolls: number[] = [];
     for (let i = 0; i < amount; i++) rolls.push(1 + g.int(sides));
+    for (const r of rolls) emit(g, { type: 'RolledDie', player: ctx.controller, amount: r, extra: { sides } });
     const total = rolls.reduce((a, b) => a + b, 0) + mod;
     g.log(`${g.pn(ctx.controller)} rolls ${amount > 1 ? `${amount}d${sides}` : `a d${sides}`}: ${rolls.join(' + ')}${mod ? ` ${mod > 0 ? '+' : '-'} ${Math.abs(mod)}` : ''}${amount > 1 || mod ? ` = ${total}` : ''}.`);
     if (p.ResultSVar) ctx.svars = { ...ctx.svars, [p.ResultSVar]: String(total) };
