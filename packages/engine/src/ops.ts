@@ -220,6 +220,11 @@ function finishMove(g: G, old: GameObject, lki: LKI, from: ZoneName, dest: ZoneN
     const i = r.cards.indexOf(old.id);
     if (i >= 0) { if (noo.faceDown) r.cards.splice(i, 1); else r.cards[i] = noo.id; }
   }
+  // a resolving permanent spell becomes the permanent: lasting effects given to the spell (Serra Paragon's granted trigger,
+  // "it gains ... " on cast) carry over to it
+  if (from === 'stack' && dest === 'battlefield') {
+    for (const e of s.effects) if (e.duration === 'forever' && e.objs?.includes(old.id)) e.objs = e.objs.map((x) => (x === old.id ? noo.id : x));
+  }
   if (dest === 'battlefield') s.battlefield.push(noo.id);
   else if (dest === 'stack') { /* caller pushes the stack item */ }
   else {
@@ -234,7 +239,7 @@ function finishMove(g: G, old: GameObject, lki: LKI, from: ZoneName, dest: ZoneN
   const ev: GameEvent = { type: 'ChangesZone', card: noo.id, oldId: old.id, cardLki: lki, from, to: dest, player: old.controller, extra: { cause: opts.cause } };
   emit(g, ev);
   // "enters with N counters" counts as counters being put on it (Saga chapter I, Evolve-style counter triggers)
-  if (dest === 'battlefield') for (const [ct, n] of Object.entries(noo.counters)) if (n > 0 && ct !== 'LOYALTY' && ct !== 'DEFENSE') emit(g, { type: 'CounterAdded', card: noo.id, amount: n, player: noo.controller, extra: { counter: ct, old: ct === 'LORE' && noo.cardId && g.face(noo).keywords.includes('Read ahead') ? n - 1 : 0, new: n, etb: true } });
+  if (dest === 'battlefield') for (const [ct, n] of Object.entries(noo.counters)) if (n > 0 && ct !== 'LOYALTY' && ct !== 'DEFENSE') emit(g, { type: 'CounterAdded', card: noo.id, amount: n, player: noo.controller, extra: { counter: ct, old: ct === 'LORE' && noo.cardId && g.face(noo).keywords.includes('Read ahead') ? n - 1 : 0, new: n, etb: true, placer: noo.controller } });
   return noo;
 }
 
@@ -278,7 +283,7 @@ export function tapObject(g: G, o: GameObject, tapped = true): boolean {
   return true;
 }
 
-export function addCounters(g: G, target: TargetRef, type: string, n: number): number {
+export function addCounters(g: G, target: TargetRef, type: string, n: number, placer?: PlayerId): number {
   if (n <= 0) return 0;
   if (target.kind === 'object') {
     const o = g.obj(target.id);
@@ -287,7 +292,7 @@ export function addCounters(g: G, target: TargetRef, type: string, n: number): n
     const before = o.counters[type] ?? 0;
     o.counters[type] = before + n;
     g.touch();
-    emit(g, { type: 'CounterAdded', card: o.id, amount: n, player: o.controller, extra: { counter: type, old: before, new: before + n } });
+    emit(g, { type: 'CounterAdded', card: o.id, amount: n, player: o.controller, extra: { counter: type, old: before, new: before + n, placer: placer ?? o.controller } });
     return n;
   }
   const p = g.player(target.id);
@@ -395,7 +400,10 @@ export function* dealDamage(g: G, source: GameObject | null, target: TargetRef, 
   // Prevention / replacement of damage
   const ev: GameEvent = { type: 'DamageDone', source: srcObj?.id, target, amount: amt, isCombat: !!opts.combat, extra: opts.noPrevention ? { noPrevention: true } : {} };
   const r = yield* applyReplacements(g, ev);
-  if (r.prevented) return 0;
+  // "whenever damage that would be dealt to you is prevented" (Selfless Squire): DamagePreventedOnce with the amount
+  const prevented = (n: number) => { if (n > 0) emit(g, { type: 'DamagePreventedOnce', source: srcObj?.id, target, amount: n, isCombat: !!opts.combat }); };
+  if (r.prevented) { if (!r.ev.extra?.replaced) prevented(amt); return 0; }
+  if ((r.ev.amount ?? amt) < amt && !(r.ev.target && (r.ev.target.kind !== target.kind || r.ev.target.id !== target.id))) prevented(amt - (r.ev.amount ?? amt));
   amt = r.ev.amount ?? amt;
   if (amt <= 0) return 0;
   // redirection replacements ("that damage is dealt to ~ instead": Pariah, Palisade Giant)

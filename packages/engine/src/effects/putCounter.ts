@@ -17,7 +17,7 @@ export function* putCountersOn(ctx: Ctx, ref: TargetRef, type: string, n: number
   const rep = yield* applyReplacements(ctx.g, { type: 'AddCounter', target: ref, amount: n, extra: { counter: type, placer: ctx.controller } });
   if (rep.prevented) return 0;
   const k = rep.ev.amount ?? n;
-  return addCounters(ctx.g, ref, type, k);
+  return addCounters(ctx.g, ref, type, k, ctx.controller);
 }
 
 registerEffect('PutCounter', {

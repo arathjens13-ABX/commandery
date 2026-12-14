@@ -464,7 +464,7 @@ function faceFor(g: G, obj: GameObject, idx: number): CardFace | undefined {
 // MayPlay statics ("You may play lands from your graveyard", "you may cast the top card of your library", ...)
 // ---------------------------------------------------------------------------------------------------------------
 export interface MayPlayGrant { free: boolean; /** MayPlayLimit$: turn tally key counting uses of this static */ limitKey?: string; /** the object granting it */ source?: ObjectId; /** MayPlayAltManaCost$: paid instead of the mana cost (Bolas's Citadel) */ altCost?: string }
-const MAYPLAY_OK = new Set(['Mode', 'MayPlay', 'Affected', 'AffectedZone', 'EffectZone', 'MayPlayWithoutManaCost', 'Description', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone', 'PresentPlayer', 'MayPlayLimit', 'MayPlayAltManaCost']);
+const MAYPLAY_OK = new Set(['Mode', 'MayPlay', 'Affected', 'AffectedZone', 'EffectZone', 'MayPlayWithoutManaCost', 'Description', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone', 'PresentPlayer', 'MayPlayLimit', 'MayPlayAltManaCost', 'ValidAfterStack']);
 const mayPlayCache = new WeakMap<G, { ver: number; player: PlayerId; map: Map<ObjectId, MayPlayGrant> }>();
 
 /** Objects `player` may play/cast from where they are because of a supported `Continuous | MayPlay$ True` static. */
@@ -502,6 +502,9 @@ export function mayPlayGrants(g: G, player: PlayerId): Map<ObjectId, MayPlayGran
           for (const id of list) {
             const cand = g.s.objects[id];
             if (!cand || !matchesFilter(fc, st.params.Affected ?? 'Card.Self', cand)) continue;
+            // ValidAfterStack$: what the spell must be once cast (Serra Paragon: mana value 3 or less); lands are played, not cast
+            const vas = st.params.ValidAfterStack;
+            if (vas && !(g.def(cand)?.faces[0]?.types.cardTypes.includes('Land')) && !matchesFilter(fc, vas.replace(/^Spell\b/, 'Card').replace(/,Spell\b/g, ',Card'), cand)) continue;
             const prev = map.get(cand.id);
             map.set(cand.id, { free: st.params.MayPlayWithoutManaCost === 'True' || !!prev?.free, limitKey: prev && !prev.limitKey ? undefined : limitKey, source: prev?.source ?? src.id, ...(st.params.MayPlayAltManaCost && !prev ? { altCost: st.params.MayPlayAltManaCost } : {}) });
           }
@@ -1258,8 +1261,9 @@ export function* playLand(g: G, player: PlayerId, objId: ObjectId, faceIndex: nu
   const o = g.mustObj(objId);
   const name = g.def(o)?.faces[faceIndex]?.name ?? g.nameOf(o);
   const limKey = o.zone !== 'hand' ? mayPlayGrants(g, player).get(objId)?.limitKey : undefined;
+  const landVia = o.zone !== 'hand' ? mayPlayGrants(g, player).get(objId)?.source : undefined;
   if (limKey) { const t = (g.s.turnInfo.tally ??= {}); t[limKey] = (t[limKey] ?? 0) + 1; }
-  const moved = yield* moveObject(g, objId, 'battlefield', { faceIndex, controller: player, cast: { from: o.zone, x: 0, kicked: 0, manaSpent: 0, colorsSpent: [] } });
+  const moved = yield* moveObject(g, objId, 'battlefield', { faceIndex, controller: player, cast: { from: o.zone, x: 0, kicked: 0, manaSpent: 0, colorsSpent: [], ...(landVia ? { via: landVia } : {}) } });
   const p = g.player(player);
   p.landsPlayed++;
   g.s.turnInfo.landsPlayed++;

@@ -3,6 +3,7 @@ import { registerTrigger } from '../registry.js';
 import { validCard, validPlayer } from './common.js';
 import { matchesFilter } from '../filters.js';
 import { trigFc } from './common.js';
+import { spellSaMatches } from './spellCast.js';
 
 registerTrigger('Sacrificed', { handledParams: ['ValidCard', 'ValidPlayer'], events: ['Sacrificed'], matches(tc, ev) { return validCard(tc, ev) && validPlayer(tc, ev, 'ValidPlayer', ev.player); } });
 registerTrigger('Discarded', { handledParams: ['ValidCard', 'ValidPlayer'], events: ['Discarded'], matches(tc, ev) { return validCard(tc, ev) && validPlayer(tc, ev, 'ValidPlayer', ev.player); } });
@@ -104,7 +105,7 @@ registerTrigger('TapsForMana', {
     return true;
   },
 });
-registerTrigger('LandPlayed', { handledParams: ['ValidCard', 'ValidPlayer'], events: ['LandPlayed'], matches(tc, ev) { return validCard(tc, ev) && validPlayer(tc, ev, 'ValidPlayer', ev.player); } });
+registerTrigger('LandPlayed', { handledParams: ['ValidCard', 'ValidPlayer', 'ValidSA'], events: ['LandPlayed'], matches(tc, ev) { return validCard(tc, ev) && validPlayer(tc, ev, 'ValidPlayer', ev.player) && (!tc.trig.params.ValidSA || spellSaMatches(tc, ev, tc.trig.params.ValidSA)); } });
 registerTrigger('RingTemptsYou', { handledParams: ['ValidCard', 'ValidPlayer'], events: ['RingTemptsYou'], matches(tc, ev) { return validCard(tc, ev) && validPlayer(tc, ev, 'ValidPlayer', ev.player); } });
 // "Whenever you win a coin flip" (Krark's Thumb, Toothy and Zndrsplt): only called flips have a winner
 registerTrigger('FlippedCoin', {
@@ -160,3 +161,18 @@ registerTrigger('FullyUnlock', {
 });
 
 registerTrigger('LosesGame', { handledParams: ['ValidPlayer'], events: ['LosesGame'], matches(tc, ev) { return validPlayer(tc, ev, 'ValidPlayer', ev.player); } });
+
+registerTrigger('DamagePreventedOnce', {
+  handledParams: ['ValidTarget', 'ValidSource'],
+  events: ['DamagePreventedOnce'],
+  matches(tc, ev) {
+    const t = ev.target;
+    if (tc.trig.params.ValidTarget) {
+      if (!t) return false;
+      if (t.kind === 'player') { if (!validPlayer(tc, ev, 'ValidTarget', t.id)) return false; }
+      else { const o = tc.g.obj(t.id); if (!o || !matchesFilter(trigFc(tc, ev), tc.trig.params.ValidTarget, o)) return false; }
+    }
+    if (tc.trig.params.ValidSource) { const so = ev.source ? tc.g.obj(ev.source) ?? tc.g.s.lki[ev.source]?.obj : undefined; if (!so || !matchesFilter(trigFc(tc, ev), tc.trig.params.ValidSource, so)) return false; }
+    return true;
+  },
+});

@@ -143,3 +143,25 @@ registerTrigger('ManaExpend', {
     return validPlayer(tc, ev, 'Player', ev.player);
   },
 });
+
+// "Whenever you put one or more counters on a creature you don't control" / "whenever an opponent puts counters on a creature
+// they control" (Bold Plagiarist): once per batch; ValidObjectToSource reads YouCtrl from the placer's side
+registerTrigger('CounterPlayerAddedAll', {
+  handledParams: ['ValidSource', 'ValidObject', 'ValidObjectToSource', 'CounterType'],
+  events: ['CounterAdded'],
+  matches(tc, ev) {
+    const placer = ev.extra?.placer as string | undefined;
+    if (!placer || !ev.card) return false;
+    const p = tc.trig.params;
+    if (p.CounterType && ev.extra?.counter !== p.CounterType) return false;
+    if (p.ValidSource && !validPlayer(tc, ev, 'ValidSource', placer)) return false;
+    const o = tc.g.obj(ev.card);
+    if (!o) return false;
+    if (p.ValidObject && !matchesFilter(trigFc(tc, ev), p.ValidObject, o)) return false;
+    if (p.ValidObjectToSource) {
+      const fc = { ...trigFc(tc, ev), controller: placer };
+      if (!matchesFilter(fc, p.ValidObjectToSource, o)) return false;
+    }
+    return !alreadyQueued(tc, false);
+  },
+});
