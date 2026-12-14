@@ -273,3 +273,9 @@ r('DiscardedThisTurn', (fc, c) => { const o = obj(c); return !!o && fc.g.s.turnI
 r('surveilledThisTurn', (fc, c) => { const o = obj(c); return !!o && fc.g.s.turnInfo.entered.some((e) => e.id === o.id && e.cause === 'surveil'); });
 // "a creature whose power differs from its base power" (Jason Bright)
 r('powerNOTbasePower', (fc, c) => { const o = obj(c); if (!o) return false; return (charsOf(fc, o).power ?? 0) !== (baseChars(fc.g, o).power ?? 0); });
+
+// "if it doesn't have the same name as another creature you control or a creature card in your graveyard" (Guardian Project)
+r('doesNotShareNameWith YourGraveyard', (fc, c) => { const o = obj(c); if (!o) return false; const n = charsOf(fc, o).name; return !fc.g.inZone('graveyard', fc.controller).some((x) => x.id !== o.id && charsOf(fc, x).types.includes('creature') && charsOf(fc, x).name === n); });
+r('doesNotShareNameWith OtherYourBattlefield', (fc, c) => { const o = obj(c); if (!o) return false; const n = charsOf(fc, o).name; return !fc.g.battlefieldOf(fc.controller).some((x) => x.id !== o.id && charsOf(fc, x).types.includes('creature') && charsOf(fc, x).name === n); });
+// "each creature with mana value of the chosen quality" (Extinction Event; zero is even)
+r('cmcChosenEvenOdd', (fc, c) => { const o = obj(c); const q = fc.source?.special?.evenOdd; return !!o && !!q && (charsOf(fc, o).cmc % 2 === 0) === (q === 'Even'); });

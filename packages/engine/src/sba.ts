@@ -324,6 +324,8 @@ function playerLeaves(g: G, pid: PlayerId): void {
   const lists = s.lists[pid];
   lists.library = []; lists.hand = []; lists.graveyard = []; lists.exile = []; lists.command = [];
   s.battlefield = s.battlefield.filter((id) => !gone.has(id));
+  // a spell the leaver owns but someone else controls (cast from their library/graveyard) leaves with its card
+  s.stack = s.stack.filter((it) => it.kind !== 'spell' || !gone.has(it.id));
   s.cmdrZoneCheck = s.cmdrZoneCheck.filter((id) => !gone.has(id));
   // combat: attackers controlled by pid vanish; attackers attacking pid are removed from combat
   if (s.combat) {

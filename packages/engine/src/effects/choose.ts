@@ -305,3 +305,16 @@ registerEffect('VillainousChoice', {
     yield* gen.resolve(ctx, { ...ab, params: { ...ab.params, Defined: ab.params.Defined ?? 'Opponent', TempRemember: 'Chooser', ChoicePrompt: `${ctx.sourceName}: you face a villainous choice` } });
   },
 });
+
+// "Choose odd or even." (Extinction Event): kept on the source for "cmcChosenEvenOdd" filters
+registerEffect('ChooseEvenOdd', {
+  handledParams: ['Defined'],
+  *resolve(ctx) {
+    const g = ctx.g;
+    const resp = yield { kind: 'chooseOption', purpose: 'other', player: ctx.controller, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: choose odd or even`, options: [{ id: 'Odd', label: 'Odd' }, { id: 'Even', label: 'Even' }], min: 1, max: 1, cancellable: false };
+    const pick = resp.kind === 'options' && resp.ids[0] === 'Even' ? 'Even' : 'Odd';
+    if (ctx.source) { (ctx.source.special ??= {}).evenOdd = pick; g.touch(); }
+    ctx.scratch.evenOdd = pick;
+    g.log(`${g.pn(ctx.controller)} chooses ${pick.toLowerCase()}.`);
+  },
+});

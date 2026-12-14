@@ -35,3 +35,29 @@ registerStatic('Panharmonicon', {
     return 1;
   },
 });
+
+// Torpor Orb / Hushwing Gryff / Hushbringer (603.2e-ish): "Creatures entering [or dying] don't cause abilities to trigger."
+registerStatic('DisableTriggers', {
+  handledParams: ['ValidMode', 'ValidCard', 'ValidCause', 'Origin', 'Destination', 'Secondary', 'EffectZone', 'Description', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone'],
+  amount(sc, subject, extra) {
+    const ev = extra?.event as GameEvent | undefined;
+    const trig = extra?.trigger as { api: string } | undefined;
+    if (!ev || !trig || !subject || typeof subject === 'string') return 0;
+    const p = sc.st.params;
+    if (p.ValidTrigger) return 0; // Ward variant not modelled
+    const modes = (p.ValidMode ?? '').split(',').map((m) => m.trim());
+    if (!modes.includes(trig.api) || ev.type !== 'ChangesZone') return 0;
+    if (p.Origin && !zoneMatch(p.Origin, ev.from)) return 0;
+    if (p.Destination && !zoneMatch(p.Destination, ev.to)) return 0;
+    const fc = staticFc(sc);
+    if (p.ValidCard && !matchesFilter(fc, p.ValidCard, subject as GameObject)) return 0;
+    if (p.ValidCause) {
+      const o = (ev.card ? sc.g.obj(ev.card) : undefined) ?? ev.cardLki?.obj;
+      const isType = (t: string) => (ev.cardLki?.chars.types ?? []).includes(t.toLowerCase());
+      // a dying creature is matched by what it was on the battlefield
+      const ok = !!o && (matchesFilter(fc, p.ValidCause, o) || (ev.from === 'battlefield' && p.ValidCause.split(',').some((x) => /^[A-Z][a-z]+$/.test(x.trim()) && isType(x.trim()))));
+      if (!ok) return 0;
+    }
+    return 1;
+  },
+});

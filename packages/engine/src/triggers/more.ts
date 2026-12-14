@@ -176,3 +176,13 @@ registerTrigger('CounterPlayerAddedAll', {
     return !alreadyQueued(tc, false);
   },
 });
+
+// "Whenever one or more opponents lose life" (Emet-Selch of the Third Seat): once for the batch of life loss from one event.
+registerTrigger('LifeLostAll', {
+  handledParams: ['ValidPlayer'],
+  events: ['LifeLost'],
+  matches(tc, ev) {
+    if (!validPlayer(tc, ev, 'ValidPlayer', ev.player)) return false;
+    return !alreadyQueued(tc, false);
+  },
+});

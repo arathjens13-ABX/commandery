@@ -268,7 +268,8 @@ export function* createToken(g: G, face: CardFace, script: string, controller: P
     }
     return null;
   }
-  const o = newObject(g, { owner: opts.owner ?? controller, controller, zone: 'battlefield', isToken: true, token: { script, face: structuredClone(face) }, tapped: !!opts.tapped, counters: { ...(opts.counters ?? {}) } });
+  // a planeswalker token (copy of a planeswalker) enters with its printed loyalty (306.5b)
+  const o = newObject(g, { owner: opts.owner ?? controller, controller, zone: 'battlefield', isToken: true, token: { script, face: structuredClone(face) }, tapped: !!opts.tapped, counters: { ...(face.loyalty !== undefined ? { LOYALTY: parseInt(face.loyalty, 10) || 0 } : {}), ...(opts.counters ?? {}) } });
   g.s.battlefield.push(o.id);
   g.touch();
   const ch = chars(g, o);

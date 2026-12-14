@@ -1,6 +1,6 @@
 import { registerEffect } from '../registry.js';
 import { moveObject } from '../ops.js';
-import { emit } from '../events.js';
+import { emit, emitDiscardedAll } from '../events.js';
 import { playersOf, num, chooseCards } from './util.js';
 import { matchesFilter, filterCtxFor } from '../filters.js';
 import { resolveDefined } from '../defined.js';
@@ -36,6 +36,41 @@ registerEffect('Sacrifice', {
       const cands = g.battlefieldOf(p).filter((o) => matchesFilter(fc, valid, o) && !queryStatic(g, 'CantSacrifice', o, { causeController: ctx.controller, triggered: !!ctx.trigger }));
       const chosen = yield* chooseCards(ctx, p, cands, ab.params.AnyNumber === 'True' ? 0 : Math.min(n, cands.length), Math.min(n, cands.length), ab.params.AnyNumber === 'True' ? `${ctx.sourceName}: choose any number to sacrifice` : `Choose ${n} permanent${n > 1 ? 's' : ''} to sacrifice`);
       for (const o of chosen) yield* doSac(o.id, p);
+    }
+  },
+});
+
+// Balance-style effects (Balance, Magus of the Balance): each player keeps as many of the matching permanents (or hand cards) as the
+// player with the fewest has, choosing which; the rest are sacrificed (or discarded).
+registerEffect('Balance', {
+  handledParams: ['Valid', 'Zone'],
+  *resolve(ctx, ab) {
+    const g = ctx.g;
+    const inHand = ab.params.Zone === 'Hand';
+    const players = g.alivePlayers().map((x) => x.id as string);
+    const fc = filterCtxFor(g, ctx.controller, ctx.source, ctx.svars);
+    const pool = (p: string) => inHand ? g.inZone('hand', p as never) : g.battlefieldOf(p as never).filter((o) => matchesFilter(fc, ab.params.Valid ?? 'Permanent', o));
+    const least = Math.min(...players.map((p) => pool(p).length));
+    for (const p of players) {
+      const have = pool(p);
+      const excess = have.length - least;
+      if (excess <= 0) continue;
+      const what = inHand ? 'discard' : 'sacrifice';
+      const picked = (yield* chooseCards({ ...ctx, controller: p } as never, p as never, have, excess, excess, `${ctx.sourceName}: choose ${excess} card${excess > 1 ? 's' : ''} to ${what}`)).slice(0, excess);
+      const batch: (string | undefined)[] = [];
+      for (const o of picked) {
+        if (inHand) {
+          const moved = yield* moveObject(g, o.id, 'graveyard', { cause: 'discard' });
+          batch.push(moved?.id);
+          emit(g, { type: 'Discarded', card: moved?.id, oldId: o.id, player: p, cardLki: g.s.lki[o.id] });
+        } else {
+          if (queryStatic(g, 'CantSacrifice', o, { causeController: ctx.controller, triggered: !!ctx.trigger })) continue;
+          const moved = yield* moveObject(g, o.id, 'graveyard', { cause: 'sacrifice' });
+          emit(g, { type: 'Sacrificed', card: moved?.id, oldId: o.id, player: p, cardLki: g.s.lki[o.id] });
+        }
+      }
+      if (inHand) emitDiscardedAll(g, p as never, batch);
+      if (picked.length) g.log(`${g.pn(p as never)} ${inHand ? 'discards' : 'sacrifices'} ${picked.map((o) => g.nameOf(o)).join(', ')}.`);
     }
   },
 });
