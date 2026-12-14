@@ -57,7 +57,7 @@ export class GameImpl implements Game {
       return { kind: 'cards', cards: [...req.from] };
     }
     if (req.kind === 'chooseOption' && req.options.length === 1 && req.min === 1 && !req.options[0].disabled && !req.cancellable && req.purpose !== 'commanderZone' && req.purpose !== 'turnDraw') return { kind: 'options', ids: [req.options[0].id] };
-    if (autoPick && req.kind === 'chooseOption' && !req.cancellable && req.min > 0 && !['commanderZone', 'optional', 'optionalTrigger', 'replacement', 'manualRequest', 'kicker', 'altCost', 'additionalCost', 'turnDraw'].includes(req.purpose)) {
+    if (autoPick && req.kind === 'chooseOption' && !req.cancellable && req.min > 0 && !['commanderZone', 'optional', 'optionalTrigger', 'replacement', 'manualRequest', 'kicker', 'altCost', 'additionalCost', 'turnDraw', 'storeCounter'].includes(req.purpose)) {
       const enabled = req.options.filter((o) => !o.disabled);
       if (enabled.length === req.min && enabled.length > 0) {
         say(enabled.map((o) => o.label).join(', '));
@@ -165,11 +165,13 @@ export class GameImpl implements Game {
       myTurn: [...stops.myTurn], opponentsTurn: [...stops.opponentsTurn],
       autoPassNoActions: stops.autoPassNoActions ?? true, autoPay: stops.autoPay ?? 'whenUnambiguous', autoPick: stops.autoPick ?? true, manualDraw: stops.manualDraw ?? false,
       autoYield: [...(stops.autoYield ?? [])], watchFor: [...(stops.watchFor ?? [])],
+      storeNudge: stops.storeNudge ?? true, autoStore: [...(stops.autoStore ?? [])],
     };
     const cur = pl.stops;
     if (same(cur.myTurn, next.myTurn) && same(cur.opponentsTurn, next.opponentsTurn) && (cur.autoPassNoActions ?? true) === next.autoPassNoActions
       && (cur.autoPay ?? 'whenUnambiguous') === next.autoPay && (cur.autoPick ?? true) === next.autoPick && (cur.manualDraw ?? false) === next.manualDraw
-      && same(cur.autoYield ?? [], next.autoYield) && same(cur.watchFor ?? [], next.watchFor)) return { ok: true }; // unchanged: no log entry, no version bump
+      && same(cur.autoYield ?? [], next.autoYield) && same(cur.watchFor ?? [], next.watchFor)
+      && (cur.storeNudge ?? true) === next.storeNudge && same(cur.autoStore ?? [], next.autoStore)) return { ok: true }; // unchanged: no log entry, no version bump
     pl.stops = next;
     this.inputs.push({ player, type: 'setStops', stops });
     this.g.touch();

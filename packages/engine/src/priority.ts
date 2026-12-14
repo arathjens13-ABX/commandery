@@ -10,6 +10,7 @@ import type { StackItem } from './state.js';
 import { removeEffects } from './effectsUtil.js';
 import { emit } from './events.js';
 import { cardSupport } from './support.js';
+import { storageNudge } from './storageNudge.js';
 
 /** SBA + trigger placement until nothing changes (117.5). */
 export function* checkpoint(g: G): Gen<void> {
@@ -166,7 +167,15 @@ export function* priorityRound(g: G): Gen<void> {
       }
     }
     if (passes >= alive) {
-      if (g.s.stack.length === 0) return;
+      if (g.s.stack.length === 0) {
+        // last end step before a player's turn: offer to store a counter on their storage lands
+        if (g.s.step === 'end' && (yield* storageNudge(g))) {
+          passes = 0;
+          g.s.priority = g.nextPlayer(g.s.activePlayer);
+          continue;
+        }
+        return;
+      }
       yield* resolveTop(g);
       passes = 0;
       g.s.priority = g.s.activePlayer;

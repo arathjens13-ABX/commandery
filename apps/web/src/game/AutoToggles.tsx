@@ -4,14 +4,14 @@ import { useState } from 'react';
 import { useSettings } from '../lib/settings';
 
 /** Add a card name to one of the stop lists (deduplicated, case-insensitive, max 50). */
-export function addStopName(stops: StopSettings, key: 'autoYield' | 'watchFor', name: string): StopSettings {
+export function addStopName(stops: StopSettings, key: 'autoYield' | 'watchFor' | 'autoStore', name: string): StopSettings {
   const n = name.trim();
   const cur = stops[key] ?? [];
   if (!n || cur.some((x) => x.toLowerCase() === n.toLowerCase())) return stops;
   return { ...stops, [key]: [...cur, n].slice(-50) };
 }
 
-function NameList({ k, label, hint }: { k: 'autoYield' | 'watchFor'; label: string; hint: string }) {
+function NameList({ k, label, hint }: { k: 'autoYield' | 'watchFor' | 'autoStore'; label: string; hint: string }) {
   const stops = useSettings((s) => s.stops);
   const set = useSettings((s) => s.set);
   const [txt, setTxt] = useState('');
@@ -77,6 +77,10 @@ export function AutoToggles() {
           <option value="never">never (I tap my lands)</option>
         </select>
       </label>
+      <label className="row gap small" title="At the end of the turn before yours, offer to put a counter on each untapped storage land (Crucible of the Spirit Dragon, Mercadian Bazaar ...), paying with auto pay.">
+        <input type="checkbox" checked={stops.storeNudge ?? true} onChange={(e) => patch({ storeNudge: e.target.checked })} /> Offer to store counters on storage lands at end of turn
+      </label>
+      <NameList k="autoStore" label="Always store a counter on:" hint="These storage lands get their counter at the end of the turn before yours without asking." />
       <NameList k="watchFor" label="Stop me when an opponent casts:" hint="You get priority while one of these is on top of the stack, even if you would auto-pass or have passed until end of turn." />
       <NameList k="autoYield" label="Never stop for triggers from:" hint="Triggered abilities from these cards resolve without asking you (you still see them in the log)." />
     </div>

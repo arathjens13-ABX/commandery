@@ -301,6 +301,15 @@ export function useInteraction(view: GameView, decision: Decision | null, attach
         const srcs = decision.sources.filter((x) => x.id === id);
         if (!srcs.length) break;
         patch((s) => {
+          // storage land (one mana per counter): each click adds one more mana, until the counters run out
+          const unitSrc = srcs.find((x) => x.units);
+          if (unitSrc) {
+            const used = s.taps.filter((t) => t.id === id && t.ability === unitSrc.ability).length;
+            if (used >= unitSrc.units! || s.taps.some((t) => t.id === id && t.ability !== unitSrc.ability)) return { taps: s.taps.filter((t) => t.id !== id), srcPick: null };
+            const ucombos = unitSrc.options.map((_, option) => ({ id, ability: unitSrc.ability, option }));
+            const pick = ucombos.length === 1 ? ucombos[0]! : neededOption(decision.cost, decision.sources, s.taps, ucombos) ?? ucombos[0]!;
+            return { taps: [...s.taps, pick], srcPick: null };
+          }
           if (s.taps.some((t) => t.id === id)) return { taps: s.taps.filter((t) => t.id !== id), srcPick: null };
           const combos = srcs.flatMap((x) => x.options.map((_, option) => ({ id, ability: x.ability, option })));
           if (combos.length === 1) return { taps: [...s.taps, combos[0]!], srcPick: null };

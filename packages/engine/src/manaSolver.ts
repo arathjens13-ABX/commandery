@@ -11,6 +11,8 @@ export interface SolverSource {
   rank: number;
   /** Sources sharing a group can't both be used (e.g. two {T} mana abilities of the same land). */
   group?: string;
+  /** Sources of one group that share this key can be used together (storage units: one activation removing several counters). */
+  share?: string;
   /**
    * "Filter" sources (Signets, filter lands: `{1},{T}: Add {R}{G}`): the mana cost that has to be paid to activate. It is paid
    * from the pool / other sources, never from this source's own output, and the output only becomes available afterwards.
@@ -75,7 +77,7 @@ export function solveCost(slots: CostSlot[], pool: ManaPool, sources: SolverSour
   const poolLeft = { ...pool };
   const floatLeft = emptyPool();
   const used: boolean[] = sources.map(() => false);
-  const groupUsed = new Set<string>();
+  const groupUsed = new Map<string, { share?: string; n: number }>();
   const taps: SolverTap[] = [];
   const poolUse = emptyPool();
   let phyLife = 0;
@@ -144,7 +146,9 @@ export function solveCost(slots: CostSlot[], pool: ManaPool, sources: SolverSour
     for (const si of order) {
       if (used[si]) continue;
       const grp = sources[si].group;
-      if (grp && groupUsed.has(grp)) continue;
+      const share = sources[si].share;
+      const gu = grp ? groupUsed.get(grp) : undefined;
+      if (gu && !(share && gu.share === share)) continue;
       // symmetric sources (same option signature) only tried once
       const inputs = sources[si].inputs;
       const sig = sources[si].options.map((o) => o.join('')).join('|') + '#' + sources[si].rank + (inputs ? '@' + JSON.stringify(inputs) : '');
@@ -157,7 +161,7 @@ export function solveCost(slots: CostSlot[], pool: ManaPool, sources: SolverSour
         if (!hit) continue;
         // apply
         used[si] = true;
-        if (grp) groupUsed.add(grp);
+        if (grp) groupUsed.set(grp, { share, n: (gu?.n ?? 0) + 1 });
         const tap: SolverTap = { src: si, option: oi };
         taps.push(tap);
         feed?.feed!.push(hit);
@@ -182,7 +186,7 @@ export function solveCost(slots: CostSlot[], pool: ManaPool, sources: SolverSour
         feed?.feed!.pop();
         taps.pop();
         used[si] = false;
-        if (grp) groupUsed.delete(grp);
+        if (grp) { if (gu) groupUsed.set(grp, gu); else groupUsed.delete(grp); }
       }
     }
     return false;

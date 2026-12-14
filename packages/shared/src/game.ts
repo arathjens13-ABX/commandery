@@ -304,6 +304,7 @@ export type ChoicePurpose =
   | 'name'
   | 'player'
   | 'manualRequest' // consent to an opponent's manual op (unrated)
+  | 'storeCounter' // end-of-turn offer to put a storage counter on a storage land (StopSettings.storeNudge / autoStore)
   | 'turnDraw' // StopSettings.manualDraw: the draw step waits for the player to draw (click their library)
   | 'other';
 
@@ -354,6 +355,8 @@ export type Decision = { id: number; player: PlayerId; prompt: string; sourceId?
         /** each inner array is one possible output of a single activation, e.g. [["G"],["W"]] or [["G","G"]] */
         options: ManaSymbol[][];
         activationCostText?: string; // e.g. "{T}, Pay 1 life" or "{1}, {T}" for filter lands
+        /** storage mana (one mana per counter removed): this entry may be tapped up to `units` times, each tap one mana */
+        units?: number;
       }[];
       /** Phyrexian symbols in the cost that may be paid with 2 life each. */
       phyrexian: number;
@@ -484,6 +487,13 @@ export interface StopSettings {
    * priority while it is on top of the stack even if you would auto-pass or have yielded. Case-insensitive, max 50.
    */
   watchFor?: string[];
+  /**
+   * Storage nudge (default true): at the last end step before your turn, offer to put a counter on each untapped storage land
+   * you control (Crucible of the Spirit Dragon, Mercadian Bazaar ...), paying its cost with auto pay.
+   */
+  storeNudge?: boolean;
+  /** Storage lands (card names) that always get their counter at that point, without asking. Case-insensitive, max 50. */
+  autoStore?: string[];
 }
 /**
  * Default stops: your own two main phases, and the end step of opponents' turns. Upkeep / beginning of combat / your end step are

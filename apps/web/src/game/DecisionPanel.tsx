@@ -141,6 +141,7 @@ export function DecisionPanel({ view, ix, respond }: { view: GameView; ix: Inter
     case 'arrange':
       return <ArrangePanel key={d.id} d={d} title={title} respond={respond} />;
     case 'chooseOption':
+      if (d.purpose === 'storeCounter') return <StorePanel key={d.id} d={d} title={title} respond={respond} view={view} />;
       return <OptionPanel key={d.id} d={d} title={title} respond={respond} view={view} />;
     case 'chooseNumber':
       return <NumberPanel key={d.id} d={d} title={title} respond={respond} />;
@@ -741,6 +742,40 @@ function ArrangePanel({ d, title, respond }: { d: ArrangeDecision; title: string
 // ---------------------------------------------------------------- option ----
 /** Long option lists ("choose a card name" offers every card) render only this many buttons; the search box narrows the rest. */
 const OPTION_RENDER_CAP = 150;
+// ----------------------------------------------------------------- store ----
+/** End-of-turn offer to put a counter on a storage land: one click, with "always for this land" (StopSettings.autoStore). */
+function StorePanel({ d, title, respond, view }: { d: DecisionOf<'chooseOption'>; title: string; respond: Respond; view: GameView }) {
+  const stops = useSettings((s) => s.stops);
+  const set = useSettings((s) => s.set);
+  const [always, setAlways] = useState(false);
+  const name = d.sourceId ? objName(view, d.sourceId) : '';
+  const store = () => {
+    if (always && name && !(stops.autoStore ?? []).some((n) => n.toLowerCase() === name.toLowerCase())) set({ stops: { ...stops, autoStore: [...(stops.autoStore ?? []), name].slice(-50) } });
+    respond({ kind: 'options', ids: ['store'] });
+  };
+  const skip = () => respond({ kind: 'options', ids: ['skip'] });
+  const storeOpt = d.options.find((o) => o.id === 'store');
+  return (
+    <Shell kind="store" peek={false} title={title || 'Store mana?'} hint="Storage lands save up mana for later. You can change this in Settings.">
+      <Keys onPrimary={store} />
+      <div className="row gap wrap" {...(d.sourceId ? flashProps(d.sourceId) : {})}>
+        <button className="btn btn-primary" onClick={store} autoFocus>
+          {storeOpt?.label ?? 'Store a counter'}
+          <kbd className="kbd">Space</kbd>
+        </button>
+        <button className="btn" onClick={skip}>
+          Not now
+        </button>
+        {name && (
+          <label className="row gap small">
+            <input type="checkbox" checked={always} onChange={(e) => setAlways(e.target.checked)} /> Always do this for {name}
+          </label>
+        )}
+      </div>
+    </Shell>
+  );
+}
+
 function OptionPanel({ d, title, respond, view }: { d: DecisionOf<'chooseOption'>; title: string; respond: Respond; view: GameView }) {
   const g = useGame();
   const [sel, setSel] = useState<string[]>([]);
@@ -865,11 +900,18 @@ function costSymbolCount(cost: string): number {
 /** "Forest, Island x2" for the sources auto pay would tap. */
 export function autoPlanText(d: DecisionOf<'payMana'>, view: GameView): string {
   const n = new Map<string, number>();
+  const counters = new Map<string, number>();
   for (const t of d.autoPlan ?? []) {
     const name = view.objects[t.id]?.name ?? 'a source';
+    // storage land: several taps of one land are counters removed from it, not several lands
+    if (d.sources.some((sc) => sc.id === t.id && sc.ability === t.ability && sc.units)) {
+      if (!counters.has(name)) n.set(name, 1);
+      counters.set(name, (counters.get(name) ?? 0) + 1);
+      continue;
+    }
     n.set(name, (n.get(name) ?? 0) + 1);
   }
-  return [...n].map(([k, c]) => (c > 1 ? `${k} x${c}` : k)).join(', ') || 'mana from your pool';
+  return [...n].map(([k, c]) => (counters.has(k) ? `${k} (${counters.get(k)} counter${counters.get(k) === 1 ? '' : 's'})` : c > 1 ? `${k} x${c}` : k)).join(', ') || 'mana from your pool';
 }
 
 function PayManaPanel({ d, title, ix, respond, view }: { d: DecisionOf<'payMana'>; title: string; ix: Interaction; respond: Respond; view: GameView }) {
@@ -882,18 +924,26 @@ function PayManaPanel({ d, title, ix, respond, view }: { d: DecisionOf<'payMana'
   const manual = () => respond({ kind: 'payMana', auto: false, tap: taps, usePool, phyrexianLife: phyLife });
   // identical sources (5 Mountains) collapse into one row: "Mountain x5"
   const groups = useMemo(() => {
-    const m = new Map<string, { key: string; name: string; ability: number; options: ManaSymbol[][]; cost?: string; ids: string[] }>();
+    const m = new Map<string, { key: string; name: string; ability: number; options: ManaSymbol[][]; cost?: string; ids: string[]; units?: number }>();
     for (const sc of d.sources) {
       const name = objName(view, sc.id);
-      const key = `${name}|${sc.ability}|${JSON.stringify(sc.options)}|${sc.activationCostText ?? ''}`;
+      // storage lands keep their own row: each click there is one more counter's worth of mana
+      const key = sc.units ? `${sc.id}|${sc.ability}|units` : `${name}|${sc.ability}|${JSON.stringify(sc.options)}|${sc.activationCostText ?? ''}`;
       const g = m.get(key);
       if (g) g.ids.push(sc.id);
-      else m.set(key, { key, name, ability: sc.ability, options: sc.options, cost: sc.activationCostText, ids: [sc.id] });
+      else m.set(key, { key, name, ability: sc.ability, options: sc.options, cost: sc.units ? undefined : sc.activationCostText, ids: [sc.id], units: sc.units });
     }
     return [...m.values()];
   }, [d, view]);
   const add = (grp: (typeof groups)[number], option: number) =>
     ix.patch((st) => {
+      if (grp.units) {
+        const id = grp.ids[0]!;
+        const n = st.taps.filter((t) => t.id === id && t.ability === grp.ability).length;
+        if (n >= grp.units) return {};
+        // one land can only be tapped once: picking storage mana drops its other mana ability ({T}: Add {C})
+        return { taps: [...st.taps.filter((t) => t.id !== id || t.ability === grp.ability), { id, ability: grp.ability, option }], srcPick: null };
+      }
       const used = new Set(st.taps.map((t) => t.id));
       const free = grp.ids.find((id) => !used.has(id));
       if (free) return { taps: [...st.taps, { id: free, ability: grp.ability, option }], srcPick: null };
@@ -989,20 +1039,26 @@ function PayManaPanel({ d, title, ix, respond, view }: { d: DecisionOf<'payMana'
             <div key={grp.key} className={cx('source', used.length > 0 && 'source-on')} {...flashProps(...grp.ids)}>
               <span className="source-name">
                 {grp.name}
-                {grp.ids.length > 1 ? ` ×${grp.ids.length}` : ''}
+                {!grp.units && grp.ids.length > 1 ? ` ×${grp.ids.length}` : ''}
               </span>
               {grp.cost && <span className="muted small">{grp.cost}</span>}
+              {grp.units && (
+                <span className="storage-tag" title="Each click removes one counter for one mana. Auto pay works out how many to use.">
+                  {used.length > 0 ? `${used.length} of ${grp.units} counters` : `${grp.units} counter${grp.units === 1 ? '' : 's'}`}
+                </span>
+              )}
               {grp.options.map((opt, oi) => {
                 const n = used.filter((t) => t.option === oi).length;
+                const multi = grp.ids.length > 1 || !!grp.units;
                 return (
                   <span key={oi} className="row gap">
-                    <button className={cx('btn btn-xs', n > 0 && 'btn-on')} onClick={() => (grp.ids.length === 1 && n > 0 ? remove(grp, oi) : add(grp, oi))} title={`Add ${opt.join('')}`}>
+                    <button className={cx('btn btn-xs', n > 0 && 'btn-on')} onClick={() => (!multi && n > 0 ? remove(grp, oi) : add(grp, oi))} title={`Add ${opt.join('')}`}>
                       {opt.map((m, i) => (
                         <Pip key={i} sym={parseSymbol(m)} size="sm" />
                       ))}
-                      {grp.ids.length > 1 && n > 0 ? ` ×${n}` : ''}
+                      {multi && n > 0 ? ` ×${n}` : ''}
                     </button>
-                    {grp.ids.length > 1 && n > 0 && (
+                    {multi && n > 0 && (
                       <button className="btn btn-xs" onClick={() => remove(grp, oi)} aria-label="Remove one">
                         -
                       </button>

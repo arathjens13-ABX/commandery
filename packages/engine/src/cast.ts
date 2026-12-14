@@ -45,6 +45,11 @@ export interface ManaSource {
   rank: number;
   /** "filter" sources (Signet: {1},{T}: Add {R}{G}; filter lands): the mana that must be paid to activate */
   inputs?: CostSlot[];
+  /**
+   * Storage-counter mana ("{T}, Remove X storage counters: Add X mana", Crucible of the Spirit Dragon): one source per counter, each
+   * worth one mana. All units of one ability that are used are paid together as a single activation with X = number used.
+   */
+  unit?: { key: string; max: number };
 }
 
 /** Mana abilities a player can activate right now by paying only simple costs (tap, sac self, life). */
@@ -76,8 +81,14 @@ export function manaSources(g: G, player: PlayerId, exclude?: Set<ObjectId>, spe
       const isFilter = pc.slots.length > 0;
       if (isFilter && ab.params.Amount !== undefined && !/^\d+$/.test(ab.params.Amount.trim())) continue;
       if (pc.parts.some((p) => p.t !== 'life' && !(p.t === 'sac' && p.filter === 'CARDNAME') && !(p.t === 'subCounter'))) continue;
-      // "remove X storage counters: add X mana" (Crucible of the Spirit Dragon): X is chosen when the player activates it by hand
-      if (pc.parts.some((p) => p.n === 'X')) continue;
+      // "{T}, Remove X storage counters: Add X mana" (Crucible of the Spirit Dragon, Mercadian Bazaar, Mage-Ring Network): offered as one
+      // unit per counter so auto pay can pick X and the colours; other X costs are left for manual activation
+      const xParts = pc.parts.filter((p) => p.n === 'X');
+      if (xParts.length) {
+        const st = storageUnits(g, player, o, c, ab, i, pc, spell);
+        if (st) out.push(...st);
+        continue;
+      }
       if (!canPayParts(g, player, o, pc)) continue;
       const h = getEffect(ab.api);
       if (!h?.manaOptions) continue;
@@ -109,9 +120,42 @@ export function manaSources(g: G, player: PlayerId, exclude?: Set<ObjectId>, spe
   return out;
 }
 
+/** Max storage units offered per ability (keeps the solver's search small). */
+const MAX_STORAGE_UNITS = 20;
+
+/**
+ * Units for a "{T}, Remove X <type> counters: Add X mana" ability: exactly one X part (removing counters from itself), no mana cost,
+ * Amount$ X and nothing else in the chain. Restricted mana (Crucible: Dragons only) is only offered when `spell` may use it.
+ */
+function storageUnits(g: G, player: PlayerId, o: GameObject, c: Chars, ab: ScriptAbility, abIdx: number, pc: ReturnType<typeof parseCosts>, spell?: GameObject): ManaSource[] | null {
+  const xParts = pc.parts.filter((p) => p.n === 'X');
+  if (xParts.length !== 1 || xParts[0].t !== 'subCounter' || pc.hasX || pc.slots.length) return null;
+  if (pc.parts.some((p) => p !== xParts[0])) return null;
+  if ((ab.params.Amount ?? '').trim() !== 'X' || ab.params.SubAbility) return null;
+  const max = Math.min(MAX_STORAGE_UNITS, o.counters[counterKey(xParts[0].counter ?? '')] ?? 0);
+  if (max <= 0) return null;
+  if (!canPayParts(g, player, o, pc, 1)) return null;
+  const restricted = !!ab.params.RestrictValid;
+  if (restricted && !(spell && restrictionAllows(g, o, c.svars, ab.params.RestrictValid!, spell))) return null;
+  const h = getEffect(ab.api);
+  if (!h?.manaOptions) return null;
+  const ctx = ctxForSource(g, o, c.svars);
+  ctx.controller = player;
+  ctx.x = 1;
+  let options: ManaSymbol[][] | null = null;
+  try { options = h.manaOptions(ctx, ab); } catch { options = null; }
+  if (!options || !options.length || options.some((op) => op.length !== 1)) return null;
+  // restricted mana is spent first (it is only good for this kind of spell); otherwise counters are saved for last
+  const rank = options.length * 10 + (restricted ? -100 : 150);
+  const costText = ['{T}', `Remove storage: ${max} left`].join(', ');
+  const key = `${o.id}:${abIdx}`;
+  return Array.from({ length: max }, () => ({ obj: o, abIdx, ab, options, rank, costText, unit: { key, max } }));
+}
+
 export function solverSources(srcs: ManaSource[]): SolverSource[] {
-  // abilities that tap the same object are mutually exclusive (one object can only be tapped once)
-  return srcs.map((s) => ({ options: s.options, rank: s.rank, group: parseCosts(s.ab.params.Cost).tap ? s.obj.id : undefined, inputs: s.inputs }));
+  // abilities that tap the same object are mutually exclusive (one object can only be tapped once); storage units of the same
+  // ability share the tap (they become one activation)
+  return srcs.map((s) => ({ options: s.options, rank: s.rank, group: parseCosts(s.ab.params.Cost).tap ? s.obj.id : undefined, share: s.unit?.key, inputs: s.inputs }));
 }
 
 export function lifeAllowsPhyrexian(g: G, player: PlayerId): number {
@@ -136,7 +180,7 @@ export interface PaymentAux {
 }
 
 /** Activate a mana ability: pay its (simple) costs and add mana to the pool. */
-export function* activateManaAbility(g: G, player: PlayerId, obj: GameObject, abIdx: number, optionIdx: number, feed?: ManaSymbol[], x = 0): Gen<boolean> {
+export function* activateManaAbility(g: G, player: PlayerId, obj: GameObject, abIdx: number, optionIdx: number, feed?: ManaSymbol[], x = 0, exact?: ManaSymbol[]): Gen<boolean> {
   const c = chars(g, obj);
   const ab = activatedAbilities(c)[abIdx];
   if (!ab) return false;
@@ -154,6 +198,7 @@ export function* activateManaAbility(g: G, player: PlayerId, obj: GameObject, ab
   ctx.controller = player;
   ctx.manaChoice = optionIdx;
   ctx.x = x;
+  if (exact) ctx.manaExact = exact;
   const scratch: Record<string, unknown> = {};
   const ok = yield* payParts(g, player, obj, pc, x, ctx, scratch, false);
   if (!ok) return false;
@@ -296,7 +341,9 @@ export function* payManaSlots(g: G, player: PlayerId, slots: CostSlot[], source:
   const resp: DecisionResponse = autoNow ? { kind: 'payMana', auto: true } : yield {
     kind: 'payMana', player, sourceId: source?.id, prompt: `Pay ${slotsToText(slots)}${label ? ' for ' + label : ''}`,
     cost: slotsToText(slots), pool: { ...p.mana },
-    sources: srcs.map((s) => ({ id: s.obj.id, ability: s.abIdx, options: s.options, activationCostText: s.costText })),
+    // storage units go to the client as one entry with `units` (it may tap that entry up to that many times)
+    sources: srcs.filter((s, i) => !s.unit || srcs.findIndex((s2) => s2.unit?.key === s.unit!.key) === i)
+      .map((s) => ({ id: s.obj.id, ability: s.abIdx, options: s.options, activationCostText: s.costText, ...(s.unit ? { units: s.unit.max } : {}) })),
     phyrexian: phyCount, canAutoPay: canAuto, cancellable, aux,
     ...(plan ? { autoPlan: plan.taps.map((t) => ({ id: srcs[t.src]!.obj.id, ability: srcs[t.src]!.abIdx, option: t.option })) } : {}),
   } as never;
@@ -312,16 +359,33 @@ export function* payManaSlots(g: G, player: PlayerId, slots: CostSlot[], source:
     useTaps = sol.taps.map((t) => ({ src: srcs[t.src], option: t.option, feed: t.feed }));
   } else {
     useTaps = [];
+    const taken = new Set<number>();
     for (const t of resp.tap) {
-      const src = srcs.find((s) => s.obj.id === t.id && s.abIdx === t.ability);
-      if (!src) return null;
-      useTaps.push({ src, option: t.option });
+      const si = srcs.findIndex((s, i) => !taken.has(i) && s.obj.id === t.id && s.abIdx === t.ability);
+      if (si < 0) return null;
+      taken.add(si);
+      useTaps.push({ src: srcs[si], option: t.option });
     }
     poolAvail = { ...emptyPool() };
     for (const sy of MANA_SYMBOLS) poolAvail[sy] = Math.min(resp.usePool[sy] ?? 0, p.mana[sy]);
     forcedLife = resp.phyrexianLife;
   }
+  // storage units of one ability become a single activation: X = units used, producing exactly the chosen symbols
+  const unitTaps = new Map<string, { src: ManaSource; syms: ManaSymbol[] }>();
+  useTaps = useTaps.filter((t) => {
+    if (!t.src.unit) return true;
+    const u = unitTaps.get(t.src.unit.key) ?? { src: t.src, syms: [] };
+    u.syms.push(t.src.options[t.option]?.[0] ?? t.src.options[0][0]);
+    unitTaps.set(t.src.unit.key, u);
+    return false;
+  });
   const before = { ...p.mana };
+  for (const u of unitTaps.values()) {
+    const o = g.obj(u.src.obj.id);
+    if (!o) return null;
+    const ok = yield* activateManaAbility(g, player, o, u.src.abIdx, -1, undefined, u.syms.length, u.syms);
+    if (!ok) return null;
+  }
   // Run the taps. A filter source can only be activated once the mana for its cost is in the pool, so run whatever is runnable (plain
   // sources first); the solver guarantees an order exists.
   const todo = useTaps.slice();

@@ -183,6 +183,7 @@ button.zone-chip { cursor: pointer; color: var(--accent); }
 .tile-row { display: flex; gap: 6px; flex-wrap: wrap; }
 .sources { display: flex; flex-wrap: wrap; gap: 6px; }
 .source { background: #12182a; border: 1px solid var(--border); border-radius: 6px; padding: 3px 6px; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.storage-tag { font-size: 11px; padding: 1px 7px; border-radius: 9px; background: var(--warn-bg); color: var(--warn-ink); border: 1px solid var(--warn-border); }
 .source-on { border-color: var(--accent); } .source-pick { border-color: #ff9a3c; }
 .paychip { margin-right: 6px; }
 .dist { display: flex; flex-direction: column; gap: 4px; } .dist-row { display: flex; gap: 6px; align-items: center; } .dist-name { min-width: 160px; font-weight: 600; }
