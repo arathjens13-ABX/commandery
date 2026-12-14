@@ -70,13 +70,13 @@ registerEffect('Play', {
       cands = cands.filter((o) => o.id !== pick!.id);
       if (isLand(pick)) {
         if (!landDropLeft(g, who)) continue;
-        if (pick.faceDown) pick.faceDown = false;
+        if (pick.faceDown) { pick.faceDown = false; g.touch(); }
         yield* playLand(g, who, pick.id, 0);
         played++;
         continue;
       }
       // a face-down exiled card (Hideaway) is turned face up as it's cast
-      if (pick.faceDown && pick.zone === 'exile') pick.faceDown = false;
+      if (pick.faceDown && pick.zone === 'exile') { pick.faceDown = false; g.touch(); }
       if (p.CopyCard === 'True') {
         // 707.12: cast a copy of the card (Isochron Scepter, Mizzix's Mastery): the copy is created in exile and cast from there;
         // if it isn't cast it ceases to exist, and once cast it's a copy (a permanent spell becomes a token)

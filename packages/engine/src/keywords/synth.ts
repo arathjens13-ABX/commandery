@@ -334,3 +334,17 @@ registerKeyword('Tribute', {
     return [{ trigger: t('Mode$ ChangesZone | Destination$ Battlefield | ValidCard$ Card.Self | Execute$ KWTributeCheck | TriggerDescription$ When it enters, if tribute wasn\'t paid'), svars: { KWTributeCheck: 'DB$ TributeCheck' } as Record<string, string> }];
   },
 });
+
+// Recover [cost] (702.59): "When a creature is put into your graveyard from the battlefield, you may pay [cost]. If you do, return this
+// card from your graveyard to your hand. Otherwise, exile this card."
+registerKeyword('Recover', {
+  triggers(_g, _o, arg) {
+    return [{
+      trigger: t('Mode$ ChangesZone | Origin$ Battlefield | Destination$ Graveyard | ValidCard$ Creature.YouOwn | TriggerZones$ Graveyard | Execute$ KWRecover | TriggerDescription$ Recover'),
+      svars: {
+        KWRecover: `DB$ ChangeZone | Defined$ Self | Origin$ Graveyard | Destination$ Hand | UnlessCost$ ${arg} | UnlessPayer$ You | UnlessSwitched$ True | SubAbility$ KWRecoverExile`,
+        KWRecoverExile: 'DB$ ChangeZone | Defined$ Self | Origin$ Graveyard | Destination$ Exile',
+      },
+    }];
+  },
+});
