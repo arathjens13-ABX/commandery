@@ -15,11 +15,12 @@ function spellTargets(tc: TrigCtx, ev: GameEvent): TargetRef[] {
 
 for (const mode of ['SpellCast', 'SpellCastOrCopy']) {
   registerTrigger(mode, {
-    handledParams: ['ValidCard', 'ValidActivatingPlayer', 'ValidControllingPlayer', 'NoResolvingCheck', 'TargetsValid', 'ActivatorThisTurnCast', 'Condition', 'OnlyFirst', 'IsSingleTarget'],
+    handledParams: ['ValidCard', 'ValidActivatingPlayer', 'ValidControllingPlayer', 'NoResolvingCheck', 'TargetsValid', 'ActivatorThisTurnCast', 'Condition', 'OnlyFirst', 'IsSingleTarget', 'ValidSA'],
     events: ['SpellCast'],
     matches(tc, ev) {
       const p = tc.trig.params;
       if (!validCard(tc, ev)) return false;
+      if (p.ValidSA && !spellSaMatches(tc, ev, p.ValidSA)) return false;
       if (!validPlayer(tc, ev, 'ValidActivatingPlayer', ev.player)) return false;
       if (!validPlayer(tc, ev, 'ValidControllingPlayer', ev.player)) return false;
       if (p.ActivatorThisTurnCast) {
@@ -38,5 +39,32 @@ for (const mode of ['SpellCast', 'SpellCastOrCopy']) {
       }
       return true;
     },
+  });
+}
+
+/**
+ * ValidSA$ on cast / land-play triggers: how the spell was cast. "Spell.MayPlaySource" = with this object's may-play
+ * permission (Serra Paragon, Edgar); before this was read, those triggers fired for every spell anyone cast.
+ * Unknown forms don't match rather than matching everything.
+ */
+export function spellSaMatches(tc: import('../registry.js').TrigCtx, ev: import('../state.js').GameEvent, spec: string): boolean {
+  const o = ev.card ? tc.g.obj(ev.card) ?? tc.g.s.lki[ev.card]?.obj : undefined;
+  if (!o) return false;
+  return spec.split(',').some((alt) => {
+    const parts = alt.trim().split(/[.+]/).slice(1);
+    const head = alt.trim().split('.')[0];
+    if (!['Spell', 'SpellAbility', 'Instant', 'Sorcery'].includes(head)) return false;
+    if (head === 'Instant' || head === 'Sorcery') { const ty = tc.g.def(o)?.faces[o.faceIndex ?? 0]?.types.cardTypes ?? []; if (!ty.includes(head)) return false; }
+    return parts.every((pt) => {
+      const m = /^ManaSpent ?(EQ|GE|LE)(\d+)$/.exec(pt);
+      if (m) { const n = o.cast?.manaSpent ?? 0; return m[1] === 'EQ' ? n === +m[2] : m[1] === 'GE' ? n >= +m[2] : n <= +m[2]; }
+      switch (pt) {
+        case 'MayPlaySource': return !!o.cast?.via && o.cast.via === tc.source.id;
+        case 'Kicked': return (o.cast?.kicked ?? 0) > 0;
+        case 'Warp': return o.cast?.alt === 'warp';
+        case 'singleTarget': { const it = tc.g.s.stack.find((i) => i.id === o.id); return !!it && Object.values(it.targets).flat().length === 1; }
+        default: return false;
+      }
+    });
   });
 }

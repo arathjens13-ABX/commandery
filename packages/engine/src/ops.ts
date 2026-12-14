@@ -220,6 +220,11 @@ function finishMove(g: G, old: GameObject, lki: LKI, from: ZoneName, dest: ZoneN
     const i = r.cards.indexOf(old.id);
     if (i >= 0) { if (noo.faceDown) r.cards.splice(i, 1); else r.cards[i] = noo.id; }
   }
+  // a resolving permanent spell becomes the permanent: lasting effects given to the spell (Serra Paragon's granted trigger,
+  // "it gains ... " on cast) carry over to it
+  if (from === 'stack' && dest === 'battlefield') {
+    for (const e of s.effects) if (e.duration === 'forever' && e.objs?.includes(old.id)) e.objs = e.objs.map((x) => (x === old.id ? noo.id : x));
+  }
   if (dest === 'battlefield') s.battlefield.push(noo.id);
   else if (dest === 'stack') { /* caller pushes the stack item */ }
   else {

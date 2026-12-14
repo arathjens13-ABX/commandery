@@ -109,4 +109,21 @@ describe('batch 40', () => {
     expect(objOf(game, bear).counters.P1P1).toBe(1);
     expect(namesIn(game, 'hand', me).length).toBe(h0 + 1);
   });
+  it('Serra Paragon: only its controller casts from the graveyard, and only those spells gain the exile trigger', () => {
+    const { game, me, opp } = setup(['Serra Paragon', 'Forest', 'Forest', 'Forest'], ['Llanowar Elves']);
+    put(game, me, 'Grizzly Bears', 'graveyard');
+    put(game, opp, 'Grizzly Bears', 'graveyard');
+    // a spell from hand doesn't gain it
+    castName(game, 'Llanowar Elves');
+    const elves = named(game, me, 'Llanowar Elves')[0] as ObjectId;
+    expect(chars(game.g, objOf(game, elves)).triggers.length).toBe(0);
+    // the opponent's graveyard card isn't offered to me, mine is
+    const offered = actions(game).filter((a) => a.type === 'cast' && /Grizzly Bears/.test(a.label));
+    expect(offered.length).toBe(1);
+    expect(objOf(game, offered[0].card as ObjectId).owner).toBe(me);
+    castName(game, 'Grizzly Bears');
+    const bear = named(game, me, 'Grizzly Bears')[0] as ObjectId;
+    expect(chars(game.g, objOf(game, bear)).triggers.length).toBe(1);
+    void opp;
+  });
 });

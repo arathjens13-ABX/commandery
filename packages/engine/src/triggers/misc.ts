@@ -3,6 +3,7 @@ import { registerTrigger } from '../registry.js';
 import { validCard, validPlayer } from './common.js';
 import { matchesFilter } from '../filters.js';
 import { trigFc } from './common.js';
+import { spellSaMatches } from './spellCast.js';
 
 registerTrigger('Sacrificed', { handledParams: ['ValidCard', 'ValidPlayer'], events: ['Sacrificed'], matches(tc, ev) { return validCard(tc, ev) && validPlayer(tc, ev, 'ValidPlayer', ev.player); } });
 registerTrigger('Discarded', { handledParams: ['ValidCard', 'ValidPlayer'], events: ['Discarded'], matches(tc, ev) { return validCard(tc, ev) && validPlayer(tc, ev, 'ValidPlayer', ev.player); } });
@@ -104,7 +105,7 @@ registerTrigger('TapsForMana', {
     return true;
   },
 });
-registerTrigger('LandPlayed', { handledParams: ['ValidCard', 'ValidPlayer'], events: ['LandPlayed'], matches(tc, ev) { return validCard(tc, ev) && validPlayer(tc, ev, 'ValidPlayer', ev.player); } });
+registerTrigger('LandPlayed', { handledParams: ['ValidCard', 'ValidPlayer', 'ValidSA'], events: ['LandPlayed'], matches(tc, ev) { return validCard(tc, ev) && validPlayer(tc, ev, 'ValidPlayer', ev.player) && (!tc.trig.params.ValidSA || spellSaMatches(tc, ev, tc.trig.params.ValidSA)); } });
 registerTrigger('RingTemptsYou', { handledParams: ['ValidCard', 'ValidPlayer'], events: ['RingTemptsYou'], matches(tc, ev) { return validCard(tc, ev) && validPlayer(tc, ev, 'ValidPlayer', ev.player); } });
 // "Whenever you win a coin flip" (Krark's Thumb, Toothy and Zndrsplt): only called flips have a winner
 registerTrigger('FlippedCoin', {
