@@ -47,12 +47,21 @@ registerEffect('GainControlVariant', {
       for (const o of pool()) moves.push([o.id, order[g.int(order.length)]]);
     } else {
       let dirNext = (p: string) => g.nextPlayer(p);
+      // "…in the chosen direction" (Order of Succession, Aminatou): the ChooseDirection earlier in this ability
+      const chosenDir = /InChosenDirection$/.test(mode) ? ((ctx.scratch.direction as string | undefined) ?? ctx.source?.chosen?.direction ?? g.s.lastDirection ?? 'left') : undefined;
       if (mode === 'ChooseFromPlayerToTheirRight') dirNext = prevOf;
+      else if (chosenDir) { if (chosenDir === 'right') dirNext = prevOf; }
       else {
         const resp = yield { kind: 'chooseOption', purpose: 'other', player: ctx.controller, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: choose a direction`, options: [{ id: 'left', label: 'Left' }, { id: 'right', label: 'Right' }], min: 1, max: 1, cancellable: false };
         if (resp.kind === 'options' && resp.ids[0] === 'right') dirNext = prevOf;
       }
       if (order.length < 2) return;
+      // "Each player gains control of all nonland permanents ... controlled by the next player in the chosen direction"
+      if (mode === 'NextPlayerInChosenDirection') {
+        const snap = pool();
+        for (const p of order) for (const o of snap) if (o.controller === dirNext(p)) moves.push([o.id, p]);
+        order.length = 0;
+      }
       for (const p of order) {
         const from = dirNext(p);
         const cands = pool().filter((o) => o.controller === from);

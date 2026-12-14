@@ -1,0 +1,73 @@
+// EndTurn (Time Stop, Sundial of the Infinite, Discontinuity; 724.1) and EndCombatPhase (Mandate of Peace):
+// exile every spell and ability on the stack (this one too), then skip straight to the cleanup step / past combat.
+import { registerEffect } from '../registry.js';
+import { moveObject } from '../ops.js';
+import { resolveDefined } from '../defined.js';
+import type { Ctx } from '../registry.js';
+import type { Gen } from '../util.js';
+
+function* exileStack(ctx: Ctx): Gen<void> {
+  const g = ctx.g;
+  const items = [...g.s.stack];
+  g.s.stack = [];
+  for (const it of items) {
+    if (it.kind !== 'spell') continue;
+    const o = g.obj(it.id);
+    if (o && o.zone === 'stack') yield* moveObject(g, o.id, 'exile', {});
+  }
+  // the resolving spell itself
+  const self = ctx.source && g.obj(ctx.source.id);
+  if (self && self.zone === 'stack') yield* moveObject(g, self.id, 'exile', {});
+  g.s.pending = [];
+  g.touch();
+}
+
+registerEffect('EndTurn', {
+  handledParams: ['Defined', 'Optional'],
+  *resolve(ctx, ab) {
+    const g = ctx.g;
+    // "The player whose turn it is may end the turn" (Sundial of the Infinite)
+    if (ab.params.Optional === 'True') {
+      const who = ab.params.Defined ? resolveDefined(ctx, ab.params.Defined).players[0] ?? ctx.controller : ctx.controller;
+      const resp = yield { kind: 'chooseOption', purpose: 'other', player: who, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: end the turn?`, options: [{ id: 'yes', label: 'End the turn' }, { id: 'no', label: 'Don\'t' }], min: 1, max: 1, cancellable: false };
+      if (!(resp.kind === 'options' && resp.ids[0] === 'yes')) return;
+    }
+    yield* exileStack(ctx);
+    g.s.endTurnNow = true;
+    g.log(`${ctx.sourceName} ends the turn.`, { kind: 'game' });
+  },
+});
+
+registerEffect('EndCombatPhase', {
+  handledParams: [],
+  *resolve(ctx) {
+    const g = ctx.g;
+    if (!g.s.combat && !['beginCombat', 'declareAttackers', 'declareBlockers', 'firstStrikeDamage', 'combatDamage', 'endCombat'].includes(g.s.step)) return;
+    yield* exileStack(ctx);
+    g.s.endCombatNow = true;
+    g.log(`${ctx.sourceName} ends the combat phase.`, { kind: 'game' });
+  },
+});
+
+// ChooseDirection (Pramikon, Order of Succession, Aminatou): left (the next player in turn order) or right
+registerEffect('ChooseDirection', {
+  handledParams: [],
+  *resolve(ctx) {
+    const g = ctx.g;
+    const resp = yield { kind: 'chooseOption', purpose: 'other', player: ctx.controller, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: choose a direction`, options: [{ id: 'left', label: 'Left (next in turn order)' }, { id: 'right', label: 'Right' }], min: 1, max: 1, cancellable: false };
+    const dir: 'left' | 'right' = resp.kind === 'options' && resp.ids[0] === 'right' ? 'right' : 'left';
+    const src = ctx.source && g.obj(ctx.source.id);
+    if (src) src.chosen = { ...(src.chosen ?? {}), direction: dir };
+    ctx.scratch.direction = dir;
+    g.s.lastDirection = dir;
+    g.log(`${g.pn(ctx.controller)} chooses ${dir}.`);
+    g.touch();
+  },
+});
+
+/** The next player after `p` in direction `dir` (left = turn order). */
+export function nextInDirection(g: import('../core.js').G, p: string, dir: 'left' | 'right'): string {
+  if (dir === 'left') return g.nextPlayer(p);
+  const order = g.apnap(p);
+  return order[order.length - 1] ?? p;
+}

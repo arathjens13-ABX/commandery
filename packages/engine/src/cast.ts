@@ -463,8 +463,8 @@ function faceFor(g: G, obj: GameObject, idx: number): CardFace | undefined {
 // ---------------------------------------------------------------------------------------------------------------
 // MayPlay statics ("You may play lands from your graveyard", "you may cast the top card of your library", ...)
 // ---------------------------------------------------------------------------------------------------------------
-export interface MayPlayGrant { free: boolean; /** MayPlayLimit$: turn tally key counting uses of this static */ limitKey?: string; /** the object granting it */ source?: ObjectId; /** MayPlayAltManaCost$: paid instead of the mana cost (Bolas's Citadel) */ altCost?: string }
-const MAYPLAY_OK = new Set(['Mode', 'MayPlay', 'Affected', 'AffectedZone', 'EffectZone', 'MayPlayWithoutManaCost', 'Description', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone', 'PresentPlayer', 'MayPlayLimit', 'MayPlayAltManaCost', 'ValidAfterStack']);
+export interface MayPlayGrant { free: boolean; /** MayPlayLimit$: turn tally key counting uses of this static */ limitKey?: string; /** the object granting it */ source?: ObjectId; /** MayPlayAltManaCost$: paid instead of the mana cost (Bolas's Citadel) */ altCost?: string; /** RaiseCost$: an additional cost to cast it this way (Into the Pit, Dragon Man) */ raiseCost?: string }
+const MAYPLAY_OK = new Set(['Mode', 'MayPlay', 'Affected', 'AffectedZone', 'EffectZone', 'MayPlayWithoutManaCost', 'Description', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone', 'PresentPlayer', 'MayPlayLimit', 'MayPlayAltManaCost', 'ValidAfterStack', 'RaiseCost']);
 const mayPlayCache = new WeakMap<G, { ver: number; player: PlayerId; map: Map<ObjectId, MayPlayGrant> }>();
 
 /** Objects `player` may play/cast from where they are because of a supported `Continuous | MayPlay$ True` static. */
@@ -506,7 +506,7 @@ export function mayPlayGrants(g: G, player: PlayerId): Map<ObjectId, MayPlayGran
             const vas = st.params.ValidAfterStack;
             if (vas && !(g.def(cand)?.faces[0]?.types.cardTypes.includes('Land')) && !matchesFilter(fc, vas.replace(/^Spell\b/, 'Card').replace(/,Spell\b/g, ',Card'), cand)) continue;
             const prev = map.get(cand.id);
-            map.set(cand.id, { free: st.params.MayPlayWithoutManaCost === 'True' || !!prev?.free, limitKey: prev && !prev.limitKey ? undefined : limitKey, source: prev?.source ?? src.id, ...(st.params.MayPlayAltManaCost && !prev ? { altCost: st.params.MayPlayAltManaCost } : {}) });
+            map.set(cand.id, { free: st.params.MayPlayWithoutManaCost === 'True' || !!prev?.free, limitKey: prev && !prev.limitKey ? undefined : limitKey, source: prev?.source ?? src.id, ...(st.params.MayPlayAltManaCost && !prev ? { altCost: st.params.MayPlayAltManaCost } : {}), ...(st.params.RaiseCost && !prev ? { raiseCost: st.params.RaiseCost } : {}) });
           }
         }
       }
@@ -623,6 +623,12 @@ export function castOptionsFor(g: G, player: PlayerId, obj: GameObject): CastOpt
         const apc = parseCosts(grant.altCost.trim());
         if (apc.unsupported.length || apc.tap || apc.untap) continue;
         out.push({ obj, faceIndex: fi, alt: 'mayplay', label: `${f.name} (from ${obj.zone}, ${grant.altCost.includes('PayLife') ? 'pay life' : grant.altCost})`, slots: apc.slots, hasX: apc.hasX, extra: apc.parts.length ? apc : null, castFrom: obj.zone, commander: false });
+        continue;
+      }
+      if (grant.raiseCost) {
+        const rpc = parseCosts(grant.raiseCost.trim());
+        if (rpc.unsupported.length || rpc.tap || rpc.untap) continue;
+        out.push({ obj, faceIndex: fi, alt: grant.free ? 'free' : 'mayplay', label: `${f.name} (from ${obj.zone}, with an additional cost)`, slots: [...(grant.free ? [] : pc.slots), ...rpc.slots], hasX: !grant.free && pc.hasX, extra: rpc.parts.length ? rpc : null, castFrom: obj.zone, commander: false });
         continue;
       }
       out.push({ obj, faceIndex: fi, alt: grant.free ? 'free' : 'mayplay', label: `${f.name} (from ${obj.zone})`, slots: grant.free ? [] : pc.slots, hasX: !grant.free && pc.hasX, extra: null, castFrom: obj.zone, commander: false });

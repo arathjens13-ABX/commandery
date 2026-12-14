@@ -242,6 +242,8 @@ export function unknownFilterParts(spec: string): string[] {
       let t = p.text;
       if (t.startsWith('!')) t = t.slice(1);
       // ability filters (ValidSA$ Activated.Equip): see triggers/abilityCast.ts saMatches
+      // ValidSA$ Spell.MayPlaySource / Spell.Kicked ... on cast triggers: see triggers/spellCast.ts spellSaMatches
+      if (alt.type.trim() === 'Spell' && ['MayPlaySource', 'Kicked', 'Warp', 'singleTarget'].includes(t)) continue;
       if (saSpec) { if (SA_PROPS.has(t) || /^ManaSpent ?(GE|LE|EQ)\d+$/.test(t)) continue; out.push(t); continue; }
       if (getFilterProp(t)) continue;
       // generic type/color/subtype words are fine: start with capital (or non + capital)
@@ -252,7 +254,7 @@ export function unknownFilterParts(spec: string): string[] {
   }
   return out;
 }
-const SA_PROPS = new Set(['ManaAbility', 'Loyalty', 'Ninjutsu', 'Exhaust', 'PowerUp', 'Equip', 'Cycling', 'Crew', 'YouCtrl', 'OppCtrl']);
+const SA_PROPS = new Set(['MayPlaySource', 'ManaAbility', 'Loyalty', 'Ninjutsu', 'Exhaust', 'PowerUp', 'Equip', 'Cycling', 'Crew', 'YouCtrl', 'OppCtrl']);
 /** A word wordMatch understands: card type, colour, or a type the database has seen (else it would silently match nothing). */
 function knownWord(l: string): boolean {
   if (CARD_TYPES.has(l) || COLOR_NAME[l] || ['permanent', 'token', 'colorless', 'multicolor', 'multicolored', 'monocolor', 'monocolored', 'card'].includes(l)) return true;

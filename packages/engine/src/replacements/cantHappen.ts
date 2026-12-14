@@ -4,7 +4,7 @@ import { registerReplacement } from '../registry.js';
 import { filterCtxFor, matchesFilter, withRemembered } from '../filters.js';
 
 registerReplacement('Untap', {
-  handledParams: ['ValidCard', 'ValidStepTurnToController', 'ActiveZones', 'Layer', 'Description'],
+  handledParams: ['ValidCard', 'ValidStepTurnToController', 'ActiveZones', 'Layer', 'Description', 'EnduringStory'],
   applies(rc, ev) {
     const p = rc.repl.params;
     if (p.Layer !== 'CantHappen' || p.ReplaceWith) return false;
@@ -17,6 +17,8 @@ registerReplacement('Untap', {
       const fc2 = filterCtxFor(rc.g, o.controller, rc.source, rc.svars);
       if (!matchesFilter(fc2, p.ValidStepTurnToController, o.controller)) return false;
     }
+    // "doesn't untap during your untap step unless you have an enduring story" (Storied)
+    if (p.EnduringStory !== undefined && !!rc.g.player(rc.controller).enduringStory !== (p.EnduringStory === 'True')) return false;
     return true;
   },
   *apply(_rc, ev) { return { ev, prevented: true }; },

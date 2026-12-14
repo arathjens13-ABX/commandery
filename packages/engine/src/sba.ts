@@ -63,6 +63,14 @@ export function* performSBA(g: G): Gen<boolean> {
       const mine = g.battlefieldOf(pl.id);
       if (mine.length >= 10 && mine.some((o) => hasKeyword(chars(g, o), 'Ascend'))) { pl.cityBlessing = true; g.log(`${g.pn(pl.id)} gets the city's blessing.`); g.touch(); }
     }
+    // ---- Storied: three or more artifacts, legendaries and/or Sagas with a Storied permanent gives an enduring story
+    for (const pl of g.alivePlayers()) {
+      if (pl.enduringStory) continue;
+      const mine = g.battlefieldOf(pl.id);
+      if (!mine.some((o) => hasKeyword(chars(g, o), 'Storied'))) continue;
+      const n = mine.filter((o) => { const c = chars(g, o); return c.types.includes('artifact') || c.supertypes.includes('Legendary') || c.subtypes.includes('Saga'); }).length;
+      if (n >= 3) { pl.enduringStory = true; g.log(`${g.pn(pl.id)} has an enduring story.`); g.touch(); }
+    }
     // ---- objects, determined simultaneously
     const toGrave: GameObject[] = [];
     const toDestroy: GameObject[] = [];

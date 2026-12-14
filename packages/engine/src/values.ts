@@ -266,6 +266,7 @@ export function conditionOk(ctx: Ctx, p: Record<string, string>, prefix = ''): b
       case 'True': break;
       case 'Monarch': if (g.s.monarch !== you) return false; break;
       case 'Blessing': if (!g.player(you).cityBlessing) return false; break;
+      case 'EnduringStory': if (!g.player(you).enduringStory) return false; break;
       case 'MaxSpeed': if ((g.player(you).speed ?? 0) < 4) return false; break;
       case 'Night': if (g.s.dayNight !== 'night') return false; break;
       case 'Day': if (g.s.dayNight !== 'day') return false; break;

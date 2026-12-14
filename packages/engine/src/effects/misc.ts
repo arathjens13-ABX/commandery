@@ -4,6 +4,7 @@ import { registerEffect } from '../registry.js';
 import { drawCards, createToken, gainLife, loseLife, moveObject, shuffleLibrary, tapObject } from '../ops.js';
 import { emit, emitDiscardedAll } from '../events.js';
 import { EngineUnsupported, runChain } from '../resolve.js';
+import { resolveDefined } from '../defined.js';
 import { evalNum } from '../values.js';
 import { svarAbility } from '../abilities.js';
 import { addEffect } from '../effectsUtil.js';
@@ -152,13 +153,14 @@ registerEffect('MultiplyCounter', {
 });
 
 registerEffect('TapOrUntap', {
-  handledParams: [],
+  handledParams: ['Tapper'],
   *resolve(ctx, ab) {
-    if (ab.params.Tapper || ab.params.TargetingPlayer) throw new EngineUnsupported('TapOrUntap variant');
+    // "Tapper$ TriggeredAttackingPlayer" (Curse of Inertia): that player decides
+    const who = ab.params.Tapper ? resolveDefined(ctx, ab.params.Tapper).players[0] ?? ctx.controller : ctx.controller;
     for (const o0 of subjects(ctx, ab, 'Self').objects) {
       const o = ctx.g.obj(o0.id);
       if (!o || o.zone !== 'battlefield') continue;
-      const resp = yield { kind: 'chooseOption', purpose: 'other', player: ctx.controller, sourceId: ctx.source?.id, prompt: `Tap or untap ${ctx.g.nameOf(o)}?`, options: [{ id: 'tap', label: 'Tap' }, { id: 'untap', label: 'Untap' }], min: 1, max: 1, cancellable: false };
+      const resp = yield { kind: 'chooseOption', purpose: 'other', player: who, sourceId: ctx.source?.id, prompt: `Tap or untap ${ctx.g.nameOf(o)}?`, options: [{ id: 'tap', label: 'Tap' }, { id: 'untap', label: 'Untap' }], min: 1, max: 1, cancellable: false };
       tapObject(ctx.g, o, !(resp.kind === 'options' && resp.ids[0] === 'untap'));
     }
   },

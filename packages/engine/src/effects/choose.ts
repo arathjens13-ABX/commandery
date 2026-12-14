@@ -20,7 +20,7 @@ function choosers(ctx: Ctx, def: string | undefined): PlayerId[] {
 }
 
 registerEffect('ChooseCard', {
-  handledParams: ['Choices', 'ChoiceZone', 'ChoiceTitle', 'Amount', 'MinAmount', 'Mandatory', 'AtRandom', 'RememberChosen', 'ImprintChosen', 'ForgetChosen', 'DefinedCards', 'Reveal', 'ControlledByPlayer', 'ChooseEach'],
+  handledParams: ['Choices', 'ChoiceZone', 'ChoiceTitle', 'Amount', 'MinAmount', 'Mandatory', 'AtRandom', 'RememberChosen', 'ImprintChosen', 'ForgetChosen', 'DefinedCards', 'Reveal', 'ControlledByPlayer', 'ChooseEach', 'StartingWith', 'Optional'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;
@@ -29,7 +29,15 @@ registerEffect('ChooseCard', {
     const max = p.Amount !== undefined ? evalNum(ctx, p.Amount) : 1;
     if (max > 1 && p.RememberChosen !== 'True' && p.ImprintChosen !== 'True') throw new EngineUnsupported('ChooseCard of several cards without Remember/Imprint');
     const zones = (p.ChoiceZone ?? 'Battlefield').toLowerCase().split(',').map((z) => z.trim());
-    for (const who of choosers(ctx, p.Defined)) {
+    // "Starting with you / the next opponent in turn order, each player chooses ..." (Druid of Purification, Sadistic Shell Game)
+    let order = choosers(ctx, p.Defined);
+    if (p.StartingWith) {
+      const all = g.apnap(p.StartingWith === 'Opponent' ? g.nextPlayer(ctx.controller) : ctx.controller);
+      order = all.filter((x) => order.includes(x));
+    }
+    const several = order.length > 1;
+    if (several && ctx.source && !p.ChooseEach) ctx.source.chosen.cards = [];
+    for (const who of order) {
       const fc = filterCtxOf(ctx);
       fc.controller = ctx.controller;
       let pool: GameObject[];
@@ -68,6 +76,7 @@ registerEffect('ChooseCard', {
       if (!chosen.length) continue;
       if (p.Reveal === 'True') g.log(`${g.pn(who)} chooses ${chosen.map((o) => g.r(o)).join(', ')}.`);
       if (ctx.source && max === 1) ctx.source.chosen.card = chosen[0].id;
+      if (ctx.source && several) ctx.source.chosen.cards = [...(ctx.source.chosen.cards ?? []), ...chosen.map((o) => o.id)];
       if (p.RememberChosen === 'True') for (const o of chosen) if (!ctx.remembered.includes(o.id)) ctx.remembered.push(o.id);
       if (p.ImprintChosen === 'True') for (const o of chosen) if (!ctx.imprinted.includes(o.id)) ctx.imprinted.push(o.id);
     }

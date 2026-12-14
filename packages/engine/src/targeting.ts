@@ -13,6 +13,7 @@ import { hasProtectionFrom } from './ops.js';
 import { queryStatic } from './statics.js';
 import { evalNum } from './values.js';
 import { chainOf, svarAbility } from './abilities.js';
+import { resolveDefined } from './defined.js';
 
 export interface TargetNeed {
   key: string; // ability key in the chain
@@ -155,12 +156,19 @@ export function* chooseTargetsFor(ctx: Ctx, needs: TargetNeed[], cancellable: bo
     else if (n.legal.length === 0) result[n.key] = [];
     else ask.push(n);
   }
-  if (ask.length) {
-    const specs: TargetSpec[] = ask.map((n, i) => ({ id: `t${i}`, prompt: n.prompt, min: n.min, max: Math.min(n.max, n.legal.length), legal: n.legal }));
-    const resp = yield { kind: 'chooseTargets', player, prompt: `Choose targets for ${ctx.sourceName}`, sourceId: ctx.source?.id, specs, cancellable };
+  // "TargetingPlayer$ TriggeredPlayer" / "an opponent chooses the target" (Curse of Inertia, Dueling Grounds...): that player picks
+  const groups = new Map<PlayerId, TargetNeed[]>();
+  for (const n of ask) {
+    const who = n.ab.params.TargetingPlayer ? yield* targetingPlayer(ctx, n.ab.params.TargetingPlayer, player) : player;
+    if (!groups.has(who)) groups.set(who, []);
+    groups.get(who)!.push(n);
+  }
+  for (const [who, list] of groups) {
+    const specs: TargetSpec[] = list.map((n, i) => ({ id: `t${i}`, prompt: n.prompt, min: n.min, max: Math.min(n.max, n.legal.length), legal: n.legal }));
+    const resp = yield { kind: 'chooseTargets', player: who, prompt: `Choose targets for ${ctx.sourceName}`, sourceId: ctx.source?.id, specs, cancellable: cancellable && who === player };
     if (resp.kind === 'cancel') return null;
     if (resp.kind !== 'targets') return null;
-    ask.forEach((n, i) => { result[n.key] = resp.targets[`t${i}`] ?? []; });
+    list.forEach((n, i) => { result[n.key] = resp.targets[`t${i}`] ?? []; });
   }
   // group restrictions across the chosen targets (the choice UI only knows min/max): trim to what's allowed
   for (const n of needs) {
@@ -191,6 +199,20 @@ function groupRestrict(ctx: Ctx, n: TargetNeed, picked: TargetRef[]): TargetRef[
     out.push(t);
   }
   return out;
+}
+
+/** Who picks the targets for "TargetingPlayer$ X": a Defined player, or (Player / Opponent) one the controller names. */
+function* targetingPlayer(ctx: Ctx, spec: string, me: PlayerId): Gen<PlayerId> {
+  const g = ctx.g;
+  if (spec === 'Player' || spec === 'Opponent') {
+    const cands = spec === 'Opponent' ? g.opponents(me) : g.alivePlayers().map((p) => p.id);
+    if (cands.length <= 1) return cands[0] ?? me;
+    const resp = yield { kind: 'chooseOption', purpose: 'player', player: me, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: which player chooses the target?`, options: cands.map((id) => ({ id, label: g.pn(id), ref: { kind: 'player' as const, id } })), min: 1, max: 1, cancellable: false };
+    const pick = resp.kind === 'options' ? resp.ids[0] : undefined;
+    return cands.find((c) => c === pick) ?? cands[0];
+  }
+  // a Defined word that needs the parent's targets (ParentTargetedController) isn't resolvable while targets are being chosen
+  try { return resolveDefined(ctx, spec).players.find((p) => g.player(p)?.status === 'playing') ?? me; } catch { return me; }
 }
 
 function g0(ctx: Ctx, player: PlayerId) {

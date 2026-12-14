@@ -121,7 +121,7 @@ export function* priorityRound(g: G): Gen<void> {
   while (true) {
     if (++guard > 200000) throw new Error('priority loop runaway');
     yield* checkpoint(g);
-    if (g.finished() || g.s.turnAborted) return;
+    if (g.finished() || g.s.turnAborted || g.s.endTurnNow || g.s.endCombatNow) return;
     const s2 = g.s;
     let pid = s2.priority;
     if (!pid || g.player(pid).status !== 'playing') {

@@ -74,6 +74,17 @@ function* resolveEffectBody(ctx: Ctx, ab: ScriptAbility): Gen<void> {
         }
         const sp = st.params;
         if (sp.MayPlay === 'True') { grantPlay(ctx, p, sp); continue; }
+        // "You may look at that card for as long as it remains exiled" (Intet, Ugin the Ineffable): a face-down exiled card's viewer
+        if (sp.MayLookAt && Object.keys(sp).every((k) => ['Mode', 'Affected', 'AffectedZone', 'MayLookAt', 'Description', 'EffectZone'].includes(k)) && (sp.AffectedZone ?? 'Exile') === 'Exile') {
+          const rem: string[] = [...ctx.remembered];
+          for (const n of (p.RememberObjects ?? '').split(',').map((x) => x.trim()).filter(Boolean)) if (!['Remembered', 'RememberedCard', 'DirectRemembered'].includes(n)) rem.push(...resolveDefined(ctx, n).objects.map((o) => o.id));
+          const fc = filterCtxFor(g, ctx.controller, ctx.source, ctx.svars);
+          fc.remembered = rem;
+          const viewer = sp.MayLookAt === 'You' ? ctx.controller : undefined;
+          if (viewer) for (const o of g.inZone('exile')) if (matchesFilter(fc, sp.Affected ?? 'Card.IsRemembered', o)) (o.special ??= {}).lookBy = viewer;
+          g.touch();
+          continue;
+        }
         // player-only continuous statics ("you have no maximum hand size", "you may play an additional land on each of your turns"):
         // kept as a static line, read by statics/continuous.ts (effectiveMaxHandSize, extraLandPlays)
         const PLAYER_ONLY = ['SetMaxHandSize', 'RaiseMaxHandSize', 'AdjustLandPlays'];

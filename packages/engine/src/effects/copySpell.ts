@@ -16,11 +16,12 @@ import { getEffect } from '../registry.js';
 import { collectNeeds, chooseTargetsFor, announceTargets } from '../targeting.js';
 import { ctxFor } from '../resolve.js';
 import { emit } from '../events.js';
-import { num, yesNo } from './util.js';
+import { num, yesNo, chooseCards } from './util.js';
+import { matchesFilter, filterCtxOf } from '../filters.js';
 import { EngineUnsupported } from '../resolve.js';
 
 /** Put a copy of the spell `item` on the stack under `controller`. Returns the new stack item (or null). */
-export function* copySpellOnStack(g: G, item: StackItem, controller: PlayerId, opts: { mayChooseTargets?: boolean; ctx?: Ctx } = {}): Gen<StackItem | null> {
+export function* copySpellOnStack(g: G, item: StackItem, controller: PlayerId, opts: { mayChooseTargets?: boolean; ctx?: Ctx; targets?: Record<string, TargetRef[]> } = {}): Gen<StackItem | null> {
   const orig = g.obj(item.id);
   if (!orig || item.kind !== 'spell') return null;
   const o: GameObject = newObject(g, {
@@ -31,7 +32,8 @@ export function* copySpellOnStack(g: G, item: StackItem, controller: PlayerId, o
     ...structuredClone(item), id: o.id, sourceId: o.id, controller, isCopy: true, exileAfter: false, sourceLki: undefined,
   };
   delete (copy as Partial<StackItem>).sourceLki;
-  if (opts.mayChooseTargets) {
+  if (opts.targets) copy.targets = { ...copy.targets, ...opts.targets };
+  else if (opts.mayChooseTargets) {
     const cx = ctxFor(g, { controller, source: o, svars: copy.svars, x: copy.x });
     cx.item = copy;
     cx.modes = copy.modes;
@@ -61,12 +63,12 @@ function describe(g: G, ts: TargetRef[]): string {
 }
 
 registerEffect('CopySpellAbility', {
-  handledParams: ['Defined', 'ValidTgts', 'TargetType', 'MayChooseTarget', 'Amount', 'Controller', 'Optional', 'TgtPrompt', 'ValidTgtsDesc', 'RememberCopies', 'RememberNewCard', 'AILogic', 'StackDescription'],
+  handledParams: ['Defined', 'ValidTgts', 'TargetType', 'MayChooseTarget', 'Amount', 'Controller', 'Optional', 'TgtPrompt', 'ValidTgtsDesc', 'RememberCopies', 'RememberNewCard', 'AILogic', 'StackDescription', 'CopyForEachCanTarget', 'ChooseOnlyOne'],
   aiKind: 'draw',
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;
-    if (p.CopyForEachCanTarget || p.SetPower || p.AddTypes || p.NonLegendary || p.DefinedTarget) throw new EngineUnsupported('CopySpellAbility variant');
+    if (p.SetPower || p.AddTypes || p.NonLegendary || p.DefinedTarget) throw new EngineUnsupported('CopySpellAbility variant');
     let objs: GameObject[];
     if (p.ValidTgts !== undefined) objs = ctx.targets.filter((t) => t.kind === 'object').map((t) => g.obj(t.id)).filter((o): o is GameObject => !!o);
     else objs = resolveDefined(ctx, p.Defined ?? 'Targeted').objects.map((o) => g.obj(o.id)).filter((o): o is GameObject => !!o);
@@ -81,6 +83,31 @@ registerEffect('CopySpellAbility', {
     const who: PlayerId = p.Controller ? resolveDefined(ctx, p.Controller).players[0] ?? ctx.controller : ctx.controller;
     const n = p.Amount ? num(ctx, ab, 'Amount', 1) : 1;
     if (p.Optional === 'True' && !(yield* yesNo(ctx, who, `${ctx.sourceName}: copy ${g.nameOf(g.mustObj(items[0].id))}?`))) return;
+    // "copy that spell for each other creature it could target; each copy targets a different one of them"
+    // (Mirrorwing Dragon, Zada, Precursor Golem, Ink-Treader Nephilim)
+    if (p.CopyForEachCanTarget) {
+      for (const it of items) {
+        const orig = g.obj(it.id);
+        if (!orig) continue;
+        const cx = ctxFor(g, { controller: who, source: orig, svars: it.svars, x: it.x });
+        cx.item = it; cx.modes = it.modes;
+        const need = collectNeeds(cx, it.ability, it.modes).find((nd) => nd.max === 1);
+        if (!need) continue;
+        const fc = filterCtxOf(ctx);
+        const current = new Set((it.targets[need.key] ?? []).map((t) => t.id));
+        let cands = need.legal.filter((t) => !current.has(t.id) && matchesFilter(fc, p.CopyForEachCanTarget!, t.kind === 'player' ? t.id : g.obj(t.id) ?? t.id));
+        if (p.ChooseOnlyOne === 'True' && cands.length > 1) {
+          const objsC = cands.map((t) => g.obj(t.id)).filter((o): o is GameObject => !!o);
+          const pick = objsC.length ? (yield* chooseCards(ctx, who, objsC, 1, 1, `${ctx.sourceName}: choose the new target for the copy`))[0] : undefined;
+          cands = pick ? cands.filter((t) => t.id === pick.id) : cands.slice(0, 1);
+        }
+        for (const t of cands) {
+          const c = yield* copySpellOnStack(g, it, who, { ctx, targets: { [need.key]: [t] } });
+          if (c && (p.RememberCopies === 'True' || p.RememberNewCard === 'True')) ctx.remembered.push(c.id);
+        }
+      }
+      return;
+    }
     for (const it of items) {
       for (let i = 0; i < n; i++) {
         const c = yield* copySpellOnStack(g, it, who, { mayChooseTargets: p.MayChooseTarget === 'True', ctx });

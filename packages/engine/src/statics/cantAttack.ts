@@ -1,3 +1,4 @@
+import { nextInDirection } from '../effects/endTurn.js';
 import { registerStatic } from '../registry.js';
 import { matchSubject } from './common.js';
 import { matchesFilter } from '../filters.js';
@@ -5,10 +6,16 @@ import { staticFc } from './common.js';
 import type { GameObject } from '../state.js';
 
 registerStatic('CantAttack', {
-  handledParams: ['ValidCard', 'Target', 'EffectZone', 'Description', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone'],
+  handledParams: ['ValidCard', 'Target', 'DefenderNotNearestToYouInChosenDirection', 'EffectZone', 'Description', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone'],
   applies(sc, subject, extra) {
     if (!subject || typeof subject === 'string') return false;
     if (!matchSubject(sc, 'ValidCard', subject)) return false;
+    // Pramikon / Aminatou: "each player may attack only the nearest opponent in the chosen direction"
+    if (sc.st.params.DefenderNotNearestToYouInChosenDirection === 'True') {
+      if (!extra?.defender) return false;
+      const dir = sc.source.chosen?.direction ?? sc.g.s.lastDirection ?? 'left';
+      return extra.defender !== nextInDirection(sc.g, subject.controller, dir);
+    }
     const tgt = sc.st.params.Target;
     if (tgt && extra?.defender) return matchesFilter(staticFc(sc), tgt, extra.defender as string);
     if (tgt && !extra?.defender) return false; // a restricted "can't attack X" only matters when a defender is known
@@ -47,6 +54,12 @@ registerStatic('CantAttackUnless', {
   applies(sc, subject, extra) {
     if (!subject || typeof subject === 'string') return false;
     if (!matchSubject(sc, 'ValidCard', subject)) return false;
+    // Pramikon / Aminatou: "each player may attack only the nearest opponent in the chosen direction"
+    if (sc.st.params.DefenderNotNearestToYouInChosenDirection === 'True') {
+      if (!extra?.defender) return false;
+      const dir = sc.source.chosen?.direction ?? sc.g.s.lastDirection ?? 'left';
+      return extra.defender !== nextInDirection(sc.g, subject.controller, dir);
+    }
     const tgt = sc.st.params.Target;
     if (tgt && extra?.defender) return tgt.split(',').some((t) => matchesFilter(staticFc(sc), t, extra.defender as string));
     return !tgt;
