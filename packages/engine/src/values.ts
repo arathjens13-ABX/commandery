@@ -507,6 +507,8 @@ export function registerCoreValues(): void {
     for (const o of ctx.g.battlefieldOf(ctx.controller)) n += ((chars(ctx.g, o).manaCost ?? '').match(re) ?? []).length;
     return n;
   });
+  // turns you've begun this game, counting this one (Black Tulip, Jace Reawakened)
+  rv('Count$YourTurns', (ctx) => ctx.g.s.turnsTaken?.[ctx.controller] ?? 0);
   rv('Count$ThisTurnCast_Card', (ctx) => (ctx.g.s.turnInfo.cast[ctx.controller] ?? []).length);
   rv('Count$ThisTurnCast_Instant', (ctx) => (ctx.g.s.turnInfo.cast[ctx.controller] ?? []).filter((c) => c.types.includes('instant')).length);
   rv('Count$ThisTurnCast_Sorcery', (ctx) => (ctx.g.s.turnInfo.cast[ctx.controller] ?? []).filter((c) => c.types.includes('sorcery')).length);

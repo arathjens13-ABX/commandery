@@ -89,7 +89,9 @@ export function parseFilter(spec: string): ParsedAlt[] {
     const dot = alt.indexOf('.');
     const type = dot < 0 ? alt : alt.slice(0, dot);
     // "ControlledBy Player.<prop>" keeps its player filter together (Steel Hellkite)
-    const rest = dot < 0 ? '' : alt.slice(dot + 1).replace(/\b(ControlledBy|OwnedBy) Player\./g, '$1 Player~');
+    const rest = dot < 0 ? '' : alt.slice(dot + 1).replace(/\b(ControlledBy|OwnedBy|attacking) Player\./g, '$1 Player~')
+      // "controlsCreature.powerGE4" / "controlsCreature.attacking Player~EnchantedBy": the inner filter stays with controls
+      .replace(/\bcontrols([A-Z]\w*)\.([^+.]+)/g, 'controls$1~$2');
     const props = rest
       ? splitTop(rest, /[.+]/).map((t) => t.trim()).filter(Boolean).map((t) => ({ neg: false, text: t }))
       : [];
@@ -333,7 +335,7 @@ export function registerCoreFilterProps(): void {
   for (const k of ['attackingYouOrYourPW', 'attackingYouOrYourPWLKI']) r(k, (fc, c) => { const o = obj(c); return !!o && !!fc.g.s.combat?.attackers.find((a) => a.id === o.id && a.defender === fc.controller); });
   r('enchanted', (fc, c) => { const o = obj(c); return !!o && fc.g.battlefieldOf(o.controller).concat(fc.g.inZone('battlefield')).some((x) => x.attachedTo === o.id && charsOf(fc, x).subtypes.includes('Aura')); });
   r('equipped', (fc, c) => { const o = obj(c); return !!o && fc.g.inZone('battlefield').some((x) => x.attachedTo === o.id && charsOf(fc, x).subtypes.includes('Equipment')); });
-  r('EnchantedBy', (fc, c) => { const o = obj(c); const src = fc.source; return !!o && !!src && (src.attachedTo === o.id || (src.lastAttachedTo === o.id && !fc.g.s.objects[o.id])); });
+  r('EnchantedBy', (fc, c) => { if (isPlayerCand(c)) return !!fc.source && fc.source.attachedTo === c; const o = obj(c); const src = fc.source; return !!o && !!src && (src.attachedTo === o.id || (src.lastAttachedTo === o.id && !fc.g.s.objects[o.id])); });
   r('EquippedBy', (fc, c) => { const o = obj(c); const src = fc.source; return !!o && !!src && (src.attachedTo === o.id || (src.lastAttachedTo === o.id && !fc.g.s.objects[o.id])); });
   r('Enchanting', (fc, c) => { const o = obj(c); const src = fc.source; return !!o && !!src && o.attachedTo === src.id; });
   r('Equipping', (fc, c) => { const o = obj(c); const src = fc.source; return !!o && !!src && o.attachedTo === src.id; });

@@ -79,8 +79,14 @@ export function* performSBA(g: G): Gen<boolean> {
     for (const o of bf) {
       const c = chars(g, o);
       if (c.subtypes.includes('Aura')) {
-        const to = o.attachedTo ? g.obj(o.attachedTo) : undefined;
-        if (!to || to.zone !== 'battlefield' || !auraLegal(g, o, to)) { if (!toGrave.includes(o)) toGrave.push(o); }
+        const pl = o.attachedTo ? g.s.players.find((p) => p.id === o.attachedTo) : undefined;
+        if (pl) {
+          // attached to a player (curses, 303.4): stays while that player is in the game and the Aura can enchant players
+          if (pl.status !== 'playing' || !auraLegalPlayer(g, o, pl.id)) { if (!toGrave.includes(o)) toGrave.push(o); }
+        } else {
+          const to = o.attachedTo ? g.obj(o.attachedTo) : undefined;
+          if (!to || to.zone !== 'battlefield' || !auraLegal(g, o, to)) { if (!toGrave.includes(o)) toGrave.push(o); }
+        }
       } else if (c.subtypes.includes('Equipment') && o.attachedTo) {
         const to = g.obj(o.attachedTo);
         if (!to || to.zone !== 'battlefield' || !chars(g, to).types.includes('creature')) { o.attachedTo = undefined; changed = true; g.touch(); }
@@ -340,3 +346,14 @@ export function checkGameEnd(g: G): void {
 }
 
 void hasKeyword;
+
+/** Can `aura` enchant player `pid`? (Enchant player / Enchant opponent) */
+export function auraLegalPlayer(g: G, aura: GameObject, pid: string): boolean {
+  const c = chars(g, aura);
+  let spec = '';
+  for (const k of c.keywords) if (keywordName(k) === 'Enchant') spec = keywordArg(k).split(':')[0] || '';
+  const base = spec.split('.')[0].toLowerCase();
+  if (base === 'player') return !/Opponent|OppCtrl/.test(spec) || pid !== aura.controller;
+  if (base === 'opponent') return pid !== aura.controller;
+  return false;
+}
