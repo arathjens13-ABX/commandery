@@ -8,6 +8,7 @@ import { cx } from '../lib/util';
 import { useSettings } from '../lib/settings';
 import { parseManaCost, parseSymbol } from '../lib/mana';
 import { CardTile } from './BFCard';
+import { AttackerRead, BlockerTraits } from './BlockRead';
 import { arrangeResponse, initArrange, mustPlaceAll, moveCard, shiftCard, validateArrange, type ArrangeDecision, type ArrangeState } from './arrange';
 import { distributeResponse, distributeSum, initDistribute, refKey, stepAmount, validateDistribute, type DistributeDecision } from './distribute';
 import { useGame } from './ctx';
@@ -355,7 +356,8 @@ function BlockersPanel({ d, title, ix, respond, view }: { d: DecisionOf<'declare
     if (!errs.length) respond({ kind: 'blockers', blocks: blocksToResponse(blocks) });
   };
   const labels = useLabels(view, [...d.attackers, ...d.blockers.map((b) => b.id)]);
-  const blockedBy = (a: ObjectId) => Object.entries(blocks).filter(([, l]) => l.includes(a)).map(([b]) => labels[b] ?? objName(view, b));
+  const blockersOf = (a: ObjectId) => Object.entries(blocks).filter(([, l]) => l.includes(a)).map(([b]) => b);
+  const g = useGame();
   return (
     <Shell kind="blockers" title={title || 'Declare blockers'} hint={ix.st.blkPick ? `Click an attacker (here or on the table) for ${labels[ix.st.blkPick] ?? objName(view, ix.st.blkPick)} to block` : 'Click a blocker, then the attacker it blocks. Space = confirm.'}>
       <Keys onPrimary={confirm} onCancel={() => ix.patch(() => ({ blkPick: null }))} />
@@ -374,23 +376,24 @@ function BlockersPanel({ d, title, ix, respond, view }: { d: DecisionOf<'declare
         </div>
       ))}
       <div className="small">
-        <div className="muted">Attackers {ix.st.blkPick ? '(click one to block it)' : ''}</div>
-        <div className="row gap wrap">
+        <div className="muted">Attackers {ix.st.blkPick ? `(click one for ${labels[ix.st.blkPick] ?? objName(view, ix.st.blkPick)} to block it)` : '(hover for the full card)'}</div>
+        <div className="atk-reads">
           {d.attackers.map((a) => {
-            const bb = blockedBy(a);
             const can = !!ix.st.blkPick && !!d.blockers.find((b) => b.id === ix.st.blkPick)?.canBlock.includes(a);
             return (
-              <button
+              <AttackerRead
                 key={a}
-                className={cx('chip', bb.length > 0 && 'chip-on', can && 'chip-can')}
-                {...flashProps(a)}
+                view={view}
+                id={a}
+                label={labels[a] ?? objName(view, a)}
+                labels={labels}
+                blockers={blockersOf(a)}
+                pick={ix.st.blkPick}
+                can={can}
+                minBlockers={d.minBlockers?.[a]}
                 onClick={() => ix.onObjectClick(a)}
-                title={d.minBlockers?.[a] ? `needs ${d.minBlockers[a]}+ blockers` : ix.st.blkPick ? 'Block this attacker' : 'Select a blocker first'}
-              >
-                {labels[a]} <span className="muted">{describePerm(view.objects[a])}</span>
-                {d.minBlockers?.[a] && d.minBlockers[a]! > 1 ? ` (min ${d.minBlockers[a]})` : ''}
-                {bb.length > 0 && <span> ← {bb.join(', ')}</span>}
-              </button>
+                cardOf={g.cardOf}
+              />
             );
           })}
         </div>
@@ -401,7 +404,7 @@ function BlockersPanel({ d, title, ix, respond, view }: { d: DecisionOf<'declare
             <button className="btn-link" onClick={() => ix.onObjectClick(b.id)}>
               {labels[b.id]}
             </button>{' '}
-            <span className="muted">{describePerm(view.objects[b.id])}</span>
+            <span className="muted">{describePerm(view.objects[b.id])}</span> <BlockerTraits o={view.objects[b.id]} />
             {blocks[b.id]?.length ? <span> blocks {blocks[b.id]!.map((a) => labels[a] ?? objName(view, a)).join(', ')}</span> : <span className="muted"> (no block)</span>}
             {b.maxBlocks > 1 && <span className="badge">can block {b.maxBlocks}</span>}
           </li>
