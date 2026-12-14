@@ -41,7 +41,7 @@ export function redirectReplacer(svars: Record<string, string>, name: string | u
 }
 
 registerReplacement('DamageDone', {
-  handledParams: ['ValidSource', 'ValidTarget', 'IsCombat', 'Prevent', 'ReplaceWith', 'ActiveZones', 'Description', 'PreventionEffect', 'AlwaysReplace', 'ValidCard', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone', 'DamageTarget'],
+  handledParams: ['ValidSource', 'ValidTarget', 'IsCombat', 'Prevent', 'ReplaceWith', 'ActiveZones', 'Description', 'PreventionEffect', 'AlwaysReplace', 'ValidCard', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone', 'DamageTarget', 'ExecuteMode'],
   applies(rc, ev) {
     const p = rc.repl.params;
     if (p.Prevent !== 'True' && !damageAmountReplacer(rc.svars, p.ReplaceWith) && !preventionChain(rc.svars, p) && !redirectReplacer(rc.svars, p.ReplaceWith)) return false;

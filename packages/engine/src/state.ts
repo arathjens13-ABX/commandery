@@ -40,7 +40,7 @@ export interface GameObject {
   isToken: boolean;
   /** Set when the card is one of its owner's commanders. */
   commanderKey?: CommanderKey;
-  chosen: { color?: Color; /** two chosen colors (Seal of the Guildpact) */ colors?: Color[]; type?: string; player?: PlayerId; card?: ObjectId; /** several chosen cards (Cataclysm) */ cards?: ObjectId[]; name?: string; number?: number; mode?: string; room?: string };
+  chosen: { color?: Color; /** two chosen colors (Seal of the Guildpact) */ colors?: Color[]; type?: string; player?: PlayerId; card?: ObjectId; /** several chosen cards (Cataclysm) */ cards?: ObjectId[]; name?: string; number?: number; mode?: string; room?: string; /** ChooseDirection: left = next in turn order */ direction?: 'left' | 'right' };
   remembered: string[]; // object ids or "p:<player>"
   imprinted: string[];
   /** Info captured when cast / put on the battlefield (kicker, X, from zone) for Count$Kicked etc. */
@@ -123,6 +123,8 @@ export interface PlayerState {
   dungeonsCompleted?: string[];
   /** 702.131: the city's blessing (permanent once gained). */
   cityBlessing?: boolean;
+  /** Storied: an enduring story, for the rest of the game */
+  enduringStory?: boolean;
   /** The Ring (701.54): how many times the Ring has tempted this player, and their current Ring-bearer. */
   ringTempted?: number;
   ringBearer?: ObjectId;
@@ -411,6 +413,11 @@ export interface GameState {
   firstTurnDone: boolean;
   /** Set when the active player left the game mid-turn */
   turnAborted: boolean;
+  /** EndTurn (Time Stop, Sundial) / EndCombatPhase (Mandate of Peace): skip ahead to cleanup / past combat */
+  endTurnNow?: boolean;
+  endCombatNow?: boolean;
+  /** the last direction chosen by any ChooseDirection (Aminatou's "last chosen direction") */
+  lastDirection?: 'left' | 'right';
   /** Bumped on every mutation; keys the characteristics cache. */
   ver: number;
   /** Public version counter for `Game.version()` */

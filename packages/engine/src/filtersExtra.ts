@@ -5,6 +5,8 @@ import type { GameObject } from './state.js';
 import type { PlayerId } from '@commandery/shared';
 
 import { goaders } from './combat.js';
+import { auraLegal } from './sba.js';
+import { hasProtectionFrom } from './ops.js';
 const r = registerFilterProp;
 const ZONES = ['Battlefield', 'Graveyard', 'Hand', 'Stack', 'Exile', 'Library', 'Command'];
 for (const z of ZONES) r('inZone' + z, (_fc, c) => !!obj(c) && obj(c)!.zone === z.toLowerCase());
@@ -201,3 +203,15 @@ registerFilterPropPrefix('CastSa ', (fc, c, arg) => {
 });
 // curses: "creatures enchanted player controls" (Curse of Conformity, Curse of the Nightly Hunt)
 r('EnchantedPlayerCtrl', (fc, c) => { const o = obj(c); const at = fc.source?.attachedTo; return !!o && !!at && !fc.g.s.objects[at] && o.controller === at; });
+
+// "Aura.CanEnchantEquippedBy" (Holy Avenger, Mantle of the Ancients): an Aura / Equipment card that could be attached to
+// the permanent this object is attached to.
+registerFilterProp('CanEnchantEquippedBy', (fc, c) => {
+  const o = obj(c);
+  const src = fc.source;
+  const hostId = src?.attachedTo ?? src?.lastAttachedTo;
+  const host = typeof hostId === 'string' ? fc.g.s.objects[hostId] : undefined;
+  if (!o || !host || host.zone !== 'battlefield') return false;
+  if (charsOf(fc, o).subtypes.includes('Equipment')) return charsOf(fc, host).types.includes('creature') && !hasProtectionFrom(fc.g, host, o);
+  return auraLegal(fc.g, o, host);
+});

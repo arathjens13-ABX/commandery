@@ -226,6 +226,7 @@ function beginTurn(g: G): void {
   const s = g.s;
   s.turn++;
   s.turnAborted = false;
+  s.endTurnNow = false; s.endCombatNow = false;
   let pendingDayNight: 'day' | 'night' | undefined;
   // 726.2: day becomes night if last turn's active player cast no spells; night becomes day if they cast two or more
   if (s.dayNight && s.prevActive) {
@@ -319,6 +320,16 @@ export function* takeTurn(g: G): Gen<void> {
     }
     if (step !== 'untap') yield* priorityRound(g);
     else yield* checkpoint(g);
+    // EndTurn / EndCombatPhase resolved: leave combat, then go to cleanup (724.1) or past the combat phase
+    if (s.endTurnNow || s.endCombatNow) {
+      if (s.combat) { s.combat = null; removeEffects(g, (e) => e.duration === 'endOfCombat'); }
+      if (s.endTurnNow) { queue.length = 0; queue.push('cleanup'); s.extraPhases = []; }
+      else while (queue.length && COMBAT_STEPS.includes(queue[0]) && queue[0] !== 'beginCombat') queue.shift();
+      s.endTurnNow = false; s.endCombatNow = false;
+      emptyPools(g);
+      g.touch();
+      continue;
+    }
     if (step === 'endCombat') {
       s.combat = null;
       removeEffects(g, (e) => e.duration === 'endOfCombat');
@@ -432,6 +443,7 @@ function* cleanupStep(g: G): Gen<void> {
     if (s.stack.length === 0 && s.pending.length === 0) break;
     yield* priorityRound(g);
     if (g.finished() || s.turnAborted) return;
+    s.endTurnNow = false; s.endCombatNow = false;
   }
   emptyPools(g);
   void chars;

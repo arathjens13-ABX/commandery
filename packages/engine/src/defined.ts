@@ -145,9 +145,8 @@ export function resolveDefined(ctx: Ctx, def: string | undefined, ownTargets?: T
         break;
       }
       case 'ChosenCard': {
-        const id = ctx.source?.chosen.card;
-        const o = id ? g.obj(id) : undefined;
-        if (o) out.objects.push(o);
+        const ids = new Set([...(ctx.source?.chosen.card ? [ctx.source.chosen.card] : []), ...(ctx.source?.chosen.cards ?? [])]);
+        for (const id of ids) { const o = g.obj(id); if (o) out.objects.push(o); }
         break;
       }
       case 'ChosenPlayer': case 'Player.Chosen': case '.Chosen': if (ctx.source?.chosen.player) out.players.push(ctx.source.chosen.player); break;

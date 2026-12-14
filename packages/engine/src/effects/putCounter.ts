@@ -21,7 +21,7 @@ export function* putCountersOn(ctx: Ctx, ref: TargetRef, type: string, n: number
 }
 
 registerEffect('PutCounter', {
-  handledParams: ['CounterType', 'CounterNum', 'Defined', 'ValidTgts', 'Placer', 'ETB', 'SpellDescription', 'RememberAmount', 'CounterTypePerDefined', 'Monstrosity', 'UpTo', 'MaxFromEffect', 'Choices', 'ChoiceAmount', 'MinChoiceAmount', 'ChoiceTitle', 'DividedAsYouChoose', 'Bolster', 'Adapt', 'Support', 'EachFromSource', 'CounterTypes'],
+  handledParams: ['CounterType', 'CounterNum', 'Defined', 'ValidTgts', 'Placer', 'ETB', 'SpellDescription', 'RememberAmount', 'CounterTypePerDefined', 'Monstrosity', 'UpTo', 'MaxFromEffect', 'Choices', 'ChoiceAmount', 'MinChoiceAmount', 'ChoiceTitle', 'DividedAsYouChoose', 'Bolster', 'Adapt', 'Support', 'EachFromSource', 'CounterTypes', 'ChoiceOptional'],
   aiKind: 'counters',
   *resolve(ctx, ab) {
     // Monstrosity N (701.37): "if this creature isn't monstrous, put N +1/+1 counters on it and it becomes monstrous"
@@ -110,7 +110,8 @@ registerEffect('PutCounter', {
       fc.remembered = ctx.remembered; fc.targets = ctx.targets; fc.x = ctx.x;
       const pool = g.inZone('battlefield').filter((o) => matchesFilter(fc, p.Choices!, o));
       const max = p.ChoiceAmount !== undefined ? (p.ChoiceAmount === 'Any' ? pool.length : evalNum(ctx, p.ChoiceAmount)) : 1;
-      const min = p.MinChoiceAmount !== undefined ? evalNum(ctx, p.MinChoiceAmount) : max;
+      // "You may put two +1/+1 counters on a creature you control" (Find // Finality): ChoiceOptional allows none
+      const min = p.ChoiceOptional === 'True' ? 0 : p.MinChoiceAmount !== undefined ? evalNum(ctx, p.MinChoiceAmount) : max;
       const picked = yield* chooseCards(ctx, ctx.controller, pool, Math.min(min, pool.length), Math.min(max, pool.length), p.ChoiceTitle ?? `${ctx.sourceName}: choose where to put the counters`);
       if (!picked.length) return;
       const amounts = new Map<string, number>();

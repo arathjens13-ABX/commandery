@@ -60,11 +60,17 @@ function build(ctx: Parameters<typeof num>[0], ab: Parameters<typeof num>[1]): M
   grant('Triggers', 'T'); grant('Abilities', 'AB'); grant('staticAbilities', 'S'); grant('StaticAbilities', 'S'); grant('Replacements', 'R');
   if (scripts.length) m.addScripts = scripts;
   if (p.Keywords) m.addKeywords = p.Keywords.split(/\s*&\s*/).map((x) => x.trim());
+  // "HiddenKeywords$ CARDNAME can't attack or block." (Opportunistic Dragon): only the ones combat.ts enforces
+  if (p.HiddenKeywords) {
+    const hk = p.HiddenKeywords.split(/\s*&\s*/).map((x) => x.trim());
+    if (!hk.every((k) => /^CARDNAME can't (attack or block|block|attack)\.?$/.test(k))) throw new EngineUnsupported(`Animate hidden keyword ${p.HiddenKeywords}`);
+    m.addKeywords = [...(m.addKeywords ?? []), ...hk];
+  }
   if (p.RemoveKeywords) m.removeKeywords = p.RemoveKeywords.split(/\s*&\s*/).map((x) => x.trim());
   if (p.CantHaveKeyword) m.cantHaveKeywords = p.CantHaveKeyword.split(/\s*&\s*/).map((x) => x.trim());
   return m;
 }
-const PARAMS = ['AtEOT', 'AddAllCreatureTypes', 'RemoveAllAbilities', 'RemoveCardTypes', 'RemoveLandTypes', 'RemoveEnchantmentTypes', 'Triggers', 'Abilities', 'staticAbilities', 'StaticAbilities', 'Replacements', 'sVars', 'Power', 'Toughness', 'Types', 'RemoveTypes', 'RemoveCreatureTypes', 'Colors', 'OverwriteColors', 'Keywords', 'RemoveKeywords', 'CantHaveKeyword', 'Duration', 'Defined', 'ValidTgts', 'RememberAnimated', 'Permanent'];
+const PARAMS = ['AtEOT', 'AddAllCreatureTypes', 'RemoveAllAbilities', 'RemoveCardTypes', 'RemoveLandTypes', 'RemoveEnchantmentTypes', 'Triggers', 'Abilities', 'staticAbilities', 'StaticAbilities', 'Replacements', 'sVars', 'Power', 'Toughness', 'Types', 'RemoveTypes', 'RemoveCreatureTypes', 'Colors', 'OverwriteColors', 'Keywords', 'RemoveKeywords', 'CantHaveKeyword', 'HiddenKeywords', 'Duration', 'Defined', 'ValidTgts', 'RememberAnimated', 'Permanent'];
 
 registerEffect('Animate', {
   handledParams: PARAMS,

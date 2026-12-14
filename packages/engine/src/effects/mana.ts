@@ -144,11 +144,13 @@ function reflectedOptions(ctx: Ctx, ab: ScriptAbility): ManaSymbol[][] | null {
     }
   }
   const out = (['W', 'U', 'B', 'R', 'G', 'C'] as ManaSymbol[]).filter((sy) => set.has(sy) && (!colorOnly || sy !== 'C'));
-  return out.map((sy) => [sy]);
+  // "add three mana of that type instead" (Incubation Druid)
+  const n = p.Amount ? Math.max(1, evalNum(ctx, p.Amount)) : 1;
+  return out.map((sy) => Array.from({ length: n }, () => sy));
 }
 
 registerEffect('ManaReflected', {
-  handledParams: ['ColorOrType', 'ReflectProperty', 'Valid', 'Defined', 'RestrictValid'],
+  handledParams: ['ColorOrType', 'ReflectProperty', 'Valid', 'Defined', 'RestrictValid', 'Amount'],
   aiKind: 'ramp',
   manaOptions: reflectedOptions,
   *resolve(ctx, ab) {
