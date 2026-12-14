@@ -83,6 +83,8 @@ export function emit(g: G, ev: GameEvent): void {
       const tc: TrigCtx = { g, source: obj, lki, controller, trig, svars: ch.svars };
       if (!matchesEvent(handler, tc, ev)) continue;
       if (!commonTriggerChecks(g, tc, ev)) continue;
+      // Torpor Orb-likes: this event doesn't cause abilities to trigger
+      if (trig.params.Static !== 'True' && staticAmount(g, 'DisableTriggers', lki ? lki.obj : obj, { event: ev, trigger: trig }) > 0) continue;
       if (trig.api === 'Always') { const k = alwaysKey(s.turn, obj.id, trig); s.abilityUses[k] = (s.abilityUses[k] ?? 0) + 1; }
       const exec = svarAbility(ch.svars, trig.params.Execute);
       if (!exec) continue;

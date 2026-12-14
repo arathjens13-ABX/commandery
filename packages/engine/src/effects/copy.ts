@@ -13,7 +13,7 @@ import { filterCtxOf, matchesFilter } from '../filters.js';
 import type { DelayedTrigger } from '../state.js';
 
 registerEffect('CopyPermanent', {
-  handledParams: ['NumCopies', 'AtEOT', 'NonLegendary', 'Controller', 'RememberTokens', 'TokenTapped', 'TokenAttacking', 'AddTypes', 'AddKeywords', 'SetPower', 'SetToughness', 'PumpKeywords', 'Populate', 'Choices', 'ChoiceTitle', 'SetColor', 'SetManaCost', 'SetCreatureTypes', 'PumpDuration', 'RemoveCardTypes', 'RemoveSubTypes', 'AddSVars', 'AddTriggers', 'AddAbilities', 'AddStaticAbilities', 'TokenRemembered'],
+  handledParams: ['NumCopies', 'AtEOT', 'NonLegendary', 'Controller', 'RememberTokens', 'TokenTapped', 'TokenAttacking', 'AddTypes', 'AddKeywords', 'SetPower', 'SetToughness', 'PumpKeywords', 'Populate', 'Choices', 'ChoiceTitle', 'SetColor', 'SetManaCost', 'SetCreatureTypes', 'PumpDuration', 'RemoveCardTypes', 'RemoveSubTypes', 'AddSVars', 'AddTriggers', 'AddAbilities', 'AddStaticAbilities', 'TokenRemembered', 'SetLoyalty'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;
@@ -67,6 +67,8 @@ registerEffect('CopyPermanent', {
           // "except it's a 4/4 black Zombie" (God-Pharaoh's Gift, Hour of Eternity): the creature types are replaced
           if (p.SetCreatureTypes) face.types.subtypes = [...face.types.subtypes.filter((t) => !isCreatureType(t.toLowerCase())), ...p.SetCreatureTypes.split(/[\s,&]+/).filter(Boolean)];
           if (p.SetPower !== undefined) face.power = String(num(ctx, ab, 'SetPower', 0));
+          // "except it has loyalty 1" (Jace, Mirror Mage)
+          if (p.SetLoyalty !== undefined) face.loyalty = String(num(ctx, ab, 'SetLoyalty', 0));
           if (p.SetToughness !== undefined) face.toughness = String(num(ctx, ab, 'SetToughness', 0));
           const tok = yield* createToken(g, face, 'copy', owner, { tapped: p.TokenTapped === 'True' });
           if (!tok) continue;

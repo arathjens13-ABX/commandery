@@ -140,7 +140,7 @@ describe('smart auto-pass (StopSettings.autoPassNoActions)', () => {
       const rep = replayGame(cfg, g.inputLog()) as GameImpl;
       expect(JSON.stringify(rep.g.s)).toBe(JSON.stringify(g.g.s));
     }
-  });
+  }, 30000); // plays two full bot games and replays them: ~2.7s locally, over 5s on slow CI runners
 });
 
 describe('auto-pick and deterministic payment', () => {
