@@ -21,9 +21,35 @@ export function* putCountersOn(ctx: Ctx, ref: TargetRef, type: string, n: number
 }
 
 registerEffect('PutCounter', {
-  handledParams: ['CounterType', 'CounterNum', 'Defined', 'ValidTgts', 'Placer', 'ETB', 'SpellDescription', 'RememberAmount', 'CounterTypePerDefined', 'Monstrosity', 'UpTo', 'MaxFromEffect', 'Choices', 'ChoiceAmount', 'MinChoiceAmount', 'ChoiceTitle', 'DividedAsYouChoose', 'Bolster', 'Adapt', 'Support', 'EachFromSource', 'CounterTypes', 'ChoiceOptional', 'CounterNumPerDefined', 'TriggeredCounterMap', 'UniqueType', 'RandomType'],
+  handledParams: ['CounterType', 'CounterNum', 'Defined', 'ValidTgts', 'Placer', 'ETB', 'SpellDescription', 'RememberAmount', 'CounterTypePerDefined', 'Monstrosity', 'UpTo', 'MaxFromEffect', 'Choices', 'ChoiceAmount', 'MinChoiceAmount', 'ChoiceTitle', 'DividedAsYouChoose', 'Bolster', 'Adapt', 'Support', 'EachFromSource', 'CounterTypes', 'ChoiceOptional', 'CounterNumPerDefined', 'TriggeredCounterMap', 'UniqueType', 'RandomType', 'PutOnDefined', 'OnlyNewKind', 'PutOnEachOther'],
   aiKind: 'counters',
   *resolve(ctx, ab) {
+    // "Choose a kind of counter on a permanent you control. Put a counter of that kind on target permanent" (Aven Courier) /
+    // "... on each other creature you control" (Contractual Safeguard)
+    if (ab.params.CounterType === 'ExistingCounter' && (ab.params.PutOnDefined || ab.params.PutOnEachOther)) {
+      const g = ctx.g;
+      const fc = filterCtxOf(ctx);
+      const pool = g.inZone('battlefield').filter((o) => Object.values(o.counters).some((n) => n > 0) && (!ab.params.Choices || matchesFilter(fc, ab.params.Choices, o)));
+      if (!pool.length) return;
+      const from = pool.length > 1 ? (yield* chooseCards(ctx, ctx.controller, pool, 1, 1, `${ctx.sourceName}: choose a permanent with the kind of counter you want`))[0] : pool[0];
+      if (!from) return;
+      const kinds = Object.keys(from.counters).filter((k) => (from.counters[k] ?? 0) > 0);
+      let kind = kinds[0];
+      if (kinds.length > 1) {
+        const resp = yield { kind: 'chooseOption', purpose: 'other', player: ctx.controller, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: choose a kind of counter`, options: kinds.map((k) => ({ id: k, label: k })), min: 1, max: 1, cancellable: false };
+        if (resp.kind === 'options' && kinds.includes(resp.ids[0])) kind = resp.ids[0];
+      }
+      const onto = ab.params.PutOnDefined
+        ? resolveDefined(ctx, ab.params.PutOnDefined).objects.map((r) => g.obj(r.id)).filter((o) => o && o.zone === 'battlefield')
+        : g.inZone('battlefield').filter((o) => o.id !== from.id && matchesFilter(fc, ab.params.PutOnEachOther!, o));
+      for (const o of onto) {
+        if (!o) continue;
+        if (ab.params.OnlyNewKind === 'True' && (o.counters[kind] ?? 0) > 0) continue;
+        yield* putCountersOn(ctx, { kind: 'object', id: o.id }, kind, 1);
+      }
+      g.log(`${ctx.sourceName}: ${kind} counter on ${onto.filter(Boolean).map((o) => g.r(o!)).join(', ') || 'nothing'}.`);
+      return;
+    }
     // Monstrosity N (701.37): "if this creature isn't monstrous, put N +1/+1 counters on it and it becomes monstrous"
     if (ab.params.Monstrosity !== undefined) {
       const g = ctx.g;

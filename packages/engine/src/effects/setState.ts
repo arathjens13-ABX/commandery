@@ -6,7 +6,7 @@ import { subjects } from './util.js';
 import { turnedFaceUp } from '../replacements/turnFaceUp.js';
 
 registerEffect('SetState', {
-  handledParams: ['Mode', 'RememberChanged'],
+  handledParams: ['Mode', 'RememberChanged', 'FaceDownSetType', 'FaceDownPower', 'FaceDownToughness'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     const mode = ab.params.Mode;
@@ -43,6 +43,14 @@ registerEffect('SetState', {
       } else {
         if (o.faceDown) continue;
         o.faceDown = true;
+        // "Turn target creature face down. It's a 2/2 Cyberman artifact creature." (Cyber Conversion)
+        const p = ab.params;
+        if (p.FaceDownSetType || p.FaceDownPower || p.FaceDownToughness) {
+          const sp = (o.special ??= {});
+          if (p.FaceDownSetType) sp.fdTypes = p.FaceDownSetType;
+          if (p.FaceDownPower) sp.fdPower = parseInt(p.FaceDownPower, 10) || 0;
+          if (p.FaceDownToughness) sp.fdToughness = parseInt(p.FaceDownToughness, 10) || 0;
+        }
         g.touch();
         g.log(`A permanent is turned face down.`);
         emit(g, { type: 'TurnFaceDown', card: o.id, player: o.controller });

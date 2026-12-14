@@ -8,7 +8,7 @@ import type { StackItem } from '../state.js';
 
 /** ValidSA$ for an activated ability: "Activated.Ninjutsu", "SpellAbility.!ManaAbility", "Activated.Loyalty+OppCtrl", ...
  *  `abCtrl` controls the ability; `viewer` is the controller of the card asking. Unknown properties never match. */
-export function saMatches(g: G, spec: string, ab: ScriptAbility, abCtrl: string, viewer: string, manaSpent = 0): boolean {
+export function saMatches(g: G, spec: string, ab: ScriptAbility, abCtrl: string, viewer: string, manaSpent = 0, paid?: { sacrificed?: boolean }): boolean {
   const isMana = (ab.api === 'Mana' || ab.api === 'ManaReflected') && !ab.params.ValidTgts;
   return spec.split(',').some((alt) => {
     const [base, ...props] = alt.trim().split(/[.+]/);
@@ -28,6 +28,8 @@ export function saMatches(g: G, spec: string, ab: ScriptAbility, abCtrl: string,
         case 'Cycling': v = ab.params.Cycling === 'True'; break;
         case 'Crew': v = ab.params.Crew === 'True'; break;
         case 'Boast': v = ab.params.Boast === 'True'; break;
+        // "an ability ... if sacrificing an artifact or creature was part of its cost" (Ashnod the Uncaring)
+        case 'SacrificedToPay': v = !!paid?.sacrificed; break;
         case 'YouCtrl': v = abCtrl === viewer; break;
         case 'OppCtrl': v = g.opponents(viewer).includes(abCtrl); break;
         default: {
@@ -42,7 +44,8 @@ export function saMatches(g: G, spec: string, ab: ScriptAbility, abCtrl: string,
   });
 }
 export function validSA(g: G, spec: string, item: StackItem, controller: string): boolean {
-  return saMatches(g, spec, item.ability, item.controller, controller, item.manaSpent?.total ?? 0);
+  const sac = (item.scratch as { sacrificed?: unknown[] } | undefined)?.sacrificed;
+  return saMatches(g, spec, item.ability, item.controller, controller, item.manaSpent?.total ?? 0, { sacrificed: Array.isArray(sac) && sac.length > 0 });
 }
 
 registerTrigger('AbilityCast', {
