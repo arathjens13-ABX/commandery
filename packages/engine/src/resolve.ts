@@ -44,6 +44,7 @@ export function* runChain(ctx: Ctx, ab: ScriptAbility, key = '', inherited?: imp
   let cur: ScriptAbility | undefined = ab;
   let curKey = key;
   let inh = inherited ?? ctx.targets;
+  let prevTargetOnly = false;
   for (let guard = 0; cur && guard < 40; guard++) {
     ctx.abKey = curKey;
     const own = ctx.allTargets[curKey];
@@ -52,7 +53,11 @@ export function* runChain(ctx: Ctx, ab: ScriptAbility, key = '', inherited?: imp
     // RememberTargets$ True (Arcane Denial "its controller may draw ..."): remember what it targets before it resolves
     if (cur.params.RememberTargets === 'True') for (const t of ctx.targets) { const k = t.kind === 'player' ? 'p:' + t.id : t.id; if (!ctx.remembered.includes(k)) ctx.remembered.push(k); }
     yield* runOne(ctx, cur);
-    inh = ctx.targets;
+    // A run of TargetOnly abilities (Decimate, Fumarole, Volcanic Offering...) only collects targets: "Defined$ Targeted" after it means
+    // every target in the run, not just the last one's.
+    if (cur.api === 'TargetOnly' && prevTargetOnly) inh = [...inh, ...ctx.targets.filter((t) => !inh.some((x) => x.kind === t.kind && x.id === t.id))];
+    else inh = ctx.targets;
+    prevTargetOnly = cur.api === 'TargetOnly';
     const sub = subAbility(ctx.svars, cur);
     if (!sub) break;
     cur = sub.ab;
