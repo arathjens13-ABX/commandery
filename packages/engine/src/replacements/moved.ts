@@ -111,6 +111,7 @@ registerReplacement('Moved', {
       // Choices land on `eo.chosen` / `eo.copyFace`, which moveObject carries over to the new object.
       const ctx = ctxFor(g, { controller: eo.controller, source: eo, svars: rc.svars });
       ctx.scratch.replacedCard = eo;
+      ctx.scratch.replacedEvent = x;
       const before = { ...eo.counters };
       yield* runChain(ctx, sub);
       // counters a sub-chain put on the entering card (Devour: sacrifice, then "enters with" counters) go onto the new permanent
