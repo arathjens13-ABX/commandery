@@ -175,7 +175,7 @@ function gatherEffects(g: G): EffInst[] {
       // continuous effect too, under the same condition (Station$, Condition$, IsPresent$ ...)
       if (st.params.AddStaticAbility && (st.params.AffectedDefined === 'Self' || st.params.Affected === 'Card.Self')) {
         const cond: Record<string, string> = {};
-        for (const k of ['Station', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone', 'PresentPlayer']) if (st.params[k] !== undefined) cond[k] = st.params[k];
+        for (const k of ['Station', 'Condition', 'CheckSVar', 'SVarCompare', 'CheckSecondSVar', 'SecondSVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone', 'PresentPlayer']) if (st.params[k] !== undefined) cond[k] = st.params[k];
         for (const nm of st.params.AddStaticAbility.split(/\s*&\s*/)) {
           const sub = face.svars[nm] ? parseInlineScript(face.svars[nm], 'S') : null;
           if (sub && sub.api === 'Continuous' && !Object.keys(cond).some((k) => sub.params[k] !== undefined)) list.push(instFromStatic(g, o, { ...sub, params: { ...sub.params, ...cond } }, face.svars));

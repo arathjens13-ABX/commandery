@@ -192,6 +192,7 @@ r('Outlaw', (fc, c) => { const o = obj(c); return !!o && (charsOf(fc, o).allCrea
 registerFilterPropPrefix('AttachedTo ', (fc, c, arg) => { const o = obj(c); const host = o?.attachedTo ? fc.g.s.objects[o.attachedTo] : undefined; return !!host && matchesFilter(fc, arg, host); });
 // "ControlledBy Player.wasDealtCombatDamageThisTurnBySource": the controller matches a player filter (Steel Hellkite)
 registerFilterPropPrefix('ControlledBy Player~', (fc, c, arg) => { const o = obj(c); return !!o && matchesFilter(fc, `Player.${arg}`, o.controller); });
+registerFilterPropPrefix('ControlledBy Opponent~', (fc, c, arg) => { const o = obj(c); return !!o && matchesFilter(fc, `Opponent.${arg}`, o.controller); });
 registerFilterPropPrefix('OwnedBy Player~', (fc, c, arg) => { const o = obj(c); return !!o && matchesFilter(fc, `Player.${arg}`, o.owner); });
 
 // "attacking Opponent" / "attacking Player~EnchantedBy" (curses): the creature attacks a player (or that player's permanent) matching the filter

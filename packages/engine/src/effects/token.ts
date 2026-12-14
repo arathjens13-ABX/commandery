@@ -26,7 +26,7 @@ export function* tokenPlan(g: import('../core.js').G, owner: import('@commandery
 }
 
 registerEffect('Token', {
-  handledParams: ['TokenScript', 'TokenAmount', 'TokenOwner', 'TokenTapped', 'TokenAttacking', 'RememberTokens', 'AtEOT', 'LegacyImage', 'PumpKeywords', 'PumpDuration', 'TokenPower', 'TokenToughness', 'ValidTgts', 'Defined', 'AttachedTo', 'TgtPrompt'],
+  handledParams: ['TokenScript', 'TokenAmount', 'TokenOwner', 'TokenTapped', 'TokenAttacking', 'RememberTokens', 'AtEOT', 'LegacyImage', 'PumpKeywords', 'PumpDuration', 'TokenPower', 'TokenToughness', 'ValidTgts', 'Defined', 'AttachedTo', 'TgtPrompt', 'TokenBlocking'],
   aiKind: 'token',
   *resolve(ctx, ab) {
     const g = ctx.g;
@@ -68,6 +68,15 @@ registerEffect('Token', {
               else if (r.objects[0]) prefer = { kind: 'object', id: r.objects[0].id };
             }
             yield* enterAttacking(g, tok, { prefer, like: ctx.source?.id });
+          }
+          // "create a ... token that's blocking that creature" (Brimaz): it blocks the attacker (no block triggers, 509.1h)
+          if (p.TokenBlocking && g.s.combat) {
+            for (const a of resolveDefined(ctx, p.TokenBlocking).objects) {
+              const at = g.s.combat.attackers.find((x) => x.id === a.id);
+              if (!at) continue;
+              at.blockedBy.push(tok.id); at.blocked = true;
+              (g.s.combat.blocks[tok.id] ??= []).push(at.id);
+            }
           }
           if (p.PumpKeywords) addEffect(g, { controller: ctx.controller, duration: 'eot', objs: [tok.id], mods: { addKeywords: p.PumpKeywords.split(/\s*&\s*/) } });
           if (p.AtEOT) {

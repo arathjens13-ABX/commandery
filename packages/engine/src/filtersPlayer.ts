@@ -13,6 +13,7 @@ const countType = (fc: FilterCtx, p: PlayerId, type: string) => fc.g.battlefield
 const tally = (fc: FilterCtx, key: string) => fc.g.s.turnInfo.tally?.[key] ?? 0;
 
 // "Player.NotedForDiscard": the player has a card noted for that purpose (Bookkeeping NoteCards$)
+rp('castSpellThisTurn', (fc, p) => (fc.g.s.turnInfo.cast[p] ?? []).length > 0);
 rp('NotedFor', (fc, p, arg) => (fc.g.player(p).notes?.[arg] ?? []).length > 0);
 r('isMonarch', (fc, p) => fc.g.s.monarch === p);
 r('hasInitiative', (fc, p) => fc.g.s.initiative === p);
