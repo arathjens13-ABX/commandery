@@ -3,7 +3,7 @@
 // choose new targets when the effect says so. Spell copies are tokens of a sort: they cease to exist when they leave the stack, and a
 // copy of a permanent spell becomes a token permanent (707.10f / 111.12).
 import { evalNum } from '../values.js';
-import type { PlayerId, TargetRef } from '@commandery/shared';
+import type { PlayerId, TargetRef, Color } from '@commandery/shared';
 import type { G } from '../core.js';
 import { registerEffect } from '../registry.js';
 import type { Ctx } from '../registry.js';
@@ -21,7 +21,7 @@ import { matchesFilter, filterCtxOf } from '../filters.js';
 import { EngineUnsupported } from '../resolve.js';
 
 /** Put a copy of the spell `item` on the stack under `controller`. Returns the new stack item (or null). */
-export function* copySpellOnStack(g: G, item: StackItem, controller: PlayerId, opts: { mayChooseTargets?: boolean; ctx?: Ctx; targets?: Record<string, TargetRef[]>; nonLegendary?: boolean } = {}): Gen<StackItem | null> {
+export function* copySpellOnStack(g: G, item: StackItem, controller: PlayerId, opts: { mayChooseTargets?: boolean; ctx?: Ctx; targets?: Record<string, TargetRef[]>; nonLegendary?: boolean; edit?: Record<string, string | undefined> } = {}): Gen<StackItem | null> {
   const orig = g.obj(item.id);
   if (!orig || item.kind !== 'spell') return null;
   const o: GameObject = newObject(g, {
@@ -30,6 +30,17 @@ export function* copySpellOnStack(g: G, item: StackItem, controller: PlayerId, o
   });
   // "copy that spell, except the copy isn't legendary" (Osgood, The Sixth Doctor)
   if (opts.nonLegendary) { const f = structuredClone(g.face(orig)); f.types.supertypes = f.types.supertypes.filter((t) => t !== 'Legendary'); o.copyFace = f; }
+  // "except the copy is red" (Fork), "except it's a 1/1 Spirit in addition to its other types" (Donal, Herald of Wings)
+  const e = opts.edit;
+  if (e && (e.SetColor || e.AddTypes || e.SetPower || e.SetToughness)) {
+    const f = structuredClone(o.copyFace ?? g.face(orig));
+    const COL: Record<string, Color> = { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' };
+    if (e.SetColor) f.colors = e.SetColor.split(/\s*[,&]\s*/).map((c) => COL[c.toLowerCase()]).filter(Boolean);
+    if (e.AddTypes) for (const t of e.AddTypes.split(/\s*[&,]\s*/).filter(Boolean)) if (!f.types.subtypes.includes(t) && !f.types.cardTypes.includes(t)) f.types.subtypes.push(t);
+    if (e.SetPower) f.power = e.SetPower;
+    if (e.SetToughness) f.toughness = e.SetToughness;
+    o.copyFace = f;
+  }
   const copy: StackItem = {
     ...structuredClone(item), id: o.id, sourceId: o.id, controller, isCopy: true, exileAfter: false, sourceLki: undefined,
   };
@@ -65,12 +76,13 @@ function describe(g: G, ts: TargetRef[]): string {
 }
 
 registerEffect('CopySpellAbility', {
-  handledParams: ['Defined', 'ValidTgts', 'TargetType', 'MayChooseTarget', 'Amount', 'Controller', 'Optional', 'TgtPrompt', 'ValidTgtsDesc', 'RememberCopies', 'RememberNewCard', 'AILogic', 'StackDescription', 'CopyForEachCanTarget', 'ChooseOnlyOne', 'NonLegendary'],
+  handledParams: ['Defined', 'ValidTgts', 'TargetType', 'MayChooseTarget', 'Amount', 'Controller', 'Optional', 'TgtPrompt', 'ValidTgtsDesc', 'RememberCopies', 'RememberNewCard', 'AILogic', 'StackDescription', 'CopyForEachCanTarget', 'ChooseOnlyOne', 'NonLegendary', 'SetColor', 'AddTypes', 'SetPower', 'SetToughness'],
   aiKind: 'draw',
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;
-    if (p.SetPower || p.AddTypes || p.NonLegendary || p.DefinedTarget) throw new EngineUnsupported('CopySpellAbility variant');
+    if (p.DefinedTarget) throw new EngineUnsupported('CopySpellAbility variant');
+    const edit = { SetColor: p.SetColor, AddTypes: p.AddTypes, SetPower: p.SetPower, SetToughness: p.SetToughness };
     let objs: GameObject[];
     if (p.ValidTgts !== undefined) objs = ctx.targets.filter((t) => t.kind === 'object').map((t) => g.obj(t.id)).filter((o): o is GameObject => !!o);
     else objs = resolveDefined(ctx, p.Defined ?? 'Targeted').objects.map((o) => g.obj(o.id)).filter((o): o is GameObject => !!o);
@@ -104,7 +116,7 @@ registerEffect('CopySpellAbility', {
           cands = pick ? cands.filter((t) => t.id === pick.id) : cands.slice(0, 1);
         }
         for (const t of cands) {
-          const c = yield* copySpellOnStack(g, it, who, { ctx, targets: { [need.key]: [t] }, nonLegendary: p.NonLegendary === 'True' });
+          const c = yield* copySpellOnStack(g, it, who, { ctx, targets: { [need.key]: [t] }, nonLegendary: p.NonLegendary === 'True', edit });
           if (c && (p.RememberCopies === 'True' || p.RememberNewCard === 'True')) ctx.remembered.push(c.id);
         }
       }
@@ -112,7 +124,7 @@ registerEffect('CopySpellAbility', {
     }
     for (const it of items) {
       for (let i = 0; i < n; i++) {
-        const c = yield* copySpellOnStack(g, it, who, { mayChooseTargets: p.MayChooseTarget === 'True', ctx, nonLegendary: p.NonLegendary === 'True' });
+        const c = yield* copySpellOnStack(g, it, who, { mayChooseTargets: p.MayChooseTarget === 'True', ctx, nonLegendary: p.NonLegendary === 'True', edit });
         if (c && (p.RememberCopies === 'True' || p.RememberNewCard === 'True')) ctx.remembered.push(c.id);
       }
     }

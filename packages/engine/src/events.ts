@@ -69,7 +69,17 @@ export function emit(g: G, ev: GameEvent): void {
       // "When you cast this spell" (Ulamog, Old Stickfingers): a self SpellCast trigger works from the stack
       const selfCast = ev.type === 'SpellCast' && obj.id === ev.card && zoneNow === 'stack' && !trig.params.TriggerZones && /^SpellCast/.test(trig.api);
       if (!selfCast && !zones.includes(zoneNow) && !zones.includes('all')) continue;
-      const controller = lki ? lki.obj.controller : obj.controller;
+      let controller = lki ? lki.obj.controller : obj.controller;
+      // "TriggerController$": someone other than the source's controller controls the trigger (Junji: "its owner"... the player who
+      // controlled it as it died; Jenny: the damage source's controller; Khârn: the player who controlled it before)
+      const tcw = trig.params.TriggerController;
+      if (tcw) {
+        const look = (id?: string) => (id ? s.objects[id] ?? s.lki[id]?.obj : undefined);
+        const c = tcw === 'TriggeredCardController' ? look(ev.card ?? ev.oldId)?.controller ?? ev.cardLki?.obj.controller
+          : tcw === 'TriggeredSourceController' ? look(ev.source)?.controller ?? ev.sourceLki?.obj.controller
+            : tcw === 'TriggeredOriginalController' ? (ev.extra?.from as string | undefined) : undefined;
+        if (c && s.players.some((p) => p.id === c)) controller = c;
+      }
       const tc: TrigCtx = { g, source: obj, lki, controller, trig, svars: ch.svars };
       if (!matchesEvent(handler, tc, ev)) continue;
       if (!commonTriggerChecks(g, tc, ev)) continue;
@@ -148,6 +158,8 @@ function commonTriggerChecks(g: G, tc: TrigCtx, _ev: GameEvent): boolean {
   }
   const ctx = ctxForSource(g, tc.source, tc.svars);
   ctx.controller = ctrl;
+  // "if you control three or more artifacts" (Metalcraft$ / Threshold$ / Delirium$ / Hellbent$ on the trigger line: Inventors' Fair)
+  for (const w of ['Metalcraft', 'Threshold', 'Delirium', 'Hellbent']) if (p[w] === 'True' && !conditionOk(ctx, { Condition: w })) return false;
   // intervening "if" words on the trigger line itself (603.4): these were ignored, so the trigger fired even when false
   // CheckDefinedPlayer$ Opponent.isMonarch / You.hasInitiative: "if an opponent is the monarch" (603.4)
   if (p.CheckDefinedPlayer) {

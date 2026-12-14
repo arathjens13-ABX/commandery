@@ -115,13 +115,14 @@ const playersOfDefined = (fc: FilterCtx, word: string): PlayerId[] => {
     case 'opponent': out.push(...fc.g.opponents(fc.controller)); break;
     case 'you': out.push(fc.controller); break;
     // "the enchanted creature's owner" (Become the Pilot)
+    case 'enchantedcontroller': { const a = fc.source?.attachedTo; const o = typeof a === 'string' ? lookup(a) : undefined; if (o) out.push(o.controller); break; }
     case 'enchantedowner': { const a = fc.source?.attachedTo; const o = typeof a === 'string' ? lookup(a) : undefined; if (o) out.push(o.owner); break; }
     // "that player" = the controller of the spell or ability that triggered this (Black Bolt)
     case 'triggeredsourcesacontroller': { const o = lookup(ev?.source ?? ev?.card); if (o) out.push(o.controller); else if (ev?.player) out.push(ev.player); break; }
   }
   return out;
 };
-for (const w of ['TriggeredTarget', 'TriggeredDefendingPlayer', 'TriggeredPlayer', 'TriggeredCardController', 'TargetedOrController', 'TargetedController', 'ParentTarget', 'DelayTriggerRemembered', 'Player', 'Opponent', 'You', 'EnchantedOwner', 'TriggeredSourceSAController']) {
+for (const w of ['TriggeredTarget', 'TriggeredDefendingPlayer', 'TriggeredPlayer', 'TriggeredCardController', 'TargetedOrController', 'TargetedController', 'ParentTarget', 'DelayTriggerRemembered', 'Player', 'Opponent', 'You', 'EnchantedOwner', 'EnchantedController', 'TriggeredSourceSAController']) {
   r('ControlledBy ' + w, (fc, c) => { const o = obj(c); return !!o && playersOfDefined(fc, w).includes(o.controller); });
   r('OwnedBy ' + w, (fc, c) => { const o = obj(c); return !!o && playersOfDefined(fc, w).includes(o.owner); });
 }

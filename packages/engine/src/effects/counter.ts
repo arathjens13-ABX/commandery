@@ -5,7 +5,7 @@ import { applyReplacements } from '../replace.js';
 import type { ZoneName } from '@commandery/shared';
 
 registerEffect('Counter', {
-  handledParams: ['TargetType', 'Destination', 'ValidTgts', 'RememberCountered', 'UnlessCost', 'UnlessPayer', 'SubAbility', 'ForgetCounter', 'RememberCounteredCMC'],
+  handledParams: ['TargetType', 'Destination', 'ValidTgts', 'RememberCountered', 'UnlessCost', 'UnlessPayer', 'SubAbility', 'ForgetCounter', 'RememberCounteredCMC', 'DestinationChoice'],
   aiKind: 'counter',
   *resolve(ctx, ab) {
     const g = ctx.g;
@@ -19,7 +19,17 @@ registerEffect('Counter', {
       const rep = yield* applyReplacements(g, { type: 'Counter', card: o.id, player: o.controller } as never);
       if (rep.prevented) { g.log(`${g.r(o)} can't be countered.`); continue; }
       if (item?.isCopy) { yield* moveObject(g, o.id, 'graveyard', { raw: true }); continue; }
-      const moved = yield* moveObject(g, o.id, dest, {});
+      // "put it on the top or bottom of its owner's library" (Hinder): the counter's controller picks
+      let to = dest;
+      let pos: 'top' | 'bottom' | undefined;
+      if (ab.params.DestinationChoice) {
+        const opts = ab.params.DestinationChoice.split(',').map((x) => x.trim());
+        const label = (x: string) => (x === 'TopOfLibrary' ? 'Top of library' : x === 'BottomOfLibrary' ? 'Bottom of library' : x);
+        const resp = yield { kind: 'chooseOption', purpose: 'other', player: ctx.controller, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: where does ${g.nameOf(o)} go?`, options: opts.map((x) => ({ id: x, label: label(x) })), min: 1, max: 1, cancellable: false };
+        const pick = resp.kind === 'options' && opts.includes(resp.ids[0]) ? resp.ids[0] : opts[0];
+        if (/OfLibrary$/.test(pick)) { to = 'library'; pos = pick.startsWith('Top') ? 'top' : 'bottom'; } else to = pick.toLowerCase() as ZoneName;
+      }
+      const moved = yield* moveObject(g, o.id, to, pos ? { position: pos } : {});
       g.log(`${g.r(moved ?? o)} is countered.`);
       if (moved && ab.params.RememberCountered === 'True') ctx.remembered.push(moved.id);
       if (ab.params.RememberCounteredCMC === 'True') ctx.scratch.rememberedNumber = (Number(ctx.scratch.rememberedNumber) || 0) + chars(g, moved ?? o).cmc;
