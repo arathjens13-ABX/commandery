@@ -61,9 +61,10 @@ function build(ctx: Parameters<typeof num>[0], ab: Parameters<typeof num>[1]): M
   if (scripts.length) m.addScripts = scripts;
   if (p.Keywords) m.addKeywords = p.Keywords.split(/\s*&\s*/).map((x) => x.trim());
   if (p.RemoveKeywords) m.removeKeywords = p.RemoveKeywords.split(/\s*&\s*/).map((x) => x.trim());
+  if (p.CantHaveKeyword) m.cantHaveKeywords = p.CantHaveKeyword.split(/\s*&\s*/).map((x) => x.trim());
   return m;
 }
-const PARAMS = ['AtEOT', 'AddAllCreatureTypes', 'RemoveAllAbilities', 'RemoveCardTypes', 'RemoveLandTypes', 'RemoveEnchantmentTypes', 'Triggers', 'Abilities', 'staticAbilities', 'StaticAbilities', 'Replacements', 'sVars', 'Power', 'Toughness', 'Types', 'RemoveTypes', 'RemoveCreatureTypes', 'Colors', 'OverwriteColors', 'Keywords', 'RemoveKeywords', 'Duration', 'Defined', 'ValidTgts', 'RememberAnimated', 'Permanent'];
+const PARAMS = ['AtEOT', 'AddAllCreatureTypes', 'RemoveAllAbilities', 'RemoveCardTypes', 'RemoveLandTypes', 'RemoveEnchantmentTypes', 'Triggers', 'Abilities', 'staticAbilities', 'StaticAbilities', 'Replacements', 'sVars', 'Power', 'Toughness', 'Types', 'RemoveTypes', 'RemoveCreatureTypes', 'Colors', 'OverwriteColors', 'Keywords', 'RemoveKeywords', 'CantHaveKeyword', 'Duration', 'Defined', 'ValidTgts', 'RememberAnimated', 'Permanent'];
 
 registerEffect('Animate', {
   handledParams: PARAMS,

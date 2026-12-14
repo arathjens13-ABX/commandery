@@ -107,3 +107,9 @@ registerStatic('AssignCombatDamageAsUnblocked', {
     return !!subject && typeof subject !== 'string' && matchSubject(sc, 'ValidCard', subject);
   },
 });
+
+// "No more than N creatures can attack [you / CARDNAME] each combat": enforced in combat.ts applyAttackRestrict
+registerStatic('AttackRestrict', {
+  handledParams: ['MaxAttackers', 'ValidDefender', 'EffectZone', 'Description', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone'],
+  applies() { return false; },
+});

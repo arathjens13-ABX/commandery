@@ -184,3 +184,20 @@ registerFilterPropPrefix('attacking ', (fc, c, arg) => {
   const spec = arg.replace(/~/g, '.');
   return matchesFilter(fc, spec.includes('.') ? spec : `Player.${spec}`, a.defender);
 });
+
+// "Card.CastSa Spell.MayPlaySource": the spell was cast with the permission this object grants (Edgar, Jaya's emblem);
+// other CastSa words are about how it was cast (alt cost name, mana spent).
+registerFilterPropPrefix('CastSa ', (fc, c, arg) => {
+  if (typeof c === 'string' || !c.cast) return false;
+  const want = arg.replace(/^Spell~?/, '');
+  if (!want) return true;
+  switch (want) {
+    case 'MayPlaySource': return !!fc.source && c.cast.via === fc.source.id;
+    case 'ManaSpent': return c.cast.manaSpent > 0;
+    case 'OppCtrl': return c.controller !== fc.controller;
+    case 'Mayhem': case 'Warp': return c.cast.alt?.toLowerCase() === want.toLowerCase();
+    default: return false;
+  }
+});
+// curses: "creatures enchanted player controls" (Curse of Conformity, Curse of the Nightly Hunt)
+r('EnchantedPlayerCtrl', (fc, c) => { const o = obj(c); const at = fc.source?.attachedTo; return !!o && !!at && !fc.g.s.objects[at] && o.controller === at; });

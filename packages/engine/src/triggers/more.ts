@@ -125,3 +125,11 @@ registerTrigger('Exerted', {
     return validCard(tc, ev, 'ValidCard');
   },
 });
+
+registerTrigger('Connives', {
+  handledParams: ['ValidCard'],
+  events: ['Connives'],
+  matches(tc, ev) {
+    return validCard(tc, ev, 'ValidCard');
+  },
+});

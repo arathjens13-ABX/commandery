@@ -9,6 +9,7 @@ import { variantSBA, archenemyDefeated } from './variant.js';
 import { syncDayNight } from './daynight.js';
 import type { GameObject } from './state.js';
 import type { Gen } from './util.js';
+import { emit } from './events.js';
 import { chars, hasKeyword, isLegendary } from './characteristics.js';
 import { moveObject, destroyObject } from './ops.js';
 import { queryStatic } from './statics.js';
@@ -239,6 +240,8 @@ export function eliminate(g: G, pids: PlayerId[], status: 'lost' | 'conceded' | 
     g.log(`${g.pn(pid)} ${status === 'conceded' ? 'concedes' : 'loses the game'}: ${p.lossReason}.`, { kind: 'game' });
   }
   if (!group.length) return;
+  // "whenever a player loses the game" (Curse of Vengeance, Blood Tyrant): seen while their permanents are still around
+  if (status !== 'draw') for (const pid of group) emit(g, { type: 'LosesGame', player: pid });
   s.elimGroups.push(group);
   for (const pid of group) playerLeaves(g, pid);
   g.touch();

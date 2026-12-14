@@ -21,7 +21,7 @@ registerEffect('Tap', {
   },
 });
 registerEffect('Untap', {
-  handledParams: ['Defined', 'ValidTgts', 'Amount', 'UntapExactly', 'UntapType', 'UntapUpTo'],
+  handledParams: ['Defined', 'ValidTgts', 'Amount', 'UntapExactly', 'UntapType', 'UntapUpTo', 'ETB'],
   *resolve(ctx, ab) {
     // "Untap up to N lands" (Frantic Search, Snap) / "untap N creatures you control": the Defined player chooses among tapped permanents
     if (ab.params.UntapType) {

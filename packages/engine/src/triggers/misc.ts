@@ -158,3 +158,5 @@ registerTrigger('FullyUnlock', {
   events: ['FullyUnlock'],
   matches(tc, ev) { return validPlayer(tc, ev, 'ValidPlayer', ev.player) && validCard(tc, ev); },
 });
+
+registerTrigger('LosesGame', { handledParams: ['ValidPlayer'], events: ['LosesGame'], matches(tc, ev) { return validPlayer(tc, ev, 'ValidPlayer', ev.player); } });

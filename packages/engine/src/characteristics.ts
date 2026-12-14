@@ -55,7 +55,7 @@ export function baseChars(g: G, o: GameObject): Chars {
   if (o.faceDown) {
     return {
       name: '', manaCost: null, cmc: 0, colors: [], supertypes: [], types: ['creature'], subtypes: [], power: 2, toughness: 2,
-      loyalty: null, defense: null, keywords: face.keywords.some((k) => keywordName(k) === 'Disguise') ? ['Ward:2'] : [], abilities: [], triggers: [], statics: [], replacements: [], svars: {}, controller: o.controller,
+      loyalty: null, defense: null, keywords: o.cloaked || face.keywords.some((k) => keywordName(k) === 'Disguise') ? ['Ward:2'] : [], abilities: [], triggers: [], statics: [], replacements: [], svars: {}, controller: o.controller,
       text: '', abilitiesLost: true, faceDown: true,
     };
   }
@@ -495,10 +495,11 @@ export function chars(g: G, o: GameObject): Chars {
     // Which effects apply: determined per layer against partially computed characteristics (rule 613.6-ish)
     // Changeling is a characteristic-defining ability (604.3): it holds before other effects look at the object's types
     if (c.keywords.includes('Changeling')) c.allCreatureTypes = true;
+    const cantHave: string[] = [];
     for (const layer of LAYERS) {
       for (const e of effs) {
         if (!layerRelevant(e, layer)) continue;
-        if (affects(g, e, o)) applyInstLayerPart(g, e, o, c, layer);
+        if (affects(g, e, o)) { applyInstLayerPart(g, e, o, c, layer); if (layer === 'ability' && e.mods?.cantHaveKeywords) cantHave.push(...e.mods.cantHaveKeywords); }
       }
       if (layer === 'ability') {
         // the Ring-bearer (701.54c): legendary, plus the Ring's abilities for its controller's temptation level
@@ -518,6 +519,7 @@ export function chars(g: G, o: GameObject): Chars {
           if (kw && !c.keywords.includes(kw)) c.keywords.push(kw);
         }
         synthesizeKeywordScripts(g, o, c); addIntrinsicLandAbilities(c);
+        if (cantHave.length) c.keywords = c.keywords.filter((k) => !cantHave.some((r) => r.toLowerCase() === keywordName(k).toLowerCase()));
       }
       if (layer === 'modpt') {
         // counters (7c): +1/+1 and -1/-1, plus custom power/toughness counters
@@ -551,7 +553,7 @@ function layerRelevant(e: EffInst, layer: string): boolean {
     case 'copy': return !!m.copyFace;
     case 'type': return !!(m.allCreatureTypes || m.addTypes || m.removeTypes || m.addSubtypes || m.removeSubtypes || m.removeCreatureTypes);
     case 'color': return !!(m.setColors || m.addColors);
-    case 'ability': return !!(m.addKeywords || m.removeKeywords || m.removeAllAbilities || m.addScripts || e.st?.params.AddTrigger || e.st?.params.AddAbility || e.st?.params.AddStaticAbility || e.st?.params.AddReplacementEffects || e.st?.params.AddHiddenKeyword || e.st?.params.AddSVar || e.st?.params.GainsAbilitiesOf || e.st?.params.GainsAbilitiesOfDefined || e.st?.params.GainsTriggerAbsOf);
+    case 'ability': return !!(m.addKeywords || m.removeKeywords || m.cantHaveKeywords || m.removeAllAbilities || m.addScripts || e.st?.params.AddTrigger || e.st?.params.AddAbility || e.st?.params.AddStaticAbility || e.st?.params.AddReplacementEffects || e.st?.params.AddHiddenKeyword || e.st?.params.AddSVar || e.st?.params.GainsAbilitiesOf || e.st?.params.GainsAbilitiesOfDefined || e.st?.params.GainsTriggerAbsOf);
     case 'cda': return !!e.cda && (m.setPowerExpr !== undefined || m.setToughnessExpr !== undefined);
     case 'setpt': return !e.cda && (m.setPower !== undefined || m.setToughness !== undefined || m.setPowerExpr !== undefined || m.setToughnessExpr !== undefined);
     case 'modpt': return m.addPower !== undefined || m.addToughness !== undefined || m.addPowerExpr !== undefined || m.addToughnessExpr !== undefined;

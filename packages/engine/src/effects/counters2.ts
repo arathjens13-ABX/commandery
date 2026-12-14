@@ -80,12 +80,14 @@ registerEffect('Incubate', {
   },
 });
 
-function* manifestOne(ctx: Parameters<NonNullable<ReturnType<typeof import('../registry.js').getEffect>>['resolve']>[0], who: PlayerId, card: GameObject, remember: boolean) {
+function* manifestOne(ctx: Parameters<NonNullable<ReturnType<typeof import('../registry.js').getEffect>>['resolve']>[0], who: PlayerId, card: GameObject, remember: boolean, cloak = false, tapped = false) {
   const g = ctx.g;
-  const m = yield* moveObject(g, card.id, 'battlefield', { faceDown: true, controller: who, cause: 'manifest' });
+  const m = yield* moveObject(g, card.id, 'battlefield', { faceDown: true, controller: who, cause: 'manifest', ...(tapped ? { tapped: true } : {}) });
   if (m) {
     m.manifested = true;
-    g.log(`${g.pn(who)} manifests a card.`);
+    if (cloak) m.cloaked = true;
+    if (tapped) m.tapped = true;
+    g.log(`${g.pn(who)} ${cloak ? 'cloaks' : 'manifests'} a card.`);
     if (remember) ctx.remembered.push(m.id);
   }
   return m;
@@ -126,6 +128,41 @@ registerEffect('Manifest', {
       cards = g.s.lists[who].library.slice(-n).reverse().map((id) => g.mustObj(id));
     }
     for (const c of cards) yield* manifestOne(ctx, who, c, p.RememberManifested === 'True');
+  },
+});
+
+// Cloak (701.58): manifest, and the face-down 2/2 has ward {2}
+registerEffect('Cloak', {
+  handledParams: ['Amount', 'Defined', 'DefinedPlayer', 'RememberCloaked', 'Choices', 'ChoiceZone', 'Shuffle', 'Tapped'],
+  aiKind: 'token',
+  *resolve(ctx, ab) {
+    const g = ctx.g;
+    const p = ab.params;
+    const remember = p.RememberCloaked === 'True';
+    const tapped = p.Tapped === 'True';
+    if (p.Choices || p.ChoiceZone) {
+      const zone = (p.ChoiceZone ?? 'Hand').toLowerCase() as GameObject['zone'];
+      const who = ctx.controller;
+      const spec = (p.Choices ?? 'Card').replace(/[.+](YouCtrl|YouOwn)\b/g, '');
+      const pool = g.inZone(zone, who).filter((o) => spec === 'Card' || matchesFilter(filterCtxOf(ctx), spec, o));
+      if (!pool.length) return;
+      const pick = yield* chooseCards(ctx, who, pool, 1, 1, `${ctx.sourceName}: choose a card to cloak`);
+      for (const c of pick) yield* manifestOne(ctx, who, c, remember, true, tapped);
+      return;
+    }
+    const n = num(ctx, ab, 'Amount', 1);
+    // "its controller cloaks the top card of their library": DefinedPlayer names whose library
+    if (p.DefinedPlayer && (!p.Defined || p.Defined === 'TopOfLibrary')) {
+      for (const who of resolveDefined(ctx, p.DefinedPlayer).players) {
+        for (const id of g.s.lists[who].library.slice(-n).reverse()) yield* manifestOne(ctx, who, g.mustObj(id), remember, true, tapped);
+      }
+      return;
+    }
+    let cards: GameObject[];
+    if (p.Defined === 'TopOfLibrary' || !p.Defined) cards = g.s.lists[ctx.controller].library.slice(-n).reverse().map((id) => g.mustObj(id));
+    else cards = resolveDefined(ctx, p.Defined).objects.map((o) => g.obj(o.id)).filter((o): o is GameObject => !!o && o.zone !== 'battlefield');
+    if (p.Shuffle === 'True') cards = g.shuffleArr([...cards]);
+    for (const c of cards) yield* manifestOne(ctx, ctx.controller, c, remember, true, tapped);
   },
 });
 

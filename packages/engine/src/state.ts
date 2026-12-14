@@ -44,7 +44,7 @@ export interface GameObject {
   remembered: string[]; // object ids or "p:<player>"
   imprinted: string[];
   /** Info captured when cast / put on the battlefield (kicker, X, from zone) for Count$Kicked etc. */
-  cast?: { from: ZoneName; x: number; kicked: number; alt?: string; manaSpent: number; colorsSpent: Color[]; /** optional costs paid as it was cast: offspring, squad (times), promised (gift player), casualty... */ paid?: Record<string, number | string | boolean> };
+  cast?: { from: ZoneName; x: number; kicked: number; alt?: string; manaSpent: number; colorsSpent: Color[]; /** optional costs paid as it was cast: offspring, squad (times), promised (gift player), casualty... */ paid?: Record<string, number | string | boolean>; /** the object whose may-play permission it was cast with (MayPlaySource) */ via?: ObjectId };
   /** Adventure: card is in exile "on an adventure" (may be cast as creature later). */
   onAdventure?: boolean;
   /** Foretell (702.143): the turn this card was foretold (exiled face down); it may be cast for its foretell cost on a later turn. */
@@ -63,6 +63,8 @@ export interface GameObject {
   linked?: ObjectId[];
   /** Manifested (701.40): may be turned face up for its mana cost if it's a creature card. */
   manifested?: boolean;
+  /** cloaked (701.58): a manifested 2/2 that also has ward {2} while face down */
+  cloaked?: boolean;
   /** Echo already handled for this permanent (702.30). */
   echoDone?: boolean;
   /** Returned with unearth: exiled at the next end step or if it would leave the battlefield (702.84). */
@@ -167,6 +169,8 @@ export interface Mods {
   setToughness?: number;
   addKeywords?: string[];
   removeKeywords?: string[];
+  /** CantHaveKeyword$: removed after every other ability-layer effect, so later grants don't stick (Arcane Lighthouse) */
+  cantHaveKeywords?: string[];
   removeAllAbilities?: boolean;
   addTypes?: string[];
   removeTypes?: string[];
