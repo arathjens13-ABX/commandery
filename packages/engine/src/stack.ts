@@ -7,7 +7,7 @@ import { chars, hasKeyword, parseInlineScript } from './characteristics.js';
 import { keywordName, keywordArg } from './registry.js';
 import { chooseCards } from './effects/util.js';
 import { putCountersOn } from './effects/putCounter.js';
-import { ctxFor, ctxFromItem, runChain, describe } from './resolve.js';
+import { ctxFor, ctxFromItem, runChain, describe, resolveDefinedPlayers } from './resolve.js';
 import { collectNeeds, chooseTargetsFor, recheckTargets, announceTargets } from './targeting.js';
 import { chainOf, svarAbility } from './abilities.js';
 import { moveObject, attachTo } from './ops.js';
@@ -149,6 +149,12 @@ export function* resolveTop(g: G): Gen<void> {
     return;
   }
   ctx.targets = ctx.allTargets[''] ?? [];
+  // "you may" on the trigger line (OptionalDecider$ on T:): ask on resolution (603.5). Skipped when the ability itself asks already
+  // (its own OptionalDecider/Optional, or "you may pay <cost>" on a triggered AB$, which is offered as a cost prompt).
+  if (item.kind === 'triggered' && item.trigger?.params.OptionalDecider && !(yield* triggerOptionalOk(g, ctx, item))) {
+    g.log(`${g.pn(item.controller)} chooses not to use ${item.sourceName}'s ability.`);
+    return;
+  }
   { const k = resolvedKey(g.s.turn, item.sourceId, item.trigger?.raw || item.ability.raw); g.s.abilityUses[k] = (g.s.abilityUses[k] ?? 0) + 1; }
   yield* runLogged(g, ctx, item.ability, g.obj(item.sourceId) ? g.r(item.sourceId) : item.sourceName, item.text || describe(ctx, item.ability), item.kind);
   // "Whenever you give a gift" (a permanent's gift is given by its enters trigger)
@@ -156,6 +162,22 @@ export function* resolveTop(g: G): Gen<void> {
   // "Whenever the final chapter ability of a Saga you control resolves" (Tom Bombadil)
   emit(g, { type: 'AbilityResolves', card: item.sourceId, player: item.controller, extra: { kind: item.kind, lastChapter: item.trigger?.params.LastChapter === 'True' } });
   void evalValue;
+}
+
+function* triggerOptionalOk(g: G, ctx: ReturnType<typeof ctxFromItem>, item: StackItem): Gen<boolean> {
+  const ab = item.ability, p = ab.params;
+  if (p.OptionalDecider || p.Optional === 'True') return true;
+  if (ab.kind === 'AB' && p.Cost && p.Cost !== '0') return true;
+  const spec = item.trigger!.params.OptionalDecider;
+  let deciders = spec === 'True' || spec === 'You' ? [item.controller] : resolveDefinedPlayers(ctx, spec);
+  if (!deciders.length) deciders = [item.controller];
+  const what = (item.text || describe(ctx, ab) || 'use this ability').replace(/[.\s]+$/, '');
+  for (const d of deciders) {
+    if (g.s.players.find((pl) => pl.id === d)?.status !== 'playing') continue;
+    const resp = yield { kind: 'chooseOption', purpose: 'optionalTrigger', player: d, sourceId: item.sourceId, prompt: `${item.sourceName}: ${what}?`, options: [{ id: 'yes', label: 'Yes' }, { id: 'no', label: 'No' }], min: 1, max: 1, cancellable: false };
+    if (!(resp.kind === 'options' && resp.ids[0] === 'yes')) return false;
+  }
+  return true;
 }
 
 function* resolveSpell(g: G, item: StackItem, ctx: ReturnType<typeof ctxFromItem>): Gen<void> {
