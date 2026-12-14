@@ -148,7 +148,7 @@ export function* moveAll(ctx: Ctx, ab: ScriptAbility, objs: GameObject[], dest: 
 const LAND_TYPES = new Set(['Plains', 'Island', 'Swamp', 'Mountain', 'Forest', 'Desert', 'Gate', 'Lair', 'Locus', 'Cave', 'Sphere', 'Town', 'Urza\'s', 'Mine', 'Power-Plant', 'Tower', 'Planet']);
 
 const PARAMS = [
-  'Origin', 'Destination', 'Defined', 'ValidTgts', 'ThisDefinedAndTgts', 'DifferentNames', 'ChangeType', 'ChangeTypeDesc', 'ChangeNum', 'RememberChanged', 'Reveal', 'Shuffle', 'ShuffleNonMandatory', 'Tapped', 'Attacking', 'Unearth', 'Transformed',
+  'Origin', 'Destination', 'Defined', 'ValidTgts', 'ThisDefinedAndTgts', 'DifferentNames', 'ChangeType', 'ChangeTypeDesc', 'ChangeNum', 'AnyNumber', 'WithTotalCMC', 'WithTotalPower', 'RememberChanged', 'Reveal', 'Shuffle', 'ShuffleNonMandatory', 'Tapped', 'Attacking', 'Unearth', 'Transformed',
   'Mandatory', 'Optional', 'GainControl', 'LibraryPosition', 'Hidden', 'NoLooking', 'SelectPrompt', 'DefinedPlayer', 'Chooser', 'NoReveal', 'FaceDown', 'WithCountersType',
   'WithCountersAmount', 'Imprint', 'Unimprint', 'ImprintLast', 'ForgetChanged', 'TgtZone', 'AtEOT', 'Reorder', 'RememberLKI', 'Fizzle', 'Optional', 'Exiler', 'ExileFaceDown', 'ShareLandType', 'NoShuffle', 'AtRandom', 'OriginAlternative', 'AlternativeDecider', 'AlternativeMessage', 'StaticEffect', 'DestinationAlternative', 'LibraryPositionAlternative', 'DestAltSVar', 'AttachedTo',
 ];
@@ -191,7 +191,8 @@ registerEffect('ChangeZone', {
         const list = z === 'battlefield' ? g.inZone('battlefield') : g.inZone(z, owner);
         for (const o of list) if (o.id !== ctx.source?.id || z !== 'battlefield' || true) if (matchesFilter(fc, p.ChangeType ?? 'Card', o)) cands.push(o);
       }
-      const maxN = p.ChangeNum !== undefined ? num(ctx, ab, 'ChangeNum', 1) : 1;
+      // "any number of artifact creature cards with total mana value 6 or less" (Technomancer, Moorland Rescuer)
+      const maxN = p.AnyNumber === 'True' ? cands.length : p.ChangeNum !== undefined ? num(ctx, ab, 'ChangeNum', 1) : 1;
       const fromLibrary = origins.includes('library');
       // a hidden-zone search may "fail to find" (701.19b), but picking among cards already revealed / remembered
       // (Cultivate's "put one onto the battlefield and the other into your hand") is not a search
@@ -230,6 +231,11 @@ registerEffect('ChangeZone', {
         const pool = [...cands]; chosen = [];
         while (pool.length && chosen.length < maxN) chosen.push(pool.splice(g.int(pool.length), 1)[0]);
       } else chosen = yield* chooseCards(ctx, searcher, cands, min, maxN, p.SelectPrompt ?? chooseCardsPrompt(maxN, p.ChangeTypeDesc ?? describeFilter(p.ChangeType)) + where);
+      if (p.WithTotalCMC || p.WithTotalPower) {
+        const cap = num(ctx, ab, p.WithTotalCMC ? 'WithTotalCMC' : 'WithTotalPower', 0);
+        let tot = 0;
+        chosen = chosen.filter((o) => { const v = p.WithTotalCMC ? chars(g, o).cmc : chars(g, o).power ?? 0; if (tot + v > cap) return false; tot += v; return true; });
+      }
       if (fromLibrary && !knownCards) g.log(`${g.pn(searcher)} searches ${searcher === owner ? 'their' : g.pn(owner) + "'s"} library.`);
       if (chosen.length && (p.Reveal === 'True' || (dest !== 'hand' && dest !== 'battlefield' && p.NoReveal !== 'True' && false))) {
         g.s.revealed.push({ id: ++g.s.nextReveal, cards: chosen.map((o) => o.id), by: searcher, to: 'all', reason: ctx.sourceName });

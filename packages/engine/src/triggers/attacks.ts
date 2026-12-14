@@ -4,13 +4,16 @@ import { matchesFilter } from '../filters.js';
 import { trigFc } from './common.js';
 
 registerTrigger('Attacks', {
-  handledParams: ['ValidCard', 'Attacked', 'AttackedTarget', 'Alone', 'ValidAttackedBy', 'NotFirstCombat', 'ValidDefender', 'FirstAttack'],
+  handledParams: ['ValidCard', 'Attacked', 'AttackedTarget', 'Alone', 'ValidAttackedBy', 'NotFirstCombat', 'FirstCombat', 'ValidDefender', 'FirstAttack'],
   events: ['Attacks'],
   matches(tc, ev) {
     const p = tc.trig.params;
     if (!validCard(tc, ev)) return false;
     if (p.Alone === 'True' && (ev.attackers?.length ?? 0) !== 1) return false;
     // "attacks for the first time each turn" (Godo, Scourge of the Throne): counted when attackers are declared
+    const combats = tc.g.s.turnInfo.tally?.combats ?? 1;
+    if (p.FirstCombat === 'True' && combats > 1) return false;
+    if (p.NotFirstCombat === 'True' && combats <= 1) return false;
     if (p.FirstAttack === 'True' && ev.card && (tc.g.s.turnInfo.tally?.[`atkcount:${ev.card}`] ?? 0) > 1) return false;
     const spec = p.Attacked ?? p.AttackedTarget ?? p.ValidDefender;
     if (spec && ev.defender) {

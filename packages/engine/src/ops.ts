@@ -529,7 +529,7 @@ export function* millCards(g: G, player: PlayerId, n: number): Gen<GameObject[]>
     const lib = g.s.lists[player].library;
     if (!lib.length) break;
     const o = yield* moveObject(g, lib[lib.length - 1], 'graveyard', { cause: 'mill' });
-    if (o) out.push(o);
+    if (o) { out.push(o); emit(g, { type: 'Milled', card: o.id, player }); }
   }
   return out;
 }

@@ -6,7 +6,7 @@ import { collectNeeds } from '../targeting.js';
 import { evalNum } from '../values.js';
 
 registerEffect('Charm', {
-  handledParams: ['Choices', 'CharmNum', 'MinCharmNum', 'CanRepeatModes', 'Defined', 'ChoiceRestriction', 'AdditionalDescription'],
+  handledParams: ['Choices', 'CharmNum', 'MinCharmNum', 'CanRepeatModes', 'Defined', 'ChoiceRestriction', 'AdditionalDescription', 'Random'],
   *castTimeAbilities(ctx, ab) {
     const names = (ab.params.Choices ?? '').split(',').map((s) => s.trim()).filter(Boolean);
     const max = Math.max(1, ab.params.CharmNum ? evalNum(ctx, ab.params.CharmNum) : 1); // an unevaluable CharmNum reads 0: treat as 1
@@ -26,6 +26,13 @@ registerEffect('Charm', {
     }
     const lo = Math.min(min, avail);
     const hi = Math.min(max, avail);
+    // "choose one at random" (Cult of Skaro, Umaro): the modes are picked by the game
+    if (ab.params.Random === 'True') {
+      const pool = ctx.g.shuffleArr(options.filter((o) => !o.disabled).map((o) => o.id));
+      ctx.modes = pool.slice(0, hi);
+      ctx.g.log(`${ctx.sourceName}: randomly chosen mode: ${ctx.modes.map((id) => options.find((o) => o.id === id)?.label ?? id).join('; ')}.`);
+      return ctx.modes.map((id) => svarAbility(ctx.svars, id)!);
+    }
     const resp = yield { kind: 'chooseOption', purpose: 'mode', player: ctx.controller, prompt: `${ctx.sourceName}: choose ${hi === lo ? (hi === 1 ? 'one' : hi) : `${lo} to ${hi}`}`, sourceId: ctx.source?.id, options, min: lo, max: hi, cancellable: ctx.item?.kind === 'spell' };
     if (resp.kind === 'cancel') return null;
     const ids = resp.kind === 'options' ? resp.ids : options.filter((o) => !o.disabled).slice(0, lo).map((o) => o.id);

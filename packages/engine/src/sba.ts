@@ -14,6 +14,7 @@ import { chars, hasKeyword, isLegendary } from './characteristics.js';
 import { moveObject, destroyObject } from './ops.js';
 import { queryStatic } from './statics.js';
 import { keywordName, keywordArg } from './registry.js';
+import { gameOutcomeBlocked } from './replacements/cantHappen.js';
 
 function isFinished(g: G): boolean {
   return g.s.status === 'finished';
@@ -47,6 +48,8 @@ export function* performSBA(g: G): Gen<boolean> {
         }
       }
     }
+    // Platinum Angel: "you can't lose the game" (104.3: a player who can't lose doesn't, from any of these)
+    for (const pid of [...losing.keys()]) if (gameOutcomeBlocked(g, 'GameLoss', pid)) losing.delete(pid);
     if (losing.size) {
       eliminate(g, [...losing.keys()], 'lost', losing);
       changed = true;
@@ -62,6 +65,20 @@ export function* performSBA(g: G): Gen<boolean> {
       if (pl.cityBlessing) continue;
       const mine = g.battlefieldOf(pl.id);
       if (mine.length >= 10 && mine.some((o) => hasKeyword(chars(g, o), 'Ascend'))) { pl.cityBlessing = true; g.log(`${g.pn(pl.id)} gets the city's blessing.`); g.touch(); }
+    }
+    // ---- "phased out until CARDNAME leaves the battlefield" (Oubliette): phase back in once the source is gone
+    for (const id of g.s.battlefield) {
+      const o = g.s.objects[id];
+      const lock = o?.special?.phaseLock;
+      if (!o || typeof lock !== 'string') continue;
+      const src = g.s.objects[lock];
+      if (src && src.zone === 'battlefield') continue;
+      delete o.special!.phaseLock;
+      o.phasedOut = false;
+      if (o.special!.phaseInTapped) { o.tapped = true; delete o.special!.phaseInTapped; }
+      g.log(`${g.r(o)} phases in.`);
+      g.touch();
+      changed = true;
     }
     // ---- Storied: three or more artifacts, legendaries and/or Sagas with a Storied permanent gives an enduring story
     for (const pl of g.alivePlayers()) {

@@ -111,7 +111,7 @@ export interface PlayerState {
   triedDrawEmpty: boolean;
   maxHandSize: number;
   /** Mana in the pool with a "when that mana is spent" rider (Path of Ancestry, Pyromancer's Goggles): cast.ts fireSpentHooks */
-  spentHooks?: { source: ObjectId; controller: PlayerId; svar: string; svars: Record<string, string>; syms: ManaSymbol[]; addsCounters?: string }[];
+  spentHooks?: { source: ObjectId; controller: PlayerId; svar: string; svars: Record<string, string>; syms: ManaSymbol[]; addsCounters?: string; /** AddsKeywords$: "if spent on a creature spell, it gains haste until end of turn" */ addsKeywords?: { kw: string; valid: string; eot: boolean } }[];
   // per-turn counters
   spellsCast: number;
   cardsDrawn: number;
@@ -125,6 +125,8 @@ export interface PlayerState {
   cityBlessing?: boolean;
   /** Storied: an enduring story, for the rest of the game */
   enduringStory?: boolean;
+  /** Bookkeeping NoteCards$: cards noted for a purpose ("each player who discarded a card this way") */
+  notes?: Record<string, ObjectId[]>;
   /** The Ring (701.54): how many times the Ring has tempted this player, and their current Ring-bearer. */
   ringTempted?: number;
   ringBearer?: ObjectId;
@@ -418,6 +420,8 @@ export interface GameState {
   endCombatNow?: boolean;
   /** the last direction chosen by any ChooseDirection (Aminatou's "last chosen direction") */
   lastDirection?: 'left' | 'right';
+  /** "You choose which creatures block this combat and how" (Odric, Master Tactician): until end of turn */
+  blockDeciders?: { by: PlayerId; affected: string; turn: number }[];
   /** Bumped on every mutation; keys the characteristics cache. */
   ver: number;
   /** Public version counter for `Game.version()` */

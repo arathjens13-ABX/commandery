@@ -385,6 +385,15 @@ function fireSpentHooks(g: G, player: PlayerId, used: ManaPool, spell: GameObjec
     if (idx < 0) { keep.push(h); continue; }
     left[h.syms[idx]]--;
     if (!spell) continue;
+    if (h.addsKeywords) {
+      const fc = filterCtxFor(g, h.controller, spell, h.svars);
+      if (matchesFilter(fc, h.addsKeywords.valid.replace(/^Spell\./, 'Card.'), spell)) {
+        const sp = (spell.special ??= {});
+        sp.manaKw = [sp.manaKw, h.addsKeywords.kw].filter(Boolean).join(' & ');
+        if (h.addsKeywords.eot) sp.manaKwEot = true;
+      }
+      continue;
+    }
     if (h.addsCounters) {
       // Filter_TYPE_N: the spell enters with N more counters of that type (stack.ts reads special.etbc_<TYPE>)
       const m = /^(.*)_([A-Z0-9]+)_([^_]+)$/.exec(h.addsCounters);
@@ -464,7 +473,7 @@ function faceFor(g: G, obj: GameObject, idx: number): CardFace | undefined {
 // MayPlay statics ("You may play lands from your graveyard", "you may cast the top card of your library", ...)
 // ---------------------------------------------------------------------------------------------------------------
 export interface MayPlayGrant { free: boolean; /** MayPlayLimit$: turn tally key counting uses of this static */ limitKey?: string; /** the object granting it */ source?: ObjectId; /** MayPlayAltManaCost$: paid instead of the mana cost (Bolas's Citadel) */ altCost?: string; /** RaiseCost$: an additional cost to cast it this way (Into the Pit, Dragon Man) */ raiseCost?: string }
-const MAYPLAY_OK = new Set(['Mode', 'MayPlay', 'Affected', 'AffectedZone', 'EffectZone', 'MayPlayWithoutManaCost', 'Description', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone', 'PresentPlayer', 'MayPlayLimit', 'MayPlayAltManaCost', 'ValidAfterStack', 'RaiseCost']);
+const MAYPLAY_OK = new Set(['Mode', 'MayPlay', 'Affected', 'AffectedZone', 'EffectZone', 'MayPlayWithoutManaCost', 'Description', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone', 'PresentPlayer', 'MayPlayLimit', 'MayPlayAltManaCost', 'ValidAfterStack', 'RaiseCost', 'MayPlayText']);
 const mayPlayCache = new WeakMap<G, { ver: number; player: PlayerId; map: Map<ObjectId, MayPlayGrant> }>();
 
 /** Objects `player` may play/cast from where they are because of a supported `Continuous | MayPlay$ True` static. */

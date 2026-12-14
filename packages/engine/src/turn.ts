@@ -162,6 +162,8 @@ function nextTurnPlayer(g: G): void {
   let nxt: PlayerId | undefined;
   while (s.extraTurns.length) {
     const c = s.extraTurns.pop()!;
+    // Stranglehold / Ugin's Nexus: "if a player would begin an extra turn, that player skips that turn instead"
+    if (g.player(c).status === 'playing' && skipReplacement(g, 'BeginTurn', c, undefined)) { g.log(`${g.pn(c)} skips their extra turn.`, { kind: 'game' }); continue; }
     if (g.player(c).status === 'playing') { nxt = c; break; }
   }
   if (!nxt) {
@@ -206,7 +208,27 @@ function emptyPools(g: G): void {
 }
 
 /** SkipPhase (500.11): does the active player skip this step (or, at beginCombat, the whole combat phase)? */
+/** "Skip your draw step" (Damia, Necropotence), "players skip their untap steps" (Stasis), extra-turn skips (Stranglehold). */
+function skipReplacement(g: G, kind: 'BeginPhase' | 'BeginTurn', pid: PlayerId, step: Step | undefined): boolean {
+  for (const o of [...g.inZone('battlefield'), ...g.inZone('command')]) {
+    for (const r of chars(g, o).replacements) {
+      const p = r.params;
+      if (r.api !== kind || p.Skip !== 'True' || p.ReplaceWith || p.Optional) continue;
+      if ((p.ActiveZones ?? 'Battlefield').toLowerCase() !== o.zone) continue;
+      if (kind === 'BeginPhase' && (p.Phase ?? '').toLowerCase() !== step) continue;
+      if (kind === 'BeginTurn' && p.ExtraTurn !== 'True') continue;
+      const vp = p.ValidPlayer;
+      if (vp === 'You' && o.controller !== pid) continue;
+      if (vp === 'Opponent' && o.controller === pid) continue;
+      if (p.Hellbent === 'True' && g.s.lists[o.controller].hand.length > 0) continue;
+      return true;
+    }
+  }
+  return false;
+}
+
 function shouldSkip(g: G, step: Step): boolean {
+  if ((step === 'untap' || step === 'upkeep' || step === 'draw') && skipReplacement(g, 'BeginPhase', g.s.activePlayer, step)) return true;
   const p = g.player(g.s.activePlayer);
   const list = p.skipSteps;
   if (!list?.length) return false;
@@ -281,6 +303,8 @@ export function* takeTurn(g: G): Gen<void> {
     }
     if (step === 'firstStrikeDamage' && !needsFirstStrikeStep(g)) continue;
     if (['declareBlockers', 'firstStrikeDamage', 'combatDamage'].includes(step) && (!s.combat || s.combat.attackers.length === 0)) continue;
+    // combat phases this turn (Attacks FirstCombat / NotFirstCombat: Finest Hour, Relentless Assault-style extra combats)
+    if (step === 'beginCombat') { const t = (s.turnInfo.tally ??= {}); t.combats = (t.combats ?? 0) + 1; }
     switch (step) {
       case 'untap': yield* untapStep(g); break;
       case 'upkeep': break;
@@ -365,7 +389,7 @@ function* untapStep(g: G): Gen<void> {
   // 502.1: phasing happens first; the active player's phased-out permanents phase in
   for (const id of s.battlefield) {
     const o = s.objects[id];
-    if (o?.phasedOut && o.controller === s.activePlayer) { o.phasedOut = false; (o.special ??= {}).phasedInTurn = s.turn; g.touch(); g.log(`${g.r(o)} phases in.`); }
+    if (o?.phasedOut && o.controller === s.activePlayer && !o.special?.phaseLock) { o.phasedOut = false; (o.special ??= {}).phasedInTurn = s.turn; g.touch(); g.log(`${g.r(o)} phases in.`); }
   }
   // Phasing (702.26): the active player's permanents with phasing that didn't just phase in phase out (with what's attached to them)
   for (const id of [...s.battlefield]) {

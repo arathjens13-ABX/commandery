@@ -63,7 +63,7 @@ function visitChain(svars: Record<string, string>, ab: ScriptAbility, out: Set<s
         if (!st) { out.add(`effect-static:${nm}`); continue; }
         // mirrors effects/effect.ts: rule-modifying statics are queried live, MayPlay grants go to playGrants
         if (st.api !== 'Continuous') { if (!st.api.split(',').every((m) => getStatic(m.trim()))) out.add(`effect-static-mode:${st.api}`); continue; }
-        const allowed = st.params.MayPlay === 'True' ? EFFECT_PLAY_PARAMS : st.params.MayLookAt === 'You' && (st.params.AffectedZone ?? 'Exile') === 'Exile' ? ['Mode', 'Affected', 'AffectedZone', 'MayLookAt', 'Description', 'EffectZone'] : EFFECT_STATIC_PARAMS;
+        const allowed = st.params.MayPlay === 'True' ? EFFECT_PLAY_PARAMS : st.params.MayLookAt === 'You' && (st.params.AffectedZone ?? 'Exile') === 'Exile' ? ['Mode', 'Affected', 'AffectedZone', 'MayLookAt', 'Description', 'EffectZone'] : st.params.DeclaresBlockers === 'You' ? ['Mode', 'Affected', 'DeclaresBlockers', 'Description', 'EffectZone'] : EFFECT_STATIC_PARAMS;
         for (const k of Object.keys(st.params)) if (!allowed.includes(k)) out.add(`param:Effect.static.${k}`);
       }
     }

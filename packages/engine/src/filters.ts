@@ -4,7 +4,7 @@ import { isCreatureType, isUnknownTypeWord } from './creatureTypes.js';
 import type { PlayerId, TargetRef, Color } from '@commandery/shared';
 import type { G } from './core.js';
 import type { GameObject, LKI, GameEvent } from './state.js';
-import { chars, COLOR_NAME, CARD_TYPES, hasKeyword, type Chars } from './characteristics.js';
+import { chars, baseChars, COLOR_NAME, CARD_TYPES, hasKeyword, type Chars } from './characteristics.js';
 import { getFilterProp, registerFilterProp, registerFilterPropPrefix } from './registry.js';
 import { evalValue, ctxForSource } from './values.js';
 import { splitTop } from './util.js';
@@ -399,6 +399,14 @@ export function registerCoreFilterProps(): void {
       return cmp(op, left, numArg(fc, arg));
     });
   for (const k of ['power', 'toughness', 'cmc'] as const) for (const op of ['GE', 'LE', 'EQ', 'NE', 'GT', 'LT']) num(k)(op);
+  // "basePowerEQ1": printed / base power before modifications (Bess, Soul Nourisher; Rapid Augmenter)
+  for (const k of ['Power', 'Toughness'] as const) for (const op of ['GE', 'LE', 'EQ', 'NE', 'GT', 'LT']) registerFilterPropPrefix('base' + k + op, (fc, c, arg) => {
+    const o = obj(c);
+    if (!o) return false;
+    const b = baseChars(fc.g, o);
+    const v = k === 'Power' ? b.power : b.toughness;
+    return v !== null && cmp(op, v, numArg(fc, arg));
+  });
 
   registerFilterPropPrefix('counters_', (fc, c, arg) => {
     // counters_GE1_P1P1

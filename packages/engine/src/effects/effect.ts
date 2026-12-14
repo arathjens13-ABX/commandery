@@ -14,11 +14,13 @@ import { resolveDefined } from '../defined.js';
 import { matchesFilter, filterCtxFor } from '../filters.js';
 
 /** Params of an `Effect`'s embedded static (`StaticAbilities$ Foo` -> `SVar:Foo:Mode$ Continuous | ...`) that the handler understands. Shared with cardSupport. */
-export const EFFECT_STATIC_PARAMS = ['Mode', 'Affected', 'AffectedDefined', 'AddPower', 'AddToughness', 'SetPower', 'SetToughness', 'AddKeyword', 'RemoveKeyword', 'RemoveAllAbilities', 'Description', 'EffectZone', 'AdjustLandPlays', 'AffectedZone', 'AddHiddenKeyword', 'SetMaxHandSize', 'RaiseMaxHandSize', 'AddType', 'RemoveCardTypes'];
+export const EFFECT_STATIC_PARAMS = ['Mode', 'Affected', 'AffectedDefined', 'AddPower', 'AddToughness', 'SetPower', 'SetToughness', 'AddKeyword', 'RemoveKeyword', 'RemoveAllAbilities', 'Description', 'EffectZone', 'AdjustLandPlays', 'AffectedZone', 'AddHiddenKeyword', 'SetMaxHandSize', 'RaiseMaxHandSize', 'AddType', 'RemoveCardTypes', 'Goad'];
 
 registerEffect('Effect', {
-  handledParams: ['Stackable', 'StaticAbilities', 'Triggers', 'Duration', 'Name', 'RememberObjects', 'ImprintCards', 'EffectOwner', 'AILogic', 'Image', 'ValidTgts', 'Defined', 'SVars', 'Abilities', 'ReplacementEffects', 'Boon', 'ExileOnMoved', 'SetChosenNumber'],
+  handledParams: ['Stackable', 'StaticAbilities', 'Triggers', 'Duration', 'Name', 'RememberObjects', 'ImprintCards', 'EffectOwner', 'AILogic', 'Image', 'ValidTgts', 'Defined', 'SVars', 'Abilities', 'ReplacementEffects', 'Boon', 'ExileOnMoved', 'SetChosenNumber', 'ForgetOnPhasedIn'],
   *resolve(ctx, ab) {
+    // Oubliette-style "until CARDNAME leaves" phasing: the Phases effect locks it and sba.ts phases it back in
+    if (ab.params.ForgetOnPhasedIn === 'True') return;
     const g = ctx.g;
     const p = ab.params;
     // the effect's "chosen number" (Droning Bureaucrats: "each creature with mana value X") lives on its source here
@@ -74,6 +76,12 @@ function* resolveEffectBody(ctx: Ctx, ab: ScriptAbility): Gen<void> {
         }
         const sp = st.params;
         if (sp.MayPlay === 'True') { grantPlay(ctx, p, sp); continue; }
+        // "You choose which creatures block this combat and how those creatures block" (Odric, Brutal Hordechief)
+        if (sp.DeclaresBlockers === 'You' && Object.keys(sp).every((k) => ['Mode', 'Affected', 'DeclaresBlockers', 'Description', 'EffectZone'].includes(k))) {
+          (g.s.blockDeciders ??= []).push({ by: ctx.controller, affected: sp.Affected ?? 'Player', turn: g.s.turn });
+          g.touch();
+          continue;
+        }
         // "You may look at that card for as long as it remains exiled" (Intet, Ugin the Ineffable): a face-down exiled card's viewer
         if (sp.MayLookAt && Object.keys(sp).every((k) => ['Mode', 'Affected', 'AffectedZone', 'MayLookAt', 'Description', 'EffectZone'].includes(k)) && (sp.AffectedZone ?? 'Exile') === 'Exile') {
           const rem: string[] = [...ctx.remembered];
@@ -112,6 +120,8 @@ function* resolveEffectBody(ctx: Ctx, ab: ScriptAbility): Gen<void> {
         if (sp.AddKeyword) mods.addKeywords = sp.AddKeyword.split(/\s*&\s*/).map((x) => x.trim());
         if (sp.RemoveKeyword) mods.removeKeywords = sp.RemoveKeyword.split(/\s*&\s*/).map((x) => x.trim());
         if (sp.RemoveAllAbilities === 'True') mods.removeAllAbilities = true;
+        // "that creature is goaded" for as long as the effect lasts (Immortal Obligation, Hot Pursuit, Kang)
+        if (sp.Goad === 'True') mods.goadedBy = ctx.controller;
         // "it's an artifact creature in addition to its other types" (AddType$ A & B), "loses all other card types"
         const CT = ['artifact', 'battle', 'creature', 'enchantment', 'instant', 'kindred', 'land', 'planeswalker', 'sorcery'];
         if (sp.AddType) {

@@ -198,6 +198,8 @@ function* resolveSpell(g: G, item: StackItem, ctx: ReturnType<typeof ctxFromItem
     const entered = yield* moveObject(g, obj.id, 'battlefield', { controller: item.controller, attachTo: to, cast: obj.cast, ...(Object.keys(etbc).length ? { counters: etbc } : {}) });
     if (entered) {
       g.log(`${g.r(entered)} enters the battlefield.`);
+      // mana with a keyword rider spent on it (Arena of Glory): "it gains haste until end of turn"
+      if (typeof obj.special?.manaKw === 'string') addEffect(g, { controller: entered.controller, source: entered.id, duration: obj.special.manaKwEot ? 'eot' : 'forever', objs: [entered.id], mods: { addKeywords: obj.special.manaKw.split(' & ') } });
       // a Room enters with the cast door unlocked, and that counts as unlocking it (709.5e)
       { const d = g.def(entered); if (d && d.faces.length === 2 && d.faces.every((f) => f.types.subtypes.includes('Room'))) { (entered.special ??= {}).doors = String(entered.faceIndex); emit(g, { type: 'UnlockDoor', card: entered.id, player: item.controller, extra: { door: entered.faceIndex } }); } }
       // 702.62a: a creature cast by its last time counter being removed has haste
