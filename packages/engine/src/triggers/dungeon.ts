@@ -32,6 +32,8 @@ registerTrigger('Milled', {
   matches(tc, ev) { return validPlayer(tc, ev, 'ValidPlayer', ev.player) && (!tc.trig.params.ValidCard || validCard(tc, ev)); },
 });
 // "Whenever you investigate" (Lonis, Tamiyo), "Whenever you give a gift" (Bloomburrow), "Whenever a creature you control fights"
+// "Whenever players finish voting" (Erestor of the Council, Model of Unity); List$ only names what the ballot data feeds
+registerTrigger('Vote', { handledParams: ['List'], events: ['Vote'], matches() { return true; } });
 registerTrigger('Investigated', { handledParams: ['ValidPlayer', 'FirstTime'], events: ['Investigated'], matches(tc, ev) { return validPlayer(tc, ev, 'ValidPlayer', ev.player); } });
 registerTrigger('GiveGift', { handledParams: ['ValidPlayer'], events: ['GiveGift'], matches(tc, ev) { return validPlayer(tc, ev, 'ValidPlayer', ev.player); } });
 registerTrigger('Fight', { handledParams: ['ValidCard'], events: ['Fought'], matches(tc, ev) { return !tc.trig.params.ValidCard || validCard(tc, ev); } });

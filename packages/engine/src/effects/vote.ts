@@ -10,6 +10,7 @@ import { EngineUnsupported, runChain } from '../resolve.js';
 import { resolveDefined } from '../defined.js';
 import { filterCtxOf, matchesFilter } from '../filters.js';
 import { ensureUntargeted } from './util.js';
+import { emit } from '../events.js';
 
 registerEffect('Vote', {
   handledParams: ['Defined', 'Choices', 'VoteTiedAbility', 'StoreVoteNum', 'VoteCard', 'VoteSubAbility', 'VoteMessage', 'AILogic', 'StackDescription', 'Secretly', 'VotePlayer', 'RememberVotedObjects'],
@@ -25,6 +26,9 @@ registerEffect('Vote', {
     const order = g.apnap(ctx.controller).filter((x) => alive.has(x));
     const votes = new Map<string, number>();
     const say: string[] = [];
+    // who voted for what, for "whenever players finish voting" triggers (Erestor of the Council, Model of Unity)
+    const ballots: Record<string, string> = {};
+    const done = () => emit(g, { type: 'Vote', player: ctx.controller, extra: { ballots } });
     // "each player secretly votes for another player" (VotePlayer$ Other / Player): the counts go to ctx.scratch.votes for RepeatEach AmountFromVotes
     if (p.VotePlayer) {
       const counts: Record<string, number> = {};
@@ -35,10 +39,12 @@ registerEffect('Vote', {
         const resp = yield { kind: 'chooseOption', purpose: 'other', player: who, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: vote for ${p.VotePlayer === 'Other' ? 'another player' : 'a player'}`, options: cands.map((x) => ({ id: x, label: g.pn(x) })), min: 1, max: 1, cancellable: false };
         const pick = resp.kind === 'options' && cands.includes(resp.ids[0] as PlayerId) ? resp.ids[0] : cands[0];
         counts[pick] = (counts[pick] ?? 0) + 1;
+        ballots[who] = pick;
         say.push(`${g.pn(who)} votes for ${g.pn(pick)}`);
       }
       g.log(say.join('; ') + '.');
       ctx.scratch.votes = counts;
+      done();
       return;
     }
     if (p.VoteCard) {
@@ -52,10 +58,12 @@ registerEffect('Vote', {
         };
         const id = resp.kind === 'cards' && resp.cards[0] && cands.some((o) => o.id === resp.cards[0]) ? resp.cards[0] : cands[0].id;
         votes.set(id, (votes.get(id) ?? 0) + 1);
+        ballots[who] = id;
         say.push(`${g.pn(who)} votes for ${g.r(id)}`);
       }
       g.log(say.join('; ') + '.');
       ctx.scratch.votes = Object.fromEntries(votes);
+      done();
       // "for each creature with one or more votes" (RememberVotedObjects$): every voted-for object, not just the winners
       if (p.RememberVotedObjects === 'True') { ctx.remembered.push(...votes.keys()); return; }
       const top = Math.max(...votes.values());
@@ -75,9 +83,11 @@ registerEffect('Vote', {
       };
       const pick = resp.kind === 'options' && names.includes(resp.ids[0]) ? resp.ids[0] : names[0];
       votes.set(pick, (votes.get(pick) ?? 0) + 1);
+      ballots[who] = pick;
       say.push(`${g.pn(who)} votes for ${label(pick)}`);
     }
     g.log(say.join('; ') + '.');
+    done();
     const run = function* (name: string, n?: number) {
       const sub = svarAbility(ctx.svars, name);
       if (!sub) return;
