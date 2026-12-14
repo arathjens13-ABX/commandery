@@ -16,10 +16,10 @@ for (const [api, script] of Object.entries(MAP)) {
       const n = num(ctx, ab, 'Num', num(ctx, ab, 'Amount', 1));
       for (const p of playersOf(ctx, ab, 'You')) {
         let made = 0;
-        for (const { sc, n: k } of yield* tokenPlan(ctx.g, p, script, n)) {
+        for (const { sc, n: k, ctrl } of yield* tokenPlan(ctx.g, p, script, n)) {
           const t = ctx.g.db.tokens.get(sc);
           if (!t) continue;
-          for (let i = 0; i < k; i++) if (yield* createToken(ctx.g, t.face, t.id, p, {})) made++;
+          for (let i = 0; i < k; i++) if (yield* createToken(ctx.g, t.face, t.id, ctrl ?? p, {})) made++;
         }
         if (api === 'Investigate') for (let i = 0; i < n; i++) emit(ctx.g, { type: 'Investigated', player: p });
         if (made && api !== 'Investigate') ctx.g.log(`${ctx.g.pn(p)} creates ${made} ${tokenLabel(td.face.name)}${made > 1 ? 's' : ''}.`);

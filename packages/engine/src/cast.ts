@@ -1,3 +1,4 @@
+import { turnedFaceUp } from './replacements/turnFaceUp.js';
 // Legal action generation, mana sources/payment, casting (601.2), activation (602.2), land plays (305).
 import { extraLandPlays } from './statics/continuous.js';
 import type { PlayerId, ObjectId, ScriptAbility, LegalAction, ManaSymbol, ManaPool, TargetRef, Color, CardFace, DecisionResponse } from '@commandery/shared';
@@ -1185,6 +1186,7 @@ export function* performSpecial(g: G, player: PlayerId, act: ActionAux): Gen<boo
   g.touch();
   g.log(`${g.pn(player)} turns ${g.r(cur)} face up.`, { kind: 'action', player });
   if (opt.megamorph) addCounters(g, { kind: 'object', id: cur.id }, 'P1P1', 1);
+  yield* turnedFaceUp(g, cur);
   emit(g, { type: 'TurnFaceUp', card: cur.id, player });
   return true;
 }
@@ -1294,7 +1296,7 @@ export function canActivate(g: G, player: PlayerId, o: GameObject, c: Chars, ab:
   if (pc.slots.length) {
     const exclude = new Set<ObjectId>();
     if (pc.tap || pc.parts.some((x) => x.t === 'sac' && x.filter === 'CARDNAME')) exclude.add(o.id);
-    const slots = powerUpSlots(g, o, ab, resolveX(pc.slots, 0));
+    const slots = powerUpSlots(g, o, ab, resolveX(pc.slots, 0), player);
     if (!canAffordSlots(g, player, slots, exclude)) return false;
   }
   // targets
@@ -1315,7 +1317,7 @@ export function* playLand(g: G, player: PlayerId, objId: ObjectId, faceIndex: nu
   const limKey = o.zone !== 'hand' ? mayPlayGrants(g, player).get(objId)?.limitKey : undefined;
   const landVia = o.zone !== 'hand' ? mayPlayGrants(g, player).get(objId)?.source : undefined;
   if (limKey) { const t = (g.s.turnInfo.tally ??= {}); t[limKey] = (t[limKey] ?? 0) + 1; }
-  const moved = yield* moveObject(g, objId, 'battlefield', { faceIndex, controller: player, cast: { from: o.zone, x: 0, kicked: 0, manaSpent: 0, colorsSpent: [], ...(landVia ? { via: landVia } : {}) } });
+  const moved = yield* moveObject(g, objId, 'battlefield', { faceIndex, controller: player, cause: 'landPlay', cast: { from: o.zone, x: 0, kicked: 0, manaSpent: 0, colorsSpent: [], ...(landVia ? { via: landVia } : {}) } });
   const p = g.player(player);
   p.landsPlayed++;
   g.s.turnInfo.landsPlayed++;
@@ -1788,7 +1790,7 @@ export function* activateAbility(g: G, player: PlayerId, objId: ObjectId, abIdx:
   if (!ok) return fail();
   let spent: Spent | null = { total: 0, colors: [] };
   if (pc.slots.length) {
-    spent = yield* payManaSlots(g, player, powerUpSlots(g, obj, ab, resolveX(pc.slots, x)), obj, true, g.nameOf(obj));
+    spent = yield* payManaSlots(g, player, powerUpSlots(g, obj, ab, resolveX(pc.slots, x), player, Object.values(targets).flat().filter((t) => t.kind === 'object').map((t) => t.id)), obj, true, g.nameOf(obj));
     if (spent === null) return fail();
   }
   const s = g.s;
@@ -1881,12 +1883,19 @@ void getKeyword; void keywordArgs; void tapObject; void svarAbility; void evalNu
 
 /** Power-up's discount: "This ability costs {X} less to activate, where X is this permanent's mana cost, if it entered this turn."
  *  Coloured symbols of the mana cost remove matching coloured symbols first, the rest comes off the generic part. */
-export function powerUpSlots(g: G, o: GameObject, ab: ScriptAbility, slots: CostSlot[]): CostSlot[] {
+export function powerUpSlots(g: G, o: GameObject, ab: ScriptAbility, slots: CostSlot[], player?: PlayerId, targets?: string[]): CostSlot[] {
   // "This ability costs {1} less to activate for each Island you control" (ReduceCost$ on the ability)
   if (ab.params.ReduceCost) {
     let n = 0;
     try { n = evalNum(ctxForSource(g, o, chars(g, o).svars), ab.params.ReduceCost); } catch { n = 0; }
     if (n > 0) slots = addGeneric(slots.map((x) => ({ ...x })), -n);
+  }
+  // static cost reductions for activated abilities (Equip/Boast/Cycling discounts, "activated abilities of creatures cost {2} less")
+  if (!(ab.api === 'Mana' && !ab.params.ValidTgts)) {
+    const manaCount = slots.reduce((a, x) => a + (x.t === 'generic' ? x.n : x.t === 'x' ? 0 : 1), 0);
+    let n = 0;
+    try { n = staticAmount(g, 'ReduceCost', o, { player: player ?? o.controller, ability: ab, targets, manaCount }) - staticAmount(g, 'RaiseCost', o, { player: player ?? o.controller, ability: ab, targets, manaCount }); } catch { n = 0; }
+    if (n !== 0) slots = addGeneric(slots.map((x) => ({ ...x })), -n);
   }
   if (ab.params.PowerUp !== 'True' || !g.s.turnInfo.entered.some((e) => e.id === o.id && e.to === 'battlefield')) return slots;
   let mc;

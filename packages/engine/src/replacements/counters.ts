@@ -11,13 +11,13 @@ registerValue('ReplaceCount$CounterNum', (ctx) => ctx.event?.amount ?? 0);
 registerValue('ReplaceCount$TokenNum', (ctx) => ctx.event?.amount ?? 0);
 
 /** The replacement-only sub abilities. They are applied by the handlers below, never resolved on their own. */
-export const REPLACE_TOKEN_TYPES = ['Amount', 'AddToken', 'ReplaceToken'];
+export const REPLACE_TOKEN_TYPES = ['Amount', 'AddToken', 'ReplaceToken', 'ReplaceController'];
 registerEffect('ReplaceCounter', {
   handledParams: ['ValidCounterType', 'ChooseCounter', 'Amount', 'ValidSource'],
   *resolve() { throw new EngineUnsupported('ReplaceCounter outside a replacement'); },
 });
 registerEffect('ReplaceToken', {
-  handledParams: ['Type', 'Amount', 'TokenScript'],
+  handledParams: ['NewController', 'Type', 'Amount', 'TokenScript'],
   *resolve() { throw new EngineUnsupported('ReplaceToken outside a replacement'); },
 });
 
@@ -38,7 +38,7 @@ function tokenMatches(g: G, spec: string, face: CardFace | undefined, owner: Pla
 }
 
 registerReplacement('CreateToken', {
-  handledParams: ['ActiveZones', 'ValidToken', 'ValidPlayer', 'ReplaceWith', 'EffectOnly', 'Description'],
+  handledParams: ['ActiveZones', 'ValidToken', 'ValidPlayer', 'ReplaceWith', 'EffectOnly', 'Description', 'Layer'],
   applies(rc, ev) {
     const p = rc.repl.params;
     const sub = svarAbility(rc.svars, p.ReplaceWith);
@@ -61,6 +61,8 @@ registerReplacement('CreateToken', {
       const k = a === 'Thrice' ? n * 3 : a === 'HalfDown' ? Math.floor(n / 2) : n * 2;
       return { ev: { ...ev, amount: k } };
     }
+    // "Each token that would be created under an opponent's control this turn is created under your control instead" (Crafty Cutpurse)
+    if (type === 'ReplaceController') return { ev: { ...ev, extra: { ...ev.extra, newController: rc.controller } } };
     const scripts = (sub.params.TokenScript ?? '').split(',').map((s) => s.trim()).filter(Boolean);
     if (type === 'AddToken') {
       // Chatterfang / Academy Manufactor-likes: "create that many <token>s in addition"

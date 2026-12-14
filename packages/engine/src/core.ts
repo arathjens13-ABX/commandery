@@ -8,6 +8,8 @@ import { scrubLogText } from './sanitize.js';
 
 import { noteCreatureTypes } from './creatureTypes.js';
 export class G {
+  /** Controller of the spell/ability resolving right now (transient, not game state). */
+  resolvingCtrl: string | undefined = undefined;
   s!: GameState;
   readonly db: CardDatabase;
   readonly cfg: GameConfig;

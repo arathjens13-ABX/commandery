@@ -120,6 +120,14 @@ function* runLogged(g: G, ctx: ReturnType<typeof ctxFromItem>, root: ScriptAbili
 
 /** Resolve the top object of the stack. */
 export function* resolveTop(g: G): Gen<void> {
+  const item = g.s.stack[g.s.stack.length - 1];
+  if (!item) return;
+  // who controls the spell or ability that is resolving now ("whenever a spell or ability you control exiles ...")
+  const prev = g.resolvingCtrl;
+  g.resolvingCtrl = item.controller;
+  try { yield* resolveTopInner(g); } finally { g.resolvingCtrl = prev; }
+}
+function* resolveTopInner(g: G): Gen<void> {
   const s = g.s;
   const item = s.stack.pop();
   if (!item) return;

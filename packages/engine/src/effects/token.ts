@@ -14,14 +14,15 @@ import type { DelayedTrigger } from '../state.js';
 
 /** Token kinds and counts `owner` actually creates when an effect would create `amount` `script` tokens (doublers, Chatterfang,
  *  Academy Manufactor ...). */
-export function* tokenPlan(g: import('../core.js').G, owner: import('@commandery/shared').PlayerId, script: string, amount: number): import('../util.js').Gen<{ sc: string; n: number }[]> {
+export function* tokenPlan(g: import('../core.js').G, owner: import('@commandery/shared').PlayerId, script: string, amount: number): import('../util.js').Gen<{ sc: string; n: number; ctrl?: import('@commandery/shared').PlayerId }[]> {
   const td0 = g.db.tokens.get(script);
   if (!td0) throw new EngineUnsupported(`unknown token ${script}`);
   const rep = yield* applyReplacements(g, { type: 'CreateToken', player: owner, amount, extra: { face: td0.face, script } });
   const k = rep.prevented ? 0 : rep.ev.amount ?? amount;
-  const plan: { sc: string; n: number }[] = [];
-  for (const sc of (rep.ev.extra?.replaceScripts as string[] | undefined) ?? [script]) plan.push({ sc, n: k });
-  for (const a of (rep.ev.extra?.addScripts as { script: string; n: number }[] | undefined) ?? []) plan.push({ sc: a.script, n: a.n });
+  const ctrl = rep.ev.extra?.newController as import('@commandery/shared').PlayerId | undefined;
+  const plan: { sc: string; n: number; ctrl?: import('@commandery/shared').PlayerId }[] = [];
+  for (const sc of (rep.ev.extra?.replaceScripts as string[] | undefined) ?? [script]) plan.push({ sc, n: k, ctrl });
+  for (const a of (rep.ev.extra?.addScripts as { script: string; n: number }[] | undefined) ?? []) plan.push({ sc: a.script, n: a.n, ctrl });
   return plan;
 }
 
@@ -38,10 +39,10 @@ registerEffect('Token', {
     // a TokenOwner that names no one ("each opponent attacking that player" when none is) makes no tokens
     for (const owner of owners) {
       // one replacement pass per token kind (Chatterfang adds Squirrels, Academy Manufactor swaps Clues for one of each ...)
-      const plan: { sc: string; n: number }[] = [];
+      const plan: { sc: string; n: number; ctrl?: import('@commandery/shared').PlayerId }[] = [];
       for (const sc0 of scripts) plan.push(...(yield* tokenPlan(g, owner, sc0, amount)));
       const n = plan.reduce((a, x) => a + x.n, 0);
-      for (const { sc, n: cnt } of plan) {
+      for (const { sc, n: cnt, ctrl } of plan) {
         for (let i = 0; i < cnt; i++) {
           const td = g.db.tokens.get(sc);
           if (!td) throw new EngineUnsupported(`unknown token ${sc}`);
@@ -52,7 +53,7 @@ registerEffect('Token', {
             if (p.TokenPower !== undefined) face.power = String(evalNum(ctx, p.TokenPower));
             if (p.TokenToughness !== undefined) face.toughness = String(evalNum(ctx, p.TokenToughness));
           }
-          const tok = yield* createToken(g, face, td.id, owner, { tapped: p.TokenTapped === 'True' });
+          const tok = yield* createToken(g, face, td.id, ctrl ?? owner, { tapped: p.TokenTapped === 'True' });
           if (!tok) continue;
           if (p.RememberTokens === 'True') ctx.remembered.push(tok.id);
           // "create a Monster Role token attached to target creature" (Roles, Aura tokens)

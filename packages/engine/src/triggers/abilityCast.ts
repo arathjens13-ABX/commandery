@@ -27,6 +27,7 @@ export function saMatches(g: G, spec: string, ab: ScriptAbility, abCtrl: string,
         case 'Equip': v = ab.params.Equip === 'True'; break;
         case 'Cycling': v = ab.params.Cycling === 'True'; break;
         case 'Crew': v = ab.params.Crew === 'True'; break;
+        case 'Boast': v = ab.params.Boast === 'True'; break;
         case 'YouCtrl': v = abCtrl === viewer; break;
         case 'OppCtrl': v = g.opponents(viewer).includes(abCtrl); break;
         default: {

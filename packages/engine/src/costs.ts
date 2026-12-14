@@ -274,6 +274,7 @@ export function* payParts(g: G, ctrl: PlayerId, source: GameObject | undefined, 
           chosen = resp.kind === 'cards' ? resp.cards.map((id) => g.mustObj(id)) : chosen;
         }
         for (const o of chosen) taken.add(o.id);
+        ((scratch.revealedCost ??= []) as GameObject[]).push(...chosen.map((o) => structuredClone(o)));
         g.s.revealed.push({ id: ++g.s.nextReveal, cards: chosen.map((o) => o.id), by: ctrl, to: 'all', reason: source ? g.nameOf(source) : 'cost' });
         g.log(`${g.pn(ctrl)} reveals ${chosen.map((o) => g.nameOf(o)).join(', ')}.`, { kind: 'game', player: ctrl });
         g.touch();

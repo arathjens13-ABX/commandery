@@ -3,6 +3,7 @@ import { registerEffect } from '../registry.js';
 import { emit } from '../events.js';
 import { EngineUnsupported } from '../resolve.js';
 import { subjects } from './util.js';
+import { turnedFaceUp } from '../replacements/turnFaceUp.js';
 
 registerEffect('SetState', {
   handledParams: ['Mode', 'RememberChanged'],
@@ -37,6 +38,7 @@ registerEffect('SetState', {
         o.faceDown = false;
         g.touch();
         g.log(`${g.r(o)} is turned face up.`);
+        yield* turnedFaceUp(g, o);
         emit(g, { type: 'TurnFaceUp', card: o.id, player: o.controller });
       } else {
         if (o.faceDown) continue;
