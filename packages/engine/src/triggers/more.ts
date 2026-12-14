@@ -133,3 +133,13 @@ registerTrigger('Connives', {
     return validCard(tc, ev, 'ValidCard');
   },
 });
+
+// "Whenever you expend 4": fired once for each total of mana spent on spells this turn (cast.ts)
+registerTrigger('ManaExpend', {
+  handledParams: ['Amount', 'Player'],
+  events: ['ManaExpend'],
+  matches(tc, ev) {
+    if (tc.trig.params.Amount && Number(tc.trig.params.Amount) !== ev.amount) return false;
+    return validPlayer(tc, ev, 'Player', ev.player);
+  },
+});

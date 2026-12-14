@@ -27,12 +27,12 @@ function saOk(ctx: Ctx, spec: string | undefined, o: GameObject): boolean {
 }
 
 registerEffect('Play', {
-  handledParams: ['Defined', 'Valid', 'ValidSA', 'ValidZone', 'WithoutManaCost', 'Amount', 'Controller', 'Optional', 'ReplaceGraveyard', 'ReplaceGraveyardValid', 'ForgetPlayed', 'RememberPlayed', 'ValidTgts', 'TgtZone', 'TgtPrompt', 'DefinedDesc', 'AILogic', 'StackDescription', 'CopyCard'],
+  handledParams: ['Defined', 'Valid', 'ValidSA', 'ValidZone', 'WithoutManaCost', 'Amount', 'Controller', 'Optional', 'ReplaceGraveyard', 'ReplaceGraveyardValid', 'ForgetPlayed', 'RememberPlayed', 'ValidTgts', 'TgtZone', 'TgtPrompt', 'DefinedDesc', 'AILogic', 'StackDescription', 'CopyCard', 'PlayCost', 'ShowCardToActivator'],
   aiKind: 'draw',
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;
-    if (p.PlayCost) throw new EngineUnsupported('Play variant');
+    if (p.PlayCost && /SuspendCost/.test(p.PlayCost)) throw new EngineUnsupported('Play variant');
     const who: PlayerId = p.Controller ? resolveDefined(ctx, p.Controller).players[0] ?? ctx.controller : ctx.controller;
     let cands: GameObject[];
     if (p.ValidTgts !== undefined) cands = ctx.targets.filter((t) => t.kind === 'object').map((t) => g.obj(t.id)).filter((o): o is GameObject => !!o);
@@ -98,18 +98,20 @@ registerEffect('Play', {
 function* castNow(ctx: Ctx, ab: ScriptAbility, who: PlayerId, card: GameObject, free: boolean): Gen<boolean> {
   const g = ctx.g;
   const name = g.nameOf(card);
-  forcedPlay.objId = card.id;
-  forcedPlay.free = free;
+  // PlayCost$: "cast it by paying {E} equal to its mana value / life / {3} rather than its mana cost" (Amped Raptor, Mind's Dilation...)
+  const cost = !free && ab.params.PlayCost ? ab.params.PlayCost.trim() : undefined;
+  const set = () => { forcedPlay.objId = card.id; forcedPlay.free = free; forcedPlay.cost = cost; forcedPlay.alt = cost ? 'altcost' : undefined; };
+  const clear = () => { forcedPlay.objId = null; forcedPlay.cost = undefined; forcedPlay.alt = undefined; };
+  set();
   let opts;
-  try { opts = castOptionsFor(g, who, card); } finally { forcedPlay.objId = null; }
+  try { opts = castOptionsFor(g, who, card); } finally { clear(); }
   if (!opts.length) return false;
   const before = g.s.stack.length;
-  forcedPlay.objId = card.id;
-  forcedPlay.free = free;
+  set();
   let ok = false;
   try {
     ok = yield* castSpell(g, who, card.id, 0);
-  } finally { forcedPlay.objId = null; }
+  } finally { clear(); }
   if (!ok) { g.log(`${g.pn(who)} doesn't cast ${name}.`); return false; }
   const item = g.s.stack[g.s.stack.length - 1];
   if (item && g.s.stack.length > before && ab.params.ReplaceGraveyard === 'Exile') {

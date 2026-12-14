@@ -127,6 +127,8 @@ function costFc(g: G, ctrl: PlayerId, source: GameObject | undefined, ctx?: Ctx)
 function nOf(ctx: Ctx | undefined, g: G, ctrl: PlayerId, n: string, x: number): number {
   if (n === 'X') return x;
   if (/^\d+$/.test(n)) return parseInt(n, 10);
+  // "pay life equal to its mana value" (Bolas's Citadel, PlayCost$ PayLife<ConvertedManaCost>): the spell being paid for
+  if (n === 'ConvertedManaCost' && ctx?.source) return chars(g, ctx.source).cmc;
   if (ctx) return evalNum(ctx, n);
   void g; void ctrl;
   return 1;
