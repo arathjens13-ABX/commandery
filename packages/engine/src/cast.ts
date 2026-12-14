@@ -444,6 +444,8 @@ export interface CastOption {
   commander: boolean;
   /** 'sorcery': only when a sorcery could be cast (plot); 'instant': any time you have priority (MayFlashCost) */
   timing?: 'sorcery' | 'instant';
+  /** a once-each-turn permission used by this option (tallied when cast) */
+  limitKey?: string;
 }
 
 /** 702.61 Split second: while a spell with split second is on the stack, players can't cast spells or activate abilities that
@@ -461,8 +463,8 @@ function faceFor(g: G, obj: GameObject, idx: number): CardFace | undefined {
 // ---------------------------------------------------------------------------------------------------------------
 // MayPlay statics ("You may play lands from your graveyard", "you may cast the top card of your library", ...)
 // ---------------------------------------------------------------------------------------------------------------
-export interface MayPlayGrant { free: boolean; /** MayPlayLimit$: turn tally key counting uses of this static */ limitKey?: string; /** the object granting it */ source?: ObjectId }
-const MAYPLAY_OK = new Set(['Mode', 'MayPlay', 'Affected', 'AffectedZone', 'EffectZone', 'MayPlayWithoutManaCost', 'Description', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone', 'PresentPlayer', 'MayPlayLimit']);
+export interface MayPlayGrant { free: boolean; /** MayPlayLimit$: turn tally key counting uses of this static */ limitKey?: string; /** the object granting it */ source?: ObjectId; /** MayPlayAltManaCost$: paid instead of the mana cost (Bolas's Citadel) */ altCost?: string }
+const MAYPLAY_OK = new Set(['Mode', 'MayPlay', 'Affected', 'AffectedZone', 'EffectZone', 'MayPlayWithoutManaCost', 'Description', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone', 'PresentPlayer', 'MayPlayLimit', 'MayPlayAltManaCost']);
 const mayPlayCache = new WeakMap<G, { ver: number; player: PlayerId; map: Map<ObjectId, MayPlayGrant> }>();
 
 /** Objects `player` may play/cast from where they are because of a supported `Continuous | MayPlay$ True` static. */
@@ -501,7 +503,7 @@ export function mayPlayGrants(g: G, player: PlayerId): Map<ObjectId, MayPlayGran
             const cand = g.s.objects[id];
             if (!cand || !matchesFilter(fc, st.params.Affected ?? 'Card.Self', cand)) continue;
             const prev = map.get(cand.id);
-            map.set(cand.id, { free: st.params.MayPlayWithoutManaCost === 'True' || !!prev?.free, limitKey: prev && !prev.limitKey ? undefined : limitKey, source: prev?.source ?? src.id });
+            map.set(cand.id, { free: st.params.MayPlayWithoutManaCost === 'True' || !!prev?.free, limitKey: prev && !prev.limitKey ? undefined : limitKey, source: prev?.source ?? src.id, ...(st.params.MayPlayAltManaCost && !prev ? { altCost: st.params.MayPlayAltManaCost } : {}) });
           }
         }
       }
@@ -537,10 +539,25 @@ export function prunePlayGrants(g: G): void {
 }
 
 /** Alternative costs granted by `S:Mode$ AlternativeCost` lines (on the spell itself or on permanents you control). */
-function staticAlternativeCosts(g: G, player: PlayerId, obj: GameObject): { cost: string; label: string }[] {
-  const out: { cost: string; label: string }[] = [];
-  const consider = (st: ScriptAbility, src: GameObject, svars: Record<string, string>) => {
+function staticAlternativeCosts(g: G, player: PlayerId, obj: GameObject): { cost: string; label: string; limitKey?: string }[] {
+  const out: { cost: string; label: string; limitKey?: string }[] = [];
+  const consider = (st: ScriptAbility, src: GameObject, svars: Record<string, string>, si = 0) => {
     const p = st.params;
+    // "Once each turn, you may pay {0} rather than pay the mana cost for a spell ..." (As Foretold, Darksteel Monolith): a
+    // MayPlay static that grants no zone permission, only an alternative cost
+    if (st.api === 'Continuous' && p.MayPlay === 'True' && p.MayPlayDontGrantZonePermissions === 'True' && p.MayPlayAltManaCost !== undefined) {
+      if (src.controller !== player || src.zone !== (p.EffectZone ?? 'Battlefield').toLowerCase()) return;
+      const zones = (p.AffectedZone ?? 'Hand').toLowerCase().split(',');
+      if (!zones.includes(obj.zone)) return;
+      const fc = filterCtxFor(g, src.controller, src, svars);
+      if (!matchesFilter(fc, p.Affected ?? 'Card', obj)) return;
+      try { if (!conditionOk(ctxForSource(g, src, svars), p)) return; } catch { return; }
+      const limitKey = p.MayPlayLimit ? `mayplay:${src.id}:alt${si}` : undefined;
+      if (limitKey && (g.s.turnInfo.tally?.[limitKey] ?? 0) >= (parseInt(p.MayPlayLimit, 10) || 1)) return;
+      const cost = p.MayPlayAltManaCost.trim();
+      out.push({ cost: cost === '0' ? '0' : cost, label: `${g.nameOf(src)}: pay ${cost === '0' ? '{0}' : cost}`, limitKey });
+      return;
+    }
     if (!st.api.split(',').includes('AlternativeCost') || !p.Cost) return;
     if (p.ValidSA && p.ValidSA !== 'Spell' && p.ValidSA !== 'Spell.Self') return;
     const fc = filterCtxFor(g, src.controller, src, svars);
@@ -559,7 +576,7 @@ function staticAlternativeCosts(g: G, player: PlayerId, obj: GameObject): { cost
     const src = g.s.objects[id];
     if (!src || src.id === obj.id || src.controller !== player) continue;
     const c = chars(g, src);
-    for (const st of c.statics) consider(st, src, c.svars);
+    c.statics.forEach((st, si) => consider(st, src, c.svars, si));
   }
   return out;
 }
@@ -599,6 +616,12 @@ export function castOptionsFor(g: G, player: PlayerId, obj: GameObject): CastOpt
       const f = d0.faces[fi];
       if (!f || f.types.cardTypes.includes('Land')) continue;
       const pc = parseManaCost(f.manaCost);
+      if (grant.altCost && !grant.free) {
+        const apc = parseCosts(grant.altCost.trim());
+        if (apc.unsupported.length || apc.tap || apc.untap) continue;
+        out.push({ obj, faceIndex: fi, alt: 'mayplay', label: `${f.name} (from ${obj.zone}, ${grant.altCost.includes('PayLife') ? 'pay life' : grant.altCost})`, slots: apc.slots, hasX: apc.hasX, extra: apc.parts.length ? apc : null, castFrom: obj.zone, commander: false });
+        continue;
+      }
       out.push({ obj, faceIndex: fi, alt: grant.free ? 'free' : 'mayplay', label: `${f.name} (from ${obj.zone})`, slots: grant.free ? [] : pc.slots, hasX: !grant.free && pc.hasX, extra: null, castFrom: obj.zone, commander: false });
     }
   }
@@ -629,7 +652,7 @@ export function castOptionsFor(g: G, player: PlayerId, obj: GameObject): CastOpt
       if (pcs.unsupported.length || pcs.tap || pcs.untap) continue;
       const f = d.faces[0];
       if (f.types.cardTypes.includes('Land')) continue;
-      out.push({ obj, faceIndex: 0, alt: 'altcost', label: `${f.name} (${alt.label.replace(/\s*\(.*\)\s*$/, '').slice(0, 60)})`, slots: pcs.slots, hasX: pcs.hasX, extra: pcs.parts.length ? pcs : null, castFrom: zone, commander: !!obj.commanderKey && zone === 'command' });
+      out.push({ obj, faceIndex: 0, alt: 'altcost', label: `${f.name} (${alt.label.replace(/\s*\(.*\)\s*$/, '').slice(0, 60)})`, slots: pcs.slots, hasX: pcs.hasX, extra: pcs.parts.length ? pcs : null, castFrom: zone, commander: !!obj.commanderKey && zone === 'command', ...(alt.limitKey ? { limitKey: alt.limitKey } : {}) });
     }
   }
   // Morph / Megamorph / Disguise (702.37, 702.168): cast face down as a 2/2 creature spell for {3}
@@ -1264,7 +1287,7 @@ export function* castSpell(g: G, player: PlayerId, objId: ObjectId, optionKey: n
   const opts = castOptionsFor(g, player, obj0);
   const opt = opts[optionKey];
   if (!opt) return false;
-  const limKey = opt.alt === 'mayplay' || opt.alt === 'free' ? mayPlayGrants(g, player).get(objId)?.limitKey : undefined;
+  const limKey = opt.limitKey ?? (opt.alt === 'mayplay' || opt.alt === 'free' ? mayPlayGrants(g, player).get(objId)?.limitKey : undefined);
   const viaSrc = opt.alt === 'mayplay' || opt.alt === 'free' ? mayPlayGrants(g, player).get(objId)?.source : undefined;
   const snap = structuredClone(g.s);
   const fail = (): boolean => {
@@ -1583,6 +1606,14 @@ export function* castSpell(g: G, player: PlayerId, objId: ObjectId, optionKey: n
   g.log(`${g.pn(player)} casts ${faceDownCast ? 'a face-down creature spell' : g.r(moved)}${item.alt ? ` (${item.alt})` : ''}${Object.values(item.targets).flat().length ? ' targeting ' + describeTargets(g, Object.values(item.targets).flat()) : ''}.`, { kind: 'action', player });
   g.touch();
   emit(g, { type: 'SpellCast', card: moved.id, player, extra: { from: fromZone, x, stormBefore: g.s.stormCount - 1 } });
+  // expend N (702.?): "as you spend your Nth total mana to cast spells during a turn"
+  if (spent.total > 0) {
+    const t = (ti.tally ??= {});
+    const key = `expend:${player}`;
+    const before = t[key] ?? 0;
+    t[key] = before + spent.total;
+    for (let k = before + 1; k <= before + spent.total; k++) emit(g, { type: 'ManaExpend', player, amount: k });
+  }
   announceTargets(g, item);
   // Replicate (702.56) / Casualty (702.153): "when you cast this spell, copy it" (for each time replicate was paid)
   const copies = Number(paid.replicate ?? 0) + (paid.casualty ? 1 : 0) + (paid.conspire ? 1 : 0);
