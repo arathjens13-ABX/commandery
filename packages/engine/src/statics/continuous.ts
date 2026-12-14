@@ -5,6 +5,7 @@ import type { G } from '../core.js';
 import type { GameObject } from '../state.js';
 import { activeStatics } from '../statics.js';
 import { matchSubject, staticNum } from './common.js';
+import { chars } from '../characteristics.js';
 
 /** Maximum hand size after SetMaxHandSize / RaiseMaxHandSize statics (Reliquary Tower, Thought Vessel, Spellbook, Jin-Gitaxias). */
 export function effectiveMaxHandSize(g: G, pid: PlayerId, base: number): number {
@@ -53,8 +54,15 @@ function affectsObj(sc: Parameters<typeof matchSubject>[0], o: GameObject): bool
 export function extraBlocks(g: G, o: GameObject): number {
   let n = 0;
   for (const sc of activeStatics(g, 'Continuous')) {
-    if (sc.st.params.CanBlockAmount === undefined || !affectsObj(sc, o)) continue;
-    n += staticNum(sc, 'CanBlockAmount', 0);
+    if (!affectsObj(sc, o)) continue;
+    if (sc.st.params.CanBlockAny === 'True') n += 99;
+    if (sc.st.params.CanBlockAmount !== undefined) n += staticNum(sc, 'CanBlockAmount', 0);
+  }
+  // Pump-granted: "can block an additional creature this turn", "can block any number of creatures"
+  for (const k of chars(g, o).keywords) {
+    const m = /^CanBlockAmount:(\d+)$/.exec(k);
+    if (m) n += parseInt(m[1], 10);
+    else if (k === 'CanBlockAny') n += 99;
   }
   return n;
 }
@@ -63,6 +71,6 @@ registerStatic('Continuous', {
   handledParams: [
     'Affected', 'AffectedDefined', 'MayLookAt', 'GainControl', 'AddPower', 'AddToughness', 'SetPower', 'SetToughness', 'AddKeyword', 'SharedKeywordsZone', 'SharedRestrictions', 'RemoveKeyword', 'RemoveAllAbilities', 'AddType', 'RemoveType',
     'RemoveCreatureTypes', 'RemoveCardTypes', 'RemoveLandTypes', 'RemoveArtifactTypes', 'CantHaveKeyword', 'AddAllCreatureTypes', 'Station', 'SetColor', 'AddColor', 'CharacteristicDefining', 'AddTrigger', 'AddAbility', 'AddStaticAbility', 'AddReplacementEffects', 'AddHiddenKeyword',
-    'AddSVar', 'MayPlay', 'MayPlayWithoutManaCost', 'MayPlayLimit', 'MayPlayAltManaCost', 'RaiseCost', 'MayPlayText', 'MayPlayDontGrantZonePermissions', 'EffectZone', 'AffectedZone', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone', 'PresentPlayer', 'Description', 'CantAttack', 'SetMaxHandSize', 'RaiseMaxHandSize', 'Goad', 'AdjustLandPlays', 'CanBlockAmount', 'GainsAbilitiesOf', 'GainsAbilitiesOfDefined', 'GainsAbilitiesOfZones', 'GainsTriggerAbsOf', 'AdditionalOptionalVote',
+    'AddSVar', 'MayPlay', 'MayPlayWithoutManaCost', 'MayPlayLimit', 'MayPlayAltManaCost', 'RaiseCost', 'MayPlayText', 'MayPlayDontGrantZonePermissions', 'EffectZone', 'AffectedZone', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone', 'PresentPlayer', 'Description', 'CantAttack', 'SetMaxHandSize', 'RaiseMaxHandSize', 'Goad', 'AdjustLandPlays', 'CanBlockAmount', 'CanBlockAny', 'GainsAbilitiesOf', 'GainsAbilitiesOfDefined', 'GainsAbilitiesOfZones', 'GainsTriggerAbsOf', 'AdditionalOptionalVote',
   ],
 });

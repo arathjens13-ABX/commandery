@@ -15,7 +15,7 @@ import { emit, emitDiscardedAll } from './events.js';
 import { payManaSlots, canAffordSlots } from './cast.js';
 
 export interface CostPart {
-  t: 'sac' | 'discard' | 'life' | 'exileFromGrave' | 'exileAnyGrave' | 'exiledToGrave' | 'exileCtrlOrGrave' | 'exileFromHand' | 'exile' | 'subCounter' | 'addCounter' | 'tapXType' | 'untapXType' | 'return' | 'mill' | 'gainLife' | 'unattach' | 'reveal' | 'energy' | 'draw' | 'exert' | 'removeAnyCounter' | 'waterbend' | 'tapPower' | 'collectEvidence' | 'blight' | 'behold';
+  t: 'sac' | 'discard' | 'life' | 'exileFromGrave' | 'exileAnyGrave' | 'exiledToGrave' | 'exileCtrlOrGrave' | 'exileFromHand' | 'exile' | 'subCounter' | 'addCounter' | 'tapXType' | 'untapXType' | 'return' | 'mill' | 'gainLife' | 'unattach' | 'reveal' | 'energy' | 'draw' | 'exert' | 'removeAnyCounter' | 'exileFromTop' | 'waterbend' | 'tapPower' | 'collectEvidence' | 'blight' | 'behold';
   n: string; // count expression (int or 'X')
   filter?: string; // valid-card filter ('CARDNAME' => self)
   desc?: string;
@@ -98,6 +98,8 @@ export function parseCosts(cost: string | undefined): ParsedCosts {
         case 'Behold': part('behold', { filter: a[1] ?? 'Card', desc: a[2] }); break;
         // Waterbend N (Avatar): pay {N}, and you may tap untapped artifacts and creatures you control to pay for {1} each
         case 'Waterbend': part('waterbend'); break;
+        // "Exile the top N cards of your library" as a cost (Arc-Slogger, Phyrexian Devourer)
+        case 'ExileFromTop': part('exileFromTop'); break;
         case 'RemoveAnyCounter': part('removeAnyCounter', { counter: a[1] ?? 'Any', filter: a[2] ?? 'CARDNAME', desc: a[3] }); break;
         default: out.unsupported.push(`cost:${name}`);
       }
@@ -200,6 +202,7 @@ export function canPayParts(g: G, ctrl: PlayerId, source: GameObject | undefined
         break;
       }
       case 'mill': if (g.s.lists[ctrl].library.length < n) return false; break;
+      case 'exileFromTop': if (g.s.lists[ctrl].library.length < n) return false; break;
       case 'energy': if ((g.player(ctrl).counters['ENERGY'] ?? 0) < n) return false; break;
       case 'tapPower': {
         const total = costCandidates(g, ctrl, source, p, ctx).filter((o) => !(source && o.id === source.id && pc.tap)).reduce((a, o) => a + Math.max(0, chars(g, o).power ?? 0), 0);
@@ -374,6 +377,12 @@ export function* payParts(g: G, ctrl: PlayerId, source: GameObject | undefined, 
         break;
       }
       case 'mill': yield* millCards(g, ctrl, n); break;
+      case 'exileFromTop': {
+        const top = [...g.s.lists[ctrl].library].slice(-n).reverse();
+        for (const id of top) yield* moveObject(g, id, 'exile');
+        if (top.length) g.log(`${g.pn(ctrl)} exiles the top ${top.length} card${top.length === 1 ? '' : 's'} of their library.`);
+        break;
+      }
       case 'subCounter': if (source) removeCounters(g, { kind: 'object', id: source.id }, counterKey(p.counter ?? ''), n); break;
       case 'addCounter': if (source) addCounters(g, { kind: 'object', id: source.id }, counterKey(p.counter ?? ''), n); break;
       case 'unattach': if (source) { source.attachedTo = undefined; g.touch(); } break;

@@ -5,6 +5,7 @@ import { subjects, num } from './util.js';
 import { matchesFilter, filterCtxFor, filterCtxOf } from '../filters.js';
 import type { Mods } from '../state.js';
 import { chars } from '../characteristics.js';
+import { evalNum } from '../values.js';
 import { atNextEndStep } from './combatMisc.js';
 
 function modsFrom(ctx: Parameters<typeof num>[0], ab: Parameters<typeof num>[1]): Mods {
@@ -17,7 +18,7 @@ function modsFrom(ctx: Parameters<typeof num>[0], ab: Parameters<typeof num>[1])
 }
 
 // PumpZone$: the defined/targeted cards may be in another zone (Past in Flames-style grants to graveyard or exile cards); subjects() finds them.
-const PUMP_PARAMS = ['NumAtt', 'NumDef', 'KW', 'Defined', 'ValidTgts', 'Duration', 'IsCurse', 'RememberObjects', 'PumpZone', 'KWChoice', 'TgtZone'];
+const PUMP_PARAMS = ['NumAtt', 'NumDef', 'KW', 'Defined', 'ValidTgts', 'Duration', 'IsCurse', 'RememberObjects', 'PumpZone', 'KWChoice', 'TgtZone', 'CanBlockAmount', 'CanBlockAny'];
 
 registerEffect('Pump', {
   handledParams: [...PUMP_PARAMS, 'AtEOT'],
@@ -49,6 +50,9 @@ function* pumpBody(ctx: Parameters<typeof num>[0], ab: Parameters<typeof num>[1]
       return;
     }
     const mods = modsFrom(ctx, ab);
+    // "can block an additional creature this turn" / "can block any number of creatures": carried as pseudo-keywords read by combat.ts
+    if (p.CanBlockAmount !== undefined) mods.addKeywords = [...(mods.addKeywords ?? []), `CanBlockAmount:${Math.max(0, evalNum(ctx, p.CanBlockAmount))}`];
+    if (p.CanBlockAny === 'True') mods.addKeywords = [...(mods.addKeywords ?? []), 'CanBlockAny'];
     // KWChoice$ Flying,Vigilance,Lifelink: "gains your choice of flying, vigilance or lifelink"
     if (p.KWChoice) {
       const opts = p.KWChoice.split(',').map((k) => k.trim()).filter(Boolean);

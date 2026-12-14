@@ -631,3 +631,7 @@ registerKeyword('Firebending', {
     }];
   },
 });
+
+// "bargained" (cast with its bargain cost paid), "AdventureCard" (a card with an Adventure half: Edgewall Inn, Beluna Grandsquall)
+registerFilterProp('bargained', (_fc, c) => typeof c !== 'string' && !!paidOf(c).bargain);
+registerFilterProp('AdventureCard', (fc, c) => typeof c !== 'string' && fc.g.def(c)?.layout === 'adventure');

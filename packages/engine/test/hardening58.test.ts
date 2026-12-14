@@ -88,6 +88,8 @@ const tapObjectDirect = (game: GameImpl, id: ObjectId, untapFirst: boolean, atta
 import { setDayNight } from '../src/daynight.js';
 import { attachTo } from '../src/ops.js';
 import { canBlock } from '../src/combat.js';
+import { parseCosts, payParts } from '../src/costs.js';
+import { extraBlocks } from '../src/statics/continuous.js';
 
 describe('batch 58', () => {
   it('Brimstone Vandal triggers when day becomes night', () => {
@@ -167,5 +169,25 @@ describe('batch 59 MayFlashSac', () => {
     const acts = actions(game);
     expect(acts.some((a) => /Ward of Lights/.test(a.label) && /flash/.test(a.label))).toBe(true);
     void me;
+  });
+});
+
+describe('batch 60 small features', () => {
+  it('ExileFromTop cost parses and filters resolve', () => {
+    const { game, me } = setup([], [], []);
+    const pc = parseCosts('2 ExileFromTop<2/Card>');
+    expect(pc.unsupported).toEqual([]);
+    expect(pc.parts[0].t).toBe('exileFromTop');
+    const before = game.g.s.lists[me].library.length;
+    const gen = payParts(game.g, me, undefined, pc, 0, undefined, {}, false);
+    let r = gen.next(); while (!r.done) r = gen.next(undefined as never);
+    expect(game.g.s.lists[me].library.length).toBe(before - 2);
+  });
+  it('Pump CanBlockAmount gives extra blocks', () => {
+    const { game, me } = setup(['Grizzly Bears'], [], []);
+    const bear = find(game, 'Grizzly Bears', me)!;
+    expect(extraBlocks(game.g, objOf(game, bear))).toBe(0);
+    run(game, me, bear, 'Pump', { Defined: 'Self', CanBlockAmount: '1' });
+    expect(extraBlocks(game.g, objOf(game, bear))).toBe(1);
   });
 });
