@@ -428,7 +428,8 @@ export function* dealDamage(g: G, source: GameObject | null, target: TargetRef, 
     }
     if (tc.types.includes('creature')) {
       const infect = srcChars && hasKeyword(srcChars, 'Infect');
-      const wither = srcChars && hasKeyword(srcChars, 'Wither');
+      // "All damage is dealt as though its source had wither" (Everlasting Torment)
+      const wither = (srcChars && hasKeyword(srcChars, 'Wither')) || queryStatic(g, 'WitherDamage', null);
       if (infect || wither) t.counters['M1M1'] = (t.counters['M1M1'] ?? 0) + amt;
       else t.damage += amt;
       if (srcChars && hasKeyword(srcChars, 'Deathtouch')) t.deathtouched = true;

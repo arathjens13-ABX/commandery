@@ -120,3 +120,15 @@ registerStatic('CanAttackDefender', {
     return matchSubject(sc, 'ValidCard', subject);
   },
 });
+
+// "All damage is dealt as though its source had wither." (Everlasting Torment)
+registerStatic('WitherDamage', { handledParams: [...COND], applies: () => true });
+// "You may look at an additional two cards each time you surveil." (Enhanced Surveillance)
+registerStatic('SurveilNum', {
+  handledParams: ['Num', 'ValidPlayer', 'Optional', ...COND],
+  amount(sc, subject) {
+    const p = sc.st.params;
+    if (p.ValidPlayer === 'You' && subject !== sc.controller) return 0;
+    return parseInt(p.Num ?? '1', 10) || 0;
+  },
+});

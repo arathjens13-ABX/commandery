@@ -1,3 +1,4 @@
+import { staticAmount } from '../statics.js';
 import { emit } from '../events.js';
 import { registerEffect } from '../registry.js';
 import { moveObject } from '../ops.js';
@@ -48,7 +49,7 @@ registerEffect('Surveil', {
   *resolve(ctx, ab) {
     const n = num(ctx, ab, 'Amount', 1);
     for (const p of playersOf(ctx, ab, 'You')) {
-      const cards = yield* lookAtTop(ctx, p, n);
+      const cards = yield* lookAtTop(ctx, p, n + staticAmount(ctx.g, 'SurveilNum', p));
       if (!cards.length) continue;
       const resp = yield {
         kind: 'arrange', player: p, prompt: `Surveil ${cards.length}: choose the cards to keep on top (in order) and those to put into your graveyard`, sourceId: ctx.source?.id, cards,

@@ -1890,6 +1890,12 @@ export function powerUpSlots(g: G, o: GameObject, ab: ScriptAbility, slots: Cost
     try { n = evalNum(ctxForSource(g, o, chars(g, o).svars), ab.params.ReduceCost); } catch { n = 0; }
     if (n > 0) slots = addGeneric(slots.map((x) => ({ ...x })), -n);
   }
+  // "This ability costs {1} more to activate for each card in your hand" (Loreseeker's Stone)
+  if (ab.params.RaiseCost) {
+    let n = 0;
+    try { n = evalNum(ctxForSource(g, o, chars(g, o).svars), ab.params.RaiseCost); } catch { n = 0; }
+    if (n > 0) slots = addGeneric(slots, n);
+  }
   // static cost reductions for activated abilities (Equip/Boast/Cycling discounts, "activated abilities of creatures cost {2} less")
   if (!(ab.api === 'Mana' && !ab.params.ValidTgts)) {
     const manaCount = slots.reduce((a, x) => a + (x.t === 'generic' ? x.n : x.t === 'x' ? 0 : 1), 0);
