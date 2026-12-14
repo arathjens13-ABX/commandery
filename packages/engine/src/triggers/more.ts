@@ -16,7 +16,7 @@ function alreadyQueued(tc: TrigCtx, onStack: boolean): boolean {
 
 // "Whenever one or more creatures enter / die ...": triggers once for the batch of moves made while resolving one effect.
 registerTrigger('ChangesZoneAll', {
-  handledParams: ['ValidCards', 'Origin', 'Destination', 'ExcludedDestinations', 'ExcludedOrigins'],
+  handledParams: ['ValidCards', 'Origin', 'Destination', 'ExcludedDestinations', 'ExcludedOrigins', 'ValidCause', 'InvertValidCause'],
   events: ['ChangesZone'],
   matches(tc, ev) {
     const p = tc.trig.params;
@@ -25,6 +25,17 @@ registerTrigger('ChangesZoneAll', {
     if (p.ExcludedDestinations && zoneMatch(p.ExcludedDestinations, ev.to)) return false;
     if (p.ExcludedOrigins && zoneMatch(p.ExcludedOrigins, ev.from)) return false;
     if (!validCard(tc, ev, 'ValidCards')) return false;
+    // "if it wasn't put onto the battlefield with a land play" (Deep Gnome Terramancer)
+    const ex = ev.extra as { cause?: string; byCtrl?: string } | undefined;
+    if (p.ValidCause === 'LandAbility') {
+      const played = ex?.cause === 'landPlay';
+      if (played === (p.InvertValidCause === 'True')) return false;
+    } else if (p.ValidCause === 'SpellAbility.YouCtrl') {
+      // "Whenever one or more cards are put into exile by a spell or ability you control" (The Madcap Jester, Ranar)
+      if (ex?.byCtrl !== tc.controller) return false;
+    } else if (p.ValidCause === 'SpellAbility.OppCtrl') {
+      if (!ex?.byCtrl || !tc.g.opponents(tc.controller).includes(ex.byCtrl as never)) return false;
+    }
     return !alreadyQueued(tc, false);
   },
 });

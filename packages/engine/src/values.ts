@@ -569,6 +569,10 @@ export function registerCoreValues(): void {
   rv('Sacrificed$CardManaCost', sacrificed('ManaCost'));
   const discarded = cardInfo((ctx) => (ctx.scratch.discarded as GameObject[] | undefined) ?? []);
   rv('Discarded$CardManaCost', discarded('ManaCost'));
+  // "Reveal a creature card from your hand" as a cost (Disaster Radius): X is that card's mana value
+  const revealedCost = cardInfo((ctx) => (ctx.scratch.revealedCost as GameObject[] | undefined) ?? []);
+  rv('Revealed$CardManaCost', revealedCost('ManaCost'));
+  rv('Revealed$CardPower', revealedCost('Power'));
   const tappedCost = cardInfo((ctx) => (ctx.scratch.tapped as GameObject[] | undefined) ?? []);
   rv('Tapped$CardPower', tappedCost('Power'));
   rv('Self$CardPower', (ctx) => chInfo(ctx, ctx.source ?? ctx.sourceLki?.obj, 'Power'));
