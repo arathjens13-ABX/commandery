@@ -18,7 +18,7 @@ import { moveObject, tapObject, loseLife, addCounters, newObject } from './ops.j
 import { filterCtxFor, matchesFilter } from './filters.js';
 import { emit } from './events.js';
 import { staticAmount, queryStatic } from './statics.js';
-import { evalNum } from './values.js';
+import { evalNum, counterKey } from './values.js';
 import { svarAbility } from './abilities.js';
 import { conditionOk, ctxForSource } from './values.js';
 import { cleanText } from './sanitize.js';
@@ -76,6 +76,8 @@ export function manaSources(g: G, player: PlayerId, exclude?: Set<ObjectId>, spe
       const isFilter = pc.slots.length > 0;
       if (isFilter && ab.params.Amount !== undefined && !/^\d+$/.test(ab.params.Amount.trim())) continue;
       if (pc.parts.some((p) => p.t !== 'life' && !(p.t === 'sac' && p.filter === 'CARDNAME') && !(p.t === 'subCounter'))) continue;
+      // "remove X storage counters: add X mana" (Crucible of the Spirit Dragon): X is chosen when the player activates it by hand
+      if (pc.parts.some((p) => p.n === 'X')) continue;
       if (!canPayParts(g, player, o, pc)) continue;
       const h = getEffect(ab.api);
       if (!h?.manaOptions) continue;
@@ -134,7 +136,7 @@ export interface PaymentAux {
 }
 
 /** Activate a mana ability: pay its (simple) costs and add mana to the pool. */
-export function* activateManaAbility(g: G, player: PlayerId, obj: GameObject, abIdx: number, optionIdx: number, feed?: ManaSymbol[]): Gen<boolean> {
+export function* activateManaAbility(g: G, player: PlayerId, obj: GameObject, abIdx: number, optionIdx: number, feed?: ManaSymbol[], x = 0): Gen<boolean> {
   const c = chars(g, obj);
   const ab = activatedAbilities(c)[abIdx];
   if (!ab) return false;
@@ -151,8 +153,9 @@ export function* activateManaAbility(g: G, player: PlayerId, obj: GameObject, ab
   const ctx = ctxForSource(g, obj, c.svars);
   ctx.controller = player;
   ctx.manaChoice = optionIdx;
+  ctx.x = x;
   const scratch: Record<string, unknown> = {};
-  const ok = yield* payParts(g, player, obj, pc, 0, ctx, scratch, false);
+  const ok = yield* payParts(g, player, obj, pc, x, ctx, scratch, false);
   if (!ok) return false;
   const before = { ...g.player(player).mana };
   yield* runChain(ctx, ab);
@@ -1728,6 +1731,16 @@ export function* activateAbility(g: G, player: PlayerId, objId: ObjectId, abIdx:
     const h = getEffect(ab.api);
     const ctx0 = ctxForSource(g, obj, c.svars);
     ctx0.controller = player;
+    // "{T}, Remove X storage counters: Add X mana ..." (Crucible of the Spirit Dragon, Mercadian Bazaar): choose X first
+    const mpc0 = parseCosts(ab.params.Cost);
+    let mx = 0;
+    if (mpc0.hasX || mpc0.parts.some((p) => p.n === 'X')) {
+      const cap = Math.max(0, ...mpc0.parts.filter((p) => p.n === 'X' && p.t === 'subCounter').map((p) => obj.counters[counterKey(p.counter ?? '')] ?? 0), mpc0.parts.some((p) => p.n === 'X' && p.t !== 'subCounter') ? 20 : 0);
+      const xr = yield { kind: 'chooseNumber', purpose: 'x', player, prompt: `Choose X for ${g.nameOf(obj)}`, sourceId: obj.id, min: 0, max: cap, cancellable: true };
+      if (xr.kind === 'cancel') return false;
+      mx = xr.kind === 'number' ? Math.max(0, Math.min(cap, xr.value)) : 0;
+    }
+    ctx0.x = mx;
     const opts = h?.manaOptions?.(ctx0, ab) ?? [[]];
     let option = 0;
     if (opts.length > 1) {
@@ -1745,11 +1758,11 @@ export function* activateAbility(g: G, player: PlayerId, objId: ObjectId, abIdx:
       if (!canPayParts(g, player, obj, mpc)) return false;
       const spent = yield* payManaSlots(g, player, resolveX(mpc.slots, 0), obj, true, g.nameOf(obj), new Set([obj.id]));
       if (spent === null) { restoreSnapshot(g, msnap); return false; }
-      const ok = yield* activateManaAbility(g, player, obj, abIdx, option);
+      const ok = yield* activateManaAbility(g, player, obj, abIdx, option, undefined, mx);
       if (!ok) restoreSnapshot(g, msnap);
       return ok;
     }
-    return yield* activateManaAbility(g, player, obj, abIdx, option);
+    return yield* activateManaAbility(g, player, obj, abIdx, option, undefined, mx);
   }
   const snap = structuredClone(g.s);
   const fail = (): boolean => {
