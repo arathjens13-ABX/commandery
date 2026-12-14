@@ -1265,6 +1265,8 @@ export function canActivate(g: G, player: PlayerId, o: GameObject, c: Chars, ab:
   if (p.PowerUp === 'True' && (s.abilityUses[`pu:${o.id}:${idx}`] ?? 0) >= 1) return false;
   // Exhaust (702.177): activate each exhaust ability only once (for this object)
   if (p.Exhaust === 'True' && (s.abilityUses[`ex:${o.id}:${idx}`] ?? 0) >= 1) return false;
+  // Boast (702.142): activate only if this creature attacked this turn and only once each turn
+  if (p.Boast === 'True' && (!s.turnInfo.attacked.includes(o.id) || (s.abilityUses[`act:${o.id}:${idx}@${s.turn}`] ?? 0) >= 1)) return false;
   if (p.ActivationLimit) {
     const lim = parseInt(p.ActivationLimit, 10);
     if ((s.abilityUses[`act:${o.id}:${idx}@${s.turn}`] ?? 0) >= lim) return false;

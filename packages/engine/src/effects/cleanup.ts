@@ -17,5 +17,5 @@ registerEffect('Cleanup', {
     }
   },
 });
-registerEffect('TargetOnly', { handledParams: ['ValidTgts'], *resolve() { /* targets were chosen; nothing happens */ } });
+registerEffect('TargetOnly', { handledParams: ['ValidTgts', 'Choices'], *resolve() { /* targets were chosen; nothing happens */ } });
 registerEffect('Dummy', { handledParams: [], *resolve() { /* no-op */ } });

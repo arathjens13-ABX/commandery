@@ -113,10 +113,14 @@ const playersOfDefined = (fc: FilterCtx, word: string): PlayerId[] => {
     case 'player': for (const p of fc.g.alivePlayers()) out.push(p.id); break;
     case 'opponent': out.push(...fc.g.opponents(fc.controller)); break;
     case 'you': out.push(fc.controller); break;
+    // "the enchanted creature's owner" (Become the Pilot)
+    case 'enchantedowner': { const a = fc.source?.attachedTo; const o = typeof a === 'string' ? lookup(a) : undefined; if (o) out.push(o.owner); break; }
+    // "that player" = the controller of the spell or ability that triggered this (Black Bolt)
+    case 'triggeredsourcesacontroller': { const o = lookup(ev?.source ?? ev?.card); if (o) out.push(o.controller); else if (ev?.player) out.push(ev.player); break; }
   }
   return out;
 };
-for (const w of ['TriggeredTarget', 'TriggeredDefendingPlayer', 'TriggeredPlayer', 'TriggeredCardController', 'TargetedOrController', 'TargetedController', 'ParentTarget', 'DelayTriggerRemembered', 'Player', 'Opponent', 'You']) {
+for (const w of ['TriggeredTarget', 'TriggeredDefendingPlayer', 'TriggeredPlayer', 'TriggeredCardController', 'TargetedOrController', 'TargetedController', 'ParentTarget', 'DelayTriggerRemembered', 'Player', 'Opponent', 'You', 'EnchantedOwner', 'TriggeredSourceSAController']) {
   r('ControlledBy ' + w, (fc, c) => { const o = obj(c); return !!o && playersOfDefined(fc, w).includes(o.controller); });
   r('OwnedBy ' + w, (fc, c) => { const o = obj(c); return !!o && playersOfDefined(fc, w).includes(o.owner); });
 }
@@ -248,3 +252,16 @@ r('ControllerControlsMoreLand', (fc, c) => {
   const lands = (p: PlayerId) => fc.g.battlefieldOf(p).filter((x) => charsOf(fc, x).types.includes('land')).length;
   return lands(o.controller) > lands(fc.controller);
 });
+
+// "the creature with the greatest power among creatures target opponent controls" (Consumed by Greed)
+r('greatestPowerControlledByTargeted', (fc, c) => {
+  const o = obj(c);
+  if (!o) return false;
+  const tp = (fc.targets ?? []).filter((t) => t.kind === 'player').map((t) => t.id);
+  if (!tp.includes(o.controller)) return false;
+  const pw = (x: GameObject) => charsOf(fc, x).power ?? 0;
+  const mine = fc.g.battlefieldOf(o.controller).filter((x) => charsOf(fc, x).types.includes('creature'));
+  return mine.every((x) => pw(x) <= pw(o));
+});
+// "if it enlisted a creature this combat" (Aradesh, the Founder)
+r('enlistedThisCombat', (fc, c) => { const o = obj(c); return !!o && o.special?.enlistedTurn === fc.g.s.turn; });

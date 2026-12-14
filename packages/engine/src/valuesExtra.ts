@@ -67,7 +67,7 @@ const DEFS: Record<string, string> = {
   ParentTargeted: 'ParentTarget', TriggeredCard: 'TriggeredCard', Triggered: 'TriggeredCard', RememberedLKI: 'Remembered', TriggerRemembered: 'Remembered',
   TriggeredAttacker: 'TriggeredAttacker', Enchanted: 'Enchanted', Equipped: 'Equipped', Imprinted: 'Imprinted', Exiled: 'Exiled', Sacrificed: 'Sacrificed', Discarded: 'Discarded',
   TriggeredTarget: 'TriggeredTarget', TargetedPlayer: 'TargetedPlayer', TargetedController: 'TargetedController', TriggeredPlayer: 'TriggeredPlayer', Targeted: 'Targeted',
-  TriggerObjectsAttackers: 'TriggeredAttackers',
+  TriggerObjectsAttackers: 'TriggeredAttackers', TriggeredObject: 'TriggeredCard',
   Remembered: 'Remembered', Self: 'Self', TriggeredSource: 'TriggeredSource', TriggeredSpellAbility: 'TriggeredCard', ExiledWith: 'ExiledWith',
 };
 for (const [ns, def] of Object.entries(DEFS)) definedNs(ns, def);

@@ -39,12 +39,18 @@ export function copiedFace(ctx: Ctx, ab: ScriptAbility, from: GameObject): CardF
     const ex = t.params.Execute;
     if (ex && ctx.svars[ex] !== undefined && face.svars[ex] === undefined) face.svars[ex] = ctx.svars[ex];
   }
+  // "except it's 1/4 and has 'This creature can't be blocked'" (Cephalid Facetaker)
+  if (p.AddStaticAbilities) for (const n of p.AddStaticAbilities.split(',').map((x) => x.trim())) {
+    const st = ctx.svars[n] ? parseInlineScript(ctx.svars[n], 'S') : null;
+    if (!st) throw new EngineUnsupported(`Clone AddStaticAbilities ${n}`);
+    face.statics.push(st);
+  }
   return face;
 }
 
 registerEffect('Clone', {
   handledParams: ['Choices', 'ChoiceZone', 'ChoiceTitle', 'Defined', 'ValidTgts', 'TgtPrompt', 'ValidTgtsDesc', 'TargetMin', 'TargetMax', 'TgtZone', 'CloneTarget', 'Duration',
-    'AddTypes', 'AddKeywords', 'SetPower', 'SetToughness', 'NewName', 'NonLegendary', 'AddTriggers', 'AddSVars', 'Optional', 'AILogic', 'SetColor', 'AddColors', 'SetCreatureTypes', 'GainThisAbility'],
+    'AddTypes', 'AddKeywords', 'SetPower', 'SetToughness', 'NewName', 'NonLegendary', 'AddTriggers', 'AddSVars', 'Optional', 'AILogic', 'SetColor', 'AddColors', 'SetCreatureTypes', 'GainThisAbility', 'ChoiceOptional', 'ExcludeChosen', 'AddStaticAbilities'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;
@@ -55,13 +61,24 @@ registerEffect('Clone', {
       const zones = (p.ChoiceZone ?? 'Battlefield').toLowerCase().split(',').map((z) => z.trim());
       const pool = zones.flatMap((z) => g.inZone(z as 'battlefield')).filter((o) => o.id !== ctx.source?.id && !o.faceDown && matchesFilter(fc, p.Choices, o));
       if (!pool.length) { g.log(`${ctx.sourceName}: there is nothing to copy.`); return; }
-      from = (yield* chooseCards(ctx, ctx.controller, pool, p.Optional === 'True' ? 0 : 1, 1, p.ChoiceTitle ?? `${ctx.sourceName}: choose what to copy`))[0];
+      from = (yield* chooseCards(ctx, ctx.controller, pool, p.Optional === 'True' || p.ChoiceOptional === 'True' ? 0 : 1, 1, p.ChoiceTitle ?? `${ctx.sourceName}: choose what to copy`))[0];
     } else if (p.ValidTgts !== undefined) {
       const t = ctx.targets.find((x) => x.kind === 'object');
       from = t ? g.obj(t.id) : undefined;
     } else if (p.Defined) from = resolveDefined(ctx, p.Defined).objects[0];
     if (!from) return;
     // what becomes the copy
+    // "each other token you control becomes a copy of that token" (Brudiclad): CloneTarget can name several; ExcludeChosen skips the original
+    if (p.CloneTarget && p.ExcludeChosen === 'True') {
+      const others = resolveDefined(ctx, p.CloneTarget).objects.filter((o) => o.id !== from!.id && g.obj(o.id));
+      for (const o of others) {
+        const f2 = copiedFace(ctx, ab, from);
+        if (p.Duration && p.Duration !== 'Permanent') addEffect(g, { controller: ctx.controller, source: ctx.source?.id, duration: durationFromForge(p.Duration), objs: [o.id], mods: { copyFace: f2 }, untilPlayer: ctx.controller });
+        else { g.obj(o.id)!.copyFace = f2; g.touch(); }
+      }
+      if (others.length) g.log(`${ctx.sourceName}: ${others.length} permanent${others.length > 1 ? 's become copies' : ' becomes a copy'} of ${g.nameOf(from)}.`);
+      return;
+    }
     const tgt = p.CloneTarget ? resolveDefined(ctx, p.CloneTarget).objects[0] : (ctx.scratch.replacedCard as GameObject | undefined) ?? ctx.source;
     const live = tgt ? g.obj(tgt.id) ?? (tgt === ctx.scratch.replacedCard ? tgt : undefined) : undefined;
     if (!live) return;
