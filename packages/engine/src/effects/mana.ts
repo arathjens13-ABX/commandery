@@ -45,7 +45,7 @@ function options(ctx: Ctx, ab: ScriptAbility): ManaSymbol[][] | null {
       for (let i = start; i < colors.length; i++) { cur.push(colors[i]); rec(i, cur); cur.pop(); }
     };
     rec(0, []);
-    return out.slice(0, 30);
+    return out.slice(0, 260);
   }
   if (prod === 'Chosen') {
     const c = ctx.source?.chosen.color;
