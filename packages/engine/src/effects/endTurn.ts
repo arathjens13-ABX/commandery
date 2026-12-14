@@ -95,3 +95,23 @@ registerEffect('ExchangeLifeVariant', {
     g.touch();
   },
 });
+
+// "Exchange life totals with target opponent" (Axis of Mortality, Magus of the Mirror)
+registerEffect('ExchangeLife', {
+  handledParams: ['ValidTgts', 'Defined', 'Defined2'],
+  *resolve(ctx, ab) {
+    const g = ctx.g;
+    const a = ab.params.Defined ? resolveDefined(ctx, ab.params.Defined).players[0] : ctx.controller;
+    const b = ab.params.ValidTgts ? ctx.targets.find((t) => t.kind === 'player')?.id : ab.params.Defined2 ? resolveDefined(ctx, ab.params.Defined2).players[0] : undefined;
+    if (!a || !b || a === b) return;
+    const pa = g.player(a), pb = g.player(b);
+    if (pa.status !== 'playing' || pb.status !== 'playing') return;
+    const la = pa.life, lb = pb.life;
+    if (la === lb) return;
+    // each player gains or loses the difference (life gain/loss replacements and "can't" statics apply)
+    if (lb > la) { gainLife(g, a, lb - la, ctx.source); loseLife(g, b, lb - la, ctx.source); }
+    else { gainLife(g, b, la - lb, ctx.source); loseLife(g, a, la - lb, ctx.source); }
+    g.log(`${g.pn(a)} and ${g.pn(b)} exchange life totals.`);
+    g.touch();
+  },
+});

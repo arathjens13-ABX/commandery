@@ -156,7 +156,7 @@ registerEffect('ChooseType', {
 });
 
 registerEffect('ChooseColor', {
-  handledParams: ['Exclude', 'Random', 'TwoColors'],
+  handledParams: ['Exclude', 'Random', 'TwoColors', 'OrColors'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;
@@ -168,6 +168,17 @@ registerEffect('ChooseColor', {
       while (picks.length < 2) picks.push((['W', 'U', 'B', 'R', 'G'] as Color[]).find((c) => !picks.includes(c))!);
       if (ctx.source) { ctx.source.chosen.colors = picks; ctx.source.chosen.color = picks[0]; }
       g.log(`${g.pn(who)} chooses ${picks.map((c) => names2[c]).join(' and ')}.`);
+      return;
+    }
+    if (p.OrColors === 'True' && !p.UpTo && !p.ExcludeColorsFrom) {
+      // "the color or colors of your choice" (Dream Coat, Prismatic Lace): one or more
+      const names3: Record<string, string> = { W: 'White', U: 'Blue', B: 'Black', R: 'Red', G: 'Green' };
+      const who = choosers(ctx, p.Defined)[0] ?? ctx.controller;
+      const resp = yield { kind: 'chooseOption', purpose: 'other', player: who, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: choose one or more colors`, options: Object.keys(names3).map((c) => ({ id: c, label: names3[c] })), min: 1, max: 5, cancellable: false };
+      const picks3 = (resp.kind === 'options' ? resp.ids : []).filter((c) => c in names3) as Color[];
+      if (!picks3.length) picks3.push('W');
+      if (ctx.source) { ctx.source.chosen.colors = picks3; ctx.source.chosen.color = picks3[0]; }
+      g.log(`${g.pn(who)} chooses ${picks3.map((c) => names3[c]).join(', ')}.`);
       return;
     }
     if (p.OrColors || p.UpTo || p.ExcludeColorsFrom) throw new EngineUnsupported('ChooseColor variant');

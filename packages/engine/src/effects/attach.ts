@@ -56,3 +56,18 @@ registerEffect('Attach', {
     }
   },
 });
+
+// "Unattach target Equipment" / "unattach all Equipment attached to it" (Akiri, Carry Away)
+registerEffect('Unattach', {
+  handledParams: ['Defined', 'Object', 'ValidTgts'],
+  *resolve(ctx, ab) {
+    const g = ctx.g;
+    const objs = ab.params.Defined !== undefined ? resolveDefined(ctx, ab.params.Defined).objects : ab.params.Object !== undefined ? resolveDefined(ctx, ab.params.Object).objects : ctx.targets.map((t) => (t.kind === 'object' ? g.obj(t.id) : undefined)).filter((o): o is GameObject => !!o);
+    for (const o of objs) {
+      if (o.attachedTo === undefined) continue;
+      o.attachedTo = undefined;
+      g.log(`${g.r(o)} becomes unattached.`);
+    }
+    g.touch();
+  },
+});
