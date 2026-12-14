@@ -20,6 +20,7 @@ export function subjects(ctx: Ctx, ab: ScriptAbility, defaultDef?: string): { ob
       if (t.kind === 'player') players.push(t.id);
       else { const o = ctx.g.obj(t.id); if (o) objects.push(o); }
     }
+    if (p.Defined === 'TargetedAndYou' && !players.includes(ctx.controller)) players.unshift(ctx.controller);
     // ThisDefinedAndTgts$ Self: "return CARDNAME and target creature you control" (the source is affected too, untargeted)
     if (p.ThisDefinedAndTgts) for (const o of resolveDefined(ctx, p.ThisDefinedAndTgts).objects) if (ctx.g.obj(o.id) && !objects.some((x) => x.id === o.id)) objects.unshift(ctx.g.obj(o.id)!);
     // Radiance (Cleansing Beam, Bathe in Light): "target creature and each other creature that shares a color with it"
@@ -43,7 +44,12 @@ export function live(ctx: Ctx, o: GameObject): GameObject | undefined {
 
 export function playersOf(ctx: Ctx, ab: ScriptAbility, defaultDef = 'You', key = 'Defined'): PlayerId[] {
   const p = ab.params;
-  if (p.ValidTgts !== undefined) return ctx.targets.filter((t) => t.kind === 'player').map((t) => t.id);
+  if (p.ValidTgts !== undefined) {
+    const ts = ctx.targets.filter((t) => t.kind === 'player').map((t) => t.id);
+    // Defined$ TargetedAndYou: the targeted player(s) and you (Princess Irulan: "You and target opponent each draw two cards")
+    if (p[key] === 'TargetedAndYou' && !ts.includes(ctx.controller)) ts.unshift(ctx.controller);
+    return ts;
+  }
   const def = p[key] ?? defaultDef;
   return [...new Set(resolveDefined(ctx, def).players)].filter((x) => ctx.g.s.players.some((pl) => pl.id === x && pl.status === 'playing'));
 }

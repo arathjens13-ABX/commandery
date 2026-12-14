@@ -72,6 +72,8 @@ export function resolveDefined(ctx: Ctx, def: string | undefined, ownTargets?: T
       case 'Player': case 'Players': out.players.push(...g.alivePlayers().map((p) => p.id)); break;
       case 'Player.Other': out.players.push(...g.opponents(ctx.controller)); break;
       case 'Targeted': refToResult(ctx, targets, out); break;
+      // "You and target opponent each draw two cards" (Princess Irulan, Words of Wisdom-likes)
+      case 'TargetedAndYou': refToResult(ctx, targets, out); if (!out.players.includes(ctx.controller)) out.players.unshift(ctx.controller); break;
       case 'ParentTarget': refToResult(ctx, ctx.parentTargets ?? targets, out); break;
       case 'TargetedPlayer': for (const t of targets) if (t.kind === 'player') out.players.push(t.id); break;
       // after a vote (Mode$ Vote triggers): opponents who voted for a choice you voted for / for a choice you didn't
