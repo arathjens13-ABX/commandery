@@ -1,3 +1,4 @@
+import { enterAttacking } from '../combat.js';
 // Library effects added in the Dec 2026 hardening pass:
 import { emit } from '../events.js';
 // PeekAndReveal ("look at / reveal the top card of your library"), DigUntil ("reveal cards until you reveal a creature card"),
@@ -46,7 +47,7 @@ registerEffect('PeekAndReveal', {
 
 registerEffect('DigUntil', {
   handledParams: ['Defined', 'ValidTgts', 'TgtPrompt', 'Valid', 'ValidDescription', 'Amount', 'FoundDestination', 'RevealedDestination', 'RevealedLibraryPosition', 'FoundLibraryPosition',
-    'RevealRandomOrder', 'RememberFound', 'RememberRevealed', 'ImprintFound', 'Shuffle', 'Tapped', 'IsCurse', 'NoReveal', 'MaxRevealed', 'AILogic', 'GainControl', 'OptionalFoundMove'],
+    'RevealRandomOrder', 'RememberFound', 'RememberRevealed', 'ImprintFound', 'Shuffle', 'Tapped', 'IsCurse', 'NoReveal', 'MaxRevealed', 'AILogic', 'GainControl', 'OptionalFoundMove', 'Attacking'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;
@@ -75,6 +76,8 @@ registerEffect('DigUntil', {
         let id = o.id;
         if (fdest && !(p.OptionalFoundMove === 'True' && !(yield* yesNo(ctx, ctx.controller, `${ctx.sourceName}: put ${g.nameOf(o)} into the ${fdest}?`)))) {
           const m = yield* moveObject(g, o.id, fdest, { tapped: p.Tapped === 'True', controller: fdest === 'battlefield' ? (p.GainControl === 'True' ? ctx.controller : pl) : undefined, position: p.FoundLibraryPosition !== undefined && parseInt(p.FoundLibraryPosition, 10) < 0 ? 'bottom' : 'top' });
+          // "put it onto the battlefield tapped and attacking" (Fireflux Squad)
+          if (m && fdest === 'battlefield' && p.Attacking === 'True' && g.s.combat) yield* enterAttacking(g, m, {});
           if (m) { id = m.id; if (fdest === 'battlefield') g.log(`${g.r(m)} is put onto the battlefield.`); else if (fdest !== 'hand') g.log(`${g.r(m)} is put into ${fdest === 'exile' ? 'exile' : 'the ' + fdest}.`); else g.log(`${g.pn(pl)} puts ${g.r(m)} into their hand.`); }
         }
         if (p.RememberFound === 'True') ctx.remembered.push(id);

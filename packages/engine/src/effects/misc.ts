@@ -181,7 +181,7 @@ registerEffect('RevealHand', {
 });
 
 registerEffect('FlipCoin', {
-  handledParams: ['WinSubAbility', 'LoseSubAbility', 'HeadsSubAbility', 'TailsSubAbility', 'NoCall', 'Flipper', 'Amount', 'FlipUntilYouLose'],
+  handledParams: ['WinSubAbility', 'LoseSubAbility', 'HeadsSubAbility', 'TailsSubAbility', 'NoCall', 'Flipper', 'Amount', 'FlipUntilYouLose', 'ForEachPlayer'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;
@@ -194,6 +194,25 @@ registerEffect('FlipCoin', {
       ensureUntargeted(ctx, sub);
       yield* runChain(ctx, sub, name, ctx.targets);
     };
+    // "For each opponent, flip a coin. Draw a card for each flip you win. Deals 3 damage to each opponent whose flip you lost."
+    // (Mutalith Vortex Beast): the win sub-ability runs once with Wins; the lose sub-ability once with the losing flips' players Remembered
+    if (p.ForEachPlayer) {
+      const each = playersOf(ctx, { ...ab, params: { Defined: p.ForEachPlayer } }, 'Opponent');
+      let wins = 0;
+      const lost: string[] = [];
+      for (const pl of each) {
+        const won = g.coin() === g.coin();
+        g.log(`${g.pn(ctx.controller)} flips a coin for ${g.pn(pl)} and ${won ? 'wins' : 'loses'} the flip.`);
+        emit(g, { type: 'FlippedCoin', player: ctx.controller, extra: { won } });
+        if (won) wins++; else lost.push('p:' + pl);
+      }
+      if (wins > 0 && p.WinSubAbility) { const saved = ctx.svars; ctx.svars = { ...saved, Wins: String(wins) }; try { yield* run(p.WinSubAbility); } finally { ctx.svars = saved; } }
+      if (lost.length && p.LoseSubAbility) {
+        ctx.remembered.push(...lost);
+        try { yield* run(p.LoseSubAbility); } finally { for (const x of lost) { const i = ctx.remembered.indexOf(x); if (i >= 0) ctx.remembered.splice(i, 1); } }
+      }
+      return;
+    }
     if (p.FlipUntilYouLose === 'True') {
       // "flip a coin until you lose a flip. For each flip you won, ..." (WinSubAbility runs once, with Wins = the count)
       for (const who of flippers) {
