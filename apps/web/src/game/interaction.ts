@@ -1,5 +1,6 @@
 // Board interaction state machine: which objects/players are clickable for the pending decision and what a click does.
 import { useCallback, useState } from 'react';
+import { hasCombatTriggers, previewBlock } from './combatRead';
 import type { Decision, DecisionResponse, GameView, ManaPool, ObjectId, PlayerId, TargetRef } from '@commandery/shared';
 import { useToasts } from '../net/stores';
 import { activeSpec, hasRef, nextDefender, sameRef, soleAction, tapKey, toggleBlock, toggleRef, type TapChoice } from './helpers';
@@ -165,8 +166,16 @@ export function useInteraction(view: GameView, decision: Decision | null, attach
           }
         }
         for (const a of decision.attackers) {
-          const n = Object.values(st.blocks).filter((l) => l.includes(a)).length;
-          if (n) tags[a] = `blocked x${n}`;
+          const bl = Object.entries(st.blocks).filter(([, l]) => l.includes(a)).map(([b]) => b);
+          if (!bl.length) continue;
+          tags[a] = `blocked x${bl.length}`;
+          // preview who dies, on the tiles themselves
+          const ao = view.objects[a];
+          const bos = bl.map((b) => view.objects[b]).filter((x): x is NonNullable<typeof x> => !!x);
+          if (!ao || bos.length !== bl.length) continue;
+          const out = previewBlock(ao, bos, hasCombatTriggers);
+          tags[a] += out.attacker === 'dies' ? ' · dies' : ' · survives';
+          for (const b of bl) if (out.blockers[b] === 'dies' && tags[b] && !tags[b]!.endsWith(' · dies')) tags[b] += ' · dies';
         }
         if (st.blkPick) {
           hl[st.blkPick] = 'picking';

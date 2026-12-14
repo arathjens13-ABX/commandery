@@ -13,6 +13,8 @@ import { groupBattlefield, playerName } from './helpers';
 import { groupPermanents } from './stack';
 import { useCardCache } from '../cards/store';
 import { counterInfo, counterName, keywordTags, ptShift, sortedCounters } from './readability';
+import { combatTraits } from './combatRead';
+import { TraitPills } from './BlockRead';
 
 export function CounterBadges({ counters }: { counters: Record<string, number> }) {
   const entries = sortedCounters(counters).map(([k, n]) => counterInfo(k, n));
@@ -89,6 +91,8 @@ export function CardTile({ id, size = 'md', onClickOverride, extraClass, showBad
   const face = printedCard?.faces[o.faceIndex] ?? printedCard?.faces[0];
   const shift = pt && !o.faceDown ? ptShift(o, face) : null;
   const kws = o.zone === 'battlefield' ? keywordTags(o.keywords) : [];
+  // attacking: spell out what it does in combat (deathtouch, first strike, gained this turn...) instead of 3-letter tags
+  const atkTraits = o.attacking && o.zone === 'battlefield' ? combatTraits(o, face).filter((t) => t.key !== 'pump') : [];
   const ptTitle = shift && face ? `Printed ${face.power}/${face.toughness}, now ${o.power}/${o.toughness}${o.damage ? ` with ${o.damage} damage` : ''}` : o.damage ? `${o.damage} damage marked` : undefined;
   const tag = g.tags[id];
   const chip = variant === 'chip';
@@ -165,11 +169,15 @@ export function CardTile({ id, size = 'md', onClickOverride, extraClass, showBad
                 </span>
               ))}
               {o.faceDown && o.name && <span className="chip-ctr">face down</span>}
-              {kws.map((k) => (
-                <span key={k.tag} className="chip-kw" title={k.full}>
-                  {k.tag}
-                </span>
-              ))}
+              {atkTraits.length > 0 ? (
+                <TraitPills traits={atkTraits} max={3} compact />
+              ) : (
+                kws.map((k) => (
+                  <span key={k.tag} className="chip-kw" title={k.full}>
+                    {k.tag}
+                  </span>
+                ))
+              )}
             </div>
           )}
           {extra}
@@ -185,7 +193,12 @@ export function CardTile({ id, size = 'md', onClickOverride, extraClass, showBad
                   {pt}
                 </span>
               )}
-              {kws.length > 0 && (
+              {atkTraits.length > 0 && (
+                <span className="atk-traits-tile" data-testid="atk-traits-tile">
+                  <TraitPills traits={atkTraits} max={size === 'xs' || size === 'sm' ? 2 : 3} compact />
+                </span>
+              )}
+              {kws.length > 0 && !atkTraits.length && (
                 <span className="kw-row" title={kws.map((k) => k.full).join(', ')}>
                   {kws.slice(0, 4).map((k) => (
                     <span key={k.tag} className="kw-tag">

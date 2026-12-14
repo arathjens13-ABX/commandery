@@ -272,6 +272,53 @@ export function withDemoEffects(view: GameView, step: number): GameView {
   return { ...view, objects, players, dayNight, version: view.version + step + 1 };
 }
 
+/** `&blocks=1` (declareBlockers fixture): attackers with deathtouch, first strike, menace, gained keywords and combat text,
+ *  and several blockers, to eyeball the block-step readout and outcome previews. */
+export function withDemoBlocks(view: GameView): GameView {
+  const p = view.pending;
+  if (!p?.mine || p.decision.kind !== 'declareBlockers' || !view.you) return view;
+  const d = p.decision;
+  const base = view.objects[d.attackers[0]!];
+  if (!base) return view;
+  const atkTo = { kind: 'player' as const, id: view.you };
+  const objects = { ...view.objects };
+  const mk = (id: string, controller: string, name: string, power: number, toughness: number, keywords: string[], extra: Record<string, unknown> = {}) => {
+    objects[id] = { ...base, id, controller, owner: controller, name, power, toughness, keywords, cardId: undefined, isToken: true, typeLine: 'Creature', text: '', ...extra } as never;
+  };
+  const att = base.controller;
+  // Grizzly Bears pumped and given deathtouch + trample this turn (printed 2/2, no keywords)
+  objects[base.id] = { ...base, power: 4, toughness: 4, keywords: ['Deathtouch', 'Trample'], attacking: atkTo, tapped: true };
+  mk('dx1', att, 'Skyblade Duelist', 2, 2, ['Flying', 'First Strike'], { text: 'Flying, first strike\nWhenever Skyblade Duelist becomes blocked, it gets +1/+1 until end of turn.', attacking: atkTo, tapped: true });
+  mk('dx2', att, 'Ogre Bruiser', 3, 3, ['Menace'], { text: 'Menace', attacking: atkTo, tapped: true });
+  mk('dx3', att, 'Fen Stalker', 1, 1, ['Deathtouch', 'Lifelink'], { text: 'Deathtouch, lifelink', attacking: atkTo, tapped: true, colors: ['B'] });
+  const me = view.you;
+  mk('dy1', me, 'Tower Warden', 0, 5, ['Reach', 'Defender'], { text: 'Defender, reach' });
+  mk('dy2', me, 'Elite Lancer', 2, 1, ['First Strike'], { text: 'First strike' });
+  const attackers = [base.id, 'dx1', 'dx2', 'dx3'];
+  const ground = [base.id, 'dx2', 'dx3'];
+  const decision = {
+    ...d,
+    attackers,
+    blockers: [
+      { id: d.blockers[0]!.id, canBlock: ground, maxBlocks: 1 },
+      { id: 'dy1', canBlock: attackers, maxBlocks: 1 },
+      { id: 'dy2', canBlock: ground, maxBlocks: 1 },
+    ],
+    minBlockers: { dx2: 2 },
+  };
+  const zones = { ...view.zones } as GameView['zones'];
+  const bf = (pid: string) => (zones as never as Record<string, { battlefield: string[] }>)[pid];
+  if (bf(att)) (zones as never as Record<string, unknown>)[att] = { ...bf(att), battlefield: [...bf(att)!.battlefield, 'dx1', 'dx2', 'dx3'] };
+  if (bf(me)) (zones as never as Record<string, unknown>)[me] = { ...bf(me), battlefield: [...bf(me)!.battlefield, 'dy1', 'dy2'] };
+  return {
+    ...view,
+    objects,
+    zones,
+    combat: { attackers: attackers.map((id) => ({ id, target: atkTo, blockedBy: [] })) },
+    pending: { ...p, decision },
+  };
+}
+
 export function DevFixturesPage() {
   const fixtures = useMemo(loadFixtures, []);
   const want = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('f') : null;
@@ -325,6 +372,7 @@ export function DevFixturesPage() {
     const who = fx4.view.players[Number(params.get('active'))];
     if (who) fx4 = { ...fx4, view: { ...fx4.view, activePlayer: who.id } };
   }
+  if (fx4 && params.get('blocks') === '1') fx4 = { ...fx4, view: withDemoBlocks(fx4.view) };
   if (fx4 && params.get('draw') === '1') fx4 = { ...fx4, view: withDrawPrompt(fx4.view) };
   // `&plan=1`: the pay-mana fixture says what auto pay would tap (the first two sources)
   if (fx4 && params.get('plan') === '1' && fx4.view.pending?.mine && fx4.view.pending.decision.kind === 'payMana' && 'sources' in fx4.view.pending.decision) {
