@@ -67,7 +67,7 @@ const DEFS: Record<string, string> = {
   ParentTargeted: 'ParentTarget', TriggeredCard: 'TriggeredCard', Triggered: 'TriggeredCard', RememberedLKI: 'Remembered', TriggerRemembered: 'Remembered',
   TriggeredAttacker: 'TriggeredAttacker', Enchanted: 'Enchanted', Equipped: 'Equipped', Imprinted: 'Imprinted', Exiled: 'Exiled', Sacrificed: 'Sacrificed', Discarded: 'Discarded',
   TriggeredTarget: 'TriggeredTarget', TargetedPlayer: 'TargetedPlayer', TargetedController: 'TargetedController', TriggeredPlayer: 'TriggeredPlayer', Targeted: 'Targeted',
-  TriggerObjectsAttackers: 'TriggeredAttackers', TriggeredObject: 'TriggeredCard',
+  TriggerObjectsAttackers: 'TriggeredAttackers', TriggeredObject: 'TriggeredCard', TriggeredDefendingPlayer: 'TriggeredDefendingPlayer',
   Remembered: 'Remembered', Self: 'Self', TriggeredSource: 'TriggeredSource', TriggeredSpellAbility: 'TriggeredCard', ExiledWith: 'ExiledWith',
 };
 for (const [ns, def] of Object.entries(DEFS)) definedNs(ns, def);
@@ -84,6 +84,8 @@ registerValue('TriggeredPlayersOpponentVotedSame$Amount', (ctx) => votedOpponent
 registerValue('TriggeredPlayersOpponentVotedDiff$Amount', (ctx) => votedOpponents(ctx, false).length);
 // "ThisTargetedPlayer$<Quality>": the player this ability targets (Biomantic Mastery, Sting, Bilbo's Sword, Tasha's Hideous Laughter...)
 registerValue('ThisTargetedPlayer$*', (ctx, _a, full) => evalValue(ctx, 'PlayerCount' + full));
+// "for each target beyond the first" (Fireball's cost): how many targets the spell / ability has chosen so far
+registerValue('TargetedObjects$Amount', (ctx) => { const all = Object.values(ctx.allTargets ?? {}).flat(); return all.length || ctx.targets.length; });
 registerValue('TriggeredPlayersTargets$Amount', (ctx) => (ctx.event?.target?.kind === 'player' ? 1 : 0));
 // "two or more players have lost the game" (Hot Pursuit, Rampant Frogantua)
 registerValue('PlayerCountHasLost$Amount', (ctx) => ctx.g.s.players.filter((p) => p.status === 'lost').length);

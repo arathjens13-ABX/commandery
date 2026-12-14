@@ -5,6 +5,7 @@ import type { GameObject } from './state.js';
 import type { PlayerId } from '@commandery/shared';
 
 import { goaders } from './combat.js';
+import { baseChars } from './characteristics.js';
 import { auraLegal } from './sba.js';
 import { hasProtectionFrom } from './ops.js';
 const r = registerFilterProp;
@@ -265,3 +266,9 @@ r('greatestPowerControlledByTargeted', (fc, c) => {
 });
 // "if it enlisted a creature this combat" (Aradesh, the Founder)
 r('enlistedThisCombat', (fc, c) => { const o = obj(c); return !!o && o.special?.enlistedTurn === fc.g.s.turn; });
+
+// "a card discarded this turn" (Ghost of Ramirez DePietro) / "cards put into your graveyard by surveil this turn" (Eye of Duskmantle)
+r('DiscardedThisTurn', (fc, c) => { const o = obj(c); return !!o && fc.g.s.turnInfo.entered.some((e) => e.id === o.id && e.cause === 'discard'); });
+r('surveilledThisTurn', (fc, c) => { const o = obj(c); return !!o && fc.g.s.turnInfo.entered.some((e) => e.id === o.id && e.cause === 'surveil'); });
+// "a creature whose power differs from its base power" (Jason Bright)
+r('powerNOTbasePower', (fc, c) => { const o = obj(c); if (!o) return false; return (charsOf(fc, o).power ?? 0) !== (baseChars(fc.g, o).power ?? 0); });

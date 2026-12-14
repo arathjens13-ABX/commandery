@@ -11,6 +11,7 @@ import { resolveDefined } from '../defined.js';
 import { filterCtxOf, matchesFilter } from '../filters.js';
 import { ensureUntargeted } from './util.js';
 import { emit } from '../events.js';
+import { playerStaticNum } from '../statics/continuous.js';
 
 registerEffect('Vote', {
   handledParams: ['Defined', 'Choices', 'VoteTiedAbility', 'StoreVoteNum', 'VoteCard', 'VoteSubAbility', 'VoteMessage', 'AILogic', 'StackDescription', 'Secretly', 'VotePlayer', 'RememberVotedObjects'],
@@ -85,6 +86,17 @@ registerEffect('Vote', {
       votes.set(pick, (votes.get(pick) ?? 0) + 1);
       ballots[who] = pick;
       say.push(`${g.pn(who)} votes for ${label(pick)}`);
+      // "While voting, you may vote an additional time" (The Valeyard, Tivit, Seller of Secrets)
+      for (let k = playerStaticNum(g, who, 'AdditionalOptionalVote'); k > 0; k--) {
+        const r2 = yield {
+          kind: 'chooseOption', purpose: 'mode', player: who, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: you may vote an additional time`,
+          options: [...names.map((n) => ({ id: n, label: label(n) })), { id: '__skip', label: "Don't vote again" }], min: 1, max: 1, cancellable: false,
+        };
+        const p2 = r2.kind === 'options' ? r2.ids[0] : '__skip';
+        if (!names.includes(p2)) break;
+        votes.set(p2, (votes.get(p2) ?? 0) + 1);
+        say.push(`${g.pn(who)} votes again for ${label(p2)}`);
+      }
     }
     g.log(say.join('; ') + '.');
     done();

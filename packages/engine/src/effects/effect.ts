@@ -193,7 +193,7 @@ function* resolveEffectBody(ctx: Ctx, ab: ScriptAbility): Gen<void> {
   }
 }
 
-export const EFFECT_PLAY_PARAMS = ['Mode', 'MayPlay', 'Affected', 'AffectedZone', 'EffectZone', 'MayPlayWithoutManaCost', 'MayPlayLimit', 'MayPlayIgnoreType', 'MayPlayIgnoreColor', 'MayLookAt', 'Description', 'Secondary', 'MayPlayDontGrantZonePermissions', 'MayPlayText'];
+export const EFFECT_PLAY_PARAMS = ['Mode', 'MayPlay', 'Affected', 'AffectedZone', 'EffectZone', 'MayPlayWithoutManaCost', 'MayPlayLimit', 'MayPlayIgnoreType', 'MayPlayIgnoreColor', 'MayLookAt', 'Description', 'Secondary', 'MayPlayDontGrantZonePermissions', 'MayPlayText', 'CheckSVar', 'SVarCompare', 'MayPlayAltManaCost'];
 const PLAY_OK = new Set(EFFECT_PLAY_PARAMS);
 
 /**
@@ -232,6 +232,8 @@ function grantPlay(ctx: Ctx, p: Record<string, string>, sp: Record<string, strin
   (g.s.playGrants ??= []).push({
     id: ++g.s.nextMisc, player: who, objs, free: sp.MayPlayWithoutManaCost === 'True', limit, until, turn: g.s.turn, taken: g.s.turnsTaken[who] ?? 0,
     source: ctx.source?.id, sourceName: ctx.sourceName,
+    ...(sp.MayPlayAltManaCost ? { altCost: sp.MayPlayAltManaCost } : {}),
+    ...(sp.CheckSVar ? { check: { svar: sp.CheckSVar, cmp: sp.SVarCompare, svars: { ...ctx.svars } } } : {}),
   });
   g.touch();
   const when = until === 'eot' ? 'this turn' : until === 'forever' ? 'for as long as they remain there' : until === 'yourNextTurn' ? 'until their next turn' : until === 'whileSource' ? `while ${ctx.sourceName} remains` : 'until the end of their next turn';

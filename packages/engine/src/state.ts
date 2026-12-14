@@ -335,7 +335,7 @@ export interface TurnInfo {
   /** Counters reset every turn used by Count$ values / conditions. */
   cast: Record<PlayerId, { id: ObjectId; cardId: string | null; types: string[]; cmc: number; colors: Color[] }[]>;
   diedCreatures: { id: ObjectId; owner: PlayerId; controller: PlayerId; cardId: string | null }[];
-  entered: { id: ObjectId; oldId?: ObjectId; owner: PlayerId; controller: PlayerId; types: string[]; from: ZoneName; to: ZoneName; cardId: string | null }[];
+  entered: { id: ObjectId; oldId?: ObjectId; owner: PlayerId; controller: PlayerId; types: string[]; from: ZoneName; to: ZoneName; cardId: string | null; cause?: string }[];
   attacked: ObjectId[];
   landsPlayed: number;
   /** activations per (sourceCardId:ability index) per source object */
@@ -452,6 +452,10 @@ export function newTurnInfo(): TurnInfo {
 
 export interface PlayGrant {
   id: number;
+  /** MayPlayAltManaCost$ (Xander's Pact: pay life instead) */
+  altCost?: string;
+  /** CheckSVar$ on the static: the permission only holds while it's true (Gandalf: "if you control a Wizard") */
+  check?: { svar: string; cmp?: string; svars: Record<string, string> };
   player: PlayerId;
   /** the cards (ids at grant time: a card that changes zones becomes a new object, so the permission ends with the move) */
   objs: ObjectId[];

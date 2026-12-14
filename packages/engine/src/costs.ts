@@ -376,7 +376,7 @@ export function* payParts(g: G, ctrl: PlayerId, source: GameObject | undefined, 
             const dest = p.t === 'sac' || p.t === 'exiledToGrave' ? 'graveyard' : p.t === 'discard' ? 'graveyard' : p.t === 'return' ? 'hand' : 'exile';
             const lkiBefore = chars(g, o);
             if (p.t === 'return') { const at = g.s.combat?.attackers.find((a) => a.id === o.id); if (at) scratch.returnedAttack = at.target; }
-            const moved = yield* moveObject(g, o.id, dest, { cause: p.t });
+            const moved = yield* moveObject(g, o.id, dest, { cause: p.t, ...(p.t === 'discard' && scratch.cycling ? { cycling: true } : {}) });
             if (p.t === 'sac') emit(g, { type: 'Sacrificed', card: moved?.id, oldId: o.id, player: ctrl, cardLki: g.s.lki[o.id] });
             if (p.t === 'discard') { emit(g, { type: 'Discarded', card: moved?.id, oldId: o.id, player: ctrl, cardLki: g.s.lki[o.id] }); discBatch.push(moved?.id); }
             void lkiBefore;

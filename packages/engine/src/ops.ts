@@ -16,6 +16,8 @@ import { keywordName, keywordArg } from './registry.js';
 import { queryStatic } from './statics.js';
 
 export interface MoveOpts {
+  /** the discard is a cycling cost (Abandoned Sarcophagus: "if it wasn't cycled") */
+  cycling?: boolean;
   /** For library: 'top' (default) | 'bottom'. */
   position?: 'top' | 'bottom';
   tapped?: boolean;
@@ -185,7 +187,7 @@ function finishMove(g: G, old: GameObject, lki: LKI, from: ZoneName, dest: ZoneN
     delete s.objects[old.id];
     g.touch();
     const ev: GameEvent = { type: 'ChangesZone', oldId: old.id, cardLki: lki, from, to: dest, player: old.controller };
-    recordMove(g, old, lki, from, dest, old.id);
+    recordMove(g, old, lki, from, dest, old.id, opts.cause);
     emit(g, ev);
     return null;
   }
@@ -236,7 +238,7 @@ function finishMove(g: G, old: GameObject, lki: LKI, from: ZoneName, dest: ZoneN
     else arr.push(noo.id);
   }
   g.touch();
-  recordMove(g, old, lki, from, dest, noo.id);
+  recordMove(g, old, lki, from, dest, noo.id, opts.cause);
   if (noo.commanderKey && (dest === 'graveyard' || dest === 'exile')) s.cmdrZoneCheck.push(noo.id);
   const ev: GameEvent = { type: 'ChangesZone', card: noo.id, oldId: old.id, cardLki: lki, from, to: dest, player: old.controller, extra: { cause: opts.cause } };
   emit(g, ev);
@@ -245,9 +247,9 @@ function finishMove(g: G, old: GameObject, lki: LKI, from: ZoneName, dest: ZoneN
   return noo;
 }
 
-function recordMove(g: G, old: GameObject, lki: LKI, from: ZoneName, to: ZoneName, newId: ObjectId): void {
+function recordMove(g: G, old: GameObject, lki: LKI, from: ZoneName, to: ZoneName, newId: ObjectId, cause?: string): void {
   const ti = g.s.turnInfo;
-  ti.entered.push({ id: newId, oldId: old.id, owner: old.owner, controller: old.controller, types: lki.chars.types, from, to, cardId: old.cardId });
+  ti.entered.push({ id: newId, oldId: old.id, owner: old.owner, controller: old.controller, types: lki.chars.types, from, to, cardId: old.cardId, ...(cause === 'discard' || cause === 'surveil' ? { cause } : {}) });
   if (from === 'battlefield' && to === 'graveyard' && lki.chars.types.includes('creature')) ti.diedCreatures.push({ id: newId, owner: old.owner, controller: old.controller, cardId: old.cardId });
 }
 

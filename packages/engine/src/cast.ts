@@ -526,7 +526,13 @@ export function mayPlayGrants(g: G, player: PlayerId): Map<ObjectId, MayPlayGran
     if (gr.player !== player || !playGrantActive(g, gr)) continue;
     const left = gr.objs.filter((id) => g.s.objects[id]);
     if (gr.limit !== undefined && gr.objs.length - left.length >= gr.limit) continue;
-    for (const id of left) { const prev = map.get(id); map.set(id, { free: gr.free || !!prev?.free, source: prev?.source ?? gr.source }); }
+    if (gr.check) {
+      const src = gr.source ? g.s.objects[gr.source] ?? g.s.lki[gr.source]?.obj : undefined;
+      const cx = ctxForSource(g, src, gr.check.svars);
+      cx.controller = player;
+      try { if (!conditionOk(cx, { CheckSVar: gr.check.svar, ...(gr.check.cmp ? { SVarCompare: gr.check.cmp } : {}) })) continue; } catch { continue; }
+    }
+    for (const id of left) { const prev = map.get(id); map.set(id, { free: gr.free || !!prev?.free, source: prev?.source ?? gr.source, ...(gr.altCost && !prev ? { altCost: gr.altCost } : {}) }); }
   }
   mayPlayCache.set(g, { ver: g.s.ver, player, map });
   return map;
@@ -1265,6 +1271,8 @@ export function canActivate(g: G, player: PlayerId, o: GameObject, c: Chars, ab:
   if (p.PowerUp === 'True' && (s.abilityUses[`pu:${o.id}:${idx}`] ?? 0) >= 1) return false;
   // Exhaust (702.177): activate each exhaust ability only once (for this object)
   if (p.Exhaust === 'True' && (s.abilityUses[`ex:${o.id}:${idx}`] ?? 0) >= 1) return false;
+  // "Activate only once" (GameActivationLimit$: Duggan, Guardian Archon, Emissary of Grudges)
+  if (p.GameActivationLimit && (s.abilityUses[`game:${o.id}:${idx}`] ?? 0) >= (parseInt(p.GameActivationLimit, 10) || 1)) return false;
   // Boast (702.142): activate only if this creature attacked this turn and only once each turn
   if (p.Boast === 'True' && (!s.turnInfo.attacked.includes(o.id) || (s.abilityUses[`act:${o.id}:${idx}@${s.turn}`] ?? 0) >= 1)) return false;
   if (p.ActivationLimit) {
@@ -1772,6 +1780,7 @@ export function* activateAbility(g: G, player: PlayerId, objId: ObjectId, abIdx:
     targets = r;
   }
   const scratch: Record<string, unknown> = {};
+  if (ab.params.Cycling === 'True') scratch.cycling = true;
   const exclude = new Set<ObjectId>();
   void exclude;
   // non-mana costs first (tap/sac the source before mana is paid so it can't pay for itself)
@@ -1832,6 +1841,7 @@ export function* activateAbility(g: G, player: PlayerId, objId: ObjectId, abIdx:
   const loyalty = pc.parts.some((p) => (p.t === 'subCounter' || p.t === 'addCounter') && p.counter === 'LOYALTY');
   if (loyalty) s.abilityUses[`pw:${obj.id}@${s.turn}`] = (s.abilityUses[`pw:${obj.id}@${s.turn}`] ?? 0) + 1;
   s.abilityUses[`act:${obj.id}:${abIdx}@${s.turn}`] = (s.abilityUses[`act:${obj.id}:${abIdx}@${s.turn}`] ?? 0) + 1;
+  if (ab.params.GameActivationLimit) s.abilityUses[`game:${obj.id}:${abIdx}`] = (s.abilityUses[`game:${obj.id}:${abIdx}`] ?? 0) + 1;
   (s.turnInfo.activatedLog ??= []).push({ id: obj.id, controller: player, loyalty, equip: ab.params.Equip === 'True' });
   g.saveLki(obj.zone === 'battlefield' || true ? (g.obj(obj.id) ?? obj) : obj, structuredClone(chars(g, g.obj(obj.id) ?? obj)), obj.zone);
   const item: StackItem = {
