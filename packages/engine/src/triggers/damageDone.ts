@@ -1,5 +1,5 @@
 import { registerTrigger } from '../registry.js';
-import { matchesFilter } from '../filters.js';
+import { matchesFilter, cmp } from '../filters.js';
 import { trigFc } from './common.js';
 import type { TrigCtx } from '../registry.js';
 import type { GameEvent } from '../state.js';
@@ -19,12 +19,14 @@ function check(tc: TrigCtx, ev: GameEvent): boolean {
     const cand = t.kind === 'player' ? t.id : tc.g.obj(t.id);
     if (!cand || !matchesFilter(fc, p.ValidTarget, cand)) return false;
   }
+  // "deals 5 or more damage to a player" (Dragonborn Champion)
+  if (p.DamageAmount) { const m = /^(GE|LE|EQ|GT|LT)(\d+)$/.exec(p.DamageAmount); const n = ev.amount ?? 0; if (!m || !cmp(m[1], n, +m[2])) return false; }
   return true;
 }
 
 for (const m of ['DamageDone', 'DamageDoneOnce', 'DamageDealtOnce']) {
   registerTrigger(m, {
-    handledParams: ['ValidSource', 'ValidTarget', 'CombatDamage', 'NoPrevention', 'ValidSourceController', 'IsPresent'],
+    handledParams: ['ValidSource', 'ValidTarget', 'CombatDamage', 'NoPrevention', 'ValidSourceController', 'IsPresent', 'DamageAmount'],
     events: ['DamageDone'],
     matches: check,
   });

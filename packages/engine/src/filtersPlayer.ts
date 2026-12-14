@@ -12,6 +12,8 @@ const rp = (prefix: string, pred: (fc: FilterCtx, p: PlayerId, arg: string) => b
 const countType = (fc: FilterCtx, p: PlayerId, type: string) => fc.g.battlefieldOf(p).filter((o) => charsOf(fc, o).types.includes(type)).length;
 const tally = (fc: FilterCtx, key: string) => fc.g.s.turnInfo.tally?.[key] ?? 0;
 
+// "Player.NotedForDiscard": the player has a card noted for that purpose (Bookkeeping NoteCards$)
+rp('NotedFor', (fc, p, arg) => (fc.g.player(p).notes?.[arg] ?? []).length > 0);
 r('isMonarch', (fc, p) => fc.g.s.monarch === p);
 r('hasInitiative', (fc, p) => fc.g.s.initiative === p);
 r('Active', (fc, p) => fc.g.s.activePlayer === p);

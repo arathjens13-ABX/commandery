@@ -60,7 +60,7 @@ function options(ctx: Ctx, ab: ScriptAbility): ManaSymbol[][] | null {
 }
 
 registerEffect('Mana', {
-  handledParams: ['Produced', 'PersistentMana', 'CombatMana', 'Intrinsic', 'Amount', 'RestrictValid', 'ExtraManaRestriction', 'Defined', 'ValidTgts', 'AILogic', 'TriggersWhenSpent', 'AddsCounters'],
+  handledParams: ['Produced', 'PersistentMana', 'CombatMana', 'Intrinsic', 'Amount', 'RestrictValid', 'ExtraManaRestriction', 'Defined', 'ValidTgts', 'AILogic', 'TriggersWhenSpent', 'AddsCounters', 'AddsKeywords', 'AddsKeywordsValid', 'AddsKeywordsUntil'],
   aiKind: 'ramp',
   manaOptions: options,
   *resolve(ctx, ab) {
@@ -105,6 +105,11 @@ function addTo(ctx: Ctx, ab: ScriptAbility, syms: ManaSymbol[]): void {
     if (ab.params.AddsCounters && ctx.source && syms.length) {
       const pl = ctx.g.player(pid);
       (pl.spentHooks ??= []).push({ source: ctx.source.id, controller: ctx.controller, svar: '', svars: ctx.svars, syms: [...syms], addsCounters: ab.params.AddsCounters });
+    }
+    // Arena of Glory, Carnelian Orb: "if any of that mana is spent on a creature spell, it gains haste until end of turn"
+    if (ab.params.AddsKeywords && ctx.source && syms.length) {
+      const pl = ctx.g.player(pid);
+      (pl.spentHooks ??= []).push({ source: ctx.source.id, controller: ctx.controller, svar: '', svars: ctx.svars, syms: [...syms], addsKeywords: { kw: ab.params.AddsKeywords, valid: ab.params.AddsKeywordsValid ?? 'Card', eot: ab.params.AddsKeywordsUntil === 'UntilEOT' } });
     }
   }
   ctx.g.touch();

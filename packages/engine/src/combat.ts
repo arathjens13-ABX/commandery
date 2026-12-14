@@ -272,8 +272,11 @@ export function* declareBlockers(g: G): Gen<void> {
       if (mm > 1) min = Math.max(min, mm);
       if (min > 1) minBlockers[a.id] = min;
     }
+    // Odric, Master Tactician: another player declares this player's blocks
+    const decider = (g.s.blockDeciders ?? []).filter((d) => d.turn === g.s.turn && d.by !== defender && g.player(d.by)?.status === 'playing')
+      .find((d) => matchesFilter(filterCtxFor(g, d.by, undefined, {}), d.affected, defender))?.by;
     const resp = yield {
-      kind: 'declareBlockers', player: defender, prompt: 'Declare blockers', attackers: attacking.map((a) => a.id), blockers: entries, minBlockers,
+      kind: 'declareBlockers', player: decider ?? defender, prompt: 'Declare blockers', attackers: attacking.map((a) => a.id), blockers: entries, minBlockers,
     };
     const blocks = resp.kind === 'blockers' ? [...resp.blocks] : [];
     applyBlockRequirements(g, attacking.map((a) => a.id), entries, minBlockers, blocks);

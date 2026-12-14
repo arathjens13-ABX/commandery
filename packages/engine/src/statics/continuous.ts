@@ -53,6 +53,6 @@ registerStatic('Continuous', {
   handledParams: [
     'Affected', 'AffectedDefined', 'MayLookAt', 'GainControl', 'AddPower', 'AddToughness', 'SetPower', 'SetToughness', 'AddKeyword', 'RemoveKeyword', 'RemoveAllAbilities', 'AddType', 'RemoveType',
     'RemoveCreatureTypes', 'RemoveCardTypes', 'RemoveLandTypes', 'AddAllCreatureTypes', 'Station', 'SetColor', 'AddColor', 'CharacteristicDefining', 'AddTrigger', 'AddAbility', 'AddStaticAbility', 'AddReplacementEffects', 'AddHiddenKeyword',
-    'AddSVar', 'MayPlay', 'MayPlayWithoutManaCost', 'MayPlayLimit', 'MayPlayAltManaCost', 'MayPlayDontGrantZonePermissions', 'EffectZone', 'AffectedZone', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone', 'PresentPlayer', 'Description', 'CantAttack', 'SetMaxHandSize', 'RaiseMaxHandSize', 'Goad', 'AdjustLandPlays', 'CanBlockAmount', 'GainsAbilitiesOf', 'GainsAbilitiesOfDefined', 'GainsAbilitiesOfZones', 'GainsTriggerAbsOf',
+    'AddSVar', 'MayPlay', 'MayPlayWithoutManaCost', 'MayPlayLimit', 'MayPlayAltManaCost', 'RaiseCost', 'MayPlayText', 'MayPlayDontGrantZonePermissions', 'EffectZone', 'AffectedZone', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone', 'PresentPlayer', 'Description', 'CantAttack', 'SetMaxHandSize', 'RaiseMaxHandSize', 'Goad', 'AdjustLandPlays', 'CanBlockAmount', 'GainsAbilitiesOf', 'GainsAbilitiesOfDefined', 'GainsAbilitiesOfZones', 'GainsTriggerAbsOf',
   ],
 });

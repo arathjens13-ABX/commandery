@@ -112,11 +112,11 @@ registerEffect('Poison', {
 });
 
 registerEffect('RollDice', {
-  handledParams: ['Sides', 'Amount', 'ResultSubAbilities', 'ResultSVar', 'Modifier', 'Defined', 'ValidTgts', 'AILogic', 'RememberHighestPlayer', 'IgnoreLower'],
+  handledParams: ['Sides', 'Amount', 'ResultSubAbilities', 'ResultSVar', 'Modifier', 'Defined', 'ValidTgts', 'AILogic', 'RememberHighestPlayer', 'IgnoreLower', 'ChosenSVar', 'OtherSVar'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;
-    if (p.UseDifferenceBetweenRolls || p.ChosenSVar || p.OtherSVar) throw new EngineUnsupported('RollDice variant');
+    if (p.UseDifferenceBetweenRolls) throw new EngineUnsupported('RollDice variant');
     const sides = p.Sides !== undefined ? Math.max(1, evalNum(ctx, p.Sides)) : 20;
     const amount = p.Amount !== undefined ? Math.max(1, evalNum(ctx, p.Amount)) : 1;
     const mod = p.Modifier !== undefined ? evalNum(ctx, p.Modifier) : 0;
@@ -125,6 +125,16 @@ registerEffect('RollDice', {
     const total = rolls.reduce((a, b) => a + b, 0) + mod;
     g.log(`${g.pn(ctx.controller)} rolls ${amount > 1 ? `${amount}d${sides}` : `a d${sides}`}: ${rolls.join(' + ')}${mod ? ` ${mod > 0 ? '+' : '-'} ${Math.abs(mod)}` : ''}${amount > 1 || mod ? ` = ${total}` : ''}.`);
     if (p.ResultSVar) ctx.svars = { ...ctx.svars, [p.ResultSVar]: String(total) };
+    // "Roll two d8 and choose one result ... the other result" (Arcane Endeavor and the other Endeavors)
+    if (p.ChosenSVar && rolls.length === 2) {
+      let i = 0;
+      if (rolls[0] !== rolls[1]) {
+        const resp = yield { kind: 'chooseOption', purpose: 'other', player: ctx.controller, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: choose one result`, options: rolls.map((r, k) => ({ id: String(k), label: `${r} (the other is ${rolls[1 - k]})` })), min: 1, max: 1, cancellable: false };
+        if (resp.kind === 'options') i = resp.ids[0] === '1' ? 1 : 0;
+      }
+      ctx.svars = { ...ctx.svars, [p.ChosenSVar]: String(rolls[i]), ...(p.OtherSVar ? { [p.OtherSVar]: String(rolls[1 - i]) } : {}) };
+      g.log(`${g.pn(ctx.controller)} chooses ${rolls[i]}.`);
+    }
     if (p.ResultSubAbilities) {
       for (const part of p.ResultSubAbilities.split(',')) {
         const [range, name] = part.split(':').map((x) => x.trim());

@@ -177,8 +177,11 @@ registerEffect('PutCounterAll', {
 });
 
 registerEffect('RemoveCounter', {
-  handledParams: ['CounterType', 'CounterNum', 'Defined', 'ValidTgts', 'RememberAmount'],
+  handledParams: ['CounterType', 'CounterNum', 'Defined', 'ValidTgts', 'RememberAmount', 'Choices', 'ChoiceZone', 'ChoiceOptional'],
   *resolve(ctx, ab) {
+    // "Remove a loyalty counter from each of any number of permanents you control" (Chandra), "any number of counters from
+    // among permanents" (Eventide's Shadow), "X time counters from a suspended card you own" (Amy Pond)
+    if (ab.params.Choices) { yield* removeChosen(ctx, ab); return; }
     const type = counterKey(ab.params.CounterType ?? 'P1P1');
     // "remove all +1/+1 counters from it" (CounterNum$ All)
     const n = ab.params.CounterNum === 'All' ? 1e9 : num(ctx, ab, 'CounterNum', 1);
@@ -282,3 +285,31 @@ registerEffect('Endure', {
     if (tok) yield* tok.resolve(ctx, { kind: 'DB', api: 'Token', params: { TokenScript: 'w_x_x_spirit', TokenPower: String(n), TokenToughness: String(n), TokenOwner: 'You' }, raw: '' });
   },
 });
+
+function* removeChosen(ctx: Ctx, ab: { params: Record<string, string> }): Gen<void> {
+  const g = ctx.g;
+  const p = ab.params;
+  const any = (p.CounterType ?? 'Any') === 'Any';
+  const type = any ? '' : counterKey(p.CounterType!);
+  const zone = (p.ChoiceZone ?? 'Battlefield').toLowerCase();
+  const fc = filterCtxOf(ctx);
+  const pool = g.inZone(zone as 'battlefield').filter((o) => matchesFilter(fc, p.Choices, o) && (any ? Object.values(o.counters).some((v) => v > 0) : (o.counters[type] ?? 0) > 0));
+  if (!pool.length) return;
+  const optional = p.ChoiceOptional === 'True';
+  const picked = yield* chooseCards(ctx, ctx.controller, pool, optional ? 0 : 1, optional ? pool.length : 1, `${ctx.sourceName}: choose ${optional ? 'any number of permanents' : 'one'} to remove counters from`);
+  let total = 0;
+  for (const o of picked) {
+    const kinds = any ? Object.entries(o.counters).filter(([, v]) => v > 0).map(([k]) => k) : [type];
+    for (const k of kinds) {
+      const have = o.counters[k] ?? 0;
+      let n = p.CounterNum === 'Any' ? have : p.CounterNum === 'All' ? have : Math.min(have, num(ctx, ab as never, 'CounterNum', 1));
+      if (p.CounterNum === 'Any' && have > 0) {
+        const max = Math.min(have, 30);
+        const resp = yield { kind: 'chooseOption', purpose: 'other', player: ctx.controller, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: remove how many ${k.toLowerCase()} counters from ${g.nameOf(o)}?`, options: Array.from({ length: max + 1 }, (_, i) => ({ id: String(i), label: String(i) })), min: 1, max: 1, cancellable: false };
+        n = resp.kind === 'options' ? Math.min(have, parseInt(resp.ids[0], 10) || 0) : have;
+      }
+      if (n > 0) total += removeCounters(g, { kind: 'object', id: o.id }, k, n);
+    }
+  }
+  rememberNumber(ctx, ab, total);
+}

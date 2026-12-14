@@ -1,3 +1,4 @@
+import { gameOutcomeBlocked } from '../replacements/cantHappen.js';
 import { unlockDoor, unlockedDoors } from '../cast.js';
 import { setDayNight } from '../daynight.js';
 // Hardening batch 1 (2026-12): small effects that showed up as "not automated" in bot games and the card probe.
@@ -31,7 +32,7 @@ registerEffect('ReplaceMana', { handledParams: ['ReplaceAmount', 'ReplaceMana', 
 // are skipped by g.inZone('battlefield'); they phase in during their controller's next untap step (turn.ts untapStep). Anything
 // attached to a permanent that phases out phases out with it (indirectly).
 registerEffect('Phases', {
-  handledParams: ['Defined', 'ValidTgts', 'TgtPrompt', 'TargetMin', 'TargetMax', 'AllValid', 'Announce', 'AnnounceTitle', 'PrecostDesc', 'UnlessCost', 'UnlessPayer'],
+  handledParams: ['Defined', 'ValidTgts', 'TgtPrompt', 'TargetMin', 'TargetMax', 'AllValid', 'Announce', 'AnnounceTitle', 'PrecostDesc', 'UnlessCost', 'UnlessPayer', 'WontPhaseInNormal', 'AnyNumber', 'RememberAffected'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     let objs: GameObject[];
@@ -39,6 +40,15 @@ registerEffect('Phases', {
       const fc = filterCtxOf(ctx);
       objs = g.inZone('battlefield').filter((o) => matchesFilter(fc, ab.params.AllValid, o));
     } else objs = subjects(ctx, ab, 'Self').objects.filter((o) => g.obj(o.id)?.zone === 'battlefield');
+    // "You may have any number of them phase out" (Change of Plans)
+    if (ab.params.AnyNumber === 'True' && objs.length) objs = yield* chooseCards(ctx, ctx.controller, objs.map((o) => g.mustObj(o.id)), 0, objs.length, `${ctx.sourceName}: choose any number to phase out`);
+    if (ab.params.RememberAffected === 'True') for (const o of objs) if (!ctx.remembered.includes(o.id)) ctx.remembered.push(o.id);
+    // "phases out until CARDNAME leaves the battlefield" (Oubliette, The Moment, Out of Time): it doesn't phase in during its
+    // controller's untap step; sba.ts phases it in once the source is gone (tapped, if the card says so)
+    if (ab.params.WontPhaseInNormal === 'True' && ctx.source) {
+      const tapped = Object.values(ctx.svars).some((v) => /PhaseInOrOut\$ True/.test(v) && /Tapped\$ True/.test(v));
+      for (const o of objs) { const m = g.obj(o.id); if (m) { (m.special ??= {}).phaseLock = ctx.source.id; if (tapped) m.special.phaseInTapped = true; } }
+    }
     const ids = new Set(objs.map((o) => o.id));
     for (const id of g.s.battlefield) { const a = g.s.objects[id]; if (a?.attachedTo && ids.has(a.attachedTo)) ids.add(a.id); }
     let n = 0;
@@ -383,9 +393,9 @@ registerEffect('WinsGame', {
   handledParams: ['Defined'],
   *resolve(ctx, ab) {
     const g = ctx.g;
-    const winners = playersOf(ctx, ab, 'You').filter((p) => g.player(p).status === 'playing');
-    if (!winners.length) return;
-    const losers = g.alivePlayers().map((p) => p.id).filter((p) => !winners.includes(p));
+    const winners = playersOf(ctx, ab, 'You').filter((p) => g.player(p).status === 'playing' && !gameOutcomeBlocked(g, 'GameWin', p));
+    if (!winners.length) { g.log(`${ctx.sourceName}: that player can't win the game.`); return; }
+    const losers = g.alivePlayers().map((p) => p.id).filter((p) => !winners.includes(p) && !gameOutcomeBlocked(g, 'GameLoss', p));
     g.log(`${winners.map((p) => g.pn(p)).join(', ')} wins the game (${ctx.sourceName}).`, { kind: 'game' });
     if (losers.length) eliminate(g, losers, 'lost', `${g.pn(winners[0])} won with ${ctx.sourceName}`);
   },
@@ -394,7 +404,7 @@ registerEffect('LosesGame', {
   handledParams: ['Defined'],
   *resolve(ctx, ab) {
     const g = ctx.g;
-    const losers = playersOf(ctx, ab, 'You').filter((p) => g.player(p).status === 'playing');
+    const losers = playersOf(ctx, ab, 'You').filter((p) => g.player(p).status === 'playing' && !gameOutcomeBlocked(g, 'GameLoss', p));
     if (losers.length) eliminate(g, losers, 'lost', ctx.sourceName);
   },
 });

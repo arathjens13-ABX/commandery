@@ -2,6 +2,7 @@
 // Variants that substitute another effect (ReplaceWith$ on an Untap/Counter event) are not modelled and never apply.
 import { registerReplacement } from '../registry.js';
 import { filterCtxFor, matchesFilter, withRemembered } from '../filters.js';
+import { chars } from '../characteristics.js';
 
 registerReplacement('Untap', {
   handledParams: ['ValidCard', 'ValidStepTurnToController', 'ActiveZones', 'Layer', 'Description', 'EnduringStory'],
@@ -54,3 +55,30 @@ registerReplacement('ProduceMana', {
   applies() { return false; },
   *apply(_rc, ev) { return { ev }; },
 });
+
+// "You can't lose the game and your opponents can't win the game" (Platinum Angel, Abyssal Persecutor, Darksteel Angel):
+// read by sba.ts / WinsGame through gameOutcomeBlocked rather than as a replacement of an event.
+for (const ev of ['GameLoss', 'GameWin']) {
+  registerReplacement(ev, {
+    handledParams: ['ValidPlayer', 'ActiveZones', 'Layer', 'Description', 'Secondary'],
+    applies() { return false; },
+    *apply(_rc, e) { return { ev: e }; },
+  });
+}
+/** Does a permanent say `pid` can't lose (GameLoss) / can't win (GameWin) the game? */
+export function gameOutcomeBlocked(g: import('../core.js').G, kind: 'GameLoss' | 'GameWin', pid: string): boolean {
+  for (const o of g.inZone('battlefield')) {
+    const c = chars(g, o);
+    for (const r of c.replacements) {
+      if (r.api !== kind || r.params.Layer !== 'CantHappen') continue;
+      const vp = r.params.ValidPlayer ?? 'You';
+      const ok = vp === 'You' ? o.controller === pid : vp === 'Opponent' ? o.controller !== pid : vp === 'Player';
+      if (ok) return true;
+    }
+  }
+  return false;
+}
+
+// "Skip your draw step" / "skips that extra turn": read by turn.ts skipReplacement
+registerReplacement('BeginPhase', { handledParams: ['ValidPlayer', 'Phase', 'Skip', 'ActiveZones', 'Description', 'Hellbent'], applies() { return false; }, *apply(_rc, e) { return { ev: e }; } });
+registerReplacement('BeginTurn', { handledParams: ['ValidPlayer', 'ExtraTurn', 'Skip', 'ActiveZones', 'Description'], applies() { return false; }, *apply(_rc, e) { return { ev: e }; } });

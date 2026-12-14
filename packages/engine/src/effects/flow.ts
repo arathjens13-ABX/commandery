@@ -138,7 +138,7 @@ registerEffect('Branch', {
 });
 
 registerEffect('Bookkeeping', {
-  handledParams: ['RememberObjects', 'ForgetObjects', 'ImprintCards', 'ForgetImprinted', 'RememberAll', 'RememberZone', 'UnlessCost', 'UnlessPayer', 'Defined'],
+  handledParams: ['RememberObjects', 'ForgetObjects', 'ImprintCards', 'ForgetImprinted', 'RememberAll', 'RememberZone', 'UnlessCost', 'UnlessPayer', 'Defined', 'NoteCards', 'NoteCardsFor', 'ClearNotedCardsFor'],
   *resolve(ctx, ab) {
     const p = ab.params;
     const g = ctx.g;
@@ -151,6 +151,21 @@ registerEffect('Bookkeeping', {
       const zone = (p.RememberZone ?? 'Battlefield').toLowerCase();
       const pool = zone === 'battlefield' ? g.inZone('battlefield') : g.inZone(zone as GameObject['zone']);
       for (const o of pool) if (matchesFilter(fc, p.RememberAll, o) && !ctx.remembered.includes(o.id)) ctx.remembered.push(o.id);
+    }
+    // "NoteCards$ Self | NoteCardsFor$ Discard": note cards for the Defined players; Player.NotedForDiscard reads it
+    if (p.NoteCardsFor || p.ClearNotedCardsFor) {
+      const players = resolveDefined(ctx, p.Defined ?? 'You').players;
+      for (const pid of players) {
+        const pl = g.player(pid);
+        if (!pl) continue;
+        if (p.ClearNotedCardsFor && pl.notes) delete pl.notes[p.ClearNotedCardsFor];
+        if (p.NoteCardsFor) {
+          const ids = p.NoteCards === 'Self' ? (ctx.source ? [ctx.source.id] : ['self']) : p.NoteCards === 'Remembered' ? ctx.remembered.filter((x) => !x.startsWith('p:')) : resolveDefined(ctx, p.NoteCards ?? 'Self').objects.map((o) => o.id);
+          const notes = (pl.notes ??= {});
+          notes[p.NoteCardsFor] = [...(notes[p.NoteCardsFor] ?? []), ...(ids.length ? ids : ['noted'])];
+        }
+      }
+      g.touch();
     }
     void chars;
   },
