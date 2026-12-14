@@ -42,6 +42,49 @@ export interface Interaction {
   onPlayerClick(id: PlayerId): void;
 }
 
+/**
+ * For a multi-option mana source clicked while paying: the option making a coloured symbol the cost still lacks once the
+ * already-selected taps are counted (the most-needed one when several are short), or the first option when only generic
+ * mana is left. Null for hybrid / Phyrexian / X costs or when nothing is needed, so the player still picks.
+ */
+export function neededOption<T extends { id: string; ability: number; option: number }>(cost: string, sources: { id: string; ability: number; options: string[][] }[], taps: { id: string; ability: number; option: number }[], combos: T[]): T | null {
+  const need: Record<string, number> = {};
+  let generic = 0;
+  for (const m of cost.matchAll(/\{([^}]+)\}/g)) {
+    const sym = m[1]!;
+    if (/^[WUBRGC]$/.test(sym)) need[sym] = (need[sym] ?? 0) + 1;
+    else if (/^\d+$/.test(sym)) generic += Number(sym);
+    else return null; // hybrid / phyrexian / X: let the player choose
+  }
+  let spare = 0;
+  for (const t of taps) {
+    const opt = sources.find((x) => x.id === t.id && x.ability === t.ability)?.options[t.option] ?? [];
+    for (const sym of opt) {
+      if ((need[sym] ?? 0) > 0) need[sym]!--;
+      else spare++;
+    }
+  }
+  const wanted = combos.filter((cb) => {
+    const opt = sources.find((x) => x.id === cb.id && x.ability === cb.ability)?.options[cb.option] ?? [];
+    return opt.some((sym) => (need[sym] ?? 0) > 0);
+  });
+  const colours = new Set(wanted.map((cb) => (sources.find((x) => x.id === cb.id && x.ability === cb.ability)?.options[cb.option] ?? []).join('')));
+  if (colours.size === 1) return wanted[0]!;
+  if (colours.size > 1) {
+    let best: T | null = null;
+    let bestN = 0;
+    for (const cb of wanted) {
+      const opt = sources.find((x) => x.id === cb.id && x.ability === cb.ability)?.options[cb.option] ?? [];
+      const n = opt.reduce((a, sym) => a + (need[sym] ?? 0), 0);
+      if (n > bestN) { best = cb; bestN = n; }
+    }
+    return best;
+  }
+  // nothing coloured left: any colour does for generic
+  if (generic > spare || Object.values(need).every((n) => n === 0)) return combos[0] ?? null;
+  return null;
+}
+
 function objectName(view: GameView, id: ObjectId): string {
   return view.objects[id]?.name ?? 'That card';
 }
@@ -252,6 +295,9 @@ export function useInteraction(view: GameView, decision: Decision | null, attach
           if (s.taps.some((t) => t.id === id)) return { taps: s.taps.filter((t) => t.id !== id), srcPick: null };
           const combos = srcs.flatMap((x) => x.options.map((_, option) => ({ id, ability: x.ability, option })));
           if (combos.length === 1) return { taps: [...s.taps, combos[0]!], srcPick: null };
+          // any-colour rocks and lands (Commander's Sphere, Arcane Signet, Command Tower): make the colour the cost still needs
+          const pick = neededOption(decision.cost, decision.sources, s.taps, combos);
+          if (pick) return { taps: [...s.taps, pick], srcPick: null };
           return { srcPick: s.srcPick === id ? null : id };
         });
         break;
