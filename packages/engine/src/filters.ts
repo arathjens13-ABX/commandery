@@ -87,6 +87,8 @@ export function parseFilter(spec: string): ParsedAlt[] {
     alt = alt.trim();
     // "TriggeredAttacker.Creature+ControlledBy TriggeredDefendingPlayer" (Silumgar): the leading word only scopes the defender
     if (alt.startsWith('TriggeredAttacker.')) alt = alt.slice('TriggeredAttacker.'.length).replace(/^(\w+)\+/, '$1.');
+    // "ControlledBy Spawner>TriggeredDefendingPlayer" (Ace, Auron): Spawner> only says the word is read in the effect creator's context
+    alt = alt.replace(/\bSpawner>/g, '');
     // first segment up to the first '.' is the type
     const dot = alt.indexOf('.');
     const type = dot < 0 ? alt : alt.slice(0, dot);
