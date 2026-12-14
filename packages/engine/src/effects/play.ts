@@ -27,7 +27,7 @@ function saOk(ctx: Ctx, spec: string | undefined, o: GameObject): boolean {
 }
 
 registerEffect('Play', {
-  handledParams: ['Defined', 'Valid', 'ValidSA', 'ValidZone', 'WithoutManaCost', 'Amount', 'Controller', 'Optional', 'ReplaceGraveyard', 'ReplaceGraveyardValid', 'ForgetPlayed', 'RememberPlayed', 'ValidTgts', 'TgtZone', 'TgtPrompt', 'DefinedDesc', 'AILogic', 'StackDescription', 'CopyCard', 'PlayCost', 'ShowCardToActivator'],
+  handledParams: ['Defined', 'Valid', 'ValidSA', 'ValidZone', 'WithoutManaCost', 'Amount', 'Controller', 'Optional', 'ReplaceGraveyard', 'ReplaceGraveyardValid', 'ForgetPlayed', 'RememberPlayed', 'ValidTgts', 'TgtZone', 'TgtPrompt', 'DefinedDesc', 'AILogic', 'StackDescription', 'CopyCard', 'PlayCost', 'ShowCardToActivator', 'WithTotalCMC'],
   aiKind: 'draw',
   *resolve(ctx, ab) {
     const g = ctx.g;
@@ -52,7 +52,12 @@ registerEffect('Play', {
     const optional = p.Optional === 'True';
     const free = p.WithoutManaCost === 'True';
     let played = 0;
+    // "with total mana value N or less" (Primeval Spawn, Rod of Absorption): each cast spends from the budget
+    let budget = p.WithTotalCMC !== undefined ? Math.max(0, evalNum(ctx, p.WithTotalCMC)) : Infinity;
+    const mv = (o: GameObject) => chars(g, o).cmc;
     while (played < amount && cands.length) {
+      cands = cands.filter((o) => mv(o) <= budget);
+      if (!cands.length) break;
       let pick: GameObject | undefined;
       if (cands.length === 1 && (amount >= 1)) {
         pick = cands[0];
@@ -89,8 +94,9 @@ registerEffect('Play', {
         }
         continue;
       }
+      const cost = mv(pick);
       const ok = yield* castNow(ctx, ab, who, pick, free);
-      if (ok) played++;
+      if (ok) { played++; budget -= cost; }
     }
   },
 });

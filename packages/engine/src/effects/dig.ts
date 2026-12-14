@@ -5,15 +5,16 @@ import { playersOf, num, chooseCards } from './util.js';
 import { matchesFilter, filterCtxFor } from '../filters.js';
 import { placeOnLibrary } from './scry.js';
 import type { GameObject } from '../state.js';
+import { chars } from '../characteristics.js';
 
 registerEffect('Dig', {
-  handledParams: ['DigNum', 'ChangeNum', 'ChangeValid', 'DestinationZone', 'DestinationZone2', 'LibraryPosition', 'LibraryPosition2', 'Reveal', 'RestRandomOrder', 'Optional', 'Defined', 'ValidTgts', 'Mandatory', 'NoReveal', 'SelectPrompt', 'AnyNumber', 'ForceRevealToController', 'RememberRevealed', 'RememberChanged', 'Tapped', 'Imprint', 'ExileFaceDown', 'LinkToSource', 'WithMayLook', 'SkipReorder', 'NoLooking', 'OptionalAbilityPrompt', 'PromptToSkipOptionalAbility'],
+  handledParams: ['DigNum', 'ChangeNum', 'ChangeValid', 'DestinationZone', 'DestinationZone2', 'LibraryPosition', 'LibraryPosition2', 'Reveal', 'RestRandomOrder', 'Optional', 'Defined', 'ValidTgts', 'Mandatory', 'NoReveal', 'SelectPrompt', 'AnyNumber', 'ForceRevealToController', 'RememberRevealed', 'RememberChanged', 'Tapped', 'Imprint', 'ExileFaceDown', 'LinkToSource', 'WithMayLook', 'SkipReorder', 'NoLooking', 'OptionalAbilityPrompt', 'PromptToSkipOptionalAbility', 'WithTotalCMC'],
   aiKind: 'draw',
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;
     const n = num(ctx, ab, 'DigNum', 1);
-    const changeNum = p.ChangeNum === 'All' ? 999 : num(ctx, ab, 'ChangeNum', 1);
+    const changeNum = p.ChangeNum === 'All' || p.ChangeNum === 'Any' ? 999 : num(ctx, ab, 'ChangeNum', 1);
     const dest = (p.DestinationZone ?? 'Hand').toLowerCase() as ZoneName;
     const dest2 = (p.DestinationZone2 ?? 'Library').toLowerCase() as ZoneName;
     for (const pl of playersOf(ctx, ab, 'You') as PlayerId[]) {
@@ -29,9 +30,18 @@ registerEffect('Dig', {
       if (!fc.targets) fc.targets = ctx.targets;
       if (!fc.remembered) fc.remembered = ctx.remembered;
       const matching: GameObject[] = p.ChangeValid ? top.filter((o) => matchesFilter(fc, p.ChangeValid, o)) : top;
-      const optional = p.Optional === 'True' || p.AnyNumber === 'True';
-      const maxPick = Math.min(changeNum, matching.length);
-      const picked = yield* chooseCards(ctx, pl, matching, optional ? 0 : maxPick, maxPick, p.SelectPrompt ?? p.OptionalAbilityPrompt ?? 'Choose a card');
+      const optional = p.Optional === 'True' || p.AnyNumber === 'True' || p.ChangeNum === 'Any';
+      // "with total mana value N or less" (Ao, the Dawn Sky; Smelting Vat): ask again until the pick fits, then trim
+      const cmcCap = p.WithTotalCMC !== undefined ? num(ctx, ab, 'WithTotalCMC', 0) : undefined;
+      const total = (os: GameObject[]) => os.reduce((a, o) => a + chars(g, o).cmc, 0);
+      let picked: GameObject[] = [];
+      for (let tries = 0; tries < 3; tries++) {
+        const pool = cmcCap === undefined ? matching : matching.filter((o) => chars(g, o).cmc <= cmcCap);
+        const mp = Math.min(changeNum, pool.length);
+        picked = yield* chooseCards(ctx, pl, pool, optional || cmcCap !== undefined ? 0 : mp, mp, (p.SelectPrompt ?? p.OptionalAbilityPrompt ?? 'Choose a card') + (cmcCap !== undefined ? ` (total mana value ${cmcCap} or less)` : ''));
+        if (cmcCap === undefined || total(picked) <= cmcCap) break;
+      }
+      if (cmcCap !== undefined) while (picked.length && total(picked) > cmcCap) picked = picked.slice(0, -1);
       const pickedIds = new Set(picked.map((o) => o.id));
       const rest = top.filter((o) => !pickedIds.has(o.id));
       // rest of the cards first (they must leave the top before reordering)
@@ -63,7 +73,7 @@ registerEffect('Dig', {
 // "Reveal the top N cards. You may put a creature card and/or a land card from among them into your hand. Put the rest into your
 // graveyard." (DigMultiple: at most one card for each ChangeValid$ entry)
 registerEffect('DigMultiple', {
-  handledParams: ['DigNum', 'ChangeValid', 'DestinationZone', 'DestinationZone2', 'LibraryPosition', 'Reveal', 'RestRandomOrder', 'Optional', 'RememberChanged'],
+  handledParams: ['DigNum', 'ChangeValid', 'DestinationZone', 'DestinationZone2', 'LibraryPosition', 'Reveal', 'RestRandomOrder', 'Optional', 'RememberChanged', 'SourceZone'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;

@@ -808,6 +808,13 @@ export function castOptionsFor(g: G, player: PlayerId, obj: GameObject): CastOpt
       if (pcs.unsupported.length) continue;
       out.push({ obj, faceIndex: 0, alt: 'foretell', label: `${f.name} (foretold)`, slots: pcs.slots, hasX: pcs.hasX, extra: pcs.parts.length ? pcs : null, castFrom: 'exile', commander: false });
     }
+    // "It becomes foretold. Its foretell cost is its mana cost reduced by {2}" (Ethereal Valkyrie): any card, no Foretell keyword needed
+    const red = obj.special?.foretoldReduce as number | undefined;
+    if (red && !f.types.cardTypes.includes('Land') && !out.some((o) => o.obj === obj && o.alt === 'foretell')) {
+      const cost = (f.manaCost ?? '').replace(/\{(\d+)\}/, (_m, n) => (parseInt(n, 10) - red > 0 ? `{${parseInt(n, 10) - red}}` : ''));
+      const pc = parseManaCost(cost);
+      out.push({ obj, faceIndex: 0, alt: 'foretell', label: `${f.name} (foretold)`, slots: pc.slots, hasX: pc.hasX, extra: null, castFrom: 'exile', commander: false });
+    }
   }
   // Disturb (702.146): cast the back face from the graveyard; if it would go to a graveyard later, exile it instead (ops.moveObject)
   if (zone === 'graveyard' && d.layout === 'transform' && d.faces[1]) {

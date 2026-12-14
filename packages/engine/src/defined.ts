@@ -10,6 +10,12 @@ export interface DefinedResult {
 }
 
 /** Find an object by id, falling back to its last-known-information copy. */
+export function votedOpponents(ctx: Ctx, same: boolean): PlayerId[] {
+  const ballots = (ctx.event?.extra?.ballots ?? {}) as Record<string, string>;
+  const mine = ballots[ctx.controller];
+  return ctx.g.opponents(ctx.controller).filter((p) => ballots[p] !== undefined && (mine !== undefined && (ballots[p] === mine) === same));
+}
+
 export function objOrLki(ctx: Ctx, id: string): GameObject | undefined {
   return ctx.g.s.objects[id] ?? ctx.g.s.lki[id]?.obj;
 }
@@ -68,6 +74,8 @@ export function resolveDefined(ctx: Ctx, def: string | undefined, ownTargets?: T
       case 'Targeted': refToResult(ctx, targets, out); break;
       case 'ParentTarget': refToResult(ctx, ctx.parentTargets ?? targets, out); break;
       case 'TargetedPlayer': for (const t of targets) if (t.kind === 'player') out.players.push(t.id); break;
+      // after a vote (Mode$ Vote triggers): opponents who voted for a choice you voted for / for a choice you didn't
+      case 'TriggeredOpponentVotedSame': case 'TriggeredOpponentVotedDiff': out.players.push(...votedOpponents(ctx, d === 'TriggeredOpponentVotedSame')); break;
       case 'TargetedCard': for (const t of targets) if (t.kind === 'object') refToResult(ctx, [t], out); break;
       case 'TargetedController': case 'TargetedOwner': case 'TargetedOrController': case 'ThisTargetedController': {
         for (const t of targets) {

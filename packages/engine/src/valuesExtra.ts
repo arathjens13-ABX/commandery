@@ -5,7 +5,7 @@ import type { GameObject } from './state.js';
 import type { PlayerId } from '@commandery/shared';
 import { matchesFilter } from './filters.js';
 import { filterCtxOf } from './filters.js';
-import { resolveDefined, objOrLki, UnsupportedDefined } from './defined.js';
+import { resolveDefined, objOrLki, UnsupportedDefined, votedOpponents } from './defined.js';
 import { chars } from './characteristics.js';
 import { evalNum, evalValue, counterKey, UnsupportedValue } from './values.js';
 
@@ -78,10 +78,17 @@ registerValue('SVar$*', (ctx, _arg, full) => {
   return evalValue(ctx, ctx.svars[name]);
 });
 
+// "the number of opponents dealt damage this way" (DamageAll triggers: Malcolm, Hordewing Skaab). DamageAll fires once per damaged player
+// here, so each trigger counts the one player it saw.
+registerValue('TriggeredPlayersOpponentVotedSame$Amount', (ctx) => votedOpponents(ctx, true).length);
+registerValue('TriggeredPlayersOpponentVotedDiff$Amount', (ctx) => votedOpponents(ctx, false).length);
+// "ThisTargetedPlayer$<Quality>": the player this ability targets (Biomantic Mastery, Sting, Bilbo's Sword, Tasha's Hideous Laughter...)
+registerValue('ThisTargetedPlayer$*', (ctx, _a, full) => evalValue(ctx, 'PlayerCount' + full));
+registerValue('TriggeredPlayersTargets$Amount', (ctx) => (ctx.event?.target?.kind === 'player' ? 1 : 0));
 // "two or more players have lost the game" (Hot Pursuit, Rampant Frogantua)
 registerValue('PlayerCountHasLost$Amount', (ctx) => ctx.g.s.players.filter((p) => p.status === 'lost').length);
 // PlayerCount<Who>$<Quality>[ filter]
-const WHO: Record<string, string> = { Opponents: 'Opponent', Players: 'Player', PropertyYou: 'You', Remembered: 'Remembered', RegisteredOpponents: 'Opponent', RememberedController: 'RememberedController', RememberedPlayer: 'Remembered', DefinedNonTriggeredTarget: 'NonTriggeredTarget', '': 'Player' };
+const WHO: Record<string, string> = { Opponents: 'Opponent', Players: 'Player', PropertyYou: 'You', Remembered: 'Remembered', RegisteredOpponents: 'Opponent', RememberedController: 'RememberedController', RememberedPlayer: 'Remembered', DefinedNonTriggeredTarget: 'NonTriggeredTarget', ThisTargetedPlayer: 'TargetedPlayer', '': 'Player' };
 for (const [who, def] of Object.entries(WHO)) {
   registerValue(`PlayerCount${who}$*`, (ctx, _a, full) => {
     const g = ctx.g;
@@ -115,7 +122,7 @@ for (const [who, def] of Object.entries(WHO)) {
       case 'CardsDrawn': return per((p) => g.player(p).cardsDrawn);
       case 'LifeLostThisTurn': return per((p) => g.player(p).lifeLost);
       case 'LandsPlayed': if (farg) throw new UnsupportedValue(full); return per((p) => g.player(p).landsPlayed);
-      case 'Valid': return key === 'Valid' && !m[1] ? matchCount(ctx, farg) : per(zoneCount('battlefield'));
+      case 'Valid': return key === 'Valid' && !m[1] && who !== 'ThisTargetedPlayer' ? matchCount(ctx, farg) : per(zoneCount('battlefield'));
       case 'ValidGraveyard': return per(zoneCount('graveyard'));
       case 'ValidHand': return per(zoneCount('hand'));
       case 'ValidLibrary': return per(zoneCount('library'));
