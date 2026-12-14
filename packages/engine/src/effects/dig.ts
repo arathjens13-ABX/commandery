@@ -6,9 +6,10 @@ import { matchesFilter, filterCtxFor } from '../filters.js';
 import { placeOnLibrary } from './scry.js';
 import type { GameObject } from '../state.js';
 import { chars } from '../characteristics.js';
+import { enterAttacking } from '../combat.js';
 
 registerEffect('Dig', {
-  handledParams: ['DigNum', 'ChangeNum', 'ChangeValid', 'DestinationZone', 'DestinationZone2', 'LibraryPosition', 'LibraryPosition2', 'Reveal', 'RestRandomOrder', 'Optional', 'Defined', 'ValidTgts', 'Mandatory', 'NoReveal', 'SelectPrompt', 'AnyNumber', 'ForceRevealToController', 'RememberRevealed', 'RememberChanged', 'Tapped', 'Imprint', 'ExileFaceDown', 'LinkToSource', 'WithMayLook', 'SkipReorder', 'NoLooking', 'OptionalAbilityPrompt', 'PromptToSkipOptionalAbility', 'WithTotalCMC'],
+  handledParams: ['DigNum', 'ChangeNum', 'ChangeValid', 'DestinationZone', 'DestinationZone2', 'LibraryPosition', 'LibraryPosition2', 'Reveal', 'RestRandomOrder', 'Optional', 'Defined', 'ValidTgts', 'Mandatory', 'NoReveal', 'SelectPrompt', 'AnyNumber', 'ForceRevealToController', 'RememberRevealed', 'RememberChanged', 'Tapped', 'Imprint', 'ExileFaceDown', 'LinkToSource', 'WithMayLook', 'SkipReorder', 'NoLooking', 'OptionalAbilityPrompt', 'PromptToSkipOptionalAbility', 'WithTotalCMC', 'Attacking', 'FaceDown', 'FaceDownPower', 'FaceDownToughness', 'FaceDownSetType', 'GainControl'],
   aiKind: 'draw',
   *resolve(ctx, ab) {
     const g = ctx.g;
@@ -60,7 +61,18 @@ registerEffect('Dig', {
         for (const o of rest) yield* moveObject(g, o.id, dest2, { cause: 'dig' });
       }
       for (const o of picked) {
-        const m = yield* moveObject(g, o.id, dest, { tapped: p.Tapped === 'True', controller: dest === 'battlefield' ? pl : undefined, faceDown: dest === 'exile' && p.ExileFaceDown === 'True' });
+        const ctl = dest === 'battlefield' ? (p.GainControl === 'True' ? ctx.controller : pl) : undefined;
+        const m = yield* moveObject(g, o.id, dest, { tapped: p.Tapped === 'True', controller: ctl, faceDown: (dest === 'exile' && p.ExileFaceDown === 'True') || p.FaceDown === 'True' });
+        // "put it onto the battlefield face down as a 2/2 Cyberman artifact creature" (Cybership)
+        if (m && m.faceDown && (p.FaceDownSetType || p.FaceDownPower || p.FaceDownToughness)) {
+          const sp = (m.special ??= {});
+          if (p.FaceDownSetType) sp.fdTypes = p.FaceDownSetType;
+          if (p.FaceDownPower) sp.fdPower = parseInt(p.FaceDownPower, 10) || 0;
+          if (p.FaceDownToughness) sp.fdToughness = parseInt(p.FaceDownToughness, 10) || 0;
+          g.touch();
+        }
+        // "put it onto the battlefield tapped and attacking" (Arthur, Marigold Knight)
+        if (m && dest === 'battlefield' && p.Attacking === 'True' && g.s.combat) yield* enterAttacking(g, m, {});
         if (m && p.WithMayLook === 'True' && m.faceDown) (m.special ??= {}).lookBy = ctx.controller;
         if (m && p.RememberChanged === 'True') ctx.remembered.push(m.id);
         if (m && p.LinkToSource === 'True' && ctx.source) (ctx.source.linked ??= []).push(m.id);

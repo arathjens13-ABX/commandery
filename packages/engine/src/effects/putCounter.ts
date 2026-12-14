@@ -21,7 +21,7 @@ export function* putCountersOn(ctx: Ctx, ref: TargetRef, type: string, n: number
 }
 
 registerEffect('PutCounter', {
-  handledParams: ['CounterType', 'CounterNum', 'Defined', 'ValidTgts', 'Placer', 'ETB', 'SpellDescription', 'RememberAmount', 'CounterTypePerDefined', 'Monstrosity', 'UpTo', 'MaxFromEffect', 'Choices', 'ChoiceAmount', 'MinChoiceAmount', 'ChoiceTitle', 'DividedAsYouChoose', 'Bolster', 'Adapt', 'Support', 'EachFromSource', 'CounterTypes', 'ChoiceOptional'],
+  handledParams: ['CounterType', 'CounterNum', 'Defined', 'ValidTgts', 'Placer', 'ETB', 'SpellDescription', 'RememberAmount', 'CounterTypePerDefined', 'Monstrosity', 'UpTo', 'MaxFromEffect', 'Choices', 'ChoiceAmount', 'MinChoiceAmount', 'ChoiceTitle', 'DividedAsYouChoose', 'Bolster', 'Adapt', 'Support', 'EachFromSource', 'CounterTypes', 'ChoiceOptional', 'CounterNumPerDefined', 'TriggeredCounterMap', 'UniqueType', 'RandomType'],
   aiKind: 'counters',
   *resolve(ctx, ab) {
     // Monstrosity N (701.37): "if this creature isn't monstrous, put N +1/+1 counters on it and it becomes monstrous"
@@ -95,6 +95,48 @@ registerEffect('PutCounter', {
       for (const o of subjects(ctx, ab, 'Self').objects) {
         if (!g.obj(o.id)) continue;
         for (const k of kinds) { const got = yield* putCountersOn(ctx, { kind: 'object', id: o.id }, k, n); if (got) g.log(`${ctx.sourceName} puts ${got} ${k} counter${got > 1 ? 's' : ''} on ${g.r(o.id)}.`); }
+      }
+      return;
+    }
+    // "put that many of each of those kinds of counters on CARDNAME" (Bold Plagiarist, Captain Marvel): copies the triggering counters
+    if (ab.params.TriggeredCounterMap === 'True') {
+      const g = ctx.g;
+      const kind = ctx.event?.extra?.counter as string | undefined;
+      const amt = ctx.event?.amount ?? 0;
+      if (!kind || amt <= 0) return;
+      for (const o of subjects(ctx, ab, 'Self').objects) {
+        if (!g.obj(o.id)) continue;
+        const got = yield* putCountersOn(ctx, { kind: 'object', id: o.id }, kind, amt);
+        if (got) g.log(`${ctx.sourceName} puts ${got} ${kind} counter${got > 1 ? 's' : ''} on ${g.r(o.id)}.`);
+      }
+      return;
+    }
+    // "a number of +1/+1 counters on each other creature you control equal to that creature's toughness" (Canopy Gargantuan):
+    // the amount is worked out for each object, with that object as the one counted
+    if (ab.params.CounterNumPerDefined !== undefined) {
+      const g = ctx.g;
+      const kind = counterKey((ab.params.CounterType ?? 'P1P1').split(',')[0].trim());
+      for (const o of subjects(ctx, ab, 'Self').objects) {
+        if (!g.obj(o.id)) continue;
+        const n = Math.max(0, evalNum({ ...ctx, source: g.obj(o.id) }, ab.params.CounterNumPerDefined));
+        if (!n) continue;
+        const got = yield* putCountersOn(ctx, { kind: 'object', id: o.id }, kind, n);
+        if (got) g.log(`${ctx.sourceName} puts ${got} ${kind} counter${got > 1 ? 's' : ''} on ${g.r(o.id)}.`);
+      }
+      return;
+    }
+    // "a kind of counter chosen at random that it doesn't already have" (Crystalline Giant)
+    if (ab.params.RandomType === 'True' && ab.params.CounterType) {
+      const g = ctx.g;
+      for (const o of subjects(ctx, ab, 'Self').objects) {
+        const live = g.obj(o.id);
+        if (!live) continue;
+        let kinds = ab.params.CounterType.split(',').map((x) => counterKey(x.trim())).filter(Boolean);
+        if (ab.params.UniqueType === 'True') kinds = kinds.filter((k) => !(live.counters[k] > 0));
+        if (!kinds.length) continue;
+        const k = g.shuffleArr([...kinds])[0];
+        const got = yield* putCountersOn(ctx, { kind: 'object', id: o.id }, k, num(ctx, ab, 'CounterNum', 1));
+        if (got) g.log(`${ctx.sourceName} puts a ${k} counter on ${g.r(o.id)}.`);
       }
       return;
     }

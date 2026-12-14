@@ -238,3 +238,13 @@ registerFilterProp('CanEnchantEquippedBy', (fc, c) => {
   if (charsOf(fc, o).subtypes.includes('Equipment')) return charsOf(fc, host).types.includes('creature') && !hasProtectionFrom(fc.g, host, o);
   return auraLegal(fc.g, o, host);
 });
+
+// "planeswalker that was activated this turn" (Cut Short): a loyalty or other ability of it was activated this turn
+r('activated', (fc, c) => { const o = obj(c); return !!o && (fc.g.s.turnInfo.activatedLog ?? []).some((e) => e.id === o.id); });
+// "a land enters under an opponent's control, if that player controls more lands than you" (Archaeomancer's Map)
+r('ControllerControlsMoreLand', (fc, c) => {
+  const o = obj(c);
+  if (!o) return false;
+  const lands = (p: PlayerId) => fc.g.battlefieldOf(p).filter((x) => charsOf(fc, x).types.includes('land')).length;
+  return lands(o.controller) > lands(fc.controller);
+});
