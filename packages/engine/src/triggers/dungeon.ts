@@ -31,6 +31,30 @@ registerTrigger('Milled', {
   events: ['Milled'],
   matches(tc, ev) { return validPlayer(tc, ev, 'ValidPlayer', ev.player) && (!tc.trig.params.ValidCard || validCard(tc, ev)); },
 });
+// "Whenever you investigate" (Lonis, Tamiyo), "Whenever you give a gift" (Bloomburrow), "Whenever a creature you control fights"
+registerTrigger('Investigated', { handledParams: ['ValidPlayer', 'FirstTime'], events: ['Investigated'], matches(tc, ev) { return validPlayer(tc, ev, 'ValidPlayer', ev.player); } });
+registerTrigger('GiveGift', { handledParams: ['ValidPlayer'], events: ['GiveGift'], matches(tc, ev) { return validPlayer(tc, ev, 'ValidPlayer', ev.player); } });
+registerTrigger('Fight', { handledParams: ['ValidCard'], events: ['Fought'], matches(tc, ev) { return !tc.trig.params.ValidCard || validCard(tc, ev); } });
+registerTrigger('FightOnce', {
+  handledParams: ['ValidCard'],
+  events: ['FoughtOnce'],
+  matches(tc, ev) {
+    const ids = (ev.extra?.cards as string[]) ?? [];
+    const v = tc.trig.params.ValidCard;
+    return !v || ids.some((id) => { const o = tc.g.obj(id); return !!o && matchesFilter(trigFc(tc), v, o); });
+  },
+});
+registerTrigger('TurnBegin', { handledParams: ['ValidPlayer'], events: ['TurnBegin'], matches(tc, ev) { return !tc.trig.params.ValidPlayer || validPlayer(tc, ev, 'ValidPlayer', ev.player); } });
+registerTrigger('ChangesController', {
+  handledParams: ['ValidCard', 'ValidOriginalController'],
+  events: ['ChangesController'],
+  matches(tc, ev) {
+    if (tc.trig.params.ValidCard && !validCard(tc, ev)) return false;
+    const from = (ev.extra as { from?: string } | undefined)?.from;
+    const vo = tc.trig.params.ValidOriginalController;
+    return !vo || (!!from && matchesFilter(trigFc(tc, ev), vo, from));
+  },
+});
 // "Whenever a creature you control explores" (Merfolk Cave-Diver, Nicanzil)
 registerTrigger('Explores', {
   handledParams: ['ValidCard'],
@@ -39,12 +63,15 @@ registerTrigger('Explores', {
 });
 // "Whenever you roll a 4 or higher" (Mr. House, Netherese Puzzle-Ward)
 registerTrigger('RolledDie', {
-  handledParams: ['ValidPlayer', 'ValidResult', 'ValidSides'],
+  handledParams: ['ValidPlayer', 'ValidResult', 'ValidSides', 'Natural'],
   events: ['RolledDie'],
   matches(tc, ev) {
     if (!validPlayer(tc, ev, 'ValidPlayer', ev.player)) return false;
     const vr = tc.trig.params.ValidResult;
-    if (vr) { const m = /^(GE|LE|EQ)(\d+)$/.exec(vr); const n = ev.amount ?? 0; if (!m || !(m[1] === 'GE' ? n >= +m[2] : m[1] === 'LE' ? n <= +m[2] : n === +m[2])) return false; }
+    // the emitted amount is the natural roll (modifiers aren't applied to the event)
+    if (vr === 'Highest') { if ((ev.amount ?? 0) !== Number((ev.extra as { sides?: number } | undefined)?.sides)) return false; }
+    else if (vr && /^\d+$/.test(vr)) { if ((ev.amount ?? 0) !== +vr) return false; }
+    else if (vr) { const m = /^(GE|LE|EQ)(\d+)$/.exec(vr); const n = ev.amount ?? 0; if (!m || !(m[1] === 'GE' ? n >= +m[2] : m[1] === 'LE' ? n <= +m[2] : n === +m[2])) return false; }
     const vs = tc.trig.params.ValidSides;
     if (vs && Number(vs) !== Number((ev.extra as { sides?: number } | undefined)?.sides)) return false;
     return true;

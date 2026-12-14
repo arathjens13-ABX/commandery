@@ -151,6 +151,8 @@ export function* resolveTop(g: G): Gen<void> {
   ctx.targets = ctx.allTargets[''] ?? [];
   { const k = resolvedKey(g.s.turn, item.sourceId, item.trigger?.raw || item.ability.raw); g.s.abilityUses[k] = (g.s.abilityUses[k] ?? 0) + 1; }
   yield* runLogged(g, ctx, item.ability, g.obj(item.sourceId) ? g.r(item.sourceId) : item.sourceName, item.text || describe(ctx, item.ability), item.kind);
+  // "Whenever you give a gift" (a permanent's gift is given by its enters trigger)
+  if (item.trigger?.params.Execute === 'GiftAbility') emit(g, { type: 'GiveGift', card: item.sourceId, player: item.controller });
   // "Whenever the final chapter ability of a Saga you control resolves" (Tom Bombadil)
   emit(g, { type: 'AbilityResolves', card: item.sourceId, player: item.controller, extra: { kind: item.kind, lastChapter: item.trigger?.params.LastChapter === 'True' } });
   void evalValue;
@@ -227,7 +229,7 @@ function* resolveSpell(g: G, item: StackItem, ctx: ReturnType<typeof ctxFromItem
   const giftTo = item.paid?.promised;
   if (giftTo && typeof giftTo === 'string' && item.svars.GiftAbility && g.player(giftTo)?.status === 'playing') {
     const gab = svarAbility(item.svars, 'GiftAbility');
-    if (gab) yield* runChain(ctx, gab, 'GiftAbility', []);
+    if (gab) { yield* runChain(ctx, gab, 'GiftAbility', []); emit(g, { type: 'GiveGift', card: item.sourceId, player: item.controller }); }
   }
   yield* runLogged(g, ctx, root, g.r(obj), describe(ctx, root), 'spell');
   // Splice (702.47): the spliced cards' effects follow, in the order they were revealed, with their own targets

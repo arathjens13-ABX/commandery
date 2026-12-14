@@ -167,7 +167,7 @@ export const COMMON_PARAMS = new Set<string>(['PowerUp', 'ReduceCost', 'Activati
   'Cost', 'SubAbility', 'ValidTgts', 'TgtPrompt', 'TargetMin', 'TargetMax', 'TargetsWithDifferentControllers', 'TargetsWithSameController',
   'SpellDescription', 'StackDescription', 'Defined', 'PrecostDesc', 'CostDesc', 'Announce', 'AILogic', 'AIPreference',
   'AICheckSVar', 'AISVarCompare', 'AIPlayOffensive', 'SorcerySpeed', 'ActivationLimit', 'ActivationZone', 'PlayerTurn',
-  'OpponentTurn', 'ActivationPhases', 'Planeswalker', 'Ultimate', 'Secondary', 'NonBasicSpell', 'Conspire', 'ConditionDefined',
+  'OpponentTurn', 'ActivationPhases', 'ActivationFirstCombat', 'Planeswalker', 'Ultimate', 'Secondary', 'NonBasicSpell', 'Conspire', 'ConditionDefined',
   'ConditionPresent', 'ConditionCompare', 'ConditionCheckSVar', 'ConditionSVarCompare', 'ConditionZone', 'ConditionPlayerContains',
   'ConditionLifeTotal', 'ConditionGameType', 'ConditionDescription', 'ConditionNotPresent', 'ConditionCheckSVar2', 'ConditionSVarCompare2',
   'ConditionCheckCardAttr', 'Mandatory', 'Optional', 'OptionalDecider', 'UnlessCost', 'UnlessPayer', 'UnlessSwitched', 'UnlessAI',
@@ -177,7 +177,7 @@ export const COMMON_PARAMS = new Set<string>(['PowerUp', 'ReduceCost', 'Activati
   'ActivationNumberSacrifice', 'ForgetOtherTargets', 'ForgetCounter', 'Bonus', 'DefinedDesc', 'Hidden', 'UseDifferentTargets',
   'ChosenPlayerCanSeeInfo', 'Ability', 'WithStackDescription', 'ShowCardInPrompt', 'SelectPrompt', 'AILogicNoPlayChance', 'AIRemoveDeck',
   'Dummy', 'ActivationCondition', 'CheckSVar', 'SVarCompare', 'TriggerDescription', 'Description', 'Mode', 'Execute', 'TriggerZones',
-  'Secondary', 'Zone', 'ChoiceDesc', 'ManaNotSpent', 'CheckDefinedPlayer', 'AIPhase', 'ForgetOnMoved', 'Duration', 'PrecostDesc', 'ValidTgtsDesc', 'SpellType',
+  'Secondary', 'Zone', 'ChoiceDesc', 'Radiance', 'ShowMilledCards', 'ShowSacrificedCards', 'OptionalPrompt', 'RevealTitle', 'ChoicesDesc', 'IfDesc', 'OptionQuestion', 'ManaNotSpent', 'CheckDefinedPlayer', 'AIPhase', 'ForgetOnMoved', 'Duration', 'PrecostDesc', 'ValidTgtsDesc', 'SpellType',
 ]);
 
 const effects = new Map<string, EffectHandler>();

@@ -36,6 +36,20 @@ r('wasCastFromYourHand', castFrom('hand', 'you', false));
 r('wasCastFromYourHandByYou', castFrom('hand', 'you', true));
 r('wasCastFromTheirHand', castFrom('hand', 'their', false));
 r('wasCastFromExile', castFrom('exile', 'any', false));
+r('wasCastFromLibrary', castFrom('library', 'any', false));
+r('wasCastFromYourLibrary', castFrom('library', 'you', false));
+// "if it was kicked with its {W} kicker" (two-kicker cards: Kicker:W:2 B)
+for (const n of [1, 2]) r(`kicked ${n}`, (fc, c) => { const o = obj(c); return !!o && !!castInfo(fc, o)?.paid?.[`kicker${n}`]; });
+r('madness', (fc, c) => { const o = obj(c); return !!o && castInfo(fc, o)?.alt === 'madness'; });
+r('prowled', (fc, c) => { const o = obj(c); return !!o && castInfo(fc, o)?.alt === 'prowl'; });
+r('AllColors', (fc, c) => { const o = obj(c); return !!o && charsOf(fc, o).colors.length >= 5; });
+// "creature an opponent controls ... controlled by the defending player" (the source's defending player in combat)
+r('DefendingPlayerCtrl', (fc, c) => {
+  const o = obj(c); const src = fc.source; const cb = fc.g.s.combat;
+  if (!o || !src || !cb) return false;
+  const a = cb.attackers.find((x) => x.id === src.id);
+  return a ? o.controller === a.defender : cb.attackers.some((x) => x.defender === o.controller);
+});
 r('wasCastFromGraveyard', castFrom('graveyard', 'any', false));
 r('wasCastFromYourGraveyard', castFrom('graveyard', 'you', false));
 r('wasCastFromYourGraveyardByYou', castFrom('graveyard', 'you', true));
@@ -127,12 +141,14 @@ const SHARES: Record<string, Shares> = {
 };
 for (const [name, fn] of Object.entries(SHARES)) {
   r(name, (fc, c) => { const o = obj(c); return !!o && !!fc.source && fn(fc, o, fc.source); });
-  for (const w of ['Remembered', 'Imprinted', 'Targeted', 'TriggeredCard', 'TriggeredNewCard', 'TriggeredAttacker', 'TriggeredCardLKICopy']) {
-    const key = w === 'TriggeredAttacker' || w === 'TriggeredCardLKICopy' ? 'triggeredcard' : w.toLowerCase();
+  for (const w of ['Remembered', 'Imprinted', 'Targeted', 'TriggeredCard', 'TriggeredNewCard', 'TriggeredAttacker', 'TriggeredCardLKICopy', 'RememberedCard', 'ChosenCard', 'Sacrificed']) {
+    const key = w === 'TriggeredAttacker' || w === 'TriggeredCardLKICopy' ? 'triggeredcard' : w === 'RememberedCard' ? 'remembered' : w.toLowerCase();
     r(`${name} ${w}`, (fc, c) => {
       const o = obj(c);
       if (!o) return false;
-      let objs = definedSet(fc, key).objs;
+      let objs = w === 'ChosenCard' || w === 'Sacrificed' ? [] : definedSet(fc, key).objs;
+      if (w === 'ChosenCard') objs = [fc.source?.chosen.card, ...(fc.source?.chosen.cards ?? [])].filter((id): id is string => !!id).map((id) => fc.g.s.objects[id]).filter((x): x is GameObject => !!x);
+      if (w === 'Sacrificed') objs = (fc.g.s.turnInfo.sacrificedIds ?? []).slice(-1).map((x) => fc.g.s.objects[x.id] ?? fc.g.s.lki[x.id]?.obj).filter((x): x is GameObject => !!x);
       if (w === 'TriggeredAttacker') objs = (fc.event?.type === 'Attacks' && fc.event.card ? [fc.event.card] : fc.event?.attackers ?? []).map((id) => fc.g.s.objects[id] ?? fc.g.s.lki[id]?.obj).filter((x): x is GameObject => !!x);
       return objs.some((b) => fn(fc, o, b));
     });
@@ -202,6 +218,12 @@ registerFilterPropPrefix('CastSa ', (fc, c, arg) => {
   }
 });
 // curses: "creatures enchanted player controls" (Curse of Conformity, Curse of the Nightly Hunt)
+// "Card.suspended": an exiled card with suspend and a time counter (Clockspinning)
+r('suspended', (fc, c) => { const o = obj(c); return !!o && o.zone === 'exile' && (o.counters.TIME ?? 0) > 0 && charsOf(fc, o).keywords.some((k) => k.startsWith('Suspend')); });
+// "Creature.FortifiedBy" (C.A.M.P.): the land this Fortification is attached to
+r('FortifiedBy', (fc, c) => { const o = obj(c); return !!o && fc.source?.attachedTo === o.id; });
+r('CardOwner', (fc, c) => isPlayerCand(c) && !!fc.source && fc.source.owner === c);
+r('EnchantedPlayerCtr', (fc, c) => { const o = obj(c); const at = fc.source?.attachedTo; return !!o && !!at && !fc.g.s.objects[at] && o.controller === at; });
 r('EnchantedPlayerCtrl', (fc, c) => { const o = obj(c); const at = fc.source?.attachedTo; return !!o && !!at && !fc.g.s.objects[at] && o.controller === at; });
 
 // "Aura.CanEnchantEquippedBy" (Holy Avenger, Mantle of the Ancients): an Aura / Equipment card that could be attached to

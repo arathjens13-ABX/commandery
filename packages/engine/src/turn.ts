@@ -281,6 +281,8 @@ function beginTurn(g: G): void {
   s.combat = null;
   g.log(`Turn ${s.turn}: ${ap.name}`, { kind: 'game', player: ap.id });
   variantTurnStart(g);
+  // "TurnBegin" (bookkeeping resets at the start of each turn: Cobra Trap, Bell Borca)
+  emit(g, { type: 'TurnBegin', player: ap.id });
   if (pendingDayNight) setDayNight(g, pendingDayNight);
   g.touch();
 }

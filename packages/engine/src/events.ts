@@ -38,6 +38,8 @@ export function emit(g: G, ev: GameEvent): void {
     t[k] = (t[k] ?? 0) + 1;
     if (ev.type === 'Sacrificed' && (ev.oldId || ev.card)) (s.turnInfo.sacrificedIds ??= []).push({ by: ev.player, id: (ev.oldId ?? ev.card)! });
   }
+  // a permanent entering under a non-owner's control starts out controlled by them (sba.ts ChangesController tracking)
+  if (ev.type === 'ChangesZone' && ev.to === 'battlefield' && ev.card) { const o = s.objects[ev.card]; if (o && o.controller !== o.owner) (o.special ??= {}).lastCtrl = o.controller; }
   // Gravestorm: permanents put into a graveyard from the battlefield this turn
   if (ev.type === 'ChangesZone' && ev.from === 'battlefield' && ev.to === 'graveyard') { const t = (s.turnInfo.tally ??= {}); t.bf2gy = (t.bf2gy ?? 0) + 1; }
   const seen = new Set<string>();

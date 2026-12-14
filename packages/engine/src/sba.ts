@@ -28,6 +28,18 @@ export function* performSBA(g: G): Gen<boolean> {
     let changed = false;
     if (startEngines(g)) changed = true;
     if (applyControlStatics(g)) changed = true;
+    // "Whenever an opponent gains control of a permanent you own", "When you lose control of CARDNAME": every way control changes
+    // (effects, statics, effects ending, players leaving) is caught here by comparing with the last controller seen
+    for (const id of g.s.battlefield) {
+      const o = g.s.objects[id];
+      if (!o) continue;
+      // (unset means its owner: only permanents controlled by someone else carry lastCtrl, so ordinary state stays untouched)
+      const last = o.special?.lastCtrl ?? o.owner;
+      if (last !== o.controller) {
+        if (o.controller === o.owner) delete o.special!.lastCtrl; else (o.special ??= {}).lastCtrl = o.controller;
+        emit(g, { type: 'ChangesController', card: o.id, player: o.controller, extra: { from: last } });
+      }
+    }
     // effects that last "for as long as it has a <kind> counter on it" (ForgetCounter$)
     if (g.s.effects.some((e) => e.whileCounter)) {
       const before = g.s.effects.length;
