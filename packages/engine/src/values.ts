@@ -511,10 +511,17 @@ export function registerCoreValues(): void {
   });
   // turns you've begun this game, counting this one (Black Tulip, Jace Reawakened)
   rv('Count$YourTurns', (ctx) => ctx.g.s.turnsTaken?.[ctx.controller] ?? 0);
-  rv('Count$ThisTurnCast_Card', (ctx) => (ctx.g.s.turnInfo.cast[ctx.controller] ?? []).length);
-  rv('Count$ThisTurnCast_Instant', (ctx) => (ctx.g.s.turnInfo.cast[ctx.controller] ?? []).filter((c) => c.types.includes('instant')).length);
-  rv('Count$ThisTurnCast_Sorcery', (ctx) => (ctx.g.s.turnInfo.cast[ctx.controller] ?? []).filter((c) => c.types.includes('sorcery')).length);
-  rv('Count$ThisTurnCast_Creature', (ctx) => (ctx.g.s.turnInfo.cast[ctx.controller] ?? []).filter((c) => c.types.includes('creature')).length);
+  // "Count$ThisTurnCast_<Type>[.<props>]": spells you cast this turn of that type; extra props (nonLegendary, nonCreature, White...)
+  // are checked against the spell's object or its last-known information
+  for (const T of ['Card', 'Instant', 'Sorcery', 'Creature', 'Artifact', 'Enchantment', 'Planeswalker', 'Battle']) {
+    rv(`Count$ThisTurnCast_${T}`, (ctx, arg) => {
+      const list = (ctx.g.s.turnInfo.cast[ctx.controller] ?? []).filter((c) => T === 'Card' || c.types.includes(T.toLowerCase()));
+      const props = (arg ?? '').split(' ')[0].split('+').filter((x) => x && x !== 'YouCtrl');
+      if (!props.length) return list.length;
+      const fc = filterCtxFor(ctx.g, ctx.controller, ctx.source, ctx.svars);
+      return list.filter((c) => { const o = objOrLki(ctx, c.id); if (!o) return true; try { return matchesFilter(fc, `Card.${props.join('+')}`, o); } catch { return true; } }).length;
+    });
+  }
   rv('Count$ThisTurnEntered_Battlefield_Creature', (ctx) => ctx.g.s.turnInfo.entered.filter((e) => e.to === 'battlefield' && e.types.includes('creature')).length);
   rv('Count$ThisTurnEntered_Graveyard_from_Battlefield_Creature', (ctx) => ctx.g.s.turnInfo.entered.filter((e) => e.to === 'graveyard' && e.from === 'battlefield' && e.types.includes('creature')).length);
   rv('Count$Compare', (ctx, arg) => {
