@@ -5,7 +5,7 @@ import { createToken } from '../ops.js';
 import { EngineUnsupported } from '../resolve.js';
 import { objOrLki, resolveDefined } from '../defined.js';
 import { addEffect } from '../effectsUtil.js';
-import { CARD_TYPES, COLOR_NAME } from '../characteristics.js';
+import { CARD_TYPES, COLOR_NAME, parseInlineScript } from '../characteristics.js';
 import { applyReplacements } from '../replace.js';
 import { isCreatureType } from '../creatureTypes.js';
 import { subjects, num, chooseCards } from './util.js';
@@ -13,11 +13,11 @@ import { filterCtxOf, matchesFilter } from '../filters.js';
 import type { DelayedTrigger } from '../state.js';
 
 registerEffect('CopyPermanent', {
-  handledParams: ['NumCopies', 'AtEOT', 'NonLegendary', 'Controller', 'RememberTokens', 'TokenTapped', 'TokenAttacking', 'AddTypes', 'AddKeywords', 'SetPower', 'SetToughness', 'PumpKeywords', 'Populate', 'Choices', 'ChoiceTitle', 'SetColor', 'SetManaCost', 'SetCreatureTypes'],
+  handledParams: ['NumCopies', 'AtEOT', 'NonLegendary', 'Controller', 'RememberTokens', 'TokenTapped', 'TokenAttacking', 'AddTypes', 'AddKeywords', 'SetPower', 'SetToughness', 'PumpKeywords', 'Populate', 'Choices', 'ChoiceTitle', 'SetColor', 'SetManaCost', 'SetCreatureTypes', 'PumpDuration', 'RemoveCardTypes', 'RemoveSubTypes', 'AddSVars', 'AddTriggers', 'AddAbilities', 'AddStaticAbilities', 'TokenRemembered'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;
-    if (p.DefinedName || p.AddAbilities || p.AddTriggers) throw new EngineUnsupported('CopyPermanent variant');
+    if (p.DefinedName) throw new EngineUnsupported('CopyPermanent variant');
     let srcs = subjects(ctx, ab, 'Self').objects;
     // Embalm / eternalize / encore: the card was exiled to pay the cost, so "Self" is the card as it last existed
     if (!srcs.length && (p.Defined ?? 'Self') === 'Self' && ctx.sourceLki?.obj) srcs = [ctx.sourceLki.obj];
@@ -44,10 +44,23 @@ registerEffect('CopyPermanent', {
         for (let i = 0; i < n; i++) {
           const face: CardFace = structuredClone(g.face(o));
           if (p.NonLegendary === 'True') face.types.supertypes = face.types.supertypes.filter((t) => t !== 'Legendary');
-          if (p.AddTypes) for (const t of p.AddTypes.split(',').map((x) => x.trim())) {
+          // "except it's an Eldrazi and loses its other card types" (Benthic Anomaly), "it's a Food Golem artifact creature" (Brenard)
+          if (p.RemoveCardTypes === 'True') face.types.cardTypes = [];
+          if (p.RemoveSubTypes === 'True') face.types.subtypes = [];
+          if (p.AddTypes) for (const t of p.AddTypes.split(/\s*[,&]\s*/).map((x) => x.trim()).filter(Boolean)) {
             if (CARD_TYPES.has(t.toLowerCase())) { if (!face.types.cardTypes.some((c) => c.toLowerCase() === t.toLowerCase())) face.types.cardTypes.push(t); }
             else if (!face.types.subtypes.includes(t)) face.types.subtypes.push(t);
           }
+          // "except it has 'When this creature leaves the battlefield, ...'" (Hofri, Brenard): abilities named by SVar
+          for (const [key, kind] of [['AddTriggers', 'T'], ['AddAbilities', 'AB'], ['AddStaticAbilities', 'S']] as const) {
+            for (const nm of (p[key] ?? '').split(/\s*[,&]\s*/).filter(Boolean)) {
+              const line = ctx.svars[nm];
+              const parsed = line ? parseInlineScript(line, kind) : null;
+              if (!parsed) throw new EngineUnsupported(`CopyPermanent ${key} ${nm}`);
+              (kind === 'T' ? face.triggers : kind === 'AB' ? face.abilities : face.statics).push(parsed);
+            }
+          }
+          if (p.AddTriggers || p.AddAbilities || p.AddStaticAbilities || p.AddSVars) for (const [k, v] of Object.entries(ctx.svars)) if (face.svars[k] === undefined) face.svars[k] = v;
           if (p.AddKeywords) face.keywords.push(...p.AddKeywords.split(/\s*&\s*/).map((x) => x.trim()));
           if (p.SetManaCost !== undefined) face.manaCost = p.SetManaCost === 'no cost' ? '' : p.SetManaCost;
           if (setColors) face.colors = setColors as CardFace['colors'];
@@ -58,12 +71,13 @@ registerEffect('CopyPermanent', {
           const tok = yield* createToken(g, face, 'copy', owner, { tapped: p.TokenTapped === 'True' });
           if (!tok) continue;
           if (p.RememberTokens === 'True') ctx.remembered.push(tok.id);
+          if (p.TokenRemembered) tok.remembered.push(...resolveDefined(ctx, p.TokenRemembered).objects.map((x) => x.id));
           if (p.TokenAttacking === 'True') {
             const base = g.s.combat?.attackers.find((a) => a.id === ctx.source?.id);
             if (!g.s.combat || !base) throw new EngineUnsupported('TokenAttacking without an attacking source');
             g.s.combat.attackers.push({ id: tok.id, target: base.target, defender: base.defender, blockedBy: [], blocked: false });
           }
-          if (p.PumpKeywords) addEffect(g, { controller: ctx.controller, source: ctx.source?.id, duration: 'eot', objs: [tok.id], mods: { addKeywords: p.PumpKeywords.split(/\s*&\s*/) } });
+          if (p.PumpKeywords) addEffect(g, { controller: ctx.controller, source: ctx.source?.id, duration: p.PumpDuration === 'Permanent' ? 'forever' : 'eot', objs: [tok.id], mods: { addKeywords: p.PumpKeywords.split(/\s*&\s*/) } });
           if (p.AtEOT) {
             if (!['Sacrifice', 'Exile'].includes(p.AtEOT)) throw new EngineUnsupported(`CopyPermanent AtEOT ${p.AtEOT}`);
             const exec: ScriptAbility = { kind: 'DB', api: p.AtEOT === 'Exile' ? 'ChangeZone' : 'Sacrifice', params: (p.AtEOT === 'Exile' ? { Defined: 'DelayTriggerRememberedLKI', Origin: 'Battlefield', Destination: 'Exile' } : { SacValid: 'DelayTriggerRememberedLKI', Defined: 'You' }) as Record<string, string>, raw: '' };

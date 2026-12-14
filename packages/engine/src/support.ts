@@ -22,7 +22,7 @@ import { SUPPORTED_ATTRIBUTES } from './effects/attributes.js';
 const CONDITIONS = new Set(['MaxSpeed', 'PlayerTurn', 'NotPlayerTurn', 'Threshold', 'Hellbent', 'Metalcraft', 'Delirium', 'Kicked', 'OptionalCost', 'Bargain', 'True', 'Monarch', 'Blessing', 'Night', 'Day', 'EnduringStory']);
 /** Params understood by the engine for every trigger/static/replacement line (conditions, zones, bookkeeping). */
 const LINE_PARAMS = new Set([
-  'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentZone', 'PresentCompare', 'PresentPlayer', 'TriggerZones', 'Execute', 'TriggerDescription',
+  'Condition', 'CheckSVar', 'SVarCompare', 'CheckSecondSVar', 'SecondSVarCompare', 'IsPresent', 'PresentZone', 'PresentCompare', 'PresentPlayer', 'TriggerZones', 'Execute', 'TriggerDescription',
   'Description', 'Secondary', 'Static', 'NoResolvingCheck', 'ActivationLimit', 'ResolvingCheck', 'OncePerEffect', 'Optional', 'OptionalDecider', 'PlayerTurn', 'OpponentTurn',
   'ReplaceWith', 'ActiveZones', 'EffectZone', 'Layer', 'CharacteristicDefining', 'Mode', 'Event', 'AILogic', 'ValidStackSa', 'ExtraDesc', 'Origin', 'Destination', 'Duration',
   // trigger-line conditions checked in events.ts commonTriggerChecks / the trigger loop

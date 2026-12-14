@@ -202,14 +202,16 @@ registerEffect('RemoveCounter', {
 
 // RemoveCounterAll: "remove all <type> counters from each <ValidCards>" (AllCounters$ True) or N from each
 registerEffect('RemoveCounterAll', {
-  handledParams: ['ValidCards', 'CounterType', 'AllCounters', 'CounterNum', 'ValidZone', 'RememberAmount'],
+  handledParams: ['ValidCards', 'CounterType', 'AllCounters', 'CounterNum', 'ValidZone', 'RememberAmount', 'AllCounterTypes'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     const fc = filterCtxFor(g, ctx.controller, ctx.source, ctx.svars);
     fc.remembered = ctx.remembered; fc.targets = ctx.targets; fc.x = ctx.x;
     const zones = (ab.params.ValidZone ?? 'Battlefield').split(',').map((z) => z.trim().toLowerCase()) as 'battlefield'[];
-    const type = ab.params.CounterType === 'Any' ? undefined : counterKey(ab.params.CounterType ?? 'P1P1');
-    const n = ab.params.AllCounters === 'True' ? 1e9 : num(ctx, ab, 'CounterNum', 1);
+    // "remove all counters from all permanents" (AllCounterTypes$: Aether Snap)
+    const every = ab.params.AllCounterTypes === 'True';
+    const type = every || ab.params.CounterType === 'Any' ? undefined : counterKey(ab.params.CounterType ?? 'P1P1');
+    const n = every || ab.params.AllCounters === 'True' ? 1e9 : num(ctx, ab, 'CounterNum', 1);
     let total = 0;
     for (const o of zones.flatMap((z) => g.inZone(z)).filter((o) => matchesFilter(fc, ab.params.ValidCards ?? 'Card', o))) {
       for (const t of type ? [type] : Object.keys(o.counters)) total += removeCounters(g, { kind: 'object', id: o.id }, t, n);
