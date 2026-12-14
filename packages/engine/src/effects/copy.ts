@@ -7,12 +7,13 @@ import { objOrLki, resolveDefined } from '../defined.js';
 import { addEffect } from '../effectsUtil.js';
 import { CARD_TYPES, COLOR_NAME } from '../characteristics.js';
 import { applyReplacements } from '../replace.js';
+import { isCreatureType } from '../creatureTypes.js';
 import { subjects, num, chooseCards } from './util.js';
 import { filterCtxOf, matchesFilter } from '../filters.js';
 import type { DelayedTrigger } from '../state.js';
 
 registerEffect('CopyPermanent', {
-  handledParams: ['NumCopies', 'AtEOT', 'NonLegendary', 'Controller', 'RememberTokens', 'TokenTapped', 'TokenAttacking', 'AddTypes', 'AddKeywords', 'SetPower', 'SetToughness', 'PumpKeywords', 'Populate', 'Choices', 'ChoiceTitle', 'SetColor', 'SetManaCost'],
+  handledParams: ['NumCopies', 'AtEOT', 'NonLegendary', 'Controller', 'RememberTokens', 'TokenTapped', 'TokenAttacking', 'AddTypes', 'AddKeywords', 'SetPower', 'SetToughness', 'PumpKeywords', 'Populate', 'Choices', 'ChoiceTitle', 'SetColor', 'SetManaCost', 'SetCreatureTypes'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;
@@ -50,6 +51,8 @@ registerEffect('CopyPermanent', {
           if (p.AddKeywords) face.keywords.push(...p.AddKeywords.split(/\s*&\s*/).map((x) => x.trim()));
           if (p.SetManaCost !== undefined) face.manaCost = p.SetManaCost === 'no cost' ? '' : p.SetManaCost;
           if (setColors) face.colors = setColors as CardFace['colors'];
+          // "except it's a 4/4 black Zombie" (God-Pharaoh's Gift, Hour of Eternity): the creature types are replaced
+          if (p.SetCreatureTypes) face.types.subtypes = [...face.types.subtypes.filter((t) => !isCreatureType(t.toLowerCase())), ...p.SetCreatureTypes.split(/[\s,&]+/).filter(Boolean)];
           if (p.SetPower !== undefined) face.power = String(num(ctx, ab, 'SetPower', 0));
           if (p.SetToughness !== undefined) face.toughness = String(num(ctx, ab, 'SetToughness', 0));
           const tok = yield* createToken(g, face, 'copy', owner, { tapped: p.TokenTapped === 'True' });

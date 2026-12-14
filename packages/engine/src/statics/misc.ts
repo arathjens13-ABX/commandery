@@ -20,9 +20,11 @@ registerStatic('CastWithFlash', {
   },
 });
 registerStatic('CantBeCast', {
-  handledParams: ['ValidCard', 'Caster', 'NonCasterTurn', 'Activator', 'NumLimitEachTurn', ...COND],
+  handledParams: ['ValidCard', 'Caster', 'NonCasterTurn', 'Activator', 'NumLimitEachTurn', 'Phases', ...COND],
   applies(sc, subject, extra) {
     if (!subject || typeof subject === 'string') return false;
+    // "Players can't cast spells during combat" (Basandra): Phases$ BeginCombat->EndCombat
+    if (sc.st.params.Phases === 'BeginCombat->EndCombat' && !['beginCombat', 'declareAttackers', 'declareBlockers', 'firstStrikeDamage', 'combatDamage', 'endCombat'].includes(sc.g.s.step)) return false;
     const player = extra?.player as string | undefined;
     if (sc.st.params.Caster && player && !matchesFilter(staticFc(sc), sc.st.params.Caster, player)) return false;
     // "can't cast more than one spell each turn" (Rule of Law, Deafening Silence-likes): only once the limit is reached

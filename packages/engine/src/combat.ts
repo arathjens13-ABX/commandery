@@ -73,6 +73,23 @@ function attackTargetsRaw(g: G, o: GameObject): TargetRef[] {
   return out;
 }
 
+/** AttackRestrict statics (Crawlspace, Silent Arbiter, Tomik's planeswalker): attackers past the limit are removed, last declared first. */
+function applyAttackRestrict(g: G, declared: CombatAttacker[]): void {
+  for (const sc of activeStatics(g, 'AttackRestrict')) {
+    const max = parseInt(sc.st.params.MaxAttackers ?? '', 10);
+    if (!Number.isFinite(max)) continue;
+    const vd = sc.st.params.ValidDefender;
+    const hits = declared.filter((a) => !vd ? true
+      : vd === 'You' ? a.defender === sc.controller && a.target.kind === 'player'
+        : vd === 'Card.Self' ? a.target.kind === 'object' && a.target.id === sc.source.id
+          : matchesFilter(filterCtxFor(g, sc.controller, sc.source, sc.svars), vd, a.target.id));
+    if (hits.length <= max) continue;
+    const drop = new Set(hits.slice(max).map((a) => a.id));
+    for (let i = declared.length - 1; i >= 0; i--) if (drop.has(declared[i].id)) declared.splice(i, 1);
+    g.log(`${g.r(sc.source)} allows no more than ${max} attacker${max === 1 ? '' : 's'}${vd === 'You' ? ` against ${g.pn(sc.controller)}` : ''}: ${drop.size} creature${drop.size === 1 ? '' : 's'} don't attack.`, { kind: 'game' });
+  }
+}
+
 export function* declareAttackers(g: G): Gen<void> {
   const s = g.s;
   const ap = s.activePlayer;
@@ -90,6 +107,7 @@ export function* declareAttackers(g: G): Gen<void> {
     const defender = a.target.kind === 'player' ? a.target.id : g.obj(a.target.id)?.controller ?? '';
     declared.push({ id: o.id, target: a.target, defender, blockedBy: [], blocked: false });
   }
+  applyAttackRestrict(g, declared);
   yield* payAttackTaxes(g, ap, declared);
   s.combat.attackers = declared;
   { const t = (s.turnInfo.tally ??= {}); for (const a of declared) { t[`attacked:${ap}>${a.defender}`] = 1; t[`atkcount:${a.id}`] = (t[`atkcount:${a.id}`] ?? 0) + 1; } }

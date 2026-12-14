@@ -58,7 +58,11 @@ registerReplacement('Moved', {
       chain.push(n2); nx = n2;
     }
     for (const sub of chain) {
-    if (sub.api === 'Tap') {
+    // "enters untapped" (Gond Gate, Archelos): the affected player orders replacements (616.1), so untapped wins over tapped
+    if (sub.api === 'Untap' && sub.params.ETB === 'True') {
+      x.tapped = false; x.forceUntapped = true;
+    } else if (sub.api === 'Tap') {
+      if (x.forceUntapped) continue;
       // "enters tapped unless you control two or more basic lands" (check lands, fast lands, ...): the Tap only happens if its
       // Condition holds, judged before the land is on the battlefield
       const cctx = ctxFor(g, { controller: eo?.controller ?? rc.controller, source: eo ?? rc.source, svars: rc.svars });

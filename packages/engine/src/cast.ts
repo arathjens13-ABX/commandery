@@ -461,7 +461,7 @@ function faceFor(g: G, obj: GameObject, idx: number): CardFace | undefined {
 // ---------------------------------------------------------------------------------------------------------------
 // MayPlay statics ("You may play lands from your graveyard", "you may cast the top card of your library", ...)
 // ---------------------------------------------------------------------------------------------------------------
-export interface MayPlayGrant { free: boolean; /** MayPlayLimit$: turn tally key counting uses of this static */ limitKey?: string }
+export interface MayPlayGrant { free: boolean; /** MayPlayLimit$: turn tally key counting uses of this static */ limitKey?: string; /** the object granting it */ source?: ObjectId }
 const MAYPLAY_OK = new Set(['Mode', 'MayPlay', 'Affected', 'AffectedZone', 'EffectZone', 'MayPlayWithoutManaCost', 'Description', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone', 'PresentPlayer', 'MayPlayLimit']);
 const mayPlayCache = new WeakMap<G, { ver: number; player: PlayerId; map: Map<ObjectId, MayPlayGrant> }>();
 
@@ -501,7 +501,7 @@ export function mayPlayGrants(g: G, player: PlayerId): Map<ObjectId, MayPlayGran
             const cand = g.s.objects[id];
             if (!cand || !matchesFilter(fc, st.params.Affected ?? 'Card.Self', cand)) continue;
             const prev = map.get(cand.id);
-            map.set(cand.id, { free: st.params.MayPlayWithoutManaCost === 'True' || !!prev?.free, limitKey: prev && !prev.limitKey ? undefined : limitKey });
+            map.set(cand.id, { free: st.params.MayPlayWithoutManaCost === 'True' || !!prev?.free, limitKey: prev && !prev.limitKey ? undefined : limitKey, source: prev?.source ?? src.id });
           }
         }
       }
@@ -512,7 +512,7 @@ export function mayPlayGrants(g: G, player: PlayerId): Map<ObjectId, MayPlayGran
     if (gr.player !== player || !playGrantActive(g, gr)) continue;
     const left = gr.objs.filter((id) => g.s.objects[id]);
     if (gr.limit !== undefined && gr.objs.length - left.length >= gr.limit) continue;
-    for (const id of left) { const prev = map.get(id); map.set(id, { free: gr.free || !!prev?.free }); }
+    for (const id of left) { const prev = map.get(id); map.set(id, { free: gr.free || !!prev?.free, source: prev?.source ?? gr.source }); }
   }
   mayPlayCache.set(g, { ver: g.s.ver, player, map });
   return map;
@@ -1265,6 +1265,7 @@ export function* castSpell(g: G, player: PlayerId, objId: ObjectId, optionKey: n
   const opt = opts[optionKey];
   if (!opt) return false;
   const limKey = opt.alt === 'mayplay' || opt.alt === 'free' ? mayPlayGrants(g, player).get(objId)?.limitKey : undefined;
+  const viaSrc = opt.alt === 'mayplay' || opt.alt === 'free' ? mayPlayGrants(g, player).get(objId)?.source : undefined;
   const snap = structuredClone(g.s);
   const fail = (): boolean => {
     restoreSnapshot(g, snap);
@@ -1570,7 +1571,7 @@ export function* castSpell(g: G, player: PlayerId, objId: ObjectId, optionKey: n
   }
   spent = yield* payManaSlots(g, player, payslots, moved, true, face.name, undefined, moved);
   if (spent === null) return fail();
-  moved.cast = { from: fromZone, x, kicked: item.kicked, alt: opt.alt, manaSpent: spent.total, colorsSpent: spent.colors, ...(Object.keys(paid).length ? { paid: { ...paid } } : {}) };
+  moved.cast = { from: fromZone, x, kicked: item.kicked, alt: opt.alt, manaSpent: spent.total, colorsSpent: spent.colors, ...(Object.keys(paid).length ? { paid: { ...paid } } : {}), ...(viaSrc ? { via: viaSrc } : {}) };
   item.manaSpent = { total: spent.total, colors: spent.colors };
   // cast!
   const chNow = chars(g, moved);

@@ -111,6 +111,7 @@ registerEffect('Connive', {
       const cur = g.obj(o.id);
       if (nonland && cur && cur.zone === 'battlefield') yield* putCountersOn(ctx, { kind: 'object', id: cur.id }, 'P1P1', nonland);
       g.log(`${g.r(o.id)} connives.`);
+      emit(g, { type: 'Connives', card: (cur ?? o).id, player: who });
     }
   },
 });

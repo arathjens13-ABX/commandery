@@ -92,7 +92,7 @@ function cardView(g: G, viewer: PlayerId | null, o: GameObject, known: boolean):
     const real = g.def(o)?.faces[0]?.name;
     if (real) {
       base.name = real;
-      const how = o.manifested ? 'manifested' : 'face down';
+      const how = o.cloaked ? 'cloaked' : o.manifested ? 'manifested' : 'face down';
       base.text = `Face-down ${c.power ?? 2}/${c.toughness ?? 2} creature with no name, abilities or mana cost (${how}). Only you can see it's ${real}.`;
     }
   }

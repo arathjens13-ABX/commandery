@@ -15,7 +15,7 @@ import { staticAmount, queryStatic } from '../statics.js';
 import { EngineUnsupported } from '../resolve.js';
 import { chars } from '../characteristics.js';
 import { evalNum } from '../values.js';
-import { chooseCards, yesNo } from './util.js';
+import { chooseCards, yesNo, num } from './util.js';
 import type { Gen } from '../util.js';
 
 function saOk(ctx: Ctx, spec: string | undefined, o: GameObject): boolean {
@@ -185,6 +185,42 @@ registerEffect('MadnessCast', {
     if (!cast) {
       const still = g.obj(card.id);
       if (still && still.zone === 'exile') yield* moveObject(g, still.id, 'graveyard', {});
+    }
+  },
+});
+
+// Time travel (701.55): for each suspended card you own and each permanent you control with a time counter, you may add or
+// remove a time counter. A suspended card that loses its last counter is cast for free (the suspend trigger, done inline).
+registerEffect('TimeTravel', {
+  handledParams: ['Amount'],
+  *resolve(ctx, ab) {
+    const g = ctx.g;
+    const me = ctx.controller;
+    const times = Math.max(1, num(ctx, ab, 'Amount', 1));
+    for (let k = 0; k < times; k++) {
+      const cands = [
+        ...g.inZone('exile', me).filter((o) => o.suspended && (o.counters.TIME ?? 0) > 0 && o.owner === me),
+        ...g.battlefieldOf(me).filter((o) => (o.counters.TIME ?? 0) > 0),
+      ];
+      for (const o of cands) {
+        const cur = g.obj(o.id);
+        if (!cur) continue;
+        const n = cur.counters.TIME ?? 0;
+        const resp = yield {
+          kind: 'chooseOption', purpose: 'other', player: me, sourceId: cur.id, prompt: `Time travel: ${g.nameOf(cur)} has ${n} time counter${n === 1 ? '' : 's'}`,
+          options: [{ id: 'remove', label: 'Remove one' }, { id: 'add', label: 'Add one' }, { id: 'leave', label: 'Leave it' }], min: 1, max: 1, cancellable: false,
+        };
+        const pick = resp.kind === 'options' ? resp.ids[0] : 'leave';
+        if (pick === 'add') { cur.counters.TIME = n + 1; g.touch(); g.log(`${g.pn(me)} adds a time counter to ${g.r(cur)}.`); }
+        else if (pick === 'remove') {
+          removeCounters(g, { kind: 'object', id: cur.id }, 'TIME', 1);
+          g.log(`${g.pn(me)} removes a time counter from ${g.r(cur)}.`);
+          if (cur.zone === 'exile' && cur.suspended && n - 1 === 0) {
+            const ok = yield* castSpecial(g, cur.owner, cur, { free: true, alt: 'suspend' });
+            if (!ok) g.log(`${g.pn(cur.owner)} can't cast ${g.nameOf(cur)}; it stays exiled.`);
+          }
+        }
+      }
     }
   },
 });

@@ -7,7 +7,7 @@ import { placeOnLibrary } from './scry.js';
 import type { GameObject } from '../state.js';
 
 registerEffect('Dig', {
-  handledParams: ['DigNum', 'ChangeNum', 'ChangeValid', 'DestinationZone', 'DestinationZone2', 'LibraryPosition', 'LibraryPosition2', 'Reveal', 'RestRandomOrder', 'Optional', 'Defined', 'ValidTgts', 'Mandatory', 'NoReveal', 'SelectPrompt', 'AnyNumber', 'ForceRevealToController', 'RememberRevealed', 'RememberChanged', 'Tapped', 'Imprint', 'ExileFaceDown', 'LinkToSource', 'WithMayLook', 'SkipReorder', 'NoLooking'],
+  handledParams: ['DigNum', 'ChangeNum', 'ChangeValid', 'DestinationZone', 'DestinationZone2', 'LibraryPosition', 'LibraryPosition2', 'Reveal', 'RestRandomOrder', 'Optional', 'Defined', 'ValidTgts', 'Mandatory', 'NoReveal', 'SelectPrompt', 'AnyNumber', 'ForceRevealToController', 'RememberRevealed', 'RememberChanged', 'Tapped', 'Imprint', 'ExileFaceDown', 'LinkToSource', 'WithMayLook', 'SkipReorder', 'NoLooking', 'OptionalAbilityPrompt', 'PromptToSkipOptionalAbility'],
   aiKind: 'draw',
   *resolve(ctx, ab) {
     const g = ctx.g;
@@ -31,7 +31,7 @@ registerEffect('Dig', {
       const matching: GameObject[] = p.ChangeValid ? top.filter((o) => matchesFilter(fc, p.ChangeValid, o)) : top;
       const optional = p.Optional === 'True' || p.AnyNumber === 'True';
       const maxPick = Math.min(changeNum, matching.length);
-      const picked = yield* chooseCards(ctx, pl, matching, optional ? 0 : maxPick, maxPick, p.SelectPrompt ?? 'Choose a card');
+      const picked = yield* chooseCards(ctx, pl, matching, optional ? 0 : maxPick, maxPick, p.SelectPrompt ?? p.OptionalAbilityPrompt ?? 'Choose a card');
       const pickedIds = new Set(picked.map((o) => o.id));
       const rest = top.filter((o) => !pickedIds.has(o.id));
       // rest of the cards first (they must leave the top before reordering)
