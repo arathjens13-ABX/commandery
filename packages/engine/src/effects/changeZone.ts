@@ -78,6 +78,18 @@ export function* moveAll(ctx: Ctx, ab: ScriptAbility, objs: GameObject[], dest: 
   for (const o of objs) {
     const cur = g.obj(o.id);
     if (!cur) continue;
+    // Inside an "as it enters" replacement (Pendant of Prosperity: "enters under the control of an opponent of your choice"), moving
+    // the entering card itself to the battlefield changes how it enters instead of moving it again (which would re-apply the
+    // replacement forever, 614.5)
+    const rx = ctx.scratch.replacedEvent as Record<string, unknown> | undefined;
+    if (rx && dest === 'battlefield' && (ctx.scratch.replacedCard as GameObject | undefined)?.id === cur.id) {
+      const o2 = (rx.opts ??= {}) as MoveOpts;
+      const gc = ab.params.GainControl;
+      if (gc === 'True') o2.controller = ctx.controller;
+      else if (gc) { const pl = resolveDefined(ctx, gc).players[0]; if (pl) o2.controller = pl; }
+      if (ab.params.Tapped === 'True') rx.tapped = true;
+      continue;
+    }
     const opts = moveOptsFor(ctx, ab, chooser);
     let to = dest;
     // "Its owner puts it on the top or bottom of their library" (DestinationAlternative$ + AlternativeDecider$)
