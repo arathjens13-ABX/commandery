@@ -19,7 +19,7 @@ function fc(rc: ReplacementCtx, ev: GameEvent) {
 registerReplacement('Moved', {
   // Params that are NOT understood (ValidCause, ValidStackSa, ValidLKI with relational props...) stay out of this list on
   // purpose: a card using them is reported partial instead of being applied too broadly.
-  handledParams: ['ValidCard', 'Destination', 'Origin', 'ReplaceWith', 'ReplacementResult', 'ActiveZones', 'Description', 'ValidLKI', 'ExcludeDestination', 'Optional', 'EffectOnly', 'Secondary', 'Discard', 'Layer', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone', 'PresentPlayer', 'DayTime'],
+  handledParams: ['ValidCard', 'Destination', 'Origin', 'ReplaceWith', 'ReplacementResult', 'ActiveZones', 'Description', 'ValidLKI', 'ExcludeDestination', 'Optional', 'EffectOnly', 'Secondary', 'Discard', 'Layer', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone', 'PresentPlayer', 'DayTime', 'Cycling'],
   applies(rc, ev) {
     const p = rc.repl.params;
     if (!ev.card) return false;
@@ -32,6 +32,8 @@ registerReplacement('Moved', {
     const spec = p.ValidCard ?? p.ValidLKI;
     if (spec && !matchesFilter(fc(rc, ev), spec.replace(/\+inZone\w+/g, ''), obj)) return false;
     if (p.Discard === 'True' && (ev.extra?.opts as MoveOpts | undefined)?.cause !== 'discard') return false;
+    // "if it would be put into your graveyard from anywhere and it wasn't cycled" (Abandoned Sarcophagus)
+    if (p.Cycling !== undefined && !!(ev.extra?.opts as MoveOpts | undefined)?.cycling !== (p.Cycling === 'True')) return false;
     if (!p.ReplaceWith) return false;
     return true;
   },

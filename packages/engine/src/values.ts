@@ -9,6 +9,7 @@ import { resolveDefined, objOrLki } from './defined.js';
 import { chars } from './characteristics.js';
 import { splitTop } from './util.js';
 import { FORMATS } from '@commandery/shared';
+import { staticAmount } from './statics.js';
 
 const BOOL_VALUES = new Set<string>();
 /** A yes/no Count$ (Kicked, Morbid, ...): `Count$Name` = 1/0 and `Count$Name.A.B` = A if true else B. */
@@ -500,7 +501,7 @@ export function registerCoreValues(): void {
       const mc = chars(ctx.g, o).manaCost ?? '';
       if (col) n += (mc.match(new RegExp(`\\{[^}]*${col}[^}]*\\}`, 'g')) ?? []).length;
     }
-    return n;
+    return n + (col ? staticAmount(ctx.g, 'Devotion', ctx.controller) : 0);
   });
   // devotion to two colors (Athreos, Purphoros' Emissary-style gods): a hybrid symbol of both counts once
   rv('Count$DevotionDual', (ctx, arg) => {
@@ -510,7 +511,7 @@ export function registerCoreValues(): void {
     const re = new RegExp(`\\{[^}]*[${cols.join('')}][^}]*\\}`, 'g');
     let n = 0;
     for (const o of ctx.g.battlefieldOf(ctx.controller)) n += ((chars(ctx.g, o).manaCost ?? '').match(re) ?? []).length;
-    return n;
+    return n + staticAmount(ctx.g, 'Devotion', ctx.controller);
   });
   // turns you've begun this game, counting this one (Black Tulip, Jace Reawakened)
   rv('Count$YourTurns', (ctx) => ctx.g.s.turnsTaken?.[ctx.controller] ?? 0);

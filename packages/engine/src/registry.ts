@@ -170,7 +170,7 @@ export const COMMON_PARAMS = new Set<string>(['PowerUp', 'ReduceCost', 'Activati
   'OpponentTurn', 'ActivationPhases', 'ActivationFirstCombat', 'Activator', 'Planeswalker', 'Ultimate', 'Secondary', 'NonBasicSpell', 'Conspire', 'ConditionDefined',
   'ConditionPresent', 'ConditionCompare', 'ConditionCheckSVar', 'ConditionSVarCompare', 'ConditionZone', 'ConditionPlayerContains',
   'ConditionLifeTotal', 'ConditionGameType', 'ConditionDescription', 'ConditionNotPresent', 'ConditionCheckSVar2', 'ConditionSVarCompare2',
-  'ConditionCheckCardAttr', 'Mandatory', 'Optional', 'OptionalDecider', 'UnlessCost', 'UnlessPayer', 'UnlessSwitched', 'UnlessAI',
+  'ConditionCheckCardAttr', 'Mandatory', 'Optional', 'OptionalDecider', 'GameActivationLimit', 'ChangeValidDesc', 'ChangeNumDesc', 'LockInText', 'UnlessCost', 'UnlessPayer', 'UnlessSwitched', 'UnlessAI',
   'RememberObjects', 'References', 'AdditionalDesc', 'NoTgtDesc', 'TargetType', 'TargetUnique', 'TargetRestriction', 'MaxTotalTargetCMC',
   'MaxTotalTargetPower', 'DividedAsYouChoose', 'TargetingPlayer', 'IsCurse', 'NonCombat', 'SubAbility2', 'Image', 'Static',
   'LeaveStorm', 'DamageMap', 'Chapter', 'Level', 'MinCharges', 'ActivatorOnly', 'ChangeZoneTable', 'RememberTargets', 'StackDescriptionCost',

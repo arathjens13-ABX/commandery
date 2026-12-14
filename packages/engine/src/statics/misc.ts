@@ -91,6 +91,8 @@ registerStatic('CantDraw', {
 });
 // "Counters remain on it as it moves" (Skullbriar): ops.ts finishMove keeps the counters
 registerStatic('CountersRemain', { handledParams: ['ValidCard', ...COND], applies(sc, subject) { return !!subject && typeof subject !== 'string' && matchSubject(sc, 'ValidCard', subject); } });
+// "Your devotion to each color and each combination of colors is increased by one" (Altar of the Pantheon): values.ts Count$Devotion*
+registerStatic('Devotion', { handledParams: ['ValidPlayer', ...COND], amount(sc, subject) { return typeof subject === 'string' && (!sc.st.params.ValidPlayer || matchSubject(sc, 'ValidPlayer', subject)) ? 1 : 0; } });
 registerStatic('MinMaxBlocker', { handledParams: ['Min', 'Max', ...COND], amount: () => 0 });
 registerStatic('AdditionalLandDrop', { handledParams: ['Num', 'Player', ...COND], amount: (sc) => parseInt(sc.st.params.Num ?? '1', 10) || 1 });
 registerStatic('DoesntUntap', { handledParams: ['ValidCard', ...COND], applies(sc, subject) { return !!subject && typeof subject !== 'string' && matchSubject(sc, 'ValidCard', subject); } });

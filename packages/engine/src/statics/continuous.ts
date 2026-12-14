@@ -22,6 +22,16 @@ export function effectiveMaxHandSize(g: G, pid: PlayerId, base: number): number 
   return Math.max(0, (set ?? base) + raise);
 }
 
+/** A per-player number from Continuous statics (AdditionalOptionalVote$: The Valeyard, Tivit). */
+export function playerStaticNum(g: G, pid: PlayerId, param: string): number {
+  let n = 0;
+  for (const sc of activeStatics(g, 'Continuous')) {
+    if (sc.st.params[param] === undefined || !matchSubject(sc, 'Affected', pid)) continue;
+    n += staticNum(sc, param, 0);
+  }
+  return n;
+}
+
 /** Extra land plays from `AdjustLandPlays$` continuous statics (Exploration, Azusa, Oracle of Mul Daya). */
 export function extraLandPlays(g: G, pid: PlayerId): number {
   let n = 0;
@@ -53,6 +63,6 @@ registerStatic('Continuous', {
   handledParams: [
     'Affected', 'AffectedDefined', 'MayLookAt', 'GainControl', 'AddPower', 'AddToughness', 'SetPower', 'SetToughness', 'AddKeyword', 'SharedKeywordsZone', 'SharedRestrictions', 'RemoveKeyword', 'RemoveAllAbilities', 'AddType', 'RemoveType',
     'RemoveCreatureTypes', 'RemoveCardTypes', 'RemoveLandTypes', 'RemoveArtifactTypes', 'CantHaveKeyword', 'AddAllCreatureTypes', 'Station', 'SetColor', 'AddColor', 'CharacteristicDefining', 'AddTrigger', 'AddAbility', 'AddStaticAbility', 'AddReplacementEffects', 'AddHiddenKeyword',
-    'AddSVar', 'MayPlay', 'MayPlayWithoutManaCost', 'MayPlayLimit', 'MayPlayAltManaCost', 'RaiseCost', 'MayPlayText', 'MayPlayDontGrantZonePermissions', 'EffectZone', 'AffectedZone', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone', 'PresentPlayer', 'Description', 'CantAttack', 'SetMaxHandSize', 'RaiseMaxHandSize', 'Goad', 'AdjustLandPlays', 'CanBlockAmount', 'GainsAbilitiesOf', 'GainsAbilitiesOfDefined', 'GainsAbilitiesOfZones', 'GainsTriggerAbsOf',
+    'AddSVar', 'MayPlay', 'MayPlayWithoutManaCost', 'MayPlayLimit', 'MayPlayAltManaCost', 'RaiseCost', 'MayPlayText', 'MayPlayDontGrantZonePermissions', 'EffectZone', 'AffectedZone', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone', 'PresentPlayer', 'Description', 'CantAttack', 'SetMaxHandSize', 'RaiseMaxHandSize', 'Goad', 'AdjustLandPlays', 'CanBlockAmount', 'GainsAbilitiesOf', 'GainsAbilitiesOfDefined', 'GainsAbilitiesOfZones', 'GainsTriggerAbsOf', 'AdditionalOptionalVote',
   ],
 });

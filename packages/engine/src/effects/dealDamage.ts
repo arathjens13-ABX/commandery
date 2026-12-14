@@ -9,7 +9,7 @@ import { filterCtxOf, matchesFilter } from '../filters.js';
 import type { GameObject } from '../state.js';
 
 registerEffect('DealDamage', {
-  handledParams: ['NumDmg', 'Defined', 'ValidTgts', 'DamageSource', 'DividedAsYouChoose', 'ReplaceDyingDefined', 'NoPrevention', 'RememberDamaged', 'ExcessSVar'],
+  handledParams: ['NumDmg', 'Defined', 'ValidTgts', 'DamageSource', 'DividedAsYouChoose', 'ReplaceDyingDefined', 'NoPrevention', 'RememberDamaged', 'ExcessSVar', 'DivideEvenly', 'GameActivationLimit'],
   aiKind: 'damage',
   *resolve(ctx, ab) {
     const g = ctx.g;
@@ -29,6 +29,12 @@ registerEffect('DealDamage', {
       if (r.kind === 'distribute' && r.amounts) for (const x of r.amounts) amounts.set(x.ref.kind + ':' + x.ref.id, Math.max(0, x.amount));
       else { let rest = n; for (const ref of refs) { const k = Math.min(1, rest); amounts.set(ref.kind + ':' + ref.id, k); rest -= k; } if (rest > 0) amounts.set(refs[0].kind + ':' + refs[0].id, (amounts.get(refs[0].kind + ':' + refs[0].id) ?? 0) + rest); }
     } else if (ab.params.DividedAsYouChoose !== undefined) for (const ref of refs) amounts.set(ref.kind + ':' + ref.id, n);
+    // "X damage divided evenly, rounded down, among any number of targets" (Fireball): split by the number of targets chosen (608.2b: a
+    // target that became illegal still counts)
+    if (ab.params.DivideEvenly !== undefined && refs.length) {
+      const chosen = Math.max(refs.length, ctx.item?.targets?.[ctx.abKey]?.length ?? 0);
+      for (const ref of refs) amounts.set(ref.kind + ':' + ref.id, Math.floor(n / chosen));
+    }
     if (ab.params.ExcessSVar) ctx.svars[ab.params.ExcessSVar] = '0';
     for (const ref of refs) {
       const amt = amounts.size ? amounts.get(ref.kind + ':' + ref.id) ?? 0 : n;
