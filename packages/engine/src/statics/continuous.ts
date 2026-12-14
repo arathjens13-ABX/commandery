@@ -51,7 +51,7 @@ export function extraBlocks(g: G, o: GameObject): number {
 
 registerStatic('Continuous', {
   handledParams: [
-    'Affected', 'AffectedDefined', 'MayLookAt', 'GainControl', 'AddPower', 'AddToughness', 'SetPower', 'SetToughness', 'AddKeyword', 'RemoveKeyword', 'RemoveAllAbilities', 'AddType', 'RemoveType',
+    'Affected', 'AffectedDefined', 'MayLookAt', 'GainControl', 'AddPower', 'AddToughness', 'SetPower', 'SetToughness', 'AddKeyword', 'SharedKeywordsZone', 'SharedRestrictions', 'RemoveKeyword', 'RemoveAllAbilities', 'AddType', 'RemoveType',
     'RemoveCreatureTypes', 'RemoveCardTypes', 'RemoveLandTypes', 'RemoveArtifactTypes', 'CantHaveKeyword', 'AddAllCreatureTypes', 'Station', 'SetColor', 'AddColor', 'CharacteristicDefining', 'AddTrigger', 'AddAbility', 'AddStaticAbility', 'AddReplacementEffects', 'AddHiddenKeyword',
     'AddSVar', 'MayPlay', 'MayPlayWithoutManaCost', 'MayPlayLimit', 'MayPlayAltManaCost', 'RaiseCost', 'MayPlayText', 'MayPlayDontGrantZonePermissions', 'EffectZone', 'AffectedZone', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone', 'PresentPlayer', 'Description', 'CantAttack', 'SetMaxHandSize', 'RaiseMaxHandSize', 'Goad', 'AdjustLandPlays', 'CanBlockAmount', 'GainsAbilitiesOf', 'GainsAbilitiesOfDefined', 'GainsAbilitiesOfZones', 'GainsTriggerAbsOf',
   ],

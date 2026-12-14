@@ -3,6 +3,8 @@
 // prepared spell is not automated, so those cards stay partial (support.ts).
 import { registerEffect, registerFilterProp, registerKeyword, registerValue } from '../registry.js';
 import { subjects } from './util.js';
+import { moveObject } from '../ops.js';
+import { addEffect } from '../effectsUtil.js';
 import { EngineUnsupported } from '../resolve.js';
 import { parseInlineScript } from '../characteristics.js';
 import { matchesFilter, filterCtxOf } from '../filters.js';
@@ -59,5 +61,22 @@ registerKeyword('Saddle', {
     const n = parseInt(arg, 10) || 1;
     const a = parseInlineScript(`AB$ AlterAttribute | Cost$ tapPower<${n}/Creature.Other/creatures> | Defined$ Self | Attributes$ Saddled | SorcerySpeed$ True | SpellDescription$ Saddle ${n}`, 'AB');
     return a ? [a] : [];
+  },
+});
+
+// Assimilate (Doctor Who / Borg): put it onto the battlefield under your control with a +1/+1 counter; it's a Borg artifact
+// creature and loses all other creature types.
+registerEffect('Assimilate', {
+  handledParams: ['Defined', 'ValidTgts', 'TgtZone', 'TargetMin', 'TargetMax', 'TargetsForEachPlayer', 'ValidTgtsDesc'],
+  *resolve(ctx, ab) {
+    const g = ctx.g;
+    for (const o of subjects(ctx, ab, 'Targeted').objects) {
+      const cur = g.obj(o.id);
+      if (!cur || cur.zone === 'battlefield' || cur.zone === 'stack') continue;
+      const moved = yield* moveObject(g, cur.id, 'battlefield', { controller: ctx.controller, counters: { P1P1: 1 } });
+      if (!moved) continue;
+      addEffect(g, { controller: ctx.controller, source: ctx.source?.id, duration: 'forever', objs: [moved.id], mods: { removeCreatureTypes: true, addTypes: ['artifact', 'creature'], addSubtypes: ['Borg'] } });
+      g.log(`${g.pn(ctx.controller)} assimilates ${g.r(moved)}.`);
+    }
   },
 });

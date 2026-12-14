@@ -1,5 +1,6 @@
 // Layered characteristic computation (CR 613; PLAN §4.1). Dependencies are not modelled (documented simplification).
 // Results are memoised per state `ver` (bumped by G.touch()).
+import { sharedKeywords } from './sharedKeywords.js';
 import type { Color, CardFace, ScriptAbility } from '@commandery/shared';
 import type { G } from './core.js';
 import type { GameObject, ContEffect, Mods } from './state.js';
@@ -379,7 +380,9 @@ function applyInstLayerPart(g: G, e: EffInst, o: GameObject, c: Chars, layer: st
       if (m.removeKeywords) {
         c.keywords = c.keywords.filter((k) => !m.removeKeywords!.some((r) => r === 'All' || r.toLowerCase() === k.toLowerCase() || r.toLowerCase() === keywordName(k).toLowerCase()));
       }
-      if (m.addKeywords) for (const k of m.addKeywords) if (!c.keywords.some((x) => x.toLowerCase() === k.toLowerCase())) c.keywords.push(k);
+      const sp = e.st?.params;
+      const addKw = m.addKeywords && sp?.SharedKeywordsZone ? sharedKeywords(g, e.controller, e.source, e.svars, m.addKeywords, sp.SharedKeywordsZone, sp.SharedRestrictions ?? 'Card') : m.addKeywords;
+      if (addKw) for (const k of addKw) if (!c.keywords.some((x) => x.toLowerCase() === k.toLowerCase())) c.keywords.push(k);
       if (m.addScripts) {
         for (const sc of m.addScripts) {
           if (sc.kind === 'SP' || sc.kind === 'AB') c.abilities.push(sc.ab);

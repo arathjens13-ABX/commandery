@@ -100,6 +100,12 @@ export function legalTargetsFor(ctx: Ctx, ab: ScriptAbility): TargetRef[] {
       }
     }
   }
+  // "target permanent that player controls" (TargetsWithDefinedController$ TriggeredCauser: Karmic Justice)
+  if (ab.params.TargetsWithDefinedController) {
+    let who: PlayerId[] = [];
+    try { who = resolveDefined(ctx, ab.params.TargetsWithDefinedController).players; } catch { return out; }
+    return out.filter((t) => t.kind === 'object' && who.includes(g.obj(t.id)?.controller as PlayerId));
+  }
   return out;
 }
 
@@ -108,7 +114,8 @@ export function targetCounts(ctx: Ctx, ab: ScriptAbility): { min: number; max: n
   // an unevaluable count (UnsupportedValue) degrades to the Forge default of exactly one target
   const num = (e: string, d: number): number => { try { return evalNum(ctx, e); } catch { return d; } };
   const min = p.TargetMin !== undefined ? num(p.TargetMin, 1) : 1;
-  const max = p.TargetMax !== undefined ? num(p.TargetMax, Math.max(1, min)) : Math.max(1, min);
+  // TargetMax$ OneEach: one per opponent (TargetsForEachPlayer)
+  const max = p.TargetMax === 'OneEach' ? Math.max(1, ctx.g.opponents(ctx.controller).filter((x) => ctx.g.player(x).status === 'playing').length) : p.TargetMax !== undefined ? num(p.TargetMax, Math.max(1, min)) : Math.max(1, min);
   return { min, max: Math.max(min, max) };
 }
 
@@ -183,9 +190,9 @@ export function* chooseTargetsFor(ctx: Ctx, needs: TargetNeed[], cancellable: bo
  *  MaxTotalTargetCMC$ / MaxTotalTargetPower$ ("with total mana value 6 or less"). Keeps the targets in order while they fit. */
 function groupRestrict(ctx: Ctx, n: TargetNeed, picked: TargetRef[]): TargetRef[] {
   const p = n.ab.params;
-  if (!p.TargetsWithSameController && !p.TargetsWithDifferentControllers && !p.MaxTotalTargetCMC && !p.MaxTotalTargetPower) return picked;
+  if (!p.TargetsWithSameController && !p.TargetsWithDifferentControllers && !p.MaxTotalTargetCMC && !p.MaxTotalTargetPower && !p.TargetsForEachPlayer) return picked;
   const g = ctx.g;
-  const ctrlOf = (t: TargetRef) => (t.kind === 'player' ? t.id : g.obj(t.id)?.controller);
+  const ctrlOf = (t: TargetRef) => (t.kind === 'player' ? t.id : g.obj(t.id)?.zone === 'battlefield' ? g.obj(t.id)?.controller : g.obj(t.id)?.owner);
   const out: TargetRef[] = [];
   let cmc = 0, pow = 0;
   const maxCmc = p.MaxTotalTargetCMC ? evalNum(ctx, p.MaxTotalTargetCMC) : Infinity;
@@ -193,7 +200,8 @@ function groupRestrict(ctx: Ctx, n: TargetNeed, picked: TargetRef[]): TargetRef[
   for (const t of picked) {
     const c = t.kind === 'object' && g.obj(t.id) ? chars(g, g.obj(t.id)!) : undefined;
     if (p.TargetsWithSameController === 'True' && out.length && ctrlOf(out[0]) !== ctrlOf(t)) continue;
-    if (p.TargetsWithDifferentControllers === 'True' && out.some((x) => ctrlOf(x) === ctrlOf(t))) continue;
+    // "for each opponent, up to one target ... from that player's graveyard" (TargetsForEachPlayer$: Assimilate the Wounded)
+    if ((p.TargetsWithDifferentControllers === 'True' || p.TargetsForEachPlayer === 'True') && out.some((x) => ctrlOf(x) === ctrlOf(t))) continue;
     if (cmc + (c?.cmc ?? 0) > maxCmc || pow + (c?.power ?? 0) > maxPow) continue;
     cmc += c?.cmc ?? 0; pow += c?.power ?? 0;
     out.push(t);
