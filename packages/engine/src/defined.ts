@@ -158,6 +158,7 @@ export function resolveDefined(ctx: Ctx, def: string | undefined, ownTargets?: T
       case 'TriggeredCardLKIController': if (ev?.oldId || ev?.card) { const o = objOrLki(ctx, (ev.oldId ?? ev.card)!); if (o) out.players.push(o.controller); } break;
       case 'TriggeredCardController': if (ev?.card) { const o = objOrLki(ctx, ev.card); if (o) out.players.push(o.controller); } break;
       case 'TriggeredCardOwner': if (ev?.card) { const o = objOrLki(ctx, ev.card); if (o) out.players.push(o.owner); } break;
+      case 'TriggeredCauser': { const c = ev?.extra?.causer; if (typeof c === 'string') out.players.push(c); break; }
       case 'TriggeredPlayer': case 'TriggeredActivator': case 'TriggeredCardController.': if (ev?.player) out.players.push(ev.player); break;
       case 'TriggeredSourceCard': case 'TriggeredSource': case 'TriggeredSourceLKICopy': case 'TriggeredSources': if (ev?.source) { const o = objOrLki(ctx, ev.source); if (o) out.objects.push(o); } break;
       case 'TriggeredSourceController': if (ev?.source) { const o = objOrLki(ctx, ev.source); if (o) out.players.push(o.controller); } break;

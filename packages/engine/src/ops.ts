@@ -558,7 +558,7 @@ export type { ScriptAbility };
 
 // ------------------------------------------------------------------------------------------------ destroy / regenerate
 /** Destroy a permanent (CR 701.7): indestructible and regeneration shields apply. Returns the new object or null. */
-export function* destroyObject(g: G, o: GameObject, opts: { noRegen?: boolean } = {}): Gen<GameObject | null> {
+export function* destroyObject(g: G, o: GameObject, opts: { noRegen?: boolean; causer?: PlayerId } = {}): Gen<GameObject | null> {
   const c = chars(g, o);
   if (hasKeyword(c, 'Indestructible')) return null;
   // Umbra armor (702.89): "If enchanted permanent would be destroyed, instead remove all damage marked on it and destroy this Aura."
@@ -584,6 +584,9 @@ export function* destroyObject(g: G, o: GameObject, opts: { noRegen?: boolean } 
     g.log(`${g.r(o)} regenerates.`);
     return null;
   }
+  const ctrl = o.controller;
   const moved = yield* moveObject(g, o.id, 'graveyard', { cause: 'destroy' });
+  // "Whenever a spell or ability an opponent controls destroys a noncreature permanent you control" (Karmic Justice, Cobra Trap)
+  if (moved) emit(g, { type: 'Destroyed', card: moved.id, oldId: o.id, player: ctrl, cardLki: g.s.lki[o.id], extra: opts.causer ? { causer: opts.causer } : undefined });
   return moved;
 }

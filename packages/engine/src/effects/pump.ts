@@ -1,4 +1,5 @@
 import { registerEffect } from '../registry.js';
+import { sharedKeywords } from '../sharedKeywords.js';
 import { addEffect, durationFromForge } from '../effectsUtil.js';
 import { subjects, num } from './util.js';
 import { matchesFilter, filterCtxFor, filterCtxOf } from '../filters.js';
@@ -68,7 +69,7 @@ function* pumpBody(ctx: Parameters<typeof num>[0], ab: Parameters<typeof num>[1]
 }
 
 registerEffect('PumpAll', {
-  handledParams: ['NumAtt', 'NumDef', 'KW', 'ValidCards', 'Duration', 'IsCurse', 'ValidDescription', 'PumpZone'],
+  handledParams: ['NumAtt', 'NumDef', 'KW', 'ValidCards', 'Duration', 'IsCurse', 'ValidDescription', 'PumpZone', 'SharedKeywordsZone', 'SharedRestrictions'],
   aiKind: 'pump',
   *resolve(ctx, ab) {
     const fc = filterCtxOf(ctx);
@@ -80,6 +81,9 @@ registerEffect('PumpAll', {
     const zones = (ab.params.PumpZone ?? 'Battlefield').split(',').map((z) => z.trim().toLowerCase()) as 'battlefield'[];
     const objs = zones.flatMap((z) => ctx.g.inZone(z)).filter((o) => matchesFilter(fc, ab.params.ValidCards ?? 'Creature', o));
     if (!objs.length) return;
-    addEffect(ctx.g, { controller: ctx.controller, source: ctx.source?.id, duration: durationFromForge(ab.params.Duration), objs: objs.map((o) => o.id), mods: modsFrom(ctx, ab), untilPlayer: ctx.controller });
+    const mods = modsFrom(ctx, ab);
+    // "gain each of these abilities that a creature you control has" (Odric, Concerted Effort): fixed as it resolves
+    if (mods.addKeywords && ab.params.SharedKeywordsZone) mods.addKeywords = sharedKeywords(ctx.g, ctx.controller, ctx.source, ctx.svars, mods.addKeywords, ab.params.SharedKeywordsZone, ab.params.SharedRestrictions ?? 'Card');
+    addEffect(ctx.g, { controller: ctx.controller, source: ctx.source?.id, duration: durationFromForge(ab.params.Duration), objs: objs.map((o) => o.id), mods, untilPlayer: ctx.controller });
   },
 });

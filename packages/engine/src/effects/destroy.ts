@@ -10,7 +10,7 @@ registerEffect('Destroy', {
     for (const o of subjects(ctx, ab, 'Self').objects) {
       const cur = g.obj(o.id);
       if (!cur || cur.zone !== 'battlefield') continue;
-      const moved = yield* destroyObject(g, cur, { noRegen: ab.params.NoRegen === 'True' });
+      const moved = yield* destroyObject(g, cur, { noRegen: ab.params.NoRegen === 'True', causer: ctx.controller });
       if (moved) {
         g.log(`${g.r(moved)} is destroyed.`);
         if (ab.params.RememberDestroyed === 'True') ctx.remembered.push(moved.id);

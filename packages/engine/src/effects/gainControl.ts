@@ -90,3 +90,23 @@ registerEffect('GainControlVariant', {
     g.touch();
   },
 });
+
+// "Gain control of target spell" (Commandeer, Sudden Substitution, Aethersnatch): the spell's controller changes; a permanent
+// spell enters under the new controller.
+registerEffect('ControlSpell', {
+  handledParams: ['Defined', 'ValidTgts', 'TargetType', 'Mode', 'NewController', 'TgtPrompt'],
+  *resolve(ctx, ab) {
+    const g = ctx.g;
+    const to = ab.params.NewController ? resolveDefined(ctx, ab.params.NewController).players[0] : ctx.controller;
+    if (!to) return;
+    for (const o of subjects(ctx, ab, 'Targeted').objects) {
+      const it = g.s.stack.find((i) => i.id === o.id && i.kind === 'spell');
+      const cur = g.obj(o.id);
+      if (!it || !cur || it.controller === to) continue;
+      it.controller = to;
+      cur.controller = to;
+      g.touch();
+      g.log(`${g.pn(to)} gains control of ${g.r(cur)}.`);
+    }
+  },
+});

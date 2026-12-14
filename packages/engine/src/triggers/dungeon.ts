@@ -44,6 +44,16 @@ registerTrigger('FightOnce', {
     return !v || ids.some((id) => { const o = tc.g.obj(id); return !!o && matchesFilter(trigFc(tc), v, o); });
   },
 });
+registerTrigger('Destroyed', {
+  handledParams: ['ValidCard', 'ValidCauser'],
+  events: ['Destroyed'],
+  matches(tc, ev) {
+    if (tc.trig.params.ValidCard && !validCard(tc, ev)) return false;
+    const vc = tc.trig.params.ValidCauser;
+    const causer = (ev.extra as { causer?: string } | undefined)?.causer;
+    return !vc || (!!causer && matchesFilter(trigFc(tc, ev), vc, causer));
+  },
+});
 registerTrigger('TurnBegin', { handledParams: ['ValidPlayer'], events: ['TurnBegin'], matches(tc, ev) { return !tc.trig.params.ValidPlayer || validPlayer(tc, ev, 'ValidPlayer', ev.player); } });
 registerTrigger('ChangesController', {
   handledParams: ['ValidCard', 'ValidOriginalController'],

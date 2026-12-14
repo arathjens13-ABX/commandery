@@ -16,7 +16,7 @@ registerEffect('DestroyAll', {
     for (const o of victims) {
       const cur = g.obj(o.id);
       if (!cur || cur.zone !== 'battlefield') continue;
-      const moved = yield* destroyObject(g, cur, { noRegen: ab.params.NoRegen === 'True' });
+      const moved = yield* destroyObject(g, cur, { noRegen: ab.params.NoRegen === 'True', causer: ctx.controller });
       if (moved && ab.params.RememberDestroyed === 'True') ctx.remembered.push(moved.id);
     }
     g.log(`${ctx.sourceName} destroys ${victims.length} permanent${victims.length === 1 ? '' : 's'}.`);
