@@ -458,6 +458,11 @@ function* cleanupStep(g: G): Gen<void> {
         g.log(`${g.pn(pid)} discards ${excess} card${excess > 1 ? 's' : ''} to hand size.`, { kind: 'game' });
       }
     }
+    // MayFlashSac: "the controller of the permanent it becomes sacrifices it at the beginning of the next cleanup step"
+    for (const id of [...s.battlefield]) {
+      const o = g.obj(id);
+      if (o?.cast?.alt === 'flashsac') { o.cast = { ...o.cast, alt: 'flashsac-done' }; yield* moveObject(g, id, 'graveyard', { cause: 'sacrifice' }); g.log(`${g.r(o)} is sacrificed (cast at flash speed).`, { kind: 'game' }); }
+    }
     // 514.2 damage wears off, "until end of turn" effects end
     for (const o of Object.values(s.objects)) { o.damage = 0; o.deathtouched = false; }
     removeEffects(g, (e) => e.duration === 'eot');

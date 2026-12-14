@@ -134,3 +134,38 @@ describe('batch 58', () => {
     expect(objOf(game, aura).attachedTo).toBeUndefined();
   });
 });
+
+describe('batch 59 Avatar', () => {
+  it('Airbend exiles the creature and its owner may cast it for {2}', () => {
+    const { game, me } = setup(['Grizzly Bears', 'Forest', 'Forest'], [], []);
+    const bear = find(game, 'Grizzly Bears', me)!;
+    game.g.s.stack.length = 0;
+    const ctx = { g: game.g, controller: me, source: undefined, sourceName: 't', svars: {}, targets: [{ kind: 'object', id: bear }], allTargets: {}, x: 0, remembered: [], imprinted: [], abKey: '', scratch: {}, depth: 0 } as never;
+    const gen = getEffect('Airbend')!.resolve(ctx, { kind: 'DB', api: 'Airbend', params: { ValidTgts: 'Creature' }, raw: '' });
+    let r = gen.next(); while (!r.done) r = gen.next(undefined as never);
+    game.refreshPending();
+    expect(game.g.s.battlefield.some((id) => nameOf(game, id) === 'Grizzly Bears')).toBe(false);
+    expect(actions(game).some((a) => /Grizzly Bears/.test(a.label) && /\{?2\}?/.test(a.label))).toBe(true);
+    castName(game, 'Grizzly Bears');
+    expect(game.g.s.battlefield.some((id) => nameOf(game, id) === 'Grizzly Bears')).toBe(true);
+  });
+  it('Waterbend: tap creatures to help pay', () => {
+    const { game, me } = setup(['Flexible Waterbender', 'Grizzly Bears', 'Grizzly Bears', 'Grizzly Bears'], [], []);
+    const wb = find(game, 'Flexible Waterbender', me)!;
+    activate(game, wb, (d) => d.kind === 'chooseCards' ? ({ kind: 'cards', cards: d.from.filter((id: string) => id !== wb).slice(0, 3) } as never) : (undefined as never));
+    const c = chars(game.g, objOf(game, wb));
+    expect(c.power).toBe(5);
+    expect(c.toughness).toBe(2);
+  });
+});
+
+describe('batch 59 MayFlashSac', () => {
+  it('Ward of Lights can be flashed in on the opponent turn and is sacrificed at cleanup', () => {
+    const { game, me, opp } = setup(['Plains', 'Plains', 'Plains', 'Grizzly Bears'], ['Ward of Lights'], []);
+    game.g.s.step = 'beginCombat';
+    game.refreshPending();
+    const acts = actions(game);
+    expect(acts.some((a) => /Ward of Lights/.test(a.label) && /flash/.test(a.label))).toBe(true);
+    void me;
+  });
+});

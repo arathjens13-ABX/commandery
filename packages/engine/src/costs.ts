@@ -12,9 +12,10 @@ import { matchesFilter, filterCtxFor } from './filters.js';
 import { moveObject, tapObject, addCounters, removeCounters, loseLife, millCards, drawCards } from './ops.js';
 import { counterKey, evalNum } from './values.js';
 import { emit, emitDiscardedAll } from './events.js';
+import { payManaSlots, canAffordSlots } from './cast.js';
 
 export interface CostPart {
-  t: 'sac' | 'discard' | 'life' | 'exileFromGrave' | 'exileAnyGrave' | 'exiledToGrave' | 'exileCtrlOrGrave' | 'exileFromHand' | 'exile' | 'subCounter' | 'addCounter' | 'tapXType' | 'untapXType' | 'return' | 'mill' | 'gainLife' | 'unattach' | 'reveal' | 'energy' | 'draw' | 'exert' | 'removeAnyCounter' | 'tapPower' | 'collectEvidence' | 'blight' | 'behold';
+  t: 'sac' | 'discard' | 'life' | 'exileFromGrave' | 'exileAnyGrave' | 'exiledToGrave' | 'exileCtrlOrGrave' | 'exileFromHand' | 'exile' | 'subCounter' | 'addCounter' | 'tapXType' | 'untapXType' | 'return' | 'mill' | 'gainLife' | 'unattach' | 'reveal' | 'energy' | 'draw' | 'exert' | 'removeAnyCounter' | 'waterbend' | 'tapPower' | 'collectEvidence' | 'blight' | 'behold';
   n: string; // count expression (int or 'X')
   filter?: string; // valid-card filter ('CARDNAME' => self)
   desc?: string;
@@ -95,6 +96,8 @@ export function parseCosts(cost: string | undefined): ParsedCosts {
         case 'Blight': out.parts.push({ t: 'blight', n: a[0] ?? '1', raw: tok }); break;
         // Behold a <type> (Lorwyn Eclipsed): choose a <type> you control or reveal one from your hand
         case 'Behold': part('behold', { filter: a[1] ?? 'Card', desc: a[2] }); break;
+        // Waterbend N (Avatar): pay {N}, and you may tap untapped artifacts and creatures you control to pay for {1} each
+        case 'Waterbend': part('waterbend'); break;
         case 'RemoveAnyCounter': part('removeAnyCounter', { counter: a[1] ?? 'Any', filter: a[2] ?? 'CARDNAME', desc: a[3] }); break;
         default: out.unsupported.push(`cost:${name}`);
       }
@@ -209,6 +212,11 @@ export function canPayParts(g: G, ctrl: PlayerId, source: GameObject | undefined
         if (costCandidates(g, ctrl, source, p, ctx).length < n) return false;
         break;
       }
+      case 'waterbend': {
+        const tappable = waterbendCands(g, ctrl, source, pc, new Set()).length;
+        if (tappable < n && !canAffordSlots(g, ctrl, parseManaCost(`{${n - tappable}}`).slots, new Set(source ? [source.id] : []))) return false;
+        break;
+      }
       case 'collectEvidence': if (g.inZone('graveyard', ctrl).reduce((a, o) => a + chars(g, o).cmc, 0) < n) return false; break;
       case 'blight': if (!g.battlefieldOf(ctrl).some((o) => chars(g, o).types.includes('creature'))) return false; break;
       case 'behold': if (!beholdCands(g, ctrl, source, p, ctx).length) return false; break;
@@ -278,6 +286,22 @@ export function* payParts(g: G, ctrl: PlayerId, source: GameObject | undefined, 
         g.s.revealed.push({ id: ++g.s.nextReveal, cards: chosen.map((o) => o.id), by: ctrl, to: 'all', reason: source ? g.nameOf(source) : 'cost' });
         g.log(`${g.pn(ctrl)} reveals ${chosen.map((o) => g.nameOf(o)).join(', ')}.`, { kind: 'game', player: ctrl });
         g.touch();
+        break;
+      }
+      case 'waterbend': {
+        const cands = waterbendCands(g, ctrl, source, pc, taken);
+        let chosen: GameObject[] = [];
+        if (cands.length) {
+          const resp = yield { kind: 'chooseCards', purpose: 'additionalCost', player: ctrl, prompt: `Waterbend ${n}: tap artifacts and creatures to help pay (each pays for {1})`, sourceId: source?.id, from: cands.map((o) => o.id), min: 0, max: Math.min(n, cands.length), cancellable };
+          if (resp.kind === 'cancel') return false;
+          chosen = resp.kind === 'cards' ? resp.cards.map((id) => g.mustObj(id)).slice(0, n) : [];
+        }
+        for (const o of chosen) { taken.add(o.id); tapObject(g, o, true); }
+        const left = n - chosen.length;
+        if (left > 0) {
+          const spent = yield* payManaSlots(g, ctrl, parseManaCost(`{${left}}`).slots, source, cancellable, source ? g.nameOf(source) : '', source && pc.tap ? new Set([source.id]) : undefined);
+          if (spent === null) return false;
+        }
         break;
       }
       case 'collectEvidence': {
@@ -397,4 +421,9 @@ function beholdCands(g: G, ctrl: PlayerId, source: GameObject | undefined, p: Co
   const fc = costFc(g, ctrl, source, ctx);
   const f = p.filter ?? 'Card';
   return [...g.battlefieldOf(ctrl), ...g.inZone('hand', ctrl)].filter((o) => o.id !== source?.id && matchesFilter(fc, f, o));
+}
+
+/** Untapped artifacts and creatures that may be tapped to help pay a Waterbend cost (not the ability's own source when it taps itself). */
+function waterbendCands(g: G, ctrl: PlayerId, source: GameObject | undefined, pc: ParsedCosts, taken: Set<string>): GameObject[] {
+  return g.battlefieldOf(ctrl).filter((o) => !o.tapped && !taken.has(o.id) && !(source && o.id === source.id && pc.tap) && chars(g, o).types.some((t) => t === 'artifact' || t === 'creature'));
 }
