@@ -79,6 +79,13 @@ export function resolveDefined(ctx: Ctx, def: string | undefined, ownTargets?: T
         }
         break;
       }
+      // "each player other than its controller" (Fractured Identity)
+      case 'NonTargetedController': {
+        const ctrls = new Set<string>();
+        for (const t of targets) if (t.kind === 'object') { const o = objOrLki(ctx, t.id); if (o) ctrls.add(o.controller); }
+        for (const p of g.alivePlayers()) if (!ctrls.has(p.id)) out.players.push(p.id);
+        break;
+      }
       case 'Remembered': remToResult(ctx, ctx.remembered, out); break;
       // remembered "as it last existed" (RememberLKI$): a card that left the battlefield still counts for its controller / power
       case 'DirectRemembered': remToResult(ctx, ctx.remembered, out, true); break;
@@ -147,7 +154,8 @@ export function resolveDefined(ctx: Ctx, def: string | undefined, ownTargets?: T
       case 'You.Controller': break;
       case 'TriggeredCards': { const ids = (ev?.extra?.cards as string[] | undefined) ?? (ev?.card ? [ev.card] : []); for (const id of ids) { const o = objOrLki(ctx, id); if (o) out.objects.push(o); } break; }
       case 'TriggeredCard': case 'TriggeredNewCard': case 'TriggeredNewCardLKICopy': if (ev?.card) { const o = objOrLki(ctx, ev.card); if (o) out.objects.push(o); } break;
-      case 'TriggeredCardLKICopy': case 'TriggeredCardLKI': if (ev?.oldId || ev?.card) { const o = (ev.oldId ? objOrLki(ctx, ev.oldId) : undefined) ?? (ev.card ? objOrLki(ctx, ev.card) : undefined); if (o) out.objects.push(o); } break;
+      // a card that just entered the battlefield is its own "LKI copy" (Frontier Siege's fight); otherwise the card as it last existed
+      case 'TriggeredCardLKICopy': case 'TriggeredCardLKI': if (ev?.to === 'battlefield' && ev.card && g.obj(ev.card)) out.objects.push(g.obj(ev.card)!); else if (ev?.oldId || ev?.card) { const o = (ev.oldId ? objOrLki(ctx, ev.oldId) : undefined) ?? (ev.card ? objOrLki(ctx, ev.card) : undefined); if (o) out.objects.push(o); } break;
       case 'TriggeredCardLKIController': if (ev?.oldId || ev?.card) { const o = objOrLki(ctx, (ev.oldId ?? ev.card)!); if (o) out.players.push(o.controller); } break;
       case 'TriggeredCardController': if (ev?.card) { const o = objOrLki(ctx, ev.card); if (o) out.players.push(o.controller); } break;
       case 'TriggeredCardOwner': if (ev?.card) { const o = objOrLki(ctx, ev.card); if (o) out.players.push(o.owner); } break;

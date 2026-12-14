@@ -237,6 +237,11 @@ function beginTurn(g: G): void {
     const counts = Object.values(s.turnInfo.cast).map((l) => l.length);
     s.lastTurnSpells = { total: counts.reduce((a, b) => a + b, 0), max: Math.max(0, ...counts) };
   }
+  // who each player attacked during their most recent turn ("players who attacked you during their last turn")
+  if (s.turn > 0 && s.activePlayer) {
+    const atk = Object.keys(s.turnInfo.tally ?? {}).filter((k) => k.startsWith(`attacked:${s.activePlayer}>`)).map((k) => k.split('>')[1]);
+    (s.lastTurnAttacked ??= {})[s.activePlayer] = atk;
+  }
   s.prevActive = s.activePlayer;
   s.turnInfo = newTurnInfo();
   s.stormCount = 0;

@@ -1,9 +1,19 @@
 import { registerEffect } from '../registry.js';
 import { putCountersOn } from './putCounter.js';
+import { num } from './util.js';
+import type { Gen } from '../util.js';
 
 registerEffect('Proliferate', {
-  handledParams: [],
-  *resolve(ctx) {
+  handledParams: ['Amount'],
+  *resolve(ctx, ab) {
+    // "proliferate a number of times equal to …" (Expand the Sphere)
+    const times = Math.max(0, num(ctx, ab, 'Amount', 1));
+    for (let t = 0; t < times; t++) yield* proliferateOnce(ctx);
+  },
+});
+
+function* proliferateOnce(ctx: Parameters<typeof num>[0]): Gen<void> {
+  {
     const g = ctx.g;
     const withCounters = g.inZone('battlefield').filter((o) => Object.values(o.counters).some((n) => n > 0));
     const players = g.alivePlayers().filter((p) => p.poison > 0 || Object.values(p.counters).some((n) => n > 0));
@@ -24,5 +34,5 @@ registerEffect('Proliferate', {
         for (const [k, v] of Object.entries(p.counters)) if (v > 0) yield* putCountersOn(ctx, { kind: 'player', id: pid }, k, 1);
       }
     }
-  },
-});
+  }
+}

@@ -29,3 +29,20 @@ for (const m of ['DamageDone', 'DamageDoneOnce', 'DamageDealtOnce']) {
     matches: check,
   });
 }
+
+// "Whenever one or more <sources> deal [combat] damage to <a player>" (DamageAll: Breeches, Contaminant Grafter): once per damaged
+// player per combat damage step; noncombat damage triggers per event
+registerTrigger('DamageAll', {
+  handledParams: ['ValidSource', 'ValidTarget', 'CombatDamage', 'OptionalDecider', 'PlayerTurn'],
+  events: ['DamageDone'],
+  matches(tc, ev) {
+    if (!check(tc, ev)) return false;
+    if (!ev.isCombat || !ev.target) return true;
+    const g = tc.g;
+    const key = `dmgall:${tc.source.id}:${tc.trig.raw.length}:${ev.target.id}:${g.s.step}`;
+    const t = (g.s.turnInfo.tally ??= {});
+    if (t[key]) return false;
+    t[key] = 1;
+    return true;
+  },
+});

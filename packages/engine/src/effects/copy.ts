@@ -3,7 +3,7 @@ import type { CardFace, ScriptAbility } from '@commandery/shared';
 import { registerEffect } from '../registry.js';
 import { createToken } from '../ops.js';
 import { EngineUnsupported } from '../resolve.js';
-import { resolveDefined } from '../defined.js';
+import { objOrLki, resolveDefined } from '../defined.js';
 import { addEffect } from '../effectsUtil.js';
 import { CARD_TYPES, COLOR_NAME } from '../characteristics.js';
 import { applyReplacements } from '../replace.js';
@@ -20,6 +20,8 @@ registerEffect('CopyPermanent', {
     let srcs = subjects(ctx, ab, 'Self').objects;
     // Embalm / eternalize / encore: the card was exiled to pay the cost, so "Self" is the card as it last existed
     if (!srcs.length && (p.Defined ?? 'Self') === 'Self' && ctx.sourceLki?.obj) srcs = [ctx.sourceLki.obj];
+    // the copied permanent already left (Fractured Identity exiles it first): copy it as it last existed
+    if (!srcs.length && p.Defined === 'Targeted') srcs = ctx.targets.filter((t) => t.kind === 'object').map((t) => objOrLki(ctx, t.id)).filter((o): o is NonNullable<typeof o> => !!o);
     // Populate (701.36): copy a creature token you control. Choices$: copy one of the matching permanents (or of the Defined cards).
     const choice = p.Populate === 'True' ? 'Creature.token+YouCtrl' : p.Choices;
     if (choice) {

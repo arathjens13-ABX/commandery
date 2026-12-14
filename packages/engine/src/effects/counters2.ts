@@ -92,7 +92,7 @@ function* manifestOne(ctx: Parameters<NonNullable<ReturnType<typeof import('../r
 }
 
 registerEffect('Manifest', {
-  handledParams: ['Amount', 'Defined', 'DefinedPlayer', 'RememberManifested', 'Choices', 'ChoiceZone', 'ValidTgts', 'TgtPrompt', 'TargetMin', 'TargetMax'],
+  handledParams: ['Amount', 'Defined', 'DefinedPlayer', 'RememberManifested', 'Choices', 'ChoiceZone', 'ValidTgts', 'TgtPrompt', 'TargetMin', 'TargetMax', 'Shuffle'],
   aiKind: 'token',
   *resolve(ctx, ab) {
     const g = ctx.g;
@@ -116,7 +116,11 @@ registerEffect('Manifest', {
     if (p.ValidTgts) throw new EngineUnsupported('Manifest variant');
     const who: PlayerId = p.DefinedPlayer ? resolveDefined(ctx, p.DefinedPlayer).players[0] ?? ctx.controller : ctx.controller;
     let cards: GameObject[];
-    if (p.Defined) cards = resolveDefined(ctx, p.Defined).objects.map((o) => g.obj(o.id)).filter((o): o is GameObject => !!o);
+    if (p.Defined) {
+      cards = resolveDefined(ctx, p.Defined).objects.map((o) => g.obj(o.id)).filter((o): o is GameObject => !!o);
+      // "shuffle those cards, then manifest them" (Ghastly Conscription): nobody knows which face-down card is which
+      if (p.Shuffle === 'True') cards = g.shuffleArr([...cards]);
+    }
     else {
       const n = num(ctx, ab, 'Amount', 1);
       cards = g.s.lists[who].library.slice(-n).reverse().map((id) => g.mustObj(id));

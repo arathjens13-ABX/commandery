@@ -137,6 +137,11 @@ function commonTriggerChecks(g: G, tc: TrigCtx, _ev: GameEvent): boolean {
   const ctrl = tc.controller;
   if (p.PlayerTurn === 'True' && g.s.activePlayer !== ctrl) return false;
   if (p.OpponentTurn === 'True' && g.s.activePlayer === ctrl) return false;
+  // "sacrifice it unless {W} was spent to cast it" (ManaNotSpent$ W, Court Hussar): no trigger when that mana was spent
+  if (p.ManaNotSpent) {
+    const spent = tc.source.cast?.colorsSpent ?? [];
+    if (tc.source.cast && p.ManaNotSpent.split(/\s+/).every((c) => spent.includes(c as never))) return false;
+  }
   const ctx = ctxForSource(g, tc.source, tc.svars);
   ctx.controller = ctrl;
   // intervening "if" words on the trigger line itself (603.4): these were ignored, so the trigger fired even when false

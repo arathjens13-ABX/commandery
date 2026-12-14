@@ -99,3 +99,11 @@ registerStatic('CantSacrifice', {
     return true;
   },
 });
+
+// "You may have it assign its combat damage as though it weren't blocked" (Thorn Elemental-style; Indomitable Might, Rhox)
+registerStatic('AssignCombatDamageAsUnblocked', {
+  handledParams: ['ValidCard', 'Optional', 'EffectZone', 'Description', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone'],
+  applies(sc, subject) {
+    return !!subject && typeof subject !== 'string' && matchSubject(sc, 'ValidCard', subject);
+  },
+});

@@ -7,7 +7,7 @@ import { emit } from '../events.js';
 import { resolveDefined } from '../defined.js';
 import { registerFilterProp } from '../registry.js';
 registerFilterProp('IsMonstrous', (_fc, c) => typeof c !== 'string' && !!c.special?.monstrous);
-import { matchesFilter, filterCtxFor } from '../filters.js';
+import { matchesFilter, filterCtxFor, filterCtxOf } from '../filters.js';
 import { applyReplacements } from '../replace.js';
 import type { Ctx } from '../registry.js';
 import type { Gen } from '../util.js';
@@ -153,7 +153,7 @@ registerEffect('PutCounterAll', {
   *resolve(ctx, ab) {
     const type = counterKey(ab.params.CounterType ?? 'P1P1');
     const n = num(ctx, ab, 'CounterNum', 1);
-    const fc = filterCtxFor(ctx.g, ctx.controller, ctx.source, ctx.svars);
+    const fc = filterCtxOf(ctx);
     fc.x = ctx.x;
     if (!fc.targets) fc.targets = ctx.targets;
     if (!fc.remembered) fc.remembered = ctx.remembered;

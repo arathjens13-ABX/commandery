@@ -112,6 +112,9 @@ for (const w of DEFINED_WORDS) {
   if (['Remembered', 'Imprinted', 'Targeted'].includes(name) || name.startsWith('Triggered') || name === 'ParentTarget' || name === 'TargetedCard') r(name, (fc, c) => definedSetHas(fc, w, c, false) === true);
 }
 
+// "Creature.!TriggeredAttacker+attacking Opponent" (Martial Impetus): the attacking creature of the Attacks event
+r('TriggeredAttacker', (fc, c) => definedSetHas(fc, 'triggeredcard', c, false) === true);
+
 // "sharesXWith <Defined>": only registered for well-understood Defined words.
 type Shares = (fc: FilterCtx, a: GameObject, b: GameObject) => boolean;
 const SHARES: Record<string, Shares> = {

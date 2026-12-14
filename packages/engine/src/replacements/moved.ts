@@ -50,6 +50,14 @@ registerReplacement('Moved', {
       };
       if (!(resp.kind === 'options' && resp.ids[0] === 'yes')) return { ev: out };
     }
+    // "enters tapped with two charge counters" (Vivid lands): Tap$ with a PutCounter ETB sub-ability, applied in order
+    const chain = [sub];
+    for (let nx = sub; nx.params.SubAbility; ) {
+      const n2 = svarAbility(rc.svars, nx.params.SubAbility);
+      if (!n2 || !(n2.api === 'Tap' || (n2.api === 'PutCounter' && n2.params.ETB === 'True'))) break;
+      chain.push(n2); nx = n2;
+    }
+    for (const sub of chain) {
     if (sub.api === 'Tap') {
       // "enters tapped unless you control two or more basic lands" (check lands, fast lands, ...): the Tap only happens if its
       // Condition holds, judged before the land is on the battlefield
@@ -112,6 +120,7 @@ registerReplacement('Moved', {
         }
         if (any) { now.counters = before; x.counters = counters; }
       }
+    }
     }
     return { ev: out };
   },

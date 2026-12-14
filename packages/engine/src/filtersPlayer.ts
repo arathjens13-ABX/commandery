@@ -48,3 +48,6 @@ rp('controls', (fc, p, a) => {
   const pfc = { ...fc, controller: p };
   return fc.g.battlefieldOf(p).some((o) => matchesFilter(pfc, a, o));
 });
+
+// "players who attacked you during their last turn" (Weathered Sentinels, O-Kagachi)
+r('attackedYouTheirLastTurn', (fc, p) => !!fc.g.s.lastTurnAttacked?.[p]?.includes(fc.controller));

@@ -22,7 +22,7 @@ export function svarClosure(all: Record<string, string>, names: string[]): Recor
 }
 import type { Mods } from '../state.js';
 import type { Color } from '@commandery/shared';
-import { matchesFilter, filterCtxFor } from '../filters.js';
+import { matchesFilter, filterCtxFor, filterCtxOf } from '../filters.js';
 
 function build(ctx: Parameters<typeof num>[0], ab: Parameters<typeof num>[1]): Mods {
   const p = ab.params;
@@ -78,7 +78,7 @@ registerEffect('Animate', {
 registerEffect('AnimateAll', {
   handledParams: [...PARAMS, 'ValidCards'],
   *resolve(ctx, ab) {
-    const fc = filterCtxFor(ctx.g, ctx.controller, ctx.source, ctx.svars);
+    const fc = filterCtxOf(ctx);
     fc.x = ctx.x;
     if (!fc.targets) fc.targets = ctx.targets;
     if (!fc.remembered) fc.remembered = ctx.remembered;

@@ -94,7 +94,7 @@ describe('batch 19', () => {
     playUntil(game, (gm) => gm.g.s.activePlayer !== me, () => [{ attacker: bears, target: { kind: 'player', id: opp } }, { attacker: giant, target: { kind: 'player', id: opp } }]);
     // {2} floats in main1 only, so it's gone by combat: nothing can be paid, both attacks are dropped
     expect(game.g.player(opp).life).toBe(life0);
-    expect(logText(game).some((e) => /doesn't pay to attack/.test(e))).toBe(true);
+    expect(logText(game).some((e) => /doesn't pay the attack tax/.test(e))).toBe(true);
   });
   it('Propaganda: paying with lands lets the creature attack', () => {
     const { game, me, opp } = setup(['Grizzly Bears', 'Wastes', 'Wastes'], [], ['Propaganda']);

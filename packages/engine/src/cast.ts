@@ -1206,6 +1206,8 @@ export function canActivate(g: G, player: PlayerId, o: GameObject, c: Chars, ab:
   ctx.controller = player;
   try {
     if (!conditionOk(ctx, p)) return false;
+    // "Activation$ Threshold" (Cephalid Coliseum), Metalcraft, Hellbent, Delirium, Blessing, Solved: an ability word's condition
+    if (p.Activation && !(p.Activation === 'Solved' ? !!o.special?.solved : conditionOk(ctx, { Condition: p.Activation }))) return false;
   } catch {
     return false;
   }

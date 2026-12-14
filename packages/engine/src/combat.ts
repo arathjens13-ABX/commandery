@@ -92,7 +92,7 @@ export function* declareAttackers(g: G): Gen<void> {
   }
   yield* payAttackTaxes(g, ap, declared);
   s.combat.attackers = declared;
-  { const t = (s.turnInfo.tally ??= {}); for (const a of declared) t[`attacked:${ap}>${a.defender}`] = 1; }
+  { const t = (s.turnInfo.tally ??= {}); for (const a of declared) { t[`attacked:${ap}>${a.defender}`] = 1; t[`atkcount:${a.id}`] = (t[`atkcount:${a.id}`] ?? 0) + 1; } }
   s.combat.attackersDeclared = true;
   for (const a of declared) {
     const o = g.mustObj(a.id);
@@ -148,7 +148,10 @@ function* payAttackTaxes(g: G, ap: PlayerId, declared: CombatAttacker[]): Gen<vo
   if (generic > 0) {
     const src = statics[0].source;
     const ctx = ctxForSource(g, src, statics[0].svars);
-    ctx.sourceName = genericIds.size === 1 ? `Attacking with ${g.r([...genericIds][0])}` : `Attacking with ${genericIds.size} creatures`;
+    // name the card that taxes the attack (Propaganda, Ghostly Prison ...) so the prompt doesn't read like the attacker's own ability
+    const taxNames = [...new Set(statics.map((sc) => (sc.source ? g.nameOf(sc.source) : '')).filter(Boolean))].join(' / ');
+    const what = genericIds.size === 1 ? g.r([...genericIds][0]) : `${genericIds.size} creatures`;
+    ctx.sourceName = `${taxNames || 'Attack tax'} (attacking with ${what})`;
     const paid = yield* offerUnlessCost(ctx, ap, String(generic), true);
     if (!paid) for (const id of genericIds) drop.add(id);
   }
@@ -161,7 +164,7 @@ function* payAttackTaxes(g: G, ap: PlayerId, declared: CombatAttacker[]): Gen<vo
     if (!paid) drop.add(x.id);
   }
   if (!drop.size) return;
-  g.log(`${g.pn(ap)} doesn't pay to attack with ${[...drop].map((id) => g.r(id)).join(', ')}.`, { kind: 'game', player: ap });
+  g.log(`${g.pn(ap)} doesn't pay the attack tax, so ${[...drop].map((id) => g.r(id)).join(', ')} ${drop.size === 1 ? 'doesn\'t' : 'don\'t'} attack.`, { kind: 'game', player: ap });
   for (let i = declared.length - 1; i >= 0; i--) if (drop.has(declared[i].id)) declared.splice(i, 1);
 }
 
@@ -346,6 +349,14 @@ export function* combatDamage(g: G, step: 'first' | 'regular'): Gen<void> {
     if (blockers.length === 0) {
       if (trample) assignments.push({ source: a.id, to: defenderRef, amount: power });
       continue;
+    }
+    // assign combat damage as though it weren't blocked (702.? / Thorn Elemental, Rhox, Indomitable Might)
+    if (c.keywords.some((k) => /assign its combat damage as though it weren't blocked/.test(k)) || queryStatic(g, 'AssignCombatDamageAsUnblocked', o)) {
+      const r = yield {
+        kind: 'chooseOption', purpose: 'other', player: o.controller, sourceId: o.id, prompt: `Have ${g.nameOf(o)} assign its combat damage as though it weren't blocked?`,
+        options: [{ id: 'yes', label: 'Yes, to the player or planeswalker it attacks' }, { id: 'no', label: 'No, to its blockers' }], min: 1, max: 1, cancellable: false,
+      };
+      if (r.kind === 'options' && r.ids[0] === 'yes') { assignments.push({ source: a.id, to: defenderRef, amount: power }); continue; }
     }
     if (blockers.length === 1 && !trample) {
       assignments.push({ source: a.id, to: { kind: 'object', id: blockers[0].id }, amount: power });

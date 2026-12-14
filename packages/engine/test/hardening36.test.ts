@@ -6,6 +6,7 @@ import { botRespond } from '../src/bot.js';
 import { chars } from '../src/characteristics.js';
 import { createCardObject, dealDamage } from '../src/ops.js';
 import { evalNum } from '../src/values.js';
+import { getEffect } from '../src/registry.js';
 import { buildView } from '../src/view.js';
 import { performSBA } from '../src/sba.js';
 import { queryStatic } from '../src/statics.js';
@@ -111,5 +112,79 @@ describe('Auras that enchant players (Ur-Dragon precon curses)', () => {
     let attacked = false;
     playUntil(game, (gm) => attacked && gm.g.s.step !== 'declareAttackers' && gm.g.s.stack.length === 0, (gm, pid) => { if (pid !== me || attacked) return []; attacked = true; return [{ attacker: bear, target: { kind: 'player', id: opp } }]; });
     expect(game.g.s.battlefield.filter((id) => game.g.s.objects[id].controller === me && /Gold/.test(nameOf(game, id as ObjectId))).length).toBe(1);
+  });
+});
+
+describe('batch 36', () => {
+  it('Activation$ Threshold: Cephalid Coliseum needs seven cards in your graveyard', () => {
+    const { game, me } = setup(['Cephalid Coliseum'], []);
+    const cc = find(game, 'Cephalid Coliseum', me);
+    addMana(game, me, { U: 1 }); game.refreshPending();
+    const can = () => actions(game).some((a) => a.type === 'activate' && a.card === cc && /draws three/i.test(a.label));
+    expect(can()).toBe(false);
+    for (let i = 0; i < 7; i++) createCardObject(game.g, c('Island').id, me, 'graveyard');
+    game.g.touch(); game.refreshPending();
+    expect(can()).toBe(true);
+  });
+  it('Proliferate Amount: proliferates that many times', () => {
+    const { game, me } = setup(['Grizzly Bears'], []);
+    const bear = game.g.s.objects[find(game, 'Grizzly Bears', me)];
+    bear.counters.P1P1 = 1;
+    const ctx = { g: game.g, controller: me, source: bear, svars: {}, targets: [], remembered: [], imprinted: [], scratch: {}, sourceName: 'x' } as never;
+    const ab = { kind: 'DB', api: 'Proliferate', params: { Amount: '3' }, raw: '' };
+    const it2 = (getEffect('Proliferate')!.resolve as (c: never, a: never) => Generator<unknown, void, unknown>)(ctx, ab as never);
+    let r = it2.next();
+    while (!r.done) { const d = r.value as { kind: string; from?: string[] }; r = it2.next(d.kind === 'chooseCards' ? { kind: 'cards', cards: d.from } : { kind: 'options', ids: [] }); }
+    expect(bear.counters.P1P1).toBe(4);
+  });
+  it('ManaNotSpent: Court Hussar is sacrificed unless {W} was spent', () => {
+    const { game, me } = setup([], ['Court Hussar']);
+    addMana(game, me, { U: 1, C: 2 }); game.refreshPending();
+    castName(game, 'Court Hussar');
+    expect(named(game, me, 'Court Hussar').length).toBe(0);
+  });
+  it('attackedYouTheirLastTurn and the Oreskos Explorer count', () => {
+    const { game, me, opp } = setup(['Plains'], []);
+    const fc = filterCtxFor(game.g, me, game.g.s.objects[find(game, 'Plains', me)]);
+    expect(matchesFilter(fc, 'Player.attackedYouTheirLastTurn', opp)).toBe(false);
+    game.g.s.lastTurnAttacked = { [opp]: [me] };
+    expect(matchesFilter(fc, 'Player.attackedYouTheirLastTurn', opp)).toBe(true);
+    createCardObject(game.g, c('Forest').id, opp, 'battlefield'); createCardObject(game.g, c('Forest').id, opp, 'battlefield');
+    const ctx = { g: game.g, controller: me, source: game.g.s.objects[find(game, 'Plains', me)] } as never;
+    expect(evalNum(ctx, 'PlayerCountPropertywithAtLeast1MoreLandsThanYou$Amount')).toBe(1);
+  });
+  it('TokenCreatedOnce OnlyFirst: Akim makes a Bird only the first time each turn', () => {
+    const { game, me } = setup(['Akim, the Soaring Wind'], ['Raise the Alarm', 'Raise the Alarm']);
+    addMana(game, me, { W: 2, C: 2 }); game.refreshPending();
+    castName(game, 'Raise the Alarm');
+    castName(game, 'Raise the Alarm');
+    const birds = game.g.s.battlefield.filter((id) => game.g.s.objects[id].controller === me && /Bird/.test(nameOf(game, id as ObjectId)));
+    expect(birds.length).toBe(1);
+  });
+});
+
+describe('AGR bugs 2', () => {
+  it('Propaganda only taxes attacks on its controller', () => {
+    const { game, me, opp } = setup([], [], [], [], 3);
+    const third = game.g.s.seatOrder.find((p) => p !== me && p !== opp)!;
+    createCardObject(game.g, c('Propaganda').id, opp, 'battlefield');
+    const bear = createCardObject(game.g, c('Grizzly Bears').id, me, 'battlefield'); bear.sick = false;
+    game.g.touch(); game.refreshPending();
+    let prompts = 0;
+    let attacked = false;
+    playUntil(game, (gm) => attacked && gm.g.s.step !== 'declareAttackers', (gm, pid) => { if (pid !== me || attacked) return []; attacked = true; return [{ attacker: bear.id, target: { kind: 'player', id: third } }]; }, (d, gm) => { if (pend(gm).player === me && d.kind === 'chooseOption' && /Attacking/.test(d.prompt)) prompts++; return undefined; });
+    expect(prompts).toBe(0);
+    expect(game.g.s.log.some((l) => /attacks .* with/.test(l.text))).toBe(true);
+  });
+  it('Frontier Siege (Khans) adds {G}{G} at the beginning of each of your main phases', () => {
+    const { game, me } = setup([], ['Frontier Siege']);
+    for (let i = 0; i < 10; i++) { createCardObject(game.g, c('Island').id, me, 'library'); createCardObject(game.g, c('Island').id, game.g.s.seatOrder[1], 'library'); }
+    addMana(game, me, { G: 1, C: 3 }); game.refreshPending();
+    castName(game, 'Frontier Siege', (d) => d.kind === 'chooseOption' && d.options.some((o) => o.id === 'Khans') ? { kind: 'options', ids: ['Khans'] } : undefined);
+    const fs = game.g.s.objects[find(game, 'Frontier Siege', me)];
+    expect(fs.chosen.mode).toBe('Khans');
+    let g2 = -1;
+    playUntil(game, (gm) => { if (gm.g.s.activePlayer === me && gm.g.s.turn > 1 && gm.g.s.step === 'main1' && gm.g.s.stack.length === 0) { g2 = (gm.g.player(me).mana as unknown as Record<string, number>).G ?? 0; return true; } return false; });
+    expect(g2).toBe(2);
   });
 });
