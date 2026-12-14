@@ -8,7 +8,7 @@ import { goaders } from './combat.js';
 const r = registerFilterProp;
 const ZONES = ['Battlefield', 'Graveyard', 'Hand', 'Stack', 'Exile', 'Library', 'Command'];
 for (const z of ZONES) r('inZone' + z, (_fc, c) => !!obj(c) && obj(c)!.zone === z.toLowerCase());
-r('inRealZoneExile', (_fc, c) => !!obj(c) && obj(c)!.zone === 'exile');
+for (const z of ZONES) r('inRealZone' + z, (_fc, c) => !!obj(c) && obj(c)!.zone === z.toLowerCase());
 
 const linked = (fc: FilterCtx, o: GameObject) => !!fc.source?.linked?.includes(o.id);
 r('ExiledWithSource', (fc, c) => { const o = obj(c); return !!o && o.zone === 'exile' && linked(fc, o); });

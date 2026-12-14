@@ -302,7 +302,7 @@ export function* payParts(g: G, ctrl: PlayerId, source: GameObject | undefined, 
           if (resp.kind === 'cancel') return false;
           if (resp.kind === 'cards' && resp.cards[0]) pick = g.mustObj(resp.cards[0]);
         }
-        if (pick) { addCounters(g, { kind: 'object', id: pick.id }, 'M1M1', n); g.log(`${g.pn(ctrl)} blights ${n}: ${g.r(pick)} gets ${n} -1/-1 counter${n === 1 ? '' : 's'}.`); }
+        if (pick) { addCounters(g, { kind: 'object', id: pick.id }, 'M1M1', n, ctrl); g.log(`${g.pn(ctrl)} blights ${n}: ${g.r(pick)} gets ${n} -1/-1 counter${n === 1 ? '' : 's'}.`); }
         break;
       }
       case 'behold': {

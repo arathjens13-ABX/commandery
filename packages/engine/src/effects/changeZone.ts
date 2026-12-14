@@ -14,6 +14,7 @@ import type { Gen } from '../util.js';
 import { subjects, num, chooseCards } from './util.js';
 import { matchesFilter, filterCtxFor } from '../filters.js';
 import { resolveDefined } from '../defined.js';
+import { evalNum } from '../values.js';
 import type { ScriptAbility } from '@commandery/shared';
 
 /** Mods of a `StaticEffect$` SVar (`Mode$ Continuous | Affected$ Card.IsRemembered | AddType$ Zombie | AddColor$ Black`). */
@@ -74,7 +75,22 @@ export function* moveAll(ctx: Ctx, ab: ScriptAbility, objs: GameObject[], dest: 
     const opts = moveOptsFor(ctx, ab, chooser);
     let to = dest;
     // "Its owner puts it on the top or bottom of their library" (DestinationAlternative$ + AlternativeDecider$)
-    if (ab.params.DestinationAlternative) {
+    // DestAltSVar$: the alternative is only available when the value is nonzero ("if it's a Plains, you may put it onto the
+    // battlefield instead", Emeria Shepherd); MANDATORY makes it the destination outright (kicked Gaea's Blessing-likes)
+    let altGate = true;
+    let altForced = false;
+    if (ab.params.DestinationAlternative && ab.params.DestAltSVar) {
+      const raw = ab.params.DestAltSVar.trim();
+      altForced = raw.startsWith('MANDATORY ');
+      const expr = altForced ? raw.slice('MANDATORY '.length).trim() : raw;
+      let v = 0;
+      try { v = evalNum(ctx, expr); } catch { v = 0; }
+      altGate = v > 0;
+    }
+    if (ab.params.DestinationAlternative && altGate && altForced) {
+      to = zoneOf(ab.params.DestinationAlternative, dest);
+      if (ab.params.LibraryPositionAlternative !== undefined) opts.position = parseInt(ab.params.LibraryPositionAlternative, 10) < 0 ? 'bottom' : 'top';
+    } else if (ab.params.DestinationAlternative && altGate) {
       const dec = ab.params.AlternativeDecider === 'TargetedOwner' || ab.params.AlternativeDecider === 'Owner' ? cur.owner : ab.params.AlternativeDecider === 'TargetedController' ? cur.controller : (resolveDefined(ctx, ab.params.AlternativeDecider ?? 'You').players[0] ?? ctx.controller);
       const altZone = zoneOf(ab.params.DestinationAlternative, dest);
       const altPos = ab.params.LibraryPositionAlternative !== undefined ? (parseInt(ab.params.LibraryPositionAlternative, 10) < 0 ? 'bottom' : 'top') : undefined;
@@ -134,7 +150,7 @@ const LAND_TYPES = new Set(['Plains', 'Island', 'Swamp', 'Mountain', 'Forest', '
 const PARAMS = [
   'Origin', 'Destination', 'Defined', 'ValidTgts', 'ThisDefinedAndTgts', 'DifferentNames', 'ChangeType', 'ChangeTypeDesc', 'ChangeNum', 'RememberChanged', 'Reveal', 'Shuffle', 'ShuffleNonMandatory', 'Tapped', 'Attacking', 'Unearth', 'Transformed',
   'Mandatory', 'Optional', 'GainControl', 'LibraryPosition', 'Hidden', 'NoLooking', 'SelectPrompt', 'DefinedPlayer', 'Chooser', 'NoReveal', 'FaceDown', 'WithCountersType',
-  'WithCountersAmount', 'Imprint', 'Unimprint', 'ImprintLast', 'ForgetChanged', 'TgtZone', 'AtEOT', 'Reorder', 'RememberLKI', 'Fizzle', 'Optional', 'Exiler', 'ExileFaceDown', 'ShareLandType', 'NoShuffle', 'AtRandom', 'OriginAlternative', 'AlternativeDecider', 'AlternativeMessage', 'StaticEffect', 'DestinationAlternative', 'LibraryPositionAlternative', 'AttachedTo',
+  'WithCountersAmount', 'Imprint', 'Unimprint', 'ImprintLast', 'ForgetChanged', 'TgtZone', 'AtEOT', 'Reorder', 'RememberLKI', 'Fizzle', 'Optional', 'Exiler', 'ExileFaceDown', 'ShareLandType', 'NoShuffle', 'AtRandom', 'OriginAlternative', 'AlternativeDecider', 'AlternativeMessage', 'StaticEffect', 'DestinationAlternative', 'LibraryPositionAlternative', 'DestAltSVar', 'AttachedTo',
 ];
 
 registerEffect('ChangeZone', {
