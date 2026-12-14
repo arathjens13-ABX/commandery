@@ -72,7 +72,8 @@ registerTrigger('CounterAdded', {
     return validCard(tc, ev);
   },
 });
-registerTrigger('Taps', { handledParams: ['ValidCard'], events: ['Taps'], matches(tc, ev) { return validCard(tc, ev); } });
+// Attacker$ True/False: "becomes tapped, if it isn't being declared as an attacker" (Verity Circle, Rhoda)
+registerTrigger('Taps', { handledParams: ['ValidCard', 'Attacker'], events: ['Taps'], matches(tc, ev) { const a = tc.trig.params.Attacker; if (a && (a === 'True') !== !!ev.extra?.attacker) return false; return validCard(tc, ev); } });
 registerTrigger('Untaps', { handledParams: ['ValidCard'], events: ['Untaps'], matches(tc, ev) { return validCard(tc, ev); } });
 registerTrigger('AbilityResolves', {
   handledParams: ['ValidSource', 'ValidSpellAbility'],

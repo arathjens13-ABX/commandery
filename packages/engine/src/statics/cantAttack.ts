@@ -126,3 +126,14 @@ registerStatic('AttackRestrict', {
   handledParams: ['MaxAttackers', 'ValidDefender', 'EffectZone', 'Description', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone'],
   applies() { return false; },
 });
+// "Creatures you control can't have -1/-1 counters put on them" (Solemnity-likes, Darksteel Angel's companion lines)
+registerStatic('CantPutCounter', {
+  handledParams: ['ValidCard', 'ValidPlayer', 'CounterType', 'EffectZone', 'Description', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone'],
+  applies(sc, subject, extra) {
+    if (!subject) return false;
+    const ct = sc.st.params.CounterType;
+    if (ct && extra?.counter && ct !== extra.counter) return false;
+    if (typeof subject === 'string') return !!sc.st.params.ValidPlayer && matchesFilter(staticFc(sc), sc.st.params.ValidPlayer, subject);
+    return !!sc.st.params.ValidCard && matchSubject(sc, 'ValidCard', subject);
+  },
+});

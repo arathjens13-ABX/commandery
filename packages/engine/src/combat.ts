@@ -114,7 +114,7 @@ export function* declareAttackers(g: G): Gen<void> {
   s.combat.attackersDeclared = true;
   for (const a of declared) {
     const o = g.mustObj(a.id);
-    if (!hasKeyword(chars(g, o), 'Vigilance')) tapObject(g, o, true);
+    if (!hasKeyword(chars(g, o), 'Vigilance')) tapObject(g, o, true, { attacker: true });
     o.flags['attacked'] = true;
     s.turnInfo.attacked.push(o.id);
   }

@@ -79,6 +79,16 @@ registerStatic('CantGainLife', {
 });
 // "Your life total can't change" (Teferi's Protection, Platinum Emperion) / "You can't lose life" (Phyrexian Unlife-likes): ops.ts gainLife / loseLife / damage
 for (const mode of ['CantChangeLife', 'CantLoseLife']) registerStatic(mode, { handledParams: ['ValidPlayer', ...COND], applies(sc, subject) { return typeof subject === 'string' && matchSubject(sc, 'ValidPlayer', subject); } });
+// "Players can't draw cards" (Maralen of the Mornsong), "Each opponent can't draw more than one card each turn" (Narset, Parter of Veils): ops.ts drawCards
+registerStatic('CantDraw', {
+  handledParams: ['ValidPlayer', 'DrawLimit', ...COND],
+  applies(sc, subject, extra) {
+    if (typeof subject !== 'string') return false;
+    if (sc.st.params.ValidPlayer && !matchSubject(sc, 'ValidPlayer', subject)) return false;
+    const lim = sc.st.params.DrawLimit;
+    return lim === undefined || ((extra?.drawn as number) ?? 0) >= (parseInt(lim, 10) || 0);
+  },
+});
 registerStatic('MinMaxBlocker', { handledParams: ['Min', 'Max', ...COND], amount: () => 0 });
 registerStatic('AdditionalLandDrop', { handledParams: ['Num', 'Player', ...COND], amount: (sc) => parseInt(sc.st.params.Num ?? '1', 10) || 1 });
 registerStatic('DoesntUntap', { handledParams: ['ValidCard', ...COND], applies(sc, subject) { return !!subject && typeof subject !== 'string' && matchSubject(sc, 'ValidCard', subject); } });

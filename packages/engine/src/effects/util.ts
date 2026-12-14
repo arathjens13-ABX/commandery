@@ -1,4 +1,5 @@
 // Shared helpers for effect handlers.
+import { chars } from '../characteristics.js';
 import type { PlayerId, ScriptAbility } from '@commandery/shared';
 import type { GameObject } from '../state.js';
 import type { Ctx } from '../registry.js';
@@ -21,6 +22,12 @@ export function subjects(ctx: Ctx, ab: ScriptAbility, defaultDef?: string): { ob
     }
     // ThisDefinedAndTgts$ Self: "return CARDNAME and target creature you control" (the source is affected too, untargeted)
     if (p.ThisDefinedAndTgts) for (const o of resolveDefined(ctx, p.ThisDefinedAndTgts).objects) if (ctx.g.obj(o.id) && !objects.some((x) => x.id === o.id)) objects.unshift(ctx.g.obj(o.id)!);
+    // Radiance (Cleansing Beam, Bathe in Light): "target creature and each other creature that shares a color with it"
+    if (p.Radiance === 'True') for (const t of [...objects]) {
+      const cols = chars(ctx.g, t).colors;
+      if (!cols.length) continue;
+      for (const o of ctx.g.inZone('battlefield')) if (!objects.includes(o) && chars(ctx.g, o).types.includes('creature') && chars(ctx.g, o).colors.some((c) => cols.includes(c))) objects.push(o);
+    }
     return { objects, players };
   }
   const def = p.Defined ?? defaultDef;

@@ -45,7 +45,7 @@ registerEffect('ImmediateTrigger', {
 });
 
 /** Run the SVar chain `name` once with `ctx.remembered`/`imprinted` extended by `ref`. */
-function* runWith(ctx: Ctx, subName: string, ref: string, useImprinted: boolean): Generator<any, void, any> {
+function* runWithBase(ctx: Ctx, subName: string, ref: string, useImprinted: boolean): Generator<any, void, any> {
   const sub = svarAbility(ctx.svars, subName);
   if (!sub) throw new EngineUnsupported(`missing SVar ${subName}`);
   ensureUntargeted(ctx, sub);
@@ -60,11 +60,19 @@ function* runWith(ctx: Ctx, subName: string, ref: string, useImprinted: boolean)
 }
 
 registerEffect('RepeatEach', {
-  handledParams: ['RepeatSubAbility', 'RepeatPlayers', 'RepeatCards', 'DefinedCards', 'UseImprinted', 'Zone', 'StartingWith', 'ClearRememberedBeforeLoop', 'ClearRemembered', 'DamageMap', 'ChangeZoneTable', 'ChooseOrder'],
+  handledParams: ['RepeatSubAbility', 'RepeatPlayers', 'RepeatCards', 'DefinedCards', 'UseImprinted', 'Zone', 'StartingWith', 'ClearRememberedBeforeLoop', 'ClearRemembered', 'DamageMap', 'ChangeZoneTable', 'ChooseOrder', 'AmountFromVotes'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;
     const sub = p.RepeatSubAbility;
+    // "for each vote a player received" (secret council): SVar Votes is the number of votes the current player or card got
+    const votes = p.AmountFromVotes === 'True' ? ((ctx.scratch.votes as Record<string, number> | undefined) ?? {}) : undefined;
+    const runWith = function* (c: Ctx, s: string, ref: string, im: boolean) {
+      if (!votes) { yield* runWithBase(c, s, ref, im); return; }
+      const saved = c.svars;
+      c.svars = { ...saved, Votes: String(votes[ref.replace(/^p:/, '')] ?? 0) };
+      try { yield* runWithBase(c, s, ref, im); } finally { c.svars = saved; }
+    };
     if (!sub) throw new EngineUnsupported('RepeatEach without RepeatSubAbility');
     if (p.ClearRememberedBeforeLoop === 'True') ctx.remembered.length = 0;
     const imp = p.UseImprinted === 'True';

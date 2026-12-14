@@ -12,18 +12,35 @@ import { filterCtxOf, matchesFilter } from '../filters.js';
 import { ensureUntargeted } from './util.js';
 
 registerEffect('Vote', {
-  handledParams: ['Defined', 'Choices', 'VoteTiedAbility', 'StoreVoteNum', 'VoteCard', 'VoteSubAbility', 'VoteMessage', 'AILogic', 'StackDescription'],
+  handledParams: ['Defined', 'Choices', 'VoteTiedAbility', 'StoreVoteNum', 'VoteCard', 'VoteSubAbility', 'VoteMessage', 'AILogic', 'StackDescription', 'Secretly', 'VotePlayer', 'RememberVotedObjects'],
   aiKind: 'draw',
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;
-    if (p.Secretly || p.VotePlayer || p.RememberVotedObjects || p.VoteType) throw new EngineUnsupported('Vote variant');
+    if (p.VoteType || p.EachVote) throw new EngineUnsupported('Vote variant');
+    // Secret council (Secretly$): votes are made one by one but only revealed (logged) once everyone has voted, which is what happens below anyway
     const r = resolveDefined(ctx, p.Defined ?? 'Player');
     const alive = new Set(r.players.filter((x) => g.player(x).status === 'playing'));
     // starting with you, then in turn order
     const order = g.apnap(ctx.controller).filter((x) => alive.has(x));
     const votes = new Map<string, number>();
     const say: string[] = [];
+    // "each player secretly votes for another player" (VotePlayer$ Other / Player): the counts go to ctx.scratch.votes for RepeatEach AmountFromVotes
+    if (p.VotePlayer) {
+      const counts: Record<string, number> = {};
+      const everyone = g.apnap(ctx.controller).filter((x) => g.player(x).status === 'playing');
+      for (const who of order) {
+        const cands = p.VotePlayer === 'Other' ? everyone.filter((x) => x !== who) : everyone;
+        if (!cands.length) continue;
+        const resp = yield { kind: 'chooseOption', purpose: 'other', player: who, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: vote for ${p.VotePlayer === 'Other' ? 'another player' : 'a player'}`, options: cands.map((x) => ({ id: x, label: g.pn(x) })), min: 1, max: 1, cancellable: false };
+        const pick = resp.kind === 'options' && cands.includes(resp.ids[0] as PlayerId) ? resp.ids[0] : cands[0];
+        counts[pick] = (counts[pick] ?? 0) + 1;
+        say.push(`${g.pn(who)} votes for ${g.pn(pick)}`);
+      }
+      g.log(say.join('; ') + '.');
+      ctx.scratch.votes = counts;
+      return;
+    }
     if (p.VoteCard) {
       const fc = filterCtxOf(ctx);
       const cands = g.inZone('battlefield').filter((o) => !o.phasedOut && matchesFilter(fc, p.VoteCard!, o));
@@ -38,6 +55,9 @@ registerEffect('Vote', {
         say.push(`${g.pn(who)} votes for ${g.r(id)}`);
       }
       g.log(say.join('; ') + '.');
+      ctx.scratch.votes = Object.fromEntries(votes);
+      // "for each creature with one or more votes" (RememberVotedObjects$): every voted-for object, not just the winners
+      if (p.RememberVotedObjects === 'True') { ctx.remembered.push(...votes.keys()); return; }
       const top = Math.max(...votes.values());
       const winners = [...votes.entries()].filter(([, n]) => n === top).map(([id]) => id);
       ctx.remembered.push(...winners);

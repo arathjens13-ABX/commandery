@@ -177,15 +177,24 @@ registerEffect('PutCounterAll', {
 });
 
 registerEffect('RemoveCounter', {
-  handledParams: ['CounterType', 'CounterNum', 'Defined', 'ValidTgts', 'RememberAmount', 'Choices', 'ChoiceZone', 'ChoiceOptional'],
+  handledParams: ['CounterType', 'CounterNum', 'Defined', 'ValidTgts', 'RememberAmount', 'Choices', 'ChoiceZone', 'ChoiceOptional', 'UpTo'],
   *resolve(ctx, ab) {
     // "Remove a loyalty counter from each of any number of permanents you control" (Chandra), "any number of counters from
     // among permanents" (Eventide's Shadow), "X time counters from a suspended card you own" (Amy Pond)
     if (ab.params.Choices) { yield* removeChosen(ctx, ab); return; }
     const type = counterKey(ab.params.CounterType ?? 'P1P1');
     // "remove all +1/+1 counters from it" (CounterNum$ All)
-    const n = ab.params.CounterNum === 'All' ? 1e9 : num(ctx, ab, 'CounterNum', 1);
+    let n = ab.params.CounterNum === 'All' ? 1e9 : num(ctx, ab, 'CounterNum', 1);
     const sub = subjects(ctx, ab, 'Self');
+    // "remove up to N counters" (the chooser picks how many, capped by what's there)
+    if (ab.params.UpTo === 'True') {
+      const have = Math.max(0, ...sub.objects.map((o) => ctx.g.obj(o.id)?.counters[type] ?? 0), ...sub.players.map((p) => ctx.g.player(p).counters?.[type] ?? 0));
+      const max = Math.min(n, have);
+      if (max > 0) {
+        const resp = yield { kind: 'chooseNumber', purpose: 'other', player: ctx.controller, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: remove how many ${type} counters? (up to ${max})`, min: 0, max, cancellable: false };
+        n = resp.kind === 'number' ? Math.max(0, Math.min(max, resp.value)) : max;
+      } else n = 0;
+    }
     for (const o of sub.objects) rememberNumber(ctx, ab, removeCounters(ctx.g, { kind: 'object', id: o.id }, type, n));
     for (const p of sub.players) rememberNumber(ctx, ab, removeCounters(ctx.g, { kind: 'player', id: p }, type, n));
   },

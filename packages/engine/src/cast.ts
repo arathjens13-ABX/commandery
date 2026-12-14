@@ -1051,6 +1051,7 @@ export function legalActions(g: G, player: PlayerId): ActionAux[] {
       const fc = faceChars(g, o, opt.faceIndex);
       const instant = opt.timing === 'instant' || (opt.timing !== 'sorcery' && isInstantSpeed(fc, g, o, player));
       if (!instant && !sorceryTiming(g, player)) continue;
+      { const sp = fc.abilities.find((a) => a.kind === 'SP'); if (sp && !phaseRestrictionOk(g, sp.params)) continue; }
       if (queryStatic(g, 'CantBeCast', o, { player })) continue;
       let slots0 = totalCastSlots(g, player, opt, 0);
       if (opt.alt !== 'facedown') slots0 = reduceForAffordability(g, player, o, slots0);
@@ -1200,6 +1201,28 @@ function hasLegalTargetsToCast(g: G, player: PlayerId, o: GameObject, opt: CastO
   return needs.every((n) => n.legal.length >= n.min);
 }
 
+/** ActivationPhases$ (steps or ranges like "Upkeep->Declare Blockers") and ActivationFirstCombat$, for abilities and spells (Berserk). */
+export function phaseRestrictionOk(g: G, p: Record<string, string>): boolean {
+  const s = g.s;
+  if (p.ActivationPhases) {
+    const names = p.ActivationPhases.split(',').map((x) => x.trim().toLowerCase().replace(/[^a-z0-9>-]/g, ''));
+    const stepName = s.step.toLowerCase();
+    const aliases: Record<string, string[]> = { main1: ['main1'], main2: ['main2'], beginCombat: ['begincombat'], declareAttackers: ['declareattackers'], declareBlockers: ['declareblockers'], upkeep: ['upkeep'], draw: ['draw'], end: ['end', 'endofturn'], combatDamage: ['combatdamage'], firstStrikeDamage: ['firststrikedamage', 'combatdamage'], endCombat: ['endcombat'] };
+    const mine = aliases[s.step] ?? [stepName];
+    // ranges like "Upkeep->Declare Blockers" (Berserk, Loyal Retainers): any step from the first to the last
+    const ORDER = ['untap', 'upkeep', 'draw', 'main1', 'begincombat', 'declareattackers', 'declareblockers', 'firststrikedamage', 'combatdamage', 'endcombat', 'main2', 'end', 'cleanup'];
+    const at = ORDER.indexOf(stepName.toLowerCase());
+    const inRange = (n: string) => {
+      const [a, b] = n.split('->').map((x) => ORDER.indexOf(x === 'endofturn' ? 'end' : x));
+      return a >= 0 && b >= 0 && at >= a && at <= b;
+    };
+    if (!names.some((n) => (n.includes('->') ? inRange(n) : mine.includes(n)))) return false;
+  }
+  // "Activate only before the first combat ends / during the first combat" (ActivationFirstCombat$: Berserk, Loyal Retainers)
+  if (p.ActivationFirstCombat === 'True' && (s.turnInfo.tally?.combats ?? 0) > 1) return false;
+  return true;
+}
+
 export function canActivate(g: G, player: PlayerId, o: GameObject, c: Chars, ab: ScriptAbility, idx: number): boolean {
   const p = ab.params;
   const s = g.s;
@@ -1224,16 +1247,7 @@ export function canActivate(g: G, player: PlayerId, o: GameObject, c: Chars, ab:
   }
   if (p.PlayerTurn === 'True' && s.activePlayer !== player) return false;
   if (p.OpponentTurn === 'True' && s.activePlayer === player) return false;
-  if (p.ActivationPhases) {
-    const names = p.ActivationPhases.split(',').map((x) => x.trim().toLowerCase().replace(/[^a-z0-9]/g, ''));
-    const stepName = s.step.toLowerCase();
-    const aliases: Record<string, string[]> = { main1: ['main1'], main2: ['main2'], beginCombat: ['begincombat'], declareAttackers: ['declareattackers'], declareBlockers: ['declareblockers'], upkeep: ['upkeep'], draw: ['draw'], end: ['end', 'endofturn'], combatDamage: ['combatdamage'], endCombat: ['endcombat'] };
-    const mine = aliases[s.step] ?? [stepName];
-    if (!names.some((n) => mine.includes(n) || (n.includes('->') ))) {
-      // ranges like "BeginCombat->EndCombat" are not parsed; allow combat steps for them
-      if (!p.ActivationPhases.includes('->')) return false;
-    }
-  }
+  if (!phaseRestrictionOk(g, p)) return false;
   // Power-up (702.183): activate only once (for this object); costs less by its mana cost if it entered this turn
   if (p.PowerUp === 'True' && (s.abilityUses[`pu:${o.id}:${idx}`] ?? 0) >= 1) return false;
   // Exhaust (702.177): activate each exhaust ability only once (for this object)
@@ -1384,7 +1398,10 @@ export function* castSpell(g: G, player: PlayerId, objId: ObjectId, optionKey: n
     const kn = keywordName(k);
     if (kn === 'Kicker' || kn === 'Multikicker') {
       const parts = keywordArg(k).split(':');
-      const pcs = parseCosts(parts[0]);
+      // "Kicker {W} and/or {2}{B}" (Kicker:W:2 B): two separate kickers, each paid or not ('kicked 1' / 'kicked 2' filters)
+      const costs = kn === 'Kicker' && parts.length > 1 && parts.slice(1).every((x) => !parseCosts(x).unsupported.length && /^[\dWUBRGCXSP ]+$/.test(x.trim())) ? parts : [parts[0]];
+      for (let ki = 0; ki < costs.length; ki++) {
+      const pcs = parseCosts(costs[ki]);
       if (pcs.unsupported.length) continue;
       let times = 0;
       if (kn === 'Multikicker') {
@@ -1394,7 +1411,7 @@ export function* castSpell(g: G, player: PlayerId, objId: ObjectId, optionKey: n
         times = resp.kind === 'number' ? resp.value : 0;
       } else {
         const resp = yield {
-          kind: 'chooseOption', purpose: 'kicker', player, prompt: `Pay kicker ${pcs.manaText || parts[0]} for ${face.name}?`, sourceId: moved.id,
+          kind: 'chooseOption', purpose: 'kicker', player, prompt: `Pay kicker ${pcs.manaText || costs[ki]} for ${face.name}?`, sourceId: moved.id,
           options: [{ id: 'yes', label: 'Kicked' }, { id: 'no', label: 'Not kicked' }], min: 1, max: 1, cancellable: true,
         };
         if (resp.kind === 'cancel') return fail();
@@ -1405,6 +1422,8 @@ export function* castSpell(g: G, player: PlayerId, objId: ObjectId, optionKey: n
         kcostParts.push(pcs);
       }
       item.kicked += times;
+      if (times && costs.length > 1) paid[`kicker${ki + 1}`] = true;
+      }
     }
   }
   // Optional additional costs (batch 24): Offspring, Squad, Replicate (any number of times), Casualty N, Gift
