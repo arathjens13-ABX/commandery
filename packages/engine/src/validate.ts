@@ -123,8 +123,15 @@ export function validateResponse(g: G, d: Decision, aux: unknown, r: DecisionRes
         const src = pa.sources.find((s) => s.obj.id === t.id && s.abIdx === t.ability);
         if (!src) return 'illegal mana source';
         const key = `${t.id}/${t.ability}`;
-        if (seen.has(key)) return 'source tapped twice';
-        seen.add(key);
+        if (src.unit) {
+          // storage mana: up to one unit per counter, all from one activation
+          const n = r.tap.filter((t2) => t2.id === t.id && t2.ability === t.ability).length;
+          if (n > src.unit.max) return 'not enough counters';
+          if (r.tap.some((t2) => t2.id === t.id && t2.ability !== t.ability)) return 'source tapped twice';
+        } else {
+          if (seen.has(key)) return 'source tapped twice';
+          seen.add(key);
+        }
         const opt = src.options[t.option];
         if (!opt) return 'illegal mana option';
         for (const sy of opt) avail[sy]++;

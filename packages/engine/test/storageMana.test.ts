@@ -103,4 +103,137 @@ describe('storage-counter mana (Crucible of the Spirit Dragon)', () => {
     expect(game.g.s.battlefield.some((id) => nameOf(game, id) === 'Shivan Dragon')).toBe(true);
     expect(game.g.player(me).mana.R).toBe(0);
   });
+
+  it('auto pay spends storage counters on a Dragon (X and colours worked out)', () => {
+    const { game, me } = setup(['Crucible of the Spirit Dragon', 'Mountain', 'Mountain'], ['Shivan Dragon'], []);
+    const cr = find(game, 'Crucible of the Spirit Dragon');
+    objOf(game, cr).counters['STORAGE'] = 4;
+    game.refreshPending();
+    expect(actions(game).some((a) => a.type === 'cast')).toBe(true); // castable thanks to the counters
+    castName(game, 'Shivan Dragon');
+    expect(game.g.s.battlefield.some((id) => nameOf(game, id) === 'Shivan Dragon')).toBe(true);
+    expect(objOf(game, cr).counters['STORAGE'] ?? 0).toBe(0);
+    expect(objOf(game, cr).tapped).toBe(true);
+    expect(game.g.player(me).mana).toEqual({ W: 0, U: 0, B: 0, R: 0, G: 0, C: 0 });
+  });
+  it('removes only the counters needed', () => {
+    const { game } = setup(['Crucible of the Spirit Dragon', 'Mountain', 'Mountain', 'Mountain', 'Mountain'], ['Shivan Dragon'], []);
+    const cr = find(game, 'Crucible of the Spirit Dragon');
+    objOf(game, cr).counters['STORAGE'] = 5;
+    game.refreshPending();
+    castName(game, 'Shivan Dragon');
+    expect(game.g.s.battlefield.some((id) => nameOf(game, id) === 'Shivan Dragon')).toBe(true);
+    const left = objOf(game, cr).counters['STORAGE'] ?? 0;
+    expect(left).toBeGreaterThanOrEqual(0);
+    expect(left).toBeLessThan(5);
+    // 6 mana from 4 Mountains + storage: at least 2 counters removed, and the mountains + storage paid exactly 6
+    const tappedMountains = named(game, game.g.s.activePlayer as PlayerId, 'Mountain').filter((id) => objOf(game, id as ObjectId).tapped).length;
+    expect(tappedMountains + (5 - left)).toBe(6);
+  });
+  it('Dragon-only storage mana is not offered for other spells', () => {
+    const { game } = setup(['Crucible of the Spirit Dragon', 'Mountain'], ['Hill Giant'], []);
+    const cr = find(game, 'Crucible of the Spirit Dragon');
+    objOf(game, cr).counters['STORAGE'] = 4;
+    game.refreshPending();
+    // Hill Giant costs {3}{R}: Mountain + Crucible's {C} is only 2 mana, and the storage mana can't be used
+    expect(actions(game).some((a) => a.type === 'cast')).toBe(false);
+  });
+  it('unrestricted storage land pays for anything (Mercadian Bazaar)', () => {
+    const { game } = setup(['Mercadian Bazaar', 'Mountain'], ['Hill Giant'], []);
+    const bz = find(game, 'Mercadian Bazaar');
+    objOf(game, bz).counters['STORAGE'] = 3;
+    game.refreshPending();
+    castName(game, 'Hill Giant');
+    expect(game.g.s.battlefield.some((id) => nameOf(game, id) === 'Hill Giant')).toBe(true);
+    expect(objOf(game, bz).counters['STORAGE'] ?? 0).toBe(0);
+  });
+  it('the pay box lists storage as one entry with units, and manual taps of it work', () => {
+    const { game, me } = setup(['Crucible of the Spirit Dragon', 'Mountain', 'Mountain'], ['Shivan Dragon'], []);
+    const cr = find(game, 'Crucible of the Spirit Dragon');
+    objOf(game, cr).counters['STORAGE'] = 4;
+    game.refreshPending();
+    const d0 = pend(game).decision;
+    if (d0.kind !== 'priority') throw new Error('no priority');
+    respond(game, { kind: 'action', actionId: d0.actions.find((a) => a.type === 'cast')!.id });
+    let checked = false;
+    drive(game, (p, gm) => {
+      const st = gm.g.s;
+      if (p.decision.kind === 'priority' && st.stack.length === 0 && st.pending.length === 0) return 'stop';
+      if (p.decision.kind === 'payMana') {
+        const d = p.decision;
+        const store = d.sources.filter((sc) => sc.id === cr && (sc as { units?: number }).units);
+        expect(store.length).toBe(1);
+        expect((store[0] as { units?: number }).units).toBe(4);
+        expect(store[0].options.map((o) => o.join(''))).toEqual(['W', 'U', 'B', 'R', 'G']);
+        const mts = d.sources.filter((sc) => sc.id !== cr && sc.options.some((o) => o[0] === 'R'));
+        const g4 = store[0].options.findIndex((o) => o[0] === 'G');
+        checked = true;
+        return { kind: 'payMana', auto: false, tap: [...mts.map((m) => ({ id: m.id, ability: m.ability, option: 0 })), ...[0, 1, 2, 3].map(() => ({ id: cr, ability: store[0].ability, option: g4 }))], usePool: {}, phyrexianLife: 0 };
+      }
+      if (p.decision.kind === 'priority') return undefined;
+      return botRespond(gm, p.player as PlayerId);
+    });
+    expect(checked).toBe(true);
+    expect(game.g.s.battlefield.some((id) => nameOf(game, id) === 'Shivan Dragon')).toBe(true);
+    expect(objOf(game, cr).counters['STORAGE'] ?? 0).toBe(0);
+    expect(game.g.player(me).mana.G).toBe(0);
+  });
+});
+
+describe('end-of-turn storage nudge', () => {
+  // everyone just passes priority (bots would use the land themselves); other decisions: `answer`, else the bot's answer
+  const toNextTurn = (game: GameImpl, me: PlayerId, answer?: Answer) => drive(game, (p, gm) => {
+    if (p.decision.kind === 'priority') return gm.g.s.activePlayer !== me && gm.g.s.step === 'main1' ? 'stop' : undefined;
+    const r = answer?.(p.decision, gm);
+    if (r) return r as never;
+    if (p.decision.kind === 'declareAttackers') return { kind: 'attackers', attacks: [] };
+    return botRespond(gm, p.player as PlayerId) as never;
+  });
+  it('offers the next player to store a counter at the end step, paying {1} with auto pay', () => {
+    const { game, me, opp } = setup([], [], ['Crucible of the Spirit Dragon', 'Forest', 'Mountain']);
+    const cr = find(game, 'Crucible of the Spirit Dragon', opp);
+    const asked: string[] = [];
+    toNextTurn(game, me, (d) => {
+      if (d.kind === 'chooseOption' && d.purpose === 'storeCounter') { asked.push(d.prompt); return { kind: 'options', ids: ['store'] }; }
+      return undefined;
+    });
+    expect(asked.length).toBe(1);
+    expect(asked[0]).toMatch(/storage counter on Crucible of the Spirit Dragon\? \(0 → 1/);
+    expect(objOf(game, cr).counters['STORAGE']).toBe(1);
+    expect(logHas(game, /stores a storage counter/)).toBe(true);
+  });
+  it('"Not now" leaves it alone, and it is not asked again that turn', () => {
+    const { game, me, opp } = setup([], [], ['Crucible of the Spirit Dragon', 'Forest']);
+    const cr = find(game, 'Crucible of the Spirit Dragon', opp);
+    let n = 0;
+    toNextTurn(game, me, (d) => (d.kind === 'chooseOption' && d.purpose === 'storeCounter' ? (n++, { kind: 'options', ids: ['skip'] }) : undefined));
+    expect(n).toBe(1);
+    expect(objOf(game, cr).counters['STORAGE'] ?? 0).toBe(0);
+  });
+  it('autoStore names store without asking; storeNudge false turns it off', () => {
+    const { game, me, opp } = setup([], [], ['Crucible of the Spirit Dragon', 'Forest']);
+    const cr = find(game, 'Crucible of the Spirit Dragon', opp);
+    game.g.player(opp).stops.autoStore = ['crucible of the spirit dragon'];
+    let n = 0;
+    toNextTurn(game, me, (d) => (d.kind === 'chooseOption' && d.purpose === 'storeCounter' ? (n++, { kind: 'options', ids: ['skip'] }) : undefined));
+    expect(n).toBe(0);
+    expect(objOf(game, cr).counters['STORAGE']).toBe(1);
+    const t2 = setup([], [], ['Crucible of the Spirit Dragon', 'Forest']);
+    t2.game.g.player(t2.opp).stops.storeNudge = false;
+    let m = 0;
+    toNextTurn(t2.game, t2.me, (d) => (d.kind === 'chooseOption' && d.purpose === 'storeCounter' ? (m++, undefined) : undefined));
+    expect(m).toBe(0);
+  });
+  it('no offer when the cost cannot be paid', () => {
+    const { game, me } = setup([], [], ['Crucible of the Spirit Dragon']);
+    let n = 0;
+    toNextTurn(game, me, (d) => (d.kind === 'chooseOption' && d.purpose === 'storeCounter' ? (n++, undefined) : undefined));
+    expect(n).toBe(0);
+  });
+  it('free storage lands (Mercadian Bazaar: {T}) are offered too', () => {
+    const { game, me, opp } = setup([], [], ['Mercadian Bazaar']);
+    const bz = find(game, 'Mercadian Bazaar', opp);
+    toNextTurn(game, me, (d) => (d.kind === 'chooseOption' && d.purpose === 'storeCounter' ? { kind: 'options', ids: ['store'] } : undefined));
+    expect(objOf(game, bz).counters['STORAGE']).toBe(1);
+  });
 });

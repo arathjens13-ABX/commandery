@@ -35,6 +35,8 @@ export interface Ctx {
   abKey: string;
   /** Chosen mana option when activating a mana ability with several options. */
   manaChoice?: number;
+  /** storage mana paid by auto pay / the pay box: add exactly these symbols (each must be one this ability can make) */
+  manaExact?: ManaSymbol[];
   /** Mana produced by the mana ability currently resolving (for TapsForMana-like and "Chosen"). */
   /** Free-form scratch for handlers (e.g. last chosen objects); not persisted. */
   scratch: Record<string, unknown>;

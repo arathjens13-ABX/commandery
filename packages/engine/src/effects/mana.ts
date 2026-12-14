@@ -66,6 +66,12 @@ registerEffect('Mana', {
   *resolve(ctx, ab) {
     const opts = options(ctx, ab);
     if (!opts || !opts.length) return;
+    const exact = ctx.manaExact;
+    if (exact) {
+      ctx.manaExact = undefined;
+      const allowed = new Set(opts.flat());
+      if (exact.length === opts[0].length && exact.every((sy) => allowed.has(sy))) { addTo(ctx, ab, exact); return; }
+    }
     let choice = ctx.manaChoice ?? -1;
     if (choice < 0 || choice >= opts.length) {
       // resolved off the stack (a loyalty ability such as Domri, Anarch of Bolas' +1, or a triggered/spell "add one mana of
