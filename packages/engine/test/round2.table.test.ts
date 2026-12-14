@@ -180,10 +180,11 @@ describe('engine suspect 3: Explore', () => {
     expect(again.length).toBeGreaterThan(0);
   });
   it('coverage: an Effect whose embedded static uses an unhandled param is Partial, not Full (static analysis matches runtime)', () => {
-    // Koth of the Hammer / Masked Bandits (AddAbility) use a param the Effect handler cannot do.
-    // (Yasmin Khan / Furious Rise, then Ancient Silver Dragon / Aquitect's Will used to be the examples; supported since batch 30.)
-    expect(cardSupport(c('Koth of the Hammer')).level).not.toBe('full');
-    expect(cardSupport(c('Masked Bandits')).level).not.toBe('full');
+    // Cyclopean Tomb / Vision Charm (RemoveLandTypes) use a param the Effect handler cannot do.
+    // (Yasmin Khan / Furious Rise, then Ancient Silver Dragon / Aquitect's Will, then Koth / Masked Bandits used to be the
+    // examples; AddAbility is supported since batch 47.)
+    expect(cardSupport(c('Cyclopean Tomb')).level).not.toBe('full');
+    expect(cardSupport(c('Vision Charm')).level).not.toBe('full');
   });
 });
 

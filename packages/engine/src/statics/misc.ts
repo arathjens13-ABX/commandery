@@ -89,6 +89,8 @@ registerStatic('CantDraw', {
     return lim === undefined || ((extra?.drawn as number) ?? 0) >= (parseInt(lim, 10) || 0);
   },
 });
+// "Counters remain on it as it moves" (Skullbriar): ops.ts finishMove keeps the counters
+registerStatic('CountersRemain', { handledParams: ['ValidCard', ...COND], applies(sc, subject) { return !!subject && typeof subject !== 'string' && matchSubject(sc, 'ValidCard', subject); } });
 registerStatic('MinMaxBlocker', { handledParams: ['Min', 'Max', ...COND], amount: () => 0 });
 registerStatic('AdditionalLandDrop', { handledParams: ['Num', 'Player', ...COND], amount: (sc) => parseInt(sc.st.params.Num ?? '1', 10) || 1 });
 registerStatic('DoesntUntap', { handledParams: ['ValidCard', ...COND], applies(sc, subject) { return !!subject && typeof subject !== 'string' && matchSubject(sc, 'ValidCard', subject); } });

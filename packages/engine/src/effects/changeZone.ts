@@ -114,6 +114,14 @@ export function* moveAll(ctx: Ctx, ab: ScriptAbility, objs: GameObject[], dest: 
     if (ab.params.RememberLKI === 'True' && cur.zone !== to && g.s.lki[cur.id]) ctx.remembered.push(cur.id);
     if (moved) {
       out.push(moved);
+      // "put it onto the battlefield face down as a Forest land" / "as a 2/2 Cyberman artifact creature" (Missy, Yedora)
+      if (moved.faceDown && (ab.params.FaceDownSetType || ab.params.FaceDownPower || ab.params.FaceDownToughness)) {
+        const sp = (moved.special ??= {});
+        if (ab.params.FaceDownSetType) sp.fdTypes = ab.params.FaceDownSetType;
+        if (ab.params.FaceDownPower) sp.fdPower = parseInt(ab.params.FaceDownPower, 10) || 0;
+        if (ab.params.FaceDownToughness) sp.fdToughness = parseInt(ab.params.FaceDownToughness, 10) || 0;
+        g.touch();
+      }
       if (to === 'battlefield' && ab.params.Unearth === 'True') {
         // 702.84: it gains haste; exile it at the beginning of the next end step (and if it would leave, ops.moveObject exiles it)
         moved.unearthed = true;
@@ -150,7 +158,7 @@ const LAND_TYPES = new Set(['Plains', 'Island', 'Swamp', 'Mountain', 'Forest', '
 const PARAMS = [
   'Origin', 'Destination', 'Defined', 'ValidTgts', 'ThisDefinedAndTgts', 'DifferentNames', 'ChangeType', 'ChangeTypeDesc', 'ChangeNum', 'AnyNumber', 'WithTotalCMC', 'WithTotalPower', 'RememberChanged', 'Reveal', 'Shuffle', 'ShuffleNonMandatory', 'Tapped', 'Attacking', 'Unearth', 'Transformed',
   'Mandatory', 'Optional', 'GainControl', 'LibraryPosition', 'Hidden', 'NoLooking', 'SelectPrompt', 'DefinedPlayer', 'Chooser', 'NoReveal', 'FaceDown', 'WithCountersType',
-  'WithCountersAmount', 'Imprint', 'Unimprint', 'ImprintLast', 'ForgetChanged', 'TgtZone', 'AtEOT', 'Reorder', 'RememberLKI', 'Fizzle', 'Optional', 'Exiler', 'ExileFaceDown', 'ShareLandType', 'NoShuffle', 'AtRandom', 'OriginAlternative', 'AlternativeDecider', 'AlternativeMessage', 'StaticEffect', 'DestinationAlternative', 'LibraryPositionAlternative', 'DestAltSVar', 'AttachedTo', 'Amount',
+  'WithCountersAmount', 'Imprint', 'Unimprint', 'ImprintLast', 'ForgetChanged', 'TgtZone', 'AtEOT', 'Reorder', 'RememberLKI', 'Fizzle', 'Optional', 'Exiler', 'ExileFaceDown', 'ShareLandType', 'NoShuffle', 'AtRandom', 'OriginAlternative', 'AlternativeDecider', 'AlternativeMessage', 'StaticEffect', 'DestinationAlternative', 'LibraryPositionAlternative', 'DestAltSVar', 'AttachedTo', 'Amount', 'FaceDownSetType', 'FaceDownPower', 'FaceDownToughness',
 ];
 
 registerEffect('ChangeZone', {

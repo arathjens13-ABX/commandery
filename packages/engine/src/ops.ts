@@ -190,6 +190,8 @@ function finishMove(g: G, old: GameObject, lki: LKI, from: ZoneName, dest: ZoneN
     return null;
   }
   const ts = g.ts();
+  // "Counters remain on NICKNAME as it moves to any zone other than a player's hand or library" (Skullbriar, Me, the Immortal)
+  const keepCounters = dest !== 'hand' && dest !== 'library' && Object.keys(old.counters).length > 0 && (lki?.obj ? chars(g, lki.obj) : g.face(old)).statics.some((st) => st.api === 'CountersRemain');
   const ownerZone = dest === 'battlefield' || dest === 'stack' ? (opts.controller ?? old.owner) : old.owner;
   const noo: GameObject = {
     id: g.newObjId(), cardId: old.cardId, token: old.token, copyFace: (old.token || dest === 'battlefield') ? old.copyFace : undefined, owner: old.owner,
@@ -197,7 +199,7 @@ function finishMove(g: G, old: GameObject, lki: LKI, from: ZoneName, dest: ZoneN
     zone: dest, zoneOwner: ownerZone,
     faceIndex: opts.faceIndex ?? (dest === 'battlefield' || dest === 'stack' ? old.faceIndex : 0),
     faceDown: !!opts.faceDown || (old.faceDown && from === 'stack' && dest === 'battlefield'), tapped: dest === 'battlefield' ? !!opts.tapped : false, phasedOut: false, ts, ctrlTs: ts, damage: 0, deathtouched: false,
-    counters: dest === 'battlefield' ? { ...(opts.counters ?? {}) } : {}, isToken: old.isToken, commanderKey: old.commanderKey,
+    counters: keepCounters ? { ...old.counters, ...Object.fromEntries(Object.entries(opts.counters ?? {}).map(([k, v]) => [k, v + (old.counters[k] ?? 0)])) } : dest === 'battlefield' ? { ...(opts.counters ?? {}) } : {}, isToken: old.isToken, commanderKey: old.commanderKey,
     chosen: dest === 'battlefield' ? { ...old.chosen } : {}, remembered: [], imprinted: [], flags: opts.cause === 'discard' && dest === 'graveyard' ? { discardedThisTurn: true } : opts.cause === 'mill' && dest === 'graveyard' ? { milledThisTurn: true } : {}, cast: opts.cast ?? (dest === 'battlefield' ? old.cast : undefined),
   };
   if (dest === 'battlefield') {

@@ -1074,7 +1074,9 @@ export function legalActions(g: G, player: PlayerId): ActionAux[] {
     }
   }
   // activated abilities on battlefield (and hand/graveyard via ActivationZone)
-  const abilityObjs: GameObject[] = [...g.battlefieldOf(player), ...g.inZone('hand', player), ...g.inZone('graveyard', player), ...g.inZone('exile', player), ...g.inZone('command', player)];
+  // "Any player may activate this ability" / "Only your opponents may activate" (Activator$: Xantcha, Oft-Nabbed Goat)
+  const othersWithActivator = g.inZone('battlefield').filter((o) => o.controller !== player && !o.phasedOut && activatedAbilities(chars(g, o)).some((a) => a.params.Activator));
+  const abilityObjs: GameObject[] = [...g.battlefieldOf(player), ...othersWithActivator, ...g.inZone('hand', player), ...g.inZone('graveyard', player), ...g.inZone('exile', player), ...g.inZone('command', player)];
   for (const o of abilityObjs) {
     if (o.phasedOut) continue;
     const c = chars(g, o);
@@ -1228,8 +1230,12 @@ export function canActivate(g: G, player: PlayerId, o: GameObject, c: Chars, ab:
   const s = g.s;
   const zones = (p.ActivationZone ?? 'Battlefield').toLowerCase().split(',').map((z) => z.trim());
   if (!zones.includes(o.zone)) return false;
-  if (o.zone === 'battlefield' && o.controller !== player) return false;
-  if (o.zone !== 'battlefield' && o.owner !== player) return false;
+  if (p.Activator) {
+    if (o.zone !== 'battlefield' || !matchesFilter(filterCtxFor(g, o.controller, o, c.svars), p.Activator, player)) return false;
+  } else {
+    if (o.zone === 'battlefield' && o.controller !== player) return false;
+    if (o.zone !== 'battlefield' && o.owner !== player) return false;
+  }
   if (queryStatic(g, 'CantBeActivated', o, { player, ability: ab })) return false;
   // detained (701.35) and similar: "its activated abilities can't be activated" (mana abilities included)
   if (o.zone === 'battlefield' && c.keywords.includes("CARDNAME's activated abilities can't be activated.")) return false;
