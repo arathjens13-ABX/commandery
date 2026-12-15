@@ -3,7 +3,8 @@ import { useCallback, useState } from 'react';
 import { hasCombatTriggers, previewBlock } from './combatRead';
 import type { Decision, DecisionResponse, GameView, ManaPool, ObjectId, PlayerId, TargetRef } from '@commandery/shared';
 import { useToasts } from '../net/stores';
-import { activeSpec, hasRef, nextDefender, sameRef, soleAction, tapKey, toggleBlock, toggleRef, type TapChoice } from './helpers';
+import { activeSpec, hasRef, nextDefender, producedMana, sameRef, soleAction, tapKey, toggleBlock, toggleRef, type TapChoice } from './helpers';
+import { allOf, costDemand, suggestFromHand, toMana } from './manaPick';
 
 export interface IxState {
   actionCard: ObjectId | null;
@@ -311,6 +312,12 @@ export function useInteraction(view: GameView, decision: Decision | null, attach
             return { taps: [...s.taps, pick], srcPick: null };
           }
           if (s.taps.some((t) => t.id === id)) return { taps: s.taps.filter((t) => t.id !== id), srcPick: null };
+          // "two mana in any combination of colors": start with the split the cost still needs (adjust it in the Pay box)
+          const pickSrc = srcs.find((x) => x.pick);
+          if (pickSrc?.pick) {
+            const start = suggestFromHand(pickSrc.pick, costDemand(decision.cost, producedMana(decision, s.taps))) ?? allOf(pickSrc.pick, pickSrc.pick.colors[0]!);
+            return { taps: [...s.taps, { id, ability: pickSrc.ability, option: 0, mana: toMana(pickSrc.pick, start) }], srcPick: null };
+          }
           const combos = srcs.flatMap((x) => x.options.map((_, option) => ({ id, ability: x.ability, option })));
           if (combos.length === 1) return { taps: [...s.taps, combos[0]!], srcPick: null };
           // any-colour rocks and lands (Commander's Sphere, Arcane Signet, Command Tower): make the colour the cost still needs

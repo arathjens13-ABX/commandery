@@ -218,6 +218,7 @@ export function mockRespond(d: Decision): DecisionResponse {
     case 'arrange': return { kind: 'arrange', piles: { [d.piles[0]!.id]: d.cards } };
     case 'chooseOption': return { kind: 'options', ids: d.options.filter((o) => !o.disabled).slice(0, d.min).map((o) => o.id) };
     case 'chooseNumber': return { kind: 'number', value: d.min };
+    case 'chooseMana': return { kind: 'mana', mana: Array(d.amount).fill(d.colors[0]) };
     case 'payMana': return { kind: 'payMana', auto: true };
     case 'manualResolve': return { kind: 'done' };
     case 'distribute': return { kind: 'distribute', amounts: d.targets.length ? [{ ref: d.targets[0]!.ref, amount: d.total }] : [] };

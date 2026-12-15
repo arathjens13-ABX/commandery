@@ -3,7 +3,7 @@
 // Each handler declares `handledParams`: every Forge param it understands. A param on a script line that is neither
 // in the handler's list nor in the global COMMON_PARAMS list makes the card `partial` in cardSupport (never silently ignored).
 // ============================================================================
-import type { PlayerId, ScriptAbility, TargetRef, ManaSymbol } from '@commandery/shared';
+import type { PlayerId, ScriptAbility, TargetRef, ManaSymbol, ManaPick } from '@commandery/shared';
 import type { G } from './core.js';
 import type { GameObject, GameEvent, LKI, StackItem, ContEffect } from './state.js';
 import type { Gen } from './util.js';
@@ -66,6 +66,9 @@ export interface EffectHandler {
   castTimeAbilities?(ctx: Ctx, ab: ScriptAbility): Gen<ScriptAbility[] | null>;
   /** Mana abilities: possible outputs (each inner array = one possible output of one activation). */
   manaOptions?(ctx: Ctx, ab: ScriptAbility): ManaSymbol[][] | null;
+  /** Mana abilities whose output is a colour choice ("N mana in any combination of colors", "one mana of any color"):
+   *  asked with a chooseMana stepper instead of a list of every option. Null when there is nothing to choose. */
+  manaPick?(ctx: Ctx, ab: ScriptAbility): ManaPick | null;
   /** Extra info for the AI/bot: 'removal' | 'pump' | 'draw' | 'ramp' | 'damage' | 'counter' | 'token' ... */
   aiKind?: string;
 }

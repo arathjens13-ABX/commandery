@@ -60,6 +60,7 @@ const VERB: Record<Decision['kind'], string> = {
   arrange: 'ordering cards',
   chooseOption: 'making a choice',
   chooseNumber: 'choosing a number',
+  chooseMana: 'choosing mana colors',
   payMana: 'paying mana',
   manualResolve: 'resolving an effect by hand',
   distribute: 'dividing damage',

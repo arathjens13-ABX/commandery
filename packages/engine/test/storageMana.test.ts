@@ -94,7 +94,7 @@ describe('storage-counter mana (Crucible of the Spirit Dragon)', () => {
     game.refreshPending();
     act(game, (a) => /Add X mana/.test(a.label), (d) => {
       if (d.kind === 'chooseNumber') return { kind: 'number', value: 6 } as never;
-      if (d.kind === 'chooseOption') return { kind: 'options', ids: [d.options.find((o: { label: string }) => o.label === '{R}{R}{R}{R}{R}{R}')!.id] } as never;
+      if (d.kind === 'chooseMana') return { kind: 'mana', mana: ['R', 'R', 'R', 'R', 'R', 'R'] } as never;
       return undefined as never;
     });
     expect(objOf(game, cr).counters['STORAGE'] ?? 0).toBe(0);

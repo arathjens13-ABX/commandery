@@ -289,6 +289,70 @@ export interface ChoiceOption {
   ref?: TargetRef;
 }
 
+/** "Make `amount` mana from these colours": the shape of a colour-split choice (chooseMana, payMana source `pick`). */
+export interface ManaPick {
+  amount: number;
+  /** allowed symbols, in WUBRGC order */
+  colors: ManaSymbol[];
+  /** "N mana of any ONE color" (Gilded Lotus): all `amount` symbols must be the same */
+  oneColor?: boolean;
+  /** "two mana of different colors" (Firemind Vessel, Guild Globe): each colour at most once */
+  different?: boolean;
+  /** spend rule / duration to show with the choice, e.g. "Spend this mana only to cast spells." */
+  note?: string;
+}
+
+/** Is `mana` a legal answer to `pick`? */
+export function validManaPick(pick: ManaPick, mana: readonly ManaSymbol[]): boolean {
+  if (mana.length !== pick.amount) return false;
+  if (!mana.every((sy) => pick.colors.includes(sy))) return false;
+  if (pick.oneColor && mana.some((sy) => sy !== mana[0])) return false;
+  if (pick.different && new Set(mana).size !== mana.length) return false;
+  return true;
+}
+
+/**
+ * A sensible colour split: give each colour its share of `demand` (coloured pips still wanted, e.g. from the cards in hand),
+ * biggest demand first, then put what is left on the most-wanted colour (the first colour when nothing is wanted).
+ * `oneColor` picks the single most-wanted colour.
+ */
+export function suggestManaSplit(pick: ManaPick, demand: Partial<Record<ManaSymbol, number>>): ManaSymbol[] {
+  const cols = pick.colors;
+  if (!cols.length || pick.amount <= 0) return [];
+  const want = (c: ManaSymbol) => demand[c] ?? 0;
+  const order = [...cols].sort((a, b) => want(b) - want(a) || cols.indexOf(a) - cols.indexOf(b));
+  if (pick.oneColor) return Array(pick.amount).fill(order[0]) as ManaSymbol[];
+  if (pick.different) return [...order.slice(0, pick.amount)].sort((a, b) => cols.indexOf(a) - cols.indexOf(b));
+  const total = cols.reduce((a, c) => a + want(c), 0);
+  const counts = new Map<ManaSymbol, number>(cols.map((c) => [c, 0]));
+  let left = pick.amount;
+  if (total > 0) {
+    // cover the demand first, one mana at a time to the colour still missing the most (ties: the earlier colour)
+    const need = new Map<ManaSymbol, number>(cols.map((c) => [c, want(c)]));
+    while (left > 0) {
+      let best: ManaSymbol | null = null;
+      for (const c of order) if (need.get(c)! > 0 && (!best || need.get(c)! > need.get(best)!)) best = c;
+      if (!best) break;
+      need.set(best, need.get(best)! - 1);
+      counts.set(best, counts.get(best)! + 1);
+      left--;
+    }
+    // the rest in proportion to demand (generic costs are paid by anything, so keep it where colours are wanted most)
+    if (left > 0) {
+      const base = left;
+      for (const c of order) {
+        const share = Math.floor((base * want(c)) / total);
+        counts.set(c, counts.get(c)! + share);
+        left -= share;
+      }
+    }
+  }
+  counts.set(order[0], counts.get(order[0])! + left);
+  const out: ManaSymbol[] = [];
+  for (const c of cols) for (let i = 0; i < counts.get(c)!; i++) out.push(c);
+  return out;
+}
+
 export type ChoicePurpose =
   | 'mode'
   | 'x'
@@ -357,6 +421,8 @@ export type Decision = { id: number; player: PlayerId; prompt: string; sourceId?
         activationCostText?: string; // e.g. "{T}, Pay 1 life" or "{1}, {T}" for filter lands
         /** storage mana (one mana per counter removed): this entry may be tapped up to `units` times, each tap one mana */
         units?: number;
+        /** "N mana in any combination of colors": the client may answer with a colour split (tap `mana`) instead of an option index */
+        pick?: ManaPick;
       }[];
       /** Phyrexian symbols in the cost that may be paid with 2 life each. */
       phyrexian: number;
@@ -370,6 +436,13 @@ export type Decision = { id: number; player: PlayerId; prompt: string; sourceId?
       kind: 'manualResolve';
       text: string;
     }
+  | {
+      /** Make mana by choosing how many of each colour (Klauth "X mana in any combination of colors", Manamorphose,
+       *  Crucible with X, "one mana of any color", "three mana of any one color"). The client shows a stepper per colour
+       *  instead of a list of every combination. Answer {kind:'mana', mana}. */
+      kind: 'chooseMana';
+      cancellable: boolean;
+    } & ManaPick
   | {
       /** Distribute `total` among targets (divided damage, counters, combat damage assignment). */
       kind: 'distribute';
@@ -392,11 +465,14 @@ export type DecisionResponse =
   | {
       kind: 'payMana';
       auto: false;
-      tap: { id: ObjectId; ability: number; option: number /* index into options */ }[];
+      /** `mana`: a colour split for a source with `pick` (then `option` is ignored) */
+      tap: { id: ObjectId; ability: number; option: number /* index into options */; mana?: ManaSymbol[] }[];
       usePool: Partial<ManaPool>;
       phyrexianLife: number; // how many phyrexian symbols paid with life
     }
   | { kind: 'distribute'; amounts: { ref: TargetRef; amount: number }[] }
+  /** answer to chooseMana: exactly `amount` symbols, each one of `colors` (all the same when `oneColor`) */
+  | { kind: 'mana'; mana: ManaSymbol[] }
   | { kind: 'done' }
   | { kind: 'cancel' };
 

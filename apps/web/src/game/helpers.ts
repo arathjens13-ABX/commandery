@@ -76,6 +76,8 @@ export interface TapChoice {
   id: ObjectId;
   ability: number;
   option: number;
+  /** colour split for a source with `pick` ("two mana in any combination of colors"); `option` is then ignored */
+  mana?: ManaSymbol[];
 }
 
 export function tapKey(t: { id: ObjectId; ability: number }): string {
@@ -87,7 +89,7 @@ export function producedMana(d: DecisionOf<'payMana'>, taps: TapChoice[]): ManaP
   const out: ManaPool = { W: 0, U: 0, B: 0, R: 0, G: 0, C: 0 };
   for (const t of taps) {
     const src = d.sources.find((s) => s.id === t.id && s.ability === t.ability);
-    const opt = src?.options[t.option];
+    const opt = t.mana && src?.pick ? t.mana : src?.options[t.option];
     if (opt) for (const m of opt) out[m]++;
   }
   return out;

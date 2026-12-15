@@ -81,10 +81,9 @@ describe('batch 15', () => {
     const domri = find(game, 'Domri, Anarch of Bolas', me);
     let offered: string[] = [];
     activate(game, domri, (d) => {
-      if (d.kind !== 'chooseOption') return undefined;
-      offered = d.options.map((o) => o.label);
-      const g = d.options.find((o) => o.label === '{G}');
-      return g ? { kind: 'options', ids: [g.id] } : undefined;
+      if (d.kind !== 'chooseMana') return undefined;
+      offered = d.colors.map((sy) => `{${sy}}`);
+      return { kind: 'mana', mana: ['G'] };
     });
     expect(offered).toEqual(['{R}', '{G}']);
     expect(game.g.player(me).mana.G).toBe(1);
