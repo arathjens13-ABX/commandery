@@ -112,3 +112,40 @@ describe('batch 63', () => {
     expect(count()).toBe(1);
   });
 });
+
+describe('Hellkite Charger / attack taxes', () => {
+  it('Hellkite Charger gives no extra combat when {5}{R}{R} is not paid', () => {
+    const { game, me, opp } = setup(['Hellkite Charger', 'Mountain'], [], []);
+    const h = find(game, 'Hellkite Charger', me);
+    ready(game, h);
+    attackWith(game, me, opp, [h]);
+    if (process.env.DBG) console.log(game.g.s.log.map((l) => l.text).join('\n'));
+    expect(game.g.s.log.some((l) => /there will be an additional/.test(l.text))).toBe(false);
+  });
+  it('Hellkite Charger with Curse of Bounty still needs the payment', () => {
+    const { game, me, opp } = setup(['Hellkite Charger', 'Mountain'], [], []);
+    const curse = put(game, me, 'Curse of Bounty');
+    objOf(game, curse).attachedTo = opp as never;
+    const h = find(game, 'Hellkite Charger', me);
+    ready(game, h);
+    attackWith(game, me, opp, [h]);
+    expect(game.g.s.log.some((l) => /there will be an additional/.test(l.text))).toBe(false);
+  });
+});
+
+describe('attack taxes', () => {
+  it('with Propaganda, attack-with-all you can only half afford still sends the ones you pay for', () => {
+    const { game, me, opp } = setup(['Propaganda', 'Grizzly Bears', 'Grizzly Bears', 'Mountain', 'Mountain'], []);
+    void opp;
+    const bears = game.g.s.battlefield.filter((id) => nameOf(game, id as ObjectId) === 'Grizzly Bears') as ObjectId[];
+    const ps = game.g.s.battlefield.filter((id) => nameOf(game, id as ObjectId) === 'Propaganda');
+    expect(ps.length).toBe(1);
+    for (const b of bears) ready(game, b);
+    // Propaganda is mine in this setup; move it to the opponent
+    objOf(game, ps[0] as ObjectId).controller = opp; game.g.touch(); game.refreshPending();
+    attackWith(game, me, opp, bears, (d) => d.kind === 'chooseOption' ? { kind: 'options', ids: ['yes'] } : undefined);
+    if (process.env.DBG) console.log(game.g.s.log.map((l) => l.text).join('\n'));
+    expect(logHas(game, /attacks P2 with/)).toBe(true);
+    expect(logHas(game, /doesn't pay the attack tax/)).toBe(true);
+  });
+});

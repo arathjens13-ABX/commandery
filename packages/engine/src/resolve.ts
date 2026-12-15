@@ -53,6 +53,7 @@ export function* runChain(ctx: Ctx, ab: ScriptAbility, key = '', inherited?: imp
     // RememberTargets$ True (Arcane Denial "its controller may draw ..."): remember what it targets before it resolves
     if (cur.params.RememberTargets === 'True') for (const t of ctx.targets) { const k = t.kind === 'player' ? 'p:' + t.id : t.id; if (!ctx.remembered.includes(k)) ctx.remembered.push(k); }
     yield* runOne(ctx, cur);
+    if (ctx.scratch.__abortChain) { delete ctx.scratch.__abortChain; break; }
     // A run of TargetOnly abilities (Decimate, Fumarole, Volcanic Offering...) only collects targets: "Defined$ Targeted" after it means
     // every target in the run, not just the last one's.
     if (cur.api === 'TargetOnly' && prevTargetOnly) inh = [...inh, ...ctx.targets.filter((t) => !inh.some((x) => x.kind === t.kind && x.id === t.id))];
@@ -102,7 +103,8 @@ function* runOneInner(ctx: Ctx, ab: ScriptAbility): Gen<void> {
   // activated ability has already had its cost paid at activation time, and spells pay at cast time).
   if (ab.kind === 'AB' && p.Cost && p.Cost !== '0' && ctx.item && ctx.item.kind === 'triggered') {
     const paid = yield* offerUnlessCost(ctx, ctx.controller, p.Cost, true, true);
-    if (!paid) return;
+    if (!paid) { ctx.scratch.__abortChain = true; return; } // "you may pay X. If you do, ...": the sub-abilities are part of "if you do"
+
   }
   // UnlessCost
   if (p.UnlessCost) {
