@@ -21,6 +21,7 @@ export function saMatches(g: G, spec: string, ab: ScriptAbility, abCtrl: string,
       switch (pr) {
         case 'ManaAbility': v = isMana; break;
         case 'Loyalty': v = pc().parts.some((x) => (x.t === 'subCounter' || x.t === 'addCounter') && x.counter === 'LOYALTY'); break;
+        case 'hasTapCost': v = pc().tap; break;
         case 'Ninjutsu': v = ab.params.Ninjutsu === 'True'; break;
         case 'Exhaust': v = ab.params.Exhaust === 'True'; break;
         case 'PowerUp': v = ab.params.PowerUp === 'True'; break;

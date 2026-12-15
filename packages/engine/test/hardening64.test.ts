@@ -85,6 +85,7 @@ const run = (game: GameImpl, me: PlayerId, src: ObjectId | undefined, api: strin
   return ctx as { remembered: string[]; scratch: Record<string, unknown> };
 };
 const tapObjectDirect = (game: GameImpl, id: ObjectId, untapFirst: boolean, attacker = false) => { const o = objOf(game, id); if (untapFirst || o.tapped) o.tapped = false; tapObject(game.g, o, true, { attacker }); game.g.touch(); game.refreshPending(); };
+import { saMatches } from '../src/triggers/abilityCast.js';
 describe('batch 64', () => {
   it('DigUntil NoMoveRevealed leaves the revealed cards in the library and remembers the found one', () => {
     const { game, me } = setup([], []);
@@ -116,5 +117,23 @@ describe('batch 64', () => {
     if (process.env.DBG) console.log(game.g.s.log.map((l) => l.text).join('\n'));
     expect(logHas(game, /sacrifices/)).toBe(true);
     expect(tokens(game, me).length).toBe(0);
+  });
+  it('hasTapCost: Katabatic Winds stops tap abilities of flyers only', () => {
+    const { game, me } = setup(['Katabatic Winds', 'Birds of Paradise', 'Llanowar Elves'], []);
+    const birds = find(game, 'Birds of Paradise', me), elf = find(game, 'Llanowar Elves', me);
+    ready(game, birds); ready(game, elf);
+    const act2 = actions(game).filter((a) => a.type === 'activate');
+    expect(act2.some((a) => a.card === birds)).toBe(false);
+    expect(act2.some((a) => a.card === elf)).toBe(true);
+  });
+  it('hasTapCost: saMatches tells tap-cost abilities from the rest', () => {
+    const { game, me } = setup([], []);
+    const ab = (cost: string) => ({ kind: 'AB', api: 'Draw', params: { Cost: cost }, raw: '' }) as never;
+    expect(saMatches(game.g, 'Activated.hasTapCost', ab('1 T'), me, me)).toBe(true);
+    expect(saMatches(game.g, 'Activated.hasTapCost', ab('T Sac<1/CARDNAME>'), me, me)).toBe(true);
+    expect(saMatches(game.g, 'Activated.hasTapCost', ab('2'), me, me)).toBe(false);
+    expect(saMatches(game.g, 'Activated.!hasTapCost', ab('2'), me, me)).toBe(true);
+    expect(saMatches(game.g, 'Activated.!hasTapCost', ab('T'), me, me)).toBe(false);
+    expect(saMatches(game.g, 'SpellAbility.!ManaAbility+hasTapCost', ab('T'), me, me)).toBe(true);
   });
 });
