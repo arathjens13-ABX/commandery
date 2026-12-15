@@ -48,12 +48,13 @@ registerEffect('PeekAndReveal', {
 
 registerEffect('DigUntil', {
   handledParams: ['Defined', 'ValidTgts', 'TgtPrompt', 'Valid', 'ValidDescription', 'Amount', 'FoundDestination', 'RevealedDestination', 'RevealedLibraryPosition', 'FoundLibraryPosition',
-    'RevealRandomOrder', 'RememberFound', 'RememberRevealed', 'ImprintFound', 'Shuffle', 'Tapped', 'IsCurse', 'NoReveal', 'MaxRevealed', 'AILogic', 'GainControl', 'OptionalFoundMove', 'Attacking'],
+    'RevealRandomOrder', 'RememberFound', 'RememberRevealed', 'ImprintFound', 'Shuffle', 'Tapped', 'IsCurse', 'NoReveal', 'MaxRevealed', 'AILogic', 'GainControl', 'OptionalFoundMove', 'Attacking', 'NoMoveRevealed', 'ImprintRevealed', 'ForgetOtherRemembered'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;
     if (p.FoundDestination === 'PlanarDeck' || p.RevealedDestination === 'PlanarDeck') throw new EngineUnsupported('DigUntil planar deck');
     const want = p.Amount !== undefined ? Math.max(1, num(ctx, ab, 'Amount', 1)) : 1;
+    if (p.ForgetOtherRemembered === 'True') ctx.remembered.length = 0;
     const maxRevealed = p.MaxRevealed !== undefined ? evalNum(ctx, p.MaxRevealed) : Infinity;
     const fc = filterCtxOf(ctx);
     for (const pl of playersOf(ctx, ab, 'You')) {
@@ -87,7 +88,8 @@ registerEffect('DigUntil', {
       // the other revealed cards
       const rdest = ZONES[(p.RevealedDestination ?? 'Graveyard').toLowerCase()] ?? 'graveyard';
       const rest = p.RevealRandomOrder === 'True' ? g.shuffleArr([...revealed]) : revealed;
-      for (const o of rest) {
+      if (p.ImprintRevealed === 'True') ctx.imprinted.push(...revealed.map((o) => o.id));
+      for (const o of p.NoMoveRevealed === 'True' ? [] : rest) {
         if (!g.obj(o.id)) continue;
         if (rdest === 'library') {
           // RevealedLibraryPosition$ -1: bottom (default for "the rest on the bottom")
