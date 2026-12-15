@@ -111,6 +111,7 @@ const playersOfDefined = (fc: FilterCtx, word: string): PlayerId[] => {
     case 'targetedcontroller': for (const t of fc.targets ?? []) if (t.kind === 'object') { const o = lookup(t.id); if (o) out.push(o.controller); } break;
     case 'parenttarget': for (const t of fc.targets ?? []) { if (t.kind === 'player') out.push(t.id); else { const o = lookup(t.id); if (o) out.push(o.controller); } } break;
     case 'delaytriggerremembered': for (const x of fc.remembered ?? []) if (x.startsWith('p:')) out.push(x.slice(2)); else { const o = lookup(x); if (o) out.push(o.controller); } break;
+    case 'cardcontroller': if (fc.source) out.push(fc.source.controller); break;
     case 'player': for (const p of fc.g.alivePlayers()) out.push(p.id); break;
     case 'opponent': out.push(...fc.g.opponents(fc.controller)); break;
     case 'you': out.push(fc.controller); break;
@@ -122,7 +123,7 @@ const playersOfDefined = (fc: FilterCtx, word: string): PlayerId[] => {
   }
   return out;
 };
-for (const w of ['TriggeredTarget', 'TriggeredDefendingPlayer', 'TriggeredPlayer', 'TriggeredCardController', 'TargetedOrController', 'TargetedController', 'ParentTarget', 'DelayTriggerRemembered', 'Player', 'Opponent', 'You', 'EnchantedOwner', 'EnchantedController', 'TriggeredSourceSAController']) {
+for (const w of ['TriggeredTarget', 'TriggeredDefendingPlayer', 'TriggeredPlayer', 'TriggeredCardController', 'TargetedOrController', 'TargetedController', 'ParentTarget', 'DelayTriggerRemembered', 'Player', 'Opponent', 'You', 'EnchantedOwner', 'EnchantedController', 'TriggeredSourceSAController', 'CardController']) {
   r('ControlledBy ' + w, (fc, c) => { const o = obj(c); return !!o && playersOfDefined(fc, w).includes(o.controller); });
   r('OwnedBy ' + w, (fc, c) => { const o = obj(c); return !!o && playersOfDefined(fc, w).includes(o.owner); });
 }

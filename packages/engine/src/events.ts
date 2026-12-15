@@ -8,7 +8,7 @@ import type { GameEvent, GameObject, LKI, PendingTrigger } from './state.js';
 import { chars } from './characteristics.js';
 import { getTrigger, type TrigCtx } from './registry.js';
 import { svarAbility } from './abilities.js';
-import { conditionOk, ctxForSource, UnsupportedValue } from './values.js';
+import { conditionOk, ctxForSource, evalNum, UnsupportedValue } from './values.js';
 import { staticAmount } from './statics.js';
 
 const otherZoneCache = new Map<string, boolean>();
@@ -176,6 +176,26 @@ function commonTriggerChecks(g: G, tc: TrigCtx, _ev: GameEvent): boolean {
     const who = p.LifeTotal ?? 'You';
     if (who !== 'You') return true; // other players' life totals: not evaluated (support reports it)
     if (!/^(EQ|GE|LE|GT|LT|NE)/.test(p.LifeAmount) || !conditionOk(ctx, { CheckSVar: 'Count$YourLifeTotal', SVarCompare: p.LifeAmount })) return false;
+  }
+  // CheckOnTriggeredCard$ X GE4: the SVar is evaluated as if the triggering card were the source ("if 4 or more damage was dealt to it")
+  if (p.CheckOnTriggeredCard) {
+    const [name, cmpText] = p.CheckOnTriggeredCard.split(/\s+/);
+    const ref = (_ev as { card?: string; oldId?: string });
+    const o = (ref.card && g.s.objects[ref.card]) || (ref.oldId && g.s.objects[ref.oldId]) || undefined;
+    const expr = tc.svars?.[name];
+    if (o && expr && cmpText) {
+      try {
+        const c2 = ctxForSource(g, o, tc.svars);
+        c2.controller = o.controller;
+        const v = evalNum(c2, expr);
+        const m = /^(EQ|GE|LE|GT|LT|NE)(\d+)$/.exec(cmpText);
+        if (m) {
+          const n = Number(m[2]);
+          const ok = m[1] === 'EQ' ? v === n : m[1] === 'GE' ? v >= n : m[1] === 'LE' ? v <= n : m[1] === 'GT' ? v > n : m[1] === 'LT' ? v < n : v !== n;
+          if (!ok) return false;
+        }
+      } catch { /* unsupported value: fire anyway */ }
+    }
   }
   try {
     if (p.IsPresent2 && !conditionOk(ctx, { IsPresent: p.IsPresent2, PresentCompare: p.PresentCompare2 ?? 'GE1', PresentZone: p.PresentZone2 ?? 'Battlefield', ...(p.PresentPlayer2 ? { PresentPlayer: p.PresentPlayer2 } : {}) })) return false;
