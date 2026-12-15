@@ -29,7 +29,7 @@ registerEffect('SacrificeAll', {
       const who = o.controller;
       const moved = yield* moveObject(g, o.id, 'graveyard', { cause: 'sacrifice' });
       emit(g, { type: 'Sacrificed', card: moved?.id, oldId: o.id, player: who, cardLki: g.s.lki[o.id] });
-      if (moved && ab.params.RememberSacrificed === 'True') ctx.remembered.push(moved.id);
+      if (ab.params.RememberSacrificed === 'True') ctx.remembered.push(moved?.id ?? o.id);
     }
   },
 });

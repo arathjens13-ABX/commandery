@@ -107,4 +107,14 @@ describe('batch 64', () => {
     let r = gen.next(); while (!r.done) r = gen.next(undefined as never);
     expect(typeof game.g.s.objects[o.id].special?.plotted).toBe('number');
   });
+  it('Wasitora: no Cat Dragon when the player sacrificed a creature', () => {
+    const { game, me, opp } = setup(['Wasitora, Nekoru Queen'], [], []);
+    const w = find(game, 'Wasitora, Nekoru Queen', me);
+    objOf(game, put(game, opp, 'Grizzly Bears')).isToken = true; // a creature token: it vanishes when sacrificed
+    ready(game, w);
+    attackWith(game, me, opp, [w]);
+    if (process.env.DBG) console.log(game.g.s.log.map((l) => l.text).join('\n'));
+    expect(logHas(game, /sacrifices/)).toBe(true);
+    expect(tokens(game, me).length).toBe(0);
+  });
 });

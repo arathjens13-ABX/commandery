@@ -14,7 +14,7 @@ registerEffect('Destroy', {
       if (moved) {
         g.log(`${g.r(moved)} is destroyed.`);
         if (ab.params.RememberDestroyed === 'True') ctx.remembered.push(moved.id);
-      } else if (!g.obj(cur.id)) g.log(`${g.r(cur.id)} is destroyed.`); // a token
+      } else if (!g.obj(cur.id)) { g.log(`${g.r(cur.id)} is destroyed.`); if (ab.params.RememberDestroyed === 'True') ctx.remembered.push(cur.id); } // a token
     }
   },
 });

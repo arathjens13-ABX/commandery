@@ -17,7 +17,7 @@ registerEffect('DestroyAll', {
       const cur = g.obj(o.id);
       if (!cur || cur.zone !== 'battlefield') continue;
       const moved = yield* destroyObject(g, cur, { noRegen: ab.params.NoRegen === 'True', causer: ctx.controller });
-      if (moved && ab.params.RememberDestroyed === 'True') ctx.remembered.push(moved.id);
+      if (ab.params.RememberDestroyed === 'True' && (moved || !g.obj(cur.id))) ctx.remembered.push(moved?.id ?? cur.id); // a destroyed token still counts
     }
     g.log(`${ctx.sourceName} destroys ${victims.length} permanent${victims.length === 1 ? '' : 's'}.`);
   },
