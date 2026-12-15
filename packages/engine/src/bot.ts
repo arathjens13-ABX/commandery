@@ -1,6 +1,7 @@
 // Practice bot (PLAN 4.8). Pure function of the visible game state plus a tiny per-game memory; always returns a LEGAL
 // response: the heuristic answer is validated against the engine's own validator and falls back to defaultResponse.
-import type { Decision, DecisionResponse, ObjectId, PlayerId, TargetRef } from '@commandery/shared';
+import { suggestManaSplit, type Decision, type DecisionResponse, type ManaSymbol, type ObjectId, type PlayerId, type TargetRef } from '@commandery/shared';
+import { parseManaCost } from './mana.js';
 import type { Game } from './api.js';
 import { GameImpl } from './game.js';
 import { defaultResponse } from './defaults.js';
@@ -21,6 +22,24 @@ function mem(game: object): Memory {
 }
 
 const HOSTILE = /destroy|exile|damage|counter target|return target|tap target|gets -\d|sacrifices|loses|can't|doesn't untap/i;
+
+/** Coloured pips of the cards in hand (and commanders in the command zone): what a colour choice should make. */
+function handDemand(g: G, me: PlayerId): Partial<Record<ManaSymbol, number>> {
+  const out: Partial<Record<ManaSymbol, number>> = {};
+  const ids = [...g.s.lists[me].hand, ...(g.s.lists[me].command ?? [])];
+  for (const id of ids) {
+    const o = g.obj(id);
+    if (!o) continue;
+    let cost: string | null = null;
+    try { cost = chars(g, o).manaCost; } catch { cost = null; }
+    for (const sl of parseManaCost(cost).slots) {
+      if (sl.t === 'color') out[sl.c] = (out[sl.c] ?? 0) + 1;
+      else if (sl.t === 'hybrid' || sl.t === 'phyrexian') { for (const c of sl.opts) if (c !== 'C') out[c as ManaSymbol] = (out[c as ManaSymbol] ?? 0) + 0.5; }
+      else if (sl.t === 'twobrid') out[sl.c] = (out[sl.c] ?? 0) + 0.5;
+    }
+  }
+  return out;
+}
 
 export function botRespond(game: Game, player: PlayerId): DecisionResponse {
   const pend = game.pending();
@@ -188,6 +207,7 @@ function decide(game: GameImpl, g: G, d: Decision, aux: unknown, me: PlayerId): 
       }
       return defaultResponse(d, aux);
     }
+    case 'chooseMana': return { kind: 'mana', mana: suggestManaSplit(d, handDemand(g, me)) };
     case 'chooseOption': {
       const ok = d.options.filter((o) => !o.disabled);
       if (d.purpose === 'commanderZone') return { kind: 'options', ids: ok.some((o) => o.id === 'yes') ? ['yes'] : [ok[0].id] };

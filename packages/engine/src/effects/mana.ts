@@ -1,4 +1,4 @@
-import type { ManaSymbol, ScriptAbility } from '@commandery/shared';
+import { validManaPick, type ManaPick, type ManaSymbol, type ScriptAbility } from '@commandery/shared';
 import { registerEffect } from '../registry.js';
 import type { Ctx } from '../registry.js';
 import { evalNum } from '../values.js';
@@ -9,6 +9,7 @@ import { filterCtxFor, matchesFilter } from '../filters.js';
 import { ctxForSource } from '../values.js';
 
 const COLORS: ManaSymbol[] = ['W', 'U', 'B', 'R', 'G'];
+const MANA_ORDER: ManaSymbol[] = ['W', 'U', 'B', 'R', 'G', 'C'];
 const NAME: Record<string, ManaSymbol> = { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G', colorless: 'C' };
 
 function commanderIdentity(ctx: Ctx): ManaSymbol[] {
@@ -21,6 +22,49 @@ function commanderIdentity(ctx: Ctx): ManaSymbol[] {
   return COLORS.filter((c) => s.has(c));
 }
 
+/** Colours of a `Combo ...` output: Any, AnyDifferent, ColorIdentity, or listed symbols ("B Chosen": Thriving lands). */
+function comboColors(ctx: Ctx, rest: string): ManaSymbol[] {
+  if (rest === 'Any' || rest === 'AnyDifferent') return COLORS;
+  if (rest === 'ColorIdentity') { const c = commanderIdentity(ctx); return c.length ? c : ['C']; }
+  const out: ManaSymbol[] = [];
+  for (const w of rest.split(/\s+/)) {
+    const sy = (w.toLowerCase() === 'chosen' ? ctx.source?.chosen.color : NAME[w.toLowerCase()] ?? w.toUpperCase()) as ManaSymbol | undefined;
+    if (sy && MANA_SYMBOLS.includes(sy) && !out.includes(sy)) out.push(sy);
+  }
+  return out;
+}
+
+/** The spend rule / duration of the mana, for the picker ("Spend this mana only to cast spells."). */
+export function manaNote(ctx: Ctx, ab: ScriptAbility): string | undefined {
+  const texts = [ab.params.SpellDescription ?? '', ctx.trigger?.params.TriggerDescription ?? '', ctx.source ? chars(ctx.g, ctx.source).text ?? '' : ''];
+  for (const t of texts) {
+    const parts = [/Spend this mana only[^.]*\./i.exec(t)?.[0], /(?:Until end of turn, )?you don't lose this mana[^.]*\./i.exec(t)?.[0]].filter(Boolean);
+    if (parts.length) return parts.join(' ');
+  }
+  return undefined;
+}
+
+/** "Add N mana in any combination of {R} and/or {G}" / "N mana of any (one) color": the choice as a colour split. */
+function pick(ctx: Ctx, ab: ScriptAbility): ManaPick | null {
+  const p = ab.params;
+  const prod = (p.Produced ?? '').trim();
+  const amount = p.Amount !== undefined ? Math.max(0, evalNum(ctx, p.Amount)) : 1;
+  if (amount <= 0) return null;
+  let colors: ManaSymbol[] | null = null;
+  let oneColor = false;
+  if (prod === 'Any') { colors = COLORS; oneColor = amount > 1; }
+  else if (prod.startsWith('Combo')) {
+    const rest = prod.slice(5).trim();
+    colors = comboColors(ctx, prod.slice(5).trim());
+  }
+  if (!colors || colors.length < 2) return null;
+  colors = [...colors].sort((a, b) => MANA_ORDER.indexOf(a) - MANA_ORDER.indexOf(b));
+  const different = /^Combo\s+AnyDifferent$/.test(prod) && amount > 1;
+  if (different && amount > colors.length) return null;
+  const note = manaNote(ctx, ab);
+  return { amount, colors: [...colors], ...(oneColor ? { oneColor } : {}), ...(different ? { different } : {}), ...(note ? { note } : {}) };
+}
+
 function options(ctx: Ctx, ab: ScriptAbility): ManaSymbol[][] | null {
   const p = ab.params;
   const prod = (p.Produced ?? '').trim();
@@ -30,19 +74,15 @@ function options(ctx: Ctx, ab: ScriptAbility): ManaSymbol[][] | null {
   if (prod === 'Any') return repeat(COLORS);
   if (prod.startsWith('Combo')) {
     const rest = prod.slice(5).trim();
-    let colors: ManaSymbol[];
-    if (rest === 'Any') colors = COLORS;
-    else if (rest === 'ColorIdentity') {
-      colors = commanderIdentity(ctx);
-      if (colors.length === 0) colors = ['C'];
-    } else colors = rest.split(/\s+/).map((x) => x.toUpperCase() as ManaSymbol).filter((x) => MANA_SYMBOLS.includes(x));
+    const colors = comboColors(ctx, rest);
     if (!colors.length) return null;
     if (amount <= 1) return repeat(colors);
-    // multisets of size `amount`
+    // multisets of size `amount` ("AnyDifferent": sets, each colour once)
+    const distinct = rest === 'AnyDifferent' ? 1 : 0;
     const out: ManaSymbol[][] = [];
     const rec = (start: number, cur: ManaSymbol[]) => {
       if (cur.length === amount) { out.push([...cur]); return; }
-      for (let i = start; i < colors.length; i++) { cur.push(colors[i]); rec(i, cur); cur.pop(); }
+      for (let i = start; i < colors.length; i++) { cur.push(colors[i]); rec(i + distinct, cur); cur.pop(); }
     };
     rec(0, []);
     return out.slice(0, 260);
@@ -63,22 +103,29 @@ registerEffect('Mana', {
   handledParams: ['Produced', 'PersistentMana', 'CombatMana', 'Intrinsic', 'Amount', 'RestrictValid', 'ExtraManaRestriction', 'Defined', 'ValidTgts', 'AILogic', 'TriggersWhenSpent', 'AddsCounters', 'AddsKeywords', 'AddsKeywordsValid', 'AddsKeywordsUntil'],
   aiKind: 'ramp',
   manaOptions: options,
+  manaPick: pick,
   *resolve(ctx, ab) {
+    const exact = ctx.manaExact;
+    ctx.manaExact = undefined;
+    const pk = pick(ctx, ab);
+    // a colour split chosen while activating (chooseMana, the Pay box's colour picker, storage units)
+    if (exact) {
+      if (pk ? validManaPick(pk, exact) : (() => { const o = options(ctx, ab); return !!o?.length && exact.length === o[0].length && exact.every((sy) => new Set(o.flat()).has(sy)); })()) { addTo(ctx, ab, exact); return; }
+    }
     const opts = options(ctx, ab);
     if (!opts || !opts.length) return;
-    const exact = ctx.manaExact;
-    if (exact) {
-      ctx.manaExact = undefined;
-      const allowed = new Set(opts.flat());
-      if (exact.length === opts[0].length && exact.every((sy) => allowed.has(sy))) { addTo(ctx, ab, exact); return; }
-    }
     let choice = ctx.manaChoice ?? -1;
     if (choice < 0 || choice >= opts.length) {
-      // resolved off the stack (a loyalty ability such as Domri, Anarch of Bolas' +1, or a triggered/spell "add one mana of
-      // any color"): nobody picked an option while activating it, so the player chooses now
+      // resolved off the stack (a loyalty ability such as Domri, Anarch of Bolas' +1, a trigger such as Klauth's, or a spell
+      // such as Manamorphose): nobody picked while activating it, so the player chooses now
+      const who = ab.params.Defined && ab.params.Defined !== 'You' ? resolveDefined(ctx, ab.params.Defined).players[0] ?? ctx.controller : ctx.controller;
+      if (pk) {
+        const resp = yield { kind: 'chooseMana', player: who, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: add ${pk.amount} mana`, cancellable: false, ...pk };
+        addTo(ctx, ab, resp.kind === 'mana' && validManaPick(pk, resp.mana) ? resp.mana : (Array(pk.amount).fill(pk.colors[0]) as ManaSymbol[]));
+        return;
+      }
       choice = 0;
       if (opts.length > 1) {
-        const who = ab.params.Defined && ab.params.Defined !== 'You' ? resolveDefined(ctx, ab.params.Defined).players[0] ?? ctx.controller : ctx.controller;
         const resp = yield { kind: 'chooseOption', purpose: 'other', player: who, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: choose the mana to add`, options: opts.map((o, i) => ({ id: String(i), label: o.map((sy) => `{${sy}}`).join('') })), min: 1, max: 1, cancellable: false };
         if (resp.kind === 'options') choice = Math.max(0, Math.min(opts.length - 1, parseInt(resp.ids[0], 10) || 0));
       }
@@ -160,21 +207,38 @@ function reflectedOptions(ctx: Ctx, ab: ScriptAbility): ManaSymbol[][] | null {
   return out.map((sy) => Array.from({ length: n }, () => sy));
 }
 
+/** Reflected mana is always one type (n of it): a one-colour pick among the types it could make. */
+function reflectedPick(ctx: Ctx, ab: ScriptAbility): ManaPick | null {
+  const opts = reflectedOptions(ctx, ab);
+  if (!opts || opts.length < 2) return null;
+  const n = opts[0].length;
+  const note = manaNote(ctx, ab);
+  return { amount: n, colors: opts.map((o) => o[0]), ...(n > 1 ? { oneColor: true } : {}), ...(note ? { note } : {}) };
+}
+
 registerEffect('ManaReflected', {
   handledParams: ['ColorOrType', 'ReflectProperty', 'Valid', 'Defined', 'RestrictValid', 'Amount'],
   aiKind: 'ramp',
   manaOptions: reflectedOptions,
+  manaPick: reflectedPick,
   *resolve(ctx, ab) {
     const opts = reflectedOptions(ctx, ab);
+    const exact = ctx.manaExact;
+    ctx.manaExact = undefined;
     if (!opts || !opts.length) { ctx.g.log(`${ctx.sourceName} produces no mana.`); return; }
+    if (exact) {
+      const i = opts.findIndex((o) => o.length === exact.length && o.every((sy, k) => sy === exact[k]));
+      if (i >= 0) { addTo(ctx, ab, opts[i]); return; }
+    }
     let choice = ctx.manaChoice ?? -1;
     if (choice < 0 || choice >= opts.length) {
       // a triggered mana ability (Mana Reflection) picks the type now: the activator chooses when there's more than one
       choice = 0;
-      if (opts.length > 1) {
+      const pk = reflectedPick(ctx, ab);
+      if (pk) {
         const who = ab.params.Defined && ab.params.Defined !== 'You' ? resolveDefined(ctx, ab.params.Defined).players[0] ?? ctx.controller : ctx.controller;
-        const resp = yield { kind: 'chooseOption', purpose: 'other', player: who, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: choose the extra mana`, options: opts.map((o, i) => ({ id: String(i), label: o.map((sy) => `{${sy}}`).join('') })), min: 1, max: 1, cancellable: false };
-        if (resp.kind === 'options') choice = Math.max(0, Math.min(opts.length - 1, parseInt(resp.ids[0], 10) || 0));
+        const resp = yield { kind: 'chooseMana', player: who, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: choose the extra mana`, cancellable: false, ...pk };
+        if (resp.kind === 'mana' && validManaPick(pk, resp.mana)) choice = Math.max(0, opts.findIndex((o) => o[0] === resp.mana[0]));
       }
     }
     addTo(ctx, ab, opts[choice]);

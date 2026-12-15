@@ -1,5 +1,5 @@
 // Validation of every DecisionResponse against the pending Decision (the decision stays pending on rejection).
-import type { Decision, DecisionResponse, ManaPool } from '@commandery/shared';
+import { validManaPick, type Decision, type DecisionResponse, type ManaPool } from '@commandery/shared';
 import type { G } from './core.js';
 import { solveCost } from './manaSolver.js';
 import { MANA_SYMBOLS, emptyPool } from './mana.js';
@@ -101,6 +101,10 @@ export function validateResponse(g: G, d: Decision, aux: unknown, r: DecisionRes
       for (const id of r.ids) { const o = d.options.find((x) => x.id === id); if (!o || o.disabled) return 'illegal option'; }
       return null;
     }
+    case 'chooseMana': {
+      if (r.kind !== 'mana') return 'expected mana response';
+      return validManaPick(d, r.mana) ? null : `choose ${d.amount} mana${d.oneColor ? ' of one color' : ''} from ${d.colors.join('')}`;
+    }
     case 'chooseNumber': {
       if (r.kind !== 'number') return 'expected number response';
       if (!Number.isInteger(r.value) || r.value < d.min || r.value > d.max) return `number must be between ${d.min} and ${d.max}`;
@@ -131,6 +135,11 @@ export function validateResponse(g: G, d: Decision, aux: unknown, r: DecisionRes
         } else {
           if (seen.has(key)) return 'source tapped twice';
           seen.add(key);
+        }
+        if (t.mana && src.pick && !src.unit) {
+          if (!validManaPick(src.pick, t.mana)) return 'illegal mana split';
+          for (const sy of t.mana) avail[sy]++;
+          continue;
         }
         const opt = src.options[t.option];
         if (!opt) return 'illegal mana option';

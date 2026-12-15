@@ -1,8 +1,8 @@
 // Renders the pending decision (every Decision kind from shared/game.ts) and builds the DecisionResponse.
 import { readablePrompt } from './forgeText';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { CardView, DecisionResponse, GameView, LegalAction, ManaPool, ManaSymbol, ObjectId, TargetRef } from '@commandery/shared';
-import { ManaCost, ManaSymbol as Pip } from '../components/ManaCost';
+import type { CardView, DecisionResponse, GameView, LegalAction, ManaPick, ManaPool, ManaSymbol, ObjectId, TargetRef } from '@commandery/shared';
+import { ManaCost, ManaSymbol as Pip, RichText } from '../components/ManaCost';
 import { Modal } from '../components/Modal';
 import { cx } from '../lib/util';
 import { useSettings } from '../lib/settings';
@@ -12,6 +12,8 @@ import { AttackerRead, BlockerTraits } from './BlockRead';
 import { arrangeResponse, initArrange, mustPlaceAll, moveCard, shiftCard, validateArrange, type ArrangeDecision, type ArrangeState } from './arrange';
 import { distributeResponse, distributeSum, initDistribute, refKey, stepAmount, validateDistribute, type DistributeDecision } from './distribute';
 import { useGame } from './ctx';
+import { ManaPicker } from './ManaPicker';
+import { allOf, costDemand, countOf, countTotal, handDemand, pickIsInstant, pickReady, suggestFromHand, toCounts, toMana, type ManaCounts } from './manaPick';
 import { flashProps } from './flash';
 import { MANA_ORDER, activeSpec, attackAllTo, blocksToResponse, cardsSelectionOk, manaTotal, objName, passActions, playerName, producedMana, purposeTitle, specsSatisfied, validateBlocks, type DecisionOf } from './helpers';
 import type { Interaction } from './interaction';
@@ -145,6 +147,8 @@ export function DecisionPanel({ view, ix, respond }: { view: GameView; ix: Inter
       return <OptionPanel key={d.id} d={d} title={title} respond={respond} view={view} />;
     case 'chooseNumber':
       return <NumberPanel key={d.id} d={d} title={title} respond={respond} />;
+    case 'chooseMana':
+      return <ManaPanel key={d.id} d={d} title={title} respond={respond} view={view} />;
     case 'payMana':
       return <PayManaPanel d={d} title={title} ix={ix} respond={respond} view={view} />;
     case 'distribute':
@@ -805,7 +809,7 @@ function OptionPanel({ d, title, respond, view }: { d: DecisionOf<'chooseOption'
     const on = sel.includes(o.id);
     return (
       <button key={o.id} className={cx('btn', on && 'btn-on', d.purpose === 'color' && 'btn-color')} disabled={o.disabled} title={o.hint} onClick={() => toggle(o)}>
-        {r.label}
+        {/\{[^}]+\}/.test(r.label) ? <RichText text={r.label} size="md" /> : r.label}
         {o.hint && <span className="muted small"> {o.hint}</span>}
       </button>
     );
@@ -890,6 +894,76 @@ function NumberPanel({ d, title, respond }: { d: DecisionOf<'chooseNumber'>; tit
   );
 }
 
+// ------------------------------------------------------------------ mana ----
+/** "R×3 G×2" with pips. */
+function SplitPips({ pick, counts }: { pick: ManaPick; counts: ManaCounts }) {
+  return (
+    <>
+      {pick.colors
+        .filter((sy) => countOf(counts, sy) > 0)
+        .map((sy) => (
+          <span key={sy} className="paychip">
+            <Pip sym={parseSymbol(sy)} size="sm" />
+            {countOf(counts, sy) > 1 ? `×${countOf(counts, sy)}` : ''}
+          </span>
+        ))}
+    </>
+  );
+}
+
+/** "Add X mana in any combination of colors" (Klauth, Manamorphose, Crucible) and "one mana of any color": a count per colour. */
+function ManaPanel({ d, title, respond, view }: { d: DecisionOf<'chooseMana'>; title: string; respond: Respond; view: GameView }) {
+  const g = useGame();
+  const demand = useMemo(() => handDemand(view, g.you), [view, g.you]);
+  const instant = pickIsInstant(d);
+  const [counts, setCounts] = useState<ManaCounts>(() => (instant ? {} : (suggestFromHand(d, demand) ?? {})));
+  const ready = pickReady(d, counts);
+  const confirm = () => ready && respond({ kind: 'mana', mana: toMana(d, counts) });
+  const cancel = d.cancellable ? () => respond({ kind: 'cancel' }) : null;
+  const pickOne = (sy: ManaSymbol) => respond({ kind: 'mana', mana: Array(d.amount).fill(sy) as ManaSymbol[] });
+  const hint = instant
+    ? `Pick ${d.amount > 1 ? 'one color for all of it' : 'a color'}, or press its letter.`
+    : 'Click a color to add one (or press W U B R G), Shift+letter removes one, Enter adds the mana.';
+  return (
+    <Shell kind="mana" peek={false} title={title || `Add ${d.amount} mana`} hint={hint}>
+      <Keys onPrimary={instant ? null : confirm} onCancel={cancel} />
+      {d.note && (
+        <div className="mpick-note">
+          <span className="storage-tag">{d.note}</span>
+        </div>
+      )}
+      <ManaPicker
+        pick={d}
+        counts={counts}
+        onChange={setCounts}
+        onInstant={pickOne}
+        demand={demand}
+        keys
+        actions={
+          !instant && (
+            <button className="btn btn-primary" disabled={!ready} onClick={confirm}>
+              {ready ? (
+                <>
+                  Add <SplitPips pick={d} counts={counts} />
+                </>
+              ) : (
+                `Choose ${d.amount - countTotal(counts)} more`
+              )}
+            </button>
+          )
+        }
+      />
+      {cancel && (
+        <div className="row gap">
+          <button className="btn" onClick={cancel}>
+            Cancel
+          </button>
+        </div>
+      )}
+    </Shell>
+  );
+}
+
 // --------------------------------------------------------------- pay mana ----
 function costSymbolCount(cost: string): number {
   let n = 0;
@@ -924,14 +998,15 @@ function PayManaPanel({ d, title, ix, respond, view }: { d: DecisionOf<'payMana'
   const manual = () => respond({ kind: 'payMana', auto: false, tap: taps, usePool, phyrexianLife: phyLife });
   // identical sources (5 Mountains) collapse into one row: "Mountain x5"
   const groups = useMemo(() => {
-    const m = new Map<string, { key: string; name: string; ability: number; options: ManaSymbol[][]; cost?: string; ids: string[]; units?: number }>();
+    const m = new Map<string, { key: string; name: string; ability: number; options: ManaSymbol[][]; cost?: string; ids: string[]; units?: number; pick?: ManaPick }>();
     for (const sc of d.sources) {
       const name = objName(view, sc.id);
-      // storage lands keep their own row: each click there is one more counter's worth of mana
-      const key = sc.units ? `${sc.id}|${sc.ability}|units` : `${name}|${sc.ability}|${JSON.stringify(sc.options)}|${sc.activationCostText ?? ''}`;
+      // storage lands keep their own row: each click there is one more counter's worth of mana; colour-split sources
+      // ("two mana in any combination of colors") too, each with its own picker
+      const key = sc.units ? `${sc.id}|${sc.ability}|units` : sc.pick ? `${sc.id}|${sc.ability}|pick` : `${name}|${sc.ability}|${JSON.stringify(sc.options)}|${sc.activationCostText ?? ''}`;
       const g = m.get(key);
       if (g) g.ids.push(sc.id);
-      else m.set(key, { key, name, ability: sc.ability, options: sc.options, cost: sc.units ? undefined : sc.activationCostText, ids: [sc.id], units: sc.units });
+      else m.set(key, { key, name, ability: sc.ability, options: sc.options, cost: sc.units ? undefined : sc.activationCostText, ids: [sc.id], units: sc.units, pick: sc.pick });
     }
     return [...m.values()];
   }, [d, view]);
@@ -958,6 +1033,22 @@ function PayManaPanel({ d, title, ix, respond, view }: { d: DecisionOf<'payMana'
       const idx = st.taps.length - 1 - i;
       return { taps: st.taps.filter((_, k) => k !== idx) };
     });
+  // colour-split sources: the tap carries the split; turning it on starts from what the cost still needs
+  const pickTap = (grp: (typeof groups)[number]) => taps.find((t) => t.id === grp.ids[0] && t.ability === grp.ability);
+  const togglePick = (grp: (typeof groups)[number]) =>
+    ix.patch((st) => {
+      const id = grp.ids[0]!;
+      if (st.taps.some((t) => t.id === id)) return { taps: st.taps.filter((t) => t.id !== id), srcPick: null };
+      const pk = grp.pick!;
+      const start = suggestFromHand(pk, costDemand(d.cost, producedMana(d, st.taps))) ?? allOf(pk, pk.colors[0]!);
+      return { taps: [...st.taps, { id, ability: grp.ability, option: 0, mana: toMana(pk, start) }], srcPick: null };
+    });
+  const setSplit = (grp: (typeof groups)[number], c: ManaCounts) =>
+    ix.patch((st) => ({ taps: st.taps.map((t) => (t.id === grp.ids[0] && t.ability === grp.ability ? { ...t, mana: toMana(grp.pick!, c) } : t)) }));
+  const splitsReady = taps.every((t) => {
+    const sc = d.sources.find((x) => x.id === t.id && x.ability === t.ability);
+    return !sc?.pick || !t.mana || pickReady(sc.pick, toCounts(t.mana));
+  });
   const setPool = (k: ManaSymbol, n: number) => ix.patch((s) => ({ usePool: { ...s.usePool, [k]: Math.max(0, Math.min(pool[k] ?? 0, n)) } }));
   const need = costSymbolCount(d.cost);
   const have = manaTotal(made) + poolUsed;
@@ -990,7 +1081,7 @@ function PayManaPanel({ d, title, ix, respond, view }: { d: DecisionOf<'payMana'
           </button>
         )}
         {d.canAutoPay && !taps.length && <span className="muted small autopay-note">Auto pay taps: {autoPlanText(d, view)} (marked on the table)</span>}
-        <button className="btn" onClick={manual} disabled={!taps.length && !poolUsed && !phyLife} title="Pay using the selected sources">
+        <button className="btn" onClick={manual} disabled={(!taps.length && !poolUsed && !phyLife) || !splitsReady} title={splitsReady ? 'Pay using the selected sources' : 'Finish choosing the colors for every source you picked'}>
           Pay with selected
         </button>
         <button className="btn" onClick={() => ix.patch(() => ({ taps: [], usePool: {}, phyLife: 0, srcPick: null }))} disabled={!taps.length && !poolUsed && !phyLife}>
@@ -1047,7 +1138,24 @@ function PayManaPanel({ d, title, ix, respond, view }: { d: DecisionOf<'payMana'
                   {used.length > 0 ? `${used.length} of ${grp.units} counters` : `${grp.units} counter${grp.units === 1 ? '' : 's'}`}
                 </span>
               )}
-              {grp.options.map((opt, oi) => {
+              {grp.pick && !grp.units && (
+                <span className="row gap wrap">
+                  <button className={cx('btn btn-xs', used.length > 0 && 'btn-on')} onClick={() => togglePick(grp)} title={`Add ${grp.pick.amount} mana in any combination of colors`}>
+                    {used.length > 0 ? 'Using' : `Use: ${grp.pick.amount} mana, pick colors`}
+                  </button>
+                  {pickTap(grp)?.mana && (
+                    <ManaPicker
+                      pick={grp.pick}
+                      counts={toCounts(pickTap(grp)!.mana!)}
+                      onChange={(c) => setSplit(grp, c)}
+                      demand={costDemand(d.cost, producedMana(d, taps.filter((t) => t !== pickTap(grp))))}
+                      suggestLabel="For this cost"
+                      compact
+                    />
+                  )}
+                </span>
+              )}
+              {!grp.pick && grp.options.map((opt, oi) => {
                 const n = used.filter((t) => t.option === oi).length;
                 const multi = grp.ids.length > 1 || !!grp.units;
                 return (

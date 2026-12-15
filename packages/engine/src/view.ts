@@ -143,6 +143,7 @@ function pendingView(g: G, viewer: PlayerId | null, pend: { player: PlayerId; de
     arrange: `${name} is arranging cards`,
     chooseOption: `${name} is making a choice`,
     chooseNumber: `${name} is choosing a number`,
+    chooseMana: `${name} is choosing mana colors`,
     payMana: `${name} is paying a cost`,
     manualResolve: `${name} is resolving an effect manually`,
     distribute: `${name} is assigning damage`,

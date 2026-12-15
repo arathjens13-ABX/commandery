@@ -54,6 +54,7 @@ export function defaultResponse(d: Decision, aux?: unknown): DecisionResponse {
       return { kind: 'options', ids };
     }
     case 'chooseNumber': return { kind: 'number', value: d.min };
+    case 'chooseMana': return { kind: 'mana', mana: Array(d.amount).fill(d.colors[0]) };
     case 'payMana': return d.canAutoPay ? { kind: 'payMana', auto: true } : d.cancellable ? { kind: 'cancel' } : { kind: 'payMana', auto: true };
     case 'distribute': {
       // trample: lethal damage to every blocker first, the rest to the defender (702.19b)

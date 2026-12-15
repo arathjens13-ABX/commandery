@@ -17,6 +17,7 @@ const STEPS = new Set(['untap', 'upkeep', 'draw', 'main1', 'beginCombat', 'decla
 const ZONES = new Set(['library', 'hand', 'battlefield', 'graveyard', 'exile', 'command', 'stack']);
 const MANA = ['W', 'U', 'B', 'R', 'G', 'C'];
 const BAD = 'malformed response';
+const manaArr = (v: unknown): boolean => isArr(v) && v.every((x) => typeof x === 'string' && MANA.includes(x));
 
 /** Returns an error string, or null when `r` is structurally a DecisionResponse. */
 export function checkResponseShape(r: unknown): string | null {
@@ -35,10 +36,11 @@ export function checkResponseShape(r: unknown): string | null {
     case 'payMana': {
       if (r.auto === true) return null;
       if (r.auto !== false) return BAD;
-      if (!isArr(r.tap) || !r.tap.every((t) => isObj(t) && isStr(t.id) && isInt(t.ability) && isInt(t.option))) return BAD;
+      if (!isArr(r.tap) || !r.tap.every((t) => isObj(t) && isStr(t.id) && isInt(t.ability) && isInt(t.option) && (t.mana === undefined || manaArr(t.mana)))) return BAD;
       if (!isObj(r.usePool) || !Object.entries(r.usePool).every(([k, v]) => MANA.includes(k) && isInt(v))) return BAD;
       return isInt(r.phyrexianLife) ? null : BAD;
     }
+    case 'mana': return manaArr(r.mana) ? null : BAD;
     case 'distribute': return isArr(r.amounts) && r.amounts.every((a) => isObj(a) && isRef(a.ref) && isInt(a.amount)) ? null : BAD;
     default: return 'unknown response kind';
   }

@@ -66,6 +66,8 @@ export class GameImpl implements Game {
     }
     if (req.kind === 'arrange' && req.cards.length === 0) return { kind: 'arrange', piles: {} };
     if (req.kind === 'chooseNumber' && req.min === req.max) return { kind: 'number', value: req.min };
+    // one colour to choose from (or nothing to make): no question
+    if (req.kind === 'chooseMana' && (req.colors.length === 1 || req.amount <= 0)) return { kind: 'mana', mana: Array(Math.max(0, req.amount)).fill(req.colors[0]) };
     return null;
   }
 

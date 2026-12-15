@@ -1,7 +1,7 @@
 import { turnedFaceUp } from './replacements/turnFaceUp.js';
 // Legal action generation, mana sources/payment, casting (601.2), activation (602.2), land plays (305).
 import { extraLandPlays } from './statics/continuous.js';
-import type { PlayerId, ObjectId, ScriptAbility, LegalAction, ManaSymbol, ManaPool, TargetRef, Color, CardFace, DecisionResponse } from '@commandery/shared';
+import { validManaPick, type ManaPick, type PlayerId, type ObjectId, type ScriptAbility, type LegalAction, type ManaSymbol, type ManaPool, type TargetRef, type Color, type CardFace, type DecisionResponse } from '@commandery/shared';
 import { restoreSnapshot, type G } from './core.js';
 import type { GameObject, StackItem } from './state.js';
 import type { Ctx } from './registry.js';
@@ -50,6 +50,8 @@ export interface ManaSource {
    * worth one mana. All units of one ability that are used are paid together as a single activation with X = number used.
    */
   unit?: { key: string; max: number };
+  /** "N mana in any combination of colors" (Manamorphose-like sources): the Pay box may answer with a colour split */
+  pick?: ManaPick;
 }
 
 /** Mana abilities a player can activate right now by paying only simple costs (tap, sac self, life). */
@@ -106,13 +108,15 @@ export function manaSources(g: G, player: PlayerId, exclude?: Set<ObjectId>, spe
       // When paying for a spell the restriction allows (Pillar of Origins, Cavern of Souls), it is used first.
       const restricted = !!ab.params.RestrictValid;
       if (restricted && !(spell && restrictionAllows(g, o, c.svars, ab.params.RestrictValid!, spell))) continue;
+      let pick: ManaPick | null = null;
+      try { pick = options.length > 1 ? h.manaPick?.(ctx, ab) ?? null : null; } catch { pick = null; }
       const colors = new Set(options.flat());
       let rank = colors.size * 10 + (isCreature(c) ? 5 : 0) + (pc.parts.length ? 20 : 0) + (o.commanderKey ? 3 : 0) - (restricted ? 100 : 0);
       if (pc.parts.some((p) => p.t === 'sac')) rank += 50;
       if (isFilter) rank += 200; // only when a plain source cannot do the job
       const slotText = isFilter ? slotsToText(pc.slots) : '';
       out.push({
-        obj: o, abIdx: i, ab, options, rank, inputs: isFilter ? pc.slots : undefined,
+        obj: o, abIdx: i, ab, options, rank, inputs: isFilter ? pc.slots : undefined, ...(pick && !pick.oneColor && pick.amount > 1 ? { pick } : {}),
         costText: [slotText, pc.tap ? '{T}' : '', ...pc.parts.map((p) => p.raw)].filter(Boolean).join(', '),
       });
     }
@@ -345,14 +349,14 @@ export function* payManaSlots(g: G, player: PlayerId, slots: CostSlot[], source:
     cost: slotsToText(slots), pool: { ...p.mana },
     // storage units go to the client as one entry with `units` (it may tap that entry up to that many times)
     sources: srcs.filter((s, i) => !s.unit || srcs.findIndex((s2) => s2.unit?.key === s.unit!.key) === i)
-      .map((s) => ({ id: s.obj.id, ability: s.abIdx, options: s.options, activationCostText: s.costText, ...(s.unit ? { units: s.unit.max } : {}) })),
+      .map((s) => ({ id: s.obj.id, ability: s.abIdx, options: s.options, activationCostText: s.costText, ...(s.unit ? { units: s.unit.max } : {}), ...(s.pick ? { pick: s.pick } : {}) })),
     phyrexian: phyCount, canAutoPay: canAuto, cancellable, aux,
     ...(plan ? { autoPlan: plan.taps.map((t) => ({ id: srcs[t.src]!.obj.id, ability: srcs[t.src]!.abIdx, option: t.option })) } : {}),
   } as never;
   if (resp.kind === 'cancel') return null;
   if (resp.kind !== 'payMana') return null;
   const lifeAllowed = true;
-  let useTaps: { src: ManaSource; option: number; feed?: ManaSymbol[] }[] = [];
+  let useTaps: { src: ManaSource; option: number; feed?: ManaSymbol[]; exact?: ManaSymbol[] }[] = [];
   let poolAvail: ManaPool = { ...p.mana };
   let forcedLife = -1;
   if (resp.auto) {
@@ -366,7 +370,14 @@ export function* payManaSlots(g: G, player: PlayerId, slots: CostSlot[], source:
       const si = srcs.findIndex((s, i) => !taken.has(i) && s.obj.id === t.id && s.abIdx === t.ability);
       if (si < 0) return null;
       taken.add(si);
-      useTaps.push({ src: srcs[si], option: t.option });
+      const src = srcs[si];
+      // a colour split from the Pay box's picker (any combination the source allows, not only the listed options)
+      if (t.mana && src.pick && !src.unit) {
+        if (!validManaPick(src.pick, t.mana)) return null;
+        useTaps.push({ src, option: -1, exact: [...t.mana] });
+        continue;
+      }
+      useTaps.push({ src, option: t.option });
     }
     poolAvail = { ...emptyPool() };
     for (const sy of MANA_SYMBOLS) poolAvail[sy] = Math.min(resp.usePool[sy] ?? 0, p.mana[sy]);
@@ -418,7 +429,7 @@ export function* payManaSlots(g: G, player: PlayerId, slots: CostSlot[], source:
     const t = todo.splice(idx, 1)[0];
     const o = g.obj(t.src.obj.id);
     if (!o) continue;
-    const ok = yield* activateManaAbility(g, player, o, t.src.abIdx, t.option, t.src.inputs ? feedFor(t) ?? [] : undefined);
+    const ok = yield* activateManaAbility(g, player, o, t.src.abIdx, t.option, t.src.inputs ? feedFor(t) ?? [] : undefined, 0, t.exact);
     if (!ok) return null;
   }
   // mana added by taps (and by mana triggers)
@@ -1811,7 +1822,15 @@ export function* activateAbility(g: G, player: PlayerId, objId: ObjectId, abIdx:
     ctx0.x = mx;
     const opts = h?.manaOptions?.(ctx0, ab) ?? [[]];
     let option = 0;
-    if (opts.length > 1) {
+    let exact: ManaSymbol[] | undefined;
+    // a colour choice ("X mana in any combination of colors", "one mana of any color"): one stepper per colour, not every combination
+    const pk = opts.length > 1 ? h?.manaPick?.(ctx0, ab) ?? null : null;
+    if (pk) {
+      const resp = yield { kind: 'chooseMana', player, prompt: `Add ${pk.amount} mana with ${g.nameOf(obj)}`, sourceId: obj.id, cancellable: true, ...pk };
+      if (resp.kind !== 'mana' || !validManaPick(pk, resp.mana)) return false;
+      exact = [...resp.mana];
+      option = -1;
+    } else if (opts.length > 1) {
       const resp = yield {
         kind: 'chooseOption', purpose: 'other', player, prompt: `Choose mana from ${g.nameOf(obj)}`, sourceId: obj.id, min: 1, max: 1, cancellable: true,
         options: opts.map((o, i) => ({ id: String(i), label: o.map((s) => `{${s}}`).join('') })),
@@ -1826,11 +1845,11 @@ export function* activateAbility(g: G, player: PlayerId, objId: ObjectId, abIdx:
       if (!canPayParts(g, player, obj, mpc)) return false;
       const spent = yield* payManaSlots(g, player, resolveX(mpc.slots, 0), obj, true, g.nameOf(obj), new Set([obj.id]));
       if (spent === null) { restoreSnapshot(g, msnap); return false; }
-      const ok = yield* activateManaAbility(g, player, obj, abIdx, option, undefined, mx);
+      const ok = yield* activateManaAbility(g, player, obj, abIdx, option, undefined, mx, exact);
       if (!ok) restoreSnapshot(g, msnap);
       return ok;
     }
-    return yield* activateManaAbility(g, player, obj, abIdx, option, undefined, mx);
+    return yield* activateManaAbility(g, player, obj, abIdx, option, undefined, mx, exact);
   }
   const snap = structuredClone(g.s);
   const fail = (): boolean => {
