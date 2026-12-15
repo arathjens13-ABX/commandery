@@ -20,7 +20,7 @@ registerEffect('Sacrifice', {
       const moved = yield* moveObject(g, id, 'graveyard', { cause: 'sacrifice' });
       emit(g, { type: 'Sacrificed', card: moved?.id, oldId: id, player: who, cardLki: g.s.lki[id] });
       g.log(`${g.pn(who)} sacrifices ${g.r(moved ?? id)}.`);
-      if (moved && ab.params.RememberSacrificed === 'True') ctx.remembered.push(moved.id);
+      if (ab.params.RememberSacrificed === 'True') ctx.remembered.push(moved?.id ?? id); // a sacrificed token has no graveyard object, but it still counts as sacrificed
     };
     if (valid === 'Self') { if (ctx.source) yield* doSac(ctx.source.id, ctx.source.controller); return; }
     if (valid === 'DelayTriggerRememberedLKI' || valid === 'Remembered') {
