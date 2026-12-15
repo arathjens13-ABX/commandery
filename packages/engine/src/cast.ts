@@ -845,12 +845,14 @@ export function castOptionsFor(g: G, player: PlayerId, obj: GameObject): CastOpt
       }
       // MayFlashCost: "You may cast this spell as though it had flash if you pay {N} more to cast it."
       else if (kn === 'MayFlashCost') { alt = 'flashcost'; timing = 'instant'; costStr = ''; }
+      // MayFlashSac (Ward of Lights, Mystic Veil): flash, but cast when a sorcery couldn't be cast, it is sacrificed at the next cleanup step
+      else if (kn === 'MayFlashSac') { alt = 'flashsac'; timing = 'instant'; costStr = ''; ok = !sorceryTiming(g, player); }
       if (!alt || !ok) continue;
-      if (alt === 'flashcost') {
-        const extra = parseCosts(keywordArg(k));
+      if (alt === 'flashcost' || alt === 'flashsac') {
+        const extra = parseCosts(alt === 'flashsac' ? '' : keywordArg(k));
         if (extra.unsupported.length || extra.tap || extra.untap) continue;
         const pc = parseManaCost(f.manaCost);
-        out.push({ obj, faceIndex: 0, alt, label: `${f.name} (as though it had flash)`, slots: [...pc.slots, ...extra.slots], hasX: pc.hasX, extra: extra.parts.length ? extra : null, castFrom: zone, commander: !!obj.commanderKey && zone === 'command', timing });
+        out.push({ obj, faceIndex: 0, alt, label: alt === 'flashsac' ? `${f.name} (flash: sacrificed at cleanup)` : `${f.name} (as though it had flash)`, slots: [...pc.slots, ...extra.slots], hasX: pc.hasX, extra: extra.parts.length ? extra : null, castFrom: zone, commander: !!obj.commanderKey && zone === 'command', timing });
         continue;
       }
       const pcs = parseCosts(costStr);
