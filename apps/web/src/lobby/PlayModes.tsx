@@ -54,6 +54,7 @@ function PracticeMode() {
   const busy = useBusy();
   const [bots, setBots] = useState(3);
   const [variant, setVariant] = useState<GameVariant | null>(null);
+  const [allowBanned, setAllowBanned] = useState(false);
   const [starting, setStarting] = useState(false);
   return (
     <article className="mode mode-practice">
@@ -65,6 +66,7 @@ function PracticeMode() {
       <Chips label="Opponents" options={[1, 2, 3]} value={bots} onChange={(v: number) => setBots(v)} disabled={starting} />
       <Chips label="Variant" options={[null, ...GAME_VARIANTS] as const} value={variant} onChange={(v) => setVariant(v as GameVariant | null)} fmt={(v) => variantLabel(v as GameVariant | null)} disabled={starting} />
       {variant && <p className="mode-variant-note small muted">{VARIANT_INFO[variant].blurb.replace('The host is', 'You are')}</p>}
+      <AllowBannedToggle value={allowBanned} onChange={setAllowBanned} disabled={starting} />
       <button
         className="btn btn-primary mode-go"
         disabled={!deck || !!busy || starting}
@@ -73,7 +75,7 @@ function PracticeMode() {
           const list = take();
           if (!list) return;
           setStarting(true);
-          await playVsBots(list, bots, variant ? `${VARIANT_INFO[variant].name} practice` : undefined, variant ?? undefined);
+          await playVsBots(list, bots, variant ? `${VARIANT_INFO[variant].name} practice` : undefined, variant ?? undefined, allowBanned);
           setStarting(false);
         }}
       >
@@ -175,6 +177,15 @@ function HostMode() {
 
 type Access = 'public' | 'password' | 'invite';
 
+/** House rule toggle (temporary feature): lets banned cards through the deck check at private, unrated tables. */
+function AllowBannedToggle({ value, onChange, disabled }: { value: boolean; onChange(v: boolean): void; disabled?: boolean }) {
+  return (
+    <label className="row gap check small" title="Banned-list errors are ignored. Other deck rules (size, colour identity, singleton) still apply.">
+      <input type="checkbox" checked={value} disabled={disabled} onChange={(e) => onChange(e.target.checked)} /> Allow banned cards
+    </label>
+  );
+}
+
 export function CreateTableDialog({ onClose }: { onClose(): void }) {
   const { deck, take } = useLobbyDeck();
   const me = useSession((s) => s.user);
@@ -186,6 +197,8 @@ export function CreateTableDialog({ onClose }: { onClose(): void }) {
   const [variant, setVariant] = useState<GameVariant | null>(null);
   const [access, setAccess] = useState<Access>('public');
   const [pw, setPw] = useState('');
+  const [allowBanned, setAllowBanned] = useState(false);
+  const canAllowBanned = !rated && access !== 'public';
   const fmts = Object.values(FORMATS).filter((f) => f.enabled);
   const f = FORMATS[fmt];
   const seatOpts = Array.from({ length: f.maxPlayers - f.minPlayers + 1 }, (_, i) => f.minPlayers + i);
@@ -196,7 +209,7 @@ export function CreateTableDialog({ onClose }: { onClose(): void }) {
     const list = take();
     if (!list) return;
     if (access === 'password' && !pw) return useToasts.getState().push('Enter a password, or pick another access option.', 'error');
-    const ok = await call({ t: 'createTable', format: fmt, title: title.trim() || undefined, maxPlayers: seats, bracket, rated, password: access === 'password' ? pw : undefined, unlisted: access === 'invite', deck: list, ...(variant ? { variant } : {}) });
+    const ok = await call({ t: 'createTable', format: fmt, title: title.trim() || undefined, maxPlayers: seats, bracket, rated, password: access === 'password' ? pw : undefined, unlisted: access === 'invite', deck: list, ...(variant ? { variant } : {}), ...(allowBanned && canAllowBanned ? { allowBanned: true } : {}) });
     if (ok) onClose();
   };
   return (
@@ -250,6 +263,8 @@ export function CreateTableDialog({ onClose }: { onClose(): void }) {
         <label className="row gap check">
           <input type="checkbox" checked={rated} disabled={!!variant} onChange={(e) => setRated(e.target.checked)} /> Rated game (counts for the ladder; adding a bot makes it casual)
         </label>
+        <AllowBannedToggle value={allowBanned && canAllowBanned} onChange={setAllowBanned} disabled={!canAllowBanned} />
+        {!canAllowBanned && <p className="small muted">Banned cards can only be allowed at casual password or invite-only tables.</p>}
         <div className="host-deck small muted">You sit down with <strong>{deck?.name ?? 'no deck'}</strong>. Change it in the deck bar.</div>
         <div className="row gap end">
           <button type="button" className="btn" onClick={onClose}>

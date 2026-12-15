@@ -32,6 +32,8 @@ export interface TableSummary {
   unlisted?: boolean;
   /** Invite code for the table's link (/join/<id>/<invite>); only sent to players seated at the table. */
   invite?: string;
+  /** House rule (temporary): banned cards are allowed at this private, unrated table. */
+  allowBanned?: boolean;
 }
 
 export interface GameSummary {
@@ -100,7 +102,7 @@ export type ClientMsg = { rid?: number } & (
   | { t: 'chat'; room: string; text: string } // room: "lobby" | "table:<id>" | "game:<id>" (players only) | "spectate:<id>" (spectators + finished players)
   | { t: 'pm'; to: string; text: string }
   | { t: 'validateDeck'; deck: DeckList }
-  | { t: 'createTable'; format: FormatId; title?: string; maxPlayers: number; bracket: 1 | 2 | 3 | 4 | 5 | null; rated: boolean; password?: string; deck: DeckList; practice?: boolean /* bots-only practice table: never listed in Open Tables, dissolved when its game ends */; unlisted?: boolean /* invite-only: not in Open Tables */; variant?: GameVariant /* casual only: planechase, or archenemy with the host as the archenemy */ }
+  | { t: 'createTable'; format: FormatId; title?: string; maxPlayers: number; bracket: 1 | 2 | 3 | 4 | 5 | null; rated: boolean; password?: string; deck: DeckList; practice?: boolean /* bots-only practice table: never listed in Open Tables, dissolved when its game ends */; unlisted?: boolean /* invite-only: not in Open Tables */; variant?: GameVariant /* casual only: planechase, or archenemy with the host as the archenemy */; allowBanned?: boolean /* house rule: banned cards OK; only honoured on unrated practice, password or invite-only tables */ }
   | { t: 'joinTable'; tableId: string; deck: DeckList; password?: string; invite?: string /* a valid invite code skips the password */ }
   | { t: 'peekTable'; tableId: string; invite?: string } // details for an invite link (open tables, or any table with its invite code)
   | { t: 'newInvite'; tableId: string } // host: replace the invite code, so old links stop working

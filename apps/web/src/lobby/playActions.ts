@@ -12,9 +12,9 @@ const fail = (e: unknown): false => {
 };
 
 /** Create an unrated table, fill it with bots, ready up and start. The game view opens through the usual gameStart handling. */
-export async function playVsBots(deck: DeckList, bots = 3, title = 'Practice game', variant?: GameVariant): Promise<boolean> {
+export async function playVsBots(deck: DeckList, bots = 3, title = 'Practice game', variant?: GameVariant, allowBanned = false): Promise<boolean> {
   try {
-    const created = await conn.request<{ t: 'table'; table: TableSummary }>({ t: 'createTable', format: 'commander', title, maxPlayers: bots + 1, bracket: null, rated: false, deck, practice: true, ...(variant ? { variant } : {}) });
+    const created = await conn.request<{ t: 'table'; table: TableSummary }>({ t: 'createTable', format: 'commander', title, maxPlayers: bots + 1, bracket: null, rated: false, deck, practice: true, ...(variant ? { variant } : {}), ...(allowBanned ? { allowBanned } : {}) });
     const id = created.table.id;
     for (let i = 0; i < bots; i++) await conn.request({ t: 'addBot', tableId: id });
     await conn.request({ t: 'ready', tableId: id, ready: true });

@@ -18,6 +18,7 @@ export const FIXTURE_CARDS: ClientCard[] = [
   card('fixture-commander-two', 'Fixture Commander Two', { typeLine: 'Legendary Artifact Creature — Golem', types: ['artifact', 'creature'], subtypes: ['golem'], legendary: true, canBeCommander: true, cmc: 4 }),
   card('wastes', 'Wastes', { typeLine: 'Basic Land', types: ['land'], maxCopies: 999 }),
   card('sol-ring', 'Sol Ring', { typeLine: 'Artifact', types: ['artifact'], cmc: 1 }),
+  card('fixture-banned', 'Fixture Banned Relic', { typeLine: 'Artifact', types: ['artifact'], cmc: 0, legal: { commander: 'banned', duelCommander: 'banned' } }),
 ];
 
 export const FIXTURE_BRACKETS: BracketData = { gameChangers: [], massLandDenial: [], extraTurns: [], chainedExtraTurns: [], combos: [] };

@@ -69,6 +69,7 @@ export function InviteJoin({ tableId, code }: { tableId: string; code: string })
                 <span className="tag">{bracketLabel(table.bracket)}</span>
                 <span className={table.rated ? 'tag tag-gold' : 'tag'}>{table.rated ? 'Rated' : 'Casual'}</span>
                 {table.unlisted && <span className="tag tag-lock">Invite only</span>}
+                {table.allowBanned && <span className="tag" title="House rule: banned cards are allowed at this table.">Banned cards OK</span>}
                 {table.variant && <span className="tag tag-variant">{VARIANT_INFO[table.variant].name}</span>}
               </div>
               <ul className="ij-players small">
