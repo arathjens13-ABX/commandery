@@ -1,6 +1,7 @@
 // AlterAttribute (Murders at Karlov Manor and later): solved Cases, suspected creatures, saddled Mounts, harnessed artifacts.
 // Kept in obj.special; a new object (after a zone change) starts without them. "Prepared" is tracked, but casting the
 // prepared spell is not automated, so those cards stay partial (support.ts).
+import { emit } from '../events.js';
 import { registerEffect, registerFilterProp, registerKeyword, registerValue } from '../registry.js';
 import { subjects } from './util.js';
 import { moveObject } from '../ops.js';
@@ -18,10 +19,20 @@ registerEffect('AlterAttribute', {
     const g = ctx.g;
     const attrs = (ab.params.Attributes ?? '').split(',').map((x) => x.trim()).filter(Boolean);
     const on = ab.params.Activate !== 'False';
-    for (const a of attrs) if (!SUPPORTED_ATTRIBUTES.includes(a) && a !== 'Prepared') throw new EngineUnsupported(`AlterAttribute ${a}`);
+    for (const a of attrs) if (!SUPPORTED_ATTRIBUTES.includes(a) && a !== 'Prepared' && a !== 'Plotted') throw new EngineUnsupported(`AlterAttribute ${a}`);
     for (const o0 of subjects(ctx, ab, 'Self').objects) {
       const o = g.obj(o0.id);
-      if (!o || o.zone !== 'battlefield') continue;
+      if (!o) continue;
+      if (attrs.includes('Plotted')) {
+        // "it becomes plotted": a card in exile that may be cast free as a sorcery on a later turn (Aven Interrupter-style plot effects)
+        if (o.zone !== 'exile') continue;
+        (o.special ??= {}).plotted = g.s.turn;
+        g.log(`${g.r(o.id)} becomes plotted.`);
+        emit(g, { type: 'BecomesPlotted', card: o.id, player: ctx.controller });
+        g.touch();
+        continue;
+      }
+      if (o.zone !== 'battlefield') continue;
       const sp = (o.special ??= {});
       for (const a of attrs) {
         const key = a.toLowerCase();

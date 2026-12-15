@@ -97,4 +97,14 @@ describe('batch 64', () => {
     expect(game.g.s.lists[me].library.length).toBe(before + 3);
     expect(game.g.s.lists[me].graveyard.length).toBe(0);
   });
+  it('AlterAttribute Plotted marks an exiled card as plotted', () => {
+    const { game, me } = setup([], []);
+    const o = createCardObject(game.g, c('Lightning Bolt').id, me, 'exile');
+    const ctx = run(game, me, undefined, 'AlterAttribute', { Defined: 'Remembered', Attributes: 'Plotted' }, {});
+    void ctx;
+    // run() has no remembered list; use the direct form instead
+    const gen = getEffect('AlterAttribute')!.resolve({ g: game.g, controller: me, source: undefined, sourceName: 'test', svars: {}, targets: [], allTargets: {}, x: 0, remembered: [o.id], imprinted: [], abKey: '', scratch: {}, depth: 0 } as never, { kind: 'DB', api: 'AlterAttribute', params: { Defined: 'Remembered', Attributes: 'Plotted' }, raw: '' });
+    let r = gen.next(); while (!r.done) r = gen.next(undefined as never);
+    expect(typeof game.g.s.objects[o.id].special?.plotted).toBe('number');
+  });
 });
