@@ -22,8 +22,6 @@ import type { RecordedInput } from './engine/types.js';
 type Bracket = 1 | 2 | 3 | 4 | 5 | null;
 type LobbyUserStatus = 'idle' | 'playing' | 'queued';
 type ErrCode = Extract<ServerMsg, { t: 'error' }>['code'];
-/** Deck-check errors the "allow banned cards" house rule waives (shared validateDeck wording). */
-const BANNED_ERR = / is banned (in|as a commander in) /;
 
 interface QueueEntry { userId: string; format: FormatId; podSize: number; bracket: Bracket; deck: DeckList; since: number }
 interface TableSeat { id: string; name: string; ready: boolean; bot: boolean; deck: DeckList; preconId?: string }
@@ -39,8 +37,6 @@ interface Table {
   practice?: boolean;
   /** Planechase / Archenemy (casual only; the host is the archenemy). */
   variant?: GameVariant;
-  /** House rule: banned cards allowed (private + unrated tables only). See BANNED_ERR. */
-  allowBanned?: boolean;
 }
 interface Challenge { id: string; from: string; to: string; format: FormatId; deck: DeckList; timer: NodeJS.Timeout }
 
@@ -91,8 +87,6 @@ export class Hub {
   private users = new Map<string, UserState>();
   private tables = new Map<string, Table>();
   private rooms = new Map<string, GameRoom>();
-  /** Games started from an allow-banned table, so a fresh rematch table keeps the house rule. */
-  private allowBannedGames = new Set<string>();
   private queue: QueueEntry[] = [];
   private challenges = new Map<string, Challenge>();
   private loginFails = new Map<string, { n: number; until: number }>(); // key: name|ip
@@ -579,14 +573,10 @@ export class Hub {
   }
 
   /** Sanitize + validate; returns the deck or sends an error and returns null. */
-  private checkDeck(c: Client, m: ClientMsg, raw: unknown, format?: FormatId, allowBanned = false): DeckList | null {
+  private checkDeck(c: Client, m: ClientMsg, raw: unknown, format?: FormatId): DeckList | null {
     const d = this.sanitizeDeck(raw, format);
     if (typeof d === 'string') { this.err(c, m, 'invalid', d); return null; }
-    let v = this.adapter.validateDeck(d);
-    if (allowBanned && !v.ok) {
-      const errors = v.errors.filter((e) => !BANNED_ERR.test(e));
-      v = { ...v, errors, ok: errors.length === 0 };
-    }
+    const v = this.adapter.validateDeck(d);
     if (!v.ok) { this.err(c, m, 'invalid', `Deck is not valid: ${v.errors.slice(0, 3).join(' ')}${v.errors.length > 3 ? ` (+${v.errors.length - 3} more)` : ''}`); return null; }
     return d;
   }
@@ -702,7 +692,7 @@ export class Hub {
     return {
       unlisted: t.unlisted || undefined, invite: member ? t.invite : undefined,
       id: t.id, format: t.format, host: t.seats.find((s) => s.id === t.host)?.name ?? '', title: t.title, maxPlayers: t.maxPlayers,
-      bracket: t.bracket, rated: t.rated, status: t.status, gameId: t.gameId, hasPassword: !!t.passwordHash, practice: t.practice || undefined, variant: t.variant, allowBanned: t.allowBanned || undefined,
+      bracket: t.bracket, rated: t.rated, status: t.status, gameId: t.gameId, hasPassword: !!t.passwordHash, practice: t.practice || undefined, variant: t.variant,
       players: t.seats.map((s) => ({ id: s.id, name: s.name, ready: s.ready, commanders: this.store.commanderNames(s.deck), bot: s.bot || undefined })),
     };
   }
@@ -732,9 +722,7 @@ export class Hub {
     if (m.password !== undefined && (typeof m.password !== 'string' || m.password.length > 64)) return this.err(c, m, 'invalid', 'Invalid password.');
     if (m.variant !== undefined && !GAME_VARIANTS.includes(m.variant)) return this.err(c, m, 'invalid', 'Unknown variant.');
     if (m.variant && m.rated) return this.err(c, m, 'invalid', 'Planechase and Archenemy tables are casual (unrated).');
-    // House rule: only for tables strangers can't wander into (bots-only, password or invite-only) and never rated.
-    const allowBanned = m.allowBanned === true && !m.rated && (m.practice === true || m.unlisted === true || !!m.password);
-    const deck = this.checkDeck(c, m, m.deck, m.format, allowBanned);
+    const deck = this.checkDeck(c, m, m.deck, m.format);
     if (!deck) return;
     const title = typeof m.title === 'string' ? cleanText(m.title).slice(0, 40) : '';
     if (m.password && !this.authBudget.hit(c.ip)) return this.err(c, m, 'rate_limited', 'Too many attempts from your address; try again in a minute.', this.authBudget.retryAfterMs(c.ip));
@@ -742,7 +730,7 @@ export class Hub {
     if (this.busyReason(u)) return this.err(c, m, 'illegal', 'You are busy.');
     const t: Table = {
       id: `t${randHex(4)}`, format: m.format, title: title || `${u.name}'s table`, host: u.id, maxPlayers: m.maxPlayers,
-      bracket: m.bracket as Bracket, rated: m.rated, passwordHash, status: 'open', rematch: false, createdAt: Date.now(), invite: randHex(5), unlisted: m.unlisted === true && !m.practice ? true : undefined, practice: m.practice === true && !m.rated && !passwordHash ? true : undefined, variant: m.variant, allowBanned: allowBanned || undefined,
+      bracket: m.bracket as Bracket, rated: m.rated, passwordHash, status: 'open', rematch: false, createdAt: Date.now(), invite: randHex(5), unlisted: m.unlisted === true && !m.practice ? true : undefined, practice: m.practice === true && !m.rated && !passwordHash ? true : undefined, variant: m.variant,
       seats: [{ id: u.id, name: u.name, ready: false, bot: false, deck }],
     };
     this.tables.set(t.id, t);
@@ -764,7 +752,7 @@ export class Hub {
       if (!this.authBudget.hit(c.ip)) return this.err(c, m, 'rate_limited', 'Too many attempts from your address; try again in a minute.', this.authBudget.retryAfterMs(c.ip));
       if (typeof m.password !== 'string' || m.password.length > 64 || !(await verifyPassword(m.password, t.passwordHash))) return this.err(c, m, 'auth', 'Wrong table password.');
     }
-    const deck = this.checkDeck(c, m, m.deck, t.format, t.allowBanned);
+    const deck = this.checkDeck(c, m, m.deck, t.format);
     if (!deck) return;
     t = this.tables.get(m.tableId);
     if (!t || t.status !== 'open' || t.seats.length >= t.maxPlayers || this.busyReason(u)) return this.err(c, m, 'illegal', 'Cannot join that table right now.');
@@ -796,7 +784,7 @@ export class Hub {
     const t = this.memberTable(c, u, m, m.tableId);
     if (!t) return;
     if (t.status !== 'open') return this.err(c, m, 'illegal', 'The game is already running.');
-    const deck = this.checkDeck(c, m, m.deck, t.format, t.allowBanned);
+    const deck = this.checkDeck(c, m, m.deck, t.format);
     if (!deck) return;
     const s = t.seats.find((x) => x.id === u.id)!;
     s.deck = deck;
@@ -890,7 +878,6 @@ export class Hub {
       t.status = 'playing';
       t.gameId = room.id;
       t.rated = rated;
-      if (t.allowBanned) this.allowBannedGames.add(room.id);
       this.pushTable(t);
       room.start();
     } catch (e) {
@@ -961,7 +948,7 @@ export class Hub {
       }
     }
     for (const s of room.humans()) { const u = this.users.get(s.userId!); if (u) this.maybePrune(u); }
-    const timer = setTimeout(() => { this.rooms.delete(room.id); this.allowBannedGames.delete(room.id); this.lobbyDirty(); }, this.cfg.finishedRoomTtlMs);
+    const timer = setTimeout(() => { this.rooms.delete(room.id); this.lobbyDirty(); }, this.cfg.finishedRoomTtlMs);
     timer.unref?.();
     this.lobbyDirty();
   }
@@ -1182,7 +1169,6 @@ export class Hub {
     const tbl: Table = {
       id: `t${randHex(4)}`, format: room.format, title: 'Rematch', host: u.id, maxPlayers: room.seats.length, bracket: room.bracket,
       rated: false, passwordHash: null, seats, status: 'open', rematch: true, createdAt: Date.now(), invite: randHex(5), variant: room.variantKind,
-      allowBanned: this.allowBannedGames.has(room.id) || undefined,
     };
     seats[0]!.ready = false;
     const solo = room.humans().length === 1; // you vs. bots: a practice table, so Rematch just deals again
