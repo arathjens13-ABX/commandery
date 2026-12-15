@@ -13,7 +13,7 @@ import { filterCtxOf, matchesFilter } from '../filters.js';
 import type { DelayedTrigger } from '../state.js';
 
 registerEffect('CopyPermanent', {
-  handledParams: ['NumCopies', 'AtEOT', 'NonLegendary', 'Controller', 'RememberTokens', 'TokenTapped', 'TokenAttacking', 'AddTypes', 'AddKeywords', 'SetPower', 'SetToughness', 'PumpKeywords', 'Populate', 'Choices', 'ChoiceTitle', 'SetColor', 'SetManaCost', 'SetCreatureTypes', 'PumpDuration', 'RemoveCardTypes', 'RemoveSubTypes', 'AddSVars', 'AddTriggers', 'AddAbilities', 'AddStaticAbilities', 'TokenRemembered', 'SetLoyalty'],
+  handledParams: ['NumCopies', 'AtEOT', 'AtEOTTrig', 'NonLegendary', 'Controller', 'RememberTokens', 'TokenTapped', 'TokenAttacking', 'AddTypes', 'AddKeywords', 'SetPower', 'SetToughness', 'PumpKeywords', 'Populate', 'Choices', 'ChoiceTitle', 'SetColor', 'SetManaCost', 'SetCreatureTypes', 'PumpDuration', 'RemoveCardTypes', 'RemoveSubTypes', 'AddSVars', 'AddTriggers', 'AddAbilities', 'AddStaticAbilities', 'TokenRemembered', 'SetLoyalty'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;
@@ -80,9 +80,10 @@ registerEffect('CopyPermanent', {
             g.s.combat.attackers.push({ id: tok.id, target: base.target, defender: base.defender, blockedBy: [], blocked: false });
           }
           if (p.PumpKeywords) addEffect(g, { controller: ctx.controller, source: ctx.source?.id, duration: p.PumpDuration === 'Permanent' ? 'forever' : 'eot', objs: [tok.id], mods: { addKeywords: p.PumpKeywords.split(/\s*&\s*/) } });
-          if (p.AtEOT) {
-            if (!['Sacrifice', 'Exile'].includes(p.AtEOT)) throw new EngineUnsupported(`CopyPermanent AtEOT ${p.AtEOT}`);
-            const exec: ScriptAbility = { kind: 'DB', api: p.AtEOT === 'Exile' ? 'ChangeZone' : 'Sacrifice', params: (p.AtEOT === 'Exile' ? { Defined: 'DelayTriggerRememberedLKI', Origin: 'Battlefield', Destination: 'Exile' } : { SacValid: 'DelayTriggerRememberedLKI', Defined: 'You' }) as Record<string, string>, raw: '' };
+          if (p.AtEOT || p.AtEOTTrig) {
+            const atEot = (p.AtEOT ?? p.AtEOTTrig)!;
+            if (!['Sacrifice', 'Exile'].includes(atEot)) throw new EngineUnsupported(`CopyPermanent AtEOT ${atEot}`);
+            const exec: ScriptAbility = { kind: 'DB', api: atEot === 'Exile' ? 'ChangeZone' : 'Sacrifice', params: (atEot === 'Exile' ? { Defined: 'DelayTriggerRememberedLKI', Origin: 'Battlefield', Destination: 'Exile' } : { SacValid: 'DelayTriggerRememberedLKI', Defined: 'You' }) as Record<string, string>, raw: '' };
             const dt: DelayedTrigger = { id: ++g.s.nextMisc, controller: ctx.controller, source: ctx.source?.id, sourceName: ctx.sourceName, mode: 'Phase', params: { Phase: 'End of Turn' }, execute: exec, svars: {}, remembered: [tok.id], oneShot: true, turn: g.s.turn };
             g.s.delayed.push(dt);
           }

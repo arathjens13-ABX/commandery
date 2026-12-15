@@ -12,7 +12,7 @@ import { filterCtxFor, matchesFilter } from '../filters.js';
 // `Defined$` nor `Object$`, the targeted object is the host ("Self | Targeted | Equipment" = attach the targeted
 // Equipment to Self; " | | Creature.YouCtrl" = attach Self to the targeted creature).
 registerEffect('Attach', {
-  handledParams: ['Defined', 'ValidTgts', 'Object', 'AILogic', 'Equip', 'Choices', 'ChoiceTitle', 'Optional', 'RememberAttached'],
+  handledParams: ['Defined', 'ValidTgts', 'Object', 'AILogic', 'Equip', 'Choices', 'ChoiceTitle', 'Optional', 'RememberAttached', 'Move'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;

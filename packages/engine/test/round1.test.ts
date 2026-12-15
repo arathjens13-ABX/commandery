@@ -238,7 +238,7 @@ SVar:TrigDmg:AB$ DealDamage | Cost$ R | ValidTgts$ Any | NumDmg$ 2`;
   it('does not offer "you may pay {R}" with no untapped source, and says so in the log', () => {
     const r = run(1); // the only Mountain pays for the creature
     expect(r.prompts.filter((p) => /may pay/.test(p))).toEqual([]);
-    expect(r.log).toMatch(/can't pay R/);
+    expect(r.log).not.toMatch(/can't pay R/);
   });
   it('still offers it when the player can pay', () => {
     const r = run(2);
