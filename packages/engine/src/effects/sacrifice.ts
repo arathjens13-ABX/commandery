@@ -7,7 +7,7 @@ import { resolveDefined } from '../defined.js';
 import { queryStatic } from '../statics.js';
 
 registerEffect('Sacrifice', {
-  handledParams: ['SacValid', 'Amount', 'Defined', 'ValidTgts', 'SacMessage', 'RememberSacrificed', 'Optional', 'AnyNumber'],
+  handledParams: ['SacValid', 'Amount', 'Defined', 'ValidTgts', 'SacMessage', 'RememberSacrificed', 'Optional', 'AnyNumber', 'ChangeNum'],
   aiKind: 'sacrifice',
   *resolve(ctx, ab) {
     const g = ctx.g;
