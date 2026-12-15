@@ -348,3 +348,16 @@ registerKeyword('Recover', {
     }];
   },
 });
+
+// Provoke (702.39): "Whenever this creature attacks, you may have target creature defending player controls untap and block it if able."
+registerKeyword('Provoke', {
+  triggers() {
+    return [{
+      trigger: t('Mode$ Attacks | ValidCard$ Card.Self | OptionalDecider$ You | Execute$ KWProvoke | TriggerDescription$ Provoke (Whenever this creature attacks, you may have target creature defending player controls untap and block it if able.)'),
+      svars: {
+        KWProvoke: 'DB$ Untap | ValidTgts$ Creature.DefenderCtrl | TgtPrompt$ Select target creature defending player controls | SubAbility$ KWProvokeBlock',
+        KWProvokeBlock: 'DB$ MustBlock | Defined$ Targeted | Duration$ UntilEndOfCombat',
+      },
+    }];
+  },
+});

@@ -108,6 +108,11 @@ export function* declareAttackers(g: G): Gen<void> {
     declared.push({ id: o.id, target: a.target, defender, blockedBy: [], blocked: false });
   }
   applyAttackRestrict(g, declared);
+  // "CARDNAME can't attack alone" / "can't attack or block alone" (Bonded Construct, Ember Beast): dropped when nothing else attacks
+  if (declared.length === 1 && chars(g, g.mustObj(declared[0].id)).keywords.some((k) => /^CARDNAME can't attack (or block )?alone\.?$/.test(k))) {
+    g.log(`${g.r(declared[0].id)} can't attack alone.`, { kind: 'game' });
+    declared.length = 0;
+  }
   yield* payAttackTaxes(g, ap, declared);
   s.combat.attackers = declared;
   { const t = (s.turnInfo.tally ??= {}); for (const a of declared) { t[`attacked:${ap}>${a.defender}`] = 1; t[`atkcount:${a.id}`] = (t[`atkcount:${a.id}`] ?? 0) + 1; } }
@@ -282,6 +287,16 @@ export function* declareBlockers(g: G): Gen<void> {
     };
     const blocks = resp.kind === 'blockers' ? [...resp.blocks] : [];
     applyBlockRequirements(g, attacking.map((a) => a.id), entries, minBlockers, blocks);
+    // "CARDNAME can't block alone" / "can't attack or block alone": its block is dropped when no other creature blocks
+    const blockersUsed = new Set(blocks.map((b) => b.blocker));
+    if (blockersUsed.size === 1) {
+      const only = [...blockersUsed][0];
+      const bo = g.obj(only);
+      if (bo && chars(g, bo).keywords.some((k) => /^CARDNAME can't (block|attack or block) alone\.?$/.test(k))) {
+        g.log(`${g.r(only)} can't block alone.`, { kind: 'game' });
+        blocks.length = 0;
+      }
+    }
     for (const b of blocks) {
       const att = combat.attackers.find((a) => a.id === b.attacker);
       if (!att) continue;

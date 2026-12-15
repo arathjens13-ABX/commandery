@@ -6,6 +6,7 @@ import type { ScriptAbility } from '@commandery/shared';
 import type { DelayedTrigger } from '../state.js';
 import { registerKeyword, registerEffect, registerFilterProp, registerTrigger, registerValue } from '../registry.js';
 import { parseInlineScript, chars } from '../characteristics.js';
+import { auraLegal } from '../sba.js';
 import { emit } from '../events.js';
 import { moveObject, loseLife, gainLife } from '../ops.js';
 import { chooseCards } from '../effects/util.js';
@@ -414,7 +415,7 @@ registerEffect('KWExtortDrain', {
 
 // ----------------------------------------------------------------------------------------------- casting keywords
 // Costs and casting live in cast.ts (castOptionsFor / castSpell / totalCastSlots / splitSecondActive) and stack.ts (Rebound, Gift).
-for (const k of ['Buyback', 'Rebound', 'Split second', 'Entwine', 'Replicate', 'Strive', 'Escalate', 'Casualty', 'Spectacle', 'Surge', 'Prowl', 'Emerge', 'Undaunted', 'MayFlashCost', 'MayFlashSac', 'Spree', 'Bargain', 'CARDNAME must be blocked if able.', 'Prototype', 'Umbra armor', 'Awaken', 'Freerunning', 'Phasing', 'Enlist', 'Sneak', 'Splice', 'Fuse', 'Cipher', 'Conspire', 'Read ahead', 'Demonstrate', 'You may have CARDNAME assign its combat damage as though it weren\'t blocked.', 'Paradigm', 'Prevent all damage that would be dealt to CARDNAME.', 'Prevent all combat damage that would be dealt to CARDNAME.', 'Prevent all combat damage that would be dealt to and dealt by CARDNAME.', 'All creatures able to block CARDNAME do so.', 'A deck can have any number of cards named CARDNAME.']) registerKeyword(k, { passive: true });
+for (const k of ['Buyback', 'Rebound', 'Split second', 'Entwine', 'Replicate', 'Strive', 'Escalate', 'Casualty', 'Spectacle', 'Surge', 'Prowl', 'Emerge', 'Undaunted', 'MayFlashCost', 'MayFlashSac', 'Spree', 'Bargain', 'CARDNAME must be blocked if able.', "CARDNAME can't attack alone.", "CARDNAME can't attack or block alone.", "CARDNAME can't block alone.", 'Prototype', 'Umbra armor', 'Awaken', 'Freerunning', 'Phasing', 'Enlist', 'Sneak', 'Splice', 'Fuse', 'Cipher', 'Conspire', 'Read ahead', 'Demonstrate', 'You may have CARDNAME assign its combat damage as though it weren\'t blocked.', 'Paradigm', 'Prevent all damage that would be dealt to CARDNAME.', 'Prevent all combat damage that would be dealt to CARDNAME.', 'Prevent all combat damage that would be dealt to and dealt by CARDNAME.', 'All creatures able to block CARDNAME do so.', 'A deck can have any number of cards named CARDNAME.']) registerKeyword(k, { passive: true });
 // Assist only lets another player help pay the generic cost; cast alone, the card plays exactly as printed.
 registerKeyword('Assist', { passive: true });
 
@@ -635,3 +636,8 @@ registerKeyword('Firebending', {
 // "bargained" (cast with its bargain cost paid), "AdventureCard" (a card with an Adventure half: Edgewall Inn, Beluna Grandsquall)
 registerFilterProp('bargained', (_fc, c) => typeof c !== 'string' && !!paidOf(c).bargain);
 registerFilterProp('AdventureCard', (fc, c) => typeof c !== 'string' && fc.g.def(c)?.layout === 'adventure');
+
+// Small filter properties: "NoAbilities", "firstTurnControlled" (not under its controller's control since their turn began), "CanEnchantSource" (an Aura that could enchant the source)
+registerFilterProp('NoAbilities', (fc, c) => { if (typeof c === 'string') return false; const ch = chars(fc.g, c); return ch.keywords.length === 0 && ch.abilities.length === 0 && ch.triggers.length === 0 && ch.statics.length === 0 && ch.replacements.length === 0; });
+registerFilterProp('firstTurnControlled', (fc, c) => typeof c !== 'string' && c.ctrlTs > (fc.g.s.turnStartTs[c.controller] ?? 0));
+registerFilterProp('CanEnchantSource', (fc, c) => typeof c !== 'string' && !!fc.source && fc.source.zone === 'battlefield' && auraLegal(fc.g, c, fc.source));
