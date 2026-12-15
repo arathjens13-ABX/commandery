@@ -261,7 +261,7 @@ export function* payParts(g: G, ctrl: PlayerId, source: GameObject | undefined, 
         for (let attempt = 0; attempt < 5; attempt++) {
           const resp = yield { kind: 'chooseCards', purpose: 'additionalCost', player: ctrl, prompt: `Tap any number of untapped ${p.desc ?? 'creatures'} with total power ${n} or more`, sourceId: source?.id, from: cands.map((o) => o.id), min: 1, max: cands.length, cancellable };
           if (resp.kind === 'cancel') return false;
-          chosen = resp.kind === 'cards' ? resp.cards.map((id) => g.mustObj(id)) : [];
+          chosen = resp.kind === 'cards' ? resp.cards.map((id) => cands.find((o) => o.id === id)).filter((o): o is GameObject => !!o) : []; // ignore ids that aren't candidates (stale or gone)
           if (chosen.reduce((a, o) => a + power(o), 0) >= n) break;
           chosen = [];
         }
