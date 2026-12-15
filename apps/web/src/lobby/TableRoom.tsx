@@ -136,7 +136,6 @@ export function TableRoom({ table }: { table: TableSummary }) {
             {table.unlisted && <span className="tag tag-lock">Invite only</span>}
             {table.variant && <span className="tag tag-variant">{VARIANT_INFO[table.variant].name}</span>}
             {table.hasPassword && <span className="tag tag-lock">Password</span>}
-            {table.allowBanned && <span className="tag" title="House rule: banned cards are allowed at this table.">Banned cards OK</span>}
           </div>
         </div>
         <button className="btn" onClick={() => void call({ t: 'leaveTable', tableId: table.id })}>
