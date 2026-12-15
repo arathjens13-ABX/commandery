@@ -6,7 +6,7 @@ import { cx } from '../lib/util';
 import { conn } from '../net/socket';
 import { useActiveGame, useLobby, useSession, useToasts } from '../net/stores';
 import { useLobbyDeck } from './deckChoice';
-import { playVsBots, queueExplain, VARIANT_INFO } from './playActions';
+import { getAllowBanned, playVsBots, queueExplain, saveAllowBanned, VARIANT_INFO } from './playActions';
 
 const variantLabel = (v: GameVariant | null) => (v ? VARIANT_INFO[v].name : 'Standard');
 
@@ -54,7 +54,7 @@ function PracticeMode() {
   const busy = useBusy();
   const [bots, setBots] = useState(3);
   const [variant, setVariant] = useState<GameVariant | null>(null);
-  const [allowBanned, setAllowBanned] = useState(false);
+  const [allowBanned, setAllowBanned] = useState(getAllowBanned);
   const [starting, setStarting] = useState(false);
   return (
     <article className="mode mode-practice">
@@ -66,7 +66,7 @@ function PracticeMode() {
       <Chips label="Opponents" options={[1, 2, 3]} value={bots} onChange={(v: number) => setBots(v)} disabled={starting} />
       <Chips label="Variant" options={[null, ...GAME_VARIANTS] as const} value={variant} onChange={(v) => setVariant(v as GameVariant | null)} fmt={(v) => variantLabel(v as GameVariant | null)} disabled={starting} />
       {variant && <p className="mode-variant-note small muted">{VARIANT_INFO[variant].blurb.replace('The host is', 'You are')}</p>}
-      <AllowBannedToggle value={allowBanned} onChange={setAllowBanned} disabled={starting} />
+      <AllowBannedToggle value={allowBanned} onChange={(v) => { setAllowBanned(v); saveAllowBanned(v); }} disabled={starting} />
       <button
         className="btn btn-primary mode-go"
         disabled={!deck || !!busy || starting}
@@ -178,7 +178,7 @@ function HostMode() {
 type Access = 'public' | 'password' | 'invite';
 
 /** House rule toggle (temporary feature): lets banned cards through the deck check at private, unrated tables. */
-function AllowBannedToggle({ value, onChange, disabled }: { value: boolean; onChange(v: boolean): void; disabled?: boolean }) {
+export function AllowBannedToggle({ value, onChange, disabled }: { value: boolean; onChange(v: boolean): void; disabled?: boolean }) {
   return (
     <label className="row gap check small" title="Banned-list errors are ignored. Other deck rules (size, colour identity, singleton) still apply.">
       <input type="checkbox" checked={value} disabled={disabled} onChange={(e) => onChange(e.target.checked)} /> Allow banned cards
@@ -197,7 +197,7 @@ export function CreateTableDialog({ onClose }: { onClose(): void }) {
   const [variant, setVariant] = useState<GameVariant | null>(null);
   const [access, setAccess] = useState<Access>('public');
   const [pw, setPw] = useState('');
-  const [allowBanned, setAllowBanned] = useState(false);
+  const [allowBanned, setAllowBanned] = useState(getAllowBanned);
   const canAllowBanned = !rated && access !== 'public';
   const fmts = Object.values(FORMATS).filter((f) => f.enabled);
   const f = FORMATS[fmt];

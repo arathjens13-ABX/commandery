@@ -2,9 +2,14 @@
 import type { DeckList, GameVariant, TableSummary } from '@commandery/shared';
 import { conn } from '../net/socket';
 import { useToasts } from '../net/stores';
-import { setItem } from '../lib/storage';
+import { getItem, setItem } from '../lib/storage';
 
 export const LOBBY_DECK_KEY = 'commandery.lobbyDeck';
+
+/** "Allow banned cards" house rule (temporary): remembered so every bot game button uses it. */
+const ALLOW_BANNED_KEY = 'commandery.allowBanned';
+export const getAllowBanned = (): boolean => getItem(ALLOW_BANNED_KEY) === '1';
+export const saveAllowBanned = (on: boolean): void => setItem(ALLOW_BANNED_KEY, on ? '1' : '0');
 
 const fail = (e: unknown): false => {
   useToasts.getState().push(String((e as Error)?.message ?? e), 'error');
@@ -12,7 +17,7 @@ const fail = (e: unknown): false => {
 };
 
 /** Create an unrated table, fill it with bots, ready up and start. The game view opens through the usual gameStart handling. */
-export async function playVsBots(deck: DeckList, bots = 3, title = 'Practice game', variant?: GameVariant, allowBanned = false): Promise<boolean> {
+export async function playVsBots(deck: DeckList, bots = 3, title = 'Practice game', variant?: GameVariant, allowBanned = getAllowBanned()): Promise<boolean> {
   try {
     const created = await conn.request<{ t: 'table'; table: TableSummary }>({ t: 'createTable', format: 'commander', title, maxPlayers: bots + 1, bracket: null, rated: false, deck, practice: true, ...(variant ? { variant } : {}), ...(allowBanned ? { allowBanned } : {}) });
     const id = created.table.id;
