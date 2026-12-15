@@ -191,3 +191,33 @@ describe('batch 60 small features', () => {
     expect(extraBlocks(game.g, objOf(game, bear))).toBe(1);
   });
 });
+
+describe('batch 61 alone restrictions', () => {
+  it("Bonded Construct can't attack alone", () => {
+    const { game, me, opp } = setup(['Bonded Construct'], [], []);
+    const bc = find(game, 'Bonded Construct', me)!;
+    ready(game, bc);
+    const l0 = life(game, opp);
+    attackWith(game, me, opp, [bc]);
+    expect(life(game, opp)).toBe(l0);
+  });
+  it('Bonded Construct attacks together with another creature', () => {
+    const { game, me, opp } = setup(['Bonded Construct', 'Grizzly Bears'], [], []);
+    const bc = find(game, 'Bonded Construct', me)!;
+    const bear = find(game, 'Grizzly Bears', me)!;
+    ready(game, bc); ready(game, bear);
+    const l0 = life(game, opp);
+    attackWith(game, me, opp, [bc, bear]);
+    expect(life(game, opp)).toBeLessThan(l0);
+  });
+});
+
+describe('batch 61 Provoke', () => {
+  it('Brontotherium provokes a creature into blocking', () => {
+    const { game, me, opp } = setup(['Brontotherium'], [], ['Grizzly Bears']);
+    const br = find(game, 'Brontotherium', me)!;
+    ready(game, br);
+    attackWith(game, me, opp, [br], (d) => (d.kind === 'chooseOption' ? ({ kind: 'options', ids: [d.options.find((o: { id: string }) => /yes/i.test(o.id))?.id ?? d.options[0].id] } as never) : (undefined as never)));
+    expect(logHas(game, /must block .* this turn if able/i)).toBe(true);
+  });
+});
