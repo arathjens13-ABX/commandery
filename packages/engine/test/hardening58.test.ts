@@ -4,7 +4,7 @@ import type { PlayerId, ObjectId } from '@commandery/shared';
 import type { GameImpl } from '../src/game.js';
 import { botRespond } from '../src/bot.js';
 import { chars } from '../src/characteristics.js';
-import { createCardObject, dealDamage, tapObject } from '../src/ops.js';
+import { createCardObject, dealDamage, tapObject, moveObject } from '../src/ops.js';
 import { evalNum } from '../src/values.js';
 import { getEffect } from '../src/registry.js';
 import { buildView } from '../src/view.js';
@@ -85,6 +85,7 @@ const run = (game: GameImpl, me: PlayerId, src: ObjectId | undefined, api: strin
   return ctx as { remembered: string[]; scratch: Record<string, unknown> };
 };
 const tapObjectDirect = (game: GameImpl, id: ObjectId, untapFirst: boolean, attacker = false) => { const o = objOf(game, id); if (untapFirst || o.tapped) o.tapped = false; tapObject(game.g, o, true, { attacker }); game.g.touch(); game.refreshPending(); };
+import { emit } from '../src/events.js';
 import { setDayNight } from '../src/daynight.js';
 import { attachTo } from '../src/ops.js';
 import { canBlock } from '../src/combat.js';
@@ -219,5 +220,37 @@ describe('batch 61 Provoke', () => {
     ready(game, br);
     attackWith(game, me, opp, [br], (d) => (d.kind === 'chooseOption' ? ({ kind: 'options', ids: [d.options.find((o: { id: string }) => /yes/i.test(o.id))?.id ?? d.options[0].id] } as never) : (undefined as never)));
     expect(logHas(game, /must block .* this turn if able/i)).toBe(true);
+  });
+});
+
+describe('batch 62 excess damage', () => {
+  it('ExcessDamage sends the surplus to the creature controller', () => {
+    const { game, me, opp } = setup([], [], ['Grizzly Bears']);
+    const bear = find(game, 'Grizzly Bears', opp)!;
+    const l0 = life(game, opp);
+    const ctx = { g: game.g, controller: me, source: undefined, sourceName: 'Flame Spill', svars: {}, targets: [{ kind: 'object', id: bear }], allTargets: {}, x: 0, remembered: [], imprinted: [], abKey: '', scratch: {}, depth: 0 } as never;
+    const gen = getEffect('DealDamage')!.resolve(ctx, { kind: 'DB', api: 'DealDamage', params: { ValidTgts: 'Creature', NumDmg: '4', ExcessDamage: 'TargetedController' }, raw: '' });
+    let r = gen.next(); while (!r.done) r = gen.next(undefined as never);
+    expect(life(game, opp)).toBe(l0 - 2);
+  });
+});
+
+describe('batch 62 triggers', () => {
+  it('Baral triggers when your spell counters a spell', () => {
+    const { game, me } = setup(['Baral, Chief of Compliance'], [], []);
+    game.g.s.pending.length = 0;
+    emit(game.g, { type: 'Countered', card: 'x', player: me } as never);
+    expect(game.g.s.pending.length).toBeGreaterThan(0);
+  });
+});
+
+describe('batch 62 Compleated', () => {
+  it('enters with two fewer loyalty counters when life paid for Phyrexian mana', async () => {
+    const { game, me } = setup([], ['Ajani, Sleeper Agent'], []);
+    const id = put(game, me, 'Ajani, Sleeper Agent', 'hand');
+    const gen = moveObject(game.g, id, 'battlefield', { controller: me, cast: { from: 'hand', x: 0, kicked: 0, manaSpent: 3, colorsSpent: [], paid: { phyLife: 1 } } as never });
+    let r = gen.next(); while (!r.done) r = gen.next(undefined as never);
+    const pw = objOf(game, (r.value as { id: string } | null)?.id ?? game.g.s.battlefield[0]);
+    expect(pw.counters['LOYALTY']).toBe(2);
   });
 });

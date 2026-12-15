@@ -9,7 +9,7 @@ import { filterCtxOf, matchesFilter } from '../filters.js';
 import type { GameObject } from '../state.js';
 
 registerEffect('DealDamage', {
-  handledParams: ['NumDmg', 'Defined', 'ValidTgts', 'DamageSource', 'DividedAsYouChoose', 'ReplaceDyingDefined', 'NoPrevention', 'RememberDamaged', 'ExcessSVar', 'DivideEvenly', 'GameActivationLimit'],
+  handledParams: ['NumDmg', 'Defined', 'ValidTgts', 'DamageSource', 'DividedAsYouChoose', 'ReplaceDyingDefined', 'NoPrevention', 'RememberDamaged', 'ExcessSVar', 'DivideEvenly', 'GameActivationLimit', 'ExcessSVarCondition', 'ExcessDamage', 'RememberRedirectedExcess'],
   aiKind: 'damage',
   *resolve(ctx, ab) {
     const g = ctx.g;
@@ -37,16 +37,34 @@ registerEffect('DealDamage', {
     }
     if (ab.params.ExcessSVar) ctx.svars[ab.params.ExcessSVar] = '0';
     for (const ref of refs) {
-      const amt = amounts.size ? amounts.get(ref.kind + ':' + ref.id) ?? 0 : n;
+      let amt = amounts.size ? amounts.get(ref.kind + ':' + ref.id) ?? 0 : n;
       if (amt <= 0) continue;
+      // ExcessDamage$ Defined: "excess damage is dealt to that creature's controller instead" (Flame Spill): the creature takes only lethal damage
+      let redirected = 0;
+      if (ab.params.ExcessDamage && ref.kind === 'object') {
+        const t0 = g.obj(ref.id);
+        if (t0) {
+          const c0 = chars(g, t0);
+          const lethal0 = c0.types.includes('creature') ? Math.max(0, (c0.toughness ?? 0) - t0.damage) : c0.types.includes('planeswalker') ? t0.counters.LOYALTY ?? 0 : undefined;
+          if (lethal0 !== undefined && amt > lethal0) { redirected = amt - lethal0; amt = lethal0; }
+        }
+      }
       // ExcessSVar$: "excess damage" (120.4a) = damage beyond lethal for a creature, beyond loyalty for a planeswalker
       let lethal: number | undefined;
       if (ref.kind === 'object' && ab.params.ExcessSVar) {
         const t = g.obj(ref.id);
-        if (t) { const c = chars(g, t); lethal = c.types.includes('creature') ? Math.max(0, (c.toughness ?? 0) - t.damage) : c.types.includes('planeswalker') ? t.counters.LOYALTY ?? 0 : undefined; }
+        // ExcessSVarCondition$: only damage to a target matching the filter counts (Card.targetedBy)
+        const condOk = !ab.params.ExcessSVarCondition || (t !== undefined && matchesFilter(filterCtxOf(ctx), ab.params.ExcessSVarCondition, t));
+        if (t && condOk) { const c = chars(g, t); lethal = c.types.includes('creature') ? Math.max(0, (c.toughness ?? 0) - t.damage) : c.types.includes('planeswalker') ? t.counters.LOYALTY ?? 0 : undefined; }
       }
       const dealt = yield* dealDamage(g, src && g.obj(src.id) ? g.obj(src.id)! : null, ref, amt, { sourceLki: ctx.sourceLki, noPrevention: ab.params.NoPrevention === 'True' });
       if (ab.params.ExcessSVar && lethal !== undefined) ctx.svars[ab.params.ExcessSVar] = String(Math.max(0, dealt - lethal));
+      if (redirected > 0) {
+        for (const pid of resolveDefined(ctx, ab.params.ExcessDamage!).players) {
+          const d2 = yield* dealDamage(g, src && g.obj(src.id) ? g.obj(src.id)! : null, { kind: 'player', id: pid }, redirected, { sourceLki: ctx.sourceLki, noPrevention: ab.params.NoPrevention === 'True' });
+          if (d2 > 0) g.log(`${ctx.sourceName} deals ${d2} excess damage to ${g.pn(pid)} instead.`);
+        }
+      }
       if (dealt > 0 && ref.kind === 'object' && ab.params.RememberDamaged === 'True' && !ctx.remembered.includes(ref.id)) ctx.remembered.push(ref.id);
       if (dealt > 0) g.log(`${src && src !== ctx.source ? g.r(src.id) : ctx.sourceName} deals ${dealt} damage to ${ref.kind === 'player' ? g.pn(ref.id) : g.r(ref.id)}.`);
     }

@@ -208,6 +208,8 @@ function finishMove(g: G, old: GameObject, lki: LKI, from: ZoneName, dest: ZoneN
     try {
       const f = g.face(noo);
       if (f.loyalty !== undefined && noo.counters['LOYALTY'] === undefined && !noo.faceDown) noo.counters['LOYALTY'] = parseInt(f.loyalty, 10) || 0;
+      // Compleated: "If life was paid for {P} in its cost, it enters with two fewer loyalty counters"
+      if (noo.counters['LOYALTY'] !== undefined && noo.cast?.paid?.phyLife && f.keywords.some((k) => k === 'Compleated')) noo.counters['LOYALTY'] = Math.max(0, noo.counters['LOYALTY'] - 2);
       if (f.defense !== undefined && noo.counters['DEFENSE'] === undefined && !noo.faceDown) noo.counters['DEFENSE'] = parseInt(f.defense, 10) || 0;
     } catch { /* ignore */ }
   }

@@ -1,3 +1,4 @@
+import { emit } from '../events.js';
 import { registerEffect } from '../registry.js';
 import { moveObject } from '../ops.js';
 import { chars } from '../characteristics.js';
@@ -31,6 +32,7 @@ registerEffect('Counter', {
       }
       const moved = yield* moveObject(g, o.id, to, pos ? { position: pos } : {});
       g.log(`${g.r(moved ?? o)} is countered.`);
+      emit(g, { type: 'Countered', card: moved?.id ?? o.id, oldId: o.id, player: ctx.controller, source: ctx.source?.id } as never);
       if (moved && ab.params.RememberCountered === 'True') ctx.remembered.push(moved.id);
       if (ab.params.RememberCounteredCMC === 'True') ctx.scratch.rememberedNumber = (Number(ctx.scratch.rememberedNumber) || 0) + chars(g, moved ?? o).cmc;
     }

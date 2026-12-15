@@ -286,6 +286,8 @@ export function* payManaCostFor(g: G, player: PlayerId, pc: ParsedCosts, source:
 export interface Spent {
   total: number;
   colors: Color[];
+  /** life paid for Phyrexian mana symbols (Compleated) */
+  phyLife?: number;
 }
 
 /** Signature under which two mana sources are interchangeable for gameplay (same card, same state, same output). */
@@ -437,7 +439,7 @@ export function* payManaSlots(g: G, player: PlayerId, slots: CostSlot[], source:
   if (sol2.phyLife > 0) loseLife(g, player, sol2.phyLife * 2);
   fireSpentHooks(g, player, sol2.poolUse, spell);
   g.touch();
-  return { total, colors: [...colors] };
+  return { total, colors: [...colors], ...(sol2.phyLife > 0 ? { phyLife: sol2.phyLife } : {}) };
 }
 
 /** "When that mana is spent to cast ..." (TriggersWhenSpent$): spending a symbol that carries a rider uses the rider up; if it
@@ -1726,7 +1728,7 @@ export function* castSpell(g: G, player: PlayerId, objId: ObjectId, optionKey: n
   }
   spent = yield* payManaSlots(g, player, payslots, moved, true, face.name, undefined, moved);
   if (spent === null) return fail();
-  moved.cast = { from: fromZone, x, kicked: item.kicked, alt: opt.alt, manaSpent: spent.total, colorsSpent: spent.colors, ...(Object.keys(paid).length ? { paid: { ...paid } } : {}), ...(viaSrc ? { via: viaSrc } : {}) };
+  moved.cast = { from: fromZone, x, kicked: item.kicked, alt: opt.alt, manaSpent: spent.total, colorsSpent: spent.colors, ...(Object.keys(paid).length || spent.phyLife ? { paid: { ...paid, ...(spent.phyLife ? { phyLife: spent.phyLife } : {}) } } : {}), ...(viaSrc ? { via: viaSrc } : {}) };
   item.manaSpent = { total: spent.total, colors: spent.colors };
   // cast!
   const chNow = chars(g, moved);
