@@ -137,3 +137,11 @@ registerStatic('CantPutCounter', {
     return !!sc.st.params.ValidCard && matchSubject(sc, 'ValidCard', subject);
   },
 });
+
+// "Creatures with swampwalk can be blocked as though they didn't have swampwalk" (Crevasse, Deadfall): combat.ts checks it per landwalk keyword
+registerStatic('IgnoreLandWalk', {
+  handledParams: ['ValidKeyword', 'EffectZone', 'Description', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone'],
+  applies(sc, subject) {
+    return typeof subject === 'string' && subject.toLowerCase() === (sc.st.params.ValidKeyword ?? '').toLowerCase();
+  },
+});

@@ -205,9 +205,9 @@ export function canBlock(g: G, blocker: GameObject, attacker: GameObject): boole
   // landwalk
   for (const k of ac.keywords) {
     const lw = /^Landwalk:(.+)$/i.exec(k);
-    if (lw && g.battlefieldOf(blocker.controller).some((l) => chars(g, l).subtypes.includes(lw[1].trim()))) return false;
+    if (lw && !queryStatic(g, 'IgnoreLandWalk', k) && g.battlefieldOf(blocker.controller).some((l) => chars(g, l).subtypes.includes(lw[1].trim()))) return false;
     const m = /^(Plains|Island|Swamp|Mountain|Forest|Snow|Desert|Nonbasic)walk$/i.exec(k);
-    if (m && g.battlefieldOf(blocker.controller).some((l) => chars(g, l).subtypes.includes(m[1][0].toUpperCase() + m[1].slice(1).toLowerCase()))) return false;
+    if (m && !queryStatic(g, 'IgnoreLandWalk', `Landwalk:${m[1][0].toUpperCase() + m[1].slice(1).toLowerCase()}`) && g.battlefieldOf(blocker.controller).some((l) => chars(g, l).subtypes.includes(m[1][0].toUpperCase() + m[1].slice(1).toLowerCase()))) return false;
   }
   if (hasProtectionFrom(g, attacker, blocker)) return false;
   if (queryStatic(g, 'CantBlockBy', attacker, { blocker })) return false;

@@ -206,3 +206,26 @@ registerTrigger('DamagePreventedOnce', {
     return true;
   },
 });
+
+// "Whenever day becomes night or night becomes day" (Brimstone Vandal, Celestus Sanctifier)
+registerTrigger('DayTimeChanges', {
+  handledParams: [],
+  events: ['DayTimeChanges'],
+  matches() { return true; },
+});
+// "Whenever an Aura becomes attached to CARDNAME" / "Whenever CARDNAME becomes attached to a creature": ev.card = attachment, ev.target = host
+registerTrigger('Attached', {
+  handledParams: ['ValidSource', 'ValidTarget'],
+  events: ['Attached'],
+  matches(tc, ev) {
+    const g = tc.g;
+    const src = ev.card ? g.obj(ev.card) : undefined;
+    const host = ev.target?.kind === 'object' ? g.obj(ev.target.id) : undefined;
+    if (!src || !host) return false;
+    const fc = trigFc(tc, ev);
+    const p = tc.trig.params;
+    if (p.ValidSource && !matchesFilter(fc, p.ValidSource, src)) return false;
+    if (p.ValidTarget && !matchesFilter(fc, p.ValidTarget, host)) return false;
+    return true;
+  },
+});
