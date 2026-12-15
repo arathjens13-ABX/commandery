@@ -153,7 +153,7 @@ function* payAttackTaxes(g: G, ap: PlayerId, declared: CombatAttacker[]): Gen<vo
   const statics = activeStatics(g, 'CantAttackUnless');
   if (!statics.length) return;
   const h = getStatic('CantAttackUnless');
-  let generic = 0; const genericIds = new Set<ObjectId>(); const other: { id: ObjectId; cost: string; sc: typeof statics[number] }[] = [];
+  let generic = 0; const genericIds = new Set<ObjectId>(); const perId = new Map<ObjectId, number>(); const other: { id: ObjectId; cost: string; sc: typeof statics[number] }[] = [];
   for (const a of declared) {
     const o = g.obj(a.id); if (!o) continue;
     for (const sc of statics) {
@@ -163,7 +163,7 @@ function* payAttackTaxes(g: G, ap: PlayerId, declared: CombatAttacker[]): Gen<vo
       let n: number | undefined;
       if (/^\d+$/.test(cost)) n = parseInt(cost, 10);
       else if (/^[A-Za-z]\w*$/.test(cost) && sc.svars[cost] !== undefined) { try { n = evalNum(ctx, sc.svars[cost]); } catch { n = undefined; } }
-      if (n !== undefined) { if (n > 0) { generic += n; genericIds.add(a.id); } }
+      if (n !== undefined) { if (n > 0) { generic += n; genericIds.add(a.id); perId.set(a.id, (perId.get(a.id) ?? 0) + n); } }
       else other.push({ id: a.id, cost, sc });
     }
   }
@@ -175,8 +175,18 @@ function* payAttackTaxes(g: G, ap: PlayerId, declared: CombatAttacker[]): Gen<vo
     const taxNames = [...new Set(statics.map((sc) => (sc.source ? g.nameOf(sc.source) : '')).filter(Boolean))].join(' / ');
     const what = genericIds.size === 1 ? g.r([...genericIds][0]) : `${genericIds.size} creatures`;
     ctx.sourceName = `${taxNames || 'Attack tax'} (attacking with ${what})`;
-    const paid = yield* offerUnlessCost(ctx, ap, String(generic), true);
-    if (!paid) for (const id of genericIds) drop.add(id);
+    // quiet: if the whole tax can't be paid (or is declined), fall back to taxing attackers one at a time instead of cancelling every attack
+    const paid = yield* offerUnlessCost(ctx, ap, String(generic), true, genericIds.size > 1);
+    if (!paid) {
+      if (genericIds.size <= 1) for (const id of genericIds) drop.add(id);
+      else {
+        for (const id of genericIds) {
+          const c1 = ctxForSource(g, src, statics[0].svars);
+          c1.sourceName = `${taxNames || 'Attack tax'} (attacking with ${g.r(id)})`;
+          if (!(yield* offerUnlessCost(c1, ap, String(perId.get(id)), true))) drop.add(id);
+        }
+      }
+    }
   }
   for (const x of other) {
     if (drop.has(x.id)) continue;

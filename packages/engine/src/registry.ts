@@ -179,7 +179,7 @@ export const COMMON_PARAMS = new Set<string>(['PowerUp', 'ReduceCost', 'RaiseCos
   'ActivationNumberSacrifice', 'ForgetOtherTargets', 'ForgetCounter', 'Bonus', 'DefinedDesc', 'Hidden', 'UseDifferentTargets',
   'ChosenPlayerCanSeeInfo', 'Ability', 'WithStackDescription', 'ShowCardInPrompt', 'SelectPrompt', 'AILogicNoPlayChance', 'AIRemoveDeck',
   'Dummy', 'ActivationCondition', 'CheckSVar', 'SVarCompare', 'TriggerDescription', 'Description', 'Mode', 'Execute', 'TriggerZones',
-  'Secondary', 'Zone', 'ChoiceDesc', 'Radiance', 'ShowMilledCards', 'ShowSacrificedCards', 'OptionalPrompt', 'RevealTitle', 'ChoicesDesc', 'IfDesc', 'OptionQuestion', 'ManaNotSpent', 'CheckDefinedPlayer', 'AIPhase', 'ForgetOnMoved', 'Duration', 'PrecostDesc', 'ValidTgtsDesc', 'SpellType',
+  'Secondary', 'Zone', 'ChoiceDesc', 'Radiance', 'ShowMilledCards', 'ShowSacrificedCards', 'OptionalPrompt', 'RevealTitle', 'ChoicesDesc', 'IfDesc', 'OptionQuestion', 'ManaNotSpent', 'CheckDefinedPlayer', 'CheckOnTriggeredCard', 'AIPhase', 'ForgetOnMoved', 'Duration', 'PrecostDesc', 'ValidTgtsDesc', 'SpellType',
 ]);
 
 const effects = new Map<string, EffectHandler>();

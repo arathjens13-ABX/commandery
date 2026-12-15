@@ -424,6 +424,10 @@ export function registerCoreFilterProps(): void {
     if (arg === 'out' || arg.startsWith('out')) return false; // handled by 'without' prefix (longest wins)
     return hasKeyword(ch, arg.replace(/([a-z])([A-Z])/g, '$1 $2'));
   });
+  registerFilterPropPrefix('hasKeyword', (fc, c, arg) => {
+    const o = obj(c);
+    return !!o && hasKeyword(charsOf(fc, o), arg.replace(/([a-z])([A-Z])/g, '$1 $2'));
+  });
   registerFilterPropPrefix('without', (fc, c, arg) => {
     const o = obj(c);
     if (!o) return false;
