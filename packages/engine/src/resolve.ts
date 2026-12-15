@@ -101,7 +101,7 @@ function* runOneInner(ctx: Ctx, ab: ScriptAbility): Gen<void> {
   // "AB$ ... | Cost$ ..." inside a triggered / delayed / sub-ability chain: "you may pay [cost]. If you do, ..." (the root of an
   // activated ability has already had its cost paid at activation time, and spells pay at cast time).
   if (ab.kind === 'AB' && p.Cost && p.Cost !== '0' && ctx.item && ctx.item.kind === 'triggered') {
-    const paid = yield* offerUnlessCost(ctx, ctx.controller, p.Cost, true, true);
+    const paid = yield* offerUnlessCost(ctx, ctx.controller, p.Cost, true);
     if (!paid) return;
   }
   // UnlessCost
@@ -111,7 +111,7 @@ function* runOneInner(ctx: Ctx, ab: ScriptAbility): Gen<void> {
     if (p.UnlessSwitched === 'True') {
       // "If [payer] pays [cost], [effect]": the effect only happens when the cost is paid (each payer in turn order)
       for (const payer of payers) {
-        const paid = yield* offerUnlessCost(ctx, payer, p.UnlessCost, true, true);
+        const paid = yield* offerUnlessCost(ctx, payer, p.UnlessCost, true);
         if (!paid) return;
       }
     } else {
@@ -147,7 +147,7 @@ export function resolveDefinedPlayers(ctx: Ctx, def: string): PlayerId[] {
 }
 
 /** "...unless [player] pays X": returns true if the payer paid. */
-export function* offerUnlessCost(ctx: Ctx, payer: PlayerId, costStr: string, willing = false, quiet = false): Gen<boolean> {
+export function* offerUnlessCost(ctx: Ctx, payer: PlayerId, costStr: string, willing = false): Gen<boolean> {
   const g = ctx.g;
   let cs = costStr;
   // "Cost$ Mandatory Sac<1/CARDNAME>": a cost that must be paid if possible ("sacrifice it. If you do, ...")
@@ -170,8 +170,7 @@ export function* offerUnlessCost(ctx: Ctx, payer: PlayerId, costStr: string, wil
   // never offer a payment the player can't make (mana included): decline for them and say so
   const slots = resolveX(pc.slots, ctx.x ?? 0);
   if (slots.length && !canAffordSlots(g, payer, slots)) {
-    // a "you may pay" that can't be paid is just skipped (no prompt, no log); a payment that matters (a tax, "unless") is still reported
-    if (!quiet) g.log(`${g.pn(payer)} can't pay ${cs.replace(/ /g, '')} for ${ctx.sourceName}.`, { kind: 'game', player: payer });
+    g.log(`${g.pn(payer)} can't pay ${cs.replace(/ /g, '')} for ${ctx.sourceName}.`, { kind: 'game', player: payer });
     return false;
   }
   if (!mandatory) {

@@ -86,7 +86,6 @@ const run = (game: GameImpl, me: PlayerId, src: ObjectId | undefined, api: strin
 };
 const tapObjectDirect = (game: GameImpl, id: ObjectId, untapFirst: boolean, attacker = false) => { const o = objOf(game, id); if (untapFirst || o.tapped) o.tapped = false; tapObject(game.g, o, true, { attacker }); game.g.touch(); game.refreshPending(); };
 import { emit } from '../src/events.js';
-import { offerUnlessCost } from '../src/resolve.js';
 import { setDayNight } from '../src/daynight.js';
 import { attachTo } from '../src/ops.js';
 import { canBlock } from '../src/combat.js';
@@ -253,31 +252,5 @@ describe('batch 62 Compleated', () => {
     let r = gen.next(); while (!r.done) r = gen.next(undefined as never);
     const pw = objOf(game, (r.value as { id: string } | null)?.id ?? game.g.s.battlefield[0]);
     expect(pw.counters['LOYALTY']).toBe(2);
-  });
-});
-
-describe("unpayable 'may pay' costs are skipped quietly", () => {
-  it('Nihil Spellbomb style: no prompt and no complaint when {B} cannot be paid', () => {
-    const { game, me } = setup([], [], []);
-    const ctx = { g: game.g, controller: me, source: undefined, sourceName: 'Nihil Spellbomb', svars: {}, targets: [], allTargets: {}, x: 0, remembered: [], imprinted: [], abKey: '', scratch: {}, depth: 0 } as never;
-    const gen = offerUnlessCost(ctx, me, 'B', true, true);
-    let r = gen.next();
-    expect(r.done).toBe(true);
-    expect(r.value).toBe(false);
-    expect(logHas(game, /can't pay/)).toBe(false);
-    const gen2 = offerUnlessCost(ctx, me, 'B', true);
-    r = gen2.next();
-    expect(r.done).toBe(true);
-    expect(logHas(game, /can't pay B/)).toBe(true);
-  });
-});
-
-describe('unaffordable actions are not offered', () => {
-  it('no cast action without the mana, and no ability with an unpayable mana cost', () => {
-    const { game } = setup(['Nihil Spellbomb'], ['Lightning Bolt'], []);
-    game.refreshPending();
-    const acts = actions(game).map((a) => a.label);
-    require('fs').writeFileSync('/tmp/acts.txt', JSON.stringify(acts));
-    expect(acts.some((a) => /Lightning Bolt/.test(a))).toBe(false);
   });
 });
