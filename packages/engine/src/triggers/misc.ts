@@ -229,3 +229,27 @@ registerTrigger('Attached', {
     return true;
   },
 });
+
+// "Whenever a spell or ability you control counters a spell" (Baral, Lullmage Mentor): ev.player = the controller of the countering ability
+registerTrigger('Countered', {
+  handledParams: ['ValidCause', 'ValidSA', 'ValidCard'],
+  events: ['Countered'],
+  matches(tc, ev) {
+    const spec = tc.trig.params.ValidCause;
+    if (spec) {
+      if (/YouCtrl/.test(spec) && ev.player !== tc.controller) return false;
+      if (/OppCtrl/.test(spec) && ev.player === tc.controller) return false;
+    }
+    return validCard(tc, ev);
+  },
+});
+// "Whenever CARDNAME's cumulative upkeep is paid" (Balduvian Fallen, Heart of Bogardan)
+registerTrigger('PayCumulativeUpkeep', {
+  handledParams: ['ValidCard', 'Paid'],
+  events: ['PayCumulativeUpkeep'],
+  matches(tc, ev) {
+    const want = tc.trig.params.Paid;
+    if (want !== undefined && (want === 'True') !== !!ev.extra?.paid) return false;
+    return validCard(tc, ev);
+  },
+});

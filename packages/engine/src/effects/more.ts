@@ -331,6 +331,7 @@ registerEffect('KWUpkeepCost', {
     }
     g.touch();
     const paid = yield* offerUnlessCost(ctx, ctx.controller, cost, true);
+    if (ab.params.Mode !== 'Echo') emit(g, { type: 'PayCumulativeUpkeep', card: src.id, player: ctx.controller, extra: { paid: !!paid } } as never);
     if (paid) { g.log(`${g.pn(ctx.controller)} pays ${ab.params.Mode === 'Echo' ? 'echo' : 'cumulative upkeep'} for ${g.r(src)}.`); return; }
     const cur = g.obj(src.id);
     if (!cur || cur.zone !== 'battlefield') return;
