@@ -4,10 +4,11 @@ import type { G } from './core.js';
 import type { GameObject } from './state.js';
 import { chars } from './characteristics.js';
 import { getStatic, type StaticCtx } from './registry.js';
-import { conditionOk, ctxForSource } from './values.js';
+import { conditionOk, ctxForSource, UnsupportedValue } from './values.js';
+import { UnsupportedDefined } from './defined.js';
 
 /** All active static lines with the given Mode$ and their contexts. */
-export function activeStatics(g: G, mode: string): StaticCtx[] {
+export function activeStatics(g: G, mode: string, also?: GameObject): StaticCtx[] {
   const out: StaticCtx[] = [];
   const scan = (o: GameObject) => {
     if (o.phasedOut) return;
@@ -26,6 +27,8 @@ export function activeStatics(g: G, mode: string): StaticCtx[] {
   for (const p of g.s.seatOrder) for (const id of g.s.lists[p].command) { const o = g.s.objects[id]; if (o) scan(o); }
   // spells' own statics (EffectZone$ Stack: Banefire "the damage can't be prevented")
   for (const it of g.s.stack) if (it.kind === 'spell') { const o = g.s.objects[it.sourceId]; if (o && o.zone === 'stack') scan(o); }
+  // the card being cast from hand / graveyard / exile: its own "This spell costs {1} less" statics (EffectZone$ All) apply before it is on the stack
+  if (also && !g.s.battlefield.includes(also.id) && also.zone !== 'stack' && also.zone !== 'command') scan(also);
   // statics created by resolved Effects (their source may be gone: use its last known info, or any object as a stand-in)
   for (const e of g.s.effects) {
     if (!e.st || !e.st.line.api.split(',').includes(mode)) continue;
@@ -48,9 +51,11 @@ export function queryStatic(g: G, mode: string, subject: GameObject | PlayerId |
 /** Sum of amounts of all applicable statics (ReduceCost etc). */
 export function staticAmount(g: G, mode: string, subject: GameObject | PlayerId | null, extra?: Record<string, unknown>): number {
   let t = 0;
-  for (const sc of activeStatics(g, mode)) {
+  const own = (mode === 'ReduceCost' || mode === 'RaiseCost') && subject && typeof subject !== 'string' ? (subject as GameObject) : undefined;
+  for (const sc of activeStatics(g, mode, own)) {
     const h = getStatic(mode);
-    if (h?.amount) t += h.amount(sc, subject, extra);
+    // a cost static whose amount the engine can't evaluate (Count$CountersRemovedThisTurn ...) counts as no change instead of breaking the action list
+    if (h?.amount) { try { t += h.amount(sc, subject, extra); } catch (e) { if (own && (e instanceof UnsupportedValue || e instanceof UnsupportedDefined)) continue; throw e; } }
   }
   return t;
 }
