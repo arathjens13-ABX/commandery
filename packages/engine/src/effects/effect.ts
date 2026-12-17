@@ -241,7 +241,7 @@ function grantPlay(ctx: Ctx, p: Record<string, string>, sp: Record<string, strin
 }
 
 registerEffect('DelayedTrigger', {
-  handledParams: ['Mode', 'Phase', 'Execute', 'RememberObjects', 'ThisTurn', 'TriggerDescription', 'DelayedTriggerDefinedPlayer', 'CopyTriggeringObjects', 'ValidPlayer', 'ValidCard', 'Origin', 'Destination', 'TriggerZones', 'Static', 'ValidSpell', 'NextTurn'],
+  handledParams: ['Mode', 'Phase', 'Execute', 'RememberObjects', 'ThisTurn', 'TriggerDescription', 'DelayedTriggerDefinedPlayer', 'CopyTriggeringObjects', 'ValidPlayer', 'ValidCard', 'Origin', 'Destination', 'TriggerZones', 'Static', 'ValidSpell', 'NextTurn', 'RememberNumber'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;
@@ -258,7 +258,9 @@ registerEffect('DelayedTrigger', {
     const params = { ...p };
     delete params.Mode; delete params.Execute; delete params.RememberObjects;
     const dt: DelayedTrigger = {
-      id: ++g.s.nextMisc, controller: ctx.controller, source: ctx.source?.id, sourceName: ctx.sourceName, mode: p.Mode ?? 'Phase', params, execute: exec, svars: ctx.svars,
+      id: ++g.s.nextMisc, controller: ctx.controller, source: ctx.source?.id, sourceName: ctx.sourceName, mode: p.Mode ?? 'Phase', params, execute: exec,
+      // RememberNumber$ True (Mana Drain, Pygmy Hippo, Scattering Stroke): the number remembered now is read back by Count$TriggerRememberAmount when it fires
+      svars: p.RememberNumber === 'True' ? { ...ctx.svars, __TriggerRememberAmount: String(Number(ctx.scratch.rememberedNumber) || 0) } : ctx.svars,
       remembered: rem, oneShot: true, turn: g.s.turn, expireEndOfTurn: p.ThisTurn === 'True',
     };
     g.s.delayed.push(dt);
