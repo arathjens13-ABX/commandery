@@ -127,7 +127,14 @@ export function* moveAll(ctx: Ctx, ab: ScriptAbility, objs: GameObject[], dest: 
     }
     if (to === 'battlefield' && opts.controller === undefined && ab.params.Hidden === 'True') opts.controller = chooser;
     transformedOpt(ctx, ab, cur, to, opts);
+    // "until CARDNAME leaves the battlefield": nothing happens if the host already left; otherwise the host remembers what it holds
+    const holdHost = ab.params.Duration === 'UntilHostLeavesPlay' && to === 'exile' && ctx.source ? g.s.objects[ctx.source.id] : undefined;
+    if (ab.params.Duration === 'UntilHostLeavesPlay' && to === 'exile' && (!holdHost || holdHost.zone !== 'battlefield')) continue;
+    const fromZone = cur.zone;
     const moved = yield* moveObject(g, cur.id, to, opts);
+    // a card exiled by an ability of a permanent is "exiled with" it (Parallax Wave, Fiend Hunter-style returns)
+    if (moved && to === 'exile' && moved.zone === 'exile' && ctx.source && ctx.source.zone === 'battlefield') { const L = (ctx.source.linked ??= []); if (!L.includes(moved.id)) { L.push(moved.id); g.touch(); } }
+    if (moved && holdHost && moved.zone === 'exile') { const sp = (holdHost.special ??= {}); sp.holds = (sp.holds ? `${sp.holds},` : '') + `${moved.id}:${fromZone}`; g.touch(); }
     // "RememberLKI$ True": remember the object as it last existed (Curse of the Swine: "its controller creates a Boar")
     if (ab.params.RememberLKI === 'True' && cur.zone !== to && g.s.lki[cur.id]) ctx.remembered.push(cur.id);
     if (moved) {
@@ -180,7 +187,7 @@ const LAND_TYPES = new Set(['Plains', 'Island', 'Swamp', 'Mountain', 'Forest', '
 const PARAMS = [
   'Origin', 'Destination', 'Defined', 'ValidTgts', 'ThisDefinedAndTgts', 'DifferentNames', 'ChangeType', 'ChangeTypeDesc', 'ChangeNum', 'AnyNumber', 'WithTotalCMC', 'WithTotalPower', 'RememberChanged', 'Reveal', 'Shuffle', 'ShuffleNonMandatory', 'Tapped', 'Attacking', 'Unearth', 'Transformed',
   'Mandatory', 'Optional', 'GainControl', 'LibraryPosition', 'Hidden', 'NoLooking', 'SelectPrompt', 'DefinedPlayer', 'Chooser', 'NoReveal', 'FaceDown', 'WithCountersType',
-  'WithCountersAmount', 'Imprint', 'Unimprint', 'ImprintLast', 'ForgetChanged', 'TgtZone', 'AtEOT', 'Reorder', 'RememberLKI', 'Fizzle', 'Optional', 'Exiler', 'ExileFaceDown', 'AlreadyRevealed', 'ShareLandType', 'NoShuffle', 'AtRandom', 'OriginAlternative', 'AlternativeDecider', 'AlternativeMessage', 'StaticEffect', 'DestinationAlternative', 'LibraryPositionAlternative', 'DestAltSVar', 'AttachedTo', 'Amount', 'FaceDownSetType', 'FaceDownPower', 'FaceDownToughness', 'Foretold', 'ForetoldCost', 'ExiledWithEffectSource',
+  'WithCountersAmount', 'Imprint', 'Unimprint', 'ImprintLast', 'ForgetChanged', 'TgtZone', 'AtEOT', 'Reorder', 'RememberLKI', 'Fizzle', 'Optional', 'Exiler', 'ExileFaceDown', 'AlreadyRevealed', 'ShareLandType', 'NoShuffle', 'AtRandom', 'OriginAlternative', 'AlternativeDecider', 'AlternativeMessage', 'StaticEffect', 'DestinationAlternative', 'LibraryPositionAlternative', 'DestAltSVar', 'AttachedTo', 'Amount', 'FaceDownSetType', 'FaceDownPower', 'FaceDownToughness', 'Foretold', 'ForetoldCost', 'ExiledWithEffectSource', 'Duration',
 ];
 
 registerEffect('ChangeZone', {
@@ -277,12 +284,17 @@ registerEffect('ChangeZone', {
       } else {
         const opts: GameObject[] = chosen;
         const moved: GameObject[] = [];
-        for (const o of opts) {
+        // "until CARDNAME leaves the battlefield" (Deputy of Detention): nothing is exiled if the host already left
+        const holdHost = p.Duration === 'UntilHostLeavesPlay' && dest === 'exile' && ctx.source ? g.s.objects[ctx.source.id] : undefined;
+        const gone = p.Duration === 'UntilHostLeavesPlay' && dest === 'exile' && (!holdHost || holdHost.zone !== 'battlefield');
+        for (const o of gone ? [] : opts) {
           const mo = moveOptsFor(ctx, ab, searcher);
           if (dest === 'battlefield' && mo.controller === undefined) mo.controller = searcher;
           transformedOpt(ctx, ab, o, dest, mo);
+          const fromZone = o.zone;
           const m = yield* moveObject(g, o.id, dest, mo);
-          if (m) { moved.push(m); if (p.RememberChanged === 'True') ctx.remembered.push(m.id); imprintMoved(ctx, ab, m); }
+          if (m && dest === 'exile' && m.zone === 'exile' && ctx.source && ctx.source.zone === 'battlefield') { const L = (ctx.source.linked ??= []); if (!L.includes(m.id)) L.push(m.id); }
+          if (m) { moved.push(m); if (p.RememberChanged === 'True') ctx.remembered.push(m.id); imprintMoved(ctx, ab, m); if (holdHost && m.zone === 'exile') { const sp = (holdHost.special ??= {}); sp.holds = (sp.holds ? `${sp.holds},` : '') + `${m.id}:${fromZone}`; g.touch(); } }
         }
         if (moved.length) g.log(`${g.pn(searcher)} puts ${moved.map((o) => ((dest === 'hand' || dest === 'library') && (fromLibrary || origins.includes('hand')) ? 'a card' : g.r(o))).join(', ')} into the ${dest}.`);
       }
@@ -328,7 +340,7 @@ function followMoved(ctx: Ctx, o: GameObject): GameObject | undefined {
 }
 
 registerEffect('ChangeZoneAll', {
-  handledParams: ['ChangeType', 'Origin', 'Destination', 'Defined', 'DefinedPlayer', 'Tapped', 'RememberChanged', 'LibraryPosition', 'GainControl', 'Shuffle', 'ChangeTypeDesc', 'Chooser', 'UnlessCost', 'Imprint', 'Optional', 'FaceDown', 'ExileFaceDown', 'RandomOrder', 'UseAllOriginZones', 'StaticEffect', 'AlreadyRevealed'],
+  handledParams: ['ChangeType', 'Origin', 'Destination', 'Defined', 'DefinedPlayer', 'Tapped', 'RememberChanged', 'LibraryPosition', 'GainControl', 'Shuffle', 'ChangeTypeDesc', 'Chooser', 'UnlessCost', 'Imprint', 'Optional', 'FaceDown', 'ExileFaceDown', 'RandomOrder', 'UseAllOriginZones', 'StaticEffect', 'AlreadyRevealed', 'Duration'],
   aiKind: 'wrath',
   *resolve(ctx, ab) {
     const g = ctx.g;
