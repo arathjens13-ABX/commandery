@@ -452,7 +452,7 @@ export function* dealDamage(g: G, source: GameObject | null, target: TargetRef, 
     g.s.turnInfo.damageDealtToPlayers[p.id] = (g.s.turnInfo.damageDealtToPlayers[p.id] ?? 0) + amt;
     { const tl = (g.s.turnInfo.tally ??= {}); const k = `${opts.combat ? 'cdmg' : 'ncdmg'}:${p.id}`; tl[k] = (tl[k] ?? 0) + amt; }
     if (srcObj) { const dt = (g.s.turnInfo.damageTo ??= {}); (dt[p.id] ??= []).push(srcObj.id); }
-    if (srcObj && opts.combat) { const tl = (g.s.turnInfo.tally ??= {}); tl[`cdmgby:${srcObj.id}:${p.id}`] = 1; }
+    if (srcObj && opts.combat) { const tl = (g.s.turnInfo.tally ??= {}); tl[`cdmgby:${srcObj.id}:${p.id}`] = (tl[`cdmgby:${srcObj.id}:${p.id}`] ?? 0) + 1; }
     // commander damage: combat damage from a commander (903.10a)
     if (opts.combat && srcObj?.commanderKey) p.cmdrDamage[srcObj.commanderKey] = (p.cmdrDamage[srcObj.commanderKey] ?? 0) + amt;
     const toxic = srcChars?.keywords.filter((k) => keywordName(k) === 'Toxic') ?? [];

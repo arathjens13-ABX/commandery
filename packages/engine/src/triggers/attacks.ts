@@ -26,11 +26,15 @@ registerTrigger('Attacks', {
 });
 
 registerTrigger('AttackersDeclared', {
-  handledParams: ['AttackingPlayer', 'AttackedTarget', 'ValidAttackers', 'AttackedPlayer', 'ValidAttackersAmount'],
+  handledParams: ['AttackingPlayer', 'AttackedTarget', 'ValidAttackers', 'AttackedPlayer', 'ValidAttackersAmount', 'FirstCombat', 'NotFirstCombat'],
   events: ['AttackersDeclared'],
   matches(tc, ev) {
     const p = tc.trig.params;
     if (!validPlayer(tc, ev, 'AttackingPlayer', ev.player)) return false;
+    // "Whenever you attack, if it's the first combat phase of the turn" (Karlach): additional combats must not retrigger it
+    const combats = tc.g.s.turnInfo.tally?.combats ?? 1;
+    if (p.FirstCombat === 'True' && combats > 1) return false;
+    if (p.NotFirstCombat === 'True' && combats <= 1) return false;
     const fc = trigFc(tc, ev);
     const atk = (ev.attackers ?? []).filter((id) => { const o = tc.g.obj(id); return !!o && (!p.ValidAttackers || matchesFilter(fc, p.ValidAttackers, o)); });
     if (p.ValidAttackers && !atk.length) return false;

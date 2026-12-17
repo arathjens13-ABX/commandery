@@ -23,6 +23,13 @@ r('IsCorrupted', (fc, p) => fc.g.player(p).poison >= 3);
 r('wasDealtCombatDamageThisTurnBySource', (fc, p) => !!fc.source && !!fc.g.s.turnInfo.tally?.[`cdmgby:${fc.source.id}:${p}`]);
 // descended (CR 700.11): a permanent card was put into your graveyard from anywhere this turn
 r('descended', (fc, p) => fc.g.s.turnInfo.entered.some((e) => e.to === 'graveyard' && e.owner === p && !!e.cardId && e.types.some((t) => ['creature', 'artifact', 'enchantment', 'land', 'planeswalker', 'battle'].includes(t))));
+// "the player with the most life or tied for most life" (Scourge of the Throne, Reaper King's ...)
+r('withMostLife', (fc, p) => { const l = fc.g.player(p).life; return fc.g.alivePlayers().every((x) => x.life <= l); });
+r('withLeastLife', (fc, p) => { const l = fc.g.player(p).life; return fc.g.alivePlayers().every((x) => x.life >= l); });
+// "can't attack a player it has already attacked this turn" (Bloodthirster, Port Razer): the static's source attacked this player
+r('attackedBySourceThisTurn', (fc, p) => !!fc.source && !!fc.g.s.turnInfo.tally?.[`atkby:${fc.source.id}>${p}`]);
+// "deals combat damage to a player for the first time each turn" (Raphael, Tag Team Tough): Player.wasDealtCombatDamageThisTurnBySourceTimes EQ1
+rp('wasDealtCombatDamageThisTurnBySourceTimes', (fc, p, a) => { const m = /^\s*(GE|LE|EQ|NE|GT|LT)(\d+)$/.exec(a); return !!m && !!fc.source && cmp(m[1], fc.g.s.turnInfo.tally?.[`cdmgby:${fc.source.id}:${p}`] ?? 0, +m[2]); });
 r('LostLifeThisTurn', (fc, p) => fc.g.player(p).lifeLost > 0);
 r('wasDealtCombatDamageThisTurn', (fc, p) => tally(fc, `cdmg:${p}`) > 0);
 r('wasDealtDamageThisTurn', (fc, p) => tally(fc, `cdmg:${p}`) > 0 || tally(fc, `ncdmg:${p}`) > 0);
