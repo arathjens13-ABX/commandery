@@ -95,6 +95,8 @@ export function* moveObject(g: G, id: ObjectId, to: ZoneName, opts: MoveOpts = {
   const old = g.obj(id);
   if (!old) return null;
   const from = old.zone;
+  // a player who left the game gets nothing back (cards returned by a leaving host, effects resolving late)
+  if (to === 'battlefield' && from !== 'battlefield' && g.player(old.owner).status !== 'playing') return null;
   const oldChars = chars(g, old);
   const lki = g.saveLki(old, structuredClone(oldChars), from);
   let dest: ZoneName = to;

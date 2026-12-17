@@ -11,6 +11,7 @@ import type { PlayerId } from '@commandery/shared';
 
 /** Reorders `ids` (top-first piles) back into the library. */
 export function placeOnLibrary(ctx: Ctx, player: PlayerId, taken: string[], top: string[], bottom: string[]): void {
+  if (ctx.g.player(player).status !== 'playing') return; // left the game while deciding: nothing goes back into their library
   const lib = ctx.g.s.lists[player].library;
   const set = new Set(taken);
   const rest = lib.filter((id) => !set.has(id));
