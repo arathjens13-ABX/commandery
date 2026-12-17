@@ -266,9 +266,9 @@ export function* resolveManaTriggers(g: G): Gen<void> {
 }
 
 /** Compute total mana cost (X, commander tax, increases/reductions). */
-export function costModifiers(g: G, player: PlayerId, obj: GameObject): number {
-  const raise = staticAmount(g, 'RaiseCost', obj, { player });
-  const reduce = staticAmount(g, 'ReduceCost', obj, { player });
+export function costModifiers(g: G, player: PlayerId, obj: GameObject, targets?: string[], alt?: string): number {
+  const raise = staticAmount(g, 'RaiseCost', obj, { player, targets, alt });
+  const reduce = staticAmount(g, 'ReduceCost', obj, { player, targets, alt });
   return raise - reduce;
 }
 
@@ -983,11 +983,11 @@ function faceChars(g: G, obj: GameObject, fi: number): Chars {
   };
 }
 
-export function totalCastSlots(g: G, player: PlayerId, opt: CastOption, x: number, kickerExtra: CostSlot[] = []): CostSlot[] {
+export function totalCastSlots(g: G, player: PlayerId, opt: CastOption, x: number, kickerExtra: CostSlot[] = [], targets?: string[]): CostSlot[] {
   if (opt.alt === 'free') return [];
   let slots = [...opt.slots, ...kickerExtra];
   slots = resolveX(slots, x);
-  slots = addGeneric(slots, commanderTax(g, player, opt.obj) + costModifiers(g, player, opt.obj));
+  slots = addGeneric(slots, commanderTax(g, player, opt.obj) + costModifiers(g, player, opt.obj, targets, opt.alt));
   // Undaunted (702.125): costs {1} less for each opponent you have
   if (opt.alt !== 'facedown' && hasKeyword(chars(g, opt.obj), 'Undaunted')) slots = addGeneric(slots, -g.opponents(player).filter((p) => g.player(p).status === 'playing').length);
   // Affinity for X (702.41): costs {1} less for each matching permanent you control
@@ -1680,7 +1680,7 @@ export function* castSpell(g: G, player: PlayerId, objId: ObjectId, optionKey: n
     for (let i = 0; i < extra; i++) { kickerSlots = kickerSlots.concat(pcs.slots); if (pcs.parts.length || pcs.tap) optParts.push(pcs); }
   }
   // 601.2f total cost
-  const slots = totalCastSlots(g, player, opt, x, kickerSlots);
+  const slots = totalCastSlots(g, player, opt, x, kickerSlots, Object.values(item.targets).flat().map((t) => t.id));
   // 601.2h pay
   if (wasCommander && cmdKey) g.player(player).cmdrCasts[cmdKey] = (g.player(player).cmdrCasts[cmdKey] ?? 0) + 1;
   const scratch: Record<string, unknown> = {};
