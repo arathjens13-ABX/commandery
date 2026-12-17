@@ -212,6 +212,8 @@ registerEffect('AddPhase', {
     const p = ab.params;
     if ((p.ExtraPhase ?? 'Combat') !== 'Combat') throw new EngineUnsupported(`AddPhase ${p.ExtraPhase}`);
     if (p.ConditionPlayerTurn === 'True' && g.s.activePlayer !== ctx.controller) return;
+    // "If it's the first combat phase of the turn, there is an additional combat phase" (Tifa, Martial Artist): later combats add none, or it never ends
+    if (p.ConditionFirstCombat === 'True' && (g.s.turnInfo.tally?.combats ?? 1) > 1) { g.log(`${ctx.sourceName}: no additional combat (not the first combat phase).`); return; }
     if (p.ConditionPhases) {
       const ok = p.ConditionPhases.split(',').map((x) => x.trim().toLowerCase()).some((x) => x === g.s.step.toLowerCase());
       if (!ok) { g.log(`${ctx.sourceName}: no additional combat (not during a main phase).`); return; }

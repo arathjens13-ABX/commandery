@@ -167,7 +167,13 @@ function commonTriggerChecks(g: G, tc: TrigCtx, _ev: GameEvent): boolean {
   if (p.CheckDefinedPlayer) {
     try {
       const fc = filterCtxFor(g, ctrl, tc.source, tc.svars);
-      if (!g.alivePlayers().some((pl) => matchesFilter(fc, p.CheckDefinedPlayer!, pl.id))) return false;
+      // "TriggeredDefender.withMostLife" (Scourge of the Throne): the property is tested on the player that was attacked, not on any player
+      const dm = /^(TriggeredDefender|TriggeredDefendingPlayer)\.(.+)$/.exec(p.CheckDefinedPlayer);
+      if (dm) {
+        const d = (_ev as { defender?: { kind: string; id: string } }).defender;
+        const def = d ? (d.kind === 'player' ? d.id : g.obj(d.id)?.controller) : undefined;
+        if (!def || !matchesFilter(fc, `Player.${dm[2]}`, def)) return false;
+      } else if (!g.alivePlayers().some((pl) => matchesFilter(fc, p.CheckDefinedPlayer!, pl.id))) return false;
     } catch { /* unknown player property: fire anyway */ }
   }
   if (p.Revolt === 'True' && !g.s.turnInfo.entered.some((e) => e.from === 'battlefield' && e.controller === ctrl)) return false;

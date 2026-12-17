@@ -115,7 +115,7 @@ export function* declareAttackers(g: G): Gen<void> {
   }
   yield* payAttackTaxes(g, ap, declared);
   s.combat.attackers = declared;
-  { const t = (s.turnInfo.tally ??= {}); for (const a of declared) { t[`attacked:${ap}>${a.defender}`] = 1; t[`atkcount:${a.id}`] = (t[`atkcount:${a.id}`] ?? 0) + 1; } }
+  { const t = (s.turnInfo.tally ??= {}); for (const a of declared) { t[`attacked:${ap}>${a.defender}`] = 1; t[`atkby:${a.id}>${a.defender}`] = 1; t[`atkcount:${a.id}`] = (t[`atkcount:${a.id}`] ?? 0) + 1; } }
   s.combat.attackersDeclared = true;
   for (const a of declared) {
     const o = g.mustObj(a.id);

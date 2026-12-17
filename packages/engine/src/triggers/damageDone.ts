@@ -24,11 +24,26 @@ function check(tc: TrigCtx, ev: GameEvent): boolean {
   return true;
 }
 
+/** Once-per-combat-damage-step batching: "one or more creatures deal combat damage to a player" fires once per damaged player per combat
+ *  damage step. The combat number is part of the key so an additional combat phase batches separately. */
+function onceKey(tc: TrigCtx, ev: GameEvent, tag: string): string {
+  const p = tc.trig.params;
+  return `${tag}:${tc.source.id}:${p.Execute ?? ''}:${p.ValidSource ?? ''}:${ev.target?.id ?? ''}:${tc.g.s.step}:${tc.g.s.turnInfo.tally?.combats ?? 0}`;
+}
 for (const m of ['DamageDone', 'DamageDoneOnce', 'DamageDealtOnce']) {
+  const once = m !== 'DamageDone';
   registerTrigger(m, {
     handledParams: ['ValidSource', 'ValidTarget', 'CombatDamage', 'NoPrevention', 'ValidSourceController', 'IsPresent', 'DamageAmount'],
     events: ['DamageDone'],
-    matches: check,
+    matches(tc, ev) {
+      if (!check(tc, ev)) return false;
+      if (!once || !ev.isCombat || !ev.target) return true;
+      const t = (tc.g.s.turnInfo.tally ??= {});
+      const key = onceKey(tc, ev, 'once');
+      if (t[key]) return false;
+      t[key] = 1;
+      return true;
+    },
   });
 }
 
@@ -41,7 +56,7 @@ registerTrigger('DamageAll', {
     if (!check(tc, ev)) return false;
     if (!ev.isCombat || !ev.target) return true;
     const g = tc.g;
-    const key = `dmgall:${tc.source.id}:${tc.trig.raw.length}:${ev.target.id}:${g.s.step}`;
+    const key = onceKey(tc, ev, 'dmgall');
     const t = (g.s.turnInfo.tally ??= {});
     if (t[key]) return false;
     t[key] = 1;
