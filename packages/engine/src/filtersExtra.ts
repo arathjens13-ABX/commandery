@@ -280,3 +280,5 @@ r('doesNotShareNameWith YourGraveyard', (fc, c) => { const o = obj(c); if (!o) r
 r('doesNotShareNameWith OtherYourBattlefield', (fc, c) => { const o = obj(c); if (!o) return false; const n = charsOf(fc, o).name; return !fc.g.battlefieldOf(fc.controller).some((x) => x.id !== o.id && charsOf(fc, x).types.includes('creature') && charsOf(fc, x).name === n); });
 // "each creature with mana value of the chosen quality" (Extinction Event; zero is even)
 r('cmcChosenEvenOdd', (fc, c) => { const o = obj(c); const q = fc.source?.special?.evenOdd; return !!o && !!q && (charsOf(fc, o).cmc % 2 === 0) === (q === 'Even'); });
+// "Equipment.Attached" / "Card.Equipment+Attached": attached to the source (the defined-set form "Targeted.Equipment+Attached" is handled in filters.ts matchesAlt)
+r('Attached', (fc, c) => { const o = obj(c); return !!o && !!fc.source && o.attachedTo === fc.source.id; });

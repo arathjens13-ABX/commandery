@@ -118,8 +118,16 @@ export function matchesFilter(fc: FilterCtx, spec: string, cand: GameObject | Pl
 function matchesAlt(fc: FilterCtx, alt: ParsedAlt, cand: GameObject | PlayerId): boolean {
   // "Remembered.sameName": any card sharing a name with the Defined card (not the Defined card itself)
   const sameNameRel = DEFINED_WORDS.has(alt.type.trim().toLowerCase()) && alt.props.some((p) => p.text === 'sameName');
-  if (!typeMatches(fc, alt.type, cand, sameNameRel)) return false;
-  for (const p of alt.props) if (!(sameNameRel && p.text === 'sameName') && !propMatches(fc, p.text, cand)) return false;
+  // "Targeted.Equipment+Attached", "Remembered.Aura+White+Attached": the cards attached to the Defined object(s), not the Defined objects themselves
+  const lowerType = alt.type.trim().toLowerCase();
+  const attachedRel = DEFINED_WORDS.has(lowerType) && alt.props.some((p) => p.text === 'Attached');
+  if (attachedRel) {
+    // a host that just left (Word of Undoing returns the creature first) has already unattached its attachments: lastAttachedTo remembers it
+    const host = isPlayerCand(cand) ? undefined : cand.attachedTo ?? cand.lastAttachedTo;
+    if (!host) return false;
+    if (!definedSet(fc, lowerType).objs.some((o) => o.id === host)) return false;
+  } else if (!typeMatches(fc, alt.type, cand, sameNameRel)) return false;
+  for (const p of alt.props) if (!(sameNameRel && p.text === 'sameName') && !(attachedRel && p.text === 'Attached') && !propMatches(fc, p.text, cand)) return false;
   return true;
 }
 
