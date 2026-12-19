@@ -95,6 +95,8 @@ export function* moveObject(g: G, id: ObjectId, to: ZoneName, opts: MoveOpts = {
   const old = g.obj(id);
   if (!old) return null;
   const from = old.zone;
+  // a player who left the game gets nothing back (cards returned by a leaving host, effects resolving late)
+  if (to === 'battlefield' && from !== 'battlefield' && g.player(old.owner).status !== 'playing') return null;
   const oldChars = chars(g, old);
   const lki = g.saveLki(old, structuredClone(oldChars), from);
   let dest: ZoneName = to;
@@ -150,6 +152,15 @@ export function* moveObject(g: G, id: ObjectId, to: ZoneName, opts: MoveOpts = {
     moved.madness = true;
     g.log(`${g.r(moved)} is exiled with madness.`);
     emit(g, { type: 'MadnessExiled', card: moved.id, player: moved.owner });
+  }
+  // "exile ... until CARDNAME leaves the battlefield" (Duration$ UntilHostLeavesPlay): when the host leaves, what it holds comes back
+  if (moved && from === 'battlefield' && dest !== 'battlefield' && old.special?.holds) {
+    if (moved.special) delete moved.special.holds;
+    for (const ent of String(old.special.holds).split(',')) {
+      const [hid, origin] = ent.split(':');
+      const h = g.s.objects[hid];
+      if (h && h.zone === 'exile') yield* moveObject(g, hid as ObjectId, (origin || 'battlefield') as ZoneName, {});
+    }
   }
   return moved;
 }

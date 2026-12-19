@@ -64,7 +64,7 @@ export function resolveDefined(ctx: Ctx, def: string | undefined, ownTargets?: T
       }
       case 'ExiledWith': case 'ExiledWithSource': {
         // cards exiled "with" this permanent (Hideaway, linked exile abilities)
-        for (const id of ctx.source?.linked ?? []) { const o = g.obj(id); if (o && o.zone === 'exile') out.objects.push(o); }
+        for (const id of (ctx.source ?? ctx.sourceLki?.obj)?.linked ?? []) { const o = g.obj(id); if (o && o.zone === 'exile') out.objects.push(o); }
         break;
       }
       case 'You': out.players.push(ctx.controller); break;
