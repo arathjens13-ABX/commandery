@@ -1598,6 +1598,14 @@ export function* castSpell(g: G, player: PlayerId, objId: ObjectId, optionKey: n
       const resp = yield { kind: 'chooseOption', purpose: 'kicker', player, prompt: `Conspire: tap two untapped creatures that share a color with ${face.name} to copy it?`, sourceId: moved.id, options: [{ id: 'yes', label: 'Conspire' }, { id: 'no', label: 'No' }], min: 1, max: 1, cancellable: true };
       if (resp.kind === 'cancel') return fail();
       if (resp.kind === 'options' && resp.ids[0] === 'yes') { optParts.push(parseCosts('tapXType<2/Creature.sharesColorWith/untapped creatures that share a color with it>')); paid.conspire = true; }
+    } else if (kn === 'Teamwork') {
+      // Teamwork N: as an additional cost you may tap any number of untapped creatures with total power N or more
+      const tn = Number(keywordArg(k)) || 1;
+      const tp = parseCosts(`tapPower<${tn}/Creature/creatures>`);
+      if (!canPayParts(g, player, moved, tp, x, ctx)) continue;
+      const resp = yield { kind: 'chooseOption', purpose: 'kicker', player, prompt: `Teamwork ${tn}: tap creatures with total power ${tn} or more as you cast ${face.name}?`, sourceId: moved.id, options: [{ id: 'yes', label: 'Teamwork' }, { id: 'no', label: 'No' }], min: 1, max: 1, cancellable: true };
+      if (resp.kind === 'cancel') return fail();
+      if (resp.kind === 'options' && resp.ids[0] === 'yes') { optParts.push(tp); paid.teamwork = true; }
     } else if (kn === 'Bargain') {
       // Bargain (702.166): you may sacrifice an artifact, enchantment or token as you cast this spell
       const fc = filterCtxFor(g, player, moved);
