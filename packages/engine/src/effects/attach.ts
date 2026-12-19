@@ -2,6 +2,7 @@ import { registerEffect } from '../registry.js';
 import { attachTo } from '../ops.js';
 import { resolveDefined } from '../defined.js';
 import { auraLegal } from '../sba.js';
+import { queryStatic } from '../statics.js';
 import { chars } from '../characteristics.js';
 import { EngineUnsupported } from '../resolve.js';
 import type { GameObject } from '../state.js';
@@ -50,6 +51,7 @@ registerEffect('Attach', {
       const ac = chars(g, a);
       if (ac.subtypes.includes('Aura') && !auraLegal(g, a, target)) continue;
       if (ac.subtypes.includes('Equipment') && !chars(g, target).types.includes('creature')) continue;
+      if (!ac.subtypes.includes('Aura') && queryStatic(g, 'CantAttach', a, { to: target })) continue;
       attachTo(g, a, target);
       if (p.RememberAttached === 'True' && !ctx.remembered.includes(target.id)) ctx.remembered.push(target.id);
       g.log(`${g.r(a)} becomes attached to ${g.r(target)}.`);

@@ -153,3 +153,82 @@ describe('Teamwork', () => {
     }
   });
 });
+
+describe('Forage cost', () => {
+  const foodCount = (game: GameImpl, me: PlayerId) => game.g.s.battlefield.filter((i) => nameOf(game, i as ObjectId) === 'Food Token' && objOf(game, i as ObjectId).controller === me).length;
+  const forageAbility = (game: GameImpl, id: ObjectId) => actions(game).find((a) => a.type === 'activate' && a.card === id && (a as { ability?: number }).ability === 1);
+  const go = (game: GameImpl, id: ObjectId, choose: string | null) => {
+    const a = forageAbility(game, id)!;
+    respond(game, { kind: 'action', actionId: (a as { id: string }).id });
+    drive(game, (p, gm) => {
+      const d = p.decision as { kind: string; prompt?: string; from?: string[] };
+      if (d.kind === 'chooseOption' && /Forage/.test(d.prompt ?? '')) return { kind: 'options', ids: [choose ?? 'food'] };
+      if (d.kind === 'chooseCards') return { kind: 'cards', cards: d.from!.slice(0, /three/.test(d.prompt ?? '') ? 3 : 1) };
+      if (d.kind === 'chooseOption') return { kind: 'options', ids: ['W'] };
+      if (d.kind === 'priority') return 'stop';
+      return botRespond(gm, p.player as PlayerId);
+    });
+  };
+  it('Thornvault Forager: not activatable with nothing to forage; Food only; graveyard only; both give a choice', () => {
+    const none = setup(['Thornvault Forager'], []);
+    const f0 = find(none.game, 'Thornvault Forager', none.me); ready(none.game, f0);
+    expect(forageAbility(none.game, f0)).toBeUndefined();
+
+    const food = setup(['Thornvault Forager'], []);
+    const f1 = find(food.game, 'Thornvault Forager', food.me); ready(food.game, f1);
+    run(food.game, food.me, undefined, 'Token', { TokenScript: 'c_a_food_sac' }); food.game.g.touch(); food.game.refreshPending();
+    expect(foodCount(food.game, food.me)).toBe(1);
+    go(food.game, f1, null);
+    expect(foodCount(food.game, food.me)).toBe(0);
+
+    const gy = setup(['Thornvault Forager'], []);
+    const f2 = find(gy.game, 'Thornvault Forager', gy.me); ready(gy.game, f2);
+    for (let i = 0; i < 4; i++) put(gy.game, gy.me, 'Grizzly Bears', 'graveyard');
+    gy.game.g.touch(); gy.game.refreshPending();
+    go(gy.game, f2, null);
+    expect(gy.game.g.s.lists[gy.me].graveyard.length).toBe(1);
+    expect(gy.game.g.s.lists[gy.me].exile.length).toBe(3);
+
+    for (const pick of ['food', 'gy']) {
+      const both = setup(['Thornvault Forager'], []);
+      const f3 = find(both.game, 'Thornvault Forager', both.me); ready(both.game, f3);
+      run(both.game, both.me, undefined, 'Token', { TokenScript: 'c_a_food_sac' });
+      for (let i = 0; i < 3; i++) put(both.game, both.me, 'Grizzly Bears', 'graveyard');
+      both.game.g.touch(); both.game.refreshPending();
+      go(both.game, f3, pick);
+      expect(foodCount(both.game, both.me)).toBe(pick === 'food' ? 0 : 1);
+      expect(both.game.g.s.lists[both.me].exile.length).toBe(pick === 'gy' ? 3 : 0);
+    }
+  });
+});
+
+describe('CantAttach', () => {
+  it("O-Naginata can be attached only to a creature with power 3 or greater (equip legal targets)", () => {
+    const { game, me } = setup(['Plains', 'Plains', 'Plains', "O-Naginata", 'Grizzly Bears', 'Hill Giant'], []);
+    const nag = find(game, 'O-Naginata', me);
+    const bears = find(game, 'Grizzly Bears', me); const giant = find(game, 'Hill Giant', me);
+    for (const id of [nag, bears, giant]) ready(game, id);
+    const eq = actions(game).find((a) => a.type === 'activate' && a.card === nag && /equip/i.test(a.label ?? ''));
+    expect(!!eq).toBe(true);
+    let offered: string[] = [];
+    respond(game, { kind: 'action', actionId: (eq as { id: string }).id });
+    drive(game, (p, gm) => {
+      const d = p.decision as { kind: string; targets?: unknown };
+      if (d.kind === 'chooseTargets') { offered = JSON.stringify(d).match(/o\d+/g) ?? []; return targetIs({ kind: 'object', id: giant })(p.decision, gm); }
+      if (d.kind === 'payMana') return { kind: 'payMana', auto: true };
+      if (d.kind === 'priority' && gm.g.s.stack.length === 0 && gm.g.s.pending.length === 0) return 'stop';
+      if (d.kind === 'priority') return undefined;
+      return botRespond(gm, p.player as PlayerId);
+    });
+    expect(offered).not.toContain(bears); // the only legal host is picked without asking
+    expect(objOf(game, nag).attachedTo).toBe(giant);
+  });
+  it('with only a power-2 creature there is no legal host (equip not usable); other CantAttach cards do not break', () => {
+    const { game, me } = setup(['Plains', 'Plains', 'Plains', 'O-Naginata', 'Grizzly Bears'], []);
+    const nag = find(game, 'O-Naginata', me);
+    for (const id of [nag, find(game, 'Grizzly Bears', me)]) ready(game, id);
+    game.g.touch(); game.refreshPending();
+    const eq = actions(game).find((a) => a.type === 'activate' && a.card === nag && /equip/i.test(a.label ?? ''));
+    expect(eq).toBeUndefined();
+  });
+});
