@@ -17,7 +17,8 @@ import { collectNeeds, chooseTargetsFor, announceTargets } from './targeting.js'
 import { moveObject, tapObject, loseLife, addCounters, newObject } from './ops.js';
 import { filterCtxFor, matchesFilter } from './filters.js';
 import { emit } from './events.js';
-import { staticAmount, queryStatic } from './statics.js';
+import { staticAmount, queryStatic, activeStatics } from './statics.js';
+import { staticFc } from './statics/common.js';
 import { evalNum, counterKey } from './values.js';
 import { svarAbility } from './abilities.js';
 import { conditionOk, ctxForSource } from './values.js';
@@ -999,7 +1000,24 @@ export function totalCastSlots(g: G, player: PlayerId, opt: CastOption, x: numbe
       slots = addGeneric(slots, -n);
     }
   }
+  // ManaConvert (Chromatic Orrery, Mycosynth Lattice...): "spend mana as though it were mana of any color/type": coloured and colourless
+  // symbols of the cost are paid like generic mana
+  const conv = opt.alt !== 'facedown' ? manaAsAnyType(g, player, opt.obj) : null;
+  if (conv) slots = slots.map((sl) => (sl.t === 'color' || (conv === 'type' && sl.t === 'colorless') ? { t: 'generic' as const, n: 1 } : sl));
   return slots;
+}
+
+function manaAsAnyType(g: G, player: PlayerId, obj: GameObject): 'color' | 'type' | null {
+  let best: 'color' | 'type' | null = null;
+  for (const sc of activeStatics(g, 'ManaConvert')) {
+    const p = sc.st.params;
+    if (!/^AnyType->Any(Color|Type)$/.test(p.ManaConversion ?? '') || p.Optional === 'True') continue;
+    if (p.ValidPlayer !== undefined && !matchesFilter(staticFc(sc), p.ValidPlayer, player)) continue;
+    if (p.ValidSA && !p.ValidSA.split(',').includes('Spell') && !p.ValidSA.split(',').some((x) => x.startsWith('Spell'))) continue;
+    if (p.ValidCard && !matchesFilter(staticFc(sc), p.ValidCard, obj)) continue;
+    best = p.ManaConversion!.endsWith('Type') ? 'type' : best ?? 'color';
+  }
+  return best;
 }
 
 type PayKind = 'Convoke' | 'Delve' | 'Improvise';

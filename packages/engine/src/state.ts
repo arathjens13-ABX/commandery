@@ -176,6 +176,10 @@ export interface Mods {
   /** CantHaveKeyword$: removed after every other ability-layer effect, so later grants don't stick (Arcane Lighthouse) */
   cantHaveKeywords?: string[];
   removeAllAbilities?: boolean;
+  /** Raw lines of activated abilities it loses (Licids: "loses this ability") */
+  removeAbilityRaw?: string[];
+  /** Marks a Licid-style Animate: its revert ability ends every effect with this flag from the same source */
+  licid?: boolean;
   addTypes?: string[];
   removeTypes?: string[];
   addSubtypes?: string[];
