@@ -4,6 +4,7 @@ import '../filtersPlayer.js';
 import './animate.js';
 import './attach.js';
 import './avatar.js';
+import './makeCard.js';
 import './changeZone.js';
 import './charm.js';
 import './cleanup.js';

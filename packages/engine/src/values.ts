@@ -306,7 +306,7 @@ export function conditionOk(ctx: Ctx, p: Record<string, string>, prefix = ''): b
     const zone = (p[prefix === '' ? 'PresentZone' : 'ConditionZone'] ?? 'Battlefield').toLowerCase();
     const pc = p[prefix === '' ? 'PresentCompare' : 'ConditionCompare'] ?? 'GE1';
     const pp = p[prefix === '' ? 'PresentPlayer' : 'ConditionPlayer'];
-    const fc = filterCtxFor(g, ctx.controller, ctx.source, ctx.svars);
+    const fc = filterCtxFor(g, ctx.controller, ctx.source ?? ctx.sourceLki?.obj, ctx.svars);
     fc.remembered = ctx.remembered;
     let cands: GameObject[];
     // "ConditionDefined$ Self | ConditionPresent$ Creature.powerGE7": the filter is applied to the defined objects only (not to every

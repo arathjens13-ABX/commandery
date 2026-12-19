@@ -319,7 +319,18 @@ export function registerCoreFilterProps(): void {
   r('You', (fc, c) => (isPlayerCand(c) ? c === fc.controller : false));
   r('Opponent', (fc, c) => (isPlayerCand(c) ? c !== fc.controller : false));
   r('Other', (fc, c) => { const o = obj(c); return o ? !fc.selfIds.includes(o.id) : c !== fc.controller; });
-  r('Self', (fc, c) => { const o = obj(c); return o ? fc.selfIds.includes(o.id) : false; });
+  // "Self" also reaches the card's new incarnation after it changed zones (possibly more than once) this turn ("exile it. When you do ...": Bone Rattler)
+  r('Self', (fc, c) => {
+    const o = obj(c); if (!o) return false;
+    if (fc.selfIds.includes(o.id)) return true;
+    let cur: string | undefined = o.id;
+    for (let hop = 0; hop < 6 && cur; hop++) {
+      const e: { id: string; oldId?: string } | undefined = fc.g.s.turnInfo.entered.find((x) => x.id === cur);
+      cur = e?.oldId;
+      if (cur && fc.selfIds.includes(cur)) return true;
+    }
+    return false;
+  });
   r('tapped', (_fc, c) => !!obj(c)?.tapped);
   r('untapped', (_fc, c) => { const o = obj(c); return !!o && !o.tapped; });
   r('Token', (_fc, c) => !!obj(c)?.isToken);
