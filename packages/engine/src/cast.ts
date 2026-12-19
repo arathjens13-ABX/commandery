@@ -857,6 +857,8 @@ export function castOptionsFor(g: G, player: PlayerId, obj: GameObject): CastOpt
         ok = g.s.step === 'declareBlockers' && !!g.s.combat?.attackers.some((a) => !a.blocked && g.obj(a.id)?.controller === player);
         costStr = `${cost} Return<1/Creature.attacking+unblocked+YouCtrl/unblocked attacker you control>`;
       }
+      // Web-slinging: cast for its web-slinging cost by also returning a tapped creature you control to its owner's hand
+      else if (kn === 'Web-slinging') { alt = 'webslinging'; costStr = `${cost} Return<1/Creature.tapped+YouCtrl/tapped creature you control>`; }
       // MayFlashCost: "You may cast this spell as though it had flash if you pay {N} more to cast it."
       else if (kn === 'MayFlashCost') { alt = 'flashcost'; timing = 'instant'; costStr = ''; }
       // MayFlashSac (Ward of Lights, Mystic Veil): flash, but cast when a sorcery couldn't be cast, it is sacrificed at the next cleanup step
@@ -935,6 +937,13 @@ export function castOptionsFor(g: G, player: PlayerId, obj: GameObject): CastOpt
       const pcs = parseCosts(cost);
       if (pcs.unsupported.length) continue;
       out.push({ obj, faceIndex: 0, alt: 'flashback', label: `${f.name} (flashback)`, slots: pcs.slots, hasX: pcs.hasX, extra: pcs, castFrom: 'graveyard', commander: false });
+    }
+    // Beam me up {cost}: cast it from the graveyard for that cost by also returning a creature you control to its owner's hand; it is then exiled
+    for (const k of f.keywords) {
+      if (keywordName(k) !== 'Beam me up') continue;
+      const pcs = parseCosts(`${keywordArg(k).split(':')[0]} Return<1/Creature.YouCtrl/creature you control>`);
+      if (pcs.unsupported.length) continue;
+      out.push({ obj, faceIndex: 0, alt: 'beammeup', label: `${f.name} (beam me up)`, slots: pcs.slots, hasX: pcs.hasX, extra: pcs, castFrom: 'graveyard', commander: false });
     }
     // Escape (702.138): cast it from the graveyard for its escape cost (usually mana plus exiling other cards from your graveyard)
     // Retrace (702.81): cast it from the graveyard by discarding a land card in addition to its other costs

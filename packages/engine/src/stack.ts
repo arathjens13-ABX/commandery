@@ -323,7 +323,7 @@ function* resolveSpell(g: G, item: StackItem, ctx: ReturnType<typeof ctxFromItem
         g.log(`${g.r(ex)} is exiled (paradigm).`);
         g.touch();
       }
-    } else if (item.alt === 'flashback' || item.alt === 'disturb' || item.alt === 'harmonize' || item.alt === 'jumpstart' || item.alt === 'aftermath' || item.exileAfter) {
+    } else if (item.alt === 'flashback' || item.alt === 'disturb' || item.alt === 'harmonize' || item.alt === 'jumpstart' || item.alt === 'aftermath' || item.alt === 'beammeup' || item.exileAfter) {
       yield* moveObject(g, still.id, 'exile', {});
     } else if (hasKeyword(c, 'Cipher') && g.battlefieldOf(item.controller).some((o) => chars(g, o).types.includes('creature')) && (yield* cipherEncode(g, still, item.controller))) {
       // encoded (702.99): exiled on a creature you control
