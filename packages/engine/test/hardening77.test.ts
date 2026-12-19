@@ -232,3 +232,40 @@ describe('CantAttach', () => {
     expect(eq).toBeUndefined();
   });
 });
+
+describe('Attached filter (cards attached to the Defined object)', () => {
+  it('Turn to Slag: 5 damage, destroys only Equipment attached to that creature', () => {
+    const { game, me, opp } = setup(['Mountain', 'Mountain', 'Mountain', 'Mountain', 'Mountain', 'O-Naginata', 'Grizzly Bears'], ['Turn to Slag'], ['Hill Giant', 'Grizzly Bears']);
+    const nag = find(game, 'O-Naginata', me);
+    const mine = find(game, 'Grizzly Bears', me);
+    const theirs = find(game, 'Hill Giant', opp);
+    const theirBears = find(game, 'Grizzly Bears', opp);
+    const spare = put(game, opp, 'Bone Saw', 'battlefield');
+    const spare2 = put(game, opp, 'Bone Saw', 'battlefield');
+    objOf(game, spare).attachedTo = theirs; objOf(game, spare2).attachedTo = theirBears;
+    objOf(game, nag).attachedTo = mine;
+    game.g.touch(); game.refreshPending();
+    castName(game, 'Turn to Slag', targetIs({ kind: 'object', id: theirs }));
+    drive(game, (p, gm) => { if (p.decision.kind === 'payMana') return { kind: 'payMana', auto: true }; if (p.decision.kind === 'priority' && gm.g.s.stack.length === 0) return 'stop'; if (p.decision.kind === 'priority') return undefined; return botRespond(gm, p.player as PlayerId); });
+    expect(game.g.s.battlefield.includes(theirs)).toBe(false);
+    const names = game.g.s.battlefield.map((i) => objOf(game, i as ObjectId).attachedTo ? nameOf(game, i as ObjectId) : '');
+    expect(game.g.s.battlefield.includes(spare)).toBe(false);
+    expect(game.g.s.battlefield.includes(spare2)).toBe(true);
+    expect(game.g.s.battlefield.includes(nag)).toBe(true);
+    void names;
+  });
+  it('Word of Undoing: returns the creature and white Auras you own attached to it, not other Auras', () => {
+    const { game, me } = setup(['Island', 'Island', 'Island', 'Grizzly Bears', 'Pacifism', 'Giant Growth'], ['Word of Undoing']);
+    const bears = find(game, 'Grizzly Bears', me);
+    const pac = find(game, 'Pacifism', me);
+    const other = put(game, me, 'Pacifism', 'battlefield');
+    objOf(game, pac).attachedTo = bears;
+    game.g.touch(); game.refreshPending();
+    castName(game, 'Word of Undoing', targetIs({ kind: 'object', id: bears }));
+    drive(game, (p, gm) => { if (p.decision.kind === 'payMana') return { kind: 'payMana', auto: true }; if (p.decision.kind === 'priority' && gm.g.s.stack.length === 0) return 'stop'; if (p.decision.kind === 'priority') return undefined; return botRespond(gm, p.player as PlayerId); });
+    const hand = game.g.s.lists[me].hand.map((i) => nameOf(game, i as ObjectId));
+    expect(hand).toContain('Grizzly Bears');
+    expect(hand.filter((n) => n === 'Pacifism').length).toBe(1);
+    void other;
+  });
+});
