@@ -463,7 +463,7 @@ registerEffect('KWExtortDrain', {
 
 // ----------------------------------------------------------------------------------------------- casting keywords
 // Costs and casting live in cast.ts (castOptionsFor / castSpell / totalCastSlots / splitSecondActive) and stack.ts (Rebound, Gift).
-for (const k of ['Buyback', 'Rebound', 'Split second', 'Entwine', 'Replicate', 'Strive', 'Escalate', 'Casualty', 'Spectacle', 'Surge', 'Prowl', 'Emerge', 'Undaunted', 'MayFlashCost', 'MayFlashSac', 'Spree', 'Tiered', 'Bargain', 'CARDNAME must be blocked if able.', 'Compleated', "CARDNAME can't attack alone.", "CARDNAME can't attack or block alone.", "CARDNAME can't block alone.", 'Prototype', 'Umbra armor', 'Awaken', 'Freerunning', 'Phasing', 'Enlist', 'Sneak', 'Web-slinging', 'Beam me up', 'Splice', 'Fuse', 'Cipher', 'Conspire', 'Read ahead', 'Demonstrate', 'You may have CARDNAME assign its combat damage as though it weren\'t blocked.', 'Paradigm', 'Prevent all damage that would be dealt to CARDNAME.', 'Prevent all combat damage that would be dealt to CARDNAME.', 'Prevent all combat damage that would be dealt to and dealt by CARDNAME.', 'All creatures able to block CARDNAME do so.', 'A deck can have any number of cards named CARDNAME.']) registerKeyword(k, { passive: true });
+for (const k of ['Buyback', 'Rebound', 'Split second', 'Entwine', 'Replicate', 'Strive', 'Escalate', 'Casualty', 'Spectacle', 'Surge', 'Prowl', 'Emerge', 'Undaunted', 'MayFlashCost', 'MayFlashSac', 'Spree', 'Tiered', 'Teamwork', 'Bargain', 'CARDNAME must be blocked if able.', 'Compleated', "CARDNAME can't attack alone.", "CARDNAME can't attack or block alone.", "CARDNAME can't block alone.", 'Prototype', 'Umbra armor', 'Awaken', 'Freerunning', 'Phasing', 'Enlist', 'Sneak', 'Web-slinging', 'Beam me up', 'Splice', 'Fuse', 'Cipher', 'Conspire', 'Read ahead', 'Demonstrate', 'You may have CARDNAME assign its combat damage as though it weren\'t blocked.', 'Paradigm', 'Prevent all damage that would be dealt to CARDNAME.', 'Prevent all combat damage that would be dealt to CARDNAME.', 'Prevent all combat damage that would be dealt to and dealt by CARDNAME.', 'All creatures able to block CARDNAME do so.', 'A deck can have any number of cards named CARDNAME.']) registerKeyword(k, { passive: true });
 // Assist only lets another player help pay the generic cost; cast alone, the card plays exactly as printed.
 registerKeyword('Assist', { passive: true });
 
@@ -682,6 +682,7 @@ registerKeyword('Firebending', {
 });
 
 // "bargained" (cast with its bargain cost paid), "AdventureCard" (a card with an Adventure half: Edgewall Inn, Beluna Grandsquall)
+registerFilterProp('Teamwork', (_fc, c) => typeof c !== 'string' && !!paidOf(c).teamwork);
 registerFilterProp('bargained', (_fc, c) => typeof c !== 'string' && !!paidOf(c).bargain);
 registerFilterProp('AdventureCard', (fc, c) => typeof c !== 'string' && fc.g.def(c)?.layout === 'adventure');
 
