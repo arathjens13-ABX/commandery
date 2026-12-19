@@ -132,3 +132,17 @@ registerStatic('SurveilNum', {
     return parseInt(p.Num ?? '1', 10) || 0;
   },
 });
+
+// "CARDNAME can be attached only to a creature with power 3 or greater", "Enchanted creature can't be enchanted by other Auras",
+// "CARDNAME can't be equipped": attach legality (auras via sba.auraLegal, equip/attach effects via effects/attach.ts)
+registerStatic('CantAttach', {
+  handledParams: ['ValidCard', 'ValidCardToTarget', 'Target', ...COND],
+  applies(sc, subject, extra) {
+    if (!subject || typeof subject === 'string') return false;
+    const to = extra?.to as GameObject | undefined;
+    if (!to) return false;
+    const key = sc.st.params.ValidCard !== undefined ? 'ValidCard' : 'ValidCardToTarget';
+    if (!matchSubject(sc, key, subject)) return false;
+    return sc.st.params.Target === undefined || matchesFilter(staticFc(sc), sc.st.params.Target, to);
+  },
+});

@@ -250,6 +250,7 @@ export function auraLegal(g: G, aura: GameObject, to: GameObject): boolean {
   if (base === 'planeswalker' && !tc.types.includes('planeswalker')) return false;
   if (base === 'player') return false;
   void s;
+  if (queryStatic(g, 'CantAttach', aura, { to })) return false;
   // protection from the aura
   if (tc.keywords.some((k) => keywordName(k) === 'Protection')) {
     // checked via hasProtectionFrom lazily to avoid import cycle

@@ -96,6 +96,8 @@ export function legalTargetsFor(ctx: Ctx, ab: ScriptAbility): TargetRef[] {
       const cands = z === 'battlefield' ? g.inZone('battlefield') : g.inZone(z as GameObject['zone']);
       for (const o of cands) {
         if (o.phasedOut) continue;
+        // "CARDNAME can be attached only to ..." / "can't be equipped": an attach ability aimed at a host the source may not attach to
+        if (ab.api === 'Attach' && ctx.source && !ab.params.Object && !ab.params.Defined && queryStatic(g, 'CantAttach', ctx.source, { to: o })) continue;
         if (matchesFilter(fc, spec, o) && canTargetObject(g, o, ctx.controller, ctx.source)) out.push({ kind: 'object', id: o.id });
       }
     }

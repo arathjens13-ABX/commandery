@@ -15,7 +15,7 @@ import { emit, emitDiscardedAll } from './events.js';
 import { payManaSlots, canAffordSlots } from './cast.js';
 
 export interface CostPart {
-  t: 'sac' | 'discard' | 'life' | 'exileFromGrave' | 'exileAnyGrave' | 'exiledToGrave' | 'exileCtrlOrGrave' | 'exileFromHand' | 'exile' | 'subCounter' | 'addCounter' | 'tapXType' | 'untapXType' | 'return' | 'mill' | 'gainLife' | 'unattach' | 'reveal' | 'energy' | 'draw' | 'exert' | 'removeAnyCounter' | 'exileFromTop' | 'waterbend' | 'tapPower' | 'collectEvidence' | 'blight' | 'behold';
+  t: 'sac' | 'discard' | 'life' | 'exileFromGrave' | 'exileAnyGrave' | 'exiledToGrave' | 'exileCtrlOrGrave' | 'exileFromHand' | 'exile' | 'subCounter' | 'addCounter' | 'tapXType' | 'untapXType' | 'return' | 'mill' | 'gainLife' | 'unattach' | 'reveal' | 'energy' | 'draw' | 'exert' | 'removeAnyCounter' | 'exileFromTop' | 'waterbend' | 'tapPower' | 'collectEvidence' | 'blight' | 'behold' | 'forage';
   n: string; // count expression (int or 'X')
   filter?: string; // valid-card filter ('CARDNAME' => self)
   desc?: string;
@@ -59,6 +59,7 @@ export function parseCosts(cost: string | undefined): ParsedCosts {
     if (tok === 'T') out.tap = true;
     else if (tok === 'Q') out.untap = true;
     else if (MANA_TOKEN.test(tok)) manaTokens.push(tok);
+    else if (tok === 'Forage') out.parts.push({ t: 'forage', n: '1', raw: tok }); // Forage (Bloomburrow): exile three cards from your graveyard or sacrifice a Food
     else if (tok === 'Mandatory') continue; // "must be paid if able": handled by resolve.offerUnlessCost
     else if (/^XMin\d+$/.test(tok)) out.xMin = parseInt(tok.slice(4), 10);
     else {
@@ -221,6 +222,7 @@ export function canPayParts(g: G, ctrl: PlayerId, source: GameObject | undefined
         break;
       }
       case 'collectEvidence': if (g.inZone('graveyard', ctrl).reduce((a, o) => a + chars(g, o).cmc, 0) < n) return false; break;
+      case 'forage': if (g.inZone('graveyard', ctrl).length < 3 && !g.battlefieldOf(ctrl).some((o) => chars(g, o).subtypes.includes('Food'))) return false; break;
       case 'blight': if (!g.battlefieldOf(ctrl).some((o) => chars(g, o).types.includes('creature'))) return false; break;
       case 'behold': if (!beholdCands(g, ctrl, source, p, ctx).length) return false; break;
       case 'removeAnyCounter': if (removableCounterObjects(g, ctrl, source, p, ctx).reduce((a, o) => a + totalRemovable(o, p.counter ?? 'Any'), 0) < n) return false; break;
@@ -320,6 +322,39 @@ export function* payParts(g: G, ctrl: PlayerId, source: GameObject | undefined, 
         const list = (scratch.collected ??= []) as GameObject[];
         for (const o of chosen) { list.push(structuredClone(o)); yield* moveObject(g, o.id, 'exile', { cause: 'collectEvidence' }); }
         g.log(`${g.pn(ctrl)} collects evidence ${n}.`);
+        break;
+      }
+      case 'forage': {
+        const foods = g.battlefieldOf(ctrl).filter((o) => !taken.has(o.id) && chars(g, o).subtypes.includes('Food'));
+        const gy = g.inZone('graveyard', ctrl);
+        let useFood = foods.length > 0 && gy.length < 3;
+        if (foods.length > 0 && gy.length >= 3) {
+          const resp = yield { kind: 'chooseOption', purpose: 'additionalCost', player: ctrl, prompt: 'Forage: sacrifice a Food or exile three cards from your graveyard?', sourceId: source?.id, options: [{ id: 'food', label: 'Sacrifice a Food' }, { id: 'gy', label: 'Exile three cards from graveyard' }], min: 1, max: 1, cancellable };
+          if (resp.kind === 'cancel') return false;
+          useFood = resp.kind === 'options' && resp.ids[0] === 'food';
+        }
+        let chosen: GameObject[];
+        if (useFood) {
+          chosen = foods.slice(0, 1);
+          if (foods.length > 1) {
+            const resp = yield { kind: 'chooseCards', purpose: 'additionalCost', player: ctrl, prompt: 'Choose a Food to sacrifice', sourceId: source?.id, from: foods.map((o) => o.id), min: 1, max: 1, cancellable };
+            if (resp.kind === 'cancel') return false;
+            if (resp.kind === 'cards' && resp.cards[0]) chosen = [g.mustObj(resp.cards[0])];
+          }
+        } else {
+          chosen = gy.slice(0, 3);
+          if (gy.length > 3) {
+            const resp = yield { kind: 'chooseCards', purpose: 'additionalCost', player: ctrl, prompt: 'Choose three cards from your graveyard to exile', sourceId: source?.id, from: gy.map((o) => o.id), min: 3, max: 3, cancellable };
+            if (resp.kind === 'cancel') return false;
+            if (resp.kind === 'cards' && resp.cards.length === 3) chosen = resp.cards.map((id) => g.mustObj(id));
+          }
+        }
+        for (const o of chosen) {
+          taken.add(o.id);
+          const moved = yield* moveObject(g, o.id, useFood ? 'graveyard' : 'exile', { cause: useFood ? 'sac' : 'exileFromGrave' });
+          if (useFood) emit(g, { type: 'Sacrificed', card: moved?.id, oldId: o.id, player: ctrl, cardLki: g.s.lki[o.id] });
+        }
+        g.log(`${g.pn(ctrl)} forages (${useFood ? 'sacrifices a Food' : 'exiles three cards from graveyard'}).`);
         break;
       }
       case 'blight': {
