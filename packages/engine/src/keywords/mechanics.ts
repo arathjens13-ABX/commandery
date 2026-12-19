@@ -215,6 +215,54 @@ registerEffect('KWSunburstCounters', {
   },
 });
 
+// Amplify N (702.38): as it enters, reveal creature cards in hand sharing a creature type; it enters with N +1/+1 counters for each.
+// (Revealing every eligible card is never worse for the player, so all of them are revealed.)
+registerKeyword('Amplify', {
+  replacements(_g, _o, arg) {
+    const n = n0(arg, 1);
+    return [{
+      repl: { kind: 'R', api: 'Moved', params: { ValidCard: 'Card.Self', Destination: 'Battlefield', ReplaceWith: 'KWAmplifyETB', Description: `Amplify ${n}` }, raw: '' },
+      svars: { KWAmplifyETB: `DB$ KWAmplify | Amount$ ${n}` },
+    }];
+  },
+});
+registerEffect('KWAmplify', {
+  handledParams: ['Amount'],
+  *resolve(ctx, ab) {
+    const me = ctx.source && ctx.g.obj(ctx.source.id);
+    if (!me) return;
+    const mine = new Set(chars(ctx.g, me).subtypes);
+    const hand = ctx.g.s.lists[me.controller].hand.map((id) => ctx.g.obj(id)).filter((o): o is NonNullable<typeof o> => !!o && o.id !== me.id);
+    const shared = hand.filter((o) => { const c = chars(ctx.g, o); return c.types.includes('creature') && c.subtypes.some((x) => mine.has(x)); });
+    if (!shared.length) return;
+    const n = (parseInt(ab.params.Amount ?? '1', 10) || 1) * shared.length;
+    ctx.g.log(`${ctx.g.pn(me.controller)} reveals ${shared.map((o) => ctx.g.r(o)).join(', ')} for amplify.`);
+    // ETB replacement: the counters are put on it as it enters (it may not be on the battlefield yet)
+    yield* putCountersOn(ctx, { kind: 'object', id: me.id }, 'P1P1', n);
+  },
+});
+
+// Increment: whenever you cast a spell, if the mana spent is greater than this creature's power or toughness, put a +1/+1 counter on it.
+registerKeyword('Increment', {
+  triggers() {
+    return [{
+      trigger: t('Mode$ SpellCast | ValidCard$ Card | ValidActivatingPlayer$ You | TriggerZones$ Battlefield | Execute$ KWInc | TriggerDescription$ Increment'),
+      svars: { KWInc: 'DB$ KWIncrement' },
+    }];
+  },
+});
+registerEffect('KWIncrement', {
+  handledParams: [],
+  *resolve(ctx) {
+    const sp = ctx.event?.card ? ctx.g.obj(ctx.event.card) : undefined;
+    const spent = sp?.cast?.manaSpent ?? 0;
+    const me = ctx.source && ctx.g.obj(ctx.source.id);
+    if (!me || me.zone !== 'battlefield') return;
+    const c = chars(ctx.g, me);
+    if (spent > Math.min(c.power ?? 0, c.toughness ?? 0)) yield* putCountersOn(ctx, { kind: 'object', id: me.id }, 'P1P1', 1);
+  },
+});
+
 // Vanishing N (702.63): enters with N time counters; at your upkeep remove one; when the last is removed, sacrifice it.
 registerKeyword('Vanishing', {
   replacements(_g, _o, arg) {
@@ -415,7 +463,7 @@ registerEffect('KWExtortDrain', {
 
 // ----------------------------------------------------------------------------------------------- casting keywords
 // Costs and casting live in cast.ts (castOptionsFor / castSpell / totalCastSlots / splitSecondActive) and stack.ts (Rebound, Gift).
-for (const k of ['Buyback', 'Rebound', 'Split second', 'Entwine', 'Replicate', 'Strive', 'Escalate', 'Casualty', 'Spectacle', 'Surge', 'Prowl', 'Emerge', 'Undaunted', 'MayFlashCost', 'MayFlashSac', 'Spree', 'Bargain', 'CARDNAME must be blocked if able.', 'Compleated', "CARDNAME can't attack alone.", "CARDNAME can't attack or block alone.", "CARDNAME can't block alone.", 'Prototype', 'Umbra armor', 'Awaken', 'Freerunning', 'Phasing', 'Enlist', 'Sneak', 'Splice', 'Fuse', 'Cipher', 'Conspire', 'Read ahead', 'Demonstrate', 'You may have CARDNAME assign its combat damage as though it weren\'t blocked.', 'Paradigm', 'Prevent all damage that would be dealt to CARDNAME.', 'Prevent all combat damage that would be dealt to CARDNAME.', 'Prevent all combat damage that would be dealt to and dealt by CARDNAME.', 'All creatures able to block CARDNAME do so.', 'A deck can have any number of cards named CARDNAME.']) registerKeyword(k, { passive: true });
+for (const k of ['Buyback', 'Rebound', 'Split second', 'Entwine', 'Replicate', 'Strive', 'Escalate', 'Casualty', 'Spectacle', 'Surge', 'Prowl', 'Emerge', 'Undaunted', 'MayFlashCost', 'MayFlashSac', 'Spree', 'Tiered', 'Bargain', 'CARDNAME must be blocked if able.', 'Compleated', "CARDNAME can't attack alone.", "CARDNAME can't attack or block alone.", "CARDNAME can't block alone.", 'Prototype', 'Umbra armor', 'Awaken', 'Freerunning', 'Phasing', 'Enlist', 'Sneak', 'Splice', 'Fuse', 'Cipher', 'Conspire', 'Read ahead', 'Demonstrate', 'You may have CARDNAME assign its combat damage as though it weren\'t blocked.', 'Paradigm', 'Prevent all damage that would be dealt to CARDNAME.', 'Prevent all combat damage that would be dealt to CARDNAME.', 'Prevent all combat damage that would be dealt to and dealt by CARDNAME.', 'All creatures able to block CARDNAME do so.', 'A deck can have any number of cards named CARDNAME.']) registerKeyword(k, { passive: true });
 // Assist only lets another player help pay the generic cost; cast alone, the card plays exactly as printed.
 registerKeyword('Assist', { passive: true });
 

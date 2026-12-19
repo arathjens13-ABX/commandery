@@ -145,3 +145,16 @@ registerStatic('IgnoreLandWalk', {
     return typeof subject === 'string' && subject.toLowerCase() === (sc.st.params.ValidKeyword ?? '').toLowerCase();
   },
 });
+
+// "Creatures can't block unless their controller pays {1}" (Archangel of Tithes, Whipgrass...): combat.ts payBlockTaxes
+registerStatic('CantBlockUnless', {
+  handledParams: ['ValidCard', 'Attacker', 'Cost', 'EffectZone', 'Description', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone'],
+  applies(sc, subject, extra) {
+    if (!subject || typeof subject === 'string') return false;
+    const vc = sc.st.params.ValidCard;
+    if (vc !== undefined && !matchSubject(sc, 'ValidCard', subject)) return false;
+    const att = sc.st.params.Attacker;
+    if (att) { const a = extra?.attacker ? sc.g.obj(extra.attacker as string) : undefined; if (!a || !matchesFilter(staticFc(sc), att, a)) return false; }
+    return true;
+  },
+});

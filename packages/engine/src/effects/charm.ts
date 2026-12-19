@@ -14,7 +14,10 @@ registerEffect('Charm', {
     const modes = names.map((n) => ({ n, ab: svarAbility(ctx.svars, n) })).filter((m) => m.ab);
     const options = modes.map((m) => {
       const needs = collectNeeds(ctx, m.ab!);
-      const label = cleanText(m.ab!.params.SpellDescription ?? m.n, { name: ctx.sourceName });
+      const base = cleanText(m.ab!.params.SpellDescription ?? m.n, { name: ctx.sourceName });
+      // Spree / Tiered: show the mode's name and its extra cost ("Omnislash {3}{W} — Destroy all tapped creatures.")
+      const pre = m.ab!.params.PrecostDesc;
+      const label = pre ? `${pre.trim()}${m.ab!.params.ModeCost ? ' ' + m.ab!.params.ModeCost.trim().split(/\s+/).map((x) => `{${x}}`).join('') : ''} — ${base}` : base;
       return { id: m.n, label, disabled: needs.some((x) => x.legal.length < x.min) };
     });
     const avail = options.filter((o) => !o.disabled).length;
