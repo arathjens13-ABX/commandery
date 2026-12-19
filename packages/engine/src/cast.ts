@@ -1669,7 +1669,7 @@ export function* castSpell(g: G, player: PlayerId, objId: ObjectId, optionKey: n
   for (const k of faceDownCast ? [] : mc.keywords) {
     const kn = keywordName(k);
     // Spree (702.172): each chosen mode adds its ModeCost$
-    if (kn === 'Spree') {
+    if (kn === 'Spree' || kn === 'Tiered') {
       for (const m of item.modes) { const mc0 = (ctx.svars[m] ?? face.svars[m] ?? '').match(/ModeCost\$\s*([^|]+)/)?.[1]?.trim(); if (mc0) kickerSlots = kickerSlots.concat(parseCosts(mc0).slots); }
       continue;
     }

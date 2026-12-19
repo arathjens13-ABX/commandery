@@ -201,6 +201,31 @@ function* payAttackTaxes(g: G, ap: PlayerId, declared: CombatAttacker[]): Gen<vo
   for (let i = declared.length - 1; i >= 0; i--) if (drop.has(declared[i].id)) declared.splice(i, 1);
 }
 
+/** CantBlockUnless (Archangel of Tithes, Whipgrass Cleric...): each blocking creature that is taxed needs its cost paid, else its block is dropped. */
+function* payBlockTaxes(g: G, defender: PlayerId, blocks: { blocker: ObjectId; attacker: ObjectId }[]): Gen<void> {
+  const statics = activeStatics(g, 'CantBlockUnless');
+  if (!statics.length || !blocks.length) return;
+  const h = getStatic('CantBlockUnless');
+  const drop = new Set<number>();
+  for (let i = 0; i < blocks.length; i++) {
+    const o = g.obj(blocks[i].blocker); if (!o) continue;
+    for (const sc of statics) {
+      if (!h?.applies?.(sc, o, { attacker: blocks[i].attacker })) continue;
+      const ctx = ctxForSource(g, sc.source, sc.svars);
+      let cost = (sc.st.params.Cost ?? '0').trim();
+      if (/^[A-Za-z]\w*$/.test(cost) && sc.svars[cost] !== undefined) { try { cost = String(evalNum(ctx, sc.svars[cost])); } catch { cost = '0'; } }
+      if (cost === '0') continue;
+      ctx.sourceName = `Blocking ${g.r(blocks[i].attacker)} with ${g.r(o.id)}`;
+      let paid = false;
+      try { paid = yield* offerUnlessCost(ctx, defender, cost, true); } catch { paid = false; }
+      if (!paid) { drop.add(i); break; }
+    }
+  }
+  if (!drop.size) return;
+  g.log(`${g.pn(defender)} doesn't pay the block tax, so ${[...drop].map((i) => g.r(blocks[i].blocker)).join(', ')} can't block.`, { kind: 'game', player: defender });
+  for (let i = blocks.length - 1; i >= 0; i--) if (drop.has(i)) blocks.splice(i, 1);
+}
+
 // ------------------------------------------------------------------------------------------------ block
 /** Can `blocker` legally block `attacker`? (509.1b, 702.9, 702.28 ...) */
 export function canBlock(g: G, blocker: GameObject, attacker: GameObject): boolean {
@@ -307,6 +332,7 @@ export function* declareBlockers(g: G): Gen<void> {
         blocks.length = 0;
       }
     }
+    yield* payBlockTaxes(g, defender, blocks);
     for (const b of blocks) {
       const att = combat.attackers.find((a) => a.id === b.attacker);
       if (!att) continue;
