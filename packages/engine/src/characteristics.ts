@@ -382,6 +382,7 @@ function applyInstLayerPart(g: G, e: EffInst, o: GameObject, c: Chars, layer: st
       if (m.removeAllAbilities) {
         c.keywords = []; c.abilities = []; c.triggers = []; c.statics = []; c.replacements = []; c.abilitiesLost = true; c.text = '';
       }
+      if (m.removeAbilityRaw) c.abilities = c.abilities.filter((a) => !m.removeAbilityRaw!.includes(a.raw));
       if (m.removeKeywords) {
         c.keywords = c.keywords.filter((k) => !m.removeKeywords!.some((r) => r === 'All' || r.toLowerCase() === k.toLowerCase() || r.toLowerCase() === keywordName(k).toLowerCase()));
       }
@@ -564,7 +565,7 @@ function layerRelevant(e: EffInst, layer: string): boolean {
     case 'copy': return !!m.copyFace;
     case 'type': return !!(m.allCreatureTypes || m.addTypes || m.removeTypes || m.addSubtypes || m.removeSubtypes || m.removeCreatureTypes);
     case 'color': return !!(m.setColors || m.addColors);
-    case 'ability': return !!(m.addKeywords || m.removeKeywords || m.cantHaveKeywords || m.removeAllAbilities || m.addScripts || e.st?.params.AddTrigger || e.st?.params.AddAbility || e.st?.params.AddStaticAbility || e.st?.params.AddReplacementEffects || e.st?.params.AddHiddenKeyword || e.st?.params.AddSVar || e.st?.params.GainsAbilitiesOf || e.st?.params.GainsAbilitiesOfDefined || e.st?.params.GainsTriggerAbsOf);
+    case 'ability': return !!(m.addKeywords || m.removeAbilityRaw || m.removeKeywords || m.cantHaveKeywords || m.removeAllAbilities || m.addScripts || e.st?.params.AddTrigger || e.st?.params.AddAbility || e.st?.params.AddStaticAbility || e.st?.params.AddReplacementEffects || e.st?.params.AddHiddenKeyword || e.st?.params.AddSVar || e.st?.params.GainsAbilitiesOf || e.st?.params.GainsAbilitiesOfDefined || e.st?.params.GainsTriggerAbsOf);
     case 'cda': return !!e.cda && (m.setPowerExpr !== undefined || m.setToughnessExpr !== undefined);
     case 'setpt': return !e.cda && (m.setPower !== undefined || m.setToughness !== undefined || m.setPowerExpr !== undefined || m.setToughnessExpr !== undefined);
     case 'modpt': return m.addPower !== undefined || m.addToughness !== undefined || m.addPowerExpr !== undefined || m.addToughnessExpr !== undefined;

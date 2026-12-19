@@ -158,3 +158,8 @@ registerStatic('CantBlockUnless', {
     return true;
   },
 });
+
+// "You may spend mana as though it were mana of any color/type" (Chromatic Orrery...): cast.ts totalCastSlots pays coloured symbols as generic
+registerStatic('ManaConvert', {
+  handledParams: ['ValidPlayer', 'ValidCard', 'ValidSA', 'ManaConversion', 'EffectZone', 'Description', 'Optional', 'AffectedZone'],
+});

@@ -1,6 +1,6 @@
 import { registerEffect } from '../registry.js';
 import { emit } from '../events.js';
-import { addEffect, durationFromForge } from '../effectsUtil.js';
+import { addEffect, durationFromForge, removeEffects } from '../effectsUtil.js';
 import { subjects, num } from './util.js';
 import { CARD_TYPES, COLOR_NAME, parseInlineScript } from '../characteristics.js';
 import { EngineUnsupported } from '../resolve.js';
@@ -67,11 +67,17 @@ function build(ctx: Parameters<typeof num>[0], ab: Parameters<typeof num>[1]): M
     if (!hk.every((k) => /^CARDNAME can't (attack or block|block|attack)\.?$/.test(k))) throw new EngineUnsupported(`Animate hidden keyword ${p.HiddenKeywords}`);
     m.addKeywords = [...(m.addKeywords ?? []), ...hk];
   }
+  // Licids: "loses this ability" and "you may pay {cost} to end this effect"
+  if (p.RemoveThisAbility === 'True') m.removeAbilityRaw = [ab.raw];
+  if (p.RevertCost) {
+    const rv = parseInlineScript(`AB$ KWLicidRevert | Cost$ ${p.RevertCost} | SpellDescription$ Pay ${p.RevertCost} to end this effect.`, 'AB');
+    if (rv) { m.licid = true; m.addScripts = [...(m.addScripts ?? []), { kind: 'AB', ab: rv, svars: {} }]; }
+  }
   if (p.RemoveKeywords) m.removeKeywords = p.RemoveKeywords.split(/\s*&\s*/).map((x) => x.trim());
   if (p.CantHaveKeyword) m.cantHaveKeywords = p.CantHaveKeyword.split(/\s*&\s*/).map((x) => x.trim());
   return m;
 }
-const PARAMS = ['AtEOT', 'AddAllCreatureTypes', 'RemoveAllAbilities', 'RemoveCardTypes', 'RemoveLandTypes', 'RemoveEnchantmentTypes', 'Triggers', 'Abilities', 'staticAbilities', 'StaticAbilities', 'Replacements', 'sVars', 'Power', 'Toughness', 'Types', 'RemoveTypes', 'RemoveCreatureTypes', 'Colors', 'OverwriteColors', 'Keywords', 'RemoveKeywords', 'CantHaveKeyword', 'HiddenKeywords', 'Duration', 'Defined', 'ValidTgts', 'RememberAnimated', 'Permanent', 'Crew'];
+const PARAMS = ['AtEOT', 'AddAllCreatureTypes', 'RemoveAllAbilities', 'RemoveCardTypes', 'RemoveLandTypes', 'RemoveEnchantmentTypes', 'Triggers', 'Abilities', 'staticAbilities', 'StaticAbilities', 'Replacements', 'sVars', 'Power', 'Toughness', 'Types', 'RemoveTypes', 'RemoveCreatureTypes', 'Colors', 'OverwriteColors', 'Keywords', 'RemoveKeywords', 'CantHaveKeyword', 'HiddenKeywords', 'Duration', 'Defined', 'ValidTgts', 'RememberAnimated', 'Permanent', 'Crew', 'RemoveThisAbility', 'RevertCost'];
 
 registerEffect('Animate', {
   handledParams: PARAMS,
@@ -96,5 +102,18 @@ registerEffect('AnimateAll', {
     if (!objs.length) return;
     addEffect(ctx.g, { controller: ctx.controller, source: ctx.source?.id, duration: durationFromForge(ab.params.Duration), objs: objs.map((o) => o.id), mods: build(ctx, ab), untilPlayer: ctx.controller });
     if (ab.params.AtEOT) atNextEndStep(ctx, objs.map((o) => o.id), ab.params.AtEOT);
+  },
+});
+
+// Licid (and friends): pay the revert cost to end the Animate effect; it stops being an Aura and becomes a creature again, unattached.
+registerEffect('KWLicidRevert', {
+  handledParams: [],
+  *resolve(ctx) {
+    const me = ctx.source && ctx.g.obj(ctx.source.id);
+    if (!me) return;
+    removeEffects(ctx.g, (e) => !!e.mods.licid && e.source === me.id);
+    me.attachedTo = undefined;
+    ctx.g.log(`${ctx.g.nameOf(me)} stops being an Aura and becomes a creature again.`);
+    ctx.g.touch();
   },
 });
