@@ -20,6 +20,11 @@ export function subjects(ctx: Ctx, ab: ScriptAbility, defaultDef?: string): { ob
       if (t.kind === 'player') players.push(t.id);
       else { const o = ctx.g.obj(t.id); if (o) objects.push(o); }
     }
+    // "Defined$ Targeted.ChosenType": the target only counts if it also passes the narrowing filter
+    if (p.Defined && /^Targeted\./.test(p.Defined)) {
+      const keep = new Set(resolveDefined(ctx, p.Defined).objects.map((o) => o.id));
+      for (let i = objects.length - 1; i >= 0; i--) if (!keep.has(objects[i].id)) objects.splice(i, 1);
+    }
     if (p.Defined === 'TargetedAndYou' && !players.includes(ctx.controller)) players.unshift(ctx.controller);
     // ThisDefinedAndTgts$ Self: "return CARDNAME and target creature you control" (the source is affected too, untargeted)
     if (p.ThisDefinedAndTgts) for (const o of resolveDefined(ctx, p.ThisDefinedAndTgts).objects) if (ctx.g.obj(o.id) && !objects.some((x) => x.id === o.id)) objects.unshift(ctx.g.obj(o.id)!);

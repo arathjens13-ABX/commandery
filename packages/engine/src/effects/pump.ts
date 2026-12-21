@@ -14,6 +14,11 @@ function modsFrom(ctx: Parameters<typeof num>[0], ab: Parameters<typeof num>[1])
   if (p.NumAtt !== undefined) m.addPower = num(ctx, ab, 'NumAtt', 0);
   if (p.NumDef !== undefined) m.addToughness = num(ctx, ab, 'NumDef', 0);
   if (p.KW) m.addKeywords = p.KW.split(/\s*&\s*/).map((s) => s.trim()).filter(Boolean);
+  // DefinedKW$ ChosenPlayer: "Protection:Player.PlayerUID_ChosenPlayerUID:ChosenPlayerName" names the chosen player
+  if (p.DefinedKW === 'ChosenPlayer' && m.addKeywords) {
+    const cp = (ctx.source ?? ctx.sourceLki?.obj)?.chosen.player;
+    if (cp) m.addKeywords = m.addKeywords.map((k) => k.replace('ChosenPlayerUID', cp).replace('ChosenPlayerName', ctx.g.pn(cp)));
+  }
   return m;
 }
 
@@ -35,9 +40,13 @@ registerEffect('Pump', {
 
 function* pumpBody(ctx: Parameters<typeof num>[0], ab: Parameters<typeof num>[1]): Generator<any, void, any> {
   {
-    const objs = subjects(ctx, ab, 'Self').objects.filter((o) => ctx.g.obj(o.id));
-    if (!objs.length) return;
+    const subj = subjects(ctx, ab, 'Self');
+    const objs = subj.objects.filter((o) => ctx.g.obj(o.id));
     const p = ab.params;
+    // players gaining protection from a player until end of turn (Guardian Archon)
+    const pk = (p.KW ?? '').match(/Protection:Player\.PlayerUID_ChosenPlayerUID/) && p.DefinedKW === 'ChosenPlayer' ? (ctx.source ?? ctx.sourceLki?.obj)?.chosen.player : undefined;
+    if (pk) for (const who of subj.players) { const pp = (ctx.g.s.turnInfo.playerProt ??= {}); if (!(pp[who] ??= []).includes(pk)) pp[who].push(pk); ctx.g.log(`${ctx.g.pn(who)} gains protection from ${ctx.g.pn(pk)} until end of turn.`); }
+    if (!objs.length) return;
     if (p.NumAtt === 'Double' || p.NumDef === 'Double') {
       // "double target creature's power (and toughness)": +X/+X where X is its current value, fixed now
       for (const o of objs) {

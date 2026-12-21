@@ -15,7 +15,7 @@ import { emit, emitDiscardedAll } from './events.js';
 import { payManaSlots, canAffordSlots } from './cast.js';
 
 export interface CostPart {
-  t: 'sac' | 'discard' | 'life' | 'exileFromGrave' | 'exileAnyGrave' | 'exiledToGrave' | 'exileCtrlOrGrave' | 'exileFromHand' | 'exile' | 'subCounter' | 'addCounter' | 'tapXType' | 'untapXType' | 'return' | 'mill' | 'gainLife' | 'unattach' | 'reveal' | 'energy' | 'draw' | 'exert' | 'removeAnyCounter' | 'exileFromTop' | 'waterbend' | 'tapPower' | 'collectEvidence' | 'blight' | 'behold' | 'forage';
+  t: 'sac' | 'discard' | 'life' | 'exileFromGrave' | 'exileAnyGrave' | 'exiledToGrave' | 'exileCtrlOrGrave' | 'exileFromHand' | 'exile' | 'subCounter' | 'addCounter' | 'tapXType' | 'untapXType' | 'return' | 'mill' | 'gainLife' | 'unattach' | 'reveal' | 'energy' | 'draw' | 'exert' | 'removeAnyCounter' | 'exileFromTop' | 'waterbend' | 'tapPower' | 'collectEvidence' | 'blight' | 'behold' | 'forage' | 'revealChosen';
   n: string; // count expression (int or 'X')
   filter?: string; // valid-card filter ('CARDNAME' => self)
   desc?: string;
@@ -94,6 +94,8 @@ export function parseCosts(cost: string | undefined): ParsedCosts {
         // Collect evidence N (701.59): exile cards with total mana value N or more from your graveyard
         case 'CollectEvidence': out.parts.push({ t: 'collectEvidence', n: a[0] ?? '1', raw: tok }); break;
         // Blight N (Lorwyn Eclipsed): put N -1/-1 counters on a creature you control
+        // RevealChosen<Player|Type>: reveal the secretly chosen player / creature type (Stalking Leonin, Guardian Archon)
+        case 'RevealChosen': out.parts.push({ t: 'revealChosen', n: '1', raw: tok, filter: a[0] }); break;
         case 'Blight': out.parts.push({ t: 'blight', n: a[0] ?? '1', raw: tok }); break;
         // Behold a <type> (Lorwyn Eclipsed): choose a <type> you control or reveal one from your hand
         case 'Behold': part('behold', { filter: a[1] ?? 'Card', desc: a[2] }); break;
@@ -222,6 +224,7 @@ export function canPayParts(g: G, ctrl: PlayerId, source: GameObject | undefined
         break;
       }
       case 'collectEvidence': if (g.inZone('graveyard', ctrl).reduce((a, o) => a + chars(g, o).cmc, 0) < n) return false; break;
+      case 'revealChosen': if (!source || (p.filter === 'Type' ? !source.chosen.type : source.chosen.player === undefined)) return false; break;
       case 'forage': if (g.inZone('graveyard', ctrl).length < 3 && !g.battlefieldOf(ctrl).some((o) => chars(g, o).subtypes.includes('Food'))) return false; break;
       case 'blight': if (!g.battlefieldOf(ctrl).some((o) => chars(g, o).types.includes('creature'))) return false; break;
       case 'behold': if (!beholdCands(g, ctrl, source, p, ctx).length) return false; break;
@@ -322,6 +325,10 @@ export function* payParts(g: G, ctrl: PlayerId, source: GameObject | undefined, 
         const list = (scratch.collected ??= []) as GameObject[];
         for (const o of chosen) { list.push(structuredClone(o)); yield* moveObject(g, o.id, 'exile', { cause: 'collectEvidence' }); }
         g.log(`${g.pn(ctrl)} collects evidence ${n}.`);
+        break;
+      }
+      case 'revealChosen': {
+        if (source) { if (source.special) delete source.special.secretChoice; g.log(`${g.pn(ctrl)} reveals the chosen ${p.filter === 'Type' ? `type (${source.chosen.type})` : `player (${g.pn(source.chosen.player ?? ctrl)})`}.`); }
         break;
       }
       case 'forage': {

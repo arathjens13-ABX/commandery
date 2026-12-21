@@ -3,6 +3,7 @@ import type { PlayerId, TargetRef } from '@commandery/shared';
 import type { GameObject } from './state.js';
 import type { Ctx } from './registry.js';
 import { matchesFilter, filterCtxOf } from './filters.js';
+import { getFilterProp } from './registry.js';
 
 export interface DefinedResult {
   objects: GameObject[];
@@ -238,7 +239,7 @@ export function resolveDefined(ctx: Ctx, def: string | undefined, ownTargets?: T
           const dot = d.indexOf('.');
           const base = resolveDefined(ctx, d.slice(0, dot), ownTargets);
           const rest = d.slice(dot + 1);
-          const spec = /^[A-Z]/.test(rest) ? rest : 'Card.' + rest;
+          const spec = /^[A-Z]/.test(rest) && !getFilterProp(rest.split(/[.+]/)[0]) ? rest : 'Card.' + rest; // "Targeted.ChosenType": a bare filter property narrows Cards
           const fc = filterCtxOf(ctx);
           for (const o of base.objects) if (matchesFilter(fc, spec, o)) out.objects.push(o);
           out.players.push(...base.players);

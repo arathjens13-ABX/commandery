@@ -58,7 +58,7 @@ export function canTargetObject(g: G, obj: GameObject, ctrl: PlayerId, source?: 
   return true;
 }
 export function canTargetPlayer(g: G, p: PlayerId, ctrl: PlayerId, source?: GameObject): boolean {
-  return !queryStatic(g, 'CantTarget', p, { source, controller: ctrl }) && g.player(p).status === 'playing';
+  return !queryStatic(g, 'CantTarget', p, { source, controller: ctrl }) && !g.s.turnInfo.playerProt?.[p]?.includes(ctrl) && g.player(p).status === 'playing';
 }
 
 export function legalTargetsFor(ctx: Ctx, ab: ScriptAbility): TargetRef[] {
