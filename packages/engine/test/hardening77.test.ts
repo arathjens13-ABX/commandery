@@ -4,6 +4,8 @@ import type { PlayerId, ObjectId } from '@commandery/shared';
 import type { GameImpl } from '../src/game.js';
 import { botRespond } from '../src/bot.js';
 import { chars } from '../src/characteristics.js';
+import { canTargetPlayer } from '../src/targeting.js';
+import { hasProtectionFrom } from '../src/ops.js';
 import { createCardObject, dealDamage, tapObject } from '../src/ops.js';
 import { evalNum } from '../src/values.js';
 import { getEffect } from '../src/registry.js';
@@ -267,5 +269,81 @@ describe('Attached filter (cards attached to the Defined object)', () => {
     expect(hand).toContain('Grizzly Bears');
     expect(hand.filter((n) => n === 'Pacifism').length).toBe(1);
     void other;
+  });
+});
+
+describe('Secret choices + RevealChosen', () => {
+  const finish = (game: GameImpl, pick?: string, tgt?: string) => drive(game, (p, gm) => {
+    const d = p.decision as { kind: string; prompt?: string; options?: { id: string }[]; from?: string[] };
+    if (d.kind === 'chooseTargets' && tgt) return targetIs({ kind: 'object', id: tgt })(p.decision, gm);
+    if (d.kind === 'chooseOption' && pick && d.options?.some((o) => o.id === pick)) return { kind: 'options', ids: [pick] };
+    if (d.kind === 'payMana') return { kind: 'payMana', auto: true };
+    if (d.kind === 'priority' && gm.g.s.stack.length === 0 && gm.g.s.pending.length === 0) return 'stop';
+    if (d.kind === 'priority') return undefined;
+    return botRespond(gm, p.player as PlayerId);
+  });
+  it('Stalking Leonin: secret choice stays hidden in the log; reveal exiles an attacker only if the chosen player controls it', () => {
+    for (const chooseAttackerOwner of [true, false]) {
+      const { game, me, opp } = setup(['Plains', 'Plains', 'Plains'], ['Stalking Leonin'], ['Grizzly Bears'], [], 3);
+      const other = game.g.opponents(me).find((p) => p !== opp) as PlayerId;
+      const want = chooseAttackerOwner ? opp : other;
+      castName(game, 'Stalking Leonin', (d) => (d.kind === 'chooseOption' && (d as { options?: { id: string }[] }).options?.some((o) => o.id === want) ? { kind: 'options', ids: [want] } : undefined) as never);
+      finish(game);
+      expect(objOf(game, find(game, 'Stalking Leonin', me)).chosen.player).toBe(want);
+      expect(game.g.s.log.join('\n')).not.toMatch(new RegExp(`secretly chooses.*${game.g.pn(opp)}`));
+      const leo = find(game, 'Stalking Leonin', me);
+      const att = find(game, 'Grizzly Bears', opp); ready(game, att);
+      expect(objOf(game, leo).chosen.player).toBeDefined();
+      game.g.s.combat = { attackers: [{ id: att, target: { kind: 'player', id: me }, defender: me, blockedBy: [], blocked: false }], attackersDeclared: true, blockersDeclared: false, blocks: {}, dealtFirstStrike: [] };
+      game.g.touch(); game.refreshPending();
+      const ab = actions(game).find((a) => a.type === 'activate' && a.card === leo);
+      expect(!!ab).toBe(true);
+      respond(game, { kind: 'action', actionId: (ab as { id: string }).id });
+      finish(game);
+      const exiled = Object.values(game.g.s.lists).flatMap((l) => l.exile).some((i) => nameOf(game, i as ObjectId) === 'Grizzly Bears');
+      expect(exiled).toBe(objOf(game, leo).chosen.player === opp);
+    }
+  });
+  it('A Killer Among Us: secretly choose a type, then sacrifice to reveal it; the attacking token of that type gets 3 counters and deathtouch', () => {
+    for (const [pickType, hitRight] of [['Human', true], ['Goblin', true], ['Human', false]] as [string, boolean][]) {
+      const { game, me } = setup(['Forest', 'Forest', 'Forest', 'Forest', 'Forest'], ['A Killer Among Us']);
+      castName(game, 'A Killer Among Us', (d) => (d.kind === 'chooseOption' && (d as { options?: { id: string }[] }).options?.some((o) => o.id === pickType) ? { kind: 'options', ids: [pickType] } : undefined) as never);
+      finish(game);
+      const aka = find(game, 'A Killer Among Us', me);
+      expect(objOf(game, aka).chosen.type).toBe(pickType);
+      const human = tokens(game, me).find((t) => /Human/.test(nameOf(game, t as ObjectId)))!;
+      const gob = tokens(game, me).find((t) => /Goblin/.test(nameOf(game, t as ObjectId)))!;
+      for (const t of [human, gob]) ready(game, t as ObjectId);
+      game.g.s.combat = { attackers: [human, gob].map((id) => ({ id, target: { kind: 'player', id: game.g.opponents(me)[0] }, defender: game.g.opponents(me)[0], blockedBy: [], blocked: false })), attackersDeclared: true, blockersDeclared: false, blocks: {}, dealtFirstStrike: [] } as never;
+      game.g.touch(); game.refreshPending();
+      const ab = actions(game).find((a) => a.type === 'activate' && a.card === aka);
+      expect(!!ab).toBe(true);
+      const want = pickType === 'Human' ? human : gob;
+      respond(game, { kind: 'action', actionId: (ab as { id: string }).id });
+      const aim = hitRight ? want : pickType === 'Human' ? gob : human;
+      finish(game, undefined, aim as string);
+      const notWant = pickType === 'Human' ? gob : human;
+      expect(objOf(game, want as ObjectId).counters.P1P1 ?? 0).toBe(hitRight ? 3 : 0);
+      expect(objOf(game, notWant as ObjectId).counters.P1P1 ?? 0).toBe(0);
+    }
+  });
+  it('Guardian Archon: reveals the chosen opponent, then it and a permanent you control gain protection from that player; only once', () => {
+    const { game, me, opp } = setup(['Plains', 'Plains', 'Plains', 'Plains', 'Plains', 'Plains', 'Grizzly Bears'], ['Guardian Archon'], [], [], 3);
+    castName(game, 'Guardian Archon', (d) => (d.kind === 'chooseOption' && (d as { options?: { id: string }[] }).options?.some((o) => o.id === opp) ? { kind: 'options', ids: [opp] } : undefined) as never);
+    finish(game);
+    const arch = find(game, 'Guardian Archon', me);
+    const bears = find(game, 'Grizzly Bears', me);
+    ready(game, arch);
+    const ab = actions(game).find((a) => a.type === 'activate' && a.card === arch);
+    expect(!!ab).toBe(true);
+    respond(game, { kind: 'action', actionId: (ab as { id: string }).id });
+    finish(game, undefined, bears);
+    const prot = (id: ObjectId) => JSON.stringify(chars(game.g, objOf(game, id)).keywords);
+    expect(game.g.s.turnInfo.playerProt?.[me]).toContain(opp);
+    expect(canTargetPlayer(game.g, me, opp)).toBe(false);
+    expect(canTargetPlayer(game.g, me, game.g.opponents(me).find((x) => x !== opp) as PlayerId)).toBe(true);
+    expect(hasProtectionFrom(game.g, objOf(game, bears), objOf(game, put(game, opp, 'Grizzly Bears', 'battlefield') as ObjectId))).toBe(true);
+    expect(prot(bears)).toMatch(/Protection/);
+    expect(actions(game).find((a) => a.type === 'activate' && a.card === arch)).toBeUndefined();
   });
 });

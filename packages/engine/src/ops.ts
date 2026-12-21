@@ -384,6 +384,9 @@ export function hasProtectionFrom(g: G, target: GameObject, source: GameObject):
     if (m) spec = m[1].trim();
     else spec = keywordArg(k).split(':')[0];
     if (!spec) continue;
+    // "Protection from <player>" (Guardian Archon grants Player.PlayerUID_<id>): everything that player controls
+    const pm = /^Player\.PlayerUID_(.+)$/.exec(spec);
+    if (pm) { if (source.controller === pm[1]) return true; continue; }
     const fc = filterCtxFor(g, target.controller, target);
     // "Protection from red" / "Protection from creatures" / "Protection from Card.Red" / everything
     const norm = /^[a-z ]+$/.test(spec) ? spec.split(/ and from |, | and /).map((x) => x.replace(/s$/, '').replace(/^from /, '')) : [spec];
@@ -452,6 +455,7 @@ export function* dealDamage(g: G, source: GameObject | null, target: TargetRef, 
   } else {
     const p = g.player(target.id);
     if (p.status !== 'playing') return 0;
+    if (srcObj && g.s.turnInfo.playerProt?.[p.id]?.includes(srcObj.controller)) return 0; // protection from the source's controller
     const infect = srcChars && hasKeyword(srcChars, 'Infect');
     if (infect) p.poison += amt;
     else if (!queryStatic(g, 'CantChangeLife', p.id) && !queryStatic(g, 'CantLoseLife', p.id)) {

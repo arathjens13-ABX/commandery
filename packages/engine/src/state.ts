@@ -336,6 +336,8 @@ export interface StackItem {
 export interface TurnInfo {
   /** "blocks this turn if able" requirements: blocker id -> attacker id it must block ('' = any attacker) */
   mustBlock?: Record<ObjectId, ObjectId | ''>;
+  /** "You gain protection from <player> until end of turn" (Guardian Archon): protected player -> players whose spells, abilities and damage are stopped */
+  playerProt?: Record<PlayerId, PlayerId[]>;
   /** Counters reset every turn used by Count$ values / conditions. */
   cast: Record<PlayerId, { id: ObjectId; cardId: string | null; types: string[]; cmc: number; colors: Color[] }[]>;
   diedCreatures: { id: ObjectId; owner: PlayerId; controller: PlayerId; cardId: string | null }[];
