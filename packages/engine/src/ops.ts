@@ -322,10 +322,26 @@ export function addCounters(g: G, target: TargetRef, type: string, n: number, pl
   emit(g, { type: 'CounterAdded', player: p.id, amount: n, extra: { counter: type } });
   return n;
 }
+/** "Stun counters can't be removed from permanents your opponents control" (Fear of Sleep Paralysis): Event$ RemoveCounter | Layer$ CantHappen */
+function counterRemovalForbidden(g: G, o: GameObject, type: string): boolean {
+  for (const id of g.s.battlefield) {
+    const src = g.obj(id);
+    if (!src) continue;
+    const c = chars(g, src);
+    for (const r of c.replacements) {
+      if (r.api !== 'RemoveCounter' || r.params.Layer !== 'CantHappen') continue;
+      if (r.params.ValidCounterType && !r.params.ValidCounterType.split(',').map((x) => x.trim()).includes(type)) continue;
+      if (r.params.ValidCard && !matchesFilter(filterCtxFor(g, src.controller, src, c.svars), r.params.ValidCard, o)) continue;
+      return true;
+    }
+  }
+  return false;
+}
 export function removeCounters(g: G, target: TargetRef, type: string, n: number): number {
   if (target.kind === 'object') {
     const o = g.obj(target.id);
     if (!o) return 0;
+    if (counterRemovalForbidden(g, o, type)) return 0;
     const have = o.counters[type] ?? 0;
     const k = Math.min(have, n);
     if (k <= 0) return 0;
@@ -503,6 +519,11 @@ export function becomeMonarch(g: G, player: PlayerId): void {
 export function* drawCards(g: G, player: PlayerId, n: number): Gen<GameObject[]> {
   const out: GameObject[] = [];
   const p = g.player(player);
+  // "If a player would draw N cards, instead ..." (Alms Collector): the whole draw is one event
+  if (n >= 1 && p.status === 'playing') {
+    const whole = yield* applyReplacements(g, { type: 'DrawCards', player, amount: n });
+    if (whole.prevented || whole.ev.extra?.replaced) return out;
+  }
   for (let i = 0; i < n; i++) {
     if (p.status !== 'playing') break;
     const lib = g.s.lists[player].library;

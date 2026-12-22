@@ -32,7 +32,7 @@ registerReplacement('Mill', {
   *apply(_rc, ev) { return { ev }; },
 });
 registerReplacement('LifeReduced', {
-  handledParams: [...LIFE_PARAMS, 'Result', 'IsDamage', 'PlayerTurn'],
+  handledParams: [...LIFE_PARAMS, 'Result', 'IsDamage', 'PlayerTurn', 'Monarch', 'Layer'],
   // applied by applyLifeReduced from ops.loseLife / ops.dealDamage
   applies() { return false; },
   *apply(_rc, ev) { return { ev }; },
@@ -102,6 +102,12 @@ export function applyLifeReduced(g: G, player: PlayerId, n: number, isDamage: bo
     if (p.PlayerTurn === 'True' && g.s.activePlayer !== ctrl) return;
     const lt = /^LT(\d+)$/.exec(p.Result ?? '');
     if (lt && !(life - amount < parseInt(lt[1], 10))) return;
+    // Layer$ CantHappen: "damage doesn't cause you to lose life" while you're the monarch (Archon of Coronation)
+    if (p.Layer === 'CantHappen') {
+      if (p.Monarch === 'True' && g.s.monarch !== ctrl) return;
+      amount = 0;
+      return;
+    }
     const sub = lifeGainReplacer(svars, p.ReplaceWith, 'Amount');
     if (!sub) return;
     const ctx = ctxForSource(g, src, svars);
@@ -173,3 +179,9 @@ for (const api of ['RollDice', 'RollPlanarDice', 'Proliferate', 'Scry', 'CopySpe
     *apply(_rc, ev) { return { ev }; },
   });
 }
+// Event$ RemoveCounter | Layer$ CantHappen: consulted by ops.removeCounters
+registerReplacement('RemoveCounter', {
+  handledParams: ['ActiveZones', 'ValidCard', 'ValidCounterType', 'Layer', 'Description', 'EffectZone', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone'],
+  applies() { return false; },
+  *apply(_rc, ev) { return { ev }; },
+});
