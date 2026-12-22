@@ -253,3 +253,17 @@ registerTrigger('PayCumulativeUpkeep', {
     return validCard(tc, ev);
   },
 });
+
+// "Whenever CARDNAME evolves" (Watchful Radstag): emitted by Evolve's resolution (keywords/mechanics.ts EvolvedEvent)
+registerTrigger('Evolved', { handledParams: ['ValidCard'], events: ['Evolved'], matches(tc, ev) { return validCard(tc, ev); } });
+// "Whenever a creature is exiled from the battlefield" (Soulherder): any ChangesZone into exile
+registerTrigger('Exiled', {
+  handledParams: ['ValidCard', 'Origin', 'ValidCause'],
+  events: ['ChangesZone'],
+  matches(tc, ev) {
+    if (ev.to !== 'exile') return false;
+    const o = tc.trig.params.Origin;
+    if (o && o !== 'Any' && !o.split(',').map((x) => x.trim().toLowerCase()).includes(String(ev.from).toLowerCase())) return false;
+    return validCard(tc, ev);
+  },
+});

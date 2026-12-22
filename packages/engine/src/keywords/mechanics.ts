@@ -251,6 +251,14 @@ registerKeyword('Increment', {
     }];
   },
 });
+// the "Whenever CARDNAME evolves" event (Watchful Radstag), fired after Evolve's counter was placed
+registerEffect('EvolvedEvent', {
+  handledParams: [],
+  *resolve(ctx) {
+    const me = ctx.source && ctx.g.obj(ctx.source.id);
+    if (me && me.zone === 'battlefield') emit(ctx.g, { type: 'Evolved', card: me.id, player: me.controller });
+  },
+});
 registerEffect('KWIncrement', {
   handledParams: [],
   *resolve(ctx) {

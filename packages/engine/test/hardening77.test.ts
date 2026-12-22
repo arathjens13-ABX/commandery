@@ -5,7 +5,7 @@ import type { GameImpl } from '../src/game.js';
 import { botRespond } from '../src/bot.js';
 import { chars } from '../src/characteristics.js';
 import { canTargetPlayer } from '../src/targeting.js';
-import { hasProtectionFrom } from '../src/ops.js';
+import { hasProtectionFrom, moveObject } from '../src/ops.js';
 import { createCardObject, dealDamage, tapObject } from '../src/ops.js';
 import { evalNum } from '../src/values.js';
 import { getEffect } from '../src/registry.js';
@@ -345,5 +345,83 @@ describe('Secret choices + RevealChosen', () => {
     expect(hasProtectionFrom(game.g, objOf(game, bears), objOf(game, put(game, opp, 'Grizzly Bears', 'battlefield') as ObjectId))).toBe(true);
     expect(prot(bears)).toMatch(/Protection/);
     expect(actions(game).find((a) => a.type === 'activate' && a.card === arch)).toBeUndefined();
+  });
+});
+
+describe('Batch 81 filter props', () => {
+  const fcOf = (game: GameImpl, me: PlayerId, src?: ObjectId) => filterCtxFor(game.g, me, src ? objOf(game, src) : undefined, {});
+  it('powerEven / powerOdd / numTypesGE2', () => {
+    const { game, me } = setup(['Grizzly Bears', 'Hill Giant', 'Walking Ballista', 'Forest'], []);
+    const bears = find(game, 'Grizzly Bears', me), giant = find(game, 'Hill Giant', me), ballista = find(game, 'Walking Ballista', me), forest = find(game, 'Forest', me);
+    const fc = fcOf(game, me);
+    const m = (spec: string, id: ObjectId) => matchesFilter(fc, spec, objOf(game, id));
+    expect(m('Creature.powerEven', bears)).toBe(true);
+    expect(m('Creature.powerEven', giant)).toBe(false);
+    expect(m('Creature.powerOdd', giant)).toBe(true);
+    expect(m('Creature.powerOdd', bears)).toBe(false);
+    expect(m('Card.numTypesGE2', ballista)).toBe(true);
+    expect(m('Card.numTypesGE2', bears)).toBe(false);
+    expect(m('Land.numTypesGE2', forest)).toBe(false);
+    expect(m('Card.numTypesLE1', forest)).toBe(true);
+  });
+  it('blockingEquipped: only a creature blocking an equipped creature', () => {
+    const { game, me, opp } = setup(['Grizzly Bears', 'Bone Saw'], [], ['Hill Giant', 'Hill Giant']);
+    const [g1, g2] = game.g.s.battlefield.filter((i) => nameOf(game, i as ObjectId) === 'Hill Giant') as ObjectId[];
+    const saw = find(game, 'Bone Saw', me); const bears = find(game, 'Grizzly Bears', me);
+    objOf(game, saw).attachedTo = g1;
+    const att = (id: ObjectId) => ({ id, target: { kind: 'player', id: me }, defender: me, blockedBy: [] as ObjectId[], blocked: false });
+    game.g.s.combat = { attackers: [att(g1), att(g2)], attackersDeclared: true, blockersDeclared: true, blocks: { [bears]: [g1] }, dealtFirstStrike: [] } as never;
+    const fc = fcOf(game, me);
+    expect(matchesFilter(fc, 'Creature.blockingEquipped', objOf(game, bears))).toBe(true);
+    (game.g.s.combat as unknown as { blocks: Record<string, string[]> }).blocks = { [bears]: [g2] };
+    expect(matchesFilter(fc, 'Creature.blockingEquipped', objOf(game, bears))).toBe(false);
+    void opp;
+  });
+  it('EnteredUnder You: Shaile puts counters only on creatures that entered under your control this turn', () => {
+    const { game, me } = setup(['Plains', 'Plains', 'Plains', 'Shaile, Dean of Radiance', 'Grizzly Bears'], ['Hill Giant']);
+    const shaile = find(game, 'Shaile, Dean of Radiance', me), old = find(game, 'Grizzly Bears', me);
+    ready(game, shaile);
+    castFree(game, me, 'Hill Giant');
+    drive(game, (p, gm) => { if (p.decision.kind === 'priority' && gm.g.s.stack.length === 0 && gm.g.s.pending.length === 0) return 'stop'; if (p.decision.kind === 'priority') return undefined; return botRespond(gm, p.player as PlayerId); });
+    const giant = find(game, 'Hill Giant', me);
+    objOf(game, old).turnEntered = -1 as never;
+    game.g.s.turnInfo.entered = game.g.s.turnInfo.entered.filter((e) => e.id !== old);
+    const ab = actions(game).find((a) => a.type === 'activate' && a.card === shaile);
+    expect(!!ab).toBe(true);
+    respond(game, { kind: 'action', actionId: (ab as { id: string }).id });
+    drive(game, (p, gm) => { if (p.decision.kind === 'priority' && gm.g.s.stack.length === 0 && gm.g.s.pending.length === 0) return 'stop'; if (p.decision.kind === 'priority') return undefined; return botRespond(gm, p.player as PlayerId); });
+    expect(objOf(game, giant).counters.P1P1 ?? 0).toBe(1);
+    expect(objOf(game, old).counters.P1P1 ?? 0).toBe(0);
+  });
+});
+
+describe('Evolved and Exiled triggers', () => {
+  const settle = (game: GameImpl) => drive(game, (p, gm) => { if (p.decision.kind === 'priority' && gm.g.s.stack.length === 0 && gm.g.s.pending.length === 0) return 'stop'; if (p.decision.kind === 'priority') return undefined; return botRespond(gm, p.player as PlayerId); });
+  it('Watchful Radstag: a bigger creature makes it evolve and it copies itself; a smaller one does nothing', () => {
+    for (const [name, evolves] of [['Craw Wurm', true], ['Grizzly Bears', false]] as [string, boolean][]) {
+      const { game, me } = setup(['Watchful Radstag'], [name]);
+      castFree(game, me, name);
+      settle(game);
+      const stags = game.g.s.battlefield.filter((i) => nameOf(game, i as ObjectId) === 'Watchful Radstag' && objOf(game, i as ObjectId).controller === me);
+      expect(stags.length).toBe(evolves ? 2 : 1);
+    }
+  });
+  it('Soulherder: grows when a creature is exiled from the battlefield, not for a noncreature or from elsewhere', () => {
+    const { game, me, opp } = setup(['Soulherder'], [], ['Grizzly Bears', 'Forest']);
+    const herder = find(game, 'Soulherder', me);
+    const bears = find(game, 'Grizzly Bears', opp), forest = find(game, 'Forest', opp);
+    const ctxRun = (id: ObjectId, origin: string) => {
+      const o = objOf(game, id);
+      const gen = (function* () { yield* moveObject(game.g, o.id, 'exile'); })();
+      let r = gen.next(); while (!r.done) r = gen.next(undefined as never);
+      void origin;
+    };
+    ctxRun(forest, 'battlefield'); settle(game);
+    expect(objOf(game, herder).counters.P1P1 ?? 0).toBe(0);
+    ctxRun(bears, 'battlefield'); settle(game);
+    expect(objOf(game, herder).counters.P1P1 ?? 0).toBe(1);
+    const inGy = put(game, opp, 'Grizzly Bears', 'graveyard');
+    ctxRun(inGy as ObjectId, 'graveyard'); settle(game);
+    expect(objOf(game, herder).counters.P1P1 ?? 0).toBe(1);
   });
 });
