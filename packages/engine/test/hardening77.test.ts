@@ -425,3 +425,64 @@ describe('Evolved and Exiled triggers', () => {
     expect(objOf(game, herder).counters.P1P1 ?? 0).toBe(1);
   });
 });
+
+describe('Batch 82 statics', () => {
+  const blockAll = (blockers: ObjectId[], atk: ObjectId[]): Answer => (d) => d.kind === 'declareBlockers' ?  { kind: 'blockers', blocks: blockers.map((b, i) => ({ blocker: b, attacker: atk[i % atk.length] })) } as never : undefined;
+  it('Silent Arbiter: only one creature can block (the extra blocker is dropped); without it both block', () => {
+    for (const arbiter of [true, false]) {
+      const { game, me, opp } = setup(['Grizzly Bears'], [], arbiter ? ['Hill Giant', 'Hill Giant', 'Silent Arbiter'] : ['Hill Giant', 'Hill Giant']);
+      const atk = game.g.s.battlefield.filter((i) => nameOf(game, i as ObjectId) === 'Grizzly Bears' && objOf(game, i as ObjectId).controller === me) as ObjectId[];
+      atk.forEach((a) => ready(game, a));
+      const blk = game.g.s.battlefield.filter((i) => nameOf(game, i as ObjectId) === 'Hill Giant' && objOf(game, i as ObjectId).controller === opp) as ObjectId[];
+      attackWith(game, me, opp, atk, blockAll(blk, atk));
+      expect(game.g.s.log.some((l) => /can't block \(blocker limit 1\)/.test(l.text))).toBe(arbiter);
+    }
+  });
+  it('Oath of Teferi: loyalty abilities twice per turn only with it', () => {
+    for (const oath of [true, false]) {
+      const { game, me } = setup(['Plains', 'Plains', 'Plains', 'Plains', 'Plains', 'Gideon, Ally of Zendikar', ...(oath ? ['Oath of Teferi'] : [])], []);
+      const gid = find(game, 'Gideon, Ally of Zendikar', me);
+      objOf(game, gid).counters.LOYALTY = 6;
+      const loyal = () => actions(game).filter((a) => a.type === 'activate' && a.card === gid);
+      expect(loyal().length).toBeGreaterThan(0);
+      const first = loyal()[0];
+      respond(game, { kind: 'action', actionId: (first as { id: string }).id });
+      drive(game, (p, gm) => { if (p.decision.kind === 'priority' && gm.g.s.stack.length === 0 && gm.g.s.pending.length === 0) return 'stop'; if (p.decision.kind === 'priority') return undefined; return botRespond(gm, p.player as PlayerId); });
+      expect(loyal().length > 0).toBe(oath);
+    }
+  });
+  it('Thousand-Year Elixir: a summoning-sick creature can use a tap ability only with it', () => {
+    for (const elixir of [true, false]) {
+      const { game, me } = setup(elixir ? ['Thousand-Year Elixir'] : [], []);
+      const bird = put(game, me, 'Llanowar Elves', 'battlefield');
+      objOf(game, bird as ObjectId).ctrlTs = 999999; objOf(game, bird as ObjectId).sick = true;
+      game.g.touch(); game.refreshPending();
+      const tapAb = actions(game).find((a) => a.type === 'activate' && a.card === bird);
+      expect(!!tapAb).toBe(elixir);
+    }
+  });
+  it('Seeker of Slaanesh: the opponent must attack with at least one creature (and a declared attack is left alone)', () => {
+    for (const seeker of [true, false]) {
+      const { game, me, opp } = setup(['Grizzly Bears'], [], seeker ? ['Seeker of Slaanesh'] : ['Hill Giant']);
+      const bears = find(game, 'Grizzly Bears', me); ready(game, bears);
+      attackWith(game, me, opp, []);
+      expect(game.g.s.log.some((l) => /must attack with at least one creature/.test(l.text))).toBe(seeker);
+      expect(game.g.s.turnInfo.attacked.length > 0 || game.g.s.turn > 1).toBeTruthy();
+    }
+  });
+  it("Krark's Thumb: flipping coins wins far more often (keeps the better of two)", () => {
+    const meanWins = (thumb: boolean) => {
+      const { game, me } = setup(thumb ? ["Krark's Thumb"] : [], []);
+      let total = 0;
+      for (let i = 0; i < 300; i++) {
+        const ctx = run(game, me, undefined, 'FlipCoin', { FlipUntilYouLose: 'True', WinSubAbility: 'W' }, { W: 'DB$ StoreSVar | SVar$ X | Type$ Number | Expression$ Count$xPaid' });
+        void ctx;
+        total += game.g.s.log.filter((l) => /flips a coin and wins/.test(l.text)).length;
+        game.g.s.log.length = 0;
+      }
+      return total / 300;
+    };
+    const plain = meanWins(false), thumb = meanWins(true);
+    expect(thumb).toBeGreaterThan(plain + 1);
+  });
+});

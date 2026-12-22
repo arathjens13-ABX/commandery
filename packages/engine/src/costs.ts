@@ -118,10 +118,11 @@ export function parseCosts(cost: string | undefined): ParsedCosts {
   return out;
 }
 
-export function isSummoningSick(g: G, o: GameObject): boolean {
+export function isSummoningSick(g: G, o: GameObject, forAbility = false): boolean {
   const c = chars(g, o);
   if (!c.types.includes('creature')) return false;
   if (hasKeyword(c, 'Haste')) return false;
+  if (forAbility && queryStatic(g, 'ActivateAbilityAsIfHaste', o)) return false;
   const start = g.s.turnStartTs[o.controller] ?? 0;
   return o.ctrlTs > start;
 }
@@ -180,11 +181,11 @@ export function canPayParts(g: G, ctrl: PlayerId, source: GameObject | undefined
   if (pc.unsupported.length) return false;
   if (pc.tap) {
     if (!source || source.tapped || source.zone !== 'battlefield') return false;
-    if (isSummoningSick(g, source)) return false;
+    if (isSummoningSick(g, source, true)) return false;
   }
   if (pc.untap) {
     if (!source || !source.tapped || source.zone !== 'battlefield') return false;
-    if (isSummoningSick(g, source)) return false;
+    if (isSummoningSick(g, source, true)) return false;
   }
   const used = new Set<string>();
   for (const p of pc.parts) {
