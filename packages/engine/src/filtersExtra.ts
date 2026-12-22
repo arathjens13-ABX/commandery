@@ -282,3 +282,29 @@ r('doesNotShareNameWith OtherYourBattlefield', (fc, c) => { const o = obj(c); if
 r('cmcChosenEvenOdd', (fc, c) => { const o = obj(c); const q = fc.source?.special?.evenOdd; return !!o && !!q && (charsOf(fc, o).cmc % 2 === 0) === (q === 'Even'); });
 // "Equipment.Attached" / "Card.Equipment+Attached": attached to the source (the defined-set form "Targeted.Equipment+Attached" is handled in filters.ts matchesAlt)
 r('Attached', (fc, c) => { const o = obj(c); return !!o && !!fc.source && o.attachedTo === fc.source.id; });
+
+// --- batch 81: small numeric / relational props
+r('powerEven', (fc, c) => { const o = obj(c); const p = o ? charsOf(fc, o).power : null; return p !== null && p !== undefined && Math.abs(p) % 2 === 0; });
+r('powerOdd', (fc, c) => { const o = obj(c); const p = o ? charsOf(fc, o).power : null; return p !== null && p !== undefined && Math.abs(p) % 2 === 1; });
+// "numTypesGE2": the card has at least N card types (Rendmaw: artifact creature, Dryad Arbor-like lands)
+for (const op of ['GE', 'LE', 'EQ', 'GT', 'LT']) registerFilterPropPrefix('numTypes' + op, (fc, c, arg) => {
+  const o = obj(c);
+  if (!o) return false;
+  const n = charsOf(fc, o).types.length;
+  const k = parseInt(arg, 10);
+  return op === 'GE' ? n >= k : op === 'LE' ? n <= k : op === 'EQ' ? n === k : op === 'GT' ? n > k : n < k;
+});
+// "blockingEquipped": a creature blocking an equipped creature (Plasma Caster)
+r('blockingEquipped', (fc, c) => {
+  const o = obj(c);
+  const cb = fc.g.s.combat;
+  if (!o || !cb) return false;
+  return (cb.blocks[o.id] ?? []).some((aid) => fc.g.inZone('battlefield').some((e) => e.attachedTo === aid && charsOf(fc, e).subtypes.includes('Equipment')));
+});
+// "EnteredUnder You": entered the battlefield this turn under the filter controller's control (Shaile: Creature.ThisTurnEntered+EnteredUnder You)
+registerFilterPropPrefix('EnteredUnder', (fc, c, arg) => {
+  const o = obj(c);
+  if (!o) return false;
+  const who = arg.trim() === 'You' || arg.trim() === '' ? fc.controller : arg.trim();
+  return fc.g.s.turnInfo.entered.some((e) => e.id === o.id && e.to === 'battlefield' && e.controller === who);
+});

@@ -46,7 +46,7 @@ registerKeyword('Evolve', {
   triggers() {
     return [{
       trigger: t('Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Creature.YouCtrl+Other | EvolveCondition$ True | TriggerZones$ Battlefield | Execute$ KWEvolve | TriggerDescription$ Evolve'),
-      svars: { KWEvolve: 'DB$ PutCounter | Defined$ Self | CounterType$ P1P1 | CounterNum$ 1' },
+      svars: { KWEvolve: 'DB$ PutCounter | Defined$ Self | CounterType$ P1P1 | CounterNum$ 1 | SubAbility$ KWEvolved', KWEvolved: 'DB$ EvolvedEvent' },
     }];
   },
 });
