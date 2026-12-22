@@ -163,3 +163,21 @@ registerStatic('CantBlockUnless', {
 registerStatic('ManaConvert', {
   handledParams: ['ValidPlayer', 'ValidCard', 'ValidSA', 'ManaConversion', 'EffectZone', 'Description', 'Optional', 'AffectedZone'],
 });
+
+// "Each opponent must attack with at least one creature each combat if able" (Seeker of Slaanesh)
+registerStatic('PlayerMustAttack', {
+  handledParams: ['ValidPlayer', 'EffectZone', 'Description', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone'],
+  applies(sc, subject) {
+    if (typeof subject !== 'string' || !subject) return false;
+    return matchSubject(sc, 'ValidPlayer', subject);
+  },
+});
+// "No more than one creature can block each combat" (Silent Arbiter), "Each opponent can't block with more than one creature" (Mirri)
+registerStatic('BlockRestrict', {
+  handledParams: ['MaxBlockers', 'ValidDefender', 'EffectZone', 'Description', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone'],
+  applies(sc, subject) {
+    if (typeof subject !== 'string' || !subject) return false;
+    return matchSubject(sc, 'ValidDefender', subject);
+  },
+  amount(sc) { return parseInt(sc.st.params.MaxBlockers ?? '1', 10); },
+});

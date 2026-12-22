@@ -146,3 +146,19 @@ registerStatic('CantAttach', {
     return sc.st.params.Target === undefined || matchesFilter(staticFc(sc), sc.st.params.Target, to);
   },
 });
+
+// Krark's Thumb: "If you would flip a coin, instead flip two coins and ignore one."
+registerStatic('FlipCoinDoubler', {
+  handledParams: ['ValidPlayer', ...COND],
+  applies(sc, subject) { return typeof subject === 'string' && !!subject && matchSubject(sc, 'ValidPlayer', subject); },
+});
+// Oath of Teferi / The Chain Veil: planeswalkers may activate loyalty abilities twice each turn
+registerStatic('NumLoyaltyAct', {
+  handledParams: ['ValidCard', 'Twice', ...COND],
+  applies(sc, subject) { return !!subject && typeof subject !== 'string' && matchSubject(sc, 'ValidCard', subject); },
+});
+// Thousand-Year Elixir: creatures you control can use {T}/{Q} abilities as though they had haste
+registerStatic('ActivateAbilityAsIfHaste', {
+  handledParams: ['ValidCard', ...COND],
+  applies(sc, subject) { return !!subject && typeof subject !== 'string' && matchSubject(sc, 'ValidCard', subject); },
+});

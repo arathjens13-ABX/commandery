@@ -1373,7 +1373,7 @@ export function canActivate(g: G, player: PlayerId, o: GameObject, c: Chars, ab:
     if (p.SorcerySpeed === 'True' || loyalty || p.Planeswalker === 'True') {
       if (!sorceryTiming(g, player)) return false;
     }
-    if (loyalty && (s.abilityUses[`pw:${o.id}@${s.turn}`] ?? 0) >= 1) return false;
+    if (loyalty && (s.abilityUses[`pw:${o.id}@${s.turn}`] ?? 0) >= (queryStatic(g, 'NumLoyaltyAct', o) ? 2 : 1)) return false;
   }
   if (p.PlayerTurn === 'True' && s.activePlayer !== player) return false;
   if (p.OpponentTurn === 'True' && s.activePlayer === player) return false;

@@ -108,6 +108,14 @@ export function* declareAttackers(g: G): Gen<void> {
     declared.push({ id: o.id, target: a.target, defender, blockedBy: [], blocked: false });
   }
   applyAttackRestrict(g, declared);
+  // "Each opponent must attack with at least one creature each combat if able" (Seeker of Slaanesh)
+  if (declared.length === 0 && queryStatic(g, 'PlayerMustAttack', ap)) {
+    const pick = list[0];
+    const tgt = pick.canAttack[0];
+    const defender = tgt.kind === 'player' ? tgt.id : g.obj(tgt.id)?.controller ?? '';
+    declared.push({ id: pick.id, target: tgt, defender, blockedBy: [], blocked: false });
+    g.log(`${g.r(pick.id)} must attack (${g.pn(ap)} must attack with at least one creature each combat).`, { kind: 'game' });
+  }
   // "CARDNAME can't attack alone" / "can't attack or block alone" (Bonded Construct, Ember Beast): dropped when nothing else attacks
   if (declared.length === 1 && chars(g, g.mustObj(declared[0].id)).keywords.some((k) => /^CARDNAME can't attack (or block )?alone\.?$/.test(k))) {
     g.log(`${g.r(declared[0].id)} can't attack alone.`, { kind: 'game' });
@@ -322,6 +330,16 @@ export function* declareBlockers(g: G): Gen<void> {
     };
     const blocks = resp.kind === 'blockers' ? [...resp.blocks] : [];
     applyBlockRequirements(g, attacking.map((a) => a.id), entries, minBlockers, blocks);
+    // BlockRestrict (Silent Arbiter, Mirri): no more than N creatures may block this combat; later blockers are dropped
+    {
+      let cap = Infinity;
+      for (const sc of activeStatics(g, 'BlockRestrict')) if (getStatic('BlockRestrict')?.applies?.(sc, defender)) cap = Math.min(cap, parseInt(sc.st.params.MaxBlockers ?? '1', 10));
+      if (Number.isFinite(cap)) {
+        const keep = new Set<string>();
+        for (const b of blocks) if (keep.size < cap) keep.add(b.blocker);
+        for (let i = blocks.length - 1; i >= 0; i--) if (!keep.has(blocks[i].blocker)) { g.log(`${g.r(blocks[i].blocker)} can't block (blocker limit ${cap}).`, { kind: 'game' }); blocks.splice(i, 1); }
+      }
+    }
     // "CARDNAME can't block alone" / "can't attack or block alone": its block is dropped when no other creature blocks
     const blockersUsed = new Set(blocks.map((b) => b.blocker));
     if (blockersUsed.size === 1) {

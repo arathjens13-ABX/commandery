@@ -13,6 +13,8 @@ import { counterKey } from '../values.js';
 import { putCountersOn } from './putCounter.js';
 import { subjects, playersOf, num, chooseCards, ensureUntargeted } from './util.js';
 import type { GameObject } from '../state.js';
+import { queryStatic } from '../statics.js';
+import type { Ctx } from '../registry.js';
 
 registerEffect('AddTurn', {
   handledParams: ['NumTurns', 'Defined', 'ValidTgts'],
@@ -180,6 +182,16 @@ registerEffect('RevealHand', {
   },
 });
 
+/** One flip that is won when the coin matches the (engine-made) call. Krark's Thumb: flip two coins and keep the better result. */
+function flipWon(g: Ctx['g'], who: PlayerId): boolean {
+  const doubled = queryStatic(g, 'FlipCoinDoubler', who);
+  const call = g.coin();
+  const a = g.coin();
+  if (!doubled) return a === call;
+  const b = g.coin();
+  g.log(`${g.pn(who)} flips two coins (Krark's Thumb) and ignores one.`);
+  return a === call || b === call;
+}
 registerEffect('FlipCoin', {
   handledParams: ['WinSubAbility', 'LoseSubAbility', 'HeadsSubAbility', 'TailsSubAbility', 'NoCall', 'Flipper', 'Amount', 'FlipUntilYouLose', 'ForEachPlayer'],
   *resolve(ctx, ab) {
@@ -201,7 +213,7 @@ registerEffect('FlipCoin', {
       let wins = 0;
       const lost: string[] = [];
       for (const pl of each) {
-        const won = g.coin() === g.coin();
+        const won = flipWon(g, ctx.controller);
         g.log(`${g.pn(ctx.controller)} flips a coin for ${g.pn(pl)} and ${won ? 'wins' : 'loses'} the flip.`);
         emit(g, { type: 'FlippedCoin', player: ctx.controller, extra: { won } });
         if (won) wins++; else lost.push('p:' + pl);
@@ -218,7 +230,7 @@ registerEffect('FlipCoin', {
       for (const who of flippers) {
         let wins = 0;
         for (let i = 0; i < 200; i++) {
-          const won = g.coin() === g.coin();
+          const won = flipWon(g, who);
           g.log(`${g.pn(who)} flips a coin and ${won ? 'wins' : 'loses'} the flip.`);
           emit(g, { type: 'FlippedCoin', player: who, extra: { won } });
           if (!won) break;
@@ -234,7 +246,16 @@ registerEffect('FlipCoin', {
     }
     for (const who of flippers) {
       for (let i = 0; i < times; i++) {
-        const heads = g.coin();
+        let heads = g.coin();
+        if (queryStatic(g, 'FlipCoinDoubler', who)) {
+          const other = g.coin();
+          if (other !== heads) {
+            // two coins, ignore one: the flipper picks which result stands
+            const resp = yield { kind: 'chooseOption', purpose: 'other', player: who, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: you flipped heads and tails (Krark's Thumb) — keep which?`, options: [{ id: 'heads', label: 'Heads' }, { id: 'tails', label: 'Tails' }], min: 1, max: 1, cancellable: false };
+            heads = resp.kind === 'options' ? resp.ids[0] === 'heads' : heads;
+          }
+          g.log(`${g.pn(who)} flips two coins (Krark's Thumb) and ignores one.`);
+        }
         g.log(`${g.pn(who)} flips a coin: ${heads ? 'heads' : 'tails'}.`);
         if (p.NoCall === 'True') { emit(g, { type: 'FlippedCoin', player: who, extra: { heads } }); yield* run(heads ? p.HeadsSubAbility : p.TailsSubAbility); }
         else {
