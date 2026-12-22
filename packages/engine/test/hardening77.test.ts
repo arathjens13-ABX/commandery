@@ -5,7 +5,7 @@ import type { GameImpl } from '../src/game.js';
 import { botRespond } from '../src/bot.js';
 import { chars } from '../src/characteristics.js';
 import { canTargetPlayer } from '../src/targeting.js';
-import { hasProtectionFrom, moveObject } from '../src/ops.js';
+import { hasProtectionFrom, moveObject, drawCards, removeCounters } from '../src/ops.js';
 import { createCardObject, dealDamage, tapObject } from '../src/ops.js';
 import { evalNum } from '../src/values.js';
 import { getEffect } from '../src/registry.js';
@@ -484,5 +484,37 @@ describe('Batch 82 statics', () => {
     };
     const plain = meanWins(false), thumb = meanWins(true);
     expect(thumb).toBeGreaterThan(plain + 1);
+  });
+});
+
+describe('Batch 83 replacements', () => {
+  const drive1 = <T>(gen: Generator<unknown, T, unknown>): T => { let r = gen.next(); while (!r.done) r = gen.next(undefined as never); return r.value; };
+  it('Alms Collector: an opponent drawing two or more cards makes you and them draw one each; one card is untouched', () => {
+    for (const n of [1, 2, 3]) {
+      const { game, me, opp } = setup(['Alms Collector'], [], [], ['Forest', 'Forest', 'Forest', 'Forest', 'Forest', 'Forest']);
+      for (let i = 0; i < 6; i++) createCardObject(game.g, c('Swamp').id, opp, 'library');
+      const hand = (p: PlayerId) => game.g.s.lists[p].hand.length;
+      const h0 = [hand(me), hand(opp)];
+      drive1(drawCards(game.g, opp, n));
+      expect([hand(me) - h0[0], hand(opp) - h0[1]]).toEqual(n >= 2 ? [1, 1] : [0, 1]);
+    }
+  });
+  it("Archon of Coronation: no life loss from damage while you're the monarch; normal otherwise", () => {
+    for (const monarch of [true, false]) {
+      const { game, me, opp } = setup(['Archon of Coronation'], [], ['Grizzly Bears']);
+      game.g.s.monarch = monarch ? me : opp;
+      const bears = find(game, 'Grizzly Bears', opp);
+      const before = life(game, me);
+      drive1(dealDamage(game.g, objOf(game, bears), { kind: 'player', id: me }, 3));
+      expect(before - life(game, me)).toBe(monarch ? 0 : 3);
+    }
+  });
+  it('Fear of Sleep Paralysis: stun counters cannot be removed from opponents\' permanents, other counters and your own can', () => {
+    const { game, me, opp } = setup(['Fear of Sleep Paralysis', 'Grizzly Bears'], [], ['Grizzly Bears']);
+    const mine = find(game, 'Grizzly Bears', me), theirs = find(game, 'Grizzly Bears', opp);
+    for (const id of [mine, theirs]) { objOf(game, id).counters.STUN = 2; objOf(game, id).counters.P1P1 = 2; }
+    expect(removeCounters(game.g, { kind: 'object', id: theirs }, 'STUN', 1)).toBe(0);
+    expect(removeCounters(game.g, { kind: 'object', id: theirs }, 'P1P1', 1)).toBe(1);
+    expect(removeCounters(game.g, { kind: 'object', id: mine }, 'STUN', 1)).toBe(1);
   });
 });
