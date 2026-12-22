@@ -1,0 +1,5 @@
+import { S, scn, C, T, N, YES, runAll } from './kit.js';
+scn('Mana Reflection does not double Ashnod', (ck) => { const s = S([{ bf: ['Mana Reflection', "Ashnod's Altar", 'Grizzly Bears'], hand: ['Lightning Bolt'] }]); s.do(/Altar/, [C(/./, 'Grizzly Bears')], { mana: false }); ck('2', s.g.player(s.me).mana.C, 2); return s; });
+scn('IMPULSE Reckless Impulse: playable on my next turn', (ck) => { const s = S([{ hand: ['Reckless Impulse'], lib: ['Mind Stone', 'Sol Ring'] }]); s.cast('Reckless Impulse'); const has = () => (s.mana(), s.labels().some((l) => /mind stone/i.test(l))); ck('now', has(), true); s.stops(s.me); s.nextTurn(s.opp); s.nextTurn(s.me); ck('next turn', has(), true); s.nextTurn(s.opp); s.nextTurn(s.me); ck('later gone', has(), false); return s; });
+scn('PUMP until end of your next turn: Teferi\'s Ageless / Nahiri-like', (ck) => { const s = S([{ bf: ['Gideon Jura', 'Grizzly Bears'] }]); s.do(/becomes a 6\/6/i); ck('6/6', s.pt(s.one('Gideon Jura')), '6/6'); s.nextTurn(); ck('not creature', s.ch(s.one('Gideon Jura')).cardTypes, ['Planeswalker']); return s; });
+void T; void N; void YES; runAll();
