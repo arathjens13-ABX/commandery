@@ -260,6 +260,7 @@ export function unknownFilterParts(spec: string): string[] {
       // ValidSA$ Spell.MayPlaySource / Spell.Kicked ... on cast triggers: see triggers/spellCast.ts spellSaMatches
       if (alt.type.trim() === 'Spell' && ['MayPlaySource', 'Kicked', 'Warp', 'singleTarget'].includes(t)) continue;
       if (saSpec) { if (SA_PROPS.has(t) || /^ManaSpent ?(GE|LE|EQ)\d+$/.test(t)) continue; out.push(t); continue; }
+      if (alt.type.trim() === 'Triggered' && t === 'LastChapter') continue;
       if (getFilterProp(t)) continue;
       // generic type/color/subtype words are fine: start with capital (or non + capital)
       if (/^non[A-Z]/.test(t) && getFilterProp(t.slice(3))) continue;
