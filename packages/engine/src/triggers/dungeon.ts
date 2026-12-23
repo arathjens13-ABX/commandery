@@ -96,7 +96,7 @@ registerTrigger('SpellCopy', {
   matches(tc, ev) { return validPlayer(tc, ev, 'ValidActivatingPlayer', ev.player) && (!tc.trig.params.ValidCard || validCard(tc, ev)); },
 });
 // "Whenever one or more nonland cards are milled" (Mirelurk Queen): once per mill
-registerTrigger('MilledAll', {
+for (const mode of ['MilledAll', 'MilledOnce']) registerTrigger(mode, {
   handledParams: ['ValidPlayer', 'ValidCard'],
   events: ['MilledAll'],
   matches(tc, ev) {

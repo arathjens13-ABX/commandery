@@ -54,7 +54,7 @@ registerReplacement('DamageDone', {
     if (p.Prevent === 'True' || p.PreventionEffect === 'True') {
       if (ev.extra?.noPrevention) return false;
       const s = ev.source ? rc.g.obj(ev.source) ?? rc.g.s.lki[ev.source]?.obj : undefined;
-      if (s && queryStatic(rc.g, 'CantPreventDamage', s)) return false;
+      if (s && queryStatic(rc.g, 'CantPreventDamage', s, { combat: !!ev.isCombat })) return false;
     }
     const fc = withRemembered(filterCtxFor(rc.g, rc.controller, rc.source, rc.svars), rc.remembered);
     if (p.IsCombat === 'True' && !ev.isCombat) return false;

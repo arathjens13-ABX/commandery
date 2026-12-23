@@ -78,7 +78,7 @@ function build(ctx: Parameters<typeof num>[0], ab: Parameters<typeof num>[1]): M
   if (p.CantHaveKeyword) m.cantHaveKeywords = p.CantHaveKeyword.split(/\s*&\s*/).map((x) => x.trim());
   return m;
 }
-const PARAMS = ['Name', 'AtEOT', 'AddAllCreatureTypes', 'RemoveAllAbilities', 'RemoveCardTypes', 'RemoveLandTypes', 'RemoveEnchantmentTypes', 'Triggers', 'Abilities', 'staticAbilities', 'StaticAbilities', 'Replacements', 'sVars', 'Power', 'Toughness', 'Types', 'RemoveTypes', 'RemoveCreatureTypes', 'Colors', 'OverwriteColors', 'Keywords', 'RemoveKeywords', 'CantHaveKeyword', 'HiddenKeywords', 'Duration', 'Defined', 'ValidTgts', 'RememberAnimated', 'Permanent', 'Crew', 'RemoveThisAbility', 'RevertCost'];
+const PARAMS = ['Name', 'AtEOT', 'AddAllCreatureTypes', 'RemoveAllAbilities', 'RemoveCardTypes', 'RemoveLandTypes', 'RemoveEnchantmentTypes', 'LeaveBattlefield', 'Triggers', 'Abilities', 'staticAbilities', 'StaticAbilities', 'Replacements', 'sVars', 'Power', 'Toughness', 'Types', 'RemoveTypes', 'RemoveCreatureTypes', 'Colors', 'OverwriteColors', 'Keywords', 'RemoveKeywords', 'CantHaveKeyword', 'HiddenKeywords', 'Duration', 'Defined', 'ValidTgts', 'RememberAnimated', 'Permanent', 'Crew', 'RemoveThisAbility', 'RevertCost'];
 
 registerEffect('Animate', {
   handledParams: PARAMS,
@@ -89,6 +89,7 @@ registerEffect('Animate', {
     if (!objs.length) return;
     const dur = ab.params.Permanent === 'True' ? 'forever' : durationFromForge(ab.params.Duration);
     addEffect(ctx.g, { controller: ctx.controller, source: ctx.source?.id, duration: dur, objs: objs.map((o) => o.id), mods: build(ctx, ab), untilPlayer: ctx.controller });
+    if (ab.params.LeaveBattlefield === 'Exile') for (const o of objs) { const live = ctx.g.obj(o.id); if (live?.zone === 'battlefield') (live.special ??= {}).exileOnLeave = 1; }
     if (ab.params.AtEOT) atNextEndStep(ctx, objs.map((o) => o.id), ab.params.AtEOT);
   },
 });

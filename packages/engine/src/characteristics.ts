@@ -231,6 +231,7 @@ function instFromStatic(g: G, o: GameObject, st: ScriptAbility, svars: Record<st
   if (p.AddKeyword) mods.addKeywords = p.AddKeyword.split(/\s*&\s*/).map((s) => s.trim()).filter(Boolean);
   if (p.RemoveKeyword) mods.removeKeywords = p.RemoveKeyword.split(/\s*&\s*/).map((s) => s.trim());
   if (p.RemoveAllAbilities === 'True') mods.removeAllAbilities = true;
+  if (p.SetName) mods.setName = p.SetName;
   if (p.AddType) {
     const items = p.AddType.split(/\s*&\s*/).flatMap((s) => {
       s = s.trim();

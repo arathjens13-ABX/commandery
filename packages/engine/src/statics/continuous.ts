@@ -69,7 +69,7 @@ export function extraBlocks(g: G, o: GameObject): number {
 
 registerStatic('Continuous', {
   handledParams: [
-    'Affected', 'AffectedDefined', 'MayLookAt', 'GainControl', 'AddPower', 'AddToughness', 'SetPower', 'SetToughness', 'AddKeyword', 'SharedKeywordsZone', 'SharedRestrictions', 'RemoveKeyword', 'RemoveAllAbilities', 'AddType', 'RemoveType',
+    'Affected', 'AffectedDefined', 'MayLookAt', 'GainControl', 'AddPower', 'AddToughness', 'SetPower', 'SetToughness', 'AddKeyword', 'SharedKeywordsZone', 'SharedRestrictions', 'RemoveKeyword', 'RemoveAllAbilities', 'SetName', 'AddType', 'RemoveType',
     'RemoveCreatureTypes', 'RemoveCardTypes', 'RemoveLandTypes', 'RemoveArtifactTypes', 'CantHaveKeyword', 'AddAllCreatureTypes', 'Station', 'SetColor', 'AddColor', 'CharacteristicDefining', 'AddTrigger', 'AddAbility', 'AddStaticAbility', 'AddReplacementEffects', 'AddReplacementEffect', 'AddHiddenKeyword',
     'AddSVar', 'MayPlay', 'MayPlayWithoutManaCost', 'MayPlayLimit', 'MayPlayAltManaCost', 'RaiseCost', 'MayPlayText', 'MayPlayIgnoreColor', 'MayPlayIgnoreType', 'MayPlayDontGrantZonePermissions', 'MayPlayWithFlash', 'TopCardOfLibraryIs', 'EffectZone', 'AffectedZone', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone', 'PresentPlayer', 'Description', 'CantAttack', 'SetMaxHandSize', 'RaiseMaxHandSize', 'Goad', 'AdjustLandPlays', 'CanBlockAmount', 'CanBlockAny', 'GainsAbilitiesOf', 'GainsAbilitiesOfDefined', 'GainsAbilitiesOfZones', 'GainsValidAbilities', 'ValidSA', 'GainsTriggerAbsOf', 'AdditionalOptionalVote',
   ],
