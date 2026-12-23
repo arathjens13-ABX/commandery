@@ -13,13 +13,13 @@ import { filterCtxOf, matchesFilter } from '../filters.js';
 import type { DelayedTrigger } from '../state.js';
 
 registerEffect('CopyPermanent', {
-  handledParams: ['NumCopies', 'AtEOT', 'AtEOTTrig', 'NonLegendary', 'Controller', 'RememberTokens', 'TokenTapped', 'TokenAttacking', 'AddTypes', 'AddKeywords', 'SetPower', 'SetToughness', 'PumpKeywords', 'Populate', 'Choices', 'ChoiceTitle', 'SetColor', 'SetManaCost', 'SetCreatureTypes', 'PumpDuration', 'RemoveCardTypes', 'RemoveSubTypes', 'AddSVars', 'AddTriggers', 'AddAbilities', 'AddStaticAbilities', 'TokenRemembered', 'SetLoyalty'],
+  handledParams: ['NewName', 'NumCopies', 'AtEOT', 'AtEOTTrig', 'NonLegendary', 'Controller', 'RememberTokens', 'TokenTapped', 'TokenAttacking', 'AddTypes', 'AddKeywords', 'SetPower', 'SetToughness', 'PumpKeywords', 'Populate', 'Choices', 'ChoiceTitle', 'SetColor', 'SetManaCost', 'SetCreatureTypes', 'PumpDuration', 'RemoveCardTypes', 'RemoveSubTypes', 'AddSVars', 'AddTriggers', 'AddAbilities', 'AddStaticAbilities', 'TokenRemembered', 'SetLoyalty'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;
     if (p.DefinedName) throw new EngineUnsupported('CopyPermanent variant');
     // "copies of the exiled card" (Osgir): the cost-exiled card, as it was when exiled
-    let srcs = p.Defined === 'Exiled' ? resolveDefined(ctx, 'Exiled').objects : subjects(ctx, ab, 'Self').objects;
+    let srcs = p.Defined === 'Exiled' || /LKI/.test(p.Defined ?? '') ? resolveDefined(ctx, p.Defined!).objects : subjects(ctx, ab, 'Self').objects;
     // Embalm / eternalize / encore: the card was exiled to pay the cost, so "Self" is the card as it last existed
     if (!srcs.length && (p.Defined ?? 'Self') === 'Self' && ctx.sourceLki?.obj) srcs = [ctx.sourceLki.obj];
     // the copied permanent already left (Fractured Identity exiles it first): copy it as it last existed
@@ -44,6 +44,8 @@ registerEffect('CopyPermanent', {
         const n = rep.prevented ? 0 : rep.ev.amount ?? copies;
         for (let i = 0; i < n; i++) {
           const face: CardFace = structuredClone(g.face(o));
+          // "except its name is Mishra's Warform"
+          if (p.NewName) face.name = p.NewName;
           if (p.NonLegendary === 'True') face.types.supertypes = face.types.supertypes.filter((t) => t !== 'Legendary');
           // "except it's an Eldrazi and loses its other card types" (Benthic Anomaly), "it's a Food Golem artifact creature" (Brenard)
           if (p.RemoveCardTypes === 'True') face.types.cardTypes = [];
