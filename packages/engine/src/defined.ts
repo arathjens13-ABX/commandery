@@ -35,7 +35,17 @@ function remToResult(ctx: Ctx, list: string[], out: DefinedResult, lki = false):
   for (const r of list) {
     if (r.startsWith('p:')) out.players.push(r.slice(2));
     else {
-      const o = ctx.g.s.objects[r] ?? (lki ? ctx.g.s.lki[r]?.obj : undefined); // remembered objects follow to the zone they are in now only if same id
+      let o: GameObject | undefined = ctx.g.s.objects[r] ?? (lki ? ctx.g.s.lki[r]?.obj : undefined);
+      // a remembered card that changed zone is a new object (400.7), but "exile it, then return that card" (Cloudshift, Ephemerate) means the same card:
+      // follow this turn's zone changes
+      if (!o && !lki) {
+        let id: string | undefined = r;
+        for (let hop = 0; hop < 6 && id && !o; hop++) {
+          const e = ctx.g.s.turnInfo.entered.find((x) => x.oldId === id);
+          id = e?.id;
+          o = id ? ctx.g.s.objects[id] : undefined;
+        }
+      }
       if (o) out.objects.push(o);
     }
   }

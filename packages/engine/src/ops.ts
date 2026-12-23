@@ -482,7 +482,7 @@ export function* dealDamage(g: G, source: GameObject | null, target: TargetRef, 
       const lost = applyLifeReduced(g, p.id, amt, true);
       p.life -= lost;
       p.lifeLost += lost;
-      if (lost > 0) speedOnLifeLoss(g, p.id);
+      if (lost > 0) { speedOnLifeLoss(g, p.id); emit(g, { type: 'LifeLost', player: p.id, amount: lost, source: srcObj?.id }); } // damage causes life loss (120.3a): "whenever an opponent loses life" sees it
     }
     g.s.turnInfo.damageDealtToPlayers[p.id] = (g.s.turnInfo.damageDealtToPlayers[p.id] ?? 0) + amt;
     { const tl = (g.s.turnInfo.tally ??= {}); const k = `${opts.combat ? 'cdmg' : 'ncdmg'}:${p.id}`; tl[k] = (tl[k] ?? 0) + amt; }

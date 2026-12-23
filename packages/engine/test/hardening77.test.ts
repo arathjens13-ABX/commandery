@@ -6,7 +6,7 @@ import { botRespond } from '../src/bot.js';
 import { chars } from '../src/characteristics.js';
 import { canTargetPlayer } from '../src/targeting.js';
 import { hasProtectionFrom, moveObject, drawCards, removeCounters } from '../src/ops.js';
-import { createCardObject, dealDamage, tapObject } from '../src/ops.js';
+import { createCardObject, dealDamage, loseLife, tapObject } from '../src/ops.js';
 import { evalNum } from '../src/values.js';
 import { getEffect } from '../src/registry.js';
 import { buildView } from '../src/view.js';
@@ -619,5 +619,65 @@ describe('Control for as long as you control the source', () => {
     performSBA(game.g);
     cleanupEffects(game.g);
     expect(objOf(game, bears).controller).toBe(opp);
+  });
+});
+
+describe('Flicker: return that card', () => {
+  for (const spell of ['Cloudshift', 'Ephemerate']) {
+    it(`${spell} exiles and returns the creature`, () => {
+      const { game, me } = setup(['Grizzly Bears'], [spell]);
+      const bears = find(game, 'Grizzly Bears', me)!;
+      objOf(game, bears).counters['P1P1'] = 1; game.g.touch();
+      addMana(game, me, { W: 2 });
+      game.refreshPending();
+      castName(game, spell, both(targetIs({ kind: 'object', id: bears })));
+      const now = find(game, 'Grizzly Bears', me);
+      expect(now).toBeDefined();
+      expect(game.g.s.lists[me].exile.length).toBe(spell === 'Ephemerate' ? 1 : 0); // Ephemerate waits in exile for its rebound
+      expect(objOf(game, now!).counters['P1P1'] ?? 0).toBe(0);
+    });
+  }
+  it('Restoration Angel returns the exiled creature (new object, counters reset)', () => {
+    const { game, me } = setup(['Grizzly Bears'], []);
+    const bears = find(game, 'Grizzly Bears', me)!;
+    objOf(game, bears).counters['P1P1'] = 1; game.g.touch();
+    castFree(game, me, 'Restoration Angel', both(targetIs({ kind: 'object', id: bears })));
+    const now = find(game, 'Grizzly Bears', me);
+    expect(now).toBeDefined();
+    expect(objOf(game, now!).counters['P1P1'] ?? 0).toBe(0);
+  });
+});
+
+describe('Damage is life loss', () => {
+  it('Exquisite Blood gains life for combat-less damage to an opponent, and Sanguine-style triggers see burn', () => {
+    const { game, me, opp } = setup(['Exquisite Blood'], [], [], [], 2);
+    const before = game.g.player(me).life;
+    const gen = dealDamage(game.g, null, { kind: 'player', id: opp }, 3);
+    while (!gen.next().done) { /* none */ }
+    game.refreshPending();
+    drive(game, (p) => (p.decision.kind === 'priority' && game.g.s.stack.length === 0 && game.g.s.pending.length === 0 ? 'stop' : undefined));
+    expect(game.g.player(me).life).toBe(before + 3);
+    // one trigger for one loss: losing life normally still triggers once
+    loseLife(game.g, opp, 2);
+    game.refreshPending();
+    drive(game, (p) => (p.decision.kind === 'priority' && game.g.s.stack.length === 0 && game.g.s.pending.length === 0 ? 'stop' : undefined));
+    expect(game.g.player(me).life).toBe(before + 5);
+  });
+});
+
+describe('X paid only with life', () => {
+  it('Toxic Deluge asks for X, pays that much life, and gives all creatures -X/-X', () => {
+    const { game, me } = setup(['Grizzly Bears', 'Hill Giant'], ['Toxic Deluge']);
+    addMana(game, me, { B: 1, C: 2 });
+    game.refreshPending();
+    const before = game.g.player(me).life;
+    const asked: number[] = [];
+    castName(game, 'Toxic Deluge', (d) => { if (d.kind === 'chooseNumber') { asked.push((d as { max: number }).max); return { kind: 'number', value: 2 } as never; } return undefined; });
+    expect(asked.length).toBe(1);
+    expect(asked[0]).toBe(before);
+    expect(game.g.player(me).life).toBe(before - 2);
+    performSBA(game.g);
+    expect(find(game, 'Grizzly Bears', me)).toBeUndefined(); // 2/2 dies
+    expect(find(game, 'Hill Giant', me)).toBeDefined(); // 3/3 survives at 1/1
   });
 });

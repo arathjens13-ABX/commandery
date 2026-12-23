@@ -1525,9 +1525,17 @@ export function* castSpell(g: G, player: PlayerId, objId: ObjectId, optionKey: n
   void modeAbilities;
   // X
   let x = 0;
-  const needsX = opt.hasX || (opt.extra?.hasX ?? false);
+  // X that appears only in a non-mana additional cost ("pay X life": Toxic Deluge, Fire Covenant; "discard X cards"; "sacrifice X creatures")
+  const addlXParts = faceDownCast ? [] : (spellAdditionalParts(face)?.parts ?? []).filter((p) => p.n === 'X');
+  const needsX = opt.hasX || (opt.extra?.hasX ?? false) || addlXParts.length > 0;
   if (needsX) {
-    const resp = yield { kind: 'chooseNumber', purpose: 'x', player, prompt: `Choose X for ${face.name}`, sourceId: moved.id, min: 0, max: maxAffordableX(g, player, opt), cancellable: true };
+    let maxX = opt.hasX || (opt.extra?.hasX ?? false) ? maxAffordableX(g, player, opt) : 99;
+    for (const xp of addlXParts) {
+      const cap = xp.t === 'life' ? g.player(player).life : xp.t === 'discard' ? g.inZone('hand', player).length : xp.t === 'exileFromGrave' ? g.inZone('graveyard', player).length
+        : xp.t === 'sac' || xp.t === 'tapXType' ? g.battlefieldOf(player).length : 99;
+      maxX = Math.min(maxX, cap);
+    }
+    const resp = yield { kind: 'chooseNumber', purpose: 'x', player, prompt: `Choose X for ${face.name}`, sourceId: moved.id, min: 0, max: maxX, cancellable: true };
     if (resp.kind === 'cancel') return fail();
     x = resp.kind === 'number' ? resp.value : 0;
   }
