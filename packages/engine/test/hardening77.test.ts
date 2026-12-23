@@ -1019,4 +1019,28 @@ describe('Granted cascade', () => {
     const onBf = named(game, me, 'Grizzly Bears').length === 1;
     expect(inHand || onBf).toBe(true);
   });
+  it('Baleful Mastery: the opponent draws only when the alternative cost was paid', () => {
+    const run2 = (alt: boolean) => {
+      const { game, me, opp } = setup([], ['Baleful Mastery'], ['Grizzly Bears'], [], 2);
+      addMana(game, me, { B: 5, C: 5 });
+      game.refreshPending();
+      const bears = find(game, 'Grizzly Bears', opp)!;
+      const handBefore = game.g.inZone('hand', opp).length;
+      const casts = actions(game).filter((a) => a.type === 'cast');
+      const pick = alt ? casts.find((a) => (a as { alt?: string }).alt) : casts.find((a) => !(a as { alt?: string }).alt);
+      expect(!!pick).toBe(true);
+      respond(game, { kind: 'action', actionId: (pick as { id: string }).id });
+      drive(game, (p, gm) => {
+        const d = p.decision as { kind: string; targets?: string[] };
+        if (d.kind === 'chooseTargets') return targetIs({ kind: 'object', id: bears })(p.decision as never, gm);
+        if (d.kind === 'payMana') return { kind: 'payMana', auto: true };
+        if (d.kind === 'priority' && gm.g.s.stack.length === 0 && gm.g.s.pending.length === 0) return 'stop';
+        if (d.kind === 'priority') return undefined;
+        return botRespond(gm, p.player as PlayerId);
+      });
+      return { drew: game.g.inZone('hand', opp).length - handBefore, exiled: named(game, opp, 'Grizzly Bears').length === 0 };
+    };
+    expect(run2(false)).toEqual({ drew: 0, exiled: true });
+    expect(run2(true)).toEqual({ drew: 1, exiled: true });
+  });
 });
