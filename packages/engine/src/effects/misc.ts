@@ -432,3 +432,26 @@ registerEffect('ControlPlayer', {
     g.touch();
   },
 });
+
+// "all unblocked creatures attacking you become blocked by CARDNAME" (Noble Ox): the same events as a declared block
+registerEffect('Block', {
+  handledParams: ['DefinedAttacker', 'DefinedBlocker'],
+  *resolve(ctx, ab) {
+    const g = ctx.g;
+    const combat = g.s.combat;
+    if (!combat?.blockersDeclared && !combat?.attackers.length) return;
+    const blocker = resolveDefined(ctx, ab.params.DefinedBlocker ?? 'Self').objects.map((o) => g.obj(o.id)).find((o) => o?.zone === 'battlefield' && chars(g, o).types.includes('creature'));
+    if (!blocker) return;
+    const hit = resolveDefined(ctx, ab.params.DefinedAttacker).objects.map((o) => combat.attackers.find((a) => a.id === o.id)).filter((a) => !!a && !a.blocked);
+    for (const a of hit) {
+      if (!a) continue;
+      a.blocked = true;
+      a.blockedBy.push(blocker.id);
+      (combat.blocks[blocker.id] ??= []).push(a.id);
+      g.log(`${g.r(a.id)} is blocked by ${g.r(blocker)}.`, { kind: 'action' });
+      emit(g, { type: 'AttackerBlocked', card: a.id, blockers: [...a.blockedBy], attackers: [a.id], defender: a.target.kind === 'player' ? a.target : { kind: 'player', id: a.defender } });
+      emit(g, { type: 'Blocks', card: blocker.id, attackers: [a.id], blockers: [blocker.id] });
+    }
+    g.touch();
+  },
+});

@@ -98,6 +98,12 @@ function* resolveEffectBody(ctx: Ctx, ab: ScriptAbility): Gen<void> {
           g.touch();
           continue;
         }
+        // "Until end of turn, you may look at face-down creatures you don't control" (Lumbering Laundry)
+        if (sp.MayLookAt === 'You' && sp.Affected === 'Creature.faceDown+YouDontCtrl' && dur === 'eot') {
+          g.s.turnInfo.lookFaceDown = [...(g.s.turnInfo.lookFaceDown ?? []), ctx.controller];
+          g.touch();
+          continue;
+        }
         // "You may look at that card for as long as it remains exiled" (Intet, Ugin the Ineffable): a face-down exiled card's viewer
         if (sp.MayLookAt && Object.keys(sp).every((k) => ['Mode', 'Affected', 'AffectedZone', 'MayLookAt', 'Description', 'EffectZone'].includes(k)) && (sp.AffectedZone ?? 'Exile') === 'Exile') {
           const rem: string[] = [...ctx.remembered];

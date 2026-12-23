@@ -149,7 +149,7 @@ function subtypeLists(ctx: Ctx) {
 }
 
 registerEffect('ChooseType', {
-  handledParams: ['Type', 'ValidTypes', 'InvalidTypes', 'AtRandom', 'Secretly', 'TypesFromDefined', 'Note'],
+  handledParams: ['Type', 'ValidTypes', 'InvalidTypes', 'AtRandom', 'Secretly', 'TypesFromDefined', 'Note', 'MostPrevalentInDefinedZone'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;
@@ -157,7 +157,7 @@ registerEffect('ChooseType', {
     if (p.TypesFromDefined && p.Note === 'True' && p.Type === 'Creature') {
       const src = ctx.source;
       if (!src) return;
-      const noted = String(src.special?.notedTypes ?? '').split(',').filter(Boolean);
+      const noted = src.chosen.noted ?? [];
       const mine = resolveDefined(ctx, p.TypesFromDefined).objects.flatMap((r) => { const o = g.obj(r.id); const cs = o ? chars(g, o) : g.s.lki[r.id]?.chars; if (!cs) return []; return cs.keywords.includes('Changeling') ? subtypeLists(ctx).creature : cs.subtypes; });
       const options = [...new Set(mine)].filter((t) => subtypeLists(ctx).creature.includes(t) && !noted.includes(t));
       if (!options.length) return;
@@ -166,8 +166,36 @@ registerEffect('ChooseType', {
         const resp = yield { kind: 'chooseOption', purpose: 'other', player: ctx.controller, sourceId: src.id, prompt: `${ctx.sourceName}: note a creature type`, options: options.map((o) => ({ id: o, label: o })), min: 1, max: 1, cancellable: false };
         if (resp.kind === 'options' && options.includes(resp.ids[0])) pick = resp.ids[0];
       }
-      (src.special ??= {}).notedTypes = [...noted, pick].join(',');
+      src.chosen.noted = [...noted, pick];
       g.log(`${ctx.sourceName} notes ${pick} (${noted.length + 1} so far).`);
+      g.touch();
+      return;
+    }
+    // "note the most prevalent creature type in their library" (Banescale Serpent, Favored Enemy): ties are the chooser's pick
+    if (p.MostPrevalentInDefinedZone && p.Note === 'True' && p.Type === 'Creature') {
+      const src = ctx.source;
+      const m = /^(\w+?)_(\w+)$/.exec(p.MostPrevalentInDefinedZone);
+      if (!src || !m) return;
+      const known = new Set(subtypeLists(ctx).creature);
+      for (const who of resolveDefined(ctx, m[1]).players) {
+        const n: Record<string, number> = {};
+        for (const o of g.inZone(m[2].toLowerCase() as 'library', who)) {
+          const c = chars(g, o);
+          if (!c.types.includes('creature') && !c.types.includes('kindred')) continue;
+          for (const t of c.keywords.includes('Changeling') ? known : c.subtypes) if (known.has(t)) n[t] = (n[t] ?? 0) + 1;
+        }
+        const top = Math.max(0, ...Object.values(n));
+        if (!top) continue;
+        const options = Object.keys(n).filter((t) => n[t] === top).sort();
+        let pick = options[0];
+        if (options.length > 1) {
+          const resp = yield { kind: 'chooseOption', purpose: 'other', player: ctx.controller, sourceId: src.id, prompt: `${ctx.sourceName}: note a creature type`, options: options.map((o) => ({ id: o, label: o })), min: 1, max: 1, cancellable: false };
+          if (resp.kind === 'options' && options.includes(resp.ids[0])) pick = resp.ids[0];
+        }
+        const noted = src.chosen.noted ?? [];
+        if (!noted.includes(pick)) src.chosen.noted = [...noted, pick];
+        g.log(`${ctx.sourceName} notes ${pick}.`);
+      }
       g.touch();
       return;
     }

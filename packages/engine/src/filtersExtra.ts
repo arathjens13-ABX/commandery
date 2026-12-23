@@ -300,6 +300,14 @@ registerFilterPropPrefix('CastSa ', (fc, c, arg) => {
 r('suspended', (fc, c) => { const o = obj(c); return !!o && o.zone === 'exile' && (o.counters.TIME ?? 0) > 0 && charsOf(fc, o).keywords.some((k) => k.startsWith('Suspend')); });
 // "Creature.FortifiedBy" (C.A.M.P.): the land this Fortification is attached to
 r('FortifiedBy', (fc, c) => { const o = obj(c); return !!o && fc.source?.attachedTo === o.id; });
+// "creature of the noted type" (Banescale Serpent, Favored Enemy): a type noted on the permanent asking
+r('NotedType', (fc, c) => {
+  const o = obj(c);
+  const noted = fc.source?.chosen.noted ?? [];
+  if (!o || !noted.length) return false;
+  const ch = charsOf(fc, o);
+  return ch.keywords.includes('Changeling') || noted.some((t) => ch.subtypes.includes(t));
+});
 r('CardOwner', (fc, c) => isPlayerCand(c) && !!fc.source && fc.source.owner === c);
 r('EnchantedPlayerCtr', (fc, c) => { const o = obj(c); const at = fc.source?.attachedTo; return !!o && !!at && !fc.g.s.objects[at] && o.controller === at; });
 r('EnchantedPlayerCtrl', (fc, c) => { const o = obj(c); const at = fc.source?.attachedTo; return !!o && !!at && !fc.g.s.objects[at] && o.controller === at; });
