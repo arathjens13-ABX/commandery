@@ -302,10 +302,17 @@ registerEffect('DelayedTrigger', {
     }
     const params = { ...p };
     delete params.Mode; delete params.Execute; delete params.RememberObjects;
+    // "Defined$ Spawner>TriggeredAttackerLKICopy" reads the trigger that set this one up: look it up now, while that trigger is at hand
+    const spawned: Record<string, string> = {};
+    for (const v of Object.values(ctx.svars)) {
+      for (const m of v.matchAll(/Spawner>(Triggered\w+)/g)) {
+        try { const r = resolveDefined(ctx, m[1]); spawned[`__spawner:${m[1]}`] = [...r.objects.map((o) => o.id), ...r.players.map((x) => 'p:' + x)].join(','); } catch { /* not readable here: left to the trigger */ }
+      }
+    }
     const dt: DelayedTrigger = {
       id: ++g.s.nextMisc, controller: ctx.controller, source: ctx.source?.id, sourceName: ctx.sourceName, mode: p.Mode ?? 'Phase', params, execute: exec,
       // RememberNumber$ True (Mana Drain, Pygmy Hippo, Scattering Stroke): the number remembered now is read back by Count$TriggerRememberAmount when it fires
-      svars: p.RememberNumber === 'True' ? { ...ctx.svars, __TriggerRememberAmount: String(Number(ctx.scratch.rememberedNumber) || 0) } : ctx.svars,
+      svars: p.RememberNumber === 'True' ? { ...ctx.svars, ...spawned, __TriggerRememberAmount: String(Number(ctx.scratch.rememberedNumber) || 0) } : Object.keys(spawned).length ? { ...ctx.svars, ...spawned } : ctx.svars,
       remembered: rem, oneShot: true, turn: g.s.turn, expireEndOfTurn: p.ThisTurn === 'True',
     };
     g.s.delayed.push(dt);

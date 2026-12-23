@@ -444,7 +444,7 @@ export interface GameState {
   /** Extra phases / combat requests */
   extraCombats: number;
   /** Additional phases created this turn (AddPhase). */
-  extraPhases?: { after: string; followedByMain: boolean; delayed?: DelayedTrigger }[];
+  extraPhases?: { after: string; followedByMain: boolean; steps?: Step[]; delayed?: DelayedTrigger }[];
   /** Ability-use counters for ActivationLimit */
   abilityUses: Record<string, number>;
   /** Players who already got the "free" mulligan etc. kept in PlayerState */

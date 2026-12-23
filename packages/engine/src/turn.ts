@@ -314,7 +314,9 @@ export function* takeTurn(g: G): Gen<void> {
       case 'untap': yield* untapStep(g); break;
       case 'upkeep': break;
       case 'draw': {
-        const skip = s.turnsTaken[s.activePlayer] === 1 && s.activePlayer === s.startingPlayer && s.players.length === 2 && s.turn === 1;
+        // only the very first draw step is skipped, not an additional one that turn
+        const nth = ((s.turnInfo.tally ??= {}).drawsteps = (s.turnInfo.tally?.drawsteps ?? 0) + 1);
+        const skip = nth === 1 && s.turnsTaken[s.activePlayer] === 1 && s.activePlayer === s.startingPlayer && s.players.length === 2 && s.turn === 1;
         if (!skip) {
           const ap = g.player(s.activePlayer);
           // manual draw: wait for the player to draw (the client lights up their library); the draw itself is the same
@@ -339,6 +341,8 @@ export function* takeTurn(g: G): Gen<void> {
     if (step === 'cleanup') { yield* cleanupStep(g); break; }
     if (g.finished() || s.turnAborted) break;
     const pn = PHASE_NAME[step];
+    // "first upkeep each turn" (Paradox Haze)
+    if (step === 'upkeep') (s.turnInfo.tally ??= {}).upkeeps = (s.turnInfo.tally?.upkeeps ?? 0) + 1;
     if (step !== 'untap' && pn) emit(g, { type: 'Phase', phase: pn, player: s.activePlayer });
     // 725.2: at the beginning of the upkeep of the player with the initiative, they venture into Undercity
     if (step === 'upkeep' && s.initiative === s.activePlayer && g.player(s.activePlayer).status === 'playing') yield* venture(g, s.activePlayer, true);
@@ -368,14 +372,15 @@ export function* takeTurn(g: G): Gen<void> {
     emptyPools(g);
     // additional combat phases (AddPhase: "after this main phase / combat, there is an additional combat phase [followed by an
     // additional main phase]"), 505.1a / 500.8
-    const extras: { after: string; followedByMain: boolean; delayed?: import('./state.js').DelayedTrigger }[] = (s.extraPhases ?? []).filter((x) => x.after === step || (x.after === 'main' && (step === 'main1' || step === 'main2')));
+    const extras: NonNullable<typeof s.extraPhases> = (s.extraPhases ?? []).filter((x) => x.after === step || (x.after === 'main' && (step === 'main1' || step === 'main2')));
     if (extras.length) {
       s.extraPhases = (s.extraPhases ?? []).filter((x: { after: string }) => !extras.some((y) => y === x));
       const add: Step[] = [];
-      for (const x of extras) add.push(...COMBAT_STEPS, ...(x.followedByMain ? ['main2' as Step] : []));
+      for (const x of extras) add.push(...(x.steps ?? COMBAT_STEPS), ...(x.followedByMain ? ['main2' as Step] : []));
       for (const x of extras) if (x.delayed) s.delayed.push({ ...x.delayed, id: ++s.nextMisc, turn: s.turn });
       queue.unshift(...add);
-      g.log(`There ${extras.length > 1 ? `are ${extras.length} additional combat phases` : 'is an additional combat phase'}.`, { kind: 'game' });
+      const combats = extras.filter((x) => !x.steps).length;
+      if (combats) g.log(`There ${combats > 1 ? `are ${combats} additional combat phases` : 'is an additional combat phase'}.`, { kind: 'game' });
     }
   }
   // end of turn bookkeeping when aborted

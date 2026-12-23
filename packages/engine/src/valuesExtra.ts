@@ -1,3 +1,4 @@
+import { FORMATS } from '@commandery/shared';
 // Additional Count$ / <Defined>$ / PlayerCount* values (WS-C1).
 import { registerValue, getFilterProp } from './registry.js';
 import { registerBoolValue } from './values.js';
@@ -83,7 +84,7 @@ function definedNs(ns: string, def: string): void {
 const damageToOpponents = (ctx: Ctx, p: PlayerId): number => ctx.g.opponents(p).reduce((a, o) => a + (ctx.g.s.turnInfo.damageDealtToPlayers[o] ?? 0), 0);
 const DEFS: Record<string, string> = {
   ParentTargeted: 'ParentTarget', TriggeredCard: 'TriggeredCard', Triggered: 'TriggeredCard', RememberedLKI: 'Remembered', TriggerRemembered: 'Remembered',
-  TriggeredAttacker: 'TriggeredAttacker', Enchanted: 'Enchanted', Equipped: 'Equipped', Imprinted: 'Imprinted', Exiled: 'Exiled', Sacrificed: 'Sacrificed', Discarded: 'Discarded',
+  TriggeredAttacker: 'TriggeredAttacker', TriggeredBlocker: 'TriggeredBlocker', Enchanted: 'Enchanted', Equipped: 'Equipped', Imprinted: 'Imprinted', Exiled: 'Exiled', Sacrificed: 'Sacrificed', Discarded: 'Discarded',
   TriggeredTarget: 'TriggeredTarget', TargetedPlayer: 'TargetedPlayer', TargetedController: 'TargetedController', TriggeredPlayer: 'TriggeredPlayer', Targeted: 'Targeted',
   TriggerObjectsAttackers: 'TriggeredAttackers', TriggeredObject: 'TriggeredCard', TriggeredDefendingPlayer: 'TriggeredDefendingPlayer',
   Remembered: 'Remembered', Self: 'Self', TriggeredSource: 'TriggeredSource', TriggeredSpellAbility: 'TriggeredCard', ExiledWith: 'ExiledWith', TriggeredCardLKI: 'TriggeredCardLKI',
@@ -108,7 +109,7 @@ registerValue('TriggeredPlayersTargets$Amount', (ctx) => (ctx.event?.target?.kin
 // "two or more players have lost the game" (Hot Pursuit, Rampant Frogantua)
 registerValue('PlayerCountHasLost$Amount', (ctx) => ctx.g.s.players.filter((p) => p.status === 'lost').length);
 // PlayerCount<Who>$<Quality>[ filter]
-const WHO: Record<string, string> = { Opponents: 'Opponent', Players: 'Player', PropertyYou: 'You', Remembered: 'Remembered', RegisteredOpponents: 'Opponent', RememberedController: 'RememberedController', RememberedPlayer: 'Remembered', DefinedNonTriggeredTarget: 'NonTriggeredTarget', ThisTargetedPlayer: 'TargetedPlayer', '': 'Player' };
+const WHO: Record<string, string> = { Opponents: 'Opponent', Players: 'Player', PropertyYou: 'You', Remembered: 'Remembered', RegisteredOpponents: 'Opponent', RememberedController: 'RememberedController', RememberedPlayer: 'Remembered', DefinedNonTriggeredTarget: 'NonTriggeredTarget', ThisTargetedPlayer: 'TargetedPlayer', TargetedPlayer: 'TargetedPlayer', Other: 'Opponent', '': 'Player' };
 for (const [who, def] of Object.entries(WHO)) {
   registerValue(`PlayerCount${who}$*`, (ctx, _a, full) => {
     const g = ctx.g;
@@ -136,6 +137,7 @@ for (const [who, def] of Object.entries(WHO)) {
     switch (m[2]) {
       case 'Amount': return players.length;
       case 'LifeTotal': return per((p) => g.player(p).life);
+      case 'StartingLife': return per(() => FORMATS[g.s.format].startingLife);
       case 'CardsInHand': return per((p) => g.s.lists[p].hand.length);
       case 'CardsInLibrary': return per((p) => g.s.lists[p].library.length);
       case 'CardsInGraveyard': return per((p) => g.s.lists[p].graveyard.length);
@@ -345,3 +347,5 @@ registerValue('TargetedByTarget$Valid', (ctx, arg) => {
   const inner = ctx.targets.flatMap((t) => (t.kind === 'object' ? Object.values(ctx.g.s.stack.find((i) => i.id === t.id)?.targets ?? {}).flat() : []));
   return inner.filter((t) => { if (t.kind !== 'object') return false; const o = objOrLki(ctx, t.id); return !!o && matchesFilter(fc, arg, o); }).length;
 });
+// "half their starting life total" (Torgaar)
+registerValue('TargetedPlayer$StartingLife', (ctx) => FORMATS[ctx.g.s.format].startingLife);

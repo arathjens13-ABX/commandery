@@ -60,6 +60,14 @@ export function originalHost(ctx: Ctx): GameObject | undefined {
 }
 
 /** Resolve `Defined$ X` (may be a comma list). */
+/** The ids a delayed trigger saved for a Spawner> reference ("p:<player>" for players). */
+function refToSpawned(ctx: Ctx, saved: string, out: { players: PlayerId[]; objects: GameObject[] }): void {
+  for (const id of saved.split(',').filter(Boolean)) {
+    if (id.startsWith('p:')) out.players.push(id.slice(2) as PlayerId);
+    else { const o = ctx.g.obj(id) ?? ctx.g.s.lki[id]?.obj; if (o) out.objects.push(o); }
+  }
+}
+
 export function resolveDefined(ctx: Ctx, def: string | undefined, ownTargets?: TargetRef[]): DefinedResult {
   const out: DefinedResult = { objects: [], players: [] };
   if (!def) return out;
@@ -342,8 +350,9 @@ export function resolveDefined(ctx: Ctx, def: string | undefined, ownTargets?: T
             for (const o of zone === 'battlefield' ? g.inZone(zone) : g.s.seatOrder.flatMap((pid) => g.inZone(zone, pid))) if (matchesFilter(fc, d.slice(9), o)) out.objects.push(o);
         } else if (d.startsWith('Spawner>')) {
           // read in the context of the ability that made this one, which shares its event
-          const r = resolveDefined(ctx, d.slice(8), ownTargets);
-          out.objects.push(...r.objects); out.players.push(...r.players);
+          const saved = ctx.svars[`__spawner:${d.slice(8)}`];
+          if (saved !== undefined) refToSpawned(ctx, saved, out);
+          else { const r = resolveDefined(ctx, d.slice(8), ownTargets); out.objects.push(...r.objects); out.players.push(...r.players); }
         } else if (d.startsWith('ValidStack ')) {
           // "copy each other spell you control" (spells only: abilities on the stack aren't objects here)
           const spec = d.slice(11);
