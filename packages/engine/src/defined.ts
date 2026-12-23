@@ -198,10 +198,12 @@ export function resolveDefined(ctx: Ctx, def: string | undefined, ownTargets?: T
       case 'TriggeredSourceCard': case 'TriggeredSource': case 'TriggeredSourceLKICopy': case 'TriggeredSources': if (ev?.source) { const o = objOrLki(ctx, ev.source); if (o) out.objects.push(o); } break;
       case 'TriggeredSourceController': if (ev?.source) { const o = objOrLki(ctx, ev.source); if (o) out.players.push(o.controller); } break;
       case 'TriggeredTarget': case 'TriggeredTargets': case 'TriggeredTargetLKICopy': if (ev?.target) refToResult(ctx, [ev.target], out); break;
+      case 'ReplacedSourceController': { const id = (ctx.event as { source?: string } | undefined)?.source; const o = id ? objOrLki(ctx, id) : undefined; if (o) out.players.push(o.controller); break; }
+      case 'TriggeredAttackedTarget':
       case 'TriggeredDefender': case 'TriggeredDefendingPlayer': {
         if (ev?.defender) {
           if (ev.defender.kind === 'player') out.players.push(ev.defender.id);
-          else { const o = objOrLki(ctx, ev.defender.id); if (o) { if (d === 'TriggeredDefender') out.objects.push(o); else out.players.push(o.controller); } }
+          else { const o = objOrLki(ctx, ev.defender.id); if (o) { if (d !== 'TriggeredDefendingPlayer') out.objects.push(o); else out.players.push(o.controller); } }
         }
         break;
       }

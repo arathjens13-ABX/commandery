@@ -209,6 +209,14 @@ registerValue('Count$*', (ctx, arg) => {
       return matchesFilter(fc, spec, o);
     }).length;
   }
+  // "for each different kind of counter among creatures you control" (Hundred-Battle Veteran)
+  const kindsOf = /^DifferentCounterKinds_(\S+)/.exec(arg);
+  if (kindsOf) {
+    const fc = filterCtxOf(ctx);
+    const kinds = new Set<string>();
+    for (const o of ctx.g.inZone('battlefield')) if (matchesFilter(fc, kindsOf[1], o)) for (const [k, n] of Object.entries(o.counters)) if ((n ?? 0) > 0) kinds.add(k);
+    return kinds.size;
+  }
   const m = /^ThisTurnEntered_([A-Za-z]+)(?:_from_([A-Za-z]+))?_(.+)$/.exec(arg);
   if (!m) throw new UnsupportedValue(`Count$${arg}`);
   const to = m[1].toLowerCase(), from = m[2]?.toLowerCase();
@@ -242,3 +250,8 @@ registerValue('PlayerCountPropertywithAtLeast1MoreLandsThanYou$Amount', (ctx) =>
   const mine = lands(ctx.controller);
   return ctx.g.alivePlayers().filter((p) => p.id !== ctx.controller && lands(p.id) > mine).length;
 });
+
+// unlocked doors among the Rooms you control (Rampaging Soulrager)
+registerValue('Count$UnlockedDoors', (ctx) => ctx.g.battlefieldOf(ctx.controller).filter((o) => chars(ctx.g, o).subtypes.includes('Room')).reduce((a, o) => a + String(o.special?.doors ?? '').split(',').filter(Boolean).length, 0));
+// draft notes don't exist in Commander, so they are always 0 (Conspiracy draft cards)
+registerValue('Count$DraftNotesHighest', () => 0);
