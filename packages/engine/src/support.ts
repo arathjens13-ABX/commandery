@@ -170,7 +170,7 @@ function faceSupport(f: CardFace, out: Set<string>, stats: { ok: number; bad: nu
       }
       for (const [k, v] of Object.entries(s.params)) {
         if (FILTER_KEYS.test(k) && v) for (const u of unknownFilterParts(v)) o.add(`filter:${u}`);
-        if (/^(AddPower|AddToughness|SetPower|SetToughness|Amount|Cost|Num)/.test(k) && v && /[$]|^[A-Za-z]+$/.test(v)) { const r = unsupportedValueKey(v, f.svars); if (r) o.add(r); }
+        if (/^(AddPower|AddToughness|SetPower|SetToughness|Amount|Cost|Num)/.test(k) && v && /[$]|^[A-Za-z]+$/.test(v) && !(k === 'Cost' && /^[WUBRGCXSPQT]+$/.test(v))) { const r = unsupportedValueKey(v, f.svars); if (r) o.add(r); }
         const sv = f.svars[v];
         if (sv && /^(DB|AB|SP)\$/.test(sv) && /^Add(Trigger|Ability|Replace)|Execute/.test(k)) { const sub = parseInlineScript(sv, 'DB'); if (sub) visitChain(f.svars, sub, o, new Set([v]), 'static'); }
       }

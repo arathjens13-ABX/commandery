@@ -291,6 +291,22 @@ registerKeyword('Vanishing', {
     }];
   },
 });
+registerKeyword('Impending', {
+  replacements(_g, _o, arg) {
+    return [{
+      repl: { kind: 'R', api: 'Moved', params: { ValidCard: 'Card.Self+impended', Destination: 'Battlefield', ReplaceWith: 'KWImpendingETB', Description: 'Impending' }, raw: '' },
+      svars: { KWImpendingETB: `DB$ PutCounter | ETB$ True | Defined$ Self | CounterType$ TIME | CounterNum$ ${parseInt(arg, 10) || 0}` },
+    }];
+  },
+  triggers() {
+    return [{
+      trigger: t('Mode$ Phase | Phase$ End of Turn | ValidPlayer$ You | TriggerZones$ Battlefield | IsPresent$ Card.Self+impended+counters_GE1_TIME | Execute$ KWImpending | TriggerDescription$ Impending (remove a time counter)'),
+      svars: { KWImpending: 'DB$ RemoveCounter | Defined$ Self | CounterType$ TIME | CounterNum$ 1' },
+    }];
+  },
+});
+registerFilterProp('impended', (_fc, c) => typeof c !== 'string' && c.cast?.alt === 'impending');
+
 // Fading N (702.32): enters with N fade counters; at your upkeep remove one, and if you can't, sacrifice it.
 registerKeyword('Fading', {
   replacements(_g, _o, arg) {

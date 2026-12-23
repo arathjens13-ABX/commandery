@@ -50,6 +50,13 @@ registerCantBeCountered();
 
 // "produces twice as much of that mana instead" (Mana Reflection, Nyxbloom Ancient) and Damping Sphere: applied where mana
 // abilities resolve (cast.ts applyProduceManaReplacements); registered here so coverage knows the event is handled.
+// "unspent mana becomes colorless instead of being lost" (Kruphix, Horizon Stone): applied by turn.ts as pools empty
+registerReplacement('LoseMana', {
+  handledParams: ['ValidPlayer', 'ActiveZones', 'Description', 'ReplaceWith', 'Secondary'],
+  applies() { return false; },
+  *apply(_rc, ev) { return { ev }; },
+});
+
 registerReplacement('ProduceMana', {
   handledParams: ['ValidCard', 'ValidActivator', 'ManaAmount', 'ActiveZones', 'Description', 'ReplaceWith'],
   applies() { return false; },

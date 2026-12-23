@@ -1,6 +1,6 @@
 import { registerReplacement, registerValue } from '../registry.js';
 import { svarAbility } from '../abilities.js';
-import { filterCtxFor, matchesFilter, withRemembered } from '../filters.js';
+import { filterCtxFor, matchesFilter, withRemembered, cmp } from '../filters.js';
 import { evalNum, ctxForSource } from '../values.js';
 import { runChain } from '../resolve.js';
 import { queryStatic } from '../statics.js';
@@ -41,12 +41,15 @@ export function redirectReplacer(svars: Record<string, string>, name: string | u
 }
 
 registerReplacement('DamageDone', {
-  handledParams: ['ValidSource', 'ValidTarget', 'IsCombat', 'Prevent', 'ReplaceWith', 'ActiveZones', 'Description', 'PreventionEffect', 'AlwaysReplace', 'ValidCard', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone', 'DamageTarget', 'ExecuteMode'],
+  handledParams: ['ValidSource', 'ValidTarget', 'IsCombat', 'Prevent', 'ReplaceWith', 'ActiveZones', 'Description', 'PreventionEffect', 'AlwaysReplace', 'ValidCard', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone', 'DamageTarget', 'ExecuteMode', 'DamageAmount'],
   applies(rc, ev) {
     const p = rc.repl.params;
     if (p.Prevent !== 'True' && !damageAmountReplacer(rc.svars, p.ReplaceWith) && !preventionChain(rc.svars, p) && !redirectReplacer(rc.svars, p.ReplaceWith)) return false;
     if (redirectReplacer(rc.svars, p.ReplaceWith) && !redirectTarget(rc, ev)) return false;
     if ((ev.amount ?? 0) <= 0) return false;
+    // "if a source would deal 3 or less damage to CARDNAME" (Callous Giant)
+    const band = /^(LE|GE|LT|GT|EQ)(\d+)$/.exec(p.DamageAmount ?? '');
+    if (band && !cmp(band[1], ev.amount ?? 0, Number(band[2]))) return false;
     // "the damage can't be prevented" (Banefire with X >= 5, Skullcrack)
     if (p.Prevent === 'True' || p.PreventionEffect === 'True') {
       if (ev.extra?.noPrevention) return false;

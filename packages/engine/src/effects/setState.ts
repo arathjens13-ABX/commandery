@@ -2,16 +2,24 @@
 import { registerEffect } from '../registry.js';
 import { emit } from '../events.js';
 import { EngineUnsupported } from '../resolve.js';
-import { subjects } from './util.js';
+import { subjects, chooseCards } from './util.js';
+import { filterCtxFor, matchesFilter } from '../filters.js';
 import { turnedFaceUp } from '../replacements/turnFaceUp.js';
 
 registerEffect('SetState', {
-  handledParams: ['Mode', 'RememberChanged', 'FaceDownSetType', 'FaceDownPower', 'FaceDownToughness'],
+  handledParams: ['Mode', 'RememberChanged', 'FaceDownSetType', 'FaceDownPower', 'FaceDownToughness', 'Choices', 'ChoiceTitle', 'Mandatory'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     const mode = ab.params.Mode;
     if (mode !== 'Transform' && mode !== 'Flip' && mode !== 'TurnFaceUp' && mode !== 'TurnFaceDown') throw new EngineUnsupported(`SetState ${mode}`);
-    for (const o0 of subjects(ctx, ab, 'Self').objects) {
+    let picked = ab.params.Choices ? [] : subjects(ctx, ab, 'Self').objects;
+    // "you may turn a creature you control face up", "choose an Incubator token you control": picked as it resolves
+    if (ab.params.Choices) {
+      const fc = filterCtxFor(g, ctx.controller, ctx.source, ctx.svars);
+      const cands = g.inZone('battlefield').filter((o) => matchesFilter(fc, ab.params.Choices!, o));
+      if (cands.length) picked = yield* chooseCards(ctx, ctx.controller, cands, ab.params.Mandatory === 'True' ? 1 : 0, 1, ab.params.ChoiceTitle ?? 'Choose a permanent');
+    }
+    for (const o0 of picked) {
       const o = g.obj(o0.id);
       if (!o || o.zone !== 'battlefield') continue;
       if (mode === 'Flip') {
