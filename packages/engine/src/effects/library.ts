@@ -133,6 +133,7 @@ registerEffect('RollDice', {
     for (let i = 0; i < amount; i++) rolled.push(1 + g.int(sides));
     // "ignore the lowest roll" (Pixie Guide, Wyll): the lowest results are dropped before totalling
     const rolls = rv.Ignore > 0 ? [...rolled].sort((a, b) => b - a).slice(0, Math.max(1, amount - rv.Ignore)) : rolled;
+    (g.s.turnInfo.tally ??= {})[`roll:${ctx.controller}`] = (g.s.turnInfo.tally[`roll:${ctx.controller}`] ?? 0) + rolls.length;
     for (const r of rolls) emit(g, { type: 'RolledDie', player: ctx.controller, amount: r, extra: { sides } });
     const total = rolls.reduce((a, b) => a + b, 0) + mod;
     g.log(`${g.pn(ctx.controller)} rolls ${amount > 1 ? `${amount}d${sides}` : `a d${sides}`}: ${rolls.join(' + ')}${mod ? ` ${mod > 0 ? '+' : '-'} ${Math.abs(mod)}` : ''}${amount > 1 || mod ? ` = ${total}` : ''}.`);

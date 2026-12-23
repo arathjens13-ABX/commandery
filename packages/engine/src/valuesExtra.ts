@@ -116,7 +116,7 @@ registerValue('TriggeredPlayersTargets$Amount', (ctx) => (ctx.event?.target?.kin
 // "two or more players have lost the game" (Hot Pursuit, Rampant Frogantua)
 registerValue('PlayerCountHasLost$Amount', (ctx) => ctx.g.s.players.filter((p) => p.status === 'lost').length);
 // PlayerCount<Who>$<Quality>[ filter]
-const WHO: Record<string, string> = { Opponents: 'Opponent', Players: 'Player', PropertyYou: 'You', Remembered: 'Remembered', RegisteredOpponents: 'Opponent', RememberedController: 'RememberedController', RememberedPlayer: 'Remembered', DefinedNonTriggeredTarget: 'NonTriggeredTarget', ThisTargetedPlayer: 'TargetedPlayer', TargetedPlayer: 'TargetedPlayer', Other: 'Opponent', '': 'Player' };
+const WHO: Record<string, string> = { Opponents: 'Opponent', Players: 'Player', PropertyYou: 'You', Remembered: 'Remembered', RegisteredOpponents: 'Opponent', RememberedController: 'RememberedController', RememberedPlayer: 'Remembered', DefinedNonTriggeredTarget: 'NonTriggeredTarget', DefinedNonTargetedController: 'NonTargetedController', ThisTargetedPlayer: 'TargetedPlayer', TargetedPlayer: 'TargetedPlayer', Other: 'Opponent', '': 'Player' };
 for (const [who, def] of Object.entries(WHO)) {
   registerValue(`PlayerCount${who}$*`, (ctx, _a, full) => {
     const g = ctx.g;
@@ -211,6 +211,7 @@ for (const [who, def] of Object.entries(WHO)) {
             return g.s.turnInfo.entered.filter((e) => e.to === zone && (() => { const o = objOrLki(ctx, e.id); return !!o && matchesFilter(fc, em[2], o); })()).length;
           });
         }
+        if (m[2] === 'Speed') return per((p) => g.player(p).speed ?? 0);
         if (m[2] === 'ExploredThisTurn') return per((p) => g.s.turnInfo.tally?.[`explore:${p}`] ?? 0);
         if (m[2] === 'StartingLibrarySize') return per((p) => g.cfg.seats.find((x) => x.id === p)?.library.length ?? 0);
         if (m[2].startsWith('HasProperty')) {
@@ -380,4 +381,23 @@ registerValue('Count$xColorPaid', (ctx, arg) => {
   const by = ctx.source?.cast?.byColor ?? {};
   const spent = arg.trim().split(/\s+/).reduce((a, c) => a + (by[c as keyof typeof by] ?? 0), 0);
   return Math.min(spent, ctx.source?.cast?.x ?? ctx.x ?? 0);
+});
+registerBoolValue('Count$MaxSpeed', (ctx) => (ctx.g.player(ctx.controller).speed ?? 0) >= 4);
+registerValue('Count$YouRollThisTurn', (ctx) => tallyOf(ctx, `roll:${ctx.controller}`));
+// "Merfolk spells you've cast this turn" (Current Curriculum); the card types have their own entries
+registerValue('Count$ThisTurnCast_Merfolk', (ctx) => {
+  const fc = filterCtxOf(ctx);
+  return (ctx.g.s.turnInfo.cast[ctx.controller] ?? []).filter((c) => { const o = objOrLki(ctx, c.id); return !!o && matchesFilter(fc, 'Card.Merfolk', o); }).length;
+});
+// how many nontoken permanents that player has of their second most common color (Call to Arms)
+registerValue('Count$SecondMostProminentColor', (ctx, arg) => {
+  const fc = filterCtxOf(ctx);
+  const spec = arg.trim() || 'Permanent';
+  const objs = ctx.g.inZone('battlefield').filter((o) => matchesFilter(fc, spec, o));
+  return ['W', 'U', 'B', 'R', 'G'].map((c) => objs.filter((o) => (chars(ctx.g, o).colors as string[]).includes(c)).length).sort((a, b) => b - a)[1];
+});
+registerValue('TargetedController$Speed', (ctx) => {
+  const t = ctx.targets.find((x) => x.kind === 'object');
+  const c = t ? ctx.g.obj(t.id)?.controller ?? ctx.g.s.lki[t.id]?.obj.controller : undefined;
+  return c ? ctx.g.player(c).speed ?? 0 : 0;
 });

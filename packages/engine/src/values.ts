@@ -536,6 +536,7 @@ export function registerCoreValues(): void {
   registerBoolValue('Count$Emerged', (ctx) => castAlt(ctx) === 'emerge');
   registerBoolValue('Count$Kicked', (ctx) => ((ctx.item?.kicked || ctx.source?.cast?.kicked || 0) > 0));
   registerBoolValue('Count$OptionalGenericCostPaid', (ctx) => optionalPaid(ctx));
+  registerBoolValue('CastSA>Count$OptionalGenericCostPaid', (ctx) => optionalPaid(ctx));
   registerBoolValue('Count$Bargained', (ctx) => bargained(ctx));
   registerBoolValue('Count$Teamwork', (ctx) => { const pd = ctx.item?.paid ?? ctx.source?.cast?.paid; return !!pd?.teamwork; });
   // Void (EOE): a nonland permanent left the battlefield this turn, or a spell was warped this turn
