@@ -46,7 +46,7 @@ export interface GameObject {
   remembered: string[]; // object ids or "p:<player>"
   imprinted: string[];
   /** Info captured when cast / put on the battlefield (kicker, X, from zone) for Count$Kicked etc. */
-  cast?: { from: ZoneName; x: number; kicked: number; alt?: string; manaSpent: number; colorsSpent: Color[]; byColor?: Partial<Record<Color, number>>; /** optional costs paid as it was cast: offspring, squad (times), promised (gift player), casualty... */ paid?: Record<string, number | string | boolean>; /** the object whose may-play permission it was cast with (MayPlaySource) */ via?: ObjectId };
+  cast?: { from: ZoneName; x: number; kicked: number; alt?: string; manaSpent: number; colorsSpent: Color[]; kinds?: Record<string, number>; byColor?: Partial<Record<Color, number>>; /** optional costs paid as it was cast: offspring, squad (times), promised (gift player), casualty... */ paid?: Record<string, number | string | boolean>; /** the object whose may-play permission it was cast with (MayPlaySource) */ via?: ObjectId };
   /** Adventure: card is in exile "on an adventure" (may be cast as creature later). */
   onAdventure?: boolean;
   /** Foretell (702.143): the turn this card was foretold (exiled face down); it may be cast for its foretell cost on a later turn. */
@@ -94,6 +94,8 @@ export interface PlayerState {
   counters: Record<string, number>;
   mana: ManaPool;
   /** mana that doesn't empty as steps and phases end this turn (PersistentMana$: Savage Ventmaw, Grand Warlord Radha) */
+  /** pool units by the kind of source that made them (Treasure, Snow...), see manaKinds.ts */
+  manaKinds?: Record<string, Partial<Record<string, number>>>;
   persistentMana?: { turn: number; pool: Partial<Record<string, number>> };
   /** mana that lasts until end of combat (Firebending) */
   combatMana?: { turn: number; pool: Partial<Record<string, number>> };
@@ -333,7 +335,7 @@ export interface StackItem {
   /** Unsupported -> manualResolve on resolution */
   manual?: boolean;
   /** Mana ability style (never on the stack, kept for completeness) */
-  manaSpent?: { total: number; colors: Color[]; byColor?: Partial<Record<Color, number>> };
+  manaSpent?: { kinds?: Record<string, number>; total: number; colors: Color[]; byColor?: Partial<Record<Color, number>> };
   /** Spell-specific: face index being cast. */
   faceIndex?: number;
   /** Alternate state for replacement ("additional cost paid") */

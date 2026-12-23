@@ -200,6 +200,7 @@ export function emptyPools(g: G): void {
       if (keepC) keepC[k] = Math.min(keepC[k] ?? 0, kept);
       if (keep) keep[k] = Math.min(keep[k] ?? 0, kept - (keepC?.[k] ?? 0));
       m[k] = kept;
+      for (const t of Object.values(p.manaKinds ?? {})) if (t[k] !== undefined) t[k] = Math.min(t[k]!, kept);
     }
     if (!keep) delete p.persistentMana;
     if (!keepC) delete p.combatMana;

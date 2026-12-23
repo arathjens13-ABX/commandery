@@ -48,7 +48,7 @@ function definedNs(ns: string, def: string): void {
       case 'DifferentCardNames': return new Set(objs.map((o) => charsFor(ctx, o).name)).size;
       case 'Colors': return new Set(objs.flatMap((o) => charsFor(ctx, o).colors)).size;
       case 'CardNumNotedTypes': return sum((o) => String(o.special?.notedTypes ?? '').split(',').filter(Boolean).length);
-      case 'CastTotalManaSpent': return sum((o) => o.cast?.manaSpent ?? 0);
+      case 'CastTotalManaSpent': return sum((o) => (arg.trim() ? o.cast?.kinds?.[arg.trim()] ?? 0 : o.cast?.manaSpent ?? 0));
       case 'Converge': return sum((o) => o.cast?.colorsSpent.length ?? 0);
       case 'Amount': return objs.length + r.players.length;
       case 'LifeTotal': return psum((p) => g.player(p).life);
