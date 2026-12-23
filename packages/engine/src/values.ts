@@ -586,10 +586,18 @@ export function registerCoreValues(): void {
     const fc = filterCtxFor(ctx.g, ctx.controller, ctx.source, ctx.svars);
     return ctx.targets.filter((t) => t.kind === 'object' && objOrLki(ctx, t.id) && matchesFilter(fc, arg, objOrLki(ctx, t.id)!)).length;
   });
+  rv('SVar$CostCountersRemoved', (ctx) => (ctx.scratch.costCountersRemoved as number | undefined) ?? 0);
+  rv('Targeted$CardSumPT', (ctx) => targeted('Power')(ctx) + targeted('Toughness')(ctx));
+  // the chosen card ("Choose a commander you own": Stinging Study)
+  const chosenCard = cardInfo((ctx) => { const ids = new Set([...(ctx.source?.chosen.card ? [ctx.source.chosen.card] : []), ...(ctx.source?.chosen.cards ?? [])]); return [...ids].map((id) => objOrLki(ctx, id)).filter(Boolean) as GameObject[]; });
+  rv('ChosenCard$CardManaCost', chosenCard('ManaCost'));
+  rv('ChosenCard$CardPower', chosenCard('Power'));
   const remembered = cardInfo((ctx) => ctx.remembered.filter((r) => !r.startsWith('p:')).map((r) => objOrLki(ctx, r)).filter(Boolean) as GameObject[]);
   rv('Remembered$CardPower', remembered('Power'));
   rv('Remembered$CardToughness', remembered('Toughness'));
   rv('Remembered$CardManaCost', remembered('ManaCost'));
+  // "the greatest mana value among the revealed cards" (Alexander, Ship's Fool)
+  rv('Remembered$GreatestCardManaCost', (ctx) => Math.max(0, ...ctx.remembered.filter((r) => !r.startsWith('p:')).map((r) => objOrLki(ctx, r)).filter(Boolean).map((o) => chInfo(ctx, o as GameObject, 'ManaCost'))));
   rv('Remembered$Amount', (ctx) => ctx.remembered.length);
   rv('Remembered$Valid', (ctx, arg) => {
     const fc = filterCtxFor(ctx.g, ctx.controller, ctx.source, ctx.svars);

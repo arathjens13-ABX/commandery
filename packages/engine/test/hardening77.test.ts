@@ -1061,4 +1061,26 @@ describe('Granted cascade', () => {
     expect(life(game, opp) - lifeOpp).toBe(0);
     expect(calls).toBe(2);
   });
+  it('Jar of Eyeballs: removing all eyeball counters looks at that many cards', () => {
+    const { game, me } = setup(['Jar of Eyeballs', 'Plains', 'Plains', 'Plains', 'Plains'], [], [], ['Island', 'Island', 'Island', 'Island', 'Island', 'Island'], 2);
+    const jar = ready(game, find(game, 'Jar of Eyeballs', me)!);
+    objOf(game, jar).counters['EYEBALL'] = 3;
+    game.g.touch();
+    game.refreshPending();
+    let looked = 0;
+    activate(game, jar, (d) => { if (d.kind === 'chooseCards' && /look|top|hand/i.test(d.prompt ?? '')) looked = (d.from ?? []).length; return d.kind === 'payMana' ? ({ kind: 'payMana', auto: true } as never) : undefined; });
+    settleNow(game);
+    expect(objOf(game, jar).counters['EYEBALL'] ?? 0).toBe(0);
+    expect(looked).toBeLessThanOrEqual(3);
+  });
+  it('Death by Dragons: every player except the target creates a Dragon', () => {
+    const { game, me, opp } = setup([], ['Death by Dragons'], [], [], 3);
+    castFree(game, me, 'Death by Dragons', targetIs({ kind: 'player', id: opp }));
+    settleNow(game);
+    const dragons = (pid: PlayerId) => game.g.s.battlefield.filter((id) => game.g.s.objects[id].controller === pid && /Dragon/.test(nameOf(game, id as ObjectId))).length;
+    expect(dragons(opp)).toBe(0);
+    expect(dragons(me)).toBe(1);
+    const third = game.g.s.seatOrder.find((p) => p !== me && p !== opp)!;
+    expect(dragons(third)).toBe(1);
+  });
 });

@@ -86,7 +86,17 @@ export function resolveDefined(ctx: Ctx, def: string | undefined, ownTargets?: T
       // "You and target opponent each draw two cards" (Princess Irulan, Words of Wisdom-likes)
       case 'TargetedAndYou': refToResult(ctx, targets, out); if (!out.players.includes(ctx.controller)) out.players.unshift(ctx.controller); break;
       case 'ParentTarget': refToResult(ctx, ctx.parentTargets ?? targets, out); break;
-      case 'TargetedPlayer': for (const t of targets) if (t.kind === 'player') out.players.push(t.id); break;
+      case 'TargetedPlayer': case 'ThisTargetedPlayer': for (const t of targets) if (t.kind === 'player') out.players.push(t.id); break;
+      // "each player other than target player creates a token" (Death by Dragons)
+      case 'NonTargeted': { const tp = new Set(targets.filter((t) => t.kind === 'player').map((t) => t.id)); for (const p of g.alivePlayers()) if (!tp.has(p.id)) out.players.push(p.id); break; }
+      case 'Caster': out.players.push(ctx.controller); break;
+      case 'ParentTargetedController': {
+        for (const t of ctx.parentTargets ?? targets) {
+          if (t.kind === 'player') out.players.push(t.id);
+          else { const o = objOrLki(ctx, t.id); if (o) out.players.push(o.controller); }
+        }
+        break;
+      }
       // after a vote (Mode$ Vote triggers): opponents who voted for a choice you voted for / for a choice you didn't
       case 'TriggeredOpponentVotedSame': case 'TriggeredOpponentVotedDiff': out.players.push(...votedOpponents(ctx, d === 'TriggeredOpponentVotedSame')); break;
       case 'TargetedCard': for (const t of targets) if (t.kind === 'object') refToResult(ctx, [t], out); break;
