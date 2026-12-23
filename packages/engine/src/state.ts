@@ -378,7 +378,7 @@ export interface TurnInfo {
   /** Per-turn event tallies used by Count$ values / filters (WS-C1): sacrificed permanents, exploring, etc. */
   tally?: Record<string, number>;
   /** activated abilities this turn: source object, its controller, and loyalty / equip flags (Count$ThisTurnActivated) */
-  activatedLog?: { id: ObjectId; controller: PlayerId; loyalty: boolean; equip: boolean }[];
+  activatedLog?: { id: ObjectId; controller: PlayerId; loyalty: boolean; equip: boolean; exhaust?: boolean }[];
   /** Permanents sacrificed this turn (LKI ids) and who sacrificed them. */
   sacrificedIds?: { by: PlayerId; id: ObjectId }[];
 }

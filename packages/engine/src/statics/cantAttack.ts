@@ -52,7 +52,7 @@ registerStatic('CantBlockBy', {
   },
 });
 registerStatic('MustAttack', {
-  handledParams: ['ValidCreature', 'ValidCard', 'EffectZone', 'Description', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone'],
+  handledParams: ['ValidCreature', 'ValidCard', 'MustAttack', 'EffectZone', 'Description', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone'],
   applies(sc, subject) {
     if (!subject || typeof subject === 'string') return false;
     const key = sc.st.params.ValidCreature !== undefined ? 'ValidCreature' : 'ValidCard';

@@ -520,6 +520,7 @@ export function registerCoreValues(): void {
   rv('Count$PermanentsToGraveyardThisTurn', (ctx) => ctx.g.s.turnInfo.tally?.bf2gy ?? 0);
   rv('Count$KWStormBefore', (ctx) => Number((ctx.event?.extra as { stormBefore?: number } | undefined)?.stormBefore ?? 0));
   rv('Count$YourLifeTotal', (ctx) => ctx.g.player(ctx.controller).life);
+  rv('Count$OppGreatestLifeTotal', (ctx) => Math.max(0, ...ctx.g.opponents(ctx.controller).map((p) => ctx.g.player(p).life)));
   // the Ring (701.54): how many times the Ring has tempted you
   rv('Count$RingTemptedYou', (ctx) => ctx.g.player(ctx.controller).ringTempted ?? 0);
   rv('Count$NumRingTempted', (ctx) => ctx.g.player(ctx.controller).ringTempted ?? 0);

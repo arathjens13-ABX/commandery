@@ -2,6 +2,7 @@
 import { registerFilterProp, registerFilterPropPrefix } from './registry.js';
 import { matchesFilter, definedSetHas, DEFINED_WORDS, definedSet, isPlayerCand, charsOf, asObject as obj, type FilterCtx } from './filters.js';
 import type { GameObject } from './state.js';
+import type { G } from './core.js';
 import { chars } from './characteristics.js';
 import type { PlayerId } from '@commandery/shared';
 
@@ -544,3 +545,8 @@ r('NameNotEnchantingEnchantedPlayer', (fc, c) => {
   const o = obj(c); const who = fc.source?.attachedTo;
   return !!o && !!who && !fc.g.inZone('battlefield').some((x) => x.attachedTo === who && fc.g.nameOf(x) === fc.g.nameOf(o));
 });
+
+// "with three or more creature cards above it" (Ashen Ghoul, Death Spark): later graveyard arrivals are above
+const graveAt = (fc: { g: G }, id: string | undefined) => { const o = id ? fc.g.obj(id) : undefined; return o?.zone === 'graveyard' ? { o, i: fc.g.s.lists[o.owner].graveyard.indexOf(o.id) } : undefined; };
+r('Above', (fc, c) => { const me = graveAt(fc, fc.source?.id), x = graveAt(fc, typeof c === 'string' ? c : c.id); return !!me && !!x && x.o.owner === me.o.owner && x.i > me.i; });
+r('DirectlyAbove', (fc, c) => { const me = graveAt(fc, fc.source?.id), x = graveAt(fc, typeof c === 'string' ? c : c.id); return !!me && !!x && x.o.owner === me.o.owner && x.i === me.i + 1; });

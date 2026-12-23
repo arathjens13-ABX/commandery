@@ -6,6 +6,7 @@ import type { GameObject } from '../state.js';
 import { matchesFilter } from '../filters.js';
 import { staticFc } from './common.js';
 
+const COMBAT_STEPS = ['beginCombat', 'declareAttackers', 'declareBlockers', 'firstStrikeDamage', 'combatDamage', 'endCombat'];
 const COND = ['EffectZone', 'Description', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone'];
 
 registerStatic('CastWithFlash', {
@@ -24,7 +25,7 @@ registerStatic('CantBeCast', {
   applies(sc, subject, extra) {
     if (!subject || typeof subject === 'string') return false;
     // "Players can't cast spells during combat" (Basandra): Phases$ BeginCombat->EndCombat
-    if (sc.st.params.Phases === 'BeginCombat->EndCombat' && !['beginCombat', 'declareAttackers', 'declareBlockers', 'firstStrikeDamage', 'combatDamage', 'endCombat'].includes(sc.g.s.step)) return false;
+    if (sc.st.params.Phases === 'BeginCombat->EndCombat' && !COMBAT_STEPS.includes(sc.g.s.step)) return false;
     const player = extra?.player as string | undefined;
     if (sc.st.params.Caster && player && !matchesFilter(staticFc(sc), sc.st.params.Caster, player)) return false;
     // "can't cast more than one spell each turn" (Rule of Law, Deafening Silence-likes): only once the limit is reached
@@ -54,10 +55,36 @@ registerStatic('MustTarget', {
     return matchSubject(sc, 'ValidTarget', subject);
   },
 });
-registerStatic('CantBeActivated', {
-  handledParams: ['ValidCard', 'ValidSA', 'Activator', ...COND],
+// "can boast twice", "activate exhaust abilities as though they haven't been activated" (Birgi, Elvish Refueler, Wonder Man)
+registerStatic('Activations', {
+  handledParams: ['ValidCard', 'ValidSA', 'ValidPlayer', 'MinLimit', 'PlayerTurn', ...COND],
   applies(sc, subject, extra) {
     if (!subject || typeof subject === 'string') return false;
+    const p = sc.st.params;
+    const player = extra?.player as string | undefined;
+    if (p.ValidSA !== `Activated.${extra?.kind}`) return false;
+    if (p.ValidPlayer && player && !matchSubject(sc, 'ValidPlayer', player)) return false;
+    if (p.PlayerTurn === 'True' && sc.g.s.activePlayer !== sc.controller) return false;
+    return p.ValidCard ? matchSubject(sc, 'ValidCard', subject) : subject.controller === player;
+  },
+});
+// "Spend only mana produced by basic lands to cast this spell" (Imperiosaur, Myr Superion, Hogaak)
+registerStatic('ManaRestriction', {
+  handledParams: ['ValidSource', 'InvertValidSource', ...COND],
+  // applies when this source's mana may NOT be spent on the spell
+  applies(sc, subject, extra) {
+    const src = extra?.source as GameObject | undefined;
+    if (!subject || typeof subject === 'string' || subject.id !== sc.source.id || !src) return false;
+    if (sc.st.params.InvertValidSource === 'True') return true; // "you can't spend mana to cast this spell"
+    const types = sc.st.params.ValidSource.replace(/\+inZoneBattlefield/g, '');
+    return !matchesFilter(staticFc(sc), types, src);
+  },
+});
+registerStatic('CantBeActivated', {
+  handledParams: ['ValidCard', 'ValidSA', 'Activator', 'Phases', ...COND],
+  applies(sc, subject, extra) {
+    if (!subject || typeof subject === 'string') return false;
+    if (sc.st.params.Phases === 'BeginCombat->EndCombat' && !COMBAT_STEPS.includes(sc.g.s.step)) return false;
     const player = extra?.player as string | undefined;
     if (sc.st.params.Activator && player && !matchesFilter(staticFc(sc), sc.st.params.Activator, player)) return false;
     // "ValidSA$ Activated.!ManaAbility" (Pithing Needle, Sorcerous Spyglass): which abilities of the card are stopped

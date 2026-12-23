@@ -243,12 +243,15 @@ registerValue('Count$*', (ctx, arg) => {
   const act = /^ThisTurnActivated_Activated\.(.+)$/.exec(arg.split(' ')[0]);
   if (act) {
     const parts = act[1].split('+');
-    const wantEquip = parts.includes('Equip'), wantLoyalty = parts.includes('Loyalty');
-    const rest = parts.filter((x) => x !== 'Equip' && x !== 'Loyalty' && x !== 'inZoneBattlefield');
+    const wantEquip = parts.includes('Equip'), wantLoyalty = parts.includes('Loyalty'), wantExhaust = parts.includes('Exhaust'), mine = parts.includes('YouCtrl');
+    const rest = parts.filter((x) => x !== 'Equip' && x !== 'Loyalty' && x !== 'Exhaust' && x !== 'YouCtrl' && x !== 'inZoneBattlefield');
     const fc = filterCtxOf(ctx);
     return (ctx.g.s.turnInfo.activatedLog ?? []).filter((e) => {
       if (wantEquip && !e.equip) return false;
       if (wantLoyalty && !e.loyalty) return false;
+      if (wantExhaust && !e.exhaust) return false;
+      // "you've activated": who activated it, even if the permanent is gone or changed hands
+      if (mine && e.controller !== ctx.controller) return false;
       const o = objOrLki(ctx, e.id);
       if (!o) return false;
       const TYPES = ['Card', 'Permanent', 'Artifact', 'Creature', 'Enchantment', 'Land', 'Planeswalker', 'Battle'];

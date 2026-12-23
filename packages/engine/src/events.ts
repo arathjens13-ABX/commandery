@@ -180,6 +180,8 @@ function commonTriggerChecks(g: G, tc: TrigCtx, _ev: GameEvent): boolean {
     if ((a.power ?? 0) <= (b.power ?? 0) && (a.toughness ?? 0) <= (b.toughness ?? 0)) return false;
   }
   if (p.PlayerTurn === 'True' && g.s.activePlayer !== ctrl) return false;
+  // "if a player has more life than each other player" (Ghazbán Ogre, Wild Dogs)
+  if (p.APlayerHasMoreLifeThanEachOther === 'True') { const l = g.alivePlayers().map((x) => x.life).sort((a, b) => b - a); if (l.length > 1 && l[0] === l[1]) return false; }
   if (p.OpponentTurn === 'True' && g.s.activePlayer === ctrl) return false;
   // "sacrifice it unless {W} was spent to cast it" (ManaNotSpent$ W, Court Hussar): no trigger when that mana was spent
   if (p.ManaNotSpent) {
