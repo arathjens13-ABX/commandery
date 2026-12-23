@@ -209,6 +209,6 @@ export function tableProblems(g: G): { sig: string; card: string; detail: string
 /** Real cards per owner (not tokens or copies): a card must never vanish from the game. */
 export function cardCounts(g: G): Record<string, number> {
   const n: Record<string, number> = {};
-  for (const o of Object.values(g.s.objects)) if (!o.isToken && o.cardId && !o.variant) n[o.owner] = (n[o.owner] ?? 0) + 1 + (o.mergedParts?.filter((m) => !m.isToken && m.cardId).length ?? 0);
+  for (const o of Object.values(g.s.objects)) if (!o.variant) n[o.owner] = (n[o.owner] ?? 0) + (!o.isToken && o.cardId ? 1 : 0) + (o.mergedParts?.filter((m) => !m.isToken && m.cardId).length ?? 0);
   return n;
 }
