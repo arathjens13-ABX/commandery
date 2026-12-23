@@ -62,7 +62,7 @@ export function resolveDefined(ctx: Ctx, def: string | undefined, ownTargets?: T
     const d = raw.trim();
     const targets = ownTargets ?? ctx.targets;
     switch (d) {
-      case 'Self': case 'Parent': {
+      case 'Self': case 'Parent': case 'CorrectedSelf': {
         const o = ctx.source ?? (ctx.sourceLki?.obj);
         if (o) out.objects.push(o);
         break;
@@ -91,6 +91,8 @@ export function resolveDefined(ctx: Ctx, def: string | undefined, ownTargets?: T
       // "each player other than target player creates a token" (Death by Dragons)
       case 'NonTargeted': { const tp = new Set(targets.filter((t) => t.kind === 'player').map((t) => t.id)); for (const p of g.alivePlayers()) if (!tp.has(p.id)) out.players.push(p.id); break; }
       case 'Caster': out.players.push(ctx.controller); break;
+      case 'CardController': { const o = ctx.source ?? ctx.sourceLki?.obj; out.players.push(o?.controller ?? ctx.controller); break; }
+      case 'ImprintedLKI': remToResult(ctx, ctx.imprinted, out, true); break;
       case 'Convoked': { const raw = ctx.source?.cast?.paid?.convoked ?? ctx.sourceLki?.obj.cast?.paid?.convoked; const ids = typeof raw === 'string' && raw ? raw.split(',') : []; for (const id of ids) { const o = g.obj(id); if (o) out.objects.push(o); } break; }
       case 'ParentTargetedController': {
         for (const t of ctx.parentTargets ?? targets) {
@@ -101,7 +103,7 @@ export function resolveDefined(ctx: Ctx, def: string | undefined, ownTargets?: T
       }
       // after a vote (Mode$ Vote triggers): opponents who voted for a choice you voted for / for a choice you didn't
       case 'TriggeredOpponentVotedSame': case 'TriggeredOpponentVotedDiff': out.players.push(...votedOpponents(ctx, d === 'TriggeredOpponentVotedSame')); break;
-      case 'TargetedCard': for (const t of targets) if (t.kind === 'object') refToResult(ctx, [t], out); break;
+      case 'TargetedCard': case 'ThisTargetedCard': for (const t of targets) if (t.kind === 'object') refToResult(ctx, [t], out); break;
       case 'TargetedController': case 'TargetedOwner': case 'TargetedOrController': case 'ThisTargetedController': {
         for (const t of targets) {
           if (t.kind === 'player') out.players.push(t.id);
@@ -119,7 +121,7 @@ export function resolveDefined(ctx: Ctx, def: string | undefined, ownTargets?: T
         for (const p of g.alivePlayers()) if (!ctrls.has(p.id)) out.players.push(p.id);
         break;
       }
-      case 'Remembered': remToResult(ctx, ctx.remembered, out); break;
+      case 'Remembered': case 'RememberedCard': remToResult(ctx, ctx.remembered, out); break;
       // remembered "as it last existed" (RememberLKI$): a card that left the battlefield still counts for its controller / power
       case 'DirectRemembered': remToResult(ctx, ctx.remembered, out, true); break;
       case 'RememberedPlayer': for (const r of ctx.remembered) if (r.startsWith('p:')) out.players.push(r.slice(2)); break;
@@ -195,7 +197,7 @@ export function resolveDefined(ctx: Ctx, def: string | undefined, ownTargets?: T
       case 'TriggeredPlayer': case 'TriggeredActivator': case 'TriggeredCardController.': if (ev?.player) out.players.push(ev.player); break;
       case 'TriggeredSourceCard': case 'TriggeredSource': case 'TriggeredSourceLKICopy': case 'TriggeredSources': if (ev?.source) { const o = objOrLki(ctx, ev.source); if (o) out.objects.push(o); } break;
       case 'TriggeredSourceController': if (ev?.source) { const o = objOrLki(ctx, ev.source); if (o) out.players.push(o.controller); } break;
-      case 'TriggeredTarget': case 'TriggeredTargets': if (ev?.target) refToResult(ctx, [ev.target], out); break;
+      case 'TriggeredTarget': case 'TriggeredTargets': case 'TriggeredTargetLKICopy': if (ev?.target) refToResult(ctx, [ev.target], out); break;
       case 'TriggeredDefender': case 'TriggeredDefendingPlayer': {
         if (ev?.defender) {
           if (ev.defender.kind === 'player') out.players.push(ev.defender.id);
@@ -236,8 +238,8 @@ export function resolveDefined(ctx: Ctx, def: string | undefined, ownTargets?: T
         if (typeof pr === 'string') out.players.push(pr);
         break;
       }
-      case 'Sacrificed': case 'Discarded': case 'Exiled': case 'Cost': case 'Collected': case 'Beheld': {
-        const key = d === 'Sacrificed' ? 'sacrificed' : d === 'Discarded' ? 'discarded' : d === 'Collected' ? 'collected' : d === 'Beheld' ? 'beheld' : 'exiled';
+      case 'Sacrificed': case 'SacrificedCards': case 'Discarded': case 'Exiled': case 'Cost': case 'Collected': case 'Beheld': {
+        const key = d.startsWith('Sacrificed') ? 'sacrificed' : d === 'Discarded' ? 'discarded' : d === 'Collected' ? 'collected' : d === 'Beheld' ? 'beheld' : 'exiled';
         const ids = (ctx.scratch[key] as GameObject[] | undefined) ?? [];
         out.objects.push(...ids);
         break;

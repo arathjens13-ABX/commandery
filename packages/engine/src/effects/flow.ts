@@ -117,7 +117,7 @@ registerEffect('RepeatEach', {
 });
 
 registerEffect('Repeat', {
-  handledParams: ['RepeatSubAbility', 'RepeatCheckSVar', 'RepeatSVarCompare', 'MaxRepeat', 'RepeatOptional', 'RepeatOptionalDecider'],
+  handledParams: ['RepeatSubAbility', 'RepeatCheckSVar', 'RepeatSVarCompare', 'RepeatPresent', 'RepeatDefined', 'RepeatCompare', 'MaxRepeat', 'RepeatOptional', 'RepeatOptionalDecider'],
   *resolve(ctx, ab) {
     const p = ab.params;
     const sub = svarAbility(ctx.svars, p.RepeatSubAbility);
@@ -125,13 +125,20 @@ registerEffect('Repeat', {
     ensureUntargeted(ctx, sub);
     // "You may repeat this process any number of times" (Ad Nauseam): only the player's choice ends the loop
     // "Repeat the following process X times" (Torment of Hailfire, Full Flowering): a plain counted loop
-    const counted = !(p.RepeatCheckSVar && p.RepeatSVarCompare) && p.RepeatOptional !== 'True' && p.MaxRepeat !== undefined;
-    if (!(p.RepeatCheckSVar && p.RepeatSVarCompare) && p.RepeatOptional !== 'True' && !counted) throw new EngineUnsupported('Repeat without a loop condition');
+    // a check without a compare means "while it's nonzero" (Eureka); RepeatPresent$ counts the RepeatDefined$ cards matching it
+    const looping = !!p.RepeatCheckSVar || !!p.RepeatPresent;
+    const counted = !looping && p.RepeatOptional !== 'True' && p.MaxRepeat !== undefined;
+    if (!looping && p.RepeatOptional !== 'True' && !counted) throw new EngineUnsupported('Repeat without a loop condition');
     const max = p.MaxRepeat !== undefined ? evalNum(ctx, p.MaxRepeat) : 1000;
     for (let i = 0; i < Math.min(max, 200); i++) {
       yield* runChain(ctx, sub, p.RepeatSubAbility, ctx.targets);
       // "repeat this process until / while": loop again while the compare holds
-      if (p.RepeatCheckSVar && p.RepeatSVarCompare && !compareStr(ctx, evalNum(ctx, p.RepeatCheckSVar), p.RepeatSVarCompare)) break;
+      if (p.RepeatCheckSVar && !compareStr(ctx, evalNum(ctx, p.RepeatCheckSVar), p.RepeatSVarCompare ?? 'GE1')) break;
+      if (p.RepeatPresent) {
+        const fc = filterCtxOf(ctx);
+        const pool = p.RepeatDefined ? resolveDefined(ctx, p.RepeatDefined).objects : ctx.g.inZone('battlefield');
+        if (!compareStr(ctx, pool.filter((o) => matchesFilter(fc, p.RepeatPresent, o)).length, p.RepeatCompare ?? p.RepeatSVarCompare ?? 'GE1')) break;
+      }
       if (p.RepeatOptional === 'True') {
         if (ctx.g.player(ctx.controller).life <= 0 || ctx.g.s.lists[ctx.controller].library.length === 0) break;
         const who = p.RepeatOptionalDecider ? resolveDefined(ctx, p.RepeatOptionalDecider).players[0] ?? ctx.controller : ctx.controller;

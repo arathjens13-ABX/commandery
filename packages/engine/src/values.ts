@@ -416,6 +416,13 @@ export function registerCoreValues(): void {
   rv('TargetedPlayer$DamageThisTurn', (ctx) => { const t = ctx.targets.find((x) => x.kind === 'player'); return t ? ctx.g.s.turnInfo.damageDealtToPlayers[t.id as never] ?? 0 : 0; });
   rv('Count$Valid', countZone('battlefield'));
   rv('Count$ValidBattlefield', countZone('battlefield'));
+  // as countZone('battlefield'): the engine resolves these while the objects are still there
+  rv('Count$LastStateBattlefieldWithFallback', countZone('battlefield'));
+  rv('Count$TopOfLibraryCMC', (ctx) => { const lib = ctx.g.s.lists[ctx.controller].library; const o = lib.length ? ctx.g.s.objects[lib[lib.length - 1]] : undefined; return o ? chars(ctx.g, o).cmc : 0; });
+  rv('Count$EnchantedControllerCreatures', (ctx) => { const host = ctx.source?.attachedTo ? ctx.g.s.objects[ctx.source.attachedTo] : undefined; return host ? ctx.g.battlefieldOf(host.controller).filter((o) => chars(ctx.g, o).types.includes('creature')).length : 0; });
+  // chroma: mana symbols of that color among mana costs of permanents you control
+  rv('Count$Chroma', (ctx, arg) => { const col = ({ white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' } as Record<string, string>)[(arg ?? '').replace(/^\./, '').toLowerCase()]; return col ? ctx.g.battlefieldOf(ctx.controller).reduce((n, o) => n + [...(chars(ctx.g, o).manaCost ?? '').matchAll(/\{([^}]+)\}/g)].filter((m) => m[1].includes(col)).length, 0) : 0; });
+  registerBoolValue('Count$Landfall', (ctx) => ctx.g.s.turnInfo.entered.some((e) => e.to === 'battlefield' && e.controller === ctx.controller && e.types.includes('land')));
   rv('Count$ValidGraveyard', countZone('graveyard'));
   rv('Count$ValidBattlefield,Command', countZone(['battlefield', 'command']));
   rv('Count$ValidCommand', countZone('command'));
@@ -550,6 +557,8 @@ export function registerCoreValues(): void {
   });
   // turns you've begun this game, counting this one (Black Tulip, Jace Reawakened)
   rv('Count$YourTurns', (ctx) => ctx.g.s.turnsTaken?.[ctx.controller] ?? 0);
+  // "if you weren't the starting player" (Desert Cenote): X.<then>.<else>
+  rv('Count$StartingPlayer', (ctx, arg) => { const m = /^\.?(\d+)\.(\d+)/.exec(arg ?? ''); const yes = ctx.g.s.startingPlayer === ctx.controller; return m ? Number(yes ? m[1] : m[2]) : yes ? 1 : 0; });
   // "Count$ThisTurnCast_<Type>[.<props>]": spells you cast this turn of that type; extra props (nonLegendary, nonCreature, White...)
   // are checked against the spell's object or its last-known information
   for (const T of ['Card', 'Instant', 'Sorcery', 'Creature', 'Artifact', 'Enchantment', 'Planeswalker', 'Battle']) {
@@ -625,6 +634,7 @@ export function registerCoreValues(): void {
   const sacrificed = cardInfo((ctx) => (ctx.scratch.sacrificed as GameObject[] | undefined) ?? []);
   rv('Collected$Amount', (ctx) => ((ctx.scratch.collected as unknown[] | undefined) ?? []).length);
   rv('Sacrificed$CardPower', sacrificed('Power'));
+  rv('Sacrificed$CardTypes', (ctx) => new Set(((ctx.scratch.sacrificed as GameObject[] | undefined) ?? []).flatMap((o) => (ctx.g.s.lki[o.id]?.chars ?? chars(ctx.g, o)).types)).size);
   rv('Sacrificed$CardToughness', sacrificed('Toughness'));
   rv('Spawner>Sacrificed$CardPower', (ctx) => parseInt(ctx.svars.__SpawnerSacP ?? '', 10) || sacrificed('Power')(ctx));
   rv('Spawner>Sacrificed$CardToughness', (ctx) => parseInt(ctx.svars.__SpawnerSacT ?? '', 10) || sacrificed('Toughness')(ctx));
