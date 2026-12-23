@@ -62,9 +62,14 @@ function removeFromZone(g: G, o: GameObject): void {
   }
 }
 
+/** 701.3 "becomes unattached": say so for Grafted Exoskeleton and friends. ev.card is what it came off. */
+export function unattached(g: G, att: GameObject, from: ObjectId): void {
+  emit(g, { type: 'Unattached', card: from, extra: { attachment: att.id } });
+}
+
 /** Detach everything attached to `o` (they stay on the battlefield; SBA cleans up auras). */
 function unattachAll(g: G, id: ObjectId): void {
-  for (const x of Object.values(g.s.objects)) if (x.attachedTo === id) { x.attachedTo = undefined; x.lastAttachedTo = id; }
+  for (const x of Object.values(g.s.objects)) if (x.attachedTo === id) { if (x.zone === 'battlefield') unattached(g, x, id); x.attachedTo = undefined; x.lastAttachedTo = id; }
 }
 
 export function newObject(g: G, base: Partial<GameObject> & Pick<GameObject, 'owner' | 'zone'>): GameObject {
@@ -128,6 +133,8 @@ export function* moveObject(g: G, id: ObjectId, to: ZoneName, opts: MoveOpts = {
     };
     if (resp.kind === 'options' && resp.ids[0] === 'yes') dest = 'command';
   }
+  // an Equipment that leaves the battlefield stops being attached first, while it can still see that happen
+  if (from === 'battlefield' && dest !== 'battlefield' && old.attachedTo !== undefined && g.s.objects[old.attachedTo]) unattached(g, old, old.attachedTo as ObjectId);
   const evx = (ev.extra ?? {}) as { tapped?: boolean; counters?: Record<string, number>; faceDown?: boolean };
   // Riot (702.136): "You may have this permanent enter with an additional +1/+1 counter. If you don't, it gains haste."
   // Read off the permanent as it would exist on the battlefield (614.12), so Rhythm of the Wild's granted riot counts.
@@ -628,6 +635,7 @@ export function shuffleLibrary(g: G, player: PlayerId): void {
 }
 
 export function attachTo(g: G, att: GameObject, to: GameObject | null): void {
+  if (att.attachedTo !== undefined && att.attachedTo !== to?.id && g.s.objects[att.attachedTo]) unattached(g, att, att.attachedTo as ObjectId);
   att.attachedTo = to?.id;
   g.touch();
   if (to) emit(g, { type: 'Attached', card: att.id, target: { kind: 'object', id: to.id } });

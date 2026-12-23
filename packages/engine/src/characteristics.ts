@@ -332,6 +332,13 @@ function affects(g: G, e: EffInst, o: GameObject): boolean {
   return matchesFilter(fc, spec, o);
 }
 
+/** GainsValidAbilities$: "all loyalty abilities of ...", "... activated abilities that aren't mana abilities". */
+function gainable(ab: ScriptAbility, spec: string | undefined): boolean {
+  const want = /^Activated\.(!)?(Loyalty|ManaAbility)$/.exec(spec ?? '');
+  if (!want) return true;
+  const is = want[2] === 'Loyalty' ? ab.params.Planeswalker === 'True' || /Counter<\d+\/LOYALTY>/.test(ab.params.Cost ?? '') : ab.api === 'Mana';
+  return is !== !!want[1];
+}
 function gainAbilitiesOf(g: G, e: EffInst, o: GameObject, c: Chars, p: Record<string, string>): void {
   const src = e.source;
   const pool: GameObject[] = [];
@@ -353,7 +360,7 @@ function gainAbilitiesOf(g: G, e: EffInst, o: GameObject, c: Chars, p: Record<st
   }
   for (const x of pool) {
     const f = g.face(x);
-    if (p.GainsAbilitiesOf || p.GainsAbilitiesOfDefined) for (const ab of f.abilities) if (ab.kind === 'AB' && !c.abilities.some((a) => a.raw === ab.raw)) c.abilities.push(ab);
+    if (p.GainsAbilitiesOf || p.GainsAbilitiesOfDefined) for (const ab of f.abilities) if (ab.kind === 'AB' && gainable(ab, p.GainsValidAbilities) && !c.abilities.some((a) => a.raw === ab.raw)) c.abilities.push(ab);
     if (p.GainsTriggerAbsOf) for (const t of f.triggers) if (!c.triggers.some((a) => a.raw === t.raw)) c.triggers.push(t);
     for (const [k, v] of Object.entries(f.svars)) if (!(k in c.svars)) c.svars[k] = v;
   }

@@ -17,6 +17,7 @@ import { matchesFilter, filterCtxFor } from '../filters.js';
 import { resolveDefined } from '../defined.js';
 import { evalNum } from '../values.js';
 import type { ScriptAbility } from '@commandery/shared';
+import { emit } from '../events.js';
 
 /** Mods of a `StaticEffect$` SVar (`Mode$ Continuous | Affected$ Card.IsRemembered | AddType$ Zombie | AddColor$ Black`). */
 export function staticEffectMods(ctx: Ctx, name: string): Mods | null {
@@ -287,6 +288,8 @@ registerEffect('ChangeZone', {
         let tot = 0;
         chosen = chosen.filter((o) => { const v = p.WithTotalCMC ? chars(g, o).cmc : chars(g, o).power ?? 0; if (tot + v > cap) return false; tot += v; return true; });
       }
+      // "Whenever an opponent searches their library" (Archivist of Oghma, Ob Nixilis)
+      if (fromLibrary) emit(g, { type: 'SearchedLibrary', player: searcher, extra: { owner } });
       if (fromLibrary && !knownCards) g.log(`${g.pn(searcher)} searches ${searcher === owner ? 'their' : g.pn(owner) + "'s"} library.`);
       if (chosen.length && (p.Reveal === 'True' || (dest !== 'hand' && dest !== 'battlefield' && p.NoReveal !== 'True' && false))) {
         g.s.revealed.push({ id: ++g.s.nextReveal, cards: chosen.map((o) => o.id), by: searcher, to: 'all', reason: ctx.sourceName });
@@ -368,7 +371,7 @@ function followMoved(ctx: Ctx, o: GameObject): GameObject | undefined {
 }
 
 registerEffect('ChangeZoneAll', {
-  handledParams: ['ChangeType', 'Origin', 'Destination', 'Defined', 'DefinedPlayer', 'Tapped', 'RememberChanged', 'LibraryPosition', 'GainControl', 'Shuffle', 'ChangeTypeDesc', 'Chooser', 'UnlessCost', 'Imprint', 'Optional', 'FaceDown', 'ExileFaceDown', 'RandomOrder', 'UseAllOriginZones', 'StaticEffect', 'AlreadyRevealed', 'Duration'],
+  handledParams: ['ChangeType', 'Origin', 'Destination', 'Defined', 'DefinedPlayer', 'Tapped', 'RememberChanged', 'LibraryPosition', 'GainControl', 'Shuffle', 'ChangeTypeDesc', 'Chooser', 'UnlessCost', 'Imprint', 'Optional', 'FaceDown', 'ExileFaceDown', 'RandomOrder', 'UseAllOriginZones', 'StaticEffect', 'AlreadyRevealed', 'Duration', 'ChangeNum'],
   aiKind: 'wrath',
   *resolve(ctx, ab) {
     const g = ctx.g;
@@ -397,6 +400,7 @@ registerEffect('ChangeZoneAll', {
     }
     // "put them on the bottom of their owners' libraries in a random order"
     if (p.RandomOrder === 'True') for (let i = cands.length - 1; i > 0; i--) { const j = g.int(i + 1); [cands[i], cands[j]] = [cands[j], cands[i]]; }
+    if (p.ChangeNum !== undefined && p.ChangeNum !== 'All') cands.splice(Math.max(0, num(ctx, ab, 'ChangeNum', 1)));
     const moved = yield* moveAll(ctx, ab, cands, dest, ctx.controller);
     if (origins.includes('library') || (dest === 'library' && (p.LibraryPosition === undefined || p.Shuffle === 'True'))) for (const pl of g.alivePlayers()) if (p.Shuffle !== 'False') shuffleLibrary(g, pl.id);
     if (moved.length) g.log(`${ctx.sourceName} moves ${moved.length} card${moved.length > 1 ? 's' : ''} to the ${dest}.`);

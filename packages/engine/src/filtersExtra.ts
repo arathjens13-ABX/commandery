@@ -2,6 +2,7 @@
 import { registerFilterProp, registerFilterPropPrefix } from './registry.js';
 import { matchesFilter, definedSetHas, DEFINED_WORDS, definedSet, isPlayerCand, charsOf, asObject as obj, type FilterCtx } from './filters.js';
 import type { GameObject } from './state.js';
+import { chars } from './characteristics.js';
 import type { PlayerId } from '@commandery/shared';
 
 import { goaders } from './combat.js';
@@ -476,5 +477,18 @@ for (const name of EXTREMES) {
     pool = pool.filter(fits);
     if (!pool.some((x) => x.id === o.id)) return false;
     return pool.every((x) => (/^greatest/i.test(way) ? read(x) <= read(o) : read(x) >= read(o)));
+  });
+}
+
+// "the top creature card of your graveyard" (Shallow Grave, Bone Dancer). The top is the end of the list.
+for (const [word, onlyCreature] of [['TopGraveyardCreature', true], ['TopGraveyard', false]] as const) {
+  registerFilterProp(word, (fc, c) => {
+    if (typeof c === 'string' || c.zone !== 'graveyard') return false;
+    const pile = fc.g.s.lists[c.zoneOwner].graveyard;
+    for (let i = pile.length - 1; i >= 0; i--) {
+      const x = fc.g.s.objects[pile[i]];
+      if (x && (!onlyCreature || chars(fc.g, x).types.includes('creature'))) return x.id === c.id;
+    }
+    return false;
   });
 }

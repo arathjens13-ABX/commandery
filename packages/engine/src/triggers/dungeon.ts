@@ -132,3 +132,12 @@ for (const api of ['RolledDieOnce', 'FacesDilemma']) registerTrigger(api, {
   events: [api],
   matches(tc, ev) { return validPlayer(tc, ev, 'ValidPlayer', ev.player); },
 });
+
+registerTrigger('SearchedLibrary', {
+  handledParams: ['ValidPlayer', 'SearchOwnLibrary'],
+  events: ['SearchedLibrary'],
+  matches(tc, ev) {
+    if (tc.trig.params.SearchOwnLibrary === 'True' && ev.extra?.owner !== ev.player) return false;
+    return validPlayer(tc, ev, 'ValidPlayer', ev.player);
+  },
+});

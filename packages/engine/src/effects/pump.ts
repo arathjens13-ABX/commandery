@@ -1,4 +1,4 @@
-import { onlyTargetedPlayers } from './util.js';
+import { onlyTargetedPlayers, markExileIfDies } from './util.js';
 import { registerEffect } from '../registry.js';
 import { sharedKeywords } from '../sharedKeywords.js';
 import { addEffect, durationFromForge } from '../effectsUtil.js';
@@ -27,9 +27,11 @@ function modsFrom(ctx: Parameters<typeof num>[0], ab: Parameters<typeof num>[1])
 const PUMP_PARAMS = ['NumAtt', 'NumDef', 'KW', 'Defined', 'ValidTgts', 'Duration', 'IsCurse', 'RememberObjects', 'PumpZone', 'KWChoice', 'TgtZone', 'CanBlockAmount', 'CanBlockAny'];
 
 registerEffect('Pump', {
-  handledParams: [...PUMP_PARAMS, 'AtEOT'],
+  handledParams: [...PUMP_PARAMS, 'AtEOT', 'ReplaceDyingDefined'],
   aiKind: 'pump',
   *resolve(ctx, ab) {
+    // "If that creature would die this turn, exile it instead" (Bleed Dry): marked before the -X/-X can kill it
+    markExileIfDies(ctx, ab.params.ReplaceDyingDefined);
     yield* pumpBody(ctx, ab);
     // AtEOT$ Sacrifice/Exile/...: "sacrifice it at the beginning of the next end step" (Kiki-style haste grants, Sneak Attack)
     if (ab.params.AtEOT) {

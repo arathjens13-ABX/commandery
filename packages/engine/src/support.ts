@@ -68,7 +68,7 @@ function visitChain(svars: Record<string, string>, ab: ScriptAbility, out: Set<s
       }
     }
   }
-  if (ab.api === 'AlterAttribute') for (const at of (ab.params.Attributes ?? '').split(',').map((x) => x.trim())) if (!SUPPORTED_ATTRIBUTES.includes(at)) out.add(`param:AlterAttribute.${at}`);
+  if (ab.api === 'AlterAttribute') for (const at of (ab.params.Attributes ?? '').split(',').map((x) => x.trim())) if (!SUPPORTED_ATTRIBUTES.includes(at) && at !== 'Plotted') out.add(`param:AlterAttribute.${at}`);
   if (ab.api === 'ReplaceToken' && !REPLACE_TOKEN_TYPES.includes(ab.params.Type ?? 'Amount')) out.add(`param:ReplaceToken.Type.${ab.params.Type}`);
   if (ab.api === 'ReplaceToken' && ab.params.TokenScript === 'Chosen') out.add('param:ReplaceToken.Chosen');
   if (ab.api === 'ChangeZone' && ab.params.StaticEffect) {

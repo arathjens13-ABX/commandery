@@ -11,7 +11,7 @@ import type { GameObject } from './state.js';
 import type { Gen } from './util.js';
 import { emit } from './events.js';
 import { chars, hasKeyword, isLegendary } from './characteristics.js';
-import { simultaneous, moveObject, destroyObject, protectedFromEverything } from './ops.js';
+import { simultaneous, moveObject, destroyObject, protectedFromEverything, unattached } from './ops.js';
 import { queryStatic } from './statics.js';
 import { keywordName, keywordArg } from './registry.js';
 import { gameOutcomeBlocked } from './replacements/cantHappen.js';
@@ -139,13 +139,13 @@ export function* performSBA(g: G): Gen<boolean> {
         }
       } else if (c.subtypes.includes('Equipment') && o.attachedTo) {
         const to = g.obj(o.attachedTo);
-        if (!to || to.zone !== 'battlefield' || !chars(g, to).types.includes('creature')) { o.attachedTo = undefined; changed = true; g.touch(); }
+        if (!to || to.zone !== 'battlefield' || !chars(g, to).types.includes('creature')) { unattached(g, o, o.attachedTo as ObjectId); o.attachedTo = undefined; changed = true; g.touch(); }
       } else if (c.subtypes.includes('Fortification') && o.attachedTo) {
         const to = g.obj(o.attachedTo);
-        if (!to || to.zone !== 'battlefield' || !chars(g, to).types.includes('land')) { o.attachedTo = undefined; changed = true; g.touch(); }
+        if (!to || to.zone !== 'battlefield' || !chars(g, to).types.includes('land')) { unattached(g, o, o.attachedTo as ObjectId); o.attachedTo = undefined; changed = true; g.touch(); }
       } else if (o.attachedTo && !c.subtypes.includes('Aura')) {
         // non-attachment permanents can't be attached (704.5p)
-        if (!c.subtypes.includes('Equipment')) { o.attachedTo = undefined; changed = true; g.touch(); }
+        if (!c.subtypes.includes('Equipment')) { unattached(g, o, o.attachedTo as ObjectId); o.attachedTo = undefined; changed = true; g.touch(); }
       }
     }
     // sagas (704.5s)

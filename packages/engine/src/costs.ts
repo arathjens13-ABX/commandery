@@ -9,7 +9,7 @@ import { splitCost } from './abilities.js';
 import { parseManaCost, forgeManaToBraces, type CostSlot } from './mana.js';
 import { chars, hasKeyword } from './characteristics.js';
 import { matchesFilter, filterCtxFor } from './filters.js';
-import { moveObject, tapObject, addCounters, removeCounters, loseLife, millCards, drawCards, dealDamage } from './ops.js';
+import { moveObject, tapObject, addCounters, removeCounters, loseLife, millCards, drawCards, dealDamage, unattached } from './ops.js';
 import { counterKey, evalNum } from './values.js';
 import { emit, emitDiscardedAll } from './events.js';
 import { payManaSlots, canAffordSlots } from './cast.js';
@@ -526,7 +526,7 @@ export function* payParts(g: G, ctrl: PlayerId, source: GameObject | undefined, 
         removeCounters(g, { kind: 'object', id: source.id }, counterKey(p.counter ?? ''), nn);
       } break;
       case 'addCounter': if (source) addCounters(g, { kind: 'object', id: source.id }, counterKey(p.counter ?? ''), n); break;
-      case 'unattach': if (source) { source.attachedTo = undefined; g.touch(); } break;
+      case 'unattach': if (source) { if (source.attachedTo !== undefined) unattached(g, source, source.attachedTo as ObjectId); source.attachedTo = undefined; g.touch(); } break;
       case 'sac': case 'return': case 'exile': case 'discard': case 'exileFromGrave': case 'exileAnyGrave': case 'exiledToGrave': case 'exileCtrlOrGrave': case 'exileFromHand': case 'tapXType': case 'untapXType': {
         const cands = costCandidates(g, ctrl, source, p, ctx).filter((o) => !taken.has(o.id));
         let chosen: GameObject[];

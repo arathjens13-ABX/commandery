@@ -1,3 +1,4 @@
+import type { ObjectId } from '@commandery/shared';
 // Smaller trigger modes sharing the same matcher shape.
 import { registerTrigger } from '../registry.js';
 import { validCard, validPlayer } from './common.js';
@@ -273,4 +274,18 @@ registerTrigger('SeekAll', {
   handledParams: ['ValidPlayer'],
   events: ['Seek'],
   matches(tc, ev) { return validPlayer(tc, ev, 'ValidPlayer', ev.player); },
+});
+
+// "Whenever CARDNAME becomes unattached from a permanent" (Grafted Exoskeleton). TriggeredObject is the permanent.
+registerTrigger('Unattached', {
+  handledParams: ['ValidAttachment', 'ValidObject'],
+  events: ['Unattached'],
+  matches(tc, ev) {
+    const att = ev.extra?.attachment ? tc.g.obj(ev.extra.attachment as ObjectId) : undefined;
+    const host = ev.card ? tc.g.obj(ev.card) : undefined;
+    if (!att || !host) return false;
+    const fc = trigFc(tc, ev);
+    const p = tc.trig.params;
+    return (!p.ValidAttachment || matchesFilter(fc, p.ValidAttachment, att)) && (!p.ValidObject || matchesFilter(fc, p.ValidObject, host));
+  },
 });
