@@ -447,6 +447,7 @@ export function registerCoreValues(): void {
   rv('Count$ValidGraveyard', countZone('graveyard'));
   rv('Count$ValidBattlefield,Command', countZone(['battlefield', 'command']));
   rv('Count$ValidCommand', countZone('command'));
+  rv('Count$ValidHand,Graveyard', countZone(['hand', 'graveyard']));
   rv('Count$ValidBattlefield,Graveyard', countZone(['battlefield', 'graveyard']));
   rv('Count$ValidGraveyard,Battlefield', countZone(['battlefield', 'graveyard']));
   rv('Count$ValidGraveyard,Exile', countZone(['graveyard', 'exile']));

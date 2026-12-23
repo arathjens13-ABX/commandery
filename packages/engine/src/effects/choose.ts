@@ -28,6 +28,8 @@ registerEffect('ChooseCard', {
     if (p.ChooseEach && ctx.source) ctx.source.chosen.cards = [];
     const max = p.Amount === 'Max' ? 999 : p.Amount !== undefined ? evalNum(ctx, p.Amount) : 1;
     // several cards without Remember/Imprint: kept as the source's chosen cards (Defined ChosenCard / Card.ChosenCard read them)
+    // the source left to pay the cost (Urza's Sylex, Mirror of Fate): what is chosen is kept on the card as it last existed
+    if (!ctx.source && ctx.sourceLki?.obj) ctx.source = structuredClone(ctx.sourceLki.obj);
     if (max > 1 && p.RememberChosen !== 'True' && p.ImprintChosen !== 'True' && !ctx.source) throw new EngineUnsupported('ChooseCard of several cards without Remember/Imprint');
     const zones = (p.ChoiceZone ?? 'Battlefield').toLowerCase().split(',').map((z) => z.trim());
     if (p.IncludeSpellsOnStack === 'True') zones.push('stack');
@@ -268,7 +270,7 @@ registerEffect('GenericChoice', {
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;
-    if (p.Secretly || p.Guess || p.NumRandomChoices || p.Pawprint || p.LockInText) throw new EngineUnsupported('GenericChoice variant');
+    if (p.Secretly || p.Guess || p.NumRandomChoices || p.Pawprint) throw new EngineUnsupported('GenericChoice variant');
     const names = (p.Choices ?? '').split(',').map((x) => x.trim()).filter(Boolean);
     const abs = names.map((n) => ({ name: n, ab: svarAbility(ctx.svars, n) }));
     const whoList = p.ValidTgts !== undefined ? ctx.targets.filter((t) => t.kind === 'player').map((t) => t.id) : choosers(ctx, p.Defined);

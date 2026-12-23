@@ -56,6 +56,8 @@ function definedNs(ns: string, def: string): void {
       case 'GreatestCardManaCost': return Math.max(0, ...objs.map((o) => charsFor(ctx, o).cmc));
       case 'CardTypes': return new Set(objs.flatMap((o) => charsFor(ctx, o).types)).size;
       case 'DamageToOppsThisTurn': return psum((p) => damageToOpponents(ctx, p));
+      // "the number of opponents you attacked this turn" (Militant Angel)
+      case 'OpponentsAttackedThisTurn': return psum((p) => new Set(Object.keys(g.s.turnInfo.tally ?? {}).flatMap((k) => { const mm = /^attacked:(.+)>(.+)$/.exec(k); return mm && mm[1] === p && g.s.players.some((x) => x.id === mm[2]) ? [mm[2]] : []; })).size);
       case 'NumPowerSurgeLands': return psum((p) => g.s.turnInfo.tally?.[`surge:${p}`] ?? 0);
       case 'LifeLostThisTurn': return psum((p) => g.player(p).lifeLost);
       case 'TotalDamageReceivedThisTurn': return sum((o) => g.s.turnInfo.tally?.[`dmgto:${o.id}`] ?? 0);
@@ -88,7 +90,7 @@ const damageToOpponents = (ctx: Ctx, p: PlayerId): number => ctx.g.opponents(p).
 const DEFS: Record<string, string> = {
   ParentTargeted: 'ParentTarget', TriggeredCard: 'TriggeredCard', Triggered: 'TriggeredCard', RememberedLKI: 'Remembered', TriggerRemembered: 'Remembered',
   TriggeredAttacker: 'TriggeredAttacker', TriggeredBlocker: 'TriggeredBlocker', Enchanted: 'Enchanted', Equipped: 'Equipped', Imprinted: 'Imprinted', Exiled: 'Exiled', Sacrificed: 'Sacrificed', Discarded: 'Discarded',
-  TriggeredTarget: 'TriggeredTarget', ChosenCard: 'ChosenCard', RevealedCards: 'RevealedCards', TargetedPlayer: 'TargetedPlayer', TargetedController: 'TargetedController', TriggeredPlayer: 'TriggeredPlayer', Targeted: 'Targeted',
+  TriggeredTarget: 'TriggeredTarget', TriggeredCardController: 'TriggeredCardController', ChosenCard: 'ChosenCard', RevealedCards: 'RevealedCards', TargetedPlayer: 'TargetedPlayer', TargetedController: 'TargetedController', TriggeredPlayer: 'TriggeredPlayer', Targeted: 'Targeted',
   TriggerObjectsAttackers: 'TriggeredAttackers', TriggeredObject: 'TriggeredCard', TriggeredDefendingPlayer: 'TriggeredDefendingPlayer',
   Remembered: 'Remembered', Self: 'Self', TriggeredSource: 'TriggeredSource', TriggeredSpellAbility: 'TriggeredCard', ExiledWith: 'ExiledWith', TriggeredCardLKI: 'TriggeredCardLKI',
 };
@@ -283,10 +285,10 @@ registerValue('Count$HasNumChosenColors', (ctx, arg) => {
 });
 
 // Oreskos Explorer: "for each player who controls more lands than you"
-registerValue('PlayerCountPropertywithAtLeast1MoreLandsThanYou$Amount', (ctx) => {
+for (const n of [1, 2, 3]) registerValue(`PlayerCountPropertywithAtLeast${n}MoreLandsThanYou$Amount`, (ctx) => {
   const lands = (p: PlayerId) => ctx.g.battlefieldOf(p).filter((o) => chars(ctx.g, o).types.includes('land')).length;
   const mine = lands(ctx.controller);
-  return ctx.g.alivePlayers().filter((p) => p.id !== ctx.controller && lands(p.id) > mine).length;
+  return ctx.g.alivePlayers().filter((p) => p.id !== ctx.controller && lands(p.id) >= mine + n).length;
 });
 
 // unlocked doors among the Rooms you control (Rampaging Soulrager)
