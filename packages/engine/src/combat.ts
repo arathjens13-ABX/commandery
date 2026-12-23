@@ -24,7 +24,7 @@ export function canAttackAtAll(g: G, o: GameObject): boolean {
   const c = chars(g, o);
   if (!c.types.includes('creature')) return false;
   if (hasKeyword(c, 'Defender') && !queryStatic(g, 'CanAttackDefender', o)) return false;
-  if (isSummoningSick(g, o)) return false;
+  if (isSummoningSick(g, o) && !queryStatic(g, 'CanAttackIfHaste', o)) return false;
   if (queryStatic(g, 'CantAttack', o)) return false;
   if (c.keywords.some((k) => /^CARDNAME can't attack( or block)?\.?$/.test(k))) return false;
   return true;

@@ -436,7 +436,7 @@ function* untapStep(g: G): Gen<void> {
   // 502.1: phasing happens first; the active player's phased-out permanents phase in
   for (const id of s.battlefield) {
     const o = s.objects[id];
-    if (o?.phasedOut && o.controller === s.activePlayer && !o.special?.phaseLock && !queryStatic(g, 'CantPhaseIn', o)) { o.phasedOut = false; (o.special ??= {}).phasedInTurn = s.turn; g.touch(); g.log(`${g.r(o)} phases in.`); }
+    if (o?.phasedOut && o.controller === s.activePlayer && !o.special?.phaseLock && !queryStatic(g, 'CantPhaseIn', o)) { o.phasedOut = false; (o.special ??= {}).phasedInTurn = s.turn; g.touch(); g.log(`${g.r(o)} phases in.`); emit(g, { type: 'PhasedIn', card: o.id }); }
   }
   // Phasing (702.26): the active player's permanents with phasing that didn't just phase in phase out (with what's attached to them)
   for (const id of [...s.battlefield]) {

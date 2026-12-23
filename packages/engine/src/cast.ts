@@ -567,6 +567,10 @@ function fireSpentHooks(g: G, player: PlayerId, used: ManaPool, spell: GameObjec
       }
       continue;
     }
+    if (h.noCounter) {
+      if (matchesFilter(filterCtxFor(g, h.controller, spell, h.svars), h.noCounter, spell)) (spell.special ??= {}).uncounterable = true;
+      continue;
+    }
     if (h.addsCounters) {
       // Filter_TYPE_N: the spell enters with N more counters of that type (stack.ts reads special.etbc_<TYPE>)
       const m = /^(.*)_([A-Z0-9]+)_([^_]+)$/.exec(h.addsCounters);

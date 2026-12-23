@@ -290,6 +290,7 @@ export function conditionOk(ctx: Ctx, p: Record<string, string>, prefix = ''): b
       case 'NotPlayerTurn': if (g.s.activePlayer === you) return false; break;
       case 'Threshold': if (g.s.lists[you].graveyard.length < 7) return false; break;
       case 'Hellbent': if (g.s.lists[you].hand.length > 0) return false; break;
+      case 'FatefulHour': if (g.player(you).life > 5) return false; break;
       case 'Metalcraft': if (g.battlefieldOf(you).filter((o) => chars(g, o).types.includes('artifact')).length < 3) return false; break;
       case 'Delirium': {
         const ts = new Set<string>();
@@ -666,6 +667,8 @@ export function registerCoreValues(): void {
   rv('Targeted$CardPower', targeted('Power'));
   rv('Targeted$CardToughness', targeted('Toughness'));
   rv('Targeted$CardManaCost', targeted('ManaCost'));
+  rv('SpellTargeted$CardManaCostLKI', targeted('ManaCost'));
+  rv('SpellTargeted$CardManaCost', targeted('ManaCost'));
   rv('Targeted$Amount', (ctx) => ctx.targets.length);
   rv('Targeted$Valid', (ctx, arg) => {
     const fc = filterCtxFor(ctx.g, ctx.controller, ctx.source, ctx.svars);

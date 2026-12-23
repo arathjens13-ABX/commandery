@@ -6,7 +6,9 @@ import { applyVarReplacements } from '../replacements/lifeGain.js';
 import { evalNum } from '../values.js';
 import type { PlayerId, TargetRef, Color } from '@commandery/shared';
 import type { G } from '../core.js';
-import { registerEffect } from '../registry.js';
+import { registerEffect, registerStatic } from '../registry.js';
+import { queryStatic } from '../statics.js';
+import { matchSubject } from '../statics/common.js';
 import type { Ctx } from '../registry.js';
 import type { GameObject, StackItem } from '../state.js';
 import type { Gen } from '../util.js';
@@ -25,6 +27,8 @@ import { EngineUnsupported } from '../resolve.js';
 export function* copySpellOnStack(g: G, item: StackItem, controller: PlayerId, opts: { mayChooseTargets?: boolean; ctx?: Ctx; targets?: Record<string, TargetRef[]>; nonLegendary?: boolean; edit?: Record<string, string | undefined> } = {}): Gen<StackItem | null> {
   const orig = g.obj(item.id);
   if (!orig || item.kind !== 'spell') return null;
+  // "This spell can't be copied" (Display of Power, See Double)
+  if (queryStatic(g, 'CantBeCopied', orig)) { g.log(`${g.r(orig)} can't be copied.`); return null; }
   const o: GameObject = newObject(g, {
     owner: controller, controller, zone: 'stack', cardId: orig.cardId, token: orig.token, copyFace: orig.copyFace, faceIndex: orig.faceIndex,
     isToken: true, cast: orig.cast ? { ...orig.cast } : undefined, chosen: { ...orig.chosen },
@@ -272,4 +276,9 @@ registerEffect('KWRipple', {
     const rest = [...top.filter((o) => !same.includes(o)).map((o) => o.id), ...moved.filter((m) => !cast.has(m.id) && g.obj(m.id)?.zone === 'exile').map((m) => m.id)];
     for (const id of g.shuffleArr(rest)) yield* moveObject(g, id, 'library', { position: 'bottom' });
   },
+});
+
+registerStatic('CantBeCopied', {
+  handledParams: ['ValidCard'],
+  applies: (sc, subject) => !!subject && typeof subject !== 'string' && matchSubject(sc, 'ValidCard', subject),
 });

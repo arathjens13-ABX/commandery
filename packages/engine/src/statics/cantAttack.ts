@@ -208,3 +208,14 @@ registerStatic('CanBlockIfShadow', {
     return matchesFilter(fc, p.ValidBlocker ?? 'Creature', subject as GameObject) && matchesFilter(fc, p.ValidAttacker ?? 'Creature', att);
   },
 });
+
+registerStatic('CantCrew', {
+  handledParams: ['ValidCard', 'ValidSA'],
+  applies: (sc, subject) => !!subject && typeof subject !== 'string' && matchSubject(sc, 'ValidCard', subject),
+});
+
+// "CARDNAME can attack as though it had haste unless it entered this turn" (Chaos Lord, Instill Energy)
+registerStatic('CanAttackIfHaste', {
+  handledParams: ['ValidCard'],
+  applies: (sc, subject) => !!subject && typeof subject !== 'string' && matchSubject(sc, 'ValidCard', subject),
+});

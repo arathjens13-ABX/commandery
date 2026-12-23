@@ -1,3 +1,4 @@
+import { emit } from '../events.js';
 import { registerEffect } from '../registry.js';
 import { putCountersOn } from './putCounter.js';
 import { num } from './util.js';
@@ -10,6 +11,7 @@ registerEffect('Proliferate', {
     // "proliferate a number of times equal to …" (Expand the Sphere)
     const times = applyVarReplacements(ctx.g, 'Proliferate', ctx.controller, { Num: Math.max(0, num(ctx, ab, 'Amount', 1)) }).Num;
     for (let t = 0; t < times; t++) yield* proliferateOnce(ctx);
+    emit(ctx.g, { type: 'Proliferated', player: ctx.controller });
   },
 });
 

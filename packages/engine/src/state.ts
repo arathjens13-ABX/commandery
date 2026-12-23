@@ -115,7 +115,7 @@ export interface PlayerState {
   triedDrawEmpty: boolean;
   maxHandSize: number;
   /** Mana in the pool with a "when that mana is spent" rider (Path of Ancestry, Pyromancer's Goggles): cast.ts fireSpentHooks */
-  spentHooks?: { source: ObjectId; controller: PlayerId; svar: string; svars: Record<string, string>; syms: ManaSymbol[]; addsCounters?: string; /** AddsKeywords$: "if spent on a creature spell, it gains haste until end of turn" */ addsKeywords?: { kw: string; valid: string; eot: boolean } }[];
+  spentHooks?: { source: ObjectId; controller: PlayerId; svar: string; svars: Record<string, string>; syms: ManaSymbol[]; addsCounters?: string; noCounter?: string; /** AddsKeywords$: "if spent on a creature spell, it gains haste until end of turn" */ addsKeywords?: { kw: string; valid: string; eot: boolean } }[];
   // per-turn counters
   spellsCast: number;
   /** spells cast over the whole game (Count$YouCastThisGame) */

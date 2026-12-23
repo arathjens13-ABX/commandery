@@ -2,7 +2,7 @@ import { registerTrigger } from '../registry.js';
 import { validCard, validPlayer } from './common.js';
 
 registerTrigger('Drawn', {
-  handledParams: ['ValidCard', 'ValidPlayer', 'Number', 'FirstCardDrawn', 'FirstCardInDrawStep'],
+  handledParams: ['ValidCard', 'ValidPlayer', 'Number', 'FirstCardDrawn', 'FirstCardInDrawStep', 'ForReveal'],
   events: ['Drawn'],
   matches(tc, ev) {
     if (!validCard(tc, ev)) return false;

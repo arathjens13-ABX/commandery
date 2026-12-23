@@ -60,7 +60,7 @@ registerEffect('Counter', {
       const item = g.s.stack.find((i) => i.id === o.id);
       // CR 614: "can't be countered" (R:Event$ Counter | Layer$ CantHappen) — the counter event simply doesn't happen
       const rep = yield* applyReplacements(g, { type: 'Counter', card: o.id, player: o.controller } as never);
-      if (rep.prevented) { g.log(`${g.r(o)} can't be countered.`); continue; }
+      if (rep.prevented || o.special?.uncounterable) { g.log(`${g.r(o)} can't be countered.`); continue; }
       if (item?.isCopy) { yield* moveObject(g, o.id, 'graveyard', { raw: true }); continue; }
       // "put it on the top or bottom of its owner's library" (Hinder): the counter's controller picks
       let to = dest;

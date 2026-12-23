@@ -492,3 +492,8 @@ for (const [word, onlyCreature] of [['TopGraveyardCreature', true], ['TopGraveya
     return false;
   });
 }
+
+registerFilterProp('CrewedThisTurn', (fc, c) => {
+  const v = typeof c === 'string' ? undefined : String(c.special?.crewed ?? '');
+  return !!v && !!fc.source && v.startsWith(`${fc.g.s.turn}|`) && v.split('|').includes(fc.source.id);
+});

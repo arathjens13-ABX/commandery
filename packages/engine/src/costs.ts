@@ -300,7 +300,7 @@ export function* payParts(g: G, ctrl: PlayerId, source: GameObject | undefined, 
       case 'draw': yield* drawCards(g, ctrl, n); break;
       case 'tapPower': {
         // Crew / Saddle style: tap any number of untapped creatures with total power N or more (summoning-sick creatures may be tapped)
-        const cands = costCandidates(g, ctrl, source, p, ctx).filter((o) => !taken.has(o.id));
+        const cands = costCandidates(g, ctrl, source, p, ctx).filter((o) => !taken.has(o.id) && !(source && chars(g, source).subtypes.includes('Vehicle') && queryStatic(g, 'CantCrew', o)));
         const power = (o: GameObject) => tapPowerOf(g, o, source);
         let chosen: GameObject[] = [];
         for (let attempt = 0; attempt < 5; attempt++) {
@@ -320,6 +320,8 @@ export function* payParts(g: G, ctrl: PlayerId, source: GameObject | undefined, 
         for (const o of chosen) list.push(structuredClone(o));
         // "for each creature that crewed it this turn" (Count$CrewSize)
         if (source) { const t = (g.s.turnInfo.tally ??= {}); t[`crew:${source.id}`] = (t[`crew:${source.id}`] ?? 0) + chosen.length; }
+        // who crewed (or saddled) what this turn, for "creature that crewed it this turn" (Getaway Car)
+        if (source) for (const o of chosen) { const sp = (o.special ??= {}); sp.crewed = `${sp.crewed?.toString().startsWith(`${g.s.turn}|`) ? sp.crewed : `${g.s.turn}|`}${source.id}|`; }
         break;
       }
       case 'exert': if (source) { source.special = { ...(source.special ?? {}), exerted: g.s.turn }; g.log(`${g.r(source)} is exerted.`, { kind: 'game' }); g.touch(); emit(g, { type: 'Exerted', card: source.id, player: ctrl }); } break;
