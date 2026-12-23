@@ -218,11 +218,13 @@ function ActionButton({ a, onGo, keyHint, hero }: { a: LegalAction; onGo(): void
 function PriorityPanel({ d, title, ix, respond }: { d: DecisionOf<'priority'>; title: string; ix: Interaction; respond: Respond }) {
   const g = useGame();
   const go = (a: LegalAction) => respond({ kind: 'action', actionId: a.id });
-  const free = d.actions.filter((a) => !('card' in a));
+  // an ability an effect gave you (Channel, a ransom) has no card to click, so it is a button of its own
+  const loose = (a: LegalAction) => !('card' in a) || (a.type === 'special' && a.special === 'other');
+  const free = d.actions.filter(loose);
   const sel = ix.st.actionCard;
   const cardActions = sel ? d.actions.filter((a) => 'card' in a && a.card === sel) : [];
   const pa = passActions(d.actions);
-  const withCard = d.actions.filter((a) => 'card' in a);
+  const withCard = d.actions.filter((a) => 'card' in a && !loose(a));
   // A card with several ways to play it (normal cost, Fist of Suns, flashback...) is waiting on a pick: Space plays the
   // first (normal) way and Pass steps back, so a stray pass can't silently drop the card the player meant to cast.
   const picking = cardActions.length > 1 ? cardActions.find((a) => !actionTag(a)) ?? cardActions[0]! : null;

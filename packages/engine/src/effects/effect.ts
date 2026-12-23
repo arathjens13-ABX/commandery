@@ -1,4 +1,5 @@
 import type { PlayerId } from '@commandery/shared';
+import { parseCosts } from '../costs.js';
 import { counterKey } from '../values.js';
 // `Effect` (basic): creates short-lived continuous effects / delayed triggered abilities.
 import type { Gen } from '../util.js';
@@ -18,7 +19,7 @@ import { matchesFilter, filterCtxFor, filterCtxOf } from '../filters.js';
 export const EFFECT_STATIC_PARAMS = ['RemoveLandTypes', 'Mode', 'Affected', 'AffectedDefined', 'AddPower', 'AddToughness', 'SetPower', 'SetToughness', 'AddKeyword', 'RemoveKeyword', 'RemoveAllAbilities', 'Description', 'EffectZone', 'AdjustLandPlays', 'AffectedZone', 'AddHiddenKeyword', 'SetMaxHandSize', 'RaiseMaxHandSize', 'AddType', 'RemoveCardTypes', 'Goad', 'AddTrigger', 'AddAbility', 'AddStaticAbility', 'AddSVar', 'GainControl', 'ControlVote'];
 
 registerEffect('Effect', {
-  handledParams: ['Stackable', 'StaticAbilities', 'Triggers', 'Duration', 'Name', 'RememberObjects', 'ImprintCards', 'EffectOwner', 'AILogic', 'Image', 'ValidTgts', 'Defined', 'SVars', 'Abilities', 'ReplacementEffects', 'Boon', 'ExileOnMoved', 'SetChosenNumber', 'ForgetOnPhasedIn'],
+  handledParams: ['Stackable', 'StaticAbilities', 'Triggers', 'Duration', 'Name', 'RememberObjects', 'ImprintCards', 'EffectOwner', 'AILogic', 'Image', 'ValidTgts', 'Defined', 'SVars', 'Abilities', 'ReplacementEffects', 'Boon', 'ExileOnMoved', 'SetChosenNumber', 'ForgetOnPhasedIn', 'ForgetOnMoved'],
   *resolve(ctx, ab) {
     // Oubliette-style "until CARDNAME leaves" phasing: the Phases effect locks it and sba.ts phases it back in
     if (ab.params.ForgetOnPhasedIn === 'True') return;
@@ -26,11 +27,24 @@ registerEffect('Effect', {
     const p = ab.params;
     // the effect's "chosen number" (Droning Bureaucrats: "each creature with mana value X") lives on its source here
     if (p.SetChosenNumber !== undefined && ctx.source) ctx.source.chosen.number = evalNum(ctx, p.SetChosenNumber);
-    if (p.Abilities) throw new EngineUnsupported('Effect with abilities');
+    // abilities the effect gives a player ("you may pay 1 life: add {C}"): parsed up front so an unknown one is reported before anything happens
+    const given = (p.Abilities ?? '').split(',').map((x) => x.trim()).filter(Boolean).map((nm) => {
+      const parsed = ctx.svars[nm] ? parseInlineScript(ctx.svars[nm].replace(/^ST\$/, 'AB$'), 'AB') : null;
+      if (!parsed || !['Mana', 'PreventDamage', 'ChangeZone'].includes(parsed.api) || parseCosts(parsed.params.Cost).unsupported.length) throw new EngineUnsupported('Effect with abilities');
+      return parsed;
+    });
+    const delayedBefore = new Set(g.s.delayed.map((d) => d.id));
     // "Stackable$ False": a second copy of the same named effect (an emblem you already have) adds nothing
     if (p.Stackable === 'False' && p.Name && g.s.effects.some((e) => e.name === p.Name && e.controller === ctx.controller)) return;
     const before = new Set(g.s.effects.map((e) => e.id));
-    try { yield* resolveEffectBody(ctx, ab); } finally {
+    try {
+      yield* resolveEffectBody(ctx, ab);
+      if (given.length) {
+        addEffect(g, { controller: ctx.controller, source: ctx.source?.id, duration: durationFromForge(p.Duration), mods: {}, untilPlayer: ctx.controller });
+        const e = g.s.effects[g.s.effects.length - 1];
+        e.abilities = { list: given, svars: { ...ctx.svars }, remembered: [...ctx.remembered, ...rememberedObjects(ctx, p)], sourceName: ctx.sourceName, delayed: g.s.delayed.filter((d) => !delayedBefore.has(d.id)).map((d) => d.id), ...(p.ForgetOnMoved === 'Exile' ? { forgetMoved: 'exile' as const } : {}) };
+      }
+    } finally {
       if (p.Name) for (const e of g.s.effects) if (!before.has(e.id)) e.name = p.Name;
     }
   },

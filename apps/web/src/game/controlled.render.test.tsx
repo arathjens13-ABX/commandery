@@ -28,3 +28,12 @@ describe('controlling another player', () => {
     expect(render(base)).not.toContain('nx-controlled');
   });
 });
+
+describe('an ability an effect gave you', () => {
+  it('is a button of its own, with no card to click', () => {
+    const pend = base.pending!;
+    if (!pend.mine || pend.decision.kind !== 'priority') throw new Error('fixture: expected my priority');
+    const actions = [...pend.decision.actions, { id: 'z1', type: 'special' as const, special: 'other' as const, card: '', label: 'Channel: Add colorless mana', costText: 'pay 1 life' }];
+    expect(render({ ...base, pending: { ...pend, decision: { ...pend.decision, actions } } })).toContain('Channel: Add colorless mana');
+  });
+});
