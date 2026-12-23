@@ -443,6 +443,7 @@ function* untapStep(g: G): Gen<void> {
     const o = s.objects[id];
     if (!o || o.phasedOut || o.controller !== s.activePlayer || o.special?.phasedInTurn === s.turn) continue;
     if (!hasKeyword(chars(g, o), 'Phasing') || queryStatic(g, 'CantPhaseOut', o)) continue;
+    emit(g, { type: 'PhasedOut', card: o.id });
     o.phasedOut = true;
     for (const a of g.inZone('battlefield')) if (a.attachedTo === o.id) a.phasedOut = true;
     g.touch(); g.log(`${g.r(o)} phases out.`);
