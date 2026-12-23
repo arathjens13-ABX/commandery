@@ -289,3 +289,15 @@ registerTrigger('Unattached', {
     return (!p.ValidAttachment || matchesFilter(fc, p.ValidAttachment, att)) && (!p.ValidObject || matchesFilter(fc, p.ValidObject, host));
   },
 });
+
+// "Whenever a creature an opponent controls is dealt excess noncombat damage" (Fall of Cair Andros); TriggerCount$Amount is the excess
+registerTrigger('ExcessDamage', {
+  handledParams: ['ValidTarget', 'CombatDamage'],
+  events: ['ExcessDamage'],
+  matches(tc, ev) {
+    const p = tc.trig.params;
+    const o = ev.card ? tc.g.obj(ev.card) : undefined;
+    if (!o || (p.CombatDamage !== undefined && (p.CombatDamage === 'True') !== !!ev.isCombat)) return false;
+    return !p.ValidTarget || matchesFilter(trigFc(tc, ev), p.ValidTarget, o);
+  },
+});

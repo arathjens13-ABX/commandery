@@ -219,3 +219,5 @@ registerStatic('CanAttackIfHaste', {
   handledParams: ['ValidCard'],
   applies: (sc, subject) => !!subject && typeof subject !== 'string' && matchSubject(sc, 'ValidCard', subject),
 });
+
+registerStatic('AttackRequirement', { handledParams: ['ValidCard', 'ValidAttacker'], applies: () => false });

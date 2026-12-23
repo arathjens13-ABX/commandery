@@ -19,7 +19,7 @@ import { REPLACE_TOKEN_TYPES } from './replacements/counters.js';
 import { lifeGainReplacer, millReplacer, replaceChain } from './replacements/lifeGain.js';
 import { SUPPORTED_ATTRIBUTES } from './effects/attributes.js';
 
-const CONDITIONS = new Set(['MaxSpeed', 'PlayerTurn', 'NotPlayerTurn', 'Threshold', 'Hellbent', 'Metalcraft', 'Delirium', 'Kicked', 'OptionalCost', 'Bargain', 'True', 'Monarch', 'Blessing', 'Night', 'Day', 'EnduringStory']);
+const CONDITIONS = new Set(['MaxSpeed', 'PlayerTurn', 'NotPlayerTurn', 'Threshold', 'Hellbent', 'Metalcraft', 'Delirium', 'Kicked', 'OptionalCost', 'Bargain', 'True', 'Monarch', 'Blessing', 'Night', 'Day', 'EnduringStory', 'FatefulHour']);
 /** Params understood by the engine for every trigger/static/replacement line (conditions, zones, bookkeeping). */
 const LINE_PARAMS = new Set([
   'Condition', 'CheckSVar', 'SVarCompare', 'CheckSecondSVar', 'SecondSVarCompare', 'IsPresent', 'PresentZone', 'PresentCompare', 'PresentPlayer', 'TriggerZones', 'Execute', 'TriggerDescription',

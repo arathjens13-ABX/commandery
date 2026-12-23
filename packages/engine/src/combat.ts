@@ -76,6 +76,23 @@ function attackTargetsRaw(g: G, o: GameObject): TargetRef[] {
   return out;
 }
 
+/** "If a creature you control attacks, this creature also attacks if able" (Ekundu Cyclops, Magnetic Web). */
+function applyAttackRequirements(g: G, declared: CombatAttacker[], list: { id: ObjectId; canAttack: TargetRef[] }[]): void {
+  for (const sc of activeStatics(g, 'AttackRequirement')) {
+    const fc = filterCtxFor(g, sc.controller, sc.source, sc.svars);
+    const leader = declared.find((a) => { const o = g.obj(a.id); return !!o && matchesFilter(fc, sc.st.params.ValidCard ?? 'Creature', o); });
+    if (!leader) continue;
+    for (const x of list) {
+      const o = g.obj(x.id);
+      if (!o || declared.some((a) => a.id === x.id) || !matchesFilter(fc, sc.st.params.ValidAttacker ?? 'Card.Self', o)) continue;
+      const tgt = x.canAttack.find((t) => t.kind === leader.target.kind && t.id === leader.target.id) ?? x.canAttack[0];
+      const defender = tgt.kind === 'player' ? tgt.id : g.obj(tgt.id)?.controller ?? '';
+      declared.push({ id: x.id, target: tgt, defender, blockedBy: [], blocked: false });
+      g.log(`${g.r(x.id)} attacks too.`, { kind: 'game' });
+    }
+  }
+}
+
 /** AttackRestrict statics (Crawlspace, Silent Arbiter, Tomik's planeswalker): attackers past the limit are removed, last declared first. */
 function applyAttackRestrict(g: G, declared: CombatAttacker[]): void {
   for (const sc of activeStatics(g, 'AttackRestrict')) {
@@ -110,6 +127,7 @@ export function* declareAttackers(g: G): Gen<void> {
     const defender = a.target.kind === 'player' ? a.target.id : g.obj(a.target.id)?.controller ?? '';
     declared.push({ id: o.id, target: a.target, defender, blockedBy: [], blocked: false });
   }
+  applyAttackRequirements(g, declared, list);
   applyAttackRestrict(g, declared);
   // "Each opponent must attack with at least one creature each combat if able" (Seeker of Slaanesh)
   if (declared.length === 0 && queryStatic(g, 'PlayerMustAttack', ap)) {
