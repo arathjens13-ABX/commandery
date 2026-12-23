@@ -83,7 +83,8 @@ const parseCache = new Map<string, ParsedAlt[]>();
 export function parseFilter(spec: string): ParsedAlt[] {
   let r = parseCache.get(spec);
   if (r) return r;
-  r = splitTop(spec, /[,;]/).map((alt) => {
+  // a comma inside a card name is written "; " ("namedBruna; the Fading Light"): that is not another alternative
+  r = splitTop(spec.replace(/((?:named|sharesNameWith )[^,.+;]*); /g, '$1 '), /[,;]/).map((alt) => {
     alt = alt.trim();
     // "TriggeredAttacker.Creature+ControlledBy TriggeredDefendingPlayer" (Silumgar): the leading word only scopes the defender
     if (alt.startsWith('TriggeredAttacker.')) alt = alt.slice('TriggeredAttacker.'.length).replace(/^(\w+)\+/, '$1.');

@@ -197,7 +197,7 @@ function actionTag(a: LegalAction): string | null {
   return null;
 }
 
-function ActionButton({ a, onGo, keyHint, hero }: { a: LegalAction; onGo(): void; keyHint?: string | null; hero?: boolean }) {
+function ActionButton({ a, onGo, keyHint, hero, leadsTo }: { a: LegalAction; onGo(): void; keyHint?: string | null; hero?: boolean; /** what happens next, on a second line */ leadsTo?: string }) {
   const tag = actionTag(a);
   const unaffordable = 'affordable' in a && a.affordable === false;
   return (
@@ -205,12 +205,13 @@ function ActionButton({ a, onGo, keyHint, hero }: { a: LegalAction; onGo(): void
       className={cx('btn', a.type === 'pass' ? '' : 'btn-action', hero && 'btn-primary btn-hero', unaffordable && 'btn-unaffordable')}
       data-peek={a.type === 'pass' ? '' : undefined}
       onClick={onGo}
-      title={symbolWords(unaffordable ? `${a.label} — you can't pay for this right now (you can still start and cancel)` : a.label)}
+      title={symbolWords(leadsTo ? `If everyone passes: ${leadsTo}` : unaffordable ? `${a.label} — you can't pay for this right now (you can still start and cancel)` : a.label)}
     >
       <GameText text={a.label} />
       {keyHint && <kbd className="kbd">{keyHint}</kbd>}
       {'costText' in a && a.costText ? <span className="cost"> <ManaCost cost={a.costText.replace(/\s*\(.*?\)\s*/g, '')} size="sm" />{/\(.*\)/.test(a.costText) ? <span className="muted small"> <GameText text={a.costText.match(/\(.*\)/)![0]} /></span> : null}</span> : null}
       {tag && <span className="badge">{tag}</span>}
+      {leadsTo && <span className="leads-to"><GameText text={leadsTo.charAt(0).toUpperCase() + leadsTo.slice(1)} /></span>}
     </button>
   );
 }
@@ -240,12 +241,7 @@ function PriorityPanel({ d, title, ix, respond }: { d: DecisionOf<'priority'>; t
         onCancel={() => ix.patch(() => ({ actionCard: null }))}
       />
       <div className="row gap wrap">
-        {pa.plain && <ActionButton key={pa.plain.id} a={pa.plain} onGo={() => go(pa.plain!)} keyHint={keyHint(pa.plain)} hero={!picking} />}
-        {pa.plain && (
-          <span className="pass-outcome muted small" data-peek="">
-            If everyone passes: <strong>{passOutcome(g.view)}</strong>
-          </span>
-        )}
+        {pa.plain && <ActionButton key={pa.plain.id} a={pa.plain} onGo={() => go(pa.plain!)} keyHint={keyHint(pa.plain)} hero={!picking} leadsTo={passOutcome(g.view)} />}
         {/* "Let all N resolve" sits with the group on the stack */}
         {free.filter((a) => a !== pa.plain && a !== pa.group).map((a) => (
           <ActionButton key={a.id} a={a} onGo={() => go(a)} keyHint={keyHint(a)} />

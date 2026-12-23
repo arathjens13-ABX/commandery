@@ -64,6 +64,19 @@ test('"Let all resolve" sends the pass for the group on top', async ({ page }) =
   await expect(page.getByText(/big-pass/)).toBeVisible();
 });
 
+for (const size of [{ width: 1366, height: 768 }, { width: 820, height: 1180 }, { width: 390, height: 844 }]) {
+  test.describe(`Pass button at ${size.width}x${size.height}`, () => {
+    test.use({ viewport: size });
+    test('says which step comes next, or what resolves', async ({ page }) => {
+      const pass = page.locator('.decision .btn-hero');
+      await open(page, 'f=priority&board=1');
+      await expect(pass.getByText('Go to combat')).toBeVisible();
+      await open(page, 'f=priority&board=1&stack=1');
+      await expect(pass.getByText('Arc Lightning resolves')).toBeVisible();
+    });
+  });
+}
+
 test('the feed filters chat and events, and holds the seen, stats and tools panels', async ({ page }) => {
   await open(page, 'f=priority&board=1');
   const feed = page.locator('.nx-feed');

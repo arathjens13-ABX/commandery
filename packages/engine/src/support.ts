@@ -43,7 +43,7 @@ function visitChain(svars: Record<string, string>, ab: ScriptAbility, out: Set<s
       const handled = new Set(h.handledParams);
       for (const k of Object.keys(ab.params)) if (!handled.has(k) && !isCommonParam(k) && !LINE_PARAMS.has(k) && !FILTER_KEYS.test(k) && !/^(Condition|Unless|Remember|Imprint|Forget|Sub|Else|Repeat|Choose|Tgt|Target|Defined)/.test(k)) out.add(`param:${ab.api}.${k}`);
     }
-    if (ab.params.Cost) for (const u of parseCosts(ab.params.Cost).unsupported) out.add(u);
+    if (ab.params.Cost && !/^Mana<.+\\NumTimes>$/.test(ab.params.Cost)) for (const u of parseCosts(ab.params.Cost).unsupported) out.add(u);
     // `Effect` with an embedded static ability: the handler only understands a few Continuous params; anything else throws at resolution
     // (so a card that looks fully automated would go to manual resolution mid-game: the "Explore" bug)
     if (ab.api === 'Effect' && ab.params.Abilities) out.add('effect-abilities');
@@ -113,7 +113,7 @@ function visitChain(svars: Record<string, string>, ab: ScriptAbility, out: Set<s
       }
     }
     // value expressions
-    if (!NOT_A_VALUE.has(k) && !FILTER_KEYS.test(k) && v && !(k === 'CounterNum' && v === 'All' && ab.api === 'RemoveCounter') && /^[A-Za-z0-9_$+\-. /]+$/.test(v) && (v.includes('$') || svars[v.trim()] !== undefined) && !/^(DB|AB|SP|Mode|Event)\$/.test(svars[v.trim()] ?? '')) {
+    if (!NOT_A_VALUE.has(k) && !FILTER_KEYS.test(k) && v && !(k === 'CounterNum' && v === 'All' && ab.api === 'RemoveCounter') && /^[A-Za-z0-9_$+\-. /]+$/.test(v) && (v.includes('$') || svars[v.trim()] !== undefined) && !/^(DB|AB|SP|Mode|Event)\$|^ThisTurn\$ True \|/.test(svars[v.trim()] ?? '')) {
       if (/^[A-Z][A-Za-z]+\$/.test(v) || svars[v.trim()] !== undefined) {
         const r = unsupportedValueKey(v, svars);
         if (r) out.add(r);
