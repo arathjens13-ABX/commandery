@@ -152,6 +152,8 @@ export interface ContEffect {
   duration: 'eot' | 'forever' | 'yourNextTurn' | 'whileSource' | 'whileControl' | 'endOfCombat' | 'untilLeaves';
   /** GainControl LoseControl$ lists: the effect also ends when the source's controller changes / when the (tapped) source untaps. Used with duration 'whileSource'. */
   ends?: { loseControl?: boolean; untap?: boolean };
+  /** "You gain protection from everything" (The One Ring, Teferi's Protection): this player, for the effect's duration */
+  protectsPlayer?: PlayerId;
   /** for 'yourNextTurn': expires when this player's next turn begins. */
   untilPlayer?: PlayerId;
   /** turn number in which created (for eot / yourNextTurn) */

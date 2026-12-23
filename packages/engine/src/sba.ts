@@ -11,7 +11,7 @@ import type { GameObject } from './state.js';
 import type { Gen } from './util.js';
 import { emit } from './events.js';
 import { chars, hasKeyword, isLegendary } from './characteristics.js';
-import { simultaneous, moveObject, destroyObject } from './ops.js';
+import { simultaneous, moveObject, destroyObject, protectedFromEverything } from './ops.js';
 import { queryStatic } from './statics.js';
 import { keywordName, keywordArg } from './registry.js';
 import { gameOutcomeBlocked } from './replacements/cantHappen.js';
@@ -405,6 +405,7 @@ void hasKeyword;
 
 /** Can `aura` enchant player `pid`? (Enchant player / Enchant opponent) */
 export function auraLegalPlayer(g: G, aura: GameObject, pid: string): boolean {
+  if (protectedFromEverything(g, pid)) return false;
   const c = chars(g, aura);
   let spec = '';
   for (const k of c.keywords) if (keywordName(k) === 'Enchant') spec = keywordArg(k).split(':')[0] || '';
