@@ -21,23 +21,25 @@ function choosers(ctx: Ctx, def: string | undefined): PlayerId[] {
 }
 
 registerEffect('ChooseCard', {
-  handledParams: ['Choices', 'ChoiceZone', 'ChoiceTitle', 'Amount', 'MinAmount', 'Mandatory', 'AtRandom', 'RememberChosen', 'ImprintChosen', 'ForgetChosen', 'DefinedCards', 'Reveal', 'ControlledByPlayer', 'ChooseEach', 'StartingWith', 'Optional', 'ChoiceTitleAppend', 'WithDifferentPowers'],
+  handledParams: ['Choices', 'ChoiceZone', 'ChoiceTitle', 'Amount', 'MinAmount', 'Mandatory', 'AtRandom', 'RememberChosen', 'ImprintChosen', 'ForgetChosen', 'DefinedCards', 'Reveal', 'ControlledByPlayer', 'ChooseEach', 'StartingWith', 'Optional', 'ChoiceTitleAppend', 'WithDifferentPowers', 'Secretly', 'ControlAndNot', 'IncludeSpellsOnStack', 'LockInText', 'RevealTitle'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;
-    if (p.IncludeSpellsOnStack || p.LockInText || p.Secretly) throw new EngineUnsupported('ChooseCard variant');
     if (p.ChooseEach && ctx.source) ctx.source.chosen.cards = [];
     const max = p.Amount === 'Max' ? 999 : p.Amount !== undefined ? evalNum(ctx, p.Amount) : 1;
     // several cards without Remember/Imprint: kept as the source's chosen cards (Defined ChosenCard / Card.ChosenCard read them)
     if (max > 1 && p.RememberChosen !== 'True' && p.ImprintChosen !== 'True' && !ctx.source) throw new EngineUnsupported('ChooseCard of several cards without Remember/Imprint');
     const zones = (p.ChoiceZone ?? 'Battlefield').toLowerCase().split(',').map((z) => z.trim());
+    if (p.IncludeSpellsOnStack === 'True') zones.push('stack');
+    // secret choices are announced only once everyone has chosen
+    const reveals: string[] = [];
     // "Starting with you / the next opponent in turn order, each player chooses ..." (Druid of Purification, Sadistic Shell Game)
     let order = choosers(ctx, p.Defined);
     if (p.StartingWith) {
       const all = g.apnap(p.StartingWith === 'Opponent' ? g.nextPlayer(ctx.controller) : ctx.controller);
       order = all.filter((x) => order.includes(x));
     }
-    const several = order.length > 1;
+    const several = order.length > 1 || p.ControlAndNot === 'True';
     if ((several || max > 1) && ctx.source && !p.ChooseEach) { ctx.source.chosen.cards = []; if (max > 1) ctx.source.chosen.card = undefined; }
     for (const who of order) {
       const fc = filterCtxOf(ctx);
@@ -76,11 +78,19 @@ registerEffect('ChooseCard', {
       let chosen: GameObject[];
       if (p.AtRandom === 'True') {
         chosen = g.shuffleArr([...pool]).slice(0, Math.min(max, pool.length));
+      } else if (p.ControlAndNot === 'True') {
+        // "a creature they control and a creature they don't control" (Call to the Void)
+        chosen = [];
+        for (const [side, label] of [[pool.filter((o) => o.controller === who), 'you control'], [pool.filter((o) => o.controller !== who), "you don't control"]] as const) {
+          if (!side.length) continue;
+          chosen.push(...(side.length === 1 ? side : yield* chooseCards(ctx, who, side, 1, 1, `${ctx.sourceName}: secretly choose a creature ${label}`)));
+        }
       } else chosen = yield* chooseCards(ctx, who, pool, min, Math.min(max, pool.length), (p.ChoiceTitle ?? `${ctx.sourceName}: choose a card`) + (p.ChoiceTitleAppend === 'ChosenType' && ctx.source?.chosen.type ? ` (${ctx.source.chosen.type})` : ''));
       // "any number of creatures with different powers" (Sigarda's Vanguard): one per power
       if (p.WithDifferentPowers === 'True') { const seen = new Set<number>(); chosen = chosen.filter((o) => { const pw = chars(g, o).power ?? 0; if (seen.has(pw)) return false; seen.add(pw); return true; }); }
       if (!chosen.length) continue;
-      if (p.Reveal === 'True') g.log(`${g.pn(who)} chooses ${chosen.map((o) => g.r(o)).join(', ')}.`);
+      const line = `${g.pn(who)} chooses ${chosen.map((o) => g.r(o)).join(', ')}.`;
+      if (p.Reveal === 'True') { if (p.Secretly === 'True') reveals.push(line); else g.log(line); }
       if (ctx.source && max === 1) ctx.source.chosen.card = chosen[0].id;
       if (ctx.source && max > 1 && !several) ctx.source.chosen.cards = chosen.map((o) => o.id);
       if (ctx.source && several) ctx.source.chosen.cards = [...(ctx.source.chosen.cards ?? []), ...chosen.map((o) => o.id)];
@@ -89,6 +99,7 @@ registerEffect('ChooseCard', {
       // ForgetChosen$ True (The Mimeoplasm): the chosen card is no longer remembered
       if (p.ForgetChosen === 'True') for (const o of chosen) { const i = ctx.remembered.indexOf(o.id); if (i >= 0) ctx.remembered.splice(i, 1); }
     }
+    for (const line of reveals) g.log(line);
   },
 });
 

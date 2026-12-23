@@ -276,6 +276,7 @@ function grantPlay(ctx: Ctx, p: Record<string, string>, sp: Record<string, strin
       ...(player !== who ? { timer: who } : {}),
       source: ctx.source?.id, sourceName: ctx.sourceName,
       ...(sp.MayPlayAltManaCost ? { altCost: sp.MayPlayAltManaCost } : {}),
+      ...(sp.MayPlayIgnoreType === 'True' ? { anyMana: 'type' as const } : sp.MayPlayIgnoreColor === 'True' ? { anyMana: 'color' as const } : {}),
       ...(sp.CheckSVar ? { check: { svar: sp.CheckSVar, cmp: sp.SVarCompare, svars: { ...ctx.svars } } } : {}),
     });
   }
