@@ -170,6 +170,15 @@ function matchesEvent(handler: ReturnType<typeof getTrigger> & object, tc: TrigC
 function commonTriggerChecks(g: G, tc: TrigCtx, _ev: GameEvent): boolean {
   const p = tc.trig.params;
   const ctrl = tc.controller;
+  // "Whenever you cast an instant during your main phase" (Dovin's Acuity): Phase$ narrows non-phase triggers
+  if (p.Phase && tc.trig.api.startsWith('SpellCast') && !p.Phase.split(',').some((x) => x.trim().toLowerCase() === g.s.step.toLowerCase())) return false;
+  // evolve: the creature that entered has greater power or toughness than this one
+  if (p.Condition === 'Evolve') {
+    const e = _ev.card ? g.s.objects[_ev.card] : undefined;
+    if (!e || e.id === tc.source.id) return false;
+    const a = chars(g, e), b = chars(g, tc.source);
+    if ((a.power ?? 0) <= (b.power ?? 0) && (a.toughness ?? 0) <= (b.toughness ?? 0)) return false;
+  }
   if (p.PlayerTurn === 'True' && g.s.activePlayer !== ctrl) return false;
   if (p.OpponentTurn === 'True' && g.s.activePlayer === ctrl) return false;
   // "sacrifice it unless {W} was spent to cast it" (ManaNotSpent$ W, Court Hussar): no trigger when that mana was spent

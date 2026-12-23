@@ -1,5 +1,6 @@
 // SetState: Transform (CR 701.28), TurnFaceUp / TurnFaceDown (CR 701.40 / 702.37e).
 import { registerEffect } from '../registry.js';
+import { queryStatic } from '../statics.js';
 import { emit } from '../events.js';
 import { EngineUnsupported } from '../resolve.js';
 import { subjects, chooseCards } from './util.js';
@@ -31,6 +32,7 @@ registerEffect('SetState', {
         g.log(`${g.r(o)} flips.`);
         emit(g, { type: 'Transformed', card: o.id, player: o.controller });
       } else if (mode === 'Transform') {
+        if (queryStatic(g, 'CantTransform', o)) continue;
         const def = g.def(o);
         // only true double-faced cards transform (modal DFCs and single-faced permanents do nothing); tokens/copies are left to manual
         if (o.token && !o.copyFace && o.token.face.types.subtypes.includes('Incubator')) {

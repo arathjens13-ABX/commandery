@@ -21,7 +21,7 @@ function choosers(ctx: Ctx, def: string | undefined): PlayerId[] {
 }
 
 registerEffect('ChooseCard', {
-  handledParams: ['Choices', 'ChoiceZone', 'ChoiceTitle', 'Amount', 'MinAmount', 'Mandatory', 'AtRandom', 'RememberChosen', 'ImprintChosen', 'ForgetChosen', 'DefinedCards', 'Reveal', 'ControlledByPlayer', 'ChooseEach', 'EachBasicType', 'StartingWith', 'Optional', 'ChoiceTitleAppend', 'WithDifferentPowers', 'Secretly', 'ControlAndNot', 'IncludeSpellsOnStack', 'LockInText', 'RevealTitle'],
+  handledParams: ['Choices', 'ChoiceZone', 'ChoiceTitle', 'Amount', 'MinAmount', 'Mandatory', 'AtRandom', 'RememberChosen', 'ImprintChosen', 'ForgetChosen', 'DefinedCards', 'Reveal', 'ControlledByPlayer', 'ChooseEach', 'EachBasicType', 'StartingWith', 'Optional', 'ChoiceTitleAppend', 'WithDifferentPowers', 'WithTotalPower', 'Secretly', 'ControlAndNot', 'IncludeSpellsOnStack', 'LockInText', 'RevealTitle'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;
@@ -42,7 +42,7 @@ registerEffect('ChooseCard', {
       order = all.filter((x) => order.includes(x));
     }
     const several = order.length > 1 || p.ControlAndNot === 'True';
-    if ((several || max > 1) && ctx.source && !p.ChooseEach && !p.EachBasicType) { ctx.source.chosen.cards = []; if (max > 1) ctx.source.chosen.card = undefined; }
+    if ((several || max > 1 || p.WithTotalPower !== undefined) && ctx.source && !p.ChooseEach && !p.EachBasicType) { ctx.source.chosen.cards = []; if (max > 1) ctx.source.chosen.card = undefined; }
     for (const who of order) {
       const fc = filterCtxOf(ctx);
       fc.controller = ctx.controller;
@@ -73,6 +73,21 @@ registerEffect('ChooseCard', {
         if (ctx.source) ctx.source.chosen.cards = [...(ctx.source.chosen.cards ?? []), ...picked.map((o) => o.id)];
         if (p.RememberChosen === 'True') for (const o of picked) if (!ctx.remembered.includes(o.id)) ctx.remembered.push(o.id);
         if (p.ImprintChosen === 'True') for (const o of picked) if (!ctx.imprinted.includes(o.id)) ctx.imprinted.push(o.id);
+        continue;
+      }
+      // "any number of creatures they control with total power 4 or less" (Slaughter the Strong)
+      if (p.WithTotalPower !== undefined) {
+        const cap = evalNum(ctx, p.WithTotalPower);
+        const mine = pool.filter((o) => o.controller === who && chars(g, o).types.includes('creature'));
+        const power = (os: GameObject[]) => os.reduce((a, o) => a + (chars(g, o).power ?? 0), 0);
+        let picked: GameObject[] = [];
+        for (let tries = 0; tries < 3 && mine.length; tries++) {
+          picked = yield* chooseCards(ctx, who, mine, 0, mine.length, `${ctx.sourceName}: choose creatures with total power ${cap} or less to keep`);
+          if (power(picked) <= cap) break;
+        }
+        while (picked.length && power(picked) > cap) picked.pop();
+        if (picked.length) g.log(`${g.pn(who)} chooses ${picked.map((o) => g.r(o)).join(', ')}.`);
+        if (ctx.source) ctx.source.chosen.cards = [...(ctx.source.chosen.cards ?? []), ...picked.map((o) => o.id)];
         continue;
       }
       const mandatory = p.Mandatory === 'True';

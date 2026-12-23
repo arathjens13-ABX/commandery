@@ -214,3 +214,30 @@ registerTrigger('PhaseIn', {
   events: ['PhasedIn'],
   matches: (tc, ev) => validCard(tc, ev),
 });
+
+// "Whenever one or more loyalty counters are removed": one trigger, TriggerCount$Amount being all of them
+registerTrigger('CounterRemovedOnce', {
+  handledParams: ['ValidCard', 'CounterType'],
+  events: ['CounterRemoved'],
+  matches(tc, ev) {
+    const t = tc.trig.params.CounterType;
+    if ((t && ev.extra?.counter !== t) || !validCard(tc, ev)) return false;
+    const queued = tc.g.s.pending.find((x) => x.source === tc.source.id && x.trigger.raw === tc.trig.raw);
+    if (!queued) return true;
+    queued.event = { ...queued.event, amount: (queued.event.amount ?? 0) + (ev.amount ?? 0) };
+    return false;
+  },
+});
+
+// "Whenever one or more Merfolk you control become tapped"
+registerTrigger('TapAll', {
+  handledParams: ['ValidCards'],
+  events: ['Taps'],
+  matches: (tc, ev) => validCard(tc, ev, 'ValidCards') && !alreadyQueued(tc, false),
+});
+
+registerTrigger('CollectEvidence', {
+  handledParams: ['ValidPlayer'],
+  events: ['CollectedEvidence'],
+  matches: (tc, ev) => validPlayer(tc, ev, 'ValidPlayer', ev.player),
+});

@@ -145,6 +145,7 @@ for (const [who, def] of Object.entries(WHO)) {
     switch (m[2]) {
       case 'Amount': return players.length;
       case 'LifeTotal': return per((p) => g.player(p).life);
+      case 'TiedForHighestLife': { const top = Math.max(...players.map((p) => g.player(p).life)); return players.filter((p) => g.player(p).life === top).length; }
       case 'StartingLife': return per(() => FORMATS[g.s.format].startingLife);
       case 'CardsInHand': return per((p) => g.s.lists[p].hand.length);
       case 'CardsInLibrary': return per((p) => g.s.lists[p].library.length);

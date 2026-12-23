@@ -217,6 +217,8 @@ registerEffect('ChangeZone', {
     if (p.OriginAlternative) for (const z of p.OriginAlternative.split(',').map((x) => x.trim()).filter((x) => x !== 'Sideboard')) { const zz = zoneOf(z, 'graveyard'); if (!origins.includes(zz)) origins.push(zz); }
     // "Exile CARDNAME" on a resolving spell: `ChangeZone | Origin$ Stack | Destination$ Exile` with no Defined$ means the spell itself
     if (p.ValidTgts === undefined && p.Defined === undefined && origins.length === 1 && origins[0] === 'stack' && ctx.source) ab = { ...ab, params: { ...p, Defined: 'Self' } };
+    // likewise "Return CARDNAME to its owner's hand" (Blinking Spirit): no target, Defined$ or ChangeType$ and not a hidden-zone search means the card itself
+    else if (p.ValidTgts === undefined && p.Defined === undefined && p.ChangeType === undefined && p.DefinedPlayer === undefined && p.Hidden !== 'True' && !origins.includes('library') && !origins.includes('hand') && (ctx.source || ctx.sourceLki)) ab = { ...ab, params: { ...p, Defined: 'Self' } };
     const searching = ab.params.ValidTgts === undefined && ab.params.Defined === undefined;
     if (!searching) {
       const subj = subjects(ctx, ab, 'Self');

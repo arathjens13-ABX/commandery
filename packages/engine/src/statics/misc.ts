@@ -79,7 +79,7 @@ for (const mode of ['IgnoreHexproof', 'IgnoreShroud']) registerStatic(mode, {
     return matchSubject(sc, 'ValidEntity', subject);
   },
 });
-for (const mode of ['CantPhaseOut', 'CantPhaseIn', 'CanAdapt']) registerStatic(mode, {
+for (const mode of ['CantPhaseOut', 'CantPhaseIn', 'CanAdapt', 'CantTransform']) registerStatic(mode, {
   handledParams: ['ValidCard', ...COND],
   applies(sc, subject) { return !!subject && typeof subject !== 'string' && matchSubject(sc, 'ValidCard', subject); },
 });
