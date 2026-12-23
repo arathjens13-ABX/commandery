@@ -1,4 +1,5 @@
 import { emit } from '../events.js';
+import { resolveDefined } from '../defined.js';
 import { registerEffect } from '../registry.js';
 import { moveObject } from '../ops.js';
 import { chars } from '../characteristics.js';
@@ -6,7 +7,7 @@ import { applyReplacements } from '../replace.js';
 import type { ZoneName } from '@commandery/shared';
 
 registerEffect('Counter', {
-  handledParams: ['TargetType', 'Destination', 'ValidTgts', 'RememberCountered', 'UnlessCost', 'UnlessPayer', 'SubAbility', 'ForgetCounter', 'RememberCounteredCMC', 'DestinationChoice'],
+  handledParams: ['TargetType', 'Destination', 'ValidTgts', 'RememberCountered', 'UnlessCost', 'UnlessPayer', 'SubAbility', 'ForgetCounter', 'RememberCounteredCMC', 'DestinationChoice', 'Defined'],
   aiKind: 'counter',
   *resolve(ctx, ab) {
     const g = ctx.g;
@@ -14,7 +15,9 @@ registerEffect('Counter', {
     // "put it on top / on the bottom of its owner's library" (Memory Lapse, Spell Crumple)
     const libPos: 'top' | 'bottom' | undefined = raw === 'TopOfLibrary' ? 'top' : raw === 'BottomOfLibrary' ? 'bottom' : undefined;
     const dest = (libPos ? 'library' : raw.toLowerCase()) as ZoneName;
-    for (const t of ctx.targets) {
+    // "counter that spell" (Defined$ TriggeredSpellAbility) instead of a target
+    const found = ab.params.Defined ? resolveDefined(ctx, ab.params.Defined) : undefined;
+    for (const t of found ? found.objects.map((o) => ({ kind: 'object' as const, id: o.id })) : ctx.targets) {
       if (t.kind !== 'object') continue;
       // an activated or triggered ability on the stack (Disallow, Stifle, Tale's End): it is removed without resolving (and nothing goes to a graveyard)
       const abIdx = g.s.stack.findIndex((i) => i.id === t.id && i.kind !== 'spell');

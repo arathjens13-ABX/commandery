@@ -1,4 +1,5 @@
 // Resolution of Forge `Defined$` references into objects / players.
+import { chars } from './characteristics.js';
 import type { PlayerId, TargetRef } from '@commandery/shared';
 import type { GameObject } from './state.js';
 import type { Ctx } from './registry.js';
@@ -58,7 +59,8 @@ export function resolveDefined(ctx: Ctx, def: string | undefined, ownTargets?: T
   if (!def) return out;
   const g = ctx.g;
   const ev = ctx.event;
-  for (const raw of def.split(/\s*&\s*|,(?![^<]*>)/)) {
+  // "AttachedTo Targeted.Aura,Equipment" is one item: the comma lists kinds of attachment
+  for (const raw of (/^AttachedTo /.test(def) ? [def] : def.split(/\s*&\s*|,(?![^<]*>)/))) {
     const d = raw.trim();
     const targets = ownTargets ?? ctx.targets;
     switch (d) {
@@ -162,6 +164,18 @@ export function resolveDefined(ctx: Ctx, def: string | undefined, ownTargets?: T
       case 'Imprinted': remToResult(ctx, ctx.imprinted, out); break;
       // cards encoded on this creature (Cipher)
       case 'Encoded': { const src = ctx.source; if (src) for (const o of g.inZone('exile')) if (o.special?.encodedOn === src.id) out.objects.push(o); break; }
+      // "the creature the sacrificed Aura was attached to" (the Crown cycle): read from the sacrificed card as it last was
+      case 'AttachedBy Sacrificed': {
+        for (const s of (ctx.scratch.sacrificed as GameObject[] | undefined) ?? (ctx.item?.scratch?.sacrificed as GameObject[] | undefined) ?? []) { const o = s.attachedTo ? g.obj(s.attachedTo) : undefined; if (o) out.objects.push(o); }
+        break;
+      }
+      case 'TriggeredFighterLKICopy': case 'TriggeredFighter': { const id = (ctx.event as { card?: string } | undefined)?.card; const o = id ? objOrLki(ctx, id) : undefined; if (o) out.objects.push(o); break; }
+      // "each player who didn't sacrifice" (Plaguecrafter): players who control none of the remembered cards
+      case 'NonRememberedController': {
+        const did = new Set(ctx.remembered.map((id) => objOrLki(ctx, id)?.controller).filter(Boolean));
+        for (const pl of g.alivePlayers()) if (!did.has(pl.id)) out.players.push(pl.id);
+        break;
+      }
       case 'Enchanted': case 'Equipped': case 'AttachedTo': case 'EnchantedBy': {
         const src = ctx.source ?? ctx.sourceLki?.obj;
         if (src?.attachedTo) {
@@ -240,13 +254,23 @@ export function resolveDefined(ctx: Ctx, def: string | undefined, ownTargets?: T
         if (typeof pr === 'string') out.players.push(pr);
         break;
       }
-      case 'Sacrificed': case 'SacrificedCards': case 'Discarded': case 'Exiled': case 'Cost': case 'Collected': case 'Beheld': {
-        const key = d.startsWith('Sacrificed') ? 'sacrificed' : d === 'Discarded' ? 'discarded' : d === 'Collected' ? 'collected' : d === 'Beheld' ? 'beheld' : 'exiled';
+      case 'Sacrificed': case 'SacrificedCards': case 'Discarded': case 'Exiled': case 'ExiledCards': case 'Returned': case 'Cost': case 'Collected': case 'Beheld': {
+        const key = d.startsWith('Sacrificed') ? 'sacrificed' : d === 'Discarded' ? 'discarded' : d === 'Collected' ? 'collected' : d === 'Beheld' ? 'beheld' : d === 'Returned' ? 'returned' : 'exiled';
         const ids = (ctx.scratch[key] as GameObject[] | undefined) ?? [];
-        out.objects.push(...ids);
+        // "the exiled card" is followed to where it is now (Jhoira of the Ghitu puts counters on it)
+        if (d === 'ExiledCards') remToResult(ctx, ids.map((o) => o.id), out);
+        else out.objects.push(...ids);
         break;
       }
       default: {
+        // "gain control of all Auras and Equipment attached to it" (Fumble): AttachedTo Targeted.Aura,Equipment
+        const at = /^AttachedTo (\w+)\.([\w,]+)$/.exec(d);
+        if (at) {
+          const hosts = new Set(resolveDefined(ctx, at[1]).objects.map((o) => o.id));
+          const kinds = at[2].split(',').map((x) => x.toLowerCase());
+          for (const o of g.inZone('battlefield')) if (hosts.has(o.attachedTo ?? o.lastAttachedTo ?? '') && chars(g, o).subtypes.some((s) => kinds.includes(s.toLowerCase()))) out.objects.push(o);
+          break;
+        }
         if (d.startsWith('ValidStack ')) {
           // "copy each other spell you control" (spells only: abilities on the stack aren't objects here)
           const spec = d.slice(11);

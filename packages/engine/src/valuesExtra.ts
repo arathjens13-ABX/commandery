@@ -255,3 +255,19 @@ registerValue('PlayerCountPropertywithAtLeast1MoreLandsThanYou$Amount', (ctx) =>
 registerValue('Count$UnlockedDoors', (ctx) => ctx.g.battlefieldOf(ctx.controller).filter((o) => chars(ctx.g, o).subtypes.includes('Room')).reduce((a, o) => a + String(o.special?.doors ?? '').split(',').filter(Boolean).length, 0));
 // draft notes don't exist in Commander, so they are always 0 (Conspiracy draft cards)
 registerValue('Count$DraftNotesHighest', () => 0);
+const targetedPlayerId = (ctx: Ctx): PlayerId | undefined => ctx.targets.find((x) => x.kind === 'player')?.id as PlayerId | undefined;
+registerValue('TargetedPlayer$Counters', (ctx, arg) => { const p = targetedPlayerId(ctx); return p ? ctx.g.player(p).counters?.[counterKey(arg.split(' ')[0])] ?? 0 : 0; });
+registerValue('TargetedPlayer$ValidGraveyard', (ctx, arg) => {
+  const p = targetedPlayerId(ctx);
+  if (!p) return 0;
+  const fc = filterCtxOf(ctx);
+  // "Creature.YouOwn" means the targeted player's own graveyard
+  const spec = arg.replace(/\.YouOwn/g, '');
+  return ctx.g.s.lists[p].graveyard.filter((id) => { const o = ctx.g.obj(id); return !!o && matchesFilter(fc, spec, o); }).length;
+});
+registerValue('TargetedController$LandsInGraveyard', (ctx) => { const t = ctx.targets.find((x) => x.kind === 'object'); const c = t ? ctx.g.obj(t.id)?.controller ?? ctx.g.s.lki[t.id]?.obj.controller : undefined; return c ? ctx.g.s.lists[c].graveyard.filter((id) => { const o = ctx.g.obj(id); return !!o && chars(ctx.g, o).types.includes('land'); }).length : 0; });
+// "if they share a card type": how many card types the remembered cards have in common, times two cards
+registerValue('Remembered$SharesCardTypes', (ctx) => {
+  const sets = ctx.remembered.map((id) => { const o = objOrLki(ctx, id); return o ? chars(ctx.g, o).types : []; });
+  return sets.length > 1 && sets[0].some((t) => sets.every((s) => s.includes(t))) ? sets.length : 0;
+});
