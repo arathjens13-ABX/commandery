@@ -526,7 +526,7 @@ export function registerCoreValues(): void {
   rv('Count$LastStateGraveyardWithFallback', countZone('graveyard'));
   registerBoolValue('Count$Madness', (ctx) => castAlt(ctx) === 'madness');
   registerBoolValue('Count$Emerged', (ctx) => castAlt(ctx) === 'emerge');
-  registerBoolValue('Count$Kicked', (ctx) => ((ctx.item?.kicked ?? ctx.source?.cast?.kicked ?? 0) > 0));
+  registerBoolValue('Count$Kicked', (ctx) => ((ctx.item?.kicked || ctx.source?.cast?.kicked || 0) > 0));
   registerBoolValue('Count$OptionalGenericCostPaid', (ctx) => optionalPaid(ctx));
   registerBoolValue('Count$Bargained', (ctx) => bargained(ctx));
   registerBoolValue('Count$Teamwork', (ctx) => { const pd = ctx.item?.paid ?? ctx.source?.cast?.paid; return !!pd?.teamwork; });
@@ -536,7 +536,8 @@ export function registerCoreValues(): void {
     if (ti.entered.some((e) => e.from === 'battlefield' && !e.types.includes('land'))) return true;
     return Object.values(ti.cast).flat().some((c) => { const o = ctx.g.s.objects[c.id] ?? ctx.g.s.lki[c.id]?.obj; return o?.cast?.alt === 'warp'; });
   });
-  rv('Count$TimesKicked', (ctx) => ctx.item?.kicked ?? ctx.source?.cast?.kicked ?? 0);
+  // a permanent's own "enters" trigger is a new item (kicked 0): the permanent remembers how it was cast
+  rv('Count$TimesKicked', (ctx) => ctx.item?.kicked || ctx.source?.cast?.kicked || 0);
   rv('Count$ChosenNumber', (ctx) => ctx.source?.chosen.number ?? 0);
   rv('Count$RememberedSize', (ctx) => ctx.remembered.length);
   rv('Count$TriggerRememberAmount', (ctx) => Number(ctx.svars.__TriggerRememberAmount) || 0);
