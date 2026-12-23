@@ -17,7 +17,7 @@ import { announceTargets } from '../src/targeting.js';
 import { goaders } from '../src/combat.js';
 import { pend, respond, drive, nameOf, namesIn, stopAt } from './helpers.js';
 import { setup, c } from './boardSetup.js';
-import { advanceToTurn } from './helpers.js';
+import { advanceToTurn, combat } from './helpers.js';
 import { cleanupEffects } from '../src/priority.js';
 const find = (game: GameImpl, name: string, pid?: PlayerId) => game.g.s.battlefield.find((id) => game.g.s.objects[id].cardId === c(name).id && (!pid || game.g.s.objects[id].controller === pid)) as ObjectId;
 type Answer = (d: ReturnType<typeof pend>['decision'], gm: GameImpl) => unknown;
@@ -815,5 +815,46 @@ describe('Keywords granted to cards in the graveyard', () => {
     const life = game.g.player(opp).life;
     castName(game, 'Lightning Bolt', (d) => (d.kind === 'chooseNumber' ? ({ kind: 'number', value: 1 } as never) : d.kind === 'chooseTargets' ? ({ kind: 'targets', targets: Object.fromEntries(d.specs.map((sp) => [sp.id, sp.legal.filter((t) => t.kind === 'player' && t.id === opp).slice(0, 1)])) } as never) : undefined));
     expect(game.g.player(opp).life).toBe(life - 6);
+  });
+});
+
+describe('Granted cascade', () => {
+  const cascades = (game: GameImpl) => game.g.s.log.filter((l) => /cascade/i.test(l.text)).length;
+  it('Zhulodok: a colorless MV 7+ spell from hand cascades twice', () => {
+    const { game, me } = setup(['Zhulodok, Void Gorger'], ['Ulamog, the Defiler'], [], ['Grizzly Bears', 'Hill Giant', 'Island', 'Island', 'Forest', 'Forest', 'Forest', 'Forest'], 2);
+    addMana(game, me, { C: 10 });
+    game.refreshPending();
+    castName(game, 'Ulamog, the Defiler');
+    expect(game.g.s.log.filter((l) => /triggers: .*cascade/i.test(l.text)).length).toBe(2);
+  });
+  it('Yidris: after it connects, spells cast from hand this turn cascade', () => {
+    const { game, me, opp } = setup(['Yidris, Maelstrom Wielder'], ['Grizzly Bears'], [], ['Hill Giant', 'Island', 'Island', 'Forest', 'Forest', 'Forest', 'Forest'], 2);
+    const yidris = find(game, 'Yidris, Maelstrom Wielder', me)!;
+    ready(game, yidris);
+    combat(game, { attacks: [{ attacker: yidris, target: { kind: 'player', id: opp } }], until: 'main2' });
+    addMana(game, me, { G: 3, C: 3 });
+    game.refreshPending();
+    castName(game, 'Grizzly Bears');
+    expect(game.g.s.log.filter((l) => /triggers: .*cascade/i.test(l.text)).length).toBe(1);
+  });
+  it('Zaxara: casting an X spell makes a Hydra with X counters', () => {
+    const { game, me, opp } = setup(['Zaxara, the Exemplary'], ['Banefire'], [], [], 2);
+    addMana(game, me, { R: 4, C: 2 });
+    game.refreshPending();
+    castName(game, 'Banefire', (d) => (d.kind === 'chooseNumber' ? ({ kind: 'number', value: 3 } as never) : d.kind === 'chooseTargets' ? ({ kind: 'targets', targets: Object.fromEntries(d.specs.map((sp) => [sp.id, sp.legal.filter((t) => t.kind === 'player' && t.id === opp).slice(0, 1)])) } as never) : undefined));
+    const hydra = game.g.s.battlefield.map((id) => game.g.s.objects[id]).find((o) => o.isToken && /Hydra/.test(nameOf(game, o.id)));
+    expect(hydra).toBeDefined();
+    expect(hydra!.counters['P1P1']).toBe(3);
+  });
+  it('Song of the Dryads: the permanent is a colourless Forest land and nothing else', () => {
+    const { game, me } = setup(['Grizzly Bears'], ['Song of the Dryads']);
+    const bears = find(game, 'Grizzly Bears', me)!;
+    addMana(game, me, { G: 2, C: 3 });
+    game.refreshPending();
+    castName(game, 'Song of the Dryads', both(targetIs({ kind: 'object', id: bears })));
+    const ch = chars(game.g, objOf(game, bears));
+    expect(ch.types).toEqual(['land']);
+    expect(ch.subtypes).toEqual(['Forest']);
+    expect(ch.colors).toEqual([]);
   });
 });
