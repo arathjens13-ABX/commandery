@@ -10,26 +10,32 @@
 .lobby > .banner { margin: 0; border-radius: 0; border-width: 0 0 1px; padding: 10px var(--lobby-x); display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 
 /* ---- the deck block (components/DeckHero.tsx; also on the deck builder) ---- */
-.deck-hero { display: grid; grid-template-columns: minmax(0, 46fr) minmax(0, 54fr); min-height: 340px; background: var(--hero-bg); color: var(--hero-ink); border-bottom: 1px solid var(--border-soft); }
+/* The art panel has the shape of a painting (626 x 457), so the whole picture shows. */
+.deck-hero { --hero-h: clamp(340px, 28vw, 500px); display: grid; grid-template-columns: minmax(0, 1fr) auto; min-height: var(--hero-h); background: var(--hero-bg); color: var(--hero-ink); border-bottom: 1px solid var(--border-soft); }
 .dh-main { display: flex; flex-direction: column; min-width: 0; padding: 32px 32px 28px; position: relative; }
-.deck-hero .dh-name { margin: 0; font: var(--display-weight) 54px/1.02 var(--display); letter-spacing: var(--display-tracking); color: var(--hero-ink); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; padding-bottom: .08em; }
+.deck-hero .dh-name { margin: 0; font: var(--display-weight) clamp(54px, 3.8vw, 76px)/1.02 var(--display); letter-spacing: var(--display-tracking); color: var(--hero-ink); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; padding-bottom: .08em; }
 .deck-hero .dh-name.long { font-size: 42px; } .deck-hero .dh-name.xlong { font-size: 32px; line-height: 1.1; }
 .dh-sub { margin: 10px 0 0; display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; font-size: 16px; color: var(--hero-muted); }
 .dh-sub a { color: var(--hero-ink); text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
 .dh-kind:empty { display: none; }
-.dh-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin: 24px 0; padding-top: 14px; border-top: 1px solid var(--hero-line); }
+.dh-stats { max-width: 760px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin: 24px 0; padding-top: 14px; border-top: 1px solid var(--hero-line); }
 .dh-stats div { display: flex; flex-direction: column; } .dh-stats dd { order: -1; }
 .dh-stats dt { font-size: 14px; color: var(--hero-muted); }
 .dh-stats dd { margin: 0; font: var(--display-weight) 22px/1.25 var(--display); }
-.dh-arts { position: relative; display: flex; min-width: 0; overflow: hidden; }
+.dh-arts { position: relative; display: flex; width: calc(var(--hero-h) * 1.37); min-width: 0; overflow: hidden; }
+.dh-arts.pair { width: calc(var(--hero-h) * 1.9); }
 .dh-noart { position: absolute; inset: 0; display: grid; place-items: center; border-left: 1px solid var(--hero-line); }
 .dh-noart .mana-cost { gap: 10px; } .dh-noart .pip { width: 46px; height: 46px; font-size: 22px; }
 .dh-art { position: relative; flex: 1; min-width: 0; margin: 0; overflow: hidden; background: var(--bg); }
-.dh-art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 22%; }
+.dh-art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 0; }
+/* push the bits of card frame around the picture out of sight; a planeswalker's head is right at the top, so little is taken there */
+.dh-art img.frame-showcase { inset: -4% -1% auto; width: 102%; height: 105%; }
+.dh-art img.frame-walker { inset: -1% -4% auto; width: 108%; height: 104%; }
+.slim .dh-art img.frame-showcase { inset: -7% -1% auto; height: 108%; }
 /* a card image with no art-only version: zoom in on its picture */
 .dh-art img.whole-card { height: auto; top: 0; transform: scale(1.12) translateY(-7%); transform-origin: 50% 0; }
 .dh-art figcaption { position: absolute; right: 0; bottom: 0; max-width: 100%; padding: 3px 8px; font-size: 11px; line-height: 1.4; color: #fff; background: #000000a6; }
-.deck-hero.slim { min-height: 168px; }
+.deck-hero.slim { --hero-h: 190px; }
 .slim .dh-main { padding: 22px 32px 20px; }
 .deck-hero.slim .dh-name { font-size: 38px; -webkit-line-clamp: 1; } .deck-hero.slim .dh-name.long { font-size: 32px; } .deck-hero.slim .dh-name.xlong { font-size: 26px; }
 .slim .dh-sub { margin: 6px 0 0; font-size: 15px; } .slim .play-row { padding-top: 16px; gap: 8px; } .deck-hero.slim .play-row > .btn { min-height: 38px; padding: 0 14px; font-size: 14px; }
@@ -68,8 +74,9 @@
 .portrait-face b { position: absolute; inset: 0; display: grid; place-items: center; font: var(--display-weight) 1em var(--display); color: #fff; text-shadow: 0 1px 2px #000a, 0 0 10px #0006; }
 .portrait-face::after { content: ''; position: absolute; inset: 0; background: linear-gradient(transparent 55%, #0006); pointer-events: none; }
 .portrait-face.has-art::after { background: none; }
-/* the card image is scaled so its illustration box fills the frame */
-.portrait-face img { position: absolute; width: 132%; left: -16%; top: -17%; }
+/* the art, zoomed in on the face (cards/artFocus.ts); a full card image is scaled so its illustration box fills the frame */
+.portrait-face img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.portrait-face img.whole-card { inset: auto; width: 132%; height: auto; left: -16%; top: -17%; }
 .portrait-xs .portrait-face { width: 32px; height: 32px; font-size: 15px; }
 .portrait-sm .portrait-face { width: 38px; height: 38px; font-size: 18px; }
 .portrait-md .portrait-face { width: 64px; height: 64px; font-size: 30px; }
@@ -268,7 +275,7 @@
   .lobby { --lobby-x: 16px; }
   .rail-block, .account { padding: 14px 16px; }
   .deck-hero, .deck-hero.slim { grid-template-columns: minmax(0, 1fr); min-height: 0; }
-  .dh-arts { order: -1; height: 200px; } .slim .dh-arts { height: 110px; } .dh-noart { border-left: 0; }
+  .dh-arts, .dh-arts.pair { order: -1; width: auto; height: 73vw; } .dh-arts.pair { height: 60vw; } .slim .dh-arts { height: 44vw; } .dh-noart { border-left: 0; }
   .dh-main, .slim .dh-main { padding: 18px 16px; }
   .deck-hero .dh-name, .deck-hero.slim .dh-name { font-size: 32px; } .deck-hero .dh-name.long, .deck-hero.slim .dh-name.long { font-size: 27px; } .deck-hero .dh-name.xlong, .deck-hero.slim .dh-name.xlong { font-size: 23px; }
   .dh-stats { margin: 16px 0; } .dh-stats dt { font-size: 13px; }

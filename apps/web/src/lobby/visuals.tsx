@@ -1,7 +1,8 @@
 // Lobby visuals: commander portraits and the round-table diagrams used for open tables and the table room.
 import { useEffect } from 'react';
 import { normalizeName, type ClientCard } from '@commandery/shared';
-import { useImageSet } from '../cards/images';
+import { artFocus } from '../cards/artFocus';
+import { artCropUrl, useImageHealth, useImageSet } from '../cards/images';
 import { useCardCache } from '../cards/store';
 import { cx } from '../lib/util';
 
@@ -25,13 +26,19 @@ export function identityOf(cards: ClientCard[]): string[] {
 
 function PortraitFace({ card, name }: { card?: ClientCard; name: string }) {
   const set = useImageSet(card?.image);
-  const url = set?.normal[0];
+  const full = set?.normal[0];
+  const cropUrl = artCropUrl(full);
+  const crop = useImageHealth((s) => cropUrl && s.broken.has(cropUrl)) ? null : cropUrl;
+  const url = crop ?? full;
+  const { x, top, bottom } = artFocus(card?.image);
+  // a face fills about two thirds of the frame; one that already fills the painting is left alone
+  const zoom = Math.min(2, Math.max(1, 65 / (bottom - top)));
   const ident = card ? card.colorIdentity : [];
   const bands = ident.length ? ident.map((c) => `var(--mana-${c.toLowerCase()})`) : ['var(--mana-n)'];
   const grad = bands.length === 1 ? `${bands[0]}, ${bands[0]}` : bands.join(', ');
   return (
     <span className={cx('portrait-face', url && 'has-art')} style={{ ['--ident' as string]: `linear-gradient(135deg, ${grad})` }}>
-      {url ? <img src={url} alt="" draggable={false} /> : <b aria-hidden>{name.trim().charAt(0)}</b>}
+      {url ? <img className={crop ? undefined : 'whole-card'} style={crop ? { objectPosition: `${x}% 0`, transformOrigin: `50% ${(top + bottom) / 2}%`, transform: `scale(${zoom.toFixed(2)})` } : undefined} src={url} alt="" draggable={false} /> : <b aria-hidden>{name.trim().charAt(0)}</b>}
     </span>
   );
 }

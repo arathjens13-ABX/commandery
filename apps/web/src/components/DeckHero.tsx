@@ -1,6 +1,7 @@
 // The deck block at the top of the lobby and the deck builder: name, commander, art, and whatever actions the page offers.
 import type { ReactNode } from 'react';
 import type { ClientCard } from '@commandery/shared';
+import { artFocus, artPosition } from '../cards/artFocus';
 import { artCropUrl, useImageHealth, useImageSet } from '../cards/images';
 import { cx } from '../lib/util';
 import { ColorPips } from './ManaCost';
@@ -13,7 +14,7 @@ function Art({ card }: { card: ClientCard }) {
   if (!full) return null;
   return (
     <figure className="dh-art">
-      <img key={full} className={crop ? undefined : 'whole-card'} src={crop ?? full} alt="" draggable={false} />
+      <img key={full} className={crop ? `frame-${set?.frame ?? 'none'}` : 'whole-card'} style={crop ? { objectPosition: artPosition(artFocus(card.image)) } : undefined} src={crop ?? full} alt="" draggable={false} />
       <figcaption>
         {set?.artist ? `Art by ${set.artist}. ` : ''}™ &amp; © Wizards of the Coast
       </figcaption>
@@ -57,7 +58,7 @@ export function DeckHero({ name, commanders, cards, identity, meta, stats, slim,
         )}
         {children}
       </div>
-      <div className="dh-arts" aria-hidden={cards.length ? undefined : true}>
+      <div className={cx('dh-arts', cards.length > 1 && 'pair')} aria-hidden={cards.length ? undefined : true}>
         {cards.length > 0 && (
           <span className="dh-noart" aria-hidden>
             <ColorPips colors={identity} size="lg" />

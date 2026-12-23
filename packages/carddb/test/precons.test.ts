@@ -33,6 +33,13 @@ describe('precon decks', () => {
     expect(ok / precons.length).toBeGreaterThanOrEqual(0.9);
   });
 
+  it('commanders use a clean picture: no text over the art, no blurry promo', () => {
+    const image = (n: string) => cards.find((c) => c.name === n)?.image;
+    expect(image('Inalla, Archmage Ritualist')?.scryfallSet).not.toBe('fca');
+    expect(image("Captain N'ghathrod")).not.toEqual({ scryfallSet: 'sld', collectorNumber: '2183' });
+    for (const n of new Set(precons.flatMap((p) => p.commanders))) expect(image(n)?.scryfallSet, n).not.toBe('prm');
+  });
+
   it('precon data is well-formed', () => {
     for (const p of precons) {
       expect(p.commanders.length).toBeGreaterThanOrEqual(1);

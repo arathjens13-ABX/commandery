@@ -20,6 +20,8 @@ export interface ImageSet {
   large?: string[];
   /** Who painted the front face. Shown wherever the art appears without its card frame. */
   artist?: string;
+  /** Edges of the card frame that still show in the art-only picture: planeswalkers have rounded corners, borderless showcase cards a curved bar along the top. */
+  frame?: 'none' | 'walker' | 'showcase';
 }
 export interface ImageRef {
   scryfallSet: string;
@@ -84,6 +86,8 @@ interface ScryCard {
   set: string;
   collector_number: string;
   artist?: string;
+  type_line?: string;
+  frame_effects?: string[];
   image_uris?: Record<string, string>;
   card_faces?: { image_uris?: Record<string, string> }[];
 }
@@ -94,7 +98,7 @@ function toImageSet(c: ScryCard): ImageSet | null {
   const normal = pick('normal');
   if (!normal.length) return null;
   const small = pick('small');
-  return { normal, small: small.length ? small : normal, large: pick('large'), artist: c.artist ?? '' };
+  return { normal, small: small.length ? small : normal, large: pick('large'), artist: c.artist ?? '', frame: /Planeswalker/.test(c.type_line ?? '') ? 'walker' : c.frame_effects?.includes('inverted') ? 'showcase' : 'none' };
 }
 
 async function flush() {
@@ -194,8 +198,8 @@ export function resolveImage(ref: ImageRef | undefined | null): Promise<ImageSet
     queued.add(k);
     void idbGet<ImageSet | null>('images', k).then((cached) => {
       if (cached) settle(k, cached, false);
-      // sets saved before the artist was kept are shown as they are and looked up again for the credit line
-      if (cached?.artist === undefined) {
+      // sets saved before the artist and the frame were kept are shown as they are and looked up again
+      if (cached?.artist === undefined || cached.frame === undefined) {
         queued.add(k);
         queue.push(ref);
         if (!timer) timer = setTimeout(flush, 60); // small debounce so one render pass batches together

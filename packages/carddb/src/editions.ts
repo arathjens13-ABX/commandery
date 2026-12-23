@@ -109,8 +109,14 @@ function collectorQuality(c: string): number {
   return /^\d+[a-z★]?$/.test(c) ? 0 : 1;
 }
 
-/** Printings written in an in-world script instead of English (unreadable at the table), by Scryfall set code. */
-const SCRIPT_FRAMES: Record<string, (collector: string) => boolean> = {
+/** Printings whose picture works badly in the game, by Scryfall set code. Any other printing of the card comes first. */
+const POOR_PICTURES: Record<string, (collector: string) => boolean> = {
+  // Inalla with another character's name, and rules text printed over the art
+  fca: (c) => c === '52',
+  // Magic Online promos: Scryfall has only small, blurry pictures of many of them
+  prm: () => true,
+  // Captain N'ghathrod with the title inside the art
+  sld: (c) => c === '2183',
   // The Hobbit Eternal: Dwarven-rune reprints (The Reaver Cleaver #94, Mox Amber #96, ...)
   hoc: (c) => { const n = parseInt(c, 10); return n >= 93 && n <= 96; },
 };
@@ -131,7 +137,7 @@ export function pickImagePrinting(ps: Printing[]): Printing | undefined {
   // A mythic/special printing of a card that is otherwise common, uncommon or rare is a bonus-sheet showcase (The Hobbit
   // Eternal's Dwarven-script reprints, Secret Lair-style frames): often hard to read, so any normal printing comes first.
   const usual = ps.some((p) => p.section === 'cards' && ['C', 'U', 'R', 'L'].includes(p.rarity));
-  const showcase = (p: Printing) => (usual && (p.rarity === 'M' || p.rarity === 'S') ? 1 : SCRIPT_FRAMES[p.set.toLowerCase()]?.(p.collector) ? 1 : 0);
+  const showcase = (p: Printing) => (usual && (p.rarity === 'M' || p.rarity === 'S') ? 1 : POOR_PICTURES[p.set.toLowerCase()]?.(p.collector) ? 1 : 0);
   const sorted = [...ps].sort(
     (a, b) =>
       future(a) - future(b) ||

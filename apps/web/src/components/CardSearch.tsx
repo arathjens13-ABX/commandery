@@ -107,6 +107,10 @@ export function CardSearch({
   const optId = (c: ClientCard) => `${listId}-${c.id}`.replace(/[^\w-]/g, '_');
   const touch = isTouchLike();
   const openSheet = (c: ClientCard) => useCardSheet.getState().open({ card: c, actions: actions?.(c) });
+  // ready to type on arrival, without scrolling past the deck when the search box sits below it (tablet widths)
+  useEffect(() => {
+    if (!touch) inputRef.current?.focus({ preventScroll: true });
+  }, []);
   // "/" focuses the search box from anywhere on the page
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
@@ -166,7 +170,6 @@ export function CardSearch({
           aria-activedescendant={nav.active >= 0 && cards[nav.active] ? optId(cards[nav.active]!) : undefined}
           ref={inputRef}
           onKeyDown={onKey}
-          autoFocus={!touch}
         />
         <select className="input" value={q.sort} onChange={(e) => upd({ sort: e.target.value as SortKey })} aria-label="Sort">
           <option value="relevance">Relevance</option>
