@@ -50,7 +50,7 @@ registerTrigger('SpellAbilityCast', {
     const id = (ev.extra as { stackId?: string } | undefined)?.stackId;
     const item = id ? tc.g.s.stack.find((i) => i.id === id) : undefined;
     if (!item) return false;
-    if (p.ValidSA && !saMatches(tc.g, p.ValidSA.split(',').map((a) => a.trim().replace(/^(Instant|Sorcery|Spell)\b.*$/, '')).filter(Boolean).join(',') || 'None', item.ability, item.controller, tc.controller, item.manaSpent?.total ?? 0)) return false;
+    if (p.ValidSA && !saMatches(tc.g, p.ValidSA.split(',').map((a) => a.trim().replace(/^(Instant|Sorcery|Spell)\b.*$/, '')).filter(Boolean).join(',') || 'None', item.ability, item.controller, tc.controller, item.manaSpent?.total ?? 0, { kinds: item.manaSpent?.kinds })) return false;
     if (p.IsSingleTarget === 'True' || p.TargetsValid) {
       const ts = Object.values(item.targets ?? {}).flat();
       if (p.IsSingleTarget === 'True' && ts.length !== 1) return false;

@@ -61,6 +61,9 @@ export function spellSaMatches(tc: import('../registry.js').TrigCtx, ev: import(
       switch (pt) {
         case 'MayPlaySource': return !!o.cast?.via && o.cast.via === tc.source.id;
         case 'Kicked': return (o.cast?.kicked ?? 0) > 0;
+        case 'ManaFromTreasure': return (o.cast?.kinds?.Treasure ?? 0) > 0;
+        case 'ManaFromCard': return (o.cast?.kinds?.[`card:${tc.source.id}`] ?? 0) > 0;
+        case 'StrictlySelf': return true; // qualifies ManaFromCard
         case 'Warp': return o.cast?.alt === 'warp';
         case 'singleTarget': { const it = tc.g.s.stack.find((i) => i.id === o.id); return !!it && Object.values(it.targets).flat().length === 1; }
         default: return false;
