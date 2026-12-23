@@ -85,7 +85,7 @@ export function PhaseBar({ view }: { view: GameView }) {
 // ------------------------------------------------------------------ portrait ----
 const IDENTITY_TINT: Record<string, string> = { W: '#f3e6b8', U: '#5b8fd0', B: '#7a6890', R: '#de6a45', G: '#4fa064' };
 
-function Portrait({ p, size }: { p: PlayerView; size: number }) {
+export function Portrait({ p, size }: { p: PlayerView; size: number }) {
   const g = useGame();
   const v = g.view;
   const cmd = p.commanders[0];
@@ -109,7 +109,7 @@ function Portrait({ p, size }: { p: PlayerView; size: number }) {
 }
 
 // ------------------------------------------------------------------ life ----
-function LifeOrb({ p, big }: { p: PlayerView; big?: boolean }) {
+export function LifeOrb({ p, big }: { p: PlayerView; big?: boolean }) {
   const g = useGame();
   const delta = g.lifeDelta[p.id];
   const life = useLifeShown(p);
@@ -374,8 +374,8 @@ const ICONS: Record<DrawerTab, ReactNode> = {
 };
 const TAB_LABEL: Record<DrawerTab, string> = { log: 'Game log', chat: 'Chat', seen: 'Cards you have seen', stats: 'Game stats', tools: 'Table tools' };
 
-export function SideRail({ open, onOpen, chatCount, seenCount = 0, showTools }: { open: DrawerTab | null; onOpen(t: DrawerTab | null): void; chatCount: number; seenCount?: number; showTools: boolean }) {
-  const tabs: DrawerTab[] = showTools ? ['log', 'chat', 'seen', 'stats', 'tools'] : ['log', 'chat', 'stats'];
+export function SideRail({ open, onOpen, chatCount, seenCount = 0, showTools, only }: { only?: DrawerTab[]; open: DrawerTab | null; onOpen(t: DrawerTab | null): void; chatCount: number; seenCount?: number; showTools: boolean }) {
+  const tabs: DrawerTab[] = only ?? (showTools ? ['log', 'chat', 'seen', 'stats', 'tools'] : ['log', 'chat', 'stats']);
   return (
     <nav className="wt-rail" aria-label="Side panels">
       {tabs.map((t) => (

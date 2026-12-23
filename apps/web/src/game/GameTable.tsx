@@ -35,9 +35,12 @@ import { CastSpotlight, TargetArrows } from './StackFx';
 import { VariantPlaque, planarDieAction } from './Variant';
 import { LeaveGhosts, PlayFlights, useMotionOn, usePlayMotion } from './motion';
 import { HitFx } from './HitFx';
+import { NowStrip, Seat, SourceGlow, StackBar, StackLane, TableFeed } from './NextTable';
 
 export interface GameTableProps {
   view: GameView;
+  /** 'next' = the proposed layout with a fixed stack / feed / controls lane; 'next-center' keeps its stack mid-table. */
+  layout?: 'classic' | 'next' | 'next-center';
   clock?: ClockState | null;
   clockAt?: number;
   log: LogEntry[];
@@ -337,6 +340,12 @@ export function GameTable(props: GameTableProps) {
       Click the permanent to attach {view.objects[attach]?.name ?? 'the card'} to (Esc to cancel).
     </div>
   );
+  useEffect(() => {
+    // the feed's own tabs close whatever side panel was open
+    const h = () => setDrawer(null);
+    window.addEventListener('nx-feed', h);
+    return () => window.removeEventListener('nx-feed', h);
+  });
   const u = props.undo?.state;
   const undoBanner = u && !finished && (
     <div className="banner banner-warn undo-banner" role="status">
@@ -431,13 +440,14 @@ export function GameTable(props: GameTableProps) {
       {tab === 'seen' ? <SeenPanel seen={seen} /> : tab === 'log' ? <LogPanel view={view} log={props.log} /> : <ChatPanel lines={props.chatLines ?? []} onSend={(t) => props.onChat?.(t)} disabled={!props.onChat} label={`${props.chatLabel ?? 'Game'} message`} quick={!!props.onChat} onPing={(id) => setLocalPing({ id, n: Date.now() })} />}
     </>
   );
+  const next = props.layout === 'next' || props.layout === 'next-center';
   const overlays = (
     <>
       {zoneView && <ZoneViewer pid={zoneView.pid} zone={zoneView.zone} onClose={() => setZoneView(null)} />}
       {!finished && <TurnHerald view={view} readOnly={readOnly} />}
       {!finished && <RevealTray />}
       {!finished && <TargetArrows />}
-      {!finished && <CastSpotlight />}
+      {!finished && !next && <CastSpotlight />}
       <LeaveGhosts view={view} on={motionOn && !finished} />
       <HitFx view={view} on={motionOn && !finished} />
       {!phone && <TalkOverlay lines={props.chatLines ?? []} view={view} localPing={localPing} />}
@@ -465,7 +475,7 @@ export function GameTable(props: GameTableProps) {
     ];
     return (
       <GameCtx.Provider value={ctx}>
-        <div className={cx('table-root', 'table-phone', landscape && 'table-landscape', attach && 'picking-attach', motionOn && 'wt-motion', decision && 'my-move')}>
+        <div className={cx('table-root', 'table-phone', landscape && 'table-landscape', attach && 'picking-attach', motionOn && 'wt-motion', decision && 'my-move', next && 'nx-phone')}>
           <div className="ph-head">
             <div className="ph-bar">
               <StepTracker view={view} />
@@ -479,6 +489,7 @@ export function GameTable(props: GameTableProps) {
                 </button>
               ))}
             </nav>
+            {next && ptab !== 'log' && <StackBar onOpen={() => setPtab('log')} />}
           </div>
           <div
             className="ph-content"
@@ -502,7 +513,7 @@ export function GameTable(props: GameTableProps) {
           {undoBanner}
             {outBanner}
             {endedBanner}
-            {ptab === 'you' && ticker}
+            {ptab === 'you' && !next && ticker}
             {ptab === 'you' && (
               <>
                 {opps.length > 0 && <OppStrip opps={opps} />}
@@ -510,12 +521,54 @@ export function GameTable(props: GameTableProps) {
               </>
             )}
             {ptab === 'opps' && opps.map((p) => <PlayerBoard key={p.id} p={p} pos="opp" summary />)}
-            {ptab === 'log' && <div className="ph-side">{sidebar}</div>}
+            {ptab === 'log' && <div className="ph-side">{next ? <><StackLane /><TableFeed lines={props.chatLines ?? []} log={props.log} onSend={props.onChat} /></> : sidebar}</div>}
           </div>
           <div className="ph-dock">
             <DecisionPanel view={view} ix={ix} respond={respond} />
             {handBar}
           </div>
+          {overlays}
+        </div>
+      </GameCtx.Provider>
+    );
+  }
+
+  if (next) {
+    const center = props.layout === 'next-center';
+    const extraTab = drawer === 'seen' || drawer === 'stats' || drawer === 'tools' ? drawer : null;
+    return (
+      <GameCtx.Provider value={ctx}>
+        <div className={cx('table-root', 'wt', 'nx', center && 'nx-center', motionOn && 'wt-motion', attach && 'picking-attach', decision && 'my-move')} data-wt-theme={tableTheme} data-opps={opps.length} style={tableTheme === 'commander' ? (commanderThemeVars(view) as CSSProperties) : undefined}>
+          <div className="nx-topbar wt-top">
+            <PhaseBar view={view} />
+            {topButtons}
+          </div>
+          <div className={cx('nx-boards', 'wt-board', 'seats')} ref={seatsRef}>
+            <CombatArrows flows={flows} container={seatsRef} nameOf={(id) => view.players.find((p) => p.id === id)?.name ?? id} version={view.version} />
+            {(attachBanner || undoBanner || outBanner || endedBanner) && <div className="nx-banners">{attachBanner}{undoBanner}{outBanner}{endedBanner}</div>}
+            <div className="nx-opps" style={{ ['--n' as string]: Math.max(1, opps.length) }}>{opps.map((p) => <Seat key={p.id} p={p} />)}</div>
+            <NowStrip />
+            {center && <StackLane strip />}
+            <Seat key={me.id} p={me} me />
+          </div>
+          <div className="nx-hand">
+            <ManaOrbs p={you ? me : undefined} />
+            {you ? <HandFan ids={hand} /> : <div className="wt-hand" />}
+          </div>
+          <aside className="nx-lane">
+            {!center && <StackLane />}
+            {view.variant && <VariantPlaque view={view} cardOf={ctx.cardOf} />}
+            <TableFeed
+              lines={props.chatLines ?? []}
+              log={props.log}
+              onSend={props.onChat}
+              onPing={(id) => setLocalPing({ id, n: Date.now() })}
+              extra={!readOnly && you ? <SideRail only={['seen', 'stats', 'tools']} open={extraTab} onOpen={setDrawer} chatCount={0} seenCount={seen.length} showTools /> : undefined}
+              extraBody={extraTab === 'seen' ? <SeenPanel seen={seen} /> : extraTab === 'stats' ? <StatsPanel v={view} history={lifeHistory} /> : extraTab === 'tools' ? <TableKit /> : undefined}
+            />
+            <div className="wt-dock dock"><DecisionPanel view={view} ix={ix} respond={respond} /></div>
+          </aside>
+          <SourceGlow />
           {overlays}
         </div>
       </GameCtx.Provider>

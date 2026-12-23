@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Playing table mock-ups</title>
+<meta name="claude:search" content="A clickable mock-up of a Commander card game table. Switch between today's layout and a proposed one, for two, three or four players, at laptop, monitor, tablet and phone sizes, and play recorded games step by step, including a stack of 13 triggers. Dark violet look. Also has short before and after videos.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="../src/styles/fonts.css">
+<style>
+:root { color-scheme: dark; --bg: #0b0b1f; --panel: #15143a; --edge: #35366f; --ink: #ebe8f8; --dim: #b9b5e0; --on: #c3b4ff; }
+* { box-sizing: border-box; min-width: 0; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 'Philosopher', 'Trebuchet MS', sans-serif; overflow-x: clip; }
+main { max-width: 1680px; margin: auto; padding: 18px 16px 48px; }
+h1 { font-size: 30px; line-height: 1.1; margin: 0 0 4px; } h2 { font-size: 24px; margin: 40px 0 4px; } p { margin: 0; color: var(--dim); max-width: 75ch; }
+.bar { display: flex; flex-wrap: wrap; gap: 10px 22px; margin: 16px 0 12px; } fieldset { border: 0; margin: 0; padding: 0; } legend { padding: 0; font-size: 14px; color: var(--dim); margin-bottom: 4px; }
+.seg { display: flex; flex-wrap: wrap; gap: 6px; }
+button { font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--edge); border-radius: 10px; min-height: 44px; padding: 6px 14px; cursor: pointer; }
+button:hover { border-color: var(--on); } button[aria-pressed=true] { background: var(--on); border-color: var(--on); color: #14102e; font-weight: 700; } button:focus-visible, input:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+#stage { position: relative; overflow: hidden; margin: auto; border: 1px solid var(--edge); border-radius: 12px; background: #0b0b1f; } #stage iframe { position: absolute; inset: 0 auto auto 0; border: 0; transform-origin: 0 0; }
+.play { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 12px; } .play input { flex: 1 1 200px; accent-color: var(--on); height: 44px; } #pos { font-variant-numeric: tabular-nums; min-width: 6em; color: var(--dim); }
+#note { margin-top: 10px; }
+.vids { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 460px), 1fr)); gap: 22px; margin-top: 14px; } figure { margin: 0; } video { width: 100%; border-radius: 10px; border: 1px solid var(--edge); display: block; background: #000; max-height: 560px; } figcaption { margin-top: 6px; } figcaption b { display: block; }
+</style></head><body><main>
+<h1>Playing table mock-ups</h1>
+<p>These are recorded practice games played back through the real table. The card art is a placeholder and the chat lines are scripted.</p>
+<div class="bar" id="opts"></div>
+<div class="play"><button id="big" type="button">Biggest stack</button><button id="prev" type="button">Back</button><button id="go" type="button">Play</button><button id="next" type="button">Forward</button><input id="at" type="range" min="0" max="1" value="0" aria-label="Position in the game"><span id="pos"></span></div>
+<div id="stage"><iframe id="f" title="Playing table"></iframe></div>
+<p id="note"></p>
+<h2>Videos</h2>
+<p>About 30 seconds each, no sound.</p>
+<div class="vids" id="vids"></div>
+</main>
+<script>
+{
+const $ = (id) => document.getElementById(id), stage = $('stage');
+const OPTS = {
+  ui: ['Layout', { today: 'Today', next: 'Proposed', center: 'Stack in the middle' }],
+  scene: ['Game', { '4p': '4 players', '3p': '3 players', '2p': '2 players' }],
+  size: ['Screen', { '1440x900': 'Laptop', '1366x768': 'Small laptop', '1920x1080': 'Monitor', '1180x820': 'Tablet sideways', '820x1180': 'Tablet upright', '390x844': 'Phone' }],
+};
+const BIG = { '4p': 28, '3p': 33, '2p': 32 };
+const HOLD = { '4p': { 23: 2200, 25: 2200, 28: 5000, 59: 2500 }, '3p': { 25: 1900, 33: 4000, 36: 2000, 44: 3500 }, '2p': { 8: 2500, 14: 2500, 15: 3000, 31: 3500, 32: 2500 } };
+const NOTE = {
+  today: 'Today: the stack sits between the boards and pushes them out of view as it grows. Chat is behind the speech bubble button on the right edge.',
+  next: 'Proposed: the stack, then chat and events, then your buttons share one column on the right. Click a stack row to read its full text.',
+  center: 'Alternative: the same grouped stack, in the middle of the table. It is closer to the action, but every board gives up height for it.',
+};
+const s = { ui: 'next', scene: '4p', size: '1440x900' };
+let srcs = [], at = 0, timer = 0, want = BIG['4p'];
+$('opts').innerHTML = Object.entries(OPTS).map(([k, [label, o]]) => `<fieldset><legend>${label}</legend><div class="seg">${Object.entries(o).map(([v, t]) => `<button type="button" id="${k}-${v}" data-k="${k}" data-v="${v}">${t}</button>`).join('')}</div></fieldset>`).join('');
+const fit = () => {
+  const [w, h] = s.size.split('x').map(Number), room = stage.parentElement.clientWidth - 32;
+  const k = Math.min(1, room / w), f = $('f');
+  f.style.width = w + 'px'; f.style.height = h + 'px'; f.style.transform = `scale(${k})`;
+  stage.style.width = w * k + 'px'; stage.style.height = h * k + 'px';
+};
+const paint = () => {
+  document.querySelectorAll('[data-k]').forEach((b) => b.setAttribute('aria-pressed', s[b.dataset.k] === b.dataset.v));
+  $('at').max = Math.max(1, srcs.length - 1); $('at').value = at; $('pos').textContent = srcs.length ? `Step ${at + 1} of ${srcs.length}` : 'Loading';
+  $('go').textContent = timer ? 'Pause' : 'Play';
+  $('note').textContent = NOTE[s.ui] + (s.size === '390x844' ? (s.ui === 'center' ? ' On a phone it is the same as Proposed.' : ' On a phone, tap Stack/Log at the top to see the stack and chat.') : '');
+};
+const load = () => { srcs = []; fit(); paint(); const old = $('f'), f = old.cloneNode(); f.src = `table.html#scene=${s.scene}&ui=${s.ui}&drawer=none`; old.replaceWith(f); };
+const show = (n) => { at = Math.max(0, Math.min(srcs.length - 1, n)); $('f').contentWindow.postMessage({ frame: at }, '*'); paint(); };
+const stop = () => { clearTimeout(timer); timer = 0; paint(); };
+const tick = () => { timer = setTimeout(() => { if (!srcs.length) return tick(); if (at >= srcs.length - 1) return stop(); show(at + 1); tick(); }, (HOLD[s.scene][srcs[at]] ?? 800)); };
+addEventListener('message', (e) => {
+  if (e.source !== $('f').contentWindow) return;
+  if (Array.isArray(e.data?.srcs)) { srcs = e.data.srcs; show(want === null ? at : srcs.indexOf(want)); want = null; }
+  else if (typeof e.data?.at === 'number' && srcs.length && want === null) { at = e.data.at; paint(); }
+});
+$('opts').onclick = (e) => { const b = e.target.closest('[data-k]'); if (!b) return; const { k, v } = b.dataset; if (s[k] === v) return; s[k] = v; if (k === 'size') { fit(); paint(); return; } if (k === 'scene') { want = BIG[v]; stop(); } load(); };
+$('prev').onclick = () => { stop(); show(at - 1); }; $('next').onclick = () => { stop(); show(at + 1); };
+$('big').onclick = () => { stop(); show(srcs.indexOf(BIG[s.scene])); };
+$('at').oninput = (e) => { stop(); show(+e.target.value); };
+$('go').onclick = () => { if (timer) return stop(); if (at >= srcs.length - 1) show(0); tick(); paint(); };
+$('vids').innerHTML = [
+  ['4-players-before-after', '4 players, today and proposed', 'A board wipe puts 13 triggers on the stack.'],
+  ['2-players-before-after', '2 players, today and proposed', 'Several spell triggers in one turn, then combat.'],
+  ['3-players-proposed', '3 players, proposed', 'One player attacks both of the others.'],
+  ['4-players-stack-in-middle', '4 players, stack in the middle', 'The alternative place for the stack.'],
+  ['phone-before-after', 'Phone, today and proposed', 'The Stack/Log tab during the same board wipe.'],
+].map(([f, t, d]) => `<figure><video controls muted playsinline preload="none" poster="video/${f}.jpg" src="video/${f}.mp4"></video><figcaption><b>${t}</b>${d}</figcaption></figure>`).join('');
+const ro = new ResizeObserver(fit); ro.observe(document.body);
+load();
+}
+</script></body></html>
