@@ -1298,4 +1298,15 @@ describe('Granted cascade', () => {
     expect(game.g.player(me).mana.R).toBe(2);
     expect(game.g.player(opp).mana.W).toBe(2);
   });
+  it('Ripple 4 (Surging Flame): a same-name card among the top four is cast free; the rest go to the bottom', () => {
+    const { game, me, opp } = setup([], [], [], ['Island', 'Island', 'Island'], 2);
+    put(game, me, 'Surging Flame', 'library');
+    const libBefore = game.g.s.lists[me].library.length;
+    const before = life(game, opp);
+    castFree(game, me, 'Surging Flame', both(targetIs({ kind: 'player', id: opp }), yes));
+    settleNow(game);
+    // two Surging Flames resolved: 2 damage each
+    expect(before - life(game, opp)).toBe(4);
+    expect(game.g.s.lists[me].library.length).toBe(libBefore - 1);
+  });
 });
