@@ -107,6 +107,11 @@ export function manaSources(g: G, player: PlayerId, exclude?: Set<ObjectId>, spe
         options = null;
       }
       if (!options || options.length === 0) continue;
+      // a source whose mana is turned into another type (Infernal Darkness) offers that type to auto pay
+      if (pc.tap) {
+        const to = produceManaRules(g, player, o, options[0].length).find((r) => (r.type && r.type !== 'Any') || (r.only && r.only !== 'Any'));
+        if (to) options = [...new Map(options.map((opt) => (to.only ? [to.only as ManaSymbol] : opt.map(() => to.type as ManaSymbol))).map((opt) => [opt.join(''), opt])).values()];
+      }
       // Restricted mana ("spend this mana only to cast Dragon spells") isn't tracked through the pool, so it is never
       // used automatically; the player can still activate it at priority and spend it knowingly.
       // When paying for a spell the restriction allows (Pillar of Origins, Cavern of Souls), it is used first.
@@ -223,7 +228,7 @@ function* activateManaAbilityInner(g: G, player: PlayerId, obj: GameObject, abId
   // what this activation produced (Mana Reflection / Zendikar Resurgent: "add one mana of any type that land produced")
   // "if you tap a permanent for mana" (106.12): only abilities with {T} in their cost, not Ashnod's Altar
   const tappedForMana = /(^|\s)T(\s|$)/.test(ab.params.Cost ?? '');
-  if (tappedForMana) applyProduceManaReplacements(g, player, obj, before);
+  if (tappedForMana) yield* applyProduceManaReplacements(g, player, obj, before);
   const after = g.player(player).mana;
   const produced: ManaSymbol[] = [];
   for (const sy of MANA_SYMBOLS) for (let k = before[sy]; k < after[sy]; k++) produced.push(sy);
@@ -233,11 +238,13 @@ function* activateManaAbilityInner(g: G, player: PlayerId, obj: GameObject, abId
 }
 
 /**
- * "If you tap a permanent for mana, it produces twice/three times as much of that mana instead" (Mana Reflection, Nyxbloom Ancient,
- * Virtue of Strength) and Damping Sphere's "produces {C} instead": `R:Event$ ProduceMana` replacements, applied to what the activation added.
+ * The `R:Event$ ProduceMana` replacements that apply when `source` is tapped for `total` mana: ReplaceAmount$ N multiplies
+ * (Mana Reflection, Nyxbloom Ancient), ReplaceType$ changes what each unit is (Infernal Darkness, Reality Twist), and
+ * ReplaceMana$ replaces the lot with one mana (Contamination, Damping Sphere).
  */
-function applyProduceManaReplacements(g: G, player: PlayerId, source: GameObject, before: ManaPool): void {
-  const pool = g.player(player).mana;
+function produceManaRules(g: G, player: PlayerId, source: GameObject, total: number): { times?: number; type?: ManaSymbol | 'Any'; only?: ManaSymbol | 'Any' }[] {
+  const out: { times?: number; type?: ManaSymbol | 'Any'; only?: ManaSymbol | 'Any' }[] = [];
+  const sym = (s: string): ManaSymbol | 'Any' => (s === 'Any' ? 'Any' : (({ white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G', colorless: 'C' } as Record<string, ManaSymbol>)[s.toLowerCase()] ?? (s as ManaSymbol)));
   for (const o of g.inZone('battlefield')) {
     if (o.phasedOut) continue;
     const c = chars(g, o);
@@ -247,19 +254,40 @@ function applyProduceManaReplacements(g: G, player: PlayerId, source: GameObject
       const fc = filterCtxFor(g, o.controller, o, c.svars);
       if (p.ValidActivator && !matchesFilter(fc, p.ValidActivator, player)) continue;
       if (p.ValidCard && !matchesFilter(fc, p.ValidCard, source)) continue;
-      const delta = MANA_SYMBOLS.map((sy) => [sy, pool[sy] - before[sy]] as const).filter(([, n]) => n > 0);
-      const total = delta.reduce((a, [, n]) => a + n, 0);
-      if (!total) return;
       const m = /^(GE|LE|EQ)(\d+)$/.exec(p.ManaAmount ?? '');
       if (m && !(m[1] === 'GE' ? total >= +m[2] : m[1] === 'LE' ? total <= +m[2] : total === +m[2])) continue;
       const rw = c.svars[p.ReplaceWith ?? ''] ?? '';
       const amt = /ReplaceAmount\$\s*(\d+)/.exec(rw);
-      const to = /ReplaceMana\$\s*([WUBRGC])/.exec(rw);
-      if (amt) for (const [sy, n] of delta) pool[sy] += n * (parseInt(amt[1], 10) - 1);
-      else if (to) { for (const [sy, n] of delta) pool[sy] -= n; pool[to[1] as ManaSymbol] += 1; }
-      else continue;
-      g.touch();
+      const type = /ReplaceType\$\s*(\w+)/.exec(rw);
+      const only = /ReplaceMana\$\s*(\w+)/.exec(rw);
+      if (amt) out.push({ times: parseInt(amt[1], 10) });
+      else if (type) out.push({ type: sym(type[1]) });
+      else if (only) out.push({ only: sym(only[1]) });
     }
+  }
+  return out;
+}
+
+function* applyProduceManaReplacements(g: G, player: PlayerId, source: GameObject, before: ManaPool): Gen<void> {
+  const pool = g.player(player).mana;
+  const delta = () => MANA_SYMBOLS.map((sy) => [sy, pool[sy] - before[sy]] as const).filter(([, n]) => n > 0);
+  const total = () => delta().reduce((a, [, n]) => a + n, 0);
+  if (!total()) return;
+  const rules = produceManaRules(g, player, source, total());
+  for (const rule of rules) {
+    if (rule.times) for (const [sy, n] of delta()) pool[sy] += n * (rule.times - 1);
+    else {
+      let to = rule.type ?? rule.only!;
+      if (to === 'Any') {
+        const names = { W: 'White', U: 'Blue', B: 'Black', R: 'Red', G: 'Green' };
+        const resp = yield { kind: 'chooseOption', purpose: 'other', player, sourceId: source.id, prompt: `${g.nameOf(source)}: choose the color of mana`, options: Object.entries(names).map(([id, label]) => ({ id, label })), min: 1, max: 1, cancellable: false };
+        to = (resp.kind === 'options' && resp.ids[0] in names ? resp.ids[0] : 'W') as ManaSymbol;
+      }
+      const units = rule.only ? 1 : total();
+      for (const [sy, n] of delta()) pool[sy] -= n;
+      pool[to as ManaSymbol] += units;
+    }
+    g.touch();
   }
 }
 

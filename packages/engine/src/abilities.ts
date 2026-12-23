@@ -7,7 +7,8 @@ const parseCache = new Map<string, ScriptAbility | null>();
 /** Resolve an SVar holding an ability script ("DB$ Draw | ...") into a ScriptAbility. */
 export function svarAbility(svars: Record<string, string>, name: string | undefined): ScriptAbility | undefined {
   if (!name) return undefined;
-  const line = svars[name.trim()];
+  // "DBDraw~2": the second time the same mode was chosen (Charm CanRepeatModes$), with targets of its own
+  const line = svars[name.trim().split('~')[0]];
   if (!line) return undefined;
   let r = parseCache.get(line);
   if (r === undefined) {
