@@ -146,7 +146,8 @@ function nOf(ctx: Ctx | undefined, g: G, ctrl: PlayerId, n: string, x: number): 
 /** Candidate objects for a cost part. */
 export function costCandidates(g: G, ctrl: PlayerId, source: GameObject | undefined, part: CostPart, ctx?: Ctx): GameObject[] {
   const fc = costFc(g, ctrl, source, ctx);
-  const f = part.filter ?? 'Card';
+  // "exile an artifact card with mana value X" (Osgir): X is the announced X; before it is known any card may qualify
+  const f = (part.filter ?? 'Card').replace(/\bcmcEQX\b/g, !ctx?.x ? 'cmcGE0' : `cmcEQ${ctx.x}`);
   const self = f === 'CARDNAME';
   switch (part.t) {
     case 'sac': case 'return': case 'exile': {

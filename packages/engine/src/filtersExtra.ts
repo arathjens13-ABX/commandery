@@ -308,3 +308,13 @@ registerFilterPropPrefix('EnteredUnder', (fc, c, arg) => {
   const who = arg.trim() === 'You' || arg.trim() === '' ? fc.controller : arg.trim();
   return fc.g.s.turnInfo.entered.some((e) => e.id === o.id && e.to === 'battlefield' && e.controller === who);
 });
+
+// "Player.OpponentOf Remembered" (Palace Jailer), "OpponentOf TriggeredPlayer": a player who is an opponent of the named player(s)
+registerFilterPropPrefix('OpponentOf ', (fc, c, arg) => {
+  if (typeof c !== 'string') return false;
+  let who: string[] = [];
+  if (arg === 'Remembered') who = (fc.remembered ?? []).map((id) => (id.startsWith('p:') ? id.slice(2) : id)).filter((id) => fc.g.s.players.some((p) => p.id === id));
+  else if (arg === 'TriggeredPlayer' || arg === 'ReplacedPlayer' || arg === 'TriggeredAttackingPlayer') who = fc.eventPlayer ? [fc.eventPlayer] : [];
+  else return false;
+  return who.length > 0 && who.every((p) => p !== c);
+});
