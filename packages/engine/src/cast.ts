@@ -634,7 +634,7 @@ export function mayPlayGrants(g: G, player: PlayerId): Map<ObjectId, MayPlayGran
 }
 
 export function playGrantActive(g: G, gr: import('./state.js').PlayGrant): boolean {
-  const taken = g.s.turnsTaken[gr.player] ?? 0;
+  const taken = g.s.turnsTaken[gr.timer ?? gr.player] ?? 0;
   switch (gr.until) {
     case 'forever': return true;
     case 'eot': return g.s.turn === gr.turn;
