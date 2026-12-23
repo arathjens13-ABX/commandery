@@ -70,7 +70,12 @@ registerReplacement('CreateToken', {
       return { ev: { ...ev, extra: { ...ev.extra, addScripts: add } } };
     }
     // ReplaceToken: "create that many <other token>s instead" (Academy Manufactor: one of each)
-    return { ev: { ...ev, extra: { ...ev.extra, replaceScripts: scripts } } };
+    // a second replacer (two Academy Manufactors) applies to each token the first one made: three of each, not one of each
+    const prior = ev.extra?.replaceScripts as string[] | undefined;
+    if (!prior) return { ev: { ...ev, extra: { ...ev.extra, replaceScripts: scripts } } };
+    const valid = rc.repl.params.ValidToken ?? '';
+    const next = prior.flatMap((sc) => (tokenMatches(rc.g, valid, rc.g.db.tokens.get(sc)?.face, ev.player as PlayerId, rc.controller) ? scripts : [sc]));
+    return { ev: { ...ev, extra: { ...ev.extra, replaceScripts: next } } };
   },
 });
 

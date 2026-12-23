@@ -318,3 +318,22 @@ registerFilterPropPrefix('OpponentOf ', (fc, c, arg) => {
   else return false;
   return who.length > 0 && who.every((p) => p !== c);
 });
+
+// "Spell.IsTargeting Valid Permanent" / "Spell.IsTargeting Player" (Shiko and Narset, Unified): the spell on the stack has a matching target
+registerFilterPropPrefix('IsTargeting ', (fc, c, arg) => {
+  const o = obj(c);
+  if (!o) return false;
+  const item = fc.g.s.stack.find((it) => it.id === o.id);
+  if (!item) return false;
+  const tgts = Object.values((item as { targets?: Record<string, { kind: string; id: string }[]> }).targets ?? {}).flat();
+  const spec = arg.replace(/~/g, '.');
+  return tgts.some((t) => {
+    if (spec === 'Player') return t.kind === 'player';
+    if (spec.startsWith('Valid ')) {
+      if (t.kind !== 'object') return false;
+      const to = fc.g.obj(t.id);
+      return !!to && matchesFilter(fc, spec.slice(6), to);
+    }
+    return false;
+  });
+});

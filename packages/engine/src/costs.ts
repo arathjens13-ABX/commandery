@@ -134,6 +134,8 @@ function costFc(g: G, ctrl: PlayerId, source: GameObject | undefined, ctx?: Ctx)
 }
 
 function nOf(ctx: Ctx | undefined, g: G, ctrl: PlayerId, n: string, x: number): number {
+  // "unless you pay an amount of {E} equal to its mana value" (Satya): an X that is a value expression, not the announced X
+  if (n === 'X' && !x && ctx && ctx.svars.X && !/^Count\$xPaid$/.test(ctx.svars.X)) { try { return evalNum(ctx, 'X'); } catch { return 0; } }
   if (n === 'X') return x;
   if (/^\d+$/.test(n)) return parseInt(n, 10);
   // "pay life equal to its mana value" (Bolas's Citadel, PlayCost$ PayLife<ConvertedManaCost>): the spell being paid for
