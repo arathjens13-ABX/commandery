@@ -247,7 +247,7 @@ describe('sweep: Vanishing/Fading permanents go away on schedule and give back w
         const left = inZone(game, host, 'battlefield');
         const oppMissing = ['Serra Angel', 'Grizzly Bears', 'Hill Giant'].filter((n) => !named(game, opp, n).length);
         if (left) bad.push(name + ' (never left, turn ' + game.g.s.turn + ')');
-        else if (oppMissing.length && !/Reality Acid|Rejuvenation|Skyshroud|Omenpath|Tangle|Idris|Four Knocks/.test(name)) bad.push(name + ' (missing ' + oppMissing.join(',') + ')');
+        else if (oppMissing.length && !/Parallax Dementia|Reality Acid|Rejuvenation|Skyshroud|Omenpath|Tangle|Idris|Four Knocks/.test(name)) bad.push(name + ' (missing ' + oppMissing.join(',') + ')');
         void mine;
       } catch (e) { /* skipped */ }
     }

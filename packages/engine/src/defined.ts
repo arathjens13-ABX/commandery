@@ -198,6 +198,8 @@ export function resolveDefined(ctx: Ctx, def: string | undefined, ownTargets?: T
       // cards encoded on this creature (Cipher)
       case 'Encoded': { const src = ctx.source; if (src) for (const o of g.inZone('exile')) if (o.special?.encodedOn === src.id) out.objects.push(o); break; }
       // "the creature the sacrificed Aura was attached to" (the Crown cycle): read from the sacrificed card as it last was
+      // "when this Aura leaves the battlefield, destroy enchanted creature" (Parallax Dementia): what it was attached to as it left
+      case 'AttachedBy TriggeredCardLKICopy': { const id = ev?.cardLki?.obj?.attachedTo ?? (ev?.oldId ? g.s.lki[ev.oldId]?.obj?.attachedTo : undefined); const o = id ? g.obj(id) : undefined; if (o?.zone === 'battlefield') out.objects.push(o); break; }
       case 'AttachedBy Sacrificed': {
         for (const s of (ctx.scratch.sacrificed as GameObject[] | undefined) ?? (ctx.item?.scratch?.sacrificed as GameObject[] | undefined) ?? []) { const o = s.attachedTo ? g.obj(s.attachedTo) : undefined; if (o) out.objects.push(o); }
         break;
