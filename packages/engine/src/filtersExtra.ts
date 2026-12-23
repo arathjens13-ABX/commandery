@@ -533,3 +533,14 @@ registerFilterPropPrefix('countersReceivedThisTurn_', (fc, c, arg) => {
   const o = obj(c); const m = /^GE(\d+)_(\w+?)_You$/.exec(arg);
   return !!o && !!m && (fc.g.s.turnInfo.tally?.[`ctrOn:${o.id}:${m[2]}:${fc.controller}`] ?? 0) >= +m[1];
 });
+
+r('FoughtThisTurn', (fc, c) => { const o = obj(c); return !!o && !!fc.g.s.turnInfo.tally?.[`fought:${o.id}`]; });
+// "When a player other than CARDNAME's owner controls it" (Bronze Bombshell)
+r('OwnerDoesntControl', (_fc, c) => { const o = obj(c); return !!o && o.controller !== o.owner; });
+// "choose a creature it could enchant" (Takklemaggot, Infectious Rage): the source is the Aura
+r('CanBeEnchantedBy', (fc, c) => { const o = obj(c); const aura = fc.source; return !!o && !!aura && o.zone === 'battlefield' && auraLegal(fc.g, aura, o); });
+// Curse of Misfortunes: "a Curse card that doesn't have the same name as a Curse attached to enchanted player"
+r('NameNotEnchantingEnchantedPlayer', (fc, c) => {
+  const o = obj(c); const who = fc.source?.attachedTo;
+  return !!o && !!who && !fc.g.inZone('battlefield').some((x) => x.attachedTo === who && fc.g.nameOf(x) === fc.g.nameOf(o));
+});
