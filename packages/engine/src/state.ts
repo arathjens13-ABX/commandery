@@ -425,6 +425,8 @@ export interface GameState {
   /** Extra turns queue (LIFO) */
   extraTurns: PlayerId[];
   /** "You control target player during that player's next turn" (723): waiting for that turn, latest one wins */
+  /** who casts every vote this turn (Illusion of Choice) */
+  voteControl?: { by: PlayerId; turn: number };
   controlNext?: { player: PlayerId; by: PlayerId; combat?: boolean }[];
   /** the same, for the turn now being taken: `by` makes all of `player`'s decisions */
   controlled?: { player: PlayerId; by: PlayerId; combat?: boolean };

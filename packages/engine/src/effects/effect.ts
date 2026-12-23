@@ -15,7 +15,7 @@ import { resolveDefined } from '../defined.js';
 import { matchesFilter, filterCtxFor, filterCtxOf } from '../filters.js';
 
 /** Params of an `Effect`'s embedded static (`StaticAbilities$ Foo` -> `SVar:Foo:Mode$ Continuous | ...`) that the handler understands. Shared with cardSupport. */
-export const EFFECT_STATIC_PARAMS = ['RemoveLandTypes', 'Mode', 'Affected', 'AffectedDefined', 'AddPower', 'AddToughness', 'SetPower', 'SetToughness', 'AddKeyword', 'RemoveKeyword', 'RemoveAllAbilities', 'Description', 'EffectZone', 'AdjustLandPlays', 'AffectedZone', 'AddHiddenKeyword', 'SetMaxHandSize', 'RaiseMaxHandSize', 'AddType', 'RemoveCardTypes', 'Goad', 'AddTrigger', 'AddAbility', 'AddStaticAbility', 'AddSVar'];
+export const EFFECT_STATIC_PARAMS = ['RemoveLandTypes', 'Mode', 'Affected', 'AffectedDefined', 'AddPower', 'AddToughness', 'SetPower', 'SetToughness', 'AddKeyword', 'RemoveKeyword', 'RemoveAllAbilities', 'Description', 'EffectZone', 'AdjustLandPlays', 'AffectedZone', 'AddHiddenKeyword', 'SetMaxHandSize', 'RaiseMaxHandSize', 'AddType', 'RemoveCardTypes', 'Goad', 'AddTrigger', 'AddAbility', 'AddStaticAbility', 'AddSVar', 'GainControl', 'ControlVote'];
 
 registerEffect('Effect', {
   handledParams: ['Stackable', 'StaticAbilities', 'Triggers', 'Duration', 'Name', 'RememberObjects', 'ImprintCards', 'EffectOwner', 'AILogic', 'Image', 'ValidTgts', 'Defined', 'SVars', 'Abilities', 'ReplacementEffects', 'Boon', 'ExileOnMoved', 'SetChosenNumber', 'ForgetOnPhasedIn'],
@@ -128,6 +128,22 @@ function* resolveEffectBody(ctx: Ctx, ab: ScriptAbility): Gen<void> {
           const hit = g.inZone('battlefield').filter((o) => matchesFilter(fc, sp.Affected ?? 'Permanent', o));
           for (const o of hit) (o.special ??= {}).skipNextUntap = 1;
           g.log(hit.length ? `${hit.map((o) => g.r(o)).join(', ')} won't untap during the next untap step.` : `${ctx.sourceName}: nothing is affected.`);
+          continue;
+        }
+        if (sp.ControlVote === 'True') { g.s.voteControl = { by: ctx.controller, turn: g.s.turn }; g.log(`${g.pn(ctx.controller)} chooses how each player votes this turn.`); g.touch(); continue; }
+        // "You gain control of that creature for as long as it has a shield counter on it." (Shield Broker; the counter limit is ForgetCounter$)
+        if (sp.GainControl) {
+          if (sp.GainControl !== 'You' || sp.CheckSVar) throw new EngineUnsupported('Effect static param GainControl');
+          const fc = filterCtxOf(ctx);
+          fc.remembered = [...ctx.remembered, ...rememberedObjects(ctx, p)];
+          for (const o of g.inZone('battlefield').filter((x) => x.controller !== ctx.controller && matchesFilter(fc, sp.Affected ?? 'Card.IsRemembered', x))) {
+            const prevControl = { [o.id]: o.controller };
+            o.controller = ctx.controller;
+            o.ctrlTs = g.ts();
+            addEffect(g, { controller: ctx.controller, source: ctx.source?.id, duration: dur, objs: [o.id], mods: { control: ctx.controller, prevControl }, untilPlayer: ctx.controller });
+            g.log(`${g.pn(ctx.controller)} gains control of ${g.r(o)}.`);
+          }
+          g.touch();
           continue;
         }
         const ev = (k: string): number | undefined => (sp[k] !== undefined ? evalNum(ctx, sp[k]) : undefined);
