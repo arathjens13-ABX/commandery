@@ -99,8 +99,14 @@ export function emit(g: G, ev: GameEvent, lookback?: LKI[]): void {
       // Torpor Orb-likes: this event doesn't cause abilities to trigger
       if (trig.params.Static !== 'True' && staticAmount(g, 'DisableTriggers', lki ? lki.obj : obj, { event: ev, trigger: trig }) > 0) continue;
       if (trig.api === 'Always') { const k = alwaysKey(s.turn, obj.id, trig); s.abilityUses[k] = (s.abilityUses[k] ?? 0) + 1; }
-      const exec = svarAbility(ch.svars, trig.params.Execute);
+      let exec = svarAbility(ch.svars, trig.params.Execute);
       if (!exec) continue;
+      // a trigger granted by another card may name it (Grothama's "you may have it fight OriginalHost")
+      if (trig.params.OriginalHostId) {
+        const host = s.objects[trig.params.OriginalHostId];
+        const text = exec.params.SpellDescription;
+        exec = { ...exec, params: { ...exec.params, OriginalHostId: trig.params.OriginalHostId, ...(host && text ? { SpellDescription: text.replace(/ORIGINALHOST/g, g.face(host).name) } : {}) } };
+      }
       // "the first time each turn" (FirstTime$, valiant): only the first matching event this turn triggers it
       if (trig.params.FirstTime === 'True' || trig.params.Valiant === 'True') {
         const key = `first:${obj.id}:${ti}@${s.turn}`;

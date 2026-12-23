@@ -156,6 +156,15 @@ export function* offerUnlessCost(ctx: Ctx, payer: PlayerId, costStr: string, wil
   // "Cost$ Mandatory Sac<1/CARDNAME>": a cost that must be paid if possible ("sacrifice it. If you do, ...")
   let mandatory = false;
   if (/^Mandatory\s+/.test(cs)) { mandatory = true; cs = cs.replace(/^Mandatory\s+/, ''); }
+  // "unless you pay its mana cost" (Pendrell Flux, Tariff): DefinedCost_<Self|ChosenCard|Remembered>[_MinusN]
+  const dc = /^DefinedCost_(Self|ChosenCard|Remembered)(?:_Minus(\d+))?$/.exec(cs);
+  if (dc) {
+    const cards = dc[1] === 'Self' ? (ctx.source ? [ctx.source] : []) : resolveDefined(ctx, dc[1]).objects;
+    const symbols = cards.flatMap((o) => ((g.face(o).manaCost ?? '').match(/\{[^}]+\}/g) ?? []).map((x) => x.slice(1, -1)));
+    if (!symbols.length) return false; // no mana cost: it can't be paid
+    const generic = symbols.filter((x) => /^\d+$/.test(x)).reduce((a, x) => a + Number(x), 0);
+    cs = [String(Math.max(0, generic - Number(dc[2] ?? 0))), ...symbols.filter((x) => !/^\d+$/.test(x)).map((x) => x.replace('/', ''))].join(' ');
+  }
   if (/^[A-Za-z]\w*$/.test(cs) && ctx.svars[cs] !== undefined) {
     // "UnlessCost$ X" with SVar:X:Count$ChosenNumber: the svar is a number of generic mana, not a cost string
     const v = ctx.svars[cs];

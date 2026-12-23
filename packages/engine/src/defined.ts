@@ -191,6 +191,11 @@ export function resolveDefined(ctx: Ctx, def: string | undefined, ownTargets?: T
         for (const s of (ctx.scratch.sacrificed as GameObject[] | undefined) ?? (ctx.item?.scratch?.sacrificed as GameObject[] | undefined) ?? []) { const o = s.attachedTo ? g.obj(s.attachedTo) : undefined; if (o) out.objects.push(o); }
         break;
       }
+      case 'TriggeredAttackerOwner': for (const a of (ev?.type === 'Attacks' && ev.card ? [ev.card] : ev?.attackers ?? [])) { const o = objOrLki(ctx, a); if (o && !out.players.includes(o.zoneOwner)) out.players.push(o.zoneOwner); } break;
+      // "each other opponent": the opponents the trigger's attack was not aimed at (Shredder)
+      case 'OppNonTriggeredDefender': { const hit = ev?.defender?.kind === 'player' ? ev.defender.id : ev?.defender ? objOrLki(ctx, ev.defender.id)?.controller : undefined; out.players.push(...g.opponents(ctx.controller).filter((p) => p !== hit)); break; }
+      // the card behind a targeted spell or ability
+      case 'TargetedSource': for (const t of targets) if (t.kind === 'object') { const it = g.s.stack.find((i) => i.id === t.id); const o = it && it.kind !== 'spell' ? objOrLki(ctx, it.sourceId) : g.obj(t.id); if (o) out.objects.push(o); } break;
       case 'TriggeredFighterLKICopy': case 'TriggeredFighter': { const id = (ctx.event as { card?: string } | undefined)?.card; const o = id ? objOrLki(ctx, id) : undefined; if (o) out.objects.push(o); break; }
       // "each player who didn't sacrifice" (Plaguecrafter): players who control none of the remembered cards
       case 'NonRememberedController': {
