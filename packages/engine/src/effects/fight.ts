@@ -11,9 +11,12 @@ registerEffect('Fight', {
   aiKind: 'damage',
   *resolve(ctx, ab) {
     const g = ctx.g;
-    const defined = resolveDefined(ctx, ab.params.Defined ?? 'Self').objects;
+    // "Target creature fights another target creature" (Blood Feud): the two targets are the fighters, not the source
+    const pair = ab.params.Defined === undefined ? ctx.targets.filter((t) => t.kind === 'object') : [];
+    const defined = pair.length >= 2 ? pair.slice(0, 1).flatMap((t) => g.obj(t.id) ?? []) : resolveDefined(ctx, ab.params.Defined ?? 'Self').objects;
     const first = defined[0];
-    const secondRef = ctx.targets.find((t) => t.kind === 'object');
+    const secondRef = pair.length >= 2 ? pair[1] : ctx.targets.find((t) => t.kind === 'object');
+    if (ab.params.TargetMin === '2' && pair.length < 2) return; // one of the two is gone: no damage (701.14b)
     // "Defined$ A & B" names both fighters (Grothama's "you may have it fight ORIGINALHOST")
     const second = secondRef ? g.obj(secondRef.id) : ab.params.Defined && defined[1] ? g.obj(defined[1].id) : undefined;
     const a = first ? g.obj(first.id) : undefined;
