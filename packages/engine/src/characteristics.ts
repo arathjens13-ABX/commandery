@@ -286,6 +286,13 @@ function affects(g: G, e: EffInst, o: GameObject): boolean {
     e.evaluating = true;
     try {
       e.active = conditionOk(ctxForSource(g, src, e.svars!), st.params);
+      // a source that has lost all abilities (Darksteel Mutation, Humility, Blood Moon) stops generating its static effects (Benalish Marshal, Urborg)
+      if (e.active && !e.cda && !e.explicit) {
+        for (const x of gatherEffects(g)) {
+          if (x === e || x.evaluating || !x.mods.removeAllAbilities || x.source?.id === src.id) continue;
+          if (affects(g, x, src)) { e.active = false; break; }
+        }
+      }
     } finally {
       e.evaluating = false;
     }

@@ -99,7 +99,7 @@ registerEffect('MyriadCopies', {
 });
 
 // Encore (702.141): one token copy per opponent, with haste, that must attack that opponent this turn; sacrificed at the next end step.
-// "attacks that opponent if able" is approximated by goading the copy (it must attack, and not its controller).
+// "attacks that opponent if able": the copy remembers its opponent in special.encoreFor.
 registerEffect('EncoreCopies', {
   handledParams: [],
   *resolve(ctx) {
@@ -117,7 +117,9 @@ registerEffect('EncoreCopies', {
         const tok = yield* createToken(g, face, 'copy', ctx.controller, {});
         if (!tok) continue;
         made.push(tok.id);
-        addEffect(g, { controller: ctx.controller, source: src.id, duration: 'eot', objs: [tok.id], mods: { addKeywords: ['Haste'], goadedBy: ctx.controller } });
+        // it must attack that opponent (not any opponent, and not a planeswalker): combat.ts attackTargetsFor / mustAttack read special.encoreFor
+        (tok.special ??= {})['encoreFor'] = opp;
+        addEffect(g, { controller: ctx.controller, source: src.id, duration: 'eot', objs: [tok.id], mods: { addKeywords: ['Haste'] } });
         g.log(`${g.pn(ctx.controller)} creates a token copy of ${g.r(me)} for ${g.pn(opp)} (encore).`);
       }
     }

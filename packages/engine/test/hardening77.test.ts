@@ -681,3 +681,43 @@ describe('X paid only with life', () => {
     expect(find(game, 'Hill Giant', me)).toBeDefined(); // 3/3 survives at 1/1
   });
 });
+
+describe('Put onto the battlefield attacking', () => {
+  it('Kaalia puts a Dragon from hand in tapped and attacking', () => {
+    const { game, me, opp } = setup(['Kaalia of the Vast'], ['Shivan Dragon', 'Grizzly Bears'], [], [], 2);
+    const kaalia = find(game, 'Kaalia of the Vast', me)!;
+    ready(game, kaalia);
+    const life = game.g.player(opp).life;
+    attackWith(game, me, opp, [kaalia]);
+    expect(game.g.player(opp).life).toBe(life - 2 - 5); // Kaalia 2 + Shivan Dragon 5
+    expect(game.g.s.lists[me].hand.some((id) => nameOf(game, id) === 'Grizzly Bears')).toBe(true); // not a Dragon: stays
+  });
+  it('Ilharg puts a creature in attacking and returns it to hand at the end step', () => {
+    const { game, me, opp } = setup(['Ilharg, the Raze-Boar'], ['Grizzly Bears'], [], [], 2);
+    const ilharg = find(game, 'Ilharg, the Raze-Boar', me)!;
+    ready(game, ilharg);
+    const life = game.g.player(opp).life;
+    attackWith(game, me, opp, [ilharg]);
+    expect(game.g.player(opp).life).toBe(life - 6 - 2);
+    expect(game.g.s.lists[me].hand.some((id) => nameOf(game, id) === 'Grizzly Bears')).toBe(true);
+    expect(find(game, 'Grizzly Bears', me)).toBeUndefined();
+  });
+});
+
+describe('Losing abilities switches off static abilities', () => {
+  it('Benalish Marshal under Darksteel Mutation no longer pumps the team; Urborg under Blood Moon makes no Swamps', () => {
+    const { game, me } = setup(['Benalish Marshal', 'Grizzly Bears'], ['Darksteel Mutation']);
+    const marshal = find(game, 'Benalish Marshal', me)!;
+    const bears = find(game, 'Grizzly Bears', me)!;
+    expect(chars(game.g, objOf(game, bears)).power).toBe(3);
+    addMana(game, me, { W: 3, C: 3 });
+    game.refreshPending();
+    castName(game, 'Darksteel Mutation', both(targetIs({ kind: 'object', id: marshal })));
+    expect(chars(game.g, objOf(game, marshal)).power).toBe(0);
+    expect(chars(game.g, objOf(game, bears)).power).toBe(2);
+    const t = setup(['Urborg, Tomb of Yawgmoth', 'Blood Moon', 'Grizzly Bears'], []);
+    const urb = find(t.game, 'Urborg, Tomb of Yawgmoth', t.me)!;
+    expect(chars(t.game.g, objOf(t.game, urb)).subtypes).toContain('Mountain');
+    expect(chars(t.game.g, objOf(t.game, urb)).subtypes).not.toContain('Swamp');
+  });
+});

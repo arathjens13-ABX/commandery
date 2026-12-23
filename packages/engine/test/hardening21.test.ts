@@ -6,6 +6,7 @@ import { botRespond } from '../src/bot.js';
 import { chars } from '../src/characteristics.js';
 import { createCardObject } from '../src/ops.js';
 import { pend, respond, drive, nameOf, namesIn } from './helpers.js';
+import { attackTargetsFor } from '../src/combat.js';
 import { setup, c } from './boardSetup.js';
 const find = (game: GameImpl, name: string, pid?: PlayerId) => game.g.s.battlefield.find((id) => game.g.s.objects[id].cardId === c(name).id && (!pid || game.g.s.objects[id].controller === pid)) as ObjectId;
 type Answer = (d: ReturnType<typeof pend>['decision'], gm: GameImpl) => unknown;
@@ -168,6 +169,14 @@ describe('batch 21: graveyard cards', () => {
     const toks = mine(game, me, 'Briarblade Adept');
     expect(toks.length).toBe(2);
     expect(chars(game.g, game.g.s.objects[toks[0]]).keywords).toContain('Haste');
+    // each copy may only attack the opponent it was made for
+    const opps = game.g.opponents(me);
+    for (const t of toks) {
+      const only = attackTargetsFor(game.g, game.g.s.objects[t]);
+      expect(only.length).toBe(1);
+      expect(opps).toContain(only[0].id);
+    }
+    expect(new Set(toks.map((t) => attackTargetsFor(game.g, game.g.s.objects[t])[0].id)).size).toBe(2);
     // goaded copies must attack: send each at a different opponent
     playUntil(game, (gm) => gm.g.s.activePlayer !== me, (gm, pid) => (pid === me ? mine(gm, me, 'Briarblade Adept').map((id, i) => ({ attacker: id, target: { kind: 'player' as const, id: gm.g.opponents(me)[i % 2] } })) : []));
     expect(mine(game, me, 'Briarblade Adept').length).toBe(0);
