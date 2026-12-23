@@ -3,10 +3,13 @@ import { DEFAULT_STOPS, type StopSettings } from '@commandery/shared';
 import { loadJSON, saveJSON } from './storage';
 import type { TablePreset } from './presets';
 
-export const TABLE_THEMES = ['starfall', 'felt', 'stone', 'ember', 'contrast', 'commander'] as const;
+export const TABLE_THEMES = ['clean', 'starfall', 'felt', 'stone', 'ember', 'contrast', 'commander'] as const;
 export type TableTheme = (typeof TABLE_THEMES)[number];
-export const APP_THEMES = ['starfall', 'codex', 'forge', 'atlas'] as const;
+export const APP_THEMES = ['clean', 'starfall', 'codex', 'forge', 'atlas'] as const;
 export type AppTheme = (typeof APP_THEMES)[number];
+export const COLOR_LEVELS = ['off', 'deck', 'full'] as const;
+export type ColorLevel = (typeof COLOR_LEVELS)[number];
+export type LightMode = 'dark' | 'light';
 
 export interface SettingsState {
   textOnly: boolean; // default OFF: images enabled
@@ -36,15 +39,27 @@ export interface SettingsState {
   tableTheme: TableTheme;
   /** Look of everything outside the game table: colors, fonts, corners. */
   appTheme: AppTheme;
+  /** Clean theme only: how much of the page takes the deck's color. Off = black and white, deck = the deck block, full = the whole page. */
+  colorLevel: ColorLevel;
+  /** Clean theme only: black page or white page. */
+  lightMode: LightMode;
   set(patch: Partial<Omit<SettingsState, 'set'>>): void;
 }
 
 const KEY = 'commandery.settings.v1';
-type Saved = Partial<Omit<SettingsState, 'set'>>;
+/** Bumped when the default look changes. Settings are saved whole, so a saved 'starfall' from before version 2 is the old default, not a choice. */
+const LOOK_VERSION = 2;
+type Saved = Partial<Omit<SettingsState, 'set'>> & { look?: number };
+
+/** A saved theme name, or the new default when nothing valid (or only the old default) was saved. */
+export function savedTheme<T extends string>(themes: readonly T[], value: unknown, look: number | undefined): T | 'clean' {
+  if (!(themes as readonly unknown[]).includes(value)) return 'clean';
+  return value === 'starfall' && (look ?? 1) < LOOK_VERSION ? 'clean' : (value as T);
+}
 
 function persist(s: SettingsState) {
   const { set: _set, ...rest } = s;
-  saveJSON(KEY, rest);
+  saveJSON(KEY, { ...rest, look: LOOK_VERSION });
 }
 
 export const useSettings = create<SettingsState>((set, get) => {
@@ -62,8 +77,10 @@ export const useSettings = create<SettingsState>((set, get) => {
     expandActive: saved.expandActive ?? true,
     presets: Array.isArray(saved.presets) ? saved.presets.filter((p) => p && typeof p.name === 'string' && p.data) : [],
     presetByCommander: saved.presetByCommander && typeof saved.presetByCommander === 'object' ? saved.presetByCommander : {},
-    tableTheme: (TABLE_THEMES as readonly string[]).includes(saved.tableTheme as string) ? (saved.tableTheme as TableTheme) : 'starfall',
-    appTheme: (APP_THEMES as readonly string[]).includes(saved.appTheme as string) ? (saved.appTheme as AppTheme) : 'starfall',
+    tableTheme: savedTheme(TABLE_THEMES, saved.tableTheme, saved.look),
+    appTheme: savedTheme(APP_THEMES, saved.appTheme, saved.look),
+    colorLevel: COLOR_LEVELS.includes(saved.colorLevel as ColorLevel) ? (saved.colorLevel as ColorLevel) : 'deck',
+    lightMode: saved.lightMode === 'light' ? 'light' : 'dark',
     stops: saved.stops ?? { myTurn: [...DEFAULT_STOPS.myTurn], opponentsTurn: [...DEFAULT_STOPS.opponentsTurn] },
     set(patch) {
       set(patch);
@@ -72,13 +89,13 @@ export const useSettings = create<SettingsState>((set, get) => {
   };
 });
 
-/** Put the app theme on <html> so the tokens in themes.css apply everywhere, portals and modals included. */
-export function applyAppTheme(theme: AppTheme) {
+/** Put the look on <html> so the tokens in themes.css apply everywhere, portals and modals included. */
+export function applyLook({ appTheme, colorLevel, lightMode }: Pick<SettingsState, 'appTheme' | 'colorLevel' | 'lightMode'>) {
   if (typeof document === 'undefined') return;
-  if (theme === 'starfall') delete document.documentElement.dataset.appTheme;
-  else document.documentElement.dataset.appTheme = theme;
+  const d = document.documentElement.dataset;
+  d.appTheme = appTheme;
+  d.color = colorLevel;
+  d.mode = lightMode;
 }
-applyAppTheme(useSettings.getState().appTheme);
-useSettings.subscribe((s, prev) => {
-  if (s.appTheme !== prev.appTheme) applyAppTheme(s.appTheme);
-});
+applyLook(useSettings.getState());
+useSettings.subscribe(applyLook);

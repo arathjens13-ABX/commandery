@@ -87,7 +87,7 @@ registerEffect('CopySpellAbility', {
     let objs: GameObject[];
     if (p.ValidTgts !== undefined) objs = ctx.targets.filter((t) => t.kind === 'object').map((t) => g.obj(t.id)).filter((o): o is GameObject => !!o);
     else objs = resolveDefined(ctx, p.Defined ?? 'Targeted').objects.map((o) => g.obj(o.id)).filter((o): o is GameObject => !!o);
-    const items = objs.map((o) => g.s.stack.find((i) => i.id === o.id && i.kind === 'spell')).filter((i): i is StackItem => !!i);
+    const items = objs.map((o) => g.s.stack.find((i) => i.id === o.id && i.kind === 'spell') ?? (ctx.item?.id === o.id && ctx.item.kind === 'spell' ? ctx.item : undefined)).filter((i): i is StackItem => !!i); // the resolving spell copying itself (Chain of Acid)
     // "copy target triggered ability you control. You may choose new targets for the copy" (Strionic Resonator, Rings of Brighthearth-likes)
     const abilityTgts = ctx.targets.filter((t) => t.kind === 'object').map((t) => g.s.stack.find((i) => i.id === t.id && i.kind !== 'spell')).filter((i): i is StackItem => !!i);
     if (!items.length && abilityTgts.length) {

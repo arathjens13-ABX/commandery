@@ -1,14 +1,14 @@
-// Open tables as round-table tiles, plus the live games anyone can watch.
+// Open tables, one per row, plus the live games anyone can watch.
 import { VARIANT_INFO } from './playActions';
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { TableSummary } from '@commandery/shared';
 import { askText } from '../components/Dialogs';
 import { cx } from '../lib/util';
-import { useLobby, useSession, useToasts } from '../net/stores';
+import { useLobby, useToasts } from '../net/stores';
 import { useLobbyDeck } from './deckChoice';
 import { bracketLabel, BRACKETS, call, CreateTableDialog, useBusy, type Bracket } from './PlayModes';
-import { TableGlyph, type SeatMark } from './visuals';
+import { CommanderPortrait, type SeatMark } from './visuals';
 
 export function seatMarks(t: TableSummary, myName?: string): SeatMark[] {
   return Array.from({ length: t.maxPlayers }, (_, i) => {
@@ -23,7 +23,7 @@ export function seatMarks(t: TableSummary, myName?: string): SeatMark[] {
 export async function joinTable(t: TableSummary, take: () => ReturnType<ReturnType<typeof useLobbyDeck>['take']>, invite?: string): Promise<boolean> {
   const list = take();
   if (!list) {
-    useToasts.getState().push('Choose a deck first (Change deck, at the top of the lobby).', 'error');
+    useToasts.getState().push('Choose a deck first, at the top of the lobby.', 'error');
     return false;
   }
   let password: string | undefined;
@@ -35,34 +35,30 @@ export async function joinTable(t: TableSummary, take: () => ReturnType<ReturnTy
   return call({ t: 'joinTable', tableId: t.id, deck: list, password, invite });
 }
 
-function TableTile({ t }: { t: TableSummary }) {
+/** One small picture per seat: the commander sitting there, or a dashed gap for a free seat. */
+function Seats({ commanders, total, label }: { commanders: string[][]; total: number; label: string }) {
+  return (
+    <span className="tr-seats" role="img" aria-label={label}>
+      {Array.from({ length: total }, (_, i) => (commanders[i] ? <CommanderPortrait key={i} names={commanders[i]!.slice(0, 1)} size="xs" /> : <i key={i} />))}
+    </span>
+  );
+}
+
+function TableRow({ t }: { t: TableSummary }) {
   const { deck, take } = useLobbyDeck();
   const busy = useBusy();
-  const me = useSession((s) => s.user);
   const full = t.players.length >= t.maxPlayers;
-  const open = t.maxPlayers - t.players.length;
-  const commanders = t.players.map((p) => p.commanders[0]).filter(Boolean);
+  const tags = [bracketLabel(t.bracket), t.rated ? 'rated' : 'casual', t.hasPassword && 'password', t.variant && VARIANT_INFO[t.variant].name, t.format !== 'commander' && t.format].filter(Boolean);
   return (
-    <li className={cx('table-tile', full && 'full')}>
-      <TableGlyph seats={seatMarks(t, me?.name)} label={`${t.players.length} of ${t.maxPlayers} seats taken`} />
-      <div className="tt-body">
-        <h3 className="tt-title">{t.title || 'Table'}</h3>
-        <div className="tt-host small muted">hosted by {t.host}</div>
-        <div className="tt-tags">
-          <span className="tag">{bracketLabel(t.bracket)}</span>
-          <span className={cx('tag', t.rated && 'tag-gold')}>{t.rated ? 'Rated' : 'Casual'}</span>
-          {t.hasPassword && <span className="tag tag-lock">Password</span>}
-          {t.variant && <span className="tag tag-variant">{VARIANT_INFO[t.variant].name}</span>}
-          {t.format !== 'commander' && <span className="tag">{t.format}</span>}
-        </div>
-        {commanders.length > 0 && <div className="tt-cmdrs small">{commanders.join(' · ')}</div>}
-      </div>
-      <div className="tt-foot">
-        <span className="tt-open">{full ? 'Full' : `${open} open seat${open === 1 ? '' : 's'}`}</span>
-        <button className="btn btn-sm btn-primary" disabled={full || !deck || !!busy} title={busy ?? undefined} onClick={() => void joinTable(t, take)}>
-          Sit down
-        </button>
-      </div>
+    <li className={cx('table-row', full && 'full')}>
+      <span className="tr-name">
+        <strong>{t.title || 'Table'}</strong> <span className="muted">{t.host}</span>
+      </span>
+      <Seats commanders={t.players.map((p) => p.commanders)} total={t.maxPlayers} label={`${t.players.length} of ${t.maxPlayers} seats taken: ${t.players.map((p) => `${p.name} with ${p.commanders.join(' and ')}`).join(', ')}`} />
+      <span className="tr-meta muted">{tags.join(', ')}</span>
+      <button className="btn btn-sm" disabled={full || !deck || !!busy} title={busy ?? undefined} onClick={() => void joinTable(t, take)}>
+        {full ? 'Full' : 'Join'}
+      </button>
     </li>
   );
 }
@@ -86,9 +82,9 @@ export function Hall() {
       <section className="hall" aria-labelledby="hall-title">
         <div className="section-head">
           <h2 id="hall-title">
-            Open tables <span className="count">{open.length}</span>
+            Open tables
           </h2>
-          <div className="hall-filters">
+          <div className="hall-filters" hidden={!open.length}>
             <label className="check small">
               <input type="checkbox" checked={roomOnly} onChange={(e) => setRoomOnly(e.target.checked)} /> Has a free seat
             </label>
@@ -107,14 +103,13 @@ export function Hall() {
           </div>
         </div>
         {shown.length ? (
-          <ul className="table-tiles">
+          <ul className="table-rows">
             {shown.map((t) => (
-              <TableTile key={t.id} t={t} />
+              <TableRow key={t.id} t={t} />
             ))}
           </ul>
         ) : (
           <div className="hall-empty">
-            <TableGlyph seats={['open', 'open', 'open', 'open']} size={72} />
             <div>
               <strong>{open.length ? 'No table matches these filters.' : 'No open tables right now.'}</strong>
               <p className="small muted">Host one and share its invite link, or start a practice game while you wait.</p>
@@ -125,26 +120,22 @@ export function Hall() {
           </div>
         )}
       </section>
-      <section className="live" aria-labelledby="live-title">
-        <div className="section-head">
-          <h2 id="live-title">
-            Live games <span className="count">{games.length}</span>
-          </h2>
-        </div>
-        {games.length ? (
-          <ul className="live-list">
+      {games.length > 0 && (
+        <section className="live" aria-labelledby="live-title">
+          <div className="section-head">
+            <h2 id="live-title">Live games</h2>
+          </div>
+          <ul className="table-rows">
             {games.map((g) => (
-              <li key={g.id}>
-                <span className="live-turn" title="Turn">
-                  T{g.turn}
+              <li key={g.id} className="table-row">
+                <span className="tr-name">
+                  <strong>{g.players.map((p) => p.name).join(', ')}</strong>
                 </span>
-                <span className="live-who">
-                  <strong>{g.players.map((p) => p.name).join(' · ')}</strong>
-                  <span className="muted small">{g.players.map((p) => p.commanders[0]).filter(Boolean).join(' / ')}</span>
-                </span>
-                <span className="muted small">
-                  {g.rated ? 'Rated' : 'Casual'}
-                  {g.bracket ? ` · B${g.bracket}` : ''} · {g.spectators} watching
+                <Seats commanders={g.players.map((p) => p.commanders)} total={g.players.length} label={g.players.map((p) => `${p.name} with ${p.commanders.join(' and ')}`).join(', ')} />
+                <span className="tr-meta muted">
+                  Turn {g.turn}, {g.bracket ? `bracket ${g.bracket}, ` : ''}
+                  {g.rated ? 'rated' : 'casual'}
+                  {g.spectators ? `, ${g.spectators} watching` : ''}
                 </span>
                 <button
                   className="btn btn-sm"
@@ -157,10 +148,8 @@ export function Hall() {
               </li>
             ))}
           </ul>
-        ) : (
-          <p className="small muted">No games in progress.</p>
-        )}
-      </section>
+        </section>
+      )}
       {hosting && <CreateTableDialog onClose={() => setHosting(false)} />}
     </>
   );

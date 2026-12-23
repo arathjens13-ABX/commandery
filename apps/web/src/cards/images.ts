@@ -15,6 +15,8 @@ export interface ImageSet {
   normal: string[];
   small: string[];
   large?: string[];
+  /** Who painted the front face. Shown wherever the art appears without its card frame. */
+  artist?: string;
 }
 export interface ImageRef {
   scryfallSet: string;
@@ -35,6 +37,11 @@ const MIN_GAP = 220; // ms -> < 5 req/s
 const MAX_BATCH = 75;
 let persistTimer: ReturnType<typeof setTimeout> | null = null;
 const dirty = new Map<string, ImageSet | null>();
+
+/** The illustration on its own (no card frame), from the URL of the full card image. Null for an address that has no such version. */
+export function artCropUrl(url: string | undefined): string | null {
+  return url && /^https:\/\/cards\.scryfall\.io\/(small|normal|large)\//.test(url) ? url.replace(/\.io\/(small|normal|large)\//, '.io/art_crop/') : null;
+}
 
 export function textOnly(): boolean {
   return useSettings.getState().textOnly;
@@ -65,6 +72,7 @@ function settle(k: string, v: ImageSet | null, persist: boolean) {
 interface ScryCard {
   set: string;
   collector_number: string;
+  artist?: string;
   image_uris?: Record<string, string>;
   card_faces?: { image_uris?: Record<string, string> }[];
 }
@@ -75,7 +83,7 @@ function toImageSet(c: ScryCard): ImageSet | null {
   const normal = pick('normal');
   if (!normal.length) return null;
   const small = pick('small');
-  return { normal, small: small.length ? small : normal, large: pick('large') };
+  return { normal, small: small.length ? small : normal, large: pick('large'), artist: c.artist ?? '' };
 }
 
 async function flush() {
@@ -146,7 +154,8 @@ export function resolveImage(ref: ImageRef | undefined | null): Promise<ImageSet
     if (queued.has(k)) return;
     queued.add(k);
     void idbGet<ImageSet | null>('images', k).then((cached) => {
-      if (cached !== undefined && cached !== null) settle(k, cached, false);
+      // sets saved before the artist was kept are fetched again, once
+      if (cached !== undefined && cached !== null && cached.artist !== undefined) settle(k, cached, false);
       else {
         queue.push(ref);
         if (!timer) timer = setTimeout(flush, 60); // small debounce so one render pass batches together

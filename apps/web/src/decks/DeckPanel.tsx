@@ -477,40 +477,42 @@ export function DeckCards({ deck, lookup, onSetCommander, flash }: Pick<DeckPane
           ))}
         </span>
       </div>
-      {groups.map((g) => (
-        <div key={g.type} className="deck-group">
-          <div className="group-title">
-            {g.type} <span className="muted">({g.count})</span>
-          </div>
-          {view === 'grid' ? (
-            <div className="deck-grid">
-              {g.rows.map((r) => (
-                <div key={r.name} className="deck-tile" onClick={touch ? () => inspect(r.name, r.card) : undefined} {...deckHover(r.card ? displayFromClient(r.card) : null)}>
-                  {r.card ? <CardFrame d={displayFromClient(r.card)} size="sm" /> : <div className="deck-tile-unknown">{r.name}</div>}
-                  <div className="tile-name" title={r.name}>
-                    {r.name}
-                  </div>
-                  <div className="tile-bar" onClick={(e) => e.stopPropagation()}>
-                    <span className="tile-count" aria-label={`${r.count} copies`}>
-                      {r.count}x
-                    </span>
-                    <span className="tile-actions">
-                    <button className="btn btn-xs btn-step" onClick={() => store.removeCard(deck.id, r.name)} aria-label={`Remove one ${r.name}`}>
-                      -
-                    </button>
-                    <button className="btn btn-xs btn-step" onClick={() => store.addCard(deck.id, r.name, 1, r.card?.maxCopies ?? 1)} disabled={r.count >= (r.card?.maxCopies ?? 1)} aria-label={`Add one ${r.name}`}>
-                      +
-                    </button>
-                    </span>
-                  </div>
-                </div>
-              ))}
+      <div className="deck-groups">
+        {groups.map((g) => (
+          <div key={g.type} className="deck-group">
+            <div className="group-title">
+              {g.type} <span className="muted">({g.count})</span>
             </div>
-          ) : (
-            g.rows.map((r) => row(r.name, r.count, r.card))
-          )}
-        </div>
-      ))}
+            {view === 'grid' ? (
+              <div className="deck-grid">
+                {g.rows.map((r) => (
+                  <div key={r.name} className="deck-tile" onClick={touch ? () => inspect(r.name, r.card) : undefined} {...deckHover(r.card ? displayFromClient(r.card) : null)}>
+                    {r.card ? <CardFrame d={displayFromClient(r.card)} size="sm" /> : <div className="deck-tile-unknown">{r.name}</div>}
+                    <div className="tile-name" title={r.name}>
+                      {r.name}
+                    </div>
+                    <div className="tile-bar" onClick={(e) => e.stopPropagation()}>
+                      <span className="tile-count" aria-label={`${r.count} copies`}>
+                        {r.count}x
+                      </span>
+                      <span className="tile-actions">
+                      <button className="btn btn-xs btn-step" onClick={() => store.removeCard(deck.id, r.name)} aria-label={`Remove one ${r.name}`}>
+                        -
+                      </button>
+                      <button className="btn btn-xs btn-step" onClick={() => store.addCard(deck.id, r.name, 1, r.card?.maxCopies ?? 1)} disabled={r.count >= (r.card?.maxCopies ?? 1)} aria-label={`Add one ${r.name}`}>
+                        +
+                      </button>
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              g.rows.map((r) => row(r.name, r.count, r.card))
+            )}
+          </div>
+        ))}
+      </div>
       {!groups.length && <div className="muted">The deck is empty. Add cards from the search results.</div>}
     </div>
   );

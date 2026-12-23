@@ -88,7 +88,7 @@ export function InviteJoin({ tableId, code }: { tableId: string; code: string })
         )}
         {table && (
           <>
-            <DeckBar compact />
+            <DeckBar />
             <div className="row gap end">
               <button className="btn" onClick={done}>
                 Not now

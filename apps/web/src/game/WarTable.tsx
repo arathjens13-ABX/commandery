@@ -32,7 +32,7 @@ export function PhaseBar({ view }: { view: GameView }) {
   return (
     <div className="wt-phase" aria-label="Turn tracker">
       <div className="wt-turn">
-        <span className="wt-turn-n">{mulligan ? 'MULLIGANS' : `TURN ${view.turn}`}</span>
+        <span className="wt-turn-n">{mulligan ? 'Mulligans' : `Turn ${view.turn}`}</span>
         <span className={cx('wt-turn-who', myTurn && !mulligan && 'wt-turn-mine')}>
           {mulligan ? 'Choose your opening hand' : myTurn ? `Your turn ${pv?.turnsTaken ?? ''}`.trim() : `${pv?.name ?? view.activePlayer}'s turn ${pv?.turnsTaken ?? ''}`.trim()}
         </span>
@@ -195,7 +195,8 @@ export function SideRail({ open, onOpen, seenCount = 0, player }: { open: Drawer
 
 // ------------------------------------------------------------------ themes ----
 const THEME_INFO: Record<TableTheme, { name: string; note: string }> = {
-  starfall: { name: 'Starfall', note: 'Indigo night with violet glow (default)' },
+  clean: { name: 'Clean', note: 'Flat, and follows the rest of the site (default)' },
+  starfall: { name: 'Starfall', note: 'Indigo night with violet glow' },
   felt: { name: 'War Table', note: 'Green felt and brass' },
   stone: { name: 'Stone Hall', note: 'Cool slate with silver trim' },
   ember: { name: 'Ember Forge', note: 'Dark forge with orange glow' },

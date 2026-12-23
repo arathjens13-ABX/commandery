@@ -24,7 +24,8 @@ export const decision = (page: Page) => page.locator('.decision').first();
 /** Starts a practice game against one bot from the lobby and keeps the opening hand. */
 export async function startPracticeGame(page: Page): Promise<void> {
   await page.goto('/');
-  await page.getByRole('button', { name: /^1$/ }).first().click();
+  await page.getByRole('button', { name: 'Practice options' }).click();
+  await page.getByRole('group', { name: 'Opponents' }).getByRole('button', { name: '1' }).click();
   await page.getByRole('button', { name: /^Play vs 1 bot/ }).click();
   await page.waitForURL(/\/game\//);
   await expect(decision(page)).toContainText(/Keep this hand/, { timeout: 30_000 });

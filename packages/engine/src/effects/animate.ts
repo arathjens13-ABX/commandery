@@ -64,7 +64,7 @@ function build(ctx: Parameters<typeof num>[0], ab: Parameters<typeof num>[1]): M
   // "HiddenKeywords$ CARDNAME can't attack or block." (Opportunistic Dragon): only the ones combat.ts enforces
   if (p.HiddenKeywords) {
     const hk = p.HiddenKeywords.split(/\s*&\s*/).map((x) => x.trim());
-    if (!hk.every((k) => /^CARDNAME can't (attack or block|block|attack)\.?$/.test(k))) throw new EngineUnsupported(`Animate hidden keyword ${p.HiddenKeywords}`);
+    if (!hk.every((k) => /^CARDNAME (can't (attack or block|block|attack)|must be blocked if able)\.?$/.test(k))) throw new EngineUnsupported(`Animate hidden keyword ${p.HiddenKeywords}`);
     m.addKeywords = [...(m.addKeywords ?? []), ...hk];
   }
   // Licids: "loses this ability" and "you may pay {cost} to end this effect"

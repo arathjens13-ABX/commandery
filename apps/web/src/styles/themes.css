@@ -1,7 +1,7 @@
 /* ===== App themes =====
-   Every color, font and corner in the app shell comes from these tokens. The default (:root) is Starfall;
-   other themes set data-app-theme on <html> and override what differs. The game table has its own
-   --wt-* themes in wartable.css, picked separately. */
+   Every color, font and corner in the app shell comes from these tokens. :root holds the full set (Starfall's values);
+   each theme sets data-app-theme on <html> and overrides what differs. The default theme is Clean, at the end of this file.
+   The game table has its own --wt-* themes in wartable.css, picked separately. */
 
 :root, [data-app-theme='starfall'] {
   /* Starfall Observatory: deep indigo night, aurora violet + teal, starlight gold */
@@ -53,6 +53,9 @@
   --panel-bg: linear-gradient(#1a1c3ce6, #15173299);
   --panel-shadow: inset 0 1px 0 #ffffff0d, 0 10px 30px #0005;
   --hero-bg: radial-gradient(ellipse 70% 120% at 100% 0%, #3a2f8a66, transparent 60%), linear-gradient(135deg, #1d1b48, #15173a);
+  --hero-ink: var(--text); --hero-muted: var(--muted); --hero-line: var(--border);
+  --hero-btn: var(--primary-bg); --hero-btn-border: var(--primary-border); --hero-btn-ink: var(--primary-ink);
+  --label-case: uppercase;
   --inset-bg: #10122a;
   --row-hover: #22255099;
   --btn-bg: #1d2045;
@@ -182,4 +185,69 @@
   --display-tracking: .01em;
   --radius: 4px; --radius-sm: 3px; --radius-panel: 6px; --radius-modal: 8px; --radius-pill: 999px;
   color-scheme: light;
+}
+
+/* Clean (default): black and white, hairlines, no glow. --deck is set on <html> from the deck you are playing (lib/deckColor.ts).
+   data-color: off = black and white, deck = the deck block is in the deck's color, full = the whole page is.
+   data-mode: dark or light. */
+[data-app-theme='clean'] {
+  --bg: #000; --bg2: #000; --panel: #0b0b0b; --panel2: #171717;
+  --border: #454545; --border-soft: #262626; --hover: #1a1a1a; --sel-bg: #1c1c1c; --sel-border: #6b6b6b; --input-bg: transparent;
+  --text: #f2f2f2; --muted: #a3a3a3; --placeholder: #8a8a8a;
+  --accent: #f2f2f2; --accent2: #f2f2f2; --accent-glow: transparent; --teal: #f2f2f2;
+  --good: #5cc98a; --bad: #ff7b72; --warn: #e3b341; --gold: #e3b341; --good-border: #2c5f43;
+  --warn-bg: #1f1804; --warn-bg-hover: #2b2106; --warn-border: #5e4a12; --warn-ink: #f0d58a;
+  --info-bg: #111; --info-border: #333; --info-ink: #d9d9d9;
+  --error-bg: #220d0b; --error-border: #6b2a25; --error-ink: #ffb4ad;
+  --sky: linear-gradient(transparent, transparent);
+  --nav-bg: var(--bg); --nav-sheet-bg: var(--bg); --footer-bg: transparent;
+  --panel-bg: transparent; --panel-shadow: none; --inset-bg: #0b0b0b; --row-hover: #111; --btn-bg: transparent;
+  --hero-bg: var(--bg); --hero-ink: var(--text); --hero-muted: var(--muted); --hero-line: var(--border);
+  --hero-btn: var(--primary-bg); --hero-btn-border: var(--primary-border); --hero-btn-ink: var(--primary-ink);
+  --primary-bg: #fff; --primary-bg-hover: #d9d9d9; --primary-border: #fff; --primary-border-hover: #d9d9d9; --primary-ink: #000;
+  --primary-shadow: none; --primary-shadow-hover: none;
+  --chip-bg: transparent; --chip-on-bg: #f2f2f2; --chip-on-ink: #000;
+  --overlay: #000000b3; --modal-bg: #0b0b0b; --modal-shadow: 0 24px 60px #000; --menu-bg: #0f0f0f; --toast-bg: #0f0f0f;
+  --return-bg: #1f1804; --return-bg-hover: #2b2106;
+  --selection: #7a7a7a66; --mark-glow: none; --text-glow: none; --glow: none;
+  --font: 'Mona Sans', 'Helvetica Neue', Arial, sans-serif;
+  --display: 'Mona Sans', 'Helvetica Neue', Arial, sans-serif;
+  --display-weight: 650; --display-tracking: -.025em; --label-tracking: 0; --label-case: none; --nav-case: none;
+  --radius: 6px; --radius-sm: 5px; --radius-panel: 0; --radius-modal: 10px; --radius-pill: 5px;
+  color-scheme: dark;
+}
+[data-app-theme='clean'][data-mode='light'] {
+  --bg: #fff; --bg2: #fff; --panel: #fafafa; --panel2: #f0f0f0;
+  --border: #bdbdbd; --border-soft: #e4e4e4; --hover: #f0f0f0; --sel-bg: #ededed; --sel-border: #8f8f8f;
+  --text: #0a0a0a; --muted: #616161; --placeholder: #757575;
+  --accent: #0a0a0a; --accent2: #0a0a0a; --teal: #0a0a0a;
+  --good: #1a7f4b; --bad: #c22f22; --warn: #8a5a00; --gold: #8a5a00; --good-border: #9fd3b8;
+  --warn-bg: #fff8e1; --warn-bg-hover: #ffefbf; --warn-border: #e2c676; --warn-ink: #5c3d00;
+  --info-bg: #f5f5f5; --info-border: #d6d6d6; --info-ink: #333;
+  --error-bg: #fdeeec; --error-border: #e8a9a2; --error-ink: #96241a;
+  --inset-bg: #fafafa; --row-hover: #f6f6f6;
+  --primary-bg: #0a0a0a; --primary-bg-hover: #333; --primary-border: #0a0a0a; --primary-border-hover: #333; --primary-ink: #fff;
+  --chip-on-bg: #0a0a0a; --chip-on-ink: #fff;
+  --overlay: #00000066; --modal-bg: #fff; --modal-shadow: 0 24px 60px #0003; --menu-bg: #fff; --toast-bg: #fff;
+  --return-bg: #fff8e1; --return-bg-hover: #ffefbf;
+  color-scheme: light;
+}
+/* the deck block */
+[data-app-theme='clean']:is([data-color='deck'], [data-color='full']) {
+  --hero-bg: var(--deck, #3f4448); --hero-ink: #fff; --hero-muted: #ffffffd9; --hero-line: #ffffff59;
+  --hero-btn: #fff; --hero-btn-border: #fff; --hero-btn-ink: #0a0a0a;
+}
+/* the whole page */
+[data-app-theme='clean'][data-color='full'] {
+  --bg: color-mix(in srgb, var(--deck, #3f4448) 26%, #000); --bg2: var(--bg);
+  --panel: color-mix(in srgb, var(--deck, #3f4448) 36%, #000); --panel2: #ffffff1a;
+  --border: #ffffff5c; --border-soft: #ffffff26; --hover: #ffffff17; --sel-bg: #ffffff1f; --sel-border: #ffffff80;
+  --muted: #c4c4c4; --placeholder: #a8a8a8; --inset-bg: #ffffff0a; --row-hover: #ffffff0d;
+  --modal-bg: var(--panel); --menu-bg: var(--panel); --toast-bg: var(--panel);
+}
+[data-app-theme='clean'][data-color='full'][data-mode='light'] {
+  --bg: color-mix(in srgb, var(--deck, #3f4448) 10%, #fff); --bg2: var(--bg);
+  --panel: color-mix(in srgb, var(--deck, #3f4448) 5%, #fff); --panel2: #0000000f;
+  --border: #00000061; --border-soft: #00000024; --hover: #0000000f; --sel-bg: #00000014; --sel-border: #00000080;
+  --muted: #4d4d4d; --placeholder: #5c5c5c; --inset-bg: #ffffff8c; --row-hover: #0000000a;
 }
