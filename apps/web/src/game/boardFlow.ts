@@ -132,3 +132,38 @@ export function manaBetween(prev: GameView | null, next: GameView, tapped: Objec
   }
   return out;
 }
+
+/** Four or more cards dying or exiled in one go: a board wipe, played as one shock wave. */
+export function isWipe(exits: Exit[]): boolean {
+  return exits.filter((e) => e.dest === 'graveyard' || e.dest === 'exile' || e.dest === 'gone').length >= 4;
+}
+
+export interface Charge {
+  id: ObjectId;
+  target: NonNullable<CardView['attacking']>;
+}
+
+/** Creatures that started attacking between two views, with what each attacks. */
+export function chargesBetween(prev: GameView | null, next: GameView): Charge[] {
+  if (!prev || prev.gameId !== next.gameId) return [];
+  const out: Charge[] = [];
+  for (const o of Object.values(next.objects)) {
+    if (o.zone !== 'battlefield' || !o.attacking) continue;
+    const was = prev.objects[o.id];
+    if (was?.zone === 'battlefield' && was.attacking) continue;
+    out.push({ id: o.id, target: o.attacking });
+  }
+  return out;
+}
+
+/** Creatures that started blocking between two views: one entry per attacker they newly block. */
+export function blocksBetween(prev: GameView | null, next: GameView): { id: ObjectId; attacker: ObjectId }[] {
+  if (!prev || prev.gameId !== next.gameId) return [];
+  const out: { id: ObjectId; attacker: ObjectId }[] = [];
+  for (const o of Object.values(next.objects)) {
+    if (o.zone !== 'battlefield' || !o.blocking?.length) continue;
+    const had = new Set(prev.objects[o.id]?.blocking ?? []);
+    for (const a of o.blocking) if (!had.has(a) && next.objects[a]?.zone === 'battlefield') out.push({ id: o.id, attacker: a });
+  }
+  return out;
+}

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { GameView } from '@commandery/shared';
-import { exitsBetween, landColor, manaBetween, tapsBetween } from './boardFlow';
+import { blocksBetween, chargesBetween, exitsBetween, isWipe, landColor, manaBetween, tapsBetween } from './boardFlow';
 
-type O = { zone: string; cardId?: string; name?: string; owner?: string; tapped?: boolean; isToken?: boolean; types?: string[]; subtypes?: string[]; controller?: string };
+type O = { zone: string; attacking?: { kind: 'player'; id: string }; blocking?: string[]; cardId?: string; name?: string; owner?: string; tapped?: boolean; isToken?: boolean; types?: string[]; subtypes?: string[]; controller?: string };
 const view = (objects: Record<string, O>, extra: { hand?: Record<string, number>; lib?: Record<string, number>; stack?: { id: string; controller: string }[]; pool?: Record<string, Record<string, number>> } = {}): GameView => {
   const zones: Record<string, Record<string, unknown>> = {};
   for (const p of ['a', 'b']) zones[p] = { hand: [], graveyard: [], exile: [], command: [], battlefield: [], libraryCount: extra.lib?.[p] ?? 50 };
@@ -65,5 +65,21 @@ describe('taps and mana', () => {
     expect(landColor({ subtypes: ['Island'] } as never)).toBe('U');
     expect(landColor({ name: 'Snow-Covered Swamp' } as never)).toBe('B');
     expect(landColor({ name: 'Command Tower' } as never)).toBe('C');
+  });
+});
+
+describe('wipes and combat', () => {
+  it('four or more dying or exiled at once is a wipe; bounces do not count', () => {
+    const e = (dest: 'graveyard' | 'exile' | 'gone' | 'hand') => ({ id: dest, owner: 'a', dest });
+    expect(isWipe([e('graveyard'), e('graveyard'), e('exile'), e('gone')])).toBe(true);
+    expect(isWipe([e('graveyard'), e('graveyard'), e('hand'), e('hand'), e('hand')])).toBe(false);
+  });
+  it('finds new attackers and new blocks, not ones that were already there', () => {
+    const atk = { kind: 'player' as const, id: 'a' };
+    const a = view({ x: { zone: 'battlefield', owner: 'b', attacking: atk }, y: { zone: 'battlefield', owner: 'b' }, z: { zone: 'battlefield' } });
+    const b = view({ x: { zone: 'battlefield', owner: 'b', attacking: atk }, y: { zone: 'battlefield', owner: 'b', attacking: atk }, z: { zone: 'battlefield', blocking: ['x'] } });
+    expect(chargesBetween(a, b)).toEqual([{ id: 'y', target: atk }]);
+    expect(blocksBetween(a, b)).toEqual([{ id: 'z', attacker: 'x' }]);
+    expect(blocksBetween(b, b)).toEqual([]);
   });
 });

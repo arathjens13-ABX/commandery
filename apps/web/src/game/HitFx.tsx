@@ -3,6 +3,7 @@
 // life total counting down (or up) instead of snapping. Beats play in log order with a short gap that
 // shrinks when many are waiting, so a big combat reads as separate hits. Only runs with animations on
 // and no reduced-motion request; otherwise the table keeps its plain number pops.
+import { quake } from './BoardMotion';
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { create } from 'zustand';
 import type { GameView, ObjectId, PlayerId, PlayerView } from '@commandery/shared';
@@ -179,8 +180,9 @@ function floatNum(layer: HTMLElement, r: Rect, text: string, cls: string, above:
   const f = el(layer, `hit-num ${cls}`, c.x, above ? r.y - 14 : c.y, text);
   f.animate(
     [
-      { opacity: 0, transform: 'translateY(10px) scale(.5)' },
-      { opacity: 1, transform: 'scale(1.25)', offset: 0.15 },
+      { opacity: 0, transform: 'translateY(-6px) scale(2.4)' },
+      { opacity: 1, transform: 'scale(.9)', offset: 0.1 },
+      { opacity: 1, transform: 'scale(1.15)', offset: 0.17 },
       { opacity: 1, transform: 'scale(1)', offset: 0.3 },
       { opacity: 1, transform: 'translateY(-22px)', offset: 0.75 },
       { opacity: 0, transform: 'translateY(-40px)' },
@@ -201,7 +203,16 @@ function lunge(src: Element | null, from: Rect, to: Rect): Promise<void> {
   const a = mid(from);
   const b = mid(to);
   return src
-    .animate([{ transform: 'none' }, { transform: `translate(${(b.x - a.x) * 0.16}px, ${(b.y - a.y) * 0.16}px) scale(1.05)`, offset: 0.45 }, { transform: 'none' }], { duration: 380, easing: 'cubic-bezier(.5,0,.3,1)', composite: 'add' })
+    .animate(
+      [
+        { transform: 'none' },
+        { transform: `translate(${-(b.x - a.x) * 0.07}px, ${-(b.y - a.y) * 0.07}px) scale(.94)`, offset: 0.3 },
+        { transform: `translate(${(b.x - a.x) * 0.42}px, ${(b.y - a.y) * 0.42}px) scale(1.2)`, filter: 'brightness(1.4)', offset: 0.6 },
+        { transform: `translate(${(b.x - a.x) * 0.36}px, ${(b.y - a.y) * 0.36}px) scale(1.14)`, offset: 0.7 },
+        { transform: 'none' },
+      ],
+      { duration: 520, easing: 'cubic-bezier(.5,0,.3,1)', composite: 'add' },
+    )
     .finished.then(() => undefined, () => undefined);
 }
 
@@ -347,8 +358,26 @@ export function HitFx({ view, on }: { view: GameView; on: boolean }) {
     // impact
     const big = hit.to.kind === 'player';
     if (hit.kind !== 'gain' || hit.src) burst(L, to, color, big);
+    // a heavy blow shakes the whole table; a hit that drops a player to 0 or less hits hardest
+    if (hit.combat) {
+      // impact frame: the target flashes white and a slash cuts across it
+      const tgt = b.to.sel ? findEl(b.to.sel) : null;
+      tgt?.animate([{ filter: 'brightness(3) saturate(0)' }, { filter: 'none' }], { duration: 220, easing: 'ease-out' });
+      const c = mid(to);
+      const sl = el(L, 'hit-slash', c.x, c.y);
+      sl.style.setProperty('--c', color);
+      sl.style.rotate = `${-30 + Math.random() * 60}deg`;
+      sl.animate([{ scale: '0 1', opacity: 1 }, { scale: '1 1', opacity: 1, offset: 0.4 }, { scale: '1.1 .2', opacity: 0 }], { duration: 360, easing: 'ease-out' }).finished.then(() => sl.remove(), () => sl.remove());
+      if (hit.amount < 5) quake(3, color);
+    }
+    if (hit.kind !== 'gain') {
+      const left = pid ? (useShownLife.getState().life[pid] ?? Infinity) + hit.life : Infinity;
+      if (pid && left <= 0) quake(14, color);
+      else if (hit.amount >= 5) quake(Math.min(12, 4 + hit.amount * 0.7), color);
+      if (hit.amount >= 5) burst(L, to, '#fff', true);
+    }
     const sign = hit.kind === 'gain' ? '+' : '−';
-    floatNum(L, to, `${sign}${hit.amount}`, hit.kind === 'gain' ? 'hit-num-gain' : big ? 'hit-num-big' : '', big);
+    floatNum(L, to, `${sign}${hit.amount}`, hit.kind === 'gain' ? 'hit-num-gain' : hit.amount >= 5 ? 'hit-num-big hit-num-huge' : big || hit.combat ? 'hit-num-big' : '', big);
     if (hit.kind !== 'gain') {
       const tgtEl = b.to.sel ? findEl(b.to.sel) : null;
       jolt(tgtEl, big ? 6 : 4);
