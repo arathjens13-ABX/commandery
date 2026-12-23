@@ -82,6 +82,7 @@ registerEffect('Explore', {
             if (resp.kind === 'options' && resp.ids[0] === 'yes') yield* moveObject(g, t2.id, 'graveyard', {});
           }
         }
+        (g.s.turnInfo.tally ??= {})[`explore:${o.controller}`] = (g.s.turnInfo.tally[`explore:${o.controller}`] ?? 0) + 1;
         emit(g, { type: 'Explored', card: o.id, player: o.controller });
       }
     }
@@ -193,7 +194,7 @@ function flipWon(g: Ctx['g'], who: PlayerId): boolean {
   return a === call || b === call;
 }
 registerEffect('FlipCoin', {
-  handledParams: ['WinSubAbility', 'LoseSubAbility', 'HeadsSubAbility', 'TailsSubAbility', 'NoCall', 'Flipper', 'Amount', 'FlipUntilYouLose', 'ForEachPlayer', 'RememberNumber'],
+  handledParams: ['WinSubAbility', 'LoseSubAbility', 'HeadsSubAbility', 'TailsSubAbility', 'NoCall', 'Flipper', 'Amount', 'FlipUntilYouLose', 'ForEachPlayer', 'RememberNumber', 'RememberResult'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;
@@ -223,6 +224,18 @@ registerEffect('FlipCoin', {
         ctx.remembered.push(...lost);
         try { yield* run(p.LoseSubAbility); } finally { for (const x of lost) { const i = ctx.remembered.indexOf(x); if (i >= 0) ctx.remembered.splice(i, 1); } }
       }
+      return;
+    }
+    // "each player flips a coin; each player whose coin comes up tails ..." (Goblin Assassin)
+    if (p.RememberResult === 'True') {
+      const tails: string[] = [];
+      for (const who of flippers) {
+        const heads = g.coin();
+        g.log(`${g.pn(who)} flips a coin: ${heads ? 'heads' : 'tails'}.`);
+        emit(g, { type: 'FlippedCoin', player: who, extra: { heads } });
+        if (!heads) tails.push(who);
+      }
+      ctx.scratch.flippedTails = tails;
       return;
     }
     if (p.FlipUntilYouLose === 'True') {

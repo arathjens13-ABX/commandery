@@ -199,7 +199,8 @@ registerEffect('PreventDamage', {
     const refs: TargetRef[] = p.ValidTgts !== undefined ? ctx.targets : (() => { const r = resolveDefined(ctx, p.Defined ?? 'Self'); return [...r.players.map((id) => ({ kind: 'player' as const, id })), ...r.objects.map((o) => ({ kind: 'object' as const, id: o.id }))]; })();
     // "prevent the next N damage, divided as you choose": each target gets its own part of the shield
     const amounts = new Map<TargetRef, number>(refs.map((t) => [t, n]));
-    if (p.DividedAsYouChoose !== undefined && refs.length > 1) {
+    if (p.DividedAsYouChoose !== undefined && refs.length > n) refs.forEach((t, i) => amounts.set(t, i < n ? 1 : 0));
+    else if (p.DividedAsYouChoose !== undefined && refs.length > 1) {
       const resp = yield { kind: 'distribute', player: ctx.controller, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: divide ${n} prevention`, total: n, targets: refs.map((ref) => ({ ref, min: Math.min(1, n) })) } as never;
       const r = resp as { kind: string; amounts?: { ref: TargetRef; amount: number }[] };
       refs.forEach((t, i) => amounts.set(t, r.kind === 'distribute' && r.amounts ? Math.max(0, r.amounts.find((x) => x.ref.kind === t.kind && x.ref.id === t.id)?.amount ?? 0) : i === 0 ? n - refs.length + 1 : 1));
@@ -275,10 +276,15 @@ function* protectionGains(ctx: import('../registry.js').Ctx, p: Record<string, s
     return [resp.kind === 'options' && offered.includes(resp.ids[0]) ? resp.ids[0] : 'black'];
   }
   if (p.Gains === 'ChosenColor') {
-    const raw = (ctx.source?.chosen.color ?? (ctx.scratch.chosenColor as string | undefined) ?? '').toString();
+    const raw = ((ctx.source ?? ctx.sourceLki?.obj)?.chosen.color ?? (ctx.scratch.chosenColor as string | undefined) ?? '').toString();
     const c = (({ W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green' } as Record<string, string>)[raw] ?? raw).toLowerCase();
     if (!COLORS.includes(c)) throw new EngineUnsupported('Protection from ChosenColor without a chosen color');
     return [c];
+  }
+  // "protection from each of that card's colors" (Opal Titan)
+  if (p.Gains === 'Defined TriggeredCard') {
+    const names: Record<string, string> = { W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green' };
+    return resolveDefined(ctx, 'TriggeredCard').objects.flatMap((o) => chars(ctx.g, o).colors.map((c) => names[c])).filter(Boolean);
   }
   if (p.Gains === 'TargetedCardColor') {
     const t = ctx.allTargets ? Object.values(ctx.allTargets).flat().find((x) => x.kind === 'object') : undefined;
@@ -296,9 +302,18 @@ registerEffect('ProtectionAll', {
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;
-    if (p.ValidPlayers && !p.ValidCards) throw new EngineUnsupported('player protection');
+    if (p.ValidPlayers && p.ValidPlayers !== 'You') throw new EngineUnsupported('player protection');
     const gains = yield* protectionGains(ctx, p as Record<string, string>);
     if (!gains.length) return;
+    // "You and permanents you control gain protection from that color" (Seht's Tiger)
+    if (p.ValidPlayers) {
+      addEffect(g, { controller: ctx.controller, source: ctx.source?.id, duration: p.Duration === 'Permanent' ? 'forever' : 'eot', mods: {} });
+      const e = g.s.effects[g.s.effects.length - 1];
+      e.protectsPlayer = ctx.controller;
+      e.protectsFrom = gains;
+      g.log(`${g.pn(ctx.controller)} gains protection from ${gains.join(' and ')} until end of turn.`);
+      if (!p.ValidCards) return;
+    }
     const fc = filterCtxOf(ctx);
     const objs = g.inZone('battlefield').filter((o) => matchesFilter(fc, p.ValidCards ?? 'Creature', o)).map((o) => o.id);
     if (!objs.length) return;

@@ -154,6 +154,8 @@ export interface ContEffect {
   ends?: { loseControl?: boolean; untap?: boolean };
   /** "You gain protection from everything" (The One Ring, Teferi's Protection): this player, for the effect's duration */
   protectsPlayer?: PlayerId;
+  /** the colors that protection is from; unset = everything */
+  protectsFrom?: string[];
   /** for 'yourNextTurn': expires when this player's next turn begins. */
   untilPlayer?: PlayerId;
   /** turn number in which created (for eot / yourNextTurn) */

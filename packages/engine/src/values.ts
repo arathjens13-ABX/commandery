@@ -407,6 +407,7 @@ function countZone(zone: GameObject['zone'] | 'any' | GameObject['zone'][]): (ct
       case 'CardTypes': return new Set(cs.flatMap((c) => c.types)).size;
       case 'CardTypesPermanent': return new Set(cs.flatMap((c) => c.types).filter((t) => ['artifact', 'creature', 'enchantment', 'land', 'planeswalker', 'battle'].includes(t))).size;
       case 'CreatureType': return new Set(cs.flatMap((c) => c.subtypes)).size;
+      case 'PlaneswalkerType': return new Set(cs.filter((c) => c.types.includes('planeswalker')).flatMap((c) => c.subtypes)).size;
       default:
         if (agg.startsWith('CardCounters.')) { const t = counterKey(agg.slice(13)); return hits.reduce((a, o) => a + (o.counters[t] ?? 0), 0); }
         if (!ctx.strict) return 0;

@@ -271,6 +271,7 @@ export function resolveDefined(ctx: Ctx, def: string | undefined, ownTargets?: T
         if (it) refToResult(ctx, Object.values(it.targets).flat(), out);
         break;
       }
+      case 'FlippedTails': out.players.push(...((ctx.scratch.flippedTails as string[] | undefined) ?? [])); break;
       case 'TriggeredCardOpponent': { const o = ev?.card ? objOrLki(ctx, ev.card) : undefined; if (o) out.players.push(...g.opponents(o.controller)); break; }
       case 'NonTriggeredCardController': case 'NonTriggeredCardOwner': {
         const o = ev?.card ? objOrLki(ctx, ev.card) : undefined;
