@@ -104,6 +104,8 @@ export function* moveObject(g: G, id: ObjectId, to: ZoneName, opts: MoveOpts = {
   if (old.unearthed && from === 'battlefield' && dest !== 'exile') dest = 'exile';
   // "If that creature would die this turn, exile it instead" (Disintegrate, Anger of the Gods): effects/util markExileIfDies
   if (from === 'battlefield' && dest === 'graveyard' && old.special?.exileIfDiesTurn === g.s.turn) dest = 'exile';
+  // finality counter (Aetherdrift/Duskmourn): a creature with one that would die is exiled instead
+  if (from === 'battlefield' && dest === 'graveyard' && (old.counters['FINALITY'] ?? 0) > 0 && oldChars.types.includes('creature')) dest = 'exile';
   // Disturb (702.146b): a permanent or spell cast with disturb is exiled instead of going to a graveyard
   if (old.cast?.alt === 'disturb' && (from === 'battlefield' || from === 'stack') && dest === 'graveyard') dest = 'exile';
   // Madness (702.35a): a discarded card with madness is exiled instead (the cast offer is a trigger, see keywords/synth.ts)
@@ -454,6 +456,8 @@ export function* dealDamage(g: G, source: GameObject | null, target: TargetRef, 
     if (!t) return 0;
     const tc = chars(g, t);
     if (srcObj && !opts.noPrevention && hasProtectionFrom(g, t, srcObj)) return 0;
+    // shield counter: damage that would be dealt to it is prevented and a shield counter is removed instead
+    if ((t.counters['SHIELD'] ?? 0) > 0) { removeCounters(g, { kind: 'object', id: t.id }, 'SHIELD', 1); g.log(`${g.r(t)}'s shield counter prevents ${amt} damage.`); return 0; }
     if (srcObj) { const dt = (g.s.turnInfo.damageTo ??= {}); (dt[t.id] ??= []).push(srcObj.id); }
     if (tc.types.includes('planeswalker')) {
       t.counters['LOYALTY'] = Math.max(0, (t.counters['LOYALTY'] ?? 0) - amt);
@@ -608,6 +612,8 @@ export type { ScriptAbility };
 export function* destroyObject(g: G, o: GameObject, opts: { noRegen?: boolean; causer?: PlayerId } = {}): Gen<GameObject | null> {
   const c = chars(g, o);
   if (hasKeyword(c, 'Indestructible')) return null;
+  // shield counter (122.1c): if it would be destroyed, remove a shield counter instead
+  if ((o.counters['SHIELD'] ?? 0) > 0) { removeCounters(g, { kind: 'object', id: o.id }, 'SHIELD', 1); o.damage = 0; o.deathtouched = false; g.log(`${g.r(o)}'s shield counter is removed instead of it being destroyed.`); return null; }
   // Umbra armor (702.89): "If enchanted permanent would be destroyed, instead remove all damage marked on it and destroy this Aura."
   const umbra = g.inZone('battlefield').find((a) => a.attachedTo === o.id && hasKeyword(chars(g, a), 'Umbra armor'));
   if (umbra) {

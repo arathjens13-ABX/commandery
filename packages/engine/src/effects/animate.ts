@@ -1,7 +1,7 @@
 import { registerEffect } from '../registry.js';
 import { emit } from '../events.js';
 import { addEffect, durationFromForge, removeEffects } from '../effectsUtil.js';
-import { subjects, num } from './util.js';
+import { subjects, num, onlyTargetedPlayers } from './util.js';
 import { CARD_TYPES, COLOR_NAME, parseInlineScript } from '../characteristics.js';
 import { EngineUnsupported } from '../resolve.js';
 import { atNextEndStep } from './combatMisc.js';
@@ -98,7 +98,7 @@ registerEffect('AnimateAll', {
     fc.x = ctx.x;
     if (!fc.targets) fc.targets = ctx.targets;
     if (!fc.remembered) fc.remembered = ctx.remembered;
-    const objs = ctx.g.inZone('battlefield').filter((o) => matchesFilter(fc, ab.params.ValidCards ?? 'Creature', o));
+    const objs = onlyTargetedPlayers(ctx, ab, ctx.g.inZone('battlefield').filter((o) => matchesFilter(fc, ab.params.ValidCards ?? 'Creature', o)));
     if (!objs.length) return;
     addEffect(ctx.g, { controller: ctx.controller, source: ctx.source?.id, duration: durationFromForge(ab.params.Duration), objs: objs.map((o) => o.id), mods: build(ctx, ab), untilPlayer: ctx.controller });
     if (ab.params.AtEOT) atNextEndStep(ctx, objs.map((o) => o.id), ab.params.AtEOT);
