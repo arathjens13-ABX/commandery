@@ -96,7 +96,7 @@ jobs:
 
       - name: Deploy (remote build, one machine)
         if: steps.games.outputs.skip != '1'
-        run: flyctl deploy --remote-only --ha=false --wait-timeout 600
+        run: flyctl deploy --remote-only --ha=false --wait-timeout 600 --build-arg BUILD_SHA=${{ github.sha }}
 
       - name: Check /health
         if: steps.games.outputs.skip != '1'

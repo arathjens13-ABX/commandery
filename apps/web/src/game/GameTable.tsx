@@ -35,6 +35,7 @@ import { CastSpotlight, TargetArrows } from './StackFx';
 import { VariantPlaque, planarDieAction } from './Variant';
 import { LeaveGhosts, PlayFlights, useMotionOn, usePlayMotion } from './motion';
 import { HitFx } from './HitFx';
+import { ReportButton, useReportTable } from './ReportCard';
 
 export interface GameTableProps {
   view: GameView;
@@ -52,6 +53,8 @@ export interface GameTableProps {
   ratingChanges?: Record<string, { before: number; after: number }> | null;
   onRematch?(): void;
   onLeave?(): void;
+  /** This is a game on the server, so cards can be reported. */
+  reportable?: boolean;
   header?: ReactNode;
   /** true = rated table, false = casual, null / undefined = unknown. */
   rated?: boolean | null;
@@ -191,6 +194,7 @@ export function GameTable(props: GameTableProps) {
     return () => document.body.classList.remove('phone-table');
   }, [phone]);
   const flash = useChangeFlash(view);
+  const report = useReportTable(view, props.log, !!props.reportable, !!props.replay);
   const motionOn = useMotionOn();
   const play = usePlayMotion(view, motionOn && !finished);
   const drawPending = !!decision && decision.kind === 'chooseOption' && decision.purpose === 'turnDraw';
@@ -222,6 +226,7 @@ export function GameTable(props: GameTableProps) {
 
   const ctx: GameCtxValue = {
     view,
+    report,
     you,
     readOnly,
     finished,
@@ -235,7 +240,8 @@ export function GameTable(props: GameTableProps) {
       const base: MenuItem[] = readOnly ? [{ header: true, label: o.name ?? 'Card' }] : objectMenu(mctx, o);
       const point: MenuItem[] = props.onChat && o.name && !readOnly ? [{ label: 'Point at this card (everyone sees it)', onClick: () => props.onChat?.(pingText(o.name!, o.id)) }] : [];
       const inspect: MenuItem = { label: 'Inspect card', onClick: () => usePreview.getState().pin(displayFromView(o, o.cardId ? byId[o.cardId] : undefined, o.tokenScript ? tokenMap.get(o.tokenScript) : undefined)) };
-      return [base[0]!, inspect, ...point, ...base.slice(1)];
+      const wrong: MenuItem[] = report ? [{ label: 'Report this card', onClick: () => report({ name: o.name ?? 'Face-down card', cardId: o.cardId, objectId: o.id }) }] : [];
+      return [base[0]!, inspect, ...wrong, ...point, ...base.slice(1)];
     },
     playerMenu: (pid): MenuItem[] => (readOnly ? [] : playerMenu(mctx, pid)),
     openZone: (pid, zone) => setZoneView({ pid, zone }),
@@ -404,6 +410,7 @@ export function GameTable(props: GameTableProps) {
           Leave
         </button>
       )}
+      {!phone && <ReportButton />}
       {menu}
     </div>
   );

@@ -8,6 +8,7 @@ import { conn, sendGameInput } from '../net/socket';
 import { useGames, useLobby, useSession, useToasts } from '../net/stores';
 import { pacer } from '../net/socket';
 import { useAutoPreset } from '../game/Presets';
+import { reportGame } from '../game/ReportCard';
 
 export function GamePage() {
   const { id = '' } = useParams();
@@ -131,6 +132,7 @@ export function GamePage() {
       clockAt={entry?.receivedAt}
       log={entry?.log ?? view.log}
       readOnly={spectating}
+      reportable
       onInput={onInput}
       chatLines={rooms[room] ?? []}
       chatLabel={spectating || finished ? 'Spectator chat' : 'Game chat'}
@@ -179,6 +181,9 @@ function GameEndedPage({ ended, onLeave }: { ended: Extract<ServerMsg, { t: 'gam
             Watch the replay
           </Link>
         )}
+        <button className="btn" onClick={() => reportGame(ended.gameId)}>
+          Report a problem
+        </button>
         <button className="btn btn-primary" onClick={onLeave}>
           Back to lobby
         </button>

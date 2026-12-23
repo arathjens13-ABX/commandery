@@ -47,6 +47,7 @@ export const SHORTCUT_HELP: { keys: string; what: string }[] = [
   { keys: 'T', what: 'Tap or untap the permanent under the pointer' },
   { keys: 'U', what: 'Untap all your permanents' },
   { keys: 'G / X', what: 'Look through your graveyard / exile' },
+  { keys: 'R', what: 'Report the card under the pointer' },
 ];
 
 /** Horizontal swipe detector for the phone tabs: -1 = next tab (swipe left), 1 = previous, 0 = none. */

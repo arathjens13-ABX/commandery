@@ -3,8 +3,9 @@ import type { Config } from './config.js';
 import type { Db, GameRow, StoredSeat } from './db.js';
 import type { EngineAdapter } from './engine/adapter.js';
 import type { CardStore } from './cards/store.js';
-import type { Game, GameConfig, InputResult } from './engine/types.js';
+import type { Game, GameConfig, InputResult, RecordedInput } from './engine/types.js';
 import { applyRatings } from './ladder.js';
+import type { LiveReportState } from './reports.js';
 import { errMsg, randHex, rint, type Logger } from './util.js';
 
 export interface RoomSeat {
@@ -92,6 +93,9 @@ export class GameRoom {
   private started = false;
   /** Added to the engine's version so views keep counting up after an undo rebuilds the game from fewer inputs. */
   private vOff = 0;
+  /** The last few stretches of play taken back by undo, for card reports. */
+  private undone: { at: number; inputs: RecordedInput[] }[] = [];
+  private abortReason?: string;
   private lastUndoAsk: Record<PlayerId, number> = {};
   private undo: { by: PlayerId; at: number; cut: number; waiting: Set<PlayerId>; timer: NodeJS.Timeout } | null = null;
 
@@ -381,6 +385,7 @@ export class GameRoom {
       this.broadcastUndo();
       return { ok: false, code: 'internal', message: 'The game could not be rewound; nothing changed.' };
     }
+    this.undone = [...this.undone, { at: u.cut, inputs: log.slice(u.cut) }].slice(-3);
     const before = this.ver();
     this.settle();
     this.game = next;
@@ -668,6 +673,7 @@ export class GameRoom {
   abort(reason: string): void {
     if (this.state === 'finished') return;
     this.deps.log.error(`game ${this.id} aborted: ${reason}`);
+    this.abortReason = reason;
     this.finish(true, reason);
   }
 
@@ -732,6 +738,20 @@ export class GameRoom {
   shutdown(): void {
     if (this.state === 'running') this.persistInputs();
     this.stopTimers();
+  }
+
+  /** Everything about the game right now for a card report. Works on a broken game too: whatever fails is left out. */
+  reportState(userId: string): LiveReportState {
+    const seat = this.seatOf(userId);
+    const get = <T>(fn: () => T, fallback: T): T => { try { return fn(); } catch { return fallback; } };
+    return {
+      inputs: get(() => [...this.game.inputLog()], []),
+      engineVersion: get(() => this.game.version(), 0),
+      versionOffset: this.vOff,
+      view: get(() => this.viewFor(seat?.id ?? null), null),
+      undone: this.undone,
+      ...(this.abortReason ? { abortReason: this.abortReason } : {}),
+    };
   }
 
   /** Test/diagnostic only. */

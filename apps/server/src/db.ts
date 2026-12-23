@@ -49,6 +49,9 @@ const MIGRATIONS: string[] = [
    );
    CREATE INDEX game_players_user ON game_players(user_id, ended_at DESC);`,
   `ALTER TABLE games ADD COLUMN private INTEGER NOT NULL DEFAULT 0;`,
+  `CREATE TABLE card_reports (
+     id INTEGER PRIMARY KEY AUTOINCREMENT, created_at INTEGER NOT NULL, data BLOB NOT NULL
+   );`,
 ];
 
 export class Db {
@@ -222,6 +225,19 @@ export class Db {
     if (toMs !== null) { sql += ' AND ended_at < ?'; args.push(toMs); }
     if (bracket !== null) { sql += ' AND bracket = ?'; args.push(bracket); }
     return this.raw.prepare(sql).all(...args) as unknown as GameRow[];
+  }
+  // ----------------------------------------------------- card reports ----
+  /** Stores a gzipped report and drops the oldest beyond `keep`. Returns its number. */
+  insertCardReport(data: Uint8Array, keep: number): number {
+    const id = Number(this.st('INSERT INTO card_reports(created_at,data) VALUES (?,?)').run(Date.now(), data).lastInsertRowid);
+    this.st('DELETE FROM card_reports WHERE id <= ?').run(id - keep);
+    return id;
+  }
+  cardReportsAfter(id: number, limit: number): { id: number; created_at: number; data: Uint8Array }[] {
+    return this.st('SELECT id, created_at, data FROM card_reports WHERE id > ? ORDER BY id LIMIT ?').all(id, limit) as unknown as { id: number; created_at: number; data: Uint8Array }[];
+  }
+  deleteCardReportsBefore(ms: number): number {
+    return Number(this.st('DELETE FROM card_reports WHERE created_at < ?').run(ms).changes);
   }
   /** Games left unfinished by a crash/restart: mark aborted. */
   abortOrphans(): number {
