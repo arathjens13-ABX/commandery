@@ -1,4 +1,5 @@
 import { addEffect } from './effectsUtil.js';
+import { effectAbilityActions, performEffectAbility } from './effectAbilities.js';
 import { turnedFaceUp } from './replacements/turnFaceUp.js';
 // Legal action generation, mana sources/payment, casting (601.2), activation (602.2), land plays (305).
 import { extraLandPlays } from './statics/continuous.js';
@@ -1180,6 +1181,8 @@ export interface ActionAux {
   abIdx?: number;
   optionKey?: number; // index into cast options for obj
   until?: 'stackResolves' | 'groupResolves' | 'endOfTurn' | 'myTurn';
+  /** a special action given by an effect (effectAbilities.ts) */
+  effectId?: number;
 }
 
 /** The run of interchangeable items on top of the stack, next to resolve first (five triggers of the same card, aimed the same way). */
@@ -1303,6 +1306,7 @@ export function legalActions(g: G, player: PlayerId): ActionAux[] {
     }
   }
   void p;
+  out.push(...effectAbilityActions(g, player, id));
   // last, so the ids of every other action stay as they were
   const group = topStackGroup(s.stack).length;
   if (group > 1) out.push({ kind: 'pass', until: 'groupResolves', action: { id: id(), type: 'pass', label: `Let all ${group} resolve`, until: 'groupResolves', count: group } });
@@ -1331,6 +1335,7 @@ function faceUpCosts(g: G, o: GameObject): FaceUpOption[] {
 
 /** Perform a special action (turn face up). Costs are paid first; cancelling restores the pre-action state. */
 export function* performSpecial(g: G, player: PlayerId, act: ActionAux): Gen<boolean> {
+  if (act.effectId !== undefined) return yield* performEffectAbility(g, player, act.effectId, act.abIdx ?? 0);
   if (act.abIdx === -1) {
     if (!canRollPlanarDie(g, player)) return false;
     const n = planarDieCost(g);
