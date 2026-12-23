@@ -42,6 +42,7 @@ export default defineConfig({
     url: `http://localhost:${PORT}/health`,
     timeout: 60_000,
     reuseExistingServer: false,
-    env: { PORT: String(PORT), DB_PATH: ':memory:', BACKUP_EVERY_MS: '0', BOT_MIN_MS: '40', BOT_MAX_MS: '80', REPORTS_PUBLIC_KEY },
+    // every test is a new guest from one address, so a full run passes the public limit of 60 an hour
+    env: { PORT: String(PORT), DB_PATH: ':memory:', GUESTS_PER_IP_PER_HOUR: '10000', BACKUP_EVERY_MS: '0', BOT_MIN_MS: '40', BOT_MAX_MS: '80', REPORTS_PUBLIC_KEY },
   },
 });
