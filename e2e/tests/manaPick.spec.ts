@@ -91,7 +91,7 @@ test('combination picker (Klauth, X = 6): steppers, slot bar, keys, quick fills,
   await panel.getByRole('button', { name: 'Add one red' }).click();
   await panel.getByRole('button', { name: 'One more green' }).click();
   await panel.getByRole('button', { name: 'One less red' }).click();
-  await panel.getByLabel('blue mana').fill('3');
+  await panel.getByRole('spinbutton', { name: 'blue mana' }).fill('3');
   await expect(panel.locator('.mpick-count')).toHaveText('5 of 6');
   // keys: W adds white, Shift+U removes a blue, B adds black, then the bar is full
   await page.locator('body').click({ position: { x: 5, y: 5 } });
@@ -101,19 +101,19 @@ test('combination picker (Klauth, X = 6): steppers, slot bar, keys, quick fills,
   await expect(panel.locator('.mpick-count')).toHaveText('6 of 6');
   // full: + on green moves one over from the biggest colour (blue, 2)
   await panel.getByRole('button', { name: 'One more green' }).click();
-  await expect(panel.getByLabel('green mana')).toHaveValue('2');
-  await expect(panel.getByLabel('blue mana')).toHaveValue('1');
+  await expect(panel.getByRole('spinbutton', { name: 'green mana' })).toHaveValue('2');
+  await expect(panel.getByRole('spinbutton', { name: 'blue mana' })).toHaveValue('1');
   // clicking a filled slot in the bar takes that one back out
   await panel.locator('button.mcell-g').first().click();
   await expect(panel.locator('.mpick-count')).toHaveText('5 of 6');
   // quick fills
   await panel.locator('.mtile').filter({ has: page.getByRole('button', { name: 'Add one black' }) }).getByRole('button', { name: 'all' }).click();
-  await expect(panel.getByLabel('black mana')).toHaveValue('6');
+  await expect(panel.getByRole('spinbutton', { name: 'black mana' })).toHaveValue('6');
   await panel.getByRole('button', { name: 'Even' }).click();
-  await expect(panel.getByLabel('white mana')).toHaveValue('2');
+  await expect(panel.getByRole('spinbutton', { name: 'white mana' })).toHaveValue('2');
   await panel.getByRole('button', { name: 'From hand' }).click();
-  await expect(panel.getByLabel('red mana')).not.toHaveValue('0');
-  await expect(panel.getByLabel('green mana')).not.toHaveValue('0');
+  await expect(panel.getByRole('spinbutton', { name: 'red mana' })).not.toHaveValue('0');
+  await expect(panel.getByRole('spinbutton', { name: 'green mana' })).not.toHaveValue('0');
   // Enter confirms
   await panel.getByRole('button', { name: 'Clear' }).click();
   for (const k of ['r', 'r', 'r', 'g', 'g', 'u']) await page.keyboard.press(k);
@@ -146,8 +146,8 @@ test('Pay box: a "two mana in any combination" source gets a colour picker, from
   // it starts with what {1}{U}{G} needs
   const row = panel.locator('.source').filter({ hasText: 'Key to the Archive' });
   await expect(row.locator('.mpick')).toBeVisible();
-  await expect(row.getByLabel('blue mana')).toHaveValue('1');
-  await expect(row.getByLabel('green mana')).toHaveValue('1');
+  await expect(row.getByRole('spinbutton', { name: 'blue mana' })).toHaveValue('1');
+  await expect(row.getByRole('spinbutton', { name: 'green mana' })).toHaveValue('1');
   await expect(panel).toContainText('selected 2 of 3');
   // adjust: two green instead
   await row.getByRole('button', { name: 'One less blue' }).click();
@@ -167,8 +167,8 @@ test('Pay box: a "two mana in any combination" source gets a colour picker, from
   // from the table: Reset, then click the artifact itself, which fills the split the cost needs
   await panel.getByRole('button', { name: 'Reset' }).click();
   await page.locator('.nx-seat-me .tile[aria-label="Key to the Archive"]').click();
-  await expect(row.getByLabel('blue mana')).toHaveValue('1');
-  await expect(row.getByLabel('green mana')).toHaveValue('1');
+  await expect(row.getByRole('spinbutton', { name: 'blue mana' })).toHaveValue('1');
+  await expect(row.getByRole('spinbutton', { name: 'green mana' })).toHaveValue('1');
   // clicking it again un-taps it
   await page.locator('.nx-seat-me .tile[aria-label="Key to the Archive"]').click();
   await expect(row.locator('.mpick')).toHaveCount(0);
