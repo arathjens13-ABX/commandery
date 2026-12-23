@@ -3,7 +3,7 @@ import { radiation } from './radiation.js';
 import { setDayNight } from './daynight.js';
 import { venture } from './dungeon.js';
 // Game setup, mulligans (PLAN §0.3), and the turn structure (CR 500-514).
-import type { PlayerId, Step } from '@commandery/shared';
+import type { PlayerId, Step, ManaSymbol } from '@commandery/shared';
 import { prunePlayGrants } from './cast.js';
 import { FORMATS, DEFAULT_STOPS } from '@commandery/shared';
 import { G } from './core.js';
@@ -13,7 +13,7 @@ import { newTurnInfo } from './state.js';
 import { paradigmTriggers } from './stack.js';
 import type { Gen } from './util.js';
 import { seedFromString } from './rng.js';
-import { emptyPool } from './mana.js';
+import { emptyPool, MANA_SYMBOLS } from './mana.js';
 import { createCardObject, drawCards, moveObject, removeCounters, shuffleLibrary } from './ops.js';
 import { chars, hasKeyword } from './characteristics.js';
 import { checkpoint, priorityRound } from './priority.js';
@@ -187,9 +187,32 @@ const PHASE_NAME: Partial<Record<Step, string>> = {
   combatDamage: 'Combat Damage', endCombat: 'EndCombat', main2: 'Main2', end: 'End of Turn', cleanup: 'Cleanup', firstStrikeDamage: 'First Strike Damage',
 };
 
+function unspentBecomes(g: G, player: PlayerId): ManaSymbol | null {
+  for (const o of g.battlefieldOf(player)) {
+    if (o.phasedOut) continue;
+    const c = chars(g, o);
+    for (const r of c.replacements) {
+      if (r.api !== 'LoseMana') continue;
+      const t = /ReplaceType\$\s*(\w+)/.exec(c.svars[r.params.ReplaceWith ?? ''] ?? '')?.[1];
+      const to = ({ C: 'C', Black: 'B', Red: 'R', White: 'W', Blue: 'U', Green: 'G' } as Record<string, ManaSymbol>)[t ?? ''];
+      if (to) return to;
+    }
+  }
+  return null;
+}
+
 export function emptyPools(g: G): void {
   for (const p of g.s.players) {
     const m = p.mana;
+    // "If you would lose unspent mana, that mana becomes colorless / black / red instead" (Kruphix, Omnath, Ozai): nothing drains
+    const becomes = unspentBecomes(g, p.id);
+    if (becomes) {
+      const total = MANA_SYMBOLS.reduce((a, sy) => a + m[sy], 0);
+      for (const sy of MANA_SYMBOLS) m[sy] = 0;
+      m[becomes] = total;
+      p.spentHooks = undefined;
+      continue;
+    }
     const keep = p.persistentMana && p.persistentMana.turn === g.s.turn ? p.persistentMana.pool : undefined;
     // Firebending mana lasts until end of combat: kept while a combat step other than end of combat is ending
     const inCombat = ['beginCombat', 'declareAttackers', 'declareBlockers', 'firstStrikeDamage', 'combatDamage'].includes(g.s.step);
