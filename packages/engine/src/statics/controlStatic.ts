@@ -41,6 +41,19 @@ export function applyControlStatics(g: G): boolean {
     if (!o) continue;
     const w = want.get(id);
     const base = o.special?.ctrlBeforeStatic;
+    // 613.7: control effects apply in timestamp order, so a later one (Act of Treason, Homeward Path) beats an older static
+    const later = g.s.effects.filter((e) => e.mods.control !== undefined && e.objs?.includes(id) && e.ts > (w?.ts ?? Infinity));
+    if (w && later.length) continue;
+    if (!w && typeof base === 'string') {
+      // the static ended underneath a one-shot effect: that effect now falls back to the original controller
+      const over = g.s.effects.filter((e) => e.mods.control !== undefined && e.objs?.includes(id) && e.mods.control === o.controller);
+      if (over.length) {
+        for (const e of over) if (e.mods.prevControl) e.mods.prevControl[id] = base;
+        delete o.special!.ctrlBeforeStatic;
+        changed = true;
+        continue;
+      }
+    }
     if (w) {
       if (o.controller !== w.ctrl) {
         if (typeof base !== 'string') (o.special ??= {}).ctrlBeforeStatic = o.controller;

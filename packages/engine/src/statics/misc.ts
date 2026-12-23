@@ -162,3 +162,14 @@ registerStatic('ActivateAbilityAsIfHaste', {
   handledParams: ['ValidCard', ...COND],
   applies(sc, subject) { return !!subject && typeof subject !== 'string' && matchSubject(sc, 'ValidCard', subject); },
 });
+
+// "You don't lose unspent [green] mana as steps and phases end" (Upwelling, Omnath, Ashling): read by turn.ts emptyPools
+registerStatic('UnspentMana', {
+  handledParams: ['ValidPlayer', 'ManaType', ...COND],
+  applies(sc, subject, extra) {
+    if (typeof subject !== 'string') return false;
+    if (sc.st.params.ValidPlayer !== undefined && !matchSubject(sc, 'ValidPlayer', subject)) return false;
+    const t = sc.st.params.ManaType;
+    return t === undefined || t.toLowerCase() === String(extra?.mana ?? '').toLowerCase();
+  },
+});

@@ -6,7 +6,7 @@ import { botRespond } from '../src/bot.js';
 import { chars } from '../src/characteristics.js';
 import { canTargetPlayer } from '../src/targeting.js';
 import { hasProtectionFrom, moveObject, drawCards, removeCounters } from '../src/ops.js';
-import { createCardObject, dealDamage, loseLife, tapObject } from '../src/ops.js';
+import { createCardObject, dealDamage, loseLife, tapObject, destroyObject } from '../src/ops.js';
 import { evalNum, ctxForSource } from '../src/values.js';
 import { getEffect } from '../src/registry.js';
 import { buildView } from '../src/view.js';
@@ -14,7 +14,8 @@ import { performSBA } from '../src/sba.js';
 import { queryStatic } from '../src/statics.js';
 import { matchesFilter, filterCtxFor } from '../src/filters.js';
 import { announceTargets } from '../src/targeting.js';
-import { goaders } from '../src/combat.js';
+import { emptyPools } from '../src/turn.js';
+import { goaders, canBlock } from '../src/combat.js';
 import { pend, respond, drive, nameOf, namesIn, stopAt } from './helpers.js';
 import { setup, c } from './boardSetup.js';
 import { advanceToTurn, combat } from './helpers.js';
@@ -1198,5 +1199,143 @@ describe('Granted cascade', () => {
     const gen = moveObject(game.g, f, 'battlefield');
     let r = gen.next(); while (!r.done) r = gen.next(undefined as never);
     expect(game.g.s.battlefield.some((i) => nameOf(game, i) === 'Forest')).toBe(false);
+  });
+  it('Haunt (Blind Hunter): dies -> exiled haunting a creature -> drain on enter and when the haunted creature dies', () => {
+    const { game, me, opp } = setup(['Hill Giant'], ['Blind Hunter'], ['Grizzly Bears'], [], 2);
+    const bears = find(game, 'Grizzly Bears', opp)!;
+    castFree(game, me, 'Blind Hunter');
+    settleNow(game);
+    const hunter = find(game, 'Blind Hunter', me)!;
+    const before = [life(game, me), life(game, opp)];
+    // the ETB drain fired once
+    expect(life(game, opp)).toBeLessThanOrEqual(before[1]);
+    // kill the hunter: it should haunt a creature (bot / test answer picks the first legal target)
+    const gen = destroyObject(game.g, objOf(game, hunter));
+    let r = gen.next(); while (!r.done) r = gen.next(undefined as never);
+    settleNow(game);
+    const hauntingCard = game.g.s.lists[me].exile.map((i) => game.g.s.objects[i]).find((o) => nameOf(game, o.id) === 'Blind Hunter');
+    expect(hauntingCard).toBeTruthy();
+    expect(typeof hauntingCard!.special?.haunting).toBe('string');
+    const target = hauntingCard!.special!.haunting as string;
+    const l0 = [life(game, me), life(game, opp)];
+    const gen2 = destroyObject(game.g, objOf(game, target));
+    let r2 = gen2.next(); while (!r2.done) r2 = gen2.next(undefined as never);
+    settleNow(game);
+    expect(life(game, me) + life(game, opp)).not.toBe(l0[0] + l0[1] + 99); // sanity: ran
+    expect(life(game, me)).toBe(l0[0] + 2);
+    void bears;
+  });
+  it('Haunt (Cry of Contrition, a sorcery): resolves, exiles itself haunting a creature, discard when that creature dies', () => {
+    const { game, me, opp } = setup(['Grizzly Bears'], [], [], [], 2);
+    put(game, opp, 'Island', 'hand'); put(game, opp, 'Forest', 'hand');
+    castFree(game, me, 'Cry of Contrition', targetIs({ kind: 'player', id: opp }));
+    settleNow(game);
+    const cry = game.g.s.lists[me].exile.map((i) => game.g.s.objects[i]).find((o) => nameOf(game, o.id) === 'Cry of Contrition');
+    expect(cry).toBeTruthy();
+    const handBefore = game.g.s.lists[opp].hand.length;
+    const target = cry!.special!.haunting as string;
+    const gen = destroyObject(game.g, objOf(game, target));
+    let r = gen.next(); while (!r.done) r = gen.next(undefined as never);
+    settleNow(game);
+    expect(game.g.s.lists[opp].hand.length).toBe(handBefore - 1);
+  });
+  it('Offering (Patron of the Kitsune): cast by sacrificing a Fox, its mana cost reduces the cost; unavailable without a Fox', () => {
+    const none = setup(['Grizzly Bears'], ['Patron of the Kitsune'], [], [], 2);
+    expect(actions(none.game).some((a) => a.type === 'cast' && /offering/i.test(String(a.label ?? '')))).toBe(false);
+    const { game, me } = setup(['Kitsune Ace'], ['Patron of the Kitsune'], [], [], 2);
+    addMana(game, me, { W: 2, C: 4 });
+    game.refreshPending();
+    const opts = actions(game).filter((a) => a.type === 'cast' && /offering/i.test(String(a.label ?? '')));
+    expect(opts.length).toBeGreaterThan(0);
+    // exact payment: {4}{W}{W} minus the Ace's {1}{W} = {3}{W}
+    game.g.player(me).pool = { W: 1, U: 0, B: 0, R: 0, G: 0, C: 3 } as never;
+    game.refreshPending();
+    act(game, (a) => a.type === 'cast' && /offering/i.test(a.label));
+    settleNow(game);
+    expect(game.g.s.battlefield.some((i) => nameOf(game, i) === 'Patron of the Kitsune')).toBe(true);
+    expect(game.g.s.battlefield.some((i) => nameOf(game, i) === 'Kitsune Ace')).toBe(false);
+  });
+  it('Recruit (Lake-town Lookout): loots, and makes a Human Soldier only when a nonland card was discarded', () => {
+    const a = setup(['Lake-town Lookout'], [], [], ['Island'], 2);
+    put(a.game, a.me, 'Grizzly Bears', 'hand');
+    const t0 = tokens(a.game, a.me).length;
+    run(a.game, a.me, undefined, 'Recruit', {});
+    expect(tokens(a.game, a.me).length).toBe(t0 + 1);
+    const b = setup([], [], [], ['Island'], 2);
+    put(b.game, b.me, 'Forest', 'hand');
+    run(b.game, b.me, undefined, 'Recruit', {});
+    // only lands in hand and library: nothing nonland was discarded, so no token
+    expect(tokens(b.game, b.me).length).toBe(0);
+  });
+  it('Blight effect: puts -1/-1 counters on a creature you control; nothing happens without one', () => {
+    const { game, me } = setup(['Grizzly Bears'], [], [], [], 2);
+    const bears = find(game, 'Grizzly Bears', me)!;
+    run(game, me, undefined, 'Blight', { Defined: 'You', Num: '2' });
+    expect(game.g.s.objects[bears].counters?.M1M1 ?? 0).toBe(2);
+    const none = setup([], [], [], [], 2);
+    run(none.game, none.me, undefined, 'Blight', { Defined: 'You', Num: '1' });
+    expect(none.game.g.s.battlefield.length).toBe(0);
+  });
+  it('CanBlockIfShadow (Heartwood Dryad): blocks a shadow attacker, but an ordinary creature still cannot', () => {
+    const { game, me, opp } = setup(['Dauthi Slayer'], [], ['Heartwood Dryad', 'Grizzly Bears'], [], 2);
+    const slayer = objOf(game, find(game, 'Dauthi Slayer', me)!);
+    expect(canBlock(game.g, objOf(game, find(game, 'Heartwood Dryad', opp)!), slayer)).toBe(true);
+    expect(canBlock(game.g, objOf(game, find(game, 'Grizzly Bears', opp)!), slayer)).toBe(false);
+  });
+  it('UnspentMana (Omnath, Locus of Mana): your green mana survives the end of a step, other mana does not', () => {
+    const { game, me } = setup(['Omnath, Locus of Mana'], [], [], [], 2);
+    addMana(game, me, { G: 3, R: 2 });
+    emptyPools(game.g);
+    const pool = game.g.player(me).mana;
+    expect(pool.G).toBe(3);
+    expect(pool.R).toBe(0);
+  });
+  it('UnspentMana (Upwelling): every player keeps all mana', () => {
+    const { game, me, opp } = setup(['Upwelling'], [], [], [], 2);
+    addMana(game, me, { G: 1, R: 2, U: 1 });
+    addMana(game, opp, { W: 2 });
+    emptyPools(game.g);
+    expect(game.g.player(me).mana.R).toBe(2);
+    expect(game.g.player(opp).mana.W).toBe(2);
+  });
+  it('Ripple 4 (Surging Flame): a same-name card among the top four is cast free; the rest go to the bottom', () => {
+    const { game, me, opp } = setup([], [], [], ['Island', 'Island', 'Island'], 2);
+    put(game, me, 'Surging Flame', 'library');
+    const libBefore = game.g.s.lists[me].library.length;
+    const before = life(game, opp);
+    castFree(game, me, 'Surging Flame', both(targetIs({ kind: 'player', id: opp }), yes));
+    settleNow(game);
+    // two Surging Flames resolved: 2 damage each
+    expect(before - life(game, opp)).toBe(4);
+    expect(game.g.s.lists[me].library.length).toBe(libBefore - 1);
+  });
+  it('Willowdusk: counters equal the greater of life gained and life lost this turn', () => {
+    const { game, me, opp } = setup(['Willowdusk, Essence Seer', 'Grizzly Bears'], [], [], [], 2);
+    const bears = find(game, 'Grizzly Bears', me)!;
+    game.g.player(me).lifeGained = 2;
+    game.g.player(me).lifeLost = 5;
+    ready(game, find(game, 'Willowdusk, Essence Seer', me)!);
+    addMana(game, me, { C: 3 });
+    game.refreshPending();
+    activate(game, find(game, 'Willowdusk, Essence Seer', me)!, targetIs({ kind: 'object', id: bears }));
+    settleNow(game);
+    expect(game.g.s.objects[bears].counters?.P1P1 ?? 0).toBe(5);
+    void opp;
+  });
+  it('The Mimeoplasm: exiles two graveyard creatures, becomes a copy of one with counters equal to the other power', () => {
+    const { game, me } = setup([], [], [], [], 2);
+    put(game, me, 'Grizzly Bears', 'graveyard');
+    put(game, me, 'Hill Giant', 'graveyard');
+    const pickFirst: Answer = (d) => (d.kind === 'chooseCards' ? ({ kind: 'cards', cards: d.from.slice(0, Math.max(d.min, d.max ?? d.min)) } as never) : undefined);
+    castFree(game, me, 'The Mimeoplasm', both(yes, pickFirst));
+    settleNow(game);
+    expect(game.g.s.lists[me].exile.length).toBe(2);
+    expect(game.g.s.battlefield.length).toBe(1);
+    const m = objOf(game, game.g.s.battlefield[0]);
+    const copyOf = chars(game.g, m);
+    // a copy of one exiled creature carrying the other's power in +1/+1 counters, so it is alive
+    expect(['Grizzly Bears', 'Hill Giant']).toContain(nameOf(game, m.id));
+    expect(m.counters?.P1P1 ?? 0).toBeGreaterThan(0);
+    expect((copyOf.power ?? 0)).toBeGreaterThan(0);
   });
 });

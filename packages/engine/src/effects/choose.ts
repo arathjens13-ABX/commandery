@@ -84,6 +84,8 @@ registerEffect('ChooseCard', {
       if (ctx.source && several) ctx.source.chosen.cards = [...(ctx.source.chosen.cards ?? []), ...chosen.map((o) => o.id)];
       if (p.RememberChosen === 'True') for (const o of chosen) if (!ctx.remembered.includes(o.id)) ctx.remembered.push(o.id);
       if (p.ImprintChosen === 'True') for (const o of chosen) if (!ctx.imprinted.includes(o.id)) ctx.imprinted.push(o.id);
+      // ForgetChosen$ True (The Mimeoplasm): the chosen card is no longer remembered
+      if (p.ForgetChosen === 'True') for (const o of chosen) { const i = ctx.remembered.indexOf(o.id); if (i >= 0) ctx.remembered.splice(i, 1); }
     }
   },
 });

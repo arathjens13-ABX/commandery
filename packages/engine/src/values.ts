@@ -508,6 +508,7 @@ export function registerCoreValues(): void {
   rv('Count$MaxOppDamageThisTurn', (ctx) => Math.max(0, ...ctx.g.opponents(ctx.controller).map((p) => ctx.g.s.turnInfo.damageDealtToPlayers[p] ?? 0)));
   rv('Count$DamageAmount', (ctx) => ctx.event?.amount ?? 0);
   rv('Count$LifeYouGainedThisTurn', (ctx) => ctx.g.player(ctx.controller).lifeGained);
+  rv('Count$LifeYouLostThisTurn', (ctx) => ctx.g.player(ctx.controller).lifeLost);
   rv('Count$LifeGained', (ctx) => ctx.g.player(ctx.controller).lifeGained);
   rv('Count$YouDrewThisTurn', (ctx) => ctx.g.player(ctx.controller).cardsDrawn);
   rv('Count$LifeOppsLostThisTurn', (ctx) => Math.max(0, ...ctx.g.opponents(ctx.controller).map((p) => ctx.g.player(p).lifeLost)));

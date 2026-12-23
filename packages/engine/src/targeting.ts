@@ -73,6 +73,8 @@ export function legalTargetsFor(ctx: Ctx, ab: ScriptAbility): TargetRef[] {
   fc.eventPlayer = ctx.event?.player;
   fc.x = ctx.x;
   const out: TargetRef[] = [];
+  // "any target" (115.4) is a creature, planeswalker, battle or player, never a land or plain artifact
+  const objSpec = spec.split(',').flatMap((part) => (/^any(?![a-z])/i.test(part) ? ['Creature', 'Planeswalker', 'Battle'].map((t) => t + part.slice(3)) : [part])).join(',');
   const zones = tgtZones(ab);
   const tt = (ab.params.TargetType ?? '').toLowerCase();
   // players
@@ -106,7 +108,7 @@ export function legalTargetsFor(ctx: Ctx, ab: ScriptAbility): TargetRef[] {
         if (o.phasedOut) continue;
         // "CARDNAME can be attached only to ..." / "can't be equipped": an attach ability aimed at a host the source may not attach to
         if (ab.api === 'Attach' && ctx.source && !ab.params.Object && !ab.params.Defined && queryStatic(g, 'CantAttach', ctx.source, { to: o })) continue;
-        if (matchesFilter(fc, spec, o) && canTargetObject(g, o, ctx.controller, ctx.source)) out.push({ kind: 'object', id: o.id });
+        if (matchesFilter(fc, z === 'battlefield' ? objSpec : spec, o) && canTargetObject(g, o, ctx.controller, ctx.source)) out.push({ kind: 'object', id: o.id });
       }
     }
   }
