@@ -146,7 +146,8 @@ registerTrigger('BecomesTargetOnce', {
   events: ['BecomesTargetOnce'],
   matches(tc, ev) {
     const p = tc.trig.params;
-    const ex = (ev.extra ?? {}) as { kind?: string; cards?: string[]; players?: string[] };
+    const ex = (ev.extra ?? {}) as { kind?: string; cards?: string[]; players?: string[]; changedBy?: string };
+    if (ex.changedBy && p.ValidCause?.includes(`!named${ex.changedBy}`)) return false;
     const fc = trigFc(tc, ev);
     if (p.ValidTarget) {
       const cands: (string | import('../state.js').GameObject)[] = [...(ex.players ?? []), ...(ex.cards ?? []).map((id) => tc.g.obj(id)).filter((o): o is import('../state.js').GameObject => !!o)];

@@ -193,7 +193,7 @@ function flipWon(g: Ctx['g'], who: PlayerId): boolean {
   return a === call || b === call;
 }
 registerEffect('FlipCoin', {
-  handledParams: ['WinSubAbility', 'LoseSubAbility', 'HeadsSubAbility', 'TailsSubAbility', 'NoCall', 'Flipper', 'Amount', 'FlipUntilYouLose', 'ForEachPlayer'],
+  handledParams: ['WinSubAbility', 'LoseSubAbility', 'HeadsSubAbility', 'TailsSubAbility', 'NoCall', 'Flipper', 'Amount', 'FlipUntilYouLose', 'ForEachPlayer', 'RememberNumber'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;
@@ -241,6 +241,23 @@ registerEffect('FlipCoin', {
           ctx.svars = { ...saved, Wins: String(wins) };
           try { yield* run(p.WinSubAbility); } finally { ctx.svars = saved; }
         }
+      }
+      return;
+    }
+    // "Flip N coins. Draw a card for each flip you win, take 2 damage for each you lose" (Yusri): count first, then act once
+    if (p.RememberNumber === 'Wins') {
+      for (const who of flippers) {
+        let wins = 0;
+        for (let i = 0; i < times; i++) {
+          const won = flipWon(g, who);
+          g.log(`${g.pn(who)} flips a coin and ${won ? 'wins' : 'loses'} the flip.`);
+          emit(g, { type: 'FlippedCoin', player: who, extra: { won } });
+          if (won) wins++;
+        }
+        const saved = ctx.svars;
+        ctx.svars = { ...saved, Wins: String(wins), Losses: String(times - wins) };
+        ctx.scratch.rememberedNumber = wins;
+        try { if (wins > 0) yield* run(p.WinSubAbility); if (wins < times) yield* run(p.LoseSubAbility); } finally { ctx.svars = saved; }
       }
       return;
     }

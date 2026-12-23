@@ -126,7 +126,13 @@ function* moveAllInner(ctx: Ctx, ab: ScriptAbility, objs: GameObject[], dest: Zo
     }
     // "AttachedTo$ <Defined>": it enters attached to that permanent (Auras returned from the graveyard)
     if (to === 'battlefield' && ab.params.AttachedTo) {
-      const host = resolveDefined(ctx, ab.params.AttachedTo).objects.map((x) => g.obj(x.id)).find((x) => x && x.zone === 'battlefield');
+      const hosts = resolveDefined(ctx, ab.params.AttachedTo).objects.map((x) => g.obj(x.id)).filter((x): x is GameObject => !!x && x.zone === 'battlefield');
+      let host: GameObject | undefined = hosts[0];
+      // "attached to a creature that shares a type with it" (Reins of the Vinesteed): a description, so the player picks
+      if (hosts.length > 1 && /^(Creature|Permanent|Artifact|Enchantment|Land|Planeswalker)(\.|$)/.test(ab.params.AttachedTo)) {
+        const resp = yield { kind: 'chooseCards', purpose: 'other', player: chooser, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: attach ${g.nameOf(cur)} to which permanent?`, from: hosts.map((h) => h.id), min: 1, max: 1, cancellable: false };
+        if (resp.kind === 'cards' && resp.cards[0]) host = g.obj(resp.cards[0]) ?? host;
+      }
       if (host) opts.attachTo = host.id;
     }
     if (to === 'battlefield' && opts.controller === undefined && ab.params.Hidden === 'True') opts.controller = chooser;

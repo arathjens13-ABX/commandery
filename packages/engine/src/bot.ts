@@ -14,7 +14,9 @@ import { pw, tough, kw, isCreature, dmgOf, kills, survives, lifeOf } from './bot
 import { hardAction, hardDecide } from './botHard.js';
 import { type Politics, newPolitics, observe, foes, friendly, hash01, targetPreference, whoseTarget } from './botPolitics.js';
 
-interface Memory { tried: Set<string>; lastAction?: string; lastKey?: string; pol: Politics }
+interface Memory { tried: Set<string>; lastAction?: string; lastKey?: string; pol: Politics; yes?: { turn: number; counts: Map<string, number> } }
+/** A "may" the bot has already taken this many times in one turn is a loop (Chain of Smog copied back and forth). */
+const MAX_SAME_YES = 20;
 /** One memory per bot: grudges, personality and tried actions are its own, not shared with the other bots at the table. */
 const MEM = new WeakMap<object, Map<PlayerId, Memory>>();
 function mem(game: object, player: PlayerId): Memory {
@@ -25,7 +27,7 @@ function mem(game: object, player: PlayerId): Memory {
   return m;
 }
 
-const HOSTILE = /destroy|exile|damage|counter target|return target|tap target|gets -\d|sacrifices|loses|can't|doesn't untap/i;
+const HOSTILE = /target (player|opponent) discards|destroy|exile|damage|counter target|return target|tap target|gets -\d|sacrifices|loses|can't|doesn't untap/i;
 
 /** Coloured pips of the cards in hand (and commanders in the command zone): what a colour choice should make. */
 function handDemand(g: G, me: PlayerId): Partial<Record<ManaSymbol, number>> {
@@ -191,6 +193,14 @@ function decide(game: GameImpl, g: G, d: Decision, aux: unknown, me: PlayerId, l
       // choice, and prefer what has already been used this turn (tapped) and plain basics
       const own = d.from.length > 0 && d.from.every((id) => { const o = g.obj(id); return !!o && o.zone === 'battlefield' && o.controller === me; });
       const bad = /discard|sacrifice|exile|legend|bottom|lose|destroy|counter|opponent/i.test(d.prompt) || d.purpose === 'additionalCost' || (own && /return|hand|bounce/i.test(d.prompt));
+      // collect evidence N: the fewest cards that reach the total (the biggest first), or the same question comes back forever
+      const evidence = /^Collect evidence (\d+)/.exec(d.prompt);
+      if (evidence) {
+        const pick: ObjectId[] = [];
+        let total = 0;
+        for (const id of [...d.from].sort((a, b) => cmcOfObj(g, b) - cmcOfObj(g, a))) { if (total >= Number(evidence[1])) break; pick.push(id); total += cmcOfObj(g, id); }
+        return { kind: 'cards', cards: pick };
+      }
       const src = (d as { sourceId?: ObjectId }).sourceId;
       const keepScore = (id: ObjectId): number => {
         const o = g.obj(id);
@@ -228,9 +238,18 @@ function decide(game: GameImpl, g: G, d: Decision, aux: unknown, me: PlayerId, l
     case 'chooseOption': {
       const ok = d.options.filter((o) => !o.disabled);
       if (d.purpose === 'commanderZone') return { kind: 'options', ids: ok.some((o) => o.id === 'yes') ? ['yes'] : [ok[0].id] };
+      // friend or foe: itself is a friend, everybody else a foe
+      if (ok.some((o) => o.id === 'foe') && ok.some((o) => o.id === 'friend')) return { kind: 'options', ids: [d.prompt.includes(`is ${g.pn(me)} a friend`) ? 'friend' : 'foe'] };
       if (d.purpose === 'manualRequest') return { kind: 'options', ids: [ok.find((o) => o.id === 'deny' || o.id === 'no')?.id ?? ok[0].id] };
       if (d.purpose === 'optional' || d.purpose === 'optionalTrigger') {
-        const yes = ok.find((o) => o.id === 'yes');
+        let yes = ok.find((o) => o.id === 'yes');
+        const no = ok.find((o) => o.id === 'no');
+        if (yes && no) {
+          if (m.yes?.turn !== g.s.turn) m.yes = { turn: g.s.turn, counts: new Map() };
+          const n = (m.yes.counts.get(d.prompt) ?? 0) + 1;
+          m.yes.counts.set(d.prompt, n);
+          if (n > MAX_SAME_YES) yes = no;
+        }
         return { kind: 'options', ids: [yes ? yes.id : ok[0].id].slice(0, Math.max(d.min, 1)) };
       }
       // TwoPiles: take the bigger pile

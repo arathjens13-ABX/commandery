@@ -40,7 +40,7 @@ export function goaders(g: G, o: GameObject): PlayerId[] {
     if (p.Goad !== 'True' || out.includes(sc.controller)) continue;
     const d = p.AffectedDefined;
     let ok: boolean;
-    if (d === 'Enchanted' || d === 'Equipped') ok = sc.source.attachedTo === o.id && (!p.Affected || matchesFilter(filterCtxFor(g, sc.controller, sc.source, sc.svars), p.Affected, o));
+    if (d === 'Enchanted' || d === 'Equipped' || d === 'AttachedBy Self') ok = sc.source.attachedTo === o.id && (!p.Affected || matchesFilter(filterCtxFor(g, sc.controller, sc.source, sc.svars), p.Affected, o));
     else if (d) ok = false;
     else ok = matchesFilter(filterCtxFor(g, sc.controller, sc.source, sc.svars), p.Affected ?? 'Card.Self', o);
     if (ok) out.push(sc.controller);

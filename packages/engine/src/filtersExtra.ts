@@ -65,6 +65,8 @@ registerFilterPropPrefix('ManaSpent ', (fc, c, arg) => {
 });
 
 r('HasCounters', (_fc, c) => { const o = obj(c); return !!o && Object.values(o.counters).some((n) => n > 0); });
+// a player who is remembered, or controls something that is (Cut a Deal)
+r('IsRememberedOrController', (fc, c) => !!fc.remembered?.some((id) => (isPlayerCand(c) ? id === 'p:' + c || fc.g.obj(id)?.controller === c : id === c.id)));
 r('IsTriggerRemembered', (fc, c) => !!fc.remembered?.includes(isPlayerCand(c) ? 'p:' + c : c.id));
 r('sameName', (fc, c) => { const o = obj(c); return !!o && !!fc.source && charsOf(fc, o).name === charsOf(fc, fc.source).name; });
 r('attackedThisTurn', (fc, c) => { const o = obj(c); return !!o && fc.g.s.turnInfo.attacked.includes(o.id); });

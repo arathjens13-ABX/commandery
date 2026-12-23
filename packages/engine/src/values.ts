@@ -399,6 +399,7 @@ function countZone(zone: GameObject['zone'] | 'any' | GameObject['zone'][]): (ct
       case 'DifferentCardManaCost': return new Set(cs.map((c) => c.cmc)).size;
       case 'Colors': return new Set(cs.flatMap((c) => c.colors)).size;
       case 'CardTypes': return new Set(cs.flatMap((c) => c.types)).size;
+      case 'CardTypesPermanent': return new Set(cs.flatMap((c) => c.types).filter((t) => ['artifact', 'creature', 'enchantment', 'land', 'planeswalker', 'battle'].includes(t))).size;
       case 'CreatureType': return new Set(cs.flatMap((c) => c.subtypes)).size;
       default:
         if (agg.startsWith('CardCounters.')) { const t = counterKey(agg.slice(13)); return hits.reduce((a, o) => a + (o.counters[t] ?? 0), 0); }
@@ -449,6 +450,7 @@ export function registerCoreValues(): void {
   rv('Count$ValidBattlefield,Graveyard', countZone(['battlefield', 'graveyard']));
   rv('Count$ValidGraveyard,Battlefield', countZone(['battlefield', 'graveyard']));
   rv('Count$ValidGraveyard,Exile', countZone(['graveyard', 'exile']));
+  rv('Count$ValidExile,Graveyard', countZone(['exile', 'graveyard']));
   // "Count$LeftGraveyardThisTurn Card.YouOwn": cards that left a graveyard this turn (matched as they were)
   rv('Count$LeftGraveyardThisTurn', (ctx, arg) => {
     const fc = filterCtxFor(ctx.g, ctx.controller, ctx.source, ctx.svars);
@@ -456,6 +458,14 @@ export function registerCoreValues(): void {
     return ctx.g.s.turnInfo.entered.filter((e) => e.from === 'graveyard').filter((e) => {
       const o = ctx.g.s.lki[e.oldId ?? '']?.obj ?? ctx.g.s.objects[e.id];
       return !!o && matchesFilter(fc, spec, { ...o, zone: 'graveyard' });
+    }).length;
+  });
+  rv('Count$LeftBattlefieldThisTurn', (ctx, arg) => {
+    const fc = filterCtxFor(ctx.g, ctx.controller, ctx.source, ctx.svars);
+    const spec = arg.trim() || 'Card';
+    return ctx.g.s.turnInfo.entered.filter((e) => e.from === 'battlefield').filter((e) => {
+      const o = ctx.g.s.lki[e.oldId ?? '']?.obj ?? ctx.g.s.objects[e.id];
+      return !!o && matchesFilter(fc, spec, { ...o, zone: 'battlefield' });
     }).length;
   });
   rv('Count$ValidHand', countZone('hand'));
@@ -510,6 +520,10 @@ export function registerCoreValues(): void {
   const castAlt = (ctx: Ctx): string | undefined => ctx.item?.alt ?? ctx.source?.cast?.alt;
   registerBoolValue('Count$AltCost', (ctx) => { const a = castAlt(ctx); return !!a && a !== 'cast' && a !== 'mayplay' && a !== 'free'; });
   registerValue('AltCostPaid', (ctx) => { const a = castAlt(ctx); return a && a !== 'cast' && a !== 'mayplay' && a !== 'free' ? 1 : 0; });
+  registerBoolValue('Count$Foretold', (ctx) => castAlt(ctx) === 'foretell');
+  registerBoolValue('Count$Freerunning', (ctx) => castAlt(ctx) === 'freerunning');
+  registerBoolValue('Count$Bargain', (ctx) => bargained(ctx));
+  rv('Count$LastStateGraveyardWithFallback', countZone('graveyard'));
   registerBoolValue('Count$Madness', (ctx) => castAlt(ctx) === 'madness');
   registerBoolValue('Count$Emerged', (ctx) => castAlt(ctx) === 'emerge');
   registerBoolValue('Count$Kicked', (ctx) => ((ctx.item?.kicked ?? ctx.source?.cast?.kicked ?? 0) > 0));

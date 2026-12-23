@@ -1,5 +1,6 @@
 // Additional Count$ / <Defined>$ / PlayerCount* values (WS-C1).
 import { registerValue, getFilterProp } from './registry.js';
+import { registerBoolValue } from './values.js';
 import type { Ctx } from './registry.js';
 import type { GameObject } from './state.js';
 import type { PlayerId } from '@commandery/shared';
@@ -48,6 +49,16 @@ function definedNs(ns: string, def: string): void {
       case 'CardsInLibrary': return psum((p) => g.s.lists[p].library.length);
       case 'CardsInGraveyard': return psum((p) => g.s.lists[p].graveyard.length);
       case 'CreaturesInPlay': return psum((p) => g.battlefieldOf(p).filter((o) => chars(g, o).types.includes('creature')).length);
+      case 'GreatestCardManaCost': return Math.max(0, ...objs.map((o) => charsFor(ctx, o).cmc));
+      case 'CardTypes': return new Set(objs.flatMap((o) => charsFor(ctx, o).types)).size;
+      case 'DamageToOppsThisTurn': return psum((p) => damageToOpponents(ctx, p));
+      case 'NumPowerSurgeLands': return psum((p) => g.s.turnInfo.tally?.[`surge:${p}`] ?? 0);
+      case 'LifeLostThisTurn': return psum((p) => g.player(p).lifeLost);
+      case 'TotalDamageReceivedThisTurn': return sum((o) => g.s.turnInfo.tally?.[`dmgto:${o.id}`] ?? 0);
+      case 'ValidGraveyard': {
+        const fc = filterCtxOf(ctx);
+        return psum((p) => g.inZone('graveyard', p).filter((o) => matchesFilter(fc, farg.replace(/\.YouOwn/g, '') || 'Card', o)).length);
+      }
       case 'Valid': {
         const fc = filterCtxOf(ctx);
         // a player namespace counts what that player controls ("TriggeredTarget$Valid Land.YouCtrl": lands that player controls)
@@ -59,16 +70,23 @@ function definedNs(ns: string, def: string): void {
           const t = key.slice('CardCounters.'.length);
           return sum((o) => (t === 'ALL' ? Object.values(o.counters).reduce((a, b) => a + b, 0) : o.counters[counterKey(t)] ?? 0));
         }
+        // "for each {G} in its mana cost" (Phosphorescent Feast)
+        if (key.startsWith('ChromaSource.')) {
+          const sym = ({ White: 'W', Blue: 'U', Black: 'B', Red: 'R', Green: 'G' } as Record<string, string>)[key.slice('ChromaSource.'.length)];
+          if (sym) return sum((o) => [...(charsFor(ctx, o).manaCost ?? '').matchAll(/\{([^}]+)\}/g)].filter((m) => m[1].includes(sym)).length);
+        }
+        if (key.startsWith('Counters.')) { const t = counterKey(key.slice('Counters.'.length)); return psum((p) => (t === 'POISON' ? g.player(p).poison : g.player(p).counters[t] ?? 0)); }
         throw new UnsupportedValue(full);
     }
   });
 }
+const damageToOpponents = (ctx: Ctx, p: PlayerId): number => ctx.g.opponents(p).reduce((a, o) => a + (ctx.g.s.turnInfo.damageDealtToPlayers[o] ?? 0), 0);
 const DEFS: Record<string, string> = {
   ParentTargeted: 'ParentTarget', TriggeredCard: 'TriggeredCard', Triggered: 'TriggeredCard', RememberedLKI: 'Remembered', TriggerRemembered: 'Remembered',
   TriggeredAttacker: 'TriggeredAttacker', Enchanted: 'Enchanted', Equipped: 'Equipped', Imprinted: 'Imprinted', Exiled: 'Exiled', Sacrificed: 'Sacrificed', Discarded: 'Discarded',
   TriggeredTarget: 'TriggeredTarget', TargetedPlayer: 'TargetedPlayer', TargetedController: 'TargetedController', TriggeredPlayer: 'TriggeredPlayer', Targeted: 'Targeted',
   TriggerObjectsAttackers: 'TriggeredAttackers', TriggeredObject: 'TriggeredCard', TriggeredDefendingPlayer: 'TriggeredDefendingPlayer',
-  Remembered: 'Remembered', Self: 'Self', TriggeredSource: 'TriggeredSource', TriggeredSpellAbility: 'TriggeredCard', ExiledWith: 'ExiledWith',
+  Remembered: 'Remembered', Self: 'Self', TriggeredSource: 'TriggeredSource', TriggeredSpellAbility: 'TriggeredCard', ExiledWith: 'ExiledWith', TriggeredCardLKI: 'TriggeredCardLKI',
 };
 for (const [ns, def] of Object.entries(DEFS)) definedNs(ns, def);
 
@@ -130,6 +148,9 @@ for (const [who, def] of Object.entries(WHO)) {
       case 'ValidLibrary': return per(zoneCount('library'));
       case 'ValidExile': return per(zoneCount('exile'));
       case 'AttackersDeclared': return g.s.combat?.attackers.length ?? 0;
+      case 'DamageToOppsThisTurn': return per((p) => damageToOpponents(ctx, p));
+      case 'RingTemptedYou': return per((p) => g.player(p).ringTempted ?? 0);
+      case 'DomainPlayer': return per((p) => new Set(g.battlefieldOf(p).flatMap((o) => chars(g, o).subtypes.filter((st) => ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest'].includes(st)))).size);
       case 'SpellsCastThisTurn': return per((p) => (g.s.turnInfo.cast[p] ?? []).length);
       case 'CardsDiscardedThisTurn': return per((p) => g.s.turnInfo.tally?.[`disc:${p}`] ?? 0);
       case 'SacrificedThisTurn': {
@@ -209,6 +230,14 @@ registerValue('Count$*', (ctx, arg) => {
       return matchesFilter(fc, spec, o);
     }).length;
   }
+  // "for each different kind of counter among creatures you control" (Hundred-Battle Veteran)
+  const kindsOf = /^DifferentCounterKinds_(\S+)/.exec(arg);
+  if (kindsOf) {
+    const fc = filterCtxOf(ctx);
+    const kinds = new Set<string>();
+    for (const o of ctx.g.inZone('battlefield')) if (matchesFilter(fc, kindsOf[1], o)) for (const [k, n] of Object.entries(o.counters)) if ((n ?? 0) > 0) kinds.add(k);
+    return kinds.size;
+  }
   const m = /^ThisTurnEntered_([A-Za-z]+)(?:_from_([A-Za-z]+))?_(.+)$/.exec(arg);
   if (!m) throw new UnsupportedValue(`Count$${arg}`);
   const to = m[1].toLowerCase(), from = m[2]?.toLowerCase();
@@ -241,4 +270,78 @@ registerValue('PlayerCountPropertywithAtLeast1MoreLandsThanYou$Amount', (ctx) =>
   const lands = (p: PlayerId) => ctx.g.battlefieldOf(p).filter((o) => chars(ctx.g, o).types.includes('land')).length;
   const mine = lands(ctx.controller);
   return ctx.g.alivePlayers().filter((p) => p.id !== ctx.controller && lands(p.id) > mine).length;
+});
+
+// unlocked doors among the Rooms you control (Rampaging Soulrager)
+registerValue('Count$UnlockedDoors', (ctx) => ctx.g.battlefieldOf(ctx.controller).filter((o) => chars(ctx.g, o).subtypes.includes('Room')).reduce((a, o) => a + String(o.special?.doors ?? '').split(',').filter(Boolean).length, 0));
+// draft notes don't exist in Commander, so they are always 0 (Conspiracy draft cards)
+registerValue('Count$DraftNotesHighest', () => 0);
+const targetedPlayerId = (ctx: Ctx): PlayerId | undefined => ctx.targets.find((x) => x.kind === 'player')?.id as PlayerId | undefined;
+registerValue('TargetedPlayer$Counters', (ctx, arg) => { const p = targetedPlayerId(ctx); return p ? ctx.g.player(p).counters?.[counterKey(arg.split(' ')[0])] ?? 0 : 0; });
+registerValue('TargetedPlayer$ValidGraveyard', (ctx, arg) => {
+  const p = targetedPlayerId(ctx);
+  if (!p) return 0;
+  const fc = filterCtxOf(ctx);
+  // "Creature.YouOwn" means the targeted player's own graveyard
+  const spec = arg.replace(/\.YouOwn/g, '');
+  return ctx.g.s.lists[p].graveyard.filter((id) => { const o = ctx.g.obj(id); return !!o && matchesFilter(fc, spec, o); }).length;
+});
+registerValue('TargetedController$LandsInGraveyard', (ctx) => { const t = ctx.targets.find((x) => x.kind === 'object'); const c = t ? ctx.g.obj(t.id)?.controller ?? ctx.g.s.lki[t.id]?.obj.controller : undefined; return c ? ctx.g.s.lists[c].graveyard.filter((id) => { const o = ctx.g.obj(id); return !!o && chars(ctx.g, o).types.includes('land'); }).length : 0; });
+// "if they share a card type": how many card types the remembered cards have in common, times two cards
+registerValue('Remembered$SharesCardTypes', (ctx) => {
+  const sets = ctx.remembered.map((id) => { const o = objOrLki(ctx, id); return o ? chars(ctx.g, o).types : []; });
+  return sets.length > 1 && sets[0].some((t) => sets.every((s) => s.includes(t))) ? sets.length : 0;
+});
+
+// ---- turn records and "what did this have" counts found by the nightly games ----
+const tallyOf = (ctx: Ctx, key: string) => ctx.g.s.turnInfo.tally?.[key] ?? 0;
+const sourceObj = (ctx: Ctx) => ctx.source ?? ctx.sourceLki?.obj;
+registerValue('Count$CardNumColors', (ctx) => { const o = sourceObj(ctx); return o ? numColors(ctx, o) : 0; });
+registerValue('Count$CardBasePower', (ctx) => { const o = sourceObj(ctx); return o ? parseInt(ctx.g.face(o).power ?? '0', 10) || 0 : 0; });
+registerValue('Count$ManaPool:All', (ctx) => Object.values(ctx.g.player(ctx.controller).mana).reduce((a, b) => a + b, 0));
+registerValue('Count$ManaColorsPaid', (ctx) => (ctx.item?.manaSpent?.colors ?? ctx.source?.cast?.colorsSpent ?? []).length);
+registerValue('Count$TotalOppPoisonCounters', (ctx) => ctx.g.opponents(ctx.controller).reduce((a, p) => a + ctx.g.player(p).poison, 0));
+registerValue('Count$YouScryThisTurn', (ctx) => tallyOf(ctx, `scry:${ctx.controller}`));
+registerValue('Count$RegeneratedThisTurn', (ctx) => { const o = sourceObj(ctx); return o ? tallyOf(ctx, `regen:${o.id}`) : 0; });
+registerValue('Count$CrewSize', (ctx) => { const o = sourceObj(ctx); return o ? tallyOf(ctx, `crew:${o.id}`) : 0; });
+registerValue('Count$FinishedEndOfTurnsThisTurn', (ctx) => tallyOf(ctx, 'endsteps'));
+registerValue('Count$YouDescendedThisTurn', (ctx) => ctx.g.s.turnInfo.entered.filter((e) => e.to === 'graveyard' && e.owner === ctx.controller && e.cardId && e.types.some((t) => ['artifact', 'creature', 'enchantment', 'land', 'planeswalker', 'battle'].includes(t))).length);
+registerValue('Count$YouCastThisGame', (ctx) => ctx.g.player(ctx.controller).spellsCastGame ?? 0);
+// "if you revealed a Dragon card from your hand or controlled a Dragon as you cast this spell": revealing costs nothing, so holding one counts
+registerBoolValue('Count$Presence_Dragon', (ctx) => [...ctx.g.battlefieldOf(ctx.controller), ...ctx.g.inZone('hand', ctx.controller)].some((o) => chars(ctx.g, o).subtypes.includes('Dragon')));
+registerValue('Count$CreaturesAttackedThisTurn', (ctx, arg) => {
+  const fc = filterCtxOf(ctx);
+  return ctx.g.s.turnInfo.attacked.filter((id) => { const o = objOrLki(ctx, id); return !!o && matchesFilter(fc, arg.trim() || 'Creature', o); }).length;
+});
+// "for each +1/+1 counter you've put on creatures under your control this turn"
+registerValue('Count$CountersAddedThisTurn', (ctx, arg) => {
+  const [type, , spec] = arg.split(' ');
+  const fc = filterCtxOf(ctx);
+  const prefix = `ctr:${counterKey(type)}:${ctx.controller}:`;
+  return Object.entries(ctx.g.s.turnInfo.tally ?? {}).reduce((a, [k, n]) => {
+    if (!k.startsWith(prefix)) return a;
+    const o = objOrLki(ctx, k.slice(prefix.length));
+    return o && matchesFilter(fc, spec ?? 'Card', o) ? a + n : a;
+  }, 0);
+});
+// "damage dealt to you this turn by artifacts" (Reverse Polarity)
+registerValue('Count$DamageThisTurn', (ctx, arg) => {
+  const [type] = arg.split(' ');
+  return Object.entries(ctx.g.s.turnInfo.tally ?? {}).reduce((a, [k, n]) => {
+    const m = /^dmgpl:(.+)>(.+)$/.exec(k);
+    if (!m || m[2] !== ctx.controller) return a;
+    const o = objOrLki(ctx, m[1]);
+    return o && charsFor(ctx, o).types.includes(type.toLowerCase()) ? a + n : a;
+  }, 0);
+});
+// "a Blood token for each of flying, first strike, ... among creatures you control" (Odric)
+registerValue('Count$AbilityYouCtrl', (ctx, arg) => {
+  const have = new Set(ctx.g.battlefieldOf(ctx.controller).map((o) => chars(ctx.g, o)).filter((c) => c.types.includes('creature')).flatMap((c) => c.keywords.map((k) => k.toLowerCase())));
+  return arg.split(',').filter((k) => have.has(k.trim().toLowerCase())).length;
+});
+// "if it targets a commander you control" (Bane's Contingency): the targets of the targeted spell
+registerValue('TargetedByTarget$Valid', (ctx, arg) => {
+  const fc = filterCtxOf(ctx);
+  const inner = ctx.targets.flatMap((t) => (t.kind === 'object' ? Object.values(ctx.g.s.stack.find((i) => i.id === t.id)?.targets ?? {}).flat() : []));
+  return inner.filter((t) => { if (t.kind !== 'object') return false; const o = objOrLki(ctx, t.id); return !!o && matchesFilter(fc, arg, o); }).length;
 });

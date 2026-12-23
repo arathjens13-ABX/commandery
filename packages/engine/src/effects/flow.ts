@@ -68,7 +68,7 @@ function* runWithBase(ctx: Ctx, subName: string, ref: string, useImprinted: bool
 }
 
 registerEffect('RepeatEach', {
-  handledParams: ['RepeatSubAbility', 'RepeatPlayers', 'RepeatCards', 'DefinedCards', 'UseImprinted', 'Zone', 'StartingWith', 'ClearRememberedBeforeLoop', 'ClearRemembered', 'DamageMap', 'ChangeZoneTable', 'ChooseOrder', 'AmountFromVotes'],
+  handledParams: ['RepeatSubAbility', 'RepeatPlayers', 'RepeatCards', 'DefinedCards', 'UseImprinted', 'Zone', 'StartingWith', 'ClearRememberedBeforeLoop', 'ClearRemembered', 'DamageMap', 'ChangeZoneTable', 'ChooseOrder', 'AmountFromVotes', 'RepeatTargeted', 'RepeatTypesFrom', 'RepeatSpellAbilities'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;
@@ -82,10 +82,37 @@ registerEffect('RepeatEach', {
       try { yield* runWithBase(c, s, ref, im); } finally { c.svars = saved; }
     };
     if (!sub) throw new EngineUnsupported('RepeatEach without RepeatSubAbility');
+    // the players are read before the memory is cleared ("RepeatPlayers$ Remembered" with ClearRememberedBeforeLoop$, Khorvath's Fury)
+    const looped = p.RepeatPlayers ? [...new Set(resolveDefined(ctx, p.RepeatPlayers).players)] : [];
     if (p.ClearRememberedBeforeLoop === 'True') ctx.remembered.length = 0;
     const imp = p.UseImprinted === 'True';
-    if (p.RepeatPlayers) {
-      let players = [...new Set(resolveDefined(ctx, p.RepeatPlayers).players)].filter((x) => g.player(x).status === 'playing');
+    // "for each card type among them, you may ..." (Atraxa): the type is chosen for that pass
+    const types = /^Valid(\w+) (.+)$/.exec(p.RepeatTypesFrom ?? '');
+    if (types) {
+      const fc = filterCtxOf(ctx);
+      const found = new Set(g.inZone(types[1].toLowerCase() as GameObject['zone']).filter((o) => matchesFilter(fc, types[2], o)).flatMap((o) => chars(g, o).types));
+      const src = ctx.source && g.obj(ctx.source.id) ? g.obj(ctx.source.id)! : ctx.source;
+      if (!src) throw new EngineUnsupported('RepeatEach types without a source');
+      const before = src.chosen.type;
+      for (const t of found) { src.chosen.type = t[0].toUpperCase() + t.slice(1); ctx.source = src; yield* runChain(ctx, svarAbility(ctx.svars, sub)!, sub, ctx.targets); }
+      src.chosen.type = before;
+    } else if (p.RepeatSpellAbilities) {
+      // "for each spell and ability your opponents control" (Whirlwind Denial): one pass per matching item on the stack
+      const fc = filterCtxOf(ctx);
+      const theirs = g.opponents(ctx.controller);
+      const items = g.s.stack.filter((i) => i.id !== ctx.item?.id && p.RepeatSpellAbilities!.split(',').some((spec) => {
+        const [kind, prop] = spec.split('.');
+        if (prop === 'OppCtrl' && !theirs.includes(i.controller)) return false;
+        if (kind === 'Activated' || kind === 'Triggered') return i.kind === kind.toLowerCase();
+        const o = i.kind === 'spell' ? g.obj(i.id) : undefined;
+        return !!o && matchesFilter(fc, spec.replace(/^Spell/, 'Card'), o);
+      })).map((i) => i.id);
+      for (const id of items) if (g.s.stack.some((i) => i.id === id)) yield* runWith(ctx, sub, id, imp);
+    } else if (p.RepeatTargeted) {
+      // "for each of those players" (Kaboom!): one pass per target
+      for (const t of [...ctx.targets]) yield* runWith(ctx, sub, t.kind === 'player' ? 'p:' + t.id : t.id, imp);
+    } else if (p.RepeatPlayers) {
+      let players = looped.filter((x) => g.player(x).status === 'playing');
       // turn order starting with the active player (APNAP), or "StartingWith"
       const start = p.StartingWith ? resolveDefined(ctx, p.StartingWith).players[0] : g.s.activePlayer;
       const order = g.apnap(start ?? g.s.activePlayer);
@@ -214,5 +241,29 @@ registerEffect('StoreSVar', {
     }
     ctx.svars[p.SVar] = String(v);
     void evalValue;
+  },
+});
+
+// AssignGroup: "for each player, choose friend or foe" (Pir's Whim): each group then gets its own instructions, with its players remembered
+registerEffect('AssignGroup', {
+  handledParams: ['Defined', 'Choices', 'AILogic'],
+  *resolve(ctx, ab) {
+    const g = ctx.g;
+    const names = (ab.params.Choices ?? '').split(',').map((x) => x.trim()).filter(Boolean);
+    const subs = names.map((n) => svarAbility(ctx.svars, n));
+    if (names.length !== 2 || subs.some((s) => !s) || ab.params.AILogic !== 'FriendOrFoe') throw new EngineUnsupported('AssignGroup variant');
+    const players = g.apnap(ctx.controller).filter((p) => resolveDefined(ctx, ab.params.Defined ?? 'Player').players.includes(p) && g.player(p).status === 'playing');
+    const groups: string[][] = [[], []];
+    for (const pl of players) {
+      const resp = yield { kind: 'chooseOption', purpose: 'other', player: ctx.controller, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: is ${g.pn(pl)} a friend or a foe?`, options: [{ id: 'friend', label: 'Friend' }, { id: 'foe', label: 'Foe' }], min: 1, max: 1, cancellable: false };
+      groups[resp.kind === 'options' && resp.ids[0] === 'foe' ? 1 : 0].push(pl);
+    }
+    for (let i = 0; i < 2; i++) {
+      if (!groups[i].length) continue;
+      ctx.remembered.length = 0;
+      ctx.remembered.push(...groups[i].map((p) => 'p:' + p));
+      yield* runChain(ctx, subs[i]!, names[i], ctx.targets);
+    }
+    ctx.remembered.length = 0;
   },
 });

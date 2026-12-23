@@ -286,6 +286,8 @@ export function* payParts(g: G, ctrl: PlayerId, source: GameObject | undefined, 
         for (const o of chosen) { taken.add(o.id); tapObject(g, o, true); }
         const list = (scratch['tapped'] ??= []) as GameObject[];
         for (const o of chosen) list.push(structuredClone(o));
+        // "for each creature that crewed it this turn" (Count$CrewSize)
+        if (source) { const t = (g.s.turnInfo.tally ??= {}); t[`crew:${source.id}`] = (t[`crew:${source.id}`] ?? 0) + chosen.length; }
         break;
       }
       case 'exert': if (source) { source.special = { ...(source.special ?? {}), exerted: g.s.turn }; g.log(`${g.r(source)} is exerted.`, { kind: 'game' }); g.touch(); emit(g, { type: 'Exerted', card: source.id, player: ctrl }); } break;
@@ -380,6 +382,7 @@ export function* payParts(g: G, ctrl: PlayerId, source: GameObject | undefined, 
           if (resp.kind === 'cancel') return false;
           if (resp.kind === 'cards' && resp.cards[0]) pick = g.mustObj(resp.cards[0]);
         }
+        if (pick) { (scratch.counterPut ??= [] as GameObject[]); (scratch.counterPut as GameObject[]).push(structuredClone(pick)); }
         if (pick) { addCounters(g, { kind: 'object', id: pick.id }, 'M1M1', n, ctrl); g.log(`${g.pn(ctrl)} blights ${n}: ${g.r(pick)} gets ${n} -1/-1 counter${n === 1 ? '' : 's'}.`); }
         break;
       }

@@ -113,10 +113,10 @@ function* runOneInner(ctx: Ctx, ab: ScriptAbility): Gen<void> {
     const payers = resolveDefinedPlayers(ctx, p.UnlessPayer ?? (ab.api === 'Counter' && ctx.targets.length ? 'TargetedController' : 'You'));
     if (p.UnlessSwitched === 'True') {
       // "If [payer] pays [cost], [effect]": the effect only happens when the cost is paid (each payer in turn order)
-      for (const payer of payers) {
-        const paid = yield* offerUnlessCost(ctx, payer, p.UnlessCost, true, true);
-        if (!paid) return;
-      }
+      // "any player may pay; if a player does, ..." (Temporal Extortion): one payment is enough
+      let paid = false;
+      for (const payer of payers) if ((paid = yield* offerUnlessCost(ctx, payer, p.UnlessCost, true, true))) break;
+      if (!paid) return;
     } else {
       for (const payer of payers) {
         const paid = yield* offerUnlessCost(ctx, payer, p.UnlessCost);
@@ -166,7 +166,8 @@ export function* offerUnlessCost(ctx: Ctx, payer: PlayerId, costStr: string, wil
   if (/^\d+$/.test(cs.trim()) || /^[WUBRGCX\d\s/]+$/.test(cs.trim())) {
     // mana cost "1" or "2 G"
   }
-  const pc = parseCosts(cs);
+  // "may pay half their life, rounded up" (Temporal Extortion)
+  const pc = parseCosts(cs === 'LifeTotalHalfUp' ? `PayLife<${Math.ceil(g.player(payer).life / 2)}>` : cs);
   if (pc.unsupported.length) throw new EngineUnsupported(`unless cost ${cs}`);
   const canPayAny = canPayParts(g, payer, ctx.source, pc, 0, ctx);
   if (!canPayAny) return false;

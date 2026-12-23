@@ -649,6 +649,7 @@ export function* destroyObject(g: G, o: GameObject, opts: { noRegen?: boolean; c
     }
     g.touch();
     g.log(`${g.r(o)} regenerates.`);
+    { const tl = (g.s.turnInfo.tally ??= {}); tl[`regen:${o.id}`] = (tl[`regen:${o.id}`] ?? 0) + 1; }
     return null;
   }
   const ctrl = o.controller;
