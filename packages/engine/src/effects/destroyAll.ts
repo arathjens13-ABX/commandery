@@ -9,7 +9,7 @@ registerEffect('DestroyAll', {
   aiKind: 'wrath',
   *resolve(ctx, ab) {
     const g = ctx.g;
-    const fc = filterCtxFor(g, ctx.controller, ctx.source, ctx.svars);
+    const fc = filterCtxFor(g, ctx.controller, ctx.source ?? ctx.sourceLki?.obj, ctx.svars);
     fc.x = ctx.x;
     if (!fc.targets) fc.targets = ctx.targets;
     if (!fc.remembered) fc.remembered = ctx.remembered;

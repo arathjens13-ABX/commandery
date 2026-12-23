@@ -310,6 +310,10 @@ export function GameTable(props: GameTableProps) {
   const oppColumns = opps.map((p) => `minmax(0, ${oppShare(p)}fr)`).join(' ') || undefined;
   const hand = you ? (view.zones[you]?.hand ?? []).filter((id) => view.objects[id]) : [];
   const stillPlaying = !readOnly && !finished && me.status === 'playing';
+  // "You control target player": while their decision is yours to make, their hand is the one in front of you
+  const pend = view.pending;
+  const controlling = you && pend && pend.mine && pend.decision.player !== you ? players.find((p) => p.id === pend.decision.player) : undefined;
+  const controlledHand = controlling ? (view.zones[controlling.id]?.hand ?? []).filter((id) => view.objects[id]) : [];
 
   const out = !readOnly && !finished && me.status !== 'playing';
   const outBanner = out && (
@@ -537,8 +541,13 @@ export function GameTable(props: GameTableProps) {
           <Seat key={me.id} p={me} me />
         </div>
         <div className="nx-hand">
-          <ManaOrbs p={you ? me : undefined} />
-          {you ? <HandFan ids={hand} /> : <div className="wt-hand" />}
+          <ManaOrbs p={controlling ?? (you ? me : undefined)} />
+          {controlling ? (
+            <div className="nx-controlled" aria-label={`${controlling.name}'s hand`}>
+              <span className="wt-label">You control {controlling.name}: their hand</span>
+              <HandFan ids={controlledHand} />
+            </div>
+          ) : you ? <HandFan ids={hand} /> : <div className="wt-hand" />}
         </div>
         <aside className="nx-lane" aria-label="Stack, chat and your choices">
           {stack}

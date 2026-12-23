@@ -10,7 +10,7 @@ export function durationFromForge(d: string | undefined): Duration {
     case 'Permanent': return 'forever';
     case 'UntilYourNextTurn': case 'UntilYourNextUntap': case 'UntilTheEndOfYourNextTurn': return 'yourNextTurn';
     case 'UntilEndOfCombat': return 'endOfCombat';
-    case 'UntilHostLeavesPlay': case 'UntilHostLeavesPlayOrEOT': case 'WhileHostRemains': case 'AsLongAsInPlay': return 'whileSource';
+    case 'UntilHostLeavesPlay': case 'WhileHostRemains': case 'AsLongAsInPlay': return 'whileSource';
     // "for as long as you control CARDNAME" (Dungeon Geists, Icefall Regent, Dragonlord Silumgar-style effects): the source is on the battlefield under that player's control
     case 'AsLongAsControl': return 'whileControl';
     default: return 'eot';

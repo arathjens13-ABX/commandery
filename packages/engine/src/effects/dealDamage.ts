@@ -23,7 +23,10 @@ registerEffect('DealDamage', {
     const refs: TargetRef[] = [...sub.players.map((id) => ({ kind: 'player', id }) as TargetRef), ...sub.objects.map((o) => ({ kind: 'object', id: o.id }) as TargetRef)];
     // "N damage divided as you choose among any number of targets" (601.2d): each target gets at least 1
     const amounts = new Map<string, number>();
-    if (ab.params.DividedAsYouChoose !== undefined && refs.length > 1) {
+    if (ab.params.DividedAsYouChoose !== undefined && refs.length > n) {
+      // more targets than points (a copy of a bigger spell, or an unpaid X): the first ones get one each, there is nothing to choose
+      refs.forEach((ref, i) => amounts.set(ref.kind + ':' + ref.id, i < n ? 1 : 0));
+    } else if (ab.params.DividedAsYouChoose !== undefined && refs.length > 1) {
       const resp = yield { kind: 'distribute', player: ctx.controller, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: divide ${n} damage`, total: n, targets: refs.map((ref) => ({ ref, min: Math.min(1, n) })) } as never;
       const r = resp as { kind: string; amounts?: { ref: TargetRef; amount: number }[] };
       if (r.kind === 'distribute' && r.amounts) for (const x of r.amounts) amounts.set(x.ref.kind + ':' + x.ref.id, Math.max(0, x.amount));

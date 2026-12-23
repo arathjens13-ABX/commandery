@@ -200,6 +200,7 @@ export function emptyPools(g: G): void {
       if (keepC) keepC[k] = Math.min(keepC[k] ?? 0, kept);
       if (keep) keep[k] = Math.min(keep[k] ?? 0, kept - (keepC?.[k] ?? 0));
       m[k] = kept;
+      for (const t of Object.values(p.manaKinds ?? {})) if (t[k] !== undefined) t[k] = Math.min(t[k]!, kept);
     }
     if (!keep) delete p.persistentMana;
     if (!keepC) delete p.combatMana;
@@ -268,7 +269,15 @@ function beginTurn(g: G): void {
   }
   s.prevActive = s.activePlayer;
   s.turnInfo = newTurnInfo();
+  // "the number of untapped lands they controlled at the beginning of this turn" (Power Surge)
+  { const t = (s.turnInfo.tally ??= {}); t[`surge:${s.activePlayer}`] = g.battlefieldOf(s.activePlayer).filter((o) => !o.tapped && chars(g, o).types.includes('land')).length; }
   s.stormCount = 0;
+  {
+    const next = s.controlNext?.filter((c) => c.player === s.activePlayer).at(-1);
+    s.controlNext = s.controlNext?.filter((c) => c.player !== s.activePlayer);
+    if (next && g.player(next.by).status === 'playing') { s.controlled = next; g.log(`${g.pn(next.by)} controls ${g.pn(next.player)} ${next.combat ? "during that player's combat this turn" : 'this turn'}.`); }
+    else delete s.controlled;
+  }
   const ap = g.player(s.activePlayer);
   s.turnsTaken[ap.id] = (s.turnsTaken[ap.id] ?? 0) + 1;
   s.turnStartTs[ap.id] = g.ts();
@@ -312,7 +321,9 @@ export function* takeTurn(g: G): Gen<void> {
       case 'untap': yield* untapStep(g); break;
       case 'upkeep': break;
       case 'draw': {
-        const skip = s.turnsTaken[s.activePlayer] === 1 && s.activePlayer === s.startingPlayer && s.players.length === 2 && s.turn === 1;
+        // only the very first draw step is skipped, not an additional one that turn
+        const nth = ((s.turnInfo.tally ??= {}).drawsteps = (s.turnInfo.tally?.drawsteps ?? 0) + 1);
+        const skip = nth === 1 && s.turnsTaken[s.activePlayer] === 1 && s.activePlayer === s.startingPlayer && s.players.length === 2 && s.turn === 1;
         if (!skip) {
           const ap = g.player(s.activePlayer);
           // manual draw: wait for the player to draw (the client lights up their library); the draw itself is the same
@@ -337,6 +348,8 @@ export function* takeTurn(g: G): Gen<void> {
     if (step === 'cleanup') { yield* cleanupStep(g); break; }
     if (g.finished() || s.turnAborted) break;
     const pn = PHASE_NAME[step];
+    // "first upkeep each turn" (Paradox Haze)
+    if (step === 'upkeep') (s.turnInfo.tally ??= {}).upkeeps = (s.turnInfo.tally?.upkeeps ?? 0) + 1;
     if (step !== 'untap' && pn) emit(g, { type: 'Phase', phase: pn, player: s.activePlayer });
     // 725.2: at the beginning of the upkeep of the player with the initiative, they venture into Undercity
     if (step === 'upkeep' && s.initiative === s.activePlayer && g.player(s.activePlayer).status === 'playing') yield* venture(g, s.activePlayer, true);
@@ -347,6 +360,7 @@ export function* takeTurn(g: G): Gen<void> {
     }
     if (step !== 'untap') yield* priorityRound(g);
     else yield* checkpoint(g);
+    if (step === 'end') { const t = (s.turnInfo.tally ??= {}); t.endsteps = (t.endsteps ?? 0) + 1; }
     // EndTurn / EndCombatPhase resolved: leave combat, then go to cleanup (724.1) or past the combat phase
     if (s.endTurnNow || s.endCombatNow) {
       if (s.combat) { s.combat = null; removeEffects(g, (e) => e.duration === 'endOfCombat'); }
@@ -365,14 +379,15 @@ export function* takeTurn(g: G): Gen<void> {
     emptyPools(g);
     // additional combat phases (AddPhase: "after this main phase / combat, there is an additional combat phase [followed by an
     // additional main phase]"), 505.1a / 500.8
-    const extras: { after: string; followedByMain: boolean; delayed?: import('./state.js').DelayedTrigger }[] = (s.extraPhases ?? []).filter((x) => x.after === step || (x.after === 'main' && (step === 'main1' || step === 'main2')));
+    const extras: NonNullable<typeof s.extraPhases> = (s.extraPhases ?? []).filter((x) => x.after === step || (x.after === 'main' && (step === 'main1' || step === 'main2')));
     if (extras.length) {
       s.extraPhases = (s.extraPhases ?? []).filter((x: { after: string }) => !extras.some((y) => y === x));
       const add: Step[] = [];
-      for (const x of extras) add.push(...COMBAT_STEPS, ...(x.followedByMain ? ['main2' as Step] : []));
+      for (const x of extras) add.push(...(x.steps ?? COMBAT_STEPS), ...(x.followedByMain ? ['main2' as Step] : []));
       for (const x of extras) if (x.delayed) s.delayed.push({ ...x.delayed, id: ++s.nextMisc, turn: s.turn });
       queue.unshift(...add);
-      g.log(`There ${extras.length > 1 ? `are ${extras.length} additional combat phases` : 'is an additional combat phase'}.`, { kind: 'game' });
+      const combats = extras.filter((x) => !x.steps).length;
+      if (combats) g.log(`There ${combats > 1 ? `are ${combats} additional combat phases` : 'is an additional combat phase'}.`, { kind: 'game' });
     }
   }
   // end of turn bookkeeping when aborted
@@ -392,13 +407,13 @@ function* untapStep(g: G): Gen<void> {
   // 502.1: phasing happens first; the active player's phased-out permanents phase in
   for (const id of s.battlefield) {
     const o = s.objects[id];
-    if (o?.phasedOut && o.controller === s.activePlayer && !o.special?.phaseLock) { o.phasedOut = false; (o.special ??= {}).phasedInTurn = s.turn; g.touch(); g.log(`${g.r(o)} phases in.`); }
+    if (o?.phasedOut && o.controller === s.activePlayer && !o.special?.phaseLock && !queryStatic(g, 'CantPhaseIn', o)) { o.phasedOut = false; (o.special ??= {}).phasedInTurn = s.turn; g.touch(); g.log(`${g.r(o)} phases in.`); }
   }
   // Phasing (702.26): the active player's permanents with phasing that didn't just phase in phase out (with what's attached to them)
   for (const id of [...s.battlefield]) {
     const o = s.objects[id];
     if (!o || o.phasedOut || o.controller !== s.activePlayer || o.special?.phasedInTurn === s.turn) continue;
-    if (!hasKeyword(chars(g, o), 'Phasing')) continue;
+    if (!hasKeyword(chars(g, o), 'Phasing') || queryStatic(g, 'CantPhaseOut', o)) continue;
     o.phasedOut = true;
     for (const a of g.inZone('battlefield')) if (a.attachedTo === o.id) a.phasedOut = true;
     g.touch(); g.log(`${g.r(o)} phases out.`);

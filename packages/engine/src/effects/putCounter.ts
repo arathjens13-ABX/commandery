@@ -1,3 +1,4 @@
+import { queryStatic } from '../statics.js';
 import { registerEffect, getEffect } from '../registry.js';
 import { chars } from '../characteristics.js';
 import { addCounters, removeCounters } from '../ops.js';
@@ -89,7 +90,7 @@ registerEffect('PutCounter', {
       const g = ctx.g;
       if (ab.params.Adapt !== undefined) {
         const me = ctx.source && g.obj(ctx.source.id);
-        if (!me || me.zone !== 'battlefield' || (me.counters.P1P1 ?? 0) > 0) return;
+        if (!me || me.zone !== 'battlefield' || ((me.counters.P1P1 ?? 0) > 0 && !queryStatic(g, 'CanAdapt', me))) return;
         const n = Math.max(0, evalNum(ctx, ab.params.Adapt));
         yield* putCountersOn(ctx, { kind: 'object', id: me.id }, 'P1P1', n);
         g.log(`${g.r(me)} adapts ${n}.`);
@@ -193,7 +194,7 @@ registerEffect('PutCounter', {
     const p = ab.params;
     // "Distribute N +1/+1 counters among any number of creatures you control" / "put a counter on each of up to N creatures"
     if (p.Choices) {
-      const fc = filterCtxFor(g, ctx.controller, ctx.source, ctx.svars);
+      const fc = filterCtxFor(g, ctx.controller, ctx.source ?? ctx.sourceLki?.obj, ctx.svars);
       fc.remembered = ctx.remembered; fc.targets = ctx.targets; fc.x = ctx.x;
       const pool = g.inZone('battlefield').filter((o) => matchesFilter(fc, p.Choices!, o));
       const max = p.ChoiceAmount !== undefined ? (p.ChoiceAmount === 'Any' ? pool.length : evalNum(ctx, p.ChoiceAmount)) : 1;
@@ -202,7 +203,9 @@ registerEffect('PutCounter', {
       const picked = yield* chooseCards(ctx, ctx.controller, pool, Math.min(min, pool.length), Math.min(max, pool.length), p.ChoiceTitle ?? `${ctx.sourceName}: choose where to put the counters`);
       if (!picked.length) return;
       const amounts = new Map<string, number>();
-      if (p.DividedAsYouChoose !== undefined && picked.length > 1) {
+      if (p.DividedAsYouChoose !== undefined && picked.length > n) {
+        picked.forEach((o, i) => amounts.set(o.id, i < n ? 1 : 0));
+      } else if (p.DividedAsYouChoose !== undefined && picked.length > 1) {
         const resp = yield { kind: 'distribute', player: ctx.controller, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: divide ${n} counters`, total: n, targets: picked.map((o) => ({ ref: { kind: 'object', id: o.id } as TargetRef, min: Math.min(1, n) })) } as never;
         const r = resp as { kind: string; amounts?: { ref: TargetRef; amount: number }[] };
         if (r.kind === 'distribute' && r.amounts) for (const x of r.amounts) amounts.set(x.ref.id, Math.max(0, x.amount));
@@ -269,6 +272,18 @@ registerEffect('RemoveCounter', {
     // "Remove a loyalty counter from each of any number of permanents you control" (Chandra), "any number of counters from
     // among permanents" (Eventide's Shadow), "X time counters from a suspended card you own" (Amy Pond)
     if (ab.params.Choices) { yield* removeChosen(ctx, ab); return; }
+    // "remove any number of counters of any kind from it" (Rhys, the Evermore): how many of each kind it has
+    if (ab.params.CounterType === 'Any' && ab.params.CounterNum === 'Any') {
+      for (const o of subjects(ctx, ab, 'Self').objects) {
+        for (const [kind, have] of Object.entries(ctx.g.obj(o.id)?.counters ?? {})) {
+          if (have <= 0) continue;
+          const resp = yield { kind: 'chooseNumber', purpose: 'other', player: ctx.controller, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: remove how many ${kind} counters from ${ctx.g.nameOf(o)}? (up to ${have})`, min: 0, max: have, cancellable: false };
+          const k = resp.kind === 'number' ? Math.max(0, Math.min(have, resp.value)) : 0;
+          if (k) rememberNumber(ctx, ab, removeCounters(ctx.g, { kind: 'object', id: o.id }, kind, k));
+        }
+      }
+      return;
+    }
     const type = counterKey(ab.params.CounterType ?? 'P1P1');
     // "remove all +1/+1 counters from it" (CounterNum$ All)
     let n = ab.params.CounterNum === 'All' ? 1e9 : num(ctx, ab, 'CounterNum', 1);
@@ -292,7 +307,7 @@ registerEffect('RemoveCounterAll', {
   handledParams: ['ValidCards', 'CounterType', 'AllCounters', 'CounterNum', 'ValidZone', 'RememberAmount', 'AllCounterTypes'],
   *resolve(ctx, ab) {
     const g = ctx.g;
-    const fc = filterCtxFor(g, ctx.controller, ctx.source, ctx.svars);
+    const fc = filterCtxFor(g, ctx.controller, ctx.source ?? ctx.sourceLki?.obj, ctx.svars);
     fc.remembered = ctx.remembered; fc.targets = ctx.targets; fc.x = ctx.x;
     const zones = (ab.params.ValidZone ?? 'Battlefield').split(',').map((z) => z.trim().toLowerCase()) as 'battlefield'[];
     // "remove all counters from all permanents" (AllCounterTypes$: Aether Snap)

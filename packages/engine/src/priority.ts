@@ -19,8 +19,10 @@ export function* checkpoint(g: G): Gen<void> {
     if (g.finished()) return;
     cleanupEffects(g);
     emit(g, { type: 'Always' }); // state triggers (603.8)
+    const waiting = g.s.pending.length > 0;
     const b = yield* putPendingTriggers(g);
-    if (!a && !b) return;
+    // a trigger with no legal target is dropped here, which can free its source to leave (a Saga after its last chapter)
+    if (!a && !b && !(waiting && (yield* performSBA(g)))) return;
   }
   throw new Error('checkpoint did not converge');
 }
@@ -29,6 +31,8 @@ export function* checkpoint(g: G): Gen<void> {
 export function cleanupEffects(g: G): void {
   const s = g.s;
   removeEffects(g, (e) => {
+    // "until end of turn or until CARDNAME leaves": the turn's cleanup handles the first half
+    if (e.ends?.leaves && (!e.source || s.objects[e.source]?.zone !== 'battlefield')) return true;
     if (e.duration !== 'whileSource' && e.duration !== 'untilLeaves' && e.duration !== 'whileControl') return false;
     const src = e.source ? s.objects[e.source] : undefined;
     if (!src || src.zone !== 'battlefield') return true;

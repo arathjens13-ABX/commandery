@@ -51,7 +51,7 @@ registerEffect('Balance', {
     const g = ctx.g;
     const inHand = ab.params.Zone === 'Hand';
     const players = g.alivePlayers().map((x) => x.id as string);
-    const fc = filterCtxFor(g, ctx.controller, ctx.source, ctx.svars);
+    const fc = filterCtxFor(g, ctx.controller, ctx.source ?? ctx.sourceLki?.obj, ctx.svars);
     const pool = (p: string) => inHand ? g.inZone('hand', p as never) : g.battlefieldOf(p as never).filter((o) => matchesFilter(fc, ab.params.Valid ?? 'Permanent', o));
     const least = Math.min(...players.map((p) => pool(p).length));
     for (const p of players) {

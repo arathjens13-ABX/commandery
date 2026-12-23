@@ -69,6 +69,24 @@ registerStatic('CantTarget', {
     return true;
   },
 });
+// "...can be the targets of spells and abilities you control as though they didn't have hexproof / shroud" (Detection Tower, Autumn Willow)
+for (const mode of ['IgnoreHexproof', 'IgnoreShroud']) registerStatic(mode, {
+  handledParams: ['Activator', 'ValidEntity', ...COND],
+  applies(sc, subject, extra) {
+    const who = extra?.controller as string | undefined;
+    if (!subject || !who || !sc.st.params.ValidEntity) return false;
+    if (sc.st.params.Activator && !matchSubject({ ...sc, st: { ...sc.st, params: { ...sc.st.params, ValidPlayer: sc.st.params.Activator } } }, 'ValidPlayer', who)) return false;
+    return matchSubject(sc, 'ValidEntity', subject);
+  },
+});
+for (const mode of ['CantPhaseOut', 'CantPhaseIn', 'CanAdapt']) registerStatic(mode, {
+  handledParams: ['ValidCard', ...COND],
+  applies(sc, subject) { return !!subject && typeof subject !== 'string' && matchSubject(sc, 'ValidCard', subject); },
+});
+registerStatic('CantBecomeMonarch', {
+  handledParams: ['ValidPlayer', ...COND],
+  applies(sc, subject) { return typeof subject === 'string' && matchSubject(sc, 'ValidPlayer', subject); },
+});
 registerStatic('IgnoreLegendRule', { handledParams: ['ValidCard', ...COND], applies: () => true });
 registerStatic('CantGainLife', {
   handledParams: ['ValidPlayer', ...COND],

@@ -1,4 +1,6 @@
 import { addEffect } from './effectsUtil.js';
+import { manaKindsOf, spendKinds, tagMana } from './manaKinds.js';
+import { effectAbilityActions, performEffectAbility } from './effectAbilities.js';
 import { turnedFaceUp } from './replacements/turnFaceUp.js';
 // Legal action generation, mana sources/payment, casting (601.2), activation (602.2), land plays (305).
 import { extraLandPlays } from './statics/continuous.js';
@@ -187,6 +189,14 @@ export interface PaymentAux {
 
 /** Activate a mana ability: pay its (simple) costs and add mana to the pool. */
 export function* activateManaAbility(g: G, player: PlayerId, obj: GameObject, abIdx: number, optionIdx: number, feed?: ManaSymbol[], x = 0, exact?: ManaSymbol[]): Gen<boolean> {
+  const kinds = manaKindsOf(g, obj);
+  const before = { ...g.player(player).mana };
+  const ok = yield* activateManaAbilityInner(g, player, obj, abIdx, optionIdx, feed, x, exact);
+  if (ok && kinds.length) tagMana(g, player, kinds, before);
+  return ok;
+}
+
+function* activateManaAbilityInner(g: G, player: PlayerId, obj: GameObject, abIdx: number, optionIdx: number, feed?: ManaSymbol[], x = 0, exact?: ManaSymbol[]): Gen<boolean> {
   const c = chars(g, obj);
   const ab = activatedAbilities(c)[abIdx];
   if (!ab) return false;
@@ -301,8 +311,12 @@ export function* payManaCostFor(g: G, player: PlayerId, pc: ParsedCosts, source:
 export interface Spent {
   total: number;
   colors: Color[];
+  /** how much of each colour was spent ("if {G}{G} was spent", adamant) */
+  byColor?: Partial<Record<Color, number>>;
   /** life paid for Phyrexian mana symbols (Compleated) */
   phyLife?: number;
+  /** how much came from each kind of source (manaKinds.ts) */
+  kinds?: Record<string, number>;
 }
 
 /** Signature under which two mana sources are interchangeable for gameplay (same card, same state, same output). */
@@ -451,6 +465,7 @@ export function* payManaSlots(g: G, player: PlayerId, slots: CostSlot[], source:
   else for (const sy of MANA_SYMBOLS) poolAvail[sy] = pnow[sy];
   const sol2 = solveCost(slots, poolAvail, [], { life: p.life, allowLife: forcedLife !== 0 });
   if (!sol2) return null;
+  const kinds = spendKinds(g, player, pnow, sol2.poolUse);
   let total = 0;
   const colors = new Set<Color>();
   for (const sy of MANA_SYMBOLS) {
@@ -461,7 +476,8 @@ export function* payManaSlots(g: G, player: PlayerId, slots: CostSlot[], source:
   if (sol2.phyLife > 0) loseLife(g, player, sol2.phyLife * 2);
   fireSpentHooks(g, player, sol2.poolUse, spell);
   g.touch();
-  return { total, colors: [...colors], ...(sol2.phyLife > 0 ? { phyLife: sol2.phyLife } : {}) };
+  const byColor = Object.fromEntries([...colors].map((c) => [c, sol2.poolUse[c as ManaSymbol]]));
+  return { total, colors: [...colors], ...(kinds ? { kinds } : {}), ...(colors.size ? { byColor } : {}), ...(sol2.phyLife > 0 ? { phyLife: sol2.phyLife } : {}) };
 }
 
 /** "When that mana is spent to cast ..." (TriggersWhenSpent$): spending a symbol that carries a rider uses the rider up; if it
@@ -547,6 +563,8 @@ export interface CastOption {
   timing?: 'sorcery' | 'instant';
   /** a once-each-turn permission used by this option (tallied when cast) */
   limitKey?: string;
+  /** "mana of any color (type) can be spent to cast it" (MayPlayIgnoreColor / Type) */
+  anyMana?: 'color' | 'type';
 }
 
 /** 702.61 Split second: while a spell with split second is on the stack, players can't cast spells or activate abilities that
@@ -564,8 +582,9 @@ function faceFor(g: G, obj: GameObject, idx: number): CardFace | undefined {
 // ---------------------------------------------------------------------------------------------------------------
 // MayPlay statics ("You may play lands from your graveyard", "you may cast the top card of your library", ...)
 // ---------------------------------------------------------------------------------------------------------------
-export interface MayPlayGrant { free: boolean; /** MayPlayLimit$: turn tally key counting uses of this static */ limitKey?: string; /** the object granting it */ source?: ObjectId; /** MayPlayAltManaCost$: paid instead of the mana cost (Bolas's Citadel) */ altCost?: string; /** RaiseCost$: an additional cost to cast it this way (Into the Pit, Dragon Man) */ raiseCost?: string }
-const MAYPLAY_OK = new Set(['Mode', 'MayPlay', 'Affected', 'AffectedZone', 'EffectZone', 'MayPlayWithoutManaCost', 'Description', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone', 'PresentPlayer', 'MayPlayLimit', 'MayPlayAltManaCost', 'ValidAfterStack', 'RaiseCost', 'MayPlayText']);
+export interface MayPlayGrant { free: boolean; /** MayPlayLimit$: turn tally key counting uses of this static */ limitKey?: string; /** the object granting it */ source?: ObjectId; /** MayPlayAltManaCost$: paid instead of the mana cost (Bolas's Citadel) */ altCost?: string; /** RaiseCost$: an additional cost to cast it this way (Into the Pit, Dragon Man) */ raiseCost?: string; /** MayPlayIgnoreColor / IgnoreType */ anyMana?: 'color' | 'type' }
+const MAYPLAY_OK = new Set(['Mode', 'MayPlay', 'Affected', 'AffectedZone', 'EffectZone', 'MayPlayWithoutManaCost', 'Description', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone', 'PresentPlayer', 'MayPlayLimit', 'MayPlayAltManaCost', 'ValidAfterStack', 'RaiseCost', 'MayPlayText', 'MayPlayIgnoreColor', 'MayPlayIgnoreType']);
+const anyManaOf = (p: Record<string, string>): 'color' | 'type' | undefined => (p.MayPlayIgnoreType === 'True' ? 'type' : p.MayPlayIgnoreColor === 'True' ? 'color' : undefined);
 const mayPlayCache = new WeakMap<G, { ver: number; player: PlayerId; map: Map<ObjectId, MayPlayGrant> }>();
 
 /** Objects `player` may play/cast from where they are because of a supported `Continuous | MayPlay$ True` static. */
@@ -607,7 +626,7 @@ export function mayPlayGrants(g: G, player: PlayerId): Map<ObjectId, MayPlayGran
             const vas = st.params.ValidAfterStack;
             if (vas && !(g.def(cand)?.faces[0]?.types.cardTypes.includes('Land')) && !matchesFilter(fc, vas.replace(/^Spell\b/, 'Card').replace(/,Spell\b/g, ',Card'), cand)) continue;
             const prev = map.get(cand.id);
-            map.set(cand.id, { free: st.params.MayPlayWithoutManaCost === 'True' || !!prev?.free, limitKey: prev && !prev.limitKey ? undefined : limitKey, source: prev?.source ?? src.id, ...(st.params.MayPlayAltManaCost && !prev ? { altCost: st.params.MayPlayAltManaCost } : {}), ...(st.params.RaiseCost && !prev ? { raiseCost: st.params.RaiseCost } : {}) });
+            map.set(cand.id, { free: st.params.MayPlayWithoutManaCost === 'True' || !!prev?.free, limitKey: prev && !prev.limitKey ? undefined : limitKey, source: prev?.source ?? src.id, ...(st.params.MayPlayAltManaCost && !prev ? { altCost: st.params.MayPlayAltManaCost } : {}), ...(st.params.RaiseCost && !prev ? { raiseCost: st.params.RaiseCost } : {}), ...(prev?.anyMana ?? anyManaOf(st.params) ? { anyMana: prev?.anyMana ?? anyManaOf(st.params) } : {}) });
           }
         }
       }
@@ -616,6 +635,7 @@ export function mayPlayGrants(g: G, player: PlayerId): Map<ObjectId, MayPlayGran
   // one-shot permissions from resolved effects (impulse draw)
   for (const gr of g.s.playGrants ?? []) {
     if (gr.player !== player || !playGrantActive(g, gr)) continue;
+    if (gr.ownTurn && g.s.activePlayer !== player) continue;
     const left = gr.objs.filter((id) => g.s.objects[id]);
     if (gr.limit !== undefined && gr.objs.length - left.length >= gr.limit) continue;
     if (gr.check) {
@@ -624,14 +644,14 @@ export function mayPlayGrants(g: G, player: PlayerId): Map<ObjectId, MayPlayGran
       cx.controller = player;
       try { if (!conditionOk(cx, { CheckSVar: gr.check.svar, ...(gr.check.cmp ? { SVarCompare: gr.check.cmp } : {}) })) continue; } catch { continue; }
     }
-    for (const id of left) { const prev = map.get(id); map.set(id, { free: gr.free || !!prev?.free, source: prev?.source ?? gr.source, ...(gr.altCost && !prev ? { altCost: gr.altCost } : {}) }); }
+    for (const id of left) { const prev = map.get(id); map.set(id, { free: gr.free || !!prev?.free, source: prev?.source ?? gr.source, ...(gr.altCost && !prev ? { altCost: gr.altCost } : {}), ...(prev?.anyMana ?? gr.anyMana ? { anyMana: prev?.anyMana ?? gr.anyMana } : {}) }); }
   }
   mayPlayCache.set(g, { ver: g.s.ver, player, map });
   return map;
 }
 
 export function playGrantActive(g: G, gr: import('./state.js').PlayGrant): boolean {
-  const taken = g.s.turnsTaken[gr.player] ?? 0;
+  const taken = g.s.turnsTaken[gr.timer ?? gr.player] ?? 0;
   switch (gr.until) {
     case 'forever': return true;
     case 'eot': return g.s.turn === gr.turn;
@@ -720,6 +740,7 @@ export function castOptionsFor(g: G, player: PlayerId, obj: GameObject): CastOpt
   const out: CastOption[] = [];
   const grant = obj.zone === 'hand' || obj.zone === 'command' ? undefined : mayPlayGrants(g, player).get(obj.id);
   if (grant && g.def(obj) && !obj.isToken) {
+    const before = out.length;
     const d0 = g.def(obj)!;
     const fcount = d0.layout === 'modal_dfc' || d0.layout === 'split' || d0.layout === 'adventure' ? d0.faces.length : 1;
     for (let fi = 0; fi < fcount; fi++) {
@@ -727,7 +748,7 @@ export function castOptionsFor(g: G, player: PlayerId, obj: GameObject): CastOpt
       if (!f || f.types.cardTypes.includes('Land')) continue;
       const pc = parseManaCost(f.manaCost);
       if (grant.altCost && !grant.free) {
-        const apc = parseCosts(grant.altCost.trim());
+        const apc = parseCosts(grant.altCost.trim().replace('ConvertedManaCost', String(chars(g, obj).cmc)));
         if (apc.unsupported.length || apc.tap || apc.untap) continue;
         out.push({ obj, faceIndex: fi, alt: 'mayplay', label: `${f.name} (from ${obj.zone}, ${grant.altCost.includes('PayLife') ? 'pay life' : grant.altCost})`, slots: apc.slots, hasX: apc.hasX, extra: apc.parts.length ? apc : null, castFrom: obj.zone, commander: false });
         continue;
@@ -740,6 +761,7 @@ export function castOptionsFor(g: G, player: PlayerId, obj: GameObject): CastOpt
       }
       out.push({ obj, faceIndex: fi, alt: grant.free ? 'free' : 'mayplay', label: `${f.name} (from ${obj.zone})`, slots: grant.free ? [] : pc.slots, hasX: !grant.free && pc.hasX, extra: null, castFrom: obj.zone, commander: false });
     }
+    if (grant.anyMana) for (const o of out.slice(before)) o.anyMana = grant.anyMana;
   }
   const d = g.def(obj);
   if (!d || obj.isToken) return out;
@@ -1042,7 +1064,7 @@ export function totalCastSlots(g: G, player: PlayerId, opt: CastOption, x: numbe
   }
   // ManaConvert (Chromatic Orrery, Mycosynth Lattice...): "spend mana as though it were mana of any color/type": coloured and colourless
   // symbols of the cost are paid like generic mana
-  const conv = opt.alt !== 'facedown' ? manaAsAnyType(g, player, opt.obj) : null;
+  const conv = opt.alt !== 'facedown' ? opt.anyMana ?? manaAsAnyType(g, player, opt.obj) : null;
   if (conv) slots = slots.map((sl) => (sl.t === 'color' || (conv === 'type' && sl.t === 'colorless') ? { t: 'generic' as const, n: 1 } : sl));
   return slots;
 }
@@ -1172,6 +1194,8 @@ export interface ActionAux {
   abIdx?: number;
   optionKey?: number; // index into cast options for obj
   until?: 'stackResolves' | 'groupResolves' | 'endOfTurn' | 'myTurn';
+  /** a special action given by an effect (effectAbilities.ts) */
+  effectId?: number;
 }
 
 /** The run of interchangeable items on top of the stack, next to resolve first (five triggers of the same card, aimed the same way). */
@@ -1295,6 +1319,7 @@ export function legalActions(g: G, player: PlayerId): ActionAux[] {
     }
   }
   void p;
+  out.push(...effectAbilityActions(g, player, id));
   // last, so the ids of every other action stay as they were
   const group = topStackGroup(s.stack).length;
   if (group > 1) out.push({ kind: 'pass', until: 'groupResolves', action: { id: id(), type: 'pass', label: `Let all ${group} resolve`, until: 'groupResolves', count: group } });
@@ -1323,6 +1348,7 @@ function faceUpCosts(g: G, o: GameObject): FaceUpOption[] {
 
 /** Perform a special action (turn face up). Costs are paid first; cancelling restores the pre-action state. */
 export function* performSpecial(g: G, player: PlayerId, act: ActionAux): Gen<boolean> {
+  if (act.effectId !== undefined) return yield* performEffectAbility(g, player, act.effectId, act.abIdx ?? 0);
   if (act.abIdx === -1) {
     if (!canRollPlanarDie(g, player)) return false;
     const n = planarDieCost(g);
@@ -1871,13 +1897,14 @@ export function* castSpell(g: G, player: PlayerId, objId: ObjectId, optionKey: n
   }
   spent = yield* payManaSlots(g, player, payslots, moved, true, face.name, undefined, moved);
   if (spent === null) return fail();
-  moved.cast = { from: fromZone, x, kicked: item.kicked, alt: opt.alt, manaSpent: spent.total, colorsSpent: spent.colors, ...(Object.keys(paid).length || spent.phyLife ? { paid: { ...paid, ...(spent.phyLife ? { phyLife: spent.phyLife } : {}) } } : {}), ...(viaSrc ? { via: viaSrc } : {}) };
-  item.manaSpent = { total: spent.total, colors: spent.colors };
+  moved.cast = { from: fromZone, x, kicked: item.kicked, alt: opt.alt, manaSpent: spent.total, colorsSpent: spent.colors, ...(spent.byColor ? { byColor: spent.byColor } : {}), ...(spent.kinds ? { kinds: spent.kinds } : {}), ...(Object.keys(paid).length || spent.phyLife ? { paid: { ...paid, ...(spent.phyLife ? { phyLife: spent.phyLife } : {}) } } : {}), ...(viaSrc ? { via: viaSrc } : {}) };
+  item.manaSpent = { total: spent.total, colors: spent.colors, byColor: spent.byColor, ...(spent.kinds ? { kinds: spent.kinds } : {}) };
   // cast!
   const chNow = chars(g, moved);
   const ti = g.s.turnInfo;
   (ti.cast[player] ??= []).push({ id: moved.id, cardId: moved.cardId, types: chNow.types, cmc: chNow.cmc, colors: chNow.colors });
   g.player(player).spellsCast++;
+  g.player(player).spellsCastGame = (g.player(player).spellsCastGame ?? 0) + 1;
   g.s.stormCount++;
   // "The first spell you cast each turn has cascade" (Maelstrom Nexus): counting this spell must not take the grant away from it
   g.touch();
@@ -2086,7 +2113,7 @@ export function* activateAbility(g: G, player: PlayerId, objId: ObjectId, abIdx:
   const item: StackItem = {
     id: g.newMiscId('a'), kind: 'activated', sourceId: obj.id, sourceName: g.nameOf(obj), controller: player, ability: ab, svars: { ...c.svars }, targets, x, modes,
     kicked: 0, isCopy: false, text: describe(ctx, ab), abilityIndex: abIdx, remembered: [...obj.remembered],
-    manaSpent: spent ? { total: spent.total, colors: spent.colors } : undefined,
+    manaSpent: spent ? { total: spent.total, colors: spent.colors, ...(spent.kinds ? { kinds: spent.kinds } : {}) } : undefined,
   };
   // activation-time cost info (e.g. sacrificed creature's power for X)
   item.scratch = scratch;

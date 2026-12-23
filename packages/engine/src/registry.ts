@@ -175,7 +175,7 @@ export const COMMON_PARAMS = new Set<string>(['PowerUp', 'ReduceCost', 'RaiseCos
   'SpellDescription', 'StackDescription', 'Defined', 'PrecostDesc', 'CostDesc', 'Announce', 'AILogic', 'AIPreference',
   'AICheckSVar', 'AISVarCompare', 'AIPlayOffensive', 'SorcerySpeed', 'ActivationLimit', 'ActivationZone', 'PlayerTurn',
   'OpponentTurn', 'ActivationPhases', 'ActivationFirstCombat', 'Activator', 'Planeswalker', 'Ultimate', 'Secondary', 'NonBasicSpell', 'Conspire', 'ConditionDefined',
-  'ConditionPresent', 'ConditionCompare', 'ConditionCheckSVar', 'ConditionSVarCompare', 'ConditionZone', 'ConditionPlayerContains',
+  'ConditionManaSpent', 'ConditionManaNotSpent', 'Adamant', 'ConditionPresent', 'ConditionPresent2', 'ConditionCompare', 'ConditionCheckSVar', 'ConditionSVarCompare', 'ConditionZone', 'ConditionPlayerContains',
   'ConditionLifeTotal', 'ConditionGameType', 'ConditionDescription', 'ConditionNotPresent', 'ConditionCheckSVar2', 'ConditionSVarCompare2',
   'ConditionCheckCardAttr', 'Mandatory', 'Optional', 'OptionalDecider', 'GameActivationLimit', 'Boast', 'ChangeValidDesc', 'ChangeNumDesc', 'LockInText', 'UnlessCost', 'UnlessPayer', 'UnlessSwitched', 'UnlessAI',
   'RememberObjects', 'References', 'AdditionalDesc', 'NoTgtDesc', 'TargetType', 'TargetUnique', 'TargetRestriction', 'MaxTotalTargetCMC',

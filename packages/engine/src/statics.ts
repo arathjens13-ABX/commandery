@@ -19,7 +19,7 @@ export function activeStatics(g: G, mode: string, also?: GameObject): StaticCtx[
       if (!modes.includes(mode)) continue;
       const zone = (st.params.EffectZone ?? 'Battlefield').toLowerCase();
       if (zone !== 'all' && !zone.split(',').includes(o.zone)) continue;
-      if (!conditionOk(ctxForSource(g, o, c.svars), st.params)) continue;
+      try { if (!conditionOk(ctxForSource(g, o, c.svars), st.params)) continue; } catch (e) { if (e instanceof UnsupportedValue || e instanceof UnsupportedDefined) continue; throw e; }
       out.push({ g, source: o, controller: o.controller, st, svars: c.svars });
     }
   };

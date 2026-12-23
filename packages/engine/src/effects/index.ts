@@ -1,10 +1,14 @@
 import '../valuesExtra.js';
 import '../filtersExtra.js';
 import '../filtersPlayer.js';
+import '../filtersHistory.js';
 import './animate.js';
 import './attach.js';
 import './avatar.js';
 import './makeCard.js';
+import './seek.js';
+import './intensity.js';
+import './drainMana.js';
 import './changeZone.js';
 import './charm.js';
 import './cleanup.js';

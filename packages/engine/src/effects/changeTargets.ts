@@ -34,7 +34,7 @@ registerEffect('ChangeTargets', {
       item.targets = { ...item.targets, ...r };
       g.log(`${g.pn(ctx.controller)} changes the target${cur.length > 1 ? 's' : ''} of ${item.sourceName}.`);
       g.touch();
-      announceTargets(g, item, false);
+      announceTargets(g, item, false, ctx.source ? g.nameOf(ctx.source) : ctx.item?.sourceName);
     }
   },
 });

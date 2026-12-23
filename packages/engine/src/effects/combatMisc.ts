@@ -71,26 +71,30 @@ registerEffect('EndOfTurn', {
 });
 
 /** "Sacrifice / exile / return it to hand at the beginning of the next end step" for `ids` (AtEOT$ on EndOfTurn, Animate ...). */
+// AtEOT$ values name the action, optionally whose turn ("Your...") and when ("...Combat", "...Upkeep"; else the end step)
 export function atNextEndStep(ctx: import('../registry.js').Ctx, ids: string[], how0: string): void {
     const g = ctx.g;
-    const how = how0 === 'YourExile' ? 'Exile' : how0 === 'SacrificeCtrl' || how0 === 'YourSacrifice' ? 'Sacrifice' : how0;
-    if (!['Sacrifice', 'Exile', 'Hand', 'Destroy', 'Library'].includes(how)) throw new EngineUnsupported(`AtEOT ${how0}`);
+    const m = /^(Your)?(Sacrifice|Exile|Hand|Destroy|Library)(Ctrl|Combat|Upkeep)?$/.exec(how0);
+    if (!m) throw new EngineUnsupported(`AtEOT ${how0}`);
+    const how = m[2], Phase = m[3] === 'Combat' ? 'EndCombat' : m[3] === 'Upkeep' ? 'Upkeep' : 'End of Turn';
     const params: Record<string, string> = how === 'Sacrifice' ? { SacValid: 'DelayTriggerRememberedLKI', Defined: 'You' }
       : how === 'Destroy' ? { Defined: 'DelayTriggerRememberedLKI' }
       : { Defined: 'DelayTriggerRememberedLKI', Origin: 'Battlefield', Destination: how === 'Exile' ? 'Exile' : how === 'Library' ? 'Library' : 'Hand' };
     const exec: ScriptAbility = { kind: 'DB', api: how === 'Sacrifice' ? 'Sacrifice' : how === 'Destroy' ? 'Destroy' : 'ChangeZone', params, raw: '' };
-    const dt: DelayedTrigger = { id: ++g.s.nextMisc, controller: ctx.controller, source: ctx.source?.id, sourceName: ctx.sourceName, mode: 'Phase', params: { Phase: 'End of Turn' }, execute: exec, svars: {}, remembered: ids, oneShot: true, turn: g.s.turn };
+    const dt: DelayedTrigger = { id: ++g.s.nextMisc, controller: ctx.controller, source: ctx.source?.id, sourceName: ctx.sourceName, mode: 'Phase', params: m[1] ? { Phase, ValidPlayer: 'You' } : { Phase }, execute: exec, svars: {}, remembered: ids, oneShot: true, turn: g.s.turn };
     g.s.delayed.push(dt);
     g.touch();
 }
 
 // Debuff: "target creature loses flying until end of turn" / "CARDNAME loses defender"
 registerEffect('Debuff', {
-  handledParams: ['Defined', 'ValidTgts', 'TgtPrompt', 'Keywords', 'Duration', 'TargetMin', 'TargetMax'],
+  handledParams: ['Defined', 'ValidTgts', 'TgtPrompt', 'Keywords', 'AllSuffixKeywords', 'Duration', 'TargetMin', 'TargetMax'],
   aiKind: 'pump',
   *resolve(ctx, ab) {
     const g = ctx.g;
     const kws = (ab.params.Keywords ?? '').split(/\s*&\s*/).map((k) => k.trim()).filter(Boolean);
+    // "loses all landwalk abilities" (Hammerheim: AllSuffixKeywords$ walk)
+    if (ab.params.AllSuffixKeywords === 'walk') kws.push('Landwalk');
     if (!kws.length) return;
     const objs = subjects(ctx, ab, 'Self').objects.filter((o) => g.obj(o.id)?.zone === 'battlefield').map((o) => o.id);
     if (!objs.length) return;

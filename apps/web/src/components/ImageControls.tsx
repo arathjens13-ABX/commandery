@@ -27,7 +27,7 @@ export function ImageNotice() {
   if (!failed || off) return null;
   return (
     <div className="image-notice small" role="status">
-      <span>Card art could not be loaded, so cards are shown as text.</span>
+      <span>Card art could not be loaded, so cards are shown as text. It will keep trying. A VPN or ad blocker can cause this.</span>
       <button className="btn-link" onClick={retryImages}>
         Retry
       </button>

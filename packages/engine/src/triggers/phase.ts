@@ -4,9 +4,10 @@ import { validPlayer } from './common.js';
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
 
 registerTrigger('Phase', {
-  handledParams: ['Phase', 'ValidPlayer', 'TriggerPhases', 'WerewolfTransformCondition', 'WerewolfUntransformCondition', 'PhaseCount'],
+  handledParams: ['Phase', 'ValidPlayer', 'TriggerPhases', 'WerewolfTransformCondition', 'WerewolfUntransformCondition', 'PhaseCount', 'FirstUpkeep'],
   events: ['Phase'],
   matches(tc, ev) {
+    if (tc.trig.params.FirstUpkeep === 'True' && !(norm(ev.phase ?? '') === 'upkeep' && tc.g.s.turnInfo.tally?.upkeeps === 1)) return false;
     const want = tc.trig.params.Phase;
     if (want) {
       const have = norm(ev.phase ?? '');

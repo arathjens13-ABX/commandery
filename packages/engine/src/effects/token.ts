@@ -10,7 +10,6 @@ import { applyReplacements } from '../replace.js';
 import { EngineUnsupported } from '../resolve.js';
 import { addEffect } from '../effectsUtil.js';
 import { tokenLabel } from '../sanitize.js';
-import type { DelayedTrigger } from '../state.js';
 
 /** Token kinds and counts `owner` actually creates when an effect would create `amount` `script` tokens (doublers, Chatterfang,
  *  Academy Manufactor ...). */
@@ -26,6 +25,7 @@ export function* tokenPlan(g: import('../core.js').G, owner: import('@commandery
   return plan;
 }
 
+import { atNextEndStep } from './combatMisc.js';
 registerEffect('Token', {
   handledParams: ['TokenScript', 'TokenAmount', 'TokenOwner', 'TokenTapped', 'TokenAttacking', 'RememberTokens', 'AtEOT', 'LegacyImage', 'PumpKeywords', 'PumpDuration', 'TokenPower', 'TokenToughness', 'ValidTgts', 'Defined', 'AttachedTo', 'TgtPrompt', 'TokenBlocking'],
   aiKind: 'token',
@@ -38,6 +38,7 @@ registerEffect('Token', {
     let amount = num(ctx, ab, 'TokenAmount', 1);
     // a TokenOwner that names no one ("each opponent attacking that player" when none is) makes no tokens
     for (const owner of owners) {
+      if (g.player(owner).status !== 'playing') continue; // a player who has left gets nothing
       // one replacement pass per token kind (Chatterfang adds Squirrels, Academy Manufactor swaps Clues for one of each ...)
       const plan: { sc: string; n: number; ctrl?: import('@commandery/shared').PlayerId }[] = [];
       for (const sc0 of scripts) plan.push(...(yield* tokenPlan(g, owner, sc0, amount)));
@@ -81,12 +82,7 @@ registerEffect('Token', {
           }
           if (p.PumpKeywords) addEffect(g, { controller: ctx.controller, duration: 'eot', objs: [tok.id], mods: { addKeywords: p.PumpKeywords.split(/\s*&\s*/) } });
           if (p.AtEOT) {
-            const sacExec: import('@commandery/shared').ScriptAbility = { kind: 'DB', api: p.AtEOT === 'Exile' ? 'ChangeZone' : 'Sacrifice', params: (p.AtEOT === 'Exile' ? { Defined: 'DelayTriggerRememberedLKI', Origin: 'Battlefield', Destination: 'Exile' } : { SacValid: 'DelayTriggerRememberedLKI', Defined: 'You' }) as Record<string, string>, raw: '' };
-            const dt: DelayedTrigger = {
-              id: ++g.s.nextMisc, controller: ctx.controller, source: ctx.source?.id, sourceName: ctx.sourceName, mode: 'Phase', params: { Phase: 'End of Turn' }, execute: sacExec, svars: {},
-              remembered: [tok.id], oneShot: true, turn: g.s.turn,
-            };
-            g.s.delayed.push(dt);
+            atNextEndStep(ctx, [tok.id], p.AtEOT);
           }
         }
       }

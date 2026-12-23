@@ -90,6 +90,9 @@ registerEffect('CopySpellAbility', {
     const items = objs.map((o) => g.s.stack.find((i) => i.id === o.id && i.kind === 'spell') ?? (ctx.item?.id === o.id && ctx.item.kind === 'spell' ? ctx.item : undefined)).filter((i): i is StackItem => !!i); // the resolving spell copying itself (Chain of Acid)
     // "copy target triggered ability you control. You may choose new targets for the copy" (Strionic Resonator, Rings of Brighthearth-likes)
     const abilityTgts = ctx.targets.filter((t) => t.kind === 'object').map((t) => g.s.stack.find((i) => i.id === t.id && i.kind !== 'spell')).filter((i): i is StackItem => !!i);
+    // "whenever you activate an ability ..., copy it" (Rings of Brighthearth): the trigger names the ability on the stack
+    const triggering = (p.Defined ?? '') === 'TriggeredSpellAbility' && typeof ctx.event?.extra?.stackId === 'string' ? g.s.stack.find((i) => i.id === ctx.event!.extra!.stackId && i.kind !== 'spell') : undefined;
+    if (triggering) abilityTgts.push(triggering);
     if (!items.length && abilityTgts.length) {
       const who2: PlayerId = p.Controller ? resolveDefined(ctx, p.Controller).players[0] ?? ctx.controller : ctx.controller;
       // "copy it twice" (Mister Fantastic): Amount$ copies of each
@@ -98,7 +101,7 @@ registerEffect('CopySpellAbility', {
       return;
     }
     if (!items.length) {
-      if (objs.some((o) => o.zone === 'stack') || /Activated|Triggered|Ability/i.test(p.TargetType ?? '') || (p.Defined ?? '').includes('Ability')) {
+      if (objs.some((o) => o.zone === 'stack') || /Activated|Triggered|Ability/i.test(p.TargetType ?? '') || /ValidStack .*Ability/.test(p.Defined ?? '')) {
         throw new EngineUnsupported('CopySpellAbility of an ability');
       }
       g.log(`${ctx.sourceName}: there is no spell to copy.`);

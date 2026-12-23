@@ -226,7 +226,7 @@ function finishMove(g: G, old: GameObject, lki: LKI, from: ZoneName, dest: ZoneN
     zone: dest, zoneOwner: ownerZone,
     faceIndex: opts.faceIndex ?? (dest === 'battlefield' || dest === 'stack' ? old.faceIndex : 0),
     faceDown: !!opts.faceDown || (old.faceDown && from === 'stack' && dest === 'battlefield'), tapped: dest === 'battlefield' ? !!opts.tapped : false, phasedOut: false, ts, ctrlTs: ts, damage: 0, deathtouched: false,
-    counters: keepCounters ? { ...old.counters, ...Object.fromEntries(Object.entries(opts.counters ?? {}).map(([k, v]) => [k, v + (old.counters[k] ?? 0)])) } : dest === 'battlefield' ? { ...(opts.counters ?? {}) } : {}, isToken: old.isToken, commanderKey: old.commanderKey,
+    counters: keepCounters ? { ...old.counters, ...Object.fromEntries(Object.entries(opts.counters ?? {}).map(([k, v]) => [k, v + (old.counters[k] ?? 0)])) } : dest === 'battlefield' ? { ...(opts.counters ?? {}) } : {}, isToken: old.isToken, commanderKey: old.commanderKey, ...(old.intensity !== undefined ? { intensity: old.intensity } : {}),
     chosen: dest === 'battlefield' ? { ...old.chosen } : {}, remembered: [], imprinted: [], flags: opts.cause === 'discard' && dest === 'graveyard' ? { discardedThisTurn: true } : opts.cause === 'mill' && dest === 'graveyard' ? { milledThisTurn: true } : {}, cast: opts.cast ?? (dest === 'battlefield' ? old.cast : undefined),
   };
   if (dest === 'battlefield') {
@@ -489,6 +489,8 @@ export function* dealDamage(g: G, source: GameObject | null, target: TargetRef, 
   } else {
     const p = g.player(target.id);
     if (p.status !== 'playing') return 0;
+    // protection from everything prevents the damage, unless it can't be prevented
+    if (!opts.noPrevention && (protectedFromEverything(g, p.id) || playerProtectedFrom(g, p.id, srcObj ?? undefined))) return 0;
     if (srcObj && g.s.turnInfo.playerProt?.[p.id]?.includes(srcObj.controller)) return 0; // protection from the source's controller
     const infect = srcChars && hasKeyword(srcChars, 'Infect');
     if (infect) p.poison += amt;
@@ -524,9 +526,22 @@ export function* dealDamage(g: G, source: GameObject | null, target: TargetRef, 
   return amt;
 }
 
+export function protectedFromEverything(g: G, player: PlayerId): boolean {
+  return g.s.effects.some((e) => e.protectsPlayer === player && !e.protectsFrom);
+}
+
+/** Is the player protected from this source (by color)? */
+export function playerProtectedFrom(g: G, player: PlayerId, source: GameObject | undefined): boolean {
+  if (!source) return false;
+  const colors = new Set(g.s.effects.filter((e) => e.protectsPlayer === player).flatMap((e) => e.protectsFrom ?? []));
+  if (!colors.size) return false;
+  const names: Record<string, string> = { W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green' };
+  return chars(g, source).colors.some((c) => colors.has(names[c]));
+}
+
 /** 724: the monarch designation (draws a card at the beginning of their end step: turn.ts). */
 export function becomeMonarch(g: G, player: PlayerId): void {
-  if (g.s.monarch === player || g.player(player).status !== 'playing') return;
+  if (g.s.monarch === player || g.player(player).status !== 'playing' || queryStatic(g, 'CantBecomeMonarch', player)) return;
   g.s.monarch = player;
   g.touch();
   g.log(`${g.pn(player)} becomes the monarch.`);
@@ -649,6 +664,7 @@ export function* destroyObject(g: G, o: GameObject, opts: { noRegen?: boolean; c
     }
     g.touch();
     g.log(`${g.r(o)} regenerates.`);
+    { const tl = (g.s.turnInfo.tally ??= {}); tl[`regen:${o.id}`] = (tl[`regen:${o.id}`] ?? 0) + 1; }
     return null;
   }
   const ctrl = o.controller;
@@ -668,4 +684,12 @@ export function* simultaneous<T>(g: G, body: () => Gen<T>): Gen<T> {
   try { result = yield* body(); } finally { g.simul = null; }
   for (const ev of batch.events) emit(g, ev, batch.lkis);
   return result;
+}
+
+/** Who answers a decision that belongs to `player`: whoever controls them right now (723.5). */
+export function actorFor(g: G, player: PlayerId): PlayerId {
+  const c = g.s.controlled;
+  if (!c || c.player !== player || g.player(c.by).status !== 'playing') return player;
+  if (c.combat && !['beginCombat', 'declareAttackers', 'declareBlockers', 'firstStrikeDamage', 'combatDamage', 'endCombat'].includes(g.s.step)) return player;
+  return c.by;
 }

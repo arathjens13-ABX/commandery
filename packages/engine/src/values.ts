@@ -3,6 +3,7 @@
 import type { GameObject } from './state.js';
 import type { G } from './core.js';
 import type { Ctx } from './registry.js';
+import type { Color, PlayerId } from '@commandery/shared';
 import { getValue, registerValue } from './registry.js';
 import { matchesFilter, filterCtxFor, charsOf } from './filters.js';
 import { resolveDefined, objOrLki } from './defined.js';
@@ -238,11 +239,37 @@ export function compareStr(ctx: Ctx, lhs: number, spec: string): boolean {
 }
 
 /** Evaluate the generic condition params of a script line. prefix '' for statics/triggers, 'Condition' for abilities. */
+const COLOR_SYM: Record<string, Color | 'C'> = { White: 'W', Blue: 'U', Black: 'B', Red: 'R', Green: 'G', Colorless: 'C' };
+/** All the mana spent, or only what came from one kind of source ("Treasure", "Snow"). */
+function manaSpentFrom(item: { total: number; kinds?: Record<string, number> } | undefined, cast: { manaSpent: number; kinds?: Record<string, number> } | undefined, arg?: string): number {
+  const kind = (arg ?? '').trim();
+  if (!kind) return item?.total ?? cast?.manaSpent ?? 0;
+  return (item ? item.kinds : cast?.kinds)?.[kind] ?? 0;
+}
+
+/** Mana of one colour spent to cast the spell being resolved, or the permanent it became (colourless = the rest). */
+export function manaOfColor(ctx: Ctx, sym: Color | 'C'): number {
+  const spell = ctx.item?.manaSpent ? { total: ctx.item.manaSpent.total, byColor: ctx.item.manaSpent.byColor } : ctx.source?.cast ? { total: ctx.source.cast.manaSpent, byColor: ctx.source.cast.byColor } : undefined;
+  if (!spell) return 0;
+  if (sym === 'C') return spell.total - Object.values(spell.byColor ?? {}).reduce((a, b) => a + (b ?? 0), 0);
+  return spell.byColor?.[sym] ?? 0;
+}
+export const revolted = (g: Ctx['g'], player: PlayerId): boolean => g.s.turnInfo.entered.some((e) => e.from === 'battlefield' && e.controller === player);
+/** "ConditionManaSpent$ W U": every listed symbol (with repeats) was spent */
+function manaWasSpent(ctx: Ctx, list: string): boolean {
+  const need: Record<string, number> = {};
+  for (const s of list.trim().split(/\s+/)) need[s] = (need[s] ?? 0) + 1;
+  return Object.entries(need).every(([s, n]) => manaOfColor(ctx, s as Color) >= n);
+}
+
 export function conditionOk(ctx: Ctx, p: Record<string, string>, prefix = ''): boolean {
   const g = ctx.g;
   const you = ctx.controller;
   const named = p[prefix ? 'ConditionDefined' : 'Condition'];
   void named;
+  if (p.ConditionManaSpent && !manaWasSpent(ctx, p.ConditionManaSpent)) return false;
+  if (p.ConditionManaNotSpent && manaWasSpent(ctx, p.ConditionManaNotSpent)) return false;
+  if (p.Adamant && !Object.values(COLOR_SYM).some((s) => (p.Adamant === 'Any' ? s !== 'C' : s === COLOR_SYM[p.Adamant]) && manaOfColor(ctx, s) >= 3)) return false;
   // "STATION 6+": the Spacecraft has at least that many charge counters (702.184)
   if (prefix === '' && p.Station !== undefined) {
     const src = ctx.source && g.obj(ctx.source.id);
@@ -296,7 +323,9 @@ export function conditionOk(ctx: Ctx, p: Record<string, string>, prefix = ''): b
     // with the implied GE1, a value the engine can't compute yet keeps the old lenient behaviour instead of crashing
     let v: number | undefined;
     try { v = evalNum(ctx, chk); } catch (e) { if (cmp || !(e instanceof UnsupportedValue)) throw e; }
-    if (v !== undefined && !compareStr(ctx, v, cmp ?? 'GE1')) return false;
+    // "if X is 1 or if X is 4 or more" (Multiple Choice): OrOtherConditionSVarCompare$ is a second way to pass
+    const or = p['OrOther' + prefix + 'SVarCompare'] ?? (prefix === '' ? undefined : p.OrOtherConditionSVarCompare);
+    if (v !== undefined && !compareStr(ctx, v, cmp ?? 'GE1') && !(or && compareStr(ctx, v, or))) return false;
   }
   // a second check (Blood Baron: "as long as you have 30 or more life and an opponent has 10 or less": CheckSecondSVar$)
   if (prefix === '' && p.CheckSecondSVar && !compareStr(ctx, evalNum(ctx, p.CheckSecondSVar), p.SecondSVarCompare ?? 'GE1')) return false;
@@ -304,6 +333,9 @@ export function conditionOk(ctx: Ctx, p: Record<string, string>, prefix = ''): b
   if (prefix !== '' && p.ConditionNotPresent && !p.ConditionPresent) {
     if (!conditionOk(ctx, { ...p, ConditionNotPresent: '', ConditionPresent: p.ConditionNotPresent, ConditionCompare: 'EQ0' }, prefix)) return false;
   }
+  // a second "is present" check on the same line ("the target has flying and CARDNAME doesn't": ConditionPresent2$)
+  const second = p[prefix === '' ? 'IsPresent2' : 'ConditionPresent2'];
+  if (second && !conditionOk(ctx, { ConditionPresent: second, ConditionCompare: p[prefix === '' ? 'PresentCompare2' : 'ConditionCompare2'] ?? 'GE1' }, 'Condition')) return false;
   const pres = p[prefix === '' ? 'IsPresent' : 'ConditionPresent'];
   if (pres) {
     const zone = (p[prefix === '' ? 'PresentZone' : 'ConditionZone'] ?? 'Battlefield').toLowerCase();
@@ -311,6 +343,9 @@ export function conditionOk(ctx: Ctx, p: Record<string, string>, prefix = ''): b
     const pp = p[prefix === '' ? 'PresentPlayer' : 'ConditionPlayer'];
     const fc = filterCtxFor(g, ctx.controller, ctx.source ?? ctx.sourceLki?.obj, ctx.svars);
     fc.remembered = ctx.remembered;
+    // "Creature.targetedBy+withHaste" (Super-Adaptoid): the check looks at what the ability targeted
+    fc.targets = ctx.targets;
+    fc.allTargets = ctx.allTargets;
     let cands: GameObject[];
     // "ConditionDefined$ Self | ConditionPresent$ Creature.powerGE7": the filter is applied to the defined objects only (not to every
     // permanent in the zone). Ignoring it made "if NICKNAME has power 7 or greater" true whenever anything had power 7.
@@ -351,7 +386,7 @@ function highestOverPlayers(ctx: Ctx, arg: string, zones: GameObject['zone'][]):
 function countZone(zone: GameObject['zone'] | 'any' | GameObject['zone'][]): (ctx: Ctx, arg: string) => number {
   return (ctx, arg) => {
     const g = ctx.g;
-    const fc = filterCtxFor(g, ctx.controller, ctx.source, ctx.svars);
+    const fc = filterCtxFor(g, ctx.controller, ctx.source ?? ctx.sourceLki?.obj, ctx.svars);
     fc.remembered = ctx.remembered;
     fc.targets = ctx.targets;
     fc.imprinted = ctx.imprinted;
@@ -379,7 +414,9 @@ function countZone(zone: GameObject['zone'] | 'any' | GameObject['zone'][]): (ct
       case 'DifferentCardManaCost': return new Set(cs.map((c) => c.cmc)).size;
       case 'Colors': return new Set(cs.flatMap((c) => c.colors)).size;
       case 'CardTypes': return new Set(cs.flatMap((c) => c.types)).size;
+      case 'CardTypesPermanent': return new Set(cs.flatMap((c) => c.types).filter((t) => ['artifact', 'creature', 'enchantment', 'land', 'planeswalker', 'battle'].includes(t))).size;
       case 'CreatureType': return new Set(cs.flatMap((c) => c.subtypes)).size;
+      case 'PlaneswalkerType': return new Set(cs.filter((c) => c.types.includes('planeswalker')).flatMap((c) => c.subtypes)).size;
       default:
         if (agg.startsWith('CardCounters.')) { const t = counterKey(agg.slice(13)); return hits.reduce((a, o) => a + (o.counters[t] ?? 0), 0); }
         if (!ctx.strict) return 0;
@@ -426,9 +463,11 @@ export function registerCoreValues(): void {
   rv('Count$ValidGraveyard', countZone('graveyard'));
   rv('Count$ValidBattlefield,Command', countZone(['battlefield', 'command']));
   rv('Count$ValidCommand', countZone('command'));
+  rv('Count$ValidHand,Graveyard', countZone(['hand', 'graveyard']));
   rv('Count$ValidBattlefield,Graveyard', countZone(['battlefield', 'graveyard']));
   rv('Count$ValidGraveyard,Battlefield', countZone(['battlefield', 'graveyard']));
   rv('Count$ValidGraveyard,Exile', countZone(['graveyard', 'exile']));
+  rv('Count$ValidExile,Graveyard', countZone(['exile', 'graveyard']));
   // "Count$LeftGraveyardThisTurn Card.YouOwn": cards that left a graveyard this turn (matched as they were)
   rv('Count$LeftGraveyardThisTurn', (ctx, arg) => {
     const fc = filterCtxFor(ctx.g, ctx.controller, ctx.source, ctx.svars);
@@ -436,6 +475,14 @@ export function registerCoreValues(): void {
     return ctx.g.s.turnInfo.entered.filter((e) => e.from === 'graveyard').filter((e) => {
       const o = ctx.g.s.lki[e.oldId ?? '']?.obj ?? ctx.g.s.objects[e.id];
       return !!o && matchesFilter(fc, spec, { ...o, zone: 'graveyard' });
+    }).length;
+  });
+  rv('Count$LeftBattlefieldThisTurn', (ctx, arg) => {
+    const fc = filterCtxFor(ctx.g, ctx.controller, ctx.source, ctx.svars);
+    const spec = arg.trim() || 'Card';
+    return ctx.g.s.turnInfo.entered.filter((e) => e.from === 'battlefield').filter((e) => {
+      const o = ctx.g.s.lki[e.oldId ?? '']?.obj ?? ctx.g.s.objects[e.id];
+      return !!o && matchesFilter(fc, spec, { ...o, zone: 'battlefield' });
     }).length;
   });
   rv('Count$ValidHand', countZone('hand'));
@@ -490,10 +537,15 @@ export function registerCoreValues(): void {
   const castAlt = (ctx: Ctx): string | undefined => ctx.item?.alt ?? ctx.source?.cast?.alt;
   registerBoolValue('Count$AltCost', (ctx) => { const a = castAlt(ctx); return !!a && a !== 'cast' && a !== 'mayplay' && a !== 'free'; });
   registerValue('AltCostPaid', (ctx) => { const a = castAlt(ctx); return a && a !== 'cast' && a !== 'mayplay' && a !== 'free' ? 1 : 0; });
+  registerBoolValue('Count$Foretold', (ctx) => castAlt(ctx) === 'foretell');
+  registerBoolValue('Count$Freerunning', (ctx) => castAlt(ctx) === 'freerunning');
+  registerBoolValue('Count$Bargain', (ctx) => bargained(ctx));
+  rv('Count$LastStateGraveyardWithFallback', countZone('graveyard'));
   registerBoolValue('Count$Madness', (ctx) => castAlt(ctx) === 'madness');
   registerBoolValue('Count$Emerged', (ctx) => castAlt(ctx) === 'emerge');
-  registerBoolValue('Count$Kicked', (ctx) => ((ctx.item?.kicked ?? ctx.source?.cast?.kicked ?? 0) > 0));
+  registerBoolValue('Count$Kicked', (ctx) => ((ctx.item?.kicked || ctx.source?.cast?.kicked || 0) > 0));
   registerBoolValue('Count$OptionalGenericCostPaid', (ctx) => optionalPaid(ctx));
+  registerBoolValue('CastSA>Count$OptionalGenericCostPaid', (ctx) => optionalPaid(ctx));
   registerBoolValue('Count$Bargained', (ctx) => bargained(ctx));
   registerBoolValue('Count$Teamwork', (ctx) => { const pd = ctx.item?.paid ?? ctx.source?.cast?.paid; return !!pd?.teamwork; });
   // Void (EOE): a nonland permanent left the battlefield this turn, or a spell was warped this turn
@@ -502,7 +554,8 @@ export function registerCoreValues(): void {
     if (ti.entered.some((e) => e.from === 'battlefield' && !e.types.includes('land'))) return true;
     return Object.values(ti.cast).flat().some((c) => { const o = ctx.g.s.objects[c.id] ?? ctx.g.s.lki[c.id]?.obj; return o?.cast?.alt === 'warp'; });
   });
-  rv('Count$TimesKicked', (ctx) => ctx.item?.kicked ?? ctx.source?.cast?.kicked ?? 0);
+  // a permanent's own "enters" trigger is a new item (kicked 0): the permanent remembers how it was cast
+  rv('Count$TimesKicked', (ctx) => ctx.item?.kicked || ctx.source?.cast?.kicked || 0);
   rv('Count$ChosenNumber', (ctx) => ctx.source?.chosen.number ?? 0);
   rv('Count$RememberedSize', (ctx) => ctx.remembered.length);
   rv('Count$TriggerRememberAmount', (ctx) => Number(ctx.svars.__TriggerRememberAmount) || 0);
@@ -521,9 +574,24 @@ export function registerCoreValues(): void {
   rv('Count$LifeOppsLostThisTurn', (ctx) => Math.max(0, ...ctx.g.opponents(ctx.controller).map((p) => ctx.g.player(p).lifeLost)));
   registerBoolValue('Count$Monarch', (ctx) => (ctx.g.s.monarch === ctx.controller));
   registerBoolValue('Count$Morbid', (ctx) => (ctx.g.s.turnInfo.diedCreatures.length > 0));
-  rv('Count$AttackersDeclared', (ctx) => ctx.g.s.combat?.attackers.length ?? 0);
-  rv('Count$CastTotalManaSpent', (ctx) => ctx.item?.manaSpent?.total ?? ctx.source?.cast?.manaSpent ?? 0);
+  rv('Count$AttackersDeclared', (ctx) => Math.max(ctx.g.s.combat?.attackers.length ?? 0, ctx.g.s.activePlayer === ctx.controller ? ctx.g.s.turnInfo.attacked.length : 0));
+  rv('Count$CastTotalManaSpent', (ctx, arg) => manaSpentFrom(ctx.item?.manaSpent, ctx.source?.cast, arg));
+  rv('Count$TotalManaSpent', (ctx, arg) => manaSpentFrom(ctx.item?.manaSpent, ctx.source?.cast, arg));
   rv('Count$Converge', (ctx) => ctx.source?.cast?.colorsSpent.length ?? 0);
+  for (const [word, sym] of Object.entries(COLOR_SYM)) {
+    registerBoolValue(`Count$Adamant.${word}`, (ctx) => manaOfColor(ctx, sym) >= 3);
+    for (let n = 1; n <= 7; n++) registerBoolValue(`Count$Adamant_${n}.${word}`, (ctx) => manaOfColor(ctx, sym) >= n);
+  }
+  registerBoolValue('Count$Adamant.Any', (ctx) => Object.values(COLOR_SYM).some((s) => s !== 'C' && manaOfColor(ctx, s) >= 3));
+  for (const sym of Object.values(COLOR_SYM)) rv(`Count$EachSpentToCast.${sym}`, (ctx) => manaOfColor(ctx, sym));
+  const targetPlayer = (ctx: Ctx) => { const t = ctx.targets.find((x) => x.kind === 'player'); return t ? ctx.g.player(t.id as PlayerId) : undefined; };
+  rv('TargetedPlayer$CardsDrawn', (ctx) => targetPlayer(ctx)?.cardsDrawn ?? 0);
+  rv('TargetedPlayer$CardsDiscardedThisTurn', (ctx) => { const p = targetPlayer(ctx); return p ? ctx.g.s.turnInfo.entered.filter((e) => e.cause === 'discard' && e.owner === p.id).length : 0; });
+  rv('TargetedPlayer$DomainPlayer', (ctx) => { const p = targetPlayer(ctx); if (!p) return 0; const basics = new Set<string>(); for (const o of ctx.g.battlefieldOf(p.id)) for (const st of chars(ctx.g, o).subtypes) if (['Plains', 'Island', 'Swamp', 'Mountain', 'Forest'].includes(st)) basics.add(st); return basics.size; });
+  rv('ExiledCards$Amount', (ctx) => resolveDefined(ctx, 'Exiled').objects.length);
+  rv('Count$ChosenSize', (ctx) => resolveDefined(ctx, 'ChosenCard').objects.length);
+  registerBoolValue('Count$Revolt', (ctx) => revolted(ctx.g, ctx.controller));
+  registerBoolValue('Count$FatefulHour', (ctx) => ctx.g.player(ctx.controller).life <= 5);
   rv('TargetedPlayer$TotalCommanderCastFromCommandZone', (ctx) => { const t = ctx.targets.find((x) => x.kind === 'player'); return t ? Object.values(ctx.g.player(t.id as never).cmdrCasts).reduce((a, b) => a + b, 0) : 0; });
   rv('Count$TotalCommanderCastFromCommandZone', (ctx) => Object.values(ctx.g.player(ctx.controller).cmdrCasts).reduce((a, b) => a + b, 0));
   rv('Count$CommanderCastFromCommandZone', (ctx) => Object.values(ctx.g.player(ctx.controller).cmdrCasts).reduce((a, b) => a + b, 0));
@@ -654,6 +722,7 @@ export function registerCoreValues(): void {
   rv('TriggerCount$DamageAmount', (ctx) => ctx.event?.amount ?? 0);
   rv('TriggerCount$LifeAmount', (ctx) => ctx.event?.amount ?? 0);
   rv('TriggerCount$Amount', (ctx) => ctx.event?.amount ?? 0);
+  rv('TriggerCount$Result', (ctx) => ctx.event?.amount ?? 0); // the die roll that triggered it (Steel Squirrel)
   rv('TriggerCount$CardPower', (ctx) => { const id = ctx.event?.card; return chInfo(ctx, id ? objOrLki(ctx, id) : undefined, 'Power'); });
   rv('TriggerCount$CardManaCost', (ctx) => { const id = ctx.event?.card; return chInfo(ctx, id ? objOrLki(ctx, id) : undefined, 'ManaCost'); });
   rv('Triggered$CardPower', (ctx) => { const id = ctx.event?.card; return chInfo(ctx, id ? objOrLki(ctx, id) : undefined, 'Power'); });

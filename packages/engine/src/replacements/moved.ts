@@ -90,8 +90,11 @@ registerReplacement('Moved', {
       }
       const vctx = ctxForSource(g, eo ?? rc.source, rc.svars);
       vctx.x = eo?.cast?.x ?? 0;
+      // "enters with a counter if ..." (raid, revolt, adamant, morbid...)
+      if ((hasConditionParams(sub.params) || sub.params.Adamant) && !conditionOk(vctx, sub.params, 'Condition')) continue;
       let n = 1;
       try { n = evalNum(vctx, sub.params.CounterNum ?? '1'); } catch { n = 1; }
+      n = Math.max(0, n); // "mana value minus 4" counters (Runadi) never go negative
       // Read ahead (714.3c): choose the chapter the Saga enters on; earlier chapters don't trigger (ops.moveObject)
       if (eo && ct === 'LORE' && g.face(eo).keywords.includes('Read ahead')) {
         const chap = g.face(eo).keywords.find((k) => k.startsWith('Chapter:'));

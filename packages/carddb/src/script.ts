@@ -1,4 +1,5 @@
 // Parsing of Forge card script files into the Commandery CardDef contract.
+import { addImplicitTargets } from '@commandery/shared';
 import type { CardFace, CardTypes, Color, Layout, ScriptAbility } from '@commandery/shared';
 
 export type Warn = (msg: string) => void;
@@ -153,7 +154,8 @@ export function buildTypeLine(t: CardTypes): string {
 
 /** Split "A$ x | B$ y" into pairs. A part without `Key$` is appended to the previous value. */
 export function parseParams(body: string): { head?: { key: string; value: string }; params: Record<string, string> } {
-  const parts = body.split(' | ');
+  // a few scripts drop a space beside the bar ("Card.Self |Execute$")
+  const parts = body.split(/ \| |\s?\|\s?(?=[A-Za-z0-9_]+\$ )/);
   const params: Record<string, string> = {};
   let head: { key: string; value: string } | undefined;
   let lastKey: string | null = null;
@@ -183,7 +185,7 @@ export function parseScriptLine(line: string, prefix: 'A' | 'T' | 'S' | 'R', war
   const raw = `${prefix}:${line}`;
   if (prefix === 'A') {
     if (head.key === 'SP' || head.key === 'AB' || head.key === 'DB') {
-      return { kind: head.key, api: head.value, params, raw };
+      return addImplicitTargets({ kind: head.key, api: head.value, params, raw });
     }
     warn?.(`A: line with unexpected head ${head.key}$: ${line.slice(0, 80)}`);
     return null;

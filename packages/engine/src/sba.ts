@@ -11,7 +11,7 @@ import type { GameObject } from './state.js';
 import type { Gen } from './util.js';
 import { emit } from './events.js';
 import { chars, hasKeyword, isLegendary } from './characteristics.js';
-import { simultaneous, moveObject, destroyObject } from './ops.js';
+import { simultaneous, moveObject, destroyObject, protectedFromEverything } from './ops.js';
 import { queryStatic } from './statics.js';
 import { keywordName, keywordArg } from './registry.js';
 import { gameOutcomeBlocked } from './replacements/cantHappen.js';
@@ -43,6 +43,18 @@ export function* performSBA(g: G): Gen<boolean> {
     // effects that last "for as long as it has a <kind> counter on it" (ForgetCounter$)
     if (g.s.effects.some((e) => e.whileCounter)) {
       const before = g.s.effects.length;
+      // control that lasted only while the counter did goes back (Shield Broker)
+      for (const e of g.s.effects) if (e.whileCounter && e.objs && e.mods.control) {
+        for (const id of e.objs) {
+          const o = g.obj(id);
+          const prev = e.mods.prevControl?.[id];
+          if (!o || !prev || (o.counters[e.whileCounter] ?? 0) > 0 || o.controller !== e.mods.control) continue;
+          o.controller = g.player(prev).status === 'playing' ? prev : o.owner;
+          o.ctrlTs = g.ts();
+          changed = true;
+          g.log(`${g.r(o)} returns to ${g.pn(o.controller)}'s control.`);
+        }
+      }
       for (const e of g.s.effects) if (e.whileCounter && e.objs) e.objs = e.objs.filter((id) => (g.s.objects[id]?.counters[e.whileCounter!] ?? 0) > 0);
       g.s.effects = g.s.effects.filter((e) => !e.whileCounter || !e.objs || e.objs.length > 0);
       if (g.s.effects.length !== before) { changed = true; g.touch(); }
@@ -304,14 +316,24 @@ function playerLeaves(g: G, pid: PlayerId): void {
   const gone = new Set<ObjectId>();
   s.stack = s.stack.filter((it) => {
     if (it.controller !== pid) return true;
-    if (it.kind === 'spell') gone.add(it.id);
+    if (it.kind === 'spell' && !it.isCopy) gone.add(it.id);
+    else if (it.kind === 'spell') delete s.objects[it.id];
     return false;
   });
   s.pending = s.pending.filter((t) => t.controller !== pid);
   s.delayed = s.delayed.filter((d) => d.controller !== pid);
+  // a card pid was casting but doesn't own is exiled, not lost with them (800.4a); copies just cease to exist
+  for (const id of [...gone]) {
+    const o = s.objects[id];
+    if (!o || o.owner === pid || o.isToken || g.player(o.owner).status !== 'playing') continue;
+    gone.delete(id);
+    Object.assign(o, { zone: 'exile', controller: o.owner, cast: undefined });
+    s.lists[o.owner].exile.push(id);
+    if (o.commanderKey) s.cmdrZoneCheck.push(id);
+  }
   // all objects owned by pid leave the game
   for (const o of Object.values(s.objects)) {
-    if (o.owner === pid || gone.has(o.id)) gone.add(o.id);
+    if (o.owner === pid) gone.add(o.id);
   }
   // remaining objects they still control are exiled (800.4a final sentence)
   for (const o of Object.values(s.objects)) if (o.controller === pid && o.zone === 'battlefield') gone.add(o.id);
@@ -395,6 +417,7 @@ void hasKeyword;
 
 /** Can `aura` enchant player `pid`? (Enchant player / Enchant opponent) */
 export function auraLegalPlayer(g: G, aura: GameObject, pid: string): boolean {
+  if (protectedFromEverything(g, pid)) return false;
   const c = chars(g, aura);
   let spec = '';
   for (const k of c.keywords) if (keywordName(k) === 'Enchant') spec = keywordArg(k).split(':')[0] || '';

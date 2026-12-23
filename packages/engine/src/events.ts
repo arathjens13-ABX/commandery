@@ -29,6 +29,12 @@ export function emitDiscardedAll(g: G, player: PlayerId, ids: (string | undefine
   if (cards.length) emit(g, { type: 'DiscardedAll', player, amount: cards.length, card: cards[0], extra: { cards } });
 }
 
+/** Add to one of this turn's running counts. */
+function bump(s: G['s'], key: string, n = 1): void {
+  const t = (s.turnInfo.tally ??= {});
+  t[key] = (t[key] ?? 0) + n;
+}
+
 export function emit(g: G, ev: GameEvent, lookback?: LKI[]): void {
   const s = g.s;
   // per-turn records for PlayerCount…$SacrificedThisTurn / CardsDiscardedThisTurn
@@ -40,6 +46,11 @@ export function emit(g: G, ev: GameEvent, lookback?: LKI[]): void {
   }
   // a permanent entering under a non-owner's control starts out controlled by them (sba.ts ChangesController tracking)
   if (ev.type === 'ChangesZone' && ev.to === 'battlefield' && ev.card) { const o = s.objects[ev.card]; if (o && o.controller !== o.owner) (o.special ??= {}).lastCtrl = o.controller; }
+  // counts read later in the turn (Count$ScryThisTurn, CountersAddedThisTurn, damage received, DamageThisTurn)
+  if (ev.type === 'Scry' && ev.player) bump(s, `scry:${ev.player}`);
+  if (ev.type === 'CounterAdded' && ev.card && ev.extra?.placer) bump(s, `ctr:${ev.extra.counter}:${ev.extra.placer}:${ev.card}`, ev.amount ?? 0);
+  if (ev.type === 'DamageDone' && ev.target?.kind === 'object') bump(s, `dmgto:${ev.target.id}`, ev.amount ?? 0);
+  if (ev.type === 'DamageDone' && ev.target?.kind === 'player' && ev.source) bump(s, `dmgpl:${ev.source}>${ev.target.id}`, ev.amount ?? 0);
   // Gravestorm: permanents put into a graveyard from the battlefield this turn
   if (ev.type === 'ChangesZone' && ev.from === 'battlefield' && ev.to === 'graveyard') { const t = (s.turnInfo.tally ??= {}); t.bf2gy = (t.bf2gy ?? 0) + 1; }
   const seen = new Set<string>();
@@ -88,8 +99,14 @@ export function emit(g: G, ev: GameEvent, lookback?: LKI[]): void {
       // Torpor Orb-likes: this event doesn't cause abilities to trigger
       if (trig.params.Static !== 'True' && staticAmount(g, 'DisableTriggers', lki ? lki.obj : obj, { event: ev, trigger: trig }) > 0) continue;
       if (trig.api === 'Always') { const k = alwaysKey(s.turn, obj.id, trig); s.abilityUses[k] = (s.abilityUses[k] ?? 0) + 1; }
-      const exec = svarAbility(ch.svars, trig.params.Execute);
+      let exec = svarAbility(ch.svars, trig.params.Execute);
       if (!exec) continue;
+      // a trigger granted by another card may name it (Grothama's "you may have it fight OriginalHost")
+      if (trig.params.OriginalHostId) {
+        const host = s.objects[trig.params.OriginalHostId];
+        const text = exec.params.SpellDescription;
+        exec = { ...exec, params: { ...exec.params, OriginalHostId: trig.params.OriginalHostId, ...(host && text ? { SpellDescription: text.replace(/ORIGINALHOST/g, g.face(host).name) } : {}) } };
+      }
       // "the first time each turn" (FirstTime$, valiant): only the first matching event this turn triggers it
       if (trig.params.FirstTime === 'True' || trig.params.Valiant === 'True') {
         const key = `first:${obj.id}:${ti}@${s.turn}`;
@@ -178,6 +195,7 @@ function commonTriggerChecks(g: G, tc: TrigCtx, _ev: GameEvent): boolean {
       } else if (!g.alivePlayers().some((pl) => matchesFilter(fc, p.CheckDefinedPlayer!, pl.id))) return false;
     } catch { /* unknown player property: fire anyway */ }
   }
+  if (p.Adamant && !(tc.source.cast?.byColor && Object.entries(tc.source.cast.byColor).some(([col, n]) => (n ?? 0) >= 3 && (p.Adamant === 'Any' || col === ({ White: 'W', Blue: 'U', Black: 'B', Red: 'R', Green: 'G' } as Record<string, string>)[p.Adamant])))) return false;
   if (p.Revolt === 'True' && !g.s.turnInfo.entered.some((e) => e.from === 'battlefield' && e.controller === ctrl)) return false;
   if (p.Delirium === 'True' && !conditionOk(ctx, { Condition: 'Delirium' })) return false;
   if (p.LifeAmount) {

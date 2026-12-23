@@ -264,7 +264,7 @@ export function unknownFilterParts(spec: string): string[] {
   }
   return out;
 }
-const SA_PROPS = new Set(['MayPlaySource', 'ManaAbility', 'Loyalty', 'Ninjutsu', 'Exhaust', 'PowerUp', 'Equip', 'Cycling', 'Crew', 'Boast', 'SacrificedToPay', 'hasTapCost', 'YouCtrl', 'OppCtrl']);
+const SA_PROPS = new Set(['MayPlaySource', 'ManaAbility', 'Loyalty', 'Ninjutsu', 'Exhaust', 'PowerUp', 'Equip', 'Cycling', 'Crew', 'Boast', 'SacrificedToPay', 'ManaFromTreasure', 'ManaFromCard', 'StrictlySelf', 'hasTapCost', 'YouCtrl', 'OppCtrl']);
 /** A word wordMatch understands: card type, colour, or a type the database has seen (else it would silently match nothing). */
 function knownWord(l: string): boolean {
   if (CARD_TYPES.has(l) || COLOR_NAME[l] || ['permanent', 'token', 'colorless', 'multicolor', 'multicolored', 'monocolor', 'monocolored', 'card'].includes(l)) return true;
@@ -384,8 +384,10 @@ export function registerCoreFilterProps(): void {
   r('ChosenCardStrict', (fc, c) => chosenCardMatch(fc, c));
   // "EffectSource": the card that created the effect whose replacement/static is being checked (that effect's source here)
   r('EffectSource', (fc, c) => { const o = obj(c); return !!o && fc.selfIds.includes(o.id); });
-  r('IsNotChosenType', (fc, c) => { const o = obj(c); return !!o && !!fc.source?.chosen.type && !charsOf(fc, o).subtypes.includes(fc.source.chosen.type); });
-  r('ChosenType', (fc, c) => { const o = obj(c); return !!o && !!fc.source?.chosen.type && charsOf(fc, o).subtypes.includes(fc.source.chosen.type); });
+  // the chosen type may be a subtype ("Elf") or a card type ("Creature": Atraxa, Grand Unifier)
+  const ofChosenType = (fc: FilterCtx, o: GameObject) => { const t = fc.source?.chosen.type; const ch = charsOf(fc, o); return !!t && (ch.subtypes.includes(t) || ch.types.includes(t.toLowerCase())); };
+  r('IsNotChosenType', (fc, c) => { const o = obj(c); return !!o && !!fc.source?.chosen.type && !ofChosenType(fc, o); });
+  r('ChosenType', (fc, c) => { const o = obj(c); return !!o && ofChosenType(fc, o); });
   r('ChosenColor', (fc, c) => { const o = obj(c); return !!o && !!fc.source?.chosen.color && charsOf(fc, o).colors.includes(fc.source.chosen.color); });
   r('ChosenPlayer', (fc, c) => isPlayerCand(c) && fc.source?.chosen.player === c);
   // "Card.targetedBy": targeted by this spell or ability (any of its target slots)

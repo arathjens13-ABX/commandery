@@ -65,10 +65,13 @@ registerFilterPropPrefix('ManaSpent ', (fc, c, arg) => {
 });
 
 r('HasCounters', (_fc, c) => { const o = obj(c); return !!o && Object.values(o.counters).some((n) => n > 0); });
+// a player who is remembered, or controls something that is (Cut a Deal)
+r('IsRememberedOrController', (fc, c) => !!fc.remembered?.some((id) => (isPlayerCand(c) ? id === 'p:' + c || fc.g.obj(id)?.controller === c : id === c.id)));
 r('IsTriggerRemembered', (fc, c) => !!fc.remembered?.includes(isPlayerCand(c) ? 'p:' + c : c.id));
 r('sameName', (fc, c) => { const o = obj(c); return !!o && !!fc.source && charsOf(fc, o).name === charsOf(fc, fc.source).name; });
 r('attackedThisTurn', (fc, c) => { const o = obj(c); return !!o && fc.g.s.turnInfo.attacked.includes(o.id); });
 registerFilterPropPrefix('ThisTurnEnteredFrom_', (fc, c, arg) => { const o = obj(c); return !!o && fc.g.s.turnInfo.entered.some((e) => e.id === o.id && e.from === arg.toLowerCase()); });
+registerFilterProp('ManaFromTreasure', (fc, c) => { const o = obj(c); return (o?.cast?.kinds?.Treasure ?? 0) > 0; });
 r('hasABasicLandType', (fc, c) => { const o = obj(c); return !!o && charsOf(fc, o).subtypes.some((s) => ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest'].includes(s)); });
 r('cmcEven', (fc, c) => { const o = obj(c); return !!o && charsOf(fc, o).cmc % 2 === 0; });
 r('cmcOdd', (fc, c) => { const o = obj(c); return !!o && charsOf(fc, o).cmc % 2 === 1; });
@@ -115,6 +118,20 @@ const playersOfDefined = (fc: FilterCtx, word: string): PlayerId[] => {
     case 'player': for (const p of fc.g.alivePlayers()) out.push(p.id); break;
     case 'opponent': out.push(...fc.g.opponents(fc.controller)); break;
     case 'you': out.push(fc.controller); break;
+    case 'remembered': case 'rememberedcontroller': for (const x of fc.remembered ?? []) if (x.startsWith('p:')) out.push(x.slice(2)); else { const o = lookup(x); if (o) out.push(o.controller); } break;
+    case 'targeted': case 'targetedplayer': case 'thistargetedplayer': case 'parenttargetedcontroller':
+      for (const t of fc.targets ?? []) { if (t.kind === 'player') out.push(t.id); else { const o = lookup(t.id); if (o) out.push(o.controller); } } break;
+    case 'chosenplayer': case 'choosingplayer': if (fc.source?.chosen.player) out.push(fc.source.chosen.player); break;
+    case 'activeplayer': out.push(fc.g.s.activePlayer); break;
+    case 'triggeredtargetcontroller': { const t = ev?.target; if (t) { if (t.kind === 'player') out.push(t.id); else { const o = lookup(t.id); if (o) out.push(o.controller); } } break; }
+    case 'triggeredactivator': if (ev?.player) out.push(ev.player); break;
+    case 'triggeredattackingplayer': case 'attackingplayer': {
+      const a = fc.g.s.combat?.attackers[0];
+      out.push(a ? lookup(a.id)?.controller ?? fc.g.s.activePlayer : fc.g.s.activePlayer);
+      break;
+    }
+    // the player on the left is the next one in turn order
+    case 'nextopponenttoyourleft': case 'nextplayertoyourleft': out.push(fc.g.nextPlayer(fc.controller)); break;
     // "the enchanted creature's owner" (Become the Pilot)
     case 'enchantedcontroller': { const a = fc.source?.attachedTo; const o = typeof a === 'string' ? lookup(a) : undefined; if (o) out.push(o.controller); break; }
     case 'enchantedowner': { const a = fc.source?.attachedTo; const o = typeof a === 'string' ? lookup(a) : undefined; if (o) out.push(o.owner); break; }
@@ -123,7 +140,9 @@ const playersOfDefined = (fc: FilterCtx, word: string): PlayerId[] => {
   }
   return out;
 };
-for (const w of ['TriggeredTarget', 'TriggeredDefendingPlayer', 'TriggeredPlayer', 'TriggeredCardController', 'TargetedOrController', 'TargetedController', 'ParentTarget', 'DelayTriggerRemembered', 'Player', 'Opponent', 'You', 'EnchantedOwner', 'EnchantedController', 'TriggeredSourceSAController', 'CardController']) {
+for (const w of ['TriggeredTarget', 'TriggeredDefendingPlayer', 'TriggeredPlayer', 'TriggeredCardController', 'TargetedOrController', 'TargetedController', 'ParentTarget', 'DelayTriggerRemembered', 'Player', 'Opponent', 'You', 'EnchantedOwner', 'EnchantedController', 'TriggeredSourceSAController', 'CardController',
+  'Remembered', 'RememberedController', 'Targeted', 'TargetedPlayer', 'ThisTargetedPlayer', 'ParentTargetedController', 'ChosenPlayer', 'ChoosingPlayer', 'ActivePlayer',
+  'TriggeredTargetController', 'TriggeredActivator', 'TriggeredAttackingPlayer', 'AttackingPlayer', 'NextOpponentToYourLeft', 'NextPlayerToYourLeft']) {
   r('ControlledBy ' + w, (fc, c) => { const o = obj(c); return !!o && playersOfDefined(fc, w).includes(o.controller); });
   r('OwnedBy ' + w, (fc, c) => { const o = obj(c); return !!o && playersOfDefined(fc, w).includes(o.owner); });
 }
@@ -154,7 +173,45 @@ const SHARES: Record<string, Shares> = {
   },
   sharesColorWith: (fc, a, b) => { const x = charsOf(fc, a).colors; return charsOf(fc, b).colors.some((t) => x.includes(t)); },
   sharesCardTypeWith: (fc, a, b) => { const x = charsOf(fc, a).types; return charsOf(fc, b).types.some((t) => x.includes(t)); },
+  sharesPermanentTypeWith: (fc, a, b) => { const x = charsOf(fc, a).types; return charsOf(fc, b).types.some((t) => t !== 'instant' && t !== 'sorcery' && x.includes(t)); },
+  sharesLandTypeWith: (fc, a, b) => { const basic = ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest']; const x = charsOf(fc, a).subtypes; return charsOf(fc, b).subtypes.some((t) => basic.includes(t) && x.includes(t)); },
+  SharesCMCWith: (fc, a, b) => charsOf(fc, a).cmc === charsOf(fc, b).cmc,
+  sharesControllerWith: (_fc, a, b) => a.controller === b.controller,
+  sharesOwnerWith: (_fc, a, b) => a.owner === b.owner,
 };
+SHARES.SharesColorWith = SHARES.sharesColorWith;
+
+/** The cards a "shares … with <what>" phrase compares against. */
+function sharedWith(fc: FilterCtx, what: string): GameObject[] {
+  const s = fc.g.s;
+  const get = (id?: string) => (id ? s.objects[id] ?? s.lki[id]?.obj : undefined);
+  const list = (ids: (string | undefined)[]) => ids.map(get).filter((x): x is GameObject => !!x);
+  switch (what) {
+    case 'Equipped': case 'Enchanted': return typeof fc.source?.attachedTo === 'string' ? list([fc.source.attachedTo]) : [];
+    case 'AttachedBy Targeted': return list((fc.targets ?? []).map((t) => (t.kind === 'object' ? (get(t.id)?.attachedTo as string | undefined) : undefined)));
+    case 'ParentTarget': return list((fc.targets ?? []).map((t) => (t.kind === 'object' ? t.id : undefined)));
+    case 'ExiledWith': case 'Exiled': return list(fc.source?.linked ?? []);
+    case 'Discarded': return list(s.turnInfo.entered.filter((e) => e.cause === 'discard').slice(-1).map((e) => e.id));
+    case 'RememberedLKI': return list(fc.remembered ?? []);
+    case 'Convoked': return list(String(fc.source?.cast?.paid?.convoked ?? '').split(','));
+    case 'ReplacedSource': case 'TriggeredAttackerLKICopy': return list([fc.event?.source ?? fc.event?.card]);
+    case 'TopOfLibrary': return list([s.lists[fc.controller].library.at(-1)]);
+    case 'EachTopLibrary': return list(fc.g.alivePlayers().map((p) => s.lists[p.id].library.at(-1)));
+    case 'YourGraveyard': return fc.g.inZone('graveyard', fc.controller);
+    case 'Battlefield': return fc.g.inZone('battlefield');
+    case 'LastCastThisTurn': case 'ThisTurnCast': {
+      const casts = Object.values(s.turnInfo.cast).flat();
+      return list((what === 'ThisTurnCast' ? casts : casts.slice(-2, -1)).map((c) => c.id));
+    }
+    case 'NonToken': return fc.g.inZone('battlefield').filter((o) => !o.isToken);
+  }
+  // "Valid Creature", "ValidExile Card", "ValidGraveyard Creature", "ValidLibrary Creature": every card there that matches
+  const m = /^Valid(Battlefield|Exile|Graveyard|Hand|Library)? (.+)$/.exec(what);
+  if (!m) return [];
+  const zone = (m[1] ?? 'Battlefield').toLowerCase() as GameObject['zone'];
+  const mine = zone === 'graveyard' || zone === 'hand' || zone === 'library';
+  return (mine ? fc.g.inZone(zone, fc.controller) : fc.g.inZone(zone)).filter((o) => matchesFilter(fc, m[2], o));
+}
 for (const [name, fn] of Object.entries(SHARES)) {
   r(name, (fc, c) => { const o = obj(c); return !!o && !!fc.source && fn(fc, o, fc.source); });
   for (const w of ['Remembered', 'Imprinted', 'Targeted', 'TriggeredCard', 'TriggeredNewCard', 'TriggeredAttacker', 'TriggeredCardLKICopy', 'RememberedCard', 'ChosenCard', 'Sacrificed']) {
@@ -169,6 +226,9 @@ for (const [name, fn] of Object.entries(SHARES)) {
       return objs.some((b) => fn(fc, o, b));
     });
   }
+  // every other wording is read by sharedWith; a card never counts as sharing with itself
+  registerFilterPropPrefix(`${name} `, (fc, c, arg) => { const o = obj(c); return !!o && sharedWith(fc, arg).some((b) => b.id !== o.id && fn(fc, o, b)); });
+  registerFilterPropPrefix(`doesNotShare${name.slice(6)} `, (fc, c, arg) => { const o = obj(c); return !!o && !sharedWith(fc, arg).some((b) => b.id !== o.id && fn(fc, o, b)); });
   // "shares a creature type with your commander" (Path of Ancestry, Herald's Horn-likes): wherever the commander is
   r(`${name} Commander`, (fc, c) => {
     const o = obj(c);
@@ -229,6 +289,7 @@ registerFilterPropPrefix('CastSa ', (fc, c, arg) => {
   switch (want) {
     case 'MayPlaySource': return !!fc.source && c.cast.via === fc.source.id;
     case 'ManaSpent': return c.cast.manaSpent > 0;
+    case 'ManaFromTreasure': return (c.cast.kinds?.Treasure ?? 0) > 0;
     case 'OppCtrl': return c.controller !== fc.controller;
     case 'Mayhem': case 'Warp': return c.cast.alt?.toLowerCase() === want.toLowerCase();
     default: return false;
@@ -239,6 +300,14 @@ registerFilterPropPrefix('CastSa ', (fc, c, arg) => {
 r('suspended', (fc, c) => { const o = obj(c); return !!o && o.zone === 'exile' && (o.counters.TIME ?? 0) > 0 && charsOf(fc, o).keywords.some((k) => k.startsWith('Suspend')); });
 // "Creature.FortifiedBy" (C.A.M.P.): the land this Fortification is attached to
 r('FortifiedBy', (fc, c) => { const o = obj(c); return !!o && fc.source?.attachedTo === o.id; });
+// "creature of the noted type" (Banescale Serpent, Favored Enemy): a type noted on the permanent asking
+r('NotedType', (fc, c) => {
+  const o = obj(c);
+  const noted = fc.source?.chosen.noted ?? [];
+  if (!o || !noted.length) return false;
+  const ch = charsOf(fc, o);
+  return ch.keywords.includes('Changeling') || noted.some((t) => ch.subtypes.includes(t));
+});
 r('CardOwner', (fc, c) => isPlayerCand(c) && !!fc.source && fc.source.owner === c);
 r('EnchantedPlayerCtr', (fc, c) => { const o = obj(c); const at = fc.source?.attachedTo; return !!o && !!at && !fc.g.s.objects[at] && o.controller === at; });
 r('EnchantedPlayerCtrl', (fc, c) => { const o = obj(c); const at = fc.source?.attachedTo; return !!o && !!at && !fc.g.s.objects[at] && o.controller === at; });
@@ -368,3 +437,44 @@ registerFilterProp('HauntedBySource', (fc, c) => {
   if (!o || typeof h !== 'string') return false;
   return o.id === h || fc.g.s.turnInfo.entered.some((e) => e.id === o.id && e.oldId === h);
 });
+
+// "the creature with the greatest power / least toughness / lowest mana value", optionally among what one player controls
+// ("greatestPowerControlledByRemembered", "greatestCMC_Artifact", "leastPowerControlledByTriggeredDefendingPlayer")
+const EXTREMES = [
+  'greatestPower', 'leastPower', 'leastToughness', 'lowestCMC', 'yardGreatestPower', 'greatestRememberedCMC', 'lowestRememberedCMC',
+  'greatestPowerControlledByRemembered', 'greatestPowerControlledByYou', 'greatestPowerControlledByCardController',
+  'leastToughnessControlledByOpponent', 'leastToughnessControlledByTriggeredPlayer', 'leastPowerControlledByTriggeredDefendingPlayer',
+  'greatestCMC_Creature', 'greatestCMC_Artifact', 'greatestCMC_CreatureControlledByRemembered', 'greatestCMC_NonLandPermanentControlledByRemembered',
+];
+for (const name of EXTREMES) {
+  const m = /^(yard)?(greatest|least|lowest|Greatest)(Remembered)?(Power|Toughness|CMC)(?:_([A-Za-z]+?))?(?:ControlledBy(\w+))?$/i.exec(name)!;
+  const [, yard, way, ofRemembered, stat, type, who] = m;
+  r(name, (fc, c) => {
+    const o = obj(c);
+    if (!o) return false;
+    const read = (x: GameObject) => { const ch = charsOf(fc, x); return stat === 'Power' ? ch.power ?? 0 : stat === 'Toughness' ? ch.toughness ?? 0 : ch.cmc; };
+    const fits = (x: GameObject) => {
+      const types = charsOf(fc, x).types;
+      if (type === 'NonLandPermanent') return !types.includes('land');
+      if (type) return types.includes(type.toLowerCase());
+      return stat === 'CMC' ? !types.includes('land') : types.includes('creature');
+    };
+    const remembered = fc.remembered ?? [];
+    let players: (PlayerId | undefined)[] | undefined;
+    if (who === 'You') players = [fc.controller];
+    else if (who === 'CardController') players = [o.controller];
+    else if (who === 'Opponent') players = fc.g.opponents(fc.controller);
+    else if (who === 'Remembered') players = remembered.map((id) => (id.startsWith('p:') ? id.slice(2) as PlayerId : fc.g.obj(id)?.controller));
+    else if (who === 'TriggeredPlayer') players = [fc.eventPlayer];
+    else if (who === 'TriggeredDefendingPlayer') { const d = fc.event?.defender; players = [d?.kind === 'player' ? d.id : d ? fc.g.obj(d.id)?.controller : undefined]; }
+    let pool: GameObject[];
+    if (ofRemembered) pool = remembered.flatMap((id) => { const x = fc.g.obj(id); return x ? [x] : []; });
+    else if (yard) pool = fc.g.inZone('graveyard', fc.controller);
+    else if (o.zone === 'battlefield') pool = fc.g.inZone('battlefield');
+    else pool = fc.g.inZone(o.zone, o.zoneOwner);
+    if (players) pool = pool.filter((x) => players!.includes(x.controller));
+    pool = pool.filter(fits);
+    if (!pool.some((x) => x.id === o.id)) return false;
+    return pool.every((x) => (/^greatest/i.test(way) ? read(x) <= read(o) : read(x) >= read(o)));
+  });
+}
