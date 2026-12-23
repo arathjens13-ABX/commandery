@@ -40,6 +40,8 @@ export interface GameObject {
   isToken: boolean;
   /** Set when the card is one of its owner's commanders. */
   commanderKey?: CommanderKey;
+  /** Alchemy intensity once it has been raised; it stays with the card from zone to zone ("perpetually"). */
+  intensity?: number;
   chosen: { color?: Color; /** two chosen colors (Seal of the Guildpact) */ colors?: Color[]; type?: string; player?: PlayerId; card?: ObjectId; /** several chosen cards (Cataclysm) */ cards?: ObjectId[]; name?: string; number?: number; mode?: string; room?: string; /** ChooseDirection: left = next in turn order */ direction?: 'left' | 'right' };
   remembered: string[]; // object ids or "p:<player>"
   imprinted: string[];

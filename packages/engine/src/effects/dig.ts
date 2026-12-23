@@ -1,3 +1,4 @@
+import { EngineUnsupported } from '../resolve.js';
 import { resolveDefined } from '../defined.js';
 import type { PlayerId, ZoneName } from '@commandery/shared';
 import { registerEffect } from '../registry.js';
@@ -18,6 +19,7 @@ registerEffect('Dig', {
     const n = num(ctx, ab, 'DigNum', 1);
     const changeNum = p.ChangeNum === 'All' || p.ChangeNum === 'Any' ? 999 : num(ctx, ab, 'ChangeNum', 1);
     const dest = (p.DestinationZone ?? 'Hand').toLowerCase() as ZoneName;
+    if ((dest as string) === 'ante') throw new EngineUnsupported('Dig to the ante');
     const dest2 = (p.DestinationZone2 ?? 'Library').toLowerCase() as ZoneName;
     for (const pl of playersOf(ctx, ab, 'You') as PlayerId[]) {
       const lib = g.s.lists[pl].library;
