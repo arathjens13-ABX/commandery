@@ -33,7 +33,8 @@ import { TurnHerald, useTurnAlerts } from './turnCues';
 import { RevealTray, SeenPanel, useSeenCards } from './Reveals';
 import { TargetArrows } from './StackFx';
 import { VariantPlaque, planarDieAction } from './Variant';
-import { LeaveGhosts, PlayFlights, useMotionOn, usePlayMotion } from './motion';
+import { PlayFlights, useMotionOn, usePlayMotion } from './motion';
+import { BoardMotion } from './BoardMotion';
 import { HitFx } from './HitFx';
 import { NowStrip, Seat, SourceGlow, StackBar, StackLane, TableFeed, useLastCast } from './LaneTable';
 import { passActions } from './helpers';
@@ -431,7 +432,7 @@ export function GameTable(props: GameTableProps) {
       {!finished && <TurnHerald view={view} readOnly={readOnly} />}
       {!finished && <RevealTray />}
       {!finished && <TargetArrows />}
-      <LeaveGhosts view={view} on={motionOn && !finished} />
+      <BoardMotion view={view} on={motionOn && !finished} render={(o) => <CardFrame d={ctx.cardOf(o)} size="sm" />} />
       <HitFx view={view} on={motionOn && !finished} />
       {!phone && <PingOverlay lines={props.chatLines ?? []} localPing={localPing} />}
       <PlayFlights

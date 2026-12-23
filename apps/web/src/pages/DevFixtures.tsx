@@ -337,6 +337,72 @@ export function withDemoBlocks(view: GameView): GameView {
   };
 }
 
+/**
+ * `&glide=1`: the battlefield in motion, a step every 2.5s: (1) tokens arrive in the first opponent's row and you tap two
+ * lands to cast a spell, (2) a creature dies, one is exiled and yours is bounced to hand, (3) the untap step.
+ */
+export function withDemoGlide(view: GameView, step: number): GameView {
+  const me = view.you ?? view.players[0]!.id;
+  const opps = view.players.filter((p) => p.id !== me);
+  const objects = { ...view.objects };
+  const zones = Object.fromEntries(Object.entries(view.zones).map(([k, z]) => [k, { ...z, battlefield: [...z.battlefield], graveyard: [...z.graveyard], exile: [...z.exile], hand: [...z.hand] }]));
+  let players = view.players;
+  let stack = view.stack;
+  const bf = (pid: string) => zones[pid]!.battlefield;
+  const first = (pid: string, type: string) => bf(pid).find((id) => objects[id]?.types?.includes(type));
+  const o1 = opps[0]!;
+  const o2 = opps[1] ?? o1;
+  const o3 = opps[2] ?? o2;
+  // tokens for the first opponent, put in front so the rest of the row has to move over
+  if (step >= 1) {
+    const base = objects[first(o1.id, 'creature')!]!;
+    const ids = [0, 1, 2].map((i) => `gl-tok${i}`);
+    ids.forEach((id) => (objects[id] = { ...base, id, cardId: undefined, name: 'Spirit', isToken: true, tokenScript: 'w_1_1_spirit_flying', power: 1, toughness: 1, counters: {} }));
+    zones[o1.id]!.battlefield = [...ids, ...bf(o1.id)];
+  }
+  const myLands = bf(me).filter((id) => objects[id]?.types?.includes('land'));
+  if (step === 1) {
+    for (const id of myLands) objects[id] = { ...objects[id]!, tapped: true };
+    stack = [{ id: 'gl-spell', controller: me, kind: 'spell', name: 'Fire Lance', text: 'Fire Lance deals 3 damage to any target.', targets: [] }];
+  }
+  if (step >= 2) {
+    for (const id of myLands) objects[id] = { ...objects[id]!, tapped: true };
+    const myCreature = first(me, 'creature');
+    if (myCreature) objects[myCreature] = { ...objects[myCreature]!, tapped: true };
+    const dies = first(o2.id, 'creature');
+    if (dies) {
+      const g = { ...objects[dies]!, id: 'gl-gy', zone: 'graveyard' as const };
+      delete objects[dies];
+      objects[g.id] = g;
+      zones[o2.id]!.battlefield = bf(o2.id).filter((x) => x !== dies);
+      zones[o2.id]!.graveyard.push(g.id);
+    }
+    const exiled = o3.id !== o2.id ? first(o3.id, 'creature') : bf(o1.id).find((id) => !id.startsWith('gl-') && objects[id]?.types?.includes('land'));
+    if (exiled) {
+      const owner = objects[exiled]!.owner;
+      const e = { ...objects[exiled]!, id: 'gl-ex', zone: 'exile' as const };
+      delete objects[exiled];
+      objects[e.id] = e;
+      zones[owner]!.battlefield = bf(owner).filter((x) => x !== exiled);
+      zones[owner]!.exile.push(e.id);
+    }
+  }
+  if (step >= 3) {
+    for (const id of bf(me)) if (objects[id]) objects[id] = { ...objects[id]!, tapped: false };
+    // and one of your creatures goes back to your hand
+    const back = first(me, 'creature');
+    if (back) {
+      const h = { ...objects[back]!, id: 'gl-hand', zone: 'hand' as const, tapped: false };
+      delete objects[back];
+      objects[h.id] = h;
+      zones[me]!.battlefield = bf(me).filter((x) => x !== back);
+      zones[me]!.hand.push(h.id);
+      players = players.map((p) => (p.id === me ? { ...p, handCount: p.handCount + 1 } : p));
+    }
+  }
+  return { ...view, objects, zones, players, stack, version: view.version + step + 1 };
+}
+
 export function DevFixturesPage() {
   const fixtures = useMemo(loadFixtures, []);
   const want = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('f') : null;
@@ -429,6 +495,14 @@ export function DevFixturesPage() {
     return () => clearTimeout(t);
   }, [demoEffects, fxStep]);
   if (fx4 && demoEffects) fx4 = { ...fx4, view: withDemoEffects(fx4.view, fxStep) };
+  const demoGlide = params.get('glide') === '1';
+  const [glideStep, setGlideStep] = useState(0);
+  useEffect(() => {
+    if (!demoGlide || glideStep >= 3) return;
+    const t = setTimeout(() => setGlideStep((n) => n + 1), 2500);
+    return () => clearTimeout(t);
+  }, [demoGlide, glideStep]);
+  if (fx4 && demoGlide) fx4 = { ...fx4, view: withDemoGlide(fx4.view, glideStep) };
   // `?src=1`: the pending decision names a card in my hand as its source (to eyeball the source thumbnail)
   const demoSrc = typeof location !== 'undefined' && new URLSearchParams(location.search).get('src') === '1';
   const fx = fx4 && demoSrc && fx4.view.pending?.mine && fx4.view.you ? { ...fx4, view: { ...fx4.view, pending: { ...fx4.view.pending, decision: { ...fx4.view.pending.decision, sourceId: fx4.view.zones[fx4.view.you]?.hand.at(-1) } } } } : fx4;
