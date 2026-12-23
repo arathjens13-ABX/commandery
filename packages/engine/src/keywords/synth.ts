@@ -361,3 +361,30 @@ registerKeyword('Provoke', {
     }];
   },
 });
+
+// Haunt (702.55): "When this creature dies / this spell is put into a graveyard from the stack, exile it haunting target creature."
+// "When the creature it haunts dies" (and, for a creature, when this enters) the card's own effect happens.
+registerKeyword('Haunt', {
+  // an instant or sorcery with haunt does the same thing as its haunt effect when it resolves (the card's only spell ability)
+  abilities(g, o, arg) {
+    const f = g.def(o)?.faces[0];
+    if (!f || f.types.cardTypes.includes('Creature') || !f.svars[arg]) return [];
+    const sp = parseInlineScript(f.svars[arg].replace(/^DB\$/, 'SP$'), 'SP');
+    return sp ? [sp] : [];
+  },
+  triggers(g, o, arg) {
+    const isCreature = g.def(o)?.faces[0]?.types.cardTypes.includes('Creature') ?? false;
+    const out: { trigger: ScriptAbility; svars: Record<string, string> }[] = [{
+      trigger: t(`Mode$ ChangesZone | Origin$ ${isCreature ? 'Battlefield' : 'Stack'} | Destination$ Graveyard | ValidCard$ Card.Self |${isCreature ? '' : ' TriggerZones$ Graveyard |'} Execute$ KWHaunt | TriggerDescription$ Haunt`),
+      svars: { KWHaunt: 'DB$ Haunt | ValidTgts$ Creature | TgtPrompt$ Select target creature to haunt' },
+    }, {
+      trigger: t(`Mode$ ChangesZone | Origin$ Battlefield | Destination$ Graveyard | ValidCard$ Creature.HauntedBySource | TriggerZones$ Exile | Execute$ ${arg} | TriggerDescription$ Haunted creature dies`),
+      svars: {},
+    }];
+    if (isCreature) out.push({
+      trigger: t(`Mode$ ChangesZone | Destination$ Battlefield | ValidCard$ Card.Self | Execute$ ${arg} | TriggerDescription$ Haunt enters`),
+      svars: {},
+    });
+    return out;
+  },
+});

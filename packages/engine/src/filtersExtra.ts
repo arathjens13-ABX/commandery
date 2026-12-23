@@ -351,3 +351,11 @@ registerFilterPropPrefix('EnchantedBy Aura', (fc, c, arg) => {
   }
   return false;
 });
+
+// "Creature.HauntedBySource": the creature this (exiled) card haunts; a creature that just died is matched through its old id
+registerFilterProp('HauntedBySource', (fc, c) => {
+  const o = obj(c);
+  const h = fc.source?.special?.haunting;
+  if (!o || typeof h !== 'string') return false;
+  return o.id === h || fc.g.s.turnInfo.entered.some((e) => e.id === o.id && e.oldId === h);
+});
