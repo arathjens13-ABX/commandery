@@ -28,6 +28,8 @@ registerEffect('Vote', {
     // starting with you, then in turn order
     const order = g.apnap(ctx.controller).filter((x) => alive.has(x));
     const votes = new Map<string, number>();
+    // "You choose how each player votes this turn." (Illusion of Choice)
+    const voter = (who: PlayerId): PlayerId => (g.s.voteControl?.turn === g.s.turn && g.player(g.s.voteControl.by).status === 'playing' ? g.s.voteControl.by : who);
     const say: string[] = [];
     // who voted for what, for "whenever players finish voting" triggers (Erestor of the Council, Model of Unity)
     const ballots: Record<string, string> = {};
@@ -39,7 +41,7 @@ registerEffect('Vote', {
       for (const who of order) {
         const cands = p.VotePlayer === 'Other' ? everyone.filter((x) => x !== who) : everyone;
         if (!cands.length) continue;
-        const resp = yield { kind: 'chooseOption', purpose: 'other', player: who, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: vote for ${p.VotePlayer === 'Other' ? 'another player' : 'a player'}`, options: cands.map((x) => ({ id: x, label: g.pn(x) })), min: 1, max: 1, cancellable: false };
+        const resp = yield { kind: 'chooseOption', purpose: 'other', player: voter(who), sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: vote for ${p.VotePlayer === 'Other' ? 'another player' : 'a player'}`, options: cands.map((x) => ({ id: x, label: g.pn(x) })), min: 1, max: 1, cancellable: false };
         const pick = resp.kind === 'options' && cands.includes(resp.ids[0] as PlayerId) ? resp.ids[0] : cands[0];
         counts[pick] = (counts[pick] ?? 0) + 1;
         ballots[who] = pick;
@@ -56,7 +58,7 @@ registerEffect('Vote', {
       if (!cands.length) { g.log(`${ctx.sourceName}: there is nothing to vote for.`); return; }
       for (const who of order) {
         const resp = yield {
-          kind: 'chooseCards', purpose: 'other', player: who, prompt: `${ctx.sourceName}: vote ${p.VoteMessage ?? 'for a permanent'}`, sourceId: ctx.source?.id,
+          kind: 'chooseCards', purpose: 'other', player: voter(who), prompt: `${ctx.sourceName}: vote ${p.VoteMessage ?? 'for a permanent'}`, sourceId: ctx.source?.id,
           from: cands.map((o) => o.id), min: 1, max: 1, cancellable: false,
         };
         const id = resp.kind === 'cards' && resp.cards[0] && cands.some((o) => o.id === resp.cards[0]) ? resp.cards[0] : cands[0].id;
@@ -83,7 +85,7 @@ registerEffect('Vote', {
     const label = (n: string) => (svarAbility(ctx.svars, n)?.params.SpellDescription ?? n).replace(/CARDNAME/g, ctx.sourceName);
     for (const who of order) {
       const resp = yield {
-        kind: 'chooseOption', purpose: 'mode', player: who, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: vote`,
+        kind: 'chooseOption', purpose: 'mode', player: voter(who), sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: vote${voter(who) === who ? '' : ` for ${g.pn(who)}`}`,
         options: names.map((n) => ({ id: n, label: label(n) })), min: 1, max: 1, cancellable: false,
       };
       const pick = resp.kind === 'options' && names.includes(resp.ids[0]) ? resp.ids[0] : names[0];
@@ -94,7 +96,7 @@ registerEffect('Vote', {
       // "While voting, you may vote an additional time" (The Valeyard, Tivit, Seller of Secrets)
       for (let k = playerStaticNum(g, who, 'AdditionalOptionalVote'); k > 0; k--) {
         const r2 = yield {
-          kind: 'chooseOption', purpose: 'mode', player: who, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: you may vote an additional time`,
+          kind: 'chooseOption', purpose: 'mode', player: voter(who), sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: you may vote an additional time`,
           options: [...names.map((n) => ({ id: n, label: label(n) })), { id: '__skip', label: "Don't vote again" }], min: 1, max: 1, cancellable: false,
         };
         const p2 = r2.kind === 'options' ? r2.ids[0] : '__skip';

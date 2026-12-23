@@ -43,6 +43,18 @@ export function* performSBA(g: G): Gen<boolean> {
     // effects that last "for as long as it has a <kind> counter on it" (ForgetCounter$)
     if (g.s.effects.some((e) => e.whileCounter)) {
       const before = g.s.effects.length;
+      // control that lasted only while the counter did goes back (Shield Broker)
+      for (const e of g.s.effects) if (e.whileCounter && e.objs && e.mods.control) {
+        for (const id of e.objs) {
+          const o = g.obj(id);
+          const prev = e.mods.prevControl?.[id];
+          if (!o || !prev || (o.counters[e.whileCounter] ?? 0) > 0 || o.controller !== e.mods.control) continue;
+          o.controller = g.player(prev).status === 'playing' ? prev : o.owner;
+          o.ctrlTs = g.ts();
+          changed = true;
+          g.log(`${g.r(o)} returns to ${g.pn(o.controller)}'s control.`);
+        }
+      }
       for (const e of g.s.effects) if (e.whileCounter && e.objs) e.objs = e.objs.filter((id) => (g.s.objects[id]?.counters[e.whileCounter!] ?? 0) > 0);
       g.s.effects = g.s.effects.filter((e) => !e.whileCounter || !e.objs || e.objs.length > 0);
       if (g.s.effects.length !== before) { changed = true; g.touch(); }
