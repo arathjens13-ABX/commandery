@@ -358,9 +358,10 @@ function gainAbilitiesOf(g: G, e: EffInst, o: GameObject, c: Chars, p: Record<st
 function applyInstLayerPart(g: G, e: EffInst, o: GameObject, c: Chars, layer: string): void {
   const m = e.mods as Mods & { setPowerExpr?: string; setToughnessExpr?: string };
   const ev = (expr: string): number => {
-    const src = e.source ?? o;
+    // "AddPower$ AffectedX" (Coat of Arms, Alpha Status): the SVar is evaluated from the point of view of the affected creature
+    const src = expr === 'AffectedX' ? o : e.source ?? o;
     try {
-      const v = evalValue(ctxForSource(g, src, e.svars ?? src ? (e.svars ?? g.face(src).svars) : {}), expr);
+      const v = evalValue(ctxForSource(g, src, e.svars ?? (e.source ?? o) ? (e.svars ?? g.face(e.source ?? o).svars) : {}), expr);
       return typeof v === 'number' ? v : parseInt(String(v), 10) || 0;
     } catch (err) {
       if (err instanceof UnsupportedValue) return 0; // characteristics never throw: unknown expressions read 0 outside resolution (REGISTRY rule 7)

@@ -145,6 +145,17 @@ export function* moveObject(g: G, id: ObjectId, to: ZoneName, opts: MoveOpts = {
       else evx.counters = { ...(evx.counters ?? opts.counters ?? {}), P1P1: ((evx.counters ?? opts.counters ?? {})['P1P1'] ?? 0) + 1 };
     }
   }
+  // "enters with N loyalty counters" is a counters-put event too: Doubling Season, Hardened Scales, Vorinclex (122.6, 614.1c)
+  if (dest === 'battlefield' && from !== 'battlefield' && !opts.raw && !opts.faceDown && !old.faceDown && (evx.counters ?? opts.counters ?? {})['LOYALTY'] === undefined) {
+    try {
+      const printed = parseInt(g.face(old).loyalty ?? '', 10);
+      if (printed > 0) {
+        const ctl = opts.controller ?? (from === 'stack' ? old.controller : old.owner);
+        const rep = yield* applyReplacements(g, { type: 'AddCounter', target: { kind: 'object', id: old.id }, amount: printed, extra: { counter: 'LOYALTY', placer: ctl, entering: true } });
+        evx.counters = { ...(evx.counters ?? opts.counters ?? {}), LOYALTY: rep.prevented ? 0 : rep.ev.amount ?? printed };
+      }
+    } catch { /* faces without loyalty fall through to finishMove */ }
+  }
   const moved = finishMove(g, old, lki, from, dest, { ...opts, tapped: evx.tapped ?? opts.tapped, counters: evx.counters ?? opts.counters });
   if (moved && riotHaste > 0) {
     g.s.effects.push({ id: ++g.s.nextMisc, ts: g.ts(), turn: g.s.turn, controller: moved.controller, source: moved.id, duration: 'forever', objs: [moved.id], mods: { addKeywords: ['Haste'] } });
