@@ -890,4 +890,52 @@ describe('Granted cascade', () => {
     expect(named(game, opp, 'Grizzly Bears').length).toBe(1);
     expect(game.g.s.delayed.length).toBe(0);
   });
+  it('Satya: the copy is sacrificed at end of turn unless its mana value in energy is paid', () => {
+    const run = (energy: number, pay: boolean) => {
+      const { game, me, opp } = setup(['Satya, Aetherflux Genius', 'Hill Giant'], [], [], [], 2);
+      game.g.player(me).counters['ENERGY'] = energy;
+      const satya = ready(game, find(game, 'Satya, Aetherflux Genius', me)!);
+      ready(game, find(game, 'Hill Giant', me)!);
+      const no: Answer = (d) => (d.kind === 'chooseOption' && d.options.some((o) => /^(no|decline)$/i.test(o.id)) ? { kind: 'options', ids: [d.options.find((o) => /^(no|decline)$/i.test(o.id))!.id] } : undefined);
+      attackWith(game, me, opp, [satya], both(targetIs({ kind: 'object', id: find(game, 'Hill Giant', me)! }), pay ? yes : no));
+      return { giants: named(game, me, 'Hill Giant').length, energy: game.g.player(me).counters['ENERGY'] ?? 0 };
+    };
+    // Hill Giant has mana value 4. Energy 2 + 2 from the trigger = 4: pay it all and keep the token, or decline and lose it
+    expect(run(2, true)).toEqual({ giants: 2, energy: 0 });
+    expect(run(2, false)).toEqual({ giants: 1, energy: 4 });
+    // energy 0 + 2 = 2 < 4: cannot pay, the token is sacrificed
+    expect(run(0, true)).toEqual({ giants: 1, energy: 2 });
+  });
+  it('Academy Manufactor: one Manufactor makes one of each, two make three of each', () => {
+    const count = (n: number) => {
+      const { game, me } = setup(Array(n).fill('Academy Manufactor'), ['Grizzly Bears'], [], [], 2);
+      const src = find(game, 'Academy Manufactor', me)!;
+      run(game, me, src, 'Token', { TokenScript: 'c_a_treasure_sac' }, {});
+      settleNow(game);
+      return ['Clue Token', 'Food Token', 'Treasure Token'].map((t) => named(game, me, t).length);
+    };
+    expect(count(0 + 1)).toEqual([1, 1, 1]);
+    expect(count(2)).toEqual([3, 3, 3]);
+  });
+  it('Shiko and Narset: the second spell is copied when it targets, otherwise a card is drawn', () => {
+    const go = (second: string, tgt: 'bears' | 'player' | 'none') => {
+      const { game, me, opp } = setup(['Shiko and Narset, Unified'], ['Shock', second], ['Grizzly Bears'], ['Hill Giant', 'Island', 'Island', 'Island'], 2);
+      const bears = find(game, 'Grizzly Bears', opp)!;
+      addMana(game, me, { R: 6, U: 6, C: 6 });
+      game.refreshPending();
+      castName(game, 'Shock', both(targetIs({ kind: 'player', id: opp }), yes));
+      settleNow(game);
+      const handBefore = game.g.inZone('hand', me).length;
+      castName(game, second, both(tgt === 'bears' ? targetIs({ kind: 'object', id: bears }) : tgt === 'player' ? targetIs({ kind: 'player', id: opp }) : (() => undefined) as Answer, yes));
+      settleNow(game);
+      return { handDelta: game.g.inZone('hand', me).length - handBefore, copies: game.g.s.log.filter((l) => /copies|copy/i.test(l.text) && !/Flurry/.test(l.text)).length };
+    };
+    const targeted = go('Shock', 'player');
+    const permanentTarget = go('Shock', 'bears');
+    expect(permanentTarget.handDelta).toBe(-1);
+    const untargeted = go('Divination', 'none');
+    expect(targeted.handDelta).toBe(-1);
+    expect(targeted.copies).toBe(1);
+    expect(untargeted.handDelta).toBeGreaterThanOrEqual(2);
+  });
 });
