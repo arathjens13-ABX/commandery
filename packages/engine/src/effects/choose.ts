@@ -48,7 +48,9 @@ registerEffect('ChooseCard', {
       if (p.Choices) pool = pool.filter((o) => matchesFilter(fc, p.Choices, o));
       // "ControlledByPlayer$ Chooser": each chooser picks among their own cards; otherwise among the named players' cards
       if (p.ControlledByPlayer) {
-        const owners = p.ControlledByPlayer === 'Chooser' ? [who] : resolveDefined(ctx, p.ControlledByPlayer).players;
+        // Left / Right: the neighbour of whoever is choosing (Grenzo's Rebuttal)
+        const ring = g.apnap(who);
+        const owners = p.ControlledByPlayer === 'Chooser' ? [who] : p.ControlledByPlayer === 'Left' ? [ring[1] ?? who] : p.ControlledByPlayer === 'Right' ? [ring[ring.length - 1]] : resolveDefined(ctx, p.ControlledByPlayer).players;
         pool = pool.filter((o) => owners.includes(o.zone === 'battlefield' || o.zone === 'stack' ? o.controller : o.owner));
       }
       // "ChooseEach$ Artifact & Creature & Enchantment & Planeswalker" (Cataclysm-style): one card of each type, if any

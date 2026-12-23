@@ -29,6 +29,12 @@ export function emitDiscardedAll(g: G, player: PlayerId, ids: (string | undefine
   if (cards.length) emit(g, { type: 'DiscardedAll', player, amount: cards.length, card: cards[0], extra: { cards } });
 }
 
+/** Add to one of this turn's running counts. */
+function bump(s: G['s'], key: string, n = 1): void {
+  const t = (s.turnInfo.tally ??= {});
+  t[key] = (t[key] ?? 0) + n;
+}
+
 export function emit(g: G, ev: GameEvent, lookback?: LKI[]): void {
   const s = g.s;
   // per-turn records for PlayerCount…$SacrificedThisTurn / CardsDiscardedThisTurn
@@ -40,6 +46,11 @@ export function emit(g: G, ev: GameEvent, lookback?: LKI[]): void {
   }
   // a permanent entering under a non-owner's control starts out controlled by them (sba.ts ChangesController tracking)
   if (ev.type === 'ChangesZone' && ev.to === 'battlefield' && ev.card) { const o = s.objects[ev.card]; if (o && o.controller !== o.owner) (o.special ??= {}).lastCtrl = o.controller; }
+  // counts read later in the turn (Count$ScryThisTurn, CountersAddedThisTurn, damage received, DamageThisTurn)
+  if (ev.type === 'Scry' && ev.player) bump(s, `scry:${ev.player}`);
+  if (ev.type === 'CounterAdded' && ev.card && ev.extra?.placer) bump(s, `ctr:${ev.extra.counter}:${ev.extra.placer}:${ev.card}`, ev.amount ?? 0);
+  if (ev.type === 'DamageDone' && ev.target?.kind === 'object') bump(s, `dmgto:${ev.target.id}`, ev.amount ?? 0);
+  if (ev.type === 'DamageDone' && ev.target?.kind === 'player' && ev.source) bump(s, `dmgpl:${ev.source}>${ev.target.id}`, ev.amount ?? 0);
   // Gravestorm: permanents put into a graveyard from the battlefield this turn
   if (ev.type === 'ChangesZone' && ev.from === 'battlefield' && ev.to === 'graveyard') { const t = (s.turnInfo.tally ??= {}); t.bf2gy = (t.bf2gy ?? 0) + 1; }
   const seen = new Set<string>();

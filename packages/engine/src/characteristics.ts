@@ -413,7 +413,7 @@ function applyInstLayerPart(g: G, e: EffInst, o: GameObject, c: Chars, layer: st
       if (addKw) for (const k of addKw) if (k === 'Cascade' || !c.keywords.some((x) => x.toLowerCase() === k.toLowerCase())) c.keywords.push(k);
       if (m.addScripts) {
         for (const sc of m.addScripts) {
-          if (sc.kind === 'SP' || sc.kind === 'AB') c.abilities.push(sc.ab);
+          if (sc.kind === 'SP' || sc.kind === 'AB') c.abilities.push(withHost(sc.ab, e.source?.id, sc.svars));
           else if (sc.kind === 'T') c.triggers.push(sc.ab);
           else if (sc.kind === 'S') c.statics.push(sc.ab);
           else if (sc.kind === 'R') c.replacements.push(sc.ab);
@@ -433,7 +433,7 @@ function applyInstLayerPart(g: G, e: EffInst, o: GameObject, c: Chars, layer: st
               if (kind === 'T') c.triggers.push(ab);
               else if (kind === 'S') c.statics.push(ab);
               else if (kind === 'R') c.replacements.push(ab);
-              else c.abilities.push(ab);
+              else c.abilities.push(withHost(ab, e.source?.id, e.svars));
               if (e.svars) for (const [k, v] of Object.entries(e.svars)) if (!(k in c.svars)) c.svars[k] = v;
               else if (e.source) Object.assign(c.svars, {});
             }
@@ -647,4 +647,10 @@ export const isLegendary = (c: Chars) => c.supertypes.some((t) => t === 'Legenda
 export function cardChars(g: G, id: string): Chars | undefined {
   const o = g.s.objects[id];
   return o ? chars(g, o) : undefined;
+}
+
+/** A granted ability that names its grantor ("OriginalHost") carries that card's id. */
+function withHost<T extends { raw: string; params: Record<string, string> }>(ab: T, host: string | undefined, svars: Record<string, string> | undefined): T {
+  const named = (t: string) => t.includes('OriginalHost');
+  return host && (named(ab.raw) || Object.values(svars ?? {}).some(named)) ? { ...ab, params: { ...ab.params, OriginalHostId: host } } : ab;
 }
