@@ -334,6 +334,7 @@ export function addCounters(g: G, target: TargetRef, type: string, n: number, pl
     // replacement effects (doublers) are applied by the AddCounter effect handler via applyCounterModifiers
     const before = o.counters[type] ?? 0;
     o.counters[type] = before + n;
+    { const tl = (g.s.turnInfo.tally ??= {}); const k = `ctrOn:${o.id}:${type}:${placer ?? o.controller}`; tl[k] = (tl[k] ?? 0) + n; }
     g.touch();
     emit(g, { type: 'CounterAdded', card: o.id, amount: n, player: o.controller, extra: { counter: type, old: before, new: before + n, placer: placer ?? o.controller } });
     return n;

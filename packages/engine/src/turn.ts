@@ -448,6 +448,8 @@ function* untapStep(g: G): Gen<void> {
     for (const a of g.inZone('battlefield')) if (a.attachedTo === o.id) a.phasedOut = true;
     g.touch(); g.log(`${g.r(o)} phases out.`);
   }
+  // "if it started the turn untapped" (Rasputin Dreamweaver): noted before anything untaps
+  for (const o of g.inZone('battlefield')) if (!o.tapped) (s.turnInfo.tally ??= {})[`untappedStart:${o.id}`] = 1;
   const untapped: string[] = [];
   for (const o of g.battlefieldOf(s.activePlayer)) {
     // exerted creatures skip exactly one untap step (702.124)
