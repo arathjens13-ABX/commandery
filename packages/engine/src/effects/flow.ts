@@ -68,7 +68,7 @@ function* runWithBase(ctx: Ctx, subName: string, ref: string, useImprinted: bool
 }
 
 registerEffect('RepeatEach', {
-  handledParams: ['RepeatSubAbility', 'RepeatPlayers', 'RepeatCards', 'DefinedCards', 'UseImprinted', 'Zone', 'StartingWith', 'ClearRememberedBeforeLoop', 'ClearRemembered', 'DamageMap', 'ChangeZoneTable', 'ChooseOrder', 'AmountFromVotes'],
+  handledParams: ['RepeatSubAbility', 'RepeatPlayers', 'RepeatCards', 'DefinedCards', 'UseImprinted', 'Zone', 'StartingWith', 'ClearRememberedBeforeLoop', 'ClearRemembered', 'DamageMap', 'ChangeZoneTable', 'ChooseOrder', 'AmountFromVotes', 'RepeatTargeted', 'RepeatTypesFrom'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;
@@ -84,7 +84,20 @@ registerEffect('RepeatEach', {
     if (!sub) throw new EngineUnsupported('RepeatEach without RepeatSubAbility');
     if (p.ClearRememberedBeforeLoop === 'True') ctx.remembered.length = 0;
     const imp = p.UseImprinted === 'True';
-    if (p.RepeatPlayers) {
+    // "for each card type among them, you may ..." (Atraxa): the type is chosen for that pass
+    const types = /^Valid(\w+) (.+)$/.exec(p.RepeatTypesFrom ?? '');
+    if (types) {
+      const fc = filterCtxOf(ctx);
+      const found = new Set(g.inZone(types[1].toLowerCase() as GameObject['zone']).filter((o) => matchesFilter(fc, types[2], o)).flatMap((o) => chars(g, o).types));
+      const src = ctx.source && g.obj(ctx.source.id) ? g.obj(ctx.source.id)! : ctx.source;
+      if (!src) throw new EngineUnsupported('RepeatEach types without a source');
+      const before = src.chosen.type;
+      for (const t of found) { src.chosen.type = t[0].toUpperCase() + t.slice(1); ctx.source = src; yield* runChain(ctx, svarAbility(ctx.svars, sub)!, sub, ctx.targets); }
+      src.chosen.type = before;
+    } else if (p.RepeatTargeted) {
+      // "for each of those players" (Kaboom!): one pass per target
+      for (const t of [...ctx.targets]) yield* runWith(ctx, sub, t.kind === 'player' ? 'p:' + t.id : t.id, imp);
+    } else if (p.RepeatPlayers) {
       let players = [...new Set(resolveDefined(ctx, p.RepeatPlayers).players)].filter((x) => g.player(x).status === 'playing');
       // turn order starting with the active player (APNAP), or "StartingWith"
       const start = p.StartingWith ? resolveDefined(ctx, p.StartingWith).players[0] : g.s.activePlayer;
