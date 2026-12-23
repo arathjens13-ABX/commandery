@@ -9,6 +9,7 @@ import { placeOnLibrary } from './scry.js';
 import type { GameObject } from '../state.js';
 import { chars } from '../characteristics.js';
 import { enterAttacking } from '../combat.js';
+import { imprintMoved } from './changeZone.js';
 
 registerEffect('Dig', {
   handledParams: ['Chooser', 'Choser', 'DigNum', 'ChangeNum', 'ChangeValid', 'DestinationZone', 'DestinationZone2', 'LibraryPosition', 'LibraryPosition2', 'Reveal', 'RestRandomOrder', 'Optional', 'Defined', 'ValidTgts', 'Mandatory', 'NoReveal', 'SelectPrompt', 'AnyNumber', 'ForceRevealToController', 'RememberRevealed', 'RememberChanged', 'Tapped', 'Imprint', 'ExileFaceDown', 'LinkToSource', 'WithMayLook', 'SkipReorder', 'NoLooking', 'OptionalAbilityPrompt', 'PromptToSkipOptionalAbility', 'WithTotalCMC', 'Attacking', 'FaceDown', 'FaceDownPower', 'FaceDownToughness', 'FaceDownSetType', 'GainControl', 'RevealOptional'],
@@ -83,6 +84,7 @@ registerEffect('Dig', {
         if (m && p.WithMayLook === 'True' && m.faceDown) (m.special ??= {}).lookBy = ctx.controller;
         if (m && p.RememberChanged === 'True') ctx.remembered.push(m.id);
         if (m && p.LinkToSource === 'True' && ctx.source) (ctx.source.linked ??= []).push(m.id);
+        if (m && p.Imprint === 'True') imprintMoved(ctx, ab, m);
       }
       if (picked.length) g.log(`${g.pn(pl)} puts ${picked.length} card${picked.length > 1 ? 's' : ''} into the ${dest}.`);
     }
