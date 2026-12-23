@@ -211,11 +211,13 @@ export function* activateManaAbility(g: G, player: PlayerId, obj: GameObject, ab
   const before = { ...g.player(player).mana };
   yield* runChain(ctx, ab);
   // what this activation produced (Mana Reflection / Zendikar Resurgent: "add one mana of any type that land produced")
-  applyProduceManaReplacements(g, player, obj, before);
+  // "if you tap a permanent for mana" (106.12): only abilities with {T} in their cost, not Ashnod's Altar
+  const tappedForMana = /(^|\s)T(\s|$)/.test(ab.params.Cost ?? '');
+  if (tappedForMana) applyProduceManaReplacements(g, player, obj, before);
   const after = g.player(player).mana;
   const produced: ManaSymbol[] = [];
   for (const sy of MANA_SYMBOLS) for (let k = before[sy]; k < after[sy]; k++) produced.push(sy);
-  emit(g, { type: 'TapsForMana', card: obj.id, player, extra: { ability: abIdx, produced } });
+  if (tappedForMana) emit(g, { type: 'TapsForMana', card: obj.id, player, extra: { ability: abIdx, produced } });
   yield* resolveManaTriggers(g);
   return true;
 }

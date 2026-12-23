@@ -1,5 +1,5 @@
 import { registerEffect } from '../registry.js';
-import { moveObject } from '../ops.js';
+import { moveObject, simultaneous } from '../ops.js';
 import { emit, emitDiscardedAll } from '../events.js';
 import { playersOf, num, chooseCards } from './util.js';
 import { matchesFilter, filterCtxFor } from '../filters.js';
@@ -28,6 +28,8 @@ registerEffect('Sacrifice', {
       return;
     }
     if (valid === 'Targeted') { for (const r of resolveDefined(ctx, 'Targeted').objects) yield* doSac(r.id, r.controller); return; }
+    // 101.4: everyone chooses first (APNAP), then all the permanents are sacrificed at once (Innocent Blood with Blood Artist)
+    const picks: Array<[string, string]> = [];
     for (const p of playersOf(ctx, ab, 'You')) {
       const fc = filterCtxFor(g, p, ctx.source, ctx.svars);
       fc.x = ctx.x;
@@ -35,8 +37,9 @@ registerEffect('Sacrifice', {
       if (!fc.remembered) fc.remembered = ctx.remembered;
       const cands = g.battlefieldOf(p).filter((o) => matchesFilter(fc, valid, o) && !queryStatic(g, 'CantSacrifice', o, { causeController: ctx.controller, triggered: !!ctx.trigger }));
       const chosen = yield* chooseCards(ctx, p, cands, ab.params.AnyNumber === 'True' ? 0 : Math.min(n, cands.length), Math.min(n, cands.length), ab.params.AnyNumber === 'True' ? `${ctx.sourceName}: choose any number to sacrifice` : `Choose ${n} permanent${n > 1 ? 's' : ''} to sacrifice`);
-      for (const o of chosen) yield* doSac(o.id, p);
+      for (const o of chosen) picks.push([o.id, p]);
     }
+    yield* simultaneous(g, function* () { for (const [id, p] of picks) yield* doSac(id, p); });
   },
 });
 

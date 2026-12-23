@@ -127,7 +127,7 @@ function matchesAlt(fc: FilterCtx, alt: ParsedAlt, cand: GameObject | PlayerId):
     if (!host) return false;
     if (!definedSet(fc, lowerType).objs.some((o) => o.id === host)) return false;
   } else if (!typeMatches(fc, alt.type, cand, sameNameRel)) return false;
-  for (const p of alt.props) if (!(sameNameRel && p.text === 'sameName') && !(attachedRel && p.text === 'Attached') && !propMatches(fc, p.text, cand)) return false;
+  for (const p of alt.props) if (!(sameNameRel && p.text === 'sameName') && !(attachedRel && p.text === 'Attached') && !(DEFINED_WORDS.has(lowerType) && p.text === 'Self') && !propMatches(fc, p.text, cand)) return false;
   return true;
 }
 
