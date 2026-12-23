@@ -19,8 +19,10 @@ export function* checkpoint(g: G): Gen<void> {
     if (g.finished()) return;
     cleanupEffects(g);
     emit(g, { type: 'Always' }); // state triggers (603.8)
+    const waiting = g.s.pending.length > 0;
     const b = yield* putPendingTriggers(g);
-    if (!a && !b) return;
+    // a trigger with no legal target is dropped here, which can free its source to leave (a Saga after its last chapter)
+    if (!a && !b && !(waiting && (yield* performSBA(g)))) return;
   }
   throw new Error('checkpoint did not converge');
 }

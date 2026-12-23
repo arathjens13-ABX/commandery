@@ -55,13 +55,14 @@ export function botRespond(game: Game, player: PlayerId, level: BotLevel = 'norm
   const aux = game.pendingAux();
   let resp: DecisionResponse;
   try {
-    resp = decide(game, game.g, d, aux, player, level);
+    // d.player: while somebody controls another player's turn, `player` answers for d.player
+    resp = decide(game, game.g, d, aux, d.player, level);
   } catch {
     resp = defaultResponse(d, aux);
   }
   if (validateResponse(game.g, d, aux, resp) !== null) resp = defaultResponse(d, aux);
   // bookkeeping: remember cancelled attempts so the bot does not loop on an action it cannot complete
-  const m = mem(game, player);
+  const m = mem(game, d.player);
   if (resp.kind === 'cancel' && m.lastKey) m.tried.add(m.lastKey);
   return resp;
 }

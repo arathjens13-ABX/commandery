@@ -181,7 +181,7 @@ function gatherEffects(g: G): EffInst[] {
       // continuous effect too, under the same condition (Station$, Condition$, IsPresent$ ...)
       if (st.params.AddStaticAbility && (st.params.AffectedDefined === 'Self' || st.params.Affected === 'Card.Self')) {
         const cond: Record<string, string> = {};
-        for (const k of ['Station', 'Condition', 'CheckSVar', 'SVarCompare', 'CheckSecondSVar', 'SecondSVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone', 'PresentPlayer']) if (st.params[k] !== undefined) cond[k] = st.params[k];
+        for (const k of ['Station', 'Condition', 'CheckSVar', 'SVarCompare', 'CheckSecondSVar', 'SecondSVarCompare', 'IsPresent', 'IsPresent2', 'PresentCompare', 'PresentCompare2', 'PresentZone', 'PresentPlayer']) if (st.params[k] !== undefined) cond[k] = st.params[k];
         for (const nm of st.params.AddStaticAbility.split(/\s*&\s*/)) {
           const sub = face.svars[nm] ? parseInlineScript(face.svars[nm], 'S') : null;
           if (sub && sub.api === 'Continuous' && !Object.keys(cond).some((k) => sub.params[k] !== undefined)) list.push(instFromStatic(g, o, { ...sub, params: { ...sub.params, ...cond } }, face.svars));
@@ -414,7 +414,7 @@ function applyInstLayerPart(g: G, e: EffInst, o: GameObject, c: Chars, layer: st
       if (m.addScripts) {
         for (const sc of m.addScripts) {
           if (sc.kind === 'SP' || sc.kind === 'AB') c.abilities.push(withHost(sc.ab, e.source?.id, sc.svars));
-          else if (sc.kind === 'T') c.triggers.push(sc.ab);
+          else if (sc.kind === 'T') c.triggers.push(withHost(sc.ab, e.source?.id, sc.svars));
           else if (sc.kind === 'S') c.statics.push(sc.ab);
           else if (sc.kind === 'R') c.replacements.push(sc.ab);
           Object.assign(c.svars, sc.svars);
@@ -430,7 +430,7 @@ function applyInstLayerPart(g: G, e: EffInst, o: GameObject, c: Chars, layer: st
             if (!line) continue;
             const ab = parseInlineScript(line, kind);
             if (ab) {
-              if (kind === 'T') c.triggers.push(ab);
+              if (kind === 'T') c.triggers.push(withHost(ab, e.source?.id, e.svars));
               else if (kind === 'S') c.statics.push(ab);
               else if (kind === 'R') c.replacements.push(ab);
               else c.abilities.push(withHost(ab, e.source?.id, e.svars));

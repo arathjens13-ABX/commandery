@@ -82,6 +82,7 @@ registerEffect('Explore', {
             if (resp.kind === 'options' && resp.ids[0] === 'yes') yield* moveObject(g, t2.id, 'graveyard', {});
           }
         }
+        (g.s.turnInfo.tally ??= {})[`explore:${o.controller}`] = (g.s.turnInfo.tally[`explore:${o.controller}`] ?? 0) + 1;
         emit(g, { type: 'Explored', card: o.id, player: o.controller });
       }
     }
@@ -120,17 +121,47 @@ registerEffect('Connive', {
 });
 
 registerEffect('Shuffle', {
-  handledParams: [],
+  handledParams: ['Optional'],
   *resolve(ctx, ab) {
-    if (ab.params.Optional) throw new EngineUnsupported('optional shuffle');
-    for (const p of playersOf(ctx, ab, 'You')) { shuffleLibrary(ctx.g, p); ctx.g.log(`${ctx.g.pn(p)} shuffles their library.`); }
+    for (const p of playersOf(ctx, ab, 'You')) {
+      // "You may then have that player shuffle that library." (Visions)
+      if (ab.params.Optional === 'True') {
+        const resp = yield { kind: 'chooseOption', purpose: 'optional', player: ctx.controller, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: have ${ctx.g.pn(p)} shuffle their library?`, options: [{ id: 'no', label: 'No' }, { id: 'yes', label: 'Shuffle' }], min: 1, max: 1, cancellable: false };
+        if (resp.kind !== 'options' || resp.ids[0] !== 'yes') continue;
+      }
+      shuffleLibrary(ctx.g, p);
+      ctx.g.log(`${ctx.g.pn(p)} shuffles their library.`);
+    }
   },
 });
 
 registerEffect('SetLife', {
-  handledParams: ['LifeAmount'],
+  handledParams: ['LifeAmount', 'Redistribute', 'PlayerChoices', 'ChoiceAmount', 'ChoicePrompt'],
   *resolve(ctx, ab) {
-    if (ab.params.Redistribute || ab.params.PlayerChoices) throw new EngineUnsupported('SetLife variant');
+    // "Redistribute any number of players' life totals. (Each of those players gets one life total back.)" (Reverse the Sands)
+    if (ab.params.Redistribute) {
+      const g = ctx.g;
+      const all = g.apnap().filter((p) => g.player(p).status === 'playing');
+      const resp = yield { kind: 'chooseOption', purpose: 'other', player: ctx.controller, sourceId: ctx.source?.id, prompt: ab.params.ChoicePrompt ?? `${ctx.sourceName}: choose any number of players`, options: all.map((p) => ({ id: p, label: `${g.pn(p)} (${g.player(p).life} life)` })), min: 0, max: all.length, cancellable: false };
+      const chosen = resp.kind === 'options' ? all.filter((p) => resp.ids.includes(p)) : [];
+      const left = chosen.map((p) => ({ from: p, life: g.player(p).life }));
+      const gets: [PlayerId, number][] = [];
+      for (const p of chosen) {
+        let i = 0;
+        if (left.length > 1) {
+          const r = yield { kind: 'chooseOption', purpose: 'other', player: ctx.controller, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: which life total does ${g.pn(p)} get?`, options: left.map((x, k) => ({ id: String(k), label: `${x.life} (${g.pn(x.from)}'s)` })), min: 1, max: 1, cancellable: false };
+          if (r.kind === 'options') i = Math.max(0, Math.min(left.length - 1, Number(r.ids[0]) || 0));
+        }
+        gets.push([p, left.splice(i, 1)[0].life]);
+      }
+      for (const [p, life] of gets) {
+        const cur = g.player(p).life;
+        if (life > cur) gainLife(g, p, life - cur, ctx.source);
+        else if (life < cur) loseLife(g, p, cur - life, ctx.source);
+      }
+      return;
+    }
+    if (ab.params.PlayerChoices) throw new EngineUnsupported('SetLife variant');
     const target = num(ctx, ab, 'LifeAmount', 0);
     for (const p of playersOf(ctx, ab, 'You')) {
       const cur = ctx.g.player(p).life;
@@ -193,7 +224,7 @@ function flipWon(g: Ctx['g'], who: PlayerId): boolean {
   return a === call || b === call;
 }
 registerEffect('FlipCoin', {
-  handledParams: ['WinSubAbility', 'LoseSubAbility', 'HeadsSubAbility', 'TailsSubAbility', 'NoCall', 'Flipper', 'Amount', 'FlipUntilYouLose', 'ForEachPlayer', 'RememberNumber'],
+  handledParams: ['WinSubAbility', 'LoseSubAbility', 'HeadsSubAbility', 'TailsSubAbility', 'NoCall', 'Flipper', 'Amount', 'FlipUntilYouLose', 'ForEachPlayer', 'RememberNumber', 'RememberResult'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;
@@ -223,6 +254,18 @@ registerEffect('FlipCoin', {
         ctx.remembered.push(...lost);
         try { yield* run(p.LoseSubAbility); } finally { for (const x of lost) { const i = ctx.remembered.indexOf(x); if (i >= 0) ctx.remembered.splice(i, 1); } }
       }
+      return;
+    }
+    // "each player flips a coin; each player whose coin comes up tails ..." (Goblin Assassin)
+    if (p.RememberResult === 'True') {
+      const tails: string[] = [];
+      for (const who of flippers) {
+        const heads = g.coin();
+        g.log(`${g.pn(who)} flips a coin: ${heads ? 'heads' : 'tails'}.`);
+        emit(g, { type: 'FlippedCoin', player: who, extra: { heads } });
+        if (!heads) tails.push(who);
+      }
+      ctx.scratch.flippedTails = tails;
       return;
     }
     if (p.FlipUntilYouLose === 'True') {
@@ -325,5 +368,67 @@ registerEffect('Blight', {
       yield* putCountersOn(ctx, { kind: 'object', id: pick.id }, 'M1M1', n);
       g.log(`${g.pn(who)} blights ${n}: ${g.r(pick)} gets ${n} -1/-1 counter${n === 1 ? '' : 's'}.`);
     }
+  },
+});
+
+// "Then reorder your graveyard as you choose." (Fossil Find, Search for Survivors)
+registerEffect('ReorderZone', {
+  handledParams: ['Zone', 'Defined'],
+  *resolve(ctx, ab) {
+    const g = ctx.g;
+    if (ab.params.Zone !== 'Graveyard') throw new EngineUnsupported('ReorderZone zone');
+    for (const p of playersOf(ctx, ab, 'You')) {
+      const cards = [...g.s.lists[p].graveyard];
+      if (cards.length < 2) continue;
+      const resp = yield { kind: 'arrange', player: p, prompt: `${ctx.sourceName}: put your graveyard in any order`, sourceId: ctx.source?.id, cards, piles: [{ id: 'graveyard', label: 'Graveyard', min: cards.length, max: cards.length, ordered: true }] };
+      const order = resp.kind === 'arrange' ? resp.piles['graveyard'] ?? [] : [];
+      if (order.length === cards.length && cards.every((c) => order.includes(c))) { g.s.lists[p].graveyard = [...order]; g.touch(); }
+      g.log(`${g.pn(p)} reorders their graveyard.`);
+    }
+  },
+});
+
+// "Look at target player's hand, the top card of their library, and any face-down creatures they control." (Spy Network)
+registerEffect('LookAt', {
+  handledParams: ['Defined'],
+  *resolve(ctx, ab) {
+    const g = ctx.g;
+    const cards = resolveDefined(ctx, ab.params.Defined ?? 'Self').objects.filter((o) => g.obj(o.id));
+    if (!cards.length) return;
+    g.s.revealed.push({ id: ++g.s.nextReveal, cards: cards.map((o) => o.id), by: cards[0].controller, to: [ctx.controller], reason: ctx.sourceName });
+    g.log(`${g.pn(ctx.controller)} looks at ${cards.length} card${cards.length === 1 ? '' : 's'}.`);
+  },
+});
+
+// Speed up or down (702.179). A speed can't be reduced below 1, and tops out at 4.
+registerEffect('ChangeSpeed', {
+  handledParams: ['Mode', 'Defined'],
+  *resolve(ctx, ab) {
+    const g = ctx.g;
+    const up = ab.params.Mode !== 'Decrease';
+    for (const p of playersOf(ctx, ab, 'You')) {
+      const pl = g.player(p);
+      const cur = pl.speed ?? 0;
+      const next = up ? Math.min(4, cur + 1) : cur > 1 ? cur - 1 : cur;
+      if (next === cur) continue;
+      pl.speed = next;
+      g.touch();
+      g.log(`${g.pn(p)}'s speed is now ${next}.`);
+    }
+  },
+});
+
+// "You control target player during that player's next turn." (Mindslaver, Emrakul, Worst Fears; 723)
+registerEffect('ControlPlayer', {
+  handledParams: ['Defined', 'Controller', 'Combat'],
+  *resolve(ctx, ab) {
+    const g = ctx.g;
+    const by = ab.params.Controller ? resolveDefined(ctx, ab.params.Controller).players[0] : ctx.controller;
+    if (!by) return;
+    for (const player of playersOf(ctx, ab, 'You')) {
+      (g.s.controlNext ??= []).push({ player, by, ...(ab.params.Combat === 'True' ? { combat: true } : {}) });
+      g.log(`${g.pn(by)} will control ${g.pn(player)} ${ab.params.Combat === 'True' ? "during that player's next combat phase" : "during that player's next turn"}.`);
+    }
+    g.touch();
   },
 });

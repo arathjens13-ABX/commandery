@@ -15,7 +15,7 @@ import { emit, emitDiscardedAll } from './events.js';
 import { payManaSlots, canAffordSlots } from './cast.js';
 
 export interface CostPart {
-  t: 'sac' | 'discard' | 'life' | 'exileFromGrave' | 'exileAnyGrave' | 'exiledToGrave' | 'exileCtrlOrGrave' | 'exileFromHand' | 'exile' | 'subCounter' | 'addCounter' | 'tapXType' | 'untapXType' | 'return' | 'mill' | 'gainLife' | 'unattach' | 'reveal' | 'energy' | 'draw' | 'exert' | 'removeAnyCounter' | 'exileFromTop' | 'waterbend' | 'tapPower' | 'collectEvidence' | 'blight' | 'behold' | 'forage' | 'revealChosen' | 'damageYou';
+  t: 'sac' | 'discard' | 'life' | 'exileFromGrave' | 'exileAnyGrave' | 'exiledToGrave' | 'exileCtrlOrGrave' | 'exileFromHand' | 'exile' | 'subCounter' | 'addCounter' | 'tapXType' | 'untapXType' | 'return' | 'mill' | 'gainLife' | 'unattach' | 'reveal' | 'energy' | 'draw' | 'exert' | 'removeAnyCounter' | 'exileFromTop' | 'waterbend' | 'tapPower' | 'collectEvidence' | 'blight' | 'behold' | 'forage' | 'revealChosen' | 'damageYou' | 'graveToBottom' | 'addMana' | 'flipCoin' | 'exileFromStack';
   n: string; // count expression (int or 'X')
   filter?: string; // valid-card filter ('CARDNAME' => self)
   desc?: string;
@@ -105,6 +105,12 @@ export function parseCosts(cost: string | undefined): ParsedCosts {
         case 'Waterbend': part('waterbend'); break;
         // "Exile the top N cards of your library" as a cost (Arc-Slogger, Phyrexian Devourer)
         case 'ExileFromTop': part('exileFromTop'); break;
+        // cumulative upkeeps and "unless" costs that aren't a payment from your side of the board
+        case 'PutCardToLibFromGrave': part('graveToBottom', { filter: a[2] ?? 'Card' }); break;
+        case 'PutCardToLibFromSameGrave': part('graveToBottom', { filter: a[2] ?? 'Card', counter: 'sameGrave' }); break;
+        case 'AddMana': part('addMana', { filter: a[1] }); break;
+        case 'FlipCoin': part('flipCoin'); break;
+        case 'ExileFromStack': part('exileFromStack'); break;
         case 'RemoveAnyCounter': part('removeAnyCounter', { counter: a[1] ?? 'Any', filter: a[2] ?? 'CARDNAME', desc: a[3] }); break;
         default: out.unsupported.push(`cost:${name}`);
       }
@@ -168,7 +174,8 @@ export function costCandidates(g: G, ctrl: PlayerId, source: GameObject | undefi
     }
     case 'discard': {
       if (self) return source && source.zone === 'hand' ? [source] : [];
-      return g.inZone('hand', ctrl).filter((o) => matchesFilter(fc, f, o) && o.id !== source?.id);
+      // "Discard<1/Hand>": the whole hand, however many cards that is (Forgotten Creation)
+      return g.inZone('hand', ctrl).filter((o) => (f === 'Hand' || matchesFilter(fc, f, o)) && o.id !== source?.id);
     }
     case 'exileFromGrave': return g.inZone('graveyard', ctrl).filter((o) => (f === 'CARDNAME' ? o.id === source?.id : matchesFilter(fc, f, o)));
     case 'exileAnyGrave': return g.s.players.flatMap((pl) => g.inZone('graveyard', pl.id)).filter((o) => matchesFilter(fc, f, o));
@@ -180,6 +187,18 @@ export function costCandidates(g: G, ctrl: PlayerId, source: GameObject | undefi
     case 'reveal': return g.inZone('hand', ctrl).filter((o) => matchesFilter(fc, f, o) && o.id !== source?.id);
     default: return [];
   }
+}
+
+/** Cards in one player's graveyard that a "put a card from a graveyard on the bottom of its owner's library" cost may take. */
+function graveCards(g: G, owner: PlayerId, source: GameObject | undefined, part: CostPart, ctx?: Ctx): GameObject[] {
+  const fc = filterCtxFor(g, owner, source, ctx?.svars);
+  return g.inZone('graveyard', owner).filter((o) => matchesFilter(fc, part.filter ?? 'Card', o));
+}
+
+/** Whose graveyards can pay it: your own, or (Jötun Grunt) any single graveyard with enough cards. */
+function graveOwners(g: G, ctrl: PlayerId, source: GameObject | undefined, part: CostPart, n: number, ctx?: Ctx): PlayerId[] {
+  const who = part.counter === 'sameGrave' ? g.alivePlayers().map((p) => p.id) : [ctrl];
+  return who.filter((id) => graveCards(g, id, source, part, ctx).length >= n);
 }
 
 /** Can the non-mana parts of the cost be paid right now? */
@@ -201,6 +220,7 @@ export function canPayParts(g: G, ctrl: PlayerId, source: GameObject | undefined
       case 'sac': case 'return': case 'exile': case 'discard': case 'exileFromGrave': case 'exileAnyGrave': case 'exiledToGrave': case 'exileCtrlOrGrave': case 'exileFromHand': case 'tapXType': case 'untapXType': {
         let c = costCandidates(g, ctrl, source, p, ctx).filter((o) => !used.has(o.id));
         if (p.t === 'tapXType' && source) c = c.filter((o) => !(o.id === source.id && pc.tap));
+        if (p.t === 'discard' && p.filter === 'Hand') { for (const o of c) used.add(o.id); break; }
         if (c.length < n) return false;
         // reserve for subsequent parts
         for (const o of c.slice(0, n)) used.add(o.id);
@@ -212,6 +232,9 @@ export function canPayParts(g: G, ctrl: PlayerId, source: GameObject | undefined
         break;
       }
       case 'mill': if (g.s.lists[ctrl].library.length < n) return false; break;
+      case 'graveToBottom': if (!graveOwners(g, ctrl, source, p, n, ctx).length) return false; break;
+      case 'addMana': case 'flipCoin': break;
+      case 'exileFromStack': if (source?.zone !== 'stack') return false; break;
       case 'exileFromTop': if (g.s.lists[ctrl].library.length < n) return false; break;
       case 'energy': if ((g.player(ctrl).counters['ENERGY'] ?? 0) < n) return false; break;
       case 'tapPower': {
@@ -430,6 +453,39 @@ export function* payParts(g: G, ctrl: PlayerId, source: GameObject | undefined, 
         break;
       }
       case 'mill': yield* millCards(g, ctrl, n); break;
+      case 'addMana': {
+        const color = (p.filter ?? 'C') as keyof ReturnType<G['player']>['mana'];
+        g.player(ctrl).mana[color] += n;
+        g.log(`${g.pn(ctrl)} adds ${`{${color}}`.repeat(n)}.`);
+        g.touch();
+        break;
+      }
+      case 'flipCoin': for (let i = 0; i < n; i++) {
+        const heads = g.coin();
+        const won = g.coin() === heads;
+        g.log(`${g.pn(ctrl)} flips a coin and ${won ? 'wins' : 'loses'} the flip.`);
+        emit(g, { type: 'FlippedCoin', player: ctrl, extra: { heads, won } });
+      } break;
+      case 'exileFromStack': if (source) yield* moveObject(g, source.id, 'exile', { cause: 'exileFromStack' }); break;
+      case 'graveToBottom': {
+        const owners = graveOwners(g, ctrl, source, p, n, ctx);
+        let owner = owners[0];
+        if (owners.length > 1) {
+          const resp = yield { kind: 'chooseOption', purpose: 'additionalCost', player: ctrl, prompt: 'Whose graveyard?', sourceId: source?.id, options: owners.map((id) => ({ id, label: g.pn(id) })), min: 1, max: 1, cancellable };
+          if (resp.kind === 'cancel') return false;
+          if (resp.kind === 'options' && owners.includes(resp.ids[0] as PlayerId)) owner = resp.ids[0] as PlayerId;
+        }
+        const cands = graveCards(g, owner, source, p, ctx);
+        let chosen = cands.slice(0, n);
+        if (cands.length > n) {
+          const resp = yield { kind: 'chooseCards', purpose: 'additionalCost', player: ctrl, prompt: `Choose ${n} card${n === 1 ? '' : 's'} to put on the bottom of ${owner === ctrl ? 'your' : `${g.pn(owner)}'s`} library`, sourceId: source?.id, from: cands.map((o) => o.id), min: n, max: n, cancellable };
+          if (resp.kind === 'cancel') return false;
+          if (resp.kind === 'cards') chosen = resp.cards.map((id) => g.mustObj(id));
+        }
+        for (const o of chosen) yield* moveObject(g, o.id, 'library', { position: 'bottom' });
+        g.log(`${g.pn(ctrl)} puts ${n} card${n === 1 ? '' : 's'} from a graveyard on the bottom of the library.`);
+        break;
+      }
       case 'exileFromTop': {
         const top = [...g.s.lists[ctrl].library].slice(-n).reverse();
         for (const id of top) yield* moveObject(g, id, 'exile');
@@ -447,7 +503,8 @@ export function* payParts(g: G, ctrl: PlayerId, source: GameObject | undefined, 
       case 'sac': case 'return': case 'exile': case 'discard': case 'exileFromGrave': case 'exileAnyGrave': case 'exiledToGrave': case 'exileCtrlOrGrave': case 'exileFromHand': case 'tapXType': case 'untapXType': {
         const cands = costCandidates(g, ctrl, source, p, ctx).filter((o) => !taken.has(o.id));
         let chosen: GameObject[];
-        if (p.filter === 'CARDNAME' || cands.length <= n) chosen = cands.slice(0, n);
+        if (p.t === 'discard' && p.filter === 'Hand') chosen = cands;
+        else if (p.filter === 'CARDNAME' || cands.length <= n) chosen = cands.slice(0, n);
         else {
           const verb = { sac: 'sacrifice', return: 'return', exile: 'exile', discard: 'discard', exileFromGrave: 'exile', exileAnyGrave: 'exile', exiledToGrave: 'put into its owner\'s graveyard', exileCtrlOrGrave: 'exile', exileFromHand: 'exile', tapXType: 'tap', untapXType: 'untap' }[p.t];
           const resp = yield {

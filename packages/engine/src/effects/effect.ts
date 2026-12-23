@@ -1,3 +1,4 @@
+import type { PlayerId } from '@commandery/shared';
 import { counterKey } from '../values.js';
 // `Effect` (basic): creates short-lived continuous effects / delayed triggered abilities.
 import type { Gen } from '../util.js';
@@ -87,7 +88,7 @@ function* resolveEffectBody(ctx: Ctx, ab: ScriptAbility): Gen<void> {
         if (sp.MayLookAt && Object.keys(sp).every((k) => ['Mode', 'Affected', 'AffectedZone', 'MayLookAt', 'Description', 'EffectZone'].includes(k)) && (sp.AffectedZone ?? 'Exile') === 'Exile') {
           const rem: string[] = [...ctx.remembered];
           for (const n of (p.RememberObjects ?? '').split(',').map((x) => x.trim()).filter(Boolean)) if (!['Remembered', 'RememberedCard', 'DirectRemembered'].includes(n)) rem.push(...resolveDefined(ctx, n).objects.map((o) => o.id));
-          const fc = filterCtxFor(g, ctx.controller, ctx.source, ctx.svars);
+          const fc = filterCtxFor(g, ctx.controller, ctx.source ?? ctx.sourceLki?.obj, ctx.svars);
           fc.remembered = rem;
           const viewer = sp.MayLookAt === 'You' ? ctx.controller : undefined;
           if (viewer) for (const o of g.inZone('exile')) if (matchesFilter(fc, sp.Affected ?? 'Card.IsRemembered', o)) (o.special ??= {}).lookBy = viewer;
@@ -172,7 +173,7 @@ function* resolveEffectBody(ctx: Ctx, ab: ScriptAbility): Gen<void> {
         else filter = sp.Affected ?? 'Creature';
         if (!objs && filter) {
           // freeze the affected set at resolution time (rule 611.2c: continuous effects from resolving spells affect only objects at that time)
-          const fc = filterCtxFor(g, ctx.controller, ctx.source, ctx.svars);
+          const fc = filterCtxFor(g, ctx.controller, ctx.source ?? ctx.sourceLki?.obj, ctx.svars);
           fc.x = ctx.x;
           if (!fc.targets) fc.targets = ctx.targets;
           if (!fc.remembered) fc.remembered = ctx.remembered;
@@ -226,7 +227,7 @@ function rememberedObjects(ctx: Ctx, p: Record<string, string>): string[] {
   return out;
 }
 
-export const EFFECT_PLAY_PARAMS = ['Mode', 'MayPlay', 'Affected', 'AffectedZone', 'EffectZone', 'MayPlayWithoutManaCost', 'MayPlayLimit', 'MayPlayIgnoreType', 'MayPlayIgnoreColor', 'MayLookAt', 'Description', 'Secondary', 'MayPlayDontGrantZonePermissions', 'MayPlayText', 'CheckSVar', 'SVarCompare', 'MayPlayAltManaCost'];
+export const EFFECT_PLAY_PARAMS = ['Mode', 'MayPlay', 'Affected', 'AffectedZone', 'EffectZone', 'MayPlayWithoutManaCost', 'MayPlayLimit', 'MayPlayIgnoreType', 'MayPlayIgnoreColor', 'MayLookAt', 'Description', 'Secondary', 'MayPlayDontGrantZonePermissions', 'MayPlayText', 'CheckSVar', 'SVarCompare', 'MayPlayAltManaCost', 'MayPlayPlayer'];
 const PLAY_OK = new Set(EFFECT_PLAY_PARAMS);
 
 /**
@@ -244,7 +245,7 @@ function grantPlay(ctx: Ctx, p: Record<string, string>, sp: Record<string, strin
   }
   if (p.ImprintCards) for (const n of p.ImprintCards.split(',')) rem.push(...resolveDefined(ctx, n.trim()).objects.map((o) => o.id));
   const zones = (sp.AffectedZone ?? 'Exile').toLowerCase().split(',').map((z) => z.trim());
-  const fc = filterCtxFor(g, ctx.controller, ctx.source, ctx.svars);
+  const fc = filterCtxFor(g, ctx.controller, ctx.source ?? ctx.sourceLki?.obj, ctx.svars);
   fc.x = ctx.x;
   if (!fc.targets) fc.targets = ctx.targets;
   if (!fc.remembered) fc.remembered = ctx.remembered;
@@ -262,15 +263,26 @@ function grantPlay(ctx: Ctx, p: Record<string, string>, sp: Record<string, strin
       : d === 'UntilTheEndOfYourNextTurn' || d === 'UntilYourNextEndStep' || d === 'UntilEndOfCombatYourNextTurn' ? (d === 'UntilYourNextEndStep' && g.s.activePlayer === who ? 'eot' : 'endOfYourNextTurn')
         : d === 'AsLongAsControl' || d === 'UntilHostLeavesPlay' ? 'whileSource' : 'eot';
   const limit = sp.MayPlayLimit !== undefined ? parseInt(sp.MayPlayLimit, 10) || 1 : undefined;
-  (g.s.playGrants ??= []).push({
-    id: ++g.s.nextMisc, player: who, objs, free: sp.MayPlayWithoutManaCost === 'True', limit, until, turn: g.s.turn, taken: g.s.turnsTaken[who] ?? 0,
-    source: ctx.source?.id, sourceName: ctx.sourceName,
-    ...(sp.MayPlayAltManaCost ? { altCost: sp.MayPlayAltManaCost } : {}),
-    ...(sp.CheckSVar ? { check: { svar: sp.CheckSVar, cmp: sp.SVarCompare, svars: { ...ctx.svars } } } : {}),
-  });
+  // "its owner may play it" (MayPlayPlayer$ CardOwner): one permission per owner, still timed by the effect's controller
+  if (sp.MayPlayPlayer && sp.MayPlayPlayer !== 'CardOwner') throw new EngineUnsupported(`Effect static param MayPlayPlayer ${sp.MayPlayPlayer}`);
+  const byPlayer = new Map<PlayerId, string[]>();
+  for (const id of objs) {
+    const pid = sp.MayPlayPlayer ? g.s.objects[id].owner : who;
+    byPlayer.set(pid, [...(byPlayer.get(pid) ?? []), id]);
+  }
+  for (const [player, mine] of byPlayer) {
+    (g.s.playGrants ??= []).push({
+      id: ++g.s.nextMisc, player, objs: mine, free: sp.MayPlayWithoutManaCost === 'True', limit, until, turn: g.s.turn, taken: g.s.turnsTaken[who] ?? 0,
+      ...(player !== who ? { timer: who } : {}),
+      source: ctx.source?.id, sourceName: ctx.sourceName,
+      ...(sp.MayPlayAltManaCost ? { altCost: sp.MayPlayAltManaCost } : {}),
+      ...(sp.MayPlayIgnoreType === 'True' ? { anyMana: 'type' as const } : sp.MayPlayIgnoreColor === 'True' ? { anyMana: 'color' as const } : {}),
+      ...(sp.CheckSVar ? { check: { svar: sp.CheckSVar, cmp: sp.SVarCompare, svars: { ...ctx.svars } } } : {}),
+    });
+  }
   g.touch();
   const when = until === 'eot' ? 'this turn' : until === 'forever' ? 'for as long as they remain there' : until === 'yourNextTurn' ? 'until their next turn' : until === 'whileSource' ? `while ${ctx.sourceName} remains` : 'until the end of their next turn';
-  g.log(`${g.pn(who)} may play ${objs.length === 1 ? 'that card' : (limit ? `${limit === 1 ? 'one' : limit} of those cards` : 'those cards')}${sp.MayPlayWithoutManaCost === 'True' ? ' without paying its mana cost' : ''} ${when}.`);
+  g.log(`${sp.MayPlayPlayer ? 'Each owner' : g.pn(who)} may play ${objs.length === 1 ? 'that card' : (limit ? `${limit === 1 ? 'one' : limit} of those cards` : 'those cards')}${sp.MayPlayWithoutManaCost === 'True' ? ' without paying its mana cost' : ''} ${when}.`);
 }
 
 registerEffect('DelayedTrigger', {
@@ -290,10 +302,17 @@ registerEffect('DelayedTrigger', {
     }
     const params = { ...p };
     delete params.Mode; delete params.Execute; delete params.RememberObjects;
+    // "Defined$ Spawner>TriggeredAttackerLKICopy" reads the trigger that set this one up: look it up now, while that trigger is at hand
+    const spawned: Record<string, string> = {};
+    for (const v of Object.values(ctx.svars)) {
+      for (const m of v.matchAll(/Spawner>(Triggered\w+)/g)) {
+        try { const r = resolveDefined(ctx, m[1]); spawned[`__spawner:${m[1]}`] = [...r.objects.map((o) => o.id), ...r.players.map((x) => 'p:' + x)].join(','); } catch { /* not readable here: left to the trigger */ }
+      }
+    }
     const dt: DelayedTrigger = {
       id: ++g.s.nextMisc, controller: ctx.controller, source: ctx.source?.id, sourceName: ctx.sourceName, mode: p.Mode ?? 'Phase', params, execute: exec,
       // RememberNumber$ True (Mana Drain, Pygmy Hippo, Scattering Stroke): the number remembered now is read back by Count$TriggerRememberAmount when it fires
-      svars: p.RememberNumber === 'True' ? { ...ctx.svars, __TriggerRememberAmount: String(Number(ctx.scratch.rememberedNumber) || 0) } : ctx.svars,
+      svars: p.RememberNumber === 'True' ? { ...ctx.svars, ...spawned, __TriggerRememberAmount: String(Number(ctx.scratch.rememberedNumber) || 0) } : Object.keys(spawned).length ? { ...ctx.svars, ...spawned } : ctx.svars,
       remembered: rem, oneShot: true, turn: g.s.turn, expireEndOfTurn: p.ThisTurn === 'True',
     };
     g.s.delayed.push(dt);

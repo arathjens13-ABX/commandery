@@ -12,7 +12,7 @@ registerEffect('Discard', {
     const g = ctx.g;
     const mode = ab.params.Mode ?? 'TgtChoose';
     for (const p of playersOf(ctx, ab, 'You')) {
-      const fc = filterCtxFor(g, ctx.controller, ctx.source, ctx.svars);
+      const fc = filterCtxFor(g, ctx.controller, ctx.source ?? ctx.sourceLki?.obj, ctx.svars);
       fc.x = ctx.x;
       if (!fc.targets) fc.targets = ctx.targets;
       if (!fc.remembered) fc.remembered = ctx.remembered;

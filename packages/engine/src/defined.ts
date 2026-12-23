@@ -60,6 +60,14 @@ export function originalHost(ctx: Ctx): GameObject | undefined {
 }
 
 /** Resolve `Defined$ X` (may be a comma list). */
+/** The ids a delayed trigger saved for a Spawner> reference ("p:<player>" for players). */
+function refToSpawned(ctx: Ctx, saved: string, out: { players: PlayerId[]; objects: GameObject[] }): void {
+  for (const id of saved.split(',').filter(Boolean)) {
+    if (id.startsWith('p:')) out.players.push(id.slice(2) as PlayerId);
+    else { const o = ctx.g.obj(id) ?? ctx.g.s.lki[id]?.obj; if (o) out.objects.push(o); }
+  }
+}
+
 export function resolveDefined(ctx: Ctx, def: string | undefined, ownTargets?: TargetRef[]): DefinedResult {
   const out: DefinedResult = { objects: [], players: [] };
   if (!def) return out;
@@ -98,6 +106,13 @@ export function resolveDefined(ctx: Ctx, def: string | undefined, ownTargets?: T
       case 'Player': case 'Players': out.players.push(...g.alivePlayers().map((p) => p.id)); break;
       case 'Player.Other': out.players.push(...g.opponents(ctx.controller)); break;
       case 'Targeted': refToResult(ctx, targets, out); break;
+      // the cards revealed or chosen to pay an additional cost (Behold, Close Encounter)
+      case 'RevealedCards': for (const c of (ctx.scratch.revealedCost ?? ctx.item?.scratch?.revealedCost ?? []) as GameObject[]) { const o = g.obj(c.id) ?? objOrLki(ctx, c.id); if (o) out.objects.push(o); } break;
+      case 'BottomOfLibrary': { const id = g.s.lists[ctx.controller].library[0]; const o = id ? g.obj(id) : undefined; if (o) out.objects.push(o); break; }
+      case 'RememberedFirst': remToResult(ctx, ctx.remembered.slice(0, 1), out); break;
+      case 'NonOpponent': out.players.push(...g.alivePlayers().map((p) => p.id).filter((id) => !g.opponents(ctx.controller).includes(id))); break;
+      // "enchanted creature" after the Aura was returned to hand to pay the cost (Krasis Incubation)
+      case 'AttachedBy Returned': for (const c of (ctx.scratch.exiled ?? ctx.item?.scratch?.exiled ?? []) as GameObject[]) { const o = c.attachedTo ? g.obj(c.attachedTo) : undefined; if (o) out.objects.push(o); } break;
       // "You and target opponent each draw two cards" (Princess Irulan, Words of Wisdom-likes)
       case 'TargetedAndYou': refToResult(ctx, targets, out); if (!out.players.includes(ctx.controller)) out.players.unshift(ctx.controller); break;
       case 'ParentTarget': refToResult(ctx, ctx.parentTargets ?? targets, out); break;
@@ -171,6 +186,7 @@ export function resolveDefined(ctx: Ctx, def: string | undefined, ownTargets?: T
       }
       case 'NextPlayerToYourLeft': out.players.push(g.nextPlayer(ctx.controller)); break;
       case 'NextPlayerToYourRight': { const ord = g.apnap(ctx.controller); if (ord.length > 1) out.players.push(ord[ord.length - 1]); break; }
+      case 'Top_2_OfLibrary': case 'Top_3_OfLibrary': case 'Top_4_OfLibrary': case 'Top_5_OfLibrary': { for (const id of g.s.lists[ctx.controller].library.slice(-Number(d[4])).reverse()) { const o = g.obj(id); if (o) out.objects.push(o); } break; }
       case 'TopOfLibrary': { const id = g.s.lists[ctx.controller].library.at(-1); const o = id ? g.obj(id) : undefined; if (o) out.objects.push(o); break; }
       case 'ReplacedPlayer': { const pl = ctx.scratch.replacedPlayer as string | undefined; if (pl) out.players.push(pl as never); break; }
       case 'ReplacedCard': case 'ReplacedTarget': { const o = ctx.scratch.replacedCard as GameObject | undefined; if (o) out.objects.push(o); break; }
@@ -183,6 +199,11 @@ export function resolveDefined(ctx: Ctx, def: string | undefined, ownTargets?: T
         for (const s of (ctx.scratch.sacrificed as GameObject[] | undefined) ?? (ctx.item?.scratch?.sacrificed as GameObject[] | undefined) ?? []) { const o = s.attachedTo ? g.obj(s.attachedTo) : undefined; if (o) out.objects.push(o); }
         break;
       }
+      case 'TriggeredAttackerOwner': for (const a of (ev?.type === 'Attacks' && ev.card ? [ev.card] : ev?.attackers ?? [])) { const o = objOrLki(ctx, a); if (o && !out.players.includes(o.zoneOwner)) out.players.push(o.zoneOwner); } break;
+      // "each other opponent": the opponents the trigger's attack was not aimed at (Shredder)
+      case 'OppNonTriggeredDefender': { const hit = ev?.defender?.kind === 'player' ? ev.defender.id : ev?.defender ? objOrLki(ctx, ev.defender.id)?.controller : undefined; out.players.push(...g.opponents(ctx.controller).filter((p) => p !== hit)); break; }
+      // the card behind a targeted spell or ability
+      case 'TargetedSource': for (const t of targets) if (t.kind === 'object') { const it = g.s.stack.find((i) => i.id === t.id); const o = it && it.kind !== 'spell' ? objOrLki(ctx, it.sourceId) : g.obj(t.id); if (o) out.objects.push(o); } break;
       case 'TriggeredFighterLKICopy': case 'TriggeredFighter': { const id = (ctx.event as { card?: string } | undefined)?.card; const o = id ? objOrLki(ctx, id) : undefined; if (o) out.objects.push(o); break; }
       // "each player who didn't sacrifice" (Plaguecrafter): players who control none of the remembered cards
       case 'NonRememberedController': {
@@ -250,6 +271,7 @@ export function resolveDefined(ctx: Ctx, def: string | undefined, ownTargets?: T
         if (it) refToResult(ctx, Object.values(it.targets).flat(), out);
         break;
       }
+      case 'FlippedTails': out.players.push(...((ctx.scratch.flippedTails as string[] | undefined) ?? [])); break;
       case 'TriggeredCardOpponent': { const o = ev?.card ? objOrLki(ctx, ev.card) : undefined; if (o) out.players.push(...g.opponents(o.controller)); break; }
       case 'NonTriggeredCardController': case 'NonTriggeredCardOwner': {
         const o = ev?.card ? objOrLki(ctx, ev.card) : undefined;
@@ -342,8 +364,9 @@ export function resolveDefined(ctx: Ctx, def: string | undefined, ownTargets?: T
             for (const o of zone === 'battlefield' ? g.inZone(zone) : g.s.seatOrder.flatMap((pid) => g.inZone(zone, pid))) if (matchesFilter(fc, d.slice(9), o)) out.objects.push(o);
         } else if (d.startsWith('Spawner>')) {
           // read in the context of the ability that made this one, which shares its event
-          const r = resolveDefined(ctx, d.slice(8), ownTargets);
-          out.objects.push(...r.objects); out.players.push(...r.players);
+          const saved = ctx.svars[`__spawner:${d.slice(8)}`];
+          if (saved !== undefined) refToSpawned(ctx, saved, out);
+          else { const r = resolveDefined(ctx, d.slice(8), ownTargets); out.objects.push(...r.objects); out.players.push(...r.players); }
         } else if (d.startsWith('ValidStack ')) {
           // "copy each other spell you control" (spells only: abilities on the stack aren't objects here)
           const spec = d.slice(11);

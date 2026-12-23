@@ -40,6 +40,8 @@ export interface GameObject {
   isToken: boolean;
   /** Set when the card is one of its owner's commanders. */
   commanderKey?: CommanderKey;
+  /** Alchemy intensity once it has been raised; it stays with the card from zone to zone ("perpetually"). */
+  intensity?: number;
   chosen: { color?: Color; /** two chosen colors (Seal of the Guildpact) */ colors?: Color[]; type?: string; player?: PlayerId; card?: ObjectId; /** several chosen cards (Cataclysm) */ cards?: ObjectId[]; name?: string; number?: number; mode?: string; room?: string; /** ChooseDirection: left = next in turn order */ direction?: 'left' | 'right' };
   remembered: string[]; // object ids or "p:<player>"
   imprinted: string[];
@@ -150,6 +152,10 @@ export interface ContEffect {
   duration: 'eot' | 'forever' | 'yourNextTurn' | 'whileSource' | 'whileControl' | 'endOfCombat' | 'untilLeaves';
   /** GainControl LoseControl$ lists: the effect also ends when the source's controller changes / when the (tapped) source untaps. Used with duration 'whileSource'. */
   ends?: { loseControl?: boolean; untap?: boolean };
+  /** "You gain protection from everything" (The One Ring, Teferi's Protection): this player, for the effect's duration */
+  protectsPlayer?: PlayerId;
+  /** the colors that protection is from; unset = everything */
+  protectsFrom?: string[];
   /** for 'yourNextTurn': expires when this player's next turn begins. */
   untilPlayer?: PlayerId;
   /** turn number in which created (for eot / yourNextTurn) */
@@ -418,6 +424,10 @@ export interface GameState {
   turnStartTs: Record<PlayerId, number>;
   /** Extra turns queue (LIFO) */
   extraTurns: PlayerId[];
+  /** "You control target player during that player's next turn" (723): waiting for that turn, latest one wins */
+  controlNext?: { player: PlayerId; by: PlayerId; combat?: boolean }[];
+  /** the same, for the turn now being taken: `by` makes all of `player`'s decisions */
+  controlled?: { player: PlayerId; by: PlayerId; combat?: boolean };
   skipTurn: Record<PlayerId, number>;
   /** current spell/ability resolution context pointer for 'Remembered' etc. not stored */
   result?: GameResult;
@@ -442,7 +452,7 @@ export interface GameState {
   /** Extra phases / combat requests */
   extraCombats: number;
   /** Additional phases created this turn (AddPhase). */
-  extraPhases?: { after: string; followedByMain: boolean; delayed?: DelayedTrigger }[];
+  extraPhases?: { after: string; followedByMain: boolean; steps?: Step[]; delayed?: DelayedTrigger }[];
   /** Ability-use counters for ActivationLimit */
   abilityUses: Record<string, number>;
   /** Players who already got the "free" mulligan etc. kept in PlayerState */
@@ -467,6 +477,7 @@ export interface PlayGrant {
   id: number;
   /** MayPlayAltManaCost$ (Xander's Pact: pay life instead) */
   altCost?: string;
+  anyMana?: 'color' | 'type';
   /** CheckSVar$ on the static: the permission only holds while it's true (Gandalf: "if you control a Wizard") */
   check?: { svar: string; cmp?: string; svars: Record<string, string> };
   player: PlayerId;
@@ -477,8 +488,10 @@ export interface PlayGrant {
   limit?: number;
   until: 'eot' | 'yourNextTurn' | 'endOfYourNextTurn' | 'forever' | 'whileSource';
   turn: number;
-  /** turnsTaken[player] when granted */
+  /** turnsTaken[timer ?? player] when granted */
   taken: number;
+  /** whose turns time the permission, when that isn't the player who holds it */
+  timer?: PlayerId;
   source?: ObjectId;
   sourceName: string;
 }

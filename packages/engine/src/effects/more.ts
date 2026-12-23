@@ -1,3 +1,4 @@
+import { queryStatic } from '../statics.js';
 import type { TargetRef } from '@commandery/shared';
 import { gameOutcomeBlocked } from '../replacements/cantHappen.js';
 import { unlockDoor, unlockedDoors } from '../cast.js';
@@ -53,7 +54,7 @@ registerEffect('Phases', {
     const ids = new Set(objs.map((o) => o.id));
     for (const id of g.s.battlefield) { const a = g.s.objects[id]; if (a?.attachedTo && ids.has(a.attachedTo)) ids.add(a.id); }
     let n = 0;
-    for (const id of ids) { const o = g.s.objects[id]; if (o && !o.phasedOut) { o.phasedOut = true; n++; } }
+    for (const id of ids) { const o = g.s.objects[id]; if (o && !o.phasedOut && !queryStatic(g, 'CantPhaseOut', o)) { o.phasedOut = true; n++; } }
     if (n) { g.touch(); g.log(n === 1 ? `${g.r(g.s.objects[[...ids][0]])} phases out.` : `${n} permanents phase out.`); }
   },
 });
@@ -198,7 +199,8 @@ registerEffect('PreventDamage', {
     const refs: TargetRef[] = p.ValidTgts !== undefined ? ctx.targets : (() => { const r = resolveDefined(ctx, p.Defined ?? 'Self'); return [...r.players.map((id) => ({ kind: 'player' as const, id })), ...r.objects.map((o) => ({ kind: 'object' as const, id: o.id }))]; })();
     // "prevent the next N damage, divided as you choose": each target gets its own part of the shield
     const amounts = new Map<TargetRef, number>(refs.map((t) => [t, n]));
-    if (p.DividedAsYouChoose !== undefined && refs.length > 1) {
+    if (p.DividedAsYouChoose !== undefined && refs.length > n) refs.forEach((t, i) => amounts.set(t, i < n ? 1 : 0));
+    else if (p.DividedAsYouChoose !== undefined && refs.length > 1) {
       const resp = yield { kind: 'distribute', player: ctx.controller, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: divide ${n} prevention`, total: n, targets: refs.map((ref) => ({ ref, min: Math.min(1, n) })) } as never;
       const r = resp as { kind: string; amounts?: { ref: TargetRef; amount: number }[] };
       refs.forEach((t, i) => amounts.set(t, r.kind === 'distribute' && r.amounts ? Math.max(0, r.amounts.find((x) => x.ref.kind === t.kind && x.ref.id === t.id)?.amount ?? 0) : i === 0 ? n - refs.length + 1 : 1));
@@ -216,12 +218,16 @@ registerEffect('PreventDamage', {
 
 // AddPhase: additional combat phases (Relentless Assault, Aurelia, Moraug, Hellkite Charger)
 registerEffect('AddPhase', {
-  handledParams: ['ExtraPhase', 'AfterPhase', 'FollowedBy', 'ConditionPhases', 'ConditionPlayerTurn', 'ConditionFirstCombat', 'ExtraPhaseDelayedTrigger', 'ExtraPhaseDelayedTriggerExecute', 'BeforeFirstPostCombatMainEnd'],
+  handledParams: ['ExtraPhase', 'NumPhases', 'AfterPhase', 'FollowedBy', 'ConditionPhases', 'ConditionPlayerTurn', 'ConditionFirstCombat', 'ExtraPhaseDelayedTrigger', 'ExtraPhaseDelayedTriggerExecute', 'BeforeFirstPostCombatMainEnd'],
   aiKind: 'pump',
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;
-    if ((p.ExtraPhase ?? 'Combat') !== 'Combat') throw new EngineUnsupported(`AddPhase ${p.ExtraPhase}`);
+    // besides combat phases: additional beginning phases and upkeep / end steps (Sphinx of the Second Sun, Obeka, Y'shtola)
+    const kind = p.ExtraPhase ?? 'Combat';
+    const steps = ({ Combat: undefined, Beginning: ['untap', 'upkeep', 'draw'], Upkeep: ['upkeep'], 'End of Turn': ['end'] } as Record<string, import('@commandery/shared').Step[] | undefined>)[kind];
+    if (kind !== 'Combat' && !steps) throw new EngineUnsupported(`AddPhase ${kind}`);
+    const times = p.NumPhases ? num(ctx, ab, 'NumPhases', 1) : 1;
     if (p.ConditionPlayerTurn === 'True' && g.s.activePlayer !== ctx.controller) return;
     // "If it's the first combat phase of the turn, there is an additional combat phase" (Tifa, Martial Artist): later combats add none, or it never ends
     if (p.ConditionFirstCombat === 'True' && (g.s.turnInfo.tally?.combats ?? 1) > 1) { g.log(`${ctx.sourceName}: no additional combat (not the first combat phase).`); return; }
@@ -229,7 +235,8 @@ registerEffect('AddPhase', {
       const ok = p.ConditionPhases.split(',').map((x) => x.trim().toLowerCase()).some((x) => x === g.s.step.toLowerCase());
       if (!ok) { g.log(`${ctx.sourceName}: no additional combat (not during a main phase).`); return; }
     }
-    const after = p.AfterPhase ? (/combat/i.test(p.AfterPhase) ? 'endCombat' : p.AfterPhase.toLowerCase()) : (g.s.step === 'main1' || g.s.step === 'main2' ? g.s.step : 'endCombat');
+    const after = p.AfterPhase ? (/combat/i.test(p.AfterPhase) ? 'endCombat' : p.AfterPhase === 'End of Turn' ? 'end' : p.AfterPhase.toLowerCase())
+      : steps || g.s.step === 'main1' || g.s.step === 'main2' ? g.s.step : 'endCombat';
     // "At the beginning of that combat, untap all creatures you control" (Moraug, World at War): a delayed trigger armed when
     // the extra combat is queued, so it fires at that combat's beginning
     let delayed: DelayedTrigger | undefined;
@@ -239,9 +246,10 @@ registerEffect('AddPhase', {
       if (!trig || !exec) throw new EngineUnsupported('AddPhase delayed trigger');
       delayed = { id: 0, controller: ctx.controller, source: ctx.source?.id, sourceName: ctx.sourceName, mode: 'Phase', params: { ...trig.params }, execute: exec, svars: { ...ctx.svars }, remembered: [...ctx.remembered], oneShot: true, turn: g.s.turn };
     }
-    (g.s.extraPhases ??= []).push({ after, followedByMain: (p.FollowedBy ?? '').toLowerCase().startsWith('main'), ...(delayed ? { delayed } : {}) });
+    for (let i = 0; i < times; i++) (g.s.extraPhases ??= []).push({ after, followedByMain: (p.FollowedBy ?? '').toLowerCase().startsWith('main'), ...(steps ? { steps } : {}), ...(delayed ? { delayed } : {}) });
     g.touch();
-    g.log(`${ctx.sourceName}: there will be an additional combat phase${p.FollowedBy ? ' followed by an additional main phase' : ''}.`);
+    const what = kind === 'Combat' ? 'combat phase' : kind === 'Beginning' ? 'beginning phase' : `${kind === 'Upkeep' ? 'upkeep' : 'end'} step`;
+    g.log(`${ctx.sourceName}: there will be ${times === 1 ? `an additional ${what}` : `${times} additional ${what}s`}${p.FollowedBy ? ' followed by an additional main phase' : ''}.`);
   },
 });
 
@@ -268,10 +276,15 @@ function* protectionGains(ctx: import('../registry.js').Ctx, p: Record<string, s
     return [resp.kind === 'options' && offered.includes(resp.ids[0]) ? resp.ids[0] : 'black'];
   }
   if (p.Gains === 'ChosenColor') {
-    const raw = (ctx.source?.chosen.color ?? (ctx.scratch.chosenColor as string | undefined) ?? '').toString();
+    const raw = ((ctx.source ?? ctx.sourceLki?.obj)?.chosen.color ?? (ctx.scratch.chosenColor as string | undefined) ?? '').toString();
     const c = (({ W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green' } as Record<string, string>)[raw] ?? raw).toLowerCase();
     if (!COLORS.includes(c)) throw new EngineUnsupported('Protection from ChosenColor without a chosen color');
     return [c];
+  }
+  // "protection from each of that card's colors" (Opal Titan)
+  if (p.Gains === 'Defined TriggeredCard') {
+    const names: Record<string, string> = { W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green' };
+    return resolveDefined(ctx, 'TriggeredCard').objects.flatMap((o) => chars(ctx.g, o).colors.map((c) => names[c])).filter(Boolean);
   }
   if (p.Gains === 'TargetedCardColor') {
     const t = ctx.allTargets ? Object.values(ctx.allTargets).flat().find((x) => x.kind === 'object') : undefined;
@@ -289,9 +302,18 @@ registerEffect('ProtectionAll', {
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;
-    if (p.ValidPlayers && !p.ValidCards) throw new EngineUnsupported('player protection');
+    if (p.ValidPlayers && p.ValidPlayers !== 'You') throw new EngineUnsupported('player protection');
     const gains = yield* protectionGains(ctx, p as Record<string, string>);
     if (!gains.length) return;
+    // "You and permanents you control gain protection from that color" (Seht's Tiger)
+    if (p.ValidPlayers) {
+      addEffect(g, { controller: ctx.controller, source: ctx.source?.id, duration: p.Duration === 'Permanent' ? 'forever' : 'eot', mods: {} });
+      const e = g.s.effects[g.s.effects.length - 1];
+      e.protectsPlayer = ctx.controller;
+      e.protectsFrom = gains;
+      g.log(`${g.pn(ctx.controller)} gains protection from ${gains.join(' and ')} until end of turn.`);
+      if (!p.ValidCards) return;
+    }
     const fc = filterCtxOf(ctx);
     const objs = g.inZone('battlefield').filter((o) => matchesFilter(fc, p.ValidCards ?? 'Creature', o)).map((o) => o.id);
     if (!objs.length) return;

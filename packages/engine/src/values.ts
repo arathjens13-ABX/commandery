@@ -324,6 +324,9 @@ export function conditionOk(ctx: Ctx, p: Record<string, string>, prefix = ''): b
   if (prefix !== '' && p.ConditionNotPresent && !p.ConditionPresent) {
     if (!conditionOk(ctx, { ...p, ConditionNotPresent: '', ConditionPresent: p.ConditionNotPresent, ConditionCompare: 'EQ0' }, prefix)) return false;
   }
+  // a second "is present" check on the same line ("the target has flying and CARDNAME doesn't": ConditionPresent2$)
+  const second = p[prefix === '' ? 'IsPresent2' : 'ConditionPresent2'];
+  if (second && !conditionOk(ctx, { ConditionPresent: second, ConditionCompare: p[prefix === '' ? 'PresentCompare2' : 'ConditionCompare2'] ?? 'GE1' }, 'Condition')) return false;
   const pres = p[prefix === '' ? 'IsPresent' : 'ConditionPresent'];
   if (pres) {
     const zone = (p[prefix === '' ? 'PresentZone' : 'ConditionZone'] ?? 'Battlefield').toLowerCase();
@@ -331,6 +334,9 @@ export function conditionOk(ctx: Ctx, p: Record<string, string>, prefix = ''): b
     const pp = p[prefix === '' ? 'PresentPlayer' : 'ConditionPlayer'];
     const fc = filterCtxFor(g, ctx.controller, ctx.source ?? ctx.sourceLki?.obj, ctx.svars);
     fc.remembered = ctx.remembered;
+    // "Creature.targetedBy+withHaste" (Super-Adaptoid): the check looks at what the ability targeted
+    fc.targets = ctx.targets;
+    fc.allTargets = ctx.allTargets;
     let cands: GameObject[];
     // "ConditionDefined$ Self | ConditionPresent$ Creature.powerGE7": the filter is applied to the defined objects only (not to every
     // permanent in the zone). Ignoring it made "if NICKNAME has power 7 or greater" true whenever anything had power 7.
@@ -371,7 +377,7 @@ function highestOverPlayers(ctx: Ctx, arg: string, zones: GameObject['zone'][]):
 function countZone(zone: GameObject['zone'] | 'any' | GameObject['zone'][]): (ctx: Ctx, arg: string) => number {
   return (ctx, arg) => {
     const g = ctx.g;
-    const fc = filterCtxFor(g, ctx.controller, ctx.source, ctx.svars);
+    const fc = filterCtxFor(g, ctx.controller, ctx.source ?? ctx.sourceLki?.obj, ctx.svars);
     fc.remembered = ctx.remembered;
     fc.targets = ctx.targets;
     fc.imprinted = ctx.imprinted;
@@ -401,6 +407,7 @@ function countZone(zone: GameObject['zone'] | 'any' | GameObject['zone'][]): (ct
       case 'CardTypes': return new Set(cs.flatMap((c) => c.types)).size;
       case 'CardTypesPermanent': return new Set(cs.flatMap((c) => c.types).filter((t) => ['artifact', 'creature', 'enchantment', 'land', 'planeswalker', 'battle'].includes(t))).size;
       case 'CreatureType': return new Set(cs.flatMap((c) => c.subtypes)).size;
+      case 'PlaneswalkerType': return new Set(cs.filter((c) => c.types.includes('planeswalker')).flatMap((c) => c.subtypes)).size;
       default:
         if (agg.startsWith('CardCounters.')) { const t = counterKey(agg.slice(13)); return hits.reduce((a, o) => a + (o.counters[t] ?? 0), 0); }
         if (!ctx.strict) return 0;
@@ -447,6 +454,7 @@ export function registerCoreValues(): void {
   rv('Count$ValidGraveyard', countZone('graveyard'));
   rv('Count$ValidBattlefield,Command', countZone(['battlefield', 'command']));
   rv('Count$ValidCommand', countZone('command'));
+  rv('Count$ValidHand,Graveyard', countZone(['hand', 'graveyard']));
   rv('Count$ValidBattlefield,Graveyard', countZone(['battlefield', 'graveyard']));
   rv('Count$ValidGraveyard,Battlefield', countZone(['battlefield', 'graveyard']));
   rv('Count$ValidGraveyard,Exile', countZone(['graveyard', 'exile']));
@@ -526,8 +534,9 @@ export function registerCoreValues(): void {
   rv('Count$LastStateGraveyardWithFallback', countZone('graveyard'));
   registerBoolValue('Count$Madness', (ctx) => castAlt(ctx) === 'madness');
   registerBoolValue('Count$Emerged', (ctx) => castAlt(ctx) === 'emerge');
-  registerBoolValue('Count$Kicked', (ctx) => ((ctx.item?.kicked ?? ctx.source?.cast?.kicked ?? 0) > 0));
+  registerBoolValue('Count$Kicked', (ctx) => ((ctx.item?.kicked || ctx.source?.cast?.kicked || 0) > 0));
   registerBoolValue('Count$OptionalGenericCostPaid', (ctx) => optionalPaid(ctx));
+  registerBoolValue('CastSA>Count$OptionalGenericCostPaid', (ctx) => optionalPaid(ctx));
   registerBoolValue('Count$Bargained', (ctx) => bargained(ctx));
   registerBoolValue('Count$Teamwork', (ctx) => { const pd = ctx.item?.paid ?? ctx.source?.cast?.paid; return !!pd?.teamwork; });
   // Void (EOE): a nonland permanent left the battlefield this turn, or a spell was warped this turn
@@ -536,7 +545,8 @@ export function registerCoreValues(): void {
     if (ti.entered.some((e) => e.from === 'battlefield' && !e.types.includes('land'))) return true;
     return Object.values(ti.cast).flat().some((c) => { const o = ctx.g.s.objects[c.id] ?? ctx.g.s.lki[c.id]?.obj; return o?.cast?.alt === 'warp'; });
   });
-  rv('Count$TimesKicked', (ctx) => ctx.item?.kicked ?? ctx.source?.cast?.kicked ?? 0);
+  // a permanent's own "enters" trigger is a new item (kicked 0): the permanent remembers how it was cast
+  rv('Count$TimesKicked', (ctx) => ctx.item?.kicked || ctx.source?.cast?.kicked || 0);
   rv('Count$ChosenNumber', (ctx) => ctx.source?.chosen.number ?? 0);
   rv('Count$RememberedSize', (ctx) => ctx.remembered.length);
   rv('Count$TriggerRememberAmount', (ctx) => Number(ctx.svars.__TriggerRememberAmount) || 0);
@@ -702,6 +712,7 @@ export function registerCoreValues(): void {
   rv('TriggerCount$DamageAmount', (ctx) => ctx.event?.amount ?? 0);
   rv('TriggerCount$LifeAmount', (ctx) => ctx.event?.amount ?? 0);
   rv('TriggerCount$Amount', (ctx) => ctx.event?.amount ?? 0);
+  rv('TriggerCount$Result', (ctx) => ctx.event?.amount ?? 0); // the die roll that triggered it (Steel Squirrel)
   rv('TriggerCount$CardPower', (ctx) => { const id = ctx.event?.card; return chInfo(ctx, id ? objOrLki(ctx, id) : undefined, 'Power'); });
   rv('TriggerCount$CardManaCost', (ctx) => { const id = ctx.event?.card; return chInfo(ctx, id ? objOrLki(ctx, id) : undefined, 'ManaCost'); });
   rv('Triggered$CardPower', (ctx) => { const id = ctx.event?.card; return chInfo(ctx, id ? objOrLki(ctx, id) : undefined, 'Power'); });

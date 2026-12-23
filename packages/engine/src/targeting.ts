@@ -9,7 +9,7 @@ import type { Ctx } from './registry.js';
 import type { Gen } from './util.js';
 import { chars, hasKeyword } from './characteristics.js';
 import { matchesFilter, filterCtxFor } from './filters.js';
-import { hasProtectionFrom } from './ops.js';
+import { hasProtectionFrom, protectedFromEverything, playerProtectedFrom } from './ops.js';
 import { queryStatic } from './statics.js';
 import { evalNum } from './values.js';
 import { chainOf, svarAbility } from './abilities.js';
@@ -44,22 +44,22 @@ export function canTargetObject(g: G, obj: GameObject, ctrl: PlayerId, source?: 
   // hexproof on the stack can still be targeted (e.g. countered). Only battlefield objects get them.
   if (obj.zone === 'battlefield') {
     const c = chars(g, obj);
-    if (hasKeyword(c, 'Shroud')) return false;
-    if (hasKeyword(c, 'Hexproof') && obj.controller !== ctrl) return false;
+    if (hasKeyword(c, 'Shroud') && !queryStatic(g, 'IgnoreShroud', obj, { source, controller: ctrl })) return false;
+    if (hasKeyword(c, 'Hexproof') && obj.controller !== ctrl && !queryStatic(g, 'IgnoreHexproof', obj, { source, controller: ctrl })) return false;
     if (source && hasProtectionFrom(g, obj, source)) return false;
   }
   if (queryStatic(g, 'CantTarget', obj, { source, controller: ctrl })) return false;
   return true;
 }
 export function canTargetPlayer(g: G, p: PlayerId, ctrl: PlayerId, source?: GameObject): boolean {
-  return !queryStatic(g, 'CantTarget', p, { source, controller: ctrl }) && !g.s.turnInfo.playerProt?.[p]?.includes(ctrl) && g.player(p).status === 'playing';
+  return (!queryStatic(g, 'CantTarget', p, { source, controller: ctrl }) || queryStatic(g, 'IgnoreHexproof', p, { source, controller: ctrl })) && !g.s.turnInfo.playerProt?.[p]?.includes(ctrl) && !protectedFromEverything(g, p) && !playerProtectedFrom(g, p, source) && g.player(p).status === 'playing';
 }
 
 export function legalTargetsFor(ctx: Ctx, ab: ScriptAbility): TargetRef[] {
   const g = ctx.g;
   const spec = ab.params.ValidTgts;
   if (spec === undefined) return [];
-  const fc = filterCtxFor(g, ctx.controller, ctx.source, ctx.svars);
+  const fc = filterCtxFor(g, ctx.controller, ctx.source ?? ctx.sourceLki?.obj, ctx.svars);
   fc.remembered = ctx.remembered;
   fc.activator = ctx.controller;
   // a trigger's targets can depend on its event ("target creature defending player controls": Tyrant's Familiar, Ojutai)
@@ -122,7 +122,9 @@ export function targetCounts(ctx: Ctx, ab: ScriptAbility): { min: number; max: n
   const min = p.TargetMin !== undefined ? num(p.TargetMin, 1) : 1;
   // TargetMax$ OneEach: one per opponent (TargetsForEachPlayer)
   const max = p.TargetMax === 'OneEach' ? Math.max(1, ctx.g.opponents(ctx.controller).filter((x) => ctx.g.player(x).status === 'playing').length) : p.TargetMax !== undefined ? num(p.TargetMax, Math.max(1, min)) : Math.max(1, min);
-  return { min, max: Math.max(min, max) };
+  // divided damage, counters or prevention: each target must get at least 1 (601.2d)
+  const cap = p.DividedAsYouChoose !== undefined ? num(p.DividedAsYouChoose, max) : max;
+  return { min, max: Math.max(min, Math.min(max, cap)) };
 }
 
 /** Collect the target needs of an ability chain (root + sub-abilities, and any chosen Charm modes). */
@@ -281,6 +283,7 @@ export function announceTargets(g: G, item: import('./state.js').StackItem, crim
       const o = g.obj(t.id);
       return !!o && (o.zone === 'battlefield' || o.zone === 'stack' ? opps.includes(o.controller) : o.zone === 'graveyard' && opps.includes(o.owner));
     });
+    if (isCrime) (g.s.turnInfo.tally ??= {})[`crime:${item.controller}`] = 1;
     if (isCrime) emit(g, { type: 'CommitCrime', player: item.controller, source: item.sourceId });
   }
 }

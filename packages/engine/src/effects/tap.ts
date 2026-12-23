@@ -9,7 +9,7 @@ registerEffect('Tap', {
     // CardChoices$: "tap any number of untapped creatures you control" / "tap N ..." chosen as it resolves
     if (ab.params.CardChoices) {
       const g = ctx.g;
-      const fc = filterCtxFor(g, ctx.controller, ctx.source, ctx.svars);
+      const fc = filterCtxFor(g, ctx.controller, ctx.source ?? ctx.sourceLki?.obj, ctx.svars);
       fc.remembered = ctx.remembered; fc.targets = ctx.targets; fc.event = ctx.event;
       const pool = g.inZone('battlefield').filter((o) => !o.tapped && matchesFilter(fc, ab.params.CardChoices!, o));
       const max = Math.min(pool.length, ab.params.ChoiceAmount !== undefined ? num(ctx, ab, 'ChoiceAmount', 1) : 1);
