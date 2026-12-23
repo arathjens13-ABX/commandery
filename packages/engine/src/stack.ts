@@ -125,7 +125,9 @@ export function* resolveTop(g: G): Gen<void> {
   // who controls the spell or ability that is resolving now ("whenever a spell or ability you control exiles ...")
   const prev = g.resolvingCtrl;
   g.resolvingCtrl = item.controller;
+  g.watch?.before(item);
   try { yield* resolveTopInner(g); } finally { g.resolvingCtrl = prev; }
+  g.watch?.after(item);
 }
 function* resolveTopInner(g: G): Gen<void> {
   const s = g.s;
