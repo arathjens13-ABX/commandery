@@ -9,13 +9,13 @@ import { splitCost } from './abilities.js';
 import { parseManaCost, forgeManaToBraces, type CostSlot } from './mana.js';
 import { chars, hasKeyword } from './characteristics.js';
 import { matchesFilter, filterCtxFor } from './filters.js';
-import { moveObject, tapObject, addCounters, removeCounters, loseLife, millCards, drawCards } from './ops.js';
+import { moveObject, tapObject, addCounters, removeCounters, loseLife, millCards, drawCards, dealDamage } from './ops.js';
 import { counterKey, evalNum } from './values.js';
 import { emit, emitDiscardedAll } from './events.js';
 import { payManaSlots, canAffordSlots } from './cast.js';
 
 export interface CostPart {
-  t: 'sac' | 'discard' | 'life' | 'exileFromGrave' | 'exileAnyGrave' | 'exiledToGrave' | 'exileCtrlOrGrave' | 'exileFromHand' | 'exile' | 'subCounter' | 'addCounter' | 'tapXType' | 'untapXType' | 'return' | 'mill' | 'gainLife' | 'unattach' | 'reveal' | 'energy' | 'draw' | 'exert' | 'removeAnyCounter' | 'exileFromTop' | 'waterbend' | 'tapPower' | 'collectEvidence' | 'blight' | 'behold' | 'forage' | 'revealChosen';
+  t: 'sac' | 'discard' | 'life' | 'exileFromGrave' | 'exileAnyGrave' | 'exiledToGrave' | 'exileCtrlOrGrave' | 'exileFromHand' | 'exile' | 'subCounter' | 'addCounter' | 'tapXType' | 'untapXType' | 'return' | 'mill' | 'gainLife' | 'unattach' | 'reveal' | 'energy' | 'draw' | 'exert' | 'removeAnyCounter' | 'exileFromTop' | 'waterbend' | 'tapPower' | 'collectEvidence' | 'blight' | 'behold' | 'forage' | 'revealChosen' | 'damageYou';
   n: string; // count expression (int or 'X')
   filter?: string; // valid-card filter ('CARDNAME' => self)
   desc?: string;
@@ -72,6 +72,8 @@ export function parseCosts(cost: string | undefined): ParsedCosts {
         case 'Sac': part('sac', { filter: a[1] ?? 'CARDNAME', desc: a[2] }); break;
         case 'Discard': part('discard', { filter: a[1] ?? 'Card', desc: a[2] }); break;
         case 'PayLife': part('life'); break;
+        // "unless ... has CARDNAME deal 6 damage to them" (Browbeat, Book Burning)
+        case 'DamageYou': part('damageYou'); break;
         case 'ExileFromGrave': part('exileFromGrave', { filter: a[1] ?? 'Card', desc: a[2] }); break;
         case 'ExileAnyGrave': part('exileAnyGrave', { filter: a[1] ?? 'Card', desc: a[2] }); break;
         case 'ExiledMoveToGrave': part('exiledToGrave', { filter: a[1] ?? 'Card', desc: a[2] }); break;
@@ -260,6 +262,7 @@ export function* payParts(g: G, ctrl: PlayerId, source: GameObject | undefined, 
     const n = nOf(ctx, g, ctrl, p.n, x);
     switch (p.t) {
       case 'life': loseLife(g, ctrl, n, source); break;
+      case 'damageYou': yield* dealDamage(g, source ?? null, { kind: 'player', id: ctrl }, n); break;
       case 'gainLife': break;
       case 'energy': removeCounters(g, { kind: 'player', id: ctrl }, 'ENERGY', n); break;
       case 'draw': yield* drawCards(g, ctrl, n); break;

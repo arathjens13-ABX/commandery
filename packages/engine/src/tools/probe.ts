@@ -50,8 +50,10 @@ export const STAPLES = [
 const db = loadDbSync();
 const precons = loadPrecons();
 const argNames = process.argv.slice(2);
+// PROBE_ALL=1: every card in the database (slower; use PROBE_JSON to read the results)
 let names: string[];
 if (argNames.length) names = argNames;
+else if (process.env.PROBE_ALL) names = [...db.byName.values()].map((d) => d.name);
 else {
   const freq = new Map<string, number>();
   for (const pc of precons) for (const e of pc.cards) freq.set(e.name, (freq.get(e.name) ?? 0) + 1);
