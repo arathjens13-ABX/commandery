@@ -789,3 +789,31 @@ describe('Targeting abilities on the stack', () => {
     expect(game.g.player(me).life).toBe(before + 2); // Blood Artist's trigger twice: the original and the copy
   });
 });
+
+describe('Keywords granted to cards in the graveyard', () => {
+  it('Underworld Breach: a nonland card in the graveyard can be escaped (cost + exile three other cards)', () => {
+    const { game, me } = setup(['Underworld Breach'], []);
+    const bears = put(game, me, 'Grizzly Bears', 'graveyard');
+    for (let i = 0; i < 3; i++) put(game, me, 'Island', 'graveyard');
+    addMana(game, me, { G: 1, C: 1 });
+    game.refreshPending();
+    const labels = actions(game).filter((a) => a.type === 'cast').map((a) => a.label);
+    require('fs').writeFileSync('/tmp/g.txt', JSON.stringify(labels) + JSON.stringify(chars(game.g, objOf(game, bears)).keywords));
+    expect(labels.some((l) => /Grizzly Bears/.test(l ?? ''))).toBe(true);
+  });
+  it('Ashling, the Limitless gives Elemental cards in hand evoke {4} (cast, then sacrificed)', () => {
+    const { game, me } = setup(['Ashling, the Limitless'], ['Fire Elemental']);
+    addMana(game, me, { C: 4 });
+    game.refreshPending();
+    const labels = actions(game).filter((a) => a.type === 'cast').map((a) => a.label ?? '');
+    expect(labels.some((l) => /Fire Elemental \(evoke\)/.test(l))).toBe(true);
+  });
+  it('Djinn Illuminatus gives spells replicate: pay once and the Bolt is copied', () => {
+    const { game, me, opp } = setup(['Djinn Illuminatus'], ['Lightning Bolt']);
+    addMana(game, me, { R: 5 });
+    game.refreshPending();
+    const life = game.g.player(opp).life;
+    castName(game, 'Lightning Bolt', (d) => (d.kind === 'chooseNumber' ? ({ kind: 'number', value: 1 } as never) : d.kind === 'chooseTargets' ? ({ kind: 'targets', targets: Object.fromEntries(d.specs.map((sp) => [sp.id, sp.legal.filter((t) => t.kind === 'player' && t.id === opp).slice(0, 1)])) } as never) : undefined));
+    expect(game.g.player(opp).life).toBe(life - 6);
+  });
+});
