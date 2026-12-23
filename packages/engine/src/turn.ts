@@ -314,7 +314,7 @@ function beginTurn(g: G): void {
     p.landsPlayed = 0; p.spellsCast = 0; p.cardsDrawn = 0; p.lifeGained = 0; p.lifeLost = 0; p.landsPlayableExtra = 0;
   }
   for (const k of Object.keys(s.abilityUses)) if (!k.endsWith(`@${s.turn}`)) delete s.abilityUses[k];
-  for (const o of Object.values(s.objects)) { o.flags = {}; o.deathtouched = o.deathtouched && o.damage > 0; }
+  for (const o of Object.values(s.objects)) { o.flags = {}; delete o.regenThen; o.deathtouched = o.deathtouched && o.damage > 0; }
   // "until your next turn" effects end
   removeEffects(g, (e) => e.duration === 'yourNextTurn' && e.untilPlayer === s.activePlayer && e.turn < s.turn);
   s.combat = null;
@@ -512,6 +512,12 @@ function* cleanupStep(g: G): Gen<void> {
     }
     // 514.2 damage wears off, "until end of turn" effects end
     for (const o of Object.values(s.objects)) { o.damage = 0; o.deathtouched = false; }
+    for (const o of Object.values(s.objects)) {
+      const temp = o.special?.tempCounters ? String(o.special.tempCounters).split(',') : undefined;
+      if (!temp) continue;
+      delete o.special!.tempCounters;
+      for (const type of temp) removeCounters(g, { kind: 'object', id: o.id }, type, 1);
+    }
     removeEffects(g, (e) => e.duration === 'eot');
     s.delayed = s.delayed.filter((d) => !d.expireEndOfTurn);
     g.touch();

@@ -1,3 +1,4 @@
+import { atNextEndStep } from './combatMisc.js';
 import type { PlayerId } from '@commandery/shared';
 import { parseCosts } from '../costs.js';
 import { counterKey } from '../values.js';
@@ -19,10 +20,12 @@ import { matchesFilter, filterCtxFor, filterCtxOf } from '../filters.js';
 export const EFFECT_STATIC_PARAMS = ['RemoveLandTypes', 'Mode', 'Affected', 'AffectedDefined', 'AddPower', 'AddToughness', 'SetPower', 'SetToughness', 'AddKeyword', 'RemoveKeyword', 'RemoveAllAbilities', 'Description', 'EffectZone', 'AdjustLandPlays', 'AffectedZone', 'AddHiddenKeyword', 'SetMaxHandSize', 'RaiseMaxHandSize', 'AddType', 'RemoveCardTypes', 'Goad', 'AddTrigger', 'AddAbility', 'AddStaticAbility', 'AddSVar', 'GainControl', 'ControlVote'];
 
 registerEffect('Effect', {
-  handledParams: ['Stackable', 'StaticAbilities', 'Triggers', 'Duration', 'Name', 'RememberObjects', 'ImprintCards', 'EffectOwner', 'AILogic', 'Image', 'ValidTgts', 'Defined', 'SVars', 'Abilities', 'ReplacementEffects', 'Boon', 'RememberLKI', 'ExileOnMoved', 'SetChosenNumber', 'ForgetOnPhasedIn', 'ForgetOnMoved'],
+  handledParams: ['Stackable', 'StaticAbilities', 'Triggers', 'Duration', 'Name', 'RememberObjects', 'ImprintCards', 'EffectOwner', 'AILogic', 'Image', 'ValidTgts', 'Defined', 'SVars', 'Abilities', 'ReplacementEffects', 'Boon', 'RememberLKI', 'ExileOnMoved', 'SetChosenNumber', 'ForgetOnPhasedIn', 'ForgetOnMoved', 'AtEOT'],
   *resolve(ctx, ab) {
     // Oubliette-style "until CARDNAME leaves" phasing: the Phases effect locks it and sba.ts phases it back in
     if (ab.params.ForgetOnPhasedIn === 'True') return;
+    // "... Exile CARDNAME at the beginning of the next end step" (Dark Maze)
+    if (ab.params.AtEOT && ctx.source?.zone === 'battlefield') atNextEndStep(ctx, [ctx.source.id], ab.params.AtEOT);
     const g = ctx.g;
     const p = ab.params;
     // the effect's "chosen number" (Droning Bureaucrats: "each creature with mana value X") lives on its source here
