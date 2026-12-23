@@ -189,6 +189,9 @@
 .plate-state.ready { color: var(--good); }
 .plate-state.wait { color: var(--warn); }
 .plate-bot .plate-state { color: var(--muted); }
+.plate-level { flex: none; width: auto; min-width: 0; min-height: 30px; padding: 2px 6px; font-size: 12px; }
+.bot-level-note { flex-basis: 100%; } .play-searching .bot-level { margin-left: 6px; } .play-searching .bot-level .mode-field-label { color: var(--hero-ink); } .play-searching .bot-level .chip:not(.chip-on) { background: transparent; border-color: var(--hero-line); color: var(--hero-ink); }
+.rc-host .bot-level { margin-bottom: 8px; }
 .plate-kick { position: absolute; top: -8px; right: -8px; width: 20px; height: 20px; border-radius: 50%; border: 1px solid var(--border); background: var(--panel); color: var(--muted); cursor: pointer; line-height: 16px; padding: 0; opacity: 0; transition: opacity .12s; }
 .plate:hover .plate-kick, .plate-kick:focus-visible { opacity: 1; }
 .plate-kick:hover { color: var(--bad); border-color: var(--bad); }

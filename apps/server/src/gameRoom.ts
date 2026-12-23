@@ -1,4 +1,4 @@
-import type { ClockState, DeckList, FormatId, GameInput, GameResult, GameSummary, GameVariant, PlayerId, ServerMsg } from '@commandery/shared';
+import type { BotLevel, ClockState, DeckList, FormatId, GameInput, GameResult, GameSummary, GameVariant, PlayerId, ServerMsg } from '@commandery/shared';
 import type { Config } from './config.js';
 import type { Db, GameRow, StoredSeat } from './db.js';
 import type { EngineAdapter } from './engine/adapter.js';
@@ -12,6 +12,8 @@ export interface RoomSeat {
   id: PlayerId;
   name: string;
   bot: boolean;
+  /** Bots only; normal when absent. */
+  level?: BotLevel;
   userId?: string;
   deck: DeckList;
   preconId?: string;
@@ -130,7 +132,7 @@ export class GameRoom {
     const config: GameConfig = { gameId: id, format: params.format, seed, rated, seats: seatCfgs, randomizeFirst: true, cards: adapter.cards, ...(variant ? { variant } : {}) };
     const game = adapter.createGame(config);
     const stored: StoredSeat[] = params.seats.map((s) => ({
-      id: s.id, name: s.name, bot: s.bot, userId: s.userId, preconId: s.preconId,
+      id: s.id, name: s.name, bot: s.bot, ...(s.level ? { level: s.level } : {}), userId: s.userId, preconId: s.preconId,
       deck: { name: s.deck.name, format: s.deck.format, commanders: store.commanderNames(s.deck), cards: s.deck.cards },
     }));
     db.insertGame({
@@ -592,7 +594,7 @@ export class GameRoom {
       let ok = false;
       try {
         const t0 = performance.now();
-        const resp = this.deps.adapter.botRespond(this.game, p.player);
+        const resp = this.deps.adapter.botRespond(this.game, p.player, this.seats.find((s) => s.id === p.player)?.level);
         const dt = performance.now() - t0;
         if (dt > 2000) this.deps.log.warn(`game ${this.id}: bot think time ${Math.round(dt)}ms exceeded the 2s cap`);
         const r = this.game.respond(p.player, p.decision.id, resp);
@@ -649,7 +651,7 @@ export class GameRoom {
     if (!p) return false;
     let ok = false;
     try {
-      const resp = this.deps.adapter.botRespond(this.game, p.player);
+      const resp = this.deps.adapter.botRespond(this.game, p.player, this.seats.find((s) => s.id === p.player)?.level);
       ok = this.game.respond(p.player, p.decision.id, resp).ok;
     } catch { /* fall through to default */ }
     if (!ok) {

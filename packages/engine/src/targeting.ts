@@ -188,6 +188,13 @@ export function targetStillLegal(ctx: Ctx, ab: ScriptAbility, ref: TargetRef): b
   return legal.some((t) => t.kind === ref.kind && t.id === ref.id);
 }
 
+/** What the bot may know beyond the prompt: the ability behind each spec (same order), and how much damage or -X/-X it deals. Not sent to clients. */
+export interface TargetAux { needs: { ab: ScriptAbility; num?: number }[]; svars: Record<string, string> }
+function targetAux(ctx: Ctx, list: TargetNeed[]): TargetAux {
+  const num = (e: string | undefined) => { if (e === undefined) return undefined; try { return evalNum(ctx, e); } catch { return undefined; } };
+  return { needs: list.map((n) => ({ ab: n.ab, num: num(n.ab.params.NumDmg ?? n.ab.params.NumDef ?? n.ab.params.LifeAmount) })), svars: ctx.svars };
+}
+
 /**
  * Ask the controller to choose targets for all needs. Returns the chosen targets by key, or null if cancelled.
  * Auto-chooses when there is nothing to choose (exactly min legal targets and min===max). Returns 'fail' when a
@@ -218,7 +225,7 @@ export function* chooseTargetsFor(ctx: Ctx, needs: TargetNeed[], cancellable: bo
   }
   for (const [who, list] of groups) {
     const specs: TargetSpec[] = list.map((n, i) => ({ id: `t${i}`, prompt: n.prompt, min: n.min, max: Math.min(n.max, n.legal.length), legal: n.legal }));
-    const resp = yield { kind: 'chooseTargets', player: who, prompt: `Choose targets for ${ctx.sourceName}`, sourceId: ctx.source?.id, specs, cancellable: cancellable && who === player };
+    const resp = yield { kind: 'chooseTargets', player: who, prompt: `Choose targets for ${ctx.sourceName}`, sourceId: ctx.source?.id, specs, cancellable: cancellable && who === player, aux: targetAux(ctx, list) };
     if (resp.kind === 'cancel') return null;
     if (resp.kind !== 'targets') return null;
     list.forEach((n, i) => { result[n.key] = resp.targets[`t${i}`] ?? []; });

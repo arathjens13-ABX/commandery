@@ -6,7 +6,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import type { CardDef, DeckList, DecisionResponse, FormatId, PlayerId, DeckValidation, ClientCard } from '@commandery/shared';
+import type { BotLevel, CardDef, DeckList, DecisionResponse, FormatId, PlayerId, DeckValidation, ClientCard } from '@commandery/shared';
 import type { CardDatabase, Game, GameConfig, RecordedInput, InputResult } from './types.js';
 import { REPO_ROOT, type Config } from '../config.js';
 import type { CardStore } from '../cards/store.js';
@@ -17,7 +17,7 @@ export interface EngineAdapter {
   readonly version: string;
   readonly cards: CardDatabase;
   createGame(config: GameConfig): Game;
-  botRespond(game: Game, player: PlayerId): DecisionResponse;
+  botRespond(game: Game, player: PlayerId, level?: BotLevel): DecisionResponse;
   /** Real engine only (or the mock's own deterministic replay). May be absent. */
   replayGame?(config: GameConfig, inputs: RecordedInput[]): Game;
   validateDeck(deck: DeckList): DeckValidation;
@@ -27,7 +27,7 @@ export interface EngineAdapter {
 
 type EngineModule = {
   createGame: (c: GameConfig) => Game;
-  botRespond: (g: Game, p: PlayerId) => DecisionResponse;
+  botRespond: (g: Game, p: PlayerId, level?: BotLevel) => DecisionResponse;
   replayGame?: (c: GameConfig, i: RecordedInput[]) => Game;
   loadCardDatabase: (dir: string) => Promise<CardDatabase>;
   ENGINE_VERSION?: string;
@@ -123,7 +123,7 @@ export async function loadEngine(cfg: Config, store: CardStore, log: Logger): Pr
         return {
           name: 'real', version: mod.ENGINE_VERSION ?? 'real', cards: db,
           createGame: (c) => mod.createGame(c),
-          botRespond: (g, p) => mod.botRespond(g, p),
+          botRespond: (g, p, level) => mod.botRespond(g, p, level),
           replayGame: mod.replayGame ? (c, i) => mod.replayGame!(c, i) : undefined,
           validateDeck, resolveDeck: makeResolver(db),
         };

@@ -12,6 +12,10 @@ export interface UserInfo {
   ratings: Partial<Record<FormatId, number>>;
 }
 
+/** How well a practice bot plays. A bot never sees hidden cards at any level. */
+export type BotLevel = 'easy' | 'normal' | 'hard';
+export const BOT_LEVELS: readonly BotLevel[] = ['easy', 'normal', 'hard'];
+
 export interface TableSummary {
   id: string;
   format: FormatId;
@@ -20,7 +24,7 @@ export interface TableSummary {
   maxPlayers: number;
   bracket: 1 | 2 | 3 | 4 | 5 | null; // requested power bracket (null = any)
   rated: boolean;
-  players: { id: string; name: string; ready: boolean; commanders: string[]; bot?: boolean }[];
+  players: { id: string; name: string; ready: boolean; commanders: string[]; bot?: boolean; /** bots only */ level?: BotLevel }[];
   status: 'open' | 'playing';
   gameId?: string;
   hasPassword: boolean;
@@ -123,7 +127,8 @@ export type ClientMsg = { rid?: number } & (
   | { t: 'ready'; tableId: string; ready: boolean }
   | { t: 'leaveTable'; tableId: string; gameId?: string /* fallback: leave the table of this game when the client does not know the table id */ }
   | { t: 'kick'; tableId: string; userId: string }
-  | { t: 'addBot'; tableId: string; preconId?: string } // host fills a seat with the practice bot (table becomes unrated); random precon if omitted
+  | { t: 'addBot'; tableId: string; preconId?: string; level?: BotLevel } // host fills a seat with the practice bot (table becomes unrated); random precon if omitted, normal level if omitted
+  | { t: 'setBotLevel'; tableId: string; botId: string; level: BotLevel } // host: change a seated bot's difficulty before the game
   | { t: 'startTable'; tableId: string } // host; all seated players must be ready
   | { t: 'queue'; format: FormatId; podSize: number; bracket: 1 | 2 | 3 | 4 | 5 | null; deck: DeckList }
   | { t: 'unqueue' }

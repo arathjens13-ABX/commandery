@@ -26,7 +26,8 @@ test('dragging a playable land plays it through the land drop', async ({ page })
   await startPracticeGame(page);
   await untilMyMain(page);
 
-  const land = page.locator('.hand-card.hl-playable[data-land]').last();
+  // a land that asks for a choice as it enters (Secluded Courtyard) stays in hand until that is answered
+  const land = page.locator('.hand-card.hl-playable[data-land]').filter({ hasNotText: /As .* enters/ }).last();
   test.skip((await land.count()) === 0, 'no land in the opening hand');
   const name = (await land.getAttribute('aria-label'))!;
   const count = async () => (await handNames(page)).filter((n) => n === name).length;

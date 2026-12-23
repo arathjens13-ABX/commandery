@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Modal } from '../components/Modal';
 import { toDeckList, type SavedDeck } from './deckOps';
+import { BOT_LEVEL_INFO, BotLevelPicker, useBotLevel } from '../lobby/botLevel';
 import { joinQueue, openTable, playVsBots, rememberLobbyDeck } from '../lobby/playActions';
 import { useSession } from '../net/stores';
 
@@ -10,6 +11,7 @@ export function PlayDeckDialog({ deck, valid, onClose }: { deck: SavedDeck; vali
   const nav = useNavigate();
   const online = useSession((s) => s.conn === 'open');
   const [busy, setBusy] = useState<string | null>(null);
+  const level = useBotLevel();
   const run = async (what: 'bots' | 'queue' | 'table') => {
     setBusy(what);
     rememberLobbyDeck(deck.id);
@@ -31,7 +33,8 @@ export function PlayDeckDialog({ deck, valid, onClose }: { deck: SavedDeck; vali
       <div className="col gap">
         {!online && <div className="banner banner-warn">Not connected to the server yet. Wait a moment and try again.</div>}
         {!valid && <div className="banner banner-warn small">This deck has validation issues (see the deck panel). The server may refuse it until they are fixed.</div>}
-        <Opt id="bots" primary title="Play vs 3 bots" text="Starts right away: a casual 4-player game against practice bots. Not rated." />
+        <Opt id="bots" primary title={`Play vs 3 ${level === 'normal' ? '' : `${level} `}bots`} text="Starts right away: a casual 4-player game against practice bots. Not rated." />
+        <BotLevelPicker disabled={busy !== null} note={BOT_LEVEL_INFO[level].blurb} />
         <Opt id="queue" title="Find players" text="Join the matchmaking queue with this deck. You can switch to bots at any time." />
         <Opt id="table" title="Open a table" text="Create a table in the lobby so friends or other players can join, then start when ready." />
       </div>

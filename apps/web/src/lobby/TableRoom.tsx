@@ -1,11 +1,12 @@
 // Your table before the game: seats around the table, ready states, the invite link, host controls and table chat.
 import { useMemo, useState } from 'react';
-import type { TableSummary } from '@commandery/shared';
+import { BOT_LEVELS, type BotLevel, type TableSummary } from '@commandery/shared';
 import { ChatPanel } from '../game/Panels';
 import { usePrecons } from '../lib/data';
 import { cx } from '../lib/util';
 import { conn } from '../net/socket';
 import { useLobby, useSession, useToasts } from '../net/stores';
+import { BOT_LEVEL_INFO, BotLevelPicker, useBotLevel } from './botLevel';
 import { useLobbyDeck } from './deckChoice';
 import { fillWithBots, VARIANT_INFO } from './playActions';
 import { bracketLabel, call } from './PlayModes';
@@ -65,6 +66,7 @@ function InviteBox({ table, isHost }: { table: TableSummary; isHost: boolean }) 
 
 function SeatPlate({ table, i, isHost }: { table: TableSummary; i: number; isHost: boolean }) {
   const me = useSession((s) => s.user);
+  const level = useBotLevel();
   const p = table.players[i];
   const mine = p && (p.id === me?.id || p.name === me?.name);
   if (!p)
@@ -72,7 +74,7 @@ function SeatPlate({ table, i, isHost }: { table: TableSummary; i: number; isHos
       <div className="plate plate-open">
         <span className="plate-name">Open seat</span>
         {isHost && (
-          <button className="btn btn-xs" onClick={() => void call({ t: 'addBot', tableId: table.id })}>
+          <button className="btn btn-xs" onClick={() => void call({ t: 'addBot', tableId: table.id, level })}>
             Seat a bot
           </button>
         )}
@@ -91,7 +93,17 @@ function SeatPlate({ table, i, isHost }: { table: TableSummary; i: number; isHos
         <span className="plate-name">{p.name}</span>
         <span className="plate-cmdr">{p.commanders.join(' + ') || 'No deck'}</span>
       </div>
-      <span className={cx('plate-state', p.ready ? 'ready' : 'wait')}>{p.bot ? 'Bot' : p.ready ? 'Ready' : 'Not ready'}</span>
+      {p.bot && isHost ? (
+        <select className="input plate-level" aria-label={`${p.name} difficulty`} title={BOT_LEVEL_INFO[p.level ?? 'normal'].blurb} value={p.level ?? 'normal'} onChange={(e) => void call({ t: 'setBotLevel', tableId: table.id, botId: p.id, level: e.target.value as BotLevel })}>
+          {BOT_LEVELS.map((l) => (
+            <option key={l} value={l}>
+              {BOT_LEVEL_INFO[l].name}
+            </option>
+          ))}
+        </select>
+      ) : (
+        <span className={cx('plate-state', p.ready ? 'ready' : 'wait')}>{p.bot ? `${BOT_LEVEL_INFO[p.level ?? 'normal'].name} bot` : p.ready ? 'Ready' : 'Not ready'}</span>
+      )}
       {isHost && !mine && (
         <button className="plate-kick" aria-label={`Remove ${p.name}`} title={`Remove ${p.name}`} onClick={() => void call({ t: 'kick', tableId: table.id, userId: p.id })}>
           ×
@@ -109,6 +121,7 @@ export function TableRoom({ table }: { table: TableSummary }) {
   const [botQ, setBotQ] = useState('');
   const [bot, setBot] = useState('');
   const [busy, setBusy] = useState(false);
+  const level = useBotLevel();
   const isHost = me?.name === table.host;
   const mine = table.players.find((p) => p.id === me?.id || p.name === me?.name);
   const notReady = table.players.filter((p) => !p.ready);
@@ -179,6 +192,7 @@ export function TableRoom({ table }: { table: TableSummary }) {
             </div>
             {isHost ? (
               <div className="rc-host">
+                <BotLevelPicker label="New bots" />
                 <div className="rc-bots">
                   <input className="input" placeholder="Bot deck: search precons..." aria-label="Find a precon for the bot" value={botQ} onChange={(e) => setBotQ(e.target.value)} />
                   <select className="input" value={bot} onChange={(e) => setBot(e.target.value)} aria-label="Bot precon">
@@ -189,7 +203,7 @@ export function TableRoom({ table }: { table: TableSummary }) {
                       </option>
                     ))}
                   </select>
-                  <button className="btn" disabled={table.players.length >= table.maxPlayers} onClick={() => void call({ t: 'addBot', tableId: table.id, preconId: bot || undefined })}>
+                  <button className="btn" disabled={table.players.length >= table.maxPlayers} onClick={() => void call({ t: 'addBot', tableId: table.id, preconId: bot || undefined, level })}>
                     Add bot
                   </button>
                   <button
