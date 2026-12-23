@@ -149,10 +149,28 @@ function subtypeLists(ctx: Ctx) {
 }
 
 registerEffect('ChooseType', {
-  handledParams: ['Type', 'ValidTypes', 'InvalidTypes', 'AtRandom', 'Secretly'],
+  handledParams: ['Type', 'ValidTypes', 'InvalidTypes', 'AtRandom', 'Secretly', 'TypesFromDefined', 'Note'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;
+    // "note one of its creature types that hasn't been noted" (Volo's Journal): remembered on the permanent, one more each time
+    if (p.TypesFromDefined && p.Note === 'True' && p.Type === 'Creature') {
+      const src = ctx.source;
+      if (!src) return;
+      const noted = String(src.special?.notedTypes ?? '').split(',').filter(Boolean);
+      const mine = resolveDefined(ctx, p.TypesFromDefined).objects.flatMap((r) => { const o = g.obj(r.id); const cs = o ? chars(g, o) : g.s.lki[r.id]?.chars; if (!cs) return []; return cs.keywords.includes('Changeling') ? subtypeLists(ctx).creature : cs.subtypes; });
+      const options = [...new Set(mine)].filter((t) => subtypeLists(ctx).creature.includes(t) && !noted.includes(t));
+      if (!options.length) return;
+      let pick = options[0];
+      if (options.length > 1) {
+        const resp = yield { kind: 'chooseOption', purpose: 'other', player: ctx.controller, sourceId: src.id, prompt: `${ctx.sourceName}: note a creature type`, options: options.map((o) => ({ id: o, label: o })), min: 1, max: 1, cancellable: false };
+        if (resp.kind === 'options' && options.includes(resp.ids[0])) pick = resp.ids[0];
+      }
+      (src.special ??= {}).notedTypes = [...noted, pick].join(',');
+      g.log(`${ctx.sourceName} notes ${pick} (${noted.length + 1} so far).`);
+      g.touch();
+      return;
+    }
     if (p.MostPrevalentInDefinedZone || p.TypesFromDefined || p.ChooseType2) throw new EngineUnsupported('ChooseType variant');
     let options: string[];
     switch (p.Type) {

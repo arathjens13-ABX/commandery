@@ -257,7 +257,7 @@ function rememberedObjects(ctx: Ctx, p: Record<string, string>): string[] {
   return out;
 }
 
-export const EFFECT_PLAY_PARAMS = ['Mode', 'MayPlay', 'Affected', 'AffectedZone', 'EffectZone', 'MayPlayWithoutManaCost', 'MayPlayLimit', 'MayPlayIgnoreType', 'MayPlayIgnoreColor', 'MayLookAt', 'Description', 'Secondary', 'MayPlayDontGrantZonePermissions', 'MayPlayText', 'CheckSVar', 'SVarCompare', 'MayPlayAltManaCost', 'MayPlayPlayer'];
+export const EFFECT_PLAY_PARAMS = ['Mode', 'MayPlay', 'Affected', 'AffectedZone', 'EffectZone', 'MayPlayWithoutManaCost', 'MayPlayLimit', 'MayPlayIgnoreType', 'MayPlayIgnoreColor', 'MayLookAt', 'Description', 'Secondary', 'MayPlayDontGrantZonePermissions', 'MayPlayText', 'CheckSVar', 'SVarCompare', 'MayPlayAltManaCost', 'MayPlayPlayer', 'Condition'];
 const PLAY_OK = new Set(EFFECT_PLAY_PARAMS);
 
 /**
@@ -292,6 +292,7 @@ function grantPlay(ctx: Ctx, p: Record<string, string>, sp: Record<string, strin
     : d === 'UntilYourNextTurn' || d === 'UntilYourNextUpkeep' ? 'yourNextTurn'
       : d === 'UntilTheEndOfYourNextTurn' || d === 'UntilYourNextEndStep' || d === 'UntilEndOfCombatYourNextTurn' ? (d === 'UntilYourNextEndStep' && g.s.activePlayer === who ? 'eot' : 'endOfYourNextTurn')
         : d === 'AsLongAsControl' || d === 'UntilHostLeavesPlay' ? 'whileSource' : 'eot';
+  if (sp.Condition && sp.Condition !== 'PlayerTurn') throw new EngineUnsupported('Effect static param Condition');
   const limit = sp.MayPlayLimit !== undefined ? parseInt(sp.MayPlayLimit, 10) || 1 : undefined;
   // "its owner may play it" (MayPlayPlayer$ CardOwner): one permission per owner, still timed by the effect's controller
   if (sp.MayPlayPlayer && sp.MayPlayPlayer !== 'CardOwner') throw new EngineUnsupported(`Effect static param MayPlayPlayer ${sp.MayPlayPlayer}`);
@@ -306,6 +307,7 @@ function grantPlay(ctx: Ctx, p: Record<string, string>, sp: Record<string, strin
       ...(player !== who ? { timer: who } : {}),
       source: ctx.source?.id, sourceName: ctx.sourceName,
       ...(sp.MayPlayAltManaCost ? { altCost: sp.MayPlayAltManaCost } : {}),
+      ...(sp.Condition === 'PlayerTurn' ? { ownTurn: true } : {}),
       ...(sp.MayPlayIgnoreType === 'True' ? { anyMana: 'type' as const } : sp.MayPlayIgnoreColor === 'True' ? { anyMana: 'color' as const } : {}),
       ...(sp.CheckSVar ? { check: { svar: sp.CheckSVar, cmp: sp.SVarCompare, svars: { ...ctx.svars } } } : {}),
     });
