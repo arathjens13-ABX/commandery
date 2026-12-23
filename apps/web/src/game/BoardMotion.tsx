@@ -148,12 +148,15 @@ function wave(layer: HTMLElement, at: { x: number; y: number }, reach: number, m
 function clash(layer: HTMLElement, at: { x: number; y: number }, color: string): void {
   const c = bit(layer, 'bm-clash', at.x, at.y);
   c.style.setProperty('--c', color);
-  c.animate([{ transform: 'scale(.2) rotate(0deg)', opacity: 1 }, { transform: 'scale(1.4) rotate(45deg)', opacity: 0 }], { duration: 380, easing: 'ease-out' }).finished.then(gone(c), gone(c));
-  for (let i = 0; i < 8; i++) {
+  c.animate([{ transform: 'scale(.2) rotate(0deg)', opacity: 1 }, { transform: 'scale(2.2) rotate(60deg)', opacity: 0 }], { duration: 440, easing: 'ease-out' }).finished.then(gone(c), gone(c));
+  const r = bit(layer, 'bm-ring', at.x, at.y);
+  r.style.borderColor = color;
+  r.animate([{ width: '10px', height: '10px', opacity: 1, borderWidth: '4px' }, { width: '150px', height: '150px', opacity: 0, borderWidth: '1px' }], { duration: 460, easing: 'ease-out' }).finished.then(gone(r), gone(r));
+  for (let i = 0; i < 14; i++) {
     const s = bit(layer, 'bm-spark', at.x, at.y);
     s.style.setProperty('--c', color);
-    const an = (i / 8) * Math.PI * 2 + Math.random() * 0.5;
-    const d = 26 + Math.random() * 26;
+    const an = (i / 14) * Math.PI * 2 + Math.random() * 0.5;
+    const d = 40 + Math.random() * 50;
     s.animate([{ transform: 'none', opacity: 1 }, { transform: `translate(${Math.cos(an) * d}px, ${Math.sin(an) * d}px) scale(.3)`, opacity: 0 }], { duration: 380 + Math.random() * 160, easing: 'cubic-bezier(.1,.8,.3,1)' }).finished.then(gone(s), gone(s));
   }
 }
@@ -405,26 +408,38 @@ export function BoardMotion({ view, on, render }: { view: GameView; on: boolean;
         const a = mid(fr);
         const b = mid(to);
         const dist = Math.hypot(b.x - a.x, b.y - a.y) || 1;
-        const k = Math.min(60, dist * 0.25) / dist;
-        const delay = i * 110;
+        const k = Math.min(110, dist * 0.4) / dist;
+        const delay = i * 130;
+        const ux = (b.x - a.x) * k;
+        const uy = (b.y - a.y) * k;
+        // rears back and crouches, then snaps forward hard, overshoots, and settles back home
         el.animate(
           [
             { translate: '0 0', scale: '1', filter: 'none' },
-            { translate: `${-(b.x - a.x) * k * 0.25}px ${-(b.y - a.y) * k * 0.25}px`, scale: '0.97', offset: 0.25 },
-            { translate: `${(b.x - a.x) * k}px ${(b.y - a.y) * k}px`, scale: '1.12', filter: 'drop-shadow(0 0 14px var(--wt-ember, #f0708f)) brightness(1.15)', offset: 0.6 },
+            { translate: `${-ux * 0.3}px ${-uy * 0.3}px`, scale: '0.92', filter: 'brightness(1.1)', offset: 0.28 },
+            { translate: `${ux}px ${uy}px`, scale: '1.22', filter: 'drop-shadow(0 0 18px var(--wt-ember, #f0708f)) brightness(1.3)', offset: 0.5 },
+            { translate: `${ux * 0.85}px ${uy * 0.85}px`, scale: '1.16', filter: 'drop-shadow(0 0 12px var(--wt-ember, #f0708f)) brightness(1.15)', offset: 0.62 },
             { translate: '0 0', scale: '1', filter: 'none' },
           ],
-          { duration: 620, delay, easing: 'cubic-bezier(.4,0,.2,1)', composite: 'add', fill: 'backwards' },
+          { duration: 820, delay, easing: 'cubic-bezier(.5,0,.2,1)', composite: 'add', fill: 'backwards' },
         );
+        // a kick of dust where it pushed off
+        setTimeout(() => {
+          if (!L.isConnected) return;
+          const d = bit(L, 'bm-dust', a.x, a.y);
+          d.animate([{ transform: 'scale(.4)', opacity: 0.9 }, { transform: 'scale(1.8)', opacity: 0 }], { duration: 480, easing: 'ease-out' }).finished.then(gone(d), gone(d));
+          jolt(el.closest('[data-player]'), 3);
+        }, delay + 230);
         const t = bit(L, 'bm-charge', a.x, a.y);
         t.style.width = `${dist}px`;
         t.style.rotate = `${Math.atan2(b.y - a.y, b.x - a.x)}rad`;
-        t.animate([{ scale: '0 1', opacity: 0.9 }, { scale: '1 1', opacity: 0.7, offset: 0.6 }, { scale: '1 1', opacity: 0 }], { duration: 700, delay: delay + 120, easing: 'cubic-bezier(.4,0,.2,1)', fill: 'backwards' }).finished.then(gone(t), gone(t));
+        t.animate([{ scale: '0 1', opacity: 1 }, { scale: '1 1.4', opacity: 0.9, offset: 0.45 }, { scale: '1 .6', opacity: 0 }], { duration: 640, delay: delay + 230, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'backwards' }).finished.then(gone(t), gone(t));
       });
       const hit = new Set(charges.filter((c) => c.target.kind === 'player').map((c) => c.target.id));
       for (const pid of hit) {
         const seat = document.querySelector(`[data-player="${esc(pid)}"]`);
-        seat?.animate([{ boxShadow: 'inset 0 0 0 0 transparent' }, { boxShadow: 'inset 0 0 0 3px var(--wt-ember, #f0708f), inset 0 0 60px color-mix(in srgb, var(--wt-ember, #f0708f) 45%, transparent)', offset: 0.5 }, { boxShadow: 'inset 0 0 0 0 transparent' }], { duration: 900, delay: 300 });
+        seat?.animate([{ boxShadow: 'inset 0 0 0 0 transparent' }, { boxShadow: 'inset 0 0 0 4px var(--wt-ember, #f0708f), inset 0 0 80px color-mix(in srgb, var(--wt-ember, #f0708f) 55%, transparent)', offset: 0.35 }, { boxShadow: 'inset 0 0 0 0 transparent' }], { duration: 1000, delay: 560 });
+        setTimeout(() => jolt(seat, 5), 560);
       }
     }
     const blocks = blocksBetween(before, view);
@@ -437,20 +452,31 @@ export function BoardMotion({ view, on, render }: { view: GameView; on: boolean;
         const a = mid(fr);
         const b = mid(to);
         const dist = Math.hypot(b.x - a.x, b.y - a.y) || 1;
-        const k = Math.min(80, dist * 0.35) / dist;
-        const delay = i * 140;
+        const k = Math.min(130, dist * 0.45) / dist;
+        const delay = i * 180;
+        const ux = (b.x - a.x) * k;
+        const uy = (b.y - a.y) * k;
+        // the blocker slams into its attacker; both are knocked back by the hit
         el.animate(
           [
-            { translate: '0 0', scale: '1' },
-            { translate: `${(b.x - a.x) * k}px ${(b.y - a.y) * k}px`, scale: '1.1', offset: 0.45 },
-            { translate: `${(b.x - a.x) * k * 0.85}px ${(b.y - a.y) * k * 0.85}px`, scale: '1.06', offset: 0.6 },
-            { translate: '0 0', scale: '1' },
+            { translate: '0 0', scale: '1', filter: 'none' },
+            { translate: `${-ux * 0.15}px ${-uy * 0.15}px`, scale: '0.95', offset: 0.2 },
+            { translate: `${ux}px ${uy}px`, scale: '1.16', filter: 'brightness(1.4) drop-shadow(0 0 14px #9fd8ff)', offset: 0.42 },
+            { translate: `${ux * 0.7}px ${uy * 0.7}px`, scale: '1.08', filter: 'brightness(1.1)', offset: 0.55 },
+            { translate: '0 0', scale: '1', filter: 'none' },
           ],
-          { duration: 680, delay, easing: 'cubic-bezier(.3,.8,.3,1)', composite: 'add', fill: 'backwards' },
+          { duration: 760, delay, easing: 'cubic-bezier(.4,0,.2,1)', composite: 'add', fill: 'backwards' },
         );
-        tileEl(bl.attacker)?.animate([{ translate: '0 0' }, { translate: '0 0', offset: 0.4 }, { translate: `${-(b.x - a.x) * k * 0.15}px ${-(b.y - a.y) * k * 0.15}px`, offset: 0.55 }, { translate: '0 0' }], { duration: 680, delay, composite: 'add' });
-        const at = { x: a.x + (b.x - a.x) * Math.min(0.5, k + 0.1), y: a.y + (b.y - a.y) * Math.min(0.5, k + 0.1) };
-        setTimeout(() => L.isConnected && clash(L, at, '#9fd8ff'), delay + 300);
+        tileEl(bl.attacker)?.animate(
+          [{ translate: '0 0', filter: 'none' }, { translate: '0 0', offset: 0.4 }, { translate: `${ux * 0.4}px ${uy * 0.4}px`, filter: 'brightness(1.6)', offset: 0.5 }, { translate: `${-ux * 0.08}px ${-uy * 0.08}px`, filter: 'none', offset: 0.7 }, { translate: '0 0' }],
+          { duration: 760, delay, easing: 'ease-out', composite: 'add' },
+        );
+        const at = { x: a.x + (b.x - a.x) * Math.min(0.5, k + 0.05), y: a.y + (b.y - a.y) * Math.min(0.5, k + 0.05) };
+        setTimeout(() => {
+          if (!L.isConnected) return;
+          clash(L, at, '#9fd8ff');
+          quake(5, '#9fd8ff');
+        }, delay + 320);
       });
     }
 

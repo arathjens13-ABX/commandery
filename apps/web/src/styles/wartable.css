@@ -761,6 +761,8 @@ button.wt-chip:hover { border-color: var(--wt-brass); color: var(--wt-ink); }
 .hit-spark { position: fixed; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: #fff; box-shadow: 0 0 8px 2px var(--c); }
 .hit-num { position: fixed; translate: -50% -50%; font: 800 28px var(--wt-display, var(--display)); color: #ff5a5a; -webkit-text-stroke: 1px #fff6; text-shadow: 0 2px 0 #000, 0 0 14px #ff3b3b, 0 0 2px #000; white-space: nowrap; }
 .hit-num-big { font-size: 38px; }
+.hit-num-huge { font-size: 54px; -webkit-text-stroke: 1.5px #fff; }
+.hit-slash { position: fixed; width: 120px; height: 6px; margin: -3px 0 0 -60px; border-radius: 3px; background: linear-gradient(90deg, transparent, #fff 30%, #fff 70%, transparent); box-shadow: 0 0 14px 3px var(--c); pointer-events: none; }
 .hit-num-gain { color: var(--teal, #5fe0c8); text-shadow: 0 2px 0 #000, 0 0 14px var(--teal, #5fe0c8); font-size: 34px; }
 @media (prefers-reduced-motion: reduce) { .hit-fx { display: none; } }
 .fx-label { position: fixed; translate: -50% -50%; z-index: 2; font: 700 15px var(--font); color: #fff; padding: 2px 10px; border-radius: 999px; white-space: nowrap;
@@ -850,6 +852,7 @@ button.wt-chip:hover { border-color: var(--wt-brass); color: var(--wt-ink); }
 .bm-wave-2 { border-width: 1px; border-color: color-mix(in srgb, var(--wt-ember, #f0708f) 80%, #fff); box-shadow: none; }
 .bm-wave-core { position: fixed; width: 160px; height: 160px; margin: -80px 0 0 -80px; border-radius: 50%; background: radial-gradient(circle, #fff 0, color-mix(in srgb, var(--wt-ember, #f0708f) 70%, transparent) 35%, transparent 70%); }
 .bm-clash { position: fixed; width: 54px; height: 54px; margin: -27px 0 0 -27px; background: conic-gradient(from 0deg, transparent 0 10%, var(--c) 12% 13%, transparent 15% 35%, #fff 37% 38%, transparent 40% 60%, var(--c) 62% 63%, transparent 65% 85%, #fff 87% 88%, transparent 90%); border-radius: 50%; filter: drop-shadow(0 0 8px var(--c)); }
+.bm-dust { position: fixed; width: 70px; height: 70px; margin: -35px 0 0 -35px; border-radius: 50%; background: radial-gradient(circle, color-mix(in srgb, var(--wt-ink, #fff) 35%, transparent), transparent 65%); }
 .bm-spark { position: fixed; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: #fff; box-shadow: 0 0 8px 3px var(--c); }
-.bm-charge { position: fixed; height: 4px; margin-top: -2px; transform-origin: 0 50%; border-radius: 2px; background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--wt-ember, #f0708f) 85%, #fff)); box-shadow: 0 0 12px color-mix(in srgb, var(--wt-ember, #f0708f) 70%, transparent); }
+.bm-charge { position: fixed; height: 8px; margin-top: -4px; transform-origin: 0 50%; border-radius: 2px; background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--wt-ember, #f0708f) 85%, #fff)); box-shadow: 0 0 12px color-mix(in srgb, var(--wt-ember, #f0708f) 70%, transparent); }
 @media (prefers-reduced-motion: reduce) { .bm-layer { display: none; } }

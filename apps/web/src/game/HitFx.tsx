@@ -180,8 +180,9 @@ function floatNum(layer: HTMLElement, r: Rect, text: string, cls: string, above:
   const f = el(layer, `hit-num ${cls}`, c.x, above ? r.y - 14 : c.y, text);
   f.animate(
     [
-      { opacity: 0, transform: 'translateY(10px) scale(.5)' },
-      { opacity: 1, transform: 'scale(1.25)', offset: 0.15 },
+      { opacity: 0, transform: 'translateY(-6px) scale(2.4)' },
+      { opacity: 1, transform: 'scale(.9)', offset: 0.1 },
+      { opacity: 1, transform: 'scale(1.15)', offset: 0.17 },
       { opacity: 1, transform: 'scale(1)', offset: 0.3 },
       { opacity: 1, transform: 'translateY(-22px)', offset: 0.75 },
       { opacity: 0, transform: 'translateY(-40px)' },
@@ -205,11 +206,12 @@ function lunge(src: Element | null, from: Rect, to: Rect): Promise<void> {
     .animate(
       [
         { transform: 'none' },
-        { transform: `translate(${-(b.x - a.x) * 0.04}px, ${-(b.y - a.y) * 0.04}px) scale(.97)`, offset: 0.3 },
-        { transform: `translate(${(b.x - a.x) * 0.3}px, ${(b.y - a.y) * 0.3}px) scale(1.12)`, offset: 0.62 },
+        { transform: `translate(${-(b.x - a.x) * 0.07}px, ${-(b.y - a.y) * 0.07}px) scale(.94)`, offset: 0.3 },
+        { transform: `translate(${(b.x - a.x) * 0.42}px, ${(b.y - a.y) * 0.42}px) scale(1.2)`, filter: 'brightness(1.4)', offset: 0.6 },
+        { transform: `translate(${(b.x - a.x) * 0.36}px, ${(b.y - a.y) * 0.36}px) scale(1.14)`, offset: 0.7 },
         { transform: 'none' },
       ],
-      { duration: 460, easing: 'cubic-bezier(.5,0,.3,1)', composite: 'add' },
+      { duration: 520, easing: 'cubic-bezier(.5,0,.3,1)', composite: 'add' },
     )
     .finished.then(() => undefined, () => undefined);
 }
@@ -357,6 +359,17 @@ export function HitFx({ view, on }: { view: GameView; on: boolean }) {
     const big = hit.to.kind === 'player';
     if (hit.kind !== 'gain' || hit.src) burst(L, to, color, big);
     // a heavy blow shakes the whole table; a hit that drops a player to 0 or less hits hardest
+    if (hit.combat) {
+      // impact frame: the target flashes white and a slash cuts across it
+      const tgt = b.to.sel ? findEl(b.to.sel) : null;
+      tgt?.animate([{ filter: 'brightness(3) saturate(0)' }, { filter: 'none' }], { duration: 220, easing: 'ease-out' });
+      const c = mid(to);
+      const sl = el(L, 'hit-slash', c.x, c.y);
+      sl.style.setProperty('--c', color);
+      sl.style.rotate = `${-30 + Math.random() * 60}deg`;
+      sl.animate([{ scale: '0 1', opacity: 1 }, { scale: '1 1', opacity: 1, offset: 0.4 }, { scale: '1.1 .2', opacity: 0 }], { duration: 360, easing: 'ease-out' }).finished.then(() => sl.remove(), () => sl.remove());
+      if (hit.amount < 5) quake(3, color);
+    }
     if (hit.kind !== 'gain') {
       const left = pid ? (useShownLife.getState().life[pid] ?? Infinity) + hit.life : Infinity;
       if (pid && left <= 0) quake(14, color);
@@ -364,7 +377,7 @@ export function HitFx({ view, on }: { view: GameView; on: boolean }) {
       if (hit.amount >= 5) burst(L, to, '#fff', true);
     }
     const sign = hit.kind === 'gain' ? '+' : '−';
-    floatNum(L, to, `${sign}${hit.amount}`, hit.kind === 'gain' ? 'hit-num-gain' : big ? 'hit-num-big' : '', big);
+    floatNum(L, to, `${sign}${hit.amount}`, hit.kind === 'gain' ? 'hit-num-gain' : hit.amount >= 5 ? 'hit-num-big hit-num-huge' : big || hit.combat ? 'hit-num-big' : '', big);
     if (hit.kind !== 'gain') {
       const tgtEl = b.to.sel ? findEl(b.to.sel) : null;
       jolt(tgtEl, big ? 6 : 4);
