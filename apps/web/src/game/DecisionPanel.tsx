@@ -15,7 +15,7 @@ import { useGame } from './ctx';
 import { ManaPicker } from './ManaPicker';
 import { allOf, costDemand, countOf, countTotal, handDemand, pickIsInstant, pickReady, suggestFromHand, toCounts, toMana, type ManaCounts } from './manaPick';
 import { flashProps } from './flash';
-import { MANA_ORDER, activeSpec, attackAllTo, blocksToResponse, cardsSelectionOk, manaTotal, objName, passActions, playerName, producedMana, purposeTitle, specsSatisfied, validateBlocks, type DecisionOf } from './helpers';
+import { MANA_ORDER, activeSpec, attackAllTo, blocksToResponse, cardsSelectionOk, manaTotal, objName, cardsStillPlayable, passActions, playerName, producedMana, purposeTitle, specsSatisfied, validateBlocks, type DecisionOf } from './helpers';
 import type { Interaction } from './interaction';
 import { mapKey, type KeyIntent } from './keymap';
 import { filterOptions, filterSortCards, groupByType, manaValue, prioritize, typeCounts, type CardSort, type PickCard } from './pickers';
@@ -64,6 +64,8 @@ function Keys(props: KeyHandlers) {
         : p.onPassTurn;
       if (!fn) return;
       e.preventDefault();
+      // a key held down answers one prompt, not the next one too
+      if (e.repeat && intent2 === 'primary') return;
       if (t && t.tagName === 'BUTTON') (t as HTMLButtonElement).blur();
       fn();
     };
@@ -216,8 +218,33 @@ function ActionButton({ a, onGo, keyHint, hero, leadsTo }: { a: LegalAction; onG
   );
 }
 
+/** A second press sooner than this after the first is a double click, not an answer to the check. */
+const DOUBLE_PRESS_MS = 350;
+
+/** "Are you sure?" for a pass while you could still play a card. */
+function PassCheck({ d, pass, cards, onPass, onBack }: { d: DecisionOf<'priority'>; pass: LegalAction; cards: string[]; onPass(): void; onBack(): void }) {
+  const g = useGame();
+  const since = useRef(Date.now());
+  const yes = () => { if (Date.now() - since.current >= DOUBLE_PRESS_MS) onPass(); };
+  const more = cards.length - 3;
+  const list = more > 0 ? `${cards.slice(0, 3).join(', ')} and ${more} more` : cards.length > 1 ? `${cards.slice(0, -1).join(', ')} or ${cards[cards.length - 1]}` : cards[0];
+  return (
+    <Shell kind="priority" title="Pass without playing a card?">
+      <Keys noModal onPrimary={yes} onCancel={onBack} />
+      <div className="row gap wrap pass-check" key={d.id}>
+        <span className="pass-check-cards" data-peek="">You can still play {list}.</span>
+        <ActionButton a={{ ...pass, label: 'Yes, pass' }} onGo={yes} keyHint="Space" hero leadsTo={passOutcome(g.view)} />
+        <button type="button" className="btn" data-peek="" onClick={onBack}>Go back<kbd className="kbd">Esc</kbd></button>
+        <button type="button" className="btn" data-peek="" title="You can turn this back on in the table menu or in Settings" onClick={() => { useSettings.getState().set({ confirmPass: false }); onBack(); }}>Stop asking</button>
+      </div>
+    </Shell>
+  );
+}
+
 function PriorityPanel({ d, title, ix, respond }: { d: DecisionOf<'priority'>; title: string; ix: Interaction; respond: Respond }) {
   const g = useGame();
+  const confirmPass = useSettings((s) => s.confirmPass);
+  const [asked, setAsked] = useState<number | null>(null);
   const go = (a: LegalAction) => respond({ kind: 'action', actionId: a.id });
   // an ability an effect gave you (Channel, a ransom) has no card to click, so it is a button of its own
   const loose = (a: LegalAction) => !('card' in a) || (a.type === 'special' && a.special === 'other');
@@ -229,19 +256,29 @@ function PriorityPanel({ d, title, ix, respond }: { d: DecisionOf<'priority'>; t
   // A card with several ways to play it (normal cost, Fist of Suns, flashback...) is waiting on a pick: Space plays the
   // first (normal) way and Pass steps back, so a stray pass can't silently drop the card the player meant to cast.
   const picking = cardActions.length > 1 ? cardActions.find((a) => !actionTag(a)) ?? cardActions[0]! : null;
+  const unplayed = cardsStillPlayable(g.view, d.actions);
+  const pass = (a: LegalAction) => {
+    if (!confirmPass || !unplayed.length) return go(a);
+    ix.patch(() => ({ actionCard: null }));
+    setAsked(d.id);
+  };
+  // picking a card instead of answering takes the question back
+  if (asked === d.id && pa.plain && !sel) {
+    return <PassCheck d={d} pass={pa.plain} cards={unplayed} onPass={() => go(pa.plain!)} onBack={() => setAsked(null)} />;
+  }
   const keyHint = (a: LegalAction) => (a === picking ? 'Space' : a === pa.plain && !picking ? 'Space' : a === pa.end ? 'F2' : a === pa.stack ? 'F4' : a === pa.turn ? 'F6' : null);
   return (
     <Shell kind="priority" title={title || 'You have priority'} hint={picking ? `Choose how to play ${objName(g.view, sel!)}. Space = the first way, Esc = back.` : 'Click a highlighted card: a single action runs at once. Space = pass, F2 = to end of turn, F6 = to my turn.'}>
       <Keys
         noModal
-        onPrimary={picking ? () => go(picking) : pa.plain ? () => go(pa.plain!) : null}
+        onPrimary={picking ? () => go(picking) : pa.plain ? () => pass(pa.plain!) : null}
         onPassEnd={pa.end ? () => go(pa.end!) : null}
         onPassStack={pa.stack ? () => go(pa.stack!) : null}
         onPassTurn={pa.turn ? () => go(pa.turn!) : null}
         onCancel={() => ix.patch(() => ({ actionCard: null }))}
       />
       <div className="row gap wrap">
-        {pa.plain && <ActionButton key={pa.plain.id} a={pa.plain} onGo={() => go(pa.plain!)} keyHint={keyHint(pa.plain)} hero={!picking} leadsTo={passOutcome(g.view)} />}
+        {pa.plain && <ActionButton key={pa.plain.id} a={pa.plain} onGo={() => pass(pa.plain!)} keyHint={keyHint(pa.plain)} hero={!picking} leadsTo={passOutcome(g.view)} />}
         {/* "Let all N resolve" sits with the group on the stack */}
         {free.filter((a) => a !== pa.plain && a !== pa.group).map((a) => (
           <ActionButton key={a.id} a={a} onGo={() => go(a)} keyHint={keyHint(a)} />

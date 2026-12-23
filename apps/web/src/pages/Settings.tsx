@@ -54,6 +54,9 @@ export function SettingsPage() {
         <label className="row gap small">
           <input type="checkbox" checked={s.autoConfirm} onChange={(e) => s.set({ autoConfirm: e.target.checked })} /> Submit a single-target choice as soon as I click the target
         </label>
+        <label className="row gap small">
+          <input type="checkbox" checked={s.confirmPass} onChange={(e) => s.set({ confirmPass: e.target.checked })} /> Check with me before I pass while I can still play a card
+        </label>
       </section>
 
       <section className="panel">

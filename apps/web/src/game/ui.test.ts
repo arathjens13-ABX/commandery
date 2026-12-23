@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import type { LegalAction, LogEntry, TargetRef } from '@commandery/shared';
+import type { GameView, LegalAction, LogEntry, TargetRef } from '@commandery/shared';
 import { describePerm, groupPermanents, labelDuplicates } from './stack';
 import { mapKey, swipeDir } from './keymap';
 import { filterOptions, filterSortCards, groupByType, manaValue, prioritize, primaryType, type PickCard } from './pickers';
 import { classifyLog, filterLog, friendlyLog } from './logview';
-import { attackAllTo, nextDefender, passActions, soleAction } from './helpers';
+import { attackAllTo, nextDefender, cardsStillPlayable, passActions, soleAction } from './helpers';
 import { pickActiveGame, useToasts, type GameEntry } from '../net/stores';
 import { toggleStop } from './TableMenu';
 
@@ -153,6 +153,14 @@ describe('one-click actions', () => {
     expect(p.plain?.id).toBe('p1');
     expect(p.end?.id).toBe('p2');
     expect(p.turn).toBeUndefined();
+  });
+  it('names the cards a pass would leave unplayed', () => {
+    const view = { you: 'me', stack: [], objects: { c1: { name: 'Forest' }, c2: { name: 'X' }, c3: { name: 'Y' }, c4: { name: 'Rock' } } } as unknown as GameView;
+    expect(cardsStillPlayable(view, [land, cast, cast2, broke, mana, pass])).toEqual(['Forest', 'X']); // Y can't be paid for
+    expect(cardsStillPlayable(view, [broke, mana, pass])).toEqual([]);
+    const over = (controller: string) => ({ ...view, stack: [{ id: 's', controller }] }) as unknown as GameView;
+    expect(cardsStillPlayable(over('b1'), [cast, pass])).toEqual(['X']);
+    expect(cardsStillPlayable(over('me'), [cast, pass])).toEqual([]); // you get priority again after your own spell
   });
   const bot1: TargetRef = { kind: 'player', id: 'b1' };
   const bot2: TargetRef = { kind: 'player', id: 'b2' };
