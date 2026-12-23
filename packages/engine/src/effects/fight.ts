@@ -31,6 +31,7 @@ registerEffect('Fight', {
     yield* dealDamage(g, a, { kind: 'object', id: second.id }, pa);
     yield* dealDamage(g, second, { kind: 'object', id: a.id }, pb);
     // "Whenever a creature you control fights" (Fight per creature, FightOnce once for the pair)
+    for (const o of [a, second]) (g.s.turnInfo.tally ??= {})[`fought:${o.id}`] = 1;
     for (const o of [a, second]) emit(g, { type: 'Fought', card: o.id, player: o.controller });
     emit(g, { type: 'FoughtOnce', player: a.controller, extra: { cards: [a.id, second.id] } });
   },
