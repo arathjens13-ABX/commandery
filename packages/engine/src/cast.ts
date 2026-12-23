@@ -1,3 +1,4 @@
+import { addEffect } from './effectsUtil.js';
 import { turnedFaceUp } from './replacements/turnFaceUp.js';
 // Legal action generation, mana sources/payment, casting (601.2), activation (602.2), land plays (305).
 import { extraLandPlays } from './statics/continuous.js';
@@ -1488,6 +1489,15 @@ export function* castSpell(g: G, player: PlayerId, objId: ObjectId, optionKey: n
   moved.controller = player;
   // provisional cast info so "wasCast" statics that grant the spell keywords (Djinn Illuminatus's replicate, Zinnia's offspring) already see it as cast; the real values are set below
   moved.cast = { from: fromZone, x: 0, kicked: 0, alt: opt.alt, manaSpent: 0, colorsSpent: [] };
+  // one-shot "the next X spell you cast this turn has <keyword>" grants (Dark Apostle): consumed here so cost keywords and cast triggers see them
+  if (g.s.nextSpellGrants?.length) {
+    const fc = filterCtxFor(g, player, undefined);
+    const gr = g.s.nextSpellGrants.find((x) => x.controller === player && x.turn === g.s.turn && matchesFilter(fc, x.filter, moved));
+    if (gr) {
+      g.s.nextSpellGrants = g.s.nextSpellGrants.filter((x) => x.id !== gr.id);
+      addEffect(g, { controller: player, source: gr.source, duration: 'eot', objs: [moved.id], mods: { addKeywords: gr.keywords } });
+    }
+  }
   g.touch();
   const face = faceFor(g, moved, faceIdx)!;
   const mc = chars(g, moved);

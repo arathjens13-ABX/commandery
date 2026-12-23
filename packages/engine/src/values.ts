@@ -625,6 +625,9 @@ export function registerCoreValues(): void {
   rv('Collected$Amount', (ctx) => ((ctx.scratch.collected as unknown[] | undefined) ?? []).length);
   rv('Sacrificed$CardPower', sacrificed('Power'));
   rv('Sacrificed$CardToughness', sacrificed('Toughness'));
+  rv('Spawner>Sacrificed$CardPower', (ctx) => parseInt(ctx.svars.__SpawnerSacP ?? '', 10) || sacrificed('Power')(ctx));
+  rv('Spawner>Sacrificed$CardToughness', (ctx) => parseInt(ctx.svars.__SpawnerSacT ?? '', 10) || sacrificed('Toughness')(ctx));
+  rv('Spawner>Sacrificed$CardManaCost', (ctx) => parseInt(ctx.svars.__SpawnerSacMC ?? '', 10) || sacrificed('ManaCost')(ctx));
   rv('Sacrificed$CardManaCost', sacrificed('ManaCost'));
   const discarded = cardInfo((ctx) => (ctx.scratch.discarded as GameObject[] | undefined) ?? []);
   rv('Discarded$CardManaCost', discarded('ManaCost'));
