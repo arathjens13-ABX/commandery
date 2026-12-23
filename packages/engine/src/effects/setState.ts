@@ -43,7 +43,8 @@ registerEffect('SetState', {
           emit(g, { type: 'Transformed', card: o.id, player: o.controller });
           continue;
         }
-        if (o.token || o.copyFace) throw new EngineUnsupported('transforming a token or copy');
+        // a copy of a card that isn't double-faced stays as it is (712.9); token copies of double-faced cards are not tracked as such
+        if (o.token || o.copyFace) continue;
         if (!def || def.layout !== 'transform' || def.faces.length < 2 || o.faceDown) continue;
         o.faceIndex = o.faceIndex === 0 ? 1 : 0;
         const f = g.face(o);

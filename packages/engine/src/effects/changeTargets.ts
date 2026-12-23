@@ -13,7 +13,10 @@ registerEffect('ChangeTargets', {
     const g = ctx.g;
     const ids = new Set<string>();
     for (const t of ctx.targets) if (t.kind === 'object') ids.add(t.id);
-    if (ab.params.Defined) {
+    // "any number of other spells and abilities" (Boltbender): everything else on the stack
+    if (ab.params.Defined?.startsWith('ValidStack ')) {
+      for (const i of g.s.stack) if (i.id !== ctx.item?.id) ids.add(i.id);
+    } else if (ab.params.Defined) {
       for (const o of resolveDefined(ctx, ab.params.Defined).objects) ids.add(o.id);
       const ev = ctx.event;
       if (ab.params.Defined === 'TriggeredSpellAbility' && ev?.card) ids.add(ev.card);

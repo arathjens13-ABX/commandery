@@ -235,6 +235,14 @@ registerEffect('StoreSVar', {
     const p = ab.params;
     if (!p.SVar || !p.Expression) throw new EngineUnsupported('StoreSVar without SVar/Expression');
     let v: number;
+    // Plague of Vermin: what each player chose to pay is kept per player until the tokens are made
+    const each = ((ctx.scratch.eachPlayer ??= {}) as Record<string, number>);
+    const who = p.SVar === 'EachPlayer' ? resolveDefined(ctx, 'Remembered').players[0] : undefined;
+    if (p.Type === 'AdditiveForEach') {
+      if (who) each[who] = (each[who] ?? 0) + evalNum(ctx, p.Expression);
+      return;
+    }
+    if (who) each[who] = evalNum(ctx, p.Expression);
     switch (p.Type) {
       case 'Number': v = evalNum(ctx, p.Expression); break;
       case 'CountSVar': case 'Calculate': v = evalNum(ctx, p.Expression); break;

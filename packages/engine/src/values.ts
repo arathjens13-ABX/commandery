@@ -88,6 +88,8 @@ export function evalValue(ctx: Ctx, expr: string | number | undefined, depth = 0
   if (typeof expr === 'number') return expr;
   let e = expr.trim();
   if (e === '') return 0;
+  // "+Spawner>TriggerCount$LifeAmount" (Hurska Sweet-Tooth): a leading plus changes nothing
+  if (/^\+[A-Z]/.test(e)) e = e.slice(1);
   if (depth > 12) throw new UnsupportedValue(`${expr} (too deep)`);
   if (/^[+-]?\d+$/.test(e)) return parseInt(e, 10);
   // math suffix chain: "<base>/Plus.1/Times.2"
@@ -472,6 +474,9 @@ export function registerCoreValues(): void {
   rv('Count$ValidBattlefield,Command', countZone(['battlefield', 'command']));
   rv('Count$ValidCommand', countZone('command'));
   rv('Count$ValidHand,Graveyard', countZone(['hand', 'graveyard']));
+  rv('Count$ValidGraveyard,Hand,Library', countZone(['graveyard', 'hand', 'library']));
+  rv('Count$ValidGraveyard,Library,Hand', countZone(['graveyard', 'library', 'hand']));
+  rv('Count$ValidBattlefield,Hand', countZone(['battlefield', 'hand']));
   rv('Count$ValidBattlefield,Graveyard', countZone(['battlefield', 'graveyard']));
   rv('Count$ValidGraveyard,Battlefield', countZone(['battlefield', 'graveyard']));
   rv('Count$ValidGraveyard,Exile', countZone(['graveyard', 'exile']));

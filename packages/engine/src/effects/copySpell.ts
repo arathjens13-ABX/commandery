@@ -88,6 +88,12 @@ registerEffect('CopySpellAbility', {
     const p = ab.params;
     if (p.DefinedTarget) throw new EngineUnsupported('CopySpellAbility variant');
     const edit = { SetColor: p.SetColor, AddTypes: p.AddTypes, SetPower: p.SetPower, SetToughness: p.SetToughness };
+    // "then copy all other activated and triggered abilities you control" (Ulalek)
+    if (/^ValidStack Ability\.YouCtrl/.test(p.Defined ?? '')) {
+      const mine = g.s.stack.filter((i) => i.kind !== 'spell' && i.controller === ctx.controller && i.id !== ctx.item?.id);
+      for (const it of mine) yield* copyAbilityOnStack(g, it, ctx.controller, { ctx, mayChooseTargets: p.MayChooseTarget === 'True' });
+      return;
+    }
     let objs: GameObject[];
     if (p.ValidTgts !== undefined) objs = ctx.targets.filter((t) => t.kind === 'object').map((t) => g.obj(t.id)).filter((o): o is GameObject => !!o);
     else objs = resolveDefined(ctx, p.Defined ?? 'Targeted').objects.map((o) => g.obj(o.id)).filter((o): o is GameObject => !!o);
