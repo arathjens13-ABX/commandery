@@ -11,7 +11,7 @@ import { parseInlineScript } from '../characteristics.js';
 import type { Mods, DelayedTrigger } from '../state.js';
 import { EngineUnsupported } from '../resolve.js';
 import { resolveDefined } from '../defined.js';
-import { matchesFilter, filterCtxFor } from '../filters.js';
+import { matchesFilter, filterCtxFor, filterCtxOf } from '../filters.js';
 
 /** Params of an `Effect`'s embedded static (`StaticAbilities$ Foo` -> `SVar:Foo:Mode$ Continuous | ...`) that the handler understands. Shared with cardSupport. */
 export const EFFECT_STATIC_PARAMS = ['RemoveLandTypes', 'Mode', 'Affected', 'AffectedDefined', 'AddPower', 'AddToughness', 'SetPower', 'SetToughness', 'AddKeyword', 'RemoveKeyword', 'RemoveAllAbilities', 'Description', 'EffectZone', 'AdjustLandPlays', 'AffectedZone', 'AddHiddenKeyword', 'SetMaxHandSize', 'RaiseMaxHandSize', 'AddType', 'RemoveCardTypes', 'Goad', 'AddTrigger', 'AddAbility', 'AddStaticAbility', 'AddSVar'];
@@ -118,6 +118,15 @@ function* resolveEffectBody(ctx: Ctx, ab: ScriptAbility): Gen<void> {
           (g.s.nextSpellGrants ??= []).push({ id: ++g.s.nextMisc, controller: ctx.controller, filter: p.ForgetOnCast ?? sp.Affected ?? 'Card.YouCtrl', keywords: sp.AddKeyword.split(/\s*&\s*/).map((x) => x.trim()), turn: g.s.turn, source: ctx.source?.id });
           g.touch();
           g.log(`${g.pn(ctx.controller)}'s next ${(p.ForgetOnCast ?? sp.Affected ?? 'spell').replace(/\.YouCtrl|Card\./g, '')} spell this turn has ${sp.AddKeyword.toLowerCase()}.`);
+          continue;
+        }
+        // "doesn't untap during your next untap step" (Exhaustion, Icebreaker Kraken): mark the matching permanents
+        if (sp.AddHiddenKeyword && /^(This card|CARDNAME) doesn't untap during (your|its controller's) next untap step\.?$/i.test(sp.AddHiddenKeyword.trim())) {
+          const fc = filterCtxOf(ctx);
+          fc.remembered = [...ctx.remembered, ...rememberedObjects(ctx, p)];
+          const hit = g.inZone('battlefield').filter((o) => matchesFilter(fc, sp.Affected ?? 'Permanent', o));
+          for (const o of hit) (o.special ??= {}).skipNextUntap = 1;
+          g.log(hit.length ? `${hit.map((o) => g.r(o)).join(', ')} won't untap during the next untap step.` : `${ctx.sourceName}: nothing is affected.`);
           continue;
         }
         const ev = (k: string): number | undefined => (sp[k] !== undefined ? evalNum(ctx, sp[k]) : undefined);
