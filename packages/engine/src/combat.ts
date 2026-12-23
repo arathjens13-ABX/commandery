@@ -50,6 +50,9 @@ export function goaders(g: G, o: GameObject): PlayerId[] {
 
 export function attackTargetsFor(g: G, o: GameObject): TargetRef[] {
   const all = attackTargetsRaw(g, o);
+  // an encore token copy attacks the opponent it was made for, if able (702.141)
+  const encore = o.special?.['encoreFor'] as string | undefined;
+  if (encore) { const only = all.filter((t) => t.kind === 'player' && t.id === encore); if (only.length) return only; }
   // a goaded creature attacks a player other than the goading players if able (701.15b)
   const gs = goaders(g, o);
   if (!gs.length) return all;
@@ -96,7 +99,7 @@ export function* declareAttackers(g: G): Gen<void> {
   const cands = g.battlefieldOf(ap).filter((o) => canAttackAtAll(g, o));
   s.combat = { attackers: [], attackersDeclared: false, blockersDeclared: false, blocks: {}, dealtFirstStrike: [] };
   if (cands.length === 0) { s.combat.attackersDeclared = true; return; }
-  const list = cands.map((o) => ({ id: o.id, canAttack: attackTargetsFor(g, o), mustAttack: queryStatic(g, 'MustAttack', o) || goaders(g, o).length > 0 })).filter((x) => x.canAttack.length > 0);
+  const list = cands.map((o) => ({ id: o.id, canAttack: attackTargetsFor(g, o), mustAttack: queryStatic(g, 'MustAttack', o) || goaders(g, o).length > 0 || !!o.special?.['encoreFor'] })).filter((x) => x.canAttack.length > 0);
   if (list.length === 0) { s.combat.attackersDeclared = true; return; }
   const resp = yield { kind: 'declareAttackers', player: ap, prompt: 'Declare attackers', attackers: list };
   const attacks = resp.kind === 'attackers' ? resp.attacks : [];

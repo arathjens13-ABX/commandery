@@ -110,3 +110,13 @@ export function markExileIfDies(ctx: Ctx, spec: string | undefined): void {
   } else objs = resolveDefined(ctx, spec).objects;
   for (const o of objs) { const cur = g.obj(o.id); if (cur && cur.zone === 'battlefield') (cur.special ??= {}).exileIfDiesTurn = g.s.turn; }
 }
+
+/** *All effects with `ValidTgts$ Player|Opponent` ("tap all creatures target player controls", Sleep; "destroy all nonland permanents target opponent controls"):
+ * Forge restricts the affected cards to those the targeted player(s) control, even when ValidCards doesn't say TargetedPlayerCtrl. */
+export function onlyTargetedPlayers<T extends GameObject>(ctx: Ctx, ab: ScriptAbility, objs: T[]): T[] {
+  if (!ab.params.ValidTgts || /TargetedPlayer|TargetedControlledBy|TargetedOwnedBy/.test(ab.params.ValidCards ?? '')) return objs;
+  const players = new Set<string>();
+  for (const t of ctx.targets ?? []) if (t.kind === 'player') players.add(t.id);
+  if (!players.size) return objs;
+  return objs.filter((o) => players.has(o.zone === 'battlefield' ? o.controller : o.owner));
+}

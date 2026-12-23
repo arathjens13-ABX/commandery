@@ -17,6 +17,7 @@ export function trigFc(tc: TrigCtx, ev?: GameEvent): FilterCtx {
   }
   fc.eventPlayer = ev?.player;
   fc.activator = ev?.player;
+  if (tc.remembered?.length) fc.remembered = [...(fc.remembered ?? []), ...tc.remembered];
   return fc;
 }
 

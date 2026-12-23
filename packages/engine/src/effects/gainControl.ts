@@ -32,8 +32,13 @@ registerEffect('GainControl', {
     }
     if (ab.params.RememberControlled === 'True') for (const o of objs) if (!ctx.remembered.includes(o.id)) ctx.remembered.push(o.id);
     g.touch();
-    const dur = ab.params.LoseControl ? durationFromForge(ab.params.LoseControl === 'EOT' ? 'EndOfTurn' : ab.params.LoseControl === 'Untap' ? 'UntilYourNextTurn' : 'Permanent') : durationFromForge(ab.params.Duration ?? 'Permanent');
-    addEffect(g, { controller: ctx.controller, source: ctx.source?.id, duration: dur, objs: objs.map((o) => o.id), mods: { control: newCtrl, prevControl: prev, ...(ab.params.AddKWs ? { addKeywords: ab.params.AddKWs.split(/\s*&\s*/).map((x) => x.trim()) } : {}) }, untilPlayer: ctx.controller });
+    // LoseControl$ lists ("LeavesPlay,LoseControl": Dragonlord Silumgar; "Untap,LeavesPlay,LoseControl": Rubinia Soulsinger): ends when the source leaves,
+    // changes controller, or (Untap) untaps
+    const lc = (ab.params.LoseControl ?? '').split(',').map((x) => x.trim()).filter(Boolean);
+    const sourceBound = lc.some((x) => x === 'LeavesPlay' || x === 'LoseControl' || x === 'Untap') && !(lc.length === 1 && lc[0] === 'Untap') && ctx.source;
+    const dur = sourceBound ? 'whileSource' as const : ab.params.LoseControl ? durationFromForge(ab.params.LoseControl === 'EOT' ? 'EndOfTurn' : ab.params.LoseControl === 'Untap' ? 'UntilYourNextTurn' : ab.params.LoseControl === 'UntilTheEndOfYourNextTurn' ? 'UntilTheEndOfYourNextTurn' : ab.params.LoseControl === 'EndOfCombat' ? 'UntilEndOfCombat' : 'Permanent') : durationFromForge(ab.params.Duration ?? 'Permanent');
+    const ends = sourceBound ? { loseControl: lc.includes('LoseControl'), untap: lc.includes('Untap') } : undefined;
+    addEffect(g, { controller: ctx.controller, source: ctx.source?.id, duration: dur, objs: objs.map((o) => o.id), mods: { control: newCtrl, prevControl: prev, ...(ab.params.AddKWs ? { addKeywords: ab.params.AddKWs.split(/\s*&\s*/).map((x) => x.trim()) } : {}) }, untilPlayer: ctx.controller, ends });
   },
 });
 

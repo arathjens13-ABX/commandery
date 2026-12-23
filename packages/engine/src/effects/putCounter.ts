@@ -1,7 +1,7 @@
 import { registerEffect, getEffect } from '../registry.js';
 import { chars } from '../characteristics.js';
 import { addCounters, removeCounters } from '../ops.js';
-import { subjects, num, rememberNumber, chooseCards } from './util.js';
+import { subjects, num, rememberNumber, chooseCards, onlyTargetedPlayers } from './util.js';
 import { counterKey, evalNum } from '../values.js';
 import { emit } from '../events.js';
 import { resolveDefined } from '../defined.js';
@@ -226,7 +226,7 @@ registerEffect('PutCounterAll', {
     fc.x = ctx.x;
     if (!fc.targets) fc.targets = ctx.targets;
     if (!fc.remembered) fc.remembered = ctx.remembered;
-    const objs = ctx.g.inZone('battlefield').filter((o) => matchesFilter(fc, ab.params.ValidCards ?? 'Creature', o));
+    const objs = onlyTargetedPlayers(ctx, ab, ctx.g.inZone('battlefield').filter((o) => matchesFilter(fc, ab.params.ValidCards ?? 'Creature', o)));
     for (const o of objs) {
       // Placer$ Controller / Owner: each permanent's controller (owner) puts the counters on it
       const pctx = ab.params.Placer === 'Controller' ? { ...ctx, controller: o.controller } : ab.params.Placer === 'Owner' ? { ...ctx, controller: o.owner } : ctx;

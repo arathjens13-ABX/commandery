@@ -88,6 +88,13 @@ registerEffect('CopySpellAbility', {
     if (p.ValidTgts !== undefined) objs = ctx.targets.filter((t) => t.kind === 'object').map((t) => g.obj(t.id)).filter((o): o is GameObject => !!o);
     else objs = resolveDefined(ctx, p.Defined ?? 'Targeted').objects.map((o) => g.obj(o.id)).filter((o): o is GameObject => !!o);
     const items = objs.map((o) => g.s.stack.find((i) => i.id === o.id && i.kind === 'spell')).filter((i): i is StackItem => !!i);
+    // "copy target triggered ability you control. You may choose new targets for the copy" (Strionic Resonator, Rings of Brighthearth-likes)
+    const abilityTgts = ctx.targets.filter((t) => t.kind === 'object').map((t) => g.s.stack.find((i) => i.id === t.id && i.kind !== 'spell')).filter((i): i is StackItem => !!i);
+    if (!items.length && abilityTgts.length) {
+      const who2: PlayerId = p.Controller ? resolveDefined(ctx, p.Controller).players[0] ?? ctx.controller : ctx.controller;
+      for (const it of abilityTgts) yield* copyAbilityOnStack(g, it, who2, { ctx, mayChooseTargets: p.MayChooseTarget === 'True' });
+      return;
+    }
     if (!items.length) {
       if (objs.some((o) => o.zone === 'stack') || /Activated|Triggered|Ability/i.test(p.TargetType ?? '') || (p.Defined ?? '').includes('Ability')) {
         throw new EngineUnsupported('CopySpellAbility of an ability');
@@ -205,3 +212,29 @@ registerEffect('Discover', {
     for (const id of g.shuffleArr(rest.map((o) => o.id))) yield* moveObject(g, id, 'library', { position: 'bottom' });
   },
 });
+
+/** Put a copy of an activated or triggered ability on the stack (707.10); its controller may choose new targets. */
+export function* copyAbilityOnStack(g: G, item: StackItem, controller: PlayerId, opts: { ctx?: Ctx; mayChooseTargets?: boolean }): Gen<StackItem | null> {
+  const copy: StackItem = { ...structuredClone(item), id: g.newMiscId('a'), controller, isCopy: true };
+  delete (copy as Partial<StackItem>).sourceLki;
+  const src = g.obj(item.sourceId) ?? g.s.lki[item.sourceId]?.obj;
+  if (opts.mayChooseTargets && src) {
+    const cx = ctxFor(g, { controller, source: src, svars: copy.svars, x: copy.x });
+    cx.item = copy;
+    cx.modes = copy.modes;
+    const needs = collectNeeds(cx, copy.ability, copy.modes);
+    if (needs.length && needs.some((n) => n.legal.length > n.min || (n.legal.length && !sameTargets(copy.targets[n.key], n.legal)))) {
+      const want = yield* yesNo(opts.ctx ?? cx, controller, `Choose new targets for the copy of ${item.sourceName}'s ability?`);
+      if (want) {
+        const r = yield* chooseTargetsFor(cx, needs, false, controller);
+        if (r && r !== 'fail') copy.targets = { ...copy.targets, ...r };
+      }
+    }
+  }
+  g.s.stack.push(copy);
+  const tg = Object.values(copy.targets).flat();
+  g.log(`${g.pn(controller)} puts a copy of ${item.sourceName}'s ${item.kind} ability on the stack${tg.length ? ` targeting ${describe(g, tg)}` : ''}.`, { kind: 'game' });
+  g.touch();
+  announceTargets(g, copy, false);
+  return copy;
+}

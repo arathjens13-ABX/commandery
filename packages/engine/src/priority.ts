@@ -28,7 +28,15 @@ export function* checkpoint(g: G): Gen<void> {
 /** Remove continuous effects whose duration ended because their source left. */
 export function cleanupEffects(g: G): void {
   const s = g.s;
-  removeEffects(g, (e) => (e.duration === 'whileSource' || e.duration === 'untilLeaves') && !(!!e.source && !!s.objects[e.source] && s.objects[e.source].zone === 'battlefield'));
+  removeEffects(g, (e) => {
+    if (e.duration !== 'whileSource' && e.duration !== 'untilLeaves' && e.duration !== 'whileControl') return false;
+    const src = e.source ? s.objects[e.source] : undefined;
+    if (!src || src.zone !== 'battlefield') return true;
+    if (e.duration === 'whileControl' && src.controller !== e.controller) return true;
+    if (e.ends?.loseControl && src.controller !== e.controller) return true;
+    if (e.ends?.untap && !src.tapped) return true;
+    return false;
+  });
 }
 
 function stepName(s: Step): Step {

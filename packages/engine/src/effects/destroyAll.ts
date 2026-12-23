@@ -1,5 +1,7 @@
+import { onlyTargetedPlayers } from './util.js';
 import { registerEffect } from '../registry.js';
-import { destroyObject } from '../ops.js';
+import { destroyObject, simultaneous } from '../ops.js';
+import { chars, hasKeyword } from '../characteristics.js';
 import { matchesFilter, filterCtxFor } from '../filters.js';
 
 registerEffect('DestroyAll', {
@@ -12,13 +14,17 @@ registerEffect('DestroyAll', {
     if (!fc.targets) fc.targets = ctx.targets;
     if (!fc.remembered) fc.remembered = ctx.remembered;
     fc.remembered = ctx.remembered;
-    const victims = g.inZone('battlefield').filter((o) => matchesFilter(fc, ab.params.ValidCards ?? 'Permanent', o));
-    for (const o of victims) {
-      const cur = g.obj(o.id);
-      if (!cur || cur.zone !== 'battlefield') continue;
-      const moved = yield* destroyObject(g, cur, { noRegen: ab.params.NoRegen === 'True', causer: ctx.controller });
-      if (ab.params.RememberDestroyed === 'True' && (moved || !g.obj(cur.id))) ctx.remembered.push(moved?.id ?? cur.id); // a destroyed token still counts
-    }
+    const victims = onlyTargetedPlayers(ctx, ab, g.inZone('battlefield').filter((o) => matchesFilter(fc, ab.params.ValidCards ?? 'Permanent', o)));
+    // everything is destroyed at the same time: which permanents are indestructible is decided before any of them leaves (Nevinyrral's Disk vs Eldrazi Monument)
+    const indestructible = new Set(victims.filter((o) => hasKeyword(chars(g, o), 'Indestructible')).map((o) => o.id));
+    yield* simultaneous(g, function* () {
+      for (const o of victims) {
+        const cur = g.obj(o.id);
+        if (!cur || cur.zone !== 'battlefield') continue;
+        const moved = yield* destroyObject(g, cur, { noRegen: ab.params.NoRegen === 'True', causer: ctx.controller, indestructible: indestructible.has(o.id) });
+        if (ab.params.RememberDestroyed === 'True' && (moved || !g.obj(cur.id))) ctx.remembered.push(moved?.id ?? cur.id); // a destroyed token still counts
+      }
+    });
     g.log(`${ctx.sourceName} destroys ${victims.length} permanent${victims.length === 1 ? '' : 's'}.`);
   },
 });
