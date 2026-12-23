@@ -180,11 +180,11 @@ describe('engine suspect 3: Explore', () => {
     expect(again.length).toBeGreaterThan(0);
   });
   it('coverage: an Effect whose embedded static uses an unhandled param is Partial, not Full (static analysis matches runtime)', () => {
-    // Cyclopean Tomb / Vision Charm (RemoveLandTypes) use a param the Effect handler cannot do.
-    // (Yasmin Khan / Furious Rise, then Ancient Silver Dragon / Aquitect's Will, then Koth / Masked Bandits used to be the
+    // Sen Triplets / Xanathar, Guild Kingpin (Effect static MayLookAt) use a param the Effect handler cannot do.
+    // (Cyclopean Tomb / Vision Charm were the examples until RemoveLandTypes was added in batch 102; earlier ones likewise.)
     // examples; AddAbility is supported since batch 47.)
-    expect(cardSupport(c('Cyclopean Tomb')).level).not.toBe('full');
-    expect(cardSupport(c('Vision Charm')).level).not.toBe('full');
+    expect(cardSupport(c('Sen Triplets')).level).not.toBe('full');
+    expect(cardSupport(c('Xanathar, Guild Kingpin')).level).not.toBe('full');
   });
 });
 

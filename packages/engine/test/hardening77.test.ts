@@ -1131,4 +1131,34 @@ describe('Granted cascade', () => {
     settleNow(game);
     expect(cascades()).toBe(1); // the grant was used up
   });
+  it('Murmurs from Beyond: an opponent chooses which revealed card goes to the graveyard', () => {
+    const { game, me, opp } = setup([], ['Murmurs from Beyond'], [], ['Island', 'Hill Giant', 'Grizzly Bears', 'Forest'], 2);
+    let chooserSeen: string | undefined;
+    const handBefore = game.g.inZone('hand', me).length;
+    castFree(game, me, 'Murmurs from Beyond', (d) => { if (d.kind === 'chooseCards' && /choose a card/i.test(d.prompt ?? '')) chooserSeen = d.player; return undefined; });
+    settleNow(game);
+    expect(chooserSeen).toBe(opp);
+    expect(game.g.inZone('graveyard', me).length).toBeGreaterThanOrEqual(1);
+    expect(game.g.inZone('hand', me).length - handBefore).toBe(2);
+  });
+  it('EnchantedBy Aura filter: only creatures wearing an Aura (of that kind) match', () => {
+    const { game, me } = setup(['Grizzly Bears', 'Hill Giant'], ['Pacifism'], [], [], 2);
+    const bears = find(game, 'Grizzly Bears', me)!;
+    castFree(game, me, 'Pacifism', targetIs({ kind: 'object', id: bears }));
+    settleNow(game);
+    const fc = filterCtxFor(game.g, me, undefined, {});
+    expect(matchesFilter(fc, 'Creature.EnchantedBy Aura.YouCtrl', objOf(game, bears))).toBe(true);
+    expect(matchesFilter(fc, 'Creature.EnchantedBy Aura.YouCtrl', objOf(game, find(game, 'Hill Giant', me)!))).toBe(false);
+    expect(matchesFilter(fc, 'Creature.EnchantedBy Aura.Other', objOf(game, bears))).toBe(true);
+  });
+  it('Orcish Farmer: the target land becomes only a Swamp (loses its old land types)', () => {
+    const { game, me } = setup(['Orcish Farmer', 'Forest'], [], [], [], 2);
+    const forest = find(game, 'Forest', me)!;
+    ready(game, find(game, 'Orcish Farmer', me)!);
+    activate(game, find(game, 'Orcish Farmer', me)!, targetIs({ kind: 'object', id: forest }));
+    settleNow(game);
+    const st = chars(game.g, objOf(game, forest)).subtypes;
+    expect(st).toContain('Swamp');
+    expect(st).not.toContain('Forest');
+  });
 });

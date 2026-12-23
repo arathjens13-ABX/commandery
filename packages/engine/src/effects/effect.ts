@@ -14,7 +14,7 @@ import { resolveDefined } from '../defined.js';
 import { matchesFilter, filterCtxFor } from '../filters.js';
 
 /** Params of an `Effect`'s embedded static (`StaticAbilities$ Foo` -> `SVar:Foo:Mode$ Continuous | ...`) that the handler understands. Shared with cardSupport. */
-export const EFFECT_STATIC_PARAMS = ['Mode', 'Affected', 'AffectedDefined', 'AddPower', 'AddToughness', 'SetPower', 'SetToughness', 'AddKeyword', 'RemoveKeyword', 'RemoveAllAbilities', 'Description', 'EffectZone', 'AdjustLandPlays', 'AffectedZone', 'AddHiddenKeyword', 'SetMaxHandSize', 'RaiseMaxHandSize', 'AddType', 'RemoveCardTypes', 'Goad', 'AddTrigger', 'AddAbility', 'AddStaticAbility', 'AddSVar'];
+export const EFFECT_STATIC_PARAMS = ['RemoveLandTypes', 'Mode', 'Affected', 'AffectedDefined', 'AddPower', 'AddToughness', 'SetPower', 'SetToughness', 'AddKeyword', 'RemoveKeyword', 'RemoveAllAbilities', 'Description', 'EffectZone', 'AdjustLandPlays', 'AffectedZone', 'AddHiddenKeyword', 'SetMaxHandSize', 'RaiseMaxHandSize', 'AddType', 'RemoveCardTypes', 'Goad', 'AddTrigger', 'AddAbility', 'AddStaticAbility', 'AddSVar'];
 
 registerEffect('Effect', {
   handledParams: ['Stackable', 'StaticAbilities', 'Triggers', 'Duration', 'Name', 'RememberObjects', 'ImprintCards', 'EffectOwner', 'AILogic', 'Image', 'ValidTgts', 'Defined', 'SVars', 'Abilities', 'ReplacementEffects', 'Boon', 'ExileOnMoved', 'SetChosenNumber', 'ForgetOnPhasedIn'],
@@ -139,6 +139,8 @@ function* resolveEffectBody(ctx: Ctx, ab: ScriptAbility): Gen<void> {
           mods.addTypes = items.filter((t) => CT.includes(t.toLowerCase())).map((t) => t.toLowerCase());
           mods.addSubtypes = items.filter((t) => !CT.includes(t.toLowerCase()));
         }
+        // "it becomes a Swamp": a land loses its old land types (CR 305.7)
+        if (sp.RemoveLandTypes === 'True') mods.removeSubtypes = [...(mods.removeSubtypes ?? []), 'Plains', 'Island', 'Swamp', 'Mountain', 'Forest', 'Desert', 'Gate', 'Lair', 'Locus', 'Mine', 'Power-Plant', 'Tower', "Urza's", 'Cave', 'Sphere', 'Town'];
         if (sp.RemoveCardTypes === 'True') mods.removeTypes = CT.filter((t) => !(mods.addTypes ?? []).includes(t));
         // only the hidden keywords combat.ts enforces ("CARDNAME can't block.", "CARDNAME can't attack or block.")
         if (sp.AddHiddenKeyword) {

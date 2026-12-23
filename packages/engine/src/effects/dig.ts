@@ -1,3 +1,4 @@
+import { resolveDefined } from '../defined.js';
 import type { PlayerId, ZoneName } from '@commandery/shared';
 import { registerEffect } from '../registry.js';
 import { moveObject } from '../ops.js';
@@ -9,7 +10,7 @@ import { chars } from '../characteristics.js';
 import { enterAttacking } from '../combat.js';
 
 registerEffect('Dig', {
-  handledParams: ['DigNum', 'ChangeNum', 'ChangeValid', 'DestinationZone', 'DestinationZone2', 'LibraryPosition', 'LibraryPosition2', 'Reveal', 'RestRandomOrder', 'Optional', 'Defined', 'ValidTgts', 'Mandatory', 'NoReveal', 'SelectPrompt', 'AnyNumber', 'ForceRevealToController', 'RememberRevealed', 'RememberChanged', 'Tapped', 'Imprint', 'ExileFaceDown', 'LinkToSource', 'WithMayLook', 'SkipReorder', 'NoLooking', 'OptionalAbilityPrompt', 'PromptToSkipOptionalAbility', 'WithTotalCMC', 'Attacking', 'FaceDown', 'FaceDownPower', 'FaceDownToughness', 'FaceDownSetType', 'GainControl', 'RevealOptional'],
+  handledParams: ['Chooser', 'Choser', 'DigNum', 'ChangeNum', 'ChangeValid', 'DestinationZone', 'DestinationZone2', 'LibraryPosition', 'LibraryPosition2', 'Reveal', 'RestRandomOrder', 'Optional', 'Defined', 'ValidTgts', 'Mandatory', 'NoReveal', 'SelectPrompt', 'AnyNumber', 'ForceRevealToController', 'RememberRevealed', 'RememberChanged', 'Tapped', 'Imprint', 'ExileFaceDown', 'LinkToSource', 'WithMayLook', 'SkipReorder', 'NoLooking', 'OptionalAbilityPrompt', 'PromptToSkipOptionalAbility', 'WithTotalCMC', 'Attacking', 'FaceDown', 'FaceDownPower', 'FaceDownToughness', 'FaceDownSetType', 'GainControl', 'RevealOptional'],
   aiKind: 'draw',
   *resolve(ctx, ab) {
     const g = ctx.g;
@@ -36,10 +37,13 @@ registerEffect('Dig', {
       const cmcCap = p.WithTotalCMC !== undefined ? num(ctx, ab, 'WithTotalCMC', 0) : undefined;
       const total = (os: GameObject[]) => os.reduce((a, o) => a + chars(g, o).cmc, 0);
       let picked: GameObject[] = [];
+      // "An opponent chooses one of them" (Murmurs from Beyond, Guild Feud; the script spells it Choser$ on some cards)
+      const chooserSpec = p.Chooser ?? p.Choser;
+      const chooser: PlayerId = chooserSpec ? resolveDefined(ctx, chooserSpec).players[0] ?? ctx.g.opponents(pl)[0] ?? pl : pl;
       for (let tries = 0; tries < 3; tries++) {
         const pool = cmcCap === undefined ? matching : matching.filter((o) => chars(g, o).cmc <= cmcCap);
         const mp = Math.min(changeNum, pool.length);
-        picked = yield* chooseCards(ctx, pl, pool, optional || cmcCap !== undefined ? 0 : mp, mp, (p.SelectPrompt ?? p.OptionalAbilityPrompt ?? 'Choose a card') + (cmcCap !== undefined ? ` (total mana value ${cmcCap} or less)` : ''));
+        picked = yield* chooseCards(ctx, chooser, pool, optional || cmcCap !== undefined ? 0 : mp, mp, (p.SelectPrompt ?? p.OptionalAbilityPrompt ?? 'Choose a card') + (cmcCap !== undefined ? ` (total mana value ${cmcCap} or less)` : ''));
         if (cmcCap === undefined || total(picked) <= cmcCap) break;
       }
       if (cmcCap !== undefined) while (picked.length && total(picked) > cmcCap) picked = picked.slice(0, -1);
