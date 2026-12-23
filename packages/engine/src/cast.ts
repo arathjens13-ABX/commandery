@@ -745,7 +745,12 @@ export function castOptionsFor(g: G, player: PlayerId, obj: GameObject): CastOpt
   if (!d || obj.isToken) return out;
   const zone = obj.zone;
   // printed keywords plus keywords granted to the card where it is (Ashling gives hand cards evoke, Underworld Breach gives graveyard cards escape)
-  const kwsOf = (f: { keywords: string[] }): string[] => (f === d.faces[0] && obj.faceIndex === 0 ? [...new Set([...f.keywords, ...chars(g, obj).keywords])] : f.keywords);
+  const kwsOf = (f: { keywords: string[] }): string[] => (f === d.faces[0] && obj.faceIndex === 0 ? [...new Set([...f.keywords, ...chars(g, obj).keywords, ...grantedAsSpell()])] : f.keywords);
+  // "Each creature spell you cast with mana value 4 or greater has blitz" (Henzie: Blitz:<cost>:<which spells>)
+  const grantedAsSpell = (): string[] => asSpellChars(g, player, obj, /Blitz|Evoke|Dash/).keywords.filter((k) => {
+    const only = keywordName(k) === 'Blitz' ? keywordArg(k).split(':')[1] : undefined;
+    return !only || matchesFilter(filterCtxFor(g, player, obj), only.replace(/^Spell\./, 'Card.'), obj);
+  }).map((k) => k.replace(/\bCardManaCost\b/, (d.faces[0].manaCost ?? '').replace(/\{([^}]+)\}/g, ' $1').trim()));
   const faces: number[] = [];
   if (zone === 'hand' || zone === 'command') {
     if (d.layout === 'modal_dfc' || d.layout === 'adventure' || d.layout === 'split') faces.push(...d.faces.map((_, i) => i));
@@ -1067,6 +1072,13 @@ function payKindsOf(c: Chars): PayKind[] {
   for (const k of ['Convoke', 'Delve', 'Improvise'] as const) if (hasKeyword(c, k)) out.push(k);
   return out;
 }
+/** "Creature spells you cast have blitz / convoke" (Henzie, Chief Engineer) is only true once the card is a spell: look at it as one. */
+function asSpellChars(g: G, player: PlayerId, o: GameObject, kw: RegExp): Chars {
+  if (o.zone === 'stack' || !activeStatics(g, 'Continuous').some((sc) => sc.st.params.AffectedZone === 'Stack' && kw.test(sc.st.params.AddKeyword ?? ''))) return chars(g, o);
+  const probe: GameObject = { ...o, id: `${o.id}~cast`, zone: 'stack', controller: player, cast: { from: o.zone, x: 0, kicked: 0, manaSpent: 0, colorsSpent: [] } };
+  g.s.objects[probe.id] = probe;
+  try { g.charCache.delete(probe.id); return structuredClone(chars(g, probe)); } finally { delete g.s.objects[probe.id]; g.charCache.delete(probe.id); }
+}
 /** Upper bound of generic mana that convoke / delve / improvise could pay (used for affordability checks only). */
 function potentialResourceReduction(g: G, player: PlayerId, obj: GameObject, c: Chars): number {
   let n = 0;
@@ -1075,13 +1087,7 @@ function potentialResourceReduction(g: G, player: PlayerId, obj: GameObject, c: 
 }
 /** Optimistic cost for the "can I cast this" check: convoke can also pay colored symbols (the exact split is chosen at payment). */
 function reduceForAffordability(g: G, player: PlayerId, o: GameObject, slots: CostSlot[]): CostSlot[] {
-  let c = chars(g, o);
-  // "artifact spells you cast have convoke" (Chief Engineer): only true once it's a spell, so look at it as one
-  if (o.zone !== 'stack' && activeStatics(g, 'Continuous').some((sc) => sc.st.params.AffectedZone === 'Stack' && /Convoke|Delve|Improvise/.test(sc.st.params.AddKeyword ?? ''))) {
-    const probe: GameObject = { ...o, id: `${o.id}~cast`, zone: 'stack', controller: player, cast: { from: o.zone, x: 0, kicked: 0, manaSpent: 0, colorsSpent: [] } };
-    g.s.objects[probe.id] = probe;
-    try { g.charCache.delete(probe.id); c = structuredClone(chars(g, probe)); } finally { delete g.s.objects[probe.id]; g.charCache.delete(probe.id); }
-  }
+  const c = asSpellChars(g, player, o, /Convoke|Delve|Improvise/);
   const kinds = payKindsOf(c);
   if (!kinds.length) return slots;
   let out = addGeneric(slots, -potentialResourceReduction(g, player, o, c));

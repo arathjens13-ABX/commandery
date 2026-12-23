@@ -92,7 +92,9 @@ registerEffect('CopySpellAbility', {
     const abilityTgts = ctx.targets.filter((t) => t.kind === 'object').map((t) => g.s.stack.find((i) => i.id === t.id && i.kind !== 'spell')).filter((i): i is StackItem => !!i);
     if (!items.length && abilityTgts.length) {
       const who2: PlayerId = p.Controller ? resolveDefined(ctx, p.Controller).players[0] ?? ctx.controller : ctx.controller;
-      for (const it of abilityTgts) yield* copyAbilityOnStack(g, it, who2, { ctx, mayChooseTargets: p.MayChooseTarget === 'True' });
+      // "copy it twice" (Mister Fantastic): Amount$ copies of each
+      const times = p.Amount ? num(ctx, ab, 'Amount', 1) : 1;
+      for (const it of abilityTgts) for (let i = 0; i < times; i++) yield* copyAbilityOnStack(g, it, who2, { ctx, mayChooseTargets: p.MayChooseTarget === 'True' });
       return;
     }
     if (!items.length) {

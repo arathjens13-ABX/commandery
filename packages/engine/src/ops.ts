@@ -205,7 +205,8 @@ function finishMove(g: G, old: GameObject, lki: LKI, from: ZoneName, dest: ZoneN
     }
   }
   // Mutate: the other cards of a merged permanent leave with it (702.140e)
-  if (wasOnBattlefield && old.mergedParts?.length) scatterMerged(g, old, dest, (cardId, fi) => { createCardObject(g, cardId, old.owner, dest, { faceIndex: fi }); });
+  const scattered: string[] = [];
+  if (wasOnBattlefield && old.mergedParts?.length) scatterMerged(g, old, dest, (cardId, fi) => { scattered.push(createCardObject(g, cardId, old.owner, dest, { faceIndex: fi }).id); });
   // tokens cease to exist outside the battlefield (111.7) -- we still report the event
   if (old.isToken && dest !== 'battlefield') {
     delete s.objects[old.id];
@@ -238,6 +239,8 @@ function finishMove(g: G, old: GameObject, lki: LKI, from: ZoneName, dest: ZoneN
     } catch { /* ignore */ }
   }
   if (dest === 'battlefield' && opts.attachTo) noo.attachedTo = opts.attachTo;
+  // the other cards of a merged permanent went along: "return that card" means all of them (728.3, mutate + flicker)
+  if (scattered.length) (noo.special ??= {}).scattered = scattered.join(',');
   // keep "cast" info for permanents that were spells
   s.objects[noo.id] = noo;
   delete s.objects[old.id];

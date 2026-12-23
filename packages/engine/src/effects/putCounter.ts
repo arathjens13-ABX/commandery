@@ -21,9 +21,28 @@ export function* putCountersOn(ctx: Ctx, ref: TargetRef, type: string, n: number
 }
 
 registerEffect('PutCounter', {
-  handledParams: ['CounterType', 'CounterNum', 'Defined', 'ValidTgts', 'Placer', 'ETB', 'SpellDescription', 'RememberAmount', 'CounterTypePerDefined', 'Monstrosity', 'UpTo', 'MaxFromEffect', 'Choices', 'ChoiceAmount', 'MinChoiceAmount', 'ChoiceTitle', 'DividedAsYouChoose', 'Bolster', 'Adapt', 'Support', 'EachFromSource', 'CounterTypes', 'ChoiceOptional', 'CounterNumPerDefined', 'TriggeredCounterMap', 'UniqueType', 'RandomType', 'PutOnDefined', 'OnlyNewKind', 'PutOnEachOther'],
+  handledParams: ['SharedKeywords', 'SharedKeywordsZone', 'SharedRestrictions', 'CounterType', 'CounterNum', 'Defined', 'ValidTgts', 'Placer', 'ETB', 'SpellDescription', 'RememberAmount', 'CounterTypePerDefined', 'Monstrosity', 'UpTo', 'MaxFromEffect', 'Choices', 'ChoiceAmount', 'MinChoiceAmount', 'ChoiceTitle', 'DividedAsYouChoose', 'Bolster', 'Adapt', 'Support', 'EachFromSource', 'CounterTypes', 'ChoiceOptional', 'CounterNumPerDefined', 'TriggeredCounterMap', 'UniqueType', 'RandomType', 'PutOnDefined', 'OnlyNewKind', 'PutOnEachOther'],
   aiKind: 'counters',
   *resolve(ctx, ab) {
+    // "put a flying counter on any creature you control if a creature card in your graveyard has flying. Repeat for ..." (Kathril)
+    if (ab.params.SharedKeywords) {
+      const g = ctx.g;
+      const fc = filterCtxOf(ctx);
+      const have = new Set<string>();
+      for (const o of g.inZone((ab.params.SharedKeywordsZone ?? 'Graveyard').toLowerCase() as never)) {
+        if (matchesFilter(fc, ab.params.SharedRestrictions ?? 'Card', o)) for (const k of chars(g, o).keywords) have.add(k.toLowerCase());
+      }
+      let total = 0;
+      for (const kw of ab.params.SharedKeywords.split(/\s*&\s*/)) {
+        if (!have.has(kw.toLowerCase())) continue;
+        const kind = kw.toUpperCase().replace(/\s+/g, '');
+        let onto = ab.params.Choices ? g.inZone('battlefield').filter((o) => matchesFilter(fc, ab.params.Choices, o)) : subjects(ctx, ab, 'Self').objects.filter((o) => o.zone === 'battlefield');
+        if (ab.params.Choices && onto.length > 1) onto = yield* chooseCards(ctx, ctx.controller, onto, 1, 1, `${ctx.sourceName}: choose a creature for a ${kw.toLowerCase()} counter`);
+        for (const o of onto) total += yield* putCountersOn(ctx, { kind: 'object', id: o.id }, kind, num(ctx, ab, 'CounterNum', 1));
+      }
+      rememberNumber(ctx, ab, total);
+      return;
+    }
     // "Choose a kind of counter on a permanent you control. Put a counter of that kind on target permanent" (Aven Courier) /
     // "... on each other creature you control" (Contractual Safeguard)
     if (ab.params.CounterType === 'ExistingCounter' && (ab.params.PutOnDefined || ab.params.PutOnEachOther)) {

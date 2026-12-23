@@ -612,8 +612,10 @@ function addIntrinsicLandAbilities(c: Chars): void {
 function synthesizeKeywordScripts(g: G, o: GameObject, c: Chars): void {
   if (c.faceDown && c.keywords.length === 0) return;
   // a granted offspring/squad cost that was paid (Zinnia): the permanent still has the linked enters ability (702.175b)
-  if (o.zone === 'battlefield' && o.cast?.paid && !c.abilitiesLost) {
-    for (const [kw, key] of [['Offspring', 'offspring'], ['Squad', 'squad']] as const) if (o.cast.paid[key] && !c.keywords.some((k) => keywordName(k) === kw)) c.keywords.push(kw);
+  if (o.zone === 'battlefield' && o.cast && !c.abilitiesLost) {
+    const paid = [['Offspring', !!o.cast.paid?.offspring], ['Squad', !!o.cast.paid?.squad], ['Evoke', o.cast.alt === 'evoke'], ['Dash', o.cast.alt === 'dash'], ['Blitz', o.cast.alt === 'blitz'], ['Warp', o.cast.alt === 'warp']] as const;
+    for (const [kw, used] of paid) if (used && !c.keywords.some((k) => keywordName(k) === kw)) c.keywords.push(kw);
+    if ((o.cast.alt === 'blitz' || o.cast.alt === 'dash') && !c.keywords.includes('Haste')) c.keywords.push('Haste'); // their haste is a static gathered from printed keywords only
   }
   for (const k of c.keywords) {
     const impl = getKeyword(keywordName(k));

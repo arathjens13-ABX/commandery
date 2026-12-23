@@ -47,6 +47,7 @@ function remToResult(ctx: Ctx, list: string[], out: DefinedResult, lki = false):
         }
       }
       if (o) out.objects.push(o);
+      if (typeof o?.special?.scattered === 'string') for (const id of o.special.scattered.split(',')) { const x = ctx.g.s.objects[id]; if (x) out.objects.push(x); }
     }
   }
 }
