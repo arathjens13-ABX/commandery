@@ -116,14 +116,14 @@ registerEffect('ChoosePlayer', {
   },
 });
 
-const typeCache = new WeakMap<object, { creature: string[]; land: string[]; artifact: string[]; enchantment: string[] }>();
+const typeCache = new WeakMap<object, { creature: string[]; land: string[]; artifact: string[]; enchantment: string[]; planeswalker: string[] }>();
 function subtypeLists(ctx: Ctx) {
   const db = ctx.g.db as unknown as { byId: Map<string, CardDef> };
   let r = typeCache.get(db);
   if (!r) {
-    const sets = { creature: new Set<string>(), land: new Set<string>(), artifact: new Set<string>(), enchantment: new Set<string>() };
+    const sets = { creature: new Set<string>(), land: new Set<string>(), artifact: new Set<string>(), enchantment: new Set<string>(), planeswalker: new Set<string>() };
     for (const c of db.byId.values()) for (const f of c.faces) for (const k of Object.keys(sets) as (keyof typeof sets)[]) if (f.types.cardTypes.some((t) => t.toLowerCase() === k)) for (const st of f.types.subtypes) sets[k].add(st);
-    r = { creature: [...sets.creature].sort(), land: [...sets.land].sort(), artifact: [...sets.artifact].sort(), enchantment: [...sets.enchantment].sort() };
+    r = { creature: [...sets.creature].sort(), land: [...sets.land].sort(), artifact: [...sets.artifact].sort(), enchantment: [...sets.enchantment].sort(), planeswalker: [...sets.planeswalker].sort() };
     typeCache.set(db, r);
   }
   return r;
@@ -141,6 +141,8 @@ registerEffect('ChooseType', {
       case 'Land': options = subtypeLists(ctx).land; break;
       case 'Artifact': options = subtypeLists(ctx).artifact; break;
       case 'Enchantment': options = subtypeLists(ctx).enchantment; break;
+      case 'Planeswalker': options = subtypeLists(ctx).planeswalker; break;
+      case 'Nonbasic Land': options = subtypeLists(ctx).land.filter((x) => !['Plains', 'Island', 'Swamp', 'Mountain', 'Forest'].includes(x)); break;
       case 'Basic Land': options = ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest']; break;
       case 'Card': options = (p.ValidTypes ? p.ValidTypes.split(',') : ['Artifact', 'Battle', 'Creature', 'Enchantment', 'Instant', 'Kindred', 'Land', 'Planeswalker', 'Sorcery']).map((x) => x.trim()); break;
       default: throw new EngineUnsupported(`ChooseType ${p.Type}`);
