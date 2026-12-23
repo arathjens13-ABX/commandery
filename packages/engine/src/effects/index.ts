@@ -1,6 +1,7 @@
 import '../valuesExtra.js';
 import '../filtersExtra.js';
 import '../filtersPlayer.js';
+import '../filtersHistory.js';
 import './animate.js';
 import './attach.js';
 import './avatar.js';

@@ -8,11 +8,13 @@ registerEffect('GainControl', {
   handledParams: ['AllValid', 'Defined', 'ValidTgts', 'NewController', 'LoseControl', 'Untap', 'AddKWs', 'Duration', 'Tap', 'Choices', 'Chooser', 'ChoiceTitle', 'RememberControlled'],
   *resolve(ctx, ab) {
     const g = ctx.g;
-    const newCtrl = ab.params.NewController ? resolveDefined(ctx, ab.params.NewController).players[0] ?? ctx.controller : ctx.controller;
+    // "target opponent gains control of CARDNAME" (Witch Hunt): the target is the new controller, Defined$ is what changes hands
+    const recipient = !ab.params.NewController && !ab.params.AllValid && !ab.params.Choices && ab.params.Defined && ab.params.ValidTgts ? ctx.targets.find((t) => t.kind === 'player') : undefined;
+    const newCtrl = recipient ? recipient.id : ab.params.NewController ? resolveDefined(ctx, ab.params.NewController).players[0] ?? ctx.controller : ctx.controller;
     // "Gain control of all artifacts your opponents control" (AllValid$): every matching permanent, no targets
     let objs = (ab.params.AllValid
       ? g.inZone('battlefield').filter((o) => matchesFilter(filterCtxOf(ctx), ab.params.AllValid, o))
-      : ab.params.Choices ? [] : subjects(ctx, ab, 'Self').objects.map((o) => g.obj(o.id))
+      : ab.params.Choices ? [] : (recipient ? resolveDefined(ctx, ab.params.Defined).objects : subjects(ctx, ab, 'Self').objects).map((o) => g.obj(o.id))
     ).filter((o): o is NonNullable<typeof o> => !!o && o.zone === 'battlefield' && o.controller !== newCtrl);
     // "You gain control of a creature of your choice that player controls" (Choices$, Chooser$): picked, not targeted
     if (ab.params.Choices) {

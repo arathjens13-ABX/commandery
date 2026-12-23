@@ -59,7 +59,7 @@ export function legalTargetsFor(ctx: Ctx, ab: ScriptAbility): TargetRef[] {
   const g = ctx.g;
   const spec = ab.params.ValidTgts;
   if (spec === undefined) return [];
-  const fc = filterCtxFor(g, ctx.controller, ctx.source, ctx.svars);
+  const fc = filterCtxFor(g, ctx.controller, ctx.source ?? ctx.sourceLki?.obj, ctx.svars);
   fc.remembered = ctx.remembered;
   fc.activator = ctx.controller;
   // a trigger's targets can depend on its event ("target creature defending player controls": Tyrant's Familiar, Ojutai)

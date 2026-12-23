@@ -126,7 +126,7 @@ export function* declareAttackers(g: G): Gen<void> {
   }
   yield* payAttackTaxes(g, ap, declared);
   s.combat.attackers = declared;
-  { const t = (s.turnInfo.tally ??= {}); for (const a of declared) { t[`attacked:${ap}>${a.defender}`] = 1; t[`atkby:${a.id}>${a.defender}`] = 1; t[`atkcount:${a.id}`] = (t[`atkcount:${a.id}`] ?? 0) + 1; } }
+  { const t = (s.turnInfo.tally ??= {}); for (const a of declared) { const ao = g.obj(a.id); if (ao) (ao.special ??= {}).lastAttackTurn = s.turn; t[`attacked:${ap}>${a.defender}`] = 1; t[`atkby:${a.id}>${a.defender}`] = 1; t[`atkcount:${a.id}`] = (t[`atkcount:${a.id}`] ?? 0) + 1; } }
   s.combat.attackersDeclared = true;
   for (const a of declared) {
     const o = g.mustObj(a.id);
@@ -360,6 +360,7 @@ export function* declareBlockers(g: G): Gen<void> {
       att.blockedBy.push(b.blocker);
       att.blocked = true;
       (combat.blocks[b.blocker] ??= []).push(b.attacker);
+      (s.turnInfo.tally ??= {})[`blk:${b.blocker}>${b.attacker}`] = 1;
     }
   }
   combat.blockersDeclared = true;

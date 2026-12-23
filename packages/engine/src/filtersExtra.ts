@@ -117,6 +117,20 @@ const playersOfDefined = (fc: FilterCtx, word: string): PlayerId[] => {
     case 'player': for (const p of fc.g.alivePlayers()) out.push(p.id); break;
     case 'opponent': out.push(...fc.g.opponents(fc.controller)); break;
     case 'you': out.push(fc.controller); break;
+    case 'remembered': case 'rememberedcontroller': for (const x of fc.remembered ?? []) if (x.startsWith('p:')) out.push(x.slice(2)); else { const o = lookup(x); if (o) out.push(o.controller); } break;
+    case 'targeted': case 'targetedplayer': case 'thistargetedplayer': case 'parenttargetedcontroller':
+      for (const t of fc.targets ?? []) { if (t.kind === 'player') out.push(t.id); else { const o = lookup(t.id); if (o) out.push(o.controller); } } break;
+    case 'chosenplayer': case 'choosingplayer': if (fc.source?.chosen.player) out.push(fc.source.chosen.player); break;
+    case 'activeplayer': out.push(fc.g.s.activePlayer); break;
+    case 'triggeredtargetcontroller': { const t = ev?.target; if (t) { if (t.kind === 'player') out.push(t.id); else { const o = lookup(t.id); if (o) out.push(o.controller); } } break; }
+    case 'triggeredactivator': if (ev?.player) out.push(ev.player); break;
+    case 'triggeredattackingplayer': case 'attackingplayer': {
+      const a = fc.g.s.combat?.attackers[0];
+      out.push(a ? lookup(a.id)?.controller ?? fc.g.s.activePlayer : fc.g.s.activePlayer);
+      break;
+    }
+    // the player on the left is the next one in turn order
+    case 'nextopponenttoyourleft': case 'nextplayertoyourleft': out.push(fc.g.nextPlayer(fc.controller)); break;
     // "the enchanted creature's owner" (Become the Pilot)
     case 'enchantedcontroller': { const a = fc.source?.attachedTo; const o = typeof a === 'string' ? lookup(a) : undefined; if (o) out.push(o.controller); break; }
     case 'enchantedowner': { const a = fc.source?.attachedTo; const o = typeof a === 'string' ? lookup(a) : undefined; if (o) out.push(o.owner); break; }
@@ -125,7 +139,9 @@ const playersOfDefined = (fc: FilterCtx, word: string): PlayerId[] => {
   }
   return out;
 };
-for (const w of ['TriggeredTarget', 'TriggeredDefendingPlayer', 'TriggeredPlayer', 'TriggeredCardController', 'TargetedOrController', 'TargetedController', 'ParentTarget', 'DelayTriggerRemembered', 'Player', 'Opponent', 'You', 'EnchantedOwner', 'EnchantedController', 'TriggeredSourceSAController', 'CardController']) {
+for (const w of ['TriggeredTarget', 'TriggeredDefendingPlayer', 'TriggeredPlayer', 'TriggeredCardController', 'TargetedOrController', 'TargetedController', 'ParentTarget', 'DelayTriggerRemembered', 'Player', 'Opponent', 'You', 'EnchantedOwner', 'EnchantedController', 'TriggeredSourceSAController', 'CardController',
+  'Remembered', 'RememberedController', 'Targeted', 'TargetedPlayer', 'ThisTargetedPlayer', 'ParentTargetedController', 'ChosenPlayer', 'ChoosingPlayer', 'ActivePlayer',
+  'TriggeredTargetController', 'TriggeredActivator', 'TriggeredAttackingPlayer', 'AttackingPlayer', 'NextOpponentToYourLeft', 'NextPlayerToYourLeft']) {
   r('ControlledBy ' + w, (fc, c) => { const o = obj(c); return !!o && playersOfDefined(fc, w).includes(o.controller); });
   r('OwnedBy ' + w, (fc, c) => { const o = obj(c); return !!o && playersOfDefined(fc, w).includes(o.owner); });
 }
@@ -156,7 +172,45 @@ const SHARES: Record<string, Shares> = {
   },
   sharesColorWith: (fc, a, b) => { const x = charsOf(fc, a).colors; return charsOf(fc, b).colors.some((t) => x.includes(t)); },
   sharesCardTypeWith: (fc, a, b) => { const x = charsOf(fc, a).types; return charsOf(fc, b).types.some((t) => x.includes(t)); },
+  sharesPermanentTypeWith: (fc, a, b) => { const x = charsOf(fc, a).types; return charsOf(fc, b).types.some((t) => t !== 'instant' && t !== 'sorcery' && x.includes(t)); },
+  sharesLandTypeWith: (fc, a, b) => { const basic = ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest']; const x = charsOf(fc, a).subtypes; return charsOf(fc, b).subtypes.some((t) => basic.includes(t) && x.includes(t)); },
+  SharesCMCWith: (fc, a, b) => charsOf(fc, a).cmc === charsOf(fc, b).cmc,
+  sharesControllerWith: (_fc, a, b) => a.controller === b.controller,
+  sharesOwnerWith: (_fc, a, b) => a.owner === b.owner,
 };
+SHARES.SharesColorWith = SHARES.sharesColorWith;
+
+/** The cards a "shares … with <what>" phrase compares against. */
+function sharedWith(fc: FilterCtx, what: string): GameObject[] {
+  const s = fc.g.s;
+  const get = (id?: string) => (id ? s.objects[id] ?? s.lki[id]?.obj : undefined);
+  const list = (ids: (string | undefined)[]) => ids.map(get).filter((x): x is GameObject => !!x);
+  switch (what) {
+    case 'Equipped': case 'Enchanted': return typeof fc.source?.attachedTo === 'string' ? list([fc.source.attachedTo]) : [];
+    case 'AttachedBy Targeted': return list((fc.targets ?? []).map((t) => (t.kind === 'object' ? (get(t.id)?.attachedTo as string | undefined) : undefined)));
+    case 'ParentTarget': return list((fc.targets ?? []).map((t) => (t.kind === 'object' ? t.id : undefined)));
+    case 'ExiledWith': case 'Exiled': return list(fc.source?.linked ?? []);
+    case 'Discarded': return list(s.turnInfo.entered.filter((e) => e.cause === 'discard').slice(-1).map((e) => e.id));
+    case 'RememberedLKI': return list(fc.remembered ?? []);
+    case 'Convoked': return list(String(fc.source?.cast?.paid?.convoked ?? '').split(','));
+    case 'ReplacedSource': case 'TriggeredAttackerLKICopy': return list([fc.event?.source ?? fc.event?.card]);
+    case 'TopOfLibrary': return list([s.lists[fc.controller].library.at(-1)]);
+    case 'EachTopLibrary': return list(fc.g.alivePlayers().map((p) => s.lists[p.id].library.at(-1)));
+    case 'YourGraveyard': return fc.g.inZone('graveyard', fc.controller);
+    case 'Battlefield': return fc.g.inZone('battlefield');
+    case 'LastCastThisTurn': case 'ThisTurnCast': {
+      const casts = Object.values(s.turnInfo.cast).flat();
+      return list((what === 'ThisTurnCast' ? casts : casts.slice(-2, -1)).map((c) => c.id));
+    }
+    case 'NonToken': return fc.g.inZone('battlefield').filter((o) => !o.isToken);
+  }
+  // "Valid Creature", "ValidExile Card", "ValidGraveyard Creature", "ValidLibrary Creature": every card there that matches
+  const m = /^Valid(Battlefield|Exile|Graveyard|Hand|Library)? (.+)$/.exec(what);
+  if (!m) return [];
+  const zone = (m[1] ?? 'Battlefield').toLowerCase() as GameObject['zone'];
+  const mine = zone === 'graveyard' || zone === 'hand' || zone === 'library';
+  return (mine ? fc.g.inZone(zone, fc.controller) : fc.g.inZone(zone)).filter((o) => matchesFilter(fc, m[2], o));
+}
 for (const [name, fn] of Object.entries(SHARES)) {
   r(name, (fc, c) => { const o = obj(c); return !!o && !!fc.source && fn(fc, o, fc.source); });
   for (const w of ['Remembered', 'Imprinted', 'Targeted', 'TriggeredCard', 'TriggeredNewCard', 'TriggeredAttacker', 'TriggeredCardLKICopy', 'RememberedCard', 'ChosenCard', 'Sacrificed']) {
@@ -171,6 +225,9 @@ for (const [name, fn] of Object.entries(SHARES)) {
       return objs.some((b) => fn(fc, o, b));
     });
   }
+  // every other wording is read by sharedWith; a card never counts as sharing with itself
+  registerFilterPropPrefix(`${name} `, (fc, c, arg) => { const o = obj(c); return !!o && sharedWith(fc, arg).some((b) => b.id !== o.id && fn(fc, o, b)); });
+  registerFilterPropPrefix(`doesNotShare${name.slice(6)} `, (fc, c, arg) => { const o = obj(c); return !!o && !sharedWith(fc, arg).some((b) => b.id !== o.id && fn(fc, o, b)); });
   // "shares a creature type with your commander" (Path of Ancestry, Herald's Horn-likes): wherever the commander is
   r(`${name} Commander`, (fc, c) => {
     const o = obj(c);

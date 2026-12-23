@@ -88,11 +88,13 @@ export function atNextEndStep(ctx: import('../registry.js').Ctx, ids: string[], 
 
 // Debuff: "target creature loses flying until end of turn" / "CARDNAME loses defender"
 registerEffect('Debuff', {
-  handledParams: ['Defined', 'ValidTgts', 'TgtPrompt', 'Keywords', 'Duration', 'TargetMin', 'TargetMax'],
+  handledParams: ['Defined', 'ValidTgts', 'TgtPrompt', 'Keywords', 'AllSuffixKeywords', 'Duration', 'TargetMin', 'TargetMax'],
   aiKind: 'pump',
   *resolve(ctx, ab) {
     const g = ctx.g;
     const kws = (ab.params.Keywords ?? '').split(/\s*&\s*/).map((k) => k.trim()).filter(Boolean);
+    // "loses all landwalk abilities" (Hammerheim: AllSuffixKeywords$ walk)
+    if (ab.params.AllSuffixKeywords === 'walk') kws.push('Landwalk');
     if (!kws.length) return;
     const objs = subjects(ctx, ab, 'Self').objects.filter((o) => g.obj(o.id)?.zone === 'battlefield').map((o) => o.id);
     if (!objs.length) return;
