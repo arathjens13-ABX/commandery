@@ -550,3 +550,5 @@ r('NameNotEnchantingEnchantedPlayer', (fc, c) => {
 const graveAt = (fc: { g: G }, id: string | undefined) => { const o = id ? fc.g.obj(id) : undefined; return o?.zone === 'graveyard' ? { o, i: fc.g.s.lists[o.owner].graveyard.indexOf(o.id) } : undefined; };
 r('Above', (fc, c) => { const me = graveAt(fc, fc.source?.id), x = graveAt(fc, typeof c === 'string' ? c : c.id); return !!me && !!x && x.o.owner === me.o.owner && x.i > me.i; });
 r('DirectlyAbove', (fc, c) => { const me = graveAt(fc, fc.source?.id), x = graveAt(fc, typeof c === 'string' ? c : c.id); return !!me && !!x && x.o.owner === me.o.owner && x.i === me.i + 1; });
+r('ThisTurnCast', (fc, c) => { const o = typeof c === 'string' ? undefined : c; return !!o?.cast && fc.g.s.turnInfo.entered.some((e) => e.id === o.id); });
+r('FortifiedBy', (fc, c) => { const o = typeof c === 'string' ? undefined : c; const src = fc.source; return !!o && !!src && (src.attachedTo === o.id || (src.lastAttachedTo === o.id && !fc.g.s.objects[o.id])); });

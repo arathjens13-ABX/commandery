@@ -21,6 +21,14 @@ registerKeyword('Equip', {
   },
 });
 
+// Fortify (702.67): Equip for Fortifications, onto a land
+registerKeyword('Fortify', {
+  abilities(_g, _o, arg) {
+    const cost = arg.split(':')[0];
+    return [ab(`AB$ Attach | Cost$ ${cost} | ValidTgts$ Land.YouCtrl | TgtPrompt$ Select target land you control | SorcerySpeed$ True | SpellDescription$ Fortify ${cost}`)];
+  },
+});
+
 registerKeyword('Cycling', {
   abilities(_g, _o, arg) {
     return [ab(`AB$ Draw | Cost$ ${arg.split(':')[0]} Discard<1/CARDNAME> | ActivationZone$ Hand | NumCards$ 1 | Cycling$ True | SpellDescription$ Cycling ${arg}`)];

@@ -1900,6 +1900,23 @@ export function* castSpell(g: G, player: PlayerId, objId: ObjectId, optionKey: n
   }
   if (splices.length) item.scratch = { ...(item.scratch ?? {}), splices };
   kickerSlots = kickerSlots.concat(optSlots);
+  // "choose a creature type" as part of casting, before targets (Selective Snare, Aphetto Dredging)
+  if (face.abilities.some((a) => a.kind === 'SP' && a.params.AnnounceType === 'CreatureType')) {
+    const count = new Map<string, number>();
+    for (const o of Object.values(g.s.objects)) {
+      if (o.zone !== 'battlefield' && !(o.zone === 'graveyard' && o.owner === player)) continue;
+      const c = chars(g, o);
+      if (c.types.includes('creature')) for (const t of c.subtypes) count.set(t, (count.get(t) ?? 0) + 1);
+    }
+    const types = [...count.keys()].sort((a, b) => count.get(b)! - count.get(a)! || a.localeCompare(b));
+    if (types.length) {
+      const resp = yield { kind: 'chooseOption', purpose: 'other', player, sourceId: moved.id, prompt: `${face.name}: choose a creature type`, options: types.map((t) => ({ id: t, label: t })), min: 1, max: 1, cancellable: true };
+      if (resp.kind === 'cancel') return fail();
+      moved.chosen.type = resp.kind === 'options' && types.includes(resp.ids[0]) ? resp.ids[0] : types[0];
+      g.log(`${g.pn(player)} chooses ${moved.chosen.type}.`);
+      g.touch();
+    }
+  }
   // targets (601.2c)
   let needs = collectNeeds(ctx, rootForTargets, item.modes);
   splices.forEach((cid, i) => {

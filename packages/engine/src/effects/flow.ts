@@ -229,7 +229,8 @@ registerEffect('Bookkeeping', {
 });
 
 registerEffect('StoreSVar', {
-  handledParams: ['SVar', 'Type', 'Expression'],
+  // XColor$: the colour {X} must be paid with is read at casting time (cast.ts)
+  handledParams: ['SVar', 'Type', 'Expression', 'XColor'],
   *resolve(ctx, ab) {
     const p = ab.params;
     if (!p.SVar || !p.Expression) throw new EngineUnsupported('StoreSVar without SVar/Expression');
