@@ -721,3 +721,27 @@ describe('Losing abilities switches off static abilities', () => {
     expect(chars(t.game.g, objOf(t.game, urb)).subtypes).not.toContain('Swamp');
   });
 });
+
+describe('Simultaneous deaths', () => {
+  it('Wrath of God with Blood Artist: it triggers for every creature that died with it', () => {
+    const { game, me, opp } = setup(['Blood Artist', 'Grizzly Bears', 'Grizzly Bears'], ['Wrath of God'], ['Grizzly Bears'], [], 2);
+    const lifeOpp = game.g.player(opp).life;
+    const lifeMe = game.g.player(me).life;
+    addMana(game, me, { W: 2, C: 2 });
+    game.refreshPending();
+    castName(game, 'Wrath of God', both((d) => (d.kind === 'chooseTargets' ? ({ kind: 'targets', targets: Object.fromEntries(d.specs.map((sp) => [sp.id, sp.legal.filter((t) => t.kind === 'player' && t.id === opp).slice(0, 1)])) } as never) : undefined)));
+    // all four creatures died at once: Blood Artist (dying with them) triggers for each
+    expect(game.g.s.battlefield.filter((id) => chars(game.g, objOf(game, id)).types.includes('creature')).length).toBe(0);
+    expect(game.g.player(opp).life).toBe(lifeOpp - 4);
+    expect(game.g.player(me).life).toBe(lifeMe + 4);
+  });
+  it('Nevinyrral\'s Disk does not destroy creatures that Eldrazi Monument makes indestructible', () => {
+    const { game, me } = setup(['Eldrazi Monument', 'Grizzly Bears', "Nevinyrral's Disk"], []);
+    const disk = find(game, "Nevinyrral's Disk", me)!;
+    run(game, me, disk, 'DestroyAll', { ValidCards: 'Artifact,Creature,Enchantment' });
+    performSBA(game.g);
+    expect(find(game, 'Eldrazi Monument', me)).toBeUndefined();
+    expect(find(game, "Nevinyrral's Disk", me)).toBeUndefined();
+    expect(find(game, 'Grizzly Bears', me)).toBeDefined();
+  });
+});

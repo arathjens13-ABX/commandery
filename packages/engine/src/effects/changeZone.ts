@@ -7,7 +7,7 @@ import { chooseCardsPrompt, describeFilter } from '../text.js';
 import type { PlayerId, ZoneName } from '@commandery/shared';
 import { registerEffect } from '../registry.js';
 import type { Ctx } from '../registry.js';
-import { moveObject, shuffleLibrary, type MoveOpts } from '../ops.js';
+import { moveObject, shuffleLibrary, simultaneous, type MoveOpts } from '../ops.js';
 import type { GameObject, Mods } from '../state.js';
 import type { Color } from '@commandery/shared';
 import { chars, parseInlineScript, CARD_TYPES, COLOR_NAME } from '../characteristics.js';
@@ -74,6 +74,9 @@ function transformedOpt(ctx: Ctx, ab: ScriptAbility, o: GameObject, dest: ZoneNa
 }
 
 export function* moveAll(ctx: Ctx, ab: ScriptAbility, objs: GameObject[], dest: ZoneName, chooser: PlayerId): Gen<GameObject[]> {
+  return yield* simultaneous(ctx.g, () => moveAllInner(ctx, ab, objs, dest, chooser));
+}
+function* moveAllInner(ctx: Ctx, ab: ScriptAbility, objs: GameObject[], dest: ZoneName, chooser: PlayerId): Gen<GameObject[]> {
   const g = ctx.g;
   const out: GameObject[] = [];
   for (const o of objs) {
