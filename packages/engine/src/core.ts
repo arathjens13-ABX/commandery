@@ -32,6 +32,8 @@ export class G {
    */
   manualReasons: { source: string; api: string; why: string }[] = [];
   noops: { source: string; api: string; text: string; turn: number }[] = [];
+  /** Read-only observer around the resolution of each stack item (the nightly test games compare the table before and after). Unset in real games. */
+  watch: { before(item: import('./state.js').StackItem): void; after(item: import('./state.js').StackItem): void } | null = null;
   manualAffected: { objects: string[]; players: string[] } | null = null;
   constructor(cfg: GameConfig) {
     this.cfg = cfg;
