@@ -316,7 +316,9 @@ export function conditionOk(ctx: Ctx, p: Record<string, string>, prefix = ''): b
     // with the implied GE1, a value the engine can't compute yet keeps the old lenient behaviour instead of crashing
     let v: number | undefined;
     try { v = evalNum(ctx, chk); } catch (e) { if (cmp || !(e instanceof UnsupportedValue)) throw e; }
-    if (v !== undefined && !compareStr(ctx, v, cmp ?? 'GE1')) return false;
+    // "if X is 1 or if X is 4 or more" (Multiple Choice): OrOtherConditionSVarCompare$ is a second way to pass
+    const or = p['OrOther' + prefix + 'SVarCompare'] ?? (prefix === '' ? undefined : p.OrOtherConditionSVarCompare);
+    if (v !== undefined && !compareStr(ctx, v, cmp ?? 'GE1') && !(or && compareStr(ctx, v, or))) return false;
   }
   // a second check (Blood Baron: "as long as you have 30 or more life and an opponent has 10 or less": CheckSecondSVar$)
   if (prefix === '' && p.CheckSecondSVar && !compareStr(ctx, evalNum(ctx, p.CheckSecondSVar), p.SecondSVarCompare ?? 'GE1')) return false;

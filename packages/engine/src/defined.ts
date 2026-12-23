@@ -360,7 +360,8 @@ export function resolveDefined(ctx: Ctx, def: string | undefined, ownTargets?: T
           for (const o of g.inZone('battlefield')) if (matchesFilter(fc, d, o)) out.objects.push(o);
         } else if (/^ValidAll /.test(d)) {
           const fc = filterCtxOf(ctx);
-          for (const zone of ['battlefield', 'graveyard', 'hand', 'exile', 'library'] as const)
+          // a commander waiting in the command zone is still "your commander" (You're in Command)
+          for (const zone of ['battlefield', 'graveyard', 'hand', 'exile', 'library', ...(/IsCommander/.test(d) ? ['command' as const] : [])] as const)
             for (const o of zone === 'battlefield' ? g.inZone(zone) : g.s.seatOrder.flatMap((pid) => g.inZone(zone, pid))) if (matchesFilter(fc, d.slice(9), o)) out.objects.push(o);
         } else if (d.startsWith('Spawner>')) {
           // read in the context of the ability that made this one, which shares its event

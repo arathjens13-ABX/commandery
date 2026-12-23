@@ -401,3 +401,4 @@ registerValue('TargetedController$Speed', (ctx) => {
   const c = t ? ctx.g.obj(t.id)?.controller ?? ctx.g.s.lki[t.id]?.obj.controller : undefined;
   return c ? ctx.g.player(c).speed ?? 0 : 0;
 });
+registerValue('TriggerCount$ScryNum', (ctx) => ctx.event?.amount ?? 0);
