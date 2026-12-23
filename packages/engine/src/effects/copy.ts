@@ -1,5 +1,5 @@
 // CopyPermanent: create token copies of permanents (CR 707, 111.10). Copiable values = the copied object's current face.
-import type { CardFace, ScriptAbility } from '@commandery/shared';
+import type { CardFace } from '@commandery/shared';
 import { registerEffect } from '../registry.js';
 import { createToken } from '../ops.js';
 import { EngineUnsupported } from '../resolve.js';
@@ -10,8 +10,9 @@ import { applyReplacements } from '../replace.js';
 import { isCreatureType } from '../creatureTypes.js';
 import { subjects, num, chooseCards } from './util.js';
 import { filterCtxOf, matchesFilter } from '../filters.js';
-import type { DelayedTrigger, GameObject } from '../state.js';
+import type { GameObject } from '../state.js';
 
+import { atNextEndStep } from './combatMisc.js';
 registerEffect('CopyPermanent', {
   handledParams: ['NewName', 'NumCopies', 'AtEOT', 'AtEOTTrig', 'NonLegendary', 'Controller', 'RememberTokens', 'TokenTapped', 'TokenAttacking', 'AddTypes', 'AddKeywords', 'SetPower', 'SetToughness', 'PumpKeywords', 'Populate', 'Choices', 'ChoiceTitle', 'SetColor', 'SetManaCost', 'SetCreatureTypes', 'PumpDuration', 'RemoveCardTypes', 'RemoveSubTypes', 'AddSVars', 'AddTriggers', 'AddAbilities', 'AddStaticAbilities', 'TokenRemembered', 'SetLoyalty', 'DefinedName'],
   *resolve(ctx, ab) {
@@ -96,11 +97,7 @@ registerEffect('CopyPermanent', {
           }
           if (p.PumpKeywords) addEffect(g, { controller: ctx.controller, source: ctx.source?.id, duration: p.PumpDuration === 'Permanent' ? 'forever' : 'eot', objs: [tok.id], mods: { addKeywords: p.PumpKeywords.split(/\s*&\s*/) } });
           if (p.AtEOT || p.AtEOTTrig) {
-            const atEot = (p.AtEOT ?? p.AtEOTTrig)!;
-            if (!['Sacrifice', 'Exile'].includes(atEot)) throw new EngineUnsupported(`CopyPermanent AtEOT ${atEot}`);
-            const exec: ScriptAbility = { kind: 'DB', api: atEot === 'Exile' ? 'ChangeZone' : 'Sacrifice', params: (atEot === 'Exile' ? { Defined: 'DelayTriggerRememberedLKI', Origin: 'Battlefield', Destination: 'Exile' } : { SacValid: 'DelayTriggerRememberedLKI', Defined: 'You' }) as Record<string, string>, raw: '' };
-            const dt: DelayedTrigger = { id: ++g.s.nextMisc, controller: ctx.controller, source: ctx.source?.id, sourceName: ctx.sourceName, mode: 'Phase', params: { Phase: 'End of Turn' }, execute: exec, svars: {}, remembered: [tok.id], oneShot: true, turn: g.s.turn };
-            g.s.delayed.push(dt);
+            atNextEndStep(ctx, [tok.id], (p.AtEOT ?? p.AtEOTTrig)!);
           }
           g.log(`${g.pn(owner)} creates a token copy of ${named ? face.name : g.r(o)}.`);
         }
