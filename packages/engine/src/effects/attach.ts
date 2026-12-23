@@ -1,5 +1,6 @@
+import type { ObjectId } from '@commandery/shared';
 import { registerEffect } from '../registry.js';
-import { attachTo } from '../ops.js';
+import { attachTo, unattached } from '../ops.js';
 import { resolveDefined } from '../defined.js';
 import { auraLegal } from '../sba.js';
 import { queryStatic } from '../statics.js';
@@ -67,6 +68,7 @@ registerEffect('Unattach', {
     const objs = ab.params.Defined !== undefined ? resolveDefined(ctx, ab.params.Defined).objects : ab.params.Object !== undefined ? resolveDefined(ctx, ab.params.Object).objects : ctx.targets.map((t) => (t.kind === 'object' ? g.obj(t.id) : undefined)).filter((o): o is GameObject => !!o);
     for (const o of objs) {
       if (o.attachedTo === undefined) continue;
+      unattached(g, o, o.attachedTo as ObjectId);
       o.attachedTo = undefined;
       g.log(`${g.r(o)} becomes unattached.`);
     }
