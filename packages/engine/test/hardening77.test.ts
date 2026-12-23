@@ -1176,4 +1176,27 @@ describe('Granted cascade', () => {
     expect(game.g.s.combat!.attackers.find((a) => a.id === bears)!.blocked).toBe(true);
     expect(life(game, opp)).toBe(before);
   });
+  it("Grafdigger's Cage / Worms of the Earth: prevented zone moves, other moves unaffected", () => {
+    const { game, me } = setup(["Grafdigger's Cage"], [], [], [], 2);
+    const bears = put(game, me, 'Grizzly Bears', 'graveyard');
+    const cage = find(game, "Grafdigger's Cage", me)!;
+    const gen = moveObject(game.g, bears, 'battlefield');
+    let r = gen.next(); while (!r.done) r = gen.next(undefined as never);
+    expect(game.g.s.objects[bears].zone).toBe('graveyard');
+    // a land from the library is not a creature, so the Cage lets it in (dump zone for debugging)
+    const forest = put(game, me, 'Forest', 'library');
+    const g2 = moveObject(game.g, forest, 'battlefield');
+    let r2 = g2.next(); while (!r2.done) r2 = g2.next(undefined as never);
+    expect(game.g.s.battlefield.some((i) => nameOf(game, i) === 'Forest')).toBe(true);
+    // cage leaves: the creature can come back
+    game.g.s.objects[cage].zone = 'graveyard';
+    game.g.s.battlefield = game.g.s.battlefield.filter((i) => i !== cage);
+  });
+  it('Worms of the Earth: lands cannot enter the battlefield at all', () => {
+    const { game, me } = setup(['Worms of the Earth'], [], [], [], 2);
+    const f = put(game, me, 'Forest', 'hand');
+    const gen = moveObject(game.g, f, 'battlefield');
+    let r = gen.next(); while (!r.done) r = gen.next(undefined as never);
+    expect(game.g.s.battlefield.some((i) => nameOf(game, i) === 'Forest')).toBe(false);
+  });
 });
