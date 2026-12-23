@@ -9,19 +9,6 @@ import { chars } from '../characteristics.js';
 import { evalNum } from '../values.js';
 import { atNextEndStep } from './combatMisc.js';
 
-/** The permanent that a card (by its earlier id) became when it entered the battlefield this turn. */
-function enteredAs(ctx: Parameters<typeof num>[0], oldId: string) {
-  const e = ctx.g.s.turnInfo.entered.find((x) => x.oldId === oldId);
-  const o = e ? ctx.g.obj(e.id) : undefined;
-  return o?.zone === 'battlefield' ? o : undefined;
-}
-
-/** Defined$ Targeted targets that changed zones into the battlefield since they were targeted. */
-function movedTargets(ctx: Parameters<typeof num>[0], ab: Parameters<typeof num>[1]) {
-  if (ab.params.Defined !== 'Targeted' && ab.params.Defined !== 'ParentTarget') return [];
-  return ctx.targets.flatMap((t) => (t.kind === 'object' && !ctx.g.obj(t.id) ? enteredAs(ctx, t.id) ?? [] : []));
-}
-
 function modsFrom(ctx: Parameters<typeof num>[0], ab: Parameters<typeof num>[1]): Mods {
   const m: Mods = {};
   const p = ab.params;
@@ -47,10 +34,10 @@ registerEffect('Pump', {
     markExileIfDies(ctx, ab.params.ReplaceDyingDefined);
     yield* pumpBody(ctx, ab);
     // "If it would leave the battlefield, exile it instead" (Dreams of the Dead)
-    if (ab.params.LeaveBattlefield === 'Exile') for (const o of [...subjects(ctx, ab, 'Self').objects, ...movedTargets(ctx, ab)]) { const live = ctx.g.obj(o.id); if (live?.zone === 'battlefield') (live.special ??= {}).exileOnLeave = 1; }
+    if (ab.params.LeaveBattlefield === 'Exile') for (const o of subjects(ctx, ab, 'Self').objects) { const live = ctx.g.obj(o.id); if (live?.zone === 'battlefield') (live.special ??= {}).exileOnLeave = 1; }
     // AtEOT$ Sacrifice/Exile/...: "sacrifice it at the beginning of the next end step" (Kiki-style haste grants, Sneak Attack)
     if (ab.params.AtEOT) {
-      const ids = [...subjects(ctx, ab, 'Self').objects, ...movedTargets(ctx, ab)].filter((o) => ctx.g.obj(o.id)?.zone === 'battlefield').map((o) => o.id);
+      const ids = subjects(ctx, ab, 'Self').objects.filter((o) => ctx.g.obj(o.id)?.zone === 'battlefield').map((o) => o.id);
       if (ids.length) atNextEndStep(ctx, ids, ab.params.AtEOT);
     }
   },
@@ -61,7 +48,6 @@ function* pumpBody(ctx: Parameters<typeof num>[0], ab: Parameters<typeof num>[1]
     const subj = subjects(ctx, ab, 'Self');
     const p = ab.params;
     // "Return target creature card to the battlefield. It gains haste": Defined$ Targeted is now the permanent it became
-    for (const o of movedTargets(ctx, ab)) if (!subj.objects.some((x) => x.id === o.id)) subj.objects.push(o);
     const objs = subj.objects.filter((o) => ctx.g.obj(o.id));
     // players gaining protection from a player until end of turn (Guardian Archon)
     const pk = (p.KW ?? '').match(/Protection:Player\.PlayerUID_ChosenPlayerUID/) && p.DefinedKW === 'ChosenPlayer' ? (ctx.source ?? ctx.sourceLki?.obj)?.chosen.player : undefined;

@@ -76,6 +76,11 @@ function transformedOpt(ctx: Ctx, ab: ScriptAbility, o: GameObject, dest: ZoneNa
 
 export function* moveAll(ctx: Ctx, ab: ScriptAbility, objs: GameObject[], dest: ZoneName, chooser: PlayerId): Gen<GameObject[]> {
   const moved = yield* moveAllBatched(ctx, ab, objs, dest, chooser);
+  // which new permanent each card became, for later steps that say Defined$ Targeted
+  if (dest === 'battlefield' && moved.length) {
+    const became = (ctx.scratch.became ??= {}) as Record<string, string>;
+    for (const e of ctx.g.s.turnInfo.entered) if (moved.some((m) => m.id === e.id) && e.oldId) became[e.oldId] = e.id;
+  }
   for (const m of moved) {
     // "If it would leave the battlefield, exile it instead" (From the Catacombs); "you may look at it" (Scroll Rack)
     if (ab.params.LeaveBattlefield === 'Exile' && m.zone === 'battlefield') (m.special ??= {}).exileOnLeave = 1;
