@@ -141,7 +141,7 @@
 /* tablets held upright: the lane becomes a row under the hand */
 @media (max-width: 1000px) and (min-height: 700px) {
   .table-root.nx { grid-template: 'top' auto 'boards' minmax(0, 1fr) 'hand' auto 'lane' minmax(340px, 38%) / minmax(0, 1fr); }
-  .nx-seat-me .nx-id-text span, .nx-seat-me .zpile-face { display: none; } .nx-hand { overflow: hidden; }
+  .nx-seat-me .nx-id-text span, .nx-seat-me .zpile-face { display: none; } .nx-hand { overflow-x: clip; overflow-y: visible; }
   .nx-lane { display: grid; grid-template: 'stack feed' minmax(0, 1fr) 'dock feed' auto / minmax(0, 1fr) minmax(0, 1fr); }
   .nx-lane .nx-stack { grid-area: stack; max-height: none; } .nx-lane .nx-feed { grid-area: feed; } .nx-lane .wt-dock { grid-area: dock; max-height: 170px; }
 }
@@ -169,3 +169,4 @@
 .nx-one > button { grid-template-columns: minmax(0, 1fr) auto; padding-left: 12px; } .nx-one .nx-row-fx { grid-column: 1 / -1; } .nx-one .nx-row-more { padding-left: 12px; }
 .nx-tight .tile-chip { zoom: .86; }
 @media (max-width: 1000px) and (min-height: 700px) { .nx-boards.wt-board { grid-template-rows: minmax(0, 1fr) auto minmax(0, 1fr); } .nx-boards:has(> .nx-banners) { grid-template-rows: auto minmax(0, 1fr) auto minmax(0, 1fr); } .nx-seat-me .nx-id { gap: 2px 8px; } .nx-seat-me .nx-cmd { margin-top: -2px; } }
+.nx-seat-me .nx-id { padding: 3px 0 0 3px; }
