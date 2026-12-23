@@ -388,3 +388,13 @@ registerKeyword('Haunt', {
     return out;
   },
 });
+
+// Ripple N (702.60)
+registerKeyword('Ripple', {
+  triggers(_g, _o, arg) {
+    return [{
+      trigger: t('Mode$ SpellCast | ValidCard$ Card.Self | TriggerZones$ Stack | Execute$ KWRipple | TriggerDescription$ Ripple'),
+      svars: { KWRipple: `DB$ KWRipple | Num$ ${arg || '4'}` },
+    }];
+  },
+});
