@@ -91,7 +91,8 @@ function* runOneInner(ctx: Ctx, ab: ScriptAbility): Gen<void> {
     return;
   }
   // Optional ("you may")
-  if (p.OptionalDecider || p.Optional === 'True') {
+  // OptionalDecider$ True on Draw: each drawing player decides for themselves (Kwain, Itinerant Meddler); the Draw effect asks
+  if ((p.OptionalDecider && !(p.OptionalDecider === 'True' && ab.api === 'Draw')) || p.Optional === 'True') {
     const deciders = p.OptionalDecider ? resolveDefinedPlayers(ctx, p.OptionalDecider) : [ctx.controller];
     for (const d of deciders) {
       const prompt = describe(ctx, ab) || `${ctx.sourceName}: do you want to do this?`;
