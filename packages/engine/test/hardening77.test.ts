@@ -487,6 +487,18 @@ describe('Batch 82 statics', () => {
   });
 });
 
+describe('Coloured cost increase', () => {
+  it('Jade Leech: green spells cost {G} more (needs a second green source); other spells unchanged', () => {
+    const canCast = (lands: string[], card: string, leech: boolean) => {
+      const { game } = setup([...lands, ...(leech ? ['Jade Leech'] : [])], [card]);
+      return actions(game).some((a) => a.type === 'cast' && new RegExp(card, 'i').test(a.label ?? ''));
+    };
+    expect(canCast(['Forest', 'Plains'], 'Grizzly Bears', false)).toBe(true);
+    expect(canCast(['Forest', 'Plains'], 'Grizzly Bears', true)).toBe(false);
+    expect(canCast(['Forest', 'Forest', 'Plains'], 'Grizzly Bears', true)).toBe(true);
+    expect(canCast(['Plains', 'Plains'], 'Savannah Lions', true)).toBe(true);
+  });
+});
 describe('Batch 83 replacements', () => {
   const drive1 = <T>(gen: Generator<unknown, T, unknown>): T => { let r = gen.next(); while (!r.done) r = gen.next(undefined as never); return r.value; };
   it('Alms Collector: an opponent drawing two or more cards makes you and them draw one each; one card is untouched', () => {
