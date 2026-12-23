@@ -110,6 +110,28 @@ function applyAttackRestrict(g: G, declared: CombatAttacker[]): void {
   }
 }
 
+/** Players a MustAttack$ static points this creature at. Words the engine can't read point nowhere (any attack will do). */
+function mustAttackPlayers(g: G, o: GameObject): PlayerId[] {
+  const out: PlayerId[] = [];
+  for (const sc of activeStatics(g, 'MustAttack')) {
+    const spec = sc.st.params.MustAttack;
+    if (!spec || !getStatic('MustAttack')?.applies?.(sc, o, {})) continue;
+    for (const p of g.alivePlayers()) {
+      const id = p.id;
+      const host = sc.source.attachedTo ? g.obj(sc.source.attachedTo) : undefined;
+      let ok: boolean;
+      if (spec === 'EnchantedController') ok = host?.controller === id;
+      else if (spec === 'CardOwner') ok = sc.source.owner === id;
+      else if (spec === 'Player.Other') ok = id !== sc.controller;
+      else if (spec === 'RememberedPlayer' || spec === 'Remembered') ok = matchesFilter(filterCtxFor(g, sc.controller, sc.source, sc.svars), 'Player.IsRemembered', id);
+      else if (spec === 'Player') ok = false;
+      else ok = matchesFilter(filterCtxFor(g, sc.controller, sc.source, sc.svars), spec, id);
+      if (ok) out.push(id);
+    }
+  }
+  return out;
+}
+
 export function* declareAttackers(g: G): Gen<void> {
   const s = g.s;
   const ap = s.activePlayer;
@@ -118,6 +140,13 @@ export function* declareAttackers(g: G): Gen<void> {
   if (cands.length === 0) { s.combat.attackersDeclared = true; return; }
   const list = cands.map((o) => ({ id: o.id, canAttack: attackTargetsFor(g, o), mustAttack: queryStatic(g, 'MustAttack', o) || goaders(g, o).length > 0 || !!o.special?.['encoreFor'] })).filter((x) => x.canAttack.length > 0);
   if (list.length === 0) { s.combat.attackersDeclared = true; return; }
+  // "attacks that player each combat if able" (Public Enemy, Galactus): the other choices go away
+  for (const x of list) {
+    const o = g.obj(x.id)!;
+    const wanted = mustAttackPlayers(g, o);
+    const only = x.canAttack.filter((t) => t.kind === 'player' && wanted.includes(t.id));
+    if (only.length) x.canAttack = only;
+  }
   const resp = yield { kind: 'declareAttackers', player: ap, prompt: 'Declare attackers', attackers: list };
   const attacks = resp.kind === 'attackers' ? resp.attacks : [];
   const declared: CombatAttacker[] = [];

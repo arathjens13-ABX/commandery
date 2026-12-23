@@ -13,7 +13,7 @@ import { chars, hasKeyword, keywordArgs, isCreature, parseInlineScript, type Cha
 import { parseManaCost, resolveX, xColor, addGeneric, slotsToText, emptyPool, MANA_SYMBOLS, type CostSlot } from './mana.js';
 import { cantPayLife, parseCosts, canPayParts, payParts, isSummoningSick, type ParsedCosts } from './costs.js';
 import { solveCost, type SolverSource } from './manaSolver.js';
-import { getEffect, getKeyword, keywordName, keywordArg } from './registry.js';
+import { getStatic, getEffect, getKeyword, keywordName, keywordArg } from './registry.js';
 import { castSpecial } from './effects/play.js';
 import { ctxFor, runChain, describe } from './resolve.js';
 import { collectNeeds, chooseTargetsFor, announceTargets } from './targeting.js';
@@ -73,6 +73,11 @@ function restrictionAllows(g: G, src: GameObject, svars: Record<string, string>,
   return false;
 }
 
+/** The spell's own "spend only mana from ..." restriction (the card is still in hand, so its statics are looked up directly). */
+function mayNotSpend(g: G, spell: GameObject, source: GameObject): boolean {
+  return activeStatics(g, 'ManaRestriction', spell).some((sc) => getStatic('ManaRestriction')?.applies?.(sc, spell, { source }));
+}
+
 export function manaSources(g: G, player: PlayerId, exclude?: Set<ObjectId>, spell?: GameObject): ManaSource[] {
   const out: ManaSource[] = [];
   for (const o of g.battlefieldOf(player)) {
@@ -98,6 +103,7 @@ export function manaSources(g: G, player: PlayerId, exclude?: Set<ObjectId>, spe
         continue;
       }
       if (!canPayParts(g, player, o, pc)) continue;
+      if (spell && mayNotSpend(g, spell, o)) continue;
       const h = getEffect(ab.api);
       if (!h?.manaOptions) continue;
       const ctx = ctxForSource(g, o, c.svars);
@@ -1561,13 +1567,14 @@ export function canActivate(g: G, player: PlayerId, o: GameObject, c: Chars, ab:
   if (p.OpponentTurn === 'True' && s.activePlayer === player) return false;
   if (!phaseRestrictionOk(g, p)) return false;
   // Power-up (702.183): activate only once (for this object); costs less by its mana cost if it entered this turn
-  if (p.PowerUp === 'True' && (s.abilityUses[`pu:${o.id}:${idx}`] ?? 0) >= 1) return false;
+  const more = (kind: string) => queryStatic(g, 'Activations', o, { player, kind });
+  if (p.PowerUp === 'True' && (s.abilityUses[`pu:${o.id}:${idx}`] ?? 0) >= (more('PowerUp') ? 2 : 1)) return false;
   // Exhaust (702.177): activate each exhaust ability only once (for this object)
-  if (p.Exhaust === 'True' && (s.abilityUses[`ex:${o.id}:${idx}`] ?? 0) >= 1) return false;
+  if (p.Exhaust === 'True' && (s.abilityUses[`ex:${o.id}:${idx}`] ?? 0) >= 1 && !more('Exhaust')) return false;
   // "Activate only once" (GameActivationLimit$: Duggan, Guardian Archon, Emissary of Grudges)
   if (p.GameActivationLimit && (s.abilityUses[`game:${o.id}:${idx}`] ?? 0) >= (parseInt(p.GameActivationLimit, 10) || 1)) return false;
   // Boast (702.142): activate only if this creature attacked this turn and only once each turn
-  if (p.Boast === 'True' && (!s.turnInfo.attacked.includes(o.id) || (s.abilityUses[`act:${o.id}:${idx}@${s.turn}`] ?? 0) >= 1)) return false;
+  if (p.Boast === 'True' && (!s.turnInfo.attacked.includes(o.id) || (s.abilityUses[`act:${o.id}:${idx}@${s.turn}`] ?? 0) >= (more('Boast') ? 2 : 1))) return false;
   if (p.ActivationLimit) {
     const lim = parseInt(p.ActivationLimit, 10);
     if ((s.abilityUses[`act:${o.id}:${idx}@${s.turn}`] ?? 0) >= lim) return false;
@@ -2170,7 +2177,7 @@ export function* activateAbility(g: G, player: PlayerId, objId: ObjectId, abIdx:
     if (spent === null) return fail();
   }
   const s = g.s;
-  if (ab.params.PowerUp === 'True') s.abilityUses[`pu:${obj.id}:${abIdx}`] = 1;
+  if (ab.params.PowerUp === 'True') s.abilityUses[`pu:${obj.id}:${abIdx}`] = (s.abilityUses[`pu:${obj.id}:${abIdx}`] ?? 0) + 1;
   if (ab.params.Exhaust === 'True') s.abilityUses[`ex:${obj.id}:${abIdx}`] = 1;
   // Foretell and Suspend are special actions (116.2f, 116.2h): no stack, nobody can respond. A foretold card stays hidden.
   if (obj.zone === 'hand' && (ab.params.Foretold === 'True' || ab.params.Suspend)) {
@@ -2223,7 +2230,7 @@ export function* activateAbility(g: G, player: PlayerId, objId: ObjectId, abIdx:
   if (loyalty) s.abilityUses[`pw:${obj.id}@${s.turn}`] = (s.abilityUses[`pw:${obj.id}@${s.turn}`] ?? 0) + 1;
   s.abilityUses[`act:${obj.id}:${abIdx}@${s.turn}`] = (s.abilityUses[`act:${obj.id}:${abIdx}@${s.turn}`] ?? 0) + 1;
   if (ab.params.GameActivationLimit) s.abilityUses[`game:${obj.id}:${abIdx}`] = (s.abilityUses[`game:${obj.id}:${abIdx}`] ?? 0) + 1;
-  (s.turnInfo.activatedLog ??= []).push({ id: obj.id, controller: player, loyalty, equip: ab.params.Equip === 'True' });
+  (s.turnInfo.activatedLog ??= []).push({ id: obj.id, controller: player, loyalty, equip: ab.params.Equip === 'True', exhaust: ab.params.Exhaust === 'True' });
   g.saveLki(obj.zone === 'battlefield' || true ? (g.obj(obj.id) ?? obj) : obj, structuredClone(chars(g, g.obj(obj.id) ?? obj)), obj.zone);
   const item: StackItem = {
     id: g.newMiscId('a'), kind: 'activated', sourceId: obj.id, sourceName: g.nameOf(obj), controller: player, ability: ab, svars: { ...c.svars }, targets, x, modes,
