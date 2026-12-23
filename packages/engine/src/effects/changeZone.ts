@@ -261,8 +261,7 @@ registerEffect('ChangeZone', {
       if (!fc.remembered) fc.remembered = ctx.remembered;
       fc.remembered = ctx.remembered;
       // "an instant card and/or a sorcery card" (ChangeType$ EACH Instant & Sorcery): up to one of each kind
-      // (not yet from the hand: Michelangelo, Improviser waits on a test change)
-      const kinds = p.ChangeType?.startsWith('EACH ') && !origins.includes('hand') ? p.ChangeType.slice(5).split(' & ') : [];
+      const kinds = p.ChangeType?.startsWith('EACH ') ? p.ChangeType.slice(5).split(' & ') : [];
       const cands: GameObject[] = [];
       for (const z of origins) {
         const list = z === 'battlefield' ? g.inZone('battlefield') : g.inZone(z, owner);
