@@ -1,5 +1,5 @@
 import { ThemePicker } from '../game/WarTable';
-import { AppThemePicker } from '../components/AppThemePicker';
+import { AppThemePicker, LookSwitches } from '../components/AppThemePicker';
 import { DEFAULT_STOPS, type Step } from '@commandery/shared';
 import { STEP_LABELS } from '../game/helpers';
 import { useSettings } from '../lib/settings';
@@ -15,12 +15,13 @@ export function SettingsPage() {
     s.set({ stops: { ...s.stops, [which]: next } });
   };
   return (
-    <div className="page prose">
+    <div className="page prose settings-page">
       <h1>Settings</h1>
       <section className="panel">
         <h2>App theme</h2>
         <p className="muted small">Colors, fonts and shapes for the lobby, decks, cards and every other page. The game table has its own theme below.</p>
         <AppThemePicker />
+        {s.appTheme === 'clean' && <LookSwitches />}
       </section>
 
       <section className="panel">

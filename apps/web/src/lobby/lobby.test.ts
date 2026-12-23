@@ -5,6 +5,7 @@ import { resolveChoice } from './deckChoice';
 import { seatMarks } from './Hall';
 import { presenceText } from './Rail';
 import { inviteUrl } from './TableRoom';
+import { deckStrip } from './quickPlay';
 import { seatPositions } from './visuals';
 
 const precon = (id: string): PreconDeck => ({ id, name: id, set: 'X', commanders: [`${id} cmdr`], cards: [] });
@@ -23,6 +24,27 @@ describe('lobby deck choice', () => {
   it('keeps an explicit precon choice even when saved decks exist', () => {
     const d = resolveChoice({ kind: 'precon', savedId: 'new', preconId: 'b' }, [saved('new', 5)], [precon('a'), precon('b')]);
     expect(d).toMatchObject({ kind: 'precon', id: 'b' });
+  });
+});
+
+describe('deck strip', () => {
+  const names = (xs: { id: string }[]) => xs.map((x) => x.id);
+  const ready = ['a', 'b', 'c', 'd'].map(precon);
+  it('lists your latest decks first and tops up with ready-made ones', () => {
+    expect(names(deckStrip([saved('old', 1), saved('new', 5)], ready, null, 4))).toEqual(['new', 'old', 'a', 'b']);
+  });
+  it('keeps its order when you choose a deck that is already on it', () => {
+    const decks = [saved('x', 3), saved('y', 2), saved('z', 1)];
+    expect(names(deckStrip(decks, ready, { kind: 'saved', id: 'z' }, 4))).toEqual(names(deckStrip(decks, ready, { kind: 'saved', id: 'x' }, 4)));
+  });
+  it('puts a deck chosen from the full list at the front', () => {
+    const decks = [saved('x', 3), saved('y', 2), saved('z', 1)];
+    expect(names(deckStrip(decks, ready, { kind: 'saved', id: 'z' }, 2))).toEqual(['z', 'x']);
+    expect(names(deckStrip([], ready, { kind: 'precon', id: 'd' }, 3))).toEqual(['d', 'a', 'b']);
+  });
+  it('does not offer a ready-made deck you already saved', () => {
+    const mine = { ...saved('mine', 1), commanders: ['a cmdr'] };
+    expect(names(deckStrip([mine], ready, null, 3))).toEqual(['mine', 'b', 'c']);
   });
 });
 

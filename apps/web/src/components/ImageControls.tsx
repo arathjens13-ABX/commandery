@@ -1,4 +1,4 @@
-import { retryImages, useImageHealth } from '../cards/images';
+import { BROKEN_NOTICE, retryImages, useImageHealth } from '../cards/images';
 import { useSettings } from '../lib/settings';
 import { cx } from '../lib/util';
 
@@ -21,7 +21,7 @@ export function ImagesToggle({ className, compact }: { className?: string; compa
 
 /** Subtle notice shown when the image service could not be reached. */
 export function ImageNotice() {
-  const failed = useImageHealth((s) => s.failed);
+  const failed = useImageHealth((s) => s.failed || s.broken.size >= BROKEN_NOTICE);
   const off = useSettings((s) => s.textOnly);
   const set = useSettings((s) => s.set);
   if (!failed || off) return null;

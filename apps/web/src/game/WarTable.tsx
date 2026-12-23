@@ -32,7 +32,7 @@ export function PhaseBar({ view }: { view: GameView }) {
   return (
     <div className="wt-phase" aria-label="Turn tracker">
       <div className="wt-turn">
-        <span className="wt-turn-n">{mulligan ? 'MULLIGANS' : `TURN ${view.turn}`}</span>
+        <span className="wt-turn-n">{mulligan ? 'Mulligans' : `Turn ${view.turn}`}</span>
         <span className={cx('wt-turn-who', myTurn && !mulligan && 'wt-turn-mine')}>
           {mulligan ? 'Choose your opening hand' : myTurn ? `Your turn ${pv?.turnsTaken ?? ''}`.trim() : `${pv?.name ?? view.activePlayer}'s turn ${pv?.turnsTaken ?? ''}`.trim()}
         </span>
@@ -87,11 +87,11 @@ export function Portrait({ p, size }: { p: PlayerView; size: number }) {
   const url = set?.normal[0]?.replace('/normal/', '/art_crop/');
   const cols = p.commanders.flatMap((c) => (c.objectId ? (v.objects[c.objectId]?.colors ?? []) : []));
   const tints = [...new Set(cols)].map((c) => IDENTITY_TINT[c]).filter(Boolean) as string[];
-  const bg = url
-    ? `center / cover no-repeat url("${url}")`
-    : tints.length > 1
+  const plain =
+    tints.length > 1
       ? `conic-gradient(from 200deg, ${[...tints, tints[0]].join(', ')})`
       : `radial-gradient(circle at 35% 30%, ${tints[0] ?? '#9aa3ad'}, #14191b 78%)`;
+  const bg = url ? `center / cover no-repeat url("${url}"), ${plain}` : plain; // the plain one shows while the picture loads, or if it cannot
   const initial = (cmd?.name ?? p.name).slice(0, 1).toUpperCase();
   return (
     <span className="wt-portrait" style={{ width: size, height: size, background: bg }} aria-hidden>
@@ -195,7 +195,8 @@ export function SideRail({ open, onOpen, seenCount = 0, player }: { open: Drawer
 
 // ------------------------------------------------------------------ themes ----
 const THEME_INFO: Record<TableTheme, { name: string; note: string }> = {
-  starfall: { name: 'Starfall', note: 'Indigo night with violet glow (default)' },
+  clean: { name: 'Clean', note: 'Flat, and follows the rest of the site (default)' },
+  starfall: { name: 'Starfall', note: 'Indigo night with violet glow' },
   felt: { name: 'War Table', note: 'Green felt and brass' },
   stone: { name: 'Stone Hall', note: 'Cool slate with silver trim' },
   ember: { name: 'Ember Forge', note: 'Dark forge with orange glow' },

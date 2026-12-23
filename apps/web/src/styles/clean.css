@@ -1,0 +1,215 @@
+/* ===== Clean, the default theme: what tokens alone cannot say =====
+   Boxes become sections split by hairlines, labels are plain words, nothing glows. Loaded last. */
+[data-app-theme='clean'] {
+  --mana-b: #a99db5;
+}
+[data-app-theme='clean'] body { font-size: 14.5px; -webkit-font-smoothing: antialiased; }
+/* Mona Sans draws tabular figures as typewriter digits with a slashed zero */
+[data-app-theme='clean'] * { font-variant-numeric: normal !important; }
+[data-app-theme='clean'] :is(h1, h2, h3) { letter-spacing: var(--display-tracking); }
+[data-app-theme='clean'] h1 { font-size: 34px; letter-spacing: -.035em; }
+[data-app-theme='clean'] h2 { font-size: 20px; }
+[data-app-theme='clean'] h3 { font-size: 16px; }
+[data-app-theme='clean'] .prose a, [data-app-theme='clean'] .footer a, [data-app-theme='clean'] .welcome a { text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+[data-app-theme='clean'] .pip { border: 0; box-shadow: none; }
+[data-app-theme='clean'] .mana-cost { gap: 2px; }
+
+/* top bar */
+[data-app-theme='clean'] .navbar { padding: 0 32px; box-shadow: none; backdrop-filter: none; gap: 26px; }
+[data-app-theme='clean'] .brand-mark { display: none; }
+[data-app-theme='clean'] .brand { font-size: 18px; font-weight: 700; letter-spacing: -.02em; }
+[data-app-theme='clean'] .brand .brand-word span { color: inherit; }
+[data-app-theme='clean'] .navbar nav:not(.nav-sheet) { gap: 0; }
+[data-app-theme='clean'] .navbar nav a { font-size: 14.5px; font-weight: 500; letter-spacing: 0; padding: 8px 11px; }
+[data-app-theme='clean'] .navbar nav a:hover { background: none; }
+[data-app-theme='clean'] .navbar nav a.on { box-shadow: none; font-weight: 650; }
+[data-app-theme='clean'] .nav-sheet a.on { box-shadow: inset 3px 0 0 var(--accent); }
+[data-app-theme='clean'] .conn { font-size: 14px; } [data-app-theme='clean'] .conn .dot { box-shadow: none; } [data-app-theme='clean'] .conn-open .dot { background: var(--good); }
+
+/* controls */
+[data-app-theme='clean'] .btn { font-weight: 550; }
+[data-app-theme='clean'] .btn:hover:not(:disabled) { background: var(--hover); border-color: var(--text); }
+[data-app-theme='clean'] .btn-primary { font-weight: 600; }
+[data-app-theme='clean'] .btn-primary:hover:not(:disabled) { background: var(--primary-bg-hover); border-color: var(--primary-border-hover); }
+[data-app-theme='clean'] .btn-ghost:hover:not(:disabled) { border-color: transparent; }
+[data-app-theme='clean'] .btn-link { text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+[data-app-theme='clean'] .val-link { text-decoration: none; }
+[data-app-theme='clean'] :is(.chip-on, .seg-opt.on) { background: var(--chip-on-bg); color: var(--chip-on-ink); border-color: var(--chip-on-bg); box-shadow: none; }
+[data-app-theme='clean'] .seg-opt.on .seg-count { color: inherit; }
+[data-app-theme='clean'] .seg-opt { font-weight: 550; }
+[data-app-theme='clean'] .chip-bad { color: var(--text); }
+[data-app-theme='clean'] .tab { font-weight: 550; letter-spacing: 0; }
+[data-app-theme='clean'] .input:focus { box-shadow: none; }
+[data-app-theme='clean'] select.input { background: var(--bg); }
+[data-app-theme='clean'] :is(.modal, .play-pop, .ctx-menu) select.input { background: var(--panel); }
+[data-app-theme='clean'] .badge-active { color: var(--text); }
+
+/* sections instead of boxes */
+[data-app-theme='clean'] .page { max-width: 1160px; padding: 20px 12px 40px; }
+[data-app-theme='clean'] .page .panel { border: 0; border-top: 1px solid var(--border-soft); padding: 22px 0; }
+[data-app-theme='clean'] .panel-title { font-size: 14.5px; font-weight: 600; color: var(--text); }
+[data-app-theme='clean'] :is(.db-label, .mode-field-label, .rail-title, .access legend) { font-size: 14px; font-weight: 600; color: var(--text); }
+[data-app-theme='clean'] :is(.mode-field-label, .db-label) { color: var(--muted); font-weight: 500; }
+[data-app-theme='clean'] .group-title { font-size: 14.5px; font-weight: 600; color: var(--text); padding-bottom: 6px; }
+[data-app-theme='clean'] .group-title .muted { font-weight: 400; }
+[data-app-theme='clean'] :is(.imp-label, .bracket-card h3) { color: var(--text); font-size: 15px; }
+[data-app-theme='clean'] .lobby .count { border: 0; padding: 0; font-size: 14px; font-weight: 400; }
+[data-app-theme='clean'] .tbl th { font-size: 13px; font-weight: 500; } [data-app-theme='clean'] .tbl td { padding: 10px 8px; }
+[data-app-theme='clean'] :is(.big, .stat-v) { letter-spacing: -.02em; }
+[data-app-theme='clean'] .stat { background: none; border: 0; text-align: left; padding: 4px 0; } [data-app-theme='clean'] .stat-k { font-size: 12px; font-weight: 400; }
+[data-app-theme='clean'] .curve-bar { background: var(--text); box-shadow: none; border-radius: 2px 2px 0 0; } [data-app-theme='clean'] :is(.curve-n, .curve-x) { font-size: 12px; } [data-app-theme='clean'] .curve-n { height: 18px; }
+[data-app-theme='clean'] .welcome { border-left: 0; border-radius: var(--radius); }
+[data-app-theme='clean'] .account-mark { border-color: var(--border); color: var(--text); font-size: 15px; }
+[data-app-theme='clean'] .account-row strong { font-weight: 600; }
+[data-app-theme='clean'] .chat-from { color: var(--text); font-weight: 600; }
+[data-app-theme='clean'] .rail .log-box { border: 0; background: none; padding: 0; font-size: 14px; }
+[data-app-theme='clean'] :is(.portrait-face) { border: 0; box-shadow: none; }
+[data-app-theme='clean'] .portrait-face::after { background: none; } [data-app-theme='clean'] .portrait-face b { text-shadow: 0 1px 2px #0009; }
+[data-app-theme='clean'] .footer { padding: 14px 32px 20px; font-size: 12px; }
+[data-app-theme='clean'] .toast { box-shadow: 0 8px 30px #0006; }
+[data-app-theme='clean'] .main > * { animation-duration: .18s; }
+
+/* your table */
+[data-app-theme='clean'] .room-felt { background: none; border-width: 1px; box-shadow: none; } [data-app-theme='clean'] .room-felt span { font-size: 28px; opacity: 1; }
+[data-app-theme='clean'] .plate { background: var(--bg); border-radius: var(--radius); } [data-app-theme='clean'] .plate-open { background: var(--bg); }
+[data-app-theme='clean'] .plate-me { border-color: var(--text); } [data-app-theme='clean'] :is(.plate-host, .plate-you) { background: var(--bg); color: var(--text); font-size: 11px; font-weight: 600; }
+[data-app-theme='clean'] .room-controls { border: 0; border-top: 1px solid var(--border-soft); padding: 16px 0; }
+[data-app-theme='clean'] .invite { background: none; border-color: var(--border); }
+
+@media (max-width: 760px) {
+  [data-app-theme='clean'] .navbar { padding: 0 14px; gap: 10px; }
+  [data-app-theme='clean'] .footer { padding: 14px 16px 20px; }
+  [data-app-theme='clean'] .page { padding: 10px 8px 30px; } [data-app-theme='clean'] h1 { font-size: 28px; }
+}
+
+/* ===== the game table: Clean table theme =====
+   Takes its surfaces from the site theme, so it is black, white or tinted along with every other page.
+   Player colours stay apart in every setting: you are ink, opponents are blue, orange and pink. */
+.wt[data-wt-theme='clean'], .wt-theme-swatch[data-wt-theme='clean'] {
+  --wt-bg: var(--bg); --wt-felt2: var(--bg); --wt-panel: var(--bg); --wt-panel-solid: var(--bg);
+  --wt-mat: var(--bg); --wt-mat-me: var(--bg);
+  --wt-chip-bg: transparent; --wt-btn: transparent; --wt-btn-hover: var(--hover);
+  --wt-edge: var(--border-soft); --wt-edge2: var(--border); --wt-edge3: var(--border); --wt-track: var(--border-soft);
+  --wt-orb-core: var(--bg);
+  --wt-ink: var(--text); --wt-dim: var(--muted); --wt-faint: var(--muted); --wt-chip-ink: var(--text);
+  --wt-brass: var(--text); --wt-ember: var(--bad);
+  --wt-accent-hi: var(--primary-bg); --wt-accent-lo: var(--primary-bg); --wt-on-accent: var(--primary-ink);
+  --wt-stack: var(--bg); --wt-stack-top: var(--bg);
+}
+.nx[data-wt-theme='clean'], [data-app-theme='clean'] .nx-phone {
+  --nx-you: #f2f2f2; --nx-s1: #7cc0ff; --nx-s2: #ffb067; --nx-s3: #ff9ccf; --nx-on: #0a0a0a;
+  --nx-back: repeating-linear-gradient(45deg, #2b2b2b 0 3px, #1c1c1c 3px 6px);
+}
+.nx[data-wt-theme='clean'] { --nx-r: 8px; }
+/* light pages need darker player colours */
+[data-app-theme='atlas'] .nx[data-wt-theme='clean'], [data-app-theme='clean'][data-mode='light'] :is(.nx[data-wt-theme='clean'], .nx-phone) {
+  --nx-you: #0a0a0a; --nx-s1: #1c5f96; --nx-s2: #8f4e06; --nx-s3: #9c2f68; --nx-on: #fff; --nx-warn: #a5321f; --nx-note: #7a5200;
+  --nx-back: repeating-linear-gradient(45deg, #cfcfcf 0 3px, #dedede 3px 6px);
+}
+/* color from your deck: your nameplate and your main button */
+[data-app-theme='clean']:is([data-color='deck'], [data-color='full']) .nx[data-wt-theme='clean'] { --wt-accent-hi: var(--deck); --wt-accent-lo: var(--deck); --wt-on-accent: #fff; }
+[data-app-theme='clean']:is([data-color='deck'], [data-color='full']) .nx[data-wt-theme='clean'] .nx-seat-me > .nx-id {
+  --wt-ink: #fff; --wt-dim: #ffffffd9; --wt-faint: #ffffffd9; --wt-edge: #ffffff47; --wt-edge2: #ffffff59; --wt-edge3: #ffffff73; --wt-track: #ffffff40; --wt-orb-core: var(--deck); --wt-brass: #fff; --wt-chip-ink: #fff; --seat: #fff; --nx-on: #0a0a0a; --nx-warn: #ffe1d6; --nx-note: #ffedc4;
+  background: var(--deck); color: #fff; margin: -7px 0 -7px -9px; padding: 10px 10px 8px 12px;
+}
+body.in-game:not(.phone-table):has(.wt[data-wt-theme='clean']) { background: var(--bg); }
+
+.nx[data-wt-theme='clean'] .nx-seat { border-top-width: 1px; }
+.nx[data-wt-theme='clean'] .nx-opps { gap: 0; border: 1px solid var(--wt-edge); border-radius: var(--nx-r); overflow: hidden; }
+.nx[data-wt-theme='clean'] .nx-opps > .nx-seat { border: 0; border-radius: 0; box-shadow: inset 0 3px 0 var(--seat); padding-top: 10px; }
+.nx[data-wt-theme='clean'] .nx-opps > .nx-seat + .nx-seat { border-left: 1px solid var(--wt-edge); }
+.nx[data-wt-theme='clean'] .nx-opps > .nx-acting { box-shadow: inset 0 0 0 2px var(--seat); }
+.nx[data-wt-theme='clean'] .nx-opps > .nx-attacked { box-shadow: inset 0 0 0 2px var(--wt-ember); }
+.nx[data-wt-theme='clean'] .nx-active { background: color-mix(in srgb, var(--seat) 9%, var(--bg)); }
+.nx[data-wt-theme='clean'] .wt-portrait { box-shadow: 0 0 0 2px var(--seat); }
+.nx[data-wt-theme='clean'] :is(.wt-life-n, .wt-life-low .wt-life-n) { text-shadow: none; font-weight: 700; }
+.nx[data-wt-theme='clean'] .wt-life-low { background: conic-gradient(var(--wt-ember) 0 var(--frac), var(--wt-track) var(--frac) 100%); }
+.nx[data-wt-theme='clean'] .wt-life-low .wt-life-n { color: var(--nx-warn, #ffb19c); }
+.nx[data-wt-theme='clean'] .nx-now { background: var(--bg); border: 1px solid var(--wt-edge); border-left: 4px solid var(--seat); border-radius: var(--nx-r); }
+.nx[data-wt-theme='clean'] .nx-top { border-width: 1px; background: var(--bg); box-shadow: inset 3px 0 0 var(--seat); padding-left: 13px; }
+.nx[data-wt-theme='clean'] .nx-row { background: none; border-radius: 0; border-left-width: 3px; }
+.nx[data-wt-theme='clean'] .nx-then { gap: 6px; }
+.nx[data-wt-theme='clean'] .nx-row > button:hover { background: var(--row-hover); }
+.nx[data-wt-theme='clean'] .bz { background: none; border-color: transparent; } .nx[data-wt-theme='clean'] .bz-n { background: none; }
+.nx[data-wt-theme='clean'] .zpile { background: none; }
+.nx[data-wt-theme='clean'] .wt-steps { background: none; border: 0; }
+.nx[data-wt-theme='clean'] :is(.wt-step, .wt-step-on) { border-radius: 5px; box-shadow: none; }
+.nx[data-wt-theme='clean'] .wt-turn-n { letter-spacing: -.01em; }
+.nx[data-wt-theme='clean'] .wt-dock .decision { box-shadow: none; }
+.nx[data-wt-theme='clean'] .wt-dock .btn-primary { background: var(--wt-accent-hi); border-color: var(--wt-accent-hi); color: var(--wt-on-accent); box-shadow: none; }
+.nx[data-wt-theme='clean'] .wt-dock .btn-primary:hover:not(:disabled) { filter: brightness(.88); }
+.nx[data-wt-theme='clean'] .tile:not(.tile-chip):not([class*='hl-']):not(.is-attacking):not(.is-blocking) { box-shadow: none; }
+.nx[data-wt-theme='clean'] .wt-hand .card-md { box-shadow: 0 2px 10px #0006; }
+.nx[data-wt-theme='clean'] .nx-msg p { background: color-mix(in srgb, var(--seat) 13%, var(--bg)); }
+.nx[data-wt-theme='clean'] :is(.nx-stack h2, .nx-id-text strong) { font-weight: 650; }
+.nx[data-wt-theme='clean'] .wt-herald-title { letter-spacing: -.03em; text-shadow: none; font-weight: 700; } .nx[data-wt-theme='clean'] .wt-herald-sub { letter-spacing: 0; text-transform: none; font-size: 15px; }
+.wt-theme-swatch[data-wt-theme='clean'] { border-color: var(--border); }
+
+/* deck builder */
+[data-app-theme='clean'] .small { font-size: 13px; }
+[data-app-theme='clean'] .deck-panel { gap: 18px; }
+[data-app-theme='clean'] .deck-stats { display: flex; flex-direction: column; gap: 14px; }
+[data-app-theme='clean'] .deck-panel .panel { border: 0; padding: 0; }
+[data-app-theme='clean'] .deck-panel .needs-attention { border-left: 2px solid var(--warn); padding-left: 12px; }
+[data-app-theme='clean'] .cmd-row .dr-count { display: none; } [data-app-theme='clean'] .dr-count { width: 16px; text-align: left; }
+[data-app-theme='clean'] .deck-row { min-height: 27px; padding: 1px 0; }
+[data-app-theme='clean'] .deck-item { padding: 8px 10px; margin: 0 -10px; border: 0; } [data-app-theme='clean'] .deck-item.on { box-shadow: none; background: var(--sel-bg); }
+[data-app-theme='clean'] .di-name { font-weight: 550; } [data-app-theme='clean'] .cr-name { font-weight: 500; }
+[data-app-theme='clean'] .deck-filter { margin-top: 10px; }
+[data-app-theme='clean'] .seg > .btn { border: 0; border-radius: 0; min-height: 30px; } [data-app-theme='clean'] .seg > .btn + .btn { border-left: 1px solid var(--border); }
+[data-app-theme='clean'] .seg > .btn-on { background: var(--chip-on-bg); color: var(--chip-on-ink); }
+[data-app-theme='clean'] .cr-actions .btn-step { background: transparent; color: var(--text); border-color: var(--border); }
+[data-app-theme='clean'] .cr-actions .btn-step:hover:not(:disabled) { background: var(--primary-bg); color: var(--primary-ink); }
+[data-app-theme='clean'] :is(.app-theme-opt, .wt-theme-opt) { border-width: 1px; } [data-app-theme='clean'] :is(.app-theme-opt, .wt-theme-opt)[aria-pressed='true'] { border-color: var(--text); box-shadow: 0 0 0 1px var(--text); }
+
+.nx[data-wt-theme='clean'] .wt-turn-n { text-transform: none; }
+.nx[data-wt-theme='clean'] .wt-step-on { background: var(--primary-bg); color: var(--primary-ink); } .nx[data-wt-theme='clean'] .wt-step-on.wt-step-stop::after { background: var(--primary-ink); }
+.nx[data-wt-theme='clean'] .wt-turn-mine { border-radius: 5px; letter-spacing: 0; box-shadow: none; font-weight: 600; }
+.nx[data-wt-theme='clean'] .wt-dock .btn-hero { text-transform: none; letter-spacing: 0; font-weight: 650; }
+.nx[data-wt-theme='clean'] .wt-life::before { box-shadow: none; }
+.nx[data-wt-theme='clean'] .bz-label { max-width: calc(100% - 12px); }
+.nx[data-wt-theme='clean'] .nx-seat-me.nx-active { background: color-mix(in srgb, var(--seat) 6%, var(--bg)); }
+.nx[data-wt-theme='clean'] .zpile:not(.zpile-none) .zpile-face { box-shadow: none; }
+.nx[data-wt-theme='clean'] .tile-chip { color: var(--wt-ink); } .nx[data-wt-theme='clean'] .kbd { background: none; border-color: var(--wt-edge2); color: var(--wt-dim); }
+.nx[data-wt-theme='clean'] .wt-dock .btn-primary .kbd { color: inherit; border-color: currentColor; opacity: .8; }
+/* badges printed over a card picture keep their own colours, whatever the page is */
+.nx[data-wt-theme='clean'] :is(.pt-badge, .chip-pt):not(.pt-up, .pt-down, .pt-mixed, .hurt) { color: #f2f2f2; }
+.nx[data-wt-theme='clean'] :is(.pt-badge, .chip-pt).hurt { color: #ff8a80; }
+.nx[data-wt-theme='clean'] .grp-count { background: #f2f2f2; color: #0a0a0a; border-radius: 5px; } .nx[data-wt-theme='clean'] .tap-glyph { color: #ffd98a; }
+.nx[data-wt-theme='clean'] :is(.ctr-other, .chip-ctr.ctr-other) { background: #333; color: #fff; border-color: #999; }
+.nx[data-wt-theme='clean'] .wt-orb { box-shadow: none; }
+/* nameplate: the colour block adds its own padding, so the numbers keep their room */
+[data-app-theme='clean']:is([data-color='deck'], [data-color='full']) .nx[data-wt-theme='clean'] .nx-seat-me > .nx-id { box-sizing: content-box; }
+
+/* parts of the game screen (phone layout, prompts, logs) that had fixed navy backgrounds */
+[data-app-theme='clean'] :is(.decision, .action-box, .source, .mtile, .spec-cur) { background: var(--panel); border-color: var(--border); }
+[data-app-theme='clean'] :is(.mtile-on, .mtile-btn:hover, .pick-list li.picking) { background: var(--sel-bg); }
+[data-app-theme='clean'] :is(.ph-tab-on, .step-on) { background: var(--chip-on-bg); color: var(--chip-on-ink); border-color: var(--chip-on-bg); }
+[data-app-theme='clean'] .kbd { background: none; border-color: var(--border); color: var(--muted); } [data-app-theme='clean'] .btn-primary .kbd { color: inherit; border-color: currentColor; }
+[data-app-theme='clean'] :is(.seat-you, .seat-active) { border-color: var(--text); box-shadow: none; }
+[data-app-theme='clean'] .badge-casual { background: none; color: var(--muted); border-color: var(--border); }
+[data-app-theme='clean'] .badge-rated { background: var(--warn-bg); color: var(--warn-ink); border-color: var(--warn-border); }
+[data-app-theme='clean'] :is(.out-banner, .out-chip) { background: var(--error-bg); border-color: var(--error-border); color: var(--error-ink); }
+[data-app-theme='clean'] .conn-banner-tab { background: var(--info-bg); border-color: var(--info-border); color: var(--info-ink); }
+[data-app-theme='clean'] .ph-dock { box-shadow: none; }
+[data-app-theme='clean'] .log-turn-head { background: var(--bg); border-color: var(--border-soft); color: var(--text); text-transform: none; }
+[data-app-theme='clean'] :is(.log-line) { border-color: var(--border-soft); }
+[data-app-theme='clean'] :is(.stack-text, .ticker-item, .token-oracle, .log-action, .log-turn, .stats-table th) { color: var(--muted); }
+[data-app-theme='clean'] .table-phone .tile-chip { background: var(--panel); color: var(--text); border-color: var(--border); }
+[data-app-theme='clean'] .table-phone :is(.pt-badge, .chip-pt):not(.pt-up, .pt-down, .pt-mixed, .hurt) { color: #f2f2f2; }
+[data-app-theme='clean'] .table-phone .grp-count { background: #f2f2f2; color: #0a0a0a; border-radius: 5px; }
+/* pale text made for a black page */
+[data-app-theme='clean'][data-mode='light'] :is(.log-obj, .kind-spell, .tk-cast) { color: #1c5f96; }
+[data-app-theme='clean'][data-mode='light'] :is(.log-player, .log-manual, .kind-triggered, .wt-chip-warn) { color: #7a5200 !important; }
+[data-app-theme='clean'][data-mode='light'] :is(.log-c-life, .log-private, .kind-activated, .tk-resolve, .tk-life, .stats-gain, .life-delta.pos) { color: #1a7f4b; }
+[data-app-theme='clean'][data-mode='light'] :is(.log-c-damage, .log-c-death, .tk-damage, .tk-death, .tk-attack, .stats-loss, .life-delta.neg, .wt-chip-bad) { color: #b02a1c !important; }
+[data-app-theme='clean'][data-mode='light'] .log-c-combat { color: #444; }
+[data-app-theme='clean'][data-mode='light'] :is(.dev-out) { background: var(--panel2); }
+[data-app-theme='clean'] .wt-storm { background: none; border-color: var(--border); color: var(--text); letter-spacing: 0; text-transform: none; border-radius: 5px; }
+[data-app-theme='clean'] .stats-storm-n { color: var(--text); }
+[data-app-theme='clean'] .deck-search .card-row { flex-wrap: wrap; row-gap: 2px; }
+[data-app-theme='clean'] .deck-search .cr-name { flex: 1 1 130px; min-width: 120px; }
+[data-app-theme='clean'] .deck-search .cr-actions { margin-left: auto; }
+.nx[data-wt-theme='clean'] .zpile-back { border-color: var(--border); box-shadow: none; }
+[data-app-theme='clean'] .card-back-mini { background: var(--panel2); border-color: var(--border); box-shadow: none; }
+[data-app-theme='clean'][data-mode='light'] .nx[data-wt-theme='clean'] .wt-hand .card-md { box-shadow: 0 1px 4px #0003; }

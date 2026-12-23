@@ -37,7 +37,7 @@ function PortraitFace({ card, name }: { card?: ClientCard; name: string }) {
 }
 
 /** Commander art cropped to the illustration; colour-identity bands with an initial when there is no art. */
-export function CommanderPortrait({ names, size = 'md', className }: { names: string[]; size?: 'sm' | 'md' | 'lg'; className?: string }) {
+export function CommanderPortrait({ names, size = 'md', className }: { names: string[]; size?: 'xs' | 'sm' | 'md' | 'lg'; className?: string }) {
   const cards = useCommanderCards(names);
   const shown = names.length ? names.slice(0, 2) : ['?'];
   return (

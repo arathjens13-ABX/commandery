@@ -37,6 +37,8 @@ import { LeaveGhosts, PlayFlights, useMotionOn, usePlayMotion } from './motion';
 import { HitFx } from './HitFx';
 import { NowStrip, Seat, SourceGlow, StackBar, StackLane, TableFeed, useLastCast } from './LaneTable';
 import { passActions } from './helpers';
+import { deckColor, usePageTone } from '../lib/deckColor';
+import { identityOf, useCommanderCards } from '../lobby/visuals';
 import { ReportButton, useReportTable } from './ReportCard';
 
 export interface GameTableProps {
@@ -130,6 +132,8 @@ export function GameTable(props: GameTableProps) {
   // seen cards / stats / table tools, opened over the chat and event feed
   const [panel, setPanel] = useState<DrawerTab | null>(null);
   const tableTheme = useSettings((st) => st.tableTheme);
+  const myCommanders = useCommanderCards(view.players.find((p) => p.id === view.you)?.commanders.map((c) => c.name) ?? []);
+  usePageTone(myCommanders.length ? deckColor(identityOf(myCommanders)) : null);
   const expandActive = useSettings((st) => st.expandActive);
   const [overOpen, setOverOpen] = useState(true);
   const [watching, setWatching] = useState(false);

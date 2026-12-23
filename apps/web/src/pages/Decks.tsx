@@ -6,6 +6,7 @@ import { CardSearch } from '../components/CardSearch';
 import { askText, confirmDialog } from '../components/Dialogs';
 import { Modal } from '../components/Modal';
 import { ColorPips } from '../components/ManaCost';
+import { DeckHero } from '../components/DeckHero';
 import { DeckPanel } from '../decks/DeckPanel';
 import { copyShareLink, ExportDialog, ImportDialog } from '../decks/ImportExport';
 import { PlayDeckDialog } from '../decks/PlayDeckDialog';
@@ -16,6 +17,7 @@ import { TestHand } from '../decks/TestHand';
 import { canPairFactory, useDeckAnalysis } from '../decks/useDeckAnalysis';
 import { countOf, deckSize, planSetCommander, timeAgo, toDeckList, type SavedDeck } from '../decks/deckOps';
 import { useDecks } from '../decks/deckStore';
+import { deckColor, usePageTone } from '../lib/deckColor';
 import { cx } from '../lib/util';
 import { useToasts } from '../net/stores';
 
@@ -139,9 +141,33 @@ export function DecksPage({ shareImport = false }: { shareImport?: boolean }) {
   const size = deck ? deckSize(deck) : 0;
   const names = store.decks.map((d) => d.name);
 
+  const heroCards = deck ? deck.commanders.map((n) => lookup(n)).filter((c): c is ClientCard => !!c) : [];
+  usePageTone(deck && heroCards.length ? deckColor(identityOf(deck)) : null);
+
   return (
-    <div className="decks-page" data-tab={tab}>
+    <div className="decks-page bleed" data-tab={tab}>
       <h1 className="sr-only">Deck builder</h1>
+      {deck && (
+        <DeckHero slim className="decks-hero" name={deck.name} commanders={deck.commanders} cards={heroCards} identity={identityOf(deck)} meta={<span>{size} cards</span>}>
+          <div className="play-row">
+            <button className="btn btn-primary" onClick={() => setDlg('play')} disabled={size < 2} title={size < 2 ? 'Add a commander and some cards first' : 'Play this deck against bots, find players, or open a table'}>
+              Play this deck
+            </button>
+            <button className="btn" onClick={() => setDlg('test')}>
+              Test hand
+            </button>
+            <button className="btn" onClick={() => setDlg('importHere')} title="Import a list into a new deck, or replace this one">
+              Import
+            </button>
+            <button className="btn" onClick={() => setDlg('export')}>
+              Export
+            </button>
+            <button className="btn" onClick={() => void copyShareLink({ ...toDeckList(deck), companion: deck.companion })} title="Copy a link that contains this whole deck">
+              Copy share link
+            </button>
+          </div>
+        </DeckHero>
+      )}
       <nav className="deck-tabs" aria-label="Deck editor sections">
         <button className={cx('dtab', tab === 'decks' && 'on')} onClick={() => setTab('decks')}>
           Decks
@@ -317,24 +343,6 @@ export function DecksPage({ shareImport = false }: { shareImport?: boolean }) {
       <section className="deck-edit panel">
         {deck ? (
           <>
-            <div className="row gap wrap deck-head">
-              <h2 className="grow">{deck.name}</h2>
-              <button className="btn btn-sm btn-primary" onClick={() => setDlg('play')} disabled={size < 2} title={size < 2 ? 'Add a commander and some cards first' : 'Play this deck against bots, find players, or open a table'}>
-                Play this deck
-              </button>
-              <button className="btn btn-sm" onClick={() => setDlg('test')}>
-                Test hand
-              </button>
-              <button className="btn btn-sm" onClick={() => setDlg('importHere')} title="Import a list into a new deck, or replace this one">
-                Import
-              </button>
-              <button className="btn btn-sm" onClick={() => setDlg('export')}>
-                Export
-              </button>
-              <button className="btn btn-sm" onClick={() => void copyShareLink({ ...toDeckList(deck), companion: deck.companion })} title="Copy a link that contains this whole deck">
-                Copy share link
-              </button>
-            </div>
             <ImageNotice />
             <div className="deck-edit-body" data-pane={tab}>
               <DeckPanel part={narrow ? (tab === 'stats' ? 'stats' : 'cards') : 'all'} deck={deck} lookup={lookup} validation={validation} pending={pending} onSetCommander={setCmdr} onFindPartner={findPartner} />

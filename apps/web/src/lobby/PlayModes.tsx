@@ -1,6 +1,7 @@
-// Three ways into a game, side by side: practice against bots, queue for a pod, or host a table.
-import { useEffect, useState } from 'react';
+// Three ways into a game: practice against bots, queue for a pod, or host a table.
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { FORMATS, GAME_VARIANTS, type FormatId, type GameVariant } from '@commandery/shared';
+import { Icon } from '../components/Icon';
 import { Modal } from '../components/Modal';
 import { cx } from '../lib/util';
 import { conn } from '../net/socket';
@@ -12,7 +13,7 @@ const variantLabel = (v: GameVariant | null) => (v ? VARIANT_INFO[v].name : 'Sta
 
 export const BRACKETS = [1, 2, 3, 4, 5] as const;
 export type Bracket = (typeof BRACKETS)[number] | null;
-export const bracketLabel = (b: Bracket) => (b === null ? 'Any' : `B${b}`);
+export const bracketLabel = (b: Bracket) => (b === null ? 'Any bracket' : `Bracket ${b}`);
 const fmtElapsed = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
 export async function call(msg: Parameters<typeof conn.request>[0]): Promise<boolean> {
@@ -49,26 +50,45 @@ function Chips<T extends string | number | null>({ label, options, value, onChan
   );
 }
 
-function PracticeMode() {
+/** A small panel under a button. Closes on Escape, on a click elsewhere, and when focus leaves it. */
+function Options({ label, onClose, children }: { label: string; onClose(): void; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const down = (e: PointerEvent) => {
+      if (!ref.current?.parentElement?.contains(e.target as Node)) onClose();
+    };
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      onClose();
+      ref.current?.parentElement?.querySelector<HTMLElement>('[aria-expanded]')?.focus();
+    };
+    document.addEventListener('pointerdown', down);
+    document.addEventListener('keydown', key);
+    return () => {
+      document.removeEventListener('pointerdown', down);
+      document.removeEventListener('keydown', key);
+    };
+  }, [onClose]);
+  return (
+    <div ref={ref} className="play-pop" role="group" aria-label={label}>
+      {children}
+    </div>
+  );
+}
+
+function Practice({ open, setOpen }: { open: boolean; setOpen(v: boolean): void }) {
   const { deck, take } = useLobbyDeck();
   const busy = useBusy();
   const [bots, setBots] = useState(3);
   const [variant, setVariant] = useState<GameVariant | null>(null);
   const [starting, setStarting] = useState(false);
+  const close = useCallback(() => setOpen(false), [setOpen]);
   return (
-    <article className="mode mode-practice">
-      <header>
-        <span className="mode-num" aria-hidden>I</span>
-        <h2>Practice</h2>
-      </header>
-      <p className="mode-copy">A casual game against practice bots. Starts at once and never touches your rating.</p>
-      <Chips label="Opponents" options={[1, 2, 3]} value={bots} onChange={(v: number) => setBots(v)} disabled={starting} />
-      <Chips label="Variant" options={[null, ...GAME_VARIANTS] as const} value={variant} onChange={(v) => setVariant(v as GameVariant | null)} fmt={(v) => variantLabel(v as GameVariant | null)} disabled={starting} />
-      {variant && <p className="mode-variant-note small muted">{VARIANT_INFO[variant].blurb.replace('The host is', 'You are')}</p>}
+    <div className="play-item play-practice">
       <button
-        className="btn btn-primary mode-go"
+        className="btn btn-primary"
         disabled={!deck || !!busy || starting}
-        title={busy ?? undefined}
+        title={busy ?? 'A casual game against practice bots. It starts at once and never touches your rating.'}
         onClick={async () => {
           const list = take();
           if (!list) return;
@@ -77,99 +97,91 @@ function PracticeMode() {
           setStarting(false);
         }}
       >
-        {starting ? 'Starting...' : `Play vs ${bots} bot${bots === 1 ? '' : 's'}`}
+        {starting ? 'Starting...' : `Play vs ${bots} bot${bots === 1 ? '' : 's'}${variant ? `, ${VARIANT_INFO[variant].name}` : ''}`}
       </button>
-    </article>
+      <button className="btn btn-primary play-more" aria-label="Practice options" title="Practice options" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <Icon name="settings" size={18} />
+      </button>
+      {open && (
+        <Options label="Practice options" onClose={close}>
+          <Chips label="Opponents" options={[1, 2, 3]} value={bots} onChange={(v: number) => setBots(v)} disabled={starting} />
+          <Chips label="Variant" options={[null, ...GAME_VARIANTS] as const} value={variant} onChange={(v) => setVariant(v as GameVariant | null)} fmt={(v) => variantLabel(v as GameVariant | null)} disabled={starting} />
+          <p className="small muted">{variant ? VARIANT_INFO[variant].blurb.replace('The host is', 'You are') : 'A casual game against practice bots. It never touches your rating.'}</p>
+        </Options>
+      )}
+    </div>
   );
 }
 
-function QueueMode() {
+function FindPod({ open, setOpen, pod, setPod, bracket, setBracket }: { open: boolean; setOpen(v: boolean): void; pod: number; setPod(v: number): void; bracket: Bracket; setBracket(b: Bracket): void }) {
+  const { deck, take } = useLobbyDeck();
+  const busy = useBusy();
+  const close = useCallback(() => setOpen(false), [setOpen]);
+  return (
+    <div className="play-item">
+      <button className="btn" disabled={!deck || !!busy} title={busy ?? undefined} aria-expanded={open} onClick={() => setOpen(!open)}>
+        Find a pod
+      </button>
+      {open && (
+        <Options label="Find a pod" onClose={close}>
+          <Chips label="Players" options={[2, 3, 4]} value={pod} onChange={(v: number) => setPod(v)} />
+          <Chips label="Bracket" options={[null, ...BRACKETS] as const} value={bracket} onChange={(b) => setBracket(b as Bracket)} fmt={(b) => (b === null ? 'Any' : String(b))} />
+          <p className="small muted">Matches you with real players. The game starts as soon as a pod with compatible decks is waiting.</p>
+          <button
+            className="btn btn-primary"
+            disabled={!deck || !!busy}
+            onClick={() => {
+              const list = take();
+              if (!list) return;
+              setOpen(false);
+              void call({ t: 'queue', format: 'commander', podSize: pod, bracket, deck: list });
+            }}
+          >
+            Join the queue
+          </button>
+        </Options>
+      )}
+    </div>
+  );
+}
+
+function Searching({ pod, bracket }: { pod: number; bracket: Bracket }) {
   const { deck, take } = useLobbyDeck();
   const queue = useLobby((s) => s.queue);
-  const busy = useBusy();
-  const [pod, setPod] = useState(4);
-  const [bracket, setBracket] = useState<Bracket>(null);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
-    if (!queue.queued) return;
     const t = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(t);
-  }, [queue.queued]);
+  }, []);
   const elapsed = queue.since ? Math.max(0, Math.round((now - queue.since) / 1000)) : 0;
-  if (queue.queued) {
-    return (
-      <article className="mode mode-queue searching" aria-live="polite">
-        <header>
-          <span className="mode-num" aria-hidden>II</span>
-          <h2>Finding a pod</h2>
-        </header>
-        <div className="queue-clock" role="timer" aria-label="Time in queue">
+  return (
+    <div className="play-searching" aria-live="polite">
+      <div className="queue-line">
+        <span className="queue-clock" role="timer" aria-label="Time in queue">
           {fmtElapsed(elapsed)}
-        </div>
-        <p className="mode-copy">
-          {queue.podSize ?? pod}-player pod{queue.waiting != null ? `, ${queue.waiting} waiting` : ''}. {queueExplain(elapsed, bracket, 60)}
+        </span>
+        <p>
+          Finding a {queue.podSize ?? pod}-player pod{queue.waiting != null ? `, ${queue.waiting} waiting` : ''}. {queueExplain(elapsed, bracket, 60)}
         </p>
-        <div className="mode-row">
-          <button className={cx('btn grow', elapsed >= 30 && 'btn-primary')} disabled={!deck} onClick={async () => {
+      </div>
+      <div className="play-row">
+        <button
+          className={cx('btn', elapsed >= 30 && 'btn-primary')}
+          disabled={!deck}
+          onClick={async () => {
             const list = take();
             if (!list) return;
             await call({ t: 'unqueue' });
             await playVsBots(list);
-          }}>
-            Play bots instead
-          </button>
-          <button className="btn grow" onClick={() => conn.send({ t: 'unqueue' })}>
-            Leave queue
-          </button>
-        </div>
-      </article>
-    );
-  }
-  return (
-    <article className="mode mode-queue">
-      <header>
-        <span className="mode-num" aria-hidden>II</span>
-        <h2>Find a pod</h2>
-      </header>
-      <p className="mode-copy">Matchmaking with real players. A game starts as soon as a pod with compatible decks is waiting.</p>
-      <Chips label="Pod" options={[2, 3, 4]} value={pod} onChange={(v: number) => setPod(v)} />
-      <Chips label="Bracket" options={[null, ...BRACKETS] as const} value={bracket} onChange={(b) => setBracket(b as Bracket)} fmt={(b) => bracketLabel(b as Bracket)} />
-      <button
-        className="btn mode-go"
-        disabled={!deck || !!busy}
-        title={busy ?? undefined}
-        onClick={() => {
-          const list = take();
-          if (list) void call({ t: 'queue', format: 'commander', podSize: pod, bracket, deck: list });
-        }}
-      >
-        Join the queue
-      </button>
-    </article>
-  );
-}
-
-function HostMode() {
-  const { deck } = useLobbyDeck();
-  const busy = useBusy();
-  const [open, setOpen] = useState(false);
-  return (
-    <article className="mode mode-host">
-      <header>
-        <span className="mode-num" aria-hidden>III</span>
-        <h2>Host a table</h2>
-      </header>
-      <p className="mode-copy">Set the seats, bracket and rules, then send friends the invite link. Fill empty seats with bots if you like.</p>
-      <ul className="mode-points">
-        <li>Public, password or invite-only</li>
-        <li>Rated or casual</li>
-        <li>Planechase or Archenemy</li>
-      </ul>
-      <button className="btn mode-go" disabled={!deck || !!busy} title={busy ?? undefined} onClick={() => setOpen(true)}>
-        Set up a table
-      </button>
-      {open && <CreateTableDialog onClose={() => setOpen(false)} />}
-    </article>
+          }}
+        >
+          Play bots instead
+        </button>
+        <button className="btn" onClick={() => conn.send({ t: 'unqueue' })}>
+          Leave queue
+        </button>
+      </div>
+    </div>
   );
 }
 
@@ -250,7 +262,7 @@ export function CreateTableDialog({ onClose }: { onClose(): void }) {
         <label className="row gap check">
           <input type="checkbox" checked={rated} disabled={!!variant} onChange={(e) => setRated(e.target.checked)} /> Rated game (counts for the ladder; adding a bot makes it casual)
         </label>
-        <div className="host-deck small muted">You sit down with <strong>{deck?.name ?? 'no deck'}</strong>. Change it in the deck bar.</div>
+        <div className="host-deck small muted">You sit down with <strong>{deck?.name ?? 'no deck'}</strong>. Change it at the top of the lobby.</div>
         <div className="row gap end">
           <button type="button" className="btn" onClick={onClose}>
             Cancel
@@ -264,15 +276,30 @@ export function CreateTableDialog({ onClose }: { onClose(): void }) {
   );
 }
 
-export function PlayModes() {
+/** Practice against bots, queue for a pod, or host a table. Lives in the lobby's deck block, because all three play that deck. */
+export function PlayControls() {
   const busy = useBusy();
-  const inGameOrTable = busy && !busy.startsWith('You are in the queue') && !busy.startsWith('Connecting');
+  const queued = useLobby((s) => s.queue.queued);
+  const { deck } = useLobbyDeck();
+  const [open, setOpen] = useState<null | 'practice' | 'pod' | 'host'>(null);
+  const [pod, setPod] = useState(4);
+  const [bracket, setBracket] = useState<Bracket>(null);
+  if (queued) return <Searching pod={pod} bracket={bracket} />;
+  const note = busy && !busy.startsWith('Connecting') ? busy : null;
+  const toggle = (which: 'practice' | 'pod') => (v: boolean) => setOpen((cur) => (v ? which : cur === which ? null : cur));
   return (
-    <section className="modes" aria-label="Ways to play">
-      <PracticeMode />
-      <QueueMode />
-      <HostMode />
-      {inGameOrTable && <p className="modes-note small muted" role="status">{busy}</p>}
-    </section>
+    <div className="play-row">
+      <Practice open={open === 'practice'} setOpen={toggle('practice')} />
+      <FindPod open={open === 'pod'} setOpen={toggle('pod')} pod={pod} setPod={setPod} bracket={bracket} setBracket={setBracket} />
+      <button className="btn" disabled={!deck || !!busy} title={busy ?? 'Pick the seats, bracket and rules, then send friends the invite link'} onClick={() => setOpen('host')}>
+        Host a table
+      </button>
+      {note && (
+        <p className="play-note" role="status">
+          {note}
+        </p>
+      )}
+      {open === 'host' && <CreateTableDialog onClose={() => setOpen(null)} />}
+    </div>
   );
 }

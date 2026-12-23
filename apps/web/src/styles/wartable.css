@@ -211,7 +211,7 @@ button.wt-chip:hover { border-color: var(--wt-brass); color: var(--wt-ink); }
 
 /* ===== whose move is it? ===== */
 .wt-turn { flex-direction: row; align-items: center; gap: 10px; flex-wrap: wrap; row-gap: 2px; }
-.wt-turn-n { flex-basis: 100%; }
+.wt-turn-n { flex-basis: 100%; text-transform: uppercase; }
 .wt-turn-who { font-size: 13px; color: var(--wt-ink); font-weight: 600; }
 .wt-turn-mine { color: var(--wt-on-accent); background: linear-gradient(var(--wt-accent-hi), var(--wt-accent-lo)); padding: 1px 10px; border-radius: 999px; font: 700 13px var(--wt-display); letter-spacing: .06em; box-shadow: 0 0 14px color-mix(in srgb, var(--wt-brass) 45%, transparent); }
 .wt-move { font-size: 12px; color: var(--wt-dim); white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; }

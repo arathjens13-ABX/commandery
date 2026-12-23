@@ -1,5 +1,8 @@
 /* Bundled fonts for the app themes. All are SIL Open Font License 1.1; license texts sit next to the files in assets/fonts/. Latin subsets.
    Browsers only download a face when the active theme uses it. */
+/* Clean (variable weight) */
+@font-face { font-family: 'Mona Sans'; font-style: normal; font-weight: 200 900; font-display: swap; src: url('../assets/fonts/mona-sans.woff2') format('woff2'); }
+@font-face { font-family: 'Mona Sans'; font-style: italic; font-weight: 200 900; font-display: swap; src: url('../assets/fonts/mona-sans-italic.woff2') format('woff2'); }
 /* Starfall */
 @font-face { font-family: 'Cormorant Unicase'; font-style: normal; font-weight: 600; font-display: swap; src: url('../assets/fonts/cormorant-unicase-600.woff2') format('woff2'); }
 @font-face { font-family: 'Cormorant Unicase'; font-style: normal; font-weight: 700; font-display: swap; src: url('../assets/fonts/cormorant-unicase-700.woff2') format('woff2'); }

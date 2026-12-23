@@ -30,14 +30,18 @@ for (const size of [
     await page.goto('/');
     await expect(page.getByRole('button', { name: /^Play vs \d bots?/ })).toBeVisible();
     await noSideScroll(page);
-    for (const name of [/^Play vs \d bots?/, /^Join the queue/, /^Set up a table/, /^Change deck/]) await reachable(page, name);
-    // the deck bar and the play cards are as wide as the page, not squeezed by the side rail
-    const bar = (await page.locator('.deck-bar-lobby').first().boundingBox())!;
+    for (const name of [/^Play vs \d bots?/, /^Practice options/, /^Find a pod/, /^Host a table/, /^All decks/]) await reachable(page, name);
+    await page.getByRole('button', { name: /^Find a pod/ }).click();
+    await reachable(page, /^Join the queue/);
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('button', { name: /^Join the queue/ })).toHaveCount(0);
+    // the deck block is as wide as the page, not squeezed by the side rail
+    const bar = (await page.locator('.deck-hero').first().boundingBox())!;
     expect(bar.width).toBeGreaterThan(size.width * 0.8);
     await expect(page.getByRole('button', { name: /^Pages/ })).toBeVisible();
     await page.screenshot({ path: `e2e/test-results/lobby-${size.width}.png` });
     // hosting: the setup dialog and the table room fit too
-    await page.getByRole('button', { name: /^Set up a table/ }).click();
+    await page.getByRole('button', { name: /^Host a table/ }).first().click();
     await reachable(page, /^Open the table/);
     await page.getByRole('button', { name: /^Open the table/ }).click();
     await reachable(page, /^I am ready/);
@@ -53,7 +57,7 @@ test('a player seated at a table shows as "At a table"', async ({ browser }) => 
   await mockArt(b);
   await a.goto('/');
   await b.goto('/');
-  await a.getByRole('button', { name: /^Set up a table/ }).click();
+  await a.getByRole('button', { name: /^Host a table/ }).first().click();
   await a.getByRole('button', { name: /^Open the table/ }).click();
   await expect(a.getByRole('button', { name: /^I am ready/ })).toBeVisible();
   const host = (await a.locator('.plate-me .plate-name').first().innerText()).replace(/\s*(HOST|YOU).*$/s, '').trim();
