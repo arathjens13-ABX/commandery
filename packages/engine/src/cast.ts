@@ -623,6 +623,7 @@ export function mayPlayGrants(g: G, player: PlayerId): Map<ObjectId, MayPlayGran
   // one-shot permissions from resolved effects (impulse draw)
   for (const gr of g.s.playGrants ?? []) {
     if (gr.player !== player || !playGrantActive(g, gr)) continue;
+    if (gr.ownTurn && g.s.activePlayer !== player) continue;
     const left = gr.objs.filter((id) => g.s.objects[id]);
     if (gr.limit !== undefined && gr.objs.length - left.length >= gr.limit) continue;
     if (gr.check) {
@@ -735,7 +736,7 @@ export function castOptionsFor(g: G, player: PlayerId, obj: GameObject): CastOpt
       if (!f || f.types.cardTypes.includes('Land')) continue;
       const pc = parseManaCost(f.manaCost);
       if (grant.altCost && !grant.free) {
-        const apc = parseCosts(grant.altCost.trim());
+        const apc = parseCosts(grant.altCost.trim().replace('ConvertedManaCost', String(chars(g, obj).cmc)));
         if (apc.unsupported.length || apc.tap || apc.untap) continue;
         out.push({ obj, faceIndex: fi, alt: 'mayplay', label: `${f.name} (from ${obj.zone}, ${grant.altCost.includes('PayLife') ? 'pay life' : grant.altCost})`, slots: apc.slots, hasX: apc.hasX, extra: apc.parts.length ? apc : null, castFrom: obj.zone, commander: false });
         continue;

@@ -479,6 +479,8 @@ export function newTurnInfo(): TurnInfo {
 
 export interface PlayGrant {
   id: number;
+  /** Condition$ PlayerTurn: only during that player's own turn (Hama) */
+  ownTurn?: boolean;
   /** MayPlayAltManaCost$ (Xander's Pact: pay life instead) */
   altCost?: string;
   anyMana?: 'color' | 'type';
