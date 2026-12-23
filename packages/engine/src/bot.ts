@@ -13,7 +13,10 @@ import { canBlock } from './combat.js';
 import { hasKeyword } from './characteristics.js';
 import { type Politics, newPolitics, observe, foes, friendly, targetPreference, whoseTarget } from './botPolitics.js';
 
-interface Memory { tried: Set<string>; lastAction?: string; lastKey?: string; pol: Politics }
+interface Memory { tried: Set<string>; lastAction?: string; lastKey?: string; pol: Politics; yes?: { turn: number; counts: Map<string, number> } }
+
+/** A "may" the bot has already taken this many times in one turn is a loop (Chain of Smog copied back and forth). */
+const MAX_SAME_YES = 20;
 const MEM = new WeakMap<object, Memory>();
 function mem(game: object): Memory {
   let m = MEM.get(game);
@@ -21,7 +24,7 @@ function mem(game: object): Memory {
   return m;
 }
 
-const HOSTILE = /destroy|exile|damage|counter target|return target|tap target|gets -\d|sacrifices|loses|can't|doesn't untap/i;
+const HOSTILE = /target (player|opponent) discards|destroy|exile|damage|counter target|return target|tap target|gets -\d|sacrifices|loses|can't|doesn't untap/i;
 
 /** Coloured pips of the cards in hand (and commanders in the command zone): what a colour choice should make. */
 function handDemand(g: G, me: PlayerId): Partial<Record<ManaSymbol, number>> {
@@ -223,7 +226,14 @@ function decide(game: GameImpl, g: G, d: Decision, aux: unknown, me: PlayerId): 
       if (ok.some((o) => o.id === 'foe') && ok.some((o) => o.id === 'friend')) return { kind: 'options', ids: [d.prompt.includes(`is ${g.pn(me)} a friend`) ? 'friend' : 'foe'] };
       if (d.purpose === 'manualRequest') return { kind: 'options', ids: [ok.find((o) => o.id === 'deny' || o.id === 'no')?.id ?? ok[0].id] };
       if (d.purpose === 'optional' || d.purpose === 'optionalTrigger') {
-        const yes = ok.find((o) => o.id === 'yes');
+        let yes = ok.find((o) => o.id === 'yes');
+        const no = ok.find((o) => o.id === 'no');
+        if (yes && no) {
+          if (m.yes?.turn !== g.s.turn) m.yes = { turn: g.s.turn, counts: new Map() };
+          const n = (m.yes.counts.get(d.prompt) ?? 0) + 1;
+          m.yes.counts.set(d.prompt, n);
+          if (n > MAX_SAME_YES) yes = no;
+        }
         return { kind: 'options', ids: [yes ? yes.id : ok[0].id].slice(0, Math.max(d.min, 1)) };
       }
       // TwoPiles: take the bigger pile

@@ -257,13 +257,14 @@ export function recheckTargets(ctx: Ctx, abs: { key: string; ab: ScriptAbility }
 }
 
 /** Fire BecomesTarget for every object targeted by a new stack item (Ward etc., CR 603.2). */
-export function announceTargets(g: G, item: import('./state.js').StackItem, crime = true): void {
+// changedBy: the name of the permanent whose ability changed these targets (Psychic Battle doesn't retrigger itself)
+export function announceTargets(g: G, item: import('./state.js').StackItem, crime = true, changedBy?: string): void {
   for (const ts of Object.values(item.targets)) {
     for (const t of ts) if (t.kind === 'object') emit(g, { type: 'BecomesTarget', card: t.id, player: item.controller, source: item.sourceId, extra: { itemId: item.id } });
   }
   // "Whenever one or more creatures you control become the target of ..." / "Whenever a player chooses one or more targets": once per item
   const all = Object.values(item.targets).flat();
-  if (all.length) emit(g, { type: 'BecomesTargetOnce', player: item.controller, source: item.sourceId, extra: { itemId: item.id, kind: item.kind, cards: all.filter((t) => t.kind === 'object').map((t) => t.id), players: all.filter((t) => t.kind === 'player').map((t) => t.id) } });
+  if (all.length) emit(g, { type: 'BecomesTargetOnce', player: item.controller, source: item.sourceId, extra: { itemId: item.id, kind: item.kind, cards: all.filter((t) => t.kind === 'object').map((t) => t.id), players: all.filter((t) => t.kind === 'player').map((t) => t.id), changedBy } });
   // 700.13: casting a spell, activating an ability or putting a trigger on the stack that targets an opponent, something an
   // opponent controls or a card in an opponent's graveyard is committing a crime (once per spell / ability)
   if (crime && !item.isCopy) {
