@@ -10,7 +10,7 @@ import { G } from './core.js';
 import type { GameConfig } from './api.js';
 import type { GameState, PlayerState } from './state.js';
 import { newTurnInfo } from './state.js';
-import { paradigmTriggers } from './stack.js';
+import { epicTriggers, paradigmTriggers } from './stack.js';
 import type { Gen } from './util.js';
 import { seedFromString } from './rng.js';
 import { emptyPool, MANA_SYMBOLS } from './mana.js';
@@ -379,6 +379,7 @@ export function* takeTurn(g: G): Gen<void> {
     const pn = PHASE_NAME[step];
     // "first upkeep each turn" (Paradox Haze)
     if (step === 'upkeep') (s.turnInfo.tally ??= {}).upkeeps = (s.turnInfo.tally?.upkeeps ?? 0) + 1;
+    if (step === 'upkeep') epicTriggers(g);
     if (step !== 'untap' && pn) emit(g, { type: 'Phase', phase: pn, player: s.activePlayer });
     // 725.2: at the beginning of the upkeep of the player with the initiative, they venture into Undercity
     if (step === 'upkeep' && s.initiative === s.activePlayer && g.player(s.activePlayer).status === 'playing') yield* venture(g, s.activePlayer, true);

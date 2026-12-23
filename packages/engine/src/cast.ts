@@ -11,7 +11,7 @@ import type { Ctx } from './registry.js';
 import type { Gen } from './util.js';
 import { chars, hasKeyword, keywordArgs, isCreature, parseInlineScript, type Chars } from './characteristics.js';
 import { parseManaCost, resolveX, xColor, addGeneric, slotsToText, emptyPool, MANA_SYMBOLS, type CostSlot } from './mana.js';
-import { parseCosts, canPayParts, payParts, isSummoningSick, type ParsedCosts } from './costs.js';
+import { cantPayLife, parseCosts, canPayParts, payParts, isSummoningSick, type ParsedCosts } from './costs.js';
 import { solveCost, type SolverSource } from './manaSolver.js';
 import { getEffect, getKeyword, keywordName, keywordArg } from './registry.js';
 import { castSpecial } from './effects/play.js';
@@ -174,6 +174,7 @@ export function solverSources(srcs: ManaSource[]): SolverSource[] {
 }
 
 export function lifeAllowsPhyrexian(g: G, player: PlayerId): number {
+  if (cantPayLife(g, player)) return 0;
   return Math.max(0, Math.floor((g.player(player).life - 1) / 2));
 }
 
@@ -182,7 +183,7 @@ export function canAffordSlots(g: G, player: PlayerId, slots: CostSlot[], exclud
   if (slots.length === 0) return true;
   const srcs = manaSources(g, player, exclude, spell);
   const p = g.player(player);
-  return solveCost(slots, p.mana, solverSources(srcs), { life: p.life, allowLife: true }) !== null;
+  return solveCost(slots, p.mana, solverSources(srcs), { life: p.life, allowLife: !cantPayLife(g, player) }) !== null;
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -400,7 +401,7 @@ function sourceClass(g: G, s: ManaSource): string {
 export function paymentIsUnambiguous(g: G, player: PlayerId, slots: CostSlot[], srcs: ManaSource[]): boolean {
   const p = g.player(player);
   if (slots.some((sl) => sl.t === 'phyrexian')) return false;
-  const sol = solveCost(slots, p.mana, solverSources(srcs), { life: p.life, allowLife: true });
+  const sol = solveCost(slots, p.mana, solverSources(srcs), { life: p.life, allowLife: !cantPayLife(g, player) });
   if (!sol) return false;
   if (sol.phyLife > 0) return false;
   const byClass = new Map<string, number[]>();
@@ -417,7 +418,7 @@ export function paymentIsUnambiguous(g: G, player: PlayerId, slots: CostSlot[], 
     const members = srcs.map((s2, i) => ({ s2, i })).filter((x) => sourceClass(g, x.s2) === k).map((x) => x.i);
     const drop = new Set(members.slice(0, members.length - used.length + 1));
     const rest = srcs.filter((_, i) => !drop.has(i));
-    if (solveCost(slots, p.mana, solverSources(rest), { life: p.life, allowLife: true })) return false;
+    if (solveCost(slots, p.mana, solverSources(rest), { life: p.life, allowLife: !cantPayLife(g, player) })) return false;
   }
   return true;
 }
@@ -429,7 +430,7 @@ export function* payManaSlots(g: G, player: PlayerId, slots: CostSlot[], source:
   const srcs = manaSources(g, player, exclude, spell);
   const p = g.player(player);
   const phyCount = slots.filter((s) => s.t === 'phyrexian').length;
-  const plan = solveCost(slots, p.mana, solverSources(srcs), { life: p.life, allowLife: true });
+  const plan = solveCost(slots, p.mana, solverSources(srcs), { life: p.life, allowLife: !cantPayLife(g, player) });
   const canAuto = plan !== null;
   const aux: PaymentAux = { slots, sources: srcs, phyCount };
   const policy = p.stops.autoPay ?? 'whenUnambiguous';
@@ -445,7 +446,7 @@ export function* payManaSlots(g: G, player: PlayerId, slots: CostSlot[], source:
   } as never;
   if (resp.kind === 'cancel') return null;
   if (resp.kind !== 'payMana') return null;
-  const lifeAllowed = true;
+  const lifeAllowed = !cantPayLife(g, player);
   let useTaps: { src: ManaSource; option: number; feed?: ManaSymbol[]; exact?: ManaSymbol[] }[] = [];
   let poolAvail: ManaPool = { ...p.mana };
   let forcedLife = -1;
@@ -1339,7 +1340,7 @@ export function legalActions(g: G, player: PlayerId): ActionAux[] {
       const instant = opt.timing === 'instant' || (opt.timing !== 'sorcery' && isInstantSpeed(fc, g, o, player));
       if (!instant && !sorceryTiming(g, player)) continue;
       { const sp = fc.abilities.find((a) => a.kind === 'SP'); if (sp && !phaseRestrictionOk(g, sp.params)) continue; }
-      if (queryStatic(g, 'CantBeCast', o, { player })) continue;
+      if (g.player(player).epic?.length || queryStatic(g, 'CantBeCast', o, { player })) continue;
       let slots0 = totalCastSlots(g, player, opt, 0);
       if (opt.alt !== 'facedown') slots0 = reduceForAffordability(g, player, o, slots0);
       if (opt.alt === 'harmonize') slots0 = addGeneric(slots0, -Math.max(0, ...g.battlefieldOf(player).filter((c) => !c.tapped && chars(g, c).types.includes('creature')).map((c) => chars(g, c).power ?? 0)));
@@ -2115,7 +2116,7 @@ export function* activateAbility(g: G, player: PlayerId, objId: ObjectId, abIdx:
     if (mpc.slots.length) {
       // filter source activated by hand: pay its mana cost from the other sources first, then activate (the tap pays itself)
       const msnap = structuredClone(g.s);
-      if (!canPayParts(g, player, obj, mpc)) return false;
+      if (!canPayParts(g, player, obj, { ...mpc, mana: true })) return false;
       const spent = yield* payManaSlots(g, player, resolveX(mpc.slots, 0), obj, true, g.nameOf(obj), new Set([obj.id]));
       if (spent === null) { restoreSnapshot(g, msnap); return false; }
       const ok = yield* activateManaAbility(g, player, obj, abIdx, option, undefined, mx, exact);

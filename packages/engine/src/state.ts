@@ -88,6 +88,8 @@ export interface LKI {
 
 
 export interface PlayerState {
+  /** epic spells this player has resolved: they can't cast spells and copy these each upkeep */
+  epic?: { card: GameObject; name: string }[];
   id: PlayerId;
   name: string;
   seat: number;

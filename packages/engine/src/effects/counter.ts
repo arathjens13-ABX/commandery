@@ -13,6 +13,8 @@ function countered(ctx: Ctx, def: string | undefined): TargetRef[] {
   const g = ctx.g;
   if (!def) return ctx.targets;
   const obj = (id: string): TargetRef => ({ kind: 'object', id });
+  // "counter that ability" after it triggered (Strict Proctor)
+  if (def === 'TriggeredSpellAbility' && typeof ctx.event?.extra?.stackId === 'string') return [obj(ctx.event.extra.stackId)];
   // "counter that spell or ability" after becoming its target (Kira)
   if (def === 'TriggeredSourceSA') { const id = ctx.event?.extra?.itemId; return typeof id === 'string' ? [obj(id)] : []; }
   if (!def.startsWith('ValidStack ')) {

@@ -32,6 +32,8 @@ export interface ParsedCosts {
   untap: boolean;
   parts: CostPart[];
   unsupported: string[];
+  /** this is the cost of a mana ability (Karn's Sylex lets life be paid for those) */
+  mana?: boolean;
   /** "XMin1": X must be at least this much */
   xMin?: number;
 }
@@ -210,6 +212,10 @@ function graveOwners(g: G, ctrl: PlayerId, source: GameObject | undefined, part:
 }
 
 /** Can the non-mana parts of the cost be paid right now? */
+/** Life can't be paid for a spell or ability; costs paid while something resolves ("unless you pay 3 life") are unaffected. */
+export function cantPayLife(g: G, player: PlayerId, manaAbility?: boolean): boolean {
+  return g.resolvingCtrl === undefined && queryStatic(g, 'CantPayLife', player, { manaAbility });
+}
 export function canPayParts(g: G, ctrl: PlayerId, source: GameObject | undefined, pc: ParsedCosts, x = 0, ctx?: Ctx): boolean {
   if (pc.unsupported.length) return false;
   if (pc.tap) {
@@ -224,7 +230,7 @@ export function canPayParts(g: G, ctrl: PlayerId, source: GameObject | undefined
   for (const p of pc.parts) {
     const n = nOf(ctx, g, ctrl, p.n, x);
     switch (p.t) {
-      case 'life': if (n > 0 && g.player(ctrl).life < n) return false; break;
+      case 'life': if (n > 0 && (g.player(ctrl).life < n || cantPayLife(g, ctrl, pc.mana))) return false; break;
       case 'sac': case 'return': case 'exile': case 'discard': case 'exileFromGrave': case 'exileAnyGrave': case 'exiledToGrave': case 'exileCtrlOrGrave': case 'exileFromHand': case 'tapXType': case 'untapXType': {
         let c = costCandidates(g, ctrl, source, p, ctx).filter((o) => !used.has(o.id));
         if (p.t === 'tapXType' && source) c = c.filter((o) => !(o.id === source.id && pc.tap));
