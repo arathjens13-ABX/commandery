@@ -247,7 +247,7 @@ export function canBlock(g: G, blocker: GameObject, attacker: GameObject): boole
   if (queryStatic(g, 'CantBlock', blocker)) return false;
   if (bc.keywords.some((k) => /^CARDNAME can't (attack or )?block\.?$/.test(k))) return false;
   if (hasKeyword(ac, 'Flying') && !hasKeyword(bc, 'Flying') && !hasKeyword(bc, 'Reach')) return false;
-  if (hasKeyword(ac, 'Shadow') !== hasKeyword(bc, 'Shadow')) return false;
+  if (hasKeyword(ac, 'Shadow') !== hasKeyword(bc, 'Shadow') && !(hasKeyword(ac, 'Shadow') && queryStatic(g, 'CanBlockIfShadow', blocker, { attacker }))) return false;
   if (hasKeyword(ac, 'Horsemanship') && !hasKeyword(bc, 'Horsemanship')) return false;
   if (hasKeyword(ac, 'Fear') && !(bc.colors.includes('B') || bc.types.includes('artifact'))) return false;
   if (hasKeyword(ac, 'Intimidate') && !(bc.types.includes('artifact') || bc.colors.some((c) => ac.colors.includes(c)))) return false;

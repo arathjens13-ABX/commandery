@@ -181,3 +181,15 @@ registerStatic('BlockRestrict', {
   },
   amount(sc) { return parseInt(sc.st.params.MaxBlockers ?? '1', 10); },
 });
+
+// "Enchanted creature can block creatures with shadow as though they didn't have shadow" (Aether Web, Heartwood Dryad): read by combat.canBlock
+registerStatic('CanBlockIfShadow', {
+  handledParams: ['ValidAttacker', 'ValidBlocker', 'EffectZone', 'Description', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone'],
+  applies(sc, subject, extra) {
+    const att = extra?.attacker as GameObject | undefined;
+    if (!att || !subject || typeof subject === 'string') return false;
+    const fc = staticFc(sc);
+    const p = sc.st.params;
+    return matchesFilter(fc, p.ValidBlocker ?? 'Creature', subject as GameObject) && matchesFilter(fc, p.ValidAttacker ?? 'Creature', att);
+  },
+});

@@ -14,7 +14,8 @@ import { performSBA } from '../src/sba.js';
 import { queryStatic } from '../src/statics.js';
 import { matchesFilter, filterCtxFor } from '../src/filters.js';
 import { announceTargets } from '../src/targeting.js';
-import { goaders } from '../src/combat.js';
+import { emptyPools } from '../src/turn.js';
+import { goaders, canBlock } from '../src/combat.js';
 import { pend, respond, drive, nameOf, namesIn, stopAt } from './helpers.js';
 import { setup, c } from './boardSetup.js';
 import { advanceToTurn, combat } from './helpers.js';
@@ -1265,5 +1266,36 @@ describe('Granted cascade', () => {
     run(b.game, b.me, undefined, 'Recruit', {});
     // only lands in hand and library: nothing nonland was discarded, so no token
     expect(tokens(b.game, b.me).length).toBe(0);
+  });
+  it('Blight effect: puts -1/-1 counters on a creature you control; nothing happens without one', () => {
+    const { game, me } = setup(['Grizzly Bears'], [], [], [], 2);
+    const bears = find(game, 'Grizzly Bears', me)!;
+    run(game, me, undefined, 'Blight', { Defined: 'You', Num: '2' });
+    expect(game.g.s.objects[bears].counters?.M1M1 ?? 0).toBe(2);
+    const none = setup([], [], [], [], 2);
+    run(none.game, none.me, undefined, 'Blight', { Defined: 'You', Num: '1' });
+    expect(none.game.g.s.battlefield.length).toBe(0);
+  });
+  it('CanBlockIfShadow (Heartwood Dryad): blocks a shadow attacker, but an ordinary creature still cannot', () => {
+    const { game, me, opp } = setup(['Dauthi Slayer'], [], ['Heartwood Dryad', 'Grizzly Bears'], [], 2);
+    const slayer = objOf(game, find(game, 'Dauthi Slayer', me)!);
+    expect(canBlock(game.g, objOf(game, find(game, 'Heartwood Dryad', opp)!), slayer)).toBe(true);
+    expect(canBlock(game.g, objOf(game, find(game, 'Grizzly Bears', opp)!), slayer)).toBe(false);
+  });
+  it('UnspentMana (Omnath, Locus of Mana): your green mana survives the end of a step, other mana does not', () => {
+    const { game, me } = setup(['Omnath, Locus of Mana'], [], [], [], 2);
+    addMana(game, me, { G: 3, R: 2 });
+    emptyPools(game.g);
+    const pool = game.g.player(me).mana;
+    expect(pool.G).toBe(3);
+    expect(pool.R).toBe(0);
+  });
+  it('UnspentMana (Upwelling): every player keeps all mana', () => {
+    const { game, me, opp } = setup(['Upwelling'], [], [], [], 2);
+    addMana(game, me, { G: 1, R: 2, U: 1 });
+    addMana(game, opp, { W: 2 });
+    emptyPools(game.g);
+    expect(game.g.player(me).mana.R).toBe(2);
+    expect(game.g.player(opp).mana.W).toBe(2);
   });
 });
