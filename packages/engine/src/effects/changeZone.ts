@@ -1,3 +1,4 @@
+import { auraLegal } from '../sba.js';
 import { addEffect } from '../effectsUtil.js';
 import { enterAttacking } from '../combat.js';
 import { atNextEndStep } from './combatMisc.js';
@@ -41,9 +42,17 @@ export function staticEffectMods(ctx: Ctx, name: string): Mods | null {
   if (sp.SetToughness !== undefined) m.setToughness = num(ctx, st, 'SetToughness', 0);
   if (sp.AddKeyword) m.addKeywords = sp.AddKeyword.split(/\s*&\s*/).map((x) => x.trim());
   if (sp.RemoveAllAbilities === 'True') m.removeAllAbilities = true;
+  // granted lines ("it has '{G}{W}: Enchanted creature gains indestructible'"): AddAbility$ / AddStaticAbility$ name SVars
+  for (const [key, kind] of [['AddAbility', 'AB'], ['AddStaticAbility', 'S']] as const) {
+    for (const nm of (sp[key] ?? '').split('&').map((x) => x.trim()).filter(Boolean)) {
+      const parsed = ctx.svars[nm] ? parseInlineScript(ctx.svars[nm], kind) : null;
+      if (!parsed) return null;
+      (m.addScripts ??= []).push({ kind, ab: parsed, svars: ctx.svars });
+    }
+  }
   return m;
 }
-export const STATIC_EFFECT_PARAMS = ['Mode', 'Affected', 'AddType', 'RemoveCardTypes', 'RemoveCreatureTypes', 'AddColor', 'SetColor', 'SetPower', 'SetToughness', 'AddKeyword', 'RemoveAllAbilities', 'Description', 'EffectZone'];
+export const STATIC_EFFECT_PARAMS = ['Mode', 'Affected', 'AddType', 'RemoveCardTypes', 'RemoveCreatureTypes', 'AddColor', 'SetColor', 'SetPower', 'SetToughness', 'AddKeyword', 'RemoveAllAbilities', 'AddAbility', 'AddStaticAbility', 'Description', 'EffectZone'];
 
 const ZONES: Record<string, ZoneName> = { battlefield: 'battlefield', hand: 'hand', graveyard: 'graveyard', library: 'library', exile: 'exile', stack: 'stack', command: 'command' };
 const zoneOf = (s: string | undefined, d: ZoneName): ZoneName => ZONES[(s ?? '').trim().toLowerCase()] ?? d;
@@ -204,7 +213,20 @@ function* moveAllInner(ctx: Ctx, ab: ScriptAbility, objs: GameObject[], dest: Zo
       // "StaticEffect$ Animate": the returned permanent is a black Zombie / an Enchantment ... for as long as it stays there
       if (ab.params.StaticEffect && to === 'battlefield') {
         const mods = staticEffectMods(ctx, ab.params.StaticEffect);
-        if (mods) addEffect(g, { controller: ctx.controller, source: ctx.source?.id, duration: 'forever', objs: [moved.id], mods });
+        if (mods) addEffect(g, { controller: ctx.controller, source: mods.addScripts ? moved.id : ctx.source?.id, duration: 'forever', objs: [moved.id], mods });
+        // "return it ... It's an Aura with enchant Forest you control": it needs something legal to sit on, or it goes to the graveyard
+        if (mods?.addSubtypes?.includes('Aura') && !moved.attachedTo) {
+          // the whole Enchant line ("Forest you control"), not just the card type that auraLegal checks
+          const spec = chars(g, moved).keywords.find((k) => k.startsWith('Enchant:'))?.split(':')[1] ?? 'Permanent';
+          const fc = filterCtxFor(g, moved.controller, moved);
+          const hosts = g.inZone('battlefield').filter((o) => o.id !== moved.id && matchesFilter(fc, spec, o) && auraLegal(g, moved, o));
+          let host = hosts[0];
+          if (hosts.length > 1) {
+            const resp = yield { kind: 'chooseCards', purpose: 'other', player: moved.controller, sourceId: moved.id, prompt: `Choose what ${g.nameOf(moved)} enchants`, from: hosts.map((o) => o.id), min: 1, max: 1, cancellable: false };
+            host = (resp.kind === 'cards' ? hosts.find((o) => o.id === resp.cards[0]) : undefined) ?? host;
+          }
+          if (host) attachTo(g, moved, host);
+        }
       }
     }
   }
