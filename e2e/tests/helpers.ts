@@ -48,6 +48,10 @@ export async function untilMyMain(page: Page, maxSteps = 150): Promise<void> {
     const head = ((await d.innerText({ timeout: 1000 }).catch(() => '')) ?? '').split('\n')[0] ?? '';
     const before = head;
     if (/^You have priority/.test(head)) await d.getByRole('button', { name: /^Pass priority/ }).click({ timeout: 2000 }).catch(() => {});
+    else if (/^Pass without playing/.test(head)) {
+      await page.waitForTimeout(400); // the check ignores a double click
+      await d.getByRole('button', { name: /^Yes, pass/ }).click({ timeout: 2000 }).catch(() => {});
+    }
     else if (/is (deciding|choosing)|has priority|^Waiting/.test(head) || !head) await page.waitForTimeout(300);
     else if (await page.locator('.tile.hl-legal').count()) {
       // choose cards (discard to hand size and the like): pick the first legal card, then confirm

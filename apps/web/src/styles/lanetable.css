@@ -171,3 +171,6 @@
 .nx-tight .tile-chip { zoom: .86; }
 @media (max-width: 1000px) and (min-height: 700px) { .nx-boards.wt-board { grid-template-rows: minmax(0, 1fr) auto minmax(0, 1fr); } .nx-boards:has(> .nx-banners) { grid-template-rows: auto minmax(0, 1fr) auto minmax(0, 1fr); } .nx-seat-me .nx-id { gap: 2px 8px; } .nx-seat-me .nx-cmd { margin-top: -2px; } }
 .nx-seat-me .nx-id { padding: 3px 0 0 3px; }
+/* notices sit over the opponents' boards: the corner they use on other pages holds the Pass button here */
+body:has(.table-root) .toasts { top: 112px; right: auto; bottom: auto; left: calc((100vw - clamp(290px, 25vw, 470px)) / 2); transform: translateX(-50%); width: max-content; max-width: min(420px, calc(100vw - 24px)); }
+@media (max-width: 1000px) { body:has(.table-root) .toasts { left: 50%; } }

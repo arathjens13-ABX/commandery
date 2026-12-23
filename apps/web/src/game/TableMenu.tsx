@@ -26,6 +26,7 @@ export function TableMenu({ onConcede, onLeave, canPlay }: { onConcede?: (() => 
   const g = useGameMaybe();
   const stops = useSettings((s) => s.stops);
   const autoConfirm = useSettings((s) => s.autoConfirm);
+  const confirmPass = useSettings((s) => s.confirmPass);
   const sound = useSettings((s) => s.sound);
   const turnBanner = useSettings((s) => s.turnBanner);
   const castSpotlight = useSettings((s) => s.castSpotlight);
@@ -109,6 +110,9 @@ export function TableMenu({ onConcede, onLeave, canPlay }: { onConcede?: (() => 
             <>
               <label className="row gap small">
                 <input type="checkbox" checked={autoConfirm} onChange={(e) => set({ autoConfirm: e.target.checked })} /> Auto-confirm a single target
+              </label>
+              <label className="row gap small">
+                <input type="checkbox" checked={confirmPass} onChange={(e) => set({ confirmPass: e.target.checked })} /> Check before passing when I can still play a card
               </label>
               <AutoToggles />
               <div className="panel-title small">Stop at (my turn)</div>

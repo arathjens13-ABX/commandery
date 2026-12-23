@@ -25,6 +25,8 @@ export interface SettingsState {
   stops: StopSettings;
   /** Submit a single-target choice as soon as the target is clicked. */
   autoConfirm: boolean;
+  /** Ask once more before passing priority while a card could still be played. */
+  confirmPass: boolean;
   /** Pause between views while opponents act (0 = off, 500, 1000 ms). Client-side only. */
   pacingMs: 0 | 500 | 1000;
   /** Play areas: labeled zones for each card type with library/graveyard/exile piles, or the compact free-flowing rows. */
@@ -72,6 +74,7 @@ export const useSettings = create<SettingsState>((set, get) => {
     animations: saved.animations ?? true,
     turnBanner: saved.turnBanner === 'mine' || saved.turnBanner === 'off' ? saved.turnBanner : 'all',
     autoConfirm: saved.autoConfirm ?? true,
+    confirmPass: saved.confirmPass ?? true,
     pacingMs: saved.pacingMs === 500 || saved.pacingMs === 1000 ? saved.pacingMs : 0,
     boardLayout: saved.boardLayout === 'compact' ? 'compact' : 'zones',
     expandActive: saved.expandActive ?? true,

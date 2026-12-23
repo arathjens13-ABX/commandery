@@ -247,3 +247,15 @@ export function passActions(actions: LegalAction[]): { plain?: LegalAction; stac
   }
   return out;
 }
+
+/**
+ * Names of the cards a pass would give up the chance to play now: lands and spells you can pay for, not abilities.
+ * Empty while your own spell or ability is next to resolve, because you get priority again right after it.
+ */
+export function cardsStillPlayable(view: GameView, actions: LegalAction[]): string[] {
+  const top = view.stack[view.stack.length - 1];
+  if (top && top.controller === view.you) return [];
+  const ids = new Set<ObjectId>();
+  for (const a of actions) if (a.type === 'playLand' || (a.type === 'cast' && a.affordable !== false)) ids.add(a.card);
+  return [...new Set([...ids].map((id) => objName(view, id)))];
+}
