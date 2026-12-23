@@ -1092,6 +1092,7 @@ function* payWithResources(g: G, player: PlayerId, obj: GameObject, c: Chars, sl
       if (kind === 'Delve') { yield* moveObject(g, o.id, 'exile', { cause: 'delve' }); cur = addGeneric(cur, -1); continue; }
       const oc = chars(g, o);
       tapObject(g, o, true);
+      if (kind === 'Convoke') { const sp = (obj.special ??= {}); sp.convoked = [...(typeof sp.convoked === 'string' && sp.convoked ? sp.convoked.split(',') : []), o.id].join(','); } // "each creature that convoked it" (Venerated Loxodon, Lethal Scheme)
       if (kind === 'Convoke') {
         const i = cur.findIndex((s) => s.t === 'color' && oc.colors.includes(s.c));
         if (i >= 0) { cur = cur.filter((_, j) => j !== i); continue; }
@@ -1796,6 +1797,7 @@ export function* castSpell(g: G, player: PlayerId, objId: ObjectId, optionKey: n
     const rest = yield* payWithResources(g, player, moved, mc, payslots, face.name);
     if (rest === null) return fail();
     payslots = rest;
+    if (typeof moved.special?.convoked === 'string') { paid.convoked = moved.special.convoked; delete moved.special.convoked; }
   }
   spent = yield* payManaSlots(g, player, payslots, moved, true, face.name, undefined, moved);
   if (spent === null) return fail();
