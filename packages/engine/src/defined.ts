@@ -237,6 +237,11 @@ export function resolveDefined(ctx: Ctx, def: string | undefined, ownTargets?: T
           if (/Activated|Triggered|Ability/.test(spec)) throw new UnsupportedDefined(d);
           const fc = filterCtxOf(ctx);
           for (const it of g.s.stack) if (it.kind === 'spell') { const o = g.obj(it.id); if (o && matchesFilter(fc, spec, o)) out.objects.push(o); }
+        } else if (/^Valid(Graveyard|Hand|Exile|Library) /.test(d)) {
+          // "Defined$ ValidGraveyard Creature.YouOwn+ThisTurnEntered..." (Revivify, Thrilling Encore, Garna): the matching cards in that zone
+          const zone = d.slice(5, d.indexOf(' ')).toLowerCase() as 'graveyard';
+          const fc = filterCtxOf(ctx);
+          for (const o of g.s.seatOrder.flatMap((pid) => g.inZone(zone, pid))) if (matchesFilter(fc, d.slice(d.indexOf(' ') + 1), o)) out.objects.push(o);
         } else if (d.startsWith('Valid ')) {
           const spec = d.slice(6);
           const fc = filterCtxOf(ctx);

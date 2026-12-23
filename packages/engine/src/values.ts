@@ -333,6 +333,20 @@ export function conditionOk(ctx: Ctx, p: Record<string, string>, prefix = ''): b
 // ------------------------------------------------------------------------------------------------------------------
 // Core value registrations
 // ------------------------------------------------------------------------------------------------------------------
+function highestOverPlayers(ctx: Ctx, arg: string, zones: GameObject['zone'][]): number {
+  const g = ctx.g;
+  let best = 0;
+  for (const pl of g.alivePlayers()) {
+    const fc = filterCtxFor(g, pl.id, ctx.source, ctx.svars);
+    fc.remembered = ctx.remembered;
+    fc.targets = ctx.targets;
+    fc.event = ctx.event;
+    const n = zones.flatMap((z) => g.inZone(z, pl.id)).filter((o) => matchesFilter(fc, arg, o)).length;
+    best = Math.max(best, n);
+  }
+  return best;
+}
+
 function countZone(zone: GameObject['zone'] | 'any' | GameObject['zone'][]): (ctx: Ctx, arg: string) => number {
   return (ctx, arg) => {
     const g = ctx.g;
@@ -392,6 +406,13 @@ function chInfo(ctx: Ctx, o: GameObject | undefined, what: string): number {
 
 export function registerCoreValues(): void {
   const rv = registerValue;
+  // "PlayerCountPlayers$HighestValidGraveyard,Library,Exile Card.IsRemembered+YouOwn" (Windfall): the greatest count over the players, "You" being each player in turn
+  rv('PlayerCountPlayers$HighestValidGraveyard,Library,Exile', (ctx, arg) => highestOverPlayers(ctx, arg, ['graveyard', 'library', 'exile']));
+  rv('PlayerCountPlayers$HighestValidGraveyard,Library', (ctx, arg) => highestOverPlayers(ctx, arg, ['graveyard', 'library']));
+  // damage tallies (Drain Life, Corrupt, Impact Resonance): per-source totals dealt this turn
+  rv('Count$TotalDamageDoneByThisTurn', (ctx) => (ctx.source ? ctx.g.s.turnInfo.tally?.[`dmgby:${ctx.source.id}`] ?? 0 : 0));
+  rv('Count$SingleMaxDamageThisTurn', (ctx) => Math.max(0, ...Object.entries(ctx.g.s.turnInfo.tally ?? {}).filter(([k]) => k.startsWith('dmgby:')).map(([, v]) => v)));
+  rv('TargetedPlayer$DamageThisTurn', (ctx) => { const t = ctx.targets.find((x) => x.kind === 'player'); return t ? ctx.g.s.turnInfo.damageDealtToPlayers[t.id as never] ?? 0 : 0; });
   rv('Count$Valid', countZone('battlefield'));
   rv('Count$ValidBattlefield', countZone('battlefield'));
   rv('Count$ValidGraveyard', countZone('graveyard'));
