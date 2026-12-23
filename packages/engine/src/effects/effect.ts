@@ -185,12 +185,25 @@ function* resolveEffectBody(ctx: Ctx, ab: ScriptAbility): Gen<void> {
         if (!exec) throw new EngineUnsupported('Effect trigger without Execute');
         const dt: DelayedTrigger = {
           id: ++g.s.nextMisc, controller: ctx.controller, source: ctx.source?.id, sourceName: ctx.sourceName, mode: trig.api, params: trig.params, execute: exec, svars: ctx.svars,
-          remembered: [...ctx.remembered], oneShot: false, turn: g.s.turn, expireEndOfTurn: dur === 'eot',
+          remembered: [...ctx.remembered, ...rememberedObjects(ctx, p)], oneShot: /Origin\$ Command\b/.test(Object.values(ctx.svars).join('\n')), turn: g.s.turn, expireEndOfTurn: dur === 'eot',
         };
         g.s.delayed.push(dt);
       }
     }
   }
+}
+
+/** RememberObjects$ "You & Targeted": players as "p:<id>", cards as ids (cards that changed zone this turn are followed). */
+function rememberedObjects(ctx: Ctx, p: Record<string, string>): string[] {
+  const out: string[] = [];
+  for (const n of (p.RememberObjects ?? '').split(/\s*[,&]\s*/).map((x) => x.trim()).filter(Boolean)) {
+    if (n === 'Remembered' || n === 'RememberedCard' || n === 'RememberedLKI' || n === 'DirectRemembered') continue;
+    const r = resolveDefined(ctx, n);
+    // a card exiled earlier in this chain is a new object now: remember the card where it is
+    const follow = (id: string): string => { let cur = id; for (let hop = 0; hop < 6; hop++) { const e = ctx.g.s.turnInfo.entered.find((x) => x.oldId === cur); if (!e) break; cur = e.id; } return cur; };
+    out.push(...r.objects.map((o) => follow(o.id)), ...r.players.map((x) => 'p:' + x));
+  }
+  return out;
 }
 
 export const EFFECT_PLAY_PARAMS = ['Mode', 'MayPlay', 'Affected', 'AffectedZone', 'EffectZone', 'MayPlayWithoutManaCost', 'MayPlayLimit', 'MayPlayIgnoreType', 'MayPlayIgnoreColor', 'MayLookAt', 'Description', 'Secondary', 'MayPlayDontGrantZonePermissions', 'MayPlayText', 'CheckSVar', 'SVarCompare', 'MayPlayAltManaCost'];

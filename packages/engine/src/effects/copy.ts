@@ -18,7 +18,8 @@ registerEffect('CopyPermanent', {
     const g = ctx.g;
     const p = ab.params;
     if (p.DefinedName) throw new EngineUnsupported('CopyPermanent variant');
-    let srcs = subjects(ctx, ab, 'Self').objects;
+    // "copies of the exiled card" (Osgir): the cost-exiled card, as it was when exiled
+    let srcs = p.Defined === 'Exiled' ? resolveDefined(ctx, 'Exiled').objects : subjects(ctx, ab, 'Self').objects;
     // Embalm / eternalize / encore: the card was exiled to pay the cost, so "Self" is the card as it last existed
     if (!srcs.length && (p.Defined ?? 'Self') === 'Self' && ctx.sourceLki?.obj) srcs = [ctx.sourceLki.obj];
     // the copied permanent already left (Fractured Identity exiles it first): copy it as it last existed
@@ -36,7 +37,7 @@ registerEffect('CopyPermanent', {
     const copies = num(ctx, ab, 'NumCopies', 1);
     for (const s of srcs) {
       // Embalm / eternalize: the card was exiled to pay the cost, so copy it as it last existed
-      const o = g.obj(s.id) ?? g.s.lki[s.id]?.obj ?? (s.id === ctx.source?.id ? ctx.source : undefined);
+      const o = g.obj(s.id) ?? g.s.lki[s.id]?.obj ?? (s.id === ctx.source?.id ? ctx.source : undefined) ?? (p.Defined === 'Exiled' ? s : undefined);
       if (!o) continue;
       for (const owner of owners) {
         const rep = yield* applyReplacements(g, { type: 'CreateToken', player: owner, amount: copies, extra: { face: g.face(o) } });

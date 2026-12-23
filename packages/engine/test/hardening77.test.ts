@@ -63,6 +63,9 @@ function playUntil(game: GameImpl, stop: (gm: GameImpl) => boolean, attack?: (gm
   });
 }
 import { addMana } from './helpers.js';
+import { becomeMonarch } from '../src/ops.js';
+import { canActivate, activatedAbilities } from '../src/cast.js';
+import { parseCosts, costCandidates, canPayParts } from '../src/costs.js';
 const life = (game: GameImpl, pid: PlayerId) => game.g.player(pid).life;
 const named = (game: GameImpl, pid: PlayerId, name: string) => game.g.s.battlefield.filter((id) => game.g.s.objects[id].controller === pid && nameOf(game, id as ObjectId) === name);
 const ready = (game: GameImpl, id: ObjectId) => { game.g.s.objects[id].sick = false; game.g.touch(); game.refreshPending(); return id; };
@@ -818,6 +821,7 @@ describe('Keywords granted to cards in the graveyard', () => {
   });
 });
 
+const settleNow = (game: GameImpl) => drive(game, (p, gm) => { if (p.decision.kind === 'priority' && gm.g.s.stack.length === 0 && gm.g.s.pending.length === 0) return 'stop'; if (p.decision.kind === 'priority') return undefined; return botRespond(gm, p.player as PlayerId); });
 describe('Granted cascade', () => {
   const cascades = (game: GameImpl) => game.g.s.log.filter((l) => /cascade/i.test(l.text)).length;
   it('Zhulodok: a colorless MV 7+ spell from hand cascades twice', () => {
@@ -856,5 +860,34 @@ describe('Granted cascade', () => {
     expect(ch.types).toEqual(['land']);
     expect(ch.subtypes).toEqual(['Forest']);
     expect(ch.colors).toEqual([]);
+  });
+  it('Osgir: exile an artifact with MV X from the graveyard for two token copies', () => {
+    const { game, me } = setup(['Osgir, the Reconstructor', 'Plains', 'Plains', 'Plains'], [], []);
+    ready(game, find(game, 'Osgir, the Reconstructor', me)!);
+    put(game, me, 'Sol Ring', 'graveyard');
+    game.refreshPending();
+    const acts = actions(game).filter((a) => a.type === 'activate' && /Create two tokens/.test(a.label));
+    expect(acts.length).toBe(1);
+    const osgir = find(game, 'Osgir, the Reconstructor', me)!;
+    const before = named(game, me, 'Sol Ring').length;
+    activate(game, osgir, (d) => (d.kind === 'chooseNumber' ? ({ kind: 'number', value: 1 } as never) : undefined));
+    game.refreshPending();
+    for (let i = 0; i < 6 && game.g.s.stack.length; i++) { const d = pend(game).decision; if (d.kind === 'priority') act(game, (a) => a.type === 'pass'); }
+    expect(named(game, me, 'Sol Ring').length).toBe(before + 2);
+    expect(game.g.inZone('graveyard', me).length).toBe(0);
+  });
+  it('Palace Jailer: the exiled creature returns only when an opponent becomes the monarch', () => {
+    const { game, me, opp } = setup([], ['Palace Jailer'], ['Grizzly Bears'], [], 2);
+    castFree(game, me, 'Palace Jailer', both(targetIs({ kind: 'object', id: find(game, 'Grizzly Bears', opp)! })));
+    settleNow(game);
+    expect(game.g.s.monarch).toBe(me);
+    expect(named(game, opp, 'Grizzly Bears').length).toBe(0);
+    becomeMonarch(game.g, me); // the jailer's own controller taking it again changes nothing
+    settleNow(game);
+    expect(named(game, opp, 'Grizzly Bears').length).toBe(0);
+    becomeMonarch(game.g, opp);
+    settleNow(game);
+    expect(named(game, opp, 'Grizzly Bears').length).toBe(1);
+    expect(game.g.s.delayed.length).toBe(0);
   });
 });

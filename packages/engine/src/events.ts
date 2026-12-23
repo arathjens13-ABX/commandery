@@ -124,7 +124,7 @@ export function emit(g: G, ev: GameEvent, lookback?: LKI[]): void {
       const fake = srcObj ?? firstObj(g);
       if (!fake) continue;
       const trig: ScriptAbility = { kind: 'T', api: d.mode, params: d.params, raw: '' };
-      const tc: TrigCtx = { g, source: fake, lki: d.lki, controller: d.controller, trig, svars: d.svars };
+      const tc: TrigCtx = { g, source: fake, lki: d.lki, controller: d.controller, trig, svars: d.svars, remembered: d.remembered };
       if (!matchesEvent(handler, tc, ev)) continue;
       s.pending.push({
         id: ++s.nextMisc, source: d.source ?? fake.id, lki: d.lki, controller: d.controller, ability: d.execute, trigger: trig, svars: d.svars, event: ev,

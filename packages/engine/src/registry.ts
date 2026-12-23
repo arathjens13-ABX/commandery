@@ -81,6 +81,8 @@ export interface TrigCtx {
   controller: PlayerId;
   trig: ScriptAbility;
   svars: Record<string, string>;
+  /** What a delayed trigger (or an Effect's trigger) remembers: card ids, and "p:<player>" for players */
+  remembered?: string[];
 }
 export interface TriggerHandler {
   handledParams: string[];
