@@ -5,7 +5,7 @@ import type { TargetRef } from '@commandery/shared';
 import { chooseCardsPrompt, describeFilter } from '../text.js';
 // ChangeZone / ChangeZoneAll: bounce, exile, reanimate, tutors (hidden-origin search), flicker, etc.
 import type { PlayerId, ZoneName } from '@commandery/shared';
-import { registerEffect } from '../registry.js';
+import { registerEffect, getEffect } from '../registry.js';
 import type { Ctx } from '../registry.js';
 import { moveObject, shuffleLibrary, simultaneous, type MoveOpts } from '../ops.js';
 import type { GameObject, Mods } from '../state.js';
@@ -393,3 +393,14 @@ registerEffect('ChangeZoneAll', {
     if (moved.length) g.log(`${ctx.sourceName} moves ${moved.length} card${moved.length > 1 ? 's' : ''} to the ${dest}.`);
   },
 });
+
+// ForgetOtherRemembered$ True (The Mimeoplasm): after the move, only the cards this effect moved stay remembered
+{
+  const eff = getEffect('ChangeZoneAll')!;
+  const inner = eff.resolve.bind(eff);
+  eff.resolve = function* (ctx, ab) {
+    const before = ab.params.ForgetOtherRemembered === 'True' ? new Set(ctx.remembered) : undefined;
+    yield* inner(ctx, ab);
+    if (before) { const keep = ctx.remembered.filter((id) => !before.has(id)); ctx.remembered.length = 0; ctx.remembered.push(...keep); }
+  };
+}

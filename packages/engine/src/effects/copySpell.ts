@@ -238,3 +238,33 @@ export function* copyAbilityOnStack(g: G, item: StackItem, controller: PlayerId,
   announceTargets(g, copy, false);
   return copy;
 }
+
+// Ripple N (702.60): when you cast this spell, you may reveal the top N cards of your library. You may cast spells with the same name
+// from among them without paying their mana costs; the rest go on the bottom of your library.
+registerEffect('KWRipple', {
+  handledParams: ['Num'],
+  aiKind: 'draw',
+  *resolve(ctx, ab) {
+    const g = ctx.g;
+    const me = ctx.controller;
+    const n = evalNum(ctx, ab.params.Num ?? '4');
+    const name = ctx.source ? g.nameOf(ctx.source) : ctx.sourceLki ? g.nameOf(ctx.sourceLki.obj) : undefined;
+    if (!name || !g.s.lists[me].library.length) return;
+    if (!(yield* yesNo(ctx, me, `Ripple ${n}: reveal the top ${n} cards of your library?`))) return;
+    const top = g.s.lists[me].library.slice(-n).reverse().map((id) => g.mustObj(id));
+    g.s.revealed.push({ id: ++g.s.nextReveal, cards: top.map((o) => o.id), by: me, to: 'all', reason: 'Ripple' });
+    g.log(`${g.pn(me)} reveals ${top.map((o) => g.r(o)).join(', ')} (ripple).`);
+    const same = top.filter((o) => g.nameOf(o) === name && !chars(g, o).types.includes('land'));
+    const moved: GameObject[] = [];
+    for (const o of same) { const m = yield* moveObject(g, o.id, 'exile', { cause: 'ripple' }); if (m) moved.push(m); }
+    const cast = new Set<string>();
+    for (const m of moved) {
+      if (!(yield* yesNo(ctx, me, `Ripple: cast ${g.nameOf(m)} without paying its mana cost?`))) continue;
+      const before = g.s.stack.length;
+      yield* getEffect('Play')!.resolve({ ...ctx, remembered: [m.id] }, { kind: 'DB', api: 'Play', params: { Defined: 'Remembered', WithoutManaCost: 'True' }, raw: '' } as never);
+      if (g.s.stack.length > before) cast.add(m.id);
+    }
+    const rest = [...top.filter((o) => !same.includes(o)).map((o) => o.id), ...moved.filter((m) => !cast.has(m.id) && g.obj(m.id)?.zone === 'exile').map((m) => m.id)];
+    for (const id of g.shuffleArr(rest)) yield* moveObject(g, id, 'library', { position: 'bottom' });
+  },
+});

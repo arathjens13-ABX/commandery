@@ -187,7 +187,7 @@ const PHASE_NAME: Partial<Record<Step, string>> = {
   combatDamage: 'Combat Damage', endCombat: 'EndCombat', main2: 'Main2', end: 'End of Turn', cleanup: 'Cleanup', firstStrikeDamage: 'First Strike Damage',
 };
 
-function emptyPools(g: G): void {
+export function emptyPools(g: G): void {
   for (const p of g.s.players) {
     const m = p.mana;
     const keep = p.persistentMana && p.persistentMana.turn === g.s.turn ? p.persistentMana.pool : undefined;
@@ -195,7 +195,8 @@ function emptyPools(g: G): void {
     const inCombat = ['beginCombat', 'declareAttackers', 'declareBlockers', 'firstStrikeDamage', 'combatDamage'].includes(g.s.step);
     const keepC = p.combatMana && p.combatMana.turn === g.s.turn && inCombat ? p.combatMana.pool : undefined;
     for (const k of ['W', 'U', 'B', 'R', 'G', 'C'] as const) {
-      const kept = Math.min(m[k], (keep?.[k] ?? 0) + (keepC?.[k] ?? 0));
+      const staticKeep = queryStatic(g, 'UnspentMana', p.id, { mana: { W: 'White', U: 'Blue', B: 'Black', R: 'Red', G: 'Green', C: 'Colorless' }[k] });
+      const kept = staticKeep ? m[k] : Math.min(m[k], (keep?.[k] ?? 0) + (keepC?.[k] ?? 0));
       if (keepC) keepC[k] = Math.min(keepC[k] ?? 0, kept);
       if (keep) keep[k] = Math.min(keep[k] ?? 0, kept - (keepC?.[k] ?? 0));
       m[k] = kept;
