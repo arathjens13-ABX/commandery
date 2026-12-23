@@ -479,8 +479,10 @@ export interface PlayGrant {
   limit?: number;
   until: 'eot' | 'yourNextTurn' | 'endOfYourNextTurn' | 'forever' | 'whileSource';
   turn: number;
-  /** turnsTaken[player] when granted */
+  /** turnsTaken[timer ?? player] when granted */
   taken: number;
+  /** whose turns time the permission, when that isn't the player who holds it */
+  timer?: PlayerId;
   source?: ObjectId;
   sourceName: string;
 }

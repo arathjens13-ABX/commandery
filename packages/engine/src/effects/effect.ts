@@ -1,3 +1,4 @@
+import type { PlayerId } from '@commandery/shared';
 import { counterKey } from '../values.js';
 // `Effect` (basic): creates short-lived continuous effects / delayed triggered abilities.
 import type { Gen } from '../util.js';
@@ -226,7 +227,7 @@ function rememberedObjects(ctx: Ctx, p: Record<string, string>): string[] {
   return out;
 }
 
-export const EFFECT_PLAY_PARAMS = ['Mode', 'MayPlay', 'Affected', 'AffectedZone', 'EffectZone', 'MayPlayWithoutManaCost', 'MayPlayLimit', 'MayPlayIgnoreType', 'MayPlayIgnoreColor', 'MayLookAt', 'Description', 'Secondary', 'MayPlayDontGrantZonePermissions', 'MayPlayText', 'CheckSVar', 'SVarCompare', 'MayPlayAltManaCost'];
+export const EFFECT_PLAY_PARAMS = ['Mode', 'MayPlay', 'Affected', 'AffectedZone', 'EffectZone', 'MayPlayWithoutManaCost', 'MayPlayLimit', 'MayPlayIgnoreType', 'MayPlayIgnoreColor', 'MayLookAt', 'Description', 'Secondary', 'MayPlayDontGrantZonePermissions', 'MayPlayText', 'CheckSVar', 'SVarCompare', 'MayPlayAltManaCost', 'MayPlayPlayer'];
 const PLAY_OK = new Set(EFFECT_PLAY_PARAMS);
 
 /**
@@ -262,15 +263,25 @@ function grantPlay(ctx: Ctx, p: Record<string, string>, sp: Record<string, strin
       : d === 'UntilTheEndOfYourNextTurn' || d === 'UntilYourNextEndStep' || d === 'UntilEndOfCombatYourNextTurn' ? (d === 'UntilYourNextEndStep' && g.s.activePlayer === who ? 'eot' : 'endOfYourNextTurn')
         : d === 'AsLongAsControl' || d === 'UntilHostLeavesPlay' ? 'whileSource' : 'eot';
   const limit = sp.MayPlayLimit !== undefined ? parseInt(sp.MayPlayLimit, 10) || 1 : undefined;
-  (g.s.playGrants ??= []).push({
-    id: ++g.s.nextMisc, player: who, objs, free: sp.MayPlayWithoutManaCost === 'True', limit, until, turn: g.s.turn, taken: g.s.turnsTaken[who] ?? 0,
-    source: ctx.source?.id, sourceName: ctx.sourceName,
-    ...(sp.MayPlayAltManaCost ? { altCost: sp.MayPlayAltManaCost } : {}),
-    ...(sp.CheckSVar ? { check: { svar: sp.CheckSVar, cmp: sp.SVarCompare, svars: { ...ctx.svars } } } : {}),
-  });
+  // "its owner may play it" (MayPlayPlayer$ CardOwner): one permission per owner, still timed by the effect's controller
+  if (sp.MayPlayPlayer && sp.MayPlayPlayer !== 'CardOwner') throw new EngineUnsupported(`Effect static param MayPlayPlayer ${sp.MayPlayPlayer}`);
+  const byPlayer = new Map<PlayerId, string[]>();
+  for (const id of objs) {
+    const pid = sp.MayPlayPlayer ? g.s.objects[id].owner : who;
+    byPlayer.set(pid, [...(byPlayer.get(pid) ?? []), id]);
+  }
+  for (const [player, mine] of byPlayer) {
+    (g.s.playGrants ??= []).push({
+      id: ++g.s.nextMisc, player, objs: mine, free: sp.MayPlayWithoutManaCost === 'True', limit, until, turn: g.s.turn, taken: g.s.turnsTaken[who] ?? 0,
+      ...(player !== who ? { timer: who } : {}),
+      source: ctx.source?.id, sourceName: ctx.sourceName,
+      ...(sp.MayPlayAltManaCost ? { altCost: sp.MayPlayAltManaCost } : {}),
+      ...(sp.CheckSVar ? { check: { svar: sp.CheckSVar, cmp: sp.SVarCompare, svars: { ...ctx.svars } } } : {}),
+    });
+  }
   g.touch();
   const when = until === 'eot' ? 'this turn' : until === 'forever' ? 'for as long as they remain there' : until === 'yourNextTurn' ? 'until their next turn' : until === 'whileSource' ? `while ${ctx.sourceName} remains` : 'until the end of their next turn';
-  g.log(`${g.pn(who)} may play ${objs.length === 1 ? 'that card' : (limit ? `${limit === 1 ? 'one' : limit} of those cards` : 'those cards')}${sp.MayPlayWithoutManaCost === 'True' ? ' without paying its mana cost' : ''} ${when}.`);
+  g.log(`${sp.MayPlayPlayer ? 'Each owner' : g.pn(who)} may play ${objs.length === 1 ? 'that card' : (limit ? `${limit === 1 ? 'one' : limit} of those cards` : 'those cards')}${sp.MayPlayWithoutManaCost === 'True' ? ' without paying its mana cost' : ''} ${when}.`);
 }
 
 registerEffect('DelayedTrigger', {
