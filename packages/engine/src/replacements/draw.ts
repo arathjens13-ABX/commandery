@@ -22,13 +22,13 @@ function playerOk(rc: { g: import('../core.js').G; controller: PlayerId; remembe
 }
 
 registerReplacement('Draw', {
-  handledParams: ['ActiveZones', 'ValidPlayer', 'ReplaceWith', 'Description', 'NotFirstCardInDrawStep', 'Optional', 'Secondary', 'EffectOnly', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone', 'PresentPlayer'],
+  handledParams: ['ActiveZones', 'ValidPlayer', 'ReplaceWith', 'Description', 'NotFirstCardInDrawStep', 'Optional', 'Secondary', 'EffectOnly', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone', 'PresentPlayer', 'Prevent'],
   applies(rc, ev) {
     const p = rc.repl.params;
     const who = ev.player as PlayerId | undefined;
-    if (!who || !p.ReplaceWith) return false;
-    if (running.has(`${rc.source.id}:${p.ReplaceWith}`)) return false;
-    if (!svarAbility(rc.svars, p.ReplaceWith)) return false;
+    // Prevent$ True: the draw is just skipped (Living Conundrum, Possessed Portal)
+    if (!who || (!p.ReplaceWith && p.Prevent !== 'True')) return false;
+    if (p.ReplaceWith && (running.has(`${rc.source.id}:${p.ReplaceWith}`) || !svarAbility(rc.svars, p.ReplaceWith))) return false;
     if (!playerOk(rc, p.ValidPlayer, who)) return false;
     if (p.NotFirstCardInDrawStep === 'True' && ev.extra?.firstInDrawStep) return false;
     return true;
@@ -44,6 +44,7 @@ registerReplacement('Draw', {
       };
       if (!(resp.kind === 'options' && resp.ids[0] === 'yes')) return { ev };
     }
+    if (!p.ReplaceWith) { g.log(`${g.pn(who)} skips a draw (${g.nameOf(rc.source)}).`); return { ev: { ...ev, extra: { ...ev.extra, replaced: true } } }; }
     const sub = svarAbility(rc.svars, p.ReplaceWith)!;
     const ctx = ctxFor(g, { controller: rc.controller, source: rc.source, svars: rc.svars, event: ev, remembered: rc.remembered });
     ctx.scratch.replacedPlayer = who;
