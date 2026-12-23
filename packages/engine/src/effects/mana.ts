@@ -193,7 +193,9 @@ function reflectedOptions(ctx: Ctx, ab: ScriptAbility): ManaSymbol[][] | null {
     fc.x = ctx.x;
     if (!fc.targets) fc.targets = ctx.targets;
     if (!fc.remembered) fc.remembered = ctx.remembered;
-    const objs = (p.Valid ?? 'Land.YouCtrl') === 'Defined.Self' ? (ctx.source ? [ctx.source] : []) : g.inZone('battlefield').filter((o) => matchesFilter(fc, p.Valid ?? 'Land.YouCtrl', o));
+    // "Defined.Imprinted" (Chrome Mox) names the cards themselves, wherever they are
+    const valid = p.Valid ?? 'Land.YouCtrl';
+    const objs = valid.startsWith('Defined.') ? resolveDefined(ctx, valid.slice('Defined.'.length)).objects : g.inZone('battlefield').filter((o) => matchesFilter(fc, valid, o));
     for (const o of objs) {
       const c = chars(g, o);
       if (prop === 'Is') { for (const col of c.colors) set.add(col as ManaSymbol); continue; }
