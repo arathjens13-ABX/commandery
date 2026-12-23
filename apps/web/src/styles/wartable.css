@@ -354,15 +354,8 @@ button.wt-chip:hover { border-color: var(--wt-brass); color: var(--wt-ink); }
   70% { opacity: 1; transform: translateY(-18px); }
   100% { opacity: 0; transform: translateY(-34px); }
 }
-.leave-ghosts { position: fixed; inset: 0; pointer-events: none; z-index: 25; }
-.leave-ghost { position: fixed; display: flex; align-items: center; justify-content: center; border-radius: 8px; background: radial-gradient(circle, #ffffff40, color-mix(in srgb, var(--wt-brass, #b8a8ff) 35%, transparent) 60%, transparent 75%); border: 1px solid color-mix(in srgb, var(--wt-brass, #b8a8ff) 70%, transparent); animation: leave-ghost .9s ease-out forwards; }
-.leave-ghost span { font: 700 11px var(--font); color: #fff; text-shadow: 0 1px 3px #000; text-align: center; padding: 2px; overflow: hidden; }
-@keyframes leave-ghost {
-  0% { opacity: 1; transform: scale(1); filter: blur(0); }
-  100% { opacity: 0; transform: scale(.7) translateY(18px); filter: blur(4px); }
-}
 @media (prefers-reduced-motion: reduce) {
-  .dmg-float, .leave-ghost { animation: none; display: none; }
+  .dmg-float { animation: none; display: none; }
 }
 
 /* ===== polish ===== */
@@ -834,3 +827,21 @@ button.wt-chip:hover { border-color: var(--wt-brass); color: var(--wt-ink); }
 .atk-traits-tile { position: absolute; left: 2px; right: 2px; top: 9px; display: flex; flex-wrap: wrap; justify-content: center; gap: 2px; z-index: 4; pointer-events: auto; }
 .tile.tapped:not(.tile-chip) .atk-traits-tile { top: 50%; left: 50%; right: auto; width: max-content; flex-direction: column; align-items: center; transform: translate(-50%, -50%) rotate(-90deg); }
 .tile-chip .trait { vertical-align: middle; }
+
+/* ===== battlefield motion (BoardMotion; only with animations on and no reduced-motion request) ===== */
+.bm-layer { position: fixed; inset: 0; pointer-events: none; z-index: 26; }
+.bm-ghost { position: fixed; border-radius: 8px; will-change: transform, opacity, filter; }
+.bm-in { position: absolute; }
+.bm-in > .card { width: 100% !important; height: 100% !important; }
+.bm-chip { display: flex; align-items: center; height: 100%; padding: 0 8px; border-radius: 6px; background: var(--wt-chip-bg, #111); border: 1px solid var(--wt-edge2, #444); font: 600 12px var(--font); color: var(--wt-ink, #fff); white-space: nowrap; overflow: hidden; }
+.bm-crack { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; pointer-events: none; }
+.bm-crack path { fill: none; stroke: #fff; stroke-width: 1.8; stroke-linecap: round; filter: drop-shadow(0 0 1.5px #000); stroke-dasharray: 160; stroke-dashoffset: 160; }
+.bm-cracked .bm-crack { opacity: 1; }
+.bm-cracked .bm-crack path { animation: bm-crack .26s ease-out forwards; }
+@keyframes bm-crack { to { stroke-dashoffset: 0; } }
+.bm-shard { position: fixed; width: 7px; height: 9px; margin: -4px 0 0 -3px; background: linear-gradient(135deg, #ddd, #555); clip-path: polygon(50% 0, 100% 70%, 30% 100%, 0 40%); }
+.bm-ember { position: fixed; width: 5px; height: 5px; margin: -2px 0 0 -2px; border-radius: 50%; background: #fff; box-shadow: 0 0 8px 2px color-mix(in srgb, var(--accent, #b8a8ff) 70%, #fff); }
+.bm-mote { position: fixed; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: #fff; box-shadow: 0 0 16px 6px color-mix(in srgb, var(--accent, #b8a8ff) 60%, #fff); }
+.bm-ring { position: fixed; border-radius: 50%; translate: -50% -50%; border: 2px solid #fff; }
+.bm-pip.pip-md { position: fixed; width: 24px; height: 24px; margin: -12px 0 0 -12px; box-shadow: 0 0 0 2px #fffc, 0 0 16px 4px #fff8; z-index: 2; }
+@media (prefers-reduced-motion: reduce) { .bm-layer { display: none; } }
