@@ -74,6 +74,7 @@ export function ReplayPage() {
       log={frame.log}
       readOnly
       replay
+      reportable
       onInput={() => undefined}
       result={rep.result ?? null}
       header={

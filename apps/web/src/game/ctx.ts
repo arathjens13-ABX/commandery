@@ -5,6 +5,8 @@ import type { MenuItem } from '../components/Dialogs';
 import type { AttackedBy } from './combat';
 
 export interface GameCtxValue {
+  /** File a card report; absent where there is no real game to report (fixtures). */
+  report?(card?: import('@commandery/shared').CardReportRef | null): void;
   view: GameView;
   you: PlayerId | null;
   readOnly: boolean;

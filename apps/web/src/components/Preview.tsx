@@ -3,6 +3,7 @@ import { create } from 'zustand';
 import type { MouseEvent } from 'react';
 import { CardFrame, type CardDisplay, type CardFaceText } from './CardFrame';
 import { ManaCost, RichText } from './ManaCost';
+import { useReport } from '../game/ReportCard';
 
 /** Bounding box of the hovered element (viewport coordinates). Optional: only set by anchored hovers (deckbuilder). */
 export interface PreviewAnchor {
@@ -116,6 +117,7 @@ export function placeAbove(a: PreviewAnchor, vw: number, vh: number, topLimit = 
 
 export function PreviewHost() {
   const { d, x, anchor, above, pinned, unpin } = usePreview();
+  const report = useReport((s) => s.open);
   if (!d) return null;
   let left = typeof window !== 'undefined' && x > window.innerWidth / 2;
   // keep the preview off the game table's right-hand dock (decision panel / stack / log)
@@ -169,6 +171,11 @@ export function PreviewHost() {
             <button className="btn btn-primary" onClick={unpin} autoFocus>
               Close
             </button>
+            {report && (
+              <button className="btn btn-sm" onClick={() => { unpin(); report({ name: d.name, objectId: d.key }); }}>
+                Report this card
+              </button>
+            )}
           </div>
           {!d.hidden && <CardTextPanel d={d} />}
         </div>

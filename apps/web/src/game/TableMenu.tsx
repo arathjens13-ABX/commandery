@@ -146,6 +146,11 @@ export function TableMenu({ onConcede, onLeave, canPlay }: { onConcede?: (() => 
             </tbody>
           </table>
           <div className="row gap">
+            {g?.report && (
+              <button className="btn btn-sm" onClick={() => { setOpen(false); g.report?.(); }}>
+                Report a card
+              </button>
+            )}
             {onConcede && (
               <button className="btn btn-sm btn-danger" onClick={() => { setOpen(false); onConcede(); }}>
                 Concede

@@ -611,10 +611,15 @@ function addIntrinsicLandAbilities(c: Chars): void {
 /** Keywords may grant synthetic activated abilities / triggers / statics (Equip, Cycling, Prowess...). */
 function synthesizeKeywordScripts(g: G, o: GameObject, c: Chars): void {
   if (c.faceDown && c.keywords.length === 0) return;
+  // a granted offspring/squad cost that was paid (Zinnia): the permanent still has the linked enters ability (702.175b)
+  if (o.zone === 'battlefield' && o.cast?.paid && !c.abilitiesLost) {
+    for (const [kw, key] of [['Offspring', 'offspring'], ['Squad', 'squad']] as const) if (o.cast.paid[key] && !c.keywords.some((k) => keywordName(k) === kw)) c.keywords.push(kw);
+  }
   for (const k of c.keywords) {
     const impl = getKeyword(keywordName(k));
     if (!impl) continue;
-    const arg = keywordArg(k);
+    // "Encore:CardManaCost" / "Scavenge:CardManaCost" (Wire Surgeons, Young Deathclaws): the card's own mana cost
+    const arg = keywordArg(k).replace(/\bCardManaCost\b/, (c.manaCost ?? '').replace(/\{([^}]+)\}/g, ' $1').trim() || '0');
     if (impl.abilities) for (const a of impl.abilities(g, o, arg, c)) c.abilities.push(a);
     if (impl.triggers) for (const t of impl.triggers(g, o, arg)) { c.triggers.push(t.trigger); Object.assign(c.svars, t.svars); }
     if (impl.statics) for (const t of impl.statics(g, o, arg)) { c.statics.push(t.st); Object.assign(c.svars, t.svars); }

@@ -6,6 +6,10 @@ The shared progress doc mirrors this file: https://claude.ai/artifact/WZYRAqupeA
 ## [Unreleased]
 _Next: owner go-live on a host (see docs/DEPLOY.md), then the next improvement loop._
 
+### Report a card
+- **Report** at the table sends a misbehaving card with the whole game attached: decks, seed, every play and what was on screen, so nobody has to describe the board. Also on R (pointer on the card), right-click / long-press, the Menu, the card inspector, the ended-game page and the replay viewer. The note is optional; player names and chat are left out.
+- Reports stay on the server and can be read only with a private key. `npm run reports -w @commandery/server` downloads and replays them (docs/CARD-REPORTS.md). New settings: `REPORTS_PUBLIC_KEY`, `BUILD_SHA`.
+
 ### Table animations: hits with a source
 - **Every hit comes from somewhere**: when a spell, ability or attacker deals damage, a streak flies from the source (the stack item, or the creature) to its target and lands with an impact burst. Attackers lunge toward what they hit first. Players' mats jolt and flash red when they take damage.
 - **Life totals drain instead of snapping**: the life orb counts down (or up) as each hit lands, with a big -3 / +4 rising above it. Lifelink shows a teal streak from the creature into its controller's life.

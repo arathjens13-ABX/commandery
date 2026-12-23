@@ -1075,7 +1075,13 @@ function potentialResourceReduction(g: G, player: PlayerId, obj: GameObject, c: 
 }
 /** Optimistic cost for the "can I cast this" check: convoke can also pay colored symbols (the exact split is chosen at payment). */
 function reduceForAffordability(g: G, player: PlayerId, o: GameObject, slots: CostSlot[]): CostSlot[] {
-  const c = chars(g, o);
+  let c = chars(g, o);
+  // "artifact spells you cast have convoke" (Chief Engineer): only true once it's a spell, so look at it as one
+  if (o.zone !== 'stack' && activeStatics(g, 'Continuous').some((sc) => sc.st.params.AffectedZone === 'Stack' && /Convoke|Delve|Improvise/.test(sc.st.params.AddKeyword ?? ''))) {
+    const probe: GameObject = { ...o, id: `${o.id}~cast`, zone: 'stack', controller: player, cast: { from: o.zone, x: 0, kicked: 0, manaSpent: 0, colorsSpent: [] } };
+    g.s.objects[probe.id] = probe;
+    try { g.charCache.delete(probe.id); c = structuredClone(chars(g, probe)); } finally { delete g.s.objects[probe.id]; g.charCache.delete(probe.id); }
+  }
   const kinds = payKindsOf(c);
   if (!kinds.length) return slots;
   let out = addGeneric(slots, -potentialResourceReduction(g, player, o, c));
@@ -1867,6 +1873,11 @@ export function* castSpell(g: G, player: PlayerId, objId: ObjectId, optionKey: n
   (ti.cast[player] ??= []).push({ id: moved.id, cardId: moved.cardId, types: chNow.types, cmc: chNow.cmc, colors: chNow.colors });
   g.player(player).spellsCast++;
   g.s.stormCount++;
+  // "The first spell you cast each turn has cascade" (Maelstrom Nexus): counting this spell must not take the grant away from it
+  g.touch();
+  const after = chars(g, moved).keywords;
+  const lost = chNow.keywords.filter((k) => !after.includes(k));
+  if (lost.length) g.s.effects.push({ id: ++g.s.nextMisc, ts: g.ts(), turn: g.s.turn, controller: player, source: moved.id, duration: 'forever', objs: [moved.id], mods: { addKeywords: lost } });
   if (limKey) { const t = (ti.tally ??= {}); t[limKey] = (t[limKey] ?? 0) + 1; }
   g.log(`${g.pn(player)} casts ${faceDownCast ? 'a face-down creature spell' : g.r(moved)}${item.alt ? ` (${item.alt})` : ''}${Object.values(item.targets).flat().length ? ' targeting ' + describeTargets(g, Object.values(item.targets).flat()) : ''}.`, { kind: 'action', player });
   g.touch();
