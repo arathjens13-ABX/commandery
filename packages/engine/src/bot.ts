@@ -52,7 +52,7 @@ export function botRespond(game: Game, player: PlayerId): DecisionResponse {
   const aux = game.pendingAux();
   let resp: DecisionResponse;
   try {
-    resp = decide(game, game.g, d, aux, player);
+    resp = decide(game, game.g, d, aux, d.player);
   } catch {
     resp = defaultResponse(d, aux);
   }

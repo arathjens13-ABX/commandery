@@ -417,3 +417,18 @@ registerEffect('ChangeSpeed', {
     }
   },
 });
+
+// "You control target player during that player's next turn." (Mindslaver, Emrakul, Worst Fears; 723)
+registerEffect('ControlPlayer', {
+  handledParams: ['Defined', 'Controller', 'Combat'],
+  *resolve(ctx, ab) {
+    const g = ctx.g;
+    const by = ab.params.Controller ? resolveDefined(ctx, ab.params.Controller).players[0] : ctx.controller;
+    if (!by) return;
+    for (const player of playersOf(ctx, ab, 'You')) {
+      (g.s.controlNext ??= []).push({ player, by, ...(ab.params.Combat === 'True' ? { combat: true } : {}) });
+      g.log(`${g.pn(by)} will control ${g.pn(player)} ${ab.params.Combat === 'True' ? "during that player's next combat phase" : "during that player's next turn"}.`);
+    }
+    g.touch();
+  },
+});

@@ -685,3 +685,11 @@ export function* simultaneous<T>(g: G, body: () => Gen<T>): Gen<T> {
   for (const ev of batch.events) emit(g, ev, batch.lkis);
   return result;
 }
+
+/** Who answers a decision that belongs to `player`: whoever controls them right now (723.5). */
+export function actorFor(g: G, player: PlayerId): PlayerId {
+  const c = g.s.controlled;
+  if (!c || c.player !== player || g.player(c.by).status !== 'playing') return player;
+  if (c.combat && !['beginCombat', 'declareAttackers', 'declareBlockers', 'firstStrikeDamage', 'combatDamage', 'endCombat'].includes(g.s.step)) return player;
+  return c.by;
+}
