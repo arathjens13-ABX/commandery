@@ -80,10 +80,18 @@ registerKeyword('Persist', {
 
 registerKeyword('etbCounter', {
   replacements(_g, _o, arg) {
-    const [type, num] = arg.split(':');
+    const [type, num, cond] = arg.split(':');
+    // the optional third field is a condition: "CheckSVar$ X | SVarCompare$ LT2", "Revolt$ True", "Adamant$ Blue", "ValidCard$ Card.Self+escaped"
+    const c = Object.fromEntries((cond ?? '').split('|').map((x) => x.split('$')).filter((x) => x.length >= 2).map((x) => [x[0].trim(), x.slice(1).join('$').trim()]));
+    const svars: Record<string, string> = {};
+    let extra = '';
+    if (c.CheckSVar) extra += ` | ConditionCheckSVar$ ${c.CheckSVar} | ConditionSVarCompare$ ${c.SVarCompare ?? 'GE1'}`;
+    if (c.IsPresent) extra += ` | ConditionPresent$ ${c.IsPresent}`;
+    if (c.Revolt) { extra += ' | ConditionCheckSVar$ KWRevolt | ConditionSVarCompare$ GE1'; svars.KWRevolt = 'Count$Revolt.1.0'; }
+    if (c.Adamant) extra += ` | Adamant$ ${c.Adamant}`;
     return [{
-      repl: { kind: 'R', api: 'Moved', params: { ValidCard: 'Card.Self', Destination: 'Battlefield', ReplaceWith: 'KWEtbCounter', Description: 'enters with counters' }, raw: '' },
-      svars: { KWEtbCounter: `DB$ PutCounter | ETB$ True | Defined$ Self | CounterType$ ${type} | CounterNum$ ${num ?? '1'}` },
+      repl: { kind: 'R', api: 'Moved', params: { ValidCard: c.ValidCard ?? 'Card.Self', Destination: 'Battlefield', ReplaceWith: 'KWEtbCounter', Description: 'enters with counters' }, raw: '' },
+      svars: { ...svars, KWEtbCounter: `DB$ PutCounter | ETB$ True | Defined$ Self | CounterType$ ${type} | CounterNum$ ${num ?? '1'}${extra}` },
     }];
   },
 });

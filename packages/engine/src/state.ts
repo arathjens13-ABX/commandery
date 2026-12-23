@@ -44,7 +44,7 @@ export interface GameObject {
   remembered: string[]; // object ids or "p:<player>"
   imprinted: string[];
   /** Info captured when cast / put on the battlefield (kicker, X, from zone) for Count$Kicked etc. */
-  cast?: { from: ZoneName; x: number; kicked: number; alt?: string; manaSpent: number; colorsSpent: Color[]; /** optional costs paid as it was cast: offspring, squad (times), promised (gift player), casualty... */ paid?: Record<string, number | string | boolean>; /** the object whose may-play permission it was cast with (MayPlaySource) */ via?: ObjectId };
+  cast?: { from: ZoneName; x: number; kicked: number; alt?: string; manaSpent: number; colorsSpent: Color[]; byColor?: Partial<Record<Color, number>>; /** optional costs paid as it was cast: offspring, squad (times), promised (gift player), casualty... */ paid?: Record<string, number | string | boolean>; /** the object whose may-play permission it was cast with (MayPlaySource) */ via?: ObjectId };
   /** Adventure: card is in exile "on an adventure" (may be cast as creature later). */
   onAdventure?: boolean;
   /** Foretell (702.143): the turn this card was foretold (exiled face down); it may be cast for its foretell cost on a later turn. */
@@ -323,7 +323,7 @@ export interface StackItem {
   /** Unsupported -> manualResolve on resolution */
   manual?: boolean;
   /** Mana ability style (never on the stack, kept for completeness) */
-  manaSpent?: { total: number; colors: Color[] };
+  manaSpent?: { total: number; colors: Color[]; byColor?: Partial<Record<Color, number>> };
   /** Spell-specific: face index being cast. */
   faceIndex?: number;
   /** Alternate state for replacement ("additional cost paid") */
