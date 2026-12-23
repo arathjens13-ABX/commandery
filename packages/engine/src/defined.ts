@@ -106,6 +106,13 @@ export function resolveDefined(ctx: Ctx, def: string | undefined, ownTargets?: T
       case 'Player': case 'Players': out.players.push(...g.alivePlayers().map((p) => p.id)); break;
       case 'Player.Other': out.players.push(...g.opponents(ctx.controller)); break;
       case 'Targeted': refToResult(ctx, targets, out); break;
+      // the cards revealed or chosen to pay an additional cost (Behold, Close Encounter)
+      case 'RevealedCards': for (const c of (ctx.scratch.revealedCost ?? ctx.item?.scratch?.revealedCost ?? []) as GameObject[]) { const o = g.obj(c.id) ?? objOrLki(ctx, c.id); if (o) out.objects.push(o); } break;
+      case 'BottomOfLibrary': { const id = g.s.lists[ctx.controller].library[0]; const o = id ? g.obj(id) : undefined; if (o) out.objects.push(o); break; }
+      case 'RememberedFirst': remToResult(ctx, ctx.remembered.slice(0, 1), out); break;
+      case 'NonOpponent': out.players.push(...g.alivePlayers().map((p) => p.id).filter((id) => !g.opponents(ctx.controller).includes(id))); break;
+      // "enchanted creature" after the Aura was returned to hand to pay the cost (Krasis Incubation)
+      case 'AttachedBy Returned': for (const c of (ctx.scratch.exiled ?? ctx.item?.scratch?.exiled ?? []) as GameObject[]) { const o = c.attachedTo ? g.obj(c.attachedTo) : undefined; if (o) out.objects.push(o); } break;
       // "You and target opponent each draw two cards" (Princess Irulan, Words of Wisdom-likes)
       case 'TargetedAndYou': refToResult(ctx, targets, out); if (!out.players.includes(ctx.controller)) out.players.unshift(ctx.controller); break;
       case 'ParentTarget': refToResult(ctx, ctx.parentTargets ?? targets, out); break;
@@ -179,6 +186,7 @@ export function resolveDefined(ctx: Ctx, def: string | undefined, ownTargets?: T
       }
       case 'NextPlayerToYourLeft': out.players.push(g.nextPlayer(ctx.controller)); break;
       case 'NextPlayerToYourRight': { const ord = g.apnap(ctx.controller); if (ord.length > 1) out.players.push(ord[ord.length - 1]); break; }
+      case 'Top_2_OfLibrary': case 'Top_3_OfLibrary': case 'Top_4_OfLibrary': case 'Top_5_OfLibrary': { for (const id of g.s.lists[ctx.controller].library.slice(-Number(d[4])).reverse()) { const o = g.obj(id); if (o) out.objects.push(o); } break; }
       case 'TopOfLibrary': { const id = g.s.lists[ctx.controller].library.at(-1); const o = id ? g.obj(id) : undefined; if (o) out.objects.push(o); break; }
       case 'ReplacedPlayer': { const pl = ctx.scratch.replacedPlayer as string | undefined; if (pl) out.players.push(pl as never); break; }
       case 'ReplacedCard': case 'ReplacedTarget': { const o = ctx.scratch.replacedCard as GameObject | undefined; if (o) out.objects.push(o); break; }

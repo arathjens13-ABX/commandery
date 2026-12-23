@@ -102,7 +102,13 @@ function* runOneInner(ctx: Ctx, ab: ScriptAbility): Gen<void> {
   }
   // "AB$ ... | Cost$ ..." inside a triggered / delayed / sub-ability chain: "you may pay [cost]. If you do, ..." (the root of an
   // activated ability has already had its cost paid at activation time, and spells pay at cast time).
-  if (ab.kind === 'AB' && p.Cost && p.Cost !== '0' && ctx.item && ctx.item.kind === 'triggered') {
+  const repeated = /^Mana<(.+)\\NumTimes>$/.exec(p.Cost ?? '');
+  if (ab.kind === 'AB' && repeated && ctx.item && ctx.item.kind === 'triggered') {
+    // "you may pay {1}{U} any number of times" (the Adversaries, Tranquil Frillback)
+    const times = yield* offerRepeatedCost(ctx, repeated[1], p.AnnounceMax ? Number(p.AnnounceMax) : 99);
+    if (!times) { ctx.scratch.__abortChain = true; return; }
+    ctx.svars = { ...ctx.svars, [p.Announce ?? 'NumTimes']: String(times) };
+  } else if (ab.kind === 'AB' && p.Cost && p.Cost !== '0' && ctx.item && ctx.item.kind === 'triggered') {
     const paid = yield* offerUnlessCost(ctx, ctx.controller, p.Cost, true, true);
     if (!paid) { ctx.scratch.__abortChain = true; return; } // "you may pay X. If you do, ...": the sub-abilities are part of "if you do"
 
@@ -147,6 +153,28 @@ export function resolveDefinedPlayers(ctx: Ctx, def: string): PlayerId[] {
   const r = resolveDefined(ctx, def);
   const out = [...r.players];
   return [...new Set(out)].filter((x) => ctx.g.s.players.some((pl) => pl.id === x && pl.status === 'playing'));
+}
+
+/** Pay a mana cost any number of times (up to `max`): asks how many, limited to what can be paid. Returns the number paid. */
+function* offerRepeatedCost(ctx: Ctx, cost: string, max: number): Gen<number> {
+  const g = ctx.g;
+  const pc = parseCosts(cost);
+  if (pc.unsupported.length || !pc.slots.length) throw new EngineUnsupported(`repeated cost ${cost}`);
+  const times = (n: number) => Array.from({ length: n }, () => pc.slots).flat();
+  let most = 0;
+  while (most < max && canAffordSlots(g, ctx.controller, times(most + 1))) most++;
+  if (!most) return 0;
+  const resp = yield {
+    kind: 'chooseOption', purpose: 'optional', player: ctx.controller, sourceId: ctx.source?.id,
+    prompt: `${ctx.sourceName}: pay ${pc.manaText} how many times?`, options: Array.from({ length: most + 1 }, (_, i) => ({ id: String(i), label: i ? `${i}` : "Don't pay" })), min: 1, max: 1, cancellable: false,
+  };
+  const n = resp.kind === 'options' ? Math.max(0, Math.min(most, Number(resp.ids[0]) || 0)) : 0;
+  if (!n) return 0;
+  const snap = structuredClone(g.s);
+  const ok = yield* payManaCostFor(g, ctx.controller, { ...pc, slots: times(n) }, ctx.source, ctx, true);
+  if (!ok) { restoreSnapshot(g, snap); return 0; }
+  g.log(`${g.pn(ctx.controller)} pays ${pc.manaText} ${n} time${n === 1 ? '' : 's'} for ${ctx.sourceName}.`, { kind: 'game', player: ctx.controller });
+  return n;
 }
 
 /** "...unless [player] pays X": returns true if the payer paid. */
