@@ -7,8 +7,11 @@ import { create } from 'zustand';
 import { useSettings } from '../lib/settings';
 import { useToasts } from '../net/stores';
 
-/** Card-art health: `failed` once the image service could not be reached repeatedly; `epoch` bumps on retry so hooks refetch. */
-export const useImageHealth = create<{ failed: boolean; epoch: number }>(() => ({ failed: false, epoch: 0 }));
+/** Card-art health: `failed` once the image service could not be reached repeatedly; `epoch` bumps on retry so hooks refetch;
+ *  `broken` holds the addresses of pictures that did not load although the lookup worked (some networks block only the picture host). */
+export const useImageHealth = create<{ failed: boolean; epoch: number; broken: ReadonlySet<string> }>(() => ({ failed: false, epoch: 0, broken: new Set() }));
+/** This many pictures failing means the host is blocked or down, not that one picture is missing. */
+export const BROKEN_NOTICE = 3;
 
 export interface ImageSet {
   /** Per face (index 0 = front). */
@@ -58,6 +61,7 @@ function schedulePersist() {
 }
 
 function settle(k: string, v: ImageSet | null, persist: boolean) {
+  if (!v && !persist) v = mem.get(k) ?? null; // a failed refresh keeps what we had
   mem.set(k, v);
   if (persist) {
     dirty.set(k, v);
@@ -105,6 +109,7 @@ async function flush() {
     const res = await fetch('https://api.scryfall.com/cards/collection', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      signal: AbortSignal.timeout?.(15_000), // a blocked network can leave a request hanging instead of refusing it
       body: JSON.stringify({ identifiers: batch.map((b) => ({ set: b.scryfallSet.toLowerCase(), collector_number: b.collectorNumber })) }),
     });
     if (res.status === 429) {
@@ -154,9 +159,10 @@ export function resolveImage(ref: ImageRef | undefined | null): Promise<ImageSet
     if (queued.has(k)) return;
     queued.add(k);
     void idbGet<ImageSet | null>('images', k).then((cached) => {
-      // sets saved before the artist was kept are fetched again, once
-      if (cached !== undefined && cached !== null && cached.artist !== undefined) settle(k, cached, false);
-      else {
+      if (cached) settle(k, cached, false);
+      // sets saved before the artist was kept are shown as they are and looked up again for the credit line
+      if (cached?.artist === undefined) {
+        queued.add(k);
         queue.push(ref);
         if (!timer) timer = setTimeout(flush, 60); // small debounce so one render pass batches together
       }
@@ -169,7 +175,20 @@ export function retryImages(): void {
   for (const [k, v] of [...mem.entries()]) if (v === null) mem.delete(k);
   failures = 0;
   blockedUntil = 0;
-  useImageHealth.setState({ failed: false, epoch: useImageHealth.getState().epoch + 1 });
+  useImageHealth.setState({ failed: false, epoch: useImageHealth.getState().epoch + 1, broken: new Set() });
+}
+
+function onPictureError(e: Event): void {
+  const img = e.target;
+  if (!(img instanceof HTMLImageElement) || !/^https:\/\/cards\.scryfall\.io\//.test(img.src)) return;
+  const { broken } = useImageHealth.getState();
+  if (broken.has(img.src)) return;
+  useImageHealth.setState({ broken: new Set(broken).add(img.src) });
+  if (broken.size + 1 === BROKEN_NOTICE) useToasts.getState().push('Card pictures are not loading, so cards are shown as text. A VPN, work network or ad blocker can cause this.', 'info');
+}
+if (typeof document !== 'undefined') {
+  document.addEventListener('error', onPictureError, true); // picture errors do not bubble
+  window.addEventListener('online', retryImages);
 }
 
 export function cachedImage(ref: ImageRef | undefined | null): ImageSet | null | undefined {
@@ -196,5 +215,6 @@ export function useImageSet(ref: ImageRef | undefined | null): ImageSet | null {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [k, off, epoch]);
-  return off ? null : set;
+  const broken = useImageHealth((s) => !!set && [...set.normal, ...set.small, ...(set.large ?? [])].some((u) => s.broken.has(u)));
+  return off || broken ? null : set;
 }

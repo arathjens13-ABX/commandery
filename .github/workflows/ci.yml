@@ -55,11 +55,16 @@ jobs:
       - name: Engine soak (10 bot games, invariants + replay checks)
         run: npm run soak -w @commandery/engine -- 10
 
-      - name: Install Chromium for browser tests
-        run: npx playwright install --with-deps chromium
+      - name: Install browsers for browser tests
+        run: npx playwright install --with-deps chromium firefox webkit
 
       - name: Browser tests (real server, engine and client in Chromium)
         run: npm run e2e
+
+      - name: Browser tests in Firefox and WebKit (Safari's engine)
+        run: npm run e2e -- --output test-results-other
+        env:
+          E2E_BROWSERS: firefox,webkit
 
       - name: Upload browser test report
         if: failure()
@@ -69,6 +74,7 @@ jobs:
           path: |
             e2e/playwright-report
             e2e/test-results
+            e2e/test-results-other
           retention-days: 7
 
   docker:

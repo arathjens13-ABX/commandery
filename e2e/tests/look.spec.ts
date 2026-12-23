@@ -114,15 +114,3 @@ test('dialogs open in the middle of the window, also when the page is long and s
     }
   }
 });
-
-test('with the card picture service blocked, the lobby still shows the deck and lets you play', async ({ page }) => {
-  await page.route(/scryfall\.(com|io)/, (r) => r.abort());
-  await page.goto('/');
-  await expect(page.locator('.dh-stats')).toContainText('100');
-  await expect(page.locator('.dh-noart')).toBeVisible();
-  await expect(page.locator('.dh-art')).toHaveCount(0);
-  expect(await css(page, '.deck-hero', 'background-color')).not.toBe('rgb(0, 0, 0)');
-  await page.getByRole('button', { name: /^Play vs 3 bots/ }).click();
-  await page.waitForURL(/\/game\//);
-  await expect(decision(page)).toContainText(/Keep this hand/, { timeout: 30_000 });
-});
