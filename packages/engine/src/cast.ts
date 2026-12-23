@@ -931,6 +931,8 @@ export function castOptionsFor(g: G, player: PlayerId, obj: GameObject): CastOpt
       else if (kn === 'Mutate') alt = 'mutate';
       else if (kn === 'Warp') alt = 'warp';
       else if (kn === 'Bestow') alt = 'bestow';
+      // Impending N (702.176): a cheaper cost; it arrives with N time counters and isn't a creature until the last is gone
+      else if (kn === 'Impending') { alt = 'impending'; costStr = keywordArg(k).split(':')[1] ?? ''; }
       else if (kn === 'Emerge') alt = 'emerge';
       // Spectacle (702.137): if an opponent lost life this turn
       else if (kn === 'Spectacle') { alt = 'spectacle'; ok = g.opponents(player).some((p) => g.player(p).lifeLost > 0); }

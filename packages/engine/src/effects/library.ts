@@ -48,7 +48,7 @@ registerEffect('PeekAndReveal', {
 
 registerEffect('DigUntil', {
   handledParams: ['Defined', 'ValidTgts', 'TgtPrompt', 'Valid', 'ValidDescription', 'Amount', 'FoundDestination', 'RevealedDestination', 'RevealedLibraryPosition', 'FoundLibraryPosition',
-    'RevealRandomOrder', 'RememberFound', 'RememberRevealed', 'ImprintFound', 'Shuffle', 'Tapped', 'IsCurse', 'NoReveal', 'MaxRevealed', 'AILogic', 'GainControl', 'OptionalFoundMove', 'Attacking', 'NoMoveRevealed', 'ImprintRevealed', 'ForgetOtherRemembered'],
+    'RevealRandomOrder', 'RememberFound', 'RememberRevealed', 'ImprintFound', 'Shuffle', 'Tapped', 'IsCurse', 'NoReveal', 'MaxRevealed', 'AILogic', 'GainControl', 'OptionalFoundMove', 'Attacking', 'NoMoveRevealed', 'ImprintRevealed', 'ForgetOtherRemembered', 'NoPutDesc'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;
