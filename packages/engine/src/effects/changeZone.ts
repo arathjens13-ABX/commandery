@@ -10,13 +10,14 @@ import { registerEffect, getEffect } from '../registry.js';
 import type { Ctx } from '../registry.js';
 import { moveObject, shuffleLibrary, simultaneous, attachTo, hasProtectionFrom, type MoveOpts } from '../ops.js';
 import type { GameObject, Mods } from '../state.js';
+import type { G } from '../core.js';
 import type { Color } from '@commandery/shared';
 import { chars, parseInlineScript, CARD_TYPES, COLOR_NAME } from '../characteristics.js';
 import type { Gen } from '../util.js';
 import { subjects, num, chooseCards } from './util.js';
 import { matchesFilter, filterCtxFor } from '../filters.js';
 import { resolveDefined } from '../defined.js';
-import { evalNum } from '../values.js';
+import { counterKey, evalNum } from '../values.js';
 import type { ScriptAbility } from '@commandery/shared';
 import { emit } from '../events.js';
 
@@ -71,7 +72,7 @@ function moveOptsFor(ctx: Ctx, ab: ScriptAbility, chooser: PlayerId): MoveOpts {
   else o.controller = undefined;
   if (p.LibraryPosition !== undefined) o.position = parseInt(p.LibraryPosition, 10) < 0 ? 'bottom' : 'top';
   if (p.FaceDown === 'True' || (p.ExileFaceDown === 'True' && (p.Destination ?? '').toLowerCase() === 'exile')) o.faceDown = true;
-  if (p.WithCountersType) o.counters = { [p.WithCountersType]: p.WithCountersAmount ? parseInt(p.WithCountersAmount, 10) || 1 : 1 };
+  if (p.WithCountersType) o.counters = { [counterKey(p.WithCountersType)]: p.WithCountersAmount ? parseInt(p.WithCountersAmount, 10) || 1 : 1 };
   void chooser;
   return o;
 }
@@ -364,7 +365,9 @@ registerEffect('ChangeZone', {
         g.s.revealed.push({ id: ++g.s.nextReveal, cards: chosen.map((o) => o.id), by: searcher, to: 'all', reason: ctx.sourceName });
         g.log(`${g.pn(searcher)} reveals ${chosen.map((o) => g.r(o)).join(', ')}.`);
       }
+      let placed: string[] = [];
       if (origins.length === 1 && origins[0] === dest && dest === 'library') {
+        placed = chosen.map((o) => o.id);
         // "search, reveal, then ..." only remembers the cards
         if (p.RememberChanged === 'True') ctx.remembered.push(...chosen.map((o) => o.id));
       } else {
@@ -401,6 +404,7 @@ registerEffect('ChangeZone', {
           }
           if (m) { moved.push(m); if (p.RememberChanged === 'True') ctx.remembered.push(m.id); imprintMoved(ctx, ab, m); if (holdHost && m.zone === 'exile') { const sp = (holdHost.special ??= {}); sp.holds = (sp.holds ? `${sp.holds},` : '') + `${m.id}:${fromZone}`; g.touch(); } }
         }
+        if (dest === 'library') placed = moved.map((o) => o.id);
         if (moved.length) g.log(`${g.pn(searcher)} puts ${moved.map((o) => ((dest === 'hand' || dest === 'library') && (fromLibrary || origins.includes('hand')) ? 'a card' : g.r(o))).join(', ')} into the ${dest}.`);
       }
       // "shuffle that pile" (Mangara's Tome): the order the face-down cards are later taken in is random
@@ -408,9 +412,22 @@ registerEffect('ChangeZone', {
       if (fromLibrary && p.Shuffle !== 'False' && p.NoShuffle !== 'True') {
         shuffleLibrary(g, owner);
       }
+      // "then shuffle and put that card on top" (Vampiric Tutor, Mystical Tutor): the card goes to its place after the shuffle
+      if (p.LibraryPosition !== undefined && placed.length) placeInLibrary(g, owner, placed, parseInt(p.LibraryPosition, 10) || 0);
     }
   },
 });
+
+/** Move cards already in `owner`'s library to `position` counted from the top (0 = on top, negative = bottom). The top is the end of the list. */
+function placeInLibrary(g: G, owner: PlayerId, ids: string[], position: number): void {
+  const lib = g.s.lists[owner].library;
+  const moving = lib.filter((id) => ids.includes(id));
+  if (!moving.length) return;
+  const rest = lib.filter((id) => !ids.includes(id));
+  rest.splice(position < 0 ? 0 : Math.max(0, rest.length - position), 0, ...moving);
+  lib.splice(0, lib.length, ...rest);
+  g.touch();
+}
 
 /** Imprint$ True (Isochron Scepter, Chrome Mox): the card is imprinted on — and, in exile, "exiled with" — the source. */
 export function imprintMoved(ctx: Ctx, ab: { params: Record<string, string | undefined> }, m: GameObject): void {

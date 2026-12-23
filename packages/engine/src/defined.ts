@@ -22,6 +22,13 @@ export function objOrLki(ctx: Ctx, id: string): GameObject | undefined {
   return ctx.g.s.objects[id] ?? ctx.g.s.lki[id]?.obj;
 }
 
+/** The card a trigger is about. A token that left the battlefield has no new object, so it is read as it last existed. */
+function leftCard(ctx: Ctx): GameObject | undefined {
+  const ev = ctx.event;
+  const id = ev?.card ?? ev?.oldId;
+  return id ? objOrLki(ctx, id) : undefined;
+}
+
 function refToResult(ctx: Ctx, refs: TargetRef[], out: DefinedResult, follow = false): void {
   for (const t of refs) {
     if (t.kind === 'player') out.players.push(t.id);
@@ -278,9 +285,9 @@ export function resolveDefined(ctx: Ctx, def: string | undefined, ownTargets?: T
         break;
       }
       case 'FlippedTails': out.players.push(...((ctx.scratch.flippedTails as string[] | undefined) ?? [])); break;
-      case 'TriggeredCardOpponent': { const o = ev?.card ? objOrLki(ctx, ev.card) : undefined; if (o) out.players.push(...g.opponents(o.controller)); break; }
+      case 'TriggeredCardOpponent': { const o = leftCard(ctx); if (o) out.players.push(...g.opponents(o.controller)); break; }
       case 'NonTriggeredCardController': case 'NonTriggeredCardOwner': {
-        const o = ev?.card ? objOrLki(ctx, ev.card) : undefined;
+        const o = leftCard(ctx);
         const not = o ? (d === 'NonTriggeredCardOwner' ? o.owner : o.controller) : ev?.player;
         for (const p of g.alivePlayers()) if (p.id !== not) out.players.push(p.id);
         break;
@@ -293,8 +300,8 @@ export function resolveDefined(ctx: Ctx, def: string | undefined, ownTargets?: T
       // a card that just entered the battlefield is its own "LKI copy" (Frontier Siege's fight); otherwise the card as it last existed
       case 'TriggeredCardLKICopy': case 'TriggeredCardLKI': if (ev?.to === 'battlefield' && ev.card && g.obj(ev.card)) out.objects.push(g.obj(ev.card)!); else if (ev?.oldId || ev?.card) { const o = (ev.oldId ? objOrLki(ctx, ev.oldId) : undefined) ?? (ev.card ? objOrLki(ctx, ev.card) : undefined); if (o) out.objects.push(o); } break;
       case 'TriggeredCardLKIController': if (ev?.oldId || ev?.card) { const o = objOrLki(ctx, (ev.oldId ?? ev.card)!); if (o) out.players.push(o.controller); } break;
-      case 'TriggeredCardController': if (ev?.card) { const o = objOrLki(ctx, ev.card); if (o) out.players.push(o.controller); } break;
-      case 'TriggeredCardOwner': if (ev?.card) { const o = objOrLki(ctx, ev.card); if (o) out.players.push(o.owner); } break;
+      case 'TriggeredCardController': { const o = leftCard(ctx); if (o) out.players.push(o.controller); break; }
+      case 'TriggeredCardOwner': { const o = leftCard(ctx); if (o) out.players.push(o.owner); break; }
       case 'TriggeredCauser': { const c = ev?.extra?.causer; if (typeof c === 'string') out.players.push(c); break; }
       case 'TriggeredPlayer': case 'TriggeredActivator': case 'TriggeredCardController.': if (ev?.player) out.players.push(ev.player); break;
       case 'TriggeredSourceCard': case 'TriggeredSource': case 'TriggeredSourceLKICopy': case 'TriggeredSources': if (ev?.source) { const o = objOrLki(ctx, ev.source); if (o) out.objects.push(o); } break;

@@ -121,6 +121,8 @@ export function* moveObject(g: G, id: ObjectId, to: ZoneName, opts: MoveOpts = {
   if (!opts.raw) {
     const r = yield* applyReplacements(g, ev);
     if (r.prevented) return null;
+    // "... If you don't, put it into its owner's graveyard" (Mox Diamond): the replacement already moved the card
+    if (!g.s.objects[old.id]) return null;
     ev = r.ev;
     dest = ev.to ?? dest;
   }
