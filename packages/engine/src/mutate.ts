@@ -5,7 +5,9 @@ import type { CardFace, ScriptAbility } from '@commandery/shared';
 import type { G } from './core.js';
 import type { GameObject } from './state.js';
 import type { Gen } from './util.js';
-import { registerKeyword, registerTrigger, registerValue, registerFilterProp } from './registry.js';
+import { registerKeyword, registerTrigger, registerValue, registerFilterProp, registerEffect } from './registry.js';
+import { enterAttacking } from './combat.js';
+import { moveObject, simultaneous } from './ops.js';
 import { validCard } from './triggers/common.js';
 import { emit } from './events.js';
 
@@ -64,3 +66,41 @@ registerKeyword('Mutate', { passive: true }); // cast.ts castOptionsFor / castSp
 registerTrigger('Mutates', { handledParams: ['ValidCard'], events: ['Mutates'], matches(tc, ev) { return validCard(tc, ev); } });
 registerValue('Count$TimesMutated', (ctx) => ctx.source?.mergedParts?.length ?? 0);
 registerFilterProp('IsMutated', (_fc, c) => typeof c !== 'string' && !!c.mergedParts?.length);
+
+// Meld (701.42): exile both cards of the pair, then one permanent with the back face comes back; when it leaves, both cards go along.
+registerEffect('Meld', {
+  handledParams: ['Name', 'Primary', 'Secondary', 'SecondaryType', 'Tapped', 'Attacking'],
+  *resolve(ctx, ab) {
+    const g = ctx.g;
+    const p = ab.params;
+    const mine = (name: string | undefined, not?: GameObject) => g.battlefieldOf(ctx.controller).find((o) => o !== not && o.owner === ctx.controller && g.nameOf(o) === name);
+    const first = ctx.source && g.obj(ctx.source.id)?.zone === 'battlefield' && ctx.source.owner === ctx.controller && g.nameOf(g.obj(ctx.source.id)!) === p.Primary ? g.obj(ctx.source.id)! : mine(p.Primary);
+    const second = first ? mine(p.Secondary, first) : undefined;
+    if (!first || !second) return;
+    // tokens and copies can't meld: they are exiled and stay there (701.42b)
+    const real = !first.isToken && !second.isToken && !first.copyFace && !second.copyFace;
+    let a: GameObject | null = null, b: GameObject | null = null;
+    yield* simultaneous(g, function* () {
+      a = yield* moveObject(g, first.id, 'exile', {});
+      b = yield* moveObject(g, second.id, 'exile', {});
+    });
+    const top = a as GameObject | null, under = b as GameObject | null;
+    const def = top ? g.def(top) : undefined;
+    const back = def?.faces[1];
+    if (!real || !top || !under || !def || !back) return;
+    // the melded permanent's mana value is the two front faces added together (712.4a)
+    top.copyFace = { ...structuredClone(back), manaCost: `${def.faces[0].manaCost ?? ''}${g.def(under)?.faces[0]?.manaCost ?? ''}` || null } as CardFace;
+    const melded = yield* moveObject(g, top.id, 'battlefield', { controller: ctx.controller, tapped: p.Tapped === 'True' });
+    if (!melded) return;
+    melded.mergedParts = [{ cardId: under.cardId, faceIndex: 0, isToken: false }];
+    // the other card is part of the melded permanent now
+    const pile = g.s.lists[under.zoneOwner].exile;
+    const i = pile.indexOf(under.id);
+    if (i >= 0) pile.splice(i, 1);
+    delete g.s.objects[under.id];
+    g.charCache.clear();
+    g.touch();
+    g.log(`${g.r(melded)} is melded.`);
+    if (p.Attacking === 'True' && g.s.combat) yield* enterAttacking(g, melded, {});
+  },
+});
