@@ -508,3 +508,6 @@ r('SaddledThisTurn', (fc, c) => { const o = obj(c); const s = String(o?.special?
 r('BottomLibrary', (fc, c) => { const o = obj(c); return !!o && o.zone === 'library' && fc.g.s.lists[o.owner].library[0] === o.id; });
 r('ChosenColorSource', (fc, c) => { const o = obj(c); const want = fc.source?.chosen.color; return !!o && !!want && chars(fc.g, o).colors.includes(want as never); });
 r('NotDefinedTriggeredCard', (fc, c) => { const o = obj(c); const t = (fc as { event?: { card?: string; oldId?: string } }).event; return !!o && (!t || (o.id !== t.card && o.id !== t.oldId)); });
+
+// "when CARDNAME phases out" (Ertai's Familiar)
+r('phasedOutSelf', (fc, c) => !!fc.source && obj(c)?.id === fc.source.id);

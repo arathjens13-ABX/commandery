@@ -209,6 +209,12 @@ for (const [mode, type] of [['Shuffled', 'Shuffled'], ['Proliferate', 'Prolifera
   });
 }
 
+registerTrigger('PhaseOut', {
+  handledParams: ['ValidCard'],
+  events: ['PhasedOut'],
+  matches: (tc, ev) => validCard(tc, ev),
+});
+
 registerTrigger('PhaseIn', {
   handledParams: ['ValidCard'],
   events: ['PhasedIn'],

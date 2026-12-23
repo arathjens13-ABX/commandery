@@ -7,7 +7,7 @@ import { chooseCardsPrompt, describeFilter } from '../text.js';
 import type { PlayerId, ZoneName } from '@commandery/shared';
 import { registerEffect, getEffect } from '../registry.js';
 import type { Ctx } from '../registry.js';
-import { moveObject, shuffleLibrary, simultaneous, type MoveOpts } from '../ops.js';
+import { moveObject, shuffleLibrary, simultaneous, attachTo, hasProtectionFrom, type MoveOpts } from '../ops.js';
 import type { GameObject, Mods } from '../state.js';
 import type { Color } from '@commandery/shared';
 import { chars, parseInlineScript, CARD_TYPES, COLOR_NAME } from '../characteristics.js';
@@ -216,7 +216,7 @@ const LAND_TYPES = new Set(['Plains', 'Island', 'Swamp', 'Mountain', 'Forest', '
 const PARAMS = [
   'Origin', 'Destination', 'Defined', 'ValidTgts', 'ThisDefinedAndTgts', 'DifferentNames', 'ChangeType', 'ChangeTypeDesc', 'ChangeNum', 'AnyNumber', 'WithTotalCMC', 'WithTotalPower', 'Exactly', 'SameNameAsEach', 'RememberChanged', 'Reveal', 'Shuffle', 'ShuffleNonMandatory', 'Tapped', 'Attacking', 'Unearth', 'Transformed',
   'Mandatory', 'Optional', 'GainControl', 'LibraryPosition', 'Hidden', 'NoLooking', 'SelectPrompt', 'DefinedPlayer', 'Chooser', 'NoReveal', 'FaceDown', 'WithCountersType', 'LeaveBattlefield', 'NumCards', 'WithMayLook',
-  'WithCountersAmount', 'Imprint', 'Unimprint', 'ImprintLast', 'ForgetChanged', 'TgtZone', 'AtEOT', 'Reorder', 'RememberLKI', 'Fizzle', 'Optional', 'Exiler', 'ExileFaceDown', 'AlreadyRevealed', 'ShareLandType', 'NoShuffle', 'AtRandom', 'OriginAlternative', 'AlternativeDecider', 'AlternativeMessage', 'StaticEffect', 'DestinationAlternative', 'LibraryPositionAlternative', 'DestAltSVar', 'AttachedTo', 'AttachedToPlayer', 'Amount', 'FaceDownSetType', 'FaceDownPower', 'FaceDownToughness', 'Foretold', 'ForetoldCost', 'ExiledWithEffectSource', 'Duration',
+  'WithCountersAmount', 'Imprint', 'Unimprint', 'ImprintLast', 'ForgetChanged', 'TgtZone', 'AtEOT', 'Reorder', 'RememberLKI', 'Fizzle', 'Optional', 'Exiler', 'ExileFaceDown', 'AlreadyRevealed', 'ShareLandType', 'AttachAfter', 'ShuffleChangedPile', 'NoShuffle', 'AtRandom', 'OriginAlternative', 'AlternativeDecider', 'AlternativeMessage', 'StaticEffect', 'DestinationAlternative', 'LibraryPositionAlternative', 'DestAltSVar', 'AttachedTo', 'AttachedToPlayer', 'Amount', 'FaceDownSetType', 'FaceDownPower', 'FaceDownToughness', 'Foretold', 'ForetoldCost', 'ExiledWithEffectSource', 'Duration',
 ];
 
 registerEffect('ChangeZone', {
@@ -260,13 +260,16 @@ registerEffect('ChangeZone', {
       if (!fc.targets) fc.targets = ctx.targets;
       if (!fc.remembered) fc.remembered = ctx.remembered;
       fc.remembered = ctx.remembered;
+      // "an instant card and/or a sorcery card" (ChangeType$ EACH Instant & Sorcery): up to one of each kind
+      // (not yet from the hand: Michelangelo, Improviser waits on a test change)
+      const kinds = p.ChangeType?.startsWith('EACH ') && !origins.includes('hand') ? p.ChangeType.slice(5).split(' & ') : [];
       const cands: GameObject[] = [];
       for (const z of origins) {
         const list = z === 'battlefield' ? g.inZone('battlefield') : g.inZone(z, owner);
-        for (const o of list) if (o.id !== ctx.source?.id || z !== 'battlefield' || true) if (matchesFilter(fc, p.ChangeType ?? 'Card', o)) cands.push(o);
+        for (const o of list) if (kinds.length ? kinds.some((k) => matchesFilter(fc, k, o)) : matchesFilter(fc, p.ChangeType ?? 'Card', o)) cands.push(o);
       }
       // "any number of artifact creature cards with total mana value 6 or less" (Technomancer, Moorland Rescuer)
-      const maxN = p.AnyNumber === 'True' ? cands.length : p.ChangeNum !== undefined ? num(ctx, ab, 'ChangeNum', 1) : 1;
+      const maxN = kinds.length ? kinds.length : p.AnyNumber === 'True' ? cands.length : p.ChangeNum !== undefined ? num(ctx, ab, 'ChangeNum', 1) : 1;
       const fromLibrary = origins.includes('library');
       // a hidden-zone search may "fail to find" (701.19b), but picking among cards already revealed / remembered
       // (Cultivate's "put one onto the battlefield and the other into your hand") is not a search
@@ -281,7 +284,15 @@ registerEffect('ChangeZone', {
       // say where it goes when that is a loss ("return a land you control to its owner's hand": Boros Garrison)
       const where = origins.length === 1 && origins[0] === 'battlefield' && dest === 'hand' ? ' to return to its owner\'s hand' : '';
       let chosen: GameObject[];
-      if (p.ShareLandType === 'True' && maxN > 1) {
+      if (kinds.length) {
+        chosen = [];
+        for (const kind of kinds) {
+          const pool = cands.filter((o) => !chosen.includes(o) && matchesFilter(fc, kind, o));
+          if (!pool.length) continue;
+          const pick = yield* chooseCards(ctx, searcher, pool, mandatory ? 1 : 0, 1, chooseCardsPrompt(1, describeFilter(kind)) + where);
+          if (pick[0]) chosen.push(pick[0]);
+        }
+      } else if (p.ShareLandType === 'True' && maxN > 1) {
         // Myriad Landscape: "up to two basic land cards that share a land type": the first pick limits the rest
         const landTypes = (o: GameObject) => chars(g, o).subtypes.filter((t) => LAND_TYPES.has(t));
         const first = yield* chooseCards(ctx, searcher, cands, Math.min(min, 1), 1, chooseCardsPrompt(1, p.ChangeTypeDesc ?? describeFilter(p.ChangeType)));
@@ -361,11 +372,18 @@ registerEffect('ChangeZone', {
               yield* enterAttacking(g, m, { prefer, like: ctx.source?.id });
             }
             if (p.AtEOT) atNextEndStep(ctx, [m.id], p.AtEOT);
+            // "put it onto the battlefield, then attach it to a creature you control" (Stonehewer Giant)
+            if (p.AttachAfter) {
+              const hosts = g.inZone('battlefield').filter((o) => o.id !== m.id && !o.phasedOut && matchesFilter(fc, p.AttachAfter, o) && !hasProtectionFrom(g, o, m));
+              if (hosts.length) { const [host] = yield* chooseCards(ctx, searcher, hosts, 1, 1, `Attach ${g.r(m)} to which creature?`); if (host) attachTo(g, m, host); }
+            }
           }
           if (m) { moved.push(m); if (p.RememberChanged === 'True') ctx.remembered.push(m.id); imprintMoved(ctx, ab, m); if (holdHost && m.zone === 'exile') { const sp = (holdHost.special ??= {}); sp.holds = (sp.holds ? `${sp.holds},` : '') + `${m.id}:${fromZone}`; g.touch(); } }
         }
         if (moved.length) g.log(`${g.pn(searcher)} puts ${moved.map((o) => ((dest === 'hand' || dest === 'library') && (fromLibrary || origins.includes('hand')) ? 'a card' : g.r(o))).join(', ')} into the ${dest}.`);
       }
+      // "shuffle that pile" (Mangara's Tome): the order the face-down cards are later taken in is random
+      if (p.ShuffleChangedPile === 'True') for (let i = ctx.remembered.length - 1; i > 0; i--) { const j = g.int(i + 1); [ctx.remembered[i], ctx.remembered[j]] = [ctx.remembered[j], ctx.remembered[i]]; }
       if (fromLibrary && p.Shuffle !== 'False' && p.NoShuffle !== 'True') {
         shuffleLibrary(g, owner);
       }
@@ -408,7 +426,7 @@ function followMoved(ctx: Ctx, o: GameObject): GameObject | undefined {
 }
 
 registerEffect('ChangeZoneAll', {
-  handledParams: ['ChangeType', 'Origin', 'Destination', 'Defined', 'DefinedPlayer', 'Tapped', 'RememberChanged', 'LibraryPosition', 'GainControl', 'Shuffle', 'ChangeTypeDesc', 'Chooser', 'UnlessCost', 'Imprint', 'Optional', 'FaceDown', 'ExileFaceDown', 'RandomOrder', 'UseAllOriginZones', 'StaticEffect', 'AlreadyRevealed', 'Duration', 'ChangeNum', 'WithCountersType'],
+  handledParams: ['ChangeType', 'Origin', 'Destination', 'Defined', 'DefinedPlayer', 'Tapped', 'RememberChanged', 'LibraryPosition', 'GainControl', 'Shuffle', 'ChangeTypeDesc', 'Chooser', 'UnlessCost', 'Imprint', 'Optional', 'FaceDown', 'ExileFaceDown', 'RandomOrder', 'UseAllOriginZones', 'StaticEffect', 'AlreadyRevealed', 'Duration', 'ChangeNum', 'WithCountersType', 'AtEOT'],
   aiKind: 'wrath',
   *resolve(ctx, ab) {
     const g = ctx.g;
@@ -439,6 +457,8 @@ registerEffect('ChangeZoneAll', {
     if (p.RandomOrder === 'True') for (let i = cands.length - 1; i > 0; i--) { const j = g.int(i + 1); [cands[i], cands[j]] = [cands[j], cands[i]]; }
     if (p.ChangeNum !== undefined && p.ChangeNum !== 'All') cands.splice(Math.max(0, num(ctx, ab, 'ChangeNum', 1)));
     const moved = yield* moveAll(ctx, ab, cands, dest, ctx.controller);
+    // "...sacrifice them at the beginning of the next end step" (Push the Limit, Rally the Ancestors)
+    if (p.AtEOT && dest === 'battlefield' && moved.length) atNextEndStep(ctx, moved.map((o) => o.id), p.AtEOT);
     if (origins.includes('library') || (dest === 'library' && (p.LibraryPosition === undefined || p.Shuffle === 'True'))) for (const pl of g.alivePlayers()) if (p.Shuffle !== 'False') shuffleLibrary(g, pl.id);
     if (moved.length) g.log(`${ctx.sourceName} moves ${moved.length} card${moved.length > 1 ? 's' : ''} to the ${dest}.`);
   },
