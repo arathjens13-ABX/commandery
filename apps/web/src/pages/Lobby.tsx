@@ -1,11 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { getItem, setItem } from '../lib/storage';
-import { DeckBar } from '../lobby/DeckBar';
 import { syncDeckChoice } from '../lobby/deckChoice';
 import { Hall } from '../lobby/Hall';
 import { InviteJoin } from '../lobby/InviteJoin';
-import { PlayModes } from '../lobby/PlayModes';
+import { LobbyHero } from '../lobby/LobbyHero';
 import { Rail } from '../lobby/Rail';
 import { TableRoom } from '../lobby/TableRoom';
 import { useDecks } from '../decks/deckStore';
@@ -20,7 +19,7 @@ function Welcome() {
   return (
     <p className="welcome">
       <span>
-        <strong>Commander in your browser, free.</strong> The rules are enforced for you. Start with the ready-made deck above and a practice game, or find a pod of real players. <Link to="/formats">How Commander works</Link>
+        <strong>Commander in your browser, free.</strong> The rules are enforced for you. Start with the ready-made deck above and play the bots, or find a pod of real players. <Link to="/formats">How Commander works</Link>
       </span>
       <button
         className="btn btn-xs btn-ghost"
@@ -44,7 +43,7 @@ export function LobbyPage() {
   // a table whose game already started is not a pre-game table any more
   const seated = table && table.status === 'open' && !(active && table.gameId === active.gameId) ? table : null;
   return (
-    <div className="lobby">
+    <div className="lobby bleed">
       <h1 className="sr-only">{seated ? 'Lobby: your table' : 'Lobby'}</h1>
       {active && (
         <div className="banner banner-warn game-banner" role="status">
@@ -58,18 +57,11 @@ export function LobbyPage() {
           </button>
         </div>
       )}
+      <LobbyHero seated={!!seated} />
       <div className="lobby-layout">
         <div className="lobby-main">
-          <DeckBar />
           <Welcome />
-          {seated ? (
-            <TableRoom table={seated} />
-          ) : (
-            <>
-              <PlayModes />
-              <Hall />
-            </>
-          )}
+          {seated ? <TableRoom table={seated} /> : <Hall />}
         </div>
         <Rail />
       </div>

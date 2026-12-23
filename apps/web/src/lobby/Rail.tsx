@@ -1,6 +1,5 @@
 // Right-hand rail: who you are, challenges, who is online, and chat.
 import { useState } from 'react';
-import { AppThemeSelect } from '../components/AppThemePicker';
 import { ChatPanel } from '../game/Panels';
 import { cx } from '../lib/util';
 import { conn } from '../net/socket';
@@ -213,9 +212,6 @@ export function Rail() {
       <Challenges />
       <Players onPm={setPmTarget} />
       <Chat pmTarget={pmTarget} setPmTarget={setPmTarget} />
-      <div className="rail-foot">
-        <AppThemeSelect />
-      </div>
     </aside>
   );
 }

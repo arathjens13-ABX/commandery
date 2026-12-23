@@ -12,7 +12,7 @@ h2 { font-size: 24px; margin: 18px 0 10px; }
 h3 { font-size: 19px; }
 .hero-title { font-size: 34px; }
 .modal-head h3, .modal-title { font-size: 21px; }
-.panel-title, .group-title, .imp-label, .ctx-head, .tbl th, .stat-k, .val-group-title { font-family: var(--font); font-weight: 700; letter-spacing: var(--label-tracking); text-transform: uppercase; }
+.panel-title, .group-title, .imp-label, .ctx-head, .tbl th, .stat-k, .val-group-title { font-family: var(--font); font-weight: 700; letter-spacing: var(--label-tracking); text-transform: var(--label-case); }
 .panel-title { font-size: 12px; color: var(--accent); }
 .group-title { color: var(--gold); border-bottom-color: var(--border-soft); }
 .big, .stat-v { font-family: var(--display); }
@@ -34,7 +34,10 @@ h3 { font-size: 19px; }
 .nav-sheet a { font-weight: 700; letter-spacing: .06em; }
 .nav-sheet a.on { box-shadow: inset 3px 0 0 var(--accent); }
 .deck-tabs, .conn-banner { top: 52px; }
-.main { padding: 16px 20px; }
+:root { --main-y: 16px; --main-x: 20px; }
+.main { padding: var(--main-y) var(--main-x); }
+/* a block that reaches the window edges, whatever the page padding is */
+.bleed { margin: calc(-1 * var(--main-y)) calc(-1 * var(--main-x)) 0; }
 .footer { background: var(--footer-bg); border-top-color: var(--border-soft); }
 .conn-open .dot { background: var(--teal); box-shadow: 0 0 8px var(--teal); }
 
@@ -91,7 +94,7 @@ h3 { font-size: 19px; }
 
 /* overlays */
 .modal-backdrop { background: var(--overlay); backdrop-filter: blur(3px); }
-.modal { background: var(--modal-bg); border-color: var(--border); border-radius: var(--radius-modal); box-shadow: var(--modal-shadow); }
+.modal { color: var(--text); background: var(--modal-bg); border-color: var(--border); border-radius: var(--radius-modal); box-shadow: var(--modal-shadow); }
 .modal-head, .modal-foot { border-color: var(--border-soft); }
 .modal-head { padding: 12px 16px; }
 .modal-body { padding: 16px; }
@@ -129,9 +132,10 @@ h3 { font-size: 19px; }
 /* motion: content rises in gently; modals and toasts bloom. All of it is off with reduced motion. */
 @keyframes sf-rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 @keyframes sf-bloom { from { opacity: 0; transform: scale(.97); } to { opacity: 1; transform: none; } }
-.main > * { animation: sf-rise .32s var(--ease) both; }
+/* `backwards`, not `both`: a transform left on the page would make its dialogs centre in the page instead of the window */
+.main > * { animation: sf-rise .32s var(--ease) backwards; }
 .modal, .ctx-menu, .precon-pop { animation: sf-bloom .2s var(--ease) both; }
-.toast { animation: sf-rise .24s var(--ease) both; }
+.toast { animation: sf-rise .24s var(--ease) backwards; }
 body.in-game .main > * { animation: none; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
@@ -139,7 +143,14 @@ body.in-game .main > * { animation: none; }
 }
 
 @media (max-width: 760px) {
-  .main { padding: 8px; }
+  :root { --main-y: 8px; --main-x: 8px; }
   .navbar { gap: 8px; padding: 0 10px; }
   h1, .hero-title { font-size: 26px; }
 }
+
+/* footer: look switches, then the legal lines */
+.footer { display: flex; flex-direction: column; gap: 10px; }
+.footer-look, .look { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; font-size: 14px; }
+.look .seg-opt { min-height: 32px; font-size: 14px; }
+.settings-page .look { margin-top: 14px; }
+@media (min-width: 1000px) { .footer { flex-direction: row-reverse; justify-content: space-between; align-items: flex-start; gap: 40px; } .footer-look { flex: none; } }

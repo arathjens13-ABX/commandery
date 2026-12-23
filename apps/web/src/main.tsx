@@ -13,6 +13,7 @@ import './styles/table.css';
 import './styles/wartable.css';
 import './styles/lanetable.css';
 import './styles/report.css';
+import './styles/clean.css';
 
 conn.start();
 

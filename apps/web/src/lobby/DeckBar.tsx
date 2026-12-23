@@ -1,4 +1,4 @@
-// The lobby's single deck choice: shown once at the top, changed in one dialog, used by every way to play.
+// The lobby's deck choice as one line (used where you accept an invite), and the dialog that changes it.
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ColorPips } from '../components/ManaCost';
@@ -9,14 +9,14 @@ import { chooseSaved, choosePrecon, useLobbyDeck } from './deckChoice';
 import { filterPrecons } from './quickPlay';
 import { CommanderPortrait, identityOf, useCommanderCards } from './visuals';
 
-export function DeckBar({ compact }: { compact?: boolean }) {
+export function DeckBar() {
   const { deck, decks, preconsError } = useLobbyDeck();
   const [open, setOpen] = useState(false);
   const cards = useCommanderCards(deck?.commanders ?? []);
   const ident = identityOf(cards);
   return (
-    <section className={cx('deck-bar-lobby', compact && 'compact')} aria-label="Your deck">
-      <CommanderPortrait names={deck?.commanders ?? []} size={compact ? 'sm' : 'md'} />
+    <section className="deck-bar-lobby" aria-label="Your deck">
+      <CommanderPortrait names={deck?.commanders ?? []} size="sm" />
       <div className="db-text">
         <span className="db-label">{deck ? 'Playing with' : 'No deck yet'}</span>
         <strong className="db-name">{deck ? deck.name : preconsError ? 'Could not load ready-made decks' : 'Loading decks...'}</strong>
@@ -47,7 +47,7 @@ export function DeckBar({ compact }: { compact?: boolean }) {
   );
 }
 
-function DeckChooser({ onClose }: { onClose(): void }) {
+export function DeckChooser({ onClose }: { onClose(): void }) {
   const { deck, decks, precons } = useLobbyDeck();
   const [tab, setTab] = useState<'mine' | 'precon'>(decks.length && deck?.kind !== 'precon' ? 'mine' : decks.length ? (deck?.kind === 'precon' ? 'precon' : 'mine') : 'precon');
   const [q, setQ] = useState('');
