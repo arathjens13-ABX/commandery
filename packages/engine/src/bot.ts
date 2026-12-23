@@ -1,6 +1,6 @@
 // Practice bot (PLAN 4.8). Pure function of the visible game state plus a tiny per-game memory; always returns a LEGAL
 // response: the heuristic answer is validated against the engine's own validator and falls back to defaultResponse.
-import { suggestManaSplit, type Decision, type DecisionResponse, type ManaSymbol, type ObjectId, type PlayerId, type TargetRef } from '@commandery/shared';
+import { suggestManaSplit, type BotLevel, type Decision, type DecisionResponse, type ManaSymbol, type ObjectId, type PlayerId, type TargetRef } from '@commandery/shared';
 import { parseManaCost } from './mana.js';
 import type { Game } from './api.js';
 import { GameImpl } from './game.js';
@@ -10,14 +10,18 @@ import { chars } from './characteristics.js';
 import type { G } from './core.js';
 import type { GameObject, StackItem } from './state.js';
 import { canBlock } from './combat.js';
-import { hasKeyword } from './characteristics.js';
-import { type Politics, newPolitics, observe, foes, friendly, targetPreference, whoseTarget } from './botPolitics.js';
+import { pw, tough, kw, isCreature, dmgOf, kills, survives, lifeOf } from './botSense.js';
+import { hardAction, hardDecide } from './botHard.js';
+import { type Politics, newPolitics, observe, foes, friendly, hash01, targetPreference, whoseTarget } from './botPolitics.js';
 
 interface Memory { tried: Set<string>; lastAction?: string; lastKey?: string; pol: Politics }
-const MEM = new WeakMap<object, Memory>();
-function mem(game: object): Memory {
-  let m = MEM.get(game);
-  if (!m) { m = { tried: new Set(), pol: newPolitics() }; MEM.set(game, m); }
+/** One memory per bot: grudges, personality and tried actions are its own, not shared with the other bots at the table. */
+const MEM = new WeakMap<object, Map<PlayerId, Memory>>();
+function mem(game: object, player: PlayerId): Memory {
+  let all = MEM.get(game);
+  if (!all) { all = new Map(); MEM.set(game, all); }
+  let m = all.get(player);
+  if (!m) { m = { tried: new Set(), pol: newPolitics() }; all.set(player, m); }
   return m;
 }
 
@@ -41,7 +45,7 @@ function handDemand(g: G, me: PlayerId): Partial<Record<ManaSymbol, number>> {
   return out;
 }
 
-export function botRespond(game: Game, player: PlayerId): DecisionResponse {
+export function botRespond(game: Game, player: PlayerId, level: BotLevel = 'normal'): DecisionResponse {
   const pend = game.pending();
   if (!pend || pend.player !== player) throw new Error('bot: nothing pending for ' + player);
   const d = pend.decision;
@@ -49,24 +53,26 @@ export function botRespond(game: Game, player: PlayerId): DecisionResponse {
   const aux = game.pendingAux();
   let resp: DecisionResponse;
   try {
-    resp = decide(game, game.g, d, aux, player);
+    resp = decide(game, game.g, d, aux, player, level);
   } catch {
     resp = defaultResponse(d, aux);
   }
   if (validateResponse(game.g, d, aux, resp) !== null) resp = defaultResponse(d, aux);
   // bookkeeping: remember cancelled attempts so the bot does not loop on an action it cannot complete
-  const m = mem(game);
+  const m = mem(game, player);
   if (resp.kind === 'cancel' && m.lastKey) m.tried.add(m.lastKey);
   return resp;
 }
 
-function lifeOf(g: G, p: PlayerId): number { return g.player(p).life; }
 function cmcOfObj(g: G, id: ObjectId): number { const o = g.s.objects[id]; return o ? chars(g, o).cmc : 0; }
 function isLand(g: G, id: ObjectId): boolean { const o = g.s.objects[id]; return !!o && chars(g, o).types.includes('land'); }
 
-function decide(game: GameImpl, g: G, d: Decision, aux: unknown, me: PlayerId): DecisionResponse {
-  const m = mem(game);
+function decide(game: GameImpl, g: G, d: Decision, aux: unknown, me: PlayerId, level: BotLevel): DecisionResponse {
+  const m = mem(game, me);
   try { observe(g, m.pol, me); } catch { /* grudges are best-effort */ }
+  if (level === 'hard') { const r = hardDecide({ g, me, pol: m.pol }, d, aux); if (r) return r; }
+  /** Easy bots slip up: true with probability `p`, always the same for the same moment of the same game. */
+  const slips = (p: number, what: string) => level === 'easy' && hash01(`${g.s.gameId}:${me}:${g.s.turn}:${what}`) < p;
   switch (d.kind) {
     case 'mulligan': {
       const lands = d.hand.filter((id) => isLand(g, id)).length;
@@ -77,11 +83,20 @@ function decide(game: GameImpl, g: G, d: Decision, aux: unknown, me: PlayerId): 
       const s = g.s;
       const pass = d.actions.find((a) => a.type === 'pass' && !a.until) ?? d.actions[0];
       const key = (id: string) => `${s.turn}:${s.step}:${s.stack.length}:${id}`;
+      if (level === 'hard') {
+        const a = hardAction({ g, me, pol: m.pol }, d, (x) => !m.tried.has(key(x.id)));
+        m.lastKey = a ? key(a.id) : undefined;
+        if (m.lastKey) m.tried.add(m.lastKey);
+        return { kind: 'action', actionId: (a ?? pass).id };
+      }
+      // easy: at most one spell a turn, on its own turn only; some turns it casts nothing, and it forgets about abilities half the time
+      const onlyLands = level === 'easy' && (s.activePlayer !== me || (s.turnInfo.cast[me]?.length ?? 0) > 0 || slips(0.25, 'cast'));
       const score = (a: (typeof d.actions)[number]): number => {
         if (m.tried.has(key(a.id))) return -1;
         switch (a.type) {
           case 'playLand': return 100;
           case 'cast': {
+            if (onlyLands) return -1;
             const c = cmcOfObj(g, a.card);
             const o = g.s.objects[a.card];
             const ch = o ? chars(g, o) : null;
@@ -111,6 +126,7 @@ function decide(game: GameImpl, g: G, d: Decision, aux: unknown, me: PlayerId): 
           case 'activate': {
             if (a.isManaAbility || s.stack.length > 0) return -1;
             if (isLand(g, a.card)) return /discard|pay \d+ life/i.test(a.costText) ? -1 : 90; // fetchlands and the like
+            if (s.activePlayer !== me ? level === 'easy' : slips(0.5, a.card)) return -1;
             return /sacrifice|discard|pay \d+ life/i.test(a.costText) ? -1 : 30;
           }
           case 'special': return a.special === 'planarDie' && a.costText === 'Free' && s.step === 'main1' ? 5 : -1;
@@ -129,8 +145,8 @@ function decide(game: GameImpl, g: G, d: Decision, aux: unknown, me: PlayerId): 
       m.tried.add(m.lastKey);
       return { kind: 'action', actionId: best.id };
     }
-    case 'declareAttackers': return { kind: 'attackers', attacks: planAttacks(g, d, me, m.pol) };
-    case 'declareBlockers': return { kind: 'blockers', blocks: planBlocks(g, d, me) };
+    case 'declareAttackers': return { kind: 'attackers', attacks: planAttacks(g, d, me, m.pol).filter((x) => d.attackers.find((a) => a.id === x.attacker)?.mustAttack || !slips(0.5, x.attacker)) };
+    case 'declareBlockers': return { kind: 'blockers', blocks: planBlocks(g, d, me).filter((x) => !slips(0.5, x.attacker)) };
     case 'chooseTargets': {
       const src = d.sourceId ? g.s.objects[d.sourceId] : undefined;
       const text = src ? chars(g, src).text + ' ' + d.prompt : d.prompt;
@@ -143,6 +159,7 @@ function decide(game: GameImpl, g: G, d: Decision, aux: unknown, me: PlayerId): 
       const who = (t: TargetRef) => whoseTarget(g, t);
       const score = (t: TargetRef): number => {
         const p = who(t);
+        if (level === 'easy') return hash01(`${g.s.gameId}:${g.s.turn}:${t.id}`); // any of the right side's, not the best one
         const base = t.kind === 'object' ? cmcOfObj(g, t.id) : 0;
         if (!hostile) return base + (p === me ? 10 : 0);
         return base + 4 * (p ? prefs.get(p) ?? 0 : 0);
@@ -251,20 +268,6 @@ function decide(game: GameImpl, g: G, d: Decision, aux: unknown, me: PlayerId): 
 type AttackDecision = Extract<Decision, { kind: 'declareAttackers' }>;
 type BlockDecision = Extract<Decision, { kind: 'declareBlockers' }>;
 
-const pw = (g: G, o: GameObject) => Math.max(0, chars(g, o).power ?? 0);
-const tough = (g: G, o: GameObject) => Math.max(0, (chars(g, o).toughness ?? 0) - o.damage);
-const kw = (g: G, o: GameObject, k: string) => hasKeyword(chars(g, o), k);
-const isCreature = (g: G, o: GameObject) => chars(g, o).types.includes('creature');
-/** Would `a` (dealing damage first if it has first strike) kill `b` in a fight between them? */
-function kills(g: G, a: GameObject, b: GameObject): boolean {
-  return pw(g, a) > 0 && (pw(g, a) >= tough(g, b) || kw(g, a, 'Deathtouch')) && !kw(g, b, 'Indestructible');
-}
-/** Does `a` survive being blocked by / blocking `b`? */
-function survives(g: G, a: GameObject, b: GameObject): boolean {
-  const aFirst = (kw(g, a, 'First Strike') || kw(g, a, 'Double Strike')) && !kw(g, b, 'First Strike') && !kw(g, b, 'Double Strike');
-  if (aFirst && kills(g, a, b)) return true;
-  return !kills(g, b, a);
-}
 const value = (g: G, o: GameObject) => chars(g, o).cmc + pw(g, o) + tough(g, o) / 2;
 
 function planAttacks(g: G, d: AttackDecision, me: PlayerId, pol: Politics): { attacker: ObjectId; target: TargetRef }[] {
@@ -277,9 +280,8 @@ function planAttacks(g: G, d: AttackDecision, me: PlayerId, pol: Politics): { at
   const threat = opps.reduce((a, p) => a + g.battlefieldOf(p).filter((o) => isCreature(g, o)).reduce((x, o) => x + pw(g, o), 0), 0);
   const cand = d.attackers.map((a) => ({ a, o: g.s.objects[a.id] })).filter((x): x is { a: AttackDecision['attackers'][number]; o: GameObject } => !!x.o);
   const playerTarget = (a: AttackDecision['attackers'][number], p: PlayerId) => a.canAttack.find((t) => t.kind === 'player' && t.id === p);
-  const dmgOf = (o: GameObject) => pw(g, o) * (kw(g, o, 'Double Strike') ? 2 : 1);
   // a foe we can finish this turn with attackers they can't block gets everything
-  const unblockableDamage = (p: PlayerId) => cand.filter((c) => playerTarget(c.a, p) && !blockersOf(p).some((b) => canBlock(g, b, c.o))).reduce((x, c) => x + dmgOf(c.o), 0);
+  const unblockableDamage = (p: PlayerId) => cand.filter((c) => playerTarget(c.a, p) && !blockersOf(p).some((b) => canBlock(g, b, c.o))).reduce((x, c) => x + dmgOf(g, c.o), 0);
   const lethalOn = opps.filter((p) => unblockableDamage(p) >= lifeOf(g, p)).sort((a, b) => lifeOf(g, a) - lifeOf(g, b))[0];
   // is attacking `p` with `o` safe: nothing of theirs can block it, or every blocker dies without killing it or would be a bad trade
   const safeInto = (o: GameObject, p: PlayerId) => blockersOf(p).filter((b) => canBlock(g, b, o)).every((b) => survives(g, o, b) || (kills(g, o, b) && value(g, b) >= value(g, o)));
