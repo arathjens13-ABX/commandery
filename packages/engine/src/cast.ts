@@ -873,6 +873,16 @@ export function castOptionsFor(g: G, player: PlayerId, obj: GameObject): CastOpt
       else if (kn === 'MayFlashCost') { alt = 'flashcost'; timing = 'instant'; costStr = ''; }
       // MayFlashSac (Ward of Lights, Mystic Veil): flash, but cast when a sorcery couldn't be cast, it is sacrificed at the next cleanup step
       else if (kn === 'MayFlashSac') { alt = 'flashsac'; timing = 'instant'; costStr = ''; ok = !sorceryTiming(g, player); }
+      // Offering (702.48): cast as though it had flash by sacrificing a permanent of the type; its mana cost reduces this card's cost
+      else if (kn === 'Offering') {
+        const want = keywordArg(k).split(':')[0];
+        const fc0 = filterCtxFor(g, player, obj);
+        if (g.battlefieldOf(player).some((o) => matchesFilter(fc0, want.includes('.') ? want : `${want}.YouCtrl`, o) || chars(g, o).subtypes.includes(want))) {
+          const pc = parseManaCost(f.manaCost);
+          out.push({ obj, faceIndex: 0, alt: 'offering', label: `${f.name} (offering a ${want.toLowerCase()})`, slots: pc.slots, hasX: pc.hasX, extra: null, castFrom: zone, commander: !!obj.commanderKey && zone === 'command', timing: 'instant' });
+        }
+        continue;
+      }
       if (!alt || !ok) continue;
       if (alt === 'flashcost' || alt === 'flashsac') {
         const extra = parseCosts(alt === 'flashsac' ? '' : keywordArg(k));
@@ -1806,6 +1816,24 @@ export function* castSpell(g: G, player: PlayerId, objId: ObjectId, optionKey: n
     g.log(`${g.pn(player)} sacrifices ${g.r(gone ?? pick.id)} (emerge).`);
     const generic = payslots.reduce((a, sl) => a + (sl.t === 'generic' ? sl.n : 0), 0);
     payslots = addGeneric(payslots, -Math.min(generic, mv));
+  }
+  // Offering (702.48): sacrifice a permanent of the offering type; its mana cost (colours included) reduces this cost
+  if (opt.alt === 'offering') {
+    const want = (chars(g, moved).keywords.map((k) => (keywordName(k) === 'Offering' ? keywordArg(k).split(':')[0] : '')).find(Boolean)) ?? '';
+    const fcO = filterCtxFor(g, player, moved);
+    const cands = g.battlefieldOf(player).filter((o) => matchesFilter(fcO, want.includes('.') ? want : `${want}.YouCtrl`, o) || chars(g, o).subtypes.includes(want));
+    const resp = yield { kind: 'chooseCards', purpose: 'additionalCost', player, prompt: `Offering: sacrifice a ${want.toLowerCase()} (its mana cost reduces the cost)`, sourceId: moved.id, from: cands.map((o) => o.id), min: 1, max: 1, cancellable: true };
+    if (resp.kind === 'cancel') return fail();
+    const pick = resp.kind === 'cards' && resp.cards[0] ? g.obj(resp.cards[0]) : undefined;
+    if (!pick || !cands.includes(pick)) return fail();
+    const sacCost = parseManaCost(g.def(pick)?.faces[0]?.manaCost);
+    const gone = yield* moveObject(g, pick.id, 'graveyard', { cause: 'sacrifice' });
+    emit(g, { type: 'Sacrificed', card: gone?.id, oldId: pick.id, player, cardLki: g.s.lki[pick.id] });
+    g.log(`${g.pn(player)} sacrifices ${g.r(gone ?? pick.id)} (offering).`);
+    for (const sl of sacCost.slots) {
+      if (sl.t === 'generic') payslots = addGeneric(payslots, -Math.min(sl.n, payslots.reduce((a, x) => a + (x.t === 'generic' ? x.n : 0), 0)));
+      else { const i = payslots.findIndex((x) => x.t === sl.t && (sl.t !== 'color' || (x as { c: string }).c === sl.c)); if (i >= 0) payslots = payslots.filter((_, j) => j !== i); }
+    }
   }
   if (!faceDownCast) {
     const rest = yield* payWithResources(g, player, moved, mc, payslots, face.name);

@@ -1238,4 +1238,20 @@ describe('Granted cascade', () => {
     settleNow(game);
     expect(game.g.s.lists[opp].hand.length).toBe(handBefore - 1);
   });
+  it('Offering (Patron of the Kitsune): cast by sacrificing a Fox, its mana cost reduces the cost; unavailable without a Fox', () => {
+    const none = setup(['Grizzly Bears'], ['Patron of the Kitsune'], [], [], 2);
+    expect(actions(none.game).some((a) => a.type === 'cast' && /offering/i.test(String(a.label ?? '')))).toBe(false);
+    const { game, me } = setup(['Kitsune Ace'], ['Patron of the Kitsune'], [], [], 2);
+    addMana(game, me, { W: 2, C: 4 });
+    game.refreshPending();
+    const opts = actions(game).filter((a) => a.type === 'cast' && /offering/i.test(String(a.label ?? '')));
+    expect(opts.length).toBeGreaterThan(0);
+    // exact payment: {4}{W}{W} minus the Ace's {1}{W} = {3}{W}
+    game.g.player(me).pool = { W: 1, U: 0, B: 0, R: 0, G: 0, C: 3 } as never;
+    game.refreshPending();
+    act(game, (a) => a.type === 'cast' && /offering/i.test(a.label));
+    settleNow(game);
+    expect(game.g.s.battlefield.some((i) => nameOf(game, i) === 'Patron of the Kitsune')).toBe(true);
+    expect(game.g.s.battlefield.some((i) => nameOf(game, i) === 'Kitsune Ace')).toBe(false);
+  });
 });
