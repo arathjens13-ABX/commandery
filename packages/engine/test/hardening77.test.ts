@@ -1254,4 +1254,16 @@ describe('Granted cascade', () => {
     expect(game.g.s.battlefield.some((i) => nameOf(game, i) === 'Patron of the Kitsune')).toBe(true);
     expect(game.g.s.battlefield.some((i) => nameOf(game, i) === 'Kitsune Ace')).toBe(false);
   });
+  it('Recruit (Lake-town Lookout): loots, and makes a Human Soldier only when a nonland card was discarded', () => {
+    const a = setup(['Lake-town Lookout'], [], [], ['Island'], 2);
+    put(a.game, a.me, 'Grizzly Bears', 'hand');
+    const t0 = tokens(a.game, a.me).length;
+    run(a.game, a.me, undefined, 'Recruit', {});
+    expect(tokens(a.game, a.me).length).toBe(t0 + 1);
+    const b = setup([], [], [], ['Island'], 2);
+    put(b.game, b.me, 'Forest', 'hand');
+    run(b.game, b.me, undefined, 'Recruit', {});
+    // only lands in hand and library: nothing nonland was discarded, so no token
+    expect(tokens(b.game, b.me).length).toBe(0);
+  });
 });

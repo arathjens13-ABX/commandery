@@ -268,3 +268,28 @@ registerEffect('FlipCoin', {
     }
   },
 });
+
+// Recruit (Alchemy: Lord of the Rings): draw a card, then discard a card; if you discarded a nonland card, create a 1/1 white Human Soldier
+registerEffect('Recruit', {
+  handledParams: ['Defined'],
+  *resolve(ctx, ab) {
+    const g = ctx.g;
+    for (const who of playersOf(ctx, ab, 'You') as PlayerId[]) {
+      yield* drawCards(g, who, 1);
+      const hand = g.inZone('hand', who);
+      if (!hand.length) continue;
+      const chosen = yield* chooseCards(ctx, who, hand, 1, 1, 'Recruit: discard a card');
+      let nonland = false;
+      for (const c of chosen) {
+        const isLand = chars(g, c).types.includes('land');
+        const moved = yield* moveObject(g, c.id, 'graveyard', { cause: 'discard' });
+        if (moved) { emit(g, { type: 'Discarded', card: moved.id, oldId: c.id, player: who, cardLki: g.s.lki[c.id] }); emitDiscardedAll(g, who, [moved.id]); if (!isLand) nonland = true; }
+      }
+      g.log(`${g.pn(who)} recruits.`);
+      if (nonland) {
+        const td = g.db.tokens.get('w_1_1_human_soldier');
+        if (td) yield* createToken(g, td.face, td.id, who, {});
+      }
+    }
+  },
+});
