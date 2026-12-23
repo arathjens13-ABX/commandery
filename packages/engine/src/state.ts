@@ -469,6 +469,7 @@ export interface PlayGrant {
   id: number;
   /** MayPlayAltManaCost$ (Xander's Pact: pay life instead) */
   altCost?: string;
+  anyMana?: 'color' | 'type';
   /** CheckSVar$ on the static: the permission only holds while it's true (Gandalf: "if you control a Wizard") */
   check?: { svar: string; cmp?: string; svars: Record<string, string> };
   player: PlayerId;
