@@ -416,6 +416,8 @@ export function registerCoreValues(): void {
   rv('Count$Valid', countZone('battlefield'));
   rv('Count$ValidBattlefield', countZone('battlefield'));
   rv('Count$ValidGraveyard', countZone('graveyard'));
+  rv('Count$ValidBattlefield,Command', countZone(['battlefield', 'command']));
+  rv('Count$ValidCommand', countZone('command'));
   rv('Count$ValidBattlefield,Graveyard', countZone(['battlefield', 'graveyard']));
   rv('Count$ValidGraveyard,Battlefield', countZone(['battlefield', 'graveyard']));
   rv('Count$ValidGraveyard,Exile', countZone(['graveyard', 'exile']));
@@ -513,6 +515,7 @@ export function registerCoreValues(): void {
   rv('Count$AttackersDeclared', (ctx) => ctx.g.s.combat?.attackers.length ?? 0);
   rv('Count$CastTotalManaSpent', (ctx) => ctx.item?.manaSpent?.total ?? ctx.source?.cast?.manaSpent ?? 0);
   rv('Count$Converge', (ctx) => ctx.source?.cast?.colorsSpent.length ?? 0);
+  rv('TargetedPlayer$TotalCommanderCastFromCommandZone', (ctx) => { const t = ctx.targets.find((x) => x.kind === 'player'); return t ? Object.values(ctx.g.player(t.id as never).cmdrCasts).reduce((a, b) => a + b, 0) : 0; });
   rv('Count$TotalCommanderCastFromCommandZone', (ctx) => Object.values(ctx.g.player(ctx.controller).cmdrCasts).reduce((a, b) => a + b, 0));
   rv('Count$CommanderCastFromCommandZone', (ctx) => Object.values(ctx.g.player(ctx.controller).cmdrCasts).reduce((a, b) => a + b, 0));
   rv('Count$YourCountersEnergy', (ctx) => ctx.g.player(ctx.controller).counters['ENERGY'] ?? 0);

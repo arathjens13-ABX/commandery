@@ -1043,4 +1043,22 @@ describe('Granted cascade', () => {
     expect(run2(false)).toEqual({ drew: 0, exiled: true });
     expect(run2(true)).toEqual({ drew: 1, exiled: true });
   });
+  it('Kwain: each player chooses whether to draw, and only those who drew gain 1 life', () => {
+    const { game, me, opp } = setup(['Kwain, Itinerant Meddler'], [], [], ['Forest', 'Forest', 'Forest', 'Forest'], 2);
+    const kwain = ready(game, find(game, 'Kwain, Itinerant Meddler', me)!);
+    const handMe = game.g.inZone('hand', me).length, handOpp = game.g.inZone('hand', opp).length;
+    const lifeMe = life(game, me), lifeOpp = life(game, opp);
+    let calls = 0;
+    // I say yes, the opponent (bot, default no) declines
+    activate(game, kwain, (d) => {
+      if (d.kind === 'chooseOption' && d.purpose === 'optional' && /draw/i.test(d.prompt ?? '')) { calls++; return { kind: 'options', ids: [d.player === me ? 'yes' : 'no'] }; }
+      return undefined;
+    });
+    settleNow(game);
+    expect(game.g.inZone('hand', me).length - handMe).toBe(1);
+    expect(game.g.inZone('hand', opp).length - handOpp).toBe(0);
+    expect(life(game, me) - lifeMe).toBe(1);
+    expect(life(game, opp) - lifeOpp).toBe(0);
+    expect(calls).toBe(2);
+  });
 });
