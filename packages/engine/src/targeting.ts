@@ -164,7 +164,11 @@ export function* chooseTargetsFor(ctx: Ctx, needs: TargetNeed[], cancellable: bo
   const result: Record<string, TargetRef[]> = {};
   const ask: TargetNeed[] = [];
   const autoPick = g0(ctx, player).stops.autoPick !== false;
-  for (const n of needs) {
+  // "another target" (TargetUnique$): chosen after the targets it must differ from, without them on offer
+  const later: TargetNeed[] = [];
+  const same = (a: TargetRef, b: TargetRef) => a.kind === b.kind && a.id === b.id;
+  for (const [i, n] of needs.entries()) {
+    if (n.ab.params.TargetUnique === 'True' && i > 0) { later.push(n); continue; }
     if (n.legal.length < n.min) return 'fail';
     // forced: exactly `min` legal targets (so the only legal answer is "all of them"); with autoPick off only the unconditional min===max case
     if (n.legal.length === n.min && n.min > 0 && (autoPick || n.min === n.max)) result[n.key] = [...n.legal];
@@ -184,6 +188,17 @@ export function* chooseTargetsFor(ctx: Ctx, needs: TargetNeed[], cancellable: bo
     if (resp.kind === 'cancel') return null;
     if (resp.kind !== 'targets') return null;
     list.forEach((n, i) => { result[n.key] = resp.targets[`t${i}`] ?? []; });
+  }
+  for (const n of later) {
+    const taken = needs.slice(0, needs.indexOf(n)).flatMap((m) => result[m.key] ?? []);
+    const legal = n.legal.filter((t) => !taken.some((x) => same(x, t)));
+    if (legal.length < n.min) return cancellable ? null : 'fail';
+    if (legal.length === n.min && n.min > 0 && (autoPick || n.min === n.max)) { result[n.key] = [...legal]; continue; }
+    if (!legal.length) { result[n.key] = []; continue; }
+    const who = n.ab.params.TargetingPlayer ? yield* targetingPlayer(ctx, n.ab.params.TargetingPlayer, player) : player;
+    const resp = yield { kind: 'chooseTargets', player: who, prompt: `Choose targets for ${ctx.sourceName}`, sourceId: ctx.source?.id, specs: [{ id: 't0', prompt: n.prompt, min: n.min, max: Math.min(n.max, legal.length), legal }], cancellable: cancellable && who === player };
+    if (resp.kind !== 'targets') return null;
+    result[n.key] = resp.targets.t0 ?? [];
   }
   // group restrictions across the chosen targets (the choice UI only knows min/max): trim to what's allowed
   for (const n of needs) {
