@@ -131,3 +131,14 @@ r('hasMoreLife', (fc, c) => isPlayerCand(c) && fc.g.player(c).life > fc.g.player
 r('TriggeredDefendingPlayer', (fc, c) => isPlayerCand(c) && fc.event?.defender?.kind === 'player' && fc.event.defender.id === c);
 on('dealtDamageToOppThisTurn', (fc, o) => fc.g.opponents(o.controller).some((p) => fc.g.s.turnInfo.damageTo?.[p]?.includes(o.id)));
 on('ExiledByYou', (fc, o) => o.zone === 'exile' && !!fc.source?.linked?.includes(o.id));
+
+// "if it dealt combat damage to a player this turn", "... to you this turn"
+const hitPlayers = (fc: FilterCtx, id: string) => tallyKeys(fc).filter((k) => k.startsWith(`cdmgby:${id}:`)).map((k) => k.slice(k.lastIndexOf(':') + 1));
+on('dealtCombatDamageThisTurn Player', (fc, o) => hitPlayers(fc, o.id).length > 0);
+on('dealtCombatDamageThisTurn You', (fc, o) => hitPlayers(fc, o.id).includes(fc.controller));
+on('wasDealtExcessDamageThisTurn', (fc, o) => !!fc.g.s.turnInfo.tally?.[`excess:${o.id}`]);
+// Urza's Saga: "an artifact card with mana cost {0} or {1}" (the printed cost, not the mana value)
+for (const n of [0, 1]) on(`ManaCost${n}`, (fc, o) => (fc.g.face(o).manaCost ?? '').replace(/\s/g, '') === `{${n}}`);
+on('phasedOutIsRemembered', (fc, o) => o.phasedOut && remembers(fc, o.id));
+on('hasAbility Activated.hasTapCost', (fc, o) => abilitiesOf(fc, o).some((a) => /(^|\s)T(\s|$)/.test(a.params.Cost ?? '')));
+on('hasAbility Activated.Exhaust', (fc, o) => abilitiesOf(fc, o).some((a) => a.params.Exhaust === 'True'));
