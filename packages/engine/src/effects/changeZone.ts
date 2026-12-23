@@ -233,7 +233,9 @@ registerEffect('ChangeZone', {
     if (p.ValidTgts === undefined && p.Defined === undefined && origins.length === 1 && origins[0] === 'stack' && ctx.source) ab = { ...ab, params: { ...p, Defined: 'Self' } };
     // likewise "Return CARDNAME to its owner's hand" (Blinking Spirit): no target, Defined$ or ChangeType$ and not a hidden-zone search means the card itself
     else if (p.ValidTgts === undefined && p.Defined === undefined && p.ChangeType === undefined && p.DefinedPlayer === undefined && p.Hidden !== 'True' && !origins.includes('library') && !origins.includes('hand') && (ctx.source || ctx.sourceLki)) ab = { ...ab, params: { ...p, Defined: 'Self' } };
-    const searching = ab.params.ValidTgts === undefined && ab.params.Defined === undefined;
+    // "Search target opponent's library for a creature" (Bribery): the target is a player and ChangeType$ says which of their cards
+    const targetsPlayers = /^(Player|Opponent)\b/.test(p.ValidTgts ?? '') && p.ChangeType !== undefined && p.Defined === undefined;
+    const searching = targetsPlayers || (ab.params.ValidTgts === undefined && ab.params.Defined === undefined);
     if (!searching) {
       const subj = subjects(ctx, ab, 'Self');
       if (!subj.objects.length && ab.params.Defined === 'Self' && ctx.sourceLki) subj.objects.push(ctx.sourceLki.obj);
@@ -245,11 +247,15 @@ registerEffect('ChangeZone', {
       return;
     }
     // search / choose mode
-    const owners: PlayerId[] = p.DefinedPlayer ? [...new Set(resolveDefined(ctx, p.DefinedPlayer).players)] : [ctx.controller];
-    const chooser: PlayerId = p.Chooser ? resolveDefined(ctx, p.Chooser).players[0] ?? ctx.controller : owners[0] === undefined ? ctx.controller : (p.DefinedPlayer ? owners[0] : ctx.controller);
+    const targeted = targetsPlayers ? ctx.targets.flatMap((t) => (t.kind === 'player' ? [t.id] : [])) : [];
+    const owners: PlayerId[] = p.DefinedPlayer ? [...new Set(resolveDefined(ctx, p.DefinedPlayer).players)] : targetsPlayers ? targeted : [ctx.controller];
+    // "Target player returns a card from their graveyard": that player picks; "look at target player's hand and choose": you do
+    const theyPick = targetsPlayers && !p.DefinedPlayer && /^target (player|opponent) (returns|searches|puts|exiles|shuffles|discards)/i.test(p.SpellDescription ?? '');
+    const chooser: PlayerId = p.Chooser ? resolveDefined(ctx, p.Chooser).players[0] ?? ctx.controller : owners[0] === undefined ? ctx.controller : (p.DefinedPlayer || theyPick ? owners[0] : ctx.controller);
+    if (targetsPlayers && !owners.length) return;
     for (const owner of owners.length ? owners : [ctx.controller]) {
-      const searcher = p.DefinedPlayer ? owner : chooser;
-      const fc = filterCtxFor(g, searcher, ctx.source, ctx.svars);
+      const searcher = !p.Chooser && (p.DefinedPlayer || theyPick) ? owner : chooser;
+      const fc = filterCtxFor(g, p.DefinedPlayer || theyPick ? owner : chooser, ctx.source, ctx.svars);
       fc.x = ctx.x;
       if (!fc.targets) fc.targets = ctx.targets;
       if (!fc.remembered) fc.remembered = ctx.remembered;
@@ -337,7 +343,7 @@ registerEffect('ChangeZone', {
         const gone = p.Duration === 'UntilHostLeavesPlay' && dest === 'exile' && (!holdHost || holdHost.zone !== 'battlefield');
         for (const o of gone ? [] : opts) {
           const mo = moveOptsFor(ctx, ab, searcher);
-          if (dest === 'battlefield' && mo.controller === undefined) mo.controller = searcher;
+          if (dest === 'battlefield' && mo.controller === undefined) mo.controller = p.Chooser && p.DefinedPlayer ? owner : searcher;
           transformedOpt(ctx, ab, o, dest, mo);
           if (dest === 'battlefield' && p.AttachedToPlayer) { const who = resolveDefined(ctx, p.AttachedToPlayer).players[0]; if (who) mo.attachTo = who; }
           const fromZone = o.zone;
