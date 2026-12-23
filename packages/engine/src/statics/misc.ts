@@ -122,7 +122,12 @@ registerStatic('CantPreventDamage', { handledParams: ['ValidSource', 'ValidTarge
 
 // "As an additional cost to cast this spell, you may ..." on the card itself: offered by cast.ts while casting (paid.optionalCost)
 registerStatic('OptionalCost', {
-  handledParams: ['ValidCard', 'ValidSA', 'Cost', 'EffectZone', 'Description'],
+  handledParams: ['ValidCard', 'ValidSA', 'Activator', 'Cost', 'ReduceColor', 'EffectZone', 'Description'],
+  applies() { return false; },
+});
+// "This creature saddles Mounts and crews Vehicles as though its power were 2 greater" (read by costs.tapPowerOf)
+registerStatic('TapPowerValue', {
+  handledParams: ['ValidCard', 'ValidSA', 'Value', ...COND],
   applies() { return false; },
 });
 // "You may exert ~ as it attacks" (Mode$ OptionalAttackCost): offered by combat.ts as attackers are declared

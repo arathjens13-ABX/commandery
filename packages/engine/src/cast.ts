@@ -23,6 +23,7 @@ import { filterCtxFor, matchesFilter } from './filters.js';
 import { emit } from './events.js';
 import { staticAmount, queryStatic, activeStatics } from './statics.js';
 import { staticFc } from './statics/common.js';
+import type { StaticCtx } from './registry.js';
 import { evalNum, counterKey } from './values.js';
 import { svarAbility } from './abilities.js';
 import { conditionOk, ctxForSource } from './values.js';
@@ -646,8 +647,8 @@ function faceFor(g: G, obj: GameObject, idx: number): CardFace | undefined {
 // ---------------------------------------------------------------------------------------------------------------
 // MayPlay statics ("You may play lands from your graveyard", "you may cast the top card of your library", ...)
 // ---------------------------------------------------------------------------------------------------------------
-export interface MayPlayGrant { free: boolean; /** MayPlayLimit$: turn tally key counting uses of this static */ limitKey?: string; /** the object granting it */ source?: ObjectId; /** MayPlayAltManaCost$: paid instead of the mana cost (Bolas's Citadel) */ altCost?: string; /** RaiseCost$: an additional cost to cast it this way (Into the Pit, Dragon Man) */ raiseCost?: string; /** MayPlayIgnoreColor / IgnoreType */ anyMana?: 'color' | 'type' }
-const MAYPLAY_OK = new Set(['Mode', 'MayPlay', 'Affected', 'AffectedZone', 'EffectZone', 'MayPlayWithoutManaCost', 'Description', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone', 'PresentPlayer', 'MayPlayLimit', 'MayPlayAltManaCost', 'ValidAfterStack', 'RaiseCost', 'MayPlayText', 'MayPlayIgnoreColor', 'MayPlayIgnoreType']);
+export interface MayPlayGrant { free: boolean; /** MayPlayWithFlash$ */ flash?: boolean; /** MayPlayLimit$: turn tally key counting uses of this static */ limitKey?: string; /** the object granting it */ source?: ObjectId; /** MayPlayAltManaCost$: paid instead of the mana cost (Bolas's Citadel) */ altCost?: string; /** RaiseCost$: an additional cost to cast it this way (Into the Pit, Dragon Man) */ raiseCost?: string; /** MayPlayIgnoreColor / IgnoreType */ anyMana?: 'color' | 'type' }
+const MAYPLAY_OK = new Set(['Mode', 'MayPlay', 'Affected', 'AffectedZone', 'EffectZone', 'MayPlayWithoutManaCost', 'Description', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone', 'PresentPlayer', 'MayPlayLimit', 'MayPlayAltManaCost', 'ValidAfterStack', 'RaiseCost', 'MayPlayText', 'MayPlayIgnoreColor', 'MayPlayIgnoreType', 'MayPlayWithFlash']);
 const anyManaOf = (p: Record<string, string>): 'color' | 'type' | undefined => (p.MayPlayIgnoreType === 'True' ? 'type' : p.MayPlayIgnoreColor === 'True' ? 'color' : undefined);
 const mayPlayCache = new WeakMap<G, { ver: number; player: PlayerId; map: Map<ObjectId, MayPlayGrant> }>();
 
@@ -690,7 +691,7 @@ export function mayPlayGrants(g: G, player: PlayerId): Map<ObjectId, MayPlayGran
             const vas = st.params.ValidAfterStack;
             if (vas && !(g.def(cand)?.faces[0]?.types.cardTypes.includes('Land')) && !matchesFilter(fc, vas.replace(/^Spell\b/, 'Card').replace(/,Spell\b/g, ',Card'), cand)) continue;
             const prev = map.get(cand.id);
-            map.set(cand.id, { free: st.params.MayPlayWithoutManaCost === 'True' || !!prev?.free, limitKey: prev && !prev.limitKey ? undefined : limitKey, source: prev?.source ?? src.id, ...(st.params.MayPlayAltManaCost && !prev ? { altCost: st.params.MayPlayAltManaCost } : {}), ...(st.params.RaiseCost && !prev ? { raiseCost: st.params.RaiseCost } : {}), ...(prev?.anyMana ?? anyManaOf(st.params) ? { anyMana: prev?.anyMana ?? anyManaOf(st.params) } : {}) });
+            map.set(cand.id, { ...(st.params.MayPlayWithFlash === 'True' || prev?.flash ? { flash: true } : {}), free: st.params.MayPlayWithoutManaCost === 'True' || !!prev?.free, limitKey: prev && !prev.limitKey ? undefined : limitKey, source: prev?.source ?? src.id, ...(st.params.MayPlayAltManaCost && !prev ? { altCost: st.params.MayPlayAltManaCost } : {}), ...(st.params.RaiseCost && !prev ? { raiseCost: st.params.RaiseCost } : {}), ...(prev?.anyMana ?? anyManaOf(st.params) ? { anyMana: prev?.anyMana ?? anyManaOf(st.params) } : {}) });
           }
         }
       }
@@ -826,6 +827,7 @@ export function castOptionsFor(g: G, player: PlayerId, obj: GameObject): CastOpt
       out.push({ obj, faceIndex: fi, alt: grant.free ? 'free' : 'mayplay', label: `${f.name} (from ${obj.zone})`, slots: grant.free ? [] : pc.slots, hasX: !grant.free && pc.hasX, extra: null, castFrom: obj.zone, commander: false });
     }
     if (grant.anyMana) for (const o of out.slice(before)) o.anyMana = grant.anyMana;
+    if (grant.flash) for (const o of out.slice(before)) o.timing = 'instant';
   }
   const d = g.def(obj);
   if (!d || obj.isToken) return out;
@@ -1173,6 +1175,17 @@ function potentialResourceReduction(g: G, player: PlayerId, obj: GameObject, c: 
   return n;
 }
 /** Optimistic cost for the "can I cast this" check: convoke can also pay colored symbols (the exact split is chosen at payment). */
+/** "You may pay 2 life; those spells cost {U} less" (the Defilers): permanents offering an optional cost to other spells. */
+function defilers(g: G, player: PlayerId, obj: GameObject): StaticCtx[] {
+  return activeStatics(g, 'OptionalCost').filter((sc) => sc.source.id !== obj.id && sc.st.params.ReduceColor && sc.st.params.ValidCard !== 'Card.Self'
+    && (sc.st.params.Activator !== 'You' || sc.controller === player) && matchesFilter(staticFc(sc), sc.st.params.ValidCard ?? 'Card', obj));
+}
+/** Removes one mana symbol of that colour, if the cost has one (the reduction never touches generic mana). */
+function strikeOne(slots: CostSlot[], color: string): CostSlot[] {
+  const i = slots.findIndex((sl) => sl.t === 'color' && sl.c === color);
+  return i < 0 ? slots : [...slots.slice(0, i), ...slots.slice(i + 1)];
+}
+
 function reduceForAffordability(g: G, player: PlayerId, o: GameObject, slots: CostSlot[]): CostSlot[] {
   const c = asSpellChars(g, player, o, /Convoke|Delve|Improvise/);
   const kinds = payKindsOf(c);
@@ -1323,7 +1336,10 @@ export function legalActions(g: G, player: PlayerId): ActionAux[] {
       if (opt.alt !== 'facedown') slots0 = reduceForAffordability(g, player, o, slots0);
       if (opt.alt === 'harmonize') slots0 = addGeneric(slots0, -Math.max(0, ...g.battlefieldOf(player).filter((c) => !c.tapped && chars(g, c).types.includes('creature')).map((c) => chars(g, c).power ?? 0)));
       // X spells: assume X=0 for affordability
-      if (!canAffordSlots(g, player, slots0, undefined, o)) continue;
+      if (!canAffordSlots(g, player, slots0, undefined, o)) {
+        const reduced = opt.alt === 'facedown' ? slots0 : defilers(g, player, o).filter((sc) => canPayParts(g, player, o, parseCosts(sc.st.params.Cost))).reduce((s, sc) => strikeOne(s, sc.st.params.ReduceColor!), slots0);
+        if (reduced.length === slots0.length || !canAffordSlots(g, player, reduced, undefined, o)) continue;
+      }
       // extra costs
       if (opt.extra && !canPayParts(g, player, o, opt.extra)) continue;
       const addl = opt.alt === 'facedown' ? null : addedCostParts(g, player, o, fc, undefined, opt.alt);
@@ -1822,6 +1838,15 @@ export function* castSpell(g: G, player: PlayerId, objId: ObjectId, optionKey: n
     if (resp.kind === 'cancel') return fail();
     if (resp.kind === 'options' && resp.ids[0] === 'yes') { optSlots.push(...pcs.slots); optParts.push(pcs); paid.optionalCost = true; }
   }
+  const struck: string[] = [];
+  if (!faceDownCast) for (const sc of defilers(g, player, moved)) {
+    const pcs = parseCosts(sc.st.params.Cost);
+    if (pcs.unsupported.length || pcs.tap || !canPayParts(g, player, moved, pcs, x, ctx)) continue;
+    const color = sc.st.params.ReduceColor!;
+    const resp = yield { kind: 'chooseOption', purpose: 'kicker', player, prompt: `${g.nameOf(sc.source)}: pay ${pcs.parts.map((p) => (p.t === 'life' ? `${p.n} life` : p.raw)).join(', ')} so ${face.name} costs {${color}} less?`, sourceId: moved.id, options: [{ id: 'yes', label: 'Yes' }, { id: 'no', label: 'No' }], min: 1, max: 1, cancellable: true };
+    if (resp.kind === 'cancel') return fail();
+    if (resp.kind === 'options' && resp.ids[0] === 'yes') { optParts.push(pcs); struck.push(color); }
+  }
   // Splice onto <type> (702.47): reveal cards with splice from your hand and pay their splice costs; their text is added to this spell
   const splices: string[] = [];
   if (opt.alt === 'fuse' && moved.cardId) splices.push(`${moved.cardId}#1`);
@@ -1886,7 +1911,7 @@ export function* castSpell(g: G, player: PlayerId, objId: ObjectId, optionKey: n
     for (let i = 0; i < extra; i++) { kickerSlots = kickerSlots.concat(pcs.slots); if (pcs.parts.length || pcs.tap) optParts.push(pcs); }
   }
   // 601.2f total cost
-  const slots = totalCastSlots(g, player, opt, x, kickerSlots, Object.values(item.targets).flat().map((t) => t.id));
+  const slots = struck.reduce(strikeOne, totalCastSlots(g, player, opt, x, kickerSlots, Object.values(item.targets).flat().map((t) => t.id)));
   // 601.2h pay
   if (wasCommander && cmdKey) g.player(player).cmdrCasts[cmdKey] = (g.player(player).cmdrCasts[cmdKey] ?? 0) + 1;
   const scratch: Record<string, unknown> = {};
@@ -2147,6 +2172,9 @@ export function* activateAbility(g: G, player: PlayerId, objId: ObjectId, abIdx:
     g.touch();
     return true;
   }
+  // "Whenever this creature crews a Vehicle / saddles a Mount"
+  const crewing = ab.params.Crew === 'True' ? 'Crewed' : ab.api === 'AlterAttribute' && /Saddled/.test(ab.params.Attributes ?? '') ? 'Saddled' : undefined;
+  if (crewing) for (const o of (scratch.tapped ?? []) as GameObject[]) emit(g, { type: crewing, card: obj.id, player, extra: { crewer: o.id } });
   if (ab.params.Cycling === 'True' && Array.isArray(scratch.discarded) && scratch.discarded.length) {
     const gy = g.s.lists[player].graveyard;
     const cyc = gy[gy.length - 1];

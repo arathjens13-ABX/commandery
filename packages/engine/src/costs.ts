@@ -13,6 +13,8 @@ import { moveObject, tapObject, addCounters, removeCounters, loseLife, millCards
 import { counterKey, evalNum } from './values.js';
 import { emit, emitDiscardedAll } from './events.js';
 import { payManaSlots, canAffordSlots } from './cast.js';
+import { activeStatics } from './statics.js';
+import { staticFc, staticNum } from './statics/common.js';
 
 export interface CostPart {
   t: 'sac' | 'discard' | 'life' | 'exileFromGrave' | 'exileAnyGrave' | 'exiledToGrave' | 'exileCtrlOrGrave' | 'exileFromHand' | 'exile' | 'subCounter' | 'addCounter' | 'tapXType' | 'untapXType' | 'return' | 'mill' | 'gainLife' | 'unattach' | 'reveal' | 'energy' | 'draw' | 'exert' | 'removeAnyCounter' | 'exileFromTop' | 'waterbend' | 'tapPower' | 'collectEvidence' | 'blight' | 'behold' | 'forage' | 'revealChosen' | 'damageYou' | 'graveToBottom' | 'handToTop' | 'addMana' | 'flipCoin' | 'exileFromStack';
@@ -245,7 +247,7 @@ export function canPayParts(g: G, ctrl: PlayerId, source: GameObject | undefined
       case 'exileFromTop': if (g.s.lists[ctrl].library.length < n) return false; break;
       case 'energy': if ((g.player(ctrl).counters['ENERGY'] ?? 0) < n) return false; break;
       case 'tapPower': {
-        const total = costCandidates(g, ctrl, source, p, ctx).filter((o) => !(source && o.id === source.id && pc.tap)).reduce((a, o) => a + Math.max(0, chars(g, o).power ?? 0), 0);
+        const total = costCandidates(g, ctrl, source, p, ctx).filter((o) => !(source && o.id === source.id && pc.tap)).reduce((a, o) => a + tapPowerOf(g, o, source), 0);
         if (total < n) return false;
         break;
       }
@@ -299,7 +301,7 @@ export function* payParts(g: G, ctrl: PlayerId, source: GameObject | undefined, 
       case 'tapPower': {
         // Crew / Saddle style: tap any number of untapped creatures with total power N or more (summoning-sick creatures may be tapped)
         const cands = costCandidates(g, ctrl, source, p, ctx).filter((o) => !taken.has(o.id));
-        const power = (o: GameObject) => Math.max(0, chars(g, o).power ?? 0);
+        const power = (o: GameObject) => tapPowerOf(g, o, source);
         let chosen: GameObject[] = [];
         for (let attempt = 0; attempt < 5; attempt++) {
           const resp = yield { kind: 'chooseCards', purpose: 'additionalCost', player: ctrl, prompt: `Tap any number of untapped ${p.desc ?? 'creatures'} with total power ${n} or more`, sourceId: source?.id, from: cands.map((o) => o.id), min: 1, max: cands.length, cancellable };
@@ -571,6 +573,20 @@ function beholdCands(g: G, ctrl: PlayerId, source: GameObject | undefined, p: Co
   const f = p.filter ?? 'Card';
   const more = p.counter === 'choose' ? g.inZone('exile', ctrl) : g.inZone('hand', ctrl);
   return [...g.battlefieldOf(ctrl), ...more].filter((o) => o.id !== source?.id && matchesFilter(fc, f, o));
+}
+
+/** What a creature counts for when tapped for a total-power cost: TapPowerValue statics change it for crewing and saddling. */
+function tapPowerOf(g: G, o: GameObject, source: GameObject | undefined): number {
+  let value = chars(g, o).power ?? 0;
+  if (source && chars(g, source).subtypes.some((t) => t === 'Vehicle' || t === 'Mount')) {
+    for (const sc of activeStatics(g, 'TapPowerValue')) {
+      if (!matchesFilter(staticFc(sc), sc.st.params.ValidCard ?? 'Card.Self', o)) continue;
+      const v = sc.st.params.Value;
+      if (v === 'Toughness') value = chars(g, o).toughness ?? 0;
+      else value += staticNum(sc, 'Value', 0);
+    }
+  }
+  return Math.max(0, value);
 }
 
 /** Untapped artifacts and creatures that may be tapped to help pay a Waterbend cost (not the ability's own source when it taps itself). */

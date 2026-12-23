@@ -432,6 +432,8 @@ export interface GameState {
   turnStartTs: Record<PlayerId, number>;
   /** Extra turns queue (LIFO) */
   extraTurns: PlayerId[];
+  /** delayed triggers that wait for one queued extra turn ("at the beginning of that turn's end step, you lose the game") */
+  extraTurnHooks?: { at: number; dt: DelayedTrigger }[];
   /** "You control target player during that player's next turn" (723): waiting for that turn, latest one wins */
   /** who casts every vote this turn (Illusion of Choice) */
   voteControl?: { by: PlayerId; turn: number };

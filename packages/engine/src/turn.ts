@@ -162,9 +162,15 @@ function nextTurnPlayer(g: G): void {
   let nxt: PlayerId | undefined;
   while (s.extraTurns.length) {
     const c = s.extraTurns.pop()!;
+    const hooks = (s.extraTurnHooks ?? []).filter((h) => h.at === s.extraTurns.length);
+    if (hooks.length) s.extraTurnHooks = s.extraTurnHooks!.filter((h) => !hooks.includes(h));
     // Stranglehold / Ugin's Nexus: "if a player would begin an extra turn, that player skips that turn instead"
     if (g.player(c).status === 'playing' && skipReplacement(g, 'BeginTurn', c, undefined)) { g.log(`${g.pn(c)} skips their extra turn.`, { kind: 'game' }); continue; }
-    if (g.player(c).status === 'playing') { nxt = c; break; }
+    if (g.player(c).status === 'playing') {
+      nxt = c;
+      for (const h of hooks) s.delayed.push({ ...h.dt, id: ++s.nextMisc, turn: s.turn + 1 });
+      break;
+    }
   }
   if (!nxt) {
     // after an aborted turn the "current" seat may be dead; nextPlayer handles it
