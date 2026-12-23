@@ -9,7 +9,7 @@ import type { Ctx } from '../registry.js';
 import { svarAbility } from '../abilities.js';
 import { addEffect, durationFromForge } from '../effectsUtil.js';
 import { evalNum } from '../values.js';
-import { parseInlineScript } from '../characteristics.js';
+import { chars, parseInlineScript } from '../characteristics.js';
 import type { Mods, DelayedTrigger } from '../state.js';
 import { EngineUnsupported } from '../resolve.js';
 import { resolveDefined } from '../defined.js';
@@ -19,7 +19,7 @@ import { matchesFilter, filterCtxFor, filterCtxOf } from '../filters.js';
 export const EFFECT_STATIC_PARAMS = ['RemoveLandTypes', 'Mode', 'Affected', 'AffectedDefined', 'AddPower', 'AddToughness', 'SetPower', 'SetToughness', 'AddKeyword', 'RemoveKeyword', 'RemoveAllAbilities', 'Description', 'EffectZone', 'AdjustLandPlays', 'AffectedZone', 'AddHiddenKeyword', 'SetMaxHandSize', 'RaiseMaxHandSize', 'AddType', 'RemoveCardTypes', 'Goad', 'AddTrigger', 'AddAbility', 'AddStaticAbility', 'AddSVar', 'GainControl', 'ControlVote'];
 
 registerEffect('Effect', {
-  handledParams: ['Stackable', 'StaticAbilities', 'Triggers', 'Duration', 'Name', 'RememberObjects', 'ImprintCards', 'EffectOwner', 'AILogic', 'Image', 'ValidTgts', 'Defined', 'SVars', 'Abilities', 'ReplacementEffects', 'Boon', 'ExileOnMoved', 'SetChosenNumber', 'ForgetOnPhasedIn', 'ForgetOnMoved'],
+  handledParams: ['Stackable', 'StaticAbilities', 'Triggers', 'Duration', 'Name', 'RememberObjects', 'ImprintCards', 'EffectOwner', 'AILogic', 'Image', 'ValidTgts', 'Defined', 'SVars', 'Abilities', 'ReplacementEffects', 'Boon', 'RememberLKI', 'ExileOnMoved', 'SetChosenNumber', 'ForgetOnPhasedIn', 'ForgetOnMoved'],
   *resolve(ctx, ab) {
     // Oubliette-style "until CARDNAME leaves" phasing: the Phases effect locks it and sba.ts phases it back in
     if (ab.params.ForgetOnPhasedIn === 'True') return;
@@ -144,6 +144,27 @@ function* resolveEffectBody(ctx: Ctx, ab: ScriptAbility): Gen<void> {
           g.log(hit.length ? `${hit.map((o) => g.r(o)).join(', ')} won't untap during the next untap step.` : `${ctx.sourceName}: nothing is affected.`);
           continue;
         }
+        // "gains all activated abilities of target creature / artifact" (Quicksilver Elemental, Grell Philosopher): the target's
+        // abilities as they are now, given to the source or to the imprinted set
+        if (sp.GainsAbilitiesOfDefined === 'RememberedLKI' && p.RememberLKI && Object.keys(sp).every((k) => ['Mode', 'Affected', 'GainsAbilitiesOfDefined', 'ManaConversion', 'Description', 'EffectZone'].includes(k))) {
+          const abilities: ScriptAbility[] = [];
+          const svars: Record<string, string> = {};
+          for (const ref of resolveDefined(ctx, p.RememberLKI).objects) {
+            const o = g.obj(ref.id) ?? g.s.lki[ref.id]?.obj;
+            if (!o) continue;
+            const c = chars(g, o);
+            for (const a of c.abilities) if (a.kind === 'AB' && !abilities.some((x) => x.raw === a.raw)) abilities.push(a);
+            for (const [k, v] of Object.entries(c.svars)) if (!(k in svars)) svars[k] = v as string;
+          }
+          const objs = sp.Affected === 'Card.EffectSource' ? (ctx.source ? [ctx.source.id] : [])
+            : sp.Affected === 'Card.IsImprinted' ? (p.ImprintCards ?? '').split(',').flatMap((n) => resolveDefined(ctx, n.trim()).objects.map((o) => o.id)) : null;
+          if (!objs) throw new EngineUnsupported('Effect static param GainsAbilitiesOfDefined');
+          if (objs.length && abilities.length) {
+            addEffect(g, { controller: ctx.controller, source: ctx.source?.id, duration: dur, objs, mods: { gainedAbilities: { abilities, svars } }, untilPlayer: ctx.controller });
+            g.log(`${objs.map((id) => g.r(g.obj(id)!)).join(', ')} ${objs.length > 1 ? 'gain' : 'gains'} those abilities.`);
+          }
+          continue;
+        }
         if (sp.ControlVote === 'True') { g.s.voteControl = { by: ctx.controller, turn: g.s.turn }; g.log(`${g.pn(ctx.controller)} chooses how each player votes this turn.`); g.touch(); continue; }
         // "You gain control of that creature for as long as it has a shield counter on it." (Shield Broker; the counter limit is ForgetCounter$)
         if (sp.GainControl) {
@@ -225,6 +246,7 @@ function* resolveEffectBody(ctx: Ctx, ab: ScriptAbility): Gen<void> {
         addEffect(g, { controller: ctx.controller, source: ctx.source?.id, duration: dur, objs, filter, mods, untilPlayer: ctx.controller, ...(p.Duration?.trim() === 'UntilUntaps' ? { ends: { untap: true } } : {}) });
       }
     }
+    if (p.Duration?.trim() === 'UntilHostLeavesPlayOrEOT') for (const e of g.s.effects.slice(effectsBefore)) e.ends = { ...e.ends, leaves: true };
     // ForgetCounter$ FLOOD: "for as long as it has a flood counter on it" (the SBA pass drops objects without one)
     if (p.ForgetCounter) for (const e of g.s.effects.slice(effectsBefore)) e.whileCounter = counterKey(p.ForgetCounter);
     if (p.Triggers) {

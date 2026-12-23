@@ -153,7 +153,7 @@ export interface ContEffect {
   source?: ObjectId;
   duration: 'eot' | 'forever' | 'yourNextTurn' | 'whileSource' | 'whileControl' | 'endOfCombat' | 'untilLeaves';
   /** GainControl LoseControl$ lists: the effect also ends when the source's controller changes / when the (tapped) source untaps. Used with duration 'whileSource'. */
-  ends?: { loseControl?: boolean; untap?: boolean };
+  ends?: { loseControl?: boolean; untap?: boolean; leaves?: boolean };
   /** "You gain protection from everything" (The One Ring, Teferi's Protection): this player, for the effect's duration */
   protectsPlayer?: PlayerId;
   /** the colors that protection is from; unset = everything */
@@ -181,6 +181,8 @@ export interface ContEffect {
 }
 
 export interface Mods {
+  /** activated abilities borrowed from another card (Quicksilver Elemental), with the SVars they read */
+  gainedAbilities?: { abilities: ScriptAbility[]; svars: Record<string, string> };
   addPower?: number;
   addToughness?: number;
   setPower?: number;

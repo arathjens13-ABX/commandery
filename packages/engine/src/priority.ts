@@ -31,6 +31,8 @@ export function* checkpoint(g: G): Gen<void> {
 export function cleanupEffects(g: G): void {
   const s = g.s;
   removeEffects(g, (e) => {
+    // "until end of turn or until CARDNAME leaves": the turn's cleanup handles the first half
+    if (e.ends?.leaves && (!e.source || s.objects[e.source]?.zone !== 'battlefield')) return true;
     if (e.duration !== 'whileSource' && e.duration !== 'untilLeaves' && e.duration !== 'whileControl') return false;
     const src = e.source ? s.objects[e.source] : undefined;
     if (!src || src.zone !== 'battlefield') return true;
