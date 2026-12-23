@@ -14,7 +14,12 @@ function countered(ctx: Ctx, def: string | undefined): TargetRef[] {
   const obj = (id: string): TargetRef => ({ kind: 'object', id });
   // "counter that spell or ability" after becoming its target (Kira)
   if (def === 'TriggeredSourceSA') { const id = ctx.event?.extra?.itemId; return typeof id === 'string' ? [obj(id)] : []; }
-  if (!def.startsWith('ValidStack ')) return resolveDefined(ctx, def).objects.map((o) => obj(o.id));
+  if (!def.startsWith('ValidStack ')) {
+    const found = resolveDefined(ctx, def).objects.map((o) => obj(o.id));
+    // remembered abilities aren't objects, only stack items
+    if (def === 'Remembered') for (const id of ctx.remembered) if (g.s.stack.some((i) => i.id === id && i.kind !== 'spell')) found.push(obj(id));
+    return found;
+  }
   // "counter all spells and abilities your opponents control" (Glen Elendra's Answer, Summary Dismissal)
   const specs = def.slice(11).split(',');
   const fc = filterCtxOf(ctx);

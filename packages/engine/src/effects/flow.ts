@@ -68,7 +68,7 @@ function* runWithBase(ctx: Ctx, subName: string, ref: string, useImprinted: bool
 }
 
 registerEffect('RepeatEach', {
-  handledParams: ['RepeatSubAbility', 'RepeatPlayers', 'RepeatCards', 'DefinedCards', 'UseImprinted', 'Zone', 'StartingWith', 'ClearRememberedBeforeLoop', 'ClearRemembered', 'DamageMap', 'ChangeZoneTable', 'ChooseOrder', 'AmountFromVotes', 'RepeatTargeted', 'RepeatTypesFrom'],
+  handledParams: ['RepeatSubAbility', 'RepeatPlayers', 'RepeatCards', 'DefinedCards', 'UseImprinted', 'Zone', 'StartingWith', 'ClearRememberedBeforeLoop', 'ClearRemembered', 'DamageMap', 'ChangeZoneTable', 'ChooseOrder', 'AmountFromVotes', 'RepeatTargeted', 'RepeatTypesFrom', 'RepeatSpellAbilities'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;
@@ -96,6 +96,18 @@ registerEffect('RepeatEach', {
       const before = src.chosen.type;
       for (const t of found) { src.chosen.type = t[0].toUpperCase() + t.slice(1); ctx.source = src; yield* runChain(ctx, svarAbility(ctx.svars, sub)!, sub, ctx.targets); }
       src.chosen.type = before;
+    } else if (p.RepeatSpellAbilities) {
+      // "for each spell and ability your opponents control" (Whirlwind Denial): one pass per matching item on the stack
+      const fc = filterCtxOf(ctx);
+      const theirs = g.opponents(ctx.controller);
+      const items = g.s.stack.filter((i) => i.id !== ctx.item?.id && p.RepeatSpellAbilities!.split(',').some((spec) => {
+        const [kind, prop] = spec.split('.');
+        if (prop === 'OppCtrl' && !theirs.includes(i.controller)) return false;
+        if (kind === 'Activated' || kind === 'Triggered') return i.kind === kind.toLowerCase();
+        const o = i.kind === 'spell' ? g.obj(i.id) : undefined;
+        return !!o && matchesFilter(fc, spec.replace(/^Spell/, 'Card'), o);
+      })).map((i) => i.id);
+      for (const id of items) if (g.s.stack.some((i) => i.id === id)) yield* runWith(ctx, sub, id, imp);
     } else if (p.RepeatTargeted) {
       // "for each of those players" (Kaboom!): one pass per target
       for (const t of [...ctx.targets]) yield* runWith(ctx, sub, t.kind === 'player' ? 'p:' + t.id : t.id, imp);
