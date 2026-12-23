@@ -6,6 +6,7 @@ import './attach.js';
 import './avatar.js';
 import './makeCard.js';
 import './seek.js';
+import './intensity.js';
 import './changeZone.js';
 import './charm.js';
 import './cleanup.js';
