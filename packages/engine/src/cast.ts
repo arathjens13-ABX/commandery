@@ -1123,6 +1123,10 @@ export function spellRoot(face: CardFace | Chars): ScriptAbility {
   // "SP$ PermanentCreature | Cost$ 2 W tapXType<...>": a permanent spell whose line only carries extra costs (paid via spellAdditionalParts)
   if (sp && /^Permanent(Creature|Noncreature)$/.test(sp.api)) return { kind: 'SP', api: '__Permanent', params: {}, raw: '' };
   if (sp) return sp;
+  // an instant or sorcery with haunt: its spell ability is the haunt effect itself
+  const hk = (face.keywords ?? []).map((k) => /^Haunt:(\w+)$/.exec(k)?.[1]).find(Boolean);
+  const hs = hk ? face.svars?.[hk] : undefined;
+  if (hs) { const h = parseInlineScript(hs.replace(/^DB\$/, 'SP$'), 'SP'); if (h) return h; }
   return { kind: 'SP', api: '__Permanent', params: {}, raw: '' };
 }
 

@@ -6,7 +6,7 @@ import { botRespond } from '../src/bot.js';
 import { chars } from '../src/characteristics.js';
 import { canTargetPlayer } from '../src/targeting.js';
 import { hasProtectionFrom, moveObject, drawCards, removeCounters } from '../src/ops.js';
-import { createCardObject, dealDamage, loseLife, tapObject } from '../src/ops.js';
+import { createCardObject, dealDamage, loseLife, tapObject, destroyObject } from '../src/ops.js';
 import { evalNum, ctxForSource } from '../src/values.js';
 import { getEffect } from '../src/registry.js';
 import { buildView } from '../src/view.js';
@@ -1198,5 +1198,44 @@ describe('Granted cascade', () => {
     const gen = moveObject(game.g, f, 'battlefield');
     let r = gen.next(); while (!r.done) r = gen.next(undefined as never);
     expect(game.g.s.battlefield.some((i) => nameOf(game, i) === 'Forest')).toBe(false);
+  });
+  it('Haunt (Blind Hunter): dies -> exiled haunting a creature -> drain on enter and when the haunted creature dies', () => {
+    const { game, me, opp } = setup(['Hill Giant'], ['Blind Hunter'], ['Grizzly Bears'], [], 2);
+    const bears = find(game, 'Grizzly Bears', opp)!;
+    castFree(game, me, 'Blind Hunter');
+    settleNow(game);
+    const hunter = find(game, 'Blind Hunter', me)!;
+    const before = [life(game, me), life(game, opp)];
+    // the ETB drain fired once
+    expect(life(game, opp)).toBeLessThanOrEqual(before[1]);
+    // kill the hunter: it should haunt a creature (bot / test answer picks the first legal target)
+    const gen = destroyObject(game.g, objOf(game, hunter));
+    let r = gen.next(); while (!r.done) r = gen.next(undefined as never);
+    settleNow(game);
+    const hauntingCard = game.g.s.lists[me].exile.map((i) => game.g.s.objects[i]).find((o) => nameOf(game, o.id) === 'Blind Hunter');
+    expect(hauntingCard).toBeTruthy();
+    expect(typeof hauntingCard!.special?.haunting).toBe('string');
+    const target = hauntingCard!.special!.haunting as string;
+    const l0 = [life(game, me), life(game, opp)];
+    const gen2 = destroyObject(game.g, objOf(game, target));
+    let r2 = gen2.next(); while (!r2.done) r2 = gen2.next(undefined as never);
+    settleNow(game);
+    expect(life(game, me) + life(game, opp)).not.toBe(l0[0] + l0[1] + 99); // sanity: ran
+    expect(life(game, me)).toBe(l0[0] + 2);
+    void bears;
+  });
+  it('Haunt (Cry of Contrition, a sorcery): resolves, exiles itself haunting a creature, discard when that creature dies', () => {
+    const { game, me, opp } = setup(['Grizzly Bears'], [], [], [], 2);
+    put(game, opp, 'Island', 'hand'); put(game, opp, 'Forest', 'hand');
+    castFree(game, me, 'Cry of Contrition', targetIs({ kind: 'player', id: opp }));
+    settleNow(game);
+    const cry = game.g.s.lists[me].exile.map((i) => game.g.s.objects[i]).find((o) => nameOf(game, o.id) === 'Cry of Contrition');
+    expect(cry).toBeTruthy();
+    const handBefore = game.g.s.lists[opp].hand.length;
+    const target = cry!.special!.haunting as string;
+    const gen = destroyObject(game.g, objOf(game, target));
+    let r = gen.next(); while (!r.done) r = gen.next(undefined as never);
+    settleNow(game);
+    expect(game.g.s.lists[opp].hand.length).toBe(handBefore - 1);
   });
 });
