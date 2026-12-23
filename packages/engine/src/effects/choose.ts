@@ -149,7 +149,7 @@ function subtypeLists(ctx: Ctx) {
 }
 
 registerEffect('ChooseType', {
-  handledParams: ['Type', 'ValidTypes', 'InvalidTypes', 'AtRandom', 'Secretly', 'TypesFromDefined', 'Note', 'MostPrevalentInDefinedZone'],
+  handledParams: ['Type', 'ValidTypes', 'InvalidTypes', 'AtRandom', 'Secretly', 'TypesFromDefined', 'Note', 'MostPrevalentInDefinedZone', 'ChooseType2'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;
@@ -199,7 +199,7 @@ registerEffect('ChooseType', {
       g.touch();
       return;
     }
-    if (p.MostPrevalentInDefinedZone || p.TypesFromDefined || p.ChooseType2) throw new EngineUnsupported('ChooseType variant');
+    if (p.MostPrevalentInDefinedZone || p.TypesFromDefined) throw new EngineUnsupported('ChooseType variant');
     let options: string[];
     switch (p.Type) {
       case 'Creature': options = p.ValidTypes ? p.ValidTypes.split(',').map((x) => x.trim()) : subtypeLists(ctx).creature; break;
@@ -220,6 +220,8 @@ registerEffect('ChooseType', {
         const resp = yield { kind: 'chooseOption', purpose: 'other', player: who, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: choose a ${p.Type === 'Card' ? 'card type' : p.Type === 'Creature' ? 'creature type' : 'type'}`, options: options.map((o) => ({ id: o, label: o })), min: 1, max: 1, cancellable: false };
         pick = resp.kind === 'options' && options.includes(resp.ids[0]) ? resp.ids[0] : options[0];
       }
+      // the second of two types (Illusionary Terrain)
+      if (p.ChooseType2 === 'True') { if (ctx.source) ctx.source.chosen.type2 = pick; g.log(`${g.pn(who)} chooses ${pick}.`); continue; }
       if (ctx.source) { ctx.source.chosen.type = pick; const sp = (ctx.source.special ??= {}); if (p.Secretly === 'True') sp.secretChoice = true; else delete sp.secretChoice; }
       g.log(p.Secretly === 'True' ? `${g.pn(who)} secretly chooses a type.` : `${g.pn(who)} chooses ${pick}.`);
     }

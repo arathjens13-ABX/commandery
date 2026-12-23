@@ -240,8 +240,9 @@ function instFromStatic(g: G, o: GameObject, st: ScriptAbility, svars: Record<st
       return [s];
     });
     mods.addTypes = items.filter((t) => CARD_TYPES.has(t.toLowerCase())).map((t) => t.toLowerCase());
-    mods.addSubtypes = items.filter((t) => !CARD_TYPES.has(t.toLowerCase()) && t !== 'ChosenType');
+    mods.addSubtypes = items.filter((t) => !CARD_TYPES.has(t.toLowerCase()) && t !== 'ChosenType' && t !== 'ChosenType2');
     if (items.includes('ChosenType') && o.chosen.type) mods.addSubtypes.push(o.chosen.type);
+    if (items.includes('ChosenType2') && o.chosen.type2) mods.addSubtypes.push(o.chosen.type2);
   }
   if (p.RemoveType) {
     const items = p.RemoveType.split(/\s*&\s*/).map((s) => s.trim());

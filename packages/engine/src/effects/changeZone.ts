@@ -331,7 +331,7 @@ registerEffect('ChangeZone', {
 });
 
 /** Imprint$ True (Isochron Scepter, Chrome Mox): the card is imprinted on — and, in exile, "exiled with" — the source. */
-function imprintMoved(ctx: Ctx, ab: { params: Record<string, string | undefined> }, m: GameObject): void {
+export function imprintMoved(ctx: Ctx, ab: { params: Record<string, string | undefined> }, m: GameObject): void {
   if (ab.params.Imprint !== 'True' || !ctx.source) return;
   // Unimprint$ (Duplicant): the previously imprinted card is forgotten before the new one is imprinted
   if (ab.params.Unimprint === 'True' && !(ctx.scratch as Record<string, unknown>).__unimprinted) {

@@ -24,13 +24,31 @@ function* pickPlayer(ctx: Ctx, def: string | undefined, fallback: PlayerId): Gen
 type Gen<T> = import('../util.js').Gen<T>;
 
 registerEffect('TwoPiles', {
-  handledParams: ['Defined', 'DefinedCards', 'Separator', 'Chooser', 'ChosenPile', 'UnchosenPile', 'Zone', 'ValidCards', 'FaceDown', 'RememberChosen', 'KeepRemembered', 'StackDescription'],
+  handledParams: ['Defined', 'DefinedCards', 'Separator', 'Chooser', 'ChosenPile', 'UnchosenPile', 'Zone', 'ValidCards', 'FaceDown', 'RememberChosen', 'KeepRemembered', 'StackDescription', 'DefinedPiles'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;
-    if (p.DefinedPiles || p.LeftRightPile) throw new EngineUnsupported('TwoPiles variant');
+    if (p.LeftRightPile) throw new EngineUnsupported('TwoPiles variant');
     const owners = resolveDefined(ctx, p.Defined ?? 'You').players.filter((x) => g.player(x).status === 'playing');
     const owner = owners[0] ?? ctx.controller;
+    // piles that already exist ("Remembered,Imprinted": Hostile Negotiations, Abstract Performance): only the choice is made
+    if (p.DefinedPiles) {
+      const made = p.DefinedPiles.split(',').map((n) => resolveDefined(ctx, n.trim()).objects.map((o) => g.obj(o.id)!).filter(Boolean));
+      if (made.length !== 2) throw new EngineUnsupported('TwoPiles variant');
+      const who = yield* pickPlayer(ctx, p.Chooser, owner);
+      // you may look at your own face-down exiled cards; an opponent sees only how many there are
+      const mine = who === ctx.controller;
+      const text = (pile: GameObject[], n: number) => {
+        const open = pile.filter((o) => mine || !o.faceDown);
+        const hidden = pile.length - open.length;
+        return `Pile ${n}: ${[...open.map((o) => g.def(o)?.faces[0]?.name ?? 'a card'), ...(hidden ? [`${hidden} face-down card${hidden === 1 ? '' : 's'}`] : [])].join(', ') || 'empty'}`;
+      };
+      const resp = yield { kind: 'chooseOption', purpose: 'other', player: who, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: choose a pile`, options: [{ id: '1', label: text(made[0], 1) }, { id: '2', label: text(made[1], 2) }], min: 1, max: 1, cancellable: false };
+      const second = resp.kind === 'options' && resp.ids[0] === '2';
+      g.log(`${g.pn(who)} chooses pile ${second ? 2 : 1}.`);
+      yield* runPiles(ctx, p, made[second ? 1 : 0], made[second ? 0 : 1]);
+      return;
+    }
     let pool: GameObject[];
     if (p.DefinedCards) pool = resolveDefined(ctx, p.DefinedCards).objects.filter((o) => g.obj(o.id));
     else {
@@ -52,20 +70,25 @@ registerEffect('TwoPiles', {
     const chosen = first ? pile1 : pile2;
     const other = first ? pile2 : pile1;
     g.log(`${g.pn(chooser)} chooses pile ${first ? 1 : 2}.`);
-    const run = function* (name: string | undefined, pile: GameObject[]): Gen<void> {
-      if (!name) return;
-      const sub = svarAbility(ctx.svars, name);
-      if (!sub) throw new EngineUnsupported(`TwoPiles missing ${name}`);
-      ctx.remembered.length = 0;
-      ctx.remembered.push(...pile.map((o) => o.id));
-      ensureUntargeted(ctx, sub);
-      yield* runChain(ctx, sub, name, ctx.targets);
-    };
-    const before: ObjectId[] = [...ctx.remembered];
-    yield* run(p.ChosenPile, chosen);
-    yield* run(p.UnchosenPile, other);
-    ctx.remembered.length = 0;
-    if (p.KeepRemembered === 'True') ctx.remembered.push(...before);
-    if (p.RememberChosen === 'True') ctx.remembered.push(...chosen.map((o) => o.id));
+    yield* runPiles(ctx, p, chosen, other);
   },
 });
+
+/** Run ChosenPile$ and UnchosenPile$, each with its pile remembered. */
+function* runPiles(ctx: Ctx, p: Record<string, string>, chosen: GameObject[], other: GameObject[]): Gen<void> {
+  const run = function* (name: string | undefined, pile: GameObject[]): Gen<void> {
+    if (!name) return;
+    const sub = svarAbility(ctx.svars, name);
+    if (!sub) throw new EngineUnsupported(`TwoPiles missing ${name}`);
+    ctx.remembered.length = 0;
+    ctx.remembered.push(...pile.map((o) => o.id));
+    ensureUntargeted(ctx, sub);
+    yield* runChain(ctx, sub, name, ctx.targets);
+  };
+  const before: ObjectId[] = [...ctx.remembered];
+  yield* run(p.ChosenPile, chosen);
+  yield* run(p.UnchosenPile, other);
+  ctx.remembered.length = 0;
+  if (p.KeepRemembered === 'True') ctx.remembered.push(...before);
+  if (p.RememberChosen === 'True') ctx.remembered.push(...chosen.map((o) => o.id));
+}

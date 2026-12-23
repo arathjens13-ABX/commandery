@@ -32,7 +32,6 @@ registerEffect('Play', {
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;
-    if (p.PlayCost && /SuspendCost/.test(p.PlayCost)) throw new EngineUnsupported('Play variant');
     const who: PlayerId = p.Controller ? resolveDefined(ctx, p.Controller).players[0] ?? ctx.controller : ctx.controller;
     let cands: GameObject[];
     if (p.ValidTgts !== undefined) cands = ctx.targets.filter((t) => t.kind === 'object').map((t) => g.obj(t.id)).filter((o): o is GameObject => !!o);
@@ -105,7 +104,10 @@ function* castNow(ctx: Ctx, ab: ScriptAbility, who: PlayerId, card: GameObject, 
   const g = ctx.g;
   const name = g.nameOf(card);
   // PlayCost$: "cast it by paying {E} equal to its mana value / life / {3} rather than its mana cost" (Amped Raptor, Mind's Dilation...)
-  const cost = !free && ab.params.PlayCost ? ab.params.PlayCost.trim() : undefined;
+  // "pay its suspend cost rather than its mana cost" (The Face of Boe): read off the card's own Suspend
+  const asked = !free && ab.params.PlayCost ? ab.params.PlayCost.trim() : undefined;
+  const cost = asked === 'SuspendCost' ? chars(g, card).keywords.find((k) => k.startsWith('Suspend:'))?.split(':')[2] : asked;
+  if (asked && !cost) return false;
   const set = () => { forcedPlay.objId = card.id; forcedPlay.free = free; forcedPlay.cost = cost; forcedPlay.alt = cost ? 'altcost' : undefined; };
   const clear = () => { forcedPlay.objId = null; forcedPlay.cost = undefined; forcedPlay.alt = undefined; };
   set();
