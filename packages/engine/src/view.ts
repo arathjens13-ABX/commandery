@@ -9,6 +9,7 @@ import { activeStatics } from './statics.js';
 import { matchesFilter, withRemembered, filterCtxFor } from './filters.js';
 import { isSummoningSick } from './costs.js';
 import { cardSupport } from './support.js';
+import { actorFor } from './ops.js';
 import { keywordName } from './registry.js';
 
 const supportCache = new Map<string, 'full' | 'partial' | 'manual'>();
@@ -165,6 +166,8 @@ export function buildView(g: G, viewer: PlayerId | null, pend: { player: PlayerI
     if (d.kind === 'arrange') for (const id of d.cards) extra.add(id);
     if (d.kind === 'mulligan') for (const id of d.hand) extra.add(id);
   }
+  // whoever controls a player sees everything that player could see (723.4)
+  if (viewer !== null && s.controlled?.by === viewer && actorFor(g, s.controlled.player) === viewer) for (const id of s.lists[s.controlled.player].hand) extra.add(id);
   if (viewer !== null) for (const id of lookGrants(g, viewer)) extra.add(id);
   const objects: Record<ObjectId, CardView> = {};
   for (const id of visibleObjectIds(g, viewer, extra)) {

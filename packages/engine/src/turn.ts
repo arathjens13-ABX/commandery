@@ -271,6 +271,12 @@ function beginTurn(g: G): void {
   // "the number of untapped lands they controlled at the beginning of this turn" (Power Surge)
   { const t = (s.turnInfo.tally ??= {}); t[`surge:${s.activePlayer}`] = g.battlefieldOf(s.activePlayer).filter((o) => !o.tapped && chars(g, o).types.includes('land')).length; }
   s.stormCount = 0;
+  {
+    const next = s.controlNext?.filter((c) => c.player === s.activePlayer).at(-1);
+    s.controlNext = s.controlNext?.filter((c) => c.player !== s.activePlayer);
+    if (next && g.player(next.by).status === 'playing') { s.controlled = next; g.log(`${g.pn(next.by)} controls ${g.pn(next.player)} ${next.combat ? "during that player's combat this turn" : 'this turn'}.`); }
+    else delete s.controlled;
+  }
   const ap = g.player(s.activePlayer);
   s.turnsTaken[ap.id] = (s.turnsTaken[ap.id] ?? 0) + 1;
   s.turnStartTs[ap.id] = g.ts();

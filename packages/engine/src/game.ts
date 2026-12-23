@@ -7,6 +7,7 @@ import { buildGame, gameLoop } from './turn.js';
 import { validateResponse } from './validate.js';
 import { defaultResponse } from './defaults.js';
 import { eliminate } from './sba.js';
+import { actorFor } from './ops.js';
 import { buildView, visibleLog } from './view.js';
 import { legalActions, type ActionAux } from './cast.js';
 import { checkManualPermission, execManual } from './manual.js';
@@ -105,7 +106,7 @@ export class GameImpl implements Game {
       const id = ++g.s.nextDecision;
       const { aux, ...rest } = req as DecisionReq & { aux?: unknown };
       const decision = { ...rest, id } as unknown as Decision;
-      this.pend = { player: decision.player, decision, aux };
+      this.pend = { player: actorFor(g, decision.player), decision, aux };
       g.touch();
       return;
     }
@@ -114,7 +115,7 @@ export class GameImpl implements Game {
   /** Rebuild the action list of a pending priority decision after the table changed under it (same decision id). */
   refreshPending(): void {
     if (this.pend && this.pend.decision.kind === 'priority') {
-      const acts = legalActions(this.g, this.pend.player);
+      const acts = legalActions(this.g, this.pend.decision.player);
       (this.pend.decision as Extract<Decision, { kind: 'priority' }>).actions = acts.map((a) => a.action);
       // the priority loop keeps its own reference to this array and maps the answer's actionId through it: update it IN
       // PLACE (replacing it left the loop with a stale list, so a click on a refreshed action id ran whatever the OLD list had at that id)

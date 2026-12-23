@@ -113,7 +113,8 @@ registerEffect('ChoosePlayer', {
     if (p.Optional) throw new EngineUnsupported('ChoosePlayer variant');
     for (const who of choosers(ctx, p.Defined)) {
       const fc = filterCtxOf(ctx);
-      const cands = g.alivePlayers().map((x) => x.id).filter((id) => !p.Choices || matchesFilter({ ...fc, controller: ctx.controller }, p.Choices, id));
+      // "choose target player and another target player" (Cruel Entertainment): pick among this ability's own targets
+      const cands = g.alivePlayers().map((x) => x.id).filter((id) => !p.Choices || (p.Choices === 'ThisTargetedPlayer' ? ctx.targets.some((t) => t.kind === 'player' && t.id === id) : matchesFilter({ ...fc, controller: ctx.controller }, p.Choices, id)));
       if (!cands.length) continue;
       let pick: PlayerId;
       if (p.Random === 'True') pick = cands[g.int(cands.length)];
