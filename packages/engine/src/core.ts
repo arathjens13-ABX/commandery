@@ -17,6 +17,8 @@ export class G {
   charCache = new Map<ObjectId, Chars>();
   cacheVer = -1;
   effectCache: unknown = null;
+  /** While set, battlefield-leaving ChangesZone events are collected here and emitted together (with each other's last-known info) when the batch ends: creatures that die at the same time all see each other die (Wrath of God + Blood Artist). */
+  simul: { events: import('./state.js').GameEvent[]; lkis: import('./state.js').LKI[] } | null = null;
   /** Objects whose characteristics are being computed (re-entrancy guard + partial results) */
   computing = new Map<ObjectId, Chars>();
   /** Results computed while another object's characteristics were being computed: reused until the outermost computation ends (keeps self-referential statics such as "+1/+1 for each other legendary creature" polynomial instead of factorial). */

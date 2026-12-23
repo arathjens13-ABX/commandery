@@ -11,7 +11,7 @@ import type { GameObject } from './state.js';
 import type { Gen } from './util.js';
 import { emit } from './events.js';
 import { chars, hasKeyword, isLegendary } from './characteristics.js';
-import { moveObject, destroyObject } from './ops.js';
+import { simultaneous, moveObject, destroyObject } from './ops.js';
 import { queryStatic } from './statics.js';
 import { keywordName, keywordArg } from './registry.js';
 import { gameOutcomeBlocked } from './replacements/cantHappen.js';
@@ -156,22 +156,25 @@ export function* performSBA(g: G): Gen<boolean> {
         g.touch();
       }
     }
-    for (const o of toGrave) {
-      if (o.zone !== 'battlefield') continue;
-      const moved = yield* moveObject(g, o.id, 'graveyard', { cause: 'state' });
-      if (moved || !g.obj(o.id)) changed = true;
-      g.log(`${g.r(moved ?? o)} is put into a graveyard (state-based action).`);
-    }
-    for (const o of toDestroy) {
-      if (o.zone !== 'battlefield' || toGrave.includes(o)) continue;
-      const cur = g.obj(o.id);
-      if (!cur) continue;
-      const before = cur.id;
-      const moved = yield* destroyObject(g, cur);
-      if (moved) { changed = true; g.log(moved.zone === 'exile' ? `${g.r(moved)} is exiled instead of dying.` : `${g.r(moved)} dies.`); }
-      else if (!g.obj(before)) { changed = true; g.log(`${g.r(before)} dies.`); } // a token: it ceased to exist
-      else if (g.obj(before) && (g.obj(before)!.damage === 0)) changed = true; // regenerated
-    }
+    // everything that dies in one state-based-action check dies at the same time (704.3): their leaves-the-battlefield triggers see each other
+    yield* simultaneous(g, function* () {
+      for (const o of toGrave) {
+        if (o.zone !== 'battlefield') continue;
+        const moved = yield* moveObject(g, o.id, 'graveyard', { cause: 'state' });
+        if (moved || !g.obj(o.id)) changed = true;
+        g.log(`${g.r(moved ?? o)} is put into a graveyard (state-based action).`);
+      }
+      for (const o of toDestroy) {
+        if (o.zone !== 'battlefield' || toGrave.includes(o)) continue;
+        const cur = g.obj(o.id);
+        if (!cur) continue;
+        const before = cur.id;
+        const moved = yield* destroyObject(g, cur);
+        if (moved) { changed = true; g.log(moved.zone === 'exile' ? `${g.r(moved)} is exiled instead of dying.` : `${g.r(moved)} dies.`); }
+        else if (!g.obj(before)) { changed = true; g.log(`${g.r(before)} dies.`); } // a token: it ceased to exist
+        else if (g.obj(before) && (g.obj(before)!.damage === 0)) changed = true; // regenerated
+      }
+    });
     // legend rule (704.5j)
     if (!queryStatic(g, 'IgnoreLegendRule', null)) {
       const groups = new Map<string, GameObject[]>();
