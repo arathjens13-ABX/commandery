@@ -164,3 +164,31 @@ describe('phasing out triggers', () => {
     expect(grave()).toBeGreaterThan(0);
   });
 });
+
+describe("Michelangelo: a creature card and/or a land card from your hand", () => {
+  const swing = (take: boolean) => {
+    const { game, me, opp } = setup(['Michelangelo, Improviser'], ['Serra Angel', 'Hill Giant', 'Mountain', 'Lightning Bolt']);
+    const m = find(game, 'Michelangelo, Improviser', me);
+    let before: Set<ObjectId> | undefined;
+    const offered: string[] = [];
+    playUntil(game, (gm) => gm.g.s.activePlayer !== me || gm.g.s.step === 'main2', () => [{ attacker: m, target: { kind: 'player', id: opp } }], (d: any, gm: any) => {
+      if (d.kind !== 'chooseCards' || d.sourceId !== m) return undefined;
+      before ??= new Set(gm.g.battlefieldOf(me).map((o: any) => o.id));
+      offered.push(...d.from.map((i: ObjectId) => nameOf(gm, i)));
+      return { kind: 'cards', cards: take ? d.from.slice(0, 1) : [] };
+    });
+    return { offered, field: game.g.battlefieldOf(me).filter((o) => !before!.has(o.id)).map((o) => nameOf(game, o.id)) };
+  };
+
+  it('puts one of each, never a second creature or a noncreature spell', () => {
+    const { offered, field } = swing(true);
+    expect(offered).not.toContain('Lightning Bolt');
+    expect(field.filter((n) => n === 'Serra Angel' || n === 'Hill Giant').length).toBe(1);
+    expect(field.filter((n) => ['Mountain', 'Swamp', 'Forest'].includes(n)).length).toBe(1);
+  });
+
+  it('may decline both', () => {
+    const { field } = swing(false);
+    expect(field).toEqual([]);
+  });
+});

@@ -222,7 +222,8 @@ describe('batch 32 sneak', () => {
     });
     const life0 = life(game, opp);
     act(game, (a) => a.type === 'cast' && /sneak/i.test(a.label));
-    expect(namesIn(game, 'hand', me)).toContain('Grizzly Bears');
+    // the returned attacker can come straight back: his combat damage lets you put a creature and/or a land from your hand
+    expect(namesIn(game, 'battlefield', me)).toContain('Grizzly Bears');
     const m = find(game, 'Michelangelo, Improviser', me);
     expect(m).toBeTruthy();
     expect(game.g.s.log.some((l) => /enters attacking P2/.test(l.text))).toBe(true);
