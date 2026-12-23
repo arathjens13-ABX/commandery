@@ -26,8 +26,9 @@ describe('passOutcome', () => {
     const players = [player('a'), player('b', 'lost'), player('c')];
     expect(nextPlayer(view({ players }), 'a')).toBe('c');
   });
-  it('says no attackers means straight to Main 2', () => {
-    expect(passOutcome(view({ step: 'declareAttackers' }))).toBe('go to Main 2 (no attackers)');
+  it('says no attackers means no blocks or damage', () => {
+    expect(passOutcome(view({ step: 'declareAttackers' }))).toBe('go to end of combat (no attackers)');
+    expect(passOutcome(view({ step: 'declareBlockers', combat: { attackers: [] } as never }))).toBe('go to end of combat (no attackers)');
   });
 });
 

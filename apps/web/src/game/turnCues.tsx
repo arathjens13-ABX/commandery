@@ -29,7 +29,7 @@ function nameOf(view: GameView, pid: PlayerId): string {
   return `${view.players.find((p) => p.id === pid)?.name ?? pid}'s`;
 }
 
-/** What happens if every player passes in a row now. Shown under the Pass button. */
+/** What happens if every player passes in a row now. Shown on the Pass button. */
 export function passOutcome(view: GameView): string {
   const top = view.stack[view.stack.length - 1];
   if (top) return `${top.name} resolves`;
@@ -38,7 +38,8 @@ export function passOutcome(view: GameView): string {
     const n = nextPlayer(view, view.activePlayer);
     return n === view.you ? 'your turn starts' : `${nameOf(view, n)} turn starts`;
   }
-  if (step === 'declareAttackers' && !view.combat?.attackers.length) return 'go to Main 2 (no attackers)';
+  // without attackers the game skips blocks and damage, but still stops at the end of combat
+  if (['declareAttackers', 'declareBlockers', 'firstStrikeDamage'].includes(step) && !view.combat?.attackers.length) return 'go to end of combat (no attackers)';
   if (step === 'beginCombat') return view.activePlayer === view.you ? 'declare attackers' : 'attackers are declared';
   const i = PRIORITY_STEPS.indexOf(step as (typeof PRIORITY_STEPS)[number]);
   let next = PRIORITY_STEPS[i + 1];

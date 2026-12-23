@@ -233,8 +233,9 @@ button.wt-chip:hover { border-color: var(--wt-brass); color: var(--wt-ink); }
 .wt.my-move .wt-dock .decision::before { content: 'Your move'; align-self: flex-start; font: 700 10px var(--font); letter-spacing: .12em; text-transform: uppercase; color: var(--wt-on-accent); background: var(--wt-brass); padding: 1px 8px; border-radius: 999px; margin-bottom: -2px; }
 .wt.their-move .wt-mat-me { opacity: .92; }
 @keyframes wt-dock-in { from { transform: translateY(8px); opacity: .6; } }
-.pass-outcome { flex-basis: 100%; text-align: center; margin-top: -2px; }
-.pass-outcome strong { color: var(--wt-ink, inherit); font-weight: 600; }
+/* where passing leads, on a second line of the Pass button */
+.btn:has(> .leads-to) { flex-wrap: wrap; row-gap: 1px; white-space: normal; padding-block: 6px; }
+.leads-to { flex: 1 0 100%; display: block; text-align: center; font: 500 13px/1.25 var(--font); letter-spacing: 0; text-transform: none; overflow-wrap: anywhere; }
 
 /* turn banner */
 .wt-herald { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; z-index: 60; }
