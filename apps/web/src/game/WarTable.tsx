@@ -87,11 +87,11 @@ export function Portrait({ p, size }: { p: PlayerView; size: number }) {
   const url = set?.normal[0]?.replace('/normal/', '/art_crop/');
   const cols = p.commanders.flatMap((c) => (c.objectId ? (v.objects[c.objectId]?.colors ?? []) : []));
   const tints = [...new Set(cols)].map((c) => IDENTITY_TINT[c]).filter(Boolean) as string[];
-  const bg = url
-    ? `center / cover no-repeat url("${url}")`
-    : tints.length > 1
+  const plain =
+    tints.length > 1
       ? `conic-gradient(from 200deg, ${[...tints, tints[0]].join(', ')})`
       : `radial-gradient(circle at 35% 30%, ${tints[0] ?? '#9aa3ad'}, #14191b 78%)`;
+  const bg = url ? `center / cover no-repeat url("${url}"), ${plain}` : plain; // the plain one shows while the picture loads, or if it cannot
   const initial = (cmd?.name ?? p.name).slice(0, 1).toUpperCase();
   return (
     <span className="wt-portrait" style={{ width: size, height: size, background: bg }} aria-hidden>

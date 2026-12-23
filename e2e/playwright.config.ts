@@ -1,4 +1,4 @@
-// Browser tests of the real app: server + built web client + real engine, driven through Chromium.
+// Browser tests of the real app: server + built web client + real engine, driven through a browser (Chromium unless E2E_BROWSERS says otherwise).
 // Run: npm run build && npm run e2e   (CI installs the browser with `npx playwright install --with-deps chromium`)
 import { createPublicKey, generateKeyPairSync } from 'node:crypto';
 import { defineConfig, devices } from '@playwright/test';
@@ -8,6 +8,17 @@ const PORT = Number(process.env.E2E_PORT ?? 8099);
 // A fresh key per run for reading card reports back (report.spec.ts). Test workers inherit it through the environment.
 process.env.E2E_REPORTS_KEY ??= generateKeyPairSync('ed25519').privateKey.export({ type: 'pkcs8', format: 'pem' }) as string;
 const REPORTS_PUBLIC_KEY = createPublicKey(process.env.E2E_REPORTS_KEY).export({ type: 'spki', format: 'der' }).toString('base64');
+
+// Chromium runs everything. Firefox and WebKit (Safari's engine) run the site, look and table tests:
+//   npx playwright install firefox webkit && E2E_BROWSERS=firefox,webkit npm run e2e
+const viewport = { width: 1440, height: 900 };
+const acrossBrowsers = /(look|lobby|table|blocked)\.spec\.ts/;
+const PROJECTS = {
+  desktop: { use: { ...devices['Desktop Chrome'], viewport } },
+  firefox: { testMatch: acrossBrowsers, use: { ...devices['Desktop Firefox'], viewport } },
+  webkit: { testMatch: acrossBrowsers, use: { ...devices['Desktop Safari'], viewport } },
+};
+const BROWSERS = (process.env.E2E_BROWSERS ?? 'desktop').split(',') as (keyof typeof PROJECTS)[];
 
 export default defineConfig({
   testDir: './tests',
@@ -25,7 +36,7 @@ export default defineConfig({
     screenshot: 'only-on-failure',
     ...(process.env.PW_CHROMIUM_PATH ? { launchOptions: { executablePath: process.env.PW_CHROMIUM_PATH } } : {}),
   },
-  projects: [{ name: 'desktop', use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } } }],
+  projects: BROWSERS.map((b) => ({ name: b, ...PROJECTS[b] })),
   webServer: {
     command: 'node --no-warnings ../apps/server/dist/main.js',
     url: `http://localhost:${PORT}/health`,

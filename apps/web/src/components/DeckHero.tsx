@@ -1,14 +1,15 @@
 // The deck block at the top of the lobby and the deck builder: name, commander, art, and whatever actions the page offers.
 import type { ReactNode } from 'react';
 import type { ClientCard } from '@commandery/shared';
-import { artCropUrl, useImageSet } from '../cards/images';
+import { artCropUrl, useImageHealth, useImageSet } from '../cards/images';
 import { cx } from '../lib/util';
 import { ColorPips } from './ManaCost';
 
 function Art({ card }: { card: ClientCard }) {
   const set = useImageSet(card.image);
   const full = set?.normal[0];
-  const crop = artCropUrl(set?.large?.[0] ?? full);
+  const cropUrl = artCropUrl(set?.large?.[0] ?? full);
+  const crop = useImageHealth((s) => cropUrl && s.broken.has(cropUrl)) ? null : cropUrl;
   if (!full) return null;
   return (
     <figure className="dh-art">
