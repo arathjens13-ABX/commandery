@@ -90,6 +90,11 @@ function costStatic(mode: 'ReduceCost' | 'RaiseCost') {
         const cols = chars(sc.g, o).colors;
         return ch.filter((c) => cols.includes(c)).length;
       }
+      // a coloured increase ("Green spells you cast cost {G} more": Jade Leech): handed to the caller as mana text, no generic change
+      if (p.Amount === undefined && p.Cost && !/^\d+$/.test(p.Cost.trim()) && /^[WUBRGCXP/\d]+$/.test(p.Cost.trim())) {
+          if (mode === 'RaiseCost') (extra?.collect as string[] | undefined)?.push(p.Cost.trim());
+        return 0;
+      }
       let amt = p.Amount !== undefined ? staticNum(sc, 'Amount', 1) : p.Cost ? parseInt(p.Cost, 10) || 0 : 1;
       // "This effect can't reduce the mana in that cost to less than one mana"
       if (p.MinMana && typeof extra?.manaCount === 'number') amt = Math.min(amt, Math.max(0, (extra.manaCount as number) - (parseInt(p.MinMana, 10) || 0)));

@@ -273,6 +273,13 @@ export function costModifiers(g: G, player: PlayerId, obj: GameObject, targets?:
   return raise - reduce;
 }
 
+/** Coloured cost increases that apply to this spell (RaiseCost$ with a mana string: Jade Leech, Sapphire Leech). */
+export function coloredRaises(g: G, player: PlayerId, obj: GameObject, targets?: string[], alt?: string): string[] {
+  const collect: string[] = [];
+  staticAmount(g, 'RaiseCost', obj, { player, targets, alt, collect });
+  return collect;
+}
+
 export function commanderTax(g: G, player: PlayerId, obj: GameObject): number {
   if (!obj.commanderKey || obj.zone !== 'command') return 0;
   return 2 * (g.player(player).cmdrCasts[obj.commanderKey] ?? 0);
@@ -998,6 +1005,7 @@ export function totalCastSlots(g: G, player: PlayerId, opt: CastOption, x: numbe
   let slots = [...opt.slots, ...kickerExtra];
   slots = resolveX(slots, x);
   slots = addGeneric(slots, commanderTax(g, player, opt.obj) + costModifiers(g, player, opt.obj, targets, opt.alt));
+  for (const rc of coloredRaises(g, player, opt.obj, targets, opt.alt)) slots = [...slots, ...parseManaCost(rc.replace(/^\{?([^}]*)\}?$/, '{$1}')).slots];
   // Undaunted (702.125): costs {1} less for each opponent you have
   if (opt.alt !== 'facedown' && hasKeyword(chars(g, opt.obj), 'Undaunted')) slots = addGeneric(slots, -g.opponents(player).filter((p) => g.player(p).status === 'playing').length);
   // Affinity for X (702.41): costs {1} less for each matching permanent you control
