@@ -86,6 +86,8 @@ export function parseFilter(spec: string): ParsedAlt[] {
   // a comma inside a card name is written "; " ("namedBruna; the Fading Light"): that is not another alternative
   r = splitTop(spec.replace(/((?:named|sharesNameWith )[^,.+;]*); /g, '$1 '), /[,;]/).map((alt) => {
     alt = alt.trim();
+    // an inner filter handed on by a property word ("Card~Self")
+    alt = alt.replace(/^(Card|Creature|Permanent|Artifact|Land|Enchantment|Equipment)~/, '$1.');
     // "TriggeredAttacker.Creature+ControlledBy TriggeredDefendingPlayer" (Silumgar): the leading word only scopes the defender
     if (alt.startsWith('TriggeredAttacker.')) alt = alt.slice('TriggeredAttacker.'.length).replace(/^(\w+)\+/, '$1.');
     // "ControlledBy Spawner>TriggeredDefendingPlayer" (Ace, Auron): Spawner> only says the word is read in the effect creator's context
@@ -95,6 +97,8 @@ export function parseFilter(spec: string): ParsedAlt[] {
     const type = dot < 0 ? alt : alt.slice(0, dot);
     // "ControlledBy Player.<prop>" keeps its player filter together (Steel Hellkite)
     const rest = dot < 0 ? '' : alt.slice(dot + 1).replace(/\b(ControlledBy|OwnedBy|attacking) (Player|Opponent)\./g, '$1 $2~').replace(/\bCastSa Spell\.(\w+)/g, 'CastSa Spell~$1').replace(/\bEnchantedBy Aura\.(\w+)/g, 'EnchantedBy Aura~$1').replace(/(ThisTurnBy |ThisGameBy )(\w+)\./g, '$1$2~')
+      // "AttachedTo Card.Self", "blockingValid Creature.EquippedBy": what follows the inner type belongs to the inner filter
+      .replace(/((?:With|To|Valid) (?:Card|Creature|Permanent|Artifact|Land|Enchantment|Equipment))\./g, '$1~')
       // "controlsCreature.powerGE4" / "controlsCreature.attacking Player~EnchantedBy": the inner filter stays with controls
       .replace(/\bcontrols([A-Z]\w*)\.([^+.]+)/g, 'controls$1~$2');
     const props = rest
