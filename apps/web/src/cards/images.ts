@@ -1,5 +1,5 @@
 // Scryfall image resolver: batches {set, collector_number} identifiers into POST /cards/collection
-// (<=75 per request, <=5 requests/s), caches card -> image urls in memory + IndexedDB.
+// (<=75 per request, <2 requests/s, Scryfall's limit for that endpoint), caches card -> image urls in memory + IndexedDB.
 // Never runs when "Text-only cards" is on.
 import { useEffect, useState } from 'react';
 import { idbGet, idbSet } from './idb';
@@ -31,7 +31,14 @@ let timer: ReturnType<typeof setTimeout> | null = null;
 let lastRequest = 0;
 let failures = 0;
 let blockedUntil = 0;
-const MIN_GAP = 220; // ms -> < 5 req/s
+const MIN_GAP = 550; // ms -> < 2 req/s, Scryfall's limit for /cards/collection
+const LOCKOUT = 30_000; // how long Scryfall turns requests away after a 429
+const RETRY_FIRST = 30_000;
+const RETRY_MAX = 300_000;
+/** Lookups given up on while the service was unreachable; retried automatically. */
+const gaveUp = new Map<string, ImageRef>();
+let retryTimer: ReturnType<typeof setTimeout> | null = null;
+let retryDelay = RETRY_FIRST;
 const MAX_BATCH = 75;
 let persistTimer: ReturnType<typeof setTimeout> | null = null;
 const dirty = new Map<string, ImageSet | null>();
@@ -81,6 +88,7 @@ function toImageSet(c: ScryCard): ImageSet | null {
 async function flush() {
   timer = null;
   if (textOnly()) {
+    for (const r of queue) queued.delete(keyOf(r)); // so they can be asked for again once art is back on
     queue.length = 0;
     return;
   }
@@ -100,12 +108,13 @@ async function flush() {
       body: JSON.stringify({ identifiers: batch.map((b) => ({ set: b.scryfallSet.toLowerCase(), collector_number: b.collectorNumber })) }),
     });
     if (res.status === 429) {
-      blockedUntil = Date.now() + (Number(res.headers.get('Retry-After')) || 5) * 1000;
+      blockedUntil = Date.now() + Math.max((Number(res.headers.get('Retry-After')) || 0) * 1000, LOCKOUT);
       queue.unshift(...batch);
     } else if (!res.ok) {
       throw new Error(String(res.status));
     } else {
       failures = 0;
+      retryDelay = RETRY_FIRST;
       if (useImageHealth.getState().failed) useImageHealth.setState({ failed: false });
       const json = (await res.json()) as { data?: ScryCard[]; not_found?: { set?: string; collector_number?: string }[] };
       const got = new Set<string>();
@@ -121,17 +130,42 @@ async function flush() {
     if (failures >= 4) {
       if (!useImageHealth.getState().failed) {
         useImageHealth.setState({ failed: true });
-        useToasts.getState().push('Card art could not be loaded, so cards are shown as text. You can turn art off or retry from the Images button.', 'info');
+        useToasts.getState().push('Card art could not be loaded, so cards are shown as text. It will keep trying. A VPN or ad blocker can cause this.', 'info');
       }
-      // give up for this session; callers fall back to text frames
-      for (const b of batch) settle(keyOf(b), null, false);
-      blockedUntil = Date.now() + 60_000;
+      // callers fall back to text frames until the automatic retry gets through
+      for (const b of batch) {
+        gaveUp.set(keyOf(b), b);
+        settle(keyOf(b), null, false);
+      }
+      blockedUntil = Date.now() + retryDelay;
+      scheduleRetry();
     } else {
       blockedUntil = Date.now() + 1000 * 2 ** failures;
       queue.unshift(...batch);
     }
   }
   if (queue.length && !timer) timer = setTimeout(flush, MIN_GAP);
+}
+
+function scheduleRetry() {
+  if (retryTimer) return;
+  retryTimer = setTimeout(retryGaveUp, retryDelay);
+  retryDelay = Math.min(retryDelay * 2, RETRY_MAX);
+}
+
+/** Ask again for the lookups given up on. The notice stays up until one succeeds. */
+function retryGaveUp() {
+  retryTimer = null;
+  if (!gaveUp.size) return;
+  if (textOnly()) {
+    scheduleRetry();
+    return;
+  }
+  const refs = [...gaveUp.values()];
+  gaveUp.clear();
+  for (const r of refs) mem.delete(keyOf(r));
+  for (const r of refs) void resolveImage(r);
+  useImageHealth.setState({ epoch: useImageHealth.getState().epoch + 1 });
 }
 
 /** Resolve an image set. Resolves null when unavailable or text-only. */
@@ -158,6 +192,10 @@ export function resolveImage(ref: ImageRef | undefined | null): Promise<ImageSet
 /** Forget failed lookups and try the image service again. */
 export function retryImages(): void {
   for (const [k, v] of [...mem.entries()]) if (v === null) mem.delete(k);
+  gaveUp.clear();
+  if (retryTimer) clearTimeout(retryTimer);
+  retryTimer = null;
+  retryDelay = RETRY_FIRST;
   failures = 0;
   blockedUntil = 0;
   useImageHealth.setState({ failed: false, epoch: useImageHealth.getState().epoch + 1 });
