@@ -82,6 +82,8 @@ registerEffect('RepeatEach', {
       try { yield* runWithBase(c, s, ref, im); } finally { c.svars = saved; }
     };
     if (!sub) throw new EngineUnsupported('RepeatEach without RepeatSubAbility');
+    // the players are read before the memory is cleared ("RepeatPlayers$ Remembered" with ClearRememberedBeforeLoop$, Khorvath's Fury)
+    const looped = p.RepeatPlayers ? [...new Set(resolveDefined(ctx, p.RepeatPlayers).players)] : [];
     if (p.ClearRememberedBeforeLoop === 'True') ctx.remembered.length = 0;
     const imp = p.UseImprinted === 'True';
     // "for each card type among them, you may ..." (Atraxa): the type is chosen for that pass
@@ -98,7 +100,7 @@ registerEffect('RepeatEach', {
       // "for each of those players" (Kaboom!): one pass per target
       for (const t of [...ctx.targets]) yield* runWith(ctx, sub, t.kind === 'player' ? 'p:' + t.id : t.id, imp);
     } else if (p.RepeatPlayers) {
-      let players = [...new Set(resolveDefined(ctx, p.RepeatPlayers).players)].filter((x) => g.player(x).status === 'playing');
+      let players = looped.filter((x) => g.player(x).status === 'playing');
       // turn order starting with the active player (APNAP), or "StartingWith"
       const start = p.StartingWith ? resolveDefined(ctx, p.StartingWith).players[0] : g.s.activePlayer;
       const order = g.apnap(start ?? g.s.activePlayer);
@@ -227,5 +229,29 @@ registerEffect('StoreSVar', {
     }
     ctx.svars[p.SVar] = String(v);
     void evalValue;
+  },
+});
+
+// AssignGroup: "for each player, choose friend or foe" (Pir's Whim): each group then gets its own instructions, with its players remembered
+registerEffect('AssignGroup', {
+  handledParams: ['Defined', 'Choices', 'AILogic'],
+  *resolve(ctx, ab) {
+    const g = ctx.g;
+    const names = (ab.params.Choices ?? '').split(',').map((x) => x.trim()).filter(Boolean);
+    const subs = names.map((n) => svarAbility(ctx.svars, n));
+    if (names.length !== 2 || subs.some((s) => !s) || ab.params.AILogic !== 'FriendOrFoe') throw new EngineUnsupported('AssignGroup variant');
+    const players = g.apnap(ctx.controller).filter((p) => resolveDefined(ctx, ab.params.Defined ?? 'Player').players.includes(p) && g.player(p).status === 'playing');
+    const groups: string[][] = [[], []];
+    for (const pl of players) {
+      const resp = yield { kind: 'chooseOption', purpose: 'other', player: ctx.controller, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: is ${g.pn(pl)} a friend or a foe?`, options: [{ id: 'friend', label: 'Friend' }, { id: 'foe', label: 'Foe' }], min: 1, max: 1, cancellable: false };
+      groups[resp.kind === 'options' && resp.ids[0] === 'foe' ? 1 : 0].push(pl);
+    }
+    for (let i = 0; i < 2; i++) {
+      if (!groups[i].length) continue;
+      ctx.remembered.length = 0;
+      ctx.remembered.push(...groups[i].map((p) => 'p:' + p));
+      yield* runChain(ctx, subs[i]!, names[i], ctx.targets);
+    }
+    ctx.remembered.length = 0;
   },
 });

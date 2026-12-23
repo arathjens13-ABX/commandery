@@ -219,6 +219,8 @@ function decide(game: GameImpl, g: G, d: Decision, aux: unknown, me: PlayerId): 
     case 'chooseOption': {
       const ok = d.options.filter((o) => !o.disabled);
       if (d.purpose === 'commanderZone') return { kind: 'options', ids: ok.some((o) => o.id === 'yes') ? ['yes'] : [ok[0].id] };
+      // friend or foe: itself is a friend, everybody else a foe
+      if (ok.some((o) => o.id === 'foe') && ok.some((o) => o.id === 'friend')) return { kind: 'options', ids: [d.prompt.includes(`is ${g.pn(me)} a friend`) ? 'friend' : 'foe'] };
       if (d.purpose === 'manualRequest') return { kind: 'options', ids: [ok.find((o) => o.id === 'deny' || o.id === 'no')?.id ?? ok[0].id] };
       if (d.purpose === 'optional' || d.purpose === 'optionalTrigger') {
         const yes = ok.find((o) => o.id === 'yes');
