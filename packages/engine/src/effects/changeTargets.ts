@@ -2,7 +2,8 @@
 import type { StackItem } from '../state.js';
 import { registerEffect } from '../registry.js';
 import { ctxFor } from '../resolve.js';
-import { collectNeeds, chooseTargetsFor, announceTargets } from '../targeting.js';
+import { collectNeeds, chooseTargetsFor, announceTargets, targetingOk } from '../targeting.js';
+import { filterCtxFor, matchesFilter } from '../filters.js';
 import { resolveDefined } from '../defined.js';
 import { yesNo } from './util.js';
 
@@ -23,11 +24,21 @@ registerEffect('ChangeTargets', {
       if (!item) continue;
       const cur = Object.values(item.targets).flat();
       if (!cur.length || (single && cur.length !== 1)) continue;
+      // "if target spell has only one target and that target is a creature, ..."
+      if (ab.params.ConditionTargetsSingleTarget === 'True' && cur.length !== 1) continue;
+      if (ab.params.ConditionTargetValidTargeting && !targetingOk(ctx, item, { TargetValidTargeting: ab.params.ConditionTargetValidTargeting })) continue;
       const src = g.obj(item.sourceId) ?? g.obj(item.id);
       const cx = ctxFor(g, { controller: item.controller, source: src, svars: item.svars, x: item.x, item });
       cx.modes = item.modes;
-      const needs = collectNeeds(cx, item.ability, item.modes).filter((n) => (item.targets[n.key] ?? []).length);
-      if (!needs.length || needs.every((n) => n.legal.length <= (item.targets[n.key] ?? []).length)) continue;
+      let needs = collectNeeds(cx, item.ability, item.modes).filter((n) => (item.targets[n.key] ?? []).length);
+      // "the new target must be another creature / a player"
+      const only = ab.params.TargetRestriction;
+      if (only) {
+        const fc = filterCtxFor(g, ctx.controller, ctx.source, ctx.svars);
+        needs = needs.map((n) => ({ ...n, legal: n.legal.filter((t) => { const c = t.kind === 'player' ? t.id : g.obj(t.id); return !!c && matchesFilter(fc, only, c); }) }));
+        if (needs.some((n) => !n.legal.length)) continue;
+      }
+      if (!needs.length || needs.every((n) => n.legal.every((t) => (item.targets[n.key] ?? []).some((c) => c.id === t.id)))) continue;
       if (ab.params.Optional === 'True' && !(yield* yesNo(ctx, ctx.controller, `Choose new targets for ${item.sourceName}?`))) continue;
       const r = yield* chooseTargetsFor(cx, needs, false, ctx.controller);
       if (!r || r === 'fail') continue;

@@ -6,6 +6,9 @@ import type { ScriptAbility } from '@commandery/shared';
 import { saMatches } from '../triggers/abilityCast.js';
 
 
+/** One coloured (or numbered) part of a cost reduction; without keepGeneric an absent colour comes off the generic mana (118.7c). */
+export interface CostStrike { sym: string; keepGeneric: boolean }
+
 const SPELL_TYPES = ['instant', 'sorcery', 'creature', 'artifact', 'enchantment', 'land', 'planeswalker', 'battle'];
 /** "Spell.Instant,Spell.Sorcery" / "Spell.Flashback" / "Spell,Activated.!ManaAbility": does the spell being cast match one alternative?
  *  Properties the cast context cannot tell (Kicked, Bargain, Buyback ...) never match, so the static changes nothing instead of hitting every spell. */
@@ -35,7 +38,7 @@ function filterTypes(p: Record<string, string>): string[] {
 
 function costStatic(mode: 'ReduceCost' | 'RaiseCost') {
   registerStatic(mode, {
-    handledParams: ['ValidCard', 'Type', 'Activator', 'Amount', 'Color', 'Cost', 'AffectedZone', 'EffectZone', 'Description', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone', 'OnlyFirstSpell', 'ValidSpell', 'FoilAmount', 'Relative', 'ForEachShard', 'MinMana', 'ValidTarget'],
+    handledParams: ['ValidCard', 'Type', 'Activator', 'Amount', 'Color', 'Cost', 'IgnoreGeneric', 'AffectedZone', 'EffectZone', 'Description', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone', 'OnlyFirstSpell', 'ValidSpell', 'FoilAmount', 'Relative', 'ForEachShard', 'MinMana', 'ValidTarget'],
     amount(sc, subject, extra) {
       if (!subject || typeof subject === 'string') return 0;
       const o = subject as GameObject;
@@ -83,16 +86,30 @@ function costStatic(mode: 'ReduceCost' | 'RaiseCost') {
         else if (act === 'Opponent') { if (player === sc.controller) return 0; }
         else if (!matchSubject(sc, 'Activator', player)) return 0;
       }
-      if (p.Color) return 0; // colour-specific reductions are not modelled (generic only) -> treated as no change
+      // "cost {W}{B} less" (Edgewalker, Morophon, Eye of Ugin's cousins): handed to the caller as symbols to strike out
+      if (p.Color) {
+        if (mode !== 'ReduceCost' || ab) return 0;
+        const n = p.Amount !== undefined ? staticNum(sc, 'Amount', 1) : 1;
+        const symbols = p.Color.trim().split(/\s+/);
+        const out = extra?.strike as CostStrike[] | undefined;
+        for (let i = 0; i < n; i++) for (const sym of symbols) out?.push({ sym, keepGeneric: p.IgnoreGeneric === 'True' });
+        return 0;
+      }
       // "for each of the chosen colors it is" (Seal of the Guildpact): the spell being cast is the OriginalHost
       if (p.Amount && /^Count\$HasNumChosenColors\.OriginalHost$/.test(sc.svars?.[p.Amount] ?? '')) {
         const ch = sc.source?.chosen.colors ?? (sc.source?.chosen.color ? [sc.source.chosen.color] : []);
         const cols = chars(sc.g, o).colors;
         return ch.filter((c) => cols.includes(c)).length;
       }
-      // a coloured increase ("Green spells you cast cost {G} more": Jade Leech): handed to the caller as mana text, no generic change
-      if (p.Amount === undefined && p.Cost && !/^\d+$/.test(p.Cost.trim()) && /^[WUBRGCXP/\d]+$/.test(p.Cost.trim())) {
-          if (mode === 'RaiseCost') (extra?.collect as string[] | undefined)?.push(p.Cost.trim());
+      // an increase that isn't generic mana: coloured ("Green spells you cast cost {G} more": Jade Leech) or an additional cost
+      // ("behold a Goblin and exile it", "costs an additional 3 life"): handed to the caller as cost text, no generic change
+      if (p.Cost && (p.Amount === undefined || p.ForEachShard) && !/^\d+$/.test(p.Cost.trim())) {
+        if (mode === 'RaiseCost' && !ab) {
+          let times = 1;
+          // "... for each black mana symbol in their mana costs" (Drought)
+          if (p.ForEachShard) times = (sc.g.def(o)?.faces[0]?.manaCost ?? '').split(({ White: 'W', Blue: 'U', Black: 'B', Red: 'R', Green: 'G' } as Record<string, string>)[p.ForEachShard] ?? '?').length - 1;
+          for (let i = 0; i < times; i++) (extra?.collect as string[] | undefined)?.push(p.Cost.trim());
+        }
         return 0;
       }
       let amt = p.Amount !== undefined ? staticNum(sc, 'Amount', 1) : p.Cost ? parseInt(p.Cost, 10) || 0 : 1;

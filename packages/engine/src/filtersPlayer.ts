@@ -42,6 +42,8 @@ r('BeenAttackedThisCombat', (fc, p) => !!fc.g.s.combat?.attackers.some((a) => a.
 r('Defending', (fc, p) => !!fc.g.s.combat?.attackers.some((a) => a.defender === p || fc.g.obj(a.defender)?.controller === p));
 r('withMoreLandsThanYou', (fc, p) => countType(fc, p, 'land') > countType(fc, fc.controller, 'land'));
 r('withMoreCreaturesThanYou', (fc, p) => countType(fc, p, 'creature') > countType(fc, fc.controller, 'creature'));
+r('IsPoisoned', (fc, p) => fc.g.player(p).poison > 0);
+r('hasFewerLandsInPlayThanYou', (fc, p) => countType(fc, p, 'land') < countType(fc, fc.controller, 'land'));
 r('hasFewerCreaturesInPlayThanYou', (fc, p) => countType(fc, p, 'creature') < countType(fc, fc.controller, 'creature'));
 // lifeGE10, lifeLTX
 for (const op of ['GE', 'LE', 'EQ', 'NE', 'GT', 'LT']) rp('life' + op, (fc, p, a) => cmp(op, fc.g.player(p).life, numArg(fc, a)));
