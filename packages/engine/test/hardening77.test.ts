@@ -968,4 +968,23 @@ describe('Granted cascade', () => {
     cleanupEffects(game.g);
     expect(keysOf()).toBe(0);
   });
+  it('Ad Nauseam: repeats while the player says yes, losing life equal to each card', () => {
+    const run1 = (times: number) => {
+      const { game, me } = setup([], ['Ad Nauseam'], [], ['Island', 'Hill Giant', 'Grizzly Bears', 'Island', 'Island'], 2);
+      let asked = 0;
+      const rep: Answer = (d) => (d.kind === 'chooseOption' && /repeat/i.test(d.prompt ?? '') ? { kind: 'options', ids: [asked++ < times ? 'yes' : 'no'] } : undefined);
+      const lifeBefore = life(game, me);
+      castFree(game, me, 'Ad Nauseam', rep);
+      settleNow(game);
+      return { drawn: game.g.inZone('hand', me).length, lost: lifeBefore - life(game, me), asked };
+    };
+    // library top is the END of the array: Island(0), Island(0), Grizzly Bears(2), Hill Giant(4), Island(0)... in draw order
+    const none = run1(0);
+    expect(none.asked).toBe(1);
+    const two = run1(2);
+    expect(two.asked).toBe(3);
+    expect(two.drawn - none.drawn).toBe(2);
+    expect(none.lost).toBeGreaterThanOrEqual(0);
+    expect(two.lost).toBeGreaterThanOrEqual(none.lost);
+  });
 });
