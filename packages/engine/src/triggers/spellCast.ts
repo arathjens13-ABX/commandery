@@ -1,3 +1,4 @@
+import { canTargetObject } from '../targeting.js';
 import { registerTrigger } from '../registry.js';
 import { validCard, validPlayer, trigFc } from './common.js';
 import { matchesFilter } from '../filters.js';
@@ -15,7 +16,7 @@ function spellTargets(tc: TrigCtx, ev: GameEvent): TargetRef[] {
 
 for (const mode of ['SpellCast', 'SpellCastOrCopy']) {
   registerTrigger(mode, {
-    handledParams: ['ValidCard', 'ValidActivatingPlayer', 'ValidControllingPlayer', 'NoResolvingCheck', 'TargetsValid', 'ActivatorThisTurnCast', 'Condition', 'OnlyFirst', 'IsSingleTarget', 'ValidSA', 'OrderDuplicates', 'Phase'],
+    handledParams: ['ValidCard', 'ValidActivatingPlayer', 'ValidControllingPlayer', 'NoResolvingCheck', 'TargetsValid', 'ActivatorThisTurnCast', 'Condition', 'OnlyFirst', 'IsSingleTarget', 'CanTargetOtherCondition', 'ValidSA', 'OrderDuplicates', 'Phase'],
     events: ['SpellCast'],
     matches(tc, ev) {
       const p = tc.trig.params;
@@ -36,6 +37,13 @@ for (const mode of ['SpellCast', 'SpellCastOrCopy']) {
           const fc = trigFc(tc, ev);
           if (!ts.some((t) => { const c = t.kind === 'player' ? t.id : tc.g.obj(t.id); return c !== undefined && matchesFilter(fc, p.TargetsValid, c); })) return false;
         }
+      }
+      // "if you control one or more other creatures that spell could target" (Beamsplitter Mage)
+      if (p.CanTargetOtherCondition) {
+        const fc = trigFc(tc, ev);
+        const aimed = new Set(spellTargets(tc, ev).map((t) => t.id));
+        const spell = ev.card ? tc.g.obj(ev.card) : undefined;
+        if (!tc.g.s.battlefield.some((id) => { const o = tc.g.obj(id); return !!o && !aimed.has(id) && matchesFilter(fc, p.CanTargetOtherCondition, o) && canTargetObject(tc.g, o, ev.player!, spell); })) return false;
       }
       return true;
     },

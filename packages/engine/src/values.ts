@@ -589,6 +589,7 @@ export function registerCoreValues(): void {
   rv('Count$Converge', (ctx) => ctx.source?.cast?.colorsSpent.length ?? 0);
   for (const [word, sym] of Object.entries(COLOR_SYM)) {
     registerBoolValue(`Count$Adamant.${word}`, (ctx) => manaOfColor(ctx, sym) >= 3);
+    for (let n = 1; n <= 7; n++) registerBoolValue(`CastSA>Count$Adamant_${n}.${word}`, (ctx) => manaOfColor(ctx, sym) >= n);
     for (let n = 1; n <= 7; n++) registerBoolValue(`Count$Adamant_${n}.${word}`, (ctx) => manaOfColor(ctx, sym) >= n);
   }
   registerBoolValue('Count$Adamant.Any', (ctx) => Object.values(COLOR_SYM).some((s) => s !== 'C' && manaOfColor(ctx, s) >= 3));

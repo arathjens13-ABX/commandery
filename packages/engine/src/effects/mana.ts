@@ -49,7 +49,7 @@ function pick(ctx: Ctx, ab: ScriptAbility): ManaPick | null {
   const p = ab.params;
   const prod = (p.Produced ?? '').trim();
   const amount = p.Amount !== undefined ? Math.max(0, evalNum(ctx, p.Amount)) : 1;
-  if (amount <= 0) return null;
+  if (amount <= 0 || p.Each) return null;
   let colors: ManaSymbol[] | null = null;
   let oneColor = false;
   if (prod === 'Any') { colors = COLORS; oneColor = amount > 1; }
@@ -85,7 +85,9 @@ function options(ctx: Ctx, ab: ScriptAbility): ManaSymbol[][] | null {
       for (let i = start; i < colors.length; i++) { cur.push(colors[i]); rec(i + distinct, cur); cur.pop(); }
     };
     rec(0, []);
-    return out.slice(0, 260);
+    // "two mana of any one color and two of any other" (Each$): each chosen colour that many times
+    const each = p.Each ? Math.max(1, evalNum(ctx, p.Each)) : 1;
+    return out.slice(0, 260).map((set) => set.flatMap((c) => Array(each).fill(c) as ManaSymbol[]));
   }
   if (prod === 'Chosen') {
     const c = ctx.source?.chosen.color;
@@ -100,7 +102,7 @@ function options(ctx: Ctx, ab: ScriptAbility): ManaSymbol[][] | null {
 }
 
 registerEffect('Mana', {
-  handledParams: ['Produced', 'PersistentMana', 'CombatMana', 'Intrinsic', 'Amount', 'RestrictValid', 'ExtraManaRestriction', 'Defined', 'ValidTgts', 'AILogic', 'TriggersWhenSpent', 'AddsCounters', 'AddsKeywords', 'AddsKeywordsValid', 'AddsKeywordsUntil', 'AddsNoCounter', 'InstantSpeed'],
+  handledParams: ['Produced', 'PersistentMana', 'CombatMana', 'Intrinsic', 'Amount', 'Each', 'RestrictValid', 'ExtraManaRestriction', 'Defined', 'ValidTgts', 'AILogic', 'TriggersWhenSpent', 'AddsCounters', 'AddsKeywords', 'AddsKeywordsValid', 'AddsKeywordsUntil', 'AddsNoCounter', 'InstantSpeed'],
   aiKind: 'ramp',
   manaOptions: options,
   manaPick: pick,

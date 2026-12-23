@@ -173,7 +173,7 @@ export type ValueFn = (ctx: Ctx, arg: string, full: string) => number | string;
 /** AlternateCost: the card parser splits the ability in two. */
 export const COMMON_PARAMS = new Set<string>(['AlternateCost', 'PowerUp', 'ReduceCost', 'RaiseCost', 'ActivationGameTypes', 'Activation', 'Exhaust', 'ModeCost', 
   'Cost', 'SubAbility', 'ValidTgts', 'TgtPrompt', 'TargetMin', 'TargetMax', 'TargetsWithDifferentControllers', 'TargetsWithSameController', 'TargetsWithDefinedController', 'TargetsForEachPlayer',
-  'SpellDescription', 'StackDescription', 'Defined', 'PrecostDesc', 'CostDesc', 'Announce', 'AnnounceTitle', 'AILogic', 'AIPreference',
+  'SpellDescription', 'StackDescription', 'Defined', 'PrecostDesc', 'CostDesc', 'Announce', 'AnnounceTitle', 'AnnounceType', 'AILogic', 'AIPreference',
   'AICheckSVar', 'AISVarCompare', 'AIPlayOffensive', 'SorcerySpeed', 'ActivationLimit', 'ActivationZone', 'PlayerTurn',
   'OpponentTurn', 'ActivationPhases', 'ActivationAfterBlockers', 'ActivationFirstCombat', 'Activator', 'Planeswalker', 'Ultimate', 'Secondary', 'NonBasicSpell', 'Conspire', 'ConditionDefined',
   'ConditionManaSpent', 'ConditionManaNotSpent', 'Adamant', 'ManaSpent', 'ConditionPresent', 'ConditionPresent2', 'ConditionCompare', 'ConditionCheckSVar', 'ConditionSVarCompare', 'ConditionZone', 'ConditionPlayerContains',
