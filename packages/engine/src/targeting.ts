@@ -9,7 +9,7 @@ import type { Ctx } from './registry.js';
 import type { Gen } from './util.js';
 import { chars, hasKeyword } from './characteristics.js';
 import { matchesFilter, filterCtxFor } from './filters.js';
-import { hasProtectionFrom, protectedFromEverything } from './ops.js';
+import { hasProtectionFrom, protectedFromEverything, playerProtectedFrom } from './ops.js';
 import { queryStatic } from './statics.js';
 import { evalNum } from './values.js';
 import { chainOf, svarAbility } from './abilities.js';
@@ -52,7 +52,7 @@ export function canTargetObject(g: G, obj: GameObject, ctrl: PlayerId, source?: 
   return true;
 }
 export function canTargetPlayer(g: G, p: PlayerId, ctrl: PlayerId, source?: GameObject): boolean {
-  return (!queryStatic(g, 'CantTarget', p, { source, controller: ctrl }) || queryStatic(g, 'IgnoreHexproof', p, { source, controller: ctrl })) && !g.s.turnInfo.playerProt?.[p]?.includes(ctrl) && !protectedFromEverything(g, p) && g.player(p).status === 'playing';
+  return (!queryStatic(g, 'CantTarget', p, { source, controller: ctrl }) || queryStatic(g, 'IgnoreHexproof', p, { source, controller: ctrl })) && !g.s.turnInfo.playerProt?.[p]?.includes(ctrl) && !protectedFromEverything(g, p) && !playerProtectedFrom(g, p, source) && g.player(p).status === 'playing';
 }
 
 export function legalTargetsFor(ctx: Ctx, ab: ScriptAbility): TargetRef[] {
@@ -276,6 +276,7 @@ export function announceTargets(g: G, item: import('./state.js').StackItem, crim
       const o = g.obj(t.id);
       return !!o && (o.zone === 'battlefield' || o.zone === 'stack' ? opps.includes(o.controller) : o.zone === 'graveyard' && opps.includes(o.owner));
     });
+    if (isCrime) (g.s.turnInfo.tally ??= {})[`crime:${item.controller}`] = 1;
     if (isCrime) emit(g, { type: 'CommitCrime', player: item.controller, source: item.sourceId });
   }
 }

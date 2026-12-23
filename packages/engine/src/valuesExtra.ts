@@ -211,6 +211,8 @@ for (const [who, def] of Object.entries(WHO)) {
             return g.s.turnInfo.entered.filter((e) => e.to === zone && (() => { const o = objOrLki(ctx, e.id); return !!o && matchesFilter(fc, em[2], o); })()).length;
           });
         }
+        if (m[2] === 'ExploredThisTurn') return per((p) => g.s.turnInfo.tally?.[`explore:${p}`] ?? 0);
+        if (m[2] === 'StartingLibrarySize') return per((p) => g.cfg.seats.find((x) => x.id === p)?.library.length ?? 0);
         if (m[2].startsWith('HasProperty')) {
           const prop = m[2].slice('HasProperty'.length) + (farg ? ' ' + farg : '');
           const found = getFilterProp(prop);
@@ -370,3 +372,12 @@ registerValue('TargetedByTarget$Valid', (ctx, arg) => {
 });
 // "half their starting life total" (Torgaar)
 registerValue('TargetedPlayer$StartingLife', (ctx) => FORMATS[ctx.g.s.format].startingLife);
+
+registerBoolValue('Count$CommittedCrimeThisTurn', (ctx) => !!tallyOf(ctx, `crime:${ctx.controller}`));
+registerValue('Count$ImprintedSize', (ctx) => ctx.imprinted?.length ?? 0);
+// "no more than the amount of {B} spent on X" (Soul Burn)
+registerValue('Count$xColorPaid', (ctx, arg) => {
+  const by = ctx.source?.cast?.byColor ?? {};
+  const spent = arg.trim().split(/\s+/).reduce((a, c) => a + (by[c as keyof typeof by] ?? 0), 0);
+  return Math.min(spent, ctx.source?.cast?.x ?? ctx.x ?? 0);
+});

@@ -119,7 +119,7 @@ registerEffect('Poison', {
 });
 
 registerEffect('RollDice', {
-  handledParams: ['Sides', 'Amount', 'ResultSubAbilities', 'ResultSVar', 'Modifier', 'Defined', 'ValidTgts', 'AILogic', 'RememberHighestPlayer', 'IgnoreLower', 'ChosenSVar', 'OtherSVar'],
+  handledParams: ['Sides', 'Amount', 'ResultSubAbilities', 'ResultSVar', 'Modifier', 'Defined', 'ValidTgts', 'AILogic', 'RememberHighestPlayer', 'IgnoreLower', 'ChosenSVar', 'OtherSVar', 'EvenOddResults', 'DifferentResults', 'MaxRollsResults'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;
@@ -137,6 +137,10 @@ registerEffect('RollDice', {
     const total = rolls.reduce((a, b) => a + b, 0) + mod;
     g.log(`${g.pn(ctx.controller)} rolls ${amount > 1 ? `${amount}d${sides}` : `a d${sides}`}: ${rolls.join(' + ')}${mod ? ` ${mod > 0 ? '+' : '-'} ${Math.abs(mod)}` : ''}${amount > 1 || mod ? ` = ${total}` : ''}.`);
     if (p.ResultSVar) ctx.svars = { ...ctx.svars, [p.ResultSVar]: String(total) };
+    // "for each odd result ... for each even result" (Clown Car), "each different result" (Circuits Act), "rolled a 6" (Luck Bobblehead)
+    if (p.EvenOddResults) ctx.svars = { ...ctx.svars, EvenResults: String(rolls.filter((r) => r % 2 === 0).length), OddResults: String(rolls.filter((r) => r % 2 === 1).length) };
+    if (p.DifferentResults) ctx.svars = { ...ctx.svars, DifferentResults: String(new Set(rolls).size) };
+    if (p.MaxRollsResults) ctx.svars = { ...ctx.svars, MaxRolls: String(rolls.filter((r) => r === sides).length) };
     // "Roll two d8 and choose one result ... the other result" (Arcane Endeavor and the other Endeavors)
     if (p.ChosenSVar && rolls.length === 2) {
       let i = 0;

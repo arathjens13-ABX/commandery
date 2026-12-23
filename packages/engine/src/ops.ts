@@ -490,7 +490,7 @@ export function* dealDamage(g: G, source: GameObject | null, target: TargetRef, 
     const p = g.player(target.id);
     if (p.status !== 'playing') return 0;
     // protection from everything prevents the damage, unless it can't be prevented
-    if (!opts.noPrevention && protectedFromEverything(g, p.id)) return 0;
+    if (!opts.noPrevention && (protectedFromEverything(g, p.id) || playerProtectedFrom(g, p.id, srcObj ?? undefined))) return 0;
     if (srcObj && g.s.turnInfo.playerProt?.[p.id]?.includes(srcObj.controller)) return 0; // protection from the source's controller
     const infect = srcChars && hasKeyword(srcChars, 'Infect');
     if (infect) p.poison += amt;
@@ -527,7 +527,16 @@ export function* dealDamage(g: G, source: GameObject | null, target: TargetRef, 
 }
 
 export function protectedFromEverything(g: G, player: PlayerId): boolean {
-  return g.s.effects.some((e) => e.protectsPlayer === player);
+  return g.s.effects.some((e) => e.protectsPlayer === player && !e.protectsFrom);
+}
+
+/** Is the player protected from this source (by color)? */
+export function playerProtectedFrom(g: G, player: PlayerId, source: GameObject | undefined): boolean {
+  if (!source) return false;
+  const colors = new Set(g.s.effects.filter((e) => e.protectsPlayer === player).flatMap((e) => e.protectsFrom ?? []));
+  if (!colors.size) return false;
+  const names: Record<string, string> = { W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green' };
+  return chars(g, source).colors.some((c) => colors.has(names[c]));
 }
 
 /** 724: the monarch designation (draws a card at the beginning of their end step: turn.ts). */
