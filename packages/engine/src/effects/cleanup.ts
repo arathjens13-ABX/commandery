@@ -1,11 +1,12 @@
 import { registerEffect } from '../registry.js';
 
 registerEffect('Cleanup', {
-  handledParams: ['ClearRemembered', 'ClearImprinted', 'ClearTriggered', 'ClearChosenCard', 'ClearChosenType', 'ClearChosenColor', 'ClearChosenPlayer', 'ClearNamedCard', 'ClearChosenNumber', 'ForgetDefined'],
+  handledParams: ['ClearRemembered', 'ClearImprinted', 'ClearTriggered', 'ClearChosenCard', 'ClearChosenType', 'ClearChosenColor', 'ClearChosenPlayer', 'ClearNamedCard', 'ClearChosenNumber', 'ForgetDefined', 'ClearCoinFlips'],
   *resolve(ctx, ab) {
     const p = ab.params;
     if (p.ClearRemembered === 'True') { ctx.remembered.length = 0; delete ctx.scratch.rememberedNumber; }
     if (p.ClearImprinted === 'True') ctx.imprinted.length = 0;
+    if (p.ClearCoinFlips === 'True') delete ctx.scratch.flippedTails;
     const s = ctx.source;
     if (s) {
       if (p.ClearChosenCard === 'True') delete s.chosen.card;
