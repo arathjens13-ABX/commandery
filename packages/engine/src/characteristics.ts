@@ -254,6 +254,8 @@ function instFromStatic(g: G, o: GameObject, st: ScriptAbility, svars: Record<st
   if (p.RemoveLandTypes === 'True') mods.removeSubtypes = [...(mods.removeSubtypes ?? []), 'Plains', 'Island', 'Swamp', 'Mountain', 'Forest', 'Desert', 'Gate', 'Lair', 'Locus', 'Mine', 'Power-Plant', 'Tower', 'Urza\'s', 'Cave', 'Sphere', 'Town'];
   // "is a Treasure artifact ... (loses its other artifact types)" (Minimus Containment, Swift Reconfiguration)
   if (p.RemoveArtifactTypes === 'True') mods.removeSubtypes = [...(mods.removeSubtypes ?? []), 'Equipment', 'Vehicle', 'Fortification', 'Clue', 'Food', 'Gold', 'Blood', 'Powerstone', 'Map', 'Incubator', 'Contraption', 'Attraction', 'Bobblehead', 'Junk', 'Spacecraft', 'Lander', 'Terminus'];
+  // CR 305.7: SETTING a land's basic type (Blood Moon, Song of the Dryads), unlike adding one (Urborg), strips its rules-text abilities
+  if (p.RemoveLandTypes === 'True' && (mods.addSubtypes ?? []).some((t) => t in BASIC_LAND_MANA)) mods.landTypeSet = true;
   if (p.CantHaveKeyword) mods.cantHaveKeywords = p.CantHaveKeyword.split(/\s*&\s*/).map((x) => x.trim());
   if (p.SetColor) mods.setColors = parseColors(p.SetColor, o);
   if (p.AddColor) mods.addColors = parseColors(p.AddColor, o);
@@ -295,7 +297,7 @@ function affects(g: G, e: EffInst, o: GameObject): boolean {
       // a source that has lost all abilities (Darksteel Mutation, Humility, Blood Moon) stops generating its static effects (Benalish Marshal, Urborg)
       if (e.active && !e.cda && !e.explicit) {
         for (const x of gatherEffects(g)) {
-          if (x === e || x.evaluating || !x.mods.removeAllAbilities || x.source?.id === src.id) continue;
+          if (x === e || x.evaluating || !(x.mods.removeAllAbilities || x.mods.landTypeSet) || x.source?.id === src.id) continue;
           if (affects(g, x, src)) { e.active = false; break; }
         }
       }
@@ -389,6 +391,9 @@ function applyInstLayerPart(g: G, e: EffInst, o: GameObject, c: Chars, layer: st
       if (m.removeSubtypes) c.subtypes = c.subtypes.filter((t) => !m.removeSubtypes!.includes(t));
       if (m.addTypes) for (const t of m.addTypes) if (!c.types.includes(t)) c.types.push(t);
       if (m.addSubtypes) for (const t of m.addSubtypes) if (!c.subtypes.includes(t)) c.subtypes.push(t);
+      if (m.landTypeSet && c.types.includes('land')) {
+        c.keywords = []; c.abilities = []; c.triggers = []; c.statics = []; c.replacements = []; c.abilitiesLost = true; c.text = '';
+      }
       break;
     case 'color':
       if (m.setColors) c.colors = [...m.setColors];
@@ -493,7 +498,7 @@ export function parseInlineScript(line: string, kind: 'T' | 'AB' | 'S' | 'R' | '
 }
 
 const CREATURE_TYPE_EXCLUDE = new Set(['Aura', 'Equipment', 'Saga', 'Vehicle', 'Treasure', 'Food', 'Clue', 'Blood', 'Forest', 'Island', 'Swamp', 'Mountain', 'Plains', 'Fortification', 'Siege', 'Curse', 'Shrine', 'Class', 'Case', 'Room', 'Contraption', 'Gate', 'Lair', 'Desert', 'Cave', 'Aura']);
-function isCreatureSubtype(t: string, _c: Chars): boolean {
+export function isCreatureSubtype(t: string, _c: Chars): boolean {
   return !CREATURE_TYPE_EXCLUDE.has(t);
 }
 
