@@ -1,5 +1,5 @@
-// Board motion: floating damage numbers, a "dissolve" ghost where a permanent left the battlefield, and played
-// cards flying from hand to the stack and from the stack to the battlefield.
+// Board motion helpers: damage deltas, which permanents left, and played cards flying from hand to the stack
+// and from the stack to the battlefield. Cards leaving, rows gliding and taps are in BoardMotion.tsx.
 // Attack slide and block clash are CSS (see wartable.css "combat motion"). All of it is skipped when the player
 // turns animations off or the system asks for reduced motion.
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
@@ -56,64 +56,7 @@ export function useDamageFloat(view: GameView, on: boolean): Record<ObjectId, nu
   return st;
 }
 
-interface Ghost {
-  key: string;
-  name: string;
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-}
-
 type Rect = { x: number; y: number; w: number; h: number };
-
-/**
- * Where a permanent left the battlefield (died, bounced, exiled...), its tile dissolves in place.
- * Tile positions are remembered after every render, so the ghost can be drawn where the tile was.
- */
-export function LeaveGhosts({ view, on }: { view: GameView; on: boolean }) {
-  const rects = useRef<Map<ObjectId, Rect>>(new Map());
-  const prev = useRef<GameView | null>(null);
-  const [ghosts, setGhosts] = useState<Ghost[]>([]);
-  useLayoutEffect(() => {
-    const gone = on ? leftBattlefield(prev.current, view) : [];
-    // a board wipe of 30 permanents would be a blizzard of ghosts: cap it
-    if (gone.length && gone.length <= 24) {
-      const add: Ghost[] = [];
-      for (const id of gone) {
-        const r = rects.current.get(id);
-        const o = prev.current?.objects[id];
-        if (!r || !o) continue;
-        add.push({ key: `${view.version}:${id}`, name: o.name ?? 'Card', ...r });
-      }
-      if (add.length) {
-        setGhosts((g) => [...g, ...add]);
-        setTimeout(() => setGhosts((g) => g.filter((x) => !add.includes(x))), 900);
-      }
-    }
-    prev.current = view;
-    // remember where every battlefield tile is now
-    const m = new Map<ObjectId, Rect>();
-    for (const el of document.querySelectorAll<HTMLElement>('.wt-field [data-id], .seat [data-id]')) {
-      const r = el.getBoundingClientRect();
-      if (!r.width) continue;
-      const rect = { x: r.left, y: r.top, w: r.width, h: r.height };
-      m.set(el.dataset.id!, rect);
-      for (const mem of (el.dataset.members ?? '').split(' ')) if (mem) m.set(mem, rect);
-    }
-    rects.current = m;
-  }, [view, on]);
-  if (!ghosts.length) return null;
-  return (
-    <div className="leave-ghosts" aria-hidden>
-      {ghosts.map((gh) => (
-        <div key={gh.key} className="leave-ghost" style={{ left: gh.x, top: gh.y, width: gh.w, height: gh.h }}>
-          <span>{gh.name}</span>
-        </div>
-      ))}
-    </div>
-  );
-}
 
 // ------------------------------------------------------------------ card play motion ----
 /** Where a played card flies from and to. */
