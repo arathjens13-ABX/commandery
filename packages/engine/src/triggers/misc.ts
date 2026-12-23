@@ -268,3 +268,9 @@ registerTrigger('Exiled', {
     return validCard(tc, ev);
   },
 });
+// "Whenever you seek one or more cards" (Alchemy): once per seek
+registerTrigger('SeekAll', {
+  handledParams: ['ValidPlayer'],
+  events: ['Seek'],
+  matches(tc, ev) { return validPlayer(tc, ev, 'ValidPlayer', ev.player); },
+});
