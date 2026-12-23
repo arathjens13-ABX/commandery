@@ -1,3 +1,4 @@
+import { queryStatic } from '../statics.js';
 import type { TargetRef } from '@commandery/shared';
 import { gameOutcomeBlocked } from '../replacements/cantHappen.js';
 import { unlockDoor, unlockedDoors } from '../cast.js';
@@ -53,7 +54,7 @@ registerEffect('Phases', {
     const ids = new Set(objs.map((o) => o.id));
     for (const id of g.s.battlefield) { const a = g.s.objects[id]; if (a?.attachedTo && ids.has(a.attachedTo)) ids.add(a.id); }
     let n = 0;
-    for (const id of ids) { const o = g.s.objects[id]; if (o && !o.phasedOut) { o.phasedOut = true; n++; } }
+    for (const id of ids) { const o = g.s.objects[id]; if (o && !o.phasedOut && !queryStatic(g, 'CantPhaseOut', o)) { o.phasedOut = true; n++; } }
     if (n) { g.touch(); g.log(n === 1 ? `${g.r(g.s.objects[[...ids][0]])} phases out.` : `${n} permanents phase out.`); }
   },
 });

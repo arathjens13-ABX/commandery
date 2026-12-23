@@ -1,3 +1,4 @@
+import { queryStatic } from '../statics.js';
 import { registerEffect, getEffect } from '../registry.js';
 import { chars } from '../characteristics.js';
 import { addCounters, removeCounters } from '../ops.js';
@@ -89,7 +90,7 @@ registerEffect('PutCounter', {
       const g = ctx.g;
       if (ab.params.Adapt !== undefined) {
         const me = ctx.source && g.obj(ctx.source.id);
-        if (!me || me.zone !== 'battlefield' || (me.counters.P1P1 ?? 0) > 0) return;
+        if (!me || me.zone !== 'battlefield' || ((me.counters.P1P1 ?? 0) > 0 && !queryStatic(g, 'CanAdapt', me))) return;
         const n = Math.max(0, evalNum(ctx, ab.params.Adapt));
         yield* putCountersOn(ctx, { kind: 'object', id: me.id }, 'P1P1', n);
         g.log(`${g.r(me)} adapts ${n}.`);
