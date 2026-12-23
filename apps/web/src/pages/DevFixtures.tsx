@@ -268,6 +268,59 @@ export function withDemoHits(view: GameView, step: number): GameView {
   return { ...view, objects, players, stack, log, version: view.version + step + 1 };
 }
 
+/**
+ * `&battle=1`: combat as a scene and a board wipe, a step every 2.5s: (1) opponents attack you, (2) one of your
+ * creatures blocks, (3) combat damage, one of them for 6, (4) Wrath of God goes on the stack, (5) it resolves.
+ */
+export function withDemoBattle(view: GameView, step: number): GameView {
+  const me = view.you ?? view.players[0]!.id;
+  const opps = view.players.filter((p) => p.id !== me);
+  const objects = { ...view.objects };
+  const zones = Object.fromEntries(Object.entries(view.zones).map(([k, z]) => [k, { ...z, battlefield: [...z.battlefield], graveyard: [...z.graveyard] }]));
+  let players = view.players;
+  let stack = view.stack;
+  let combat = view.combat;
+  const log = [...view.log];
+  let seq = view.log.reduce((m, e) => Math.max(m, e.seq), 0);
+  const add = (text: string) => log.push({ seq: ++seq, turn: view.turn, text, kind: 'game' });
+  const creatures = (pid: string) => (zones[pid]?.battlefield ?? []).filter((id) => objects[id]?.types?.includes('creature'));
+  const attackers = [...creatures(opps[0]!.id).slice(0, 2), ...(opps[1] ? creatures(opps[1].id).slice(0, 1) : [])];
+  const blocker = creatures(me)[0];
+  if (step >= 1 && step < 5) {
+    for (const id of attackers) objects[id] = { ...objects[id]!, tapped: true, attacking: { kind: 'player', id: me } };
+    combat = { attackers: attackers.map((id) => ({ id, target: { kind: 'player', id: me }, blockedBy: step >= 2 && blocker && id === attackers[0] ? [blocker] : [] })) };
+  }
+  if (step >= 2 && step < 5 && blocker && attackers[0]) objects[blocker] = { ...objects[blocker]!, blocking: [attackers[0]] };
+  if (step >= 3) {
+    const name = players.find((p) => p.id === me)!.name;
+    const parts = attackers.slice(1).map((id, i) => `[[${id}]] deals ${i === 0 ? 6 : 2} to ${name}`);
+    if (blocker && attackers[0]) parts.push(`[[${attackers[0]}]] deals 3 to [[${blocker}]]`, `[[${blocker}]] deals 2 to [[${attackers[0]}]]`);
+    if (parts.length) add(`Combat damage: ${parts.join('; ')}.`);
+    const lost = attackers.length > 2 ? 8 : attackers.length > 1 ? 6 : 0;
+    players = players.map((p) => (p.id === me ? { ...p, life: p.life - lost } : p));
+  }
+  if (step === 4) {
+    stack = [{ id: 'bt-wrath', controller: opps[0]!.id, kind: 'spell', name: 'Wrath of God', text: 'Destroy all creatures. They can\'t be regenerated.', targets: [] }];
+  }
+  if (step >= 5) {
+    stack = [];
+    combat = null;
+    add('Wrath of God resolves.');
+    for (const p of view.players) {
+      for (const id of creatures(p.id)) {
+        const o = objects[id]!;
+        delete objects[id];
+        zones[p.id]!.battlefield = zones[p.id]!.battlefield.filter((x) => x !== id);
+        if (o.isToken) continue;
+        const g = { ...o, id: `bt-gy-${id}`, zone: 'graveyard' as const, tapped: false, attacking: undefined, blocking: undefined };
+        objects[g.id] = g;
+        zones[o.owner]!.graveyard.push(g.id);
+      }
+    }
+  }
+  return { ...view, objects, zones, players, stack, combat, log, version: view.version + step + 1 };
+}
+
 /** `&effects=1`: poison, energy, the monarch moving, counters, a pump and nightfall, a step at a time. */
 export function withDemoEffects(view: GameView, step: number): GameView {
   const me = view.you ?? view.players[0]!.id;
@@ -503,6 +556,14 @@ export function DevFixturesPage() {
     return () => clearTimeout(t);
   }, [demoGlide, glideStep]);
   if (fx4 && demoGlide) fx4 = { ...fx4, view: withDemoGlide(fx4.view, glideStep) };
+  const demoBattle = params.get('battle') === '1';
+  const [battleStep, setBattleStep] = useState(0);
+  useEffect(() => {
+    if (!demoBattle || battleStep >= 5) return;
+    const t = setTimeout(() => setBattleStep((n) => n + 1), 2500);
+    return () => clearTimeout(t);
+  }, [demoBattle, battleStep]);
+  if (fx4 && demoBattle) fx4 = { ...fx4, view: withDemoBattle(fx4.view, battleStep) };
   // `?src=1`: the pending decision names a card in my hand as its source (to eyeball the source thumbnail)
   const demoSrc = typeof location !== 'undefined' && new URLSearchParams(location.search).get('src') === '1';
   const fx = fx4 && demoSrc && fx4.view.pending?.mine && fx4.view.you ? { ...fx4, view: { ...fx4.view, pending: { ...fx4.view.pending, decision: { ...fx4.view.pending.decision, sourceId: fx4.view.zones[fx4.view.you]?.hand.at(-1) } } } } : fx4;

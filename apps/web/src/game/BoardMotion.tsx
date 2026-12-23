@@ -1,10 +1,11 @@
 // The battlefield in motion: rows glide instead of snapping when cards arrive or leave, cards that leave
 // go somewhere you can see (dying cards crack and drop into the graveyard, exile burns away, bounced
 // cards fly back to the hand), lands turn with a little settle and send their mana to the pool or the
-// stack, and the untap step ripples across the board. Only with animations on and no reduced-motion request.
+// stack, and the untap step ripples across the board. A board wipe sends a shock wave out from the spell
+// and breaks each card as it passes; attackers charge their target and blockers step in to meet them. Only with animations on and no reduced-motion request.
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { CardView, GameView, ObjectId, PlayerId } from '@commandery/shared';
-import { exitsBetween, manaBetween, tapsBetween, type Exit, type ExitDest } from './boardFlow';
+import { blocksBetween, chargesBetween, exitsBetween, isWipe, manaBetween, tapsBetween, type Exit, type ExitDest } from './boardFlow';
 
 /** A box on screen; `chip` marks a text-only tile (drawn as a name, never turned when tapped). */
 type Rect = { x: number; y: number; w: number; h: number; chip?: boolean };
@@ -47,9 +48,14 @@ export function pileSelector(owner: PlayerId, dest: ExitDest, you: PlayerId | nu
   }
 }
 
-/** Snapshot of where every battlefield tile is, keyed by object id (group members share their tile's rect). */
+/** Snapshot of where every battlefield tile is, keyed by object id (group members share their tile's rect),
+ *  plus each stack item under `stack:<id>` (a wipe's shock wave starts where its spell was). */
 function snapshot(): Map<ObjectId, Rect> {
   const m = new Map<ObjectId, Rect>();
+  for (const el of document.querySelectorAll<HTMLElement>('[data-stack-id]')) {
+    const r = rectOf(el);
+    if (r) m.set(`stack:${el.dataset.stackId}`, r);
+  }
   for (const el of document.querySelectorAll<HTMLElement>(TILE)) {
     const r0 = rectOf(el);
     if (!r0) continue;
@@ -114,6 +120,44 @@ function jolt(el: Element | null, amt: number): void {
   el?.animate([{ translate: '0 0' }, { translate: `${-amt}px ${amt / 2}px` }, { translate: `${amt}px ${-amt / 2}px` }, { translate: `${-amt / 2}px 0` }, { translate: '0 0' }], { duration: 300, easing: 'ease-out', composite: 'add' });
 }
 
+/** The whole table shakes and flashes (a wipe, a huge hit). */
+export function quake(amt: number, color = '#fff'): void {
+  const root = document.querySelector('.table-root');
+  root?.animate(
+    [{ translate: '0 0' }, { translate: `${-amt}px ${amt * 0.6}px` }, { translate: `${amt * 0.8}px ${-amt * 0.5}px` }, { translate: `${-amt * 0.5}px ${amt * 0.3}px` }, { translate: `${amt * 0.3}px 0` }, { translate: '0 0' }],
+    { duration: 460, easing: 'ease-out', composite: 'add' },
+  );
+  const f = document.createElement('div');
+  f.className = 'bm-flash';
+  f.style.background = `radial-gradient(circle at 50% 45%, color-mix(in srgb, ${color} 55%, transparent), transparent 70%)`;
+  document.querySelector('.bm-layer')?.appendChild(f);
+  f.animate([{ opacity: 0 }, { opacity: 1, offset: 0.12 }, { opacity: 0 }], { duration: 520, easing: 'ease-out' }).finished.then(gone(f), gone(f));
+}
+
+/** A shock wave rolling out across the table from one point. */
+function wave(layer: HTMLElement, at: { x: number; y: number }, reach: number, ms: number): void {
+  for (const [cls, lag] of [['bm-wave', 0], ['bm-wave bm-wave-2', 110]] as const) {
+    const d = bit(layer, cls, at.x, at.y);
+    d.animate([{ width: '20px', height: '20px', opacity: 1 }, { opacity: 0.9, offset: 0.7 }, { width: `${reach * 2}px`, height: `${reach * 2}px`, opacity: 0 }], { duration: ms, delay: lag, easing: 'linear', fill: 'backwards' }).finished.then(gone(d), gone(d));
+  }
+  const core = bit(layer, 'bm-wave-core', at.x, at.y);
+  core.animate([{ transform: 'scale(.2)', opacity: 1 }, { transform: 'scale(1.6)', opacity: 0 }], { duration: 480, easing: 'ease-out' }).finished.then(gone(core), gone(core));
+}
+
+/** Sparks where two creatures meet. */
+function clash(layer: HTMLElement, at: { x: number; y: number }, color: string): void {
+  const c = bit(layer, 'bm-clash', at.x, at.y);
+  c.style.setProperty('--c', color);
+  c.animate([{ transform: 'scale(.2) rotate(0deg)', opacity: 1 }, { transform: 'scale(1.4) rotate(45deg)', opacity: 0 }], { duration: 380, easing: 'ease-out' }).finished.then(gone(c), gone(c));
+  for (let i = 0; i < 8; i++) {
+    const s = bit(layer, 'bm-spark', at.x, at.y);
+    s.style.setProperty('--c', color);
+    const an = (i / 8) * Math.PI * 2 + Math.random() * 0.5;
+    const d = 26 + Math.random() * 26;
+    s.animate([{ transform: 'none', opacity: 1 }, { transform: `translate(${Math.cos(an) * d}px, ${Math.sin(an) * d}px) scale(.3)`, opacity: 0 }], { duration: 380 + Math.random() * 160, easing: 'cubic-bezier(.1,.8,.3,1)' }).finished.then(gone(s), gone(s));
+  }
+}
+
 function bump(el: Element | null): void {
   el?.animate([{ scale: '1' }, { scale: '1.22' }, { scale: '1' }], { duration: 420, easing: 'cubic-bezier(.3,1.6,.5,1)', composite: 'add' });
 }
@@ -124,8 +168,10 @@ interface Ghost {
   o: CardView;
   rect: Rect;
   exit: Exit;
-  /** false when many leave at once (a wipe): lighter, no seat shake. */
+  /** false when many leave at once: lighter, no seat shake. */
   big: boolean;
+  /** broken by a wipe's shock wave: breaks when the wave reaches it, then goes to its pile. */
+  wiped?: boolean;
   delay: number;
 }
 
@@ -153,7 +199,8 @@ function ExitGhost({ g, layer, you, done, render }: { g: Ghost; layer: HTMLEleme
         // white flash, crack, grey; then it drops into the graveyard (a token just shatters where it was)
         await el.animate([{ filter: 'none', transform: 'none' }, { filter: 'brightness(2.4)', transform: 'scale(1.07)' }, { filter: 'grayscale(1) brightness(.6)', transform: 'scale(1)' }], { duration: g.big ? 360 : 220, easing: 'ease-out', fill: 'forwards' }).finished;
         el.classList.add('bm-cracked');
-        shards(layer, r, g.big ? 9 : 3);
+        shards(layer, r, g.big ? 9 : g.wiped ? 6 : 3);
+        if (g.wiped) jolt(el, 7);
         if (g.big) {
           jolt(el, 5);
           jolt(document.querySelector(`[data-player="${esc(owner)}"]`), 3);
@@ -173,7 +220,7 @@ function ExitGhost({ g, layer, you, done, render }: { g: Ghost; layer: HTMLEleme
         ).finished;
       } else if (dest === 'exile') {
         // bleaches to white and burns away upward, then a mote of light drops into exile
-        embers(layer, r, g.big ? 18 : 6);
+        embers(layer, r, g.big ? 18 : g.wiped ? 12 : 6);
         await el.animate(
           [
             { filter: 'none', transform: 'none', opacity: 1 },
@@ -247,14 +294,30 @@ export function BoardMotion({ view, on, render }: { view: GameView; on: boolean;
     }
     const L = layer.current;
 
-    // 1) cards that left: a ghost of each plays out its exit where the tile was
+    // 1) cards that left: a ghost of each plays out its exit where the tile was. A wipe (4+ dying or exiled
+    //    at once) starts with a shock wave from the spell; each card breaks as the wave reaches it.
     const exits = exitsBetween(before, view).filter((e) => old.has(e.id));
-    if (exits.length && exits.length <= 30) {
-      const big = exits.length <= 6;
+    if (exits.length && exits.length <= 40) {
+      const wiped = isWipe(exits);
+      const big = !wiped && exits.length <= 6;
+      let origin: { x: number; y: number } | null = null;
+      let speed = 0;
+      if (wiped) {
+        const spell = before.stack.find((s) => !view.stack.some((t) => t.id === s.id) && old.has(`stack:${s.id}`));
+        const fromSpell = spell ? old.get(`stack:${spell.id}`)! : null;
+        const field = rectOf(document.querySelector('.nx-boards') ?? document.querySelector('.seats'));
+        origin = fromSpell ? mid(fromSpell) : field ? mid(field) : { x: innerWidth / 2, y: innerHeight / 2 };
+        const reach = Math.max(...exits.map((e) => Math.hypot(mid(old.get(e.id)!).x - origin!.x, mid(old.get(e.id)!).y - origin!.y))) + 120;
+        speed = Math.max(1.4, reach / 900); // px per ms: the farthest card breaks within about 0.9s
+        wave(L, origin, reach, reach / speed);
+        quake(9);
+      }
       const add: Ghost[] = [];
       exits.forEach((e, i) => {
         const o = before.objects[e.id];
-        if (o) add.push({ key: `${view.version}:${e.id}`, o, rect: old.get(e.id)!, exit: e, big, delay: big ? i * 90 : 0 });
+        const rect = old.get(e.id)!;
+        const delay = origin ? Math.hypot(mid(rect).x - origin.x, mid(rect).y - origin.y) / speed : big ? i * 90 : 0;
+        if (o) add.push({ key: `${view.version}:${e.id}`, o, rect, exit: e, big, wiped: wiped && e.dest !== 'hand' && e.dest !== 'library', delay });
       });
       setGhosts((g) => [...g, ...add]);
     }
@@ -328,6 +391,66 @@ export function BoardMotion({ view, on, render }: { view: GameView; on: boolean;
           p.remove();
           if (i === f.from.length - 1) bump(dest);
         }, gone(p));
+      });
+    }
+
+    // 5) combat: attackers charge at what they attack, blockers step in to meet their attacker
+    const charges = chargesBetween(before, view);
+    if (charges.length && charges.length <= 30) {
+      charges.forEach((c, i) => {
+        const el = tileEl(c.id);
+        const fr = rectOf(el);
+        const to = rectOf(c.target.kind === 'player' ? findEl(`[data-player="${esc(c.target.id)}"] .nx-life, [data-player="${esc(c.target.id)}"] .wt-life, [data-player="${esc(c.target.id)}"] .wt-portrait, [data-player="${esc(c.target.id)}"]`) : tileEl(c.target.id));
+        if (!el || !fr || !to) return;
+        const a = mid(fr);
+        const b = mid(to);
+        const dist = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+        const k = Math.min(60, dist * 0.25) / dist;
+        const delay = i * 110;
+        el.animate(
+          [
+            { translate: '0 0', scale: '1', filter: 'none' },
+            { translate: `${-(b.x - a.x) * k * 0.25}px ${-(b.y - a.y) * k * 0.25}px`, scale: '0.97', offset: 0.25 },
+            { translate: `${(b.x - a.x) * k}px ${(b.y - a.y) * k}px`, scale: '1.12', filter: 'drop-shadow(0 0 14px var(--wt-ember, #f0708f)) brightness(1.15)', offset: 0.6 },
+            { translate: '0 0', scale: '1', filter: 'none' },
+          ],
+          { duration: 620, delay, easing: 'cubic-bezier(.4,0,.2,1)', composite: 'add', fill: 'backwards' },
+        );
+        const t = bit(L, 'bm-charge', a.x, a.y);
+        t.style.width = `${dist}px`;
+        t.style.rotate = `${Math.atan2(b.y - a.y, b.x - a.x)}rad`;
+        t.animate([{ scale: '0 1', opacity: 0.9 }, { scale: '1 1', opacity: 0.7, offset: 0.6 }, { scale: '1 1', opacity: 0 }], { duration: 700, delay: delay + 120, easing: 'cubic-bezier(.4,0,.2,1)', fill: 'backwards' }).finished.then(gone(t), gone(t));
+      });
+      const hit = new Set(charges.filter((c) => c.target.kind === 'player').map((c) => c.target.id));
+      for (const pid of hit) {
+        const seat = document.querySelector(`[data-player="${esc(pid)}"]`);
+        seat?.animate([{ boxShadow: 'inset 0 0 0 0 transparent' }, { boxShadow: 'inset 0 0 0 3px var(--wt-ember, #f0708f), inset 0 0 60px color-mix(in srgb, var(--wt-ember, #f0708f) 45%, transparent)', offset: 0.5 }, { boxShadow: 'inset 0 0 0 0 transparent' }], { duration: 900, delay: 300 });
+      }
+    }
+    const blocks = blocksBetween(before, view);
+    if (blocks.length && blocks.length <= 30) {
+      blocks.forEach((bl, i) => {
+        const el = tileEl(bl.id);
+        const fr = rectOf(el);
+        const to = rectOf(tileEl(bl.attacker));
+        if (!el || !fr || !to) return;
+        const a = mid(fr);
+        const b = mid(to);
+        const dist = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+        const k = Math.min(80, dist * 0.35) / dist;
+        const delay = i * 140;
+        el.animate(
+          [
+            { translate: '0 0', scale: '1' },
+            { translate: `${(b.x - a.x) * k}px ${(b.y - a.y) * k}px`, scale: '1.1', offset: 0.45 },
+            { translate: `${(b.x - a.x) * k * 0.85}px ${(b.y - a.y) * k * 0.85}px`, scale: '1.06', offset: 0.6 },
+            { translate: '0 0', scale: '1' },
+          ],
+          { duration: 680, delay, easing: 'cubic-bezier(.3,.8,.3,1)', composite: 'add', fill: 'backwards' },
+        );
+        tileEl(bl.attacker)?.animate([{ translate: '0 0' }, { translate: '0 0', offset: 0.4 }, { translate: `${-(b.x - a.x) * k * 0.15}px ${-(b.y - a.y) * k * 0.15}px`, offset: 0.55 }, { translate: '0 0' }], { duration: 680, delay, composite: 'add' });
+        const at = { x: a.x + (b.x - a.x) * Math.min(0.5, k + 0.1), y: a.y + (b.y - a.y) * Math.min(0.5, k + 0.1) };
+        setTimeout(() => L.isConnected && clash(L, at, '#9fd8ff'), delay + 300);
       });
     }
 

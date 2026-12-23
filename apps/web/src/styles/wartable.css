@@ -845,4 +845,11 @@ button.wt-chip:hover { border-color: var(--wt-brass); color: var(--wt-ink); }
 .bm-mote { position: fixed; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: #fff; box-shadow: 0 0 16px 6px color-mix(in srgb, var(--accent, #b8a8ff) 60%, #fff); }
 .bm-ring { position: fixed; border-radius: 50%; translate: -50% -50%; border: 2px solid #fff; }
 .bm-pip.pip-md { position: fixed; width: 24px; height: 24px; margin: -12px 0 0 -12px; box-shadow: 0 0 0 2px #fffc, 0 0 16px 4px #fff8; z-index: 2; }
+.bm-flash { position: fixed; inset: 0; pointer-events: none; mix-blend-mode: screen; }
+.bm-wave { position: fixed; border-radius: 50%; translate: -50% -50%; border: 3px solid #fff; box-shadow: 0 0 24px 6px color-mix(in srgb, var(--wt-ember, #f0708f) 55%, transparent), inset 0 0 30px 4px color-mix(in srgb, #fff 35%, transparent); }
+.bm-wave-2 { border-width: 1px; border-color: color-mix(in srgb, var(--wt-ember, #f0708f) 80%, #fff); box-shadow: none; }
+.bm-wave-core { position: fixed; width: 160px; height: 160px; margin: -80px 0 0 -80px; border-radius: 50%; background: radial-gradient(circle, #fff 0, color-mix(in srgb, var(--wt-ember, #f0708f) 70%, transparent) 35%, transparent 70%); }
+.bm-clash { position: fixed; width: 54px; height: 54px; margin: -27px 0 0 -27px; background: conic-gradient(from 0deg, transparent 0 10%, var(--c) 12% 13%, transparent 15% 35%, #fff 37% 38%, transparent 40% 60%, var(--c) 62% 63%, transparent 65% 85%, #fff 87% 88%, transparent 90%); border-radius: 50%; filter: drop-shadow(0 0 8px var(--c)); }
+.bm-spark { position: fixed; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: #fff; box-shadow: 0 0 8px 3px var(--c); }
+.bm-charge { position: fixed; height: 4px; margin-top: -2px; transform-origin: 0 50%; border-radius: 2px; background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--wt-ember, #f0708f) 85%, #fff)); box-shadow: 0 0 12px color-mix(in srgb, var(--wt-ember, #f0708f) 70%, transparent); }
 @media (prefers-reduced-motion: reduce) { .bm-layer { display: none; } }

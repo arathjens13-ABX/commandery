@@ -3,6 +3,7 @@
 // life total counting down (or up) instead of snapping. Beats play in log order with a short gap that
 // shrinks when many are waiting, so a big combat reads as separate hits. Only runs with animations on
 // and no reduced-motion request; otherwise the table keeps its plain number pops.
+import { quake } from './BoardMotion';
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { create } from 'zustand';
 import type { GameView, ObjectId, PlayerId, PlayerView } from '@commandery/shared';
@@ -201,7 +202,15 @@ function lunge(src: Element | null, from: Rect, to: Rect): Promise<void> {
   const a = mid(from);
   const b = mid(to);
   return src
-    .animate([{ transform: 'none' }, { transform: `translate(${(b.x - a.x) * 0.16}px, ${(b.y - a.y) * 0.16}px) scale(1.05)`, offset: 0.45 }, { transform: 'none' }], { duration: 380, easing: 'cubic-bezier(.5,0,.3,1)', composite: 'add' })
+    .animate(
+      [
+        { transform: 'none' },
+        { transform: `translate(${-(b.x - a.x) * 0.04}px, ${-(b.y - a.y) * 0.04}px) scale(.97)`, offset: 0.3 },
+        { transform: `translate(${(b.x - a.x) * 0.3}px, ${(b.y - a.y) * 0.3}px) scale(1.12)`, offset: 0.62 },
+        { transform: 'none' },
+      ],
+      { duration: 460, easing: 'cubic-bezier(.5,0,.3,1)', composite: 'add' },
+    )
     .finished.then(() => undefined, () => undefined);
 }
 
@@ -347,6 +356,13 @@ export function HitFx({ view, on }: { view: GameView; on: boolean }) {
     // impact
     const big = hit.to.kind === 'player';
     if (hit.kind !== 'gain' || hit.src) burst(L, to, color, big);
+    // a heavy blow shakes the whole table; a hit that drops a player to 0 or less hits hardest
+    if (hit.kind !== 'gain') {
+      const left = pid ? (useShownLife.getState().life[pid] ?? Infinity) + hit.life : Infinity;
+      if (pid && left <= 0) quake(14, color);
+      else if (hit.amount >= 5) quake(Math.min(12, 4 + hit.amount * 0.7), color);
+      if (hit.amount >= 5) burst(L, to, '#fff', true);
+    }
     const sign = hit.kind === 'gain' ? '+' : '−';
     floatNum(L, to, `${sign}${hit.amount}`, hit.kind === 'gain' ? 'hit-num-gain' : big ? 'hit-num-big' : '', big);
     if (hit.kind !== 'gain') {
