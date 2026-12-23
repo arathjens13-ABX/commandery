@@ -44,15 +44,15 @@ export function canTargetObject(g: G, obj: GameObject, ctrl: PlayerId, source?: 
   // hexproof on the stack can still be targeted (e.g. countered). Only battlefield objects get them.
   if (obj.zone === 'battlefield') {
     const c = chars(g, obj);
-    if (hasKeyword(c, 'Shroud')) return false;
-    if (hasKeyword(c, 'Hexproof') && obj.controller !== ctrl) return false;
+    if (hasKeyword(c, 'Shroud') && !queryStatic(g, 'IgnoreShroud', obj, { source, controller: ctrl })) return false;
+    if (hasKeyword(c, 'Hexproof') && obj.controller !== ctrl && !queryStatic(g, 'IgnoreHexproof', obj, { source, controller: ctrl })) return false;
     if (source && hasProtectionFrom(g, obj, source)) return false;
   }
   if (queryStatic(g, 'CantTarget', obj, { source, controller: ctrl })) return false;
   return true;
 }
 export function canTargetPlayer(g: G, p: PlayerId, ctrl: PlayerId, source?: GameObject): boolean {
-  return !queryStatic(g, 'CantTarget', p, { source, controller: ctrl }) && !g.s.turnInfo.playerProt?.[p]?.includes(ctrl) && g.player(p).status === 'playing';
+  return (!queryStatic(g, 'CantTarget', p, { source, controller: ctrl }) || queryStatic(g, 'IgnoreHexproof', p, { source, controller: ctrl })) && !g.s.turnInfo.playerProt?.[p]?.includes(ctrl) && g.player(p).status === 'playing';
 }
 
 export function legalTargetsFor(ctx: Ctx, ab: ScriptAbility): TargetRef[] {

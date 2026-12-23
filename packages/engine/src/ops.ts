@@ -526,7 +526,7 @@ export function* dealDamage(g: G, source: GameObject | null, target: TargetRef, 
 
 /** 724: the monarch designation (draws a card at the beginning of their end step: turn.ts). */
 export function becomeMonarch(g: G, player: PlayerId): void {
-  if (g.s.monarch === player || g.player(player).status !== 'playing') return;
+  if (g.s.monarch === player || g.player(player).status !== 'playing' || queryStatic(g, 'CantBecomeMonarch', player)) return;
   g.s.monarch = player;
   g.touch();
   g.log(`${g.pn(player)} becomes the monarch.`);
