@@ -18,13 +18,20 @@ export function* putCountersOn(ctx: Ctx, ref: TargetRef, type: string, n: number
   const rep = yield* applyReplacements(ctx.g, { type: 'AddCounter', target: ref, amount: n, extra: { counter: type, placer: ctx.controller } });
   if (rep.prevented) return 0;
   const k = rep.ev.amount ?? n;
-  return addCounters(ctx.g, ref, type, k, ctx.controller);
+  const added = addCounters(ctx.g, ref, type, k, ctx.controller);
+  // RemovePhase$ Cleanup (Bounty of the Hunt): these counters come off again in the cleanup step
+  if (ctx.scratch.removeAtCleanup && added > 0 && ref.kind === 'object') {
+    const o = ctx.g.obj(ref.id);
+    if (o) { const s = (o.special ??= {}); s.tempCounters = [String(s.tempCounters ?? ''), ...Array<string>(added).fill(type)].filter(Boolean).join(','); }
+  }
+  return added;
 }
 
 registerEffect('PutCounter', {
-  handledParams: ['SharedKeywords', 'SharedKeywordsZone', 'SharedRestrictions', 'CounterType', 'CounterNum', 'Defined', 'ValidTgts', 'Placer', 'ETB', 'SpellDescription', 'RememberAmount', 'CounterTypePerDefined', 'Monstrosity', 'UpTo', 'MaxFromEffect', 'Choices', 'ChoiceAmount', 'MinChoiceAmount', 'ChoiceTitle', 'DividedAsYouChoose', 'Bolster', 'Adapt', 'Support', 'EachFromSource', 'CounterTypes', 'ChoiceOptional', 'CounterNumPerDefined', 'TriggeredCounterMap', 'UniqueType', 'RandomType', 'PutOnDefined', 'OnlyNewKind', 'PutOnEachOther', 'EachExistingCounter'],
+  handledParams: ['SharedKeywords', 'SharedKeywordsZone', 'SharedRestrictions', 'CounterType', 'CounterNum', 'Defined', 'ValidTgts', 'Placer', 'ETB', 'SpellDescription', 'RememberAmount', 'CounterTypePerDefined', 'Monstrosity', 'UpTo', 'MaxFromEffect', 'Choices', 'ChoiceAmount', 'MinChoiceAmount', 'ChoiceTitle', 'DividedAsYouChoose', 'Bolster', 'Adapt', 'Support', 'EachFromSource', 'CounterTypes', 'ChoiceOptional', 'CounterNumPerDefined', 'TriggeredCounterMap', 'UniqueType', 'RandomType', 'PutOnDefined', 'OnlyNewKind', 'PutOnEachOther', 'EachExistingCounter', 'RemovePhase'],
   aiKind: 'counters',
   *resolve(ctx, ab) {
+    ctx.scratch.removeAtCleanup = ab.params.RemovePhase === 'Cleanup';
     // "put a flying counter on any creature you control if a creature card in your graveyard has flying. Repeat for ..." (Kathril)
     if (ab.params.SharedKeywords) {
       const g = ctx.g;

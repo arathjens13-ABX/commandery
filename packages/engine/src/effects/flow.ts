@@ -11,7 +11,7 @@ import { chars } from '../characteristics.js';
 import { chooseCards, ensureUntargeted } from './util.js';
 import type { GameObject } from '../state.js';
 
-function rememberRefs(ctx: Ctx, def: string): string[] {
+export function rememberRefs(ctx: Ctx, def: string): string[] {
   const out: string[] = [];
   for (const d of def.split(',').map((x) => x.trim()).filter(Boolean)) {
     const r = resolveDefined(ctx, d);

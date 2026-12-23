@@ -415,7 +415,8 @@ export function buildFace(raw: RawFace, warn: Warn): CardFace {
     typeLine: buildTypeLine(types),
     oracle: cleanOracle(raw.oracle),
     keywords: raw.keywords,
-    abilities: sub(raw.a, 'A'),
+    // "AlternateCost$ R T" (Granite Shard: "{3}, {T} or {R}, {T}"): the same ability, offered a second time with the other cost
+    abilities: sub(raw.a, 'A').flatMap((x) => (x.params.AlternateCost && x.params.Cost ? [x, { ...x, params: { ...x.params, Cost: x.params.AlternateCost } }] : [x])),
     triggers: sub(raw.t, 'T'),
     statics: sub(raw.s, 'S'),
     replacements: sub(raw.r, 'R'),

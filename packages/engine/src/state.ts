@@ -57,6 +57,8 @@ export interface GameObject {
   madness?: boolean;
   /** Per-turn flags: 'attackedThisTurn', 'dealtDamage', ... */
   flags: Record<string, number | string | boolean>;
+  /** One entry per regeneration shield made this turn, in order: what happens when it is used (RegenerationAbility$). */
+  regenThen?: (RegenThen | null)[];
   /** Mulligan / draw bookkeeping: turn the card was drawn (DrawnThisTurn). */
   drawnTurn?: number;
   /** Foretold, plotted, suspended, etc. */
@@ -511,3 +513,5 @@ export interface PlayGrant {
   source?: ObjectId;
   sourceName: string;
 }
+
+export interface RegenThen { ability: ScriptAbility; svars: Record<string, string>; controller: PlayerId; source?: ObjectId; remembered: string[] }

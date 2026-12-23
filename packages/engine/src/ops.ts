@@ -109,6 +109,7 @@ export function* moveObject(g: G, id: ObjectId, to: ZoneName, opts: MoveOpts = {
   if (old.unearthed && from === 'battlefield' && dest !== 'exile') dest = 'exile';
   // "If that creature would die this turn, exile it instead" (Disintegrate, Anger of the Gods): effects/util markExileIfDies
   if (from === 'battlefield' && dest === 'graveyard' && old.special?.exileIfDiesTurn === g.s.turn) dest = 'exile';
+  if (old.special?.exileOnLeave && from === 'battlefield' && dest !== 'exile') dest = 'exile';
   // finality counter (Aetherdrift/Duskmourn): a creature with one that would die is exiled instead
   if (from === 'battlefield' && dest === 'graveyard' && (old.counters['FINALITY'] ?? 0) > 0 && oldChars.types.includes('creature')) dest = 'exile';
   // Disturb (702.146b): a permanent or spell cast with disturb is exiled instead of going to a graveyard
@@ -688,6 +689,9 @@ export function* destroyObject(g: G, o: GameObject, opts: { noRegen?: boolean; c
   if (!opts.noRegen && !queryStatic(g, 'CantRegenerate', o) && (o.flags['regenShield'] as number | undefined)) {
     o.flags['regenShield'] = (o.flags['regenShield'] as number) - 1;
     regenerate(g, o);
+    const [then, ...rest] = o.regenThen ?? [];
+    o.regenThen = rest;
+    if (then) g.s.pending.push({ id: ++g.s.nextMisc, source: then.source ?? o.id, controller: then.controller, ability: then.ability, svars: then.svars, trigger: { kind: 'T', api: 'Immediate', params: {}, raw: '' }, event: { type: 'Immediate', card: o.id }, isDelayed: true, remembered: then.remembered });
     return null;
   }
   const ctrl = o.controller;
