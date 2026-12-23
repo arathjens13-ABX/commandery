@@ -7,7 +7,7 @@ import { chars } from '../src/characteristics.js';
 import { canTargetPlayer } from '../src/targeting.js';
 import { hasProtectionFrom, moveObject, drawCards, removeCounters } from '../src/ops.js';
 import { createCardObject, dealDamage, loseLife, tapObject } from '../src/ops.js';
-import { evalNum } from '../src/values.js';
+import { evalNum, ctxForSource } from '../src/values.js';
 import { getEffect } from '../src/registry.js';
 import { buildView } from '../src/view.js';
 import { performSBA } from '../src/sba.js';
@@ -1082,5 +1082,22 @@ describe('Granted cascade', () => {
     expect(dragons(me)).toBe(1);
     const third = game.g.s.seatOrder.find((p) => p !== me && p !== opp)!;
     expect(dragons(third)).toBe(1);
+  });
+  it('Skemfar Shadowsage: counts the most common creature type among your creatures', () => {
+    const { game, me } = setup(['Grizzly Bears', 'Grizzly Bears', 'Elvish Mystic', 'Llanowar Elves'], ['Skemfar Shadowsage'], [], [], 2);
+    const ev = (e: string) => evalNum(ctxForSource(game.g, find(game, 'Grizzly Bears', me) ? objOf(game, find(game, 'Grizzly Bears', me)!) : undefined, {}), e);
+    // Elvish Mystic + Llanowar Elves are both Elves (2); two Bears (2): the most prominent type has 2
+    expect(ev('Count$MostProminentCreatureType Creature.YouCtrl')).toBe(2);
+  });
+  it('Venerated Loxodon: each creature that convoked it gets a +1/+1 counter', () => {
+    const { game, me } = setup(['Grizzly Bears', 'Grizzly Bears', 'Hill Giant'], ['Venerated Loxodon'], [], [], 2);
+    const bears = named(game, me, 'Grizzly Bears');
+    addMana(game, me, { W: 2, C: 2 });
+    game.refreshPending();
+    castName(game, 'Venerated Loxodon', (d) => (d.kind === 'chooseCards' && /Convoke/.test(d.prompt ?? '') ? ({ kind: 'cards', cards: bears } as never) : undefined));
+    settleNow(game);
+    expect(named(game, me, 'Venerated Loxodon').length).toBe(1);
+    for (const b of bears) expect(objOf(game, b as ObjectId).counters['P1P1']).toBe(1);
+    expect(objOf(game, find(game, 'Hill Giant', me)!).counters['P1P1'] ?? 0).toBe(0);
   });
 });

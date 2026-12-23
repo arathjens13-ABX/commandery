@@ -90,6 +90,7 @@ export function resolveDefined(ctx: Ctx, def: string | undefined, ownTargets?: T
       // "each player other than target player creates a token" (Death by Dragons)
       case 'NonTargeted': { const tp = new Set(targets.filter((t) => t.kind === 'player').map((t) => t.id)); for (const p of g.alivePlayers()) if (!tp.has(p.id)) out.players.push(p.id); break; }
       case 'Caster': out.players.push(ctx.controller); break;
+      case 'Convoked': { const raw = ctx.source?.cast?.paid?.convoked ?? ctx.sourceLki?.obj.cast?.paid?.convoked; const ids = typeof raw === 'string' && raw ? raw.split(',') : []; for (const id of ids) { const o = g.obj(id); if (o) out.objects.push(o); } break; }
       case 'ParentTargetedController': {
         for (const t of ctx.parentTargets ?? targets) {
           if (t.kind === 'player') out.players.push(t.id);

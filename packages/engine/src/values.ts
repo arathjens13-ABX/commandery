@@ -10,6 +10,7 @@ import { chars } from './characteristics.js';
 import { splitTop } from './util.js';
 import { FORMATS } from '@commandery/shared';
 import { staticAmount } from './statics.js';
+import { isCreatureType } from './creatureTypes.js';
 
 const BOOL_VALUES = new Set<string>();
 /** A yes/no Count$ (Kicked, Morbid, ...): `Count$Name` = 1/0 and `Count$Name.A.B` = A if true else B. */
@@ -585,6 +586,23 @@ export function registerCoreValues(): void {
   rv('Targeted$Valid', (ctx, arg) => {
     const fc = filterCtxFor(ctx.g, ctx.controller, ctx.source, ctx.svars);
     return ctx.targets.filter((t) => t.kind === 'object' && objOrLki(ctx, t.id) && matchesFilter(fc, arg, objOrLki(ctx, t.id)!)).length;
+  });
+  // number of different card types among cards (Occult Epiphany, Polluted Cistern)
+  const typeCount = (ctx: Ctx, objs: GameObject[]) => new Set(objs.flatMap((o) => (ctx.g.s.lki[o.id]?.chars ?? charsOf(filterCtxFor(ctx.g, ctx.controller, ctx.source), o)).types)).size;
+  rv('Remembered$CardTypes', (ctx) => typeCount(ctx, ctx.remembered.filter((r) => !r.startsWith('p:')).map((r) => objOrLki(ctx, r)).filter(Boolean) as GameObject[]));
+  rv('TriggerObjectsCards$CardTypes', (ctx) => typeCount(ctx, ((ctx.event?.extra?.cards as string[] | undefined) ?? (ctx.event?.card ? [ctx.event.card] : [])).map((id) => objOrLki(ctx, id)).filter(Boolean) as GameObject[]));
+  // "the number of creatures you control that share the most common creature type" (Skemfar Shadowsage)
+  rv('Count$MostProminentCreatureType', (ctx, arg) => {
+    const fc = filterCtxFor(ctx.g, ctx.controller, ctx.source, ctx.svars);
+    const tally: Record<string, number> = {};
+    let changelings = 0;
+    for (const o of ctx.g.inZone('battlefield')) {
+      if (!matchesFilter(fc, arg.trim() || 'Creature', o)) continue;
+      const c = charsOf(fc, o);
+      if (c.allCreatureTypes) { changelings++; continue; }
+      for (const t of c.subtypes) if (isCreatureType(t.toLowerCase())) tally[t] = (tally[t] ?? 0) + 1;
+    }
+    return Math.max(0, ...Object.values(tally)) + changelings;
   });
   rv('SVar$CostCountersRemoved', (ctx) => (ctx.scratch.costCountersRemoved as number | undefined) ?? 0);
   rv('Targeted$CardSumPT', (ctx) => targeted('Power')(ctx) + targeted('Toughness')(ctx));
