@@ -15,7 +15,7 @@ import { emit, emitDiscardedAll } from './events.js';
 import { payManaSlots, canAffordSlots } from './cast.js';
 
 export interface CostPart {
-  t: 'sac' | 'discard' | 'life' | 'exileFromGrave' | 'exileAnyGrave' | 'exiledToGrave' | 'exileCtrlOrGrave' | 'exileFromHand' | 'exile' | 'subCounter' | 'addCounter' | 'tapXType' | 'untapXType' | 'return' | 'mill' | 'gainLife' | 'unattach' | 'reveal' | 'energy' | 'draw' | 'exert' | 'removeAnyCounter' | 'exileFromTop' | 'waterbend' | 'tapPower' | 'collectEvidence' | 'blight' | 'behold' | 'forage' | 'revealChosen' | 'damageYou' | 'graveToBottom' | 'addMana' | 'flipCoin' | 'exileFromStack';
+  t: 'sac' | 'discard' | 'life' | 'exileFromGrave' | 'exileAnyGrave' | 'exiledToGrave' | 'exileCtrlOrGrave' | 'exileFromHand' | 'exile' | 'subCounter' | 'addCounter' | 'tapXType' | 'untapXType' | 'return' | 'mill' | 'gainLife' | 'unattach' | 'reveal' | 'energy' | 'draw' | 'exert' | 'removeAnyCounter' | 'exileFromTop' | 'waterbend' | 'tapPower' | 'collectEvidence' | 'blight' | 'behold' | 'forage' | 'revealChosen' | 'damageYou' | 'graveToBottom' | 'handToTop' | 'addMana' | 'flipCoin' | 'exileFromStack';
   n: string; // count expression (int or 'X')
   filter?: string; // valid-card filter ('CARDNAME' => self)
   desc?: string;
@@ -106,6 +106,8 @@ export function parseCosts(cost: string | undefined): ParsedCosts {
         // "Exile the top N cards of your library" as a cost (Arc-Slogger, Phyrexian Devourer)
         case 'ExileFromTop': part('exileFromTop'); break;
         // cumulative upkeeps and "unless" costs that aren't a payment from your side of the board
+        // "... unless they put a card from their hand on top of their library" (Tainted Specter)
+        case 'PutCardToLibFromHand': part('handToTop', { filter: a[2] ?? 'Card' }); break;
         case 'PutCardToLibFromGrave': part('graveToBottom', { filter: a[2] ?? 'Card' }); break;
         case 'PutCardToLibFromSameGrave': part('graveToBottom', { filter: a[2] ?? 'Card', counter: 'sameGrave' }); break;
         case 'AddMana': part('addMana', { filter: a[1] }); break;
@@ -233,6 +235,7 @@ export function canPayParts(g: G, ctrl: PlayerId, source: GameObject | undefined
       }
       case 'mill': if (g.s.lists[ctrl].library.length < n) return false; break;
       case 'graveToBottom': if (!graveOwners(g, ctrl, source, p, n, ctx).length) return false; break;
+      case 'handToTop': if (g.s.lists[ctrl].hand.filter((id) => id !== source?.id).length < n) return false; break;
       case 'addMana': case 'flipCoin': break;
       case 'exileFromStack': if (source?.zone !== 'stack') return false; break;
       case 'exileFromTop': if (g.s.lists[ctrl].library.length < n) return false; break;
@@ -484,6 +487,18 @@ export function* payParts(g: G, ctrl: PlayerId, source: GameObject | undefined, 
         }
         for (const o of chosen) yield* moveObject(g, o.id, 'library', { position: 'bottom' });
         g.log(`${g.pn(ctrl)} puts ${n} card${n === 1 ? '' : 's'} from a graveyard on the bottom of the library.`);
+        break;
+      }
+      case 'handToTop': {
+        const hand = g.inZone('hand', ctrl).filter((o) => o.id !== source?.id);
+        let chosen = hand.slice(0, n);
+        if (hand.length > n) {
+          const resp = yield { kind: 'chooseCards', purpose: 'additionalCost', player: ctrl, prompt: `Choose ${n} card${n === 1 ? '' : 's'} to put on top of your library`, sourceId: source?.id, from: hand.map((o) => o.id), min: n, max: n, cancellable };
+          if (resp.kind === 'cancel') return false;
+          if (resp.kind === 'cards') chosen = resp.cards.map((id) => g.mustObj(id));
+        }
+        for (const o of chosen) yield* moveObject(g, o.id, 'library', { position: 'top' });
+        g.log(`${g.pn(ctrl)} puts ${n} card${n === 1 ? '' : 's'} from their hand on top of their library.`);
         break;
       }
       case 'exileFromTop': {

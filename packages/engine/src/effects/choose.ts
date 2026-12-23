@@ -267,11 +267,11 @@ registerEffect('ChooseNumber', {
 });
 
 registerEffect('GenericChoice', {
-  handledParams: ['Choices', 'ChoicePrompt', 'AtRandom', 'SetChosenMode', 'TempRemember', 'ShowChoice', 'FallbackAbility', 'ShowCurrentCard'],
+  handledParams: ['Choices', 'ChoicePrompt', 'AtRandom', 'SetChosenMode', 'TempRemember', 'ShowChoice', 'FallbackAbility', 'ShowCurrentCard', 'Secretly'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;
-    if (p.Secretly || p.Guess || p.NumRandomChoices || p.Pawprint) throw new EngineUnsupported('GenericChoice variant');
+    if (p.Guess || p.NumRandomChoices || p.Pawprint) throw new EngineUnsupported('GenericChoice variant');
     const names = (p.Choices ?? '').split(',').map((x) => x.trim()).filter(Boolean);
     const abs = names.map((n) => ({ name: n, ab: svarAbility(ctx.svars, n) }));
     const whoList = p.ValidTgts !== undefined ? ctx.targets.filter((t) => t.kind === 'player').map((t) => t.id) : choosers(ctx, p.Defined);
@@ -293,7 +293,7 @@ registerEffect('GenericChoice', {
       }
       if (!pick) continue;
       if (p.SetChosenMode === 'True' && ctx.source) { ctx.source.chosen.mode = pick.name; g.log(`${g.pn(who)} chooses ${pick.name} for ${ctx.sourceName}.`); g.touch(); }
-      if (!pick.ab) { g.log(`${g.pn(who)} chooses ${pick.name}.`); continue; }
+      if (!pick.ab) { g.log(p.Secretly ? `${g.pn(who)} secretly makes a choice.` : `${g.pn(who)} chooses ${pick.name}.`); continue; }
       ensureUntargeted(ctx, pick.ab);
       const mark = p.TempRemember === 'Chooser' ? 'p:' + who : undefined;
       if (mark) ctx.remembered.push(mark);
