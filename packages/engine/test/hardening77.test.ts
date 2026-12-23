@@ -938,4 +938,34 @@ describe('Granted cascade', () => {
     expect(targeted.copies).toBe(1);
     expect(untargeted.handDelta).toBeGreaterThanOrEqual(2);
   });
+  it('Omo: lands and creatures with an everything counter have every land / creature type', () => {
+    const { game, me } = setup(['Omo, Queen of Vesuva', 'Command Tower', 'Grizzly Bears'], [], [], [], 2);
+    const land = find(game, 'Command Tower', me)!;
+    const bears = find(game, 'Grizzly Bears', me)!;
+    expect(chars(game.g, objOf(game, land)).subtypes).not.toContain('Forest');
+    objOf(game, land).counters['EVERYTHING'] = 1;
+    objOf(game, bears).counters['EVERYTHING'] = 1;
+    game.g.touch();
+    const lc = chars(game.g, objOf(game, land));
+    for (const t of ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest', 'Desert', 'Gate', 'Locus', "Urza's"]) expect(lc.subtypes).toContain(t);
+    expect(lc.abilities.filter((a) => a.params.Intrinsic).map((a) => a.params.Intrinsic).sort()).toEqual(['B', 'G', 'R', 'U', 'W']);
+    const bc = chars(game.g, objOf(game, bears));
+    expect(bc.allCreatureTypes).toBe(true);
+    expect(matchesFilter(filterCtxFor(game.g, me, undefined, {}), 'Creature.Goblin', objOf(game, bears))).toBe(true);
+  });
+  it('Immovable Rod: the target keeps losing abilities and cannot attack or block only while the Rod stays tapped', () => {
+    const { game, me, opp } = setup(['Immovable Rod', 'Plains', 'Plains', 'Plains', 'Plains'], [], ['Grizzly Bears'], [], 2);
+    const rod = ready(game, find(game, 'Immovable Rod', me)!);
+    const bears = find(game, 'Grizzly Bears', opp)!;
+    activate(game, rod, both(targetIs({ kind: 'object', id: bears }), (d) => (d.kind === 'payMana' ? ({ kind: 'payMana', auto: true } as never) : undefined)));
+    settleNow(game);
+    const keysOf = () => chars(game.g, objOf(game, bears)).keywords.filter((k) => /can't attack or block/.test(k)).length;
+    expect(objOf(game, rod).tapped).toBe(true);
+    expect(keysOf()).toBe(1);
+    // the Rod untaps (my untap step): the effect is over
+    objOf(game, rod).tapped = false;
+    game.g.touch();
+    cleanupEffects(game.g);
+    expect(keysOf()).toBe(0);
+  });
 });

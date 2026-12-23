@@ -39,7 +39,8 @@ function* resolveEffectBody(ctx: Ctx, ab: ScriptAbility): Gen<void> {
   {
     const g = ctx.g;
     const p = ab.params;
-    const dur = durationFromForge(p.Duration);
+    // "for as long as CARDNAME remains tapped" (Immovable Rod): over when the source untaps or leaves (cleanupEffects)
+    const dur = p.Duration?.trim() === 'UntilUntaps' ? 'whileSource' : durationFromForge(p.Duration);
     if (p.ReplacementEffects) {
       const rem: string[] = [...ctx.remembered, ...chosenMarks(ctx)];
       for (const n of (p.RememberObjects ?? '').split(',').map((x) => x.trim()).filter(Boolean)) {
@@ -171,7 +172,7 @@ function* resolveEffectBody(ctx: Ctx, ab: ScriptAbility): Gen<void> {
           objs = zones.flatMap((z) => g.inZone(z as 'battlefield')).filter((o) => matchesFilter(fc, filter!, o)).map((o) => o.id);
           filter = undefined;
         }
-        addEffect(g, { controller: ctx.controller, source: ctx.source?.id, duration: dur, objs, filter, mods, untilPlayer: ctx.controller });
+        addEffect(g, { controller: ctx.controller, source: ctx.source?.id, duration: dur, objs, filter, mods, untilPlayer: ctx.controller, ...(p.Duration?.trim() === 'UntilUntaps' ? { ends: { untap: true } } : {}) });
       }
     }
     // ForgetCounter$ FLOOD: "for as long as it has a flood counter on it" (the SBA pass drops objects without one)
