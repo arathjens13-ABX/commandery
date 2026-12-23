@@ -13,6 +13,15 @@ registerEffect('Counter', {
     const dest = (ab.params.Destination ?? 'Graveyard').toLowerCase() as ZoneName;
     for (const t of ctx.targets) {
       if (t.kind !== 'object') continue;
+      // an activated or triggered ability on the stack (Disallow, Stifle, Tale's End): it is removed without resolving (and nothing goes to a graveyard)
+      const abIdx = g.s.stack.findIndex((i) => i.id === t.id && i.kind !== 'spell');
+      if (abIdx >= 0) {
+        const ai = g.s.stack[abIdx];
+        g.s.stack.splice(abIdx, 1);
+        g.log(`${ai.sourceName}'s ${ai.kind} ability is countered.`);
+        g.touch();
+        continue;
+      }
       const o = g.obj(t.id);
       if (!o || o.zone !== 'stack') continue;
       const item = g.s.stack.find((i) => i.id === o.id);
