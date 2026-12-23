@@ -35,6 +35,7 @@ r('attackedBySourceThisTurn', (fc, p) => !!fc.source && !!fc.g.s.turnInfo.tally?
 // "deals combat damage to a player for the first time each turn" (Raphael, Tag Team Tough): Player.wasDealtCombatDamageThisTurnBySourceTimes EQ1
 rp('wasDealtCombatDamageThisTurnBySourceTimes', (fc, p, a) => { const m = /^\s*(GE|LE|EQ|NE|GT|LT)(\d+)$/.exec(a); return !!m && !!fc.source && cmp(m[1], fc.g.s.turnInfo.tally?.[`cdmgby:${fc.source.id}:${p}`] ?? 0, +m[2]); });
 r('LostLifeThisTurn', (fc, p) => fc.g.player(p).lifeLost > 0);
+rp('LostLifeThisTurn ', (fc, p, a) => { const m = /^(GE|LE|EQ|NE|GT|LT)(\d+)$/.exec(a); return !!m && cmp(m[1], fc.g.player(p).lifeLost, +m[2]); });
 r('wasDealtCombatDamageThisTurn', (fc, p) => tally(fc, `cdmg:${p}`) > 0);
 r('wasDealtDamageThisTurn', (fc, p) => tally(fc, `cdmg:${p}`) > 0 || tally(fc, `ncdmg:${p}`) > 0);
 r('wasDealtNonCombatDamageThisTurn', (fc, p) => tally(fc, `ncdmg:${p}`) > 0);
@@ -67,3 +68,25 @@ rp('controls', (fc, p, a) => {
 
 // "players who attacked you during their last turn" (Weathered Sentinels, O-Kagachi)
 r('attackedYouTheirLastTurn', (fc, p) => !!fc.g.s.lastTurnAttacked?.[p]?.includes(fc.controller));
+
+// "target player who declared an attacking creature this turn" (Fire and Brimstone, Angelic Arbiter)
+r('attackedWithCreaturesThisTurn', (fc, p) => Object.keys(fc.g.s.turnInfo.tally ?? {}).some((k) => k.startsWith(`attacked:${p}>`)));
+// "defending player" of CARDNAME (Iron Mastiff, Wardscale Dragon)
+r('attackedBySourceThisCombat', (fc, p) => !!fc.source && !!fc.g.s.combat?.attackers.some((a) => a.id === fc.source!.id && a.defender === p));
+r('hasMoreLifeThanYou', (fc, p) => fc.g.player(p).life > fc.g.player(fc.controller).life);
+r('wasDealtDamageThisGameBy Self', (fc, p) => String(fc.source?.special?.['hitPlayers'] ?? '').split(',').includes(p));
+r('wasDealtDamageThisTurnBySource', (fc, p) => !!fc.source && !!fc.g.s.turnInfo.tally?.[`dmgto:${fc.source.id}:${p}`]);
+rp('wasDealtDamageThisTurnBySource ', (fc, p, a) => { const m = /^(GE|LE|EQ|NE|GT|LT)(\d+)$/.exec(a); return !!m && !!fc.source && cmp(m[1], fc.g.s.turnInfo.tally?.[`dmgto:${fc.source.id}:${p}`] ?? 0, +m[2]); });
+// "a player who was dealt combat damage this turn by [N] Zombies" (spec, then an optional count)
+rp('wasDealtCombatDamageThisTurnBy ', (fc, p, a) => {
+  const m = /^(.*?)(?: GE(\d+))?$/.exec(a);
+  if (!m) return false;
+  let n = 0;
+  for (const k of Object.keys(fc.g.s.turnInfo.tally ?? {})) {
+    if (!k.startsWith('cdmgby:') || !k.endsWith(`:${p}`)) continue;
+    const id = k.slice(7, k.lastIndexOf(':'));
+    const o = fc.g.s.objects[id] ?? fc.g.s.lki[id]?.obj;
+    if (o && matchesFilter(fc, m[1].replace('~', '.'), o)) n++;
+  }
+  return n >= Number(m[2] ?? 1);
+});
