@@ -42,11 +42,11 @@ export interface GameObject {
   commanderKey?: CommanderKey;
   /** Alchemy intensity once it has been raised; it stays with the card from zone to zone ("perpetually"). */
   intensity?: number;
-  chosen: { color?: Color; /** two chosen colors (Seal of the Guildpact) */ colors?: Color[]; type?: string; player?: PlayerId; card?: ObjectId; /** several chosen cards (Cataclysm) */ cards?: ObjectId[]; name?: string; number?: number; mode?: string; room?: string; /** ChooseDirection: left = next in turn order */ direction?: 'left' | 'right' };
+  chosen: { color?: Color; /** two chosen colors (Seal of the Guildpact) */ colors?: Color[]; type?: string; player?: PlayerId; card?: ObjectId; type2?: string; /** several chosen cards (Cataclysm) */ cards?: ObjectId[]; name?: string; number?: number; mode?: string; room?: string; /** creature types noted on this permanent (Volo's Journal, Favored Enemy) */ noted?: string[]; /** ChooseDirection: left = next in turn order */ direction?: 'left' | 'right' };
   remembered: string[]; // object ids or "p:<player>"
   imprinted: string[];
   /** Info captured when cast / put on the battlefield (kicker, X, from zone) for Count$Kicked etc. */
-  cast?: { from: ZoneName; x: number; kicked: number; alt?: string; manaSpent: number; colorsSpent: Color[]; byColor?: Partial<Record<Color, number>>; /** optional costs paid as it was cast: offspring, squad (times), promised (gift player), casualty... */ paid?: Record<string, number | string | boolean>; /** the object whose may-play permission it was cast with (MayPlaySource) */ via?: ObjectId };
+  cast?: { from: ZoneName; x: number; kicked: number; alt?: string; manaSpent: number; colorsSpent: Color[]; kinds?: Record<string, number>; byColor?: Partial<Record<Color, number>>; /** optional costs paid as it was cast: offspring, squad (times), promised (gift player), casualty... */ paid?: Record<string, number | string | boolean>; /** the object whose may-play permission it was cast with (MayPlaySource) */ via?: ObjectId };
   /** Adventure: card is in exile "on an adventure" (may be cast as creature later). */
   onAdventure?: boolean;
   /** Foretell (702.143): the turn this card was foretold (exiled face down); it may be cast for its foretell cost on a later turn. */
@@ -94,6 +94,8 @@ export interface PlayerState {
   counters: Record<string, number>;
   mana: ManaPool;
   /** mana that doesn't empty as steps and phases end this turn (PersistentMana$: Savage Ventmaw, Grand Warlord Radha) */
+  /** pool units by the kind of source that made them (Treasure, Snow...), see manaKinds.ts */
+  manaKinds?: Record<string, Partial<Record<string, number>>>;
   persistentMana?: { turn: number; pool: Partial<Record<string, number>> };
   /** mana that lasts until end of combat (Firebending) */
   combatMana?: { turn: number; pool: Partial<Record<string, number>> };
@@ -151,7 +153,7 @@ export interface ContEffect {
   source?: ObjectId;
   duration: 'eot' | 'forever' | 'yourNextTurn' | 'whileSource' | 'whileControl' | 'endOfCombat' | 'untilLeaves';
   /** GainControl LoseControl$ lists: the effect also ends when the source's controller changes / when the (tapped) source untaps. Used with duration 'whileSource'. */
-  ends?: { loseControl?: boolean; untap?: boolean };
+  ends?: { loseControl?: boolean; untap?: boolean; leaves?: boolean };
   /** "You gain protection from everything" (The One Ring, Teferi's Protection): this player, for the effect's duration */
   protectsPlayer?: PlayerId;
   /** the colors that protection is from; unset = everything */
@@ -172,11 +174,15 @@ export interface ContEffect {
   st?: { line: ScriptAbility; svars: Record<string, string>; remembered: string[]; sourceName: string };
   /** A replacement effect created by a resolved spell/ability (Fog, "exile it instead", Effect | ReplacementEffects$). */
   repl?: { line: ScriptAbility; svars: Record<string, string>; remembered: string[]; sourceName: string };
+  /** Abilities the effect hands to a player (Effect | Abilities$): see effectAbilities.ts. */
+  abilities?: { list: import('@commandery/shared').ScriptAbility[]; svars: Record<string, string>; remembered: string[]; sourceName: string; delayed?: number[]; forgetMoved?: 'exile' };
   /** Damage prevention shield (PreventDamage): prevents the next `remaining` damage to `target`. */
   shield?: { target: import('@commandery/shared').TargetRef; remaining: number; sourceName: string; /** "...for each 1 damage prevented this way" (PreventionSubAbility$) */ then?: { sub: string; svars: Record<string, string>; on: import('@commandery/shared').TargetRef } };
 }
 
 export interface Mods {
+  /** activated abilities borrowed from another card (Quicksilver Elemental), with the SVars they read */
+  gainedAbilities?: { abilities: ScriptAbility[]; svars: Record<string, string> };
   addPower?: number;
   addToughness?: number;
   setPower?: number;
@@ -331,7 +337,7 @@ export interface StackItem {
   /** Unsupported -> manualResolve on resolution */
   manual?: boolean;
   /** Mana ability style (never on the stack, kept for completeness) */
-  manaSpent?: { total: number; colors: Color[]; byColor?: Partial<Record<Color, number>> };
+  manaSpent?: { kinds?: Record<string, number>; total: number; colors: Color[]; byColor?: Partial<Record<Color, number>> };
   /** Spell-specific: face index being cast. */
   faceIndex?: number;
   /** Alternate state for replacement ("additional cost paid") */
@@ -349,6 +355,8 @@ export interface TurnInfo {
   mustBlock?: Record<ObjectId, ObjectId | ''>;
   /** "You gain protection from <player> until end of turn" (Guardian Archon): protected player -> players whose spells, abilities and damage are stopped */
   playerProt?: Record<PlayerId, PlayerId[]>;
+  /** "Until end of turn, you may look at face-down creatures you don't control" (Lumbering Laundry) */
+  lookFaceDown?: PlayerId[];
   /** Counters reset every turn used by Count$ values / conditions. */
   cast: Record<PlayerId, { id: ObjectId; cardId: string | null; types: string[]; cmc: number; colors: Color[] }[]>;
   diedCreatures: { id: ObjectId; owner: PlayerId; controller: PlayerId; cardId: string | null }[];
@@ -425,6 +433,8 @@ export interface GameState {
   /** Extra turns queue (LIFO) */
   extraTurns: PlayerId[];
   /** "You control target player during that player's next turn" (723): waiting for that turn, latest one wins */
+  /** who casts every vote this turn (Illusion of Choice) */
+  voteControl?: { by: PlayerId; turn: number };
   controlNext?: { player: PlayerId; by: PlayerId; combat?: boolean }[];
   /** the same, for the turn now being taken: `by` makes all of `player`'s decisions */
   controlled?: { player: PlayerId; by: PlayerId; combat?: boolean };
@@ -475,6 +485,8 @@ export function newTurnInfo(): TurnInfo {
 
 export interface PlayGrant {
   id: number;
+  /** Condition$ PlayerTurn: only during that player's own turn (Hama) */
+  ownTurn?: boolean;
   /** MayPlayAltManaCost$ (Xander's Pact: pay life instead) */
   altCost?: string;
   anyMana?: 'color' | 'type';

@@ -81,6 +81,8 @@ registerEffect('RepeatEach', {
       c.svars = { ...saved, Votes: String(votes[ref.replace(/^p:/, '')] ?? 0) };
       try { yield* runWithBase(c, s, ref, im); } finally { c.svars = saved; }
     };
+    // the script runs the last step once more outside the loop (Círdan): no player's votes are in play there
+    if (votes && !('Votes' in ctx.svars)) ctx.svars = { ...ctx.svars, Votes: '0' };
     if (!sub) throw new EngineUnsupported('RepeatEach without RepeatSubAbility');
     // the players are read before the memory is cleared ("RepeatPlayers$ Remembered" with ClearRememberedBeforeLoop$, Khorvath's Fury)
     const looped = p.RepeatPlayers ? [...new Set(resolveDefined(ctx, p.RepeatPlayers).players)] : [];

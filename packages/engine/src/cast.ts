@@ -1,4 +1,6 @@
 import { addEffect } from './effectsUtil.js';
+import { manaKindsOf, spendKinds, tagMana } from './manaKinds.js';
+import { effectAbilityActions, performEffectAbility } from './effectAbilities.js';
 import { turnedFaceUp } from './replacements/turnFaceUp.js';
 // Legal action generation, mana sources/payment, casting (601.2), activation (602.2), land plays (305).
 import { extraLandPlays } from './statics/continuous.js';
@@ -187,6 +189,14 @@ export interface PaymentAux {
 
 /** Activate a mana ability: pay its (simple) costs and add mana to the pool. */
 export function* activateManaAbility(g: G, player: PlayerId, obj: GameObject, abIdx: number, optionIdx: number, feed?: ManaSymbol[], x = 0, exact?: ManaSymbol[]): Gen<boolean> {
+  const kinds = manaKindsOf(g, obj);
+  const before = { ...g.player(player).mana };
+  const ok = yield* activateManaAbilityInner(g, player, obj, abIdx, optionIdx, feed, x, exact);
+  if (ok && kinds.length) tagMana(g, player, kinds, before);
+  return ok;
+}
+
+function* activateManaAbilityInner(g: G, player: PlayerId, obj: GameObject, abIdx: number, optionIdx: number, feed?: ManaSymbol[], x = 0, exact?: ManaSymbol[]): Gen<boolean> {
   const c = chars(g, obj);
   const ab = activatedAbilities(c)[abIdx];
   if (!ab) return false;
@@ -305,6 +315,8 @@ export interface Spent {
   byColor?: Partial<Record<Color, number>>;
   /** life paid for Phyrexian mana symbols (Compleated) */
   phyLife?: number;
+  /** how much came from each kind of source (manaKinds.ts) */
+  kinds?: Record<string, number>;
 }
 
 /** Signature under which two mana sources are interchangeable for gameplay (same card, same state, same output). */
@@ -453,6 +465,7 @@ export function* payManaSlots(g: G, player: PlayerId, slots: CostSlot[], source:
   else for (const sy of MANA_SYMBOLS) poolAvail[sy] = pnow[sy];
   const sol2 = solveCost(slots, poolAvail, [], { life: p.life, allowLife: forcedLife !== 0 });
   if (!sol2) return null;
+  const kinds = spendKinds(g, player, pnow, sol2.poolUse);
   let total = 0;
   const colors = new Set<Color>();
   for (const sy of MANA_SYMBOLS) {
@@ -464,7 +477,7 @@ export function* payManaSlots(g: G, player: PlayerId, slots: CostSlot[], source:
   fireSpentHooks(g, player, sol2.poolUse, spell);
   g.touch();
   const byColor = Object.fromEntries([...colors].map((c) => [c, sol2.poolUse[c as ManaSymbol]]));
-  return { total, colors: [...colors], ...(colors.size ? { byColor } : {}), ...(sol2.phyLife > 0 ? { phyLife: sol2.phyLife } : {}) };
+  return { total, colors: [...colors], ...(kinds ? { kinds } : {}), ...(colors.size ? { byColor } : {}), ...(sol2.phyLife > 0 ? { phyLife: sol2.phyLife } : {}) };
 }
 
 /** "When that mana is spent to cast ..." (TriggersWhenSpent$): spending a symbol that carries a rider uses the rider up; if it
@@ -622,6 +635,7 @@ export function mayPlayGrants(g: G, player: PlayerId): Map<ObjectId, MayPlayGran
   // one-shot permissions from resolved effects (impulse draw)
   for (const gr of g.s.playGrants ?? []) {
     if (gr.player !== player || !playGrantActive(g, gr)) continue;
+    if (gr.ownTurn && g.s.activePlayer !== player) continue;
     const left = gr.objs.filter((id) => g.s.objects[id]);
     if (gr.limit !== undefined && gr.objs.length - left.length >= gr.limit) continue;
     if (gr.check) {
@@ -734,7 +748,7 @@ export function castOptionsFor(g: G, player: PlayerId, obj: GameObject): CastOpt
       if (!f || f.types.cardTypes.includes('Land')) continue;
       const pc = parseManaCost(f.manaCost);
       if (grant.altCost && !grant.free) {
-        const apc = parseCosts(grant.altCost.trim());
+        const apc = parseCosts(grant.altCost.trim().replace('ConvertedManaCost', String(chars(g, obj).cmc)));
         if (apc.unsupported.length || apc.tap || apc.untap) continue;
         out.push({ obj, faceIndex: fi, alt: 'mayplay', label: `${f.name} (from ${obj.zone}, ${grant.altCost.includes('PayLife') ? 'pay life' : grant.altCost})`, slots: apc.slots, hasX: apc.hasX, extra: apc.parts.length ? apc : null, castFrom: obj.zone, commander: false });
         continue;
@@ -1180,6 +1194,8 @@ export interface ActionAux {
   abIdx?: number;
   optionKey?: number; // index into cast options for obj
   until?: 'stackResolves' | 'groupResolves' | 'endOfTurn' | 'myTurn';
+  /** a special action given by an effect (effectAbilities.ts) */
+  effectId?: number;
 }
 
 /** The run of interchangeable items on top of the stack, next to resolve first (five triggers of the same card, aimed the same way). */
@@ -1303,6 +1319,7 @@ export function legalActions(g: G, player: PlayerId): ActionAux[] {
     }
   }
   void p;
+  out.push(...effectAbilityActions(g, player, id));
   // last, so the ids of every other action stay as they were
   const group = topStackGroup(s.stack).length;
   if (group > 1) out.push({ kind: 'pass', until: 'groupResolves', action: { id: id(), type: 'pass', label: `Let all ${group} resolve`, until: 'groupResolves', count: group } });
@@ -1331,6 +1348,7 @@ function faceUpCosts(g: G, o: GameObject): FaceUpOption[] {
 
 /** Perform a special action (turn face up). Costs are paid first; cancelling restores the pre-action state. */
 export function* performSpecial(g: G, player: PlayerId, act: ActionAux): Gen<boolean> {
+  if (act.effectId !== undefined) return yield* performEffectAbility(g, player, act.effectId, act.abIdx ?? 0);
   if (act.abIdx === -1) {
     if (!canRollPlanarDie(g, player)) return false;
     const n = planarDieCost(g);
@@ -1879,8 +1897,8 @@ export function* castSpell(g: G, player: PlayerId, objId: ObjectId, optionKey: n
   }
   spent = yield* payManaSlots(g, player, payslots, moved, true, face.name, undefined, moved);
   if (spent === null) return fail();
-  moved.cast = { from: fromZone, x, kicked: item.kicked, alt: opt.alt, manaSpent: spent.total, colorsSpent: spent.colors, ...(spent.byColor ? { byColor: spent.byColor } : {}), ...(Object.keys(paid).length || spent.phyLife ? { paid: { ...paid, ...(spent.phyLife ? { phyLife: spent.phyLife } : {}) } } : {}), ...(viaSrc ? { via: viaSrc } : {}) };
-  item.manaSpent = { total: spent.total, colors: spent.colors, byColor: spent.byColor };
+  moved.cast = { from: fromZone, x, kicked: item.kicked, alt: opt.alt, manaSpent: spent.total, colorsSpent: spent.colors, ...(spent.byColor ? { byColor: spent.byColor } : {}), ...(spent.kinds ? { kinds: spent.kinds } : {}), ...(Object.keys(paid).length || spent.phyLife ? { paid: { ...paid, ...(spent.phyLife ? { phyLife: spent.phyLife } : {}) } } : {}), ...(viaSrc ? { via: viaSrc } : {}) };
+  item.manaSpent = { total: spent.total, colors: spent.colors, byColor: spent.byColor, ...(spent.kinds ? { kinds: spent.kinds } : {}) };
   // cast!
   const chNow = chars(g, moved);
   const ti = g.s.turnInfo;
@@ -2095,7 +2113,7 @@ export function* activateAbility(g: G, player: PlayerId, objId: ObjectId, abIdx:
   const item: StackItem = {
     id: g.newMiscId('a'), kind: 'activated', sourceId: obj.id, sourceName: g.nameOf(obj), controller: player, ability: ab, svars: { ...c.svars }, targets, x, modes,
     kicked: 0, isCopy: false, text: describe(ctx, ab), abilityIndex: abIdx, remembered: [...obj.remembered],
-    manaSpent: spent ? { total: spent.total, colors: spent.colors } : undefined,
+    manaSpent: spent ? { total: spent.total, colors: spent.colors, ...(spent.kinds ? { kinds: spent.kinds } : {}) } : undefined,
   };
   // activation-time cost info (e.g. sacrificed creature's power for X)
   item.scratch = scratch;

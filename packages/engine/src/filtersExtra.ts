@@ -71,6 +71,7 @@ r('IsTriggerRemembered', (fc, c) => !!fc.remembered?.includes(isPlayerCand(c) ? 
 r('sameName', (fc, c) => { const o = obj(c); return !!o && !!fc.source && charsOf(fc, o).name === charsOf(fc, fc.source).name; });
 r('attackedThisTurn', (fc, c) => { const o = obj(c); return !!o && fc.g.s.turnInfo.attacked.includes(o.id); });
 registerFilterPropPrefix('ThisTurnEnteredFrom_', (fc, c, arg) => { const o = obj(c); return !!o && fc.g.s.turnInfo.entered.some((e) => e.id === o.id && e.from === arg.toLowerCase()); });
+registerFilterProp('ManaFromTreasure', (fc, c) => { const o = obj(c); return (o?.cast?.kinds?.Treasure ?? 0) > 0; });
 r('hasABasicLandType', (fc, c) => { const o = obj(c); return !!o && charsOf(fc, o).subtypes.some((s) => ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest'].includes(s)); });
 r('cmcEven', (fc, c) => { const o = obj(c); return !!o && charsOf(fc, o).cmc % 2 === 0; });
 r('cmcOdd', (fc, c) => { const o = obj(c); return !!o && charsOf(fc, o).cmc % 2 === 1; });
@@ -288,6 +289,7 @@ registerFilterPropPrefix('CastSa ', (fc, c, arg) => {
   switch (want) {
     case 'MayPlaySource': return !!fc.source && c.cast.via === fc.source.id;
     case 'ManaSpent': return c.cast.manaSpent > 0;
+    case 'ManaFromTreasure': return (c.cast.kinds?.Treasure ?? 0) > 0;
     case 'OppCtrl': return c.controller !== fc.controller;
     case 'Mayhem': case 'Warp': return c.cast.alt?.toLowerCase() === want.toLowerCase();
     default: return false;
@@ -298,6 +300,14 @@ registerFilterPropPrefix('CastSa ', (fc, c, arg) => {
 r('suspended', (fc, c) => { const o = obj(c); return !!o && o.zone === 'exile' && (o.counters.TIME ?? 0) > 0 && charsOf(fc, o).keywords.some((k) => k.startsWith('Suspend')); });
 // "Creature.FortifiedBy" (C.A.M.P.): the land this Fortification is attached to
 r('FortifiedBy', (fc, c) => { const o = obj(c); return !!o && fc.source?.attachedTo === o.id; });
+// "creature of the noted type" (Banescale Serpent, Favored Enemy): a type noted on the permanent asking
+r('NotedType', (fc, c) => {
+  const o = obj(c);
+  const noted = fc.source?.chosen.noted ?? [];
+  if (!o || !noted.length) return false;
+  const ch = charsOf(fc, o);
+  return ch.keywords.includes('Changeling') || noted.some((t) => ch.subtypes.includes(t));
+});
 r('CardOwner', (fc, c) => isPlayerCand(c) && !!fc.source && fc.source.owner === c);
 r('EnchantedPlayerCtr', (fc, c) => { const o = obj(c); const at = fc.source?.attachedTo; return !!o && !!at && !fc.g.s.objects[at] && o.controller === at; });
 r('EnchantedPlayerCtrl', (fc, c) => { const o = obj(c); const at = fc.source?.attachedTo; return !!o && !!at && !fc.g.s.objects[at] && o.controller === at; });

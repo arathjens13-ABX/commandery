@@ -240,6 +240,13 @@ export function compareStr(ctx: Ctx, lhs: number, spec: string): boolean {
 
 /** Evaluate the generic condition params of a script line. prefix '' for statics/triggers, 'Condition' for abilities. */
 const COLOR_SYM: Record<string, Color | 'C'> = { White: 'W', Blue: 'U', Black: 'B', Red: 'R', Green: 'G', Colorless: 'C' };
+/** All the mana spent, or only what came from one kind of source ("Treasure", "Snow"). */
+function manaSpentFrom(item: { total: number; kinds?: Record<string, number> } | undefined, cast: { manaSpent: number; kinds?: Record<string, number> } | undefined, arg?: string): number {
+  const kind = (arg ?? '').trim();
+  if (!kind) return item?.total ?? cast?.manaSpent ?? 0;
+  return (item ? item.kinds : cast?.kinds)?.[kind] ?? 0;
+}
+
 /** Mana of one colour spent to cast the spell being resolved, or the permanent it became (colourless = the rest). */
 export function manaOfColor(ctx: Ctx, sym: Color | 'C'): number {
   const spell = ctx.item?.manaSpent ? { total: ctx.item.manaSpent.total, byColor: ctx.item.manaSpent.byColor } : ctx.source?.cast ? { total: ctx.source.cast.manaSpent, byColor: ctx.source.cast.byColor } : undefined;
@@ -316,7 +323,9 @@ export function conditionOk(ctx: Ctx, p: Record<string, string>, prefix = ''): b
     // with the implied GE1, a value the engine can't compute yet keeps the old lenient behaviour instead of crashing
     let v: number | undefined;
     try { v = evalNum(ctx, chk); } catch (e) { if (cmp || !(e instanceof UnsupportedValue)) throw e; }
-    if (v !== undefined && !compareStr(ctx, v, cmp ?? 'GE1')) return false;
+    // "if X is 1 or if X is 4 or more" (Multiple Choice): OrOtherConditionSVarCompare$ is a second way to pass
+    const or = p['OrOther' + prefix + 'SVarCompare'] ?? (prefix === '' ? undefined : p.OrOtherConditionSVarCompare);
+    if (v !== undefined && !compareStr(ctx, v, cmp ?? 'GE1') && !(or && compareStr(ctx, v, or))) return false;
   }
   // a second check (Blood Baron: "as long as you have 30 or more life and an opponent has 10 or less": CheckSecondSVar$)
   if (prefix === '' && p.CheckSecondSVar && !compareStr(ctx, evalNum(ctx, p.CheckSecondSVar), p.SecondSVarCompare ?? 'GE1')) return false;
@@ -566,7 +575,8 @@ export function registerCoreValues(): void {
   registerBoolValue('Count$Monarch', (ctx) => (ctx.g.s.monarch === ctx.controller));
   registerBoolValue('Count$Morbid', (ctx) => (ctx.g.s.turnInfo.diedCreatures.length > 0));
   rv('Count$AttackersDeclared', (ctx) => Math.max(ctx.g.s.combat?.attackers.length ?? 0, ctx.g.s.activePlayer === ctx.controller ? ctx.g.s.turnInfo.attacked.length : 0));
-  rv('Count$CastTotalManaSpent', (ctx) => ctx.item?.manaSpent?.total ?? ctx.source?.cast?.manaSpent ?? 0);
+  rv('Count$CastTotalManaSpent', (ctx, arg) => manaSpentFrom(ctx.item?.manaSpent, ctx.source?.cast, arg));
+  rv('Count$TotalManaSpent', (ctx, arg) => manaSpentFrom(ctx.item?.manaSpent, ctx.source?.cast, arg));
   rv('Count$Converge', (ctx) => ctx.source?.cast?.colorsSpent.length ?? 0);
   for (const [word, sym] of Object.entries(COLOR_SYM)) {
     registerBoolValue(`Count$Adamant.${word}`, (ctx) => manaOfColor(ctx, sym) >= 3);

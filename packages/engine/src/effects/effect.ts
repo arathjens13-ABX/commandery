@@ -1,4 +1,5 @@
 import type { PlayerId } from '@commandery/shared';
+import { parseCosts } from '../costs.js';
 import { counterKey } from '../values.js';
 // `Effect` (basic): creates short-lived continuous effects / delayed triggered abilities.
 import type { Gen } from '../util.js';
@@ -8,17 +9,17 @@ import type { Ctx } from '../registry.js';
 import { svarAbility } from '../abilities.js';
 import { addEffect, durationFromForge } from '../effectsUtil.js';
 import { evalNum } from '../values.js';
-import { parseInlineScript } from '../characteristics.js';
+import { chars, parseInlineScript } from '../characteristics.js';
 import type { Mods, DelayedTrigger } from '../state.js';
 import { EngineUnsupported } from '../resolve.js';
 import { resolveDefined } from '../defined.js';
 import { matchesFilter, filterCtxFor, filterCtxOf } from '../filters.js';
 
 /** Params of an `Effect`'s embedded static (`StaticAbilities$ Foo` -> `SVar:Foo:Mode$ Continuous | ...`) that the handler understands. Shared with cardSupport. */
-export const EFFECT_STATIC_PARAMS = ['RemoveLandTypes', 'Mode', 'Affected', 'AffectedDefined', 'AddPower', 'AddToughness', 'SetPower', 'SetToughness', 'AddKeyword', 'RemoveKeyword', 'RemoveAllAbilities', 'Description', 'EffectZone', 'AdjustLandPlays', 'AffectedZone', 'AddHiddenKeyword', 'SetMaxHandSize', 'RaiseMaxHandSize', 'AddType', 'RemoveCardTypes', 'Goad', 'AddTrigger', 'AddAbility', 'AddStaticAbility', 'AddSVar'];
+export const EFFECT_STATIC_PARAMS = ['RemoveLandTypes', 'Mode', 'Affected', 'AffectedDefined', 'AddPower', 'AddToughness', 'SetPower', 'SetToughness', 'AddKeyword', 'RemoveKeyword', 'RemoveAllAbilities', 'Description', 'EffectZone', 'AdjustLandPlays', 'AffectedZone', 'AddHiddenKeyword', 'SetMaxHandSize', 'RaiseMaxHandSize', 'AddType', 'RemoveCardTypes', 'Goad', 'AddTrigger', 'AddAbility', 'AddStaticAbility', 'AddSVar', 'GainControl', 'ControlVote'];
 
 registerEffect('Effect', {
-  handledParams: ['Stackable', 'StaticAbilities', 'Triggers', 'Duration', 'Name', 'RememberObjects', 'ImprintCards', 'EffectOwner', 'AILogic', 'Image', 'ValidTgts', 'Defined', 'SVars', 'Abilities', 'ReplacementEffects', 'Boon', 'ExileOnMoved', 'SetChosenNumber', 'ForgetOnPhasedIn'],
+  handledParams: ['Stackable', 'StaticAbilities', 'Triggers', 'Duration', 'Name', 'RememberObjects', 'ImprintCards', 'EffectOwner', 'AILogic', 'Image', 'ValidTgts', 'Defined', 'SVars', 'Abilities', 'ReplacementEffects', 'Boon', 'RememberLKI', 'ExileOnMoved', 'SetChosenNumber', 'ForgetOnPhasedIn', 'ForgetOnMoved'],
   *resolve(ctx, ab) {
     // Oubliette-style "until CARDNAME leaves" phasing: the Phases effect locks it and sba.ts phases it back in
     if (ab.params.ForgetOnPhasedIn === 'True') return;
@@ -26,11 +27,24 @@ registerEffect('Effect', {
     const p = ab.params;
     // the effect's "chosen number" (Droning Bureaucrats: "each creature with mana value X") lives on its source here
     if (p.SetChosenNumber !== undefined && ctx.source) ctx.source.chosen.number = evalNum(ctx, p.SetChosenNumber);
-    if (p.Abilities) throw new EngineUnsupported('Effect with abilities');
+    // abilities the effect gives a player ("you may pay 1 life: add {C}"): parsed up front so an unknown one is reported before anything happens
+    const given = (p.Abilities ?? '').split(',').map((x) => x.trim()).filter(Boolean).map((nm) => {
+      const parsed = ctx.svars[nm] ? parseInlineScript(ctx.svars[nm].replace(/^ST\$/, 'AB$'), 'AB') : null;
+      if (!parsed || !['Mana', 'PreventDamage', 'ChangeZone'].includes(parsed.api) || parseCosts(parsed.params.Cost).unsupported.length) throw new EngineUnsupported('Effect with abilities');
+      return parsed;
+    });
+    const delayedBefore = new Set(g.s.delayed.map((d) => d.id));
     // "Stackable$ False": a second copy of the same named effect (an emblem you already have) adds nothing
     if (p.Stackable === 'False' && p.Name && g.s.effects.some((e) => e.name === p.Name && e.controller === ctx.controller)) return;
     const before = new Set(g.s.effects.map((e) => e.id));
-    try { yield* resolveEffectBody(ctx, ab); } finally {
+    try {
+      yield* resolveEffectBody(ctx, ab);
+      if (given.length) {
+        addEffect(g, { controller: ctx.controller, source: ctx.source?.id, duration: durationFromForge(p.Duration), mods: {}, untilPlayer: ctx.controller });
+        const e = g.s.effects[g.s.effects.length - 1];
+        e.abilities = { list: given, svars: { ...ctx.svars }, remembered: [...ctx.remembered, ...rememberedObjects(ctx, p)], sourceName: ctx.sourceName, delayed: g.s.delayed.filter((d) => !delayedBefore.has(d.id)).map((d) => d.id), ...(p.ForgetOnMoved === 'Exile' ? { forgetMoved: 'exile' as const } : {}) };
+      }
+    } finally {
       if (p.Name) for (const e of g.s.effects) if (!before.has(e.id)) e.name = p.Name;
     }
   },
@@ -84,6 +98,12 @@ function* resolveEffectBody(ctx: Ctx, ab: ScriptAbility): Gen<void> {
           g.touch();
           continue;
         }
+        // "Until end of turn, you may look at face-down creatures you don't control" (Lumbering Laundry)
+        if (sp.MayLookAt === 'You' && sp.Affected === 'Creature.faceDown+YouDontCtrl' && dur === 'eot') {
+          g.s.turnInfo.lookFaceDown = [...(g.s.turnInfo.lookFaceDown ?? []), ctx.controller];
+          g.touch();
+          continue;
+        }
         // "You may look at that card for as long as it remains exiled" (Intet, Ugin the Ineffable): a face-down exiled card's viewer
         if (sp.MayLookAt && Object.keys(sp).every((k) => ['Mode', 'Affected', 'AffectedZone', 'MayLookAt', 'Description', 'EffectZone'].includes(k)) && (sp.AffectedZone ?? 'Exile') === 'Exile') {
           const rem: string[] = [...ctx.remembered];
@@ -128,6 +148,43 @@ function* resolveEffectBody(ctx: Ctx, ab: ScriptAbility): Gen<void> {
           const hit = g.inZone('battlefield').filter((o) => matchesFilter(fc, sp.Affected ?? 'Permanent', o));
           for (const o of hit) (o.special ??= {}).skipNextUntap = 1;
           g.log(hit.length ? `${hit.map((o) => g.r(o)).join(', ')} won't untap during the next untap step.` : `${ctx.sourceName}: nothing is affected.`);
+          continue;
+        }
+        // "gains all activated abilities of target creature / artifact" (Quicksilver Elemental, Grell Philosopher): the target's
+        // abilities as they are now, given to the source or to the imprinted set
+        if (sp.GainsAbilitiesOfDefined === 'RememberedLKI' && p.RememberLKI && Object.keys(sp).every((k) => ['Mode', 'Affected', 'GainsAbilitiesOfDefined', 'ManaConversion', 'Description', 'EffectZone'].includes(k))) {
+          const abilities: ScriptAbility[] = [];
+          const svars: Record<string, string> = {};
+          for (const ref of resolveDefined(ctx, p.RememberLKI).objects) {
+            const o = g.obj(ref.id) ?? g.s.lki[ref.id]?.obj;
+            if (!o) continue;
+            const c = chars(g, o);
+            for (const a of c.abilities) if (a.kind === 'AB' && !abilities.some((x) => x.raw === a.raw)) abilities.push(a);
+            for (const [k, v] of Object.entries(c.svars)) if (!(k in svars)) svars[k] = v as string;
+          }
+          const objs = sp.Affected === 'Card.EffectSource' ? (ctx.source ? [ctx.source.id] : [])
+            : sp.Affected === 'Card.IsImprinted' ? (p.ImprintCards ?? '').split(',').flatMap((n) => resolveDefined(ctx, n.trim()).objects.map((o) => o.id)) : null;
+          if (!objs) throw new EngineUnsupported('Effect static param GainsAbilitiesOfDefined');
+          if (objs.length && abilities.length) {
+            addEffect(g, { controller: ctx.controller, source: ctx.source?.id, duration: dur, objs, mods: { gainedAbilities: { abilities, svars } }, untilPlayer: ctx.controller });
+            g.log(`${objs.map((id) => g.r(g.obj(id)!)).join(', ')} ${objs.length > 1 ? 'gain' : 'gains'} those abilities.`);
+          }
+          continue;
+        }
+        if (sp.ControlVote === 'True') { g.s.voteControl = { by: ctx.controller, turn: g.s.turn }; g.log(`${g.pn(ctx.controller)} chooses how each player votes this turn.`); g.touch(); continue; }
+        // "You gain control of that creature for as long as it has a shield counter on it." (Shield Broker; the counter limit is ForgetCounter$)
+        if (sp.GainControl) {
+          if (sp.GainControl !== 'You' || sp.CheckSVar) throw new EngineUnsupported('Effect static param GainControl');
+          const fc = filterCtxOf(ctx);
+          fc.remembered = [...ctx.remembered, ...rememberedObjects(ctx, p)];
+          for (const o of g.inZone('battlefield').filter((x) => x.controller !== ctx.controller && matchesFilter(fc, sp.Affected ?? 'Card.IsRemembered', x))) {
+            const prevControl = { [o.id]: o.controller };
+            o.controller = ctx.controller;
+            o.ctrlTs = g.ts();
+            addEffect(g, { controller: ctx.controller, source: ctx.source?.id, duration: dur, objs: [o.id], mods: { control: ctx.controller, prevControl }, untilPlayer: ctx.controller });
+            g.log(`${g.pn(ctx.controller)} gains control of ${g.r(o)}.`);
+          }
+          g.touch();
           continue;
         }
         const ev = (k: string): number | undefined => (sp[k] !== undefined ? evalNum(ctx, sp[k]) : undefined);
@@ -195,6 +252,7 @@ function* resolveEffectBody(ctx: Ctx, ab: ScriptAbility): Gen<void> {
         addEffect(g, { controller: ctx.controller, source: ctx.source?.id, duration: dur, objs, filter, mods, untilPlayer: ctx.controller, ...(p.Duration?.trim() === 'UntilUntaps' ? { ends: { untap: true } } : {}) });
       }
     }
+    if (p.Duration?.trim() === 'UntilHostLeavesPlayOrEOT') for (const e of g.s.effects.slice(effectsBefore)) e.ends = { ...e.ends, leaves: true };
     // ForgetCounter$ FLOOD: "for as long as it has a flood counter on it" (the SBA pass drops objects without one)
     if (p.ForgetCounter) for (const e of g.s.effects.slice(effectsBefore)) e.whileCounter = counterKey(p.ForgetCounter);
     if (p.Triggers) {
@@ -227,7 +285,7 @@ function rememberedObjects(ctx: Ctx, p: Record<string, string>): string[] {
   return out;
 }
 
-export const EFFECT_PLAY_PARAMS = ['Mode', 'MayPlay', 'Affected', 'AffectedZone', 'EffectZone', 'MayPlayWithoutManaCost', 'MayPlayLimit', 'MayPlayIgnoreType', 'MayPlayIgnoreColor', 'MayLookAt', 'Description', 'Secondary', 'MayPlayDontGrantZonePermissions', 'MayPlayText', 'CheckSVar', 'SVarCompare', 'MayPlayAltManaCost', 'MayPlayPlayer'];
+export const EFFECT_PLAY_PARAMS = ['Mode', 'MayPlay', 'Affected', 'AffectedZone', 'EffectZone', 'MayPlayWithoutManaCost', 'MayPlayLimit', 'MayPlayIgnoreType', 'MayPlayIgnoreColor', 'MayLookAt', 'Description', 'Secondary', 'MayPlayDontGrantZonePermissions', 'MayPlayText', 'CheckSVar', 'SVarCompare', 'MayPlayAltManaCost', 'MayPlayPlayer', 'Condition'];
 const PLAY_OK = new Set(EFFECT_PLAY_PARAMS);
 
 /**
@@ -262,6 +320,7 @@ function grantPlay(ctx: Ctx, p: Record<string, string>, sp: Record<string, strin
     : d === 'UntilYourNextTurn' || d === 'UntilYourNextUpkeep' ? 'yourNextTurn'
       : d === 'UntilTheEndOfYourNextTurn' || d === 'UntilYourNextEndStep' || d === 'UntilEndOfCombatYourNextTurn' ? (d === 'UntilYourNextEndStep' && g.s.activePlayer === who ? 'eot' : 'endOfYourNextTurn')
         : d === 'AsLongAsControl' || d === 'UntilHostLeavesPlay' ? 'whileSource' : 'eot';
+  if (sp.Condition && sp.Condition !== 'PlayerTurn') throw new EngineUnsupported('Effect static param Condition');
   const limit = sp.MayPlayLimit !== undefined ? parseInt(sp.MayPlayLimit, 10) || 1 : undefined;
   // "its owner may play it" (MayPlayPlayer$ CardOwner): one permission per owner, still timed by the effect's controller
   if (sp.MayPlayPlayer && sp.MayPlayPlayer !== 'CardOwner') throw new EngineUnsupported(`Effect static param MayPlayPlayer ${sp.MayPlayPlayer}`);
@@ -276,6 +335,7 @@ function grantPlay(ctx: Ctx, p: Record<string, string>, sp: Record<string, strin
       ...(player !== who ? { timer: who } : {}),
       source: ctx.source?.id, sourceName: ctx.sourceName,
       ...(sp.MayPlayAltManaCost ? { altCost: sp.MayPlayAltManaCost } : {}),
+      ...(sp.Condition === 'PlayerTurn' ? { ownTurn: true } : {}),
       ...(sp.MayPlayIgnoreType === 'True' ? { anyMana: 'type' as const } : sp.MayPlayIgnoreColor === 'True' ? { anyMana: 'color' as const } : {}),
       ...(sp.CheckSVar ? { check: { svar: sp.CheckSVar, cmp: sp.SVarCompare, svars: { ...ctx.svars } } } : {}),
     });

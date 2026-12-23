@@ -106,18 +106,23 @@ registerEffect('ChooseCard', {
 });
 
 registerEffect('ChoosePlayer', {
-  handledParams: ['Choices', 'ChoiceTitle', 'Random', 'RememberChosen', 'Secretly'],
+  handledParams: ['Choices', 'ChoiceTitle', 'Random', 'RememberChosen', 'Secretly', 'Optional'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;
-    if (p.Optional) throw new EngineUnsupported('ChoosePlayer variant');
     for (const who of choosers(ctx, p.Defined)) {
       const fc = filterCtxOf(ctx);
       // "choose target player and another target player" (Cruel Entertainment): pick among this ability's own targets
       const cands = g.alivePlayers().map((x) => x.id).filter((id) => !p.Choices || (p.Choices === 'ThisTargetedPlayer' ? ctx.targets.some((t) => t.kind === 'player' && t.id === id) : matchesFilter({ ...fc, controller: ctx.controller }, p.Choices, id)));
       if (!cands.length) continue;
       let pick: PlayerId;
-      if (p.Random === 'True') pick = cands[g.int(cands.length)];
+      // "you may choose a player" (Multiple Choice)
+      if (p.Optional === 'True') {
+        const resp = yield { kind: 'chooseOption', purpose: 'optional', player: who, sourceId: ctx.source?.id, prompt: p.ChoiceTitle ?? `${ctx.sourceName}: you may choose a player`, options: [...cands.map((id) => ({ id, label: g.pn(id) })), { id: '__none', label: 'No one' }], min: 1, max: 1, cancellable: false };
+        const got = resp.kind === 'options' ? cands.find((id) => id === resp.ids[0]) : undefined;
+        if (!got) { if (ctx.source) delete ctx.source.chosen.player; continue; }
+        pick = got;
+      } else if (p.Random === 'True') pick = cands[g.int(cands.length)];
       else if (cands.length === 1) pick = cands[0];
       else {
         const resp = yield { kind: 'chooseOption', purpose: 'other', player: who, sourceId: ctx.source?.id, prompt: p.ChoiceTitle ?? `${ctx.sourceName}: choose a player`, options: cands.map((id) => ({ id, label: g.pn(id) })), min: 1, max: 1, cancellable: false };
@@ -144,11 +149,57 @@ function subtypeLists(ctx: Ctx) {
 }
 
 registerEffect('ChooseType', {
-  handledParams: ['Type', 'ValidTypes', 'InvalidTypes', 'AtRandom', 'Secretly'],
+  handledParams: ['Type', 'ValidTypes', 'InvalidTypes', 'AtRandom', 'Secretly', 'TypesFromDefined', 'Note', 'MostPrevalentInDefinedZone', 'ChooseType2'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;
-    if (p.MostPrevalentInDefinedZone || p.TypesFromDefined || p.ChooseType2) throw new EngineUnsupported('ChooseType variant');
+    // "note one of its creature types that hasn't been noted" (Volo's Journal): remembered on the permanent, one more each time
+    if (p.TypesFromDefined && p.Note === 'True' && p.Type === 'Creature') {
+      const src = ctx.source;
+      if (!src) return;
+      const noted = src.chosen.noted ?? [];
+      const mine = resolveDefined(ctx, p.TypesFromDefined).objects.flatMap((r) => { const o = g.obj(r.id); const cs = o ? chars(g, o) : g.s.lki[r.id]?.chars; if (!cs) return []; return cs.keywords.includes('Changeling') ? subtypeLists(ctx).creature : cs.subtypes; });
+      const options = [...new Set(mine)].filter((t) => subtypeLists(ctx).creature.includes(t) && !noted.includes(t));
+      if (!options.length) return;
+      let pick = options[0];
+      if (options.length > 1) {
+        const resp = yield { kind: 'chooseOption', purpose: 'other', player: ctx.controller, sourceId: src.id, prompt: `${ctx.sourceName}: note a creature type`, options: options.map((o) => ({ id: o, label: o })), min: 1, max: 1, cancellable: false };
+        if (resp.kind === 'options' && options.includes(resp.ids[0])) pick = resp.ids[0];
+      }
+      src.chosen.noted = [...noted, pick];
+      g.log(`${ctx.sourceName} notes ${pick} (${noted.length + 1} so far).`);
+      g.touch();
+      return;
+    }
+    // "note the most prevalent creature type in their library" (Banescale Serpent, Favored Enemy): ties are the chooser's pick
+    if (p.MostPrevalentInDefinedZone && p.Note === 'True' && p.Type === 'Creature') {
+      const src = ctx.source;
+      const m = /^(\w+?)_(\w+)$/.exec(p.MostPrevalentInDefinedZone);
+      if (!src || !m) return;
+      const known = new Set(subtypeLists(ctx).creature);
+      for (const who of resolveDefined(ctx, m[1]).players) {
+        const n: Record<string, number> = {};
+        for (const o of g.inZone(m[2].toLowerCase() as 'library', who)) {
+          const c = chars(g, o);
+          if (!c.types.includes('creature') && !c.types.includes('kindred')) continue;
+          for (const t of c.keywords.includes('Changeling') ? known : c.subtypes) if (known.has(t)) n[t] = (n[t] ?? 0) + 1;
+        }
+        const top = Math.max(0, ...Object.values(n));
+        if (!top) continue;
+        const options = Object.keys(n).filter((t) => n[t] === top).sort();
+        let pick = options[0];
+        if (options.length > 1) {
+          const resp = yield { kind: 'chooseOption', purpose: 'other', player: ctx.controller, sourceId: src.id, prompt: `${ctx.sourceName}: note a creature type`, options: options.map((o) => ({ id: o, label: o })), min: 1, max: 1, cancellable: false };
+          if (resp.kind === 'options' && options.includes(resp.ids[0])) pick = resp.ids[0];
+        }
+        const noted = src.chosen.noted ?? [];
+        if (!noted.includes(pick)) src.chosen.noted = [...noted, pick];
+        g.log(`${ctx.sourceName} notes ${pick}.`);
+      }
+      g.touch();
+      return;
+    }
+    if (p.MostPrevalentInDefinedZone || p.TypesFromDefined) throw new EngineUnsupported('ChooseType variant');
     let options: string[];
     switch (p.Type) {
       case 'Creature': options = p.ValidTypes ? p.ValidTypes.split(',').map((x) => x.trim()) : subtypeLists(ctx).creature; break;
@@ -169,6 +220,8 @@ registerEffect('ChooseType', {
         const resp = yield { kind: 'chooseOption', purpose: 'other', player: who, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: choose a ${p.Type === 'Card' ? 'card type' : p.Type === 'Creature' ? 'creature type' : 'type'}`, options: options.map((o) => ({ id: o, label: o })), min: 1, max: 1, cancellable: false };
         pick = resp.kind === 'options' && options.includes(resp.ids[0]) ? resp.ids[0] : options[0];
       }
+      // the second of two types (Illusionary Terrain)
+      if (p.ChooseType2 === 'True') { if (ctx.source) ctx.source.chosen.type2 = pick; g.log(`${g.pn(who)} chooses ${pick}.`); continue; }
       if (ctx.source) { ctx.source.chosen.type = pick; const sp = (ctx.source.special ??= {}); if (p.Secretly === 'True') sp.secretChoice = true; else delete sp.secretChoice; }
       g.log(p.Secretly === 'True' ? `${g.pn(who)} secretly chooses a type.` : `${g.pn(who)} chooses ${pick}.`);
     }
@@ -220,11 +273,11 @@ registerEffect('ChooseColor', {
 });
 
 registerEffect('ChooseNumber', {
-  handledParams: ['Min', 'Max', 'Random', 'ListTitle', 'ChooseAnyNumber', 'Secretly', 'Highest', 'NotLowest', 'Lowest', 'RememberHighest', 'Notify', 'KeepSecret'],
+  handledParams: ['Min', 'Max', 'Random', 'ListTitle', 'ChooseAnyNumber', 'Secretly', 'Highest', 'NotLowest', 'Lowest', 'RememberHighest', 'Notify', 'KeepSecret', 'MatchedAbility', 'UnmatchedAbility'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;
-    if (p.UnmatchedAbility || p.RemoveChoices || p.Guesser) throw new EngineUnsupported('ChooseNumber variant');
+    if (p.RemoveChoices || p.Guesser) throw new EngineUnsupported('ChooseNumber variant');
     const min = p.Min !== undefined ? evalNum(ctx, p.Min) : 0;
     // "pay any amount of mana" / "choose a number 0 or greater": open-ended (an unless cost checks what can be paid)
     const max = p.Max !== undefined ? evalNum(ctx, p.Max) : p.ChooseAnyNumber === 'True' || p.Secretly === 'True' ? 99 : 20;
@@ -244,6 +297,13 @@ registerEffect('ChooseNumber', {
     if (!secret || !picks.length) return;
     // secret choices are revealed together once everyone has chosen ("KeepSecret": the number stays hidden, e.g. Ominous Lockbox)
     if (p.KeepSecret !== 'True') for (const x of picks) g.log(`${g.pn(x.who)} chose ${x.n}.`);
+    // "If they match, ... Otherwise, ..." (Expert-Level Safe)
+    if (p.MatchedAbility || p.UnmatchedAbility) {
+      const name = picks.every((x) => x.n === picks[0].n) ? p.MatchedAbility : p.UnmatchedAbility;
+      const next = name ? svarAbility(ctx.svars, name) : undefined;
+      if (next) { ensureUntargeted(ctx, next); yield* runChain(ctx, next, name!, ctx.targets); }
+      return;
+    }
     const hi = Math.max(...picks.map((x) => x.n));
     const lo = Math.min(...picks.map((x) => x.n));
     // Wheel of Misfortune / Menacing Ogre: "each player with the highest number loses that much life"
@@ -267,11 +327,11 @@ registerEffect('ChooseNumber', {
 });
 
 registerEffect('GenericChoice', {
-  handledParams: ['Choices', 'ChoicePrompt', 'AtRandom', 'SetChosenMode', 'TempRemember', 'ShowChoice', 'FallbackAbility', 'ShowCurrentCard'],
+  handledParams: ['Choices', 'ChoicePrompt', 'AtRandom', 'SetChosenMode', 'TempRemember', 'ShowChoice', 'FallbackAbility', 'ShowCurrentCard', 'Secretly'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;
-    if (p.Secretly || p.Guess || p.NumRandomChoices || p.Pawprint) throw new EngineUnsupported('GenericChoice variant');
+    if (p.Guess || p.NumRandomChoices || p.Pawprint) throw new EngineUnsupported('GenericChoice variant');
     const names = (p.Choices ?? '').split(',').map((x) => x.trim()).filter(Boolean);
     const abs = names.map((n) => ({ name: n, ab: svarAbility(ctx.svars, n) }));
     const whoList = p.ValidTgts !== undefined ? ctx.targets.filter((t) => t.kind === 'player').map((t) => t.id) : choosers(ctx, p.Defined);
@@ -293,7 +353,7 @@ registerEffect('GenericChoice', {
       }
       if (!pick) continue;
       if (p.SetChosenMode === 'True' && ctx.source) { ctx.source.chosen.mode = pick.name; g.log(`${g.pn(who)} chooses ${pick.name} for ${ctx.sourceName}.`); g.touch(); }
-      if (!pick.ab) { g.log(`${g.pn(who)} chooses ${pick.name}.`); continue; }
+      if (!pick.ab) { g.log(p.Secretly ? `${g.pn(who)} secretly makes a choice.` : `${g.pn(who)} chooses ${pick.name}.`); continue; }
       ensureUntargeted(ctx, pick.ab);
       const mark = p.TempRemember === 'Chooser' ? 'p:' + who : undefined;
       if (mark) ctx.remembered.push(mark);
