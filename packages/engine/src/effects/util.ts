@@ -13,6 +13,9 @@ import { filterCtxOf, matchesFilter } from '../filters.js';
 /** Objects and players an effect applies to: targets when the ability targets, else `Defined$` (default given). */
 export function subjects(ctx: Ctx, ab: ScriptAbility, defaultDef?: string): { objects: GameObject[]; players: PlayerId[] } {
   const p = ab.params;
+  // as in Forge, a Defined$ naming someone else wins over the targets: "you gain 2 life for each creature target player controls", "for each creature target player controls, create a copy"
+  if (p.ValidTgts !== undefined && p.Defined === 'You') return { objects: [], players: [ctx.controller] };
+  if (p.ValidTgts !== undefined && p.Defined?.startsWith('Valid ')) return { objects: resolveDefined(ctx, p.Defined).objects, players: [] };
   if (p.ValidTgts !== undefined) {
     const objects: GameObject[] = [];
     const players: PlayerId[] = [];
@@ -27,7 +30,8 @@ export function subjects(ctx: Ctx, ab: ScriptAbility, defaultDef?: string): { ob
     }
     if (p.Defined === 'TargetedAndYou' && !players.includes(ctx.controller)) players.unshift(ctx.controller);
     // ThisDefinedAndTgts$ Self: "return CARDNAME and target creature you control" (the source is affected too, untargeted)
-    if (p.ThisDefinedAndTgts) for (const o of resolveDefined(ctx, p.ThisDefinedAndTgts).objects) if (ctx.g.obj(o.id) && !objects.some((x) => x.id === o.id)) objects.unshift(ctx.g.obj(o.id)!);
+    const andTargets = p.ThisDefinedAndTgts ?? (p.Defined === 'Self & Targeted' ? 'Self' : undefined);
+    if (andTargets) for (const o of resolveDefined(ctx, andTargets).objects) if (ctx.g.obj(o.id) && !objects.some((x) => x.id === o.id)) objects.unshift(ctx.g.obj(o.id)!);
     // Radiance (Cleansing Beam, Bathe in Light): "target creature and each other creature that shares a color with it"
     if (p.Radiance === 'True') for (const t of [...objects]) {
       const cols = chars(ctx.g, t).colors;
@@ -49,6 +53,7 @@ export function live(ctx: Ctx, o: GameObject): GameObject | undefined {
 
 export function playersOf(ctx: Ctx, ab: ScriptAbility, defaultDef = 'You', key = 'Defined'): PlayerId[] {
   const p = ab.params;
+  if (p.ValidTgts !== undefined && p[key] === 'You') return [ctx.controller];
   if (p.ValidTgts !== undefined) {
     const ts = ctx.targets.filter((t) => t.kind === 'player').map((t) => t.id);
     // Defined$ TargetedAndYou: the targeted player(s) and you (Princess Irulan: "You and target opponent each draw two cards")
