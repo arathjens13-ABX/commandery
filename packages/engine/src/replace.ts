@@ -6,6 +6,7 @@ import { chars } from './characteristics.js';
 import { getReplacement } from './registry.js';
 import { svarAbility } from './abilities.js';
 import { removeEffects } from './effectsUtil.js';
+import { ctxFor, runChain } from './resolve.js';
 import { conditionOk, ctxForSource, UnsupportedValue } from './values.js';
 import { UnsupportedDefined } from './defined.js';
 
@@ -87,6 +88,13 @@ export function* applyReplacements(g: G, ev0: GameEvent): Gen<ReplOutcome> {
         g.log(`${sh.sourceName} prevents ${n} damage.`);
         g.touch();
         const left = (ev.amount ?? 0) - n;
+        // "for each 1 damage prevented this way, ..." (Temper, Candles' Glow)
+        const after = sh.then ? svarAbility(sh.then.svars, sh.then.sub) : undefined;
+        if (sh.then && after && n > 0) {
+          const actx = ctxFor(g, { controller: e.controller, source: e.source ? g.obj(e.source) : undefined, sourceName: sh.sourceName, svars: { ...sh.then.svars, PreventedDamage: `Number$${n}` } });
+          actx.scratch.shieldTarget = sh.then.on;
+          yield* runChain(actx, after);
+        }
         if (left <= 0) return { ev: { ...ev, amount: 0 }, prevented: true };
         ev = { ...ev, amount: left };
         applied = true;

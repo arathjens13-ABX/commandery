@@ -1,3 +1,4 @@
+import type { TargetRef } from '@commandery/shared';
 import { gameOutcomeBlocked } from '../replacements/cantHappen.js';
 import { unlockDoor, unlockedDoors } from '../cast.js';
 import { setDayNight } from '../daynight.js';
@@ -187,18 +188,28 @@ registerEffect('Fog', {
 
 // PreventDamage: "Prevent the next N damage that would be dealt to any target this turn." (a shield per target)
 registerEffect('PreventDamage', {
-  handledParams: ['Amount', 'ValidTgts', 'Defined', 'TgtPrompt', 'TargetMin', 'TargetMax', 'AILogic', 'PrecostDesc'],
+  handledParams: ['Amount', 'ValidTgts', 'Defined', 'TgtPrompt', 'TargetMin', 'TargetMax', 'AILogic', 'PrecostDesc', 'DividedAsYouChoose', 'PreventionSubAbility', 'ShieldEffectTarget'],
   aiKind: 'pump',
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;
-    if (p.ShieldEffectTarget || p.PreventionSubAbility || p.DividedAsYouChoose || p.PreventionEffect) throw new EngineUnsupported('PreventDamage variant');
+    if (p.PreventionEffect || (p.ShieldEffectTarget && !['Targeted', 'ParentTarget', 'You'].includes(p.ShieldEffectTarget))) throw new EngineUnsupported('PreventDamage variant');
     const n = p.Amount === 'All' ? 1e9 : num(ctx, ab, 'Amount', 1);
-    const refs = p.ValidTgts !== undefined ? ctx.targets : (() => { const r = resolveDefined(ctx, p.Defined ?? 'Self'); return [...r.players.map((id) => ({ kind: 'player' as const, id })), ...r.objects.map((o) => ({ kind: 'object' as const, id: o.id }))]; })();
+    const refs: TargetRef[] = p.ValidTgts !== undefined ? ctx.targets : (() => { const r = resolveDefined(ctx, p.Defined ?? 'Self'); return [...r.players.map((id) => ({ kind: 'player' as const, id })), ...r.objects.map((o) => ({ kind: 'object' as const, id: o.id }))]; })();
+    // "prevent the next N damage, divided as you choose": each target gets its own part of the shield
+    const amounts = new Map<TargetRef, number>(refs.map((t) => [t, n]));
+    if (p.DividedAsYouChoose !== undefined && refs.length > 1) {
+      const resp = yield { kind: 'distribute', player: ctx.controller, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: divide ${n} prevention`, total: n, targets: refs.map((ref) => ({ ref, min: Math.min(1, n) })) } as never;
+      const r = resp as { kind: string; amounts?: { ref: TargetRef; amount: number }[] };
+      refs.forEach((t, i) => amounts.set(t, r.kind === 'distribute' && r.amounts ? Math.max(0, r.amounts.find((x) => x.ref.kind === t.kind && x.ref.id === t.id)?.amount ?? 0) : i === 0 ? n - refs.length + 1 : 1));
+    }
     for (const t of refs) {
+      const part = amounts.get(t) ?? n;
+      if (part <= 0) continue;
+      const on: TargetRef = p.ShieldEffectTarget === 'You' ? { kind: 'player', id: ctx.controller } : t;
       addEffect(g, { controller: ctx.controller, source: ctx.source?.id, duration: 'eot', mods: {} });
-      g.s.effects[g.s.effects.length - 1].shield = { target: t, remaining: n, sourceName: ctx.sourceName };
-      g.log(`${ctx.sourceName}: the next ${n >= 1e9 ? 'all' : n} damage to ${t.kind === 'player' ? g.pn(t.id) : g.r(t.id)} this turn will be prevented.`);
+      g.s.effects[g.s.effects.length - 1].shield = { target: t, remaining: part, sourceName: ctx.sourceName, ...(p.PreventionSubAbility ? { then: { sub: p.PreventionSubAbility, svars: { ...ctx.svars }, on } } : {}) };
+      g.log(`${ctx.sourceName}: the next ${part >= 1e9 ? 'all' : part} damage to ${t.kind === 'player' ? g.pn(t.id) : g.r(t.id)} this turn will be prevented.`);
     }
   },
 });
