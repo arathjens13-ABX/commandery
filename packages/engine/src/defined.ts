@@ -35,7 +35,17 @@ function remToResult(ctx: Ctx, list: string[], out: DefinedResult, lki = false):
   for (const r of list) {
     if (r.startsWith('p:')) out.players.push(r.slice(2));
     else {
-      const o = ctx.g.s.objects[r] ?? (lki ? ctx.g.s.lki[r]?.obj : undefined); // remembered objects follow to the zone they are in now only if same id
+      let o: GameObject | undefined = ctx.g.s.objects[r] ?? (lki ? ctx.g.s.lki[r]?.obj : undefined);
+      // a remembered card that changed zone is a new object (400.7), but "exile it, then return that card" (Cloudshift, Ephemerate) means the same card:
+      // follow this turn's zone changes
+      if (!o && !lki) {
+        let id: string | undefined = r;
+        for (let hop = 0; hop < 6 && id && !o; hop++) {
+          const e = ctx.g.s.turnInfo.entered.find((x) => x.oldId === id);
+          id = e?.id;
+          o = id ? ctx.g.s.objects[id] : undefined;
+        }
+      }
       if (o) out.objects.push(o);
     }
   }
@@ -76,7 +86,18 @@ export function resolveDefined(ctx: Ctx, def: string | undefined, ownTargets?: T
       // "You and target opponent each draw two cards" (Princess Irulan, Words of Wisdom-likes)
       case 'TargetedAndYou': refToResult(ctx, targets, out); if (!out.players.includes(ctx.controller)) out.players.unshift(ctx.controller); break;
       case 'ParentTarget': refToResult(ctx, ctx.parentTargets ?? targets, out); break;
-      case 'TargetedPlayer': for (const t of targets) if (t.kind === 'player') out.players.push(t.id); break;
+      case 'TargetedPlayer': case 'ThisTargetedPlayer': for (const t of targets) if (t.kind === 'player') out.players.push(t.id); break;
+      // "each player other than target player creates a token" (Death by Dragons)
+      case 'NonTargeted': { const tp = new Set(targets.filter((t) => t.kind === 'player').map((t) => t.id)); for (const p of g.alivePlayers()) if (!tp.has(p.id)) out.players.push(p.id); break; }
+      case 'Caster': out.players.push(ctx.controller); break;
+      case 'Convoked': { const raw = ctx.source?.cast?.paid?.convoked ?? ctx.sourceLki?.obj.cast?.paid?.convoked; const ids = typeof raw === 'string' && raw ? raw.split(',') : []; for (const id of ids) { const o = g.obj(id); if (o) out.objects.push(o); } break; }
+      case 'ParentTargetedController': {
+        for (const t of ctx.parentTargets ?? targets) {
+          if (t.kind === 'player') out.players.push(t.id);
+          else { const o = objOrLki(ctx, t.id); if (o) out.players.push(o.controller); }
+        }
+        break;
+      }
       // after a vote (Mode$ Vote triggers): opponents who voted for a choice you voted for / for a choice you didn't
       case 'TriggeredOpponentVotedSame': case 'TriggeredOpponentVotedDiff': out.players.push(...votedOpponents(ctx, d === 'TriggeredOpponentVotedSame')); break;
       case 'TargetedCard': for (const t of targets) if (t.kind === 'object') refToResult(ctx, [t], out); break;
@@ -227,6 +248,11 @@ export function resolveDefined(ctx: Ctx, def: string | undefined, ownTargets?: T
           if (/Activated|Triggered|Ability/.test(spec)) throw new UnsupportedDefined(d);
           const fc = filterCtxOf(ctx);
           for (const it of g.s.stack) if (it.kind === 'spell') { const o = g.obj(it.id); if (o && matchesFilter(fc, spec, o)) out.objects.push(o); }
+        } else if (/^Valid(Graveyard|Hand|Exile|Library) /.test(d)) {
+          // "Defined$ ValidGraveyard Creature.YouOwn+ThisTurnEntered..." (Revivify, Thrilling Encore, Garna): the matching cards in that zone
+          const zone = d.slice(5, d.indexOf(' ')).toLowerCase() as 'graveyard';
+          const fc = filterCtxOf(ctx);
+          for (const o of g.s.seatOrder.flatMap((pid) => g.inZone(zone, pid))) if (matchesFilter(fc, d.slice(d.indexOf(' ') + 1), o)) out.objects.push(o);
         } else if (d.startsWith('Valid ')) {
           const spec = d.slice(6);
           const fc = filterCtxOf(ctx);

@@ -231,7 +231,13 @@ function instFromStatic(g: G, o: GameObject, st: ScriptAbility, svars: Record<st
   if (p.RemoveKeyword) mods.removeKeywords = p.RemoveKeyword.split(/\s*&\s*/).map((s) => s.trim());
   if (p.RemoveAllAbilities === 'True') mods.removeAllAbilities = true;
   if (p.AddType) {
-    const items = p.AddType.split(/\s*&\s*/).map((s) => s.trim());
+    const items = p.AddType.split(/\s*&\s*/).flatMap((s) => {
+      s = s.trim();
+      // Omo, Queen of Vesuva: "every land type" (CR 205.3i)
+      if (s === 'AllBasicLandType') return ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest'];
+      if (s === 'AllNonBasicLandType') return ['Desert', 'Gate', 'Lair', 'Locus', 'Cave', 'Sphere', 'Mine', 'Power-Plant', 'Tower', 'Town', "Urza's"];
+      return [s];
+    });
     mods.addTypes = items.filter((t) => CARD_TYPES.has(t.toLowerCase())).map((t) => t.toLowerCase());
     mods.addSubtypes = items.filter((t) => !CARD_TYPES.has(t.toLowerCase()) && t !== 'ChosenType');
     if (items.includes('ChosenType') && o.chosen.type) mods.addSubtypes.push(o.chosen.type);
@@ -286,6 +292,13 @@ function affects(g: G, e: EffInst, o: GameObject): boolean {
     e.evaluating = true;
     try {
       e.active = conditionOk(ctxForSource(g, src, e.svars!), st.params);
+      // a source that has lost all abilities (Darksteel Mutation, Humility, Blood Moon) stops generating its static effects (Benalish Marshal, Urborg)
+      if (e.active && !e.cda && !e.explicit) {
+        for (const x of gatherEffects(g)) {
+          if (x === e || x.evaluating || !x.mods.removeAllAbilities || x.source?.id === src.id) continue;
+          if (affects(g, x, src)) { e.active = false; break; }
+        }
+      }
     } finally {
       e.evaluating = false;
     }
@@ -370,6 +383,8 @@ function applyInstLayerPart(g: G, e: EffInst, o: GameObject, c: Chars, layer: st
       if (m.removeCreatureTypes) { c.subtypes = c.subtypes.filter((t) => !isCreatureSubtype(t, c)); c.allCreatureTypes = false; }
       if (m.allCreatureTypes) c.allCreatureTypes = true;
       if (m.removeTypes) c.types = c.types.filter((t) => !m.removeTypes!.includes(t));
+      // no longer a creature: its creature types go too (Song of the Dryads makes a Forest land, not a Bear Forest)
+      if (m.removeTypes && !c.types.includes('creature')) c.subtypes = c.subtypes.filter((t) => !isCreatureSubtype(t, c));
       if (m.removeSubtypes) c.subtypes = c.subtypes.filter((t) => !m.removeSubtypes!.includes(t));
       if (m.addTypes) for (const t of m.addTypes) if (!c.types.includes(t)) c.types.push(t);
       if (m.addSubtypes) for (const t of m.addSubtypes) if (!c.subtypes.includes(t)) c.subtypes.push(t);
@@ -388,7 +403,7 @@ function applyInstLayerPart(g: G, e: EffInst, o: GameObject, c: Chars, layer: st
       }
       const sp = e.st?.params;
       const addKw = m.addKeywords && sp?.SharedKeywordsZone ? sharedKeywords(g, e.controller, e.source, e.svars, m.addKeywords, sp.SharedKeywordsZone, sp.SharedRestrictions ?? 'Card') : m.addKeywords;
-      if (addKw) for (const k of addKw) if (!c.keywords.some((x) => x.toLowerCase() === k.toLowerCase())) c.keywords.push(k);
+      if (addKw) for (const k of addKw) if (k === 'Cascade' || !c.keywords.some((x) => x.toLowerCase() === k.toLowerCase())) c.keywords.push(k);
       if (m.addScripts) {
         for (const sc of m.addScripts) {
           if (sc.kind === 'SP' || sc.kind === 'AB') c.abilities.push(sc.ab);

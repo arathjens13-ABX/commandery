@@ -104,6 +104,8 @@ export function* moveObject(g: G, id: ObjectId, to: ZoneName, opts: MoveOpts = {
   if (old.unearthed && from === 'battlefield' && dest !== 'exile') dest = 'exile';
   // "If that creature would die this turn, exile it instead" (Disintegrate, Anger of the Gods): effects/util markExileIfDies
   if (from === 'battlefield' && dest === 'graveyard' && old.special?.exileIfDiesTurn === g.s.turn) dest = 'exile';
+  // finality counter (Aetherdrift/Duskmourn): a creature with one that would die is exiled instead
+  if (from === 'battlefield' && dest === 'graveyard' && (old.counters['FINALITY'] ?? 0) > 0 && oldChars.types.includes('creature')) dest = 'exile';
   // Disturb (702.146b): a permanent or spell cast with disturb is exiled instead of going to a graveyard
   if (old.cast?.alt === 'disturb' && (from === 'battlefield' || from === 'stack') && dest === 'graveyard') dest = 'exile';
   // Madness (702.35a): a discarded card with madness is exiled instead (the cast offer is a trigger, see keywords/synth.ts)
@@ -254,7 +256,7 @@ function finishMove(g: G, old: GameObject, lki: LKI, from: ZoneName, dest: ZoneN
   recordMove(g, old, lki, from, dest, noo.id, opts.cause);
   if (noo.commanderKey && (dest === 'graveyard' || dest === 'exile')) s.cmdrZoneCheck.push(noo.id);
   const ev: GameEvent = { type: 'ChangesZone', card: noo.id, oldId: old.id, cardLki: lki, from, to: dest, player: old.controller, extra: { cause: opts.cause, byCtrl: g.resolvingCtrl } };
-  emit(g, ev);
+  if (g.simul && from === 'battlefield') { g.simul.events.push(ev); g.simul.lkis.push(lki); } else emit(g, ev);
   // "enters with N counters" counts as counters being put on it (Saga chapter I, Evolve-style counter triggers)
   if (dest === 'battlefield') for (const [ct, n] of Object.entries(noo.counters)) if (n > 0 && ct !== 'LOYALTY' && ct !== 'DEFENSE') emit(g, { type: 'CounterAdded', card: noo.id, amount: n, player: noo.controller, extra: { counter: ct, old: ct === 'LORE' && noo.cardId && g.face(noo).keywords.includes('Read ahead') ? n - 1 : 0, new: n, etb: true, placer: noo.controller } });
   return noo;
@@ -322,10 +324,26 @@ export function addCounters(g: G, target: TargetRef, type: string, n: number, pl
   emit(g, { type: 'CounterAdded', player: p.id, amount: n, extra: { counter: type } });
   return n;
 }
+/** "Stun counters can't be removed from permanents your opponents control" (Fear of Sleep Paralysis): Event$ RemoveCounter | Layer$ CantHappen */
+function counterRemovalForbidden(g: G, o: GameObject, type: string): boolean {
+  for (const id of g.s.battlefield) {
+    const src = g.obj(id);
+    if (!src) continue;
+    const c = chars(g, src);
+    for (const r of c.replacements) {
+      if (r.api !== 'RemoveCounter' || r.params.Layer !== 'CantHappen') continue;
+      if (r.params.ValidCounterType && !r.params.ValidCounterType.split(',').map((x) => x.trim()).includes(type)) continue;
+      if (r.params.ValidCard && !matchesFilter(filterCtxFor(g, src.controller, src, c.svars), r.params.ValidCard, o)) continue;
+      return true;
+    }
+  }
+  return false;
+}
 export function removeCounters(g: G, target: TargetRef, type: string, n: number): number {
   if (target.kind === 'object') {
     const o = g.obj(target.id);
     if (!o) return 0;
+    if (counterRemovalForbidden(g, o, type)) return 0;
     const have = o.counters[type] ?? 0;
     const k = Math.min(have, n);
     if (k <= 0) return 0;
@@ -438,6 +456,8 @@ export function* dealDamage(g: G, source: GameObject | null, target: TargetRef, 
     if (!t) return 0;
     const tc = chars(g, t);
     if (srcObj && !opts.noPrevention && hasProtectionFrom(g, t, srcObj)) return 0;
+    // shield counter: damage that would be dealt to it is prevented and a shield counter is removed instead
+    if ((t.counters['SHIELD'] ?? 0) > 0) { removeCounters(g, { kind: 'object', id: t.id }, 'SHIELD', 1); g.log(`${g.r(t)}'s shield counter prevents ${amt} damage.`); return 0; }
     if (srcObj) { const dt = (g.s.turnInfo.damageTo ??= {}); (dt[t.id] ??= []).push(srcObj.id); }
     if (tc.types.includes('planeswalker')) {
       t.counters['LOYALTY'] = Math.max(0, (t.counters['LOYALTY'] ?? 0) - amt);
@@ -462,7 +482,7 @@ export function* dealDamage(g: G, source: GameObject | null, target: TargetRef, 
       const lost = applyLifeReduced(g, p.id, amt, true);
       p.life -= lost;
       p.lifeLost += lost;
-      if (lost > 0) speedOnLifeLoss(g, p.id);
+      if (lost > 0) { speedOnLifeLoss(g, p.id); emit(g, { type: 'LifeLost', player: p.id, amount: lost, source: srcObj?.id }); } // damage causes life loss (120.3a): "whenever an opponent loses life" sees it
     }
     g.s.turnInfo.damageDealtToPlayers[p.id] = (g.s.turnInfo.damageDealtToPlayers[p.id] ?? 0) + amt;
     { const tl = (g.s.turnInfo.tally ??= {}); const k = `${opts.combat ? 'cdmg' : 'ncdmg'}:${p.id}`; tl[k] = (tl[k] ?? 0) + amt; }
@@ -484,7 +504,7 @@ export function* dealDamage(g: G, source: GameObject | null, target: TargetRef, 
       else g.log(`${g.pn(srcObj.controller)} gains ${got} life (lifelink from ${g.r(srcObj.id)}).`, { kind: 'game' });
     }
   }
-  if (srcObj) srcObj.flags['dealtDamage'] = true;
+  if (srcObj) { srcObj.flags['dealtDamage'] = true; const tl = (g.s.turnInfo.tally ??= {}); tl[`dmgby:${srcObj.id}`] = (tl[`dmgby:${srcObj.id}`] ?? 0) + amt; }
   g.touch();
   emit(g, { type: 'DamageDone', source: srcObj?.id, sourceLki: opts.sourceLki, target, amount: amt, isCombat: !!opts.combat, player: target.kind === 'player' ? target.id : undefined });
   return amt;
@@ -503,6 +523,11 @@ export function becomeMonarch(g: G, player: PlayerId): void {
 export function* drawCards(g: G, player: PlayerId, n: number): Gen<GameObject[]> {
   const out: GameObject[] = [];
   const p = g.player(player);
+  // "If a player would draw N cards, instead ..." (Alms Collector): the whole draw is one event
+  if (n >= 1 && p.status === 'playing') {
+    const whole = yield* applyReplacements(g, { type: 'DrawCards', player, amount: n });
+    if (whole.prevented || whole.ev.extra?.replaced) return out;
+  }
   for (let i = 0; i < n; i++) {
     if (p.status !== 'playing') break;
     const lib = g.s.lists[player].library;
@@ -584,9 +609,11 @@ export type { ScriptAbility };
 
 // ------------------------------------------------------------------------------------------------ destroy / regenerate
 /** Destroy a permanent (CR 701.7): indestructible and regeneration shields apply. Returns the new object or null. */
-export function* destroyObject(g: G, o: GameObject, opts: { noRegen?: boolean; causer?: PlayerId } = {}): Gen<GameObject | null> {
+export function* destroyObject(g: G, o: GameObject, opts: { noRegen?: boolean; causer?: PlayerId; indestructible?: boolean } = {}): Gen<GameObject | null> {
   const c = chars(g, o);
-  if (hasKeyword(c, 'Indestructible')) return null;
+  if (opts.indestructible ?? hasKeyword(c, 'Indestructible')) return null;
+  // shield counter (122.1c): if it would be destroyed, remove a shield counter instead
+  if ((o.counters['SHIELD'] ?? 0) > 0) { removeCounters(g, { kind: 'object', id: o.id }, 'SHIELD', 1); o.damage = 0; o.deathtouched = false; g.log(`${g.r(o)}'s shield counter is removed instead of it being destroyed.`); return null; }
   // Umbra armor (702.89): "If enchanted permanent would be destroyed, instead remove all damage marked on it and destroy this Aura."
   const umbra = g.inZone('battlefield').find((a) => a.attachedTo === o.id && hasKeyword(chars(g, a), 'Umbra armor'));
   if (umbra) {
@@ -615,4 +642,16 @@ export function* destroyObject(g: G, o: GameObject, opts: { noRegen?: boolean; c
   // "Whenever a spell or ability an opponent controls destroys a noncreature permanent you control" (Karmic Justice, Cobra Trap)
   if (moved) emit(g, { type: 'Destroyed', card: moved.id, oldId: o.id, player: ctrl, cardLki: g.s.lki[o.id], extra: opts.causer ? { causer: opts.causer } : undefined });
   return moved;
+}
+
+/** Run `body` (a mass move: destroy all, sacrifice all, a state-based-action pass) as one simultaneous event: the leaves-the-battlefield
+ * triggers of everything that left are emitted together afterwards, each seeing the others as they were (Blood Artist sees the whole sweep). */
+export function* simultaneous<T>(g: G, body: () => Gen<T>): Gen<T> {
+  if (g.simul) return yield* body();
+  const batch: NonNullable<G['simul']> = { events: [], lkis: [] };
+  g.simul = batch;
+  let result: T;
+  try { result = yield* body(); } finally { g.simul = null; }
+  for (const ev of batch.events) emit(g, ev, batch.lkis);
+  return result;
 }

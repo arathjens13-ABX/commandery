@@ -1,12 +1,13 @@
 import { addEffect } from '../effectsUtil.js';
 import { enterAttacking } from '../combat.js';
+import { atNextEndStep } from './combatMisc.js';
 import type { TargetRef } from '@commandery/shared';
 import { chooseCardsPrompt, describeFilter } from '../text.js';
 // ChangeZone / ChangeZoneAll: bounce, exile, reanimate, tutors (hidden-origin search), flicker, etc.
 import type { PlayerId, ZoneName } from '@commandery/shared';
 import { registerEffect } from '../registry.js';
 import type { Ctx } from '../registry.js';
-import { moveObject, shuffleLibrary, type MoveOpts } from '../ops.js';
+import { moveObject, shuffleLibrary, simultaneous, type MoveOpts } from '../ops.js';
 import type { GameObject, Mods } from '../state.js';
 import type { Color } from '@commandery/shared';
 import { chars, parseInlineScript, CARD_TYPES, COLOR_NAME } from '../characteristics.js';
@@ -73,6 +74,9 @@ function transformedOpt(ctx: Ctx, ab: ScriptAbility, o: GameObject, dest: ZoneNa
 }
 
 export function* moveAll(ctx: Ctx, ab: ScriptAbility, objs: GameObject[], dest: ZoneName, chooser: PlayerId): Gen<GameObject[]> {
+  return yield* simultaneous(ctx.g, () => moveAllInner(ctx, ab, objs, dest, chooser));
+}
+function* moveAllInner(ctx: Ctx, ab: ScriptAbility, objs: GameObject[], dest: ZoneName, chooser: PlayerId): Gen<GameObject[]> {
   const g = ctx.g;
   const out: GameObject[] = [];
   for (const o of objs) {
@@ -168,6 +172,8 @@ export function* moveAll(ctx: Ctx, ab: ScriptAbility, objs: GameObject[], dest: 
         }
         yield* enterAttacking(g, moved, { prefer, like: ctx.source?.id !== cur.id ? ctx.source?.id : undefined });
       }
+      // "Return that creature to your hand at the beginning of the next end step" (Ilharg)
+      if (to === 'battlefield' && ab.params.AtEOT && moved.zone === 'battlefield') atNextEndStep(ctx, [moved.id], ab.params.AtEOT);
       if (ab.params.RememberChanged === 'True') ctx.remembered.push(moved.id);
       imprintMoved(ctx, ab, moved);
       // "exile it instead": exiled with the card that made the effect (Rod of Absorption, River Song's Diary), for its "exiled with" ability
@@ -294,6 +300,19 @@ registerEffect('ChangeZone', {
           const fromZone = o.zone;
           const m = yield* moveObject(g, o.id, dest, mo);
           if (m && dest === 'exile' && m.zone === 'exile' && ctx.source && ctx.source.zone === 'battlefield') { const L = (ctx.source.linked ??= []); if (!L.includes(m.id)) L.push(m.id); }
+          if (m && dest === 'battlefield' && m.zone === 'battlefield') {
+            // "put a creature card from your hand onto the battlefield tapped and attacking" (Kaalia, Preeminent Captain)
+            if (p.Attacking && g.s.combat) {
+              let prefer: TargetRef | undefined;
+              if (p.Attacking !== 'True') {
+                const r = resolveDefined(ctx, p.Attacking);
+                if (r.players[0]) prefer = { kind: 'player', id: r.players[0] };
+                else if (r.objects[0]) prefer = { kind: 'object', id: r.objects[0].id };
+              }
+              yield* enterAttacking(g, m, { prefer, like: ctx.source?.id });
+            }
+            if (p.AtEOT) atNextEndStep(ctx, [m.id], p.AtEOT);
+          }
           if (m) { moved.push(m); if (p.RememberChanged === 'True') ctx.remembered.push(m.id); imprintMoved(ctx, ab, m); if (holdHost && m.zone === 'exile') { const sp = (holdHost.special ??= {}); sp.holds = (sp.holds ? `${sp.holds},` : '') + `${m.id}:${fromZone}`; g.touch(); } }
         }
         if (moved.length) g.log(`${g.pn(searcher)} puts ${moved.map((o) => ((dest === 'hand' || dest === 'library') && (fromLibrary || origins.includes('hand')) ? 'a card' : g.r(o))).join(', ')} into the ${dest}.`);

@@ -57,3 +57,35 @@ registerReplacement('Draw', {
     return { ev: { ...ev, extra: { ...ev.extra, replaced: true } } };
   },
 });
+
+// Replacement `Event$ DrawCards`: all the cards one effect makes a player draw, as one event ("if an opponent would draw two or more
+// cards, instead you and that player each draw a card": Alms Collector). Chains of ReplaceEffect steps (amount changes) are not handled here.
+registerReplacement('DrawCards', {
+  handledParams: ['ActiveZones', 'ValidPlayer', 'ReplaceWith', 'Description', 'Number', 'Optional', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone', 'PresentPlayer'],
+  applies(rc, ev) {
+    const p = rc.repl.params;
+    const who = ev.player as PlayerId | undefined;
+    if (!who || !p.ReplaceWith) return false;
+    if (running.has(`${rc.source.id}:${p.ReplaceWith}`)) return false;
+    const sub = svarAbility(rc.svars, p.ReplaceWith);
+    if (!sub || sub.api === 'ReplaceEffect') return false;
+    if (!playerOk(rc, p.ValidPlayer, who)) return false;
+    const m = /^(GE|LE|EQ|GT|LT)(\d+)$/.exec(p.Number ?? '');
+    if (m) {
+      const n = ev.amount ?? 0, k = parseInt(m[2], 10);
+      if (!(m[1] === 'GE' ? n >= k : m[1] === 'LE' ? n <= k : m[1] === 'EQ' ? n === k : m[1] === 'GT' ? n > k : n < k)) return false;
+    }
+    return true;
+  },
+  *apply(rc, ev) {
+    const g = rc.g;
+    const p = rc.repl.params;
+    const sub = svarAbility(rc.svars, p.ReplaceWith)!;
+    const ctx = ctxFor(g, { controller: rc.controller, source: rc.source, svars: rc.svars, event: ev, remembered: rc.remembered });
+    ctx.scratch.replacedPlayer = ev.player as PlayerId;
+    const key = `${rc.source.id}:${p.ReplaceWith}`;
+    running.add(key);
+    try { yield* runChain(ctx, sub, p.ReplaceWith); } finally { running.delete(key); }
+    return { ev: { ...ev, extra: { ...ev.extra, replaced: true } } };
+  },
+});

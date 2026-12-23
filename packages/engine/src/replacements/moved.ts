@@ -19,7 +19,7 @@ function fc(rc: ReplacementCtx, ev: GameEvent) {
 registerReplacement('Moved', {
   // Params that are NOT understood (ValidCause, ValidStackSa, ValidLKI with relational props...) stay out of this list on
   // purpose: a card using them is reported partial instead of being applied too broadly.
-  handledParams: ['ValidCard', 'Destination', 'Origin', 'ReplaceWith', 'ReplacementResult', 'ActiveZones', 'Description', 'ValidLKI', 'ExcludeDestination', 'Optional', 'EffectOnly', 'Secondary', 'Discard', 'Layer', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone', 'PresentPlayer', 'DayTime', 'Cycling'],
+  handledParams: ['ValidCard', 'Destination', 'Origin', 'ReplaceWith', 'ReplacementResult', 'ActiveZones', 'Description', 'ValidLKI', 'ExcludeDestination', 'Optional', 'EffectOnly', 'Secondary', 'Discard', 'Layer', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone', 'PresentPlayer', 'DayTime', 'Cycling', 'Prevent'],
   applies(rc, ev) {
     const p = rc.repl.params;
     if (!ev.card) return false;
@@ -34,11 +34,14 @@ registerReplacement('Moved', {
     if (p.Discard === 'True' && (ev.extra?.opts as MoveOpts | undefined)?.cause !== 'discard') return false;
     // "if it would be put into your graveyard from anywhere and it wasn't cycled" (Abandoned Sarcophagus)
     if (p.Cycling !== undefined && !!(ev.extra?.opts as MoveOpts | undefined)?.cycling !== (p.Cycling === 'True')) return false;
+    // "Creature cards in graveyards and libraries can't enter the battlefield" (Grafdigger's Cage, Worms of the Earth)
+    if (p.Prevent === 'True' && p.Layer === 'CantHappen') return true;
     if (!p.ReplaceWith) return false;
     return true;
   },
   *apply(rc, ev) {
     const g = rc.g;
+    if (rc.repl.params.Prevent === 'True' && rc.repl.params.Layer === 'CantHappen') return { ev, prevented: true };
     const sub = svarAbility(rc.svars, rc.repl.params.ReplaceWith);
     const out: GameEvent = { ...ev, extra: { ...(ev.extra ?? {}) } };
     if (!sub) return { ev: out };

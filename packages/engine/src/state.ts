@@ -145,7 +145,9 @@ export interface ContEffect {
   ts: number;
   controller: PlayerId;
   source?: ObjectId;
-  duration: 'eot' | 'forever' | 'yourNextTurn' | 'whileSource' | 'endOfCombat' | 'untilLeaves';
+  duration: 'eot' | 'forever' | 'yourNextTurn' | 'whileSource' | 'whileControl' | 'endOfCombat' | 'untilLeaves';
+  /** GainControl LoseControl$ lists: the effect also ends when the source's controller changes / when the (tapped) source untaps. Used with duration 'whileSource'. */
+  ends?: { loseControl?: boolean; untap?: boolean };
   /** for 'yourNextTurn': expires when this player's next turn begins. */
   untilPlayer?: PlayerId;
   /** turn number in which created (for eot / yourNextTurn) */
@@ -380,6 +382,8 @@ export interface GameState {
   combat: CombatState | null;
   effects: ContEffect[];
   delayed: DelayedTrigger[];
+  /** "The next <kind> spell you cast this turn has <keyword>": consumed when that spell is cast */
+  nextSpellGrants?: { id: number; controller: PlayerId; filter: string; keywords: string[]; turn: number; source?: ObjectId }[];
   /** "Until end of turn, you may play that card" (impulse draw): temporary permission to play specific cards from where they are. */
   playGrants?: PlayGrant[];
   pending: PendingTrigger[];

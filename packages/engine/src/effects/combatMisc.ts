@@ -1,5 +1,6 @@
 // RemoveFromCombat (506.4): the creature stops being an attacking / blocking creature.
 import { registerEffect } from '../registry.js';
+import { emit } from '../events.js';
 import { subjects, playersOf } from './util.js';
 import { attackTargetsFor } from '../combat.js';
 import { EngineUnsupported } from '../resolve.js';
@@ -128,3 +129,21 @@ registerEffect('ChangeCombatants', {
 
 // BlankLine (Path of the Animist & co.): a spacer in Forge's text layout, does nothing
 registerEffect('BlankLine', { handledParams: [], *resolve() { /* nothing */ } });
+
+// "Target unblocked attacking creature becomes blocked" (Curtain of Light, Fog Patch, Trap Runner): the attacker is blocked
+// even though no creature blocks it, so it deals no combat damage unless it tramples
+registerEffect('BecomesBlocked', {
+  handledParams: ['Defined', 'ValidTgts', 'TgtPrompt', 'TargetMin', 'TargetMax', 'RememberTargets', 'ActivationAfterBlockers'],
+  *resolve(ctx, ab) {
+    const g = ctx.g;
+    const cb = g.s.combat;
+    if (!cb) return;
+    for (const o of subjects(ctx, ab, 'Self').objects) {
+      const a = cb.attackers.find((x) => x.id === o.id);
+      if (!a || a.blocked) continue;
+      a.blocked = true;
+      g.log(`${g.r(a.id)} becomes blocked.`, { kind: 'action' });
+      emit(g, { type: 'AttackerBlocked', card: a.id, blockers: [], attackers: [a.id], defender: a.target.kind === 'player' ? a.target : { kind: 'player', id: a.defender } });
+    }
+  },
+});

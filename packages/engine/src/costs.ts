@@ -134,6 +134,9 @@ function costFc(g: G, ctrl: PlayerId, source: GameObject | undefined, ctx?: Ctx)
 }
 
 function nOf(ctx: Ctx | undefined, g: G, ctrl: PlayerId, n: string, x: number): number {
+  // "unless you pay an amount of {E} equal to its mana value" (Satya): an X that is a value expression, not the announced X
+  if (n === 'X' && !x && ctx && ctx.svars.X && !/^Count\$xPaid$/.test(ctx.svars.X)) { try { return evalNum(ctx, 'X'); } catch { return 0; } }
+  if (n === 'All') return 0; // SubCounter<All/KIND>: handled where the counters are read
   if (n === 'X') return x;
   if (/^\d+$/.test(n)) return parseInt(n, 10);
   // "pay life equal to its mana value" (Bolas's Citadel, PlayCost$ PayLife<ConvertedManaCost>): the spell being paid for
@@ -146,7 +149,8 @@ function nOf(ctx: Ctx | undefined, g: G, ctrl: PlayerId, n: string, x: number): 
 /** Candidate objects for a cost part. */
 export function costCandidates(g: G, ctrl: PlayerId, source: GameObject | undefined, part: CostPart, ctx?: Ctx): GameObject[] {
   const fc = costFc(g, ctrl, source, ctx);
-  const f = part.filter ?? 'Card';
+  // "exile an artifact card with mana value X" (Osgir): X is the announced X; before it is known any card may qualify
+  const f = (part.filter ?? 'Card').replace(/\bcmcEQX\b/g, !ctx?.x ? 'cmcGE0' : `cmcEQ${ctx.x}`);
   const self = f === 'CARDNAME';
   switch (part.t) {
     case 'sac': case 'return': case 'exile': {
@@ -426,7 +430,12 @@ export function* payParts(g: G, ctrl: PlayerId, source: GameObject | undefined, 
         if (top.length) g.log(`${g.pn(ctrl)} exiles the top ${top.length} card${top.length === 1 ? '' : 's'} of their library.`);
         break;
       }
-      case 'subCounter': if (source) removeCounters(g, { kind: 'object', id: source.id }, counterKey(p.counter ?? ''), n); break;
+      case 'subCounter': if (source) {
+        // "remove all eyeball counters" (Jar of Eyeballs, Geometric Nexus): X reads how many came off
+        const nn = p.n === 'All' ? source.counters[counterKey(p.counter ?? '')] ?? 0 : n;
+        scratch.costCountersRemoved = nn;
+        removeCounters(g, { kind: 'object', id: source.id }, counterKey(p.counter ?? ''), nn);
+      } break;
       case 'addCounter': if (source) addCounters(g, { kind: 'object', id: source.id }, counterKey(p.counter ?? ''), n); break;
       case 'unattach': if (source) { source.attachedTo = undefined; g.touch(); } break;
       case 'sac': case 'return': case 'exile': case 'discard': case 'exileFromGrave': case 'exileAnyGrave': case 'exiledToGrave': case 'exileCtrlOrGrave': case 'exileFromHand': case 'tapXType': case 'untapXType': {

@@ -32,6 +32,14 @@ registerEffect('ImmediateTrigger', {
     // "When you do, ... X damage": the amount is fixed now and read back by Count$TriggerRememberAmount
     const svars = { ...ctx.svars };
     if (ab.params.RememberSVarAmount) svars.__TriggerRememberAmount = String(evalNum(ctx, ab.params.RememberSVarAmount));
+    // what the ability's own cost sacrificed, for "Spawner>Sacrificed$CardPower" in the reflexive trigger (Heart-Piercer Manticore)
+    const sac = (ctx.scratch.sacrificed as import('../state.js').GameObject[] | undefined) ?? [];
+    if (sac.length) {
+      const ch = (o: import('../state.js').GameObject) => ctx.g.s.lki[o.id]?.chars ?? chars(ctx.g, o);
+      svars.__SpawnerSacP = String(sac.reduce((a, o) => a + (ch(o).power ?? 0), 0));
+      svars.__SpawnerSacT = String(sac.reduce((a, o) => a + (ch(o).toughness ?? 0), 0));
+      svars.__SpawnerSacMC = String(sac.reduce((a, o) => a + ch(o).cmc, 0));
+    }
     // TriggerAmount$: "When you do, ... (that many times)": the reflexive trigger triggers N times (0 = not at all)
     const times = ab.params.TriggerAmount !== undefined ? Math.max(0, evalNum(ctx, ab.params.TriggerAmount)) : 1;
     // CR 603.12: a reflexive trigger goes on the stack the next time a player would receive priority
@@ -115,13 +123,17 @@ registerEffect('Repeat', {
     const sub = svarAbility(ctx.svars, p.RepeatSubAbility);
     if (!sub) throw new EngineUnsupported('Repeat without RepeatSubAbility');
     ensureUntargeted(ctx, sub);
-    if (!p.RepeatCheckSVar || !p.RepeatSVarCompare) throw new EngineUnsupported('Repeat without a loop condition');
+    // "You may repeat this process any number of times" (Ad Nauseam): only the player's choice ends the loop
+    // "Repeat the following process X times" (Torment of Hailfire, Full Flowering): a plain counted loop
+    const counted = !(p.RepeatCheckSVar && p.RepeatSVarCompare) && p.RepeatOptional !== 'True' && p.MaxRepeat !== undefined;
+    if (!(p.RepeatCheckSVar && p.RepeatSVarCompare) && p.RepeatOptional !== 'True' && !counted) throw new EngineUnsupported('Repeat without a loop condition');
     const max = p.MaxRepeat !== undefined ? evalNum(ctx, p.MaxRepeat) : 1000;
     for (let i = 0; i < Math.min(max, 200); i++) {
       yield* runChain(ctx, sub, p.RepeatSubAbility, ctx.targets);
       // "repeat this process until / while": loop again while the compare holds
-      if (!compareStr(ctx, evalNum(ctx, p.RepeatCheckSVar), p.RepeatSVarCompare)) break;
+      if (p.RepeatCheckSVar && p.RepeatSVarCompare && !compareStr(ctx, evalNum(ctx, p.RepeatCheckSVar), p.RepeatSVarCompare)) break;
       if (p.RepeatOptional === 'True') {
+        if (ctx.g.player(ctx.controller).life <= 0 || ctx.g.s.lists[ctx.controller].library.length === 0) break;
         const who = p.RepeatOptionalDecider ? resolveDefined(ctx, p.RepeatOptionalDecider).players[0] ?? ctx.controller : ctx.controller;
         const resp = yield { kind: 'chooseOption', purpose: 'optional', player: who, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: repeat?`, options: [{ id: 'yes', label: 'Yes' }, { id: 'no', label: 'No' }], min: 1, max: 1, cancellable: false };
         if (!(resp.kind === 'options' && resp.ids[0] === 'yes')) break;

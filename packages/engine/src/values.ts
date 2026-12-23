@@ -10,6 +10,7 @@ import { chars } from './characteristics.js';
 import { splitTop } from './util.js';
 import { FORMATS } from '@commandery/shared';
 import { staticAmount } from './statics.js';
+import { isCreatureType } from './creatureTypes.js';
 
 const BOOL_VALUES = new Set<string>();
 /** A yes/no Count$ (Kicked, Morbid, ...): `Count$Name` = 1/0 and `Count$Name.A.B` = A if true else B. */
@@ -48,6 +49,8 @@ import type { ValueFn } from './registry.js';
 function xPaidOf(ctx: Ctx): number {
   const k = ctx.item?.kind;
   if (k === 'spell' || k === 'activated' || ctx.x) return ctx.x ?? 0;
+  // "Whenever you cast a spell with {X} ... put X counters" (Zaxara): the X of the spell that triggered it
+  if (ctx.event?.type === 'SpellCast' && typeof ctx.event.extra?.x === 'number') return ctx.event.extra.x;
   return ctx.source?.cast?.x ?? 0;
 }
 export class UnsupportedValue extends Error {
@@ -331,6 +334,20 @@ export function conditionOk(ctx: Ctx, p: Record<string, string>, prefix = ''): b
 // ------------------------------------------------------------------------------------------------------------------
 // Core value registrations
 // ------------------------------------------------------------------------------------------------------------------
+function highestOverPlayers(ctx: Ctx, arg: string, zones: GameObject['zone'][]): number {
+  const g = ctx.g;
+  let best = 0;
+  for (const pl of g.alivePlayers()) {
+    const fc = filterCtxFor(g, pl.id, ctx.source, ctx.svars);
+    fc.remembered = ctx.remembered;
+    fc.targets = ctx.targets;
+    fc.event = ctx.event;
+    const n = zones.flatMap((z) => g.inZone(z, pl.id)).filter((o) => matchesFilter(fc, arg, o)).length;
+    best = Math.max(best, n);
+  }
+  return best;
+}
+
 function countZone(zone: GameObject['zone'] | 'any' | GameObject['zone'][]): (ctx: Ctx, arg: string) => number {
   return (ctx, arg) => {
     const g = ctx.g;
@@ -390,9 +407,18 @@ function chInfo(ctx: Ctx, o: GameObject | undefined, what: string): number {
 
 export function registerCoreValues(): void {
   const rv = registerValue;
+  // "PlayerCountPlayers$HighestValidGraveyard,Library,Exile Card.IsRemembered+YouOwn" (Windfall): the greatest count over the players, "You" being each player in turn
+  rv('PlayerCountPlayers$HighestValidGraveyard,Library,Exile', (ctx, arg) => highestOverPlayers(ctx, arg, ['graveyard', 'library', 'exile']));
+  rv('PlayerCountPlayers$HighestValidGraveyard,Library', (ctx, arg) => highestOverPlayers(ctx, arg, ['graveyard', 'library']));
+  // damage tallies (Drain Life, Corrupt, Impact Resonance): per-source totals dealt this turn
+  rv('Count$TotalDamageDoneByThisTurn', (ctx) => (ctx.source ? ctx.g.s.turnInfo.tally?.[`dmgby:${ctx.source.id}`] ?? 0 : 0));
+  rv('Count$SingleMaxDamageThisTurn', (ctx) => Math.max(0, ...Object.entries(ctx.g.s.turnInfo.tally ?? {}).filter(([k]) => k.startsWith('dmgby:')).map(([, v]) => v)));
+  rv('TargetedPlayer$DamageThisTurn', (ctx) => { const t = ctx.targets.find((x) => x.kind === 'player'); return t ? ctx.g.s.turnInfo.damageDealtToPlayers[t.id as never] ?? 0 : 0; });
   rv('Count$Valid', countZone('battlefield'));
   rv('Count$ValidBattlefield', countZone('battlefield'));
   rv('Count$ValidGraveyard', countZone('graveyard'));
+  rv('Count$ValidBattlefield,Command', countZone(['battlefield', 'command']));
+  rv('Count$ValidCommand', countZone('command'));
   rv('Count$ValidBattlefield,Graveyard', countZone(['battlefield', 'graveyard']));
   rv('Count$ValidGraveyard,Battlefield', countZone(['battlefield', 'graveyard']));
   rv('Count$ValidGraveyard,Exile', countZone(['graveyard', 'exile']));
@@ -453,6 +479,12 @@ export function registerCoreValues(): void {
     return o.counters[t] ?? 0;
   });
   for (const c of ['Threshold', 'Delirium', 'Hellbent', 'Metalcraft']) registerBoolValue('Count$' + c, (ctx) => conditionOk(ctx, { Condition: c }));
+  // how the spell was cast (Baleful Mastery: AltCostPaid; Avacyn's Judgment: Count$Madness.X.2; Adipose Offspring: Count$Emerged.T.1)
+  const castAlt = (ctx: Ctx): string | undefined => ctx.item?.alt ?? ctx.source?.cast?.alt;
+  registerBoolValue('Count$AltCost', (ctx) => { const a = castAlt(ctx); return !!a && a !== 'cast' && a !== 'mayplay' && a !== 'free'; });
+  registerValue('AltCostPaid', (ctx) => { const a = castAlt(ctx); return a && a !== 'cast' && a !== 'mayplay' && a !== 'free' ? 1 : 0; });
+  registerBoolValue('Count$Madness', (ctx) => castAlt(ctx) === 'madness');
+  registerBoolValue('Count$Emerged', (ctx) => castAlt(ctx) === 'emerge');
   registerBoolValue('Count$Kicked', (ctx) => ((ctx.item?.kicked ?? ctx.source?.cast?.kicked ?? 0) > 0));
   registerBoolValue('Count$OptionalGenericCostPaid', (ctx) => optionalPaid(ctx));
   registerBoolValue('Count$Bargained', (ctx) => bargained(ctx));
@@ -484,6 +516,7 @@ export function registerCoreValues(): void {
   rv('Count$AttackersDeclared', (ctx) => ctx.g.s.combat?.attackers.length ?? 0);
   rv('Count$CastTotalManaSpent', (ctx) => ctx.item?.manaSpent?.total ?? ctx.source?.cast?.manaSpent ?? 0);
   rv('Count$Converge', (ctx) => ctx.source?.cast?.colorsSpent.length ?? 0);
+  rv('TargetedPlayer$TotalCommanderCastFromCommandZone', (ctx) => { const t = ctx.targets.find((x) => x.kind === 'player'); return t ? Object.values(ctx.g.player(t.id as never).cmdrCasts).reduce((a, b) => a + b, 0) : 0; });
   rv('Count$TotalCommanderCastFromCommandZone', (ctx) => Object.values(ctx.g.player(ctx.controller).cmdrCasts).reduce((a, b) => a + b, 0));
   rv('Count$CommanderCastFromCommandZone', (ctx) => Object.values(ctx.g.player(ctx.controller).cmdrCasts).reduce((a, b) => a + b, 0));
   rv('Count$YourCountersEnergy', (ctx) => ctx.g.player(ctx.controller).counters['ENERGY'] ?? 0);
@@ -554,10 +587,35 @@ export function registerCoreValues(): void {
     const fc = filterCtxFor(ctx.g, ctx.controller, ctx.source, ctx.svars);
     return ctx.targets.filter((t) => t.kind === 'object' && objOrLki(ctx, t.id) && matchesFilter(fc, arg, objOrLki(ctx, t.id)!)).length;
   });
+  // number of different card types among cards (Occult Epiphany, Polluted Cistern)
+  const typeCount = (ctx: Ctx, objs: GameObject[]) => new Set(objs.flatMap((o) => (ctx.g.s.lki[o.id]?.chars ?? charsOf(filterCtxFor(ctx.g, ctx.controller, ctx.source), o)).types)).size;
+  rv('Remembered$CardTypes', (ctx) => typeCount(ctx, ctx.remembered.filter((r) => !r.startsWith('p:')).map((r) => objOrLki(ctx, r)).filter(Boolean) as GameObject[]));
+  rv('TriggerObjectsCards$CardTypes', (ctx) => typeCount(ctx, ((ctx.event?.extra?.cards as string[] | undefined) ?? (ctx.event?.card ? [ctx.event.card] : [])).map((id) => objOrLki(ctx, id)).filter(Boolean) as GameObject[]));
+  // "the number of creatures you control that share the most common creature type" (Skemfar Shadowsage)
+  rv('Count$MostProminentCreatureType', (ctx, arg) => {
+    const fc = filterCtxFor(ctx.g, ctx.controller, ctx.source, ctx.svars);
+    const tally: Record<string, number> = {};
+    let changelings = 0;
+    for (const o of ctx.g.inZone('battlefield')) {
+      if (!matchesFilter(fc, arg.trim() || 'Creature', o)) continue;
+      const c = charsOf(fc, o);
+      if (c.allCreatureTypes) { changelings++; continue; }
+      for (const t of c.subtypes) if (isCreatureType(t.toLowerCase())) tally[t] = (tally[t] ?? 0) + 1;
+    }
+    return Math.max(0, ...Object.values(tally)) + changelings;
+  });
+  rv('SVar$CostCountersRemoved', (ctx) => (ctx.scratch.costCountersRemoved as number | undefined) ?? 0);
+  rv('Targeted$CardSumPT', (ctx) => targeted('Power')(ctx) + targeted('Toughness')(ctx));
+  // the chosen card ("Choose a commander you own": Stinging Study)
+  const chosenCard = cardInfo((ctx) => { const ids = new Set([...(ctx.source?.chosen.card ? [ctx.source.chosen.card] : []), ...(ctx.source?.chosen.cards ?? [])]); return [...ids].map((id) => objOrLki(ctx, id)).filter(Boolean) as GameObject[]; });
+  rv('ChosenCard$CardManaCost', chosenCard('ManaCost'));
+  rv('ChosenCard$CardPower', chosenCard('Power'));
   const remembered = cardInfo((ctx) => ctx.remembered.filter((r) => !r.startsWith('p:')).map((r) => objOrLki(ctx, r)).filter(Boolean) as GameObject[]);
   rv('Remembered$CardPower', remembered('Power'));
   rv('Remembered$CardToughness', remembered('Toughness'));
   rv('Remembered$CardManaCost', remembered('ManaCost'));
+  // "the greatest mana value among the revealed cards" (Alexander, Ship's Fool)
+  rv('Remembered$GreatestCardManaCost', (ctx) => Math.max(0, ...ctx.remembered.filter((r) => !r.startsWith('p:')).map((r) => objOrLki(ctx, r)).filter(Boolean).map((o) => chInfo(ctx, o as GameObject, 'ManaCost'))));
   rv('Remembered$Amount', (ctx) => ctx.remembered.length);
   rv('Remembered$Valid', (ctx, arg) => {
     const fc = filterCtxFor(ctx.g, ctx.controller, ctx.source, ctx.svars);
@@ -567,6 +625,9 @@ export function registerCoreValues(): void {
   rv('Collected$Amount', (ctx) => ((ctx.scratch.collected as unknown[] | undefined) ?? []).length);
   rv('Sacrificed$CardPower', sacrificed('Power'));
   rv('Sacrificed$CardToughness', sacrificed('Toughness'));
+  rv('Spawner>Sacrificed$CardPower', (ctx) => parseInt(ctx.svars.__SpawnerSacP ?? '', 10) || sacrificed('Power')(ctx));
+  rv('Spawner>Sacrificed$CardToughness', (ctx) => parseInt(ctx.svars.__SpawnerSacT ?? '', 10) || sacrificed('Toughness')(ctx));
+  rv('Spawner>Sacrificed$CardManaCost', (ctx) => parseInt(ctx.svars.__SpawnerSacMC ?? '', 10) || sacrificed('ManaCost')(ctx));
   rv('Sacrificed$CardManaCost', sacrificed('ManaCost'));
   const discarded = cardInfo((ctx) => (ctx.scratch.discarded as GameObject[] | undefined) ?? []);
   rv('Discarded$CardManaCost', discarded('ManaCost'));

@@ -14,7 +14,7 @@ import { resolveDefined } from '../defined.js';
 import { matchesFilter, filterCtxFor } from '../filters.js';
 
 /** Params of an `Effect`'s embedded static (`StaticAbilities$ Foo` -> `SVar:Foo:Mode$ Continuous | ...`) that the handler understands. Shared with cardSupport. */
-export const EFFECT_STATIC_PARAMS = ['Mode', 'Affected', 'AffectedDefined', 'AddPower', 'AddToughness', 'SetPower', 'SetToughness', 'AddKeyword', 'RemoveKeyword', 'RemoveAllAbilities', 'Description', 'EffectZone', 'AdjustLandPlays', 'AffectedZone', 'AddHiddenKeyword', 'SetMaxHandSize', 'RaiseMaxHandSize', 'AddType', 'RemoveCardTypes', 'Goad', 'AddTrigger', 'AddAbility', 'AddStaticAbility', 'AddSVar'];
+export const EFFECT_STATIC_PARAMS = ['RemoveLandTypes', 'Mode', 'Affected', 'AffectedDefined', 'AddPower', 'AddToughness', 'SetPower', 'SetToughness', 'AddKeyword', 'RemoveKeyword', 'RemoveAllAbilities', 'Description', 'EffectZone', 'AdjustLandPlays', 'AffectedZone', 'AddHiddenKeyword', 'SetMaxHandSize', 'RaiseMaxHandSize', 'AddType', 'RemoveCardTypes', 'Goad', 'AddTrigger', 'AddAbility', 'AddStaticAbility', 'AddSVar'];
 
 registerEffect('Effect', {
   handledParams: ['Stackable', 'StaticAbilities', 'Triggers', 'Duration', 'Name', 'RememberObjects', 'ImprintCards', 'EffectOwner', 'AILogic', 'Image', 'ValidTgts', 'Defined', 'SVars', 'Abilities', 'ReplacementEffects', 'Boon', 'ExileOnMoved', 'SetChosenNumber', 'ForgetOnPhasedIn'],
@@ -39,7 +39,8 @@ function* resolveEffectBody(ctx: Ctx, ab: ScriptAbility): Gen<void> {
   {
     const g = ctx.g;
     const p = ab.params;
-    const dur = durationFromForge(p.Duration);
+    // "for as long as CARDNAME remains tapped" (Immovable Rod): over when the source untaps or leaves (cleanupEffects)
+    const dur = p.Duration?.trim() === 'UntilUntaps' ? 'whileSource' : durationFromForge(p.Duration);
     if (p.ReplacementEffects) {
       const rem: string[] = [...ctx.remembered, ...chosenMarks(ctx)];
       for (const n of (p.RememberObjects ?? '').split(',').map((x) => x.trim()).filter(Boolean)) {
@@ -111,6 +112,14 @@ function* resolveEffectBody(ctx: Ctx, ab: ScriptAbility): Gen<void> {
           g.log(`${g.pn(ctx.controller)} may play ${n === 1 ? 'an additional land' : `${n} additional lands`} this turn.`);
           continue;
         }
+        // "The next noncreature spell you cast this turn has cascade" (Dark Apostle, Sloppity Bilepiper, Crackling Spellslinger, Vox): a one-shot
+        // keyword grant, consumed by the next matching spell this player casts (castSpell reads g.s.nextSpellGrants)
+        if (p.ForgetOnCast && (sp.AffectedZone ?? '').toLowerCase() === 'stack' && sp.AddKeyword && Object.keys(sp).every((k) => ['Mode', 'Affected', 'AffectedZone', 'AddKeyword', 'Description', 'EffectZone'].includes(k))) {
+          (g.s.nextSpellGrants ??= []).push({ id: ++g.s.nextMisc, controller: ctx.controller, filter: p.ForgetOnCast ?? sp.Affected ?? 'Card.YouCtrl', keywords: sp.AddKeyword.split(/\s*&\s*/).map((x) => x.trim()), turn: g.s.turn, source: ctx.source?.id });
+          g.touch();
+          g.log(`${g.pn(ctx.controller)}'s next ${(p.ForgetOnCast ?? sp.Affected ?? 'spell').replace(/\.YouCtrl|Card\./g, '')} spell this turn has ${sp.AddKeyword.toLowerCase()}.`);
+          continue;
+        }
         const ev = (k: string): number | undefined => (sp[k] !== undefined ? evalNum(ctx, sp[k]) : undefined);
         const mods: Mods = {};
         if (sp.AddPower !== undefined) mods.addPower = ev('AddPower');
@@ -130,6 +139,8 @@ function* resolveEffectBody(ctx: Ctx, ab: ScriptAbility): Gen<void> {
           mods.addTypes = items.filter((t) => CT.includes(t.toLowerCase())).map((t) => t.toLowerCase());
           mods.addSubtypes = items.filter((t) => !CT.includes(t.toLowerCase()));
         }
+        // "it becomes a Swamp": a land loses its old land types (CR 305.7)
+        if (sp.RemoveLandTypes === 'True') mods.removeSubtypes = [...(mods.removeSubtypes ?? []), 'Plains', 'Island', 'Swamp', 'Mountain', 'Forest', 'Desert', 'Gate', 'Lair', 'Locus', 'Mine', 'Power-Plant', 'Tower', "Urza's", 'Cave', 'Sphere', 'Town'];
         if (sp.RemoveCardTypes === 'True') mods.removeTypes = CT.filter((t) => !(mods.addTypes ?? []).includes(t));
         // only the hidden keywords combat.ts enforces ("CARDNAME can't block.", "CARDNAME can't attack or block.")
         if (sp.AddHiddenKeyword) {
@@ -171,7 +182,7 @@ function* resolveEffectBody(ctx: Ctx, ab: ScriptAbility): Gen<void> {
           objs = zones.flatMap((z) => g.inZone(z as 'battlefield')).filter((o) => matchesFilter(fc, filter!, o)).map((o) => o.id);
           filter = undefined;
         }
-        addEffect(g, { controller: ctx.controller, source: ctx.source?.id, duration: dur, objs, filter, mods, untilPlayer: ctx.controller });
+        addEffect(g, { controller: ctx.controller, source: ctx.source?.id, duration: dur, objs, filter, mods, untilPlayer: ctx.controller, ...(p.Duration?.trim() === 'UntilUntaps' ? { ends: { untap: true } } : {}) });
       }
     }
     // ForgetCounter$ FLOOD: "for as long as it has a flood counter on it" (the SBA pass drops objects without one)
@@ -185,12 +196,25 @@ function* resolveEffectBody(ctx: Ctx, ab: ScriptAbility): Gen<void> {
         if (!exec) throw new EngineUnsupported('Effect trigger without Execute');
         const dt: DelayedTrigger = {
           id: ++g.s.nextMisc, controller: ctx.controller, source: ctx.source?.id, sourceName: ctx.sourceName, mode: trig.api, params: trig.params, execute: exec, svars: ctx.svars,
-          remembered: [...ctx.remembered], oneShot: false, turn: g.s.turn, expireEndOfTurn: dur === 'eot',
+          remembered: [...ctx.remembered, ...rememberedObjects(ctx, p)], oneShot: /Origin\$ Command\b/.test(Object.values(ctx.svars).join('\n')), turn: g.s.turn, expireEndOfTurn: dur === 'eot',
         };
         g.s.delayed.push(dt);
       }
     }
   }
+}
+
+/** RememberObjects$ "You & Targeted": players as "p:<id>", cards as ids (cards that changed zone this turn are followed). */
+function rememberedObjects(ctx: Ctx, p: Record<string, string>): string[] {
+  const out: string[] = [];
+  for (const n of (p.RememberObjects ?? '').split(/\s*[,&]\s*/).map((x) => x.trim()).filter(Boolean)) {
+    if (n === 'Remembered' || n === 'RememberedCard' || n === 'RememberedLKI' || n === 'DirectRemembered') continue;
+    const r = resolveDefined(ctx, n);
+    // a card exiled earlier in this chain is a new object now: remember the card where it is
+    const follow = (id: string): string => { let cur = id; for (let hop = 0; hop < 6; hop++) { const e = ctx.g.s.turnInfo.entered.find((x) => x.oldId === cur); if (!e) break; cur = e.id; } return cur; };
+    out.push(...r.objects.map((o) => follow(o.id)), ...r.players.map((x) => 'p:' + x));
+  }
+  return out;
 }
 
 export const EFFECT_PLAY_PARAMS = ['Mode', 'MayPlay', 'Affected', 'AffectedZone', 'EffectZone', 'MayPlayWithoutManaCost', 'MayPlayLimit', 'MayPlayIgnoreType', 'MayPlayIgnoreColor', 'MayLookAt', 'Description', 'Secondary', 'MayPlayDontGrantZonePermissions', 'MayPlayText', 'CheckSVar', 'SVarCompare', 'MayPlayAltManaCost'];
