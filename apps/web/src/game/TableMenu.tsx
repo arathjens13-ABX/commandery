@@ -94,7 +94,7 @@ export function TableMenu({ onConcede, onLeave, canPlay }: { onConcede?: (() => 
             <input type="checkbox" checked={sound} onChange={(e) => set({ sound: e.target.checked })} /> Chime when it's my turn
           </label>
           <label className="row gap small">
-            <input type="checkbox" checked={castSpotlight} onChange={(e) => set({ castSpotlight: e.target.checked })} /> Spotlight opponents' spells
+            <input type="checkbox" checked={castSpotlight} onChange={(e) => set({ castSpotlight: e.target.checked })} /> Keep opponents' spells in view for a moment
           </label>
           <label className="row gap small">
             <input type="checkbox" checked={animations} onChange={(e) => set({ animations: e.target.checked })} /> Animations

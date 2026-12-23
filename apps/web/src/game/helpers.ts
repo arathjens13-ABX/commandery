@@ -235,12 +235,13 @@ export function attackAllTo(attackers: { id: ObjectId; canAttack: TargetRef[] }[
 }
 
 /** Pass-style free actions (the quick-pass buttons / F-keys). */
-export function passActions(actions: LegalAction[]): { plain?: LegalAction; stack?: LegalAction; end?: LegalAction; turn?: LegalAction } {
-  const out: { plain?: LegalAction; stack?: LegalAction; end?: LegalAction; turn?: LegalAction } = {};
+export function passActions(actions: LegalAction[]): { plain?: LegalAction; stack?: LegalAction; group?: LegalAction; end?: LegalAction; turn?: LegalAction } {
+  const out: { plain?: LegalAction; stack?: LegalAction; group?: LegalAction; end?: LegalAction; turn?: LegalAction } = {};
   for (const a of actions) {
     if (a.type !== 'pass') continue;
     if (!a.until) out.plain = out.plain ?? a;
     else if (a.until === 'stackResolves') out.stack = a;
+    else if (a.until === 'groupResolves') out.group = a;
     else if (a.until === 'endOfTurn') out.end = a;
     else if (a.until === 'myTurn') out.turn = a;
   }

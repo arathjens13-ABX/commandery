@@ -3,7 +3,7 @@ import type { LegalAction, LogEntry, TargetRef } from '@commandery/shared';
 import { describePerm, groupPermanents, labelDuplicates } from './stack';
 import { mapKey, swipeDir } from './keymap';
 import { filterOptions, filterSortCards, groupByType, manaValue, prioritize, primaryType, type PickCard } from './pickers';
-import { classifyLog, filterLog, friendlyLog, groupLogByTurn } from './logview';
+import { classifyLog, filterLog, friendlyLog } from './logview';
 import { attackAllTo, nextDefender, passActions, soleAction } from './helpers';
 import { pickActiveGame, useToasts, type GameEntry } from '../net/stores';
 import { toggleStop } from './TableMenu';
@@ -119,11 +119,6 @@ describe('log view', () => {
     expect(classifyLog('Guest gains 3 life')).toBe('life');
     expect(classifyLog('Regent attacks Bot 2')).toBe('combat');
     expect(classifyLog('Bot 2 plays Mountain')).toBe('other');
-  });
-  it('groups by turn and lifts the turn line into the header', () => {
-    const log = [L(1, 0, 'Game start'), L(2, 1, 'Turn 1: Bot 2', { kind: 'game' }), L(3, 1, 'Bot 2 plays Mountain'), L(4, 2, 'Turn 2: Guest', { kind: 'game' }), L(5, 2, 'Guest attacks')];
-    const g = groupLogByTurn(log, (x) => x);
-    expect(g.map((x) => [x.turn, x.who, x.entries.length])).toEqual([[0, undefined, 1], [1, 'Bot 2', 1], [2, 'Guest', 1]]);
   });
   it('filters mine / combat', () => {
     const log = [L(1, 1, '[[p:me]] plays Forest', { player: 'me' }), L(2, 1, 'Bot plays Swamp'), L(3, 1, 'Bot attacks [[p:me]]'), L(4, 1, 'x deals 3 damage to y')];

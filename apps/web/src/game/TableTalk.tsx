@@ -1,8 +1,8 @@
-// Table talk: quick messages, pointing at a card so everyone sees it, chat bubbles on the speaker's mat,
+// Table talk: quick messages, pointing at a card so everyone sees it,
 // and [[Card Name]] links in chat. Everything rides on ordinary game chat, so the server needs no new messages:
 // a ping is a "/me points at [[Name]]" line ending in a marker with the object id.
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import type { GameView, ObjectId } from '@commandery/shared';
+import type { ObjectId } from '@commandery/shared';
 import { displayFromClient } from '../components/CardFrame';
 import { hoverProps } from '../components/Preview';
 import { useCardCache } from '../cards/store';
@@ -92,12 +92,10 @@ interface Mark {
   label: string;
 }
 
-/** Pulsing rings on pinged cards, and speech bubbles on the mats of players who just said something. */
-export function TalkOverlay({ lines, view, localPing }: { lines: ChatLine[]; view: GameView; localPing: { id: ObjectId; n: number } | null }) {
+/** Pulsing rings on pinged cards. (What people say is in the feed, never over the boards.) */
+export function PingOverlay({ lines, localPing }: { lines: ChatLine[]; localPing: { id: ObjectId; n: number } | null }) {
   const seen = useRef(lines.length);
   const [rings, setRings] = useState<Mark[]>([]);
-  const [bubbles, setBubbles] = useState<Mark[]>([]);
-  const youName = view.players.find((p) => p.id === view.you)?.name;
   const ring = (id: ObjectId, who: string) => {
     const r = rectOf(`[data-id="${CSS.escape(id)}"], [data-members~="${CSS.escape(id)}"]`);
     if (!r) return;
@@ -110,16 +108,8 @@ export function TalkOverlay({ lines, view, localPing }: { lines: ChatLine[]; vie
     seen.current = lines.length;
     for (const l of fresh) {
       if (l.system) continue;
-      const { text, ping } = parsePing(l.text);
+      const { ping } = parsePing(l.text);
       if (ping) ring(ping, l.from);
-      if (l.from === youName) continue;
-      const p = view.players.find((x) => x.name === l.from);
-      const r = p && rectOf(`[data-player="${CSS.escape(p.id)}"] .wt-id-top`);
-      if (!r) continue;
-      const say = text.startsWith('/me ') ? `* ${l.from} ${text.slice(4)}` : text;
-      const b = { key: `${l.ts}:${l.from}:${Math.random()}`, rect: r, label: say.replace(LINK_RE, '$1').slice(0, 120) };
-      setBubbles((x) => [...x.filter((y) => y.rect.y !== r.y || y.rect.x !== r.x), b]);
-      setTimeout(() => setBubbles((x) => x.filter((y) => y !== b)), 5000);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lines.length]);
@@ -127,17 +117,12 @@ export function TalkOverlay({ lines, view, localPing }: { lines: ChatLine[]; vie
     if (localPing) ring(localPing.id, 'you');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [localPing]);
-  if (!rings.length && !bubbles.length) return null;
+  if (!rings.length) return null;
   return (
     <div className="talk-overlay" aria-hidden>
       {rings.map((m) => (
         <div key={m.key} className="ping-ring" style={{ left: m.rect.x - 6, top: m.rect.y - 6, width: m.rect.w + 12, height: m.rect.h + 12 }}>
           <span className="ping-who">{m.label}</span>
-        </div>
-      ))}
-      {bubbles.map((m) => (
-        <div key={m.key} className="say-bubble" style={{ left: m.rect.x + 54, top: m.rect.y + m.rect.h - 4 }}>
-          {m.label}
         </div>
       ))}
     </div>

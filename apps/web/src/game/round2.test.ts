@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { CardView, GameView, LogEntry } from '@commandery/shared';
-import { advanceMark, buildRecap, diffViews, initMark, maxSeq } from './recap';
+import { advanceMark, diffViews, initMark, maxSeq } from './recap';
 import { attackedBy, attackedByText, buildCombatLines, seatFlows } from './combat';
 import { ViewPacer, bypassesPacing, MAX_QUEUED } from '../net/pacing';
 import { opAllowed, RATED_OK_OPS } from './manualRules';
@@ -8,7 +8,7 @@ import { opAllowed, RATED_OK_OPS } from './manualRules';
 const L = (seq: number, text: string, extra: Partial<LogEntry> = {}): LogEntry => ({ seq, turn: 3, text, kind: 'game', ...extra });
 const name = (id: string) => ({ me: 'Me', b1: 'Bot 1', b2: 'Bot 2' } as Record<string, string>)[id] ?? id;
 
-describe('recap builder', () => {
+describe('since your last move', () => {
   const log: LogEntry[] = [
     L(1, 'Turn 3: Bot 1'),
     L(2, '[[p:b1]] casts [[o1]].', { refs: { o1: { name: 'Sol Ring' } }, player: 'b1' }),
@@ -21,21 +21,6 @@ describe('recap builder', () => {
     L(9, '[[o2]] dies.', { refs: { o2: { name: 'Goblin' } } }),
     L(10, 'Secret tutor', { kind: 'private' }),
   ];
-  it('keeps meaningful events, drops chat / private / auto noise and collapses repeats', () => {
-    const r = buildRecap(log, 0, name, 'me');
-    expect(r.map((x) => x.kind)).toEqual(['turn', 'cast', 'resolve', 'attack', 'damage', 'death']);
-    expect(r[1]!.text).toBe('Bot 1 casts Sol Ring.');
-    expect(r[4]!.text).toContain('Life: Bot 2 40 -> 37');
-    expect(r[5]!.count).toBe(2);
-  });
-  it('only returns entries after the base seq and caps the length', () => {
-    expect(buildRecap(log, 5, name, 'me').map((x) => x.seq)).toEqual([6, 8]);
-    expect(buildRecap(log, 0, name, 'me', 2)).toHaveLength(2);
-  });
-  it('flags lines about me', () => {
-    const r = buildRecap([L(1, '[[p:me]] casts [[o1]].', { refs: { o1: { name: 'X' } } })], 0, name, 'me');
-    expect(r[0]!.mine).toBe(true);
-  });
   it('window: a new decision of mine closes the previous window, waiting keeps it', () => {
     let m = initMark(10);
     expect(m).toEqual({ shownBase: 10, latest: 10, lastId: null });

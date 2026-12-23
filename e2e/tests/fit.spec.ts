@@ -19,7 +19,7 @@ for (const size of SIZES) {
       const auto = page.locator('.wt-dock').getByRole('button', { name: /^Auto pay/ });
       await expect(auto).toBeVisible();
       await expect(auto).toBeInViewport({ ratio: 1 });
-      const mine = (await page.locator('.wt-mat-me').boundingBox())!;
+      const mine = (await page.locator('.nx-seat-me').boundingBox())!;
       expect(Math.min(mine.y + mine.height, size.height) - Math.max(mine.y, 0)).toBeGreaterThanOrEqual(150);
       await page.screenshot({ path: `e2e/test-results/fit-pay-${size.width}.png` });
     });
@@ -27,8 +27,8 @@ for (const size of SIZES) {
     test("your board keeps its height on an opponent's turn", async ({ page }) => {
       await mockArt(page);
       await page.goto('/dev/fixtures?f=priority&board=1&active=1');
-      await expect(page.locator('.wt-mat-me')).toBeVisible();
-      const mine = (await page.locator('.wt-mat-me').boundingBox())!;
+      await expect(page.locator('.nx-seat-me')).toBeVisible();
+      const mine = (await page.locator('.nx-seat-me').boundingBox())!;
       const board = (await page.locator('.wt-board').boundingBox())!;
       expect(mine.y + mine.height).toBeLessThanOrEqual(board.y + board.height + 1);
       expect(mine.height).toBeGreaterThanOrEqual(Math.min(180, board.height * 0.3));

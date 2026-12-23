@@ -60,6 +60,24 @@ export function withDemoStack(view: GameView): GameView {
   return { ...view, stack, players };
 }
 
+/** `?bigstack=1`: 46 items of three kinds waiting, with "Let all resolve" on offer, for a very large stack. */
+export function withBigStack(view: GameView): GameView {
+  const [opp, opp2 = opp] = view.players.filter((p) => p.id !== view.you);
+  if (!opp || !opp2 || !view.you) return view;
+  const pile = (n: number, key: string, controller: string, name: string, text: string): GameView['stack'] =>
+    Array.from({ length: n }, (_, i) => ({ id: `big-${key}-${i}`, controller, kind: 'triggered' as const, name, text, targets: [] }));
+  const stack = [
+    ...pile(20, 'a', opp2.id, 'Soul Warden', 'You gain 1 life.'),
+    ...pile(1, 'b', view.you, 'Rhystic Study', 'You may draw a card unless that player pays {1}.'),
+    ...pile(25, 'c', opp.id, 'Impact Tremors', 'Impact Tremors deals 1 damage to each opponent.'),
+  ];
+  const d = view.pending?.mine ? view.pending.decision : undefined;
+  const pending = view.pending?.mine && d?.kind === 'priority'
+    ? { ...view.pending, decision: { ...d, actions: [...d.actions, { id: 'big-pass', type: 'pass' as const, label: 'Let all 25 resolve', until: 'groupResolves' as const, count: 25 }] } }
+    : view.pending;
+  return { ...view, stack, pending };
+}
+
 /** `?wait=1`: the game is waiting on the first opponent (choosing targets), to eyeball the "waiting for" cues. */
 export function withWaitOnOpponent(view: GameView): GameView {
   const opp = view.players.find((p) => p.id !== view.you);
@@ -331,7 +349,8 @@ export function DevFixturesPage() {
   const found = fixtures.find((f) => f.name === name);
   const demoStack = typeof location !== 'undefined' && new URLSearchParams(location.search).get('stack') === '1';
   const fx0 = found && demoCombat ? { ...found, view: withDemoCombat(found.view) } : found;
-  const fx1 = fx0 && demoStack ? { ...fx0, view: withDemoStack(fx0.view) } : fx0;
+  const bigStack = typeof location !== 'undefined' && new URLSearchParams(location.search).get('bigstack') === '1';
+  const fx1 = fx0 && bigStack ? { ...fx0, view: withBigStack(fx0.view) } : fx0 && demoStack ? { ...fx0, view: withDemoStack(fx0.view) } : fx0;
   const demoWait = typeof location !== 'undefined' && new URLSearchParams(location.search).get('wait') === '1';
   const fx2 = fx1 && demoWait ? { ...fx1, view: withWaitOnOpponent(fx1.view) } : fx1;
   const demoReveal = typeof location !== 'undefined' && new URLSearchParams(location.search).get('reveal') === '1';
