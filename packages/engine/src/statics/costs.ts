@@ -12,7 +12,7 @@ export interface CostStrike { sym: string; keepGeneric: boolean }
 const SPELL_TYPES = ['instant', 'sorcery', 'creature', 'artifact', 'enchantment', 'land', 'planeswalker', 'battle'];
 /** "Spell.Instant,Spell.Sorcery" / "Spell.Flashback" / "Spell,Activated.!ManaAbility": does the spell being cast match one alternative?
  *  Properties the cast context cannot tell (Kicked, Bargain, Buyback ...) never match, so the static changes nothing instead of hitting every spell. */
-function validSpellOk(spec: string, types: string[], alt: string | undefined): boolean {
+function validSpellOk(spec: string, types: string[], alt: string | undefined, bargaining = false): boolean {
   return spec.split(',').some((a) => {
     const [base, ...props] = a.trim().split(/[.+]/);
     if (base !== 'Spell') return false;
@@ -23,6 +23,7 @@ function validSpellOk(spec: string, types: string[], alt: string | undefined): b
       if (SPELL_TYPES.includes(w)) v = types.includes(w);
       else if (w === 'flashback' || w === 'dash' || w === 'blitz') v = alt === w;
       else if (w === 'iscastfacedown') v = alt === 'facedown';
+      else if (w === 'bargain') v = bargaining;
       else return false;
       return v !== neg;
     });
@@ -60,7 +61,7 @@ function costStatic(mode: 'ReduceCost' | 'RaiseCost') {
         if ((p.Type ?? 'Spell') !== 'Spell') return 0;
         if (p.ValidSpell && /^Static\b/.test(p.ValidSpell)) return 0; // plotting etc. is a special action, not a spell
         // ValidSpell on a spell cost static (Instant/Sorcery, Flashback, Dash ...)
-        if (p.ValidSpell && !validSpellOk(p.ValidSpell, chars(sc.g, o).types, extra?.alt as string | undefined)) return 0;
+        if (p.ValidSpell && !validSpellOk(p.ValidSpell, chars(sc.g, o).types, extra?.alt as string | undefined, !!o.special?.bargaining)) return 0;
         // "the first <type> spell you cast each turn costs less": no earlier matching spell this turn
         if (p.OnlyFirstSpell === 'True' && player) {
           const want = filterTypes(p);

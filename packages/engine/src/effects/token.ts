@@ -27,7 +27,7 @@ export function* tokenPlan(g: import('../core.js').G, owner: import('@commandery
 
 import { atNextEndStep } from './combatMisc.js';
 registerEffect('Token', {
-  handledParams: ['TokenScript', 'TokenAmount', 'TokenOwner', 'TokenTapped', 'TokenAttacking', 'RememberTokens', 'AtEOT', 'LegacyImage', 'PumpKeywords', 'PumpDuration', 'TokenPower', 'TokenToughness', 'ValidTgts', 'Defined', 'AttachedTo', 'TgtPrompt', 'TokenBlocking', 'LockTokenScript'],
+  handledParams: ['TokenScript', 'TokenAmount', 'TokenOwner', 'TokenTapped', 'TokenAttacking', 'RememberTokens', 'ImprintTokens', 'AtEOT', 'LegacyImage', 'PumpKeywords', 'PumpDuration', 'TokenPower', 'TokenToughness', 'ValidTgts', 'Defined', 'AttachedTo', 'TgtPrompt', 'TokenBlocking', 'LockTokenScript'],
   aiKind: 'token',
   *resolve(ctx, ab) {
     const g = ctx.g;
@@ -57,6 +57,7 @@ registerEffect('Token', {
           const tok = yield* createToken(g, face, td.id, ctrl ?? owner, { tapped: p.TokenTapped === 'True' });
           if (!tok) continue;
           if (p.RememberTokens === 'True') ctx.remembered.push(tok.id);
+          if (p.ImprintTokens === 'True') ctx.imprinted.push(tok.id);
           // "create a Monster Role token attached to target creature" (Roles, Aura tokens)
           if (p.AttachedTo) {
             const host = resolveDefined(ctx, p.AttachedTo).objects.map((x) => g.obj(x.id)).find((x) => x && x.zone === 'battlefield');
