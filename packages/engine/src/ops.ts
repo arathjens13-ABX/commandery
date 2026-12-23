@@ -489,6 +489,8 @@ export function* dealDamage(g: G, source: GameObject | null, target: TargetRef, 
   } else {
     const p = g.player(target.id);
     if (p.status !== 'playing') return 0;
+    // protection from everything prevents the damage, unless it can't be prevented
+    if (!opts.noPrevention && protectedFromEverything(g, p.id)) return 0;
     if (srcObj && g.s.turnInfo.playerProt?.[p.id]?.includes(srcObj.controller)) return 0; // protection from the source's controller
     const infect = srcChars && hasKeyword(srcChars, 'Infect');
     if (infect) p.poison += amt;
@@ -522,6 +524,10 @@ export function* dealDamage(g: G, source: GameObject | null, target: TargetRef, 
   g.touch();
   emit(g, { type: 'DamageDone', source: srcObj?.id, sourceLki: opts.sourceLki, target, amount: amt, isCombat: !!opts.combat, player: target.kind === 'player' ? target.id : undefined });
   return amt;
+}
+
+export function protectedFromEverything(g: G, player: PlayerId): boolean {
+  return g.s.effects.some((e) => e.protectsPlayer === player);
 }
 
 /** 724: the monarch designation (draws a card at the beginning of their end step: turn.ts). */

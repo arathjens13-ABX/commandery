@@ -370,3 +370,44 @@ registerFilterProp('HauntedBySource', (fc, c) => {
   if (!o || typeof h !== 'string') return false;
   return o.id === h || fc.g.s.turnInfo.entered.some((e) => e.id === o.id && e.oldId === h);
 });
+
+// "the creature with the greatest power / least toughness / lowest mana value", optionally among what one player controls
+// ("greatestPowerControlledByRemembered", "greatestCMC_Artifact", "leastPowerControlledByTriggeredDefendingPlayer")
+const EXTREMES = [
+  'greatestPower', 'leastPower', 'leastToughness', 'lowestCMC', 'yardGreatestPower', 'greatestRememberedCMC', 'lowestRememberedCMC',
+  'greatestPowerControlledByRemembered', 'greatestPowerControlledByYou', 'greatestPowerControlledByCardController',
+  'leastToughnessControlledByOpponent', 'leastToughnessControlledByTriggeredPlayer', 'leastPowerControlledByTriggeredDefendingPlayer',
+  'greatestCMC_Creature', 'greatestCMC_Artifact', 'greatestCMC_CreatureControlledByRemembered', 'greatestCMC_NonLandPermanentControlledByRemembered',
+];
+for (const name of EXTREMES) {
+  const m = /^(yard)?(greatest|least|lowest|Greatest)(Remembered)?(Power|Toughness|CMC)(?:_([A-Za-z]+?))?(?:ControlledBy(\w+))?$/i.exec(name)!;
+  const [, yard, way, ofRemembered, stat, type, who] = m;
+  r(name, (fc, c) => {
+    const o = obj(c);
+    if (!o) return false;
+    const read = (x: GameObject) => { const ch = charsOf(fc, x); return stat === 'Power' ? ch.power ?? 0 : stat === 'Toughness' ? ch.toughness ?? 0 : ch.cmc; };
+    const fits = (x: GameObject) => {
+      const types = charsOf(fc, x).types;
+      if (type === 'NonLandPermanent') return !types.includes('land');
+      if (type) return types.includes(type.toLowerCase());
+      return stat === 'CMC' ? !types.includes('land') : types.includes('creature');
+    };
+    const remembered = fc.remembered ?? [];
+    let players: (PlayerId | undefined)[] | undefined;
+    if (who === 'You') players = [fc.controller];
+    else if (who === 'CardController') players = [o.controller];
+    else if (who === 'Opponent') players = fc.g.opponents(fc.controller);
+    else if (who === 'Remembered') players = remembered.map((id) => (id.startsWith('p:') ? id.slice(2) as PlayerId : fc.g.obj(id)?.controller));
+    else if (who === 'TriggeredPlayer') players = [fc.eventPlayer];
+    else if (who === 'TriggeredDefendingPlayer') { const d = fc.event?.defender; players = [d?.kind === 'player' ? d.id : d ? fc.g.obj(d.id)?.controller : undefined]; }
+    let pool: GameObject[];
+    if (ofRemembered) pool = remembered.flatMap((id) => { const x = fc.g.obj(id); return x ? [x] : []; });
+    else if (yard) pool = fc.g.inZone('graveyard', fc.controller);
+    else if (o.zone === 'battlefield') pool = fc.g.inZone('battlefield');
+    else pool = fc.g.inZone(o.zone, o.zoneOwner);
+    if (players) pool = pool.filter((x) => players!.includes(x.controller));
+    pool = pool.filter(fits);
+    if (!pool.some((x) => x.id === o.id)) return false;
+    return pool.every((x) => (/^greatest/i.test(way) ? read(x) <= read(o) : read(x) >= read(o)));
+  });
+}

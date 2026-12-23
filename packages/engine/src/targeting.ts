@@ -9,7 +9,7 @@ import type { Ctx } from './registry.js';
 import type { Gen } from './util.js';
 import { chars, hasKeyword } from './characteristics.js';
 import { matchesFilter, filterCtxFor } from './filters.js';
-import { hasProtectionFrom } from './ops.js';
+import { hasProtectionFrom, protectedFromEverything } from './ops.js';
 import { queryStatic } from './statics.js';
 import { evalNum } from './values.js';
 import { chainOf, svarAbility } from './abilities.js';
@@ -52,7 +52,7 @@ export function canTargetObject(g: G, obj: GameObject, ctrl: PlayerId, source?: 
   return true;
 }
 export function canTargetPlayer(g: G, p: PlayerId, ctrl: PlayerId, source?: GameObject): boolean {
-  return (!queryStatic(g, 'CantTarget', p, { source, controller: ctrl }) || queryStatic(g, 'IgnoreHexproof', p, { source, controller: ctrl })) && !g.s.turnInfo.playerProt?.[p]?.includes(ctrl) && g.player(p).status === 'playing';
+  return (!queryStatic(g, 'CantTarget', p, { source, controller: ctrl }) || queryStatic(g, 'IgnoreHexproof', p, { source, controller: ctrl })) && !g.s.turnInfo.playerProt?.[p]?.includes(ctrl) && !protectedFromEverything(g, p) && g.player(p).status === 'playing';
 }
 
 export function legalTargetsFor(ctx: Ctx, ab: ScriptAbility): TargetRef[] {

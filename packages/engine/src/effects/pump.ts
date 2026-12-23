@@ -47,6 +47,11 @@ function* pumpBody(ctx: Parameters<typeof num>[0], ab: Parameters<typeof num>[1]
     // players gaining protection from a player until end of turn (Guardian Archon)
     const pk = (p.KW ?? '').match(/Protection:Player\.PlayerUID_ChosenPlayerUID/) && p.DefinedKW === 'ChosenPlayer' ? (ctx.source ?? ctx.sourceLki?.obj)?.chosen.player : undefined;
     if (pk) for (const who of subj.players) { const pp = (ctx.g.s.turnInfo.playerProt ??= {}); if (!(pp[who] ??= []).includes(pk)) pp[who].push(pk); ctx.g.log(`${ctx.g.pn(who)} gains protection from ${ctx.g.pn(pk)} until end of turn.`); }
+    if (/(^|&\s*)Protection from everything/.test(p.KW ?? '')) for (const who of subj.players) {
+      addEffect(ctx.g, { controller: who, source: ctx.source?.id, duration: durationFromForge(p.Duration), mods: {}, untilPlayer: who });
+      ctx.g.s.effects[ctx.g.s.effects.length - 1].protectsPlayer = who;
+      ctx.g.log(`${ctx.g.pn(who)} gains protection from everything.`);
+    }
     if (!objs.length) return;
     if (p.NumAtt === 'Double' || p.NumDef === 'Double') {
       // "double target creature's power (and toughness)": +X/+X where X is its current value, fixed now

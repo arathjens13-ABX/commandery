@@ -28,7 +28,9 @@ function definedNs(ns: string, def: string): void {
     const key = sp < 0 ? rest : rest.slice(0, sp);
     const farg = sp < 0 ? '' : rest.slice(sp + 1).trim();
     let r;
-    try { r = resolveDefined(ctx, def); } catch (e) { if (e instanceof UnsupportedDefined) throw new UnsupportedValue(full); throw e; }
+    // "for each +1/+1 counter on it" / "its power" after it left the battlefield: read the card as it last existed there
+    const from = def === 'TriggeredCard' && ctx.event?.from === 'battlefield' && ctx.event.to !== 'battlefield' ? 'TriggeredCardLKICopy' : def;
+    try { r = resolveDefined(ctx, from); } catch (e) { if (e instanceof UnsupportedDefined) throw new UnsupportedValue(full); throw e; }
     const objs = r.objects.map((o) => objOrLki(ctx, o.id) ?? o);
     const sum = (f: (o: GameObject) => number) => objs.reduce((a, o) => a + f(o), 0);
     const psum = (f: (p: PlayerId) => number) => r.players.reduce((a, p) => a + f(p), 0);
