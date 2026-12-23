@@ -10,6 +10,12 @@ _Next: owner go-live on a host (see docs/DEPLOY.md), then the next improvement l
 - **Mana and tap symbols are drawn everywhere the table shows game text**: "add {G}{G}" is now two green symbols in the log, stack, prompts, buttons, menus, combat notes and messages. Tap, untap and energy have their own pictures, and three-part Phyrexian symbols show both colors. Tooltips and screen readers say "2 green mana".
 - Costs that reached prompts as bare letters ("you may pay G?", "pay W U B R G") are symbols too, and shortened labels no longer cut a symbol in half.
 
+### The battlefield, in motion
+- **Rows glide instead of snapping**: when a card arrives or leaves, the rest of the row slides over to its new place.
+- **Cards go somewhere you can see**: a dying card flashes, cracks, throws off shards, shakes its seat and drops into its owner's graveyard; exiled cards bleach and burn away upward, then a mote of light drops into exile; bounced cards lift off and fly back to the hand (an opponent's to their hand count); cards put into the library flip face down on the way; tokens shatter where they were. The pile bumps as each one lands. When many leave at once (a board wipe), they all go together in a lighter version.
+- **Tapping has weight**: permanents turn with a small settle, each tapped land sends a mana pip to the spell it paid for (or to the mana pool), and the untap step ripples across the board from left to right.
+- All of it is off with the animations setting or the system's reduced-motion setting. Dev harness: `&glide=1`.
+
 ### Bot difficulty
 - **Easy, Normal and Hard bots.** Pick the level in Practice options, while queueing ("Play bots instead"), in "Play this deck" on the Decks page, or in the table room, where the host can also change each seated bot. The choice is remembered, and Rematch keeps each bot's level.
 - Hard bots plan their mana, aim removal at what it really kills, hold board wipes until they help, keep home the blockers they need, see lethal through blockers and block together. They only use what a player in their seat could see.
