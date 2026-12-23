@@ -144,6 +144,8 @@ export function resolveDefined(ctx: Ctx, def: string | undefined, ownTargets?: T
           if (r.startsWith('p:')) continue;
           const o = objOrLki(ctx, r);
           if (o) out.players.push(d === 'RememberedOwner' ? o.owner : o.controller);
+          // a remembered ability on the stack (Whirlwind Denial)
+          else { const it = g.s.stack.find((i) => i.id === r); if (it) out.players.push(it.controller); }
         }
         break;
       }

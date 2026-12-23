@@ -10,20 +10,32 @@ import { applyReplacements } from '../replace.js';
 import { isCreatureType } from '../creatureTypes.js';
 import { subjects, num, chooseCards } from './util.js';
 import { filterCtxOf, matchesFilter } from '../filters.js';
-import type { DelayedTrigger } from '../state.js';
+import type { DelayedTrigger, GameObject } from '../state.js';
 
 registerEffect('CopyPermanent', {
-  handledParams: ['NewName', 'NumCopies', 'AtEOT', 'AtEOTTrig', 'NonLegendary', 'Controller', 'RememberTokens', 'TokenTapped', 'TokenAttacking', 'AddTypes', 'AddKeywords', 'SetPower', 'SetToughness', 'PumpKeywords', 'Populate', 'Choices', 'ChoiceTitle', 'SetColor', 'SetManaCost', 'SetCreatureTypes', 'PumpDuration', 'RemoveCardTypes', 'RemoveSubTypes', 'AddSVars', 'AddTriggers', 'AddAbilities', 'AddStaticAbilities', 'TokenRemembered', 'SetLoyalty'],
+  handledParams: ['NewName', 'NumCopies', 'AtEOT', 'AtEOTTrig', 'NonLegendary', 'Controller', 'RememberTokens', 'TokenTapped', 'TokenAttacking', 'AddTypes', 'AddKeywords', 'SetPower', 'SetToughness', 'PumpKeywords', 'Populate', 'Choices', 'ChoiceTitle', 'SetColor', 'SetManaCost', 'SetCreatureTypes', 'PumpDuration', 'RemoveCardTypes', 'RemoveSubTypes', 'AddSVars', 'AddTriggers', 'AddAbilities', 'AddStaticAbilities', 'TokenRemembered', 'SetLoyalty', 'DefinedName'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;
-    if (p.DefinedName) throw new EngineUnsupported('CopyPermanent variant');
     // "copies of the exiled card" (Osgir): the cost-exiled card, as it was when exiled
     let srcs = p.Defined === 'Exiled' || /LKI/.test(p.Defined ?? '') ? resolveDefined(ctx, p.Defined!).objects : subjects(ctx, ab, 'Self').objects;
     // Embalm / eternalize / encore: the card was exiled to pay the cost, so "Self" is the card as it last existed
     if (!srcs.length && (p.Defined ?? 'Self') === 'Self' && ctx.sourceLki?.obj) srcs = [ctx.sourceLki.obj];
     // the copied permanent already left (Fractured Identity exiles it first): copy it as it last existed
     if (!srcs.length && p.Defined === 'Targeted') srcs = ctx.targets.filter((t) => t.kind === 'object').map((t) => objOrLki(ctx, t.id)).filter((o): o is NonNullable<typeof o> => !!o);
+    // "a token that's a copy of Gingerbrute" (DefinedName$): a card by name, or the name of the chosen / remembered card
+    let named: GameObject | undefined;
+    if (p.DefinedName) {
+      if (/^(ChosenCard|Remembered|Imprinted|DelayTriggerRemembered|ChosenMap)$/.test(p.DefinedName)) {
+        if (p.DefinedName === 'ChosenMap') throw new EngineUnsupported('CopyPermanent variant');
+        srcs = resolveDefined(ctx, p.DefinedName).objects;
+      } else {
+        const def = g.db.byName.get(p.DefinedName.trim().toLowerCase());
+        if (!def) throw new EngineUnsupported(`CopyPermanent of unknown card ${p.DefinedName}`);
+        named = { id: `named:${def.id}`, cardId: def.id, faceIndex: 0, copyFace: def.faces[0] } as unknown as GameObject;
+        srcs = [named];
+      }
+    }
     // Populate (701.36): copy a creature token you control. Choices$: copy one of the matching permanents (or of the Defined cards).
     const choice = p.Populate === 'True' ? 'Creature.token+YouCtrl' : p.Choices;
     if (choice) {
@@ -37,7 +49,7 @@ registerEffect('CopyPermanent', {
     const copies = num(ctx, ab, 'NumCopies', 1);
     for (const s of srcs) {
       // Embalm / eternalize: the card was exiled to pay the cost, so copy it as it last existed
-      const o = g.obj(s.id) ?? g.s.lki[s.id]?.obj ?? (s.id === ctx.source?.id ? ctx.source : undefined) ?? (p.Defined === 'Exiled' ? s : undefined);
+      const o = named ?? g.obj(s.id) ?? g.s.lki[s.id]?.obj ?? (s.id === ctx.source?.id ? ctx.source : undefined) ?? (p.Defined === 'Exiled' || p.DefinedName ? s : undefined);
       if (!o) continue;
       for (const owner of owners) {
         const rep = yield* applyReplacements(g, { type: 'CreateToken', player: owner, amount: copies, extra: { face: g.face(o) } });
@@ -90,7 +102,7 @@ registerEffect('CopyPermanent', {
             const dt: DelayedTrigger = { id: ++g.s.nextMisc, controller: ctx.controller, source: ctx.source?.id, sourceName: ctx.sourceName, mode: 'Phase', params: { Phase: 'End of Turn' }, execute: exec, svars: {}, remembered: [tok.id], oneShot: true, turn: g.s.turn };
             g.s.delayed.push(dt);
           }
-          g.log(`${g.pn(owner)} creates a token copy of ${g.r(o)}.`);
+          g.log(`${g.pn(owner)} creates a token copy of ${named ? face.name : g.r(o)}.`);
         }
       }
     }
