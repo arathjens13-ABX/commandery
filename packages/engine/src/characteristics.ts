@@ -312,7 +312,7 @@ function affects(g: G, e: EffInst, o: GameObject): boolean {
     const d = p.AffectedDefined;
     let ok = false;
     if (d === 'Self') ok = o.id === src.id;
-    else if (d === 'Equipped' || d === 'Enchanted') ok = src.attachedTo === o.id;
+    else if (d === 'Equipped' || d === 'Enchanted' || d === 'AttachedBy Self') ok = src.attachedTo === o.id;
     else if (d === 'Remembered') ok = src.remembered.includes(o.id);
     else if (d === 'ChosenCard') ok = src.chosen.card === o.id;
     else if (d === 'You' || d === 'Player') return false;

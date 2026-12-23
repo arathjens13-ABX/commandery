@@ -10,7 +10,10 @@ registerEffect('Counter', {
   aiKind: 'counter',
   *resolve(ctx, ab) {
     const g = ctx.g;
-    const dest = (ab.params.Destination ?? 'Graveyard').toLowerCase() as ZoneName;
+    const raw = ab.params.Destination ?? 'Graveyard';
+    // "put it on top / on the bottom of its owner's library" (Memory Lapse, Spell Crumple)
+    const libPos: 'top' | 'bottom' | undefined = raw === 'TopOfLibrary' ? 'top' : raw === 'BottomOfLibrary' ? 'bottom' : undefined;
+    const dest = (libPos ? 'library' : raw.toLowerCase()) as ZoneName;
     for (const t of ctx.targets) {
       if (t.kind !== 'object') continue;
       // an activated or triggered ability on the stack (Disallow, Stifle, Tale's End): it is removed without resolving (and nothing goes to a graveyard)
@@ -31,7 +34,7 @@ registerEffect('Counter', {
       if (item?.isCopy) { yield* moveObject(g, o.id, 'graveyard', { raw: true }); continue; }
       // "put it on the top or bottom of its owner's library" (Hinder): the counter's controller picks
       let to = dest;
-      let pos: 'top' | 'bottom' | undefined;
+      let pos: 'top' | 'bottom' | undefined = libPos;
       if (ab.params.DestinationChoice) {
         const opts = ab.params.DestinationChoice.split(',').map((x) => x.trim());
         const label = (x: string) => (x === 'TopOfLibrary' ? 'Top of library' : x === 'BottomOfLibrary' ? 'Bottom of library' : x);

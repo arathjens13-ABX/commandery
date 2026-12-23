@@ -12,6 +12,8 @@ const rp = (prefix: string, pred: (fc: FilterCtx, p: PlayerId, arg: string) => b
 const countType = (fc: FilterCtx, p: PlayerId, type: string) => fc.g.battlefieldOf(p).filter((o) => charsOf(fc, o).types.includes(type)).length;
 const tally = (fc: FilterCtx, key: string) => fc.g.s.turnInfo.tally?.[key] ?? 0;
 
+r('MaxSpeed', (fc, p) => (fc.g.player(p).speed ?? 0) >= 4);
+
 // "Player.NotedForDiscard": the player has a card noted for that purpose (Bookkeeping NoteCards$)
 rp('castSpellThisTurn', (fc, p) => (fc.g.s.turnInfo.cast[p] ?? []).length > 0);
 rp('NotedFor', (fc, p, arg) => (fc.g.player(p).notes?.[arg] ?? []).length > 0);

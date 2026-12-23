@@ -458,6 +458,14 @@ export function registerCoreValues(): void {
       return !!o && matchesFilter(fc, spec, { ...o, zone: 'graveyard' });
     }).length;
   });
+  rv('Count$LeftBattlefieldThisTurn', (ctx, arg) => {
+    const fc = filterCtxFor(ctx.g, ctx.controller, ctx.source, ctx.svars);
+    const spec = arg.trim() || 'Card';
+    return ctx.g.s.turnInfo.entered.filter((e) => e.from === 'battlefield').filter((e) => {
+      const o = ctx.g.s.lki[e.oldId ?? '']?.obj ?? ctx.g.s.objects[e.id];
+      return !!o && matchesFilter(fc, spec, { ...o, zone: 'battlefield' });
+    }).length;
+  });
   rv('Count$ValidHand', countZone('hand'));
   rv('Count$ValidLibrary', countZone('library'));
   rv('Count$ValidExile', countZone('exile'));

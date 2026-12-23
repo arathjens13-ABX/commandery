@@ -23,7 +23,7 @@ export function applyControlStatics(g: G): boolean {
     const fc = filterCtxFor(g, sc.controller, src, sc.svars);
     let objs: GameObject[];
     const d = p.AffectedDefined;
-    if (d === 'Enchanted' || d === 'Equipped') objs = src.attachedTo && g.s.objects[src.attachedTo] ? [g.s.objects[src.attachedTo]] : [];
+    if (d === 'Enchanted' || d === 'Equipped' || d === 'AttachedBy Self') objs = src.attachedTo && g.s.objects[src.attachedTo] ? [g.s.objects[src.attachedTo]] : [];
     else if (d === 'Self') objs = [src];
     else if (d) continue;
     else objs = g.inZone('battlefield').filter((o) => p.Affected && matchesFilter(fc, p.Affected, o));

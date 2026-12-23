@@ -174,6 +174,14 @@ function decide(game: GameImpl, g: G, d: Decision, aux: unknown, me: PlayerId): 
       // choice, and prefer what has already been used this turn (tapped) and plain basics
       const own = d.from.length > 0 && d.from.every((id) => { const o = g.obj(id); return !!o && o.zone === 'battlefield' && o.controller === me; });
       const bad = /discard|sacrifice|exile|legend|bottom|lose|destroy|counter|opponent/i.test(d.prompt) || d.purpose === 'additionalCost' || (own && /return|hand|bounce/i.test(d.prompt));
+      // collect evidence N: the fewest cards that reach the total (the biggest first), or the same question comes back forever
+      const evidence = /^Collect evidence (\d+)/.exec(d.prompt);
+      if (evidence) {
+        const pick: ObjectId[] = [];
+        let total = 0;
+        for (const id of [...d.from].sort((a, b) => cmcOfObj(g, b) - cmcOfObj(g, a))) { if (total >= Number(evidence[1])) break; pick.push(id); total += cmcOfObj(g, id); }
+        return { kind: 'cards', cards: pick };
+      }
       const src = (d as { sourceId?: ObjectId }).sourceId;
       const keepScore = (id: ObjectId): number => {
         const o = g.obj(id);

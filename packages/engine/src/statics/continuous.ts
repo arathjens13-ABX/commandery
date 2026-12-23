@@ -46,7 +46,7 @@ export function extraLandPlays(g: G, pid: PlayerId): number {
 function affectsObj(sc: Parameters<typeof matchSubject>[0], o: GameObject): boolean {
   const d = sc.st.params.AffectedDefined;
   if (d === 'Self' && o.id !== sc.source.id) return false;
-  if ((d === 'Enchanted' || d === 'Equipped') && sc.source.attachedTo !== o.id) return false;
+  if ((d === 'Enchanted' || d === 'Equipped' || d === 'AttachedBy Self') && sc.source.attachedTo !== o.id) return false;
   return matchSubject(sc, 'Affected', o);
 }
 

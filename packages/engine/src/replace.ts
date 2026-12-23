@@ -6,7 +6,8 @@ import { chars } from './characteristics.js';
 import { getReplacement } from './registry.js';
 import { svarAbility } from './abilities.js';
 import { removeEffects } from './effectsUtil.js';
-import { conditionOk, ctxForSource } from './values.js';
+import { conditionOk, ctxForSource, UnsupportedValue } from './values.js';
+import { UnsupportedDefined } from './defined.js';
 
 export interface ReplOutcome {
   ev: GameEvent;
@@ -43,8 +44,7 @@ export function* applyReplacements(g: G, ev0: GameEvent): Gen<ReplOutcome> {
         if (zone && !zone.toLowerCase().split(',').includes(o.zone) && !(o.id === ev.card)) continue;
         if (!zone && o.zone !== 'battlefield' && o.zone !== 'command' && o.id !== ev.card) continue;
         const rc = { g, source: o, controller: o.controller, repl: r, svars: c.svars };
-        if (!conditionOk(ctxForSource(g, o, c.svars), r.params)) continue;
-        if (!h.applies(rc, ev)) continue;
+        try { if (!conditionOk(ctxForSource(g, o, c.svars), r.params) || !h.applies(rc, ev)) continue; } catch (e) { if (e instanceof UnsupportedValue || e instanceof UnsupportedDefined) continue; throw e; }
         used.add(key);
         const res = yield* h.apply(rc, ev);
         if (res.prevented) return { ev: res.ev, prevented: true };
