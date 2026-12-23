@@ -216,12 +216,16 @@ registerEffect('PreventDamage', {
 
 // AddPhase: additional combat phases (Relentless Assault, Aurelia, Moraug, Hellkite Charger)
 registerEffect('AddPhase', {
-  handledParams: ['ExtraPhase', 'AfterPhase', 'FollowedBy', 'ConditionPhases', 'ConditionPlayerTurn', 'ConditionFirstCombat', 'ExtraPhaseDelayedTrigger', 'ExtraPhaseDelayedTriggerExecute', 'BeforeFirstPostCombatMainEnd'],
+  handledParams: ['ExtraPhase', 'NumPhases', 'AfterPhase', 'FollowedBy', 'ConditionPhases', 'ConditionPlayerTurn', 'ConditionFirstCombat', 'ExtraPhaseDelayedTrigger', 'ExtraPhaseDelayedTriggerExecute', 'BeforeFirstPostCombatMainEnd'],
   aiKind: 'pump',
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;
-    if ((p.ExtraPhase ?? 'Combat') !== 'Combat') throw new EngineUnsupported(`AddPhase ${p.ExtraPhase}`);
+    // besides combat phases: additional beginning phases and upkeep / end steps (Sphinx of the Second Sun, Obeka, Y'shtola)
+    const kind = p.ExtraPhase ?? 'Combat';
+    const steps = ({ Combat: undefined, Beginning: ['untap', 'upkeep', 'draw'], Upkeep: ['upkeep'], 'End of Turn': ['end'] } as Record<string, import('@commandery/shared').Step[] | undefined>)[kind];
+    if (kind !== 'Combat' && !steps) throw new EngineUnsupported(`AddPhase ${kind}`);
+    const times = p.NumPhases ? num(ctx, ab, 'NumPhases', 1) : 1;
     if (p.ConditionPlayerTurn === 'True' && g.s.activePlayer !== ctx.controller) return;
     // "If it's the first combat phase of the turn, there is an additional combat phase" (Tifa, Martial Artist): later combats add none, or it never ends
     if (p.ConditionFirstCombat === 'True' && (g.s.turnInfo.tally?.combats ?? 1) > 1) { g.log(`${ctx.sourceName}: no additional combat (not the first combat phase).`); return; }
@@ -229,7 +233,8 @@ registerEffect('AddPhase', {
       const ok = p.ConditionPhases.split(',').map((x) => x.trim().toLowerCase()).some((x) => x === g.s.step.toLowerCase());
       if (!ok) { g.log(`${ctx.sourceName}: no additional combat (not during a main phase).`); return; }
     }
-    const after = p.AfterPhase ? (/combat/i.test(p.AfterPhase) ? 'endCombat' : p.AfterPhase.toLowerCase()) : (g.s.step === 'main1' || g.s.step === 'main2' ? g.s.step : 'endCombat');
+    const after = p.AfterPhase ? (/combat/i.test(p.AfterPhase) ? 'endCombat' : p.AfterPhase === 'End of Turn' ? 'end' : p.AfterPhase.toLowerCase())
+      : steps || g.s.step === 'main1' || g.s.step === 'main2' ? g.s.step : 'endCombat';
     // "At the beginning of that combat, untap all creatures you control" (Moraug, World at War): a delayed trigger armed when
     // the extra combat is queued, so it fires at that combat's beginning
     let delayed: DelayedTrigger | undefined;
@@ -239,9 +244,10 @@ registerEffect('AddPhase', {
       if (!trig || !exec) throw new EngineUnsupported('AddPhase delayed trigger');
       delayed = { id: 0, controller: ctx.controller, source: ctx.source?.id, sourceName: ctx.sourceName, mode: 'Phase', params: { ...trig.params }, execute: exec, svars: { ...ctx.svars }, remembered: [...ctx.remembered], oneShot: true, turn: g.s.turn };
     }
-    (g.s.extraPhases ??= []).push({ after, followedByMain: (p.FollowedBy ?? '').toLowerCase().startsWith('main'), ...(delayed ? { delayed } : {}) });
+    for (let i = 0; i < times; i++) (g.s.extraPhases ??= []).push({ after, followedByMain: (p.FollowedBy ?? '').toLowerCase().startsWith('main'), ...(steps ? { steps } : {}), ...(delayed ? { delayed } : {}) });
     g.touch();
-    g.log(`${ctx.sourceName}: there will be an additional combat phase${p.FollowedBy ? ' followed by an additional main phase' : ''}.`);
+    const what = kind === 'Combat' ? 'combat phase' : kind === 'Beginning' ? 'beginning phase' : `${kind === 'Upkeep' ? 'upkeep' : 'end'} step`;
+    g.log(`${ctx.sourceName}: there will be ${times === 1 ? `an additional ${what}` : `${times} additional ${what}s`}${p.FollowedBy ? ' followed by an additional main phase' : ''}.`);
   },
 });
 
