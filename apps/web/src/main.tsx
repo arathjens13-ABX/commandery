@@ -11,6 +11,8 @@ import './styles/lobby.css';
 import './lib/settings';
 import './styles/table.css';
 import './styles/wartable.css';
+import './styles/lanetable.css';
+import './styles/report.css';
 
 conn.start();
 

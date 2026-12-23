@@ -1,13 +1,9 @@
-// Making spells and abilities visible: a short spotlight when an opponent casts a spell, and arrows from a stack
-// item to what it targets (the top item, or whichever item the pointer is over).
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+// Making spells and abilities visible: arrows from a stack item to what it targets (the top item, or whichever item the
+// pointer is over), and which stack items are worth keeping in view for a moment.
+import { useLayoutEffect, useState } from 'react';
 import { create } from 'zustand';
 import type { GameView, StackItemView, TargetRef } from '@commandery/shared';
-import { CardFrame, displayFromClient } from '../components/CardFrame';
-import { useCardCache } from '../cards/store';
-import { useSettings } from '../lib/settings';
 import { useGame } from './ctx';
-import { playerName } from './helpers';
 
 /** The stack item under the pointer (its targets get arrows instead of the top item's). */
 export const useStackHover = create<{ id: string | null; set(id: string | null): void }>((set) => ({ id: null, set: (id) => set({ id }) }));
@@ -110,57 +106,8 @@ export function TargetArrows() {
 }
 
 // ------------------------------------------------------------- cast spotlight ----
-interface Spot {
-  id: string;
-  who: string;
-  verb: string;
-  item: StackItemView;
-}
-
 /** New stack items that deserve a spotlight: opponents' spells and activated abilities (not triggers, which are frequent). */
 export function newSpotlightItems(prev: Set<string>, view: GameView): StackItemView[] {
   return view.stack.filter((s) => !prev.has(s.id) && s.controller !== view.you && s.kind !== 'triggered');
 }
 
-/** An opponent's spell shows large in the middle of the table for a moment, then fades. */
-export function CastSpotlight() {
-  const g = useGame();
-  const v = g.view;
-  const on = useSettings((s) => s.castSpotlight);
-  const byId = useCardCache((s) => s.byId);
-  const seen = useRef<Set<string> | null>(null);
-  const [spot, setSpot] = useState<Spot | null>(null);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => {
-    const ids = new Set(v.stack.map((s) => s.id));
-    if (seen.current === null) {
-      seen.current = ids; // don't spotlight what was already on the stack when the table opened
-      return;
-    }
-    const fresh = newSpotlightItems(seen.current, v);
-    for (const id of ids) seen.current.add(id);
-    if (!on || !fresh.length || v.status !== 'playing') return;
-    const it = fresh[fresh.length - 1]!;
-    const verb = it.kind === 'spell' ? (it.isCopy ? 'copies' : 'casts') : 'activates';
-    setSpot({ id: it.id, who: playerName(v, it.controller), verb, item: it });
-    // the timer lives outside the effect: the next view must not cancel it
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => setSpot((s) => (s?.id === it.id ? null : s)), 1700);
-  }, [v, on]);
-  useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
-  if (!spot) return null;
-  const it = spot.item;
-  const o = (it.kind === 'spell' ? v.objects[it.id] : undefined) ?? (it.sourceId ? v.objects[it.sourceId] : undefined);
-  const c = it.cardId ? byId[it.cardId] : undefined;
-  const d = o ? g.cardOf(o) : c ? displayFromClient(c) : { key: 'sp' + it.id, name: it.name, oracle: it.text, colors: [], faceIndex: 0 };
-  const targets = it.targets.map((t) => (t.kind === 'player' ? playerName(v, t.id) : (v.objects[t.id]?.name ?? v.stack.find((s) => s.id === t.id)?.name ?? 'a target')));
-  return (
-    <div className="cast-spot" key={spot.id} role="status" aria-live="polite">
-      <div className="cast-spot-label">
-        <strong>{spot.who}</strong> {spot.verb} {it.kind === 'activated' ? `${it.name}'s ability` : it.name}
-        {targets.length > 0 && <span className="cast-spot-tg"> targeting {targets.join(', ')}</span>}
-      </div>
-      <CardFrame d={d} size="lg" className="cast-spot-card" />
-    </div>
-  );
-}

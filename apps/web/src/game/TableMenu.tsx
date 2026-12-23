@@ -94,7 +94,7 @@ export function TableMenu({ onConcede, onLeave, canPlay }: { onConcede?: (() => 
             <input type="checkbox" checked={sound} onChange={(e) => set({ sound: e.target.checked })} /> Chime when it's my turn
           </label>
           <label className="row gap small">
-            <input type="checkbox" checked={castSpotlight} onChange={(e) => set({ castSpotlight: e.target.checked })} /> Spotlight opponents' spells
+            <input type="checkbox" checked={castSpotlight} onChange={(e) => set({ castSpotlight: e.target.checked })} /> Keep opponents' spells in view for a moment
           </label>
           <label className="row gap small">
             <input type="checkbox" checked={animations} onChange={(e) => set({ animations: e.target.checked })} /> Animations
@@ -146,6 +146,11 @@ export function TableMenu({ onConcede, onLeave, canPlay }: { onConcede?: (() => 
             </tbody>
           </table>
           <div className="row gap">
+            {g?.report && (
+              <button className="btn btn-sm" onClick={() => { setOpen(false); g.report?.(); }}>
+                Report a card
+              </button>
+            )}
             {onConcede && (
               <button className="btn btn-sm btn-danger" onClick={() => { setOpen(false); onConcede(); }}>
                 Concede

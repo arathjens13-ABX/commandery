@@ -185,7 +185,7 @@ export function TableKit() {
 
 // ------------------------------------------------------------------ hotkeys ----
 /** Table hotkeys, pure so they can be tested: which action a key means. Letters only, no modifiers, not while typing. */
-export type TableKey = 'draw' | 'tap' | 'untapAll' | 'graveyard' | 'exile';
+export type TableKey = 'draw' | 'tap' | 'untapAll' | 'graveyard' | 'exile' | 'report';
 export function mapTableKey(e: { key: string; ctrlKey?: boolean; metaKey?: boolean; altKey?: boolean }, typing: boolean): TableKey | null {
   if (typing || e.ctrlKey || e.metaKey || e.altKey) return null;
   switch (e.key.toLowerCase()) {
@@ -194,6 +194,7 @@ export function mapTableKey(e: { key: string; ctrlKey?: boolean; metaKey?: boole
     case 'u': return 'untapAll';
     case 'g': return 'graveyard';
     case 'x': return 'exile';
+    case 'r': return 'report';
     default: return null;
   }
 }
@@ -208,6 +209,12 @@ if (typeof document !== 'undefined') {
 }
 
 export function runTableKey(k: TableKey, g: GameCtxValue): boolean {
+  if (k === 'report') {
+    if (!g.report) return false;
+    const o = hovered ? g.view.objects[hovered] : undefined;
+    g.report(o ? { name: o.name ?? 'Face-down card', cardId: o.cardId, objectId: o.id } : null);
+    return true;
+  }
   const me = g.you;
   if (!me || g.readOnly) return false;
   switch (k) {

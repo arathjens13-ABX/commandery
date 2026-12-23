@@ -1,8 +1,13 @@
 // Browser tests of the real app: server + built web client + real engine, driven through Chromium.
 // Run: npm run build && npm run e2e   (CI installs the browser with `npx playwright install --with-deps chromium`)
+import { createPublicKey, generateKeyPairSync } from 'node:crypto';
 import { defineConfig, devices } from '@playwright/test';
 
 const PORT = Number(process.env.E2E_PORT ?? 8099);
+
+// A fresh key per run for reading card reports back (report.spec.ts). Test workers inherit it through the environment.
+process.env.E2E_REPORTS_KEY ??= generateKeyPairSync('ed25519').privateKey.export({ type: 'pkcs8', format: 'pem' }) as string;
+const REPORTS_PUBLIC_KEY = createPublicKey(process.env.E2E_REPORTS_KEY).export({ type: 'spki', format: 'der' }).toString('base64');
 
 export default defineConfig({
   testDir: './tests',
@@ -26,6 +31,6 @@ export default defineConfig({
     url: `http://localhost:${PORT}/health`,
     timeout: 60_000,
     reuseExistingServer: false,
-    env: { PORT: String(PORT), DB_PATH: ':memory:', BACKUP_EVERY_MS: '0', BOT_MIN_MS: '40', BOT_MAX_MS: '80' },
+    env: { PORT: String(PORT), DB_PATH: ':memory:', BACKUP_EVERY_MS: '0', BOT_MIN_MS: '40', BOT_MAX_MS: '80', REPORTS_PUBLIC_KEY },
   },
 });

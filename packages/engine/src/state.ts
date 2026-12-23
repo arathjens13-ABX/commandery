@@ -105,7 +105,7 @@ export interface PlayerState {
   /** Times each commander was cast from the command zone (tax = 2 each). */
   cmdrCasts: Record<CommanderKey, number>;
   stops: StopSettings;
-  yieldUntil?: { kind: 'stackResolves' | 'endOfTurn' | 'myTurn'; stackTop?: string; turn: number };
+  yieldUntil?: { kind: 'stackResolves' | 'groupResolves' | 'endOfTurn' | 'myTurn'; /** stack items the player agreed to let resolve; anything else on top ends the yield */ items?: string[]; turn: number };
   mulligans: number;
   mulliganDone: boolean;
   triedDrawEmpty: boolean;

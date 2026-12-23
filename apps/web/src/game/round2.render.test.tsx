@@ -3,7 +3,7 @@ import { renderToString } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import type { GameView } from '@commandery/shared';
 import { GameTable } from './GameTable';
-import { EventTicker, edgePoint } from './Extras';
+import { edgePoint } from './Extras';
 import { loadFixtures } from '../pages/DevFixtures';
 import { useSettings } from '../lib/settings';
 
@@ -29,11 +29,6 @@ describe('round 2 table render', () => {
     expect(html).toContain('Leave table');
     expect(html).toContain('Keep watching');
     expect(render(base)).not.toContain('out-banner');
-  });
-  it('ticker renders recent events and nothing when empty', () => {
-    const items = [{ seq: 1, turn: 2, kind: 'cast' as const, text: 'Bot 1 casts Sol Ring.', count: 1, mine: false }];
-    expect(renderToString(<EventTicker items={items} waiting={false} />)).toContain('Bot 1 casts Sol Ring.');
-    expect(renderToString(<EventTicker items={[]} waiting={false} />)).toBe('');
   });
   it('edgePoint lands on the rectangle border', () => {
     const p = edgePoint({ x: 0, y: 0, w: 100, h: 50 }, { x: 300, y: 25 });

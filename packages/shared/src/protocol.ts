@@ -90,6 +90,21 @@ export interface MetaStats {
   simulated: boolean;
 }
 
+/** The card a report is about, as the reporter's table shows it. */
+export interface CardReportRef {
+  name: string;
+  cardId?: string;
+  objectId?: string;
+}
+/** What was on the reporter's screen. `replay`: a frame of the replay viewer, whose versions ignore undo offsets. */
+export interface ReportSeen {
+  version: number;
+  turn: number;
+  step: string;
+  replay?: boolean;
+}
+export const REPORT_NOTE_MAX = 500;
+
 // ------------------------------------------------------- client -> server ---
 export type ClientMsg = { rid?: number } & (
   | { t: 'hello'; token?: string; name?: string } // resume session by token, or start a guest session
@@ -123,6 +138,8 @@ export type ClientMsg = { rid?: number } & (
   | { t: 'getReplay'; gameId: string }
   /** Undo (unrated games): ask to take back your last action, answer someone else's request, or withdraw yours. */
   | { t: 'undo'; gameId: string; action: 'request' | 'allow' | 'deny' | 'cancel' }
+  /** File a report about a card that misbehaved. The server adds the game itself (decks, seed, every input). */
+  | { t: 'reportCard'; gameId: string; card: CardReportRef | null; note: string; seen: ReportSeen | null }
   | { t: 'getLadder'; format: FormatId }
   | { t: 'getMeta'; format: FormatId; period?: string; bracket?: number | null }
   | { t: 'getUser'; name: string }
@@ -171,6 +188,7 @@ export type ServerMsg = { rid?: number } & (
       who?: string;
     }
   | { t: 'replay'; gameId: string; frames: GameView[]; chunk: number; totalChunks: number; result?: GameResult }
+  | { t: 'cardReported'; number: number } // reply to reportCard
   | { t: 'ladder'; format: FormatId; rows: LadderRow[] }
   | { t: 'meta'; stats: MetaStats }
   | { t: 'userInfo'; user: UserInfo & { recentGames: { gameId: string; format: FormatId; placement: number; pod: number; commanders: string[]; at: string }[] } }

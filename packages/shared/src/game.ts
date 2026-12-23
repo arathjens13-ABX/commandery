@@ -237,7 +237,14 @@ export interface GameResult {
 /** Something a player can do at priority. Every action has a stable id within this decision.
  *  The client shows a clicked card's options as `actions.filter(a => 'card' in a && a.card === id)`. */
 export type LegalAction =
-  | { id: string; type: 'pass'; label: string; /** yield until: */ until?: 'stackResolves' | 'endOfTurn' | 'myTurn' }
+  | {
+      id: string;
+      type: 'pass';
+      label: string;
+      /** yield until: 'groupResolves' = the run of identical items on top of the stack (`count` of them) has resolved */
+      until?: 'stackResolves' | 'groupResolves' | 'endOfTurn' | 'myTurn';
+      count?: number;
+    }
   | { id: string; type: 'playLand'; card: ObjectId; faceIndex?: number; label: string }
   | {
       id: string;

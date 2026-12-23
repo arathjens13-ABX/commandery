@@ -1174,7 +1174,18 @@ export interface ActionAux {
   alt?: string;
   abIdx?: number;
   optionKey?: number; // index into cast options for obj
-  until?: 'stackResolves' | 'endOfTurn' | 'myTurn';
+  until?: 'stackResolves' | 'groupResolves' | 'endOfTurn' | 'myTurn';
+}
+
+/** The run of interchangeable items on top of the stack, next to resolve first (five triggers of the same card, aimed the same way). */
+export function topStackGroup(stack: readonly StackItem[]): StackItem[] {
+  const key = (it: StackItem) => JSON.stringify([it.kind, it.sourceName, it.controller, it.text, it.x, it.modes, it.alt ?? '', !!it.manual, it.targets]);
+  const out: StackItem[] = [];
+  for (let i = stack.length - 1; i >= 0; i--) {
+    if (out.length && key(stack[i]!) !== key(out[0]!)) break;
+    out.push(stack[i]!);
+  }
+  return out;
 }
 
 export function legalActions(g: G, player: PlayerId): ActionAux[] {
@@ -1287,6 +1298,9 @@ export function legalActions(g: G, player: PlayerId): ActionAux[] {
     }
   }
   void p;
+  // last, so the ids of every other action stay as they were
+  const group = topStackGroup(s.stack).length;
+  if (group > 1) out.push({ kind: 'pass', until: 'groupResolves', action: { id: id(), type: 'pass', label: `Let all ${group} resolve`, until: 'groupResolves', count: group } });
   return out;
 }
 

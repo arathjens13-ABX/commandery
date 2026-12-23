@@ -1,61 +1,7 @@
 // Round-2 table extras: event ticker (what happened while the game advanced), combat arrows, "you're out" banner.
 import { useEffect, useState, type RefObject } from 'react';
 import type { GameView, PlayerView } from '@commandery/shared';
-import { cx } from '../lib/util';
-import { useSettings } from '../lib/settings';
 import { type SeatFlow } from './combat';
-import { type RecapItem } from './recap';
-
-// ------------------------------------------------------------------ ticker ----
-const KIND_CLASS: Record<string, string> = { cast: 'tk-cast', resolve: 'tk-resolve', attack: 'tk-attack', damage: 'tk-damage', death: 'tk-death', life: 'tk-life', turn: 'tk-turn' };
-
-export function EventTicker({ items, waiting, compact }: { items: RecapItem[]; waiting: boolean; compact?: boolean }) {
-  const [open, setOpen] = useState(false);
-  const pacing = useSettings((s) => s.pacingMs);
-  const shown = items.filter((i) => i.kind !== 'turn');
-  const turns = items.filter((i) => i.kind === 'turn');
-  if (!items.length) return null;
-  const last = shown.slice(-(compact ? 1 : 3));
-  const head = waiting ? 'Happening now' : 'Since your last move';
-  return (
-    <div className={cx('ticker', waiting && 'ticker-live', compact && 'ticker-compact', open && 'ticker-open')} role="log" aria-label="Recent game events" aria-live="off">
-      <button className="ticker-head" onClick={() => setOpen(!open)} aria-expanded={open} title="Show everything that happened since your last decision">
-        <strong>{head}</strong>
-        <span className="muted"> ({shown.length}{turns.length ? `, ${turns.length} turn${turns.length === 1 ? '' : 's'}` : ''})</span>
-        <span aria-hidden> {open ? '▾' : '▸'}</span>
-      </button>
-      {!open && (
-        <span className="ticker-line">
-          {last.map((i) => (
-            <span key={i.seq} className={cx('ticker-item', KIND_CLASS[i.kind])} title={i.text}>
-              {i.text}
-              {i.count > 1 ? ` x${i.count}` : ''}
-            </span>
-          ))}
-        </span>
-      )}
-      {open && (
-        <ol className="ticker-list">
-          {items.map((i) =>
-            i.kind === 'turn' ? (
-              <li key={i.seq} className="ticker-turn">
-                {i.text}
-              </li>
-            ) : (
-              <li key={i.seq} className={cx('ticker-item', KIND_CLASS[i.kind], i.mine && 'tk-mine')}>
-                {i.text}
-                {i.count > 1 ? ` x${i.count}` : ''}
-              </li>
-            ),
-          )}
-          <li className="muted small ticker-foot">
-            Opponent pacing: {pacing === 0 ? 'off' : `${pacing / 1000}s`} (Menu &gt; Pacing)
-          </li>
-        </ol>
-      )}
-    </div>
-  );
-}
 
 // ------------------------------------------------------------ combat arrows ----
 interface Pt {

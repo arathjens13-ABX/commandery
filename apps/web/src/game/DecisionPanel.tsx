@@ -244,7 +244,8 @@ function PriorityPanel({ d, title, ix, respond }: { d: DecisionOf<'priority'>; t
             If everyone passes: <strong>{passOutcome(g.view)}</strong>
           </span>
         )}
-        {free.filter((a) => a !== pa.plain).map((a) => (
+        {/* "Let all N resolve" sits with the group on the stack */}
+        {free.filter((a) => a !== pa.plain && a !== pa.group).map((a) => (
           <ActionButton key={a.id} a={a} onGo={() => go(a)} keyHint={keyHint(a)} />
         ))}
         {!d.manualAllowed && <span className="muted small">(manual tools unavailable)</span>}
