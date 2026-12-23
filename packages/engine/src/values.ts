@@ -476,6 +476,12 @@ export function registerCoreValues(): void {
     return o.counters[t] ?? 0;
   });
   for (const c of ['Threshold', 'Delirium', 'Hellbent', 'Metalcraft']) registerBoolValue('Count$' + c, (ctx) => conditionOk(ctx, { Condition: c }));
+  // how the spell was cast (Baleful Mastery: AltCostPaid; Avacyn's Judgment: Count$Madness.X.2; Adipose Offspring: Count$Emerged.T.1)
+  const castAlt = (ctx: Ctx): string | undefined => ctx.item?.alt ?? ctx.source?.cast?.alt;
+  registerBoolValue('Count$AltCost', (ctx) => { const a = castAlt(ctx); return !!a && a !== 'cast' && a !== 'mayplay' && a !== 'free'; });
+  registerValue('AltCostPaid', (ctx) => { const a = castAlt(ctx); return a && a !== 'cast' && a !== 'mayplay' && a !== 'free' ? 1 : 0; });
+  registerBoolValue('Count$Madness', (ctx) => castAlt(ctx) === 'madness');
+  registerBoolValue('Count$Emerged', (ctx) => castAlt(ctx) === 'emerge');
   registerBoolValue('Count$Kicked', (ctx) => ((ctx.item?.kicked ?? ctx.source?.cast?.kicked ?? 0) > 0));
   registerBoolValue('Count$OptionalGenericCostPaid', (ctx) => optionalPaid(ctx));
   registerBoolValue('Count$Bargained', (ctx) => bargained(ctx));
