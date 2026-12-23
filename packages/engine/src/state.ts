@@ -192,6 +192,8 @@ export interface Mods {
   /** CantHaveKeyword$: removed after every other ability-layer effect, so later grants don't stick (Arcane Lighthouse) */
   cantHaveKeywords?: string[];
   removeAllAbilities?: boolean;
+  /** "becomes a ... named Vitu-Ghazi" (Animate Name$) */
+  setName?: string;
   /** Raw lines of activated abilities it loses (Licids: "loses this ability") */
   removeAbilityRaw?: string[];
   /** Marks a Licid-style Animate: its revert ability ends every effect with this flag from the same source */

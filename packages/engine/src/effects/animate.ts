@@ -42,6 +42,7 @@ function build(ctx: Parameters<typeof num>[0], ab: Parameters<typeof num>[1]): M
     if (p.OverwriteColors === 'True') m.setColors = cols; else m.addColors = cols;
   }
   if (p.RemoveAllAbilities === 'True') m.removeAllAbilities = true;
+  if (p.Name) m.setName = p.Name.replace(/; /g, ', ');
   if (p.AddAllCreatureTypes === 'True') m.allCreatureTypes = true;
   // "loses all other card types" (Kenrith's Transformation-likes): every card type it doesn't gain
   if (p.RemoveCardTypes === 'True') m.removeTypes = [...CARD_TYPES].filter((t) => !(m.addTypes ?? []).includes(t));
@@ -77,7 +78,7 @@ function build(ctx: Parameters<typeof num>[0], ab: Parameters<typeof num>[1]): M
   if (p.CantHaveKeyword) m.cantHaveKeywords = p.CantHaveKeyword.split(/\s*&\s*/).map((x) => x.trim());
   return m;
 }
-const PARAMS = ['AtEOT', 'AddAllCreatureTypes', 'RemoveAllAbilities', 'RemoveCardTypes', 'RemoveLandTypes', 'RemoveEnchantmentTypes', 'Triggers', 'Abilities', 'staticAbilities', 'StaticAbilities', 'Replacements', 'sVars', 'Power', 'Toughness', 'Types', 'RemoveTypes', 'RemoveCreatureTypes', 'Colors', 'OverwriteColors', 'Keywords', 'RemoveKeywords', 'CantHaveKeyword', 'HiddenKeywords', 'Duration', 'Defined', 'ValidTgts', 'RememberAnimated', 'Permanent', 'Crew', 'RemoveThisAbility', 'RevertCost'];
+const PARAMS = ['Name', 'AtEOT', 'AddAllCreatureTypes', 'RemoveAllAbilities', 'RemoveCardTypes', 'RemoveLandTypes', 'RemoveEnchantmentTypes', 'Triggers', 'Abilities', 'staticAbilities', 'StaticAbilities', 'Replacements', 'sVars', 'Power', 'Toughness', 'Types', 'RemoveTypes', 'RemoveCreatureTypes', 'Colors', 'OverwriteColors', 'Keywords', 'RemoveKeywords', 'CantHaveKeyword', 'HiddenKeywords', 'Duration', 'Defined', 'ValidTgts', 'RememberAnimated', 'Permanent', 'Crew', 'RemoveThisAbility', 'RevertCost'];
 
 registerEffect('Animate', {
   handledParams: PARAMS,
