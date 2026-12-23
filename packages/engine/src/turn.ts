@@ -14,7 +14,7 @@ import { paradigmTriggers } from './stack.js';
 import type { Gen } from './util.js';
 import { seedFromString } from './rng.js';
 import { emptyPool } from './mana.js';
-import { createCardObject, drawCards, moveObject, shuffleLibrary } from './ops.js';
+import { createCardObject, drawCards, moveObject, removeCounters, shuffleLibrary } from './ops.js';
 import { chars, hasKeyword } from './characteristics.js';
 import { checkpoint, priorityRound } from './priority.js';
 import { emit, emitDiscardedAll } from './events.js';
@@ -408,6 +408,8 @@ function* untapStep(g: G): Gen<void> {
     if (o.special?.['exerted'] !== undefined) { delete o.special['exerted']; continue; }
     if (o.special?.['skipNextUntap'] !== undefined) { delete o.special['skipNextUntap']; if (o.tapped) continue; }
     if (!o.tapped) continue;
+    // stun counter (122.1g): instead of untapping, remove one stun counter
+    if ((o.counters['STUN'] ?? 0) > 0) { removeCounters(g, { kind: 'object', id: o.id }, 'STUN', 1); g.log(`${g.r(o)} doesn't untap (stun counter removed).`); continue; }
     if (queryStatic(g, 'DoesntUntap', o) || o.flags['noUntap'] || o.special?.['skipUntap']) continue;
     const rep = yield* applyReplacements(g, { type: 'Untap', card: o.id, player: o.controller });
     if (rep.prevented) continue;

@@ -17,6 +17,8 @@ import { announceTargets } from '../src/targeting.js';
 import { goaders } from '../src/combat.js';
 import { pend, respond, drive, nameOf, namesIn, stopAt } from './helpers.js';
 import { setup, c } from './boardSetup.js';
+import { advanceToTurn } from './helpers.js';
+import { cleanupEffects } from '../src/priority.js';
 const find = (game: GameImpl, name: string, pid?: PlayerId) => game.g.s.battlefield.find((id) => game.g.s.objects[id].cardId === c(name).id && (!pid || game.g.s.objects[id].controller === pid)) as ObjectId;
 type Answer = (d: ReturnType<typeof pend>['decision'], gm: GameImpl) => unknown;
 function act(game: GameImpl, pick: (a: { type: string; card?: string; label: string }) => boolean, answer?: Answer) {
@@ -528,5 +530,94 @@ describe('Batch 83 replacements', () => {
     expect(removeCounters(game.g, { kind: 'object', id: theirs }, 'STUN', 1)).toBe(0);
     expect(removeCounters(game.g, { kind: 'object', id: theirs }, 'P1P1', 1)).toBe(1);
     expect(removeCounters(game.g, { kind: 'object', id: mine }, 'STUN', 1)).toBe(1);
+  });
+});
+describe('Stun, shield and finality counters', () => {
+  it('stun: a tapped creature skips one untap and loses a counter; untaps the turn after', () => {
+    const { game, me } = setup(['Grizzly Bears'], []);
+    const id = find(game, 'Grizzly Bears', me)!;
+    const o = objOf(game, id);
+    o.tapped = true; o.counters['STUN'] = 1; game.g.touch();
+    advanceToTurn(game, game.g.s.turn + 2, 'main1');
+    expect(objOf(game, id).tapped).toBe(true);
+    expect(objOf(game, id).counters['STUN'] ?? 0).toBe(0);
+    advanceToTurn(game, game.g.s.turn + 2, 'main1');
+    expect(objOf(game, id).tapped).toBe(false);
+  });
+  it('shield: prevents damage once and saves from destroy once; with none left it dies', () => {
+    const { game, me } = setup(['Grizzly Bears'], []);
+    const id = find(game, 'Grizzly Bears', me)!;
+    objOf(game, id).counters['SHIELD'] = 2; game.g.touch();
+    const gen = dealDamage(game.g, null, { kind: 'object', id }, 5);
+    while (!gen.next().done) { /* no decisions */ }
+    expect(objOf(game, id).damage).toBe(0);
+    expect(objOf(game, id).counters['SHIELD']).toBe(1);
+    run(game, me, undefined, 'Destroy', { Defined: 'Self' });
+    run(game, me, id, 'Destroy', { Defined: 'Self' });
+    performSBA(game.g);
+    expect(find(game, 'Grizzly Bears', me)).toBeDefined();
+    expect(objOf(game, id).counters['SHIELD'] ?? 0).toBe(0);
+    run(game, me, id, 'Destroy', { Defined: 'Self' });
+    performSBA(game.g);
+    expect(find(game, 'Grizzly Bears', me)).toBeUndefined();
+  });
+  it('finality: a creature with a finality counter that dies is exiled instead', () => {
+    const { game, me } = setup(['Grizzly Bears'], []);
+    const id = find(game, 'Grizzly Bears', me)!;
+    objOf(game, id).counters['FINALITY'] = 1; game.g.touch();
+    run(game, me, id, 'Destroy', { Defined: 'Self' });
+    performSBA(game.g);
+    expect(game.g.s.lists[me].graveyard.length).toBe(0);
+    expect(game.g.s.lists[me].exile.length).toBe(1);
+  });
+});
+
+describe('Doesn\'t untap', () => {
+  it('Dungeon Geists: the tapped creature stays tapped through its controller\'s untap steps while Geists lives', () => {
+    const { game, me, opp } = setup([], ['Dungeon Geists'], ['Grizzly Bears'], [], 2);
+    const bears = find(game, 'Grizzly Bears', opp)!;
+    addMana(game, me, { U: 3, C: 2 });
+    game.refreshPending();
+    castName(game, 'Dungeon Geists', both(targetIs({ kind: 'object', id: bears })));
+    expect(objOf(game, bears).tapped).toBe(true);
+    advanceToTurn(game, game.g.s.turn + 1, 'main1');
+    advanceToTurn(game, game.g.s.turn + (game.g.s.activePlayer === opp ? 0 : 1), 'main1');
+    expect(game.g.s.activePlayer).toBe(opp);
+    expect(objOf(game, bears).tapped).toBe(true);
+    // Geists leaves: it untaps at the next untap step
+    const geists = find(game, 'Dungeon Geists', me)!;
+    run(game, me, geists, 'Destroy', { Defined: 'Self' });
+    performSBA(game.g);
+    advanceToTurn(game, game.g.s.turn + 2, 'main1');
+    expect(objOf(game, bears).tapped).toBe(false);
+  });
+  it('Sleep: taps only the target player\'s creatures, and they miss their next untap step only', () => {
+    const { game, me, opp } = setup(['Grizzly Bears'], ['Sleep'], ['Grizzly Bears'], [], 2);
+    const mine = find(game, 'Grizzly Bears', me)!;
+    const theirs = find(game, 'Grizzly Bears', opp)!;
+    addMana(game, me, { U: 3, B: 3, C: 3 });
+    game.refreshPending();
+    castName(game, 'Sleep', both(targetIs({ kind: 'player', id: opp })));
+    expect(objOf(game, theirs).tapped).toBe(true);
+    expect(objOf(game, mine).tapped).toBe(false);
+    advanceToTurn(game, game.g.s.turn + 1, 'main1');
+    expect(game.g.s.activePlayer).toBe(opp);
+    expect(objOf(game, theirs).tapped).toBe(true);
+    advanceToTurn(game, game.g.s.turn + 2, 'main1');
+    expect(objOf(game, theirs).tapped).toBe(false);
+  });
+});
+
+describe('Control for as long as you control the source', () => {
+  it('Dragonlord Silumgar: the stolen creature goes back when Silumgar dies', () => {
+    const { game, me, opp } = setup([], [], ['Grizzly Bears'], [], 2);
+    const bears = find(game, 'Grizzly Bears', opp)!;
+    castFree(game, me, 'Dragonlord Silumgar', both(targetIs({ kind: 'object', id: bears })));
+    expect(objOf(game, bears).controller).toBe(me);
+    const sil = find(game, 'Dragonlord Silumgar', me)!;
+    run(game, me, sil, 'Destroy', { Defined: 'Self' });
+    performSBA(game.g);
+    cleanupEffects(game.g);
+    expect(objOf(game, bears).controller).toBe(opp);
   });
 });

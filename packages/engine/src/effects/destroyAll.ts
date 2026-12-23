@@ -1,3 +1,4 @@
+import { onlyTargetedPlayers } from './util.js';
 import { registerEffect } from '../registry.js';
 import { destroyObject } from '../ops.js';
 import { matchesFilter, filterCtxFor } from '../filters.js';
@@ -12,7 +13,7 @@ registerEffect('DestroyAll', {
     if (!fc.targets) fc.targets = ctx.targets;
     if (!fc.remembered) fc.remembered = ctx.remembered;
     fc.remembered = ctx.remembered;
-    const victims = g.inZone('battlefield').filter((o) => matchesFilter(fc, ab.params.ValidCards ?? 'Permanent', o));
+    const victims = onlyTargetedPlayers(ctx, ab, g.inZone('battlefield').filter((o) => matchesFilter(fc, ab.params.ValidCards ?? 'Permanent', o)));
     for (const o of victims) {
       const cur = g.obj(o.id);
       if (!cur || cur.zone !== 'battlefield') continue;

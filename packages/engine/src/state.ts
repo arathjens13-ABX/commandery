@@ -145,7 +145,9 @@ export interface ContEffect {
   ts: number;
   controller: PlayerId;
   source?: ObjectId;
-  duration: 'eot' | 'forever' | 'yourNextTurn' | 'whileSource' | 'endOfCombat' | 'untilLeaves';
+  duration: 'eot' | 'forever' | 'yourNextTurn' | 'whileSource' | 'whileControl' | 'endOfCombat' | 'untilLeaves';
+  /** GainControl LoseControl$ lists: the effect also ends when the source's controller changes / when the (tapped) source untaps. Used with duration 'whileSource'. */
+  ends?: { loseControl?: boolean; untap?: boolean };
   /** for 'yourNextTurn': expires when this player's next turn begins. */
   untilPlayer?: PlayerId;
   /** turn number in which created (for eot / yourNextTurn) */
