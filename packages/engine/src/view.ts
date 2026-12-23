@@ -40,7 +40,7 @@ export function canSee(g: G, viewer: PlayerId | null, o: GameObject, extra?: Set
       if (viewer && o.owner === viewer) return true;
       return revealedTo(g, viewer, o.id);
     }
-    case 'battlefield': return !o.faceDown || (viewer !== null && o.controller === viewer);
+    case 'battlefield': return !o.faceDown || (viewer !== null && (o.controller === viewer || !!g.s.turnInfo.lookFaceDown?.includes(viewer)));
     // face-down exile: its owner may look, unless the exiling effect said who may ("you may look at those cards": WithMayLook)
     case 'exile': return !o.faceDown || (viewer !== null && (o.special?.lookBy !== undefined ? o.special.lookBy === viewer : o.owner === viewer));
     case 'stack': return !o.faceDown || (viewer !== null && o.controller === viewer);

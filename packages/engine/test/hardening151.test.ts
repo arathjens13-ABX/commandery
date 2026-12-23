@@ -135,7 +135,7 @@ describe('Volo, Itinerant Scholar', () => {
     cast('Grizzly Bears', 'Bear');
     cast('Grizzly Bears', 'Bear');
     cast('Llanowar Elves', 'Druid');
-    expect(String(game.g.s.objects[j.id].special?.notedTypes).split(',')).toEqual(['Bear', 'Druid']);
+    expect(game.g.s.objects[j.id].chosen.noted).toEqual(['Bear', 'Druid']);
     const hand = () => game.g.s.lists[me].hand.length;
     const n = hand();
     const volo = game.g.s.objects[find(game, 'Volo, Itinerant Scholar')];
