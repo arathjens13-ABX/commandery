@@ -8,7 +8,7 @@ import { resolveDefined } from '../defined.js';
 import { yesNo } from './util.js';
 
 registerEffect('ChangeTargets', {
-  handledParams: ['TargetType', 'ValidTgts', 'TgtPrompt', 'Defined', 'Optional', 'TgtZone'],
+  handledParams: ['TargetType', 'ValidTgts', 'TgtPrompt', 'Defined', 'Optional', 'TgtZone', 'DefinedMagnet', 'ChangeSingleTarget'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     const ids = new Set<string>();
@@ -39,6 +39,23 @@ registerEffect('ChangeTargets', {
         if (needs.some((n) => !n.legal.length)) continue;
       }
       if (!needs.length || needs.every((n) => n.legal.every((t) => (item.targets[n.key] ?? []).some((c) => c.id === t.id)))) continue;
+      // "change a target of that spell to CARDNAME" (Spellskite): the new target is fixed, and only one of them changes
+      if (ab.params.DefinedMagnet) {
+        const magnet = resolveDefined(ctx, ab.params.DefinedMagnet).objects[0]?.id;
+        const slots = needs.flatMap((n) => (n.legal.some((t) => t.id === magnet) && !(item.targets[n.key] ?? []).some((t) => t.id === magnet) ? (item.targets[n.key] ?? []).map((t, i) => ({ key: n.key, i, t })) : []));
+        if (!magnet || !slots.length) continue;
+        let pick = 0;
+        if (slots.length > 1) {
+          const resp = yield { kind: 'chooseOption', purpose: 'other', player: ctx.controller, sourceId: ctx.source?.id, prompt: `Which target of ${item.sourceName} changes?`, options: slots.map((s, j) => ({ id: String(j), label: s.t.kind === 'player' ? g.pn(s.t.id as never) : g.nameOf(g.obj(s.t.id)!) })), min: 1, max: 1, cancellable: false };
+          if (resp.kind === 'options') pick = Math.max(0, Number(resp.ids[0]) || 0);
+        }
+        const s = slots[pick] ?? slots[0];
+        item.targets = { ...item.targets, [s.key]: item.targets[s.key].map((t, i) => (i === s.i ? { kind: 'object' as const, id: magnet } : t)) };
+        g.log(`${g.pn(ctx.controller)} changes a target of ${item.sourceName} to ${g.r(magnet)}.`);
+        g.touch();
+        announceTargets(g, item, false, ctx.source ? g.nameOf(ctx.source) : ctx.item?.sourceName);
+        continue;
+      }
       if (ab.params.Optional === 'True' && !(yield* yesNo(ctx, ctx.controller, `Choose new targets for ${item.sourceName}?`))) continue;
       const r = yield* chooseTargetsFor(cx, needs, false, ctx.controller);
       if (!r || r === 'fail') continue;
