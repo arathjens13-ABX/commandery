@@ -293,3 +293,20 @@ registerEffect('Recruit', {
     }
   },
 });
+
+// Blight N (Lorwyn Eclipsed): put N -1/-1 counters on a creature you control (you choose it)
+registerEffect('Blight', {
+  handledParams: ['Defined', 'Num'],
+  *resolve(ctx, ab) {
+    const g = ctx.g;
+    const n = num(ctx, ab, 'Num', 1);
+    for (const who of playersOf(ctx, ab, 'You') as PlayerId[]) {
+      const cands = g.battlefieldOf(who).filter((o) => chars(g, o).types.includes('creature'));
+      if (!cands.length) continue;
+      const [pick] = yield* chooseCards(ctx, who, cands, 1, 1, `Blight ${n}: choose a creature you control`);
+      if (!pick) continue;
+      yield* putCountersOn(ctx, { kind: 'object', id: pick.id }, 'M1M1', n);
+      g.log(`${g.pn(who)} blights ${n}: ${g.r(pick)} gets ${n} -1/-1 counter${n === 1 ? '' : 's'}.`);
+    }
+  },
+});
