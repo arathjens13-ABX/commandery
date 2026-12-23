@@ -399,6 +399,7 @@ function countZone(zone: GameObject['zone'] | 'any' | GameObject['zone'][]): (ct
       case 'DifferentCardManaCost': return new Set(cs.map((c) => c.cmc)).size;
       case 'Colors': return new Set(cs.flatMap((c) => c.colors)).size;
       case 'CardTypes': return new Set(cs.flatMap((c) => c.types)).size;
+      case 'CardTypesPermanent': return new Set(cs.flatMap((c) => c.types).filter((t) => ['artifact', 'creature', 'enchantment', 'land', 'planeswalker', 'battle'].includes(t))).size;
       case 'CreatureType': return new Set(cs.flatMap((c) => c.subtypes)).size;
       default:
         if (agg.startsWith('CardCounters.')) { const t = counterKey(agg.slice(13)); return hits.reduce((a, o) => a + (o.counters[t] ?? 0), 0); }
@@ -449,6 +450,7 @@ export function registerCoreValues(): void {
   rv('Count$ValidBattlefield,Graveyard', countZone(['battlefield', 'graveyard']));
   rv('Count$ValidGraveyard,Battlefield', countZone(['battlefield', 'graveyard']));
   rv('Count$ValidGraveyard,Exile', countZone(['graveyard', 'exile']));
+  rv('Count$ValidExile,Graveyard', countZone(['exile', 'graveyard']));
   // "Count$LeftGraveyardThisTurn Card.YouOwn": cards that left a graveyard this turn (matched as they were)
   rv('Count$LeftGraveyardThisTurn', (ctx, arg) => {
     const fc = filterCtxFor(ctx.g, ctx.controller, ctx.source, ctx.svars);

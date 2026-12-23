@@ -268,6 +268,8 @@ function beginTurn(g: G): void {
   }
   s.prevActive = s.activePlayer;
   s.turnInfo = newTurnInfo();
+  // "the number of untapped lands they controlled at the beginning of this turn" (Power Surge)
+  { const t = (s.turnInfo.tally ??= {}); t[`surge:${s.activePlayer}`] = g.battlefieldOf(s.activePlayer).filter((o) => !o.tapped && chars(g, o).types.includes('land')).length; }
   s.stormCount = 0;
   const ap = g.player(s.activePlayer);
   s.turnsTaken[ap.id] = (s.turnsTaken[ap.id] ?? 0) + 1;
@@ -347,6 +349,7 @@ export function* takeTurn(g: G): Gen<void> {
     }
     if (step !== 'untap') yield* priorityRound(g);
     else yield* checkpoint(g);
+    if (step === 'end') { const t = (s.turnInfo.tally ??= {}); t.endsteps = (t.endsteps ?? 0) + 1; }
     // EndTurn / EndCombatPhase resolved: leave combat, then go to cleanup (724.1) or past the combat phase
     if (s.endTurnNow || s.endCombatNow) {
       if (s.combat) { s.combat = null; removeEffects(g, (e) => e.duration === 'endOfCombat'); }

@@ -1,13 +1,35 @@
 import { emit } from '../events.js';
 import { resolveDefined } from '../defined.js';
-import { registerEffect } from '../registry.js';
+import { registerEffect, type Ctx } from '../registry.js';
+import { filterCtxOf, matchesFilter } from '../filters.js';
 import { moveObject } from '../ops.js';
 import { chars } from '../characteristics.js';
 import { applyReplacements } from '../replace.js';
-import type { ZoneName } from '@commandery/shared';
+import type { TargetRef, ZoneName } from '@commandery/shared';
+
+/** What a Counter effect counters: its targets, or the spells and abilities its Defined$ names. */
+function countered(ctx: Ctx, def: string | undefined): TargetRef[] {
+  const g = ctx.g;
+  if (!def) return ctx.targets;
+  const obj = (id: string): TargetRef => ({ kind: 'object', id });
+  // "counter that spell or ability" after becoming its target (Kira)
+  if (def === 'TriggeredSourceSA') { const id = ctx.event?.extra?.itemId; return typeof id === 'string' ? [obj(id)] : []; }
+  if (!def.startsWith('ValidStack ')) return resolveDefined(ctx, def).objects.map((o) => obj(o.id));
+  // "counter all spells and abilities your opponents control" (Glen Elendra's Answer, Summary Dismissal)
+  const specs = def.slice(11).split(',');
+  const fc = filterCtxOf(ctx);
+  return g.s.stack.filter((i) => i.id !== ctx.item?.id && specs.some((spec) => {
+    const [kind, ...rest] = spec.split('.');
+    const theirs = rest.join('.').includes('OppCtrl') ? g.opponents(ctx.controller).includes(i.controller) : true;
+    if (kind === 'Activated' || kind === 'Triggered') return theirs && i.kind === kind.toLowerCase();
+    if (kind === 'Ability') return theirs && i.kind !== 'spell';
+    const o = i.kind === 'spell' ? g.obj(i.id) : undefined;
+    return !!o && matchesFilter(fc, spec === 'Spell' ? 'Card' : spec.replace(/^Spell\./, 'Card.'), o);
+  })).map((i) => obj(i.id));
+}
 
 registerEffect('Counter', {
-  handledParams: ['TargetType', 'Destination', 'ValidTgts', 'RememberCountered', 'UnlessCost', 'UnlessPayer', 'SubAbility', 'ForgetCounter', 'RememberCounteredCMC', 'DestinationChoice', 'Defined'],
+  handledParams: ['TargetType', 'Destination', 'ValidTgts', 'RememberCountered', 'UnlessCost', 'UnlessPayer', 'SubAbility', 'ForgetCounter', 'RememberCounteredCMC', 'DestinationChoice', 'Defined', 'RememberCounteredSA'],
   aiKind: 'counter',
   *resolve(ctx, ab) {
     const g = ctx.g;
@@ -16,8 +38,7 @@ registerEffect('Counter', {
     const libPos: 'top' | 'bottom' | undefined = raw === 'TopOfLibrary' ? 'top' : raw === 'BottomOfLibrary' ? 'bottom' : undefined;
     const dest = (libPos ? 'library' : raw.toLowerCase()) as ZoneName;
     // "counter that spell" (Defined$ TriggeredSpellAbility) instead of a target
-    const found = ab.params.Defined ? resolveDefined(ctx, ab.params.Defined) : undefined;
-    for (const t of found ? found.objects.map((o) => ({ kind: 'object' as const, id: o.id })) : ctx.targets) {
+    for (const t of countered(ctx, ab.params.Defined)) {
       if (t.kind !== 'object') continue;
       // an activated or triggered ability on the stack (Disallow, Stifle, Tale's End): it is removed without resolving (and nothing goes to a graveyard)
       const abIdx = g.s.stack.findIndex((i) => i.id === t.id && i.kind !== 'spell');
@@ -25,6 +46,7 @@ registerEffect('Counter', {
         const ai = g.s.stack[abIdx];
         g.s.stack.splice(abIdx, 1);
         g.log(`${ai.sourceName}'s ${ai.kind} ability is countered.`);
+        if (ab.params.RememberCounteredSA === 'True') ctx.remembered.push(ai.id);
         g.touch();
         continue;
       }
@@ -48,7 +70,7 @@ registerEffect('Counter', {
       const moved = yield* moveObject(g, o.id, to, pos ? { position: pos } : {});
       g.log(`${g.r(moved ?? o)} is countered.`);
       emit(g, { type: 'Countered', card: moved?.id ?? o.id, oldId: o.id, player: ctx.controller, source: ctx.source?.id } as never);
-      if (moved && ab.params.RememberCountered === 'True') ctx.remembered.push(moved.id);
+      if (moved && (ab.params.RememberCountered === 'True' || ab.params.RememberCounteredSA === 'True')) ctx.remembered.push(moved.id);
       if (ab.params.RememberCounteredCMC === 'True') ctx.scratch.rememberedNumber = (Number(ctx.scratch.rememberedNumber) || 0) + chars(g, moved ?? o).cmc;
     }
   },

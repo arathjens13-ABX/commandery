@@ -53,12 +53,24 @@ function remToResult(ctx: Ctx, list: string[], out: DefinedResult, lki = false):
   }
 }
 
+/** The card whose static or effect gave the source the ability that is resolving. */
+export function originalHost(ctx: Ctx): GameObject | undefined {
+  const id = ctx.item?.ability.params.OriginalHostId;
+  return id ? objOrLki(ctx, id) : undefined;
+}
+
 /** Resolve `Defined$ X` (may be a comma list). */
 export function resolveDefined(ctx: Ctx, def: string | undefined, ownTargets?: TargetRef[]): DefinedResult {
   const out: DefinedResult = { objects: [], players: [] };
   if (!def) return out;
   const g = ctx.g;
   const ev = ctx.event;
+  // "Player.controlsEnchantment,controlsArtifact": each player with either, once
+  if (/^Player\.controls\w+,controls/.test(def)) {
+    const fc = filterCtxOf(ctx);
+    for (const p of g.alivePlayers()) if (def.slice(7).split(',').some((alt) => matchesFilter(fc, `Player.${alt}`, p.id))) out.players.push(p.id);
+    return out;
+  }
   // "AttachedTo Targeted.Aura,Equipment" is one item: the comma lists kinds of attachment
   for (const raw of (/^AttachedTo /.test(def) ? [def] : def.split(/\s*&\s*|,(?![^<]*>)/))) {
     const d = raw.trim();
@@ -200,6 +212,52 @@ export function resolveDefined(ctx: Ctx, def: string | undefined, ownTargets?: T
       }
       case 'ChosenPlayer': case 'Player.Chosen': case '.Chosen': if (ctx.source?.chosen.player) out.players.push(ctx.source.chosen.player); break;
       case 'You.Controller': break;
+      // abilities granted by another card name that card (Blazing Torch, Hold for Ransom)
+      case 'OriginalHost': case 'OriginalHostController': {
+        const host = originalHost(ctx);
+        if (host) { if (d === 'OriginalHost') out.objects.push(host); else out.players.push(host.controller); }
+        break;
+      }
+      // the card whose effect made this ability (Stensian Sanguinist, Glorious End)
+      case 'EffectSource': { const o = ctx.source ?? ctx.sourceLki?.obj; if (o) out.objects.push(o); break; }
+      case 'SourceController': { const o = ctx.source ?? ctx.sourceLki?.obj; out.players.push(o?.controller ?? ctx.controller); break; }
+      case 'DefendingPlayer': {
+        const id = ctx.source?.id ?? ctx.sourceLki?.obj.id;
+        const at = g.s.combat?.attackers.find((a) => a.id === id);
+        if (at) out.players.push(at.defender);
+        else if (ev?.defender?.kind === 'player') out.players.push(ev.defender.id);
+        break;
+      }
+      case 'TriggeredObjectLKICopy': case 'TriggeredObject': { const id = ev?.card; const o = id ? objOrLki(ctx, id) : undefined; if (o) out.objects.push(o); break; }
+      case 'TriggeredTargetController': {
+        if (ev?.target?.kind === 'player') out.players.push(ev.target.id);
+        else if (ev?.target) { const o = objOrLki(ctx, ev.target.id); if (o) out.players.push(o.controller); }
+        break;
+      }
+      case 'TriggeredBlockerController': for (const a of ev?.blockers ?? []) { const o = objOrLki(ctx, a); if (o && !out.players.includes(o.controller)) out.players.push(o.controller); } break;
+      case 'TriggeredSourcesController': {
+        const ids = (ev?.extra?.sources as string[] | undefined) ?? (ev?.source ? [ev.source] : []);
+        for (const id of ids) { const o = objOrLki(ctx, id); if (o && !out.players.includes(o.controller)) out.players.push(o.controller); }
+        break;
+      }
+      // the spell or ability that targeted (BecomesTarget): its controller
+      case 'TriggeredSourceSAController': if (ev?.player) out.players.push(ev.player); break;
+      case 'TriggeredSourceSA': { const id = ev?.extra?.itemId as string | undefined; const o = id ? g.obj(id) : undefined; if (o && o.zone === 'stack') out.objects.push(o); break; }
+      case 'TriggeredSpellAbilityTargets': {
+        const it = g.s.stack.find((i) => i.id === ev?.card);
+        if (it) refToResult(ctx, Object.values(it.targets).flat(), out);
+        break;
+      }
+      case 'TriggeredCardOpponent': { const o = ev?.card ? objOrLki(ctx, ev.card) : undefined; if (o) out.players.push(...g.opponents(o.controller)); break; }
+      case 'NonTriggeredCardController': case 'NonTriggeredCardOwner': {
+        const o = ev?.card ? objOrLki(ctx, ev.card) : undefined;
+        const not = o ? (d === 'NonTriggeredCardOwner' ? o.owner : o.controller) : ev?.player;
+        for (const p of g.alivePlayers()) if (p.id !== not) out.players.push(p.id);
+        break;
+      }
+      // the creature that got the counters paid as a cost (Grub: blight)
+      case 'CounterPutCards': for (const c of (ctx.scratch.counterPut as GameObject[] | undefined) ?? []) { const o = g.obj(c.id); if (o) out.objects.push(o); } break;
+      case 'Tapped': for (const c of (ctx.scratch.tapped as GameObject[] | undefined) ?? []) { const o = objOrLki(ctx, c.id); if (o) out.objects.push(o); } break;
       case 'TriggeredCards': { const ids = (ev?.extra?.cards as string[] | undefined) ?? (ev?.card ? [ev.card] : []); for (const id of ids) { const o = objOrLki(ctx, id); if (o) out.objects.push(o); } break; }
       case 'TriggeredCard': case 'TriggeredNewCard': case 'TriggeredNewCardLKICopy': if (ev?.card) { const o = objOrLki(ctx, ev.card); if (o) out.objects.push(o); } break;
       // a card that just entered the battlefield is its own "LKI copy" (Frontier Siege's fight); otherwise the card as it last existed
@@ -272,7 +330,19 @@ export function resolveDefined(ctx: Ctx, def: string | undefined, ownTargets?: T
           for (const o of g.inZone('battlefield')) if (hosts.has(o.attachedTo ?? o.lastAttachedTo ?? '') && chars(g, o).subtypes.some((s) => kinds.includes(s.toLowerCase()))) out.objects.push(o);
           break;
         }
-        if (d.startsWith('ValidStack ')) {
+        // "Creature.blockedBySource", "Equipment.YouCtrl": a card type narrows the battlefield
+        if (/^(Creature|Permanent|Artifact|Enchantment|Land|Planeswalker|Aura|Equipment)(\.|$)/.test(d)) {
+          const fc = filterCtxOf(ctx);
+          for (const o of g.inZone('battlefield')) if (matchesFilter(fc, d, o)) out.objects.push(o);
+        } else if (/^ValidAll /.test(d)) {
+          const fc = filterCtxOf(ctx);
+          for (const zone of ['battlefield', 'graveyard', 'hand', 'exile', 'library'] as const)
+            for (const o of zone === 'battlefield' ? g.inZone(zone) : g.s.seatOrder.flatMap((pid) => g.inZone(zone, pid))) if (matchesFilter(fc, d.slice(9), o)) out.objects.push(o);
+        } else if (d.startsWith('Spawner>')) {
+          // read in the context of the ability that made this one, which shares its event
+          const r = resolveDefined(ctx, d.slice(8), ownTargets);
+          out.objects.push(...r.objects); out.players.push(...r.players);
+        } else if (d.startsWith('ValidStack ')) {
           // "copy each other spell you control" (spells only: abilities on the stack aren't objects here)
           const spec = d.slice(11);
           if (/Activated|Triggered|Ability/.test(spec)) throw new UnsupportedDefined(d);

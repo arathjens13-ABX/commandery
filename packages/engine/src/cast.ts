@@ -1881,6 +1881,7 @@ export function* castSpell(g: G, player: PlayerId, objId: ObjectId, optionKey: n
   const ti = g.s.turnInfo;
   (ti.cast[player] ??= []).push({ id: moved.id, cardId: moved.cardId, types: chNow.types, cmc: chNow.cmc, colors: chNow.colors });
   g.player(player).spellsCast++;
+  g.player(player).spellsCastGame = (g.player(player).spellsCastGame ?? 0) + 1;
   g.s.stormCount++;
   // "The first spell you cast each turn has cascade" (Maelstrom Nexus): counting this spell must not take the grant away from it
   g.touch();
