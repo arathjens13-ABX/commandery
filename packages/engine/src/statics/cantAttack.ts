@@ -4,9 +4,18 @@ import { matchSubject } from './common.js';
 import { matchesFilter } from '../filters.js';
 import { staticFc } from './common.js';
 import type { GameObject } from '../state.js';
+import type { PlayerId } from '@commandery/shared';
+import type { StaticCtx } from '../registry.js';
 
+/** UnlessDefender$: a player property, optionally negated. "controls<filter>" is matched by hand, its filter has '.' and '+' of its own. */
+function defenderIs(sc: StaticCtx, spec: string, p: PlayerId): boolean {
+  if (spec.startsWith('!')) return !defenderIs(sc, spec.slice(1), p);
+  const fc = staticFc(sc);
+  if (spec.startsWith('controls')) return sc.g.battlefieldOf(p).some((o) => matchesFilter({ ...fc, controller: p }, spec.slice('controls'.length), o));
+  return matchesFilter(fc, `Player.${spec}`, p);
+}
 registerStatic('CantAttack', {
-  handledParams: ['ValidCard', 'Target', 'DefenderNotNearestToYouInChosenDirection', 'EffectZone', 'Description', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone'],
+  handledParams: ['ValidCard', 'Target', 'UnlessDefender', 'DefenderNotNearestToYouInChosenDirection', 'EffectZone', 'Description', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone'],
   applies(sc, subject, extra) {
     if (!subject || typeof subject === 'string') return false;
     if (!matchSubject(sc, 'ValidCard', subject)) return false;
@@ -16,6 +25,9 @@ registerStatic('CantAttack', {
       const dir = sc.source.chosen?.direction ?? sc.g.s.lastDirection ?? 'left';
       return extra.defender !== nextInDirection(sc.g, subject.controller, dir);
     }
+    // "can't attack unless defending player controls an Island / is poisoned / ..."
+    const unless = sc.st.params.UnlessDefender;
+    if (unless) return !!extra?.defender && !defenderIs(sc, unless, extra.defender as PlayerId);
     const tgt = sc.st.params.Target;
     if (tgt && extra?.defender) return matchesFilter(staticFc(sc), tgt, extra.defender as string);
     if (tgt && !extra?.defender) return false; // a restricted "can't attack X" only matters when a defender is known
@@ -60,6 +72,9 @@ registerStatic('CantAttackUnless', {
       const dir = sc.source.chosen?.direction ?? sc.g.s.lastDirection ?? 'left';
       return extra.defender !== nextInDirection(sc.g, subject.controller, dir);
     }
+    // "can't attack unless defending player controls an Island / is poisoned / ..."
+    const unless = sc.st.params.UnlessDefender;
+    if (unless) return !!extra?.defender && !defenderIs(sc, unless, extra.defender as PlayerId);
     const tgt = sc.st.params.Target;
     if (tgt && extra?.defender) return tgt.split(',').some((t) => matchesFilter(staticFc(sc), t, extra.defender as string));
     return !tgt;

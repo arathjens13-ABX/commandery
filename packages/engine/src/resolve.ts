@@ -117,18 +117,13 @@ function* runOneInner(ctx: Ctx, ab: ScriptAbility): Gen<void> {
   if (p.UnlessCost) {
     // Forge's default payer is the targeted object's controller: "counter target spell unless its controller pays {3}"
     const payers = resolveDefinedPlayers(ctx, p.UnlessPayer ?? (ab.api === 'Counter' && ctx.targets.length ? 'TargetedController' : 'You'));
-    if (p.UnlessSwitched === 'True') {
-      // "If [payer] pays [cost], [effect]": the effect only happens when the cost is paid (each payer in turn order)
-      // "any player may pay; if a player does, ..." (Temporal Extortion): one payment is enough
-      let paid = false;
-      for (const payer of payers) if ((paid = yield* offerUnlessCost(ctx, payer, p.UnlessCost, true, true))) break;
-      if (!paid) return;
-    } else {
-      for (const payer of payers) {
-        const paid = yield* offerUnlessCost(ctx, payer, p.UnlessCost);
-        if (paid) return; // "unless" paid: effect doesn't happen
-      }
-    }
+    const switched = p.UnlessSwitched === 'True';
+    // switched: "If [payer] pays [cost], [effect]", and one payment from any of them is enough (Temporal Extortion)
+    let paid = false;
+    for (const payer of payers) if ((paid = yield* offerUnlessCost(ctx, payer, p.UnlessCost, switched, switched))) break;
+    // UnlessResolveSubs$: "if they pay, ..." / "if they don't, ..." sub-abilities; without it the chain goes on either way
+    if (p.UnlessResolveSubs && (p.UnlessResolveSubs === 'WhenPaid') !== paid) ctx.scratch.__abortChain = true;
+    if (paid !== switched) return; // "unless" paid: the effect doesn't happen
   }
   try {
     yield* h.resolve(ctx, ab);

@@ -17,6 +17,7 @@ import { getEffect, getKeyword, keywordName, keywordArg } from './registry.js';
 import { castSpecial } from './effects/play.js';
 import { ctxFor, runChain, describe } from './resolve.js';
 import { collectNeeds, chooseTargetsFor, announceTargets } from './targeting.js';
+import type { CostStrike } from './statics/costs.js';
 import { moveObject, tapObject, loseLife, addCounters, newObject } from './ops.js';
 import { filterCtxFor, matchesFilter } from './filters.js';
 import { emit } from './events.js';
@@ -314,11 +315,46 @@ export function costModifiers(g: G, player: PlayerId, obj: GameObject, targets?:
   return raise - reduce;
 }
 
+/** XMax$ ("X can't be greater than the life you've gained this turn"); an expression the engine can't read leaves the cap alone. */
+function capX(g: G, player: PlayerId, source: GameObject, svars: Record<string, string>, expr: string | undefined, max: number): number {
+  if (expr === undefined) return max;
+  try { return Math.max(0, Math.min(max, evalNum(ctxFor(g, { controller: player, source, svars }), expr))); } catch { return max; }
+}
+
+/** Takes coloured reductions off the cost. Run after increases, so a raised cost can absorb them (601.2f). */
+function strikeColors(g: G, player: PlayerId, obj: GameObject, slots: CostSlot[], targets?: string[], alt?: string): CostSlot[] {
+  const strike: CostStrike[] = [];
+  staticAmount(g, 'ReduceCost', obj, { player, targets, alt, strike });
+  let out = slots;
+  for (const { sym, keepGeneric } of strike) {
+    if (/^\d+$/.test(sym)) { out = addGeneric(out, -Number(sym)); continue; }
+    const i = out.findIndex((sl) => sl.t === 'color' && sl.c === sym);
+    if (i >= 0) out = [...out.slice(0, i), ...out.slice(i + 1)];
+    else if (!keepGeneric) out = addGeneric(out, -1);
+  }
+  return out;
+}
+
+const MANA_TEXT = /^[WUBRGCXP/\d ]+$/;
 /** Coloured cost increases that apply to this spell (RaiseCost$ with a mana string: Jade Leech, Sapphire Leech). */
 export function coloredRaises(g: G, player: PlayerId, obj: GameObject, targets?: string[], alt?: string): string[] {
   const collect: string[] = [];
   staticAmount(g, 'RaiseCost', obj, { player, targets, alt, collect });
-  return collect;
+  return collect.filter((c) => MANA_TEXT.test(c));
+}
+
+/** The non-mana additional costs of casting a spell: its own SP$ Cost$, plus RaiseCost statics ("sacrifice a creature", "3 life"). */
+export function addedCostParts(g: G, player: PlayerId, obj: GameObject, face: CardFace | Chars, targets?: string[], alt?: string): ParsedCosts | null {
+  const collect: string[] = [];
+  staticAmount(g, 'RaiseCost', obj, { player, targets, alt, collect });
+  let out = spellAdditionalParts(face);
+  for (const text of collect) {
+    if (MANA_TEXT.test(text)) continue;
+    const pc = parseCosts(text);
+    if (pc.unsupported.length || pc.slots.length || pc.tap || pc.untap) continue;
+    out = out ? { ...out, parts: [...out.parts, ...pc.parts] } : { ...pc, manaText: '', hasX: false };
+  }
+  return out;
 }
 
 export function commanderTax(g: G, player: PlayerId, obj: GameObject): number {
@@ -1078,7 +1114,8 @@ export function totalCastSlots(g: G, player: PlayerId, opt: CastOption, x: numbe
   let slots = [...opt.slots, ...kickerExtra];
   slots = resolveX(slots, x);
   slots = addGeneric(slots, commanderTax(g, player, opt.obj) + costModifiers(g, player, opt.obj, targets, opt.alt));
-  for (const rc of coloredRaises(g, player, opt.obj, targets, opt.alt)) slots = [...slots, ...parseManaCost(rc.replace(/^\{?([^}]*)\}?$/, '{$1}')).slots];
+  for (const rc of coloredRaises(g, player, opt.obj, targets, opt.alt)) slots = [...slots, ...parseManaCost(rc.trim().split(/\s+/).map((s) => `{${s.replace(/[{}]/g, '')}}`).join('')).slots];
+  slots = strikeColors(g, player, opt.obj, slots, targets, opt.alt);
   // Undaunted (702.125): costs {1} less for each opponent you have
   if (opt.alt !== 'facedown' && hasKeyword(chars(g, opt.obj), 'Undaunted')) slots = addGeneric(slots, -g.opponents(player).filter((p) => g.player(p).status === 'playing').length);
   // Affinity for X (702.41): costs {1} less for each matching permanent you control
@@ -1289,7 +1326,7 @@ export function legalActions(g: G, player: PlayerId): ActionAux[] {
       if (!canAffordSlots(g, player, slots0, undefined, o)) continue;
       // extra costs
       if (opt.extra && !canPayParts(g, player, o, opt.extra)) continue;
-      const addl = opt.alt === 'facedown' ? null : spellAdditionalParts(fc);
+      const addl = opt.alt === 'facedown' ? null : addedCostParts(g, player, o, fc, undefined, opt.alt);
       if (addl && (addl.unsupported.length || !canPayParts(g, player, o, addl))) continue;
       // targets must exist for required target abilities
       if (!hasLegalTargetsToCast(g, player, o, opt, fc)) continue;
@@ -1641,7 +1678,7 @@ export function* castSpell(g: G, player: PlayerId, objId: ObjectId, optionKey: n
   // X
   let x = 0;
   // X that appears only in a non-mana additional cost ("pay X life": Toxic Deluge, Fire Covenant; "discard X cards"; "sacrifice X creatures")
-  const addlXParts = faceDownCast ? [] : (spellAdditionalParts(face)?.parts ?? []).filter((p) => p.n === 'X');
+  const addlXParts = faceDownCast ? [] : (addedCostParts(g, player, moved, face, undefined, opt.alt)?.parts ?? []).filter((p) => p.n === 'X');
   const needsX = opt.hasX || (opt.extra?.hasX ?? false) || addlXParts.length > 0;
   if (needsX) {
     let maxX = opt.hasX || (opt.extra?.hasX ?? false) ? maxAffordableX(g, player, opt) : 99;
@@ -1650,6 +1687,8 @@ export function* castSpell(g: G, player: PlayerId, objId: ObjectId, optionKey: n
         : xp.t === 'sac' || xp.t === 'tapXType' ? g.battlefieldOf(player).length : 99;
       maxX = Math.min(maxX, cap);
     }
+    const root = face.abilities.find((a) => a.kind === 'SP');
+    maxX = capX(g, player, moved, face.svars, root?.params.XMax, maxX);
     const resp = yield { kind: 'chooseNumber', purpose: 'x', player, prompt: `Choose X for ${face.name}`, sourceId: moved.id, min: 0, max: maxX, cancellable: true };
     if (resp.kind === 'cancel') return fail();
     x = resp.kind === 'number' ? resp.value : 0;
@@ -1856,7 +1895,7 @@ export function* castSpell(g: G, player: PlayerId, objId: ObjectId, optionKey: n
     const ok = yield* payParts(g, player, moved, opt.extra, x, ctx, scratch, true);
     if (!ok) return fail();
   }
-  const addl = faceDownCast ? null : spellAdditionalParts(face);
+  const addl = faceDownCast ? null : addedCostParts(g, player, moved, face, Object.values(item.targets).flat().map((t) => t.id), opt.alt);
   if (addl) {
     if (addl.unsupported.length) return fail();
     const ok = yield* payParts(g, player, moved, addl, x, ctx, scratch, true);
@@ -2053,9 +2092,11 @@ export function* activateAbility(g: G, player: PlayerId, objId: ObjectId, abIdx:
   let x = 0;
   if (pc.hasX || ab.params.Announce === 'X') {
     const xMin = pc.xMin ?? 0;
-    const resp = yield { kind: 'chooseNumber', purpose: 'x', player, prompt: `Choose X for ${g.nameOf(obj)}`, sourceId: obj.id, min: xMin, max: Math.max(xMin, 20), cancellable: true };
+    const max = capX(g, player, obj, c.svars, ab.params.XMax, Math.max(xMin, 20));
+    if (max < xMin) return fail();
+    const resp = yield { kind: 'chooseNumber', purpose: 'x', player, prompt: `Choose X for ${g.nameOf(obj)}`, sourceId: obj.id, min: xMin, max, cancellable: true };
     if (resp.kind === 'cancel') return fail();
-    x = resp.kind === 'number' ? Math.max(xMin, resp.value) : xMin;
+    x = resp.kind === 'number' ? Math.min(max, Math.max(xMin, resp.value)) : xMin;
   }
   ctx.x = x;
   // modal activated abilities ("Choose one —", AB$ Charm): pick the modes before targets (602.2b / 601.2b)

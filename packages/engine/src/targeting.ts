@@ -55,6 +55,27 @@ export function canTargetPlayer(g: G, p: PlayerId, ctrl: PlayerId, source?: Game
   return (!queryStatic(g, 'CantTarget', p, { source, controller: ctrl }) || queryStatic(g, 'IgnoreHexproof', p, { source, controller: ctrl })) && !g.s.turnInfo.playerProt?.[p]?.includes(ctrl) && !protectedFromEverything(g, p) && !playerProtectedFrom(g, p, source) && g.player(p).status === 'playing';
 }
 
+/**
+ * Restrictions on what a targeted spell or ability is itself aiming at: TargetValidTargeting$ ("counter target spell that targets you")
+ * and the TargetType$ suffixes numTargets EQ1 / singleTarget / IsTargeting.
+ */
+export function targetingOk(ctx: Ctx, item: import('./state.js').StackItem, params: Record<string, string>): boolean {
+  const g = ctx.g;
+  const type = params.TargetType ?? '';
+  const aimed = Object.values(item.targets).flat();
+  if (/numTargets EQ1|singleTarget/i.test(type) && aimed.length !== 1) return false;
+  const specs = [params.TargetValidTargeting, /IsTargeting (\w+)/.exec(type)?.[1]].filter((x): x is string => !!x);
+  if (!specs.length) return true;
+  const fc = filterCtxFor(g, ctx.controller, ctx.source ?? ctx.sourceLki?.obj, ctx.svars);
+  return specs.every((spec) => spec.split(',').some((alt) => aimed.some((t) => {
+    if (t.kind === 'player') return /^(You|Player|Opponent)\b/.test(alt) && matchesFilter(fc, alt, t.id);
+    const o = g.obj(t.id);
+    if (!o || /^(You|Player|Opponent)\b/.test(alt)) return false;
+    if (/in(Real)?ZoneBattlefield/.test(alt) && o.zone !== 'battlefield') return false;
+    return matchesFilter(fc, alt.replace(/[.+]in(Real)?ZoneBattlefield/, ''), o);
+  })));
+}
+
 export function legalTargetsFor(ctx: Ctx, ab: ScriptAbility): TargetRef[] {
   const g = ctx.g;
   const spec = ab.params.ValidTgts;
@@ -82,6 +103,8 @@ export function legalTargetsFor(ctx: Ctx, ab: ScriptAbility): TargetRef[] {
     if (z === 'stack') {
       for (const it of g.s.stack) {
         if (ctx.item && it.id === ctx.item.id) continue;
+        // "target spell that targets a creature", "... with a single target"
+        if (!targetingOk(ctx, it, ab.params)) continue;
         if (it.kind !== 'spell') {
           // "counter target activated or triggered ability" (Disallow, Stifle, Tale's End) / "copy target triggered ability you control" (Strionic Resonator)
           const mine = tt.split(',').map((x) => x.trim()).find((x) => x.startsWith(it.kind === 'activated' ? 'activated' : 'triggered'));
@@ -105,6 +128,16 @@ export function legalTargetsFor(ctx: Ctx, ab: ScriptAbility): TargetRef[] {
         if (matchesFilter(fc, z === 'battlefield' ? objSpec : spec, o) && canTargetObject(g, o, ctx.controller, ctx.source)) out.push({ kind: 'object', id: o.id });
       }
     }
+  }
+  // "with mana value less than or equal to the number of cards in its controller's graveyard" (Drown in the Loch)
+  const own = /^(cmc|power)LECardsInGraveyard$/.exec(ab.params.TargetsWithControllerProperty ?? '')?.[1];
+  if (own) {
+    return out.filter((t) => {
+      const o = t.kind === 'object' ? g.obj(t.id) : undefined;
+      if (!o) return false;
+      const cards = g.inZone('graveyard', o.controller);
+      return own === 'cmc' ? chars(g, o).cmc <= cards.length : (chars(g, o).power ?? 0) <= cards.filter((c) => chars(g, c).types.includes('creature')).length;
+    });
   }
   // "target permanent that player controls" (TargetsWithDefinedController$ TriggeredCauser: Karmic Justice)
   if (ab.params.TargetsWithDefinedController) {
@@ -168,7 +201,8 @@ export function* chooseTargetsFor(ctx: Ctx, needs: TargetNeed[], cancellable: bo
   const later: TargetNeed[] = [];
   const same = (a: TargetRef, b: TargetRef) => a.kind === b.kind && a.id === b.id;
   for (const [i, n] of needs.entries()) {
-    if (n.ab.params.TargetUnique === 'True' && i > 0) { later.push(n); continue; }
+    // so are ones that depend on an earlier pick ("... a permanent that shares a card type with it")
+    if (i > 0 && (n.ab.params.TargetUnique === 'True' || PAIRED.some((k) => n.ab.params[k]))) { later.push(n); continue; }
     if (n.legal.length < n.min) return 'fail';
     // forced: exactly `min` legal targets (so the only legal answer is "all of them"); with autoPick off only the unconditional min===max case
     if (n.legal.length === n.min && n.min > 0 && (autoPick || n.min === n.max)) result[n.key] = [...n.legal];
@@ -191,7 +225,7 @@ export function* chooseTargetsFor(ctx: Ctx, needs: TargetNeed[], cancellable: bo
   }
   for (const n of later) {
     const taken = needs.slice(0, needs.indexOf(n)).flatMap((m) => result[m.key] ?? []);
-    const legal = n.legal.filter((t) => !taken.some((x) => same(x, t)));
+    const legal = n.legal.filter((t) => (n.ab.params.TargetUnique !== 'True' || !taken.some((x) => same(x, t))) && pairOk(ctx, n.ab.params, taken[0], t));
     if (legal.length < n.min) return cancellable ? null : 'fail';
     if (legal.length === n.min && n.min > 0 && (autoPick || n.min === n.max)) { result[n.key] = [...legal]; continue; }
     if (!legal.length) { result[n.key] = []; continue; }
@@ -209,11 +243,45 @@ export function* chooseTargetsFor(ctx: Ctx, needs: TargetNeed[], cancellable: bo
   return result;
 }
 
+/** Restrictions between the targets of one "two target creatures that ..." clause. */
+function mateOk(ctx: Ctx, p: Record<string, string>, a: TargetRef, b: TargetRef): boolean {
+  const g = ctx.g;
+  const x = a.kind === 'object' ? g.obj(a.id) : undefined, y = b.kind === 'object' ? g.obj(b.id) : undefined;
+  if (!x || !y) return true;
+  const cx = chars(g, x), cy = chars(g, y);
+  const shares = (l: string[], m: string[]) => l.some((v) => m.includes(v));
+  if (p.TargetsWithSameCardType === 'True' && !shares(cx.types, cy.types)) return false;
+  if (p.TargetsWithSameCreatureType === 'True' && !shares(cx.subtypes, cy.subtypes)) return false;
+  if (p.TargetsWithoutSameCreatureType === 'True' && shares(cx.subtypes, cy.subtypes)) return false;
+  if (p.TargetsWithDifferentNames === 'True' && g.nameOf(x) === g.nameOf(y)) return false;
+  if (p.TargetsWithDifferentCMC === 'True' && cx.cmc === cy.cmc) return false;
+  if (p.TargetsWithEqualToughness === 'True' && cx.toughness !== cy.toughness) return false;
+  return true;
+}
+/** Restrictions of a second clause against the first one's target (exchange-control cards). */
+const PAIRED = ['TargetsWithSharedCardType', 'TargetsWithSharedTypes', 'TargetsWithRelatedProperty'];
+function pairOk(ctx: Ctx, p: Record<string, string>, first: TargetRef | undefined, t: TargetRef): boolean {
+  const g = ctx.g;
+  if (!PAIRED.some((k) => p[k])) return true;
+  const word = p.TargetsWithSharedCardType;
+  const ev = word === 'TriggeredCard' ? ctx.event?.card : undefined;
+  const a = ev ? g.obj(ev) : first?.kind === 'object' ? g.obj(first.id) : undefined;
+  const b = t.kind === 'object' ? g.obj(t.id) : undefined;
+  if (!a || !b) return false;
+  const ca = chars(g, a), cb = chars(g, b);
+  if (word && !ca.types.some((v) => cb.types.includes(v))) return false;
+  const list = p.TargetsWithSharedTypes?.toLowerCase().split(',');
+  if (list && !list.some((v) => (ca.types as string[]).includes(v) && (cb.types as string[]).includes(v))) return false;
+  if (p.TargetsWithRelatedProperty === 'LEPower' && (cb.power ?? 0) > (ca.power ?? 0)) return false;
+  if (p.TargetsWithRelatedProperty === 'LECMC' && cb.cmc > ca.cmc) return false;
+  return true;
+}
+
 /** TargetsWithSameController$ ("two target creatures controlled by the same player"), TargetsWithDifferentControllers$,
  *  MaxTotalTargetCMC$ / MaxTotalTargetPower$ ("with total mana value 6 or less"). Keeps the targets in order while they fit. */
 function groupRestrict(ctx: Ctx, n: TargetNeed, picked: TargetRef[]): TargetRef[] {
   const p = n.ab.params;
-  if (!p.TargetsWithSameController && !p.TargetsWithDifferentControllers && !p.MaxTotalTargetCMC && !p.MaxTotalTargetPower && !p.TargetsForEachPlayer) return picked;
+  if (!Object.keys(p).some((k) => k.startsWith('TargetsWith') || k.startsWith('MaxTotalTarget') || k === 'TargetsForEachPlayer')) return picked;
   const g = ctx.g;
   const ctrlOf = (t: TargetRef) => (t.kind === 'player' ? t.id : g.obj(t.id)?.zone === 'battlefield' ? g.obj(t.id)?.controller : g.obj(t.id)?.owner);
   const out: TargetRef[] = [];
@@ -223,6 +291,7 @@ function groupRestrict(ctx: Ctx, n: TargetNeed, picked: TargetRef[]): TargetRef[
   for (const t of picked) {
     const c = t.kind === 'object' && g.obj(t.id) ? chars(g, g.obj(t.id)!) : undefined;
     if (p.TargetsWithSameController === 'True' && out.length && ctrlOf(out[0]) !== ctrlOf(t)) continue;
+    if (!out.every((x) => mateOk(ctx, p, x, t))) continue;
     // "for each opponent, up to one target ... from that player's graveyard" (TargetsForEachPlayer$: Assimilate the Wounded)
     if ((p.TargetsWithDifferentControllers === 'True' || p.TargetsForEachPlayer === 'True') && out.some((x) => ctrlOf(x) === ctrlOf(t))) continue;
     if (cmc + (c?.cmc ?? 0) > maxCmc || pow + (c?.power ?? 0) > maxPow) continue;

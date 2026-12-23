@@ -101,6 +101,10 @@ export function parseCosts(cost: string | undefined): ParsedCosts {
         case 'Blight': out.parts.push({ t: 'blight', n: a[0] ?? '1', raw: tok }); break;
         // Behold a <type> (Lorwyn Eclipsed): choose a <type> you control or reveal one from your hand
         case 'Behold': part('behold', { filter: a[1] ?? 'Card', desc: a[2] }); break;
+        // "behold a Goblin and exile it" (the Champions): the card is exiled with the spell, and comes back when it leaves
+        case 'BeholdExile': part('behold', { filter: a[1] ?? 'Card', desc: a[2], counter: 'exile' }); break;
+        // "choose a creature you control or a warped creature card you own in exile" (Close Encounter)
+        case 'ChooseCard': part('behold', { filter: (a[1] ?? 'Card').replace(/;/g, ','), desc: a[2], counter: 'choose' }); break;
         // Waterbend N (Avatar): pay {N}, and you may tap untapped artifacts and creatures you control to pay for {1} each
         case 'Waterbend': part('waterbend'); break;
         // "Exile the top N cards of your library" as a cost (Arc-Slogger, Phyrexian Devourer)
@@ -416,14 +420,20 @@ export function* payParts(g: G, ctrl: PlayerId, source: GameObject | undefined, 
         const cands = beholdCands(g, ctrl, source, p, ctx);
         let pick = cands[0];
         if (cands.length > 1) {
-          const resp = yield { kind: 'chooseCards', purpose: 'additionalCost', player: ctrl, prompt: `Behold ${p.desc ?? 'a card'}: choose one you control or reveal one from your hand`, sourceId: source?.id, from: cands.map((o) => o.id), min: 1, max: 1, cancellable };
+          const resp = yield { kind: 'chooseCards', purpose: 'additionalCost', player: ctrl, prompt: p.counter === 'choose' ? 'Choose a card for the additional cost' : `Behold ${p.desc ?? 'a card'}: choose one you control or reveal one from your hand`, sourceId: source?.id, from: cands.map((o) => o.id), min: 1, max: 1, cancellable };
           if (resp.kind === 'cancel') return false;
           if (resp.kind === 'cards' && resp.cards[0]) pick = g.mustObj(resp.cards[0]);
         }
         if (pick) {
           if (pick.zone === 'hand') g.s.revealed.push({ id: ++g.s.nextReveal, cards: [pick.id], by: ctrl, to: 'all', reason: source ? g.nameOf(source) : 'behold' });
-          g.log(`${g.pn(ctrl)} beholds ${g.nameOf(pick)}.`, { kind: 'game', player: ctrl });
+          g.log(`${g.pn(ctrl)} ${p.counter === 'choose' ? 'chooses' : 'beholds'} ${g.nameOf(pick)}.`, { kind: 'game', player: ctrl });
           ((scratch.beheld ??= []) as GameObject[]).push(structuredClone(pick));
+          if (p.counter === 'choose') ((scratch.revealedCost ??= []) as GameObject[]).push(structuredClone(pick));
+          if (p.counter === 'exile' && source) {
+            const moved = yield* moveObject(g, pick.id, 'exile', { cause: 'exile' });
+            const host = g.obj(source.id);
+            if (moved && host) (host.linked ??= []).push(moved.id);
+          }
           g.touch();
         }
         break;
@@ -559,7 +569,8 @@ export type { ObjectId };
 function beholdCands(g: G, ctrl: PlayerId, source: GameObject | undefined, p: CostPart, ctx?: Ctx): GameObject[] {
   const fc = costFc(g, ctrl, source, ctx);
   const f = p.filter ?? 'Card';
-  return [...g.battlefieldOf(ctrl), ...g.inZone('hand', ctrl)].filter((o) => o.id !== source?.id && matchesFilter(fc, f, o));
+  const more = p.counter === 'choose' ? g.inZone('exile', ctrl) : g.inZone('hand', ctrl);
+  return [...g.battlefieldOf(ctrl), ...more].filter((o) => o.id !== source?.id && matchesFilter(fc, f, o));
 }
 
 /** Untapped artifacts and creatures that may be tapped to help pay a Waterbend cost (not the ability's own source when it taps itself). */
