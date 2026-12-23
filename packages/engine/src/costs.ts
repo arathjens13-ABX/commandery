@@ -174,7 +174,8 @@ export function costCandidates(g: G, ctrl: PlayerId, source: GameObject | undefi
     }
     case 'discard': {
       if (self) return source && source.zone === 'hand' ? [source] : [];
-      return g.inZone('hand', ctrl).filter((o) => matchesFilter(fc, f, o) && o.id !== source?.id);
+      // "Discard<1/Hand>": the whole hand, however many cards that is (Forgotten Creation)
+      return g.inZone('hand', ctrl).filter((o) => (f === 'Hand' || matchesFilter(fc, f, o)) && o.id !== source?.id);
     }
     case 'exileFromGrave': return g.inZone('graveyard', ctrl).filter((o) => (f === 'CARDNAME' ? o.id === source?.id : matchesFilter(fc, f, o)));
     case 'exileAnyGrave': return g.s.players.flatMap((pl) => g.inZone('graveyard', pl.id)).filter((o) => matchesFilter(fc, f, o));
@@ -219,6 +220,7 @@ export function canPayParts(g: G, ctrl: PlayerId, source: GameObject | undefined
       case 'sac': case 'return': case 'exile': case 'discard': case 'exileFromGrave': case 'exileAnyGrave': case 'exiledToGrave': case 'exileCtrlOrGrave': case 'exileFromHand': case 'tapXType': case 'untapXType': {
         let c = costCandidates(g, ctrl, source, p, ctx).filter((o) => !used.has(o.id));
         if (p.t === 'tapXType' && source) c = c.filter((o) => !(o.id === source.id && pc.tap));
+        if (p.t === 'discard' && p.filter === 'Hand') { for (const o of c) used.add(o.id); break; }
         if (c.length < n) return false;
         // reserve for subsequent parts
         for (const o of c.slice(0, n)) used.add(o.id);
@@ -501,7 +503,8 @@ export function* payParts(g: G, ctrl: PlayerId, source: GameObject | undefined, 
       case 'sac': case 'return': case 'exile': case 'discard': case 'exileFromGrave': case 'exileAnyGrave': case 'exiledToGrave': case 'exileCtrlOrGrave': case 'exileFromHand': case 'tapXType': case 'untapXType': {
         const cands = costCandidates(g, ctrl, source, p, ctx).filter((o) => !taken.has(o.id));
         let chosen: GameObject[];
-        if (p.filter === 'CARDNAME' || cands.length <= n) chosen = cands.slice(0, n);
+        if (p.t === 'discard' && p.filter === 'Hand') chosen = cands;
+        else if (p.filter === 'CARDNAME' || cands.length <= n) chosen = cands.slice(0, n);
         else {
           const verb = { sac: 'sacrifice', return: 'return', exile: 'exile', discard: 'discard', exileFromGrave: 'exile', exileAnyGrave: 'exile', exiledToGrave: 'put into its owner\'s graveyard', exileCtrlOrGrave: 'exile', exileFromHand: 'exile', tapXType: 'tap', untapXType: 'untap' }[p.t];
           const resp = yield {

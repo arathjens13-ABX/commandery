@@ -324,6 +324,9 @@ export function conditionOk(ctx: Ctx, p: Record<string, string>, prefix = ''): b
   if (prefix !== '' && p.ConditionNotPresent && !p.ConditionPresent) {
     if (!conditionOk(ctx, { ...p, ConditionNotPresent: '', ConditionPresent: p.ConditionNotPresent, ConditionCompare: 'EQ0' }, prefix)) return false;
   }
+  // a second "is present" check on the same line ("the target has flying and CARDNAME doesn't": ConditionPresent2$)
+  const second = p[prefix === '' ? 'IsPresent2' : 'ConditionPresent2'];
+  if (second && !conditionOk(ctx, { ConditionPresent: second, ConditionCompare: p[prefix === '' ? 'PresentCompare2' : 'ConditionCompare2'] ?? 'GE1' }, 'Condition')) return false;
   const pres = p[prefix === '' ? 'IsPresent' : 'ConditionPresent'];
   if (pres) {
     const zone = (p[prefix === '' ? 'PresentZone' : 'ConditionZone'] ?? 'Battlefield').toLowerCase();
@@ -331,6 +334,9 @@ export function conditionOk(ctx: Ctx, p: Record<string, string>, prefix = ''): b
     const pp = p[prefix === '' ? 'PresentPlayer' : 'ConditionPlayer'];
     const fc = filterCtxFor(g, ctx.controller, ctx.source ?? ctx.sourceLki?.obj, ctx.svars);
     fc.remembered = ctx.remembered;
+    // "Creature.targetedBy+withHaste" (Super-Adaptoid): the check looks at what the ability targeted
+    fc.targets = ctx.targets;
+    fc.allTargets = ctx.allTargets;
     let cands: GameObject[];
     // "ConditionDefined$ Self | ConditionPresent$ Creature.powerGE7": the filter is applied to the defined objects only (not to every
     // permanent in the zone). Ignoring it made "if NICKNAME has power 7 or greater" true whenever anything had power 7.
@@ -371,7 +377,7 @@ function highestOverPlayers(ctx: Ctx, arg: string, zones: GameObject['zone'][]):
 function countZone(zone: GameObject['zone'] | 'any' | GameObject['zone'][]): (ctx: Ctx, arg: string) => number {
   return (ctx, arg) => {
     const g = ctx.g;
-    const fc = filterCtxFor(g, ctx.controller, ctx.source, ctx.svars);
+    const fc = filterCtxFor(g, ctx.controller, ctx.source ?? ctx.sourceLki?.obj, ctx.svars);
     fc.remembered = ctx.remembered;
     fc.targets = ctx.targets;
     fc.imprinted = ctx.imprinted;
