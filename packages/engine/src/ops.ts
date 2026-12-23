@@ -480,6 +480,12 @@ export function* dealDamage(g: G, source: GameObject | null, target: TargetRef, 
     // shield counter: damage that would be dealt to it is prevented and a shield counter is removed instead
     if ((t.counters['SHIELD'] ?? 0) > 0) { removeCounters(g, { kind: 'object', id: t.id }, 'SHIELD', 1); g.log(`${g.r(t)}'s shield counter prevents ${amt} damage.`); return 0; }
     if (srcObj) { const dt = (g.s.turnInfo.damageTo ??= {}); (dt[t.id] ??= []).push(srcObj.id); }
+    // 120.4a excess damage: past lethal damage for a creature, past its loyalty or defense otherwise
+    {
+      const lethal = tc.types.includes('creature') ? (srcChars && hasKeyword(srcChars, 'Deathtouch') ? 1 : Math.max(0, (tc.toughness ?? 0) - t.damage))
+        : tc.types.includes('planeswalker') ? t.counters['LOYALTY'] ?? 0 : tc.types.includes('battle') ? t.counters['DEFENSE'] ?? 0 : amt;
+      if (amt > lethal) emit(g, { type: 'ExcessDamage', card: t.id, target, source: srcObj?.id, amount: amt - lethal, isCombat: !!opts.combat });
+    }
     if (tc.types.includes('planeswalker')) {
       t.counters['LOYALTY'] = Math.max(0, (t.counters['LOYALTY'] ?? 0) - amt);
     } else if (tc.types.includes('battle')) {

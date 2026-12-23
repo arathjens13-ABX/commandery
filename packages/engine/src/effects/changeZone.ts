@@ -200,7 +200,7 @@ function* moveAllInner(ctx: Ctx, ab: ScriptAbility, objs: GameObject[], dest: Zo
 const LAND_TYPES = new Set(['Plains', 'Island', 'Swamp', 'Mountain', 'Forest', 'Desert', 'Gate', 'Lair', 'Locus', 'Cave', 'Sphere', 'Town', 'Urza\'s', 'Mine', 'Power-Plant', 'Tower', 'Planet']);
 
 const PARAMS = [
-  'Origin', 'Destination', 'Defined', 'ValidTgts', 'ThisDefinedAndTgts', 'DifferentNames', 'ChangeType', 'ChangeTypeDesc', 'ChangeNum', 'AnyNumber', 'WithTotalCMC', 'WithTotalPower', 'Exactly', 'RememberChanged', 'Reveal', 'Shuffle', 'ShuffleNonMandatory', 'Tapped', 'Attacking', 'Unearth', 'Transformed',
+  'Origin', 'Destination', 'Defined', 'ValidTgts', 'ThisDefinedAndTgts', 'DifferentNames', 'ChangeType', 'ChangeTypeDesc', 'ChangeNum', 'AnyNumber', 'WithTotalCMC', 'WithTotalPower', 'Exactly', 'SameNameAsEach', 'RememberChanged', 'Reveal', 'Shuffle', 'ShuffleNonMandatory', 'Tapped', 'Attacking', 'Unearth', 'Transformed',
   'Mandatory', 'Optional', 'GainControl', 'LibraryPosition', 'Hidden', 'NoLooking', 'SelectPrompt', 'DefinedPlayer', 'Chooser', 'NoReveal', 'FaceDown', 'WithCountersType',
   'WithCountersAmount', 'Imprint', 'Unimprint', 'ImprintLast', 'ForgetChanged', 'TgtZone', 'AtEOT', 'Reorder', 'RememberLKI', 'Fizzle', 'Optional', 'Exiler', 'ExileFaceDown', 'AlreadyRevealed', 'ShareLandType', 'NoShuffle', 'AtRandom', 'OriginAlternative', 'AlternativeDecider', 'AlternativeMessage', 'StaticEffect', 'DestinationAlternative', 'LibraryPositionAlternative', 'DestAltSVar', 'AttachedTo', 'AttachedToPlayer', 'Amount', 'FaceDownSetType', 'FaceDownPower', 'FaceDownToughness', 'Foretold', 'ForetoldCost', 'ExiledWithEffectSource', 'Duration',
 ];
@@ -280,6 +280,18 @@ registerEffect('ChangeZone', {
           chosen.push(pick[0]);
           const nm = g.nameOf(pick[0]);
           pool = pool.filter((o) => o !== pick[0] && g.nameOf(o) !== nm);
+        }
+      } else if (p.SameNameAsEach !== undefined) {
+        // "for each creature you control, you may search for a creature card with that name" (Doubling Chant)
+        const spec = p.SameNameAsEach;
+        const models = spec === 'ChosenCard' ? resolveDefined(ctx, 'ChosenCard').objects : g.inZone('battlefield').filter((o) => matchesFilter(fc, spec.replace(/^Valid /, ''), o));
+        chosen = [];
+        for (const m of models) {
+          const nm = g.nameOf(m);
+          const pool = cands.filter((o) => !chosen.includes(o) && g.nameOf(o) === nm);
+          if (!pool.length) continue;
+          const pick = yield* chooseCards(ctx, searcher, pool, 0, 1, `${ctx.sourceName}: you may choose a card named ${nm}`);
+          if (pick[0]) chosen.push(pick[0]);
         }
       } else if (p.AtRandom === 'True') {
         // "return a creature card at random from your graveyard"
