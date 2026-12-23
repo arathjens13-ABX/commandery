@@ -1,3 +1,5 @@
+import { matchesFilter } from '../filters.js';
+import { trigFc } from './common.js';
 // "Whenever you activate an ability ..." (Mode$ AbilityCast): fired by cast.ts activateAbility when a non-mana ability goes on the stack.
 import type { ScriptAbility } from '@commandery/shared';
 import { registerTrigger } from '../registry.js';
@@ -61,6 +63,25 @@ registerTrigger('AbilityCast', {
       const id = (ev.extra as { stackId?: string } | undefined)?.stackId;
       const item = id ? tc.g.s.stack.find((i) => i.id === id) : undefined;
       if (!item || !validSA(tc.g, p.ValidSA.replace(/ManaSpent (GE|LE|EQ)/g, 'ManaSpent$1'), item, tc.controller)) return false;
+    }
+    return true;
+  },
+});
+
+// "Whenever ... causes a triggered ability to trigger" (Strict Proctor, Aboleth Spawn, Firebender Ascension, Historian's Boon)
+registerTrigger('AbilityTriggered', {
+  handledParams: ['ValidMode', 'ValidSource', 'ValidDestination', 'TriggeredOwnAbility', 'ValidSpellAbility'],
+  events: ['AbilityTriggered'],
+  matches(tc, ev) {
+    const p = tc.trig.params;
+    const x = ev.extra ?? {};
+    if (p.ValidMode && !p.ValidMode.split(',').includes(String(x.mode))) return false;
+    if (p.ValidDestination && ev.to !== p.ValidDestination.toLowerCase()) return false;
+    if (p.TriggeredOwnAbility === 'True' && x.causeCard !== ev.card) return false;
+    if (p.ValidSpellAbility === 'Triggered.LastChapter' && !x.lastChapter) return false;
+    if (p.ValidSource) {
+      const o = ev.card ? tc.g.obj(ev.card) : undefined;
+      if (!o || !matchesFilter(trigFc(tc, ev), p.ValidSource, o)) return false;
     }
     return true;
   },

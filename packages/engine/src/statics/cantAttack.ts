@@ -116,6 +116,8 @@ registerStatic('CantSacrifice', {
     const forCost = !!extra?.forCost;
     if (sc.st.params.ForCost === 'False' && forCost) return false;
     const vc = sc.st.params.ValidCause;
+    // "to cast spells or activate abilities" (Angel of Jubilation): costs only, not ones paid while something resolves
+    if (vc && sc.st.params.ForCost === 'True') return forCost && sc.g.resolvingCtrl === undefined;
     if (vc) {
       if (forCost) return false;
       const cc = extra?.causeController as string | undefined;

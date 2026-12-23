@@ -35,6 +35,25 @@ registerStatic('CantBeCast', {
     return matchSubject(sc, 'ValidCard', subject);
   },
 });
+// "Players can't pay life to cast spells or activate abilities" (Angel of Jubilation, Yasharn; Karn's Sylex spares mana abilities)
+registerStatic('CantPayLife', {
+  handledParams: ['ValidPlayer', 'ValidCause', 'ForCost', ...COND],
+  applies(sc, subject, extra) {
+    if (typeof subject !== 'string') return false;
+    if (extra?.manaAbility && sc.st.params.ValidCause?.includes('!ManaAbility')) return false;
+    return matchSubject(sc, 'ValidPlayer', subject);
+  },
+});
+registerStatic('MustTarget', {
+  handledParams: ['ValidSA', 'ValidTarget', 'ValidZone', ...COND],
+  // Flagbearers: while an opponent picks targets for a spell or activated ability, one must be a Flagbearer if it can be
+  applies(sc, subject, extra) {
+    if (!subject || typeof subject === 'string' || subject.zone !== 'battlefield') return false;
+    const player = extra?.player as string | undefined;
+    if (!player || !sc.g.opponents(sc.controller).includes(player)) return false;
+    return matchSubject(sc, 'ValidTarget', subject);
+  },
+});
 registerStatic('CantBeActivated', {
   handledParams: ['ValidCard', 'ValidSA', 'Activator', ...COND],
   applies(sc, subject, extra) {

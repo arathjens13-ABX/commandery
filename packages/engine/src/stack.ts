@@ -11,7 +11,7 @@ import { ctxFor, ctxFromItem, runChain, describe, resolveDefinedPlayers } from '
 import { collectNeeds, chooseTargetsFor, recheckTargets, announceTargets } from './targeting.js';
 import { chainOf, svarAbility } from './abilities.js';
 import { moveObject, attachTo } from './ops.js';
-import { emit } from './events.js';
+import { queueSyntheticTrigger, emit } from './events.js';
 import { addEffect } from './effectsUtil.js';
 import { conditionOk, ctxForSource, UnsupportedValue, resolvedKey } from './values.js';
 import { getEffect } from './registry.js';
@@ -40,6 +40,9 @@ export function* putPendingTriggers(g: G): Gen<boolean> {
         s.stack.push(item);
         announceTargets(g, item);
         added = true;
+        // "whenever ... causes a triggered ability to trigger" (Strict Proctor, Firebender Ascension)
+        const cause = t.event;
+        emit(g, { type: 'AbilityTriggered', card: t.source, player: t.controller, to: cause?.to, extra: { stackId: item.id, mode: t.trigger.params.Mode ?? t.trigger.api, lastChapter: t.trigger.params.LastChapter === 'True', causeCard: cause?.card } });
         const tg = Object.values(item.targets).flat();
         g.log(`${g.r(t.source)} triggers: ${item.text}${tg.length ? ` (targeting ${tg.map((x) => (x.kind === 'player' ? g.pn(x.id) : g.obj(x.id) ? g.r(x.id) : '(gone)')).join(', ')})` : ''}`, { kind: 'game' });
       }
@@ -306,6 +309,12 @@ function* resolveSpell(g: G, item: StackItem, ctx: ReturnType<typeof ctxFromItem
   // spell ends up in graveyard (or exile for flashback / adventure); it may have been moved by its own effects (e.g. returned to hand)
   const still = g.obj(obj.id);
   if (still && still.zone === 'stack') {
+    if (!item.isCopy && hasKeyword(c, 'Epic')) {
+      // Epic (702.50): no more spells for you; at each of your upkeeps the spell happens again
+      const pl = g.player(item.controller);
+      (pl.epic ??= []).push({ card: structuredClone(still), name: g.nameOf(still) });
+      g.log(`${g.pn(item.controller)} can't cast spells for the rest of the game (${g.nameOf(still)} is epic).`);
+    }
     if (item.isCopy) {
       yield* moveObject(g, still.id, 'graveyard', { raw: true });
     } else if (item.alt === 'buyback') {
@@ -379,6 +388,17 @@ function noteUnautomatedKeywords(g: G, o: GameObject): void {
   if (!d || o.isToken) return;
   const kws = cardSupport(d).unsupported.filter((u) => u.startsWith('keyword:')).map((u) => u.slice(8)).filter((k) => !DECKBUILDING_KEYWORDS.test(k));
   if (kws.length) g.log(`${g.r(o)} has ${kws.join(', ')}, which isn't automated: use the table tools if it matters.`, { kind: 'system' });
+}
+
+/** Epic: at the beginning of your upkeep, copy the spell (without epic). Run as a triggered ability with the spell's effect. */
+export function epicTriggers(g: G): void {
+  const ap = g.s.activePlayer;
+  for (const e of g.player(ap).epic ?? []) {
+    const face = g.def(e.card)?.faces[0];
+    const sp = face?.abilities.find((a) => a.kind === 'SP');
+    if (!face || !sp) continue;
+    queueSyntheticTrigger(g, { ...e.card, controller: ap }, sp, face.svars, { type: 'Phase', player: ap } as never, `${e.name} (epic): copy it.`);
+  }
 }
 
 /** Paradigm: at the beginning of the active player's first main phase, each of their paradigm cards in exile offers a free copy. */

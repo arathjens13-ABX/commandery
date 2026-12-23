@@ -207,6 +207,16 @@ export function* chooseTargetsFor(ctx: Ctx, needs: TargetNeed[], cancellable: bo
   // "another target" (TargetUnique$): chosen after the targets it must differ from, without them on offer
   const later: TargetNeed[] = [];
   const same = (a: TargetRef, b: TargetRef) => a.kind === b.kind && a.id === b.id;
+  // "must choose at least one Flagbearer if able" (spells and activated abilities only)
+  const must = (t: TargetRef) => { const o = t.kind === 'object' ? ctx.g.obj(t.id) : undefined; return !!o && queryStatic(ctx.g, 'MustTarget', o, { player }); };
+  let flag: TargetNeed | undefined;
+  if (!ctx.trigger && ctx.g.resolvingCtrl === undefined) {
+    const i = needs.findIndex((n) => n.max > 0 && n.legal.some(must));
+    if (i >= 0) {
+      flag = { ...needs[i], min: Math.max(1, needs[i].min), legal: needs[i].max === 1 ? needs[i].legal.filter(must) : needs[i].legal };
+      needs = needs.map((n, j) => (j === i ? flag! : n));
+    }
+  }
   for (const [i, n] of needs.entries()) {
     // so are ones that depend on an earlier pick ("... a permanent that shares a card type with it")
     if (i > 0 && (n.ab.params.TargetUnique === 'True' || PAIRED.some((k) => n.ab.params[k]))) { later.push(n); continue; }
@@ -240,6 +250,10 @@ export function* chooseTargetsFor(ctx: Ctx, needs: TargetNeed[], cancellable: bo
     const resp = yield { kind: 'chooseTargets', player: who, prompt: `Choose targets for ${ctx.sourceName}`, sourceId: ctx.source?.id, specs: [{ id: 't0', prompt: n.prompt, min: n.min, max: Math.min(n.max, legal.length), legal }], cancellable: cancellable && who === player };
     if (resp.kind !== 'targets') return null;
     result[n.key] = resp.targets.t0 ?? [];
+  }
+  if (flag && flag.max > 1) {
+    const got = result[flag.key] ?? [];
+    if (!got.some(must)) result[flag.key] = [flag.legal.find(must)!, ...got].slice(0, Math.min(flag.max, got.length || 1));
   }
   // group restrictions across the chosen targets (the choice UI only knows min/max): trim to what's allowed
   for (const n of needs) {

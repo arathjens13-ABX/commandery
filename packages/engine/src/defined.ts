@@ -267,6 +267,7 @@ export function resolveDefined(ctx: Ctx, def: string | undefined, ownTargets?: T
         break;
       }
       // the spell or ability that targeted (BecomesTarget): its controller
+      case 'TriggeredSpellAbilityController': { const it = g.s.stack.find((i) => i.id === ev?.extra?.stackId); if (it) out.players.push(it.controller); break; }
       case 'TriggeredSourceSAController': if (ev?.player) out.players.push(ev.player); break;
       case 'TriggeredSourceSA': { const id = ev?.extra?.itemId as string | undefined; const o = id ? g.obj(id) : undefined; if (o && o.zone === 'stack') out.objects.push(o); break; }
       case 'TriggeredSpellAbilityTargets': {
