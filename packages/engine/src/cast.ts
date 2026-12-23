@@ -1514,6 +1514,8 @@ export function phaseRestrictionOk(g: G, p: Record<string, string>): boolean {
     };
     if (!names.some((n) => (n.includes('->') ? inRange(n) : mine.includes(n)))) return false;
   }
+  // "Cast this spell only during combat after blockers are declared" (Chaotic Strike, Aleatory)
+  if (p.ActivationAfterBlockers === 'True' && !(s.combat?.blockersDeclared)) return false;
   // "Activate only before the first combat ends / during the first combat" (ActivationFirstCombat$: Berserk, Loyal Retainers)
   if (p.ActivationFirstCombat === 'True' && (s.turnInfo.tally?.combats ?? 0) > 1) return false;
   return true;
