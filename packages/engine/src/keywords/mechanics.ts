@@ -714,3 +714,6 @@ registerFilterProp('AdventureCard', (fc, c) => typeof c !== 'string' && fc.g.def
 registerFilterProp('NoAbilities', (fc, c) => { if (typeof c === 'string') return false; const ch = chars(fc.g, c); return ch.keywords.length === 0 && ch.abilities.length === 0 && ch.triggers.length === 0 && ch.statics.length === 0 && ch.replacements.length === 0; });
 registerFilterProp('firstTurnControlled', (fc, c) => typeof c !== 'string' && c.ctrlTs > (fc.g.s.turnStartTs[c.controller] ?? 0));
 registerFilterProp('CanEnchantSource', (fc, c) => typeof c !== 'string' && !!fc.source && fc.source.zone === 'battlefield' && auraLegal(fc.g, c, fc.source));
+
+// deck construction only: the deck builder reads this text itself (carddb build.ts)
+registerKeyword('CARDNAME can be your commander.', { passive: true });

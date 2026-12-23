@@ -1,3 +1,4 @@
+import { chars } from '../characteristics.js';
 import { enterAttacking } from '../combat.js';
 // Library effects added in the Dec 2026 hardening pass:
 import { emit } from '../events.js';
@@ -48,12 +49,14 @@ registerEffect('PeekAndReveal', {
 
 registerEffect('DigUntil', {
   handledParams: ['Defined', 'ValidTgts', 'TgtPrompt', 'Valid', 'ValidDescription', 'Amount', 'FoundDestination', 'RevealedDestination', 'RevealedLibraryPosition', 'FoundLibraryPosition',
-    'RevealRandomOrder', 'RememberFound', 'RememberRevealed', 'ImprintFound', 'Shuffle', 'Tapped', 'IsCurse', 'NoReveal', 'MaxRevealed', 'AILogic', 'GainControl', 'OptionalFoundMove', 'Attacking', 'NoMoveRevealed', 'ImprintRevealed', 'ForgetOtherRemembered', 'NoPutDesc'],
+    'RevealRandomOrder', 'RememberFound', 'RememberRevealed', 'ImprintFound', 'Shuffle', 'Tapped', 'IsCurse', 'NoReveal', 'MaxRevealed', 'AILogic', 'GainControl', 'OptionalFoundMove', 'Attacking', 'NoMoveRevealed', 'ImprintRevealed', 'ForgetOtherRemembered', 'NoPutDesc', 'MinTotalCMC'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;
     if (p.FoundDestination === 'PlanarDeck' || p.RevealedDestination === 'PlanarDeck') throw new EngineUnsupported('DigUntil planar deck');
-    const want = p.Amount !== undefined ? Math.max(1, num(ctx, ab, 'Amount', 1)) : 1;
+    // "exile cards until you exile cards with total mana value N or greater" (Dream Harvest)
+    const minCmc = p.MinTotalCMC !== undefined ? num(ctx, ab, 'MinTotalCMC', 0) : 0;
+    const want = minCmc ? Infinity : p.Amount !== undefined ? Math.max(1, num(ctx, ab, 'Amount', 1)) : 1;
     if (p.ForgetOtherRemembered === 'True') ctx.remembered.length = 0;
     const maxRevealed = p.MaxRevealed !== undefined ? evalNum(ctx, p.MaxRevealed) : Infinity;
     const fc = filterCtxOf(ctx);
@@ -62,9 +65,10 @@ registerEffect('DigUntil', {
       const revealed: GameObject[] = [];
       const lib = g.s.lists[pl].library;
       let k = lib.length - 1;
-      while (k >= 0 && found.length < want && found.length + revealed.length < maxRevealed) {
+      let total = 0;
+      while (k >= 0 && found.length < want && (!minCmc || total < minCmc) && found.length + revealed.length < maxRevealed) {
         const o = g.mustObj(lib[k--]);
-        if (matchesFilter(fc, p.Valid ?? 'Card', o)) found.push(o); else revealed.push(o);
+        if (matchesFilter(fc, p.Valid ?? 'Card', o)) { found.push(o); total += chars(g, o).cmc; } else revealed.push(o);
       }
       const all = [...revealed, ...found];
       if (all.length && p.NoReveal !== 'True') {

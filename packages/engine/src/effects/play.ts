@@ -27,7 +27,7 @@ function saOk(ctx: Ctx, spec: string | undefined, o: GameObject): boolean {
 }
 
 registerEffect('Play', {
-  handledParams: ['Defined', 'Valid', 'ValidSA', 'ValidZone', 'WithoutManaCost', 'Amount', 'Controller', 'Optional', 'ReplaceGraveyard', 'ReplaceGraveyardValid', 'ForgetPlayed', 'RememberPlayed', 'ValidTgts', 'TgtZone', 'TgtPrompt', 'DefinedDesc', 'AILogic', 'StackDescription', 'CopyCard', 'PlayCost', 'ShowCardToActivator', 'WithTotalCMC'],
+  handledParams: ['Defined', 'Valid', 'ValidSA', 'ValidZone', 'WithoutManaCost', 'Amount', 'Controller', 'Optional', 'ReplaceGraveyard', 'ReplaceGraveyardValid', 'ForgetPlayed', 'RememberPlayed', 'ValidTgts', 'TgtZone', 'TgtPrompt', 'DefinedDesc', 'AILogic', 'StackDescription', 'CopyCard', 'PlayCost', 'ShowCardToActivator', 'WithTotalCMC', 'AllowRepeats'],
   aiKind: 'draw',
   *resolve(ctx, ab) {
     const g = ctx.g;
@@ -66,7 +66,8 @@ registerEffect('Play', {
         pick = ch[0];
       }
       if (!pick) break;
-      cands = cands.filter((o) => o.id !== pick!.id);
+      // "copy it three times": the same card stays on offer (Chandra, Pyromaster)
+      if (p.AllowRepeats !== 'True') cands = cands.filter((o) => o.id !== pick!.id);
       if (isLand(pick)) {
         if (!landDropLeft(g, who)) continue;
         if (pick.faceDown) { pick.faceDown = false; g.touch(); }

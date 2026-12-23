@@ -52,7 +52,7 @@ registerCantBeCountered();
 // abilities resolve (cast.ts applyProduceManaReplacements); registered here so coverage knows the event is handled.
 // "unspent mana becomes colorless instead of being lost" (Kruphix, Horizon Stone): applied by turn.ts as pools empty
 registerReplacement('LoseMana', {
-  handledParams: ['ValidPlayer', 'ActiveZones', 'Description', 'ReplaceWith', 'Secondary'],
+  handledParams: ['ValidPlayer', 'ActiveZones', 'Description', 'ReplaceWith', 'Secondary', 'ReplacementResult'],
   applies() { return false; },
   *apply(_rc, ev) { return { ev }; },
 });

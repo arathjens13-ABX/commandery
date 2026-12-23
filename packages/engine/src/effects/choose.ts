@@ -21,11 +21,11 @@ function choosers(ctx: Ctx, def: string | undefined): PlayerId[] {
 }
 
 registerEffect('ChooseCard', {
-  handledParams: ['Choices', 'ChoiceZone', 'ChoiceTitle', 'Amount', 'MinAmount', 'Mandatory', 'AtRandom', 'RememberChosen', 'ImprintChosen', 'ForgetChosen', 'DefinedCards', 'Reveal', 'ControlledByPlayer', 'ChooseEach', 'StartingWith', 'Optional', 'ChoiceTitleAppend', 'WithDifferentPowers', 'Secretly', 'ControlAndNot', 'IncludeSpellsOnStack', 'LockInText', 'RevealTitle'],
+  handledParams: ['Choices', 'ChoiceZone', 'ChoiceTitle', 'Amount', 'MinAmount', 'Mandatory', 'AtRandom', 'RememberChosen', 'ImprintChosen', 'ForgetChosen', 'DefinedCards', 'Reveal', 'ControlledByPlayer', 'ChooseEach', 'EachBasicType', 'StartingWith', 'Optional', 'ChoiceTitleAppend', 'WithDifferentPowers', 'Secretly', 'ControlAndNot', 'IncludeSpellsOnStack', 'LockInText', 'RevealTitle'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;
-    if (p.ChooseEach && ctx.source) ctx.source.chosen.cards = [];
+    if ((p.ChooseEach || p.EachBasicType === 'True') && ctx.source) ctx.source.chosen.cards = [];
     const max = p.Amount === 'Max' ? 999 : p.Amount !== undefined ? evalNum(ctx, p.Amount) : 1;
     // several cards without Remember/Imprint: kept as the source's chosen cards (Defined ChosenCard / Card.ChosenCard read them)
     // the source left to pay the cost (Urza's Sylex, Mirror of Fate): what is chosen is kept on the card as it last existed
@@ -42,7 +42,7 @@ registerEffect('ChooseCard', {
       order = all.filter((x) => order.includes(x));
     }
     const several = order.length > 1 || p.ControlAndNot === 'True';
-    if ((several || max > 1) && ctx.source && !p.ChooseEach) { ctx.source.chosen.cards = []; if (max > 1) ctx.source.chosen.card = undefined; }
+    if ((several || max > 1) && ctx.source && !p.ChooseEach && !p.EachBasicType) { ctx.source.chosen.cards = []; if (max > 1) ctx.source.chosen.card = undefined; }
     for (const who of order) {
       const fc = filterCtxOf(ctx);
       fc.controller = ctx.controller;
@@ -58,13 +58,15 @@ registerEffect('ChooseCard', {
         pool = pool.filter((o) => owners.includes(o.zone === 'battlefield' || o.zone === 'stack' ? o.controller : o.owner));
       }
       // "ChooseEach$ Artifact & Creature & Enchantment & Planeswalker" (Cataclysm-style): one card of each type, if any
-      if (p.ChooseEach) {
+      // "a land of each basic land type" (Global Ruin, Sundering Titan): one dual land may answer for two types
+      const each = p.EachBasicType === 'True' ? 'Plains & Island & Swamp & Mountain & Forest' : p.ChooseEach;
+      if (each) {
         const picked: GameObject[] = [];
-        for (const type of p.ChooseEach.split('&').map((x) => x.trim()).filter(Boolean)) {
-          const cands = pool.filter((o) => !picked.includes(o) && matchesFilter(fc, type, o));
+        for (const type of each.split('&').map((x) => x.trim()).filter(Boolean)) {
+          const cands = pool.filter((o) => (p.EachBasicType === 'True' || !picked.includes(o)) && matchesFilter(fc, type, o));
           if (!cands.length) continue;
           const one = cands.length === 1 ? cands : yield* chooseCards(ctx, who, cands, 1, 1, `${ctx.sourceName}: choose ${/^[aeiou]/i.test(type) ? 'an' : 'a'} ${type.toLowerCase()}`);
-          if (one[0]) picked.push(one[0]);
+          if (one[0] && !picked.includes(one[0])) picked.push(one[0]);
         }
         if (!picked.length) continue;
         if (p.Reveal === 'True') g.log(`${g.pn(who)} chooses ${picked.map((o) => g.r(o)).join(', ')}.`);

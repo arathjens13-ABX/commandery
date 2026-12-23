@@ -27,7 +27,7 @@ export function* tokenPlan(g: import('../core.js').G, owner: import('@commandery
 
 import { atNextEndStep } from './combatMisc.js';
 registerEffect('Token', {
-  handledParams: ['TokenScript', 'TokenAmount', 'TokenOwner', 'TokenTapped', 'TokenAttacking', 'RememberTokens', 'AtEOT', 'LegacyImage', 'PumpKeywords', 'PumpDuration', 'TokenPower', 'TokenToughness', 'ValidTgts', 'Defined', 'AttachedTo', 'TgtPrompt', 'TokenBlocking'],
+  handledParams: ['TokenScript', 'TokenAmount', 'TokenOwner', 'TokenTapped', 'TokenAttacking', 'RememberTokens', 'AtEOT', 'LegacyImage', 'PumpKeywords', 'PumpDuration', 'TokenPower', 'TokenToughness', 'ValidTgts', 'Defined', 'AttachedTo', 'TgtPrompt', 'TokenBlocking', 'LockTokenScript'],
   aiKind: 'token',
   *resolve(ctx, ab) {
     const g = ctx.g;

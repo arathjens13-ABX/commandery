@@ -22,7 +22,7 @@ export function* putCountersOn(ctx: Ctx, ref: TargetRef, type: string, n: number
 }
 
 registerEffect('PutCounter', {
-  handledParams: ['SharedKeywords', 'SharedKeywordsZone', 'SharedRestrictions', 'CounterType', 'CounterNum', 'Defined', 'ValidTgts', 'Placer', 'ETB', 'SpellDescription', 'RememberAmount', 'CounterTypePerDefined', 'Monstrosity', 'UpTo', 'MaxFromEffect', 'Choices', 'ChoiceAmount', 'MinChoiceAmount', 'ChoiceTitle', 'DividedAsYouChoose', 'Bolster', 'Adapt', 'Support', 'EachFromSource', 'CounterTypes', 'ChoiceOptional', 'CounterNumPerDefined', 'TriggeredCounterMap', 'UniqueType', 'RandomType', 'PutOnDefined', 'OnlyNewKind', 'PutOnEachOther'],
+  handledParams: ['SharedKeywords', 'SharedKeywordsZone', 'SharedRestrictions', 'CounterType', 'CounterNum', 'Defined', 'ValidTgts', 'Placer', 'ETB', 'SpellDescription', 'RememberAmount', 'CounterTypePerDefined', 'Monstrosity', 'UpTo', 'MaxFromEffect', 'Choices', 'ChoiceAmount', 'MinChoiceAmount', 'ChoiceTitle', 'DividedAsYouChoose', 'Bolster', 'Adapt', 'Support', 'EachFromSource', 'CounterTypes', 'ChoiceOptional', 'CounterNumPerDefined', 'TriggeredCounterMap', 'UniqueType', 'RandomType', 'PutOnDefined', 'OnlyNewKind', 'PutOnEachOther', 'EachExistingCounter'],
   aiKind: 'counters',
   *resolve(ctx, ab) {
     // "put a flying counter on any creature you control if a creature card in your graveyard has flying. Repeat for ..." (Kathril)
@@ -68,6 +68,22 @@ registerEffect('PutCounter', {
         yield* putCountersOn(ctx, { kind: 'object', id: o.id }, kind, 1);
       }
       g.log(`${ctx.sourceName}: ${kind} counter on ${onto.filter(Boolean).map((o) => g.r(o!)).join(', ') || 'nothing'}.`);
+      return;
+    }
+    // "give it another counter of each kind already there" (Maulfist Revolutionary, Powerful Broker)
+    if (ab.params.CounterType === 'ExistingCounter' && ab.params.EachExistingCounter === 'True') {
+      const g = ctx.g;
+      const n = num(ctx, ab, 'CounterNum', 1);
+      const s = subjects(ctx, ab, 'Self');
+      for (const o0 of s.objects) {
+        const o = g.obj(o0.id);
+        if (o) for (const k of Object.keys(o.counters).filter((k) => (o.counters[k] ?? 0) > 0)) yield* putCountersOn(ctx, { kind: 'object', id: o.id }, k, n);
+      }
+      for (const pid of s.players) {
+        const pl = g.player(pid);
+        if (pl.poison > 0) yield* putCountersOn(ctx, { kind: 'player', id: pid }, 'POISON', n);
+        for (const k of Object.keys(pl.counters).filter((k) => (pl.counters[k] ?? 0) > 0)) yield* putCountersOn(ctx, { kind: 'player', id: pid }, k, n);
+      }
       return;
     }
     // Monstrosity N (701.37): "if this creature isn't monstrous, put N +1/+1 counters on it and it becomes monstrous"

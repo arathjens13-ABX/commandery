@@ -8,11 +8,12 @@ import { matchesFilter, filterCtxFor } from '../filters.js';
 import { placeOnLibrary } from './scry.js';
 import type { GameObject } from '../state.js';
 import { chars } from '../characteristics.js';
+import { counterKey } from '../values.js';
 import { enterAttacking } from '../combat.js';
 import { imprintMoved } from './changeZone.js';
 
 registerEffect('Dig', {
-  handledParams: ['PrimaryPrompt', 'Chooser', 'Choser', 'DigNum', 'ChangeNum', 'ChangeValid', 'DestinationZone', 'DestinationZone2', 'LibraryPosition', 'LibraryPosition2', 'Reveal', 'RestRandomOrder', 'Optional', 'Defined', 'ValidTgts', 'Mandatory', 'NoReveal', 'SelectPrompt', 'AnyNumber', 'ForceRevealToController', 'RememberRevealed', 'RememberChanged', 'Tapped', 'Imprint', 'ExileFaceDown', 'LinkToSource', 'WithMayLook', 'SkipReorder', 'NoLooking', 'OptionalAbilityPrompt', 'PromptToSkipOptionalAbility', 'WithTotalCMC', 'Attacking', 'FaceDown', 'FaceDownPower', 'FaceDownToughness', 'FaceDownSetType', 'GainControl', 'RevealOptional'],
+  handledParams: ['PrimaryPrompt', 'Chooser', 'Choser', 'DigNum', 'ChangeNum', 'ChangeValid', 'DestinationZone', 'DestinationZone2', 'LibraryPosition', 'LibraryPosition2', 'Reveal', 'RestRandomOrder', 'Optional', 'Defined', 'ValidTgts', 'Mandatory', 'NoReveal', 'SelectPrompt', 'AnyNumber', 'ForceRevealToController', 'RememberRevealed', 'RememberChanged', 'Tapped', 'Imprint', 'ExileFaceDown', 'LinkToSource', 'WithMayLook', 'SkipReorder', 'NoLooking', 'OptionalAbilityPrompt', 'PromptToSkipOptionalAbility', 'WithTotalCMC', 'Attacking', 'FaceDown', 'FaceDownPower', 'FaceDownToughness', 'FaceDownSetType', 'GainControl', 'RevealOptional', 'ExileWithCounters'],
   aiKind: 'draw',
   *resolve(ctx, ab) {
     const g = ctx.g;
@@ -66,7 +67,10 @@ registerEffect('Dig', {
         const toTop = p.LibraryPosition2 === '0';
         placeOnLibrary(ctx, pl, order, toTop ? order : [], toTop ? [] : order);
       } else {
-        for (const o of rest) yield* moveObject(g, o.id, dest2, { cause: 'dig' });
+        for (const o of rest) {
+          const m = yield* moveObject(g, o.id, dest2, { cause: 'dig' });
+          if (m && p.ExileWithCounters && m.zone === 'exile') { m.counters[counterKey(p.ExileWithCounters)] = (m.counters[counterKey(p.ExileWithCounters)] ?? 0) + 1; g.touch(); }
+        }
       }
       for (const o of picked) {
         const ctl = dest === 'battlefield' ? (p.GainControl === 'True' ? ctx.controller : pl) : undefined;
@@ -83,6 +87,8 @@ registerEffect('Dig', {
         if (m && dest === 'battlefield' && p.Attacking === 'True' && g.s.combat) yield* enterAttacking(g, m, {});
         if (m && p.WithMayLook === 'True' && m.faceDown) (m.special ??= {}).lookBy = ctx.controller;
         if (m && p.RememberChanged === 'True') ctx.remembered.push(m.id);
+        // "exile one with a hatching counter on it" (Evelyn, Karn): with two piles, the counter goes on the exiled one
+        if (m && p.ExileWithCounters && m.zone === 'exile') { m.counters[counterKey(p.ExileWithCounters)] = (m.counters[counterKey(p.ExileWithCounters)] ?? 0) + 1; g.touch(); }
         if (m && p.LinkToSource === 'True' && ctx.source) (ctx.source.linked ??= []).push(m.id);
         if (m && p.Imprint === 'True') imprintMoved(ctx, ab, m);
       }
