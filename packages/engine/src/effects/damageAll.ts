@@ -6,7 +6,7 @@ import { matchesFilter, filterCtxFor } from '../filters.js';
 import { resolveDefined } from '../defined.js';
 
 registerEffect('DamageAll', {
-  handledParams: ['NumDmg', 'ValidCards', 'ValidPlayers', 'ValidDescription', 'RememberDamaged', 'ReplaceDyingDefined', 'NoPrevention', 'DamageSource'],
+  handledParams: ['XColor', 'NumDmg', 'ValidCards', 'ValidPlayers', 'ValidDescription', 'RememberDamaged', 'ReplaceDyingDefined', 'NoPrevention', 'DamageSource'],
   aiKind: 'damage',
   *resolve(ctx, ab) {
     const g = ctx.g;

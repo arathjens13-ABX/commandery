@@ -511,3 +511,25 @@ r('NotDefinedTriggeredCard', (fc, c) => { const o = obj(c); const t = (fc as { e
 
 // "when CARDNAME phases out" (Ertai's Familiar)
 r('phasedOutSelf', (fc, c) => !!fc.source && obj(c)?.id === fc.source.id);
+
+// "if CARDNAME and at least two other creatures attacked this combat" (Kytheon: attackedThisCombat GE3)
+registerFilterPropPrefix('attackedThisCombat ', (fc, c, arg) => {
+  const o = obj(c); const atk = fc.g.s.combat?.attackers ?? [];
+  const m = /^(GE|GT|EQ)(\d+)$/.exec(arg);
+  if (!o || !m || !atk.some((a) => a.id === o.id)) return false;
+  return m[1] === 'GE' ? atk.length >= +m[2] : m[1] === 'GT' ? atk.length > +m[2] : atk.length === +m[2];
+});
+r('notExertedThisTurn', (fc, c) => { const o = obj(c); return !!o && o.special?.['exerted'] !== fc.g.s.turn; });
+r('equipping', (fc, c) => { const o = obj(c); const host = o?.attachedTo ? fc.g.s.objects[o.attachedTo] : undefined; return !!host && chars(fc.g, host).types.includes('creature'); });
+r('startedTheTurnUntapped', (fc, c) => { const o = obj(c); return !!o && !!fc.g.s.turnInfo.tally?.[`untappedStart:${o.id}`]; });
+r('dealtCombatDamagetoAny', (_fc, c) => !!obj(c)?.special?.['dealtCombatDamage']);
+r('dealtCombatDamageThisTurn Creature', (fc, c) => { const o = obj(c); return !!o && !!fc.g.s.turnInfo.tally?.[`cdmcre:${o.id}`]; });
+r('copiedSpell', (_fc, c) => { const o = obj(c); return !!o && !!o.isToken && !!o.cardId; });
+r('HasDevoured', (_fc, c) => Number(obj(c)?.special?.['devoured'] ?? 0) > 0);
+// "creatures that dealt damage to CARDNAME this turn" (Brine Hag, Giant Albatross)
+r('Damaged', (fc, c) => { const o = obj(c); return !!o && !!fc.source && !!fc.g.s.turnInfo.damageTo?.[fc.source.id]?.includes(o.id); });
+// "countersReceivedThisTurn_GE1_P1P1_You" (Kid Loki)
+registerFilterPropPrefix('countersReceivedThisTurn_', (fc, c, arg) => {
+  const o = obj(c); const m = /^GE(\d+)_(\w+?)_You$/.exec(arg);
+  return !!o && !!m && (fc.g.s.turnInfo.tally?.[`ctrOn:${o.id}:${m[2]}:${fc.controller}`] ?? 0) >= +m[1];
+});

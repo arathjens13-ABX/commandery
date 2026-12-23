@@ -10,7 +10,7 @@ import type { GameObject, StackItem } from './state.js';
 import type { Ctx } from './registry.js';
 import type { Gen } from './util.js';
 import { chars, hasKeyword, keywordArgs, isCreature, parseInlineScript, type Chars } from './characteristics.js';
-import { parseManaCost, resolveX, addGeneric, slotsToText, emptyPool, MANA_SYMBOLS, type CostSlot } from './mana.js';
+import { parseManaCost, resolveX, xColor, addGeneric, slotsToText, emptyPool, MANA_SYMBOLS, type CostSlot } from './mana.js';
 import { parseCosts, canPayParts, payParts, isSummoningSick, type ParsedCosts } from './costs.js';
 import { solveCost, type SolverSource } from './manaSolver.js';
 import { getEffect, getKeyword, keywordName, keywordArg } from './registry.js';
@@ -1122,7 +1122,7 @@ function faceChars(g: G, obj: GameObject, fi: number): Chars {
 export function totalCastSlots(g: G, player: PlayerId, opt: CastOption, x: number, kickerExtra: CostSlot[] = [], targets?: string[]): CostSlot[] {
   if (opt.alt === 'free') return [];
   let slots = [...opt.slots, ...kickerExtra];
-  slots = resolveX(slots, x);
+  slots = resolveX(slots, x, x ? xColor(g.face(opt.obj)?.abilities.find((a) => a.kind === 'SP' && a.params.XColor)?.params.XColor) : undefined);
   slots = addGeneric(slots, commanderTax(g, player, opt.obj) + costModifiers(g, player, opt.obj, targets, opt.alt));
   for (const rc of coloredRaises(g, player, opt.obj, targets, opt.alt)) slots = [...slots, ...parseManaCost(rc.trim().split(/\s+/).map((s) => `{${s.replace(/[{}]/g, '')}}`).join('')).slots];
   slots = strikeColors(g, player, opt.obj, slots, targets, opt.alt);
@@ -2165,7 +2165,7 @@ export function* activateAbility(g: G, player: PlayerId, objId: ObjectId, abIdx:
   if (!ok) return fail();
   let spent: Spent | null = { total: 0, colors: [] };
   if (pc.slots.length) {
-    spent = yield* payManaSlots(g, player, powerUpSlots(g, obj, ab, resolveX(pc.slots, x), player, Object.values(targets).flat().filter((t) => t.kind === 'object').map((t) => t.id)), obj, true, g.nameOf(obj));
+    spent = yield* payManaSlots(g, player, powerUpSlots(g, obj, ab, resolveX(pc.slots, x, xColor(ab.params.XColor)), player, Object.values(targets).flat().filter((t) => t.kind === 'object').map((t) => t.id)), obj, true, g.nameOf(obj));
     if (spent === null) return fail();
   }
   const s = g.s;

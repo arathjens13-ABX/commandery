@@ -116,11 +116,17 @@ export function slotsToText(slots: CostSlot[], x = 0): string {
 }
 
 /** Replace X slots by generic. */
-export function resolveX(slots: CostSlot[], x: number): CostSlot[] {
+/** "Spend only black mana on X" (XColor$ Black / R): the colour X has to be paid with. */
+export function xColor(name: string | undefined): Color | undefined {
+  if (!name) return undefined;
+  return ({ white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G', w: 'W', u: 'U', b: 'B', r: 'R', g: 'G' } as const)[name.toLowerCase()];
+}
+
+export function resolveX(slots: CostSlot[], x: number, color?: Color): CostSlot[] {
   const out: CostSlot[] = [];
   let gen = 0;
   for (const s of slots) {
-    if (s.t === 'x') gen += x;
+    if (s.t === 'x') { if (color) for (let i = 0; i < x; i++) out.push({ t: 'color', c: color }); else gen += x; }
     else if (s.t === 'generic') gen += s.n;
     else out.push(s);
   }
