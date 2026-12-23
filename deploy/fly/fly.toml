@@ -19,6 +19,9 @@ kill_timeout = 30                     # seconds; the server needs ~2 s (restart 
   BACKUP_DIR = "/data/backups"
   TRUST_PROXY = "1"                   # Fly's proxy is exactly one hop in front of the app
   PUBLIC_ORIGIN = "https://commandery-CHANGE-ME.fly.dev"   # your final public https origin (custom domain once you add one)
+  # Public half of the key that may read in-game card reports (/api/reports). Not a secret; put your own here, or remove the
+  # line to switch reading off. See docs/CARD-REPORTS.md.
+  REPORTS_PUBLIC_KEY = "MCowBQYDK2VwAyEAYQNg8cpU+M3YOprhmWLISqv0KslUoefPjr8KkDOi6EQ="
 
 [[mounts]]
   source = "commandery_data"

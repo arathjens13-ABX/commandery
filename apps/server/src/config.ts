@@ -58,6 +58,15 @@ export interface Config {
   replayCooldownMs: number;
   replayMaxConcurrent: number;
   serverVersion: string;
+  /** Git commit this server was built from ('' when unknown); stored with card reports so they can be replayed on the same code. */
+  buildSha: string;
+  /** Base64 SPKI Ed25519 public key whose owner may read card reports at /api/reports. Null = nobody can. */
+  reportsPublicKey: string | null;
+  /** Card reports one player / one address may file per hour, how many are kept, and for how long. */
+  reportsPerUserPerHour: number;
+  reportsPerIpPerHour: number;
+  reportsKeep: number;
+  reportsRetentionMs: number;
   /** Canonical public origin (e.g. https://commandery.example.com); automatically allowed for WebSocket upgrades. */
   publicOrigin: string | null;
   /** Online SQLite backups: directory (default <dir of DB_PATH>/backups), interval (0 = off), number of files kept. */
@@ -143,6 +152,12 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, overrides: Part
     replayCooldownMs: num(env.REPLAY_COOLDOWN_MS, 10_000),
     replayMaxConcurrent: num(env.REPLAY_MAX_CONCURRENT, 2),
     serverVersion: '0.1.0',
+    buildSha: (env.BUILD_SHA ?? '').trim(),
+    reportsPublicKey: (env.REPORTS_PUBLIC_KEY ?? '').trim() || null,
+    reportsPerUserPerHour: num(env.REPORTS_PER_USER_PER_HOUR, 60),
+    reportsPerIpPerHour: num(env.REPORTS_PER_IP_PER_HOUR, 120),
+    reportsKeep: num(env.REPORTS_KEEP, 2000),
+    reportsRetentionMs: num(env.REPORTS_RETENTION_MS, 90 * 24 * 3600_000),
     publicOrigin,
     backupDir: env.BACKUP_DIR ?? path.join(dbPath === ':memory:' ? REPO_ROOT : path.dirname(path.resolve(dbPath)), 'backups'),
     backupEveryMs: num(env.BACKUP_EVERY_MS, 6 * 3600_000),

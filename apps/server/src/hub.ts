@@ -2,7 +2,7 @@
 import type { IncomingMessage } from 'node:http';
 import type { WebSocket } from 'ws';
 import {
-  FORMATS, GAME_VARIANTS, type GameVariant, type ClientMsg, type DeckList, type FormatId, type GameInput, type GameSummary,
+  FORMATS, GAME_VARIANTS, REPORT_NOTE_MAX, type GameVariant, type ClientMsg, type DeckList, type FormatId, type GameInput, type GameSummary,
   type ServerMsg, type TableSummary, type UserInfo,
 } from '@commandery/shared';
 import type { Config } from './config.js';
@@ -12,6 +12,7 @@ import { preconToDeck } from './cards/store.js';
 import type { EngineAdapter } from './engine/adapter.js';
 import { applyRecorded } from './engine/adapter.js';
 import { GameRoom, replayConfigFor, type RoomSeat } from './gameRoom.js';
+import { buildReport, gzip } from './reports.js';
 import { getLadder } from './ladder.js';
 import { MetaService, periodRange } from './meta.js';
 import { checkName, hashPassword, hashToken, isReservedName, newToken, verifyPassword } from './auth.js';
@@ -92,6 +93,8 @@ export class Hub {
   private loginFails = new Map<string, { n: number; until: number }>(); // key: name|ip
   private authBudget: KeyedLimiter;   // scrypt-costing operations per IP
   private guestBudget: KeyedLimiter;  // new guest sessions per IP
+  private reportsPerUser: KeyedLimiter;
+  private reportsPerIp: KeyedLimiter;
   private replaysRunning = 0;
   private cleanupTimer: NodeJS.Timeout;
   private lobbyChatLog: { room: 'lobby'; from: string; text: string; ts: number }[] = [];
@@ -109,6 +112,8 @@ export class Hub {
     this.queueTimer = setInterval(() => this.queueTick(), d.cfg.queueTickMs);
     this.authBudget = new KeyedLimiter(d.cfg.authPerIpPerMin, 60_000);
     this.guestBudget = new KeyedLimiter(d.cfg.guestsPerIpPerHour, 3600_000);
+    this.reportsPerUser = new KeyedLimiter(d.cfg.reportsPerUserPerHour, 3600_000);
+    this.reportsPerIp = new KeyedLimiter(d.cfg.reportsPerIpPerHour, 3600_000);
     this.cleanupTimer = setInterval(() => this.runCleanup(), d.cfg.cleanupEveryMs);
     this.cleanupTimer.unref?.();
     this.heartbeat.unref?.();
@@ -123,7 +128,8 @@ export class Hub {
     try {
       const r = this.db.cleanup(Date.now(), this.cfg.guestRetentionMs, this.users.keys());
       if (r.sessions || r.guests) this.log.info(`cleanup: removed ${r.sessions} expired session(s), ${r.guests} stale guest(s)`);
-      this.authBudget.sweep(); this.guestBudget.sweep();
+      this.authBudget.sweep(); this.guestBudget.sweep(); this.reportsPerUser.sweep(); this.reportsPerIp.sweep();
+      this.db.deleteCardReportsBefore(Date.now() - this.cfg.reportsRetentionMs);
       for (const [k, f] of this.loginFails) if (f.until <= Date.now()) this.loginFails.delete(k);
       return r;
     } catch (e) {
@@ -307,6 +313,7 @@ export class Hub {
         return this.ok(c, m);
       }
       case 'getReplay': return this.onGetReplay(c, u, m);
+      case 'reportCard': return this.onReportCard(c, u, m);
       case 'getLadder': {
         if (!(m.format in FORMATS)) return this.err(c, m, 'invalid', 'Unknown format.');
         return this.reply(c, m, { t: 'ladder', format: m.format, rows: getLadder(this.db, m.format) });
@@ -1260,6 +1267,35 @@ export class Hub {
       this.reply(c, m, { t: 'replay', gameId: row.id, frames: frames.slice(i * CHUNK, (i + 1) * CHUNK), chunk: i, totalChunks: total, result: i === total - 1 ? result : undefined });
       if (i % 4 === 3) await new Promise((res) => setImmediate(res));
     }
+  }
+
+  /** File a card report (see reports.ts). Players of the game may; so may anyone who can watch or replay it. */
+  private async onReportCard(c: Client, u: UserState, m: Extract<ClientMsg, { t: 'reportCard' }>): Promise<void> {
+    if (typeof m.gameId !== 'string' || !idRe.test(m.gameId)) return this.err(c, m, 'invalid', 'gameId required.');
+    const short = (v: unknown, max: number) => v === undefined || (typeof v === 'string' && v.length <= max);
+    const card = m.card ?? null;
+    if (card !== null && (!isObj(card) || typeof card.name !== 'string' || !card.name || !short(card.name, 200) || !short(card.cardId, 200) || !short(card.objectId, 60))) return this.err(c, m, 'invalid', 'Malformed card.');
+    if (typeof m.note !== 'string' || m.note.length > REPORT_NOTE_MAX) return this.err(c, m, 'invalid', `The note can be up to ${REPORT_NOTE_MAX} characters.`);
+    const seen = m.seen ?? null;
+    if (seen !== null && (!isObj(seen) || !isInt(seen.version) || !isInt(seen.turn) || typeof seen.step !== 'string' || seen.step.length > 40)) return this.err(c, m, 'invalid', 'Malformed report.');
+    const row = this.db.game(m.gameId);
+    const seat = row ? (JSON.parse(row.seats) as { id: string; userId?: string }[]).find((s) => s.userId === u.id) : undefined;
+    const room = this.rooms.get(m.gameId);
+    if (!row || ((row.private || room?.isPrivate) && !seat)) return this.err(c, m, 'not_found', 'No such game.');
+    for (const [lim, key] of [[this.reportsPerUser, u.id], [this.reportsPerIp, c.ip]] as const) {
+      const wait = lim.retryAfterMs(key);
+      if (wait > 0) return this.err(c, m, 'rate_limited', `That is a lot of reports. Try again in ${Hub.waitText(wait)}.`, wait);
+    }
+    this.reportsPerUser.hit(u.id);
+    this.reportsPerIp.hit(c.ip);
+    const report = buildReport({
+      row, live: room ? room.reportState(u.id) : null, reporter: seat?.id ?? null, note: m.note.trim(), build: this.cfg.buildSha,
+      card: card && { name: card.name, ...(card.cardId ? { cardId: card.cardId } : {}), ...(card.objectId ? { objectId: card.objectId } : {}) },
+      seen: seen && { version: seen.version, turn: seen.turn, step: seen.step, ...(seen.replay === true ? { replay: true } : {}) },
+    });
+    const number = this.db.insertCardReport(await gzip(JSON.stringify(report)), this.cfg.reportsKeep);
+    this.log.info(`card report ${number} filed`);
+    this.reply(c, m, { t: 'cardReported', number });
   }
 
   /** Test helper. */

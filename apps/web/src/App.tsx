@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { DialogHost, MenuHost } from './components/Dialogs';
 import { KeywordDialogHost } from './game/KeywordDialog';
+import { ReportHost } from './game/ReportCard';
 import { CardSheetHost } from './components/CardSheet';
 import { Footer } from './components/Footer';
 import { Icon } from './components/Icon';
@@ -224,6 +225,7 @@ export function App() {
       <MenuHost />
       <DialogHost />
       <KeywordDialogHost />
+      <ReportHost />
       <CardSheetHost />
       <Toasts />
     </div>

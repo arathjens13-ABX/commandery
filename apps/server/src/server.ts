@@ -41,7 +41,7 @@ export async function createServer(overrides: Partial<Config> = {}, logger: Logg
   const handler = new HttpHandler(cfg, store, () => ({
     ok: true, engine: adapter.name, engineVersion: adapter.version, cardDbVersion: store.version, cardFixture: store.fixture,
     uptimeSec: Math.round(process.uptime()), ...hub.stats(),
-  }));
+  }), db);
   await handler.init();
 
   const server = http.createServer((req, res) => handler.handle(req, res));

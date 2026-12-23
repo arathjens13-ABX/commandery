@@ -51,6 +51,9 @@ COPY deploy/docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 RUN mkdir -p /data && chown node:node /data
 # The entrypoint fixes /data ownership (hosted volumes are root-owned) and then runs the server as the unprivileged "node" user.
 VOLUME ["/data"]
+# Commit being deployed, stored with card reports so a report can be replayed on the code it came from.
+ARG BUILD_SHA=
+ENV BUILD_SHA=${BUILD_SHA}
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=40s --retries=3 \
   CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||8080)+'/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"

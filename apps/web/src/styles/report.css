@@ -1,0 +1,9 @@
+.report { display: flex; flex-direction: column; gap: 12px; }
+.report fieldset { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.report legend { padding: 0; margin-bottom: 4px; }
+.report .input { width: 100%; }
+.report-cards { max-height: 168px; overflow-y: auto; }
+.report-cards .chip { font: inherit; cursor: pointer; }
+.report-note { display: flex; flex-direction: column; gap: 4px; }
+.report-note textarea { resize: vertical; min-height: 64px; }
+.report p { margin: 0; }

@@ -7,6 +7,8 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Config } from './config.js';
 import { DATA_FILES, type CardStore } from './cards/store.js';
 import { ImportService } from './import/index.js';
+import { gunzip, parseReportsKey, readerAllowed } from './reports.js';
+import type { Db } from './db.js';
 
 const gzip = promisify(zlib.gzip);
 
@@ -37,8 +39,11 @@ export class HttpHandler {
 
   private importer: ImportService;
 
-  constructor(private cfg: Config, private store: CardStore, private health: () => unknown) {
+  private reportsKey: ReturnType<typeof parseReportsKey>;
+
+  constructor(private cfg: Config, private store: CardStore, private health: () => unknown, private db: Db) {
     this.importer = new ImportService(cfg);
+    this.reportsKey = parseReportsKey(cfg.reportsPublicKey);
   }
 
   /** Pre-compress the data files once and keep them in memory. */
@@ -97,11 +102,29 @@ export class HttpHandler {
       return this.send(req, res, blob, versioned ? 'public, max-age=31536000, immutable' : 'public, max-age=3600, must-revalidate');
     }
     if (pathname === '/api/import') return void this.importer.handle(req, res, url);
+    if (pathname === '/api/reports' && this.reportsKey) {
+      if (!readerAllowed(this.reportsKey, `${url.pathname}${url.search}`, req.headers['x-reports-time'], req.headers['x-reports-signature'])) {
+        res.writeHead(403, { 'content-type': 'text/plain', 'cache-control': 'no-store' });
+        return void res.end('Forbidden');
+      }
+      return void this.sendReports(res, url).catch(() => { if (!res.headersSent) res.writeHead(500); res.end(); });
+    }
     if (pathname === '/ws' || pathname.startsWith('/data/') || pathname.startsWith('/api/')) {
       res.writeHead(404, { 'content-type': 'text/plain' });
       return void res.end('Not found');
     }
     this.serveStatic(req, res, pathname);
+  }
+
+  /** Card reports with a number above `after`, oldest first. Readers page until `more` is false. */
+  private async sendReports(res: ServerResponse, url: URL): Promise<void> {
+    const after = Math.max(0, Math.trunc(Number(url.searchParams.get('after')) || 0));
+    const PAGE = 10;
+    const rows = this.db.cardReportsAfter(after, PAGE + 1);
+    const reports = await Promise.all(rows.slice(0, PAGE).map(async (r) => ({ number: r.id, report: JSON.parse(String(await gunzip(r.data))) as unknown })));
+    const body = await gzip(JSON.stringify({ reports, more: rows.length > PAGE }));
+    res.writeHead(200, { 'content-type': MIME['.json']!, 'content-encoding': 'gzip', 'cache-control': 'no-store', 'content-length': body.length });
+    res.end(body);
   }
 
   private serveStatic(req: IncomingMessage, res: ServerResponse, pathname: string): void {
