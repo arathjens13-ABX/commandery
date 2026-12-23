@@ -366,8 +366,19 @@ export function registerCoreFilterProps(): void {
   r('Equipping', (fc, c) => { const o = obj(c); const src = fc.source; return !!o && !!src && o.attachedTo === src.id; });
   r('AttachedTo', (fc, c) => { const o = obj(c); const src = fc.source; return !!o && !!src && o.attachedTo === src.id; });
   const remKey = (c: GameObject | PlayerId) => (isPlayerCand(c) ? 'p:' + c : c.id);
-  r('IsRemembered', (fc, c) => !!fc.remembered?.includes(remKey(c)));
-  r('IsNotRemembered', (fc, c) => !fc.remembered?.includes(remKey(c)));
+  // a remembered card is still that card after it changes zone this turn (Dihada: "Treasure for each card put into your graveyard this way")
+  const isRemembered = (fc: FilterCtx, c: GameObject | PlayerId): boolean => {
+    if (!fc.remembered?.length) return false;
+    let cur: string | undefined = remKey(c);
+    for (let hop = 0; hop < 6 && cur; hop++) {
+      if (fc.remembered.includes(cur)) return true;
+      const id: string = cur;
+      cur = fc.g.s.turnInfo.entered.find((x) => x.id === id)?.oldId;
+    }
+    return false;
+  };
+  r('IsRemembered', (fc, c) => isRemembered(fc, c));
+  r('IsNotRemembered', (fc, c) => !isRemembered(fc, c));
   r('IsImprinted', (fc, c) => !!fc.imprinted?.includes(remKey(c)));
   r('ChosenCard', (fc, c) => chosenCardMatch(fc, c));
   r('ChosenCardStrict', (fc, c) => chosenCardMatch(fc, c));

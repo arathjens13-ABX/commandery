@@ -23,6 +23,7 @@ registerEffect('Dig', {
       const lib = g.s.lists[pl].library;
       const top = lib.slice(-n).reverse().map((id) => g.mustObj(id));
       if (!top.length) continue;
+      if (p.RememberRevealed === 'True') for (const o of top) ctx.remembered.push(o.id);
       if (p.Reveal === 'True') {
         g.s.revealed.push({ id: ++g.s.nextReveal, cards: top.map((o) => o.id), by: pl, to: 'all', reason: ctx.sourceName });
         g.log(`${g.pn(pl)} reveals ${top.map((o) => g.r(o)).join(', ')}.`);
