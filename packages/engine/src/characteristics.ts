@@ -231,7 +231,13 @@ function instFromStatic(g: G, o: GameObject, st: ScriptAbility, svars: Record<st
   if (p.RemoveKeyword) mods.removeKeywords = p.RemoveKeyword.split(/\s*&\s*/).map((s) => s.trim());
   if (p.RemoveAllAbilities === 'True') mods.removeAllAbilities = true;
   if (p.AddType) {
-    const items = p.AddType.split(/\s*&\s*/).map((s) => s.trim());
+    const items = p.AddType.split(/\s*&\s*/).flatMap((s) => {
+      s = s.trim();
+      // Omo, Queen of Vesuva: "every land type" (CR 205.3i)
+      if (s === 'AllBasicLandType') return ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest'];
+      if (s === 'AllNonBasicLandType') return ['Desert', 'Gate', 'Lair', 'Locus', 'Cave', 'Sphere', 'Mine', 'Power-Plant', 'Tower', 'Town', "Urza's"];
+      return [s];
+    });
     mods.addTypes = items.filter((t) => CARD_TYPES.has(t.toLowerCase())).map((t) => t.toLowerCase());
     mods.addSubtypes = items.filter((t) => !CARD_TYPES.has(t.toLowerCase()) && t !== 'ChosenType');
     if (items.includes('ChosenType') && o.chosen.type) mods.addSubtypes.push(o.chosen.type);
