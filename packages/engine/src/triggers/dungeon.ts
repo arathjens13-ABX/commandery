@@ -125,3 +125,10 @@ for (const api of ['Crewed', 'Saddled']) registerTrigger(api, {
     return !tc.trig.params.ValidVehicle || (!!v && matchesFilter(trigFc(tc, ev), tc.trig.params.ValidVehicle, v));
   },
 });
+
+// "Whenever you roll one or more dice" and "whenever you face a dilemma": only who did it matters
+for (const api of ['RolledDieOnce', 'FacesDilemma']) registerTrigger(api, {
+  handledParams: ['ValidPlayer'],
+  events: [api],
+  matches(tc, ev) { return validPlayer(tc, ev, 'ValidPlayer', ev.player); },
+});

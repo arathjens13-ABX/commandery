@@ -5,3 +5,4 @@ import './cantHappen.js';
 import './draw.js';
 import './lifeGain.js';
 import './turnFaceUp.js';
+import './destroy.js';
