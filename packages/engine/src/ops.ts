@@ -632,6 +632,7 @@ export function shuffleLibrary(g: G, player: PlayerId): void {
   const inLib = new Set(lib);
   for (const r of g.s.revealed) if (r.cards.some((id) => inLib.has(id))) r.cards = r.cards.filter((id) => !inLib.has(id));
   g.touch();
+  emit(g, { type: 'Shuffled', player });
 }
 
 export function attachTo(g: G, att: GameObject, to: GameObject | null): void {

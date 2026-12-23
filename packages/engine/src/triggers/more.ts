@@ -186,3 +186,31 @@ registerTrigger('LifeLostAll', {
     return !alreadyQueued(tc, false);
   },
 });
+
+// "Whenever one or more +1/+1 counters are put on one or more Humans you control" (Cloaked Cadet): once per batch
+registerTrigger('CounterAddedAll', {
+  handledParams: ['Valid', 'CounterType'],
+  events: ['CounterAdded'],
+  matches(tc, ev) {
+    const p = tc.trig.params;
+    if (p.CounterType && (ev.extra?.counter as string | undefined) !== p.CounterType) return false;
+    const o = ev.card ? tc.g.obj(ev.card) : ev.target?.kind === 'object' ? tc.g.obj(ev.target.id) : undefined;
+    if (!o || (p.Valid && !matchesFilter(trigFc(tc, ev), p.Valid, o))) return false;
+    return !alreadyQueued(tc, false);
+  },
+});
+
+// "Whenever an opponent shuffles their library" (Cosi's Trickster), "whenever you proliferate" (Ezuri, Stalker of Spheres)
+for (const [mode, type] of [['Shuffled', 'Shuffled'], ['Proliferate', 'Proliferated']] as const) {
+  registerTrigger(mode, {
+    handledParams: ['ValidPlayer'],
+    events: [type],
+    matches: (tc, ev) => validPlayer(tc, ev, 'ValidPlayer', ev.player),
+  });
+}
+
+registerTrigger('PhaseIn', {
+  handledParams: ['ValidCard'],
+  events: ['PhasedIn'],
+  matches: (tc, ev) => validCard(tc, ev),
+});

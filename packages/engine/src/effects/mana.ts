@@ -100,7 +100,7 @@ function options(ctx: Ctx, ab: ScriptAbility): ManaSymbol[][] | null {
 }
 
 registerEffect('Mana', {
-  handledParams: ['Produced', 'PersistentMana', 'CombatMana', 'Intrinsic', 'Amount', 'RestrictValid', 'ExtraManaRestriction', 'Defined', 'ValidTgts', 'AILogic', 'TriggersWhenSpent', 'AddsCounters', 'AddsKeywords', 'AddsKeywordsValid', 'AddsKeywordsUntil'],
+  handledParams: ['Produced', 'PersistentMana', 'CombatMana', 'Intrinsic', 'Amount', 'RestrictValid', 'ExtraManaRestriction', 'Defined', 'ValidTgts', 'AILogic', 'TriggersWhenSpent', 'AddsCounters', 'AddsKeywords', 'AddsKeywordsValid', 'AddsKeywordsUntil', 'AddsNoCounter', 'InstantSpeed'],
   aiKind: 'ramp',
   manaOptions: options,
   manaPick: pick,
@@ -153,6 +153,11 @@ function addTo(ctx: Ctx, ab: ScriptAbility, syms: ManaSymbol[]): void {
     if (ab.params.TriggersWhenSpent && ctx.source && syms.length) {
       const pl = ctx.g.player(pid);
       (pl.spentHooks ??= []).push({ source: ctx.source.id, controller: ctx.controller, svar: ab.params.TriggersWhenSpent, svars: ctx.svars, syms: [...syms] });
+    }
+    // "that spell can't be countered" (Cavern of Souls, Boseiju)
+    if (ab.params.AddsNoCounter && ctx.source && syms.length) {
+      const pl = ctx.g.player(pid);
+      (pl.spentHooks ??= []).push({ source: ctx.source.id, controller: ctx.controller, svar: '', svars: ctx.svars, syms: [...syms], noCounter: ab.params.AddsNoCounter === '!Permanent' ? 'Card.Instant,Card.Sorcery' : 'Card' });
     }
     // "If this mana is spent to cast a creature spell, that creature enters with an additional +1/+1 counter" (AddsCounters$ Filter_TYPE_N)
     if (ab.params.AddsCounters && ctx.source && syms.length) {
