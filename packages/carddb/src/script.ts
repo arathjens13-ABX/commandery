@@ -154,7 +154,8 @@ export function buildTypeLine(t: CardTypes): string {
 
 /** Split "A$ x | B$ y" into pairs. A part without `Key$` is appended to the previous value. */
 export function parseParams(body: string): { head?: { key: string; value: string }; params: Record<string, string> } {
-  const parts = body.split(' | ');
+  // a few scripts drop a space beside the bar ("Card.Self |Execute$")
+  const parts = body.split(/ \| |\s?\|\s?(?=[A-Za-z0-9_]+\$ )/);
   const params: Record<string, string> = {};
   let head: { key: string; value: string } | undefined;
   let lastKey: string | null = null;

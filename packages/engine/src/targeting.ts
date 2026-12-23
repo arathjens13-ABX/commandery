@@ -122,7 +122,9 @@ export function targetCounts(ctx: Ctx, ab: ScriptAbility): { min: number; max: n
   const min = p.TargetMin !== undefined ? num(p.TargetMin, 1) : 1;
   // TargetMax$ OneEach: one per opponent (TargetsForEachPlayer)
   const max = p.TargetMax === 'OneEach' ? Math.max(1, ctx.g.opponents(ctx.controller).filter((x) => ctx.g.player(x).status === 'playing').length) : p.TargetMax !== undefined ? num(p.TargetMax, Math.max(1, min)) : Math.max(1, min);
-  return { min, max: Math.max(min, max) };
+  // divided damage, counters or prevention: each target must get at least 1 (601.2d)
+  const cap = p.DividedAsYouChoose !== undefined ? num(p.DividedAsYouChoose, max) : max;
+  return { min, max: Math.max(min, Math.min(max, cap)) };
 }
 
 /** Collect the target needs of an ability chain (root + sub-abilities, and any chosen Charm modes). */

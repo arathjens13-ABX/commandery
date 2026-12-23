@@ -38,6 +38,7 @@ registerEffect('Token', {
     let amount = num(ctx, ab, 'TokenAmount', 1);
     // a TokenOwner that names no one ("each opponent attacking that player" when none is) makes no tokens
     for (const owner of owners) {
+      if (g.player(owner).status !== 'playing') continue; // a player who has left gets nothing
       // one replacement pass per token kind (Chatterfang adds Squirrels, Academy Manufactor swaps Clues for one of each ...)
       const plan: { sc: string; n: number; ctrl?: import('@commandery/shared').PlayerId }[] = [];
       for (const sc0 of scripts) plan.push(...(yield* tokenPlan(g, owner, sc0, amount)));
