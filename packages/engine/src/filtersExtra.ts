@@ -337,3 +337,17 @@ registerFilterPropPrefix('IsTargeting ', (fc, c, arg) => {
     return false;
   });
 });
+
+// "Creature.EnchantedBy Aura.YouCtrl" / "EnchantedBy Aura.Other": the permanent is enchanted by an Aura (with that property) other than the filter's own source when Other
+registerFilterPropPrefix('EnchantedBy Aura', (fc, c, arg) => {
+  const o = obj(c);
+  if (!o) return false;
+  const prop = arg.replace(/^~/, '');
+  for (const a of fc.g.s.battlefield.map((id) => fc.g.s.objects[id])) {
+    if (!a || a.attachedTo !== o.id || !charsOf(fc, a).subtypes.includes('Aura')) continue;
+    if (prop === 'Other' && fc.source && a.id === fc.source.id) continue;
+    if (prop === 'YouCtrl' && a.controller !== fc.controller) continue;
+    return true;
+  }
+  return false;
+});
