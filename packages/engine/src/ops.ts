@@ -637,10 +637,26 @@ export function attachTo(g: G, att: GameObject, to: GameObject | null): void {
 export type { ScriptAbility };
 
 // ------------------------------------------------------------------------------------------------ destroy / regenerate
+/** What regenerating does (701.15a): tap it, remove all damage, take it out of combat. */
+export function regenerate(g: G, o: GameObject): void {
+  o.tapped = true;
+  o.damage = 0;
+  o.deathtouched = false;
+  if (g.s.combat) {
+    g.s.combat.attackers = g.s.combat.attackers.filter((a) => a.id !== o.id);
+    delete g.s.combat.blocks[o.id];
+  }
+  g.touch();
+  g.log(`${g.r(o)} regenerates.`);
+  const tl = (g.s.turnInfo.tally ??= {}); tl[`regen:${o.id}`] = (tl[`regen:${o.id}`] ?? 0) + 1;
+}
+
 /** Destroy a permanent (CR 701.7): indestructible and regeneration shields apply. Returns the new object or null. */
 export function* destroyObject(g: G, o: GameObject, opts: { noRegen?: boolean; causer?: PlayerId; indestructible?: boolean } = {}): Gen<GameObject | null> {
   const c = chars(g, o);
   if (opts.indestructible ?? hasKeyword(c, 'Indestructible')) return null;
+  // "if ~ would be destroyed, instead ..."
+  if ((yield* applyReplacements(g, { type: 'Destroy', card: o.id, player: o.controller, extra: { noRegen: !!opts.noRegen } })).prevented) return null;
   // shield counter (122.1c): if it would be destroyed, remove a shield counter instead
   if ((o.counters['SHIELD'] ?? 0) > 0) { removeCounters(g, { kind: 'object', id: o.id }, 'SHIELD', 1); o.damage = 0; o.deathtouched = false; g.log(`${g.r(o)}'s shield counter is removed instead of it being destroyed.`); return null; }
   // Umbra armor (702.89): "If enchanted permanent would be destroyed, instead remove all damage marked on it and destroy this Aura."
@@ -655,16 +671,7 @@ export function* destroyObject(g: G, o: GameObject, opts: { noRegen?: boolean; c
   }
   if (!opts.noRegen && !queryStatic(g, 'CantRegenerate', o) && (o.flags['regenShield'] as number | undefined)) {
     o.flags['regenShield'] = (o.flags['regenShield'] as number) - 1;
-    o.tapped = true;
-    o.damage = 0;
-    o.deathtouched = false;
-    if (g.s.combat) {
-      g.s.combat.attackers = g.s.combat.attackers.filter((a) => a.id !== o.id);
-      delete g.s.combat.blocks[o.id];
-    }
-    g.touch();
-    g.log(`${g.r(o)} regenerates.`);
-    { const tl = (g.s.turnInfo.tally ??= {}); tl[`regen:${o.id}`] = (tl[`regen:${o.id}`] ?? 0) + 1; }
+    regenerate(g, o);
     return null;
   }
   const ctrl = o.controller;

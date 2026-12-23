@@ -1,9 +1,13 @@
 import { cleanText } from '../sanitize.js';
-import { registerEffect } from '../registry.js';
+import { registerEffect, type Ctx } from '../registry.js';
+import { emit } from '../events.js';
 import { svarAbility } from '../abilities.js';
 import { runChain } from '../resolve.js';
 import { collectNeeds } from '../targeting.js';
 import { evalNum } from '../values.js';
+
+/** "Whenever you face a dilemma": you do as you choose modes for a spell or ability. */
+const faced = (ctx: Ctx) => emit(ctx.g, { type: 'FacesDilemma', player: ctx.controller, card: ctx.source?.id });
 
 registerEffect('Charm', {
   handledParams: ['Choices', 'CharmNum', 'MinCharmNum', 'CanRepeatModes', 'Defined', 'ChoiceRestriction', 'AdditionalDescription', 'Random', 'Pawprint'],
@@ -36,6 +40,7 @@ registerEffect('Charm', {
     // Entwine paid (cast.ts): all modes are chosen
     if (ctx.item?.paid?.entwine) {
       ctx.modes = options.filter((o) => !o.disabled).map((o) => o.id);
+      faced(ctx);
       return ctx.modes.map((id) => svarAbility(ctx.svars, id)!);
     }
     const lo = Math.min(min, avail);
@@ -64,6 +69,7 @@ registerEffect('Charm', {
         paws -= options.find((o) => o.id === id)?.paws ?? 0;
       }
       ctx.modes = picks;
+      if (picks.length) faced(ctx);
       return picks.map((id) => svarAbility(ctx.svars, id)!);
     }
     const resp = yield { kind: 'chooseOption', purpose: 'mode', player: ctx.controller, prompt: `${ctx.sourceName}: choose ${hi === lo ? (hi === 1 ? 'one' : hi) : `${lo} to ${hi}`}`, sourceId: ctx.source?.id, options, min: lo, max: hi, cancellable: ctx.item?.kind === 'spell' };
@@ -71,6 +77,7 @@ registerEffect('Charm', {
     const ids = resp.kind === 'options' ? resp.ids : options.filter((o) => !o.disabled).slice(0, lo).map((o) => o.id);
     ctx.modes = ids;
     note(ids);
+    if (ids.length) faced(ctx);
     return ids.map((id) => svarAbility(ctx.svars, id)!);
   },
   *resolve(ctx, ab) {
