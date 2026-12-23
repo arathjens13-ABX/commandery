@@ -106,18 +106,23 @@ registerEffect('ChooseCard', {
 });
 
 registerEffect('ChoosePlayer', {
-  handledParams: ['Choices', 'ChoiceTitle', 'Random', 'RememberChosen', 'Secretly'],
+  handledParams: ['Choices', 'ChoiceTitle', 'Random', 'RememberChosen', 'Secretly', 'Optional'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;
-    if (p.Optional) throw new EngineUnsupported('ChoosePlayer variant');
     for (const who of choosers(ctx, p.Defined)) {
       const fc = filterCtxOf(ctx);
       // "choose target player and another target player" (Cruel Entertainment): pick among this ability's own targets
       const cands = g.alivePlayers().map((x) => x.id).filter((id) => !p.Choices || (p.Choices === 'ThisTargetedPlayer' ? ctx.targets.some((t) => t.kind === 'player' && t.id === id) : matchesFilter({ ...fc, controller: ctx.controller }, p.Choices, id)));
       if (!cands.length) continue;
       let pick: PlayerId;
-      if (p.Random === 'True') pick = cands[g.int(cands.length)];
+      // "you may choose a player" (Multiple Choice)
+      if (p.Optional === 'True') {
+        const resp = yield { kind: 'chooseOption', purpose: 'optional', player: who, sourceId: ctx.source?.id, prompt: p.ChoiceTitle ?? `${ctx.sourceName}: you may choose a player`, options: [...cands.map((id) => ({ id, label: g.pn(id) })), { id: '__none', label: 'No one' }], min: 1, max: 1, cancellable: false };
+        const got = resp.kind === 'options' ? cands.find((id) => id === resp.ids[0]) : undefined;
+        if (!got) { if (ctx.source) delete ctx.source.chosen.player; continue; }
+        pick = got;
+      } else if (p.Random === 'True') pick = cands[g.int(cands.length)];
       else if (cands.length === 1) pick = cands[0];
       else {
         const resp = yield { kind: 'chooseOption', purpose: 'other', player: who, sourceId: ctx.source?.id, prompt: p.ChoiceTitle ?? `${ctx.sourceName}: choose a player`, options: cands.map((id) => ({ id, label: g.pn(id) })), min: 1, max: 1, cancellable: false };
@@ -220,11 +225,11 @@ registerEffect('ChooseColor', {
 });
 
 registerEffect('ChooseNumber', {
-  handledParams: ['Min', 'Max', 'Random', 'ListTitle', 'ChooseAnyNumber', 'Secretly', 'Highest', 'NotLowest', 'Lowest', 'RememberHighest', 'Notify', 'KeepSecret'],
+  handledParams: ['Min', 'Max', 'Random', 'ListTitle', 'ChooseAnyNumber', 'Secretly', 'Highest', 'NotLowest', 'Lowest', 'RememberHighest', 'Notify', 'KeepSecret', 'MatchedAbility', 'UnmatchedAbility'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;
-    if (p.UnmatchedAbility || p.RemoveChoices || p.Guesser) throw new EngineUnsupported('ChooseNumber variant');
+    if (p.RemoveChoices || p.Guesser) throw new EngineUnsupported('ChooseNumber variant');
     const min = p.Min !== undefined ? evalNum(ctx, p.Min) : 0;
     // "pay any amount of mana" / "choose a number 0 or greater": open-ended (an unless cost checks what can be paid)
     const max = p.Max !== undefined ? evalNum(ctx, p.Max) : p.ChooseAnyNumber === 'True' || p.Secretly === 'True' ? 99 : 20;
@@ -244,6 +249,13 @@ registerEffect('ChooseNumber', {
     if (!secret || !picks.length) return;
     // secret choices are revealed together once everyone has chosen ("KeepSecret": the number stays hidden, e.g. Ominous Lockbox)
     if (p.KeepSecret !== 'True') for (const x of picks) g.log(`${g.pn(x.who)} chose ${x.n}.`);
+    // "If they match, ... Otherwise, ..." (Expert-Level Safe)
+    if (p.MatchedAbility || p.UnmatchedAbility) {
+      const name = picks.every((x) => x.n === picks[0].n) ? p.MatchedAbility : p.UnmatchedAbility;
+      const next = name ? svarAbility(ctx.svars, name) : undefined;
+      if (next) { ensureUntargeted(ctx, next); yield* runChain(ctx, next, name!, ctx.targets); }
+      return;
+    }
     const hi = Math.max(...picks.map((x) => x.n));
     const lo = Math.min(...picks.map((x) => x.n));
     // Wheel of Misfortune / Menacing Ogre: "each player with the highest number loses that much life"

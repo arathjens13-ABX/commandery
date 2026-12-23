@@ -19,7 +19,7 @@ registerEffect('AlterAttribute', {
     const g = ctx.g;
     const attrs = (ab.params.Attributes ?? '').split(',').map((x) => x.trim()).filter(Boolean);
     const on = ab.params.Activate !== 'False';
-    for (const a of attrs) if (!SUPPORTED_ATTRIBUTES.includes(a) && a !== 'Prepared' && a !== 'Plotted') throw new EngineUnsupported(`AlterAttribute ${a}`);
+    for (const a of attrs) if (!SUPPORTED_ATTRIBUTES.includes(a) && a !== 'Prepared' && a !== 'Plotted' && a !== 'Commander') throw new EngineUnsupported(`AlterAttribute ${a}`);
     for (const o0 of subjects(ctx, ab, 'Self').objects) {
       const o = g.obj(o0.id);
       if (!o) continue;
@@ -29,6 +29,23 @@ registerEffect('AlterAttribute', {
         (o.special ??= {}).plotted = g.s.turn;
         g.log(`${g.r(o.id)} becomes plotted.`);
         emit(g, { type: 'BecomesPlotted', card: o.id, player: ctx.controller });
+        g.touch();
+        continue;
+      }
+      // "That creature becomes your commander. Any other commanders you have are no longer your commander." (You're in Command)
+      if (attrs.includes('Commander')) {
+        const owner = g.player(o.owner);
+        if (on) {
+          const key = `${o.owner}:${o.cardId}` as typeof owner.commanderKeys[number];
+          o.commanderKey = key;
+          if (!owner.commanderKeys.includes(key)) owner.commanderKeys.push(key);
+          g.log(`${g.r(o.id)} becomes ${g.pn(o.owner)}'s commander.`);
+        } else if (o.commanderKey) {
+          const key = o.commanderKey;
+          delete o.commanderKey;
+          if (!Object.values(g.s.objects).some((x) => x.commanderKey === key)) owner.commanderKeys = owner.commanderKeys.filter((k) => k !== key);
+          g.log(`${g.r(o.id)} is no longer ${g.pn(o.owner)}'s commander.`);
+        }
         g.touch();
         continue;
       }
