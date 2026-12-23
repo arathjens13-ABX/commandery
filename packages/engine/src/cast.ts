@@ -651,8 +651,8 @@ function faceFor(g: G, obj: GameObject, idx: number): CardFace | undefined {
 // ---------------------------------------------------------------------------------------------------------------
 // MayPlay statics ("You may play lands from your graveyard", "you may cast the top card of your library", ...)
 // ---------------------------------------------------------------------------------------------------------------
-export interface MayPlayGrant { free: boolean; /** MayPlayWithFlash$ */ flash?: boolean; /** MayPlayLimit$: turn tally key counting uses of this static */ limitKey?: string; /** the object granting it */ source?: ObjectId; /** MayPlayAltManaCost$: paid instead of the mana cost (Bolas's Citadel) */ altCost?: string; /** RaiseCost$: an additional cost to cast it this way (Into the Pit, Dragon Man) */ raiseCost?: string; /** MayPlayIgnoreColor / IgnoreType */ anyMana?: 'color' | 'type' }
-const MAYPLAY_OK = new Set(['Mode', 'MayPlay', 'Affected', 'AffectedZone', 'EffectZone', 'MayPlayWithoutManaCost', 'Description', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone', 'PresentPlayer', 'MayPlayLimit', 'MayPlayAltManaCost', 'ValidAfterStack', 'RaiseCost', 'MayPlayText', 'MayPlayIgnoreColor', 'MayPlayIgnoreType', 'MayPlayWithFlash']);
+export interface MayPlayGrant { free: boolean; /** MayPlayWithFlash$ */ flash?: boolean; /** MayPlayLimit$: turn tally key counting uses of this static */ limitKey?: string; /** the object granting it */ source?: ObjectId; /** MayPlayAltManaCost$: paid instead of the mana cost (Bolas's Citadel) */ altCost?: string; /** RaiseCost$: an additional cost to cast it this way (Into the Pit, Dragon Man) */ raiseCost?: string; /** MayPlayIgnoreColor / IgnoreType */ anyMana?: 'color' | 'type'; /** ValidSA$ Spell.Blitz: only by blitzing it (Sabin) */ blitzOnly?: boolean }
+const MAYPLAY_OK = new Set(['Mode', 'MayPlay', 'Affected', 'AffectedZone', 'EffectZone', 'MayPlayWithoutManaCost', 'Description', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone', 'PresentPlayer', 'MayPlayLimit', 'MayPlayAltManaCost', 'ValidAfterStack', 'RaiseCost', 'MayPlayText', 'MayPlayIgnoreColor', 'MayPlayIgnoreType', 'MayPlayWithFlash', 'ValidSA']);
 const anyManaOf = (p: Record<string, string>): 'color' | 'type' | undefined => (p.MayPlayIgnoreType === 'True' ? 'type' : p.MayPlayIgnoreColor === 'True' ? 'color' : undefined);
 const mayPlayCache = new WeakMap<G, { ver: number; player: PlayerId; map: Map<ObjectId, MayPlayGrant> }>();
 
@@ -673,6 +673,7 @@ export function mayPlayGrants(g: G, player: PlayerId): Map<ObjectId, MayPlayGran
     for (let si = 0; si < sts.length; si++) {
       const st = sts[si];
       if (st.api !== 'Continuous' || st.params.MayPlay !== 'True') continue;
+      if (st.params.ValidSA !== undefined && st.params.ValidSA !== 'Spell.Blitz') continue;
       if (Object.keys(st.params).some((k) => !MAYPLAY_OK.has(k))) continue; // limits, alt costs, raise costs...: not automated
       const ez = (st.params.EffectZone ?? 'Battlefield').toLowerCase();
       if (ez !== 'all' && !ez.split(',').includes(src.zone)) continue;
@@ -695,6 +696,7 @@ export function mayPlayGrants(g: G, player: PlayerId): Map<ObjectId, MayPlayGran
             const vas = st.params.ValidAfterStack;
             if (vas && !(g.def(cand)?.faces[0]?.types.cardTypes.includes('Land')) && !matchesFilter(fc, vas.replace(/^Spell\b/, 'Card').replace(/,Spell\b/g, ',Card'), cand)) continue;
             const prev = map.get(cand.id);
+            if (st.params.ValidSA) { if (!prev) map.set(cand.id, { free: false, source: src.id, blitzOnly: true }); continue; }
             map.set(cand.id, { ...(st.params.MayPlayWithFlash === 'True' || prev?.flash ? { flash: true } : {}), free: st.params.MayPlayWithoutManaCost === 'True' || !!prev?.free, limitKey: prev && !prev.limitKey ? undefined : limitKey, source: prev?.source ?? src.id, ...(st.params.MayPlayAltManaCost && !prev ? { altCost: st.params.MayPlayAltManaCost } : {}), ...(st.params.RaiseCost && !prev ? { raiseCost: st.params.RaiseCost } : {}), ...(prev?.anyMana ?? anyManaOf(st.params) ? { anyMana: prev?.anyMana ?? anyManaOf(st.params) } : {}) });
           }
         }
@@ -808,7 +810,7 @@ export function castOptionsFor(g: G, player: PlayerId, obj: GameObject): CastOpt
   }
   const out: CastOption[] = [];
   const grant = obj.zone === 'hand' || obj.zone === 'command' ? undefined : mayPlayGrants(g, player).get(obj.id);
-  if (grant && g.def(obj) && !obj.isToken) {
+  if (grant && !grant.blitzOnly && g.def(obj) && !obj.isToken) {
     const before = out.length;
     const d0 = g.def(obj)!;
     const fcount = d0.layout === 'modal_dfc' || d0.layout === 'split' || d0.layout === 'adventure' ? d0.faces.length : 1;
@@ -899,7 +901,7 @@ export function castOptionsFor(g: G, player: PlayerId, obj: GameObject): CastOpt
     }
   }
   // Blitz (702.152): an alternative cost; haste, "dies: draw a card", sacrificed at the next end step (keywords/combatKw.ts)
-  if ((zone === 'hand' || zone === 'command') && !obj.faceDown) {
+  if ((zone === 'hand' || zone === 'command' || grant?.blitzOnly) && !obj.faceDown) {
     const f = d.faces[0];
     for (const k of kwsOf(f)) {
       if (keywordName(k) !== 'Blitz') continue;
@@ -1342,6 +1344,13 @@ export function legalActions(g: G, player: PlayerId): ActionAux[] {
       if (opt.alt !== 'facedown') slots0 = reduceForAffordability(g, player, o, slots0);
       if (opt.alt === 'harmonize') slots0 = addGeneric(slots0, -Math.max(0, ...g.battlefieldOf(player).filter((c) => !c.tapped && chars(g, c).types.includes('creature')).map((c) => chars(g, c).power ?? 0)));
       // X spells: assume X=0 for affordability
+      // "costs {2} less to cast if it's bargained": affordable that way counts, when there is something to sacrifice
+      if (!canAffordSlots(g, player, slots0, undefined, o) && hasKeyword(chars(g, o), 'Bargain') && g.battlefieldOf(player).some((x) => matchesFilter(filterCtxFor(g, player, o), 'Artifact,Enchantment,Card.token', x))) {
+        const had = o.special;
+        o.special = { ...had, bargaining: true };
+        slots0 = totalCastSlots(g, player, opt, 0);
+        if (had) o.special = had; else delete o.special;
+      }
       if (!canAffordSlots(g, player, slots0, undefined, o)) {
         const reduced = opt.alt === 'facedown' ? slots0 : defilers(g, player, o).filter((sc) => canPayParts(g, player, o, parseCosts(sc.st.params.Cost))).reduce((s, sc) => strikeOne(s, sc.st.params.ReduceColor!), slots0);
         if (reduced.length === slots0.length || !canAffordSlots(g, player, reduced, undefined, o)) continue;
@@ -1808,7 +1817,7 @@ export function* castSpell(g: G, player: PlayerId, objId: ObjectId, optionKey: n
       if (!g.battlefieldOf(player).some((o) => matchesFilter(fc, spec, o))) continue;
       const resp = yield { kind: 'chooseOption', purpose: 'kicker', player, prompt: `Bargain ${face.name}? (sacrifice an artifact, enchantment or token)`, sourceId: moved.id, options: [{ id: 'yes', label: 'Bargain' }, { id: 'no', label: 'No' }], min: 1, max: 1, cancellable: true };
       if (resp.kind === 'cancel') return fail();
-      if (resp.kind === 'options' && resp.ids[0] === 'yes') { optParts.push(parseCosts(`Sac<1/${spec}/artifact, enchantment or token>`)); paid.bargain = true; }
+      if (resp.kind === 'options' && resp.ids[0] === 'yes') { optParts.push(parseCosts(`Sac<1/${spec}/artifact, enchantment or token>`)); paid.bargain = true; (moved.special ??= {}).bargaining = true; (opt.obj.special ??= {}).bargaining = true; }
     } else if (kn === 'Gift') {
       // Gift (702.174): you may promise an opponent a gift as you cast it
       const opps = g.opponents(player).filter((p) => g.player(p).status === 'playing');

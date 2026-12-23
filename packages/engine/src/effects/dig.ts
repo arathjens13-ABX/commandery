@@ -13,7 +13,7 @@ import { enterAttacking } from '../combat.js';
 import { imprintMoved } from './changeZone.js';
 
 registerEffect('Dig', {
-  handledParams: ['PrimaryPrompt', 'Chooser', 'Choser', 'DigNum', 'ChangeNum', 'ChangeValid', 'DestinationZone', 'DestinationZone2', 'LibraryPosition', 'LibraryPosition2', 'Reveal', 'RestRandomOrder', 'Optional', 'Defined', 'ValidTgts', 'Mandatory', 'NoReveal', 'SelectPrompt', 'AnyNumber', 'ForceRevealToController', 'RememberRevealed', 'RememberChanged', 'Tapped', 'Imprint', 'ExileFaceDown', 'LinkToSource', 'WithMayLook', 'SkipReorder', 'NoLooking', 'OptionalAbilityPrompt', 'PromptToSkipOptionalAbility', 'WithTotalCMC', 'Attacking', 'FaceDown', 'FaceDownPower', 'FaceDownToughness', 'FaceDownSetType', 'GainControl', 'RevealOptional', 'ExileWithCounters'],
+  handledParams: ['PrimaryPrompt', 'Chooser', 'Choser', 'SetChosenPlayer', 'DigNum', 'ChangeNum', 'ChangeValid', 'DestinationZone', 'DestinationZone2', 'LibraryPosition', 'LibraryPosition2', 'Reveal', 'RestRandomOrder', 'Optional', 'Defined', 'ValidTgts', 'Mandatory', 'NoReveal', 'SelectPrompt', 'AnyNumber', 'ForceRevealToController', 'RememberRevealed', 'RememberChanged', 'Tapped', 'Imprint', 'ExileFaceDown', 'LinkToSource', 'WithMayLook', 'SkipReorder', 'NoLooking', 'OptionalAbilityPrompt', 'PromptToSkipOptionalAbility', 'WithTotalCMC', 'Attacking', 'FaceDown', 'FaceDownPower', 'FaceDownToughness', 'FaceDownSetType', 'GainControl', 'RevealOptional', 'ExileWithCounters'],
   aiKind: 'draw',
   *resolve(ctx, ab) {
     const g = ctx.g;
@@ -44,7 +44,16 @@ registerEffect('Dig', {
       let picked: GameObject[] = [];
       // "An opponent chooses one of them" (Murmurs from Beyond, Guild Feud; the script spells it Choser$ on some cards)
       const chooserSpec = p.Chooser ?? p.Choser;
-      const chooser: PlayerId = chooserSpec ? resolveDefined(ctx, chooserSpec).players[0] ?? ctx.g.opponents(pl)[0] ?? pl : pl;
+      let chooser: PlayerId = chooserSpec ? resolveDefined(ctx, chooserSpec).players[0] ?? ctx.g.opponents(pl)[0] ?? pl : pl;
+      // "An opponent exiles a card ... That opponent may cast it" (Allure of the Unknown): you pick which, and it's remembered
+      if (p.SetChosenPlayer === 'True' && ctx.source) {
+        const opps = ctx.g.opponents(pl);
+        if (chooserSpec === 'Opponent' && opps.length > 1) {
+          const r = yield { kind: 'chooseOption', purpose: 'other', player: pl, sourceId: ctx.source.id, prompt: `${ctx.sourceName}: which opponent chooses?`, options: opps.map((o) => ({ id: o, label: g.pn(o) })), min: 1, max: 1, cancellable: false };
+          chooser = opps.find((o) => r.kind === 'options' && r.ids[0] === o) ?? chooser;
+        }
+        ctx.source.chosen.player = chooser;
+      }
       for (let tries = 0; tries < 3; tries++) {
         const pool = cmcCap === undefined ? matching : matching.filter((o) => chars(g, o).cmc <= cmcCap);
         const mp = Math.min(changeNum, pool.length);

@@ -1,7 +1,7 @@
 // CopyPermanent: create token copies of permanents (CR 707, 111.10). Copiable values = the copied object's current face.
 import type { CardFace } from '@commandery/shared';
 import { registerEffect } from '../registry.js';
-import { createToken } from '../ops.js';
+import { createToken, attachTo } from '../ops.js';
 import { EngineUnsupported } from '../resolve.js';
 import { objOrLki, resolveDefined } from '../defined.js';
 import { addEffect } from '../effectsUtil.js';
@@ -14,7 +14,7 @@ import type { GameObject } from '../state.js';
 
 import { atNextEndStep } from './combatMisc.js';
 registerEffect('CopyPermanent', {
-  handledParams: ['NewName', 'NumCopies', 'AtEOT', 'AtEOTTrig', 'NonLegendary', 'Controller', 'RememberTokens', 'TokenTapped', 'TokenAttacking', 'AddTypes', 'AddKeywords', 'SetPower', 'SetToughness', 'PumpKeywords', 'Populate', 'Choices', 'ChoiceTitle', 'SetColor', 'SetManaCost', 'SetCreatureTypes', 'PumpDuration', 'RemoveCardTypes', 'RemoveSubTypes', 'AddSVars', 'AddTriggers', 'AddAbilities', 'AddStaticAbilities', 'TokenRemembered', 'SetLoyalty', 'DefinedName'],
+  handledParams: ['NewName', 'NumCopies', 'AtEOT', 'AtEOTTrig', 'NonLegendary', 'Controller', 'RememberTokens', 'TokenTapped', 'TokenAttacking', 'AddTypes', 'AddKeywords', 'SetPower', 'SetToughness', 'PumpKeywords', 'Populate', 'Choices', 'ChoiceTitle', 'SetColor', 'SetManaCost', 'SetCreatureTypes', 'PumpDuration', 'RemoveCardTypes', 'RemoveSubTypes', 'AddSVars', 'AddTriggers', 'AddAbilities', 'AddStaticAbilities', 'TokenRemembered', 'SetLoyalty', 'DefinedName', 'AttachedTo'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;
@@ -89,6 +89,11 @@ registerEffect('CopyPermanent', {
           const tok = yield* createToken(g, face, 'copy', owner, { tapped: p.TokenTapped === 'True' });
           if (!tok) continue;
           if (p.RememberTokens === 'True') ctx.remembered.push(tok.id);
+          // "for each Aura and Equipment attached to it, create a token copy attached to that creature" (Arna Kennerüd, Stangg)
+          if (p.AttachedTo) {
+            const host = resolveDefined(ctx, p.AttachedTo).objects.map((x) => g.obj(x.id)).find((x) => x && x.zone === 'battlefield');
+            if (host) attachTo(g, tok, host);
+          }
           if (p.TokenRemembered) tok.remembered.push(...resolveDefined(ctx, p.TokenRemembered).objects.map((x) => x.id));
           if (p.TokenAttacking === 'True') {
             const base = g.s.combat?.attackers.find((a) => a.id === ctx.source?.id);

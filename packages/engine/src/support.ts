@@ -175,6 +175,8 @@ function faceSupport(f: CardFace, out: Set<string>, stats: { ok: number; bad: nu
         if (sv && /^(DB|AB|SP)\$/.test(sv) && /^Add(Trigger|Ability|Replace)|Execute/.test(k)) { const sub = parseInlineScript(sv, 'DB'); if (sub) visitChain(f.svars, sub, o, new Set([v]), 'static'); }
       }
       if (s.params.Condition && !CONDITIONS.has(s.params.Condition)) o.add(`condition:${s.params.Condition}`);
+      // cast.ts grants only blitz this way; the other keyword-only permissions aren't automated
+      if (s.params.MayPlay === 'True' && s.params.ValidSA && s.params.ValidSA !== 'Spell.Blitz') o.add('param:S.Continuous.ValidSA');
     });
   }
   for (const r of f.replacements) {
