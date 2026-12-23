@@ -448,7 +448,7 @@ function applyInstLayerPart(g: G, e: EffInst, o: GameObject, c: Chars, layer: st
           const v = e.svars?.[nm.trim()] ?? (e.source ? g.face(e.source).svars[nm.trim()] : undefined);
           if (v !== undefined && !(nm.trim() in c.svars)) c.svars[nm.trim()] = v;
         }
-        gain('AddTrigger', 'T'); gain('AddAbility', 'AB'); gain('AddStaticAbility', 'S'); gain('AddReplacementEffects', 'R');
+        gain('AddTrigger', 'T'); gain('AddAbility', 'AB'); gain('AddStaticAbility', 'S'); gain('AddReplacementEffects', 'R'); gain('AddReplacementEffect', 'R');
         // GainsAbilitiesOf$ / GainsAbilitiesOfDefined$ (Myr Welder, Quicksilver Elemental, Mairsil): all activated (and with
         // GainsTriggerAbsOf$, triggered) abilities of other cards, read from their printed faces
         if (p.GainsAbilitiesOf || p.GainsAbilitiesOfDefined || p.GainsTriggerAbsOf) gainAbilitiesOf(g, e, o, c, p);
@@ -592,7 +592,7 @@ function layerRelevant(e: EffInst, layer: string): boolean {
     case 'copy': return !!m.copyFace;
     case 'type': return !!(m.allCreatureTypes || m.addTypes || m.removeTypes || m.addSubtypes || m.removeSubtypes || m.removeCreatureTypes);
     case 'color': return !!(m.setColors || m.addColors);
-    case 'ability': return !!(m.gainedAbilities || m.addKeywords || m.removeAbilityRaw || m.removeKeywords || m.cantHaveKeywords || m.removeAllAbilities || m.addScripts || e.st?.params.AddTrigger || e.st?.params.AddAbility || e.st?.params.AddStaticAbility || e.st?.params.AddReplacementEffects || e.st?.params.AddHiddenKeyword || e.st?.params.AddSVar || e.st?.params.GainsAbilitiesOf || e.st?.params.GainsAbilitiesOfDefined || e.st?.params.GainsTriggerAbsOf);
+    case 'ability': return !!(m.gainedAbilities || m.addKeywords || m.removeAbilityRaw || m.removeKeywords || m.cantHaveKeywords || m.removeAllAbilities || m.addScripts || e.st?.params.AddTrigger || e.st?.params.AddAbility || e.st?.params.AddStaticAbility || e.st?.params.AddReplacementEffects || e.st?.params.AddReplacementEffect || e.st?.params.AddHiddenKeyword || e.st?.params.AddSVar || e.st?.params.GainsAbilitiesOf || e.st?.params.GainsAbilitiesOfDefined || e.st?.params.GainsTriggerAbsOf);
     case 'cda': return !!e.cda && (m.setPowerExpr !== undefined || m.setToughnessExpr !== undefined);
     case 'setpt': return !e.cda && (m.setPower !== undefined || m.setToughness !== undefined || m.setPowerExpr !== undefined || m.setToughnessExpr !== undefined);
     case 'modpt': return m.addPower !== undefined || m.addToughness !== undefined || m.addPowerExpr !== undefined || m.addToughnessExpr !== undefined;
