@@ -165,7 +165,7 @@ export interface ContEffect {
   /** A replacement effect created by a resolved spell/ability (Fog, "exile it instead", Effect | ReplacementEffects$). */
   repl?: { line: ScriptAbility; svars: Record<string, string>; remembered: string[]; sourceName: string };
   /** Damage prevention shield (PreventDamage): prevents the next `remaining` damage to `target`. */
-  shield?: { target: import('@commandery/shared').TargetRef; remaining: number; sourceName: string };
+  shield?: { target: import('@commandery/shared').TargetRef; remaining: number; sourceName: string; /** "...for each 1 damage prevented this way" (PreventionSubAbility$) */ then?: { sub: string; svars: Record<string, string>; on: import('@commandery/shared').TargetRef } };
 }
 
 export interface Mods {
