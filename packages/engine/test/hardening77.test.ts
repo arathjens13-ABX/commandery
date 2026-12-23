@@ -987,4 +987,36 @@ describe('Granted cascade', () => {
     expect(none.lost).toBeGreaterThanOrEqual(0);
     expect(two.lost).toBeGreaterThanOrEqual(none.lost);
   });
+  it('Corrupt: gains life equal to the damage it dealt (one Swamp per point)', () => {
+    const { game, me, opp } = setup(['Swamp', 'Swamp', 'Swamp'], ['Corrupt'], [], [], 2);
+    const lifeMe = life(game, me), lifeOpp = life(game, opp);
+    castFree(game, me, 'Corrupt', targetIs({ kind: 'player', id: opp }));
+    settleNow(game);
+    expect(lifeOpp - life(game, opp)).toBe(3);
+    expect(life(game, me) - lifeMe).toBe(3);
+    expect(game.g.s.log.some((l) => /manual|asks you/i.test(l.text))).toBe(false);
+  });
+  it('Windfall: everyone discards their hand and draws as many as the largest discard', () => {
+    const { game, me, opp } = setup([], ['Island', 'Island', 'Island'], [], ['Forest', 'Forest', 'Forest', 'Forest', 'Forest', 'Forest', 'Forest', 'Forest'], 2);
+    const oppHand = game.g.inZone('hand', opp).length;
+    const meHand = game.g.inZone('hand', me).length;
+    castFree(game, me, 'Windfall');
+    settleNow(game);
+    const biggest = Math.max(oppHand, meHand);
+    expect(game.g.inZone('hand', me).length).toBe(biggest);
+    expect(game.g.inZone('hand', opp).length).toBe(biggest);
+  });
+  it('Revivify: returns the creature cards that died this turn from the graveyard', () => {
+    const { game, me } = setup(['Grizzly Bears'], ['Revivify'], [], [], 2);
+    const bears = find(game, 'Grizzly Bears', me)!;
+    run(game, me, find(game, 'Grizzly Bears', me)!, 'Destroy', { Defined: 'Self' }, {});
+    settleNow(game);
+    expect(named(game, me, 'Grizzly Bears').length).toBe(0);
+    void bears;
+    castFree(game, me, 'Revivify', (d) => (d.kind === 'chooseNumber' ? undefined : undefined));
+    settleNow(game);
+    const inHand = game.g.inZone('hand', me).some((o) => nameOf(game, o.id) === 'Grizzly Bears');
+    const onBf = named(game, me, 'Grizzly Bears').length === 1;
+    expect(inHand || onBf).toBe(true);
+  });
 });
