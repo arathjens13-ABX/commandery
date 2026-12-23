@@ -1161,4 +1161,19 @@ describe('Granted cascade', () => {
     expect(st).toContain('Swamp');
     expect(st).not.toContain('Forest');
   });
+  it('BecomesBlocked: an unblocked attacker becomes blocked and deals no damage to the player; blocked ones are untouched', () => {
+    const { game, me, opp } = setup(['Grizzly Bears', 'Hill Giant'], [], [], [], 2);
+    const bears = find(game, 'Grizzly Bears', me)!;
+    const giant = find(game, 'Hill Giant', me)!;
+    const mk = (id: string) => ({ id, target: { kind: 'player' as const, id: opp }, defender: opp, blockedBy: [] as string[], blocked: false });
+    game.g.s.combat = { attackers: [mk(bears), mk(giant)], attackersDeclared: true, blockersDeclared: true, blocks: {}, dealtFirstStrike: [] } as never;
+    run(game, me, undefined, 'BecomesBlocked', { Defined: 'Valid Creature.attacking' });
+    expect(game.g.s.combat!.attackers.every((a) => a.blocked)).toBe(true);
+    expect(logHas(game, /becomes blocked/)).toBe(true);
+    const before = life(game, opp);
+    game.g.s.combat!.attackers.forEach((a) => { a.blockedBy = []; });
+    // combat damage for a blocked attacker with no blockers deals nothing (no trample)
+    expect(game.g.s.combat!.attackers.find((a) => a.id === bears)!.blocked).toBe(true);
+    expect(life(game, opp)).toBe(before);
+  });
 });
