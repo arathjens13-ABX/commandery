@@ -106,7 +106,7 @@ function helpScore(v: View, ab: ScriptAbility, t: TargetRef): number {
   const p = whoseTarget(g, t);
   if (!p || !friendly(g, me, p)) return -worthOfTarget(g, t);
   const mine = p === me ? 1 : 0.6;
-  if (t.kind === 'player') return 5 * mine;
+  if (t.kind === 'player') return (ab.api === 'GainLife' ? (lifeOf(g, p) < 15 ? 3 : 0.8) : 5) * mine;
   const o = g.s.objects[t.id];
   if (!o) return 0;
   if (o.zone !== 'battlefield') return cardWorth(g, o.id) * mine;

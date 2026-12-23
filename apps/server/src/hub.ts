@@ -2,7 +2,7 @@
 import type { IncomingMessage } from 'node:http';
 import type { WebSocket } from 'ws';
 import {
-  FORMATS, GAME_VARIANTS, REPORT_NOTE_MAX, type GameVariant, type ClientMsg, type DeckList, type FormatId, type GameInput, type GameSummary,
+  BOT_LEVELS, FORMATS, GAME_VARIANTS, REPORT_NOTE_MAX, type BotLevel, type GameVariant, type ClientMsg, type DeckList, type FormatId, type GameInput, type GameSummary,
   type ServerMsg, type TableSummary, type UserInfo,
 } from '@commandery/shared';
 import type { Config } from './config.js';
@@ -25,7 +25,7 @@ type LobbyUserStatus = 'idle' | 'playing' | 'queued';
 type ErrCode = Extract<ServerMsg, { t: 'error' }>['code'];
 
 interface QueueEntry { userId: string; format: FormatId; podSize: number; bracket: Bracket; deck: DeckList; since: number }
-interface TableSeat { id: string; name: string; ready: boolean; bot: boolean; deck: DeckList; preconId?: string }
+interface TableSeat { id: string; name: string; ready: boolean; bot: boolean; /** bots only */ level?: BotLevel; deck: DeckList; preconId?: string }
 interface Table {
   id: string; format: FormatId; title: string; host: string; maxPlayers: number; bracket: Bracket; rated: boolean;
   passwordHash: string | null; seats: TableSeat[]; status: 'open' | 'playing'; gameId?: string; lastGameId?: string;
@@ -291,6 +291,7 @@ export class Hub {
       case 'leaveTable': return this.onLeaveTable(c, u, m);
       case 'kick': return this.onKick(c, u, m);
       case 'addBot': return this.onAddBot(c, u, m);
+      case 'setBotLevel': return this.onSetBotLevel(c, u, m);
       case 'startTable': return this.onStartTable(c, u, m);
       case 'queue': return this.onQueue(c, u, m);
       case 'unqueue': this.removeFromQueue(u.id); this.reply(c, m, { t: 'queueStatus', queued: false }); return this.lobbyDirty();
@@ -700,7 +701,7 @@ export class Hub {
       unlisted: t.unlisted || undefined, invite: member ? t.invite : undefined,
       id: t.id, format: t.format, host: t.seats.find((s) => s.id === t.host)?.name ?? '', title: t.title, maxPlayers: t.maxPlayers,
       bracket: t.bracket, rated: t.rated, status: t.status, gameId: t.gameId, hasPassword: !!t.passwordHash, practice: t.practice || undefined, variant: t.variant,
-      players: t.seats.map((s) => ({ id: s.id, name: s.name, ready: s.ready, commanders: this.store.commanderNames(s.deck), bot: s.bot || undefined })),
+      players: t.seats.map((s) => ({ id: s.id, name: s.name, ready: s.ready, commanders: this.store.commanderNames(s.deck), bot: s.bot || undefined, level: s.bot ? s.level ?? 'normal' : undefined })),
     };
   }
 
@@ -848,6 +849,7 @@ export class Hub {
     if (t.host !== u.id) return this.err(c, m, 'illegal', 'Only the host can add bots.');
     if (t.status !== 'open') return this.err(c, m, 'illegal', 'The game is already running.');
     if (t.seats.length >= t.maxPlayers) return this.err(c, m, 'illegal', 'The table is full.');
+    if (m.level !== undefined && !BOT_LEVELS.includes(m.level)) return this.err(c, m, 'invalid', 'Bot level must be easy, normal or hard.');
     let precon = typeof m.preconId === 'string' ? this.store.precon(m.preconId) : undefined;
     if (m.preconId !== undefined && !precon) return this.err(c, m, 'not_found', 'Unknown precon.');
     if (!precon) {
@@ -856,8 +858,20 @@ export class Hub {
       precon = pick(pool);
     }
     const n = t.seats.filter((s) => s.bot).length + 1;
-    t.seats.push({ id: `b_${randHex(4)}`, name: `Bot ${n}`, ready: true, bot: true, deck: preconToDeck(precon, t.format), preconId: precon.id });
+    t.seats.push({ id: `b_${randHex(4)}`, name: `Bot ${n}`, ready: true, bot: true, level: m.level ?? 'normal', deck: preconToDeck(precon, t.format), preconId: precon.id });
     t.rated = false;
+    this.pushTable(t, { c, m });
+  }
+
+  private onSetBotLevel(c: Client, u: UserState, m: Extract<ClientMsg, { t: 'setBotLevel' }>): void {
+    const t = this.memberTable(c, u, m, m.tableId);
+    if (!t) return;
+    if (t.host !== u.id) return this.err(c, m, 'illegal', 'Only the host can change a bot.');
+    if (t.status !== 'open') return this.err(c, m, 'illegal', 'The game is already running.');
+    if (!BOT_LEVELS.includes(m.level)) return this.err(c, m, 'invalid', 'Bot level must be easy, normal or hard.');
+    const seat = t.seats.find((s) => s.bot && s.id === m.botId);
+    if (!seat) return this.err(c, m, 'not_found', 'That bot is not at the table.');
+    seat.level = m.level;
     this.pushTable(t, { c, m });
   }
 
@@ -876,7 +890,7 @@ export class Hub {
   }
 
   private startTable(t: Table, fail: (msg: string) => void): void {
-    const seats: RoomSeat[] = t.seats.map((s) => ({ id: s.id, name: s.name, bot: s.bot, userId: s.bot ? undefined : s.id, deck: s.deck, preconId: s.preconId }));
+    const seats: RoomSeat[] = t.seats.map((s) => ({ id: s.id, name: s.name, bot: s.bot, level: s.level, userId: s.bot ? undefined : s.id, deck: s.deck, preconId: s.preconId }));
     const rated = t.rated && !seats.some((s) => s.bot);
     try {
       const room = this.createRoom({ format: t.format, rated, bracket: t.bracket, seats, tableId: t.id, source: 'table', variant: t.variant ? { kind: t.variant, archenemy: t.host } : undefined });
@@ -1172,7 +1186,7 @@ export class Hub {
     // Otherwise open a fresh table with ONLY the requester (plus the same bots). Other players are never seated without
     // their consent: they get an invitation and join the table themselves. Unrated, since the line-up is not fixed.
     const seats: TableSeat[] = [{ id: u.id, name: u.name, ready: true, bot: false, deck: room.seatOf(u.id)!.deck }];
-    for (const s of room.seats) if (s.bot) seats.push({ id: `b_${randHex(4)}`, name: s.name, ready: true, bot: true, deck: s.deck, preconId: s.preconId });
+    for (const s of room.seats) if (s.bot) seats.push({ id: `b_${randHex(4)}`, name: s.name, ready: true, bot: true, level: s.level, deck: s.deck, preconId: s.preconId });
     const tbl: Table = {
       id: `t${randHex(4)}`, format: room.format, title: 'Rematch', host: u.id, maxPlayers: room.seats.length, bracket: room.bracket,
       rated: false, passwordHash: null, seats, status: 'open', rematch: true, createdAt: Date.now(), invite: randHex(5), variant: room.variantKind,

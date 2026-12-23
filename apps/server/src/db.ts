@@ -2,7 +2,7 @@ import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { DatabaseSync as DatabaseSyncT, StatementSync } from 'node:sqlite';
-import type { FormatId, GameResult } from '@commandery/shared';
+import type { BotLevel, FormatId, GameResult } from '@commandery/shared';
 
 const require_ = createRequire(import.meta.url);
 const { DatabaseSync } = require_('node:sqlite') as typeof import('node:sqlite');
@@ -12,7 +12,7 @@ export interface UserRow {
 }
 export interface RatingRow { user_id: string; format: string; rating: number; games: number; wins: number }
 export interface StoredSeat {
-  id: string; name: string; bot: boolean; userId?: string; preconId?: string;
+  id: string; name: string; bot: boolean; level?: BotLevel; userId?: string; preconId?: string;
   deck: { name: string; format: FormatId; commanders: string[]; cards: { name: string; count: number }[] };
 }
 export interface GameRow {

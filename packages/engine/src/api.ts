@@ -2,7 +2,7 @@
 // PUBLIC CONTRACT of @commandery/engine. The server depends ONLY on this file.
 // ============================================================================
 import type {
-  CardDef, TokenDef, FormatId, PlayerId, GameView, Decision, DecisionResponse, ManualOp, GameResult, LogEntry, StopSettings,
+  CardDef, TokenDef, FormatId, PlayerId, GameView, Decision, DecisionResponse, ManualOp, GameResult, LogEntry, StopSettings, BotLevel,
 } from '@commandery/shared';
 
 /** One recorded input; replaying the same config + inputs reproduces the game exactly. */
@@ -77,7 +77,7 @@ export declare function createGame(config: GameConfig): Game;
 export declare function replayGame(config: GameConfig, inputs: RecordedInput[]): Game;
 
 /** Practice bot: picks a reasonable response for whatever is pending for `player`. Must always return a LEGAL response. */
-export declare function botRespond(game: Game, player: PlayerId): DecisionResponse;
+export declare function botRespond(game: Game, player: PlayerId, level?: BotLevel): DecisionResponse;
 
 /** How much of this card the interpreter automates; unsupported parts fall back to manualResolve. */
 export interface SupportReport {

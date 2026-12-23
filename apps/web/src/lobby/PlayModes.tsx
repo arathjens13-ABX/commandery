@@ -6,6 +6,7 @@ import { Modal } from '../components/Modal';
 import { cx } from '../lib/util';
 import { conn } from '../net/socket';
 import { useActiveGame, useLobby, useSession, useToasts } from '../net/stores';
+import { BOT_LEVEL_INFO, BotLevelPicker, useBotLevel } from './botLevel';
 import { useLobbyDeck } from './deckChoice';
 import { playVsBots, queueExplain, VARIANT_INFO } from './playActions';
 
@@ -80,6 +81,7 @@ function Practice({ open, setOpen }: { open: boolean; setOpen(v: boolean): void 
   const { deck, take } = useLobbyDeck();
   const busy = useBusy();
   const [bots, setBots] = useState(3);
+  const level = useBotLevel();
   const [variant, setVariant] = useState<GameVariant | null>(null);
   const [starting, setStarting] = useState(false);
   const close = useCallback(() => setOpen(false), [setOpen]);
@@ -97,7 +99,7 @@ function Practice({ open, setOpen }: { open: boolean; setOpen(v: boolean): void 
           setStarting(false);
         }}
       >
-        {starting ? 'Starting...' : `Play vs ${bots} bot${bots === 1 ? '' : 's'}${variant ? `, ${VARIANT_INFO[variant].name}` : ''}`}
+        {starting ? 'Starting...' : `Play vs ${bots} ${level === 'normal' ? '' : `${level} `}bot${bots === 1 ? '' : 's'}${variant ? `, ${VARIANT_INFO[variant].name}` : ''}`}
       </button>
       <button className="btn btn-primary play-more" aria-label="Practice options" title="Practice options" aria-expanded={open} onClick={() => setOpen(!open)}>
         <Icon name="settings" size={18} />
@@ -105,8 +107,9 @@ function Practice({ open, setOpen }: { open: boolean; setOpen(v: boolean): void 
       {open && (
         <Options label="Practice options" onClose={close}>
           <Chips label="Opponents" options={[1, 2, 3]} value={bots} onChange={(v: number) => setBots(v)} disabled={starting} />
+          <BotLevelPicker disabled={starting} />
           <Chips label="Variant" options={[null, ...GAME_VARIANTS] as const} value={variant} onChange={(v) => setVariant(v as GameVariant | null)} fmt={(v) => variantLabel(v as GameVariant | null)} disabled={starting} />
-          <p className="small muted">{variant ? VARIANT_INFO[variant].blurb.replace('The host is', 'You are') : 'A casual game against practice bots. It never touches your rating.'}</p>
+          <p className="small muted">{variant ? VARIANT_INFO[variant].blurb.replace('The host is', 'You are') : `${BOT_LEVEL_INFO[level].blurb} Practice games never touch your rating.`}</p>
         </Options>
       )}
     </div>
@@ -180,6 +183,7 @@ function Searching({ pod, bracket }: { pod: number; bracket: Bracket }) {
         <button className="btn" onClick={() => conn.send({ t: 'unqueue' })}>
           Leave queue
         </button>
+        <BotLevelPicker label="Bots" />
       </div>
     </div>
   );

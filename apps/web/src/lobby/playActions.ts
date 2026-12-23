@@ -3,6 +3,7 @@ import type { DeckList, GameVariant, TableSummary } from '@commandery/shared';
 import { conn } from '../net/socket';
 import { useToasts } from '../net/stores';
 import { setItem } from '../lib/storage';
+import { botLevel } from './botLevel';
 
 export const LOBBY_DECK_KEY = 'commandery.lobbyDeck';
 
@@ -11,12 +12,12 @@ const fail = (e: unknown): false => {
   return false;
 };
 
-/** Create an unrated table, fill it with bots, ready up and start. The game view opens through the usual gameStart handling. */
+/** Create an unrated table, fill it with bots of the chosen level, ready up and start. The game view opens through the usual gameStart handling. */
 export async function playVsBots(deck: DeckList, bots = 3, title = 'Practice game', variant?: GameVariant): Promise<boolean> {
   try {
     const created = await conn.request<{ t: 'table'; table: TableSummary }>({ t: 'createTable', format: 'commander', title, maxPlayers: bots + 1, bracket: null, rated: false, deck, practice: true, ...(variant ? { variant } : {}) });
     const id = created.table.id;
-    for (let i = 0; i < bots; i++) await conn.request({ t: 'addBot', tableId: id });
+    for (let i = 0; i < bots; i++) await conn.request({ t: 'addBot', tableId: id, level: botLevel() });
     await conn.request({ t: 'ready', tableId: id, ready: true });
     await conn.request({ t: 'startTable', tableId: id });
     return true;
@@ -28,7 +29,7 @@ export async function playVsBots(deck: DeckList, bots = 3, title = 'Practice gam
 /** Fill every open seat of a table with bots, then ready the host. Returns false on error. */
 export async function fillWithBots(table: TableSummary, readyHost = true): Promise<boolean> {
   try {
-    for (let i = table.players.length; i < table.maxPlayers; i++) await conn.request({ t: 'addBot', tableId: table.id });
+    for (let i = table.players.length; i < table.maxPlayers; i++) await conn.request({ t: 'addBot', tableId: table.id, level: botLevel() });
     if (readyHost) await conn.request({ t: 'ready', tableId: table.id, ready: true });
     return true;
   } catch (e) {

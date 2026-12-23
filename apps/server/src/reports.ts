@@ -7,7 +7,7 @@
 import zlib from 'node:zlib';
 import { createPublicKey, verify, type KeyObject } from 'node:crypto';
 import { promisify } from 'node:util';
-import type { CardReportRef, GameView, GameVariant, ReportSeen } from '@commandery/shared';
+import type { BotLevel, CardReportRef, GameView, GameVariant, ReportSeen } from '@commandery/shared';
 import type { GameRow, StoredSeat } from './db.js';
 import type { RecordedInput } from './engine/types.js';
 
@@ -42,7 +42,7 @@ export interface CardReport {
     engine: string; engineVersion: string; cardDbVersion: string;
     config: { randomizeFirst?: boolean; variant?: { kind: GameVariant; archenemy?: string } };
   };
-  seats: { id: string; name: string; bot: boolean; commanders: string[]; cards: { name: string; count: number }[] }[];
+  seats: { id: string; name: string; bot: boolean; level?: BotLevel; commanders: string[]; cards: { name: string; count: number }[] }[];
   inputs: RecordedInput[];
   live: Omit<LiveReportState, 'inputs'> | null;
 }
@@ -75,7 +75,7 @@ export function buildReport(o: { row: GameRow; live: LiveReportState | null; rep
       id: row.id, format: row.format, seed: row.seed, rated: !!row.rated, startedAt: row.started_at, ended: row.ended_at !== null,
       engine: row.engine, engineVersion: row.engine_version, cardDbVersion: row.card_db_version, config: JSON.parse(row.config) as CardReport['game']['config'],
     },
-    seats: stored.map((s) => ({ id: s.id, name: label.get(s.id)!, bot: s.bot, commanders: s.deck.commanders, cards: s.deck.cards })),
+    seats: stored.map((s) => ({ id: s.id, name: label.get(s.id)!, bot: s.bot, ...(s.level ? { level: s.level } : {}), commanders: s.deck.commanders, cards: s.deck.cards })),
     inputs: live ? live.inputs : (JSON.parse(row.inputs) as RecordedInput[]),
     live: live ? { engineVersion: live.engineVersion, versionOffset: live.versionOffset, view: live.view ? scrubView(live.view, label) : null, undone: live.undone, ...(live.abortReason ? { abortReason: live.abortReason } : {}) } : null,
   };
