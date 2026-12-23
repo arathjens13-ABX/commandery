@@ -114,3 +114,25 @@ test('dialogs open in the middle of the window, also when the page is long and s
     }
   }
 });
+
+test("the commander's whole painting shows on every screen size, on the lobby and the deck page", async ({ browser }) => {
+  for (const [width, height] of [[1920, 1080], [1440, 900], [820, 1100], [390, 844]] as const) {
+    const page = await browser.newPage({ viewport: { width, height } });
+    await mockArt(page);
+    await page.addInitScript(() => {
+      const deck = { id: 'art', name: 'Art', format: 'commander', commanders: ['The Ur-Dragon'], cards: [{ name: 'Mountain', count: 99 }], updatedAt: 1 };
+      localStorage.setItem('commandery.decks.v1', JSON.stringify([deck]));
+      localStorage.setItem('commandery.currentDeck', JSON.stringify(deck.id));
+    });
+    for (const path of ['/', '/decks']) {
+      await page.goto(path);
+      if (path === '/decks') await expect(page.getByRole('button', { name: 'Play this deck' })).toBeVisible();
+      if (path === '/decks' && width > 700) await expect(page.getByRole('combobox', { name: /^Search cards/ })).toBeFocused();
+      const box = (await page.locator('.dh-arts').boundingBox())!;
+      expect(box.width / box.height, `${path} at ${width}`).toBeGreaterThan(1.2); // a little narrower where the text beside it is tall
+      expect(box.width / box.height, `${path} at ${width}`).toBeLessThan(path === '/' ? 1.45 : 2.4); // the phone deck page shows a shorter strip
+      expect(await page.evaluate(() => scrollY), `${path} at ${width} opens at the top`).toBe(0);
+    }
+    await page.close();
+  }
+});

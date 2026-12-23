@@ -2,6 +2,7 @@
 // The seats and the stack / feed lane are in LaneTable.tsx.
 import { type CSSProperties, type ReactNode } from 'react';
 import type { GameView, ObjectId, PlayerView } from '@commandery/shared';
+import { artFocus, faceBackground } from '../cards/artFocus';
 import { useImageSet } from '../cards/images';
 import { TABLE_THEMES, useSettings, type TableTheme } from '../lib/settings';
 import { cx } from '../lib/util';
@@ -91,7 +92,7 @@ export function Portrait({ p, size }: { p: PlayerView; size: number }) {
     tints.length > 1
       ? `conic-gradient(from 200deg, ${[...tints, tints[0]].join(', ')})`
       : `radial-gradient(circle at 35% 30%, ${tints[0] ?? '#9aa3ad'}, #14191b 78%)`;
-  const bg = url ? `center / cover no-repeat url("${url}"), ${plain}` : plain; // the plain one shows while the picture loads, or if it cannot
+  const bg = url ? `${faceBackground(artFocus(d?.image))} no-repeat url("${url}"), ${plain}` : plain; // the plain one shows while the picture loads, or if it cannot
   const initial = (cmd?.name ?? p.name).slice(0, 1).toUpperCase();
   return (
     <span className="wt-portrait" style={{ width: size, height: size, background: bg }} aria-hidden>
