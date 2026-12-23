@@ -206,6 +206,7 @@ export interface Mods {
   /** Goad (701.15): attacks each combat if able, and attacks a player other than the goading player if able */
   goadedBy?: PlayerId;
   /** Characteristic-defining set by evaluated value at apply time (e.g. "+X/+X where X=..."): keep as exprs. */
+  landTypeSet?: boolean;
   addPowerExpr?: string;
   addToughnessExpr?: string;
 }

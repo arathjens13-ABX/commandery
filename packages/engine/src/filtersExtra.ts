@@ -5,7 +5,7 @@ import type { GameObject } from './state.js';
 import type { PlayerId } from '@commandery/shared';
 
 import { goaders } from './combat.js';
-import { baseChars } from './characteristics.js';
+import { baseChars, isCreatureSubtype } from './characteristics.js';
 import { auraLegal } from './sba.js';
 import { hasProtectionFrom } from './ops.js';
 const r = registerFilterProp;
@@ -142,7 +142,16 @@ r('TriggeredAttacker', (fc, c) => definedSetHas(fc, 'triggeredcard', c, false) =
 type Shares = (fc: FilterCtx, a: GameObject, b: GameObject) => boolean;
 const SHARES: Record<string, Shares> = {
   sharesNameWith: (fc, a, b) => charsOf(fc, a).name === charsOf(fc, b).name,
-  sharesCreatureTypeWith: (fc, a, b) => { const x = charsOf(fc, a).subtypes; return charsOf(fc, b).subtypes.some((t) => x.includes(t)) && charsOf(fc, a).types.includes('creature') ; },
+  // creature types only (a shared "Forest" doesn't count); Changeling / Maskwood Nexus are every creature type
+  sharesCreatureTypeWith: (fc, a, b) => {
+    const x = charsOf(fc, a); const y = charsOf(fc, b);
+    if (!x.types.includes('creature')) return false;
+    const types = (c: typeof x) => c.subtypes.filter((t) => isCreatureSubtype(t, c));
+    if (x.allCreatureTypes) return y.allCreatureTypes || types(y).length > 0;
+    if (y.allCreatureTypes) return types(x).length > 0;
+    const xs = types(x);
+    return types(y).some((t) => xs.includes(t));
+  },
   sharesColorWith: (fc, a, b) => { const x = charsOf(fc, a).colors; return charsOf(fc, b).colors.some((t) => x.includes(t)); },
   sharesCardTypeWith: (fc, a, b) => { const x = charsOf(fc, a).types; return charsOf(fc, b).types.some((t) => x.includes(t)); },
 };
