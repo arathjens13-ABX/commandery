@@ -8,6 +8,8 @@ const r = (name: string, pred: (fc: FilterCtx, p: PlayerId, arg: string) => bool
   registerFilterProp(name, (fc, c, arg) => isPlayerCand(c) && pred(fc, c, arg ?? ''));
 const rp = (prefix: string, pred: (fc: FilterCtx, p: PlayerId, arg: string) => boolean) =>
   registerFilterPropPrefix(prefix, (fc, c, arg) => isPlayerCand(c) && pred(fc, c, arg));
+  // one particular player (a delayed trigger that waits for their turn)
+  registerFilterPropPrefix('PlayerUID_', (_fc, c, arg) => isPlayerCand(c) && c === arg);
 
 const countType = (fc: FilterCtx, p: PlayerId, type: string) => fc.g.battlefieldOf(p).filter((o) => charsOf(fc, o).types.includes(type)).length;
 const tally = (fc: FilterCtx, key: string) => fc.g.s.turnInfo.tally?.[key] ?? 0;

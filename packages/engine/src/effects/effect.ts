@@ -362,6 +362,11 @@ registerEffect('DelayedTrigger', {
     }
     const params = { ...p };
     delete params.Mode; delete params.Execute; delete params.RememberObjects;
+    // "during target player's next turn" (Taunt, Gideon Jura): the phase trigger waits for that player's turn
+    if (p.DelayedTriggerDefinedPlayer && (p.Mode ?? 'Phase') === 'Phase') {
+      const who = resolveDefined(ctx, p.DelayedTriggerDefinedPlayer).players[0];
+      if (who) params.ValidPlayer = `Player.PlayerUID_${who}`;
+    }
     // "Defined$ Spawner>TriggeredAttackerLKICopy" reads the trigger that set this one up: look it up now, while that trigger is at hand
     const spawned: Record<string, string> = {};
     for (const v of Object.values(ctx.svars)) {
