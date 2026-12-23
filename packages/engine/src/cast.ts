@@ -741,6 +741,8 @@ export function castOptionsFor(g: G, player: PlayerId, obj: GameObject): CastOpt
   const d = g.def(obj);
   if (!d || obj.isToken) return out;
   const zone = obj.zone;
+  // printed keywords plus keywords granted to the card where it is (Ashling gives hand cards evoke, Underworld Breach gives graveyard cards escape)
+  const kwsOf = (f: { keywords: string[] }): string[] => (f === d.faces[0] && obj.faceIndex === 0 ? [...new Set([...f.keywords, ...chars(g, obj).keywords])] : f.keywords);
   const faces: number[] = [];
   if (zone === 'hand' || zone === 'command') {
     if (d.layout === 'modal_dfc' || d.layout === 'adventure' || d.layout === 'split') faces.push(...d.faces.map((_, i) => i));
@@ -778,7 +780,7 @@ export function castOptionsFor(g: G, player: PlayerId, obj: GameObject): CastOpt
   // Buyback (702.27): an additional cost; the spell returns to its owner's hand as it resolves (stack.ts)
   if ((zone === 'hand' || zone === 'command') && !obj.faceDown) {
     const f = d.faces[0];
-    for (const k of f.keywords) {
+    for (const k of kwsOf(f)) {
       if (keywordName(k) !== 'Buyback') continue;
       const bpcs = parseCosts(keywordArg(k));
       if (bpcs.unsupported.length || bpcs.tap || bpcs.untap) continue;
@@ -789,7 +791,7 @@ export function castOptionsFor(g: G, player: PlayerId, obj: GameObject): CastOpt
   // Evoke (702.74): an alternative cost; the permanent is sacrificed when it enters (keywords/combatKw.ts trigger)
   if ((zone === 'hand' || zone === 'command') && !obj.faceDown) {
     const f = d.faces[0];
-    for (const k of f.keywords) {
+    for (const k of kwsOf(f)) {
       if (keywordName(k) !== 'Evoke') continue;
       const epcs = parseCosts(keywordArg(k).split(':')[0]);
       if (epcs.unsupported.length || epcs.tap || epcs.untap) continue;
@@ -799,7 +801,7 @@ export function castOptionsFor(g: G, player: PlayerId, obj: GameObject): CastOpt
   // Blitz (702.152): an alternative cost; haste, "dies: draw a card", sacrificed at the next end step (keywords/combatKw.ts)
   if ((zone === 'hand' || zone === 'command') && !obj.faceDown) {
     const f = d.faces[0];
-    for (const k of f.keywords) {
+    for (const k of kwsOf(f)) {
       if (keywordName(k) !== 'Blitz') continue;
       const bpcs = parseCosts(keywordArg(k).split(':')[0]);
       if (bpcs.unsupported.length || bpcs.tap || bpcs.untap) continue;
@@ -809,7 +811,7 @@ export function castOptionsFor(g: G, player: PlayerId, obj: GameObject): CastOpt
   // Overload (702.96): an alternative cost; "target" becomes "each" (overloadAbility)
   if ((zone === 'hand' || zone === 'command') && !obj.faceDown) {
     const f = d.faces[0];
-    for (const k of f.keywords) {
+    for (const k of kwsOf(f)) {
       if (keywordName(k) !== 'Overload') continue;
       const opcs = parseCosts(keywordArg(k));
       if (opcs.unsupported.length || opcs.tap || opcs.untap) continue;
@@ -820,7 +822,7 @@ export function castOptionsFor(g: G, player: PlayerId, obj: GameObject): CastOpt
   if ((zone === 'hand' || zone === 'command') && !obj.faceDown && d.faces[0] && !d.faces[0].types.cardTypes.includes('Land')) {
     const f = d.faces[0];
     const ti = g.s.turnInfo;
-    for (const k of f.keywords) {
+    for (const k of kwsOf(f)) {
       const kn = keywordName(k);
       const cost = keywordArg(k).split(':')[0];
       let alt = '';
@@ -957,10 +959,13 @@ export function castOptionsFor(g: G, player: PlayerId, obj: GameObject): CastOpt
     // Jump-start (702.133): cast it from the graveyard by discarding a card in addition; then exile it
     // Mayhem: "you may cast this card from your graveyard for its mayhem cost if you discarded it this turn"
     const mc0 = parseManaCost(f.manaCost);
-    for (const k of f.keywords) {
+    // keywords granted to a card in the graveyard count too (Underworld Breach gives every nonland card escape)
+    const gyKeywords = [...f.keywords, ...chars(g, obj).keywords.filter((k) => !f.keywords.includes(k))];
+    for (const k of gyKeywords) {
       const kn = keywordName(k);
       let pcs: ParsedCosts | null = null; let alt = ''; let slots: CostSlot[] = []; let hasX = false;
-      if (kn === 'Escape') { pcs = parseCosts(keywordArg(k).split(':')[0]); alt = 'escape'; slots = pcs.slots; hasX = pcs.hasX; }
+      // "Escape:CardManaCost ExileFromGrave<3/Card.Other/other>": the escape cost is the card's own mana cost plus the exile
+      if (kn === 'Escape') { pcs = parseCosts(keywordArg(k).split(':')[0].replace(/\bCardManaCost\b/, (f.manaCost ?? '').replace(/\{([^}]+)\}/g, ' $1').trim())); alt = 'escape'; slots = pcs.slots; hasX = pcs.hasX; }
       else if (kn === 'Retrace') { pcs = parseCosts('Discard<1/Land/land card>'); alt = 'retrace'; slots = mc0.slots; hasX = mc0.hasX; }
       else if (kn === 'Jump-start') { pcs = parseCosts('Discard<1/Card/card>'); alt = 'jumpstart'; slots = mc0.slots; hasX = mc0.hasX; }
       else if (kn === 'Mayhem' && obj.flags.discardedThisTurn) { pcs = parseCosts(keywordArg(k).split(':')[0]); alt = 'mayhem'; slots = pcs.slots; hasX = pcs.hasX; }
@@ -1480,6 +1485,9 @@ export function* castSpell(g: G, player: PlayerId, objId: ObjectId, optionKey: n
   const moved = yield* moveObject(g, objId, 'stack', { faceIndex: faceIdx, controller: player, raw: true, faceDown: faceDownCast });
   if (!moved) return fail();
   moved.controller = player;
+  // provisional cast info so "wasCast" statics that grant the spell keywords (Djinn Illuminatus's replicate, Zinnia's offspring) already see it as cast; the real values are set below
+  moved.cast = { from: fromZone, x: 0, kicked: 0, alt: opt.alt, manaSpent: 0, colorsSpent: [] };
+  g.touch();
   const face = faceFor(g, moved, faceIdx)!;
   const mc = chars(g, moved);
   let root0 = faceDownCast ? spellRoot({ abilities: [] } as unknown as CardFace) : spellRoot(face);
@@ -1581,7 +1589,8 @@ export function* castSpell(g: G, player: PlayerId, objId: ObjectId, optionKey: n
     const kn = keywordName(k);
     const arg = keywordArg(k);
     if (kn === 'Offspring' || kn === 'Squad' || kn === 'Replicate') {
-      const pcs = parseCosts(arg.split(':')[0]);
+      // "Replicate:CardManaCost" (Djinn Illuminatus): the spell's own mana cost
+      const pcs = parseCosts(arg.split(':')[0].replace(/\bCardManaCost\b/, (mc.manaCost ?? '').replace(/\{([^}]+)\}/g, ' $1').trim()));
       if (pcs.unsupported.length || pcs.tap) continue;
       let times = 0;
       if (kn === 'Offspring') {
