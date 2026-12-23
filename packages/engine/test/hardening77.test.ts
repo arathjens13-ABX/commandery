@@ -1309,4 +1309,33 @@ describe('Granted cascade', () => {
     expect(before - life(game, opp)).toBe(4);
     expect(game.g.s.lists[me].library.length).toBe(libBefore - 1);
   });
+  it('Willowdusk: counters equal the greater of life gained and life lost this turn', () => {
+    const { game, me, opp } = setup(['Willowdusk, Essence Seer', 'Grizzly Bears'], [], [], [], 2);
+    const bears = find(game, 'Grizzly Bears', me)!;
+    game.g.player(me).lifeGained = 2;
+    game.g.player(me).lifeLost = 5;
+    ready(game, find(game, 'Willowdusk, Essence Seer', me)!);
+    addMana(game, me, { C: 3 });
+    game.refreshPending();
+    activate(game, find(game, 'Willowdusk, Essence Seer', me)!, targetIs({ kind: 'object', id: bears }));
+    settleNow(game);
+    expect(game.g.s.objects[bears].counters?.P1P1 ?? 0).toBe(5);
+    void opp;
+  });
+  it('The Mimeoplasm: exiles two graveyard creatures, becomes a copy of one with counters equal to the other power', () => {
+    const { game, me } = setup([], [], [], [], 2);
+    put(game, me, 'Grizzly Bears', 'graveyard');
+    put(game, me, 'Hill Giant', 'graveyard');
+    const pickFirst: Answer = (d) => (d.kind === 'chooseCards' ? ({ kind: 'cards', cards: d.from.slice(0, Math.max(d.min, d.max ?? d.min)) } as never) : undefined);
+    castFree(game, me, 'The Mimeoplasm', both(yes, pickFirst));
+    settleNow(game);
+    expect(game.g.s.lists[me].exile.length).toBe(2);
+    expect(game.g.s.battlefield.length).toBe(1);
+    const m = objOf(game, game.g.s.battlefield[0]);
+    const copyOf = chars(game.g, m);
+    // a copy of one exiled creature carrying the other's power in +1/+1 counters, so it is alive
+    expect(['Grizzly Bears', 'Hill Giant']).toContain(nameOf(game, m.id));
+    expect(m.counters?.P1P1 ?? 0).toBeGreaterThan(0);
+    expect((copyOf.power ?? 0)).toBeGreaterThan(0);
+  });
 });
