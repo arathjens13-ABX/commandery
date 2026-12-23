@@ -745,3 +745,47 @@ describe('Simultaneous deaths', () => {
     expect(find(game, 'Grizzly Bears', me)).toBeDefined();
   });
 });
+
+describe('Targeting abilities on the stack', () => {
+  const putAbilityOnStack = (game: GameImpl, label: RegExp) => {
+    const d = pend(game).decision;
+    if (d.kind !== 'priority') throw new Error('not priority');
+    const a = d.actions.find((x) => label.test(x.label ?? ''));
+    if (!a) throw new Error('no ability ' + d.actions.map((x) => x.label).join(' | '));
+    respond(game, { kind: 'action', actionId: a.id });
+    drive(game, (p) => (p.decision.kind === 'payMana' ? ({ kind: 'payMana', auto: true } as never) : p.decision.kind === 'priority' && game.g.s.stack.length > 0 ? 'stop' : undefined));
+  };
+  it('Disallow counters an activated ability: Mind Stone\'s draw never happens', () => {
+    const { game, me } = setup(['Mind Stone', 'Plains', 'Island'], ['Disallow']);
+    addMana(game, me, { U: 3, C: 2 });
+    game.refreshPending();
+    const hand = game.g.s.lists[me].hand.length;
+    putAbilityOnStack(game, /Draw/i);
+    const item = game.g.s.stack.find((i) => i.kind === 'activated')!;
+    expect(item).toBeDefined();
+    castName(game, 'Disallow', both(targetIs({ kind: 'object', id: item.id })));
+    expect(game.g.s.stack.length).toBe(0);
+    expect(game.g.s.lists[me].hand.length).toBe(hand - 1); // only Disallow left the hand; no card drawn
+    expect(logHas(game, /ability is countered/)).toBe(true);
+  });
+  it('Strionic Resonator copies a triggered ability (the copy resolves too)', () => {
+    const { game, me, opp } = setup(['Strionic Resonator', 'Blood Artist', 'Grizzly Bears'], ['Doom Blade'], [], [], 2);
+    const bears = find(game, 'Grizzly Bears', me)!;
+    const before = game.g.player(me).life;
+    addMana(game, me, { B: 1, C: 4 });
+    game.refreshPending();
+    const cast = pend(game).decision;
+    if (cast.kind !== 'priority') throw new Error('not priority');
+    respond(game, { kind: 'action', actionId: cast.actions.find((x) => /Doom Blade/.test(x.label ?? ''))!.id });
+    const answerAll = (p: { decision: { kind: string; specs?: { id: string; legal: { id: string; kind: string }[] }[] } }) =>
+      p.decision.kind === 'chooseTargets' ? ({ kind: 'targets', targets: Object.fromEntries(p.decision.specs!.map((sp) => [sp.id, [sp.legal.find((t) => t.id === bears || t.id === opp) ?? sp.legal[0]]])) } as never)
+        : p.decision.kind === 'payMana' ? ({ kind: 'payMana', auto: true } as never) : undefined;
+    drive(game, (p) => answerAll(p as never) ?? (p.decision.kind === 'priority' && game.g.s.pending.length === 0 && game.g.s.stack.some((i) => i.kind === 'triggered') ? 'stop' : undefined));
+    expect(game.g.s.stack.some((i) => i.kind === 'triggered')).toBe(true);
+    addMana(game, me, { C: 2 });
+    game.refreshPending();
+    putAbilityOnStack(game, /Copy/i);
+    drive(game, (p) => (p.decision.kind === 'chooseTargets' ? targetIs({ kind: 'object', id: game.g.s.stack.find((i) => i.kind === 'triggered')!.id })(p.decision, game) as never : p.decision.kind === 'payMana' ? ({ kind: 'payMana', auto: true } as never) : p.decision.kind === 'chooseOption' ? ({ kind: 'options', ids: ['no'] } as never) : p.decision.kind === 'priority' && game.g.s.stack.length === 0 && game.g.s.pending.length === 0 ? 'stop' : undefined));
+    expect(game.g.player(me).life).toBe(before + 2); // Blood Artist's trigger twice: the original and the copy
+  });
+});

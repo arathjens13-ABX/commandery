@@ -37,7 +37,7 @@ export function targetsRequired(ab: ScriptAbility): boolean {
 function tgtZones(ab: ScriptAbility): string[] {
   const p = ab.params;
   if (p.TgtZone) return p.TgtZone.toLowerCase().split(',').map((s) => s.trim());
-  if (p.TargetType && /spell|ability/i.test(p.TargetType)) return ['stack'];
+  if (p.TargetType && /spell|ability|activated|triggered/i.test(p.TargetType)) return ['stack'];
   if (ab.api === 'Counter' || ab.api === 'CopySpellAbility') return ['stack'];
   // ChangeZoneAll's Origin is where the moved cards are, not where its target is ("exile target player's graveyard")
   if (ab.api === 'ChangeZone' && p.Origin && p.Origin.toLowerCase() !== 'battlefield') return p.Origin.toLowerCase().split(',').map((s) => s.trim());
@@ -85,10 +85,18 @@ export function legalTargetsFor(ctx: Ctx, ab: ScriptAbility): TargetRef[] {
   for (const z of zones) {
     if (z === 'stack') {
       for (const it of g.s.stack) {
-        if (it.kind !== 'spell') continue;
         if (ctx.item && it.id === ctx.item.id) continue;
+        if (it.kind !== 'spell') {
+          // "counter target activated or triggered ability" (Disallow, Stifle, Tale's End) / "copy target triggered ability you control" (Strionic Resonator)
+          const mine = tt.split(',').map((x) => x.trim()).find((x) => x.startsWith(it.kind === 'activated' ? 'activated' : 'triggered'));
+          if (mine === undefined) continue;
+          if (/\.youctrl/.test(mine) && it.controller !== ctx.controller) continue;
+          if (/\.oppctrl/.test(mine) && it.controller === ctx.controller) continue;
+          out.push({ kind: 'object', id: it.id });
+          continue;
+        }
         if (ctx.source && it.id === ctx.source.id) continue;
-        if (tt && !/spell/.test(tt)) continue;
+        if (tt && !/spell|instant|sorcery/.test(tt)) continue;
         const o = g.obj(it.id);
         if (o && matchesFilter(fc, spec, o) && canTargetObject(g, o, ctx.controller, ctx.source)) out.push({ kind: 'object', id: o.id });
       }
@@ -241,7 +249,7 @@ export function recheckTargets(ctx: Ctx, abs: { key: string; ab: ScriptAbility }
     const kept = t.filter((x) => {
       if (x.kind === 'object') {
         const o = ctx.g.obj(x.id);
-        if (!o) return false;
+        if (!o && !ctx.g.s.stack.some((i) => i.id === x.id && i.kind !== 'spell')) return false; // an ability on the stack has no card object
       }
       return legal.some((l) => l.kind === x.kind && l.id === x.id);
     });
