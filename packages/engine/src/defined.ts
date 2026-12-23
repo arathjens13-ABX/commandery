@@ -22,11 +22,14 @@ export function objOrLki(ctx: Ctx, id: string): GameObject | undefined {
   return ctx.g.s.objects[id] ?? ctx.g.s.lki[id]?.obj;
 }
 
-function refToResult(ctx: Ctx, refs: TargetRef[], out: DefinedResult): void {
+function refToResult(ctx: Ctx, refs: TargetRef[], out: DefinedResult, follow = false): void {
   for (const t of refs) {
     if (t.kind === 'player') out.players.push(t.id);
     else {
-      const o = objOrLki(ctx, t.id);
+      // "Return target creature card to the battlefield. It gains haste": the target is now the permanent this ability put there
+      const now = follow ? (ctx.scratch.became as Record<string, string> | undefined)?.[t.id] : undefined;
+      const moved = now ? ctx.g.obj(now) : undefined;
+      const o = moved?.zone === 'battlefield' ? moved : objOrLki(ctx, t.id);
       if (o) out.objects.push(o);
     }
   }
@@ -105,7 +108,7 @@ export function resolveDefined(ctx: Ctx, def: string | undefined, ownTargets?: T
       case 'Opponent': case 'Opponents': out.players.push(...g.opponents(ctx.controller)); break;
       case 'Player': case 'Players': out.players.push(...g.alivePlayers().map((p) => p.id)); break;
       case 'Player.Other': out.players.push(...g.opponents(ctx.controller)); break;
-      case 'Targeted': refToResult(ctx, targets, out); break;
+      case 'Targeted': refToResult(ctx, targets, out, true); break;
       // the cards revealed or chosen to pay an additional cost (Behold, Close Encounter)
       case 'RevealedCards': for (const c of (ctx.scratch.revealedCost ?? ctx.item?.scratch?.revealedCost ?? []) as GameObject[]) { const o = g.obj(c.id) ?? objOrLki(ctx, c.id); if (o) out.objects.push(o); } break;
       case 'BottomOfLibrary': { const id = g.s.lists[ctx.controller].library[0]; const o = id ? g.obj(id) : undefined; if (o) out.objects.push(o); break; }
@@ -115,7 +118,7 @@ export function resolveDefined(ctx: Ctx, def: string | undefined, ownTargets?: T
       case 'AttachedBy Returned': for (const c of (ctx.scratch.exiled ?? ctx.item?.scratch?.exiled ?? []) as GameObject[]) { const o = c.attachedTo ? g.obj(c.attachedTo) : undefined; if (o) out.objects.push(o); } break;
       // "You and target opponent each draw two cards" (Princess Irulan, Words of Wisdom-likes)
       case 'TargetedAndYou': refToResult(ctx, targets, out); if (!out.players.includes(ctx.controller)) out.players.unshift(ctx.controller); break;
-      case 'ParentTarget': refToResult(ctx, ctx.parentTargets ?? targets, out); break;
+      case 'ParentTarget': refToResult(ctx, ctx.parentTargets ?? targets, out, true); break;
       case 'TargetedPlayer': case 'ThisTargetedPlayer': for (const t of targets) if (t.kind === 'player') out.players.push(t.id); break;
       // "each player other than target player creates a token" (Death by Dragons)
       case 'NonTargeted': { const tp = new Set(targets.filter((t) => t.kind === 'player').map((t) => t.id)); for (const p of g.alivePlayers()) if (!tp.has(p.id)) out.players.push(p.id); break; }
