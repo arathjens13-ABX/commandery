@@ -4,7 +4,7 @@ import type { G } from './core.js';
 import type { Gen } from './util.js';
 import { performSBA } from './sba.js';
 import { putPendingTriggers, resolveTop } from './stack.js';
-import { legalActions, castSpell, activateAbility, playLand, performSpecial, type ActionAux } from './cast.js';
+import { legalActions, topStackGroup, castSpell, activateAbility, playLand, performSpecial, type ActionAux } from './cast.js';
 import { chars } from './characteristics.js';
 import type { StackItem } from './state.js';
 import { removeEffects } from './effectsUtil.js';
@@ -105,11 +105,12 @@ export function wantsPriority(g: G, pid: PlayerId): boolean {
   const y = p.yieldUntil;
   if (y) {
     let active = true;
-    if (y.kind === 'stackResolves') active = !!top && y.stackTop === top.id && y.turn === s.turn;
+    if (y.kind === 'stackResolves' || y.kind === 'groupResolves') active = !!top && !!y.items?.includes(top.id) && y.turn === s.turn;
     else if (y.kind === 'endOfTurn') active = y.turn === s.turn;
     else if (y.kind === 'myTurn') active = !(s.activePlayer === pid && s.turn > y.turn);
     if (!active) p.yieldUntil = undefined;
-    else if (!stackTargetsPlayer(g, pid)) return false;
+    // letting a named group resolve is a decision about those very items, so it holds even when they target this player
+    else if (y.kind === 'groupResolves' || !stackTargetsPlayer(g, pid)) return false;
   }
   if (s.stack.length > 0) return true;
   const stops = stopsFor(g, pid);
@@ -157,8 +158,8 @@ export function* priorityRound(g: G): Gen<void> {
       if (act.kind === 'pass') {
         passes++;
         if (act.until) {
-          const top = g.s.stack[g.s.stack.length - 1];
-          g.player(pid).yieldUntil = { kind: act.until, stackTop: top?.id, turn: g.s.turn };
+          const items = act.until === 'stackResolves' ? g.s.stack : act.until === 'groupResolves' ? topStackGroup(g.s.stack) : null;
+          g.player(pid).yieldUntil = { kind: act.until, ...(items ? { items: items.map((it) => it.id) } : {}), turn: g.s.turn };
         }
       } else {
         let done = false;

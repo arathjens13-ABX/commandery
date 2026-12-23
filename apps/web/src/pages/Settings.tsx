@@ -101,7 +101,7 @@ export function SettingsPage() {
           <input type="checkbox" checked={s.sound} onChange={(e) => s.set({ sound: e.target.checked })} /> Play a chime when my turn starts, and when the game needs me while this tab is in the background
         </label>
         <label className="row gap">
-          <input type="checkbox" checked={s.castSpotlight} onChange={(e) => s.set({ castSpotlight: e.target.checked })} /> Show an opponent's spell large on the table for a moment when they cast it
+          <input type="checkbox" checked={s.castSpotlight} onChange={(e) => s.set({ castSpotlight: e.target.checked })} /> Keep an opponent's spell in the stack area for a few seconds after it resolves
         </label>
         <label className="row gap">
           <input type="checkbox" checked={s.animations} onChange={(e) => s.set({ animations: e.target.checked })} /> Animations: played cards fly to the stack and the battlefield, drawn cards slide in, attackers step forward, blocks clash, damage numbers float up, and permanents fade out when they leave (always off if your system asks for reduced motion)

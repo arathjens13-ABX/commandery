@@ -1,4 +1,4 @@
-// Pure helpers for the "next" table: fold repeated stack items, shorten trigger text, condense the game log,
+// Pure helpers for the stack and the feed: fold repeated stack items, shorten trigger text, condense the game log,
 // and say in one sentence what is going on.
 import type { GameView, LogEntry, PlayerId, StackItemView, TargetRef } from '@commandery/shared';
 import { friendlyLog } from './logview';

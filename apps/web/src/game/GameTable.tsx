@@ -1,6 +1,6 @@
 // The game table: seats, stack, step tracker, hand, decision panel, log/chat, manual tools. Used live, for spectating, replay and the dev harness.
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import type { CardView, ClockState, DecisionResponse, GameInput, GameResult, GameView, LogEntry, ManualOp, ObjectId, PlayerId } from '@commandery/shared';
+import type { CardView, ClockState, DecisionResponse, GameInput, GameResult, GameView, LogEntry, ManualOp, ObjectId, PlayerId, PlayerView } from '@commandery/shared';
 import { useCardCache } from '../cards/store';
 import { CardFrame, displayFromView } from '../components/CardFrame';
 import { confirmDialog, type MenuItem } from '../components/Dialogs';
@@ -15,32 +15,31 @@ import { useInteraction } from './interaction';
 import { ManualToolbar, ZoneViewer, objectMenu, playerMenu } from './ManualTools';
 import { TableKit, mapTableKey, runTableKey } from './TableKit';
 import { GameSummary, StatsPanel, useLifeHistory } from './Trackers';
-import { TalkOverlay, pingText } from './TableTalk';
+import { PingOverlay, pingText } from './TableTalk';
 import { MANUAL_WHY, opAllowed } from './manualRules';
 import { planDrop } from './dropRules';
 import { useToasts } from '../net/stores';
 import { attackedBy as attackedByOf, buildCombatLines, seatFlows } from './combat';
-import { advanceMark, buildRecap, diffViews, initMark, maxSeq, type RecapMark } from './recap';
-import { CombatArrows, EventTicker, OutBanner } from './Extras';
-import { ChatPanel, CombatSummary, LogPanel, StackPanel, StepTracker, useNow } from './Panels';
+import { advanceMark, diffViews, initMark, maxSeq, type RecapMark } from './recap';
+import { CombatArrows, OutBanner } from './Extras';
+import { CombatSummary, StepTracker, useNow } from './Panels';
 import { OppStrip, PlayerBoard } from './PlayerBoard';
 import { TableMenu } from './TableMenu';
-import { HandFan, ManaOrbs, Mat, PhaseBar, SideRail, commanderThemeVars, type DrawerTab } from './WarTable';
+import { HandFan, ManaOrbs, PhaseBar, SideRail, commanderThemeVars, type DrawerTab } from './WarTable';
 import { useSettings } from '../lib/settings';
 import { swipeDir } from './keymap';
 import { GameOver } from './GameOver';
 import { TurnHerald, useTurnAlerts } from './turnCues';
 import { RevealTray, SeenPanel, useSeenCards } from './Reveals';
-import { CastSpotlight, TargetArrows } from './StackFx';
+import { TargetArrows } from './StackFx';
 import { VariantPlaque, planarDieAction } from './Variant';
 import { LeaveGhosts, PlayFlights, useMotionOn, usePlayMotion } from './motion';
 import { HitFx } from './HitFx';
-import { NowStrip, Seat, SourceGlow, StackBar, StackLane, TableFeed } from './NextTable';
+import { NowStrip, Seat, SourceGlow, StackBar, StackLane, TableFeed, useLastCast } from './LaneTable';
+import { passActions } from './helpers';
 
 export interface GameTableProps {
   view: GameView;
-  /** 'next' = the proposed layout with a fixed stack / feed / controls lane; 'next-center' keeps its stack mid-table. */
-  layout?: 'classic' | 'next' | 'next-center';
   clock?: ClockState | null;
   clockAt?: number;
   log: LogEntry[];
@@ -125,24 +124,10 @@ export function GameTable(props: GameTableProps) {
   const tokenMap = useMemo(() => new Map((tokens ?? []).map((t) => [t.id, t])), [tokens]);
   const [zoneView, setZoneView] = useState<{ pid: PlayerId; zone: 'graveyard' | 'exile' | 'library' | 'command' } | null>(null);
   const [attach, setAttach] = useState<ObjectId | null>(null);
-  const [tab, setTab] = useState<'log' | 'chat' | 'seen'>('log');
-  const [drawer, setDrawerState] = useState<DrawerTab | null>(() => {
-    if (typeof window === 'undefined') return null;
-    const saved = window.localStorage?.getItem('wt-drawer');
-    if (saved === 'none') return null;
-    if (saved === 'log' || saved === 'chat' || saved === 'seen' || saved === 'stats' || saved === 'tools') return saved;
-    return window.innerWidth >= 1700 ? 'log' : null;
-  });
+  // seen cards / stats / table tools, opened over the chat and event feed
+  const [panel, setPanel] = useState<DrawerTab | null>(null);
   const tableTheme = useSettings((st) => st.tableTheme);
   const expandActive = useSettings((st) => st.expandActive);
-  const setDrawer = (t: DrawerTab | null) => {
-    setDrawerState(t);
-    try {
-      window.localStorage?.setItem('wt-drawer', t ?? 'none');
-    } catch {
-      /* private mode */
-    }
-  };
   const [overOpen, setOverOpen] = useState(true);
   const [watching, setWatching] = useState(false);
   const now = useNow(1000);
@@ -200,17 +185,17 @@ export function GameTable(props: GameTableProps) {
   const lines = useMemo(() => buildCombatLines(view), [view]);
   const flows = useMemo(() => seatFlows(lines), [lines]);
   const attackedBy = useMemo(() => attackedByOf(lines), [lines]);
-  // what happened since my last decision (ticker)
+  // what happened since my last decision (marked in the feed)
   const mark = useRef<RecapMark | null>(null);
   const logMax = maxSeq(props.log);
   const mineId = !readOnly && view.pending?.mine ? view.pending.decision.id : null;
   useTurnAlerts(view, finished ? null : mineId, readOnly);
   const seen = useSeenCards(view);
+  const lastCast = useLastCast(view);
   const lifeHistory = useLifeHistory(view);
   const [localPing, setLocalPing] = useState<{ id: ObjectId; n: number } | null>(null);
   mark.current = mark.current ? advanceMark(mark.current, mineId, logMax) : initMark(logMax);
   const shownBase = mark.current.shownBase;
-  const recap = useMemo(() => (readOnly ? [] : buildRecap(props.log, shownBase, (id) => view.players.find((p) => p.id === id)?.name ?? id, you)), [props.log, shownBase, readOnly, view.players, you]);
   const [ptab, setPtab] = useState<PhoneTab>('you');
   const swipe = useRef<{ x: number; y: number } | null>(null);
 
@@ -310,10 +295,9 @@ export function GameTable(props: GameTableProps) {
   const ordered = [...players.slice(youIdx), ...players.slice(0, youIdx)];
   const me = ordered[0]!;
   const opps = ordered.slice(1);
-  // the opponent whose turn it is gets a wider column (and bigger cards via .wt-mat-active in .wt-opps-grow)
-  const activeOpp = opps.findIndex((p) => p.id === view.activePlayer && p.status === 'playing');
-  const growActive = expandActive && activeOpp >= 0;
-  const oppColumns = growActive && opps.length > 1 ? opps.map((_, i) => (i === activeOpp ? 'minmax(0, 2fr)' : 'minmax(0, 1fr)')).join(' ') : undefined;
+  // the opponent whose turn it is gets a wider column (FitField then picks bigger cards for it); one who is out gives room up
+  const oppShare = (p: PlayerView) => (p.status !== 'playing' ? 0.6 : expandActive && p.id === view.activePlayer ? 1.4 : 1);
+  const oppColumns = opps.map((p) => `minmax(0, ${oppShare(p)}fr)`).join(' ') || undefined;
   const hand = you ? (view.zones[you]?.hand ?? []).filter((id) => view.objects[id]) : [];
   const stillPlaying = !readOnly && !finished && me.status === 'playing';
 
@@ -333,19 +317,11 @@ export function GameTable(props: GameTableProps) {
       ))}
     </div>
   );
-  const waitingOnOthers = !!view.pending && !view.pending.mine;
-  const ticker = !readOnly && !finished && recap.length > 0 ? <EventTicker items={recap} waiting={waitingOnOthers} compact={phone} /> : null;
   const attachBanner = attach && (
     <div className="banner banner-info">
       Click the permanent to attach {view.objects[attach]?.name ?? 'the card'} to (Esc to cancel).
     </div>
   );
-  useEffect(() => {
-    // the feed's own tabs close whatever side panel was open
-    const h = () => setDrawer(null);
-    window.addEventListener('nx-feed', h);
-    return () => window.removeEventListener('nx-feed', h);
-  });
   const u = props.undo?.state;
   const undoBanner = u && !finished && (
     <div className="banner banner-warn undo-banner" role="status">
@@ -416,41 +392,33 @@ export function GameTable(props: GameTableProps) {
       {menu}
     </div>
   );
-  const sidebar = (
-    <>
-      <div className="side-mid">
-        <StackPanel view={view} />
-        <CombatSummary view={view} />
-      </div>
-      <ManualToolbar />
-      <div className="tabs">
-        <button className={cx('tab', tab === 'log' && 'tab-on')} onClick={() => setTab('log')}>
-          Log
-        </button>
-        <button className={cx('tab', tab === 'chat' && 'tab-on')} onClick={() => setTab('chat')}>
-          {props.chatLabel ?? 'Chat'}
-          {props.chatLines?.length ? ` (${props.chatLines.length})` : ''}
-        </button>
-        {!readOnly && (
-          <button className={cx('tab', tab === 'seen' && 'tab-on')} onClick={() => setTab('seen')}>
-            Seen{seen.length ? ` (${seen.length})` : ''}
-          </button>
-        )}
-      </div>
-      {tab === 'seen' ? <SeenPanel seen={seen} /> : tab === 'log' ? <LogPanel view={view} log={props.log} /> : <ChatPanel lines={props.chatLines ?? []} onSend={(t) => props.onChat?.(t)} disabled={!props.onChat} label={`${props.chatLabel ?? 'Game'} message`} quick={!!props.onChat} onPing={(id) => setLocalPing({ id, n: Date.now() })} />}
-    </>
+  const passes = decision?.kind === 'priority' ? passActions(decision.actions) : null;
+  const letAll = passes?.group;
+  const stack = <StackLane last={lastCast} letAll={letAll?.type === 'pass' ? { count: letAll.count ?? 0, go: () => respond({ kind: 'action', actionId: letAll.id }) } : null} />;
+  const dieAct = decision?.kind === 'priority' ? planarDieAction(decision.actions) : undefined;
+  const plaque = view.variant && <VariantPlaque view={view} cardOf={ctx.cardOf} die={dieAct} onRoll={dieAct && decision ? () => respond({ kind: 'action', actionId: dieAct.id }) : undefined} />;
+  const feed = (
+    <TableFeed
+      lines={props.chatLines ?? []}
+      log={props.log}
+      since={readOnly ? undefined : shownBase}
+      label={props.chatLabel}
+      onSend={props.onChat}
+      onPing={(id) => setLocalPing({ id, n: Date.now() })}
+      onTab={() => setPanel(null)}
+      extra={<SideRail open={panel} onOpen={setPanel} seenCount={seen.length} player={!readOnly && !!you} />}
+      extraBody={panel === 'seen' ? <SeenPanel seen={seen} /> : panel === 'stats' ? <StatsPanel v={view} history={lifeHistory} /> : panel === 'tools' ? phone ? <ManualToolbar /> : <TableKit /> : undefined}
+    />
   );
-  const next = props.layout === 'next' || props.layout === 'next-center';
   const overlays = (
     <>
       {zoneView && <ZoneViewer pid={zoneView.pid} zone={zoneView.zone} onClose={() => setZoneView(null)} />}
       {!finished && <TurnHerald view={view} readOnly={readOnly} />}
       {!finished && <RevealTray />}
       {!finished && <TargetArrows />}
-      {!finished && !next && <CastSpotlight />}
       <LeaveGhosts view={view} on={motionOn && !finished} />
       <HitFx view={view} on={motionOn && !finished} />
-      {!phone && <TalkOverlay lines={props.chatLines ?? []} view={view} localPing={localPing} />}
+      {!phone && <PingOverlay lines={props.chatLines ?? []} localPing={localPing} />}
       <PlayFlights
         moves={play.moves}
         render={(id, name) => {
@@ -475,7 +443,7 @@ export function GameTable(props: GameTableProps) {
     ];
     return (
       <GameCtx.Provider value={ctx}>
-        <div className={cx('table-root', 'table-phone', landscape && 'table-landscape', attach && 'picking-attach', motionOn && 'wt-motion', decision && 'my-move', next && 'nx-phone')}>
+        <div className={cx('table-root', 'table-phone', landscape && 'table-landscape', attach && 'picking-attach', motionOn && 'wt-motion', decision && 'my-move', 'nx-phone')}>
           <div className="ph-head">
             <div className="ph-bar">
               <StepTracker view={view} />
@@ -489,7 +457,7 @@ export function GameTable(props: GameTableProps) {
                 </button>
               ))}
             </nav>
-            {next && ptab !== 'log' && <StackBar onOpen={() => setPtab('log')} />}
+            {ptab !== 'log' && <StackBar last={lastCast} onOpen={() => setPtab('log')} />}
           </div>
           <div
             className="ph-content"
@@ -513,7 +481,6 @@ export function GameTable(props: GameTableProps) {
           {undoBanner}
             {outBanner}
             {endedBanner}
-            {ptab === 'you' && !next && ticker}
             {ptab === 'you' && (
               <>
                 {opps.length > 0 && <OppStrip opps={opps} />}
@@ -521,7 +488,7 @@ export function GameTable(props: GameTableProps) {
               </>
             )}
             {ptab === 'opps' && opps.map((p) => <PlayerBoard key={p.id} p={p} pos="opp" summary />)}
-            {ptab === 'log' && <div className="ph-side">{next ? <><StackLane /><TableFeed lines={props.chatLines ?? []} log={props.log} onSend={props.onChat} /></> : sidebar}</div>}
+            {ptab === 'log' && <div className="ph-side">{stack}<CombatSummary view={view} />{plaque}{feed}</div>}
           </div>
           <div className="ph-dock">
             <DecisionPanel view={view} ix={ix} respond={respond} />
@@ -533,116 +500,45 @@ export function GameTable(props: GameTableProps) {
     );
   }
 
-  if (next) {
-    const center = props.layout === 'next-center';
-    const extraTab = drawer === 'seen' || drawer === 'stats' || drawer === 'tools' ? drawer : null;
-    return (
-      <GameCtx.Provider value={ctx}>
-        <div className={cx('table-root', 'wt', 'nx', center && 'nx-center', motionOn && 'wt-motion', attach && 'picking-attach', decision && 'my-move')} data-wt-theme={tableTheme} data-opps={opps.length} style={tableTheme === 'commander' ? (commanderThemeVars(view) as CSSProperties) : undefined}>
-          <div className="nx-topbar wt-top">
-            <PhaseBar view={view} />
-            {topButtons}
-          </div>
-          <div className={cx('nx-boards', 'wt-board', 'seats')} ref={seatsRef}>
-            <CombatArrows flows={flows} container={seatsRef} nameOf={(id) => view.players.find((p) => p.id === id)?.name ?? id} version={view.version} />
-            {(attachBanner || undoBanner || outBanner || endedBanner) && <div className="nx-banners">{attachBanner}{undoBanner}{outBanner}{endedBanner}</div>}
-            <div className="nx-opps" style={{ ['--n' as string]: Math.max(1, opps.length) }}>{opps.map((p) => <Seat key={p.id} p={p} />)}</div>
-            <NowStrip />
-            {center && <StackLane strip />}
-            <Seat key={me.id} p={me} me />
-          </div>
-          <div className="nx-hand">
-            <ManaOrbs p={you ? me : undefined} />
-            {you ? <HandFan ids={hand} /> : <div className="wt-hand" />}
-          </div>
-          <aside className="nx-lane">
-            {!center && <StackLane />}
-            {view.variant && <VariantPlaque view={view} cardOf={ctx.cardOf} />}
-            <TableFeed
-              lines={props.chatLines ?? []}
-              log={props.log}
-              onSend={props.onChat}
-              onPing={(id) => setLocalPing({ id, n: Date.now() })}
-              extra={!readOnly && you ? <SideRail only={['seen', 'stats', 'tools']} open={extraTab} onOpen={setDrawer} chatCount={0} seenCount={seen.length} showTools /> : undefined}
-              extraBody={extraTab === 'seen' ? <SeenPanel seen={seen} /> : extraTab === 'stats' ? <StatsPanel v={view} history={lifeHistory} /> : extraTab === 'tools' ? <TableKit /> : undefined}
-            />
-            <div className="wt-dock dock"><DecisionPanel view={view} ix={ix} respond={respond} /></div>
-          </aside>
-          <SourceGlow />
-          {overlays}
-        </div>
-      </GameCtx.Provider>
-    );
-  }
-
-  const drawerBody =
-    drawer === 'log' ? (
-      <LogPanel view={view} log={props.log} />
-    ) : drawer === 'chat' ? (
-      <ChatPanel lines={props.chatLines ?? []} onSend={(t) => props.onChat?.(t)} disabled={!props.onChat} label={`${props.chatLabel ?? 'Game'} message`} quick={!!props.onChat} onPing={(id) => setLocalPing({ id, n: Date.now() })} />
-    ) : drawer === 'seen' ? (
-      <SeenPanel seen={seen} />
-    ) : drawer === 'stats' ? (
-      <StatsPanel v={view} history={lifeHistory} />
-    ) : drawer === 'tools' ? (
-      <TableKit />
-    ) : null;
-  const showTools = !readOnly && !!you;
-  const hasCenter = view.stack.length > 0 || !!view.combat?.attackers.length || !!ticker || !!view.variant;
-  const dieAct = decision?.kind === 'priority' ? planarDieAction(decision.actions) : undefined;
   return (
     <GameCtx.Provider value={ctx}>
-      <div className={cx('table-root', 'wt', attach && 'picking-attach', drawer && 'wt-drawer-open', motionOn && 'wt-motion', decision && 'my-move', !decision && !finished && view.pending && 'their-move')} data-wt-theme={tableTheme} style={tableTheme === 'commander' ? (commanderThemeVars(view) as CSSProperties) : undefined}>
-        <div className="wt-main">
-          <div className="wt-top">
-            <PhaseBar view={view} />
-            {topButtons}
-          </div>
-          {attachBanner}
-          {undoBanner}
-          {outBanner}
-          {endedBanner}
-          <div className={cx('wt-board', 'seats', 'seats-' + players.length)} ref={seatsRef}>
-            <CombatArrows flows={flows} container={seatsRef} nameOf={(id) => view.players.find((p) => p.id === id)?.name ?? id} version={view.version} />
-            {opps.length > 0 && (
-              <div className={cx('wt-opps', growActive && 'wt-opps-grow')} style={{ ['--n' as string]: opps.length, gridTemplateColumns: oppColumns }}>
-                {opps.map((p) => (
-                  <Mat key={p.id} p={p} />
-                ))}
-              </div>
-            )}
-            {hasCenter && (
-              <div className="wt-center">
-                <div className="wt-feed">{ticker}</div>
-                <div className="wt-stack">{view.stack.length > 0 && <StackPanel view={view} />}</div>
-                <div className="wt-combat">
-                  {view.variant && <VariantPlaque view={view} cardOf={ctx.cardOf} die={dieAct} onRoll={dieAct && decision ? () => respond({ kind: 'action', actionId: dieAct.id }) : undefined} />}
-                  <CombatSummary view={view} />
-                </div>
-              </div>
-            )}
-            <Mat key={me.id} p={me} me />
-          </div>
-          <div className="wt-bottom">
-            <ManaOrbs p={you ? me : undefined} />
-            {you ? <HandFan ids={hand} /> : <div className="wt-hand" />}
-            <div className="wt-dock dock">
-              <DecisionPanel view={view} ix={ix} respond={respond} />
-            </div>
-          </div>
+      <div className={cx('table-root', 'wt', 'nx', motionOn && 'wt-motion', attach && 'picking-attach', decision && 'my-move')} data-wt-theme={tableTheme} data-opps={opps.length} style={tableTheme === 'commander' ? (commanderThemeVars(view) as CSSProperties) : undefined}>
+        <div className="nx-topbar wt-top">
+          <PhaseBar view={view} />
+          {topButtons}
         </div>
-        <SideRail open={drawer} onOpen={setDrawer} chatCount={props.chatLines?.length ?? 0} seenCount={seen.length} showTools={showTools} />
-        {drawer && (
-          <aside className="wt-drawer" aria-label={drawer === 'log' ? 'Game log' : drawer === 'chat' ? 'Chat' : drawer === 'seen' ? 'Cards you have seen' : drawer === 'stats' ? 'Game stats' : 'Table tools'}>
-            <div className="wt-drawer-head">
-              <strong>{drawer === 'log' ? 'Game log' : drawer === 'chat' ? (props.chatLabel ?? 'Chat') : drawer === 'seen' ? 'Seen this game' : drawer === 'stats' ? 'Game stats' : 'Table tools'}</strong>
-              <button className="btn btn-sm" onClick={() => setDrawer(null)} aria-label="Close panel">
-                Close
-              </button>
+        <div className="nx-boards wt-board seats" ref={seatsRef}>
+          <CombatArrows flows={flows} container={seatsRef} nameOf={(id) => view.players.find((p) => p.id === id)?.name ?? id} version={view.version} />
+          {(attachBanner || undoBanner || outBanner || endedBanner) && (
+            <div className="nx-banners">
+              {attachBanner}
+              {undoBanner}
+              {outBanner}
+              {endedBanner}
             </div>
-            {drawerBody}
-          </aside>
-        )}
+          )}
+          <div className="nx-opps" style={{ ['--n' as string]: Math.max(1, opps.length), gridTemplateColumns: oppColumns }}>
+            {opps.map((p) => (
+              <Seat key={p.id} p={p} />
+            ))}
+          </div>
+          <NowStrip last={lastCast} />
+          <Seat key={me.id} p={me} me />
+        </div>
+        <div className="nx-hand">
+          <ManaOrbs p={you ? me : undefined} />
+          {you ? <HandFan ids={hand} /> : <div className="wt-hand" />}
+        </div>
+        <aside className="nx-lane" aria-label="Stack, chat and your choices">
+          {stack}
+          <CombatSummary view={view} />
+          {plaque}
+          {feed}
+          <div className="wt-dock dock">
+            <DecisionPanel view={view} ix={ix} respond={respond} />
+          </div>
+        </aside>
+        <SourceGlow />
         {overlays}
       </div>
     </GameCtx.Provider>

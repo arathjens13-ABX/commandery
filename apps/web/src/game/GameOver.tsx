@@ -55,7 +55,7 @@ export function GameOver({ view, result, changes, onClose, onRematch, onLeave, s
         </tbody>
       </table>}
       {children}
-      <div className="row gap end" style={{ marginTop: 12 }}>
+      <div className="row gap end" style={{ marginTop: 12, flexWrap: 'wrap' }}>
         {onRematch && !spectator && (
           <button className="btn btn-primary" onClick={onRematch}>
             Rematch

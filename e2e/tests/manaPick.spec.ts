@@ -20,7 +20,7 @@ async function makeTreasure(page: Page): Promise<void> {
 
 /** Activate a Treasure on my battlefield (click it, then its mana action). */
 async function tapTreasure(page: Page): Promise<void> {
-  await page.locator('.wt-mat-me .tile[aria-label="Treasure Token"]').first().click();
+  await page.locator('.nx-seat-me .tile[aria-label="Treasure Token"]').first().click();
   // a mana ability is offered as an action of the clicked card
   await decision(page).getByRole('button', { name: /Add one mana of any color/ }).first().click();
   await expect(page.locator('.decision-mana')).toBeVisible();
@@ -39,7 +39,7 @@ test('Treasure in a real game: one-click colour tiles, letter keys, and cancel',
   await page.keyboard.press('u');
   await expect(page.locator('.decision-mana')).toHaveCount(0);
   await expect.poll(() => poolOf(page, 'U')).toBe(1);
-  await expect(page.locator('.wt-mat-me .tile[aria-label="Treasure Token"]')).toHaveCount(0); // sacrificed
+  await expect(page.locator('.nx-seat-me .tile[aria-label="Treasure Token"]')).toHaveCount(0); // sacrificed
 
   // mouse: the red tile
   await makeTreasure(page);
@@ -53,7 +53,7 @@ test('Treasure in a real game: one-click colour tiles, letter keys, and cancel',
   await tapTreasure(page);
   await page.keyboard.press('Escape');
   await expect(page.locator('.decision-mana')).toHaveCount(0);
-  await expect(page.locator('.wt-mat-me .tile[aria-label="Treasure Token"]')).toHaveCount(1);
+  await expect(page.locator('.nx-seat-me .tile[aria-label="Treasure Token"]')).toHaveCount(1);
   await expect(decision(page)).toContainText(/You have priority/);
   expect(errors).toEqual([]);
 });
@@ -166,10 +166,10 @@ test('Pay box: a "two mana in any combination" source gets a colour picker, from
 
   // from the table: Reset, then click the artifact itself, which fills the split the cost needs
   await panel.getByRole('button', { name: 'Reset' }).click();
-  await page.locator('.wt-mat-me .tile[aria-label="Key to the Archive"]').click();
+  await page.locator('.nx-seat-me .tile[aria-label="Key to the Archive"]').click();
   await expect(row.getByLabel('blue mana')).toHaveValue('1');
   await expect(row.getByLabel('green mana')).toHaveValue('1');
   // clicking it again un-taps it
-  await page.locator('.wt-mat-me .tile[aria-label="Key to the Archive"]').click();
+  await page.locator('.nx-seat-me .tile[aria-label="Key to the Archive"]').click();
   await expect(row.locator('.mpick')).toHaveCount(0);
 });
