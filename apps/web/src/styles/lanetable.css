@@ -115,7 +115,7 @@
 .nx-lane .wt-dock { align-self: stretch; padding: 0; flex: 0 1 auto; min-height: 0; max-height: 46%; } .nx-lane .wt-dock .decision { border-radius: var(--nx-r); padding: 9px 12px 11px; }
 .nx.my-move .wt-dock .decision { box-shadow: none; border-color: var(--nx-you); } .nx.my-move .wt-dock .decision::before { display: none; }
 .nx .wt-dock .btn-hero { min-height: 46px; } .nx .wt-dock .btn { font-size: 14px; min-height: 34px; } .nx .wt-dock .btn-hero { font-size: 16px; }
-.nx .decision-priority .decision-hint, .nx .decision-priority .pass-outcome { display: none; }
+.nx .decision-priority .decision-hint { display: none; }
 .nx .wt-dock .decision-priority .btn:not(.btn-hero):not(.btn-action) { flex: 1 1 0; min-width: 86px; font-size: 13px; line-height: 1.2; padding: 5px 6px; white-space: normal; } .nx .wt-dock .decision-priority .btn:not(.btn-hero) .kbd { margin-left: 4px; }
 
 .nx .combat-panel { display: none; }
