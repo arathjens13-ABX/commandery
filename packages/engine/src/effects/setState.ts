@@ -10,11 +10,19 @@ registerEffect('SetState', {
   *resolve(ctx, ab) {
     const g = ctx.g;
     const mode = ab.params.Mode;
-    if (mode !== 'Transform' && mode !== 'TurnFaceUp' && mode !== 'TurnFaceDown') throw new EngineUnsupported(`SetState ${mode}`);
+    if (mode !== 'Transform' && mode !== 'Flip' && mode !== 'TurnFaceUp' && mode !== 'TurnFaceDown') throw new EngineUnsupported(`SetState ${mode}`);
     for (const o0 of subjects(ctx, ab, 'Self').objects) {
       const o = g.obj(o0.id);
       if (!o || o.zone !== 'battlefield') continue;
-      if (mode === 'Transform') {
+      if (mode === 'Flip') {
+        // Kamigawa flip cards (710): the other half is faceIndex 1, and they never flip back
+        const def = g.def(o);
+        if (!def || def.faces.length < 2 || o.faceIndex !== 0 || o.faceDown) continue;
+        o.faceIndex = 1;
+        g.touch();
+        g.log(`${g.r(o)} flips.`);
+        emit(g, { type: 'Transformed', card: o.id, player: o.controller });
+      } else if (mode === 'Transform') {
         const def = g.def(o);
         // only true double-faced cards transform (modal DFCs and single-faced permanents do nothing); tokens/copies are left to manual
         if (o.token && !o.copyFace && o.token.face.types.subtypes.includes('Incubator')) {
