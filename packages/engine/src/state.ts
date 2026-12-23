@@ -382,6 +382,8 @@ export interface GameState {
   combat: CombatState | null;
   effects: ContEffect[];
   delayed: DelayedTrigger[];
+  /** "The next <kind> spell you cast this turn has <keyword>": consumed when that spell is cast */
+  nextSpellGrants?: { id: number; controller: PlayerId; filter: string; keywords: string[]; turn: number; source?: ObjectId }[];
   /** "Until end of turn, you may play that card" (impulse draw): temporary permission to play specific cards from where they are. */
   playGrants?: PlayGrant[];
   pending: PendingTrigger[];

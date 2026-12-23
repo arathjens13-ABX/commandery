@@ -112,6 +112,14 @@ function* resolveEffectBody(ctx: Ctx, ab: ScriptAbility): Gen<void> {
           g.log(`${g.pn(ctx.controller)} may play ${n === 1 ? 'an additional land' : `${n} additional lands`} this turn.`);
           continue;
         }
+        // "The next noncreature spell you cast this turn has cascade" (Dark Apostle, Sloppity Bilepiper, Crackling Spellslinger, Vox): a one-shot
+        // keyword grant, consumed by the next matching spell this player casts (castSpell reads g.s.nextSpellGrants)
+        if (p.ForgetOnCast && (sp.AffectedZone ?? '').toLowerCase() === 'stack' && sp.AddKeyword && Object.keys(sp).every((k) => ['Mode', 'Affected', 'AffectedZone', 'AddKeyword', 'Description', 'EffectZone'].includes(k))) {
+          (g.s.nextSpellGrants ??= []).push({ id: ++g.s.nextMisc, controller: ctx.controller, filter: p.ForgetOnCast ?? sp.Affected ?? 'Card.YouCtrl', keywords: sp.AddKeyword.split(/\s*&\s*/).map((x) => x.trim()), turn: g.s.turn, source: ctx.source?.id });
+          g.touch();
+          g.log(`${g.pn(ctx.controller)}'s next ${(p.ForgetOnCast ?? sp.Affected ?? 'spell').replace(/\.YouCtrl|Card\./g, '')} spell this turn has ${sp.AddKeyword.toLowerCase()}.`);
+          continue;
+        }
         const ev = (k: string): number | undefined => (sp[k] !== undefined ? evalNum(ctx, sp[k]) : undefined);
         const mods: Mods = {};
         if (sp.AddPower !== undefined) mods.addPower = ev('AddPower');

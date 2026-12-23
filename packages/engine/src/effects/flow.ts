@@ -32,6 +32,14 @@ registerEffect('ImmediateTrigger', {
     // "When you do, ... X damage": the amount is fixed now and read back by Count$TriggerRememberAmount
     const svars = { ...ctx.svars };
     if (ab.params.RememberSVarAmount) svars.__TriggerRememberAmount = String(evalNum(ctx, ab.params.RememberSVarAmount));
+    // what the ability's own cost sacrificed, for "Spawner>Sacrificed$CardPower" in the reflexive trigger (Heart-Piercer Manticore)
+    const sac = (ctx.scratch.sacrificed as import('../state.js').GameObject[] | undefined) ?? [];
+    if (sac.length) {
+      const ch = (o: import('../state.js').GameObject) => ctx.g.s.lki[o.id]?.chars ?? chars(ctx.g, o);
+      svars.__SpawnerSacP = String(sac.reduce((a, o) => a + (ch(o).power ?? 0), 0));
+      svars.__SpawnerSacT = String(sac.reduce((a, o) => a + (ch(o).toughness ?? 0), 0));
+      svars.__SpawnerSacMC = String(sac.reduce((a, o) => a + ch(o).cmc, 0));
+    }
     // TriggerAmount$: "When you do, ... (that many times)": the reflexive trigger triggers N times (0 = not at all)
     const times = ab.params.TriggerAmount !== undefined ? Math.max(0, evalNum(ctx, ab.params.TriggerAmount)) : 1;
     // CR 603.12: a reflexive trigger goes on the stack the next time a player would receive priority

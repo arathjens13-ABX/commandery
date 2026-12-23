@@ -1100,4 +1100,35 @@ describe('Granted cascade', () => {
     for (const b of bears) expect(objOf(game, b as ObjectId).counters['P1P1']).toBe(1);
     expect(objOf(game, find(game, 'Hill Giant', me)!).counters['P1P1'] ?? 0).toBe(0);
   });
+  it('Heart-Piercer Manticore: sacrifice another creature, deal damage equal to its power', () => {
+    const { game, me, opp } = setup(['Hill Giant'], ['Heart-Piercer Manticore'], [], [], 2);
+    const lifeOpp = life(game, opp);
+    castFree(game, me, 'Heart-Piercer Manticore', (d) => {
+      if (d.kind === 'chooseOption' && d.purpose === 'optional') return { kind: 'options', ids: ['yes'] };
+      if (d.kind === 'chooseCards') return { kind: 'cards', cards: [find(game, 'Hill Giant', me)!] } as never;
+      if (d.kind === 'chooseTargets') return targetIs({ kind: 'player', id: opp })(d, undefined as never);
+      return undefined;
+    });
+    settleNow(game);
+    expect(named(game, me, 'Hill Giant').length).toBe(0);
+    expect(lifeOpp - life(game, opp)).toBe(3);
+  });
+  it('Dark Apostle: only the next noncreature spell this turn has cascade', () => {
+    const { game, me } = setup(['Dark Apostle', 'Plains', 'Plains', 'Plains', 'Plains'], ['Grizzly Bears', 'Shock', 'Shock'], [], ['Hill Giant', 'Hill Giant', 'Island', 'Island', 'Island', 'Island', 'Forest', 'Forest', 'Forest'], 2);
+    const apostle = ready(game, find(game, 'Dark Apostle', me)!);
+    activate(game, apostle, (d) => (d.kind === 'payMana' ? ({ kind: 'payMana', auto: true } as never) : undefined));
+    settleNow(game);
+    const cascades = () => game.g.s.log.filter((l) => /triggers: .*cascade/i.test(l.text)).length;
+    addMana(game, me, { R: 6, G: 3, C: 3 });
+    game.refreshPending();
+    castName(game, 'Grizzly Bears'); // a creature: no cascade, the grant stays
+    settleNow(game);
+    expect(cascades()).toBe(0);
+    castName(game, 'Shock', targetIs({ kind: 'player', id: game.g.s.seatOrder.find((p) => p !== me)! }));
+    settleNow(game);
+    expect(cascades()).toBe(1);
+    castName(game, 'Shock', targetIs({ kind: 'player', id: game.g.s.seatOrder.find((p) => p !== me)! }));
+    settleNow(game);
+    expect(cascades()).toBe(1); // the grant was used up
+  });
 });
