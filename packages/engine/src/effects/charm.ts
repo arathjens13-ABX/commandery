@@ -6,7 +6,7 @@ import { collectNeeds } from '../targeting.js';
 import { evalNum } from '../values.js';
 
 registerEffect('Charm', {
-  handledParams: ['Choices', 'CharmNum', 'MinCharmNum', 'CanRepeatModes', 'Defined', 'ChoiceRestriction', 'AdditionalDescription', 'Random'],
+  handledParams: ['Choices', 'CharmNum', 'MinCharmNum', 'CanRepeatModes', 'Defined', 'ChoiceRestriction', 'AdditionalDescription', 'Random', 'Pawprint'],
   *castTimeAbilities(ctx, ab) {
     const names = (ab.params.Choices ?? '').split(',').map((s) => s.trim()).filter(Boolean);
     const max = Math.max(1, ab.params.CharmNum ? evalNum(ctx, ab.params.CharmNum) : 1); // an unevaluable CharmNum reads 0: treat as 1
@@ -27,7 +27,9 @@ registerEffect('Charm', {
       // Spree / Tiered: show the mode's name and its extra cost ("Omnislash {3}{W} — Destroy all tapped creatures.")
       const pre = m.ab!.params.PrecostDesc;
       const label = pre ? `${pre.trim()}${m.ab!.params.ModeCost ? ' ' + m.ab!.params.ModeCost.trim().split(/\s+/).map((x) => `{${x}}`).join('') : ''} — ${base}` : base;
-      return { id: m.n, label, disabled: used.includes(m.n) || needs.some((x) => x.legal.length < x.min) };
+      // the Season cards: each mode costs some pawprints
+      const paws = Number(m.ab!.params.Pawprint ?? 0);
+      return { id: m.n, paws, label: paws ? `${'🐾'.repeat(paws)} — ${label}` : label, disabled: used.includes(m.n) || needs.some((x) => x.legal.length < x.min) };
     });
     const avail = options.filter((o) => !o.disabled).length;
     if (avail === 0) return [];
@@ -48,14 +50,18 @@ registerEffect('Charm', {
     // "you may choose the same mode more than once": one pick at a time
     if (ab.params.CanRepeatModes === 'True') {
       const picks: string[] = [];
+      let paws = ab.params.Pawprint ? evalNum(ctx, ab.params.Pawprint) : Infinity; // "up to five {P} worth of modes"
       for (let i = 0; i < max; i++) {
+        const fits = options.filter((o) => o.paws <= paws);
+        if (!fits.some((o) => !o.disabled)) break;
         const more = picks.length >= min ? [{ id: '', label: 'No more' }] : [];
-        const r = yield { kind: 'chooseOption', purpose: 'mode', player: ctx.controller, prompt: `${ctx.sourceName}: choose mode ${i + 1} of ${max}`, sourceId: ctx.source?.id, options: [...options, ...more], min: 1, max: 1, cancellable: ctx.item?.kind === 'spell' };
+        const r = yield { kind: 'chooseOption', purpose: 'mode', player: ctx.controller, prompt: `${ctx.sourceName}: choose mode ${i + 1} of ${max}`, sourceId: ctx.source?.id, options: [...fits, ...more], min: 1, max: 1, cancellable: ctx.item?.kind === 'spell' };
         if (r.kind === 'cancel') return null;
-        const id = r.kind === 'options' ? r.ids[0] : options.find((o) => !o.disabled)!.id;
+        const id = r.kind === 'options' ? r.ids[0] : fits.find((o) => !o.disabled)!.id;
         if (!id) break;
         const before = picks.filter((x) => x.split('~')[0] === id).length;
         picks.push(before ? `${id}~${before + 1}` : id);
+        paws -= options.find((o) => o.id === id)?.paws ?? 0;
       }
       ctx.modes = picks;
       return picks.map((id) => svarAbility(ctx.svars, id)!);

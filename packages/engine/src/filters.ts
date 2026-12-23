@@ -264,7 +264,7 @@ export function unknownFilterParts(spec: string): string[] {
   }
   return out;
 }
-const SA_PROPS = new Set(['MayPlaySource', 'ManaAbility', 'Loyalty', 'Ninjutsu', 'Exhaust', 'PowerUp', 'Equip', 'Cycling', 'Crew', 'Boast', 'SacrificedToPay', 'ManaFromTreasure', 'ManaFromCard', 'StrictlySelf', 'hasTapCost', 'YouCtrl', 'OppCtrl']);
+const SA_PROPS = new Set(['MayPlaySource', 'ManaAbility', 'Loyalty', 'Ninjutsu', 'Exhaust', 'PowerUp', 'Equip', 'Cycling', 'Crew', 'Vehicle', 'Mount', 'Saddle', 'Boast', 'SacrificedToPay', 'ManaFromTreasure', 'ManaFromCard', 'StrictlySelf', 'hasTapCost', 'YouCtrl', 'OppCtrl']);
 /** A word wordMatch understands: card type, colour, or a type the database has seen (else it would silently match nothing). */
 function knownWord(l: string): boolean {
   if (CARD_TYPES.has(l) || COLOR_NAME[l] || ['permanent', 'token', 'colorless', 'multicolor', 'multicolored', 'monocolor', 'monocolored', 'card'].includes(l)) return true;

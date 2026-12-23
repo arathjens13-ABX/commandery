@@ -7,6 +7,7 @@ import { EngineUnsupported, runChain } from '../resolve.js';
 import { resolveDefined } from '../defined.js';
 import { evalNum } from '../values.js';
 import { svarAbility } from '../abilities.js';
+import { parseInlineScript } from '../characteristics.js';
 import { addEffect } from '../effectsUtil.js';
 import { chars } from '../characteristics.js';
 import { counterKey } from '../values.js';
@@ -17,12 +18,23 @@ import { queryStatic } from '../statics.js';
 import type { Ctx } from '../registry.js';
 
 registerEffect('AddTurn', {
-  handledParams: ['NumTurns', 'Defined', 'ValidTgts'],
+  handledParams: ['NumTurns', 'Defined', 'ValidTgts', 'ExtraTurnDelayedTrigger', 'ExtraTurnDelayedTriggerExecute'],
   *resolve(ctx, ab) {
     const n = num(ctx, ab, 'NumTurns', 1);
+    // Final Fortune: "... at the beginning of that turn's end step, you lose the game"
+    const spec = ab.params.ExtraTurnDelayedTrigger ? ctx.svars[ab.params.ExtraTurnDelayedTrigger] : undefined;
+    const when = spec ? parseInlineScript(spec, 'T') : null;
+    const exec = svarAbility(ctx.svars, ab.params.ExtraTurnDelayedTriggerExecute);
+    if (ab.params.ExtraTurnDelayedTrigger && (!when || !exec)) throw new EngineUnsupported('extra turn trigger');
     for (const p of playersOf(ctx, ab, 'You')) {
       // the queue is LIFO (turn.ts pops), so the turns taken "after this one" come out in order
-      for (let i = 0; i < n; i++) ctx.g.s.extraTurns.push(p);
+      for (let i = 0; i < n; i++) {
+        if (when && exec) (ctx.g.s.extraTurnHooks ??= []).push({ at: ctx.g.s.extraTurns.length, dt: {
+          id: 0, controller: ctx.controller, source: ctx.source?.id, sourceName: ctx.sourceName, mode: when.api, params: { ...when.params }, execute: exec,
+          svars: ctx.svars, remembered: [], oneShot: true, turn: ctx.g.s.turn, expireEndOfTurn: true,
+        } });
+        ctx.g.s.extraTurns.push(p);
+      }
       ctx.g.log(`${ctx.g.pn(p)} will take ${n === 1 ? 'an extra turn' : n + ' extra turns'} after this one.`);
     }
   },

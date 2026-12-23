@@ -113,3 +113,15 @@ registerTrigger('BecomesCrewed', {
   events: ['BecomesCrewed'],
   matches(tc, ev) { return validCard(tc, ev); },
 });
+
+// "Whenever this creature crews a Vehicle / saddles a Mount": TriggeredCard is the Vehicle or Mount
+for (const api of ['Crewed', 'Saddled']) registerTrigger(api, {
+  handledParams: ['ValidCrew', 'ValidVehicle'],
+  events: [api],
+  matches(tc, ev) {
+    const who = tc.g.obj(ev.extra?.crewer as string);
+    if (!who || !matchesFilter(trigFc(tc, ev), tc.trig.params.ValidCrew ?? 'Card.Self', who)) return false;
+    const v = tc.g.obj(ev.card!);
+    return !tc.trig.params.ValidVehicle || (!!v && matchesFilter(trigFc(tc, ev), tc.trig.params.ValidVehicle, v));
+  },
+});

@@ -275,6 +275,12 @@ export function conditionOk(ctx: Ctx, p: Record<string, string>, prefix = ''): b
     const src = ctx.source && g.obj(ctx.source.id);
     if (!src || (src.counters.CHARGE ?? 0) < (parseInt(p.Station, 10) || 0)) return false;
   }
+  // "as long as the top card of your library is a creature card" (Mul Daya Channelers, Vampire Nocturnus); the top is the end of the list
+  if (prefix === '' && p.TopCardOfLibraryIs !== undefined) {
+    const id = g.s.lists[you].library.at(-1);
+    const top = id ? g.obj(id) : undefined;
+    if (!top || !matchesFilter(filterCtxFor(g, you, ctx.source), p.TopCardOfLibraryIs, top)) return false;
+  }
   // "ConditionOptionalPaid$ True/False": was the spell's optional additional cost paid (OptionalCost statics)
   if (prefix !== '' && p.ConditionOptionalPaid !== undefined && optionalPaid(ctx) !== (p.ConditionOptionalPaid === 'True')) return false;
   const cond = p[prefix === '' ? 'Condition' : ''];
