@@ -1,5 +1,6 @@
 // Layered characteristic computation (CR 613; PLAN §4.1). Dependencies are not modelled (documented simplification).
 // Results are memoised per state `ver` (bumped by G.touch()).
+import { addImplicitTargets } from '@commandery/shared';
 import { sharedKeywords } from './sharedKeywords.js';
 import type { Color, CardFace, ScriptAbility } from '@commandery/shared';
 import type { G } from './core.js';
@@ -494,7 +495,7 @@ export function parseInlineScript(line: string, kind: 'T' | 'AB' | 'S' | 'R' | '
     else params[key] = val;
   }
   if (!api) return null;
-  return { kind: k, api, params, raw: line };
+  return addImplicitTargets({ kind: k, api, params, raw: line });
 }
 
 const CREATURE_TYPE_EXCLUDE = new Set(['Aura', 'Equipment', 'Saga', 'Vehicle', 'Treasure', 'Food', 'Clue', 'Blood', 'Forest', 'Island', 'Swamp', 'Mountain', 'Plains', 'Fortification', 'Siege', 'Curse', 'Shrine', 'Class', 'Case', 'Room', 'Contraption', 'Gate', 'Lair', 'Desert', 'Cave', 'Aura']);
