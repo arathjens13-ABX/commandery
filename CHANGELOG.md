@@ -6,6 +6,12 @@ The shared progress doc mirrors this file: https://claude.ai/artifact/WZYRAqupeA
 ## [Unreleased]
 _Next: owner go-live on a host (see docs/DEPLOY.md), then the next improvement loop._
 
+### Bot difficulty
+- **Easy, Normal and Hard bots.** Pick the level in Practice options, while queueing ("Play bots instead"), in "Play this deck" on the Decks page, or in the table room, where the host can also change each seated bot. The choice is remembered, and Rematch keeps each bot's level.
+- Hard bots plan their mana, aim removal at what it really kills, hold board wipes until they help, keep home the blockers they need, see lethal through blockers and block together. They only use what a player in their seat could see.
+- Each bot at a table now has its own grudges and personality. Before, all bots in a game shared one set.
+- Engine: `botRespond(game, player, level)`, and `npm run arena` plays levels against each other. Server: `addBot.level`, `setBotLevel`, `level` on seated bots.
+
 ### Report a card
 - **Report** at the table sends a misbehaving card with the whole game attached: decks, seed, every play and what was on screen, so nobody has to describe the board. Also on R (pointer on the card), right-click / long-press, the Menu, the card inspector, the ended-game page and the replay viewer. The note is optional; player names and chat are left out.
 - Reports stay on the server and can be read only with a private key. `npm run reports -w @commandery/server` downloads and replays them (docs/CARD-REPORTS.md). New settings: `REPORTS_PUBLIC_KEY`, `BUILD_SHA`.
