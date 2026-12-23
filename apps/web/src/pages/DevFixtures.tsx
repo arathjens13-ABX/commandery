@@ -60,6 +60,26 @@ export function withDemoStack(view: GameView): GameView {
   return { ...view, stack, players };
 }
 
+/** `?symbols=1`: mana, hybrid, Phyrexian and tap symbols in the log, on the stack, in the prompt and in its choices. */
+export function withDemoSymbols(view: GameView): GameView {
+  const me = view.you ?? view.players[0]!.id;
+  const seq = view.log.at(-1)?.seq ?? 0;
+  const say = (i: number, text: string) => ({ ...(view.log.at(-1) ?? { ts: 0, kind: 'game' as const }), seq: seq + i, turn: view.turn, text, refs: undefined, player: me });
+  const log = [
+    ...view.log,
+    say(1, 'Frontier Siege resolves: At the beginning of each of your main phases, add {G}{G}.'),
+    say(2, `[[p:${me}]] activates Kitchen Finks: {1}{G/W}{B/P}, {T}: Add {C}{C} or {10}{E}`),
+  ];
+  const text = 'Whenever a player casts a spell, that player pays {2}{U/R} or {R/G/P}. {T}, {Q}: Add {W}{U}{B}{R}{G}{C}{S}.';
+  const stack: GameView['stack'] = ['Smothering Tithe', 'Rhystic Study', 'Frontier Siege'].map((name, i) => ({ id: `sym-${i}`, controller: me, kind: 'triggered', name, text: i === 1 ? 'You may draw a card unless that player pays {1}{G}.' : text, targets: [], modes: i === 2 ? ['Khans: add {G}{G}'] : undefined }));
+  const p = view.pending;
+  if (!p?.mine) return { ...view, log, stack };
+  let d = { ...p.decision, prompt: `${p.decision.prompt || 'You have priority'} ({X}{G}{G})` };
+  if (d.kind === 'chooseOption') d = { ...d, options: d.options.map((o, i) => (i ? o : { ...o, label: 'Add {G}{G}', hint: 'costs {2}' })) };
+  if (d.kind === 'manualResolve') d = { ...d, text: `${text}\nAdd {G}{G}.` };
+  return { ...view, log, stack, pending: { ...p, decision: d } };
+}
+
 /** `?bigstack=1`: 46 items of three kinds waiting, with "Let all resolve" on offer, for a very large stack. */
 export function withBigStack(view: GameView): GameView {
   const [opp, opp2 = opp] = view.players.filter((p) => p.id !== view.you);
@@ -457,6 +477,7 @@ export function DevFixturesPage() {
     const who = fx4.view.players[Number(params.get('active'))];
     if (who) fx4 = { ...fx4, view: { ...fx4.view, activePlayer: who.id } };
   }
+  if (fx4 && params.get('symbols') === '1') fx4 = { ...fx4, view: withDemoSymbols(fx4.view) };
   if (fx4 && params.get('blocks') === '1') fx4 = { ...fx4, view: withDemoBlocks(fx4.view) };
   if (fx4 && params.get('draw') === '1') fx4 = { ...fx4, view: withDrawPrompt(fx4.view) };
   // `&plan=1`: the pay-mana fixture says what auto pay would tap (the first two sources)

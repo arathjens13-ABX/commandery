@@ -40,7 +40,7 @@ export function effectAbilityActions(g: G, player: PlayerId, nextId: () => strin
       if (pc.unsupported.length || !canPayParts(g, player, undefined, pc, 0) || (pc.slots.length && !canAffordSlots(g, player, pc.slots))) continue;
       const cost = [pc.manaText, ...pc.parts.map((p) => (p.t === 'life' ? `pay ${p.n} life` : p.t))].filter(Boolean).join(', ');
       const text = (ab.params.SpellDescription ?? 'use its ability').replace(/CARDNAME/g, nameOf(e));
-      out.push({ kind: 'special', abIdx: i, effectId: e.id, action: { id: nextId(), type: 'special', special: 'other', card: e.source ?? '', label: `${nameOf(e)}: ${text.length > 70 ? `${text.slice(0, 67)}...` : text}`, costText: cost || 'Free' } });
+      out.push({ kind: 'special', abIdx: i, effectId: e.id, action: { id: nextId(), type: 'special', special: 'other', card: e.source ?? '', label: `${nameOf(e)}: ${text.length > 70 ? `${text.slice(0, 67).replace(/\{[^}]*$/, '')}...` : text}`, costText: cost || 'Free' } });
     }
   }
   return out;

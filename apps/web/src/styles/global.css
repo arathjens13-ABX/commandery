@@ -114,10 +114,13 @@ select.input { padding: 4px 6px; }
 
 /* mana pips (css only) */
 .mana-cost { display: inline-flex; gap: 1px; vertical-align: middle; flex-wrap: nowrap; }
-.pip { display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; font-weight: 700; color: #1a1a1a; background: var(--mana-n); font-size: 11px; line-height: 1; border: 1px solid rgba(0, 0, 0, .45); box-shadow: inset 0 -2px 2px rgba(0, 0, 0, .18); flex: none; }
+.pip { display: inline-flex; vertical-align: middle; align-items: center; justify-content: center; border-radius: 50%; font-weight: 700; color: #1a1a1a; background: var(--mana-n); font-size: 11px; line-height: 1; border: 1px solid rgba(0, 0, 0, .45); box-shadow: inset 0 -2px 2px rgba(0, 0, 0, .18); flex: none; }
 .pip-sm { width: 14px; height: 14px; font-size: 9px; }
 .pip-md { width: 18px; height: 18px; }
 .pip-lg { width: 24px; height: 24px; font-size: 14px; }
+.pip-in { width: 1.55em; height: 1.55em; font-size: .75em; margin: 0 .06em; position: relative; top: -.08em; letter-spacing: 0; font-style: normal; }
+.pip > svg { width: 84%; height: 84%; display: block; }
+.pip-word { width: auto; border-radius: 999px; padding: 0 .4em; }
 .pip-w { background: var(--mana-w); } .pip-u { background: var(--mana-u); color: #04101f; } .pip-b { background: var(--mana-b); color: #14121a; } .pip-r { background: var(--mana-r); } .pip-g { background: var(--mana-g); }
 .pip-c { background: #c8c8cc; } .pip-n { background: var(--mana-n); } .pip-snow { background: #cfe8f5; }
 .pip-hybrid { background: linear-gradient(135deg, var(--pa) 50%, var(--pb) 50%); color: #111; }

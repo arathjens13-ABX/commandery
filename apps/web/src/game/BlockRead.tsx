@@ -2,6 +2,8 @@
 // combat text, what it takes to block it, and a preview of who dies with the blocks you have assigned or are about to.
 import type { CardView, GameView, ObjectId } from '@commandery/shared';
 import { useCardCache } from '../cards/store';
+import { GameText } from '../components/ManaCost';
+import { symbolWords } from '../lib/mana';
 import { cx } from '../lib/util';
 import { cantBlockReason, combatLines, combatTraits, hasCombatTriggers, outcomeText, previewBlock, type CombatTrait, type PrintedFace } from './combatRead';
 import { flashProps } from './flash';
@@ -20,14 +22,14 @@ export function TraitPills({ traits, max, compact }: { traits: CombatTrait[]; ma
   return (
     <>
       {shown.map((t) => (
-        <span key={t.key} className={cx('trait', 'trait-' + t.tone, t.gained && 'trait-gained', compact && 'trait-sm')} title={`${t.label}: ${t.why}${t.gained && t.key !== 'pump' ? ' (gained, not printed on the card)' : ''}`}>
+        <span key={t.key} className={cx('trait', 'trait-' + t.tone, t.gained && 'trait-gained', compact && 'trait-sm')} title={symbolWords(`${t.label}: ${t.why}${t.gained && t.key !== 'pump' ? ' (gained, not printed on the card)' : ''}`)}>
           {compact && t.gained && t.key !== 'pump' ? '+' : ''}
-          {t.label}
+          <GameText text={t.label} />
           {!compact && t.gained && t.key !== 'pump' && <span className="trait-new">gained</span>}
         </span>
       ))}
       {max && traits.length > max && (
-        <span className={cx('trait', 'trait-other', compact && 'trait-sm')} title={traits.slice(max).map((t) => `${t.label}: ${t.why}`).join('\n')}>
+        <span className={cx('trait', 'trait-other', compact && 'trait-sm')} title={symbolWords(traits.slice(max).map((t) => `${t.label}: ${t.why}`).join('\n'))}>
           +{traits.length - max}
         </span>
       )}
@@ -90,12 +92,12 @@ export function AttackerRead({ view, id, label, labels, blockers, pick, can, min
       <div className="atk-read-traits">{traits.length ? <TraitPills traits={traits} /> : <span className="atk-read-plain">No combat keywords</span>}</div>
       {sure.map((t) => (
         <div key={t.key} className="atk-read-why">
-          <b>{t.label}:</b> {t.why}
+          <b><GameText text={t.label} />:</b> <GameText text={t.why} />
         </div>
       ))}
       {lines.map((l, i) => (
         <div key={i} className="atk-read-line">
-          {l}
+          <GameText text={l} />
         </div>
       ))}
       {minBlockers && minBlockers > 1 ? <div className="atk-read-need">Needs {minBlockers} or more blockers</div> : null}

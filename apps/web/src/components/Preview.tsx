@@ -2,7 +2,7 @@
 import { create } from 'zustand';
 import type { MouseEvent } from 'react';
 import { CardFrame, type CardDisplay, type CardFaceText } from './CardFrame';
-import { ManaCost, RichText } from './ManaCost';
+import { GameText, ManaCost, RichText } from './ManaCost';
 import { useReport } from '../game/ReportCard';
 
 /** Bounding box of the hovered element (viewport coordinates). Optional: only set by anchored hovers (deckbuilder). */
@@ -230,7 +230,7 @@ export function CardTextPanel({ d }: { d: CardDisplay }) {
           <h4>On the table now</h4>
           <ul>
             {d.notes.map((n, i) => (
-              <li key={i}>{n}</li>
+              <li key={i}><GameText text={n} /></li>
             ))}
           </ul>
         </section>

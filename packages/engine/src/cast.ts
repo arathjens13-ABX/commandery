@@ -756,7 +756,7 @@ function staticAlternativeCosts(g: G, player: PlayerId, obj: GameObject): { cost
       const limitKey = p.MayPlayLimit ? `mayplay:${src.id}:alt${si}` : undefined;
       if (limitKey && (g.s.turnInfo.tally?.[limitKey] ?? 0) >= (parseInt(p.MayPlayLimit, 10) || 1)) return;
       const cost = p.MayPlayAltManaCost.trim();
-      out.push({ cost: cost === '0' ? '0' : cost, label: `${g.nameOf(src)}: pay ${cost === '0' ? '{0}' : cost}`, limitKey });
+      out.push({ cost: cost === '0' ? '0' : cost, label: `${g.nameOf(src)}: pay ${parseCosts(cost).manaText || cost}`, limitKey });
       return;
     }
     if (!st.api.split(',').includes('AlternativeCost') || !p.Cost) return;
@@ -821,7 +821,7 @@ export function castOptionsFor(g: G, player: PlayerId, obj: GameObject): CastOpt
       if (grant.altCost && !grant.free) {
         const apc = parseCosts(grant.altCost.trim().replace('ConvertedManaCost', String(chars(g, obj).cmc)));
         if (apc.unsupported.length || apc.tap || apc.untap) continue;
-        out.push({ obj, faceIndex: fi, alt: 'mayplay', label: `${f.name} (from ${obj.zone}, ${grant.altCost.includes('PayLife') ? 'pay life' : grant.altCost})`, slots: apc.slots, hasX: apc.hasX, extra: apc.parts.length ? apc : null, castFrom: obj.zone, commander: false });
+        out.push({ obj, faceIndex: fi, alt: 'mayplay', label: `${f.name} (from ${obj.zone}, ${grant.altCost.includes('PayLife') ? 'pay life' : apc.manaText || grant.altCost})`, slots: apc.slots, hasX: apc.hasX, extra: apc.parts.length ? apc : null, castFrom: obj.zone, commander: false });
         continue;
       }
       if (grant.raiseCost) {
@@ -869,7 +869,7 @@ export function castOptionsFor(g: G, player: PlayerId, obj: GameObject): CastOpt
       if (pcs.unsupported.length || pcs.tap || pcs.untap) continue;
       const f = d.faces[0];
       if (f.types.cardTypes.includes('Land')) continue;
-      out.push({ obj, faceIndex: 0, alt: 'altcost', label: `${f.name} (${alt.label.replace(/\s*\(.*\)\s*$/, '').slice(0, 60)})`, slots: pcs.slots, hasX: pcs.hasX, extra: pcs.parts.length ? pcs : null, castFrom: zone, commander: !!obj.commanderKey && zone === 'command', ...(alt.limitKey ? { limitKey: alt.limitKey } : {}) });
+      out.push({ obj, faceIndex: 0, alt: 'altcost', label: `${f.name} (${alt.label.replace(/\s*\(.*\)\s*$/, '').slice(0, 60).replace(/\{[^}]*$/, '')})`, slots: pcs.slots, hasX: pcs.hasX, extra: pcs.parts.length ? pcs : null, castFrom: zone, commander: !!obj.commanderKey && zone === 'command', ...(alt.limitKey ? { limitKey: alt.limitKey } : {}) });
     }
   }
   // Morph / Megamorph / Disguise (702.37, 702.168): cast face down as a 2/2 creature spell for {3}
@@ -1481,7 +1481,7 @@ export function* performSpecial(g: G, player: PlayerId, act: ActionAux): Gen<boo
 
 function abilityLabel(g: G, o: GameObject, ab: ScriptAbility): string {
   const d = ab.params.SpellDescription ?? ab.params.StackDescription ?? ab.api;
-  return `${g.nameOf(o)}: ${cleanText(d, { name: g.nameOf(o), base: ab.params.SpellDescription }).slice(0, 120)}`;
+  return `${g.nameOf(o)}: ${cleanText(d, { name: g.nameOf(o), base: ab.params.SpellDescription }).slice(0, 120).replace(/\{[^}]*$/, '')}`;
 }
 function costTextOf(ab: ScriptAbility, pc: ParsedCosts): string {
   const bits: string[] = [];
