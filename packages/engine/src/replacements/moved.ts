@@ -90,6 +90,8 @@ registerReplacement('Moved', {
       }
       const vctx = ctxForSource(g, eo ?? rc.source, rc.svars);
       vctx.x = eo?.cast?.x ?? 0;
+      // "enters with a counter if ..." (raid, revolt, adamant, morbid...)
+      if ((hasConditionParams(sub.params) || sub.params.Adamant) && !conditionOk(vctx, sub.params, 'Condition')) continue;
       let n = 1;
       try { n = evalNum(vctx, sub.params.CounterNum ?? '1'); } catch { n = 1; }
       // Read ahead (714.3c): choose the chapter the Saga enters on; earlier chapters don't trigger (ops.moveObject)

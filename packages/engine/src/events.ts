@@ -178,6 +178,7 @@ function commonTriggerChecks(g: G, tc: TrigCtx, _ev: GameEvent): boolean {
       } else if (!g.alivePlayers().some((pl) => matchesFilter(fc, p.CheckDefinedPlayer!, pl.id))) return false;
     } catch { /* unknown player property: fire anyway */ }
   }
+  if (p.Adamant && !(tc.source.cast?.byColor && Object.entries(tc.source.cast.byColor).some(([col, n]) => (n ?? 0) >= 3 && (p.Adamant === 'Any' || col === ({ White: 'W', Blue: 'U', Black: 'B', Red: 'R', Green: 'G' } as Record<string, string>)[p.Adamant])))) return false;
   if (p.Revolt === 'True' && !g.s.turnInfo.entered.some((e) => e.from === 'battlefield' && e.controller === ctrl)) return false;
   if (p.Delirium === 'True' && !conditionOk(ctx, { Condition: 'Delirium' })) return false;
   if (p.LifeAmount) {

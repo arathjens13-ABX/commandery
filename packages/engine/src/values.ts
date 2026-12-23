@@ -3,6 +3,7 @@
 import type { GameObject } from './state.js';
 import type { G } from './core.js';
 import type { Ctx } from './registry.js';
+import type { Color, PlayerId } from '@commandery/shared';
 import { getValue, registerValue } from './registry.js';
 import { matchesFilter, filterCtxFor, charsOf } from './filters.js';
 import { resolveDefined, objOrLki } from './defined.js';
@@ -238,11 +239,30 @@ export function compareStr(ctx: Ctx, lhs: number, spec: string): boolean {
 }
 
 /** Evaluate the generic condition params of a script line. prefix '' for statics/triggers, 'Condition' for abilities. */
+const COLOR_SYM: Record<string, Color | 'C'> = { White: 'W', Blue: 'U', Black: 'B', Red: 'R', Green: 'G', Colorless: 'C' };
+/** Mana of one colour spent to cast the spell being resolved, or the permanent it became (colourless = the rest). */
+export function manaOfColor(ctx: Ctx, sym: Color | 'C'): number {
+  const spell = ctx.item?.manaSpent ? { total: ctx.item.manaSpent.total, byColor: ctx.item.manaSpent.byColor } : ctx.source?.cast ? { total: ctx.source.cast.manaSpent, byColor: ctx.source.cast.byColor } : undefined;
+  if (!spell) return 0;
+  if (sym === 'C') return spell.total - Object.values(spell.byColor ?? {}).reduce((a, b) => a + (b ?? 0), 0);
+  return spell.byColor?.[sym] ?? 0;
+}
+export const revolted = (g: Ctx['g'], player: PlayerId): boolean => g.s.turnInfo.entered.some((e) => e.from === 'battlefield' && e.controller === player);
+/** "ConditionManaSpent$ W U": every listed symbol (with repeats) was spent */
+function manaWasSpent(ctx: Ctx, list: string): boolean {
+  const need: Record<string, number> = {};
+  for (const s of list.trim().split(/\s+/)) need[s] = (need[s] ?? 0) + 1;
+  return Object.entries(need).every(([s, n]) => manaOfColor(ctx, s as Color) >= n);
+}
+
 export function conditionOk(ctx: Ctx, p: Record<string, string>, prefix = ''): boolean {
   const g = ctx.g;
   const you = ctx.controller;
   const named = p[prefix ? 'ConditionDefined' : 'Condition'];
   void named;
+  if (p.ConditionManaSpent && !manaWasSpent(ctx, p.ConditionManaSpent)) return false;
+  if (p.ConditionManaNotSpent && manaWasSpent(ctx, p.ConditionManaNotSpent)) return false;
+  if (p.Adamant && !Object.values(COLOR_SYM).some((s) => (p.Adamant === 'Any' ? s !== 'C' : s === COLOR_SYM[p.Adamant]) && manaOfColor(ctx, s) >= 3)) return false;
   // "STATION 6+": the Spacecraft has at least that many charge counters (702.184)
   if (prefix === '' && p.Station !== undefined) {
     const src = ctx.source && g.obj(ctx.source.id);
@@ -521,9 +541,23 @@ export function registerCoreValues(): void {
   rv('Count$LifeOppsLostThisTurn', (ctx) => Math.max(0, ...ctx.g.opponents(ctx.controller).map((p) => ctx.g.player(p).lifeLost)));
   registerBoolValue('Count$Monarch', (ctx) => (ctx.g.s.monarch === ctx.controller));
   registerBoolValue('Count$Morbid', (ctx) => (ctx.g.s.turnInfo.diedCreatures.length > 0));
-  rv('Count$AttackersDeclared', (ctx) => ctx.g.s.combat?.attackers.length ?? 0);
+  rv('Count$AttackersDeclared', (ctx) => Math.max(ctx.g.s.combat?.attackers.length ?? 0, ctx.g.s.activePlayer === ctx.controller ? ctx.g.s.turnInfo.attacked.length : 0));
   rv('Count$CastTotalManaSpent', (ctx) => ctx.item?.manaSpent?.total ?? ctx.source?.cast?.manaSpent ?? 0);
   rv('Count$Converge', (ctx) => ctx.source?.cast?.colorsSpent.length ?? 0);
+  for (const [word, sym] of Object.entries(COLOR_SYM)) {
+    registerBoolValue(`Count$Adamant.${word}`, (ctx) => manaOfColor(ctx, sym) >= 3);
+    for (let n = 1; n <= 7; n++) registerBoolValue(`Count$Adamant_${n}.${word}`, (ctx) => manaOfColor(ctx, sym) >= n);
+  }
+  registerBoolValue('Count$Adamant.Any', (ctx) => Object.values(COLOR_SYM).some((s) => s !== 'C' && manaOfColor(ctx, s) >= 3));
+  for (const sym of Object.values(COLOR_SYM)) rv(`Count$EachSpentToCast.${sym}`, (ctx) => manaOfColor(ctx, sym));
+  const targetPlayer = (ctx: Ctx) => { const t = ctx.targets.find((x) => x.kind === 'player'); return t ? ctx.g.player(t.id as PlayerId) : undefined; };
+  rv('TargetedPlayer$CardsDrawn', (ctx) => targetPlayer(ctx)?.cardsDrawn ?? 0);
+  rv('TargetedPlayer$CardsDiscardedThisTurn', (ctx) => { const p = targetPlayer(ctx); return p ? ctx.g.s.turnInfo.entered.filter((e) => e.cause === 'discard' && e.owner === p.id).length : 0; });
+  rv('TargetedPlayer$DomainPlayer', (ctx) => { const p = targetPlayer(ctx); if (!p) return 0; const basics = new Set<string>(); for (const o of ctx.g.battlefieldOf(p.id)) for (const st of chars(ctx.g, o).subtypes) if (['Plains', 'Island', 'Swamp', 'Mountain', 'Forest'].includes(st)) basics.add(st); return basics.size; });
+  rv('ExiledCards$Amount', (ctx) => resolveDefined(ctx, 'Exiled').objects.length);
+  rv('Count$ChosenSize', (ctx) => resolveDefined(ctx, 'ChosenCard').objects.length);
+  registerBoolValue('Count$Revolt', (ctx) => revolted(ctx.g, ctx.controller));
+  registerBoolValue('Count$FatefulHour', (ctx) => ctx.g.player(ctx.controller).life <= 5);
   rv('TargetedPlayer$TotalCommanderCastFromCommandZone', (ctx) => { const t = ctx.targets.find((x) => x.kind === 'player'); return t ? Object.values(ctx.g.player(t.id as never).cmdrCasts).reduce((a, b) => a + b, 0) : 0; });
   rv('Count$TotalCommanderCastFromCommandZone', (ctx) => Object.values(ctx.g.player(ctx.controller).cmdrCasts).reduce((a, b) => a + b, 0));
   rv('Count$CommanderCastFromCommandZone', (ctx) => Object.values(ctx.g.player(ctx.controller).cmdrCasts).reduce((a, b) => a + b, 0));

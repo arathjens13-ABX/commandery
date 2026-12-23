@@ -250,9 +250,11 @@ registerEffect('SkipTurn', {
 function* protectionGains(ctx: import('../registry.js').Ctx, p: Record<string, string>): Gen<string[]> {
   const COLORS = ['white', 'blue', 'black', 'red', 'green'];
   if (p.Gains === 'Choice') {
-    if (p.Choices && p.Choices !== 'AnyColor') throw new EngineUnsupported(`Protection choices ${p.Choices}`);
-    const resp = yield { kind: 'chooseOption', purpose: 'other', player: ctx.controller, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: choose a color for protection`, options: COLORS.map((c) => ({ id: c, label: c[0].toUpperCase() + c.slice(1) })), min: 1, max: 1, cancellable: false };
-    return [resp.kind === 'options' && COLORS.includes(resp.ids[0]) ? resp.ids[0] : 'black'];
+    const extra = (p.Choices ?? 'AnyColor').split(',').map((x) => x.trim()).filter((x) => x !== 'AnyColor').map((x) => (x.toLowerCase() === 'artifact' ? 'artifacts' : x.toLowerCase()));
+    if (!(p.Choices ?? 'AnyColor').includes('AnyColor') || extra.some((x) => !['artifacts', 'colorless'].includes(x))) throw new EngineUnsupported(`Protection choices ${p.Choices}`);
+    const offered = [...COLORS, ...extra];
+    const resp = yield { kind: 'chooseOption', purpose: 'other', player: ctx.controller, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: choose a color for protection`, options: offered.map((c) => ({ id: c, label: c[0].toUpperCase() + c.slice(1) })), min: 1, max: 1, cancellable: false };
+    return [resp.kind === 'options' && offered.includes(resp.ids[0]) ? resp.ids[0] : 'black'];
   }
   if (p.Gains === 'ChosenColor') {
     const raw = (ctx.source?.chosen.color ?? (ctx.scratch.chosenColor as string | undefined) ?? '').toString();
@@ -265,7 +267,7 @@ function* protectionGains(ctx: import('../registry.js').Ctx, p: Record<string, s
     const o = t ? ctx.g.obj(t.id) ?? ctx.g.s.lki[t.id]?.obj : undefined;
     return o ? chars(ctx.g, o).colors.map((c) => ({ W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green' } as Record<string, string>)[c]).filter(Boolean) : [];
   }
-  const gains = (p.Gains ?? '').split(',').map((x) => x.trim().toLowerCase()).filter((x) => COLORS.includes(x) || ['artifacts', 'creatures', 'everything', 'colorless'].includes(x));
+  const gains = (p.Gains ?? '').split(',').map((x) => x.trim().toLowerCase()).map((x) => (x === 'artifact' ? 'artifacts' : x)).filter((x) => COLORS.includes(x) || ['artifacts', 'creatures', 'everything', 'colorless'].includes(x));
   if (!gains.length) throw new EngineUnsupported(`Protection from ${p.Gains}`);
   return gains;
 }
