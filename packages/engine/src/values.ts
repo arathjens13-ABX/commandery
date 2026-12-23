@@ -48,6 +48,8 @@ import type { ValueFn } from './registry.js';
 function xPaidOf(ctx: Ctx): number {
   const k = ctx.item?.kind;
   if (k === 'spell' || k === 'activated' || ctx.x) return ctx.x ?? 0;
+  // "Whenever you cast a spell with {X} ... put X counters" (Zaxara): the X of the spell that triggered it
+  if (ctx.event?.type === 'SpellCast' && typeof ctx.event.extra?.x === 'number') return ctx.event.extra.x;
   return ctx.source?.cast?.x ?? 0;
 }
 export class UnsupportedValue extends Error {

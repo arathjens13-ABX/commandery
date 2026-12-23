@@ -377,6 +377,8 @@ function applyInstLayerPart(g: G, e: EffInst, o: GameObject, c: Chars, layer: st
       if (m.removeCreatureTypes) { c.subtypes = c.subtypes.filter((t) => !isCreatureSubtype(t, c)); c.allCreatureTypes = false; }
       if (m.allCreatureTypes) c.allCreatureTypes = true;
       if (m.removeTypes) c.types = c.types.filter((t) => !m.removeTypes!.includes(t));
+      // no longer a creature: its creature types go too (Song of the Dryads makes a Forest land, not a Bear Forest)
+      if (m.removeTypes && !c.types.includes('creature')) c.subtypes = c.subtypes.filter((t) => !isCreatureSubtype(t, c));
       if (m.removeSubtypes) c.subtypes = c.subtypes.filter((t) => !m.removeSubtypes!.includes(t));
       if (m.addTypes) for (const t of m.addTypes) if (!c.types.includes(t)) c.types.push(t);
       if (m.addSubtypes) for (const t of m.addSubtypes) if (!c.subtypes.includes(t)) c.subtypes.push(t);
@@ -395,7 +397,7 @@ function applyInstLayerPart(g: G, e: EffInst, o: GameObject, c: Chars, layer: st
       }
       const sp = e.st?.params;
       const addKw = m.addKeywords && sp?.SharedKeywordsZone ? sharedKeywords(g, e.controller, e.source, e.svars, m.addKeywords, sp.SharedKeywordsZone, sp.SharedRestrictions ?? 'Card') : m.addKeywords;
-      if (addKw) for (const k of addKw) if (!c.keywords.some((x) => x.toLowerCase() === k.toLowerCase())) c.keywords.push(k);
+      if (addKw) for (const k of addKw) if (k === 'Cascade' || !c.keywords.some((x) => x.toLowerCase() === k.toLowerCase())) c.keywords.push(k);
       if (m.addScripts) {
         for (const sc of m.addScripts) {
           if (sc.kind === 'SP' || sc.kind === 'AB') c.abilities.push(sc.ab);
