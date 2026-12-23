@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { GameText } from './ManaCost';
 import { useToasts } from '../net/stores';
 
 export function Toasts() {
@@ -23,7 +24,7 @@ export function Toasts() {
     <div className="toasts" role="status" aria-live="polite">
       {items.map((t) => (
         <div key={t.id} className={`toast toast-${t.kind}`} onClick={() => dismiss(t.id)} onKeyDown={(e) => e.key === 'Escape' && dismiss(t.id)}>
-          {t.text}
+          <GameText text={t.text} />
           {t.action && (
             <button
               className="btn btn-xs toast-action"

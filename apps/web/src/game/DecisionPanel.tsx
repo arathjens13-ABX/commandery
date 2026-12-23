@@ -2,11 +2,11 @@
 import { readablePrompt } from './forgeText';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { CardView, DecisionResponse, GameView, LegalAction, ManaPick, ManaPool, ManaSymbol, ObjectId, TargetRef } from '@commandery/shared';
-import { ManaCost, ManaSymbol as Pip, RichText } from '../components/ManaCost';
+import { GameText, ManaCost, ManaSymbol as Pip, RichText } from '../components/ManaCost';
 import { Modal } from '../components/Modal';
 import { cx } from '../lib/util';
 import { useSettings } from '../lib/settings';
-import { parseManaCost, parseSymbol } from '../lib/mana';
+import { parseManaCost, parseSymbol, symbolWords } from '../lib/mana';
 import { CardTile } from './BFCard';
 import { AttackerRead, BlockerTraits } from './BlockRead';
 import { arrangeResponse, initArrange, mustPlaceAll, moveCard, shiftCard, validateArrange, type ArrangeDecision, type ArrangeState } from './arrange';
@@ -96,13 +96,13 @@ function Shell({ title, hint, children, kind, peek = true }: { title: string; hi
           </button>
         )}
         <button className="decision-titlebtn" onClick={() => setOpen(!open)} aria-expanded={open} title={open ? 'Collapse' : 'Expand to see all options'}>
-          <strong className="decision-title">{title}</strong>
+          <strong className="decision-title"><GameText text={title} /></strong>
         </button>
         <button className="decision-fold" onClick={() => setOpen(!open)} aria-expanded={open} aria-label={open ? 'Collapse decision panel' : 'Expand decision panel'} title={open ? 'Collapse' : 'Expand'}>
           {compactDefault ? (open ? 'Less ▾' : 'More ▴') : open ? '▾' : '▴'}
         </button>
       </div>
-      {open && hint && <div className="muted small decision-hint">{hint}</div>}
+      {open && hint && <div className="muted small decision-hint"><GameText text={hint} /></div>}
       <div className="decision-body" hidden={!open && !compactDefault}>
         {children}
       </div>
@@ -119,7 +119,7 @@ export function DecisionPanel({ view, ix, respond }: { view: GameView; ix: Inter
   if (!p.mine || g.readOnly) {
     return (
       <div className="decision decision-wait">
-        <span className="spinner" /> <span>{p.mine ? 'Working...' : readablePrompt(p.prompt)}</span>
+        <span className="spinner" /> <span>{p.mine ? 'Working...' : <GameText text={readablePrompt(p.prompt)} />}</span>
         {!p.mine && !p.prompt.includes(playerName(view, p.player)) && <span className="muted small">&nbsp;({playerName(view, p.player)})</span>}
       </div>
     );
@@ -205,11 +205,11 @@ function ActionButton({ a, onGo, keyHint, hero }: { a: LegalAction; onGo(): void
       className={cx('btn', a.type === 'pass' ? '' : 'btn-action', hero && 'btn-primary btn-hero', unaffordable && 'btn-unaffordable')}
       data-peek={a.type === 'pass' ? '' : undefined}
       onClick={onGo}
-      title={unaffordable ? `${a.label} — you can't pay for this right now (you can still start and cancel)` : a.label}
+      title={symbolWords(unaffordable ? `${a.label} — you can't pay for this right now (you can still start and cancel)` : a.label)}
     >
-      {a.label}
+      <GameText text={a.label} />
       {keyHint && <kbd className="kbd">{keyHint}</kbd>}
-      {'costText' in a && a.costText ? <span className="cost"> <ManaCost cost={a.costText.replace(/\s*\(.*?\)\s*/g, '')} size="sm" />{/\(.*\)/.test(a.costText) ? <span className="muted small"> {a.costText.match(/\(.*\)/)![0]}</span> : null}</span> : null}
+      {'costText' in a && a.costText ? <span className="cost"> <ManaCost cost={a.costText.replace(/\s*\(.*?\)\s*/g, '')} size="sm" />{/\(.*\)/.test(a.costText) ? <span className="muted small"> <GameText text={a.costText.match(/\(.*\)/)![0]} /></span> : null}</span> : null}
       {tag && <span className="badge">{tag}</span>}
     </button>
   );
@@ -464,7 +464,7 @@ function TargetsPanel({ d, title, ix, respond, view }: { d: DecisionOf<'chooseTa
         return (
           <div key={s.id} className={cx('spec', cur?.id === s.id && 'spec-cur')}>
             <div>
-              <strong>{s.prompt}</strong> <span className="muted small">({s.min === s.max ? s.min : `${s.min}-${s.max}`})</span>
+              <strong><GameText text={s.prompt} /></strong> <span className="muted small">({s.min === s.max ? s.min : `${s.min}-${s.max}`})</span>
             </div>
             <div className="row gap wrap chip-box">
               {chosen.map((r) => (
@@ -736,7 +736,7 @@ function ArrangePanel({ d, title, respond }: { d: ArrangeDecision; title: string
         <Keys onPrimary={confirm} />
         {footer}
       </Shell>
-      <Modal title={title || 'Arrange cards'} footer={footer} wide>
+      <Modal title={<GameText text={title || 'Arrange cards'} />} footer={footer} wide>
         <div className="piles">
           {!mustPlaceAll(d) && col(null, 'Unassigned', st.pool, false)}
           {d.piles.map((p) => col(p.id, p.label, st.piles[p.id] ?? [], p.ordered, `${p.min === p.max ? p.min : `${p.min}-${p.max}`}${p.ordered ? ', first = top' : ''}`))}
@@ -767,7 +767,7 @@ function StorePanel({ d, title, respond, view }: { d: DecisionOf<'chooseOption'>
       <Keys onPrimary={store} />
       <div className="row gap wrap" {...(d.sourceId ? flashProps(d.sourceId) : {})}>
         <button className="btn btn-primary" onClick={store} autoFocus>
-          {storeOpt?.label ?? 'Store a counter'}
+          <GameText text={storeOpt?.label ?? 'Store a counter'} />
           <kbd className="kbd">Space</kbd>
         </button>
         <button className="btn" onClick={skip}>
@@ -811,9 +811,9 @@ function OptionPanel({ d, title, respond, view }: { d: DecisionOf<'chooseOption'
     const o = r.o;
     const on = sel.includes(o.id);
     return (
-      <button key={o.id} className={cx('btn', on && 'btn-on', d.purpose === 'color' && 'btn-color')} disabled={o.disabled} title={o.hint} onClick={() => toggle(o)}>
-        {/\{[^}]+\}/.test(r.label) ? <RichText text={r.label} size="md" /> : r.label}
-        {o.hint && <span className="muted small"> {o.hint}</span>}
+      <button key={o.id} className={cx('btn', on && 'btn-on', d.purpose === 'color' && 'btn-color')} disabled={o.disabled} title={o.hint && symbolWords(o.hint)} onClick={() => toggle(o)}>
+        {/\{[^}]+\}/.test(r.label) ? <RichText text={r.label} size="in" /> : r.label}
+        {o.hint && <span className="muted small"> <GameText text={o.hint} /></span>}
       </button>
     );
   };
@@ -1135,7 +1135,7 @@ function PayManaPanel({ d, title, ix, respond, view }: { d: DecisionOf<'payMana'
                 {grp.name}
                 {!grp.units && grp.ids.length > 1 ? ` ×${grp.ids.length}` : ''}
               </span>
-              {grp.cost && <span className="muted small">{grp.cost}</span>}
+              {grp.cost && <span className="muted small"><GameText text={grp.cost} /></span>}
               {grp.units && (
                 <span className="storage-tag" title="Each click removes one counter for one mana. Auto pay works out how many to use.">
                   {used.length > 0 ? `${used.length} of ${grp.units} counters` : `${grp.units} counter${grp.units === 1 ? '' : 's'}`}
@@ -1163,7 +1163,7 @@ function PayManaPanel({ d, title, ix, respond, view }: { d: DecisionOf<'payMana'
                 const multi = grp.ids.length > 1 || !!grp.units;
                 return (
                   <span key={oi} className="row gap">
-                    <button className={cx('btn btn-xs', n > 0 && 'btn-on')} onClick={() => (!multi && n > 0 ? remove(grp, oi) : add(grp, oi))} title={`Add ${opt.join('')}`}>
+                    <button className={cx('btn btn-xs', n > 0 && 'btn-on')} onClick={() => (!multi && n > 0 ? remove(grp, oi) : add(grp, oi))} title={symbolWords(`Add ${opt.map((m) => `{${m}}`).join('')}`)}>
                       {opt.map((m, i) => (
                         <Pip key={i} sym={parseSymbol(m)} size="sm" />
                       ))}
@@ -1240,7 +1240,7 @@ function ManualResolvePanel({ d, title, respond }: { d: DecisionOf<'manualResolv
   return (
     <Shell kind="manual" title={title || 'Resolve manually'} hint="The engine can't automate this. Use the table tools (right-click cards/players or the toolbar), then press Done.">
       <Keys onPrimary={done} />
-      <blockquote className="oracle-quote">{d.text}</blockquote>
+      <blockquote className="oracle-quote"><RichText text={d.text} size="in" /></blockquote>
       <button className="btn btn-primary" onClick={done}>
         Done
       </button>

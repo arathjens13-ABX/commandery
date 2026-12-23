@@ -1,6 +1,8 @@
 // Promise-based prompt/confirm dialogs and a context-menu host.
 import { useEffect, useRef, useState, type MouseEvent, type TouchEvent } from 'react';
 import { create } from 'zustand';
+import { symbolWords } from '../lib/mana';
+import { GameText } from './ManaCost';
 import { Modal } from './Modal';
 
 interface DialogReq {
@@ -169,7 +171,7 @@ export function MenuHost() {
           <div key={i} className="ctx-sep" />
         ) : it.header ? (
           <div key={i} className="ctx-head">
-            {it.label}
+            <GameText text={it.label ?? ''} />
           </div>
         ) : (
           <button
@@ -177,13 +179,13 @@ export function MenuHost() {
             role="menuitem"
             className={`ctx-item ${it.danger ? 'danger' : ''}`}
             disabled={it.disabled}
-            title={it.title}
+            title={it.title && symbolWords(it.title)}
             onClick={() => {
               closeMenu();
               it.onClick?.();
             }}
           >
-            {it.label}
+            <GameText text={it.label ?? ''} />
           </button>
         ),
       )}

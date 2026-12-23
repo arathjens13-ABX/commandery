@@ -1,11 +1,19 @@
 import { Fragment } from 'react';
-import { parseManaCost, splitSymbols, type ParsedSymbol } from '../lib/mana';
+import { parseManaCost, splitSymbols, symbolName, type ParsedSymbol } from '../lib/mana';
 
 const COLOR_CLASS: Record<string, string> = { W: 'w', U: 'u', B: 'b', R: 'r', G: 'g' };
 
-export function ManaSymbol({ sym, size = 'md' }: { sym: ParsedSymbol; size?: 'sm' | 'md' | 'lg' }) {
+/** Symbols that are pictures on a real card, not letters. Drawn here so they never depend on a font or a download. */
+const GLYPH: Record<string, React.ReactNode> = {
+  T: <path d="M4.6 12.4A4.6 4.6 0 1 1 12 7.2M12.9 3.6 12.2 8 8 6.7" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />,
+  Q: <path d="M11.4 12.4A4.6 4.6 0 1 0 4 7.2M3.1 3.6 3.8 8 8 6.7" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />,
+  E: <path d="M9.6 1.8 3.8 9h3.4L6.2 14.2 12.2 6.8H8.6z" fill="currentColor" />,
+};
+
+/** `in` sizes the symbol to the text around it. */
+export function ManaSymbol({ sym, size = 'md', decorative }: { sym: ParsedSymbol; size?: 'in' | 'sm' | 'md' | 'lg'; /** inside a control that already names the mana */ decorative?: boolean }) {
   let cls = 'pip';
-  let label = sym.inner;
+  let label: React.ReactNode = sym.inner;
   let style: React.CSSProperties | undefined;
   switch (sym.kind) {
     case 'color':
@@ -37,14 +45,20 @@ export function ManaSymbol({ sym, size = 'md' }: { sym: ParsedSymbol; size?: 'sm
       break;
     }
     case 'phyrexian':
-      cls += ' pip-phy pip-' + (COLOR_CLASS[sym.colors[0] ?? ''] ?? 'n');
+      cls += ' pip-phy';
+      if (sym.colors.length > 1) {
+        cls += ' pip-hybrid';
+        style = { ['--pa' as string]: `var(--mana-${COLOR_CLASS[sym.colors[0]!]})`, ['--pb' as string]: `var(--mana-${COLOR_CLASS[sym.colors[1]!]})` };
+      } else cls += ' pip-' + (COLOR_CLASS[sym.colors[0] ?? ''] ?? 'n');
       label = 'Φ';
       break;
     default:
-      cls += ' pip-n';
+      cls += sym.inner.length > 2 ? ' pip-n pip-word' : ' pip-n';
+      if (GLYPH[sym.inner]) label = <svg viewBox="0 0 16 16" aria-hidden>{GLYPH[sym.inner]}</svg>;
   }
+  const name = symbolName(sym);
   return (
-    <span className={`${cls} pip-${size}`} style={style} title={sym.raw} aria-label={sym.raw}>
+    <span className={`${cls} pip-${size}`} style={style} {...(decorative ? { 'aria-hidden': true } : { role: 'img', title: name, 'aria-label': name })}>
       {label}
     </span>
   );
@@ -62,14 +76,19 @@ export function ManaCost({ cost, size = 'md' }: { cost: string | null | undefine
   );
 }
 
-/** Text with embedded {symbols} rendered as pips. */
-export function RichText({ text, size = 'sm' }: { text: string; size?: 'sm' | 'md' }) {
+/** One line of game text (a log line, a prompt, a button) with its {symbols} drawn, sized to the words around them. */
+export function GameText({ text, size = 'in' }: { text: string; size?: 'in' | 'sm' | 'md' }) {
+  return <>{splitSymbols(text).map((seg, i) => ('text' in seg ? <Fragment key={i}>{seg.text}</Fragment> : <ManaSymbol key={i} sym={seg.sym} size={size} />))}</>;
+}
+
+/** Rules text: like GameText, and keeps its line breaks. */
+export function RichText({ text, size = 'sm' }: { text: string; size?: 'in' | 'sm' | 'md' }) {
   return (
     <>
       {text.split('\n').map((line, li) => (
         <Fragment key={li}>
           {li > 0 && <br />}
-          {splitSymbols(line).map((seg, i) => ('text' in seg ? <Fragment key={i}>{seg.text}</Fragment> : <ManaSymbol key={i} sym={seg.sym} size={size} />))}
+          <GameText text={line} size={size} />
         </Fragment>
       ))}
     </>

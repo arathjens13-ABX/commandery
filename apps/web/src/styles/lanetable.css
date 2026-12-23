@@ -80,7 +80,7 @@
 .nx-times { font: 800 24px/1 var(--font); animation: nx-tick .35s ease-out; }
 .nx-by { font-size: 14px; color: var(--wt-dim); } .nx-by b { color: var(--seat); }
 .nx-top-rules { grid-column: 1 / -1; font-size: 15px; line-height: 1.35; } .nx-aim { grid-column: 1 / -1; font-size: 14px; color: var(--wt-dim); } .nx-aim b { color: var(--wt-ink); }
-.nx-tags span { font-size: 12px; border: 1px solid var(--wt-edge3); border-radius: 5px; padding: 0 5px; margin-left: 4px; }
+.nx-tags > span { font-size: 12px; border: 1px solid var(--wt-edge3); border-radius: 5px; padding: 0 5px; margin-left: 4px; }
 .nx .nx-all, .nx-phone .nx-all { width: 100%; grid-column: 1 / -1; min-height: 36px; background: var(--wt-btn); border-color: var(--seat); color: var(--wt-ink); font-weight: 700; }
 .nx-then { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .nx-row { border-radius: 9px; background: color-mix(in srgb, var(--seat) 9%, var(--wt-felt2)); border-left: 4px solid var(--seat); flex: none; }

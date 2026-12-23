@@ -86,9 +86,9 @@ export function costText(cost: string): string {
   return parts.length ? parts.join(' and ') : cost;
 }
 
-/** Prompts built from raw cost text ("X: you may pay Draw<X/You>?") get the cost in words. Anything else is untouched. */
+/** Prompts built from raw cost text ("X: you may pay Draw<X/You>?", "pay 1G?") get the cost in words and symbols. Anything else is untouched. */
 export function readablePrompt(prompt: string): string {
   const m = /^(.*?: )?(you may pay|pay) (\S+)\?$/.exec(prompt);
-  if (!m || !m[3]!.includes('<')) return prompt;
+  if (!m || !(m[3]!.includes('<') || /^[\dWUBRGCXS]+$/.test(m[3]!))) return prompt;
   return `${m[1] ?? ''}${m[2]} ${costText(m[3]!)}?`;
 }

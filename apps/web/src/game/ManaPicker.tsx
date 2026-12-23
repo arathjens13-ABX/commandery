@@ -58,7 +58,7 @@ export function ManaPicker({ pick, counts, onChange, onInstant, demand = {}, sug
       <div className={cx('mpick', 'mpick-instant', compact && 'mpick-compact')} role="group" aria-label="Choose a color">
         {pick.colors.map((sy) => (
           <button key={sy} className={cx('mtile', 'mtile-btn', wanted(sy) && 'mtile-wanted')} onClick={() => onInstant!(sy)} title={`${pick.amount > 1 ? `${pick.amount} ` : ''}${COLOR_NAME[sy]}${keys ? ` (${sy})` : ''}${wanted(sy) ? ' (cards in your hand want it)' : ''}`} aria-label={`${pick.amount} ${COLOR_NAME[sy]}`}>
-            <Pip sym={parseSymbol(sy)} size="lg" />
+            <Pip sym={parseSymbol(sy)} size="lg" decorative />
             {pick.amount > 1 && <span className="mtile-n">×{pick.amount}</span>}
           </button>
         ))}
@@ -95,7 +95,7 @@ export function ManaPicker({ pick, counts, onChange, onInstant, demand = {}, sug
           return (
             <div key={sy} className={cx('mtile', n > 0 && 'mtile-on', wanted(sy) && 'mtile-wanted')}>
               <button className="mtile-pip" onClick={() => onChange(stepCount(pick, counts, sy, 1))} title={`Add one ${COLOR_NAME[sy]}${keys ? ` (${sy}; Shift+${sy} removes)` : ''}`} aria-label={`Add one ${COLOR_NAME[sy]}`}>
-                <Pip sym={parseSymbol(sy)} size="lg" />
+                <Pip sym={parseSymbol(sy)} size="lg" decorative />
               </button>
               <div className="mtile-step">
                 <button className="mstep" onClick={() => onChange(stepCount(pick, counts, sy, -1))} disabled={!n} aria-label={`One less ${COLOR_NAME[sy]}`}>

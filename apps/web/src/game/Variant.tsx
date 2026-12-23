@@ -3,6 +3,8 @@ import type { CardView, GameView, LegalAction } from '@commandery/shared';
 import { useImageSet } from '../cards/images';
 import { hoverProps, usePreview } from '../components/Preview';
 import type { CardDisplay } from '../components/CardFrame';
+import { GameText } from '../components/ManaCost';
+import { symbolWords } from '../lib/mana';
 import { cx } from '../lib/util';
 
 const ROLL_TEXT = { chaos: 'Chaos ensued', planeswalk: 'Planeswalked', blank: 'Blank' } as const;
@@ -31,7 +33,7 @@ function PlaneArt({ d }: { d: CardDisplay }) {
     <div className="vp-art vp-art-text">
       <strong>{d.name}</strong>
       <span className="vp-type">{d.typeLine}</span>
-      <span className="vp-oracle">{d.oracle}</span>
+      <span className="vp-oracle"><GameText text={d.oracle ?? ''} /></span>
     </div>
   );
 }
@@ -51,19 +53,19 @@ export function VariantPlaque({ view, cardOf, die, onRoll }: { view: GameView; c
         </header>
         <div className="vp-body">
         {d && (
-          <button type="button" className="vp-card" {...hoverProps(d, { anchored: true })} onClick={() => usePreview.getState().pin(d)} title={`${d.name}: ${d.oracle ?? ''}`}>
+          <button type="button" className="vp-card" {...hoverProps(d, { anchored: true })} onClick={() => usePreview.getState().pin(d)} title={symbolWords(`${d.name}: ${d.oracle ?? ''}`)}>
             <PlaneArt d={d} />
           </button>
         )}
         <div className="vp-die-col">
-          <button type="button" className={cx('btn vp-die', die && 'btn-primary')} disabled={!die} onClick={onRoll} title={dieStatus(view, !!die)}>
+          <button type="button" className={cx('btn vp-die', die && 'btn-primary')} disabled={!die} onClick={onRoll} title={symbolWords(dieStatus(view, !!die))}>
             <span className="vp-die-face" aria-hidden>
               {v.lastRoll === 'chaos' ? '✺' : v.lastRoll === 'planeswalk' ? '⟁' : '⬡'}
             </span>
-            {die ? (die.costText === 'Free' ? 'Roll the die' : `Roll ${die.costText}`) : 'Planar die'}
+            {die ? (die.costText === 'Free' ? 'Roll the die' : <GameText text={`Roll ${die.costText}`} />) : 'Planar die'}
           </button>
           <span className="vp-die-note small">
-            {v.lastRoll ? `Last roll: ${ROLL_TEXT[v.lastRoll]}` : dieStatus(view, !!die)}
+            {v.lastRoll ? `Last roll: ${ROLL_TEXT[v.lastRoll]}` : <GameText text={dieStatus(view, !!die)} />}
             {v.rollsThisTurn ? ` (${v.rollsThisTurn} this turn)` : ''}
           </span>
         </div>
@@ -84,7 +86,7 @@ export function VariantPlaque({ view, cardOf, die, onRoll }: { view: GameView; c
         <div className="vp-scheme-card vp-scheme-last" title="Set in motion most recently; it has gone back to the bottom of the scheme deck">
           <span className="vp-last-label small">Last scheme</span>
           <strong>{v.lastScheme.name}</strong>
-          <span className="vp-oracle">{v.lastScheme.text}</span>
+          <span className="vp-oracle"><GameText text={v.lastScheme.text} /></span>
         </div>
       )}
       {schemes.length === 0 ? (
@@ -99,7 +101,7 @@ export function VariantPlaque({ view, cardOf, die, onRoll }: { view: GameView; c
                 <button type="button" className="vp-scheme-card" {...hoverProps(d, { anchored: true })} onClick={() => usePreview.getState().pin(d)}>
                   <strong>{d.name}</strong>
                   {ongoing && <span className="tag">Ongoing</span>}
-                  <span className="vp-oracle">{d.oracle}</span>
+                  <span className="vp-oracle"><GameText text={d.oracle ?? ''} /></span>
                 </button>
               </li>
             );

@@ -25,6 +25,8 @@ describe('cost text in prompts', () => {
   });
   it('rewrites only "pay <cost>?" prompts that carry script syntax', () => {
     expect(readablePrompt('Titan of Littjara: you may pay Draw<X/You>?')).toBe('Titan of Littjara: you may pay draw X cards?');
+    expect(readablePrompt("Lifecrafter's Bestiary: you may pay G?")).toBe("Lifecrafter's Bestiary: you may pay {G}?");
+    expect(readablePrompt('Mana Vault: you may pay 4?')).toBe('Mana Vault: you may pay {4}?');
     expect(readablePrompt('Rhystic Study: pay {1}?')).toBe('Rhystic Study: pay {1}?');
     expect(readablePrompt('Choose a creature type')).toBe('Choose a creature type');
   });

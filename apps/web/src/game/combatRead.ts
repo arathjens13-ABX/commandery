@@ -137,7 +137,7 @@ export function combatLines(text: string | undefined, max = 3): string[] {
     // keyword-only lines ("Flying, deathtouch") are already pills
     if (/^[A-Za-z ,{}0-9—-]+$/.test(line) && line.split(/,\s*/).every((w) => w.split(' ').length <= 3)) continue;
     if (!/\b(attack|attacks|attacking|block|blocks|blocked|blocking|combat damage|deals damage)\b/i.test(line)) continue;
-    out.push(line.length > 140 ? line.slice(0, 137) + '…' : line);
+    out.push(line.length > 140 ? line.slice(0, 137).replace(/\{[^}]*$/, '') + '…' : line);
     if (out.length >= max) break;
   }
   return out;

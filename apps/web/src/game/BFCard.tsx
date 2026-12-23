@@ -7,6 +7,7 @@ import { CardFrame, type CardSize } from '../components/CardFrame';
 import { contextTrigger } from '../components/Dialogs';
 import { hoverProps } from '../components/Preview';
 import { cx } from '../lib/util';
+import { symbolWords } from '../lib/mana';
 import { useGame } from './ctx';
 import { useFlash } from './flash';
 import { groupBattlefield, playerName } from './helpers';
@@ -199,7 +200,7 @@ export function CardTile({ id, size = 'md', onClickOverride, extraClass, showBad
                 </span>
               )}
               {kws.length > 0 && !atkTraits.length && (
-                <span className="kw-row" title={kws.map((k) => k.full).join(', ')}>
+                <span className="kw-row" title={symbolWords(kws.map((k) => k.full).join(', '))}>
                   {kws.slice(0, 4).map((k) => (
                     <span key={k.tag} className="kw-tag">
                       {k.tag}
@@ -209,7 +210,7 @@ export function CardTile({ id, size = 'md', onClickOverride, extraClass, showBad
                 </span>
               )}
               {o.summoningSick && !o.tapped && o.types?.includes('creature') && o.zone === 'battlefield' && (
-                <span className="sick-mark" title="Summoning sick: can't attack or use {T} abilities this turn">
+                <span className="sick-mark" title="Summoning sick: can't attack or use tap abilities this turn">
                   zz
                 </span>
               )}

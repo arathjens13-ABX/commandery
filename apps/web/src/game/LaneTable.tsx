@@ -4,7 +4,7 @@ import { Fragment, useLayoutEffect, useEffect, useMemo, useRef, useState, type C
 import type { GameView, LogEntry, PlayerId, PlayerView, StackItemView } from '@commandery/shared';
 import { CardFrame, displayFromClient, type CardDisplay } from '../components/CardFrame';
 import { contextTrigger } from '../components/Dialogs';
-import { RichText } from '../components/ManaCost';
+import { GameText, RichText } from '../components/ManaCost';
 import { hoverProps } from '../components/Preview';
 import { fold } from '../cards/search';
 import { useCardCache } from '../cards/store';
@@ -15,6 +15,7 @@ import { attackedByText } from './combat';
 import { useGame } from './ctx';
 import { playerName } from './helpers';
 import { linkify } from './log';
+import { symbolWords } from '../lib/mana';
 import { CmdSlot, CommanderDamage } from './PlayerBoard';
 import { KnownHand, LibraryTop } from './Reveals';
 import { condenseLog, effectOf, groupStack, nameList, nowLine, targetNames, who, whose, type FeedEvent, type StackGroup } from './stackGroups';
@@ -58,7 +59,7 @@ const KIND: Record<StackItemView['kind'], string> = { spell: 'Spell', activated:
 
 function Tags({ it }: { it: StackItemView }) {
   const t = [it.isCopy && 'Copy', it.x != null && `X = ${it.x}`, it.kicked && (it.kicked > 1 ? `Kicked x${it.kicked}` : 'Kicked'), it.alt, it.castFrom && it.castFrom !== 'hand' && `From ${it.castFrom}`, it.manual && 'Resolve by hand', ...(it.modes ?? [])].filter(Boolean) as string[];
-  return t.length ? <span className="nx-tags">{t.map((x) => <span key={x}>{x}</span>)}</span> : null;
+  return t.length ? <span className="nx-tags">{t.map((x) => <span key={x}><GameText text={x} /></span>)}</span> : null;
 }
 
 /** Standing answers for a card on the stack: never stop for this trigger, or always stop for this spell. */
@@ -125,7 +126,7 @@ export function StackLane({ letAll, last }: { letAll?: { count: number; go(): vo
               <h3>{last.name}</h3>
               <p className="nx-by"><b>{whose(v, last.controller)}</b> {KIND[last.kind].toLowerCase()} <Tags it={last} /></p>
             </div>
-            <div className="nx-top-rules"><RichText text={effectOf(last.text, last.name)} /></div>
+            <div className="nx-top-rules"><RichText text={effectOf(last.text, last.name)} size="in" /></div>
           </article>
         )}
       </section>
@@ -147,7 +148,7 @@ export function StackLane({ letAll, last }: { letAll?: { count: number; go(): vo
             <h3>{top.name}</h3>
             <p className="nx-by"><b>{whose(v, top.controller)}</b> {KIND[top.kind].toLowerCase()} <Tags it={top} /></p>
           </div>
-          <div className="nx-top-rules"><RichText text={effectOf(top.text, top.name)} /></div>
+          <div className="nx-top-rules"><RichText text={effectOf(top.text, top.name)} size="in" /></div>
           {tg.length > 0 && <p className="nx-aim">Aimed at <b>{nameList(tg)}</b></p>}
           {letAll && letAll.count > 1 && (
             <button type="button" className="btn nx-all" title="Passes for these only. You are asked again if anyone responds or something new happens." onClick={(e) => { e.stopPropagation(); letAll.go(); }}>
@@ -180,11 +181,11 @@ function GroupRow({ gr, open, toggle, hover, card, skipTop }: { gr: StackGroup; 
         {gr.count > 1 && <b className="nx-n" key={gr.count}>×{gr.count}</b>}
         <span className="nx-row-name">{gr.pattern.map((p) => p.name).join(', then ')}</span>
         <span className="nx-row-who">{who(v, it.controller)}</span>
-        <span className="nx-row-fx">{effectOf(it.text, it.name)}{tg.length ? ` Aimed at ${nameList(tg)}.` : ''}</span>
+        <span className="nx-row-fx"><GameText text={effectOf(it.text, it.name)} />{tg.length ? ` Aimed at ${nameList(tg)}.` : ''}</span>
       </button>
       {open && (
         <div className="nx-row-more">
-          {gr.pattern.map((p) => <div key={p.id}><p><b>{p.name}</b> <Tags it={p} /> <RichText text={p.text} /></p><StackTools it={p} /></div>)}
+          {gr.pattern.map((p) => <div key={p.id}><p><b>{p.name}</b> <Tags it={p} /> <RichText text={p.text} size="in" /></p><StackTools it={p} /></div>)}
           {many && <p>{gr.items.length} separate items, resolving one after another.</p>}
         </div>
       )}
@@ -243,7 +244,7 @@ function EventText({ e }: { e: FeedEvent }) {
   return (
     <>
       {linkify(e.text, e.entry.refs).map((t, i) => {
-        if (t.type === 'text') return <Fragment key={i}>{t.text}</Fragment>;
+        if (t.type === 'text') return <GameText key={i} text={t.text} />;
         if (t.type === 'player') return <b key={i} style={{ color: seatColor(g.view, t.id) }}>{playerName(g.view, t.id)}</b>;
         const o = g.view.objects[t.id];
         const c = t.ref?.cardId ? byId[t.ref.cardId] : undefined;
@@ -354,7 +355,7 @@ export function TableFeed({ lines, log, since, label, onSend, onPing, onTab, ext
           {rows.map((r) => r.t === 'since' ? <div key="since" className="nx-since">Since your last move</div> : r.t === 'ev' ? (
             r.e.kind === 'turn' ? <div key={'e' + r.e.entry.seq} className="nx-turn"><EventText e={r.e} /></div>
               : <div key={'e' + r.e.entry.seq} className={cx('nx-ev', 'nx-ev-' + r.e.kind)}><EventText e={r.e} /></div>
-          ) : r.system ? <div key={'c' + r.lines[0]!.k} className="nx-ev">{r.lines[0]!.text}</div> : (
+          ) : r.system ? <div key={'c' + r.lines[0]!.k} className="nx-ev"><GameText text={r.lines[0]!.text} /></div> : (
             <div key={'c' + r.lines[0]!.k} className={cx('nx-msg', pid(r.from) === v.you && 'nx-msg-me')} style={seatVar(v, pid(r.from))}>
               <b>{pid(r.from) === v.you ? 'You' : r.from}</b>
               {r.lines.map((l) => <p key={l.k}>{l.text.startsWith('/me ') ? <em>{r.from} <ChatText text={l.text.slice(4)} onPing={onPing} /></em> : <ChatText text={l.text} onPing={onPing} />}</p>)}
@@ -477,7 +478,7 @@ export function Seat({ p, me = false }: { p: PlayerView; me?: boolean }) {
           {atk && <span className="nx-stat nx-warn">{attackedByText(atk, (id) => playerName(v, id))}</span>}
           {clk.bankMs != null && <span className={cx('nx-stat', clk.running && 'nx-run', clk.running && (clk.remainingMs ?? Infinity) < 15_000 && 'clock-low')} title="Time bank / current decision">{fmtClock(clk.running && clk.remainingMs != null ? clk.remainingMs : clk.bankMs)}</span>}
           {!isYou && <button type="button" className="nx-stat nx-quiet nx-zoom" title="Open this board at full size" aria-label={`Zoom in on ${p.name}'s board`} onClick={(e) => { e.stopPropagation(); setZoom(true); }}><Ico k="zoom" /></button>}
-          {state && <span className="nx-state" title={v.pending && !v.pending.mine && acting ? v.pending.prompt : undefined}>{state}</span>}
+          {state && <span className="nx-state" title={v.pending && !v.pending.mine && acting ? symbolWords(v.pending.prompt) : undefined}>{state}</span>}
         </div>
         {me && <Piles p={p} />}
         {me && inCommand.length + otherCommand.length > 0 && <div className="nx-cmd">{inCommand.map((c) => <CmdSlot key={c.key} id={c.objectId!} tax={c.tax} />)}{otherCommand.map((id) => <CmdSlot key={id} id={id} tax={0} />)}</div>}

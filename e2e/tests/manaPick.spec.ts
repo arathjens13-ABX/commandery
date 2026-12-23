@@ -140,8 +140,8 @@ test('Pay box: a "two mana in any combination" source gets a colour picker, from
   await page.goto('/dev/fixtures?f=payMana-pick');
   const panel = page.locator('.decision-pay');
   await expect(panel).toBeVisible();
-  // no list of 15 combinations
-  await expect(panel.locator('.source').filter({ hasText: 'Key to the Archive' }).locator('.pip')).toHaveCount(0);
+  // no list of 15 combinations to press (the row's own {T} cost is a symbol, not a choice)
+  await expect(panel.locator('.source').filter({ hasText: 'Key to the Archive' }).locator('button .pip')).toHaveCount(0);
   await panel.getByRole('button', { name: /pick colors/ }).click();
   // it starts with what {1}{U}{G} needs
   const row = panel.locator('.source').filter({ hasText: 'Key to the Archive' });

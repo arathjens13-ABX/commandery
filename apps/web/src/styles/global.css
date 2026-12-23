@@ -118,6 +118,9 @@ select.input { padding: 4px 6px; }
 .pip-sm { width: 14px; height: 14px; font-size: 9px; }
 .pip-md { width: 18px; height: 18px; }
 .pip-lg { width: 24px; height: 24px; font-size: 14px; }
+.pip-in { width: 1.55em; height: 1.55em; font-size: .75em; margin: 0 .06em; vertical-align: middle; position: relative; top: -.08em; letter-spacing: 0; font-style: normal; }
+.pip > svg { width: 84%; height: 84%; display: block; }
+.pip-word { width: auto; border-radius: 999px; padding: 0 .4em; }
 .pip-w { background: var(--mana-w); } .pip-u { background: var(--mana-u); color: #04101f; } .pip-b { background: var(--mana-b); color: #14121a; } .pip-r { background: var(--mana-r); } .pip-g { background: var(--mana-g); }
 .pip-c { background: #c8c8cc; } .pip-n { background: var(--mana-n); } .pip-snow { background: #cfe8f5; }
 .pip-hybrid { background: linear-gradient(135deg, var(--pa) 50%, var(--pb) 50%); color: #111; }

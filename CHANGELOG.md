@@ -6,6 +6,10 @@ The shared progress doc mirrors this file: https://claude.ai/artifact/WZYRAqupeA
 ## [Unreleased]
 _Next: owner go-live on a host (see docs/DEPLOY.md), then the next improvement loop._
 
+### Symbols in game text
+- **Mana and tap symbols are drawn everywhere the table shows game text**: "add {G}{G}" is now two green symbols in the log, stack, prompts, buttons, menus, combat notes and messages. Tap, untap and energy have their own pictures, and three-part Phyrexian symbols show both colors. Tooltips and screen readers say "2 green mana".
+- Costs that reached prompts as bare letters ("you may pay G?", "pay W U B R G") are symbols too, and shortened labels no longer cut a symbol in half.
+
 ### Bot difficulty
 - **Easy, Normal and Hard bots.** Pick the level in Practice options, while queueing ("Play bots instead"), in "Play this deck" on the Decks page, or in the table room, where the host can also change each seated bot. The choice is remembered, and Rematch keeps each bot's level.
 - Hard bots plan their mana, aim removal at what it really kills, hold board wipes until they help, keep home the blockers they need, see lethal through blockers and block together. They only use what a player in their seat could see.
