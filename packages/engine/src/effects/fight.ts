@@ -11,9 +11,11 @@ registerEffect('Fight', {
   aiKind: 'damage',
   *resolve(ctx, ab) {
     const g = ctx.g;
-    const first = resolveDefined(ctx, ab.params.Defined ?? 'Self').objects[0];
+    const defined = resolveDefined(ctx, ab.params.Defined ?? 'Self').objects;
+    const first = defined[0];
     const secondRef = ctx.targets.find((t) => t.kind === 'object');
-    const second = secondRef ? g.obj(secondRef.id) : undefined;
+    // "Defined$ A & B" names both fighters (Grothama's "you may have it fight ORIGINALHOST")
+    const second = secondRef ? g.obj(secondRef.id) : ab.params.Defined && defined[1] ? g.obj(defined[1].id) : undefined;
     const a = first ? g.obj(first.id) : undefined;
     // 701.14b: if either creature is gone or no longer a creature, no damage is dealt
     if (!a || !second || a.id === second.id) return;

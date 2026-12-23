@@ -44,6 +44,7 @@ function definedNs(ns: string, def: string): void {
       case 'DifferentCardNames': return new Set(objs.map((o) => charsFor(ctx, o).name)).size;
       case 'Colors': return new Set(objs.flatMap((o) => charsFor(ctx, o).colors)).size;
       case 'CastTotalManaSpent': return sum((o) => o.cast?.manaSpent ?? 0);
+      case 'Converge': return sum((o) => o.cast?.colorsSpent.length ?? 0);
       case 'Amount': return objs.length + r.players.length;
       case 'LifeTotal': return psum((p) => g.player(p).life);
       case 'CardsInHand': return psum((p) => g.s.lists[p].hand.length);
@@ -151,6 +152,18 @@ for (const [who, def] of Object.entries(WHO)) {
       case 'ValidExile': return per(zoneCount('exile'));
       case 'AttackersDeclared': return g.s.combat?.attackers.length ?? 0;
       case 'DamageToOppsThisTurn': return per((p) => damageToOpponents(ctx, p));
+      case 'DamageThisTurn': return per((p) => g.s.turnInfo.damageDealtToPlayers[p] ?? 0);
+      case 'HasPropertywasDealtCombatDamageThisTurnBy': {
+        // "for each opponent who was dealt combat damage this turn by ~ or a Dragon": sources that hit them, matching the spec
+        const [spec, need] = farg.split(/\s+/);
+        const n = /^GE(\d+)$/.exec(need ?? '');
+        const fc = filterCtxOf(ctx);
+        return players.filter((p) => Object.keys(g.s.turnInfo.tally ?? {}).filter((k) => {
+          if (!k.startsWith('cdmgby:') || !k.endsWith(`:${p}`)) return false;
+          const o = objOrLki(ctx, k.slice(7, -(p.length + 1)));
+          return !!o && matchesFilter(fc, spec, o);
+        }).length >= (n ? Number(n[1]) : 1)).length;
+      }
       case 'RingTemptedYou': return per((p) => g.player(p).ringTempted ?? 0);
       case 'DomainPlayer': return per((p) => new Set(g.battlefieldOf(p).flatMap((o) => chars(g, o).subtypes.filter((st) => ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest'].includes(st)))).size);
       case 'SpellsCastThisTurn': return per((p) => (g.s.turnInfo.cast[p] ?? []).length);
@@ -308,6 +321,8 @@ registerValue('Count$RegeneratedThisTurn', (ctx) => { const o = sourceObj(ctx); 
 registerValue('Count$CrewSize', (ctx) => { const o = sourceObj(ctx); return o ? tallyOf(ctx, `crew:${o.id}`) : 0; });
 registerValue('Count$FinishedEndOfTurnsThisTurn', (ctx) => tallyOf(ctx, 'endsteps'));
 registerValue('Count$YouDescendedThisTurn', (ctx) => ctx.g.s.turnInfo.entered.filter((e) => e.to === 'graveyard' && e.owner === ctx.controller && e.cardId && e.types.some((t) => ['artifact', 'creature', 'enchantment', 'land', 'planeswalker', 'battle'].includes(t))).length);
+// Bloodthirst X: the damage your opponents have been dealt this turn
+registerValue('Count$BloodthirstAmount', (ctx) => ctx.g.opponents(ctx.controller).reduce((a, p) => a + (ctx.g.s.turnInfo.damageDealtToPlayers[p] ?? 0), 0));
 registerValue('Count$YouCastThisGame', (ctx) => ctx.g.player(ctx.controller).spellsCastGame ?? 0);
 // "if you revealed a Dragon card from your hand or controlled a Dragon as you cast this spell": revealing costs nothing, so holding one counts
 registerBoolValue('Count$Presence_Dragon', (ctx) => [...ctx.g.battlefieldOf(ctx.controller), ...ctx.g.inZone('hand', ctx.controller)].some((o) => chars(ctx.g, o).subtypes.includes('Dragon')));

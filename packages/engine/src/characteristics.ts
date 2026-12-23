@@ -414,7 +414,7 @@ function applyInstLayerPart(g: G, e: EffInst, o: GameObject, c: Chars, layer: st
       if (m.addScripts) {
         for (const sc of m.addScripts) {
           if (sc.kind === 'SP' || sc.kind === 'AB') c.abilities.push(withHost(sc.ab, e.source?.id, sc.svars));
-          else if (sc.kind === 'T') c.triggers.push(sc.ab);
+          else if (sc.kind === 'T') c.triggers.push(withHost(sc.ab, e.source?.id, sc.svars));
           else if (sc.kind === 'S') c.statics.push(sc.ab);
           else if (sc.kind === 'R') c.replacements.push(sc.ab);
           Object.assign(c.svars, sc.svars);
@@ -430,7 +430,7 @@ function applyInstLayerPart(g: G, e: EffInst, o: GameObject, c: Chars, layer: st
             if (!line) continue;
             const ab = parseInlineScript(line, kind);
             if (ab) {
-              if (kind === 'T') c.triggers.push(ab);
+              if (kind === 'T') c.triggers.push(withHost(ab, e.source?.id, e.svars));
               else if (kind === 'S') c.statics.push(ab);
               else if (kind === 'R') c.replacements.push(ab);
               else c.abilities.push(withHost(ab, e.source?.id, e.svars));
