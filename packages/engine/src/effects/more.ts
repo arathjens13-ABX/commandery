@@ -539,3 +539,13 @@ registerEffect('TributeCheck', {
     if (sub) yield* runChain(ctx, sub);
   },
 });
+
+// "If two or more players are tied for highest life total, the game is a draw" (Celestial Convergence)
+registerEffect('GameDrawn', {
+  handledParams: [],
+  *resolve(ctx) {
+    const g = ctx.g;
+    g.log(`The game is a draw (${ctx.sourceName}).`, { kind: 'game' });
+    eliminate(g, g.alivePlayers().map((p) => p.id), 'draw', 'The game is a draw');
+  },
+});

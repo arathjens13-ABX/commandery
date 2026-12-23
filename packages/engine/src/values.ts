@@ -286,6 +286,7 @@ export function conditionOk(ctx: Ctx, p: Record<string, string>, prefix = ''): b
   const cond = p[prefix === '' ? 'Condition' : ''];
   if (cond) {
     switch (cond) {
+      case 'Evolve': break; // sizes are compared when it triggers (events.ts)
       case 'PlayerTurn': if (g.s.activePlayer !== you) return false; break;
       case 'NotPlayerTurn': if (g.s.activePlayer === you) return false; break;
       case 'Threshold': if (g.s.lists[you].graveyard.length < 7) return false; break;

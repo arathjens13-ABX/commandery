@@ -486,10 +486,11 @@ export function* dealDamage(g: G, source: GameObject | null, target: TargetRef, 
         : tc.types.includes('planeswalker') ? t.counters['LOYALTY'] ?? 0 : tc.types.includes('battle') ? t.counters['DEFENSE'] ?? 0 : amt;
       if (amt > lethal) emit(g, { type: 'ExcessDamage', card: t.id, target, source: srcObj?.id, amount: amt - lethal, isCombat: !!opts.combat });
     }
-    if (tc.types.includes('planeswalker')) {
-      t.counters['LOYALTY'] = Math.max(0, (t.counters['LOYALTY'] ?? 0) - amt);
-    } else if (tc.types.includes('battle')) {
-      t.counters['DEFENSE'] = Math.max(0, (t.counters['DEFENSE'] ?? 0) - amt);
+    const kind = tc.types.includes('planeswalker') ? 'LOYALTY' : tc.types.includes('battle') ? 'DEFENSE' : undefined;
+    if (kind) {
+      const had = t.counters[kind] ?? 0;
+      t.counters[kind] = Math.max(0, had - amt);
+      if (had > t.counters[kind]) emit(g, { type: 'CounterRemoved', card: t.id, amount: had - t.counters[kind], extra: { counter: kind } });
     }
     if (tc.types.includes('creature')) {
       const infect = srcChars && hasKeyword(srcChars, 'Infect');

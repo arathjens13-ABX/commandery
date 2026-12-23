@@ -15,7 +15,7 @@ function spellTargets(tc: TrigCtx, ev: GameEvent): TargetRef[] {
 
 for (const mode of ['SpellCast', 'SpellCastOrCopy']) {
   registerTrigger(mode, {
-    handledParams: ['ValidCard', 'ValidActivatingPlayer', 'ValidControllingPlayer', 'NoResolvingCheck', 'TargetsValid', 'ActivatorThisTurnCast', 'Condition', 'OnlyFirst', 'IsSingleTarget', 'ValidSA', 'OrderDuplicates'],
+    handledParams: ['ValidCard', 'ValidActivatingPlayer', 'ValidControllingPlayer', 'NoResolvingCheck', 'TargetsValid', 'ActivatorThisTurnCast', 'Condition', 'OnlyFirst', 'IsSingleTarget', 'ValidSA', 'OrderDuplicates', 'Phase'],
     events: ['SpellCast'],
     matches(tc, ev) {
       const p = tc.trig.params;

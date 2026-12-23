@@ -369,6 +369,7 @@ export function* payParts(g: G, ctrl: PlayerId, source: GameObject | undefined, 
         const list = (scratch.collected ??= []) as GameObject[];
         for (const o of chosen) { list.push(structuredClone(o)); yield* moveObject(g, o.id, 'exile', { cause: 'collectEvidence' }); }
         g.log(`${g.pn(ctrl)} collects evidence ${n}.`);
+        emit(g, { type: 'CollectedEvidence', player: ctrl });
         break;
       }
       case 'revealChosen': {

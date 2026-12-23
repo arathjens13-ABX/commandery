@@ -500,3 +500,6 @@ registerFilterProp('CrewedThisTurn', (fc, c) => {
 
 registerFilterProp('Bargain', (_fc, c) => typeof c !== 'string' && !!c.cast?.paid?.bargain);
 registerFilterProp('Blitz', (_fc, c) => typeof c !== 'string' && c.cast?.alt === 'blitz');
+
+r('Transformed', (fc, c) => { const o = obj(c); return !!o && !o.faceDown && o.faceIndex === 1 && fc.g.def(o)?.layout === 'transform'; });
+for (const land of ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest']) r(`ControllerControls${land}`, (fc, c) => { const o = obj(c); return !!o && fc.g.battlefieldOf(o.controller).some((x) => chars(fc.g, x).subtypes.includes(land)); });

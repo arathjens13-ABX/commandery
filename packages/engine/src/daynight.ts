@@ -4,6 +4,7 @@
 import type { G } from './core.js';
 import type { GameObject } from './state.js';
 import { emit } from './events.js';
+import { queryStatic } from './statics.js';
 import { keywordName } from './registry.js';
 
 function faceHas(g: G, o: GameObject, idx: number, kw: string): boolean {
@@ -34,7 +35,7 @@ export function syncDayNight(g: G): boolean {
     if (!o || o.phasedOut || !isDayNightCard(g, o)) continue;
     if (!s.dayNight) { s.dayNight = 'day'; g.log('It becomes day.', { kind: 'game' }); changed = true; }
     const want = s.dayNight === 'night' ? 1 : 0;
-    if (g.def(o)!.faces.length < 2 || o.faceIndex === want) continue;
+    if (g.def(o)!.faces.length < 2 || o.faceIndex === want || queryStatic(g, 'CantTransform', o)) continue;
     if (want === 1 && !faceHas(g, o, 0, 'Daybound')) continue;
     if (want === 0 && !faceHas(g, o, 1, 'Nightbound')) continue;
     o.faceIndex = want;
