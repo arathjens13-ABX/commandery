@@ -70,6 +70,13 @@ function* triggerToItem(g: G, t: PendingTrigger): Gen<StackItem | null> {
   const srcObj = g.obj(t.source) ?? g.s.lki[t.source]?.obj;
   const ctx = ctxFor(g, { controller: t.controller, source: g.obj(t.source), sourceName: srcObj ? safeName(g, srcObj) : '?', svars: t.svars, event: t.event, trigger: t.trigger, remembered: t.remembered });
   if (!g.obj(t.source) && srcObj) ctx.sourceLki = g.s.lki[t.source];
+  // "When CARDNAME leaves the battlefield, return the cards exiled with it" written as Defined$ Remembered (Admonition Angel):
+  // the earlier ability's memory is the host's linked exile
+  let remembered = t.remembered;
+  if (!remembered?.length && t.trigger.api === 'ChangesZone' && t.trigger.params.Origin === 'Battlefield' && t.trigger.params.ValidCard === 'Card.Self') {
+    const linked = (g.s.lki[t.source]?.obj ?? g.obj(t.source))?.linked;
+    if (linked?.length) { remembered = [...linked]; ctx.remembered = [...linked]; }
+  }
   // intervening "if" rechecked at put time was done on trigger; targets now
   let modes: string[] = [];
   const h = getEffect(t.ability.api);
@@ -88,7 +95,7 @@ function* triggerToItem(g: G, t: PendingTrigger): Gen<StackItem | null> {
   const text = t.desc ? cleanText(t.desc, { name: ctx.sourceName, ability: describe(ctx, t.ability), base: t.ability.params.SpellDescription }) : describe(ctx, t.ability);
   return {
     id: g.newMiscId('a'), kind: 'triggered', sourceId: t.source, sourceName: ctx.sourceName, controller: t.controller, ability: t.ability, svars: t.svars, targets,
-    x: 0, modes, kicked: 0, isCopy: false, text, event: t.event, trigger: t.trigger, remembered: t.remembered, sourceLki: g.s.lki[t.source],
+    x: 0, modes, kicked: 0, isCopy: false, text, event: t.event, trigger: t.trigger, remembered, sourceLki: g.s.lki[t.source],
   };
 }
 
