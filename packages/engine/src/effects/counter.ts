@@ -1,3 +1,4 @@
+import { destroyObject } from '../ops.js';
 import { emit } from '../events.js';
 import { resolveDefined } from '../defined.js';
 import { registerEffect, type Ctx } from '../registry.js';
@@ -34,7 +35,7 @@ function countered(ctx: Ctx, def: string | undefined): TargetRef[] {
 }
 
 registerEffect('Counter', {
-  handledParams: ['TargetType', 'Destination', 'ValidTgts', 'RememberCountered', 'UnlessCost', 'UnlessPayer', 'SubAbility', 'ForgetCounter', 'RememberCounteredCMC', 'DestinationChoice', 'Defined', 'RememberCounteredSA'],
+  handledParams: ['TargetType', 'Destination', 'ValidTgts', 'RememberCountered', 'UnlessCost', 'UnlessPayer', 'SubAbility', 'ForgetCounter', 'RememberCounteredCMC', 'DestinationChoice', 'Defined', 'RememberCounteredSA', 'DestroyPermanent'],
   aiKind: 'counter',
   *resolve(ctx, ab) {
     const g = ctx.g;
@@ -53,6 +54,8 @@ registerEffect('Counter', {
         g.log(`${ai.sourceName}'s ${ai.kind} ability is countered.`);
         if (ab.params.RememberCounteredSA === 'True') ctx.remembered.push(ai.id);
         g.touch();
+        // "... and destroy that permanent" (Green Slime, Teferi's Response)
+        if (ab.params.DestroyPermanent === 'True') { const src = g.obj(ai.sourceId); if (src?.zone === 'battlefield') yield* destroyObject(g, src, { causer: ctx.controller }); }
         continue;
       }
       const o = g.obj(t.id);

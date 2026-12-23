@@ -308,6 +308,16 @@ function applyBlockRequirements(g: G, attackers: ObjectId[], entries: { id: Obje
     const a = lures.find((l) => e.canBlock.includes(l));
     if (a) add(e.id, a);
   }
+  // "All Walls able to block CARDNAME do so" (MustBeBlockedByAll:Creature.Wall)
+  for (const id of attackers) {
+    const att = g.mustObj(id);
+    for (const k of chars(g, att).keywords) {
+      const spec = /^MustBeBlockedByAll:([^:]+)/.exec(k)?.[1];
+      if (!spec) continue;
+      const fc = filterCtxFor(g, att.controller, att);
+      for (const e of entries) { const b = g.obj(e.id); if (!busy.has(e.id) && b && e.canBlock.includes(id) && matchesFilter(fc, spec, b)) add(e.id, id); }
+    }
+  }
   const req = g.s.turnInfo.mustBlock ?? {};
   for (const e of entries) {
     if (busy.has(e.id)) continue;

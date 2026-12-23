@@ -241,3 +241,10 @@ registerTrigger('CollectEvidence', {
   events: ['CollectedEvidence'],
   matches: (tc, ev) => validPlayer(tc, ev, 'ValidPlayer', ev.player),
 });
+
+// "Whenever one or more creatures you control become blocked": once per declare-blockers
+registerTrigger('AttackerBlockedOnce', {
+  handledParams: ['ValidCard'],
+  events: ['AttackerBlocked'],
+  matches: (tc, ev) => validCard(tc, ev) && !alreadyQueued(tc, false),
+});

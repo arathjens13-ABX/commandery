@@ -503,3 +503,8 @@ registerFilterProp('Blitz', (_fc, c) => typeof c !== 'string' && c.cast?.alt ===
 
 r('Transformed', (fc, c) => { const o = obj(c); return !!o && !o.faceDown && o.faceIndex === 1 && fc.g.def(o)?.layout === 'transform'; });
 for (const land of ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest']) r(`ControllerControls${land}`, (fc, c) => { const o = obj(c); return !!o && fc.g.battlefieldOf(o.controller).some((x) => chars(fc.g, x).subtypes.includes(land)); });
+
+r('SaddledThisTurn', (fc, c) => { const o = obj(c); const s = String(o?.special?.crewed ?? ''); return !!fc.source && s.startsWith(`${fc.g.s.turn}|`) && s.includes(`|${fc.source.id}|`); });
+r('BottomLibrary', (fc, c) => { const o = obj(c); return !!o && o.zone === 'library' && fc.g.s.lists[o.owner].library[0] === o.id; });
+r('ChosenColorSource', (fc, c) => { const o = obj(c); const want = fc.source?.chosen.color; return !!o && !!want && chars(fc.g, o).colors.includes(want as never); });
+r('NotDefinedTriggeredCard', (fc, c) => { const o = obj(c); const t = (fc as { event?: { card?: string; oldId?: string } }).event; return !!o && (!t || (o.id !== t.card && o.id !== t.oldId)); });

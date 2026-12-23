@@ -13,7 +13,7 @@ import { enterAttacking } from '../combat.js';
 import { imprintMoved } from './changeZone.js';
 
 registerEffect('Dig', {
-  handledParams: ['PrimaryPrompt', 'Chooser', 'Choser', 'SetChosenPlayer', 'DigNum', 'ChangeNum', 'ChangeValid', 'DestinationZone', 'DestinationZone2', 'LibraryPosition', 'LibraryPosition2', 'Reveal', 'RestRandomOrder', 'Optional', 'Defined', 'ValidTgts', 'Mandatory', 'NoReveal', 'SelectPrompt', 'AnyNumber', 'ForceRevealToController', 'RememberRevealed', 'RememberChanged', 'Tapped', 'Imprint', 'ExileFaceDown', 'LinkToSource', 'WithMayLook', 'SkipReorder', 'NoLooking', 'OptionalAbilityPrompt', 'PromptToSkipOptionalAbility', 'WithTotalCMC', 'Attacking', 'FaceDown', 'FaceDownPower', 'FaceDownToughness', 'FaceDownSetType', 'GainControl', 'RevealOptional', 'ExileWithCounters'],
+  handledParams: ['PrimaryPrompt', 'Chooser', 'Choser', 'SetChosenPlayer', 'DigNum', 'ChangeNum', 'ChangeValid', 'DestinationZone', 'DestinationZone2', 'LibraryPosition', 'LibraryPosition2', 'Reveal', 'RestRandomOrder', 'Optional', 'Defined', 'ValidTgts', 'Mandatory', 'NoReveal', 'SelectPrompt', 'AnyNumber', 'ForceRevealToController', 'RememberRevealed', 'RememberChanged', 'Tapped', 'Imprint', 'ExileFaceDown', 'LinkToSource', 'WithMayLook', 'SkipReorder', 'NoLooking', 'OptionalAbilityPrompt', 'PromptToSkipOptionalAbility', 'WithTotalCMC', 'Attacking', 'FaceDown', 'FaceDownPower', 'FaceDownToughness', 'FaceDownSetType', 'GainControl', 'RevealOptional', 'ExileWithCounters', 'DestZone2Optional'],
   aiKind: 'draw',
   *resolve(ctx, ab) {
     const g = ctx.g;
@@ -76,7 +76,13 @@ registerEffect('Dig', {
         const toTop = p.LibraryPosition2 === '0';
         placeOnLibrary(ctx, pl, order, toTop ? order : [], toTop ? [] : order);
       } else {
-        for (const o of rest) {
+        // "you may put it into your graveyard" (Kellan, Nylea): declined cards stay on top
+        let leave = rest;
+        if (p.DestZone2Optional === 'True' && rest.length) {
+          const r = yield { kind: 'chooseOption', purpose: 'optional', player: pl, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: put ${rest.map((o) => g.nameOf(o)).join(', ')} into your ${dest2}?`, options: [{ id: 'yes', label: 'Yes' }, { id: 'no', label: 'No, leave it' }], min: 1, max: 1, cancellable: false };
+          if (!(r.kind === 'options' && r.ids[0] === 'yes')) leave = [];
+        }
+        for (const o of leave) {
           const m = yield* moveObject(g, o.id, dest2, { cause: 'dig' });
           if (m && p.ExileWithCounters && m.zone === 'exile') { m.counters[counterKey(p.ExileWithCounters)] = (m.counters[counterKey(p.ExileWithCounters)] ?? 0) + 1; g.touch(); }
         }

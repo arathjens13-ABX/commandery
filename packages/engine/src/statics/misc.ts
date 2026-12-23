@@ -118,7 +118,7 @@ registerStatic('DoesntUntap', { handledParams: ['ValidCard', ...COND], applies(s
 // Alternative costs are collected by cast.ts (staticAlternativeCosts); this registration declares the params it understands.
 registerStatic('AlternativeCost', { handledParams: ['ValidSA', 'ValidCard', 'ValidPlayer', 'Cost', ...COND] });
 registerStatic('CantRegenerate', { handledParams: ['ValidCard', ...COND], applies(sc, subject) { return !!subject && typeof subject !== 'string' && matchSubject(sc, 'ValidCard', subject); } });
-registerStatic('CantPreventDamage', { handledParams: ['ValidSource', 'ValidTarget', ...COND], applies(sc, subject) { return !sc.st.params.ValidSource || (!!subject && typeof subject !== 'string' && matchSubject(sc, 'ValidSource', subject)); } });
+registerStatic('CantPreventDamage', { handledParams: ['ValidSource', 'ValidTarget', 'IsCombat', ...COND], applies(sc, subject, extra) { if (sc.st.params.IsCombat === 'True' && !extra?.combat) return false; return !sc.st.params.ValidSource || (!!subject && typeof subject !== 'string' && matchSubject(sc, 'ValidSource', subject)); } });
 
 // "As an additional cost to cast this spell, you may ..." on the card itself: offered by cast.ts while casting (paid.optionalCost)
 registerStatic('OptionalCost', {
