@@ -40,6 +40,8 @@ function definedNs(ns: string, def: string): void {
       case 'CardToughness': return sum((o) => charsFor(ctx, o).toughness ?? 0);
       case 'CardManaCost': case 'CardManaCostLKI': return sum((o) => charsFor(ctx, o).cmc);
       case 'CardNumColors': return sum((o) => numColors(ctx, o));
+      // "for each supertype, card type, and subtype it has" (Embiggen)
+      case 'AllTypes': return sum((o) => { const c = charsFor(ctx, o); return c.supertypes.length + c.types.length + c.subtypes.length; });
       case 'DifferentCardManaCost': return new Set(objs.map((o) => charsFor(ctx, o).cmc)).size;
       case 'DifferentCardNames': return new Set(objs.map((o) => charsFor(ctx, o).name)).size;
       case 'Colors': return new Set(objs.flatMap((o) => charsFor(ctx, o).colors)).size;
@@ -86,7 +88,7 @@ const damageToOpponents = (ctx: Ctx, p: PlayerId): number => ctx.g.opponents(p).
 const DEFS: Record<string, string> = {
   ParentTargeted: 'ParentTarget', TriggeredCard: 'TriggeredCard', Triggered: 'TriggeredCard', RememberedLKI: 'Remembered', TriggerRemembered: 'Remembered',
   TriggeredAttacker: 'TriggeredAttacker', TriggeredBlocker: 'TriggeredBlocker', Enchanted: 'Enchanted', Equipped: 'Equipped', Imprinted: 'Imprinted', Exiled: 'Exiled', Sacrificed: 'Sacrificed', Discarded: 'Discarded',
-  TriggeredTarget: 'TriggeredTarget', TargetedPlayer: 'TargetedPlayer', TargetedController: 'TargetedController', TriggeredPlayer: 'TriggeredPlayer', Targeted: 'Targeted',
+  TriggeredTarget: 'TriggeredTarget', ChosenCard: 'ChosenCard', RevealedCards: 'RevealedCards', TargetedPlayer: 'TargetedPlayer', TargetedController: 'TargetedController', TriggeredPlayer: 'TriggeredPlayer', Targeted: 'Targeted',
   TriggerObjectsAttackers: 'TriggeredAttackers', TriggeredObject: 'TriggeredCard', TriggeredDefendingPlayer: 'TriggeredDefendingPlayer',
   Remembered: 'Remembered', Self: 'Self', TriggeredSource: 'TriggeredSource', TriggeredSpellAbility: 'TriggeredCard', ExiledWith: 'ExiledWith', TriggeredCardLKI: 'TriggeredCardLKI',
 };

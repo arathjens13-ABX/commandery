@@ -703,6 +703,7 @@ export function registerCoreValues(): void {
   rv('TriggerCount$DamageAmount', (ctx) => ctx.event?.amount ?? 0);
   rv('TriggerCount$LifeAmount', (ctx) => ctx.event?.amount ?? 0);
   rv('TriggerCount$Amount', (ctx) => ctx.event?.amount ?? 0);
+  rv('TriggerCount$Result', (ctx) => ctx.event?.amount ?? 0); // the die roll that triggered it (Steel Squirrel)
   rv('TriggerCount$CardPower', (ctx) => { const id = ctx.event?.card; return chInfo(ctx, id ? objOrLki(ctx, id) : undefined, 'Power'); });
   rv('TriggerCount$CardManaCost', (ctx) => { const id = ctx.event?.card; return chInfo(ctx, id ? objOrLki(ctx, id) : undefined, 'ManaCost'); });
   rv('Triggered$CardPower', (ctx) => { const id = ctx.event?.card; return chInfo(ctx, id ? objOrLki(ctx, id) : undefined, 'Power'); });

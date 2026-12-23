@@ -127,7 +127,8 @@ registerEffect('RepeatEach', {
         const pool = zone === 'battlefield' ? g.inZone('battlefield') : g.inZone(zone as GameObject['zone']);
         cards = pool.filter((o) => matchesFilter(fc, p.RepeatCards, o));
       } else throw new EngineUnsupported('RepeatEach without players or cards');
-      if (p.ChooseOrder === 'True' && cards.length > 1) {
+      // the cards may have moved on since they were targeted (Divergent Transformations exiles them first): no order to pick then
+      if (p.ChooseOrder === 'True' && cards.length > 1 && cards.every((c) => g.obj(c.id))) {
         const ordered: GameObject[] = [];
         let rest = [...cards];
         while (rest.length > 1) {
