@@ -1,3 +1,4 @@
+import { chars } from '../characteristics.js';
 import { nextInDirection } from '../effects/endTurn.js';
 import { registerStatic } from '../registry.js';
 import { matchSubject } from './common.js';
@@ -42,12 +43,19 @@ registerStatic('CantBlock', {
   },
 });
 registerStatic('CantBlockBy', {
-  handledParams: ['ValidAttacker', 'ValidBlocker', 'EffectZone', 'Description', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone'],
+  handledParams: ['ValidAttacker', 'ValidBlocker', 'ValidDefender', 'ValidAttackerRelative', 'EffectZone', 'Description', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone'],
   applies(sc, subject, extra) {
     // subject = attacker; extra.blocker = candidate blocker
     if (!subject || typeof subject === 'string') return false;
     const blocker = extra?.blocker as GameObject | undefined;
     if (!blocker) return false;
+    const { ValidDefender, ValidAttackerRelative, ValidBlockerRelative } = sc.st.params;
+    // "can't be blocked as long as defending player has a rad counter" (it was always unblockable)
+    if (ValidDefender && !(ValidDefender === 'Player.Condition Counters.RAD' && (sc.g.player(blocker.controller).counters.RAD ?? 0) > 0)) return false;
+    // "can't block creatures with power equal to or greater than its toughness" (Ironclaw Curse stopped every block)
+    if (ValidAttackerRelative && !(ValidAttackerRelative === 'Creature.powerGEIronclawX' && (chars(sc.g, subject).power ?? 0) >= (chars(sc.g, blocker).toughness ?? 0))) return false;
+    // sectors (Space Beleren) are not modelled
+    if (ValidBlockerRelative) return false;
     return matchSubject(sc, 'ValidAttacker', subject) && matchSubject(sc, 'ValidBlocker', blocker);
   },
 });

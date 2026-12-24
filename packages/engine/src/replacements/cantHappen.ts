@@ -30,7 +30,7 @@ registerReplacement('Untap', {
 // `registerCantBeCountered()` from this file's registration block (a one-line change) and the 105 affected cards become automated.
 export function registerCantBeCountered(): void {
   registerReplacement('Counter', {
-    handledParams: ['ValidCard', 'ValidSA', 'Layer', 'ActiveZones', 'Description'],
+    handledParams: ['ValidCard', 'ValidSA', 'ValidCause', 'Layer', 'ActiveZones', 'Description'],
     applies(rc, ev) {
       const p = rc.repl.params;
       if (p.Layer !== 'CantHappen' || p.ReplaceWith) return false;
@@ -40,6 +40,12 @@ export function registerCantBeCountered(): void {
       fc.selfIds = [rc.source.id];
       if (p.ValidSA && p.ValidSA !== 'Spell') return false;
       if (p.ValidCard && !matchesFilter(fc, p.ValidCard, o)) return false;
+      // "can't be countered by blue or black spells" (Autumn's Veil stopped every counter)
+      if (p.ValidCause) {
+        const by = rc.g.resolvingSource ? rc.g.obj(rc.g.resolvingSource) ?? rc.g.s.lki[rc.g.resolvingSource]?.obj : undefined;
+        const colors = by ? chars(rc.g, by).colors : [];
+        if (!p.ValidCause.split(',').some((v) => (v === 'Spell.Blue' && colors.includes('U')) || (v === 'Spell.Black' && colors.includes('B')))) return false;
+      }
       return true;
     },
     *apply(_rc, ev) { return { ev, prevented: true }; },
