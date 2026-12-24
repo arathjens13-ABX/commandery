@@ -9,7 +9,7 @@ import { filterCtxOf, matchesFilter } from '../filters.js';
 import type { GameObject } from '../state.js';
 
 registerEffect('DealDamage', {
-  handledParams: ['XColor', 'NumDmg', 'Defined', 'ValidTgts', 'DamageSource', 'DividedAsYouChoose', 'ReplaceDyingDefined', 'NoPrevention', 'RememberDamaged', 'ExcessSVar', 'DivideEvenly', 'GameActivationLimit', 'ExcessSVarCondition', 'ExcessDamage', 'RememberRedirectedExcess'],
+  handledParams: ['XColor', 'NumDmg', 'Defined', 'ValidTgts', 'DamageSource', 'DividedAsYouChoose', 'ReplaceDyingDefined', 'NoPrevention', 'RememberDamaged', 'ExcessSVar', 'DivideEvenly', 'GameActivationLimit', 'ExcessSVarCondition', 'ExcessDamage', 'RememberRedirectedExcess', 'ExcessDamageCondition'],
   aiKind: 'damage',
   *resolve(ctx, ab) {
     const g = ctx.g;
@@ -44,7 +44,9 @@ registerEffect('DealDamage', {
       if (amt <= 0) continue;
       // ExcessDamage$ Defined: "excess damage is dealt to that creature's controller instead" (Flame Spill): the creature takes only lethal damage
       let redirected = 0;
-      if (ab.params.ExcessDamage && ref.kind === 'object') {
+      // ExcessDamageCondition$: only if the damage's source qualifies ("if the creature you control has trample": Ram Through)
+      const excessOk = !ab.params.ExcessDamageCondition || (!!src && !!g.obj(src.id) && matchesFilter(filterCtxOf(ctx), ab.params.ExcessDamageCondition, g.obj(src.id)!));
+      if (ab.params.ExcessDamage && excessOk && ref.kind === 'object') {
         const t0 = g.obj(ref.id);
         if (t0) {
           const c0 = chars(g, t0);

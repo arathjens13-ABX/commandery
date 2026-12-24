@@ -50,7 +50,7 @@ registerEffect('PeekAndReveal', {
 
 registerEffect('DigUntil', {
   handledParams: ['Defined', 'ValidTgts', 'TgtPrompt', 'Valid', 'ValidDescription', 'Amount', 'FoundDestination', 'RevealedDestination', 'RevealedLibraryPosition', 'FoundLibraryPosition',
-    'RevealRandomOrder', 'RememberFound', 'RememberRevealed', 'ImprintFound', 'Shuffle', 'Tapped', 'IsCurse', 'NoReveal', 'MaxRevealed', 'AILogic', 'GainControl', 'OptionalFoundMove', 'Attacking', 'NoMoveRevealed', 'ImprintRevealed', 'ForgetOtherRemembered', 'NoPutDesc', 'MinTotalCMC'],
+    'RevealRandomOrder', 'RememberFound', 'RememberRevealed', 'ImprintFound', 'Shuffle', 'Tapped', 'IsCurse', 'NoReveal', 'MaxRevealed', 'AILogic', 'GainControl', 'OptionalFoundMove', 'Attacking', 'NoMoveRevealed', 'ImprintRevealed', 'ForgetOtherRemembered', 'NoPutDesc', 'MinTotalCMC', 'XMax', 'OptionalNoDestination'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;
@@ -81,7 +81,11 @@ registerEffect('DigUntil', {
       const fdest = p.FoundDestination ? ZONES[p.FoundDestination.toLowerCase()] : undefined;
       for (const o of found) {
         let id = o.id;
-        if (fdest && !(p.OptionalFoundMove === 'True' && !(yield* yesNo(ctx, ctx.controller, `${ctx.sourceName}: put ${g.nameOf(o)} into the ${fdest}?`)))) {
+        const declined = !!fdest && p.OptionalFoundMove === 'True' && !(yield* yesNo(ctx, ctx.controller, `${ctx.sourceName}: put ${g.nameOf(o)} into the ${fdest}?`));
+        // "If you don't, put it into your hand." (Songbirds' Blessing)
+        const other = declined && p.OptionalNoDestination ? ZONES[p.OptionalNoDestination.toLowerCase()] : undefined;
+        if (other) { const m = yield* moveObject(g, o.id, other, {}); if (m) { id = m.id; g.log(`${g.pn(pl)} puts ${g.r(m)} into their ${other}.`); } }
+        if (fdest && !declined) {
           const m = yield* moveObject(g, o.id, fdest, { tapped: p.Tapped === 'True', controller: fdest === 'battlefield' ? (p.GainControl === 'True' ? ctx.controller : pl) : undefined, position: p.FoundLibraryPosition !== undefined && parseInt(p.FoundLibraryPosition, 10) < 0 ? 'bottom' : 'top' });
           // "put it onto the battlefield tapped and attacking" (Fireflux Squad)
           if (m && fdest === 'battlefield' && p.Attacking === 'True' && g.s.combat) yield* enterAttacking(g, m, {});
