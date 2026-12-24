@@ -14,6 +14,8 @@ export class G {
   resolvingSource: string | undefined = undefined;
   /** The ability resolving right now is a cycling ability (Unpredictable Cyclone replaces only its draw). */
   resolvingCycling = false;
+  /** What the spell or ability resolving right now targets (distinct ids). */
+  resolvingTargets: string[] = [];
   s!: GameState;
   readonly db: CardDatabase;
   readonly cfg: GameConfig;

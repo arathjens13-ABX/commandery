@@ -139,8 +139,10 @@ export function* resolveTop(g: G): Gen<void> {
   g.resolvingSource = item.sourceId;
   const prevCycling = g.resolvingCycling;
   g.resolvingCycling = item.kind === 'activated' && item.ability.params.Cycling === 'True';
+  const prevTargets = g.resolvingTargets;
+  g.resolvingTargets = [...new Set(Object.values(item.targets ?? {}).flat().map((t) => t.id))];
   g.watch?.before(item);
-  try { yield* resolveTopInner(g); } finally { g.resolvingCtrl = prev; g.resolvingSource = prevSource; g.resolvingCycling = prevCycling; }
+  try { yield* resolveTopInner(g); } finally { g.resolvingTargets = prevTargets; g.resolvingCtrl = prev; g.resolvingSource = prevSource; g.resolvingCycling = prevCycling; }
   g.watch?.after(item);
 }
 function* resolveTopInner(g: G): Gen<void> {
