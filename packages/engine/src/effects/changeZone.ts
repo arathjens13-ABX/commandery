@@ -40,7 +40,8 @@ export function staticEffectMods(ctx: Ctx, name: string): Mods | null {
     m.addSubtypes = items.filter((t) => !CARD_TYPES.has(t.toLowerCase()));
   }
   if (sp.RemoveCardTypes === 'True') m.removeTypes = [...CARD_TYPES].filter((t) => !(m.addTypes ?? []).includes(t));
-  if (sp.RemoveCreatureTypes === 'True') m.removeCreatureTypes = true;
+  if (sp.SetName) m.setName = sp.SetName; // "She's a land named Moon" (Princess Yue)
+  if (sp.RemoveCreatureTypes === 'True' || sp.RemoveSubTypes === 'True') m.removeCreatureTypes = true;
   const cols = (v: string) => v.split(/\s*[,&]\s*/).map((x) => COLOR_NAME[x.trim().toLowerCase()]).filter((x): x is Color => !!x);
   if (sp.AddColor) m.addColors = cols(sp.AddColor);
   if (sp.SetColor) m.setColors = cols(sp.SetColor);
@@ -58,7 +59,7 @@ export function staticEffectMods(ctx: Ctx, name: string): Mods | null {
   }
   return m;
 }
-export const STATIC_EFFECT_PARAMS = ['Mode', 'Affected', 'AddType', 'RemoveCardTypes', 'RemoveCreatureTypes', 'AddColor', 'SetColor', 'SetPower', 'SetToughness', 'AddKeyword', 'RemoveAllAbilities', 'AddAbility', 'AddStaticAbility', 'Description', 'EffectZone'];
+export const STATIC_EFFECT_PARAMS = ['SetName', 'RemoveSubTypes', 'Mode', 'Affected', 'AddType', 'RemoveCardTypes', 'RemoveCreatureTypes', 'AddColor', 'SetColor', 'SetPower', 'SetToughness', 'AddKeyword', 'RemoveAllAbilities', 'AddAbility', 'AddStaticAbility', 'Description', 'EffectZone'];
 
 const ZONES: Record<string, ZoneName> = { battlefield: 'battlefield', hand: 'hand', graveyard: 'graveyard', library: 'library', exile: 'exile', stack: 'stack', command: 'command' };
 const zoneOf = (s: string | undefined, d: ZoneName): ZoneName => ZONES[(s ?? '').trim().toLowerCase()] ?? d;
@@ -409,6 +410,8 @@ registerEffect('ChangeZone', {
           transformedOpt(ctx, ab, o, dest, mo);
           if (fromLibrary && o.zone === 'library' && o.owner === searcher) mo.foundSearching = true;
           if (dest === 'battlefield' && p.AttachedToPlayer) { const who = resolveDefined(ctx, p.AttachedToPlayer).players[0]; if (who) mo.attachTo = who; }
+          // "put it onto the battlefield attached to that creature" (Sovereigns of Lost Alara)
+          if (dest === 'battlefield' && p.AttachedTo && mo.attachTo === undefined) { const host = resolveDefined(ctx, p.AttachedTo).objects.map((x) => g.obj(x.id)).find((x) => x?.zone === 'battlefield'); if (host) mo.attachTo = host.id; }
           const fromZone = o.zone;
           const m = yield* moveObject(g, o.id, dest, mo);
           if (m && dest === 'exile' && m.zone === 'exile' && ctx.source && ctx.source.zone === 'battlefield') { const L = (ctx.source.linked ??= []); if (!L.includes(m.id)) L.push(m.id); }
@@ -494,7 +497,7 @@ function followMoved(ctx: Ctx, o: GameObject): GameObject | undefined {
 }
 
 registerEffect('ChangeZoneAll', {
-  handledParams: ['ChangeType', 'Origin', 'Destination', 'Defined', 'DefinedPlayer', 'Tapped', 'RememberChanged', 'LibraryPosition', 'GainControl', 'Shuffle', 'ChangeTypeDesc', 'Chooser', 'UnlessCost', 'Imprint', 'Optional', 'FaceDown', 'ExileFaceDown', 'RandomOrder', 'UseAllOriginZones', 'StaticEffect', 'AlreadyRevealed', 'Duration', 'ChangeNum', 'WithCountersType', 'AtEOT'],
+  handledParams: ['ShowCurrentCard', 'ETB', 'ChangeType', 'Origin', 'Destination', 'Defined', 'DefinedPlayer', 'Tapped', 'RememberChanged', 'LibraryPosition', 'GainControl', 'Shuffle', 'ChangeTypeDesc', 'Chooser', 'UnlessCost', 'Imprint', 'Optional', 'FaceDown', 'ExileFaceDown', 'RandomOrder', 'UseAllOriginZones', 'StaticEffect', 'AlreadyRevealed', 'Duration', 'ChangeNum', 'WithCountersType', 'AtEOT'],
   aiKind: 'wrath',
   *resolve(ctx, ab) {
     const g = ctx.g;

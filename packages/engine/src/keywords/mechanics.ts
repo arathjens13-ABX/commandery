@@ -112,7 +112,7 @@ registerKeyword('Backup', {
     const [ns, svar] = arg.split(':');
     const n = n0(ns);
     const svars: Record<string, string> = {
-      [`KWBackup${n}`]: `DB$ PutCounter | ValidTgts$ Creature | TgtPrompt$ Select target creature | CounterType$ P1P1 | CounterNum$ ${n}${svar ? ' | SubAbility$ KWBackupGrant' : ''}`,
+      [`KWBackup${n}`]: `DB$ PutCounter | ValidTgts$ Creature | TgtPrompt$ Select target creature | CounterType$ P1P1 | CounterNum$ ${n} | OfKeyword$ Backup${svar ? ' | SubAbility$ KWBackupGrant' : ''}`,
     };
     const line = svar ? g.face(o)?.svars?.[svar] : undefined;
     if (line) svars.KWBackupGrant = `${line} | Defined$ Targeted | ConditionDefined$ Targeted | ConditionPresent$ Card.Other | ConditionCompare$ GE1`;
@@ -157,7 +157,7 @@ registerKeyword('Modular', {
   triggers() {
     return [{
       trigger: t(`${DIES} | OptionalDecider$ You | Execute$ KWModular | TriggerDescription$ Modular (you may put its +1/+1 counters on target artifact creature)`),
-      svars: { KWModular: 'DB$ PutCounter | ValidTgts$ Artifact.Creature | TgtPrompt$ Select target artifact creature | CounterType$ P1P1 | CounterNum$ KWModularX', KWModularX: 'TriggeredCard$CardCounters.P1P1' },
+      svars: { KWModular: 'DB$ PutCounter | ValidTgts$ Artifact.Creature | TgtPrompt$ Select target artifact creature | CounterType$ P1P1 | CounterNum$ KWModularX | OfKeyword$ Modular', KWModularX: 'TriggeredCard$CardCounters.P1P1' },
     }];
   },
 });
@@ -337,7 +337,7 @@ registerKeyword('Level up', {
 registerKeyword('Outlast', {
   abilities(_g, _o, arg) {
     const cost = arg.split(':')[0];
-    return [ab(`AB$ PutCounter | Cost$ ${cost} T | SorcerySpeed$ True | Defined$ Self | CounterType$ P1P1 | CounterNum$ 1 | SpellDescription$ Outlast ${cost}`)];
+    return [ab(`AB$ PutCounter | Cost$ ${cost} T | SorcerySpeed$ True | Defined$ Self | CounterType$ P1P1 | CounterNum$ 1 | OfKeyword$ Outlast | SpellDescription$ Outlast ${cost}`)];
   },
 });
 // Unleash (702.98): you may have it enter with a +1/+1 counter; it can't block as long as it has a +1/+1 counter.
@@ -612,6 +612,14 @@ registerEffect('KWUnattachSelf', {
     me.attachedTo = undefined;
     ctx.g.touch();
     ctx.g.log(`${ctx.g.r(me)} unattaches (reconfigure).`);
+  },
+});
+
+// Transfigure {cost} (702.71): {cost}, sacrifice this: search for a creature card with the same mana value and put it onto the battlefield.
+registerKeyword('Transfigure', {
+  abilities(_g, _o, arg, ch) {
+    const cost = arg.split(':')[0];
+    return [ab(`AB$ ChangeZone | Cost$ ${cost} Sac<1/CARDNAME> | SorcerySpeed$ True | Origin$ Library | Destination$ Battlefield | ChangeType$ Creature.cmcEQ${ch.cmc ?? 0} | ChangeNum$ 1 | SpellDescription$ Transfigure ${cost}`)];
   },
 });
 

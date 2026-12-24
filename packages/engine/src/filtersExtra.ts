@@ -168,7 +168,7 @@ r('TriggeredAttacker', (fc, c) => definedSetHas(fc, 'triggeredcard', c, false) =
 
 // "sharesXWith <Defined>": only registered for well-understood Defined words.
 type Shares = (fc: FilterCtx, a: GameObject, b: GameObject) => boolean;
-const SHARES: Record<string, Shares> = {
+export const SHARES: Record<string, Shares> = {
   sharesNameWith: (fc, a, b) => charsOf(fc, a).name === charsOf(fc, b).name,
   // creature types only (a shared "Forest" doesn't count); Changeling / Maskwood Nexus are every creature type
   sharesCreatureTypeWith: (fc, a, b) => {
@@ -607,6 +607,9 @@ registerFilterProp('phasedOutOther', (fc, c) => obj(c)?.id !== fc.source?.id);
 
 // ValidSpell$ Static.Plotting (Doc Aurlock): matched by the plot ability itself in statics/costs.ts
 registerFilterProp('Plotting', () => true);
+registerFilterProp('Foretelling', () => true);
+// the creature a Beam me up cost returns: "can't be beamed up" (Marooned, Scotty)
+registerFilterProp('canBeBeamedUp', (fc, c) => typeof c !== 'string' && !queryStatic(fc.g, 'CantBeBeamedUp', c));
 // "each battle they protect": a Siege is protected by an opponent of its controller, so these are the battles I control
 registerFilterProp('OppProtect', (fc, c) => { const o = obj(c); return !!o && o.controller === fc.controller && chars(fc.g, o).types.includes('Battle'); });
 

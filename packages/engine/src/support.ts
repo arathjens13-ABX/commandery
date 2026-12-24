@@ -8,6 +8,7 @@ import { COMMON_PARAMS, getEffect, getKeyword, getReplacement, getStatic, getTri
 /** Params every line may carry, plus Forge's AI-only hints (AITgts, AIManaPref, AILifeThreshold ...), which only steer
  *  Forge's own computer player and change nothing about how the card works. */
 const isCommonParam = (k: string): boolean => COMMON_PARAMS.has(k) || /^AI[A-Z]/.test(k);
+import { FLASH_IF } from './statics/misc.js';
 import { unknownFilterParts } from './filters.js';
 import { unsupportedValueKey } from './values.js';
 import { parseCosts } from './costs.js';
@@ -19,7 +20,7 @@ import { REPLACE_TOKEN_TYPES } from './replacements/counters.js';
 import { lifeGainReplacer, millReplacer, replaceChain } from './replacements/lifeGain.js';
 import { SUPPORTED_ATTRIBUTES } from './effects/attributes.js';
 
-const CONDITIONS = new Set(['MaxSpeed', 'PlayerTurn', 'NotPlayerTurn', 'Threshold', 'Hellbent', 'Metalcraft', 'Delirium', 'Kicked', 'OptionalCost', 'Bargain', 'True', 'Monarch', 'Blessing', 'Night', 'Day', 'EnduringStory', 'FatefulHour', 'Evolve', 'Foretold']);
+const CONDITIONS = new Set(['MaxSpeed', 'PlayerTurn', 'NotPlayerTurn', 'Threshold', 'Hellbent', 'Metalcraft', 'Delirium', 'Kicked', 'OptionalCost', 'Bargain', 'True', 'Monarch', 'Blessing', 'Night', 'Day', 'EnduringStory', 'FatefulHour', 'Evolve', 'Foretold', 'Revolt', 'Surge', 'Ferocious', 'ExtraTurn']);
 /** Params understood by the engine for every trigger/static/replacement line (conditions, zones, bookkeeping). */
 const LINE_PARAMS = new Set([
   'Condition', 'CheckSVar', 'SVarCompare', 'CheckSecondSVar', 'SecondSVarCompare', 'IsPresent', 'PresentZone', 'PresentCompare', 'PresentPlayer', 'TriggerZones', 'Execute', 'TriggerDescription',
@@ -29,7 +30,9 @@ const LINE_PARAMS = new Set([
   'Revolt', 'Delirium', 'Metalcraft', 'Threshold', 'Hellbent', 'TriggerController', 'LifeTotal', 'LifeAmount', 'IsPresent2', 'PresentCompare2', 'PresentZone2', 'PresentPlayer2', 'FirstTime', 'Valiant', 'ResolvedLimit', 'PresentDefined', 'Blessing',
   'DefendingPlayerPoisoned', 'APlayerHasMostCardsInHand', 'AttackDifferentPlayers', 'NoColoredMana', 'ShuffleFromEffect', 'ShuffleBySelfControlled', 'TargetRelativeToSource', 'TargetRelativeToCause', 'TargetsValid', 'FirstTimeCrewed', 'NotThisAbility', 'CheckThirdSVar', 'ThirdSVarCompare',
 ]);
-const NOT_A_VALUE = new Set(['Abilities', 
+/** targeting.ts keeperOk */
+const KEEPER_SPEC = /^Ability\.IsTargeting Player\.(hasMoreLife|withMoreCreaturesThanYou|HasCardsInGraveyard_Creature_LEY|HasCardsInHand_Card_GEY)$/;
+const NOT_A_VALUE = new Set(['sVars', 'Abilities', 
   'Cost', 'SubAbility', 'Execute', 'ReplaceWith', 'Choices', 'Defined', 'ValidTgts', 'SpellDescription', 'StackDescription', 'TriggerDescription', 'Description', 'TgtPrompt', 'Mode',
   'Event', 'Origin', 'Destination', 'ChangeType', 'Type', 'KW', 'Keywords', 'Name', 'Image', 'Colors', 'Color', 'CounterType', 'Zone', 'Duration', 'SorcerySpeed',
 ]);
@@ -105,7 +108,7 @@ function visitChain(svars: Record<string, string>, ab: ScriptAbility, out: Set<s
   }
   for (const [k, v] of Object.entries(ab.params)) {
     if (FILTER_KEYS.test(k) && v) {
-      for (const part of v.split(',').length > 1 && k === 'ValidTgts' ? [v] : [v]) for (const kind of part.startsWith('EACH ') ? part.slice(5).split(' & ') : [part]) for (const u of /^Defined\.(ValidGraveyard |ExiledWith$)/.test(kind) ? [] : unknownFilterParts(kind)) out.add(`filter:${u}`); // those cards are resolved as a Defined$ (Grey Havens)
+      for (const part of v.split(',').length > 1 && k === 'ValidTgts' ? [v] : [v]) for (const kind of part.startsWith('EACH ') ? part.slice(5).split(' & ') : [part]) for (const u of /^Defined\.(ValidGraveyard |(ExiledWith|Sacrificed|Untapped)$)/.test(kind) || (k === 'ValidAfterStack' && KEEPER_SPEC.test(kind)) ? [] : unknownFilterParts(kind.replace(/\bSpellAbility\.Land\b/, 'Land'))) out.add(`filter:${u}`); // those cards are resolved as a Defined$ (Grey Havens)
     }
     if (k === 'Condition' && v && !CONDITIONS.has(v)) out.add(`condition:${v}`);
     // referenced SVar abilities
@@ -155,7 +158,7 @@ function faceSupport(f: CardFace, out: Set<string>, stats: { ok: number; bad: nu
       else {
         const handled = new Set(h.handledParams);
         for (const k of Object.keys(t.params)) if (!handled.has(k) && !isCommonParam(k) && !LINE_PARAMS.has(k) && !FILTER_KEYS.test(k) && !/^(Condition|Unless)/.test(k)) o.add(`param:T.${t.api}.${k}`);
-        for (const [k, v] of Object.entries(t.params)) if (FILTER_KEYS.test(k) && v) for (const u of unknownFilterParts(v)) o.add(`filter:${u}`);
+        for (const [k, v] of Object.entries(t.params)) if (FILTER_KEYS.test(k) && v) for (const u of unknownFilterParts(t.api === 'BecomesTarget' && k === 'ValidSource' ? v.replace(/\b(Ability|Activated|Triggered)\.(?!Backup|numTargets)/g, 'Card.') : v)) o.add(`filter:${u}`);
         if (t.params.Condition && !CONDITIONS.has(t.params.Condition)) o.add(`condition:${t.params.Condition}`);
       }
       const ex = t.params.Execute;
@@ -177,14 +180,15 @@ function faceSupport(f: CardFace, out: Set<string>, stats: { ok: number; bad: nu
         for (const k of Object.keys(s.params)) if (!handled.has(k) && !isCommonParam(k) && !LINE_PARAMS.has(k) && !FILTER_KEYS.test(k) && !/^(Condition|Unless)/.test(k)) o.add(`param:S.${m}.${k}`);
       }
       for (const [k, v] of Object.entries(s.params)) {
-        if (FILTER_KEYS.test(k) && v) for (const u of unknownFilterParts(v)) o.add(`filter:${u}`);
+        if (FILTER_KEYS.test(k) && v && !(s.api === 'CantBeBeamedUp' && k === 'ValidSA')) for (const u of unknownFilterParts(v)) o.add(`filter:${u}`);
         if (/^(AddPower|AddToughness|SetPower|SetToughness|Amount|Cost|Num)/.test(k) && v && /[$]|^[A-Za-z]+$/.test(v) && !(k === 'Cost' && /^[WUBRGCXSPQT]+$/.test(v))) { const r = unsupportedValueKey(v, f.svars); if (r) o.add(r); }
         const sv = f.svars[v];
         if (sv && /^(DB|AB|SP)\$/.test(sv) && /^Add(Trigger|Ability|Replace)|Execute/.test(k)) { const sub = parseInlineScript(sv, 'DB'); if (sub) visitChain(f.svars, sub, o, new Set([v]), 'static'); }
       }
+      if (s.api === 'CastWithFlash' && FLASH_IF.test(s.params.ValidSA ?? '')) o.add('param:S.CastWithFlash.ValidSA');
       if (s.params.Condition && !CONDITIONS.has(s.params.Condition)) o.add(`condition:${s.params.Condition}`);
-      // cast.ts grants only blitz this way; the other keyword-only permissions aren't automated
-      if (s.params.MayPlay === 'True' && s.params.ValidSA && s.params.ValidSA !== 'Spell.Blitz') o.add('param:S.Continuous.ValidSA');
+      // cast.ts grants blitz, bestow, warp and mutate this way; the other keyword-only permissions aren't automated
+      if (s.params.MayPlay === 'True' && s.params.ValidSA && !/^Spell\.(Blitz|Bestow|Warp|Mutate)$/.test(s.params.ValidSA)) o.add('param:S.Continuous.ValidSA');
       // only "any color to activate the gained abilities" is read (cast.ts powerUpSlots)
       if (s.api.includes('Continuous') && s.params.ManaConversion && !(s.params.ManaConversion === 'AnyType->AnyColor' && (s.params.GainsAbilitiesOf || s.params.GainsAbilitiesOfDefined))) o.add('param:S.Continuous.ManaConversion');
     });

@@ -30,7 +30,7 @@ export function* putCountersOn(ctx: Ctx, ref: TargetRef, type: string, n: number
 }
 
 registerEffect('PutCounter', {
-  handledParams: ['SharedKeywords', 'SharedKeywordsZone', 'SharedRestrictions', 'CounterType', 'CounterNum', 'Defined', 'ValidTgts', 'Placer', 'ETB', 'SpellDescription', 'RememberAmount', 'CounterTypePerDefined', 'Monstrosity', 'UpTo', 'MaxFromEffect', 'Choices', 'ChoiceAmount', 'MinChoiceAmount', 'ChoiceTitle', 'DividedAsYouChoose', 'DividedUpTo', 'Bolster', 'Adapt', 'Support', 'EachFromSource', 'CounterTypes', 'AltChoiceForEach', 'SpecifyCounter', 'ChoiceOptional', 'CounterNumPerDefined', 'TriggeredCounterMap', 'CounterMapValues', 'TypeList', 'UniqueType', 'RememberCards', 'RandomType', 'PutOnDefined', 'OnlyNewKind', 'PutOnEachOther', 'EachExistingCounter', 'RemovePhase', 'ForColor', 'Mentoring'],
+  handledParams: ['SharedKeywords', 'SharedKeywordsDefined', 'SharedKeywordsZone', 'SharedRestrictions', 'CounterType', 'CounterNum', 'Defined', 'ValidTgts', 'Placer', 'ETB', 'SpellDescription', 'RememberAmount', 'CounterTypePerDefined', 'Monstrosity', 'UpTo', 'MaxFromEffect', 'Choices', 'ChoiceAmount', 'MinChoiceAmount', 'ChoiceTitle', 'DividedAsYouChoose', 'DividedUpTo', 'Bolster', 'Adapt', 'Support', 'EachFromSource', 'CounterTypes', 'AltChoiceForEach', 'SpecifyCounter', 'ChoiceOptional', 'CounterNumPerDefined', 'TriggeredCounterMap', 'CounterMapValues', 'TypeList', 'UniqueType', 'RememberCards', 'RandomType', 'PutOnDefined', 'OnlyNewKind', 'PutOnEachOther', 'EachExistingCounter', 'RemovePhase', 'ForColor', 'Mentoring'],
   aiKind: 'counters',
   *resolve(ctx, ab) {
     if (ab.params.Mentoring === 'True') ctx.scratch.mentoring = true;
@@ -40,14 +40,16 @@ registerEffect('PutCounter', {
       const g = ctx.g;
       const fc = filterCtxOf(ctx);
       const have = new Set<string>();
-      for (const o of g.inZone((ab.params.SharedKeywordsZone ?? 'Graveyard').toLowerCase() as never)) {
+      // "a flying counter if a card discarded this way has flying" (Indominus Rex)
+      const among = ab.params.SharedKeywordsDefined ? resolveDefined(ctx, ab.params.SharedKeywordsDefined).objects : undefined;
+      for (const o of among ?? g.inZone((ab.params.SharedKeywordsZone ?? 'Graveyard').toLowerCase() as never)) {
         if (matchesFilter(fc, ab.params.SharedRestrictions ?? 'Card', o)) for (const k of chars(g, o).keywords) have.add(k.toLowerCase());
       }
       let total = 0;
       for (const kw of ab.params.SharedKeywords.split(/\s*&\s*/)) {
         if (!have.has(kw.toLowerCase())) continue;
         const kind = kw.toUpperCase().replace(/\s+/g, '');
-        let onto = ab.params.Choices ? g.inZone('battlefield').filter((o) => matchesFilter(fc, ab.params.Choices, o)) : subjects(ctx, ab, 'Self').objects.filter((o) => o.zone === 'battlefield');
+        let onto = ab.params.Choices ? g.inZone('battlefield').filter((o) => matchesFilter(fc, ab.params.Choices, o)) : subjects(ctx, ab, 'Self').objects.filter((o) => o.zone === 'battlefield' || (ctx.scratch.replacedCard as { id: string } | undefined)?.id === o.id);
         if (ab.params.Choices && onto.length > 1) onto = yield* chooseCards(ctx, ctx.controller, onto, 1, 1, `${ctx.sourceName}: choose a creature for a ${kw.toLowerCase()} counter`);
         for (const o of onto) total += yield* putCountersOn(ctx, { kind: 'object', id: o.id }, kind, num(ctx, ab, 'CounterNum', 1));
       }

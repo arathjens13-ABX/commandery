@@ -232,6 +232,8 @@ function* activateManaAbilityInner(g: G, player: PlayerId, obj: GameObject, abId
   const scratch: Record<string, unknown> = {};
   const ok = yield* payParts(g, player, obj, pc, x, ctx, scratch, false);
   if (!ok) return false;
+  // "mana of any type the sacrificed land could produce" (Squandered Resources)
+  ctx.scratch = scratch;
   const before = { ...g.player(player).mana };
   yield* runChain(ctx, ab);
   // what this activation produced (Mana Reflection / Zendikar Resurgent: "add one mana of any type that land produced")
@@ -1142,7 +1144,8 @@ export function castOptionsFor(g: G, player: PlayerId, obj: GameObject): CastOpt
     // Beam me up {cost}: cast it from the graveyard for that cost by also returning a creature you control to its owner's hand; it is then exiled
     for (const k of f.keywords) {
       if (keywordName(k) !== 'Beam me up') continue;
-      const pcs = parseCosts(`${keywordArg(k).split(':')[0]} Return<1/Creature.YouCtrl/creature you control>`);
+      const own = keywordArg(k).split(':')[0] || (f.manaCost ?? '').replace(/\{([^}]+)\}/g, ' $1').trim(); // Scotty: "equal to that spell's mana cost"
+      const pcs = parseCosts(`${own} Return<1/Creature.YouCtrl+canBeBeamedUp/creature you control>`);
       if (pcs.unsupported.length) continue;
       out.push({ obj, faceIndex: 0, alt: 'beammeup', label: `${f.name} (beam me up)`, slots: pcs.slots, hasX: pcs.hasX, extra: pcs, castFrom: 'graveyard', commander: false });
     }
@@ -1511,7 +1514,7 @@ export function legalActions(g: G, player: PlayerId): ActionAux[] {
   // special actions: turn a face-down permanent face up (116.2b)
   for (const o of g.battlefieldOf(player)) {
     if (!o.faceDown || o.phasedOut) continue;
-    const opts = faceUpCosts(g, o);
+    const opts = faceUpCosts(g, o, player);
     for (let i = 0; i < opts.length; i++) {
       const pcs = opts[i].pc;
       if (pcs.unsupported.length || !canPayParts(g, player, o, pcs, 0)) continue;
@@ -1543,14 +1546,17 @@ export function legalActions(g: G, player: PlayerId): ActionAux[] {
 
 interface FaceUpOption { pc: ParsedCosts; text: string; megamorph: boolean }
 /** Costs to turn a face-down permanent face up (Morph / Megamorph / Disguise keywords of its real face). */
-function faceUpCosts(g: G, o: GameObject): FaceUpOption[] {
+function faceUpCosts(g: G, o: GameObject, player: PlayerId): FaceUpOption[] {
   const out: FaceUpOption[] = [];
+  const extra = staticAmount(g, 'RaiseCost', o, { player, morphUp: true }) - staticAmount(g, 'ReduceCost', o, { player, morphUp: true });
+  const adj = (pc: ParsedCosts): ParsedCosts => (extra ? { ...pc, slots: addGeneric(pc.slots, extra) } : pc);
   const f = g.face(o);
   for (const k of f.keywords) {
     const n = keywordName(k);
     if (n !== 'Morph' && n !== 'Megamorph' && n !== 'Disguise') continue;
     const cost = keywordArg(k);
-    out.push({ pc: parseCosts(cost), text: parseCosts(cost).manaText || cost, megamorph: n === 'Megamorph' });
+    const pc = adj(parseCosts(cost));
+    out.push({ pc, text: extra ? slotsToText(pc.slots) : pc.manaText || cost, megamorph: n === 'Megamorph' });
   }
   // 701.40b: a manifested creature card can be turned face up for its mana cost
   if (o.manifested && f.types.cardTypes.includes('Creature') && f.manaCost) {
@@ -1577,7 +1583,7 @@ export function* performSpecial(g: G, player: PlayerId, act: ActionAux): Gen<boo
   }
   const o = g.obj(act.objId!);
   if (!o || !o.faceDown || o.controller !== player) return false;
-  const opt = faceUpCosts(g, o)[act.abIdx ?? 0];
+  const opt = faceUpCosts(g, o, player)[act.abIdx ?? 0];
   if (!opt) return false;
   const snap = structuredClone(g.s);
   const ctx = ctxForSource(g, o, g.face(o).svars);
@@ -1658,7 +1664,7 @@ export function activationAllowed(g: G, player: PlayerId, o: GameObject, c: Char
   const s = g.s;
   // Forecast (702.57): from your hand, only during your upkeep and only once each turn
   if (p.Forecast === 'True' && (s.step !== 'upkeep' || s.activePlayer !== player || (s.abilityUses[`act:${o.id}:${idx}@${s.turn}`] ?? 0) >= 1)) return false;
-  const zones = (p.ActivationZone ?? (p.Forecast === 'True' ? 'Hand' : 'Battlefield')).toLowerCase().split(',').map((z) => z.trim());
+  const zones = ((p.ActivationZone ?? (p.Forecast === 'True' ? 'Hand' : 'Battlefield')) + (p.AdditionalActivationZone ? `,${p.AdditionalActivationZone}` : '')).toLowerCase().split(',').map((z) => z.trim());
   if (!zones.includes(o.zone)) return false;
   if (p.Activator) {
     if (o.zone !== 'battlefield' || !matchesFilter(filterCtxFor(g, o.controller, o, c.svars), p.Activator, player)) return false;
@@ -1681,7 +1687,7 @@ export function activationAllowed(g: G, player: PlayerId, o: GameObject, c: Char
     }
     if (loyalty && (s.abilityUses[`pw:${o.id}@${s.turn}`] ?? 0) >= (queryStatic(g, 'NumLoyaltyAct', o) ? 2 : 1)) return false;
   }
-  if (p.PlayerTurn === 'True' && s.activePlayer !== player) return false;
+  if (p.PlayerTurn === 'True' && s.activePlayer !== player && !(p.Foretold === 'True' && queryStatic(g, 'ForetellAnyTurn', player))) return false;
   if (p.OpponentTurn === 'True' && s.activePlayer === player) return false;
   if (!phaseRestrictionOk(g, p)) return false;
   // Power-up (702.183): activate only once (for this object); costs less by its mana cost if it entered this turn
@@ -2428,7 +2434,7 @@ export function* activateAbility(g: G, player: PlayerId, objId: ObjectId, abIdx:
   s.stack.push(item);
   g.log(`${g.pn(player)} activates ${g.r(obj)}: ${item.text || ab.api}`, { kind: 'action', player });
   g.touch();
-  emit(g, { type: 'AbilityCast', card: obj.id, player, extra: { stackId: item.id, manaSpent: spent?.total ?? 0 } });
+  emit(g, { type: 'AbilityCast', card: obj.id, cardLki: g.s.lki[obj.id], player, extra: { stackId: item.id, manaSpent: spent?.total ?? 0 } });
   announceTargets(g, item);
   return true;
 }

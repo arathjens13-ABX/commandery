@@ -13,6 +13,7 @@ export function manaKindsOf(g: G, o: GameObject): string[] {
   const out: string[] = [];
   for (const t of ['Treasure', 'Cave', 'Desert']) if (c.subtypes.includes(t)) out.push(t);
   if (c.supertypes.some((s) => s.toLowerCase() === 'snow')) out.push('Snow');
+  if (c.types.includes('creature')) out.push('Creature');
   // "if mana from CARDNAME was spent to cast it"
   if (c.triggers.some((t) => t.raw.includes('ManaFromCard'))) out.push(`card:${o.id}`);
   return out;

@@ -35,11 +35,11 @@ export function* copySpellOnStack(g: G, item: StackItem, controller: PlayerId, o
     isToken: true, cast: orig.cast ? { ...orig.cast } : undefined, chosen: { ...orig.chosen },
   });
   // "copy that spell, except the copy isn't legendary" (Osgood, The Sixth Doctor)
-  if (opts.nonLegendary) { const f = structuredClone(g.face(orig)); f.types.supertypes = f.types.supertypes.filter((t) => t !== 'Legendary'); o.copyFace = f; }
+  if (opts.nonLegendary) { const f = structuredClone(g.copiableFace(orig)); f.types.supertypes = f.types.supertypes.filter((t) => t !== 'Legendary'); o.copyFace = f; }
   // "except the copy is red" (Fork), "except it's a 1/1 Spirit in addition to its other types" (Donal, Herald of Wings)
   const e = opts.edit;
   if (e && (e.SetColor || e.AddTypes || e.SetPower || e.SetToughness)) {
-    const f = structuredClone(o.copyFace ?? g.face(orig));
+    const f = structuredClone(o.copyFace ?? g.copiableFace(orig));
     const COL: Record<string, Color> = { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' };
     if (e.SetColor) f.colors = e.SetColor.split(/\s*[,&]\s*/).map((c) => COL[c.toLowerCase()]).filter(Boolean);
     if (e.AddTypes) for (const t of e.AddTypes.split(/\s*[&,]\s*/).filter(Boolean)) if (!f.types.subtypes.includes(t) && !f.types.cardTypes.includes(t)) f.types.subtypes.push(t);

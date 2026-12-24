@@ -203,11 +203,12 @@ export function* declareAttackers(g: G): Gen<void> {
   yield* payAttackTaxes(g, ap, declared);
   yield* formBands(g, decider ?? ap, declared);
   s.combat.attackers = declared;
+  for (const a of declared) if (list.find((x) => x.id === a.id)?.mustAttack) a.forced = true;
   { const t = (s.turnInfo.tally ??= {}); for (const a of declared) { const ao = g.obj(a.id); if (ao) (ao.special ??= {}).lastAttackTurn = s.turn; t[`attacked:${ap}>${a.defender}`] = 1; t[`atkby:${a.id}>${a.defender}`] = 1; t[`atkcount:${a.id}`] = (t[`atkcount:${a.id}`] ?? 0) + 1; } }
   s.combat.attackersDeclared = true;
   for (const a of declared) {
     const o = g.mustObj(a.id);
-    if (!hasKeyword(chars(g, o), 'Vigilance')) tapObject(g, o, true, { attacker: true });
+    if (!hasKeyword(chars(g, o), 'Vigilance') && !queryStatic(g, 'AttackVigilance', o)) tapObject(g, o, true, { attacker: true });
     o.flags['attacked'] = true;
     s.turnInfo.attacked.push(o.id);
   }
@@ -507,6 +508,9 @@ export function* declareBlockers(g: G): Gen<void> {
       for (const b of a.blockedBy) emit(g, { type: 'Blocks', card: b, attackers: [a.id], blockers: [b] });
     } else emit(g, { type: 'AttackerUnblocked', card: a.id, attackers: [a.id], defender: a.target.kind === 'player' ? a.target : { kind: 'player', id: a.defender } });
   }
+  // "Whenever one or more creatures block" (Tide of War): once per combat
+  const blocked = combat.attackers.filter((a) => a.blockedBy.length);
+  if (blocked.length) emit(g, { type: 'BlockersDeclared', blockers: [...new Set(blocked.flatMap((a) => a.blockedBy))], attackers: blocked.map((a) => a.id) });
   // "Whenever one or more creatures … attack you and aren't blocked" (Coveted Jewel): once per defending player
   const byDef = new Map<string, ObjectId[]>();
   for (const a of combat.attackers) if (!a.blocked) { const d = a.target.kind === 'player' ? a.target.id : a.defender; byDef.set(d, [...(byDef.get(d) ?? []), a.id]); }
@@ -553,7 +557,9 @@ interface Assignment {
 function combatPower(g: G, o: GameObject, c: ReturnType<typeof chars>): number {
   if (queryStatic(g, 'AssignNoCombatDamage', o)) return 0;
   if (queryStatic(g, 'CombatDamageToughness', o)) return c.toughness ?? 0;
-  return c.power ?? 0;
+  const pw = c.power ?? 0;
+  // "if its power is negative, it assigns combat damage as though its power were positive" (Loot, the Anomaly)
+  return pw < 0 && queryStatic(g, 'CombatDamageNegatePower', o) ? -pw : pw;
 }
 
 export function* combatDamage(g: G, step: 'first' | 'regular'): Gen<void> {

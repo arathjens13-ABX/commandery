@@ -30,6 +30,7 @@ registerReplacement('TurnFaceUp', {
 
 /** Runs the "as it is turned face up" replacements for a permanent that was just turned face up. */
 export function* turnedFaceUp(g: G, o: GameObject): Gen<void> {
+  (g.s.turnInfo.tally ??= {})[`faceup:${o.id}`] = 1; // "a creature that was turned face up this turn"
   yield* applyReplacements(g, { type: 'TurnFaceUp', card: o.id, player: o.controller } as never);
 }
 

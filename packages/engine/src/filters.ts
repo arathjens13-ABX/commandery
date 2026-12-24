@@ -87,7 +87,10 @@ export function parseFilter(spec: string): ParsedAlt[] {
   let r = parseCache.get(spec);
   if (r) return r;
   // a comma inside a card name is written "; " ("namedBruna; the Fading Light"): that is not another alternative
-  r = splitTop(spec.replace('HasCardsInCommand_Effect.named', 'HasCardsInCommand_Effect_named').replace(/((?:named|sharesNameWith )[^,.+;]*); /g, '$1 '), /[,;]/).map((alt) => {
+  // "TriggeredCard.canProduceSameManaTypeWith+Land" (Mana Web): lands compared with that card, not the card itself
+  const spec0 = spec.replace(/^TriggeredCard\.canProduceSameManaTypeWith\+Land$/, 'Land.canProduceSameManaTypeWithTriggered')
+    .replace('HasCardsInExile_Card.ExiledWithSource_', 'HasCardsInExile_Card~ExiledWithSource_');
+  r = splitTop(spec0.replace('HasCardsInCommand_Effect.named', 'HasCardsInCommand_Effect_named').replace(/((?:named|sharesNameWith )[^,.+;]*); /g, '$1 '), /[,;]/).map((alt) => {
     alt = alt.trim();
     // an inner filter handed on by a property word ("Card~Self")
     alt = alt.replace(/^(Card|Creature|Permanent|Artifact|Land|Enchantment|Equipment)~/, '$1.');
@@ -99,7 +102,7 @@ export function parseFilter(spec: string): ParsedAlt[] {
     const dot = alt.indexOf('.');
     const type = dot < 0 ? alt : alt.slice(0, dot);
     // "ControlledBy Player.<prop>" keeps its player filter together (Steel Hellkite)
-    const rest = dot < 0 ? '' : alt.slice(dot + 1).replace(/\b(ControlledBy|OwnedBy|attacking) (Player|Opponent)\./g, '$1 $2~').replace(/\bCastSa Spell\.(\w+)/g, 'CastSa Spell~$1').replace(/\bEnchantedBy Aura\.(\w+)/g, 'EnchantedBy Aura~$1').replace(/(ThisTurnBy |ThisGameBy )(\w+)\./g, '$1$2~')
+    const rest = dot < 0 ? '' : alt.slice(dot + 1).replace(/\b(ControlledBy|OwnedBy|attacking) (Player|Opponent)\./g, '$1 $2~').replace(/\bhasAbility Activated\.otherAbility/g, 'hasAbility Activated~otherAbility').replace(/\bCastSa Spell\.(\w+)/g, 'CastSa Spell~$1').replace(/\bEnchantedBy Aura\.(\w+)/g, 'EnchantedBy Aura~$1').replace(/(ThisTurnBy |ThisGameBy )(\w+)\./g, '$1$2~')
       // "AttachedTo Card.Self", "blockingValid Creature.EquippedBy": what follows the inner type belongs to the inner filter
       .replace(/((?:With|To|Valid) (?:Card|Creature|Permanent|Artifact|Land|Enchantment|Equipment))\./g, '$1~')
       // "controlsCreature.powerGE4" / "controlsCreature.attacking Player~EnchantedBy": the inner filter stays with controls
@@ -256,7 +259,7 @@ export function unknownFilterParts(spec: string): string[] {
   const out: string[] = [];
   // read whole by the CantBlockBy static (Nightkin Ambusher)
   if (spec === 'Player.Condition Counters.RAD') return out;
-  for (const alt of parseFilter(spec)) {
+  for (const alt of spec.split(' & ').flatMap(parseFilter)) {
     const saSpec = ['Activated', 'SpellAbility', 'Ability'].includes(alt.type.trim());
     for (const p of alt.props) {
       let t = p.text;
@@ -264,8 +267,14 @@ export function unknownFilterParts(spec: string): string[] {
       // ability filters (ValidSA$ Activated.Equip): see triggers/abilityCast.ts saMatches
       // ValidSA$ Spell.MayPlaySource / Spell.Kicked ... on cast triggers: see triggers/spellCast.ts spellSaMatches
       if (['Spell', 'Instant', 'Sorcery'].includes(alt.type.trim()) && ['MayPlaySource', 'Kicked', 'Flashback', 'Dash', 'Blitz', 'Warp', 'singleTarget', 'Modal', 'ManaFromCard', 'StrictlySelf'].includes(t) || /^numTargets (EQ|GE|LE)\d+$/.test(t)) continue;
+      // Triggered.Ward: the DisableTriggers static (Nowhere to Run); Triggered.Modular: the AddCounter replacement (Zabaz)
+      if (['Ward', 'Modular'].includes(t) && alt.type.trim() === 'Triggered') continue;
+      // cost statics on special actions (statics/costs.ts), a cycling draw (replacements/draw.ts), mana from creatures (triggers/spellCast.ts)
+      if (['Unlock', 'MorphUp'].includes(t) && alt.type.trim() === 'Static') continue;
+      if (['Buyback'].includes(t) || /^ManaFromCreature_\d+$/.test(t)) continue;
+      if (spec === 'Activated.Cycling+nonLand') continue;
       if (t === 'LastChapter' && ['Ability', 'Triggered'].includes(alt.type.trim())) continue; // read by the AbilityResolves trigger (Tom Bombadil)
-      if (saSpec) { if (SA_PROPS.has(t) || /^ManaSpent ?(GE|LE|EQ)\d+$/.test(t)) continue; out.push(t); continue; }
+      if (saSpec) { if (SA_PROPS.has(t) || /^ManaSpent ?(GE|LE|EQ)\d+$/.test(t) || /^CountersRemovedToPayGE\d+$/.test(t)) continue; out.push(t); continue; }
       if (getFilterProp(t)) continue;
       // generic type/color/subtype words are fine: start with capital (or non + capital)
       if (/^non[A-Z]/.test(t) && getFilterProp(t.slice(3))) continue;
@@ -275,7 +284,7 @@ export function unknownFilterParts(spec: string): string[] {
   }
   return out;
 }
-const SA_PROPS = new Set(['MayPlaySource', 'ManaAbility', 'Loyalty', 'Ninjutsu', 'Exhaust', 'PowerUp', 'Equip', 'Cycling', 'Crew', 'Vehicle', 'Mount', 'Saddle', 'Boast', 'SacrificedToPay', 'ManaFromTreasure', 'ManaFromCard', 'StrictlySelf', 'hasTapCost', 'YouCtrl', 'OppCtrl']);
+const SA_PROPS = new Set(['MayPlaySource', 'ManaAbility', 'Loyalty', 'Ninjutsu', 'Exhaust', 'PowerUp', 'Equip', 'Cycling', 'Crew', 'Vehicle', 'Mount', 'Saddle', 'Boast', 'SacrificedToPay', 'ManaFromTreasure', 'ManaFromCard', 'StrictlySelf', 'hasTapCost', 'YouCtrl', 'OppCtrl', 'Outlast', 'Embalm', 'Eternalize', 'Backup', 'Station', 'Spacecraft']);
 /** A word wordMatch understands: card type, colour, or a type the database has seen (else it would silently match nothing). */
 function knownWord(l: string): boolean {
   if (CARD_TYPES.has(l) || COLOR_NAME[l] || ['permanent', 'token', 'colorless', 'multicolor', 'multicolored', 'monocolor', 'monocolored', 'card'].includes(l)) return true;

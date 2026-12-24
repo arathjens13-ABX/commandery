@@ -14,6 +14,7 @@ import { staticFc } from './common.js';
 
 const COND = ['EffectZone', 'Description', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone'];
 
+export const FLASH_IF = /^Spell\.(IsTargeting|XCost|Teamwork)/;
 registerStatic('CastWithFlash', {
   handledParams: ['ValidCard', 'ValidSpell', 'ValidSA', 'Caster', 'Activator', 'Phases', 'PlayerTurn', ...COND],
   applies(sc, subject, extra) {
@@ -37,6 +38,8 @@ registerStatic('CastWithFlash', {
     if (ab) return false;
     // "You may cast Hero spells as though they had flash"
     if (sa === 'Spell.Hero' && !chars(sc.g, subject).subtypes.includes('Hero')) return false;
+    // "... as though it had flash if it targets a commander", "if X is 3 or less", "if it's cast using teamwork": not offered early
+    if (sa && FLASH_IF.test(sa)) return false;
     const key = sc.st.params.ValidCard !== undefined ? 'ValidCard' : 'ValidSpell';
     return matchSubject(sc, key, subject);
   },

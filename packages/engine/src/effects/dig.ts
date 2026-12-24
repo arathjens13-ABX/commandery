@@ -1,3 +1,5 @@
+import { staticEffectMods } from './changeZone.js';
+import { addEffect } from '../effectsUtil.js';
 import { topSlice } from '../util.js';
 import { EngineUnsupported } from '../resolve.js';
 import { resolveDefined } from '../defined.js';
@@ -15,7 +17,7 @@ import { describeFilter } from '../text.js';
 import { imprintMoved } from './changeZone.js';
 
 registerEffect('Dig', {
-  handledParams: ['PrimaryPrompt', 'Chooser', 'Choser', 'SetChosenPlayer', 'DigNum', 'ChangeNum', 'ChangeValid', 'DestinationZone', 'DestinationZone2', 'LibraryPosition', 'LibraryPosition2', 'Reveal', 'RestRandomOrder', 'Optional', 'Defined', 'ValidTgts', 'Mandatory', 'NoReveal', 'SelectPrompt', 'AnyNumber', 'ForceRevealToController', 'RememberRevealed', 'RememberChanged', 'Tapped', 'Imprint', 'ExileFaceDown', 'LinkToSource', 'WithMayLook', 'SkipReorder', 'NoLooking', 'OptionalAbilityPrompt', 'PromptToSkipOptionalAbility', 'WithTotalCMC', 'WithDifferentPowers', 'Attacking', 'FaceDown', 'FaceDownPower', 'FaceDownToughness', 'FaceDownSetType', 'GainControl', 'RevealOptional', 'ExileWithCounters', 'DestZone2Optional', 'FromBottom', 'WithCounters', 'ForceReveal', 'DefinedExiler', 'ForEachColorPair'],
+  handledParams: ['RandomChange', 'StaticEffect', 'PrimaryPrompt', 'Chooser', 'Choser', 'SetChosenPlayer', 'DigNum', 'ChangeNum', 'ChangeValid', 'DestinationZone', 'DestinationZone2', 'LibraryPosition', 'LibraryPosition2', 'Reveal', 'RestRandomOrder', 'Optional', 'Defined', 'ValidTgts', 'Mandatory', 'NoReveal', 'SelectPrompt', 'AnyNumber', 'ForceRevealToController', 'RememberRevealed', 'RememberChanged', 'Tapped', 'Imprint', 'ExileFaceDown', 'LinkToSource', 'WithMayLook', 'SkipReorder', 'NoLooking', 'OptionalAbilityPrompt', 'PromptToSkipOptionalAbility', 'WithTotalCMC', 'WithDifferentPowers', 'Attacking', 'FaceDown', 'FaceDownPower', 'FaceDownToughness', 'FaceDownSetType', 'GainControl', 'RevealOptional', 'ExileWithCounters', 'DestZone2Optional', 'FromBottom', 'WithCounters', 'ForceReveal', 'DefinedExiler', 'ForEachColorPair'],
   aiKind: 'draw',
   *resolve(ctx, ab) {
     const g = ctx.g;
@@ -70,7 +72,8 @@ registerEffect('Dig', {
         const pool = cmcCap === undefined ? matching : matching.filter((o) => chars(g, o).cmc <= cmcCap);
         const mp = Math.min(changeNum, pool.length);
         const rule = cmcCap !== undefined ? totalRule(g, pool, 'mana value', cmcCap) : p.WithDifferentPowers === 'True' ? distinctRule(g, pool, 'power') : undefined;
-        picked = yield* chooseCards(ctx, chooser, pool, optional || cmcCap !== undefined ? 0 : mp, mp, (p.SelectPrompt ?? p.OptionalAbilityPrompt ?? 'Choose a card') + (cmcCap !== undefined ? ` (total mana value ${cmcCap} or less)` : ''), 'other', rule);
+        if (p.RandomChange === 'True') picked = g.shuffleArr([...pool]).slice(0, mp); // "exile four of them at random" (Orcish Librarian)
+        else picked = yield* chooseCards(ctx, chooser, pool, optional || cmcCap !== undefined ? 0 : mp, mp, (p.SelectPrompt ?? p.OptionalAbilityPrompt ?? 'Choose a card') + (cmcCap !== undefined ? ` (total mana value ${cmcCap} or less)` : ''), 'other', rule);
         }
       }
       const pickedIds = new Set(picked.map((o) => o.id));
@@ -112,6 +115,12 @@ registerEffect('Dig', {
         }
         // "put it onto the battlefield tapped and attacking" (Arthur, Marigold Knight)
         if (m && dest === 'battlefield' && p.Attacking === 'True' && g.s.combat) yield* enterAttacking(g, m, {});
+        // "That permanent is an enchantment in addition to its other types" (Arbiter of the Ideal)
+        if (m && dest === 'battlefield' && p.StaticEffect) {
+          const mods = staticEffectMods(ctx, p.StaticEffect);
+          if (!mods) throw new EngineUnsupported('Dig StaticEffect');
+          addEffect(g, { controller: ctx.controller, source: ctx.source?.id, duration: 'forever', objs: [m.id], mods });
+        }
         if (m && p.WithMayLook === 'True' && m.faceDown) (m.special ??= {}).lookBy = ctx.controller;
         if (m && p.RememberChanged === 'True') ctx.remembered.push(m.id);
         // "exile one with a hatching counter on it" (Evelyn, Karn): with two piles, the counter goes on the exiled one

@@ -20,7 +20,7 @@ import { queryStatic } from '../statics.js';
 import type { Ctx } from '../registry.js';
 
 registerEffect('AddTurn', {
-  handledParams: ['NumTurns', 'Defined', 'ValidTgts', 'ExtraTurnDelayedTrigger', 'ExtraTurnDelayedTriggerExecute', 'SkipUntap'],
+  handledParams: ['ShowMessage', 'NumTurns', 'Defined', 'ValidTgts', 'ExtraTurnDelayedTrigger', 'ExtraTurnDelayedTriggerExecute', 'SkipUntap'],
   *resolve(ctx, ab) {
     const n = num(ctx, ab, 'NumTurns', 1);
     // Final Fortune: "... at the beginning of that turn's end step, you lose the game"
@@ -117,6 +117,11 @@ registerEffect('Connive', {
       const o = g.obj(o0.id);
       if (!o || o.zone !== 'battlefield') continue;
       const who = o.controller;
+      // "If a creature you control would connive, instead you draw a card, then that creature connives" (Leader, Super-Genius)
+      for (const src of g.battlefieldOf(who)) {
+        const c = chars(g, src);
+        for (const r of c.replacements) if (r.api === 'Connive' && matchesFilter(filterCtxFor(g, src.controller, src, c.svars), r.params.ValidCard ?? 'Card', o)) yield* drawCards(g, who, 1);
+      }
       for (let i = 0; i < n; i++) {
         yield* drawCards(g, who, 1);
       }
@@ -233,7 +238,16 @@ registerEffect('RevealHand', {
 });
 
 /** One flip that is won when the coin matches the (engine-made) call. Krark's Thumb: flip two coins and keep the better result. */
-function flipWon(g: Ctx['g'], who: PlayerId): boolean {
+/** Edgar, King of Figaro: this player's first coins of the turn come up heads and win. All coins of one effect count as flipped together. */
+function riggedFlips(ctx: Ctx, players: PlayerId[]): Set<PlayerId> {
+  const g = ctx.g;
+  const out = new Set(players.filter((p) => queryStatic(g, 'FlipCoinMod', p)));
+  const t = (g.s.turnInfo.tally ??= {});
+  for (const p of players) t[`flips:${p}`] = (t[`flips:${p}`] ?? 0) + 1;
+  return out;
+}
+function flipWon(g: Ctx['g'], who: PlayerId, rigged: Set<PlayerId>): boolean {
+  if (rigged.has(who)) return true;
   const doubled = queryStatic(g, 'FlipCoinDoubler', who);
   const call = g.coin();
   const a = g.coin();
@@ -249,6 +263,7 @@ registerEffect('FlipCoin', {
     const p = ab.params;
     const flippers = p.Flipper ? playersOf(ctx, { ...ab, params: { Defined: p.Flipper } }, 'You') : [ctx.controller];
     const times = p.Amount !== undefined ? evalNum(ctx, p.Amount) : 1;
+    const rigged = riggedFlips(ctx, p.ForEachPlayer ? [ctx.controller] : flippers);
     const run = function* (name: string | undefined) {
       if (!name) return;
       const sub = svarAbility(ctx.svars, name);
@@ -263,7 +278,7 @@ registerEffect('FlipCoin', {
       let wins = 0;
       const lost: string[] = [];
       for (const pl of each) {
-        const won = flipWon(g, ctx.controller);
+        const won = flipWon(g, ctx.controller, rigged);
         g.log(`${g.pn(ctx.controller)} flips a coin for ${g.pn(pl)} and ${won ? 'wins' : 'loses'} the flip.`);
         emit(g, { type: 'FlippedCoin', player: ctx.controller, extra: { won } });
         if (won) wins++; else lost.push('p:' + pl);
@@ -292,7 +307,7 @@ registerEffect('FlipCoin', {
       for (const who of flippers) {
         let wins = 0;
         for (let i = 0; i < 200; i++) {
-          const won = flipWon(g, who);
+          const won = flipWon(g, who, rigged);
           g.log(`${g.pn(who)} flips a coin and ${won ? 'wins' : 'loses'} the flip.`);
           emit(g, { type: 'FlippedCoin', player: who, extra: { won } });
           if (!won) break;
@@ -311,7 +326,7 @@ registerEffect('FlipCoin', {
       for (const who of flippers) {
         let wins = 0;
         for (let i = 0; i < times; i++) {
-          const won = flipWon(g, who);
+          const won = flipWon(g, who, rigged);
           g.log(`${g.pn(who)} flips a coin and ${won ? 'wins' : 'loses'} the flip.`);
           emit(g, { type: 'FlippedCoin', player: who, extra: { won } });
           if (won) wins++;
@@ -325,8 +340,8 @@ registerEffect('FlipCoin', {
     }
     for (const who of flippers) {
       for (let i = 0; i < times; i++) {
-        let heads = g.coin();
-        if (queryStatic(g, 'FlipCoinDoubler', who)) {
+        let heads = rigged.has(who) || g.coin();
+        if (!rigged.has(who) && queryStatic(g, 'FlipCoinDoubler', who)) {
           const other = g.coin();
           if (other !== heads) {
             // two coins, ignore one: the flipper picks which result stands
@@ -339,7 +354,7 @@ registerEffect('FlipCoin', {
         if (p.NoCall === 'True') { emit(g, { type: 'FlippedCoin', player: who, extra: { heads } }); yield* run(heads ? p.HeadsSubAbility : p.TailsSubAbility); }
         else {
           // the call has no effect on the odds, so it is made by the engine: the flipper "wins" when the coin matches the call
-          const call = g.coin();
+          const call = rigged.has(who) ? heads : g.coin();
           emit(g, { type: 'FlippedCoin', player: who, extra: { heads, won: call === heads } });
           yield* run(call === heads ? p.WinSubAbility : p.LoseSubAbility);
         }
@@ -486,3 +501,5 @@ registerReplacement('Explore', {
     return { ev: { ...ev, amount: (ev.amount ?? 1) + Math.max(0, parseInt(sub?.params.Num ?? '2', 10) - 1) } };
   },
 });
+// applied by the Connive effect above
+registerReplacement('Connive', { handledParams: ['ActiveZones', 'ValidCard', 'ReplaceWith', 'Description'], applies() { return false; }, *apply(_rc, ev) { return { ev }; } });

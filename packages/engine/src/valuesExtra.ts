@@ -138,6 +138,12 @@ registerValue('TargetedObjects$Amount', (ctx) => { const all = Object.values(ctx
 registerValue('TriggeredPlayersTargets$Amount', (ctx) => (ctx.event?.target?.kind === 'player' ? 1 : 0));
 // "two or more players have lost the game" (Hot Pursuit, Rampant Frogantua)
 registerValue('PlayerCountHasLost$Amount', (ctx) => ctx.g.s.players.filter((p) => p.status === 'lost').length);
+// "if you or a player you're attacking has the initiative" (Undercellar Sweep), "if that player attacked you" (Faramir)
+registerValue('PlayerCountDefinedTriggeredAttackedTargetAndYou$*', (ctx, _a, full) => {
+  const who = new Set([ctx.controller, ...(ctx.g.s.combat?.attackers ?? []).map((a) => a.target).filter((t) => t.kind === 'player').map((t) => t.id)]);
+  return [...who].filter((p) => matchesFilter(filterCtxOf(ctx), `Player.${full.split('$HasProperty')[1]}`, p)).length;
+});
+registerValue('PlayerCountDefinedTriggeredPlayer$*', (ctx, _a, full) => resolveDefined(ctx, 'TriggeredPlayer').players.filter((p) => matchesFilter(filterCtxOf(ctx), `Player.${full.split('$HasProperty')[1]}`, p)).length);
 // PlayerCount<Who>$<Quality>[ filter]
 const WHO: Record<string, string> = { Opponents: 'Opponent', Players: 'Player', PropertyYou: 'You', Remembered: 'Remembered', RegisteredOpponents: 'Opponent', RememberedController: 'RememberedController', RememberedPlayer: 'Remembered', DefinedNonTriggeredTarget: 'NonTriggeredTarget', DefinedNonTargetedController: 'NonTargetedController', DefinedRegistered: 'Player', 'DefinedRegistered.Other': 'Opponent', DefinedTriggeredAttackedTarget: 'TriggeredAttackedTarget', DefinedTriggeredSourceController: 'TriggeredSourceController', DefinedTriggeredCardOwner: 'TriggeredCardOwner', DefinedRememberedOwner: 'RememberedOwner', RememberedOwner: 'RememberedOwner', ThisTargetedPlayer: 'TargetedPlayer', TargetedPlayer: 'TargetedPlayer', Other: 'Opponent', '': 'Player' };
 for (const [who, def] of Object.entries(WHO)) {
@@ -635,3 +641,5 @@ registerValue('Count$IsPrime', (ctx, arg) => {
   for (let d = 2; d * d <= n; d++) if (n % d === 0) prime = false;
   return prime ? evalNum(ctx, then) : evalNum(ctx, other);
 });
+// "the first time you flip one or more coins each turn" (Edgar, King of Figaro)
+registerValue('Count$YouFlipThisTurn', (ctx) => ctx.g.s.turnInfo.tally?.[`flips:${ctx.controller}`] ?? 0);

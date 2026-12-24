@@ -209,7 +209,7 @@ registerEffect('Branch', {
 });
 
 registerEffect('Bookkeeping', {
-  handledParams: ['RememberObjects', 'ForgetObjects', 'ImprintCards', 'ForgetImprinted', 'RememberAll', 'RememberZone', 'UnlessCost', 'UnlessPayer', 'Defined', 'NoteCards', 'NoteCardsFor', 'ClearNotedCardsFor'],
+  handledParams: ['ShowCurrentCard', 'RememberObjects', 'ForgetObjects', 'ImprintCards', 'ForgetImprinted', 'RememberAll', 'RememberZone', 'UnlessCost', 'UnlessPayer', 'Defined', 'NoteCards', 'NoteCardsFor', 'ClearNotedCardsFor'],
   *resolve(ctx, ab) {
     const p = ab.params;
     const g = ctx.g;

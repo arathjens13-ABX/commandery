@@ -43,7 +43,9 @@ export function activeStatics(g: G, mode: string, also?: GameObject): StaticCtx[
 
 /** True if any active static of `mode` applies to `subject`. */
 export function queryStatic(g: G, mode: string, subject: GameObject | PlayerId | null, extra?: Record<string, unknown>): boolean {
-  for (const sc of activeStatics(g, mode)) {
+  // "you may cast this spell as though it had flash if ..." is printed on the card being cast, still in the hand
+  const own = mode === 'CastWithFlash' && subject && typeof subject !== 'string' ? subject : undefined;
+  for (const sc of activeStatics(g, mode, own)) {
     const h = getStatic(mode);
     if (h?.applies && h.applies(sc, subject, extra)) return true;
   }

@@ -1,3 +1,4 @@
+import { changedFace } from './textChange.js';
 import { stepMatches } from './phases.js';
 // Layered characteristic computation (CR 613; PLAN §4.1). Dependencies are not modelled (documented simplification).
 // Results are memoised per state `ver` (bumped by G.touch()).
@@ -409,7 +410,7 @@ function applyInstLayerPart(g: G, e: EffInst, o: GameObject, c: Chars, layer: st
   switch (layer) {
     case 'copy':
       if (m.copyFace) {
-        const f = m.copyFace;
+        const f = o.textMods || o.textBox ? changedFace(g.s, o, m.copyFace) : m.copyFace;
         const pc = parseManaCost(f.manaCost);
         c.name = f.name; c.manaCost = f.manaCost; c.cmc = pc.cmc; c.colors = [...f.colors];
         c.supertypes = [...f.types.supertypes]; c.types = f.types.cardTypes.map((t) => t.toLowerCase()); c.subtypes = [...f.types.subtypes];
@@ -521,7 +522,8 @@ function applyInstLayerPart(g: G, e: EffInst, o: GameObject, c: Chars, layer: st
 
 /** Parse "Mode$ X | k$ v" / "DB$ ..." inline script text into a ScriptAbility. */
 export function parseInlineScript(line: string, kind: 'T' | 'AB' | 'S' | 'R' | 'DB' | 'SP'): ScriptAbility | null {
-  const parts = splitTop(line, ' | ').map((x) => x.trim());
+  // a script line may miss the blank after a bar ("DigUntil |Valid$ Card": Exploratory Mission)
+  const parts = splitTop(line.replace(/ \|(?=[A-Za-z]+\$)/g, ' | '), ' | ').map((x) => x.trim());
   const params: Record<string, string> = {};
   let api = '';
   let k: ScriptAbility['kind'] = kind;

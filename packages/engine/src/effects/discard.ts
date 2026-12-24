@@ -61,7 +61,8 @@ registerEffect('Discard', {
         if (one) chosen = yield* chooseCards(ctx, p, typed, 1, 1, `Discard a matching card`);
         else { n = Math.min(n, hand.length); chosen = yield* chooseCards(ctx, p, hand, n, n, `Discard ${n} card${n === 1 ? '' : 's'}`); }
       } else {
-        n = Math.min(n, hand.length);
+        // "discard any number of cards": all of them may go
+        n = ab.params.AnyNumber === 'True' && ab.params.NumCards === undefined ? hand.length : Math.min(n, hand.length);
         chosen = yield* chooseCards(ctx, chooser, hand, ab.params.AnyNumber === 'True' ? 0 : n, n, chooser === p ? `Discard ${n} card${n === 1 ? '' : 's'}` : `${ctx.sourceName}: choose ${n} card${n === 1 ? '' : 's'} for ${g.pn(p)} to discard`);
       }
       const batch: string[] = [];

@@ -14,7 +14,7 @@ import { runAfterMove, type AfterMove } from './replacements/moved.js';
 import { applyLifeGainReplacements, applyAmountReplacements, applyLifeReduced } from './replacements/lifeGain.js';
 import { matchesFilter, filterCtxFor } from './filters.js';
 import { keywordName, keywordArg } from './registry.js';
-import { queryStatic } from './statics.js';
+import { queryStatic, staticAmount } from './statics.js';
 
 export interface MoveOpts {
   /** a card its owner found while searching their library (Opposition Agent) */
@@ -238,7 +238,7 @@ function finishMove(g: G, old: GameObject, lki: LKI, from: ZoneName, dest: ZoneN
   const keepCounters = dest !== 'hand' && dest !== 'library' && Object.keys(old.counters).length > 0 && (lki?.obj ? chars(g, lki.obj) : g.face(old)).statics.some((st) => st.api === 'CountersRemain');
   const ownerZone = dest === 'battlefield' || dest === 'stack' ? (opts.controller ?? old.owner) : old.owner;
   const noo: GameObject = {
-    id: g.newObjId(), cardId: old.cardId, token: old.token, copyFace: (old.token || dest === 'battlefield') ? old.copyFace : undefined, owner: old.owner,
+    id: g.newObjId(), cardId: old.cardId, token: old.token, copyFace: (old.token || dest === 'battlefield') ? old.copyFace : undefined, ...(from === 'stack' && dest === 'battlefield' && old.textMods ? { textMods: old.textMods } : {}), owner: old.owner,
     controller: dest === 'battlefield' || dest === 'stack' ? (opts.controller ?? (dest === 'stack' ? old.controller : old.owner)) : old.owner,
     zone: dest, zoneOwner: ownerZone,
     faceIndex: opts.faceIndex ?? (dest === 'battlefield' || dest === 'stack' ? old.faceIndex : 0),
@@ -342,6 +342,11 @@ export function addCounters(g: G, target: TargetRef, type: string, n: number, pl
     const o = g.obj(target.id);
     if (!o) return 0;
     if (queryStatic(g, 'CantPutCounter', o, { counter: type })) return 0;
+    // "can't have more than seven dream counters on it" (Rasputin Dreamweaver)
+    if (queryStatic(g, 'MaxCounter', o, { counter: type })) {
+      n = Math.min(n, staticAmount(g, 'MaxCounter', o, { counter: type }) - (o.counters[type] ?? 0));
+      if (n <= 0) return 0;
+    }
     // replacement effects (doublers) are applied by the AddCounter effect handler via applyCounterModifiers
     const before = o.counters[type] ?? 0;
     o.counters[type] = before + n;
@@ -563,6 +568,14 @@ export function* dealDamage(g: G, source: GameObject | null, target: TargetRef, 
     if (got > 0) {
       if (opts.combat && g.lifelinkBuf) g.lifelinkBuf.push({ src: srcObj.id, player: srcObj.controller, amt: got });
       else g.log(`${g.pn(srcObj.controller)} gains ${got} life (lifelink from ${g.r(srcObj.id)}).`, { kind: 'game' });
+    }
+  }
+  // "each planeswalker it has dealt damage to this game" (The Fallen)
+  if (srcObj && target.kind === 'object') {
+    const hit = g.obj(target.id);
+    if (hit && chars(g, hit).types.includes('planeswalker')) {
+      const sp = (srcObj.special ??= {}), had = String(sp.hitWalkers ?? '').split(',').filter(Boolean);
+      if (!had.includes(hit.id)) sp.hitWalkers = [...had, hit.id].join(',');
     }
   }
   if (srcObj && target.kind === 'object') (g.s.turnInfo.damageRecv ??= []).push({ to: target.id as ObjectId, src: srcObj.id, amt });

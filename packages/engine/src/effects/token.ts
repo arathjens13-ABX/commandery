@@ -30,7 +30,7 @@ export function* tokenPlan(g: import('../core.js').G, owner: import('@commandery
 
 import { atNextEndStep } from './combatMisc.js';
 registerEffect('Token', {
-  handledParams: ['TokenScript', 'TokenAmount', 'TokenOwner', 'TokenTapped', 'TokenAttacking', 'RememberTokens', 'ImprintTokens', 'TokenRemembered', 'AtEOT', 'LegacyImage', 'PumpKeywords', 'PumpDuration', 'TokenPower', 'TokenToughness', 'ValidTgts', 'Defined', 'AttachedTo', 'TgtPrompt', 'TokenBlocking', 'LockTokenScript', 'TokenColors', 'TokenTypes', 'XMax', 'WithCountersType', 'WithCountersAmount'],
+  handledParams: ['AtEOTCondition', 'AtEOTDesc', 'TokenScript', 'TokenAmount', 'TokenOwner', 'TokenTapped', 'TokenAttacking', 'RememberTokens', 'ImprintTokens', 'TokenRemembered', 'AtEOT', 'LegacyImage', 'PumpKeywords', 'PumpDuration', 'TokenPower', 'TokenToughness', 'ValidTgts', 'Defined', 'AttachedTo', 'TgtPrompt', 'TokenBlocking', 'LockTokenScript', 'TokenColors', 'TokenTypes', 'XMax', 'WithCountersType', 'WithCountersAmount'],
   aiKind: 'token',
   *resolve(ctx, ab) {
     const g = ctx.g;
@@ -96,7 +96,7 @@ registerEffect('Token', {
           }
           if (p.PumpKeywords) addEffect(g, { controller: ctx.controller, duration: 'eot', objs: [tok.id], mods: { addKeywords: p.PumpKeywords.split(/\s*&\s*/) } });
           if (p.AtEOT) {
-            atNextEndStep(ctx, [tok.id], p.AtEOT);
+            atNextEndStep(ctx, [tok.id], p.AtEOT, p.AtEOTCondition);
           }
         }
       }

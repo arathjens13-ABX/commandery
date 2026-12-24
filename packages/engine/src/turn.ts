@@ -172,6 +172,7 @@ function nextTurnPlayer(g: G): void {
     if (g.player(c).status === 'playing') {
       nxt = c;
       g.player(c).extraTurnsTaken = (g.player(c).extraTurnsTaken ?? 0) + 1;
+      s.extraTurnNow = s.turn + 1;
       if (noUntap) s.noUntapTurn = s.turn + 1;
       for (const h of hooks) s.delayed.push({ ...h.dt, id: ++s.nextMisc, turn: s.turn + 1 });
       break;
@@ -556,6 +557,7 @@ function* cleanupStep(g: G): Gen<void> {
       for (const type of temp) removeCounters(g, { kind: 'object', id: o.id }, type, 1);
     }
     removeEffects(g, (e) => e.duration === 'eot');
+    for (const o of Object.values(s.objects)) if (o.textMods?.some((m) => m.eot)) { o.textMods = o.textMods.filter((m) => !m.eot); if (!o.textMods.length) delete o.textMods; }
     s.delayed = s.delayed.filter((d) => !d.expireEndOfTurn);
     g.touch();
     // 514.3a: if SBA/triggers happen, players get priority and another cleanup step follows

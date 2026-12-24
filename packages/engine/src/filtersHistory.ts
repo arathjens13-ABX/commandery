@@ -3,6 +3,8 @@
 import { registerFilterProp, registerFilterPropPrefix } from './registry.js';
 import { matchesFilter, charsOf, asObject as obj, isPlayerCand, type FilterCtx } from './filters.js';
 import type { GameObject } from './state.js';
+import { SHARES } from './filtersExtra.js';
+import { auraLegal } from './sba.js';
 
 const r = registerFilterProp;
 const rp = registerFilterPropPrefix;
@@ -142,3 +144,45 @@ for (const n of [0, 1]) on(`ManaCost${n}`, (fc, o) => (fc.g.face(o).manaCost ?? 
 on('phasedOutIsRemembered', (fc, o) => o.phasedOut && remembers(fc, o.id));
 on('hasAbility Activated.hasTapCost', (fc, o) => abilitiesOf(fc, o).some((a) => /(^|\s)T(\s|$)/.test(a.params.Cost ?? '')));
 on('hasAbility Activated.Exhaust', (fc, o) => abilitiesOf(fc, o).some((a) => a.params.Exhaust === 'True'));
+
+// ---- one-card relations ----
+on('wasDealtDamageByThisGame', (fc, o) => String(fc.source?.special?.['hitWalkers'] ?? '').split(',').includes(o.id)); // The Fallen
+on('turnedFaceUpThisTurn', (fc, o) => !!fc.g.s.turnInfo.tally?.[`faceup:${o.id}`]); // Kaust
+on('hadToAttackThisCombat', (fc, o) => !!combatAttacker(fc, o.id)?.forced); // Firkraag
+on('hasAbility Activated~otherAbility', (fc, o) => abilitiesOf(fc, o).length > 1); // Tazri: another activated ability than the one Tazri grants
+on('NotDefinedTriggeredTarget', (fc, o) => fc.event?.target?.id !== o.id && fc.event?.card !== o.id); // Pawpatch Recruit
+on('CostsPhyrexianMana', (fc, o) => /\/P\}/.test(fc.g.face(o).manaCost ?? '')); // Rage Extractor
+for (const [word, l] of Object.entries({ Blue: 'U', White: 'W', Black: 'B', Red: 'R', Green: 'G' })) on(`ManaCostPartial${word}`, (fc, o) => (fc.g.face(o).manaCost ?? '').includes(l)); // Namor
+on('TriggeredCrew', (fc, o) => !!fc.source && !!fc.g.s.turnInfo.tally?.[`crewedby:${fc.source.id}:${o.id}`]); // Mindlink Mech
+// "an Aura card that could enchant that creature" (Sovereigns of Lost Alara)
+on('CanEnchantRemembered', (fc, o) => (fc.remembered ?? []).some((id) => { const host = fc.g.s.objects[id]; return !!host && auraLegal(fc.g, o, host); }));
+// "as long as that player controls three or fewer lands" (Sheltering Prayers)
+onArg('ControllerControlsLand_', (fc, o, a) => {
+  const m = /^(GE|LE|EQ|NE|GT|LT)(\d+)$/.exec(a);
+  return !!m && compare(m[1], fc.g.battlefieldOf(o.controller).filter((x) => charsOf(fc, x).types.includes('land')).length, +m[2]);
+});
+// "shares a creature type with each creature tapped this way" (Cryptic Gateway)
+on('sharesCreatureTypeWithAll Tapped', (fc, o) => {
+  const tapped = (fc.scratch?.tapped as GameObject[] | undefined) ?? [];
+  return tapped.length > 0 && tapped.every((t) => SHARES.sharesCreatureTypeWith(fc, o, t));
+});
+// "all lands ... that could produce any type of mana that land could produce" (Mana Web)
+const producible = (fc: FilterCtx, o: GameObject): Set<string> => {
+  const out = new Set<string>();
+  for (const a of charsOf(fc, o).abilities) {
+    if (a.kind !== 'AB' || a.api !== 'Mana') continue;
+    const made = a.params.Produced ?? '';
+    if (/\bAny\b/.test(made)) for (const c of 'WUBRG') out.add(c);
+    if (/Chosen/.test(made) && o.chosen.color) out.add(o.chosen.color);
+    for (const s of made.split(/\s+/)) if (/^[WUBRGC]$/.test(s)) out.add(s);
+  }
+  return out;
+};
+on('canProduceSameManaTypeWithTriggered', (fc, o) => {
+  const t = fc.event?.card ? byId(fc, fc.event.card) : undefined;
+  if (!t) return false;
+  const want = producible(fc, t);
+  return [...producible(fc, o)].some((s) => want.has(s));
+});
+// "if they were attacked this turn by an Assassin you controlled" (Ramses)
+rp('wasAttackedThisTurnBy ', (fc, c, arg) => isPlayerCand(c) && tallyKeys(fc).some((k) => k.startsWith('atkby:') && k.endsWith(`>${c}`) && matchesId(fc, k.slice(6, k.indexOf('>')), arg.replace(/~/g, '.'))));

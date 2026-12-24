@@ -9,6 +9,7 @@ import { moveObject } from '../ops.js';
 import { addEffect } from '../effectsUtil.js';
 import { EngineUnsupported } from '../resolve.js';
 import { parseInlineScript } from '../characteristics.js';
+import { tapPowerOf } from '../costs.js';
 import { matchesFilter, filterCtxOf } from '../filters.js';
 import type { GameObject } from '../state.js';
 
@@ -80,9 +81,10 @@ registerValue('Count$ValidSelf', (ctx, arg) => (ctx.source && matchesFilter(filt
 
 // Station (702.184): "Tap another untapped creature you control: put charge counters equal to its power on this permanent.
 // Station only as a sorcery." The `Station$ N` statics apply from N counters on (values.ts conditionOk).
+registerValue('Tapped$StationPower', (ctx) => ((ctx.scratch.tapped as GameObject[] | undefined) ?? []).reduce((a, o) => a + tapPowerOf(ctx.g, ctx.g.obj(o.id) ?? o, ctx.source ?? ctx.sourceLki?.obj, true), 0));
 registerKeyword('Station', {
   abilities() {
-    const a = parseInlineScript('AB$ PutCounter | Cost$ tapXType<1/Creature.Other/another untapped creature you control> | Defined$ Self | CounterType$ CHARGE | CounterNum$ Tapped$CardPower | SorcerySpeed$ True | SpellDescription$ Station', 'AB');
+    const a = parseInlineScript('AB$ PutCounter | Cost$ tapXType<1/Creature.Other/another untapped creature you control> | Defined$ Self | CounterType$ CHARGE | CounterNum$ Tapped$StationPower | OfKeyword$ Station | SorcerySpeed$ True | SpellDescription$ Station', 'AB');
     return a ? [a] : [];
   },
 });

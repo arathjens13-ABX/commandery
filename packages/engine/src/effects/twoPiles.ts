@@ -100,3 +100,42 @@ function* runPiles(ctx: Ctx, p: Record<string, string>, chosen: GameObject[], ot
   if (p.KeepRemembered === 'True') ctx.remembered.push(...before);
   if (p.RememberChosen === 'True') ctx.remembered.push(...chosen.map((o) => o.id));
 }
+
+// "Each player separates all permanents they control into three piles, then chooses one at random and sacrifices it" (Whims of the Fates).
+// The piles are all made before any is chosen.
+registerEffect('MultiplePiles', {
+  handledParams: ['Defined', 'Zone', 'ValidCards', 'RandomChosen', 'Piles', 'ChosenPile'],
+  *resolve(ctx, ab) {
+    const g = ctx.g;
+    const p = ab.params;
+    if (p.RandomChosen !== 'True') throw new EngineUnsupported('MultiplePiles variant');
+    const n = Math.max(1, parseInt(p.Piles ?? '2', 10) || 2);
+    const zone = (p.Zone ?? 'Battlefield').toLowerCase() as GameObject['zone'];
+    const fc = filterCtxOf(ctx);
+    const who = resolveDefined(ctx, p.Defined ?? 'You').players;
+    const chosen: string[] = [];
+    const made: { pl: string; piles: GameObject[][] }[] = [];
+    for (const pl of g.apnap(g.s.activePlayer).filter((x) => who.includes(x))) {
+      let left = (zone === 'battlefield' ? g.battlefieldOf(pl) : g.inZone(zone).filter((o) => o.owner === pl)).filter((o) => matchesFilter(fc, p.ValidCards ?? 'Card', o));
+      const piles: GameObject[][] = [];
+      for (let i = 1; i < n; i++) {
+        const pile = left.length ? yield* chooseCards(ctx, pl, left, 0, left.length, `${ctx.sourceName}: choose the cards for pile ${i} of ${n}${i === n - 1 ? ' (the rest are the last pile)' : ''}`) : [];
+        piles.push(pile);
+        left = left.filter((o) => !pile.includes(o));
+      }
+      piles.push(left);
+      made.push({ pl, piles });
+    }
+    for (const { pl, piles } of made) {
+      const k = g.int(n);
+      g.log(`${g.pn(pl)}'s pile ${k + 1} is chosen at random: ${piles[k].map((o) => g.r(o)).join(', ') || 'nothing'}.`);
+      chosen.push(...piles[k].map((o) => o.id));
+    }
+    (g.s.turnInfo.tally ??= {})[`piled:${ctx.item?.id ?? ctx.source?.id}`] = 1;
+    const sub = svarAbility(ctx.svars, p.ChosenPile);
+    if (!sub || !chosen.length) return;
+    const before = [...ctx.remembered];
+    ctx.remembered.splice(0, ctx.remembered.length, ...chosen);
+    try { yield* runChain(ctx, sub, p.ChosenPile!, ctx.targets); } finally { ctx.remembered.splice(0, ctx.remembered.length, ...before); }
+  },
+});

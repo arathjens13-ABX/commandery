@@ -2,7 +2,7 @@ import { rememberRefs } from './flow.js';
 import { registerEffect } from '../registry.js';
 
 registerEffect('Cleanup', {
-  handledParams: ['ClearRemembered', 'ClearImprinted', 'ClearTriggered', 'ClearChosenCard', 'ClearChosenType', 'ClearChosenColor', 'ClearChosenPlayer', 'ClearNamedCard', 'ClearChosenNumber', 'ForgetDefined', 'ClearCoinFlips'],
+  handledParams: ['ShowCurrentCard', 'ClearRemembered', 'ClearImprinted', 'ClearTriggered', 'ClearChosenCard', 'ClearChosenType', 'ClearChosenColor', 'ClearChosenPlayer', 'ClearNamedCard', 'ClearChosenNumber', 'ForgetDefined', 'ClearCoinFlips'],
   *resolve(ctx, ab) {
     const p = ab.params;
     if (p.ClearRemembered === 'True') { ctx.remembered.length = 0; delete ctx.scratch.rememberedNumber; }

@@ -59,3 +59,4 @@ import './reveal.js';
 import './changeTargets.js';
 import './changeX.js';
 import './haunt.js';
+import './textChange.js';

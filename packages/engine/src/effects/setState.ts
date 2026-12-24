@@ -10,10 +10,10 @@ import { filterCtxFor, matchesFilter } from '../filters.js';
 import { turnedFaceUp, transformedAs } from '../replacements/turnFaceUp.js';
 
 registerEffect('SetState', {
-  handledParams: ['Mode', 'RememberChanged', 'FaceDownSetType', 'FaceDownPower', 'FaceDownToughness', 'Choices', 'ChoiceTitle', 'Mandatory', 'Amount', 'MinAmount'],
+  handledParams: ['Mode', 'NewState', 'RememberChanged', 'FaceDownSetType', 'FaceDownPower', 'FaceDownToughness', 'Choices', 'ChoiceTitle', 'Mandatory', 'Amount', 'MinAmount'],
   *resolve(ctx, ab) {
     const g = ctx.g;
-    const mode = ab.params.Mode;
+    const mode = ab.params.NewState === 'FaceDown' ? 'TurnFaceDown' : ab.params.Mode;
     if (mode !== 'Transform' && mode !== 'Flip' && mode !== 'TurnFaceUp' && mode !== 'TurnFaceDown') throw new EngineUnsupported(`SetState ${mode}`);
     let picked = ab.params.Choices ? [] : subjects(ctx, ab, 'Self').objects;
     // "you may turn a creature you control face up", "choose an Incubator token you control": picked as it resolves

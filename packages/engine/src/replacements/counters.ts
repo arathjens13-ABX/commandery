@@ -95,11 +95,13 @@ registerReplacement('CreateToken', {
 });
 
 registerReplacement('AddCounter', {
-  handledParams: ['ActiveZones', 'ValidCard', 'ValidObject', 'ValidCounterType', 'ReplaceWith', 'EffectOnly', 'Description', 'ValidPlayer', 'ValidSource'],
+  handledParams: ['ActiveZones', 'ValidCard', 'ValidObject', 'ValidCounterType', 'ReplaceWith', 'EffectOnly', 'Description', 'ValidPlayer', 'ValidSource', 'ValidCause'],
   applies(rc, ev) {
     const p = rc.repl.params;
     const sub = svarAbility(rc.svars, p.ReplaceWith);
     if (sub?.api !== 'ReplaceCounter') return false;
+    // "if a modular triggered ability would put ..." (Zabaz)
+    if (p.ValidCause && p.ValidCause !== `Triggered.${rc.g.resolvingKeyword}`) return false;
     const counter = ev.extra?.counter as string | undefined;
     for (const vt of [p.ValidCounterType, sub.params.ValidCounterType]) if (vt && counter !== counterKey(vt)) return false;
     const placer = ev.extra?.placer as PlayerId | undefined;

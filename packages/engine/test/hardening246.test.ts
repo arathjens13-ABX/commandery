@@ -140,7 +140,8 @@ describe('Batch 246', () => {
     put(game, me, 'Timeline Culler', 'graveyard'); game.refreshPending();
     expect(casts(game)).toEqual(['Cast Timeline Culler (warp)']);
     act(game, (a) => a.type === 'cast' && /warp/.test(a.label));
-    settleAll(game);
+    // stop on turn 1: at the end of turn warp exiles it
+    playUntil(game, (gm) => !!find(gm, 'Timeline Culler', me));
     expect(find(game, 'Timeline Culler', me)).toBeDefined();
     expect(life(game, me)).toBe(38);
   });

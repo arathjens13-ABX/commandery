@@ -22,7 +22,7 @@ function saOk(ctx: Ctx, spec: string | undefined, o: GameObject): boolean {
   if (!spec) return true;
   // ValidSA$ Spell.cmcLE8 / Spell.Instant,Spell.Sorcery: judge the card ("Spell" = any card that can be cast as a spell)
   const fc = filterCtxOf(ctx);
-  const card = spec.split(',').map((x) => x.trim().replace(/^Spell\b/, 'Card').replace(/^Card\.(Instant|Sorcery|Artifact|Creature|Enchantment|Planeswalker|Battle)\b/, '$1')).join(',');
+  const card = spec.split(',').map((x) => x.trim().replace(/^SpellAbility\.Land$/, 'Land').replace(/^Spell\b/, 'Card').replace(/^Card\.(Instant|Sorcery|Artifact|Creature|Enchantment|Planeswalker|Battle)\b/, '$1')).join(',');
   try { return matchesFilter(fc, card, o); } catch { return true; }
 }
 
@@ -44,7 +44,7 @@ registerEffect('Play', {
     }
     const isLand = (o: GameObject) => (g.def(o)?.faces[0]?.types.cardTypes.map((x) => x.toLowerCase()) ?? chars(g, o).types).includes('land');
     // "play" (not "cast") may put a land onto the battlefield, if it's your turn and you have a land drop left (305.1)
-    const landOk = ab.api === 'Play' && !p.ValidSA && g.s.activePlayer === who && landDropLeft(g, who);
+    const landOk = ab.api === 'Play' && (!p.ValidSA || /\bSpellAbility\.Land\b/.test(p.ValidSA)) && g.s.activePlayer === who && landDropLeft(g, who);
     cands = cands.filter((o) => o.zone !== 'battlefield' && o.zone !== 'stack' && (!isLand(o) || (landOk && landDropLeft(g, who, o))) && saOk(ctx, p.ValidSA, o));
     // "players can't cast spells from graveyards or libraries" also stops casting one during a resolution
     cands = cands.filter((o) => isLand(o) || !queryStatic(g, 'CantBeCast', o, { player: who }));

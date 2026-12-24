@@ -25,6 +25,9 @@ r('MaxSpeed', (fc, p) => (fc.g.player(p).speed ?? 0) >= 4);
 // "Player.NotedForDiscard": the player has a card noted for that purpose (Bookkeeping NoteCards$)
 rp('castSpellThisTurn', (fc, p) => (fc.g.s.turnInfo.cast[p] ?? []).length > 0);
 rp('NotedFor', (fc, p, arg) => (fc.g.player(p).notes?.[arg] ?? []).length > 0);
+r('VenturedThisTurn', (fc, p) => !!fc.g.s.turnInfo.tally?.[`venture:${p}`]);
+// "if they didn't attack you that turn" (Faramir, Prince of Ithilien), asked during that player's own turn
+r('attackedYouTheirCurrentTurn', (fc, p) => !!fc.g.s.turnInfo.tally?.[`attacked:${p}>${fc.controller}`]);
 r('isMonarch', (fc, p) => fc.g.s.monarch === p);
 r('hasInitiative', (fc, p) => fc.g.s.initiative === p);
 r('Active', (fc, p) => fc.g.s.activePlayer === p);
@@ -62,7 +65,7 @@ for (const z of ['Hand', 'Graveyard', 'Library', 'Exile'] as const) {
     const m = /^(.*)_(GE|LE|EQ|NE|GT|LT)(\w+)$/.exec(a);
     if (!m) return false;
     const pfc = { ...fc, controller: p };
-    const n = fc.g.inZone(z.toLowerCase() as 'hand', p).filter((o: GameObject) => matchesFilter(pfc, m[1], o)).length;
+    const n = fc.g.inZone(z.toLowerCase() as 'hand', p).filter((o: GameObject) => matchesFilter(pfc, m[1].replace('~', '.'), o)).length;
     return cmp(m[2], n, numArg(fc, m[3]));
   });
 }
