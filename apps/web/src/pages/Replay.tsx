@@ -66,6 +66,7 @@ function Replay({ id }: { id: string }) {
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement || e.target instanceof HTMLTextAreaElement) return;
+      if (document.querySelector('[role=dialog]')) return; // keys belong to the open window
       if (e.key === 'ArrowRight') setI((x) => (e.shiftKey ? stepTurn(starts, x, 1) : Math.min(n - 1, x + 1)));
       else if (e.key === 'ArrowLeft') setI((x) => (e.shiftKey ? stepTurn(starts, x, -1) : Math.max(0, x - 1)));
       else if (e.key === ' ') setPlaying((p) => !p);
@@ -167,7 +168,7 @@ function Replay({ id }: { id: string }) {
             {at + 1}/{n}
             {loading ? ' (loading...)' : ''}
           </span>
-          {!loading && !fromFile && <DownloadReplay id={id} className="btn btn-sm" label="Download" />}
+          {!loading && !fromFile && <DownloadReplay id={id} played={frame.you !== null} className="btn btn-sm" label="Download" />}
           {note && (
             <span className="badge replay-note" title={note}>
               {rep.notes?.cut ? 'Incomplete' : 'May differ'}

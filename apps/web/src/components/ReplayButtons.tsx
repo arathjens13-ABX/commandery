@@ -1,30 +1,55 @@
 import { useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
+import { Modal } from './Modal';
 import { downloadReplay, FILE_REPLAY, openReplayFile } from '../net/replays';
 import { useToasts } from '../net/stores';
 
-export function DownloadReplay({ id, className = 'btn', label = 'Download replay' }: { id: string; className?: string; label?: string }) {
+/** `played`: it is your own game, so the file can hold your hand; you choose, since files get passed on. */
+export function DownloadReplay({ id, played, className = 'btn', label = 'Download replay' }: { id: string; played: boolean; className?: string; label?: string }) {
   const [busy, setBusy] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const save = async (hideHands: boolean) => {
+    setBusy(true);
+    try {
+      await downloadReplay(id, hideHands);
+      useToasts.getState().push('Replay saved to your downloads. Open it any time on the Replays page.', 'info');
+    } catch (e) {
+      useToasts.getState().push(`The replay could not be downloaded: ${e instanceof Error ? e.message : e}`, 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+  const pick = (hideHands: boolean) => {
+    setAsking(false);
+    void save(hideHands);
+  };
   return (
-    <button
-      className={className}
-      disabled={busy}
-      aria-label={busy ? undefined : 'Download replay'}
-      title="Saves the replay as a file on this device. Open it again on the Replays page."
-      onClick={async () => {
-        setBusy(true);
-        try {
-          await downloadReplay(id);
-          useToasts.getState().push('Replay saved to your downloads. Open it any time on the Replays page.', 'info');
-        } catch (e) {
-          useToasts.getState().push(`The replay could not be downloaded: ${e instanceof Error ? e.message : e}`, 'error');
-        } finally {
-          setBusy(false);
-        }
-      }}
-    >
-      {busy ? 'Preparing...' : label}
-    </button>
+    <>
+      <button
+        className={className}
+        disabled={busy}
+        aria-label={busy ? undefined : 'Download replay'}
+        title="Saves the replay as a file on this device. Open it again on the Replays page."
+        onClick={() => (played ? setAsking(true) : void save(false))}
+      >
+        {busy ? 'Preparing...' : label}
+      </button>
+      {asking && createPortal(
+        <Modal title="Download this replay" onClose={() => setAsking(false)}>
+          <p className="muted">Whoever opens the file sees what is in it. Other players' hands are never included.</p>
+          <div className="row gap end wrap">
+            <button className="btn" onClick={() => pick(true)}>
+              Without my hand
+            </button>
+            <button className="btn btn-primary" onClick={() => pick(false)}>
+              With my hand
+            </button>
+          </div>
+        </Modal>,
+        document.body, // the bar it can sit in would hold a fixed window inside itself
+      )}
+    </>
   );
 }
 

@@ -17,9 +17,14 @@ async function finishGame(page: Page): Promise<string> {
   return id;
 }
 
-/** Presses the one visible download button inside `scope` and returns the saved file. */
-async function download(page: Page, scope = page.locator('body')): Promise<{ name: string; path: string }> {
-  const [d] = await Promise.all([page.waitForEvent('download', { timeout: 30_000 }), scope.getByRole('button', { name: 'Download replay' }).first().click()]);
+/** Presses the download button inside `scope`, picks which copy, and returns the saved file. */
+async function download(page: Page, scope = page.locator('body'), copy = 'With my hand'): Promise<{ name: string; path: string }> {
+  await scope.getByRole('button', { name: 'Download replay' }).first().click();
+  const ask = page.getByRole('dialog', { name: 'Download this replay' });
+  await expect(ask).toBeVisible();
+  await expect(ask).toBeInViewport({ ratio: 1 });
+  await shot(page, `ask-${page.viewportSize()!.width}${new URL(page.url()).pathname.split('/')[1]}`);
+  const [d] = await Promise.all([page.waitForEvent('download', { timeout: 30_000 }), ask.getByRole('button', { name: copy }).click()]);
   const path = await d.path();
   expect([...readFileSync(path).subarray(0, 2)]).toEqual([0x1f, 0x8b]);
   expect(d.suggestedFilename()).toMatch(/^commandery-\d{4}-\d\d-\d\d-turn-\d+-.+-vs-.+\.cmdreplay$/);
@@ -49,13 +54,21 @@ test('computer: the end screen, the lobby, the Replays page, the ended page and 
   await expect(page.locator('.my-game')).toHaveCount(1);
   await shot(page, 'replays-page');
   const saved = await download(page, page.locator('.my-game'));
+  const shared = await download(page, page.locator('.my-game'), 'Without my hand');
 
   await page.locator('.my-game').getByRole('link', { name: 'Watch replay' }).click();
   await expect(page.locator('.replay-ctl')).toBeVisible();
   const frames = await count(page);
   await expect(page.locator('.replay-note')).toHaveCount(0);
+  // from my seat, with my opening hand
+  await expect(page.locator('.hand-card')).toHaveCount(7);
   await shot(page, 'viewer');
   await download(page, page.locator('.replay-ctl'));
+  // in the open window, Space presses its button instead of playing the replay
+  await page.locator('.replay-ctl').getByRole('button', { name: 'Download replay' }).click();
+  await page.getByRole('dialog', { name: 'Download this replay' }).getByRole('button', { name: 'With my hand' }).focus();
+  await Promise.all([page.waitForEvent('download'), page.keyboard.press('Space')]);
+  await expect(page.locator('.replay-ctl').getByRole('button', { name: 'Play', exact: true })).toBeVisible();
   await page.goto(`/game/${id}`);
   await expect(page.getByText('This game has ended')).toBeVisible();
   await download(page);
@@ -74,10 +87,20 @@ test('computer: the end screen, the lobby, the Replays page, the ended page and 
   expect(await count(friend)).toBe(frames);
   await friend.getByLabel('Replay position').press('End');
   await expect(friend.locator('.replay-ctl')).toContainText(`${frames}/${frames}`);
+  await friend.getByLabel('Replay position').press('Home');
+  await expect(friend.locator('.hand-card')).toHaveCount(7);
   await friend.reload();
   await expect(friend.getByRole('heading', { name: 'Open a replay file' })).toBeVisible();
-  await friend.getByLabel('Replay file').setInputFiles(saved.path);
+  // the copy to share shows no hand at all
+  expect(shared.name).toMatch(/-hands-hidden\.cmdreplay$/);
+  await friend.getByLabel('Replay file').setInputFiles(shared.path);
   await expect(friend.locator('.replay-ctl')).toBeVisible();
+  await expect(friend.locator('.hand-card')).toHaveCount(0);
+  // someone who did not play gets no choice, and no hand
+  await friend.goto(`/replay/${id}`);
+  await expect(friend.locator('.replay-ctl')).toBeVisible();
+  await expect(friend.locator('.hand-card')).toHaveCount(0);
+  await Promise.all([friend.waitForEvent('download'), friend.getByRole('button', { name: 'Download replay' }).click()]);
   await ctx.close();
   expect(friendErrors).toEqual([]);
   expect(errors).toEqual([]);

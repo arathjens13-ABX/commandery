@@ -69,7 +69,7 @@ export function GameOver({ view, result, changes, onClose, onRematch, onLeave, s
             <Link className="btn" to={`/replay/${replayId}`}>
               Watch the replay
             </Link>
-            <DownloadReplay id={replayId} />
+            <DownloadReplay id={replayId} played={!!me} />
           </>
         )}
         {onLeave && (

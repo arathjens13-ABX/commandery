@@ -60,7 +60,7 @@ describe('4-client network game', () => {
     expect(rep.totalChunks).toBeGreaterThanOrEqual(1);
     const frames = unpackSteps(null, rep.steps);
     expect(frames.length).toBeGreaterThan(1);
-    expect(frames[0]!.you).toBeNull();
+    expect(frames[0]!.you).toBe(host.userId);
     expect(frames.at(-1)!.players.filter((p) => p.status === 'conceded').length).toBe(3);
 
     // user info has the game

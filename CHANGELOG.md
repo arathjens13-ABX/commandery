@@ -10,6 +10,7 @@ _Next: owner go-live on a host (see docs/DEPLOY.md), then the next improvement l
 - **"Your last game" in the lobby**, for a day after it ended, and a new **Replays** page with your last 20 games from the past 30 days: watch or download each. Leaving the end screen by accident no longer loses the replay. Practice games you conceded are included.
 - **Download replay** on the end screen, in the lobby, on the Replays page, on the page of an ended game and in the viewer. The file (`.cmdreplay`, about 50 KB for a long game) opens on the Replays page for anyone, on any version of the site.
 - Replays kept on the server are rebuilt with the current rules code. The viewer now says when the site was updated since the game, and shows the game up to the point where it no longer fits instead of refusing.
+- **Replays of your own games show your hand**, seen from your seat, as in the game. Other players' hands stay hidden. A download asks whether to include your hand or leave it out for sharing.
 - Long replays load reliably: about 100 times less data is sent, the page waits long enough, and rebuilding one no longer holds up running games.
 - The viewer's controls have their own row, so they no longer cover the turn and step, and the Play button is readable.
 

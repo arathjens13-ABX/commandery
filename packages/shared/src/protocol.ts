@@ -160,7 +160,7 @@ export type ClientMsg = { rid?: number } & (
   | { t: 'game'; gameId: string; input: GameInput; version: number }
   | { t: 'spectate'; gameId: string }
   | { t: 'unspectate'; gameId: string }
-  | { t: 'getReplay'; gameId: string }
+  | { t: 'getReplay'; gameId: string; hideHands?: boolean /* a player of the game: leave out your own hand too, for a copy to share */ }
   | { t: 'myGames' } // your latest finished games that can be replayed, newest first
   /** Undo (unrated games): ask to take back your last action, answer someone else's request, or withdraw yours. */
   | { t: 'undo'; gameId: string; action: 'request' | 'allow' | 'deny' | 'cancel' }
@@ -212,8 +212,8 @@ export type ServerMsg = { rid?: number } & (
       /** Who denied it, or who undid their action. */
       who?: string;
     }
-  /** Only for finished games. Frames are spectator views (view(null)) after each input, packed (unpackSteps) and sent in chunks. */
-  | { t: 'replay'; gameId: string; steps: ReplayStep[]; chunk: number; totalChunks: number; result?: GameResult; notes?: ReplayNotes }
+  /** Only for finished games. Frames are the views after each input: your own seat's if you played, a spectator's otherwise or with `hideHands` (echoed), packed (unpackSteps) and sent in chunks. */
+  | { t: 'replay'; gameId: string; hideHands?: boolean; steps: ReplayStep[]; chunk: number; totalChunks: number; result?: GameResult; notes?: ReplayNotes }
   | { t: 'myGames'; games: FinishedGame[] }
   | { t: 'cardReported'; number: number } // reply to reportCard
   | { t: 'ladder'; format: FormatId; rows: LadderRow[] }

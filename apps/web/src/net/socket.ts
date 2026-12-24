@@ -1,7 +1,7 @@
 // Reconnecting WebSocket client: hello/token resume, rid request/response, ping, dispatch into zustand stores.
 import { unpackSteps, type ClientMsg, type GameInput, type ServerMsg } from '@commandery/shared';
 import { getItem, removeItem, setItem } from '../lib/storage';
-import { addChat, addPm, putReplay, useGames, useLobby, useReplays, useSession, useToasts } from './stores';
+import { addChat, addPm, putReplay, replayKey, useGames, useLobby, useReplays, useSession, useToasts } from './stores';
 import { useSettings } from '../lib/settings';
 import { ViewPacer } from './pacing';
 
@@ -284,9 +284,10 @@ class Connection {
         useGames.getState().applyOver(msg.gameId, msg.result, msg.ratingChanges);
         break;
       case 'replay': {
-        const cur = msg.chunk > 0 ? useReplays.getState().replays[msg.gameId] : undefined;
+        const key = replayKey(msg.gameId, msg.hideHands);
+        const cur = msg.chunk > 0 ? useReplays.getState().replays[key] : undefined;
         if (msg.chunk !== (cur?.chunks ?? 0)) break; // the rest of a replay that is no longer kept
-        putReplay(msg.gameId, {
+        putReplay(key, {
           frames: [...(cur?.frames ?? []), ...unpackSteps(cur?.frames.at(-1) ?? null, msg.steps)],
           steps: [...(cur?.steps ?? []), ...msg.steps],
           chunks: msg.chunk + 1,

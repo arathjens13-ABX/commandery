@@ -1234,11 +1234,12 @@ export class Hub {
     if (typeof m.gameId !== 'string' || !idRe.test(m.gameId)) return this.err(c, m, 'invalid', 'gameId required.');
     const row = this.db.game(m.gameId);
     if (!row || !replayable(row)) return this.err(c, m, 'not_found', 'No finished game with that id.');
-    if (row.private) {
-      // Password-table games are private: only players who were seated may replay them.
-      const seated = (JSON.parse(row.seats) as { userId?: string }[]).some((s) => s.userId === u.id);
-      if (!seated) return this.err(c, m, 'not_found', 'No finished game with that id.');
-    }
+    const seat = (JSON.parse(row.seats) as StoredSeat[]).find((s) => s.userId === u.id);
+    // Password-table games are private: only players who were seated may replay them.
+    if (row.private && !seat) return this.err(c, m, 'not_found', 'No finished game with that id.');
+    // Players see what they saw in the game, their own hand included; everybody else gets the spectator view.
+    const hideHands = m.hideHands === true;
+    const viewer = seat && !hideHands ? seat.id : null;
     const wait = c.lastReplayAt + this.cfg.replayCooldownMs - Date.now();
     if (wait > 0) return this.err(c, m, 'rate_limited', 'Please wait before requesting another replay.', wait);
     if (this.replaysRunning >= this.cfg.replayMaxConcurrent) return this.err(c, m, 'rate_limited', 'The server is busy rebuilding other replays; try again shortly.', 3000);
@@ -1252,7 +1253,7 @@ export class Hub {
       const game = this.adapter.createGame(replayConfigFor(this.adapter, row));
       let prev: GameView | null = null;
       const frame = () => {
-        const v = game.view(null);
+        const v = game.view(viewer);
         steps.push(packStep(prev, v));
         prev = v;
       };
@@ -1288,7 +1289,7 @@ export class Hub {
     const total = Math.ceil(steps.length / CHUNK);
     for (let i = 0; i < total; i++) {
       if (c.closed) return;
-      this.reply(c, m, { t: 'replay', gameId: row.id, steps: steps.slice(i * CHUNK, (i + 1) * CHUNK), chunk: i, totalChunks: total, ...(i === total - 1 ? { result } : {}), notes });
+      this.reply(c, m, { t: 'replay', gameId: row.id, ...(hideHands ? { hideHands } : {}), steps: steps.slice(i * CHUNK, (i + 1) * CHUNK), chunk: i, totalChunks: total, ...(i === total - 1 ? { result } : {}), notes });
       if (i % 4 === 3) await new Promise((res) => setImmediate(res));
     }
   }
