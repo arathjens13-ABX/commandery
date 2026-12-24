@@ -504,6 +504,8 @@ export function newTurnInfo(monarch?: PlayerId): TurnInfo {
 export interface PlayGrant {
   /** "it has affinity for artifacts" (Chiss-Goria): what the spell has when cast through this permission */
   affinity?: string;
+  /** "that spell has undaunted" (Durnan) */
+  undaunted?: boolean;
   id: number;
   /** Condition$ PlayerTurn: only during that player's own turn (Hama) */
   ownTurn?: boolean;

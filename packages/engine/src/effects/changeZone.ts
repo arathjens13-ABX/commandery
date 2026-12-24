@@ -20,6 +20,7 @@ import type { Gen } from '../util.js';
 import { chainOf } from '../abilities.js';
 import { subjects, num, chooseCards, distinctRule, slotsRule, totalRule } from './util.js';
 import { matchesFilter, filterCtxFor } from '../filters.js';
+import { maySearch } from '../statics/searchLock.js';
 import { resolveDefined } from '../defined.js';
 import { counterKey, evalNum } from '../values.js';
 import type { ScriptAbility } from '@commandery/shared';
@@ -321,7 +322,8 @@ registerEffect('ChangeZone', {
       // "an instant card and/or a sorcery card" (ChangeType$ EACH Instant & Sorcery): up to one of each kind
       const kinds = p.ChangeType?.startsWith('EACH ') ? p.ChangeType.slice(5).split(' & ') : searchChain(ctx, ab);
       const cands: GameObject[] = [];
-      for (const z of origins) {
+      const locked = origins.includes('library') && !/IsRemembered|IsImprinted/.test(p.ChangeType ?? '') && p.NoLooking !== 'True' && !(yield* maySearch(g, searcher));
+      for (const z of locked ? origins.filter((x) => x !== 'library') : origins) {
         const list = z === 'battlefield' ? g.inZone('battlefield') : g.inZone(z, owner);
         for (const o of list) if (kinds.length ? kinds.some((k) => matchesFilter(fc, k, o)) : matchesFilter(fc, p.ChangeType ?? 'Card', o)) cands.push(o);
       }

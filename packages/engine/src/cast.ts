@@ -1183,12 +1183,12 @@ export function totalCastSlots(g: G, player: PlayerId, opt: CastOption, x: numbe
   slots = strikeColors(g, player, opt.obj, slots, targets, opt.alt);
   // the spell's keywords, including ones it only has as a spell ("the next spell you cast has affinity for artifacts")
   const asSpell = onStack ?? asSpellChars(g, player, opt.obj, /Undaunted|Affinity/);
+  const granted = opt.alt === 'mayplay' ? (g.s.playGrants ?? []).filter((gr) => gr.player === player && (gr.affinity || gr.undaunted) && gr.objs.includes(opt.obj.id) && playGrantActive(g, gr)).map((gr) => (gr.affinity ? `Affinity:${gr.affinity}` : 'Undaunted')) : [];
   // Undaunted (702.125): costs {1} less for each opponent you have
-  if (opt.alt !== 'facedown' && hasKeyword(asSpell, 'Undaunted')) slots = addGeneric(slots, -g.opponents(player).filter((p) => g.player(p).status === 'playing').length);
+  if (opt.alt !== 'facedown' && (hasKeyword(asSpell, 'Undaunted') || granted.includes('Undaunted'))) slots = addGeneric(slots, -g.opponents(player).filter((p) => g.player(p).status === 'playing').length);
   // Affinity for X (702.41): costs {1} less for each matching permanent you control
   if (opt.alt !== 'facedown') {
-    const granted = (g.s.playGrants ?? []).filter((gr) => gr.player === player && gr.affinity && gr.objs.includes(opt.obj.id) && playGrantActive(g, gr)).map((gr) => `Affinity:${gr.affinity}`);
-    for (const k of [...asSpell.keywords, ...(opt.alt === 'mayplay' ? granted : [])]) {
+    for (const k of [...asSpell.keywords, ...granted]) {
       if (keywordName(k) !== 'Affinity') continue;
       const fc = filterCtxFor(g, player, opt.obj);
       const n = g.battlefieldOf(player).filter((o) => matchesFilter(fc, keywordArg(k).split(':')[0] || 'Permanent', o)).length;
