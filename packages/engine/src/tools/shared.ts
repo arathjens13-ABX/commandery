@@ -62,7 +62,7 @@ export function checkInvariants(game: GameImpl): string[] {
     }
   }
   for (const o of Object.values(s.objects)) {
-    if (o.zone === 'battlefield' && !s.battlefield.includes(o.id)) errs.push(`object ${o.id} claims battlefield but isn't listed`);
+    if (o.zone === 'battlefield' && !o.flags.entering && !s.battlefield.includes(o.id)) errs.push(`object ${o.id} claims battlefield but isn't listed`);
     if (o.attachedTo && !s.objects[o.attachedTo]) { /* attached to something gone: SBA will clean */ }
   }
   const pend = game.pending();

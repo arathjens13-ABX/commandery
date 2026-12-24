@@ -37,7 +37,7 @@ function propPhrase(prop: string): { pre?: string; post?: string } {
   return {};
 }
 
-function one(spec: string): string {
+function one(spec: string, onField = true): string {
   const [head, ...rest] = spec.trim().split('.');
   const props = rest.join('.').split('+').filter(Boolean);
   const pre: string[] = [];
@@ -45,16 +45,17 @@ function one(spec: string): string {
   for (const p of props) {
     const ph = propPhrase(p);
     if (ph.pre) pre.push(ph.pre);
-    if (ph.post) post.push(ph.post);
+    if (ph.post && (onField || !/ctrl$/i.test(p))) post.push(ph.post);
   }
   const noun = TYPE_WORDS[head] ?? (/^[A-Z][a-z]+$/.test(head) ? head : 'card');
   return [...pre, noun, ...post].join(' ');
 }
 
+/** `onField` false drops "you control", which means nothing for a card in a hand or library. */
 /** "Creature.OppCtrl,Planeswalker.OppCtrl" -> "creature an opponent controls or planeswalker an opponent controls" */
-export function describeFilter(spec: string | undefined, fallback = 'card'): string {
+export function describeFilter(spec: string | undefined, fallback = 'card', onField = true): string {
   if (!spec) return fallback;
-  const parts = spec.split(/[,;]/).map(one).filter(Boolean);
+  const parts = spec.split(/[,;]/).map((s) => one(s, onField)).filter(Boolean);
   const uniq = [...new Set(parts)];
   return uniq.length ? uniq.join(' or ') : fallback;
 }

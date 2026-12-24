@@ -135,6 +135,16 @@ export function wantsPriority(g: G, pid: PlayerId): boolean {
   return list.includes(stepName(s.step));
 }
 
+/** An attacker of `pid`'s got through and a card in hand (or a commander) can trade places with it: Ninjutsu, Sneak. That chance only
+ *  exists after blocks, so the player is asked even without a stop there. */
+function swapMoment(g: G, pid: PlayerId): boolean {
+  const s = g.s;
+  if (s.step !== 'declareBlockers' || s.activePlayer !== pid || s.stack.length || g.player(pid).yieldUntil) return false;
+  if (!s.combat?.attackers.some((a) => !a.blocked && g.obj(a.id)?.controller === pid)) return false;
+  const swaps = [...s.lists[pid].hand, ...s.lists[pid].command].filter((id) => { const o = g.obj(id); return !!o && chars(g, o).keywords.some((k) => /^(Ninjutsu|Sneak)\b/.test(k)); });
+  return swaps.length > 0 && legalActions(g, pid).some((a) => (a.kind === 'activate' || a.kind === 'cast') && !!a.objId && swaps.includes(a.objId) && (a.kind === 'activate' || /sneak/i.test(a.action.label)));
+}
+
 /**
  * Run one priority round (a step's worth): returns when the step ends (everyone passed in succession with an empty stack)
  * or the game/turn ended.
@@ -158,7 +168,7 @@ export function* priorityRound(g: G): Gen<void> {
     const alive = g.alivePlayers().length;
     let acts: ActionAux[] | null = null;
     const watched = watchHit(g, pid);
-    if (!watched && !wantsPriority(g, pid)) {
+    if (!watched && !wantsPriority(g, pid) && !swapMoment(g, pid)) {
       passes++;
     } else if (!watched && autoPassEnabled(g, pid) && !hasRealAction((acts = legalActions(g, pid)))) {
       passes++; // smart auto-pass: no spell, ability or special action available, so passing is the only possible answer

@@ -181,7 +181,7 @@ export class G {
           /* ignore */
         }
         refs[m[1]] = ob.faceDown && ob.zone !== 'graveyard' && ob.zone !== 'hand'
-          ? { name: 'Face-down creature' } // never leak a face-down identity through the public log
+          ? { name: ob.zone === 'battlefield' || ob.zone === 'stack' ? 'Face-down creature' : 'Face-down card' } // never leak a face-down identity through the public log
           : { name: name ?? '?', cardId: ob.cardId ?? undefined, tokenScript: ob.token?.script, faceIndex: ob.faceIndex };
       }
     }

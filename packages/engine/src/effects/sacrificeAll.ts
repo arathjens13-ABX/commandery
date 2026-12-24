@@ -1,7 +1,6 @@
 import { queryStatic } from '../statics.js';
 import { registerEffect } from '../registry.js';
-import { moveObject, simultaneous } from '../ops.js';
-import { emit } from '../events.js';
+import { moveObject, simultaneous, emitSacrificed } from '../ops.js';
 import { filterCtxFor, matchesFilter } from '../filters.js';
 import { resolveDefined } from '../defined.js';
 
@@ -29,7 +28,7 @@ registerEffect('SacrificeAll', {
         if (queryStatic(g, 'CantSacrifice', o, { causeController: ctx.controller, triggered: !!ctx.trigger })) continue;
         const who = o.controller;
         const moved = yield* moveObject(g, o.id, 'graveyard', { cause: 'sacrifice' });
-        emit(g, { type: 'Sacrificed', card: moved?.id, oldId: o.id, player: who, cardLki: g.s.lki[o.id] });
+        emitSacrificed(g, o.id, moved?.id, who);
         if (ab.params.RememberSacrificed === 'True') ctx.remembered.push(moved?.id ?? o.id);
       }
     });
