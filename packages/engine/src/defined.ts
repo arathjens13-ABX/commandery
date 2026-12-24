@@ -253,6 +253,10 @@ export function resolveDefined(ctx: Ctx, def: string | undefined, ownTargets?: T
         if (host) { if (d === 'OriginalHost') out.objects.push(host); else out.players.push(host.controller); }
         break;
       }
+      // Souls of the Faultless: the player whose creatures are attacking is the one taking the turn
+      case 'AttackingPlayer': out.players.push(g.s.activePlayer); break;
+      // seat order: the next opponent after the controller (Barroom Brawl)
+      case 'NextOpponentToYourLeft': { let p = g.nextPlayer(ctx.controller); for (let i = 0; i < g.s.players.length && p === ctx.controller; i++) p = g.nextPlayer(p); if (p !== ctx.controller) out.players.push(p); break; }
       // the card whose effect made this ability (Stensian Sanguinist, Glorious End)
       case 'EffectSource': { const o = ctx.source ?? ctx.sourceLki?.obj; if (o) out.objects.push(o); break; }
       case 'SourceController': { const o = ctx.source ?? ctx.sourceLki?.obj; out.players.push(o?.controller ?? ctx.controller); break; }

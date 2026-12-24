@@ -63,6 +63,7 @@ registerEffect('Surveil', {
       placeOnLibrary(ctx, p, cards, top, []);
       for (const id of gy) yield* moveObject(ctx.g, id, 'graveyard', { cause: 'surveil' });
       ctx.g.log(`${ctx.g.pn(p)} surveils ${cards.length}.`);
+      const tl = (ctx.g.s.turnInfo.tally ??= {}); tl[`surveil:${p}`] = (tl[`surveil:${p}`] ?? 0) + 1;
       emit(ctx.g, { type: 'Surveil', player: p, amount: cards.length, extra: { graveyard: gy.length } });
     }
   },

@@ -168,6 +168,7 @@ function nextTurnPlayer(g: G): void {
     if (g.player(c).status === 'playing' && skipReplacement(g, 'BeginTurn', c, undefined)) { g.log(`${g.pn(c)} skips their extra turn.`, { kind: 'game' }); continue; }
     if (g.player(c).status === 'playing') {
       nxt = c;
+      g.player(c).extraTurnsTaken = (g.player(c).extraTurnsTaken ?? 0) + 1;
       for (const h of hooks) s.delayed.push({ ...h.dt, id: ++s.nextMisc, turn: s.turn + 1 });
       break;
     }
