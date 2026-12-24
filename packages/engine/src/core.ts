@@ -107,7 +107,7 @@ export class G {
     const i = order.indexOf(from);
     const out: PlayerId[] = [];
     for (let k = 0; k < order.length; k++) {
-      const pid = order[(i + k) % order.length];
+      const pid = order[(i + (this.s.reversed ? order.length - k : k)) % order.length];
       if (this.player(pid).status === 'playing') out.push(pid);
     }
     return out;
@@ -119,7 +119,7 @@ export class G {
     const order = this.s.seatOrder;
     const i = order.indexOf(p);
     for (let k = 1; k <= order.length; k++) {
-      const pid = order[(i + k) % order.length];
+      const pid = order[(i + (this.s.reversed ? order.length - k : k)) % order.length];
       if (this.player(pid).status === 'playing') return pid;
     }
     return p;

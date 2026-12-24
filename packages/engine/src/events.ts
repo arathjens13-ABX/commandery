@@ -185,6 +185,9 @@ function commonTriggerChecks(g: G, tc: TrigCtx, _ev: GameEvent): boolean {
   // "if a player has more life than each other player" (Ghazbán Ogre, Wild Dogs)
   if (p.APlayerHasMoreLifeThanEachOther === 'True') { const l = g.alivePlayers().map((x) => x.life).sort((a, b) => b - a); if (l.length > 1 && l[0] === l[1]) return false; }
   if (p.OpponentTurn === 'True' && g.s.activePlayer === ctrl) return false;
+  // "if you have the city's blessing" (Twilight Prophet) / "if you were the monarch as the turn began" (Knights of the Black Rose)
+  if (p.Blessing === 'True' && !g.player(ctrl).cityBlessing) return false;
+  if (p.BeginTurn === 'You' && g.s.turnInfo.monarchAtStart !== ctrl) return false;
   // "sacrifice it unless {W} was spent to cast it" (ManaNotSpent$ W, Court Hussar): no trigger when that mana was spent
   if (p.ManaNotSpent) {
     const spent = tc.source.cast?.colorsSpent ?? [];

@@ -374,6 +374,8 @@ export interface TurnInfo {
   /** activations per (sourceCardId:ability index) per source object */
   activations: Record<string, number>;
   damageDealtToPlayers: Record<PlayerId, number>;
+  /** who was the monarch as this turn began (Knights of the Black Rose) */
+  monarchAtStart?: PlayerId;
   combatDamageDealtBy: ObjectId[];
   /** Damage-dealt tracking for filters (wasDealtDamageThisTurn, DamagedBy): target object -> source object ids (WS-C1). */
   damageTo?: Record<ObjectId, ObjectId[]>;
@@ -463,6 +465,8 @@ export interface GameState {
   /** EndTurn (Time Stop, Sundial) / EndCombatPhase (Mandate of Peace): skip ahead to cleanup / past combat */
   endTurnNow?: boolean;
   endCombatNow?: boolean;
+  /** turn order runs backwards (Aeon Engine) */
+  reversed?: boolean;
   /** the last direction chosen by any ChooseDirection (Aminatou's "last chosen direction") */
   lastDirection?: 'left' | 'right';
   /** "You choose which creatures block this combat and how" (Odric, Master Tactician): until end of turn */
@@ -491,8 +495,8 @@ export const STEP_ORDER: Step[] = [
   'combatDamage', 'endCombat', 'main2', 'end', 'cleanup',
 ];
 
-export function newTurnInfo(): TurnInfo {
-  return { cast: {}, diedCreatures: [], entered: [], attacked: [], landsPlayed: 0, activations: {}, damageDealtToPlayers: {}, combatDamageDealtBy: [] };
+export function newTurnInfo(monarch?: PlayerId): TurnInfo {
+  return { cast: {}, diedCreatures: [], entered: [], attacked: [], landsPlayed: 0, activations: {}, damageDealtToPlayers: {}, combatDamageDealtBy: [], ...(monarch ? { monarchAtStart: monarch } : {}) };
 }
 
 export interface PlayGrant {

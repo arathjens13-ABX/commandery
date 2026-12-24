@@ -1,4 +1,5 @@
 // CopyPermanent: create token copies of permanents (CR 707, 111.10). Copiable values = the copied object's current face.
+import { counterKey } from '../values.js';
 import type { CardFace } from '@commandery/shared';
 import { registerEffect } from '../registry.js';
 import { createToken, attachTo } from '../ops.js';
@@ -14,7 +15,7 @@ import type { GameObject } from '../state.js';
 
 import { atNextEndStep } from './combatMisc.js';
 registerEffect('CopyPermanent', {
-  handledParams: ['NewName', 'NumCopies', 'AtEOT', 'AtEOTTrig', 'NonLegendary', 'Controller', 'RememberTokens', 'TokenTapped', 'TokenAttacking', 'AddTypes', 'AddKeywords', 'SetPower', 'SetToughness', 'PumpKeywords', 'Populate', 'Choices', 'ChoiceTitle', 'SetColor', 'SetManaCost', 'SetCreatureTypes', 'PumpDuration', 'RemoveCardTypes', 'RemoveSubTypes', 'AddSVars', 'AddTriggers', 'AddAbilities', 'AddStaticAbilities', 'TokenRemembered', 'SetLoyalty', 'DefinedName', 'AttachedTo'],
+  handledParams: ['NewName', 'NumCopies', 'AtEOT', 'AtEOTTrig', 'NonLegendary', 'Controller', 'RememberTokens', 'TokenTapped', 'TokenAttacking', 'AddTypes', 'AddKeywords', 'SetPower', 'SetToughness', 'PumpKeywords', 'Populate', 'Choices', 'ChoiceTitle', 'SetColor', 'SetManaCost', 'SetCreatureTypes', 'PumpDuration', 'RemoveCardTypes', 'RemoveSubTypes', 'AddSVars', 'AddTriggers', 'AddAbilities', 'AddStaticAbilities', 'TokenRemembered', 'SetLoyalty', 'DefinedName', 'AttachedTo', 'WithCountersType', 'WithCountersAmount', 'TokenBlocking'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;
@@ -92,6 +93,15 @@ registerEffect('CopyPermanent', {
           }
           const tok = yield* createToken(g, face, 'copy', owner, { tapped: p.TokenTapped === 'True' });
           if (!tok) continue;
+          // "except it enters with an additional +1/+1 counter" (Littjara Mirrorlake)
+          if (p.WithCountersType) { const k = counterKey(p.WithCountersType); tok.counters[k] = (tok.counters[k] ?? 0) + (p.WithCountersAmount ? num(ctx, ab, 'WithCountersAmount', 1) : 1); g.touch(); }
+          // "a token copy of each of those creatures blocking it" (Mirror Match)
+          if (p.TokenBlocking && g.s.combat) for (const a of resolveDefined(ctx, p.TokenBlocking).objects) {
+            const at = g.s.combat.attackers.find((x) => x.id === a.id);
+            if (!at || a.id !== s.id) continue;
+            at.blockedBy.push(tok.id); at.blocked = true;
+            (g.s.combat.blocks[tok.id] ??= []).push(at.id);
+          }
           if (p.RememberTokens === 'True') ctx.remembered.push(tok.id);
           // "for each Aura and Equipment attached to it, create a token copy attached to that creature" (Arna Kennerüd, Stangg)
           if (p.AttachedTo) {

@@ -75,7 +75,8 @@ registerTrigger('CounterAdded', {
 });
 // Attacker$ True/False: "becomes tapped, if it isn't being declared as an attacker" (Verity Circle, Rhoda)
 registerTrigger('Taps', { handledParams: ['ValidCard', 'Attacker'], events: ['Taps'], matches(tc, ev) { const a = tc.trig.params.Attacker; if (a && (a === 'True') !== !!ev.extra?.attacker) return false; return validCard(tc, ev); } });
-registerTrigger('Untaps', { handledParams: ['ValidCard'], events: ['Untaps'], matches(tc, ev) { return validCard(tc, ev); } });
+// Phase$ Untap: "becomes untapped during your untap step" (The Ninth Doctor)
+registerTrigger('Untaps', { handledParams: ['ValidCard', 'Phase'], events: ['Untaps'], matches(tc, ev) { return (!tc.trig.params.Phase || tc.g.s.step === tc.trig.params.Phase.toLowerCase()) && validCard(tc, ev); } });
 registerTrigger('AbilityResolves', {
   handledParams: ['ValidSource', 'ValidSpellAbility'],
   events: ['AbilityResolves'],

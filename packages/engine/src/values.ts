@@ -306,6 +306,7 @@ export function conditionOk(ctx: Ctx, p: Record<string, string>, prefix = ''): b
       case 'Bargain': if (!bargained(ctx)) return false; break;
       case 'True': break;
       case 'Monarch': if (g.s.monarch !== you) return false; break;
+      case 'Foretold': if ((ctx.item?.alt ?? ctx.source?.cast?.alt) !== 'foretell') return false; break;
       case 'Blessing': if (!g.player(you).cityBlessing) return false; break;
       case 'EnduringStory': if (!g.player(you).enduringStory) return false; break;
       case 'MaxSpeed': if ((g.player(you).speed ?? 0) < 4) return false; break;
