@@ -30,7 +30,7 @@ export function* tokenPlan(g: import('../core.js').G, owner: import('@commandery
 
 import { atNextEndStep } from './combatMisc.js';
 registerEffect('Token', {
-  handledParams: ['TokenScript', 'TokenAmount', 'TokenOwner', 'TokenTapped', 'TokenAttacking', 'RememberTokens', 'ImprintTokens', 'TokenRemembered', 'AtEOT', 'LegacyImage', 'PumpKeywords', 'PumpDuration', 'TokenPower', 'TokenToughness', 'ValidTgts', 'Defined', 'AttachedTo', 'TgtPrompt', 'TokenBlocking', 'LockTokenScript', 'XMax', 'WithCountersType', 'WithCountersAmount'],
+  handledParams: ['TokenScript', 'TokenAmount', 'TokenOwner', 'TokenTapped', 'TokenAttacking', 'RememberTokens', 'ImprintTokens', 'TokenRemembered', 'AtEOT', 'LegacyImage', 'PumpKeywords', 'PumpDuration', 'TokenPower', 'TokenToughness', 'ValidTgts', 'Defined', 'AttachedTo', 'TgtPrompt', 'TokenBlocking', 'LockTokenScript', 'TokenColors', 'TokenTypes', 'XMax', 'WithCountersType', 'WithCountersAmount'],
   aiKind: 'token',
   *resolve(ctx, ab) {
     const g = ctx.g;
@@ -56,6 +56,12 @@ registerEffect('Token', {
             face = { ...face };
             if (p.TokenPower !== undefined) face.power = String(evalNum(ctx, p.TokenPower));
             if (p.TokenToughness !== undefined) face.toughness = String(evalNum(ctx, p.TokenToughness));
+          }
+          // "of the chosen color and type" (Riptide Replicator, Volrath's Laboratory)
+          if (!copy && p.TokenColors === 'ChosenColor' && ctx.source?.chosen.color) face = { ...face, colors: [ctx.source.chosen.color] };
+          if (!copy && p.TokenTypes === 'ChosenType' && ctx.source?.chosen.type) {
+            const type = ctx.source.chosen.type;
+            face = { ...face, name: `${type} Token`, typeLine: `${face.typeLine} — ${type}`, types: { ...face.types, subtypes: [type] } };
           }
           const tok = yield* createToken(g, face, td.id, ctrl ?? owner, { tapped: p.TokenTapped === 'True' });
           if (!tok) continue;
