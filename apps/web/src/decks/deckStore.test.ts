@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { addCard, countOf, deckSize, groupDeck, manaCurve, primaryType, removeCard, setCommander, seededShuffle, expandDeck } from './deckOps';
+import { addCard, countOf, deckSize, groupDeck, manaCurve, primaryType, removeCard, setCommander, seededShuffle, expandDeck, sameDeck } from './deckOps';
 import { useDecks } from './deckStore';
 import { SAMPLE_CARDS } from '../dev/sampleCards';
 import { getItem } from '../lib/storage';
@@ -119,5 +119,17 @@ describe('deck library', () => {
     expect(d.cards).toEqual([{ name: 'Sol Ring', count: 1 }]);
     expect(d.id).not.toBe('zzz');
     expect(useDecks.getState().restore('garbage')).toBe(0);
+  });
+});
+
+describe('sameDeck', () => {
+  const d = { name: 'A', format: 'commander' as const, commanders: ['Esika, God of the Tree // The Prismatic Bridge'], cards: [{ name: 'Sol Ring', count: 1 }, { name: 'Forest', count: 2 }] };
+  it('ignores the name, the order and how a two-faced card is written', () => {
+    expect(sameDeck(d, { ...d, name: 'B', commanders: ['Esika, God of the Tree'], cards: [{ name: 'Forest', count: 1 }, { name: 'Sol Ring', count: 1 }, { name: 'forest', count: 1 }] })).toBe(true);
+  });
+  it('sees a different count, card or commander', () => {
+    expect(sameDeck(d, { ...d, cards: [{ name: 'Sol Ring', count: 1 }, { name: 'Forest', count: 3 }] })).toBe(false);
+    expect(sameDeck(d, { ...d, cards: [{ name: 'Sol Ring', count: 1 }, { name: 'Island', count: 2 }] })).toBe(false);
+    expect(sameDeck(d, { ...d, commanders: ['Sol Ring'] })).toBe(false);
   });
 });

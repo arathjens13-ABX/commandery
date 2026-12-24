@@ -29,6 +29,18 @@ export function deckSize(d: DeckList): number {
   return d.commanders.length + d.cards.reduce((n, c) => n + c.count, 0);
 }
 
+/** The same cards and commanders, whatever the order or the deck's name. */
+export function sameDeck(a: DeckList, b: DeckList): boolean {
+  // two-faced cards may be stored by their front name or by both
+  const key = (n: string) => normalizeName(n.split('//')[0]!);
+  const list = (d: DeckList) => {
+    const counts = new Map<string, number>();
+    for (const c of d.cards) counts.set(key(c.name), (counts.get(key(c.name)) ?? 0) + c.count);
+    return JSON.stringify([d.commanders.map(key).sort(), [...counts].sort(([x], [y]) => (x < y ? -1 : 1))]);
+  };
+  return list(a) === list(b);
+}
+
 export function countOf(d: DeckList, name: string): number {
   const k = name.toLowerCase();
   return d.cards.find((c) => c.name.toLowerCase() === k)?.count ?? 0;
