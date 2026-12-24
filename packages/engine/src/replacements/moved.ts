@@ -75,6 +75,8 @@ registerReplacement('Moved', {
       if (!n2 || !(n2.api === 'Tap' || (n2.api === 'PutCounter' && n2.params.ETB === 'True'))) break;
       chain.push(n2); nx = n2;
     }
+    // what follows the taps and counters ("... and it has haste", "when it enters this way, ...") still happens
+    const rest = inOrder ? svarAbility(rc.svars, chain[chain.length - 1].params.SubAbility) : undefined;
     for (const sub of chain) {
     // "enters untapped" (Gond Gate, Archelos): the affected player orders replacements (616.1), so untapped wins over tapped
     if (sub.api === 'Untap' && sub.params.ETB === 'True') {
@@ -143,22 +145,35 @@ registerReplacement('Moved', {
       ctx.scratch.replacedEvent = x;
       const before = { ...eo.counters };
       yield* runChain(ctx, sub);
-      // counters a sub-chain put on the entering card (Devour: sacrifice, then "enters with" counters) go onto the new permanent
-      const now = g.obj(eo.id);
-      if (now) {
-        const counters = { ...((x.counters as Record<string, number>) ?? {}) };
-        let any = false;
-        for (const [ct, n] of Object.entries(now.counters)) {
-          const d = n - (before[ct] ?? 0);
-          if (d > 0) { counters[ct] = (counters[ct] ?? 0) + d; any = true; }
-        }
-        if (any) { now.counters = before; x.counters = counters; }
-      }
+      takeCounters(g, eo.id, before, x);
     }
+    }
+    if (rest && eo) {
+      // a one-shot effect exiling itself ("Defined$ Self") means the effect, not the creature that is entering
+      const self = rest.api === 'ChangeZone' && rc.source.zone === 'command' ? rc.source : eo;
+      const ctx = ctxFor(g, { controller: eo.controller, source: self, svars: rc.svars });
+      ctx.scratch.replacedCard = eo;
+      ctx.scratch.replacedEvent = x;
+      const before = { ...eo.counters };
+      yield* runChain(ctx, rest);
+      takeCounters(g, eo.id, before, x);
     }
     return { ev: out };
   },
 });
+
+/** Counters a sub-chain put on the entering card (Devour: sacrifice, then "enters with" counters) go onto the new permanent. */
+function takeCounters(g: G, id: ObjectId, before: Record<string, number>, x: Record<string, unknown>): void {
+  const now = g.obj(id);
+  if (!now) return;
+  const counters = { ...((x.counters as Record<string, number>) ?? {}) };
+  let any = false;
+  for (const [ct, n] of Object.entries(now.counters)) {
+    const d = n - (before[ct] ?? 0);
+    if (d > 0) { counters[ct] = (counters[ct] ?? 0) + d; any = true; }
+  }
+  if (any) { now.counters = before; x.counters = counters; }
+}
 
 /** What a replacement that sends a card elsewhere does next. */
 export interface AfterMove { sub: ScriptAbility; svars: Record<string, string>; source: ObjectId; controller: PlayerId; remember: boolean; event: GameEvent }
