@@ -18,6 +18,7 @@
   --text: #ebe8f8;
   --muted: #aaa6d2;
   --placeholder: #7f7bab;
+  --pick: #3fdcff; /* the card you picked; the same in every theme so it never matches a deck colour's outline */
   --accent: #9f8cff;
   --accent2: #6f5cf0;
   --accent-glow: #7d6bff40;

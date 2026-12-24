@@ -6,7 +6,7 @@ import { askKeyword } from './KeywordDialog';
 import { counterName } from './readability';
 import { Modal } from '../components/Modal';
 import { CardFrame, displayFromToken } from '../components/CardFrame';
-import { hoverProps } from '../components/Preview';
+import { hoverProps, usePreview } from '../components/Preview';
 import { useTokens } from '../lib/data';
 import { CardTile } from './BFCard';
 import { useGame } from './ctx';
@@ -304,12 +304,22 @@ export function ZoneViewer({ pid, zone, onClose }: { pid: PlayerId; zone: 'grave
   const z = g.view.zones[pid];
   const p = g.view.players.find((x) => x.id === pid);
   const ids = zone === 'library' ? (z?.libraryTopKnown ? [z.libraryTopKnown] : []) : ((z?.[zone] ?? []) as ObjectId[]);
+  // a card you may play from here acts and gets out of the way; a card you may choose is marked; anything else opens large to read
+  const pick = (id: ObjectId) => {
+    const hl = g.hl[id];
+    const o = g.view.objects[id];
+    if (hl === 'playable' || hl === 'unaffordable') {
+      onClose();
+      g.onObjectClick(id);
+    } else if (hl === 'legal' || hl === 'target' || hl === 'selected') g.onObjectClick(id);
+    else if (o) usePreview.getState().pin(g.cardOf(o));
+  };
   const shown = [...ids].reverse().filter((id) => g.view.objects[id]); // top first
   return (
-    <Modal title={`${p?.name ?? pid}: ${zone} (${zone === 'library' ? p?.libraryCount : ids.length})`} onClose={onClose} wide>
+    <Modal title={`${p?.name ?? pid}: ${zone === 'command' ? 'command zone' : zone} (${zone === 'library' ? p?.libraryCount : ids.length})`} onClose={onClose} wide>
       {zone === 'library' && <div className="muted small">Library order is hidden. {z?.libraryTopKnown ? 'The top card is known:' : ''}</div>}
       {!shown.length && <div className="muted">Nothing here.</div>}
-      <CardPicker ids={shown} onPick={(id) => g.onObjectClick(id)} />
+      <CardPicker ids={shown} onPick={pick} />
     </Modal>
   );
 }

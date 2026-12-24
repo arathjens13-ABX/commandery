@@ -448,7 +448,7 @@ export function Seat({ p, me = false }: { p: PlayerView; me?: boolean }) {
   const stat = (k: 'hand' | 'library' | 'graveyard' | 'exile', n: number) => {
     const label = `${k === 'hand' ? 'Cards in hand' : k.charAt(0).toUpperCase() + k.slice(1)}: ${n}`;
     return k === 'graveyard' || k === 'exile'
-      ? <button key={k} type="button" className="nx-stat" title={`${label}. Click to look through it.`} aria-label={label} onClick={(e) => { e.stopPropagation(); g.openZone(p.id, k); }}><Ico k={k} />{n}</button>
+      ? <button key={k} type="button" className="nx-stat nx-pile" title={`${label}. Click to look through it.`} aria-label={label} onClick={(e) => { e.stopPropagation(); g.openZone(p.id, k); }}><Ico k={k} /><span className="nx-pile-name">{k === 'graveyard' ? 'Graveyard' : 'Exile'}</span> {n}</button>
       : <span key={k} className="nx-stat" title={label} aria-label={label}><Ico k={k} />{n}</span>;
   };
   const dep = `${v.version}:${g.changed.size}`;
@@ -467,9 +467,9 @@ export function Seat({ p, me = false }: { p: PlayerView; me?: boolean }) {
         <div className="nx-line">
           {stat('hand', p.handCount)}{!me && stat('library', p.libraryCount)}{!me && stat('graveyard', z?.graveyard.length ?? 0)}{!me && stat('exile', z?.exile.length ?? 0)}
           <button type="button" className={cx('nx-stat', worst >= 15 && 'nx-warn', !worst && 'nx-quiet')} title="Most damage taken from one commander; 21 loses the game. Click for details." aria-label={`Commander damage ${worst} of 21`} onClick={(e) => { e.stopPropagation(); setDmg(true); }}><span className="nx-cmdr">Cmdr</span> {worst}/21</button>
-          {!me && inCommand.map((c) => <span key={c.key} className="nx-stat nx-hover" aria-label={`${c.name} is in the command zone${c.tax ? `, tax +${c.tax}` : ''}`} {...hoverProps(g.cardOf(v.objects[c.objectId!]!))}><Ico k="command" />{c.tax ? `+${c.tax}` : ''}</span>)}
+          {!me && inCommand.map((c) => <button key={c.key} type="button" className="nx-stat nx-pile nx-hover" aria-label={`${c.name} is in the command zone${c.tax ? `, tax +${c.tax}` : ''}`} onClick={(e) => { e.stopPropagation(); g.openZone(p.id, 'command'); }} {...hoverProps(g.cardOf(v.objects[c.objectId!]!))}><Ico k="command" />{c.tax ? `+${c.tax}` : ''}</button>)}
           {away.map((c) => <span key={c.key} className="nx-stat">{c.name.split(',')[0]} in {c.zone}{c.tax ? `, +${c.tax}` : ''}</span>)}
-          {!me && otherCommand.map((id) => <span key={id} className="nx-stat nx-hover" {...hoverProps(g.cardOf(v.objects[id]!))}>{v.objects[id]!.name}</span>)}
+          {!me && otherCommand.map((id) => <button key={id} type="button" className="nx-stat nx-pile nx-hover" onClick={(e) => { e.stopPropagation(); g.openZone(p.id, 'command'); }} {...hoverProps(g.cardOf(v.objects[id]!))}>{v.objects[id]!.name}</button>)}
           {!me && <LibraryTop pid={p.id} />}
           {!me && pool.length > 0 && <span className="pool" title="Mana pool">{pool.map((k) => <span key={k} className={`pip pip-md pip-${k.toLowerCase()}`} title={`${p.manaPool[k]} ${k}`}>{p.manaPool[k]}</span>)}</span>}
           {notes.map((n) => <span key={n} className="nx-stat nx-note">{n}</span>)}
