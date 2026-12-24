@@ -297,8 +297,19 @@ function beginTurn(g: G): void {
     const atk = Object.keys(s.turnInfo.tally ?? {}).filter((k) => k.startsWith(`attacked:${s.activePlayer}>`)).map((k) => k.split('>')[1]);
     (s.lastTurnAttacked ??= {})[s.activePlayer] = atk;
   }
+  if (s.turn > 1) {
+    s.lastTurn = {
+      lifeLost: Object.fromEntries(s.players.map((p) => [p.id, p.lifeLost])),
+      drew: Object.fromEntries(s.players.map((p) => [p.id, p.cardsDrawn])),
+      nonCombatDamaged: s.players.filter((p) => s.turnInfo.tally?.[`ncdmg:${p.id}`]).map((p) => p.id),
+      entered: s.turnInfo.entered,
+    };
+    // "since your last turn": what happened to a player before their own turn ended no longer counts
+    if (s.cdmgSince && s.activePlayer) delete s.cdmgSince[s.activePlayer];
+  }
   s.prevActive = s.activePlayer;
   s.turnInfo = newTurnInfo(s.monarch);
+  { const t = (s.turnInfo.tally ??= {}); for (const p of s.players) t[`lifeStart:${p.id}`] = p.life; }
   // "the number of untapped lands they controlled at the beginning of this turn" (Power Surge)
   { const t = (s.turnInfo.tally ??= {}); t[`surge:${s.activePlayer}`] = g.battlefieldOf(s.activePlayer).filter((o) => !o.tapped && chars(g, o).types.includes('land')).length; }
   s.stormCount = 0;
