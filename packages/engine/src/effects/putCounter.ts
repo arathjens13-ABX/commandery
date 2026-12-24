@@ -11,8 +11,8 @@ registerFilterProp('IsMonstrous', (_fc, c) => typeof c !== 'string' && !!c.speci
 import { matchesFilter, filterCtxFor, filterCtxOf } from '../filters.js';
 import { applyReplacements } from '../replace.js';
 import type { Ctx } from '../registry.js';
+import type { ScriptAbility, TargetRef } from '@commandery/shared';
 import type { Gen } from '../util.js';
-import type { TargetRef } from '@commandery/shared';
 
 export function* putCountersOn(ctx: Ctx, ref: TargetRef, type: string, n: number): Gen<number> {
   const rep = yield* applyReplacements(ctx.g, { type: 'AddCounter', target: ref, amount: n, extra: { counter: type, placer: ctx.controller } });
@@ -370,6 +370,8 @@ registerEffect('RemoveCounter', {
       }
       return;
     }
+    // "remove up to three counters" of whatever kinds it has (Mabel, Hex Parasite)
+    if (ab.params.CounterType === 'Any') { yield* removeAnyKind(ctx, ab); return; }
     const type = counterKey(ab.params.CounterType ?? 'P1P1');
     // "remove all +1/+1 counters from it" (CounterNum$ All)
     let n = ab.params.CounterNum === 'All' ? 1e9 : num(ctx, ab, 'CounterNum', 1);
@@ -387,6 +389,33 @@ registerEffect('RemoveCounter', {
     for (const p of sub.players) rememberNumber(ctx, ab, removeCounters(ctx.g, { kind: 'player', id: p }, type, n));
   },
 });
+
+/** Remove N counters (or up to N) from each subject, the remover choosing how many of each kind. */
+function* removeAnyKind(ctx: Ctx, ab: ScriptAbility): Gen<void> {
+  const g = ctx.g;
+  const upTo = ab.params.UpTo === 'True';
+  const sub = subjects(ctx, ab, 'Self');
+  const targets: { ref: TargetRef; name: string; have: [string, number][] }[] = [
+    ...sub.objects.map((o) => ({ ref: { kind: 'object' as const, id: o.id }, name: g.nameOf(o), have: Object.entries(g.obj(o.id)?.counters ?? {}) })),
+    ...sub.players.map((p) => ({ ref: { kind: 'player' as const, id: p }, name: g.pn(p), have: [...Object.entries(g.player(p).counters ?? {}), ...(g.player(p).poison ? [['POISON', g.player(p).poison] as [string, number]] : [])] })),
+  ];
+  for (const t of targets) {
+    const have = t.have.filter(([, n]) => n > 0);
+    let left = ab.params.CounterNum === 'All' ? 1e9 : num(ctx, ab, 'CounterNum', 1);
+    let later = have.reduce((n, [, k]) => n + k, 0);
+    for (const [kind, count] of have) {
+      later -= count;
+      const max = Math.min(count, left);
+      const min = upTo ? 0 : Math.max(0, Math.min(max, left - later)); // must take here what the other kinds cannot make up
+      let k = max;
+      if (min < max) {
+        const resp = yield { kind: 'chooseNumber', purpose: 'other', player: ctx.controller, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: remove how many ${kind} counters from ${t.name}? (up to ${max})`, min, max, cancellable: false };
+        k = resp.kind === 'number' ? Math.max(min, Math.min(max, resp.value)) : max;
+      }
+      if (k > 0) { rememberNumber(ctx, ab, removeCounters(g, t.ref, kind, k)); left -= k; }
+    }
+  }
+}
 
 // RemoveCounterAll: "remove all <type> counters from each <ValidCards>" (AllCounters$ True) or N from each
 registerEffect('RemoveCounterAll', {

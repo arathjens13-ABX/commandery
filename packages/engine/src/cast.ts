@@ -2315,6 +2315,16 @@ export function* activateAbility(g: G, player: PlayerId, objId: ObjectId, abIdx:
     const resp = yield { kind: 'chooseNumber', purpose: 'x', player, prompt: `Choose X for ${g.nameOf(obj)}`, sourceId: obj.id, min: xMin, max, cancellable: true };
     if (resp.kind === 'cancel') return fail();
     x = resp.kind === 'number' ? Math.min(max, Math.max(xMin, resp.value)) : xMin;
+  } else if (pc.parts.some((p) => p.n === 'X') && (!c.svars.X || c.svars.X === 'Count$xPaid')) {
+    // X that is only in a non-mana part: "[-X]", "Remove X charge counters", "Sacrifice X creatures"
+    const xMin = Math.max(pc.xMin ?? 0, Number(ab.params.XMin) || 0);
+    let most = 0;
+    while (most < 99 && canPayParts(g, player, obj, pc, most + 1, ctx)) most++;
+    const max = capX(g, player, obj, c.svars, ab.params.XMax, most);
+    if (max < xMin) return fail();
+    const resp = yield { kind: 'chooseNumber', purpose: 'x', player, prompt: `Choose X for ${g.nameOf(obj)}`, sourceId: obj.id, min: xMin, max, cancellable: true };
+    if (resp.kind === 'cancel') return fail();
+    x = resp.kind === 'number' ? Math.min(max, Math.max(xMin, resp.value)) : xMin;
   }
   ctx.x = x;
   // modal activated abilities ("Choose one —", AB$ Charm): pick the modes before targets (602.2b / 601.2b)

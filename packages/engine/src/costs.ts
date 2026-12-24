@@ -90,7 +90,8 @@ export function parseCosts(cost: string | undefined): ParsedCosts {
         case 'ExileCtrlOrGrave': part('exileCtrlOrGrave', { filter: a[1] ?? 'Permanent', desc: a[2] }); break;
         case 'ExileFromHand': part('exileFromHand', { filter: a[1] ?? 'Card', desc: a[2] }); break;
         case 'Exile': part('exile', { filter: a[1] ?? 'CARDNAME', desc: a[2] }); break;
-        case 'SubCounter': part('subCounter', { counter: a[1], filter: a[2] }); break;
+        // "remove a +1/+1 counter from a creature you control": the counter comes off something else
+        case 'SubCounter': if (a[2] && !/^(CARDNAME|NICKNAME|OriginalHost)$/.test(a[2])) part('removeAnyCounter', { counter: a[1], filter: a[2], desc: a[3] }); else part('subCounter', { counter: a[1], filter: a[2] }); break;
         case 'AddCounter': part('addCounter', { counter: a[1], filter: a[2] }); break;
         case 'tapXType': part('tapXType', { filter: a[1] ?? 'Creature', desc: a[2] }); break;
         case 'untapYType': part('untapXType', { filter: a[1] ?? 'Creature', desc: a[2] }); break;
