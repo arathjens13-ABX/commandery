@@ -312,7 +312,7 @@ export function GameTable(props: GameTableProps) {
   const ordered = [...players.slice(youIdx), ...players.slice(0, youIdx)];
   const me = ordered[0]!;
   const opps = ordered.slice(1);
-  // the opponent whose turn it is gets a wider column (FitField then picks bigger cards for it); one who is out gives room up
+  // the opponent whose turn it is can get a wider column (a setting, off by default); one who is out gives room up
   const oppShare = (p: PlayerView) => (p.status !== 'playing' ? 0.6 : expandActive && p.id === view.activePlayer ? 1.4 : 1);
   const oppColumns = opps.map((p) => `minmax(0, ${oppShare(p)}fr)`).join(' ') || undefined;
   const hand = you ? (view.zones[you]?.hand ?? []).filter((id) => view.objects[id]) : [];

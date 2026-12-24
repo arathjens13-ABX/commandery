@@ -11,6 +11,7 @@ describe('hand window choices', () => {
     expect(handChoice(ask({ min: 0 }), hand)?.canKeep).toBe(false);
     expect(handChoice(ask({ min: 1, max: 1 }), hand)?.canKeep).toBe(false);
     expect(handChoice(ask({ min: 5, max: 5 }), hand)?.canKeep).toBe(false);
+    expect(handChoice(ask({ rule: { text: 'Each card must have a different name' } }), hand)?.canKeep).toBe(false);
     expect(handChoice(ask({ prompt: 'Choose 3 cards to put on top of your library' }), hand)).toMatchObject({ discard: false, canKeep: false });
   });
   it('leaves choices among other cards alone', () => {

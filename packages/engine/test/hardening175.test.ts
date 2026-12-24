@@ -1,4 +1,5 @@
 // Hardening batch 175.
+import { fitPicks } from '@commandery/shared';
 import { emit } from '../src/events.js';
 import { createCardObject } from '../src/ops.js';
 import { destroyObject } from '../src/ops.js';
@@ -124,7 +125,7 @@ describe('one card of each kind (ChangeType$ EACH)', () => {
     const lib = ['Serra Angel', 'Counterspell', 'Doom Blade', 'Lightning Bolt', 'Grizzly Bears'];
     const { game, me } = setup([], ['Conflux'], [], lib);
     const before = game.g.s.lists[me].hand.length;
-    castFree(game, me, 'Conflux', pickFirst);
+    castFree(game, me, 'Conflux', (d) => (d.kind === 'chooseCards' ? { kind: 'cards', cards: fitPicks(d.rule, d.from, d.max) } : undefined));
     expect(game.g.s.lists[me].hand.map((i) => nameOf(game, i as ObjectId)).filter((n) => lib.includes(n)).sort()).toEqual([...lib].sort());
     expect(before).toBeGreaterThan(0);
   });
@@ -175,7 +176,7 @@ describe("Michelangelo: a creature card and/or a land card from your hand", () =
       if (d.kind !== 'chooseCards' || d.sourceId !== m) return undefined;
       before ??= new Set(gm.g.battlefieldOf(me).map((o: any) => o.id));
       offered.push(...d.from.map((i: ObjectId) => nameOf(gm, i)));
-      return { kind: 'cards', cards: take ? d.from.slice(0, 1) : [] };
+      return { kind: 'cards', cards: take ? fitPicks(d.rule, d.from, d.max) : [] };
     });
     return { offered, field: game.g.battlefieldOf(me).filter((o) => !before!.has(o.id)).map((o) => nameOf(game, o.id)) };
   };

@@ -1,5 +1,5 @@
 // Anyone's graveyard, exile and command zone can be looked through at any time, also while the game waits for your answer.
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { mockArt, startPracticeGame, untilMyMain, watchErrors } from './helpers';
 
 const SIZES = [['computer', { width: 1440, height: 900 }], ['tablet', { width: 820, height: 1180 }], ['phone', { width: 390, height: 844 }]] as const;
@@ -58,7 +58,8 @@ test('the piles look like buttons and the opponent header stays on one line of n
   const gy = pile(page, 0, 'Graveyard');
   await expect(gy).toContainText('Graveyard 2');
   expect(await gy.evaluate((e) => getComputedStyle(e).borderTopWidth)).toBe('1px');
-  expect(await page.locator('.pos-opp .nx-line').first().evaluate((e) => e.getBoundingClientRect().height)).toBeLessThan(32);
+  const top = async (l: Locator) => l.evaluate((e) => { const r = e.getBoundingClientRect(); return (r.top + r.bottom) / 2; });
+  expect(Math.abs((await top(gy)) - (await top(page.locator('.pos-opp .nx-zoom').first())))).toBeLessThan(6);
 });
 
 test('clicking a card in a pile opens it large; the command zone opens too', async ({ page }) => {

@@ -121,6 +121,19 @@ test("choosing from an opponent's hand keeps its own window, even while I hold a
   await expect(answer(page)).toContainText('op-');
 });
 
+test('picks that must fit together: the window shows the rule and greys out what no longer fits', async ({ page }) => {
+  await open(page, `${discard20}&rule=total`);
+  await openButton(page).click();
+  await expect(modal(page).getByRole('button', { name: /to keep$/ })).toHaveCount(0);
+  for (let i = 0; i < 3; i++) await pool(page).nth(i).click();
+  await expect(modal(page).locator('.pick-rule')).toContainText('Total mana value 6 or less (6 so far)');
+  await expect(modal(page).locator('.tile.hl-nofit')).toHaveCount(17);
+  await pool(page).nth(5).click({ force: true }); // greyed out: the click only says why
+  await expect(modal(page).locator('.pick-mark')).toHaveCount(3);
+  await modal(page).getByRole('button', { name: /^Choose 3/ }).click();
+  await expect(answer(page)).toContainText('"kind":"cards"');
+});
+
 test('the outer cards of a big hand stay out of the panels below', async ({ page }) => {
   await page.setViewportSize({ width: 820, height: 1180 });
   await open(page, discard20);
@@ -139,12 +152,17 @@ test('real game: draw a big hand, play from the window, then keep 7 at the end s
   await page.keyboard.press('Enter');
   await expect(openButton(page)).toBeVisible();
   await expect.poll(async () => (await handNames(page)).length).toBeGreaterThan(19);
-  // play a land from the window: it closes and the land is on the battlefield
+  // play a land from the window: it closes and the land leaves the hand (a basic if there is one: other lands may ask something first)
   const before = (await handNames(page)).length;
   await openButton(page).click();
-  await modal(page).locator('.tile.hl-playable[data-land]').first().click();
+  const lands = modal(page).locator('.tile.hl-playable[data-land]');
+  const basic = lands.and(page.getByRole('button', { name: /^(Plains|Island|Swamp|Mountain|Forest)$/ }));
+  await ((await basic.count()) ? basic : lands).first().click();
   await expect(modal(page)).toHaveCount(0);
-  await expect.poll(async () => (await handNames(page)).length).toBe(before - 1);
+  await expect(async () => {
+    if ((await handNames(page)).length === before) await decision(page).locator('.opt-list button, .chip').first().click({ timeout: 500 }).catch(() => {});
+    expect((await handNames(page)).length).toBe(before - 1);
+  }).toPass({ timeout: 15_000 });
   // pass to the end of the turn
   for (let i = 0; i < 40 && !/Discard \d+ cards/.test(await decision(page).innerText()); i++) {
     const d = decision(page);

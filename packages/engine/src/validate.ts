@@ -1,5 +1,5 @@
 // Validation of every DecisionResponse against the pending Decision (the decision stays pending on rejection).
-import { validManaPick, type Decision, type DecisionResponse, type ManaPool } from '@commandery/shared';
+import { pickMissing, pickProblem, validManaPick, type Decision, type DecisionResponse, type ManaPool } from '@commandery/shared';
 import type { G } from './core.js';
 import { solveCost } from './manaSolver.js';
 import { MANA_SYMBOLS, emptyPool } from './mana.js';
@@ -73,7 +73,7 @@ export function validateResponse(g: G, d: Decision, aux: unknown, r: DecisionRes
       if (new Set(r.cards).size !== r.cards.length) return 'duplicate cards';
       if (r.cards.length < d.min || r.cards.length > d.max) return `choose between ${d.min} and ${d.max} cards`;
       for (const c of r.cards) if (!d.from.includes(c)) return 'illegal card';
-      return null;
+      return pickProblem(d.rule, r.cards) ?? pickMissing(d.rule, d.from, r.cards);
     }
     case 'arrange': {
       if (r.kind !== 'arrange') return 'expected arrange response';

@@ -1,11 +1,12 @@
 // A very large hand, opened in a window: every card at a readable size, with search, sort and type filters. When the game
 // asks for many discards (end step, or a spell), you can pick the cards to keep instead and the rest are discarded.
 import { useContext, useEffect, useMemo, useRef, useState } from 'react';
-import type { DecisionResponse, ObjectId } from '@commandery/shared';
+import { pickMissing, pickProblem, pickTotal, type DecisionResponse, type ObjectId } from '@commandery/shared';
 import { GameText } from '../components/ManaCost';
 import { Modal } from '../components/Modal';
 import { usePreview } from '../components/Preview';
 import { cx } from '../lib/util';
+import { useToasts } from '../net/stores';
 import { CardTile } from './BFCard';
 import { GameCtx, useGame } from './ctx';
 import { CardPicker, Keys } from './DecisionPanel';
@@ -42,7 +43,8 @@ export function HandWindow({ open, ids, owner, ix, respond, onClose }: { open: b
   const v = keepView(from, d?.max ?? 0, cur.keep, sel);
   const mode: HandMode = !canKeep || v.foreign ? 'discard' : (cur.mode ?? (fewerClicksToKeep(from.length, d!.max) ? 'keep' : 'discard'));
   const keeping = mode === 'keep';
-  const ready = !!d && sel.length >= d.min && sel.length <= d.max;
+  const missing = d ? pickMissing(d.rule, d.from, sel) : null;
+  const ready = !!d && sel.length >= d.min && sel.length <= d.max && !missing && !pickProblem(d.rule, sel);
   const confirm = () => {
     if (!ready) return;
     respond({ kind: 'cards', cards: sel });
@@ -58,7 +60,11 @@ export function HandWindow({ open, ids, owner, ix, respond, onClose }: { open: b
   const pick = (id: ObjectId) => {
     usePreview.getState().hide(); // the card may move to the other row, which would leave its preview behind
     if (keeping) {
-      const keep = v.keep.includes(id) ? v.keep.filter((x) => x !== id) : v.keep.length < v.need ? [...v.keep, id] : v.keep;
+      if (!v.keep.includes(id) && v.keep.length >= v.need) {
+        useToasts.getState().push(`You already keep ${v.need}. Click a kept card to put it back.`);
+        return;
+      }
+      const keep = v.keep.includes(id) ? v.keep.filter((x) => x !== id) : [...v.keep, id];
       setStore({ id: did, mode: 'keep', keep });
       ix.patch(() => ({ cards: keep.length === v.need ? from.filter((x) => !keep.includes(x)) : [] }));
       return;
@@ -95,6 +101,13 @@ export function HandWindow({ open, ids, owner, ix, respond, onClose }: { open: b
     <Modal title={d ? <GameText text={d.prompt} /> : owner ? `${owner}'s hand` : 'Your hand'} wide footer={foot} onClose={onClose}>
       {d && <Keys ownModal onPrimary={confirm} />}
       <Body>
+        {d?.rule && (
+          <div className="pick-rule">
+            {d.rule.text}
+            {d.rule.total && ` (${pickTotal(d.rule, sel)} so far)`}
+            {sel.length > 0 && missing && `, ${missing}`}
+          </div>
+        )}
         {canKeep && (
           <div className="hv-modes" role="group" aria-label="How to choose">
             <button className={cx('chip', keeping && 'chip-on')} aria-pressed={keeping} onClick={() => switchTo('keep')}>Pick the {v.need} to keep</button>

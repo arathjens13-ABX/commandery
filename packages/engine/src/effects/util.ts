@@ -1,8 +1,9 @@
 // Shared helpers for effect handlers.
 import { chars } from '../characteristics.js';
-import type { PlayerId, ScriptAbility } from '@commandery/shared';
+import { fitPicks, mostPicks, type PickRule, type PlayerId, type ScriptAbility } from '@commandery/shared';
 import type { GameObject } from '../state.js';
 import type { Ctx } from '../registry.js';
+import type { G } from '../core.js';
 import type { Gen } from '../util.js';
 import { resolveDefined } from '../defined.js';
 import { evalNum } from '../values.js';
@@ -71,15 +72,33 @@ export function num(ctx: Ctx, ab: ScriptAbility, key: string, dflt: number): num
 }
 
 /** Ask `player` to choose between min and max cards of `from` (auto when forced). */
-export function* chooseCards(ctx: Ctx, player: PlayerId, from: GameObject[], min: number, max: number, prompt: string, purpose: 'other' | 'additionalCost' = 'other'): Gen<GameObject[]> {
+export function* chooseCards(ctx: Ctx, player: PlayerId, from: GameObject[], min: number, max: number, prompt: string, purpose: 'other' | 'additionalCost' = 'other', rule?: PickRule): Gen<GameObject[]> {
   const g = ctx.g;
   min = Math.min(min, from.length);
   max = Math.min(max, from.length);
+  if (rule) { max = Math.min(max, mostPicks(rule, from.map((o) => o.id))); min = Math.min(min, max); }
   if (max <= 0 || from.length === 0) return [];
   if (min === max && from.length === min) return [...from];
-  const resp = yield { kind: 'chooseCards', purpose, player, prompt, sourceId: ctx.source?.id, from: from.map((o) => o.id), min, max, cancellable: false };
-  const ids = resp.kind === 'cards' ? resp.cards : from.slice(0, min).map((o) => o.id);
+  const resp = yield { kind: 'chooseCards', purpose, player, prompt, sourceId: ctx.source?.id, from: from.map((o) => o.id), min, max, cancellable: false, ...(rule ? { rule } : {}) };
+  const ids = resp.kind === 'cards' ? resp.cards : fitPicks(rule, from.map((o) => o.id), min);
   return ids.map((id) => g.mustObj(id));
+}
+
+// ---- rules for picking several cards in one go (shared/pickRule.ts) ----
+const byId = <T>(from: GameObject[], f: (o: GameObject) => T): Record<string, T> => Object.fromEntries(from.map((o) => [o.id, f(o)]));
+
+export function distinctRule(g: G, from: GameObject[], what: 'name' | 'power' | 'mana value'): PickRule {
+  const key = byId(from, (o) => (what === 'name' ? g.nameOf(o) : String((what === 'power' ? chars(g, o).power : chars(g, o).cmc) ?? 0)));
+  return { text: `Each card must have a different ${what}`, distinct: { what, key } };
+}
+
+export function totalRule(g: G, from: GameObject[], what: 'power' | 'mana value', max: number): PickRule {
+  return { text: `Total ${what} ${max} or less`, total: { what, max, value: byId(from, (o) => (what === 'power' ? chars(g, o).power : chars(g, o).cmc) ?? 0) } };
+}
+
+/** One card for each kind; `fits` says whether a card is of that kind. */
+export function slotsRule(from: GameObject[], labels: string[], fits: (o: GameObject, slot: number) => boolean, text = `One of each: ${labels.join(', ')}`, cover = false): PickRule {
+  return { text, slots: { labels, of: byId(from, (o) => labels.flatMap((_, s) => (fits(o, s) ? [s] : []))), ...(cover ? { cover } : {}) } };
 }
 
 export function* yesNo(ctx: Ctx, player: PlayerId, prompt: string): Gen<boolean> {

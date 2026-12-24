@@ -104,7 +104,7 @@ export function TableMenu({ onConcede, onLeave, canPlay }: { onConcede?: (() => 
             <input type="checkbox" checked={boardLayout === 'zones'} onChange={(e) => set({ boardLayout: e.target.checked ? 'zones' : 'compact' })} /> Zoned play areas
           </label>
           <label className="row gap small">
-            <input type="checkbox" checked={expandActive} onChange={(e) => set({ expandActive: e.target.checked })} /> Enlarge the board of whoever's turn it is
+            <input type="checkbox" checked={expandActive} onChange={(e) => set({ expandActive: e.target.checked })} /> Widen the board of whoever's turn it is
           </label>
           {canPlay && (
             <>

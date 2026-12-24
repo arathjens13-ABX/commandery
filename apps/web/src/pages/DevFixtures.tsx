@@ -1,6 +1,6 @@
 // Dev harness: render the table against the orchestrator's GameView fixtures without a server.
 import { useEffect, useMemo, useState } from 'react';
-import type { GameInput, GameView } from '@commandery/shared';
+import type { CardView, GameInput, GameView, PickRule } from '@commandery/shared';
 import { GameTable } from '../game/GameTable';
 import { setCardService, LocalService } from '../cards/service';
 import { useCardCache } from '../cards/store';
@@ -227,8 +227,8 @@ export function withDrawPrompt(view: GameView): GameView {
   return { ...view, step: 'draw', pending: { player: view.you, mine: true, decision: { id: 'd-draw', player: view.you, prompt: 'Draw your card for the turn', kind: 'chooseOption', purpose: 'turnDraw', options: [{ id: 'draw', label: 'Draw a card' }], min: 1, max: 1, cancellable: false } as never } };
 }
 
-/** `&search=N`: a library search window over 14 cards, pick up to N (a tutor or fetch land). Use with f=chooseCards. */
-export function withDemoSearch(view: GameView, max: number): GameView {
+/** `&rule=names` or `&rule=total` with it: the picks must have different names, or stay within a total. `&search=N`: a library search window over 14 cards, pick up to N (a tutor or fetch land). Use with f=chooseCards. */
+export function withDemoSearch(view: GameView, max: number, rule?: string): GameView {
   if (!view.you || !view.pending?.mine) return view;
   const base = Object.values(view.objects).filter((o) => o.cardId && !o.isToken);
   if (!base.length) return view;
@@ -238,7 +238,12 @@ export function withDemoSearch(view: GameView, max: number): GameView {
     objects[id] = { ...base[i % base.length]!, id, zone: 'library', owner: view.you!, controller: view.you!, tapped: false, attachments: [], counters: {}, damage: 0 };
     return id;
   });
-  const decision = { ...view.pending.decision, kind: 'chooseCards', purpose: 'search', prompt: 'Search your library', from, min: 0, max, cancellable: false } as never;
+  const by = <T,>(f: (o: CardView) => T) => Object.fromEntries(from.map((id) => [id, f(objects[id]!)]));
+  const pick: PickRule | undefined =
+    rule === 'names' ? { text: 'Each card must have a different name', distinct: { what: 'name', key: by((o) => o.name ?? '') } }
+    : rule === 'total' ? { text: 'Total mana value 6 or less', total: { what: 'mana value', max: 6, value: by((o) => Number(o.id.slice(3)) % 5) } }
+    : undefined;
+  const decision = { ...view.pending.decision, kind: 'chooseCards', purpose: 'search', prompt: 'Search your library', from, min: 0, max, cancellable: false, ...(pick ? { rule: pick } : {}) } as never;
   return { ...view, objects, pending: { ...view.pending, decision } };
 }
 
@@ -607,8 +612,14 @@ export function DevFixturesPage() {
   }
   if (fx4 && params.get('symbols') === '1') fx4 = { ...fx4, view: withDemoSymbols(fx4.view) };
   if (fx4 && params.get('blocks') === '1') fx4 = { ...fx4, view: withDemoBlocks(fx4.view) };
-  if (fx4 && Number(params.get('search')) > 0) fx4 = { ...fx4, view: withDemoSearch(fx4.view, Number(params.get('search'))) };
+  if (fx4 && Number(params.get('search')) > 0) fx4 = { ...fx4, view: withDemoSearch(fx4.view, Number(params.get('search')), params.get('rule') ?? undefined) };
   if (fx4 && Number(params.get('hand')) > 0) fx4 = { ...fx4, view: withBigHand(fx4.view, Number(params.get('hand')), params.get('theirs') === '1') };
+  // `&hand=N&rule=total`: pick any cards from my big hand, within a total mana value of 6 (each counts as 2)
+  if (fx4 && Number(params.get('hand')) > 0 && params.get('rule') === 'total' && fx4.view.pending?.mine && fx4.view.pending.decision.kind === 'chooseCards') {
+    const d = fx4.view.pending.decision;
+    const rule = { text: 'Total mana value 6 or less', total: { what: 'mana value', max: 6, value: Object.fromEntries(d.from.map((id) => [id, 2])) } };
+    fx4 = { ...fx4, view: { ...fx4.view, pending: { ...fx4.view.pending, decision: { ...d, prompt: 'Choose cards to put onto the battlefield', min: 0, max: d.from.length, rule } } } };
+  }
   if (fx4 && params.get('theirs') === 'pick') fx4 = { ...fx4, view: withPickFromTheirs(fx4.view) };
   if (fx4 && params.get('draw') === '1') fx4 = { ...fx4, view: withDrawPrompt(fx4.view) };
   // `&plan=1`: the pay-mana fixture says what auto pay would tap (the first two sources)
