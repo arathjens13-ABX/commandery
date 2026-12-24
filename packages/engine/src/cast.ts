@@ -2175,6 +2175,11 @@ export function* castSpell(g: G, player: PlayerId, objId: ObjectId, optionKey: n
   }
   spent = yield* payManaSlots(g, player, payslots, moved, true, face.name, undefined, moved);
   if (spent === null) return fail();
+  // what was discarded, returned or exiled as it was cast, for "enters with counters equal to ..." (Dralnu's Pet, Vitu-Ghazi Inspector)
+  const cmcOf = (l: unknown) => ((l as GameObject[] | undefined) ?? []).reduce((n, o) => n + chars(g, o).cmc, 0);
+  if (scratch.discarded) paid.discardedCMC = cmcOf(scratch.discarded);
+  if (scratch.returned) paid.returnedCMC = cmcOf(scratch.returned);
+  if (scratch.collected) paid.collected = (scratch.collected as unknown[]).length;
   moved.cast = { from: fromZone, x, kicked: item.kicked, alt: opt.alt, manaSpent: spent.total, colorsSpent: spent.colors, ...(spent.byColor ? { byColor: spent.byColor } : {}), ...(spent.kinds ? { kinds: spent.kinds } : {}), ...(Object.keys(paid).length || spent.phyLife ? { paid: { ...paid, ...(spent.phyLife ? { phyLife: spent.phyLife } : {}) } } : {}), ...(viaSrc ? { via: viaSrc } : {}) };
   if (viaExile) item.exileAfter = true;
   item.manaSpent = { total: spent.total, colors: spent.colors, byColor: spent.byColor, ...(spent.kinds ? { kinds: spent.kinds } : {}) };

@@ -68,7 +68,9 @@ registerReplacement('Moved', {
     }
     // "enters tapped with two charge counters" (Vivid lands): Tap$ with a PutCounter ETB sub-ability, applied in order
     const chain = [sub];
-    for (let nx = sub; nx.params.SubAbility; ) {
+    // (any other first step runs its whole chain below, so its counters must not be added a second time: Dralnu's Pet)
+    const inOrder = sub.api === 'Tap' || sub.api === 'Untap' || (sub.api === 'PutCounter' && sub.params.ETB === 'True');
+    for (let nx = sub; inOrder && nx.params.SubAbility; ) {
       const n2 = svarAbility(rc.svars, nx.params.SubAbility);
       if (!n2 || !(n2.api === 'Tap' || (n2.api === 'PutCounter' && n2.params.ETB === 'True'))) break;
       chain.push(n2); nx = n2;

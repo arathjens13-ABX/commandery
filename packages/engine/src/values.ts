@@ -735,6 +735,16 @@ export function registerCoreValues(): void {
     return ctx.remembered.filter((r) => { const o = objOrLki(ctx, r); return o && matchesFilter(fc, arg, o); }).length;
   });
   const sacrificed = cardInfo((ctx) => (ctx.scratch.sacrificed as GameObject[] | undefined) ?? []);
+  rv('CastSA>Discarded$CardManaCost', (ctx) => Number(ctx.source?.cast?.paid?.discardedCMC ?? 0));
+  rv('CastSA>Returned$CardManaCost', (ctx) => Number(ctx.source?.cast?.paid?.returnedCMC ?? 0));
+  rv('CastSA>Collected$Amount', (ctx) => Number(ctx.source?.cast?.paid?.collected ?? 0));
+  rv('TriggerCount$ScryBottom', (ctx) => Number(ctx.event?.extra?.bottom ?? 0));
+  // "for each creature with power 3 or less among all the targets" (Raft Security Officer)
+  rv('AllTargeted$Valid', (ctx, arg) => {
+    const fc = filterCtxFor(ctx.g, ctx.controller, ctx.source, ctx.svars); fc.event = ctx.event;
+    const all = Object.values(ctx.allTargets ?? {}).flat();
+    return (all.length ? all : ctx.targets).filter((t) => t.kind === 'object' && objOrLki(ctx, t.id) && matchesFilter(fc, arg, objOrLki(ctx, t.id)!)).length;
+  });
   rv('Collected$Amount', (ctx) => ((ctx.scratch.collected as unknown[] | undefined) ?? []).length);
   rv('Sacrificed$CardPower', sacrificed('Power'));
   rv('Sacrificed$CardTypes', (ctx) => new Set(((ctx.scratch.sacrificed as GameObject[] | undefined) ?? []).flatMap((o) => (ctx.g.s.lki[o.id]?.chars ?? chars(ctx.g, o)).types)).size);
