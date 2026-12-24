@@ -11,6 +11,11 @@ _Next: owner go-live on a host (see docs/DEPLOY.md), then the next improvement l
 - **The numbers always add up**: one more on a blocker comes off the player, one less gives it back. Bigger buttons, a Max button per row, Reset, and typing a number no longer fights you. Each row says what the damage does ("Lethal", "Life 40 → 38").
 - The same window is used for several blockers without trample, and for damage or counters you divide. Dev harness: `/dev/fixtures?f=distribute&trample=2` (`&total=`, `&walker=1`, `&plain=1`).
 
+### Big hands
+- **"Open hand"** appears beside your hand from 8 cards on (computer, tablet and phone). It opens every card in a window you can scroll, search, sort and filter by type. Click a card that glows to play it.
+- **Pick what to keep**: when you have to discard several cards at once (end step or a spell), pick the cards to keep and the rest are discarded, or switch to picking the discards. The window starts with whichever takes fewer clicks. Picks are kept while you look at the table.
+- Works for the hand of a player you control too. Very large hands also fan out flatter, so the outer cards no longer hang over what is below. Dev harness: `&hand=20`.
+
 ### Picking several cards
 - **Effects that let you take several cards ask once.** Tiamat, Conflux, Protean Hulk, "cast any number of spells from among them" and similar effects open one window: click every card you want, then confirm. Cards that no longer fit your picks (same name, over the total, second of a kind) are greyed out and say why.
 - Seasons Past and Threats Undetected no longer need manual steps.
