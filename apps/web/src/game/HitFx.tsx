@@ -10,6 +10,10 @@ import type { GameView, ObjectId, PlayerId, PlayerView } from '@commandery/share
 import { beatGap, hitsBetween, MAX_QUEUE, type Hit, type HitSource, type HitTarget } from './hits';
 import { effectsBetween, type EffectBeat, type Tone } from './effects';
 
+let hitsRunning = false;
+/** Hits are still playing (dice rolls wait for the blow that caused them). */
+export const hitsBusy = () => hitsRunning;
+
 // ------------------------------------------------------------------ shown life ----
 /** Life totals held back while their hits are still queued, so the number drains with the beat. */
 export const useShownLife = create<{ life: Record<PlayerId, number>; put(pid: PlayerId, n: number | undefined): void; clear(): void }>((set) => ({
@@ -324,6 +328,7 @@ export function HitFx({ view, on }: { view: GameView; on: boolean }) {
 
   async function pump(): Promise<void> {
     running.current = true;
+    hitsRunning = true;
     try {
       while (queue.current.length) {
         const b = queue.current.shift()!;
@@ -333,6 +338,7 @@ export function HitFx({ view, on }: { view: GameView; on: boolean }) {
       }
     } finally {
       running.current = false;
+      hitsRunning = false;
     }
   }
 

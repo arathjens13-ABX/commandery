@@ -4,11 +4,18 @@
 // by the roller's seat keeps the last roll for a few seconds. Bots get the short version so they never slow the
 // game; with reduced motion the result just fades in, already settled. Turned off with the animations setting.
 import { useEffect, useLayoutEffect, useRef } from 'react';
+import { create } from 'zustand';
 import type { GameView, PlayerId } from '@commandery/shared';
 import { bandFor, rollsBetween, type Roll } from './dice';
+import { hitsBusy } from './HitFx';
 import { seatColor } from './LaneTable';
 
 const MAX_QUEUE = 4;
+
+/** True while a roll is on screen: the turn banner waits for it instead of covering it. */
+export const useDiceBusy = create<{ busy: boolean; set(b: boolean): void }>((set) => ({ busy: false, set: (busy) => set({ busy }) }));
+
+
 const esc = (s: string) => (typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(s) : s);
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 const html = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
@@ -66,7 +73,10 @@ export function DiceFx({ view, on, calm }: { view: GameView; on: boolean; calm: 
 
   async function pump(): Promise<void> {
     running.current = true;
+    useDiceBusy.getState().set(true);
     try {
+      // let the blow that caused it land first (Ancient Silver Dragon's hit, then its roll), at most 3s
+      for (let i = 0; i < 30 && hitsBusy(); i++) await sleep(100);
       while (queue.current.length) {
         const r = queue.current.shift()!;
         // several waiting: everything goes quick
@@ -74,6 +84,7 @@ export function DiceFx({ view, on, calm }: { view: GameView; on: boolean; calm: 
       }
     } finally {
       running.current = false;
+      useDiceBusy.getState().set(false);
     }
   }
 
