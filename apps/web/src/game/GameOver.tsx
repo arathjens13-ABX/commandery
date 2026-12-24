@@ -1,12 +1,23 @@
 import type { GameResult, GameView } from '@commandery/shared';
 import { Link } from 'react-router-dom';
 import { DownloadReplay } from '../components/ReplayButtons';
+import { useDeckViewer } from '../components/GameDecks';
 import { Modal } from '../components/Modal';
+import { useSession } from '../net/stores';
 import { playerName } from './helpers';
 
 export function GameOver({ view, result, changes, onClose, onRematch, onLeave, spectator, children, replayId }: { view: GameView; result: GameResult | null; changes: Record<string, { before: number; after: number }> | null; onClose(): void; onRematch?(): void; onLeave?(): void; spectator?: boolean; children?: import('react').ReactNode; replayId?: string }) {
   const winner = result?.winner ? playerName(view, result.winner) : null;
   const me = view.players.find((p) => p.id === view.you);
+  // everyone who played may see the decks now, also when watching the end or the replay
+  const user = useSession((s) => s.user?.id);
+  const played = view.players.some((p) => p.id === user);
+  const decks = useDeckViewer(view.gameId);
+  const deckButton = (pid: string) => (
+    <button className="btn btn-sm" onClick={() => decks.open(pid)} aria-label={`View ${playerName(view, pid)}'s deck`}>
+      View deck
+    </button>
+  );
   const youConceded = !spectator && me?.status === 'conceded';
   const change = (pid: string) => {
     const name = playerName(view, pid);
@@ -25,12 +36,13 @@ export function GameOver({ view, result, changes, onClose, onRematch, onLeave, s
           {abandoned ? `Turn ${result.turns}` : `${result.reason} - ${result.turns} turns`}
         </p>
       )}
-      {!abandoned && <table className="tbl">
+      {!abandoned && <table className="tbl over-tbl">
         <thead>
           <tr>
             <th>Place</th>
             <th>Player</th>
             <th>Rating</th>
+            {played && <th>Deck</th>}
           </tr>
         </thead>
         <tbody>
@@ -51,12 +63,31 @@ export function GameOver({ view, result, changes, onClose, onRematch, onLeave, s
                       <span className="muted">unrated</span>
                     )}
                   </td>
+                  {played && <td>{deckButton(pid)}</td>}
                 </tr>
               );
             }),
           )}
         </tbody>
       </table>}
+      {abandoned && played && (
+        <table className="tbl over-tbl">
+          <thead>
+            <tr>
+              <th>Player</th>
+              <th>Deck</th>
+            </tr>
+          </thead>
+          <tbody>
+            {view.players.map((p) => (
+              <tr key={p.id}>
+                <td>{p.name}</td>
+                <td>{deckButton(p.id)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
       {children}
       <div className="row gap end" style={{ marginTop: 12, flexWrap: 'wrap' }}>
         {onRematch && !spectator && (
@@ -81,6 +112,7 @@ export function GameOver({ view, result, changes, onClose, onRematch, onLeave, s
           View table
         </button>
       </div>
+      {decks.dialog}
     </Modal>
   );
 }

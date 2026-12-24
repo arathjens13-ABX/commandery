@@ -151,8 +151,8 @@
 .table-row { display: grid; grid-template-columns: 154px minmax(0, 1.5fr) minmax(0, 1fr) auto; gap: 6px 24px; align-items: center; min-height: 66px; padding: 9px 0; border-bottom: 1px solid var(--border-soft); }
 .table-row.full { color: var(--muted); }
 .tr-name > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .tr-name strong { font-weight: 600; }
-/* your finished games: as wide for a row with one button as for a row with three, so the columns line up */
-.table-row.my-game { grid-template-columns: 154px minmax(0, 1.5fr) minmax(0, 1fr) 284px; } .last-games .table-row.my-game { grid-template-columns: 154px minmax(0, 1.5fr) minmax(0, 1fr) 176px; }
+/* your finished games: as wide for a row without Play again as for one with it, so the columns line up */
+.table-row.my-game { grid-template-columns: 154px minmax(0, 1.5fr) minmax(0, 1fr) 362px; } .last-games .table-row.my-game { grid-template-columns: 154px minmax(0, 1.5fr) minmax(0, 1fr) 254px; }
 .tr-seats { display: flex; flex-wrap: wrap; gap: 6px; } .tr-seats i { width: 34px; height: 34px; border: 1px dashed var(--border); border-radius: var(--radius-sm); }
 .tr-meta > * { display: block; } .tr-won { color: var(--good); font-weight: 600; }
 .tr-acts { display: flex; gap: 8px; justify-content: flex-end; } .tr-acts .btn { min-height: 36px; padding: 0 14px; font-size: 13.5px; display: inline-flex; align-items: center; justify-content: center; }

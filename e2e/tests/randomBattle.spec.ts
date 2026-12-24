@@ -49,11 +49,23 @@ for (const [name, viewport] of Object.entries(SIZES)) test.describe(name, () => 
     const url = page.url();
     await decision(page).getByRole('button', { name: /^Keep hand/ }).click();
     await concede(page);
-    await page.getByRole('dialog', { name: 'Game over' }).getByRole('button', { name: 'Rematch with new decks' }).click();
+    const over = page.getByRole('dialog', { name: 'Game over' });
+    await expect(over).toBeVisible();
+    // the decks dealt to you are not added to your own, unless you copy one from the end screen
+    const mine = () => page.evaluate(() => (JSON.parse(localStorage.getItem('commandery.decks.v1') ?? '[]') as { name: string }[]).map((d) => d.name));
+    expect(await mine()).toEqual([]);
+    await over.getByRole('button', { name: /'s deck$/ }).first().click();
+    const viewer = page.getByRole('dialog', { name: 'Decks in this game' });
+    await viewer.getByRole('button', { name: 'You', exact: true }).click();
+    await expect(viewer.locator('h3')).toHaveText(first);
+    await expect(viewer).toContainText('100 cards');
+    await viewer.getByRole('button', { name: 'Copy to my decks' }).click();
+    await expect(viewer).toContainText('In your decks');
+    await viewer.getByRole('button', { name: 'Close dialog' }).click();
+    await over.getByRole('button', { name: 'Rematch with new decks' }).click();
     await page.waitForURL((u) => /\/game\//.test(u.pathname) && u.href !== url);
     await inGame(page);
-    // the decks dealt to you are not added to your own
-    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('commandery.decks.v1') ?? '[]').length)).toBe(0);
+    expect(await mine()).toEqual([first]);
     expect(errs).toEqual([]);
   });
 

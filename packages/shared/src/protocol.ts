@@ -131,6 +131,13 @@ export interface FinishedGame {
   players: { id: PlayerId; name: string; commanders: string[]; you: boolean; deck?: string; bot?: boolean; level?: BotLevel; preconId?: string }[];
   variant?: GameVariant;
 }
+/** The deck somebody played in a finished game. */
+export interface PlayedDeck {
+  player: PlayerId;
+  name: string;
+  bot: boolean;
+  deck: DeckList;
+}
 export const REPORT_NOTE_MAX = 500;
 
 // ------------------------------------------------------- client -> server ---
@@ -166,6 +173,7 @@ export type ClientMsg = { rid?: number } & (
   | { t: 'unspectate'; gameId: string }
   | { t: 'getReplay'; gameId: string; hideHands?: boolean /* a player of the game: leave out your own hand too, for a copy to share */ }
   | { t: 'myGames' } // your latest finished games that can be replayed, newest first
+  | { t: 'getGameDecks'; gameId: string } // everyone's deck list; only for players of the game, and only once it is over
   /** Undo (unrated games): ask to take back your last action, answer someone else's request, or withdraw yours. */
   | { t: 'undo'; gameId: string; action: 'request' | 'allow' | 'deny' | 'cancel' }
   /** File a report about a card that misbehaved. The server adds the game itself (decks, seed, every input). */
@@ -219,6 +227,7 @@ export type ServerMsg = { rid?: number } & (
   /** Only for finished games. Frames are the views after each input: your own seat's if you played, a spectator's otherwise or with `hideHands` (echoed), packed (unpackSteps) and sent in chunks. */
   | { t: 'replay'; gameId: string; hideHands?: boolean; steps: ReplayStep[]; chunk: number; totalChunks: number; result?: GameResult; notes?: ReplayNotes }
   | { t: 'myGames'; games: FinishedGame[] }
+  | { t: 'gameDecks'; gameId: string; decks: PlayedDeck[] } // reply to getGameDecks, in seat order
   | { t: 'cardReported'; number: number } // reply to reportCard
   | { t: 'ladder'; format: FormatId; rows: LadderRow[] }
   | { t: 'meta'; stats: MetaStats }

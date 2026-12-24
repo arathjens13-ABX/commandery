@@ -468,3 +468,16 @@ button:focus-visible, a:focus-visible, select:focus-visible, textarea:focus-visi
   .csearch .filters > .row { flex-wrap: wrap; max-width: 100%; gap: 2px 6px; }
   .csearch .filters > .row select.input { flex: 1 1 130px; min-width: 120px; max-width: 100%; }
 }
+
+/* the decks of a finished game */
+.gd-players { display: flex; flex-wrap: wrap; gap: 8px; }
+.gd-players .btn { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; }
+.gd-players .btn > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gd-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 16px 0; }
+.gd-title { flex: 1 1 240px; min-width: 0; }
+.gd-title h3, .gd-title p { margin: 0; overflow-wrap: anywhere; }
+.over-tbl td { vertical-align: middle; overflow-wrap: anywhere; }
+@media (max-width: 480px) {
+  .game-summary .stats-table :is(th, td) { padding-left: 3px; padding-right: 3px; letter-spacing: 0; }
+  .game-summary .stats-table td:first-child { white-space: normal; overflow-wrap: anywhere; }
+}
