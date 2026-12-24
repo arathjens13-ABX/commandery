@@ -6,6 +6,7 @@ import type { GameObject } from '../state.js';
 import { registerReplacement, registerValue } from '../registry.js';
 import { svarAbility } from '../abilities.js';
 import { chars } from '../characteristics.js';
+import { loseLife } from '../ops.js';
 import { evalNum, ctxForSource, conditionOk } from '../values.js';
 
 registerValue('ReplaceCount$LifeGained', (ctx) => ctx.event?.amount ?? 0);
@@ -24,7 +25,7 @@ export function millReplacer(svars: Record<string, string>, name: string | undef
   return lifeGainReplacer(svars, name, 'Number');
 }
 
-const LIFE_PARAMS = ['ActiveZones', 'ValidPlayer', 'ReplaceWith', 'Prevent', 'Description', 'EffectZone', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone'];
+const LIFE_PARAMS = ['ActiveZones', 'ValidSource', 'SourceController', 'ValidPlayer', 'ReplaceWith', 'Prevent', 'Description', 'EffectZone', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone'];
 registerReplacement('Mill', {
   handledParams: LIFE_PARAMS,
   // applied by applyAmountReplacements from ops.millCards
@@ -61,6 +62,14 @@ export function applyAmountReplacements(g: G, api: string, varName: string, play
     const p = line.params;
     if (!playerOk(g, p.ValidPlayer, ctrl, player, remembered)) return false;
     if (p.Prevent === 'True') { amount = 0; return true; }
+    // "if a spell or ability would cause its controller to gain life, that player loses that much life instead" (Rain of Gore)
+    if (p.ValidSource === 'SpellAbility' && p.SourceController === 'True') {
+      if (g.resolvingCtrl !== player) return false;
+      const lost = amount;
+      amount = 0;
+      loseLife(g, player, lost, src);
+      return true;
+    }
     const sub = lifeGainReplacer(svars, p.ReplaceWith, varName);
     if (!sub) return false;
     const ctx = ctxForSource(g, src, svars);

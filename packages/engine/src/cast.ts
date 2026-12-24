@@ -855,7 +855,7 @@ function staticAlternativeCosts(g: G, player: PlayerId, obj: GameObject): { cost
 }
 
 /** Set by the Play effect while it casts a card during resolution (608.2g: timing restrictions are ignored; the card may be in hand, exile, ...). */
-export const forcedPlay: { objId: ObjectId | null; free: boolean; cost?: string; alt?: string; anyMana?: 'color' | 'type' } = { objId: null, free: false };
+export const forcedPlay: { objId: ObjectId | null; free: boolean; cost?: string; alt?: string; anyMana?: 'color' | 'type'; less?: number; more?: string } = { objId: null, free: false };
 
 export function castOptionsFor(g: G, player: PlayerId, obj: GameObject): CastOption[] {
   if (obj.variant) return []; // planes and schemes are never cast
@@ -863,6 +863,8 @@ export function castOptionsFor(g: G, player: PlayerId, obj: GameObject): CastOpt
     const d0 = g.def(obj)!;
     const fcount = d0.layout === 'modal_dfc' || d0.layout === 'split' || d0.layout === 'adventure' ? d0.faces.length : 1;
     const forced: CastOption[] = [];
+    // "you may cast it ... by paying {R}{R} in addition" / "that copy costs {2} less to cast"
+    const adjusted = (slots: CostSlot[]) => addGeneric(forcedPlay.more ? [...slots, ...parseManaCost(forcedPlay.more.split(/\s+/).map((s) => `{${s}}`).join('')).slots] : slots, -(forcedPlay.less ?? 0));
     // a prepared copy is cast as its prepare spell (the last face)
     const faceList = forcedPlay.alt === 'prepared' ? [d0.faces.length - 1] : Array.from({ length: fcount }, (_, i) => i);
     for (const fi of faceList) {
@@ -876,7 +878,7 @@ export function castOptionsFor(g: G, player: PlayerId, obj: GameObject): CastOpt
         forced.push({ obj, faceIndex: fi, alt: forcedPlay.alt ?? 'altcost', label: f.name, slots: pcs.slots, hasX: pcs.hasX, extra: pcs.parts.length ? pcs : null, castFrom: obj.zone, commander: false });
         continue;
       }
-      forced.push({ obj, faceIndex: fi, alt: forcedPlay.alt ?? (forcedPlay.free ? 'free' : 'mayplay'), label: f.name, slots: forcedPlay.free ? [] : pc.slots, hasX: !forcedPlay.free && pc.hasX, extra: null, castFrom: obj.zone, commander: false, ...(forcedPlay.anyMana ? { anyMana: forcedPlay.anyMana } : {}) });
+      forced.push({ obj, faceIndex: fi, alt: forcedPlay.alt ?? (forcedPlay.free ? 'free' : 'mayplay'), label: f.name, slots: forcedPlay.free ? [] : adjusted(pc.slots), hasX: !forcedPlay.free && pc.hasX, extra: null, castFrom: obj.zone, commander: false, ...(forcedPlay.anyMana ? { anyMana: forcedPlay.anyMana } : {}) });
     }
     return forced;
   }

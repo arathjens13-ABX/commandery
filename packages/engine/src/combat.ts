@@ -170,6 +170,31 @@ export function* declareAttackers(g: G): Gen<void> {
     declared.push({ id: pick.id, target: tgt, defender, blockedBy: [], blocked: false });
     g.log(`${g.r(pick.id)} must attack (${g.pn(ap)} must attack with at least one creature each combat).`, { kind: 'game' });
   }
+  // "Each opponent must attack you or a planeswalker you control with at least one creature" (Trove of Temptation)
+  for (const sc of activeStatics(g, 'PlayerMustAttack')) {
+    const want = sc.st.params.MustAttack;
+    if (!want || !matchesFilter(filterCtxFor(g, sc.controller, sc.source, sc.svars), sc.st.params.ValidPlayer ?? 'Player', ap as never)) continue;
+    const meets = (t: TargetRef) => (t.kind === 'player' ? t.id === sc.controller : g.obj(t.id)?.controller === sc.controller);
+    if (declared.some((d) => meets(d.target))) continue;
+    for (const item of list) {
+      const tgt = item.canAttack.find(meets);
+      if (!tgt) continue;
+      const had = declared.findIndex((d) => d.id === item.id);
+      if (had >= 0) declared.splice(had, 1);
+      declared.push({ id: item.id, target: tgt, defender: sc.controller, blockedBy: [], blocked: false });
+      g.log(`${g.r(item.id)} must attack ${g.pn(sc.controller)} (${g.r(sc.source.id)}).`, { kind: 'game' });
+      break;
+    }
+  }
+  // "can only attack alone" (Master of Cruelties) and "can't attack unless ... also attacks" (Scarred Puma, Okk, Orcish Conscripts)
+  for (let i = declared.length - 1; i >= 0; i--) {
+    if (i >= declared.length) continue;
+    const o = g.mustObj(declared[i].id);
+    const kws = chars(g, o).keywords;
+    const others = declared.filter((d) => d.id !== o.id).map((d) => g.mustObj(d.id));
+    const why = kws.includes('CARDNAME can only attack alone.') && others.length ? 'can only attack alone' : companionMissing(g, o, others, 'attack');
+    if (why) { g.log(`${g.r(o.id)} ${why}.`, { kind: 'game' }); declared.splice(i, 1); i = declared.length; } // losing one may strand another: check again
+  }
   // "CARDNAME can't attack alone" / "can't attack or block alone" (Bonded Construct, Ember Beast): dropped when nothing else attacks
   if (declared.length === 1 && chars(g, g.mustObj(declared[0].id)).keywords.some((k) => /^CARDNAME can't attack (or block )?alone\.?$/.test(k))) {
     g.log(`${g.r(declared[0].id)} can't attack alone.`, { kind: 'game' });
@@ -299,6 +324,7 @@ export function canBlock(g: G, blocker: GameObject, attacker: GameObject): boole
   const ac = chars(g, attacker);
   if (!bc.types.includes('creature')) return false;
   if (queryStatic(g, 'CantBlock', blocker)) return false;
+  if (hasKeyword(bc, 'Decayed')) return false;
   if (bc.keywords.some((k) => /^CARDNAME can't (attack or )?block\.?$/.test(k))) return false;
   if (hasKeyword(ac, 'Flying') && !hasKeyword(bc, 'Flying') && !hasKeyword(bc, 'Reach') && !queryStatic(g, 'CanBlockIfReach', blocker, { attacker })) return false;
   if (hasKeyword(ac, 'Shadow') !== hasKeyword(bc, 'Shadow') && !(hasKeyword(ac, 'Shadow') && queryStatic(g, 'CanBlockIfShadow', blocker, { attacker }))) return false;
@@ -317,6 +343,19 @@ export function canBlock(g: G, blocker: GameObject, attacker: GameObject): boole
   if (hasProtectionFrom(g, attacker, blocker)) return false;
   if (queryStatic(g, 'CantBlockBy', attacker, { blocker })) return false;
   return true;
+}
+
+/** Why `o` can't attack or block with only these companions, or undefined if it can. */
+function companionMissing(g: G, o: GameObject, others: GameObject[], doing: 'attack' | 'block'): string | undefined {
+  for (const k of chars(g, o).keywords) {
+    const m = new RegExp(`^CARDNAME can't ${doing} unless (a creature with greater power|at least two other creatures|a black or green creature)(?: also)? ${doing}s?\\.?$`).exec(k);
+    if (!m) continue;
+    const ok = m[1] === 'at least two other creatures' ? others.length >= 2
+      : m[1] === 'a black or green creature' ? others.some((x) => chars(g, x).colors.some((c) => c === 'B' || c === 'G'))
+      : others.some((x) => (chars(g, x).power ?? 0) > (chars(g, o).power ?? 0));
+    if (!ok) return `can't ${doing} unless ${m[1]} also ${doing}s`;
+  }
+  return undefined;
 }
 
 const MUST_BE_BLOCKED = /^(HIDDEN )?CARDNAME must be blocked if able\.?$/;
@@ -343,6 +382,13 @@ function applyBlockRequirements(g: G, attackers: ObjectId[], entries: { id: Obje
     if (!chars(g, g.mustObj(a)).keywords.some((k) => EXACTLY_ONE.test(k))) continue;
     const mine = blocks.filter((b) => b.attacker === a);
     for (const extra of mine.slice(1)) { blocks.splice(blocks.indexOf(extra), 1); g.log(`${g.r(extra.blocker)} can't block (${g.r(a)} must be blocked by exactly one creature).`, { kind: 'game' }); }
+  }
+  // "must be blocked by two or more creatures if able" (Gorm the Great): only when two can
+  for (const a of attackers) {
+    if (!chars(g, g.mustObj(a)).keywords.includes('CARDNAME must be blocked by two or more creatures if able.')) continue;
+    const have = blocks.filter((b) => b.attacker === a).length;
+    const free = entries.filter((x) => !busy.has(x.id) && x.canBlock.includes(a));
+    if (have < 2 && have + free.length >= 2) for (const e of free.slice(0, 2 - have)) add(e.id, a);
   }
   // Lure (509.1c): "All creatures able to block CARDNAME do so."
   const lures = attackers.filter((a) => chars(g, g.mustObj(a)).keywords.includes('All creatures able to block CARDNAME do so.'));
@@ -433,6 +479,14 @@ export function* declareBlockers(g: G): Gen<void> {
         blocks.length = 0;
       }
     }
+    // "can't block unless a creature with greater power also blocks" (Okk, Orcish Conscripts)
+    for (let i = blocks.length - 1; i >= 0; i--) {
+      if (i >= blocks.length) continue;
+      const bo = g.obj(blocks[i].blocker);
+      const others = [...new Set(blocks.map((b) => b.blocker))].filter((id) => id !== bo?.id).map((id) => g.mustObj(id));
+      const why = bo && companionMissing(g, bo, others, 'block');
+      if (bo && why) { g.log(`${g.r(bo.id)} ${why}.`, { kind: 'game' }); blocks.splice(i, 1); i = blocks.length; }
+    }
     yield* payBlockTaxes(g, defender, blocks);
     for (const b of blocks) {
       const att = combat.attackers.find((a) => a.id === b.attacker);
@@ -451,7 +505,7 @@ export function* declareBlockers(g: G): Gen<void> {
       g.log(`${g.r(a.id)} is blocked by ${a.blockedBy.map((b) => g.r(b)).join(', ')}.`, { kind: 'action' });
       emit(g, { type: 'AttackerBlocked', card: a.id, blockers: [...a.blockedBy], attackers: [a.id], defender: a.target.kind === 'player' ? a.target : { kind: 'player', id: a.defender } });
       for (const b of a.blockedBy) emit(g, { type: 'Blocks', card: b, attackers: [a.id], blockers: [b] });
-    } else emit(g, { type: 'AttackerUnblocked', card: a.id, attackers: [a.id] });
+    } else emit(g, { type: 'AttackerUnblocked', card: a.id, attackers: [a.id], defender: a.target.kind === 'player' ? a.target : { kind: 'player', id: a.defender } });
   }
   // "Whenever one or more creatures … attack you and aren't blocked" (Coveted Jewel): once per defending player
   const byDef = new Map<string, ObjectId[]>();
@@ -527,6 +581,14 @@ export function* combatDamage(g: G, step: 'first' | 'regular'): Gen<void> {
     const blockers = a.blockedBy.map((b) => g.obj(b)).filter((b): b is GameObject => !!b);
     const defenderRef: TargetRef = a.target;
     if (!a.blocked) {
+      // "If unblocked, you may have it assign its combat damage to a creature defending player controls" (Cunning Giant)
+      if (c.keywords.some((k) => /assign its combat damage to a creature defending player controls/.test(k))) {
+        const theirs = g.battlefieldOf(a.defender).filter((x) => chars(g, x).types.includes('creature'));
+        if (theirs.length) {
+          const r = yield { kind: 'chooseCards', purpose: 'other', player: o.controller, sourceId: o.id, prompt: `${g.nameOf(o)}: deal its damage to a creature instead? (none to hit the player)`, from: theirs.map((x) => x.id), min: 0, max: 1, cancellable: false };
+          if (r.kind === 'cards' && r.cards[0]) { assignments.push({ source: a.id, to: { kind: 'object', id: r.cards[0] }, amount: power }); continue; }
+        }
+      }
       if (g.obj(a.target.kind === 'object' ? a.target.id : '') || a.target.kind === 'player') assignments.push({ source: a.id, to: defenderRef, amount: power });
       continue;
     }

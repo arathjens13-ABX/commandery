@@ -194,6 +194,16 @@ registerKeyword('Cascade', {
   },
 });
 
+// Decayed (702.147): can't block (combat.ts canBlock); when it attacks, sacrifice it at end of combat
+registerKeyword('Decayed', {
+  triggers() {
+    return [{
+      trigger: t('Mode$ Attacks | ValidCard$ Card.Self | TriggerZones$ Battlefield | Execute$ KWDecayed | TriggerDescription$ Decayed: sacrifice it at end of combat.'),
+      svars: { KWDecayed: 'DB$ DelayedTrigger | Mode$ Phase | Phase$ EndCombat | RememberObjects$ Self | Execute$ KWDecayedSac | TriggerDescription$ Sacrifice the decayed creature at end of combat.', KWDecayedSac: 'DB$ SacrificeAll | Defined$ DelayTriggerRememberedLKI' },
+    }];
+  },
+});
+
 // Echo {cost} (702.30): at the beginning of your upkeep, if this came under your control since your last upkeep, sacrifice it unless
 // you pay its echo cost. Cumulative upkeep {cost} (702.24): put an age counter on it, then sacrifice it unless you pay the cost for each.
 registerKeyword('Echo', {

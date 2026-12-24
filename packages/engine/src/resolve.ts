@@ -155,7 +155,7 @@ function* runOneInner(ctx: Ctx, ab: ScriptAbility): Gen<void> {
       paid = n > 0;
       if (paid) ctx.svars = { ...ctx.svars, [times[2]]: String(n) };
     } else paid = /^(?=.*\bX\b)([WUBRGX]|\d+)( ([WUBRGX]|\d+))*$/.test(p.Cost.trim()) && /^Count\$xPaid$/.test(ctx.svars.X ?? 'Count$xPaid')
-      ? yield* offerAnyAmount(ctx, p.Cost.trim(), xColor(p.XColor))
+      ? yield* offerAnyAmount(ctx, p.Cost.trim(), xColor(p.XColor), p.XMax ? evalNum(ctx, p.XMax) : 200)
       : yield* offerUnlessCost(ctx, ctx.controller, p.Cost, true, true);
     if (!paid) { ctx.scratch.__abortChain = true; return; } // "you may pay X. If you do, ...": the sub-abilities are part of "if you do"
 
@@ -220,12 +220,12 @@ function* offerRepeatedCost(ctx: Ctx, cost: string, max: number): Gen<number> {
 }
 
 /** "You may pay any amount of {R}. When you do, ..." (Leyline Tyrant): X is chosen as the ability resolves. */
-function* offerAnyAmount(ctx: Ctx, cost: string, color: ReturnType<typeof xColor>): Gen<boolean> {
+function* offerAnyAmount(ctx: Ctx, cost: string, color: ReturnType<typeof xColor>, cap = 200): Gen<boolean> {
   const g = ctx.g;
   const pc = parseCosts(cost);
   const slots = (x: number) => resolveX(pc.slots, x, color);
   let most = 0;
-  while (most < 200 && canAffordSlots(g, ctx.controller, slots(most + 1))) most++;
+  while (most < Math.min(200, cap) && canAffordSlots(g, ctx.controller, slots(most + 1))) most++;
   if (!most) return false;
   const resp = yield {
     kind: 'chooseOption', purpose: 'optional', player: ctx.controller, sourceId: ctx.source?.id,
