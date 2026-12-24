@@ -1,3 +1,4 @@
+import { stepMatches } from '../phases.js';
 import type { TrigCtx } from '../registry.js';
 import type { GameEvent } from '../state.js';
 import type { PlayerId } from '@commandery/shared';
@@ -90,7 +91,7 @@ registerTrigger('Taps', { handledParams: ['ValidCard', 'Attacker', 'ValidPlayer'
   if (tc.trig.params.ValidPlayer === 'You' && tc.g.resolvingCtrl !== tc.controller) return false;
   const a = tc.trig.params.Attacker; if (a && (a === 'True') !== !!ev.extra?.attacker) return false; return validCard(tc, ev); } });
 // Phase$ Untap: "becomes untapped during your untap step" (The Ninth Doctor)
-registerTrigger('Untaps', { handledParams: ['ValidCard', 'Phase'], events: ['Untaps'], matches(tc, ev) { return (!tc.trig.params.Phase || tc.g.s.step === tc.trig.params.Phase.toLowerCase()) && validCard(tc, ev); } });
+registerTrigger('Untaps', { handledParams: ['ValidCard', 'Phase'], events: ['Untaps'], matches(tc, ev) { return stepMatches(tc.trig.params.Phase, tc.g.s.step) && validCard(tc, ev); } });
 registerTrigger('AbilityResolves', {
   handledParams: ['ValidSource', 'ValidSpellAbility'],
   events: ['AbilityResolves'],

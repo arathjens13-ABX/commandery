@@ -1,3 +1,4 @@
+import { stepMatches } from '../phases.js';
 import { registerStatic } from '../registry.js';
 import { matchSubject, staticNum } from './common.js';
 import type { GameObject } from '../state.js';
@@ -72,7 +73,7 @@ function costStatic(mode: 'ReduceCost' | 'RaiseCost') {
         }
         // "costs {1} less during your turn" (PlayerTurn$ You)
         if (p.PlayerTurn && (!player || sc.g.s.activePlayer !== player)) return 0;
-        if (p.Phases && !p.Phases.split(',').some((ph) => ({ 'upkeep': 'upkeep', 'draw': 'draw', 'main1': 'main1', 'main2': 'main2', 'end of turn': 'end', 'beginning of combat': 'beginCombat' } as Record<string, string>)[ph.trim().toLowerCase()] === sc.g.s.step)) return 0;
+        if (!stepMatches(p.Phases, sc.g.s.step)) return 0;
         // "spells that target a Merfolk you control cost {2} more" (Kopala), "costs {2} less if it targets a tapped creature":
         // only once the targets are chosen (601.2c comes before 601.2f); with no targets known (the cast list) there is no change
         if (p.ValidTarget) {
