@@ -191,6 +191,12 @@ export function withDemoBoard(view: GameView): GameView {
     for (let k = 0; k < (i === 0 ? 4 : 2); k++) add(p.id, 'battlefield', k % 2 ? 'Island' : 'Forest', 'Basic Land', ['land'], { tapped: k === 0 });
     add(p.id, 'graveyard', 'Lightning Bolt', 'Instant', ['instant']);
     if (i < 2) add(p.id, 'exile', 'Swords to Plowshares', 'Instant', ['instant']);
+    // exiled face down by someone else: the server sends no name, card or type for it
+    if (i === 2) {
+      const id = `bd${n++}`;
+      objects[id] = { id, owner: p.id, controller: p.id, zone: 'exile', faceIndex: 0, faceDown: true, tapped: false, summoningSick: false, isToken: false, isCommander: false, damage: 0, counters: {}, keywords: [], attachments: [] };
+      zones[p.id] = { ...zones[p.id]!, exile: [...zones[p.id]!.exile, id] };
+    }
   });
   return { ...view, objects, zones };
 }

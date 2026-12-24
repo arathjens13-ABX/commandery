@@ -177,7 +177,7 @@ export function PlayerBoard({ p, pos, summary = false }: { p: PlayerView; pos: s
           <span className="zone-chip" title="Cards in library">Lib {p.libraryCount}</span>
           <LibraryTop pid={p.id} />
           <button className="zone-chip btn-link" onClick={(e) => { e.stopPropagation(); g.openZone(p.id, 'graveyard'); }}>
-            GY {z?.graveyard.length ?? 0}
+            Graveyard {z?.graveyard.length ?? 0}
           </button>
           <button className="zone-chip btn-link" onClick={(e) => { e.stopPropagation(); g.openZone(p.id, 'exile'); }}>
             Exile {z?.exile.length ?? 0}

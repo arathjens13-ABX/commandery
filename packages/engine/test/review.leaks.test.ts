@@ -185,3 +185,23 @@ describe('review: manual move face-down keeps the identity secret', () => {
     expect(g.view(opp).objects[bf].cardId).toBeUndefined();
   });
 });
+
+describe('review: face-down cards in exile', () => {
+  it('are nameless to everyone but the player allowed to look, while the rest of the pile stays public', () => {
+    const game = newGame({ players: 3 });
+    const secret = put(game, 'p1', 'Lightning Bolt', 'exile');
+    const open = put(game, 'p1', 'Forest', 'exile');
+    const o = game.g.s.objects[secret]!;
+    o.faceDown = true;
+    o.special = { ...o.special, lookBy: 'p2' };
+    for (const viewer of ['p1', 'p3', null] as (PlayerId | null)[]) {
+      const v = game.view(viewer);
+      expect(v.zones.p1!.exile).toContain(secret);
+      expect(v.objects[secret]).toMatchObject({ faceDown: true });
+      expect(v.objects[secret]!.name).toBeUndefined();
+      expect(v.objects[secret]!.cardId).toBeUndefined();
+      expect(v.objects[open]!.name).toBe('Forest');
+    }
+    expect(game.view('p2').objects[secret]!.name).toBe('Lightning Bolt');
+  });
+});
