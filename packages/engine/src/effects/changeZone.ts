@@ -79,6 +79,8 @@ function moveOptsFor(ctx: Ctx, ab: ScriptAbility, chooser: PlayerId): MoveOpts {
   if (p.LibraryPosition !== undefined) o.position = parseInt(p.LibraryPosition, 10) < 0 ? 'bottom' : 'top';
   if (p.FaceDown === 'True' || (p.ExileFaceDown === 'True' && (p.Destination ?? '').toLowerCase() === 'exile')) o.faceDown = true;
   if (p.WithCountersType) o.counters = { [counterKey(p.WithCountersType)]: p.WithCountersAmount ? parseInt(p.WithCountersAmount, 10) || 1 : 1 };
+  // the next step attaches it, so its controller isn't asked what it enchants as it enters
+  if (p.AttachAfter || chainOf(ctx.svars, ab).slice(1).some((a) => a.ab.api === 'Attach')) o.attachLater = true;
   void chooser;
   return o;
 }
@@ -446,7 +448,7 @@ registerEffect('ChangeZone', {
           if (m) { moved.push(m); if (p.RememberChanged === 'True') ctx.remembered.push(m.id); imprintMoved(ctx, ab, m); if (holdHost && m.zone === 'exile') { const sp = (holdHost.special ??= {}); sp.holds = (sp.holds ? `${sp.holds},` : '') + `${m.id}:${fromZone}`; g.touch(); } }
         }
         if (dest === 'library') placed = moved.map((o) => o.id);
-        if (moved.length) g.log(`${g.pn(searcher)} puts ${moved.map((o) => ((dest === 'hand' || dest === 'library') && (fromLibrary || origins.includes('hand')) ? 'a card' : g.r(o))).join(', ')} into the ${dest}.`);
+        if (moved.length) g.log(`${g.pn(searcher)} puts ${moved.map((o) => ((dest === 'hand' || dest === 'library') && (fromLibrary || origins.includes('hand')) ? 'a card' : g.r(o))).join(', ')} ${dest === 'battlefield' ? 'onto' : 'into'} the ${dest}.`);
       }
       // "shuffle that pile" (Mangara's Tome): the order the face-down cards are later taken in is random
       if (p.ShuffleChangedPile === 'True') for (let i = ctx.remembered.length - 1; i > 0; i--) { const j = g.int(i + 1); [ctx.remembered[i], ctx.remembered[j]] = [ctx.remembered[j], ctx.remembered[i]]; }

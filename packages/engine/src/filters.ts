@@ -146,7 +146,7 @@ function matchesAlt(fc: FilterCtx, alt: ParsedAlt, cand: GameObject | PlayerId):
 }
 
 /** Filter "types" that denote a Defined set ("Triggered.sameName", "Remembered.Other", "Targeted.Permanent"). */
-export const DEFINED_WORDS = new Set(['remembered', 'imprinted', 'targeted', 'targetedcard', 'parenttarget', 'triggered', 'triggeredcard', 'triggerednewcard', 'triggeredcards', 'triggeredtarget', 'triggeredsource', 'enchanted', 'equipped', 'enchantedby', 'equippedby', 'chosencard']);
+export const DEFINED_WORDS = new Set(['remembered', 'imprinted', 'targeted', 'targetedcard', 'parenttarget', 'triggered', 'triggeredcard', 'triggerednewcard', 'triggeredcards', 'triggeredtarget', 'triggeredsource', 'triggeredattacker', 'triggeredblocker', 'enchanted', 'equipped', 'enchantedby', 'equippedby', 'chosencard']);
 export function definedSet(fc: FilterCtx, lower: string): { objs: GameObject[]; players: PlayerId[] } {
   const out = { objs: [] as GameObject[], players: [] as PlayerId[] };
   const g = fc.g;
@@ -172,6 +172,8 @@ export function definedSet(fc: FilterCtx, lower: string): { objs: GameObject[]; 
       break;
     }
     case 'triggeredcards': { const ids = (fc.event?.extra?.cards as string[] | undefined) ?? (fc.event?.card ? [fc.event.card] : []); for (const id of ids) { const o = find(id); if (o) out.objs.push(o); } break; }
+    case 'triggeredattacker': addIds(fc.event?.type === 'Attacks' && fc.event.card ? [fc.event.card] : fc.event?.attackers); break;
+    case 'triggeredblocker': addIds(fc.event?.blockers); break;
     case 'triggeredtarget': addRef(fc.event?.target); break;
     case 'triggeredsource': if (fc.event?.source) { const o = find(fc.event.source); if (o) out.objs.push(o); } break;
     case 'enchanted': case 'equipped': case 'enchantedby': case 'equippedby': if (fc.source?.attachedTo) { const o = find(fc.source.attachedTo); if (o) out.objs.push(o); } break;

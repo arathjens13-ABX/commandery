@@ -7,6 +7,7 @@ import { filterCtxFor, matchesFilter, withRemembered } from '../filters.js';
 import { evalNum, ctxForSource, counterKey } from '../values.js';
 import type { G } from '../core.js';
 import { EngineUnsupported } from '../resolve.js';
+import { cleanText } from '../sanitize.js';
 
 registerValue('ReplaceCount$CounterNum', (ctx) => ctx.event?.amount ?? 0);
 registerValue('ReplaceCount$TokenNum', (ctx) => ctx.event?.amount ?? 0);
@@ -43,12 +44,19 @@ function copyChoices(rc: ReplacementCtx, spec: string | undefined) {
   return rc.g.inZone('battlefield').filter((o) => !o.phasedOut && matchesFilter(fc, spec ?? 'Creature', o));
 }
 
+/** The ReplaceToken abilities a replacement leads to: several when it is a choice ("that many Cats or that many Dogs instead", Jinnie Fay). */
+function tokenSwaps(rc: ReplacementCtx) {
+  const sub = svarAbility(rc.svars, rc.repl.params.ReplaceWith);
+  const subs = sub?.api === 'GenericChoice' ? (sub.params.Choices ?? '').split(',').map((n) => svarAbility(rc.svars, n.trim())) : [sub];
+  return subs.flatMap((x) => (x?.api === 'ReplaceToken' ? [x] : []));
+}
+
 registerReplacement('CreateToken', {
   handledParams: ['ActiveZones', 'ValidToken', 'ValidPlayer', 'ReplaceWith', 'EffectOnly', 'Description', 'Layer', 'Optional', 'CheckSVar', 'SVarCompare', 'PlayerTurn', 'IsPresent'],
   applies(rc, ev) {
     const p = rc.repl.params;
-    const sub = svarAbility(rc.svars, p.ReplaceWith);
-    if (sub?.api !== 'ReplaceToken') return false;
+    const sub = tokenSwaps(rc)[0];
+    if (!sub) return false;
     if (!REPLACE_TOKEN_TYPES.includes(sub.params.Type ?? 'Amount')) return false;
     // "tokens that are copies of ..." (Esix, Mirrormind Crown): needs something to copy, and is offered once
     if (sub.params.TokenScript === 'Chosen') { if (ev.extra?.copyOf || !copyChoices(rc, sub.params.ValidChoices).length) return false; }
@@ -65,8 +73,18 @@ registerReplacement('CreateToken', {
     return true;
   },
   *apply(rc, ev) {
-    const sub = svarAbility(rc.svars, rc.repl.params.ReplaceWith)!;
+    const swaps = tokenSwaps(rc);
+    let sub = swaps[0];
     const n = ev.amount ?? 1;
+    if (swaps.length > 1) {
+      if (n <= 0) return { ev };
+      const options = swaps.map((x, i) => ({ id: String(i), label: cleanText(x.params.SpellDescription, { name: rc.g.nameOf(rc.source) }) || (rc.g.db.tokens.get(x.params.TokenScript ?? '')?.face.name ?? 'Replace') }));
+      if (rc.repl.params.Optional === 'True') options.push({ id: 'no', label: 'Create the original tokens' });
+      const resp = yield { kind: 'chooseOption', purpose: 'other', player: rc.controller, sourceId: rc.source.id, prompt: `${rc.g.nameOf(rc.source)}: create other tokens instead?`, options, min: 1, max: 1, cancellable: false };
+      const pick = resp.kind === 'options' ? swaps[Number(resp.ids[0])] : swaps[0];
+      if (!pick) return { ev };
+      sub = pick;
+    }
     const type = sub.params.Type ?? 'Amount';
     if (type === 'Amount') {
       const a = sub.params.Amount ?? 'Twice';

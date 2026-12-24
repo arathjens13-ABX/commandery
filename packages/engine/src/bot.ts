@@ -214,6 +214,13 @@ function decide(game: GameImpl, g: G, d: Decision, aux: unknown, me: PlayerId, l
         return { kind: 'cards', cards: pick };
       }
       const src = (d as { sourceId?: ObjectId }).sourceId;
+      // an Aura that enters without being cast: a good one goes on my best permanent, a bad one on an opponent's
+      if (/^Choose what .* enchants$/.test(d.prompt) && src && g.obj(src)) {
+        const f = g.face(g.obj(src)!);
+        const hurts = /Curse|GainControl|KeepTapped/.test(f.svars.AttachAILogic ?? '') || f.statics.some((st) => /^-/.test(st.params.AddPower ?? st.params.AddToughness ?? '') || /^Cant(Attack|Block)/.test(st.params.Mode ?? ''));
+        const rank = (id: ObjectId) => ((g.obj(id)!.controller === me) !== hurts ? 100 : 0) + cmcOfObj(g, id);
+        return { kind: 'cards', cards: [...d.from].sort((a, b) => rank(b) - rank(a)).slice(0, 1) };
+      }
       const keepScore = (id: ObjectId): number => {
         const o = g.obj(id);
         if (!o || !own) return cmcOfObj(g, id);

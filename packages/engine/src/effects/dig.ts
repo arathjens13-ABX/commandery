@@ -102,9 +102,11 @@ registerEffect('Dig', {
           if (m && p.ExileWithCounters && m.zone === 'exile') { m.counters[counterKey(p.ExileWithCounters)] = (m.counters[counterKey(p.ExileWithCounters)] ?? 0) + 1; g.touch(); }
         }
       }
+      const shown: string[] = [];
       for (const o of picked) {
         const ctl = dest === 'battlefield' ? (p.GainControl === 'True' ? ctx.controller : pl) : undefined;
         const m = yield* moveObject(g, o.id, dest, { tapped: p.Tapped === 'True', controller: ctl, faceDown: (dest === 'exile' && p.ExileFaceDown === 'True') || p.FaceDown === 'True', counters: p.WithCounters && dest === 'battlefield' ? { [counterKey(p.WithCounters)]: 1 } : undefined });
+        if (m && !m.faceDown && ['battlefield', 'graveyard', 'exile'].includes(m.zone)) shown.push(g.r(m));
         // "put it onto the battlefield face down as a 2/2 Cyberman artifact creature" (Cybership)
         if (m && m.faceDown && (p.FaceDownSetType || p.FaceDownPower || p.FaceDownToughness)) {
           const sp = (m.special ??= {});
@@ -130,7 +132,12 @@ registerEffect('Dig', {
         if (linkIt && !(ctx.source!.linked ??= []).includes(m!.id)) { ctx.source!.linked!.push(m!.id); g.touch(); }
         if (m && p.Imprint === 'True') imprintMoved(ctx, ab, m);
       }
-      if (picked.length) g.log(`${g.pn(pl)} puts ${picked.length} card${picked.length > 1 ? 's' : ''} into the ${dest}.`);
+      if (picked.length) {
+        const count = `${picked.length} card${picked.length > 1 ? 's' : ''}`;
+        const named = shown.length === picked.length ? shown.join(', ') : '';
+        if (dest === 'exile') g.log(`${g.pn(pl)} puts ${count} into the exile${named ? `: ${named}` : ''}.`);
+        else g.log(`${g.pn(pl)} puts ${named || count} ${dest === 'battlefield' ? 'onto the battlefield' : `into the ${dest}`}.`);
+      }
     }
   },
 });

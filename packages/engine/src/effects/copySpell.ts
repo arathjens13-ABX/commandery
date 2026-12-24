@@ -3,11 +3,12 @@
 // choose new targets when the effect says so. Spell copies are tokens of a sort: they cease to exist when they leave the stack, and a
 // copy of a permanent spell becomes a token permanent (707.10f / 111.12).
 import { topSlice } from '../util.js';
+import { applyReplacements } from '../replace.js';
 import { applyVarReplacements } from '../replacements/lifeGain.js';
 import { evalNum } from '../values.js';
 import type { PlayerId, TargetRef, Color } from '@commandery/shared';
 import type { G } from '../core.js';
-import { registerEffect, registerStatic } from '../registry.js';
+import { registerEffect, registerReplacement, registerStatic } from '../registry.js';
 import { queryStatic } from '../statics.js';
 import { matchSubject } from '../statics/common.js';
 import type { Ctx } from '../registry.js';
@@ -173,6 +174,13 @@ registerEffect('CopySpellAbility', {
   },
 });
 
+registerReplacement('Cascade', {
+  handledParams: ['ActiveZones', 'ValidPlayer', 'ReplaceWith', 'ReplacementResult', 'Description'],
+  applies(rc, ev) { return ev.player === rc.controller; },
+  // the land itself is offered by KWCascade below, once per copy of this ability
+  *apply(_rc, ev) { return { ev: { ...ev, amount: (ev.amount ?? 0) + 1 } }; },
+});
+
 registerEffect('KWCascade', {
   handledParams: [],
   aiKind: 'draw',
@@ -194,6 +202,16 @@ registerEffect('KWCascade', {
       if (!c.types.includes('land') && c.cmc < cmc) { hit = moved; break; }
     }
     g.log(`${g.pn(me)} cascades${src ? ` (${g.nameOf(src)})` : ''}, exiling ${exiled.map((o) => g.r(o)).join(', ') || 'nothing'}.`);
+    // "As you cascade, you may put a land card from among the exiled cards onto the battlefield tapped" (Averna): once per such permanent
+    const lands = (yield* applyReplacements(g, { type: 'Cascade', player: me, amount: 0 })).ev?.amount ?? 0;
+    for (let i = 0; i < lands; i++) {
+      const pool = exiled.filter((o) => g.obj(o.id)?.zone === 'exile' && chars(g, o).types.includes('land'));
+      if (!pool.length) break;
+      const [land] = yield* chooseCards(ctx, me, pool, 0, 1, 'You may put a land card onto the battlefield tapped');
+      if (!land) break;
+      g.log(`${g.pn(me)} puts ${g.nameOf(land)} onto the battlefield tapped.`);
+      yield* moveObject(g, land.id, 'battlefield', { controller: me, tapped: true });
+    }
     let castId: string | undefined;
     if (hit && (yield* yesNo(ctx, me, `Cascade: cast ${g.nameOf(hit)} without paying its mana cost?`))) {
       const playAb = { kind: 'DB', api: 'Play', params: { Defined: 'Remembered', WithoutManaCost: 'True' }, raw: '' } as const;
