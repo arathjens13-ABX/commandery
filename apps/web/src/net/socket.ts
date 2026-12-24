@@ -1,7 +1,7 @@
 // Reconnecting WebSocket client: hello/token resume, rid request/response, ping, dispatch into zustand stores.
-import type { ClientMsg, GameInput, ServerMsg } from '@commandery/shared';
+import { unpackSteps, type ClientMsg, type GameInput, type ServerMsg } from '@commandery/shared';
 import { getItem, removeItem, setItem } from '../lib/storage';
-import { addChat, addPm, useGames, useLobby, useReplays, useSession, useToasts } from './stores';
+import { addChat, addPm, putReplay, useGames, useLobby, useReplays, useSession, useToasts } from './stores';
 import { useSettings } from '../lib/settings';
 import { ViewPacer } from './pacing';
 
@@ -26,6 +26,17 @@ const NAME_KEY = 'commandery.guestName';
 export function wsUrl(): string {
   const proto = location.protocol === 'https:' ? 'wss' : 'ws';
   return `${proto}://${location.host}/ws`;
+}
+
+/** A request the server answered with an error. */
+export class RequestError extends Error {
+  constructor(
+    message: string,
+    readonly code?: string,
+    readonly retryAfterMs?: number,
+  ) {
+    super(message);
+  }
 }
 
 class Connection {
@@ -146,7 +157,7 @@ class Connection {
         reject(new Error('request timed out'));
       }, timeoutMs);
       this.pending.set(rid, {
-        resolve: (m) => (m.t === 'error' ? reject(new Error(m.message)) : resolve(m as T)),
+        resolve: (m) => (m.t === 'error' ? reject(new RequestError(m.message, m.code, m.retryAfterMs)) : resolve(m as T)),
         reject,
         timer,
       });
@@ -273,10 +284,15 @@ class Connection {
         useGames.getState().applyOver(msg.gameId, msg.result, msg.ratingChanges);
         break;
       case 'replay': {
-        const cur = useReplays.getState().replays[msg.gameId];
-        const frames = cur && msg.chunk > 0 ? [...cur.frames, ...msg.frames] : msg.frames;
-        useReplays.setState({
-          replays: { ...useReplays.getState().replays, [msg.gameId]: { frames, chunks: msg.chunk + 1, total: msg.totalChunks, result: msg.result ?? cur?.result } },
+        const cur = msg.chunk > 0 ? useReplays.getState().replays[msg.gameId] : undefined;
+        if (msg.chunk !== (cur?.chunks ?? 0)) break; // the rest of a replay that is no longer kept
+        putReplay(msg.gameId, {
+          frames: [...(cur?.frames ?? []), ...unpackSteps(cur?.frames.at(-1) ?? null, msg.steps)],
+          steps: [...(cur?.steps ?? []), ...msg.steps],
+          chunks: msg.chunk + 1,
+          total: msg.totalChunks,
+          result: msg.result,
+          notes: msg.notes,
         });
         break;
       }

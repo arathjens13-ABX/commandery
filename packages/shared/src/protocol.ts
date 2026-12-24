@@ -4,6 +4,7 @@
 // direct reply (`ok` / `error` or the typed reply) so the client can await it.
 // ============================================================================
 import type { DeckList, FormatId, GameInput, GameView, GameResult, DeckValidation, PlayerId } from './game.js';
+import type { ReplayStep } from './replayPack.js';
 
 export interface UserInfo {
   id: string;
@@ -107,6 +108,25 @@ export interface ReportSeen {
   step: string;
   replay?: boolean;
 }
+/** What the viewer should know about how a replay was rebuilt (first and last chunk). */
+export interface ReplayNotes {
+  /** The site was updated after this game was played, and replays are rebuilt with today's rules code, so details may differ. */
+  updated?: boolean;
+  /** The recorded moves stopped fitting before the end; the frames go up to there. */
+  cut?: boolean;
+}
+/** A finished game you played in. */
+export interface FinishedGame {
+  gameId: string;
+  format: FormatId;
+  /** ISO time it ended. */
+  at: string;
+  turns: number;
+  /** Null for a draw, or when nobody was left at the table. */
+  winner: PlayerId | null;
+  abandoned: boolean;
+  players: { id: PlayerId; name: string; commanders: string[]; you: boolean }[];
+}
 export const REPORT_NOTE_MAX = 500;
 
 // ------------------------------------------------------- client -> server ---
@@ -141,6 +161,7 @@ export type ClientMsg = { rid?: number } & (
   | { t: 'spectate'; gameId: string }
   | { t: 'unspectate'; gameId: string }
   | { t: 'getReplay'; gameId: string }
+  | { t: 'myGames' } // your latest finished games that can be replayed, newest first
   /** Undo (unrated games): ask to take back your last action, answer someone else's request, or withdraw yours. */
   | { t: 'undo'; gameId: string; action: 'request' | 'allow' | 'deny' | 'cancel' }
   /** File a report about a card that misbehaved. The server adds the game itself (decks, seed, every input). */
@@ -179,10 +200,9 @@ export type ServerMsg = { rid?: number } & (
   | { t: 'gameStart'; gameId: string; spectating: boolean }
   | { t: 'gameView'; gameId: string; view: GameView; clock: ClockState }
   | { t: 'clock'; gameId: string; clock: ClockState }
-  /** Reply to `spectate` for a game that is no longer running: its stored result (replay only when !aborted). */
-  | { t: 'gameEnded'; gameId: string; result: GameResult | null; aborted: boolean; rated: boolean; players?: { id: string; name: string }[] }
+  /** Reply to `spectate` for a game that is no longer running: its stored result. `replay`: getReplay works for it. */
+  | { t: 'gameEnded'; gameId: string; result: GameResult | null; aborted: boolean; rated: boolean; replay: boolean; players?: { id: string; name: string }[] }
   | { t: 'gameOver'; gameId: string; result: GameResult; ratingChanges: Record<string, { before: number; after: number }> }
-  /** Only for finished games. Frames are spectator views (view(null)) after each input, sent in chunks. */
   /** An undo request opened, changed (someone allowed it) or ended. `state` null = no request waiting. */
   | {
       t: 'undo';
@@ -192,7 +212,9 @@ export type ServerMsg = { rid?: number } & (
       /** Who denied it, or who undid their action. */
       who?: string;
     }
-  | { t: 'replay'; gameId: string; frames: GameView[]; chunk: number; totalChunks: number; result?: GameResult }
+  /** Only for finished games. Frames are spectator views (view(null)) after each input, packed (unpackSteps) and sent in chunks. */
+  | { t: 'replay'; gameId: string; steps: ReplayStep[]; chunk: number; totalChunks: number; result?: GameResult; notes?: ReplayNotes }
+  | { t: 'myGames'; games: FinishedGame[] }
   | { t: 'cardReported'; number: number } // reply to reportCard
   | { t: 'ladder'; format: FormatId; rows: LadderRow[] }
   | { t: 'meta'; stats: MetaStats }

@@ -63,7 +63,7 @@ describe('conceding a bot game', () => {
     await a.req({ t: 'leaveTable', tableId: '', gameId });
     await a.waitFor((m) => m.t === 'gameOver' && m.gameId === gameId);
     const ended = await a.req({ t: 'spectate', gameId });
-    expect(ended).toMatchObject({ t: 'gameEnded', gameId, aborted: true });
+    expect(ended).toMatchObject({ t: 'gameEnded', gameId, aborted: true, replay: true });
     expect(ended.players.length).toBe(3);
     expect(ended.result.abandoned).toBe(true);
     const unknown = await a.req({ t: 'spectate', gameId: 'gnope' });

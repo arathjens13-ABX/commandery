@@ -138,9 +138,8 @@ export class GameRoom {
     db.insertGame({
       id, format: params.format, rated: rated ? 1 : 0, bracket: params.bracket, pod_size: params.seats.length, seed,
       engine: adapter.name, engine_version: adapter.version, card_db_version: store.version, seats: JSON.stringify(stored),
-      config: JSON.stringify({ randomizeFirst: true, ...(variant ? { variant } : {}) }), started_at: Date.now(), simulated: params.simulated ? 1 : 0,
+      config: JSON.stringify({ randomizeFirst: true, ...(variant ? { variant } : {}) }), started_at: Date.now(), simulated: params.simulated ? 1 : 0, build: cfg.buildSha,
     });
-    void cfg;
     return new GameRoom(deps, id, params, game, rated, config);
   }
 
@@ -761,6 +760,14 @@ export class GameRoom {
 }
 
 type GameParamsBracket = RoomParams['bracket'];
+
+/**
+ * Can this stored game be replayed? A game that ended because no human was left (e.g. you conceded against bots) can too;
+ * one stopped by an engine error or a restart cannot (its input log may not replay).
+ */
+export function replayable(row: Pick<GameRow, 'ended_at' | 'aborted' | 'result'>): boolean {
+  return row.ended_at !== null && !!row.result && (!row.aborted || /no players left/i.test(row.result));
+}
 
 /** Rebuild the engine config of a stored game (for replays). */
 export function replayConfigFor(adapter: EngineAdapter, row: GameRow): GameConfig {

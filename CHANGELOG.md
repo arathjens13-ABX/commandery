@@ -6,6 +6,13 @@ The shared progress doc mirrors this file: https://claude.ai/artifact/WZYRAqupeA
 ## [Unreleased]
 _Next: owner go-live on a host (see docs/DEPLOY.md), then the next improvement loop._
 
+### Replays you can find again and keep
+- **"Your last game" in the lobby**, for a day after it ended, and a new **Replays** page with your last 20 games from the past 30 days: watch or download each. Leaving the end screen by accident no longer loses the replay. Practice games you conceded are included.
+- **Download replay** on the end screen, in the lobby, on the Replays page, on the page of an ended game and in the viewer. The file (`.cmdreplay`, about 50 KB for a long game) opens on the Replays page for anyone, on any version of the site.
+- Replays kept on the server are rebuilt with the current rules code. The viewer now says when the site was updated since the game, and shows the game up to the point where it no longer fits instead of refusing.
+- Long replays load reliably: about 100 times less data is sent, the page waits long enough, and rebuilding one no longer holds up running games.
+- The viewer's controls have their own row, so they no longer cover the turn and step, and the Play button is readable.
+
 ### Assigning trample damage
 - **Each blocker starts at the least damage that is lethal to it, and the rest goes through**, so most of the time you just press Confirm. Damage already marked on the blocker, deathtouch and what your other attackers assign to it are counted.
 - **The numbers always add up**: one more on a blocker comes off the player, one less gives it back. Bigger buttons, a Max button per row, Reset, and typing a number no longer fights you. Each row says what the damage does ("Lethal", "Life 40 → 38").

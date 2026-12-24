@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { unpackSteps } from '@commandery/shared';
 import type { ServerHandle } from '../src/server.js';
 import { TestClient, fixtureDeck, seatTable, startServer } from './helpers.js';
 
@@ -57,8 +58,10 @@ describe('4-client network game', () => {
     const rep = await host.req({ t: 'getReplay', gameId });
     expect(rep.t).toBe('replay');
     expect(rep.totalChunks).toBeGreaterThanOrEqual(1);
-    expect(rep.frames.length).toBeGreaterThan(0);
-    expect(rep.frames[0].you).toBeNull();
+    const frames = unpackSteps(null, rep.steps);
+    expect(frames.length).toBeGreaterThan(1);
+    expect(frames[0]!.you).toBeNull();
+    expect(frames.at(-1)!.players.filter((p) => p.status === 'conceded').length).toBe(3);
 
     // user info has the game
     const ui = await host.req({ t: 'getUser', name: 'Alpha' });

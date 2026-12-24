@@ -3,8 +3,9 @@ import { Link, useParams } from 'react-router-dom';
 import type { GameView } from '@commandery/shared';
 import { GameTable } from '../game/GameTable';
 import { STEP_LABELS } from '../game/helpers';
-import { conn } from '../net/socket';
-import { useReplays, useSession } from '../net/stores';
+import { DownloadReplay, OpenReplayFile } from '../components/ReplayButtons';
+import { FILE_REPLAY, loadReplay } from '../net/replays';
+import { useReplays, useSession, useToasts } from '../net/stores';
 
 const SPEEDS = [0.5, 1, 2, 4] as const;
 
@@ -29,6 +30,11 @@ export function stepTurn(starts: readonly { at: number }[], i: number, dir: -1 |
 
 export function ReplayPage() {
   const { id = '' } = useParams();
+  return <Replay key={id} id={id} />;
+}
+
+function Replay({ id }: { id: string }) {
+  const fromFile = id === FILE_REPLAY;
   const connState = useSession((s) => s.conn);
   const rep = useReplays((s) => s.replays[id]);
   const [i, setI] = useState(0);
@@ -36,12 +42,22 @@ export function ReplayPage() {
   const [speed, setSpeed] = useState<(typeof SPEEDS)[number]>(1);
   const [err, setErr] = useState<string | null>(null);
   useEffect(() => {
-    if (connState !== 'open') return;
-    conn.request({ t: 'getReplay', gameId: id }).catch((e) => setErr(String(e.message ?? e)));
-  }, [id, connState]);
+    if (connState !== 'open' || fromFile) return;
+    setErr(null);
+    // losing the connection is not an error here: this runs again once it is back
+    loadReplay(id).catch((e) => useSession.getState().conn === 'open' && setErr(String(e.message ?? e)));
+  }, [id, connState, fromFile]);
   const frames = rep?.frames ?? [];
   const n = frames.length;
   const starts = useMemo(() => turnStarts(frames), [frames]);
+  const note = rep?.notes?.cut
+    ? 'The site has changed since this game, and its last part could not be rebuilt.'
+    : rep?.notes?.updated
+      ? 'The site was updated after this game, so details can differ from what you saw.'
+      : null;
+  useEffect(() => {
+    if (note) useToasts.getState().push(note, 'info');
+  }, [note]);
   useEffect(() => {
     if (!playing) return;
     const t = setInterval(() => setI((x) => (x + 1 < n ? x + 1 : (setPlaying(false), x))), 700 / speed);
@@ -59,8 +75,29 @@ export function ReplayPage() {
     window.addEventListener('keydown', h);
     return () => window.removeEventListener('keydown', h);
   }, [starts, n]);
-  if (err) return <div className="page"><div className="error-box">{err}</div><Link to="/">Back</Link></div>;
-  if (!rep || !n) return <div className="page muted">{connState === 'open' ? 'Loading replay...' : 'Connecting...'}</div>;
+  if (!rep || !n) {
+    if (fromFile)
+      return (
+        <div className="empty">
+          <h1>Open a replay file</h1>
+          <p>A replay opened from a file is not kept when the page reloads. Pick the file again to watch it.</p>
+          <div className="row gap center">
+            <OpenReplayFile className="btn btn-primary" />
+            <Link className="btn" to="/replays">
+              Your replays
+            </Link>
+          </div>
+        </div>
+      );
+    if (err)
+      return (
+        <div className="page">
+          <div className="error-box">{err}</div>
+          <Link to="/replays">Your replays</Link>
+        </div>
+      );
+    return <div className="page muted">{connState === 'open' ? 'Loading replay. A long game can take a little while...' : 'Connecting...'}</div>;
+  }
   const at = Math.min(i, n - 1);
   const frame = frames[at]!;
   const loading = rep.chunks < rep.total;
@@ -79,7 +116,8 @@ export function ReplayPage() {
       result={rep.result ?? null}
       header={
         <div className="row gap replay-ctl">
-          <span className="replay-where" aria-live="polite">
+          {/* the table itself shows the turn and step */}
+          <span className="sr-only" aria-live="polite">
             {frame.turn === 0 ? (
               'Mulligans'
             ) : (
@@ -129,7 +167,13 @@ export function ReplayPage() {
             {at + 1}/{n}
             {loading ? ' (loading...)' : ''}
           </span>
-          <Link to="/" className="btn btn-sm">
+          {!loading && !fromFile && <DownloadReplay id={id} className="btn btn-sm" label="Download" />}
+          {note && (
+            <span className="badge replay-note" title={note}>
+              {rep.notes?.cut ? 'Incomplete' : 'May differ'}
+            </span>
+          )}
+          <Link to="/replays" className="btn btn-sm">
             Exit
           </Link>
         </div>

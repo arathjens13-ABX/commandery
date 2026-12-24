@@ -19,6 +19,8 @@ export interface GameRow {
   id: string; format: string; rated: number; bracket: number | null; pod_size: number; seed: string; engine: string;
   engine_version: string; card_db_version: string; seats: string; config: string; inputs: string; result: string | null;
   started_at: number; ended_at: number | null; simulated: number; aborted: number; private: number;
+  /** Git commit of the server that ran it ('' when unknown). */
+  build: string;
 }
 
 const MIGRATIONS: string[] = [
@@ -52,6 +54,8 @@ const MIGRATIONS: string[] = [
   `CREATE TABLE card_reports (
      id INTEGER PRIMARY KEY AUTOINCREMENT, created_at INTEGER NOT NULL, data BLOB NOT NULL
    );`,
+  `ALTER TABLE games ADD COLUMN build TEXT NOT NULL DEFAULT '';
+   CREATE INDEX games_ended ON games(ended_at);`,
 ];
 
 export class Db {
@@ -192,9 +196,9 @@ export class Db {
   // ------------------------------------------------------------ games ----
   insertGame(g: Omit<GameRow, 'inputs' | 'result' | 'ended_at' | 'aborted' | 'private'>): void {
     this.st(
-      `INSERT INTO games(id,format,rated,bracket,pod_size,seed,engine,engine_version,card_db_version,seats,config,inputs,result,started_at,ended_at,simulated,aborted)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,'[]',NULL,?,NULL,?,0)`,
-    ).run(g.id, g.format, g.rated, g.bracket, g.pod_size, g.seed, g.engine, g.engine_version, g.card_db_version, g.seats, g.config, g.started_at, g.simulated);
+      `INSERT INTO games(id,format,rated,bracket,pod_size,seed,engine,engine_version,card_db_version,seats,config,inputs,result,started_at,ended_at,simulated,aborted,build)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,'[]',NULL,?,NULL,?,0,?)`,
+    ).run(g.id, g.format, g.rated, g.bracket, g.pod_size, g.seed, g.engine, g.engine_version, g.card_db_version, g.seats, g.config, g.started_at, g.simulated, g.build);
   }
   saveInputs(id: string, inputsJson: string): void {
     this.st('UPDATE games SET inputs=? WHERE id=?').run(inputsJson, id);
@@ -216,6 +220,13 @@ export class Db {
   recentGamesFor(userId: string, limit: number): { game_id: string; format: string; placement: number; pod: number; commanders: string; ended_at: number }[] {
     return this.st('SELECT game_id, format, placement, pod, commanders, ended_at FROM game_players WHERE user_id=? ORDER BY ended_at DESC LIMIT ?')
       .all(userId, limit) as unknown as { game_id: string; format: string; placement: number; pod: number; commanders: string; ended_at: number }[];
+  }
+  /** Games this user sat in that ended after `sinceMs`, newest first (without their inputs, which can be long). */
+  endedGamesOf(userId: string, sinceMs: number, limit: number): Omit<GameRow, 'inputs'>[] {
+    return this.st(
+      `SELECT id,format,rated,seats,result,ended_at,aborted,private,build FROM games
+       WHERE ended_at > ? AND simulated=0 AND result IS NOT NULL AND instr(seats, ?) > 0 ORDER BY ended_at DESC LIMIT ?`,
+    ).all(sinceMs, `"userId":${JSON.stringify(userId)}`, limit) as unknown as Omit<GameRow, 'inputs'>[];
   }
   /** Finished, non-aborted games for the meta aggregation. */
   finishedGames(format: string, fromMs: number | null, toMs: number | null, bracket: number | null): GameRow[] {
