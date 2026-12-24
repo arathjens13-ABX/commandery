@@ -1,4 +1,4 @@
-// Batch 195: popular cards that were still resolved by hand.
+// Batch 196: popular cards that were still resolved by hand.
 // Hardening batch 188: cards the bot games still handed to the player.
 import { emit } from '../src/events.js';
 import { createCardObject } from '../src/ops.js';
@@ -22,6 +22,7 @@ import { emptyPools } from '../src/turn.js';
 import { pend, respond, drive, nameOf, namesIn, stopAt } from './helpers.js';
 import { setup, c } from './boardSetup.js';
 import { mayPlayGrants } from '../src/cast.js';
+import { parseInlineScript } from '../src/characteristics.js';
 import { advanceToTurn, combat } from './helpers.js';
 import { cleanupEffects } from '../src/priority.js';
 const find = (game: GameImpl, name: string, pid?: PlayerId) => game.g.s.battlefield.find((id) => game.g.s.objects[id].cardId === c(name).id && (!pid || game.g.s.objects[id].controller === pid)) as ObjectId;
@@ -316,6 +317,55 @@ describe('permissions for other players', () => {
 
 describe('support', () => {
   it('counts these cards as automatic', () => {
-    expect(['Esix, Fractal Bloom', 'Mirrormind Crown', 'Moonlit Meditation', 'Sephiroth, Fabled SOLDIER', 'Ludevic, Necrogenius', 'Zenos yae Galvus', 'Curse of Leeches', 'Aluren', 'Weftwalking', 'Uba Mask', 'Share the Spoils', 'Ian Malcolm, Chaotician'].map((n) => [n, cardSupport(c(n))]).filter(([, r]) => JSON.stringify(r).includes(":[\""))).toEqual([]);
+    expect(['Esix, Fractal Bloom', 'Mirrormind Crown', 'Moonlit Meditation', 'Sephiroth, Fabled SOLDIER', 'Ludevic, Necrogenius', 'Zenos yae Galvus', 'Curse of Leeches', 'Aluren', 'Weftwalking', 'Uba Mask', 'Share the Spoils', 'Ian Malcolm, Chaotician', 'Sen Triplets', 'Xanathar, Guild Kingpin', 'Stromgald Spy', 'Lumbering Laundry', 'Firestorm Phoenix'].map((n) => [n, cardSupport(c(n))]).filter(([, r]) => JSON.stringify(r).includes(":[\""))).toEqual([]);
+  });
+});
+
+function resolveEffect(game: GameImpl, me: PlayerId, name: string, svar: string, targets: PlayerId[] = [], extra: Record<string, unknown> = {}) {
+  const src = objOf(game, find(game, name, me));
+  const face = game.g.face(src);
+  const ctx = ctxForSource(game.g, src, face.svars) as never as Record<string, unknown>;
+  Object.assign(ctx, { controller: me, sourceName: name, targets: targets.map((id) => ({ kind: 'player', id })), allTargets: {}, remembered: [], imprinted: [], scratch: {}, x: 0, abKey: '', depth: 0 }, extra);
+  const raw = parseInlineScript(face.svars[svar]!, 'DB')!;
+  const gen = getEffect('Effect')!.resolve(ctx as never, raw);
+  let r = gen.next();
+  while (!r.done) r = gen.next(botRespond(game, (r.value as { player: PlayerId }).player) as never);
+  game.g.touch(); game.refreshPending();
+}
+
+describe('hands revealed and played from', () => {
+  it('Sen Triplets: see their hand, stop their spells, play their cards', () => {
+    const { game, me, opp } = bare(['Sen Triplets', 'Forest', 'Forest', 'Mountain'], [], ['Forest']);
+    createCardObject(game.g, c('Grizzly Bears').id, opp, 'hand');
+    resolveEffect(game, me, 'Sen Triplets', 'SenEffect', [opp]);
+    const theirs = game.g.inZone('hand', opp);
+    const view = buildView(game.g, me);
+    expect(theirs.every((o) => view.objects[o.id]?.name)).toBe(true);
+    // a card that arrives later is covered too
+    const late = createCardObject(game.g, c('Swamp').id, opp, 'hand');
+    game.g.touch(); game.refreshPending();
+    expect(mayPlayGrants(game.g, me).has(late.id)).toBe(true);
+    const labels = (pend(game).decision as { actions: { label: string }[] }).actions.map((a) => a.label).join('|');
+    expect(labels).toMatch(/Cast Grizzly Bears/);
+    expect(labels).toMatch(/Play Swamp/);
+    castName(game, 'Grizzly Bears');
+    expect(named2(game, me, 'Grizzly Bears')).toBe(1);
+    noManual(game);
+  });
+  it('Xanathar: look at and play the top card of their library with any mana', () => {
+    const { game, me, opp } = bare(['Xanathar, Guild Kingpin', 'Forest', 'Forest'], [], ['Forest']);
+    const top = createCardObject(game.g, c('Hill Giant').id, opp, 'library');
+    resolveEffect(game, me, 'Xanathar, Guild Kingpin', 'XanEffect', [opp]);
+    expect(buildView(game.g, me).objects[top.id]?.name).toBe('Hill Giant');
+    expect(mayPlayGrants(game.g, me).get(top.id)?.anyMana).toBe('type');
+    noManual(game);
+  });
+  it('Stromgald Spy: the defending player plays with their hand revealed', () => {
+    const { game, me, opp } = bare(['Stromgald Spy'], [], ['Forest']);
+    createCardObject(game.g, c('Grizzly Bears').id, opp, 'hand');
+    resolveEffect(game, me, 'Stromgald Spy', 'TrigExile', [], { event: { type: 'AttackerUnblocked', defender: { kind: 'player', id: opp } } });
+    const view = buildView(game.g, me);
+    expect(game.g.inZone('hand', opp).every((o) => view.objects[o.id]?.name)).toBe(true);
+    noManual(game);
   });
 });
