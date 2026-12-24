@@ -440,6 +440,15 @@ export function hasProtectionFrom(g: G, target: GameObject, source: GameObject):
     // "Protection from <player>" (Guardian Archon grants Player.PlayerUID_<id>): everything that player controls
     const pm = /^Player\.PlayerUID_(.+)$/.exec(spec);
     if (pm) { if (source.controller === pm[1]) return true; continue; }
+    if (spec === 'each color') { if (chars(g, source).colors.length) return true; continue; }
+    // "protection from each mana value among artifacts you control" (Rebbec)
+    const each = /^EachCMCAmong:(.+)$/.exec(spec);
+    if (each) {
+      const mv = chars(g, source).cmc;
+      const among = filterCtxFor(g, target.controller, target);
+      if (g.battlefieldOf(target.controller).some((x) => chars(g, x).cmc === mv && matchesFilter(among, each[1], x))) return true;
+      continue;
+    }
     const fc = filterCtxFor(g, target.controller, target);
     // "Protection from red" / "Protection from creatures" / "Protection from Card.Red" / everything
     const norm = /^[a-z ]+$/.test(spec) ? spec.split(/ and from |, | and /).map((x) => x.replace(/s$/, '').replace(/^from /, '')) : [spec];

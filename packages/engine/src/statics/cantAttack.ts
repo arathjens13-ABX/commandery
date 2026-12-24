@@ -220,9 +220,9 @@ registerStatic('ManaConvert', {
 
 // "Each opponent must attack with at least one creature each combat if able" (Seeker of Slaanesh)
 registerStatic('PlayerMustAttack', {
-  handledParams: ['ValidPlayer', 'EffectZone', 'Description', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone'],
+  handledParams: ['ValidPlayer', 'MustAttack', 'EffectZone', 'Description', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone'],
   applies(sc, subject) {
-    if (typeof subject !== 'string' || !subject) return false;
+    if (typeof subject !== 'string' || !subject || sc.st.params.MustAttack) return false; // with MustAttack$ the target matters (combat.ts)
     return matchSubject(sc, 'ValidPlayer', subject);
   },
 });

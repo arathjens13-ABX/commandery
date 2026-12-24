@@ -48,6 +48,7 @@ export function emit(g: G, ev: GameEvent, lookback?: LKI[]): void {
   // a permanent entering under a non-owner's control starts out controlled by them (sba.ts ChangesController tracking)
   if (ev.type === 'ChangesZone' && ev.to === 'battlefield' && ev.card) { const o = s.objects[ev.card]; if (o && o.controller !== o.owner) (o.special ??= {}).lastCtrl = o.controller; }
   // counts read later in the turn (Count$ScryThisTurn, CountersAddedThisTurn, damage received, DamageThisTurn)
+  if (ev.type === 'Foretold' && ev.player) bump(s, `foretell:${ev.player}`);
   if (ev.type === 'Scry' && ev.player) bump(s, `scry:${ev.player}`);
   if (ev.type === 'CounterAdded' && ev.card && ev.extra?.placer) bump(s, `ctr:${ev.extra.counter}:${ev.extra.placer}:${ev.card}`, ev.amount ?? 0);
   // "the first time counters have been put on that creature this turn" (Stalwart Successor)

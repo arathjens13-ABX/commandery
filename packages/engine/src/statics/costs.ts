@@ -41,7 +41,7 @@ function filterTypes(p: Record<string, string>): string[] {
 
 function costStatic(mode: 'ReduceCost' | 'RaiseCost') {
   registerStatic(mode, {
-    handledParams: ['ValidCard', 'Type', 'Activator', 'Amount', 'Color', 'Cost', 'IgnoreGeneric', 'AffectedZone', 'EffectZone', 'Description', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone', 'OnlyFirstSpell', 'ValidSpell', 'FoilAmount', 'Relative', 'ForEachShard', 'MinMana', 'ValidTarget', 'Phases', 'PlayerTurn', 'Affected', 'UnlessValidTarget'],
+    handledParams: ['ValidCard', 'Type', 'Activator', 'Amount', 'Color', 'Cost', 'IgnoreGeneric', 'AffectedZone', 'EffectZone', 'Description', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone', 'OnlyFirstSpell', 'ValidSpell', 'FoilAmount', 'Relative', 'ForEachShard', 'MinMana', 'ValidTarget', 'Phases', 'PlayerTurn', 'Affected', 'UnlessValidTarget', 'FirstForetell'],
     amount(sc, subject, extra) {
       if (!subject || typeof subject === 'string') return 0;
       const o = subject as GameObject;
@@ -54,7 +54,10 @@ function costStatic(mode: 'ReduceCost' | 'RaiseCost') {
       if (ab && p.ValidSpell === 'Static.Plotting') {
         if (ab.api !== 'KWPlot') return 0; // "plotting cards from your hand costs {2} less" (Doc Aurlock)
       } else if (ab) {
-        if (!forAbilities) return 0;
+        // "the first card you foretell each turn costs {0} to foretell" (Ranar)
+        const foretelling = p.Type === 'Foretell' && ab.params.Foretold === 'True';
+        if (p.FirstForetell === 'True' && sc.g.s.turnInfo.tally?.[`foretell:${player}`]) return 0;
+        if (!forAbilities && !foretelling) return 0;
         if (p.ValidSpell && /^Activated\b/.test(p.ValidSpell) && !saMatches(sc.g, p.ValidSpell, ab, player ?? o.controller, sc.controller)) return 0;
         if (p.ValidTarget) {
           const ts = (extra?.targets as string[] | undefined) ?? [];

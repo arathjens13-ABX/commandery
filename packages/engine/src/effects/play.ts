@@ -27,7 +27,7 @@ function saOk(ctx: Ctx, spec: string | undefined, o: GameObject): boolean {
 }
 
 registerEffect('Play', {
-  handledParams: ['Defined', 'Valid', 'ValidSA', 'ValidZone', 'WithoutManaCost', 'Amount', 'Controller', 'Optional', 'ReplaceGraveyard', 'ReplaceGraveyardValid', 'ForgetPlayed', 'RememberPlayed', 'ValidTgts', 'TgtZone', 'TgtPrompt', 'DefinedDesc', 'AILogic', 'StackDescription', 'CopyCard', 'PlayCost', 'ShowCardToActivator', 'WithTotalCMC', 'AllowRepeats', 'ShowCards', 'ManaConversion'],
+  handledParams: ['Defined', 'Valid', 'ValidSA', 'ValidZone', 'WithoutManaCost', 'Amount', 'Controller', 'Optional', 'ReplaceGraveyard', 'ReplaceGraveyardValid', 'ForgetPlayed', 'RememberPlayed', 'ValidTgts', 'TgtZone', 'TgtPrompt', 'DefinedDesc', 'AILogic', 'StackDescription', 'CopyCard', 'PlayCost', 'ShowCardToActivator', 'WithTotalCMC', 'PlayRaiseCost', 'PlayReduceCost', 'AllowRepeats', 'ShowCards', 'ManaConversion'],
   aiKind: 'draw',
   *resolve(ctx, ab) {
     const g = ctx.g;
@@ -134,8 +134,8 @@ function* castNow(ctx: Ctx, ab: ScriptAbility, who: PlayerId, card: GameObject, 
   const asked = !free && ab.params.PlayCost ? ab.params.PlayCost.trim() : undefined;
   const cost = asked === 'SuspendCost' ? chars(g, card).keywords.find((k) => k.startsWith('Suspend:'))?.split(':')[2] : asked;
   if (asked && !cost) return false;
-  const set = () => { forcedPlay.objId = card.id; forcedPlay.free = free; forcedPlay.cost = cost; forcedPlay.alt = cost ? 'altcost' : undefined; forcedPlay.anyMana = /AnyType->AnyType/.test(ab.params.ManaConversion ?? '') ? 'type' : /AnyType->AnyColor/.test(ab.params.ManaConversion ?? '') ? 'color' : undefined; };
-  const clear = () => { forcedPlay.objId = null; forcedPlay.cost = undefined; forcedPlay.alt = undefined; forcedPlay.anyMana = undefined; };
+  const set = () => { forcedPlay.objId = card.id; forcedPlay.free = free; forcedPlay.more = ab.params.PlayRaiseCost?.trim(); forcedPlay.less = ab.params.PlayReduceCost ? evalNum(ctx, ab.params.PlayReduceCost) : undefined; forcedPlay.cost = cost; forcedPlay.alt = cost ? 'altcost' : undefined; forcedPlay.anyMana = /AnyType->AnyType/.test(ab.params.ManaConversion ?? '') ? 'type' : /AnyType->AnyColor/.test(ab.params.ManaConversion ?? '') ? 'color' : undefined; };
+  const clear = () => { forcedPlay.objId = null; forcedPlay.more = undefined; forcedPlay.less = undefined; forcedPlay.cost = undefined; forcedPlay.alt = undefined; forcedPlay.anyMana = undefined; };
   set();
   let opts;
   try { opts = castOptionsFor(g, who, card); } finally { clear(); }
@@ -168,7 +168,7 @@ function landDropLeft(g: Ctx['g'], who: PlayerId, card?: GameObject): boolean {
 /** Cast `card` now with an alternative cost (madness) or for free (suspend), ignoring timing (608.2g). Returns true if it was cast. */
 export function* castSpecial(g: Ctx['g'], who: PlayerId, card: GameObject, o: { free?: boolean; cost?: string; alt: string }): Gen<boolean> {
   const set = () => { forcedPlay.objId = card.id; forcedPlay.free = !!o.free; forcedPlay.cost = o.cost; forcedPlay.alt = o.alt; };
-  const clear = () => { forcedPlay.objId = null; forcedPlay.cost = undefined; forcedPlay.alt = undefined; };
+  const clear = () => { forcedPlay.objId = null; forcedPlay.more = undefined; forcedPlay.less = undefined; forcedPlay.cost = undefined; forcedPlay.alt = undefined; };
   set();
   let opts;
   try { opts = castOptionsFor(g, who, card); } finally { clear(); }
