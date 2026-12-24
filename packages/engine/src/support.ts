@@ -114,7 +114,8 @@ function visitChain(svars: Record<string, string>, ab: ScriptAbility, out: Set<s
     // value expressions
     if (!NOT_A_VALUE.has(k) && !FILTER_KEYS.test(k) && v && !(k === 'CounterNum' && v === 'All' && ab.api === 'RemoveCounter') && /^[A-Za-z0-9_$+\-. /]+$/.test(v) && (v.includes('$') || svars[v.trim()] !== undefined) && !/^(DB|AB|SP|Mode|Event)\$|^ThisTurn\$ True \||^SVar:/.test(svars[v.trim()] ?? '')) {
       if (/^[A-Z][A-Za-z]+\$/.test(v) || svars[v.trim()] !== undefined) {
-        const r = unsupportedValueKey(v, svars);
+        // "EQPlayerCountOpponents$Amount": the comparison word is not part of the value
+        const r = unsupportedValueKey(k.endsWith('Compare') ? v.replace(/^(GE|LE|EQ|NE|GT|LT)/, '') : v, svars);
         if (r) out.add(r);
       }
     }
