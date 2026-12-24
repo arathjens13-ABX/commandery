@@ -111,6 +111,9 @@ export function spellSaMatches(tc: import('../registry.js').TrigCtx, ev: import(
       const nt = /^numTargets ?(EQ|GE|LE)(\d+)$/.exec(pt);
       if (nt) { const it = tc.g.s.stack.find((i) => i.id === o.id); const k = it ? new Set(Object.values(it.targets).flat().map((t) => t.id)).size : 0; return nt[1] === 'EQ' ? k === +nt[2] : nt[1] === 'GE' ? k >= +nt[2] : k <= +nt[2]; }
       if (m) { const n = o.cast?.manaSpent ?? 0; return m[1] === 'EQ' ? n === +m[2] : m[1] === 'GE' ? n >= +m[2] : n <= +m[2]; }
+      // "if three or more mana from creatures was spent to cast it" (Inga and Esika)
+      const mc = /^ManaFromCreature_(\d+)$/.exec(pt);
+      if (mc) return (o.cast?.kinds?.Creature ?? 0) >= +mc[1];
       switch (pt) {
         case 'MayPlaySource': return !!o.cast?.via && o.cast.via === tc.source.id;
         case 'Kicked': return (o.cast?.kicked ?? 0) > 0;

@@ -23,7 +23,7 @@ function validSpellOk(spec: string, types: string[], alt: string | undefined, ba
       const w = (neg ? pr.slice(1) : pr).toLowerCase();
       let v: boolean;
       if (SPELL_TYPES.includes(w)) v = types.includes(w);
-      else if (w === 'flashback' || w === 'dash' || w === 'blitz') v = alt === w;
+      else if (w === 'flashback' || w === 'dash' || w === 'blitz' || w === 'buyback') v = alt === w;
       else if (w === 'iscastfacedown') v = alt === 'facedown';
       else if (w === 'bargain') v = bargaining;
       else return false;
@@ -53,6 +53,12 @@ function costStatic(mode: 'ReduceCost' | 'RaiseCost') {
       const ab = extra?.ability as ScriptAbility | undefined;
       if (ab && p.ValidSpell === 'Static.Plotting') {
         if (ab.api !== 'KWPlot') return 0; // "plotting cards from your hand costs {2} less" (Doc Aurlock)
+      } else if (ab && p.ValidSpell === 'Static.Foretelling') {
+        if (ab.params.Foretold !== 'True') return 0; // Cosmos Charger
+      } else if (ab && p.ValidSpell === 'Static.Unlock') {
+        if (ab.api !== 'UnlockDoor') return 0; // "unlock costs you pay cost {1} less" (Inquisitive Glimmer)
+      } else if (p.ValidSpell === 'Static.MorphUp') {
+        if (!extra?.morphUp) return 0; // "all morph costs cost {2} more" (Exiled Doomsayer): turning face up, not casting
       } else if (ab) {
         // "the first card you foretell each turn costs {0} to foretell" (Ranar)
         const foretelling = p.Type === 'Foretell' && ab.params.Foretold === 'True';
@@ -64,7 +70,7 @@ function costStatic(mode: 'ReduceCost' | 'RaiseCost') {
           if (!ts.some((id) => { const t = sc.g.obj(id); return matchSubject(sc, 'ValidTarget', t ?? id); })) return 0;
         }
       } else {
-        if (forAbilities) return 0;
+        if (forAbilities || extra?.morphUp) return 0;
         if ((p.Type ?? 'Spell') !== 'Spell') return 0;
         if (p.ValidSpell && /^Static\b/.test(p.ValidSpell)) return 0; // plotting etc. is a special action, not a spell
         // ValidSpell on a spell cost static (Instant/Sorcery, Flashback, Dash ...)

@@ -594,7 +594,7 @@ export function* payParts(g: G, ctrl: PlayerId, source: GameObject | undefined, 
         for (const o of chosen) {
           list.push(structuredClone(o));
           if (p.t === 'tapXType') tapObject(g, o, true);
-          else if (p.t === 'untapXType') tapObject(g, o, false);
+          else if (p.t === 'untapXType') { ((scratch.untapped ??= []) as GameObject[]).push(structuredClone(o)); tapObject(g, o, false); }
           else if (p.t === 'gainControl') {
             const prevControl = { [o.id]: o.controller };
             o.controller = ctrl; o.ctrlTs = g.ts();
@@ -629,11 +629,12 @@ function beholdCands(g: G, ctrl: PlayerId, source: GameObject | undefined, p: Co
 }
 
 /** What a creature counts for when tapped for a total-power cost: TapPowerValue statics change it for crewing and saddling. */
-function tapPowerOf(g: G, o: GameObject, source: GameObject | undefined): number {
+export function tapPowerOf(g: G, o: GameObject, source: GameObject | undefined, station = false): number {
   let value = chars(g, o).power ?? 0;
-  if (source && chars(g, source).subtypes.some((t) => t === 'Vehicle' || t === 'Mount')) {
+  if (source && chars(g, source).subtypes.some((t) => t === 'Vehicle' || t === 'Mount' || (station && (t === 'Spacecraft' || t === 'Planet')))) {
     for (const sc of activeStatics(g, 'TapPowerValue')) {
       if (!matchesFilter(staticFc(sc), sc.st.params.ValidCard ?? 'Card.Self', o)) continue;
+      if (!(sc.st.params.ValidSA ?? 'Crew,Saddle').split(',').some((x) => (station ? /Station/ : /Crew|Saddle/).test(x))) continue;
       const v = sc.st.params.Value;
       if (v === 'Toughness') value = chars(g, o).toughness ?? 0;
       else value += staticNum(sc, 'Value', 0);

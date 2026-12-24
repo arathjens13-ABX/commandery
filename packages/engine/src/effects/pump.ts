@@ -24,7 +24,7 @@ function modsFrom(ctx: Parameters<typeof num>[0], ab: Parameters<typeof num>[1])
 }
 
 // PumpZone$: the defined/targeted cards may be in another zone (Past in Flames-style grants to graveyard or exile cards); subjects() finds them.
-const PUMP_PARAMS = ['NumAtt', 'NumDef', 'KW', 'Defined', 'ValidTgts', 'Duration', 'IsCurse', 'RememberObjects', 'PumpZone', 'KWChoice', 'TgtZone', 'CanBlockAmount', 'CanBlockAny', 'ThisDefinedAndTgts', 'LeaveBattlefield', 'SharedKeywordsZone', 'SharedRestrictions'];
+const PUMP_PARAMS = ['RandomKeyword', 'ShowCurrentCard', 'NumAtt', 'NumDef', 'KW', 'Defined', 'ValidTgts', 'Duration', 'IsCurse', 'RememberObjects', 'PumpZone', 'KWChoice', 'TgtZone', 'CanBlockAmount', 'CanBlockAny', 'ThisDefinedAndTgts', 'LeaveBattlefield', 'SharedKeywordsZone', 'SharedRestrictions'];
 
 registerEffect('Pump', {
   handledParams: [...PUMP_PARAMS, 'AtEOT', 'ReplaceDyingDefined', 'CounterNum'],
@@ -70,6 +70,8 @@ function* pumpBody(ctx: Parameters<typeof num>[0], ab: Parameters<typeof num>[1]
       return;
     }
     const mods = modsFrom(ctx, ab);
+    // "choose flying or indestructible at random" (Blitzwing)
+    if (p.RandomKeyword === 'True' && mods.addKeywords?.length) mods.addKeywords = [mods.addKeywords[ctx.g.int(mods.addKeywords.length)]];
     // "gains flying if you control a creature with flying. The same is true for ..." (Majestic Myriarch)
     if (mods.addKeywords && p.SharedKeywordsZone) mods.addKeywords = sharedKeywords(ctx.g, ctx.controller, ctx.source, ctx.svars, mods.addKeywords, p.SharedKeywordsZone, p.SharedRestrictions ?? 'Card');
     // "can block an additional creature this turn" / "can block any number of creatures": carried as pseudo-keywords read by combat.ts
@@ -95,7 +97,7 @@ function* pumpBody(ctx: Parameters<typeof num>[0], ab: Parameters<typeof num>[1]
 }
 
 registerEffect('PumpAll', {
-  handledParams: ['NumAtt', 'NumDef', 'KW', 'ValidCards', 'Duration', 'IsCurse', 'ValidDescription', 'PumpZone', 'SharedKeywordsZone', 'SharedRestrictions'],
+  handledParams: ['AtEOT', 'ShowCurrentCard', 'NumAtt', 'NumDef', 'KW', 'ValidCards', 'Duration', 'IsCurse', 'ValidDescription', 'PumpZone', 'SharedKeywordsZone', 'SharedRestrictions'],
   aiKind: 'pump',
   *resolve(ctx, ab) {
     const fc = filterCtxOf(ctx);
@@ -107,6 +109,8 @@ registerEffect('PumpAll', {
     const zones = (ab.params.PumpZone ?? 'Battlefield').split(',').map((z) => z.trim().toLowerCase()) as 'battlefield'[];
     const objs = onlyTargetedPlayers(ctx, ab, zones.flatMap((z) => ctx.g.inZone(z)).filter((o) => matchesFilter(fc, ab.params.ValidCards ?? 'Creature', o)));
     if (!objs.length) return;
+    // "Sacrifice those creatures at the beginning of the next end step" (Tears of Rage)
+    if (ab.params.AtEOT) atNextEndStep(ctx, objs.map((o) => o.id), ab.params.AtEOT);
     const mods = modsFrom(ctx, ab);
     // "HIDDEN This card doesn't untap during your next untap step." (Sleep): skip exactly one untap step of each
     const skipRe = /doesn't untap during (its controller's|your) next untap step/i;

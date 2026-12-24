@@ -6,7 +6,7 @@ import { queryStatic } from '../statics.js';
 import { matchesFilter, filterCtxOf } from '../filters.js';
 
 registerEffect('GainControl', {
-  handledParams: ['AllValid', 'Defined', 'ValidTgts', 'NewController', 'LoseControl', 'Untap', 'AddKWs', 'Duration', 'Tap', 'Choices', 'Chooser', 'ChoiceTitle', 'RememberControlled'],
+  handledParams: ['AllValid', 'Defined', 'ValidTgts', 'NewController', 'LoseControl', 'StaticCommandCheckSVar', 'StaticCommandSVarCompare', 'Untap', 'AddKWs', 'Duration', 'Tap', 'Choices', 'Chooser', 'ChoiceTitle', 'RememberControlled'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     // "target opponent gains control of CARDNAME" (Witch Hunt): the target is the new controller, Defined$ is what changes hands
@@ -45,7 +45,10 @@ registerEffect('GainControl', {
     const lc = (ab.params.LoseControl ?? '').split(',').map((x) => x.trim()).filter(Boolean);
     const sourceBound = lc.some((x) => x === 'LeavesPlay' || x === 'LoseControl' || x === 'Untap') && !(lc.length === 1 && lc[0] === 'Untap') && ctx.source;
     const dur = sourceBound ? 'whileSource' as const : ab.params.LoseControl ? durationFromForge(ab.params.LoseControl === 'EOT' ? 'EndOfTurn' : ab.params.LoseControl === 'Untap' ? 'UntilYourNextTurn' : ab.params.LoseControl === 'UntilTheEndOfYourNextTurn' ? 'UntilTheEndOfYourNextTurn' : ab.params.LoseControl === 'EndOfCombat' ? 'UntilEndOfCombat' : 'Permanent') : durationFromForge(ab.params.Duration ?? 'Permanent');
-    const ends = sourceBound ? { loseControl: lc.includes('LoseControl'), untap: lc.includes('Untap') } : undefined;
+    // "... and that creature's power remains less than or equal to CARDNAME's power" (Old Man of the Sea), "for as long as it's enchanted"
+    const check = lc.includes('StaticCommandCheck') && ab.params.StaticCommandCheckSVar
+      ? { value: ctx.svars[ab.params.StaticCommandCheckSVar] ?? ab.params.StaticCommandCheckSVar, compare: ab.params.StaticCommandSVarCompare ?? 'GE1', svars: ctx.svars } : undefined;
+    const ends = sourceBound || check ? { loseControl: lc.includes('LoseControl'), untap: lc.includes('Untap'), check } : undefined;
     addEffect(g, { controller: ctx.controller, source: ctx.source?.id, duration: dur, objs: objs.map((o) => o.id), mods: { control: newCtrl, prevControl: prev, ...(ab.params.AddKWs ? { addKeywords: ab.params.AddKWs.split(/\s*&\s*/).map((x) => x.trim()) } : {}) }, untilPlayer: ctx.controller, ends });
   },
 });

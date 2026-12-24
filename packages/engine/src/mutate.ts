@@ -29,8 +29,8 @@ export function mergedFace(top: CardFace, under: CardFace[]): CardFace {
 
 /** Merge the resolving mutating spell `spell` with `target` (both already checked). */
 export function* mutateOnto(g: G, spell: GameObject, target: GameObject, over: boolean): Gen<void> {
-  const spellFace = g.face(spell);
-  const curFace = g.face(target);
+  const spellFace = g.copiableFace(spell);
+  const curFace = g.copiableFace(target);
   const face = over ? mergedFace(spellFace, [curFace]) : mergedFace(curFace, [spellFace]);
   target.copyFace = face;
   (target.mergedParts ??= []).push({ cardId: spell.cardId, faceIndex: spell.faceIndex, isToken: spell.isToken });

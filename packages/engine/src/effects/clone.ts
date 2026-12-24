@@ -18,9 +18,12 @@ const cloneLasts = (d: string) => (d === 'UntilFacedown' ? { duration: 'forever'
 export function copiedFace(ctx: Ctx, ab: ScriptAbility, from: GameObject): CardFace {
   const g = ctx.g;
   const p = ab.params;
-  const face: CardFace = structuredClone(g.face(from));
+  const face: CardFace = structuredClone(g.copiableFace(from));
   if (p.NewName) face.name = p.NewName;
   if (p.NonLegendary === 'True') face.types.supertypes = face.types.supertypes.filter((t) => t !== 'Legendary');
+  // "he's a legendary Human Mercenary Villain creature" (Taskmaster): the copied types are replaced, not added to
+  if (p.RemoveCardTypes === 'True') { face.types.cardTypes = []; face.types.supertypes = []; }
+  if (p.RemoveSubTypes === 'True') face.types.subtypes = [];
   if (p.AddTypes) for (const t of p.AddTypes.split(/\s*[&,]\s*/).map((x) => x.trim()).filter(Boolean)) {
     if (CARD_TYPES.has(t.toLowerCase())) { if (!face.types.cardTypes.some((c) => c.toLowerCase() === t.toLowerCase())) face.types.cardTypes.push(t); }
     else if (t === 'Legendary') { if (!face.types.supertypes.includes(t)) face.types.supertypes.push(t); }
@@ -52,7 +55,7 @@ export function copiedFace(ctx: Ctx, ab: ScriptAbility, from: GameObject): CardF
 }
 
 registerEffect('Clone', {
-  handledParams: ['Choices', 'ChoiceZone', 'ChoiceTitle', 'Defined', 'ValidTgts', 'TgtPrompt', 'ValidTgtsDesc', 'TargetMin', 'TargetMax', 'TgtZone', 'CloneTarget', 'Duration',
+  handledParams: ['RemoveCardTypes', 'RemoveSubTypes', 'Choices', 'ChoiceZone', 'ChoiceTitle', 'Defined', 'ValidTgts', 'TgtPrompt', 'ValidTgtsDesc', 'TargetMin', 'TargetMax', 'TgtZone', 'CloneTarget', 'Duration',
     'AddTypes', 'AddKeywords', 'SetPower', 'SetToughness', 'NewName', 'NonLegendary', 'AddTriggers', 'AddSVars', 'Optional', 'AILogic', 'SetColor', 'AddColors', 'SetCreatureTypes', 'GainThisAbility', 'ChoiceOptional', 'ExcludeChosen', 'AddStaticAbilities', 'CloneZone'],
   *resolve(ctx, ab) {
     const g = ctx.g;

@@ -17,6 +17,10 @@ export interface GameObject {
   token?: { script: string; face: CardFace };
   /** Layer-1 copy: the copiable values this object currently has (set by Clone/CopyPermanent). */
   copyFace?: CardFace;
+  /** Text-changing effects on this object ("Black" -> "Blue"), oldest first; `eot` ones end at cleanup. */
+  textMods?: { from: string; to: string; eot?: boolean }[];
+  /** Exchange of Words: this object has that face's text box while `source` is on the battlefield. */
+  textBox?: { source: ObjectId; face: CardFace };
   owner: PlayerId;
   controller: PlayerId;
   zone: ZoneName;
@@ -159,7 +163,9 @@ export interface ContEffect {
   source?: ObjectId;
   duration: 'eot' | 'forever' | 'yourNextTurn' | 'whileSource' | 'whileControl' | 'endOfCombat' | 'untilLeaves';
   /** GainControl LoseControl$ lists: the effect also ends when the source's controller changes / when the (tapped) source untaps. Used with duration 'whileSource'. */
-  ends?: { loseControl?: boolean; untap?: boolean; leaves?: boolean; faceDown?: boolean; unattach?: boolean };
+  ends?: { loseControl?: boolean; untap?: boolean; leaves?: boolean; faceDown?: boolean; unattach?: boolean;
+    /** ... or once this is true: `value` read for the affected object, compared with a number or a value read for the source */
+    check?: { value: string; compare: string; svars: Record<string, string> } };
   /** "You gain protection from everything" (The One Ring, Teferi's Protection): this player, for the effect's duration */
   protectsPlayer?: PlayerId;
   /** the colors that protection is from; unset = everything */
@@ -301,6 +307,8 @@ export interface CombatAttacker {
   defender: PlayerId;
   blockedBy: ObjectId[];
   blocked: boolean;
+  /** it had to attack this combat (goaded, "attacks if able") */
+  forced?: boolean;
   /** the attacking band it is in (702.22), if any */
   band?: number;
   /** distribution chosen for damage: blockerId|'player' -> amount (per damage step) */
@@ -467,6 +475,8 @@ export interface GameState {
   extraTurns: PlayerId[];
   /** positions in extraTurns whose untap step is skipped, and the turn number that is happening to */
   extraTurnNoUntap?: number[];
+  /** the turn number of the latest extra turn ("during extra turns") */
+  extraTurnNow?: number;
   noUntapTurn?: number;
   /** delayed triggers that wait for one queued extra turn ("at the beginning of that turn's end step, you lose the game") */
   extraTurnHooks?: { at: number; dt: DelayedTrigger }[];

@@ -8,6 +8,9 @@ import { legalActions, topStackGroup, castSpell, activateAbility, playLand, perf
 import { chars } from './characteristics.js';
 import type { StackItem } from './state.js';
 import { removeEffects } from './effectsUtil.js';
+import { evalNum } from './values.js';
+import { ctxForSource } from './values.js';
+import { cmp } from './filters.js';
 import { emit } from './events.js';
 import { cardSupport } from './support.js';
 import { storageNudge } from './storageNudge.js';
@@ -33,6 +36,15 @@ export function cleanupEffects(g: G): void {
   removeEffects(g, (e) => {
     // "until end of turn or until CARDNAME leaves": the turn's cleanup handles the first half
     if (e.ends?.leaves && (!e.source || s.objects[e.source]?.zone !== 'battlefield')) return true;
+    if (e.ends?.check) {
+      const o = e.objs?.[0] ? g.obj(e.objs[0]) : undefined;
+      const host = e.source ? g.obj(e.source) : undefined;
+      if (!o || o.zone !== 'battlefield') return true;
+      const { value, compare, svars } = e.ends.check;
+      const m = /^(GE|GT|LE|LT|EQ|NE)(.+)$/.exec(compare);
+      const right = m && (/^\d+$/.test(m[2]) ? +m[2] : host ? evalNum(ctxForSource(g, host, svars), m[2]) : undefined);
+      if (m && right !== undefined && cmp(m[1], evalNum(ctxForSource(g, o, svars), value) ?? 0, right ?? 0)) return true;
+    }
     if (e.duration !== 'whileSource' && e.duration !== 'untilLeaves' && e.duration !== 'whileControl') return false;
     const src = e.source ? s.objects[e.source] : undefined;
     if (!src || src.zone !== 'battlefield') return true;

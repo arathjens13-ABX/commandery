@@ -154,7 +154,7 @@ registerEffect('ChoosePlayer', {
 });
 
 const typeCache = new WeakMap<object, { creature: string[]; land: string[]; artifact: string[]; enchantment: string[]; planeswalker: string[] }>();
-function subtypeLists(ctx: Ctx) {
+export function subtypeLists(ctx: Ctx) {
   const db = ctx.g.db as unknown as { byId: Map<string, CardDef> };
   let r = typeCache.get(db);
   if (!r) {
@@ -167,7 +167,7 @@ function subtypeLists(ctx: Ctx) {
 }
 
 registerEffect('ChooseType', {
-  handledParams: ['Type', 'ValidTypes', 'InvalidTypes', 'AtRandom', 'Secretly', 'TypesFromDefined', 'Note', 'MostPrevalentInDefinedZone', 'ChooseType2'],
+  handledParams: ['ETB', 'Type', 'ValidTypes', 'InvalidTypes', 'AtRandom', 'Secretly', 'TypesFromDefined', 'Note', 'MostPrevalentInDefinedZone', 'ChooseType2'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;
@@ -247,7 +247,7 @@ registerEffect('ChooseType', {
 });
 
 registerEffect('ChooseColor', {
-  handledParams: ['Exclude', 'Random', 'TwoColors', 'OrColors'],
+  handledParams: ['InstantSpeed', 'Exclude', 'Random', 'TwoColors', 'OrColors'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;
@@ -290,12 +290,46 @@ registerEffect('ChooseColor', {
   },
 });
 
+/** "Secretly choose a number that hasn't been chosen. If you do, an opponent guesses" (The Toymaker's Trap). Numbers already used stay
+ *  on the permanent (chosen.noted). */
+function* guessNumber(ctx: Ctx, p: Record<string, string>): import('../util.js').Gen<void> {
+  const g = ctx.g;
+  const src = ctx.source;
+  if (!src) return;
+  const min = evalNum(ctx, p.Min ?? '0'), max = evalNum(ctx, p.Max ?? '10');
+  const used = src.chosen.noted ?? [];
+  const all = Array.from({ length: max - min + 1 }, (_, i) => String(min + i));
+  const free = all.filter((n) => !used.includes(n));
+  if (!free.length) { g.log(`${ctx.sourceName}: every number has been chosen.`); return; }
+  const ask = (who: PlayerId, prompt: string, options: { id: string; label: string }[]) => ({ kind: 'chooseOption' as const, purpose: 'other' as const, player: who, sourceId: src.id, prompt: `${ctx.sourceName}: ${prompt}`, options, min: 1, max: 1, cancellable: false });
+  const r1 = yield ask(ctx.controller, 'secretly choose a number', free.map((n) => ({ id: n, label: n })));
+  const pick = r1.kind === 'options' && free.includes(r1.ids[0]) ? r1.ids[0] : free[0];
+  const opps = g.opponents(ctx.controller);
+  if (!opps.length) return;
+  let who = opps[0];
+  if (opps.length > 1) {
+    const r = yield ask(ctx.controller, 'which opponent guesses?', opps.map((o) => ({ id: o, label: g.pn(o) })));
+    if (r.kind === 'options') who = opps.find((o) => o === r.ids[0]) ?? who;
+  }
+  const r2 = yield ask(who, `guess the number ${g.pn(ctx.controller)} chose`, free.map((n) => ({ id: n, label: n })));
+  const guess = r2.kind === 'options' && free.includes(r2.ids[0]) ? r2.ids[0] : free[0];
+  src.chosen.noted = [...used, pick];
+  src.chosen.number = Number(pick);
+  g.touch();
+  g.log(`${g.pn(who)} guesses ${guess}. ${g.pn(ctx.controller)} chose ${pick}.`);
+  const name = guess === pick ? p.GuessCorrect : p.GuessWrong;
+  const sub = name ? svarAbility(ctx.svars, name) : undefined;
+  if (!sub) return;
+  ctx.remembered.push('p:' + who);
+  try { yield* runChain(ctx, sub, name!, ctx.targets); } finally { const i = ctx.remembered.lastIndexOf('p:' + who); if (i >= 0) ctx.remembered.splice(i, 1); }
+}
+
 registerEffect('ChooseNumber', {
-  handledParams: ['Min', 'Max', 'Random', 'ListTitle', 'ChooseAnyNumber', 'Secretly', 'Highest', 'NotLowest', 'Lowest', 'RememberHighest', 'Notify', 'KeepSecret', 'MatchedAbility', 'UnmatchedAbility'],
+  handledParams: ['RemoveChoices', 'Guesser', 'GuessWrong', 'GuessCorrect', 'RememberChosen', 'Min', 'Max', 'Random', 'ListTitle', 'ChooseAnyNumber', 'Secretly', 'Highest', 'NotLowest', 'Lowest', 'RememberHighest', 'Notify', 'KeepSecret', 'MatchedAbility', 'UnmatchedAbility'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;
-    if (p.RemoveChoices || p.Guesser) throw new EngineUnsupported('ChooseNumber variant');
+    if (p.Guesser) { yield* guessNumber(ctx, p); return; }
     const min = p.Min !== undefined ? evalNum(ctx, p.Min) : 0;
     // "pay any amount of mana" / "choose a number 0 or greater": open-ended (an unless cost checks what can be paid)
     const max = p.Max !== undefined ? evalNum(ctx, p.Max) : p.ChooseAnyNumber === 'True' || p.Secretly === 'True' ? 99 : 20;
@@ -345,11 +379,11 @@ registerEffect('ChooseNumber', {
 });
 
 registerEffect('GenericChoice', {
-  handledParams: ['Choices', 'ChoicePrompt', 'AtRandom', 'SetChosenMode', 'TempRemember', 'ShowChoice', 'FallbackAbility', 'ShowCurrentCard', 'Secretly'],
+  handledParams: ['Guess', 'Choices', 'ChoicePrompt', 'AtRandom', 'SetChosenMode', 'TempRemember', 'ShowChoice', 'FallbackAbility', 'ShowCurrentCard', 'Secretly'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;
-    if (p.Guess || p.NumRandomChoices || p.Pawprint) throw new EngineUnsupported('GenericChoice variant');
+    if (p.NumRandomChoices || p.Pawprint) throw new EngineUnsupported('GenericChoice variant');
     const names = (p.Choices ?? '').split(',').map((x) => x.trim()).filter(Boolean);
     const abs = names.map((n) => ({ name: n, ab: svarAbility(ctx.svars, n) }));
     // "target opponent chooses" asks the target; "choose one for target creature" (Crystal Spray, Nature's Blessing) asks you

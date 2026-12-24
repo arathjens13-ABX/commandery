@@ -302,3 +302,25 @@ registerStatic('CanAttackIfHaste', {
 });
 
 registerStatic('AttackRequirement', { handledParams: ['ValidCard', 'ValidAttacker'], applies: () => false });
+
+const LINE = ['EffectZone', 'ActiveZones', 'Secondary', 'Description', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone'];
+const onCard = { applies: (sc: StaticCtx, subject: GameObject | string | null) => !!subject && typeof subject !== 'string' && matchSubject(sc, 'ValidCard', subject) };
+const onPlayer = { applies: (sc: StaticCtx, subject: GameObject | string | null) => typeof subject === 'string' && matchSubject(sc, 'ValidPlayer', subject) };
+// "Attacking doesn't cause creatures you control to tap" (Johan): combat.ts
+registerStatic('AttackVigilance', { handledParams: ['ValidCard', ...LINE], ...onCard });
+// Loot, the Anomaly: combat.ts combatPower
+registerStatic('CombatDamageNegatePower', { handledParams: ['ValidCard', ...LINE], ...onCard });
+// "can't be beamed up" (Marooned, Scotty): the Beam me up cost only returns creatures that may be (cast.ts, filter canBeBeamedUp)
+registerStatic('CantBeBeamedUp', { handledParams: ['ValidCard', 'ValidSA', ...LINE], ...onCard });
+// "can't have more than seven dream counters on it" (Rasputin Dreamweaver): ops.addCounters
+registerStatic('MaxCounter', {
+  handledParams: ['ValidCard', 'CounterType', 'MaxNum', ...LINE],
+  applies: (sc, subject, extra) => onCard.applies(sc, subject) && sc.st.params.CounterType === extra?.counter,
+  amount: (sc, subject, extra) => (onCard.applies(sc, subject) && sc.st.params.CounterType === extra?.counter ? parseInt(sc.st.params.MaxNum ?? '0', 10) || 0 : 0),
+});
+// "Each opponent can't venture into the dungeon more than once each turn" (Keen-Eared Sentry): dungeon.ts
+registerStatic('CantVenture', { handledParams: ['ValidPlayer', ...LINE], ...onPlayer });
+// "The first time you flip one or more coins each turn, those coins come up heads and you win" (Edgar): effects/misc.ts
+registerStatic('FlipCoinMod', { handledParams: ['ValidPlayer', 'Result', ...LINE], ...onPlayer });
+// "Foretelling cards from your hand can be done on any player's turn" (Cosmos Charger): cast.ts activationAllowed
+registerStatic('ForetellAnyTurn', { handledParams: ['ValidPlayer', ...LINE], ...onPlayer });

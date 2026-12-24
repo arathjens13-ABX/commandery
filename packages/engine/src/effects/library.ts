@@ -50,7 +50,7 @@ registerEffect('PeekAndReveal', {
 });
 
 registerEffect('DigUntil', {
-  handledParams: ['Defined', 'ValidTgts', 'TgtPrompt', 'Valid', 'ValidDescription', 'Amount', 'FoundDestination', 'RevealedDestination', 'RevealedLibraryPosition', 'FoundLibraryPosition',
+  handledParams: ['AttachedTo', 'NoMoveFound', 'NoneFoundDestination', 'NoneFoundLibraryPosition', 'ShuffleCondition', 'Defined', 'ValidTgts', 'TgtPrompt', 'Valid', 'ValidDescription', 'Amount', 'FoundDestination', 'RevealedDestination', 'RevealedLibraryPosition', 'FoundLibraryPosition',
     'RevealRandomOrder', 'RememberFound', 'RememberRevealed', 'ImprintFound', 'Shuffle', 'Tapped', 'IsCurse', 'NoReveal', 'MaxRevealed', 'AILogic', 'GainControl', 'OptionalFoundMove', 'Attacking', 'NoMoveRevealed', 'ImprintRevealed', 'ForgetOtherRemembered', 'NoPutDesc', 'MinTotalCMC', 'XMax', 'OptionalNoDestination'],
   *resolve(ctx, ab) {
     const g = ctx.g;
@@ -79,7 +79,9 @@ registerEffect('DigUntil', {
       }
       if (p.RememberRevealed === 'True') ctx.remembered.push(...revealed.map((o) => o.id));
       // found cards
-      const fdest = p.FoundDestination ? ZONES[p.FoundDestination.toLowerCase()] : undefined;
+      // "put that card onto the battlefield attached to that creature" (Rohirrim Chargers)
+      const host = p.AttachedTo ? resolveDefined(ctx, p.AttachedTo).objects.map((o) => g.obj(o.id)).find((o) => o?.zone === 'battlefield') : undefined;
+      const fdest = p.NoMoveFound === 'True' ? undefined : p.FoundDestination ? ZONES[p.FoundDestination.toLowerCase()] : undefined;
       for (const o of found) {
         let id = o.id;
         const declined = !!fdest && p.OptionalFoundMove === 'True' && !(yield* yesNo(ctx, ctx.controller, `${ctx.sourceName}: put ${g.nameOf(o)} into the ${fdest}?`));
@@ -87,7 +89,7 @@ registerEffect('DigUntil', {
         const other = declined && p.OptionalNoDestination ? ZONES[p.OptionalNoDestination.toLowerCase()] : undefined;
         if (other) { const m = yield* moveObject(g, o.id, other, {}); if (m) { id = m.id; g.log(`${g.pn(pl)} puts ${g.r(m)} into their ${other}.`); } }
         if (fdest && !declined) {
-          const m = yield* moveObject(g, o.id, fdest, { tapped: p.Tapped === 'True', controller: fdest === 'battlefield' ? (p.GainControl === 'True' ? ctx.controller : pl) : undefined, position: p.FoundLibraryPosition !== undefined && parseInt(p.FoundLibraryPosition, 10) < 0 ? 'bottom' : 'top' });
+          const m = yield* moveObject(g, o.id, fdest, { tapped: p.Tapped === 'True', controller: fdest === 'battlefield' ? (p.GainControl === 'True' ? ctx.controller : pl) : undefined, position: p.FoundLibraryPosition !== undefined && parseInt(p.FoundLibraryPosition, 10) < 0 ? 'bottom' : 'top', ...(fdest === 'battlefield' && host ? { attachTo: host.id } : {}) });
           // "put it onto the battlefield tapped and attacking" (Fireflux Squad)
           if (m && fdest === 'battlefield' && p.Attacking === 'True' && g.s.combat) yield* enterAttacking(g, m, {});
           if (m) { id = m.id; if (fdest === 'battlefield') g.log(`${g.r(m)} is put onto the battlefield.`); else if (fdest !== 'hand') g.log(`${g.r(m)} is put into ${fdest === 'exile' ? 'exile' : 'the ' + fdest}.`); else g.log(`${g.pn(pl)} puts ${g.r(m)} into their hand.`); }
@@ -97,9 +99,11 @@ registerEffect('DigUntil', {
       }
       // the other revealed cards
       const rdest = ZONES[(p.RevealedDestination ?? 'Graveyard').toLowerCase()] ?? 'graveyard';
+      // "If the named card isn't there, the player shuffles" (Tunnel Vision): nothing moves
+      const stay = !found.length && p.NoneFoundDestination === 'Library';
       const rest = p.RevealRandomOrder === 'True' ? g.shuffleArr([...revealed]) : revealed;
       if (p.ImprintRevealed === 'True') ctx.imprinted.push(...revealed.map((o) => o.id));
-      for (const o of p.NoMoveRevealed === 'True' ? [] : rest) {
+      for (const o of p.NoMoveRevealed === 'True' || stay ? [] : rest) {
         if (!g.obj(o.id)) continue;
         if (rdest === 'library') {
           // RevealedLibraryPosition$ -1: bottom (default for "the rest on the bottom")
@@ -108,7 +112,7 @@ registerEffect('DigUntil', {
           if (i >= 0) { lib.splice(i, 1); if (bottom) lib.unshift(o.id); else lib.push(o.id); }
         } else yield* moveObject(g, o.id, rdest, {});
       }
-      if (p.Shuffle === 'True') shuffleLibrary(g, pl);
+      if (p.Shuffle === 'True' && (p.ShuffleCondition !== 'NoneFound' || !found.length)) shuffleLibrary(g, pl);
       g.touch();
     }
   },
@@ -129,7 +133,7 @@ registerEffect('Poison', {
 });
 
 registerEffect('RollDice', {
-  handledParams: ['Sides', 'Amount', 'ResultSubAbilities', 'ResultSVar', 'Modifier', 'Defined', 'ValidTgts', 'AILogic', 'RememberHighestPlayer', 'IgnoreLower', 'ChosenSVar', 'OtherSVar', 'EvenOddResults', 'DifferentResults', 'MaxRollsResults'],
+  handledParams: ['UseHighestRoll', 'Sides', 'Amount', 'ResultSubAbilities', 'ResultSVar', 'Modifier', 'Defined', 'ValidTgts', 'AILogic', 'RememberHighestPlayer', 'IgnoreLower', 'ChosenSVar', 'OtherSVar', 'EvenOddResults', 'DifferentResults', 'MaxRollsResults'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;
@@ -161,7 +165,7 @@ registerEffect('RollDice', {
     (g.s.turnInfo.tally ??= {})[`roll:${ctx.controller}`] = (g.s.turnInfo.tally[`roll:${ctx.controller}`] ?? 0) + rolls.length;
     for (const r of rolls) emit(g, { type: 'RolledDie', player: ctx.controller, amount: r, extra: { sides } });
     if (rolls.length) emit(g, { type: 'RolledDieOnce', player: ctx.controller, amount: rolls.reduce((a, b) => a + b, 0) }); // "one or more dice"
-    const total = rolls.reduce((a, b) => a + b, 0) + mod;
+    const total = (p.UseHighestRoll === 'True' ? Math.max(...rolls) : rolls.reduce((a, b) => a + b, 0)) + mod; // "ignore all but the highest roll" (Iron Mastiff)
     g.log(`${g.pn(ctx.controller)} rolls ${amount > 1 ? `${amount}d${sides}` : `a d${sides}`}: ${rolls.join(' + ')}${dropped.length ? ` (ignoring ${dropped.join(', ')})` : ''}${mod ? ` ${mod > 0 ? '+' : '-'} ${Math.abs(mod)}` : ''}${amount > 1 || mod ? ` = ${total}` : ''}.`);
     if (p.ResultSVar) ctx.svars = { ...ctx.svars, [p.ResultSVar]: String(total) };
     // "for each odd result ... for each even result" (Clown Car), "each different result" (Circuits Act), "rolled a 6" (Luck Bobblehead)

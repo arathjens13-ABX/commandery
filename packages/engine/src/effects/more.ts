@@ -5,7 +5,7 @@ import { unlockDoor, unlockedDoors } from '../cast.js';
 import { setDayNight } from '../daynight.js';
 // Hardening batch 1 (2026-12): small effects that showed up as "not automated" in bot games and the card probe.
 import { venture, takeInitiative } from '../dungeon.js';
-import { registerEffect } from '../registry.js';
+import { registerEffect, registerReplacement } from '../registry.js';
 import type { GameObject, DelayedTrigger } from '../state.js';
 import { svarAbility } from '../abilities.js';
 import { filterCtxOf, matchesFilter } from '../filters.js';
@@ -34,13 +34,19 @@ registerEffect('ReplaceMana', { handledParams: ['ReplaceAmount', 'ReplaceMana', 
 // are skipped by g.inZone('battlefield'); they phase in during their controller's next untap step (turn.ts untapStep). Anything
 // attached to a permanent that phases out phases out with it (indirectly).
 registerEffect('Phases', {
-  handledParams: ['Defined', 'ValidTgts', 'TgtPrompt', 'TargetMin', 'TargetMax', 'AllValid', 'Announce', 'AnnounceTitle', 'PrecostDesc', 'UnlessCost', 'UnlessPayer', 'WontPhaseInNormal', 'AnyNumber', 'RememberAffected'],
+  handledParams: ['PhaseInOrOut', 'Defined', 'ValidTgts', 'TgtPrompt', 'TargetMin', 'TargetMax', 'AllValid', 'Announce', 'AnnounceTitle', 'PrecostDesc', 'UnlessCost', 'UnlessPayer', 'WontPhaseInNormal', 'AnyNumber', 'RememberAffected'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     let objs: GameObject[];
     if (ab.params.AllValid) {
       const fc = filterCtxOf(ctx);
       objs = g.inZone('battlefield').filter((o) => matchesFilter(fc, ab.params.AllValid, o));
+      // "Simultaneously, all phased-out creatures phase in and all creatures with phasing phase out" (Time and Tide)
+      if (ab.params.PhaseInOrOut === 'True') {
+        const back = g.s.battlefield.map((id) => g.s.objects[id]).filter((o) => o?.phasedOut && chars(g, o).types.includes('creature'));
+        for (const o of back) for (const x of [o, ...g.s.battlefield.map((id) => g.s.objects[id]).filter((a) => a?.phasedOut && a.attachedTo === o.id)]) x.phasedOut = false;
+        if (back.length) { g.touch(); g.log(`${back.map((o) => g.nameOf(o)).join(', ')} phase${back.length === 1 ? 's' : ''} in.`); }
+      }
     } else objs = subjects(ctx, ab, 'Self').objects.filter((o) => g.obj(o.id)?.zone === 'battlefield');
     // "You may have any number of them phase out" (Change of Plans)
     if (ab.params.AnyNumber === 'True' && objs.length) objs = yield* chooseCards(ctx, ctx.controller, objs.map((o) => g.mustObj(o.id)), 0, objs.length, `${ctx.sourceName}: choose any number to phase out`);
@@ -90,10 +96,17 @@ registerEffect('Goad', {
 
 // MustBlock: "target creature blocks CARDNAME this turn if able" (Lure-likes on one creature; combat.ts applyBlockRequirements)
 registerEffect('MustBlock', {
-  handledParams: ['Defined', 'ValidTgts', 'TgtPrompt', 'DefinedAttacker', 'BlockAllDefined', 'Duration'],
+  handledParams: ['Choices', 'Chooser', 'Defined', 'ValidTgts', 'TgtPrompt', 'DefinedAttacker', 'BlockAllDefined', 'Duration'],
   *resolve(ctx, ab) {
     const g = ctx.g;
-    const blockers = subjects(ctx, ab, 'Self').objects.filter((o) => g.obj(o.id)?.zone === 'battlefield');
+    let blockers = ab.params.Choices ? [] : subjects(ctx, ab, 'Self').objects.filter((o) => g.obj(o.id)?.zone === 'battlefield');
+    // "defending player chooses an untapped creature they control. That creature blocks CARDNAME" (Crashing Boars)
+    if (ab.params.Choices) {
+      const who = resolveDefined(ctx, ab.params.Chooser ?? 'You').players[0] ?? ctx.controller;
+      const fc = filterCtxOf(ctx);
+      const pool = g.inZone('battlefield').filter((o) => matchesFilter(fc, ab.params.Choices, o));
+      if (pool.length) blockers = yield* chooseCards(ctx, who, pool, 1, 1, `${ctx.sourceName}: choose a creature that must block it`);
+    }
     let attacker = ctx.source && g.obj(ctx.source.id)?.zone === 'battlefield' ? ctx.source.id : '';
     if (ab.params.DefinedAttacker) {
       const d = ab.params.DefinedAttacker.startsWith('Valid ') ? undefined : resolveDefined(ctx, ab.params.DefinedAttacker).objects[0];
@@ -140,6 +153,12 @@ registerEffect('Learn', {
   *resolve(ctx, ab) {
     const g = ctx.g;
     for (const who of playersOf(ctx, ab, 'You')) {
+      // "As long as CARDNAME is in your graveyard, if you would learn, you may instead return it to the battlefield" (Retriever Phoenix)
+      const back = g.inZone('graveyard', who).filter((o) => chars(g, o).replacements.some((r) => r.api === 'Learn'));
+      if (back.length) {
+        const [bird] = yield* chooseCards(ctx, who, back, 0, 1, 'Learn: you may return this card to the battlefield instead');
+        if (bird) { yield* moveObject(g, bird.id, 'battlefield', { controller: who }); continue; }
+      }
       const hand = g.inZone('hand', who);
       if (!hand.length) continue;
       const pick = yield* chooseCards(ctx, who, hand, 0, 1, `${ctx.sourceName}: learn — you may discard a card to draw a card`);
@@ -153,6 +172,9 @@ registerEffect('Learn', {
     }
   },
 });
+
+// applied by the Learn effect above
+registerReplacement('Learn', { handledParams: ['ActiveZones', 'ValidPlayer', 'Optional', 'ReplaceWith', 'IsPresent', 'PresentZone', 'Description'], applies() { return false; }, *apply(_rc, ev) { return { ev }; } });
 
 // Venture into the dungeon (701.49) / take the initiative (725): dungeon.ts
 registerEffect('Venture', {

@@ -15,7 +15,7 @@ import type { GameObject } from '../state.js';
 
 import { atNextEndStep } from './combatMisc.js';
 registerEffect('CopyPermanent', {
-  handledParams: ['NewName', 'NumCopies', 'AtEOT', 'AtEOTTrig', 'NonLegendary', 'Controller', 'RememberTokens', 'TokenTapped', 'TokenAttacking', 'AddTypes', 'AddKeywords', 'SetPower', 'SetToughness', 'PumpKeywords', 'Populate', 'Choices', 'ChoiceTitle', 'SetColor', 'AddColors', 'SetManaCost', 'SetCreatureTypes', 'PumpDuration', 'RemoveCardTypes', 'RemoveSubTypes', 'AddSVars', 'AddTriggers', 'AddAbilities', 'AddStaticAbilities', 'TokenRemembered', 'SetLoyalty', 'DefinedName', 'AttachedTo', 'WithCountersType', 'WithCountersAmount', 'TokenBlocking'],
+  handledParams: ['AtEOTCondition', 'AtEOTDesc', 'NewName', 'NumCopies', 'AtEOT', 'AtEOTTrig', 'NonLegendary', 'Controller', 'RememberTokens', 'TokenTapped', 'TokenAttacking', 'AddTypes', 'AddKeywords', 'SetPower', 'SetToughness', 'PumpKeywords', 'Populate', 'Choices', 'ChoiceTitle', 'SetColor', 'AddColors', 'SetManaCost', 'SetCreatureTypes', 'PumpDuration', 'RemoveCardTypes', 'RemoveSubTypes', 'AddSVars', 'AddTriggers', 'AddAbilities', 'AddStaticAbilities', 'TokenRemembered', 'SetLoyalty', 'DefinedName', 'AttachedTo', 'WithCountersType', 'WithCountersAmount', 'TokenBlocking'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;
@@ -54,12 +54,12 @@ registerEffect('CopyPermanent', {
       const o = named ?? g.obj(s.id) ?? g.s.lki[s.id]?.obj ?? (s.id === ctx.source?.id ? ctx.source : undefined) ?? (p.Defined === 'Exiled' || p.DefinedName ? s : undefined);
       if (!o) continue;
       for (const owner of owners) {
-        const rep = yield* applyReplacements(g, { type: 'CreateToken', player: owner, amount: copies, extra: { face: g.face(o) } });
+        const rep = yield* applyReplacements(g, { type: 'CreateToken', player: owner, amount: copies, extra: { face: g.copiableFace(o) } });
         const n = rep.prevented ? 0 : rep.ev.amount ?? copies;
         for (let i = 0; i < n; i++) {
           // Esix and the like: a copy of the chosen creature instead, without this effect's exceptions
           const instead = rep.ev.extra?.copyOf ? g.obj(rep.ev.extra.copyOf as string) : undefined;
-          const face: CardFace = structuredClone(g.face(instead ?? o));
+          const face: CardFace = structuredClone(g.copiableFace(instead ?? o));
           if (!instead) {
             // "except its name is Mishra's Warform"
             if (p.NewName) face.name = p.NewName;
@@ -120,7 +120,7 @@ registerEffect('CopyPermanent', {
           }
           if (p.PumpKeywords) addEffect(g, { controller: ctx.controller, source: ctx.source?.id, duration: p.PumpDuration === 'Permanent' ? 'forever' : 'eot', objs: [tok.id], mods: { addKeywords: p.PumpKeywords.split(/\s*&\s*/) } });
           if (p.AtEOT || p.AtEOTTrig) {
-            atNextEndStep(ctx, [tok.id], (p.AtEOT ?? p.AtEOTTrig)!);
+            atNextEndStep(ctx, [tok.id], (p.AtEOT ?? p.AtEOTTrig)!, p.AtEOTCondition);
           }
           g.log(`${g.pn(owner)} creates a token copy of ${named ? face.name : g.r(o)}.`);
         }

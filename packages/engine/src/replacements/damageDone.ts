@@ -28,10 +28,15 @@ function preventionChain(svars: Record<string, string>, p: Record<string, string
 
 registerValue('ReplaceCount$DamageAmount', (ctx) => ctx.event?.amount ?? 0);
 
+/** The effect is over after one use (`DB$ ChangeZone | Defined$ Self | Origin$ Command`): replace.ts drops it. */
+function leaves(svars: Record<string, string>, name: string): boolean {
+  const s = svarAbility(svars, name);
+  return s?.api === 'ChangeZone' && s.params.Origin === 'Command' && !s.params.SubAbility;
+}
 /** `ReplaceWith$ X` where X is `DB$ ReplaceEffect | VarName$ DamageAmount | VarValue$ Y` (Torbran, Fiery Emancipation, Furnace of Rath ...). */
 export function damageAmountReplacer(svars: Record<string, string>, name: string | undefined) {
   const sub = svarAbility(svars, name);
-  return sub && sub.api === 'ReplaceEffect' && sub.params.VarName === 'DamageAmount' && !sub.params.SubAbility ? sub : undefined;
+  return sub && sub.api === 'ReplaceEffect' && sub.params.VarName === 'DamageAmount' && (!sub.params.SubAbility || leaves(svars, sub.params.SubAbility)) ? sub : undefined;
 }
 
 /** `ReplaceWith$ X` where X is `DB$ ReplaceEffect | VarName$ Affected | VarValue$ Self` (Pariah, Palisade Giant, Kjeldoran Royal
@@ -44,7 +49,7 @@ export function redirectReplacer(svars: Record<string, string>, name: string | u
 
 import { chars } from '../characteristics.js';
 registerReplacement('DamageDone', {
-  handledParams: ['ValidSource', 'ValidTarget', 'IsCombat', 'Prevent', 'ReplaceWith', 'ActiveZones', 'Description', 'PreventionEffect', 'AlwaysReplace', 'ValidCard', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone', 'DamageTarget', 'ExecuteMode', 'DamageAmount', 'RelativeToSource', 'ValidCause', 'CauseIsSource'],
+  handledParams: ['ReplacementResult', 'ValidSource', 'ValidTarget', 'IsCombat', 'Prevent', 'ReplaceWith', 'ActiveZones', 'Description', 'PreventionEffect', 'AlwaysReplace', 'ValidCard', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone', 'DamageTarget', 'ExecuteMode', 'DamageAmount', 'RelativeToSource', 'ValidCause', 'CauseIsSource'],
   applies(rc, ev) {
     const p = rc.repl.params;
     if (p.Prevent !== 'True' && !damageAmountReplacer(rc.svars, p.ReplaceWith) && !preventionChain(rc.svars, p) && !redirectReplacer(rc.svars, p.ReplaceWith)) return false;

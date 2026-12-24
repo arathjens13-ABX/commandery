@@ -298,13 +298,13 @@ registerKeyword('Unearth', {
 registerKeyword('Embalm', {
   abilities(_g, _o, arg) {
     const cost = arg.split(':')[0];
-    return [ab(`AB$ CopyPermanent | Cost$ ${cost} ExileFromGrave<1/CARDNAME> | ActivationZone$ Graveyard | SorcerySpeed$ True | Defined$ Self | SetColor$ White | AddTypes$ Zombie | SetManaCost$ no cost | SpellDescription$ Embalm ${cost}`)];
+    return [ab(`AB$ CopyPermanent | Cost$ ${cost} ExileFromGrave<1/CARDNAME> | ActivationZone$ Graveyard | OfKeyword$ Embalm | SorcerySpeed$ True | Defined$ Self | SetColor$ White | AddTypes$ Zombie | SetManaCost$ no cost | SpellDescription$ Embalm ${cost}`)];
   },
 });
 registerKeyword('Eternalize', {
   abilities(_g, _o, arg) {
     const cost = arg.split(':')[0];
-    return [ab(`AB$ CopyPermanent | Cost$ ${cost} ExileFromGrave<1/CARDNAME> | ActivationZone$ Graveyard | SorcerySpeed$ True | Defined$ Self | SetColor$ Black | AddTypes$ Zombie | SetPower$ 4 | SetToughness$ 4 | SetManaCost$ no cost | SpellDescription$ Eternalize ${cost}`)];
+    return [ab(`AB$ CopyPermanent | Cost$ ${cost} ExileFromGrave<1/CARDNAME> | ActivationZone$ Graveyard | OfKeyword$ Eternalize | SorcerySpeed$ True | Defined$ Self | SetColor$ Black | AddTypes$ Zombie | SetPower$ 4 | SetToughness$ 4 | SetManaCost$ no cost | SpellDescription$ Eternalize ${cost}`)];
   },
 });
 // Encore (702.141): exile this card from your graveyard: for each opponent, create a token copy that attacks that opponent this turn

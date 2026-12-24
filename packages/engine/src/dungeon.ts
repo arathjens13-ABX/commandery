@@ -8,6 +8,7 @@ import type { GameObject } from './state.js';
 import type { Gen } from './util.js';
 import { newObject } from './ops.js';
 import { parseInlineScript } from './characteristics.js';
+import { queryStatic } from './statics.js';
 import { emit } from './events.js';
 
 const NORMAL_DUNGEONS = ['lost_mine_of_phandelver', 'dungeon_of_the_mad_mage', 'tomb_of_annihilation'];
@@ -43,6 +44,8 @@ function nextRooms(o: GameObject, room: string): string[] {
 /** 701.49: venture into the dungeon (or into Undercity when `undercity`). */
 export function* venture(g: G, player: PlayerId, undercity = false): Gen<void> {
   if (g.player(player).status !== 'playing') return;
+  if (queryStatic(g, 'CantVenture', player)) { g.log(`${g.pn(player)} can't venture into the dungeon again this turn.`); return; }
+  { const t = (g.s.turnInfo.tally ??= {}); t[`venture:${player}`] = 1; }
   let d = dungeonOf(g, player);
   let room: string | undefined;
   if (d && !nextRooms(d, d.chosen.room ?? '').length) {

@@ -76,6 +76,21 @@ export function targetingOk(ctx: Ctx, item: import('./state.js').StackItem, para
   })));
 }
 
+/** ValidAfterStack$ of the Keepers: "target opponent who had more life than you did as you activated this ability" (not checked again later). */
+function keeperOk(ctx: Ctx, spec: string | undefined, p: PlayerId): boolean {
+  const what = /^Ability\.IsTargeting Player\.(\w+)$/.exec(spec ?? '')?.[1];
+  if (!what) return true;
+  const g = ctx.g, me = ctx.controller;
+  const creatures = (who: PlayerId, zone: 'battlefield' | 'graveyard') => g.inZone(zone).filter((o) => (zone === 'battlefield' ? o.controller : o.owner) === who && chars(g, o).types.includes('creature')).length;
+  switch (what) {
+    case 'hasMoreLife': return g.player(p).life > g.player(me).life;
+    case 'withMoreCreaturesThanYou': return creatures(p, 'battlefield') > creatures(me, 'battlefield');
+    case 'HasCardsInGraveyard_Creature_LEY': return creatures(p, 'graveyard') <= evalNum(ctx, 'Y');
+    case 'HasCardsInHand_Card_GEY': return g.s.lists[p].hand.length >= evalNum(ctx, 'Y');
+    default: return true;
+  }
+}
+
 export function legalTargetsFor(ctx: Ctx, ab: ScriptAbility): TargetRef[] {
   const g = ctx.g;
   const spec = ab.params.ValidTgts;
@@ -96,6 +111,7 @@ export function legalTargetsFor(ctx: Ctx, ab: ScriptAbility): TargetRef[] {
   if (!zones.includes('stack') || tt === '') {
     for (const p of g.alivePlayers()) {
       if (zones.length === 1 && zones[0] !== 'battlefield') continue;
+      if (!ctx.item && !keeperOk(ctx, ab.params.ValidAfterStack, p.id)) continue;
       if (matchesFilter(fc, spec, p.id) && canTargetPlayer(g, p.id, ctx.controller, ctx.source)) out.push({ kind: 'player', id: p.id });
     }
   }

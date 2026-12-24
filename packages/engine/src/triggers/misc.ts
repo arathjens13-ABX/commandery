@@ -1,6 +1,6 @@
 import { stepMatches } from '../phases.js';
 import type { TrigCtx } from '../registry.js';
-import type { GameEvent } from '../state.js';
+import type { GameEvent, StackItem } from '../state.js';
 import type { PlayerId } from '@commandery/shared';
 import type { ObjectId } from '@commandery/shared';
 // Smaller trigger modes sharing the same matcher shape.
@@ -158,6 +158,26 @@ registerTrigger('MadnessExiled', { handledParams: ['ValidCard'], events: ['Madne
 registerTrigger('Transformed', { handledParams: ['ValidCard'], events: ['Transformed'], matches(tc, ev) { return validCard(tc, ev); } });
 registerTrigger('BecomeMonstrous', { handledParams: ['ValidCard'], events: ['BecomeMonstrous'], matches(tc, ev) { return validCard(tc, ev); } });
 registerTrigger('TurnFaceUp', { handledParams: ['ValidCard'], events: ['TurnFaceUp'], matches(tc, ev) { return validCard(tc, ev); } });
+/** One alternative of BecomesTarget's ValidSource$: what is doing the targeting ("Spell.Aura", "SpellAbility.OppCtrl", "Ability.Land+YouCtrl"). */
+function targetedBy(tc: TrigCtx, ev: GameEvent, alt: string, item: StackItem | undefined): boolean {
+  const [head, ...props] = alt.split(/[.+]/);
+  const spell = item?.kind === 'spell';
+  const src = ev.source ? tc.g.obj(ev.source) ?? tc.g.s.lki[ev.source]?.obj : undefined;
+  const fc = trigFc(tc, ev);
+  if (head === 'Spell') { if (item && !spell) return false; }
+  else if (head === 'Ability') { if (item && spell) return false; }
+  else if (head === 'Activated' || head === 'Triggered') { if (item && item.kind !== head.toLowerCase()) return false; }
+  else if (head !== 'SpellAbility') return (!item || spell) && !!src && matchesFilter(fc, alt, src);
+  return props.every((pr) => {
+    if (pr === 'OppCtrl') return ev.player !== tc.controller;
+    if (pr === 'YouCtrl') return ev.player === tc.controller;
+    // "the target of a backup ability" (Mirror-Shield Hoplite)
+    if (pr === 'Backup') return item?.ability.params.OfKeyword === 'Backup';
+    if (pr.startsWith('numTargets')) return true; // judged by the ability itself
+    return !!src && matchesFilter(fc, `Card.${pr}`, src);
+  });
+}
+
 registerTrigger('BecomesTarget', {
   handledParams: ['ValidTarget', 'ValidSource', 'SourceType', 'Ward'],
   events: ['BecomesTarget'],
@@ -165,12 +185,8 @@ registerTrigger('BecomesTarget', {
     const p = tc.trig.params;
     if (!validCard(tc, ev, 'ValidTarget')) return false;
     if (p.ValidSource) {
-      const fc = trigFc(tc, ev);
-      const spec = p.ValidSource;
-      // sources: spells/abilities controlled by a player; we only check controller words
-      if (/OppCtrl/.test(spec) && ev.player === tc.controller) return false;
-      if (/YouCtrl/.test(spec) && ev.player !== tc.controller) return false;
-      void fc; void matchesFilter;
+      const item = tc.g.s.stack.find((i) => i.id === (ev.extra as { itemId?: string } | undefined)?.itemId);
+      if (!p.ValidSource.split(',').some((alt) => targetedBy(tc, ev, alt.trim(), item))) return false;
     }
     return true;
   },
@@ -335,3 +351,6 @@ registerTrigger('ExcessDamage', {
     return !p.ValidTarget || matchesFilter(trigFc(tc, ev), p.ValidTarget, o);
   },
 });
+
+// "Whenever one or more creatures block" (Tide of War): combat.ts, once per combat
+registerTrigger('BlockersDeclared', { handledParams: [], events: ['BlockersDeclared'], matches: () => true });

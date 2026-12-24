@@ -25,13 +25,13 @@ for (const [api, tapped] of [['TapAll', true], ['UntapAll', false]] as const) {
 }
 
 // "Tap or untap all artifacts, creatures, or lands target player controls" (Turnabout)
-registerEffect('TapOrUntapAll', {
+for (const api of ['TapOrUntapAll', 'TaporUntapAll']) registerEffect(api, {
   handledParams: ['ValidCards', 'ValidTgts', 'ValidMessage', 'Defined', 'TgtPrompt'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     const fc = filterCtxOf(ctx);
     const who = ctx.targets.find((t) => t.kind === 'player')?.id;
-    const objs = g.inZone('battlefield').filter((o) => (!who || o.controller === who) && matchesFilter(fc, ab.params.ValidCards ?? 'Permanent', o));
+    const objs = g.inZone('battlefield').filter((o) => (!who || o.controller === who) && matchesFilter(fc, (ab.params.ValidCards ?? 'Permanent').replace(/^TriggeredCard\.sharesCreatureTypeWith$/, 'Creature.sharesCreatureTypeWith TriggeredCard'), o));
     if (!objs.length) return;
     const resp = yield { kind: 'chooseOption', purpose: 'other', player: ctx.controller, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: tap or untap them?`, options: [{ id: 'tap', label: 'Tap' }, { id: 'untap', label: 'Untap' }], min: 1, max: 1, cancellable: false };
     const tap = resp.kind !== 'options' || resp.ids[0] !== 'untap';

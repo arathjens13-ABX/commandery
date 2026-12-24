@@ -1,6 +1,7 @@
 import { validManaPick, type ManaPick, type ManaSymbol, type ScriptAbility } from '@commandery/shared';
 import { registerEffect } from '../registry.js';
 import type { Ctx } from '../registry.js';
+import type { GameObject } from '../state.js';
 import { evalNum } from '../values.js';
 import { chars } from '../characteristics.js';
 import { MANA_SYMBOLS } from '../mana.js';
@@ -102,7 +103,7 @@ function options(ctx: Ctx, ab: ScriptAbility): ManaSymbol[][] | null {
 }
 
 registerEffect('Mana', {
-  handledParams: ['Produced', 'PersistentMana', 'CombatMana', 'Intrinsic', 'Amount', 'Each', 'RestrictValid', 'ExtraManaRestriction', 'Defined', 'ValidTgts', 'AILogic', 'TriggersWhenSpent', 'AddsCounters', 'AddsKeywords', 'AddsKeywordsValid', 'AddsKeywordsUntil', 'AddsNoCounter', 'InstantSpeed'],
+  handledParams: ['AmountDesc', 'Produced', 'PersistentMana', 'CombatMana', 'Intrinsic', 'Amount', 'Each', 'RestrictValid', 'ExtraManaRestriction', 'Defined', 'ValidTgts', 'AILogic', 'TriggersWhenSpent', 'AddsCounters', 'AddsKeywords', 'AddsKeywordsValid', 'AddsKeywordsUntil', 'AddsNoCounter', 'InstantSpeed'],
   aiKind: 'ramp',
   manaOptions: options,
   manaPick: pick,
@@ -195,9 +196,12 @@ function reflectedOptions(ctx: Ctx, ab: ScriptAbility): ManaSymbol[][] | null {
     if (!fc.remembered) fc.remembered = ctx.remembered;
     // "Defined.Imprinted" (Chrome Mox) names the cards themselves, wherever they are
     const valid = p.Valid ?? 'Land.YouCtrl';
-    const objs = valid.startsWith('Defined.') ? resolveDefined(ctx, valid.slice('Defined.'.length)).objects : g.inZone('battlefield').filter((o) => matchesFilter(fc, valid, o));
+    // "any type the sacrificed / untapped land could produce" (Squandered Resources, Benthic Explorers): what was used to pay; before paying, any that could be
+    const paidWith = valid === 'Defined.Sacrificed' ? 'sacrificed' : valid === 'Defined.Untapped' ? 'untapped' : undefined;
+    const objs = paidWith ? (ctx.scratch[paidWith] as GameObject[] | undefined) ?? (paidWith === 'sacrificed' ? g.battlefieldOf(ctx.controller) : g.inZone('battlefield').filter((o) => o.tapped && o.controller !== ctx.controller)).filter((o) => chars(g, o).types.includes('land')) : valid.startsWith('Defined.') ? resolveDefined(ctx, valid.slice('Defined.'.length)).objects : g.inZone('battlefield').filter((o) => matchesFilter(fc, valid, o));
     for (const o of objs) {
-      const c = chars(g, o);
+      // a land that was sacrificed to pay is read as it last was
+      const c = paidWith ? g.s.lki[o.id]?.chars ?? chars(g, o) : chars(g, o);
       if (prop === 'Is') { for (const col of c.colors) set.add(col as ManaSymbol); continue; }
       // "could produce": the outputs of its plain mana abilities (reflected ones are not followed, so two Orchards can't loop)
       for (const a of c.abilities.filter((x) => x.kind === 'AB')) {

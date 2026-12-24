@@ -285,7 +285,7 @@ export function conditionOk(ctx: Ctx, p: Record<string, string>, prefix = ''): b
   }
   // "ConditionOptionalPaid$ True/False": was the spell's optional additional cost paid (OptionalCost statics)
   if (prefix !== '' && p.ConditionOptionalPaid !== undefined && optionalPaid(ctx) !== (p.ConditionOptionalPaid === 'True')) return false;
-  const cond = p[prefix === '' ? 'Condition' : ''];
+  const cond = p.Condition;
   if (cond) {
     switch (cond) {
       case 'Evolve': break; // sizes are compared when it triggers (events.ts)
@@ -301,8 +301,12 @@ export function conditionOk(ctx: Ctx, p: Record<string, string>, prefix = ''): b
         if (ts.size < 4) return false;
         break;
       }
+      case 'Revolt': if (!revolted(g, you)) return false; break;
+      case 'Ferocious': if (!g.battlefieldOf(you).some((o) => !o.phasedOut && chars(g, o).types.includes('creature') && (chars(g, o).power ?? 0) >= 4)) return false; break;
+      case 'Surge': if ((ctx.item?.alt ?? ctx.source?.cast?.alt) !== 'surge') return false; break;
+      case 'ExtraTurn': if (g.s.extraTurnNow !== g.s.turn) return false; break;
       case 'Kicked': if (!(ctx.item?.kicked || ctx.source?.cast?.kicked)) return false; break;
-      case 'OptionalCost': if (!optionalPaid(ctx)) return false; break;
+      case 'OptionalCost': if (p.ConditionOptionalPaid === undefined && !optionalPaid(ctx)) return false; break;
       case 'Bargain': if (!bargained(ctx)) return false; break;
       case 'True': break;
       case 'Monarch': if (g.s.monarch !== you) return false; break;

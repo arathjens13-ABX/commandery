@@ -1,4 +1,5 @@
 // The runtime object `G` shared by every rules module. Holds the state, the card database and small helpers.
+import { changedFace } from './textChange.js';
 import type { CardFace, CardDef, LogEntry, PlayerId, ObjectId, LogRef } from '@commandery/shared';
 import type { CardDatabase, GameConfig } from './api.js';
 import type { GameState, GameObject, PlayerState, LKI } from './state.js';
@@ -14,6 +15,8 @@ export class G {
   resolvingSource: string | undefined = undefined;
   /** The ability resolving right now is a cycling ability (Unpredictable Cyclone replaces only its draw). */
   resolvingCycling = false;
+  /** The keyword whose triggered ability is resolving ("Modular"), read by replacements that care about the cause (Zabaz). */
+  resolvingKeyword?: string;
   /** What the spell or ability resolving right now targets (distinct ids). */
   resolvingTargets: string[] = [];
   s!: GameState;
@@ -73,8 +76,13 @@ export class G {
   def(o: GameObject): CardDef | undefined {
     return o.cardId ? this.db.byId.get(o.cardId) : undefined;
   }
-  /** Printed (copiable) face of an object. */
+  /** Face of an object, with text-changing effects applied (textChange.ts). */
   face(o: GameObject): CardFace {
+    const f = this.copiableFace(o);
+    return o.textMods || o.textBox ? changedFace(this.s, o, f) : f;
+  }
+  /** Printed (copiable) face of an object. */
+  copiableFace(o: GameObject): CardFace {
     if (o.copyFace) return o.copyFace;
     if (o.token) return o.token.face;
     const d = this.def(o);
