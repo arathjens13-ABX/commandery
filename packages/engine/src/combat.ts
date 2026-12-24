@@ -1,3 +1,4 @@
+import { blockerLimits } from './statics/misc.js';
 // Combat (CR 506-511). No damage assignment order (Foundations rules): attackers with several blockers use a
 // `distribute` decision. Commander damage is tracked in ops.dealDamage.
 import { extraBlocks } from './statics/continuous.js';
@@ -219,7 +220,9 @@ function* payAttackTaxes(g: G, ap: PlayerId, declared: CombatAttacker[]): Gen<vo
       const cost = (sc.st.params.Cost ?? '0').trim();
       const ctx = ctxForSource(g, sc.source, sc.svars);
       let n: number | undefined;
-      if (/^\d+$/.test(cost)) n = parseInt(cost, 10);
+      // "pays {X}, where X is the number of counters on that creature" (Nils, Discipline Enforcer)
+      if (sc.st.params.RememberingAttacker === 'True') n = Object.values(o.counters).reduce((a, b) => a + Math.max(0, b), 0);
+      else if (/^\d+$/.test(cost)) n = parseInt(cost, 10);
       else if (/^[A-Za-z]\w*$/.test(cost) && sc.svars[cost] !== undefined) { try { n = evalNum(ctx, sc.svars[cost]); } catch { n = undefined; } }
       if (n !== undefined) { if (n > 0) { generic += n; genericIds.add(a.id); perId.set(a.id, (perId.get(a.id) ?? 0) + n); } }
       else other.push({ id: a.id, cost, sc });
@@ -385,8 +388,7 @@ export function* declareBlockers(g: G): Gen<void> {
       const ac = chars(g, g.mustObj(a.id));
       let min = 1;
       if (hasKeyword(ac, 'Menace')) min = 2;
-      const mm = staticAmount(g, 'MinMaxBlocker', g.mustObj(a.id));
-      if (mm > 1) min = Math.max(min, mm);
+      min = Math.max(min, blockerLimits(g, g.mustObj(a.id), defender).min);
       if (min > 1) minBlockers[a.id] = min;
     }
     // Odric, Master Tactician: another player declares this player's blocks
@@ -405,6 +407,16 @@ export function* declareBlockers(g: G): Gen<void> {
         const keep = new Set<string>();
         for (const b of blocks) if (keep.size < cap) keep.add(b.blocker);
         for (let i = blocks.length - 1; i >= 0; i--) if (!keep.has(blocks[i].blocker)) { g.log(`${g.r(blocks[i].blocker)} can't block (blocker limit ${cap}).`, { kind: 'game' }); blocks.splice(i, 1); }
+      }
+    }
+    // "can't be blocked by more than one creature": later blockers of that attacker are dropped
+    for (const a of attacking) {
+      const { max } = blockerLimits(g, g.mustObj(a.id), defender);
+      let n = blocks.filter((b) => b.attacker === a.id).length;
+      for (let i = blocks.length - 1; i >= 0 && n > max; i--) {
+        if (blocks[i].attacker !== a.id) continue;
+        g.log(`${g.r(blocks[i].blocker)} can't block: ${g.r(a.id)} can't be blocked by more than ${max} creature${max > 1 ? 's' : ''}.`, { kind: 'game' });
+        blocks.splice(i, 1); n--;
       }
     }
     // "CARDNAME can't block alone" / "can't attack or block alone": its block is dropped when no other creature blocks

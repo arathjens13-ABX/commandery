@@ -11,6 +11,12 @@ const rp = (prefix: string, pred: (fc: FilterCtx, p: PlayerId, arg: string) => b
   // one particular player (a delayed trigger that waits for their turn)
   registerFilterPropPrefix('PlayerUID_', (_fc, c, arg) => isPlayerCand(c) && c === arg);
 
+// "each opponent dealt combat damage by Gollum": a named mark the player carries (the card script writes ';' for ',')
+rp('HasCardsInCommand_Effect_named', (fc, p, arg) => {
+  const bare = (x: string) => x.replace(/[;,]/g, '');
+  const name = bare(arg.replace(/_GE1$/, ''));
+  return fc.g.s.effects.some((e) => !!e.name && bare(e.name) === name && e.controller === p);
+});
 const countType = (fc: FilterCtx, p: PlayerId, type: string) => fc.g.battlefieldOf(p).filter((o) => charsOf(fc, o).types.includes(type)).length;
 const tally = (fc: FilterCtx, key: string) => fc.g.s.turnInfo.tally?.[key] ?? 0;
 

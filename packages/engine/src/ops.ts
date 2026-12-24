@@ -37,6 +37,8 @@ export interface MoveOpts {
   cast?: GameObject['cast'];
   /** Cause: 'destroy' | 'sacrifice' | 'discard' | 'draw' | 'mill' | 'state' ... (events use it). */
   cause?: string;
+  /** discarded / sacrificed / moved to pay a cost, not by what a spell or ability does */
+  asCost?: boolean;
   /** Skip replacement effects entirely (used by manual tools & internal setup). */
   raw?: boolean;
   /** Attach to this object when entering (auras). */
@@ -624,7 +626,7 @@ export function* drawCards(g: G, player: PlayerId, n: number): Gen<GameObject[]>
         continue;
       }
     }
-    const top = lib[lib.length - 1];
+    const top = queryStatic(g, 'DrawFromBottom', player) ? lib[0] : lib[lib.length - 1];
     const o = yield* moveObject(g, top, 'hand', { cause: 'draw' });
     if (o) {
       o.drawnTurn = g.s.turn;

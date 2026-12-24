@@ -217,7 +217,7 @@ export function buildView(g: G, viewer: PlayerId | null, pend: { player: PlayerI
   const view: GameView = {
     gameId: s.gameId, format: s.format, you: viewer, status: s.status, ...(s.dayNight ? { dayNight: s.dayNight } : {}), turn: s.turn, activePlayer: s.activePlayer, step: s.step, priorityPlayer: s.priority,
     players, objects, zones, stack: s.stack.map((it) => stackItemView(g, it)), combat,
-    revealed: s.revealed.filter((r) => r.to === 'all' || (viewer !== null && (r.to.includes(viewer) || r.by === viewer))).map((r) => ({ ...r })),
+    revealed: s.revealed.filter((r) => r.to === 'all' || (viewer !== null && (r.to.includes(viewer) || r.by === viewer))).map((r) => ({ ...r, cards: [...r.cards] })),
     pending: pendingView(g, viewer, pend), log: log.slice(-200), version: s.version,
   };
   if (s.variant) {

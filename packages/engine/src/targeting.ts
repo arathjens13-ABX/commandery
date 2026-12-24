@@ -219,7 +219,7 @@ export function* chooseTargetsFor(ctx: Ctx, needs: TargetNeed[], cancellable: bo
   }
   for (const [i, n] of needs.entries()) {
     // so are ones that depend on an earlier pick ("... a permanent that shares a card type with it")
-    if (i > 0 && (n.ab.params.TargetUnique === 'True' || PAIRED.some((k) => n.ab.params[k]))) { later.push(n); continue; }
+    if (i > 0 && (n.ab.params.TargetUnique === 'True' || otherThanParent(n) || PAIRED.some((k) => n.ab.params[k]))) { later.push(n); continue; }
     if (n.legal.length < n.min) return 'fail';
     // forced: exactly `min` legal targets (so the only legal answer is "all of them"); with autoPick off only the unconditional min===max case
     if (n.legal.length === n.min && n.min > 0 && (autoPick || n.min === n.max)) result[n.key] = [...n.legal];
@@ -242,7 +242,7 @@ export function* chooseTargetsFor(ctx: Ctx, needs: TargetNeed[], cancellable: bo
   }
   for (const n of later) {
     const taken = needs.slice(0, needs.indexOf(n)).flatMap((m) => result[m.key] ?? []);
-    const legal = n.legal.filter((t) => (n.ab.params.TargetUnique !== 'True' || !taken.some((x) => same(x, t))) && pairOk(ctx, n.ab.params, taken[0], t));
+    const legal = n.legal.filter((t) => ((n.ab.params.TargetUnique !== 'True' && !otherThanParent(n)) || !taken.some((x) => same(x, t))) && pairOk(ctx, n.ab.params, taken[0], t));
     if (legal.length < n.min) return cancellable ? null : 'fail';
     if (legal.length === n.min && n.min > 0 && (autoPick || n.min === n.max)) { result[n.key] = [...legal]; continue; }
     if (!legal.length) { result[n.key] = []; continue; }
@@ -280,6 +280,8 @@ function mateOk(ctx: Ctx, p: Record<string, string>, a: TargetRef, b: TargetRef)
   return true;
 }
 /** Restrictions of a second clause against the first one's target (exchange-control cards). */
+// "any other target" (Special Move's Foot Toss): not the one the parent part targets
+const otherThanParent = (n: TargetNeed): boolean => /\bNotDefinedParentTarget\b/.test(n.ab.params.ValidTgts ?? '');
 const PAIRED = ['TargetsWithSharedCardType', 'TargetsWithSharedTypes', 'TargetsWithRelatedProperty'];
 function pairOk(ctx: Ctx, p: Record<string, string>, first: TargetRef | undefined, t: TargetRef): boolean {
   const g = ctx.g;

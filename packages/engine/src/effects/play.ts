@@ -27,7 +27,7 @@ function saOk(ctx: Ctx, spec: string | undefined, o: GameObject): boolean {
 }
 
 registerEffect('Play', {
-  handledParams: ['Defined', 'Valid', 'ValidSA', 'ValidZone', 'WithoutManaCost', 'Amount', 'Controller', 'Optional', 'ReplaceGraveyard', 'ReplaceGraveyardValid', 'ForgetPlayed', 'RememberPlayed', 'ValidTgts', 'TgtZone', 'TgtPrompt', 'DefinedDesc', 'AILogic', 'StackDescription', 'CopyCard', 'PlayCost', 'ShowCardToActivator', 'WithTotalCMC', 'AllowRepeats'],
+  handledParams: ['Defined', 'Valid', 'ValidSA', 'ValidZone', 'WithoutManaCost', 'Amount', 'Controller', 'Optional', 'ReplaceGraveyard', 'ReplaceGraveyardValid', 'ForgetPlayed', 'RememberPlayed', 'ValidTgts', 'TgtZone', 'TgtPrompt', 'DefinedDesc', 'AILogic', 'StackDescription', 'CopyCard', 'PlayCost', 'ShowCardToActivator', 'WithTotalCMC', 'AllowRepeats', 'ShowCards'],
   aiKind: 'draw',
   *resolve(ctx, ab) {
     const g = ctx.g;
@@ -45,7 +45,7 @@ registerEffect('Play', {
     const isLand = (o: GameObject) => (g.def(o)?.faces[0]?.types.cardTypes.map((x) => x.toLowerCase()) ?? chars(g, o).types).includes('land');
     // "play" (not "cast") may put a land onto the battlefield, if it's your turn and you have a land drop left (305.1)
     const landOk = ab.api === 'Play' && !p.ValidSA && g.s.activePlayer === who && landDropLeft(g, who);
-    cands = cands.filter((o) => o.zone !== 'battlefield' && o.zone !== 'stack' && (!isLand(o) || landOk) && saOk(ctx, p.ValidSA, o));
+    cands = cands.filter((o) => o.zone !== 'battlefield' && o.zone !== 'stack' && (!isLand(o) || (landOk && landDropLeft(g, who, o))) && saOk(ctx, p.ValidSA, o));
     if (!cands.length) return;
     const amount = p.Amount === 'All' ? cands.length : p.Amount !== undefined ? Math.max(0, evalNum(ctx, p.Amount)) : 1;
     const optional = p.Optional === 'True';
@@ -157,9 +157,9 @@ function* castNow(ctx: Ctx, ab: ScriptAbility, who: PlayerId, card: GameObject, 
   return true;
 }
 
-function landDropLeft(g: Ctx['g'], who: PlayerId): boolean {
+function landDropLeft(g: Ctx['g'], who: PlayerId, card?: GameObject): boolean {
   const p = g.player(who);
-  if (queryStatic(g, 'CantPlayLand', who)) return false;
+  if (queryStatic(g, 'CantPlayLand', who, { card })) return false;
   return p.landsPlayed < 1 + p.landsPlayableExtra + staticAmount(g, 'AdditionalLandDrop', who) + extraLandPlays(g, who);
 }
 

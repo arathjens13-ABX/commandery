@@ -198,8 +198,10 @@ function commonTriggerChecks(g: G, tc: TrigCtx, _ev: GameEvent): boolean {
   if (p.TargetRelativeToSource === 'Player.CardOwner') { const src = _ev.source ? g.obj(_ev.source) ?? g.s.lki[_ev.source]?.obj : undefined; if (!src || _ev.target?.id !== src.owner) return false; }
   // "deals damage to the single creature it targets" (Imodane), "an ability that targets a creature or player" (Ertha Jo)
   if (p.TargetRelativeToCause === 'Creature.targetedBy') {
+    // a resolving spell has already left the stack (Imodane never triggered)
     const item = g.s.stack.find((i) => i.id === _ev.source);
-    if (!item || !Object.values(item.targets).flat().some((t) => t.id === _ev.target?.id)) return false;
+    const aimed = item ? Object.values(item.targets).flat().map((t) => t.id) : g.resolvingSource === _ev.source ? g.resolvingTargets : [];
+    if (!aimed.includes(_ev.target?.id ?? '')) return false;
   }
   // cast triggers check this themselves; a plain "activate an ability that targets ..." (Ertha Jo) is checked here
   if (p.TargetsValid && tc.trig.api === 'AbilityCast') {

@@ -86,7 +86,7 @@ export function parseFilter(spec: string): ParsedAlt[] {
   let r = parseCache.get(spec);
   if (r) return r;
   // a comma inside a card name is written "; " ("namedBruna; the Fading Light"): that is not another alternative
-  r = splitTop(spec.replace(/((?:named|sharesNameWith )[^,.+;]*); /g, '$1 '), /[,;]/).map((alt) => {
+  r = splitTop(spec.replace('HasCardsInCommand_Effect.named', 'HasCardsInCommand_Effect_named').replace(/((?:named|sharesNameWith )[^,.+;]*); /g, '$1 '), /[,;]/).map((alt) => {
     alt = alt.trim();
     // an inner filter handed on by a property word ("Card~Self")
     alt = alt.replace(/^(Card|Creature|Permanent|Artifact|Land|Enchantment|Equipment)~/, '$1.');
@@ -253,6 +253,8 @@ function propMatches(fc: FilterCtx, text: string, cand: GameObject | PlayerId): 
 /** True if every prop and type word in `spec` is understood (used by cardSupport). Returns unknown props. */
 export function unknownFilterParts(spec: string): string[] {
   const out: string[] = [];
+  // read whole by the CantBlockBy static (Nightkin Ambusher)
+  if (spec === 'Player.Condition Counters.RAD') return out;
   for (const alt of parseFilter(spec)) {
     const saSpec = ['Activated', 'SpellAbility', 'Ability'].includes(alt.type.trim());
     for (const p of alt.props) {

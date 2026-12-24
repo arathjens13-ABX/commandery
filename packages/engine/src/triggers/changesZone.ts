@@ -1,12 +1,18 @@
+import type { PlayerId } from '@commandery/shared';
 import { registerTrigger } from '../registry.js';
 import { validCard, zoneMatch } from './common.js';
 import { chars } from '../characteristics.js';
 
 registerTrigger('ChangesZone', {
-  handledParams: ['Origin', 'Destination', 'ValidCard', 'ExcludedDestinations', 'ExcludedOrigins', 'EvolveCondition', 'Phase'],
+  handledParams: ['Origin', 'Destination', 'ValidCard', 'ExcludedDestinations', 'ExcludedOrigins', 'EvolveCondition', 'Phase', 'ValidCause'],
   events: ['ChangesZone'],
   matches(tc, ev) {
     const p = tc.trig.params;
+    // "Whenever a spell or ability an opponent controls causes a land you own to be put into your graveyard" (Sacred Ground)
+    if (p.ValidCause === 'SpellAbility.OppCtrl') {
+      const by = ev.extra?.byCtrl as PlayerId | undefined;
+      if (!by || !tc.g.opponents(tc.controller).includes(by)) return false;
+    }
     if (!zoneMatch(p.Origin, ev.from) && !(p.Origin === 'Any')) return false;
     if (!zoneMatch(p.Destination, ev.to)) return false;
     if (p.ExcludedDestinations && zoneMatch(p.ExcludedDestinations, ev.to)) return false;

@@ -78,9 +78,10 @@ registerTrigger('Always', {
 });
 
 registerTrigger('CounterAddedOnce', {
-  handledParams: ['ValidCard', 'CounterType', 'ValidPlayer'],
+  handledParams: ['ValidCard', 'CounterType', 'ValidPlayer', 'ValidSource'],
   events: ['CounterAdded'],
   matches(tc, ev) {
+    if (tc.trig.params.ValidSource === 'You' && ev.extra?.placer !== tc.controller) return false;
     const t = tc.trig.params.CounterType;
     if (t && (ev.extra?.counter as string | undefined) !== t) return false;
     if (tc.trig.params.ValidPlayer && !validPlayer(tc, ev, 'ValidPlayer', ev.player)) return false;
@@ -105,7 +106,7 @@ registerTrigger('CounterRemoved', {
 });
 
 registerTrigger('AttackersDeclaredOneTarget', {
-  handledParams: ['AttackedTarget', 'ValidAttackers', 'AttackingPlayer'],
+  handledParams: ['AttackedTarget', 'ValidAttackers', 'AttackingPlayer', 'ValidAttackersAmount'],
   events: ['AttackersDeclared'],
   matches(tc, ev) {
     const p = tc.trig.params;
@@ -118,6 +119,9 @@ registerTrigger('AttackersDeclaredOneTarget', {
     const targets = new Set(ids.map((id) => { const a = combat.attackers.find((x) => x.id === id); return a ? `${a.target.kind}:${a.target.id}` : ''; }));
     if (targets.size !== 1) return false;
     const a0 = combat.attackers.find((x) => x.id === ids[0])!;
+    // "attacks a player alone" (EQ1) / "two or more creatures attack" (GE2): counted on that one target
+    const m = /^(EQ|GE)(\d+)$/.exec(p.ValidAttackersAmount ?? '');
+    if (m && !(m[1] === 'EQ' ? ids.length === +m[2] : ids.length >= +m[2])) return false;
     if (!p.AttackedTarget) return true;
     const cand = a0.target.kind === 'player' ? a0.target.id : tc.g.obj(a0.target.id);
     return !!cand && matchesFilter(fc, p.AttackedTarget, cand);
