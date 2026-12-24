@@ -318,7 +318,7 @@ export function* payParts(g: G, ctrl: PlayerId, source: GameObject | undefined, 
   for (const p of pc.parts) {
     const n = nOf(ctx, g, ctrl, p.n, x);
     switch (p.t) {
-      case 'life': loseLife(g, ctrl, n, source); break;
+      case 'life': loseLife(g, ctrl, n, source); if (n > 0) emit(g, { type: 'PaidLife', player: ctrl, amount: n }); break;
       case 'damageYou': yield* dealDamage(g, source ?? null, { kind: 'player', id: ctrl }, n); break;
       case 'gainLife': break;
       case 'energy': removeCounters(g, { kind: 'player', id: ctrl }, 'ENERGY', n); break;
@@ -435,6 +435,7 @@ export function* payParts(g: G, ctrl: PlayerId, source: GameObject | undefined, 
           const moved = yield* moveObject(g, o.id, useFood ? 'graveyard' : 'exile', { cause: useFood ? 'sac' : 'exileFromGrave' });
           if (useFood) emit(g, { type: 'Sacrificed', card: moved?.id, oldId: o.id, player: ctrl, cardLki: g.s.lki[o.id] });
         }
+        emit(g, { type: 'Forage', player: ctrl });
         g.log(`${g.pn(ctrl)} forages (${useFood ? 'sacrifices a Food' : 'exiles three cards from graveyard'}).`);
         break;
       }

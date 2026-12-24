@@ -392,6 +392,7 @@ registerEffect('KWUpkeepCost', {
     delete ctx.scratch.manaByColor;
     const paid = yield* offerUnlessCost(ctx, ctx.controller, cost, true);
     if (ab.params.Mode !== 'Echo') emit(g, { type: 'PayCumulativeUpkeep', card: src.id, player: ctx.controller, extra: { paid: !!paid, byColor: ctx.scratch.manaByColor } } as never);
+    if (paid && ab.params.Mode === 'Echo') emit(g, { type: 'PaidEcho', card: src.id, player: ctx.controller });
     if (paid) { g.log(`${g.pn(ctx.controller)} pays ${ab.params.Mode === 'Echo' ? 'echo' : 'cumulative upkeep'} for ${g.r(src)}.`); return; }
     const cur = g.obj(src.id);
     if (!cur || cur.zone !== 'battlefield') return;
@@ -509,7 +510,7 @@ registerEffect('ChampionExile', {
     const pick = cands.length ? (yield* chooseCards(ctx, src.controller, cands, 0, 1, `Champion: exile another ${types.join(' or ')} you control, or sacrifice ${g.nameOf(src)}`))[0] : undefined;
     if (pick) {
       const ex = yield* moveObject(g, pick.id, 'exile', {});
-      if (ex) { (src.special ??= {}).championed = ex.id; g.log(`${g.r(src)} champions ${g.r(ex)}.`); return; }
+      if (ex) { (src.special ??= {}).championed = ex.id; g.log(`${g.r(src)} champions ${g.r(ex)}.`); emit(g, { type: 'Championed', card: ex.id, source: src.id, player: src.controller }); return; }
     }
     const moved = yield* moveObject(g, src.id, 'graveyard', { cause: 'sacrifice' });
     emit(g, { type: 'Sacrificed', card: moved?.id, oldId: src.id, player: src.controller, cardLki: g.s.lki[src.id] });
