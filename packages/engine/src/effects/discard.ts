@@ -67,7 +67,7 @@ registerEffect('Discard', {
         const moved = yield* moveObject(g, o.id, 'graveyard', { cause: 'discard' });
         if (moved) {
           batch.push(moved.id);
-          emit(g, { type: 'Discarded', card: moved.id, oldId: o.id, player: p, cardLki: g.s.lki[o.id] });
+          emit(g, { type: 'Discarded', card: moved.id, oldId: o.id, player: p, cardLki: g.s.lki[o.id], extra: { byCtrl: g.resolvingCtrl } });
           if (ab.params.RememberDiscarded === 'True') ctx.remembered.push(moved.id);
         }
       }
