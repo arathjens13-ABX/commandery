@@ -164,7 +164,6 @@ function* resolveEffectBody(ctx: Ctx, ab: ScriptAbility): Gen<void> {
           }
           // "the next spell ..." is used up by that spell; "as you cast spells this turn, they gain ..." is not (Yidris, Ral's emblem)
           const nextOnly = !!p.ForgetOnCast || (p.Triggers ?? '').split(',').some((nm) => /^Mode\$ SpellCast\b/.test(ctx.svars[nm.trim()] ?? ''));
-          if (!nextOnly) throw new EngineUnsupported(`Effect static AffectedZone ${sp.AffectedZone}`);
           const who = p.EffectOwner ? resolveDefined(ctx, p.EffectOwner).players[0] ?? ctx.controller : ctx.controller;
           const filter = p.ForgetOnCast ?? sp.Affected ?? 'Card.YouCtrl';
           (g.s.nextSpellGrants ??= []).push({ id: ++g.s.nextMisc, controller: who, filter, keywords: kws, turn: g.s.turn, source: ctx.source?.id, ...(nextOnly ? {} : { every: true }), ...(dur === 'forever' ? { forever: true } : {}) });

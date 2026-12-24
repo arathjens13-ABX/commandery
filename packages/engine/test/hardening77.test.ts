@@ -840,7 +840,7 @@ describe('Granted cascade', () => {
     addMana(game, me, { G: 3, C: 3 });
     game.refreshPending();
     castName(game, 'Grizzly Bears');
-    expect(game.g.s.log.filter((l) => /triggers: .*cascade/i.test(l.text)).length).toBe(1);
+    expect(game.g.s.log.filter((l) => /triggers: Cascade/.test(l.text)).length).toBe(1);
   });
   it('Zaxara: casting an X spell makes a Hydra with X counters', () => {
     const { game, me, opp } = setup(['Zaxara, the Exemplary'], ['Banefire'], [], [], 2);
