@@ -11,7 +11,8 @@ import { EngineUnsupported, runChain } from '../resolve.js';
 import { evalNum } from '../values.js';
 import { filterCtxOf, matchesFilter } from '../filters.js';
 import { COLOR_NAME } from '../characteristics.js';
-import { chooseCards, ensureUntargeted } from './util.js';
+import { chooseCards, distinctRule, ensureUntargeted, slotsRule, totalRule } from './util.js';
+import { describeFilter } from '../text.js';
 import type { GameObject } from '../state.js';
 import type { CardDef } from '@commandery/shared';
 
@@ -22,7 +23,7 @@ function choosers(ctx: Ctx, def: string | undefined): PlayerId[] {
 }
 
 registerEffect('ChooseCard', {
-  handledParams: ['ShowCurrentCard', 'Choices', 'ChoiceZone', 'ChoiceTitle', 'Amount', 'MinAmount', 'Mandatory', 'AtRandom', 'RememberChosen', 'ImprintChosen', 'ForgetChosen', 'DefinedCards', 'Reveal', 'ControlledByPlayer', 'ChooseEach', 'EachBasicType', 'StartingWith', 'Optional', 'ChoiceTitleAppend', 'WithDifferentPowers', 'WithTotalPower', 'Secretly', 'ControlAndNot', 'IncludeSpellsOnStack', 'LockInText', 'RevealTitle', 'EachDifferentPower'],
+  handledParams: ['ShowCurrentCard', 'Choices', 'ChoiceZone', 'ChoiceTitle', 'Amount', 'MinAmount', 'Mandatory', 'AtRandom', 'RememberChosen', 'ImprintChosen', 'ForgetChosen', 'DefinedCards', 'Reveal', 'ControlledByPlayer', 'ChooseEach', 'EachBasicType', 'StartingWith', 'Optional', 'ChoiceTitleAppend', 'WithDifferentPowers', 'WithDifferentManaValues', 'WithTotalPower', 'Secretly', 'ControlAndNot', 'IncludeSpellsOnStack', 'LockInText', 'RevealTitle', 'EachDifferentPower'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;
@@ -62,13 +63,11 @@ registerEffect('ChooseCard', {
       // "a land of each basic land type" (Global Ruin, Sundering Titan): one dual land may answer for two types
       const each = p.EachBasicType === 'True' ? 'Plains & Island & Swamp & Mountain & Forest' : p.ChooseEach;
       if (each) {
-        const picked: GameObject[] = [];
-        for (const type of each.split('&').map((x) => x.trim()).filter(Boolean)) {
-          const cands = pool.filter((o) => (p.EachBasicType === 'True' || !picked.includes(o)) && matchesFilter(fc, type, o));
-          if (!cands.length) continue;
-          const one = cands.length === 1 ? cands : yield* chooseCards(ctx, who, cands, 1, 1, `${ctx.sourceName}: choose ${/^[aeiou]/i.test(type) ? 'an' : 'a'} ${type.toLowerCase()}`);
-          if (one[0] && !picked.includes(one[0])) picked.push(one[0]);
-        }
+        const types = each.split('&').map((x) => x.trim()).filter(Boolean);
+        const cands = pool.filter((o) => types.some((t) => matchesFilter(fc, t, o)));
+        const basic = p.EachBasicType === 'True';
+        const rule = slotsRule(cands, types.map((t) => (basic ? t : describeFilter(t))), (o, i) => matchesFilter(fc, types[i], o), undefined, basic);
+        const picked = yield* chooseCards(ctx, who, cands, basic ? Math.min(1, cands.length) : types.length, types.length, `${ctx.sourceName}: choose one of each kind`, 'other', rule);
         if (!picked.length) continue;
         if (p.Reveal === 'True') g.log(`${g.pn(who)} chooses ${picked.map((o) => g.r(o)).join(', ')}.`);
         if (ctx.source) ctx.source.chosen.cards = [...(ctx.source.chosen.cards ?? []), ...picked.map((o) => o.id)];
@@ -78,13 +77,8 @@ registerEffect('ChooseCard', {
       }
       // "For each different power among creatures, choose a creature with that power" (Celestial Judgment)
       if (p.EachDifferentPower === 'True') {
-        const byPower = new Map<number, GameObject[]>();
-        for (const o of pool) { const pw = chars(g, o).power ?? 0; byPower.set(pw, [...(byPower.get(pw) ?? []), o]); }
-        const picked: GameObject[] = [];
-        for (const [pw, group] of [...byPower].sort((a, b) => b[0] - a[0])) {
-          const one = group.length === 1 ? group : yield* chooseCards(ctx, who, group, 1, 1, `${ctx.sourceName}: choose a creature with power ${pw} to keep`);
-          if (one[0]) picked.push(one[0]);
-        }
+        const powers = new Set(pool.map((o) => chars(g, o).power ?? 0)).size;
+        const picked = yield* chooseCards(ctx, who, pool, powers, powers, `${ctx.sourceName}: choose a creature of each power to keep`, 'other', distinctRule(g, pool, 'power'));
         if (picked.length) g.log(`${g.pn(who)} chooses ${picked.map((o) => g.r(o)).join(', ')}.`);
         if (ctx.source) ctx.source.chosen.cards = picked.map((o) => o.id);
         continue;
@@ -93,13 +87,7 @@ registerEffect('ChooseCard', {
       if (p.WithTotalPower !== undefined) {
         const cap = evalNum(ctx, p.WithTotalPower);
         const mine = pool.filter((o) => o.controller === who && chars(g, o).types.includes('creature'));
-        const power = (os: GameObject[]) => os.reduce((a, o) => a + (chars(g, o).power ?? 0), 0);
-        let picked: GameObject[] = [];
-        for (let tries = 0; tries < 3 && mine.length; tries++) {
-          picked = yield* chooseCards(ctx, who, mine, 0, mine.length, `${ctx.sourceName}: choose creatures with total power ${cap} or less to keep`);
-          if (power(picked) <= cap) break;
-        }
-        while (picked.length && power(picked) > cap) picked.pop();
+        const picked = yield* chooseCards(ctx, who, mine, 0, mine.length, `${ctx.sourceName}: choose creatures with total power ${cap} or less to keep`, 'other', totalRule(g, mine, 'power', cap));
         if (picked.length) g.log(`${g.pn(who)} chooses ${picked.map((o) => g.r(o)).join(', ')}.`);
         if (ctx.source) ctx.source.chosen.cards = [...(ctx.source.chosen.cards ?? []), ...picked.map((o) => o.id)];
         continue;
@@ -109,18 +97,14 @@ registerEffect('ChooseCard', {
       const min = Math.min(p.MinAmount !== undefined ? evalNum(ctx, p.MinAmount) : minDefault, pool.length);
       if (!pool.length) continue;
       let chosen: GameObject[];
+      // "any number of creatures with different powers" (Sigarda's Vanguard)
+      const differ = p.WithDifferentPowers === 'True' ? 'power' : p.WithDifferentManaValues === 'True' ? 'mana value' : undefined;
       if (p.AtRandom === 'True') {
         chosen = g.shuffleArr([...pool]).slice(0, Math.min(max, pool.length));
       } else if (p.ControlAndNot === 'True') {
         // "a creature they control and a creature they don't control" (Call to the Void)
-        chosen = [];
-        for (const [side, label] of [[pool.filter((o) => o.controller === who), 'you control'], [pool.filter((o) => o.controller !== who), "you don't control"]] as const) {
-          if (!side.length) continue;
-          chosen.push(...(side.length === 1 ? side : yield* chooseCards(ctx, who, side, 1, 1, `${ctx.sourceName}: secretly choose a creature ${label}`)));
-        }
-      } else chosen = yield* chooseCards(ctx, who, pool, min, Math.min(max, pool.length), (p.ChoiceTitle ?? `${ctx.sourceName}: choose a card`) + (p.ChoiceTitleAppend === 'ChosenType' && ctx.source?.chosen.type ? ` (${ctx.source.chosen.type})` : ''));
-      // "any number of creatures with different powers" (Sigarda's Vanguard): one per power
-      if (p.WithDifferentPowers === 'True') { const seen = new Set<number>(); chosen = chosen.filter((o) => { const pw = chars(g, o).power ?? 0; if (seen.has(pw)) return false; seen.add(pw); return true; }); }
+        chosen = yield* chooseCards(ctx, who, pool, 2, 2, `${ctx.sourceName}: secretly choose a creature you control and one you don't`, 'other', slotsRule(pool, ['you control', "you don't control"], (o, i) => (o.controller === who) === (i === 0)));
+      } else chosen = yield* chooseCards(ctx, who, pool, min, Math.min(max, pool.length), (p.ChoiceTitle ?? `${ctx.sourceName}: choose a card`) + (p.ChoiceTitleAppend === 'ChosenType' && ctx.source?.chosen.type ? ` (${ctx.source.chosen.type})` : ''), 'other', differ ? distinctRule(g, pool, differ) : undefined);
       if (!chosen.length) continue;
       const line = `${g.pn(who)} chooses ${chosen.map((o) => g.r(o)).join(', ')}.`;
       if (p.Reveal === 'True') { if (p.Secretly === 'True') reveals.push(line); else g.log(line); }

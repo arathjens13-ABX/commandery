@@ -15,7 +15,7 @@ import { staticAmount, queryStatic } from '../statics.js';
 import { EngineUnsupported } from '../resolve.js';
 import { chars } from '../characteristics.js';
 import { evalNum } from '../values.js';
-import { chooseCards, yesNo, num } from './util.js';
+import { chooseCards, yesNo, num, totalRule } from './util.js';
 import type { Gen } from '../util.js';
 
 function saOk(ctx: Ctx, spec: string | undefined, o: GameObject): boolean {
@@ -54,10 +54,32 @@ registerEffect('Play', {
     // "with total mana value N or less" (Primeval Spawn, Rod of Absorption): each cast spends from the budget
     let budget = p.WithTotalCMC !== undefined ? Math.max(0, evalNum(ctx, p.WithTotalCMC)) : Infinity;
     const mv = (o: GameObject) => chars(g, o).cmc;
+    // "you may cast any number of spells from among them": pick them all at once, cast in the order they were picked
+    let queue: GameObject[] = [];
+    let batch = false;
+    let missed = false;
     while (played < amount && cands.length) {
       cands = cands.filter((o) => mv(o) <= budget);
       if (!cands.length) break;
       let pick: GameObject | undefined;
+      const left = Math.min(amount - played, cands.length);
+      if (batch && !queue.length) {
+        // everything picked was cast; ask again only if something wasn't
+        if (!missed) break;
+        batch = false;
+      }
+      if (!batch && optional && left > 1 && p.AllowRepeats !== 'True') {
+        const how = `${ctx.sourceName}: choose cards to cast${free ? ' without paying their mana costs' : ''}, in the order you want to cast them`;
+        queue = yield* chooseCards(ctx, who, cands, 0, left, how, 'other', budget === Infinity ? undefined : totalRule(g, cands, 'mana value', budget));
+        if (!queue.length) break;
+        batch = true;
+        missed = false;
+      }
+      if (batch) {
+        const next = queue.shift()!;
+        pick = cands.find((o) => o.id === next.id && g.obj(o.id)?.zone === next.zone);
+        if (!pick) { missed = true; continue; }
+      } else
       if (cands.length === 1 && (amount >= 1)) {
         pick = cands[0];
         if (optional && !(yield* yesNo(ctx, who, `${ctx.sourceName}: cast ${g.nameOf(pick)}${free ? ' without paying its mana cost' : ''}?`))) break;
@@ -69,7 +91,7 @@ registerEffect('Play', {
       // "copy it three times": the same card stays on offer (Chandra, Pyromaster)
       if (p.AllowRepeats !== 'True') cands = cands.filter((o) => o.id !== pick!.id);
       if (isLand(pick)) {
-        if (!landDropLeft(g, who)) continue;
+        if (!landDropLeft(g, who)) { missed = true; continue; }
         if (pick.faceDown) { pick.faceDown = false; g.touch(); }
         yield* playLand(g, who, pick.id, 0);
         played++;
@@ -91,12 +113,13 @@ registerEffect('Play', {
           g.s.lists[who].exile = g.s.lists[who].exile.filter((x) => x !== copy.id);
           delete g.s.objects[copy.id];
           g.touch();
+          missed = true;
         }
         continue;
       }
       const cost = mv(pick);
       const ok = yield* castNow(ctx, ab, who, pick, free);
-      if (ok) { played++; budget -= cost; }
+      if (ok) { played++; budget -= cost; } else missed = true;
     }
   },
 });

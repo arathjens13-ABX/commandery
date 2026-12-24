@@ -4,6 +4,7 @@
 // redacted for them and answer exactly the Decision addressed to them.
 // (Revision 2 — after independent plan review.)
 // ============================================================================
+import type { PickRule } from './pickRule.js';
 import type { Color } from './cards.js';
 
 /** Player ids never contain ':' (server guarantees). */
@@ -406,6 +407,8 @@ export type Decision = { id: number; player: PlayerId; prompt: string; sourceId?
       from: ObjectId[];
       min: number;
       max: number;
+      /** What the picks must satisfy together (different names, a total, one of each kind). */
+      rule?: PickRule;
       cancellable: boolean;
     }
   | {

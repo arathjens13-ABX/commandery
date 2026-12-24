@@ -87,6 +87,9 @@ button.zone-chip { cursor: pointer; color: var(--accent); }
 .btn.btn-unaffordable { opacity: .55; }
 .tile.hl-legal { box-shadow: 0 0 0 2px #3fbf7f55; }
 .tile.hl-target { box-shadow: 0 0 0 3px var(--good), 0 0 12px var(--good); }
+/* no longer goes with the cards already picked (same name, over the total...) */
+.tile.hl-nofit > :not(.tag-badge, .chip-tag) { opacity: .38; filter: grayscale(.7); } .tile.hl-nofit { cursor: not-allowed; }
+.pick-rule { font-weight: 600; margin: 0 0 8px; }
 .tile.hl-selected { z-index: 4; }
 /* the card you picked: one look everywhere, in a colour no other highlight uses, with dark edges so it reads on any theme */
 .tile.tile.tile.hl-selected { box-shadow: 0 0 0 2px #05070c, 0 0 0 5px var(--pick), 0 0 0 6px #05070c, 0 0 22px 7px var(--pick); }

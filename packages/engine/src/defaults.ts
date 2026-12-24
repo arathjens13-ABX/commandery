@@ -1,5 +1,5 @@
 // Default (timeout / fallback) responses for every decision kind: always legal by construction.
-import type { Decision, DecisionResponse, TargetRef } from '@commandery/shared';
+import { fitPicks, type Decision, type DecisionResponse, type TargetRef } from '@commandery/shared';
 import type { ActionAux } from './cast.js';
 
 /** The "minimal" legal response for `d` (pass / keep / no attacks / no blocks / min choice / auto-pay or cancel / done). */
@@ -27,7 +27,7 @@ export function defaultResponse(d: Decision, aux?: unknown): DecisionResponse {
       return { kind: 'targets', targets };
     }
     case 'chooseCards': {
-      return { kind: 'cards', cards: d.from.slice(0, d.min) };
+      return { kind: 'cards', cards: fitPicks(d.rule, d.from, d.min) };
     }
     case 'arrange': {
       const piles: Record<string, string[]> = {};
