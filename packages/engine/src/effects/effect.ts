@@ -247,7 +247,7 @@ function* resolveEffectBody(ctx: Ctx, ab: ScriptAbility): Gen<void> {
         if (!objs && filter) {
           // freeze the affected set at resolution time (rule 611.2c: continuous effects from resolving spells affect only objects at that time)
           const fc = filterCtxFor(g, ctx.controller, ctx.source ?? ctx.sourceLki?.obj, ctx.svars);
-          fc.x = ctx.x;
+          fc.x = ctx.x; fc.scratch = ctx.scratch;
           if (!fc.targets) fc.targets = ctx.targets;
           if (!fc.remembered) fc.remembered = ctx.remembered;
           // Card.IsRemembered here means the effect's own RememberObjects$ (Aquitect's Will: "That land is an Island ...")
@@ -320,7 +320,7 @@ function grantPlay(ctx: Ctx, p: Record<string, string>, sp: Record<string, strin
   if (p.ImprintCards) for (const n of p.ImprintCards.split(',')) rem.push(...resolveDefined(ctx, n.trim()).objects.map((o) => o.id));
   const zones = (sp.AffectedZone ?? 'Exile').toLowerCase().split(',').map((z) => z.trim());
   const fc = filterCtxFor(g, ctx.controller, ctx.source ?? ctx.sourceLki?.obj, ctx.svars);
-  fc.x = ctx.x;
+  fc.x = ctx.x; fc.scratch = ctx.scratch;
   if (!fc.targets) fc.targets = ctx.targets;
   if (!fc.remembered) fc.remembered = ctx.remembered;
   fc.remembered = [...rem, ...ctx.remembered];

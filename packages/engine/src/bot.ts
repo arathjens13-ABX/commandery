@@ -245,6 +245,7 @@ function decide(game: GameImpl, g: G, d: Decision, aux: unknown, me: PlayerId, l
       if (d.purpose === 'optional' || d.purpose === 'optionalTrigger') {
         let yes = ok.find((o) => o.id === 'yes');
         const no = ok.find((o) => o.id === 'no');
+        if (yes?.botSkip && no) yes = no;
         if (yes && no) {
           if (m.yes?.turn !== g.s.turn) m.yes = { turn: g.s.turn, counts: new Map() };
           const n = (m.yes.counts.get(d.prompt) ?? 0) + 1;

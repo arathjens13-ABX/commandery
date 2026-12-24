@@ -239,7 +239,7 @@ const LAND_TYPES = new Set(['Plains', 'Island', 'Swamp', 'Mountain', 'Forest', '
 const PARAMS = [
   'Origin', 'Destination', 'Defined', 'ValidTgts', 'ThisDefinedAndTgts', 'DifferentNames', 'ChangeType', 'ChangeTypeDesc', 'ChangeNum', 'AnyNumber', 'WithTotalCMC', 'WithTotalPower', 'Exactly', 'SameNameAsEach', 'RememberChanged', 'Reveal', 'Shuffle', 'ShuffleNonMandatory', 'Tapped', 'Attacking', 'Unearth', 'Transformed',
   'Mandatory', 'Optional', 'GainControl', 'LibraryPosition', 'Hidden', 'NoLooking', 'SelectPrompt', 'DefinedPlayer', 'Chooser', 'NoReveal', 'FaceDown', 'WithCountersType', 'LeaveBattlefield', 'NumCards', 'WithMayLook',
-  'WithCountersAmount', 'Imprint', 'Unimprint', 'ImprintLast', 'ForgetChanged', 'TgtZone', 'AtEOT', 'Reorder', 'RememberLKI', 'Fizzle', 'Optional', 'Exiler', 'ExileFaceDown', 'AlreadyRevealed', 'ShareLandType', 'AttachAfter', 'ShuffleChangedPile', 'NoShuffle', 'AtRandom', 'OriginAlternative', 'AlternativeDecider', 'AlternativeMessage', 'StaticEffect', 'DestinationAlternative', 'LibraryPositionAlternative', 'DestAltSVar', 'AttachedTo', 'AttachedToPlayer', 'Amount', 'FaceDownSetType', 'FaceDownPower', 'FaceDownToughness', 'Foretold', 'ForetoldCost', 'ExiledWithEffectSource', 'Duration',
+  'WithCountersAmount', 'Imprint', 'Unimprint', 'ImprintLast', 'ForgetChanged', 'TgtZone', 'AtEOT', 'Reorder', 'RememberLKI', 'Fizzle', 'Optional', 'Exiler', 'ExileFaceDown', 'AlreadyRevealed', 'ShareLandType', 'AttachAfter', 'ShuffleChangedPile', 'NoShuffle', 'AtRandom', 'OriginAlternative', 'AlternativeDecider', 'AlternativeMessage', 'StaticEffect', 'DestinationAlternative', 'LibraryPositionAlternative', 'DestAltSVar', 'AttachedTo', 'AttachedToPlayer', 'Amount', 'FaceDownSetType', 'FaceDownPower', 'FaceDownToughness', 'Foretold', 'ForetoldCost', 'ExiledWithEffectSource', 'Duration', 'RememberSearcher',
 ];
 
 registerEffect('ChangeZone', {
@@ -279,7 +279,7 @@ registerEffect('ChangeZone', {
     for (const owner of owners.length ? owners : [ctx.controller]) {
       const searcher = !p.Chooser && (p.DefinedPlayer || theyPick) ? owner : chooser;
       const fc = filterCtxFor(g, p.DefinedPlayer || theyPick ? owner : chooser, ctx.source, ctx.svars);
-      fc.x = ctx.x;
+      fc.x = ctx.x; fc.scratch = ctx.scratch;
       if (!fc.targets) fc.targets = ctx.targets;
       if (!fc.remembered) fc.remembered = ctx.remembered;
       fc.remembered = ctx.remembered;
@@ -296,7 +296,9 @@ registerEffect('ChangeZone', {
       // a hidden-zone search may "fail to find" (701.19b), but picking among cards already revealed / remembered
       // (Cultivate's "put one onto the battlefield and the other into your hand") is not a search
       const knownCards = /IsRemembered|IsImprinted/.test(p.ChangeType ?? '') || p.NoLooking === 'True';
-      const mandatory = p.Mandatory === 'True' && (!fromLibrary || knownCards);
+      // "search your library for a card" names no quality to fail on, so one must be taken (701.19d; Demonic Tutor)
+      const anyCard = fromLibrary && (p.ChangeType ?? 'Card') === 'Card' && (p.ChangeNum ?? '1') === '1' && p.Optional !== 'True' && p.AnyNumber !== 'True';
+      const mandatory = anyCard || (p.Mandatory === 'True' && (!fromLibrary || knownCards));
       // "search for exactly two cards": both or nothing (Burning-Rune Demon)
       const exact = p.Exactly === 'True';
       if (exact && cands.length < maxN) cands.length = 0;
@@ -360,6 +362,8 @@ registerEffect('ChangeZone', {
       }
       // "Whenever an opponent searches their library" (Archivist of Oghma, Ob Nixilis)
       if (fromLibrary) emit(g, { type: 'SearchedLibrary', player: searcher, extra: { owner } });
+      // "for each opponent who searches their library this way" (Tempt with Discovery, Prishe's Wanderings)
+      if (fromLibrary && p.RememberSearcher === 'True' && !ctx.remembered.includes('p:' + searcher)) ctx.remembered.push('p:' + searcher);
       if (fromLibrary && !knownCards) g.log(`${g.pn(searcher)} searches ${searcher === owner ? 'their' : g.pn(owner) + "'s"} library.`);
       if (chosen.length && (p.Reveal === 'True' || (dest !== 'hand' && dest !== 'battlefield' && p.NoReveal !== 'True' && false))) {
         g.s.revealed.push({ id: ++g.s.nextReveal, cards: chosen.map((o) => o.id), by: searcher, to: 'all', reason: ctx.sourceName });
@@ -413,7 +417,9 @@ registerEffect('ChangeZone', {
         shuffleLibrary(g, owner);
       }
       // "then shuffle and put that card on top" (Vampiric Tutor, Mystical Tutor): the card goes to its place after the shuffle
-      if (p.LibraryPosition !== undefined && placed.length) placeInLibrary(g, owner, placed, parseInt(p.LibraryPosition, 10) || 0);
+      // no position given means on top (Sterling Grove), unless something further down the card moves the cards again (Cultivate)
+      const onTop = p.LibraryPosition === undefined && fromLibrary && dest === 'library' && p.SubAbility === undefined && p.RememberChanged === undefined && p.Imprint === undefined;
+      if ((p.LibraryPosition !== undefined || onTop) && placed.length) placeInLibrary(g, owner, placed, parseInt(p.LibraryPosition ?? '0', 10) || 0);
     }
   },
 });
@@ -472,7 +478,7 @@ registerEffect('ChangeZoneAll', {
     const dest = zoneOf(p.Destination, 'graveyard');
     const origins = originsOf(p.Origin);
     const fc = filterCtxFor(g, ctx.controller, ctx.source ?? ctx.sourceLki?.obj, ctx.svars);
-    fc.x = ctx.x;
+    fc.x = ctx.x; fc.scratch = ctx.scratch;
     if (!fc.targets) fc.targets = ctx.targets;
     if (!fc.remembered) fc.remembered = ctx.remembered;
     fc.remembered = ctx.remembered;

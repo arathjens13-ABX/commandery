@@ -13,7 +13,7 @@ registerEffect('SacrificeAll', {
     let victims = g.s.battlefield.map((id) => g.s.objects[id]).filter(Boolean);
     if (ab.params.ValidCards) {
       const fc = filterCtxFor(g, ctx.controller, ctx.source ?? ctx.sourceLki?.obj, ctx.svars);
-      fc.x = ctx.x;
+      fc.x = ctx.x; fc.scratch = ctx.scratch;
       if (!fc.targets) fc.targets = ctx.targets;
       if (!fc.remembered) fc.remembered = ctx.remembered;
       victims = victims.filter((o) => matchesFilter(fc, ab.params.ValidCards, o));

@@ -97,7 +97,7 @@ registerEffect('PumpAll', {
   aiKind: 'pump',
   *resolve(ctx, ab) {
     const fc = filterCtxOf(ctx);
-    fc.x = ctx.x;
+    fc.x = ctx.x; fc.scratch = ctx.scratch;
     if (!fc.targets) fc.targets = ctx.targets;
     if (!fc.remembered) fc.remembered = ctx.remembered;
     fc.remembered = ctx.remembered;

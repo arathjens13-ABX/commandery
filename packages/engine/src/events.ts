@@ -81,7 +81,9 @@ export function emit(g: G, ev: GameEvent, lookback?: LKI[]): void {
       const zones = (trig.params.TriggerZones ?? (obj.variant ? 'Command' : 'Battlefield')).toLowerCase().split(',').map((z) => z.trim());
       // "When you cast this spell" (Ulamog, Old Stickfingers): a self SpellCast trigger works from the stack
       const selfCast = ev.type === 'SpellCast' && obj.id === ev.card && zoneNow === 'stack' && !trig.params.TriggerZones && /^SpellCast/.test(trig.api);
-      if (!selfCast && !zones.includes(zoneNow) && !zones.includes('all')) continue;
+      // "When you cycle / discard this card": it is no longer in your hand, let alone on the battlefield, when that happens
+      const selfGone = (ev.type === 'Cycled' || ev.type === 'Discarded') && obj.id === ev.card && !trig.params.TriggerZones && /\bCard\.Self\b/.test(trig.params.ValidCard ?? '');
+      if (!selfCast && !selfGone && !zones.includes(zoneNow) && !zones.includes('all')) continue;
       let controller = lki ? lki.obj.controller : obj.controller;
       // "TriggerController$": someone other than the source's controller controls the trigger (Junji: "its owner"... the player who
       // controlled it as it died; Jenny: the damage source's controller; Khârn: the player who controlled it before)
