@@ -68,7 +68,7 @@ function* runWithBase(ctx: Ctx, subName: string, ref: string, useImprinted: bool
 }
 
 registerEffect('RepeatEach', {
-  handledParams: ['RepeatSubAbility', 'RepeatPlayers', 'RepeatCards', 'DefinedCards', 'UseImprinted', 'Zone', 'StartingWith', 'ClearRememberedBeforeLoop', 'ClearRemembered', 'DamageMap', 'ChangeZoneTable', 'ChooseOrder', 'AmountFromVotes', 'RepeatTargeted', 'RepeatTypesFrom', 'RepeatSpellAbilities', 'RepeatOptionalForEachPlayer', 'RepeatOptionalMessage', 'OptionPrompt'],
+  handledParams: ['RepeatSubAbility', 'RepeatPlayers', 'RepeatCards', 'DefinedCards', 'UseImprinted', 'Zone', 'StartingWith', 'ClearRememberedBeforeLoop', 'ClearRemembered', 'DamageMap', 'ChangeZoneTable', 'ChooseOrder', 'AmountFromVotes', 'RepeatTargeted', 'RepeatTypesFrom', 'RepeatSpellAbilities', 'RepeatOptionalForEachPlayer', 'RepeatOptionalMessage', 'OptionPrompt', 'NextTurnForEachPlayer'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;
@@ -129,7 +129,10 @@ registerEffect('RepeatEach', {
           const resp = yield { kind: 'chooseOption', purpose: 'optional', player: pl, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: ${p.RepeatOptionalMessage ?? 'do you want to do this?'}`, options: [{ id: 'yes', label: 'Yes' }, { id: 'no', label: 'No' }], min: 1, max: 1, cancellable: false };
           if (!(resp.kind === 'options' && resp.ids[0] === 'yes')) { g.log(`${g.pn(pl)} declines (${ctx.sourceName}).`, { kind: 'game', player: pl }); continue; }
         }
+        // "during each opponent's next turn": the effect made for them sleeps until then (effects/effect.ts)
+        if (p.NextTurnForEachPlayer === 'True') ctx.scratch.nextTurnOf = pl;
         yield* runWith(ctx, sub, 'p:' + pl, imp);
+        delete ctx.scratch.nextTurnOf;
       }
     } else {
       let cards: GameObject[];

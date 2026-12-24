@@ -1,7 +1,7 @@
 import { attachedAs } from '../replacements/turnFaceUp.js';
 import type { ObjectId } from '@commandery/shared';
 import { registerEffect } from '../registry.js';
-import { attachTo, unattached } from '../ops.js';
+import { attachTo, unattached, moveObject } from '../ops.js';
 import { resolveDefined } from '../defined.js';
 import { auraLegal } from '../sba.js';
 import { queryStatic } from '../statics.js';
@@ -84,6 +84,26 @@ registerEffect('Attach', {
       if (p.RememberAttached === 'True' && !ctx.remembered.includes(target.id)) ctx.remembered.push(target.id);
       g.log(`${g.r(a)} becomes attached to ${g.r(target)}.`);
     }
+  },
+});
+
+// Aura swap (Arcanum Wings): this Aura goes back to hand and an Aura from the hand takes its place. If either can't
+// move (none in hand fits what this one enchants), nothing happens.
+registerEffect('AuraSwap', {
+  handledParams: [],
+  *resolve(ctx) {
+    const g = ctx.g;
+    const me = ctx.source && g.obj(ctx.source.id);
+    const host = me?.attachedTo !== undefined ? g.s.objects[me.attachedTo] : undefined;
+    if (!me || me.zone !== 'battlefield' || me.owner !== ctx.controller || !host) return;
+    const fits = g.inZone('hand', ctx.controller).filter((o) => chars(g, o).subtypes.includes('Aura') && auraLegal(g, o, host));
+    if (!fits.length) { g.log(`${ctx.sourceName}: no Aura in hand can take its place.`); return; }
+    const resp = yield { kind: 'chooseCards', purpose: 'other', player: ctx.controller, prompt: `${ctx.sourceName}: exchange it with which Aura?`, sourceId: me.id, from: fits.map((o) => o.id), min: 1, max: 1, cancellable: false };
+    const pick = (resp.kind === 'cards' ? fits.find((o) => o.id === resp.cards[0]) : undefined) ?? fits[0];
+    const hostId = host.id;
+    yield* moveObject(g, me.id, 'hand');
+    const moved = yield* moveObject(g, pick.id, 'battlefield', { attachTo: hostId });
+    if (moved) g.log(`${g.r(moved.id)} takes the place of ${ctx.sourceName}.`);
   },
 });
 

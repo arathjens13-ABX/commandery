@@ -1,3 +1,4 @@
+import { getStatic } from './registry.js';
 import { effectiveMaxHandSize } from './statics/continuous.js';
 import { radiation } from './radiation.js';
 import { setDayNight } from './daynight.js';
@@ -329,6 +330,8 @@ function beginTurn(g: G): void {
   for (const o of Object.values(s.objects)) { o.flags = {}; delete o.regenThen; o.deathtouched = o.deathtouched && o.damage > 0; }
   // "until your next turn" effects end
   removeEffects(g, (e) => e.duration === 'yourNextTurn' && e.untilPlayer === s.activePlayer && e.turn < s.turn);
+  // an effect that waited for this turn now ends with it
+  for (const e of s.effects) if (e.onlyTurnOf === s.activePlayer && e.turn < s.turn) e.duration = 'eot';
   s.combat = null;
   g.log(`Turn ${s.turn}: ${ap.name}`, { kind: 'game', player: ap.id });
   variantTurnStart(g);
@@ -527,7 +530,11 @@ function* cleanupStep(g: G): Gen<void> {
       if (o?.cast?.alt === 'flashsac') { o.cast = { ...o.cast, alt: 'flashsac-done' }; yield* moveObject(g, id, 'graveyard', { cause: 'sacrifice' }); g.log(`${g.r(o)} is sacrificed (cast at flash speed).`, { kind: 'game' }); }
     }
     // 514.2 damage wears off, "until end of turn" effects end
-    for (const o of Object.values(s.objects)) { o.damage = 0; o.deathtouched = false; }
+    const keeps = activeStatics(g, 'NoCleanupDamage');
+    for (const o of Object.values(s.objects)) {
+      if (keeps.some((sc) => getStatic('NoCleanupDamage')!.applies!(sc, o))) continue;
+      o.damage = 0; o.deathtouched = false;
+    }
     for (const o of Object.values(s.objects)) {
       const temp = o.special?.tempCounters ? String(o.special.tempCounters).split(',') : undefined;
       if (!temp) continue;

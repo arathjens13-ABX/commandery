@@ -1,6 +1,7 @@
 import { stepMatches } from '../phases.js';
 import { registerStatic } from '../registry.js';
-import { matchSubject, staticNum } from './common.js';
+import { matchSubject, staticNum, staticFc } from './common.js';
+import { matchesFilter } from '../filters.js';
 import type { GameObject } from '../state.js';
 import { chars } from '../characteristics.js';
 import type { ScriptAbility } from '@commandery/shared';
@@ -105,6 +106,9 @@ function costStatic(mode: 'ReduceCost' | 'RaiseCost') {
         const cols = chars(sc.g, o).colors;
         return ch.filter((c) => cols.includes(c)).length;
       }
+      // "costs {1} less for each creature it targets" (Battlefield Thaumaturge): counted from the chosen targets
+      const perTarget = p.Amount ? /^TargetedObjects(?:Distinct)?\$Valid (.+)$/.exec(sc.svars?.[p.Amount] ?? '') : null;
+      if (perTarget) return new Set(((extra?.targets as string[] | undefined) ?? []).filter((id) => { const t = sc.g.obj(id); return !!t && matchesFilter(staticFc(sc), perTarget[1], t); })).size;
       // "for each card type they share with cards exiled with this" (Cemetery Prowler): counted for the spell being cast
       if (p.Amount && /^Count\$TypesSharedWith /.test(sc.svars?.[p.Amount] ?? '')) {
         const held = new Set((sc.source?.linked ?? []).map((id) => sc.g.obj(id)).filter((x) => x?.zone === 'exile').flatMap((x) => chars(sc.g, x!).types));

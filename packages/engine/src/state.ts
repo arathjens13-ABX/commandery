@@ -164,6 +164,8 @@ export interface ContEffect {
   protectsPlayer?: PlayerId;
   /** the colors that protection is from; unset = everything */
   protectsFrom?: string[];
+  /** Not in force before this player's next turn, and over when that turn ends (Azor). */
+  onlyTurnOf?: PlayerId;
   /** for 'yourNextTurn': expires when this player's next turn begins. */
   untilPlayer?: PlayerId;
   /** turn number in which created (for eot / yourNextTurn) */

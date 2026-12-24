@@ -837,7 +837,7 @@ function staticAlternativeCosts(g: G, player: PlayerId, obj: GameObject): { cost
 }
 
 /** Set by the Play effect while it casts a card during resolution (608.2g: timing restrictions are ignored; the card may be in hand, exile, ...). */
-export const forcedPlay: { objId: ObjectId | null; free: boolean; cost?: string; alt?: string } = { objId: null, free: false };
+export const forcedPlay: { objId: ObjectId | null; free: boolean; cost?: string; alt?: string; anyMana?: 'color' | 'type' } = { objId: null, free: false };
 
 export function castOptionsFor(g: G, player: PlayerId, obj: GameObject): CastOption[] {
   if (obj.variant) return []; // planes and schemes are never cast
@@ -858,7 +858,7 @@ export function castOptionsFor(g: G, player: PlayerId, obj: GameObject): CastOpt
         forced.push({ obj, faceIndex: fi, alt: forcedPlay.alt ?? 'altcost', label: f.name, slots: pcs.slots, hasX: pcs.hasX, extra: pcs.parts.length ? pcs : null, castFrom: obj.zone, commander: false });
         continue;
       }
-      forced.push({ obj, faceIndex: fi, alt: forcedPlay.alt ?? (forcedPlay.free ? 'free' : 'mayplay'), label: f.name, slots: forcedPlay.free ? [] : pc.slots, hasX: !forcedPlay.free && pc.hasX, extra: null, castFrom: obj.zone, commander: false });
+      forced.push({ obj, faceIndex: fi, alt: forcedPlay.alt ?? (forcedPlay.free ? 'free' : 'mayplay'), label: f.name, slots: forcedPlay.free ? [] : pc.slots, hasX: !forcedPlay.free && pc.hasX, extra: null, castFrom: obj.zone, commander: false, ...(forcedPlay.anyMana ? { anyMana: forcedPlay.anyMana } : {}) });
     }
     return forced;
   }
@@ -1265,6 +1265,14 @@ function strikeOne(slots: CostSlot[], color: string): CostSlot[] {
 }
 
 function reduceForAffordability(g: G, player: PlayerId, o: GameObject, slots: CostSlot[]): CostSlot[] {
+  // "costs {1} less for each creature it targets" (Battlefield Thaumaturge): a spell that can only target creatures has at
+  // least one such target, so it counts when asking whether the spell can be paid for
+  const printed = g.face(o).abilities.find((x) => x.kind === 'SP' && x.params.ValidTgts);
+  if (printed && printed.params.ValidTgts.split(',').every((t) => t.startsWith('Creature'))) {
+    for (const sc of activeStatics(g, 'ReduceCost')) {
+      if (sc.st.params.Relative === 'True' && /^TargetedObjects/.test(sc.svars[sc.st.params.Amount ?? ''] ?? '') && matchesFilter(staticFc(sc), sc.st.params.ValidCard ?? 'Card', o)) slots = addGeneric(slots.map((x) => ({ ...x })), -1);
+    }
+  }
   const c = asSpellChars(g, player, o, /Convoke|Delve|Improvise/);
   const kinds = payKindsOf(c);
   if (!kinds.length) return slots;
@@ -2053,7 +2061,7 @@ export function* castSpell(g: G, player: PlayerId, objId: ObjectId, optionKey: n
   const slots = struck.reduce(strikeOne, totalCastSlots(g, player, opt, x, kickerSlots, Object.values(item.targets).flat().map((t) => t.id), mc));
   // 601.2h pay
   if (wasCommander && cmdKey) g.player(player).cmdrCasts[cmdKey] = (g.player(player).cmdrCasts[cmdKey] ?? 0) + 1;
-  const scratch: Record<string, unknown> = {};
+  const scratch: Record<string, unknown> = { teamwork: paid.teamwork };
   let spent: Spent | null = { total: 0, colors: [] };
   if (opt.extra) {
     const ok = yield* payParts(g, player, moved, opt.extra, x, ctx, scratch, true);
@@ -2422,6 +2430,11 @@ export function powerUpSlots(g: G, o: GameObject, ab: ScriptAbility, slots: Cost
     let n = 0;
     try { n = staticAmount(g, 'ReduceCost', o, { player: player ?? o.controller, ability: ab, targets, manaCount }) - staticAmount(g, 'RaiseCost', o, { player: player ?? o.controller, ability: ab, targets, manaCount }); } catch { n = 0; }
     if (n !== 0) slots = addGeneric(slots.map((x) => ({ ...x })), -n);
+  }
+  // "You may spend mana as though it were mana of any color to activate those abilities" (Drana and Linvala, Scheming Fence)
+  const printed = g.face(o).abilities.some((a) => a.raw === ab.raw);
+  if (!printed && g.face(o).statics.some((st) => st.params.ManaConversion === 'AnyType->AnyColor' && (st.params.GainsAbilitiesOf || st.params.GainsAbilitiesOfDefined))) {
+    slots = slots.map((x): CostSlot => (x.t === 'color' ? { t: 'generic', n: 1 } : x));
   }
   // "Spend only mana of the chosen color to activate this ability" (Throne of Eldraine)
   const only = ab.params.ManaRestriction === 'ChosenColor' ? o.chosen.color : undefined;

@@ -27,7 +27,7 @@ function modsFrom(ctx: Parameters<typeof num>[0], ab: Parameters<typeof num>[1])
 const PUMP_PARAMS = ['NumAtt', 'NumDef', 'KW', 'Defined', 'ValidTgts', 'Duration', 'IsCurse', 'RememberObjects', 'PumpZone', 'KWChoice', 'TgtZone', 'CanBlockAmount', 'CanBlockAny', 'ThisDefinedAndTgts', 'LeaveBattlefield', 'SharedKeywordsZone', 'SharedRestrictions'];
 
 registerEffect('Pump', {
-  handledParams: [...PUMP_PARAMS, 'AtEOT', 'ReplaceDyingDefined'],
+  handledParams: [...PUMP_PARAMS, 'AtEOT', 'ReplaceDyingDefined', 'CounterNum'],
   aiKind: 'pump',
   *resolve(ctx, ab) {
     // "If that creature would die this turn, exile it instead" (Bleed Dry): marked before the -X/-X can kill it

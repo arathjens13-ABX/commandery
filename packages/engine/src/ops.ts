@@ -326,11 +326,11 @@ export function* createToken(g: G, face: CardFace, script: string, controller: P
 }
 
 // ------------------------------------------------------------------------------------------------ tap / counters
-export function tapObject(g: G, o: GameObject, tapped = true, opts: { attacker?: boolean } = {}): boolean {
+export function tapObject(g: G, o: GameObject, tapped = true, opts: { attacker?: boolean; teamwork?: boolean } = {}): boolean {
   if (o.tapped === tapped) return false;
   o.tapped = tapped;
   g.touch();
-  emit(g, { type: tapped ? 'Taps' : 'Untaps', card: o.id, player: o.controller, extra: opts.attacker ? { attacker: true } : undefined });
+  emit(g, { type: tapped ? 'Taps' : 'Untaps', card: o.id, player: o.controller, extra: opts.attacker ? { attacker: true } : opts.teamwork ? { teamwork: true } : undefined });
   return true;
 }
 

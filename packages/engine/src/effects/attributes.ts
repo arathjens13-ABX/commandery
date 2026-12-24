@@ -1,3 +1,4 @@
+import { queryStatic } from '../statics.js';
 // AlterAttribute (Murders at Karlov Manor and later): solved Cases, suspected creatures, saddled Mounts, harnessed artifacts.
 // Kept in obj.special; a new object (after a zone change) starts without them. "Prepared" is tracked, but casting the
 // prepared spell is not automated, so those cards stay partial (support.ts).
@@ -53,6 +54,7 @@ registerEffect('AlterAttribute', {
       const sp = (o.special ??= {});
       for (const a of attrs) {
         const key = a.toLowerCase();
+        if (a === 'Suspected' && on && queryStatic(g, 'CantBeSuspected', o)) { g.log(`${g.r(o.id)} can't become suspected.`); continue; }
         if (a === 'Saddled') { if (on) sp.saddledTurn = g.s.turn; else delete sp.saddledTurn; }
         else if (on) sp[key] = true; else delete sp[key];
         const verb = a === 'Solved' ? 'is solved' : a === 'Suspected' ? (on ? 'becomes suspected' : 'is no longer suspected') : a === 'Saddled' ? 'becomes saddled' : a === 'Harnessed' ? 'becomes harnessed' : on ? 'becomes prepared' : 'becomes unprepared';

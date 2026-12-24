@@ -70,6 +70,16 @@ registerStatic('CantPayLife', {
     return matchSubject(sc, 'ValidPlayer', subject);
   },
 });
+// "Damage isn't removed from CARDNAME during cleanup steps" (Ancient Adamantoise)
+registerStatic('NoCleanupDamage', {
+  handledParams: ['ValidCard', ...COND],
+  applies(sc, subject) { return !!subject && typeof subject !== 'string' && matchSubject(sc, 'ValidCard', subject); },
+});
+// "Enchanted creature can't become suspected" (Airtight Alibi)
+registerStatic('CantBeSuspected', {
+  handledParams: ['ValidCard', ...COND],
+  applies(sc, subject) { return !!subject && typeof subject !== 'string' && matchSubject(sc, 'ValidCard', subject); },
+});
 registerStatic('MustTarget', {
   handledParams: ['ValidSA', 'ValidTarget', 'ValidZone', ...COND],
   // Flagbearers: while an opponent picks targets for a spell or activated ability, one must be a Flagbearer if it can be
