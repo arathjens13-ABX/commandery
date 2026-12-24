@@ -127,7 +127,9 @@ const playersOfDefined = (fc: FilterCtx, word: string): PlayerId[] => {
     case 'remembered': case 'rememberedcontroller': for (const x of fc.remembered ?? []) if (x.startsWith('p:')) out.push(x.slice(2)); else { const o = lookup(x); if (o) out.push(o.controller); } break;
     case 'targeted': case 'targetedplayer': case 'thistargetedplayer': case 'parenttargetedcontroller':
       for (const t of fc.targets ?? []) { if (t.kind === 'player') out.push(t.id); else { const o = lookup(t.id); if (o) out.push(o.controller); } } break;
-    case 'chosenplayer': case 'choosingplayer': if (fc.source?.chosen.player) out.push(fc.source.chosen.player); break;
+    case 'chosenplayer': if (fc.source?.chosen.player) out.push(fc.source.chosen.player); break;
+    // the opponent who made this spell's choice (Misfortune), else the player chosen for the permanent
+    case 'choosingplayer': { const id = (fc.scratch?.choosingPlayer as PlayerId | undefined) ?? fc.source?.chosen.player; if (id) out.push(id); break; }
     case 'activeplayer': out.push(fc.g.s.activePlayer); break;
     case 'triggeredtargetcontroller': { const t = ev?.target; if (t) { if (t.kind === 'player') out.push(t.id); else { const o = lookup(t.id); if (o) out.push(o.controller); } } break; }
     case 'triggeredactivator': if (ev?.player) out.push(ev.player); break;

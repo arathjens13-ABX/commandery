@@ -60,6 +60,7 @@ function safeSvars(g: G, o: GameObject): Record<string, string> {
 export function filterCtxOf(ctx: import('./registry.js').Ctx): FilterCtx {
   const fc = filterCtxFor(ctx.g, ctx.controller, ctx.source ?? ctx.sourceLki?.obj, ctx.svars);
   fc.remembered = ctx.remembered;
+  fc.scratch = ctx.scratch;
   fc.imprinted = ctx.imprinted;
   fc.targets = ctx.targets;
   fc.allTargets = ctx.allTargets;

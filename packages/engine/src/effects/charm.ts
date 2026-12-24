@@ -15,7 +15,7 @@ const faced = (ctx: Ctx) => {
 };
 
 registerEffect('Charm', {
-  handledParams: ['Choices', 'CharmNum', 'MinCharmNum', 'CanRepeatModes', 'Defined', 'ChoiceRestriction', 'AdditionalDescription', 'Random', 'RandomCompare', 'RandomCompareSVar', 'Pawprint'],
+  handledParams: ['Choices', 'CharmNum', 'MinCharmNum', 'CanRepeatModes', 'Defined', 'ChoiceRestriction', 'AdditionalDescription', 'Random', 'RandomCompare', 'RandomCompareSVar', 'Pawprint', 'Chooser'],
   *castTimeAbilities(ctx, ab) {
     const names = (ab.params.Choices ?? '').split(',').map((s) => s.trim()).filter(Boolean);
     const max = Math.max(1, ab.params.CharmNum ? evalNum(ctx, ab.params.CharmNum) : 1); // an unevaluable CharmNum reads 0: treat as 1
@@ -79,7 +79,19 @@ registerEffect('Charm', {
       if (picks.length) faced(ctx);
       return picks.map((id) => svarAbility(ctx.svars, id)!);
     }
-    const resp = yield { kind: 'chooseOption', purpose: 'mode', player: ctx.controller, prompt: `${ctx.sourceName}: choose ${hi === lo ? (hi === 1 ? 'one' : hi) : `${lo} to ${hi}`}`, sourceId: ctx.source?.id, options, min: lo, max: hi, cancellable: ctx.item?.kind === 'spell' };
+    // "An opponent chooses one" (Misfortune, Fatal Lore): the controller says which opponent when there are several
+    let chooser = ctx.controller;
+    if (ab.params.Chooser === 'Opponent') {
+      const opps = ctx.g.opponents(ctx.controller).filter((p) => ctx.g.player(p).status === 'playing');
+      if (opps.length > 1) {
+        const who = yield { kind: 'chooseOption', purpose: 'other', player: ctx.controller, prompt: `${ctx.sourceName}: which opponent chooses?`, sourceId: ctx.source?.id, options: opps.map((p) => ({ id: p, label: ctx.g.pn(p) })), min: 1, max: 1, cancellable: ctx.item?.kind === 'spell' };
+        if (who.kind === 'cancel') return null;
+        chooser = (who.kind === 'options' && opps.find((p) => p === who.ids[0])) || opps[0];
+      } else chooser = opps[0] ?? chooser;
+      ctx.scratch.choosingPlayer = chooser;
+      if (ctx.item) (ctx.item.scratch ??= {}).choosingPlayer = chooser;
+    }
+    const resp = yield { kind: 'chooseOption', purpose: 'mode', player: chooser, prompt: `${ctx.sourceName}: choose ${hi === lo ? (hi === 1 ? 'one' : hi) : `${lo} to ${hi}`}`, sourceId: ctx.source?.id, options, min: lo, max: hi, cancellable: ctx.item?.kind === 'spell' };
     if (resp.kind === 'cancel') return null;
     const ids = resp.kind === 'options' ? resp.ids : options.filter((o) => !o.disabled).slice(0, lo).map((o) => o.id);
     ctx.modes = ids;
@@ -89,6 +101,7 @@ registerEffect('Charm', {
   },
   *resolve(ctx, ab) {
     void ab;
+    if (ctx.item?.scratch?.choosingPlayer) ctx.scratch.choosingPlayer = ctx.item.scratch.choosingPlayer;
     for (const m of ctx.modes ?? []) {
       const mab = svarAbility(ctx.svars, m);
       if (!mab) continue;
