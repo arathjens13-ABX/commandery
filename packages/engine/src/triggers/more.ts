@@ -78,9 +78,10 @@ registerTrigger('Always', {
 });
 
 registerTrigger('CounterAddedOnce', {
-  handledParams: ['ValidCard', 'CounterType', 'ValidPlayer'],
+  handledParams: ['ValidCard', 'CounterType', 'ValidPlayer', 'ValidSource'],
   events: ['CounterAdded'],
   matches(tc, ev) {
+    if (tc.trig.params.ValidSource === 'You' && ev.extra?.placer !== tc.controller) return false;
     const t = tc.trig.params.CounterType;
     if (t && (ev.extra?.counter as string | undefined) !== t) return false;
     if (tc.trig.params.ValidPlayer && !validPlayer(tc, ev, 'ValidPlayer', ev.player)) return false;

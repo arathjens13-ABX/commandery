@@ -97,8 +97,16 @@ registerStatic('MustBlock', {
 
 // "Players can't play lands" (Worms, Solitary Confinement-likes); checked by cast.ts canPlayLandNow / effects/play.ts
 registerStatic('CantPlayLand', {
-  handledParams: ['Player', 'Origin', 'EffectZone', 'Description', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone'],
-  applies(sc, subject) { return typeof subject === 'string' && matchSubject(sc, 'Player', subject); },
+  handledParams: ['Player', 'Origin', 'ValidCard', 'EffectZone', 'Description', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone'],
+  applies(sc, subject, extra) {
+    if (typeof subject !== 'string' || !matchSubject(sc, 'Player', subject)) return false;
+    const { Origin, ValidCard } = sc.st.params;
+    if (!Origin && !ValidCard) return true;
+    // "can't play land cards from graveyards" / "lands with the chosen name": only that land is stopped (these stopped every land)
+    const card = extra?.card as GameObject | undefined;
+    if (!card) return false;
+    return (!Origin || Origin.toLowerCase().split(',').includes(card.zone)) && matchSubject(sc, 'ValidCard', card);
+  },
 });
 
 // "Untap CARDNAME during each other player's untap step" (turn.ts untapStep)
