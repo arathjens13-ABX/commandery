@@ -16,7 +16,7 @@ import { playersOf, chooseCards, subjects, ensureUntargeted } from './util.js';
 import { validCard } from '../triggers/common.js';
 
 function filterCtx(ctx: Parameters<typeof playersOf>[0], who: PlayerId) {
-  const fc = filterCtxFor(ctx.g, who, ctx.source, ctx.svars);
+  const fc = filterCtxFor(ctx.g, who, ctx.source, ctx.svars); fc.event = ctx.event;
   fc.remembered = ctx.remembered; fc.targets = ctx.targets; fc.x = ctx.x; fc.scratch = ctx.scratch;
   return fc;
 }
@@ -180,7 +180,7 @@ registerTrigger('Clashed', {
 
 // ------------------------------------------------------------------------------------------------------------ ExchangeControl
 registerEffect('ExchangeControl', {
-  handledParams: ['Defined', 'ValidTgts', 'TgtPrompt', 'TargetMin', 'TargetMax', 'TargetsWithSameCardType', 'TargetsWithDifferentControllers', 'RememberExchanged', 'Optional', 'OptionalDecider'],
+  handledParams: ['Defined', 'ValidTgts', 'TgtPrompt', 'TargetMin', 'TargetMax', 'TargetsWithSameCardType', 'TargetsWithDifferentControllers', 'RememberExchanged', 'Optional', 'OptionalDecider', 'CantFizzle'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     const objs: GameObject[] = [];

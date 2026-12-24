@@ -30,7 +30,7 @@ registerReplacement('Untap', {
 // `registerCantBeCountered()` from this file's registration block (a one-line change) and the 105 affected cards become automated.
 export function registerCantBeCountered(): void {
   registerReplacement('Counter', {
-    handledParams: ['ValidCard', 'ValidSA', 'Layer', 'ActiveZones', 'Description'],
+    handledParams: ['ValidCard', 'ValidSA', 'ValidCause', 'Layer', 'ActiveZones', 'Description'],
     applies(rc, ev) {
       const p = rc.repl.params;
       if (p.Layer !== 'CantHappen' || p.ReplaceWith) return false;
@@ -40,6 +40,12 @@ export function registerCantBeCountered(): void {
       fc.selfIds = [rc.source.id];
       if (p.ValidSA && p.ValidSA !== 'Spell') return false;
       if (p.ValidCard && !matchesFilter(fc, p.ValidCard, o)) return false;
+      // "can't be countered by blue or black spells" (Autumn's Veil stopped every counter)
+      if (p.ValidCause) {
+        const by = rc.g.resolvingSource ? rc.g.obj(rc.g.resolvingSource) ?? rc.g.s.lki[rc.g.resolvingSource]?.obj : undefined;
+        const colors = by ? chars(rc.g, by).colors : [];
+        if (!p.ValidCause.split(',').some((v) => (v === 'Spell.Blue' && colors.includes('U')) || (v === 'Spell.Black' && colors.includes('B')))) return false;
+      }
       return true;
     },
     *apply(_rc, ev) { return { ev, prevented: true }; },
@@ -67,17 +73,19 @@ registerReplacement('ProduceMana', {
 // read by sba.ts / WinsGame through gameOutcomeBlocked rather than as a replacement of an event.
 for (const ev of ['GameLoss', 'GameWin']) {
   registerReplacement(ev, {
-    handledParams: ['ValidPlayer', 'ActiveZones', 'Layer', 'Description', 'Secondary'],
+    handledParams: ['ValidPlayer', 'ValidLoseReason', 'ActiveZones', 'Layer', 'Description', 'Secondary'],
     applies() { return false; },
     *apply(_rc, e) { return { ev: e }; },
   });
 }
 /** Does a permanent say `pid` can't lose (GameLoss) / can't win (GameWin) the game? */
-export function gameOutcomeBlocked(g: import('../core.js').G, kind: 'GameLoss' | 'GameWin', pid: string): boolean {
+export function gameOutcomeBlocked(g: import('../core.js').G, kind: 'GameLoss' | 'GameWin', pid: string, reason?: 'LifeReachedZero' | 'Milled' | 'Other'): boolean {
   for (const o of g.inZone('battlefield')) {
     const c = chars(g, o);
     for (const r of c.replacements) {
       if (r.api !== kind || r.params.Layer !== 'CantHappen') continue;
+      // "you don't lose for having 0 or less life" says nothing about poison or commander damage
+      if (r.params.ValidLoseReason && r.params.ValidLoseReason !== reason) continue;
       const vp = r.params.ValidPlayer ?? 'You';
       const ok = vp === 'You' ? o.controller === pid : vp === 'Opponent' ? o.controller !== pid : vp === 'Player';
       if (ok) return true;

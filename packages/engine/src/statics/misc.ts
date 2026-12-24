@@ -1,8 +1,13 @@
 import { saMatches } from '../triggers/abilityCast.js';
 import type { ScriptAbility } from '@commandery/shared';
-import { registerStatic } from '../registry.js';
+import { getStatic, registerStatic } from '../registry.js';
+import { activeStatics } from '../statics.js';
+import type { G } from '../core.js';
 import { matchSubject } from './common.js';
+import { sorceryTiming } from '../cast.js';
+import { chars } from '../characteristics.js';
 import type { GameObject } from '../state.js';
+import type { PlayerId } from '@commandery/shared';
 import { matchesFilter } from '../filters.js';
 import { staticFc } from './common.js';
 
@@ -10,7 +15,7 @@ const COMBAT_STEPS = ['beginCombat', 'declareAttackers', 'declareBlockers', 'fir
 const COND = ['EffectZone', 'Description', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone'];
 
 registerStatic('CastWithFlash', {
-  handledParams: ['ValidCard', 'ValidSpell', 'Caster', 'Activator', 'Phases', 'PlayerTurn', ...COND],
+  handledParams: ['ValidCard', 'ValidSpell', 'ValidSA', 'Caster', 'Activator', 'Phases', 'PlayerTurn', ...COND],
   applies(sc, subject, extra) {
     if (!subject || typeof subject === 'string') return false;
     // "During each opponent's end step, you may cast spells as though they had flash" (Final-Word Phantom)
@@ -20,18 +25,34 @@ registerStatic('CastWithFlash', {
     const player = extra?.player as string | undefined;
     const who = sc.st.params.Caster ?? sc.st.params.Activator;
     if (who && player && !matchesFilter(staticFc(sc), who, player)) return false;
+    // "you may activate equip / loyalty abilities any time you could cast an instant" says nothing about casting spells
+    // (Leonin Shikari gave every card flash)
+    const ab = extra?.ability as ScriptAbility | undefined;
+    const sa = sc.st.params.ValidSA;
+    if (sa?.startsWith('Activated')) {
+      if (!ab) return false;
+      const fits = sa === 'Activated.Equip' ? ab.params.Equip === 'True' : sa === 'Activated.Loyalty' && /LOYALTY/.test(ab.params.Cost ?? '');
+      return fits && matchSubject(sc, 'ValidCard', subject);
+    }
+    if (ab) return false;
+    // "You may cast Hero spells as though they had flash"
+    if (sa === 'Spell.Hero' && !chars(sc.g, subject).subtypes.includes('Hero')) return false;
     const key = sc.st.params.ValidCard !== undefined ? 'ValidCard' : 'ValidSpell';
     return matchSubject(sc, key, subject);
   },
 });
 registerStatic('CantBeCast', {
-  handledParams: ['ValidCard', 'Caster', 'NonCasterTurn', 'Activator', 'NumLimitEachTurn', 'Phases', ...COND],
+  handledParams: ['ValidCard', 'Caster', 'NonCasterTurn', 'Activator', 'NumLimitEachTurn', 'Phases', 'OnlySorcerySpeed', 'cmcGT', ...COND],
   applies(sc, subject, extra) {
     if (!subject || typeof subject === 'string') return false;
     // "Players can't cast spells during combat" (Basandra): Phases$ BeginCombat->EndCombat
     if (sc.st.params.Phases === 'BeginCombat->EndCombat' && !COMBAT_STEPS.includes(sc.g.s.step)) return false;
     const player = extra?.player as string | undefined;
     if (sc.st.params.Caster && player && !matchesFilter(staticFc(sc), sc.st.params.Caster, player)) return false;
+    // "only any time they could cast a sorcery" (Teferi): at sorcery speed there is no restriction
+    if (sc.st.params.OnlySorcerySpeed === 'True' && player && sorceryTiming(sc.g, player as never)) return false;
+    // "noncreature spells with mana value greater than the number of lands that player controls" (Lavinia)
+    if (sc.st.params.cmcGT === 'Land' && player && !(chars(sc.g, subject).cmc > sc.g.battlefieldOf(player as never).filter((o) => chars(sc.g, o).types.includes('land')).length)) return false;
     // "can't cast more than one spell each turn" (Rule of Law, Deafening Silence-likes): only once the limit is reached
     if (sc.st.params.NumLimitEachTurn !== undefined) {
       if (!player) return false;
@@ -100,17 +121,22 @@ registerStatic('CantBeActivated', {
   },
 });
 registerStatic('CantTarget', {
-  handledParams: ['ValidCard', 'ValidPlayer', 'ValidSource', 'Hexproof', ...COND],
+  handledParams: ['ValidCard', 'ValidPlayer', 'ValidTarget', 'ValidSA', 'ValidSource', 'Hexproof', ...COND],
   applies(sc, subject, extra) {
     if (!subject) return false;
     const src = extra?.source as GameObject | undefined;
     const ctrl = extra?.controller as string | undefined;
     const p = sc.st.params;
-    if (typeof subject === 'string') {
-      if (p.ValidPlayer === undefined) return false;
-    } else if (p.ValidCard === undefined) return false;
-    const key = typeof subject === 'string' ? 'ValidPlayer' : 'ValidCard';
-    if (!matchSubject(sc, key, subject)) return false;
+    // most cards name what is protected with ValidTarget$ (it was ignored), a few with ValidCard$ / ValidPlayer$
+    const own = typeof subject === 'string' ? 'ValidPlayer' : 'ValidCard';
+    const key = p[own] !== undefined ? own : p.ValidTarget !== undefined ? 'ValidTarget' : undefined;
+    if (!key || !matchSubject(sc, key, subject)) return false;
+    // "can't be the target of Aura spells": abilities of the same source may still target it
+    if (p.ValidSA) {
+      if (!src) return false;
+      const spell = src.zone === 'stack' || src.zone === 'hand';
+      if (!p.ValidSA.split(',').some((v) => (v === 'Spell' ? spell : (v === 'Activated' || v === 'Triggered') && !spell))) return false;
+    }
     if (p.ValidSource) {
       if (!src) return false;
       if (!matchesFilter(staticFc(sc), p.ValidSource, src)) return false;
@@ -161,7 +187,20 @@ registerStatic('CantDraw', {
 registerStatic('CountersRemain', { handledParams: ['ValidCard', ...COND], applies(sc, subject) { return !!subject && typeof subject !== 'string' && matchSubject(sc, 'ValidCard', subject); } });
 // "Your devotion to each color and each combination of colors is increased by one" (Altar of the Pantheon): values.ts Count$Devotion*
 registerStatic('Devotion', { handledParams: ['ValidPlayer', ...COND], amount(sc, subject) { return typeof subject === 'string' && (!sc.st.params.ValidPlayer || matchSubject(sc, 'ValidPlayer', subject)) ? 1 : 0; } });
-registerStatic('MinMaxBlocker', { handledParams: ['Min', 'Max', ...COND], amount: () => 0 });
+registerStatic('MinMaxBlocker', { handledParams: ['ValidCard', 'Min', 'Max', ...COND], applies(sc, subject) { return !!subject && typeof subject !== 'string' && matchSubject(sc, 'ValidCard', subject); } });
+
+/** How many creatures may block this attacker: "except by three or more" (Min$ 3), "by more than one" (Max$ 1), "unless all creatures defending player controls block it" (Min$ All). */
+export function blockerLimits(g: G, attacker: GameObject, defender: PlayerId): { min: number; max: number } {
+  let min = 1, max = Infinity;
+  for (const sc of activeStatics(g, 'MinMaxBlocker')) {
+    if (!getStatic('MinMaxBlocker')?.applies?.(sc, attacker)) continue;
+    const { Min, Max } = sc.st.params;
+    if (Min === 'All') min = Math.max(min, g.battlefieldOf(defender).filter((o) => chars(g, o).types.includes('creature')).length);
+    else if (Min) min = Math.max(min, parseInt(Min, 10) || 1);
+    if (Max) max = Math.min(max, parseInt(Max, 10) || 1);
+  }
+  return { min, max };
+}
 registerStatic('AdditionalLandDrop', { handledParams: ['Num', 'Player', ...COND], amount: (sc) => parseInt(sc.st.params.Num ?? '1', 10) || 1 });
 registerStatic('DoesntUntap', { handledParams: ['ValidCard', ...COND], applies(sc, subject) { return !!subject && typeof subject !== 'string' && matchSubject(sc, 'ValidCard', subject); } });
 
@@ -246,3 +285,8 @@ registerStatic('UnspentMana', {
     return t === undefined || t.toLowerCase() === String(extra?.mana ?? '').toLowerCase();
   },
 });
+
+// "You draw cards from the bottom of your library rather than the top" (River Song): read by ops.drawCards
+registerStatic('DrawFromBottom', { handledParams: ['ValidPlayer', ...COND], applies(sc, subject) { return typeof subject === 'string' && matchSubject(sc, 'ValidPlayer', subject); } });
+// read by radiation.ts
+registerStatic('GainLifeRadiation', { handledParams: ['ValidPlayer', ...COND], applies(sc, subject) { return typeof subject === 'string' && matchSubject(sc, 'ValidPlayer', subject); } });

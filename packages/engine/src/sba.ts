@@ -73,7 +73,13 @@ export function* performSBA(g: G): Gen<boolean> {
       }
     }
     // Platinum Angel: "you can't lose the game" (104.3: a player who can't lose doesn't, from any of these)
-    for (const pid of [...losing.keys()]) if (gameOutcomeBlocked(g, 'GameLoss', pid)) losing.delete(pid);
+    for (const [pid, why] of [...losing]) {
+      if (!gameOutcomeBlocked(g, 'GameLoss', pid, why === 'life total 0 or less' ? 'LifeReachedZero' : why === 'drew from an empty library' ? 'Milled' : 'Other')) continue;
+      // another reason may still apply when only one of them is prevented
+      const p = g.player(pid);
+      const other = p.poison >= 10 ? 'ten or more poison counters' : Object.entries(p.cmdrDamage).some(([, v]) => v >= limit) ? 'commander damage' : undefined;
+      if (other && !gameOutcomeBlocked(g, 'GameLoss', pid, 'Other')) losing.set(pid, other); else losing.delete(pid);
+    }
     if (losing.size) {
       eliminate(g, [...losing.keys()], 'lost', losing);
       changed = true;

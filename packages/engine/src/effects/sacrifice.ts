@@ -7,7 +7,7 @@ import { resolveDefined } from '../defined.js';
 import { queryStatic } from '../statics.js';
 
 registerEffect('Sacrifice', {
-  handledParams: ['SacValid', 'Amount', 'Defined', 'ValidTgts', 'SacMessage', 'RememberSacrificed', 'Optional', 'AnyNumber', 'ChangeNum', 'Destroy', 'StrictAmount', 'SacEachValid'],
+  handledParams: ['SacValid', 'Amount', 'Defined', 'ValidTgts', 'SacMessage', 'RememberSacrificed', 'Optional', 'AnyNumber', 'ChangeNum', 'Destroy', 'StrictAmount', 'SacEachValid', 'Random'],
   aiKind: 'sacrifice',
   *resolve(ctx, ab) {
     const g = ctx.g;
@@ -33,7 +33,7 @@ registerEffect('Sacrifice', {
     // 101.4: everyone chooses first (APNAP), then all the permanents are sacrificed at once (Innocent Blood with Blood Artist)
     const picks: Array<[string, string]> = [];
     for (const p of playersOf(ctx, ab, 'You')) {
-      const fc = filterCtxFor(g, p, ctx.source, ctx.svars);
+      const fc = filterCtxFor(g, p, ctx.source, ctx.svars); fc.event = ctx.event;
       fc.x = ctx.x; fc.scratch = ctx.scratch;
       if (!fc.targets) fc.targets = ctx.targets;
       if (!fc.remembered) fc.remembered = ctx.remembered;
@@ -42,6 +42,12 @@ registerEffect('Sacrifice', {
         const cands = g.battlefieldOf(p).filter((o) => matchesFilter(fc, want, o) && !picks.some(([id]) => id === o.id) && !queryStatic(g, 'CantSacrifice', o, { causeController: ctx.controller, triggered: !!ctx.trigger }));
         // "sacrifice two Swamps": if you can't sacrifice both, you sacrifice none (Infernal Denizen)
         if (ab.params.StrictAmount === 'True' && cands.length < n) continue;
+        // "chooses a permanent they control at random and sacrifices it" (Tyrant of Discord)
+        if (ab.params.Random === 'True') {
+          const pool = [...cands];
+          for (let i = 0; i < n && pool.length; i++) picks.push([pool.splice(g.int(pool.length), 1)[0].id, p]);
+          continue;
+        }
         const chosen = yield* chooseCards(ctx, p, cands, ab.params.AnyNumber === 'True' ? 0 : Math.min(n, cands.length), Math.min(n, cands.length), ab.params.AnyNumber === 'True' ? `${ctx.sourceName}: choose any number to sacrifice` : `Choose ${n} permanent${n > 1 ? 's' : ''} to sacrifice`);
         for (const o of chosen) picks.push([o.id, p]);
       }
@@ -58,7 +64,7 @@ registerEffect('Balance', {
     const g = ctx.g;
     const inHand = ab.params.Zone === 'Hand';
     const players = g.alivePlayers().map((x) => x.id as string);
-    const fc = filterCtxFor(g, ctx.controller, ctx.source ?? ctx.sourceLki?.obj, ctx.svars);
+    const fc = filterCtxFor(g, ctx.controller, ctx.source ?? ctx.sourceLki?.obj, ctx.svars); fc.event = ctx.event;
     const pool = (p: string) => inHand ? g.inZone('hand', p as never) : g.battlefieldOf(p as never).filter((o) => matchesFilter(fc, ab.params.Valid ?? 'Permanent', o));
     const least = Math.min(...players.map((p) => pool(p).length));
     for (const p of players) {
