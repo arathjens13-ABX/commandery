@@ -527,6 +527,8 @@ r('BottomLibrary', (fc, c) => { const o = obj(c); return !!o && o.zone === 'libr
 r('ChosenColorSource', (fc, c) => { const o = obj(c); const want = fc.source?.chosen.color; return !!o && !!want && chars(fc.g, o).colors.includes(want as never); });
 r('NotDefinedTriggeredCard', (fc, c) => { const o = obj(c); const t = (fc as { event?: { card?: string; oldId?: string } }).event; return !!o && (!t || (o.id !== t.card && o.id !== t.oldId)); });
 
+// "Time Lord" is one creature type with a space in it (TARDIS)
+r('Time Lord', (fc, c) => { const o = obj(c); return !!o && (charsOf(fc, o).allCreatureTypes || charsOf(fc, o).subtypes.includes('Time Lord')); });
 // "creature card in your graveyard" counted while this card is still entering (Dermotaxi, Ashiok): itself doesn't count
 r('NotDefinedReplacedSimultaneousETB', (fc, c) => { const o = obj(c); return !!o && o.id !== fc.source?.id; });
 r('NotDefinedTriggeredAttackers', (fc, c) => { const o = obj(c); const ev = (fc as { event?: { attackers?: string[] } }).event; return !!o && !(ev?.attackers ?? []).includes(o.id); });
