@@ -1,3 +1,4 @@
+import { topSlice } from './util.js';
 import { addEffect } from './effectsUtil.js';
 import { queryStatic } from './statics.js';
 // Forge `Cost$` parsing and non-mana cost payment (CR 118, 601.2h).
@@ -527,7 +528,7 @@ export function* payParts(g: G, ctrl: PlayerId, source: GameObject | undefined, 
         break;
       }
       case 'exileFromTop': {
-        const top = [...g.s.lists[ctrl].library].slice(-n).reverse();
+        const top = topSlice(g.s.lists[ctrl].library, n).reverse();
         for (const id of top) yield* moveObject(g, id, 'exile');
         if (top.length) g.log(`${g.pn(ctrl)} exiles the top ${top.length} card${top.length === 1 ? '' : 's'} of their library.`);
         break;

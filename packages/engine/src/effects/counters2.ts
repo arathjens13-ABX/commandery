@@ -1,4 +1,5 @@
 // MoveCounter (701.? "move a counter"), Incubate (701.53), Manifest (701.40) and Manifest dread (701.62).
+import { topSlice } from '../util.js';
 import type { PlayerId } from '@commandery/shared';
 import { registerEffect } from '../registry.js';
 import type { GameObject } from '../state.js';
@@ -125,7 +126,7 @@ registerEffect('Manifest', {
     }
     else {
       const n = num(ctx, ab, 'Amount', 1);
-      cards = g.s.lists[who].library.slice(-n).reverse().map((id) => g.mustObj(id));
+      cards = topSlice(g.s.lists[who].library, n).reverse().map((id) => g.mustObj(id));
     }
     for (const c of cards) yield* manifestOne(ctx, who, c, p.RememberManifested === 'True');
   },
@@ -154,12 +155,12 @@ registerEffect('Cloak', {
     // "its controller cloaks the top card of their library": DefinedPlayer names whose library
     if (p.DefinedPlayer && (!p.Defined || p.Defined === 'TopOfLibrary')) {
       for (const who of resolveDefined(ctx, p.DefinedPlayer).players) {
-        for (const id of g.s.lists[who].library.slice(-n).reverse()) yield* manifestOne(ctx, who, g.mustObj(id), remember, true, tapped);
+        for (const id of topSlice(g.s.lists[who].library, n).reverse()) yield* manifestOne(ctx, who, g.mustObj(id), remember, true, tapped);
       }
       return;
     }
     let cards: GameObject[];
-    if (p.Defined === 'TopOfLibrary' || !p.Defined) cards = g.s.lists[ctx.controller].library.slice(-n).reverse().map((id) => g.mustObj(id));
+    if (p.Defined === 'TopOfLibrary' || !p.Defined) cards = topSlice(g.s.lists[ctx.controller].library, n).reverse().map((id) => g.mustObj(id));
     else cards = resolveDefined(ctx, p.Defined).objects.map((o) => g.obj(o.id)).filter((o): o is GameObject => !!o && o.zone !== 'battlefield');
     if (p.Shuffle === 'True') cards = g.shuffleArr([...cards]);
     for (const c of cards) yield* manifestOne(ctx, ctx.controller, c, remember, true, tapped);

@@ -2,6 +2,7 @@
 // A copy is a new stack object controlled by the copier with the same characteristics, choices and targets (707.10); its controller may
 // choose new targets when the effect says so. Spell copies are tokens of a sort: they cease to exist when they leave the stack, and a
 // copy of a permanent spell becomes a token permanent (707.10f / 111.12).
+import { topSlice } from '../util.js';
 import { applyVarReplacements } from '../replacements/lifeGain.js';
 import { evalNum } from '../values.js';
 import type { PlayerId, TargetRef, Color } from '@commandery/shared';
@@ -266,7 +267,7 @@ registerEffect('KWRipple', {
     const name = ctx.source ? g.nameOf(ctx.source) : ctx.sourceLki ? g.nameOf(ctx.sourceLki.obj) : undefined;
     if (!name || !g.s.lists[me].library.length) return;
     if (!(yield* yesNo(ctx, me, `Ripple ${n}: reveal the top ${n} cards of your library?`))) return;
-    const top = g.s.lists[me].library.slice(-n).reverse().map((id) => g.mustObj(id));
+    const top = topSlice(g.s.lists[me].library, n).reverse().map((id) => g.mustObj(id));
     g.s.revealed.push({ id: ++g.s.nextReveal, cards: top.map((o) => o.id), by: me, to: 'all', reason: 'Ripple' });
     g.log(`${g.pn(me)} reveals ${top.map((o) => g.r(o)).join(', ')} (ripple).`);
     const same = top.filter((o) => g.nameOf(o) === name && !chars(g, o).types.includes('land'));

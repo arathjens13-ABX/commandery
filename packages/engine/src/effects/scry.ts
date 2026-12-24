@@ -1,3 +1,4 @@
+import { topSlice } from '../util.js';
 import { staticAmount } from '../statics.js';
 import { emit } from '../events.js';
 import { registerEffect } from '../registry.js';
@@ -23,7 +24,7 @@ export function placeOnLibrary(ctx: Ctx, player: PlayerId, taken: string[], top:
 
 function* lookAtTop(ctx: Ctx, player: PlayerId, n: number): Gen<string[]> {
   const lib = ctx.g.s.lists[player].library;
-  return lib.slice(-n).reverse();
+  return topSlice(lib, n).reverse();
 }
 
 registerEffect('Scry', {

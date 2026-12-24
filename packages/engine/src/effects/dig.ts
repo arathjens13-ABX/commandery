@@ -1,3 +1,4 @@
+import { topSlice } from '../util.js';
 import { EngineUnsupported } from '../resolve.js';
 import { resolveDefined } from '../defined.js';
 import type { PlayerId, ZoneName } from '@commandery/shared';
@@ -25,7 +26,7 @@ registerEffect('Dig', {
     const dest2 = (p.DestinationZone2 ?? 'Library').toLowerCase() as ZoneName;
     for (const pl of playersOf(ctx, ab, 'You') as PlayerId[]) {
       const lib = g.s.lists[pl].library;
-      const top = lib.slice(-n).reverse().map((id) => g.mustObj(id));
+      const top = topSlice(lib, n).reverse().map((id) => g.mustObj(id));
       if (!top.length) continue;
       if (p.RememberRevealed === 'True') for (const o of top) ctx.remembered.push(o.id);
       if (p.Reveal === 'True') {
@@ -121,7 +122,7 @@ registerEffect('DigMultiple', {
     const p = ab.params;
     const pl = ctx.controller;
     const lib = g.s.lists[pl].library;
-    const top = lib.slice(-num(ctx, ab, 'DigNum', 1)).reverse().map((id) => g.obj(id)).filter((o): o is GameObject => !!o);
+    const top = topSlice(lib, num(ctx, ab, 'DigNum', 1)).reverse().map((id) => g.obj(id)).filter((o): o is GameObject => !!o);
     if (!top.length) return;
     if (p.Reveal === 'True') {
       g.s.revealed.push({ id: ++g.s.nextReveal, cards: top.map((o) => o.id), by: pl, to: 'all', reason: ctx.sourceName });

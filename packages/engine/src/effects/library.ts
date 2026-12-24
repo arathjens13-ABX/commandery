@@ -1,3 +1,4 @@
+import { topSlice } from '../util.js';
 import { chars } from '../characteristics.js';
 import { enterAttacking } from '../combat.js';
 // Library effects added in the Dec 2026 hardening pass:
@@ -17,7 +18,7 @@ import { evalNum } from '../values.js';
 import { playersOf, num, yesNo } from './util.js';
 
 const ZONES: Record<string, ZoneName> = { battlefield: 'battlefield', hand: 'hand', graveyard: 'graveyard', library: 'library', exile: 'exile' };
-const topN = (ctx: Ctx, p: PlayerId, n: number): GameObject[] => ctx.g.s.lists[p].library.slice(-n).reverse().map((id) => ctx.g.mustObj(id));
+const topN = (ctx: Ctx, p: PlayerId, n: number): GameObject[] => topSlice(ctx.g.s.lists[p].library, n).reverse().map((id) => ctx.g.mustObj(id));
 
 registerEffect('PeekAndReveal', {
   handledParams: ['Defined', 'ValidTgts', 'TgtPrompt', 'PeekAmount', 'NoPeek', 'NoReveal', 'RevealValid', 'RevealOptional', 'RememberRevealed', 'RememberPeeked', 'ImprintRevealed', 'AILogic'],

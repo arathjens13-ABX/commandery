@@ -59,3 +59,6 @@ export function splitTop(s: string, sep: string | RegExp): string[] {
   out.push(cur);
   return out;
 }
+
+/** The top `n` cards of a library (top = end of the array), bottom-most first. Zero means none: `slice(-0)` is the whole library. */
+export const topSlice = <T>(lib: readonly T[], n: number): T[] => (n > 0 ? lib.slice(-n) : []);
