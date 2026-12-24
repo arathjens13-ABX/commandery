@@ -460,6 +460,9 @@ export interface GameState {
   turnInfo: TurnInfo;
   /** timestamp at which each player's most recent turn began (summoning sickness check). */
   turnStartTs: Record<PlayerId, number>;
+  /** when each player's latest turn ended (the moment the next one began) */
+  turnEndTs?: Record<PlayerId, number>;
+  lastActive?: PlayerId;
   /** Extra turns queue (LIFO) */
   extraTurns: PlayerId[];
   /** positions in extraTurns whose untap step is skipped, and the turn number that is happening to */

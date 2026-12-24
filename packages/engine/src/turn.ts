@@ -335,6 +335,8 @@ function beginTurn(g: G): void {
   const ap = g.player(s.activePlayer);
   s.turnsTaken[ap.id] = (s.turnsTaken[ap.id] ?? 0) + 1;
   s.turnStartTs[ap.id] = g.ts();
+  if (s.lastActive) (s.turnEndTs ??= {})[s.lastActive] = s.turnStartTs[ap.id];
+  s.lastActive = ap.id;
   for (const p of s.players) {
     p.landsPlayed = 0; p.spellsCast = 0; p.cardsDrawn = 0; p.lifeGained = 0; p.lifeLost = 0; p.landsPlayableExtra = 0;
   }

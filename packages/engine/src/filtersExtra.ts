@@ -12,6 +12,7 @@ import { baseChars, isCreatureSubtype } from './characteristics.js';
 import { auraLegal } from './sba.js';
 import { hasProtectionFrom } from './ops.js';
 import { canTargetObject } from './targeting.js';
+import { parseCosts } from './costs.js';
 const r = registerFilterProp;
 const ZONES = ['Battlefield', 'Graveyard', 'Hand', 'Stack', 'Exile', 'Library', 'Command'];
 for (const z of ZONES) r('inZone' + z, (_fc, c) => !!obj(c) && obj(c)!.zone === z.toLowerCase());
@@ -645,3 +646,14 @@ r('BottomGraveyard', (fc, c) => { const o = obj(c); return !!o && o.zone === 'gr
 r('SecondSpellCastThisTurn', (fc, c) => { const o = obj(c); return !!o && fc.g.s.turnInfo.tally?.[`nth:${o.id}`] === 2; });
 // "target player other than that creature's controller" (Lucy MacLean)
 r('TriggeredCardController', (fc, c) => playersOfDefined(fc, 'TriggeredCardController').includes(obj(c)?.controller ?? (c as PlayerId)));
+// "creature that entered since your last turn ended" (Premature Burial)
+r('EnteredSinceYourLastTurn', (fc, c) => { const o = obj(c); return !!o && o.zone === 'battlefield' && o.ts > (fc.g.s.turnEndTs?.[fc.controller] ?? 0); });
+// "a creature that has an activated ability with {T} in its cost" (Magewright's Stone)
+// (the parser splits "hasAbility Activated.hasTapCost" at the dot)
+r('hasTapCost', (fc, c) => { const o = obj(c); return !!o && charsOf(fc, o).abilities.some((a) => a.kind === 'AB' && !!a.params.Cost && parseCosts(a.params.Cost).tap); });
+// "an opponent who controls at least as many lands as you do" (Land Equilibrium)
+r('ControllerControlsAtLeastAsManyLand', (fc, c) => {
+  const o = obj(c);
+  const lands = (p: PlayerId) => fc.g.battlefieldOf(p).filter((x) => charsOf(fc, x).types.includes('land')).length;
+  return !!o && lands(o.controller) >= lands(fc.controller);
+});

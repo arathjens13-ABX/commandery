@@ -46,13 +46,14 @@ registerStatic('Panharmonicon', {
 
 // Torpor Orb / Hushwing Gryff / Hushbringer (603.2e-ish): "Creatures entering [or dying] don't cause abilities to trigger."
 registerStatic('DisableTriggers', {
-  handledParams: ['ValidMode', 'ValidCard', 'ValidCause', 'Origin', 'Destination', 'Secondary', 'EffectZone', 'Description', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone'],
+  handledParams: ['ValidTrigger', 'ValidMode', 'ValidCard', 'ValidCause', 'Origin', 'Destination', 'Secondary', 'EffectZone', 'Description', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone'],
   amount(sc, subject, extra) {
     const ev = extra?.event as GameEvent | undefined;
-    const trig = extra?.trigger as { api: string } | undefined;
+    const trig = extra?.trigger as { api: string; params?: Record<string, string> } | undefined;
     if (!ev || !trig || !subject || typeof subject === 'string') return 0;
     const p = sc.st.params;
-    if (p.ValidTrigger) return 0; // Ward variant not modelled
+    // "Ward abilities of those creatures don't trigger" (Nowhere to Run)
+    if (p.ValidTrigger) return p.ValidTrigger === 'Triggered.Ward' && trig.params?.Execute === 'KWWard' && !!p.ValidCard && matchesFilter(staticFc(sc), p.ValidCard, subject as GameObject) ? 1 : 0;
     const modes = (p.ValidMode ?? '').split(',').map((m) => m.trim());
     if (!modes.includes(trig.api) || ev.type !== 'ChangesZone') return 0;
     if (p.Origin && !zoneMatch(p.Origin, ev.from)) return 0;
