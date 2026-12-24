@@ -4,17 +4,18 @@ import { resolveDefined } from '../defined.js';
 import type { PlayerId, ZoneName } from '@commandery/shared';
 import { registerEffect } from '../registry.js';
 import { moveObject } from '../ops.js';
-import { playersOf, num, chooseCards } from './util.js';
+import { playersOf, num, chooseCards, distinctRule, slotsRule, totalRule } from './util.js';
 import { matchesFilter, filterCtxFor } from '../filters.js';
 import { placeOnLibrary } from './scry.js';
 import type { GameObject } from '../state.js';
 import { chars } from '../characteristics.js';
 import { counterKey } from '../values.js';
 import { enterAttacking } from '../combat.js';
+import { describeFilter } from '../text.js';
 import { imprintMoved } from './changeZone.js';
 
 registerEffect('Dig', {
-  handledParams: ['PrimaryPrompt', 'Chooser', 'Choser', 'SetChosenPlayer', 'DigNum', 'ChangeNum', 'ChangeValid', 'DestinationZone', 'DestinationZone2', 'LibraryPosition', 'LibraryPosition2', 'Reveal', 'RestRandomOrder', 'Optional', 'Defined', 'ValidTgts', 'Mandatory', 'NoReveal', 'SelectPrompt', 'AnyNumber', 'ForceRevealToController', 'RememberRevealed', 'RememberChanged', 'Tapped', 'Imprint', 'ExileFaceDown', 'LinkToSource', 'WithMayLook', 'SkipReorder', 'NoLooking', 'OptionalAbilityPrompt', 'PromptToSkipOptionalAbility', 'WithTotalCMC', 'Attacking', 'FaceDown', 'FaceDownPower', 'FaceDownToughness', 'FaceDownSetType', 'GainControl', 'RevealOptional', 'ExileWithCounters', 'DestZone2Optional'],
+  handledParams: ['PrimaryPrompt', 'Chooser', 'Choser', 'SetChosenPlayer', 'DigNum', 'ChangeNum', 'ChangeValid', 'DestinationZone', 'DestinationZone2', 'LibraryPosition', 'LibraryPosition2', 'Reveal', 'RestRandomOrder', 'Optional', 'Defined', 'ValidTgts', 'Mandatory', 'NoReveal', 'SelectPrompt', 'AnyNumber', 'ForceRevealToController', 'RememberRevealed', 'RememberChanged', 'Tapped', 'Imprint', 'ExileFaceDown', 'LinkToSource', 'WithMayLook', 'SkipReorder', 'NoLooking', 'OptionalAbilityPrompt', 'PromptToSkipOptionalAbility', 'WithTotalCMC', 'WithDifferentPowers', 'Attacking', 'FaceDown', 'FaceDownPower', 'FaceDownToughness', 'FaceDownSetType', 'GainControl', 'RevealOptional', 'ExileWithCounters', 'DestZone2Optional'],
   aiKind: 'draw',
   *resolve(ctx, ab) {
     const g = ctx.g;
@@ -39,9 +40,8 @@ registerEffect('Dig', {
       if (!fc.remembered) fc.remembered = ctx.remembered;
       const matching: GameObject[] = p.ChangeValid ? top.filter((o) => matchesFilter(fc, p.ChangeValid, o)) : top;
       const optional = p.Optional === 'True' || p.AnyNumber === 'True' || p.ChangeNum === 'Any';
-      // "with total mana value N or less" (Ao, the Dawn Sky; Smelting Vat): ask again until the pick fits, then trim
+      // "with total mana value N or less" (Ao, the Dawn Sky; Smelting Vat)
       const cmcCap = p.WithTotalCMC !== undefined ? num(ctx, ab, 'WithTotalCMC', 0) : undefined;
-      const total = (os: GameObject[]) => os.reduce((a, o) => a + chars(g, o).cmc, 0);
       let picked: GameObject[] = [];
       // "An opponent chooses one of them" (Murmurs from Beyond, Guild Feud; the script spells it Choser$ on some cards)
       const chooserSpec = p.Chooser ?? p.Choser;
@@ -55,13 +55,12 @@ registerEffect('Dig', {
         }
         ctx.source.chosen.player = chooser;
       }
-      for (let tries = 0; tries < 3; tries++) {
+      {
         const pool = cmcCap === undefined ? matching : matching.filter((o) => chars(g, o).cmc <= cmcCap);
         const mp = Math.min(changeNum, pool.length);
-        picked = yield* chooseCards(ctx, chooser, pool, optional || cmcCap !== undefined ? 0 : mp, mp, (p.SelectPrompt ?? p.OptionalAbilityPrompt ?? 'Choose a card') + (cmcCap !== undefined ? ` (total mana value ${cmcCap} or less)` : ''));
-        if (cmcCap === undefined || total(picked) <= cmcCap) break;
+        const rule = cmcCap !== undefined ? totalRule(g, pool, 'mana value', cmcCap) : p.WithDifferentPowers === 'True' ? distinctRule(g, pool, 'power') : undefined;
+        picked = yield* chooseCards(ctx, chooser, pool, optional || cmcCap !== undefined ? 0 : mp, mp, (p.SelectPrompt ?? p.OptionalAbilityPrompt ?? 'Choose a card') + (cmcCap !== undefined ? ` (total mana value ${cmcCap} or less)` : ''), 'other', rule);
       }
-      if (cmcCap !== undefined) while (picked.length && total(picked) > cmcCap) picked = picked.slice(0, -1);
       const pickedIds = new Set(picked.map((o) => o.id));
       const rest = top.filter((o) => !pickedIds.has(o.id));
       // rest of the cards first (they must leave the top before reordering)
@@ -132,13 +131,9 @@ registerEffect('DigMultiple', {
     }
     const fc = filterCtxFor(g, pl, ctx.source, ctx.svars);
     const kinds = (p.ChangeValid ?? 'Card').split(',').map((x) => x.trim());
-    const taken: GameObject[] = [];
-    for (const k of kinds) {
-      const cands = top.filter((o) => !taken.includes(o) && matchesFilter(fc, k, o));
-      if (!cands.length) continue;
-      const pick = yield* chooseCards(ctx, pl, cands, p.Optional === 'True' ? 0 : 1, 1, `${ctx.sourceName}: choose a ${k.toLowerCase()} card`);
-      taken.push(...pick);
-    }
+    const cands = top.filter((o) => kinds.some((k) => matchesFilter(fc, k, o)));
+    const labels = kinds.map((k) => describeFilter(k));
+    const taken = yield* chooseCards(ctx, pl, cands, p.Optional === 'True' ? 0 : kinds.length, kinds.length, `${ctx.sourceName}: choose ${labels.map((k) => `a ${k} card`).join(' and ')}`, 'other', slotsRule(cands, labels, (o, i) => matchesFilter(fc, kinds[i], o)));
     const dest = (p.DestinationZone ?? 'Hand').toLowerCase() as ZoneName;
     for (const o of taken) {
       const moved = yield* moveObject(g, o.id, dest, {});

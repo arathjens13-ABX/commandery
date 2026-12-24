@@ -1,6 +1,7 @@
 // Renders the pending decision (every Decision kind from shared/game.ts) and builds the DecisionResponse.
 import { readablePrompt } from './forgeText';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { pickMissing, pickProblem, pickTotal } from '@commandery/shared';
 import type { CardView, DecisionResponse, GameView, LegalAction, ManaPick, ManaPool, ManaSymbol, ObjectId, TargetRef } from '@commandery/shared';
 import { GameText, ManaCost, ManaSymbol as Pip, RichText } from '../components/ManaCost';
 import { Modal } from '../components/Modal';
@@ -606,7 +607,8 @@ function CardsPanel({ d, title, ix, respond }: { d: DecisionOf<'chooseCards'>; t
   const g = useGame();
   const [hidden, setHidden] = useState(false);
   const sel = ix.st.cards;
-  const ok = cardsSelectionOk(d.min, d.max, sel.length);
+  const missing = pickMissing(d.rule, d.from, sel);
+  const ok = cardsSelectionOk(d.min, d.max, sel.length) && !missing && !pickProblem(d.rule, sel);
   const confirm = () => ok && respond({ kind: 'cards', cards: sel });
   const cancel = d.cancellable ? () => respond({ kind: 'cancel' }) : null;
   const need = d.min === d.max ? `${d.min}` : `${d.min}-${d.max}`;
@@ -615,6 +617,13 @@ function CardsPanel({ d, title, ix, respond }: { d: DecisionOf<'chooseCards'>; t
   const myHand = new Set(g.you ? (g.view.zones[g.you]?.hand ?? []) : []);
   const onTable = d.from.length > 0 && d.from.every((id) => g.view.objects[id]?.zone === 'battlefield' || myHand.has(id));
   const labels = useLabels(g.view, sel);
+  const rule = d.rule && (
+    <div className="pick-rule">
+      {d.rule.text}
+      {d.rule.total && ` (${pickTotal(d.rule, sel)} so far)`}
+      {sel.length > 0 && missing && `, ${missing}`}
+    </div>
+  );
   const actions = (
     <div className="row gap wrap">
       <span className="muted">
@@ -636,6 +645,7 @@ function CardsPanel({ d, title, ix, respond }: { d: DecisionOf<'chooseCards'>; t
     return (
       <Shell kind="cards" title={ttl} hint="Click the highlighted cards on the table or in your hand.">
         <Keys onPrimary={confirm} onCancel={cancel} />
+        {rule}
         {sel.length > 0 && (
           <div className="row gap wrap">
             {sel.map((id) => (
@@ -666,6 +676,7 @@ function CardsPanel({ d, title, ix, respond }: { d: DecisionOf<'chooseCards'>; t
       </Shell>
       {!hidden && (
         <Modal title={`${ttl} - choose ${need}`} footer={<div className="row gap wrap">{actions}<TableToggle hidden={false} set={setHidden} /></div>} wide>
+          {rule}
           <CardPicker ids={d.from} onPick={(id) => ix.onObjectClick(id)} />
         </Modal>
       )}

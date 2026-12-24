@@ -1,7 +1,7 @@
 // Board interaction state machine: which objects/players are clickable for the pending decision and what a click does.
 import { useCallback, useState } from 'react';
 import { hasCombatTriggers, previewBlock } from './combatRead';
-import type { Decision, DecisionResponse, GameView, ManaPool, ObjectId, PlayerId, TargetRef } from '@commandery/shared';
+import { pickProblem, type Decision, type DecisionResponse, type GameView, type ManaPool, type ObjectId, type PlayerId, type TargetRef } from '@commandery/shared';
 import { useToasts } from '../net/stores';
 import { activeSpec, hasRef, nextDefender, producedMana, sameRef, soleAction, tapKey, toggleBlock, toggleRef, type TapChoice } from './helpers';
 import { allOf, costDemand, suggestFromHand, toMana } from './manaPick';
@@ -204,6 +204,15 @@ export function useInteraction(view: GameView, decision: Decision | null, attach
       }
       case 'chooseCards': {
         for (const id of decision.from) hl[id] = 'legal';
+        // "with different names", "total mana value 6 or less": grey out what no longer goes with the picks, and say why
+        if (decision.rule && decision.max > 1)
+          for (const id of decision.from) {
+            const why = pickProblem(decision.rule, [...st.cards, id]);
+            if (why && !st.cards.includes(id)) {
+              hl[id] = 'nofit';
+              tags[id] = why;
+            }
+          }
         for (const id of st.cards) hl[id] = 'selected';
         break;
       }
@@ -329,6 +338,15 @@ export function useInteraction(view: GameView, decision: Decision | null, attach
       }
       case 'chooseCards': {
         if (!decision.from.includes(id)) break;
+        if (decision.max > 1 && !st.cards.includes(id)) {
+          // never a silent click: say why the card isn't added
+          const why = pickProblem(decision.rule, [...st.cards, id]);
+          const full = st.cards.length >= decision.max;
+          if (why || full) {
+            useToasts.getState().push(why ? `${objectName(view, id)} doesn't fit with your picks (${why}). Click a picked card to take it back.` : `You already picked ${decision.max}. Click a picked card to take it back.`);
+            break;
+          }
+        }
         patch((s) => {
           if (s.cards.includes(id)) return { cards: s.cards.filter((c) => c !== id) };
           if (decision.max === 1) return { cards: [id] };

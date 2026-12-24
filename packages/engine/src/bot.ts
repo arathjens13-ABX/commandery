@@ -1,6 +1,6 @@
 // Practice bot (PLAN 4.8). Pure function of the visible game state plus a tiny per-game memory; always returns a LEGAL
 // response: the heuristic answer is validated against the engine's own validator and falls back to defaultResponse.
-import { suggestManaSplit, type BotLevel, type Decision, type DecisionResponse, type ManaSymbol, type ObjectId, type PlayerId, type TargetRef } from '@commandery/shared';
+import { fitPicks, suggestManaSplit, type BotLevel, type Decision, type DecisionResponse, type ManaSymbol, type ObjectId, type PlayerId, type TargetRef } from '@commandery/shared';
 import { parseManaCost } from './mana.js';
 import type { Game } from './api.js';
 import { GameImpl } from './game.js';
@@ -59,6 +59,12 @@ export function botRespond(game: Game, player: PlayerId, level: BotLevel = 'norm
     resp = decide(game, game.g, d, aux, d.player, level);
   } catch {
     resp = defaultResponse(d, aux);
+  }
+  // "with different names", "total mana value 6 or less": the bot's favourites that go together
+  if (d.kind === 'chooseCards' && d.rule && resp.kind === 'cards') {
+    const liked = resp.cards;
+    const rest = d.from.filter((id) => !liked.includes(id)).sort((a, b) => cmcOfObj(game.g, b) - cmcOfObj(game.g, a));
+    resp = { kind: 'cards', cards: fitPicks(d.rule, [...liked, ...rest], liked.length) };
   }
   if (validateResponse(game.g, d, aux, resp) !== null) resp = defaultResponse(d, aux);
   // bookkeeping: remember cancelled attempts so the bot does not loop on an action it cannot complete

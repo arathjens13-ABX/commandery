@@ -1,4 +1,5 @@
 // Hardening batch 48: WithTotalCMC (Dig/Play), Foretold exile, ThisTargetedPlayer, Vote trigger, TriggeredPlayersTargets.
+import { fitPicks, type PickRule } from '@commandery/shared';
 import { describe, it, expect } from 'vitest';
 import type { PlayerId, ObjectId } from '@commandery/shared';
 import type { GameImpl } from '../src/game.js';
@@ -81,7 +82,7 @@ const run = (game: GameImpl, me: PlayerId, src: ObjectId | undefined, api: strin
   const ctx = { g: game.g, controller: me, source: src ? objOf(game, src) : undefined, sourceName: 'test', svars, targets: [], allTargets: {}, x: 0, remembered: [], imprinted: [], abKey: '', scratch: {}, depth: 0 } as never;
   const gen = getEffect(api)!.resolve(ctx, { kind: 'DB', api, params, raw: '' });
   let r = gen.next();
-  while (!r.done) { const d = r.value as { kind: string; from?: string[]; options?: { id: string }[] }; r = gen.next((d.kind === 'chooseCards' ? { kind: 'cards', cards: d.from } : d.kind === 'chooseOption' ? { kind: 'options', ids: [d.options![0].id] } : undefined) as never); }
+  while (!r.done) { const d = r.value as { kind: string; from?: string[]; options?: { id: string }[] }; r = gen.next((d.kind === 'chooseCards' ? { kind: 'cards', cards: fitPicks((d as { rule?: PickRule }).rule, d.from!, d.from!.length) } : d.kind === 'chooseOption' ? { kind: 'options', ids: [d.options![0].id] } : undefined) as never); }
   return ctx as { remembered: string[]; scratch: Record<string, unknown> };
 };
 const tapObjectDirect = (game: GameImpl, id: ObjectId, untapFirst: boolean, attacker = false) => { const o = objOf(game, id); if (untapFirst || o.tapped) o.tapped = false; tapObject(game.g, o, true, { attacker }); game.g.touch(); game.refreshPending(); };

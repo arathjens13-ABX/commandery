@@ -123,7 +123,7 @@ describe('secret choices', () => {
     put(game, me, 'Call to the Void', 'hand');
     const asked: string[] = [];
     castName(game, 'Call to the Void', (d) => { if (d.kind === 'chooseCards') asked.push(d.prompt); return undefined; });
-    expect(asked.length).toBe(4);
+    expect(asked.length).toBe(2);
     // at least two creatures die (the players may pick the same ones), and every pick is announced
     expect(game.g.s.battlefield.length).toBeLessThanOrEqual(2);
     expect(logHas(game, /chooses /)).toBe(true);
