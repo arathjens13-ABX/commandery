@@ -1,3 +1,4 @@
+import { playerStaticNum } from '../statics/continuous.js';
 // Choice effects: ChooseCard, ChoosePlayer, ChooseType, ChooseColor, ChooseNumber, GenericChoice.
 import { chars } from '../characteristics.js';
 // Choices are stored on the source object (`source.chosen`), as Forge's ChosenCard / ChosenPlayer / ChosenType / ChosenColor / ChosenNumber.
@@ -366,7 +367,9 @@ registerEffect('GenericChoice', {
     const abs = names.map((n) => ({ name: n, ab: svarAbility(ctx.svars, n) }));
     // "target opponent chooses" asks the target; "choose one for target creature" (Crystal Spray, Nature's Blessing) asks you
     const whoList = /^(Player|Opponent)\b/.test(p.ValidTgts ?? '') ? ctx.targets.filter((t) => t.kind === 'player').map((t) => t.id) : choosers(ctx, p.Defined);
-    for (const who of whoList) {
+    // The Valeyard: a villainous choice is faced again
+    const times = (who: PlayerId) => (p.Villainous === 'True' ? 1 + playerStaticNum(g, who as PlayerId, 'AdditionalVillainousChoice') : 1);
+    for (const who of whoList.flatMap((w) => Array<typeof w>(times(w as PlayerId)).fill(w))) {
       // "choose Khans or Dragons": show the mode's rules text from the Oracle bullet ("• Khans — At the beginning of ...")
       const oracle = ctx.source ? (() => { try { return g.face(ctx.source!).oracle ?? ''; } catch { return ''; } })() : '';
       const bullet = (name: string) => p.SetChosenMode === 'True' ? new RegExp(`•\\s*${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*[—-]\\s*([^\\n]+)`).exec(oracle)?.[1] : undefined;
@@ -424,7 +427,7 @@ registerEffect('VillainousChoice', {
   handledParams: ['Choices', 'Defined'],
   *resolve(ctx, ab) {
     const gen = getEffect('GenericChoice')!;
-    yield* gen.resolve(ctx, { ...ab, params: { ...ab.params, Defined: ab.params.Defined ?? 'Opponent', TempRemember: 'Chooser', ChoicePrompt: `${ctx.sourceName}: you face a villainous choice` } });
+    yield* gen.resolve(ctx, { ...ab, params: { ...ab.params, Defined: ab.params.Defined ?? 'Opponent', TempRemember: 'Chooser', Villainous: 'True', ChoicePrompt: `${ctx.sourceName}: you face a villainous choice` } });
   },
 });
 
