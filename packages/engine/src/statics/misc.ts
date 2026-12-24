@@ -1,10 +1,13 @@
 import { saMatches } from '../triggers/abilityCast.js';
 import type { ScriptAbility } from '@commandery/shared';
-import { registerStatic } from '../registry.js';
+import { getStatic, registerStatic } from '../registry.js';
+import { activeStatics } from '../statics.js';
+import type { G } from '../core.js';
 import { matchSubject } from './common.js';
 import { sorceryTiming } from '../cast.js';
 import { chars } from '../characteristics.js';
 import type { GameObject } from '../state.js';
+import type { PlayerId } from '@commandery/shared';
 import { matchesFilter } from '../filters.js';
 import { staticFc } from './common.js';
 
@@ -167,7 +170,20 @@ registerStatic('CantDraw', {
 registerStatic('CountersRemain', { handledParams: ['ValidCard', ...COND], applies(sc, subject) { return !!subject && typeof subject !== 'string' && matchSubject(sc, 'ValidCard', subject); } });
 // "Your devotion to each color and each combination of colors is increased by one" (Altar of the Pantheon): values.ts Count$Devotion*
 registerStatic('Devotion', { handledParams: ['ValidPlayer', ...COND], amount(sc, subject) { return typeof subject === 'string' && (!sc.st.params.ValidPlayer || matchSubject(sc, 'ValidPlayer', subject)) ? 1 : 0; } });
-registerStatic('MinMaxBlocker', { handledParams: ['Min', 'Max', ...COND], amount: () => 0 });
+registerStatic('MinMaxBlocker', { handledParams: ['ValidCard', 'Min', 'Max', ...COND], applies(sc, subject) { return !!subject && typeof subject !== 'string' && matchSubject(sc, 'ValidCard', subject); } });
+
+/** How many creatures may block this attacker: "except by three or more" (Min$ 3), "by more than one" (Max$ 1), "unless all creatures defending player controls block it" (Min$ All). */
+export function blockerLimits(g: G, attacker: GameObject, defender: PlayerId): { min: number; max: number } {
+  let min = 1, max = Infinity;
+  for (const sc of activeStatics(g, 'MinMaxBlocker')) {
+    if (!getStatic('MinMaxBlocker')?.applies?.(sc, attacker)) continue;
+    const { Min, Max } = sc.st.params;
+    if (Min === 'All') min = Math.max(min, g.battlefieldOf(defender).filter((o) => chars(g, o).types.includes('creature')).length);
+    else if (Min) min = Math.max(min, parseInt(Min, 10) || 1);
+    if (Max) max = Math.min(max, parseInt(Max, 10) || 1);
+  }
+  return { min, max };
+}
 registerStatic('AdditionalLandDrop', { handledParams: ['Num', 'Player', ...COND], amount: (sc) => parseInt(sc.st.params.Num ?? '1', 10) || 1 });
 registerStatic('DoesntUntap', { handledParams: ['ValidCard', ...COND], applies(sc, subject) { return !!subject && typeof subject !== 'string' && matchSubject(sc, 'ValidCard', subject); } });
 

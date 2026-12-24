@@ -12,6 +12,8 @@ export class G {
   resolvingCtrl: string | undefined = undefined;
   /** Source object of the spell/ability resolving right now (transient). */
   resolvingSource: string | undefined = undefined;
+  /** The ability resolving right now is a cycling ability (Unpredictable Cyclone replaces only its draw). */
+  resolvingCycling = false;
   s!: GameState;
   readonly db: CardDatabase;
   readonly cfg: GameConfig;

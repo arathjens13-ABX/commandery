@@ -137,8 +137,10 @@ export function* resolveTop(g: G): Gen<void> {
   g.resolvingCtrl = item.controller;
   const prevSource = g.resolvingSource;
   g.resolvingSource = item.sourceId;
+  const prevCycling = g.resolvingCycling;
+  g.resolvingCycling = item.kind === 'activated' && item.ability.params.Cycling === 'True';
   g.watch?.before(item);
-  try { yield* resolveTopInner(g); } finally { g.resolvingCtrl = prev; g.resolvingSource = prevSource; }
+  try { yield* resolveTopInner(g); } finally { g.resolvingCtrl = prev; g.resolvingSource = prevSource; g.resolvingCycling = prevCycling; }
   g.watch?.after(item);
 }
 function* resolveTopInner(g: G): Gen<void> {

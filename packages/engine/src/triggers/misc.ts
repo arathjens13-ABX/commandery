@@ -1,3 +1,6 @@
+import type { TrigCtx } from '../registry.js';
+import type { GameEvent } from '../state.js';
+import type { PlayerId } from '@commandery/shared';
 import type { ObjectId } from '@commandery/shared';
 // Smaller trigger modes sharing the same matcher shape.
 import { registerTrigger } from '../registry.js';
@@ -7,13 +10,16 @@ import { trigFc } from './common.js';
 import { spellSaMatches } from './spellCast.js';
 
 registerTrigger('Sacrificed', { handledParams: ['ValidCard', 'ValidPlayer'], events: ['Sacrificed'], matches(tc, ev) { return validCard(tc, ev) && validPlayer(tc, ev, 'ValidPlayer', ev.player); } });
-registerTrigger('Discarded', { handledParams: ['ValidCard', 'ValidPlayer'], events: ['Discarded'], matches(tc, ev) { return validCard(tc, ev) && validPlayer(tc, ev, 'ValidPlayer', ev.player); } });
+// "When a spell or ability an opponent controls causes you to discard it" (ValidCause$ SpellAbility.OppCtrl): this was ignored
+const causedByOpponent = (tc: TrigCtx, ev: GameEvent): boolean => tc.trig.params.ValidCause !== 'SpellAbility.OppCtrl'
+  || (!ev.extra?.asCost && !!tc.g.resolvingCtrl && !!ev.player && tc.g.opponents(ev.player).includes(tc.g.resolvingCtrl as PlayerId));
+registerTrigger('Discarded', { handledParams: ['ValidCard', 'ValidPlayer', 'ValidCause'], events: ['Discarded'], matches(tc, ev) { return validCard(tc, ev) && validPlayer(tc, ev, 'ValidPlayer', ev.player) && causedByOpponent(tc, ev); } });
 // "Whenever you discard one or more cards": once per batch; ValidCard keeps only matching cards and TriggerCount$Amount counts them
 registerTrigger('DiscardedAll', {
-  handledParams: ['ValidCard', 'ValidPlayer'],
+  handledParams: ['ValidCard', 'ValidPlayer', 'ValidCause'],
   events: ['DiscardedAll'],
   matches(tc, ev) {
-    if (!validPlayer(tc, ev, 'ValidPlayer', ev.player)) return false;
+    if (!validPlayer(tc, ev, 'ValidPlayer', ev.player) || !causedByOpponent(tc, ev)) return false;
     const vc = tc.trig.params.ValidCard;
     if (!vc) return true;
     const fc = trigFc(tc, ev);
