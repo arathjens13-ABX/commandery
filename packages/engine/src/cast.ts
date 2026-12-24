@@ -680,7 +680,7 @@ function faceFor(g: G, obj: GameObject, idx: number): CardFace | undefined {
 // ---------------------------------------------------------------------------------------------------------------
 // MayPlay statics ("You may play lands from your graveyard", "you may cast the top card of your library", ...)
 // ---------------------------------------------------------------------------------------------------------------
-export interface MayPlayGrant { free: boolean; /** MayPlayWithFlash$ */ flash?: boolean; /** MayPlayLimit$: turn tally key counting uses of this static */ limitKey?: string; /** the object granting it */ source?: ObjectId; /** MayPlayAltManaCost$: paid instead of the mana cost (Bolas's Citadel) */ altCost?: string; /** RaiseCost$: an additional cost to cast it this way (Into the Pit, Dragon Man) */ raiseCost?: string; /** MayPlayIgnoreColor / IgnoreType */ anyMana?: 'color' | 'type'; /** ValidSA$ Spell.Blitz: only by blitzing it (Sabin) */ blitzOnly?: boolean; /** ReplaceGraveyard$ Exile (Kess): exiled instead of going to the graveyard */ exileAfter?: boolean }
+export interface MayPlayGrant { free: boolean; /** MayPlayWithFlash$ */ flash?: boolean; /** MayPlayLimit$: turn tally key counting uses of this static */ limitKey?: string; /** the object granting it */ source?: ObjectId; /** MayPlayAltManaCost$: paid instead of the mana cost (Bolas's Citadel) */ altCost?: string; /** RaiseCost$: an additional cost to cast it this way (Into the Pit, Dragon Man) */ raiseCost?: string; /** MayPlayIgnoreColor / IgnoreType */ anyMana?: 'color' | 'type'; /** ValidSA$ Spell.Blitz / Bestow / Warp / Mutate: only by casting it that way (Sabin, Brokkos) */ onlyAlt?: string; /** ReplaceGraveyard$ Exile (Kess): exiled instead of going to the graveyard */ exileAfter?: boolean }
 const MAYPLAY_OK = new Set(['Mode', 'MayPlay', 'Affected', 'AffectedZone', 'EffectZone', 'MayPlayWithoutManaCost', 'Description', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone', 'PresentPlayer', 'MayPlayLimit', 'MayPlayAltManaCost', 'ValidAfterStack', 'RaiseCost', 'MayPlayText', 'MayPlayIgnoreColor', 'MayPlayIgnoreType', 'MayPlayWithFlash', 'ValidSA', 'MayPlayPlayer', 'ReplaceGraveyard']);
 /** Whose permission a MayPlay static is: its controller's, or (MayPlayPlayer$) everyone's, the active player's, the card owner's. */
 function mayPlayFor(g: G, src: GameObject, who: string | undefined, player: PlayerId, card: GameObject): boolean {
@@ -712,7 +712,7 @@ export function mayPlayGrants(g: G, player: PlayerId): Map<ObjectId, MayPlayGran
     for (let si = 0; si < sts.length; si++) {
       const st = sts[si];
       if (st.api !== 'Continuous' || st.params.MayPlay !== 'True') continue;
-      if (st.params.ValidSA !== undefined && st.params.ValidSA !== 'Spell.Blitz') continue;
+      if (st.params.ValidSA !== undefined && !/^Spell\.(Blitz|Bestow|Warp|Mutate)$/.test(st.params.ValidSA)) continue;
       if (Object.keys(st.params).some((k) => !MAYPLAY_OK.has(k))) continue; // limits, alt costs, raise costs...: not automated
       const ez = (st.params.EffectZone ?? 'Battlefield').toLowerCase();
       if (ez !== 'all' && !ez.split(',').includes(src.zone)) continue;
@@ -738,7 +738,7 @@ export function mayPlayGrants(g: G, player: PlayerId): Map<ObjectId, MayPlayGran
             const vas = st.params.ValidAfterStack;
             if (vas && !(g.def(cand)?.faces[0]?.types.cardTypes.includes('Land')) && !matchesFilter(fc, vas.replace(/^Spell\b/, 'Card').replace(/,Spell\b/g, ',Card'), cand)) continue;
             const prev = map.get(cand.id);
-            if (st.params.ValidSA) { if (!prev) map.set(cand.id, { free: false, source: src.id, blitzOnly: true }); continue; }
+            if (st.params.ValidSA) { if (!prev) map.set(cand.id, { free: false, source: src.id, onlyAlt: st.params.ValidSA.slice(6).toLowerCase() }); continue; }
             map.set(cand.id, { ...(st.params.ReplaceGraveyard === 'Exile' && !prev ? { exileAfter: true } : {}), ...(st.params.MayPlayWithFlash === 'True' || prev?.flash ? { flash: true } : {}), free: st.params.MayPlayWithoutManaCost === 'True' || !!prev?.free, limitKey: prev && !prev.limitKey ? undefined : limitKey, source: prev?.source ?? src.id, ...(st.params.MayPlayAltManaCost && !prev ? { altCost: st.params.MayPlayAltManaCost } : {}), ...(st.params.RaiseCost && !prev ? { raiseCost: st.params.RaiseCost } : {}), ...(prev?.anyMana ?? anyManaOf(st.params) ? { anyMana: prev?.anyMana ?? anyManaOf(st.params) } : {}) });
           }
         }
@@ -883,7 +883,7 @@ export function castOptionsFor(g: G, player: PlayerId, obj: GameObject): CastOpt
   const out: CastOption[] = [];
   const freeFromHand = obj.zone === 'hand' && (g.s.nextSpellGrants ?? []).some((x) => x.free?.includes('hand') && x.controller === player);
   const grant = (obj.zone === 'hand' && obj.owner === player && !freeFromHand) || obj.zone === 'command' ? undefined : mayPlayGrants(g, player).get(obj.id);
-  if (grant && !grant.blitzOnly && g.def(obj) && !obj.isToken) {
+  if (grant && !grant.onlyAlt && g.def(obj) && !obj.isToken) {
     const before = out.length;
     const d0 = g.def(obj)!;
     const fcount = d0.layout === 'modal_dfc' || d0.layout === 'split' || d0.layout === 'adventure' ? d0.faces.length : 1;
@@ -974,7 +974,7 @@ export function castOptionsFor(g: G, player: PlayerId, obj: GameObject): CastOpt
     }
   }
   // Blitz (702.152): an alternative cost; haste, "dies: draw a card", sacrificed at the next end step (keywords/combatKw.ts)
-  if ((zone === 'hand' || zone === 'command' || grant?.blitzOnly) && !obj.faceDown) {
+  if ((zone === 'hand' || zone === 'command' || grant?.onlyAlt === 'blitz') && !obj.faceDown) {
     const f = d.faces[0];
     for (const k of kwsOf(f)) {
       if (keywordName(k) !== 'Blitz') continue;
@@ -994,7 +994,7 @@ export function castOptionsFor(g: G, player: PlayerId, obj: GameObject): CastOpt
     }
   }
   // Hand alternative costs (batch 24): Dash, Spectacle, Surge, Prowl, Emerge, Warp, Bestow; MayFlashCost (cast as though it had flash)
-  if ((zone === 'hand' || zone === 'command') && !obj.faceDown && d.faces[0] && !d.faces[0].types.cardTypes.includes('Land')) {
+  if ((zone === 'hand' || zone === 'command' || grant?.onlyAlt) && !obj.faceDown && d.faces[0] && !d.faces[0].types.cardTypes.includes('Land')) {
     const f = d.faces[0];
     const ti = g.s.turnInfo;
     for (const k of kwsOf(f)) {
@@ -1059,7 +1059,7 @@ export function castOptionsFor(g: G, player: PlayerId, obj: GameObject): CastOpt
         }
         continue;
       }
-      if (!alt || !ok) continue;
+      if (!alt || !ok || (zone !== 'hand' && zone !== 'command' && alt !== grant?.onlyAlt)) continue;
       if (alt === 'flashcost' || alt === 'flashsac') {
         const extra = parseCosts(alt === 'flashsac' ? '' : keywordArg(k));
         if (extra.unsupported.length || extra.tap || extra.untap) continue;

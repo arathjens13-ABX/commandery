@@ -2,7 +2,7 @@ import { queryStatic } from '../statics.js';
 import { registerEffect, getEffect } from '../registry.js';
 import { chars } from '../characteristics.js';
 import { addCounters, removeCounters } from '../ops.js';
-import { subjects, num, rememberNumber, chooseCards, onlyTargetedPlayers } from './util.js';
+import { subjects, num, remember, rememberNumber, chooseCards, onlyTargetedPlayers } from './util.js';
 import { counterKey, evalNum } from '../values.js';
 import { emit } from '../events.js';
 import { resolveDefined } from '../defined.js';
@@ -30,7 +30,7 @@ export function* putCountersOn(ctx: Ctx, ref: TargetRef, type: string, n: number
 }
 
 registerEffect('PutCounter', {
-  handledParams: ['SharedKeywords', 'SharedKeywordsZone', 'SharedRestrictions', 'CounterType', 'CounterNum', 'Defined', 'ValidTgts', 'Placer', 'ETB', 'SpellDescription', 'RememberAmount', 'CounterTypePerDefined', 'Monstrosity', 'UpTo', 'MaxFromEffect', 'Choices', 'ChoiceAmount', 'MinChoiceAmount', 'ChoiceTitle', 'DividedAsYouChoose', 'DividedUpTo', 'Bolster', 'Adapt', 'Support', 'EachFromSource', 'CounterTypes', 'AltChoiceForEach', 'SpecifyCounter', 'ChoiceOptional', 'CounterNumPerDefined', 'TriggeredCounterMap', 'CounterMapValues', 'TypeList', 'UniqueType', 'RandomType', 'PutOnDefined', 'OnlyNewKind', 'PutOnEachOther', 'EachExistingCounter', 'RemovePhase', 'ForColor', 'Mentoring'],
+  handledParams: ['SharedKeywords', 'SharedKeywordsZone', 'SharedRestrictions', 'CounterType', 'CounterNum', 'Defined', 'ValidTgts', 'Placer', 'ETB', 'SpellDescription', 'RememberAmount', 'CounterTypePerDefined', 'Monstrosity', 'UpTo', 'MaxFromEffect', 'Choices', 'ChoiceAmount', 'MinChoiceAmount', 'ChoiceTitle', 'DividedAsYouChoose', 'DividedUpTo', 'Bolster', 'Adapt', 'Support', 'EachFromSource', 'CounterTypes', 'AltChoiceForEach', 'SpecifyCounter', 'ChoiceOptional', 'CounterNumPerDefined', 'TriggeredCounterMap', 'CounterMapValues', 'TypeList', 'UniqueType', 'RememberCards', 'RandomType', 'PutOnDefined', 'OnlyNewKind', 'PutOnEachOther', 'EachExistingCounter', 'RemovePhase', 'ForColor', 'Mentoring'],
   aiKind: 'counters',
   *resolve(ctx, ab) {
     if (ab.params.Mentoring === 'True') ctx.scratch.mentoring = true;
@@ -275,7 +275,7 @@ registerEffect('PutCounter', {
         const k0 = amounts.get(o.id) ?? 0;
         if (k0 <= 0 || !g.obj(o.id)) continue;
         const k = yield* putCountersOn(ctx, { kind: 'object', id: o.id }, type, k0);
-        rememberNumber(ctx, ab, k);
+        rememberNumber(ctx, ab, k); if (k && ab.params.RememberCards === 'True') remember(ctx, [o.id]);
         if (k) g.log(`${ctx.sourceName} puts ${k} ${type} counter${k > 1 ? 's' : ''} on ${g.r(o.id)}.`);
       }
       return;
@@ -307,7 +307,7 @@ registerEffect('PutCounter', {
         const k0 = amounts.get(o.id) ?? 0;
         if (k0 <= 0) continue;
         const k = yield* putCountersOn(ctx, { kind: 'object', id: o.id }, type, k0);
-        rememberNumber(ctx, ab, k);
+        rememberNumber(ctx, ab, k); if (k && ab.params.RememberCards === 'True') remember(ctx, [o.id]);
         if (k) g.log(`${ctx.sourceName} puts ${k} ${type} counter${k > 1 ? 's' : ''} on ${g.r(o.id)}.`);
       }
       return;
@@ -319,7 +319,7 @@ registerEffect('PutCounter', {
       const resp = yield { kind: 'chooseOption', purpose: 'other', player: ctx.controller, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: choose a counter to put on ${label}`, options: choices.map((c) => ({ id: c, label: `${c} counter` })), min: 1, max: 1, cancellable: false };
       return counterKey(resp.kind === 'options' && choices.includes(resp.ids[0]) ? resp.ids[0] : choices[0]);
     };
-    for (const o of sub.objects) if (ctx.g.obj(o.id)) { type = yield* pick(ctx.g.nameOf(o)); const k = yield* putCountersOn(ctx, { kind: 'object', id: o.id }, type, n); rememberNumber(ctx, ab, k); if (k) ctx.g.log(`${ctx.sourceName} puts ${k} ${type} counter${k > 1 ? 's' : ''} on ${ctx.g.r(o.id)}.`); }
+    for (const o of sub.objects) if (ctx.g.obj(o.id)) { type = yield* pick(ctx.g.nameOf(o)); const k = yield* putCountersOn(ctx, { kind: 'object', id: o.id }, type, n); rememberNumber(ctx, ab, k); if (k && ab.params.RememberCards === 'True') remember(ctx, [o.id]); if (k) ctx.g.log(`${ctx.sourceName} puts ${k} ${type} counter${k > 1 ? 's' : ''} on ${ctx.g.r(o.id)}.`); }
     for (const p of sub.players) rememberNumber(ctx, ab, yield* putCountersOn(ctx, { kind: 'player', id: p }, type, n));
   },
 });
