@@ -97,7 +97,7 @@ registerEffect('AnimateAll', {
   handledParams: [...PARAMS, 'ValidCards'],
   *resolve(ctx, ab) {
     const fc = filterCtxOf(ctx);
-    fc.x = ctx.x;
+    fc.x = ctx.x; fc.scratch = ctx.scratch;
     if (!fc.targets) fc.targets = ctx.targets;
     if (!fc.remembered) fc.remembered = ctx.remembered;
     const objs = onlyTargetedPlayers(ctx, ab, ctx.g.inZone('battlefield').filter((o) => matchesFilter(fc, ab.params.ValidCards ?? 'Creature', o)));

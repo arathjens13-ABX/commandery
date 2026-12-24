@@ -9,12 +9,14 @@ import { emit } from '../events.js';
 const MAP: Record<string, string> = { Investigate: 'c_a_clue_draw', Treasure: 'c_a_treasure_sac', Food: 'c_a_food_sac', Blood: 'c_a_blood_draw' };
 for (const [api, script] of Object.entries(MAP)) {
   registerEffect(api, {
-    handledParams: ['Num', 'Amount', 'Defined', 'TokenOwner'],
+    handledParams: ['Num', 'Amount', 'Defined', 'TokenOwner', 'RememberInvestigatingPlayers'],
     *resolve(ctx, ab) {
       const td = ctx.g.db.tokens.get(script);
       if (!td) throw new EngineUnsupported(`missing token ${script}`);
       const n = num(ctx, ab, 'Num', num(ctx, ab, 'Amount', 1));
       for (const p of playersOf(ctx, ab, 'You')) {
+        // "... for each opponent who investigated this way" (Will the Wise)
+        if (ab.params.RememberInvestigatingPlayers === 'True' && !ctx.remembered.includes('p:' + p)) ctx.remembered.push('p:' + p);
         let made = 0;
         for (const { sc, n: k, ctrl } of yield* tokenPlan(ctx.g, p, script, n)) {
           const t = ctx.g.db.tokens.get(sc);

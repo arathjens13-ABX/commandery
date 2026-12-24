@@ -714,6 +714,7 @@ export function registerCoreValues(): void {
   rv('Remembered$Amount', (ctx) => ctx.remembered.length);
   rv('Remembered$Valid', (ctx, arg) => {
     const fc = filterCtxFor(ctx.g, ctx.controller, ctx.source, ctx.svars);
+    fc.remembered = ctx.remembered; // "Card.RememberedPlayerCtrl" (Braids: did this opponent sacrifice one?)
     return ctx.remembered.filter((r) => { const o = objOrLki(ctx, r); return o && matchesFilter(fc, arg, o); }).length;
   });
   const sacrificed = cardInfo((ctx) => (ctx.scratch.sacrificed as GameObject[] | undefined) ?? []);

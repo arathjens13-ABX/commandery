@@ -9,7 +9,7 @@ for (const [api, tapped] of [['TapAll', true], ['UntapAll', false]] as const) {
     handledParams: ['ValidCards', 'ValidDescription', 'RememberTapped', 'RememberUntapped', 'TapperController', 'Defined'],
     *resolve(ctx, ab) {
       const fc = filterCtxOf(ctx);
-      fc.x = ctx.x;
+      fc.x = ctx.x; fc.scratch = ctx.scratch;
       if (!fc.targets) fc.targets = ctx.targets;
       if (!fc.remembered) fc.remembered = ctx.remembered;
       const remember = ab.params.RememberTapped === 'True' || ab.params.RememberUntapped === 'True';

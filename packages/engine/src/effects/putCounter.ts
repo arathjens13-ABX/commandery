@@ -218,7 +218,7 @@ registerEffect('PutCounter', {
     // "Distribute N +1/+1 counters among any number of creatures you control" / "put a counter on each of up to N creatures"
     if (p.Choices) {
       const fc = filterCtxFor(g, ctx.controller, ctx.source ?? ctx.sourceLki?.obj, ctx.svars);
-      fc.remembered = ctx.remembered; fc.targets = ctx.targets; fc.x = ctx.x;
+      fc.remembered = ctx.remembered; fc.targets = ctx.targets; fc.x = ctx.x; fc.scratch = ctx.scratch;
       const pool = g.inZone('battlefield').filter((o) => matchesFilter(fc, p.Choices!, o));
       const max = p.ChoiceAmount !== undefined ? (p.ChoiceAmount === 'Any' ? pool.length : evalNum(ctx, p.ChoiceAmount)) : 1;
       // "You may put two +1/+1 counters on a creature you control" (Find // Finality): ChoiceOptional allows none
@@ -268,7 +268,7 @@ registerEffect('PutCounterAll', {
     const type = counterKey(ab.params.CounterType ?? 'P1P1');
     const n = num(ctx, ab, 'CounterNum', 1);
     const fc = filterCtxOf(ctx);
-    fc.x = ctx.x;
+    fc.x = ctx.x; fc.scratch = ctx.scratch;
     if (!fc.targets) fc.targets = ctx.targets;
     if (!fc.remembered) fc.remembered = ctx.remembered;
     const objs = onlyTargetedPlayers(ctx, ab, ctx.g.inZone('battlefield').filter((o) => matchesFilter(fc, ab.params.ValidCards ?? 'Creature', o)));
@@ -331,7 +331,7 @@ registerEffect('RemoveCounterAll', {
   *resolve(ctx, ab) {
     const g = ctx.g;
     const fc = filterCtxFor(g, ctx.controller, ctx.source ?? ctx.sourceLki?.obj, ctx.svars);
-    fc.remembered = ctx.remembered; fc.targets = ctx.targets; fc.x = ctx.x;
+    fc.remembered = ctx.remembered; fc.targets = ctx.targets; fc.x = ctx.x; fc.scratch = ctx.scratch;
     const zones = (ab.params.ValidZone ?? 'Battlefield').split(',').map((z) => z.trim().toLowerCase()) as 'battlefield'[];
     // "remove all counters from all permanents" (AllCounterTypes$: Aether Snap)
     const every = ab.params.AllCounterTypes === 'True';

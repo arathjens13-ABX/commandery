@@ -292,6 +292,8 @@ export interface ChoiceOption {
   label: string;
   hint?: string;
   disabled?: boolean;
+  /** A bot should not take this "you may" (it would cost it something for nothing). */
+  botSkip?: boolean;
   /** When the option IS an object (choose a card by name/permanent). */
   ref?: TargetRef;
 }

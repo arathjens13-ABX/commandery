@@ -80,9 +80,27 @@ function* runOne(ctx: Ctx, ab: ScriptAbility): Gen<void> {
   }
 }
 
+const EACH_PLAYER = /^(Player|Opponent)(\.[\w.+]+)?$|^Remembered$/;
+const EACH_MAY = new Set(['Discard', 'Draw', 'Sacrifice', 'Scry', 'Investigate', 'Dig', 'DigMultiple', 'ChooseCard', 'ChangeZone']);
+
+/** Whether a bot should answer no to its own "you may". */
+function botWouldSkip(ctx: Ctx, ab: ScriptAbility, player: PlayerId): boolean {
+  if (ab.api === 'Sacrifice') return true;
+  if (ab.api !== 'Discard' || ab.params.AnyNumber === 'True') return false;
+  const hand = ctx.g.inZone('hand', player).length;
+  if (ab.params.Mode === 'Hand') {
+    // "discard their hand and draw N": worth it with fewer cards than it draws
+    const next = ab.params.SubAbility ? subAbility(ctx.svars, ab)?.ab : undefined;
+    const draws = next?.api === 'Draw' ? Number(next.params.NumCards) || 5 : 0;
+    return hand >= draws;
+  }
+  // "discard a card, or lose life": only worth it when the life matters
+  return ctx.g.player(player).life > 8;
+}
+
 function* runOneInner(ctx: Ctx, ab: ScriptAbility): Gen<void> {
   const g = ctx.g;
-  const p = ab.params;
+  let p = ab.params;
   // ability-level condition (Condition* params)
   if (hasConditionParams(p) && !conditionOk(ctx, p, 'Condition')) return;
   if (p.ConditionDefined || p.ConditionPresent) { /* handled in conditionOk */ }
@@ -91,10 +109,29 @@ function* runOneInner(ctx: Ctx, ab: ScriptAbility): Gen<void> {
     yield* manualFallback(ctx, ab, `Unsupported effect ${ab.api}`);
     return;
   }
+  // "Each player may ..." / "any opponent may ...": every one of those players answers for themselves (Snort, Desecration Demon)
+  const eachKey = p.Optional === 'True' && !p.OptionalDecider && EACH_MAY.has(ab.api) ? (['Defined', 'DefinedPlayer'] as const).find((k) => EACH_PLAYER.test(p[k] ?? '') && (k === 'DefinedPlayer' || p[k] !== 'Remembered')) : undefined;
+  if (eachKey) {
+    const yes: PlayerId[] = [];
+    const all = resolveDefinedPlayers(ctx, p[eachKey]!);
+    const at = Math.max(0, all.indexOf(g.s.activePlayer));
+    for (const d of [...all.slice(at), ...all.slice(0, at)]) {
+      const prompt = describe(ctx, ab) || `${ctx.sourceName}: do you want to do this?`;
+      const resp = yield { kind: 'chooseOption', purpose: 'optional', player: d, sourceId: ctx.source?.id, prompt, options: [{ id: 'yes', label: 'Yes', ...(botWouldSkip(ctx, ab, d) ? { botSkip: true } : {}) }, { id: 'no', label: 'No' }], min: 1, max: 1, cancellable: false };
+      if (resp.kind === 'options' && resp.ids[0] === 'yes') yes.push(d);
+      else g.log(`${g.pn(d)} declines (${ctx.sourceName}).`, { kind: 'game', player: d });
+    }
+    // nobody: the rest of the card still resolves ("each opponent who doesn't loses 1 life")
+    if (!yes.length) return;
+    ab = { ...ab, params: { ...p, [eachKey]: `PlayerUIDs:${yes.join(';')}` } };
+    p = ab.params;
+  }
   // Optional ("you may")
   // OptionalDecider$ True on Draw: each drawing player decides for themselves (Kwain, Itinerant Meddler); the Draw effect asks
-  if ((p.OptionalDecider && !(p.OptionalDecider === 'True' && ab.api === 'Draw')) || p.Optional === 'True') {
-    const deciders = p.OptionalDecider ? resolveDefinedPlayers(ctx, p.OptionalDecider) : [ctx.controller];
+  if (!eachKey && ((p.OptionalDecider && !(p.OptionalDecider === 'True' && ab.api === 'Draw')) || p.Optional === 'True')) {
+    // "target opponent may draw a card" (Phelddagrif): the one targeted decides, not every opponent
+    const aimed = p.OptionalDecider === 'Opponent' && /^(Player|Opponent)\b/.test(p.ValidTgts ?? '');
+    const deciders = aimed ? ctx.targets.flatMap((t) => (t.kind === 'player' ? [t.id as PlayerId] : [])) : p.OptionalDecider ? resolveDefinedPlayers(ctx, p.OptionalDecider) : [ctx.controller];
     for (const d of deciders) {
       const prompt = describe(ctx, ab) || `${ctx.sourceName}: do you want to do this?`;
       const resp = yield { kind: 'chooseOption', purpose: 'optional', player: d, sourceId: ctx.source?.id, prompt, options: [{ id: 'yes', label: 'Yes' }, { id: 'no', label: 'No' }], min: 1, max: 1, cancellable: false };

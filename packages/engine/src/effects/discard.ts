@@ -6,14 +6,14 @@ import { matchesFilter, filterCtxFor } from '../filters.js';
 import { resolveDefined } from '../defined.js';
 
 registerEffect('Discard', {
-  handledParams: ['RevealNumber', 'NumCards', 'Mode', 'Defined', 'ValidTgts', 'DiscardValid', 'RememberDiscarded', 'Optional', 'AnyNumber', 'UnlessType', 'Chooser', 'DiscardValidDesc', 'DefinedCards'],
+  handledParams: ['RevealNumber', 'NumCards', 'Mode', 'Defined', 'ValidTgts', 'DiscardValid', 'RememberDiscarded', 'Optional', 'AnyNumber', 'UnlessType', 'Chooser', 'DiscardValidDesc', 'DefinedCards', 'RememberDiscardingPlayers'],
   aiKind: 'discard',
   *resolve(ctx, ab) {
     const g = ctx.g;
     const mode = ab.params.Mode ?? 'TgtChoose';
     for (const p of playersOf(ctx, ab, 'You')) {
       const fc = filterCtxFor(g, ctx.controller, ctx.source ?? ctx.sourceLki?.obj, ctx.svars);
-      fc.x = ctx.x;
+      fc.x = ctx.x; fc.scratch = ctx.scratch;
       if (!fc.targets) fc.targets = ctx.targets;
       if (!fc.remembered) fc.remembered = ctx.remembered;
       let hand = g.inZone('hand', p);
@@ -71,6 +71,8 @@ registerEffect('Discard', {
           if (ab.params.RememberDiscarded === 'True') ctx.remembered.push(moved.id);
         }
       }
+      // "each opponent who discarded their hand this way" (Snort): an empty hand was still discarded if they chose to
+      if (ab.params.RememberDiscardingPlayers === 'True' && (mode === 'Hand' || chosen.length) && !ctx.remembered.includes('p:' + p)) ctx.remembered.push('p:' + p);
       emitDiscardedAll(g, p, batch);
       if (chosen.length) g.log(`${g.pn(p)} discards ${chosen.map((o) => g.r(g.obj(o.id) ?? o.id)).join(', ')}.`);
     }

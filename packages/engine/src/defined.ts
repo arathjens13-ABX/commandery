@@ -83,6 +83,8 @@ export function resolveDefined(ctx: Ctx, def: string | undefined, ownTargets?: T
   if (!def) return out;
   const g = ctx.g;
   const ev = ctx.event;
+  // exactly these players (the ones who said yes to "each player may ...")
+  if (def.startsWith('PlayerUIDs:')) { out.players.push(...def.slice(11).split(';').filter(Boolean)); return out; }
   // "Player.controlsEnchantment,controlsArtifact": each player with either, once
   if (/^Player\.controls\w+,controls/.test(def)) {
     const fc = filterCtxOf(ctx);

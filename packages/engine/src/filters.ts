@@ -11,6 +11,8 @@ import { splitTop } from './util.js';
 
 export interface FilterCtx {
   g: G;
+  /** what paying the costs recorded, for an X that reads it ("1 plus the sacrificed creature's mana value") */
+  scratch?: Record<string, unknown>;
   /** Player the filter is relative to ("You"). */
   controller: PlayerId;
   /** The source ("Self", "Other") — object or its LKI. */
@@ -64,7 +66,7 @@ export function filterCtxOf(ctx: import('./registry.js').Ctx): FilterCtx {
   fc.event = ctx.event;
   fc.activator = ctx.controller;
   fc.eventPlayer = ctx.event?.player;
-  fc.x = ctx.x;
+  fc.x = ctx.x; fc.scratch = ctx.scratch;
   return fc;
 }
 
@@ -295,6 +297,7 @@ export function numArg(fc: FilterCtx, a: string): number {
   if (ctx) {
     ctx.controller = fc.controller;
     if (fc.x !== undefined) ctx.x = fc.x;
+    if (fc.scratch) ctx.scratch = fc.scratch;
     if (fc.targets) ctx.targets = fc.targets;
     if (fc.remembered) ctx.remembered = fc.remembered;
     if (fc.event) ctx.event = fc.event;

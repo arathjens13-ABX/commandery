@@ -17,7 +17,7 @@ import { validCard } from '../triggers/common.js';
 
 function filterCtx(ctx: Parameters<typeof playersOf>[0], who: PlayerId) {
   const fc = filterCtxFor(ctx.g, who, ctx.source, ctx.svars);
-  fc.remembered = ctx.remembered; fc.targets = ctx.targets; fc.x = ctx.x;
+  fc.remembered = ctx.remembered; fc.targets = ctx.targets; fc.x = ctx.x; fc.scratch = ctx.scratch;
   return fc;
 }
 

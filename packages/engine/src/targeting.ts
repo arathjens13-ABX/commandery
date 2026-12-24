@@ -86,7 +86,7 @@ export function legalTargetsFor(ctx: Ctx, ab: ScriptAbility): TargetRef[] {
   // a trigger's targets can depend on its event ("target creature defending player controls": Tyrant's Familiar, Ojutai)
   fc.event = ctx.event;
   fc.eventPlayer = ctx.event?.player;
-  fc.x = ctx.x;
+  fc.x = ctx.x; fc.scratch = ctx.scratch;
   const out: TargetRef[] = [];
   // "any target" (115.4) is a creature, planeswalker, battle or player, never a land or plain artifact
   const objSpec = spec.split(',').flatMap((part) => (/^any(?![a-z])/i.test(part) ? ['Creature', 'Planeswalker', 'Battle'].map((t) => t + part.slice(3)) : [part])).join(',');
