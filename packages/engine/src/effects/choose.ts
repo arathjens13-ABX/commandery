@@ -21,7 +21,7 @@ function choosers(ctx: Ctx, def: string | undefined): PlayerId[] {
 }
 
 registerEffect('ChooseCard', {
-  handledParams: ['ShowCurrentCard', 'Choices', 'ChoiceZone', 'ChoiceTitle', 'Amount', 'MinAmount', 'Mandatory', 'AtRandom', 'RememberChosen', 'ImprintChosen', 'ForgetChosen', 'DefinedCards', 'Reveal', 'ControlledByPlayer', 'ChooseEach', 'EachBasicType', 'StartingWith', 'Optional', 'ChoiceTitleAppend', 'WithDifferentPowers', 'WithTotalPower', 'Secretly', 'ControlAndNot', 'IncludeSpellsOnStack', 'LockInText', 'RevealTitle'],
+  handledParams: ['ShowCurrentCard', 'Choices', 'ChoiceZone', 'ChoiceTitle', 'Amount', 'MinAmount', 'Mandatory', 'AtRandom', 'RememberChosen', 'ImprintChosen', 'ForgetChosen', 'DefinedCards', 'Reveal', 'ControlledByPlayer', 'ChooseEach', 'EachBasicType', 'StartingWith', 'Optional', 'ChoiceTitleAppend', 'WithDifferentPowers', 'WithTotalPower', 'Secretly', 'ControlAndNot', 'IncludeSpellsOnStack', 'LockInText', 'RevealTitle', 'EachDifferentPower'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;
@@ -75,6 +75,19 @@ registerEffect('ChooseCard', {
         if (p.ImprintChosen === 'True') for (const o of picked) if (!ctx.imprinted.includes(o.id)) ctx.imprinted.push(o.id);
         continue;
       }
+      // "For each different power among creatures, choose a creature with that power" (Celestial Judgment)
+      if (p.EachDifferentPower === 'True') {
+        const byPower = new Map<number, GameObject[]>();
+        for (const o of pool) { const pw = chars(g, o).power ?? 0; byPower.set(pw, [...(byPower.get(pw) ?? []), o]); }
+        const picked: GameObject[] = [];
+        for (const [pw, group] of [...byPower].sort((a, b) => b[0] - a[0])) {
+          const one = group.length === 1 ? group : yield* chooseCards(ctx, who, group, 1, 1, `${ctx.sourceName}: choose a creature with power ${pw} to keep`);
+          if (one[0]) picked.push(one[0]);
+        }
+        if (picked.length) g.log(`${g.pn(who)} chooses ${picked.map((o) => g.r(o)).join(', ')}.`);
+        if (ctx.source) ctx.source.chosen.cards = picked.map((o) => o.id);
+        continue;
+      }
       // "any number of creatures they control with total power 4 or less" (Slaughter the Strong)
       if (p.WithTotalPower !== undefined) {
         const cap = evalNum(ctx, p.WithTotalPower);
@@ -123,7 +136,7 @@ registerEffect('ChooseCard', {
 });
 
 registerEffect('ChoosePlayer', {
-  handledParams: ['Choices', 'ChoiceTitle', 'Random', 'RememberChosen', 'Secretly', 'Optional'],
+  handledParams: ['Choices', 'ChoiceTitle', 'Random', 'RememberChosen', 'Secretly', 'Optional', 'DontNotify'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;

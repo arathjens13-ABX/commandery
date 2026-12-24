@@ -10,10 +10,11 @@ import { zoneMatch } from '../triggers/common.js';
 const MODE_EVENTS: Record<string, string[]> = {
   ChangesZone: ['ChangesZone'], ChangesZoneAll: ['ChangesZone'], Attacks: ['Attacks'], AttackersDeclared: ['AttackersDeclared'], AttackersDeclaredOneTarget: ['AttackersDeclared'],
   SpellCast: ['SpellCast'], SpellCopy: ['SpellCast'], SpellCastOrCopy: ['SpellCast'], TurnFaceUp: ['TurnFaceUp'],
+  DamageDone: ['DamageDone'], DamageDoneOnce: ['DamageDone'], DamageDealtOnce: ['DamageDone'], DamageAll: ['DamageDone'],
 };
 
 registerStatic('Panharmonicon', {
-  handledParams: ['ValidMode', 'ValidCard', 'ValidCause', 'Origin', 'Destination', 'Secondary', 'ValidActivator', 'ValidTurned', 'EffectZone', 'Description', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone'],
+  handledParams: ['ValidMode', 'ValidCard', 'ValidCause', 'Origin', 'Destination', 'Secondary', 'ValidActivator', 'ValidTurned', 'EffectZone', 'Description', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone', 'CombatDamage', 'ValidSource', 'ValidTarget'],
   amount(sc, subject, extra) {
     const ev = extra?.event as GameEvent | undefined;
     if (!ev || !subject || typeof subject === 'string') return 0;
@@ -22,6 +23,13 @@ registerStatic('Panharmonicon', {
     if (!modes.some((m) => MODE_EVENTS[m]?.includes(ev.type))) return 0;
     const fc = staticFc(sc);
     if (p.ValidCard && !matchesFilter(fc, p.ValidCard, subject as GameObject)) return 0;
+    // "a creature you control dealing combat damage to a player causes ..." (Felix Five-Boots)
+    if (ev.type === 'DamageDone') {
+      if (p.CombatDamage === 'True' && !ev.isCombat) return 0;
+      const src = ev.source ? sc.g.obj(ev.source) ?? ev.sourceLki?.obj : undefined;
+      if (p.ValidSource && !(src && matchesFilter(fc, p.ValidSource, src))) return 0;
+      if (p.ValidTarget && !(ev.target && matchesFilter(fc, p.ValidTarget, ev.target.kind === 'player' ? ev.target.id : sc.g.obj(ev.target.id) as GameObject))) return 0;
+    }
     if (ev.type === 'ChangesZone') {
       if (p.Origin && !zoneMatch(p.Origin, ev.from)) return 0;
       if (p.Destination && !zoneMatch(p.Destination, ev.to)) return 0;
