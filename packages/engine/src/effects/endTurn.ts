@@ -70,7 +70,7 @@ registerEffect('ChooseDirection', {
 
 /** The next player after `p` in direction `dir` (left = turn order). */
 export function nextInDirection(g: import('../core.js').G, p: string, dir: 'left' | 'right'): string {
-  if (dir === 'left') return g.nextPlayer(p);
+  if ((dir === 'left') !== !!g.s.reversed) return g.nextPlayer(p);
   const order = g.apnap(p);
   return order[order.length - 1] ?? p;
 }
@@ -113,5 +113,32 @@ registerEffect('ExchangeLife', {
     else { gainLife(g, b, la - lb, ctx.source); loseLife(g, a, la - lb, ctx.source); }
     g.log(`${g.pn(a)} and ${g.pn(b)} exchange life totals.`);
     g.touch();
+  },
+});
+
+// "Reverse the game's turn order." (Aeon Engine)
+registerEffect('ReverseTurnOrder', {
+  handledParams: [],
+  *resolve(ctx) {
+    ctx.g.s.reversed = !ctx.g.s.reversed;
+    ctx.g.touch();
+    ctx.g.log(`${ctx.sourceName}: the turn order is reversed.`);
+  },
+});
+
+// "exchange its power and the power of target creature it's blocking until end of combat" (Serene Master)
+registerEffect('ExchangePower', {
+  handledParams: ['ValidTgts', 'Defined', 'TgtPrompt', 'Duration'],
+  *resolve(ctx, ab) {
+    const g = ctx.g;
+    const mine = resolveDefined(ctx, ab.params.Defined ?? 'Self').objects[0];
+    const theirs = ctx.targets.find((t) => t.kind === 'object');
+    const a = mine ? g.obj(mine.id) : undefined, b = theirs ? g.obj(theirs.id) : undefined;
+    if (!a || !b || a.zone !== 'battlefield' || b.zone !== 'battlefield') return;
+    const pa = chars(g, a).power ?? 0, pb = chars(g, b).power ?? 0;
+    const duration = ab.params.Duration === 'UntilEndOfCombat' ? 'endOfCombat' : 'forever';
+    addEffect(g, { controller: ctx.controller, source: a.id, duration, objs: [a.id], mods: { setPower: pb } });
+    addEffect(g, { controller: ctx.controller, source: a.id, duration, objs: [b.id], mods: { setPower: pa } });
+    g.log(`${g.r(a)} and ${g.r(b)} exchange power.`);
   },
 });
