@@ -17,7 +17,7 @@ import { resolveDefined } from '../defined.js';
 import { matchesFilter, filterCtxFor, filterCtxOf } from '../filters.js';
 
 /** Params of an `Effect`'s embedded static (`StaticAbilities$ Foo` -> `SVar:Foo:Mode$ Continuous | ...`) that the handler understands. Shared with cardSupport. */
-export const EFFECT_STATIC_PARAMS = ['RemoveLandTypes', 'Mode', 'Affected', 'AffectedDefined', 'AddPower', 'AddToughness', 'SetPower', 'SetToughness', 'AddKeyword', 'RemoveKeyword', 'RemoveAllAbilities', 'Description', 'EffectZone', 'AdjustLandPlays', 'AffectedZone', 'AddHiddenKeyword', 'SetMaxHandSize', 'RaiseMaxHandSize', 'AddType', 'RemoveCardTypes', 'Goad', 'AddTrigger', 'AddAbility', 'AddStaticAbility', 'AddSVar', 'GainControl', 'ControlVote'];
+export const EFFECT_STATIC_PARAMS = ['RemoveLandTypes', 'Mode', 'Affected', 'AffectedDefined', 'AddPower', 'AddToughness', 'SetPower', 'SetToughness', 'AddKeyword', 'RemoveKeyword', 'RemoveAllAbilities', 'Description', 'EffectZone', 'AdjustLandPlays', 'AffectedZone', 'AddHiddenKeyword', 'SetMaxHandSize', 'RaiseMaxHandSize', 'AddType', 'RemoveCardTypes', 'Goad', 'AddTrigger', 'AddAbility', 'AddStaticAbility', 'AddSVar', 'GainControl', 'ControlVote', 'RemoveCreatureTypes', 'SetColor'];
 
 /** What an Effect's Abilities$ may do (effectAbilities.ts). DealDamage and GainLife are an emblem's abilities: they use the stack. */
 export const EFFECT_ABILITY_APIS = ['Mana', 'PreventDamage', 'ChangeZone', 'DealDamage', 'GainLife'];
@@ -262,6 +262,14 @@ function* resolveEffectBody(ctx: Ctx, ab: ScriptAbility): Gen<void> {
         }
         // "it becomes a Swamp": a land loses its old land types (CR 305.7)
         if (sp.RemoveLandTypes === 'True') mods.removeSubtypes = [...(mods.removeSubtypes ?? []), 'Plains', 'Island', 'Swamp', 'Mountain', 'Forest', 'Desert', 'Gate', 'Lair', 'Locus', 'Mine', 'Power-Plant', 'Tower', "Urza's", 'Cave', 'Sphere', 'Town'];
+        // "each of those lands is an 8/8 green Elemental creature" (Liege of the Tangle, Sauron): new creature types and a new colour
+        if (sp.RemoveCreatureTypes === 'True') mods.removeCreatureTypes = true;
+        if (sp.SetColor) {
+          const COLOR: Record<string, 'W' | 'U' | 'B' | 'R' | 'G'> = { White: 'W', Blue: 'U', Black: 'B', Red: 'R', Green: 'G' };
+          const names = sp.SetColor.split(/\s*[,&]\s*/).map((x) => x.trim()).filter((x) => x !== 'Colorless');
+          if (!names.every((x) => COLOR[x])) throw new EngineUnsupported(`Effect static SetColor ${sp.SetColor}`);
+          mods.setColors = names.map((x) => COLOR[x]);
+        }
         if (sp.RemoveCardTypes === 'True') mods.removeTypes = CT.filter((t) => !(mods.addTypes ?? []).includes(t));
         // only the hidden keywords combat.ts enforces ("CARDNAME can't block.", "CARDNAME can't attack or block.")
         if (sp.AddHiddenKeyword) {
