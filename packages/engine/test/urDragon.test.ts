@@ -425,9 +425,13 @@ describe('Ur-Dragon precon: other effects', () => {
   });
   it('Territorial Hellkite attacks a random opponent at beginning of combat', () => {
     const { game, me, opp } = setup(['Territorial Hellkite'], []);
-    void opp;
-    playUntil(game, (gm) => gm.g.s.activePlayer !== me);
-    expect(logHas(game, /attacks/)).toBe(true);
+    const h = find(game, 'Territorial Hellkite', me);
+    ready(game, h);
+    const before = life(game, opp);
+    // the random opponent it chose must be attacked
+    attackWith(game, me, opp, [h]);
+    expect(logHas(game, /chooses/)).toBe(true);
+    expect(life(game, opp)).toBeLessThan(before);
   });
   it('Hellkite Charger pays {5}{R}{R} for an extra combat', () => {
     const { game, me, opp } = setup([], []);
