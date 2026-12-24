@@ -130,11 +130,11 @@ export function emit(g: G, ev: GameEvent, lookback?: LKI[]): void {
         if (n >= parseInt(lim, 10)) continue;
         s.abilityUses[key] = n + 1;
       }
-      queueTrigger(g, obj, lki, controller, trig, exec, ch.svars, ev);
+      queueTrigger(g, obj, lki, controller, trig, exec, ch.svars, tc.event ?? ev);
       // Panharmonicon-style statics: the trigger triggers an additional time (603.2d)
       if (trig.params.Static !== 'True') {
         const extra = staticAmount(g, 'Panharmonicon', lki ? lki.obj : obj, { event: ev, trigger: trig });
-        for (let k = 0; k < extra; k++) queueTrigger(g, obj, lki, controller, trig, exec, ch.svars, ev);
+        for (let k = 0; k < extra; k++) queueTrigger(g, obj, lki, controller, trig, exec, ch.svars, tc.event ?? ev);
       }
     }
   }
