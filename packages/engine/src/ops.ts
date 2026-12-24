@@ -381,6 +381,7 @@ export function removeCounters(g: G, target: TargetRef, type: string, n: number)
     if (k <= 0) return 0;
     o.counters[type] = have - k;
     if (o.counters[type] === 0) delete o.counters[type];
+    { const tl = (g.s.turnInfo.tally ??= {}); const key = `ctrOff:${type}:${o.id}`; tl[key] = (tl[key] ?? 0) + k; }
     g.touch();
     emit(g, { type: 'CounterRemoved', card: o.id, amount: k, extra: { counter: type } });
     return k;
@@ -529,6 +530,7 @@ export function* dealDamage(g: G, source: GameObject | null, target: TargetRef, 
     }
     g.s.turnInfo.damageDealtToPlayers[p.id] = (g.s.turnInfo.damageDealtToPlayers[p.id] ?? 0) + amt;
     { const tl = (g.s.turnInfo.tally ??= {}); const k = `${opts.combat ? 'cdmg' : 'ncdmg'}:${p.id}`; tl[k] = (tl[k] ?? 0) + amt; }
+    if (opts.combat) (g.s.cdmgSince ??= {})[p.id] = true;
     if (srcObj) { const dt = (g.s.turnInfo.damageTo ??= {}); (dt[p.id] ??= []).push(srcObj.id); }
     if (srcObj) {
       const tl = (g.s.turnInfo.tally ??= {}); tl[`dmgto:${srcObj.id}:${p.id}`] = (tl[`dmgto:${srcObj.id}:${p.id}`] ?? 0) + amt;
@@ -554,6 +556,7 @@ export function* dealDamage(g: G, source: GameObject | null, target: TargetRef, 
   }
   if (srcObj && target.kind === 'object') (g.s.turnInfo.damageRecv ??= []).push({ to: target.id as ObjectId, src: srcObj.id, amt });
   if (srcObj) { srcObj.flags['dealtDamage'] = true; const tl = (g.s.turnInfo.tally ??= {}); tl[`dmgby:${srcObj.id}`] = (tl[`dmgby:${srcObj.id}`] ?? 0) + amt; }
+  if (srcObj && !opts.combat) { const tl = (g.s.turnInfo.tally ??= {}); tl[`ncdmgby:${srcObj.id}`] = (tl[`ncdmgby:${srcObj.id}`] ?? 0) + amt; }
   g.touch();
   emit(g, { type: 'DamageDone', source: srcObj?.id, sourceLki: opts.sourceLki, target, amount: amt, isCombat: !!opts.combat, player: target.kind === 'player' ? target.id : undefined });
   return amt;

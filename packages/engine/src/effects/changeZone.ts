@@ -377,7 +377,7 @@ registerEffect('ChangeZone', {
         chosen = yield* chooseCards(ctx, picker, cands, 0, maxN, p.SelectPrompt ?? chooseCardsPrompt(maxN, p.ChangeTypeDesc ?? describeFilter(p.ChangeType)) + where, 'other', rule);
       } else chosen = yield* chooseCards(ctx, picker, cands, min, maxN, p.SelectPrompt ?? chooseCardsPrompt(maxN, p.ChangeTypeDesc ?? describeFilter(p.ChangeType)) + where);
       // "Whenever an opponent searches their library" (Archivist of Oghma, Ob Nixilis)
-      if (fromLibrary) emit(g, { type: 'SearchedLibrary', player: searcher, extra: { owner } });
+      if (fromLibrary) { (g.s.turnInfo.tally ??= {})[`searched:${searcher}`] = 1; emit(g, { type: 'SearchedLibrary', player: searcher, extra: { owner } }); }
       // "for each opponent who searches their library this way" (Tempt with Discovery, Prishe's Wanderings)
       if (fromLibrary && p.RememberSearcher === 'True' && !ctx.remembered.includes('p:' + searcher)) ctx.remembered.push('p:' + searcher);
       if (fromLibrary && !knownCards) g.log(`${g.pn(searcher)} searches ${searcher === owner ? 'their' : g.pn(owner) + "'s"} library.`);

@@ -393,7 +393,19 @@ export interface TurnInfo {
   sacrificedIds?: { by: PlayerId; id: ObjectId }[];
 }
 
+/** What "last turn" counts read, kept as each turn ends. */
+export interface LastTurn {
+  lifeLost: Record<PlayerId, number>;
+  drew: Record<PlayerId, number>;
+  nonCombatDamaged: PlayerId[];
+  entered: TurnInfo['entered'];
+}
+
 export interface GameState {
+  /** the turn before this one (First Response, Ephara, Command the Stage) */
+  lastTurn?: LastTurn;
+  /** players dealt combat damage since the end of their own last turn (Invasion of Fiora) */
+  cdmgSince?: Record<PlayerId, boolean>;
   gameId: string;
   format: FormatId;
   rated: boolean;

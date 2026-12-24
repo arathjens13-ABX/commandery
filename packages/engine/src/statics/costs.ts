@@ -104,6 +104,11 @@ function costStatic(mode: 'ReduceCost' | 'RaiseCost') {
         const cols = chars(sc.g, o).colors;
         return ch.filter((c) => cols.includes(c)).length;
       }
+      // "for each card type they share with cards exiled with this" (Cemetery Prowler): counted for the spell being cast
+      if (p.Amount && /^Count\$TypesSharedWith /.test(sc.svars?.[p.Amount] ?? '')) {
+        const held = new Set((sc.source?.linked ?? []).map((id) => sc.g.obj(id)).filter((x) => x?.zone === 'exile').flatMap((x) => chars(sc.g, x!).types));
+        return chars(sc.g, o).types.filter((t) => held.has(t)).length;
+      }
       // an increase that isn't generic mana: coloured ("Green spells you cast cost {G} more": Jade Leech) or an additional cost
       // ("behold a Goblin and exile it", "costs an additional 3 life"): handed to the caller as cost text, no generic change
       if (p.Cost && (p.Amount === undefined || p.ForEachShard) && !/^\d+$/.test(p.Cost.trim())) {

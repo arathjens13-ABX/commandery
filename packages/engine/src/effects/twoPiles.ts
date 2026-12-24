@@ -31,6 +31,8 @@ registerEffect('TwoPiles', {
     if (p.LeftRightPile) throw new EngineUnsupported('TwoPiles variant');
     const owners = resolveDefined(ctx, p.Defined ?? 'You').players.filter((x) => g.player(x).status === 'playing');
     const owner = owners[0] ?? ctx.controller;
+    // remembered for "each spell or ability that caused players to group cards into a pile" (The Celestial Toymaker)
+    (g.s.turnInfo.tally ??= {})[`piled:${ctx.item?.id ?? ctx.source?.id}`] = 1;
     // piles that already exist ("Remembered,Imprinted": Hostile Negotiations, Abstract Performance): only the choice is made
     if (p.DefinedPiles) {
       const made = p.DefinedPiles.split(',').map((n) => resolveDefined(ctx, n.trim()).objects.map((o) => g.obj(o.id)!).filter(Boolean));
@@ -83,7 +85,13 @@ function* runPiles(ctx: Ctx, p: Record<string, string>, chosen: GameObject[], ot
     ctx.remembered.length = 0;
     ctx.remembered.push(...pile.map((o) => o.id));
     ensureUntargeted(ctx, sub);
-    yield* runChain(ctx, sub, name, ctx.targets);
+    // the pile is where it was put, whatever zone the script names (The Celestial Toymaker's piles are exiled, not in the library)
+    const zones = new Set(pile.map((o) => ctx.g.obj(o.id)?.zone).filter(Boolean));
+    const at = [...zones][0];
+    const moved = sub.api === 'ChangeZone' && sub.params.Defined === 'Remembered' && zones.size === 1 && at && sub.params.Origin === 'Library' && at === 'exile'
+      ? { ...sub, params: { ...sub.params, Origin: 'Exile' } }
+      : sub;
+    yield* runChain(ctx, moved, name, ctx.targets);
   };
   const before: ObjectId[] = [...ctx.remembered];
   yield* run(p.ChosenPile, chosen);

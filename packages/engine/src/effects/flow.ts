@@ -89,10 +89,14 @@ registerEffect('RepeatEach', {
     if (p.ClearRememberedBeforeLoop === 'True') ctx.remembered.length = 0;
     const imp = p.UseImprinted === 'True';
     // "for each card type among them, you may ..." (Atraxa): the type is chosen for that pass
-    const types = /^Valid(\w+) (.+)$/.exec(p.RepeatTypesFrom ?? '');
-    if (types) {
+    // "Valid <spec>" reads the battlefield, "Valid<Zone> <spec>" that zone, and "ThisTurnCast_<spec>" your spells this turn (Hurkyl)
+    const types = /^Valid(\w*) (.+)$/.exec(p.RepeatTypesFrom ?? '');
+    const castSpec = /^ThisTurnCast_(.+)$/.exec(p.RepeatTypesFrom ?? '')?.[1];
+    if (types || castSpec) {
       const fc = filterCtxOf(ctx);
-      const found = new Set(g.inZone(types[1].toLowerCase() as GameObject['zone']).filter((o) => matchesFilter(fc, types[2], o)).flatMap((o) => chars(g, o).types));
+      const found = new Set(types
+        ? g.inZone((types[1].toLowerCase() || 'battlefield') as GameObject['zone']).filter((o) => matchesFilter(fc, types[2], o)).flatMap((o) => chars(g, o).types)
+        : (g.s.turnInfo.cast[ctx.controller] ?? []).filter((c) => !/nonCreature/.test(castSpec!) || !c.types.includes('creature')).flatMap((c) => c.types));
       const src = ctx.source && g.obj(ctx.source.id) ? g.obj(ctx.source.id)! : ctx.source;
       if (!src) throw new EngineUnsupported('RepeatEach types without a source');
       const before = src.chosen.type;
