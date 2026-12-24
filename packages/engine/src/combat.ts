@@ -483,6 +483,13 @@ export function* combatDamage(g: G, step: 'first' | 'regular'): Gen<void> {
   const combat = s.combat;
   if (!combat) return;
   const assignments: Assignment[] = [];
+  // lethal damage counts what other creatures are already assigning in this same step (702.19b, 510.1c)
+  const lethalLeft = (t: GameObject, deathtouch: boolean): number => {
+    const already = assignments.filter((x) => x.to.kind === 'object' && x.to.id === t.id && x.amount > 0);
+    if (already.some((x) => { const src = g.obj(x.source); return !!src && hasKeyword(chars(g, src), 'Deathtouch'); })) return 0;
+    const need = Math.max(0, lethalFor(g, t, false) - already.reduce((n, x) => n + x.amount, 0));
+    return deathtouch ? Math.min(1, need) : need;
+  };
   // attackers
   for (const a of combat.attackers) {
     const o = g.obj(a.id);
@@ -516,23 +523,23 @@ export function* combatDamage(g: G, step: 'first' | 'regular'): Gen<void> {
       continue;
     }
     if (blockers.length === 1 && trample) {
-      const lethal = lethalFor(g, blockers[0], dt);
+      const lethal = lethalLeft(blockers[0], dt);
       if (power <= lethal) { assignments.push({ source: a.id, to: { kind: 'object', id: blockers[0].id }, amount: power }); continue; }
       // 702.19b: lethal damage must go to the blocker first, but the attacker's controller may assign more than lethal to it
       const resp1 = yield {
-        kind: 'distribute', player: o.controller, prompt: `Assign ${power} combat damage from ${g.nameOf(o)} (at least ${lethal} to the blocker before any to the defender)`, sourceId: o.id, total: power,
-        targets: [{ ref: { kind: 'object', id: blockers[0].id } as TargetRef, min: 0 }, { ref: defenderRef, min: 0 }], aux: { lethal: { [blockers[0].id]: lethal }, defender: defenderRef },
+        kind: 'distribute', player: o.controller, prompt: `Assign ${power} trample damage from ${g.nameOf(o)}`, sourceId: o.id, total: power,
+        targets: [{ ref: { kind: 'object', id: blockers[0].id } as TargetRef, min: 0, lethal }, { ref: defenderRef, min: 0 }], defender: defenderRef, aux: { lethal: { [blockers[0].id]: lethal }, defender: defenderRef },
       } as never;
       if (resp1.kind === 'distribute') for (const x of resp1.amounts) if (x.amount > 0) assignments.push({ source: a.id, to: x.ref, amount: x.amount });
       continue;
     }
     // several blockers: attacker's controller distributes
-    const targets: { ref: TargetRef; min: number; max?: number }[] = blockers.map((b) => ({ ref: { kind: 'object', id: b.id } as TargetRef, min: 0 }));
     const lethal: Record<string, number> = {};
-    for (const b of blockers) lethal[b.id] = lethalFor(g, b, dt);
+    for (const b of blockers) lethal[b.id] = lethalLeft(b, dt);
+    const targets: { ref: TargetRef; min: number; max?: number; lethal?: number }[] = blockers.map((b) => ({ ref: { kind: 'object', id: b.id } as TargetRef, min: 0, lethal: lethal[b.id] }));
     if (trample) targets.push({ ref: defenderRef, min: 0 });
     // aux: with trample, damage may go to the defender only after every blocker has been assigned lethal damage (702.19b)
-    const resp = yield { kind: 'distribute', player: o.controller, prompt: `Assign ${power} combat damage from ${g.nameOf(o)}`, sourceId: o.id, total: power, targets, aux: trample ? { lethal, defender: defenderRef } : undefined } as never;
+    const resp = yield { kind: 'distribute', player: o.controller, prompt: `Assign ${power} ${trample ? 'trample' : 'combat'} damage from ${g.nameOf(o)}`, sourceId: o.id, total: power, targets, ...(trample ? { defender: defenderRef } : {}), aux: trample ? { lethal, defender: defenderRef } : undefined } as never;
     if (resp.kind === 'distribute') for (const x of resp.amounts) if (x.amount > 0) assignments.push({ source: a.id, to: x.ref, amount: x.amount });
   }
   // blockers
@@ -549,7 +556,7 @@ export function* combatDamage(g: G, step: 'first' | 'regular'): Gen<void> {
     if (atts.length === 1) { assignments.push({ source: bid, to: { kind: 'object', id: atts[0].id }, amount: power }); continue; }
     const resp = yield {
       kind: 'distribute', player: b.controller, prompt: `Assign ${power} combat damage from ${g.nameOf(b)}`, sourceId: b.id, total: power,
-      targets: atts.map((x) => ({ ref: { kind: 'object', id: x.id } as TargetRef, min: 0 })),
+      targets: atts.map((x) => ({ ref: { kind: 'object', id: x.id } as TargetRef, min: 0, lethal: lethalLeft(x, hasKeyword(c, 'Deathtouch')) })),
     };
     if (resp.kind === 'distribute') for (const x of resp.amounts) if (x.amount > 0) assignments.push({ source: bid, to: x.ref, amount: x.amount });
   }

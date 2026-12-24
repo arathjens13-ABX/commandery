@@ -456,7 +456,10 @@ export type Decision = { id: number; player: PlayerId; prompt: string; sourceId?
       /** Distribute `total` among targets (divided damage, counters, combat damage assignment). */
       kind: 'distribute';
       total: number;
-      targets: { ref: TargetRef; min: number; max?: number }[];
+      /** `lethal` (combat damage only): the least damage that is lethal to this creature. */
+      targets: { ref: TargetRef; min: number; max?: number; lethal?: number }[];
+      /** Trample: this target may get damage only once every other target has at least its `lethal` (702.19b). */
+      defender?: TargetRef;
     }
 );
 

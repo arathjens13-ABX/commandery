@@ -454,6 +454,30 @@ export function withDemoBlocks(view: GameView): GameView {
   };
 }
 
+/** `&trample=N` (distribute fixture): my 9/9 trampler attacks an opponent and is blocked by N creatures (first one hurt).
+ *  `&total=M` changes the damage; `&walker=1` attacks a planeswalker; `&plain=1` has no trample. */
+export function withDemoTrample(view: GameView, n: number, opts: { total?: number; walker?: boolean; plain?: boolean } = {}): GameView {
+  const p = view.pending;
+  const opp = view.players.find((x) => x.id !== view.you);
+  const base = Object.values(view.objects).find((o) => o.zone === 'battlefield' && o.types?.includes('creature'));
+  if (!p?.mine || p.decision.kind !== 'distribute' || !view.you || !opp || !base) return view;
+  const total = opts.total ?? 9;
+  const objects = { ...view.objects };
+  const zones = { ...view.zones };
+  const mk = (id: string, pid: string, extra: Partial<typeof base>) => {
+    objects[id] = { ...base, id, owner: pid, controller: pid, damage: 0, counters: {}, attachments: [], keywords: [], ...extra };
+    zones[pid] = { ...zones[pid]!, battlefield: [...zones[pid]!.battlefield, id] };
+  };
+  mk('tw', opp.id, { name: 'Teferi, Hero of Dominaria', cardId: undefined, typeLine: 'Legendary Planeswalker — Teferi', types: ['planeswalker'], power: undefined, toughness: undefined, loyalty: 4 });
+  const defender = opts.walker ? { kind: 'object' as const, id: 'tw' } : { kind: 'player' as const, id: opp.id };
+  mk('ta', view.you, { name: 'Colossal Dreadmaw', cardId: undefined, power: total, toughness: 9, keywords: opts.plain ? [] : ['Trample'], attacking: defender, tapped: true });
+  const ids = Array.from({ length: n }, (_, i) => `tb${i}`);
+  ids.forEach((id, i) => mk(id, opp.id, { power: 2, toughness: 3 + (i % 3), damage: i === 0 ? 1 : 0, keywords: i === 1 ? ['Indestructible'] : [], blocking: ['ta'] }));
+  const targets = [...ids.map((id) => ({ ref: { kind: 'object' as const, id }, min: 0, lethal: objects[id]!.toughness! - objects[id]!.damage })), ...(opts.plain ? [] : [{ ref: defender, min: 0 }])];
+  const decision = { ...p.decision, sourceId: 'ta', prompt: `Assign ${total} ${opts.plain ? 'combat' : 'trample'} damage from Colossal Dreadmaw`, total, targets, ...(opts.plain ? {} : { defender }) };
+  return { ...view, objects, zones, combat: { attackers: [{ id: 'ta', target: defender, blockedBy: ids }] }, pending: { ...p, decision } };
+}
+
 /**
  * `&glide=1`: the battlefield in motion, a step every 2.5s: (1) tokens arrive in the first opponent's row and you tap two
  * lands to cast a spell, (2) a creature dies, one is exiled and yours is bounced to hand, (3) the untap step.
@@ -576,6 +600,7 @@ export function DevFixturesPage() {
   }
   if (fx4 && params.get('symbols') === '1') fx4 = { ...fx4, view: withDemoSymbols(fx4.view) };
   if (fx4 && params.get('blocks') === '1') fx4 = { ...fx4, view: withDemoBlocks(fx4.view) };
+  if (fx4 && Number(params.get('trample')) > 0) fx4 = { ...fx4, view: withDemoTrample(fx4.view, Number(params.get('trample')), { total: Number(params.get('total')) || undefined, walker: params.get('walker') === '1', plain: params.get('plain') === '1' }) };
   if (fx4 && Number(params.get('search')) > 0) fx4 = { ...fx4, view: withDemoSearch(fx4.view, Number(params.get('search'))) };
   if (fx4 && params.get('draw') === '1') fx4 = { ...fx4, view: withDrawPrompt(fx4.view) };
   // `&plan=1`: the pay-mana fixture says what auto pay would tap (the first two sources)

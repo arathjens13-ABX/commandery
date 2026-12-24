@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { LogEntry, ManaSymbol } from '@commandery/shared';
 import { linkify, mergeLog, plainLog } from './log';
 import { initArrange, mustPlaceAll, moveCard, shiftCard, validateArrange, arrangeResponse, type ArrangeDecision } from './arrange';
-import { distributeResponse, initDistribute, stepAmount, validateDistribute, distributeSum, type DistributeDecision } from './distribute';
+import { distributeResponse, initDistribute, setAmount, type DistributeDecision } from './distribute';
 import { toggleBlock, validateBlocks, blocksToResponse, specsSatisfied, toggleRef, producedMana, type BlockerDecision } from './helpers';
 
 const e = (seq: number, text = 't'): LogEntry => ({ seq, turn: 1, text, kind: 'game' });
@@ -78,27 +78,65 @@ const dist: DistributeDecision = {
   id: 3, player: 'a', prompt: 'Divide 3', kind: 'distribute', total: 3,
   targets: [{ ref: { kind: 'object', id: 'o10' }, min: 0 }, { ref: { kind: 'object', id: 'o11' }, min: 1, max: 2 }],
 };
+const ref = (id: string) => ({ kind: 'object' as const, id });
+const bob = { kind: 'player' as const, id: 'b' };
+/** Combat damage onto blockers with these lethal amounts, tramples over to bob unless `plain`. */
+const hit = (total: number, lethal: number[], plain = false): DistributeDecision => ({
+  id: 4, player: 'a', prompt: '', kind: 'distribute', total,
+  targets: [...lethal.map((n, i) => ({ ref: ref(`k${i}`), min: 0, lethal: n })), ...(plain ? [] : [{ ref: bob, min: 0 }])],
+  ...(plain ? {} : { defender: bob }),
+});
+const nums = (d: DistributeDecision, a: Record<string, number>) => distributeResponse(d, a).map((x) => x.amount);
 describe('distribute helpers', () => {
-  it('initialises within bounds and sums to total', () => {
-    const a = initDistribute(dist);
-    expect(distributeSum(a)).toBe(3);
-    expect(validateDistribute(dist, a)).toEqual([]);
+  it('starts within bounds and keeps the total when a target is changed', () => {
+    let a = initDistribute(dist);
+    expect(nums(dist, a)).toEqual([2, 1]);
+    a = setAmount(dist, a, ref('o11'), 5); // capped by max 2
+    expect(nums(dist, a)).toEqual([1, 2]);
+    a = setAmount(dist, a, ref('o10'), 9); // the other keeps its min 1
+    expect(nums(dist, a)).toEqual([2, 1]);
+    a = setAmount(dist, a, ref('o10'), 0); // nowhere to put the last one
+    expect(nums(dist, a)).toEqual([1, 2]);
   });
-  it('steps without exceeding the budget or bounds', () => {
-    let a = initDistribute(dist); // o10:2 o11:1
-    a = stepAmount(dist, a, { kind: 'object', id: 'o11' }, 5); // no budget left
-    expect(a['object:o11']).toBe(1);
-    a = stepAmount(dist, a, { kind: 'object', id: 'o10' }, -5);
-    expect(a['object:o10']).toBe(0);
-    a = stepAmount(dist, a, { kind: 'object', id: 'o11' }, 5); // capped by max 2
-    expect(a['object:o11']).toBe(2);
-    a = stepAmount(dist, a, { kind: 'object', id: 'o10' }, 5);
-    expect(distributeSum(a)).toBe(3);
-    a = stepAmount(dist, a, { kind: 'object', id: 'o11' }, -5); // min 1
-    expect(a['object:o11']).toBe(1);
-    expect(distributeSum(a)).toBeLessThan(3);
-    expect(validateDistribute(dist, a)[0]).toMatch(/Total must be 3/);
-    expect(distributeResponse(dist, a)).toHaveLength(2);
+  it('trample starts with lethal damage on each blocker and the rest going through', () => {
+    expect(nums(hit(9, [2]), initDistribute(hit(9, [2])))).toEqual([2, 7]);
+    expect(nums(hit(9, [2, 4]), initDistribute(hit(9, [2, 4])))).toEqual([2, 4, 3]);
+    expect(nums(hit(9, [0, 4]), initDistribute(hit(9, [0, 4])))).toEqual([0, 4, 5]);
+    // too little for both: kill the one it can, nothing goes through
+    expect(nums(hit(4, [5, 3]), initDistribute(hit(4, [5, 3])))).toEqual([1, 3, 0]);
+  });
+  it('without trample it kills what it can', () => {
+    expect(nums(hit(5, [2, 2], true), initDistribute(hit(5, [2, 2], true)))).toEqual([3, 2]);
+    expect(nums(hit(3, [4, 2], true), initDistribute(hit(3, [4, 2], true)))).toEqual([1, 2]);
+  });
+  it('trample: a blocker cannot go under lethal while damage goes through', () => {
+    const d = hit(9, [2, 4]);
+    const a = initDistribute(d);
+    expect(setAmount(d, a, ref('k0'), 1)).toEqual(a);
+    expect(setAmount(d, a, bob, 9)).toEqual(a);
+    expect(nums(d, setAmount(d, a, ref('k0'), 4))).toEqual([4, 4, 1]);
+    expect(nums(d, setAmount(d, a, ref('k0'), 9))).toEqual([9, 0, 0]);
+    expect(nums(d, setAmount(d, setAmount(d, a, ref('k0'), 9), bob, 9))).toEqual([2, 4, 3]);
+  });
+  it('every reachable split is one the engine accepts, and every legal split can be reached', () => {
+    for (const d of [hit(6, [2]), hit(6, [2, 3]), hit(4, [2, 3]), hit(5, [1, 1, 2]), hit(5, [0, 2]), hit(4, [2, 3], true), dist]) {
+      const legal = (v: number[]) => v.reduce((x, y) => x + y, 0) === d.total && d.targets.every((t, i) => v[i]! >= t.min && v[i]! <= (t.max ?? Infinity))
+        && (!d.defender || v.at(-1) === 0 || d.targets.every((t, i) => v[i]! >= (t.lethal ?? 0)));
+      const seen = new Set<string>();
+      const todo = [initDistribute(d)];
+      while (todo.length) {
+        const a = todo.pop()!;
+        const k = nums(d, a).join();
+        if (seen.has(k)) continue;
+        seen.add(k);
+        expect(legal(nums(d, a)), k).toBe(true);
+        for (const t of d.targets) for (let n = 0; n <= d.total; n++) todo.push(setAmount(d, a, t.ref, n));
+      }
+      const all: string[] = [];
+      const walk = (v: number[]) => { if (v.length === d.targets.length) { if (legal(v)) all.push(v.join()); } else for (let n = 0; n <= d.total; n++) walk([...v, n]); };
+      walk([]);
+      expect([...seen].sort()).toEqual(all.sort());
+    }
   });
 });
 
