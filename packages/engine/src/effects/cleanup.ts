@@ -1,3 +1,4 @@
+import { rememberRefs } from './flow.js';
 import { registerEffect } from '../registry.js';
 
 registerEffect('Cleanup', {
@@ -6,6 +7,11 @@ registerEffect('Cleanup', {
     const p = ab.params;
     if (p.ClearRemembered === 'True') { ctx.remembered.length = 0; delete ctx.scratch.rememberedNumber; }
     if (p.ClearImprinted === 'True') ctx.imprinted.length = 0;
+    // "forget" one object only (Hint of Insanity, Arboria): in place, so a RepeatEach loop's caller sees it
+    if (p.ForgetDefined) {
+      const gone = new Set(rememberRefs(ctx, p.ForgetDefined));
+      for (let i = ctx.remembered.length - 1; i >= 0; i--) if (gone.has(ctx.remembered[i])) ctx.remembered.splice(i, 1);
+    }
     if (p.ClearCoinFlips === 'True') delete ctx.scratch.flippedTails;
     const s = ctx.source;
     if (s) {

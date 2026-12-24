@@ -144,6 +144,8 @@ registerEffect('Clash', {
       const resp = yield { kind: 'chooseOption', purpose: 'player', player: me, prompt: `${ctx.sourceName}: clash with which opponent?`, sourceId: ctx.source?.id, options: opps.map((x) => ({ id: x, label: g.pn(x), ref: { kind: 'player' as const, id: x } })), min: 1, max: 1, cancellable: false };
       if (resp.kind === 'options' && opps.includes(resp.ids[0])) opp = resp.ids[0];
     }
+    // "Otherwise, that player gains control" (Captivating Glance): the opponent clashed with
+    if (ab.params.RememberClasher === 'True') ctx.remembered.push('p:' + opp);
     const top = (pl: PlayerId) => { const id = g.s.lists[pl].library.at(-1); return id ? g.obj(id) : undefined; };
     const mine = top(me);
     const theirs = top(opp);

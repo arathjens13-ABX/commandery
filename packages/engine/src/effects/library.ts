@@ -1,3 +1,4 @@
+import { resolveDefined } from '../defined.js';
 import { topSlice } from '../util.js';
 import { chars } from '../characteristics.js';
 import { enterAttacking } from '../combat.js';
@@ -138,6 +139,20 @@ registerEffect('RollDice', {
     const rv = applyVarReplacements(g, 'RollDice', ctx.controller, { Number: amount0, Ignore: 0 });
     const amount = rv.Number;
     const mod = p.Modifier !== undefined ? evalNum(ctx, p.Modifier) : 0;
+    // "each player rolls a d20. If one or more opponents had the highest result..." (Chaos Dragon)
+    if (p.RememberHighestPlayer === 'True') {
+      const results = resolveDefined(ctx, p.Defined ?? 'Player').players.filter((pl) => g.player(pl).status === 'playing').map((pl) => ({ pl, r: 1 + g.int(sides) }));
+      for (const { pl, r } of results) {
+        g.log(`${g.pn(pl)} rolls a d${sides}: ${r}.`);
+        (g.s.turnInfo.tally ??= {})[`roll:${pl}`] = (g.s.turnInfo.tally[`roll:${pl}`] ?? 0) + 1;
+        emit(g, { type: 'RolledDie', player: pl, amount: r, extra: { sides } });
+        emit(g, { type: 'RolledDieOnce', player: pl, amount: r });
+      }
+      const best = Math.max(...results.map((x) => x.r));
+      for (const x of results) if (x.r === best) ctx.remembered.push('p:' + x.pl);
+      g.touch();
+      return;
+    }
     const rolled: number[] = [];
     for (let i = 0; i < amount; i++) rolled.push(1 + g.int(sides));
     // "ignore the lowest roll" (Pixie Guide, Wyll): the lowest results are dropped before totalling
