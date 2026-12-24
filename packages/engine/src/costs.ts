@@ -588,6 +588,8 @@ export function* payParts(g: G, ctrl: PlayerId, source: GameObject | undefined, 
         for (const o of chosen) taken.add(o.id);
         const discBatch: (string | undefined)[] = [];
         const list = (scratch[p.t === 'sac' ? 'sacrificed' : p.t === 'discard' ? 'discarded' : p.t === 'tapXType' ? 'tapped' : 'exiled'] ??= []) as GameObject[];
+        // cards returned to hand are read back as "Returned$" (Scarlet Spider, Ben Reilly)
+        if (p.t === 'return') ((scratch.returned ??= []) as GameObject[]).push(...chosen.map((o) => structuredClone(o)));
         for (const o of chosen) {
           list.push(structuredClone(o));
           if (p.t === 'tapXType') tapObject(g, o, true);
