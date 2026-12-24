@@ -176,7 +176,7 @@ function gatherEffects(g: G): EffInst[] {
     // statics come from the printed face plus script lines granted by effects (addScripts kind 'S')
     const face = g.face(o);
     for (const st of face.statics) {
-      if (st.api !== 'Continuous') continue;
+      if (st.api !== 'Continuous' || !worksFrom(o, st.params)) continue;
       list.push(instFromStatic(g, o, st, face.svars));
       // "STATION 6+ ... Artifact creatures you control have flying": a static the permanent grants itself carries its own
       // continuous effect too, under the same condition (Station$, Condition$, IsPresent$ ...)
@@ -193,7 +193,7 @@ function gatherEffects(g: G): EffInst[] {
     for (const k of face.keywords) {
       const impl = getKeyword(keywordName(k));
       if (!impl?.statics) continue;
-      for (const x of impl.statics(g, o, keywordArg(k))) if (x.st.api === 'Continuous') list.push(instFromStatic(g, o, x.st, { ...face.svars, ...x.svars }));
+      for (const x of impl.statics(g, o, keywordArg(k))) if (x.st.api === 'Continuous' && worksFrom(o, x.st.params)) list.push(instFromStatic(g, o, x.st, { ...face.svars, ...x.svars }));
     }
     for (const e of s.effects) {
       if (!e.mods.addScripts) continue;
@@ -210,9 +210,32 @@ function gatherEffects(g: G): EffInst[] {
     const o = s.objects[id];
     if (o) scan(o);
   }
+  // "As long as Anger is in your graveyard ...": statics that name another zone as the one they work from
+  for (const p of s.seatOrder) for (const z of ['graveyard', 'hand', 'exile'] as const) for (const id of s.lists[p][z]) {
+    const o = s.objects[id];
+    if (!o || o.faceDown) continue;
+    const face = g.face(o);
+    for (const st of face.statics) if (st.api === 'Continuous' && st.params.EffectZone && st.params.CharacteristicDefining !== 'True' && st.params.EffectZone.toLowerCase().split(',').includes(z)) list.push(instFromStatic(g, o, st, face.svars));
+  }
   return list;
 }
 
+/**
+ * A card in the command zone is not on the battlefield: a commander's anthem does nothing from there unless the line
+ * says it works there (eminence: EffectZone$ Battlefield,Command). Planes, schemes and emblem-like objects live there,
+ * and characteristic-defining abilities work in every zone.
+ */
+function worksFrom(o: GameObject, p: Record<string, string>): boolean {
+  if (o.zone !== 'command' || o.variant || o.isToken || p.CharacteristicDefining === 'True') return true;
+  const zones = (p.EffectZone ?? 'Battlefield').toLowerCase().split(',').map((z) => z.trim());
+  return zones.includes('command') || zones.includes('all');
+}
+/** "Phases$ Main1,Main2" / "End of Turn" on a continuous static (Scotty, Zurgo): only during those steps. */
+function inPhases(g: G, phases: string | undefined): boolean {
+  if (!phases) return true;
+  const steps: Record<string, string> = { upkeep: 'upkeep', draw: 'draw', main1: 'main1', main2: 'main2', 'end of turn': 'end' };
+  return phases.split(',').some((ph) => steps[ph.trim().toLowerCase()] === g.s.step);
+}
 function instFromStatic(g: G, o: GameObject, st: ScriptAbility, svars: Record<string, string>): EffInst {
   const p = st.params;
   const mods: Mods = {};
@@ -232,6 +255,7 @@ function instFromStatic(g: G, o: GameObject, st: ScriptAbility, svars: Record<st
   if (p.AddKeyword) mods.addKeywords = p.AddKeyword.split(/\s*&\s*/).map((s) => s.trim()).filter(Boolean);
   if (p.RemoveKeyword) mods.removeKeywords = p.RemoveKeyword.split(/\s*&\s*/).map((s) => s.trim());
   if (p.RemoveAllAbilities === 'True') mods.removeAllAbilities = true;
+  if (p.RemoveNonManaAbilities === 'True') mods.removeNonMana = true;
   if (p.SetName) mods.setName = p.SetName;
   if (p.AddType) {
     const items = p.AddType.split(/\s*&\s*/).flatMap((s) => {
@@ -297,7 +321,7 @@ function affects(g: G, e: EffInst, o: GameObject): boolean {
     if (e.evaluating) return false;
     e.evaluating = true;
     try {
-      e.active = conditionOk(ctxForSource(g, src, e.svars!), st.params);
+      e.active = conditionOk(ctxForSource(g, src, e.svars!), st.params) && inPhases(g, st.params.Phases);
       // a source that has lost all abilities (Darksteel Mutation, Humility, Blood Moon) stops generating its static effects (Benalish Marshal, Urborg)
       if (e.active && !e.cda && !e.explicit) {
         for (const x of gatherEffects(g)) {
@@ -415,6 +439,8 @@ function applyInstLayerPart(g: G, e: EffInst, o: GameObject, c: Chars, layer: st
       if (m.removeAllAbilities) {
         c.keywords = []; c.abilities = []; c.triggers = []; c.statics = []; c.replacements = []; c.abilitiesLost = true; c.text = '';
       }
+      // "All lands lose all abilities except mana abilities." (Blood Sun)
+      if (m.removeNonMana) { c.keywords = []; c.abilities = c.abilities.filter((a) => a.api === 'Mana' || a.api === 'ManaReflected'); c.triggers = []; c.statics = []; c.replacements = []; }
       if (m.removeAbilityRaw) c.abilities = c.abilities.filter((a) => !m.removeAbilityRaw!.includes(a.raw));
       if (m.removeKeywords) {
         c.keywords = c.keywords.filter((k) => !m.removeKeywords!.some((r) => r === 'All' || r.toLowerCase() === k.toLowerCase() || r.toLowerCase() === keywordName(k).toLowerCase()));
@@ -603,7 +629,7 @@ function layerRelevant(e: EffInst, layer: string): boolean {
     case 'copy': return !!m.copyFace;
     case 'type': return !!(m.setName || m.allCreatureTypes || m.addTypes || m.removeTypes || m.addSubtypes || m.removeSubtypes || m.removeCreatureTypes);
     case 'color': return !!(m.setColors || m.addColors);
-    case 'ability': return !!(m.gainedAbilities || m.addKeywords || m.removeAbilityRaw || m.removeKeywords || m.cantHaveKeywords || m.removeAllAbilities || m.addScripts || e.st?.params.AddTrigger || e.st?.params.AddAbility || e.st?.params.AddStaticAbility || e.st?.params.AddReplacementEffects || e.st?.params.AddReplacementEffect || e.st?.params.AddHiddenKeyword || e.st?.params.AddSVar || e.st?.params.GainsAbilitiesOf || e.st?.params.GainsAbilitiesOfDefined || e.st?.params.GainsTriggerAbsOf);
+    case 'ability': return !!(m.gainedAbilities || m.addKeywords || m.removeAbilityRaw || m.removeKeywords || m.cantHaveKeywords || m.removeAllAbilities || m.removeNonMana || m.addScripts || e.st?.params.AddTrigger || e.st?.params.AddAbility || e.st?.params.AddStaticAbility || e.st?.params.AddReplacementEffects || e.st?.params.AddReplacementEffect || e.st?.params.AddHiddenKeyword || e.st?.params.AddSVar || e.st?.params.GainsAbilitiesOf || e.st?.params.GainsAbilitiesOfDefined || e.st?.params.GainsTriggerAbsOf);
     case 'cda': return !!e.cda && (m.setPowerExpr !== undefined || m.setToughnessExpr !== undefined);
     case 'setpt': return !e.cda && (m.setPower !== undefined || m.setToughness !== undefined || m.setPowerExpr !== undefined || m.setToughnessExpr !== undefined);
     case 'modpt': return m.addPower !== undefined || m.addToughness !== undefined || m.addPowerExpr !== undefined || m.addToughnessExpr !== undefined;

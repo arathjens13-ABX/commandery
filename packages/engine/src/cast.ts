@@ -238,7 +238,7 @@ function* activateManaAbilityInner(g: G, player: PlayerId, obj: GameObject, abId
   // "if you tap a permanent for mana" (106.12): only abilities with {T} in their cost, not Ashnod's Altar
   const tappedForMana = /(^|\s)T(\s|$)/.test(ab.params.Cost ?? '');
   // "activate only once each turn" counts however the ability was used (auto pay, the Pay box, a direct tap)
-  if (ab.params.ActivationLimit) g.s.abilityUses[`act:${obj.id}:${abIdx}@${g.s.turn}`] = (g.s.abilityUses[`act:${obj.id}:${abIdx}@${g.s.turn}`] ?? 0) + 1;
+  if (ab.params.ActivationLimit || ab.params.Forecast === 'True') g.s.abilityUses[`act:${obj.id}:${abIdx}@${g.s.turn}`] = (g.s.abilityUses[`act:${obj.id}:${abIdx}@${g.s.turn}`] ?? 0) + 1;
   if (ab.params.GameActivationLimit) g.s.abilityUses[`game:${obj.id}:${abIdx}`] = (g.s.abilityUses[`game:${obj.id}:${abIdx}`] ?? 0) + 1;
   if (tappedForMana) yield* applyProduceManaReplacements(g, player, obj, before);
   const after = g.player(player).mana;
@@ -619,9 +619,9 @@ export function sorceryTiming(g: G, player: PlayerId): boolean {
   return s.activePlayer === player && (s.step === 'main1' || s.step === 'main2') && s.stack.length === 0;
 }
 
-export function canPlayLandNow(g: G, player: PlayerId): boolean {
+export function canPlayLandNow(g: G, player: PlayerId, card?: GameObject): boolean {
   const p = g.player(player);
-  if (queryStatic(g, 'CantPlayLand', player)) return false;
+  if (queryStatic(g, 'CantPlayLand', player, { card })) return false;
   return sorceryTiming(g, player) && p.landsPlayed < 1 + p.landsPlayableExtra + staticAmount(g, 'AdditionalLandDrop', player) + extraLandPlays(g, player);
 }
 
@@ -1381,7 +1381,7 @@ export function legalActions(g: G, player: PlayerId): ActionAux[] {
   for (const o of g.inZone('hand', player)) {
     const d = g.def(o);
     if (!d) continue;
-    if (landOk) {
+    if (landOk && !queryStatic(g, 'CantPlayLand', player, { card: o })) {
       for (let fi = 0; fi < (d.layout === 'modal_dfc' ? d.faces.length : 1); fi++) {
         const f = d.faces[fi];
         if (f?.types.cardTypes.includes('Land')) {
@@ -1394,6 +1394,7 @@ export function legalActions(g: G, player: PlayerId): ActionAux[] {
   const granted = [...grants.keys()].map((id) => g.obj(id)).filter((o): o is GameObject => !!o && (o.zone !== 'hand' || o.owner !== player) && o.zone !== 'command');
   if (landOk) {
     for (const o of granted) {
+      if (queryStatic(g, 'CantPlayLand', player, { card: o })) continue;
       const f = g.def(o)?.faces[0];
       if (f?.types.cardTypes.includes('Land') && !o.isToken) out.push({ kind: 'playLand', objId: o.id, faceIndex: 0, action: { id: id(), type: 'playLand', card: o.id, faceIndex: 0, label: `Play ${f.name} (from ${o.zone})` } });
     }
@@ -1606,7 +1607,9 @@ export function phaseRestrictionOk(g: G, p: Record<string, string>): boolean {
 export function activationAllowed(g: G, player: PlayerId, o: GameObject, c: Chars, ab: ScriptAbility, idx: number): boolean {
   const p = ab.params;
   const s = g.s;
-  const zones = (p.ActivationZone ?? 'Battlefield').toLowerCase().split(',').map((z) => z.trim());
+  // Forecast (702.57): from your hand, only during your upkeep and only once each turn
+  if (p.Forecast === 'True' && (s.step !== 'upkeep' || s.activePlayer !== player || (s.abilityUses[`act:${o.id}:${idx}@${s.turn}`] ?? 0) >= 1)) return false;
+  const zones = (p.ActivationZone ?? (p.Forecast === 'True' ? 'Hand' : 'Battlefield')).toLowerCase().split(',').map((z) => z.trim());
   if (!zones.includes(o.zone)) return false;
   if (p.Activator) {
     if (o.zone !== 'battlefield' || !matchesFilter(filterCtxFor(g, o.controller, o, c.svars), p.Activator, player)) return false;
@@ -1625,7 +1628,7 @@ export function activationAllowed(g: G, player: PlayerId, o: GameObject, c: Char
   if (!mana) {
     const loyalty = pc.parts.some((x) => (x.t === 'subCounter' || x.t === 'addCounter') && x.counter === 'LOYALTY');
     if (p.SorcerySpeed === 'True' || loyalty || p.Planeswalker === 'True') {
-      if (!sorceryTiming(g, player)) return false;
+      if (!sorceryTiming(g, player) && !queryStatic(g, 'CastWithFlash', o, { player, ability: ab })) return false;
     }
     if (loyalty && (s.abilityUses[`pw:${o.id}@${s.turn}`] ?? 0) >= (queryStatic(g, 'NumLoyaltyAct', o) ? 2 : 1)) return false;
   }

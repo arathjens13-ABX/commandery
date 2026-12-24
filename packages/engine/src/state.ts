@@ -198,6 +198,8 @@ export interface Mods {
   /** CantHaveKeyword$: removed after every other ability-layer effect, so later grants don't stick (Arcane Lighthouse) */
   cantHaveKeywords?: string[];
   removeAllAbilities?: boolean;
+  /** Loses every ability that is not a mana ability (Blood Sun). */
+  removeNonMana?: boolean;
   /** "becomes a ... named Vitu-Ghazi" (Animate Name$) */
   setName?: string;
   /** Raw lines of activated abilities it loses (Licids: "loses this ability") */

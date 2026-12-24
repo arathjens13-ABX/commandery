@@ -37,6 +37,8 @@ export interface MoveOpts {
   cast?: GameObject['cast'];
   /** Cause: 'destroy' | 'sacrifice' | 'discard' | 'draw' | 'mill' | 'state' ... (events use it). */
   cause?: string;
+  /** discarded / sacrificed / moved to pay a cost, not by what a spell or ability does */
+  asCost?: boolean;
   /** Skip replacement effects entirely (used by manual tools & internal setup). */
   raw?: boolean;
   /** Attach to this object when entering (auras). */
@@ -284,7 +286,7 @@ function finishMove(g: G, old: GameObject, lki: LKI, from: ZoneName, dest: ZoneN
   g.touch();
   recordMove(g, old, lki, from, dest, noo.id, opts.cause);
   if (noo.commanderKey && (dest === 'graveyard' || dest === 'exile')) s.cmdrZoneCheck.push(noo.id);
-  const ev: GameEvent = { type: 'ChangesZone', card: noo.id, oldId: old.id, cardLki: lki, from, to: dest, player: old.controller, extra: { cause: opts.cause, byCtrl: g.resolvingCtrl } };
+  const ev: GameEvent = { type: 'ChangesZone', card: noo.id, oldId: old.id, cardLki: lki, from, to: dest, player: old.controller, extra: { cause: opts.cause, byCtrl: g.resolvingCtrl, bySource: g.resolvingSource } };
   if (g.simul && from === 'battlefield') { g.simul.events.push(ev); g.simul.lkis.push(lki); } else emit(g, ev);
   // "enters with N counters" counts as counters being put on it (Saga chapter I, Evolve-style counter triggers)
   if (dest === 'battlefield') for (const [ct, n] of Object.entries(noo.counters)) if (n > 0 && ct !== 'LOYALTY' && ct !== 'DEFENSE') emit(g, { type: 'CounterAdded', card: noo.id, amount: n, player: noo.controller, extra: { counter: ct, old: ct === 'LORE' && noo.cardId && g.face(noo).keywords.includes('Read ahead') ? n - 1 : 0, new: n, etb: true, placer: noo.controller } });
@@ -624,10 +626,11 @@ export function* drawCards(g: G, player: PlayerId, n: number): Gen<GameObject[]>
         continue;
       }
     }
-    const top = lib[lib.length - 1];
+    const top = queryStatic(g, 'DrawFromBottom', player) ? lib[0] : lib[lib.length - 1];
     const o = yield* moveObject(g, top, 'hand', { cause: 'draw' });
     if (o) {
       o.drawnTurn = g.s.turn;
+      if (firstInDrawStep) { const t = (g.s.turnInfo.tally ??= {}); t[`drawstep:${player}`] = 1; }
       p.cardsDrawn++;
       out.push(o);
       emit(g, { type: 'Drawn', card: o.id, player, extra: { firstInDrawStep } });

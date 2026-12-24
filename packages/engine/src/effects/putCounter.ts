@@ -28,7 +28,7 @@ export function* putCountersOn(ctx: Ctx, ref: TargetRef, type: string, n: number
 }
 
 registerEffect('PutCounter', {
-  handledParams: ['SharedKeywords', 'SharedKeywordsZone', 'SharedRestrictions', 'CounterType', 'CounterNum', 'Defined', 'ValidTgts', 'Placer', 'ETB', 'SpellDescription', 'RememberAmount', 'CounterTypePerDefined', 'Monstrosity', 'UpTo', 'MaxFromEffect', 'Choices', 'ChoiceAmount', 'MinChoiceAmount', 'ChoiceTitle', 'DividedAsYouChoose', 'Bolster', 'Adapt', 'Support', 'EachFromSource', 'CounterTypes', 'ChoiceOptional', 'CounterNumPerDefined', 'TriggeredCounterMap', 'UniqueType', 'RandomType', 'PutOnDefined', 'OnlyNewKind', 'PutOnEachOther', 'EachExistingCounter', 'RemovePhase'],
+  handledParams: ['SharedKeywords', 'SharedKeywordsZone', 'SharedRestrictions', 'CounterType', 'CounterNum', 'Defined', 'ValidTgts', 'Placer', 'ETB', 'SpellDescription', 'RememberAmount', 'CounterTypePerDefined', 'Monstrosity', 'UpTo', 'MaxFromEffect', 'Choices', 'ChoiceAmount', 'MinChoiceAmount', 'ChoiceTitle', 'DividedAsYouChoose', 'DividedUpTo', 'Bolster', 'Adapt', 'Support', 'EachFromSource', 'CounterTypes', 'ChoiceOptional', 'CounterNumPerDefined', 'TriggeredCounterMap', 'UniqueType', 'RandomType', 'PutOnDefined', 'OnlyNewKind', 'PutOnEachOther', 'EachExistingCounter', 'RemovePhase'],
   aiKind: 'counters',
   *resolve(ctx, ab) {
     ctx.scratch.removeAtCleanup = ab.params.RemovePhase === 'Cleanup';
@@ -217,7 +217,7 @@ registerEffect('PutCounter', {
     const p = ab.params;
     // "Distribute N +1/+1 counters among any number of creatures you control" / "put a counter on each of up to N creatures"
     if (p.Choices) {
-      const fc = filterCtxFor(g, ctx.controller, ctx.source ?? ctx.sourceLki?.obj, ctx.svars);
+      const fc = filterCtxFor(g, ctx.controller, ctx.source ?? ctx.sourceLki?.obj, ctx.svars); fc.event = ctx.event;
       fc.remembered = ctx.remembered; fc.targets = ctx.targets; fc.x = ctx.x; fc.scratch = ctx.scratch;
       const pool = g.inZone('battlefield').filter((o) => matchesFilter(fc, p.Choices!, o));
       const max = p.ChoiceAmount !== undefined ? (p.ChoiceAmount === 'Any' ? pool.length : evalNum(ctx, p.ChoiceAmount)) : 1;
@@ -248,6 +248,32 @@ registerEffect('PutCounter', {
     if (p.UpTo === 'True' && n > 0) {
       const resp = yield { kind: 'chooseNumber', purpose: 'other', player: ctx.controller, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: how many ${type} counters? (up to ${n})`, min: 0, max: n, cancellable: false };
       n = resp.kind === 'number' ? Math.max(0, Math.min(n, resp.value)) : n;
+    }
+    // "distribute four +1/+1 counters among any number of target creatures": the total is shared out, not put on each
+    if (p.DividedAsYouChoose !== undefined && p.ValidTgts !== undefined) {
+      let total = num(ctx, ab, 'DividedAsYouChoose', n);
+      const live = subjects(ctx, ab, 'Self').objects.filter((o) => g.obj(o.id));
+      if (!live.length || total <= 0) return;
+      // "up to that many" (Lathiel)
+      if (p.DividedUpTo === 'True') {
+        const low = Math.min(live.length, total);
+        const resp = yield { kind: 'chooseNumber', purpose: 'other', player: ctx.controller, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: how many ${type} counters in total? (up to ${total})`, min: low, max: total, cancellable: false };
+        total = resp.kind === 'number' ? Math.max(low, Math.min(total, resp.value)) : total;
+      }
+      const amounts = new Map<string, number>(live.map((o, i) => [o.id, i === 0 ? Math.max(1, total - live.length + 1) : i < total ? 1 : 0]));
+      if (live.length > 1 && total > live.length) {
+        const resp = yield { kind: 'distribute', player: ctx.controller, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: divide ${total} counters`, total, targets: live.map((o) => ({ ref: { kind: 'object', id: o.id } as TargetRef, min: 1 })) } as never;
+        const r = resp as { kind: string; amounts?: { ref: TargetRef; amount: number }[] };
+        if (r.kind === 'distribute' && r.amounts) for (const x of r.amounts) amounts.set(x.ref.id, Math.max(0, x.amount));
+      }
+      for (const o of live) {
+        const k0 = amounts.get(o.id) ?? 0;
+        if (k0 <= 0) continue;
+        const k = yield* putCountersOn(ctx, { kind: 'object', id: o.id }, type, k0);
+        rememberNumber(ctx, ab, k);
+        if (k) g.log(`${ctx.sourceName} puts ${k} ${type} counter${k > 1 ? 's' : ''} on ${g.r(o.id)}.`);
+      }
+      return;
     }
     const sub = subjects(ctx, ab, 'Self');
     // "put your choice of a vigilance, reach or trample counter on it" (CounterType$ A,B,C: chosen for each object)
@@ -330,7 +356,7 @@ registerEffect('RemoveCounterAll', {
   handledParams: ['ValidCards', 'CounterType', 'AllCounters', 'CounterNum', 'ValidZone', 'RememberAmount', 'AllCounterTypes'],
   *resolve(ctx, ab) {
     const g = ctx.g;
-    const fc = filterCtxFor(g, ctx.controller, ctx.source ?? ctx.sourceLki?.obj, ctx.svars);
+    const fc = filterCtxFor(g, ctx.controller, ctx.source ?? ctx.sourceLki?.obj, ctx.svars); fc.event = ctx.event;
     fc.remembered = ctx.remembered; fc.targets = ctx.targets; fc.x = ctx.x; fc.scratch = ctx.scratch;
     const zones = (ab.params.ValidZone ?? 'Battlefield').split(',').map((z) => z.trim().toLowerCase()) as 'battlefield'[];
     // "remove all counters from all permanents" (AllCounterTypes$: Aether Snap)

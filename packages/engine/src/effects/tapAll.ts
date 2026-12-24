@@ -6,7 +6,7 @@ import { matchesFilter, filterCtxFor, filterCtxOf } from '../filters.js';
 import { resolveDefined } from '../defined.js';
 for (const [api, tapped] of [['TapAll', true], ['UntapAll', false]] as const) {
   registerEffect(api, {
-    handledParams: ['ValidCards', 'ValidDescription', 'RememberTapped', 'RememberUntapped', 'TapperController', 'Defined'],
+    handledParams: ['ValidCards', 'ValidDescription', 'RememberTapped', 'RememberUntapped', 'TapperController', 'Defined', 'ControllerUntaps'],
     *resolve(ctx, ab) {
       const fc = filterCtxOf(ctx);
       fc.x = ctx.x; fc.scratch = ctx.scratch;

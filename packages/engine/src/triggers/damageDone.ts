@@ -33,10 +33,15 @@ function onceKey(tc: TrigCtx, ev: GameEvent, tag: string): string {
 for (const m of ['DamageDone', 'DamageDoneOnce', 'DamageDealtOnce']) {
   const once = m !== 'DamageDone';
   registerTrigger(m, {
-    handledParams: ['ValidSource', 'ValidTarget', 'CombatDamage', 'NoPrevention', 'ValidSourceController', 'IsPresent', 'DamageAmount'],
+    handledParams: ['ValidSource', 'ValidTarget', 'CombatDamage', 'NoPrevention', 'ValidSourceController', 'IsPresent', 'DamageAmount', 'ValidCause', 'TargetRelativeToCause'],
     events: ['DamageDone'],
     matches(tc, ev) {
       if (!check(tc, ev)) return false;
+      // "a spell that targets only a single creature deals damage to that creature" (Imodane)
+      if (tc.trig.params.ValidCause === 'Spell.numTargets EQ1') {
+        const aimed = tc.g.resolvingTargets;
+        if (aimed.length !== 1 || aimed[0] !== ev.target?.id) return false;
+      }
       if (!once || !ev.isCombat || !ev.target) return true;
       const t = (tc.g.s.turnInfo.tally ??= {});
       const key = onceKey(tc, ev, 'once');

@@ -41,7 +41,8 @@ export function* applyReplacements(g: G, ev0: GameEvent): Gen<ReplOutcome> {
         if (used.has(key)) continue;
         const h = getReplacement(r.api);
         if (!h) continue;
-        const zone = r.params.ActiveZones ?? r.params.EffectZone;
+        // a commander waiting in the command zone replaces nothing unless the line says it works from there
+        const zone = r.params.ActiveZones ?? r.params.EffectZone ?? (o.zone === 'command' && !o.variant && !o.isToken ? 'Battlefield' : undefined);
         if (zone && !zone.toLowerCase().split(',').includes(o.zone) && !(o.id === ev.card)) continue;
         if (!zone && o.zone !== 'battlefield' && o.zone !== 'command' && o.id !== ev.card) continue;
         const rc = { g, source: o, controller: o.controller, repl: r, svars: c.svars };

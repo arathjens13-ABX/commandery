@@ -1,3 +1,6 @@
+import type { TrigCtx } from '../registry.js';
+import type { GameEvent } from '../state.js';
+import type { PlayerId } from '@commandery/shared';
 import type { ObjectId } from '@commandery/shared';
 // Smaller trigger modes sharing the same matcher shape.
 import { registerTrigger } from '../registry.js';
@@ -7,13 +10,16 @@ import { trigFc } from './common.js';
 import { spellSaMatches } from './spellCast.js';
 
 registerTrigger('Sacrificed', { handledParams: ['ValidCard', 'ValidPlayer'], events: ['Sacrificed'], matches(tc, ev) { return validCard(tc, ev) && validPlayer(tc, ev, 'ValidPlayer', ev.player); } });
-registerTrigger('Discarded', { handledParams: ['ValidCard', 'ValidPlayer'], events: ['Discarded'], matches(tc, ev) { return validCard(tc, ev) && validPlayer(tc, ev, 'ValidPlayer', ev.player); } });
+// "When a spell or ability an opponent controls causes you to discard it" (ValidCause$ SpellAbility.OppCtrl): this was ignored
+const causedByOpponent = (tc: TrigCtx, ev: GameEvent): boolean => tc.trig.params.ValidCause !== 'SpellAbility.OppCtrl'
+  || (!ev.extra?.asCost && !!tc.g.resolvingCtrl && !!ev.player && tc.g.opponents(ev.player).includes(tc.g.resolvingCtrl as PlayerId));
+registerTrigger('Discarded', { handledParams: ['ValidCard', 'ValidPlayer', 'ValidCause'], events: ['Discarded'], matches(tc, ev) { return validCard(tc, ev) && validPlayer(tc, ev, 'ValidPlayer', ev.player) && causedByOpponent(tc, ev); } });
 // "Whenever you discard one or more cards": once per batch; ValidCard keeps only matching cards and TriggerCount$Amount counts them
 registerTrigger('DiscardedAll', {
-  handledParams: ['ValidCard', 'ValidPlayer'],
+  handledParams: ['ValidCard', 'ValidPlayer', 'ValidCause'],
   events: ['DiscardedAll'],
   matches(tc, ev) {
-    if (!validPlayer(tc, ev, 'ValidPlayer', ev.player)) return false;
+    if (!validPlayer(tc, ev, 'ValidPlayer', ev.player) || !causedByOpponent(tc, ev)) return false;
     const vc = tc.trig.params.ValidCard;
     if (!vc) return true;
     const fc = trigFc(tc, ev);
@@ -47,9 +53,11 @@ registerTrigger('LifeGained', {
 });
 registerTrigger('LifeLost', { handledParams: ['ValidPlayer', 'ValidSource'], events: ['LifeLost'], matches(tc, ev) { return validPlayer(tc, ev, 'ValidPlayer', ev.player); } });
 registerTrigger('CounterAdded', {
-  handledParams: ['ValidCard', 'CounterType', 'ValidPlayer', 'ChapterNum', 'LastChapter', 'CounterAmount'],
+  handledParams: ['ValidCard', 'CounterType', 'ValidPlayer', 'ChapterNum', 'LastChapter', 'CounterAmount', 'ValidSource'],
   events: ['CounterAdded'],
   matches(tc, ev) {
+    // "Whenever you put a counter on ..." (ValidSource$ You): counters an opponent puts there do not count
+    if (tc.trig.params.ValidSource === 'You' && ev.extra?.placer !== tc.controller) return false;
     const t = tc.trig.params.CounterType;
     if (t && (ev.extra?.counter as string | undefined) !== t) return false;
     const ch = tc.trig.params.ChapterNum;
@@ -74,7 +82,10 @@ registerTrigger('CounterAdded', {
   },
 });
 // Attacker$ True/False: "becomes tapped, if it isn't being declared as an attacker" (Verity Circle, Rhoda)
-registerTrigger('Taps', { handledParams: ['ValidCard', 'Attacker'], events: ['Taps'], matches(tc, ev) { const a = tc.trig.params.Attacker; if (a && (a === 'True') !== !!ev.extra?.attacker) return false; return validCard(tc, ev); } });
+registerTrigger('Taps', { handledParams: ['ValidCard', 'Attacker', 'ValidPlayer'], events: ['Taps'], matches(tc, ev) {
+  // "Whenever you tap a creature an opponent controls": by your spell or ability, not their own attack or cost
+  if (tc.trig.params.ValidPlayer === 'You' && tc.g.resolvingCtrl !== tc.controller) return false;
+  const a = tc.trig.params.Attacker; if (a && (a === 'True') !== !!ev.extra?.attacker) return false; return validCard(tc, ev); } });
 // Phase$ Untap: "becomes untapped during your untap step" (The Ninth Doctor)
 registerTrigger('Untaps', { handledParams: ['ValidCard', 'Phase'], events: ['Untaps'], matches(tc, ev) { return (!tc.trig.params.Phase || tc.g.s.step === tc.trig.params.Phase.toLowerCase()) && validCard(tc, ev); } });
 registerTrigger('AbilityResolves', {

@@ -135,8 +135,14 @@ export function* resolveTop(g: G): Gen<void> {
   // who controls the spell or ability that is resolving now ("whenever a spell or ability you control exiles ...")
   const prev = g.resolvingCtrl;
   g.resolvingCtrl = item.controller;
+  const prevSource = g.resolvingSource;
+  g.resolvingSource = item.sourceId;
+  const prevCycling = g.resolvingCycling;
+  g.resolvingCycling = item.kind === 'activated' && item.ability.params.Cycling === 'True';
+  const prevTargets = g.resolvingTargets;
+  g.resolvingTargets = [...new Set(Object.values(item.targets ?? {}).flat().map((t) => t.id))];
   g.watch?.before(item);
-  try { yield* resolveTopInner(g); } finally { g.resolvingCtrl = prev; }
+  try { yield* resolveTopInner(g); } finally { g.resolvingTargets = prevTargets; g.resolvingCtrl = prev; g.resolvingSource = prevSource; g.resolvingCycling = prevCycling; }
   g.watch?.after(item);
 }
 function* resolveTopInner(g: G): Gen<void> {
@@ -164,7 +170,8 @@ function* resolveTopInner(g: G): Gen<void> {
   }
   const chain = chainOf(item.svars, item.ability);
   const { fizzled } = recheckTargets(ctx, chain);
-  if (fizzled) {
+  // CantFizzle$: the rest still happens with its target gone (Gilded Drake sacrifices itself)
+  if (fizzled && !chain.some((e) => e.ab.params.CantFizzle === 'True')) {
     g.log(`${item.sourceName}'s ability fizzles (no legal targets).`);
     return;
   }
@@ -216,7 +223,8 @@ function* resolveSpell(g: G, item: StackItem, ctx: ReturnType<typeof ctxFromItem
   const bestow = item.alt === 'bestow' || item.alt === 'mutate';
   if (item.targets['__aura'] && !bestow) chain.push({ key: '__aura', ab: { kind: 'SP', api: '__Aura', params: { ValidTgts: auraSpecOf(c) }, raw: '' } });
   const { fizzled } = recheckTargets(ctx, chain);
-  if (fizzled) {
+  // CantFizzle$: the rest still happens with its target gone (Gilded Drake sacrifices itself)
+  if (fizzled && !chain.some((e) => e.ab.params.CantFizzle === 'True')) {
     g.log(`${g.r(obj)} fizzles (all targets illegal).`);
     yield* moveObject(g, obj.id, 'graveyard', { cause: 'fizzle', raw: false });
     return;

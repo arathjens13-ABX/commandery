@@ -86,7 +86,7 @@ export function parseFilter(spec: string): ParsedAlt[] {
   let r = parseCache.get(spec);
   if (r) return r;
   // a comma inside a card name is written "; " ("namedBruna; the Fading Light"): that is not another alternative
-  r = splitTop(spec.replace(/((?:named|sharesNameWith )[^,.+;]*); /g, '$1 '), /[,;]/).map((alt) => {
+  r = splitTop(spec.replace('HasCardsInCommand_Effect.named', 'HasCardsInCommand_Effect_named').replace(/((?:named|sharesNameWith )[^,.+;]*); /g, '$1 '), /[,;]/).map((alt) => {
     alt = alt.trim();
     // an inner filter handed on by a property word ("Card~Self")
     alt = alt.replace(/^(Card|Creature|Permanent|Artifact|Land|Enchantment|Equipment)~/, '$1.');
@@ -253,6 +253,8 @@ function propMatches(fc: FilterCtx, text: string, cand: GameObject | PlayerId): 
 /** True if every prop and type word in `spec` is understood (used by cardSupport). Returns unknown props. */
 export function unknownFilterParts(spec: string): string[] {
   const out: string[] = [];
+  // read whole by the CantBlockBy static (Nightkin Ambusher)
+  if (spec === 'Player.Condition Counters.RAD') return out;
   for (const alt of parseFilter(spec)) {
     const saSpec = ['Activated', 'SpellAbility', 'Ability'].includes(alt.type.trim());
     for (const p of alt.props) {
@@ -260,7 +262,7 @@ export function unknownFilterParts(spec: string): string[] {
       if (t.startsWith('!')) t = t.slice(1);
       // ability filters (ValidSA$ Activated.Equip): see triggers/abilityCast.ts saMatches
       // ValidSA$ Spell.MayPlaySource / Spell.Kicked ... on cast triggers: see triggers/spellCast.ts spellSaMatches
-      if (alt.type.trim() === 'Spell' && ['MayPlaySource', 'Kicked', 'Warp', 'singleTarget', 'ManaFromCard', 'StrictlySelf'].includes(t) || /^numTargets (EQ|GE|LE)\d+$/.test(t)) continue;
+      if (alt.type.trim() === 'Spell' && ['MayPlaySource', 'Kicked', 'Flashback', 'Dash', 'Blitz', 'Warp', 'singleTarget', 'ManaFromCard', 'StrictlySelf'].includes(t) || /^numTargets (EQ|GE|LE)\d+$/.test(t)) continue;
       if (saSpec) { if (SA_PROPS.has(t) || /^ManaSpent ?(GE|LE|EQ)\d+$/.test(t)) continue; out.push(t); continue; }
       if (alt.type.trim() === 'Triggered' && t === 'LastChapter') continue;
       if (getFilterProp(t)) continue;

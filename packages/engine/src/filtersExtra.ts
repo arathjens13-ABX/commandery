@@ -1,3 +1,4 @@
+import { queryStatic } from './statics.js';
 // Additional Forge filter props (WS-C1). Each prop here has real semantics; unknown ones stay unregistered so cards report them.
 import { registerFilterProp, registerFilterPropPrefix } from './registry.js';
 import { matchesFilter, definedSetHas, DEFINED_WORDS, definedSet, isPlayerCand, charsOf, asObject as obj, type FilterCtx } from './filters.js';
@@ -10,6 +11,7 @@ import { goaders } from './combat.js';
 import { baseChars, isCreatureSubtype } from './characteristics.js';
 import { auraLegal } from './sba.js';
 import { hasProtectionFrom } from './ops.js';
+import { canTargetObject } from './targeting.js';
 const r = registerFilterProp;
 const ZONES = ['Battlefield', 'Graveyard', 'Hand', 'Stack', 'Exile', 'Library', 'Command'];
 for (const z of ZONES) r('inZone' + z, (_fc, c) => !!obj(c) && obj(c)!.zone === z.toLowerCase());
@@ -256,6 +258,16 @@ r('YouDontOwn', (fc, c) => { const o = obj(c); return !!o && o.owner !== fc.cont
 r('YourTeamCtrl', (fc, c) => { const o = obj(c); return o ? o.controller === fc.controller : c === fc.controller; });
 r('ActivePlayerCtrl', (fc, c) => { const o = obj(c); return o ? o.controller === fc.g.s.activePlayer : c === fc.g.s.activePlayer; });
 // controlled by the player the source is attacking (or the triggering event's defender)
+// "each creature that player controls", for the attacker being repeated over (Holga)
+r('DefenderCtrlForRemembered', (fc, c) => {
+  const o = obj(c);
+  if (!o) return false;
+  return (fc.remembered ?? []).some((id) => {
+    const d = fc.g.s.combat?.attackers.find((a) => a.id === id)?.defender;
+    if (!d) return false;
+    return o.controller === (fc.g.s.lists[d as never] ? d : fc.g.obj(d)?.controller);
+  });
+});
 r('DefenderCtrl', (fc, c) => {
   const o = obj(c); if (!o) return false;
   const ev = fc.event as { defender?: { kind: string; id: string } } | undefined;
@@ -283,7 +295,9 @@ registerFilterPropPrefix('attacking ', (fc, c, arg) => {
   const a = fc.g.s.combat?.attackers.find((x) => x.id === c.id);
   if (!a) return false;
   const spec = arg.replace(/~/g, '.');
-  return matchesFilter(fc, spec.includes('.') ? spec : `Player.${spec}`, a.defender);
+  // "attacking Player": any player, not their planeswalkers
+  if (spec === 'Player') return !!fc.g.s.lists[a.defender as never];
+return matchesFilter(fc, spec.includes('.') ? spec : `Player.${spec}`, a.defender);
 });
 
 // "Card.CastSa Spell.MayPlaySource": the spell was cast with the permission this object grants (Edgar, Jaya's emblem);
@@ -514,6 +528,25 @@ r('BottomLibrary', (fc, c) => { const o = obj(c); return !!o && o.zone === 'libr
 r('ChosenColorSource', (fc, c) => { const o = obj(c); const want = fc.source?.chosen.color; return !!o && !!want && chars(fc.g, o).colors.includes(want as never); });
 r('NotDefinedTriggeredCard', (fc, c) => { const o = obj(c); const t = (fc as { event?: { card?: string; oldId?: string } }).event; return !!o && (!t || (o.id !== t.card && o.id !== t.oldId)); });
 
+// "Time Lord" is one creature type with a space in it (TARDIS)
+r('Time Lord', (fc, c) => { const o = obj(c); return !!o && (charsOf(fc, o).allCreatureTypes || charsOf(fc, o).subtypes.includes('Time Lord')); });
+// "creature card in your graveyard" counted while this card is still entering (Dermotaxi, Ashiok): itself doesn't count
+r('NotDefinedReplacedSimultaneousETB', (fc, c) => { const o = obj(c); return !!o && o.id !== fc.source?.id; });
+r('NotDefinedTriggeredAttackers', (fc, c) => { const o = obj(c); const ev = (fc as { event?: { attackers?: string[] } }).event; return !!o && !(ev?.attackers ?? []).includes(o.id); });
+// "destroy the creature the enchanted Equipment is attached to" (Artificer's Hex)
+r('EquippedByEnchanted', (fc, c) => { const o = obj(c); const eq = fc.source?.attachedTo ? fc.g.s.objects[fc.source.attachedTo] : undefined; return !!o && eq?.attachedTo === o.id; });
+// "any number of other creatures that spell could target" (Feather, Radiant Arbiter)
+r('CanBeTargetedByTriggeredSpellAbility', (fc, c) => {
+  const o = obj(c); if (!o) return false;
+  const ev = (fc as { event?: { stackId?: string; card?: string } }).event;
+  const item = fc.g.s.stack.find((i) => i.id === (ev?.stackId ?? ev?.card));
+  if (!item) return false;
+  const spell = fc.g.obj(item.sourceId);
+  const valid = item.ability.params.ValidTgts;
+  if (valid && !matchesFilter({ ...fc, controller: item.controller, source: spell, selfIds: [item.sourceId] }, valid, o)) return false;
+  return canTargetObject(fc.g, o, item.controller, spell);
+});
+
 // "when CARDNAME phases out" (Ertai's Familiar)
 r('phasedOutSelf', (fc, c) => !!fc.source && obj(c)?.id === fc.source.id);
 
@@ -556,3 +589,9 @@ r('Above', (fc, c) => { const me = graveAt(fc, fc.source?.id), x = graveAt(fc, t
 r('DirectlyAbove', (fc, c) => { const me = graveAt(fc, fc.source?.id), x = graveAt(fc, typeof c === 'string' ? c : c.id); return !!me && !!x && x.o.owner === me.o.owner && x.i === me.i + 1; });
 r('ThisTurnCast', (fc, c) => { const o = typeof c === 'string' ? undefined : c; return !!o?.cast && fc.g.s.turnInfo.entered.some((e) => e.id === o.id); });
 r('FortifiedBy', (fc, c) => { const o = typeof c === 'string' ? undefined : c; const src = fc.source; return !!o && !!src && (src.attachedTo === o.id || (src.lastAttachedTo === o.id && !fc.g.s.objects[o.id])); });
+
+// excluded while targets are chosen (targeting.ts otherThanParent)
+r('NotDefinedParentTarget', () => true);
+// Staff Room: "turn it face up if it can be", "put a counter on it if it can have one"
+r('canBeTurnedFaceUp', (fc, c) => { const o = obj(c); if (!o?.faceDown) return false; const f = fc.g.def(o)?.faces[0]; return !!f && ((f.types.cardTypes.includes('Creature') && !!f.manaCost) || f.keywords.some((k) => /^(Morph|Megamorph|Disguise)\b/.test(k))); });
+registerFilterPropPrefix('canReceiveCounters ', (fc, c, arg) => { const o = obj(c); return !!o && o.zone === 'battlefield' && !queryStatic(fc.g, 'CantPutCounter', o, { counter: arg }); });

@@ -1,3 +1,4 @@
+import { chars } from '../characteristics.js';
 import { nextInDirection } from '../effects/endTurn.js';
 import { registerStatic } from '../registry.js';
 import { matchSubject } from './common.js';
@@ -42,12 +43,19 @@ registerStatic('CantBlock', {
   },
 });
 registerStatic('CantBlockBy', {
-  handledParams: ['ValidAttacker', 'ValidBlocker', 'EffectZone', 'Description', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone'],
+  handledParams: ['ValidAttacker', 'ValidBlocker', 'ValidDefender', 'ValidAttackerRelative', 'EffectZone', 'Description', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone'],
   applies(sc, subject, extra) {
     // subject = attacker; extra.blocker = candidate blocker
     if (!subject || typeof subject === 'string') return false;
     const blocker = extra?.blocker as GameObject | undefined;
     if (!blocker) return false;
+    const { ValidDefender, ValidAttackerRelative, ValidBlockerRelative } = sc.st.params;
+    // "can't be blocked as long as defending player has a rad counter" (it was always unblockable)
+    if (ValidDefender && !(ValidDefender === 'Player.Condition Counters.RAD' && (sc.g.player(blocker.controller).counters.RAD ?? 0) > 0)) return false;
+    // "can't block creatures with power equal to or greater than its toughness" (Ironclaw Curse stopped every block)
+    if (ValidAttackerRelative && !(ValidAttackerRelative === 'Creature.powerGEIronclawX' && (chars(sc.g, subject).power ?? 0) >= (chars(sc.g, blocker).toughness ?? 0))) return false;
+    // sectors (Space Beleren) are not modelled
+    if (ValidBlockerRelative) return false;
     return matchSubject(sc, 'ValidAttacker', subject) && matchSubject(sc, 'ValidBlocker', blocker);
   },
 });
@@ -62,7 +70,7 @@ registerStatic('MustAttack', {
 
 // "Creatures can't attack you unless their controller pays {2} for each ..." (Propaganda, Ghostly Prison): combat.ts payAttackTaxes
 registerStatic('CantAttackUnless', {
-  handledParams: ['ValidCard', 'Target', 'Cost', 'EffectZone', 'Description', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone'],
+  handledParams: ['ValidCard', 'Target', 'Cost', 'RememberingAttacker', 'EffectZone', 'Description', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone'],
   applies(sc, subject, extra) {
     if (!subject || typeof subject === 'string') return false;
     if (!matchSubject(sc, 'ValidCard', subject)) return false;
@@ -97,8 +105,16 @@ registerStatic('MustBlock', {
 
 // "Players can't play lands" (Worms, Solitary Confinement-likes); checked by cast.ts canPlayLandNow / effects/play.ts
 registerStatic('CantPlayLand', {
-  handledParams: ['Player', 'Origin', 'EffectZone', 'Description', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone'],
-  applies(sc, subject) { return typeof subject === 'string' && matchSubject(sc, 'Player', subject); },
+  handledParams: ['Player', 'Origin', 'ValidCard', 'EffectZone', 'Description', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone'],
+  applies(sc, subject, extra) {
+    if (typeof subject !== 'string' || !matchSubject(sc, 'Player', subject)) return false;
+    const { Origin, ValidCard } = sc.st.params;
+    if (!Origin && !ValidCard) return true;
+    // "can't play land cards from graveyards" / "lands with the chosen name": only that land is stopped (these stopped every land)
+    const card = extra?.card as GameObject | undefined;
+    if (!card) return false;
+    return (!Origin || Origin.toLowerCase().split(',').includes(card.zone)) && matchSubject(sc, 'ValidCard', card);
+  },
 });
 
 // "Untap CARDNAME during each other player's untap step" (turn.ts untapStep)
@@ -110,6 +126,27 @@ registerStatic('UntapOtherPlayer', {
 // "<permanents> can't be sacrificed" / "Spells and abilities your opponents control can't cause you to sacrifice permanents"
 // (extra: forCost, causeController, triggered). Checked by effects/sacrifice*.ts and costs.ts.
 registerStatic('CantSacrifice', {
+  handledParams: ['ValidCard', 'ValidCause', 'ForCost', 'EffectZone', 'ActiveZones', 'Secondary', 'Description', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone'],
+  applies(sc, subject, extra) {
+    if (!subject || typeof subject === 'string' || !matchSubject(sc, 'ValidCard', subject)) return false;
+    const forCost = !!extra?.forCost;
+    if (sc.st.params.ForCost === 'False' && forCost) return false;
+    const vc = sc.st.params.ValidCause;
+    // "to cast spells or activate abilities" (Angel of Jubilation): costs only, not ones paid while something resolves
+    if (vc && sc.st.params.ForCost === 'True') return forCost && sc.g.resolvingCtrl === undefined;
+    if (vc) {
+      if (forCost) return false;
+      const cc = extra?.causeController as string | undefined;
+      if (!cc) return false;
+      if (/OppCtrl/.test(vc) && !sc.g.opponents(sc.controller).includes(cc)) return false;
+      if (/YouCtrl/.test(vc) && cc !== sc.controller) return false;
+      if (/^Triggered/.test(vc) && !extra?.triggered) return false;
+    }
+    return true;
+  },
+});
+// "can't cause you to sacrifice or exile" (The Master, Multiplied): the exile half; checked by effects/changeZone.ts
+registerStatic('CantExile', {
   handledParams: ['ValidCard', 'ValidCause', 'ForCost', 'EffectZone', 'ActiveZones', 'Secondary', 'Description', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone'],
   applies(sc, subject, extra) {
     if (!subject || typeof subject === 'string' || !matchSubject(sc, 'ValidCard', subject)) return false;

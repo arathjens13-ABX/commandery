@@ -82,12 +82,11 @@ function describe(g: G, ts: TargetRef[]): string {
 }
 
 registerEffect('CopySpellAbility', {
-  handledParams: ['Defined', 'ValidTgts', 'TargetType', 'MayChooseTarget', 'Amount', 'Controller', 'Optional', 'TgtPrompt', 'ValidTgtsDesc', 'RememberCopies', 'RememberNewCard', 'AILogic', 'StackDescription', 'CopyForEachCanTarget', 'ChooseOnlyOne', 'NonLegendary', 'SetColor', 'AddTypes', 'SetPower', 'SetToughness'],
+  handledParams: ['Defined', 'ValidTgts', 'TargetType', 'MayChooseTarget', 'Amount', 'Controller', 'Optional', 'TgtPrompt', 'ValidTgtsDesc', 'RememberCopies', 'RememberNewCard', 'AILogic', 'StackDescription', 'CopyForEachCanTarget', 'ChooseOnlyOne', 'DefinedTarget', 'NonLegendary', 'SetColor', 'AddTypes', 'SetPower', 'SetToughness'],
   aiKind: 'draw',
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;
-    if (p.DefinedTarget) throw new EngineUnsupported('CopySpellAbility variant');
     const edit = { SetColor: p.SetColor, AddTypes: p.AddTypes, SetPower: p.SetPower, SetToughness: p.SetToughness };
     // "then copy all other activated and triggered abilities you control" (Ulalek)
     if (/^ValidStack Ability\.YouCtrl/.test(p.Defined ?? '')) {
@@ -141,6 +140,25 @@ registerEffect('CopySpellAbility', {
         }
         for (const t of cands) {
           const c = yield* copySpellOnStack(g, it, who, { ctx, targets: { [need.key]: [t] }, nonLegendary: p.NonLegendary === 'True', edit });
+          if (c && (p.RememberCopies === 'True' || p.RememberNewCard === 'True')) ctx.remembered.push(c.id);
+        }
+      }
+      return;
+    }
+    // "for each of those creatures, copy that spell. The copy targets that creature" (Feather, Radiant Arbiter)
+    if (p.DefinedTarget) {
+      const chosen = resolveDefined(ctx, p.DefinedTarget).objects;
+      for (const it of items) {
+        const orig = g.obj(it.id);
+        if (!orig) continue;
+        const cx = ctxFor(g, { controller: who, source: orig, svars: it.svars, x: it.x });
+        cx.item = it; cx.modes = it.modes;
+        const need = collectNeeds(cx, it.ability, it.modes).find((nd) => nd.max === 1);
+        if (!need) continue;
+        for (const o of chosen) {
+          const t = need.legal.find((x) => x.kind === 'object' && x.id === o.id);
+          if (!t) continue;
+          const c = yield* copySpellOnStack(g, it, who, { ctx, targets: { [need.key]: [t] }, edit });
           if (c && (p.RememberCopies === 'True' || p.RememberNewCard === 'True')) ctx.remembered.push(c.id);
         }
       }

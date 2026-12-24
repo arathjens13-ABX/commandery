@@ -8,7 +8,7 @@ import { resolveDefined } from '../defined.js';
 import { yesNo } from './util.js';
 
 registerEffect('ChangeTargets', {
-  handledParams: ['TargetType', 'ValidTgts', 'TgtPrompt', 'Defined', 'Optional', 'TgtZone', 'DefinedMagnet', 'ChangeSingleTarget'],
+  handledParams: ['TargetType', 'ValidTgts', 'TgtPrompt', 'Defined', 'Optional', 'TgtZone', 'DefinedMagnet', 'ChangeSingleTarget', 'RandomTarget', 'RandomTargetRestriction'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     const ids = new Set<string>();
@@ -37,7 +37,7 @@ registerEffect('ChangeTargets', {
       // "the new target must be another creature / a player"
       const only = ab.params.TargetRestriction;
       if (only) {
-        const fc = filterCtxFor(g, ctx.controller, ctx.source, ctx.svars);
+        const fc = filterCtxFor(g, ctx.controller, ctx.source, ctx.svars); fc.event = ctx.event;
         needs = needs.map((n) => ({ ...n, legal: n.legal.filter((t) => { const c = t.kind === 'player' ? t.id : g.obj(t.id); return !!c && matchesFilter(fc, only, c); }) }));
         if (needs.some((n) => !n.legal.length)) continue;
       }
@@ -55,6 +55,23 @@ registerEffect('ChangeTargets', {
         const s = slots[pick] ?? slots[0];
         item.targets = { ...item.targets, [s.key]: item.targets[s.key].map((t, i) => (i === s.i ? { kind: 'object' as const, id: magnet } : t)) };
         g.log(`${g.pn(ctx.controller)} changes a target of ${item.sourceName} to ${g.r(magnet)}.`);
+        g.touch();
+        announceTargets(g, item, false, ctx.source ? g.nameOf(ctx.source) : ctx.item?.sourceName);
+        continue;
+      }
+      // "change the target of each to another target chosen at random" (Grip of Chaos, Chef's Kiss)
+      if (ab.params.RandomTarget === 'True') {
+        const only2 = ab.params.RandomTargetRestriction;
+        const fc = filterCtxFor(g, ctx.controller, ctx.source, ctx.svars); fc.event = ctx.event;
+        const next = { ...item.targets };
+        for (const nd of needs) {
+          next[nd.key] = (item.targets[nd.key] ?? []).map((was) => {
+            const pool = nd.legal.filter((t) => t.id !== was.id && (!only2 || (() => { const c = t.kind === 'player' ? t.id : g.obj(t.id); return !!c && matchesFilter(fc, only2, c); })()));
+            return pool.length ? pool[g.int(pool.length)] : was;
+          });
+        }
+        item.targets = next;
+        g.log(`The target${cur.length > 1 ? 's' : ''} of ${item.sourceName} change${cur.length > 1 ? '' : 's'} at random.`);
         g.touch();
         announceTargets(g, item, false, ctx.source ? g.nameOf(ctx.source) : ctx.item?.sourceName);
         continue;

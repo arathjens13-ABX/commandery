@@ -11,6 +11,12 @@ const rp = (prefix: string, pred: (fc: FilterCtx, p: PlayerId, arg: string) => b
   // one particular player (a delayed trigger that waits for their turn)
   registerFilterPropPrefix('PlayerUID_', (_fc, c, arg) => isPlayerCand(c) && c === arg);
 
+// "each opponent dealt combat damage by Gollum": a named mark the player carries (the card script writes ';' for ',')
+rp('HasCardsInCommand_Effect_named', (fc, p, arg) => {
+  const bare = (x: string) => x.replace(/[;,]/g, '');
+  const name = bare(arg.replace(/_GE1$/, ''));
+  return fc.g.s.effects.some((e) => !!e.name && bare(e.name) === name && e.controller === p);
+});
 const countType = (fc: FilterCtx, p: PlayerId, type: string) => fc.g.battlefieldOf(p).filter((o) => charsOf(fc, o).types.includes(type)).length;
 const tally = (fc: FilterCtx, key: string) => fc.g.s.turnInfo.tally?.[key] ?? 0;
 
@@ -65,8 +71,33 @@ rp('controls', (fc, p, a) => {
   if (!a) return false;
   a = a.replace('~', '.');
   const pfc = { ...fc, controller: p };
-  return fc.g.battlefieldOf(p).some((o) => matchesFilter(pfc, a, o));
+  // "controlsElf_EQ0", "controlsLand_GE8": a count of what they control
+  const m = /^(.*)_(GE|LE|EQ|NE|GT|LT)(\w+)$/.exec(a);
+  const n = fc.g.battlefieldOf(p).filter((o) => matchesFilter(pfc, m ? m[1] : a!, o)).length;
+  return m ? cmp(m[2], n, numArg(fc, m[3])) : n > 0;
 });
+
+// "each player who controls the most lands / Wizards" (Tectonic Hellion); "...Only": strictly more than everyone else
+rp('withMost', (fc, p, a) => {
+  const m = /^(?:Type(\w+?)(Only)?|PermanentInPlay|CardsInHand)$/.exec(a);
+  if (!m) return false;
+  const count = (x: PlayerId) => a === 'CardsInHand' ? fc.g.s.lists[x].hand.length
+    : fc.g.battlefieldOf(x).filter((o) => !m[1] || matchesFilter({ ...fc, controller: x }, m[1], o)).length;
+  const mine = count(p);
+  return fc.g.alivePlayers().every((x) => x.id === p || (m[2] ? mine > count(x.id) : mine >= count(x.id)));
+});
+// "who controls more artifacts than you", "... than that player" (ThanTriggeredPlayer)
+for (const head of ['withMore', 'hasMore', 'hasFewer']) rp(head, (fc, p, a) => {
+  const m = /^(Lands|Creatures|Artifacts|Enchantments|Life|CardsInHand|CreaturesInYard)Than(You|TriggeredPlayer)$/.exec(a);
+  if (!m) return false;
+  const other = m[2] === 'You' ? fc.controller : fc.event?.player ?? (fc.event?.target?.kind === 'player' ? fc.event.target.id : undefined);
+  if (!other) return false;
+  const count = (x: PlayerId) => m[1] === 'Life' ? fc.g.player(x).life : m[1] === 'CardsInHand' ? fc.g.s.lists[x].hand.length
+    : m[1] === 'CreaturesInYard' ? fc.g.s.lists[x].graveyard.filter((id) => charsOf(fc, fc.g.mustObj(id)).types.includes('creature')).length
+    : countType(fc, x, m[1].slice(0, -1).toLowerCase());
+  return head === 'hasFewer' ? count(p) < count(other) : count(p) > count(other);
+});
+r('hasMoreLife', (fc, p) => fc.g.player(p).life > fc.g.player(fc.controller).life);
 
 // "players who attacked you during their last turn" (Weathered Sentinels, O-Kagachi)
 r('attackedYouTheirLastTurn', (fc, p) => !!fc.g.s.lastTurnAttacked?.[p]?.includes(fc.controller));

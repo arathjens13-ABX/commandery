@@ -1,3 +1,4 @@
+import { chars } from '../characteristics.js';
 // Replacement `Event$ Draw`: "If you would draw a card, <do something else> instead" (Laboratory Maniac, Jace, Wielder of
 // Mysteries, Notion Thief, Underrealm Lich, Spirit of the Labyrinth-likes, Alhammarret's Archive ...).
 import type { PlayerId } from '@commandery/shared';
@@ -22,7 +23,7 @@ function playerOk(rc: { g: import('../core.js').G; controller: PlayerId; remembe
 }
 
 registerReplacement('Draw', {
-  handledParams: ['ActiveZones', 'ValidPlayer', 'ReplaceWith', 'Description', 'NotFirstCardInDrawStep', 'Optional', 'Secondary', 'EffectOnly', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone', 'PresentPlayer', 'Prevent'],
+  handledParams: ['ActiveZones', 'ValidPlayer', 'ReplaceWith', 'Description', 'NotFirstCardInDrawStep', 'Optional', 'Secondary', 'EffectOnly', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone', 'PresentPlayer', 'Prevent', 'ActivePhases', 'PlayerTurn', 'FirstExtraCardDrawnThisTurn', 'ValidCause'],
   applies(rc, ev) {
     const p = rc.repl.params;
     const who = ev.player as PlayerId | undefined;
@@ -30,7 +31,20 @@ registerReplacement('Draw', {
     if (!who || (!p.ReplaceWith && p.Prevent !== 'True')) return false;
     if (p.ReplaceWith && (running.has(`${rc.source.id}:${p.ReplaceWith}`) || !svarAbility(rc.svars, p.ReplaceWith))) return false;
     if (!playerOk(rc, p.ValidPlayer, who)) return false;
+    // "If a cycling ability of another nonland card would cause you to draw a card" (Unpredictable Cyclone)
+    if (p.ValidCause === 'Activated.Cycling+nonLand') {
+      const src = rc.g.resolvingCycling && rc.g.resolvingSource ? rc.g.obj(rc.g.resolvingSource) : undefined;
+      if (!rc.g.resolvingCycling || rc.g.resolvingSource === rc.source.id || (src && chars(rc.g, src).types.includes('land'))) return false;
+    } else if (p.ValidCause !== undefined) return false;
     if (p.NotFirstCardInDrawStep === 'True' && ev.extra?.firstInDrawStep) return false;
+    // "If you would draw a card during your draw step" (Island Sanctuary)
+    if (p.ActivePhases === 'Draw' && rc.g.s.step !== 'draw') return false;
+    if (p.PlayerTurn === 'True' && rc.g.s.activePlayer !== rc.controller) return false;
+    // "the first time you would draw a card each turn except the first one you draw in your draw step" (Reed Richards)
+    if (p.FirstExtraCardDrawnThisTurn === 'True') {
+      const own = (rc.g.s.turnInfo.tally?.[`drawstep:${who}`] ?? 0) > 0 ? 1 : 0;
+      if (ev.extra?.firstInDrawStep || rc.g.player(who).cardsDrawn - own > 0) return false;
+    }
     return true;
   },
   *apply(rc, ev) {

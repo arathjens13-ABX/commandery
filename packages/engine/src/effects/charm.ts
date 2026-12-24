@@ -1,3 +1,4 @@
+import { cmp } from '../filters.js';
 import { cleanText } from '../sanitize.js';
 import { registerEffect, type Ctx } from '../registry.js';
 import { emit } from '../events.js';
@@ -14,7 +15,7 @@ const faced = (ctx: Ctx) => {
 };
 
 registerEffect('Charm', {
-  handledParams: ['Choices', 'CharmNum', 'MinCharmNum', 'CanRepeatModes', 'Defined', 'ChoiceRestriction', 'AdditionalDescription', 'Random', 'Pawprint'],
+  handledParams: ['Choices', 'CharmNum', 'MinCharmNum', 'CanRepeatModes', 'Defined', 'ChoiceRestriction', 'AdditionalDescription', 'Random', 'RandomCompare', 'RandomCompareSVar', 'Pawprint'],
   *castTimeAbilities(ctx, ab) {
     const names = (ab.params.Choices ?? '').split(',').map((s) => s.trim()).filter(Boolean);
     const max = Math.max(1, ab.params.CharmNum ? evalNum(ctx, ab.params.CharmNum) : 1); // an unevaluable CharmNum reads 0: treat as 1
@@ -50,7 +51,9 @@ registerEffect('Charm', {
     const lo = Math.min(min, avail);
     const hi = Math.min(max, avail);
     // "choose one at random" (Cult of Skaro, Umaro): the modes are picked by the game
-    if (ab.params.Random === 'True') {
+    // Random$ Compare (Typhoid Mary): at random while the comparison holds, your choice otherwise
+    const rc = ab.params.Random === 'Compare' ? /^(EQ|GE|LE|GT|LT)(\d+)$/.exec(ab.params.RandomCompare ?? '') : null;
+    if (ab.params.Random === 'True' || (rc && cmp(rc[1], evalNum(ctx, ab.params.RandomCompareSVar ?? '0'), +rc[2]))) {
       const pool = ctx.g.shuffleArr(options.filter((o) => !o.disabled).map((o) => o.id));
       ctx.modes = pool.slice(0, hi);
       ctx.g.log(`${ctx.sourceName}: randomly chosen mode: ${ctx.modes.map((id) => options.find((o) => o.id === id)?.label ?? id).join('; ')}.`);
