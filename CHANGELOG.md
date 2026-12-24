@@ -6,6 +6,11 @@ The shared progress doc mirrors this file: https://claude.ai/artifact/WZYRAqupeA
 ## [Unreleased]
 _Next: owner go-live on a host (see docs/DEPLOY.md), then the next improvement loop._
 
+### Assigning trample damage
+- **Each blocker starts at the least damage that is lethal to it, and the rest goes through**, so most of the time you just press Confirm. Damage already marked on the blocker, deathtouch and what your other attackers assign to it are counted.
+- **The numbers always add up**: one more on a blocker comes off the player, one less gives it back. Bigger buttons, a Max button per row, Reset, and typing a number no longer fights you. Each row says what the damage does ("Lethal", "Life 40 → 38").
+- The same window is used for several blockers without trample, and for damage or counters you divide. Dev harness: `/dev/fixtures?f=distribute&trample=2` (`&total=`, `&walker=1`, `&plain=1`).
+
 ### Big hands
 - **"Open hand"** appears beside your hand from 8 cards on (computer, tablet and phone). It opens every card in a window you can scroll, search, sort and filter by type. Click a card that glows to play it.
 - **Pick what to keep**: when you have to discard several cards at once (end step or a spell), pick the cards to keep and the rest are discarded, or switch to picking the discards. The window starts with whichever takes fewer clicks. Picks are kept while you look at the table.

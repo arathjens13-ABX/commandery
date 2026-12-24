@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { newGame, put, namesIn, advanceTo, objs, life, combat, status, nameOf, drive, pend, respond } from './helpers.js';
-import type { Decision } from '@commandery/shared';
+import type { Decision, TargetRef } from '@commandery/shared';
+import { defaultResponse } from '../src/defaults.js';
 
 function setup(attackers: string[], defenders: string[], players = 2) {
   const g = newGame({ players });
@@ -141,4 +142,45 @@ describe('trample with a single blocker (702.19b)', () => {
       expect(g.g.player(opp).life).toBe(mode === 'default' ? 38 : 40); // deathtouch: lethal = 1
     });
   }
+});
+
+describe('what the player assigning combat damage is told', () => {
+  type Dist = Extract<Decision, { kind: 'distribute' }>;
+  const seen = (perms: string[], opp: string[], blocks: [number, number][], before?: (s: ReturnType<typeof setup>) => void) => {
+    const s = setup(perms, opp);
+    before?.(s);
+    const out: Dist[] = [];
+    combat(s.g, {
+      attacks: s.a.map((attacker) => ({ attacker, target: { kind: 'player', id: s.opp } })),
+      blocks: blocks.map(([d, a]) => ({ blocker: s.d[d]!, attacker: s.a[a]! })),
+      distribute: (d) => { out.push(d); return (defaultResponse(d, s.g.pendingAux()) as { amounts: { ref: TargetRef; amount: number }[] }).amounts; },
+    });
+    return { ...s, out };
+  };
+
+  it('trample: lethal damage for each blocker, and who is behind them', () => {
+    const { out, opp } = seen(['Test Deathtouch Trampler'], ['Test Big', 'Test Wall'], [[0, 0], [1, 0]]);
+    expect(out[0]!.defender).toEqual({ kind: 'player', id: opp });
+    expect(out[0]!.targets.map((t) => t.lethal)).toEqual([1, 1, undefined]);
+  });
+
+  it('counts damage already marked on the blocker', () => {
+    const { out } = seen(['Test Trampler'], ['Test Wall'], [[0, 0]], ({ g, d }) => { g.g.obj(d[0]!)!.damage = 1; });
+    const wall = out[0]!.targets[0]!;
+    expect(out[0]!.total).toBe(6);
+    expect(wall.lethal).toBe(3);
+  });
+
+  it('no trample: lethal amounts, nobody behind', () => {
+    const { out } = seen(['Test Big'], ['Grizzly Bears', 'Grizzly Bears'], [[0, 0], [1, 0]]);
+    expect(out[0]!.defender).toBeUndefined();
+    expect(out[0]!.targets.map((t) => t.lethal)).toEqual([2, 2]);
+  });
+
+  it('two tramplers on one blocker: the second needs only what the first left over', () => {
+    // 3 of its 4 toughness is already gone; the first trampler assigns the last point, so nothing is left for the second
+    const { g, opp, out } = seen(['Test Trampler', 'Test Trampler'], ['Test Guard'], [[0, 0], [0, 1]], (s) => { s.g.g.obj(s.d[0]!)!.damage = 3; });
+    expect(out.filter((d) => d.defender).map((d) => d.targets[0]!.lethal)).toEqual([1, 0]);
+    expect(life(g, opp)).toBe(40 - 5 - 6);
+  });
 });
