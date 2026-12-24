@@ -62,6 +62,8 @@ export function emit(g: G, ev: GameEvent, lookback?: LKI[]): void {
   for (const p of s.seatOrder) for (const id of s.lists[p].command) add(s.objects[id]);
   if (ev.card) add(s.objects[ev.card]);
   if (ev.type === 'ChangesZone' && ev.from === 'battlefield' && ev.cardLki && ev.oldId) add(ev.cardLki.obj, ev.cardLki);
+  // "when you sacrifice CARDNAME" looks back too (Foul Emissary)
+  if (ev.type === 'Sacrificed' && ev.cardLki && ev.oldId) add(ev.cardLki.obj, ev.cardLki);
   // permanents that left the battlefield at the same time as this one still "see" it (leaves-the-battlefield abilities look back in time, 603.10a)
   if (lookback && ev.type === 'ChangesZone' && ev.from === 'battlefield') for (const l of lookback) add(l.obj, l);
   if (ev.type === 'ChangesZone' || ev.type === 'SpellCast' || ev.type === 'Drawn' || ev.type === 'Phase' || ev.type === 'Discarded') {

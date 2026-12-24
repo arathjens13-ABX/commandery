@@ -44,7 +44,7 @@ export function redirectReplacer(svars: Record<string, string>, name: string | u
 
 import { chars } from '../characteristics.js';
 registerReplacement('DamageDone', {
-  handledParams: ['ValidSource', 'ValidTarget', 'IsCombat', 'Prevent', 'ReplaceWith', 'ActiveZones', 'Description', 'PreventionEffect', 'AlwaysReplace', 'ValidCard', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone', 'DamageTarget', 'ExecuteMode', 'DamageAmount', 'RelativeToSource'],
+  handledParams: ['ValidSource', 'ValidTarget', 'IsCombat', 'Prevent', 'ReplaceWith', 'ActiveZones', 'Description', 'PreventionEffect', 'AlwaysReplace', 'ValidCard', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone', 'DamageTarget', 'ExecuteMode', 'DamageAmount', 'RelativeToSource', 'ValidCause', 'CauseIsSource'],
   applies(rc, ev) {
     const p = rc.repl.params;
     if (p.Prevent !== 'True' && !damageAmountReplacer(rc.svars, p.ReplaceWith) && !preventionChain(rc.svars, p) && !redirectReplacer(rc.svars, p.ReplaceWith)) return false;
@@ -66,6 +66,11 @@ registerReplacement('DamageDone', {
     if (p.ValidSource) {
       const s = ev.source ? rc.g.obj(ev.source) ?? rc.g.s.lki[ev.source]?.obj : undefined;
       if (!s || !matchesFilter(fc, p.ValidSource, s)) return false;
+    }
+    // "by spells that target it" (Bronze Horse): the cause is the damage's own source
+    if (p.ValidCause) {
+      const s = ev.source ? rc.g.obj(ev.source) : undefined;
+      if (p.CauseIsSource !== 'True' || !s || !matchesFilter(fc, p.ValidCause, s)) return false;
     }
     const tgtFilter = p.ValidTarget ?? p.ValidCard;
     if (tgtFilter) {

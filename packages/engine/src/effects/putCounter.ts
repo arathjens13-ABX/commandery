@@ -28,7 +28,7 @@ export function* putCountersOn(ctx: Ctx, ref: TargetRef, type: string, n: number
 }
 
 registerEffect('PutCounter', {
-  handledParams: ['SharedKeywords', 'SharedKeywordsZone', 'SharedRestrictions', 'CounterType', 'CounterNum', 'Defined', 'ValidTgts', 'Placer', 'ETB', 'SpellDescription', 'RememberAmount', 'CounterTypePerDefined', 'Monstrosity', 'UpTo', 'MaxFromEffect', 'Choices', 'ChoiceAmount', 'MinChoiceAmount', 'ChoiceTitle', 'DividedAsYouChoose', 'DividedUpTo', 'Bolster', 'Adapt', 'Support', 'EachFromSource', 'CounterTypes', 'AltChoiceForEach', 'SpecifyCounter', 'ChoiceOptional', 'CounterNumPerDefined', 'TriggeredCounterMap', 'UniqueType', 'RandomType', 'PutOnDefined', 'OnlyNewKind', 'PutOnEachOther', 'EachExistingCounter', 'RemovePhase', 'ForColor'],
+  handledParams: ['SharedKeywords', 'SharedKeywordsZone', 'SharedRestrictions', 'CounterType', 'CounterNum', 'Defined', 'ValidTgts', 'Placer', 'ETB', 'SpellDescription', 'RememberAmount', 'CounterTypePerDefined', 'Monstrosity', 'UpTo', 'MaxFromEffect', 'Choices', 'ChoiceAmount', 'MinChoiceAmount', 'ChoiceTitle', 'DividedAsYouChoose', 'DividedUpTo', 'Bolster', 'Adapt', 'Support', 'EachFromSource', 'CounterTypes', 'AltChoiceForEach', 'SpecifyCounter', 'ChoiceOptional', 'CounterNumPerDefined', 'TriggeredCounterMap', 'CounterMapValues', 'TypeList', 'UniqueType', 'RandomType', 'PutOnDefined', 'OnlyNewKind', 'PutOnEachOther', 'EachExistingCounter', 'RemovePhase', 'ForColor'],
   aiKind: 'counters',
   *resolve(ctx, ab) {
     ctx.scratch.removeAtCleanup = ab.params.RemovePhase === 'Cleanup';
@@ -187,7 +187,14 @@ registerEffect('PutCounter', {
     if (ab.params.CounterTypes && !ab.params.CounterTypes.startsWith('EachType') && ab.params.CounterTypes !== 'True') {
       const g = ctx.g;
       const n = num(ctx, ab, 'CounterNum', 1);
-      const kinds = ab.params.CounterTypes.split(',').map((x) => counterKey(x.trim())).filter(Boolean);
+      const kinds = ab.params.CounterTypes.split(',').map((x) => x.trim()).filter((x) => x && x !== 'ChosenFromList').map(counterKey);
+      const onto = subjects(ctx, ab, 'Self').objects.filter((o) => g.obj(o.id));
+      // "and a counter from among flying, first strike, lifelink, or vigilance" (Elspeth Resplendent: TypeList$)
+      if (ab.params.CounterTypes.includes('ChosenFromList') && onto.length) {
+        const list = (ab.params.TypeList ?? '').split(',').map((x) => x.trim()).filter(Boolean);
+        const resp = yield { kind: 'chooseOption', purpose: 'other', player: ctx.controller, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: choose a counter`, options: list.map((k) => ({ id: k, label: `${k} counter` })), min: 1, max: 1, cancellable: false };
+        kinds.push(counterKey(resp.kind === 'options' && list.includes(resp.ids[0]) ? resp.ids[0] : list[0]));
+      }
       for (const o of subjects(ctx, ab, 'Self').objects) {
         if (!g.obj(o.id)) continue;
         for (const k of kinds) { const got = yield* putCountersOn(ctx, { kind: 'object', id: o.id }, k, n); if (got) g.log(`${ctx.sourceName} puts ${got} ${k} counter${got > 1 ? 's' : ''} on ${g.r(o.id)}.`); }
@@ -198,7 +205,7 @@ registerEffect('PutCounter', {
     if (ab.params.TriggeredCounterMap === 'True') {
       const g = ctx.g;
       const kind = ctx.event?.extra?.counter as string | undefined;
-      const amt = ctx.event?.amount ?? 0;
+      const amt = ab.params.CounterMapValues ? num(ctx, ab, 'CounterMapValues', 1) : ctx.event?.amount ?? 0;
       if (!kind || amt <= 0) return;
       for (const o of subjects(ctx, ab, 'Self').objects) {
         if (!g.obj(o.id)) continue;
@@ -343,7 +350,7 @@ registerEffect('PutCounterAll', {
 });
 
 registerEffect('RemoveCounter', {
-  handledParams: ['CounterType', 'CounterNum', 'Defined', 'ValidTgts', 'RememberAmount', 'Choices', 'ChoiceZone', 'ChoiceOptional', 'UpTo'],
+  handledParams: ['CounterType', 'CounterNum', 'Defined', 'ValidTgts', 'RememberAmount', 'Choices', 'ChoiceZone', 'ChoiceOptional', 'UpTo', 'ChoiceNum'],
   *resolve(ctx, ab) {
     // "Remove a loyalty counter from each of any number of permanents you control" (Chandra), "any number of counters from
     // among permanents" (Eventide's Shadow), "X time counters from a suspended card you own" (Amy Pond)
@@ -485,7 +492,10 @@ function* removeChosen(ctx: Ctx, ab: { params: Record<string, string> }): Gen<vo
   const pool = g.inZone(zone as 'battlefield').filter((o) => matchesFilter(fc, p.Choices, o) && (any ? Object.values(o.counters).some((v) => v > 0) : (o.counters[type] ?? 0) > 0));
   if (!pool.length) return;
   const optional = p.ChoiceOptional === 'True';
-  const picked = yield* chooseCards(ctx, ctx.controller, pool, optional ? 0 : 1, optional ? pool.length : 1, `${ctx.sourceName}: choose ${optional ? 'any number of permanents' : 'one'} to remove counters from`);
+  // "remove a +1/+1 counter from each of two creatures" (ChoiceNum$): all of them or nothing
+  const each = p.ChoiceNum ? Math.max(1, num(ctx, ab as never, 'ChoiceNum', 1)) : 0;
+  if (pool.length < each) return;
+  const picked = yield* chooseCards(ctx, ctx.controller, pool, each || (optional ? 0 : 1), each || (optional ? pool.length : 1), `${ctx.sourceName}: choose ${each ? each + ' permanents' : optional ? 'any number of permanents' : 'one'} to remove counters from`);
   let total = 0;
   for (const o of picked) {
     const kinds = any ? Object.entries(o.counters).filter(([, v]) => v > 0).map(([k]) => k) : [type];

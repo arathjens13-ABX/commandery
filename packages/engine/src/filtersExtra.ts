@@ -423,11 +423,13 @@ registerFilterPropPrefix('OpponentOf ', (fc, c, arg) => {
 registerFilterPropPrefix('IsTargeting ', (fc, c, arg) => {
   const o = obj(c);
   if (!o) return false;
-  const item = fc.g.s.stack.find((it) => it.id === o.id);
-  if (!item) return false;
-  const tgts = Object.values((item as { targets?: Record<string, { kind: string; id: string }[]> }).targets ?? {}).flat();
   const spec = arg.replace(/~/g, '.');
+  const item = fc.g.s.stack.find((it) => it.id === o.id);
+  // a resolving spell is already off the stack: its targets are kept while it resolves (damage prevention reads them)
+  if (!item) return spec === 'Self' && fc.g.resolvingSource === o.id && !!fc.source && (fc.g.resolvingTargets ?? []).includes(fc.source.id);
+  const tgts = Object.values((item as { targets?: Record<string, { kind: string; id: string }[]> }).targets ?? {}).flat();
   return tgts.some((t) => {
+    if (spec === 'Self') return t.kind === 'object' && t.id === fc.source?.id;
     if (spec === 'Player') return t.kind === 'player';
     if (spec.startsWith('Valid ')) {
       if (t.kind !== 'object') return false;

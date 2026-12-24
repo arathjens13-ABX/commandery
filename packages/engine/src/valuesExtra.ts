@@ -113,6 +113,8 @@ registerValue('SVar$*', (ctx, _arg, full) => {
 
 // "the number of opponents dealt damage this way" (DamageAll triggers: Malcolm, Hordewing Skaab). DamageAll fires once per damaged player
 // here, so each trigger counts the one player it saw.
+// "where X is the number of players being attacked" (Commander Liara Portyr)
+registerValue('TriggeredPlayersAttackedTarget$Amount', (ctx) => new Set((ctx.g.s.combat?.attackers ?? []).filter((a) => a.target.kind === 'player').map((a) => a.target.id)).size);
 registerValue('TriggeredPlayersOpponentVotedSame$Amount', (ctx) => votedOpponents(ctx, true).length);
 registerValue('TriggeredPlayersOpponentVotedDiff$Amount', (ctx) => votedOpponents(ctx, false).length);
 // "ThisTargetedPlayer$<Quality>": the player this ability targets (Biomantic Mastery, Sting, Bilbo's Sword, Tasha's Hideous Laughter...)

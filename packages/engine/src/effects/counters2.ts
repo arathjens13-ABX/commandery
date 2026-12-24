@@ -14,7 +14,7 @@ const objsOf = (ctx: Parameters<NonNullable<ReturnType<typeof import('../registr
   resolveDefined(ctx, def).objects.map((o) => ctx.g.obj(o.id)).filter((o): o is GameObject => !!o && o.zone === 'battlefield');
 
 registerEffect('MoveCounter', {
-  handledParams: ['Source', 'ValidSource', 'Defined', 'ValidTgts', 'CounterType', 'CounterNum', 'TgtPrompt', 'TargetMin', 'TargetMax', 'AILogic', 'StackDescription', 'RememberAmount'],
+  handledParams: ['Source', 'ValidSource', 'Defined', 'ValidTgts', 'CounterType', 'CounterNum', 'TgtPrompt', 'TargetMin', 'TargetMax', 'AILogic', 'StackDescription', 'RememberAmount', 'NonZero'],
   aiKind: 'pump',
   *resolve(ctx, ab) {
     const g = ctx.g;
@@ -31,34 +31,44 @@ registerEffect('MoveCounter', {
     else { sources = tgts.slice(0, 1); dests = tgts.slice(1, 2); } // "from target creature onto a second target creature"
     const dest = dests[0];
     if (!dest) return;
+    // CounterType$ Any / All / EachNotOn are not counter names: they pick from the kinds the source has
+    const raw = p.CounterType ?? 'Any';
     for (const src of sources) {
       if (src.id === dest.id) continue;
-      let type = p.CounterType ? counterKey(p.CounterType) : 'Any';
       const have = Object.entries(src.counters).filter(([, n]) => n > 0).map(([k]) => k);
-      if (type === 'Any') {
+      let kinds: string[];
+      // "move all counters" / "a counter of each kind not on CARDNAME" / "any number of counters": every kind in turn
+      if (raw === 'All') kinds = have;
+      else if (raw === 'EachNotOn') kinds = have.filter((k) => !((dest.counters[k] ?? 0) > 0));
+      else if (raw === 'Any' && (p.CounterNum === 'Any' || p.CounterNum === 'All')) kinds = have;
+      else if (raw === 'Any') {
         if (!have.length) continue;
-        if (have.length === 1) type = have[0];
+        if (have.length === 1) kinds = have;
         else {
           const resp = yield { kind: 'chooseOption', purpose: 'other', player: ctx.controller, prompt: `Choose a kind of counter to move from ${g.nameOf(src)}`, sourceId: ctx.source?.id, options: have.map((k) => ({ id: k, label: k })), min: 1, max: 1, cancellable: false };
-          type = resp.kind === 'options' && have.includes(resp.ids[0]) ? resp.ids[0] : have[0];
+          kinds = [resp.kind === 'options' && have.includes(resp.ids[0]) ? resp.ids[0] : have[0]];
         }
-      }
-      const avail = src.counters[type] ?? 0;
-      if (avail <= 0) continue;
-      let n: number;
-      if (p.CounterNum === 'Any' || p.CounterNum === 'All') {
-        if (p.CounterNum === 'All') n = avail;
-        else {
-          const opts = Array.from({ length: avail + 1 }, (_, i) => ({ id: String(i), label: String(i) }));
+      } else kinds = [counterKey(raw)];
+      let total = 0;
+      for (const [i, type] of kinds.entries()) {
+        const avail = src.counters[type] ?? 0;
+        if (avail <= 0) continue;
+        let n: number;
+        if (p.CounterNum === 'All' || (raw === 'All' && !p.CounterNum)) n = avail;
+        else if (p.CounterNum === 'Any') {
+          // "Move one or more counters" (NonZero$): zero is not offered on the last kind if nothing was moved yet
+          const least = p.NonZero === 'True' && total === 0 && i === kinds.length - 1 ? 1 : 0;
+          const opts = Array.from({ length: avail + 1 - least }, (_, k) => ({ id: String(k + least), label: String(k + least) }));
           const resp = yield { kind: 'chooseOption', purpose: 'other', player: ctx.controller, prompt: `Move how many ${type} counters from ${g.nameOf(src)} to ${g.nameOf(dest)}?`, sourceId: ctx.source?.id, options: opts, min: 1, max: 1, cancellable: false };
           n = resp.kind === 'options' ? parseInt(resp.ids[0], 10) || 0 : avail;
-        }
-      } else n = Math.min(avail, num(ctx, ab, 'CounterNum', 1));
-      if (n <= 0) continue;
-      const removed = removeCounters(g, { kind: 'object', id: src.id }, type, n);
-      const added = addCounters(g, { kind: 'object', id: dest.id }, type, removed);
-      rememberNumber(ctx, ab, added);
-      if (added) g.log(`${g.pn(ctx.controller)} moves ${added} ${type} counter${added > 1 ? 's' : ''} from ${g.r(src)} to ${g.r(dest)}.`);
+        } else n = Math.min(avail, num(ctx, ab, 'CounterNum', 1));
+        if (n <= 0) continue;
+        const removed = removeCounters(g, { kind: 'object', id: src.id }, type, n);
+        const added = addCounters(g, { kind: 'object', id: dest.id }, type, removed);
+        total += removed;
+        rememberNumber(ctx, ab, added);
+        if (added) g.log(`${g.pn(ctx.controller)} moves ${added} ${type} counter${added > 1 ? 's' : ''} from ${g.r(src)} to ${g.r(dest)}.`);
+      }
     }
   },
 });

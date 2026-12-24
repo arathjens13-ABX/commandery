@@ -26,7 +26,8 @@ registerEffect('Vote', {
     const r = resolveDefined(ctx, p.Defined ?? 'Player');
     const alive = new Set(r.players.filter((x) => g.player(x).status === 'playing'));
     // starting with you, then in turn order
-    const order = g.apnap(ctx.controller).filter((x) => alive.has(x));
+    // "While voting, you get an additional vote" (Brago's Representative): that player simply votes again
+    const order = g.apnap(ctx.controller).filter((x) => alive.has(x)).flatMap((x) => Array<PlayerId>(1 + playerStaticNum(g, x, 'AdditionalVote')).fill(x));
     const votes = new Map<string, number>();
     // "You choose how each player votes this turn." (Illusion of Choice)
     const voter = (who: PlayerId): PlayerId => (g.s.voteControl?.turn === g.s.turn && g.player(g.s.voteControl.by).status === 'playing' ? g.s.voteControl.by : who);

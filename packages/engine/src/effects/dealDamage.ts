@@ -9,12 +9,25 @@ import { filterCtxOf, matchesFilter } from '../filters.js';
 import type { GameObject } from '../state.js';
 
 registerEffect('DealDamage', {
-  handledParams: ['XColor', 'NumDmg', 'Defined', 'ValidTgts', 'DamageSource', 'DividedAsYouChoose', 'ReplaceDyingDefined', 'NoPrevention', 'RememberDamaged', 'ExcessSVar', 'DivideEvenly', 'GameActivationLimit', 'ExcessSVarCondition', 'ExcessDamage', 'RememberRedirectedExcess', 'ExcessDamageCondition', 'XAnnounceTitle'],
+  handledParams: ['XColor', 'NumDmg', 'Defined', 'ValidTgts', 'DamageSource', 'DividedAsYouChoose', 'ReplaceDyingDefined', 'NoPrevention', 'RememberDamaged', 'ExcessSVar', 'DivideEvenly', 'GameActivationLimit', 'ExcessSVarCondition', 'ExcessDamage', 'RememberRedirectedExcess', 'ExcessDamageCondition', 'XAnnounceTitle', 'RelativeTarget'],
   aiKind: 'damage',
   *resolve(ctx, ab) {
     const g = ctx.g;
     const n = num(ctx, ab, 'NumDmg', 1);
     let src = ctx.source ?? null;
+    // "each enchantment deals 2 damage to its controller" (Aura Barbs): Defined$ is read from each damage source in turn
+    if (ab.params.RelativeTarget === 'True' && ab.params.DamageSource?.startsWith('Valid ')) {
+      for (const s of resolveDefined(ctx, ab.params.DamageSource).objects) {
+        const each = resolveDefined({ ...ctx, source: s, sourceLki: undefined }, ab.params.Defined ?? 'Self');
+        for (const ref of [...each.players.map((id) => ({ kind: 'player', id }) as TargetRef), ...each.objects.map((o) => ({ kind: 'object', id: o.id }) as TargetRef)]) {
+          const d = g.obj(s.id);
+          if (!d || n <= 0) continue;
+          const dealt = yield* dealDamage(g, d, ref, n);
+          if (dealt > 0) g.log(`${g.r(d.id)} deals ${dealt} damage to ${ref.kind === 'player' ? g.pn(ref.id) : g.r(ref.id)}.`);
+        }
+      }
+      return;
+    }
     if (ab.params.DamageSource) {
       const r = resolveDefined(ctx, ab.params.DamageSource);
       src = r.objects[0] ?? src;

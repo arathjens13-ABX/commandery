@@ -5,7 +5,7 @@ import { filterCtxFor, matchesFilter, withRemembered } from '../filters.js';
 import { chars } from '../characteristics.js';
 
 registerReplacement('Untap', {
-  handledParams: ['ValidCard', 'ValidStepTurnToController', 'ActiveZones', 'Layer', 'Description', 'EnduringStory'],
+  handledParams: ['ValidCard', 'ValidStepTurnToController', 'ActiveZones', 'Layer', 'Description', 'EnduringStory', 'AddSVar'],
   applies(rc, ev) {
     const p = rc.repl.params;
     if (p.Layer !== 'CantHappen' || p.ReplaceWith) return false;

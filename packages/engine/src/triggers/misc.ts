@@ -9,7 +9,10 @@ import { matchesFilter } from '../filters.js';
 import { trigFc } from './common.js';
 import { spellSaMatches } from './spellCast.js';
 
-registerTrigger('Sacrificed', { handledParams: ['ValidCard', 'ValidPlayer'], events: ['Sacrificed'], matches(tc, ev) { return validCard(tc, ev) && validPlayer(tc, ev, 'ValidPlayer', ev.player); } });
+registerTrigger('Sacrificed', { handledParams: ['ValidCard', 'ValidPlayer', 'WhileKeyword'], events: ['Sacrificed'], matches(tc, ev) {
+  // "When you sacrifice CARDNAME while casting a spell with emerge" (Foul Emissary)
+  if (tc.trig.params.WhileKeyword && !(tc.trig.params.WhileKeyword === 'Spell.withEmerge' && ev.extra?.emerge)) return false;
+  return validCard(tc, ev) && validPlayer(tc, ev, 'ValidPlayer', ev.player); } });
 // "When a spell or ability an opponent controls causes you to discard it" (ValidCause$ SpellAbility.OppCtrl): this was ignored
 const causedByOpponent = (tc: TrigCtx, ev: GameEvent): boolean => tc.trig.params.ValidCause !== 'SpellAbility.OppCtrl'
   || (!ev.extra?.asCost && !!tc.g.resolvingCtrl && !!ev.player && tc.g.opponents(ev.player).includes(tc.g.resolvingCtrl as PlayerId));
