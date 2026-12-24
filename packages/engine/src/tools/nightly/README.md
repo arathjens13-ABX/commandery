@@ -8,7 +8,8 @@ GitHub Actions minutes are used: it runs wherever you start it.
 
 Options: `--workers N` (default: all cores), `--hang 60` (seconds without progress before a game counts as frozen).
 
-**Games.** Decks favour the cards played least so far (counts are kept from run to run), one seat in four is a precon, and in half
+**Games.** Decks favour the cards played least so far (counts are kept from run to run), one seat in four is a precon, most seats are
+played by hard bots (the rest normal or easy), and in half
 of the games the bots also try random legal plays. Games are deterministic: the saved spec replays the same game on the same code.
 
 **What is checked.** Crashes, freezes, endless turns, refused answers; table rules (cards in two places, vanished cards, creatures
@@ -19,6 +20,7 @@ result, so a mismatch is only listed when it happens in at least 2 games and in 
 
 **Entries.** One per root cause, listing the cards. A new problem is retried at once: the same game again, then three games built
 around the card. When the code changes, open entries are re-tested and close themselves; they reopen if the problem returns.
-Entries that could not be reproduced close after 5 nights without a sighting. Put `N12 reason` in `ignore.txt` to hide a non-bug.
+Entries that were hard to trigger
+move to "Probably fixed" and close after 5 nights without a sighting. Put `N12 reason` in `ignore.txt` to hide a non-bug.
 
 Files: `run.ts` (workers, scheduling), `play.ts` (one game), `checks.ts` (what counts as wrong), `decks.ts`, `store.ts` (the list).

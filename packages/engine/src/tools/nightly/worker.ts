@@ -7,14 +7,9 @@ import { playGame } from './play.js';
 
 const db = loadDbSync();
 const fd = openSync(process.argv[2], 'w');
-let last = 0;
 let n = 0;
 function beat(what: string): void {
   n++;
-  // a resolution is always written (that is where hangs happen); the rest at most every 200 ms
-  const now = Date.now();
-  if (!what.includes('resolving') && now - last < 200) return;
-  last = now;
   const line = `${n} ${what}`.replace(/\n/g, ' ').slice(0, 480);
   writeSync(fd, line.padEnd(500) + '\n', 0);
 }

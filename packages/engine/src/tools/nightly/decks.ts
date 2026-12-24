@@ -1,13 +1,13 @@
 // Deck building for the nightly test games: random Commander decks that favour the cards tested least so far, precons,
 // and "focus" decks that hold many copies of one card (to check whether a problem comes back).
-import type { CardDef, Color } from '@commandery/shared';
+import type { BotLevel, CardDef, Color } from '@commandery/shared';
 import type { CardDatabase } from '../../api.js';
 import type { Precon } from '../shared.js';
 import { nextU32, seedFromString } from '../../rng.js';
 
 export interface DeckSpec { commanders: string[]; cards: [name: string, count: number][] }
 /** Everything needed to play the same game again (the engine and the bots are deterministic). */
-export interface GameSpec { seed: string; wild: boolean; decks: DeckSpec[]; focus?: string }
+export interface GameSpec { seed: string; wild: boolean; decks: DeckSpec[]; focus?: string; /** bot level per seat (normal when missing: games saved before levels existed) */ levels?: BotLevel[] }
 
 export type Pick = (n: number) => number;
 export function picker(seed: string): Pick {
@@ -79,13 +79,19 @@ export function preconDeck(pool: Pool, pick: Pick): DeckSpec | null {
   return { commanders: p.commanders, cards: p.cards.map((c) => [c.name, c.count]) };
 }
 
+/** Mostly hard bots: they use X spells, kicker, board wipes, sacrifice abilities and double blocks that the others rarely do. */
+function levelsFor(seats: number, seed: string): BotLevel[] {
+  const pick = picker(seed + ':levels');
+  return Array.from({ length: seats }, () => (['hard', 'hard', 'hard', 'normal', 'easy'] as const)[pick(5)]);
+}
+
 /** Next discovery game: 2-4 seats, one in four a precon, half of the games with bots that try unusual plays. */
 export function discoverySpec(pool: Pool, seen: Record<string, number>, seed: string): GameSpec {
   const pick = picker(seed + ':decks');
   const decks: DeckSpec[] = [];
   const n = 2 + pick(3);
   while (decks.length < n) decks.push((pick(4) === 0 ? preconDeck(pool, pick) : null) ?? randomDeck(pool, seen, pick));
-  return { seed, wild: pick(2) === 0, decks };
+  return { seed, wild: pick(2) === 0, decks, levels: levelsFor(decks.length, seed) };
 }
 
 /** A game in which `card` is drawn and played over and over: 22 copies in the first seat's deck, against a random deck. */
@@ -102,7 +108,7 @@ export function focusSpec(pool: Pool, card: string, seed: string): GameSpec | nu
   const extra = base.cards.filter(([n]) => n !== c.name && !ROCKS.includes(n) && !['Plains', 'Island', 'Swamp', 'Mountain', 'Forest', 'Wastes'].includes(n)).slice(0, 33);
   const defs = extra.map(([n]) => pool.byName.get(n.toLowerCase())!);
   return {
-    seed, wild: pick(2) === 0, focus: c.name,
+    seed, wild: pick(2) === 0, focus: c.name, levels: levelsFor(2, seed),
     decks: [{ commanders: [cmd.name], cards: [[c.name, 22], ...ROCKS.map((n): [string, number] => [n, 1]), ...extra, ...basics([c, c, c, ...defs], cmd.colorIdentity, 99 - 22 - ROCKS.length - extra.length)] }, randomDeck(pool, {}, pick)],
   };
 }

@@ -30,9 +30,9 @@ export function plainText(text: string, name: string): string {
 }
 
 /** The unconditional sentences of what happens when this resolves. Empty when the text as a whole can't be read plainly. */
-export function sentences(text: string, spell = false): string[] {
-  // "Whenever you cast a creature spell this turn, draw a card" on a sorcery only sets that up
-  if (spell && /^(When|Whenever|At)\b/i.test(text)) return [];
+export function sentences(text: string, setsUp = false): string[] {
+  // "Whenever you cast a creature spell this turn, draw a card" on a sorcery or activated ability only sets that up
+  if (setsUp && /^(When|Whenever|At)\b/i.test(text)) return [];
   if (/\binstead\b|\bchoose\b|[•]|\bunless\b|\bX\b|\bif\b|\brepeat\b|\bwould\b|\bkicke[rd]\b|\bfor each\b|\bequal to\b|\bthat many\b|\bmay\b/i.test(text)) return [];
   // "When ... , effect" and "cost: effect"
   const body = text.replace(/^(When|Whenever|At)\b[^,]*, /i, '').replace(/^[^."]*?: /, '');
@@ -83,7 +83,7 @@ export function verify(g: G, item: StackItem, b: Snap): Check[] {
   if (b.targets.some((t) => t.kind === 'object' ? t.zone === undefined : !alive(t.id))) return out;
   const last = s.log.slice(-6).map((l) => l.text).join('\n');
   if (/fizzles|no longer true|chooses not to use|not automated/.test(last)) return out;
-  const list = sentences(b.text, item.kind === 'spell');
+  const list = sentences(b.text, item.kind !== 'triggered');
   if (!list.length) return out;
   const one = (r: RegExp) => (b.text.match(r) ?? []).length === 1;
   const T = b.targets.length === 1 ? b.targets[0] : undefined;
@@ -162,6 +162,8 @@ function enters(g: G, item: StackItem, add: (check: string, ok: boolean, detail:
   const o = g.s.objects[id];
   if (o.faceDown || o.copyFace || item.alt) return;
   const text = plainText(g.face(o).oracle, g.nameOf(o));
+  // a trigger with a condition of its own ("if you control an enchantment") is right not to happen without it
+  const conditional = g.face(o).triggers.some((t) => Object.keys(t.params).some((k) => /^(IsPresent|CheckSVar|Condition)/.test(k)));
   for (const line of text.split('\n').map((l) => l.trim())) {
     if (/^(~|this \w+) enters tapped\.?$/i.test(line)) add('enters tapped', o.tapped, 'it entered untapped');
     const c = /^(?:~|this \w+) enters with (an?|one|two|three|four|five|six|\d+) ([+-]\d\/[+-]\d|\w+) counters? on it\.?$/i.exec(line);
@@ -170,7 +172,7 @@ function enters(g: G, item: StackItem, add: (check: string, ok: boolean, detail:
       const key = pt ? `${pt[1] === '+' ? 'P' : 'M'}${pt[2]}${pt[3] === '+' ? 'P' : 'M'}${pt[4]}` : c[2].toUpperCase();
       add('enters with counters', (o.counters[key] ?? 0) >= num(c[1]), `should have ${num(c[1])} ${c[2]} counters, has ${JSON.stringify(o.counters)}`);
     }
-    if (/^When (~|this \w+) enters, /i.test(line) && !/ enters, (if|when) /i.test(line)) add('enters trigger', g.s.pending.some((t) => t.source === id) || g.s.stack.some((x) => x.sourceId === id), 'its "when this enters" ability did not trigger');
+    if (!conditional && /^When (~|this \w+) enters, /i.test(line) && !/ enters, (if|when) /i.test(line)) add('enters trigger', g.s.pending.some((t) => t.source === id) || g.s.stack.some((x) => x.sourceId === id), 'its "when this enters" ability did not trigger');
   }
 }
 function newest(g: G, item: StackItem): string | undefined {
