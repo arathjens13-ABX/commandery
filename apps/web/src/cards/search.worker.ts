@@ -2,16 +2,10 @@
 import type { ClientCard, SupportLevel } from '@commandery/shared';
 import { CardIndex, type SearchQuery } from './search';
 import { idbGet, idbSet } from './idb';
+import { fetchJson, NoDataFile } from './fetchData';
 
 const index = new CardIndex();
 let ready: Promise<{ count: number; source: string }> | null = null;
-
-async function fetchJson<T>(url: string): Promise<T> {
-  const r = await fetch(url);
-  if (!r.ok) throw new Error(`${url}: ${r.status}`);
-  const text = await r.text();
-  return JSON.parse(text) as T; // throws on SPA-fallback html
-}
 
 async function init(): Promise<{ count: number; source: string }> {
   let version = 'unknown';
@@ -32,9 +26,10 @@ async function init(): Promise<{ count: number; source: string }> {
   }
   if (!cards) {
     try {
-      cards = await fetchJson<ClientCard[]>('/data/cards.client.json');
+      cards = await fetchJson<ClientCard[]>('/data/cards.client.json', [1000, 3000, 6000]);
       if (version !== 'unknown') void idbSet('cards', 'client', { version, cards });
-    } catch {
+    } catch (e) {
+      if (!(e instanceof NoDataFile)) throw e;
       const mod = await import('../dev/sampleCards');
       cards = mod.SAMPLE_CARDS;
       source = 'sample';
@@ -59,18 +54,25 @@ async function init(): Promise<{ count: number; source: string }> {
   return { count: cards.length, source };
 }
 
+/** One load for every request; a failed one is tried again by the next request. */
+function load() {
+  ready ??= init().catch((e) => {
+    ready = null;
+    throw e;
+  });
+  return ready;
+}
+
 const ctx = self as unknown as { postMessage(m: unknown): void; onmessage: ((ev: MessageEvent) => void) | null };
 
 ctx.onmessage = async (ev: MessageEvent<{ rid: number; op: string; arg?: unknown }>) => {
   const { rid, op, arg } = ev.data;
   try {
     if (op === 'init') {
-      ready ??= init();
-      ctx.postMessage({ rid, ok: true, data: await ready });
+      ctx.postMessage({ rid, ok: true, data: await load() });
       return;
     }
-    ready ??= init();
-    await ready;
+    await load();
     let data: unknown;
     if (op === 'search') data = index.search(arg as Partial<SearchQuery>);
     else if (op === 'byNames') data = (arg as string[]).map((n) => index.getByName(n) ?? null);

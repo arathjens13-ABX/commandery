@@ -19,6 +19,9 @@ export function watchErrors(page: Page): string[] {
   return errs;
 }
 
+/** The card list has arrived. Wait for it before leaving a page: WebKit logs an error for a download that is cut off. */
+export const cardsLoaded = (page: Page) => expect(page.locator('html')).toHaveAttribute('data-cards', 'ready', { timeout: 30_000 });
+
 export const decision = (page: Page) => page.locator('.decision').first();
 
 /** Starts a practice game against one bot from the lobby and keeps the opening hand. */

@@ -1,7 +1,7 @@
 // Replays: every place a finished game can be watched or downloaded from, and opening a downloaded one.
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
-import { mockArt, startPracticeGame, watchErrors } from './helpers';
+import { cardsLoaded, mockArt, startPracticeGame, watchErrors } from './helpers';
 
 const shot = (page: Page, name: string) => (process.env.SHOTS ? page.screenshot({ path: `${process.env.SHOTS}/${name}.png` }) : undefined);
 
@@ -12,7 +12,7 @@ async function finishGame(page: Page): Promise<string> {
   const concede = page.getByRole('button', { name: 'Concede' }).first();
   if (!(await concede.isVisible())) await page.getByRole('button', { name: 'Menu', exact: true }).click();
   await concede.click();
-  await page.getByRole('button', { name: 'Confirm' }).click();
+  await page.getByRole('button', { name: 'Confirm', exact: true }).click();
   await expect(page.getByRole('dialog', { name: 'Game over' })).toBeVisible();
   return id;
 }
@@ -69,6 +69,7 @@ test('computer: the end screen, the lobby, the Replays page, the ended page and 
   await page.getByRole('dialog', { name: 'Download this replay' }).getByRole('button', { name: 'With my hand' }).focus();
   await Promise.all([page.waitForEvent('download'), page.keyboard.press('Space')]);
   await expect(page.locator('.replay-ctl').getByRole('button', { name: 'Play', exact: true })).toBeVisible();
+  await cardsLoaded(page);
   await page.goto(`/game/${id}`);
   await expect(page.getByText('This game has ended')).toBeVisible();
   await download(page);
@@ -89,6 +90,7 @@ test('computer: the end screen, the lobby, the Replays page, the ended page and 
   await expect(friend.locator('.replay-ctl')).toContainText(`${frames}/${frames}`);
   await friend.getByLabel('Replay position').press('Home');
   await expect(friend.locator('.hand-card')).toHaveCount(7);
+  await cardsLoaded(friend);
   await friend.reload();
   await expect(friend.getByRole('heading', { name: 'Open a replay file' })).toBeVisible();
   // the copy to share shows no hand at all
@@ -96,11 +98,13 @@ test('computer: the end screen, the lobby, the Replays page, the ended page and 
   await friend.getByLabel('Replay file').setInputFiles(shared.path);
   await expect(friend.locator('.replay-ctl')).toBeVisible();
   await expect(friend.locator('.hand-card')).toHaveCount(0);
+  await cardsLoaded(friend);
   // someone who did not play gets no choice, and no hand
   await friend.goto(`/replay/${id}`);
   await expect(friend.locator('.replay-ctl')).toBeVisible();
   await expect(friend.locator('.hand-card')).toHaveCount(0);
   await Promise.all([friend.waitForEvent('download'), friend.getByRole('button', { name: 'Download replay' }).click()]);
+  await cardsLoaded(friend);
   await ctx.close();
   expect(friendErrors).toEqual([]);
   expect(errors).toEqual([]);

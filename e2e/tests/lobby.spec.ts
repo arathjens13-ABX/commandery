@@ -147,7 +147,7 @@ test('play again: a new game against the same bot, with the same decks and level
   const concede = page.getByRole('button', { name: 'Concede' }).first();
   if (!(await concede.isVisible())) await page.getByRole('button', { name: 'Menu', exact: true }).click();
   await concede.click();
-  await page.getByRole('button', { name: 'Confirm' }).click();
+  await page.getByRole('button', { name: 'Confirm', exact: true }).click();
   await page.getByRole('dialog', { name: 'Game over' }).getByRole('button', { name: 'Back to lobby' }).click();
   await page.evaluate(() => localStorage.setItem('commandery.botLevel', 'hard'));
   await page.reload();
@@ -163,7 +163,7 @@ test('play again: a new game against the same bot, with the same decks and level
   await decision(page).getByRole('button', { name: /^Keep hand/ }).click();
   if (!(await concede.isVisible())) await page.getByRole('button', { name: 'Menu', exact: true }).click();
   await concede.click();
-  await page.getByRole('button', { name: 'Confirm' }).click();
+  await page.getByRole('button', { name: 'Confirm', exact: true }).click();
   await page.getByRole('dialog', { name: 'Game over' }).getByRole('button', { name: 'Back to lobby' }).click();
   await expect(page.locator('.my-game')).toHaveCount(2);
   await expect(row).toContainText('vs 1 easy bot');
