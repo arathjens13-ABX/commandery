@@ -123,6 +123,10 @@ export function parseCosts(cost: string | undefined): ParsedCosts {
         case 'ExileFromTop': part('exileFromTop'); break;
         // cumulative upkeeps and "unless" costs that aren't a payment from your side of the board
         // "... unless they put a card from their hand on top of their library" (Tainted Specter)
+        // "Put CARDNAME on the bottom of its owner's library" (Timestream Navigator)
+        case 'PutCardToLibFromBattlefield': part('return', { filter: a[2] ?? 'CARDNAME', counter: a[1] === '-1' ? 'libBottom' : 'libTop' }); break;
+        // "exile two creature cards from a single graveyard" (Night Soil)
+        case 'ExileSameGrave': part('exileAnyGrave', { filter: a[1] ?? 'Card', counter: 'sameGrave' }); break;
         case 'PutCardToLibFromHand': part('handToTop', { filter: a[2] ?? 'Card' }); break;
         case 'PutCardToLibFromGrave': part('graveToBottom', { filter: a[2] ?? 'Card' }); break;
         case 'PutCardToLibFromSameGrave': part('graveToBottom', { filter: a[2] ?? 'Card', counter: 'sameGrave' }); break;
@@ -196,7 +200,11 @@ export function costCandidates(g: G, ctrl: PlayerId, source: GameObject | undefi
       return g.inZone('hand', ctrl).filter((o) => (f === 'Hand' || matchesFilter(fc, f, o)) && o.id !== source?.id);
     }
     case 'exileFromGrave': return g.inZone('graveyard', ctrl).filter((o) => (f === 'CARDNAME' ? o.id === source?.id : matchesFilter(fc, f, o)));
-    case 'exileAnyGrave': return g.s.players.flatMap((pl) => g.inZone('graveyard', pl.id)).filter((o) => matchesFilter(fc, f, o));
+    case 'exileAnyGrave': {
+      const all = g.s.players.map((pl) => g.inZone('graveyard', pl.id).filter((o) => matchesFilter(fc, f, o)));
+      // from a single graveyard: only the ones holding enough of them
+      return (part.counter === 'sameGrave' ? all.filter((l) => l.length >= (parseInt(part.n, 10) || 1)) : all).flat();
+    }
     case 'exiledToGrave': return g.s.players.flatMap((pl) => g.inZone('exile', pl.id)).filter((o) => matchesFilter(fc, f, o));
     case 'exileFromHand': return g.inZone('hand', ctrl).filter((o) => matchesFilter(fc, f, o) && o.id !== source?.id);
     // Craft: "exile [N things] you control and/or from your graveyard"
@@ -559,6 +567,8 @@ export function* payParts(g: G, ctrl: PlayerId, source: GameObject | undefined, 
           if (resp.kind === 'cancel') return false;
           chosen = resp.kind === 'cards' ? resp.cards.map((id) => g.mustObj(id)) : cands.slice(0, n);
         }
+        // "from a single graveyard" (Night Soil): cards picked across two graveyards are replaced by ones from the first
+        if (p.counter === 'sameGrave' && p.t === 'exileAnyGrave' && chosen.some((o) => o.owner !== chosen[0].owner)) chosen = cands.filter((o) => o.owner === chosen[0].owner).slice(0, n);
         for (const o of chosen) taken.add(o.id);
         const discBatch: (string | undefined)[] = [];
         const list = (scratch[p.t === 'sac' ? 'sacrificed' : p.t === 'discard' ? 'discarded' : p.t === 'tapXType' ? 'tapped' : 'exiled'] ??= []) as GameObject[];
@@ -576,7 +586,7 @@ export function* payParts(g: G, ctrl: PlayerId, source: GameObject | undefined, 
             const dest = p.t === 'sac' || p.t === 'exiledToGrave' ? 'graveyard' : p.t === 'discard' ? 'graveyard' : p.t === 'return' ? 'hand' : 'exile';
             const lkiBefore = chars(g, o);
             if (p.t === 'return') { const at = g.s.combat?.attackers.find((a) => a.id === o.id); if (at) scratch.returnedAttack = at.target; }
-            const moved = yield* moveObject(g, o.id, dest, { cause: p.t, ...(p.t === 'discard' && scratch.cycling ? { cycling: true } : {}) });
+            const moved = p.t === 'return' && p.counter?.startsWith('lib') ? yield* moveObject(g, o.id, 'library', { cause: p.t, position: p.counter === 'libBottom' ? 'bottom' : 'top' }) : yield* moveObject(g, o.id, dest, { cause: p.t, ...(p.t === 'discard' && scratch.cycling ? { cycling: true } : {}) });
             if (p.t === 'sac') emit(g, { type: 'Sacrificed', card: moved?.id, oldId: o.id, player: ctrl, cardLki: g.s.lki[o.id] });
             if (p.t === 'discard') { emit(g, { type: 'Discarded', card: moved?.id, oldId: o.id, player: ctrl, cardLki: g.s.lki[o.id] }); discBatch.push(moved?.id); }
             void lkiBefore;
