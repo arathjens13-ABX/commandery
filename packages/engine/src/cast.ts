@@ -86,7 +86,7 @@ export function manaSources(g: G, player: PlayerId, exclude?: Set<ObjectId>, spe
     const abs = activatedAbilities(c);
     for (let i = 0; i < abs.length; i++) {
       const ab = abs[i];
-      if (!isManaAbility(ab)) continue;
+      if (!isManaAbility(ab) || !activationAllowed(g, player, o, c, ab, i)) continue;
       const pc = parseCosts(ab.params.Cost);
       if (pc.unsupported.length || pc.hasX) continue;
       // Filter sources (Signet `{1},{T}: Add {R}{G}`, filter lands `{W/U},{T}: Add {W}{W}, {W}{U} or {U}{U}`) pay a mana cost to activate: the solver
@@ -237,6 +237,9 @@ function* activateManaAbilityInner(g: G, player: PlayerId, obj: GameObject, abId
   // what this activation produced (Mana Reflection / Zendikar Resurgent: "add one mana of any type that land produced")
   // "if you tap a permanent for mana" (106.12): only abilities with {T} in their cost, not Ashnod's Altar
   const tappedForMana = /(^|\s)T(\s|$)/.test(ab.params.Cost ?? '');
+  // "activate only once each turn" counts however the ability was used (auto pay, the Pay box, a direct tap)
+  if (ab.params.ActivationLimit) g.s.abilityUses[`act:${obj.id}:${abIdx}@${g.s.turn}`] = (g.s.abilityUses[`act:${obj.id}:${abIdx}@${g.s.turn}`] ?? 0) + 1;
+  if (ab.params.GameActivationLimit) g.s.abilityUses[`game:${obj.id}:${abIdx}`] = (g.s.abilityUses[`game:${obj.id}:${abIdx}`] ?? 0) + 1;
   if (tappedForMana) yield* applyProduceManaReplacements(g, player, obj, before);
   const after = g.player(player).mana;
   const produced: ManaSymbol[] = [];
@@ -1551,7 +1554,11 @@ export function phaseRestrictionOk(g: G, p: Record<string, string>): boolean {
   return true;
 }
 
-export function canActivate(g: G, player: PlayerId, o: GameObject, c: Chars, ab: ScriptAbility, idx: number): boolean {
+/**
+ * Everything that says whether an ability may be activated at all (zone, controller, timing, limits, "activate only if ..."), apart
+ * from paying its cost. Auto pay and the cast highlight read mana abilities through this too (Mox Jasper without a Dragon).
+ */
+export function activationAllowed(g: G, player: PlayerId, o: GameObject, c: Chars, ab: ScriptAbility, idx: number): boolean {
   const p = ab.params;
   const s = g.s;
   const zones = (p.ActivationZone ?? 'Battlefield').toLowerCase().split(',').map((z) => z.trim());
@@ -1603,6 +1610,16 @@ export function canActivate(g: G, player: PlayerId, o: GameObject, c: Chars, ab:
   } catch {
     return false;
   }
+  return true;
+}
+
+export function canActivate(g: G, player: PlayerId, o: GameObject, c: Chars, ab: ScriptAbility, idx: number): boolean {
+  if (!activationAllowed(g, player, o, c, ab, idx)) return false;
+  const p = ab.params;
+  const pc = parseCosts(p.Cost);
+  const mana = isManaAbility(ab);
+  const ctx = ctxForSource(g, o, c.svars);
+  ctx.controller = player;
   if (!canPayParts(g, player, o, pc, 0, ctx)) return false;
   // mana
   if (pc.slots.length) {
