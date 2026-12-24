@@ -3,7 +3,7 @@ import type { IncomingMessage } from 'node:http';
 import type { WebSocket } from 'ws';
 import {
   BOT_LEVELS, FORMATS, GAME_VARIANTS, REPORT_NOTE_MAX, type BotLevel, type GameVariant, type ClientMsg, type DeckList, type FormatId, type GameInput, type GameSummary,
-  type ServerMsg, type TableSummary, type UserInfo, type FinishedGame, type GameView, type ReplayNotes, type ReplayStep, packStep,
+  type ServerMsg, type TableSummary, type UserInfo, type FinishedGame, type GameView, type PreconDeck, type ReplayNotes, type ReplayStep, packStep,
 } from '@commandery/shared';
 import type { Config } from './config.js';
 import type { Db, StoredSeat } from './db.js';
@@ -17,14 +17,14 @@ import { getLadder } from './ladder.js';
 import { MetaService, periodRange } from './meta.js';
 import { checkName, hashPassword, hashToken, isReservedName, newToken, verifyPassword } from './auth.js';
 import { clientIp } from './ip.js';
-import { KeyedLimiter, SlidingWindow, Throttle, TokenBucket, cleanText, errMsg, pick, randHex, type Logger } from './util.js';
+import { KeyedLimiter, SlidingWindow, Throttle, TokenBucket, cleanText, errMsg, pick, randHex, shuffle, type Logger } from './util.js';
 import type { RecordedInput } from './engine/types.js';
 
 type Bracket = 1 | 2 | 3 | 4 | 5 | null;
 type LobbyUserStatus = 'idle' | 'playing' | 'queued';
 type ErrCode = Extract<ServerMsg, { t: 'error' }>['code'];
 
-interface QueueEntry { userId: string; format: FormatId; podSize: number; bracket: Bracket; deck: DeckList; since: number }
+interface QueueEntry { userId: string; format: FormatId; podSize: number; bracket: Bracket; deck: DeckList; since: number; /** Random battle: matched only with others who asked for it. */ randomDecks?: boolean }
 interface TableSeat { id: string; name: string; ready: boolean; bot: boolean; /** bots only */ level?: BotLevel; deck: DeckList; preconId?: string }
 interface Table {
   id: string; format: FormatId; title: string; host: string; maxPlayers: number; bracket: Bracket; rated: boolean;
@@ -38,7 +38,11 @@ interface Table {
   practice?: boolean;
   /** Planechase / Archenemy (casual only; the host is the archenemy). */
   variant?: GameVariant;
+  /** Random battle (casual only): nobody holds a deck until the game starts and every game deals new ready-made ones. */
+  randomDecks?: boolean;
 }
+/** The deck of a seat at a random table before the deal. */
+const undealt = (format: FormatId): DeckList => ({ name: 'Random deck', format, commanders: [], cards: [] });
 interface Challenge { id: string; from: string; to: string; format: FormatId; deck: DeckList; timer: NodeJS.Timeout }
 
 interface UserState {
@@ -702,7 +706,7 @@ export class Hub {
     return {
       unlisted: t.unlisted || undefined, invite: member ? t.invite : undefined,
       id: t.id, format: t.format, host: t.seats.find((s) => s.id === t.host)?.name ?? '', title: t.title, maxPlayers: t.maxPlayers,
-      bracket: t.bracket, rated: t.rated, status: t.status, gameId: t.gameId, hasPassword: !!t.passwordHash, practice: t.practice || undefined, variant: t.variant,
+      bracket: t.bracket, rated: t.rated, status: t.status, gameId: t.gameId, hasPassword: !!t.passwordHash, practice: t.practice || undefined, variant: t.variant, randomDecks: t.randomDecks,
       players: t.seats.map((s) => ({ id: s.id, name: s.name, ready: s.ready, commanders: this.store.commanderNames(s.deck), bot: s.bot || undefined, level: s.bot ? s.level ?? 'normal' : undefined })),
     };
   }
@@ -732,7 +736,10 @@ export class Hub {
     if (m.password !== undefined && (typeof m.password !== 'string' || m.password.length > 64)) return this.err(c, m, 'invalid', 'Invalid password.');
     if (m.variant !== undefined && !GAME_VARIANTS.includes(m.variant)) return this.err(c, m, 'invalid', 'Unknown variant.');
     if (m.variant && m.rated) return this.err(c, m, 'invalid', 'Planechase and Archenemy tables are casual (unrated).');
-    const deck = this.checkDeck(c, m, m.deck, m.format);
+    const random = m.randomDecks === true;
+    if (random && m.rated) return this.err(c, m, 'invalid', 'Random battles are casual (unrated).');
+    if (random && m.format !== 'commander') return this.err(c, m, 'invalid', 'Random battles are played with Commander decks.');
+    const deck = random ? undealt(m.format) : this.checkDeck(c, m, m.deck, m.format);
     if (!deck) return;
     const title = typeof m.title === 'string' ? cleanText(m.title).slice(0, 40) : '';
     if (m.password && !this.authBudget.hit(c.ip)) return this.err(c, m, 'rate_limited', 'Too many attempts from your address; try again in a minute.', this.authBudget.retryAfterMs(c.ip));
@@ -740,7 +747,7 @@ export class Hub {
     if (this.busyReason(u)) return this.err(c, m, 'illegal', 'You are busy.');
     const t: Table = {
       id: `t${randHex(4)}`, format: m.format, title: title || `${u.name}'s table`, host: u.id, maxPlayers: m.maxPlayers,
-      bracket: m.bracket as Bracket, rated: m.rated, passwordHash, status: 'open', rematch: false, createdAt: Date.now(), invite: randHex(5), unlisted: m.unlisted === true && !m.practice ? true : undefined, practice: m.practice === true && !m.rated && !passwordHash ? true : undefined, variant: m.variant,
+      bracket: random ? null : (m.bracket as Bracket), rated: m.rated, passwordHash, status: 'open', rematch: false, createdAt: Date.now(), invite: randHex(5), unlisted: m.unlisted === true && !m.practice ? true : undefined, practice: m.practice === true && !m.rated && !passwordHash ? true : undefined, variant: m.variant, randomDecks: random || undefined,
       seats: [{ id: u.id, name: u.name, ready: false, bot: false, deck }],
     };
     this.tables.set(t.id, t);
@@ -762,7 +769,7 @@ export class Hub {
       if (!this.authBudget.hit(c.ip)) return this.err(c, m, 'rate_limited', 'Too many attempts from your address; try again in a minute.', this.authBudget.retryAfterMs(c.ip));
       if (typeof m.password !== 'string' || m.password.length > 64 || !(await verifyPassword(m.password, t.passwordHash))) return this.err(c, m, 'auth', 'Wrong table password.');
     }
-    const deck = this.checkDeck(c, m, m.deck, t.format);
+    const deck = t.randomDecks ? undealt(t.format) : this.checkDeck(c, m, m.deck, t.format);
     if (!deck) return;
     t = this.tables.get(m.tableId);
     if (!t || t.status !== 'open' || t.seats.length >= t.maxPlayers || this.busyReason(u)) return this.err(c, m, 'illegal', 'Cannot join that table right now.');
@@ -794,6 +801,7 @@ export class Hub {
     const t = this.memberTable(c, u, m, m.tableId);
     if (!t) return;
     if (t.status !== 'open') return this.err(c, m, 'illegal', 'The game is already running.');
+    if (t.randomDecks) return this.err(c, m, 'illegal', 'This table deals random decks when the game starts.');
     const deck = this.checkDeck(c, m, m.deck, t.format);
     if (!deck) return;
     const s = t.seats.find((x) => x.id === u.id)!;
@@ -854,13 +862,14 @@ export class Hub {
     if (m.level !== undefined && !BOT_LEVELS.includes(m.level)) return this.err(c, m, 'invalid', 'Bot level must be easy, normal or hard.');
     let precon = typeof m.preconId === 'string' ? this.store.precon(m.preconId) : undefined;
     if (m.preconId !== undefined && !precon) return this.err(c, m, 'not_found', 'Unknown precon.');
-    if (!precon) {
+    if (precon && t.randomDecks) return this.err(c, m, 'illegal', 'This table deals random decks when the game starts.');
+    if (!precon && !t.randomDecks) {
       const pool = this.store.botPrecons();
       if (pool.length === 0) return this.err(c, m, 'internal', 'No bot decks available.');
       precon = pick(pool);
     }
     const n = t.seats.filter((s) => s.bot).length + 1;
-    t.seats.push({ id: `b_${randHex(4)}`, name: `Bot ${n}`, ready: true, bot: true, level: m.level ?? 'normal', deck: preconToDeck(precon, t.format), preconId: precon.id });
+    t.seats.push({ id: `b_${randHex(4)}`, name: `Bot ${n}`, ready: true, bot: true, level: m.level ?? 'normal', deck: precon ? preconToDeck(precon, t.format) : undealt(t.format), preconId: precon?.id });
     t.rated = false;
     this.pushTable(t, { c, m });
   }
@@ -891,11 +900,42 @@ export class Hub {
     this.ok(c, m);
   }
 
+  /** Gives every seat of a random battle a different ready-made deck, no two with the same commanders. */
+  private deal(seats: { deck: DeckList; preconId?: string }[], format: FormatId): void {
+    const taken = new Set<string>();
+    const decks: PreconDeck[] = [];
+    const pool = shuffle(this.store.botPrecons());
+    for (const p of pool) {
+      const key = this.store.commanderNames(preconToDeck(p, format)).sort().join('|');
+      if (taken.has(key)) continue;
+      taken.add(key);
+      if (decks.push(p) === seats.length) break;
+    }
+    if (!decks.length) throw new Error('no ready-made decks to deal');
+    seats.forEach((s, i) => {
+      const p = decks[i % decks.length]!; // repeats only if the site has fewer decks than seats
+      s.deck = preconToDeck(p, format);
+      s.preconId = p.id;
+    });
+  }
+
+  /** Before the next deal nobody holds a deck. */
+  private undeal(t: Table): void {
+    if (!t.randomDecks) return;
+    for (const s of t.seats) { s.deck = undealt(t.format); s.preconId = undefined; }
+  }
+
   private startTable(t: Table, fail: (msg: string) => void): void {
+    try {
+      if (t.randomDecks) this.deal(t.seats, t.format);
+    } catch (e) {
+      this.log.error('dealing decks failed', errMsg(e));
+      return fail('No ready-made decks available.');
+    }
     const seats: RoomSeat[] = t.seats.map((s) => ({ id: s.id, name: s.name, bot: s.bot, level: s.level, userId: s.bot ? undefined : s.id, deck: s.deck, preconId: s.preconId }));
     const rated = t.rated && !seats.some((s) => s.bot);
     try {
-      const room = this.createRoom({ format: t.format, rated, bracket: t.bracket, seats, tableId: t.id, source: 'table', variant: t.variant ? { kind: t.variant, archenemy: t.host } : undefined });
+      const room = this.createRoom({ format: t.format, rated, bracket: t.bracket, seats, tableId: t.id, source: 'table', variant: t.variant ? { kind: t.variant, archenemy: t.host } : undefined, randomDecks: t.randomDecks });
       room.isPrivate = !!t.passwordHash;
       if (room.isPrivate) this.db.setGamePrivate(room.id);
       t.status = 'playing';
@@ -905,6 +945,7 @@ export class Hub {
       room.start();
     } catch (e) {
       this.log.error('startTable failed', errMsg(e));
+      this.undeal(t);
       fail('Could not start the game due to an internal error.');
     }
   }
@@ -959,6 +1000,7 @@ export class Hub {
       } else {
         t.status = 'open';
         t.rematch = true;
+        this.undeal(t);
         for (const s of [...t.seats]) {
           // players who are gone (offline, or already left the game) do not hold a rematch seat
           if (!s.bot && !this.users.get(s.id)?.client) this.removeFromTable(t, s.id, 'disconnected');
@@ -1027,8 +1069,8 @@ export class Hub {
 
   // ============================================================ queue ======
   private queueStatusMsg(q: QueueEntry): ServerMsg {
-    const waiting = this.queue.filter((e) => e.format === q.format && e.podSize === q.podSize).length;
-    return { t: 'queueStatus', queued: true, format: q.format, podSize: q.podSize, waiting, since: q.since };
+    const waiting = this.queue.filter((e) => e.format === q.format && e.podSize === q.podSize && !e.randomDecks === !q.randomDecks).length;
+    return { t: 'queueStatus', queued: true, format: q.format, podSize: q.podSize, waiting, since: q.since, randomDecks: q.randomDecks };
   }
 
   private onQueue(c: Client, u: UserState, m: Extract<ClientMsg, { t: 'queue' }>): void {
@@ -1038,9 +1080,11 @@ export class Hub {
     if (!fmt || !fmt.enabled) return this.err(c, m, 'invalid', 'That format is not available.');
     if (!isInt(m.podSize) || m.podSize < fmt.minPlayers || m.podSize > fmt.maxPlayers) return this.err(c, m, 'invalid', 'Invalid pod size.');
     if (m.bracket !== null && ![1, 2, 3, 4, 5].includes(m.bracket as number)) return this.err(c, m, 'invalid', 'Bracket must be 1-5 or null.');
-    const deck = this.checkDeck(c, m, m.deck, m.format);
+    const random = m.randomDecks === true;
+    if (random && m.format !== 'commander') return this.err(c, m, 'invalid', 'Random battles are played with Commander decks.');
+    const deck = random ? undealt(m.format) : this.checkDeck(c, m, m.deck, m.format);
     if (!deck) return;
-    const q: QueueEntry = { userId: u.id, format: m.format, podSize: m.podSize, bracket: m.bracket as Bracket, deck, since: Date.now() };
+    const q: QueueEntry = { userId: u.id, format: m.format, podSize: m.podSize, bracket: random ? null : (m.bracket as Bracket), deck, since: Date.now(), randomDecks: random || undefined };
     u.queue = q;
     this.queue.push(q);
     this.reply(c, m, this.queueStatusMsg(q));
@@ -1056,7 +1100,7 @@ export class Hub {
   }
 
   private compatible(a: QueueEntry, b: QueueEntry, t: number): boolean {
-    if (a.format !== b.format || a.podSize !== b.podSize) return false;
+    if (a.format !== b.format || a.podSize !== b.podSize || !a.randomDecks !== !b.randomDecks) return false;
     if (a.bracket === null || b.bracket === null) return true;
     const diff = Math.abs(a.bracket - b.bracket);
     if (diff === 0) return true;
@@ -1079,7 +1123,8 @@ export class Hub {
       pod.forEach((p) => used.add(p));
       const seats: RoomSeat[] = pod.map((p) => ({ id: p.userId, name: this.users.get(p.userId)?.name ?? 'Player', bot: false, userId: p.userId, deck: p.deck }));
       try {
-        const room = this.createRoom({ format: anchor.format, rated: true, bracket: anchor.bracket ?? pod.find((p) => p.bracket !== null)?.bracket ?? null, seats, source: 'queue' });
+        if (anchor.randomDecks) this.deal(seats, anchor.format);
+        const room = this.createRoom({ format: anchor.format, rated: !anchor.randomDecks, bracket: anchor.bracket ?? pod.find((p) => p.bracket !== null)?.bracket ?? null, seats, source: 'queue', randomDecks: anchor.randomDecks });
         for (const p of pod) this.sendUser(p.userId, { t: 'queueStatus', queued: false });
         room.start();
       } catch (e) {
@@ -1191,8 +1236,9 @@ export class Hub {
     for (const s of room.seats) if (s.bot) seats.push({ id: `b_${randHex(4)}`, name: s.name, ready: true, bot: true, level: s.level, deck: s.deck, preconId: s.preconId });
     const tbl: Table = {
       id: `t${randHex(4)}`, format: room.format, title: 'Rematch', host: u.id, maxPlayers: room.seats.length, bracket: room.bracket,
-      rated: false, passwordHash: null, seats, status: 'open', rematch: true, createdAt: Date.now(), invite: randHex(5), variant: room.variantKind,
+      rated: false, passwordHash: null, seats, status: 'open', rematch: true, createdAt: Date.now(), invite: randHex(5), variant: room.variantKind, randomDecks: room.randomDecks || undefined,
     };
+    this.undeal(tbl);
     seats[0]!.ready = false;
     const solo = room.humans().length === 1; // you vs. bots: a practice table, so Rematch just deals again
     if (solo) { tbl.practice = true; tbl.title = 'Practice game'; }

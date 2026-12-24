@@ -6,6 +6,11 @@ The shared progress doc mirrors this file: https://claude.ai/artifact/WZYRAqupeA
 ## [Unreleased]
 _Next: owner go-live on a host (see docs/DEPLOY.md), then the next improvement loop._
 
+### Random battle
+- **Random battle** in the lobby: everyone, bots included, is dealt a random ready-made deck when the game starts. Play it against 1 to 3 bots at once, open a table for other people, or find a pod of players who also want random decks (also a "Decks" choice in "Host a table" and "Find a pod"). None of it needs a deck of your own.
+- No two players get the same commander, and nobody sees a deck before the game starts. While you decide on your opening hand, the table names your deck and lists its cards.
+- A rematch deals new decks. Always casual.
+
 ### Everyone's deck after the game
 - **"View deck" by each player on the end screen**: look through anyone's list, bots included, and **Copy to my decks** with one click. The same window opens from "Decks" beside your last games in the lobby and on the Replays page, from the page of an ended game, and at the end of a replay.
 - Only the people who played a game can see its decks, and only once the whole game is over. A player who is knocked out while the others play on has to wait, and the server refuses until then.

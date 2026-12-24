@@ -35,6 +35,8 @@ export interface TableSummary {
   practice?: boolean;
   /** Invite-only: kept out of Open Tables; reachable through its invite link. */
   unlisted?: boolean;
+  /** Everyone, bots included, is dealt a random ready-made deck when the game starts; until then `commanders` is empty. */
+  randomDecks?: boolean;
   /** Invite code for the table's link (/join/<id>/<invite>); only sent to players seated at the table. */
   invite?: string;
 }
@@ -148,8 +150,8 @@ export type ClientMsg = { rid?: number } & (
   | { t: 'chat'; room: string; text: string } // room: "lobby" | "table:<id>" | "game:<id>" (players only) | "spectate:<id>" (spectators + finished players)
   | { t: 'pm'; to: string; text: string }
   | { t: 'validateDeck'; deck: DeckList }
-  | { t: 'createTable'; format: FormatId; title?: string; maxPlayers: number; bracket: 1 | 2 | 3 | 4 | 5 | null; rated: boolean; password?: string; deck: DeckList; practice?: boolean /* bots-only practice table: never listed in Open Tables, dissolved when its game ends */; unlisted?: boolean /* invite-only: not in Open Tables */; variant?: GameVariant /* casual only: planechase, or archenemy with the host as the archenemy */ }
-  | { t: 'joinTable'; tableId: string; deck: DeckList; password?: string; invite?: string /* a valid invite code skips the password */ }
+  | { t: 'createTable'; format: FormatId; title?: string; maxPlayers: number; bracket: 1 | 2 | 3 | 4 | 5 | null; rated: boolean; password?: string; deck?: DeckList /* required unless randomDecks */; randomDecks?: boolean /* casual only: the server deals every seat a random precon when the game starts */; practice?: boolean /* bots-only practice table: never listed in Open Tables, dissolved when its game ends */; unlisted?: boolean /* invite-only: not in Open Tables */; variant?: GameVariant /* casual only: planechase, or archenemy with the host as the archenemy */ }
+  | { t: 'joinTable'; tableId: string; deck?: DeckList /* required unless the table deals random decks */; password?: string; invite?: string /* a valid invite code skips the password */ }
   | { t: 'peekTable'; tableId: string; invite?: string } // details for an invite link (open tables, or any table with its invite code)
   | { t: 'newInvite'; tableId: string } // host: replace the invite code, so old links stop working
   | { t: 'setDeck'; tableId: string; deck: DeckList }
@@ -159,7 +161,7 @@ export type ClientMsg = { rid?: number } & (
   | { t: 'addBot'; tableId: string; preconId?: string; level?: BotLevel } // host fills a seat with the practice bot (table becomes unrated); random precon if omitted, normal level if omitted
   | { t: 'setBotLevel'; tableId: string; botId: string; level: BotLevel } // host: change a seated bot's difficulty before the game
   | { t: 'startTable'; tableId: string } // host; all seated players must be ready
-  | { t: 'queue'; format: FormatId; podSize: number; bracket: 1 | 2 | 3 | 4 | 5 | null; deck: DeckList }
+  | { t: 'queue'; format: FormatId; podSize: number; bracket: 1 | 2 | 3 | 4 | 5 | null; deck?: DeckList /* required unless randomDecks */; randomDecks?: boolean /* casual pod of players who all asked for this: everyone is dealt a random precon */ }
   | { t: 'unqueue' }
   | { t: 'challenge'; to: string; format: FormatId; deck: DeckList }
   | { t: 'challengeReply'; challengeId: string; accept: boolean; deck?: DeckList }
@@ -204,7 +206,7 @@ export type ServerMsg = { rid?: number } & (
   | { t: 'table'; table: TableSummary } // update for a table you're in
   | { t: 'tablePeek'; table: TableSummary; inviteOk: boolean } // reply to peekTable
   | { t: 'tableClosed'; tableId: string; reason: string; silent?: boolean /* routine clean-up (practice game ended): no toast */ }
-  | { t: 'queueStatus'; queued: boolean; format?: FormatId; podSize?: number; waiting?: number; since?: number }
+  | { t: 'queueStatus'; queued: boolean; format?: FormatId; podSize?: number; waiting?: number; since?: number; randomDecks?: boolean }
   | { t: 'challengeIn'; challengeId: string; from: string; format: FormatId }
   | { t: 'challengeOut'; challengeId: string; to: string; status: 'pending' | 'declined' | 'accepted' | 'expired' }
   | { t: 'gameStart'; gameId: string; spectating: boolean }

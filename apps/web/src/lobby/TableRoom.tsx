@@ -82,7 +82,7 @@ function SeatPlate({ table, i, isHost }: { table: TableSummary; i: number; isHos
       <CommanderPortrait names={p.commanders} size="sm" />
       <div className="plate-text">
         <span className="plate-name">{p.name}</span>
-        <span className="plate-cmdr">{p.commanders.join(' + ') || 'No deck'}</span>
+        <span className="plate-cmdr">{p.commanders.join(' + ') || (table.randomDecks ? 'Random deck' : 'No deck')}</span>
       </div>
       {p.bot && isHost ? (
         <select className="input plate-level" aria-label={`${p.name} difficulty`} title={BOT_LEVEL_INFO[p.level ?? 'normal'].blurb} value={p.level ?? 'normal'} onChange={(e) => void call({ t: 'setBotLevel', tableId: table.id, botId: p.id, level: e.target.value as BotLevel })}>
@@ -118,7 +118,7 @@ export function TableRoom({ table }: { table: TableSummary }) {
   const notReady = table.players.filter((p) => !p.ready);
   const canStart = table.players.length >= 2 && !notReady.length;
   const startBlock = table.players.length < 2 ? 'Needs at least one more player or a bot.' : notReady.length ? `Waiting for ${notReady.map((p) => p.name).join(', ')}.` : null;
-  const deckDiffers = !!deck && !!mine && deck.commanders.join('|') !== mine.commanders.join('|');
+  const deckDiffers = !table.randomDecks && !!deck && !!mine && deck.commanders.join('|') !== mine.commanders.join('|');
   const pos = seatPositions(table.maxPlayers, 50, 50);
   // rotate so that my seat is at the bottom
   const myIdx = Math.max(0, table.players.findIndex((p) => p === mine));
@@ -135,7 +135,7 @@ export function TableRoom({ table }: { table: TableSummary }) {
           <h2 id="room-title">{table.title || 'Table'}</h2>
           <div className="tt-tags">
             <span className="tag">{table.format}</span>
-            <span className="tag">{bracketLabel(table.bracket)}</span>
+            {table.randomDecks ? <span className="tag">Random decks</span> : <span className="tag">{bracketLabel(table.bracket)}</span>}
             <span className={cx('tag', table.rated && 'tag-gold')}>{table.rated ? 'Rated' : 'Casual'}</span>
             {table.unlisted && <span className="tag tag-lock">Invite only</span>}
             {table.variant && <span className="tag tag-variant">{VARIANT_INFO[table.variant].name}</span>}
@@ -164,6 +164,7 @@ export function TableRoom({ table }: { table: TableSummary }) {
             </div>
           </div>
           <div className="room-controls">
+            {table.randomDecks && <p className="rc-random">Everyone gets a random ready-made deck when the game starts. You see yours before you decide on your opening hand.</p>}
             <div className="rc-me">
               <button className={cx('btn btn-lg', mine?.ready ? '' : 'btn-primary')} onClick={() => void call({ t: 'ready', tableId: table.id, ready: !mine?.ready })}>
                 {mine?.ready ? 'Not ready yet' : 'I am ready'}
@@ -185,16 +186,20 @@ export function TableRoom({ table }: { table: TableSummary }) {
               <div className="rc-host">
                 <BotLevelPicker label="New bots" />
                 <div className="rc-bots">
-                  <input className="input" placeholder="Bot deck: search precons..." aria-label="Find a precon for the bot" value={botQ} onChange={(e) => setBotQ(e.target.value)} />
-                  <select className="input" value={bot} onChange={(e) => setBot(e.target.value)} aria-label="Bot precon">
-                    <option value="">Random precon</option>
-                    {filtered.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name} ({p.set}) - {p.commanders.join(' + ')}
-                      </option>
-                    ))}
-                  </select>
-                  <button className="btn" disabled={table.players.length >= table.maxPlayers} onClick={() => void call({ t: 'addBot', tableId: table.id, preconId: bot || undefined, level })}>
+                  {!table.randomDecks && (
+                    <>
+                      <input className="input" placeholder="Bot deck: search precons..." aria-label="Find a precon for the bot" value={botQ} onChange={(e) => setBotQ(e.target.value)} />
+                      <select className="input" value={bot} onChange={(e) => setBot(e.target.value)} aria-label="Bot precon">
+                        <option value="">Random precon</option>
+                        {filtered.map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.name} ({p.set}) - {p.commanders.join(' + ')}
+                          </option>
+                        ))}
+                      </select>
+                    </>
+                  )}
+                  <button className="btn" disabled={table.players.length >= table.maxPlayers} onClick={() => void call({ t: 'addBot', tableId: table.id, preconId: (!table.randomDecks && bot) || undefined, level })}>
                     Add bot
                   </button>
                   <button

@@ -43,6 +43,8 @@ export interface RoomParams {
   simulated?: boolean;
   /** Planechase / Archenemy (`archenemy` is a seat id). */
   variant?: { kind: GameVariant; archenemy?: string };
+  /** The decks were dealt at random, so a rematch deals new ones. */
+  randomDecks?: boolean;
 }
 
 export type InputOutcome = { ok: true } | { ok: false; code: 'stale' | 'not_your_turn' | 'illegal' | 'not_found' | 'internal' | 'rate_limited'; message: string };
@@ -63,6 +65,7 @@ export class GameRoom {
   readonly tableId?: string;
   readonly source: RoomParams['source'];
   readonly simulated: boolean;
+  readonly randomDecks: boolean;
   readonly startedAt = Date.now();
   readonly spectators = new Set<string>();
   readonly eliminated = new Set<PlayerId>();
@@ -110,6 +113,7 @@ export class GameRoom {
     this.tableId = params.tableId;
     this.source = params.source;
     this.simulated = !!params.simulated;
+    this.randomDecks = !!params.randomDecks;
     this.game = game;
     for (const s of this.seats) {
       this.bank[s.id] = deps.cfg.clockBankMs;
@@ -300,7 +304,8 @@ export class GameRoom {
   }
   private viewFor(pid: PlayerId | null) {
     const v = this.game.view(pid);
-    return this.vOff ? { ...v, version: v.version + this.vOff } : v;
+    if (!this.vOff && !this.randomDecks) return v;
+    return { ...v, version: v.version + this.vOff, ...(this.randomDecks ? { dealt: Object.fromEntries(this.seats.map((s) => [s.id, s.deck.name])) } : {}) };
   }
 
   // ---------------------------------------------------------------- undo ----

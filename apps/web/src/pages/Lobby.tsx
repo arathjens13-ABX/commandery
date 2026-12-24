@@ -37,7 +37,8 @@ export function LobbyPage() {
           </button>
         </div>
       )}
-      <LobbyHero seated={!!seated} />
+      {/* at a random table your own deck plays no part */}
+      {!seated?.randomDecks && <LobbyHero seated={!!seated} />}
       <div className="lobby-layout">
         <div className="lobby-main">
           {seated ? (
