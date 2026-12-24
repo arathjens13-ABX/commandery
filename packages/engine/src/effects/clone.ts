@@ -50,7 +50,7 @@ export function copiedFace(ctx: Ctx, ab: ScriptAbility, from: GameObject): CardF
 
 registerEffect('Clone', {
   handledParams: ['Choices', 'ChoiceZone', 'ChoiceTitle', 'Defined', 'ValidTgts', 'TgtPrompt', 'ValidTgtsDesc', 'TargetMin', 'TargetMax', 'TgtZone', 'CloneTarget', 'Duration',
-    'AddTypes', 'AddKeywords', 'SetPower', 'SetToughness', 'NewName', 'NonLegendary', 'AddTriggers', 'AddSVars', 'Optional', 'AILogic', 'SetColor', 'AddColors', 'SetCreatureTypes', 'GainThisAbility', 'ChoiceOptional', 'ExcludeChosen', 'AddStaticAbilities'],
+    'AddTypes', 'AddKeywords', 'SetPower', 'SetToughness', 'NewName', 'NonLegendary', 'AddTriggers', 'AddSVars', 'Optional', 'AILogic', 'SetColor', 'AddColors', 'SetCreatureTypes', 'GainThisAbility', 'ChoiceOptional', 'ExcludeChosen', 'AddStaticAbilities', 'CloneZone'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;

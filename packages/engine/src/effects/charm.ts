@@ -15,7 +15,7 @@ const faced = (ctx: Ctx) => {
 };
 
 registerEffect('Charm', {
-  handledParams: ['Choices', 'CharmNum', 'MinCharmNum', 'CanRepeatModes', 'Defined', 'ChoiceRestriction', 'AdditionalDescription', 'Random', 'RandomCompare', 'RandomCompareSVar', 'Pawprint', 'Chooser'],
+  handledParams: ['Choices', 'CharmNum', 'MinCharmNum', 'CanRepeatModes', 'Defined', 'ChoiceRestriction', 'AdditionalDescription', 'Random', 'RandomCompare', 'RandomCompareSVar', 'Pawprint', 'Chooser', 'XColor'],
   *castTimeAbilities(ctx, ab) {
     const names = (ab.params.Choices ?? '').split(',').map((s) => s.trim()).filter(Boolean);
     const max = Math.max(1, ab.params.CharmNum ? evalNum(ctx, ab.params.CharmNum) : 1); // an unevaluable CharmNum reads 0: treat as 1

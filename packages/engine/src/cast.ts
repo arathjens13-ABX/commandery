@@ -2315,7 +2315,10 @@ export function* activateAbility(g: G, player: PlayerId, objId: ObjectId, abIdx:
   }
   // "Whenever this creature crews a Vehicle / saddles a Mount"
   const crewing = ab.params.Crew === 'True' ? 'Crewed' : ab.api === 'AlterAttribute' && /Saddled/.test(ab.params.Attributes ?? '') ? 'Saddled' : undefined;
-  if (crewing) for (const o of (scratch.tapped ?? []) as GameObject[]) emit(g, { type: crewing, card: obj.id, player, extra: { crewer: o.id } });
+  if (crewing) for (const o of (scratch.tapped ?? []) as GameObject[]) {
+    (g.s.turnInfo.tally ??= {})[`crewedby:${obj.id}:${o.id}`] = 1; // "creatures that crewed it this turn"
+    emit(g, { type: crewing, card: obj.id, player, extra: { crewer: o.id } });
+  }
   if (ab.params.Cycling === 'True' && Array.isArray(scratch.discarded) && scratch.discarded.length) {
     const gy = g.s.lists[player].graveyard;
     const cyc = gy[gy.length - 1];

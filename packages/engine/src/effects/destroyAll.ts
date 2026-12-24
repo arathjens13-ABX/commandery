@@ -5,7 +5,7 @@ import { chars, hasKeyword } from '../characteristics.js';
 import { matchesFilter, filterCtxFor } from '../filters.js';
 
 registerEffect('DestroyAll', {
-  handledParams: ['ValidCards', 'NoRegen', 'RememberDestroyed', 'ValidDescription'],
+  handledParams: ['ValidCards', 'NoRegen', 'RememberDestroyed', 'ValidDescription', 'NoRegenValid'],
   aiKind: 'wrath',
   *resolve(ctx, ab) {
     const g = ctx.g;
@@ -21,7 +21,7 @@ registerEffect('DestroyAll', {
       for (const o of victims) {
         const cur = g.obj(o.id);
         if (!cur || cur.zone !== 'battlefield') continue;
-        const moved = yield* destroyObject(g, cur, { noRegen: ab.params.NoRegen === 'True', causer: ctx.controller, indestructible: indestructible.has(o.id) });
+        const moved = yield* destroyObject(g, cur, { noRegen: ab.params.NoRegen === 'True' || (!!ab.params.NoRegenValid && matchesFilter(fc, ab.params.NoRegenValid, cur)), causer: ctx.controller, indestructible: indestructible.has(o.id) });
         if (ab.params.RememberDestroyed === 'True' && (moved || !g.obj(cur.id))) ctx.remembered.push(moved?.id ?? cur.id); // a destroyed token still counts
       }
     });
