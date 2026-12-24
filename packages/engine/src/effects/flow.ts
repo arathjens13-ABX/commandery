@@ -21,7 +21,7 @@ export function rememberRefs(ctx: Ctx, def: string): string[] {
 }
 
 registerEffect('ImmediateTrigger', {
-  handledParams: ['Execute', 'TriggerDescription', 'RememberObjects', 'RememberSVarAmount', 'UnlessCost', 'UnlessPayer', 'UnlessSwitched', 'Secondary', 'TriggerAmount', 'XColor', 'XAnnounceTitle'],
+  handledParams: ['Execute', 'TriggerDescription', 'RememberObjects', 'RememberSVarAmount', 'UnlessCost', 'UnlessPayer', 'UnlessSwitched', 'Secondary', 'TriggerAmount', 'XColor', 'XAnnounceTitle', 'AnnounceMax'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     const exec = svarAbility(ctx.svars, ab.params.Execute);
