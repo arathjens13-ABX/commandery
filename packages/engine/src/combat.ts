@@ -294,13 +294,13 @@ function* payBlockTaxes(g: G, defender: PlayerId, blocks: { blocker: ObjectId; a
 // ------------------------------------------------------------------------------------------------ block
 /** Can `blocker` legally block `attacker`? (509.1b, 702.9, 702.28 ...) */
 export function canBlock(g: G, blocker: GameObject, attacker: GameObject): boolean {
-  if (blocker.tapped || blocker.phasedOut) return false;
+  if ((blocker.tapped && !queryStatic(g, 'BlockTapped', blocker)) || blocker.phasedOut) return false;
   const bc = chars(g, blocker);
   const ac = chars(g, attacker);
   if (!bc.types.includes('creature')) return false;
   if (queryStatic(g, 'CantBlock', blocker)) return false;
   if (bc.keywords.some((k) => /^CARDNAME can't (attack or )?block\.?$/.test(k))) return false;
-  if (hasKeyword(ac, 'Flying') && !hasKeyword(bc, 'Flying') && !hasKeyword(bc, 'Reach')) return false;
+  if (hasKeyword(ac, 'Flying') && !hasKeyword(bc, 'Flying') && !hasKeyword(bc, 'Reach') && !queryStatic(g, 'CanBlockIfReach', blocker, { attacker })) return false;
   if (hasKeyword(ac, 'Shadow') !== hasKeyword(bc, 'Shadow') && !(hasKeyword(ac, 'Shadow') && queryStatic(g, 'CanBlockIfShadow', blocker, { attacker }))) return false;
   if (hasKeyword(ac, 'Horsemanship') && !hasKeyword(bc, 'Horsemanship')) return false;
   if (hasKeyword(ac, 'Fear') && !(bc.colors.includes('B') || bc.types.includes('artifact'))) return false;
@@ -382,7 +382,7 @@ export function* declareBlockers(g: G): Gen<void> {
     if (g.player(defender).status !== 'playing') continue;
     const attacking = combat.attackers.filter((a) => a.defender === defender);
     if (attacking.length === 0) continue;
-    const blockers = g.battlefieldOf(defender).filter((o) => !o.tapped && chars(g, o).types.includes('creature'));
+    const blockers = g.battlefieldOf(defender).filter((o) => (!o.tapped || queryStatic(g, 'BlockTapped', o)) && chars(g, o).types.includes('creature'));
     const entries = blockers
       .map((b) => ({ id: b.id, canBlock: attacking.filter((a) => canBlock(g, b, g.mustObj(a.id))).map((a) => a.id), maxBlocks: 1 + staticAmount(g, 'CanBlockAdditional', b) + extraBlocks(g, b) }))
       .filter((e) => e.canBlock.length > 0);

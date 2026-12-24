@@ -137,3 +137,5 @@ function costStatic(mode: 'ReduceCost' | 'RaiseCost') {
 }
 costStatic('ReduceCost');
 costStatic('RaiseCost');
+// Trinisphere: read by cast.ts setCostFloor
+registerStatic('SetCost', { handledParams: ['ValidCard', 'Type', 'Amount', 'RaiseTo', 'IsPresent', 'PresentCompare', 'PresentZone', 'Condition', 'CheckSVar', 'SVarCompare', 'EffectZone', 'Description'], applies() { return false; } });

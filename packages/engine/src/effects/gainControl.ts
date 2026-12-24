@@ -2,6 +2,7 @@ import { registerEffect } from '../registry.js';
 import { addEffect, durationFromForge } from '../effectsUtil.js';
 import { subjects, chooseCards } from './util.js';
 import { resolveDefined } from '../defined.js';
+import { queryStatic } from '../statics.js';
 import { matchesFilter, filterCtxOf } from '../filters.js';
 
 registerEffect('GainControl', {
@@ -23,6 +24,8 @@ registerEffect('GainControl', {
       const chooser = ab.params.Chooser ? resolveDefined(ctx, ab.params.Chooser).players[0] ?? ctx.controller : ctx.controller;
       objs = pool.length ? yield* chooseCards(ctx, chooser, pool, 1, 1, ab.params.ChoiceTitle ?? `${ctx.sourceName}: choose a permanent to gain control of`) : [];
     }
+    // "other players can't gain control of them" (Guardian Beast)
+    objs = objs.filter((o) => o.controller === newCtrl || !queryStatic(g, 'CantGainControl', o));
     if (!objs.length) return;
     const prev: Record<string, string> = {};
     for (const o of objs) {

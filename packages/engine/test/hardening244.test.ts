@@ -140,7 +140,7 @@ describe('Batch 244', () => {
     const { game, me } = bare(["Grafdigger's Cage", 'Swamp'], ['Reanimate'], L);
     const g = put(game, me, 'Craw Wurm', 'graveyard');
     put(game, me, 'Think Twice', 'graveyard');
-    addMana(game, me, ['U', 'U', 'U']); game.refreshPending();
+    addMana(game, me, { U: 3 }); game.refreshPending();
     expect(casts(game).join()).toMatch(/Reanimate/);
     expect(casts(game).join()).not.toMatch(/Think Twice/);
     act(game, (a) => a.type === 'cast' && /Reanimate/.test(a.label), (d) => d.kind === 'chooseTargets' ? { kind: 'targets', targets: { [d.specs[0].id]: [{ kind: 'object', id: g }] } } : undefined);
