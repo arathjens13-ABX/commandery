@@ -6,6 +6,11 @@ The shared progress doc mirrors this file: https://claude.ai/artifact/WZYRAqupeA
 ## [Unreleased]
 _Next: owner go-live on a host (see docs/DEPLOY.md), then the next improvement loop._
 
+### Random battle
+- **Random battle** in the lobby: everyone, bots included, is dealt a random ready-made deck when the game starts. Play it against 1 to 3 bots at once, or open a table for other people (also a "Decks" choice in "Host a table"). Joining one needs no deck of your own.
+- No two players get the same commander, and nobody sees a deck before the game starts. While you decide on your opening hand, the table names your deck and lists its cards.
+- A rematch deals new decks. Always casual.
+
 ### Replays you can find again and keep
 - **"Your last game" in the lobby**, for a day after it ended, and a new **Replays** page with your last 20 games from the past 30 days: watch or download each. Leaving the end screen by accident no longer loses the replay. Practice games you conceded are included.
 - **Download replay** on the end screen, in the lobby, on the Replays page, on the page of an ended game and in the viewer. The file (`.cmdreplay`, about 50 KB for a long game) opens on the Replays page for anyone, on any version of the site.

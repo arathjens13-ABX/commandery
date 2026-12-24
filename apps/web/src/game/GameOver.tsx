@@ -61,7 +61,7 @@ export function GameOver({ view, result, changes, onClose, onRematch, onLeave, s
       <div className="row gap end" style={{ marginTop: 12, flexWrap: 'wrap' }}>
         {onRematch && !spectator && (
           <button className="btn btn-primary" onClick={onRematch}>
-            Rematch
+            {view.dealt ? 'Rematch with new decks' : 'Rematch'}
           </button>
         )}
         {replayId && !broken && (

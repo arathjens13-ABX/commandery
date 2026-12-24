@@ -166,6 +166,7 @@ button.zone-chip { cursor: pointer; color: var(--accent); }
 .toolbar-title { font-size: 11px; text-transform: uppercase; color: var(--muted); margin-right: 4px; }
 
 /* decisions */
+.dealt-deck { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
 .decision { --dist-bg: #1a2335; background: #1a2335; border: 1px solid #2e4570; border-radius: var(--radius); padding: 6px 10px; display: flex; flex-direction: column; gap: 6px; }
 .decision-head { display: flex; gap: 10px; align-items: center; justify-content: space-between; }
 .decision-title { min-width: 0; }

@@ -21,8 +21,8 @@ export function seatMarks(t: TableSummary, myName?: string): SeatMark[] {
 }
 
 export async function joinTable(t: TableSummary, take: () => ReturnType<ReturnType<typeof useLobbyDeck>['take']>, invite?: string): Promise<boolean> {
-  const list = take();
-  if (!list) {
+  const list = t.randomDecks ? undefined : take();
+  if (!list && !t.randomDecks) {
     useToasts.getState().push('Choose a deck first, at the top of the lobby.', 'error');
     return false;
   }
@@ -32,7 +32,7 @@ export async function joinTable(t: TableSummary, take: () => ReturnType<ReturnTy
     if (p == null) return false;
     password = p;
   }
-  return call({ t: 'joinTable', tableId: t.id, deck: list, password, invite });
+  return call({ t: 'joinTable', tableId: t.id, ...(list ? { deck: list } : {}), password, invite });
 }
 
 /** One small picture per seat: the commander sitting there, or a dashed gap for a free seat. */
@@ -51,17 +51,17 @@ function TableRow({ t }: { t: TableSummary }) {
   const tags = [t.rated ? 'Rated' : 'Casual', t.hasPassword && 'password', t.variant && VARIANT_INFO[t.variant].name, t.format !== 'commander' && t.format].filter(Boolean);
   return (
     <li className={cx('table-row', full && 'full')}>
-      <Seats commanders={t.players.map((p) => p.commanders)} total={t.maxPlayers} label={`${t.players.length} of ${t.maxPlayers} seats taken: ${t.players.map((p) => `${p.name} with ${p.commanders.join(' and ')}`).join(', ')}`} />
+      <Seats commanders={t.players.map((p) => p.commanders)} total={t.maxPlayers} label={`${t.players.length} of ${t.maxPlayers} seats taken: ${t.players.map((p) => (t.randomDecks ? p.name : `${p.name} with ${p.commanders.join(' and ')}`)).join(', ')}`} />
       <span className="tr-name">
         <strong>{t.title || 'Table'}</strong>
         <span className="muted">Hosted by {t.host}</span>
       </span>
       <span className="tr-meta muted">
-        <span>{bracketLabel(t.bracket)}</span>
+        <span>{t.randomDecks ? 'Random decks' : bracketLabel(t.bracket)}</span>
         <span>{tags.join(', ')}</span>
       </span>
       <span className="tr-acts">
-        <button className="btn btn-sm" disabled={full || !deck || !!busy} title={busy ?? undefined} onClick={() => void joinTable(t, take)}>
+        <button className="btn btn-sm" disabled={full || (!deck && !t.randomDecks) || !!busy} title={busy ?? undefined} onClick={() => void joinTable(t, take)}>
           {full ? 'Full' : 'Join'}
         </button>
       </span>
