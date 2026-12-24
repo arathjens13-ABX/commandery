@@ -181,3 +181,16 @@
 /* notices sit over the opponents' boards: the corner they use on other pages holds the Pass button here */
 body:has(.table-root) .toasts { top: 112px; right: auto; bottom: auto; left: calc((100vw - clamp(290px, 25vw, 470px)) / 2); transform: translateX(-50%); width: max-content; max-width: min(420px, calc(100vw - 24px)); }
 @media (max-width: 1000px) { body:has(.table-root) .toasts { left: 50%; } }
+
+/* PROTOTYPE: big hands */
+.nx-hand:has(.hv-btn) { grid-template-columns: auto minmax(0, 1fr) auto; }
+.hv-btn { align-self: center; display: grid; justify-items: center; gap: 3px; min-width: 92px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line, #444); background: var(--wt-felt2); color: inherit; font: inherit; font-size: 14px; cursor: pointer; position: relative; z-index: 70; }
+.hv-btn svg { width: 20px; height: 20px; } .hv-btn b { font-size: 13px; font-weight: 500; opacity: .75; } .hv-btn:hover { border-color: currentColor; }
+.hv-btn-hot { border-color: var(--pick); }
+.hv-foot { display: flex; align-items: center; gap: 10px; width: 100%; } .hv-count { margin-right: auto; font-size: 16px; }
+.hv-modes { display: flex; gap: 8px; margin-bottom: 12px; }
+.hv-keep { display: flex; flex-wrap: wrap; gap: 10px; min-height: 170px; margin-bottom: 14px; }
+.hv-slot { width: 118px; height: 165px; border: 2px dashed var(--line, #666); border-radius: 8px; opacity: .7; }
+.hv-tray { grid-area: hand; align-self: end; position: relative; z-index: 80; height: 56vh; display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; border-radius: 14px 14px 0 0; background: var(--wt-felt2, #16161a); border: 1px solid var(--line, #444); box-shadow: 0 -18px 50px #000a; margin-top: -50vh; }
+.hv-tray-cards { flex: 1; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); gap: 12px; justify-items: center; align-content: start; padding: 8px; }
+.nx-hand .wt-hand:not(.wt-hand-empty) { min-width: 0; } .nx-hand:has(.hv-btn) .wt-hand { padding: 16px 44px 0; } .nx:has(.hv-tray) .nx-hand { visibility: hidden; }

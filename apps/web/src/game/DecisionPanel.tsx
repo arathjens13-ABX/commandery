@@ -540,14 +540,14 @@ function pickCards(ids: ObjectId[], objs: Record<string, CardView | undefined>):
 }
 
 /** Card grid with a filter box, sort and type grouping (for library searches and other big lists). */
-export function CardPicker({ ids, onPick }: { ids: ObjectId[]; onPick(id: ObjectId): void }) {
+export function CardPicker({ ids, onPick, group = true }: { ids: ObjectId[]; onPick(id: ObjectId): void; /** start grouped by type (long lists only) */ group?: boolean }) {
   const g = useGame();
   const items = useMemo(() => pickCards(ids, g.view.objects), [ids, g.view.objects]);
   const big = items.length > 12;
   const [q, setQ] = useState('');
   const [sort, setSort] = useState<CardSort>('default');
   const [type, setType] = useState<string | null>(null);
-  const [grouped, setGrouped] = useState(true);
+  const [grouped, setGrouped] = useState(group);
   const shown = useMemo(() => filterSortCards(items, { query: q, sort, type }), [items, q, sort, type]);
   const groups = grouped && big ? groupByType(shown) : [{ type: '', cards: shown }];
   const types = useMemo(() => typeCounts(items), [items]);

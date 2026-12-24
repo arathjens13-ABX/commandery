@@ -25,6 +25,7 @@ import { CombatArrows, OutBanner } from './Extras';
 import { CombatSummary, StepTracker, useNow } from './Panels';
 import { OppStrip, PlayerBoard } from './PlayerBoard';
 import { TableMenu } from './TableMenu';
+import { HandButton, HandView, type HandUi } from './HandView';
 import { HandFan, ManaOrbs, PhaseBar, SideRail, commanderThemeVars, type DrawerTab } from './WarTable';
 import { useSettings } from '../lib/settings';
 import { swipeDir } from './keymap';
@@ -120,6 +121,7 @@ function useChangeFlash(view: GameView): { changed: ReadonlySet<ObjectId>; life:
 type PhoneTab = 'you' | 'opps' | 'log';
 
 export function GameTable(props: GameTableProps) {
+  const [handOpen, setHandOpen] = useState(false);
   const { view, clock, onInput } = props;
   const you = view.you;
   const readOnly = !!props.readOnly || you === null;
@@ -327,6 +329,11 @@ export function GameTable(props: GameTableProps) {
     if (await confirmDialog('Concede the game?', 'You will leave the game and lose.')) send({ type: 'concede' });
   };
 
+  const handUi = (new URLSearchParams(location.search).get('handui') ?? 'keep') as HandUi;
+  const pd = view.pending?.mine && view.pending.decision.kind === 'chooseCards' ? view.pending.decision : null;
+  const toDiscard = pd && pd.max > 1 && pd.from.every((id) => hand.includes(id)) ? pd.max : 0;
+  const handView = you && handOpen && <HandView ui={handUi} ids={hand} ix={ix} respond={(r) => { respond(r); setHandOpen(false); }} onClose={() => setHandOpen(false)} />;
+  const handBtn = you && hand.length > 7 && <HandButton n={hand.length} open={handOpen} discard={toDiscard} onClick={() => setHandOpen(!handOpen)} />;
   const handBar = you && (
     <div className="hand-bar" aria-label="Your hand">
       {hand.length === 0 && <span className="muted small">Your hand is empty</span>}
@@ -512,7 +519,9 @@ export function GameTable(props: GameTableProps) {
           </div>
           <div className="ph-dock">
             <DecisionPanel view={view} ix={ix} respond={respond} />
+            {handBtn}
             {handBar}
+            {handView}
           </div>
           {overlays}
         </div>
@@ -553,7 +562,9 @@ export function GameTable(props: GameTableProps) {
               <HandFan ids={controlledHand} />
             </div>
           ) : you ? <HandFan ids={hand} /> : <div className="wt-hand" />}
+          {!controlling && handBtn}
         </div>
+        {handView}
         <aside className="nx-lane" aria-label="Stack, chat and your choices">
           {stack}
           <CombatSummary view={view} />

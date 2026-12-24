@@ -520,6 +520,23 @@ export function withDemoGlide(view: GameView, step: number): GameView {
   return { ...view, objects, zones, players, stack, version: view.version + step + 1 };
 }
 
+/** `&hand=N`: my hand holds N different cards; a pending chooseCards asks to discard down to seven. */
+export function withBigHand(view: GameView, n: number): GameView {
+  const me = view.you;
+  if (!me) return view;
+  const objects = { ...view.objects };
+  const base = objects[view.zones[me]!.hand[0]!]!;
+  const hand = SAMPLE_CARDS.slice(0, n).map((c, i) => {
+    const id = `bh${i}`;
+    objects[id] = { ...base, id, cardId: c.id, name: c.name, types: c.types, typeLine: c.faces[0]!.typeLine, manaCost: c.faces[0]!.manaCost };
+    return id;
+  });
+  const players = view.players.map((p) => (p.id === me ? { ...p, handCount: n } : p));
+  const pd = view.pending;
+  const pending = pd?.mine && pd.decision.kind === 'chooseCards' ? { ...pd, decision: { ...pd.decision, prompt: `Discard ${n - 7} cards down to your maximum hand size`, from: hand, min: n - 7, max: n - 7 } } : pd;
+  return { ...view, objects, players, pending, zones: { ...view.zones, [me]: { ...view.zones[me]!, hand } } };
+}
+
 export function DevFixturesPage() {
   const fixtures = useMemo(loadFixtures, []);
   const want = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('f') : null;
@@ -577,6 +594,7 @@ export function DevFixturesPage() {
   if (fx4 && params.get('symbols') === '1') fx4 = { ...fx4, view: withDemoSymbols(fx4.view) };
   if (fx4 && params.get('blocks') === '1') fx4 = { ...fx4, view: withDemoBlocks(fx4.view) };
   if (fx4 && Number(params.get('search')) > 0) fx4 = { ...fx4, view: withDemoSearch(fx4.view, Number(params.get('search'))) };
+  if (fx4 && Number(params.get('hand')) > 7) fx4 = { ...fx4, view: withBigHand(fx4.view, Number(params.get('hand'))) };
   if (fx4 && params.get('draw') === '1') fx4 = { ...fx4, view: withDrawPrompt(fx4.view) };
   // `&plan=1`: the pay-mana fixture says what auto pay would tap (the first two sources)
   if (fx4 && params.get('plan') === '1' && fx4.view.pending?.mine && fx4.view.pending.decision.kind === 'payMana' && 'sources' in fx4.view.pending.decision) {
