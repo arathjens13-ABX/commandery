@@ -288,3 +288,7 @@ describe('Batch 240: more behaviour', () => {
   });
   void activations;
 });
+
+it('batch 240: ManaConvert cards stay supported', () => {
+  for (const n of ['Chromatic Orrery', 'Celestial Dawn', 'Mycosynth Lattice', 'Oath of Nissa', 'Vizier of the Menagerie']) expect([n, cardSupport(c(n)).unsupported]).toEqual([n, []]);
+});

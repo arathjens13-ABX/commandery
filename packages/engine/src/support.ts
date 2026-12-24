@@ -186,7 +186,7 @@ function faceSupport(f: CardFace, out: Set<string>, stats: { ok: number; bad: nu
       // cast.ts grants only blitz this way; the other keyword-only permissions aren't automated
       if (s.params.MayPlay === 'True' && s.params.ValidSA && s.params.ValidSA !== 'Spell.Blitz') o.add('param:S.Continuous.ValidSA');
       // only "any color to activate the gained abilities" is read (cast.ts powerUpSlots)
-      if (s.params.ManaConversion && !(s.params.ManaConversion === 'AnyType->AnyColor' && (s.params.GainsAbilitiesOf || s.params.GainsAbilitiesOfDefined))) o.add('param:S.Continuous.ManaConversion');
+      if (s.api.includes('Continuous') && s.params.ManaConversion && !(s.params.ManaConversion === 'AnyType->AnyColor' && (s.params.GainsAbilitiesOf || s.params.GainsAbilitiesOfDefined))) o.add('param:S.Continuous.ManaConversion');
     });
   }
   for (const r of f.replacements) {
