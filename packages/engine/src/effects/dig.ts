@@ -14,7 +14,7 @@ import { enterAttacking } from '../combat.js';
 import { imprintMoved } from './changeZone.js';
 
 registerEffect('Dig', {
-  handledParams: ['PrimaryPrompt', 'Chooser', 'Choser', 'SetChosenPlayer', 'DigNum', 'ChangeNum', 'ChangeValid', 'DestinationZone', 'DestinationZone2', 'LibraryPosition', 'LibraryPosition2', 'Reveal', 'RestRandomOrder', 'Optional', 'Defined', 'ValidTgts', 'Mandatory', 'NoReveal', 'SelectPrompt', 'AnyNumber', 'ForceRevealToController', 'RememberRevealed', 'RememberChanged', 'Tapped', 'Imprint', 'ExileFaceDown', 'LinkToSource', 'WithMayLook', 'SkipReorder', 'NoLooking', 'OptionalAbilityPrompt', 'PromptToSkipOptionalAbility', 'WithTotalCMC', 'Attacking', 'FaceDown', 'FaceDownPower', 'FaceDownToughness', 'FaceDownSetType', 'GainControl', 'RevealOptional', 'ExileWithCounters', 'DestZone2Optional'],
+  handledParams: ['PrimaryPrompt', 'Chooser', 'Choser', 'SetChosenPlayer', 'DigNum', 'ChangeNum', 'ChangeValid', 'DestinationZone', 'DestinationZone2', 'LibraryPosition', 'LibraryPosition2', 'Reveal', 'RestRandomOrder', 'Optional', 'Defined', 'ValidTgts', 'Mandatory', 'NoReveal', 'SelectPrompt', 'AnyNumber', 'ForceRevealToController', 'RememberRevealed', 'RememberChanged', 'Tapped', 'Imprint', 'ExileFaceDown', 'LinkToSource', 'WithMayLook', 'SkipReorder', 'NoLooking', 'OptionalAbilityPrompt', 'PromptToSkipOptionalAbility', 'WithTotalCMC', 'Attacking', 'FaceDown', 'FaceDownPower', 'FaceDownToughness', 'FaceDownSetType', 'GainControl', 'RevealOptional', 'ExileWithCounters', 'DestZone2Optional', 'FromBottom', 'WithCounters'],
   aiKind: 'draw',
   *resolve(ctx, ab) {
     const g = ctx.g;
@@ -26,7 +26,8 @@ registerEffect('Dig', {
     const dest2 = (p.DestinationZone2 ?? 'Library').toLowerCase() as ZoneName;
     for (const pl of playersOf(ctx, ab, 'You') as PlayerId[]) {
       const lib = g.s.lists[pl].library;
-      const top = topSlice(lib, n).reverse().map((id) => g.mustObj(id));
+      // FromBottom$: "the bottom card of their library" (Cellar Door); the top is the end of the list
+      const top = (p.FromBottom === 'True' ? lib.slice(0, n) : topSlice(lib, n).reverse()).map((id) => g.mustObj(id));
       if (!top.length) continue;
       if (p.RememberRevealed === 'True') for (const o of top) ctx.remembered.push(o.id);
       if (p.Reveal === 'True') {
@@ -90,7 +91,7 @@ registerEffect('Dig', {
       }
       for (const o of picked) {
         const ctl = dest === 'battlefield' ? (p.GainControl === 'True' ? ctx.controller : pl) : undefined;
-        const m = yield* moveObject(g, o.id, dest, { tapped: p.Tapped === 'True', controller: ctl, faceDown: (dest === 'exile' && p.ExileFaceDown === 'True') || p.FaceDown === 'True' });
+        const m = yield* moveObject(g, o.id, dest, { tapped: p.Tapped === 'True', controller: ctl, faceDown: (dest === 'exile' && p.ExileFaceDown === 'True') || p.FaceDown === 'True', counters: p.WithCounters && dest === 'battlefield' ? { [counterKey(p.WithCounters)]: 1 } : undefined });
         // "put it onto the battlefield face down as a 2/2 Cyberman artifact creature" (Cybership)
         if (m && m.faceDown && (p.FaceDownSetType || p.FaceDownPower || p.FaceDownToughness)) {
           const sp = (m.special ??= {});

@@ -57,4 +57,5 @@ import './endTurn.js';
 import './attributes.js';
 import './reveal.js';
 import './changeTargets.js';
+import './changeX.js';
 import './haunt.js';
