@@ -384,7 +384,11 @@ export function* payParts(g: G, ctrl: PlayerId, source: GameObject | undefined, 
       case 'collectEvidence': {
         const gy = g.inZone('graveyard', ctrl);
         let chosen: GameObject[] = [];
-        for (;;) {
+        // the amount can depend on what was targeted (Urgent Necropsy), so it may only now be out of reach: the cost can't be paid
+        if (gy.reduce((t, o) => t + chars(g, o).cmc, 0) < n) { g.log(`${g.pn(ctrl)} can't collect evidence ${n}.`); return false; }
+        if (n <= 0) break;
+        for (let attempt = 0; ; attempt++) {
+          if (attempt >= 5) { chosen = [...gy]; break; }
           const resp = yield { kind: 'chooseCards', purpose: 'additionalCost', player: ctrl, prompt: `Collect evidence ${n}: exile cards with total mana value ${n} or more from your graveyard`, sourceId: source?.id, from: gy.map((o) => o.id), min: 1, max: gy.length, cancellable };
           if (resp.kind === 'cancel') return false;
           chosen = resp.kind === 'cards' ? resp.cards.map((id) => g.mustObj(id)) : [];
