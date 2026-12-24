@@ -176,6 +176,8 @@ function commonTriggerChecks(g: G, tc: TrigCtx, _ev: GameEvent): boolean {
   if (p.Phase && (tc.trig.api.startsWith('SpellCast') || tc.trig.api === 'Crewed' || tc.trig.api === 'Saddled') && !p.Phase.split(',').some((x) => x.trim().toLowerCase() === g.s.step.toLowerCase())) return false;
   // narrowing words on the trigger line that must never be skipped: without them the trigger fires far too often
   const defender = (_ev as { defender?: { kind: string; id: string } }).defender;
+  // "if it wasn't put onto the battlefield with this ability" (Kodama of the East Tree)
+  if (p.NotThisAbility === 'True' && _ev.extra?.bySource === tc.source.id) return false;
   // "if defending player is poisoned" (Septic Rats)
   if (p.DefendingPlayerPoisoned === 'True') { const d = defender ? (defender.kind === 'player' ? defender.id : g.obj(defender.id)?.controller) : undefined; if (!d || g.player(d as never).poison <= 0) return false; }
   // "if a player has more cards in hand than each other player" (Sokenzan Renegade)

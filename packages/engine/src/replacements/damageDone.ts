@@ -42,8 +42,9 @@ export function redirectReplacer(svars: Record<string, string>, name: string | u
   return sub && sub.api === 'ReplaceEffect' && sub.params.VarName === 'Affected' ? sub : undefined;
 }
 
+import { chars } from '../characteristics.js';
 registerReplacement('DamageDone', {
-  handledParams: ['ValidSource', 'ValidTarget', 'IsCombat', 'Prevent', 'ReplaceWith', 'ActiveZones', 'Description', 'PreventionEffect', 'AlwaysReplace', 'ValidCard', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone', 'DamageTarget', 'ExecuteMode', 'DamageAmount'],
+  handledParams: ['ValidSource', 'ValidTarget', 'IsCombat', 'Prevent', 'ReplaceWith', 'ActiveZones', 'Description', 'PreventionEffect', 'AlwaysReplace', 'ValidCard', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone', 'DamageTarget', 'ExecuteMode', 'DamageAmount', 'RelativeToSource'],
   applies(rc, ev) {
     const p = rc.repl.params;
     if (p.Prevent !== 'True' && !damageAmountReplacer(rc.svars, p.ReplaceWith) && !preventionChain(rc.svars, p) && !redirectReplacer(rc.svars, p.ReplaceWith)) return false;
@@ -71,6 +72,14 @@ registerReplacement('DamageDone', {
       const t = ev.target;
       const cand = t ? (t.kind === 'player' ? t.id : rc.g.obj(t.id)) : undefined;
       if (!cand || !matchesFilter(fc, tgtFilter, cand)) return false;
+    }
+    // "by another creature if they share a color" (Well-Laid Plans)
+    if (p.RelativeToSource?.endsWith('.SharesColorWith')) {
+      const s = ev.source ? rc.g.obj(ev.source) ?? rc.g.s.lki[ev.source]?.obj : undefined;
+      const t = ev.target?.kind === 'object' ? rc.g.obj(ev.target.id) : undefined;
+      if (!s || !t || s.id === t.id) return false;
+      const colors = chars(rc.g, s).colors;
+      if (!chars(rc.g, t).colors.some((c) => colors.includes(c))) return false;
     }
     return true;
   },
