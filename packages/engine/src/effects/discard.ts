@@ -12,7 +12,7 @@ registerEffect('Discard', {
     const g = ctx.g;
     const mode = ab.params.Mode ?? 'TgtChoose';
     for (const p of playersOf(ctx, ab, 'You')) {
-      const fc = filterCtxFor(g, ctx.controller, ctx.source ?? ctx.sourceLki?.obj, ctx.svars);
+      const fc = filterCtxFor(g, ctx.controller, ctx.source ?? ctx.sourceLki?.obj, ctx.svars); fc.event = ctx.event;
       fc.x = ctx.x; fc.scratch = ctx.scratch;
       if (!fc.targets) fc.targets = ctx.targets;
       if (!fc.remembered) fc.remembered = ctx.remembered;
@@ -49,7 +49,7 @@ registerEffect('Discard', {
         for (let i = 0; i < n && pool.length; i++) chosen.push(pool.splice(g.int(pool.length), 1)[0]);
       } else if (ab.params.UnlessType && !youChoose) {
         // "discard two cards unless you discard a creature card": one matching card, or N cards
-        const fcU = filterCtxFor(g, p, ctx.source, ctx.svars);
+        const fcU = filterCtxFor(g, p, ctx.source, ctx.svars); fcU.event = ctx.event;
         const typed = hand.filter((o) => matchesFilter(fcU, ab.params.UnlessType!, o));
         let one = false;
         if (typed.length && hand.length > 1) {

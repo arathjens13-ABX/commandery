@@ -16,7 +16,7 @@ registerEffect('SetState', {
     let picked = ab.params.Choices ? [] : subjects(ctx, ab, 'Self').objects;
     // "you may turn a creature you control face up", "choose an Incubator token you control": picked as it resolves
     if (ab.params.Choices) {
-      const fc = filterCtxFor(g, ctx.controller, ctx.source, ctx.svars);
+      const fc = filterCtxFor(g, ctx.controller, ctx.source, ctx.svars); fc.event = ctx.event;
       const cands = g.inZone('battlefield').filter((o) => matchesFilter(fc, ab.params.Choices!, o));
       if (cands.length) picked = yield* chooseCards(ctx, ctx.controller, cands, ab.params.Mandatory === 'True' ? 1 : 0, 1, ab.params.ChoiceTitle ?? 'Choose a permanent');
     }

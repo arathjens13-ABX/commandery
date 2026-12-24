@@ -10,6 +10,8 @@ import { noteCreatureTypes } from './creatureTypes.js';
 export class G {
   /** Controller of the spell/ability resolving right now (transient, not game state). */
   resolvingCtrl: string | undefined = undefined;
+  /** Source object of the spell/ability resolving right now (transient). */
+  resolvingSource: string | undefined = undefined;
   s!: GameState;
   readonly db: CardDatabase;
   readonly cfg: GameConfig;

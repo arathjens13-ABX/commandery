@@ -33,7 +33,7 @@ registerEffect('Sacrifice', {
     // 101.4: everyone chooses first (APNAP), then all the permanents are sacrificed at once (Innocent Blood with Blood Artist)
     const picks: Array<[string, string]> = [];
     for (const p of playersOf(ctx, ab, 'You')) {
-      const fc = filterCtxFor(g, p, ctx.source, ctx.svars);
+      const fc = filterCtxFor(g, p, ctx.source, ctx.svars); fc.event = ctx.event;
       fc.x = ctx.x; fc.scratch = ctx.scratch;
       if (!fc.targets) fc.targets = ctx.targets;
       if (!fc.remembered) fc.remembered = ctx.remembered;
@@ -58,7 +58,7 @@ registerEffect('Balance', {
     const g = ctx.g;
     const inHand = ab.params.Zone === 'Hand';
     const players = g.alivePlayers().map((x) => x.id as string);
-    const fc = filterCtxFor(g, ctx.controller, ctx.source ?? ctx.sourceLki?.obj, ctx.svars);
+    const fc = filterCtxFor(g, ctx.controller, ctx.source ?? ctx.sourceLki?.obj, ctx.svars); fc.event = ctx.event;
     const pool = (p: string) => inHand ? g.inZone('hand', p as never) : g.battlefieldOf(p as never).filter((o) => matchesFilter(fc, ab.params.Valid ?? 'Permanent', o));
     const least = Math.min(...players.map((p) => pool(p).length));
     for (const p of players) {

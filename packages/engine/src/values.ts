@@ -353,7 +353,7 @@ export function conditionOk(ctx: Ctx, p: Record<string, string>, prefix = ''): b
     const zone = (p[prefix === '' ? 'PresentZone' : 'ConditionZone'] ?? 'Battlefield').toLowerCase();
     const pc = p[prefix === '' ? 'PresentCompare' : 'ConditionCompare'] ?? 'GE1';
     const pp = p[prefix === '' ? 'PresentPlayer' : 'ConditionPlayer'];
-    const fc = filterCtxFor(g, ctx.controller, ctx.source ?? ctx.sourceLki?.obj, ctx.svars);
+    const fc = filterCtxFor(g, ctx.controller, ctx.source ?? ctx.sourceLki?.obj, ctx.svars); fc.event = ctx.event;
     fc.remembered = ctx.remembered;
     // "Creature.targetedBy+withHaste" (Super-Adaptoid): the check looks at what the ability targeted
     fc.targets = ctx.targets;
@@ -385,7 +385,7 @@ function highestOverPlayers(ctx: Ctx, arg: string, zones: GameObject['zone'][]):
   const g = ctx.g;
   let best = 0;
   for (const pl of g.alivePlayers()) {
-    const fc = filterCtxFor(g, pl.id, ctx.source, ctx.svars);
+    const fc = filterCtxFor(g, pl.id, ctx.source, ctx.svars); fc.event = ctx.event;
     fc.remembered = ctx.remembered;
     fc.targets = ctx.targets;
     fc.event = ctx.event;
@@ -398,7 +398,7 @@ function highestOverPlayers(ctx: Ctx, arg: string, zones: GameObject['zone'][]):
 function countZone(zone: GameObject['zone'] | 'any' | GameObject['zone'][]): (ctx: Ctx, arg: string) => number {
   return (ctx, arg) => {
     const g = ctx.g;
-    const fc = filterCtxFor(g, ctx.controller, ctx.source ?? ctx.sourceLki?.obj, ctx.svars);
+    const fc = filterCtxFor(g, ctx.controller, ctx.source ?? ctx.sourceLki?.obj, ctx.svars); fc.event = ctx.event;
     fc.remembered = ctx.remembered;
     fc.targets = ctx.targets;
     fc.imprinted = ctx.imprinted;
@@ -485,7 +485,7 @@ export function registerCoreValues(): void {
   rv('Count$ValidExile,Graveyard', countZone(['exile', 'graveyard']));
   // "Count$LeftGraveyardThisTurn Card.YouOwn": cards that left a graveyard this turn (matched as they were)
   rv('Count$LeftGraveyardThisTurn', (ctx, arg) => {
-    const fc = filterCtxFor(ctx.g, ctx.controller, ctx.source, ctx.svars);
+    const fc = filterCtxFor(ctx.g, ctx.controller, ctx.source, ctx.svars); fc.event = ctx.event;
     const spec = arg.trim() || 'Card';
     return ctx.g.s.turnInfo.entered.filter((e) => e.from === 'graveyard').filter((e) => {
       const o = ctx.g.s.lki[e.oldId ?? '']?.obj ?? ctx.g.s.objects[e.id];
@@ -493,7 +493,7 @@ export function registerCoreValues(): void {
     }).length;
   });
   rv('Count$LeftBattlefieldThisTurn', (ctx, arg) => {
-    const fc = filterCtxFor(ctx.g, ctx.controller, ctx.source, ctx.svars);
+    const fc = filterCtxFor(ctx.g, ctx.controller, ctx.source, ctx.svars); fc.event = ctx.event;
     const spec = arg.trim() || 'Card';
     return ctx.g.s.turnInfo.entered.filter((e) => e.from === 'battlefield').filter((e) => {
       const o = ctx.g.s.lki[e.oldId ?? '']?.obj ?? ctx.g.s.objects[e.id];
@@ -654,7 +654,7 @@ export function registerCoreValues(): void {
       const list = (ctx.g.s.turnInfo.cast[who] ?? []).filter((c) => T === 'Card' || c.types.includes(T.toLowerCase()));
       const props = (arg ?? '').replace(/\+?ControlledBy [A-Za-z.]+/, '').split(' ')[0].split('+').filter((x) => x && x !== 'YouCtrl');
       if (!props.length) return list.length;
-      const fc = filterCtxFor(ctx.g, ctx.controller, ctx.source, ctx.svars);
+      const fc = filterCtxFor(ctx.g, ctx.controller, ctx.source, ctx.svars); fc.event = ctx.event;
       return list.filter((c) => { const o = objOrLki(ctx, c.id); if (!o) return true; try { return matchesFilter(fc, `Card.${props.join('+')}`, o); } catch { return true; } }).length;
     });
   }
@@ -684,7 +684,7 @@ export function registerCoreValues(): void {
   rv('SpellTargeted$CardManaCost', targeted('ManaCost'));
   rv('Targeted$Amount', (ctx) => ctx.targets.length);
   rv('Targeted$Valid', (ctx, arg) => {
-    const fc = filterCtxFor(ctx.g, ctx.controller, ctx.source, ctx.svars);
+    const fc = filterCtxFor(ctx.g, ctx.controller, ctx.source, ctx.svars); fc.event = ctx.event;
     return ctx.targets.filter((t) => t.kind === 'object' && objOrLki(ctx, t.id) && matchesFilter(fc, arg, objOrLki(ctx, t.id)!)).length;
   });
   // number of different card types among cards (Occult Epiphany, Polluted Cistern)
@@ -693,7 +693,7 @@ export function registerCoreValues(): void {
   rv('TriggerObjectsCards$CardTypes', (ctx) => typeCount(ctx, ((ctx.event?.extra?.cards as string[] | undefined) ?? (ctx.event?.card ? [ctx.event.card] : [])).map((id) => objOrLki(ctx, id)).filter(Boolean) as GameObject[]));
   // "the number of creatures you control that share the most common creature type" (Skemfar Shadowsage)
   rv('Count$MostProminentCreatureType', (ctx, arg) => {
-    const fc = filterCtxFor(ctx.g, ctx.controller, ctx.source, ctx.svars);
+    const fc = filterCtxFor(ctx.g, ctx.controller, ctx.source, ctx.svars); fc.event = ctx.event;
     const tally: Record<string, number> = {};
     let changelings = 0;
     for (const o of ctx.g.inZone('battlefield')) {
@@ -718,7 +718,7 @@ export function registerCoreValues(): void {
   rv('Remembered$GreatestCardManaCost', (ctx) => Math.max(0, ...ctx.remembered.filter((r) => !r.startsWith('p:')).map((r) => objOrLki(ctx, r)).filter(Boolean).map((o) => chInfo(ctx, o as GameObject, 'ManaCost'))));
   rv('Remembered$Amount', (ctx) => ctx.remembered.length);
   rv('Remembered$Valid', (ctx, arg) => {
-    const fc = filterCtxFor(ctx.g, ctx.controller, ctx.source, ctx.svars);
+    const fc = filterCtxFor(ctx.g, ctx.controller, ctx.source, ctx.svars); fc.event = ctx.event;
     fc.remembered = ctx.remembered; // "Card.RememberedPlayerCtrl" (Braids: did this opponent sacrifice one?)
     return ctx.remembered.filter((r) => { const o = objOrLki(ctx, r); return o && matchesFilter(fc, arg, o); }).length;
   });
