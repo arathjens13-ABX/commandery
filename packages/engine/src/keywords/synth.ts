@@ -156,6 +156,13 @@ registerKeyword('Ninjutsu', {
   },
 });
 
+// Aura swap (702.65): {cost}: exchange this Aura with an Aura card in your hand.
+registerKeyword('Aura swap', {
+  abilities(_g, _o, arg) {
+    return [ab(`AB$ AuraSwap | Cost$ ${arg} | SpellDescription$ Aura swap ${arg}`)];
+  },
+});
+
 // Storm: when you cast this spell, copy it for each other spell cast before it this turn.
 registerKeyword('Storm', {
   triggers() {

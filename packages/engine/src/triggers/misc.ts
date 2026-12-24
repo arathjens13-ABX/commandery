@@ -86,11 +86,14 @@ registerTrigger('CounterAdded', {
   },
 });
 // Attacker$ True/False: "becomes tapped, if it isn't being declared as an attacker" (Verity Circle, Rhoda)
-registerTrigger('Taps', { handledParams: ['ValidCard', 'Attacker', 'ValidPlayer'], events: ['Taps'], matches(tc, ev) {
+registerTrigger('Taps', { handledParams: ['ValidCard', 'Attacker', 'ValidPlayer', 'Teamwork'], events: ['Taps'], matches(tc, ev) {
   // "Whenever you tap a creature an opponent controls": by your spell or ability, not their own attack or cost
   if (tc.trig.params.ValidPlayer === 'You' && tc.g.resolvingCtrl !== tc.controller) return false;
+  if (tc.trig.params.Teamwork === 'True' && !ev.extra?.teamwork) return false;
   const a = tc.trig.params.Attacker; if (a && (a === 'True') !== !!ev.extra?.attacker) return false; return validCard(tc, ev); } });
 // Phase$ Untap: "becomes untapped during your untap step" (The Ninth Doctor)
+// "Whenever equipped creature mentors a creature": the card is the one mentored, the source the mentor
+registerTrigger('Mentored', { handledParams: ['ValidSource', 'ValidCard'], events: ['Mentored'], matches(tc, ev) { return validCard(tc, ev, 'ValidSource', ev.source ? tc.g.obj(ev.source) : undefined) && validCard(tc, ev); } });
 registerTrigger('Untaps', { handledParams: ['ValidCard', 'Phase'], events: ['Untaps'], matches(tc, ev) { return stepMatches(tc.trig.params.Phase, tc.g.s.step) && validCard(tc, ev); } });
 registerTrigger('AbilityResolves', {
   handledParams: ['ValidSource', 'ValidSpellAbility'],

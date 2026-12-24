@@ -19,6 +19,8 @@ export function* putCountersOn(ctx: Ctx, ref: TargetRef, type: string, n: number
   if (rep.prevented) return 0;
   const k = rep.ev.amount ?? n;
   const added = addCounters(ctx.g, ref, type, k, ctx.controller);
+  // "whenever a creature mentors a creature" (Aegis of the Legion)
+  if (ctx.scratch.mentoring && ref.kind === 'object') emit(ctx.g, { type: 'Mentored', card: ref.id, source: ctx.source?.id ?? ctx.sourceLki?.obj.id, player: ctx.controller });
   // RemovePhase$ Cleanup (Bounty of the Hunt): these counters come off again in the cleanup step
   if (ctx.scratch.removeAtCleanup && added > 0 && ref.kind === 'object') {
     const o = ctx.g.obj(ref.id);
@@ -28,9 +30,10 @@ export function* putCountersOn(ctx: Ctx, ref: TargetRef, type: string, n: number
 }
 
 registerEffect('PutCounter', {
-  handledParams: ['SharedKeywords', 'SharedKeywordsZone', 'SharedRestrictions', 'CounterType', 'CounterNum', 'Defined', 'ValidTgts', 'Placer', 'ETB', 'SpellDescription', 'RememberAmount', 'CounterTypePerDefined', 'Monstrosity', 'UpTo', 'MaxFromEffect', 'Choices', 'ChoiceAmount', 'MinChoiceAmount', 'ChoiceTitle', 'DividedAsYouChoose', 'DividedUpTo', 'Bolster', 'Adapt', 'Support', 'EachFromSource', 'CounterTypes', 'AltChoiceForEach', 'SpecifyCounter', 'ChoiceOptional', 'CounterNumPerDefined', 'TriggeredCounterMap', 'CounterMapValues', 'TypeList', 'UniqueType', 'RandomType', 'PutOnDefined', 'OnlyNewKind', 'PutOnEachOther', 'EachExistingCounter', 'RemovePhase', 'ForColor'],
+  handledParams: ['SharedKeywords', 'SharedKeywordsZone', 'SharedRestrictions', 'CounterType', 'CounterNum', 'Defined', 'ValidTgts', 'Placer', 'ETB', 'SpellDescription', 'RememberAmount', 'CounterTypePerDefined', 'Monstrosity', 'UpTo', 'MaxFromEffect', 'Choices', 'ChoiceAmount', 'MinChoiceAmount', 'ChoiceTitle', 'DividedAsYouChoose', 'DividedUpTo', 'Bolster', 'Adapt', 'Support', 'EachFromSource', 'CounterTypes', 'AltChoiceForEach', 'SpecifyCounter', 'ChoiceOptional', 'CounterNumPerDefined', 'TriggeredCounterMap', 'CounterMapValues', 'TypeList', 'UniqueType', 'RandomType', 'PutOnDefined', 'OnlyNewKind', 'PutOnEachOther', 'EachExistingCounter', 'RemovePhase', 'ForColor', 'Mentoring'],
   aiKind: 'counters',
   *resolve(ctx, ab) {
+    if (ab.params.Mentoring === 'True') ctx.scratch.mentoring = true;
     ctx.scratch.removeAtCleanup = ab.params.RemovePhase === 'Cleanup';
     // "put a flying counter on any creature you control if a creature card in your graveyard has flying. Repeat for ..." (Kathril)
     if (ab.params.SharedKeywords) {

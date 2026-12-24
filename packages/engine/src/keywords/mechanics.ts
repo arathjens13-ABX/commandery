@@ -125,7 +125,7 @@ registerKeyword('Mentor', {
   triggers() {
     return [{
       trigger: t('Mode$ Attacks | ValidCard$ Card.Self | TriggerZones$ Battlefield | Execute$ KWMentor | TriggerDescription$ Mentor'),
-      svars: { KWMentor: 'DB$ PutCounter | ValidTgts$ Creature.attacking+powerLTKWMentorX | TgtPrompt$ Select target attacking creature with lesser power | CounterType$ P1P1 | CounterNum$ 1', KWMentorX: 'Count$CardPower' },
+      svars: { KWMentor: 'DB$ PutCounter | ValidTgts$ Creature.attacking+powerLTKWMentorX | TgtPrompt$ Select target attacking creature with lesser power | CounterType$ P1P1 | CounterNum$ 1 | Mentoring$ True', KWMentorX: 'Count$CardPower' },
     }];
   },
 });

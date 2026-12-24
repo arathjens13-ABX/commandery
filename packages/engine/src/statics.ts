@@ -32,6 +32,7 @@ export function activeStatics(g: G, mode: string, also?: GameObject): StaticCtx[
   // statics created by resolved Effects (their source may be gone: use its last known info, or any object as a stand-in)
   for (const e of g.s.effects) {
     if (!e.st || !e.st.line.api.split(',').includes(mode)) continue;
+    if (e.onlyTurnOf && (g.s.activePlayer !== e.onlyTurnOf || g.s.turn <= e.turn)) continue;
     const src = (e.source ? g.s.objects[e.source] ?? g.s.lki[e.source]?.obj : undefined) ?? g.s.objects[g.s.battlefield[0]] ?? Object.values(g.s.objects)[0];
     if (!src) continue;
     try { if (!conditionOk(ctxForSource(g, src, e.st.svars), e.st.line.params)) continue; } catch { continue; }

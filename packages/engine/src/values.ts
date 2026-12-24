@@ -692,6 +692,8 @@ export function registerCoreValues(): void {
   // number of different card types among cards (Occult Epiphany, Polluted Cistern)
   const typeCount = (ctx: Ctx, objs: GameObject[]) => new Set(objs.flatMap((o) => (ctx.g.s.lki[o.id]?.chars ?? charsOf(filterCtxFor(ctx.g, ctx.controller, ctx.source), o)).types)).size;
   rv('Remembered$CardTypes', (ctx) => typeCount(ctx, ctx.remembered.filter((r) => !r.startsWith('p:')).map((r) => objOrLki(ctx, r)).filter(Boolean) as GameObject[]));
+  // "X is the greatest mana value among those cards" (Amzu)
+  rv('TriggerObjectsCards$GreatestCardManaCost', (ctx) => Math.max(0, ...((ctx.event?.extra?.cards as string[] | undefined) ?? (ctx.event?.card ? [ctx.event.card] : [])).map((id) => objOrLki(ctx, id)).filter(Boolean).map((o) => chars(ctx.g, o!).cmc)));
   rv('TriggerObjectsCards$CardTypes', (ctx) => typeCount(ctx, ((ctx.event?.extra?.cards as string[] | undefined) ?? (ctx.event?.card ? [ctx.event.card] : [])).map((id) => objOrLki(ctx, id)).filter(Boolean) as GameObject[]));
   // "the number of creatures you control that share the most common creature type" (Skemfar Shadowsage)
   rv('Count$MostProminentCreatureType', (ctx, arg) => {

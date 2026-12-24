@@ -105,6 +105,8 @@ function* resolveEffectBody(ctx: Ctx, ab: ScriptAbility): Gen<void> {
           const owner = p.EffectOwner ? resolveDefined(ctx, p.EffectOwner).players[0] ?? ctx.controller : ctx.controller;
           addEffect(g, { controller: owner, source: ctx.source?.id, duration: dur, mods: {}, untilPlayer: owner });
           g.s.effects[g.s.effects.length - 1].st = { line: st, svars: { ...ctx.svars }, remembered: rem, sourceName: ctx.sourceName };
+          const later = ctx.scratch.nextTurnOf as PlayerId | undefined;
+          if (later) Object.assign(g.s.effects[g.s.effects.length - 1], { onlyTurnOf: later, duration: 'forever' });
           continue;
         }
         const sp = st.params;

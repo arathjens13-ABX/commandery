@@ -27,7 +27,7 @@ function saOk(ctx: Ctx, spec: string | undefined, o: GameObject): boolean {
 }
 
 registerEffect('Play', {
-  handledParams: ['Defined', 'Valid', 'ValidSA', 'ValidZone', 'WithoutManaCost', 'Amount', 'Controller', 'Optional', 'ReplaceGraveyard', 'ReplaceGraveyardValid', 'ForgetPlayed', 'RememberPlayed', 'ValidTgts', 'TgtZone', 'TgtPrompt', 'DefinedDesc', 'AILogic', 'StackDescription', 'CopyCard', 'PlayCost', 'ShowCardToActivator', 'WithTotalCMC', 'AllowRepeats', 'ShowCards'],
+  handledParams: ['Defined', 'Valid', 'ValidSA', 'ValidZone', 'WithoutManaCost', 'Amount', 'Controller', 'Optional', 'ReplaceGraveyard', 'ReplaceGraveyardValid', 'ForgetPlayed', 'RememberPlayed', 'ValidTgts', 'TgtZone', 'TgtPrompt', 'DefinedDesc', 'AILogic', 'StackDescription', 'CopyCard', 'PlayCost', 'ShowCardToActivator', 'WithTotalCMC', 'AllowRepeats', 'ShowCards', 'ManaConversion'],
   aiKind: 'draw',
   *resolve(ctx, ab) {
     const g = ctx.g;
@@ -132,8 +132,8 @@ function* castNow(ctx: Ctx, ab: ScriptAbility, who: PlayerId, card: GameObject, 
   const asked = !free && ab.params.PlayCost ? ab.params.PlayCost.trim() : undefined;
   const cost = asked === 'SuspendCost' ? chars(g, card).keywords.find((k) => k.startsWith('Suspend:'))?.split(':')[2] : asked;
   if (asked && !cost) return false;
-  const set = () => { forcedPlay.objId = card.id; forcedPlay.free = free; forcedPlay.cost = cost; forcedPlay.alt = cost ? 'altcost' : undefined; };
-  const clear = () => { forcedPlay.objId = null; forcedPlay.cost = undefined; forcedPlay.alt = undefined; };
+  const set = () => { forcedPlay.objId = card.id; forcedPlay.free = free; forcedPlay.cost = cost; forcedPlay.alt = cost ? 'altcost' : undefined; forcedPlay.anyMana = /AnyType->AnyType/.test(ab.params.ManaConversion ?? '') ? 'type' : /AnyType->AnyColor/.test(ab.params.ManaConversion ?? '') ? 'color' : undefined; };
+  const clear = () => { forcedPlay.objId = null; forcedPlay.cost = undefined; forcedPlay.alt = undefined; forcedPlay.anyMana = undefined; };
   set();
   let opts;
   try { opts = castOptionsFor(g, who, card); } finally { clear(); }

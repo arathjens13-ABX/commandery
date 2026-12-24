@@ -97,7 +97,7 @@ const DEFS: Record<string, string> = {
   TriggeredAttacker: 'TriggeredAttacker', TriggeredBlocker: 'TriggeredBlocker', Enchanted: 'Enchanted', Equipped: 'Equipped', Imprinted: 'Imprinted', Exiled: 'Exiled', Sacrificed: 'Sacrificed', Discarded: 'Discarded',
   TriggeredTarget: 'TriggeredTarget', TriggeredCardController: 'TriggeredCardController', ChosenCard: 'ChosenCard', RevealedCards: 'RevealedCards', TargetedPlayer: 'TargetedPlayer', TargetedController: 'TargetedController', TriggeredPlayer: 'TriggeredPlayer', Targeted: 'Targeted',
   TriggerObjectsAttackers: 'TriggeredAttackers', TriggeredObject: 'TriggeredCard', TriggeredDefendingPlayer: 'TriggeredDefendingPlayer',
-  Remembered: 'Remembered', Self: 'Self', TriggeredSource: 'TriggeredSource', TriggeredSpellAbility: 'TriggeredCard', ExiledWith: 'ExiledWith', TriggeredCardLKI: 'TriggeredCardLKI', ReplacedSource: 'ReplacedSource',
+  Remembered: 'Remembered', Self: 'Self', TriggeredSource: 'TriggeredSource', TriggeredSpellAbility: 'TriggeredCard', ExiledWith: 'ExiledWith', TriggeredCardLKI: 'TriggeredCardLKI', ReplacedSource: 'ReplacedSource', OriginalHost: 'OriginalHost',
 };
 for (const [ns, def] of Object.entries(DEFS)) {
   definedNs(ns, def);
@@ -121,6 +121,18 @@ registerValue('TriggeredPlayersOpponentVotedDiff$Amount', (ctx) => votedOpponent
 registerValue('ThisTargetedPlayer$*', (ctx, _a, full) => evalValue(ctx, 'PlayerCount' + full));
 // "for each target beyond the first" (Fireball's cost): how many targets the spell / ability has chosen so far
 // "for each target they have": a card targeted twice is one target (Hinata, Dawn-Crowned)
+// "costs {1} less for each creature it targets" (Battlefield Thaumaturge)
+registerValue('TargetedObjectsDistinct$Valid', (ctx, arg) => {
+  const all = Object.values(ctx.allTargets ?? {}).flat();
+  const fc = filterCtxOf(ctx);
+  return new Set((all.length ? all : ctx.targets).filter((t) => { const o = t.kind === 'object' ? ctx.g.obj(t.id) : undefined; return !!o && matchesFilter(fc, arg, o); }).map((t) => t.id)).size;
+});
+// "X is the number of creatures and Vehicles you control it targets" (Arcee)
+registerValue('TriggerObjectsSpellAbilityTargets$Valid', (ctx, arg) => {
+  const item = ctx.g.s.stack.find((i) => i.id === ctx.event?.card);
+  const fc = filterCtxOf(ctx);
+  return new Set(Object.values(item?.targets ?? {}).flat().filter((t) => { const o = t.kind === 'object' ? ctx.g.obj(t.id) : undefined; return !!o && matchesFilter(fc, arg, o); }).map((t) => t.id)).size;
+});
 registerValue('TargetedObjectsDistinct$Amount', (ctx) => { const all = Object.values(ctx.allTargets ?? {}).flat(); return new Set((all.length ? all : ctx.targets).map((t) => t.id)).size; });
 registerValue('TargetedObjects$Amount', (ctx) => { const all = Object.values(ctx.allTargets ?? {}).flat(); return all.length || ctx.targets.length; });
 registerValue('TriggeredPlayersTargets$Amount', (ctx) => (ctx.event?.target?.kind === 'player' ? 1 : 0));
