@@ -397,7 +397,7 @@ function grantPlay(ctx: Ctx, p: Record<string, string>, sp: Record<string, strin
 }
 
 registerEffect('DelayedTrigger', {
-  handledParams: ['Mode', 'Phase', 'Execute', 'RememberObjects', 'ThisTurn', 'TriggerDescription', 'DelayedTriggerDefinedPlayer', 'CopyTriggeringObjects', 'ValidPlayer', 'ValidCard', 'Origin', 'Destination', 'TriggerZones', 'Static', 'ValidSpell', 'NextTurn', 'RememberNumber', 'UpcomingTurn'],
+  handledParams: ['Mode', 'Phase', 'Execute', 'RememberObjects', 'ThisTurn', 'TriggerDescription', 'DelayedTriggerDefinedPlayer', 'CopyTriggeringObjects', 'ValidPlayer', 'ValidCard', 'Origin', 'Destination', 'TriggerZones', 'Static', 'ValidSpell', 'NextTurn', 'RememberNumber', 'UpcomingTurn', 'AttackingPlayer'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;

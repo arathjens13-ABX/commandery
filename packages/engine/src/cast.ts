@@ -2097,7 +2097,7 @@ export function* castSpell(g: G, player: PlayerId, objId: ObjectId, optionKey: n
     if (!pick || !cands.includes(pick)) return fail();
     const mv = chars(g, pick).cmc;
     const gone = yield* moveObject(g, pick.id, 'graveyard', { cause: 'sacrifice' });
-    emit(g, { type: 'Sacrificed', card: gone?.id, oldId: pick.id, player, cardLki: g.s.lki[pick.id] });
+    emit(g, { type: 'Sacrificed', card: gone?.id, oldId: pick.id, player, cardLki: g.s.lki[pick.id], extra: { emerge: true } });
     g.log(`${g.pn(player)} sacrifices ${g.r(gone ?? pick.id)} (emerge).`);
     const generic = payslots.reduce((a, sl) => a + (sl.t === 'generic' ? sl.n : 0), 0);
     payslots = addGeneric(payslots, -Math.min(generic, mv));
@@ -2392,8 +2392,21 @@ export function powerUpSlots(g: G, o: GameObject, ab: ScriptAbility, slots: Cost
   // "This ability costs {1} less to activate for each Island you control" (ReduceCost$ on the ability)
   if (ab.params.ReduceCost) {
     let n = 0;
-    try { n = evalNum(ctxForSource(g, o, chars(g, o).svars), ab.params.ReduceCost); } catch { n = 0; }
-    if (n > 0) slots = addGeneric(slots.map((x) => ({ ...x })), -n);
+    // "costs {1}{U} less to activate if ..." (Flying Drone): a mana amount taken ReduceAmount$ times, coloured symbols from coloured
+    if (ab.params.ReduceAmount) {
+      try {
+        const times = evalNum(ctxForSource(g, o, chars(g, o).svars), ab.params.ReduceAmount);
+        const off = parseManaCost(ab.params.ReduceCost.split(/\s+/).map((x) => `{${x}}`).join('')).slots;
+        slots = slots.map((x) => ({ ...x }));
+        for (let i = 0; i < times; i++) for (const r of off) {
+          if (r.t === 'generic') slots = addGeneric(slots, -r.n);
+          else if (r.t === 'color') { const k = slots.findIndex((x) => x.t === 'color' && x.c === r.c); if (k >= 0) slots.splice(k, 1); }
+        }
+      } catch { /* an unreadable amount takes nothing off */ }
+    } else {
+      try { n = evalNum(ctxForSource(g, o, chars(g, o).svars), ab.params.ReduceCost); } catch { n = 0; }
+      if (n > 0) slots = addGeneric(slots.map((x) => ({ ...x })), -n);
+    }
   }
   // "This ability costs {1} more to activate for each card in your hand" (Loreseeker's Stone)
   if (ab.params.RaiseCost) {
