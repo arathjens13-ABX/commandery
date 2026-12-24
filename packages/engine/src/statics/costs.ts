@@ -39,7 +39,7 @@ function filterTypes(p: Record<string, string>): string[] {
 
 function costStatic(mode: 'ReduceCost' | 'RaiseCost') {
   registerStatic(mode, {
-    handledParams: ['ValidCard', 'Type', 'Activator', 'Amount', 'Color', 'Cost', 'IgnoreGeneric', 'AffectedZone', 'EffectZone', 'Description', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone', 'OnlyFirstSpell', 'ValidSpell', 'FoilAmount', 'Relative', 'ForEachShard', 'MinMana', 'ValidTarget'],
+    handledParams: ['ValidCard', 'Type', 'Activator', 'Amount', 'Color', 'Cost', 'IgnoreGeneric', 'AffectedZone', 'EffectZone', 'Description', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone', 'OnlyFirstSpell', 'ValidSpell', 'FoilAmount', 'Relative', 'ForEachShard', 'MinMana', 'ValidTarget', 'Phases', 'PlayerTurn'],
     amount(sc, subject, extra) {
       if (!subject || typeof subject === 'string') return 0;
       const o = subject as GameObject;

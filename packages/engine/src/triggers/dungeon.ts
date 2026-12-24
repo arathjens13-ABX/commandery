@@ -116,7 +116,7 @@ registerTrigger('BecomesCrewed', {
 
 // "Whenever this creature crews a Vehicle / saddles a Mount": TriggeredCard is the Vehicle or Mount
 for (const api of ['Crewed', 'Saddled']) registerTrigger(api, {
-  handledParams: ['ValidCrew', 'ValidVehicle'],
+  handledParams: ['ValidCrew', 'ValidVehicle', 'Phase'],
   events: [api],
   matches(tc, ev) {
     const who = tc.g.obj(ev.extra?.crewer as string);
