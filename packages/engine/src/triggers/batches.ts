@@ -19,9 +19,10 @@ registerTrigger('UntapAll', {
   matches(tc, ev) {
     if (tc.trig.params.Phase === 'Untap' && tc.g.s.step !== 'untap') return false;
     if (!validCard(tc, ev, 'ValidCards') || !mine(tc, ev)) return false;
-    const queued = queuedFor(tc);
-    if (queued) { queued.event = { ...queued.event, amount: (queued.event.amount ?? 1) + 1 }; return false; }
-    ev.amount = 1;
+    const queued = tc.g.s.pending.filter((x) => x.source === tc.source.id && x.trigger.raw === tc.trig.raw);
+    for (const t of queued) t.event = { ...t.event, amount: (t.event.amount ?? 1) + 1 };
+    if (queued.length) return false;
+    tc.event = { ...ev, amount: 1 };
     return true;
   },
 });

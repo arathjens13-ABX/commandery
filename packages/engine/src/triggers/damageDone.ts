@@ -49,8 +49,7 @@ for (const m of ['DamageDone', 'DamageDoneOnce', 'DamageDealtOnce']) {
       const key = onceKey(tc, dealt ? { ...ev, target: { kind: 'object', id: ev.source ?? '' } } : ev, 'once');
       if (t[key]) {
         // the rest of the simultaneous damage adds to "that much damage" and to "those creatures"
-        const queued = tc.g.s.pending.find((x) => x.source === tc.source.id && x.trigger.raw === tc.trig.raw && (dealt ? x.event.source === ev.source : x.event.target?.id === ev.target!.id));
-        if (queued) {
+        for (const queued of tc.g.s.pending.filter((x) => x.source === tc.source.id && x.trigger.raw === tc.trig.raw && (dealt ? x.event.source === ev.source : x.event.target?.id === ev.target!.id))) {
           const sources = [...((queued.event.extra?.sources as string[] | undefined) ?? [queued.event.source ?? '']), ev.source ?? ''];
           queued.event = { ...queued.event, amount: (queued.event.amount ?? 0) + (ev.amount ?? 0), extra: { ...queued.event.extra, sources } };
         }
@@ -74,8 +73,7 @@ registerTrigger('DamageAll', {
     const key = onceKey(tc, ev, 'dmgall');
     const t = (g.s.turnInfo.tally ??= {});
     if (t[key]) {
-      const queued = g.s.pending.find((x) => x.source === tc.source.id && x.trigger.raw === tc.trig.raw && x.event.target?.id === ev.target!.id);
-      if (queued) queued.event = { ...queued.event, amount: (queued.event.amount ?? 0) + (ev.amount ?? 0), extra: { ...queued.event.extra, sources: [...((queued.event.extra?.sources as string[] | undefined) ?? [queued.event.source ?? '']), ev.source ?? ''] } };
+      for (const queued of g.s.pending.filter((x) => x.source === tc.source.id && x.trigger.raw === tc.trig.raw && x.event.target?.id === ev.target!.id))  queued.event = { ...queued.event, amount: (queued.event.amount ?? 0) + (ev.amount ?? 0), extra: { ...queued.event.extra, sources: [...((queued.event.extra?.sources as string[] | undefined) ?? [queued.event.source ?? '']), ev.source ?? ''] } };
       return false;
     }
     t[key] = 1;

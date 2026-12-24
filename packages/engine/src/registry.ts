@@ -83,6 +83,8 @@ export interface TrigCtx {
   svars: Record<string, string>;
   /** What a delayed trigger (or an Effect's trigger) remembers: card ids, and "p:<player>" for players */
   remembered?: string[];
+  /** a matcher's own copy of the event ("that many" for a batch trigger); the engine queues it instead of the shared one */
+  event?: GameEvent;
 }
 export interface TriggerHandler {
   handledParams: string[];
