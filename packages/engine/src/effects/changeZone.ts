@@ -255,6 +255,8 @@ registerEffect('ChangeZone', {
     const origins = originsOf(p.Origin);
     // "search your library and/or graveyard" (OriginAlternative$ Graveyard): look through both
     if (p.OriginAlternative) for (const z of p.OriginAlternative.split(',').map((x) => x.trim()).filter((x) => x !== 'Sideboard')) { const zz = zoneOf(z, 'graveyard'); if (!origins.includes(zz)) origins.push(zz); }
+    // "Defined$ Valid Card.Self & ValidGraveyard Card.YouOwn" with no Origin$ (Elixir of Immortality): the named zones count too
+    if (p.Origin === undefined) for (const m of (p.Defined ?? '').matchAll(/Valid(Graveyard|Hand|Exile) /g)) origins.push(m[1].toLowerCase() as ZoneName);
     // "Exile CARDNAME" on a resolving spell: `ChangeZone | Origin$ Stack | Destination$ Exile` with no Defined$ means the spell itself
     if (p.ValidTgts === undefined && p.Defined === undefined && origins.length === 1 && origins[0] === 'stack' && ctx.source) ab = { ...ab, params: { ...p, Defined: 'Self' } };
     // likewise "Return CARDNAME to its owner's hand" (Blinking Spirit): no target, Defined$ or ChangeType$ and not a hidden-zone search means the card itself

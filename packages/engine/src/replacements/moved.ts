@@ -117,7 +117,8 @@ registerReplacement('Moved', {
       const counters = { ...((x.counters as Record<string, number>) ?? {}) };
       counters[ct] = (counters[ct] ?? 0) + n;
       x.counters = counters;
-    } else if (sub.api === 'ChangeZone' && sub.params.Destination) {
+    // (with ChangeType$ it moves some other card instead, as Dermotaxi's imprint does: that runs below as the card enters)
+    } else if (sub.api === 'ChangeZone' && sub.params.Destination && (sub.params.ChangeType === undefined || ev.to !== 'battlefield')) {
       out.to = sub.params.Destination.toLowerCase() as GameEvent['to'];
       // "exile it instead. When you do / If you do, ..." (Kalitas's Zombie, The Darkness Crystal's life): the rest of the chain
       // happens once the card is where it was sent (ops.moveObject)
