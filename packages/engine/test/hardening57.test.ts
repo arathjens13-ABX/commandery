@@ -113,7 +113,7 @@ describe('batch 57 var replacements', () => {
     const { game, me } = setup(['Pixie Guide'], [], []);
     run(game, me, undefined, 'RollDice', { Sides: '6', Amount: '2' });
     const line = game.g.s.log.map((l) => l.text).filter((t) => /rolls/.test(t)).pop()!;
-    expect(line).toMatch(/3d6: \d \+ \d = /);
+    expect(line).toMatch(/3d6: \d \+ \d \(ignoring \d\) = /);
   });
   it('Tekuthal makes proliferate happen twice', () => {
     const { game, me } = setup(['Tekuthal, Inquiry Dominus'], [], []);

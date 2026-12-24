@@ -28,6 +28,11 @@ export function leftBattlefield(prev: GameView | null, next: GameView): ObjectId
 
 export function useMotionOn(): boolean {
   const on = useSettings((s) => s.animations);
+  return on && !useReducedMotion();
+}
+
+/** The system's reduced-motion request (calm versions of effects that still need to be seen, like dice rolls). */
+export function useReducedMotion(): boolean {
   const [reduced, setReduced] = useState(() => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   useEffect(() => {
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
@@ -36,7 +41,7 @@ export function useMotionOn(): boolean {
     m.addEventListener('change', h);
     return () => m.removeEventListener('change', h);
   }, []);
-  return on && !reduced;
+  return reduced;
 }
 
 /** Damage numbers to float over tiles, held for a moment after each view. */
