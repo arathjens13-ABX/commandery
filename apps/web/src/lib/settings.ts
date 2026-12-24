@@ -31,7 +31,7 @@ export interface SettingsState {
   pacingMs: 0 | 500 | 1000;
   /** Play areas: labeled zones for each card type with library/graveyard/exile piles, or the compact free-flowing rows. */
   boardLayout: 'zones' | 'compact';
-  /** Give the opponent whose turn it is a wider board with bigger cards. */
+  /** Give the opponent whose turn it is a wider board. Off by default: boards that resize every turn are hard to follow. */
   expandActive: boolean;
   /** Saved table presets (see lib/presets.ts). */
   presets: TablePreset[];
@@ -51,7 +51,9 @@ export interface SettingsState {
 const KEY = 'commandery.settings.v1';
 /** Bumped when the default look changes. Settings are saved whole, so a saved 'starfall' from before version 2 is the old default, not a choice. */
 const LOOK_VERSION = 2;
-type Saved = Partial<Omit<SettingsState, 'set'>> & { look?: number };
+/** Marks settings saved since boards hold still. The wider active board was on by default before, so an older saved `true` is not a choice. */
+const STEADY_BOARDS = 1;
+type Saved = Partial<Omit<SettingsState, 'set'>> & { look?: number; steadyBoards?: number };
 
 /** A saved theme name, or the new default when nothing valid (or only the old default) was saved. */
 export function savedTheme<T extends string>(themes: readonly T[], value: unknown, look: number | undefined): T | 'clean' {
@@ -61,7 +63,7 @@ export function savedTheme<T extends string>(themes: readonly T[], value: unknow
 
 function persist(s: SettingsState) {
   const { set: _set, ...rest } = s;
-  saveJSON(KEY, { ...rest, look: LOOK_VERSION });
+  saveJSON(KEY, { ...rest, look: LOOK_VERSION, steadyBoards: STEADY_BOARDS });
 }
 
 export const useSettings = create<SettingsState>((set, get) => {
@@ -77,7 +79,7 @@ export const useSettings = create<SettingsState>((set, get) => {
     confirmPass: saved.confirmPass ?? true,
     pacingMs: saved.pacingMs === 500 || saved.pacingMs === 1000 ? saved.pacingMs : 0,
     boardLayout: saved.boardLayout === 'compact' ? 'compact' : 'zones',
-    expandActive: saved.expandActive ?? true,
+    expandActive: saved.steadyBoards === STEADY_BOARDS && saved.expandActive === true,
     presets: Array.isArray(saved.presets) ? saved.presets.filter((p) => p && typeof p.name === 'string' && p.data) : [],
     presetByCommander: saved.presetByCommander && typeof saved.presetByCommander === 'object' ? saved.presetByCommander : {},
     tableTheme: savedTheme(TABLE_THEMES, saved.tableTheme, saved.look),

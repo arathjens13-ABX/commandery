@@ -5,14 +5,14 @@ import type { SettingsState } from './settings';
 
 const base = {
   stops: { myTurn: [...DEFAULT_STOPS.myTurn], opponentsTurn: [...DEFAULT_STOPS.opponentsTurn], autoYield: ['Rhystic Study'] },
-  boardLayout: 'zones', expandActive: true, animations: false, castSpotlight: true, pacingMs: 500, autoConfirm: true, confirmPass: true, tableTheme: 'starfall', textOnly: true,
+  boardLayout: 'zones', animations: false, castSpotlight: true, pacingMs: 500, autoConfirm: true, confirmPass: true, tableTheme: 'starfall', textOnly: true,
 } as unknown as SettingsState;
 
 describe('table presets', () => {
   it('captures only table settings, as a copy', () => {
     const p = capturePreset(base, '  Combo  ');
     expect(p.name).toBe('Combo');
-    expect(Object.keys(p.data).sort()).toEqual(['animations', 'autoConfirm', 'boardLayout', 'castSpotlight', 'confirmPass', 'expandActive', 'pacingMs', 'stops', 'tableTheme']);
+    expect(Object.keys(p.data).sort()).toEqual(['animations', 'autoConfirm', 'boardLayout', 'castSpotlight', 'confirmPass', 'pacingMs', 'stops', 'tableTheme']);
     (base.stops as { autoYield: string[] }).autoYield.push('x');
     expect((p.data.stops as { autoYield: string[] }).autoYield).toEqual(['Rhystic Study']);
   });
