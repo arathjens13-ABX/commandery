@@ -111,7 +111,7 @@ function frameColor(colors: string[], typeLine?: string): string {
 
 export type CardSize = 'xs' | 'sm' | 'md' | 'lg';
 
-export function CardFrame({ d, size = 'md', className, style }: { d: CardDisplay; size?: CardSize; className?: string; style?: CSSProperties }) {
+export function CardFrame({ d, size = 'md', className, style, halves }: { d: CardDisplay; size?: CardSize; className?: string; style?: CSSProperties; /** text frame only: print the card's other half too (Omen, Adventure, split, back face), as the real card does */ halves?: boolean }) {
   const imageSize = useSettings((s) => s.imageSize);
   const set = useImageSet(d.hidden ? undefined : d.image);
   const useSmall = size === 'xs' || size === 'sm' || (size === 'md' && imageSize === 'small');
@@ -139,9 +139,19 @@ export function CardFrame({ d, size = 'md', className, style }: { d: CardDisplay
         {d.manaCost ? <ManaCost cost={d.manaCost} size="sm" /> : null}
       </div>
       <div className="card-type">{d.typeLine}</div>
-      {size !== 'xs' && d.oracle ? (
+      {size !== 'xs' && (d.oracle || (halves && d.altFaces)) ? (
         <div className="card-oracle">
-          <RichText text={d.oracle} />
+          {d.oracle ? <RichText text={d.oracle} /> : null}
+          {halves && d.altFaces?.map((f) => (
+            <div key={f.name} className="card-half">
+              <div className="card-head">
+                <span className="card-name">{f.name}</span>
+                {f.manaCost ? <ManaCost cost={f.manaCost} size="sm" /> : null}
+              </div>
+              <div className="card-type">{f.typeLine}</div>
+              {f.oracle ? <RichText text={f.oracle} /> : null}
+            </div>
+          ))}
         </div>
       ) : null}
       {hasPT ? (
