@@ -52,7 +52,7 @@
 .nx-tight .bz { padding: 2px 4px; border-color: transparent; background: none; } .nx-tight .bz-label, .nx-tight .bz-n { display: none; } .nx-tight .bz-creatures { flex: 0 1 auto; } .nx-tight .bzones, .nx-tight .bf { gap: 3px 6px; } .nx-tight .bf-row { gap: 4px; }
 .nx-seat-me .zpiles { grid-column: 1 / -1; width: auto; flex-direction: row; gap: 5px; }
 .nx-seat-me .zpile { flex: 1; min-width: 0; padding: 3px 2px; } .nx-seat-me .zpile-face, .nx-seat-me .zpile-face .card-xs { width: 26px; height: 36px; border-radius: 3px; }
-.nx-seat-me .zpile-face .card-text * { visibility: hidden; } .nx .zpile-back { background: var(--nx-back, repeating-conic-gradient(#2a2370 0 15deg, #1c1850 15deg 30deg)); }
+.nx-seat-me .zpile-face .card-text * { visibility: hidden; } .nx-seat-me .zpile-face .card-art :is(.card-art-pic, .card-art-pic *) { visibility: visible; } .nx .zpile-back { background: var(--nx-back, repeating-conic-gradient(#2a2370 0 15deg, #1c1850 15deg 30deg)); }
 .nx .zpile-cap { font-size: 12px; text-transform: none; letter-spacing: 0; white-space: normal; text-align: center; line-height: 1.15; } .nx .zpile-cap b { font-size: 13px; }
 .nx-cmd { grid-column: 1 / -1; --sw: 46px; --sh: 64px; } .nx-cmd .cmd-slot { display: flex; gap: 8px; align-items: center; } .nx .cmd-cast { font-size: 12px; }
 .nx .kw-tag, .nx .ctr small, .nx .chip-kw { font-size: 10px; }

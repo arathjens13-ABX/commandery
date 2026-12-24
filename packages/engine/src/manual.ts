@@ -222,7 +222,7 @@ function* applyManual(g: G, actor: PlayerId, op: ManualOp): Gen<void> {
       const src = g.obj(op.of);
       if (!src) return;
       const n = Math.max(1, Math.min(op.count, 50));
-      for (let i = 0; i < n; i++) yield* createToken(g, structuredClone(g.face(src)), 'copy', actor, {});
+      for (let i = 0; i < n; i++) yield* createToken(g, structuredClone(g.face(src)), 'copy', actor, { like: src });
       log(`${me} creates ${n} cop${n > 1 ? 'ies' : 'y'} of ${g.r(src)}.`);
       break;
     }

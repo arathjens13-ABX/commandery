@@ -14,7 +14,7 @@ export interface Printing {
 }
 
 export interface TokenPrinting {
-  set: string; // "t" + code
+  set: string; // "t" + code, unless the edition names another
   setType: string;
   date: string;
   collector: string;
@@ -72,6 +72,8 @@ export function loadEditions(dir: string, warn: (m: string) => void): EditionDat
       missing.push(file);
     }
     scry = scry.toLowerCase();
+    // most tokens are in Scryfall's "t" + set; the exceptions (The List, Secret Lair, promos ...) are named in the edition file
+    const tokenSet = (meta.TokensCode || 't' + scry).toLowerCase();
     const setType = meta.Type ?? 'Unknown';
     const date = DATE_RE.test(meta.Date ?? '') ? meta.Date : '';
     for (const { section: sec, line } of lines) {
@@ -79,7 +81,7 @@ export function loadEditions(dir: string, warn: (m: string) => void): EditionDat
         const m = /^(\S+)\s+(\S+)(?:\s+@.*)?$/.exec(line);
         if (!m) continue;
         const arr = tokens.get(m[2]) ?? [];
-        arr.push({ set: 't' + scry, setType, date, collector: m[1] });
+        arr.push({ set: tokenSet, setType, date, collector: m[1] });
         tokens.set(m[2], arr);
         continue;
       }
@@ -150,11 +152,15 @@ export function pickImagePrinting(ps: Printing[]): Printing | undefined {
   return sorted[0];
 }
 
-export function pickTokenImage(ps: TokenPrinting[] | undefined): TokenPrinting | undefined {
-  if (!ps?.length) return undefined;
+/** Printings of a token for its picture, best first. */
+export function rankTokenImages(ps: TokenPrinting[] | undefined): TokenPrinting[] {
+  if (!ps?.length) return [];
+  const today = new Date().toISOString().slice(0, 10);
+  const future = (p: TokenPrinting) => (p.date > today ? 1 : 0); // not yet on Scryfall
   const good = ps.filter((p) => !NON_PAPER_TYPES.has(p.setType));
   const pool = good.length ? good : ps;
-  return [...pool].sort((a, b) => (b.date || '').localeCompare(a.date || '') || a.set.localeCompare(b.set))[0];
+  const by = (a: TokenPrinting, b: TokenPrinting) => future(a) - future(b) || (b.date || '').localeCompare(a.date || '') || a.set.localeCompare(b.set);
+  return [...[...pool].sort(by), ...ps.filter((p) => !pool.includes(p)).sort(by)];
 }
 
 export function rarityOf(code: string): 'common' | 'uncommon' | 'rare' | 'mythic' | 'special' | undefined {

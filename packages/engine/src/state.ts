@@ -7,6 +7,8 @@ import type {
 import type { RngState } from './rng.js';
 import type { Chars } from './characteristics.js';
 
+export interface TokenArt { cardId?: string; faceIndex?: number; script?: string }
+
 export interface GameObject {
   id: ObjectId;
   /** CardDef id; null for tokens. */
@@ -14,7 +16,8 @@ export interface GameObject {
   /** A plane or scheme card of a casual variant (lives in a command list; see variant.ts). */
   variant?: 'plane' | 'scheme';
   /** Token data (tokens, and token copies of permanents). */
-  token?: { script: string; face: CardFace };
+  /** `art`: what a token copy looks like (the copied card, or the copied token's script). */
+  token?: { script: string; face: CardFace; art?: TokenArt };
   /** Layer-1 copy: the copiable values this object currently has (set by Clone/CopyPermanent). */
   copyFace?: CardFace;
   /** Text-changing effects on this object ("Black" -> "Blue"), oldest first; `eot` ones end at cleanup. */

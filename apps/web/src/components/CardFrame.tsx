@@ -2,7 +2,8 @@
 import { readableKeywords } from '../game/forgeText';
 import type { CSSProperties } from 'react';
 import type { CardView, ClientCard, ClientToken, SupportLevel } from '@commandery/shared';
-import { useImageSet, type ImageRef } from '../cards/images';
+import { artCropUrl, useImageHealth, useImageSet, type ImageRef } from '../cards/images';
+import { ArtPanel } from './ArtPanel';
 import { useSettings } from '../lib/settings';
 import { ManaCost, RichText } from './ManaCost';
 import { counterInfo, sortedCounters } from '../game/readability';
@@ -23,6 +24,8 @@ export interface CardDisplay {
   colors: string[];
   image?: ImageRef;
   faceIndex: number;
+  /** Face of `image` to show, when it is not faceIndex (token copies). */
+  artFace?: number;
   /** Face-down / unknown card. */
   hidden?: boolean;
   support?: SupportLevel;
@@ -50,6 +53,9 @@ function otherFaces(card: ClientCard | undefined, faceIndex: number): CardFaceTe
     .map((f) => ({ name: f.name, manaCost: f.manaCost, typeLine: f.typeLine, oracle: f.oracle, power: f.power, toughness: f.toughness, loyalty: f.loyalty, defense: f.defense }));
 }
 
+/** The card's picture; its name finds one when the listed printing has none. */
+const imageOf = (card: ClientCard): ImageRef => ({ ...(card.image ?? { scryfallSet: '', collectorNumber: '' }), name: card.name });
+
 export function displayFromClient(card: ClientCard, faceIndex = 0): CardDisplay {
   const f = card.faces[faceIndex] ?? card.faces[0]!;
   return {
@@ -63,7 +69,7 @@ export function displayFromClient(card: ClientCard, faceIndex = 0): CardDisplay 
     loyalty: f.loyalty,
     defense: f.defense,
     colors: f.colors,
-    image: card.image,
+    image: imageOf(card),
     faceIndex,
     support: card.support,
     altFaces: otherFaces(card, faceIndex),
@@ -74,9 +80,10 @@ export function displayFromToken(t: ClientToken): CardDisplay {
   return { key: 'tok:' + t.id, name: t.name, typeLine: t.typeLine, oracle: t.oracle, power: t.power, toughness: t.toughness, colors: t.colors, image: t.image, faceIndex: 0 };
 }
 
-export function displayFromView(o: CardView, card?: ClientCard, token?: ClientToken): CardDisplay {
+export function displayFromView(o: CardView, card?: ClientCard, token?: ClientToken, artCard?: ClientCard): CardDisplay {
   if (!o.name && !card && !token) return { key: o.id, name: 'Face-down card', colors: [], faceIndex: 0, hidden: true };
   const face = card?.faces[o.faceIndex] ?? card?.faces[0];
+  const pic = o.isToken ? artCard : card;
   const notes: string[] = [];
   if (o.damage) notes.push(`Damage: ${o.damage}`);
   for (const [k, v] of sortedCounters(o.counters)) notes.push(capFirst(counterInfo(k, v).full));
@@ -93,8 +100,9 @@ export function displayFromView(o: CardView, card?: ClientCard, token?: ClientTo
     loyalty: o.loyalty ?? face?.loyalty,
     defense: o.defense ?? face?.defense,
     colors: o.colors ?? face?.colors ?? token?.colors ?? [],
-    image: o.isToken ? token?.image : o.faceDown && !o.cardId ? undefined : card?.image,
+    image: o.isToken && !artCard ? token?.image : o.faceDown && !o.cardId ? undefined : pic && imageOf(pic),
     faceIndex: o.faceIndex,
+    artFace: o.isToken ? o.artFace : undefined,
     hidden: o.faceDown && !o.name,
     support: o.support,
     notes,
@@ -114,8 +122,12 @@ export type CardSize = 'xs' | 'sm' | 'md' | 'lg';
 export function CardFrame({ d, size = 'md', className, style, halves }: { d: CardDisplay; size?: CardSize; className?: string; style?: CSSProperties; /** text frame only: print the card's other half too (Omen, Adventure, split, back face), as the real card does */ halves?: boolean }) {
   const imageSize = useSettings((s) => s.imageSize);
   const set = useImageSet(d.hidden ? undefined : d.image);
+  const off = useSettings((s) => s.textOnly);
+  const artFace = d.artFace ?? d.faceIndex;
+  const crop = artCropUrl(set?.normal[artFace] ?? set?.normal[0]);
+  const cropBroken = useImageHealth((s) => !!crop && s.broken.has(crop));
   const useSmall = size === 'xs' || size === 'sm' || (size === 'md' && imageSize === 'small');
-  const url = set ? (useSmall ? set.small : set.normal)[d.faceIndex] ?? (useSmall ? set.small : set.normal)[0] : undefined;
+  const url = set ? (useSmall ? set.small : set.normal)[artFace] ?? (useSmall ? set.small : set.normal)[0] : undefined;
   if (d.hidden) {
     return (
       <div className={cx('card', 'card-' + size, 'card-back', className)} style={style} title="Face-down card">
@@ -123,7 +135,7 @@ export function CardFrame({ d, size = 'md', className, style, halves }: { d: Car
       </div>
     );
   }
-  if (url) {
+  if (url && !d.image?.borrowed) {
     return (
       <div className={cx('card', 'card-' + size, 'card-img', className)} style={style}>
         <img src={url} alt={d.name} loading="lazy" draggable={false} />
@@ -133,11 +145,12 @@ export function CardFrame({ d, size = 'md', className, style, halves }: { d: Car
   const fc = frameColor(d.colors, d.typeLine);
   const hasPT = d.power != null && d.toughness != null;
   return (
-    <div className={cx('card', 'card-' + size, 'card-text', 'fc-' + fc, className)} style={style}>
+    <div className={cx('card', 'card-' + size, 'card-text', !off && 'card-art', 'fc-' + fc, className)} style={style}>
       <div className="card-head">
         <span className="card-name">{d.name}</span>
         {d.manaCost ? <ManaCost cost={d.manaCost} size="sm" /> : null}
       </div>
+      {!off && <ArtPanel name={d.name} typeLine={d.typeLine} colors={d.colors} url={cropBroken ? null : crop} />}
       <div className="card-type">{d.typeLine}</div>
       {size !== 'xs' && (d.oracle || (halves && d.altFaces)) ? (
         <div className="card-oracle">

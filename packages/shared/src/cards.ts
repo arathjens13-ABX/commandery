@@ -149,7 +149,17 @@ export interface TokenDef {
   /** Forge token script id, e.g. "w_1_1_soldier" */
   id: string;
   face: CardFace;
-  image?: { scryfallSet: string; collectorNumber: string };
+  image?: TokenImage;
+}
+
+/** Picture of a token. */
+export interface TokenImage {
+  scryfallSet: string;
+  collectorNumber: string;
+  /** Other printings of the same token, tried in order when the first has no picture. */
+  alts?: { scryfallSet: string; collectorNumber: string }[];
+  /** The token was never printed: this is a similar one, so show only its painting, not its frame and text. */
+  borrowed?: boolean;
 }
 
 /** Slim token for the browser (manual "create token" picker, token rendering). */
@@ -161,7 +171,7 @@ export interface ClientToken {
   toughness?: string;
   colors: Color[];
   oracle: string;
-  image?: { scryfallSet: string; collectorNumber: string };
+  image?: TokenImage;
 }
 
 export interface PreconDeck {

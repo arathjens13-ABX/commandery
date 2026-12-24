@@ -6,6 +6,11 @@ The shared progress doc mirrors this file: https://claude.ai/artifact/WZYRAqupeA
 ## [Unreleased]
 _Next: owner go-live on a host (see docs/DEPLOY.md), then the next improvement loop._
 
+### Cards always have art
+- **Tokens are whole cards**, the same size as everything else, never a small text box. 46 tokens pointed at pictures that do not exist, 88 had none, and token copies of cards never had any. Now all 864 have art, and a copy shows the art of what it copies. A token that was never printed borrows a similar token's painting, with its own name and stats around it.
+- **A card keeps its art in the graveyard.** One size of a picture failing to load used to turn the card into text everywhere; now another size of the same picture is used, and the failed one is tried again by itself.
+- A printing without a picture falls back to another printing. If nothing can be loaded at all, the card shows an emblem in its colours. "Text-only cards" in Settings still gives compact text.
+
 ### Random battle
 - **Random battle** in the lobby: everyone, bots included, is dealt a random ready-made deck when the game starts. Play it against 1 to 3 bots at once, open a table for other people, or find a pod of players who also want random decks (also a "Decks" choice in "Host a table" and "Find a pod"). None of it needs a deck of your own.
 - No two players get the same commander, and nobody sees a deck before the game starts. While you decide on your opening hand, the table names your deck and lists its cards.
