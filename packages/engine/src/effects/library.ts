@@ -138,7 +138,7 @@ registerEffect('RollDice', {
     const g = ctx.g;
     const p = ab.params;
     if (p.UseDifferenceBetweenRolls) throw new EngineUnsupported('RollDice variant');
-    const sides = p.Sides !== undefined ? Math.max(1, evalNum(ctx, p.Sides)) : 20;
+    const sides = p.Sides !== undefined ? Math.max(1, evalNum(ctx, p.Sides)) : 6; // no Sides$ means a six-sided die
     const amount0 = p.Amount !== undefined ? Math.max(1, evalNum(ctx, p.Amount)) : 1;
     const rv = applyVarReplacements(g, 'RollDice', ctx.controller, { Number: amount0, Ignore: 0 });
     const amount = rv.Number;
@@ -150,7 +150,7 @@ registerEffect('RollDice', {
         g.log(`${g.pn(pl)} rolls a d${sides}: ${r}.`);
         (g.s.turnInfo.tally ??= {})[`roll:${pl}`] = (g.s.turnInfo.tally[`roll:${pl}`] ?? 0) + 1;
         emit(g, { type: 'RolledDie', player: pl, amount: r, extra: { sides } });
-        emit(g, { type: 'RolledDieOnce', player: pl, amount: r });
+        emit(g, { type: 'RolledDieOnce', player: pl, amount: r, extra: { max: r } });
       }
       const best = Math.max(...results.map((x) => x.r));
       for (const x of results) if (x.r === best) ctx.remembered.push('p:' + x.pl);
@@ -164,7 +164,7 @@ registerEffect('RollDice', {
     const dropped = rv.Ignore > 0 ? [...rolled].sort((a, b) => b - a).slice(Math.max(1, amount - rv.Ignore)) : [];
     (g.s.turnInfo.tally ??= {})[`roll:${ctx.controller}`] = (g.s.turnInfo.tally[`roll:${ctx.controller}`] ?? 0) + rolls.length;
     for (const r of rolls) emit(g, { type: 'RolledDie', player: ctx.controller, amount: r, extra: { sides } });
-    if (rolls.length) emit(g, { type: 'RolledDieOnce', player: ctx.controller, amount: rolls.reduce((a, b) => a + b, 0) }); // "one or more dice"
+    if (rolls.length) emit(g, { type: 'RolledDieOnce', player: ctx.controller, amount: rolls.reduce((a, b) => a + b, 0), extra: { max: Math.max(...rolls) } }); // "one or more dice"
     const total = (p.UseHighestRoll === 'True' ? Math.max(...rolls) : rolls.reduce((a, b) => a + b, 0)) + mod; // "ignore all but the highest roll" (Iron Mastiff)
     g.log(`${g.pn(ctx.controller)} rolls ${amount > 1 ? `${amount}d${sides}` : `a d${sides}`}: ${rolls.join(' + ')}${dropped.length ? ` (ignoring ${dropped.join(', ')})` : ''}${mod ? ` ${mod > 0 ? '+' : '-'} ${Math.abs(mod)}` : ''}${amount > 1 || mod ? ` = ${total}` : ''}.`);
     if (p.ResultSVar) ctx.svars = { ...ctx.svars, [p.ResultSVar]: String(total) };

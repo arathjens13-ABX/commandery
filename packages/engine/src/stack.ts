@@ -70,8 +70,12 @@ function* orderTriggers(g: G, pid: string, ts: PendingTrigger[]): Gen<PendingTri
   // Ordering matters unless all triggers are identical
   const sig = (t: PendingTrigger) => t.ability.raw + '|' + (g.obj(t.source)?.cardId ?? t.source);
   if (ts.every((t) => sig(t) === sig(ts[0]))) return ts;
+  // several triggers from one source: the ones that make creatures resolve before the ones that pump everybody (Hero of Bladehold)
+  const makes = (t: PendingTrigger) => t.ability.api === 'Token' || t.ability.api === 'CopyPermanent';
+  const pumps = (t: PendingTrigger) => t.ability.api === 'PumpAll';
+  if (ts.some(makes) && ts.some(pumps)) ts = [...ts.filter(pumps), ...ts.filter((t) => !pumps(t))];
   const srcIds = [...new Set(ts.map((t) => t.source))].filter((id) => g.obj(id));
-  if (srcIds.length !== ts.length) return ts; // several triggers from one source: keep order
+  if (srcIds.length < 2 || ts.some((t) => !srcIds.includes(t.source))) return ts;
   const resp = yield {
     kind: 'arrange', player: pid, prompt: 'Order your triggered abilities (first = resolves first, i.e. put on the stack last)', cards: srcIds,
     piles: [{ id: 'order', label: 'Resolution order', min: srcIds.length, max: srcIds.length, ordered: true }],
@@ -79,8 +83,7 @@ function* orderTriggers(g: G, pid: string, ts: PendingTrigger[]): Gen<PendingTri
   if (resp.kind !== 'arrange') return ts;
   const wanted = resp.piles['order'] ?? srcIds;
   // first resolves first => put on stack last
-  const bySrc = new Map(ts.map((t) => [t.source, t]));
-  return [...wanted].reverse().map((id) => bySrc.get(id)!).filter(Boolean);
+  return [...wanted].reverse().flatMap((id) => ts.filter((t) => t.source === id));
 }
 
 function* triggerToItem(g: G, t: PendingTrigger): Gen<StackItem | null> {

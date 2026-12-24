@@ -2,7 +2,7 @@
 import { counterKey } from '../values.js';
 import type { CardFace } from '@commandery/shared';
 import { registerEffect } from '../registry.js';
-import { createToken, attachTo } from '../ops.js';
+import { createToken, attachTo, chooseAuraHost } from '../ops.js';
 import { EngineUnsupported } from '../resolve.js';
 import { objOrLki, resolveDefined } from '../defined.js';
 import { addEffect } from '../effectsUtil.js';
@@ -22,7 +22,7 @@ registerEffect('CopyPermanent', {
     // "copies of the exiled card" (Osgir): the cost-exiled card, as it was when exiled
     let srcs = p.Defined === 'Exiled' || /LKI/.test(p.Defined ?? '') ? resolveDefined(ctx, p.Defined!).objects : subjects(ctx, ab, 'Self').objects;
     // Embalm / eternalize / encore: the card was exiled to pay the cost, so "Self" is the card as it last existed
-    if (!srcs.length && (p.Defined ?? 'Self') === 'Self' && ctx.sourceLki?.obj) srcs = [ctx.sourceLki.obj];
+    if (!srcs.length && p.ValidTgts === undefined && (p.Defined ?? 'Self') === 'Self' && ctx.sourceLki?.obj) srcs = [ctx.sourceLki.obj];
     // the copied permanent already left (Fractured Identity exiles it first): copy it as it last existed
     if (!srcs.length && p.Defined === 'Targeted') srcs = ctx.targets.filter((t) => t.kind === 'object').map((t) => objOrLki(ctx, t.id)).filter((o): o is NonNullable<typeof o> => !!o);
     // "a token that's a copy of Gingerbrute" (DefinedName$): a card by name, or the name of the chosen / remembered card
@@ -109,6 +109,9 @@ registerEffect('CopyPermanent', {
           if (p.AttachedTo) {
             const host = resolveDefined(ctx, p.AttachedTo).objects.map((x) => g.obj(x.id)).find((x) => x && x.zone === 'battlefield');
             if (host) attachTo(g, tok, host);
+          } else {
+            const host = yield* chooseAuraHost(g, tok, owner);
+            if (host) { tok.attachedTo = host; g.touch(); }
           }
           if (p.TokenRemembered) tok.remembered.push(...resolveDefined(ctx, p.TokenRemembered).objects.map((x) => x.id));
           if (p.TokenAttacking === 'True') {

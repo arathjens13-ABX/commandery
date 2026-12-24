@@ -31,6 +31,7 @@ export function mergedFace(top: CardFace, under: CardFace[]): CardFace {
 export function* mutateOnto(g: G, spell: GameObject, target: GameObject, over: boolean): Gen<void> {
   const spellFace = g.copiableFace(spell);
   const curFace = g.copiableFace(target);
+  const onto = g.r(target); // named before the merge renames it
   const face = over ? mergedFace(spellFace, [curFace]) : mergedFace(curFace, [spellFace]);
   target.copyFace = face;
   (target.mergedParts ??= []).push({ cardId: spell.cardId, faceIndex: spell.faceIndex, isToken: spell.isToken });
@@ -38,7 +39,7 @@ export function* mutateOnto(g: G, spell: GameObject, target: GameObject, over: b
   delete g.s.objects[spell.id];
   g.charCache.clear();
   g.touch();
-  g.log(`${spellFace.name} mutates ${over ? 'onto' : 'under'} ${g.r(target)}.`);
+  g.log(`${spellFace.name} mutates ${over ? 'onto' : 'under'} ${onto}.`);
   emit(g, { type: 'Mutates', card: target.id, player: target.controller });
 }
 
