@@ -2182,6 +2182,7 @@ export function* castSpell(g: G, player: PlayerId, objId: ObjectId, optionKey: n
   const chNow = chars(g, moved);
   const ti = g.s.turnInfo;
   (ti.cast[player] ??= []).push({ id: moved.id, cardId: moved.cardId, types: chNow.types, cmc: chNow.cmc, colors: chNow.colors });
+  (ti.tally ??= {})[`nth:${moved.id}`] = Object.values(ti.cast).reduce((n, l) => n + l.length, 0);
   g.player(player).spellsCast++;
   g.player(player).spellsCastGame = (g.player(player).spellsCastGame ?? 0) + 1;
   g.s.stormCount++;

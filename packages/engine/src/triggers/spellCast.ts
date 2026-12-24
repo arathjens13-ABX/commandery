@@ -118,6 +118,8 @@ export function spellSaMatches(tc: import('../registry.js').TrigCtx, ev: import(
         case 'ManaFromCard': return (o.cast?.kinds?.[`card:${tc.source.id}`] ?? 0) > 0;
         case 'StrictlySelf': return true; // qualifies ManaFromCard
         case 'Warp': return o.cast?.alt === 'warp';
+        // a modal spell (Riku of Many Paths)
+        case 'Modal': return tc.g.s.stack.find((i) => i.id === o.id)?.ability?.api === 'Charm';
         case 'singleTarget': { const it = tc.g.s.stack.find((i) => i.id === o.id); return !!it && Object.values(it.targets).flat().length === 1; }
         default: return false;
       }

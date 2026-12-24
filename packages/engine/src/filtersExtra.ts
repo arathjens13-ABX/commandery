@@ -629,3 +629,19 @@ registerFilterProp('sharesBlockingAssignmentWith', (fc, c) => {
   const mine = fc.source ? blocks[fc.source.id] ?? [] : [];
   return !!o && (blocks[o.id] ?? []).some((a) => mine.includes(a));
 });
+
+// "Activated.Cycling+nonLand" (Unpredictable Cyclone)
+r('nonLand', (fc, c) => { const o = obj(c); return !!o && !charsOf(fc, o).types.includes('land'); });
+r('DoubleFaced', (fc, c) => { const o = obj(c); return !!o && ['transform', 'modal_dfc', 'meld', 'reversible_card'].includes(fc.g.def(o)?.layout ?? ''); });
+r('ColorlessSource', (fc, c) => { const o = obj(c); return !!o && charsOf(fc, o).colors.length === 0; });
+// "if it's at least one of the chosen colors" (Tablet of the Guilds)
+r('AnyChosenColor', (fc, c) => {
+  const o = obj(c); const ch = fc.source?.chosen;
+  const want = ch?.colors ?? (ch?.color ? [ch.color] : []);
+  return !!o && charsOf(fc, o).colors.some((x) => want.includes(x));
+});
+r('BottomGraveyard', (fc, c) => { const o = obj(c); return !!o && o.zone === 'graveyard' && fc.g.s.lists[o.owner].graveyard[0] === o.id; });
+// "the second spell cast this turn" (Second Guess): counted over all players, stamped as each spell is cast
+r('SecondSpellCastThisTurn', (fc, c) => { const o = obj(c); return !!o && fc.g.s.turnInfo.tally?.[`nth:${o.id}`] === 2; });
+// "target player other than that creature's controller" (Lucy MacLean)
+r('TriggeredCardController', (fc, c) => playersOfDefined(fc, 'TriggeredCardController').includes(obj(c)?.controller ?? (c as PlayerId)));
