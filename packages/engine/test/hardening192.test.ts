@@ -137,6 +137,26 @@ const canCast = (game: GameImpl, name: string) => actions(game).some((a) => a.ty
 const cascades = (game: GameImpl) => game.g.s.log.filter((l) => /cascade/i.test(l.text) && !/next|spells like/.test(l.text)).length;
 
 describe('spells gaining keywords from an effect', () => {
+  it('Yidris: every spell cast from hand this turn cascades, not just the first', () => {
+    const { game, me } = bare(['Mountain', 'Mountain', 'Mountain', 'Mountain'], ['Hill Giant', 'Grizzly Bears'], ['Forest', 'Llanowar Elves', 'Forest', 'Llanowar Elves', 'Forest', 'Llanowar Elves']);
+    effectOf(game, me, 'Yidris, Maelstrom Wielder', { StaticAbilities: 'GrantCascade' });
+    addMana(game, me, { R: 4, G: 4, C: 4 }); game.refreshPending();
+    castName(game, 'Hill Giant', yes); settle(game, yes);
+    addMana(game, me, { R: 4, G: 4, C: 4 }); game.refreshPending();
+    castName(game, 'Grizzly Bears', yes); settle(game, yes);
+    expect(game.g.inZone('battlefield').filter((o) => game.g.nameOf(o) === 'Llanowar Elves').length).toBe(2);
+    noManual(game);
+  });
+  it('Ral emblem: instants and sorceries keep having storm on later turns', () => {
+    const { game, me, opp } = bare(['Mountain', 'Mountain'], ['Lightning Bolt', 'Lightning Bolt'], ['Forest', 'Forest', 'Forest']);
+    effectOf(game, me, 'Ral, Crackling Wit', { StaticAbilities: 'STWit', Duration: 'Permanent' });
+    game.g.s.nextSpellGrants![0].turn -= 1;
+    const atOpp = targetIs({ kind: 'player', id: opp });
+    for (let i = 0; i < 2; i++) { castName(game, 'Lightning Bolt', atOpp); }
+    // first Bolt: no earlier spell; second: one copy
+    expect(game.g.player(opp).life).toBe(40 - 9);
+    noManual(game);
+  });
   it('Saheeli: the next spell is cheaper by each artifact, and only that one', () => {
     const { game, me } = bare(['Forest', 'Forest', 'Sol Ring', 'Mind Stone', 'Ornithopter'], ['Craw Wurm', 'Craw Wurm'], []);
     for (const o of game.g.inZone('battlefield')) if (game.g.nameOf(o) !== 'Forest') o.tapped = true;
