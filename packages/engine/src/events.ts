@@ -50,6 +50,8 @@ export function emit(g: G, ev: GameEvent, lookback?: LKI[]): void {
   // counts read later in the turn (Count$ScryThisTurn, CountersAddedThisTurn, damage received, DamageThisTurn)
   if (ev.type === 'Scry' && ev.player) bump(s, `scry:${ev.player}`);
   if (ev.type === 'CounterAdded' && ev.card && ev.extra?.placer) bump(s, `ctr:${ev.extra.counter}:${ev.extra.placer}:${ev.card}`, ev.amount ?? 0);
+  // "the first time counters have been put on that creature this turn" (Stalwart Successor)
+  if (ev.type === 'CounterAdded' && ev.card) { ev.extra = { ...ev.extra, firstThisTurn: !s.turnInfo.tally?.[`ctrobj:${ev.card}`] }; bump(s, `ctrobj:${ev.card}`); }
   if (ev.type === 'DamageDone' && ev.target?.kind === 'object') bump(s, `dmgto:${ev.target.id}`, ev.amount ?? 0);
   if (ev.type === 'DamageDone' && ev.target?.kind === 'player' && ev.source) bump(s, `dmgpl:${ev.source}>${ev.target.id}`, ev.amount ?? 0);
   // Gravestorm: permanents put into a graveyard from the battlefield this turn

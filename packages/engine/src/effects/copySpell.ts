@@ -244,6 +244,7 @@ registerEffect('Discover', {
     }
     const rest = exiled.filter((o) => o.id !== kept && g.obj(o.id)?.zone === 'exile');
     for (const id of g.shuffleArr(rest.map((o) => o.id))) yield* moveObject(g, id, 'library', { position: 'bottom' });
+    emit(g, { type: 'Discovered', player: me, amount: n });
   },
 });
 

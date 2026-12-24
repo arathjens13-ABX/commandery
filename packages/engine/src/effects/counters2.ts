@@ -1,4 +1,5 @@
 // MoveCounter (701.? "move a counter"), Incubate (701.53), Manifest (701.40) and Manifest dread (701.62).
+import { emit } from '../events.js';
 import { topSlice } from '../util.js';
 import type { PlayerId } from '@commandery/shared';
 import { registerEffect } from '../registry.js';
@@ -192,7 +193,9 @@ registerEffect('ManifestDread', {
       const pick = top.length === 1 ? top : yield* chooseCards(ctx, who, top, 1, 1, 'Manifest dread: choose a card to manifest (the other goes to your graveyard)');
       const keep = pick[0] ?? top[0];
       yield* manifestOne(ctx, who, keep, p.RememberManifested === 'True');
-      for (const o of top) if (o.id !== keep.id && g.obj(o.id)) yield* moveObject(g, o.id, 'graveyard', {});
+      const dumped: string[] = [];
+      for (const o of top) if (o.id !== keep.id && g.obj(o.id)) { const m = yield* moveObject(g, o.id, 'graveyard', {}); if (m) dumped.push(m.id); }
+      emit(g, { type: 'ManifestedDread', player: who, card: dumped[0], extra: { cards: dumped } });
     }
   },
 });

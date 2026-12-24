@@ -10,3 +10,4 @@ import './more.js';
 import './dungeon.js';
 import './abilityCast.js';
 import './spellAbilityCast.js';
+import './batches.js';

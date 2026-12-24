@@ -567,7 +567,7 @@ export function* payManaSlots(g: G, player: PlayerId, slots: CostSlot[], source:
     total += sol2.poolUse[sy];
     if (sol2.poolUse[sy] > 0 && sy !== 'C') colors.add(sy as Color);
   }
-  if (sol2.phyLife > 0) loseLife(g, player, sol2.phyLife * 2);
+  if (sol2.phyLife > 0) { loseLife(g, player, sol2.phyLife * 2); emit(g, { type: 'PaidLife', player, amount: sol2.phyLife * 2 }); }
   fireSpentHooks(g, player, sol2.poolUse, spell);
   g.touch();
   const byColor = Object.fromEntries([...colors].map((c) => [c, sol2.poolUse[c as ManaSymbol]]));
@@ -2348,6 +2348,7 @@ export function* activateAbility(g: G, player: PlayerId, objId: ObjectId, abIdx:
     if (foretell) {
       moved.foretoldTurn = s.turn;
       g.log(`${g.pn(player)} foretells a card.`, { kind: 'action', player });
+      emit(g, { type: 'Foretold', card: moved.id, player });
     } else {
       // "Suspend X—{X}{3}{U}": X time counters
       const n = ab.params.Suspend === 'X' ? Math.max(1, x) : parseInt(ab.params.Suspend!, 10) || 1;

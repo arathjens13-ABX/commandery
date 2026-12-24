@@ -725,6 +725,7 @@ function* optionalAttackCosts(g: G, ap: PlayerId, declared: CombatAttacker[]): G
           addEffect(g, { controller: ap, source: o.id, duration: 'eot', objs: [o.id], mods: { addPower: pw }, untilPlayer: ap });
           g.log(`${g.r(o)} enlists ${g.r(pick)} (+${pw}/+0).`);
           (o.special ??= {}).enlistedTurn = g.s.turn;
+          emit(g, { type: 'Enlisted', card: o.id, player: ap, extra: { enlisted: pick.id } });
         }
       }
     }
