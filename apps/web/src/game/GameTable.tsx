@@ -25,7 +25,8 @@ import { CombatArrows, OutBanner } from './Extras';
 import { CombatSummary, StepTracker, useNow } from './Panels';
 import { OppStrip, PlayerBoard } from './PlayerBoard';
 import { TableMenu } from './TableMenu';
-import { HandButton, HandView, type HandUi } from './HandView';
+import { HandButton, HandWindow } from './HandView';
+import { BIG_HAND, handChoice } from './handPick';
 import { HandFan, ManaOrbs, PhaseBar, SideRail, commanderThemeVars, type DrawerTab } from './WarTable';
 import { useSettings } from '../lib/settings';
 import { swipeDir } from './keymap';
@@ -329,11 +330,13 @@ export function GameTable(props: GameTableProps) {
     if (await confirmDialog('Concede the game?', 'You will leave the game and lose.')) send({ type: 'concede' });
   };
 
-  const handUi = (new URLSearchParams(location.search).get('handui') ?? 'keep') as HandUi;
-  const pd = view.pending?.mine && view.pending.decision.kind === 'chooseCards' ? view.pending.decision : null;
-  const toDiscard = pd && pd.max > 1 && pd.from.every((id) => hand.includes(id)) ? pd.max : 0;
-  const handView = you && handOpen && <HandView ui={handUi} ids={hand} ix={ix} respond={(r) => { respond(r); setHandOpen(false); }} onClose={() => setHandOpen(false)} />;
-  const handBtn = you && hand.length > 7 && <HandButton n={hand.length} open={handOpen} discard={toDiscard} onClick={() => setHandOpen(!handOpen)} />;
+  // the hand you act with right now, in a window (mine, or that of a player I control)
+  const shownHand = controlling ? controlledHand : hand;
+  const handAsk = handChoice(decision, shownHand);
+  const canOpenHand = !!you && shownHand.length >= BIG_HAND;
+  const openHand = () => setHandOpen(true);
+  const handBtn = canOpenHand && <HandButton n={shownHand.length} open={handOpen} theirs={controlling?.name} asks={(handAsk?.max ?? 0) > 1} onClick={openHand} />;
+  const handWindow = you && <HandWindow open={handOpen && shownHand.length > 0} ids={shownHand} owner={controlling?.name} ix={ix} respond={respond} onClose={() => setHandOpen(false)} />;
   const handBar = you && (
     <div className="hand-bar" aria-label="Your hand">
       {hand.length === 0 && <span className="muted small">Your hand is empty</span>}
@@ -518,10 +521,10 @@ export function GameTable(props: GameTableProps) {
             {ptab === 'log' && <div className="ph-side">{stack}<CombatSummary view={view} />{plaque}{feed}</div>}
           </div>
           <div className="ph-dock">
-            <DecisionPanel view={view} ix={ix} respond={respond} />
+            <DecisionPanel view={view} ix={ix} respond={respond} openHand={canOpenHand ? openHand : undefined} />
             {handBtn}
             {handBar}
-            {handView}
+            {handWindow}
           </div>
           {overlays}
         </div>
@@ -562,16 +565,16 @@ export function GameTable(props: GameTableProps) {
               <HandFan ids={controlledHand} />
             </div>
           ) : you ? <HandFan ids={hand} /> : <div className="wt-hand" />}
-          {!controlling && handBtn}
+          {handBtn}
         </div>
-        {handView}
+        {handWindow}
         <aside className="nx-lane" aria-label="Stack, chat and your choices">
           {stack}
           <CombatSummary view={view} />
           {plaque}
           {feed}
           <div className="wt-dock dock">
-            <DecisionPanel view={view} ix={ix} respond={respond} />
+            <DecisionPanel view={view} ix={ix} respond={respond} openHand={canOpenHand ? openHand : undefined} />
           </div>
         </aside>
         <SourceGlow />

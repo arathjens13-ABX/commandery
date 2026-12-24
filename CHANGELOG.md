@@ -6,6 +6,11 @@ The shared progress doc mirrors this file: https://claude.ai/artifact/WZYRAqupeA
 ## [Unreleased]
 _Next: owner go-live on a host (see docs/DEPLOY.md), then the next improvement loop._
 
+### Big hands
+- **"Open hand"** appears beside your hand from 8 cards on (computer, tablet and phone). It opens every card in a window you can scroll, search, sort and filter by type. Click a card that glows to play it.
+- **Pick what to keep**: when you have to discard several cards at once (end step or a spell), pick the cards to keep and the rest are discarded, or switch to picking the discards. The window starts with whichever takes fewer clicks. Picks are kept while you look at the table.
+- Works for the hand of a player you control too. Very large hands also fan out flatter, so the outer cards no longer hang over what is below. Dev harness: `&hand=20`.
+
 ### Symbols in game text
 - **Mana and tap symbols are drawn everywhere the table shows game text**: "add {G}{G}" is now two green symbols in the log, stack, prompts, buttons, menus, combat notes and messages. Tap, untap and energy have their own pictures, and three-part Phyrexian symbols show both colors. Tooltips and screen readers say "2 green mana".
 - Costs that reached prompts as bare letters ("you may pay G?", "pay W U B R G") are symbols too, and shortened labels no longer cut a symbol in half.

@@ -13,6 +13,7 @@ import { arrangeResponse, initArrange, mustPlaceAll, moveCard, shiftCard, valida
 import { distributeResponse, distributeSum, initDistribute, refKey, stepAmount, validateDistribute, type DistributeDecision } from './distribute';
 import { useGame } from './ctx';
 import { ManaPicker } from './ManaPicker';
+import { handChoice } from './handPick';
 import { allOf, costDemand, countOf, countTotal, handDemand, pickIsInstant, pickReady, suggestFromHand, toCounts, toMana, type ManaCounts } from './manaPick';
 import { flashProps } from './flash';
 import { MANA_ORDER, activeSpec, attackAllTo, blocksToResponse, cardsSelectionOk, manaTotal, objName, cardsStillPlayable, passActions, playerName, producedMana, purposeTitle, specsSatisfied, validateBlocks, type DecisionOf } from './helpers';
@@ -42,7 +43,7 @@ interface KeyHandlers {
 }
 
 /** Window-level keyboard shortcuts for the active panel (ignored while typing). See keymap.ts. */
-function Keys(props: KeyHandlers) {
+export function Keys(props: KeyHandlers) {
   const ref = useRef(props);
   ref.current = props;
   useEffect(() => {
@@ -113,7 +114,7 @@ function Shell({ title, hint, children, kind, peek = true }: { title: string; hi
 }
 
 // ------------------------------------------------------------------ main ----
-export function DecisionPanel({ view, ix, respond }: { view: GameView; ix: Interaction; respond: Respond }) {
+export function DecisionPanel({ view, ix, respond, openHand }: { view: GameView; ix: Interaction; respond: Respond; /** set while the hand is big enough for its window */ openHand?(): void }) {
   const g = useGame();
   const p = view.pending;
   if (view.status === 'finished' || g.finished) return null;
@@ -141,7 +142,7 @@ export function DecisionPanel({ view, ix, respond }: { view: GameView; ix: Inter
     case 'chooseTargets':
       return <TargetsPanel d={d} title={title} ix={ix} respond={respond} view={view} />;
     case 'chooseCards':
-      return <CardsPanel d={d} title={title} ix={ix} respond={respond} />;
+      return <CardsPanel d={d} title={title} ix={ix} respond={respond} openHand={openHand} />;
     case 'arrange':
       return <ArrangePanel key={d.id} d={d} title={title} respond={respond} />;
     case 'chooseOption':
@@ -540,14 +541,14 @@ function pickCards(ids: ObjectId[], objs: Record<string, CardView | undefined>):
 }
 
 /** Card grid with a filter box, sort and type grouping (for library searches and other big lists). */
-export function CardPicker({ ids, onPick, group = true }: { ids: ObjectId[]; onPick(id: ObjectId): void; /** start grouped by type (long lists only) */ group?: boolean }) {
+export function CardPicker({ ids, onPick, hand }: { ids: ObjectId[]; onPick(id: ObjectId): void; /** the hand window: size of the whole hand. The search bar then stays put as cards leave the list, and nothing starts grouped or focused. */ hand?: number }) {
   const g = useGame();
   const items = useMemo(() => pickCards(ids, g.view.objects), [ids, g.view.objects]);
-  const big = items.length > 12;
+  const big = (hand ?? items.length) > 12;
   const [q, setQ] = useState('');
   const [sort, setSort] = useState<CardSort>('default');
   const [type, setType] = useState<string | null>(null);
-  const [grouped, setGrouped] = useState(group);
+  const [grouped, setGrouped] = useState(!hand);
   const shown = useMemo(() => filterSortCards(items, { query: q, sort, type }), [items, q, sort, type]);
   const groups = grouped && big ? groupByType(shown) : [{ type: '', cards: shown }];
   const types = useMemo(() => typeCounts(items), [items]);
@@ -557,7 +558,7 @@ export function CardPicker({ ids, onPick, group = true }: { ids: ObjectId[]; onP
         <div className="picker-bar row gap wrap">
           <input
             className="input grow"
-            autoFocus
+            autoFocus={!hand}
             placeholder={`Filter ${items.length} cards by name or type...`}
             value={q}
             onChange={(e) => setQ(e.target.value)}
@@ -602,7 +603,7 @@ export function CardPicker({ ids, onPick, group = true }: { ids: ObjectId[]; onP
   );
 }
 
-function CardsPanel({ d, title, ix, respond }: { d: DecisionOf<'chooseCards'>; title: string; ix: Interaction; respond: Respond }) {
+function CardsPanel({ d, title, ix, respond, openHand }: { d: DecisionOf<'chooseCards'>; title: string; ix: Interaction; respond: Respond; openHand?(): void }) {
   const g = useGame();
   const [hidden, setHidden] = useState(false);
   const sel = ix.st.cards;
@@ -613,7 +614,10 @@ function CardsPanel({ d, title, ix, respond }: { d: DecisionOf<'chooseCards'>; t
   const ttl = title || purposeTitle(d.purpose);
   // sacrifice / destroy style choices among permanents: pick them right on the table, no window
   const myHand = new Set(g.you ? (g.view.zones[g.you]?.hand ?? []) : []);
-  const onTable = d.from.length > 0 && d.from.every((id) => g.view.objects[id]?.zone === 'battlefield' || myHand.has(id));
+  // a big hand has its own window (mine, or that of a player I control; never a hand I'm only choosing from)
+  const theHand = g.view.zones[d.player]?.hand ?? [];
+  const fromHand = d.max > 1 && handChoice(d, theHand) ? openHand : undefined;
+  const onTable = !!fromHand || (d.from.length > 0 && d.from.every((id) => g.view.objects[id]?.zone === 'battlefield' || myHand.has(id)));
   const labels = useLabels(g.view, sel);
   const actions = (
     <div className="row gap wrap">
@@ -645,6 +649,7 @@ function CardsPanel({ d, title, ix, respond }: { d: DecisionOf<'chooseCards'>; t
             ))}
           </div>
         )}
+        {fromHand && <button type="button" className="btn" onClick={fromHand}>Choose in a window</button>}
         {actions}
       </Shell>
     );
