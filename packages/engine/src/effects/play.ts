@@ -27,7 +27,7 @@ function saOk(ctx: Ctx, spec: string | undefined, o: GameObject): boolean {
 }
 
 registerEffect('Play', {
-  handledParams: ['Defined', 'Valid', 'ValidSA', 'ValidZone', 'WithoutManaCost', 'Amount', 'Controller', 'Optional', 'ReplaceGraveyard', 'ReplaceGraveyardValid', 'ForgetPlayed', 'RememberPlayed', 'ValidTgts', 'TgtZone', 'TgtPrompt', 'DefinedDesc', 'AILogic', 'StackDescription', 'CopyCard', 'PlayCost', 'ShowCardToActivator', 'WithTotalCMC', 'AllowRepeats'],
+  handledParams: ['Defined', 'Valid', 'ValidSA', 'ValidZone', 'WithoutManaCost', 'Amount', 'Controller', 'Optional', 'ReplaceGraveyard', 'ReplaceGraveyardValid', 'ForgetPlayed', 'RememberPlayed', 'ValidTgts', 'TgtZone', 'TgtPrompt', 'DefinedDesc', 'AILogic', 'StackDescription', 'CopyCard', 'PlayCost', 'ShowCardToActivator', 'WithTotalCMC', 'AllowRepeats', 'ShowCards'],
   aiKind: 'draw',
   *resolve(ctx, ab) {
     const g = ctx.g;

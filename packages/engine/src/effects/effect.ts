@@ -20,7 +20,7 @@ import { matchesFilter, filterCtxFor, filterCtxOf } from '../filters.js';
 export const EFFECT_STATIC_PARAMS = ['RemoveLandTypes', 'Mode', 'Affected', 'AffectedDefined', 'AddPower', 'AddToughness', 'SetPower', 'SetToughness', 'AddKeyword', 'RemoveKeyword', 'RemoveAllAbilities', 'Description', 'EffectZone', 'AdjustLandPlays', 'AffectedZone', 'AddHiddenKeyword', 'SetMaxHandSize', 'RaiseMaxHandSize', 'AddType', 'RemoveCardTypes', 'Goad', 'AddTrigger', 'AddAbility', 'AddStaticAbility', 'AddSVar', 'GainControl', 'ControlVote'];
 
 registerEffect('Effect', {
-  handledParams: ['Stackable', 'StaticAbilities', 'Triggers', 'Duration', 'Name', 'RememberObjects', 'ImprintCards', 'EffectOwner', 'AILogic', 'Image', 'ValidTgts', 'Defined', 'SVars', 'Abilities', 'ReplacementEffects', 'Boon', 'RememberLKI', 'ExileOnMoved', 'SetChosenNumber', 'ForgetOnPhasedIn', 'ForgetOnMoved', 'AtEOT', 'sVars'],
+  handledParams: ['Stackable', 'StaticAbilities', 'Triggers', 'Duration', 'Name', 'RememberObjects', 'ImprintCards', 'EffectOwner', 'AILogic', 'Image', 'ValidTgts', 'Defined', 'SVars', 'Abilities', 'ReplacementEffects', 'Boon', 'RememberLKI', 'ExileOnMoved', 'SetChosenNumber', 'ForgetOnPhasedIn', 'ForgetOnMoved', 'AtEOT', 'sVars', 'Unique'],
   *resolve(ctx, ab) {
     // Oubliette-style "until CARDNAME leaves" phasing: the Phases effect locks it and sba.ts phases it back in
     if (ab.params.ForgetOnPhasedIn === 'True') return;
@@ -39,6 +39,15 @@ registerEffect('Effect', {
     const delayedBefore = new Set(g.s.delayed.map((d) => d.id));
     // "Stackable$ False": a second copy of the same named effect (an emblem you already have) adds nothing
     if (p.Stackable === 'False' && p.Name && g.s.effects.some((e) => e.name === p.Name && e.controller === ctx.controller)) return;
+    // Unique$ True: a mark on a player ("damaged by Gollum"), one each, read back by name
+    if (p.Unique === 'True' && p.Name) {
+      const owner = p.EffectOwner ? resolveDefined(ctx, p.EffectOwner).players[0] ?? ctx.controller : ctx.controller;
+      if (!g.s.effects.some((e) => e.name === p.Name && e.controller === owner)) {
+        addEffect(g, { controller: owner, source: ctx.source?.id, duration: durationFromForge(p.Duration), mods: {}, untilPlayer: owner });
+        g.s.effects[g.s.effects.length - 1].name = p.Name;
+      }
+      if (!p.StaticAbilities && !p.Triggers && !p.ReplacementEffects) return;
+    }
     const before = new Set(g.s.effects.map((e) => e.id));
     try {
       yield* resolveEffectBody(ctx, ab);
