@@ -110,7 +110,7 @@ export function emit(g: G, ev: GameEvent, lookback?: LKI[]): void {
         exec = { ...exec, params: { ...exec.params, OriginalHostId: trig.params.OriginalHostId, ...(host && text ? { SpellDescription: text.replace(/ORIGINALHOST/g, g.face(host).name) } : {}) } };
       }
       // "the first time each turn" (FirstTime$, valiant): only the first matching event this turn triggers it
-      if (trig.params.FirstTime === 'True' || trig.params.Valiant === 'True') {
+      if (trig.params.FirstTime === 'True' || trig.params.Valiant === 'True' || trig.params.FirstTimeCrewed === 'True') {
         const key = `first:${obj.id}:${ti}@${s.turn}`;
         const seen = s.abilityUses[key] ?? 0;
         s.abilityUses[key] = seen + 1;
@@ -173,7 +173,38 @@ function commonTriggerChecks(g: G, tc: TrigCtx, _ev: GameEvent): boolean {
   const p = tc.trig.params;
   const ctrl = tc.controller;
   // "Whenever you cast an instant during your main phase" (Dovin's Acuity): Phase$ narrows non-phase triggers
-  if (p.Phase && tc.trig.api.startsWith('SpellCast') && !p.Phase.split(',').some((x) => x.trim().toLowerCase() === g.s.step.toLowerCase())) return false;
+  if (p.Phase && (tc.trig.api.startsWith('SpellCast') || tc.trig.api === 'Crewed' || tc.trig.api === 'Saddled') && !p.Phase.split(',').some((x) => x.trim().toLowerCase() === g.s.step.toLowerCase())) return false;
+  // narrowing words on the trigger line that must never be skipped: without them the trigger fires far too often
+  const defender = (_ev as { defender?: { kind: string; id: string } }).defender;
+  // "if defending player is poisoned" (Septic Rats)
+  if (p.DefendingPlayerPoisoned === 'True') { const d = defender ? (defender.kind === 'player' ? defender.id : g.obj(defender.id)?.controller) : undefined; if (!d || g.player(d as never).poison <= 0) return false; }
+  // "if a player has more cards in hand than each other player" (Sokenzan Renegade)
+  if (p.APlayerHasMostCardsInHand === 'True') { const n = g.alivePlayers().map((x) => g.s.lists[x.id].hand.length).sort((a, b) => b - a); if (n.length > 1 && n[0] === n[1]) return false; }
+  // "Whenever Canal Courier and/or one or more other creatures attack different players" 
+  if (p.AttackDifferentPlayers === 'True' && new Set((g.s.combat?.attackers ?? []).filter((a) => g.obj(a.id)?.controller === ctrl).map((a) => a.defender)).size < 2) return false;
+  // "if no colored mana was spent to cast it" (Void Mirror)
+  if (p.NoColoredMana === 'True') { const spell = _ev.card ? g.obj(_ev.card) : undefined; if (!spell || (spell.cast?.colorsSpent.length ?? 0) > 0) return false; }
+  // "Whenever a spell or ability causes its controller to shuffle their library" (Psychogenic Probe, Widespread Panic)
+  if (p.ShuffleFromEffect === 'True' && !g.resolvingCtrl) return false;
+  if (p.ShuffleBySelfControlled === 'True' && g.resolvingCtrl !== _ev.player) return false;
+  // "becomes attached to ... with mana value less than or equal to that Aura's" (Eriette)
+  if (p.TargetRelativeToSource?.includes('cmcLEX')) {
+    const aura = _ev.card ? g.obj(_ev.card) : undefined, to = _ev.target?.kind === 'object' ? g.obj(_ev.target.id) : undefined;
+    if (!aura || !to || !matchesFilter(filterCtxFor(g, ctrl, tc.source, { X: String(chars(g, aura).cmc) }), p.TargetRelativeToSource, to)) return false;
+  }
+  // "Whenever a creature deals combat damage to its owner" (The Beast, Deathless Prince)
+  if (p.TargetRelativeToSource === 'Player.CardOwner') { const src = _ev.source ? g.obj(_ev.source) ?? g.s.lki[_ev.source]?.obj : undefined; if (!src || _ev.target?.id !== src.owner) return false; }
+  // "deals damage to the single creature it targets" (Imodane), "an ability that targets a creature or player" (Ertha Jo)
+  if (p.TargetRelativeToCause === 'Creature.targetedBy') {
+    const item = g.s.stack.find((i) => i.id === _ev.source);
+    if (!item || !Object.values(item.targets).flat().some((t) => t.id === _ev.target?.id)) return false;
+  }
+  // cast triggers check this themselves; a plain "activate an ability that targets ..." (Ertha Jo) is checked here
+  if (p.TargetsValid && tc.trig.api === 'AbilityCast') {
+    const item = g.s.stack.find((i) => i.id === (_ev.extra?.stackId as string | undefined));
+    const fc = filterCtxFor(g, ctrl, tc.source, tc.svars);
+    if (!item || !Object.values(item.targets).flat().some((t) => { const o = t.kind === 'object' ? g.obj(t.id) : undefined; return matchesFilter(fc, p.TargetsValid!, o ?? (t.id as never)); })) return false;
+  }
   // evolve: the creature that entered has greater power or toughness than this one
   if (p.Condition === 'Evolve') {
     const e = _ev.card ? g.s.objects[_ev.card] : undefined;

@@ -340,6 +340,7 @@ export function conditionOk(ctx: Ctx, p: Record<string, string>, prefix = ''): b
   }
   // a second check (Blood Baron: "as long as you have 30 or more life and an opponent has 10 or less": CheckSecondSVar$)
   if (prefix === '' && p.CheckSecondSVar && !compareStr(ctx, evalNum(ctx, p.CheckSecondSVar), p.SecondSVarCompare ?? 'GE1')) return false;
+  if (prefix === '' && p.CheckThirdSVar && !compareStr(ctx, evalNum(ctx, p.CheckThirdSVar), p.ThirdSVarCompare ?? 'GE1')) return false;
   // "ConditionNotPresent$ Card.Self+escaped" (Uro): the same check, wanting none
   if (prefix !== '' && p.ConditionNotPresent && !p.ConditionPresent) {
     if (!conditionOk(ctx, { ...p, ConditionNotPresent: '', ConditionPresent: p.ConditionNotPresent, ConditionCompare: 'EQ0' }, prefix)) return false;

@@ -2,6 +2,8 @@ import { saMatches } from '../triggers/abilityCast.js';
 import type { ScriptAbility } from '@commandery/shared';
 import { registerStatic } from '../registry.js';
 import { matchSubject } from './common.js';
+import { sorceryTiming } from '../cast.js';
+import { chars } from '../characteristics.js';
 import type { GameObject } from '../state.js';
 import { matchesFilter } from '../filters.js';
 import { staticFc } from './common.js';
@@ -25,13 +27,17 @@ registerStatic('CastWithFlash', {
   },
 });
 registerStatic('CantBeCast', {
-  handledParams: ['ValidCard', 'Caster', 'NonCasterTurn', 'Activator', 'NumLimitEachTurn', 'Phases', ...COND],
+  handledParams: ['ValidCard', 'Caster', 'NonCasterTurn', 'Activator', 'NumLimitEachTurn', 'Phases', 'OnlySorcerySpeed', 'cmcGT', ...COND],
   applies(sc, subject, extra) {
     if (!subject || typeof subject === 'string') return false;
     // "Players can't cast spells during combat" (Basandra): Phases$ BeginCombat->EndCombat
     if (sc.st.params.Phases === 'BeginCombat->EndCombat' && !COMBAT_STEPS.includes(sc.g.s.step)) return false;
     const player = extra?.player as string | undefined;
     if (sc.st.params.Caster && player && !matchesFilter(staticFc(sc), sc.st.params.Caster, player)) return false;
+    // "only any time they could cast a sorcery" (Teferi): at sorcery speed there is no restriction
+    if (sc.st.params.OnlySorcerySpeed === 'True' && player && sorceryTiming(sc.g, player as never)) return false;
+    // "noncreature spells with mana value greater than the number of lands that player controls" (Lavinia)
+    if (sc.st.params.cmcGT === 'Land' && player && !(chars(sc.g, subject).cmc > sc.g.battlefieldOf(player as never).filter((o) => chars(sc.g, o).types.includes('land')).length)) return false;
     // "can't cast more than one spell each turn" (Rule of Law, Deafening Silence-likes): only once the limit is reached
     if (sc.st.params.NumLimitEachTurn !== undefined) {
       if (!player) return false;

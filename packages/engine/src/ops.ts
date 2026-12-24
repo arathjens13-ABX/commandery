@@ -628,6 +628,7 @@ export function* drawCards(g: G, player: PlayerId, n: number): Gen<GameObject[]>
     const o = yield* moveObject(g, top, 'hand', { cause: 'draw' });
     if (o) {
       o.drawnTurn = g.s.turn;
+      if (firstInDrawStep) { const t = (g.s.turnInfo.tally ??= {}); t[`drawstep:${player}`] = 1; }
       p.cardsDrawn++;
       out.push(o);
       emit(g, { type: 'Drawn', card: o.id, player, extra: { firstInDrawStep } });
