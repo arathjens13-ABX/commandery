@@ -409,6 +409,18 @@ registerValue('Count$xColorPaid', (ctx, arg) => {
 registerBoolValue('Count$MaxSpeed', (ctx) => (ctx.g.player(ctx.controller).speed ?? 0) >= 4);
 registerValue('Count$YouRollThisTurn', (ctx) => tallyOf(ctx, `roll:${ctx.controller}`));
 // "Merfolk spells you've cast this turn" (Current Curriculum); the card types have their own entries
+// "cast before it this turn" (Thousand-Year Storm, Sentinel Tower): the matching spells up to and including the triggering one
+registerValue('TriggerObjectsCurrentCastSpells$Valid', (ctx, arg) => {
+  const card = ctx.event?.card;
+  const casts = ctx.g.s.turnInfo.cast;
+  const mine = Object.values(casts).find((l) => l.some((c) => c.id === card)) ?? [];
+  const at = mine.findIndex((c) => c.id === card);
+  // the types as cast, so a spell that has left the stack still counts
+  const kinds = (arg ?? 'Card').split('/')[0].split(',').map((k) => k.trim().split('.')[0].toLowerCase());
+  const others = /\.YouCtrl/.test(arg ?? '') ? [] : Object.values(casts).filter((l) => l !== mine).flat();
+  return [...mine.slice(0, at + 1), ...others].filter((c) => kinds.includes('card') || c.types.some((t) => kinds.includes(t.toLowerCase()))).length;
+});
+
 registerValue('Count$ThisTurnCast_Merfolk', (ctx) => {
   const fc = filterCtxOf(ctx);
   return (ctx.g.s.turnInfo.cast[ctx.controller] ?? []).filter((c) => { const o = objOrLki(ctx, c.id); return !!o && matchesFilter(fc, 'Card.Merfolk', o); }).length;

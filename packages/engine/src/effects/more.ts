@@ -197,7 +197,7 @@ registerEffect('Fog', {
 
 // PreventDamage: "Prevent the next N damage that would be dealt to any target this turn." (a shield per target)
 registerEffect('PreventDamage', {
-  handledParams: ['Amount', 'ValidTgts', 'Defined', 'TgtPrompt', 'TargetMin', 'TargetMax', 'AILogic', 'PrecostDesc', 'DividedAsYouChoose', 'PreventionSubAbility', 'ShieldEffectTarget'],
+  handledParams: ['Amount', 'ValidTgts', 'Defined', 'TgtPrompt', 'TargetMin', 'TargetMax', 'AILogic', 'PrecostDesc', 'DividedAsYouChoose', 'PreventionSubAbility', 'ShieldEffectTarget', 'CombatDamage'],
   aiKind: 'pump',
   *resolve(ctx, ab) {
     const g = ctx.g;
@@ -218,7 +218,7 @@ registerEffect('PreventDamage', {
       if (part <= 0) continue;
       const on: TargetRef = p.ShieldEffectTarget === 'You' ? { kind: 'player', id: ctx.controller } : t;
       addEffect(g, { controller: ctx.controller, source: ctx.source?.id, duration: 'eot', mods: {} });
-      g.s.effects[g.s.effects.length - 1].shield = { target: t, remaining: part, sourceName: ctx.sourceName, ...(p.PreventionSubAbility ? { then: { sub: p.PreventionSubAbility, svars: { ...ctx.svars }, on } } : {}) };
+      g.s.effects[g.s.effects.length - 1].shield = { target: t, remaining: part, sourceName: ctx.sourceName, ...(p.CombatDamage === 'True' ? { combatOnly: true } : {}), ...(p.PreventionSubAbility ? { then: { sub: p.PreventionSubAbility, svars: { ...ctx.svars }, on } } : {}) };
       g.log(`${ctx.sourceName}: the next ${part >= 1e9 ? 'all' : part} damage to ${t.kind === 'player' ? g.pn(t.id) : g.r(t.id)} this turn will be prevented.`);
     }
   },
@@ -337,15 +337,17 @@ registerEffect('ProtectionAll', {
 });
 
 registerEffect('Protection', {
-  handledParams: ['ValidTgts', 'Defined', 'Gains', 'Choices', 'TgtPrompt', 'TargetMin', 'TargetMax', 'Duration', 'AILogic'],
+  handledParams: ['ValidTgts', 'Defined', 'Gains', 'Choices', 'TgtPrompt', 'TargetMin', 'TargetMax', 'Duration', 'AILogic', 'Choser'],
   aiKind: 'pump',
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;
-    const gains = yield* protectionGains(ctx, p as Record<string, string>);
-    if (!gains.length) return;
     const objs = p.ValidTgts !== undefined ? ctx.targets.filter((t) => t.kind === 'object').map((t) => t.id) : resolveDefined(ctx, p.Defined ?? 'Self').objects.map((o) => o.id);
     if (!objs.length) return;
+    // "protection from the color of its controller's choice" (Wishmonger): the creature's controller picks
+    const picker = p.Choser === 'Controller' ? g.obj(objs[0])?.controller : undefined;
+    const gains = yield* protectionGains(picker ? { ...ctx, controller: picker } : ctx, p as Record<string, string>);
+    if (!gains.length) return;
     const dur = p.Duration === 'Permanent' ? 'forever' : p.Duration === 'UntilYourNextTurn' ? 'yourNextTurn' : 'eot';
     addEffect(g, { controller: ctx.controller, source: ctx.source?.id, duration: dur, objs, mods: { addKeywords: gains.map((c) => `Protection from ${c}`) }, untilPlayer: ctx.controller });
     g.log(`${objs.map((id) => g.r(id)).join(', ')} gain${objs.length > 1 ? '' : 's'} protection from ${gains.join(' and ')}${dur === 'eot' ? ' until end of turn' : ''}.`);

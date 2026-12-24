@@ -82,7 +82,7 @@ export function* applyReplacements(g: G, ev0: GameEvent): Gen<ReplOutcome> {
     if (!applied && ev.type === 'DamageDone' && ev.target && (ev.amount ?? 0) > 0) {
       for (const e of g.s.effects) {
         const sh = e.shield;
-        if (!sh || sh.remaining <= 0 || used.has(`sh${e.id}`) || sh.target.kind !== ev.target.kind || sh.target.id !== ev.target.id) continue;
+        if (!sh || sh.remaining <= 0 || used.has(`sh${e.id}`) || sh.target.kind !== ev.target.kind || sh.target.id !== ev.target.id || (sh.combatOnly && !ev.isCombat)) continue;
         used.add(`sh${e.id}`);
         const n = Math.min(sh.remaining, ev.amount ?? 0);
         sh.remaining -= n;

@@ -87,7 +87,7 @@ registerEffect('DamageResolve', {
 // "Each creature you control deals damage equal to its power to target creature" / "each creature deals damage to itself
 // equal to its power": every damager is the source of its own damage, and NumDmg is evaluated with it as the source.
 registerEffect('EachDamage', {
-  handledParams: ['NumDmg', 'Defined', 'ValidTgts', 'TgtPrompt', 'DefinedDamagers', 'ValidCards', 'EachToItself', 'ValidDescription', 'TargetUnique', 'DamageMap'],
+  handledParams: ['NumDmg', 'Defined', 'ValidTgts', 'TgtPrompt', 'DefinedDamagers', 'ValidCards', 'EachToItself', 'ValidDescription', 'TargetUnique', 'DamageMap', 'DamageDesc'],
   aiKind: 'damage',
   *resolve(ctx, ab) {
     const g = ctx.g;

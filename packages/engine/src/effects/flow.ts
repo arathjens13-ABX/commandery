@@ -68,7 +68,7 @@ function* runWithBase(ctx: Ctx, subName: string, ref: string, useImprinted: bool
 }
 
 registerEffect('RepeatEach', {
-  handledParams: ['RepeatSubAbility', 'RepeatPlayers', 'RepeatCards', 'DefinedCards', 'UseImprinted', 'Zone', 'StartingWith', 'ClearRememberedBeforeLoop', 'ClearRemembered', 'DamageMap', 'ChangeZoneTable', 'ChooseOrder', 'AmountFromVotes', 'RepeatTargeted', 'RepeatTypesFrom', 'RepeatSpellAbilities', 'RepeatOptionalForEachPlayer', 'RepeatOptionalMessage'],
+  handledParams: ['RepeatSubAbility', 'RepeatPlayers', 'RepeatCards', 'DefinedCards', 'UseImprinted', 'Zone', 'StartingWith', 'ClearRememberedBeforeLoop', 'ClearRemembered', 'DamageMap', 'ChangeZoneTable', 'ChooseOrder', 'AmountFromVotes', 'RepeatTargeted', 'RepeatTypesFrom', 'RepeatSpellAbilities', 'RepeatOptionalForEachPlayer', 'RepeatOptionalMessage', 'OptionPrompt'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;

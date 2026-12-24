@@ -173,7 +173,7 @@ export type ValueFn = (ctx: Ctx, arg: string, full: string) => number | string;
 
 /** Params every ability line may carry that the engine itself understands (never make a card partial). */
 /** AlternateCost: the card parser splits the ability in two. */
-export const COMMON_PARAMS = new Set<string>(['AlternateCost', 'PowerUp', 'ReduceCost', 'RaiseCost', 'ActivationGameTypes', 'Activation', 'Exhaust', 'ModeCost', 
+export const COMMON_PARAMS = new Set<string>(['Forecast', 'XMin', 'OrString', 'CantCopy', 'AlternateCost', 'PowerUp', 'ReduceCost', 'RaiseCost', 'ActivationGameTypes', 'Activation', 'Exhaust', 'ModeCost', 
   'Pawprint', 'Cost', 'SubAbility', 'ValidTgts', 'TgtPrompt', 'TargetMin', 'TargetMax', 'TargetsWithDifferentControllers', 'TargetsWithSameController', 'TargetsWithDefinedController', 'TargetsForEachPlayer',
   'SpellDescription', 'StackDescription', 'Defined', 'PrecostDesc', 'CostDesc', 'Announce', 'AnnounceTitle', 'AnnounceType', 'AILogic', 'AIPreference',
   'AICheckSVar', 'AISVarCompare', 'AIPlayOffensive', 'SorcerySpeed', 'ActivationLimit', 'ActivationZone', 'PlayerTurn',

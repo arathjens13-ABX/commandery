@@ -2256,7 +2256,7 @@ export function* activateAbility(g: G, player: PlayerId, objId: ObjectId, abIdx:
   const ctx = ctxFor(g, { controller: player, source: obj, svars: c.svars });
   let x = 0;
   if (pc.hasX || ab.params.Announce === 'X') {
-    const xMin = pc.xMin ?? 0;
+    const xMin = Math.max(pc.xMin ?? 0, Number(ab.params.XMin) || 0);
     const max = capX(g, player, obj, c.svars, ab.params.XMax, Math.max(xMin, 20));
     if (max < xMin) return fail();
     const resp = yield { kind: 'chooseNumber', purpose: 'x', player, prompt: `Choose X for ${g.nameOf(obj)}`, sourceId: obj.id, min: xMin, max, cancellable: true };
