@@ -19,6 +19,8 @@ import { activeStatics } from './statics.js';
 import { staticFc, staticNum } from './statics/common.js';
 
 export interface CostPart {
+  /** 'reveal' that may instead choose a permanent you control */
+  orChoose?: boolean;
   t: 'sac' | 'discard' | 'life' | 'exileFromGrave' | 'exileAnyGrave' | 'exiledToGrave' | 'exileCtrlOrGrave' | 'exileFromHand' | 'exile' | 'subCounter' | 'addCounter' | 'tapXType' | 'untapXType' | 'return' | 'mill' | 'gainLife' | 'unattach' | 'reveal' | 'energy' | 'draw' | 'exert' | 'removeAnyCounter' | 'exileFromTop' | 'waterbend' | 'tapPower' | 'collectEvidence' | 'blight' | 'behold' | 'forage' | 'revealChosen' | 'damageYou' | 'graveToBottom' | 'handToTop' | 'addMana' | 'flipCoin' | 'exileFromStack' | 'gainControl';
   n: string; // count expression (int or 'X')
   filter?: string; // valid-card filter ('CARDNAME' => self)
@@ -98,6 +100,8 @@ export function parseCosts(cost: string | undefined): ParsedCosts {
         case 'Unattach': out.parts.push({ t: 'unattach', n: '1', raw: tok }); break;
         case 'PayEnergy': part('energy'); break;
         case 'Reveal': part('reveal', { filter: (a[1] ?? 'Card').replace(/;/g, ','), desc: a[2] }); break;
+        // "choose a creature you control or reveal a creature card from your hand" (Monstrous Emergence)
+        case 'RevealOrChoose': part('reveal', { filter: (a[1] ?? 'Card').replace(/;/g, ','), desc: a[2], orChoose: true }); break;
         case 'Draw': part('draw'); break;
         case 'tapPower': part('tapPower', { filter: a[1] ?? 'Creature', desc: a[2] }); break;
         case 'Exert': part('exert', { filter: a[1] ?? 'CARDNAME' }); break;
@@ -199,7 +203,7 @@ export function costCandidates(g: G, ctrl: PlayerId, source: GameObject | undefi
     case 'exileCtrlOrGrave': return [...g.battlefieldOf(ctrl), ...g.inZone('graveyard', ctrl)].filter((o) => o.id !== source?.id && matchesFilter(fc, f, o));
     case 'gainControl': return g.inZone('battlefield').filter((o) => o.controller !== ctrl && !o.phasedOut && matchesFilter(fc, f, o));
     case 'tapPower': return g.battlefieldOf(ctrl).filter((o) => !o.tapped && matchesFilter(fc, f, o));
-    case 'reveal': return g.inZone('hand', ctrl).filter((o) => matchesFilter(fc, f, o) && o.id !== source?.id);
+    case 'reveal': return [...(part.orChoose ? g.battlefieldOf(ctrl) : []), ...g.inZone('hand', ctrl)].filter((o) => matchesFilter(fc, f, o) && o.id !== source?.id);
     default: return [];
   }
 }
@@ -340,7 +344,7 @@ export function* payParts(g: G, ctrl: PlayerId, source: GameObject | undefined, 
         const cands = costCandidates(g, ctrl, source, p, ctx).filter((o) => !taken.has(o.id));
         let chosen: GameObject[] = cands.slice(0, n);
         if (cands.length > n) {
-          const resp = yield { kind: 'chooseCards', purpose: 'additionalCost', player: ctrl, prompt: `Choose ${n} ${p.desc ?? 'card(s)'} to reveal`, sourceId: source?.id, from: cands.map((o) => o.id), min: n, max: n, cancellable };
+          const resp = yield { kind: 'chooseCards', purpose: 'additionalCost', player: ctrl, prompt: p.orChoose ? `Choose a ${p.filter?.toLowerCase() ?? 'card'} you control, or one in your hand to reveal` : `Choose ${n} ${p.desc ?? 'card(s)'} to reveal`, sourceId: source?.id, from: cands.map((o) => o.id), min: n, max: n, cancellable };
           if (resp.kind === 'cancel') return false;
           chosen = resp.kind === 'cards' ? resp.cards.map((id) => g.mustObj(id)) : chosen;
         }
