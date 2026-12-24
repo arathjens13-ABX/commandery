@@ -187,10 +187,14 @@ describe('real engine over the wire', () => {
       b.send({ t: 'game', gameId, version: room.engineGame.version(), input: { type: 'concede' } });
       void last;
       await a.waitFor((m) => m.t === 'gameOver', 8000);
-      const rep = await spec.req({ t: 'getReplay', gameId }, 20_000);
-      expect(rep.t, JSON.stringify(rep).slice(0, 200)).toBe('replay');
-      const allFrames: any[] = [];
-      for (const m of spec.all((x) => x.t === 'replay')) allFrames.push(...unpackSteps(allFrames.at(-1) ?? null, m.steps));
+      // a long game arrives in several parts: wait for all of them
+      const framesOf = async (c: TestClient, hideHands?: boolean) => {
+        const before = c.all((x) => x.t === 'replay').length;
+        const first = await c.req({ t: 'getReplay', gameId, ...(hideHands ? { hideHands } : {}) }, 20_000);
+        await expect.poll(() => c.all((x) => x.t === 'replay').length, { timeout: 20_000 }).toBe(before + first.totalChunks);
+        return unpackSteps(null, c.all((x) => x.t === 'replay').slice(before).flatMap((m) => m.steps));
+      };
+      const allFrames = await framesOf(spec);
       expect(allFrames.length).toBeGreaterThan(0);
       expect(JSON.stringify(allFrames)).not.toMatch(/"seed"|"rng"/i);
       for (const f of allFrames) {
@@ -199,12 +203,6 @@ describe('real engine over the wire', () => {
         for (const z of Object.values<any>(f.zones)) expect(z.hand.filter((id: string) => !(f.revealed ?? []).some((r: any) => r.to === 'all' && r.cards.includes(id)))).toEqual([]);
       }
       // the players get their own seat's view: their own hand and nobody else's; with hideHands exactly what a spectator gets
-      const framesOf = async (c: TestClient, hideHands?: boolean) => {
-        const before = c.all((x) => x.t === 'replay').length;
-        const first = await c.req({ t: 'getReplay', gameId, ...(hideHands ? { hideHands } : {}) }, 20_000);
-        await expect.poll(() => c.all((x) => x.t === 'replay').length, { timeout: 20_000 }).toBe(before + first.totalChunks);
-        return unpackSteps(null, c.all((x) => x.t === 'replay').slice(before).flatMap((m) => m.steps));
-      };
       for (const [c, other] of [[a, b.userId], [b, a.userId]] as const) {
         const own = await framesOf(c);
         expect(own.length).toBe(allFrames.length);
