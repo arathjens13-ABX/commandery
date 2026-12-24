@@ -306,6 +306,8 @@ defineCard('Name:Test Lifelinker\nManaCost:2 W\nTypes:Creature Cleric\nPT:2/2\nK
 defineCard('Name:Test Menace\nManaCost:2 R\nTypes:Creature Goblin\nPT:2/2\nK:Menace');
 defineCard('Name:Test Wall\nManaCost:1 W\nTypes:Creature Wall\nPT:0/4\nK:Defender');
 defineCard('Name:Test Big\nManaCost:4 G\nTypes:Creature Beast\nPT:5/5');
+defineCard('Name:Test Trampler\nManaCost:4 G\nTypes:Creature Beast\nPT:6/6\nK:Trample');
+defineCard('Name:Test Guard\nManaCost:2 W\nTypes:Creature Human Soldier\nPT:1/4\nS:Mode$ Continuous | AffectedDefined$ Self | CanBlockAny$ True | Description$ CARDNAME can block any number of creatures.');
 defineCard('Name:Test Small\nManaCost:G\nTypes:Creature Squirrel\nPT:1/1');
 defineCard('Name:Test Legend\nManaCost:1 U\nTypes:Legendary Creature Wizard\nPT:1/1');
 defineCard('Name:Test Dies Draw\nManaCost:1 B\nTypes:Creature Zombie\nPT:1/1\nT:Mode$ ChangesZone | Origin$ Battlefield | Destination$ Graveyard | ValidCard$ Card.Self | Execute$ TrigDraw | TriggerDescription$ When CARDNAME dies, draw a card.\nSVar:TrigDraw:DB$ Draw | Defined$ You | NumCards$ 1');

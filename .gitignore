@@ -8,5 +8,5 @@ vendor
 data/*.db-shm
 data/*.db-wal
 data/backups
-e2e/test-results*
+test-results*
 e2e/playwright-report

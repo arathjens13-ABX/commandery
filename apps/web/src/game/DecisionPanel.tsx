@@ -11,7 +11,7 @@ import { parseManaCost, parseSymbol, symbolWords } from '../lib/mana';
 import { CardTile } from './BFCard';
 import { AttackerRead, BlockerTraits } from './BlockRead';
 import { arrangeResponse, initArrange, mustPlaceAll, moveCard, shiftCard, validateArrange, type ArrangeDecision, type ArrangeState } from './arrange';
-import { distributeResponse, distributeSum, initDistribute, refKey, stepAmount, validateDistribute, type DistributeDecision } from './distribute';
+import { distributeResponse, initDistribute, refKey, sameAmounts, setAmount, type Amounts, type DistributeDecision } from './distribute';
 import { useGame } from './ctx';
 import { ManaPicker } from './ManaPicker';
 import { handChoice } from './handPick';
@@ -1246,49 +1246,134 @@ function PayManaPanel({ d, title, ix, respond, view }: { d: DecisionOf<'payMana'
 
 // ------------------------------------------------------------ distribute ----
 function DistributePanel({ d, title, respond, view }: { d: DistributeDecision; title: string; respond: Respond; view: GameView }) {
-  const [a, setA] = useState<Record<string, number>>(() => initDistribute(d));
-  const errs = validateDistribute(d, a);
-  const confirm = () => !errs.length && respond({ kind: 'distribute', amounts: distributeResponse(d, a) });
-  const name = (r: TargetRef) => (r.kind === 'player' ? playerName(view, r.id) : objName(view, r.id));
+  const start = useMemo(() => initDistribute(d), [d]);
+  const [a, setA] = useState<Amounts>(start);
+  const confirm = () => respond({ kind: 'distribute', amounts: distributeResponse(d, a) });
+  const labels = useMemo(() => labelDuplicates(d.targets.filter((t) => t.ref.kind === 'object').map((t) => ({ id: t.ref.id, name: objName(view, t.ref.id) }))), [d, view]);
+  const name = (r: TargetRef) => (r.kind === 'player' ? playerName(view, r.id) : labels[r.id] ?? objName(view, r.id));
+  const infect = !!(d.sourceId && view.objects[d.sourceId]?.keywords?.some((k) => /^infect$/i.test(k)));
+  const blockers = d.targets.length - 1;
+  const defender = d.defender ? name(d.defender) : null;
+  // with trample and too little damage to kill every blocker, nothing can reach the player: say why their row is stuck at 0
+  const blocked = !!d.defender && d.targets.reduce((n, t) => n + (t.lethal ?? 0), 0) >= d.total;
+  const hint = !defender
+    ? `${d.total} in all. Giving one more takes it from another.`
+    : blocked
+      ? `Not enough to get past the blockers, so none can reach ${defender}.`
+      : `${blockers > 1 ? 'Each blocker needs' : 'The blocker needs'} lethal damage first. The rest hits ${defender}.`;
   return (
-    <Shell kind="distribute" peek={false} title={title || `Divide ${d.total}`} hint={`Total ${distributeSum(a)} / ${d.total}`}>
+    <Shell kind="distribute" peek={false} title={title || `Divide ${d.total}`} hint={hint}>
       <Keys onPrimary={confirm} />
       <div className="dist">
         {d.targets.map((t) => (
-          <div key={refKey(t.ref)} className="dist-row">
-            <span className="dist-name">{name(t.ref)}</span>
-            <button className="btn btn-xs" onClick={() => setA(stepAmount(d, a, t.ref, -1))}>
-              -
-            </button>
-            <input
-              className="input num-input"
-              type="number"
-              value={a[refKey(t.ref)] ?? 0}
-              min={t.min}
-              max={t.max}
-              onChange={(e) => setA(stepAmount(d, a, t.ref, Number(e.target.value) - (a[refKey(t.ref)] ?? 0)))}
-              aria-label={`Amount for ${name(t.ref)}`}
-            />
-            <button className="btn btn-xs" onClick={() => setA(stepAmount(d, a, t.ref, 1))}>
-              +
-            </button>
-            {(t.min > 0 || t.max != null) && (
-              <span className="muted small">
-                {t.min > 0 ? `min ${t.min}` : ''} {t.max != null ? `max ${t.max}` : ''}
-              </span>
-            )}
-          </div>
+          <DistRow
+            key={refKey(t.ref)}
+            d={d}
+            a={a}
+            t={t}
+            name={name(t.ref)}
+            view={view}
+            infect={infect}
+            onSet={(n) => setA((cur) => setAmount(d, cur, t.ref, n))}
+          />
         ))}
       </div>
-      {errs.map((e, i) => (
-        <div key={i} className="warn-line">
-          {e}
-        </div>
-      ))}
-      <button className="btn btn-primary" disabled={errs.length > 0} onClick={confirm}>
-        Confirm
-      </button>
+      <div className="row gap wrap dist-actions">
+        <button className="btn btn-primary" onClick={confirm}>
+          Confirm
+        </button>
+        <button className="btn" onClick={() => setA(start)} disabled={sameAmounts(a, start)} title={defender ? 'Back to the least each blocker needs, with the rest going through' : 'Back to the suggested split'}>
+          Reset
+        </button>
+      </div>
     </Shell>
+  );
+}
+
+/** What this much combat damage does to its target. */
+function distOutcome(d: DistributeDecision, t: DistributeDecision['targets'][number], n: number, view: GameView, infect: boolean): { text: string; tone?: 'lethal' | 'through' } | null {
+  const combat = d.targets.some((x) => x.lethal != null);
+  if (!combat) return t.min > 0 || t.max != null ? { text: [t.min > 0 && `at least ${t.min}`, t.max != null && `at most ${t.max}`].filter(Boolean).join(', ') } : null;
+  if (t.lethal != null) {
+    const left = t.lethal - n;
+    if (left > 0) return { text: `${left} short of lethal` };
+    const lives = view.objects[t.ref.id]?.keywords?.some((k) => /^indestructible$/i.test(k));
+    return { text: lives ? 'Lethal (indestructible)' : 'Lethal', tone: 'lethal' };
+  }
+  const tone = n > 0 ? ('through' as const) : undefined;
+  if (t.ref.kind === 'player') {
+    if (infect) return { text: `${n} poison`, tone };
+    const life = view.players.find((p) => p.id === t.ref.id)?.life;
+    return life == null ? null : { text: n ? `Life ${life} → ${life - n}` : `Life ${life}`, tone };
+  }
+  const o = view.objects[t.ref.id];
+  const loyalty = o?.types?.includes('planeswalker') ? (o.loyalty ?? o.counters?.loyalty ?? o.counters?.LOYALTY) : undefined;
+  return loyalty == null ? null : { text: n ? `Loyalty ${loyalty} → ${Math.max(0, loyalty - n)}` : `Loyalty ${loyalty}`, tone };
+}
+
+function DistRow({ d, a, t, name, view, infect, onSet }: { d: DistributeDecision; a: Amounts; t: DistributeDecision['targets'][number]; name: string; view: GameView; infect: boolean; onSet(n: number): void }) {
+  const g = useGame();
+  const n = a[refKey(t.ref)] ?? 0;
+  const can = (want: number) => !sameAmounts(setAmount(d, a, t.ref, want), a);
+  // typing is only applied on Enter or when you leave the box, so "12" is not cut down at "1"
+  const [draft, setDraft] = useState<string | null>(null);
+  const commit = () => {
+    if (draft != null && draft.trim() !== '') onSet(Number(draft));
+    setDraft(null);
+  };
+  const obj = t.ref.kind === 'object' ? view.objects[t.ref.id] : undefined;
+  const card = obj ? g.cardOf(obj) : null;
+  const isDefender = !!d.defender && refKey(d.defender) === refKey(t.ref);
+  const out = distOutcome(d, t, n, view, infect);
+  const less = can(n - 1);
+  const more = can(n + 1);
+  const lessWhy = less ? undefined : n > 0 && t.lethal != null ? `Needs at least ${t.lethal} before any damage can go through` : undefined;
+  const moreWhy = more ? undefined : isDefender ? 'Every blocker needs lethal damage first' : undefined;
+  return (
+    <div className={cx('dist-row', isDefender && 'dist-defender')} data-testid="dist-row" {...(obj ? flashProps(t.ref.id) : {})}>
+      <span className="dist-who" {...(card ? hoverProps(card) : {})}>
+        <span className="dist-name">{name}</span>
+        <span className="dist-out">
+          {obj?.power != null && obj.toughness != null && (
+            <span title={obj.damage ? `${obj.damage} damage already marked` : undefined}>
+              {obj.power}/{obj.toughness}
+              {obj.damage > 0 && ` −${obj.damage}`}
+              {out && ' · '}
+            </span>
+          )}
+          {out && <span className={out.tone && `dist-${out.tone}`}>{out.text}</span>}
+        </span>
+      </span>
+      <span className="dist-step">
+        <button className="dist-btn" onClick={() => onSet(n - 1)} disabled={!less} title={lessWhy} aria-label={`One less to ${name}`}>
+          −
+        </button>
+        <input
+          className="input dist-num"
+          type="text"
+          inputMode="numeric"
+          value={draft ?? n}
+          onChange={(e) => setDraft(e.target.value.replace(/\D/g, ''))}
+          onFocus={(e) => e.target.select()}
+          onBlur={commit}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') e.currentTarget.blur();
+            else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+              e.preventDefault();
+              setDraft(null);
+              onSet(n + (e.key === 'ArrowUp' ? 1 : -1));
+            }
+          }}
+          aria-label={`Amount for ${name}`}
+        />
+        <button className="dist-btn" onClick={() => onSet(n + 1)} disabled={!more} title={moreWhy} aria-label={`One more to ${name}`}>
+          +
+        </button>
+        <button className="btn btn-xs dist-max" onClick={() => onSet(d.total)} disabled={!more} title={moreWhy ?? `As much as possible to ${name}`} aria-label={`As much as possible to ${name}`}>
+          Max
+        </button>
+      </span>
+    </div>
   );
 }
 
