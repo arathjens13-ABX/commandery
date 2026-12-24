@@ -3,7 +3,7 @@ import { drawCards } from '../ops.js';
 import { playersOf, num } from './util.js';
 
 registerEffect('Draw', {
-  handledParams: ['NumCards', 'Defined', 'Optional', 'RememberDrawn', 'Reveal', 'ValidTgts', 'Upto', 'OptionalDecider', 'Forecast'],
+  handledParams: ['NumCards', 'Defined', 'Optional', 'RememberDrawn', 'Reveal', 'ValidTgts', 'Upto', 'OptionalDecider', 'Forecast', 'ManaRestriction'],
   aiKind: 'draw',
   *resolve(ctx, ab) {
     const n = num(ctx, ab, 'NumCards', 1);

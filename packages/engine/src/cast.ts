@@ -2389,6 +2389,9 @@ export function powerUpSlots(g: G, o: GameObject, ab: ScriptAbility, slots: Cost
     try { n = staticAmount(g, 'ReduceCost', o, { player: player ?? o.controller, ability: ab, targets, manaCount }) - staticAmount(g, 'RaiseCost', o, { player: player ?? o.controller, ability: ab, targets, manaCount }); } catch { n = 0; }
     if (n !== 0) slots = addGeneric(slots.map((x) => ({ ...x })), -n);
   }
+  // "Spend only mana of the chosen color to activate this ability" (Throne of Eldraine)
+  const only = ab.params.ManaRestriction === 'ChosenColor' ? o.chosen.color : undefined;
+  if (only) slots = slots.flatMap((x): CostSlot[] => (x.t === 'generic' ? Array.from({ length: x.n }, (): CostSlot => ({ t: 'color', c: only })) : [x]));
   if (ab.params.PowerUp !== 'True' || !g.s.turnInfo.entered.some((e) => e.id === o.id && e.to === 'battlefield')) return slots;
   let mc;
   try { mc = parseManaCost(g.face(o).manaCost); } catch { return slots; }

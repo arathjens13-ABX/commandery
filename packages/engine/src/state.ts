@@ -473,6 +473,8 @@ export interface GameState {
   lastDirection?: 'left' | 'right';
   /** "You choose which creatures block this combat and how" (Odric, Master Tactician): until end of turn */
   blockDeciders?: { by: PlayerId; affected: string; turn: number }[];
+  /** Master Warcraft: who declares attacks this turn */
+  attackDeciders?: { by: PlayerId; turn: number }[];
   /** Bumped on every mutation; keys the characteristics cache. */
   ver: number;
   /** Public version counter for `Game.version()` */

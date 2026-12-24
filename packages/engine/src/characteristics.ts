@@ -386,7 +386,11 @@ function gainAbilitiesOf(g: G, e: EffInst, o: GameObject, c: Chars, p: Record<st
   }
   for (const x of pool) {
     const f = g.face(x);
-    if (p.GainsAbilitiesOf || p.GainsAbilitiesOfDefined) for (const ab of f.abilities) if (ab.kind === 'AB' && gainable(ab, p.GainsValidAbilities) && !c.abilities.some((a) => a.raw === ab.raw)) c.abilities.push(grant(c, ab, f.svars, x.id));
+    if (p.GainsAbilitiesOf || p.GainsAbilitiesOfDefined) for (const ab of f.abilities) if (ab.kind === 'AB' && gainable(ab, p.GainsValidAbilities) && !c.abilities.some((a) => a.raw === ab.raw)) {
+      const got = grant(c, ab, f.svars, x.id);
+      // "activate each of those abilities only once each turn" (Mairsil)
+      c.abilities.push(p.GainsAbilitiesLimitPerTurn ? { ...got, params: { ...got.params, ActivationLimit: p.GainsAbilitiesLimitPerTurn } } : got);
+    }
     if (p.GainsTriggerAbsOf) for (const t of f.triggers) if (!c.triggers.some((a) => a.raw === t.raw)) c.triggers.push(grant(c, t, f.svars, x.id));
   }
 }
