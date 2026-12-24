@@ -11,6 +11,11 @@ _Next: owner go-live on a host (see docs/DEPLOY.md), then the next improvement l
 - **A card keeps its art in the graveyard.** One size of a picture failing to load used to turn the card into text everywhere; now another size of the same picture is used, and the failed one is tried again by itself.
 - A printing without a picture falls back to another printing. If nothing can be loaded at all, the card shows an emblem in its colours. "Text-only cards" in Settings still gives compact text.
 
+### Everyone's deck after the game
+- **"View deck" by each player on the end screen**: look through anyone's list, bots included, and **Copy to my decks** with one click. The same window opens from "Decks" beside your last games in the lobby and on the Replays page, from the page of an ended game, and at the end of a replay.
+- Only the people who played a game can see its decks, and only once the whole game is over. A player who is knocked out while the others play on has to wait, and the server refuses until then.
+- The end screen no longer scrolls sideways on phones.
+
 ### Replays you can find again and keep
 - **"Your last game" in the lobby**, for a day after it ended, and a new **Replays** page with your last 20 games from the past 30 days: watch or download each. Leaving the end screen by accident no longer loses the replay. Practice games you conceded are included.
 - **Download replay** on the end screen, in the lobby, on the Replays page, on the page of an ended game and in the viewer. The file (`.cmdreplay`, about 50 KB for a long game) opens on the Replays page for anyone, on any version of the site.

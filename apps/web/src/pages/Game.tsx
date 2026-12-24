@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import type { GameInput, ServerMsg } from '@commandery/shared';
 import { GameTable } from '../game/GameTable';
+import { useDeckViewer } from '../components/GameDecks';
 import { DownloadReplay } from '../components/ReplayButtons';
 import { confirmDialog } from '../components/Dialogs';
 import { useSettings } from '../lib/settings';
@@ -159,6 +160,8 @@ export function GamePage() {
 function GameEndedPage({ ended, onLeave }: { ended: Extract<ServerMsg, { t: 'gameEnded' }>; onLeave(): void }) {
   const me = useSession((s) => s.user?.id);
   const name = (pid: string) => ended.players?.find((p) => p.id === pid)?.name ?? pid;
+  const played = !!me && !!ended.players?.some((p) => p.id === me);
+  const decks = useDeckViewer(ended.gameId);
   const r = ended.result;
   const abandoned = ended.aborted || !!r?.abandoned;
   return (
@@ -183,8 +186,13 @@ function GameEndedPage({ ended, onLeave }: { ended: Extract<ServerMsg, { t: 'gam
             <Link className="btn" to={`/replay/${ended.gameId}`}>
               Watch the replay
             </Link>
-            <DownloadReplay id={ended.gameId} played={!!me && !!ended.players?.some((p) => p.id === me)} />
+            <DownloadReplay id={ended.gameId} played={played} />
           </>
+        )}
+        {played && (
+          <button className="btn" onClick={() => decks.open()}>
+            View decks
+          </button>
         )}
         <button className="btn" onClick={() => reportGame(ended.gameId)}>
           Report a problem
@@ -193,6 +201,7 @@ function GameEndedPage({ ended, onLeave }: { ended: Extract<ServerMsg, { t: 'gam
           Back to lobby
         </button>
       </div>
+      {decks.dialog}
     </div>
   );
 }

@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { FinishedGame, ServerMsg } from '@commandery/shared';
+import { useDeckViewer } from '../components/GameDecks';
 import { DownloadReplay } from '../components/ReplayButtons';
 import { conn } from '../net/socket';
 import { usePrecons } from '../lib/data';
@@ -91,6 +92,7 @@ function PlayAgain({ g }: { g: FinishedGame }) {
 export function MyGameRow({ g, download }: { g: FinishedGame; download?: boolean }) {
   const me = g.players.find((p) => p.you);
   const leaders = me?.commanders.join(' and ') ?? '';
+  const decks = useDeckViewer(g.gameId);
   const won = !g.abandoned && !!me && g.winner === me.id;
   const versus = `vs ${opponents(g)}${g.variant ? `, ${VARIANT_INFO[g.variant].name}` : ''}`;
   return (
@@ -112,11 +114,15 @@ export function MyGameRow({ g, download }: { g: FinishedGame; download?: boolean
       </span>
       <span className="tr-acts">
         <PlayAgain g={g} />
+        <button className="btn btn-sm" onClick={() => decks.open()} aria-label="View decks">
+          Decks
+        </button>
         <Link className="btn btn-sm" to={`/replay/${g.gameId}`} aria-label="Watch replay">
           Replay
         </Link>
         {download && <DownloadReplay id={g.gameId} played className="btn btn-sm" label="Download" />}
       </span>
+      {decks.dialog}
     </li>
   );
 }

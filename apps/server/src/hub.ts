@@ -315,6 +315,7 @@ export class Hub {
       }
       case 'getReplay': return this.onGetReplay(c, u, m);
       case 'myGames': return this.onMyGames(c, u, m);
+      case 'getGameDecks': return this.onGetGameDecks(c, u, m);
       case 'reportCard': return this.onReportCard(c, u, m);
       case 'getLadder': {
         if (!(m.format in FORMATS)) return this.err(c, m, 'invalid', 'Unknown format.');
@@ -1313,6 +1314,19 @@ export class Hub {
       };
     });
     this.reply(c, m, { t: 'myGames', games });
+  }
+
+  /** The decks of a finished game, for the people who played it. Being knocked out is not enough: the whole game must be over. */
+  private onGetGameDecks(c: Client, u: UserState, m: Extract<ClientMsg, { t: 'getGameDecks' }>): void {
+    if (typeof m.gameId !== 'string' || !idRe.test(m.gameId)) return this.err(c, m, 'invalid', 'gameId required.');
+    const row = this.db.game(m.gameId);
+    const seats = row ? (JSON.parse(row.seats) as StoredSeat[]) : [];
+    if (!row || !seats.some((s) => s.userId === u.id)) return this.err(c, m, 'not_found', 'Only the players of a game can see its decks.');
+    if (row.ended_at === null || this.rooms.get(row.id)?.state === 'running') return this.err(c, m, 'illegal', 'This game is still going. The decks can be seen once it is over.');
+    this.reply(c, m, {
+      t: 'gameDecks', gameId: row.id,
+      decks: seats.map(({ id, name, bot, deck }) => ({ player: id, name, bot, deck: { name: deck.name, format: deck.format, commanders: deck.commanders, cards: deck.cards } })),
+    });
   }
 
   /** File a card report (see reports.ts). Players of the game may; so may anyone who can watch or replay it. */
