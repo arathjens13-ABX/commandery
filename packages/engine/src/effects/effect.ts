@@ -75,6 +75,7 @@ function* resolveEffectBody(ctx: Ctx, ab: ScriptAbility): Gen<void> {
       }
     }
     const effectsBefore = g.s.effects.length;
+    let spellGrantOnly = false;
     if (p.StaticAbilities) {
       for (const nm of p.StaticAbilities.split(',').map((x) => x.trim())) {
         const line = ctx.svars[nm];
@@ -151,10 +152,24 @@ function* resolveEffectBody(ctx: Ctx, ab: ScriptAbility): Gen<void> {
         }
         // "The next noncreature spell you cast this turn has cascade" (Dark Apostle, Sloppity Bilepiper, Crackling Spellslinger, Vox): a one-shot
         // keyword grant, consumed by the next matching spell this player casts (castSpell reads g.s.nextSpellGrants)
-        if (p.ForgetOnCast && (sp.AffectedZone ?? '').toLowerCase() === 'stack' && sp.AddKeyword && Object.keys(sp).every((k) => ['Mode', 'Affected', 'AffectedZone', 'AddKeyword', 'Description', 'EffectZone'].includes(k))) {
-          (g.s.nextSpellGrants ??= []).push({ id: ++g.s.nextMisc, controller: ctx.controller, filter: p.ForgetOnCast ?? sp.Affected ?? 'Card.YouCtrl', keywords: sp.AddKeyword.split(/\s*&\s*/).map((x) => x.trim()), turn: g.s.turn, source: ctx.source?.id });
+        const stackZone = (sp.AffectedZone ?? '').toLowerCase().split(',').map((z) => z.trim()).includes('stack');
+        if (stackZone && sp.AddKeyword && Object.keys(sp).every((k) => ['Mode', 'Affected', 'AffectedZone', 'AddKeyword', 'Description', 'EffectZone'].includes(k))) {
+          const kws = sp.AddKeyword.split(/\s*&\s*/).map((x) => x.trim());
+          // "prevent all damage target instant or sorcery spell would deal" (Dromoka's Command): that spell, already on the stack
+          if (/\bIsRemembered\b/.test(sp.Affected ?? '') && !p.ForgetOnCast) {
+            const ids = rememberedObjects(ctx, p).filter((id) => !id.startsWith('p:'));
+            if (ids.length) addEffect(g, { controller: ctx.controller, source: ctx.source?.id, duration: dur, objs: ids, mods: { addKeywords: kws } });
+            continue;
+          }
+          // "the next spell ..." is used up by that spell; "as you cast spells this turn, they gain ..." is not (Yidris, Ral's emblem)
+          const nextOnly = !!p.ForgetOnCast || (p.Triggers ?? '').split(',').some((nm) => /^Mode\$ SpellCast\b/.test(ctx.svars[nm.trim()] ?? ''));
+          if (!nextOnly) throw new EngineUnsupported(`Effect static AffectedZone ${sp.AffectedZone}`);
+          const who = p.EffectOwner ? resolveDefined(ctx, p.EffectOwner).players[0] ?? ctx.controller : ctx.controller;
+          const filter = p.ForgetOnCast ?? sp.Affected ?? 'Card.YouCtrl';
+          (g.s.nextSpellGrants ??= []).push({ id: ++g.s.nextMisc, controller: who, filter, keywords: kws, turn: g.s.turn, source: ctx.source?.id, ...(nextOnly ? {} : { every: true }), ...(dur === 'forever' ? { forever: true } : {}) });
           g.touch();
-          g.log(`${g.pn(ctx.controller)}'s next ${(p.ForgetOnCast ?? sp.Affected ?? 'spell').replace(/\.YouCtrl|Card\./g, '')} spell this turn has ${sp.AddKeyword.toLowerCase()}.`);
+          g.log(`${g.pn(who)}'s ${nextOnly ? 'next such spell this turn has' : `spells like that have`} ${kws.join(', ').toLowerCase()}${nextOnly ? '' : dur === 'forever' ? '' : ' this turn'}.`);
+          if (nextOnly) spellGrantOnly = true;
           continue;
         }
         // "doesn't untap during your next untap step" (Exhaustion, Icebreaker Kraken): mark the matching permanents
@@ -271,7 +286,7 @@ function* resolveEffectBody(ctx: Ctx, ab: ScriptAbility): Gen<void> {
     if (p.Duration?.trim() === 'UntilHostLeavesPlayOrEOT') for (const e of g.s.effects.slice(effectsBefore)) e.ends = { ...e.ends, leaves: true };
     // ForgetCounter$ FLOOD: "for as long as it has a flood counter on it" (the SBA pass drops objects without one)
     if (p.ForgetCounter) for (const e of g.s.effects.slice(effectsBefore)) e.whileCounter = counterKey(p.ForgetCounter);
-    if (p.Triggers) {
+    if (p.Triggers && !spellGrantOnly) {
       for (const nm of p.Triggers.split(',').map((x) => x.trim())) {
         const line = ctx.svars[nm];
         const trig = line ? parseInlineScript(line, 'T') : null;
