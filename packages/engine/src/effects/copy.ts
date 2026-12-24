@@ -56,36 +56,40 @@ registerEffect('CopyPermanent', {
         const rep = yield* applyReplacements(g, { type: 'CreateToken', player: owner, amount: copies, extra: { face: g.face(o) } });
         const n = rep.prevented ? 0 : rep.ev.amount ?? copies;
         for (let i = 0; i < n; i++) {
-          const face: CardFace = structuredClone(g.face(o));
-          // "except its name is Mishra's Warform"
-          if (p.NewName) face.name = p.NewName;
-          if (p.NonLegendary === 'True') face.types.supertypes = face.types.supertypes.filter((t) => t !== 'Legendary');
-          // "except it's an Eldrazi and loses its other card types" (Benthic Anomaly), "it's a Food Golem artifact creature" (Brenard)
-          if (p.RemoveCardTypes === 'True') face.types.cardTypes = [];
-          if (p.RemoveSubTypes === 'True') face.types.subtypes = [];
-          if (p.AddTypes) for (const t of p.AddTypes.split(/\s*[,&]\s*/).map((x) => x.trim()).filter(Boolean)) {
-            if (CARD_TYPES.has(t.toLowerCase())) { if (!face.types.cardTypes.some((c) => c.toLowerCase() === t.toLowerCase())) face.types.cardTypes.push(t); }
-            else if (!face.types.subtypes.includes(t)) face.types.subtypes.push(t);
-          }
-          // "except it has 'When this creature leaves the battlefield, ...'" (Hofri, Brenard): abilities named by SVar
-          for (const [key, kind] of [['AddTriggers', 'T'], ['AddAbilities', 'AB'], ['AddStaticAbilities', 'S']] as const) {
-            for (const nm of (p[key] ?? '').split(/\s*[,&]\s*/).filter(Boolean)) {
-              const line = ctx.svars[nm];
-              const parsed = line ? parseInlineScript(line, kind) : null;
-              if (!parsed) throw new EngineUnsupported(`CopyPermanent ${key} ${nm}`);
-              (kind === 'T' ? face.triggers : kind === 'AB' ? face.abilities : face.statics).push(parsed);
+          // Esix and the like: a copy of the chosen creature instead, without this effect's exceptions
+          const instead = rep.ev.extra?.copyOf ? g.obj(rep.ev.extra.copyOf as string) : undefined;
+          const face: CardFace = structuredClone(g.face(instead ?? o));
+          if (!instead) {
+            // "except its name is Mishra's Warform"
+            if (p.NewName) face.name = p.NewName;
+            if (p.NonLegendary === 'True') face.types.supertypes = face.types.supertypes.filter((t) => t !== 'Legendary');
+            // "except it's an Eldrazi and loses its other card types" (Benthic Anomaly), "it's a Food Golem artifact creature" (Brenard)
+            if (p.RemoveCardTypes === 'True') face.types.cardTypes = [];
+            if (p.RemoveSubTypes === 'True') face.types.subtypes = [];
+            if (p.AddTypes) for (const t of p.AddTypes.split(/\s*[,&]\s*/).map((x) => x.trim()).filter(Boolean)) {
+              if (CARD_TYPES.has(t.toLowerCase())) { if (!face.types.cardTypes.some((c) => c.toLowerCase() === t.toLowerCase())) face.types.cardTypes.push(t); }
+              else if (!face.types.subtypes.includes(t)) face.types.subtypes.push(t);
             }
+            // "except it has 'When this creature leaves the battlefield, ...'" (Hofri, Brenard): abilities named by SVar
+            for (const [key, kind] of [['AddTriggers', 'T'], ['AddAbilities', 'AB'], ['AddStaticAbilities', 'S']] as const) {
+              for (const nm of (p[key] ?? '').split(/\s*[,&]\s*/).filter(Boolean)) {
+                const line = ctx.svars[nm];
+                const parsed = line ? parseInlineScript(line, kind) : null;
+                if (!parsed) throw new EngineUnsupported(`CopyPermanent ${key} ${nm}`);
+                (kind === 'T' ? face.triggers : kind === 'AB' ? face.abilities : face.statics).push(parsed);
+              }
+            }
+            if (p.AddTriggers || p.AddAbilities || p.AddStaticAbilities || p.AddSVars) for (const [k, v] of Object.entries(ctx.svars)) if (face.svars[k] === undefined) face.svars[k] = v;
+            if (p.AddKeywords) face.keywords.push(...p.AddKeywords.split(/\s*&\s*/).map((x) => x.trim()));
+            if (p.SetManaCost !== undefined) face.manaCost = p.SetManaCost === 'no cost' ? '' : p.SetManaCost;
+            if (setColors) face.colors = setColors as CardFace['colors'];
+            // "except it's a 4/4 black Zombie" (God-Pharaoh's Gift, Hour of Eternity): the creature types are replaced
+            if (p.SetCreatureTypes) face.types.subtypes = [...face.types.subtypes.filter((t) => !isCreatureType(t.toLowerCase())), ...p.SetCreatureTypes.split(/[\s,&]+/).filter(Boolean)];
+            if (p.SetPower !== undefined) face.power = String(num(ctx, ab, 'SetPower', 0));
+            // "except it has loyalty 1" (Jace, Mirror Mage)
+            if (p.SetLoyalty !== undefined) face.loyalty = String(num(ctx, ab, 'SetLoyalty', 0));
+            if (p.SetToughness !== undefined) face.toughness = String(num(ctx, ab, 'SetToughness', 0));
           }
-          if (p.AddTriggers || p.AddAbilities || p.AddStaticAbilities || p.AddSVars) for (const [k, v] of Object.entries(ctx.svars)) if (face.svars[k] === undefined) face.svars[k] = v;
-          if (p.AddKeywords) face.keywords.push(...p.AddKeywords.split(/\s*&\s*/).map((x) => x.trim()));
-          if (p.SetManaCost !== undefined) face.manaCost = p.SetManaCost === 'no cost' ? '' : p.SetManaCost;
-          if (setColors) face.colors = setColors as CardFace['colors'];
-          // "except it's a 4/4 black Zombie" (God-Pharaoh's Gift, Hour of Eternity): the creature types are replaced
-          if (p.SetCreatureTypes) face.types.subtypes = [...face.types.subtypes.filter((t) => !isCreatureType(t.toLowerCase())), ...p.SetCreatureTypes.split(/[\s,&]+/).filter(Boolean)];
-          if (p.SetPower !== undefined) face.power = String(num(ctx, ab, 'SetPower', 0));
-          // "except it has loyalty 1" (Jace, Mirror Mage)
-          if (p.SetLoyalty !== undefined) face.loyalty = String(num(ctx, ab, 'SetLoyalty', 0));
-          if (p.SetToughness !== undefined) face.toughness = String(num(ctx, ab, 'SetToughness', 0));
           const tok = yield* createToken(g, face, 'copy', owner, { tapped: p.TokenTapped === 'True' });
           if (!tok) continue;
           if (p.RememberTokens === 'True') ctx.remembered.push(tok.id);

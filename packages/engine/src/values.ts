@@ -646,8 +646,11 @@ export function registerCoreValues(): void {
   // are checked against the spell's object or its last-known information
   for (const T of ['Card', 'Instant', 'Sorcery', 'Creature', 'Artifact', 'Enchantment', 'Planeswalker', 'Battle']) {
     rv(`Count$ThisTurnCast_${T}`, (ctx, arg) => {
-      const list = (ctx.g.s.turnInfo.cast[ctx.controller] ?? []).filter((c) => T === 'Card' || c.types.includes(T.toLowerCase()));
-      const props = (arg ?? '').split(' ')[0].split('+').filter((x) => x && x !== 'YouCtrl');
+      // "... ControlledBy Player.Active / TriggeredPlayer": the casts of that player, not of this card's controller
+      const by = /ControlledBy (Player\.Active|TriggeredPlayer|TriggeredActivator)/.exec(arg ?? '');
+      const who = !by ? ctx.controller : by[1] === 'Player.Active' ? ctx.g.s.activePlayer : ctx.event?.player ?? ctx.controller;
+      const list = (ctx.g.s.turnInfo.cast[who] ?? []).filter((c) => T === 'Card' || c.types.includes(T.toLowerCase()));
+      const props = (arg ?? '').replace(/\+?ControlledBy [A-Za-z.]+/, '').split(' ')[0].split('+').filter((x) => x && x !== 'YouCtrl');
       if (!props.length) return list.length;
       const fc = filterCtxFor(ctx.g, ctx.controller, ctx.source, ctx.svars);
       return list.filter((c) => { const o = objOrLki(ctx, c.id); if (!o) return true; try { return matchesFilter(fc, `Card.${props.join('+')}`, o); } catch { return true; } }).length;

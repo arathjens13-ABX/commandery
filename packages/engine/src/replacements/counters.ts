@@ -1,6 +1,7 @@
 // CreateToken / AddCounter doublers (Parallel Lives, Doubling Season, Hardened Scales, Chatterfang, Academy Manufactor ...)
 import type { CardFace, PlayerId } from '@commandery/shared';
 import { registerReplacement, registerValue, registerEffect } from '../registry.js';
+import type { ReplacementCtx } from '../registry.js';
 import { svarAbility } from '../abilities.js';
 import { filterCtxFor, matchesFilter, withRemembered } from '../filters.js';
 import { evalNum, ctxForSource, counterKey } from '../values.js';
@@ -37,14 +38,21 @@ function tokenMatches(g: G, spec: string, face: CardFace | undefined, owner: Pla
   });
 }
 
+function copyChoices(rc: ReplacementCtx, spec: string | undefined) {
+  const fc = filterCtxFor(rc.g, rc.controller, rc.source, rc.svars);
+  return rc.g.inZone('battlefield').filter((o) => !o.phasedOut && matchesFilter(fc, spec ?? 'Creature', o));
+}
+
 registerReplacement('CreateToken', {
-  handledParams: ['ActiveZones', 'ValidToken', 'ValidPlayer', 'ReplaceWith', 'EffectOnly', 'Description', 'Layer'],
+  handledParams: ['ActiveZones', 'ValidToken', 'ValidPlayer', 'ReplaceWith', 'EffectOnly', 'Description', 'Layer', 'Optional', 'CheckSVar', 'SVarCompare', 'PlayerTurn', 'IsPresent'],
   applies(rc, ev) {
     const p = rc.repl.params;
     const sub = svarAbility(rc.svars, p.ReplaceWith);
     if (sub?.api !== 'ReplaceToken') return false;
     if (!REPLACE_TOKEN_TYPES.includes(sub.params.Type ?? 'Amount')) return false;
-    if (sub.params.Type === 'ReplaceToken' && !(sub.params.TokenScript ?? '').split(',').every((s) => rc.g.db.tokens.get(s.trim()))) return false;
+    // "tokens that are copies of ..." (Esix, Mirrormind Crown): needs something to copy, and is offered once
+    if (sub.params.TokenScript === 'Chosen') { if (ev.extra?.copyOf || !copyChoices(rc, sub.params.ValidChoices).length) return false; }
+    else if (sub.params.Type === 'ReplaceToken' && !(sub.params.TokenScript ?? '').split(',').every((s) => rc.g.db.tokens.get(s.trim()))) return false;
     const owner = ev.player as PlayerId;
     if (p.ValidPlayer === 'You' && owner !== rc.controller) return false;
     if (p.ValidPlayer === 'Opponent' && !rc.g.opponents(rc.controller).includes(owner)) return false;
@@ -63,6 +71,13 @@ registerReplacement('CreateToken', {
     }
     // "Each token that would be created under an opponent's control this turn is created under your control instead" (Crafty Cutpurse)
     if (type === 'ReplaceController') return { ev: { ...ev, extra: { ...ev.extra, newController: rc.controller } } };
+    if (sub.params.TokenScript === 'Chosen') {
+      if (n <= 0) return { ev };
+      const cands = copyChoices(rc, sub.params.ValidChoices);
+      const resp = yield { kind: 'chooseCards', purpose: 'other', player: rc.controller, sourceId: rc.source.id, prompt: `${rc.g.nameOf(rc.source)}: create ${n > 1 ? `${n} tokens that are copies` : 'a token that is a copy'} of which creature instead? (choose none to make the usual tokens)`, from: cands.map((o) => o.id), min: rc.repl.params.Optional === 'True' ? 0 : 1, max: 1, cancellable: false };
+      const pick = resp.kind === 'cards' ? resp.cards[0] : undefined;
+      return pick ? { ev: { ...ev, extra: { ...ev.extra, copyOf: pick } } } : { ev };
+    }
     const scripts = (sub.params.TokenScript ?? '').split(',').map((s) => s.trim()).filter(Boolean);
     if (type === 'AddToken') {
       // Chatterfang / Academy Manufactor-likes: "create that many <token>s in addition"
