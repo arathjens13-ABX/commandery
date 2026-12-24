@@ -180,11 +180,11 @@ describe('engine suspect 3: Explore', () => {
     expect(again.length).toBeGreaterThan(0);
   });
   it('coverage: an Effect whose embedded static uses an unhandled param is Partial, not Full (static analysis matches runtime)', () => {
-    // Sen Triplets / Xanathar, Guild Kingpin (Effect static MayLookAt) use a param the Effect handler cannot do.
-    // (Cyclopean Tomb / Vision Charm were the examples until RemoveLandTypes was added in batch 102; earlier ones likewise.)
-    // examples; AddAbility is supported since batch 47.)
-    expect(cardSupport(c('Sen Triplets')).level).not.toBe('full');
-    expect(cardSupport(c('Xanathar, Guild Kingpin')).level).not.toBe('full');
+    // Master Warcraft / Grell Philosopher (Effect statics DeclaresAttackers, ManaConversion) use params the Effect handler cannot do.
+    // (Sen Triplets / Xanathar were the examples until batch 197 added looking at and playing from another player's hand.)
+    // AddAbility is supported since batch 47.
+    expect(cardSupport(c('Master Warcraft')).level).not.toBe('full');
+    expect(cardSupport(c('Grell Philosopher')).level).not.toBe('full');
   });
 });
 
