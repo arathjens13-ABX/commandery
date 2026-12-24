@@ -120,6 +120,8 @@ export interface ReplacementCtx {
   svars: Record<string, string>;
   /** Remembered objects of the effect that created this replacement (Effect | ReplacementEffects$ ...). */
   remembered?: string[];
+  /** The effect's own record, for replacements from effects: its ImprintCards$ and what is left of a shield. */
+  effect?: { imprinted?: string[]; left?: number };
 }
 /** Result of a replacement handler. `ev` is the (possibly modified) event; `prevented` stops it. */
 export interface ReplResult {

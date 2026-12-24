@@ -65,12 +65,12 @@ export function* applyReplacements(g: G, ev0: GameEvent): Gen<ReplOutcome> {
         if (!h) continue;
         const src = (e.source ? g.obj(e.source) ?? g.s.lki[e.source]?.obj : undefined) ?? firstObject(g);
         if (!src) continue;
-        const rc = { g, source: src, controller: e.controller, repl: e.repl.line, svars: e.repl.svars, remembered: e.repl.remembered };
+        const rc = { g, source: src, controller: e.controller, repl: e.repl.line, svars: e.repl.svars, remembered: e.repl.remembered, effect: e.repl };
         if (!h.applies(rc, ev)) continue;
         used.add(key);
         const res = yield* h.apply(rc, ev);
         // "the next time ...": the effect exiles itself from the command zone once it has applied (ExileEffect sub-ability)
-        if (exilesItself(e.repl.svars, e.repl.line.params.ReplaceWith)) removeEffects(g, (x) => x.id === e.id);
+        if (e.repl.left === 0 || exilesItself(e.repl.svars, e.repl.line.params.ReplaceWith)) removeEffects(g, (x) => x.id === e.id);
         if (res.prevented) return { ev: res.ev, prevented: true };
         ev = res.ev;
         applied = true;

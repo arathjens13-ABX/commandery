@@ -71,7 +71,8 @@ function* resolveEffectBody(ctx: Ctx, ab: ScriptAbility): Gen<void> {
         const r = line ? parseInlineScript(line, 'R') : null;
         if (!r || !getReplacement(r.api)) throw new EngineUnsupported(`Effect replacement ${nm}`);
         addEffect(g, { controller: owner, source: ctx.source?.id, duration: dur, mods: {}, untilPlayer: owner });
-        g.s.effects[g.s.effects.length - 1].repl = { line: r, svars: { ...ctx.svars }, remembered: rem, sourceName: ctx.sourceName };
+        const imprinted = (p.ImprintCards ?? '').split(',').map((x) => x.trim()).filter(Boolean).flatMap((n) => resolveDefined(ctx, n).objects.map((o) => o.id));
+        g.s.effects[g.s.effects.length - 1].repl = { line: r, svars: { ...ctx.svars }, remembered: rem, sourceName: ctx.sourceName, ...(imprinted.length ? { imprinted } : {}) };
       }
     }
     const effectsBefore = g.s.effects.length;

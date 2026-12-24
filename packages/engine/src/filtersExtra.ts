@@ -94,6 +94,8 @@ r('dealtDamageToYouThisTurn', (fc, c) => { const o = obj(c); return !!o && !!fc.
 r('blockingSource', (fc, c) => { const o = obj(c); return !!o && !!fc.source && !!fc.g.s.combat?.blocks[o.id]?.includes(fc.source.id); });
 r('blockedBySource', (fc, c) => { const o = obj(c); return !!o && !!fc.source && !!fc.g.s.combat?.attackers.find((a) => a.id === o.id)?.blockedBy.includes(fc.source.id); });
 // controller / owner relations
+// "Activator$ Player.Owner" (Personal Incarnation): the player who owns the source card
+r('Owner', (fc, c) => !obj(c) && fc.source?.owner === c);
 r('EnchantedController', (fc, c) => { const o = obj(c); const a = fc.source?.attachedTo ? fc.g.obj(fc.source.attachedTo) : undefined; return !!o && !!a && o.controller === a.controller; });
 r('ChosenCtrl', (fc, c) => { const o = obj(c); return !!o && !!fc.source?.chosen.player && o.controller === fc.source.chosen.player; });
 r('TargetedPlayerCtrl', (fc, c) => { const o = obj(c); return !!o && !!fc.targets?.some((t) => t.kind === 'player' && t.id === o.controller); });
