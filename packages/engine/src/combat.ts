@@ -148,7 +148,9 @@ export function* declareAttackers(g: G): Gen<void> {
     const only = x.canAttack.filter((t) => t.kind === 'player' && wanted.includes(t.id));
     if (only.length) x.canAttack = only;
   }
-  const resp = yield { kind: 'declareAttackers', player: ap, prompt: 'Declare attackers', attackers: list };
+  // Master Warcraft: another player declares these attacks
+  const decider = (g.s.attackDeciders ?? []).filter((d) => d.turn === g.s.turn && d.by !== ap && g.player(d.by)?.status === 'playing').map((d) => d.by).pop();
+  const resp = yield { kind: 'declareAttackers', player: decider ?? ap, prompt: 'Declare attackers', attackers: list };
   const attacks = resp.kind === 'attackers' ? resp.attacks : [];
   const declared: CombatAttacker[] = [];
   for (const a of attacks) {

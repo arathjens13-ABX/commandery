@@ -128,8 +128,9 @@ function* resolveEffectBody(ctx: Ctx, ab: ScriptAbility): Gen<void> {
           continue;
         }
         // "You choose which creatures block this combat and how those creatures block" (Odric, Brutal Hordechief)
-        if (sp.DeclaresBlockers === 'You' && Object.keys(sp).every((k) => ['Mode', 'Affected', 'DeclaresBlockers', 'Description', 'EffectZone'].includes(k))) {
-          (g.s.blockDeciders ??= []).push({ by: ctx.controller, affected: sp.Affected ?? 'Player', turn: g.s.turn });
+        if ((sp.DeclaresBlockers === 'You' || sp.DeclaresAttackers === 'You') && Object.keys(sp).every((k) => ['Mode', 'Affected', 'DeclaresBlockers', 'DeclaresAttackers', 'Description', 'EffectZone'].includes(k))) {
+          if (sp.DeclaresBlockers) (g.s.blockDeciders ??= []).push({ by: ctx.controller, affected: sp.Affected ?? 'Player', turn: g.s.turn });
+          if (sp.DeclaresAttackers) (g.s.attackDeciders ??= []).push({ by: ctx.controller, turn: g.s.turn });
           g.touch();
           continue;
         }
