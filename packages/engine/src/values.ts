@@ -355,6 +355,8 @@ export function conditionOk(ctx: Ctx, p: Record<string, string>, prefix = ''): b
     const pp = p[prefix === '' ? 'PresentPlayer' : 'ConditionPlayer'];
     const fc = filterCtxFor(g, ctx.controller, ctx.source ?? ctx.sourceLki?.obj, ctx.svars); fc.event = ctx.event;
     fc.remembered = ctx.remembered;
+    // "another card sharing a name with the imprinted one" (Hint of Insanity)
+    fc.imprinted = ctx.imprinted;
     // "Creature.targetedBy+withHaste" (Super-Adaptoid): the check looks at what the ability targeted
     fc.targets = ctx.targets;
     fc.allTargets = ctx.allTargets;
