@@ -11,6 +11,11 @@ _Next: owner go-live on a host (see docs/DEPLOY.md), then the next improvement l
 - **The numbers always add up**: one more on a blocker comes off the player, one less gives it back. Bigger buttons, a Max button per row, Reset, and typing a number no longer fights you. Each row says what the damage does ("Lethal", "Life 40 → 38").
 - The same window is used for several blockers without trample, and for damage or counters you divide. Dev harness: `/dev/fixtures?f=distribute&trample=2` (`&total=`, `&walker=1`, `&plain=1`).
 
+### Picking several cards
+- **Effects that let you take several cards ask once.** Tiamat, Conflux, Protean Hulk, "cast any number of spells from among them" and similar effects open one window: click every card you want, then confirm. Cards that no longer fit your picks (same name, over the total, second of a kind) are greyed out and say why.
+- Seasons Past and Threats Undetected no longer need manual steps.
+- Cards on the boards keep one steady size instead of zooming with every action.
+
 ### Symbols in game text
 - **Mana and tap symbols are drawn everywhere the table shows game text**: "add {G}{G}" is now two green symbols in the log, stack, prompts, buttons, menus, combat notes and messages. Tap, untap and energy have their own pictures, and three-part Phyrexian symbols show both colors. Tooltips and screen readers say "2 green mana".
 - Costs that reached prompts as bare letters ("you may pay G?", "pay W U B R G") are symbols too, and shortened labels no longer cut a symbol in half.

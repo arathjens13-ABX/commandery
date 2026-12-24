@@ -1,4 +1,5 @@
 // Hardening pass batch 19: precon gaps (hand size, attack taxes, two piles, overload, mana riders, monstrosity, living weapon).
+import { pickProblem } from '@commandery/shared';
 import { describe, it, expect } from 'vitest';
 import type { PlayerId, ObjectId } from '@commandery/shared';
 import type { GameImpl } from '../src/game.js';
@@ -151,9 +152,8 @@ describe('batch 19', () => {
     addMana(game, me, { C: 2 }); game.refreshPending();
     act(game, (a) => a.type === 'activate' && /search/i.test(a.label), (d) => {
       if (d.kind !== 'chooseCards') return undefined;
-      const isl = d.from.filter((id) => nameOf(game, id) === 'Island');
-      if (/share a land type/.test(d.prompt)) { expect(d.from.every((id) => nameOf(game, id) === 'Island')).toBe(true); return { kind: 'cards', cards: d.from.slice(0, 1) }; }
-      return { kind: 'cards', cards: isl.slice(0, 1) };
+      expect(pickProblem(d.rule, ['Plains', 'Island'].map((n) => d.from.find((id) => nameOf(game, id) === n)!))).toMatch(/land type/);
+      return { kind: 'cards', cards: d.from.filter((id) => nameOf(game, id) === 'Island') };
     });
     expect(game.g.manualReasons).toEqual([]);
     if (mine(game, me, 'Island').length !== 2) throw new Error(logText(game).slice(-12).join('\n'));

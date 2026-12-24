@@ -28,7 +28,7 @@ export function* putCountersOn(ctx: Ctx, ref: TargetRef, type: string, n: number
 }
 
 registerEffect('PutCounter', {
-  handledParams: ['SharedKeywords', 'SharedKeywordsZone', 'SharedRestrictions', 'CounterType', 'CounterNum', 'Defined', 'ValidTgts', 'Placer', 'ETB', 'SpellDescription', 'RememberAmount', 'CounterTypePerDefined', 'Monstrosity', 'UpTo', 'MaxFromEffect', 'Choices', 'ChoiceAmount', 'MinChoiceAmount', 'ChoiceTitle', 'DividedAsYouChoose', 'DividedUpTo', 'Bolster', 'Adapt', 'Support', 'EachFromSource', 'CounterTypes', 'ChoiceOptional', 'CounterNumPerDefined', 'TriggeredCounterMap', 'UniqueType', 'RandomType', 'PutOnDefined', 'OnlyNewKind', 'PutOnEachOther', 'EachExistingCounter', 'RemovePhase'],
+  handledParams: ['SharedKeywords', 'SharedKeywordsZone', 'SharedRestrictions', 'CounterType', 'CounterNum', 'Defined', 'ValidTgts', 'Placer', 'ETB', 'SpellDescription', 'RememberAmount', 'CounterTypePerDefined', 'Monstrosity', 'UpTo', 'MaxFromEffect', 'Choices', 'ChoiceAmount', 'MinChoiceAmount', 'ChoiceTitle', 'DividedAsYouChoose', 'DividedUpTo', 'Bolster', 'Adapt', 'Support', 'EachFromSource', 'CounterTypes', 'AltChoiceForEach', 'SpecifyCounter', 'ChoiceOptional', 'CounterNumPerDefined', 'TriggeredCounterMap', 'UniqueType', 'RandomType', 'PutOnDefined', 'OnlyNewKind', 'PutOnEachOther', 'EachExistingCounter', 'RemovePhase'],
   aiKind: 'counters',
   *resolve(ctx, ab) {
     ctx.scratch.removeAtCleanup = ab.params.RemovePhase === 'Cleanup';
@@ -153,6 +153,33 @@ registerEffect('PutCounter', {
           const got = yield* putCountersOn(ctx, { kind: 'object', id: o.id }, k, fixed ?? v);
           if (got) g.log(`${ctx.sourceName} puts ${got} ${k} counter${got > 1 ? 's' : ''} on ${g.r(o.id)}.`);
         }
+      }
+      return;
+    }
+    // CounterTypes$ EachType_<filter>: "for each kind of counter on permanents you control ..."
+    if (ab.params.CounterTypes?.startsWith('EachType_')) {
+      const g = ctx.g;
+      const fc = filterCtxFor(g, ctx.controller, ctx.source ?? ctx.sourceLki?.obj, ctx.svars);
+      fc.remembered = ctx.remembered;
+      const spec = ab.params.CounterTypes.slice('EachType_'.length);
+      const kinds = [...new Set(g.inZone('battlefield').filter((o) => matchesFilter(fc, spec, o)).flatMap((o) => Object.entries(o.counters).filter(([, v]) => v > 0).map(([k]) => k)))];
+      const alt = ab.params.AltChoiceForEach ? counterKey(ab.params.AltChoiceForEach) : undefined;
+      for (const kind of kinds) {
+        if (alt) {
+          // "you may put your choice of a +1/+1 counter or a counter of that kind on it" (Bribe Taker)
+          const target = subjects(ctx, ab, 'Self').objects.map((o) => g.obj(o.id)).find((o) => o && o.zone === 'battlefield');
+          if (!target) return;
+          const opts = [...new Set([alt, kind])].map((k) => ({ id: k, label: `${k} counter` })).concat({ id: 'none', label: 'No counter' });
+          const resp = yield { kind: 'chooseOption', purpose: 'other', player: ctx.controller, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: a counter for the ${kind} on your permanents`, options: opts, min: 1, max: 1, cancellable: false };
+          const pick = resp.kind === 'options' ? resp.ids[0] : opts[0].id;
+          if (pick !== 'none' && (yield* putCountersOn(ctx, { kind: 'object', id: target.id }, pick, 1))) g.log(`${ctx.sourceName} gets a ${pick} counter.`);
+          continue;
+        }
+        // "put a counter of that kind on either of those Fish": one of the offered creatures, your choice
+        const pool = g.inZone('battlefield').filter((o) => matchesFilter(fc, ab.params.Choices ?? 'Card.Self', o));
+        if (!pool.length) return;
+        const [o] = pool.length === 1 ? pool : yield* chooseCards(ctx, ctx.controller, pool, 1, 1, `${ctx.sourceName}: which gets the ${kind} counter?`);
+        if (o && (yield* putCountersOn(ctx, { kind: 'object', id: o.id }, kind, 1))) g.log(`${ctx.sourceName} puts a ${kind} counter on ${g.r(o.id)}.`);
       }
       return;
     }

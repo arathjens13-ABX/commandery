@@ -5,7 +5,7 @@ import { auraLegal } from '../sba.js';
 import { addEffect } from '../effectsUtil.js';
 import { enterAttacking } from '../combat.js';
 import { atNextEndStep } from './combatMisc.js';
-import type { TargetRef } from '@commandery/shared';
+import { mostPicks, type TargetRef } from '@commandery/shared';
 import { chooseCardsPrompt, describeFilter } from '../text.js';
 // ChangeZone / ChangeZoneAll: bounce, exile, reanimate, tutors (hidden-origin search), flicker, etc.
 import type { PlayerId, ZoneName } from '@commandery/shared';
@@ -17,7 +17,8 @@ import type { G } from '../core.js';
 import type { Color } from '@commandery/shared';
 import { chars, parseInlineScript, CARD_TYPES, COLOR_NAME } from '../characteristics.js';
 import type { Gen } from '../util.js';
-import { subjects, num, chooseCards } from './util.js';
+import { chainOf } from '../abilities.js';
+import { subjects, num, chooseCards, distinctRule, slotsRule, totalRule } from './util.js';
 import { matchesFilter, filterCtxFor } from '../filters.js';
 import { resolveDefined } from '../defined.js';
 import { counterKey, evalNum } from '../values.js';
@@ -244,7 +245,27 @@ const PARAMS = ['RandomOrder',
   'Origin', 'Destination', 'Defined', 'ValidTgts', 'ThisDefinedAndTgts', 'DifferentNames', 'ChangeType', 'ChangeTypeDesc', 'ChangeNum', 'AnyNumber', 'WithTotalCMC', 'WithTotalPower', 'Exactly', 'SameNameAsEach', 'RememberChanged', 'Reveal', 'Shuffle', 'ShuffleNonMandatory', 'Tapped', 'Attacking', 'Unearth', 'Transformed',
   'Mandatory', 'Optional', 'GainControl', 'LibraryPosition', 'Hidden', 'NoLooking', 'SelectPrompt', 'DefinedPlayer', 'Chooser', 'NoReveal', 'FaceDown', 'WithCountersType', 'LeaveBattlefield', 'NumCards', 'WithMayLook',
   'WithCountersAmount', 'Imprint', 'Unimprint', 'ImprintLast', 'ForgetChanged', 'TgtZone', 'AtEOT', 'Reorder', 'RememberLKI', 'Fizzle', 'Optional', 'Exiler', 'ExileFaceDown', 'AlreadyRevealed', 'ShareLandType', 'AttachAfter', 'ShuffleChangedPile', 'NoShuffle', 'AtRandom', 'OriginAlternative', 'AlternativeDecider', 'AlternativeMessage', 'StaticEffect', 'DestinationAlternative', 'LibraryPositionAlternative', 'DestAltSVar', 'AttachedTo', 'AttachedToPlayer', 'Amount', 'FaceDownSetType', 'FaceDownPower', 'FaceDownToughness', 'Foretold', 'ForetoldCost', 'ExiledWithEffectSource', 'Duration', 'RememberSearcher', 'StaticEffectCheckSVar', 'StaticEffectSVarCompare',
+  'DifferentPower', 'DifferentCMC',
 ];
+
+const holdsShuffle = (q: Record<string, string | undefined>) => q.NoShuffle === 'True' || q.Shuffle === 'False';
+
+/** "a land card of each basic land type" written as one search after another (Gaea's Balance, Firemind's Foresight): the kinds
+ *  of the whole run, to be found in one go. The later searches then have nothing left to do (scratch.foundKinds). */
+function searchChain(ctx: Ctx, ab: ScriptAbility): string[] {
+  const same = (q: Record<string, string | undefined>) => JSON.stringify([q.Origin, q.Destination, q.Tapped, q.Reveal, q.RememberChanged, q.Mandatory, q.Hidden, q.DefinedPlayer]);
+  const quiet = (q: Record<string, string | undefined>) => q.Origin === 'Library' && !!q.ChangeType && (q.ChangeNum ?? '1') === '1' && !q.Mandatory && !q.Hidden && !q.RememberChanged && !Object.keys(q).some((k) => k.startsWith('Condition')) && !/Remembered|Imprinted|Chosen/.test(q.ChangeType);
+  if (!quiet(ab.params) || !holdsShuffle(ab.params)) return [];
+  const run = [ab.params.ChangeType!];
+  for (const e of chainOf(ctx.svars, ab).slice(1)) {
+    if (e.ab.api !== 'ChangeZone' || !quiet(e.ab.params) || same(e.ab.params) !== same(ab.params)) break;
+    run.push(e.ab.params.ChangeType!);
+    if (!holdsShuffle(e.ab.params)) break;
+  }
+  if (run.length < 2) return [];
+  ctx.scratch.foundKinds = run.slice(1);
+  return run;
+}
 
 registerEffect('ChangeZone', {
   handledParams: PARAMS,
@@ -252,6 +273,12 @@ registerEffect('ChangeZone', {
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;
+    const done = ctx.scratch.foundKinds as string[] | undefined;
+    if (done?.length && p.Origin === 'Library' && p.ChangeType === done[0]) {
+      ctx.scratch.foundKinds = done.slice(1);
+      if (!holdsShuffle(p)) shuffleLibrary(g, ctx.controller);
+      return;
+    }
     const dest = zoneOf(p.Destination, 'battlefield');
     const origins = originsOf(p.Origin);
     // "search your library and/or graveyard" (OriginAlternative$ Graveyard): look through both
@@ -292,7 +319,7 @@ registerEffect('ChangeZone', {
       if (!fc.remembered) fc.remembered = ctx.remembered;
       fc.remembered = ctx.remembered;
       // "an instant card and/or a sorcery card" (ChangeType$ EACH Instant & Sorcery): up to one of each kind
-      const kinds = p.ChangeType?.startsWith('EACH ') ? p.ChangeType.slice(5).split(' & ') : [];
+      const kinds = p.ChangeType?.startsWith('EACH ') ? p.ChangeType.slice(5).split(' & ') : searchChain(ctx, ab);
       const cands: GameObject[] = [];
       for (const z of origins) {
         const list = z === 'battlefield' ? g.inZone('battlefield') : g.inZone(z, owner);
@@ -312,7 +339,9 @@ registerEffect('ChangeZone', {
       const mandatory = anyCard || (p.Mandatory === 'True' && (!fromLibrary || knownCards));
       // "search for exactly two cards": both or nothing (Burning-Rune Demon)
       const exact = p.Exactly === 'True';
-      if (exact && cands.length < maxN) cands.length = 0;
+      // "with different names / powers / mana values"
+      const differ = p.DifferentNames === 'True' ? 'name' : p.DifferentPower === 'True' ? 'power' : p.DifferentCMC === 'True' ? 'mana value' : undefined;
+      if (exact && (differ ? mostPicks(distinctRule(g, cands, differ), cands.map((o) => o.id)) : cands.length) < maxN) cands.length = 0;
       const min = exact ? (cands.length >= maxN ? maxN : 0) : mandatory ? Math.min(maxN, cands.length) : 0;
       if (cands.length === 0 && !fromLibrary) continue;
       if (p.Optional === 'True' && cands.length > 0 && !fromLibrary) { /* optional handled by min=0 */ }
@@ -320,57 +349,31 @@ registerEffect('ChangeZone', {
       const where = origins.length === 1 && origins[0] === 'battlefield' && dest === 'hand' ? ' to return to its owner\'s hand' : '';
       let chosen: GameObject[];
       if (kinds.length) {
-        chosen = [];
-        for (const kind of kinds) {
-          const pool = cands.filter((o) => !chosen.includes(o) && matchesFilter(fc, kind, o));
-          if (!pool.length) continue;
-          const pick = yield* chooseCards(ctx, picker, pool, mandatory ? 1 : 0, 1, chooseCardsPrompt(1, describeFilter(kind)) + where);
-          if (pick[0]) chosen.push(pick[0]);
-        }
+        const rule = slotsRule(cands, kinds.map((k) => describeFilter(k)), (o, i) => matchesFilter(fc, kinds[i], o));
+        chosen = yield* chooseCards(ctx, picker, cands, mandatory ? maxN : 0, maxN, chooseCardsPrompt(maxN, kinds.map((k) => describeFilter(k)).join(' and/or ')) + where, 'other', rule);
       } else if (p.ShareLandType === 'True' && maxN > 1) {
-        // Myriad Landscape: "up to two basic land cards that share a land type": the first pick limits the rest
-        const landTypes = (o: GameObject) => chars(g, o).subtypes.filter((t) => LAND_TYPES.has(t));
-        const first = yield* chooseCards(ctx, picker, cands, Math.min(min, 1), 1, chooseCardsPrompt(1, p.ChangeTypeDesc ?? describeFilter(p.ChangeType)));
-        chosen = [...first];
-        if (first[0]) {
-          const lt = landTypes(first[0]);
-          const rest = cands.filter((o) => o !== first[0] && landTypes(o).some((t) => lt.includes(t)));
-          chosen.push(...(yield* chooseCards(ctx, picker, rest, Math.max(0, min - 1), maxN - 1, `Choose up to ${maxN - 1} more that share a land type with ${g.r(first[0])}`)));
-        }
-      } else if (p.DifferentNames === 'True' && maxN > 1) {
-        // "up to three Aura cards with different names": one at a time, each pick removes its name from the rest
-        chosen = [];
-        let pool = [...cands];
-        while (chosen.length < maxN && pool.length) {
-          const left = maxN - chosen.length;
-          const pick = yield* chooseCards(ctx, picker, pool, chosen.length < min ? 1 : 0, 1, `${chooseCardsPrompt(maxN, p.ChangeTypeDesc ?? describeFilter(p.ChangeType))} (different names; ${left} left)`);
-          if (!pick[0]) break;
-          chosen.push(pick[0]);
-          const nm = g.nameOf(pick[0]);
-          pool = pool.filter((o) => o !== pick[0] && g.nameOf(o) !== nm);
-        }
+        // Myriad Landscape: "up to two basic land cards that share a land type"
+        const keys = Object.fromEntries(cands.map((o) => [o.id, chars(g, o).subtypes.filter((t) => LAND_TYPES.has(t))]));
+        chosen = yield* chooseCards(ctx, picker, cands, min, maxN, chooseCardsPrompt(maxN, p.ChangeTypeDesc ?? describeFilter(p.ChangeType)), 'other', { text: 'They must share a land type', share: { what: 'land type', keys } });
+      } else if (differ && maxN > 1) {
+        // "up to three Aura cards with different names"
+        chosen = yield* chooseCards(ctx, picker, cands, min, maxN, chooseCardsPrompt(maxN, p.ChangeTypeDesc ?? describeFilter(p.ChangeType)), 'other', distinctRule(g, cands, differ));
       } else if (p.SameNameAsEach !== undefined) {
         // "for each creature you control, you may search for a creature card with that name" (Doubling Chant)
         const spec = p.SameNameAsEach;
-        const models = spec === 'ChosenCard' ? resolveDefined(ctx, 'ChosenCard').objects : g.inZone('battlefield').filter((o) => matchesFilter(fc, spec.replace(/^Valid /, ''), o));
-        chosen = [];
-        for (const m of models) {
-          const nm = g.nameOf(m);
-          const pool = cands.filter((o) => !chosen.includes(o) && g.nameOf(o) === nm);
-          if (!pool.length) continue;
-          const pick = yield* chooseCards(ctx, picker, pool, 0, 1, `${ctx.sourceName}: you may choose a card named ${nm}`);
-          if (pick[0]) chosen.push(pick[0]);
-        }
+        const names = (spec === 'ChosenCard' ? resolveDefined(ctx, 'ChosenCard').objects : g.inZone('battlefield').filter((o) => matchesFilter(fc, spec.replace(/^Valid /, ''), o))).map((m) => g.nameOf(m));
+        const pool = cands.filter((o) => names.includes(g.nameOf(o)));
+        const rule = slotsRule(pool, names, (o, i) => g.nameOf(o) === names[i], `One for each: ${names.join(', ')}`);
+        chosen = yield* chooseCards(ctx, picker, pool, 0, names.length, `${ctx.sourceName}: you may choose a card with the same name for each`, 'other', rule);
       } else if (p.AtRandom === 'True') {
         // "return a creature card at random from your graveyard"
         const pool = [...cands]; chosen = [];
         while (pool.length && chosen.length < maxN) chosen.push(pool.splice(g.int(pool.length), 1)[0]);
+      } else if (p.WithTotalCMC || p.WithTotalPower) {
+        const what = p.WithTotalCMC ? 'mana value' : 'power';
+        const rule = totalRule(g, cands, what, num(ctx, ab, p.WithTotalCMC ? 'WithTotalCMC' : 'WithTotalPower', 0));
+        chosen = yield* chooseCards(ctx, picker, cands, 0, maxN, p.SelectPrompt ?? chooseCardsPrompt(maxN, p.ChangeTypeDesc ?? describeFilter(p.ChangeType)) + where, 'other', rule);
       } else chosen = yield* chooseCards(ctx, picker, cands, min, maxN, p.SelectPrompt ?? chooseCardsPrompt(maxN, p.ChangeTypeDesc ?? describeFilter(p.ChangeType)) + where);
-      if (p.WithTotalCMC || p.WithTotalPower) {
-        const cap = num(ctx, ab, p.WithTotalCMC ? 'WithTotalCMC' : 'WithTotalPower', 0);
-        let tot = 0;
-        chosen = chosen.filter((o) => { const v = p.WithTotalCMC ? chars(g, o).cmc : chars(g, o).power ?? 0; if (tot + v > cap) return false; tot += v; return true; });
-      }
       // "Whenever an opponent searches their library" (Archivist of Oghma, Ob Nixilis)
       if (fromLibrary) emit(g, { type: 'SearchedLibrary', player: searcher, extra: { owner } });
       // "for each opponent who searches their library this way" (Tempt with Discovery, Prishe's Wanderings)

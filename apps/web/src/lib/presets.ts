@@ -3,7 +3,7 @@
 import type { StopSettings } from '@commandery/shared';
 import { useSettings, type SettingsState } from './settings';
 
-export const PRESET_KEYS = ['stops', 'boardLayout', 'expandActive', 'animations', 'castSpotlight', 'pacingMs', 'autoConfirm', 'confirmPass', 'tableTheme'] as const;
+export const PRESET_KEYS = ['stops', 'boardLayout', 'animations', 'castSpotlight', 'pacingMs', 'autoConfirm', 'confirmPass', 'tableTheme'] as const;
 export type PresetData = Pick<SettingsState, (typeof PRESET_KEYS)[number]>;
 export interface TablePreset {
   name: string;

@@ -29,6 +29,7 @@ import { ChatText, QuickTalk } from './TableTalk';
 import { counterName } from './readability';
 import { LifeOrb, Portrait } from './WarTable';
 import { pendingVerb } from './turnCues';
+import { nextStep, SIZE_STEPS, steadyWidth } from './steadySize';
 import { Piles, ZonedBattlefield } from './Zones';
 
 /** One colour per seat, used everywhere that player is named. Blue / orange / pink stay apart for colour-blind players. */
@@ -374,34 +375,65 @@ export function TableFeed({ lines, log, since, label, onSend, onPing, onTab, ext
 }
 
 // ------------------------------------------------------------------ seats ----
-/** Picks the largest card size at which everything in the box fits without scrolling. */
-function FitField({ children, dep, max, min = 30 }: { children: ReactNode; dep: unknown; max: number; min?: number }) {
+/** Holds a board's cards at one size (see steadySize.ts). */
+function FitField({ children, dep, max, zones = false, min = 30 }: { children: ReactNode; dep: unknown; max: number; zones?: boolean; min?: number }) {
   const ref = useRef<HTMLDivElement>(null);
+  const held = useRef({ screen: '', room: 0, across: 0, step: 0, chips: 0, before: 0, until: 0 });
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
+    let retry = 0;
     const fit = () => {
-      let lo = min, hi = Math.max(min, Math.round(max * Math.max(1, window.innerHeight / 960)));
-      const ok = (w: number) => {
+      const h = held.current;
+      const screen = `${window.innerWidth}x${window.innerHeight}`;
+      if (h.screen !== screen) held.current = { screen, room: 0, across: 0, step: 0, chips: 0, before: 0, until: 0 };
+      const st = held.current;
+      // hand cards you have seen take room for good; a banner or an extra line in the header is brief, so it does not count
+      const known = el.parentElement?.querySelector<HTMLElement>(':scope > .known-hand');
+      const taken = known ? known.offsetHeight + 6 : 0;
+      st.room = Math.max(st.room, el.clientHeight - 6 + taken);
+      // boards share the row evenly; the narrowest this one has been, so a wider turn doesn't enlarge it
+      st.across = st.across ? Math.min(st.across, el.offsetWidth) : el.offsetWidth;
+      const room = st.room - taken;
+      const width = steadyWidth(st.room, st.across, zones, Math.round(max * Math.max(1, window.innerHeight / 960)), min);
+      const apply = (step: number) => {
+        const w = Math.max(min, Math.round(width * SIZE_STEPS[step]!));
         el.style.setProperty('--fw', String(w));
         el.style.setProperty('--sw', `${w}px`);
         el.style.setProperty('--sh', `${Math.round(w * 1.4)}px`);
-        return el.scrollHeight <= el.clientHeight + 1 && el.scrollWidth <= el.clientWidth + 1;
       };
+      // offsets, not scroll sizes: a card that lunges or flies must not count as a fuller board
+      const height = () => {
+        const box = el.querySelector<HTMLElement>('.bf, .bzones');
+        return box ? Math.max(0, ...[...box.children].map((c) => ((c as HTMLElement).offsetHeight ? (c as HTMLElement).offsetTop + (c as HTMLElement).offsetHeight - box.offsetTop : 0))) : 0;
+      };
+      // a card stands in as text, at another height, until its art loads: give the art a moment before stepping down, and take a
+      // step back if the art comes later than that
+      const chips = el.querySelectorAll('.tile-chip').length;
+      if (chips < st.chips) st.step = Math.min(st.step, st.before);
+      if (!chips || !st.chips) st.before = st.step;
+      if (chips > st.chips) st.until = Date.now() + 1500;
+      st.chips = chips;
       el.classList.remove('nx-tight');
-      if (ok(hi)) return;
+      const step = nextStep(st.step, room + 1, (s) => (apply(s), height()));
+      if (chips && step > st.step && Date.now() < st.until) {
+        apply(st.step);
+        clearTimeout(retry);
+        retry = window.setTimeout(fit, st.until - Date.now() + 20);
+        return;
+      }
+      st.step = step;
+      apply(st.step);
       // when the smallest cards still don't fit, drop the zone boxes and labels to win back their space
-      if (!ok(lo)) el.classList.add('nx-tight');
-      while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (ok(mid)) lo = mid; else hi = mid; }
-      ok(lo);
+      if (st.step === SIZE_STEPS.length - 1 && height() > room + 1) el.classList.add('nx-tight');
     };
     fit();
     const ro = new ResizeObserver(fit);
     ro.observe(el);
     // card art arrives later and changes the height
     if (el.firstElementChild) ro.observe(el.firstElementChild);
-    return () => ro.disconnect();
-  }, [dep, max, min]);
+    return () => { ro.disconnect(); clearTimeout(retry); };
+  }, [dep, max, min, zones]);
   return <div className="nx-fit" ref={ref}><div>{children}</div></div>;
 }
 
@@ -484,7 +516,7 @@ export function Seat({ p, me = false }: { p: PlayerView; me?: boolean }) {
         {me && inCommand.length + otherCommand.length > 0 && <div className="nx-cmd">{inCommand.map((c) => <CmdSlot key={c.key} id={c.objectId!} tax={c.tax} />)}{otherCommand.map((id) => <CmdSlot key={id} id={id} tax={0} />)}</div>}
       </header>
       {!me && <KnownHand pid={p.id} />}
-      <FitField dep={dep} max={me ? 118 : v.players.length === 2 ? 112 : 96}>{me && zoned ? <ZonedBattlefield pid={p.id} /> : <Battlefield pid={p.id} />}</FitField>
+      <FitField dep={dep} zones={me && zoned} max={me ? 118 : v.players.length === 2 ? 112 : 96}>{me && zoned ? <ZonedBattlefield pid={p.id} /> : <Battlefield pid={p.id} />}</FitField>
       {dmg && <CommanderDamage p={p} onClose={() => setDmg(false)} />}
       {zoom && (
         <Modal title={`${p.name}: battlefield`} onClose={() => setZoom(false)} wide>

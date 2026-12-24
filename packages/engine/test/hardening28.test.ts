@@ -1,4 +1,5 @@
 // Hardening pass batch 27: damage redirection, attack costs and more.
+import { fitPicks } from '@commandery/shared';
 import { describe, it, expect } from 'vitest';
 import type { PlayerId, ObjectId } from '@commandery/shared';
 import type { GameImpl } from '../src/game.js';
@@ -433,7 +434,7 @@ describe('batch 33', () => {
     game.g.touch();
     addMana(game, me, { G: 1, C: 2 }); game.refreshPending();
     const gy = game.g.s.lists[me].graveyard.length;
-    castName(game, 'Benefaction of Rhonas', (d) => d.kind === 'chooseCards' && d.min === 0 ? { kind: 'cards', cards: [d.from[0]] } : undefined);
+    castName(game, 'Benefaction of Rhonas', (d) => d.kind === 'chooseCards' && d.min === 0 ? { kind: 'cards', cards: fitPicks(d.rule, d.from, 2) } : undefined);
     expect(namesIn(game, 'hand', me)).toEqual(expect.arrayContaining(['Grizzly Bears', 'Pacifism']));
     expect(game.g.s.lists[me].graveyard.length - gy).toBe(4);
   });

@@ -118,3 +118,80 @@ test('real game: the card marked in a library search is the one that reaches the
   await expect(page.locator('.pick-mark')).toHaveCount(0);
   expect(errs).toEqual([]);
 });
+
+for (const [name, size] of [['computer', { width: 1440, height: 900 }], ['phone', { width: 390, height: 844 }]] as const) {
+  test(`several cards in one window: what no longer fits is greyed out and says why (${name})`, async ({ page }) => {
+    const errs = watchErrors(page);
+    await mockArt(page);
+    await page.setViewportSize(size);
+    await open(page, 'chooseCards&search=5&rule=names');
+    await expect(page.locator('.modal .pick-rule')).toHaveText('Each card must have a different name');
+    const tiles = page.locator('.modal .tile');
+    const names = await tiles.evaluateAll((l) => l.map((e) => e.getAttribute('aria-label')));
+    const twin = names.indexOf(names[0]!, 1);
+    const other = names.findIndex((n) => n !== names[0]);
+    expect(twin).toBeGreaterThan(0);
+    await tiles.nth(0).click();
+    await expect(tiles.nth(twin)).toHaveClass(/hl-nofit/);
+    await expect(tiles.nth(twin)).toContainText('same name');
+    await expect(tiles.nth(other)).not.toHaveClass(/hl-nofit/);
+    // marked as disabled for screen readers, but a click still answers
+    await tiles.nth(twin).click({ force: true });
+    await expectPicked(tiles.nth(twin), false);
+    await expect(page.locator('.toast')).toContainText('same name');
+    await tiles.nth(other).click();
+    await expectPicked(tiles.nth(other), true);
+    // take the first one back: its twin is free again
+    await tiles.nth(0).click();
+    await expect(tiles.nth(twin)).not.toHaveClass(/hl-nofit/);
+    await tiles.nth(twin).click();
+    await expect(page.locator('.modal .pick-mark')).toHaveCount(2);
+    await page.locator('.modal-foot').getByRole('button', { name: /^Confirm/ }).click();
+    await expect(page.locator('.dev-out')).toContainText('"cards"');
+    expect(errs).toEqual([]);
+  });
+}
+
+test('a total is counted up as you pick', async ({ page }) => {
+  await mockArt(page);
+  await open(page, 'chooseCards&search=14&rule=total');
+  const tile = (n: number) => page.locator(`.modal .tile[data-id="lib${n}"]`);
+  await tile(4).click();
+  await expect(page.locator('.modal .pick-rule')).toHaveText('Total mana value 6 or less (4 so far)');
+  await expect(tile(3)).toHaveClass(/hl-nofit/);
+  await expect(tile(2)).not.toHaveClass(/hl-nofit/);
+});
+
+test('real game: Tiamat finds five Dragons from one window', async ({ page }) => {
+  test.setTimeout(120_000);
+  const errs = watchErrors(page);
+  await mockArt(page);
+  const dragons = ['Shivan Dragon', 'Furnace Whelp', 'Dragon Whelp', 'Bogardan Hellkite', 'Steel Hellkite', 'Thunder Dragon'];
+  await page.addInitScript((deck) => {
+    localStorage.setItem('commandery.decks.v1', JSON.stringify([deck]));
+    localStorage.setItem('commandery.currentDeck', JSON.stringify(deck.id));
+  }, { id: 'tia', name: 'Dragons', format: 'commander', commanders: ['Tiamat'], cards: [...dragons.map((name) => ({ name, count: 1 })), ...['Plains', 'Island', 'Swamp', 'Mountain', 'Forest'].map((name, i) => ({ name, count: i ? 19 : 17 }))], updatedAt: Date.now() });
+  await startPracticeGame(page);
+  await untilMyMain(page);
+  // seven Treasures pay for it on turn one
+  await page.getByRole('button', { name: /Table tools|Table kit/ }).first().click();
+  const kit = page.locator('.kit');
+  for (let i = 0; i < 7; i++) await kit.getByRole('button', { name: 'Treasure', exact: true }).first().click();
+  await page.keyboard.press('Escape');
+  await page.locator('.nx-seat-me .tile[aria-label="Tiamat"], .nx-seat-me [aria-label*="Tiamat"]').first().click();
+  for (let i = 0; i < 12 && !(await page.locator('.modal .pick-rule').count()); i++) {
+    const d = decision(page);
+    const pay = d.getByRole('button', { name: /^(Auto pay|Cast|Pass priority|Yes, pass|OK|Yes)/ }).first();
+    await page.waitForTimeout(450);
+    if (await pay.count()) await pay.click({ timeout: 1500 }).catch(() => {});
+  }
+  await expect(page.locator('.modal .pick-rule')).toHaveText('Each card must have a different name');
+  const held = await handNames(page);
+  const want = dragons.filter((n) => !held.includes(n)).slice(0, 5);
+  for (const n of want) await page.locator(`.modal .tile[aria-label="${n}"]`).click();
+  await expect(page.locator('.modal .pick-mark')).toHaveCount(want.length);
+  await page.locator('.modal-foot').getByRole('button', { name: /^Confirm/ }).click();
+  await expect(page.locator('.modal')).toHaveCount(0);
+  await expect.poll(() => handNames(page)).toEqual(expect.arrayContaining(want));
+  expect(errs).toEqual([]);
+});

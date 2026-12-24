@@ -100,7 +100,7 @@ export function CardTile({ id, size = 'md', onClickOverride, extraClass, showBad
   const chip = variant === 'chip';
   // choosing cards or targets: say which ones are picked, to the eye and to screen readers
   const choosing = g.view.pending?.mine && (g.view.pending.decision.kind === 'chooseCards' || g.view.pending.decision.kind === 'chooseTargets');
-  const picked = choosing && (hl === 'selected' || hl === 'legal' || hl === 'target') ? hl === 'selected' : undefined;
+  const picked = choosing && (hl === 'selected' || hl === 'legal' || hl === 'target' || hl === 'nofit') ? hl === 'selected' : undefined;
   const activate = onClickOverride ?? (() => g.onObjectClick(id));
   const canDrag = !g.readOnly && !g.phone && !!g.you && (o.zone === 'hand' ? o.owner === g.you : o.zone === 'battlefield' ? o.controller === g.you : false);
   return (
@@ -148,6 +148,7 @@ export function CardTile({ id, size = 'md', onClickOverride, extraClass, showBad
       tabIndex={0}
       aria-label={count > 1 ? `${d.name} x${count}` : d.name}
       aria-pressed={picked}
+      aria-disabled={hl === 'nofit' || undefined}
       onKeyDown={(e) => {
         // Enter picks the card you tabbed to; right after a mouse click it is left to the panel, where it means confirm
         if (e.key !== 'Enter' || byMouse.current) return;

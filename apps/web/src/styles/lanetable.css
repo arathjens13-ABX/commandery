@@ -163,6 +163,8 @@
 
 /* narrow seats: one line of numbers instead of two */
 .nx-opps > .nx-seat { container-type: inline-size; }
+/* room for a second line of notes, so the cards below don't move when one appears */
+@media (min-width: 1001px) { @container (max-width: 620px) { .nx-line { min-height: 47px; align-content: flex-start; } } }
 @container (max-width: 350px) { .nx-line { gap: 3px 9px; } .nx-stat { gap: 3px; } .nx-cmdr { display: none; } }
 @container (max-width: 380px) { .nx-line { gap: 3px 6px; } .nx-stat.nx-pile { padding-inline: 5px; } }
 @container (max-width: 300px) { .nx-line { gap: 3px 5px; } .nx-pile-name { display: none; } .nx-pile:has(.nx-pile-name) svg { display: block; } }
