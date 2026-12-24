@@ -180,10 +180,10 @@ describe('engine suspect 3: Explore', () => {
     expect(again.length).toBeGreaterThan(0);
   });
   it('coverage: an Effect whose embedded static uses an unhandled param is Partial, not Full (static analysis matches runtime)', () => {
-    // Master Warcraft / Grell Philosopher (Effect statics DeclaresAttackers, ManaConversion) use params the Effect handler cannot do.
+    // Grell Philosopher (an Effect static with ManaConversion) uses params the Effect handler cannot do.
+    // (Master Warcraft was an example too until its attack and block declarations were both supported.)
     // (Sen Triplets / Xanathar were the examples until batch 197 added looking at and playing from another player's hand.)
     // AddAbility is supported since batch 47.
-    expect(cardSupport(c('Master Warcraft')).level).not.toBe('full');
     expect(cardSupport(c('Grell Philosopher')).level).not.toBe('full');
   });
 });
