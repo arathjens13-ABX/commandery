@@ -19,7 +19,7 @@ import { ctxFor, runChain, describe } from './resolve.js';
 import { collectNeeds, chooseTargetsFor, announceTargets } from './targeting.js';
 import type { CostStrike } from './statics/costs.js';
 import { moveObject, tapObject, loseLife, addCounters, newObject } from './ops.js';
-import { filterCtxFor, matchesFilter } from './filters.js';
+import { filterCtxFor, matchesFilter, withRemembered } from './filters.js';
 import { emit } from './events.js';
 import { staticAmount, queryStatic, activeStatics } from './statics.js';
 import { staticFc } from './statics/common.js';
@@ -727,6 +727,23 @@ export function mayPlayGrants(g: G, player: PlayerId): Map<ObjectId, MayPlayGran
       }
     }
   }
+  // permissions a resolved effect keeps live over another player's hand or library top (Sen Triplets, Xanathar)
+  for (const e of g.s.effects) {
+    const sp = e.st?.line.params;
+    if (!e.st || !sp || sp.MayPlay !== 'True' || e.controller !== player) continue;
+    const src = e.source ? g.s.objects[e.source] ?? g.s.lki[e.source]?.obj : undefined;
+    const fc = withRemembered(filterCtxFor(g, player, src, e.st.svars), e.st.remembered);
+    for (const z of (sp.AffectedZone ?? '').toLowerCase().split(',').map((x) => x.trim())) {
+      for (const p of g.s.seatOrder) {
+        for (const id of z === 'library' ? g.s.lists[p].library.slice(-1) : z === 'hand' ? g.s.lists[p].hand : []) {
+          const cand = g.s.objects[id];
+          if (!cand || !matchesFilter(fc, sp.Affected ?? 'Card', cand)) continue;
+          const prev = map.get(id);
+          map.set(id, { ...prev, free: sp.MayPlayWithoutManaCost === 'True' || !!prev?.free, source: prev?.source ?? e.source, ...(prev?.anyMana ?? anyManaOf(sp) ? { anyMana: prev?.anyMana ?? anyManaOf(sp) } : {}) });
+        }
+      }
+    }
+  }
   // one-shot permissions from resolved effects (impulse draw)
   for (const gr of g.s.playGrants ?? []) {
     if (gr.player !== player || !playGrantActive(g, gr)) continue;
@@ -847,7 +864,7 @@ export function castOptionsFor(g: G, player: PlayerId, obj: GameObject): CastOpt
   }
   const out: CastOption[] = [];
   const freeFromHand = obj.zone === 'hand' && (g.s.nextSpellGrants ?? []).some((x) => x.free?.includes('hand') && x.controller === player);
-  const grant = (obj.zone === 'hand' && !freeFromHand) || obj.zone === 'command' ? undefined : mayPlayGrants(g, player).get(obj.id);
+  const grant = (obj.zone === 'hand' && obj.owner === player && !freeFromHand) || obj.zone === 'command' ? undefined : mayPlayGrants(g, player).get(obj.id);
   if (grant && !grant.blitzOnly && g.def(obj) && !obj.isToken) {
     const before = out.length;
     const d0 = g.def(obj)!;
@@ -1374,7 +1391,7 @@ export function legalActions(g: G, player: PlayerId): ActionAux[] {
     }
   }
   const grants = mayPlayGrants(g, player);
-  const granted = [...grants.keys()].map((id) => g.obj(id)).filter((o): o is GameObject => !!o && o.zone !== 'hand' && o.zone !== 'command');
+  const granted = [...grants.keys()].map((id) => g.obj(id)).filter((o): o is GameObject => !!o && (o.zone !== 'hand' || o.owner !== player) && o.zone !== 'command');
   if (landOk) {
     for (const o of granted) {
       const f = g.def(o)?.faces[0];

@@ -22,7 +22,7 @@ function playerOk(rc: { g: import('../core.js').G; controller: PlayerId; remembe
 }
 
 registerReplacement('Draw', {
-  handledParams: ['ActiveZones', 'ValidPlayer', 'ReplaceWith', 'Description', 'NotFirstCardInDrawStep', 'Optional', 'Secondary', 'EffectOnly', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone', 'PresentPlayer', 'Prevent'],
+  handledParams: ['ActiveZones', 'ValidPlayer', 'ReplaceWith', 'Description', 'NotFirstCardInDrawStep', 'Optional', 'Secondary', 'EffectOnly', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone', 'PresentPlayer', 'Prevent', 'ActivePhases', 'PlayerTurn', 'FirstExtraCardDrawnThisTurn'],
   applies(rc, ev) {
     const p = rc.repl.params;
     const who = ev.player as PlayerId | undefined;
@@ -31,6 +31,14 @@ registerReplacement('Draw', {
     if (p.ReplaceWith && (running.has(`${rc.source.id}:${p.ReplaceWith}`) || !svarAbility(rc.svars, p.ReplaceWith))) return false;
     if (!playerOk(rc, p.ValidPlayer, who)) return false;
     if (p.NotFirstCardInDrawStep === 'True' && ev.extra?.firstInDrawStep) return false;
+    // "If you would draw a card during your draw step" (Island Sanctuary)
+    if (p.ActivePhases === 'Draw' && rc.g.s.step !== 'draw') return false;
+    if (p.PlayerTurn === 'True' && rc.g.s.activePlayer !== rc.controller) return false;
+    // "the first time you would draw a card each turn except the first one you draw in your draw step" (Reed Richards)
+    if (p.FirstExtraCardDrawnThisTurn === 'True') {
+      const own = (rc.g.s.turnInfo.tally?.[`drawstep:${who}`] ?? 0) > 0 ? 1 : 0;
+      if (ev.extra?.firstInDrawStep || rc.g.player(who).cardsDrawn - own > 0) return false;
+    }
     return true;
   },
   *apply(rc, ev) {

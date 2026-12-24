@@ -13,7 +13,7 @@ import { unsupportedValueKey } from './values.js';
 import { parseCosts } from './costs.js';
 import { parseInlineScript } from './characteristics.js';
 import { damageAmountReplacer, redirectReplacer } from './replacements/damageDone.js';
-import { EFFECT_STATIC_PARAMS, EFFECT_PLAY_PARAMS } from './effects/effect.js';
+import { EFFECT_STATIC_PARAMS, EFFECT_PLAY_PARAMS, LIVE_LOOK_PLAY } from './effects/effect.js';
 import { STATIC_EFFECT_PARAMS } from './effects/changeZone.js';
 import { REPLACE_TOKEN_TYPES } from './replacements/counters.js';
 import { lifeGainReplacer, millReplacer, replaceChain } from './replacements/lifeGain.js';
@@ -27,6 +27,7 @@ const LINE_PARAMS = new Set([
   'ReplaceWith', 'ActiveZones', 'EffectZone', 'Layer', 'CharacteristicDefining', 'Mode', 'Event', 'AILogic', 'ValidStackSa', 'ExtraDesc', 'Origin', 'Destination', 'Duration',
   // trigger-line conditions checked in events.ts commonTriggerChecks / the trigger loop
   'Revolt', 'Delirium', 'Metalcraft', 'Threshold', 'Hellbent', 'TriggerController', 'LifeTotal', 'LifeAmount', 'IsPresent2', 'PresentCompare2', 'PresentZone2', 'PresentPlayer2', 'FirstTime', 'Valiant', 'ResolvedLimit', 'PresentDefined', 'Blessing',
+  'DefendingPlayerPoisoned', 'APlayerHasMostCardsInHand', 'AttackDifferentPlayers', 'NoColoredMana', 'ShuffleFromEffect', 'ShuffleBySelfControlled', 'TargetRelativeToSource', 'TargetRelativeToCause', 'TargetsValid', 'FirstTimeCrewed', 'CheckThirdSVar', 'ThirdSVarCompare',
 ]);
 const NOT_A_VALUE = new Set([
   'Cost', 'SubAbility', 'Execute', 'ReplaceWith', 'Choices', 'Defined', 'ValidTgts', 'SpellDescription', 'StackDescription', 'TriggerDescription', 'Description', 'TgtPrompt', 'Mode',
@@ -63,7 +64,9 @@ function visitChain(svars: Record<string, string>, ab: ScriptAbility, out: Set<s
         if (!st) { out.add(`effect-static:${nm}`); continue; }
         // mirrors effects/effect.ts: rule-modifying statics are queried live, MayPlay grants go to playGrants
         if (st.api !== 'Continuous') { if (!st.api.split(',').every((m) => getStatic(m.trim()))) out.add(`effect-static-mode:${st.api}`); continue; }
-        const allowed = st.params.MayPlay === 'True' ? EFFECT_PLAY_PARAMS : st.params.MayLookAt === 'You' && (st.params.AffectedZone ?? 'Exile') === 'Exile' ? ['Mode', 'Affected', 'AffectedZone', 'MayLookAt', 'Description', 'EffectZone'] : st.params.DeclaresBlockers === 'You' ? ['Mode', 'Affected', 'DeclaresBlockers', 'Description', 'EffectZone'] : EFFECT_STATIC_PARAMS;
+        const liveLook = (st.params.MayLookAt || (st.params.MayPlay === 'True' && /RememberedPlayer/.test(st.params.Affected ?? ''))) && /^(Hand|Library)$/.test(st.params.AffectedZone ?? '');
+        const faceDownLook = st.params.MayLookAt === 'You' && st.params.Affected === 'Creature.faceDown+YouDontCtrl';
+        const allowed = liveLook ? LIVE_LOOK_PLAY : faceDownLook ? ['Mode', 'Affected', 'AffectedZone', 'MayLookAt', 'Description', 'EffectZone'] : st.params.MayPlay === 'True' ? EFFECT_PLAY_PARAMS : st.params.MayLookAt === 'You' && (st.params.AffectedZone ?? 'Exile') === 'Exile' ? ['Mode', 'Affected', 'AffectedZone', 'MayLookAt', 'Description', 'EffectZone'] : st.params.DeclaresBlockers === 'You' ? ['Mode', 'Affected', 'DeclaresBlockers', 'Description', 'EffectZone'] : EFFECT_STATIC_PARAMS;
         for (const k of Object.keys(st.params)) if (!allowed.includes(k)) out.add(`param:Effect.static.${k}`);
       }
     }
@@ -114,7 +117,8 @@ function visitChain(svars: Record<string, string>, ab: ScriptAbility, out: Set<s
     // value expressions
     if (!NOT_A_VALUE.has(k) && !FILTER_KEYS.test(k) && v && !(k === 'CounterNum' && v === 'All' && ab.api === 'RemoveCounter') && /^[A-Za-z0-9_$+\-. /]+$/.test(v) && (v.includes('$') || svars[v.trim()] !== undefined) && !/^(DB|AB|SP|Mode|Event)\$|^ThisTurn\$ True \||^SVar:/.test(svars[v.trim()] ?? '')) {
       if (/^[A-Z][A-Za-z]+\$/.test(v) || svars[v.trim()] !== undefined) {
-        const r = unsupportedValueKey(v, svars);
+        // "EQPlayerCountOpponents$Amount": the comparison word is not part of the value
+        const r = unsupportedValueKey(k.endsWith('Compare') ? v.replace(/^(GE|LE|EQ|NE|GT|LT)/, '') : v, svars);
         if (r) out.add(r);
       }
     }

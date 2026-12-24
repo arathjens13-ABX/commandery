@@ -176,7 +176,7 @@ function gatherEffects(g: G): EffInst[] {
     // statics come from the printed face plus script lines granted by effects (addScripts kind 'S')
     const face = g.face(o);
     for (const st of face.statics) {
-      if (st.api !== 'Continuous') continue;
+      if (st.api !== 'Continuous' || !worksFrom(o, st.params)) continue;
       list.push(instFromStatic(g, o, st, face.svars));
       // "STATION 6+ ... Artifact creatures you control have flying": a static the permanent grants itself carries its own
       // continuous effect too, under the same condition (Station$, Condition$, IsPresent$ ...)
@@ -193,7 +193,7 @@ function gatherEffects(g: G): EffInst[] {
     for (const k of face.keywords) {
       const impl = getKeyword(keywordName(k));
       if (!impl?.statics) continue;
-      for (const x of impl.statics(g, o, keywordArg(k))) if (x.st.api === 'Continuous') list.push(instFromStatic(g, o, x.st, { ...face.svars, ...x.svars }));
+      for (const x of impl.statics(g, o, keywordArg(k))) if (x.st.api === 'Continuous' && worksFrom(o, x.st.params)) list.push(instFromStatic(g, o, x.st, { ...face.svars, ...x.svars }));
     }
     for (const e of s.effects) {
       if (!e.mods.addScripts) continue;
@@ -210,9 +210,32 @@ function gatherEffects(g: G): EffInst[] {
     const o = s.objects[id];
     if (o) scan(o);
   }
+  // "As long as Anger is in your graveyard ...": statics that name another zone as the one they work from
+  for (const p of s.seatOrder) for (const z of ['graveyard', 'hand', 'exile'] as const) for (const id of s.lists[p][z]) {
+    const o = s.objects[id];
+    if (!o || o.faceDown) continue;
+    const face = g.face(o);
+    for (const st of face.statics) if (st.api === 'Continuous' && st.params.EffectZone && st.params.CharacteristicDefining !== 'True' && st.params.EffectZone.toLowerCase().split(',').includes(z)) list.push(instFromStatic(g, o, st, face.svars));
+  }
   return list;
 }
 
+/**
+ * A card in the command zone is not on the battlefield: a commander's anthem does nothing from there unless the line
+ * says it works there (eminence: EffectZone$ Battlefield,Command). Planes, schemes and emblem-like objects live there,
+ * and characteristic-defining abilities work in every zone.
+ */
+function worksFrom(o: GameObject, p: Record<string, string>): boolean {
+  if (o.zone !== 'command' || o.variant || o.isToken || p.CharacteristicDefining === 'True') return true;
+  const zones = (p.EffectZone ?? 'Battlefield').toLowerCase().split(',').map((z) => z.trim());
+  return zones.includes('command') || zones.includes('all');
+}
+/** "Phases$ Main1,Main2" / "End of Turn" on a continuous static (Scotty, Zurgo): only during those steps. */
+function inPhases(g: G, phases: string | undefined): boolean {
+  if (!phases) return true;
+  const steps: Record<string, string> = { upkeep: 'upkeep', draw: 'draw', main1: 'main1', main2: 'main2', 'end of turn': 'end' };
+  return phases.split(',').some((ph) => steps[ph.trim().toLowerCase()] === g.s.step);
+}
 function instFromStatic(g: G, o: GameObject, st: ScriptAbility, svars: Record<string, string>): EffInst {
   const p = st.params;
   const mods: Mods = {};
@@ -297,7 +320,7 @@ function affects(g: G, e: EffInst, o: GameObject): boolean {
     if (e.evaluating) return false;
     e.evaluating = true;
     try {
-      e.active = conditionOk(ctxForSource(g, src, e.svars!), st.params);
+      e.active = conditionOk(ctxForSource(g, src, e.svars!), st.params) && inPhases(g, st.params.Phases);
       // a source that has lost all abilities (Darksteel Mutation, Humility, Blood Moon) stops generating its static effects (Benalish Marshal, Urborg)
       if (e.active && !e.cda && !e.explicit) {
         for (const x of gatherEffects(g)) {
@@ -641,8 +664,8 @@ function synthesizeKeywordScripts(g: G, o: GameObject, c: Chars): void {
     // "Encore:CardManaCost" / "Scavenge:CardManaCost" (Wire Surgeons, Young Deathclaws): the card's own mana cost
     const arg = keywordArg(k).replace(/\bCardManaCost\b/, (c.manaCost ?? '').replace(/\{([^}]+)\}/g, ' $1').trim() || '0');
     if (impl.abilities) for (const a of impl.abilities(g, o, arg, c)) c.abilities.push(a);
-    if (impl.triggers) for (const t of impl.triggers(g, o, arg)) { c.triggers.push(t.trigger); Object.assign(c.svars, t.svars); }
-    if (impl.statics) for (const t of impl.statics(g, o, arg)) { c.statics.push(t.st); Object.assign(c.svars, t.svars); }
+    if (impl.triggers) for (const t of impl.triggers(g, o, arg)) { c.triggers.push(grant(c, t.trigger, t.svars, 'kw')); }
+    if (impl.statics) for (const t of impl.statics(g, o, arg)) { c.statics.push(grant(c, t.st, t.svars, 'kw')); }
     if (impl.replacements) for (const t of impl.replacements(g, o, arg)) { c.replacements.push(t.repl); Object.assign(c.svars, t.svars); }
   }
 }

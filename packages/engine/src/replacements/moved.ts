@@ -1,7 +1,10 @@
 // Replacement `Event$ Moved`: enters tapped / with counters, destination swaps ("exile instead"), Rest in Peace, ETB
 // choices ("as ~ enters, choose a color" -> any sub-ability run against the entering object) and "may pay ... or it enters tapped".
 import { registerReplacement, type ReplacementCtx } from '../registry.js';
-import type { GameEvent } from '../state.js';
+import type { ObjectId, PlayerId, ScriptAbility } from '@commandery/shared';
+import type { GameEvent, GameObject } from '../state.js';
+import type { G } from '../core.js';
+import type { Gen } from '../util.js';
 import { svarAbility } from '../abilities.js';
 import { filterCtxFor, matchesFilter, withRemembered } from '../filters.js';
 import { counterKey, evalNum, ctxForSource, conditionOk } from '../values.js';
@@ -19,10 +22,12 @@ function fc(rc: ReplacementCtx, ev: GameEvent) {
 registerReplacement('Moved', {
   // Params that are NOT understood (ValidCause, ValidStackSa, ValidLKI with relational props...) stay out of this list on
   // purpose: a card using them is reported partial instead of being applied too broadly.
-  handledParams: ['ValidCard', 'Destination', 'Origin', 'ReplaceWith', 'ReplacementResult', 'ActiveZones', 'Description', 'ValidLKI', 'ExcludeDestination', 'Optional', 'EffectOnly', 'Secondary', 'Discard', 'Layer', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone', 'PresentPlayer', 'DayTime', 'Cycling', 'Prevent'],
+  handledParams: ['ValidCard', 'Destination', 'Origin', 'ReplaceWith', 'ReplacementResult', 'ActiveZones', 'Description', 'ValidLKI', 'ExcludeDestination', 'Optional', 'EffectOnly', 'Secondary', 'Discard', 'Layer', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone', 'PresentPlayer', 'DayTime', 'Cycling', 'Prevent', 'FoundSearchingLibrary'],
   applies(rc, ev) {
     const p = rc.repl.params;
     if (!ev.card) return false;
+    // only what a search turns up, never a draw or a mill (Opposition Agent)
+    if (p.FoundSearchingLibrary === 'True' && !(ev.extra?.opts as MoveOpts | undefined)?.foundSearching) return false;
     if (p.DayTime === 'Neither' && rc.g.s.dayNight) return false;
     const obj = rc.g.obj(ev.card);
     if (!obj) return false;
@@ -114,6 +119,10 @@ registerReplacement('Moved', {
       x.counters = counters;
     } else if (sub.api === 'ChangeZone' && sub.params.Destination) {
       out.to = sub.params.Destination.toLowerCase() as GameEvent['to'];
+      // "exile it instead. When you do / If you do, ..." (Kalitas's Zombie, The Darkness Crystal's life): the rest of the chain
+      // happens once the card is where it was sent (ops.moveObject)
+      const next = svarAbility(rc.svars, sub.params.SubAbility);
+      if (next && !chain.some((c) => c.raw === next.raw)) x.after = { sub: next, svars: rc.svars, source: rc.source.id, controller: rc.controller, remember: sub.params.RememberChanged === 'True', event: ev } satisfies AfterMove;
     } else if (eo) {
       // "As ~ enters, choose a color / enter as a copy of ..." etc.: run the sub-ability with the entering object as its source.
       // Choices land on `eo.chosen` / `eo.copyFace`, which moveObject carries over to the new object.
@@ -138,3 +147,13 @@ registerReplacement('Moved', {
     return { ev: out };
   },
 });
+
+/** What a replacement that sends a card elsewhere does next. */
+export interface AfterMove { sub: ScriptAbility; svars: Record<string, string>; source: ObjectId; controller: PlayerId; remember: boolean; event: GameEvent }
+export function* runAfterMove(g: G, after: AfterMove, old: GameObject, moved: GameObject): Gen<void> {
+  const source = g.obj(after.source) ?? g.s.lki[after.source]?.obj ?? moved;
+  const ctx = ctxFor(g, { controller: after.controller, source, svars: after.svars, event: after.event, remembered: after.remember ? [moved.id] : undefined });
+  ctx.scratch.replacedCard = moved;
+  ctx.scratch.replacedOld = old;
+  yield* runChain(ctx, after.sub);
+}

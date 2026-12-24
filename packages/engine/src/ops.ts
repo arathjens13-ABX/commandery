@@ -10,12 +10,15 @@ import type { Gen } from './util.js';
 import { chars, hasKeyword, type Chars } from './characteristics.js';
 import { emit } from './events.js';
 import { applyReplacements } from './replace.js';
+import { runAfterMove, type AfterMove } from './replacements/moved.js';
 import { applyLifeGainReplacements, applyAmountReplacements, applyLifeReduced } from './replacements/lifeGain.js';
 import { matchesFilter, filterCtxFor } from './filters.js';
 import { keywordName, keywordArg } from './registry.js';
 import { queryStatic } from './statics.js';
 
 export interface MoveOpts {
+  /** a card its owner found while searching their library (Opposition Agent) */
+  foundSearching?: boolean;
   /** the discard is a cycling cost (Abandoned Sarcophagus: "if it wasn't cycled") */
   cycling?: boolean;
   /** For library: 'top' (default) | 'bottom'. */
@@ -126,6 +129,7 @@ export function* moveObject(g: G, id: ObjectId, to: ZoneName, opts: MoveOpts = {
     ev = r.ev;
     dest = ev.to ?? dest;
   }
+  const after = ev.extra?.after as AfterMove | undefined;
   // 903.9b: commander that would be put into hand or library may go to the command zone instead
   if (old.commanderKey && (dest === 'hand' || dest === 'library') && !opts.noCommanderReplacement && !opts.raw && from !== 'command') {
     const cn = g.face(old).name;
@@ -185,6 +189,7 @@ export function* moveObject(g: G, id: ObjectId, to: ZoneName, opts: MoveOpts = {
       if (h && h.zone === 'exile') yield* moveObject(g, hid as ObjectId, (origin || 'battlefield') as ZoneName, {});
     }
   }
+  if (after && moved) yield* runAfterMove(g, after, old, moved);
   return moved;
 }
 
@@ -623,6 +628,7 @@ export function* drawCards(g: G, player: PlayerId, n: number): Gen<GameObject[]>
     const o = yield* moveObject(g, top, 'hand', { cause: 'draw' });
     if (o) {
       o.drawnTurn = g.s.turn;
+      if (firstInDrawStep) { const t = (g.s.turnInfo.tally ??= {}); t[`drawstep:${player}`] = 1; }
       p.cardsDrawn++;
       out.push(o);
       emit(g, { type: 'Drawn', card: o.id, player, extra: { firstInDrawStep } });

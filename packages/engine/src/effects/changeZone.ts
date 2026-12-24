@@ -1,3 +1,4 @@
+import { activeStatics } from '../statics.js';
 import { conditionOk } from '../values.js';
 import { auraLegal } from '../sba.js';
 import { addEffect } from '../effectsUtil.js';
@@ -295,6 +296,9 @@ registerEffect('ChangeZone', {
       // "any number of artifact creature cards with total mana value 6 or less" (Technomancer, Moorland Rescuer)
       const maxN = kinds.length ? kinds.length : p.AnyNumber === 'True' ? cands.length : p.ChangeNum !== undefined ? num(ctx, ab, 'ChangeNum', 1) : 1;
       const fromLibrary = origins.includes('library');
+      // "You control your opponents while they're searching their libraries" (Opposition Agent): the finding is mine
+      const agent = fromLibrary ? activeStatics(g, 'Continuous').find((sc) => sc.st.params.ControlOpponentsSearchingLibrary && g.opponents(sc.source.controller).includes(searcher)) : undefined;
+      const picker = agent ? agent.source.controller : searcher;
       // a hidden-zone search may "fail to find" (701.19b), but picking among cards already revealed / remembered
       // (Cultivate's "put one onto the battlefield and the other into your hand") is not a search
       const knownCards = /IsRemembered|IsImprinted/.test(p.ChangeType ?? '') || p.NoLooking === 'True';
@@ -315,18 +319,18 @@ registerEffect('ChangeZone', {
         for (const kind of kinds) {
           const pool = cands.filter((o) => !chosen.includes(o) && matchesFilter(fc, kind, o));
           if (!pool.length) continue;
-          const pick = yield* chooseCards(ctx, searcher, pool, mandatory ? 1 : 0, 1, chooseCardsPrompt(1, describeFilter(kind)) + where);
+          const pick = yield* chooseCards(ctx, picker, pool, mandatory ? 1 : 0, 1, chooseCardsPrompt(1, describeFilter(kind)) + where);
           if (pick[0]) chosen.push(pick[0]);
         }
       } else if (p.ShareLandType === 'True' && maxN > 1) {
         // Myriad Landscape: "up to two basic land cards that share a land type": the first pick limits the rest
         const landTypes = (o: GameObject) => chars(g, o).subtypes.filter((t) => LAND_TYPES.has(t));
-        const first = yield* chooseCards(ctx, searcher, cands, Math.min(min, 1), 1, chooseCardsPrompt(1, p.ChangeTypeDesc ?? describeFilter(p.ChangeType)));
+        const first = yield* chooseCards(ctx, picker, cands, Math.min(min, 1), 1, chooseCardsPrompt(1, p.ChangeTypeDesc ?? describeFilter(p.ChangeType)));
         chosen = [...first];
         if (first[0]) {
           const lt = landTypes(first[0]);
           const rest = cands.filter((o) => o !== first[0] && landTypes(o).some((t) => lt.includes(t)));
-          chosen.push(...(yield* chooseCards(ctx, searcher, rest, Math.max(0, min - 1), maxN - 1, `Choose up to ${maxN - 1} more that share a land type with ${g.r(first[0])}`)));
+          chosen.push(...(yield* chooseCards(ctx, picker, rest, Math.max(0, min - 1), maxN - 1, `Choose up to ${maxN - 1} more that share a land type with ${g.r(first[0])}`)));
         }
       } else if (p.DifferentNames === 'True' && maxN > 1) {
         // "up to three Aura cards with different names": one at a time, each pick removes its name from the rest
@@ -334,7 +338,7 @@ registerEffect('ChangeZone', {
         let pool = [...cands];
         while (chosen.length < maxN && pool.length) {
           const left = maxN - chosen.length;
-          const pick = yield* chooseCards(ctx, searcher, pool, chosen.length < min ? 1 : 0, 1, `${chooseCardsPrompt(maxN, p.ChangeTypeDesc ?? describeFilter(p.ChangeType))} (different names; ${left} left)`);
+          const pick = yield* chooseCards(ctx, picker, pool, chosen.length < min ? 1 : 0, 1, `${chooseCardsPrompt(maxN, p.ChangeTypeDesc ?? describeFilter(p.ChangeType))} (different names; ${left} left)`);
           if (!pick[0]) break;
           chosen.push(pick[0]);
           const nm = g.nameOf(pick[0]);
@@ -349,14 +353,14 @@ registerEffect('ChangeZone', {
           const nm = g.nameOf(m);
           const pool = cands.filter((o) => !chosen.includes(o) && g.nameOf(o) === nm);
           if (!pool.length) continue;
-          const pick = yield* chooseCards(ctx, searcher, pool, 0, 1, `${ctx.sourceName}: you may choose a card named ${nm}`);
+          const pick = yield* chooseCards(ctx, picker, pool, 0, 1, `${ctx.sourceName}: you may choose a card named ${nm}`);
           if (pick[0]) chosen.push(pick[0]);
         }
       } else if (p.AtRandom === 'True') {
         // "return a creature card at random from your graveyard"
         const pool = [...cands]; chosen = [];
         while (pool.length && chosen.length < maxN) chosen.push(pool.splice(g.int(pool.length), 1)[0]);
-      } else chosen = yield* chooseCards(ctx, searcher, cands, min, maxN, p.SelectPrompt ?? chooseCardsPrompt(maxN, p.ChangeTypeDesc ?? describeFilter(p.ChangeType)) + where);
+      } else chosen = yield* chooseCards(ctx, picker, cands, min, maxN, p.SelectPrompt ?? chooseCardsPrompt(maxN, p.ChangeTypeDesc ?? describeFilter(p.ChangeType)) + where);
       if (p.WithTotalCMC || p.WithTotalPower) {
         const cap = num(ctx, ab, p.WithTotalCMC ? 'WithTotalCMC' : 'WithTotalPower', 0);
         let tot = 0;
@@ -374,6 +378,8 @@ registerEffect('ChangeZone', {
       let placed: string[] = [];
       if (origins.length === 1 && origins[0] === dest && dest === 'library') {
         placed = chosen.map((o) => o.id);
+        // found but staying in the library (Vampiric Tutor): Opposition Agent still takes it
+        if (agent) for (const o of chosen) if (o.owner === searcher) yield* moveObject(g, o.id, 'library', { foundSearching: true });
         // "search, reveal, then ..." only remembers the cards
         if (p.RememberChanged === 'True') ctx.remembered.push(...chosen.map((o) => o.id));
       } else {
@@ -386,6 +392,7 @@ registerEffect('ChangeZone', {
           const mo = moveOptsFor(ctx, ab, searcher);
           if (dest === 'battlefield' && mo.controller === undefined) mo.controller = p.Chooser && p.DefinedPlayer ? owner : searcher;
           transformedOpt(ctx, ab, o, dest, mo);
+          if (fromLibrary && o.zone === 'library' && o.owner === searcher) mo.foundSearching = true;
           if (dest === 'battlefield' && p.AttachedToPlayer) { const who = resolveDefined(ctx, p.AttachedToPlayer).players[0]; if (who) mo.attachTo = who; }
           const fromZone = o.zone;
           const m = yield* moveObject(g, o.id, dest, mo);

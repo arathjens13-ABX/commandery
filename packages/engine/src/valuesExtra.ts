@@ -123,7 +123,7 @@ registerValue('TriggeredPlayersTargets$Amount', (ctx) => (ctx.event?.target?.kin
 // "two or more players have lost the game" (Hot Pursuit, Rampant Frogantua)
 registerValue('PlayerCountHasLost$Amount', (ctx) => ctx.g.s.players.filter((p) => p.status === 'lost').length);
 // PlayerCount<Who>$<Quality>[ filter]
-const WHO: Record<string, string> = { Opponents: 'Opponent', Players: 'Player', PropertyYou: 'You', Remembered: 'Remembered', RegisteredOpponents: 'Opponent', RememberedController: 'RememberedController', RememberedPlayer: 'Remembered', DefinedNonTriggeredTarget: 'NonTriggeredTarget', DefinedNonTargetedController: 'NonTargetedController', DefinedRegistered: 'Player', ThisTargetedPlayer: 'TargetedPlayer', TargetedPlayer: 'TargetedPlayer', Other: 'Opponent', '': 'Player' };
+const WHO: Record<string, string> = { Opponents: 'Opponent', Players: 'Player', PropertyYou: 'You', Remembered: 'Remembered', RegisteredOpponents: 'Opponent', RememberedController: 'RememberedController', RememberedPlayer: 'Remembered', DefinedNonTriggeredTarget: 'NonTriggeredTarget', DefinedNonTargetedController: 'NonTargetedController', DefinedRegistered: 'Player', 'DefinedRegistered.Other': 'Opponent', DefinedTriggeredAttackedTarget: 'TriggeredAttackedTarget', RememberedOwner: 'RememberedOwner', ThisTargetedPlayer: 'TargetedPlayer', TargetedPlayer: 'TargetedPlayer', Other: 'Opponent', '': 'Player' };
 for (const [who, def] of Object.entries(WHO)) {
   registerValue(`PlayerCount${who}$*`, (ctx, _a, full) => {
     const g = ctx.g;
@@ -135,6 +135,7 @@ for (const [who, def] of Object.entries(WHO)) {
     try {
       if (def === 'NonTriggeredTarget') { const t = new Set(resolveDefined(ctx, 'TriggeredTarget').players); players = g.s.players.map((p) => p.id).filter((p) => !t.has(p)); }
       else if (def === 'RememberedController') players = [...new Set(resolveDefined(ctx, 'Remembered').objects.map((o) => o.controller))];
+      else if (def === 'RememberedOwner') players = resolveDefined(ctx, 'Remembered').objects.map((o) => o.owner);
       else players = resolveDefined(ctx, def).players;
     } catch (e) { if (e instanceof UnsupportedDefined) throw new UnsupportedValue(full); throw e; }
     if (who === 'RegisteredOpponents') players = g.s.players.filter((p) => p.id !== ctx.controller).map((p) => p.id);
@@ -338,6 +339,13 @@ registerValue('Count$CardBasePower', (ctx) => { const o = sourceObj(ctx); return
 registerValue('Count$ManaPool:All', (ctx) => Object.values(ctx.g.player(ctx.controller).mana).reduce((a, b) => a + b, 0));
 registerValue('Count$ManaColorsPaid', (ctx) => (ctx.item?.manaSpent?.colors ?? ctx.source?.cast?.colorsSpent ?? []).length);
 registerValue('Count$TotalOppPoisonCounters', (ctx) => ctx.g.opponents(ctx.controller).reduce((a, p) => a + ctx.g.player(p).poison, 0));
+// "sacrificed this way": the X paid as the spell was cast (Plumb the Forbidden's copies)
+registerValue('CastSA>Count$xPaid', (ctx) => sourceObj(ctx)?.cast?.x ?? 0);
+// the dying creature's power as it last was, after the replacement has exiled it instead (Ravenous Slime)
+registerValue('ReplacedCardLKI$CardPower', (ctx) => {
+  const o = (ctx.scratch.replacedOld ?? ctx.scratch.replacedCard) as GameObject | undefined;
+  return o ? Math.max(0, ctx.g.s.lki[o.id]?.chars.power ?? chars(ctx.g, o).power ?? 0) : 0;
+});
 registerValue('Count$YouFaceDilemmaThisTurn', (ctx) => tallyOf(ctx, `dilemma:${ctx.controller}`));
 registerValue('Count$YouScryThisTurn', (ctx) => tallyOf(ctx, `scry:${ctx.controller}`));
 registerValue('Count$RegeneratedThisTurn', (ctx) => { const o = sourceObj(ctx); return o ? tallyOf(ctx, `regen:${o.id}`) : 0; });
