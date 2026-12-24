@@ -104,6 +104,14 @@ function* resolveEffectBody(ctx: Ctx, ab: ScriptAbility): Gen<void> {
           g.log(`${g.pn(ctx.controller)}'s next such spell this turn can be cast without paying its mana cost.`);
           continue;
         }
+        // hands and library tops: "plays with their hand revealed", "you may play cards from that player's hand / the top
+        // of their library" (Sen Triplets, Xanathar, Stromgald Spy) cover whatever is there at the time, so they stay live
+        const liveZones = (sp.AffectedZone ?? '').toLowerCase().split(',').map((z) => z.trim()).every((z) => z === 'hand' || z === 'library');
+        if (liveZones && Object.keys(sp).every((k) => LIVE_LOOK_PLAY.includes(k)) && (sp.MayLookAt || (sp.MayPlay === 'True' && /RememberedPlayer/.test(sp.Affected ?? '')))) {
+          addEffect(g, { controller: ctx.controller, source: ctx.source?.id, duration: dur, mods: {} });
+          g.s.effects[g.s.effects.length - 1].st = { line: st, svars: { ...ctx.svars }, remembered: [...ctx.remembered, ...rememberedObjects(ctx, p)], sourceName: ctx.sourceName };
+          continue;
+        }
         if (sp.MayPlay === 'True') { grantPlay(ctx, p, sp); continue; }
         // "If you do, it has affinity for artifacts." (Chiss-Goria): goes with the permission this effect just gave
         if (sp.Affected === 'Card.CastSa Spell.MayPlaySource' && /^Affinity:/.test(sp.AddKeyword ?? '')) {
@@ -316,6 +324,7 @@ function rememberedObjects(ctx: Ctx, p: Record<string, string>): string[] {
   return out;
 }
 
+export const LIVE_LOOK_PLAY = ['Mode', 'Affected', 'AffectedZone', 'MayLookAt', 'MayPlay', 'MayPlayIgnoreType', 'MayPlayIgnoreColor', 'MayPlayWithoutManaCost', 'Description', 'EffectZone'];
 export const EFFECT_PLAY_PARAMS = ['Mode', 'MayPlay', 'Affected', 'AffectedZone', 'EffectZone', 'MayPlayWithoutManaCost', 'MayPlayLimit', 'MayPlayIgnoreType', 'MayPlayIgnoreColor', 'MayLookAt', 'Description', 'Secondary', 'MayPlayDontGrantZonePermissions', 'MayPlayText', 'CheckSVar', 'SVarCompare', 'MayPlayAltManaCost', 'MayPlayPlayer', 'Condition'];
 const PLAY_OK = new Set(EFFECT_PLAY_PARAMS);
 

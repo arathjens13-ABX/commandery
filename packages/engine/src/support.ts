@@ -13,7 +13,7 @@ import { unsupportedValueKey } from './values.js';
 import { parseCosts } from './costs.js';
 import { parseInlineScript } from './characteristics.js';
 import { damageAmountReplacer, redirectReplacer } from './replacements/damageDone.js';
-import { EFFECT_STATIC_PARAMS, EFFECT_PLAY_PARAMS } from './effects/effect.js';
+import { EFFECT_STATIC_PARAMS, EFFECT_PLAY_PARAMS, LIVE_LOOK_PLAY } from './effects/effect.js';
 import { STATIC_EFFECT_PARAMS } from './effects/changeZone.js';
 import { REPLACE_TOKEN_TYPES } from './replacements/counters.js';
 import { lifeGainReplacer, millReplacer, replaceChain } from './replacements/lifeGain.js';
@@ -63,7 +63,9 @@ function visitChain(svars: Record<string, string>, ab: ScriptAbility, out: Set<s
         if (!st) { out.add(`effect-static:${nm}`); continue; }
         // mirrors effects/effect.ts: rule-modifying statics are queried live, MayPlay grants go to playGrants
         if (st.api !== 'Continuous') { if (!st.api.split(',').every((m) => getStatic(m.trim()))) out.add(`effect-static-mode:${st.api}`); continue; }
-        const allowed = st.params.MayPlay === 'True' ? EFFECT_PLAY_PARAMS : st.params.MayLookAt === 'You' && (st.params.AffectedZone ?? 'Exile') === 'Exile' ? ['Mode', 'Affected', 'AffectedZone', 'MayLookAt', 'Description', 'EffectZone'] : st.params.DeclaresBlockers === 'You' ? ['Mode', 'Affected', 'DeclaresBlockers', 'Description', 'EffectZone'] : EFFECT_STATIC_PARAMS;
+        const liveLook = (st.params.MayLookAt || (st.params.MayPlay === 'True' && /RememberedPlayer/.test(st.params.Affected ?? ''))) && /^(Hand|Library)$/.test(st.params.AffectedZone ?? '');
+        const faceDownLook = st.params.MayLookAt === 'You' && st.params.Affected === 'Creature.faceDown+YouDontCtrl';
+        const allowed = liveLook ? LIVE_LOOK_PLAY : faceDownLook ? ['Mode', 'Affected', 'AffectedZone', 'MayLookAt', 'Description', 'EffectZone'] : st.params.MayPlay === 'True' ? EFFECT_PLAY_PARAMS : st.params.MayLookAt === 'You' && (st.params.AffectedZone ?? 'Exile') === 'Exile' ? ['Mode', 'Affected', 'AffectedZone', 'MayLookAt', 'Description', 'EffectZone'] : st.params.DeclaresBlockers === 'You' ? ['Mode', 'Affected', 'DeclaresBlockers', 'Description', 'EffectZone'] : EFFECT_STATIC_PARAMS;
         for (const k of Object.keys(st.params)) if (!allowed.includes(k)) out.add(`param:Effect.static.${k}`);
       }
     }
