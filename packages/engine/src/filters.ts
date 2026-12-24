@@ -264,8 +264,8 @@ export function unknownFilterParts(spec: string): string[] {
       // ability filters (ValidSA$ Activated.Equip): see triggers/abilityCast.ts saMatches
       // ValidSA$ Spell.MayPlaySource / Spell.Kicked ... on cast triggers: see triggers/spellCast.ts spellSaMatches
       if (['Spell', 'Instant', 'Sorcery'].includes(alt.type.trim()) && ['MayPlaySource', 'Kicked', 'Flashback', 'Dash', 'Blitz', 'Warp', 'singleTarget', 'Modal', 'ManaFromCard', 'StrictlySelf'].includes(t) || /^numTargets (EQ|GE|LE)\d+$/.test(t)) continue;
+      if (t === 'LastChapter' && ['Ability', 'Triggered'].includes(alt.type.trim())) continue; // read by the AbilityResolves trigger (Tom Bombadil)
       if (saSpec) { if (SA_PROPS.has(t) || /^ManaSpent ?(GE|LE|EQ)\d+$/.test(t)) continue; out.push(t); continue; }
-      if (alt.type.trim() === 'Triggered' && t === 'LastChapter') continue;
       if (getFilterProp(t)) continue;
       // generic type/color/subtype words are fine: start with capital (or non + capital)
       if (/^non[A-Z]/.test(t) && getFilterProp(t.slice(3))) continue;

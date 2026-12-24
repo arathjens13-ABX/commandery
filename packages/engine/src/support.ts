@@ -105,7 +105,7 @@ function visitChain(svars: Record<string, string>, ab: ScriptAbility, out: Set<s
   }
   for (const [k, v] of Object.entries(ab.params)) {
     if (FILTER_KEYS.test(k) && v) {
-      for (const part of v.split(',').length > 1 && k === 'ValidTgts' ? [v] : [v]) for (const kind of part.startsWith('EACH ') ? part.slice(5).split(' & ') : [part]) for (const u of kind.startsWith('Defined.ValidGraveyard ') ? [] : unknownFilterParts(kind)) out.add(`filter:${u}`); // those cards are resolved as a Defined$ (Grey Havens)
+      for (const part of v.split(',').length > 1 && k === 'ValidTgts' ? [v] : [v]) for (const kind of part.startsWith('EACH ') ? part.slice(5).split(' & ') : [part]) for (const u of /^Defined\.(ValidGraveyard |ExiledWith$)/.test(kind) ? [] : unknownFilterParts(kind)) out.add(`filter:${u}`); // those cards are resolved as a Defined$ (Grey Havens)
     }
     if (k === 'Condition' && v && !CONDITIONS.has(v)) out.add(`condition:${v}`);
     // referenced SVar abilities
