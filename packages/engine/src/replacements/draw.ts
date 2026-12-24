@@ -7,7 +7,10 @@ import { svarAbility } from '../abilities.js';
 import { ctxFor, runChain } from '../resolve.js';
 
 /** A replacement whose own chain is running: its draws are not replaced again by it (614.5). */
-const running = new Set<string>();
+// kept per game: a game that ends (or is rolled back) while the replacement is waiting on a choice never reaches the `finally`, and a
+// shared set would then switch that card's replacement off in every other game in the process
+const runningByGame = new WeakMap<object, Set<string>>();
+const runningIn = (g: object) => runningByGame.get(g) ?? runningByGame.set(g, new Set()).get(g)!;
 
 function playerOk(rc: { g: import('../core.js').G; controller: PlayerId; remembered?: string[] }, spec: string | undefined, who: PlayerId): boolean {
   if (!spec) return true;
@@ -29,7 +32,7 @@ registerReplacement('Draw', {
     const who = ev.player as PlayerId | undefined;
     // Prevent$ True: the draw is just skipped (Living Conundrum, Possessed Portal)
     if (!who || (!p.ReplaceWith && p.Prevent !== 'True')) return false;
-    if (p.ReplaceWith && (running.has(`${rc.source.id}:${p.ReplaceWith}`) || !svarAbility(rc.svars, p.ReplaceWith))) return false;
+    if (p.ReplaceWith && (runningIn(rc.g).has(`${rc.source.id}:${p.ReplaceWith}`) || !svarAbility(rc.svars, p.ReplaceWith))) return false;
     if (!playerOk(rc, p.ValidPlayer, who)) return false;
     // "If a cycling ability of another nonland card would cause you to draw a card" (Unpredictable Cyclone)
     if (p.ValidCause === 'Activated.Cycling+nonLand') {
@@ -63,11 +66,11 @@ registerReplacement('Draw', {
     const ctx = ctxFor(g, { controller: rc.controller, source: rc.source, svars: rc.svars, event: ev, remembered: rc.remembered });
     ctx.scratch.replacedPlayer = who;
     const key = `${rc.source.id}:${p.ReplaceWith}`;
-    running.add(key);
+    runningIn(g).add(key);
     try {
       yield* runChain(ctx, sub, p.ReplaceWith);
     } finally {
-      running.delete(key);
+      runningIn(g).delete(key);
     }
     return { ev: { ...ev, extra: { ...ev.extra, replaced: true } } };
   },
@@ -81,7 +84,7 @@ registerReplacement('DrawCards', {
     const p = rc.repl.params;
     const who = ev.player as PlayerId | undefined;
     if (!who || !p.ReplaceWith) return false;
-    if (running.has(`${rc.source.id}:${p.ReplaceWith}`)) return false;
+    if (runningIn(rc.g).has(`${rc.source.id}:${p.ReplaceWith}`)) return false;
     const sub = svarAbility(rc.svars, p.ReplaceWith);
     if (!sub || sub.api === 'ReplaceEffect') return false;
     if (!playerOk(rc, p.ValidPlayer, who)) return false;
@@ -99,8 +102,8 @@ registerReplacement('DrawCards', {
     const ctx = ctxFor(g, { controller: rc.controller, source: rc.source, svars: rc.svars, event: ev, remembered: rc.remembered });
     ctx.scratch.replacedPlayer = ev.player as PlayerId;
     const key = `${rc.source.id}:${p.ReplaceWith}`;
-    running.add(key);
-    try { yield* runChain(ctx, sub, p.ReplaceWith); } finally { running.delete(key); }
+    runningIn(g).add(key);
+    try { yield* runChain(ctx, sub, p.ReplaceWith); } finally { runningIn(g).delete(key); }
     return { ev: { ...ev, extra: { ...ev.extra, replaced: true } } };
   },
 });

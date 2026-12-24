@@ -1,3 +1,5 @@
+import { hasKeyword } from '../characteristics.js';
+import { filterCtxOf, matchesFilter } from '../filters.js';
 import { markExileIfDies } from './util.js';
 // Fight (CR 701.14): each creature deals damage equal to its power to the other. Worked example in REGISTRY.md.
 import { registerEffect } from '../registry.js';
@@ -28,7 +30,11 @@ registerEffect('Fight', {
     const pb = Math.max(0, chars(g, second).power ?? 0);
     g.log(`${g.r(a)} fights ${g.r(second)}.`);
     markExileIfDies(ctx, ab.params.ReplaceDyingDefined);
-    yield* dealDamage(g, a, { kind: 'object', id: second.id }, pa);
+    // "If excess damage is dealt to the creature an opponent controls this way" (The Last Agni Kai): beyond what was lethal
+    const lethal = Math.max(0, (chars(g, second).toughness ?? 0) - second.damage);
+    const matters = !ab.params.ExcessSVarCondition || matchesFilter(filterCtxOf(ctx), ab.params.ExcessSVarCondition, second);
+    const dealt = yield* dealDamage(g, a, { kind: 'object', id: second.id }, pa);
+    if (ab.params.ExcessSVar) ctx.svars[ab.params.ExcessSVar] = String(matters ? Math.max(0, dealt - (hasKeyword(chars(g, a), 'Deathtouch') ? Math.min(1, lethal) : lethal)) : 0);
     yield* dealDamage(g, second, { kind: 'object', id: a.id }, pb);
     // "Whenever a creature you control fights" (Fight per creature, FightOnce once for the pair)
     for (const o of [a, second]) (g.s.turnInfo.tally ??= {})[`fought:${o.id}`] = 1;
