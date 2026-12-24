@@ -15,7 +15,8 @@ registerEffect('GainControl', {
     let objs = (ab.params.AllValid
       ? g.inZone('battlefield').filter((o) => matchesFilter(filterCtxOf(ctx), ab.params.AllValid, o))
       : ab.params.Choices ? [] : (recipient ? resolveDefined(ctx, ab.params.Defined).objects : subjects(ctx, ab, 'Self').objects).map((o) => g.obj(o.id))
-    ).filter((o): o is NonNullable<typeof o> => !!o && o.zone === 'battlefield' && o.controller !== newCtrl);
+    // a creature you already control still gets untapped and gains haste (Act of Treason on your own)
+    ).filter((o): o is NonNullable<typeof o> => !!o && o.zone === 'battlefield' && (o.controller !== newCtrl || ab.params.Untap === 'True' || !!ab.params.AddKWs));
     // "You gain control of a creature of your choice that player controls" (Choices$, Chooser$): picked, not targeted
     if (ab.params.Choices) {
       const pool = g.inZone('battlefield').filter((o) => o.controller !== newCtrl && matchesFilter(filterCtxOf(ctx), ab.params.Choices, o));
@@ -26,11 +27,13 @@ registerEffect('GainControl', {
     const prev: Record<string, string> = {};
     for (const o of objs) {
       prev[o.id] = o.controller;
-      o.controller = newCtrl;
-      o.ctrlTs = g.ts();
+      if (o.controller !== newCtrl) {
+        o.controller = newCtrl;
+        o.ctrlTs = g.ts();
+        g.log(`${g.pn(newCtrl)} gains control of ${g.r(o)}.`);
+      }
       if (ab.params.Untap === 'True') o.tapped = false;
       if (ab.params.Tap === 'True') o.tapped = true;
-      g.log(`${g.pn(newCtrl)} gains control of ${g.r(o)}.`);
     }
     if (ab.params.RememberControlled === 'True') for (const o of objs) if (!ctx.remembered.includes(o.id)) ctx.remembered.push(o.id);
     g.touch();

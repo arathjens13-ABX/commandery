@@ -313,6 +313,8 @@ export function canBlock(g: G, blocker: GameObject, attacker: GameObject): boole
 }
 
 const MUST_BE_BLOCKED = /^(HIDDEN )?CARDNAME must be blocked if able\.?$/;
+/** "must be blocked by exactly one creature if able" (Nacatl War-Pride): a requirement, so a second blocker isn't allowed either. */
+const EXACTLY_ONE = /^CARDNAME must be blocked by exactly one creature if able\.?$/;
 
 /**
  * Block requirements (509.1c) the declaration left unmet are filled in: an attacker that "must be blocked if able" gets the first
@@ -326,9 +328,14 @@ function applyBlockRequirements(g: G, attackers: ObjectId[], entries: { id: Obje
   const add = (blocker: ObjectId, attacker: ObjectId) => { blocks.push({ blocker, attacker }); busy.add(blocker); g.log(`${g.r(blocker)} blocks ${g.r(attacker)} (required).`, { kind: 'game' }); };
   for (const a of attackers) {
     if (minBlockers[a] || blocks.some((b) => b.attacker === a)) continue;
-    if (!chars(g, g.mustObj(a)).keywords.some((k) => MUST_BE_BLOCKED.test(k))) continue;
+    if (!chars(g, g.mustObj(a)).keywords.some((k) => MUST_BE_BLOCKED.test(k) || EXACTLY_ONE.test(k))) continue;
     const e = entries.find((x) => !busy.has(x.id) && x.canBlock.includes(a));
     if (e) add(e.id, a);
+  }
+  for (const a of attackers) {
+    if (!chars(g, g.mustObj(a)).keywords.some((k) => EXACTLY_ONE.test(k))) continue;
+    const mine = blocks.filter((b) => b.attacker === a);
+    for (const extra of mine.slice(1)) { blocks.splice(blocks.indexOf(extra), 1); g.log(`${g.r(extra.blocker)} can't block (${g.r(a)} must be blocked by exactly one creature).`, { kind: 'game' }); }
   }
   // Lure (509.1c): "All creatures able to block CARDNAME do so."
   const lures = attackers.filter((a) => chars(g, g.mustObj(a)).keywords.includes('All creatures able to block CARDNAME do so.'));

@@ -118,6 +118,8 @@ registerValue('TriggeredPlayersOpponentVotedDiff$Amount', (ctx) => votedOpponent
 // "ThisTargetedPlayer$<Quality>": the player this ability targets (Biomantic Mastery, Sting, Bilbo's Sword, Tasha's Hideous Laughter...)
 registerValue('ThisTargetedPlayer$*', (ctx, _a, full) => evalValue(ctx, 'PlayerCount' + full));
 // "for each target beyond the first" (Fireball's cost): how many targets the spell / ability has chosen so far
+// "for each target they have": a card targeted twice is one target (Hinata, Dawn-Crowned)
+registerValue('TargetedObjectsDistinct$Amount', (ctx) => { const all = Object.values(ctx.allTargets ?? {}).flat(); return new Set((all.length ? all : ctx.targets).map((t) => t.id)).size; });
 registerValue('TargetedObjects$Amount', (ctx) => { const all = Object.values(ctx.allTargets ?? {}).flat(); return all.length || ctx.targets.length; });
 registerValue('TriggeredPlayersTargets$Amount', (ctx) => (ctx.event?.target?.kind === 'player' ? 1 : 0));
 // "two or more players have lost the game" (Hot Pursuit, Rampant Frogantua)

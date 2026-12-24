@@ -240,10 +240,11 @@ function* moveAllInner(ctx: Ctx, ab: ScriptAbility, objs: GameObject[], dest: Zo
 
 const LAND_TYPES = new Set(['Plains', 'Island', 'Swamp', 'Mountain', 'Forest', 'Desert', 'Gate', 'Lair', 'Locus', 'Cave', 'Sphere', 'Town', 'Urza\'s', 'Mine', 'Power-Plant', 'Tower', 'Planet']);
 
-const PARAMS = [
-  'Origin', 'Destination', 'Defined', 'ValidTgts', 'ThisDefinedAndTgts', 'DifferentNames', 'DifferentPower', 'DifferentCMC', 'ChangeType', 'ChangeTypeDesc', 'ChangeNum', 'AnyNumber', 'WithTotalCMC', 'WithTotalPower', 'Exactly', 'SameNameAsEach', 'RememberChanged', 'Reveal', 'Shuffle', 'ShuffleNonMandatory', 'Tapped', 'Attacking', 'Unearth', 'Transformed',
+const PARAMS = ['RandomOrder', 
+  'Origin', 'Destination', 'Defined', 'ValidTgts', 'ThisDefinedAndTgts', 'DifferentNames', 'ChangeType', 'ChangeTypeDesc', 'ChangeNum', 'AnyNumber', 'WithTotalCMC', 'WithTotalPower', 'Exactly', 'SameNameAsEach', 'RememberChanged', 'Reveal', 'Shuffle', 'ShuffleNonMandatory', 'Tapped', 'Attacking', 'Unearth', 'Transformed',
   'Mandatory', 'Optional', 'GainControl', 'LibraryPosition', 'Hidden', 'NoLooking', 'SelectPrompt', 'DefinedPlayer', 'Chooser', 'NoReveal', 'FaceDown', 'WithCountersType', 'LeaveBattlefield', 'NumCards', 'WithMayLook',
   'WithCountersAmount', 'Imprint', 'Unimprint', 'ImprintLast', 'ForgetChanged', 'TgtZone', 'AtEOT', 'Reorder', 'RememberLKI', 'Fizzle', 'Optional', 'Exiler', 'ExileFaceDown', 'AlreadyRevealed', 'ShareLandType', 'AttachAfter', 'ShuffleChangedPile', 'NoShuffle', 'AtRandom', 'OriginAlternative', 'AlternativeDecider', 'AlternativeMessage', 'StaticEffect', 'DestinationAlternative', 'LibraryPositionAlternative', 'DestAltSVar', 'AttachedTo', 'AttachedToPlayer', 'Amount', 'FaceDownSetType', 'FaceDownPower', 'FaceDownToughness', 'Foretold', 'ForetoldCost', 'ExiledWithEffectSource', 'Duration', 'RememberSearcher', 'StaticEffectCheckSVar', 'StaticEffectSVarCompare',
+  'DifferentPower', 'DifferentCMC',
 ];
 
 const holdsShuffle = (q: Record<string, string | undefined>) => q.NoShuffle === 'True' || q.Shuffle === 'False';
@@ -281,6 +282,8 @@ registerEffect('ChangeZone', {
     const origins = originsOf(p.Origin);
     // "search your library and/or graveyard" (OriginAlternative$ Graveyard): look through both
     if (p.OriginAlternative) for (const z of p.OriginAlternative.split(',').map((x) => x.trim()).filter((x) => x !== 'Sideboard')) { const zz = zoneOf(z, 'graveyard'); if (!origins.includes(zz)) origins.push(zz); }
+    // "Defined$ Valid Card.Self & ValidGraveyard Card.YouOwn" with no Origin$ (Elixir of Immortality): the named zones count too
+    if (p.Origin === undefined) for (const m of (p.Defined ?? '').matchAll(/Valid(Graveyard|Hand|Exile) /g)) origins.push(m[1].toLowerCase() as ZoneName);
     // "Exile CARDNAME" on a resolving spell: `ChangeZone | Origin$ Stack | Destination$ Exile` with no Defined$ means the spell itself
     if (p.ValidTgts === undefined && p.Defined === undefined && origins.length === 1 && origins[0] === 'stack' && ctx.source) ab = { ...ab, params: { ...p, Defined: 'Self' } };
     // likewise "Return CARDNAME to its owner's hand" (Blinking Spirit): no target, Defined$ or ChangeType$ and not a hidden-zone search means the card itself
@@ -292,6 +295,8 @@ registerEffect('ChangeZone', {
       const subj = subjects(ctx, ab, 'Self');
       if (!subj.objects.length && ab.params.Defined === 'Self' && ctx.sourceLki) subj.objects.push(ctx.sourceLki.obj);
       const objs = subj.objects.map((o) => g.obj(o.id) ?? followMoved(ctx, o)).filter((o): o is GameObject => !!o).filter((o) => origins.includes(o.zone) || origins.includes('stack' as ZoneName) && o.zone === 'stack');
+      // "put them on the bottom in a random order" (Hurkyl, Green Sun's Twilight)
+      if (ab.params.RandomOrder === 'True') for (let i = objs.length - 1; i > 0; i--) { const j = g.int(i + 1); [objs[i], objs[j]] = [objs[j], objs[i]]; }
       const moved = yield* moveAll(ctx, ab, objs, dest, ctx.controller);
       // hidden -> hidden moves (e.g. Brainstorm's hand -> library) must never publish the card's identity
       const hiddenMove = (dest === 'hand' || dest === 'library') && origins.some((z) => z === 'hand' || z === 'library');

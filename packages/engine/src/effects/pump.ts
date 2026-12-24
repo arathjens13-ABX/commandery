@@ -24,7 +24,7 @@ function modsFrom(ctx: Parameters<typeof num>[0], ab: Parameters<typeof num>[1])
 }
 
 // PumpZone$: the defined/targeted cards may be in another zone (Past in Flames-style grants to graveyard or exile cards); subjects() finds them.
-const PUMP_PARAMS = ['NumAtt', 'NumDef', 'KW', 'Defined', 'ValidTgts', 'Duration', 'IsCurse', 'RememberObjects', 'PumpZone', 'KWChoice', 'TgtZone', 'CanBlockAmount', 'CanBlockAny', 'ThisDefinedAndTgts', 'LeaveBattlefield'];
+const PUMP_PARAMS = ['NumAtt', 'NumDef', 'KW', 'Defined', 'ValidTgts', 'Duration', 'IsCurse', 'RememberObjects', 'PumpZone', 'KWChoice', 'TgtZone', 'CanBlockAmount', 'CanBlockAny', 'ThisDefinedAndTgts', 'LeaveBattlefield', 'SharedKeywordsZone', 'SharedRestrictions'];
 
 registerEffect('Pump', {
   handledParams: [...PUMP_PARAMS, 'AtEOT', 'ReplaceDyingDefined'],
@@ -70,6 +70,8 @@ function* pumpBody(ctx: Parameters<typeof num>[0], ab: Parameters<typeof num>[1]
       return;
     }
     const mods = modsFrom(ctx, ab);
+    // "gains flying if you control a creature with flying. The same is true for ..." (Majestic Myriarch)
+    if (mods.addKeywords && p.SharedKeywordsZone) mods.addKeywords = sharedKeywords(ctx.g, ctx.controller, ctx.source, ctx.svars, mods.addKeywords, p.SharedKeywordsZone, p.SharedRestrictions ?? 'Card');
     // "can block an additional creature this turn" / "can block any number of creatures": carried as pseudo-keywords read by combat.ts
     if (p.CanBlockAmount !== undefined) mods.addKeywords = [...(mods.addKeywords ?? []), `CanBlockAmount:${Math.max(0, evalNum(ctx, p.CanBlockAmount))}`];
     if (p.CanBlockAny === 'True') mods.addKeywords = [...(mods.addKeywords ?? []), 'CanBlockAny'];
