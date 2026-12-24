@@ -1,3 +1,4 @@
+import { stepMatches } from '../phases.js';
 import { saMatches } from '../triggers/abilityCast.js';
 import type { ScriptAbility } from '@commandery/shared';
 import { getStatic, registerStatic } from '../registry.js';
@@ -11,7 +12,6 @@ import type { PlayerId } from '@commandery/shared';
 import { matchesFilter } from '../filters.js';
 import { staticFc } from './common.js';
 
-const COMBAT_STEPS = ['beginCombat', 'declareAttackers', 'declareBlockers', 'firstStrikeDamage', 'combatDamage', 'endCombat'];
 const COND = ['EffectZone', 'Description', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone'];
 
 registerStatic('CastWithFlash', {
@@ -20,7 +20,7 @@ registerStatic('CastWithFlash', {
     if (!subject || typeof subject === 'string') return false;
     // "During each opponent's end step, you may cast spells as though they had flash" (Final-Word Phantom)
     const phases = sc.st.params.Phases;
-    if (phases && !(phases === 'End of Turn' ? sc.g.s.step === 'end' : phases === 'BeginCombat->EndCombat' && COMBAT_STEPS.includes(sc.g.s.step))) return false;
+    if (!stepMatches(phases, sc.g.s.step)) return false;
     if (sc.st.params.PlayerTurn === 'Opponent' && !sc.g.opponents(sc.controller).includes(sc.g.s.activePlayer)) return false;
     const player = extra?.player as string | undefined;
     const who = sc.st.params.Caster ?? sc.st.params.Activator;
@@ -46,7 +46,7 @@ registerStatic('CantBeCast', {
   applies(sc, subject, extra) {
     if (!subject || typeof subject === 'string') return false;
     // "Players can't cast spells during combat" (Basandra): Phases$ BeginCombat->EndCombat
-    if (sc.st.params.Phases === 'BeginCombat->EndCombat' && !COMBAT_STEPS.includes(sc.g.s.step)) return false;
+    if (!stepMatches(sc.st.params.Phases, sc.g.s.step)) return false;
     const player = extra?.player as string | undefined;
     if (sc.st.params.Caster && player && !matchesFilter(staticFc(sc), sc.st.params.Caster, player)) return false;
     // "only any time they could cast a sorcery" (Teferi): at sorcery speed there is no restriction
@@ -109,7 +109,7 @@ registerStatic('CantBeActivated', {
   handledParams: ['ValidCard', 'ValidSA', 'Activator', 'Phases', ...COND],
   applies(sc, subject, extra) {
     if (!subject || typeof subject === 'string') return false;
-    if (sc.st.params.Phases === 'BeginCombat->EndCombat' && !COMBAT_STEPS.includes(sc.g.s.step)) return false;
+    if (!stepMatches(sc.st.params.Phases, sc.g.s.step)) return false;
     const player = extra?.player as string | undefined;
     if (sc.st.params.Activator && player && !matchesFilter(staticFc(sc), sc.st.params.Activator, player)) return false;
     // "ValidSA$ Activated.!ManaAbility" (Pithing Needle, Sorcerous Spyglass): which abilities of the card are stopped

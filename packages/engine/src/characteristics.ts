@@ -1,3 +1,4 @@
+import { stepMatches } from './phases.js';
 // Layered characteristic computation (CR 613; PLAN §4.1). Dependencies are not modelled (documented simplification).
 // Results are memoised per state `ver` (bumped by G.touch()).
 import { addImplicitTargets } from '@commandery/shared';
@@ -231,11 +232,6 @@ function worksFrom(o: GameObject, p: Record<string, string>): boolean {
   return zones.includes('command') || zones.includes('all');
 }
 /** "Phases$ Main1,Main2" / "End of Turn" on a continuous static (Scotty, Zurgo): only during those steps. */
-function inPhases(g: G, phases: string | undefined): boolean {
-  if (!phases) return true;
-  const steps: Record<string, string> = { upkeep: 'upkeep', draw: 'draw', main1: 'main1', main2: 'main2', 'end of turn': 'end' };
-  return phases.split(',').some((ph) => steps[ph.trim().toLowerCase()] === g.s.step);
-}
 function instFromStatic(g: G, o: GameObject, st: ScriptAbility, svars: Record<string, string>): EffInst {
   const p = st.params;
   const mods: Mods = {};
@@ -321,7 +317,7 @@ function affects(g: G, e: EffInst, o: GameObject): boolean {
     if (e.evaluating) return false;
     e.evaluating = true;
     try {
-      e.active = conditionOk(ctxForSource(g, src, e.svars!), st.params) && inPhases(g, st.params.Phases);
+      e.active = conditionOk(ctxForSource(g, src, e.svars!), st.params) && stepMatches(st.params.Phases, g.s.step);
       // a source that has lost all abilities (Darksteel Mutation, Humility, Blood Moon) stops generating its static effects (Benalish Marshal, Urborg)
       if (e.active && !e.cda && !e.explicit) {
         for (const x of gatherEffects(g)) {

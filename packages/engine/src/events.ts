@@ -1,3 +1,4 @@
+import { stepMatches } from './phases.js';
 import type { PlayerId } from '@commandery/shared';
 import { filterCtxFor, matchesFilter } from './filters.js';
 // Event bus: `emit` finds triggered abilities (T: lines) and delayed triggers matching an event and queues them as
@@ -175,7 +176,7 @@ function commonTriggerChecks(g: G, tc: TrigCtx, _ev: GameEvent): boolean {
   const p = tc.trig.params;
   const ctrl = tc.controller;
   // "Whenever you cast an instant during your main phase" (Dovin's Acuity): Phase$ narrows non-phase triggers
-  if (p.Phase && (tc.trig.api.startsWith('SpellCast') || tc.trig.api === 'Crewed' || tc.trig.api === 'Saddled') && !p.Phase.split(',').some((x) => x.trim().toLowerCase() === g.s.step.toLowerCase())) return false;
+  if (p.Phase && (tc.trig.api.startsWith('SpellCast') || tc.trig.api === 'Crewed' || tc.trig.api === 'Saddled') && !stepMatches(p.Phase, g.s.step)) return false;
   // narrowing words on the trigger line that must never be skipped: without them the trigger fires far too often
   const defender = (_ev as { defender?: { kind: string; id: string } }).defender;
   // "if it wasn't put onto the battlefield with this ability" (Kodama of the East Tree)
