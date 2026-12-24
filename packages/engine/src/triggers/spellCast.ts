@@ -1,3 +1,5 @@
+import { chars } from '../characteristics.js';
+import { evalNum, ctxForSource } from '../values.js';
 import { canTargetObject } from '../targeting.js';
 import { registerTrigger } from '../registry.js';
 import { validCard, validPlayer, trigFc } from './common.js';
@@ -16,12 +18,14 @@ function spellTargets(tc: TrigCtx, ev: GameEvent): TargetRef[] {
 
 for (const mode of ['SpellCast', 'SpellCastOrCopy']) {
   registerTrigger(mode, {
-    handledParams: ['ValidCard', 'ValidActivatingPlayer', 'ValidControllingPlayer', 'NoResolvingCheck', 'TargetsValid', 'ActivatorThisTurnCast', 'Condition', 'OnlyFirst', 'IsSingleTarget', 'CanTargetOtherCondition', 'ValidSA', 'OrderDuplicates', 'Phase', 'ActivatorThisTurnCastEach', 'HasXManaCost', 'SnowSpentForCardsColor'],
+    handledParams: ['ValidCard', 'ValidActivatingPlayer', 'ValidControllingPlayer', 'NoResolvingCheck', 'TargetsValid', 'ActivatorThisTurnCast', 'Condition', 'OnlyFirst', 'IsSingleTarget', 'CanTargetOtherCondition', 'ValidSA', 'ValidSAonCard', 'OrderDuplicates', 'Phase', 'ActivatorThisTurnCastEach', 'HasXManaCost', 'SnowSpentForCardsColor'],
     events: ['SpellCast'],
     matches(tc, ev) {
       const p = tc.trig.params;
       if (!validCard(tc, ev)) return false;
       if (p.ValidSA && !spellSaMatches(tc, ev, p.ValidSA)) return false;
+      // "if at least four mana was spent to cast it", "a spell they don't own": a condition on the spell (it was ignored)
+      if (p.ValidSAonCard && !saOnCard(tc, ev, p.ValidSAonCard)) return false;
       if (!validPlayer(tc, ev, 'ValidActivatingPlayer', ev.player)) return false;
       if (!validPlayer(tc, ev, 'ValidControllingPlayer', ev.player)) return false;
       if (p.ActivatorThisTurnCast) {
@@ -68,6 +72,24 @@ function firstOfSome(tc: import('../registry.js').TrigCtx, ev: import('../state.
     const n = cast.filter((o) => !!o && matchesFilter(fc, alt, o)).length;
     return m[1] === 'EQ' ? n === +m[2] : m[1] === 'GE' ? n >= +m[2] : n <= +m[2];
   });
+}
+
+function saOnCard(tc: import('../registry.js').TrigCtx, ev: import('../state.js').GameEvent, spec: string): boolean {
+  const o = ev.card ? tc.g.obj(ev.card) ?? tc.g.s.lki[ev.card]?.obj : undefined;
+  if (!o) return false;
+  if (spec === 'Spell.YouDontOwn') return o.owner !== ev.player;
+  // "a creature or planeswalker spell with the same name as a card in your graveyard"
+  if (/sharesNameWith YourGraveyard/.test(spec)) {
+    const types = chars(tc.g, o).types, name = tc.g.nameOf(o);
+    return spec.split(',').some((alt) => types.includes(alt.split(/[.+]/)[1].toLowerCase())) && tc.g.inZone('graveyard', tc.controller).some((x) => tc.g.nameOf(x) === name);
+  }
+  // "less than X mana was spent"
+  const x = /ManaSpent (EQ|GE|LE|GT|LT)([A-Z]\w*)$/.exec(spec);
+  if (x) {
+    const n = o.cast?.manaSpent ?? 0, k = evalNum(ctxForSource(tc.g, tc.source, tc.source.cardId ? chars(tc.g, tc.source).svars : {}), x[2]);
+    return x[1] === 'LT' ? n < k : x[1] === 'LE' ? n <= k : x[1] === 'GT' ? n > k : x[1] === 'GE' ? n >= k : n === k;
+  }
+  return spellSaMatches(tc, ev, spec);
 }
 
 /**

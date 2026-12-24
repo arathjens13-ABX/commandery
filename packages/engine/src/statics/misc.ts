@@ -15,7 +15,7 @@ const COMBAT_STEPS = ['beginCombat', 'declareAttackers', 'declareBlockers', 'fir
 const COND = ['EffectZone', 'Description', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone'];
 
 registerStatic('CastWithFlash', {
-  handledParams: ['ValidCard', 'ValidSpell', 'Caster', 'Activator', 'Phases', 'PlayerTurn', ...COND],
+  handledParams: ['ValidCard', 'ValidSpell', 'ValidSA', 'Caster', 'Activator', 'Phases', 'PlayerTurn', ...COND],
   applies(sc, subject, extra) {
     if (!subject || typeof subject === 'string') return false;
     // "During each opponent's end step, you may cast spells as though they had flash" (Final-Word Phantom)
@@ -25,6 +25,18 @@ registerStatic('CastWithFlash', {
     const player = extra?.player as string | undefined;
     const who = sc.st.params.Caster ?? sc.st.params.Activator;
     if (who && player && !matchesFilter(staticFc(sc), who, player)) return false;
+    // "you may activate equip / loyalty abilities any time you could cast an instant" says nothing about casting spells
+    // (Leonin Shikari gave every card flash)
+    const ab = extra?.ability as ScriptAbility | undefined;
+    const sa = sc.st.params.ValidSA;
+    if (sa?.startsWith('Activated')) {
+      if (!ab) return false;
+      const fits = sa === 'Activated.Equip' ? ab.params.Equip === 'True' : sa === 'Activated.Loyalty' && /LOYALTY/.test(ab.params.Cost ?? '');
+      return fits && matchSubject(sc, 'ValidCard', subject);
+    }
+    if (ab) return false;
+    // "You may cast Hero spells as though they had flash"
+    if (sa === 'Spell.Hero' && !chars(sc.g, subject).subtypes.includes('Hero')) return false;
     const key = sc.st.params.ValidCard !== undefined ? 'ValidCard' : 'ValidSpell';
     return matchSubject(sc, key, subject);
   },

@@ -1626,7 +1626,7 @@ export function activationAllowed(g: G, player: PlayerId, o: GameObject, c: Char
   if (!mana) {
     const loyalty = pc.parts.some((x) => (x.t === 'subCounter' || x.t === 'addCounter') && x.counter === 'LOYALTY');
     if (p.SorcerySpeed === 'True' || loyalty || p.Planeswalker === 'True') {
-      if (!sorceryTiming(g, player)) return false;
+      if (!sorceryTiming(g, player) && !queryStatic(g, 'CastWithFlash', o, { player, ability: ab })) return false;
     }
     if (loyalty && (s.abilityUses[`pw:${o.id}@${s.turn}`] ?? 0) >= (queryStatic(g, 'NumLoyaltyAct', o) ? 2 : 1)) return false;
   }
