@@ -104,7 +104,10 @@ for (const mode of ['MilledAll', 'MilledOnce']) registerTrigger(mode, {
     const vc = tc.trig.params.ValidCard;
     if (!vc) return true;
     const ids = ((ev.extra as { cards?: string[] } | undefined)?.cards ?? []);
-    return ids.some((id) => { const o = tc.g.obj(id); return !!o && matchesFilter(trigFc(tc, ev), vc, o); });
+    const hit = ids.filter((id) => { const o = tc.g.obj(id); return !!o && matchesFilter(trigFc(tc, ev), vc, o); });
+    if (!hit.length) return false;
+    tc.event = { ...ev, amount: hit.length, card: hit[0] as typeof ev.card, extra: { ...ev.extra, cards: hit } };
+    return true;
   },
 });
 // "Whenever CARDNAME becomes crewed" (Ghost Ark)

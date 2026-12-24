@@ -180,18 +180,23 @@ registerTrigger('CounterPlayerAddedAll', {
   events: ['CounterAdded'],
   matches(tc, ev) {
     const placer = ev.extra?.placer as string | undefined;
-    if (!placer || !ev.card) return false;
+    if (!placer) return false;
     const p = tc.trig.params;
     if (p.CounterType && ev.extra?.counter !== p.CounterType) return false;
     if (p.ValidSource && !validPlayer(tc, ev, 'ValidSource', placer)) return false;
-    const o = tc.g.obj(ev.card);
-    if (!o) return false;
-    if (p.ValidObject && !matchesFilter(trigFc(tc, ev), p.ValidObject, o)) return false;
-    if (p.ValidObjectToSource) {
-      const fc = { ...trigFc(tc, ev), controller: placer };
-      if (!matchesFilter(fc, p.ValidObjectToSource, o)) return false;
-    }
-    return !alreadyQueued(tc, false);
+    if (ev.card) {
+      const o = tc.g.obj(ev.card);
+      if (!o) return false;
+      if (p.ValidObject && !matchesFilter(trigFc(tc, ev), p.ValidObject, o)) return false;
+      if (p.ValidObjectToSource) {
+        const fc = { ...trigFc(tc, ev), controller: placer };
+        if (!matchesFilter(fc, p.ValidObjectToSource, o)) return false;
+      }
+    } else if (p.ValidObjectToSource || (p.ValidObject && !p.ValidObject.split(',').includes('Player'))) return false; // a player got them
+    // once for each permanent or player, counting every counter it got at the same time
+    const queued = tc.g.s.pending.filter((t) => t.source === tc.source.id && t.trigger.raw === tc.trig.raw && t.event.card === ev.card && t.event.player === ev.player);
+    for (const t of queued) t.event = { ...t.event, amount: (t.event.amount ?? 0) + (ev.amount ?? 0) };
+    return !queued.length;
   },
 });
 
@@ -214,7 +219,9 @@ registerTrigger('CounterAddedAll', {
     if (p.CounterType && (ev.extra?.counter as string | undefined) !== p.CounterType) return false;
     const o = ev.card ? tc.g.obj(ev.card) : ev.target?.kind === 'object' ? tc.g.obj(ev.target.id) : undefined;
     if (!o || (p.Valid && !matchesFilter(trigFc(tc, ev), p.Valid, o))) return false;
-    return !alreadyQueued(tc, false);
+    const queued = tc.g.s.pending.filter((t) => t.source === tc.source.id && t.trigger.raw === tc.trig.raw);
+    for (const t of queued) t.event = { ...t.event, amount: (t.event.amount ?? 0) + (ev.amount ?? 0) };
+    return !queued.length;
   },
 });
 
