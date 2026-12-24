@@ -486,7 +486,7 @@ registerEffect('ChangeZoneAll', {
     const p = ab.params;
     const dest = zoneOf(p.Destination, 'graveyard');
     const origins = originsOf(p.Origin);
-    const fc = filterCtxFor(g, ctx.controller, ctx.source ?? ctx.sourceLki?.obj, ctx.svars);
+    const fc = filterCtxFor(g, ctx.controller, ctx.source ?? ctx.sourceLki?.obj, ctx.svars); fc.event = ctx.event;
     fc.x = ctx.x; fc.scratch = ctx.scratch;
     if (!fc.targets) fc.targets = ctx.targets;
     if (!fc.remembered) fc.remembered = ctx.remembered;

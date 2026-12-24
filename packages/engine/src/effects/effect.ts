@@ -134,7 +134,7 @@ function* resolveEffectBody(ctx: Ctx, ab: ScriptAbility): Gen<void> {
         if (sp.MayLookAt && Object.keys(sp).every((k) => ['Mode', 'Affected', 'AffectedZone', 'MayLookAt', 'Description', 'EffectZone'].includes(k)) && (sp.AffectedZone ?? 'Exile') === 'Exile') {
           const rem: string[] = [...ctx.remembered];
           for (const n of (p.RememberObjects ?? '').split(',').map((x) => x.trim()).filter(Boolean)) if (!['Remembered', 'RememberedCard', 'DirectRemembered'].includes(n)) rem.push(...resolveDefined(ctx, n).objects.map((o) => o.id));
-          const fc = filterCtxFor(g, ctx.controller, ctx.source ?? ctx.sourceLki?.obj, ctx.svars);
+          const fc = filterCtxFor(g, ctx.controller, ctx.source ?? ctx.sourceLki?.obj, ctx.svars); fc.event = ctx.event;
           fc.remembered = rem;
           const viewer = sp.MayLookAt === 'You' ? ctx.controller : undefined;
           if (viewer) for (const o of g.inZone('exile')) if (matchesFilter(fc, sp.Affected ?? 'Card.IsRemembered', o)) (o.special ??= {}).lookBy = viewer;
@@ -269,7 +269,7 @@ function* resolveEffectBody(ctx: Ctx, ab: ScriptAbility): Gen<void> {
         else filter = sp.Affected ?? 'Creature';
         if (!objs && filter) {
           // freeze the affected set at resolution time (rule 611.2c: continuous effects from resolving spells affect only objects at that time)
-          const fc = filterCtxFor(g, ctx.controller, ctx.source ?? ctx.sourceLki?.obj, ctx.svars);
+          const fc = filterCtxFor(g, ctx.controller, ctx.source ?? ctx.sourceLki?.obj, ctx.svars); fc.event = ctx.event;
           fc.x = ctx.x; fc.scratch = ctx.scratch;
           if (!fc.targets) fc.targets = ctx.targets;
           if (!fc.remembered) fc.remembered = ctx.remembered;
@@ -343,7 +343,7 @@ function grantPlay(ctx: Ctx, p: Record<string, string>, sp: Record<string, strin
   }
   if (p.ImprintCards) for (const n of p.ImprintCards.split(',')) rem.push(...resolveDefined(ctx, n.trim()).objects.map((o) => o.id));
   const zones = (sp.AffectedZone ?? 'Exile').toLowerCase().split(',').map((z) => z.trim());
-  const fc = filterCtxFor(g, ctx.controller, ctx.source ?? ctx.sourceLki?.obj, ctx.svars);
+  const fc = filterCtxFor(g, ctx.controller, ctx.source ?? ctx.sourceLki?.obj, ctx.svars); fc.event = ctx.event;
   fc.x = ctx.x; fc.scratch = ctx.scratch;
   if (!fc.targets) fc.targets = ctx.targets;
   if (!fc.remembered) fc.remembered = ctx.remembered;
