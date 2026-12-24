@@ -37,8 +37,8 @@ interface KeyHandlers {
   onEnter?: (() => void) | null;
   onEsc?: (() => void) | null;
   onSpace?: (() => void) | null;
-  /** Ignore keys while a dialog / viewer window is open (so Space in a card viewer never passes priority). */
-  noModal?: boolean;
+  /** This prompt has its own window open. Without it, keys wait while any window is open, so Space in a card viewer never answers the prompt behind it. */
+  ownModal?: boolean;
 }
 
 /** Window-level keyboard shortcuts for the active panel (ignored while typing). See keymap.ts. */
@@ -52,7 +52,7 @@ function Keys(props: KeyHandlers) {
       const intent = mapKey(e, null, typing);
       // 'A' needs the decision kind: the handler's presence tells us (only the attackers panel sets onAttackAll)
       const p = ref.current;
-      if (p.noModal && typeof document !== 'undefined' && document.querySelector('.modal-backdrop')) return;
+      if (!p.ownModal && typeof document !== 'undefined' && document.querySelector('.modal-backdrop')) return;
       const intent2: KeyIntent | null = intent ?? (p.onAttackAll ? mapKey(e, 'declareAttackers', typing) : null);
       if (!intent2) return;
       const fn =
@@ -230,7 +230,7 @@ function PassCheck({ d, pass, cards, onPass, onBack }: { d: DecisionOf<'priority
   const list = more > 0 ? `${cards.slice(0, 3).join(', ')} and ${more} more` : cards.length > 1 ? `${cards.slice(0, -1).join(', ')} or ${cards[cards.length - 1]}` : cards[0];
   return (
     <Shell kind="priority" title="Pass without playing a card?">
-      <Keys noModal onPrimary={yes} onCancel={onBack} />
+      <Keys onPrimary={yes} onCancel={onBack} />
       <div className="row gap wrap pass-check" key={d.id}>
         <span className="pass-check-cards" data-peek="">You can still play {list}.</span>
         <ActionButton a={{ ...pass, label: 'Yes, pass' }} onGo={yes} keyHint="Space" hero leadsTo={passOutcome(g.view)} />
@@ -270,7 +270,6 @@ function PriorityPanel({ d, title, ix, respond }: { d: DecisionOf<'priority'>; t
   return (
     <Shell kind="priority" title={title || 'You have priority'} hint={picking ? `Choose how to play ${objName(g.view, sel!)}. Space = the first way, Esc = back.` : 'Click a highlighted card: a single action runs at once. Space = pass, F2 = to end of turn, F6 = to my turn.'}>
       <Keys
-        noModal
         onPrimary={picking ? () => go(picking) : pa.plain ? () => pass(pa.plain!) : null}
         onPassEnd={pa.end ? () => go(pa.end!) : null}
         onPassStack={pa.stack ? () => go(pa.stack!) : null}
@@ -621,6 +620,7 @@ function CardsPanel({ d, title, ix, respond }: { d: DecisionOf<'chooseCards'>; t
       <span className="muted">
         Selected {sel.length} (choose {need})
       </span>
+      {!onTable && sel.length > 0 && <strong className="picked-names">{sel.map((id) => labels[id]).join(', ')}</strong>}
       <button className="btn btn-primary" disabled={!ok} onClick={confirm}>
         Confirm
         <kbd className="kbd">Space</kbd>
@@ -651,8 +651,8 @@ function CardsPanel({ d, title, ix, respond }: { d: DecisionOf<'chooseCards'>; t
   }
   return (
     <>
-      <Shell kind="cards" title={ttl} hint={hidden ? 'Window hidden.' : 'Choose cards in the window.'}>
-        <Keys onPrimary={confirm} onCancel={cancel} />
+      <Shell kind="cards" peek={!hidden} title={ttl} hint={hidden ? 'Your picks are kept while you look around.' : 'Choose cards in the window.'}>
+        <Keys ownModal={!hidden} onPrimary={confirm} onCancel={cancel} />
         {hidden ? (
           actions
         ) : (
@@ -661,13 +661,11 @@ function CardsPanel({ d, title, ix, respond }: { d: DecisionOf<'chooseCards'>; t
           </span>
         )}
         <div className="row gap">
-          <button className="btn btn-sm" onClick={() => setHidden(!hidden)}>
-            {hidden ? 'Show cards' : 'Hide window'}
-          </button>
+          <TableToggle hidden={hidden} set={setHidden} />
         </div>
       </Shell>
       {!hidden && (
-        <Modal title={`${ttl} - choose ${need}`} footer={actions} wide>
+        <Modal title={`${ttl} - choose ${need}`} footer={<div className="row gap wrap">{actions}<TableToggle hidden={false} set={setHidden} /></div>} wide>
           <CardPicker ids={d.from} onPick={(id) => ix.onObjectClick(id)} />
         </Modal>
       )}
@@ -675,10 +673,20 @@ function CardsPanel({ d, title, ix, respond }: { d: DecisionOf<'chooseCards'>; t
   );
 }
 
+/** Put a choosing window aside to look at the table (graveyards, boards...), and bring it back. Picks are kept. */
+function TableToggle({ hidden, set }: { hidden: boolean; set(h: boolean): void }) {
+  return (
+    <button type="button" className={cx('btn', hidden && 'btn-primary')} onClick={() => set(!hidden)}>
+      {hidden ? 'Back to the cards' : 'Look at the table'}
+    </button>
+  );
+}
+
 // --------------------------------------------------------------- arrange ----
 function ArrangePanel({ d, title, respond }: { d: ArrangeDecision; title: string; respond: Respond }) {
   const [st, setSt] = useState<ArrangeState>(() => initArrange(d));
   const [drag, setDrag] = useState<string | null>(null);
+  const [hidden, setHidden] = useState(false);
   const errs = validateArrange(d, st);
   const confirm = () => !errs.length && respond({ kind: 'arrange', piles: arrangeResponse(d, st) });
   const order = [...d.piles.map((p) => p.id)];
@@ -752,7 +760,7 @@ function ArrangePanel({ d, title, respond }: { d: ArrangeDecision; title: string
     </div>
   );
   const footer = (
-    <div className="row gap">
+    <div className="row gap wrap">
       {errs.map((e, i) => (
         <span key={i} className="warn-line">
           {e}
@@ -761,20 +769,21 @@ function ArrangePanel({ d, title, respond }: { d: ArrangeDecision; title: string
       <button className="btn btn-primary" disabled={errs.length > 0} onClick={confirm}>
         Confirm
       </button>
+      <TableToggle hidden={hidden} set={setHidden} />
     </div>
   );
   return (
     <>
-      <Shell kind="arrange" title={title || 'Arrange cards'} hint="Drag cards between piles, or click a card to move it to the next pile.">
-        <Keys onPrimary={confirm} />
+      <Shell kind="arrange" peek={!hidden} title={title || 'Arrange cards'} hint="Drag cards between piles, or click a card to move it to the next pile.">
+        <Keys ownModal={!hidden} onPrimary={confirm} />
         {footer}
       </Shell>
-      <Modal title={<GameText text={title || 'Arrange cards'} />} footer={footer} wide>
+      {!hidden && <Modal title={<GameText text={title || 'Arrange cards'} />} footer={footer} wide>
         <div className="piles">
           {!mustPlaceAll(d) && col(null, 'Unassigned', st.pool, false)}
           {d.piles.map((p) => col(p.id, p.label, st.piles[p.id] ?? [], p.ordered, `${p.min === p.max ? p.min : `${p.min}-${p.max}`}${p.ordered ? ', first = top' : ''}`))}
         </div>
-      </Modal>
+      </Modal>}
     </>
   );
 }

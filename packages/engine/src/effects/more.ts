@@ -70,9 +70,17 @@ registerEffect('BecomeMonarch', {
 
 // Goad (701.15): until your next turn, the creature attacks each combat if able and attacks a player other than you if able (combat.ts goaders)
 registerEffect('Goad', {
-  handledParams: ['Defined', 'ValidTgts', 'TgtPrompt', 'TargetMin', 'TargetMax', 'Duration', 'TargetUnique', 'TargetsWithDifferentControllers'],
+  handledParams: ['Defined', 'ValidTgts', 'TgtPrompt', 'TargetMin', 'TargetMax', 'Duration', 'TargetUnique', 'TargetsWithDifferentControllers', 'NoLonger'],
   *resolve(ctx, ab) {
     const g = ctx.g;
+    // "Then each creature you control is no longer goaded." (Serene Sleuth)
+    if (ab.params.NoLonger === 'True') {
+      const ids = new Set(subjects(ctx, ab, 'Self').objects.map((o) => o.id));
+      for (const e of g.s.effects) if (e.mods.goadedBy && e.objs) e.objs = e.objs.filter((id) => !ids.has(id));
+      g.s.effects = g.s.effects.filter((e) => !(e.mods.goadedBy && e.objs && !e.objs.length));
+      g.touch();
+      return;
+    }
     const objs = subjects(ctx, ab, 'Self').objects.filter((o) => g.obj(o.id)?.zone === 'battlefield' && o.controller !== ctx.controller);
     if (!objs.length) return;
     addEffect(g, { controller: ctx.controller, source: ctx.source?.id, duration: ab.params.Duration === 'Permanent' ? 'forever' : 'yourNextTurn', objs: objs.map((o) => o.id), mods: { goadedBy: ctx.controller }, untilPlayer: ctx.controller });

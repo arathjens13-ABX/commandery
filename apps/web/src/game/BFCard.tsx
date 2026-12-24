@@ -1,6 +1,6 @@
 // Battlefield / hand / zone card tile with highlight, badges, context menu and hover preview.
 // Battlefield permanents are grouped (x5 lands, x7 tokens) and drawn as image tiles or, in text mode, compact chips.
-import type { ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
 import type { CardView, ObjectId } from '@commandery/shared';
 import { useImageSet } from '../cards/images';
 import { CardFrame, type CardSize } from '../components/CardFrame';
@@ -80,6 +80,7 @@ export function CardTile({ id, size = 'md', onClickOverride, extraClass, showBad
   const changedNow = (members ?? [id]).some((m) => g.changed.has(m));
   const dmg = (members ?? [id]).reduce((n, m) => n + (g.dmgDelta?.[m] ?? 0), 0);
   const entered = g.entered?.get(id);
+  const byMouse = useRef(false);
   const printedCard = useCardCache((s) => (g.view.objects[id]?.cardId ? s.byId[g.view.objects[id]!.cardId!] : undefined));
   const o = g.view.objects[id];
   if (!o) return null;
@@ -97,6 +98,10 @@ export function CardTile({ id, size = 'md', onClickOverride, extraClass, showBad
   const ptTitle = shift && face ? `Printed ${face.power}/${face.toughness}, now ${o.power}/${o.toughness}${o.damage ? ` with ${o.damage} damage` : ''}` : o.damage ? `${o.damage} damage marked` : undefined;
   const tag = g.tags[id];
   const chip = variant === 'chip';
+  // choosing cards or targets: say which ones are picked, to the eye and to screen readers
+  const choosing = g.view.pending?.mine && (g.view.pending.decision.kind === 'chooseCards' || g.view.pending.decision.kind === 'chooseTargets');
+  const picked = choosing && (hl === 'selected' || hl === 'legal' || hl === 'target') ? hl === 'selected' : undefined;
+  const activate = onClickOverride ?? (() => g.onObjectClick(id));
   const canDrag = !g.readOnly && !g.phone && !!g.you && (o.zone === 'hand' ? o.owner === g.you : o.zone === 'battlefield' ? o.controller === g.you : false);
   return (
     <div
@@ -131,17 +136,23 @@ export function CardTile({ id, size = 'md', onClickOverride, extraClass, showBad
       }
       data-count={count > 1 ? count : undefined}
       data-members={members && members.length > 1 ? members.join(' ') : undefined}
+      onPointerDown={() => (byMouse.current = true)}
+      onBlur={() => (byMouse.current = false)}
       onClick={(e) => {
         e.stopPropagation();
-        (onClickOverride ?? (() => g.onObjectClick(id)))();
+        activate();
       }}
       {...hoverProps(d, extraClass?.includes('hand-card') ? { above: true } : undefined)}
       {...trig}
       role="button"
       tabIndex={0}
       aria-label={count > 1 ? `${d.name} x${count}` : d.name}
+      aria-pressed={picked}
       onKeyDown={(e) => {
-        if (e.key === 'Enter') g.onObjectClick(id);
+        // Enter picks the card you tabbed to; right after a mouse click it is left to the panel, where it means confirm
+        if (e.key !== 'Enter' || byMouse.current) return;
+        e.stopPropagation();
+        activate();
       }}
     >
       {chip ? (
@@ -227,6 +238,13 @@ export function CardTile({ id, size = 'md', onClickOverride, extraClass, showBad
           {o.tapped && <span className="tap-glyph" title="Tapped">⟳</span>}
           {extra}
         </>
+      )}
+      {picked && (
+        <span className="pick-mark" aria-hidden>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M5 13l5 5 9-11" />
+          </svg>
+        </span>
       )}
       {dmg > 0 && (
         <span className="dmg-float" key={g.view.version} aria-hidden>

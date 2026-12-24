@@ -201,6 +201,7 @@ export function resolveDefined(ctx: Ctx, def: string | undefined, ownTargets?: T
       case 'Top_2_OfLibrary': case 'Top_3_OfLibrary': case 'Top_4_OfLibrary': case 'Top_5_OfLibrary': { for (const id of g.s.lists[ctx.controller].library.slice(-Number(d[4])).reverse()) { const o = g.obj(id); if (o) out.objects.push(o); } break; }
       case 'TopOfLibrary': { const id = g.s.lists[ctx.controller].library.at(-1); const o = id ? g.obj(id) : undefined; if (o) out.objects.push(o); break; }
       case 'ReplacedPlayer': { const pl = ctx.scratch.replacedPlayer as string | undefined; if (pl) out.players.push(pl as never); break; }
+      case 'ReplacedCardController': case 'ReplacedCardLKIController': { const o = (ctx.scratch.replacedOld ?? ctx.scratch.replacedCard) as GameObject | undefined; if (o) out.players.push(o.controller); break; }
       case 'ReplacedCard': case 'ReplacedTarget': { const o = (ctx.scratch.replacedCard as GameObject | undefined) ?? (ctx.event?.type === 'Immediate' && ctx.event.card ? g.obj(ctx.event.card) : undefined); if (o) out.objects.push(o); break; }
       case 'RememberedLKI': case 'DelayTriggerRememberedLKI': case 'DelayTriggerRemembered': remToResult(ctx, ctx.remembered, out); break;
       case 'Imprinted': remToResult(ctx, ctx.imprinted, out); break;
@@ -356,6 +357,8 @@ export function resolveDefined(ctx: Ctx, def: string | undefined, ownTargets?: T
         if (typeof pr === 'string') out.players.push(pr);
         break;
       }
+      // "if evidence was collected" (Crimestopper Sprite): the card itself stands in for the collected cards when the optional cost was paid
+      case 'CastSA>Collected': { const o = ctx.source ?? ctx.sourceLki?.obj; if (o?.cast?.paid?.optionalCost) out.objects.push(o); break; }
       case 'Sacrificed': case 'SacrificedCards': case 'Discarded': case 'Exiled': case 'ExiledCards': case 'Returned': case 'Cost': case 'Collected': case 'Beheld': {
         const key = d.startsWith('Sacrificed') ? 'sacrificed' : d === 'Discarded' ? 'discarded' : d === 'Collected' ? 'collected' : d === 'Beheld' ? 'beheld' : d === 'Returned' ? 'returned' : 'exiled';
         const ids = (ctx.scratch[key] as GameObject[] | undefined) ?? [];

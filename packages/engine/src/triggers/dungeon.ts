@@ -21,7 +21,7 @@ registerTrigger('TakesInitiative', {
 
 // "Whenever you become the monarch" (Custodi Lich, Knights of the Black Rose)
 registerTrigger('BecomeMonarch', {
-  handledParams: ['ValidPlayer'],
+  handledParams: ['ValidPlayer', 'BeginTurn'],
   events: ['BecomeMonarch'],
   matches(tc, ev) { return validPlayer(tc, ev, 'ValidPlayer', ev.player); },
 });

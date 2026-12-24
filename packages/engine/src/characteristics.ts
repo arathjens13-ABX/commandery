@@ -2,6 +2,7 @@
 // Results are memoised per state `ver` (bumped by G.touch()).
 import { addImplicitTargets } from '@commandery/shared';
 import { sharedKeywords } from './sharedKeywords.js';
+import { renameClashes } from './abilities.js';
 import type { Color, CardFace, ScriptAbility } from '@commandery/shared';
 import type { G } from './core.js';
 import type { GameObject, ContEffect, Mods } from './state.js';
@@ -361,12 +362,12 @@ function gainAbilitiesOf(g: G, e: EffInst, o: GameObject, c: Chars, p: Record<st
   }
   for (const x of pool) {
     const f = g.face(x);
-    if (p.GainsAbilitiesOf || p.GainsAbilitiesOfDefined) for (const ab of f.abilities) if (ab.kind === 'AB' && gainable(ab, p.GainsValidAbilities) && !c.abilities.some((a) => a.raw === ab.raw)) c.abilities.push(ab);
-    if (p.GainsTriggerAbsOf) for (const t of f.triggers) if (!c.triggers.some((a) => a.raw === t.raw)) c.triggers.push(t);
-    for (const [k, v] of Object.entries(f.svars)) if (!(k in c.svars)) c.svars[k] = v;
+    if (p.GainsAbilitiesOf || p.GainsAbilitiesOfDefined) for (const ab of f.abilities) if (ab.kind === 'AB' && gainable(ab, p.GainsValidAbilities) && !c.abilities.some((a) => a.raw === ab.raw)) c.abilities.push(grant(c, ab, f.svars, x.id));
+    if (p.GainsTriggerAbsOf) for (const t of f.triggers) if (!c.triggers.some((a) => a.raw === t.raw)) c.triggers.push(grant(c, t, f.svars, x.id));
   }
 }
 
+const COLOR_WORD: Record<string, string> = { W: 'White', U: 'Blue', B: 'Black', R: 'Red', G: 'Green' };
 function applyInstLayerPart(g: G, e: EffInst, o: GameObject, c: Chars, layer: string): void {
   const m = e.mods as Mods & { setPowerExpr?: string; setToughnessExpr?: string };
   const ev = (expr: string): number => {
@@ -420,18 +421,20 @@ function applyInstLayerPart(g: G, e: EffInst, o: GameObject, c: Chars, layer: st
       }
       const sp = e.st?.params;
       const addKw = m.addKeywords && sp?.SharedKeywordsZone ? sharedKeywords(g, e.controller, e.source, e.svars, m.addKeywords, sp.SharedKeywordsZone, sp.SharedRestrictions ?? 'Card') : m.addKeywords;
-      if (addKw) for (const k of addKw) if (k === 'Cascade' || !c.keywords.some((x) => x.toLowerCase() === k.toLowerCase())) c.keywords.push(k);
+      // "protection from the last chosen color" (Sanctuary Blade): the color chosen by the card granting it, not the one receiving it
+      const picked = addKw?.some((k) => k.includes('ChosenColor')) && e.source?.chosen.color;
+      const kwList = addKw && picked ? addKw.map((k) => k.replaceAll('Card.ChosenColor', `Card.${COLOR_WORD[picked]}`)) : addKw;
+      if (kwList) for (const k of kwList) if (k === 'Cascade' || !c.keywords.some((x) => x.toLowerCase() === k.toLowerCase())) c.keywords.push(k);
       if (m.gainedAbilities) {
-        for (const ab of m.gainedAbilities.abilities) if (!c.abilities.some((a) => a.raw === ab.raw)) c.abilities.push(ab);
-        for (const [k, v] of Object.entries(m.gainedAbilities.svars)) if (!(k in c.svars)) c.svars[k] = v;
+        for (const ab of m.gainedAbilities.abilities) if (!c.abilities.some((a) => a.raw === ab.raw)) c.abilities.push(grant(c, ab, m.gainedAbilities.svars, e.source?.id));
       }
       if (m.addScripts) {
-        for (const sc of m.addScripts) {
+        for (const scr of m.addScripts) {
+          const sc = { ...scr, ab: grant(c, scr.ab, scr.svars, e.source?.id) };
           if (sc.kind === 'SP' || sc.kind === 'AB') c.abilities.push(withHost(sc.ab, e.source?.id, sc.svars));
           else if (sc.kind === 'T') c.triggers.push(withHost(sc.ab, e.source?.id, sc.svars));
           else if (sc.kind === 'S') c.statics.push(sc.ab);
           else if (sc.kind === 'R') c.replacements.push(sc.ab);
-          Object.assign(c.svars, sc.svars);
         }
       }
       if (e.st) {
@@ -442,14 +445,13 @@ function applyInstLayerPart(g: G, e: EffInst, o: GameObject, c: Chars, layer: st
           for (const nm of p[key].split(/\s*&\s*/)) {
             const line = e.svars?.[nm.trim()] ?? (e.source ? g.face(e.source).svars[nm.trim()] : undefined);
             if (!line) continue;
-            const ab = parseInlineScript(line, kind);
-            if (ab) {
+            const parsed = parseInlineScript(line, kind);
+            if (parsed) {
+              const ab = grant(c, parsed, e.svars, e.source?.id);
               if (kind === 'T') c.triggers.push(withHost(ab, e.source?.id, e.svars));
               else if (kind === 'S') c.statics.push(ab);
               else if (kind === 'R') c.replacements.push(ab);
               else c.abilities.push(withHost(ab, e.source?.id, e.svars));
-              if (e.svars) for (const [k, v] of Object.entries(e.svars)) if (!(k in c.svars)) c.svars[k] = v;
-              else if (e.source) Object.assign(c.svars, {});
             }
           }
         };
@@ -639,8 +641,8 @@ function synthesizeKeywordScripts(g: G, o: GameObject, c: Chars): void {
     // "Encore:CardManaCost" / "Scavenge:CardManaCost" (Wire Surgeons, Young Deathclaws): the card's own mana cost
     const arg = keywordArg(k).replace(/\bCardManaCost\b/, (c.manaCost ?? '').replace(/\{([^}]+)\}/g, ' $1').trim() || '0');
     if (impl.abilities) for (const a of impl.abilities(g, o, arg, c)) c.abilities.push(a);
-    if (impl.triggers) for (const t of impl.triggers(g, o, arg)) { c.triggers.push(t.trigger); Object.assign(c.svars, t.svars); }
-    if (impl.statics) for (const t of impl.statics(g, o, arg)) { c.statics.push(t.st); Object.assign(c.svars, t.svars); }
+    if (impl.triggers) for (const t of impl.triggers(g, o, arg)) { c.triggers.push(grant(c, t.trigger, t.svars, 'kw')); }
+    if (impl.statics) for (const t of impl.statics(g, o, arg)) { c.statics.push(grant(c, t.st, t.svars, 'kw')); }
     if (impl.replacements) for (const t of impl.replacements(g, o, arg)) { c.replacements.push(t.repl); Object.assign(c.svars, t.svars); }
   }
 }
@@ -665,6 +667,15 @@ export function cardChars(g: G, id: string): Chars | undefined {
 }
 
 /** A granted ability that names its grantor ("OriginalHost") carries that card's id. */
+/** An ability another card gives this one, with that card's SVars. Names both use (TrigToken, X...) are renamed on the granted side,
+ *  so each ability keeps running its own script. */
+function grant(c: { svars: Record<string, string> }, ab: ScriptAbility, svars: Record<string, string> | undefined, source: string | undefined): ScriptAbility {
+  if (!svars) return ab;
+  const f = renameClashes({ abilities: [ab], triggers: [], statics: [], replacements: [], svars } as unknown as CardFace, c.svars, `g${source ?? ''}`);
+  for (const [k, v] of Object.entries(f.svars)) if (!(k in c.svars)) c.svars[k] = v;
+  return f.abilities[0];
+}
+
 function withHost<T extends { raw: string; params: Record<string, string> }>(ab: T, host: string | undefined, svars: Record<string, string> | undefined): T {
   const named = (t: string) => t.includes('OriginalHost');
   return host && (named(ab.raw) || Object.values(svars ?? {}).some(named)) ? { ...ab, params: { ...ab.params, OriginalHostId: host } } : ab;

@@ -65,6 +65,9 @@ export function spellSaMatches(tc: import('../registry.js').TrigCtx, ev: import(
     if (head === 'Instant' || head === 'Sorcery') { const ty = tc.g.def(o)?.faces[o.faceIndex ?? 0]?.types.cardTypes ?? []; if (!ty.includes(head)) return false; }
     return parts.every((pt) => {
       const m = /^ManaSpent ?(EQ|GE|LE)(\d+)$/.exec(pt);
+      // "a spell with one or more targets" (Voracious Bibliophile)
+      const nt = /^numTargets ?(EQ|GE|LE)(\d+)$/.exec(pt);
+      if (nt) { const it = tc.g.s.stack.find((i) => i.id === o.id); const k = it ? new Set(Object.values(it.targets).flat().map((t) => t.id)).size : 0; return nt[1] === 'EQ' ? k === +nt[2] : nt[1] === 'GE' ? k >= +nt[2] : k <= +nt[2]; }
       if (m) { const n = o.cast?.manaSpent ?? 0; return m[1] === 'EQ' ? n === +m[2] : m[1] === 'GE' ? n >= +m[2] : n <= +m[2]; }
       switch (pt) {
         case 'MayPlaySource': return !!o.cast?.via && o.cast.via === tc.source.id;

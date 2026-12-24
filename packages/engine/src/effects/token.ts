@@ -1,4 +1,4 @@
-import { evalNum } from '../values.js';
+import { evalNum, counterKey } from '../values.js';
 import { emit } from '../events.js';
 import { enterAttacking } from '../combat.js';
 import type { TargetRef } from '@commandery/shared';
@@ -30,7 +30,7 @@ export function* tokenPlan(g: import('../core.js').G, owner: import('@commandery
 
 import { atNextEndStep } from './combatMisc.js';
 registerEffect('Token', {
-  handledParams: ['TokenScript', 'TokenAmount', 'TokenOwner', 'TokenTapped', 'TokenAttacking', 'RememberTokens', 'ImprintTokens', 'AtEOT', 'LegacyImage', 'PumpKeywords', 'PumpDuration', 'TokenPower', 'TokenToughness', 'ValidTgts', 'Defined', 'AttachedTo', 'TgtPrompt', 'TokenBlocking', 'LockTokenScript'],
+  handledParams: ['TokenScript', 'TokenAmount', 'TokenOwner', 'TokenTapped', 'TokenAttacking', 'RememberTokens', 'ImprintTokens', 'AtEOT', 'LegacyImage', 'PumpKeywords', 'PumpDuration', 'TokenPower', 'TokenToughness', 'ValidTgts', 'Defined', 'AttachedTo', 'TgtPrompt', 'TokenBlocking', 'LockTokenScript', 'XMax', 'WithCountersType', 'WithCountersAmount'],
   aiKind: 'token',
   *resolve(ctx, ab) {
     const g = ctx.g;
@@ -59,6 +59,8 @@ registerEffect('Token', {
           }
           const tok = yield* createToken(g, face, td.id, ctrl ?? owner, { tapped: p.TokenTapped === 'True' });
           if (!tok) continue;
+          // "... with X +1/+1 counters on it" (Printlifter Ooze): there as it enters, so before anything looks at it
+          if (p.WithCountersType) { const k = counterKey(p.WithCountersType); const c = p.WithCountersAmount ? evalNum(ctx, p.WithCountersAmount) : 1; if (c > 0) { tok.counters[k] = (tok.counters[k] ?? 0) + c; g.touch(); } }
           if (p.RememberTokens === 'True') ctx.remembered.push(tok.id);
           if (p.ImprintTokens === 'True') ctx.imprinted.push(tok.id);
           // "create a Monster Role token attached to target creature" (Roles, Aura tokens)

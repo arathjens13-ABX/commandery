@@ -298,7 +298,7 @@ function beginTurn(g: G): void {
     (s.lastTurnAttacked ??= {})[s.activePlayer] = atk;
   }
   s.prevActive = s.activePlayer;
-  s.turnInfo = newTurnInfo();
+  s.turnInfo = newTurnInfo(s.monarch);
   // "the number of untapped lands they controlled at the beginning of this turn" (Power Surge)
   { const t = (s.turnInfo.tally ??= {}); t[`surge:${s.activePlayer}`] = g.battlefieldOf(s.activePlayer).filter((o) => !o.tapped && chars(g, o).types.includes('land')).length; }
   s.stormCount = 0;

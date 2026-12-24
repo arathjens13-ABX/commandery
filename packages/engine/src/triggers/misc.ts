@@ -75,7 +75,8 @@ registerTrigger('CounterAdded', {
 });
 // Attacker$ True/False: "becomes tapped, if it isn't being declared as an attacker" (Verity Circle, Rhoda)
 registerTrigger('Taps', { handledParams: ['ValidCard', 'Attacker'], events: ['Taps'], matches(tc, ev) { const a = tc.trig.params.Attacker; if (a && (a === 'True') !== !!ev.extra?.attacker) return false; return validCard(tc, ev); } });
-registerTrigger('Untaps', { handledParams: ['ValidCard'], events: ['Untaps'], matches(tc, ev) { return validCard(tc, ev); } });
+// Phase$ Untap: "becomes untapped during your untap step" (The Ninth Doctor)
+registerTrigger('Untaps', { handledParams: ['ValidCard', 'Phase'], events: ['Untaps'], matches(tc, ev) { return (!tc.trig.params.Phase || tc.g.s.step === tc.trig.params.Phase.toLowerCase()) && validCard(tc, ev); } });
 registerTrigger('AbilityResolves', {
   handledParams: ['ValidSource', 'ValidSpellAbility'],
   events: ['AbilityResolves'],
@@ -105,6 +106,21 @@ registerTrigger('TapsForMana', {
       if (!prod.length) return false;
     }
     return true;
+  },
+});
+// "Whenever a land's ability causes you to add one or more mana of the chosen color" (Caged Sun): lands make mana with mana
+// abilities, so this is read from the same event as TapsForMana; the "!ManaAbility" half matches nothing
+registerTrigger('ManaAdded', {
+  handledParams: ['ValidSource', 'ValidSA', 'Produced', 'Player', 'Static'],
+  events: ['TapsForMana'],
+  matches(tc, ev) {
+    const p = tc.trig.params;
+    if (p.ValidSA && p.ValidSA !== 'SpellAbility.ManaAbility') return false;
+    if (p.ValidSource && !validCard(tc, ev, 'ValidSource')) return false;
+    if (p.Player && !validPlayer(tc, ev, 'Player', ev.player)) return false;
+    const prod = (ev.extra?.produced as string[] | undefined) ?? [];
+    if (p.Produced === 'ChosenColor') return !!tc.source.chosen.color && prod.includes(tc.source.chosen.color);
+    return prod.length > 0;
   },
 });
 registerTrigger('LandPlayed', { handledParams: ['ValidCard', 'ValidPlayer', 'ValidSA'], events: ['LandPlayed'], matches(tc, ev) { return validCard(tc, ev) && validPlayer(tc, ev, 'ValidPlayer', ev.player) && (!tc.trig.params.ValidSA || spellSaMatches(tc, ev, tc.trig.params.ValidSA)); } });

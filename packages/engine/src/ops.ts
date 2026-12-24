@@ -10,6 +10,7 @@ import type { Gen } from './util.js';
 import { chars, hasKeyword, type Chars } from './characteristics.js';
 import { emit } from './events.js';
 import { applyReplacements } from './replace.js';
+import { runAfterMove, type AfterMove } from './replacements/moved.js';
 import { applyLifeGainReplacements, applyAmountReplacements, applyLifeReduced } from './replacements/lifeGain.js';
 import { matchesFilter, filterCtxFor } from './filters.js';
 import { keywordName, keywordArg } from './registry.js';
@@ -126,6 +127,7 @@ export function* moveObject(g: G, id: ObjectId, to: ZoneName, opts: MoveOpts = {
     ev = r.ev;
     dest = ev.to ?? dest;
   }
+  const after = ev.extra?.after as AfterMove | undefined;
   // 903.9b: commander that would be put into hand or library may go to the command zone instead
   if (old.commanderKey && (dest === 'hand' || dest === 'library') && !opts.noCommanderReplacement && !opts.raw && from !== 'command') {
     const cn = g.face(old).name;
@@ -185,6 +187,7 @@ export function* moveObject(g: G, id: ObjectId, to: ZoneName, opts: MoveOpts = {
       if (h && h.zone === 'exile') yield* moveObject(g, hid as ObjectId, (origin || 'battlefield') as ZoneName, {});
     }
   }
+  if (after && moved) yield* runAfterMove(g, after, old, moved);
   return moved;
 }
 

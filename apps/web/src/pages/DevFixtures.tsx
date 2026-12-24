@@ -191,6 +191,12 @@ export function withDemoBoard(view: GameView): GameView {
     for (let k = 0; k < (i === 0 ? 4 : 2); k++) add(p.id, 'battlefield', k % 2 ? 'Island' : 'Forest', 'Basic Land', ['land'], { tapped: k === 0 });
     add(p.id, 'graveyard', 'Lightning Bolt', 'Instant', ['instant']);
     if (i < 2) add(p.id, 'exile', 'Swords to Plowshares', 'Instant', ['instant']);
+    // exiled face down by someone else: the server sends no name, card or type for it
+    if (i === 2) {
+      const id = `bd${n++}`;
+      objects[id] = { id, owner: p.id, controller: p.id, zone: 'exile', faceIndex: 0, faceDown: true, tapped: false, summoningSick: false, isToken: false, isCommander: false, damage: 0, counters: {}, keywords: [], attachments: [] };
+      zones[p.id] = { ...zones[p.id]!, exile: [...zones[p.id]!.exile, id] };
+    }
   });
   return { ...view, objects, zones };
 }
@@ -219,6 +225,21 @@ export function withDemoStats(view: GameView, step: number): GameView {
 export function withDrawPrompt(view: GameView): GameView {
   if (!view.you) return view;
   return { ...view, step: 'draw', pending: { player: view.you, mine: true, decision: { id: 'd-draw', player: view.you, prompt: 'Draw your card for the turn', kind: 'chooseOption', purpose: 'turnDraw', options: [{ id: 'draw', label: 'Draw a card' }], min: 1, max: 1, cancellable: false } as never } };
+}
+
+/** `&search=N`: a library search window over 14 cards, pick up to N (a tutor or fetch land). Use with f=chooseCards. */
+export function withDemoSearch(view: GameView, max: number): GameView {
+  if (!view.you || !view.pending?.mine) return view;
+  const base = Object.values(view.objects).filter((o) => o.cardId && !o.isToken);
+  if (!base.length) return view;
+  const objects = { ...view.objects };
+  const from = Array.from({ length: 14 }, (_, i) => {
+    const id = `lib${i}`;
+    objects[id] = { ...base[i % base.length]!, id, zone: 'library', owner: view.you!, controller: view.you!, tapped: false, attachments: [], counters: {}, damage: 0 };
+    return id;
+  });
+  const decision = { ...view.pending.decision, kind: 'chooseCards', purpose: 'search', prompt: 'Search your library', from, min: 0, max, cancellable: false } as never;
+  return { ...view, objects, pending: { ...view.pending, decision } };
 }
 
 /** `?play=1` step 2: I play a land and cast Lightning Bolt; an opponent's Sol Ring resolves onto their battlefield. */
@@ -555,6 +576,7 @@ export function DevFixturesPage() {
   }
   if (fx4 && params.get('symbols') === '1') fx4 = { ...fx4, view: withDemoSymbols(fx4.view) };
   if (fx4 && params.get('blocks') === '1') fx4 = { ...fx4, view: withDemoBlocks(fx4.view) };
+  if (fx4 && Number(params.get('search')) > 0) fx4 = { ...fx4, view: withDemoSearch(fx4.view, Number(params.get('search'))) };
   if (fx4 && params.get('draw') === '1') fx4 = { ...fx4, view: withDrawPrompt(fx4.view) };
   // `&plan=1`: the pay-mana fixture says what auto pay would tap (the first two sources)
   if (fx4 && params.get('plan') === '1' && fx4.view.pending?.mine && fx4.view.pending.decision.kind === 'payMana' && 'sources' in fx4.view.pending.decision) {
