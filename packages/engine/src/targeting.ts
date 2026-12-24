@@ -369,7 +369,7 @@ export function recheckTargets(ctx: Ctx, abs: { key: string; ab: ScriptAbility }
 // changedBy: the name of the permanent whose ability changed these targets (Psychic Battle doesn't retrigger itself)
 export function announceTargets(g: G, item: import('./state.js').StackItem, crime = true, changedBy?: string): void {
   for (const ts of Object.values(item.targets)) {
-    for (const t of ts) if (t.kind === 'object') emit(g, { type: 'BecomesTarget', card: t.id, player: item.controller, source: item.sourceId, extra: { itemId: item.id } });
+    for (const t of ts) if (t.kind === 'object') emit(g, { type: 'BecomesTarget', card: t.id, target: { kind: 'object', id: t.id }, player: item.controller, source: item.sourceId, extra: { itemId: item.id } });
   }
   // "Whenever one or more creatures you control become the target of ..." / "Whenever a player chooses one or more targets": once per item
   const all = Object.values(item.targets).flat();

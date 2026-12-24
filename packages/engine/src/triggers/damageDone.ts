@@ -43,9 +43,19 @@ for (const m of ['DamageDone', 'DamageDoneOnce', 'DamageDealtOnce']) {
         if (aimed.length !== 1 || aimed[0] !== ev.target?.id) return false;
       }
       if (!once || !ev.isCombat || !ev.target) return true;
+      // one trigger per damaged object or player ("is dealt damage"), or per damaging creature ("deals damage": DamageDealtOnce)
+      const dealt = m === 'DamageDealtOnce';
       const t = (tc.g.s.turnInfo.tally ??= {});
-      const key = onceKey(tc, ev, 'once');
-      if (t[key]) return false;
+      const key = onceKey(tc, dealt ? { ...ev, target: { kind: 'object', id: ev.source ?? '' } } : ev, 'once');
+      if (t[key]) {
+        // the rest of the simultaneous damage adds to "that much damage" and to "those creatures"
+        const queued = tc.g.s.pending.find((x) => x.source === tc.source.id && x.trigger.raw === tc.trig.raw && (dealt ? x.event.source === ev.source : x.event.target?.id === ev.target!.id));
+        if (queued) {
+          const sources = [...((queued.event.extra?.sources as string[] | undefined) ?? [queued.event.source ?? '']), ev.source ?? ''];
+          queued.event = { ...queued.event, amount: (queued.event.amount ?? 0) + (ev.amount ?? 0), extra: { ...queued.event.extra, sources } };
+        }
+        return false;
+      }
       t[key] = 1;
       return true;
     },
@@ -63,7 +73,11 @@ registerTrigger('DamageAll', {
     const g = tc.g;
     const key = onceKey(tc, ev, 'dmgall');
     const t = (g.s.turnInfo.tally ??= {});
-    if (t[key]) return false;
+    if (t[key]) {
+      const queued = g.s.pending.find((x) => x.source === tc.source.id && x.trigger.raw === tc.trig.raw && x.event.target?.id === ev.target!.id);
+      if (queued) queued.event = { ...queued.event, amount: (queued.event.amount ?? 0) + (ev.amount ?? 0), extra: { ...queued.event.extra, sources: [...((queued.event.extra?.sources as string[] | undefined) ?? [queued.event.source ?? '']), ev.source ?? ''] } };
+      return false;
+    }
     t[key] = 1;
     return true;
   },
