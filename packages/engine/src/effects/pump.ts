@@ -1,7 +1,7 @@
 import { onlyTargetedPlayers, markExileIfDies } from './util.js';
 import { registerEffect } from '../registry.js';
 import { sharedKeywords } from '../sharedKeywords.js';
-import { addEffect, durationFromForge } from '../effectsUtil.js';
+import { addEffect, lasting } from '../effectsUtil.js';
 import { subjects, num } from './util.js';
 import { matchesFilter, filterCtxFor, filterCtxOf } from '../filters.js';
 import type { Mods } from '../state.js';
@@ -53,7 +53,7 @@ function* pumpBody(ctx: Parameters<typeof num>[0], ab: Parameters<typeof num>[1]
     const pk = (p.KW ?? '').match(/Protection:Player\.PlayerUID_ChosenPlayerUID/) && p.DefinedKW === 'ChosenPlayer' ? (ctx.source ?? ctx.sourceLki?.obj)?.chosen.player : undefined;
     if (pk) for (const who of subj.players) { const pp = (ctx.g.s.turnInfo.playerProt ??= {}); if (!(pp[who] ??= []).includes(pk)) pp[who].push(pk); ctx.g.log(`${ctx.g.pn(who)} gains protection from ${ctx.g.pn(pk)} until end of turn.`); }
     if (/(^|&\s*)Protection from everything/.test(p.KW ?? '')) for (const who of subj.players) {
-      addEffect(ctx.g, { controller: who, source: ctx.source?.id, duration: durationFromForge(p.Duration), mods: {}, untilPlayer: who });
+      addEffect(ctx.g, { controller: who, source: ctx.source?.id, ...lasting(p.Duration), mods: {}, untilPlayer: who });
       ctx.g.s.effects[ctx.g.s.effects.length - 1].protectsPlayer = who;
       ctx.g.log(`${ctx.g.pn(who)} gains protection from everything.`);
     }
@@ -65,7 +65,7 @@ function* pumpBody(ctx: Parameters<typeof num>[0], ab: Parameters<typeof num>[1]
         const m = modsFrom(ctx, { ...ab, params: { ...p, NumAtt: p.NumAtt === 'Double' ? String(Math.max(0, c.power ?? 0)) : p.NumAtt, NumDef: p.NumDef === 'Double' ? String(Math.max(0, c.toughness ?? 0)) : p.NumDef } } as typeof ab);
         if (p.NumAtt === undefined) delete m.addPower;
         if (p.NumDef === undefined) delete m.addToughness;
-        addEffect(ctx.g, { controller: ctx.controller, source: ctx.source?.id, duration: durationFromForge(p.Duration), objs: [o.id], mods: m, untilPlayer: ctx.controller });
+        addEffect(ctx.g, { controller: ctx.controller, source: ctx.source?.id, ...lasting(p.Duration), objs: [o.id], mods: m, untilPlayer: ctx.controller });
       }
       return;
     }
@@ -90,7 +90,7 @@ function* pumpBody(ctx: Parameters<typeof num>[0], ab: Parameters<typeof num>[1]
       if (!mods.addKeywords.length) delete mods.addKeywords;
       if (!Object.keys(mods).length) return;
     }
-    addEffect(ctx.g, { controller: ctx.controller, source: ctx.source?.id, duration: durationFromForge(ab.params.Duration), objs: objs.map((o) => o.id), mods, untilPlayer: ctx.controller });
+    addEffect(ctx.g, { controller: ctx.controller, source: ctx.source?.id, ...lasting(ab.params.Duration), objs: objs.map((o) => o.id), mods, untilPlayer: ctx.controller });
   }
 }
 
@@ -119,6 +119,6 @@ registerEffect('PumpAll', {
     }
     // "gain each of these abilities that a creature you control has" (Odric, Concerted Effort): fixed as it resolves
     if (mods.addKeywords && ab.params.SharedKeywordsZone) mods.addKeywords = sharedKeywords(ctx.g, ctx.controller, ctx.source, ctx.svars, mods.addKeywords, ab.params.SharedKeywordsZone, ab.params.SharedRestrictions ?? 'Card');
-    addEffect(ctx.g, { controller: ctx.controller, source: ctx.source?.id, duration: durationFromForge(ab.params.Duration), objs: objs.map((o) => o.id), mods, untilPlayer: ctx.controller });
+    addEffect(ctx.g, { controller: ctx.controller, source: ctx.source?.id, ...lasting(ab.params.Duration), objs: objs.map((o) => o.id), mods, untilPlayer: ctx.controller });
   },
 });
