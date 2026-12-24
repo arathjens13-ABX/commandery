@@ -367,6 +367,7 @@ function gainAbilitiesOf(g: G, e: EffInst, o: GameObject, c: Chars, p: Record<st
   }
 }
 
+const COLOR_WORD: Record<string, string> = { W: 'White', U: 'Blue', B: 'Black', R: 'Red', G: 'Green' };
 function applyInstLayerPart(g: G, e: EffInst, o: GameObject, c: Chars, layer: string): void {
   const m = e.mods as Mods & { setPowerExpr?: string; setToughnessExpr?: string };
   const ev = (expr: string): number => {
@@ -420,7 +421,10 @@ function applyInstLayerPart(g: G, e: EffInst, o: GameObject, c: Chars, layer: st
       }
       const sp = e.st?.params;
       const addKw = m.addKeywords && sp?.SharedKeywordsZone ? sharedKeywords(g, e.controller, e.source, e.svars, m.addKeywords, sp.SharedKeywordsZone, sp.SharedRestrictions ?? 'Card') : m.addKeywords;
-      if (addKw) for (const k of addKw) if (k === 'Cascade' || !c.keywords.some((x) => x.toLowerCase() === k.toLowerCase())) c.keywords.push(k);
+      // "protection from the last chosen color" (Sanctuary Blade): the color chosen by the card granting it, not the one receiving it
+      const picked = addKw?.some((k) => k.includes('ChosenColor')) && e.source?.chosen.color;
+      const kwList = addKw && picked ? addKw.map((k) => k.replaceAll('Card.ChosenColor', `Card.${COLOR_WORD[picked]}`)) : addKw;
+      if (kwList) for (const k of kwList) if (k === 'Cascade' || !c.keywords.some((x) => x.toLowerCase() === k.toLowerCase())) c.keywords.push(k);
       if (m.gainedAbilities) {
         for (const ab of m.gainedAbilities.abilities) if (!c.abilities.some((a) => a.raw === ab.raw)) c.abilities.push(ab);
         for (const [k, v] of Object.entries(m.gainedAbilities.svars)) if (!(k in c.svars)) c.svars[k] = v;
