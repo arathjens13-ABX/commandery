@@ -105,7 +105,7 @@ registerTrigger('CounterRemoved', {
 });
 
 registerTrigger('AttackersDeclaredOneTarget', {
-  handledParams: ['AttackedTarget', 'ValidAttackers', 'AttackingPlayer'],
+  handledParams: ['AttackedTarget', 'ValidAttackers', 'AttackingPlayer', 'ValidAttackersAmount'],
   events: ['AttackersDeclared'],
   matches(tc, ev) {
     const p = tc.trig.params;
@@ -118,6 +118,9 @@ registerTrigger('AttackersDeclaredOneTarget', {
     const targets = new Set(ids.map((id) => { const a = combat.attackers.find((x) => x.id === id); return a ? `${a.target.kind}:${a.target.id}` : ''; }));
     if (targets.size !== 1) return false;
     const a0 = combat.attackers.find((x) => x.id === ids[0])!;
+    // "attacks a player alone" (EQ1) / "two or more creatures attack" (GE2): counted on that one target
+    const m = /^(EQ|GE)(\d+)$/.exec(p.ValidAttackersAmount ?? '');
+    if (m && !(m[1] === 'EQ' ? ids.length === +m[2] : ids.length >= +m[2])) return false;
     if (!p.AttackedTarget) return true;
     const cand = a0.target.kind === 'player' ? a0.target.id : tc.g.obj(a0.target.id);
     return !!cand && matchesFilter(fc, p.AttackedTarget, cand);

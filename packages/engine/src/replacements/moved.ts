@@ -37,6 +37,11 @@ registerReplacement('Moved', {
     const spec = p.ValidCard ?? p.ValidLKI;
     if (spec && !matchesFilter(fc(rc, ev), spec.replace(/\+inZone\w+/g, ''), obj)) return false;
     if (p.Discard === 'True' && (ev.extra?.opts as MoveOpts | undefined)?.cause !== 'discard') return false;
+    // "If a spell or ability an opponent controls causes you to discard it" (Loxodon Smiter): not a cost, not the cleanup step
+    if (p.ValidCause === 'SpellAbility.OppCtrl') {
+      const by = rc.g.resolvingCtrl;
+      if (!by || (ev.extra?.opts as MoveOpts | undefined)?.asCost || !rc.g.opponents(obj.controller).includes(by as PlayerId)) return false;
+    }
     // "if it would be put into your graveyard from anywhere and it wasn't cycled" (Abandoned Sarcophagus)
     if (p.Cycling !== undefined && !!(ev.extra?.opts as MoveOpts | undefined)?.cycling !== (p.Cycling === 'True')) return false;
     // "Creature cards in graveyards and libraries can't enter the battlefield" (Grafdigger's Cage, Worms of the Earth)
