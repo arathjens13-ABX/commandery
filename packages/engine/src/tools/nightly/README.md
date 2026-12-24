@@ -8,7 +8,8 @@ GitHub Actions minutes are used: it runs wherever you start it.
 
 Options: `--workers N` (default: all cores), `--hang 60` (seconds without progress before a game counts as frozen).
 
-**Games.** Decks favour the cards played least so far (counts are kept from run to run), one seat in four is a precon, and in half
+**Games.** Decks favour the cards played least so far (counts are kept from run to run), one seat in four is a precon, most seats are
+played by hard bots (the rest normal or easy), and in half
 of the games the bots also try random legal plays. Games are deterministic: the saved spec replays the same game on the same code.
 
 **What is checked.** Crashes, freezes, endless turns, refused answers; table rules (cards in two places, vanished cards, creatures

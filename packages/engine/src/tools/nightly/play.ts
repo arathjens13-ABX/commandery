@@ -74,6 +74,7 @@ export function playGame(db: CardDatabase, spec: GameSpec, opt: PlayOptions = {}
   const pick = picker(spec.seed + ':play');
   const cfg = configOf(db, spec);
   const rep: GameReport = { problems: [], played: [], checks: {}, effects: {}, turns: 0, decisions: 0, ended: 'broken', ms: 0 };
+  const bot = (g: GameImpl, who: PlayerId): DecisionResponse => botRespond(g, who, spec.levels?.[cfg.seats.findIndex((x) => x.id === who)] ?? 'normal');
   const played = new Set<string>();
   const once = new Set<string>();
   let game: GameImpl | null = null;
@@ -148,7 +149,7 @@ export function playGame(db: CardDatabase, spec: GameSpec, opt: PlayOptions = {}
       const src = p.decision.sourceId ? g.obj(p.decision.sourceId) : undefined;
       beat(`${p.decision.kind}${src ? ` for ${g.nameOf(src)}` : ''}: ${p.decision.prompt}`);
       if (p.decision.kind === 'priority' && pick(12) === 0) {
-        const c = probeCancel(game, who, pick(3), pick, botRespond);
+        const c = probeCancel(game, who, pick(3), pick, bot);
         if (c.problem) problem('undo', normalise(c.problem.replace(/".*"/, 'an action')), /"(?:Cast |Activate )?([^":]+)/.exec(c.problem)?.[1] ?? '', `${c.problem} ${c.detail ?? ''}`);
         if (c.attempted) continue;
       }
@@ -157,7 +158,7 @@ export function playGame(db: CardDatabase, spec: GameSpec, opt: PlayOptions = {}
         r = wildResponse(p.decision, pick);
         if (r && validateResponse(g, p.decision, game.pendingAux(), r) !== null) r = null;
       }
-      r ??= botRespond(game, who);
+      r ??= bot(game, who);
       if (r.kind === 'action' && p.decision.kind === 'priority') {
         const id = r.actionId;
         const a = p.decision.actions.find((x) => x.id === id);

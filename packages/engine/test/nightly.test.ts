@@ -1,9 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import { sentences, plainText, wrongTargets, type Snap } from '../src/tools/nightly/checks.js';
 import { absorb, emptyState, keyOf, parseIgnore, renderList, retestJobs, settle, suspicious, type Job } from '../src/tools/nightly/store.js';
-import type { GameReport, Problem } from '../src/tools/nightly/play.js';
-import { errorSig } from '../src/tools/nightly/play.js';
-import type { GameSpec } from '../src/tools/nightly/decks.js';
+import { errorSig, playGame, type GameReport, type Problem } from '../src/tools/nightly/play.js';
+import { discoverySpec, focusSpec, makePool, type GameSpec } from '../src/tools/nightly/decks.js';
+import { loadDbSync, loadPrecons } from '../src/tools/shared.js';
 import type { StackItem } from '../src/state.js';
 
 const spec: GameSpec = { seed: 's', wild: false, decks: [] };
@@ -93,4 +93,23 @@ describe('nightly: the list', () => {
     e.stack = 'Error: no such object o512\n    at G.mustObj (/r/packages/engine/src/core.ts:71:20)';
     expect(errorSig(e).sig).toBe('no such object oN in G.mustObj (core.ts)');
   });
+});
+
+describe('nightly: games', () => {
+  it('builds the same game from the same seed, with a bot level per seat and mostly hard bots', () => {
+    const pool = makePool(loadDbSync(), loadPrecons());
+    expect(discoverySpec(pool, {}, 'x1')).toEqual(discoverySpec(pool, {}, 'x1'));
+    const levels = Array.from({ length: 40 }, (_, i) => { const s = discoverySpec(pool, {}, `x${i}`); expect(s.levels).toHaveLength(s.decks.length); return s.levels!; }).flat();
+    expect(new Set(levels)).toEqual(new Set(['easy', 'normal', 'hard']));
+    expect(levels.filter((l) => l === 'hard').length).toBeGreaterThan(levels.length / 2);
+    expect(focusSpec(pool, 'Opt', 'f')!.levels).toHaveLength(2);
+  }, 60_000);
+  it('plays the same game twice, at every level', () => {
+    const db = loadDbSync();
+    const base = focusSpec(makePool(db, loadPrecons()), 'Lightning Bolt', 'twice')!;
+    for (const l of ['easy', 'normal', 'hard'] as const) {
+      const once = () => { const r = playGame(db, { ...base, levels: [l, l] }); return { ...r, ms: 0 }; };
+      expect(once()).toEqual(once());
+    }
+  }, 60_000);
 });
