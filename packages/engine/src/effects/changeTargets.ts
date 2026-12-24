@@ -37,7 +37,7 @@ registerEffect('ChangeTargets', {
       // "the new target must be another creature / a player"
       const only = ab.params.TargetRestriction;
       if (only) {
-        const fc = filterCtxFor(g, ctx.controller, ctx.source, ctx.svars);
+        const fc = filterCtxFor(g, ctx.controller, ctx.source, ctx.svars); fc.event = ctx.event;
         needs = needs.map((n) => ({ ...n, legal: n.legal.filter((t) => { const c = t.kind === 'player' ? t.id : g.obj(t.id); return !!c && matchesFilter(fc, only, c); }) }));
         if (needs.some((n) => !n.legal.length)) continue;
       }

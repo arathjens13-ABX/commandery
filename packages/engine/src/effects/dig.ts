@@ -33,7 +33,7 @@ registerEffect('Dig', {
         g.s.revealed.push({ id: ++g.s.nextReveal, cards: top.map((o) => o.id), by: pl, to: 'all', reason: ctx.sourceName });
         g.log(`${g.pn(pl)} reveals ${top.map((o) => g.r(o)).join(', ')}.`);
       } else g.log(`${g.pn(pl)} looks at the top ${top.length} card${top.length > 1 ? 's' : ''} of their library.`);
-      const fc = filterCtxFor(g, pl, ctx.source, ctx.svars);
+      const fc = filterCtxFor(g, pl, ctx.source, ctx.svars); fc.event = ctx.event;
       fc.x = ctx.x; fc.scratch = ctx.scratch;
       if (!fc.targets) fc.targets = ctx.targets;
       if (!fc.remembered) fc.remembered = ctx.remembered;
@@ -130,7 +130,7 @@ registerEffect('DigMultiple', {
       g.s.revealed.push({ id: ++g.s.nextReveal, cards: top.map((o) => o.id), by: pl, to: 'all', reason: ctx.sourceName });
       g.log(`${g.pn(pl)} reveals ${top.map((o) => g.r(o)).join(', ')}.`);
     }
-    const fc = filterCtxFor(g, pl, ctx.source, ctx.svars);
+    const fc = filterCtxFor(g, pl, ctx.source, ctx.svars); fc.event = ctx.event;
     const kinds = (p.ChangeValid ?? 'Card').split(',').map((x) => x.trim());
     const taken: GameObject[] = [];
     for (const k of kinds) {
