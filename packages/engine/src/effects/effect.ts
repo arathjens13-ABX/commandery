@@ -20,7 +20,7 @@ import { matchesFilter, filterCtxFor, filterCtxOf } from '../filters.js';
 export const EFFECT_STATIC_PARAMS = ['RemoveLandTypes', 'Mode', 'Affected', 'AffectedDefined', 'AddPower', 'AddToughness', 'SetPower', 'SetToughness', 'AddKeyword', 'RemoveKeyword', 'RemoveAllAbilities', 'Description', 'EffectZone', 'AdjustLandPlays', 'AffectedZone', 'AddHiddenKeyword', 'SetMaxHandSize', 'RaiseMaxHandSize', 'AddType', 'RemoveCardTypes', 'Goad', 'AddTrigger', 'AddAbility', 'AddStaticAbility', 'AddSVar', 'GainControl', 'ControlVote'];
 
 registerEffect('Effect', {
-  handledParams: ['Stackable', 'StaticAbilities', 'Triggers', 'Duration', 'Name', 'RememberObjects', 'ImprintCards', 'EffectOwner', 'AILogic', 'Image', 'ValidTgts', 'Defined', 'SVars', 'Abilities', 'ReplacementEffects', 'Boon', 'RememberLKI', 'ExileOnMoved', 'SetChosenNumber', 'ForgetOnPhasedIn', 'ForgetOnMoved', 'AtEOT'],
+  handledParams: ['Stackable', 'StaticAbilities', 'Triggers', 'Duration', 'Name', 'RememberObjects', 'ImprintCards', 'EffectOwner', 'AILogic', 'Image', 'ValidTgts', 'Defined', 'SVars', 'Abilities', 'ReplacementEffects', 'Boon', 'RememberLKI', 'ExileOnMoved', 'SetChosenNumber', 'ForgetOnPhasedIn', 'ForgetOnMoved', 'AtEOT', 'sVars'],
   *resolve(ctx, ab) {
     // Oubliette-style "until CARDNAME leaves" phasing: the Phases effect locks it and sba.ts phases it back in
     if (ab.params.ForgetOnPhasedIn === 'True') return;

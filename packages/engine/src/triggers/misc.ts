@@ -108,6 +108,21 @@ registerTrigger('TapsForMana', {
     return true;
   },
 });
+// "Whenever a land's ability causes you to add one or more mana of the chosen color" (Caged Sun): lands make mana with mana
+// abilities, so this is read from the same event as TapsForMana; the "!ManaAbility" half matches nothing
+registerTrigger('ManaAdded', {
+  handledParams: ['ValidSource', 'ValidSA', 'Produced', 'Player', 'Static'],
+  events: ['TapsForMana'],
+  matches(tc, ev) {
+    const p = tc.trig.params;
+    if (p.ValidSA && p.ValidSA !== 'SpellAbility.ManaAbility') return false;
+    if (p.ValidSource && !validCard(tc, ev, 'ValidSource')) return false;
+    if (p.Player && !validPlayer(tc, ev, 'Player', ev.player)) return false;
+    const prod = (ev.extra?.produced as string[] | undefined) ?? [];
+    if (p.Produced === 'ChosenColor') return !!tc.source.chosen.color && prod.includes(tc.source.chosen.color);
+    return prod.length > 0;
+  },
+});
 registerTrigger('LandPlayed', { handledParams: ['ValidCard', 'ValidPlayer', 'ValidSA'], events: ['LandPlayed'], matches(tc, ev) { return validCard(tc, ev) && validPlayer(tc, ev, 'ValidPlayer', ev.player) && (!tc.trig.params.ValidSA || spellSaMatches(tc, ev, tc.trig.params.ValidSA)); } });
 registerTrigger('RingTemptsYou', { handledParams: ['ValidCard', 'ValidPlayer'], events: ['RingTemptsYou'], matches(tc, ev) { return validCard(tc, ev) && validPlayer(tc, ev, 'ValidPlayer', ev.player); } });
 // "Whenever you win a coin flip" (Krark's Thumb, Toothy and Zndrsplt): only called flips have a winner

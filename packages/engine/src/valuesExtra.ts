@@ -444,3 +444,5 @@ registerValue('Count$TriggeredPayingMana.B.R', (ctx) => {
   return (paid.B ?? 0) + (paid.R ?? 0);
 });
 registerValue('Spawner>TriggerCount$LifeAmount', (ctx) => evalNum(ctx, 'TriggerCount$LifeAmount'));
+// how many things the triggering spell targets (Voracious Bibliophile)
+registerValue('TriggeredSpellAbility>TargetedObjects$Amount', (ctx) => new Set(Object.values(ctx.g.s.stack.find((i) => i.id === ctx.event?.card)?.targets ?? {}).flat().map((t) => t.id)).size);
