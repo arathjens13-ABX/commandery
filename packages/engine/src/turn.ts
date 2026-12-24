@@ -210,8 +210,10 @@ function unspentBecomes(g: G, player: PlayerId): ManaSymbol | null {
 }
 
 export function emptyPools(g: G): void {
+  const burn = queryStatic(g, 'ManaBurn', null);
   for (const p of g.s.players) {
     const m = p.mana;
+    const had = burn ? MANA_SYMBOLS.reduce((a, sy) => a + m[sy], 0) : 0;
     // "If you would lose unspent mana, that mana becomes colorless / black / red instead" (Kruphix, Omnath, Ozai): nothing drains
     const becomes = unspentBecomes(g, p.id);
     if (becomes) {
@@ -236,6 +238,13 @@ export function emptyPools(g: G): void {
     if (!keep) delete p.persistentMana;
     if (!keepC) delete p.combatMana;
     p.spentHooks = undefined;
+    // Yurlok: unspent mana that drains takes that much life with it
+    const lost = burn ? had - MANA_SYMBOLS.reduce((a, sy) => a + m[sy], 0) : 0;
+    if (lost > 0 && !queryStatic(g, 'CantLoseLife', p.id) && !queryStatic(g, 'CantChangeLife', p.id)) {
+      p.life -= lost; p.lifeLost += lost;
+      g.log(`${g.pn(p.id)} loses ${lost} life (unspent mana).`);
+      emit(g, { type: 'LifeLost', player: p.id, amount: lost });
+    }
   }
   g.touch();
 }

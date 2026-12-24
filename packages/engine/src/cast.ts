@@ -1193,7 +1193,7 @@ function faceChars(g: G, obj: GameObject, fi: number): Chars {
 }
 
 export function totalCastSlots(g: G, player: PlayerId, opt: CastOption, x: number, kickerExtra: CostSlot[] = [], targets?: string[], onStack?: Chars): CostSlot[] {
-  if (opt.alt === 'free') return [];
+  if (opt.alt === 'free') return setCostFloor(g, player, opt.obj, []);
   let slots = [...opt.slots, ...kickerExtra];
   slots = resolveX(slots, x, x ? xColor(g.face(opt.obj)?.abilities.find((a) => a.kind === 'SP' && a.params.XColor)?.params.XColor) : undefined);
   slots = addGeneric(slots, commanderTax(g, player, opt.obj) + costModifiers(g, player, opt.obj, targets, opt.alt));
@@ -1221,7 +1221,20 @@ export function totalCastSlots(g: G, player: PlayerId, opt: CastOption, x: numbe
   else if (opt.alt !== 'facedown' && activeStatics(g, 'ManaConvert').some((sc) => sc.st.params.ManaConversion === 'White->AnyColor' && (sc.st.params.ValidPlayer === undefined || matchesFilter(staticFc(sc), sc.st.params.ValidPlayer, player)))) {
     slots = slots.map((sl): CostSlot => (sl.t === 'color' && sl.c !== 'W' ? { t: 'hybrid', opts: [sl.c, 'W'] } : sl));
   }
-  return slots;
+  return setCostFloor(g, player, opt.obj, slots);
+}
+
+/** "Each spell that would cost less than three mana costs three" (Trinisphere, Mode$ SetCost): applied after every other change. */
+function setCostFloor(g: G, player: PlayerId, obj: GameObject, slots: CostSlot[]): CostSlot[] {
+  let floor = 0;
+  for (const sc of activeStatics(g, 'SetCost')) {
+    const p = sc.st.params;
+    if (p.RaiseTo !== 'True' || (p.ValidCard && !matchesFilter(staticFc(sc), p.ValidCard, obj))) continue;
+    floor = Math.max(floor, parseInt(p.Amount ?? '0', 10) || 0);
+  }
+  if (!floor) return slots;
+  const total = slots.reduce((a, sl) => a + (sl.t === 'generic' ? sl.n : sl.t === 'x' ? 0 : sl.t === 'twobrid' ? 2 : 1), 0);
+  return total < floor ? addGeneric(slots.map((x) => ({ ...x })), floor - total) : slots;
 }
 
 function manaAsAnyType(g: G, player: PlayerId, obj: GameObject): 'color' | 'type' | null {

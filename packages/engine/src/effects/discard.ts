@@ -1,3 +1,4 @@
+import { queryStatic } from '../statics.js';
 import { registerEffect } from '../registry.js';
 import { moveObject } from '../ops.js';
 import { emit, emitDiscardedAll } from '../events.js';
@@ -12,6 +13,7 @@ registerEffect('Discard', {
     const g = ctx.g;
     const mode = ab.params.Mode ?? 'TgtChoose';
     for (const p of playersOf(ctx, ab, 'You')) {
+      if (queryStatic(g, 'CantDiscard', p, { causeController: ctx.controller })) continue;
       const fc = filterCtxFor(g, ctx.controller, ctx.source ?? ctx.sourceLki?.obj, ctx.svars); fc.event = ctx.event;
       fc.x = ctx.x; fc.scratch = ctx.scratch;
       if (!fc.targets) fc.targets = ctx.targets;

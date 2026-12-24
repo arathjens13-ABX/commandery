@@ -248,6 +248,48 @@ registerStatic('CanBlockIfShadow', {
   },
 });
 
+// "Tapped creatures you control can block as though they were untapped" (Masako): combat.canBlock
+registerStatic('BlockTapped', {
+  handledParams: ['ValidCard', 'EffectZone', 'ActiveZones', 'Secondary', 'Description', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone'],
+  applies(sc, subject) { return !!subject && typeof subject !== 'string' && matchSubject(sc, 'ValidCard', subject); },
+});
+// "CARDNAME can block Dragons as though it had reach" (Dragon Hunter)
+registerStatic('CanBlockIfReach', {
+  handledParams: ['ValidAttacker', 'ValidBlocker', 'EffectZone', 'ActiveZones', 'Secondary', 'Description', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone'],
+  applies(sc, subject, extra) {
+    const att = extra?.attacker as GameObject | undefined;
+    if (!att || !subject || typeof subject === 'string') return false;
+    const fc = staticFc(sc);
+    return matchesFilter(fc, sc.st.params.ValidBlocker ?? 'Creature', subject as GameObject) && matchesFilter(fc, sc.st.params.ValidAttacker ?? 'Creature', att);
+  },
+});
+// "Planeswalkers you control aren't put into their owners' graveyards for having 0 loyalty" (Sanctum Lurker)
+registerStatic('IgnorePlaneswalkerZeroLoyaltyRule', {
+  handledParams: ['ValidCard', 'EffectZone', 'ActiveZones', 'Secondary', 'Description', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone'],
+  applies(sc, subject) { return !!subject && typeof subject !== 'string' && matchSubject(sc, 'ValidCard', subject); },
+});
+// "other players can't gain control of [noncreature artifacts you control]" (Guardian Beast)
+registerStatic('CantGainControl', {
+  handledParams: ['ValidCard', 'EffectZone', 'ActiveZones', 'Secondary', 'Description', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone'],
+  applies(sc, subject) { return !!subject && typeof subject !== 'string' && matchSubject(sc, 'ValidCard', subject); },
+});
+// "Spells and abilities your opponents control can't cause you to discard cards" (Tamiyo, Collector of Tales)
+registerStatic('CantDiscard', {
+  handledParams: ['ValidPlayer', 'ValidCause', 'ForCost', 'EffectZone', 'ActiveZones', 'Secondary', 'Description', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone'],
+  applies(sc, subject, extra) {
+    if (typeof subject !== 'string' || !matchSubject(sc, 'ValidPlayer', subject)) return false;
+    const cc = extra?.causeController as string | undefined;
+    return !/OppCtrl/.test(sc.st.params.ValidCause ?? '') || (!!cc && sc.g.opponents(sc.controller).includes(cc));
+  },
+});
+// "As long as you have 0 or less life, all damage is dealt to you as though its source had infect" (Phyrexian Unlife)
+registerStatic('InfectDamage', {
+  handledParams: ['ValidTarget', 'EffectZone', 'ActiveZones', 'Secondary', 'Description', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone'],
+  applies(sc, subject) { return typeof subject === 'string' && matchSubject(sc, 'ValidTarget', subject); },
+});
+// "A player losing unspent mana causes that player to lose that much life" (Yurlok): turn.emptyPools
+registerStatic('ManaBurn', { handledParams: ['EffectZone', 'ActiveZones', 'Secondary', 'Description', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone'], applies() { return true; } });
+
 registerStatic('CantCrew', {
   handledParams: ['ValidCard', 'ValidSA'],
   applies: (sc, subject) => !!subject && typeof subject !== 'string' && matchSubject(sc, 'ValidCard', subject),

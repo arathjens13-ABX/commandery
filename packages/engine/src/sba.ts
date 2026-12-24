@@ -1,3 +1,6 @@
+import { matchesFilter } from './filters.js';
+import { staticFc } from './statics/common.js';
+import { activeStatics } from './statics.js';
 // State-based actions (CR 704), commander rules (903.9, 903.10), players leaving the game (800.4), game end.
 import type { PlayerId, ObjectId, GameResult } from '@commandery/shared';
 import { startEngines } from './speed.js';
@@ -21,6 +24,7 @@ function isFinished(g: G): boolean {
 }
 
 /** Run SBAs to a fixed point (704.3). Returns true if anything happened. */
+const lethalByPower = (g: G, o: GameObject) => activeStatics(g, 'Continuous').some((sc) => sc.st.params.LethalDamageByPower === 'True' && matchesFilter(staticFc(sc), sc.st.params.Affected ?? 'Creature', o));
 export function* performSBA(g: G): Gen<boolean> {
   let any = false;
   for (let iter = 0; iter < 200; iter++) {
@@ -126,9 +130,10 @@ export function* performSBA(g: G): Gen<boolean> {
       const c = chars(g, o);
       if (c.types.includes('creature')) {
         if (c.toughness !== null && c.toughness <= 0) toGrave.push(o); // 704.5f
-        else if (c.toughness !== null && ((o.damage >= c.toughness && o.damage > 0) || (o.deathtouched && o.damage > 0))) toDestroy.push(o); // 704.5g/h
+        // "lethal damage is determined by power rather than toughness" (Zilortha)
+        else if (c.toughness !== null && ((o.damage >= (lethalByPower(g, o) ? c.power ?? 0 : c.toughness) && o.damage > 0) || (o.deathtouched && o.damage > 0))) toDestroy.push(o); // 704.5g/h
       }
-      if (c.types.includes('planeswalker') && (o.counters['LOYALTY'] ?? 0) <= 0) toGrave.push(o); // 704.5i
+      if (c.types.includes('planeswalker') && (o.counters['LOYALTY'] ?? 0) <= 0 && !queryStatic(g, 'IgnorePlaneswalkerZeroLoyaltyRule', o)) toGrave.push(o); // 704.5i
       if (c.types.includes('battle') && (o.counters['DEFENSE'] ?? 0) <= 0) toGrave.push(o); // 704.5v
     }
     // auras & equipment (704.5m-n)

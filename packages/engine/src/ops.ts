@@ -522,7 +522,7 @@ export function* dealDamage(g: G, source: GameObject | null, target: TargetRef, 
     // protection from everything prevents the damage, unless it can't be prevented
     if (!opts.noPrevention && (protectedFromEverything(g, p.id) || playerProtectedFrom(g, p.id, srcObj ?? undefined))) return 0;
     if (srcObj && g.s.turnInfo.playerProt?.[p.id]?.includes(srcObj.controller)) return 0; // protection from the source's controller
-    const infect = srcChars && hasKeyword(srcChars, 'Infect');
+    const infect = (srcChars && hasKeyword(srcChars, 'Infect')) || queryStatic(g, 'InfectDamage', p.id);
     if (infect) p.poison += amt;
     else if (!queryStatic(g, 'CantChangeLife', p.id) && !queryStatic(g, 'CantLoseLife', p.id)) {
       const lost = applyLifeReduced(g, p.id, amt, true);

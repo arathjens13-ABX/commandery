@@ -1,3 +1,4 @@
+import { queryStatic } from '../statics.js';
 // Batch 25: Reveal (from hand), NameCard ("choose a card name"), Clash, ExchangeControl, and Count$Party.
 import type { PlayerId, CardDef } from '@commandery/shared';
 import type { GameObject } from '../state.js';
@@ -189,7 +190,7 @@ registerEffect('ExchangeControl', {
     if (ab.params.Defined) for (const o of resolveDefined(ctx, ab.params.Defined).objects) { const l = g.obj(o.id); if (l) objs.push(l); }
     for (const t of ctx.targets) if (t.kind === 'object') { const l = g.obj(t.id); if (l && !objs.includes(l)) objs.push(l); }
     const [a, b] = objs.filter((o) => o.zone === 'battlefield');
-    if (!a || !b || a.controller === b.controller) return;
+    if (!a || !b || a.controller === b.controller || queryStatic(g, 'CantGainControl', a) || queryStatic(g, 'CantGainControl', b)) return;
     const ca = a.controller, cb = b.controller;
     for (const [o, to, from] of [[a, cb, ca], [b, ca, cb]] as const) {
       o.controller = to;
