@@ -1,5 +1,5 @@
 import { registerEffect } from '../registry.js';
-import { moveObject, simultaneous, destroyObject } from '../ops.js';
+import { moveObject, simultaneous, destroyObject, emitSacrificed } from '../ops.js';
 import { emit, emitDiscardedAll } from '../events.js';
 import { playersOf, num, chooseCards } from './util.js';
 import { matchesFilter, filterCtxFor } from '../filters.js';
@@ -20,7 +20,7 @@ registerEffect('Sacrifice', {
       // "You destroy four lands you control" (Imperial Edict): the player chooses, but it is destruction, not sacrifice
       if (ab.params.Destroy === 'True') { yield* destroyObject(g, o, { causer: ctx.controller }); return; }
       const moved = yield* moveObject(g, id, 'graveyard', { cause: 'sacrifice' });
-      emit(g, { type: 'Sacrificed', card: moved?.id, oldId: id, player: who, cardLki: g.s.lki[id] });
+      emitSacrificed(g, id, moved?.id, who as never);
       g.log(`${g.pn(who)} sacrifices ${g.r(moved ?? id)}.`);
       if (ab.params.RememberSacrificed === 'True') ctx.remembered.push(moved?.id ?? id); // a sacrificed token has no graveyard object, but it still counts as sacrificed
     };
@@ -82,7 +82,7 @@ registerEffect('Balance', {
         } else {
           if (queryStatic(g, 'CantSacrifice', o, { causeController: ctx.controller, triggered: !!ctx.trigger })) continue;
           const moved = yield* moveObject(g, o.id, 'graveyard', { cause: 'sacrifice' });
-          emit(g, { type: 'Sacrificed', card: moved?.id, oldId: o.id, player: p, cardLki: g.s.lki[o.id] });
+          emitSacrificed(g, o.id, moved?.id, p as never);
         }
       }
       if (inHand) emitDiscardedAll(g, p as never, batch);

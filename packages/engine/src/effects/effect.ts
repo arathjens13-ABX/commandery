@@ -439,12 +439,15 @@ registerEffect('DelayedTrigger', {
       }
     }
     const dt: DelayedTrigger = {
-      id: ++g.s.nextMisc, controller: ctx.controller, source: ctx.source?.id, sourceName: ctx.sourceName, mode: p.Mode ?? 'Phase', params, execute: exec,
+      id: ++g.s.nextMisc, controller: ctx.controller, sourceName: ctx.sourceName, mode: p.Mode ?? 'Phase', params, execute: exec,
+      // a source sacrificed to pay for this (Mishra's Bauble) is remembered as it last was
+      source: ctx.source?.id ?? ctx.sourceLki?.obj.id, ...(ctx.source ? {} : { lki: ctx.sourceLki }),
       // RememberNumber$ True (Mana Drain, Pygmy Hippo, Scattering Stroke): the number remembered now is read back by Count$TriggerRememberAmount when it fires
       svars: p.RememberNumber === 'True' ? { ...ctx.svars, ...spawned, __TriggerRememberAmount: String(Number(ctx.scratch.rememberedNumber) || 0) } : Object.keys(spawned).length ? { ...ctx.svars, ...spawned } : ctx.svars,
       remembered: rem, oneShot: true, turn: g.s.turn, expireEndOfTurn: p.ThisTurn === 'True',
     };
     g.s.delayed.push(dt);
+    g.touch();
   },
 });
 
