@@ -263,7 +263,7 @@ export function unknownFilterParts(spec: string): string[] {
       if (t.startsWith('!')) t = t.slice(1);
       // ability filters (ValidSA$ Activated.Equip): see triggers/abilityCast.ts saMatches
       // ValidSA$ Spell.MayPlaySource / Spell.Kicked ... on cast triggers: see triggers/spellCast.ts spellSaMatches
-      if (alt.type.trim() === 'Spell' && ['MayPlaySource', 'Kicked', 'Flashback', 'Dash', 'Blitz', 'Warp', 'singleTarget', 'ManaFromCard', 'StrictlySelf'].includes(t) || /^numTargets (EQ|GE|LE)\d+$/.test(t)) continue;
+      if (['Spell', 'Instant', 'Sorcery'].includes(alt.type.trim()) && ['MayPlaySource', 'Kicked', 'Flashback', 'Dash', 'Blitz', 'Warp', 'singleTarget', 'Modal', 'ManaFromCard', 'StrictlySelf'].includes(t) || /^numTargets (EQ|GE|LE)\d+$/.test(t)) continue;
       if (saSpec) { if (SA_PROPS.has(t) || /^ManaSpent ?(GE|LE|EQ)\d+$/.test(t)) continue; out.push(t); continue; }
       if (alt.type.trim() === 'Triggered' && t === 'LastChapter') continue;
       if (getFilterProp(t)) continue;

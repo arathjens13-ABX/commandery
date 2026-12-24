@@ -42,11 +42,12 @@ registerTrigger('ChangesZoneAll', {
     if (queued.length) {
       for (const t of queued) {
         const cards = (t.event.extra?.cards as string[] | undefined) ?? [];
-        if (!cards.includes(id)) t.event = { ...t.event, amount: cards.length + 1, extra: { ...t.event.extra, cards: [...cards, id] } };
+        const old = (t.event.extra?.oldCards as string[] | undefined) ?? [];
+        if (!cards.includes(id)) t.event = { ...t.event, amount: cards.length + 1, extra: { ...t.event.extra, cards: [...cards, id], oldCards: [...old, ev.oldId ?? id] } };
       }
       return false;
     }
-    tc.event = { ...ev, amount: 1, extra: { ...ev.extra, cards: [id] } };
+    tc.event = { ...ev, amount: 1, extra: { ...ev.extra, cards: [id], oldCards: [ev.oldId ?? id] } };
     return true;
   },
 });

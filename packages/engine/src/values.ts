@@ -696,6 +696,12 @@ export function registerCoreValues(): void {
   rv('Remembered$CardTypes', (ctx) => typeCount(ctx, ctx.remembered.filter((r) => !r.startsWith('p:')).map((r) => objOrLki(ctx, r)).filter(Boolean) as GameObject[]));
   // "X is the greatest mana value among those cards" (Amzu)
   rv('TriggerObjectsCards$GreatestCardManaCost', (ctx) => Math.max(0, ...((ctx.event?.extra?.cards as string[] | undefined) ?? (ctx.event?.card ? [ctx.event.card] : [])).map((id) => objOrLki(ctx, id)).filter(Boolean).map((o) => chars(ctx.g, o!).cmc)));
+  // "X is the total power of those creatures" (The Skullspore Nexus): as they last were on the battlefield
+  rv('TriggerObjectsCards$CardPower', (ctx) => ((ctx.event?.extra?.oldCards ?? ctx.event?.extra?.cards ?? []) as string[]).reduce((n, id) => { const o = objOrLki(ctx, id); return n + (o ? (ctx.g.s.lki[id]?.chars ?? chars(ctx.g, o)).power ?? 0 : 0); }, 0));
+  // the creature that was exploited (Henry Wu)
+  rv('TriggeredExploited$CardPower', (ctx) => ctx.event?.cardLki?.chars.power ?? 0);
+  rv('TriggeredExploited$CardToughness', (ctx) => ctx.event?.cardLki?.chars.toughness ?? 0);
+  rv('TriggeredActivator$SpellsCastThisTurn', (ctx) => (ctx.event?.player ? ctx.g.s.turnInfo.cast[ctx.event.player]?.length ?? 0 : 0));
   rv('TriggerObjectsCards$CardTypes', (ctx) => typeCount(ctx, ((ctx.event?.extra?.cards as string[] | undefined) ?? (ctx.event?.card ? [ctx.event.card] : [])).map((id) => objOrLki(ctx, id)).filter(Boolean) as GameObject[]));
   // "the number of creatures you control that share the most common creature type" (Skemfar Shadowsage)
   rv('Count$MostProminentCreatureType', (ctx, arg) => {
