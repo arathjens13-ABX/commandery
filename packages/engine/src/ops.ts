@@ -462,6 +462,7 @@ export function* dealDamage(g: G, source: GameObject | null, target: TargetRef, 
     const tgtObj = target.kind === 'object' ? g.obj(target.id) : undefined;
     const tk = tgtObj ? kws(chars(g, tgtObj)) : [];
     if (tk.includes('Prevent all damage that would be dealt to CARDNAME.')) return 0;
+    if (kws(srcChars).includes('Prevent all damage that would be dealt by CARDNAME.')) return 0;
     if (opts.combat && tk.some((k) => k === 'Prevent all combat damage that would be dealt to CARDNAME.' || k === 'Prevent all combat damage that would be dealt to and dealt by CARDNAME.')) return 0;
     if (opts.combat && kws(srcChars).includes('Prevent all combat damage that would be dealt to and dealt by CARDNAME.')) return 0;
   }

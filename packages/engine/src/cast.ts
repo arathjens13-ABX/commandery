@@ -1142,19 +1142,21 @@ function faceChars(g: G, obj: GameObject, fi: number): Chars {
   };
 }
 
-export function totalCastSlots(g: G, player: PlayerId, opt: CastOption, x: number, kickerExtra: CostSlot[] = [], targets?: string[]): CostSlot[] {
+export function totalCastSlots(g: G, player: PlayerId, opt: CastOption, x: number, kickerExtra: CostSlot[] = [], targets?: string[], onStack?: Chars): CostSlot[] {
   if (opt.alt === 'free') return [];
   let slots = [...opt.slots, ...kickerExtra];
   slots = resolveX(slots, x, x ? xColor(g.face(opt.obj)?.abilities.find((a) => a.kind === 'SP' && a.params.XColor)?.params.XColor) : undefined);
   slots = addGeneric(slots, commanderTax(g, player, opt.obj) + costModifiers(g, player, opt.obj, targets, opt.alt));
   for (const rc of coloredRaises(g, player, opt.obj, targets, opt.alt)) slots = [...slots, ...parseManaCost(rc.trim().split(/\s+/).map((s) => `{${s.replace(/[{}]/g, '')}}`).join('')).slots];
   slots = strikeColors(g, player, opt.obj, slots, targets, opt.alt);
+  // the spell's keywords, including ones it only has as a spell ("the next spell you cast has affinity for artifacts")
+  const asSpell = onStack ?? asSpellChars(g, player, opt.obj, /Undaunted|Affinity/);
   // Undaunted (702.125): costs {1} less for each opponent you have
-  if (opt.alt !== 'facedown' && hasKeyword(chars(g, opt.obj), 'Undaunted')) slots = addGeneric(slots, -g.opponents(player).filter((p) => g.player(p).status === 'playing').length);
+  if (opt.alt !== 'facedown' && hasKeyword(asSpell, 'Undaunted')) slots = addGeneric(slots, -g.opponents(player).filter((p) => g.player(p).status === 'playing').length);
   // Affinity for X (702.41): costs {1} less for each matching permanent you control
   if (opt.alt !== 'facedown') {
     const granted = (g.s.playGrants ?? []).filter((gr) => gr.player === player && gr.affinity && gr.objs.includes(opt.obj.id) && playGrantActive(g, gr)).map((gr) => `Affinity:${gr.affinity}`);
-    for (const k of [...chars(g, opt.obj).keywords, ...(opt.alt === 'mayplay' ? granted : [])]) {
+    for (const k of [...asSpell.keywords, ...(opt.alt === 'mayplay' ? granted : [])]) {
       if (keywordName(k) !== 'Affinity') continue;
       const fc = filterCtxFor(g, player, opt.obj);
       const n = g.battlefieldOf(player).filter((o) => matchesFilter(fc, keywordArg(k).split(':')[0] || 'Permanent', o)).length;
@@ -1193,12 +1195,23 @@ function payKindsOf(c: Chars): PayKind[] {
   for (const k of ['Convoke', 'Delve', 'Improvise'] as const) if (hasKeyword(c, k)) out.push(k);
   return out;
 }
+/** Keyword grants from resolved effects ("the next spell you cast has ...") that reach this spell. */
+function spellGrantsFor(g: G, player: PlayerId, spell: GameObject) {
+  const fc = filterCtxFor(g, player, undefined);
+  return (g.s.nextSpellGrants ?? []).filter((x) => x.controller === player && (x.forever || x.turn === g.s.turn) && matchesFilter(fc, x.filter, spell));
+}
 /** "Creature spells you cast have blitz / convoke" (Henzie, Chief Engineer) is only true once the card is a spell: look at it as one. */
 function asSpellChars(g: G, player: PlayerId, o: GameObject, kw: RegExp): Chars {
-  if (o.zone === 'stack' || !activeStatics(g, 'Continuous').some((sc) => sc.st.params.AffectedZone === 'Stack' && kw.test(sc.st.params.AddKeyword ?? ''))) return chars(g, o);
+  const granted = (g.s.nextSpellGrants ?? []).some((x) => x.controller === player && (x.forever || x.turn === g.s.turn) && x.keywords.some((k) => kw.test(k)));
+  if (o.zone === 'stack' || (!granted && !activeStatics(g, 'Continuous').some((sc) => sc.st.params.AffectedZone === 'Stack' && kw.test(sc.st.params.AddKeyword ?? '')))) return chars(g, o);
   const probe: GameObject = { ...o, id: `${o.id}~cast`, zone: 'stack', controller: player, cast: { from: o.zone, x: 0, kicked: 0, manaSpent: 0, colorsSpent: [] } };
   g.s.objects[probe.id] = probe;
-  try { g.charCache.delete(probe.id); return structuredClone(chars(g, probe)); } finally { delete g.s.objects[probe.id]; g.charCache.delete(probe.id); }
+  try {
+    g.charCache.delete(probe.id);
+    const c = structuredClone(chars(g, probe));
+    for (const gr of spellGrantsFor(g, player, probe)) c.keywords.push(...gr.keywords);
+    return c;
+  } finally { delete g.s.objects[probe.id]; g.charCache.delete(probe.id); }
 }
 /** Upper bound of generic mana that convoke / delve / improvise could pay (used for affordability checks only). */
 function potentialResourceReduction(g: G, player: PlayerId, obj: GameObject, c: Chars): number {
@@ -1699,11 +1712,10 @@ export function* castSpell(g: G, player: PlayerId, objId: ObjectId, optionKey: n
   moved.cast = { from: fromZone, x: 0, kicked: 0, alt: opt.alt, manaSpent: 0, colorsSpent: [] };
   // one-shot "the next X spell you cast this turn has <keyword>" grants (Dark Apostle): consumed here so cost keywords and cast triggers see them
   if (g.s.nextSpellGrants?.length) {
-    const fc = filterCtxFor(g, player, undefined);
-    const gr = g.s.nextSpellGrants.find((x) => x.controller === player && x.turn === g.s.turn && matchesFilter(fc, x.filter, moved));
-    if (gr) {
-      g.s.nextSpellGrants = g.s.nextSpellGrants.filter((x) => x.id !== gr.id);
-      addEffect(g, { controller: player, source: gr.source, duration: 'eot', objs: [moved.id], mods: { addKeywords: gr.keywords } });
+    const hits = spellGrantsFor(g, player, moved);
+    if (hits.length) {
+      g.s.nextSpellGrants = g.s.nextSpellGrants.filter((x) => x.every || !hits.includes(x));
+      for (const gr of hits) if (gr.keywords.length) addEffect(g, { controller: player, source: gr.source, duration: 'eot', objs: [moved.id], mods: { addKeywords: gr.keywords } });
     }
   }
   g.touch();
@@ -1987,7 +1999,7 @@ export function* castSpell(g: G, player: PlayerId, objId: ObjectId, optionKey: n
     for (let i = 0; i < extra; i++) { kickerSlots = kickerSlots.concat(pcs.slots); if (pcs.parts.length || pcs.tap) optParts.push(pcs); }
   }
   // 601.2f total cost
-  const slots = struck.reduce(strikeOne, totalCastSlots(g, player, opt, x, kickerSlots, Object.values(item.targets).flat().map((t) => t.id)));
+  const slots = struck.reduce(strikeOne, totalCastSlots(g, player, opt, x, kickerSlots, Object.values(item.targets).flat().map((t) => t.id), mc));
   // 601.2h pay
   if (wasCommander && cmdKey) g.player(player).cmdrCasts[cmdKey] = (g.player(player).cmdrCasts[cmdKey] ?? 0) + 1;
   const scratch: Record<string, unknown> = {};

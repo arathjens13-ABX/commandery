@@ -410,7 +410,7 @@ export interface GameState {
   effects: ContEffect[];
   delayed: DelayedTrigger[];
   /** "The next <kind> spell you cast this turn has <keyword>": consumed when that spell is cast */
-  nextSpellGrants?: { id: number; controller: PlayerId; filter: string; keywords: string[]; turn: number; source?: ObjectId; /** that spell may be cast without paying its mana cost, from these zones */ free?: string[] }[];
+  nextSpellGrants?: { id: number; controller: PlayerId; filter: string; keywords: string[]; turn: number; source?: ObjectId; /** every matching spell gets them, not just the next one (Yidris) */ every?: boolean; /** an emblem: does not run out with the turn */ forever?: boolean; /** that spell may be cast without paying its mana cost, from these zones */ free?: string[] }[];
   /** "Until end of turn, you may play that card" (impulse draw): temporary permission to play specific cards from where they are. */
   playGrants?: PlayGrant[];
   pending: PendingTrigger[];

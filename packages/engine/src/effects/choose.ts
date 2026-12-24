@@ -351,7 +351,8 @@ registerEffect('GenericChoice', {
     if (p.Guess || p.NumRandomChoices || p.Pawprint) throw new EngineUnsupported('GenericChoice variant');
     const names = (p.Choices ?? '').split(',').map((x) => x.trim()).filter(Boolean);
     const abs = names.map((n) => ({ name: n, ab: svarAbility(ctx.svars, n) }));
-    const whoList = p.ValidTgts !== undefined ? ctx.targets.filter((t) => t.kind === 'player').map((t) => t.id) : choosers(ctx, p.Defined);
+    // "target opponent chooses" asks the target; "choose one for target creature" (Crystal Spray, Nature's Blessing) asks you
+    const whoList = /^(Player|Opponent)\b/.test(p.ValidTgts ?? '') ? ctx.targets.filter((t) => t.kind === 'player').map((t) => t.id) : choosers(ctx, p.Defined);
     for (const who of whoList) {
       // "choose Khans or Dragons": show the mode's rules text from the Oracle bullet ("• Khans — At the beginning of ...")
       const oracle = ctx.source ? (() => { try { return g.face(ctx.source!).oracle ?? ''; } catch { return ''; } })() : '';
