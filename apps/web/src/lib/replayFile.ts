@@ -75,10 +75,10 @@ export async function readReplay(data: Blob): Promise<ReplayEntry> {
   return { frames, steps: f.steps, chunks: 1, total: 1, result: f.result, notes: f.notes };
 }
 
-/** commandery-2026-12-24-turn-9-Krenko-vs-Atraxa.cmdreplay */
-export function replayFileName(entry: ReplayEntry, at = new Date()): string {
+/** commandery-2026-12-24-turn-9-Krenko-vs-Atraxa.cmdreplay, with -hands-hidden for a copy to share */
+export function replayFileName(entry: ReplayEntry, handsHidden = false, at = new Date()): string {
   const last = entry.frames.at(-1)!;
   const day = `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, '0')}-${String(at.getDate()).padStart(2, '0')}`;
   const who = last.players.map((p) => (p.commanders[0]?.name ?? p.name).split(/,| \/\/ /)[0]!.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '')).filter(Boolean);
-  return `commandery-${day}-turn-${last.turn}-${who.join('-vs-').slice(0, 90)}${REPLAY_EXT}`;
+  return `commandery-${day}-turn-${last.turn}-${who.join('-vs-').slice(0, 90)}${handsHidden ? '-hands-hidden' : ''}${REPLAY_EXT}`;
 }

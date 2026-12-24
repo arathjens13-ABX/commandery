@@ -42,6 +42,7 @@ describe('replay files', () => {
   });
   it('has a file name that says which game it was', () => {
     const v = { ...base, turn: 9, players: base.players.slice(0, 2).map((p, i) => ({ ...p, commanders: [{ ...p.commanders[0]!, name: ['Krenko, Mob Boss', 'Jötun Grunt // Back'][i]! }] })) } as GameView;
-    expect(replayFileName({ ...entry, frames: [v] }, new Date(2026, 11, 4))).toBe('commandery-2026-12-04-turn-9-Krenko-vs-Jötun-Grunt.cmdreplay');
+    expect(replayFileName({ ...entry, frames: [v] }, false, new Date(2026, 11, 4))).toBe('commandery-2026-12-04-turn-9-Krenko-vs-Jötun-Grunt.cmdreplay');
+    expect(replayFileName({ ...entry, frames: [v] }, true, new Date(2026, 11, 4))).toBe('commandery-2026-12-04-turn-9-Krenko-vs-Jötun-Grunt-hands-hidden.cmdreplay');
   });
 });

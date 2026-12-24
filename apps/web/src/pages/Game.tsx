@@ -157,6 +157,7 @@ export function GamePage() {
 
 /** Reload / old link after the game is over: say so, and offer the result, the replay and the way out. */
 function GameEndedPage({ ended, onLeave }: { ended: Extract<ServerMsg, { t: 'gameEnded' }>; onLeave(): void }) {
+  const me = useSession((s) => s.user?.id);
   const name = (pid: string) => ended.players?.find((p) => p.id === pid)?.name ?? pid;
   const r = ended.result;
   const abandoned = ended.aborted || !!r?.abandoned;
@@ -182,7 +183,7 @@ function GameEndedPage({ ended, onLeave }: { ended: Extract<ServerMsg, { t: 'gam
             <Link className="btn" to={`/replay/${ended.gameId}`}>
               Watch the replay
             </Link>
-            <DownloadReplay id={ended.gameId} />
+            <DownloadReplay id={ended.gameId} played={!!me && !!ended.players?.some((p) => p.id === me)} />
           </>
         )}
         <button className="btn" onClick={() => reportGame(ended.gameId)}>

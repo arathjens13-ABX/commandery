@@ -254,6 +254,9 @@ export interface ReplayEntry {
 }
 export const useReplays = create<{ replays: Record<string, ReplayEntry> }>(() => ({ replays: {} }));
 
+/** The copy without your own hand is a replay of its own. */
+export const replayKey = (gameId: string, hideHands = false): string => (hideHands ? `${gameId}/shared` : gameId);
+
 /** Keeps a replay in memory, and only the last few: a long one is large. */
 export function putReplay(id: string, entry: ReplayEntry): void {
   const { [id]: _old, ...rest } = useReplays.getState().replays;

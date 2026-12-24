@@ -182,7 +182,7 @@ describe('real engine over the wire', () => {
       // spectator never receives a player's decision payload
       for (const v of spec.all((m) => m.t === 'gameView')) expect(v.view.pending === null || v.view.pending.mine === false).toBe(true);
 
-      // finish: b concedes -> replay becomes available, as spectator frames only
+      // finish: b concedes -> replay becomes available, as spectator frames for a spectator
       const last = [...b.msgs].reverse().find((m) => m.t === 'gameView')!;
       b.send({ t: 'game', gameId, version: room.engineGame.version(), input: { type: 'concede' } });
       void last;
@@ -197,6 +197,26 @@ describe('real engine over the wire', () => {
         expect(f.you).toBeNull();
         // only cards in an open public reveal window may show up in a hand (see the live-view check above)
         for (const z of Object.values<any>(f.zones)) expect(z.hand.filter((id: string) => !(f.revealed ?? []).some((r: any) => r.to === 'all' && r.cards.includes(id)))).toEqual([]);
+      }
+      // the players get their own seat's view: their own hand and nobody else's; with hideHands exactly what a spectator gets
+      const framesOf = async (c: TestClient, hideHands?: boolean) => {
+        const before = c.all((x) => x.t === 'replay').length;
+        const first = await c.req({ t: 'getReplay', gameId, ...(hideHands ? { hideHands } : {}) }, 20_000);
+        await expect.poll(() => c.all((x) => x.t === 'replay').length, { timeout: 20_000 }).toBe(before + first.totalChunks);
+        return unpackSteps(null, c.all((x) => x.t === 'replay').slice(before).flatMap((m) => m.steps));
+      };
+      for (const [c, other] of [[a, b.userId], [b, a.userId]] as const) {
+        const own = await framesOf(c);
+        expect(own.length).toBe(allFrames.length);
+        expect(own.some((f) => f.zones[c.userId]!.hand.length > 0)).toBe(true);
+        expect(JSON.stringify(own)).not.toMatch(/"seed"|"rng"/i);
+        for (const f of own) {
+          expect(f.you).toBe(c.userId);
+          const pend = f.pending?.mine ? (f.pending.decision as any) : null;
+          const offered = new Set<string>([...(pend?.from ?? []), ...(pend?.cards ?? [])]);
+          expect(f.zones[other]!.hand.filter((id) => !(f.revealed ?? []).some((r) => r.cards.includes(id)) && !offered.has(id))).toEqual([]);
+        }
+        expect(await framesOf(c, true)).toEqual(allFrames);
       }
       void idOf;
       for (const c of [a, b, spec]) await c.close();

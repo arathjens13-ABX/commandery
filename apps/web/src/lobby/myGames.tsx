@@ -61,7 +61,7 @@ export function MyGameRow({ g, last }: { g: FinishedGame; last?: boolean }) {
         <Link className="btn btn-sm" to={`/replay/${g.gameId}`}>
           Watch replay
         </Link>
-        <DownloadReplay id={g.gameId} className="btn btn-sm" label="Download" />
+        <DownloadReplay id={g.gameId} played className="btn btn-sm" label="Download" />
       </span>
     </li>
   );
