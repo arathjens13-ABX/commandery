@@ -469,3 +469,15 @@ registerValue('Count$TriggeredPayingMana.B.R', (ctx) => {
 registerValue('Spawner>TriggerCount$LifeAmount', (ctx) => evalNum(ctx, 'TriggerCount$LifeAmount'));
 // how many things the triggering spell targets (Voracious Bibliophile)
 registerValue('TriggeredSpellAbility>TargetedObjects$Amount', (ctx) => new Set(Object.values(ctx.g.s.stack.find((i) => i.id === ctx.event?.card)?.targets ?? {}).flat().map((t) => t.id)).size);
+
+// "for each Assassin that crewed it this turn" (Adrestia)
+registerValue('Crewed$Valid', (ctx, arg) => {
+  const src = ctx.source?.id;
+  const fc = filterCtxOf(ctx);
+  return ctx.g.inZone('battlefield').filter((o) => ctx.g.s.turnInfo.tally?.[`crewedby:${src}:${o.id}`] && matchesFilter(fc, arg ?? 'Card', o)).length;
+});
+// "if you've completed Tomb of Annihilation" (Acererak)
+registerValue('DungeonsCompleted$Valid', (ctx, arg) => {
+  const want = /named(.+)$/.exec(arg ?? '')?.[1];
+  return (ctx.g.player(ctx.controller).dungeonsCompleted ?? []).filter((n) => !want || n === want).length;
+});

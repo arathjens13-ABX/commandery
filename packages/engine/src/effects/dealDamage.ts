@@ -9,7 +9,7 @@ import { filterCtxOf, matchesFilter } from '../filters.js';
 import type { GameObject } from '../state.js';
 
 registerEffect('DealDamage', {
-  handledParams: ['XColor', 'NumDmg', 'Defined', 'ValidTgts', 'DamageSource', 'DividedAsYouChoose', 'ReplaceDyingDefined', 'NoPrevention', 'RememberDamaged', 'ExcessSVar', 'DivideEvenly', 'GameActivationLimit', 'ExcessSVarCondition', 'ExcessDamage', 'RememberRedirectedExcess', 'ExcessDamageCondition'],
+  handledParams: ['XColor', 'NumDmg', 'Defined', 'ValidTgts', 'DamageSource', 'DividedAsYouChoose', 'ReplaceDyingDefined', 'NoPrevention', 'RememberDamaged', 'ExcessSVar', 'DivideEvenly', 'GameActivationLimit', 'ExcessSVarCondition', 'ExcessDamage', 'RememberRedirectedExcess', 'ExcessDamageCondition', 'XAnnounceTitle'],
   aiKind: 'damage',
   *resolve(ctx, ab) {
     const g = ctx.g;

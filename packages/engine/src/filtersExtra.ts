@@ -606,3 +606,8 @@ registerFilterProp('Plotting', () => true);
 // "each battle they protect": a Siege is protected by an opponent of its controller, so these are the battles I control
 registerFilterProp('OppProtect', (fc, c) => { const o = obj(c); return !!o && o.controller === fc.controller && chars(fc.g, o).types.includes('Battle'); });
 
+
+// "Creatures that crewed it this turn" (Adrestia, Balthier and Fran)
+registerFilterProp('CrewedBySourceThisTurn', (fc, c) => { const o = obj(c); return !!o && !!fc.source && !!fc.g.s.turnInfo.tally?.[`crewedby:${fc.source.id}:${o.id}`]; });
+// "Permanents can't phase in" (Disciple of Caelus Nin): a phased-out permanent
+registerFilterProp('phasedOutPermanent', (_fc, c) => !!obj(c)?.phasedOut);
