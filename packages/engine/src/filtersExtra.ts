@@ -273,6 +273,8 @@ registerFilterPropPrefix('AttachedTo ', (fc, c, arg) => { const o = obj(c); cons
 // "ControlledBy Player.wasDealtCombatDamageThisTurnBySource": the controller matches a player filter (Steel Hellkite)
 registerFilterPropPrefix('ControlledBy Player~', (fc, c, arg) => { const o = obj(c); return !!o && matchesFilter(fc, `Player.${arg}`, o.controller); });
 registerFilterPropPrefix('ControlledBy Opponent~', (fc, c, arg) => { const o = obj(c); return !!o && matchesFilter(fc, `Opponent.${arg}`, o.controller); });
+// "a card an opponent owns ... who isn't the active player" (Tataru Taru)
+registerFilterPropPrefix('OwnedBy Opponent~', (fc, c, arg) => { const o = obj(c); return !!o && o.owner !== fc.controller && matchesFilter(fc, `Player.${arg}`, o.owner); });
 registerFilterPropPrefix('OwnedBy Player~', (fc, c, arg) => { const o = obj(c); return !!o && matchesFilter(fc, `Player.${arg}`, o.owner); });
 
 // "attacking Opponent" / "attacking Player~EnchantedBy" (curses): the creature attacks a player (or that player's permanent) matching the filter

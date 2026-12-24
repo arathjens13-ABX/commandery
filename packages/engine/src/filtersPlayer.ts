@@ -36,6 +36,8 @@ r('attackedBySourceThisTurn', (fc, p) => !!fc.source && !!fc.g.s.turnInfo.tally?
 rp('wasDealtCombatDamageThisTurnBySourceTimes', (fc, p, a) => { const m = /^\s*(GE|LE|EQ|NE|GT|LT)(\d+)$/.exec(a); return !!m && !!fc.source && cmp(m[1], fc.g.s.turnInfo.tally?.[`cdmgby:${fc.source.id}:${p}`] ?? 0, +m[2]); });
 r('LostLifeThisTurn', (fc, p) => fc.g.player(p).lifeLost > 0);
 rp('LostLifeThisTurn ', (fc, p, a) => { const m = /^(GE|LE|EQ|NE|GT|LT)(\d+)$/.exec(a); return !!m && cmp(m[1], fc.g.player(p).lifeLost, +m[2]); });
+// "any target that isn't that player" (The Lord of Pain)
+r('TriggeredActivator', (fc, p) => fc.event?.player === p);
 r('wasDealtCombatDamageThisTurn', (fc, p) => tally(fc, `cdmg:${p}`) > 0);
 r('wasDealtDamageThisTurn', (fc, p) => tally(fc, `cdmg:${p}`) > 0 || tally(fc, `ncdmg:${p}`) > 0);
 r('wasDealtNonCombatDamageThisTurn', (fc, p) => tally(fc, `ncdmg:${p}`) > 0);

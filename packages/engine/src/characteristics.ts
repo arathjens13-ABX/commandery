@@ -641,8 +641,8 @@ function synthesizeKeywordScripts(g: G, o: GameObject, c: Chars): void {
     // "Encore:CardManaCost" / "Scavenge:CardManaCost" (Wire Surgeons, Young Deathclaws): the card's own mana cost
     const arg = keywordArg(k).replace(/\bCardManaCost\b/, (c.manaCost ?? '').replace(/\{([^}]+)\}/g, ' $1').trim() || '0');
     if (impl.abilities) for (const a of impl.abilities(g, o, arg, c)) c.abilities.push(a);
-    if (impl.triggers) for (const t of impl.triggers(g, o, arg)) { c.triggers.push(t.trigger); Object.assign(c.svars, t.svars); }
-    if (impl.statics) for (const t of impl.statics(g, o, arg)) { c.statics.push(t.st); Object.assign(c.svars, t.svars); }
+    if (impl.triggers) for (const t of impl.triggers(g, o, arg)) { c.triggers.push(grant(c, t.trigger, t.svars, 'kw')); }
+    if (impl.statics) for (const t of impl.statics(g, o, arg)) { c.statics.push(grant(c, t.st, t.svars, 'kw')); }
     if (impl.replacements) for (const t of impl.replacements(g, o, arg)) { c.replacements.push(t.repl); Object.assign(c.svars, t.svars); }
   }
 }
