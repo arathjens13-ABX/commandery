@@ -129,12 +129,14 @@ export function HandFan({ ids }: { ids: ObjectId[] }) {
   const n = ids.length;
   if (!n) return <div className={cx('wt-hand wt-hand-empty muted small', drop.over && 'drop-over')} {...drop.props}>Your hand is empty</div>;
   const spread = Math.min(3.5, 24 / Math.max(n, 1));
+  // the arc flattens as the hand grows: at 20 cards the outer ones used to hang off the bottom or over the panels below
+  const arc = Math.min(1, 30 / Math.max(1, ((n - 1) / 2) ** 2));
   return (
     <div className={cx('wt-hand', drop.over && 'drop-over')} aria-label="Your hand" style={{ ['--n' as string]: n }} {...drop.props}>
       {ids.map((id, i) => {
         const off = i - (n - 1) / 2;
         return (
-          <div key={id} className="wt-hand-slot" style={{ ['--rot' as string]: `${off * spread}deg`, ['--drop' as string]: `${Math.abs(off) * Math.abs(off) * 1}px`, zIndex: i + 1 }}>
+          <div key={id} className="wt-hand-slot" style={{ ['--rot' as string]: `${off * spread}deg`, ['--drop' as string]: `${off * off * arc}px`, zIndex: i + 1 }}>
             <CardTile id={id} size="md" extraClass="hand-card" />
           </div>
         );

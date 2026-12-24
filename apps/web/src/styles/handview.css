@@ -1,0 +1,35 @@
+/* The "Open hand" button beside a big hand, and the window it opens (HandView.tsx). */
+.hv-btn { display: grid; justify-items: center; gap: 3px; min-width: 92px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--wt-felt2, var(--panel)); color: inherit; font: inherit; font-size: 14px; cursor: pointer; }
+.hv-btn svg { width: 20px; height: 20px; }
+.hv-btn b { font-size: 13px; font-weight: 500; opacity: .8; }
+.hv-btn:hover { border-color: currentColor; }
+.hv-btn:focus-visible { outline: 2px solid var(--pick); outline-offset: 2px; }
+.hv-btn-hot { border-color: var(--pick); box-shadow: 0 0 0 1px var(--pick); }
+.nx-hand:has(> .hv-btn) { grid-template-columns: auto minmax(0, 1fr) auto; }
+.nx-hand > .hv-btn { align-self: center; position: relative; z-index: 70; }
+.nx-hand:has(> .hv-btn) .wt-hand { padding-left: 44px; padding-right: 44px; } /* the fan's outer cards lean out */
+.ph-dock > .hv-btn { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 4px 12px; flex: none; }
+
+.hv:focus { outline: none; }
+.hv .picker-bar { top: -16px; padding-top: 8px; }
+.hv .zone-grid { padding: 6px 4px 10px; gap: 10px; }
+.hv-modes { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.hv-modes .chip { min-height: 36px; font-size: 15px; }
+.hv-keep { display: grid; grid-template-columns: repeat(7, minmax(0, 120px)); gap: 10px; padding: 6px 4px 14px; }
+.hv-keep .card-md { width: 100%; height: auto; aspect-ratio: 5 / 7; }
+.hv-keep .tile { min-width: 0; }
+.hv-slot { aspect-ratio: 5 / 7; border: 2px dashed var(--border); border-radius: 8px; }
+.hv-rest-out .tile .card { filter: brightness(.55) saturate(.6); }
+.hv-foot { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 10px; }
+.hv-count { flex: 1 1 200px; font-size: 16px; }
+
+@media (max-width: 760px), (max-height: 520px) {
+  .hv .picker-bar { position: static; }
+}
+@media (max-width: 760px) {
+  .hv-keep { gap: 5px; }
+  .hv-keep .pick-mark { width: 22px; height: 22px; margin: -11px 0 0 -11px; }
+  .hv-keep .pick-mark svg { width: 13px; height: 13px; }
+  .hv .zone-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .hv .zone-grid .card-md { width: 100%; height: auto; aspect-ratio: 5 / 7; }
+}
