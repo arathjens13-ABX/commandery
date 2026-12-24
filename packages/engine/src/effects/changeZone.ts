@@ -1,3 +1,4 @@
+import { queryStatic } from '../statics.js';
 import { activeStatics } from '../statics.js';
 import { conditionOk } from '../values.js';
 import { auraLegal } from '../sba.js';
@@ -393,6 +394,7 @@ registerEffect('ChangeZone', {
         const holdHost = p.Duration === 'UntilHostLeavesPlay' && dest === 'exile' && ctx.source ? g.s.objects[ctx.source.id] : undefined;
         const gone = p.Duration === 'UntilHostLeavesPlay' && dest === 'exile' && (!holdHost || holdHost.zone !== 'battlefield');
         for (const o of gone ? [] : opts) {
+          if (dest === 'exile' && o.zone === 'battlefield' && queryStatic(g, 'CantExile', o, { causeController: ctx.controller, triggered: !!ctx.trigger })) continue;
           const mo = moveOptsFor(ctx, ab, searcher);
           if (dest === 'battlefield' && mo.controller === undefined) mo.controller = p.Chooser && p.DefinedPlayer ? owner : searcher;
           transformedOpt(ctx, ab, o, dest, mo);

@@ -70,7 +70,7 @@ registerStatic('MustAttack', {
 
 // "Creatures can't attack you unless their controller pays {2} for each ..." (Propaganda, Ghostly Prison): combat.ts payAttackTaxes
 registerStatic('CantAttackUnless', {
-  handledParams: ['ValidCard', 'Target', 'Cost', 'EffectZone', 'Description', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone'],
+  handledParams: ['ValidCard', 'Target', 'Cost', 'RememberingAttacker', 'EffectZone', 'Description', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone'],
   applies(sc, subject, extra) {
     if (!subject || typeof subject === 'string') return false;
     if (!matchSubject(sc, 'ValidCard', subject)) return false;
@@ -126,6 +126,27 @@ registerStatic('UntapOtherPlayer', {
 // "<permanents> can't be sacrificed" / "Spells and abilities your opponents control can't cause you to sacrifice permanents"
 // (extra: forCost, causeController, triggered). Checked by effects/sacrifice*.ts and costs.ts.
 registerStatic('CantSacrifice', {
+  handledParams: ['ValidCard', 'ValidCause', 'ForCost', 'EffectZone', 'ActiveZones', 'Secondary', 'Description', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone'],
+  applies(sc, subject, extra) {
+    if (!subject || typeof subject === 'string' || !matchSubject(sc, 'ValidCard', subject)) return false;
+    const forCost = !!extra?.forCost;
+    if (sc.st.params.ForCost === 'False' && forCost) return false;
+    const vc = sc.st.params.ValidCause;
+    // "to cast spells or activate abilities" (Angel of Jubilation): costs only, not ones paid while something resolves
+    if (vc && sc.st.params.ForCost === 'True') return forCost && sc.g.resolvingCtrl === undefined;
+    if (vc) {
+      if (forCost) return false;
+      const cc = extra?.causeController as string | undefined;
+      if (!cc) return false;
+      if (/OppCtrl/.test(vc) && !sc.g.opponents(sc.controller).includes(cc)) return false;
+      if (/YouCtrl/.test(vc) && cc !== sc.controller) return false;
+      if (/^Triggered/.test(vc) && !extra?.triggered) return false;
+    }
+    return true;
+  },
+});
+// "can't cause you to sacrifice or exile" (The Master, Multiplied): the exile half; checked by effects/changeZone.ts
+registerStatic('CantExile', {
   handledParams: ['ValidCard', 'ValidCause', 'ForCost', 'EffectZone', 'ActiveZones', 'Secondary', 'Description', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone'],
   applies(sc, subject, extra) {
     if (!subject || typeof subject === 'string' || !matchSubject(sc, 'ValidCard', subject)) return false;
