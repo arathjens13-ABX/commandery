@@ -118,7 +118,7 @@ registerEffect('Dig', {
 // "Reveal the top N cards. You may put a creature card and/or a land card from among them into your hand. Put the rest into your
 // graveyard." (DigMultiple: at most one card for each ChangeValid$ entry)
 registerEffect('DigMultiple', {
-  handledParams: ['DigNum', 'ChangeValid', 'DestinationZone', 'DestinationZone2', 'LibraryPosition', 'Reveal', 'RestRandomOrder', 'Optional', 'RememberChanged', 'SourceZone'],
+  handledParams: ['DigNum', 'ChangeValid', 'DestinationZone', 'DestinationZone2', 'LibraryPosition', 'Reveal', 'RestRandomOrder', 'Optional', 'RememberChanged', 'SourceZone', 'ChooseAmount', 'ChosenZone'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;
@@ -136,8 +136,10 @@ registerEffect('DigMultiple', {
     const labels = kinds.map((k) => describeFilter(k));
     const taken = yield* chooseCards(ctx, pl, cands, p.Optional === 'True' ? 0 : kinds.length, kinds.length, `${ctx.sourceName}: choose ${labels.map((k) => `a ${k} card`).join(' and ')}`, 'other', slotsRule(cands, labels, (o, i) => matchesFilter(fc, kinds[i], o)));
     const dest = (p.DestinationZone ?? 'Hand').toLowerCase() as ZoneName;
+    // "put one of the chosen cards onto the battlefield, the other chosen cards into your hand" (Selective Adaptation)
+    const special = p.ChosenZone ? yield* chooseCards(ctx, pl, taken, Math.min(taken.length, num(ctx, ab, 'ChooseAmount', 1)), num(ctx, ab, 'ChooseAmount', 1), `${ctx.sourceName}: choose a card to put onto the ${p.ChosenZone.toLowerCase()}`, 'other') : [];
     for (const o of taken) {
-      const moved = yield* moveObject(g, o.id, dest, {});
+      const moved = yield* moveObject(g, o.id, special.includes(o) ? (p.ChosenZone.toLowerCase() as ZoneName) : dest, {});
       if (moved && p.RememberChanged === 'True') ctx.remembered.push(moved.id);
     }
     const rest = top.filter((o) => !taken.includes(o) && g.obj(o.id)?.zone === 'library');

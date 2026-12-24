@@ -598,3 +598,8 @@ registerFilterPropPrefix('canReceiveCounters ', (fc, c, arg) => { const o = obj(
 
 // "one or more other permanents phase out" (The War Doctor): read as the event happens, so only "other" is checked
 registerFilterProp('phasedOutOther', (fc, c) => obj(c)?.id !== fc.source?.id);
+
+// ValidSpell$ Static.Plotting (Doc Aurlock): matched by the plot ability itself in statics/costs.ts
+registerFilterProp('Plotting', () => true);
+// "each battle they protect": a Siege is protected by an opponent of its controller, so these are the battles I control
+registerFilterProp('OppProtect', (fc, c) => { const o = obj(c); return !!o && o.controller === fc.controller && chars(fc.g, o).types.includes('Battle'); });

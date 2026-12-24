@@ -68,6 +68,8 @@ function visitChain(svars: Record<string, string>, ab: ScriptAbility, out: Set<s
         const faceDownLook = st.params.MayLookAt === 'You' && st.params.Affected === 'Creature.faceDown+YouDontCtrl';
         const allowed = liveLook ? LIVE_LOOK_PLAY : faceDownLook ? ['Mode', 'Affected', 'AffectedZone', 'MayLookAt', 'Description', 'EffectZone'] : st.params.MayPlay === 'True' ? EFFECT_PLAY_PARAMS : st.params.MayLookAt === 'You' && (st.params.AffectedZone ?? 'Exile') === 'Exile' ? ['Mode', 'Affected', 'AffectedZone', 'MayLookAt', 'Description', 'EffectZone'] : st.params.DeclaresBlockers === 'You' ? ['Mode', 'Affected', 'DeclaresBlockers', 'Description', 'EffectZone'] : EFFECT_STATIC_PARAMS;
         for (const k of Object.keys(st.params)) if (!allowed.includes(k)) out.add(`param:Effect.static.${k}`);
+        // a play permission can only hand the spell a cost keyword
+        if (st.params.MayPlay === 'True' && st.params.AddKeyword && !/^(Undaunted|Affinity:)/.test(st.params.AddKeyword)) out.add('param:Effect.static.AddKeyword');
       }
     }
   }

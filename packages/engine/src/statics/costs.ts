@@ -49,7 +49,9 @@ function costStatic(mode: 'ReduceCost' | 'RaiseCost') {
       // only touch activated abilities; spell-cost statics only touch spells
       const forAbilities = p.Type === 'Ability' || /^Activated\b/.test(p.ValidSpell ?? '');
       const ab = extra?.ability as ScriptAbility | undefined;
-      if (ab) {
+      if (ab && p.ValidSpell === 'Static.Plotting') {
+        if (ab.api !== 'KWPlot') return 0; // "plotting cards from your hand costs {2} less" (Doc Aurlock)
+      } else if (ab) {
         if (!forAbilities) return 0;
         if (p.ValidSpell && /^Activated\b/.test(p.ValidSpell) && !saMatches(sc.g, p.ValidSpell, ab, player ?? o.controller, sc.controller)) return 0;
         if (p.ValidTarget) {

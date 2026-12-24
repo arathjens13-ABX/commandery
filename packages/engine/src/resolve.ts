@@ -11,7 +11,7 @@ import { conditionOk, evalNum, UnsupportedValue } from './values.js';
 import { resolveDefined, UnsupportedDefined } from './defined.js';
 import { parseCosts, payParts, canPayParts } from './costs.js';
 import { payManaCostFor, canAffordSlots } from './cast.js';
-import { resolveX } from './mana.js';
+import { resolveX, xColor } from './mana.js';
 import { cleanText } from './sanitize.js';
 
 export function ctxFromItem(g: G, item: StackItem): Ctx {
@@ -147,7 +147,9 @@ function* runOneInner(ctx: Ctx, ab: ScriptAbility): Gen<void> {
     if (!times) { ctx.scratch.__abortChain = true; return; }
     ctx.svars = { ...ctx.svars, [p.Announce ?? 'NumTimes']: String(times) };
   } else if (ab.kind === 'AB' && p.Cost && p.Cost !== '0' && ctx.item && ctx.item.kind === 'triggered') {
-    const paid = yield* offerUnlessCost(ctx, ctx.controller, p.Cost, true, true);
+    const paid = /^X( [WUBRGX]| \d+)*$/.test(p.Cost.trim()) && /^Count\$xPaid$/.test(ctx.svars.X ?? 'Count$xPaid')
+      ? yield* offerAnyAmount(ctx, p.Cost.trim(), xColor(p.XColor))
+      : yield* offerUnlessCost(ctx, ctx.controller, p.Cost, true, true);
     if (!paid) { ctx.scratch.__abortChain = true; return; } // "you may pay X. If you do, ...": the sub-abilities are part of "if you do"
 
   }
@@ -208,6 +210,27 @@ function* offerRepeatedCost(ctx: Ctx, cost: string, max: number): Gen<number> {
   if (!ok) { restoreSnapshot(g, snap); return 0; }
   g.log(`${g.pn(ctx.controller)} pays ${pc.manaText} ${n} time${n === 1 ? '' : 's'} for ${ctx.sourceName}.`, { kind: 'game', player: ctx.controller });
   return n;
+}
+
+/** "You may pay any amount of {R}. When you do, ..." (Leyline Tyrant): X is chosen as the ability resolves. */
+function* offerAnyAmount(ctx: Ctx, cost: string, color: ReturnType<typeof xColor>): Gen<boolean> {
+  const g = ctx.g;
+  const pc = parseCosts(cost);
+  const slots = (x: number) => resolveX(pc.slots, x, color);
+  let most = 0;
+  while (most < 200 && canAffordSlots(g, ctx.controller, slots(most + 1))) most++;
+  if (!most) return false;
+  const resp = yield {
+    kind: 'chooseOption', purpose: 'optional', player: ctx.controller, sourceId: ctx.source?.id,
+    prompt: `${ctx.sourceName}: how much do you pay for X?`, options: Array.from({ length: most + 1 }, (_, i) => ({ id: String(most - i), label: most - i ? `X = ${most - i}` : "Don't pay" })), min: 1, max: 1, cancellable: false,
+  };
+  const n = resp.kind === 'options' ? Math.max(0, Math.min(most, Number(resp.ids[0]) || 0)) : 0;
+  if (!n) return false;
+  const snap = structuredClone(g.s);
+  if (!(yield* payManaCostFor(g, ctx.controller, { ...pc, slots: slots(n) }, ctx.source, ctx, true))) { restoreSnapshot(g, snap); return false; }
+  ctx.x = n;
+  ctx.svars = { ...ctx.svars, X: String(n) };
+  return true;
 }
 
 /** "...unless [player] pays X": returns true if the payer paid. */

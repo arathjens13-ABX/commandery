@@ -69,7 +69,7 @@ export function extraBlocks(g: G, o: GameObject): number {
 
 registerStatic('Continuous', {
   handledParams: [
-    'Affected', 'AffectedDefined', 'MayLookAt', 'GainControl', 'AddPower', 'AddToughness', 'SetPower', 'SetToughness', 'AddKeyword', 'SharedKeywordsZone', 'SharedRestrictions', 'RemoveKeyword', 'RemoveAllAbilities', 'SetName', 'AddType', 'RemoveType',
+    'Affected', 'AffectedDefined', 'IgnoreEffectCost', 'MayLookAt', 'GainControl', 'AddPower', 'AddToughness', 'SetPower', 'SetToughness', 'AddKeyword', 'SharedKeywordsZone', 'SharedRestrictions', 'RemoveKeyword', 'RemoveAllAbilities', 'SetName', 'AddType', 'RemoveType',
     'RemoveCreatureTypes', 'RemoveCardTypes', 'RemoveLandTypes', 'RemoveArtifactTypes', 'CantHaveKeyword', 'AddAllCreatureTypes', 'Station', 'SetColor', 'AddColor', 'CharacteristicDefining', 'ExcludeZone', 'AddTrigger', 'AddAbility', 'AddStaticAbility', 'AddReplacementEffects', 'AddReplacementEffect', 'AddHiddenKeyword',
     'AddSVar', 'MayPlay', 'MayPlayWithoutManaCost', 'MayPlayLimit', 'MayPlayAltManaCost', 'RaiseCost', 'MayPlayText', 'MayPlayIgnoreColor', 'MayPlayIgnoreType', 'MayPlayDontGrantZonePermissions', 'MayPlayWithFlash', 'MayPlayPlayer', 'ControlOpponentsSearchingLibrary', 'Phases', 'RemoveNonManaAbilities', 'ReplaceGraveyard', 'TopCardOfLibraryIs', 'EffectZone', 'AffectedZone', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone', 'PresentPlayer', 'Description', 'CantAttack', 'SetMaxHandSize', 'RaiseMaxHandSize', 'Goad', 'AdjustLandPlays', 'CanBlockAmount', 'CanBlockAny', 'GainsAbilitiesOf', 'GainsAbilitiesOfDefined', 'GainsAbilitiesOfZones', 'GainsValidAbilities', 'ValidSA', 'GainsTriggerAbsOf', 'AdditionalOptionalVote', 'AdditionalVillainousChoice',
   ],
