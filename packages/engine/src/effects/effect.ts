@@ -325,7 +325,7 @@ function rememberedObjects(ctx: Ctx, p: Record<string, string>): string[] {
 }
 
 export const LIVE_LOOK_PLAY = ['Mode', 'Affected', 'AffectedZone', 'MayLookAt', 'MayPlay', 'MayPlayIgnoreType', 'MayPlayIgnoreColor', 'MayPlayWithoutManaCost', 'Description', 'EffectZone'];
-export const EFFECT_PLAY_PARAMS = ['Mode', 'MayPlay', 'Affected', 'AffectedZone', 'EffectZone', 'MayPlayWithoutManaCost', 'MayPlayLimit', 'MayPlayIgnoreType', 'MayPlayIgnoreColor', 'MayLookAt', 'Description', 'Secondary', 'MayPlayDontGrantZonePermissions', 'MayPlayText', 'CheckSVar', 'SVarCompare', 'MayPlayAltManaCost', 'MayPlayPlayer', 'Condition'];
+export const EFFECT_PLAY_PARAMS = ['Mode', 'MayPlay', 'Affected', 'AffectedZone', 'EffectZone', 'MayPlayWithoutManaCost', 'MayPlayLimit', 'MayPlayIgnoreType', 'MayPlayIgnoreColor', 'MayLookAt', 'Description', 'Secondary', 'MayPlayDontGrantZonePermissions', 'MayPlayText', 'CheckSVar', 'SVarCompare', 'MayPlayAltManaCost', 'MayPlayPlayer', 'Condition', 'Duration'];
 const PLAY_OK = new Set(EFFECT_PLAY_PARAMS);
 
 /**
