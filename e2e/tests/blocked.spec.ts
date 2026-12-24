@@ -96,3 +96,25 @@ test('art saved by an earlier visit still shows when lookups are blocked', async
   await page.waitForTimeout(16_000); // and stays after the site gives up on the lookup
   await expect(page.locator('.dh-art img')).toBeVisible();
 });
+
+test('a card list download that is cut off is tried again, and never swapped for the sample cards', async ({ page, browser, browserName }) => {
+  test.skip(browserName !== 'chromium', 'cuts off a download made by a worker');
+  let asked = 0;
+  await page.route('**/data/cards.client.json', (r) => (++asked === 1 ? r.abort('connectionreset') : r.continue()));
+  await page.goto('/cards');
+  await expect(page.getByText(/^\d{2},\d{3} cards/)).toBeVisible({ timeout: 30_000 });
+  expect(asked).toBe(2);
+
+  // never comes through: says so, and the next search after the connection is back works without a reload
+  let down = true;
+  const fresh = await browser.newContext();
+  const other = await fresh.newPage();
+  await other.route('**/data/cards.client.json', (r) => (down ? r.abort('connectionreset') : r.continue()));
+  await other.goto('/cards');
+  await expect(other.getByText('The card list could not be downloaded')).toBeVisible({ timeout: 30_000 });
+  await expect(other.getByText('SAMPLE')).toHaveCount(0);
+  down = false;
+  await other.getByRole('searchbox').or(other.getByPlaceholder(/search/i)).first().fill('sol ring');
+  await expect(other.getByText(/^\d+ cards?/)).toBeVisible({ timeout: 30_000 });
+  await fresh.close();
+});

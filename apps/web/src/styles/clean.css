@@ -10,7 +10,7 @@
 [data-app-theme='clean'] h1 { font-size: 34px; letter-spacing: -.035em; }
 [data-app-theme='clean'] h2 { font-size: 20px; }
 [data-app-theme='clean'] h3 { font-size: 16px; }
-[data-app-theme='clean'] .prose a, [data-app-theme='clean'] .footer a, [data-app-theme='clean'] .welcome a { text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+[data-app-theme='clean'] .prose a, [data-app-theme='clean'] .footer a { text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
 [data-app-theme='clean'] .pip { border: 0; box-shadow: none; }
 [data-app-theme='clean'] .mana-cost { gap: 2px; }
 
@@ -58,14 +58,11 @@
 [data-app-theme='clean'] :is(.big, .stat-v) { letter-spacing: -.02em; }
 [data-app-theme='clean'] .stat { background: none; border: 0; text-align: left; padding: 4px 0; } [data-app-theme='clean'] .stat-k { font-size: 12px; font-weight: 400; }
 [data-app-theme='clean'] .curve-bar { background: var(--text); box-shadow: none; border-radius: 2px 2px 0 0; } [data-app-theme='clean'] :is(.curve-n, .curve-x) { font-size: 12px; } [data-app-theme='clean'] .curve-n { height: 18px; }
-[data-app-theme='clean'] .welcome { border-left: 0; border-radius: var(--radius); }
-[data-app-theme='clean'] .account-mark { border-color: var(--border); color: var(--text); font-size: 15px; }
-[data-app-theme='clean'] .account-row strong { font-weight: 600; }
 [data-app-theme='clean'] .chat-from { color: var(--text); font-weight: 600; }
 [data-app-theme='clean'] .rail .log-box { border: 0; background: none; padding: 0; font-size: 14px; }
 [data-app-theme='clean'] :is(.portrait-face) { border: 0; box-shadow: none; }
 [data-app-theme='clean'] .portrait-face::after { background: none; } [data-app-theme='clean'] .portrait-face b { text-shadow: 0 1px 2px #0009; }
-[data-app-theme='clean'] .footer { padding: 14px 32px 20px; font-size: 12px; }
+[data-app-theme='clean'] .footer { padding-top: 14px; padding-bottom: 20px; font-size: 12px; }
 [data-app-theme='clean'] .toast { box-shadow: 0 8px 30px #0006; }
 [data-app-theme='clean'] .main > * { animation-duration: .18s; }
 
@@ -77,8 +74,8 @@
 [data-app-theme='clean'] .invite { background: none; border-color: var(--border); }
 
 @media (max-width: 760px) {
-  [data-app-theme='clean'] .navbar { padding: 0 14px; gap: 10px; }
-  [data-app-theme='clean'] .footer { padding: 14px 16px 20px; }
+  [data-app-theme='clean'] .navbar { gap: 10px; }
+
   [data-app-theme='clean'] .page { padding: 10px 8px 30px; } [data-app-theme='clean'] h1 { font-size: 28px; }
 }
 

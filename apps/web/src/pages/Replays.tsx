@@ -17,7 +17,7 @@ export function ReplaysPage() {
       {games && games.length > 0 && (
         <ul className="table-rows">
           {games.map((g) => (
-            <MyGameRow key={g.gameId} g={g} />
+            <MyGameRow key={g.gameId} g={g} download />
           ))}
         </ul>
       )}

@@ -34,6 +34,10 @@ class WorkerService implements CardService {
       this.pending.clear();
     };
     this.ready = this.call('init');
+    this.ready.then(
+      () => (document.documentElement.dataset.cards = 'ready'), // the browser tests wait for this
+      () => {}, // shown by useCardDb
+    );
   }
 
   private call<T>(op: Req['op'], arg?: unknown): Promise<T> {

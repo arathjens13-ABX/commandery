@@ -302,7 +302,7 @@ export function CardSearch({
         </div>
       )}
       <div className="csearch-status muted small">
-        {db.error ? `Card database error: ${db.error}` : !db.ready ? 'Loading card database...' : `${total.toLocaleString()} card${total === 1 ? '' : 's'}${db.source === 'sample' ? ' (SAMPLE data: card database unavailable)' : ''}`}
+        {total === 0 && db.error ? db.error : total === 0 && !db.ready ? 'Loading card database...' : `${total.toLocaleString()} card${total === 1 ? '' : 's'}${db.source === 'sample' ? ' (SAMPLE data: card database unavailable)' : ''}`}
         {loading && db.ready ? ' - searching...' : ''}
       </div>
       <AutomationLegend />

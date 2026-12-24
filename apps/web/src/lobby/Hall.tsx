@@ -1,5 +1,4 @@
 // Open tables, one per row, plus the live games anyone can watch.
-import { VARIANT_INFO } from './playActions';
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { TableSummary } from '@commandery/shared';
@@ -7,6 +6,7 @@ import { askText } from '../components/Dialogs';
 import { cx } from '../lib/util';
 import { useLobby, useToasts } from '../net/stores';
 import { useLobbyDeck } from './deckChoice';
+import { VARIANT_INFO } from './playActions';
 import { bracketLabel, BRACKETS, call, CreateTableDialog, useBusy, type Bracket } from './PlayModes';
 import { CommanderPortrait, type SeatMark } from './visuals';
 
@@ -48,17 +48,23 @@ function TableRow({ t }: { t: TableSummary }) {
   const { deck, take } = useLobbyDeck();
   const busy = useBusy();
   const full = t.players.length >= t.maxPlayers;
-  const tags = [bracketLabel(t.bracket), t.rated ? 'rated' : 'casual', t.hasPassword && 'password', t.variant && VARIANT_INFO[t.variant].name, t.format !== 'commander' && t.format].filter(Boolean);
+  const tags = [t.rated ? 'Rated' : 'Casual', t.hasPassword && 'password', t.variant && VARIANT_INFO[t.variant].name, t.format !== 'commander' && t.format].filter(Boolean);
   return (
     <li className={cx('table-row', full && 'full')}>
-      <span className="tr-name">
-        <strong>{t.title || 'Table'}</strong> <span className="muted">{t.host}</span>
-      </span>
       <Seats commanders={t.players.map((p) => p.commanders)} total={t.maxPlayers} label={`${t.players.length} of ${t.maxPlayers} seats taken: ${t.players.map((p) => `${p.name} with ${p.commanders.join(' and ')}`).join(', ')}`} />
-      <span className="tr-meta muted">{tags.join(', ')}</span>
-      <button className="btn btn-sm" disabled={full || !deck || !!busy} title={busy ?? undefined} onClick={() => void joinTable(t, take)}>
-        {full ? 'Full' : 'Join'}
-      </button>
+      <span className="tr-name">
+        <strong>{t.title || 'Table'}</strong>
+        <span className="muted">Hosted by {t.host}</span>
+      </span>
+      <span className="tr-meta muted">
+        <span>{bracketLabel(t.bracket)}</span>
+        <span>{tags.join(', ')}</span>
+      </span>
+      <span className="tr-acts">
+        <button className="btn btn-sm" disabled={full || !deck || !!busy} title={busy ?? undefined} onClick={() => void joinTable(t, take)}>
+          {full ? 'Full' : 'Join'}
+        </button>
+      </span>
     </li>
   );
 }
@@ -81,9 +87,7 @@ export function Hall() {
     <>
       <section className="hall" aria-labelledby="hall-title">
         <div className="section-head">
-          <h2 id="hall-title">
-            Open tables
-          </h2>
+          <h2 id="hall-title">Open tables</h2>
           <div className="hall-filters" hidden={!open.length}>
             <label className="check small">
               <input type="checkbox" checked={roomOnly} onChange={(e) => setRoomOnly(e.target.checked)} /> Has a free seat
@@ -110,10 +114,9 @@ export function Hall() {
           </ul>
         ) : (
           <div className="hall-empty">
-            <div>
-              <strong>{open.length ? 'No table matches these filters.' : 'No open tables right now.'}</strong>
-              <p className="small muted">Host one and share its invite link, or start a practice game while you wait.</p>
-            </div>
+            <p>
+              <strong>{open.length ? 'No table matches these filters.' : 'No open tables right now.'}</strong> <span className="muted">Host one and send the link to your friends.</span>
+            </p>
             <button className="btn" disabled={!!busy} onClick={() => setHosting(true)}>
               Host a table
             </button>
@@ -128,23 +131,28 @@ export function Hall() {
           <ul className="table-rows">
             {games.map((g) => (
               <li key={g.id} className="table-row">
+                <Seats commanders={g.players.map((p) => p.commanders)} total={g.players.length} label={g.players.map((p) => `${p.name} with ${p.commanders.join(' and ')}`).join(', ')} />
                 <span className="tr-name">
                   <strong>{g.players.map((p) => p.name).join(', ')}</strong>
+                  {g.spectators > 0 && <span className="muted">{g.spectators} watching</span>}
                 </span>
-                <Seats commanders={g.players.map((p) => p.commanders)} total={g.players.length} label={g.players.map((p) => `${p.name} with ${p.commanders.join(' and ')}`).join(', ')} />
                 <span className="tr-meta muted">
-                  Turn {g.turn}, {g.bracket ? `bracket ${g.bracket}, ` : ''}
-                  {g.rated ? 'rated' : 'casual'}
-                  {g.spectators ? `, ${g.spectators} watching` : ''}
+                  <span>Turn {g.turn}</span>
+                  <span>
+                    {g.bracket ? `Bracket ${g.bracket}, ` : ''}
+                    {g.rated ? 'rated' : 'casual'}
+                  </span>
                 </span>
-                <button
-                  className="btn btn-sm"
-                  onClick={async () => {
-                    if (await call({ t: 'spectate', gameId: g.id })) nav(`/game/${g.id}`);
-                  }}
-                >
-                  Watch
-                </button>
+                <span className="tr-acts">
+                  <button
+                    className="btn btn-sm"
+                    onClick={async () => {
+                      if (await call({ t: 'spectate', gameId: g.id })) nav(`/game/${g.id}`);
+                    }}
+                  >
+                    Watch
+                  </button>
+                </span>
               </li>
             ))}
           </ul>

@@ -1,74 +1,11 @@
-// Right-hand rail: who you are, challenges, who is online, and chat.
+// Right-hand rail: challenges, who is online, and chat.
 import { useState } from 'react';
 import { ChatPanel } from '../game/Panels';
-import { cx } from '../lib/util';
+import { copyText, cx } from '../lib/util';
 import { conn } from '../net/socket';
-import { useLobby, useSession } from '../net/stores';
+import { useLobby, useSession, useToasts } from '../net/stores';
 import { useLobbyDeck } from './deckChoice';
 import { call } from './PlayModes';
-
-function Account() {
-  const user = useSession((s) => s.user);
-  const status = useSession((s) => s.conn);
-  const [open, setOpen] = useState(false);
-  const [name, setName] = useState('');
-  const [pw, setPw] = useState('');
-  const [busy, setBusy] = useState(false);
-  const act = async (t: 'login' | 'register') => {
-    if (!name.trim() || !pw) return;
-    setBusy(true);
-    const ok = await call({ t, name: name.trim(), password: pw });
-    setBusy(false);
-    if (ok) {
-      setPw('');
-      setOpen(false);
-    }
-  };
-  const rating = user?.ratings.commander;
-  return (
-    <div className="account">
-      <div className="account-row">
-        <span className="account-mark" aria-hidden>
-          {user ? user.name.charAt(0).toUpperCase() : '·'}
-        </span>
-        <span className="account-who">
-          <strong>{user ? user.name : status === 'open' ? 'Starting session...' : 'Connecting...'}</strong>
-          <span className="small muted">{user ? (user.registered ? (rating != null ? `Rating ${Math.round(rating)}` : 'Registered') : 'Guest, no rating kept') : ''}</span>
-        </span>
-        {user?.registered ? (
-          <button className="btn btn-sm btn-ghost" onClick={() => conn.logout()}>
-            Log out
-          </button>
-        ) : (
-          <button className="btn btn-sm" aria-expanded={open} onClick={() => setOpen(!open)}>
-            Sign in
-          </button>
-        )}
-      </div>
-      {open && !user?.registered && (
-        <form
-          className="account-form"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void act('login');
-          }}
-        >
-          <input className="input" placeholder="Username" aria-label="Username" value={name} onChange={(e) => setName(e.target.value)} autoComplete="username" maxLength={24} autoFocus />
-          <input className="input" type="password" placeholder="Password" aria-label="Password" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="current-password" />
-          <div className="row gap">
-            <button className="btn btn-primary grow" disabled={busy || !name || !pw}>
-              Log in
-            </button>
-            <button type="button" className="btn grow" disabled={busy || !name || !pw} onClick={() => act('register')}>
-              Register
-            </button>
-          </div>
-          <span className="small muted">Register to keep a rating and your name.</span>
-        </form>
-      )}
-    </div>
-  );
-}
 
 function Challenges() {
   const inc = useLobby((s) => s.challengesIn);
@@ -77,7 +14,7 @@ function Challenges() {
   if (!inc.length && !out.length) return null;
   return (
     <div className="rail-block challenges">
-      <div className="rail-title">Challenges</div>
+      <h2 className="rail-title">Challenges</h2>
       {inc.map((c) => (
         <div key={c.challengeId} className="challenge challenge-in">
           <span className="grow">
@@ -112,6 +49,11 @@ export function presenceText(status: keyof typeof STATUS_TEXT, seated: boolean):
   return status === 'idle' && seated ? 'At a table' : STATUS_TEXT[status];
 }
 
+async function copySite(): Promise<void> {
+  const ok = await copyText(location.origin);
+  useToasts.getState().push(ok ? 'Link copied. Paste it to a friend.' : `Your browser did not allow copying. The link is ${location.origin}`, 'info');
+}
+
 function Players({ onPm }: { onPm(name: string): void }) {
   const users = useLobby((s) => s.users);
   const online = useLobby((s) => s.online);
@@ -121,12 +63,21 @@ function Players({ onPm }: { onPm(name: string): void }) {
   const { deck, take } = useLobbyDeck();
   const [sel, setSel] = useState<string | null>(null);
   const sorted = [...users].sort((a, b) => (a.name === me?.name ? -1 : b.name === me?.name ? 1 : a.status === b.status ? a.name.localeCompare(b.name) : a.status === 'idle' ? -1 : 1));
+  const alone = !!me && users.length === 1 && users[0]!.name === me.name && online <= 1;
   return (
     <div className="rail-block players">
-      <div className="rail-title">
+      <h2 className="rail-title">
         Players online <span className="count">{online || users.length}</span>
-      </div>
-      <ul className="player-list">
+      </h2>
+      {alone && (
+        <>
+          <p className="rail-note">Just you right now. Send a friend the link and play together.</p>
+          <button className="btn" onClick={() => void copySite()}>
+            Copy link to the site
+          </button>
+        </>
+      )}
+      <ul className="player-list" hidden={alone}>
         {sorted.map((u) => {
           const self = u.name === me?.name;
           return (
@@ -174,7 +125,8 @@ function Chat({ pmTarget, setPmTarget }: { pmTarget: string | null; setPmTarget(
   const cur = pmTarget ?? 'lobby';
   return (
     <div className="rail-block rail-chat">
-      <div className="tabs" role="tablist" aria-label="Chat">
+      {tabs.length === 1 && <h2 className="rail-title">Lobby chat</h2>}
+      <div className="tabs" role="tablist" aria-label="Chat" hidden={tabs.length === 1}>
         {tabs.map((t) => (
           <button
             key={t}
@@ -208,7 +160,6 @@ export function Rail() {
   const [pmTarget, setPmTarget] = useState<string | null>(null);
   return (
     <aside className="rail" aria-label="Players and chat">
-      <Account />
       <Challenges />
       <Players onPm={setPmTarget} />
       <Chat pmTarget={pmTarget} setPmTarget={setPmTarget} />

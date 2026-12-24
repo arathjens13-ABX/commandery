@@ -224,7 +224,7 @@ export class Db {
   /** Games this user sat in that ended after `sinceMs`, newest first (without their inputs, which can be long). */
   endedGamesOf(userId: string, sinceMs: number, limit: number): Omit<GameRow, 'inputs'>[] {
     return this.st(
-      `SELECT id,format,rated,seats,result,ended_at,aborted,private,build FROM games
+      `SELECT id,format,rated,seats,config,result,ended_at,aborted,private,build FROM games
        WHERE ended_at > ? AND simulated=0 AND result IS NOT NULL AND instr(seats, ?) > 0 ORDER BY ended_at DESC LIMIT ?`,
     ).all(sinceMs, `"userId":${JSON.stringify(userId)}`, limit) as unknown as Omit<GameRow, 'inputs'>[];
   }

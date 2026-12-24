@@ -22,7 +22,9 @@ function Art({ card }: { card: ClientCard }) {
   );
 }
 
-export function DeckHero({ name, commanders, cards, identity, meta, stats, slim, className, children }: {
+const plain = (s: string) => s.trim().toLowerCase();
+
+export function DeckHero({ name, commanders, cards, identity, meta, facts, aside, slim, className, children }: {
   name: string;
   commanders: string[];
   /** Card data of the commanders, for the art. */
@@ -30,34 +32,17 @@ export function DeckHero({ name, commanders, cards, identity, meta, stats, slim,
   identity: string[];
   /** Extra words after the commander line. */
   meta?: ReactNode;
-  stats?: [value: ReactNode, label: string][];
+  /** One line of numbers under the commander line. */
+  facts?: ReactNode;
+  /** Shown on the right where there is room. */
+  aside?: ReactNode;
   slim?: boolean;
   className?: string;
   children?: ReactNode;
 }) {
+  const leaders = commanders.join(' + ');
   return (
-    <section className={cx('deck-hero', slim && 'slim', className)} aria-label="Your deck">
-      <div className="dh-main">
-        <h2 className={cx('dh-name', name.length > 34 ? 'xlong' : name.length > 20 && 'long')} title={name}>
-          {name}
-        </h2>
-        <p className="dh-sub">
-          {commanders.length > 0 && <span>{commanders.join(' + ')}</span>}
-          {identity.length > 0 && <ColorPips colors={identity} size="sm" />}
-          {meta}
-        </p>
-        {stats && (
-          <dl className="dh-stats">
-            {stats.map(([v, label]) => (
-              <div key={label}>
-                <dt>{label}</dt>
-                <dd>{v}</dd>
-              </div>
-            ))}
-          </dl>
-        )}
-        {children}
-      </div>
+    <section className={cx('deck-hero', slim && 'slim', !!aside && 'has-aside', className)} aria-label="Your deck">
       <div className={cx('dh-arts', cards.length > 1 && 'pair')} aria-hidden={cards.length ? undefined : true}>
         {cards.length > 0 && (
           <span className="dh-noart" aria-hidden>
@@ -68,6 +53,20 @@ export function DeckHero({ name, commanders, cards, identity, meta, stats, slim,
           <Art key={c.id} card={c} />
         ))}
       </div>
+      <div className="dh-main">
+        <h2 className={cx('dh-name', name.length > 34 ? 'xlong' : name.length > 24 && 'long')} title={name}>
+          {name}
+        </h2>
+        <p className="dh-sub">
+          {/* a deck is often named after its commander: say it once */}
+          {leaders && plain(leaders) !== plain(name) && <span className="dh-leaders">{leaders}</span>}
+          {identity.length > 0 && <ColorPips colors={identity} size="sm" />}
+          {meta}
+        </p>
+        {facts && <p className="dh-stats">{facts}</p>}
+        {children}
+      </div>
+      {aside && <div className="dh-aside">{aside}</div>}
     </section>
   );
 }

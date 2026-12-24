@@ -3,6 +3,7 @@ import { NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'reac
 import { DialogHost, MenuHost } from './components/Dialogs';
 import { KeywordDialogHost } from './game/KeywordDialog';
 import { ReportHost } from './game/ReportCard';
+import { AccountButton } from './components/Account';
 import { CardSheetHost } from './components/CardSheet';
 import { Footer } from './components/Footer';
 import { Icon } from './components/Icon';
@@ -115,7 +116,7 @@ function NavBar() {
   const user = useSession((s) => s.user);
   const takenOver = useSession((s) => s.takenOver);
   const label = conn === 'open' ? (user ? user.name : 'connected') : takenOver ? 'open in another tab' : conn === 'connecting' ? 'connecting...' : 'offline - reconnecting';
-  const narrow = useMedia('(max-width: 900px)');
+  const narrow = useMedia('(max-width: 1160px)');
   const [open, setOpen] = useState(false);
   const loc = useLocation();
   const btn = useRef<HTMLButtonElement>(null);
@@ -139,9 +140,10 @@ function NavBar() {
   const status = (
     <span className={`conn conn-${conn}`} title={conn} role="status">
       <span className="dot" aria-hidden /> {label}
-      {user && !user.registered && conn === 'open' ? <span className="muted"> (guest)</span> : null}
+      {user && conn === 'open' && <span className="muted conn-rank">{user.registered ? (user.ratings.commander != null ? ` ${Math.round(user.ratings.commander)}` : '') : ' (guest)'}</span>}
     </span>
   );
+  const account = !loc.pathname.startsWith('/game/') && <AccountButton />;
   return (
     <header className="navbar">
       <NavLink to="/" className="brand" aria-label="Commandery home">
@@ -163,6 +165,7 @@ function NavBar() {
               <div className="nav-sheet-foot">
                 <ImagesToggle />
                 {status}
+                {account}
               </div>
             </nav>
           )}
@@ -173,6 +176,7 @@ function NavBar() {
           <ReturnToGame />
           <ImagesToggle compact />
           {status}
+          {account}
         </>
       )}
     </header>

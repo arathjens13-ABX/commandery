@@ -35,6 +35,11 @@ h3 { font-size: 19px; }
 .nav-sheet a.on { box-shadow: inset 3px 0 0 var(--accent); }
 .deck-tabs, .conn-banner { top: 52px; }
 :root { --main-y: 16px; --main-x: 20px; }
+/* The page's side margin: 32px, and on a very wide window whatever keeps the content at 1760px in the middle. Use as padding on something as wide as the window. */
+:root { --edge-x: 32px; --edge: max(var(--edge-x), calc((100% - 1760px) / 2 + var(--edge-x))); }
+body:not(.in-game) .navbar.navbar, .footer.footer { padding-left: var(--edge); padding-right: var(--edge); }
+@media (max-width: 980px) { :root { --edge-x: 20px; } }
+@media (max-width: 640px) { :root { --edge-x: 16px; } }
 .main { padding: var(--main-y) var(--main-x); }
 /* a block that reaches the window edges, whatever the page padding is */
 .bleed { margin: calc(-1 * var(--main-y)) calc(-1 * var(--main-x)) 0; }

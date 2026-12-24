@@ -111,7 +111,7 @@ test('after the game: from the finished table, the ended page and the replay', a
   await untilMyMain(page);
   const gameId = page.url().split('/').pop()!;
   await page.locator('.wt-top').getByRole('button', { name: 'Concede' }).click();
-  await page.getByRole('button', { name: 'Confirm' }).click();
+  await page.getByRole('button', { name: 'Confirm', exact: true }).click();
   await page.getByRole('button', { name: 'View table' }).click();
   await page.locator('.wt-top').getByRole('button', { name: 'Report', exact: true }).click();
   await dialog(page).getByLabel(/What went wrong/).fill('from the finished table');

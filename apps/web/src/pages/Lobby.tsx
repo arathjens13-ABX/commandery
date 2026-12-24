@@ -1,44 +1,23 @@
-import { useEffect, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
-import { getItem, setItem } from '../lib/storage';
+import { useEffect } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
 import { syncDeckChoice } from '../lobby/deckChoice';
 import { Hall } from '../lobby/Hall';
 import { InviteJoin } from '../lobby/InviteJoin';
 import { LobbyHero } from '../lobby/LobbyHero';
-import { LastGame } from '../lobby/myGames';
+import { LastGames, useMyGames } from '../lobby/myGames';
 import { Rail } from '../lobby/Rail';
+import { StarterDecks } from '../lobby/StarterDecks';
 import { TableRoom } from '../lobby/TableRoom';
 import { useDecks } from '../decks/deckStore';
 import { useActiveGame, useLobby } from '../net/stores';
-
-const WELCOME_KEY = 'commandery.lobbyWelcomeSeen';
-
-function Welcome() {
-  const hasDecks = useDecks((s) => s.decks.length > 0);
-  const [hidden, setHidden] = useState(() => getItem(WELCOME_KEY) === '1');
-  if (hidden || hasDecks) return null;
-  return (
-    <p className="welcome">
-      <span>
-        <strong>Commander in your browser, free.</strong> The rules are enforced for you. Start with the ready-made deck above and play the bots, or find a pod of real players. <Link to="/formats">How Commander works</Link>
-      </span>
-      <button
-        className="btn btn-xs btn-ghost"
-        onClick={() => {
-          setItem(WELCOME_KEY, '1');
-          setHidden(true);
-        }}
-      >
-        Got it
-      </button>
-    </p>
-  );
-}
 
 export function LobbyPage() {
   const table = useLobby((s) => s.myTable);
   const active = useActiveGame();
   const nav = useNavigate();
+  const { games } = useMyGames(active?.gameId);
+  const busy = useLobby((s) => s.games.length > 0 || s.tables.some((t) => t.status === 'open'));
+  const newcomer = useDecks((s) => s.decks.length === 0) && !games?.length;
   const invite = useParams<{ tableId?: string; code?: string }>();
   useEffect(() => syncDeckChoice(), []);
   // a table whose game already started is not a pre-game table any more
@@ -61,9 +40,15 @@ export function LobbyPage() {
       <LobbyHero seated={!!seated} />
       <div className="lobby-layout">
         <div className="lobby-main">
-          <Welcome />
-          {!active && <LastGame />}
-          {seated ? <TableRoom table={seated} /> : <Hall />}
+          {seated ? (
+            <TableRoom table={seated} />
+          ) : (
+            <>
+              {newcomer && <StarterDecks />}
+              <Hall />
+              <LastGames games={games} max={busy ? 3 : 5} />
+            </>
+          )}
         </div>
         <Rail />
       </div>

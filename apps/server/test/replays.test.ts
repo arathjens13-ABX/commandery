@@ -30,9 +30,29 @@ describe('myGames', () => {
     expect(g!.players[0]!.commanders).toEqual(fixtureDeck().commanders);
     expect((await mine(b!))[0]!.players.find((p) => p.you)!.name).toBe('Ben');
     expect(await mine(spy!)).toEqual([]);
+    // your own deck by name, nobody else's
+    expect(g!.players.map((p) => p.deck)).toEqual([fixtureDeck().name, undefined]);
     // no user ids beyond the seats' own, no seed, no deck lists
     expect(JSON.stringify(await mine(a!))).not.toMatch(/seed|"cards"|userId/);
     for (const c of [a!, b!, spy!]) await c.close();
+  });
+
+  it('says which bots sat there, so the game can be played again', async () => {
+    const srv = await boot();
+    const a = await TestClient.login(srv, 'Ann');
+    const { table } = await a.req({ t: 'createTable', format: 'commander', maxPlayers: 2, bracket: null, rated: false, deck: fixtureDeck(), practice: true, variant: 'planechase' });
+    await a.req({ t: 'addBot', tableId: table.id, level: 'hard' });
+    await a.req({ t: 'ready', tableId: table.id, ready: true });
+    await a.req({ t: 'startTable', tableId: table.id });
+    const gameId = (await a.waitFor((m) => m.t === 'gameStart')).gameId as string;
+    a.send({ t: 'game', gameId, version: 0, input: { type: 'concede' } });
+    await a.waitFor((m) => m.t === 'gameOver' && m.gameId === gameId);
+    const [g] = await mine(a);
+    const bot = g!.players.find((p) => !p.you)!;
+    expect(g).toMatchObject({ gameId, variant: 'planechase' });
+    expect(bot).toMatchObject({ bot: true, level: 'hard' });
+    expect(srv.store.precon(bot.preconId!)?.commanders).toEqual(bot.commanders);
+    await a.close();
   });
 
   it('leaves out running games, broken ones and old ones, and survives reconnecting', async () => {

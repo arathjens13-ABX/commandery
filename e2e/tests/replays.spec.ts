@@ -1,7 +1,7 @@
 // Replays: every place a finished game can be watched or downloaded from, and opening a downloaded one.
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
-import { mockArt, startPracticeGame, watchErrors } from './helpers';
+import { cardsLoaded, mockArt, startPracticeGame, watchErrors } from './helpers';
 
 const shot = (page: Page, name: string) => (process.env.SHOTS ? page.screenshot({ path: `${process.env.SHOTS}/${name}.png` }) : undefined);
 
@@ -12,7 +12,7 @@ async function finishGame(page: Page): Promise<string> {
   const concede = page.getByRole('button', { name: 'Concede' }).first();
   if (!(await concede.isVisible())) await page.getByRole('button', { name: 'Menu', exact: true }).click();
   await concede.click();
-  await page.getByRole('button', { name: 'Confirm' }).click();
+  await page.getByRole('button', { name: 'Confirm', exact: true }).click();
   await expect(page.getByRole('dialog', { name: 'Game over' })).toBeVisible();
   return id;
 }
@@ -46,11 +46,11 @@ test('computer: the end screen, the lobby, the Replays page, the ended page and 
   await page.getByRole('button', { name: 'Back to lobby' }).first().click();
   await page.waitForURL((u) => u.pathname === '/');
   await page.reload();
-  const last = page.getByRole('region', { name: 'Your last game' });
-  await expect(last).toContainText(/won, turn \d+, just now|1 min ago/);
+  const last = page.getByRole('region', { name: 'Your last games' });
+  await expect(last).toContainText(/won, turn \d+\s*(just now|1 min ago)/);
   await shot(page, 'lobby');
-  await download(page, last);
-  await last.getByRole('link', { name: 'All your replays' }).click();
+  await expect(last.getByRole('link', { name: 'Watch replay' })).toBeVisible();
+  await last.getByRole('link', { name: 'All replays' }).click();
   await expect(page.locator('.my-game')).toHaveCount(1);
   await shot(page, 'replays-page');
   const saved = await download(page, page.locator('.my-game'));
@@ -69,6 +69,7 @@ test('computer: the end screen, the lobby, the Replays page, the ended page and 
   await page.getByRole('dialog', { name: 'Download this replay' }).getByRole('button', { name: 'With my hand' }).focus();
   await Promise.all([page.waitForEvent('download'), page.keyboard.press('Space')]);
   await expect(page.locator('.replay-ctl').getByRole('button', { name: 'Play', exact: true })).toBeVisible();
+  await cardsLoaded(page);
   await page.goto(`/game/${id}`);
   await expect(page.getByText('This game has ended')).toBeVisible();
   await download(page);
@@ -89,6 +90,7 @@ test('computer: the end screen, the lobby, the Replays page, the ended page and 
   await expect(friend.locator('.replay-ctl')).toContainText(`${frames}/${frames}`);
   await friend.getByLabel('Replay position').press('Home');
   await expect(friend.locator('.hand-card')).toHaveCount(7);
+  await cardsLoaded(friend);
   await friend.reload();
   await expect(friend.getByRole('heading', { name: 'Open a replay file' })).toBeVisible();
   // the copy to share shows no hand at all
@@ -96,11 +98,13 @@ test('computer: the end screen, the lobby, the Replays page, the ended page and 
   await friend.getByLabel('Replay file').setInputFiles(shared.path);
   await expect(friend.locator('.replay-ctl')).toBeVisible();
   await expect(friend.locator('.hand-card')).toHaveCount(0);
+  await cardsLoaded(friend);
   // someone who did not play gets no choice, and no hand
   await friend.goto(`/replay/${id}`);
   await expect(friend.locator('.replay-ctl')).toBeVisible();
   await expect(friend.locator('.hand-card')).toHaveCount(0);
   await Promise.all([friend.waitForEvent('download'), friend.getByRole('button', { name: 'Download replay' }).click()]);
+  await cardsLoaded(friend);
   await ctx.close();
   expect(friendErrors).toEqual([]);
   expect(errors).toEqual([]);
@@ -115,11 +119,11 @@ test('phone: the same, without side scrolling', async ({ browser, browserName })
   await shot(page, 'phone-end-screen');
   await download(page, page.getByRole('dialog', { name: 'Game over' }));
   await page.getByRole('button', { name: 'Back to lobby' }).first().click();
-  const last = page.getByRole('region', { name: 'Your last game' });
+  const last = page.getByRole('region', { name: 'Your last games' });
   await last.scrollIntoViewIfNeeded();
   await noSideScroll(page);
   await shot(page, 'phone-lobby');
-  await last.getByRole('link', { name: 'All your replays' }).click();
+  await last.getByRole('link', { name: 'All replays' }).click();
   await noSideScroll(page);
   await shot(page, 'phone-replays');
   const saved = await download(page, page.locator('.my-game'));
