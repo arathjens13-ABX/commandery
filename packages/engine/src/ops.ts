@@ -496,7 +496,7 @@ export function* dealDamage(g: G, source: GameObject | null, target: TargetRef, 
     {
       const lethal = tc.types.includes('creature') ? (srcChars && hasKeyword(srcChars, 'Deathtouch') ? 1 : Math.max(0, (tc.toughness ?? 0) - t.damage))
         : tc.types.includes('planeswalker') ? t.counters['LOYALTY'] ?? 0 : tc.types.includes('battle') ? t.counters['DEFENSE'] ?? 0 : amt;
-      if (amt > lethal) (g.s.turnInfo.tally ??= {})[`excess:${t.id}`] = 1;
+      if (amt > lethal) { const tl = (g.s.turnInfo.tally ??= {}); tl[`excess:${t.id}`] = 1; tl[`excessamt:${t.id}`] = (tl[`excessamt:${t.id}`] ?? 0) + (amt - lethal); }
       if (amt > lethal) emit(g, { type: 'ExcessDamage', card: t.id, target, source: srcObj?.id, amount: amt - lethal, isCombat: !!opts.combat });
     }
     const kind = tc.types.includes('planeswalker') ? 'LOYALTY' : tc.types.includes('battle') ? 'DEFENSE' : undefined;

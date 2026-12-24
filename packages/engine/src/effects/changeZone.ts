@@ -314,7 +314,7 @@ registerEffect('ChangeZone', {
     for (const owner of owners.length ? owners : [ctx.controller]) {
       const searcher = !p.Chooser && (p.DefinedPlayer || theyPick) ? owner : chooser;
       const fc = filterCtxFor(g, p.DefinedPlayer || theyPick ? owner : chooser, ctx.source, ctx.svars);
-      fc.x = ctx.x; fc.scratch = ctx.scratch;
+      fc.x = ctx.x; fc.scratch = ctx.scratch; fc.event = ctx.event;
       if (!fc.targets) fc.targets = ctx.targets;
       if (!fc.remembered) fc.remembered = ctx.remembered;
       fc.remembered = ctx.remembered;
@@ -496,7 +496,7 @@ registerEffect('ChangeZoneAll', {
     const dest = zoneOf(p.Destination, 'graveyard');
     const origins = originsOf(p.Origin);
     const fc = filterCtxFor(g, ctx.controller, ctx.source ?? ctx.sourceLki?.obj, ctx.svars); fc.event = ctx.event;
-    fc.x = ctx.x; fc.scratch = ctx.scratch;
+    fc.x = ctx.x; fc.scratch = ctx.scratch; fc.event = ctx.event;
     if (!fc.targets) fc.targets = ctx.targets;
     if (!fc.remembered) fc.remembered = ctx.remembered;
     fc.remembered = ctx.remembered;
