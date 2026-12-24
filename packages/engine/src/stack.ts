@@ -10,7 +10,7 @@ import { putCountersOn } from './effects/putCounter.js';
 import { ctxFor, ctxFromItem, runChain, describe, resolveDefinedPlayers } from './resolve.js';
 import { collectNeeds, chooseTargetsFor, recheckTargets, announceTargets } from './targeting.js';
 import { chainOf, svarAbility } from './abilities.js';
-import { moveObject, attachTo } from './ops.js';
+import { moveObject, attachTo, shuffleLibrary } from './ops.js';
 import { queueSyntheticTrigger, emit } from './events.js';
 import { addEffect } from './effectsUtil.js';
 import { conditionOk, ctxForSource, UnsupportedValue, resolvedKey } from './values.js';
@@ -356,6 +356,10 @@ function* resolveSpell(g: G, item: StackItem, ctx: ReturnType<typeof ctxFromItem
     } else if (item.faceIndex === 1 && g.def(still)?.layout === 'adventure') {
       const moved = yield* moveObject(g, still.id, 'exile', {});
       if (moved) moved.onAdventure = true;
+    } else if (item.faceIndex === 1 && g.def(still)?.layout === 'omen') {
+      // Omen (720.3d): as it resolves, its owner shuffles the card into their library instead
+      const moved = yield* moveObject(g, still.id, 'library', {});
+      if (moved) { shuffleLibrary(g, moved.owner); g.log(`${g.pn(moved.owner)} shuffles the Omen back into their library.`); }
     } else {
       yield* moveObject(g, still.id, 'graveyard', {});
     }

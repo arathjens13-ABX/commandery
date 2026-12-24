@@ -857,11 +857,14 @@ function staticAlternativeCosts(g: G, player: PlayerId, obj: GameObject): { cost
 /** Set by the Play effect while it casts a card during resolution (608.2g: timing restrictions are ignored; the card may be in hand, exile, ...). */
 export const forcedPlay: { objId: ObjectId | null; free: boolean; cost?: string; alt?: string; anyMana?: 'color' | 'type'; less?: number; more?: string } = { objId: null, free: false };
 
+/** Layouts whose other face can be cast from the hand (split halves, Adventures, Omens, the back of a modal card). */
+const TWO_SPELLS = new Set<string>(['modal_dfc', 'split', 'adventure', 'omen']);
+
 export function castOptionsFor(g: G, player: PlayerId, obj: GameObject): CastOption[] {
   if (obj.variant) return []; // planes and schemes are never cast
   if (forcedPlay.objId === obj.id && g.def(obj) && !obj.isToken) {
     const d0 = g.def(obj)!;
-    const fcount = d0.layout === 'modal_dfc' || d0.layout === 'split' || d0.layout === 'adventure' ? d0.faces.length : 1;
+    const fcount = TWO_SPELLS.has(d0.layout) ? d0.faces.length : 1;
     const forced: CastOption[] = [];
     // "you may cast it ... by paying {R}{R} in addition" / "that copy costs {2} less to cast"
     const adjusted = (slots: CostSlot[]) => addGeneric(forcedPlay.more ? [...slots, ...parseManaCost(forcedPlay.more.split(/\s+/).map((s) => `{${s}}`).join('')).slots] : slots, -(forcedPlay.less ?? 0));
@@ -888,7 +891,7 @@ export function castOptionsFor(g: G, player: PlayerId, obj: GameObject): CastOpt
   if (grant && !grant.onlyAlt && g.def(obj) && !obj.isToken) {
     const before = out.length;
     const d0 = g.def(obj)!;
-    const fcount = d0.layout === 'modal_dfc' || d0.layout === 'split' || d0.layout === 'adventure' ? d0.faces.length : 1;
+    const fcount = TWO_SPELLS.has(d0.layout) ? d0.faces.length : 1;
     for (let fi = 0; fi < fcount; fi++) {
       const f = d0.faces[fi];
       if (!f || f.types.cardTypes.includes('Land')) continue;
@@ -922,7 +925,7 @@ export function castOptionsFor(g: G, player: PlayerId, obj: GameObject): CastOpt
   }).map((k) => k.replace(/\bCardManaCost\b/, (d.faces[0].manaCost ?? '').replace(/\{([^}]+)\}/g, ' $1').trim()));
   const faces: number[] = [];
   if (zone === 'hand' || zone === 'command') {
-    if (d.layout === 'modal_dfc' || d.layout === 'adventure' || d.layout === 'split') faces.push(...d.faces.map((_, i) => i));
+    if (TWO_SPELLS.has(d.layout)) faces.push(...d.faces.map((_, i) => i));
     else faces.push(0);
   } else if (zone === 'exile' && obj.onAdventure) faces.push(0);
   for (const fi of faces) {
