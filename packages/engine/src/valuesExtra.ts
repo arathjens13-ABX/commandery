@@ -37,6 +37,8 @@ function definedNs(ns: string, def: string): void {
     const g = ctx.g;
     void arg;
     switch (key) {
+      case 'TotalDamageThisTurn': return damageReceived(ctx, objs.map((o) => o.id), farg);
+      case 'CommanderCastFromCommandZone': return sum((o) => (o.commanderKey ? g.player(o.owner).cmdrCasts[o.commanderKey] ?? 0 : 0));
       case 'CardPower': return sum((o) => charsFor(ctx, o).power ?? 0);
       case 'GreatestCardPower': return Math.max(0, ...objs.map((o) => charsFor(ctx, o).power ?? 0));
       case 'CardToughness': return sum((o) => charsFor(ctx, o).toughness ?? 0);
@@ -97,7 +99,11 @@ const DEFS: Record<string, string> = {
   TriggerObjectsAttackers: 'TriggeredAttackers', TriggeredObject: 'TriggeredCard', TriggeredDefendingPlayer: 'TriggeredDefendingPlayer',
   Remembered: 'Remembered', Self: 'Self', TriggeredSource: 'TriggeredSource', TriggeredSpellAbility: 'TriggeredCard', ExiledWith: 'ExiledWith', TriggeredCardLKI: 'TriggeredCardLKI',
 };
-for (const [ns, def] of Object.entries(DEFS)) definedNs(ns, def);
+for (const [ns, def] of Object.entries(DEFS)) {
+  definedNs(ns, def);
+  // "Spawner>TriggeredCard$CardPower" (Halana): the same word, read from the ability that set up this reflexive or delayed trigger
+  definedNs(`Spawner>${ns}`, `Spawner>${def}`);
+}
 
 registerValue('SVar$*', (ctx, _arg, full) => {
   const name = full.slice(full.indexOf('$') + 1).trim();
@@ -144,6 +150,8 @@ for (const [who, def] of Object.entries(WHO)) {
     };
     switch (m[2]) {
       case 'Amount': return players.length;
+      // the amount each remembered player chose (Plague of Vermin's StoreSVar AdditiveForEach)
+      case 'SVarAmount': return per((p) => (ctx.scratch.eachPlayer as Record<string, number> | undefined)?.[p] ?? 0);
       case 'LifeTotal': return per((p) => g.player(p).life);
       case 'TiedForHighestLife': { const top = Math.max(...players.map((p) => g.player(p).life)); return players.filter((p) => g.player(p).life === top).length; }
       case 'StartingLife': return per(() => FORMATS[g.s.format].startingLife);
@@ -407,3 +415,32 @@ registerValue('TargetedController$Speed', (ctx) => {
   return c ? ctx.g.player(c).speed ?? 0 : 0;
 });
 registerValue('TriggerCount$ScryNum', (ctx) => ctx.event?.amount ?? 0);
+
+// ---- damage received this turn, by source (the sources are read as they are or as they last were) ----
+function damageReceived(ctx: Ctx, ids: (string | undefined)[], filter: string): number {
+  const want = new Set(ids.filter(Boolean));
+  const fc = filterCtxOf(ctx);
+  return (ctx.g.s.turnInfo.damageRecv ?? []).filter((r) => {
+    if (!want.has(r.to)) return false;
+    if (!filter) return true;
+    const src = objOrLki(ctx, r.src);
+    return !!src && matchesFilter(fc, filter, src);
+  }).reduce((a, r) => a + r.amt, 0);
+}
+/** The source and, for a "when this dies" ability, the permanent it was. */
+const selfIds = (ctx: Ctx) => [ctx.source?.id, ctx.event?.from === 'battlefield' ? ctx.event.oldId : undefined];
+registerValue('Count$TotalDamageReceivedThisTurn', (ctx) => damageReceived(ctx, selfIds(ctx), ''));
+registerValue('Count$TotalDamageThisTurn', (ctx, arg) => damageReceived(ctx, selfIds(ctx), arg.trim()));
+registerValue('Count$YouSurveilThisTurn', (ctx) => tallyOf(ctx, `surveil:${ctx.controller}`));
+registerValue('Count$YourExtraTurns', (ctx) => ctx.g.player(ctx.controller).extraTurnsTaken ?? 0);
+// "eight or more different names among unlocked doors of Rooms you control" (Central Elevator)
+registerValue('Count$DistinctUnlockedDoors', (ctx) => new Set(ctx.g.battlefieldOf(ctx.controller).filter((o) => chars(ctx.g, o).subtypes.includes('Room')).flatMap((o) => {
+  const doors = String(o.special?.doors ?? '');
+  return (doors ? doors.split(',').map((x) => parseInt(x, 10)) : [o.faceIndex]).map((i) => ctx.g.def(o)?.faces[i]?.name);
+}).filter(Boolean)).size);
+// "for each {B} or {R} spent on it this way" (Balduvian Fallen's cumulative upkeep)
+registerValue('Count$TriggeredPayingMana.B.R', (ctx) => {
+  const paid = (ctx.event?.extra?.byColor ?? {}) as Record<string, number>;
+  return (paid.B ?? 0) + (paid.R ?? 0);
+});
+registerValue('Spawner>TriggerCount$LifeAmount', (ctx) => evalNum(ctx, 'TriggerCount$LifeAmount'));

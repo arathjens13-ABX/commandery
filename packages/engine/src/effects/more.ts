@@ -270,6 +270,12 @@ function* protectionGains(ctx: import('../registry.js').Ctx, p: Record<string, s
   const COLORS = ['white', 'blue', 'black', 'red', 'green'];
   if (p.Gains === 'Choice') {
     const extra = (p.Choices ?? 'AnyColor').split(',').map((x) => x.trim()).filter((x) => x !== 'AnyColor').map((x) => (x.toLowerCase() === 'artifact' ? 'artifacts' : x.toLowerCase()));
+    // "protection from the card type of your choice" (Pippin)
+    if (p.Choices === 'CardType') {
+      const types = ['artifact', 'creature', 'enchantment', 'instant', 'land', 'planeswalker', 'sorcery'];
+      const r = yield { kind: 'chooseOption', purpose: 'other', player: ctx.controller, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: choose a card type for protection`, options: types.map((t) => ({ id: t, label: t[0].toUpperCase() + t.slice(1) })), min: 1, max: 1, cancellable: false };
+      return [r.kind === 'options' && types.includes(r.ids[0]) ? r.ids[0] : 'creature'];
+    }
     if (!(p.Choices ?? 'AnyColor').includes('AnyColor') || extra.some((x) => !['artifacts', 'colorless'].includes(x))) throw new EngineUnsupported(`Protection choices ${p.Choices}`);
     const offered = [...COLORS, ...extra];
     const resp = yield { kind: 'chooseOption', purpose: 'other', player: ctx.controller, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: choose a color for protection`, options: offered.map((c) => ({ id: c, label: c[0].toUpperCase() + c.slice(1) })), min: 1, max: 1, cancellable: false };
@@ -341,13 +347,19 @@ registerEffect('Protection', {
 /** "1 1" x3 / "PayLife<1>" x3 / "Sac<1/Land>" x3: a cost paid once for each age counter (cumulative upkeep). */
 function multiplyCost(cost: string, n: number): string {
   const c = cost.trim();
-  if (/^[WUBRGCS\d\s/]+$/.test(c)) {
-    // mana: hybrid pairs like "WU" are single symbols in Forge cost syntax
-    return Array.from({ length: n }, () => c).join(' ');
+  // "B PayLife<2>" (Infernal Darkness): the mana and each other part are repeated on their own
+  const parts = c.match(/\w+<[^>]*>/g) ?? [];
+  const mana = c.replace(/\w+<[^>]*>/g, ' ').trim();
+  if (mana && !/^[WUBRGCS\d\s/]+$/.test(mana)) throw new EngineUnsupported(`cumulative upkeep cost ${c}`);
+  const out: string[] = [];
+  // mana: hybrid pairs like "WU" are single symbols in Forge cost syntax
+  if (mana) out.push(...Array.from({ length: n }, () => mana));
+  for (const part of parts) {
+    const m = /^(\w+)<(\d+)(\/.*)?>$/.exec(part);
+    if (!m) throw new EngineUnsupported(`cumulative upkeep cost ${c}`);
+    out.push(`${m[1]}<${parseInt(m[2], 10) * n}${m[3] ?? ''}>`);
   }
-  const m = /^(\w+)<(\d+)(\/.*)?>$/.exec(c);
-  if (m) return `${m[1]}<${parseInt(m[2], 10) * n}${m[3] ?? ''}>`;
-  throw new EngineUnsupported(`cumulative upkeep cost ${c}`);
+  return out.join(' ');
 }
 
 registerEffect('KWUpkeepCost', {
@@ -367,8 +379,9 @@ registerEffect('KWUpkeepCost', {
       cost = multiplyCost(cost, src.counters.AGE);
     }
     g.touch();
+    delete ctx.scratch.manaByColor;
     const paid = yield* offerUnlessCost(ctx, ctx.controller, cost, true);
-    if (ab.params.Mode !== 'Echo') emit(g, { type: 'PayCumulativeUpkeep', card: src.id, player: ctx.controller, extra: { paid: !!paid } } as never);
+    if (ab.params.Mode !== 'Echo') emit(g, { type: 'PayCumulativeUpkeep', card: src.id, player: ctx.controller, extra: { paid: !!paid, byColor: ctx.scratch.manaByColor } } as never);
     if (paid) { g.log(`${g.pn(ctx.controller)} pays ${ab.params.Mode === 'Echo' ? 'echo' : 'cumulative upkeep'} for ${g.r(src)}.`); return; }
     const cur = g.obj(src.id);
     if (!cur || cur.zone !== 'battlefield') return;

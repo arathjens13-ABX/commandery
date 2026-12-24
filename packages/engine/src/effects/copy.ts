@@ -96,7 +96,9 @@ registerEffect('CopyPermanent', {
           }
           if (p.TokenRemembered) tok.remembered.push(...resolveDefined(ctx, p.TokenRemembered).objects.map((x) => x.id));
           if (p.TokenAttacking === 'True') {
-            const base = g.s.combat?.attackers.find((a) => a.id === ctx.source?.id);
+            // the source need not be attacking itself (Shaun): the token then attacks where the copied creature does
+            const mine = g.s.combat?.attackers ?? [];
+            const base = mine.find((a) => a.id === ctx.source?.id) ?? mine.find((a) => a.id === o.id) ?? mine.find((a) => g.obj(a.id)?.controller === ctx.controller);
             if (!g.s.combat || !base) throw new EngineUnsupported('TokenAttacking without an attacking source');
             g.s.combat.attackers.push({ id: tok.id, target: base.target, defender: base.defender, blockedBy: [], blocked: false });
           }

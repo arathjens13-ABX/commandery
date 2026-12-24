@@ -94,7 +94,20 @@ function* resolveEffectBody(ctx: Ctx, ab: ScriptAbility): Gen<void> {
           continue;
         }
         const sp = st.params;
+        // "The next red or green creature spell you cast this turn can be cast without paying its mana cost." (World War Hulk):
+        // one spell only, whichever matching card it is, and casting any matching spell uses it up
+        if (sp.MayPlay === 'True' && p.ForgetOnCast && sp.MayPlayWithoutManaCost === 'True' && (!sp.ValidSA || sp.ValidSA === 'Spell') && dur === 'eot') {
+          (g.s.nextSpellGrants ??= []).push({ id: ++g.s.nextMisc, controller: ctx.controller, filter: p.ForgetOnCast, keywords: [], turn: g.s.turn, source: ctx.source?.id, free: (sp.AffectedZone ?? 'Hand').toLowerCase().split(',').map((z) => z.trim()).filter((z) => z !== 'stack') });
+          g.touch();
+          g.log(`${g.pn(ctx.controller)}'s next such spell this turn can be cast without paying its mana cost.`);
+          continue;
+        }
         if (sp.MayPlay === 'True') { grantPlay(ctx, p, sp); continue; }
+        // "If you do, it has affinity for artifacts." (Chiss-Goria): goes with the permission this effect just gave
+        if (sp.Affected === 'Card.CastSa Spell.MayPlaySource' && /^Affinity:/.test(sp.AddKeyword ?? '')) {
+          for (const gr of g.s.playGrants ?? []) if (gr.source === ctx.source?.id && gr.turn === g.s.turn) gr.affinity = sp.AddKeyword.slice('Affinity:'.length);
+          continue;
+        }
         // "You choose which creatures block this combat and how those creatures block" (Odric, Brutal Hordechief)
         if (sp.DeclaresBlockers === 'You' && Object.keys(sp).every((k) => ['Mode', 'Affected', 'DeclaresBlockers', 'Description', 'EffectZone'].includes(k))) {
           (g.s.blockDeciders ??= []).push({ by: ctx.controller, affected: sp.Affected ?? 'Player', turn: g.s.turn });

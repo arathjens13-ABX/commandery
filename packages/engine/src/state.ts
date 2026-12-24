@@ -139,6 +139,8 @@ export interface PlayerState {
   notes?: Record<string, ObjectId[]>;
   /** The Ring (701.54): how many times the Ring has tempted this player, and their current Ring-bearer. */
   ringTempted?: number;
+  /** extra turns this player has begun this game (H.M.S. Bounty) */
+  extraTurnsTaken?: number;
   ringBearer?: ObjectId;
   /** Speed (702.179): 1-4 once a "Start your engines!" permanent has given it; max speed is 4. */
   speed?: number;
@@ -375,6 +377,8 @@ export interface TurnInfo {
   combatDamageDealtBy: ObjectId[];
   /** Damage-dealt tracking for filters (wasDealtDamageThisTurn, DamagedBy): target object -> source object ids (WS-C1). */
   damageTo?: Record<ObjectId, ObjectId[]>;
+  /** every damage dealt to an object this turn, with its source (Blazing Effigy, Grothama, Tangled Colony) */
+  damageRecv?: { to: ObjectId; src: ObjectId; amt: number }[];
   /** Per-turn event tallies used by Count$ values / filters (WS-C1): sacrificed permanents, exploring, etc. */
   tally?: Record<string, number>;
   /** activated abilities this turn: source object, its controller, and loyalty / equip flags (Count$ThisTurnActivated) */
@@ -406,7 +410,7 @@ export interface GameState {
   effects: ContEffect[];
   delayed: DelayedTrigger[];
   /** "The next <kind> spell you cast this turn has <keyword>": consumed when that spell is cast */
-  nextSpellGrants?: { id: number; controller: PlayerId; filter: string; keywords: string[]; turn: number; source?: ObjectId }[];
+  nextSpellGrants?: { id: number; controller: PlayerId; filter: string; keywords: string[]; turn: number; source?: ObjectId; /** that spell may be cast without paying its mana cost, from these zones */ free?: string[] }[];
   /** "Until end of turn, you may play that card" (impulse draw): temporary permission to play specific cards from where they are. */
   playGrants?: PlayGrant[];
   pending: PendingTrigger[];
@@ -492,6 +496,8 @@ export function newTurnInfo(): TurnInfo {
 }
 
 export interface PlayGrant {
+  /** "it has affinity for artifacts" (Chiss-Goria): what the spell has when cast through this permission */
+  affinity?: string;
   id: number;
   /** Condition$ PlayerTurn: only during that player's own turn (Hama) */
   ownTurn?: boolean;

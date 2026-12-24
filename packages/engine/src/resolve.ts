@@ -1,4 +1,5 @@
 // Running an ability chain: conditions, optional / unless-cost, effect handler dispatch, SubAbility links, manual fallback.
+import { addCounters } from './ops.js';
 import type { ScriptAbility, PlayerId } from '@commandery/shared';
 import { restoreSnapshot, type G } from './core.js';
 import type { StackItem, GameObject, GameEvent } from './state.js';
@@ -188,6 +189,13 @@ export function* offerUnlessCost(ctx: Ctx, payer: PlayerId, costStr: string, wil
     const generic = symbols.filter((x) => /^\d+$/.test(x)).reduce((a, x) => a + Number(x), 0);
     cs = [String(Math.max(0, generic - Number(dc[2] ?? 0))), ...symbols.filter((x) => !/^\d+$/.test(x)).map((x) => x.replace('/', ''))].join(' ');
   }
+  // "you may pay that spell's mana cost" (Ice Cave)
+  if (cs === 'DefinedSACost_TriggeredSpellAbility') {
+    const spell = resolveDefined(ctx, 'TriggeredCard').objects[0];
+    const symbols = spell ? ((g.face(spell).manaCost ?? '').match(/\{[^}]+\}/g) ?? []).map((x) => x.slice(1, -1)) : [];
+    if (!symbols.length) return false;
+    cs = symbols.map((x) => x.replace('/', '')).join(' ');
+  }
   if (/^[A-Za-z]\w*$/.test(cs) && ctx.svars[cs] !== undefined) {
     // "UnlessCost$ X" with SVar:X:Count$ChosenNumber: the svar is a number of generic mana, not a cost string
     const v = ctx.svars[cs];
@@ -197,6 +205,14 @@ export function* offerUnlessCost(ctx: Ctx, payer: PlayerId, costStr: string, wil
   }
   if (/^\d+$/.test(cs.trim()) || /^[WUBRGCX\d\s/]+$/.test(cs.trim())) {
     // mana cost "1" or "2 G"
+  }
+  // "Ward: get five poison counters" (The Serpent Society): the payer takes counters themselves
+  const you = /^AddCounterYou<(\d+)\/(\w+)>$/.exec(cs);
+  if (you) {
+    const resp = yield { kind: 'chooseOption', purpose: 'optional', player: payer, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: get ${you[1]} ${you[2].toLowerCase()} counters?`, options: [{ id: 'yes', label: 'Pay' }, { id: 'no', label: "Don't pay" }], min: 1, max: 1, cancellable: false };
+    if (!(resp.kind === 'options' && resp.ids[0] === 'yes')) return false;
+    addCounters(g, { kind: 'player', id: payer }, you[2], Number(you[1]));
+    return true;
   }
   // "may pay half their life, rounded up" (Temporal Extortion)
   const pc = parseCosts(cs === 'LifeTotalHalfUp' ? `PayLife<${Math.ceil(g.player(payer).life / 2)}>` : cs);

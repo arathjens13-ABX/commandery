@@ -43,7 +43,7 @@ export function splitTop(s: string, sep: string | RegExp): string[] {
   for (let i = 0; i < s.length; ) {
     const c = s[i];
     if (c === '<' || c === '(') depth++;
-    if (c === '>' || c === ')') depth--;
+    if ((c === '>' || c === ')') && depth > 0) depth--; // a lone '>' ("Spawner>TriggeredCard") closes nothing
     if (depth === 0) {
       const l = isSepAt(i);
       if (l > 0) {

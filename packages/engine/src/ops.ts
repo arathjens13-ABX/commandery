@@ -544,6 +544,7 @@ export function* dealDamage(g: G, source: GameObject | null, target: TargetRef, 
       else g.log(`${g.pn(srcObj.controller)} gains ${got} life (lifelink from ${g.r(srcObj.id)}).`, { kind: 'game' });
     }
   }
+  if (srcObj && target.kind === 'object') (g.s.turnInfo.damageRecv ??= []).push({ to: target.id as ObjectId, src: srcObj.id, amt });
   if (srcObj) { srcObj.flags['dealtDamage'] = true; const tl = (g.s.turnInfo.tally ??= {}); tl[`dmgby:${srcObj.id}`] = (tl[`dmgby:${srcObj.id}`] ?? 0) + amt; }
   g.touch();
   emit(g, { type: 'DamageDone', source: srcObj?.id, sourceLki: opts.sourceLki, target, amount: amt, isCombat: !!opts.combat, player: target.kind === 'player' ? target.id : undefined });

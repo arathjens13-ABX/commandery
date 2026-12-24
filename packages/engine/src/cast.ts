@@ -377,6 +377,7 @@ export function commanderTax(g: G, player: PlayerId, obj: GameObject): number {
 export function* payManaCostFor(g: G, player: PlayerId, pc: ParsedCosts, source: GameObject | undefined, ctx: Ctx | undefined, cancellable: boolean): Gen<boolean> {
   const slots = resolveX(pc.slots, ctx?.x ?? 0);
   const r = yield* payManaSlots(g, player, slots, source, cancellable);
+  if (r && ctx) ctx.scratch.manaByColor = r.byColor ?? {};
   return r !== null;
 }
 
@@ -724,6 +725,17 @@ export function mayPlayGrants(g: G, player: PlayerId): Map<ObjectId, MayPlayGran
     }
     for (const id of left) { const prev = map.get(id); map.set(id, { free: gr.free || !!prev?.free, source: prev?.source ?? gr.source, ...(gr.altCost && !prev ? { altCost: gr.altCost } : {}), ...(prev?.anyMana ?? gr.anyMana ? { anyMana: prev?.anyMana ?? gr.anyMana } : {}) }); }
   }
+  // "the next X spell you cast this turn can be cast without paying its mana cost"
+  for (const gr of g.s.nextSpellGrants ?? []) {
+    if (!gr.free || gr.controller !== player || gr.turn !== g.s.turn) continue;
+    const fc = filterCtxFor(g, player, undefined);
+    for (const z of gr.free) {
+      for (const id of z === 'library' ? g.s.lists[player].library.slice(-1) : g.s.lists[player][z as 'hand'] ?? []) {
+        const c = g.s.objects[id];
+        if (c && !g.def(c)?.faces[0]?.types.cardTypes.includes('Land') && matchesFilter(fc, gr.filter, c)) map.set(id, { ...map.get(id), free: true, source: gr.source });
+      }
+    }
+  }
   mayPlayCache.set(g, { ver: g.s.ver, player, map });
   return map;
 }
@@ -816,7 +828,8 @@ export function castOptionsFor(g: G, player: PlayerId, obj: GameObject): CastOpt
     return forced;
   }
   const out: CastOption[] = [];
-  const grant = obj.zone === 'hand' || obj.zone === 'command' ? undefined : mayPlayGrants(g, player).get(obj.id);
+  const freeFromHand = obj.zone === 'hand' && (g.s.nextSpellGrants ?? []).some((x) => x.free?.includes('hand') && x.controller === player);
+  const grant = (obj.zone === 'hand' && !freeFromHand) || obj.zone === 'command' ? undefined : mayPlayGrants(g, player).get(obj.id);
   if (grant && !grant.blitzOnly && g.def(obj) && !obj.isToken) {
     const before = out.length;
     const d0 = g.def(obj)!;
@@ -1137,7 +1150,8 @@ export function totalCastSlots(g: G, player: PlayerId, opt: CastOption, x: numbe
   if (opt.alt !== 'facedown' && hasKeyword(chars(g, opt.obj), 'Undaunted')) slots = addGeneric(slots, -g.opponents(player).filter((p) => g.player(p).status === 'playing').length);
   // Affinity for X (702.41): costs {1} less for each matching permanent you control
   if (opt.alt !== 'facedown') {
-    for (const k of chars(g, opt.obj).keywords) {
+    const granted = (g.s.playGrants ?? []).filter((gr) => gr.player === player && gr.affinity && gr.objs.includes(opt.obj.id) && playGrantActive(g, gr)).map((gr) => `Affinity:${gr.affinity}`);
+    for (const k of [...chars(g, opt.obj).keywords, ...(opt.alt === 'mayplay' ? granted : [])]) {
       if (keywordName(k) !== 'Affinity') continue;
       const fc = filterCtxFor(g, player, opt.obj);
       const n = g.battlefieldOf(player).filter((o) => matchesFilter(fc, keywordArg(k).split(':')[0] || 'Permanent', o)).length;
@@ -1628,7 +1642,10 @@ export function* playLand(g: G, player: PlayerId, objId: ObjectId, faceIndex: nu
 export function overloadAbility(root: ScriptAbility, svars: Record<string, string>): ScriptAbility {
   const spec = root.params.ValidTgts;
   if (!spec) return root;
-  const each = 'Valid ' + spec;
+  // a card in a graveyard ("each instant and sorcery card", Mizzix's Mastery) is looked for there, one alternative at a time
+  const zone = /^(graveyard|exile|hand)$/i.exec(root.params.TgtZone ?? (root.api === 'ChangeZone' ? root.params.Origin ?? '' : ''))?.[1];
+  const prefix = zone ? `Valid${zone[0].toUpperCase()}${zone.slice(1).toLowerCase()} ` : 'Valid ';
+  const each = spec.split(',').map((x) => prefix + x.trim()).join(',');
   const params: Record<string, string> = { ...root.params, Defined: each };
   for (const k of ['ValidTgts', 'TgtPrompt', 'TargetMin', 'TargetMax', 'TargetType', 'TgtZone', 'TargetUnique']) delete params[k];
   for (const [k, v] of Object.entries(svars)) if (/\|\s*Defined\$\s*Targeted\s*(\||$)/.test(v)) svars[k] = v.replace(/Defined\$\s*Targeted\b/, `Defined$ ${each}`);

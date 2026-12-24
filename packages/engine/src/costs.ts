@@ -1,3 +1,4 @@
+import { addEffect } from './effectsUtil.js';
 import { queryStatic } from './statics.js';
 // Forge `Cost$` parsing and non-mana cost payment (CR 118, 601.2h).
 import type { PlayerId, ObjectId } from '@commandery/shared';
@@ -17,7 +18,7 @@ import { activeStatics } from './statics.js';
 import { staticFc, staticNum } from './statics/common.js';
 
 export interface CostPart {
-  t: 'sac' | 'discard' | 'life' | 'exileFromGrave' | 'exileAnyGrave' | 'exiledToGrave' | 'exileCtrlOrGrave' | 'exileFromHand' | 'exile' | 'subCounter' | 'addCounter' | 'tapXType' | 'untapXType' | 'return' | 'mill' | 'gainLife' | 'unattach' | 'reveal' | 'energy' | 'draw' | 'exert' | 'removeAnyCounter' | 'exileFromTop' | 'waterbend' | 'tapPower' | 'collectEvidence' | 'blight' | 'behold' | 'forage' | 'revealChosen' | 'damageYou' | 'graveToBottom' | 'handToTop' | 'addMana' | 'flipCoin' | 'exileFromStack';
+  t: 'sac' | 'discard' | 'life' | 'exileFromGrave' | 'exileAnyGrave' | 'exiledToGrave' | 'exileCtrlOrGrave' | 'exileFromHand' | 'exile' | 'subCounter' | 'addCounter' | 'tapXType' | 'untapXType' | 'return' | 'mill' | 'gainLife' | 'unattach' | 'reveal' | 'energy' | 'draw' | 'exert' | 'removeAnyCounter' | 'exileFromTop' | 'waterbend' | 'tapPower' | 'collectEvidence' | 'blight' | 'behold' | 'forage' | 'revealChosen' | 'damageYou' | 'graveToBottom' | 'handToTop' | 'addMana' | 'flipCoin' | 'exileFromStack' | 'gainControl';
   n: string; // count expression (int or 'X')
   filter?: string; // valid-card filter ('CARDNAME' => self)
   desc?: string;
@@ -78,6 +79,8 @@ export function parseCosts(cost: string | undefined): ParsedCosts {
         case 'PayLife': part('life'); break;
         // "unless ... has CARDNAME deal 6 damage to them" (Browbeat, Book Burning)
         case 'DamageYou': part('damageYou'); break;
+        // "gain control of a land you don't control" (Herald of Leshrac's cumulative upkeep)
+        case 'GainControl': part('gainControl', { filter: a[1] ?? 'Permanent', desc: a[2] }); break;
         case 'ExileFromGrave': part('exileFromGrave', { filter: a[1] ?? 'Card', desc: a[2] }); break;
         case 'ExileAnyGrave': part('exileAnyGrave', { filter: a[1] ?? 'Card', desc: a[2] }); break;
         case 'ExiledMoveToGrave': part('exiledToGrave', { filter: a[1] ?? 'Card', desc: a[2] }); break;
@@ -193,6 +196,7 @@ export function costCandidates(g: G, ctrl: PlayerId, source: GameObject | undefi
     case 'exileFromHand': return g.inZone('hand', ctrl).filter((o) => matchesFilter(fc, f, o) && o.id !== source?.id);
     // Craft: "exile [N things] you control and/or from your graveyard"
     case 'exileCtrlOrGrave': return [...g.battlefieldOf(ctrl), ...g.inZone('graveyard', ctrl)].filter((o) => o.id !== source?.id && matchesFilter(fc, f, o));
+    case 'gainControl': return g.inZone('battlefield').filter((o) => o.controller !== ctrl && !o.phasedOut && matchesFilter(fc, f, o));
     case 'tapPower': return g.battlefieldOf(ctrl).filter((o) => !o.tapped && matchesFilter(fc, f, o));
     case 'reveal': return g.inZone('hand', ctrl).filter((o) => matchesFilter(fc, f, o) && o.id !== source?.id);
     default: return [];
@@ -231,7 +235,7 @@ export function canPayParts(g: G, ctrl: PlayerId, source: GameObject | undefined
     const n = nOf(ctx, g, ctrl, p.n, x);
     switch (p.t) {
       case 'life': if (n > 0 && (g.player(ctrl).life < n || cantPayLife(g, ctrl, pc.mana))) return false; break;
-      case 'sac': case 'return': case 'exile': case 'discard': case 'exileFromGrave': case 'exileAnyGrave': case 'exiledToGrave': case 'exileCtrlOrGrave': case 'exileFromHand': case 'tapXType': case 'untapXType': {
+      case 'sac': case 'return': case 'exile': case 'discard': case 'exileFromGrave': case 'exileAnyGrave': case 'exiledToGrave': case 'exileCtrlOrGrave': case 'exileFromHand': case 'tapXType': case 'untapXType': case 'gainControl': {
         let c = costCandidates(g, ctrl, source, p, ctx).filter((o) => !used.has(o.id));
         if (p.t === 'tapXType' && source) c = c.filter((o) => !(o.id === source.id && pc.tap));
         if (p.t === 'discard' && p.filter === 'Hand') { for (const o of c) used.add(o.id); break; }
@@ -536,13 +540,13 @@ export function* payParts(g: G, ctrl: PlayerId, source: GameObject | undefined, 
       } break;
       case 'addCounter': if (source) addCounters(g, { kind: 'object', id: source.id }, counterKey(p.counter ?? ''), n); break;
       case 'unattach': if (source) { if (source.attachedTo !== undefined) unattached(g, source, source.attachedTo as ObjectId); source.attachedTo = undefined; g.touch(); } break;
-      case 'sac': case 'return': case 'exile': case 'discard': case 'exileFromGrave': case 'exileAnyGrave': case 'exiledToGrave': case 'exileCtrlOrGrave': case 'exileFromHand': case 'tapXType': case 'untapXType': {
+      case 'sac': case 'return': case 'exile': case 'discard': case 'exileFromGrave': case 'exileAnyGrave': case 'exiledToGrave': case 'exileCtrlOrGrave': case 'exileFromHand': case 'tapXType': case 'untapXType': case 'gainControl': {
         const cands = costCandidates(g, ctrl, source, p, ctx).filter((o) => !taken.has(o.id));
         let chosen: GameObject[];
         if (p.t === 'discard' && p.filter === 'Hand') chosen = cands;
         else if (p.filter === 'CARDNAME' || cands.length <= n) chosen = cands.slice(0, n);
         else {
-          const verb = { sac: 'sacrifice', return: 'return', exile: 'exile', discard: 'discard', exileFromGrave: 'exile', exileAnyGrave: 'exile', exiledToGrave: 'put into its owner\'s graveyard', exileCtrlOrGrave: 'exile', exileFromHand: 'exile', tapXType: 'tap', untapXType: 'untap' }[p.t];
+          const verb = { sac: 'sacrifice', return: 'return', exile: 'exile', discard: 'discard', exileFromGrave: 'exile', exileAnyGrave: 'exile', exiledToGrave: 'put into its owner\'s graveyard', exileCtrlOrGrave: 'exile', exileFromHand: 'exile', tapXType: 'tap', untapXType: 'untap', gainControl: 'take control of' }[p.t];
           const resp = yield {
             kind: 'chooseCards', purpose: 'additionalCost', player: ctrl, prompt: `Choose ${n} ${p.desc ?? 'card(s)'} to ${verb}`, sourceId: source?.id,
             from: cands.map((o) => o.id), min: n, max: n, cancellable,
@@ -557,6 +561,12 @@ export function* payParts(g: G, ctrl: PlayerId, source: GameObject | undefined, 
           list.push(structuredClone(o));
           if (p.t === 'tapXType') tapObject(g, o, true);
           else if (p.t === 'untapXType') tapObject(g, o, false);
+          else if (p.t === 'gainControl') {
+            const prevControl = { [o.id]: o.controller };
+            o.controller = ctrl; o.ctrlTs = g.ts();
+            g.log(`${g.pn(ctrl)} gains control of ${g.r(o)}.`);
+            addEffect(g, { controller: ctrl, source: source?.id, duration: 'forever', objs: [o.id], mods: { control: ctrl, prevControl } });
+          }
           else {
             const dest = p.t === 'sac' || p.t === 'exiledToGrave' ? 'graveyard' : p.t === 'discard' ? 'graveyard' : p.t === 'return' ? 'hand' : 'exile';
             const lkiBefore = chars(g, o);
