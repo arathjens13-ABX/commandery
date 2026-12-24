@@ -3,7 +3,7 @@ import type { GameView, LegalAction, PlayerView } from '@commandery/shared';
 import { contextTrigger } from '../components/Dialogs';
 import { Modal } from '../components/Modal';
 import { cx, fmtClock } from '../lib/util';
-import { useImageSet } from '../cards/images';
+import { useSettings } from '../lib/settings';
 import { ManaCost } from '../components/ManaCost';
 import { CardTile, Battlefield } from './BFCard';
 import { useGame } from './ctx';
@@ -89,8 +89,7 @@ export function CommanderDamage({ p, onClose }: { p: PlayerView; onClose: () => 
 export function CmdSlot({ id, tax }: { id: string; tax: number }) {
   const g = useGame();
   const o = g.view.objects[id];
-  const d = o ? g.cardOf(o) : null;
-  const set = useImageSet(d && !d.hidden ? d.image : undefined);
+  const art = !useSettings((s) => s.textOnly);
   if (!o) return null;
   const pending = g.view.pending;
   const act = pending?.mine && pending.decision.kind === 'priority' ? pending.decision.actions.find((a): a is Extract<LegalAction, { type: 'cast' }> => a.type === 'cast' && a.card === id) : undefined;
@@ -105,8 +104,8 @@ export function CmdSlot({ id, tax }: { id: string; tax: number }) {
   ) : null;
   return (
     <div className="cmd-slot">
-      <CardTile id={id} size="sm" variant={set ? 'card' : 'chip'} extraClass="cmd-tile" extra={set ? undefined : hint} />
-      {set && hint}
+      <CardTile id={id} size="sm" variant={art ? 'card' : 'chip'} extraClass="cmd-tile" extra={art ? undefined : hint} />
+      {art && hint}
     </div>
   );
 }

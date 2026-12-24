@@ -1,7 +1,7 @@
 // Scryfall image resolver: batches {set, collector_number} identifiers into POST /cards/collection
 // (<=75 per request, <2 requests/s, Scryfall's limit for that endpoint), caches card -> image urls in memory + IndexedDB.
 // Never runs when "Text-only cards" is on.
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { idbGet, idbSet } from './idb';
 import { create } from 'zustand';
 import { useSettings } from '../lib/settings';
@@ -26,9 +26,16 @@ export interface ImageSet {
 export interface ImageRef {
   scryfallSet: string;
   collectorNumber: string;
+  /** Other printings, tried in order when this one has no picture. */
+  alts?: { scryfallSet: string; collectorNumber: string }[];
+  /** Card name: the last resort when no listed printing has a picture. */
+  name?: string;
+  /** The picture is of something similar: show only the painting. */
+  borrowed?: boolean;
 }
 
-const keyOf = (r: ImageRef) => `${r.scryfallSet.toLowerCase()}/${r.collectorNumber.toLowerCase()}`;
+/** A lookup by name has no set. */
+const keyOf = (r: ImageRef) => !r.scryfallSet ? `name:${(r.name ?? '').toLowerCase()}` : `${r.scryfallSet.toLowerCase()}/${r.collectorNumber.toLowerCase()}`;
 
 const mem = new Map<string, ImageSet | null>();
 const waiters = new Map<string, ((v: ImageSet | null) => void)[]>();
@@ -83,6 +90,7 @@ function settle(k: string, v: ImageSet | null, persist: boolean) {
 }
 
 interface ScryCard {
+  name?: string;
   set: string;
   collector_number: string;
   artist?: string;
@@ -122,7 +130,7 @@ async function flush() {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
       signal: AbortSignal.timeout?.(15_000), // a blocked network can leave a request hanging instead of refusing it
-      body: JSON.stringify({ identifiers: batch.map((b) => ({ set: b.scryfallSet.toLowerCase(), collector_number: b.collectorNumber })) }),
+      body: JSON.stringify({ identifiers: batch.map((b) => (b.scryfallSet ? { set: b.scryfallSet.toLowerCase(), collector_number: b.collectorNumber } : { name: b.name })) }),
     });
     if (res.status === 429) {
       blockedUntil = Date.now() + Math.max((Number(res.headers.get('Retry-After')) || 0) * 1000, LOCKOUT);
@@ -138,7 +146,14 @@ async function flush() {
       for (const c of json.data ?? []) {
         const k = `${c.set.toLowerCase()}/${c.collector_number.toLowerCase()}`;
         got.add(k);
-        settle(k, toImageSet(c), true);
+        const set = toImageSet(c);
+        settle(k, set, true);
+        for (const n of c.name ? [c.name, ...c.name.split(' // ')] : []) {
+          const nk = `name:${n.toLowerCase()}`;
+          if (got.has(nk) || !batch.some((b) => keyOf(b) === nk)) continue;
+          got.add(nk);
+          settle(nk, set, true);
+        }
       }
       for (const b of batch) if (!got.has(keyOf(b))) settle(keyOf(b), null, true);
     }
@@ -185,8 +200,23 @@ function retryGaveUp() {
   useImageHealth.setState({ epoch: useImageHealth.getState().epoch + 1 });
 }
 
-/** Resolve an image set. Resolves null when unavailable or text-only. */
-export function resolveImage(ref: ImageRef | undefined | null): Promise<ImageSet | null> {
+/** Resolve an image set: the printing asked for, else another printing, else any printing by name. Null when unavailable or text-only. */
+export async function resolveImage(ref: ImageRef | undefined | null): Promise<ImageSet | null> {
+  if (!ref) return null;
+  const first = await resolveOne(ref);
+  if (first) return first;
+  const others: ImageRef[] = [...(ref.alts ?? []), ...(ref.name ? [{ scryfallSet: '', collectorNumber: '', name: ref.name }] : [])];
+  for (const o of others) {
+    if (textOnly() || useImageHealth.getState().failed) return null; // unreachable, not missing: the retry asks again
+    const found = await resolveOne(o);
+    if (!found) continue;
+    mem.set(keyOf(ref), found);
+    return found;
+  }
+  return null;
+}
+
+function resolveOne(ref: ImageRef | undefined | null): Promise<ImageSet | null> {
   if (!ref || textOnly() || typeof window === 'undefined') return Promise.resolve(null);
   const k = keyOf(ref);
   if (mem.has(k)) return Promise.resolve(mem.get(k) ?? null);
@@ -220,17 +250,42 @@ export function retryImages(): void {
   useImageHealth.setState({ failed: false, epoch: useImageHealth.getState().epoch + 1, broken: new Set() });
 }
 
+/** A picture that failed may only have hit a hiccup: look again a few times, and bring it back once it loads. */
+const PROBE_AFTER = [4_000, 20_000, 90_000, 300_000];
+function probe(url: string, n = 0): void {
+  if (n >= PROBE_AFTER.length) return;
+  setTimeout(() => {
+    if (!useImageHealth.getState().broken.has(url)) return;
+    const img = new Image();
+    img.onload = () => {
+      const broken = new Set(useImageHealth.getState().broken);
+      if (broken.delete(url)) useImageHealth.setState({ broken });
+    };
+    img.onerror = () => probe(url, n + 1);
+    img.src = url;
+  }, PROBE_AFTER[n]);
+}
+
 function onPictureError(e: Event): void {
   const img = e.target;
   if (!(img instanceof HTMLImageElement) || !/^https:\/\/cards\.scryfall\.io\//.test(img.src)) return;
   const { broken } = useImageHealth.getState();
   if (broken.has(img.src)) return;
   useImageHealth.setState({ broken: new Set(broken).add(img.src) });
+  probe(img.src);
   if (broken.size + 1 === BROKEN_NOTICE) useToasts.getState().push('Card pictures are not loading, so cards are shown as text. A VPN, work network or ad blocker can cause this.', 'info');
 }
 if (typeof document !== 'undefined') {
   document.addEventListener('error', onPictureError, true); // picture errors do not bubble
   window.addEventListener('online', retryImages);
+}
+
+/** One size of a picture failing must not cost the card its art: use another size of the same face. Null when nothing is left. */
+export function withoutBroken(set: ImageSet, broken: ReadonlySet<string>): ImageSet | null {
+  const sizes = [set.normal, set.large ?? [], set.small];
+  const mend = (urls: string[]) => urls.map((u, i) => [u, ...sizes.map((s) => s[i])].find((x) => x && !broken.has(x)) ?? '');
+  const normal = mend(set.normal);
+  return normal.some(Boolean) ? { ...set, normal, small: mend(set.small), large: set.large && mend(set.large) } : null;
 }
 
 export function cachedImage(ref: ImageRef | undefined | null): ImageSet | null | undefined {
@@ -250,13 +305,13 @@ export function useImageSet(ref: ImageRef | undefined | null): ImageSet | null {
       return;
     }
     const c = cachedImage(ref);
-    if (c !== undefined) setSet(c);
+    if (c) setSet(c);
     else void resolveImage(ref).then((v) => live && setSet(v));
     return () => {
       live = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [k, off, epoch]);
-  const broken = useImageHealth((s) => !!set && [...set.normal, ...set.small, ...(set.large ?? [])].some((u) => s.broken.has(u)));
-  return off || broken ? null : set;
+  const broken = useImageHealth((s) => (set && [...set.normal, ...set.small, ...(set.large ?? [])].some((u) => s.broken.has(u)) ? s.broken : null));
+  return useMemo(() => (off || !set ? null : broken ? withoutBroken(set, broken) : set), [off, set, broken]);
 }

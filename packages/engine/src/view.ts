@@ -75,7 +75,10 @@ function cardView(g: G, viewer: PlayerId | null, o: GameObject, known: boolean):
   const c = chars(g, o);
   base.cardId = o.cardId ?? undefined;
   base.name = c.name || undefined;
-  if (o.token) base.tokenScript = o.token.script;
+  if (o.token) {
+    base.tokenScript = o.token.art?.script ?? o.token.script;
+    if (o.token.art?.cardId) { base.artCardId = o.token.art.cardId; if (o.token.art.faceIndex) base.artFace = o.token.art.faceIndex; }
+  }
   base.typeLine = [c.supertypes.join(' '), c.types.map((t) => t[0].toUpperCase() + t.slice(1)).join(' ')].filter(Boolean).join(' ') + (c.subtypes.length ? ' — ' + c.subtypes.join(' ') : '');
   base.types = [...c.types];
   base.subtypes = [...c.subtypes];

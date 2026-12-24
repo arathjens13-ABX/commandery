@@ -105,4 +105,26 @@ describe('card art lookups', () => {
     await vi.advanceTimersByTimeAsync(1000);
     expect(await got).toMatchObject({ normal: ['1.jpg'] });
   });
+
+  it('falls back to another printing, then to the name', async () => {
+    const { images } = await load();
+    const has = (i: { set?: string; name?: string }) => i.set === 'good' || i.name === 'Sol Ring';
+    vi.stubGlobal('fetch', async (_url: string, init: { body: string }) => {
+      const { identifiers } = JSON.parse(init.body) as { identifiers: { set?: string; collector_number?: string; name?: string }[] };
+      const data = identifiers.filter(has).map((i) => ({ name: i.name ?? 'Token', set: i.set ?? 'xyz', collector_number: i.collector_number ?? '9', image_uris: { normal: `${i.name ?? i.set}.jpg` } }));
+      return new Response(JSON.stringify({ data }));
+    });
+    const token = images.resolveImage({ scryfallSet: 'bad', collectorNumber: '1', alts: [{ scryfallSet: 'worse', collectorNumber: '1' }, { scryfallSet: 'good', collectorNumber: '2' }] });
+    const card = images.resolveImage({ scryfallSet: 'bad', collectorNumber: '3', name: 'Sol Ring' });
+    await vi.advanceTimersByTimeAsync(8000);
+    expect(await token).toMatchObject({ normal: ['good.jpg'] });
+    expect(await card).toMatchObject({ normal: ['Sol Ring.jpg'] });
+  });
+
+  it('keeps the art when only one size of a picture fails', async () => {
+    const { images } = await load();
+    const set = { normal: ['n0', 'n1'], small: ['s0', 's1'], large: ['l0', 'l1'] };
+    expect(images.withoutBroken(set, new Set(['s0', 'n1']))).toEqual({ normal: ['n0', 'l1'], small: ['n0', 's1'], large: ['l0', 'l1'] });
+    expect(images.withoutBroken(set, new Set(['n0', 'n1', 's0', 's1', 'l0', 'l1']))).toBeNull();
+  });
 });

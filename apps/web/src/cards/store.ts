@@ -8,7 +8,7 @@ interface CardCacheState {
   missing: Record<string, true>; // names looked up and not found
   rev: number;
   ensureNames(names: string[]): Promise<void>;
-  ensureIds(ids: string[]): Promise<void>;
+  ensureIds(ids: string[], tries?: number): Promise<void>;
   put(cards: ClientCard[]): void;
 }
 
@@ -46,7 +46,7 @@ export const useCardCache = create<CardCacheState>((set, get) => ({
       /* worker not ready */
     }
   },
-  async ensureIds(ids) {
+  async ensureIds(ids, tries = 0) {
     const st = get();
     const need = [...new Set(ids)].filter((i) => i && !st.byId[i]);
     if (!need.length) return;
@@ -54,7 +54,8 @@ export const useCardCache = create<CardCacheState>((set, get) => ({
       const res = await getCardService().byIds(need);
       get().put(res.filter((c): c is ClientCard => !!c));
     } catch {
-      /* ignore */
+      // the card list was not ready: a card must not stay without art because of it
+      if (tries < 5) setTimeout(() => void get().ensureIds(need, tries + 1), 2000 * (tries + 1));
     }
   },
 }));

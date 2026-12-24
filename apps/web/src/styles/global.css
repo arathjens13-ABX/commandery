@@ -145,6 +145,12 @@ select.input { padding: 4px 6px; }
 .card-lg .card-oracle { overflow: auto; }
 .card-half { border-top: 1px solid rgba(255,255,255,.18); margin-top: 8px; padding-top: 6px; }
 .card-pt { position: absolute; right: 3px; bottom: 3px; background: #111a; border: 1px solid #aaa5; border-radius: 4px; padding: 0 4px; font-weight: 700; }
+.card-art-pic { position: relative; flex: 1 1 58%; min-height: 0; border-radius: 3px; overflow: hidden; display: flex; align-items: center; justify-content: center; }
+.card-art-pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.card-art-pic svg { height: 72%; max-width: 80%; fill: #fffc; filter: drop-shadow(0 1px 2px #0008); }
+.card-art .card-head { flex: none; } .card-art .card-type { flex: none; border-top: 0; } .card-art .card-oracle { flex: 0 1 auto; max-height: 40%; }
+.card-art:is(.card-sm, .card-xs) .mana-cost, .card-art.card-sm .card-oracle, .card-art.card-xs .card-type { display: none; } .card-art.card-sm .card-name, .card-art.card-xs .card-name { -webkit-line-clamp: 1; }
+.tile:has(> .pt-badge) .card-art .card-pt { display: none; }
 .card-text .pip { width: 1.3em; height: 1.3em; font-size: .85em; }
 .fc-w { border-color: #d8d3a8; background: #3a3a33; } .fc-u { border-color: #4f93d8; background: #1f2d44; } .fc-b { border-color: #7a6a85; background: #26212b; } .fc-r { border-color: #de6a45; background: #3d2520; } .fc-g { border-color: #3f9b60; background: #1f3226; }
 .fc-gold { border-color: var(--gold); background: #3a3320; } .fc-art { border-color: #98a0b0; background: #2c3038; } .fc-land { border-color: #a08a60; background: #302b22; }

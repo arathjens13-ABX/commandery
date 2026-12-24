@@ -6,6 +6,11 @@ The shared progress doc mirrors this file: https://claude.ai/artifact/WZYRAqupeA
 ## [Unreleased]
 _Next: owner go-live on a host (see docs/DEPLOY.md), then the next improvement loop._
 
+### Cards always have art
+- **Tokens are whole cards**, the same size as everything else, never a small text box. 46 tokens pointed at pictures that do not exist, 88 had none, and token copies of cards never had any. Now all 864 have art, and a copy shows the art of what it copies. A token that was never printed borrows a similar token's painting, with its own name and stats around it.
+- **A card keeps its art in the graveyard.** One size of a picture failing to load used to turn the card into text everywhere; now another size of the same picture is used, and the failed one is tried again by itself.
+- A printing without a picture falls back to another printing. If nothing can be loaded at all, the card shows an emblem in its colours. "Text-only cards" in Settings still gives compact text.
+
 ### Replays you can find again and keep
 - **"Your last game" in the lobby**, for a day after it ended, and a new **Replays** page with your last 20 games from the past 30 days: watch or download each. Leaving the end screen by accident no longer loses the replay. Practice games you conceded are included.
 - **Download replay** on the end screen, in the lobby, on the Replays page, on the page of an ended game and in the viewer. The file (`.cmdreplay`, about 50 KB for a long game) opens on the Replays page for anyone, on any version of the site.

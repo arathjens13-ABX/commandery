@@ -5,7 +5,7 @@ import type { PlayerId, ObjectId, ZoneName, TargetRef, CardFace, ScriptAbility }
 import type { G } from './core.js';
 import { speedOnLifeLoss } from './speed.js';
 import { scatterMerged } from './mutate.js';
-import type { GameObject, GameEvent, LKI } from './state.js';
+import type { GameObject, GameEvent, LKI, TokenArt } from './state.js';
 import type { Gen } from './util.js';
 import { chars, hasKeyword, type Chars } from './characteristics.js';
 import { emit } from './events.js';
@@ -305,7 +305,17 @@ function recordMove(g: G, old: GameObject, lki: LKI, from: ZoneName, to: ZoneNam
 /** Safety valve: exponential token engines (Scute Swarm with six lands) would otherwise create thousands of permanents and stall the
  *  server for minutes. Past this many tokens a player controls, further tokens aren't created (logged once per turn). */
 export const TOKEN_CAP = 300;
-export function* createToken(g: G, face: CardFace, script: string, controller: PlayerId, opts: { tapped?: boolean; attacking?: TargetRef; counters?: Record<string, number>; owner?: PlayerId } = {}): Gen<GameObject | null> {
+/** The picture a token copy of `o` shows. */
+function artOf(g: G, o: GameObject): TokenArt {
+  if (o.copyFace) { // a Clone looks like what it became
+    const name = o.copyFace.name;
+    const def = g.db.byName.get(name.toLowerCase());
+    if (def) return { cardId: def.id, faceIndex: Math.max(0, def.faces.findIndex((f) => f.name === name)) };
+  }
+  if (o.token) return o.token.art ?? { script: o.token.script };
+  return { cardId: o.cardId ?? undefined, faceIndex: o.faceIndex };
+}
+export function* createToken(g: G, face: CardFace, script: string, controller: PlayerId, opts: { tapped?: boolean; attacking?: TargetRef; counters?: Record<string, number>; owner?: PlayerId; /** the object this token is a copy of, for its art */ like?: GameObject } = {}): Gen<GameObject | null> {
   const ev: GameEvent = { type: 'Moved', from: undefined, to: 'battlefield', player: controller, extra: { token: true, tapped: opts.tapped, counters: { ...(opts.counters ?? {}) } } };
   void ev;
   if (g.s.battlefield.reduce((n, id) => n + (g.s.objects[id]?.isToken && g.s.objects[id].controller === controller ? 1 : 0), 0) >= TOKEN_CAP) {
@@ -317,7 +327,7 @@ export function* createToken(g: G, face: CardFace, script: string, controller: P
     return null;
   }
   // a planeswalker token (copy of a planeswalker) enters with its printed loyalty (306.5b)
-  const o = newObject(g, { owner: opts.owner ?? controller, controller, zone: 'battlefield', isToken: true, token: { script, face: structuredClone(face) }, tapped: !!opts.tapped, counters: { ...(face.loyalty !== undefined ? { LOYALTY: parseInt(face.loyalty, 10) || 0 } : {}), ...(opts.counters ?? {}) } });
+  const o = newObject(g, { owner: opts.owner ?? controller, controller, zone: 'battlefield', isToken: true, token: { script, face: structuredClone(face), ...(opts.like ? { art: artOf(g, opts.like) } : {}) }, tapped: !!opts.tapped, counters: { ...(face.loyalty !== undefined ? { LOYALTY: parseInt(face.loyalty, 10) || 0 } : {}), ...(opts.counters ?? {}) } });
   g.s.battlefield.push(o.id);
   g.touch();
   const ch = chars(g, o);
