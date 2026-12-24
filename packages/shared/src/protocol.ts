@@ -154,7 +154,7 @@ export type ClientMsg = { rid?: number } & (
   | { t: 'addBot'; tableId: string; preconId?: string; level?: BotLevel } // host fills a seat with the practice bot (table becomes unrated); random precon if omitted, normal level if omitted
   | { t: 'setBotLevel'; tableId: string; botId: string; level: BotLevel } // host: change a seated bot's difficulty before the game
   | { t: 'startTable'; tableId: string } // host; all seated players must be ready
-  | { t: 'queue'; format: FormatId; podSize: number; bracket: 1 | 2 | 3 | 4 | 5 | null; deck: DeckList }
+  | { t: 'queue'; format: FormatId; podSize: number; bracket: 1 | 2 | 3 | 4 | 5 | null; deck?: DeckList /* required unless randomDecks */; randomDecks?: boolean /* casual pod of players who all asked for this: everyone is dealt a random precon */ }
   | { t: 'unqueue' }
   | { t: 'challenge'; to: string; format: FormatId; deck: DeckList }
   | { t: 'challengeReply'; challengeId: string; accept: boolean; deck?: DeckList }
@@ -198,7 +198,7 @@ export type ServerMsg = { rid?: number } & (
   | { t: 'table'; table: TableSummary } // update for a table you're in
   | { t: 'tablePeek'; table: TableSummary; inviteOk: boolean } // reply to peekTable
   | { t: 'tableClosed'; tableId: string; reason: string; silent?: boolean /* routine clean-up (practice game ended): no toast */ }
-  | { t: 'queueStatus'; queued: boolean; format?: FormatId; podSize?: number; waiting?: number; since?: number }
+  | { t: 'queueStatus'; queued: boolean; format?: FormatId; podSize?: number; waiting?: number; since?: number; randomDecks?: boolean }
   | { t: 'challengeIn'; challengeId: string; from: string; format: FormatId }
   | { t: 'challengeOut'; challengeId: string; to: string; status: 'pending' | 'declined' | 'accepted' | 'expired' }
   | { t: 'gameStart'; gameId: string; spectating: boolean }

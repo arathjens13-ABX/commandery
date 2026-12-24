@@ -7,7 +7,7 @@ The shared progress doc mirrors this file: https://claude.ai/artifact/WZYRAqupeA
 _Next: owner go-live on a host (see docs/DEPLOY.md), then the next improvement loop._
 
 ### Random battle
-- **Random battle** in the lobby: everyone, bots included, is dealt a random ready-made deck when the game starts. Play it against 1 to 3 bots at once, or open a table for other people (also a "Decks" choice in "Host a table"). Joining one needs no deck of your own.
+- **Random battle** in the lobby: everyone, bots included, is dealt a random ready-made deck when the game starts. Play it against 1 to 3 bots at once, open a table for other people, or find a pod of players who also want random decks (also a "Decks" choice in "Host a table" and "Find a pod"). None of it needs a deck of your own.
 - No two players get the same commander, and nobody sees a deck before the game starts. While you decide on your opening hand, the table names your deck and lists its cards.
 - A rematch deals new decks. Always casual.
 

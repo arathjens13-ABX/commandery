@@ -24,7 +24,7 @@ type Bracket = 1 | 2 | 3 | 4 | 5 | null;
 type LobbyUserStatus = 'idle' | 'playing' | 'queued';
 type ErrCode = Extract<ServerMsg, { t: 'error' }>['code'];
 
-interface QueueEntry { userId: string; format: FormatId; podSize: number; bracket: Bracket; deck: DeckList; since: number }
+interface QueueEntry { userId: string; format: FormatId; podSize: number; bracket: Bracket; deck: DeckList; since: number; /** Random battle: matched only with others who asked for it. */ randomDecks?: boolean }
 interface TableSeat { id: string; name: string; ready: boolean; bot: boolean; /** bots only */ level?: BotLevel; deck: DeckList; preconId?: string }
 interface Table {
   id: string; format: FormatId; title: string; host: string; maxPlayers: number; bracket: Bracket; rated: boolean;
@@ -899,21 +899,21 @@ export class Hub {
     this.ok(c, m);
   }
 
-  /** Gives every seat of a random table a different ready-made deck, no two with the same commanders. */
-  private deal(t: Table): void {
+  /** Gives every seat of a random battle a different ready-made deck, no two with the same commanders. */
+  private deal(seats: { deck: DeckList; preconId?: string }[], format: FormatId): void {
     const taken = new Set<string>();
     const decks: PreconDeck[] = [];
     const pool = shuffle(this.store.botPrecons());
     for (const p of pool) {
-      const key = this.store.commanderNames(preconToDeck(p, t.format)).sort().join('|');
+      const key = this.store.commanderNames(preconToDeck(p, format)).sort().join('|');
       if (taken.has(key)) continue;
       taken.add(key);
-      if (decks.push(p) === t.seats.length) break;
+      if (decks.push(p) === seats.length) break;
     }
     if (!decks.length) throw new Error('no ready-made decks to deal');
-    t.seats.forEach((s, i) => {
+    seats.forEach((s, i) => {
       const p = decks[i % decks.length]!; // repeats only if the site has fewer decks than seats
-      s.deck = preconToDeck(p, t.format);
+      s.deck = preconToDeck(p, format);
       s.preconId = p.id;
     });
   }
@@ -926,7 +926,7 @@ export class Hub {
 
   private startTable(t: Table, fail: (msg: string) => void): void {
     try {
-      if (t.randomDecks) this.deal(t);
+      if (t.randomDecks) this.deal(t.seats, t.format);
     } catch (e) {
       this.log.error('dealing decks failed', errMsg(e));
       return fail('No ready-made decks available.');
@@ -1068,8 +1068,8 @@ export class Hub {
 
   // ============================================================ queue ======
   private queueStatusMsg(q: QueueEntry): ServerMsg {
-    const waiting = this.queue.filter((e) => e.format === q.format && e.podSize === q.podSize).length;
-    return { t: 'queueStatus', queued: true, format: q.format, podSize: q.podSize, waiting, since: q.since };
+    const waiting = this.queue.filter((e) => e.format === q.format && e.podSize === q.podSize && !e.randomDecks === !q.randomDecks).length;
+    return { t: 'queueStatus', queued: true, format: q.format, podSize: q.podSize, waiting, since: q.since, randomDecks: q.randomDecks };
   }
 
   private onQueue(c: Client, u: UserState, m: Extract<ClientMsg, { t: 'queue' }>): void {
@@ -1079,9 +1079,11 @@ export class Hub {
     if (!fmt || !fmt.enabled) return this.err(c, m, 'invalid', 'That format is not available.');
     if (!isInt(m.podSize) || m.podSize < fmt.minPlayers || m.podSize > fmt.maxPlayers) return this.err(c, m, 'invalid', 'Invalid pod size.');
     if (m.bracket !== null && ![1, 2, 3, 4, 5].includes(m.bracket as number)) return this.err(c, m, 'invalid', 'Bracket must be 1-5 or null.');
-    const deck = this.checkDeck(c, m, m.deck, m.format);
+    const random = m.randomDecks === true;
+    if (random && m.format !== 'commander') return this.err(c, m, 'invalid', 'Random battles are played with Commander decks.');
+    const deck = random ? undealt(m.format) : this.checkDeck(c, m, m.deck, m.format);
     if (!deck) return;
-    const q: QueueEntry = { userId: u.id, format: m.format, podSize: m.podSize, bracket: m.bracket as Bracket, deck, since: Date.now() };
+    const q: QueueEntry = { userId: u.id, format: m.format, podSize: m.podSize, bracket: random ? null : (m.bracket as Bracket), deck, since: Date.now(), randomDecks: random || undefined };
     u.queue = q;
     this.queue.push(q);
     this.reply(c, m, this.queueStatusMsg(q));
@@ -1097,7 +1099,7 @@ export class Hub {
   }
 
   private compatible(a: QueueEntry, b: QueueEntry, t: number): boolean {
-    if (a.format !== b.format || a.podSize !== b.podSize) return false;
+    if (a.format !== b.format || a.podSize !== b.podSize || !a.randomDecks !== !b.randomDecks) return false;
     if (a.bracket === null || b.bracket === null) return true;
     const diff = Math.abs(a.bracket - b.bracket);
     if (diff === 0) return true;
@@ -1120,7 +1122,8 @@ export class Hub {
       pod.forEach((p) => used.add(p));
       const seats: RoomSeat[] = pod.map((p) => ({ id: p.userId, name: this.users.get(p.userId)?.name ?? 'Player', bot: false, userId: p.userId, deck: p.deck }));
       try {
-        const room = this.createRoom({ format: anchor.format, rated: true, bracket: anchor.bracket ?? pod.find((p) => p.bracket !== null)?.bracket ?? null, seats, source: 'queue' });
+        if (anchor.randomDecks) this.deal(seats, anchor.format);
+        const room = this.createRoom({ format: anchor.format, rated: !anchor.randomDecks, bracket: anchor.bracket ?? pod.find((p) => p.bracket !== null)?.bracket ?? null, seats, source: 'queue', randomDecks: anchor.randomDecks });
         for (const p of pod) this.sendUser(p.userId, { t: 'queueStatus', queued: false });
         room.start();
       } catch (e) {

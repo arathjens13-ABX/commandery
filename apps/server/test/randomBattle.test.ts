@@ -74,6 +74,27 @@ describe('random battle', () => {
     await a.close(); await b.close();
   });
 
+  it('queue: random players are matched only with each other, unrated, with different decks', async () => {
+    const [a, b, own] = await Promise.all(['RandQA', 'RandQB', 'RandQOwn'].map((n) => TestClient.login(srv, n)));
+    const q = { t: 'queue', format: 'commander', podSize: 2, bracket: null };
+    expect((await own!.req({ ...q })).code).toBe('invalid'); // your own deck is still required without randomDecks
+    await own!.req({ ...q, deck: fixtureDeck() });
+    const first = await a!.req({ ...q, bracket: 3, randomDecks: true });
+    expect(first).toMatchObject({ t: 'queueStatus', queued: true, randomDecks: true, waiting: 1 });
+    await b!.req({ ...q, randomDecks: true });
+    const { gameId } = await a!.waitFor((m) => m.t === 'gameStart');
+    const r = room(gameId);
+    expect(r.humans().map((s: any) => s.name).sort()).toEqual(['RandQA', 'RandQB']);
+    expect(own!.find((m) => m.t === 'gameStart')).toBeUndefined();
+    expect(r.rated).toBe(false);
+    expect(new Set(leaders(gameId)).size).toBe(2);
+    r.abort('test over');
+    const again = await a!.req({ t: 'rematch', gameId });
+    expect(again.table.randomDecks).toBe(true);
+    expect(again.table.players[0].commanders).toEqual([]);
+    await Promise.all([a, b, own].map((c) => c!.close()));
+  });
+
   it('refuses rated random tables, and ordinary tables still need a deck and never show dealt decks', async () => {
     const a = await TestClient.login(srv, 'RandRules');
     expect((await create(a, { rated: true })).code).toBe('invalid');

@@ -67,7 +67,7 @@ for (const [name, viewport] of Object.entries(SIZES)) test.describe(name, () => 
     const errs = [host, guest].map(watchErrors);
     await host.goto('/');
     await host.getByRole('button', { name: 'Random battle' }).click();
-    await host.getByRole('button', { name: 'Battle other people' }).click();
+    await host.getByRole('button', { name: 'Host a table for other people' }).click();
     const form = host.getByRole('dialog', { name: 'Set up a table' });
     await expect(form.getByRole('button', { name: 'Random for everyone' })).toHaveAttribute('aria-pressed', 'true');
     await expect(form.getByRole('checkbox')).toBeDisabled();
@@ -113,6 +113,48 @@ for (const [name, viewport] of Object.entries(SIZES)) test.describe(name, () => 
     expect(errs.flat()).toEqual([]);
     for (const p of [host, lister, guest]) await p.context().close();
   });
+});
+
+for (const [name, viewport] of Object.entries(SIZES)) test(`Find a pod with random decks, from both buttons, on a ${name}`, async ({ browser }) => {
+  const pages = await Promise.all([0, 1].map(async () => (await browser.newContext({ viewport })).newPage()));
+  const errs = pages.map(watchErrors);
+  for (const p of pages) {
+    await mockArt(p);
+    await p.goto('/');
+  }
+  const [a, b] = pages as [Page, Page];
+  const decks = (p: Page) => p.getByRole('group', { name: 'Decks' });
+  // one starts at Find a pod, the other at Random battle
+  await a.getByRole('button', { name: 'Find a pod', exact: true }).click();
+  await decks(a).getByRole('button', { name: 'Random for everyone' }).click();
+  await b.getByRole('button', { name: 'Random battle' }).click();
+  await b.getByRole('button', { name: 'Find a pod of other players' }).click();
+  await expect(decks(b).getByRole('button', { name: 'Random for everyone' })).toHaveAttribute('aria-pressed', 'true');
+  await noSideScroll(b);
+  await b.screenshot({ path: `e2e/test-results/random-pod-${name}.png` });
+  for (const p of pages) {
+    await expect(p.getByRole('group', { name: 'Bracket' })).toHaveCount(0);
+    await p.getByRole('group', { name: 'Players' }).getByRole('button', { name: '2' }).click();
+  }
+  await a.getByRole('button', { name: 'Join the queue' }).click();
+  await expect(a.locator('.queue-line')).toContainText('2-player random battle');
+  await b.getByRole('button', { name: 'Join the queue' }).click();
+  await Promise.all(pages.map((p) => p.waitForURL(/\/game\//)));
+  await expect.poll(async () => (await Promise.all(pages.map((p) => dealt(p).isVisible()))).some(Boolean), { timeout: 30_000 }).toBe(true);
+  expect(errs.flat()).toEqual([]);
+  for (const p of pages) await p.context().close();
+});
+
+test('waiting for a random pod: "Play bots instead" deals random decks too', async ({ page }) => {
+  await mockArt(page);
+  const errs = watchErrors(page);
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Random battle' }).click();
+  await page.getByRole('button', { name: 'Find a pod of other players' }).click();
+  await page.getByRole('button', { name: 'Join the queue' }).click();
+  await page.getByRole('button', { name: 'Play bots instead' }).click();
+  await inGame(page);
+  expect(errs).toEqual([]);
 });
 
 test('the host form offers random decks from both "Host a table" buttons, and going back to your own deck works', async ({ page }) => {

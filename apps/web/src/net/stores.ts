@@ -102,7 +102,7 @@ export interface LobbyState {
   pms: Record<string, PMLine[]>; // keyed by the other party
   unreadPm: Record<string, number>;
   myTable: TableSummary | null;
-  queue: { queued: boolean; format?: FormatId; podSize?: number; waiting?: number; since?: number };
+  queue: { queued: boolean; format?: FormatId; podSize?: number; waiting?: number; since?: number; randomDecks?: boolean };
   challengesIn: IncomingChallenge[];
   challengesOut: { challengeId: string; to: string; status: string }[];
 }
