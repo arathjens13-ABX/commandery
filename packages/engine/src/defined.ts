@@ -315,6 +315,7 @@ export function resolveDefined(ctx: Ctx, def: string | undefined, ownTargets?: T
       case 'TriggeredSourceController': if (ev?.source) { const o = objOrLki(ctx, ev.source); if (o) out.players.push(o.controller); } break;
       case 'TriggeredTarget': case 'TriggeredTargets': case 'TriggeredTargetLKICopy': if (ev?.target) refToResult(ctx, [ev.target], out); break;
       case 'ReplacedSource': { const id = (ctx.event as { source?: string } | undefined)?.source; const o = id ? objOrLki(ctx, id) : undefined; if (o) out.objects.push(o); break; }
+      case 'ChoosingPlayer': { const id = ctx.scratch.choosingPlayer as string | undefined; if (id) out.players.push(id as never); break; }
       case 'ReplacedSourceController': { const id = (ctx.event as { source?: string } | undefined)?.source; const o = id ? objOrLki(ctx, id) : undefined; if (o) out.players.push(o.controller); break; }
       case 'ShieldEffectTarget': { const t = ctx.scratch.shieldTarget as { kind: string; id: string } | undefined; if (t?.kind === 'player') out.players.push(t.id as never); else if (t) { const o = g.obj(t.id); if (o) out.objects.push(o); } break; }
       case 'TriggeredAttackedTarget':
