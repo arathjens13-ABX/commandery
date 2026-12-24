@@ -284,6 +284,8 @@ function finishMove(g: G, old: GameObject, lki: LKI, from: ZoneName, dest: ZoneN
     else arr.push(noo.id);
   }
   g.touch();
+  // "counters can't be put on creatures" (Solemnity) also stops the counters something would enter with (persist, undying)
+  if (dest === 'battlefield') for (const ct of Object.keys(noo.counters)) if (queryStatic(g, 'CantPutCounter', noo, { counter: ct })) { delete noo.counters[ct]; g.touch(); }
   recordMove(g, old, lki, from, dest, noo.id, opts.cause);
   if (noo.commanderKey && (dest === 'graveyard' || dest === 'exile')) s.cmdrZoneCheck.push(noo.id);
   const ev: GameEvent = { type: 'ChangesZone', card: noo.id, oldId: old.id, cardLki: lki, from, to: dest, player: old.controller, extra: { cause: opts.cause, byCtrl: g.resolvingCtrl, bySource: g.resolvingSource } };

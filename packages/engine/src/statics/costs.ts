@@ -41,7 +41,7 @@ function filterTypes(p: Record<string, string>): string[] {
 
 function costStatic(mode: 'ReduceCost' | 'RaiseCost') {
   registerStatic(mode, {
-    handledParams: ['ValidCard', 'Type', 'Activator', 'Amount', 'Color', 'Cost', 'IgnoreGeneric', 'AffectedZone', 'EffectZone', 'Description', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone', 'OnlyFirstSpell', 'ValidSpell', 'FoilAmount', 'Relative', 'ForEachShard', 'MinMana', 'ValidTarget', 'Phases', 'PlayerTurn'],
+    handledParams: ['ValidCard', 'Type', 'Activator', 'Amount', 'Color', 'Cost', 'IgnoreGeneric', 'AffectedZone', 'EffectZone', 'Description', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone', 'OnlyFirstSpell', 'ValidSpell', 'FoilAmount', 'Relative', 'ForEachShard', 'MinMana', 'ValidTarget', 'Phases', 'PlayerTurn', 'Affected', 'UnlessValidTarget'],
     amount(sc, subject, extra) {
       if (!subject || typeof subject === 'string') return 0;
       const o = subject as GameObject;
@@ -79,10 +79,13 @@ function costStatic(mode: 'ReduceCost' | 'RaiseCost') {
         // only once the targets are chosen (601.2c comes before 601.2f); with no targets known (the cast list) there is no change
         if (p.ValidTarget) {
           const ts = extra?.targets as string[] | undefined;
-          if (!ts || !ts.some((id) => { const t = sc.g.obj(id); return matchSubject(sc, 'ValidTarget', t ?? id); })) return 0;
+          // UnlessValidTarget$ turns it round: "costs {8} more unless it targets a creature you control" (Mavinda)
+          if (!ts || ts.some((id) => { const t = sc.g.obj(id); return matchSubject(sc, 'ValidTarget', t ?? id); }) === (p.UnlessValidTarget === 'True')) return 0;
         }
       }
       if (p.ValidCard && !matchSubject(sc, 'ValidCard', o)) return 0;
+      // a few name the card with Affected$ instead (Hurkyl's Final Meditation: it made every spell cost more)
+      if (p.Affected && !matchSubject(sc, 'Affected', o)) return 0;
       // who activates / casts: You, Opponent, Player, Player.Opponent, Player.EnchantedBy, You.Active ...
       if (p.Activator !== undefined && p.Activator !== 'Player' && p.Activator !== 'True') {
         if (!player) return 0;

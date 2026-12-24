@@ -42,9 +42,14 @@ registerStatic('CastWithFlash', {
   },
 });
 registerStatic('CantBeCast', {
-  handledParams: ['ValidCard', 'Caster', 'NonCasterTurn', 'Activator', 'NumLimitEachTurn', 'Phases', 'OnlySorcerySpeed', 'cmcGT', ...COND],
+  handledParams: ['ValidCard', 'Origin', 'Caster', 'NonCasterTurn', 'Activator', 'NumLimitEachTurn', 'Phases', 'OnlySorcerySpeed', 'cmcGT', ...COND],
   applies(sc, subject, extra) {
     if (!subject || typeof subject === 'string') return false;
+    // "can't cast spells from graveyards or libraries" (Grafdigger's Cage, Experimental Frenzy from hand): only from those zones
+    if (sc.st.params.Origin) {
+      const o = typeof subject === 'object' ? subject : sc.g.obj(subject as never);
+      if (o && !sc.st.params.Origin.split(',').some((z) => z.trim().toLowerCase() === o.zone)) return false;
+    }
     // "Players can't cast spells during combat" (Basandra): Phases$ BeginCombat->EndCombat
     if (!stepMatches(sc.st.params.Phases, sc.g.s.step)) return false;
     const player = extra?.player as string | undefined;
@@ -115,10 +120,13 @@ registerStatic('ManaRestriction', {
     return !matchesFilter(staticFc(sc), types, src);
   },
 });
+/** "AffectedZone$ Graveyard" on a restriction: only objects in those zones (Ashes of the Abhorrent stopped every ability). */
+const inAffectedZone = (spec: string | undefined, zone: string) => !spec || spec.split(',').some((z) => z.trim().toLowerCase() === zone);
 registerStatic('CantBeActivated', {
-  handledParams: ['ValidCard', 'ValidSA', 'Activator', 'Phases', ...COND],
+  handledParams: ['ValidCard', 'ValidSA', 'Activator', 'Phases', 'AffectedZone', ...COND],
   applies(sc, subject, extra) {
     if (!subject || typeof subject === 'string') return false;
+    if (!inAffectedZone(sc.st.params.AffectedZone, subject.zone)) return false;
     if (!stepMatches(sc.st.params.Phases, sc.g.s.step)) return false;
     const player = extra?.player as string | undefined;
     if (sc.st.params.Activator && player && !matchesFilter(staticFc(sc), sc.st.params.Activator, player)) return false;
@@ -131,7 +139,7 @@ registerStatic('CantBeActivated', {
   },
 });
 registerStatic('CantTarget', {
-  handledParams: ['ValidCard', 'ValidPlayer', 'ValidTarget', 'ValidSA', 'ValidSource', 'Hexproof', ...COND],
+  handledParams: ['ValidCard', 'ValidPlayer', 'ValidTarget', 'ValidSA', 'ValidSource', 'Hexproof', 'Activator', 'AffectedZone', 'SourceCanOnlyTarget', ...COND],
   applies(sc, subject, extra) {
     if (!subject) return false;
     const src = extra?.source as GameObject | undefined;
@@ -140,7 +148,14 @@ registerStatic('CantTarget', {
     // most cards name what is protected with ValidTarget$ (it was ignored), a few with ValidCard$ / ValidPlayer$
     const own = typeof subject === 'string' ? 'ValidPlayer' : 'ValidCard';
     const key = p[own] !== undefined ? own : p.ValidTarget !== undefined ? 'ValidTarget' : undefined;
-    if (!key || !matchSubject(sc, key, subject)) return false;
+    // "spells that can target only Walls" (Wall of Shadows): there are effectively none, and this stopped every spell
+    if (p.SourceCanOnlyTarget) return false;
+    // "cards in graveyards can't be the targets" (Ground Seal) names only the zone
+    if (!key && !(p.AffectedZone && typeof subject !== 'string')) return false;
+    if (typeof subject !== 'string' && !inAffectedZone(p.AffectedZone, subject.zone)) return false;
+    if (key && !matchSubject(sc, key, subject)) return false;
+    // "your opponents control" spells and abilities: you can still target it yourself
+    if (p.Activator && ctrl && !matchesFilter(staticFc(sc), p.Activator, ctrl)) return false;
     // "can't be the target of Aura spells": abilities of the same source may still target it
     if (p.ValidSA) {
       if (!src) return false;
