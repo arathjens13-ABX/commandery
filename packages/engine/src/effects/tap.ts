@@ -4,7 +4,7 @@ import { subjects, playersOf, chooseCards, num } from './util.js';
 import { filterCtxFor, matchesFilter } from '../filters.js';
 
 registerEffect('Tap', {
-  handledParams: ['Defined', 'ValidTgts', 'RememberTapped', 'ETB', 'CardChoices', 'AnyNumber', 'ChoiceAmount', 'ChoicePrompt'],
+  handledParams: ['Defined', 'ValidTgts', 'RememberTapped', 'ETB', 'CardChoices', 'AnyNumber', 'ChoiceAmount', 'ChoicePrompt', 'Tapper'],
   *resolve(ctx, ab) {
     // CardChoices$: "tap any number of untapped creatures you control" / "tap N ..." chosen as it resolves
     if (ab.params.CardChoices) {

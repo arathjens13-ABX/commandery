@@ -183,7 +183,7 @@ export interface ContEffect {
   /** Abilities the effect hands to a player (Effect | Abilities$): see effectAbilities.ts. */
   abilities?: { list: import('@commandery/shared').ScriptAbility[]; svars: Record<string, string>; remembered: string[]; sourceName: string; delayed?: number[]; forgetMoved?: 'exile' };
   /** Damage prevention shield (PreventDamage): prevents the next `remaining` damage to `target`. */
-  shield?: { target: import('@commandery/shared').TargetRef; remaining: number; sourceName: string; /** "...for each 1 damage prevented this way" (PreventionSubAbility$) */ then?: { sub: string; svars: Record<string, string>; on: import('@commandery/shared').TargetRef } };
+  shield?: { target: import('@commandery/shared').TargetRef; remaining: number; combatOnly?: boolean; sourceName: string; /** "...for each 1 damage prevented this way" (PreventionSubAbility$) */ then?: { sub: string; svars: Record<string, string>; on: import('@commandery/shared').TargetRef } };
 }
 
 export interface Mods {
