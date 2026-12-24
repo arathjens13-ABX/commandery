@@ -8,13 +8,20 @@ export type Duration = ContEffect['duration'];
 export function durationFromForge(d: string | undefined): Duration {
   switch ((d ?? 'EndOfTurn').trim()) {
     case 'Permanent': return 'forever';
-    case 'UntilYourNextTurn': case 'UntilYourNextUntap': case 'UntilTheEndOfYourNextTurn': return 'yourNextTurn';
+    case 'UntilYourNextTurn': case 'UntilYourNextUntap': case 'UntilYourNextUpkeep': case 'UntilTheEndOfYourNextTurn': return 'yourNextTurn';
     case 'UntilEndOfCombat': return 'endOfCombat';
     case 'UntilHostLeavesPlay': case 'WhileHostRemains': case 'AsLongAsInPlay': return 'whileSource';
     // "for as long as you control CARDNAME" (Dungeon Geists, Icefall Regent, Dragonlord Silumgar-style effects): the source is on the battlefield under that player's control
     case 'AsLongAsControl': return 'whileControl';
     default: return 'eot';
   }
+}
+
+/** A duration and what ends it early: "for as long as this remains tapped" (Tawnos's Weaponry), "until it becomes unattached". */
+export function lasting(d: string | undefined): { duration: Duration; ends?: ContEffect['ends'] } {
+  if (d?.trim() === 'UntilUntaps') return { duration: 'whileSource', ends: { untap: true } };
+  if (d?.trim() === 'UntilUnattached') return { duration: 'whileSource', ends: { unattach: true } };
+  return { duration: durationFromForge(d) };
 }
 
 export function addEffect(g: G, e: { controller: PlayerId; source?: ObjectId; duration: Duration; objs?: ObjectId[]; filter?: string; mods: Mods; untilPlayer?: PlayerId; ends?: ContEffect['ends'] }): ContEffect {

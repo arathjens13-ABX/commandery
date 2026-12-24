@@ -1,5 +1,5 @@
 // Priority rounds (CR 117): the loop that gives players priority, handles passes, stops/yields, stack resolution.
-import type { PlayerId, StopSettings, Step } from '@commandery/shared';
+import type { PlayerId, StopSettings, Step, ObjectId } from '@commandery/shared';
 import type { G } from './core.js';
 import type { Gen } from './util.js';
 import { performSBA } from './sba.js';
@@ -39,6 +39,7 @@ export function cleanupEffects(g: G): void {
     if (e.duration === 'whileControl' && src.controller !== e.controller) return true;
     if (e.ends?.loseControl && src.controller !== e.controller) return true;
     if (e.ends?.untap && !src.tapped) return true;
+    if (e.ends?.unattach && !e.objs?.includes(src.attachedTo as ObjectId)) return true;
     return false;
   });
 }

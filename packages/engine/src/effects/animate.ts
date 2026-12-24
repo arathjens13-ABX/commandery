@@ -1,6 +1,6 @@
 import { registerEffect } from '../registry.js';
 import { emit } from '../events.js';
-import { addEffect, durationFromForge, removeEffects } from '../effectsUtil.js';
+import { addEffect, removeEffects, lasting } from '../effectsUtil.js';
 import { subjects, num, onlyTargetedPlayers } from './util.js';
 import { CARD_TYPES, COLOR_NAME, parseInlineScript } from '../characteristics.js';
 import { EngineUnsupported } from '../resolve.js';
@@ -87,8 +87,8 @@ registerEffect('Animate', {
     if (ab.params.Crew === 'True' && ctx.source) emit(ctx.g, { type: 'BecomesCrewed', card: ctx.source.id, player: ctx.controller });
     const objs = subjects(ctx, ab, 'Self').objects.filter((o) => ctx.g.obj(o.id));
     if (!objs.length) return;
-    const dur = ab.params.Permanent === 'True' ? 'forever' : durationFromForge(ab.params.Duration);
-    addEffect(ctx.g, { controller: ctx.controller, source: ctx.source?.id, duration: dur, objs: objs.map((o) => o.id), mods: build(ctx, ab), untilPlayer: ctx.controller });
+    const dur = ab.params.Permanent === 'True' ? { duration: 'forever' as const } : lasting(ab.params.Duration);
+    addEffect(ctx.g, { controller: ctx.controller, source: ctx.source?.id, ...dur, objs: objs.map((o) => o.id), mods: build(ctx, ab), untilPlayer: ctx.controller });
     if (ab.params.LeaveBattlefield === 'Exile') for (const o of objs) { const live = ctx.g.obj(o.id); if (live?.zone === 'battlefield') (live.special ??= {}).exileOnLeave = 1; }
     if (ab.params.AtEOT) atNextEndStep(ctx, objs.map((o) => o.id), ab.params.AtEOT);
   },
@@ -102,7 +102,7 @@ registerEffect('AnimateAll', {
     if (!fc.remembered) fc.remembered = ctx.remembered;
     const objs = onlyTargetedPlayers(ctx, ab, ctx.g.inZone('battlefield').filter((o) => matchesFilter(fc, ab.params.ValidCards ?? 'Creature', o)));
     if (!objs.length) return;
-    addEffect(ctx.g, { controller: ctx.controller, source: ctx.source?.id, duration: durationFromForge(ab.params.Duration), objs: objs.map((o) => o.id), mods: build(ctx, ab), untilPlayer: ctx.controller });
+    addEffect(ctx.g, { controller: ctx.controller, source: ctx.source?.id, ...lasting(ab.params.Duration), objs: objs.map((o) => o.id), mods: build(ctx, ab), untilPlayer: ctx.controller });
     if (ab.params.AtEOT) atNextEndStep(ctx, objs.map((o) => o.id), ab.params.AtEOT);
   },
 });

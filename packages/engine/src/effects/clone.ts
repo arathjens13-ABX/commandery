@@ -6,14 +6,14 @@ import { registerEffect } from '../registry.js';
 import type { Ctx } from '../registry.js';
 import { EngineUnsupported } from '../resolve.js';
 import { resolveDefined } from '../defined.js';
-import { addEffect, durationFromForge } from '../effectsUtil.js';
+import { addEffect, lasting } from '../effectsUtil.js';
 import { CARD_TYPES, COLOR_NAME, parseInlineScript } from '../characteristics.js';
 import { filterCtxOf, matchesFilter } from '../filters.js';
 import type { GameObject } from '../state.js';
 import { chooseCards, num } from './util.js';
 
 // "until CARDNAME is turned face down" (Vesuvan Shapeshifter): lasts until setState turns it over, not until end of turn
-const cloneLasts = (d: string) => (d === 'UntilFacedown' ? { duration: 'forever' as const, ends: { faceDown: true } } : { duration: durationFromForge(d) });
+const cloneLasts = (d: string) => (d === 'UntilFacedown' ? { duration: 'forever' as const, ends: { faceDown: true } } : lasting(d));
 
 export function copiedFace(ctx: Ctx, ab: ScriptAbility, from: GameObject): CardFace {
   const g = ctx.g;
