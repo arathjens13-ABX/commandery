@@ -76,7 +76,7 @@ body.in-game:not(.phone-table) { background: #0b1517; }
 .wt .wt-mat.hl-target, .wt .wt-mat.hl-legal { cursor: pointer; }
 .wt .wt-mat.hl-legal { outline: 2px dashed #4cc38a99; outline-offset: 2px; }
 .wt .wt-mat.hl-target { outline: 2px solid var(--good); outline-offset: 2px; box-shadow: 0 0 24px #4cc38a55; }
-.wt .wt-mat.hl-selected { outline: 2px solid var(--accent); outline-offset: 2px; }
+.wt .wt-mat.hl-selected { outline: 3px solid var(--pick); outline-offset: 2px; }
 
 .wt-id { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .wt-mat-me .wt-id { width: 290px; flex: none; border-right: 1px solid var(--wt-edge); padding-right: 14px; }
@@ -129,7 +129,9 @@ button.wt-chip:hover { border-color: var(--wt-brass); color: var(--wt-ink); }
 .wt .bf-row { gap: 5px; }
 .wt .bf-empty { color: var(--wt-faint); font-style: italic; }
 .wt .tile.card-sm, .wt .tile .card-sm { border-radius: 7px; }
-.wt .tile:not(.tile-chip) { box-shadow: 0 3px 8px #0009; }
+/* :where keeps this resting shadow weaker than every highlight (.hl-*, .flash, .is-attacking), which it used to hide on full cards */
+:where(.wt) .tile:where(:not(.tile-chip)) { box-shadow: 0 3px 8px #0009; }
+.wt :where(.perm-img) .tile:is(.hl-playable, .hl-unaffordable) { box-shadow: 0 3px 8px #0009; }
 .wt .tile:not(.tile-chip):hover { transform: translateY(-4px); }
 .wt .tile.tapped:not(.tile-chip):hover { transform: rotate(90deg) translateX(-4px); }
 .wt .tile-chip { background: var(--wt-btn); border-color: var(--wt-edge2); }

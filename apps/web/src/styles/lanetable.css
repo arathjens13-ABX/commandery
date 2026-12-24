@@ -17,7 +17,8 @@
 .nx .nx-active { background: linear-gradient(color-mix(in srgb, var(--seat) 15%, var(--wt-felt2)), var(--wt-felt2)); }
 .nx .nx-acting { border-color: var(--seat); box-shadow: 0 0 0 1px var(--seat); }
 .nx .nx-attacked { border-color: var(--wt-ember); }
-.nx .nx-seat.hl-legal { outline: 2px dashed #4cc38a; } .nx .nx-seat.hl-target, .nx .nx-seat.hl-selected { outline: 2px solid var(--good); }
+.nx .nx-seat.hl-legal { outline: 2px dashed #4cc38a; } .nx .nx-seat.hl-target { outline: 2px solid var(--good); } .nx .nx-seat.hl-selected { outline: 4px solid var(--pick); }
+.nx :is(.nx-top, .nx-row).hl-legal { outline: 2px dashed #4cc38a; } .nx :is(.nx-top, .nx-row).hl-target { outline: 2px solid var(--good); } .nx :is(.nx-top, .nx-row).hl-selected { outline: 4px solid var(--pick); }
 .nx-id { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 4px 10px; align-items: center; flex: none; }
 .nx-id-text { display: flex; flex-direction: column; line-height: 1.2; min-width: 0; }
 .nx-id-text strong { font: 700 17px var(--wt-display); color: var(--seat); overflow-wrap: anywhere; }

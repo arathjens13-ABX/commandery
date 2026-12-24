@@ -37,7 +37,7 @@
 .seat-you { border-color: #3a5a8c; }
 .seat-active { box-shadow: inset 0 0 0 1px var(--gold); }
 .seat-out { opacity: .55; }
-.seat.hl-target { outline: 2px solid var(--good); } .seat.hl-selected { outline: 2px solid var(--accent); } .seat.hl-legal { outline: 1px dashed var(--good); }
+.seat.hl-target { outline: 2px solid var(--good); } .seat.hl-selected { outline: 3px solid var(--pick); } .seat.hl-legal { outline: 1px dashed var(--good); }
 .seat-head { display: flex; flex-direction: column; gap: 3px; cursor: default; }
 .seat.hl-target .seat-head, .seat.hl-legal .seat-head { cursor: pointer; }
 .seat-row1 { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; }
@@ -87,7 +87,14 @@ button.zone-chip { cursor: pointer; color: var(--accent); }
 .btn.btn-unaffordable { opacity: .55; }
 .tile.hl-legal { box-shadow: 0 0 0 2px #3fbf7f55; }
 .tile.hl-target { box-shadow: 0 0 0 3px var(--good), 0 0 12px var(--good); }
-.tile.hl-selected { box-shadow: 0 0 0 3px var(--accent), 0 0 12px var(--accent); }
+.tile.hl-selected { z-index: 4; }
+/* the card you picked: one look everywhere, in a colour no other highlight uses, with dark edges so it reads on any theme */
+.tile.tile.tile.hl-selected { box-shadow: 0 0 0 2px #05070c, 0 0 0 5px var(--pick), 0 0 0 6px #05070c, 0 0 22px 7px var(--pick); }
+.pick-mark { position: absolute; left: 50%; top: 32%; z-index: 7; width: 36px; height: 36px; margin: -18px 0 0 -18px; display: grid; place-items: center; border-radius: 50%; background: var(--pick); color: #05070c; border: 2px solid #05070c; pointer-events: none; }
+.pick-mark svg { width: 22px; height: 22px; }
+.tile-sm > .pick-mark, .tile-xs > .pick-mark { width: 24px; height: 24px; margin: -12px 0 0 -12px; } :is(.tile-sm, .tile-xs) > .pick-mark svg { width: 14px; height: 14px; }
+.tile.tapped > .pick-mark { transform: rotate(-90deg); }
+.tile-chip > .pick-mark { left: auto; right: -7px; top: -7px; width: 20px; height: 20px; margin: 0; transform: none; } .tile-chip > .pick-mark svg { width: 12px; height: 12px; }
 .tile.hl-picking { box-shadow: 0 0 0 3px #ff9a3c, 0 0 12px #ff9a3c; }
 .tile.hl-info { box-shadow: 0 0 0 2px #d9534faa; }
 .tile.is-attacking { box-shadow: 0 0 0 2px var(--bad); }
@@ -141,7 +148,7 @@ button.zone-chip { cursor: pointer; color: var(--accent); }
 .stack-head { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .stack-text { color: #b9bdca; max-height: 7.5em; overflow: auto; }
 .stack-meta { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; }
-.stack-item.hl-target { outline: 2px solid var(--good); cursor: pointer; } .stack-item.hl-selected { outline: 2px solid var(--accent); }
+.stack-item.hl-target { outline: 2px solid var(--good); cursor: pointer; } .stack-item.hl-selected { outline: 3px solid var(--pick); }
 .kind-spell { color: #9ec5ff; } .kind-triggered { color: #d9b36a; } .kind-activated { color: #a8e0a8; }
 .combat-list { margin: 0; padding-left: 16px; }
 .log-line { padding: 1px 0; border-bottom: 1px solid #171b24; word-break: break-word; }
@@ -260,7 +267,7 @@ body.phone-table .main { padding: 4px; }
 .opp-name { grid-area: n; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .opp-life { grid-area: l; font-size: 22px; font-weight: 800; }
 .opp-meta { grid-area: m; font-size: 11px; color: var(--muted); }
-.opp-chip.hl-target { outline: 2px solid var(--good); } .opp-chip.hl-legal { outline: 1px dashed var(--good); } .opp-chip.hl-selected { outline: 2px solid var(--accent); }
+.opp-chip.hl-target { outline: 2px solid var(--good); } .opp-chip.hl-legal { outline: 1px dashed var(--good); } .opp-chip.hl-selected { outline: 3px solid var(--pick); }
 .opp-active { border-color: var(--gold); }
 .table-phone .btn { min-height: 40px; }
 .table-phone .btn-xs { min-height: 36px; min-width: 36px; font-size: 13px; }

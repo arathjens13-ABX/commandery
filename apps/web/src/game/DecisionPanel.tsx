@@ -621,6 +621,7 @@ function CardsPanel({ d, title, ix, respond }: { d: DecisionOf<'chooseCards'>; t
       <span className="muted">
         Selected {sel.length} (choose {need})
       </span>
+      {!onTable && sel.length > 0 && <strong className="picked-names">{sel.map((id) => labels[id]).join(', ')}</strong>}
       <button className="btn btn-primary" disabled={!ok} onClick={confirm}>
         Confirm
         <kbd className="kbd">Space</kbd>
