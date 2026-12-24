@@ -159,7 +159,7 @@ const onField = (game: GameImpl, id: ObjectId) => game.g.s.battlefield.includes(
 
 describe('Batch 233: banding', () => {
   it('cards with "bands with other" or granted banding are marked supported', () => {
-    for (const n of ['Helm of Chatzuk', 'Fortified Area', "Adventurers' Guildhouse", 'Master of the Hunt']) expect([n, sup(n)]).toEqual([n, []]);
+    for (const n of ['Helm of Chatzuk', 'Fortified Area', "Adventurers' Guildhouse", 'Master of the Hunt', 'Benalish Hero', 'Mesa Pegasus', 'Camel', 'Icatian Skirmishers']) expect([n, sup(n)]).toEqual([n, []]);
   });
   it('a blocker of one creature in a band blocks the whole band, and the attacker assigns its damage', () => {
     const { game, me, opp, a: [hero, bear], b: [giant] } = table(['Benalish Hero', 'Grizzly Bears'], ['Hill Giant']);

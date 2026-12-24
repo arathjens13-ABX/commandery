@@ -130,7 +130,7 @@ const noManual = (game: GameImpl) => expect(game.g.manualReasons.map((m) => `${m
 // Batch 226: Mairsil, Master Warcraft, Throne of Eldraine
 describe('batch 226', () => {
   it('these precon cards are now fully supported', () => {
-    for (const n of ['Mairsil, the Pretender', 'Throne of Eldraine']) expect([n, cardSupport(c(n)).unsupported]).toEqual([n, []]);
+    for (const n of ['Mairsil, the Pretender', 'Throne of Eldraine', 'Master Warcraft']) expect([n, cardSupport(c(n)).unsupported]).toEqual([n, []]);
   });
 
   for (const color of ['G', 'R'] as const) it(`Throne of Eldraine: draw is ${color === 'G' ? 'offered with' : 'not offered without'} the chosen colour`, () => {
