@@ -143,6 +143,7 @@ select.input { padding: 4px 6px; }
 .card-type { color: #b9bdca; font-size: .9em; border-top: 1px solid rgba(255, 255, 255, .15); padding-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .card-oracle { font-size: .92em; line-height: 1.2; overflow: hidden; flex: 1; color: #d8dae3; }
 .card-lg .card-oracle { overflow: auto; }
+.card-half { border-top: 1px solid rgba(255,255,255,.18); margin-top: 8px; padding-top: 6px; }
 .card-pt { position: absolute; right: 3px; bottom: 3px; background: #111a; border: 1px solid #aaa5; border-radius: 4px; padding: 0 4px; font-weight: 700; }
 .card-text .pip { width: 1.3em; height: 1.3em; font-size: .85em; }
 .fc-w { border-color: #d8d3a8; background: #3a3a33; } .fc-u { border-color: #4f93d8; background: #1f2d44; } .fc-b { border-color: #7a6a85; background: #26212b; } .fc-r { border-color: #de6a45; background: #3d2520; } .fc-g { border-color: #3f9b60; background: #1f3226; }

@@ -132,7 +132,7 @@ export function PreviewHost() {
   }
   const body = (
     <>
-      <CardFrame d={d} size="lg" />
+      <CardFrame d={d} size="lg" halves />
       {d.notes && d.notes.length ? (
         <div className="preview-notes">
           {d.notes.map((n, i) => (
