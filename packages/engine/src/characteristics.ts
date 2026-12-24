@@ -255,6 +255,7 @@ function instFromStatic(g: G, o: GameObject, st: ScriptAbility, svars: Record<st
   if (p.AddKeyword) mods.addKeywords = p.AddKeyword.split(/\s*&\s*/).map((s) => s.trim()).filter(Boolean);
   if (p.RemoveKeyword) mods.removeKeywords = p.RemoveKeyword.split(/\s*&\s*/).map((s) => s.trim());
   if (p.RemoveAllAbilities === 'True') mods.removeAllAbilities = true;
+  if (p.RemoveNonManaAbilities === 'True') mods.removeNonMana = true;
   if (p.SetName) mods.setName = p.SetName;
   if (p.AddType) {
     const items = p.AddType.split(/\s*&\s*/).flatMap((s) => {
@@ -438,6 +439,8 @@ function applyInstLayerPart(g: G, e: EffInst, o: GameObject, c: Chars, layer: st
       if (m.removeAllAbilities) {
         c.keywords = []; c.abilities = []; c.triggers = []; c.statics = []; c.replacements = []; c.abilitiesLost = true; c.text = '';
       }
+      // "All lands lose all abilities except mana abilities." (Blood Sun)
+      if (m.removeNonMana) { c.keywords = []; c.abilities = c.abilities.filter((a) => a.api === 'Mana' || a.api === 'ManaReflected'); c.triggers = []; c.statics = []; c.replacements = []; }
       if (m.removeAbilityRaw) c.abilities = c.abilities.filter((a) => !m.removeAbilityRaw!.includes(a.raw));
       if (m.removeKeywords) {
         c.keywords = c.keywords.filter((k) => !m.removeKeywords!.some((r) => r === 'All' || r.toLowerCase() === k.toLowerCase() || r.toLowerCase() === keywordName(k).toLowerCase()));
@@ -626,7 +629,7 @@ function layerRelevant(e: EffInst, layer: string): boolean {
     case 'copy': return !!m.copyFace;
     case 'type': return !!(m.setName || m.allCreatureTypes || m.addTypes || m.removeTypes || m.addSubtypes || m.removeSubtypes || m.removeCreatureTypes);
     case 'color': return !!(m.setColors || m.addColors);
-    case 'ability': return !!(m.gainedAbilities || m.addKeywords || m.removeAbilityRaw || m.removeKeywords || m.cantHaveKeywords || m.removeAllAbilities || m.addScripts || e.st?.params.AddTrigger || e.st?.params.AddAbility || e.st?.params.AddStaticAbility || e.st?.params.AddReplacementEffects || e.st?.params.AddReplacementEffect || e.st?.params.AddHiddenKeyword || e.st?.params.AddSVar || e.st?.params.GainsAbilitiesOf || e.st?.params.GainsAbilitiesOfDefined || e.st?.params.GainsTriggerAbsOf);
+    case 'ability': return !!(m.gainedAbilities || m.addKeywords || m.removeAbilityRaw || m.removeKeywords || m.cantHaveKeywords || m.removeAllAbilities || m.removeNonMana || m.addScripts || e.st?.params.AddTrigger || e.st?.params.AddAbility || e.st?.params.AddStaticAbility || e.st?.params.AddReplacementEffects || e.st?.params.AddReplacementEffect || e.st?.params.AddHiddenKeyword || e.st?.params.AddSVar || e.st?.params.GainsAbilitiesOf || e.st?.params.GainsAbilitiesOfDefined || e.st?.params.GainsTriggerAbsOf);
     case 'cda': return !!e.cda && (m.setPowerExpr !== undefined || m.setToughnessExpr !== undefined);
     case 'setpt': return !e.cda && (m.setPower !== undefined || m.setToughness !== undefined || m.setPowerExpr !== undefined || m.setToughnessExpr !== undefined);
     case 'modpt': return m.addPower !== undefined || m.addToughness !== undefined || m.addPowerExpr !== undefined || m.addToughnessExpr !== undefined;

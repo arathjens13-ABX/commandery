@@ -16,7 +16,7 @@ function spellTargets(tc: TrigCtx, ev: GameEvent): TargetRef[] {
 
 for (const mode of ['SpellCast', 'SpellCastOrCopy']) {
   registerTrigger(mode, {
-    handledParams: ['ValidCard', 'ValidActivatingPlayer', 'ValidControllingPlayer', 'NoResolvingCheck', 'TargetsValid', 'ActivatorThisTurnCast', 'Condition', 'OnlyFirst', 'IsSingleTarget', 'CanTargetOtherCondition', 'ValidSA', 'OrderDuplicates', 'Phase'],
+    handledParams: ['ValidCard', 'ValidActivatingPlayer', 'ValidControllingPlayer', 'NoResolvingCheck', 'TargetsValid', 'ActivatorThisTurnCast', 'Condition', 'OnlyFirst', 'IsSingleTarget', 'CanTargetOtherCondition', 'ValidSA', 'OrderDuplicates', 'Phase', 'ActivatorThisTurnCastEach', 'HasXManaCost', 'SnowSpentForCardsColor'],
     events: ['SpellCast'],
     matches(tc, ev) {
       const p = tc.trig.params;
@@ -29,6 +29,11 @@ for (const mode of ['SpellCast', 'SpellCastOrCopy']) {
         const n = ev.player ? (tc.g.s.turnInfo.cast[ev.player] ?? []).length : 0;
         if (m && !(m[1] === 'EQ' ? n === +m[2] : m[1] === 'GE' ? n >= +m[2] : n <= +m[2])) return false;
       }
+      if (p.ActivatorThisTurnCastEach && !firstOfSome(tc, ev, p.ActivatorThisTurnCastEach)) return false;
+      // "a spell with a mana cost that contains {X}" (Unbound Flourishing)
+      if (p.HasXManaCost === 'True') { const o = ev.card ? tc.g.obj(ev.card) : undefined; if (!o || !/X/.test(tc.g.def(o)?.faces[o.faceIndex ?? 0]?.manaCost ?? '')) return false; }
+      // "if mana from a snow source ... was spent to cast it" (Boreal Outrider)
+      if (p.SnowSpentForCardsColor === 'True' && !(ev.card && (tc.g.obj(ev.card)?.cast?.kinds?.Snow ?? 0) > 0)) return false;
       // "Whenever you cast a spell that targets ..." (Beamsplitter Mage, Leyline of Resonance): these were ignored, so the trigger fired on any spell
       if (p.TargetsValid || p.IsSingleTarget === 'True') {
         const ts = spellTargets(tc, ev);
@@ -47,6 +52,21 @@ for (const mode of ['SpellCast', 'SpellCastOrCopy']) {
       }
       return true;
     },
+  });
+}
+
+/** "the first instant spell, the first sorcery spell, or the first Otter spell ... you've cast this turn" (Alania). */
+function firstOfSome(tc: import('../registry.js').TrigCtx, ev: import('../state.js').GameEvent, spec: string): boolean {
+  const m = /^(EQ|GE|LE)(\d+)$/.exec(spec);
+  if (!m || !ev.player || !ev.card) return false;
+  const fc = trigFc(tc, ev);
+  const cast = (tc.g.s.turnInfo.cast[ev.player] ?? []).map((x) => tc.g.obj(x.id) ?? tc.g.s.lki[x.id]?.obj);
+  const spell = tc.g.obj(ev.card);
+  if (!spell) return false;
+  return (tc.trig.params.ValidCard ?? 'Card').split(',').some((alt) => {
+    if (!matchesFilter(fc, alt, spell)) return false;
+    const n = cast.filter((o) => !!o && matchesFilter(fc, alt, o)).length;
+    return m[1] === 'EQ' ? n === +m[2] : m[1] === 'GE' ? n >= +m[2] : n <= +m[2];
   });
 }
 
