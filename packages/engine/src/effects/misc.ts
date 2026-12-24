@@ -1,6 +1,8 @@
 // Assorted effects: AddTurn, Amass, Explore, Connive, Shuffle, SetLife, MultiplyCounter, TapOrUntap, RevealHand, FlipCoin.
+import { applyReplacements } from '../replace.js';
 import type { PlayerId } from '@commandery/shared';
-import { registerEffect } from '../registry.js';
+import { registerEffect, registerReplacement } from '../registry.js';
+import { matchesFilter, filterCtxFor } from '../filters.js';
 import { drawCards, createToken, gainLife, loseLife, moveObject, shuffleLibrary, tapObject } from '../ops.js';
 import { emit, emitDiscardedAll } from '../events.js';
 import { EngineUnsupported, runChain } from '../resolve.js';
@@ -74,7 +76,10 @@ registerEffect('Explore', {
     const g = ctx.g;
     const times = num(ctx, ab, 'Num', 1);
     for (const o0 of subjects(ctx, ab, 'Self').objects) {
-      for (let i = 0; i < times; i++) {
+      // "it explores, then it explores again" (Topography Tracker)
+      const rep = g.obj(o0.id) ? yield* applyReplacements(g, { type: 'Explore', card: o0.id, player: g.obj(o0.id)!.controller, amount: times }) : undefined;
+      const mine = rep?.ev.amount ?? times;
+      for (let i = 0; i < mine; i++) {
         const o = g.obj(o0.id);
         if (!o || o.zone !== 'battlefield') break;
         const lib = g.s.lists[o.controller].library;
@@ -465,5 +470,17 @@ registerEffect('Block', {
       emit(g, { type: 'Blocks', card: blocker.id, attackers: [a.id], blockers: [blocker.id] });
     }
     g.touch();
+  },
+});
+
+registerReplacement('Explore', {
+  handledParams: ['ActiveZones', 'ValidExplorer', 'ReplaceWith', 'Description'],
+  applies(rc, ev) {
+    const o = ev.card ? rc.g.obj(ev.card) : undefined;
+    return !!o && matchesFilter(filterCtxFor(rc.g, rc.controller, rc.source, rc.svars), rc.repl.params.ValidExplorer ?? 'Creature', o);
+  },
+  *apply(rc, ev) {
+    const sub = svarAbility(rc.svars, rc.repl.params.ReplaceWith);
+    return { ev: { ...ev, amount: (ev.amount ?? 1) + Math.max(0, parseInt(sub?.params.Num ?? '2', 10) - 1) } };
   },
 });
