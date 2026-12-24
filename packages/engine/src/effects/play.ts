@@ -46,6 +46,8 @@ registerEffect('Play', {
     // "play" (not "cast") may put a land onto the battlefield, if it's your turn and you have a land drop left (305.1)
     const landOk = ab.api === 'Play' && !p.ValidSA && g.s.activePlayer === who && landDropLeft(g, who);
     cands = cands.filter((o) => o.zone !== 'battlefield' && o.zone !== 'stack' && (!isLand(o) || (landOk && landDropLeft(g, who, o))) && saOk(ctx, p.ValidSA, o));
+    // "players can't cast spells from graveyards or libraries" also stops casting one during a resolution
+    cands = cands.filter((o) => isLand(o) || !queryStatic(g, 'CantBeCast', o, { player: who }));
     if (!cands.length) return;
     const amount = p.Amount === 'All' ? cands.length : p.Amount !== undefined ? Math.max(0, evalNum(ctx, p.Amount)) : 1;
     const optional = p.Optional === 'True';
