@@ -109,17 +109,22 @@ registerStatic('CantBeActivated', {
   },
 });
 registerStatic('CantTarget', {
-  handledParams: ['ValidCard', 'ValidPlayer', 'ValidSource', 'Hexproof', ...COND],
+  handledParams: ['ValidCard', 'ValidPlayer', 'ValidTarget', 'ValidSA', 'ValidSource', 'Hexproof', ...COND],
   applies(sc, subject, extra) {
     if (!subject) return false;
     const src = extra?.source as GameObject | undefined;
     const ctrl = extra?.controller as string | undefined;
     const p = sc.st.params;
-    if (typeof subject === 'string') {
-      if (p.ValidPlayer === undefined) return false;
-    } else if (p.ValidCard === undefined) return false;
-    const key = typeof subject === 'string' ? 'ValidPlayer' : 'ValidCard';
-    if (!matchSubject(sc, key, subject)) return false;
+    // most cards name what is protected with ValidTarget$ (it was ignored), a few with ValidCard$ / ValidPlayer$
+    const own = typeof subject === 'string' ? 'ValidPlayer' : 'ValidCard';
+    const key = p[own] !== undefined ? own : p.ValidTarget !== undefined ? 'ValidTarget' : undefined;
+    if (!key || !matchSubject(sc, key, subject)) return false;
+    // "can't be the target of Aura spells": abilities of the same source may still target it
+    if (p.ValidSA) {
+      if (!src) return false;
+      const spell = src.zone === 'stack' || src.zone === 'hand';
+      if (!p.ValidSA.split(',').some((v) => (v === 'Spell' ? spell : (v === 'Activated' || v === 'Triggered') && !spell))) return false;
+    }
     if (p.ValidSource) {
       if (!src) return false;
       if (!matchesFilter(staticFc(sc), p.ValidSource, src)) return false;

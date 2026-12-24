@@ -619,9 +619,9 @@ export function sorceryTiming(g: G, player: PlayerId): boolean {
   return s.activePlayer === player && (s.step === 'main1' || s.step === 'main2') && s.stack.length === 0;
 }
 
-export function canPlayLandNow(g: G, player: PlayerId): boolean {
+export function canPlayLandNow(g: G, player: PlayerId, card?: GameObject): boolean {
   const p = g.player(player);
-  if (queryStatic(g, 'CantPlayLand', player)) return false;
+  if (queryStatic(g, 'CantPlayLand', player, { card })) return false;
   return sorceryTiming(g, player) && p.landsPlayed < 1 + p.landsPlayableExtra + staticAmount(g, 'AdditionalLandDrop', player) + extraLandPlays(g, player);
 }
 
@@ -1381,7 +1381,7 @@ export function legalActions(g: G, player: PlayerId): ActionAux[] {
   for (const o of g.inZone('hand', player)) {
     const d = g.def(o);
     if (!d) continue;
-    if (landOk) {
+    if (landOk && !queryStatic(g, 'CantPlayLand', player, { card: o })) {
       for (let fi = 0; fi < (d.layout === 'modal_dfc' ? d.faces.length : 1); fi++) {
         const f = d.faces[fi];
         if (f?.types.cardTypes.includes('Land')) {
@@ -1394,6 +1394,7 @@ export function legalActions(g: G, player: PlayerId): ActionAux[] {
   const granted = [...grants.keys()].map((id) => g.obj(id)).filter((o): o is GameObject => !!o && (o.zone !== 'hand' || o.owner !== player) && o.zone !== 'command');
   if (landOk) {
     for (const o of granted) {
+      if (queryStatic(g, 'CantPlayLand', player, { card: o })) continue;
       const f = g.def(o)?.faces[0];
       if (f?.types.cardTypes.includes('Land') && !o.isToken) out.push({ kind: 'playLand', objId: o.id, faceIndex: 0, action: { id: id(), type: 'playLand', card: o.id, faceIndex: 0, label: `Play ${f.name} (from ${o.zone})` } });
     }

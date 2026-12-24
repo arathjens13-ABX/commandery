@@ -67,17 +67,19 @@ registerReplacement('ProduceMana', {
 // read by sba.ts / WinsGame through gameOutcomeBlocked rather than as a replacement of an event.
 for (const ev of ['GameLoss', 'GameWin']) {
   registerReplacement(ev, {
-    handledParams: ['ValidPlayer', 'ActiveZones', 'Layer', 'Description', 'Secondary'],
+    handledParams: ['ValidPlayer', 'ValidLoseReason', 'ActiveZones', 'Layer', 'Description', 'Secondary'],
     applies() { return false; },
     *apply(_rc, e) { return { ev: e }; },
   });
 }
 /** Does a permanent say `pid` can't lose (GameLoss) / can't win (GameWin) the game? */
-export function gameOutcomeBlocked(g: import('../core.js').G, kind: 'GameLoss' | 'GameWin', pid: string): boolean {
+export function gameOutcomeBlocked(g: import('../core.js').G, kind: 'GameLoss' | 'GameWin', pid: string, reason?: 'LifeReachedZero' | 'Milled' | 'Other'): boolean {
   for (const o of g.inZone('battlefield')) {
     const c = chars(g, o);
     for (const r of c.replacements) {
       if (r.api !== kind || r.params.Layer !== 'CantHappen') continue;
+      // "you don't lose for having 0 or less life" says nothing about poison or commander damage
+      if (r.params.ValidLoseReason && r.params.ValidLoseReason !== reason) continue;
       const vp = r.params.ValidPlayer ?? 'You';
       const ok = vp === 'You' ? o.controller === pid : vp === 'Opponent' ? o.controller !== pid : vp === 'Player';
       if (ok) return true;
