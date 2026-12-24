@@ -251,31 +251,47 @@ function* activateManaAbilityInner(g: G, player: PlayerId, obj: GameObject, abId
 
 /**
  * The `R:Event$ ProduceMana` replacements that apply when `source` is tapped for `total` mana: ReplaceAmount$ N multiplies
- * (Mana Reflection, Nyxbloom Ancient), ReplaceType$ changes what each unit is (Infernal Darkness, Reality Twist), and
+ * (Mana Reflection, Nyxbloom Ancient), ReplaceType$ changes what each unit is (Infernal Darkness, Reality Twist),
+ * ReplaceColor$ changes only the coloured units, or only those of ReplaceOnly$ (False Dawn, Quarum Trench Gnomes), and
  * ReplaceMana$ replaces the lot with one mana (Contamination, Damping Sphere).
  */
-function produceManaRules(g: G, player: PlayerId, source: GameObject, total: number): { times?: number; type?: ManaSymbol | 'Any'; only?: ManaSymbol | 'Any' }[] {
-  const out: { times?: number; type?: ManaSymbol | 'Any'; only?: ManaSymbol | 'Any' }[] = [];
+function produceManaRules(g: G, player: PlayerId, source: GameObject, total: number): { times?: number; type?: ManaSymbol | 'Any'; only?: ManaSymbol | 'Any'; color?: ManaSymbol; from?: ManaSymbol }[] {
+  const out: ReturnType<typeof produceManaRules> = [];
   const sym = (s: string): ManaSymbol | 'Any' => (s === 'Any' ? 'Any' : (({ white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G', colorless: 'C' } as Record<string, ManaSymbol>)[s.toLowerCase()] ?? (s as ManaSymbol)));
+  // the lines on permanents, then those an effect left behind (False Dawn, Hall of Gemstone, Quarum Trench Gnomes)
+  const lines: { o: GameObject; r: ScriptAbility; svars: Record<string, string>; controller: PlayerId; remembered?: string[] }[] = [];
   for (const o of g.inZone('battlefield')) {
     if (o.phasedOut) continue;
     const c = chars(g, o);
-    for (const r of c.replacements) {
+    for (const r of c.replacements) lines.push({ o, r, svars: c.svars, controller: o.controller });
+  }
+  for (const e of g.s.effects) {
+    if (!e.repl) continue;
+    const o = (e.source ? g.s.objects[e.source] ?? g.s.lki[e.source]?.obj : undefined) ?? source;
+    lines.push({ o, r: e.repl.line, svars: e.repl.svars, controller: e.controller, remembered: e.repl.remembered });
+  }
+  for (const { o, r, svars, controller, remembered } of lines) {
       if (r.api !== 'ProduceMana') continue;
       const p = r.params;
-      const fc = filterCtxFor(g, o.controller, o, c.svars);
+      const fc = filterCtxFor(g, controller, o, svars);
+      if (remembered) fc.remembered = remembered;
       if (p.ValidActivator && !matchesFilter(fc, p.ValidActivator, player)) continue;
       if (p.ValidCard && !matchesFilter(fc, p.ValidCard, source)) continue;
       const m = /^(GE|LE|EQ)(\d+)$/.exec(p.ManaAmount ?? '');
       if (m && !(m[1] === 'GE' ? total >= +m[2] : m[1] === 'LE' ? total <= +m[2] : total === +m[2])) continue;
-      const rw = c.svars[p.ReplaceWith ?? ''] ?? '';
+      // "spells and abilities you control that would add colored mana" (False Dawn)
+      if (p.ValidSA === 'SpellAbility.YouCtrl' && player !== controller) continue;
+      const rw = svars[p.ReplaceWith ?? ''] ?? '';
       const amt = /ReplaceAmount\$\s*(\d+)/.exec(rw);
       const type = /ReplaceType\$\s*(\w+)/.exec(rw);
       const only = /ReplaceMana\$\s*(\w+)/.exec(rw);
+      const colour = /ReplaceColor\$\s*(\w+)/.exec(rw)?.[1];
+      const lost = /ReplaceOnly\$\s*(\w+)/.exec(rw)?.[1];
+      const to = colour === 'Chosen' ? o.chosen.color : colour;
       if (amt) out.push({ times: parseInt(amt[1], 10) });
+      else if (to) out.push({ color: sym(to) as ManaSymbol, ...(lost ? { from: sym(lost) as ManaSymbol } : {}) });
       else if (type) out.push({ type: sym(type[1]) });
       else if (only) out.push({ only: sym(only[1]) });
-    }
   }
   return out;
 }
@@ -288,7 +304,9 @@ function* applyProduceManaReplacements(g: G, player: PlayerId, source: GameObjec
   const rules = produceManaRules(g, player, source, total());
   for (const rule of rules) {
     if (rule.times) for (const [sy, n] of delta()) pool[sy] += n * (rule.times - 1);
-    else {
+    else if (rule.color) {
+      for (const [sy, n] of delta()) if (rule.from ? sy === rule.from : sy !== 'C') { pool[sy] -= n; pool[rule.color] += n; }
+    } else {
       let to = rule.type ?? rule.only!;
       if (to === 'Any') {
         const names = { W: 'White', U: 'Blue', B: 'Black', R: 'Red', G: 'Green' };
@@ -1199,6 +1217,10 @@ export function totalCastSlots(g: G, player: PlayerId, opt: CastOption, x: numbe
   // symbols of the cost are paid like generic mana
   const conv = opt.alt !== 'facedown' ? opt.anyMana ?? manaAsAnyType(g, player, opt.obj) : null;
   if (conv) slots = slots.map((sl) => (sl.t === 'color' || (conv === 'type' && sl.t === 'colorless') ? { t: 'generic' as const, n: 1 } : sl));
+  // "You may spend white mana as though it were mana of any color" (False Dawn)
+  else if (opt.alt !== 'facedown' && activeStatics(g, 'ManaConvert').some((sc) => sc.st.params.ManaConversion === 'White->AnyColor' && (sc.st.params.ValidPlayer === undefined || matchesFilter(staticFc(sc), sc.st.params.ValidPlayer, player)))) {
+    slots = slots.map((sl): CostSlot => (sl.t === 'color' && sl.c !== 'W' ? { t: 'hybrid', opts: [sl.c, 'W'] } : sl));
+  }
   return slots;
 }
 
