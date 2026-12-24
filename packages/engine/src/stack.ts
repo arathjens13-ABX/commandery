@@ -87,6 +87,12 @@ function* orderTriggers(g: G, pid: string, ts: PendingTrigger[]): Gen<PendingTri
 }
 
 function* triggerToItem(g: G, t: PendingTrigger): Gen<StackItem | null> {
+  // an "as this enters ... when you do" ability knows its card by the id it had as a spell (Wall of Stolen Identity): from here on
+  // it is about the permanent that spell became ("for as long as you control this")
+  if (t.trigger.api === 'Immediate' && !g.obj(t.source)) {
+    const became = g.s.turnInfo.entered.find((x) => x.oldId === t.source && x.from === 'stack' && x.to === 'battlefield');
+    if (became) t.source = became.id;
+  }
   const srcObj = g.obj(t.source) ?? g.s.lki[t.source]?.obj;
   const ctx = ctxFor(g, { controller: t.controller, source: g.obj(t.source), sourceName: srcObj ? safeName(g, srcObj) : '?', svars: t.svars, event: t.event, trigger: t.trigger, remembered: t.remembered });
   if (!g.obj(t.source) && srcObj) ctx.sourceLki = g.s.lki[t.source];
@@ -97,6 +103,8 @@ function* triggerToItem(g: G, t: PendingTrigger): Gen<StackItem | null> {
     const linked = (g.s.lki[t.source]?.obj ?? g.obj(t.source))?.linked;
     if (linked?.length) { remembered = [...linked]; ctx.remembered = [...linked]; }
   }
+  // what the permanent remembered as it entered (Living Lore's exiled card)
+  if (!remembered?.length && srcObj?.remembered.length && /Defined\$ Remembered\b/.test(t.ability.raw)) { remembered = [...srcObj.remembered]; ctx.remembered = [...srcObj.remembered]; }
   // intervening "if" rechecked at put time was done on trigger; targets now
   let modes: string[] = [];
   const h = getEffect(t.ability.api);

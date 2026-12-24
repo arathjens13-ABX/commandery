@@ -10,7 +10,7 @@ registerEffect('Tap', {
     if (ab.params.CardChoices) {
       const g = ctx.g;
       const fc = filterCtxFor(g, ctx.controller, ctx.source ?? ctx.sourceLki?.obj, ctx.svars); fc.event = ctx.event;
-      fc.remembered = ctx.remembered; fc.targets = ctx.targets; fc.event = ctx.event;
+      fc.remembered = ctx.remembered; fc.imprinted ??= ctx.imprinted; fc.targets = ctx.targets; fc.event = ctx.event;
       const pool = g.inZone('battlefield').filter((o) => !o.tapped && matchesFilter(fc, ab.params.CardChoices!, o));
       const max = Math.min(pool.length, ab.params.ChoiceAmount !== undefined ? num(ctx, ab, 'ChoiceAmount', 1) : 1);
       const picked = yield* chooseCards(ctx, ctx.controller, pool, ab.params.AnyNumber === 'True' ? 0 : max, max, ab.params.ChoicePrompt ?? `${ctx.sourceName}: choose what to tap`);
@@ -29,7 +29,7 @@ registerEffect('Untap', {
       const n = num(ctx, ab, 'Amount', 1);
       for (const who of playersOf(ctx, ab, 'You')) {
         const fc = filterCtxFor(g, who, ctx.source, ctx.svars); fc.event = ctx.event;
-        fc.remembered = ctx.remembered; fc.targets = ctx.targets; fc.event = ctx.event;
+        fc.remembered = ctx.remembered; fc.imprinted ??= ctx.imprinted; fc.targets = ctx.targets; fc.event = ctx.event;
         const pool = g.inZone('battlefield').filter((o) => o.tapped && matchesFilter(fc, ab.params.UntapType!, o));
         const k = Math.min(n, pool.length);
         const picked = k === pool.length && ab.params.UntapUpTo !== 'True' ? pool : yield* chooseCards(ctx, who, pool, ab.params.UntapUpTo === 'True' ? 0 : k, k, `${ctx.sourceName}: untap ${ab.params.UntapUpTo === 'True' ? 'up to ' : ''}${n}`);

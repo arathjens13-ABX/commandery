@@ -39,7 +39,7 @@ registerEffect('Attach', {
     // otherwise the choice is the attachment and Defined$ the host ("attach an Equipment you control to it").
     if (p.Choices) {
       const fc = filterCtxFor(g, ctx.controller, ctx.source ?? ctx.sourceLki?.obj, ctx.svars); fc.event = ctx.event;
-      fc.remembered = ctx.remembered; fc.targets = ctx.targets; fc.event = ctx.event;
+      fc.remembered = ctx.remembered; fc.imprinted ??= ctx.imprinted; fc.targets = ctx.targets; fc.event = ctx.event;
       const pool = g.inZone('battlefield').filter((o) => matchesFilter(fc, p.Choices!, o));
       const picked = yield* chooseCards(ctx, ctx.controller, pool, p.Optional === 'True' || !pool.length ? 0 : 1, Math.min(1, pool.length), p.ChoiceTitle ?? `${ctx.sourceName}: choose`);
       if (!picked.length) return;

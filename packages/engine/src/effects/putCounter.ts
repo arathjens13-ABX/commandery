@@ -30,7 +30,7 @@ export function* putCountersOn(ctx: Ctx, ref: TargetRef, type: string, n: number
 }
 
 registerEffect('PutCounter', {
-  handledParams: ['SharedKeywords', 'SharedKeywordsDefined', 'SharedKeywordsZone', 'SharedRestrictions', 'CounterType', 'CounterNum', 'Defined', 'ValidTgts', 'Placer', 'ETB', 'SpellDescription', 'RememberAmount', 'CounterTypePerDefined', 'Monstrosity', 'UpTo', 'MaxFromEffect', 'Choices', 'ChoiceAmount', 'MinChoiceAmount', 'ChoiceTitle', 'DividedAsYouChoose', 'DividedUpTo', 'Bolster', 'Adapt', 'Support', 'EachFromSource', 'CounterTypes', 'AltChoiceForEach', 'SpecifyCounter', 'ChoiceOptional', 'CounterNumPerDefined', 'TriggeredCounterMap', 'CounterMapValues', 'TypeList', 'UniqueType', 'RememberCards', 'RandomType', 'PutOnDefined', 'OnlyNewKind', 'PutOnEachOther', 'EachExistingCounter', 'RemovePhase', 'ForColor', 'Mentoring'],
+  handledParams: ['SharedKeywords', 'SharedKeywordsDefined', 'SharedKeywordsZone', 'SharedRestrictions', 'CounterType', 'CounterNum', 'Defined', 'ValidTgts', 'Placer', 'ETB', 'SpellDescription', 'RememberAmount', 'CounterTypePerDefined', 'Monstrosity', 'UpTo', 'MaxFromEffect', 'Choices', 'ChoiceAmount', 'MinChoiceAmount', 'ChoiceTitle', 'DividedAsYouChoose', 'DividedUpTo', 'Bolster', 'Adapt', 'Support', 'EachFromSource', 'CounterTypes', 'AltChoiceForEach', 'SpecifyCounter', 'ChoiceOptional', 'CounterNumPerDefined', 'TriggeredCounterMap', 'CounterMapValues', 'TypeList', 'UniqueType', 'RememberCards', 'RandomType', 'PutOnDefined', 'OnlyNewKind', 'PutOnEachOther', 'EachExistingCounter', 'RemovePhase', 'ForColor', 'Mentoring', 'ChooseDifferent'],
   aiKind: 'counters',
   *resolve(ctx, ab) {
     if (ab.params.Mentoring === 'True') ctx.scratch.mentoring = true;
@@ -248,6 +248,17 @@ registerEffect('PutCounter', {
       }
       return;
     }
+    // "your choice of two different counters on it from among menace, deathtouch, and lifelink" (Grimdancer)
+    if (ab.params.ChooseDifferent && ab.params.CounterType) {
+      const kinds = ab.params.CounterType.split(',').map((x) => x.trim()).filter(Boolean);
+      const k = Math.min(kinds.length, parseInt(ab.params.ChooseDifferent, 10) || 1);
+      const resp = yield { kind: 'chooseOption', purpose: 'other', player: ctx.controller, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: choose ${k} different counters`, options: kinds.map((x) => ({ id: x, label: x })), min: k, max: k, cancellable: false };
+      let got = resp.kind === 'options' ? [...new Set(resp.ids)].filter((x) => kinds.includes(x)).slice(0, k) : [];
+      if (got.length < k) got = [...got, ...kinds.filter((x) => !got.includes(x))].slice(0, k);
+      const { ChooseDifferent: _d, ...rest } = ab.params;
+      for (const kind of got) yield* getEffect('PutCounter')!.resolve(ctx, { ...ab, params: { ...rest, CounterType: kind } });
+      return;
+    }
     const raw = ab.params.CounterType ?? 'P1P1';
     const choices = raw.split(',').map((x) => x.trim()).filter(Boolean);
     let type = counterKey(choices[0]);
@@ -257,7 +268,7 @@ registerEffect('PutCounter', {
     // "Distribute N +1/+1 counters among any number of creatures you control" / "put a counter on each of up to N creatures"
     if (p.Choices) {
       const fc = filterCtxFor(g, ctx.controller, ctx.source ?? ctx.sourceLki?.obj, ctx.svars); fc.event = ctx.event;
-      fc.remembered = ctx.remembered; fc.targets = ctx.targets; fc.x = ctx.x; fc.scratch = ctx.scratch;
+      fc.remembered = ctx.remembered; fc.imprinted ??= ctx.imprinted; fc.targets = ctx.targets; fc.x = ctx.x; fc.scratch = ctx.scratch;
       const pool = g.inZone('battlefield').filter((o) => matchesFilter(fc, p.Choices!, o));
       const max = p.ChoiceAmount !== undefined ? (p.ChoiceAmount === 'Any' ? pool.length : evalNum(ctx, p.ChoiceAmount)) : 1;
       // "You may put two +1/+1 counters on a creature you control" (Find // Finality): ChoiceOptional allows none
@@ -335,6 +346,7 @@ registerEffect('PutCounterAll', {
     const fc = filterCtxOf(ctx);
     fc.x = ctx.x; fc.scratch = ctx.scratch;
     if (!fc.targets) fc.targets = ctx.targets;
+    fc.imprinted ??= ctx.imprinted;
     if (!fc.remembered) fc.remembered = ctx.remembered;
     const objs = onlyTargetedPlayers(ctx, ab, ctx.g.inZone('battlefield').filter((o) => matchesFilter(fc, ab.params.ValidCards ?? 'Creature', o)));
     for (const o of objs) {
@@ -355,7 +367,7 @@ registerEffect('PutCounterAll', {
 });
 
 registerEffect('RemoveCounter', {
-  handledParams: ['CounterType', 'CounterNum', 'Defined', 'ValidTgts', 'RememberAmount', 'Choices', 'ChoiceZone', 'ChoiceOptional', 'UpTo', 'ChoiceNum'],
+  handledParams: ['CounterType', 'CounterNum', 'Defined', 'ValidTgts', 'RememberAmount', 'RememberRemoved', 'Choices', 'ChoiceZone', 'ChoiceOptional', 'UpTo', 'ChoiceNum'],
   *resolve(ctx, ab) {
     // "Remove a loyalty counter from each of any number of permanents you control" (Chandra), "any number of counters from
     // among permanents" (Eventide's Shadow), "X time counters from a suspended card you own" (Amy Pond)
@@ -425,7 +437,7 @@ registerEffect('RemoveCounterAll', {
   *resolve(ctx, ab) {
     const g = ctx.g;
     const fc = filterCtxFor(g, ctx.controller, ctx.source ?? ctx.sourceLki?.obj, ctx.svars); fc.event = ctx.event;
-    fc.remembered = ctx.remembered; fc.targets = ctx.targets; fc.x = ctx.x; fc.scratch = ctx.scratch;
+    fc.remembered = ctx.remembered; fc.imprinted ??= ctx.imprinted; fc.targets = ctx.targets; fc.x = ctx.x; fc.scratch = ctx.scratch;
     const zones = (ab.params.ValidZone ?? 'Battlefield').split(',').map((z) => z.trim().toLowerCase()) as 'battlefield'[];
     // "remove all counters from all permanents" (AllCounterTypes$: Aether Snap)
     const every = ab.params.AllCounterTypes === 'True';

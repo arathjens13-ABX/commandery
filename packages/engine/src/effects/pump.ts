@@ -3,6 +3,7 @@ import { registerEffect } from '../registry.js';
 import { sharedKeywords } from '../sharedKeywords.js';
 import { addEffect, lasting } from '../effectsUtil.js';
 import { subjects, num } from './util.js';
+import { resolveDefined } from '../defined.js';
 import { matchesFilter, filterCtxFor, filterCtxOf } from '../filters.js';
 import type { Mods } from '../state.js';
 import { chars } from '../characteristics.js';
@@ -27,12 +28,14 @@ function modsFrom(ctx: Parameters<typeof num>[0], ab: Parameters<typeof num>[1])
 const PUMP_PARAMS = ['RandomKeyword', 'ShowCurrentCard', 'NumAtt', 'NumDef', 'KW', 'Defined', 'ValidTgts', 'Duration', 'IsCurse', 'RememberObjects', 'PumpZone', 'KWChoice', 'TgtZone', 'CanBlockAmount', 'CanBlockAny', 'ThisDefinedAndTgts', 'LeaveBattlefield', 'SharedKeywordsZone', 'SharedRestrictions'];
 
 registerEffect('Pump', {
-  handledParams: [...PUMP_PARAMS, 'AtEOT', 'ReplaceDyingDefined', 'CounterNum'],
+  handledParams: [...PUMP_PARAMS, 'AtEOT', 'ReplaceDyingDefined', 'CounterNum', 'RememberPumped', 'DefinedLandwalk'],
   aiKind: 'pump',
   *resolve(ctx, ab) {
     // "If that creature would die this turn, exile it instead" (Bleed Dry): marked before the -X/-X can kill it
     markExileIfDies(ctx, ab.params.ReplaceDyingDefined);
     yield* pumpBody(ctx, ab);
+    // remembered afterwards: "+1/+1 for each creature chosen before it" (Starlight Spectacular) doesn't count itself
+    if (ab.params.RememberPumped === 'True') ctx.remembered.push(...((ctx.scratch.pumped as string[] | undefined) ?? []));
     // "If it would leave the battlefield, exile it instead" (Dreams of the Dead)
     if (ab.params.LeaveBattlefield === 'Exile') for (const o of subjects(ctx, ab, 'Self').objects) { const live = ctx.g.obj(o.id); if (live?.zone === 'battlefield') (live.special ??= {}).exileOnLeave = 1; }
     // AtEOT$ Sacrifice/Exile/...: "sacrifice it at the beginning of the next end step" (Kiki-style haste grants, Sneak Attack)
@@ -43,6 +46,7 @@ registerEffect('Pump', {
   },
 });
 
+const BASIC_LANDS = ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest'];
 function* pumpBody(ctx: Parameters<typeof num>[0], ab: Parameters<typeof num>[1]): Generator<any, void, any> {
   {
     const subj = subjects(ctx, ab, 'Self');
@@ -58,6 +62,7 @@ function* pumpBody(ctx: Parameters<typeof num>[0], ab: Parameters<typeof num>[1]
       ctx.g.log(`${ctx.g.pn(who)} gains protection from everything.`);
     }
     if (!objs.length) return;
+    if (p.RememberPumped === 'True') ctx.scratch.pumped = objs.map((o) => o.id);
     if (p.NumAtt === 'Double' || p.NumDef === 'Double') {
       // "double target creature's power (and toughness)": +X/+X where X is its current value, fixed now
       for (const o of objs) {
@@ -70,6 +75,8 @@ function* pumpBody(ctx: Parameters<typeof num>[0], ab: Parameters<typeof num>[1]
       return;
     }
     const mods = modsFrom(ctx, ab);
+    // "landwalk of each of the land types of the sacrificed land" (Excavator)
+    if (p.DefinedLandwalk) mods.addKeywords = [...(mods.addKeywords ?? []), ...resolveDefined(ctx, p.DefinedLandwalk).objects.flatMap((o) => chars(ctx.g, o).subtypes).filter((t) => BASIC_LANDS.includes(t)).map((t) => `Landwalk:${t}`)];
     // "choose flying or indestructible at random" (Blitzwing)
     if (p.RandomKeyword === 'True' && mods.addKeywords?.length) mods.addKeywords = [mods.addKeywords[ctx.g.int(mods.addKeywords.length)]];
     // "gains flying if you control a creature with flying. The same is true for ..." (Majestic Myriarch)
@@ -103,6 +110,7 @@ registerEffect('PumpAll', {
     const fc = filterCtxOf(ctx);
     fc.x = ctx.x; fc.scratch = ctx.scratch;
     if (!fc.targets) fc.targets = ctx.targets;
+    fc.imprinted ??= ctx.imprinted;
     if (!fc.remembered) fc.remembered = ctx.remembered;
     fc.remembered = ctx.remembered;
     // PumpZone$ Graveyard: "each instant and sorcery card in your graveyard gains flashback until end of turn" (Past in Flames)

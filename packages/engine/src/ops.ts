@@ -11,7 +11,7 @@ import { chars, hasKeyword, type Chars } from './characteristics.js';
 import { emit } from './events.js';
 import { applyReplacements } from './replace.js';
 import { runAfterMove, type AfterMove } from './replacements/moved.js';
-import { applyLifeGainReplacements, applyAmountReplacements, applyLifeReduced } from './replacements/lifeGain.js';
+import { replaceWithAction, lifePaidByLibrary, applyLifeGainReplacements, applyAmountReplacements, applyLifeReduced } from './replacements/lifeGain.js';
 import { auraLegal, auraLegalPlayer } from './sba.js';
 import { matchesFilter, filterCtxFor } from './filters.js';
 import { keywordName, keywordArg } from './registry.js';
@@ -147,7 +147,7 @@ export function* moveObject(g: G, id: ObjectId, to: ZoneName, opts: MoveOpts = {
   }
   // an Equipment that leaves the battlefield stops being attached first, while it can still see that happen
   if (from === 'battlefield' && dest !== 'battlefield' && old.attachedTo !== undefined && g.s.objects[old.attachedTo]) unattached(g, old, old.attachedTo as ObjectId);
-  const evx = (ev.extra ?? {}) as { tapped?: boolean; counters?: Record<string, number>; faceDown?: boolean; shuffleIn?: boolean };
+  const evx = (ev.extra ?? {}) as { tapped?: boolean; counters?: Record<string, number>; faceDown?: boolean; shuffleIn?: boolean; remember?: string[] };
   // read off the permanent as it would exist on the battlefield (614.12), so Rhythm of the Wild's granted riot counts
   let riotHaste = 0;
   if (dest === 'battlefield' && from !== 'battlefield' && !opts.raw && !opts.faceDown) {
@@ -169,6 +169,7 @@ export function* moveObject(g: G, id: ObjectId, to: ZoneName, opts: MoveOpts = {
     attachTo = host ?? undefined;
   }
   const moved = finishMove(g, old, lki, from, dest, { ...opts, attachTo, tapped: evx.tapped ?? opts.tapped, counters: evx.counters ?? opts.counters });
+  if (moved && dest === 'battlefield' && evx.remember) { moved.remembered = [...evx.remember]; g.touch(); }
   if (moved && riotHaste > 0) giveRiotHaste(g, moved);
   if (madness && moved && dest === 'exile') {
     moved.madness = true;
@@ -482,6 +483,24 @@ export function gainLife(g: G, player: PlayerId, n: number, source?: GameObject)
   emit(g, { type: 'LifeGained', player, amount: n, source: source?.id });
   return n;
 }
+/** gainLife, unless something else happens instead (Lich, Tainted Remedy). */
+export function* gainLifeOrInstead(g: G, player: PlayerId, n: number, source?: GameObject): Gen<number> {
+  if (n > 0 && g.player(player).status === 'playing' && !queryStatic(g, 'CantGainLife', player) && !queryStatic(g, 'CantChangeLife', player)
+    && (yield* replaceWithAction(g, 'GainLife', player, n))) return 0;
+  return gainLife(g, player, n, source);
+}
+/** Pays life as a cost. */
+export function* payLife(g: G, player: PlayerId, n: number, source?: GameObject): Gen<void> {
+  if (n <= 0) return;
+  const by = lifePaidByLibrary(g, player, n);
+  if (by) {
+    for (const id of [...g.s.lists[player].library].slice(-n).reverse()) yield* moveObject(g, id, 'exile', {});
+    g.log(`${g.nameOf(by)}: ${g.pn(player)} exiles ${n} card${n === 1 ? '' : 's'} from the top of their library instead of paying ${n} life.`);
+    return;
+  }
+  loseLife(g, player, n, source);
+  emit(g, { type: 'PaidLife', player, amount: n });
+}
 export function loseLife(g: G, player: PlayerId, n: number, source?: GameObject): number {
   if (n <= 0) return 0;
   const p = g.player(player);
@@ -630,7 +649,7 @@ export function* dealDamage(g: G, source: GameObject | null, target: TargetRef, 
     if (opts.combat && g.s.initiative === p.id && srcObj && srcObj.controller !== p.id && srcChars?.types.includes('creature')) yield* takeInitiative(g, srcObj.controller);
   }
   if (srcObj && srcChars && hasKeyword(srcChars, 'Lifelink')) {
-    const got = gainLife(g, srcObj.controller, amt, srcObj);
+    const got = yield* gainLifeOrInstead(g, srcObj.controller, amt, srcObj);
     if (got > 0) {
       if (opts.combat && g.lifelinkBuf) g.lifelinkBuf.push({ src: srcObj.id, player: srcObj.controller, amt: got });
       else g.log(`${g.pn(srcObj.controller)} gains ${got} life (lifelink from ${g.r(srcObj.id)}).`, { kind: 'game' });

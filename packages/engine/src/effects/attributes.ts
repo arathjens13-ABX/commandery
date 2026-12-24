@@ -16,7 +16,7 @@ import type { GameObject } from '../state.js';
 export const SUPPORTED_ATTRIBUTES = ['Solved', 'Suspected', 'Saddled', 'Harnessed', 'Prepared'];
 
 registerEffect('AlterAttribute', {
-  handledParams: ['Attributes', 'Activate'],
+  handledParams: ['Attributes', 'Activate', 'RememberAltered'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     const attrs = (ab.params.Attributes ?? '').split(',').map((x) => x.trim()).filter(Boolean);
@@ -56,6 +56,7 @@ registerEffect('AlterAttribute', {
       for (const a of attrs) {
         const key = a.toLowerCase();
         if (a === 'Suspected' && on && queryStatic(g, 'CantBeSuspected', o)) { g.log(`${g.r(o.id)} can't become suspected.`); continue; }
+        if (ab.params.RememberAltered === 'True' && !ctx.remembered.includes(o.id)) ctx.remembered.push(o.id);
         const firstSaddle = a === 'Saddled' && on && sp.saddledTurn !== g.s.turn;
         if (a === 'Saddled') { if (on) sp.saddledTurn = g.s.turn; else delete sp.saddledTurn; }
         else if (on) sp[key] = true; else delete sp[key];

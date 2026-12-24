@@ -17,6 +17,7 @@ import { chars, hasKeyword, isLegendary } from './characteristics.js';
 import { simultaneous, moveObject, destroyObject, protectedFromEverything, unattached } from './ops.js';
 import { queryStatic } from './statics.js';
 import { keywordName, keywordArg } from './registry.js';
+import { replaceGameLoss, replaceLifeAtZero } from './replacements/lifeGain.js';
 import { gameOutcomeBlocked } from './replacements/cantHappen.js';
 
 function isFinished(g: G): boolean {
@@ -83,6 +84,9 @@ export function* performSBA(g: G): Gen<boolean> {
       const p = g.player(pid);
       const other = p.poison >= 10 ? 'ten or more poison counters' : Object.entries(p.cmdrDamage).some(([, v]) => v >= limit) ? 'commander damage' : undefined;
       if (other && !gameOutcomeBlocked(g, 'GameLoss', pid, 'Other')) losing.set(pid, other); else losing.delete(pid);
+    }
+    for (const [pid, why] of [...losing]) {
+      if ((why === 'life total 0 or less' && (yield* replaceLifeAtZero(g, pid))) || (yield* replaceGameLoss(g, pid))) { losing.delete(pid); changed = true; }
     }
     if (losing.size) {
       eliminate(g, [...losing.keys()], 'lost', losing);

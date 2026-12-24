@@ -33,8 +33,8 @@ registerEffect('PeekAndReveal', {
       if (p.NoPeek !== 'True') {
         g.s.revealed.push({ id: ++g.s.nextReveal, cards: cards.map((o) => o.id), by: pl, to: [ctx.controller], reason: ctx.sourceName });
         g.log(`${g.pn(ctx.controller)} looks at the top ${n === 1 ? 'card' : `${cards.length} cards`} of ${pl === ctx.controller ? 'their' : `${g.pn(pl)}'s`} library.`);
-        if (p.RememberPeeked === 'True') ctx.remembered.push(...cards.map((o) => o.id));
       }
+      if (p.RememberPeeked === 'True') ctx.remembered.push(...cards.map((o) => o.id));
       if (p.NoReveal === 'True') continue;
       let show = cards;
       if (p.RevealValid) { const fc = filterCtxOf(ctx); show = cards.filter((o) => matchesFilter(fc, p.RevealValid, o)); }
@@ -77,7 +77,6 @@ registerEffect('DigUntil', {
         g.s.revealed.push({ id: ++g.s.nextReveal, cards: all.map((o) => o.id), by: pl, to: 'all', reason: ctx.sourceName });
         g.log(`${g.pn(pl)} reveals ${all.length} card${all.length === 1 ? '' : 's'}${found.length ? `, finding ${found.map((o) => g.r(o)).join(', ')}` : ''}.`);
       }
-      if (p.RememberRevealed === 'True') ctx.remembered.push(...revealed.map((o) => o.id));
       // found cards
       // "put that card onto the battlefield attached to that creature" (Rohirrim Chargers)
       const host = p.AttachedTo ? resolveDefined(ctx, p.AttachedTo).objects.map((o) => g.obj(o.id)).find((o) => o?.zone === 'battlefield') : undefined;
@@ -94,14 +93,21 @@ registerEffect('DigUntil', {
           if (m && fdest === 'battlefield' && p.Attacking === 'True' && g.s.combat) yield* enterAttacking(g, m, {});
           if (m) { id = m.id; if (fdest === 'battlefield') g.log(`${g.r(m)} is put onto the battlefield.`); else if (fdest !== 'hand') g.log(`${g.r(m)} is put into ${fdest === 'exile' ? 'exile' : 'the ' + fdest}.`); else g.log(`${g.pn(pl)} puts ${g.r(m)} into their hand.`); }
         }
-        if (p.RememberFound === 'True') ctx.remembered.push(id);
+        // the found cards were revealed too ("damage equal to the number of cards revealed this way": Madcap Experiment), unless
+        // the rest is "all other cards": they went to hand (Spoils of the Vault) or stay in exile to be cast (Codie)
+        const apart = fdest === 'hand' || (p.ImprintFound === 'True' && /^DB\$ Effect\b/.test(ctx.svars[p.SubAbility ?? ''] ?? ''));
+        if (p.RememberFound === 'True' || (p.RememberRevealed === 'True' && !apart)) ctx.remembered.push(id);
         if (p.ImprintFound === 'True') ctx.imprinted.push(id);
       }
       // the other revealed cards
+      if (p.RememberRevealed === 'True') ctx.remembered.push(...revealed.map((o) => o.id));
       const rdest = ZONES[(p.RevealedDestination ?? 'Graveyard').toLowerCase()] ?? 'graveyard';
       // "If the named card isn't there, the player shuffles" (Tunnel Vision): nothing moves
       const stay = !found.length && p.NoneFoundDestination === 'Library';
-      const rest = p.RevealRandomOrder === 'True' ? g.shuffleArr([...revealed]) : revealed;
+      // with no place of its own the found card goes with the others: "reveals cards until they reveal a land card, then puts
+      // those cards into their graveyard" (Mind Funeral, Undercity Informer, Trepanation Blade)
+      const together = !p.FoundDestination && p.NoMoveFound !== 'True' && p.RevealedDestination !== undefined ? all : revealed;
+      const rest = p.RevealRandomOrder === 'True' ? g.shuffleArr([...together]) : together;
       if (p.ImprintRevealed === 'True') ctx.imprinted.push(...revealed.map((o) => o.id));
       for (const o of p.NoMoveRevealed === 'True' || stay ? [] : rest) {
         if (!g.obj(o.id)) continue;

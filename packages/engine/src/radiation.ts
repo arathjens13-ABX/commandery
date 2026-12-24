@@ -3,7 +3,7 @@
 import type { PlayerId } from '@commandery/shared';
 import type { G } from './core.js';
 import type { Gen } from './util.js';
-import { millCards, removeCounters, loseLife, gainLife } from './ops.js';
+import { millCards, removeCounters, loseLife, gainLifeOrInstead } from './ops.js';
 import { queryStatic } from './statics.js';
 import { chars } from './characteristics.js';
 
@@ -17,7 +17,7 @@ export function* radiation(g: G, who: PlayerId): Gen<void> {
   if (nonland > 0) {
     // "You gain life rather than lose life from radiation" (Strong, the Brutish Thespian)
     const gains = queryStatic(g, 'GainLifeRadiation', who);
-    if (gains) gainLife(g, who, nonland); else loseLife(g, who, nonland);
+    if (gains) yield* gainLifeOrInstead(g, who, nonland); else loseLife(g, who, nonland);
     removeCounters(g, { kind: 'player', id: who }, 'RAD', nonland);
     g.log(`${g.pn(who)} ${gains ? 'gains' : 'loses'} ${nonland} life and removes ${nonland} rad counter${nonland === 1 ? '' : 's'}.`);
   }

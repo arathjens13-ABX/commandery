@@ -26,6 +26,21 @@ function preventionChain(svars: Record<string, string>, p: Record<string, string
   return sub && sub.api !== 'ReplaceEffect' ? sub : undefined;
 }
 
+/** "Instead ..." with no damage dealt at all (Undead Alchemist, Soul-Scar Mage, Phytohydra, Crumbling Sanctuary): the whole chain is run
+ *  in place of the damage, which wasn't prevented. A chain that ends by changing the amount (Goblin Bowling Team) still deals it. */
+function insteadChain(svars: Record<string, string>, p: Record<string, string>) {
+  if (p.PreventionEffect || p.Prevent || !p.ReplaceWith) return undefined;
+  const sub = svarAbility(svars, p.ReplaceWith);
+  return sub && !['ReplaceEffect', 'ReplaceSplitDamage', 'ReplaceDamage'].includes(sub.api) ? sub : undefined;
+}
+/** The amount step at the end of a longer replacement chain. */
+registerEffect('ReplaceEffect', {
+  handledParams: ['VarName', 'VarValue', 'VarType'],
+  *resolve(ctx, ab) {
+    if (ab.params.VarName === 'DamageAmount') ctx.scratch.newDamage = Math.max(0, evalNum(ctx, ab.params.VarValue ?? 'X'));
+  },
+});
+
 registerValue('ReplaceCount$DamageAmount', (ctx) => ctx.event?.amount ?? 0);
 
 /** The effect is over after one use (`DB$ ChangeZone | Defined$ Self | Origin$ Command`): replace.ts drops it. */
@@ -52,7 +67,7 @@ registerReplacement('DamageDone', {
   handledParams: ['ReplacementResult', 'ValidSource', 'ValidTarget', 'IsCombat', 'Prevent', 'ReplaceWith', 'ActiveZones', 'Description', 'PreventionEffect', 'AlwaysReplace', 'ValidCard', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone', 'DamageTarget', 'ExecuteMode', 'DamageAmount', 'RelativeToSource', 'ValidCause', 'CauseIsSource'],
   applies(rc, ev) {
     const p = rc.repl.params;
-    if (p.Prevent !== 'True' && !damageAmountReplacer(rc.svars, p.ReplaceWith) && !preventionChain(rc.svars, p) && !redirectReplacer(rc.svars, p.ReplaceWith)) return false;
+    if (p.Prevent !== 'True' && !damageAmountReplacer(rc.svars, p.ReplaceWith) && !preventionChain(rc.svars, p) && !insteadChain(rc.svars, p) && !redirectReplacer(rc.svars, p.ReplaceWith)) return false;
     if (redirectReplacer(rc.svars, p.ReplaceWith) && !redirectTarget(rc, ev)) return false;
     if ((ev.amount ?? 0) <= 0) return false;
     // "if a source would deal 3 or less damage to CARDNAME" (Callous Giant)
@@ -135,6 +150,20 @@ registerReplacement('DamageDone', {
       const left = Math.max(0, (ev.amount ?? 0) - prevent);
       if (prevent > 0) rc.g.log(`${rc.g.nameOf(rc.source)}: ${prevent} damage is prevented.`);
       return left <= 0 ? { ev: { ...ev, amount: 0 }, prevented: true } : { ev: { ...ev, amount: left } };
+    }
+    const instead = insteadChain(rc.svars, rc.repl.params);
+    if (instead) {
+      const ctx = ctxForSource(rc.g, rc.source, rc.svars);
+      ctx.controller = rc.controller;
+      ctx.event = ev;
+      ctx.remembered = [...(rc.remembered ?? [])];
+      ctx.imprinted = [...(rc.effect?.imprinted ?? [])];
+      const updated = rc.repl.params.ReplacementResult === 'Updated';
+      if (!updated && !rc.effect && svarAbility(rc.svars, instead.params.SubAbility)?.api !== 'ReplaceEffect') rc.g.log(`${rc.g.nameOf(rc.source)} replaces ${ev.amount} damage.`);
+      yield* runChain(ctx, instead, rc.repl.params.ReplaceWith);
+      if (updated) return { ev };
+      if (typeof ctx.scratch.newDamage === 'number') return { ev: { ...ev, amount: ctx.scratch.newDamage as number } };
+      return { ev: { ...ev, amount: 0, extra: { ...ev.extra, replaced: true } }, prevented: true };
     }
     const sub = damageAmountReplacer(rc.svars, rc.repl.params.ReplaceWith)!;
     const ctx = ctxForSource(rc.g, rc.source, rc.svars);

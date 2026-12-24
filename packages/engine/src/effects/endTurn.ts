@@ -4,7 +4,7 @@ import { registerEffect } from '../registry.js';
 
 import { resolveDefined } from '../defined.js';
 import { chars } from '../characteristics.js';
-import { gainLife, loseLife, moveObject } from '../ops.js';
+import { gainLifeOrInstead, loseLife, moveObject } from '../ops.js';
 import { addEffect } from '../effectsUtil.js';
 import type { Ctx } from '../registry.js';
 import type { Gen } from '../util.js';
@@ -88,7 +88,7 @@ registerEffect('ExchangeLifeVariant', {
     const c = chars(g, src);
     const stat = (power ? c.power : c.toughness) ?? 0;
     const life = g.player(pid).life;
-    if (stat > life) gainLife(g, pid, stat - life, src);
+    if (stat > life) yield* gainLifeOrInstead(g, pid, stat - life, src);
     else if (stat < life) loseLife(g, pid, life - stat, src);
     addEffect(g, { controller: ctx.controller, source: src.id, duration: 'forever', objs: [src.id], mods: power ? { setPower: life } : { setToughness: life } });
     g.log(`${g.pn(pid)}'s life total and ${g.r(src)}'s ${power ? 'power' : 'toughness'} are exchanged.`);
@@ -98,19 +98,26 @@ registerEffect('ExchangeLifeVariant', {
 
 // "Exchange life totals with target opponent" (Axis of Mortality, Magus of the Mirror)
 registerEffect('ExchangeLife', {
-  handledParams: ['ValidTgts', 'Defined', 'Defined2'],
+  handledParams: ['ValidTgts', 'Defined', 'Defined2', 'RememberOwnLoss', 'RememberDifference'],
   *resolve(ctx, ab) {
     const g = ctx.g;
-    const a = ab.params.Defined ? resolveDefined(ctx, ab.params.Defined).players[0] : ctx.controller;
-    const b = ab.params.ValidTgts ? ctx.targets.find((t) => t.kind === 'player')?.id : ab.params.Defined2 ? resolveDefined(ctx, ab.params.Defined2).players[0] : undefined;
+    // "two target players exchange life totals" (Profane Transfusion)
+    const picked = ctx.targets.flatMap((t) => (t.kind === 'player' ? [t.id] : []));
+    const two = ab.params.TargetMax === '2' && !ab.params.Defined;
+    if (two && picked.length < 2) return;
+    const a = two ? picked[0] : ab.params.Defined ? resolveDefined(ctx, ab.params.Defined).players[0] : ctx.controller;
+    const b = two ? picked[1] : ab.params.ValidTgts ? ctx.targets.find((t) => t.kind === 'player')?.id : ab.params.Defined2 ? resolveDefined(ctx, ab.params.Defined2).players[0] : undefined;
     if (!a || !b || a === b) return;
     const pa = g.player(a), pb = g.player(b);
     if (pa.status !== 'playing' || pb.status !== 'playing') return;
     const la = pa.life, lb = pb.life;
     if (la === lb) return;
     // each player gains or loses the difference (life gain/loss replacements and "can't" statics apply)
-    if (lb > la) { gainLife(g, a, lb - la, ctx.source); loseLife(g, b, lb - la, ctx.source); }
-    else { gainLife(g, b, la - lb, ctx.source); loseLife(g, a, la - lb, ctx.source); }
+    if (lb > la) { yield* gainLifeOrInstead(g, a, lb - la, ctx.source); loseLife(g, b, lb - la, ctx.source); }
+    else { yield* gainLifeOrInstead(g, b, la - lb, ctx.source); loseLife(g, a, la - lb, ctx.source); }
+    // "draw a card for each 1 life you lost this way" (Mister Negative); "where X is the difference" (Profane Transfusion)
+    if (ab.params.RememberOwnLoss === 'True') ctx.scratch.rememberedNumber = Math.max(0, la - g.player(a).life);
+    if (ab.params.RememberDifference === 'True') ctx.scratch.rememberedNumber = Math.abs(la - lb);
     g.log(`${g.pn(a)} and ${g.pn(b)} exchange life totals.`);
     g.touch();
   },

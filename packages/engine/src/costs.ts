@@ -11,8 +11,9 @@ import { splitCost } from './abilities.js';
 import { parseManaCost, forgeManaToBraces, type CostSlot } from './mana.js';
 import { chars, hasKeyword } from './characteristics.js';
 import { matchesFilter, filterCtxFor } from './filters.js';
-import { moveObject, tapObject, addCounters, removeCounters, loseLife, millCards, drawCards, dealDamage, unattached } from './ops.js';
+import { moveObject, tapObject, addCounters, removeCounters, payLife, millCards, drawCards, dealDamage, unattached } from './ops.js';
 import { counterKey, evalNum } from './values.js';
+import { lifePaidByLibrary } from './replacements/lifeGain.js';
 import { emit, emitDiscardedAll } from './events.js';
 import { payManaSlots, canAffordSlots } from './cast.js';
 import { activeStatics } from './statics.js';
@@ -250,7 +251,7 @@ export function canPayParts(g: G, ctrl: PlayerId, source: GameObject | undefined
   for (const p of pc.parts) {
     const n = nOf(ctx, g, ctrl, p.n, x);
     switch (p.t) {
-      case 'life': if (n > 0 && (g.player(ctrl).life < n || cantPayLife(g, ctrl, pc.mana))) return false; break;
+      case 'life': if (n > 0 && !lifePaidByLibrary(g, ctrl, n) && (g.player(ctrl).life < n || cantPayLife(g, ctrl, pc.mana))) return false; break;
       case 'sac': case 'return': case 'exile': case 'discard': case 'exileFromGrave': case 'exileAnyGrave': case 'exiledToGrave': case 'exileCtrlOrGrave': case 'exileFromHand': case 'tapXType': case 'untapXType': case 'gainControl': {
         let c = costCandidates(g, ctrl, source, p, ctx).filter((o) => !used.has(o.id));
         if (p.t === 'tapXType' && source) c = c.filter((o) => !(o.id === source.id && pc.tap));
@@ -319,7 +320,7 @@ export function* payParts(g: G, ctrl: PlayerId, source: GameObject | undefined, 
   for (const p of pc.parts) {
     const n = nOf(ctx, g, ctrl, p.n, x);
     switch (p.t) {
-      case 'life': loseLife(g, ctrl, n, source); if (n > 0) emit(g, { type: 'PaidLife', player: ctrl, amount: n }); break;
+      case 'life': yield* payLife(g, ctrl, n, source); break;
       case 'damageYou': yield* dealDamage(g, source ?? null, { kind: 'player', id: ctrl }, n); break;
       case 'gainLife': break;
       case 'energy': removeCounters(g, { kind: 'player', id: ctrl }, 'ENERGY', n); break;

@@ -167,8 +167,10 @@ export function resolveDefined(ctx: Ctx, def: string | undefined, ownTargets?: T
       case 'DirectRemembered': remToResult(ctx, ctx.remembered, out, true); break;
       case 'RememberedPlayer': for (const r of ctx.remembered) if (r.startsWith('p:')) out.players.push(r.slice(2)); break;
       case 'RememberedController': case 'RememberedOwner': case 'RememberedCardController': {
+        // inside a loop over players the remembered thing is the player (Guff Rewrites History, Chaotic Transformation)
+        const onlyPlayers = ctx.remembered.length > 0 && ctx.remembered.every((r) => r.startsWith('p:'));
         for (const r of ctx.remembered) {
-          if (r.startsWith('p:')) continue;
+          if (r.startsWith('p:')) { if (onlyPlayers) out.players.push(r.slice(2)); continue; }
           const o = objOrLki(ctx, r);
           if (o) out.players.push(d === 'RememberedOwner' ? o.owner : o.controller);
           // a remembered ability on the stack (Whirlwind Denial)
@@ -204,7 +206,7 @@ export function resolveDefined(ctx: Ctx, def: string | undefined, ownTargets?: T
       case 'NonReplacedPlayer': { const pl = ctx.scratch.replacedPlayer as string | undefined; if (pl) out.players.push(...g.apnap(ctx.controller).filter((p) => p !== pl && g.player(p).status === 'playing')); break; }
       case 'ReplacedPlayer': { const pl = ctx.scratch.replacedPlayer as string | undefined; if (pl) out.players.push(pl as never); break; }
       case 'ReplacedCardController': case 'ReplacedCardLKIController': { const o = (ctx.scratch.replacedOld ?? ctx.scratch.replacedCard) as GameObject | undefined; if (o) out.players.push(o.controller); break; }
-      case 'ReplacedCard': case 'ReplacedTarget': { const o = (ctx.scratch.replacedCard as GameObject | undefined) ?? (ctx.event?.type === 'Immediate' && ctx.event.card ? g.obj(ctx.event.card) : undefined); if (o) out.objects.push(o); break; }
+      case 'ReplacedCard': case 'ReplacedTarget': { if (d === 'ReplacedTarget' && ctx.event?.type === 'DamageDone' && ctx.event.target) { const t = ctx.event.target; if (t.kind === 'player') out.players.push(t.id); else { const o = g.obj(t.id); if (o) out.objects.push(o); } break; } const o = (ctx.scratch.replacedCard as GameObject | undefined) ?? (ctx.event?.type === 'Immediate' && ctx.event.card ? g.obj(ctx.event.card) : undefined); if (o) out.objects.push(o); break; }
       case 'RememberedLKI': case 'DelayTriggerRememberedLKI': case 'DelayTriggerRemembered': remToResult(ctx, ctx.remembered, out); break;
       case 'Imprinted': remToResult(ctx, ctx.imprinted, out); break;
       // cards encoded on this creature (Cipher)

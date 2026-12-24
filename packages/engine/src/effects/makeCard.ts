@@ -7,7 +7,7 @@ import { num, playersOf } from './util.js';
 import type { PlayerId } from '@commandery/shared';
 
 registerEffect('MakeCard', {
-  handledParams: ['Names', 'AttachedTo', 'Name', 'DefinedName', 'Spellbook', 'Choices', 'AtRandom', 'Zone', 'Amount', 'Defined', 'Conjure', 'TokenCard', 'RememberMade', 'ValidTgts', 'TgtPrompt', 'TgtZone', 'Filter', 'Optional'],
+  handledParams: ['Names', 'AttachedTo', 'Name', 'DefinedName', 'Spellbook', 'Choices', 'AtRandom', 'Zone', 'Amount', 'Defined', 'Conjure', 'TokenCard', 'RememberMade', 'ValidTgts', 'TgtPrompt', 'TgtZone', 'Filter', 'Optional', 'ImprintMade'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;
@@ -54,6 +54,7 @@ registerEffect('MakeCard', {
           const o = createCardObject(g, def.id, owner, zone === 'battlefield' ? 'hand' : zone);
           if (zone === 'battlefield') yield* moveObject(g, o.id, 'battlefield', { controller: owner });
           if (p.Names && zone === 'library' && i === amount - 1 && name === names[names.length - 1]) shuffleLibrary(g, owner);
+          if (p.ImprintMade === 'True') ctx.imprinted.push(o.id);
           if (p.RememberMade === 'True') ctx.remembered.push(o.id);
           g.log(`${g.pn(owner)} conjures ${name} ${zone === 'battlefield' ? 'onto the battlefield' : `into their ${zone}`}.`);
         }

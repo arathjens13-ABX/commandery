@@ -264,6 +264,7 @@ function manaWasSpent(ctx: Ctx, list: string): boolean {
   return Object.entries(need).every(([s, n]) => manaOfColor(ctx, s as Color) >= n);
 }
 
+const COLOR_LETTER: Record<string, string> = { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' };
 export function conditionOk(ctx: Ctx, p: Record<string, string>, prefix = ''): boolean {
   const g = ctx.g;
   const you = ctx.controller;
@@ -285,6 +286,17 @@ export function conditionOk(ctx: Ctx, p: Record<string, string>, prefix = ''): b
   }
   // "ConditionOptionalPaid$ True/False": was the spell's optional additional cost paid (OptionalCost statics)
   if (prefix !== '' && p.ConditionOptionalPaid !== undefined && optionalPaid(ctx) !== (p.ConditionOptionalPaid === 'True')) return false;
+  // "that player: if it's an opponent's turn" (Fevered Visions)
+  if (prefix !== '' && p.ConditionOpponentTurn === 'True' && !g.opponents(you).includes(g.s.activePlayer)) return false;
+  // "create a token of the chosen color" (Sarpadian Empires)
+  if (prefix !== '' && p.ConditionChosenColor && (ctx.source ?? ctx.sourceLki?.obj)?.chosen.color !== COLOR_LETTER[p.ConditionChosenColor.toLowerCase()]) return false;
+  // "unless either one is a color the other isn't" (Dead Ringers)
+  if (prefix !== '' && p.ConditionNoDifferentColors) {
+    const sets = resolveDefined(ctx, p.ConditionNoDifferentColors).objects.map((o) => [...chars(g, o).colors].sort().join(''));
+    if (new Set(sets).size > 1) return false;
+  }
+  // "if this ability has been activated four or more times this turn" (Dragon Whelp)
+  if (prefix !== '' && p.ConditionActivationLimit && ctx.item && !compareStr(ctx, g.s.abilityUses[resolvedKey(g.s.turn, ctx.item.sourceId, ctx.item.trigger?.raw || ctx.item.ability.raw)] ?? 0, p.ConditionActivationLimit)) return false;
   const cond = p.Condition;
   if (cond) {
     switch (cond) {

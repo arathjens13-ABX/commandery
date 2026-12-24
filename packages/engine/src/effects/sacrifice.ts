@@ -36,6 +36,7 @@ registerEffect('Sacrifice', {
       const fc = filterCtxFor(g, p, ctx.source, ctx.svars); fc.event = ctx.event;
       fc.x = ctx.x; fc.scratch = ctx.scratch;
       if (!fc.targets) fc.targets = ctx.targets;
+      fc.imprinted ??= ctx.imprinted;
       if (!fc.remembered) fc.remembered = ctx.remembered;
       // "sacrifices an artifact and a land" (Structural Collapse): one pick per kind
       for (const want of ab.params.SacEachValid === 'True' ? valid.split(' & ') : [valid]) {

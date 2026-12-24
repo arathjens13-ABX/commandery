@@ -5,12 +5,12 @@ import { registerEffect } from '../registry.js';
 import { queryStatic } from '../statics.js';
 import { emit } from '../events.js';
 import { EngineUnsupported } from '../resolve.js';
-import { subjects, chooseCards } from './util.js';
+import { subjects, chooseCards, yesNo } from './util.js';
 import { filterCtxFor, matchesFilter } from '../filters.js';
 import { turnedFaceUp, transformedAs } from '../replacements/turnFaceUp.js';
 
 registerEffect('SetState', {
-  handledParams: ['Mode', 'NewState', 'RememberChanged', 'FaceDownSetType', 'FaceDownPower', 'FaceDownToughness', 'Choices', 'ChoiceTitle', 'Mandatory', 'Amount', 'MinAmount'],
+  handledParams: ['Mode', 'NewState', 'RememberChanged', 'FaceDownSetType', 'FaceDownPower', 'FaceDownToughness', 'Choices', 'ChoiceTitle', 'Mandatory', 'Amount', 'MinAmount', 'ValidNewFace', 'RevealFirst', 'Optional'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     const mode = ab.params.NewState === 'FaceDown' ? 'TurnFaceDown' : ab.params.Mode;
@@ -60,6 +60,11 @@ registerEffect('SetState', {
         emit(g, { type: 'Transformed', card: o.id, player: o.controller });
       } else if (mode === 'TurnFaceUp') {
         if (!o.faceDown) continue;
+        // "Reveal target face-down permanent. If it's a creature card, you may turn it face up." (Hauntwoods Shrieker)
+        const front = g.def(o)?.faces[0];
+        if (ab.params.RevealFirst === 'True') g.log(`${g.pn(ctx.controller)} reveals the face-down card: ${front?.name ?? 'a token'}.`);
+        if (ab.params.ValidNewFace && !front?.types.cardTypes.includes(ab.params.ValidNewFace)) continue;
+        if (ab.params.Optional === 'True' && !(yield* yesNo(ctx, ctx.controller, `${ctx.sourceName}: turn ${front?.name ?? 'it'} face up?`))) continue;
         o.faceDown = false;
         g.touch();
         g.log(`${g.r(o)} is turned face up.`);

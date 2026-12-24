@@ -15,7 +15,7 @@ const objsOf = (ctx: Parameters<NonNullable<ReturnType<typeof import('../registr
   resolveDefined(ctx, def).objects.map((o) => ctx.g.obj(o.id)).filter((o): o is GameObject => !!o && o.zone === 'battlefield');
 
 registerEffect('MoveCounter', {
-  handledParams: ['Source', 'ValidSource', 'Defined', 'ValidTgts', 'CounterType', 'CounterNum', 'TgtPrompt', 'TargetMin', 'TargetMax', 'AILogic', 'StackDescription', 'RememberAmount', 'NonZero'],
+  handledParams: ['Source', 'ValidSource', 'Defined', 'ValidTgts', 'CounterType', 'CounterNum', 'TgtPrompt', 'TargetMin', 'TargetMax', 'AILogic', 'StackDescription', 'RememberAmount', 'NonZero', 'ValidDefined'],
   aiKind: 'pump',
   *resolve(ctx, ab) {
     const g = ctx.g;
@@ -23,18 +23,19 @@ registerEffect('MoveCounter', {
     const tgts = ctx.targets.filter((t) => t.kind === 'object').map((t) => g.obj(t.id)).filter((o): o is GameObject => !!o && o.zone === 'battlefield');
     let sources: GameObject[];
     let dests: GameObject[];
-    if (p.Source) { sources = objsOf(ctx, p.Source); dests = p.Defined ? objsOf(ctx, p.Defined) : tgts; }
+    if (p.Source) { sources = objsOf(ctx, p.Source); dests = p.ValidDefined ? g.inZone('battlefield').filter((o) => matchesFilter(filterCtxOf(ctx), p.ValidDefined!, o)) : p.Defined ? objsOf(ctx, p.Defined) : tgts; }
     else if (p.ValidSource) {
       const fc = filterCtxOf(ctx);
       sources = g.inZone('battlefield').filter((o) => matchesFilter(fc, p.ValidSource!, o));
       dests = p.Defined ? objsOf(ctx, p.Defined) : tgts;
     } else if (p.Defined) { sources = tgts; dests = objsOf(ctx, p.Defined); }
     else { sources = tgts.slice(0, 1); dests = tgts.slice(1, 2); } // "from target creature onto a second target creature"
-    const dest = dests[0];
-    if (!dest) return;
+    // "move any number of +1/+1 counters onto other creatures" (Forgotten Ancient): pick which creatures, then how many each gets
+    if (p.ValidDefined && dests.length > 1) dests = yield* chooseCards(ctx, ctx.controller, dests, 0, dests.length, `${ctx.sourceName}: choose the creatures to move counters onto`);
+    else if (!p.ValidDefined) dests = dests.slice(0, 1);
     // CounterType$ Any / All / EachNotOn are not counter names: they pick from the kinds the source has
     const raw = p.CounterType ?? 'Any';
-    for (const src of sources) {
+    for (const dest of dests) for (const src of sources) {
       if (src.id === dest.id) continue;
       const have = Object.entries(src.counters).filter(([, n]) => n > 0).map(([k]) => k);
       let kinds: string[];

@@ -295,6 +295,7 @@ function* resolveEffectBody(ctx: Ctx, ab: ScriptAbility): Gen<void> {
           const fc = filterCtxFor(g, ctx.controller, ctx.source ?? ctx.sourceLki?.obj, ctx.svars); fc.event = ctx.event;
           fc.x = ctx.x; fc.scratch = ctx.scratch;
           if (!fc.targets) fc.targets = ctx.targets;
+          fc.imprinted ??= ctx.imprinted;
           if (!fc.remembered) fc.remembered = ctx.remembered;
           // Card.IsRemembered here means the effect's own RememberObjects$ (Aquitect's Will: "That land is an Island ...")
           if (p.RememberObjects) {
@@ -369,6 +370,7 @@ function grantPlay(ctx: Ctx, p: Record<string, string>, sp: Record<string, strin
   const fc = filterCtxFor(g, ctx.controller, ctx.source ?? ctx.sourceLki?.obj, ctx.svars); fc.event = ctx.event;
   fc.x = ctx.x; fc.scratch = ctx.scratch;
   if (!fc.targets) fc.targets = ctx.targets;
+  fc.imprinted ??= ctx.imprinted;
   if (!fc.remembered) fc.remembered = ctx.remembered;
   fc.remembered = [...rem, ...ctx.remembered];
   const objs: string[] = [];
@@ -376,6 +378,8 @@ function grantPlay(ctx: Ctx, p: Record<string, string>, sp: Record<string, strin
     if (z === 'battlefield' || z === 'stack') continue;
     for (const o of g.inZone(z as 'exile')) if (matchesFilter(fc, sp.Affected ?? 'Card.IsRemembered', o)) objs.push(o.id);
   }
+  // "until you exile another card with this" (Furious Rise, Unstable Amulet): the earlier permission ends
+  if (p.ImprintOnHost === 'True' && ctx.source && g.s.playGrants) g.s.playGrants = g.s.playGrants.filter((x) => !(x.source === ctx.source!.id && x.until === 'forever'));
   if (!objs.length) return;
   const who = p.EffectOwner ? resolveDefined(ctx, p.EffectOwner).players[0] ?? ctx.controller : ctx.controller;
   const d = (p.Duration ?? 'EndOfTurn').trim();

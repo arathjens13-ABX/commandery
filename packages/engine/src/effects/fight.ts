@@ -14,7 +14,9 @@ registerEffect('Fight', {
   *resolve(ctx, ab) {
     const g = ctx.g;
     // "Target creature fights another target creature" (Blood Feud): the two targets are the fighters, not the source
-    const pair = ab.params.Defined === undefined ? ctx.targets.filter((t) => t.kind === 'object') : [];
+    // "Those creatures fight each other" (Arena): they were targeted by the steps before
+    const earlier = ab.params.Defined === 'Targeted' && !ab.params.ValidTgts ? Object.values(ctx.allTargets).flat().filter((t) => t.kind === 'object') : [];
+    const pair = ab.params.Defined === undefined ? ctx.targets.filter((t) => t.kind === 'object') : earlier.length >= 2 ? earlier : [];
     const defined = pair.length >= 2 ? pair.slice(0, 1).flatMap((t) => g.obj(t.id) ?? []) : resolveDefined(ctx, ab.params.Defined ?? 'Self').objects;
     const first = defined[0];
     const secondRef = pair.length >= 2 ? pair[1] : ctx.targets.find((t) => t.kind === 'object');

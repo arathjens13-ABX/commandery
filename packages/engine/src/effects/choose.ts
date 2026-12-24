@@ -167,7 +167,7 @@ export function subtypeLists(ctx: Ctx) {
 }
 
 registerEffect('ChooseType', {
-  handledParams: ['ETB', 'Type', 'ValidTypes', 'InvalidTypes', 'AtRandom', 'Secretly', 'TypesFromDefined', 'Note', 'MostPrevalentInDefinedZone', 'ChooseType2'],
+  handledParams: ['ETB', 'Type', 'ValidTypes', 'InvalidTypes', 'AtRandom', 'Secretly', 'TypesFromDefined', 'Note', 'MostPrevalentInDefinedZone', 'ChooseType2', 'ChooseNoted'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;
@@ -231,6 +231,8 @@ registerEffect('ChooseType', {
       default: throw new EngineUnsupported(`ChooseType ${p.Type}`);
     }
     if (p.InvalidTypes) { const bad = p.InvalidTypes.split(',').map((x) => x.trim()); options = options.filter((o) => !bad.includes(o)); }
+    // "note a creature type that hasn't been noted" (Long List of the Ents)
+    if (p.ChooseNoted === 'True') { const noted = ctx.source?.chosen.noted ?? []; options = options.filter((o) => !noted.includes(o)); }
     for (const who of choosers(ctx, p.Defined)) {
       let pick: string;
       if (p.AtRandom === 'True') pick = options[g.int(options.length)];
@@ -238,6 +240,7 @@ registerEffect('ChooseType', {
         const resp = yield { kind: 'chooseOption', purpose: 'other', player: who, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: choose a ${p.Type === 'Card' ? 'card type' : p.Type === 'Creature' ? 'creature type' : 'type'}`, options: options.map((o) => ({ id: o, label: o })), min: 1, max: 1, cancellable: false };
         pick = resp.kind === 'options' && options.includes(resp.ids[0]) ? resp.ids[0] : options[0];
       }
+      if (p.ChooseNoted === 'True' && ctx.source) ctx.source.chosen.noted = [...(ctx.source.chosen.noted ?? []), pick];
       // the second of two types (Illusionary Terrain)
       if (p.ChooseType2 === 'True') { if (ctx.source) ctx.source.chosen.type2 = pick; g.log(`${g.pn(who)} chooses ${pick}.`); continue; }
       if (ctx.source) { ctx.source.chosen.type = pick; const sp = (ctx.source.special ??= {}); if (p.Secretly === 'True') sp.secretChoice = true; else delete sp.secretChoice; }
@@ -325,7 +328,7 @@ function* guessNumber(ctx: Ctx, p: Record<string, string>): import('../util.js')
 }
 
 registerEffect('ChooseNumber', {
-  handledParams: ['RemoveChoices', 'Guesser', 'GuessWrong', 'GuessCorrect', 'RememberChosen', 'Min', 'Max', 'Random', 'ListTitle', 'ChooseAnyNumber', 'Secretly', 'Highest', 'NotLowest', 'Lowest', 'RememberHighest', 'Notify', 'KeepSecret', 'MatchedAbility', 'UnmatchedAbility'],
+  handledParams: ['RemoveChoices', 'Guesser', 'GuessWrong', 'GuessCorrect', 'RememberChosen', 'Min', 'Max', 'Random', 'ListTitle', 'ChooseAnyNumber', 'Secretly', 'Highest', 'NotLowest', 'Lowest', 'RememberHighest', 'Notify', 'KeepSecret', 'MatchedAbility', 'UnmatchedAbility', 'ChooseNumberSubAbility'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;
@@ -371,6 +374,11 @@ registerEffect('ChooseNumber', {
         if (p.RememberHighest !== 'True' || svar !== p.Highest) for (const m of marks) { const i = ctx.remembered.lastIndexOf(m); if (i >= 0) ctx.remembered.splice(i, 1); }
       }
     };
+    // "each player loses life equal to the number they revealed" (Goblin Game)
+    if (p.ChooseNumberSubAbility) for (const x of picks) {
+      if (ctx.source) ctx.source.chosen.number = x.n;
+      yield* runFor(p.ChooseNumberSubAbility, [x.who]);
+    }
     yield* runFor(p.Highest, picks.filter((x) => x.n === hi).map((x) => x.who));
     if (p.RememberHighest === 'True' && !p.Highest) ctx.remembered.push(...picks.filter((x) => x.n === hi).map((x) => 'p:' + x.who));
     yield* runFor(p.NotLowest, picks.filter((x) => x.n !== lo).map((x) => x.who));

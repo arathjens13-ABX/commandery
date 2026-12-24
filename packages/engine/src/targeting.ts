@@ -242,6 +242,9 @@ export function* chooseTargetsFor(ctx: Ctx, needs: TargetNeed[], cancellable: bo
     // so are ones that depend on an earlier pick ("... a permanent that shares a card type with it")
     if (i > 0 && (n.ab.params.TargetUnique === 'True' || otherThanParent(n) || PAIRED.some((k) => n.ab.params[k]))) { later.push(n); continue; }
     if (n.legal.length < n.min) return 'fail';
+    // "target ... of their choice that they control" (Echo Chamber, Arena): what is legal waits for who chooses
+    if (n.ab.params.TargetingPlayerControls === 'True') { ask.push(n); continue; }
+    if (n.ab.params.TargetsAtRandom === 'True') { result[n.key] = atRandom(ctx.g, n, n.legal); continue; }
     // forced: exactly `min` legal targets (so the only legal answer is "all of them"); with autoPick off only the unconditional min===max case
     if (n.legal.length === n.min && n.min > 0 && (autoPick || n.min === n.max)) result[n.key] = [...n.legal];
     else if (n.legal.length === 0) result[n.key] = [];
@@ -249,8 +252,12 @@ export function* chooseTargetsFor(ctx: Ctx, needs: TargetNeed[], cancellable: bo
   }
   // "TargetingPlayer$ TriggeredPlayer" / "an opponent chooses the target" (Curse of Inertia, Dueling Grounds...): that player picks
   const groups = new Map<PlayerId, TargetNeed[]>();
-  for (const n of ask) {
-    const who = n.ab.params.TargetingPlayer ? yield* targetingPlayer(ctx, n.ab.params.TargetingPlayer, player) : player;
+  for (const n0 of ask) {
+    const who = n0.ab.params.TargetingPlayer ? yield* targetingPlayer(ctx, n0.ab.params.TargetingPlayer, player) : player;
+    const theirs = n0.ab.params.TargetingPlayerControls === 'True' ? n0.legal.filter((t) => t.kind === 'object' && ctx.g.obj(t.id)?.controller === who) : n0.legal;
+    const n = theirs === n0.legal ? n0 : { ...n0, legal: theirs };
+    if (n.legal.length < n.min) return 'fail';
+    if (!n.legal.length) { result[n.key] = []; continue; }
     if (!groups.has(who)) groups.set(who, []);
     groups.get(who)!.push(n);
   }
@@ -263,11 +270,12 @@ export function* chooseTargetsFor(ctx: Ctx, needs: TargetNeed[], cancellable: bo
   }
   for (const n of later) {
     const taken = needs.slice(0, needs.indexOf(n)).flatMap((m) => result[m.key] ?? []);
-    const legal = n.legal.filter((t) => ((n.ab.params.TargetUnique !== 'True' && !otherThanParent(n)) || !taken.some((x) => same(x, t))) && pairOk(ctx, n.ab.params, taken[0], t));
+    const who = n.ab.params.TargetingPlayer ? yield* targetingPlayer(ctx, n.ab.params.TargetingPlayer, player) : player;
+    const legal = n.legal.filter((t) => (n.ab.params.TargetingPlayerControls !== 'True' || (t.kind === 'object' && ctx.g.obj(t.id)?.controller === who)) && ((n.ab.params.TargetUnique !== 'True' && !otherThanParent(n)) || !taken.some((x) => same(x, t))) && pairOk(ctx, n.ab.params, taken[0], t));
     if (legal.length < n.min) return cancellable ? null : 'fail';
     if (legal.length === n.min && n.min > 0 && (autoPick || n.min === n.max)) { result[n.key] = [...legal]; continue; }
     if (!legal.length) { result[n.key] = []; continue; }
-    const who = n.ab.params.TargetingPlayer ? yield* targetingPlayer(ctx, n.ab.params.TargetingPlayer, player) : player;
+    if (n.ab.params.TargetsAtRandom === 'True') { result[n.key] = atRandom(ctx.g, n, legal); continue; }
     const resp = yield { kind: 'chooseTargets', player: who, prompt: `Choose targets for ${ctx.sourceName}`, sourceId: ctx.source?.id, specs: [{ id: 't0', prompt: n.prompt, min: n.min, max: Math.min(n.max, legal.length), legal }], cancellable: cancellable && who === player };
     if (resp.kind !== 'targets') return null;
     result[n.key] = resp.targets.t0 ?? [];
@@ -283,6 +291,13 @@ export function* chooseTargetsFor(ctx: Ctx, needs: TargetNeed[], cancellable: bo
     result[n.key] = fixed;
   }
   return result;
+}
+
+/** "target creature chosen at random" (Goblin Test Pilot, Knight Rampager): the game picks. */
+function atRandom(g: G, n: TargetNeed, legal: TargetRef[]): TargetRef[] {
+  const max = Math.min(n.max, legal.length);
+  const count = n.ab.params.RandomNumTargets === 'True' ? n.min + g.int(max - n.min + 1) : max;
+  return g.shuffleArr([...legal]).slice(0, count);
 }
 
 /** Restrictions between the targets of one "two target creatures that ..." clause. */
@@ -348,8 +363,8 @@ function groupRestrict(ctx: Ctx, n: TargetNeed, picked: TargetRef[]): TargetRef[
 /** Who picks the targets for "TargetingPlayer$ X": a Defined player, or (Player / Opponent) one the controller names. */
 function* targetingPlayer(ctx: Ctx, spec: string, me: PlayerId): Gen<PlayerId> {
   const g = ctx.g;
-  if (spec === 'Player' || spec === 'Opponent') {
-    const cands = spec === 'Opponent' ? g.opponents(me) : g.alivePlayers().map((p) => p.id);
+  if (spec === 'Player' || spec === 'Opponent' || spec === 'Player.Opponent') {
+    const cands = spec !== 'Player' ? g.opponents(me) : g.alivePlayers().map((p) => p.id);
     if (cands.length <= 1) return cands[0] ?? me;
     const resp = yield { kind: 'chooseOption', purpose: 'player', player: me, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: which player chooses the target?`, options: cands.map((id) => ({ id, label: g.pn(id), ref: { kind: 'player' as const, id } })), min: 1, max: 1, cancellable: false };
     const pick = resp.kind === 'options' ? resp.ids[0] : undefined;

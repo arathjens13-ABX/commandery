@@ -56,7 +56,7 @@ export function copiedFace(ctx: Ctx, ab: ScriptAbility, from: GameObject): CardF
 
 registerEffect('Clone', {
   handledParams: ['RemoveCardTypes', 'RemoveSubTypes', 'Choices', 'ChoiceZone', 'ChoiceTitle', 'Defined', 'ValidTgts', 'TgtPrompt', 'ValidTgtsDesc', 'TargetMin', 'TargetMax', 'TgtZone', 'CloneTarget', 'Duration',
-    'AddTypes', 'AddKeywords', 'SetPower', 'SetToughness', 'NewName', 'NonLegendary', 'AddTriggers', 'AddSVars', 'Optional', 'AILogic', 'SetColor', 'AddColors', 'SetCreatureTypes', 'GainThisAbility', 'ChoiceOptional', 'ExcludeChosen', 'AddStaticAbilities', 'CloneZone'],
+    'AddTypes', 'AddKeywords', 'SetPower', 'SetToughness', 'NewName', 'NonLegendary', 'AddTriggers', 'AddSVars', 'Optional', 'AILogic', 'SetColor', 'AddColors', 'SetCreatureTypes', 'GainThisAbility', 'ChoiceOptional', 'ExcludeChosen', 'AddStaticAbilities', 'CloneZone', 'RememberCloneOrigin'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;
@@ -88,6 +88,8 @@ registerEffect('Clone', {
     const tgt = p.CloneTarget ? resolveDefined(ctx, p.CloneTarget).objects[0] : (ctx.scratch.replacedCard as GameObject | undefined) ?? ctx.source;
     const live = tgt ? g.obj(tgt.id) ?? (tgt === ctx.scratch.replacedCard ? tgt : undefined) : undefined;
     if (!live) return;
+    // "when you do, exile that card" (Superior Spider-Man), "if you control that creature" (Undercover Operative)
+    if (p.RememberCloneOrigin === 'True') ctx.remembered.push(from.id);
     const face = copiedFace(ctx, ab, from);
     // "except it has this ability": the activated ability (or the trigger) that made the copy carries over, with its SVars
     if (p.GainThisAbility === 'True') {
