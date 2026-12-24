@@ -1,3 +1,4 @@
+import { conditionOk } from '../values.js';
 import { auraLegal } from '../sba.js';
 import { addEffect } from '../effectsUtil.js';
 import { enterAttacking } from '../combat.js';
@@ -212,7 +213,8 @@ function* moveAllInner(ctx: Ctx, ab: ScriptAbility, objs: GameObject[], dest: Zo
       // "exile it instead": exiled with the card that made the effect (Rod of Absorption, River Song's Diary), for its "exiled with" ability
       if (ab.params.ExiledWithEffectSource === 'True' && moved.zone === 'exile' && ctx.source) { const L = (ctx.source.linked ??= []); if (!L.includes(moved.id)) L.push(moved.id); g.touch(); }
       // "StaticEffect$ Animate": the returned permanent is a black Zombie / an Enchantment ... for as long as it stays there
-      if (ab.params.StaticEffect && to === 'battlefield') {
+      // StaticEffectCheckSVar$ (Dance of the Manse): "if X is 6 or more, those are also 4/4 creatures"
+      if (ab.params.StaticEffect && to === 'battlefield' && (!ab.params.StaticEffectCheckSVar || conditionOk(ctx, { CheckSVar: ab.params.StaticEffectCheckSVar, ...(ab.params.StaticEffectSVarCompare ? { SVarCompare: ab.params.StaticEffectSVarCompare } : {}) }))) {
         const mods = staticEffectMods(ctx, ab.params.StaticEffect);
         if (mods) addEffect(g, { controller: ctx.controller, source: mods.addScripts ? moved.id : ctx.source?.id, duration: 'forever', objs: [moved.id], mods });
         // "return it ... It's an Aura with enchant Forest you control": it needs something legal to sit on, or it goes to the graveyard
@@ -239,7 +241,7 @@ const LAND_TYPES = new Set(['Plains', 'Island', 'Swamp', 'Mountain', 'Forest', '
 const PARAMS = [
   'Origin', 'Destination', 'Defined', 'ValidTgts', 'ThisDefinedAndTgts', 'DifferentNames', 'ChangeType', 'ChangeTypeDesc', 'ChangeNum', 'AnyNumber', 'WithTotalCMC', 'WithTotalPower', 'Exactly', 'SameNameAsEach', 'RememberChanged', 'Reveal', 'Shuffle', 'ShuffleNonMandatory', 'Tapped', 'Attacking', 'Unearth', 'Transformed',
   'Mandatory', 'Optional', 'GainControl', 'LibraryPosition', 'Hidden', 'NoLooking', 'SelectPrompt', 'DefinedPlayer', 'Chooser', 'NoReveal', 'FaceDown', 'WithCountersType', 'LeaveBattlefield', 'NumCards', 'WithMayLook',
-  'WithCountersAmount', 'Imprint', 'Unimprint', 'ImprintLast', 'ForgetChanged', 'TgtZone', 'AtEOT', 'Reorder', 'RememberLKI', 'Fizzle', 'Optional', 'Exiler', 'ExileFaceDown', 'AlreadyRevealed', 'ShareLandType', 'AttachAfter', 'ShuffleChangedPile', 'NoShuffle', 'AtRandom', 'OriginAlternative', 'AlternativeDecider', 'AlternativeMessage', 'StaticEffect', 'DestinationAlternative', 'LibraryPositionAlternative', 'DestAltSVar', 'AttachedTo', 'AttachedToPlayer', 'Amount', 'FaceDownSetType', 'FaceDownPower', 'FaceDownToughness', 'Foretold', 'ForetoldCost', 'ExiledWithEffectSource', 'Duration', 'RememberSearcher',
+  'WithCountersAmount', 'Imprint', 'Unimprint', 'ImprintLast', 'ForgetChanged', 'TgtZone', 'AtEOT', 'Reorder', 'RememberLKI', 'Fizzle', 'Optional', 'Exiler', 'ExileFaceDown', 'AlreadyRevealed', 'ShareLandType', 'AttachAfter', 'ShuffleChangedPile', 'NoShuffle', 'AtRandom', 'OriginAlternative', 'AlternativeDecider', 'AlternativeMessage', 'StaticEffect', 'DestinationAlternative', 'LibraryPositionAlternative', 'DestAltSVar', 'AttachedTo', 'AttachedToPlayer', 'Amount', 'FaceDownSetType', 'FaceDownPower', 'FaceDownToughness', 'Foretold', 'ForetoldCost', 'ExiledWithEffectSource', 'Duration', 'RememberSearcher', 'StaticEffectCheckSVar', 'StaticEffectSVarCompare',
 ];
 
 registerEffect('ChangeZone', {

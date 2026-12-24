@@ -308,7 +308,7 @@ export function* resolveManaTriggers(g: G): Gen<void> {
   const keep: typeof g.s.pending = [];
   const now: typeof g.s.pending = [];
   for (const t of g.s.pending) {
-    if (t.trigger.api === 'TapsForMana' && (t.ability.api === 'Mana' || t.ability.api === 'ManaReflected')) now.push(t);
+    if ((t.trigger.api === 'TapsForMana' || t.trigger.api === 'ManaAdded') && (t.ability.api === 'Mana' || t.ability.api === 'ManaReflected')) now.push(t);
     else keep.push(t);
   }
   g.s.pending = keep;
