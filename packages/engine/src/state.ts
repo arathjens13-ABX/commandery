@@ -179,7 +179,7 @@ export interface ContEffect {
    * block", goad-like "attacks each combat"): queried by statics.ts like a static of a permanent, with these remembered objects. */
   st?: { line: ScriptAbility; svars: Record<string, string>; remembered: string[]; sourceName: string };
   /** A replacement effect created by a resolved spell/ability (Fog, "exile it instead", Effect | ReplacementEffects$). */
-  repl?: { line: ScriptAbility; svars: Record<string, string>; remembered: string[]; sourceName: string };
+  repl?: { line: ScriptAbility; svars: Record<string, string>; remembered: string[]; sourceName: string; imprinted?: string[]; /** damage a redirection shield can still move */ left?: number };
   /** Abilities the effect hands to a player (Effect | Abilities$): see effectAbilities.ts. */
   abilities?: { list: import('@commandery/shared').ScriptAbility[]; svars: Record<string, string>; remembered: string[]; sourceName: string; delayed?: number[]; forgetMoved?: 'exile' };
   /** Damage prevention shield (PreventDamage): prevents the next `remaining` damage to `target`. */

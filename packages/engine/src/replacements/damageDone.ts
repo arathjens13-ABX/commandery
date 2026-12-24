@@ -6,6 +6,7 @@ import { runChain } from '../resolve.js';
 import { queryStatic } from '../statics.js';
 import { registerEffect } from '../registry.js';
 import { resolveDefined } from '../defined.js';
+import { dealDamage } from '../ops.js';
 import type { ReplacementCtx } from '../registry.js';
 import type { GameEvent } from '../state.js';
 import type { TargetRef } from '@commandery/shared';
@@ -37,6 +38,7 @@ export function damageAmountReplacer(svars: Record<string, string>, name: string
  *  Guard): the damage is dealt to something else instead. `DamageTarget$` on the replacement names the new recipient. */
 export function redirectReplacer(svars: Record<string, string>, name: string | undefined) {
   const sub = svarAbility(svars, name);
+  if (sub?.api === 'ReplaceSplitDamage') return sub;
   return sub && sub.api === 'ReplaceEffect' && sub.params.VarName === 'Affected' ? sub : undefined;
 }
 
@@ -57,6 +59,7 @@ registerReplacement('DamageDone', {
       if (s && queryStatic(rc.g, 'CantPreventDamage', s, { combat: !!ev.isCombat })) return false;
     }
     const fc = withRemembered(filterCtxFor(rc.g, rc.controller, rc.source, rc.svars), rc.remembered);
+    fc.imprinted = rc.effect?.imprinted;
     if (p.IsCombat === 'True' && !ev.isCombat) return false;
     if (p.IsCombat === 'False' && ev.isCombat) return false;
     if (p.ValidSource) {
@@ -77,6 +80,22 @@ registerReplacement('DamageDone', {
     if (redirect) {
       const to = redirectTarget(rc, ev)!;
       const name = to.kind === 'player' ? rc.g.pn(to.id) : rc.g.r(to.id);
+      // "the next N damage ... is dealt to X instead": only that much moves, the rest still lands where it was headed
+      if (redirect.api === 'ReplaceSplitDamage' && rc.effect) {
+        const all = ev.amount ?? 0;
+        const left = rc.effect.left ?? (redirect.params.VarName ? evalNum(ctxForSource(rc.g, rc.source, rc.svars), redirect.params.VarName) : 1);
+        const n = Math.min(all, Math.max(0, left));
+        rc.effect.left = left - n;
+        rc.g.touch();
+        if (!n) return { ev };
+        rc.g.log(`${rc.g.nameOf(rc.source)}: ${n === all ? 'the' : n} damage is dealt to ${name} instead.`);
+        if (n < all) {
+          const src = ev.source ? rc.g.obj(ev.source) ?? null : null;
+          yield* dealDamage(rc.g, src, to, n, { combat: !!ev.isCombat, sourceLki: src || !ev.source ? undefined : rc.g.s.lki[ev.source], noPrevention: !!ev.extra?.noPrevention });
+          return { ev: { ...ev, amount: all - n } };
+        }
+        return { ev: { ...ev, target: to } };
+      }
       rc.g.log(`${rc.g.nameOf(rc.source)}: the damage is dealt to ${name} instead.`);
       const next = redirect.params.SubAbility ? svarAbility(rc.svars, redirect.params.SubAbility) : undefined;
       if (next) {
@@ -116,6 +135,8 @@ function redirectTarget(rc: ReplacementCtx, ev: GameEvent): TargetRef | undefine
   else {
     const ctx = ctxForSource(rc.g, rc.source, rc.svars);
     ctx.event = ev;
+    ctx.remembered = rc.remembered ?? [];
+    ctx.imprinted = rc.effect?.imprinted ?? [];
     const r = resolveDefined(ctx, def);
     to = r.objects[0] ? { kind: 'object', id: r.objects[0].id } : r.players[0] ? { kind: 'player', id: r.players[0] } : undefined;
   }
