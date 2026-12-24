@@ -1,3 +1,4 @@
+import { removeEffects } from '../effectsUtil.js';
 // SetState: Transform (CR 701.28), TurnFaceUp / TurnFaceDown (CR 701.40 / 702.37e).
 import { registerEffect } from '../registry.js';
 import { queryStatic } from '../statics.js';
@@ -63,6 +64,7 @@ registerEffect('SetState', {
       } else {
         if (o.faceDown) continue;
         o.faceDown = true;
+        removeEffects(g, (e) => !!e.ends?.faceDown && !!e.objs?.includes(o.id));
         // "Turn target creature face down. It's a 2/2 Cyberman artifact creature." (Cyber Conversion)
         const p = ab.params;
         if (p.FaceDownSetType || p.FaceDownPower || p.FaceDownToughness) {

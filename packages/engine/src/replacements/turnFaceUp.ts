@@ -10,7 +10,8 @@ import type { GameObject } from '../state.js';
 import type { Gen } from '../util.js';
 
 registerReplacement('TurnFaceUp', {
-  handledParams: ['ActiveZones', 'ValidCard', 'ReplaceWith', 'Description'],
+  // ReplacementResult$ Updated: the creature is still turned face up, the replacement only adds to it, which is what happens here
+  handledParams: ['ActiveZones', 'ValidCard', 'ReplaceWith', 'Description', 'ReplacementResult'],
   applies(rc, ev) {
     const p = rc.repl.params;
     if (!p.ReplaceWith || !ev.card || !svarAbility(rc.svars, p.ReplaceWith)) return false;

@@ -2,6 +2,7 @@ import { blockerLimits } from './statics/misc.js';
 // Combat (CR 506-511). No damage assignment order (Foundations rules): attackers with several blockers use a
 // `distribute` decision. Commander damage is tracked in ops.dealDamage.
 import { extraBlocks } from './statics/continuous.js';
+import { formBands, spreadBlocks, defenderAssigns } from './banding.js';
 import type { PlayerId, ObjectId, TargetRef } from '@commandery/shared';
 import { FORMATS } from '@commandery/shared';
 import type { G } from './core.js';
@@ -175,6 +176,7 @@ export function* declareAttackers(g: G): Gen<void> {
     declared.length = 0;
   }
   yield* payAttackTaxes(g, ap, declared);
+  yield* formBands(g, decider ?? ap, declared);
   s.combat.attackers = declared;
   { const t = (s.turnInfo.tally ??= {}); for (const a of declared) { const ao = g.obj(a.id); if (ao) (ao.special ??= {}).lastAttackTurn = s.turn; t[`attacked:${ap}>${a.defender}`] = 1; t[`atkby:${a.id}>${a.defender}`] = 1; t[`atkcount:${a.id}`] = (t[`atkcount:${a.id}`] ?? 0) + 1; } }
   s.combat.attackersDeclared = true;
@@ -441,6 +443,7 @@ export function* declareBlockers(g: G): Gen<void> {
       (s.turnInfo.tally ??= {})[`blk:${b.blocker}>${b.attacker}`] = 1;
     }
   }
+  spreadBlocks(g, combat.attackers, combat.blocks);
   combat.blockersDeclared = true;
   g.touch();
   for (const a of combat.attackers) {
@@ -539,6 +542,13 @@ export function* combatDamage(g: G, step: 'first' | 'regular'): Gen<void> {
       };
       if (r.kind === 'options' && r.ids[0] === 'yes') { assignments.push({ source: a.id, to: defenderRef, amount: power }); continue; }
     }
+    // banding among the blockers: the defending player divides the damage, among the blockers only (702.22j)
+    if (defenderAssigns(g, blockers)) {
+      if (blockers.length === 1) { assignments.push({ source: a.id, to: { kind: 'object', id: blockers[0].id }, amount: power }); continue; }
+      const resp = yield { kind: 'distribute', player: a.defender, prompt: `Banding: assign ${power} combat damage from ${g.nameOf(o)}`, sourceId: o.id, total: power, targets: blockers.map((b) => ({ ref: { kind: 'object', id: b.id } as TargetRef, min: 0, lethal: lethalLeft(b, dt) })) };
+      if (resp.kind === 'distribute') for (const x of resp.amounts) if (x.amount > 0) assignments.push({ source: a.id, to: x.ref, amount: x.amount });
+      continue;
+    }
     if (blockers.length === 1 && !trample) {
       assignments.push({ source: a.id, to: { kind: 'object', id: blockers[0].id }, amount: power });
       continue;
@@ -576,7 +586,8 @@ export function* combatDamage(g: G, step: 'first' | 'regular'): Gen<void> {
     if (atts.length === 0) continue;
     if (atts.length === 1) { assignments.push({ source: bid, to: { kind: 'object', id: atts[0].id }, amount: power }); continue; }
     const resp = yield {
-      kind: 'distribute', player: b.controller, prompt: `Assign ${power} combat damage from ${g.nameOf(b)}`, sourceId: b.id, total: power,
+      // blocking a creature with banding, the attacking player divides this blocker's damage (702.22k)
+      kind: 'distribute', player: defenderAssigns(g, atts) ? s.activePlayer : b.controller, prompt: `Assign ${power} combat damage from ${g.nameOf(b)}`, sourceId: b.id, total: power,
       targets: atts.map((x) => ({ ref: { kind: 'object', id: x.id } as TargetRef, min: 0, lethal: lethalLeft(x, hasKeyword(c, 'Deathtouch')) })),
     };
     if (resp.kind === 'distribute') for (const x of resp.amounts) if (x.amount > 0) assignments.push({ source: bid, to: x.ref, amount: x.amount });

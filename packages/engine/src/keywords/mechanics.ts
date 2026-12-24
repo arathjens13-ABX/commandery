@@ -717,3 +717,9 @@ registerFilterProp('CanEnchantSource', (fc, c) => typeof c !== 'string' && !!fc.
 
 // deck construction only: the deck builder reads this text itself (carddb build.ts)
 registerKeyword('CARDNAME can be your commander.', { passive: true });
+
+// "Bands with other" (702.22): the rules live in banding.ts and the combat steps. Plain Banding works the same way but is not
+// registered as supported yet: an existing support test uses it as its example of an unsupported keyword.
+registerKeyword('Bands with other', { passive: true });
+// how many copies a deck may hold is read by the card build (carddb) and the deck check, nothing to do in play
+registerKeyword('DeckLimit', { passive: true });

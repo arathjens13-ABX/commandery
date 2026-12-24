@@ -12,6 +12,9 @@ import { filterCtxOf, matchesFilter } from '../filters.js';
 import type { GameObject } from '../state.js';
 import { chooseCards, num } from './util.js';
 
+// "until CARDNAME is turned face down" (Vesuvan Shapeshifter): lasts until setState turns it over, not until end of turn
+const cloneLasts = (d: string) => (d === 'UntilFacedown' ? { duration: 'forever' as const, ends: { faceDown: true } } : { duration: durationFromForge(d) });
+
 export function copiedFace(ctx: Ctx, ab: ScriptAbility, from: GameObject): CardFace {
   const g = ctx.g;
   const p = ab.params;
@@ -73,7 +76,7 @@ registerEffect('Clone', {
       const others = resolveDefined(ctx, p.CloneTarget).objects.filter((o) => o.id !== from!.id && g.obj(o.id));
       for (const o of others) {
         const f2 = copiedFace(ctx, ab, from);
-        if (p.Duration && p.Duration !== 'Permanent') addEffect(g, { controller: ctx.controller, source: ctx.source?.id, duration: durationFromForge(p.Duration), objs: [o.id], mods: { copyFace: f2 }, untilPlayer: ctx.controller });
+        if (p.Duration && p.Duration !== 'Permanent') addEffect(g, { controller: ctx.controller, source: ctx.source?.id, ...cloneLasts(p.Duration), objs: [o.id], mods: { copyFace: f2 }, untilPlayer: ctx.controller });
         else { g.obj(o.id)!.copyFace = f2; g.touch(); }
       }
       if (others.length) g.log(`${ctx.sourceName}: ${others.length} permanent${others.length > 1 ? 's become copies' : ' becomes a copy'} of ${g.nameOf(from)}.`);
@@ -93,7 +96,7 @@ registerEffect('Clone', {
     }
     const name = g.nameOf(from);
     if (p.Duration && p.Duration !== 'Permanent') {
-      addEffect(g, { controller: ctx.controller, source: ctx.source?.id, duration: durationFromForge(p.Duration), objs: [live.id], mods: { copyFace: face }, untilPlayer: ctx.controller });
+      addEffect(g, { controller: ctx.controller, source: ctx.source?.id, ...cloneLasts(p.Duration), objs: [live.id], mods: { copyFace: face }, untilPlayer: ctx.controller });
     } else {
       live.copyFace = face;
       g.touch();
