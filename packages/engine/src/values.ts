@@ -462,6 +462,7 @@ export function registerCoreValues(): void {
   // damage tallies (Drain Life, Corrupt, Impact Resonance): per-source totals dealt this turn
   rv('Count$TotalDamageDoneByThisTurn', (ctx) => (ctx.source ? ctx.g.s.turnInfo.tally?.[`dmgby:${ctx.source.id}`] ?? 0 : 0));
   rv('Count$SingleMaxDamageThisTurn', (ctx) => Math.max(0, ...Object.entries(ctx.g.s.turnInfo.tally ?? {}).filter(([k]) => k.startsWith('dmgby:')).map(([, v]) => v)));
+  rv('CardTriggeredTarget$ExcessDamageReceivedThisTurn', (ctx) => { const t = ctx.event?.target; return t?.kind === 'object' ? ctx.g.s.turnInfo.tally?.[`excessamt:${t.id}`] ?? 0 : 0; });
   rv('TargetedPlayer$DamageThisTurn', (ctx) => { const t = ctx.targets.find((x) => x.kind === 'player'); return t ? ctx.g.s.turnInfo.damageDealtToPlayers[t.id as never] ?? 0 : 0; });
   rv('Count$Valid', countZone('battlefield'));
   rv('Count$ValidBattlefield', countZone('battlefield'));

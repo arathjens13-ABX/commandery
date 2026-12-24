@@ -595,3 +595,6 @@ r('NotDefinedParentTarget', () => true);
 // Staff Room: "turn it face up if it can be", "put a counter on it if it can have one"
 r('canBeTurnedFaceUp', (fc, c) => { const o = obj(c); if (!o?.faceDown) return false; const f = fc.g.def(o)?.faces[0]; return !!f && ((f.types.cardTypes.includes('Creature') && !!f.manaCost) || f.keywords.some((k) => /^(Morph|Megamorph|Disguise)\b/.test(k))); });
 registerFilterPropPrefix('canReceiveCounters ', (fc, c, arg) => { const o = obj(c); return !!o && o.zone === 'battlefield' && !queryStatic(fc.g, 'CantPutCounter', o, { counter: arg }); });
+
+// "one or more other permanents phase out" (The War Doctor): read as the event happens, so only "other" is checked
+registerFilterProp('phasedOutOther', (fc, c) => obj(c)?.id !== fc.source?.id);

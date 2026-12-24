@@ -219,6 +219,13 @@ registerTrigger('PhaseOut', {
   matches: (tc, ev) => validCard(tc, ev),
 });
 
+// "Whenever one or more other permanents phase out" (The War Doctor): once for the batch
+registerTrigger('PhaseOutAll', {
+  handledParams: ['ValidCards'],
+  events: ['PhasedOut'],
+  matches: (tc, ev) => ev.card !== tc.source.id && !alreadyQueued(tc, false),
+});
+
 registerTrigger('PhaseIn', {
   handledParams: ['ValidCard'],
   events: ['PhasedIn'],
