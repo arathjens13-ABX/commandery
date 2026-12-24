@@ -5,6 +5,8 @@ import type {
   GameSummary,
   GameView,
   LogEntry,
+  ReplayNotes,
+  ReplayStep,
   TableSummary,
   UserInfo,
   FormatId,
@@ -243,11 +245,20 @@ export const useGames = create<GamesState>((set, get) => ({
 // ------------------------------------------------------------- replays ---
 export interface ReplayEntry {
   frames: GameView[];
+  /** The same frames as they came in: what a downloaded replay file holds. */
+  steps: ReplayStep[];
   chunks: number;
   total: number;
   result?: GameResult;
+  notes?: ReplayNotes;
 }
 export const useReplays = create<{ replays: Record<string, ReplayEntry> }>(() => ({ replays: {} }));
+
+/** Keeps a replay in memory, and only the last few: a long one is large. */
+export function putReplay(id: string, entry: ReplayEntry): void {
+  const { [id]: _old, ...rest } = useReplays.getState().replays;
+  useReplays.setState({ replays: Object.fromEntries([...Object.entries(rest).slice(-2), [id, entry]]) });
+}
 
 // ----------------------------------------------------- active game (nav) ---
 export interface ActiveGameInfo {

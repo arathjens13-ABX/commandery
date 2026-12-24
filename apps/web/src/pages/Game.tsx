@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import type { GameInput, ServerMsg } from '@commandery/shared';
 import { GameTable } from '../game/GameTable';
+import { DownloadReplay } from '../components/ReplayButtons';
 import { confirmDialog } from '../components/Dialogs';
 import { useSettings } from '../lib/settings';
 import { conn, sendGameInput } from '../net/socket';
@@ -176,10 +177,13 @@ function GameEndedPage({ ended, onLeave }: { ended: Extract<ServerMsg, { t: 'gam
         </>
       ) : null}
       <div className="row gap center">
-        {!ended.aborted && (
-          <Link className="btn" to={`/replay/${ended.gameId}`}>
-            Watch the replay
-          </Link>
+        {ended.replay && (
+          <>
+            <Link className="btn" to={`/replay/${ended.gameId}`}>
+              Watch the replay
+            </Link>
+            <DownloadReplay id={ended.gameId} />
+          </>
         )}
         <button className="btn" onClick={() => reportGame(ended.gameId)}>
           Report a problem

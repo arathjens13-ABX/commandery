@@ -393,9 +393,11 @@ export function GameTable(props: GameTableProps) {
     </div>
   );
   const menu = <TableMenu canPlay={!readOnly} onConcede={stillPlaying ? concede : null} onLeave={props.onLeave ?? null} />;
+  /** The replay's own controls get a row to themselves; there are too many to share one with the step tracker. */
+  const replayBar = props.replay && props.header;
   const topButtons = (
     <div className="row gap">
-      {props.header}
+      {!props.replay && props.header}
       {rated != null && (
         <span className={cx('badge', rated ? 'badge-rated' : 'badge-casual')} title={rated ? 'Rated game: counts for the ladder. Table tools are limited.' : 'Casual game: not rated. All table tools are available.'}>
           {rated ? 'Rated' : 'Casual'}
@@ -457,7 +459,7 @@ export function GameTable(props: GameTableProps) {
         }}
       />
       {finished && overOpen && (
-        <GameOver view={view} result={props.result ?? view.result ?? null} changes={props.ratingChanges ?? null} onClose={() => setOverOpen(false)} onRematch={props.onRematch} onLeave={props.onLeave} spectator={readOnly} replayHref={props.replay ? undefined : `/replay/${view.gameId}`}>
+        <GameOver view={view} result={props.result ?? view.result ?? null} changes={props.ratingChanges ?? null} onClose={() => setOverOpen(false)} onRematch={props.onRematch} onLeave={props.onLeave} spectator={readOnly} replayId={props.replay ? undefined : view.gameId}>
           <GameSummary v={view} log={props.log} history={lifeHistory} />
         </GameOver>
       )}
@@ -479,6 +481,7 @@ export function GameTable(props: GameTableProps) {
               <StepTracker view={view} />
               {topButtons}
             </div>
+            {replayBar}
             <nav className="ph-tabs" role="tablist">
               {tabs.map(([k, label, badge]) => (
                 <button key={k} role="tab" aria-selected={ptab === k} className={cx('ph-tab', ptab === k && 'ph-tab-on')} onClick={() => setPtab(k)}>
@@ -538,6 +541,7 @@ export function GameTable(props: GameTableProps) {
         <div className="nx-topbar wt-top">
           <PhaseBar view={view} />
           {topButtons}
+          {replayBar}
         </div>
         <div className="nx-boards wt-board seats" ref={seatsRef}>
           <CombatArrows flows={flows} container={seatsRef} nameOf={(id) => view.players.find((p) => p.id === id)?.name ?? id} version={view.version} />

@@ -141,6 +141,12 @@
 .tr-seats { display: flex; gap: 5px; } .tr-seats i { width: 32px; height: 32px; border: 1px dashed var(--border); border-radius: var(--radius-sm); }
 .tr-meta { font-size: 14px; }
 .table-row .btn { min-height: 34px; }
+/* your finished games (Replays page, "Your last game" in the lobby) */
+.table-row.my-game { grid-template-columns: minmax(0, 1.3fr) auto minmax(0, 1fr) auto; }
+.my-game-act { display: flex; gap: 8px; }
+.last-game .table-row { border-bottom: 0; }
+.last-game { border-bottom: 1px solid var(--border-soft); padding-bottom: 10px; }
+.replays-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .tt-tags { display: flex; gap: 4px; flex-wrap: wrap; }
 .tag { font-size: 12px; line-height: 18px; padding: 0 7px; border: 1px solid var(--border); border-radius: var(--radius-pill); color: var(--muted); }
 .tag-gold { color: var(--gold); border-color: var(--gold); }
@@ -284,7 +290,8 @@
   .play-pop { width: auto; right: 0; }
   .deck-strip button { height: 60px; flex-basis: 156px; } .deck-strip button:first-child { padding-left: 16px; }
   .table-row { grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; padding: 12px 0; }
-  .tr-meta { grid-column: 1; } .tr-seats { grid-column: 1; } .table-row .btn { grid-column: 2; grid-row: 1 / 4; }
+  .tr-meta { grid-column: 1; } .tr-seats { grid-column: 1; } .table-row > .btn { grid-column: 2; grid-row: 1 / 4; }
+  .table-row.my-game { grid-template-columns: minmax(0, 1fr); }
   .deck-bar-lobby { flex-wrap: wrap; gap: 12px; }
   .deck-bar-lobby .db-text { flex: 1 1 calc(100% - 80px); }
   .db-name { white-space: normal; }

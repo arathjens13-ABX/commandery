@@ -5,6 +5,7 @@ import { syncDeckChoice } from '../lobby/deckChoice';
 import { Hall } from '../lobby/Hall';
 import { InviteJoin } from '../lobby/InviteJoin';
 import { LobbyHero } from '../lobby/LobbyHero';
+import { LastGame } from '../lobby/myGames';
 import { Rail } from '../lobby/Rail';
 import { TableRoom } from '../lobby/TableRoom';
 import { useDecks } from '../decks/deckStore';
@@ -61,6 +62,7 @@ export function LobbyPage() {
       <div className="lobby-layout">
         <div className="lobby-main">
           <Welcome />
+          {!active && <LastGame />}
           {seated ? <TableRoom table={seated} /> : <Hall />}
         </div>
         <Rail />

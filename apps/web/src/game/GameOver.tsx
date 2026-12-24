@@ -1,9 +1,10 @@
 import type { GameResult, GameView } from '@commandery/shared';
 import { Link } from 'react-router-dom';
+import { DownloadReplay } from '../components/ReplayButtons';
 import { Modal } from '../components/Modal';
 import { playerName } from './helpers';
 
-export function GameOver({ view, result, changes, onClose, onRematch, onLeave, spectator, children, replayHref }: { view: GameView; result: GameResult | null; changes: Record<string, { before: number; after: number }> | null; onClose(): void; onRematch?(): void; onLeave?(): void; spectator?: boolean; children?: import('react').ReactNode; replayHref?: string }) {
+export function GameOver({ view, result, changes, onClose, onRematch, onLeave, spectator, children, replayId }: { view: GameView; result: GameResult | null; changes: Record<string, { before: number; after: number }> | null; onClose(): void; onRematch?(): void; onLeave?(): void; spectator?: boolean; children?: import('react').ReactNode; replayId?: string }) {
   const winner = result?.winner ? playerName(view, result.winner) : null;
   const me = view.players.find((p) => p.id === view.you);
   const youConceded = !spectator && me?.status === 'conceded';
@@ -12,10 +13,12 @@ export function GameOver({ view, result, changes, onClose, onRematch, onLeave, s
     return changes?.[pid] ?? changes?.[name];
   };
   const abandoned = !!result?.abandoned;
+  /** Stopped by an internal error: the server cannot rebuild it. */
+  const broken = abandoned && /aborted/i.test(result?.reason ?? '');
   return (
     <Modal title="Game over" onClose={onClose}>
       <p className="big">{abandoned ? 'Game ended' : winner ? `${winner} wins!` : 'The game is a draw.'}</p>
-      {abandoned && <p className="muted">{/aborted/i.test(result?.reason ?? '') ? 'The game hit an internal error and was stopped. Nothing was rated.' : 'No player was left at the table, so there is no winner and nothing was rated.'}</p>}
+      {abandoned && <p className="muted">{broken ? 'The game hit an internal error and was stopped. Nothing was rated.' : 'No player was left at the table, so there is no winner and nothing was rated.'}</p>}
       {youConceded && <p className="muted">You conceded this game.</p>}
       {result && (
         <p className="muted small">
@@ -61,10 +64,13 @@ export function GameOver({ view, result, changes, onClose, onRematch, onLeave, s
             Rematch
           </button>
         )}
-        {replayHref && (
-          <Link className="btn" to={replayHref}>
-            Watch the replay
-          </Link>
+        {replayId && !broken && (
+          <>
+            <Link className="btn" to={`/replay/${replayId}`}>
+              Watch the replay
+            </Link>
+            <DownloadReplay id={replayId} />
+          </>
         )}
         {onLeave && (
           <button className="btn" onClick={onLeave}>

@@ -5,6 +5,7 @@ import { TestClient, fixtureDeck, seatTable, startServer, type Msg } from './hel
 import { preconToDeck } from '../src/cards/store.js';
 import { createServer } from '../src/server.js';
 import { silentLogger } from '../src/util.js';
+import { unpackSteps } from '@commandery/shared';
 
 // ------------------------------------------------------------------------------------------------ mock-engine server
 let srv: ServerHandle;
@@ -63,7 +64,7 @@ describe('malformed ClientMsg fuzz', () => {
     const c = await TestClient.login(srv, 'Fuzzy');
     const junk: unknown[] = [null, undefined, 1, -1, 1e999, 'x', '', 'x'.repeat(5000), [], {}, true, { $ne: 1 }, ['a'], '__proto__', { __proto__: { t: 'x' } }];
     const types = ['register', 'login', 'logout', 'chat', 'pm', 'validateDeck', 'createTable', 'joinTable', 'setDeck', 'ready', 'leaveTable', 'kick', 'addBot', 'startTable', 'queue', 'unqueue',
-      'challenge', 'challengeReply', 'cancelChallenge', 'rematch', 'game', 'spectate', 'unspectate', 'getReplay', 'getLadder', 'getMeta', 'getUser', 'hello', 'ping', 'bogus', '__proto__', 'constructor'];
+      'challenge', 'challengeReply', 'cancelChallenge', 'rematch', 'game', 'spectate', 'unspectate', 'getReplay', 'myGames', 'getLadder', 'getMeta', 'getUser', 'hello', 'ping', 'bogus', '__proto__', 'constructor'];
     const fields = ['name', 'password', 'room', 'text', 'to', 'deck', 'format', 'title', 'maxPlayers', 'bracket', 'rated', 'tableId', 'userId', 'preconId', 'podSize', 'challengeId', 'accept', 'gameId', 'input', 'version', 'period', 'token'];
     const internal: string[] = [];
     let sent = 0;
@@ -189,7 +190,7 @@ describe('real engine over the wire', () => {
       const rep = await spec.req({ t: 'getReplay', gameId }, 20_000);
       expect(rep.t, JSON.stringify(rep).slice(0, 200)).toBe('replay');
       const allFrames: any[] = [];
-      for (const m of spec.all((x) => x.t === 'replay')) allFrames.push(...m.frames);
+      for (const m of spec.all((x) => x.t === 'replay')) allFrames.push(...unpackSteps(allFrames.at(-1) ?? null, m.steps));
       expect(allFrames.length).toBeGreaterThan(0);
       expect(JSON.stringify(allFrames)).not.toMatch(/"seed"|"rng"/i);
       for (const f of allFrames) {

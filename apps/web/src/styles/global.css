@@ -51,6 +51,7 @@ code, .mono { font-family: var(--mono); }
 .panel { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 10px; }
 .panel-title { font-weight: 600; margin-bottom: 8px; color: var(--text); font-size: 13px; text-transform: uppercase; letter-spacing: .4px; }
 .btn { background: var(--panel2); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius); padding: 6px 12px; font: inherit; cursor: pointer; white-space: nowrap; }
+a.btn { display: inline-flex; align-items: center; justify-content: center; }
 .btn:hover:not(:disabled) { border-color: var(--accent); background: var(--hover); }
 .btn:disabled { opacity: .45; cursor: not-allowed; }
 .btn-primary { background: var(--accent2); border-color: var(--accent2); color: #fff; }

@@ -719,8 +719,13 @@ button.wt-chip:hover { border-color: var(--wt-brass); color: var(--wt-ink); }
 .deckstats-n { display: inline-block; min-width: 16px; text-align: right; color: var(--teal); font-variant-numeric: tabular-nums; }
 .undo-banner { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 
-.replay-where { font: 700 13px var(--font); white-space: nowrap; color: var(--gold); }
-.replay-range { width: 180px; }
+.wt-top:has(> .replay-ctl) { flex-wrap: wrap; }
+.replay-ctl { flex: 1 0 100%; min-width: 0; flex-wrap: wrap; }
+.table-phone:not(.table-landscape) .replay-ctl { flex: none; }
+.wt-top .replay-ctl .btn-primary { background: var(--primary-bg); border-color: var(--primary-border); }
+.table-landscape .ph-head:has(> .replay-ctl) { flex-wrap: wrap; }
+.replay-note { color: var(--warn); border-color: var(--warn); white-space: nowrap; }
+.replay-ctl input.replay-range { flex: 1 1 160px; width: auto; min-width: 0; }
 
 /* ---- Planechase / Archenemy plaque (game/Variant.tsx) ---- */
 .wt-combat { display: flex; flex-direction: column; gap: 8px; min-width: 0; }

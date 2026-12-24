@@ -21,6 +21,7 @@ import { GamePage } from './pages/Game';
 import { LadderPage } from './pages/Ladder';
 import { LobbyPage } from './pages/Lobby';
 import { ReplayPage } from './pages/Replay';
+import { ReplaysPage } from './pages/Replays';
 import { SettingsPage } from './pages/Settings';
 import { TiersPage } from './pages/Tiers';
 
@@ -90,6 +91,7 @@ const NAV: [string, string][] = [
   ['/', 'Lobby'],
   ['/decks', 'Decks'],
   ['/cards', 'Cards'],
+  ['/replays', 'Replays'],
   ['/ladder', 'Ladder'],
   ['/tiers', 'Tiers'],
   ['/formats', 'Formats'],
@@ -215,6 +217,7 @@ export function App() {
           <Route path="/cards" element={<CardsPage />} />
           <Route path="/cards/:id" element={<CardDetailPage />} />
           <Route path="/settings" element={<SettingsPage />} />
+          <Route path="/replays" element={<ReplaysPage />} />
           <Route path="/replay/:id" element={<ReplayPage />} />
           <Route path="/dev/fixtures" element={<DevFixturesPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />

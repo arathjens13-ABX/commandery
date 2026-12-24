@@ -3,15 +3,15 @@ import type { IncomingMessage } from 'node:http';
 import type { WebSocket } from 'ws';
 import {
   BOT_LEVELS, FORMATS, GAME_VARIANTS, REPORT_NOTE_MAX, type BotLevel, type GameVariant, type ClientMsg, type DeckList, type FormatId, type GameInput, type GameSummary,
-  type ServerMsg, type TableSummary, type UserInfo,
+  type ServerMsg, type TableSummary, type UserInfo, type FinishedGame, type GameView, type ReplayNotes, type ReplayStep, packStep,
 } from '@commandery/shared';
 import type { Config } from './config.js';
-import type { Db } from './db.js';
+import type { Db, StoredSeat } from './db.js';
 import type { CardStore } from './cards/store.js';
 import { preconToDeck } from './cards/store.js';
 import type { EngineAdapter } from './engine/adapter.js';
 import { applyRecorded } from './engine/adapter.js';
-import { GameRoom, replayConfigFor, type RoomSeat } from './gameRoom.js';
+import { GameRoom, replayConfigFor, replayable, type RoomSeat } from './gameRoom.js';
 import { buildReport, gzip } from './reports.js';
 import { getLadder } from './ladder.js';
 import { MetaService, periodRange } from './meta.js';
@@ -314,6 +314,7 @@ export class Hub {
         return this.ok(c, m);
       }
       case 'getReplay': return this.onGetReplay(c, u, m);
+      case 'myGames': return this.onMyGames(c, u, m);
       case 'reportCard': return this.onReportCard(c, u, m);
       case 'getLadder': {
         if (!(m.format in FORMATS)) return this.err(c, m, 'invalid', 'Unknown format.');
@@ -1012,7 +1013,7 @@ export class Hub {
         if (!row.private || seated) {
           let result: import('@commandery/shared').GameResult | null = null;
           try { result = JSON.parse(row.result); } catch { /* none */ }
-          return this.reply(c, m, { t: 'gameEnded', gameId: row.id, result, aborted: !!row.aborted, rated: !!row.rated, players: seats.map((s) => ({ id: s.id, name: s.name })) });
+          return this.reply(c, m, { t: 'gameEnded', gameId: row.id, result, aborted: !!row.aborted, rated: !!row.rated, replay: replayable(row), players: seats.map((s) => ({ id: s.id, name: s.name })) });
         }
       }
       return this.err(c, m, 'not_found', 'No such running game.');
@@ -1232,41 +1233,50 @@ export class Hub {
   private async onGetReplay(c: Client, u: UserState, m: Extract<ClientMsg, { t: 'getReplay' }>): Promise<void> {
     if (typeof m.gameId !== 'string' || !idRe.test(m.gameId)) return this.err(c, m, 'invalid', 'gameId required.');
     const row = this.db.game(m.gameId);
-    // A game that ended because no human was left (e.g. you conceded against bots) is replayable too; one stopped by an
-    // engine error is not (its input log may not replay).
-    const endedQuietly = !!row?.aborted && !!row.result && /no players left/i.test(row.result);
-    if (!row || row.ended_at === null || (row.aborted && !endedQuietly) || !row.result) return this.err(c, m, 'not_found', 'No finished game with that id.');
+    if (!row || !replayable(row)) return this.err(c, m, 'not_found', 'No finished game with that id.');
     if (row.private) {
       // Password-table games are private: only players who were seated may replay them.
       const seated = (JSON.parse(row.seats) as { userId?: string }[]).some((s) => s.userId === u.id);
       if (!seated) return this.err(c, m, 'not_found', 'No finished game with that id.');
     }
-    if (Date.now() - c.lastReplayAt < this.cfg.replayCooldownMs) return this.err(c, m, 'rate_limited', 'Please wait before requesting another replay.');
-    if (this.replaysRunning >= this.cfg.replayMaxConcurrent) return this.err(c, m, 'rate_limited', 'The server is busy rebuilding other replays; try again shortly.');
+    const wait = c.lastReplayAt + this.cfg.replayCooldownMs - Date.now();
+    if (wait > 0) return this.err(c, m, 'rate_limited', 'Please wait before requesting another replay.', wait);
+    if (this.replaysRunning >= this.cfg.replayMaxConcurrent) return this.err(c, m, 'rate_limited', 'The server is busy rebuilding other replays; try again shortly.', 3000);
     c.lastReplayAt = Date.now();
-    const result = JSON.parse(row.result) as import('@commandery/shared').GameResult;
+    const result = JSON.parse(row.result!) as import('@commandery/shared').GameResult;
     const inputs = JSON.parse(row.inputs) as RecordedInput[];
-    const frames: import('@commandery/shared').GameView[] = [];
+    const steps: ReplayStep[] = [];
+    const notes: ReplayNotes = row.build !== this.cfg.buildSha ? { updated: true } : {};
     this.replaysRunning++;
     try {
-      const cfg = replayConfigFor(this.adapter, row);
-      const game = this.adapter.createGame(cfg);
-      frames.push(game.view(null));
+      const game = this.adapter.createGame(replayConfigFor(this.adapter, row));
+      let prev: GameView | null = null;
+      const frame = () => {
+        const v = game.view(null);
+        steps.push(packStep(prev, v));
+        prev = v;
+      };
+      frame();
       const MAX_FRAMES = 3000;
       const stride = Math.max(1, Math.ceil(inputs.length / MAX_FRAMES));
-      let mismatch = false;
+      let busySince = Date.now();
       for (let i = 0; i < inputs.length; i++) {
-        const r = applyRecorded(game, inputs[i]!);
-        if (!r.ok) { mismatch = true; break; }
-        if ((i + 1) % stride === 0 || i === inputs.length - 1) frames.push(game.view(null));
-        if (i % 200 === 199) await new Promise((res) => setImmediate(res));
-      }
-      if (mismatch && this.adapter.replayGame) {
-        // Stepwise replay diverged; fall back to the engine's own replay and send just the final state.
-        frames.length = 0;
-        frames.push(this.adapter.replayGame(cfg, inputs).view(null));
-      } else if (mismatch) {
-        return this.err(c, m, 'internal', 'Replay diverged from the recorded inputs.');
+        try {
+          const r = applyRecorded(game, inputs[i]!);
+          if (!r.ok) throw new Error(r.error);
+          if ((i + 1) % stride === 0 || i === inputs.length - 1) frame();
+        } catch (e) {
+          // The engine no longer accepts what was played (usually it changed since): show the game up to here.
+          this.log.warn(`replay of ${row.id} stops at input ${i + 1} of ${inputs.length}: ${errMsg(e)}`);
+          notes.cut = true;
+          break;
+        }
+        // rebuilding a long game takes seconds; let the running games have their turn in between
+        if (Date.now() - busySince > 25) {
+          await new Promise((res) => setImmediate(res));
+          if (c.closed) return;
+          busySince = Date.now();
+        }
       }
     } catch (e) {
       this.log.error('replay failed', errMsg(e));
@@ -1274,13 +1284,28 @@ export class Hub {
     } finally {
       this.replaysRunning--;
     }
-    const CHUNK = 50;
-    const total = Math.max(1, Math.ceil(frames.length / CHUNK));
+    const CHUNK = 200;
+    const total = Math.ceil(steps.length / CHUNK);
     for (let i = 0; i < total; i++) {
       if (c.closed) return;
-      this.reply(c, m, { t: 'replay', gameId: row.id, frames: frames.slice(i * CHUNK, (i + 1) * CHUNK), chunk: i, totalChunks: total, result: i === total - 1 ? result : undefined });
+      this.reply(c, m, { t: 'replay', gameId: row.id, steps: steps.slice(i * CHUNK, (i + 1) * CHUNK), chunk: i, totalChunks: total, ...(i === total - 1 ? { result } : {}), notes });
       if (i % 4 === 3) await new Promise((res) => setImmediate(res));
     }
+  }
+
+  /** Your latest finished games, for finding a replay again after leaving the table. */
+  private onMyGames(c: Client, u: UserState, m: Extract<ClientMsg, { t: 'myGames' }>): void {
+    const DAY = 86_400_000;
+    const games = this.db.endedGamesOf(u.id, Date.now() - 30 * DAY, 20).filter(replayable).map((row): FinishedGame => {
+      const result = JSON.parse(row.result!) as import('@commandery/shared').GameResult;
+      const seats = JSON.parse(row.seats) as StoredSeat[];
+      return {
+        gameId: row.id, format: row.format as FormatId, at: new Date(row.ended_at!).toISOString(), turns: result.turns,
+        winner: result.winner, abandoned: !!result.abandoned,
+        players: seats.map((s) => ({ id: s.id, name: s.name, commanders: s.deck.commanders, you: s.userId === u.id })),
+      };
+    });
+    this.reply(c, m, { t: 'myGames', games });
   }
 
   /** File a card report (see reports.ts). Players of the game may; so may anyone who can watch or replay it. */
