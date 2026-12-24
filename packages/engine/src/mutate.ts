@@ -1,7 +1,7 @@
 // Mutate (702.140): cast a creature spell for its mutate cost targeting a non-Human creature you own. As it resolves, it merges with
 // that creature, on top or underneath. The merged permanent has the top card's characteristics plus every card's abilities
 // (here: a merged face set as copyFace, so copy effects copy the merged permanent too). When it leaves, every card goes along.
-import type { CardFace, ScriptAbility } from '@commandery/shared';
+import type { CardFace } from '@commandery/shared';
 import type { G } from './core.js';
 import type { GameObject } from './state.js';
 import type { Gen } from './util.js';
@@ -9,22 +9,8 @@ import { registerKeyword, registerTrigger, registerValue, registerFilterProp, re
 import { enterAttacking } from './combat.js';
 import { moveObject, simultaneous } from './ops.js';
 import { validCard } from './triggers/common.js';
+import { renameClashes } from './abilities.js';
 import { emit } from './events.js';
-
-const NO_RENAME = new Set(['Cost', 'SpellDescription', 'TriggerDescription', 'Description', 'StackDescription']);
-
-/** Rename the SVars of `f` that clash with `taken`, rewriting the references in its abilities and other SVars. */
-function renameClashes(f: CardFace, taken: Record<string, string>, tag: string): CardFace {
-  const clash = Object.keys(f.svars ?? {}).filter((k) => k in taken && taken[k] !== f.svars[k]);
-  if (!clash.length) return f;
-  const map = new Map(clash.map((k) => [k, `${k}_${tag}`]));
-  const re = new RegExp(`\\b(${clash.map((k) => k.replace(/[$^.*+?()[\]{}|\\]/g, '\\$&')).join('|')})\\b`, 'g');
-  const fix = (v: string) => v.replace(re, (m) => map.get(m) ?? m);
-  const fixAb = (a: ScriptAbility): ScriptAbility => ({ ...a, params: Object.fromEntries(Object.entries(a.params).map(([k, v]) => [k, NO_RENAME.has(k) || typeof v !== 'string' ? v : fix(v)])) });
-  const svars: Record<string, string> = {};
-  for (const [k, v] of Object.entries(f.svars ?? {})) svars[map.get(k) ?? k] = fix(v);
-  return { ...f, abilities: f.abilities.map(fixAb), triggers: f.triggers.map(fixAb), statics: f.statics.map(fixAb), replacements: f.replacements.map(fixAb), svars };
-}
 
 export function mergedFace(top: CardFace, under: CardFace[]): CardFace {
   const out: CardFace = structuredClone(top);

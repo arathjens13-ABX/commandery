@@ -356,6 +356,8 @@ export function resolveDefined(ctx: Ctx, def: string | undefined, ownTargets?: T
         if (typeof pr === 'string') out.players.push(pr);
         break;
       }
+      // "if evidence was collected" (Crimestopper Sprite): the card itself stands in for the collected cards when the optional cost was paid
+      case 'CastSA>Collected': { const o = ctx.source ?? ctx.sourceLki?.obj; if (o?.cast?.paid?.optionalCost) out.objects.push(o); break; }
       case 'Sacrificed': case 'SacrificedCards': case 'Discarded': case 'Exiled': case 'ExiledCards': case 'Returned': case 'Cost': case 'Collected': case 'Beheld': {
         const key = d.startsWith('Sacrificed') ? 'sacrificed' : d === 'Discarded' ? 'discarded' : d === 'Collected' ? 'collected' : d === 'Beheld' ? 'beheld' : d === 'Returned' ? 'returned' : 'exiled';
         const ids = (ctx.scratch[key] as GameObject[] | undefined) ?? [];

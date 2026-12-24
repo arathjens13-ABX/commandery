@@ -53,7 +53,18 @@ registerEffect('Attach', {
       // "Defined$ X" alone: Self is attached to X
       attachments = resolveDefined(ctx, 'Self').objects;
       const d = resolveDefined(ctx, p.Defined);
-      if (d.objects.length === 0 && d.players.length > 0) throw new EngineUnsupported('Attach to a player');
+      // an Aura moving to another player (Maddening Hex), held in attachedTo like a cast curse
+      if (d.objects.length === 0 && d.players.length > 0) {
+        const to = d.players[0]!;
+        for (const x of attachments) {
+          const a = g.obj(x.id);
+          if (!a || a.zone !== 'battlefield' || !chars(g, a).keywords.some((k) => /^Enchant\b.*Player|^Enchant:(Player|Opponent)/i.test(k))) continue;
+          a.attachedTo = to as never;
+          g.log(`${g.r(a)} is attached to ${g.pn(to)}.`);
+        }
+        g.touch();
+        return;
+      }
       hosts = d.objects;
     } else {
       attachments = resolveDefined(ctx, 'Self').objects;

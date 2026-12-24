@@ -7,7 +7,11 @@ import { collectNeeds } from '../targeting.js';
 import { evalNum } from '../values.js';
 
 /** "Whenever you face a dilemma": you do as you choose modes for a spell or ability. */
-const faced = (ctx: Ctx) => emit(ctx.g, { type: 'FacesDilemma', player: ctx.controller, card: ctx.source?.id });
+const faced = (ctx: Ctx) => {
+  const t = (ctx.g.s.turnInfo.tally ??= {});
+  t[`dilemma:${ctx.controller}`] = (t[`dilemma:${ctx.controller}`] ?? 0) + 1;
+  emit(ctx.g, { type: 'FacesDilemma', player: ctx.controller, card: ctx.source?.id });
+};
 
 registerEffect('Charm', {
   handledParams: ['Choices', 'CharmNum', 'MinCharmNum', 'CanRepeatModes', 'Defined', 'ChoiceRestriction', 'AdditionalDescription', 'Random', 'Pawprint'],
