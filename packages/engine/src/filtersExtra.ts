@@ -603,3 +603,4 @@ registerFilterProp('phasedOutOther', (fc, c) => obj(c)?.id !== fc.source?.id);
 registerFilterProp('Plotting', () => true);
 // "each battle they protect": a Siege is protected by an opponent of its controller, so these are the battles I control
 registerFilterProp('OppProtect', (fc, c) => { const o = obj(c); return !!o && o.controller === fc.controller && chars(fc.g, o).types.includes('Battle'); });
+

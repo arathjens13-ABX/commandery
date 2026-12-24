@@ -102,7 +102,9 @@ function* runOneInner(ctx: Ctx, ab: ScriptAbility): Gen<void> {
   const g = ctx.g;
   let p = ab.params;
   // ability-level condition (Condition* params)
-  if (hasConditionParams(p) && !conditionOk(ctx, p, 'Condition')) return;
+  // "you may pay {1} up to three times" (Hawkeye): the number is chosen as the cost is paid, before anything that reads it
+  const times = /^Mana<(\w+)\\(\w+)>$/.exec(p.Cost ?? '');
+  if (!times && hasConditionParams(p) && !conditionOk(ctx, p, 'Condition')) return;
   if (p.ConditionDefined || p.ConditionPresent) { /* handled in conditionOk */ }
   const h = getEffect(ab.api);
   if (!h) {
@@ -147,7 +149,12 @@ function* runOneInner(ctx: Ctx, ab: ScriptAbility): Gen<void> {
     if (!times) { ctx.scratch.__abortChain = true; return; }
     ctx.svars = { ...ctx.svars, [p.Announce ?? 'NumTimes']: String(times) };
   } else if (ab.kind === 'AB' && p.Cost && p.Cost !== '0' && ctx.item && ctx.item.kind === 'triggered') {
-    const paid = /^X( [WUBRGX]| \d+)*$/.test(p.Cost.trim()) && /^Count\$xPaid$/.test(ctx.svars.X ?? 'Count$xPaid')
+    let paid: boolean;
+    if (times) {
+      const n = yield* offerRepeatedCost(ctx, times[1], p.AnnounceMax ? Number(p.AnnounceMax) : 99);
+      paid = n > 0;
+      if (paid) ctx.svars = { ...ctx.svars, [times[2]]: String(n) };
+    } else paid = /^X( [WUBRGX]| \d+)*$/.test(p.Cost.trim()) && /^Count\$xPaid$/.test(ctx.svars.X ?? 'Count$xPaid')
       ? yield* offerAnyAmount(ctx, p.Cost.trim(), xColor(p.XColor))
       : yield* offerUnlessCost(ctx, ctx.controller, p.Cost, true, true);
     if (!paid) { ctx.scratch.__abortChain = true; return; } // "you may pay X. If you do, ...": the sub-abilities are part of "if you do"
