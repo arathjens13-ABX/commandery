@@ -57,6 +57,7 @@ export function rollFromLine(e: Pick<LogEntry, 'seq' | 'text'>, players: Map<str
   return null;
 }
 
+const TRIGGER = /^\[\[(o\d+)\]\] triggers: (.*)$/s;
 const BAND = /(\d+)(?:\s*[—–-]\s*(\d+)|(\+))?\s*\|\s*([^|\n]+?)(?=\s+\d+(?:\s*[—–-]\s*\d+|\+)?\s*\||\n|$)/g;
 
 /** A card's results table: "1—9 | Draw a card." lines (or the same run together on one line). */
@@ -85,9 +86,24 @@ export function rollsBetween(prev: GameView | null, next: GameView, since?: numb
   const players = new Map(next.players.map((p) => [p.name, p.id] as [string, PlayerId]));
   const left = prev.stack.filter((s) => !next.stack.some((t) => t.id === s.id));
   const out: Roll[] = [];
+  // a trigger that went on the stack and resolved within this update never shows on the stack: its
+  // "[[o12]] triggers: ..." line names the card and holds the text
+  let trig: { name: string; text: string } | undefined;
   for (const e of fresh) {
+    const t = TRIGGER.exec(e.text);
+    if (t) {
+      trig = { name: next.objects[t[1]!]?.name ?? prev.objects[t[1]!]?.name ?? '', text: t[2]! };
+      continue;
+    }
     const r = rollFromLine(e, players);
     if (!r) continue;
+    if (!left.length && trig?.name && e.kind !== 'manual') {
+      r.source = trig.name;
+      const bands = r.kind === 'dice' ? bandsFromText(trig.text) : [];
+      if (bands.length) r.bands = bands;
+      out.push(r);
+      continue;
+    }
     // the spell or ability it was for: what left the stack (the roller's own, if several), else what is resolving now
     const src: StackItemView | undefined = [...left].reverse().find((s) => s.controller === r.player) ?? left.at(-1) ?? (e.kind === 'manual' ? undefined : next.stack.at(-1));
     if (src && e.kind !== 'manual') {

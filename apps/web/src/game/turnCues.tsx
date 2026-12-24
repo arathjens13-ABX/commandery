@@ -1,6 +1,7 @@
 // "Whose move is it?" cues: the turn banner, what passing priority will do, what an opponent is busy with,
 // the browser-tab title while you are away, and an optional chime.
 import { useEffect, useRef, useState } from 'react';
+import { useDiceBusy } from './DiceFx';
 import type { Decision, GameView, PlayerId } from '@commandery/shared';
 import { useSettings } from '../lib/settings';
 import { STEP_ORDER } from './helpers';
@@ -87,6 +88,7 @@ export function TurnHerald({ view, readOnly }: { view: GameView; readOnly: boole
   const last = useRef(key);
   const [h, setH] = useState<Herald | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const diceBusy = useDiceBusy((s) => s.busy);
   useEffect(() => {
     if (key === last.current) return;
     last.current = key;
@@ -95,12 +97,18 @@ export function TurnHerald({ view, readOnly }: { view: GameView; readOnly: boole
     if (!mine && mode === 'mine') return;
     const who = view.players.find((p) => p.id === view.activePlayer)?.name ?? view.activePlayer;
     setH({ key, mine, title: mine ? 'Your turn' : `${who}'s turn`, sub: `Turn ${view.turn}` });
-    // the timer lives outside the effect: later views (same turn) must not cancel it
     if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => setH((x) => (x?.key === key ? null : x)), mine ? 1900 : 1300);
+    timer.current = null;
   }, [key, mode, readOnly, view.activePlayer, view.you, view.players, view.turn]);
+  // a dice roll on screen goes first (it happened before the turn passed); the banner shows once it's done.
+  // The timer lives outside the effect above: later views (same turn) must not cancel it.
+  useEffect(() => {
+    if (!h || diceBusy || timer.current) return;
+    const k = h.key;
+    timer.current = setTimeout(() => setH((x) => (x?.key === k ? null : x)), h.mine ? 1900 : 1300);
+  }, [h, diceBusy]);
   useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
-  if (!h) return null;
+  if (!h || diceBusy) return null;
   return (
     <div className={`wt-herald ${h.mine ? 'wt-herald-mine' : 'wt-herald-opp'}`} key={h.key} role="status" aria-live="polite">
       <div className="wt-herald-band">

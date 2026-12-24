@@ -707,6 +707,24 @@ export function DevFixturesPage() {
     return () => clearTimeout(t);
   }, [demoDice, diceStep]);
   if (fx4 && demoDice) fx4 = { ...fx4, view: withDemoDice(fx4.view, diceStep) };
+  // `&replay=<url>`: play back a list of real engine views (JSON array of GameView), one every `&every=` ms (default 1500)
+  const replayUrl = params.get('replay');
+  const [replay, setReplay] = useState<{ views: GameView[]; i: number } | null>(null);
+  useEffect(() => {
+    if (!replayUrl) return;
+    let live = true;
+    void fetch(replayUrl).then((r) => r.json()).then((views: GameView[]) => live && setReplay({ views, i: 0 }));
+    return () => {
+      live = false;
+    };
+  }, [replayUrl]);
+  useEffect(() => {
+    if (!replay || replay.i >= replay.views.length - 1) return;
+    const t = setTimeout(() => setReplay((r) => r && { ...r, i: r.i + 1 }), Number(params.get('every') ?? 1500));
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [replay]);
+  if (fx4 && replay) fx4 = { ...fx4, view: replay.views[replay.i]! };
   // `?src=1`: the pending decision names a card in my hand as its source (to eyeball the source thumbnail)
   const demoSrc = typeof location !== 'undefined' && new URLSearchParams(location.search).get('src') === '1';
   const fx = fx4 && demoSrc && fx4.view.pending?.mine && fx4.view.you ? { ...fx4, view: { ...fx4.view, pending: { ...fx4.view.pending, decision: { ...fx4.view.pending.decision, sourceId: fx4.view.zones[fx4.view.you]?.hand.at(-1) } } } } : fx4;

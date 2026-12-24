@@ -28,6 +28,7 @@ _Next: owner go-live on a host (see docs/DEPLOY.md), then the next improvement l
 ### Dice rolls, front and centre
 - **Every dice roll and coin flip plays in the middle of the table**: the die spins, then the number slams down big in the roller's colour. Above it: who rolled and for which card. Below it: for cards with a results table (Contact Other Plane and the like), the whole table with the line that came up lit; for several dice, the total. Dice a card says to ignore (Pixie Guide) grey out and are struck through. A natural 20 gets gold rays, a natural 1 cracks. Coin flips spin and land on heads, tails, or won/lost.
 - A small chip by the roller's seat keeps the last roll for a few seconds.
+- A roll now waits for the blow that caused it (Ancient Silver Dragon's hit, then its d20), and the turn banner waits for the roll, so a roll right before the turn passes is no longer hidden behind "X's turn". A trigger that resolves straight away is still named ("You roll a d20 · Ancient Silver Dragon").
 - Bot rolls play a shorter version and never pause the game. With the system's reduced-motion setting the result fades in already settled; turning animations off hides it (the log still has every roll). Dev harness: `&dice=1`.
 - The log now says which dice were ignored: "rolls 2d20: 16 (ignoring 7) = 16".
 

@@ -54,4 +54,19 @@ describe('rollsBetween', () => {
     expect(r).toMatchObject({ player: 'a', total: 3 });
     expect(r!.source).toBeUndefined();
   });
+  it('a trigger that resolved within the same update is named from its log line', () => {
+    const prev = { ...base, stack: [], objects: {} } as unknown as GameView;
+    const next = {
+      ...base,
+      stack: [],
+      objects: { o97: { id: 'o97', name: 'Ancient Silver Dragon' } },
+      log: [
+        ...base.log,
+        { seq: 2, turn: 1, text: 'Combat damage: [[o97]] deals 8 to Bob. Life: Bob 40 -> 32.', kind: 'game' },
+        { seq: 3, turn: 1, text: '[[o97]] triggers: Whenever Ancient Silver Dragon deals combat damage to a player, roll a d20. Draw cards equal to the result.', kind: 'game' },
+        { seq: 4, turn: 1, text: 'Alice rolls a d20: 1.', kind: 'game' },
+      ],
+    } as unknown as GameView;
+    expect(rollsBetween(prev, next)[0]).toMatchObject({ player: 'a', source: 'Ancient Silver Dragon', total: 1 });
+  });
 });
