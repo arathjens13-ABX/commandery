@@ -31,3 +31,24 @@ registerReplacement('TurnFaceUp', {
 export function* turnedFaceUp(g: G, o: GameObject): Gen<void> {
   yield* applyReplacements(g, { type: 'TurnFaceUp', card: o.id, player: o.controller } as never);
 }
+
+// "As this creature transforms into CARDNAME, ..." (Sephiroth, Ludevic, Zenos): runs on the face it just turned to
+registerReplacement('Transform', {
+  handledParams: ['ActiveZones', 'ValidCard', 'ReplaceWith', 'Description'],
+  applies(rc, ev) {
+    const p = rc.repl.params;
+    if (!p.ReplaceWith || !ev.card || !svarAbility(rc.svars, p.ReplaceWith)) return false;
+    const o = rc.g.obj(ev.card);
+    if (!o || rc.source.id !== o.id) return false;
+    return !p.ValidCard || matchesFilter(filterCtxFor(rc.g, rc.controller, rc.source), p.ValidCard, o);
+  },
+  *apply(rc, ev) {
+    const ctx = ctxFor(rc.g, { controller: rc.controller, source: rc.source, svars: rc.svars, event: ev });
+    yield* runChain(ctx, svarAbility(rc.svars, rc.repl.params.ReplaceWith)!, rc.repl.params.ReplaceWith!);
+    return { ev };
+  },
+});
+
+export function* transformedAs(g: G, o: GameObject): Gen<void> {
+  yield* applyReplacements(g, { type: 'Transform', card: o.id, player: o.controller } as never);
+}

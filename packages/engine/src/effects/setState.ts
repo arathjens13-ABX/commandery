@@ -5,7 +5,7 @@ import { emit } from '../events.js';
 import { EngineUnsupported } from '../resolve.js';
 import { subjects, chooseCards } from './util.js';
 import { filterCtxFor, matchesFilter } from '../filters.js';
-import { turnedFaceUp } from '../replacements/turnFaceUp.js';
+import { turnedFaceUp, transformedAs } from '../replacements/turnFaceUp.js';
 
 registerEffect('SetState', {
   handledParams: ['Mode', 'RememberChanged', 'FaceDownSetType', 'FaceDownPower', 'FaceDownToughness', 'Choices', 'ChoiceTitle', 'Mandatory'],
@@ -51,6 +51,7 @@ registerEffect('SetState', {
         if (f.loyalty !== undefined && o.counters['LOYALTY'] === undefined) o.counters['LOYALTY'] = parseInt(f.loyalty, 10) || 0;
         g.touch();
         g.log(`${g.r(o)} transforms.`);
+        yield* transformedAs(g, o);
         emit(g, { type: 'Transformed', card: o.id, player: o.controller });
       } else if (mode === 'TurnFaceUp') {
         if (!o.faceDown) continue;

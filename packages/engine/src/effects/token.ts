@@ -13,14 +13,17 @@ import { tokenLabel } from '../sanitize.js';
 
 /** Token kinds and counts `owner` actually creates when an effect would create `amount` `script` tokens (doublers, Chatterfang,
  *  Academy Manufactor ...). */
-export function* tokenPlan(g: import('../core.js').G, owner: import('@commandery/shared').PlayerId, script: string, amount: number): import('../util.js').Gen<{ sc: string; n: number; ctrl?: import('@commandery/shared').PlayerId }[]> {
+export function* tokenPlan(g: import('../core.js').G, owner: import('@commandery/shared').PlayerId, script: string, amount: number): import('../util.js').Gen<{ sc: string; n: number; ctrl?: import('@commandery/shared').PlayerId; copy?: import('@commandery/shared').CardFace }[]> {
   const td0 = g.db.tokens.get(script);
   if (!td0) throw new EngineUnsupported(`unknown token ${script}`);
   const rep = yield* applyReplacements(g, { type: 'CreateToken', player: owner, amount, extra: { face: td0.face, script } });
   const k = rep.prevented ? 0 : rep.ev.amount ?? amount;
   const ctrl = rep.ev.extra?.newController as import('@commandery/shared').PlayerId | undefined;
-  const plan: { sc: string; n: number; ctrl?: import('@commandery/shared').PlayerId }[] = [];
-  for (const sc of (rep.ev.extra?.replaceScripts as string[] | undefined) ?? [script]) plan.push({ sc, n: k, ctrl });
+  const plan: { sc: string; n: number; ctrl?: import('@commandery/shared').PlayerId; copy?: import('@commandery/shared').CardFace }[] = [];
+  // "tokens that are copies of that creature instead" (Esix): every token of the batch is one, additions still happen
+  const copyOf = rep.ev.extra?.copyOf ? g.obj(rep.ev.extra.copyOf as string) : undefined;
+  if (copyOf) plan.push({ sc: script, n: k, ctrl, copy: g.face(copyOf) });
+  else for (const sc of (rep.ev.extra?.replaceScripts as string[] | undefined) ?? [script]) plan.push({ sc, n: k, ctrl });
   for (const a of (rep.ev.extra?.addScripts as { script: string; n: number }[] | undefined) ?? []) plan.push({ sc: a.script, n: a.n, ctrl });
   return plan;
 }
@@ -40,16 +43,16 @@ registerEffect('Token', {
     for (const owner of owners) {
       if (g.player(owner).status !== 'playing') continue; // a player who has left gets nothing
       // one replacement pass per token kind (Chatterfang adds Squirrels, Academy Manufactor swaps Clues for one of each ...)
-      const plan: { sc: string; n: number; ctrl?: import('@commandery/shared').PlayerId }[] = [];
+      const plan: { sc: string; n: number; ctrl?: import('@commandery/shared').PlayerId; copy?: import('@commandery/shared').CardFace }[] = [];
       for (const sc0 of scripts) plan.push(...(yield* tokenPlan(g, owner, sc0, amount)));
       const n = plan.reduce((a, x) => a + x.n, 0);
-      for (const { sc, n: cnt, ctrl } of plan) {
+      for (const { sc, n: cnt, ctrl, copy } of plan) {
         for (let i = 0; i < cnt; i++) {
-          const td = g.db.tokens.get(sc);
+          const td = copy ? { id: 'copy', face: structuredClone(copy) } : g.db.tokens.get(sc);
           if (!td) throw new EngineUnsupported(`unknown token ${sc}`);
           // "create X X/X Hydra tokens": TokenPower$ / TokenToughness$ set the token's printed P/T
           let face = td.face;
-          if (p.TokenPower !== undefined || p.TokenToughness !== undefined) {
+          if (!copy && (p.TokenPower !== undefined || p.TokenToughness !== undefined)) {
             face = { ...face };
             if (p.TokenPower !== undefined) face.power = String(evalNum(ctx, p.TokenPower));
             if (p.TokenToughness !== undefined) face.toughness = String(evalNum(ctx, p.TokenToughness));
@@ -87,7 +90,7 @@ registerEffect('Token', {
           }
         }
       }
-      const made = [...new Set(plan.filter((x) => x.n > 0).map((x) => x.sc))];
+      const made = [...new Set(plan.filter((x) => x.n > 0).map((x) => x.copy?.name ?? g.db.tokens.get(x.sc)?.face.name ?? x.sc))];
       if (n) {
         // "Whenever you create one or more tokens" (TokenCreatedOnce): once per batch, with the tokens made
         const ids = g.s.battlefield.slice(-n).filter((id) => g.s.objects[id]?.isToken);
@@ -96,7 +99,7 @@ registerEffect('Token', {
         (g.s.turnInfo.tally ??= {})[key] = 1;
         emit(g, { type: 'TokenCreatedOnce', player: owner, attackers: ids, extra: { firstThisTurn: first } });
       }
-      if (n) g.log(`${g.pn(owner)} creates ${n} ${made.map((s) => tokenLabel(g.db.tokens.get(s)?.face.name ?? s)).join(', ')}${n > 1 ? 's' : ''}.`);
+      if (n) g.log(`${g.pn(owner)} creates ${n} ${made.map((s) => tokenLabel(s)).join(', ')}${n > 1 ? 's' : ''}.`);
     }
   },
 });

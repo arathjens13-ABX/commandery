@@ -18,8 +18,8 @@ for (const [api, script] of Object.entries(MAP)) {
         // "... for each opponent who investigated this way" (Will the Wise)
         if (ab.params.RememberInvestigatingPlayers === 'True' && !ctx.remembered.includes('p:' + p)) ctx.remembered.push('p:' + p);
         let made = 0;
-        for (const { sc, n: k, ctrl } of yield* tokenPlan(ctx.g, p, script, n)) {
-          const t = ctx.g.db.tokens.get(sc);
+        for (const { sc, n: k, ctrl, copy } of yield* tokenPlan(ctx.g, p, script, n)) {
+          const t = copy ? { id: 'copy', face: structuredClone(copy) } : ctx.g.db.tokens.get(sc);
           if (!t) continue;
           for (let i = 0; i < k; i++) if (yield* createToken(ctx.g, t.face, t.id, ctrl ?? p, {})) made++;
         }

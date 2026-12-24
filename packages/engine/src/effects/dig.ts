@@ -105,7 +105,9 @@ registerEffect('Dig', {
         if (m && p.RememberChanged === 'True') ctx.remembered.push(m.id);
         // "exile one with a hatching counter on it" (Evelyn, Karn): with two piles, the counter goes on the exiled one
         if (m && p.ExileWithCounters && m.zone === 'exile') { m.counters[counterKey(p.ExileWithCounters)] = (m.counters[counterKey(p.ExileWithCounters)] ?? 0) + 1; g.touch(); }
-        if (m && p.LinkToSource === 'True' && ctx.source) (ctx.source.linked ??= []).push(m.id);
+        // what a permanent's ability exiles is "exiled with" it, as with the other exile paths
+        const linkIt = !!m && !!ctx.source && (p.LinkToSource === 'True' || (m.zone === 'exile' && ctx.source.zone === 'battlefield'));
+        if (linkIt && !(ctx.source!.linked ??= []).includes(m!.id)) { ctx.source!.linked!.push(m!.id); g.touch(); }
         if (m && p.Imprint === 'True') imprintMoved(ctx, ab, m);
       }
       if (picked.length) g.log(`${g.pn(pl)} puts ${picked.length} card${picked.length > 1 ? 's' : ''} into the ${dest}.`);
