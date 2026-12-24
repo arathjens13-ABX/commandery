@@ -15,7 +15,7 @@ import { describeFilter } from '../text.js';
 import { imprintMoved } from './changeZone.js';
 
 registerEffect('Dig', {
-  handledParams: ['PrimaryPrompt', 'Chooser', 'Choser', 'SetChosenPlayer', 'DigNum', 'ChangeNum', 'ChangeValid', 'DestinationZone', 'DestinationZone2', 'LibraryPosition', 'LibraryPosition2', 'Reveal', 'RestRandomOrder', 'Optional', 'Defined', 'ValidTgts', 'Mandatory', 'NoReveal', 'SelectPrompt', 'AnyNumber', 'ForceRevealToController', 'RememberRevealed', 'RememberChanged', 'Tapped', 'Imprint', 'ExileFaceDown', 'LinkToSource', 'WithMayLook', 'SkipReorder', 'NoLooking', 'OptionalAbilityPrompt', 'PromptToSkipOptionalAbility', 'WithTotalCMC', 'WithDifferentPowers', 'Attacking', 'FaceDown', 'FaceDownPower', 'FaceDownToughness', 'FaceDownSetType', 'GainControl', 'RevealOptional', 'ExileWithCounters', 'DestZone2Optional', 'FromBottom', 'WithCounters', 'ForceReveal', 'DefinedExiler'],
+  handledParams: ['PrimaryPrompt', 'Chooser', 'Choser', 'SetChosenPlayer', 'DigNum', 'ChangeNum', 'ChangeValid', 'DestinationZone', 'DestinationZone2', 'LibraryPosition', 'LibraryPosition2', 'Reveal', 'RestRandomOrder', 'Optional', 'Defined', 'ValidTgts', 'Mandatory', 'NoReveal', 'SelectPrompt', 'AnyNumber', 'ForceRevealToController', 'RememberRevealed', 'RememberChanged', 'Tapped', 'Imprint', 'ExileFaceDown', 'LinkToSource', 'WithMayLook', 'SkipReorder', 'NoLooking', 'OptionalAbilityPrompt', 'PromptToSkipOptionalAbility', 'WithTotalCMC', 'WithDifferentPowers', 'Attacking', 'FaceDown', 'FaceDownPower', 'FaceDownToughness', 'FaceDownSetType', 'GainControl', 'RevealOptional', 'ExileWithCounters', 'DestZone2Optional', 'FromBottom', 'WithCounters', 'ForceReveal', 'DefinedExiler', 'ForEachColorPair'],
   aiKind: 'draw',
   *resolve(ctx, ab) {
     const g = ctx.g;
@@ -59,10 +59,19 @@ registerEffect('Dig', {
         ctx.source.chosen.player = chooser;
       }
       {
+        // "for each color pair, choose a card that's exactly those colors" (Niv-Mizzet Reborn): one per pair
+        if (p.ForEachColorPair === 'True') {
+          const pair = (o: GameObject) => [...chars(g, o).colors].sort().join('');
+          const two = matching.filter((o) => chars(g, o).colors.length === 2);
+          const rule = { text: 'One card of each color pair', distinct: { what: 'color pair', key: Object.fromEntries(two.map((o) => [o.id, pair(o)])) } };
+          const most = new Set(two.map(pair)).size;
+          picked = yield* chooseCards(ctx, pl, two, most, most, `${ctx.sourceName}: choose a card of each color pair`, 'other', rule);
+        } else {
         const pool = cmcCap === undefined ? matching : matching.filter((o) => chars(g, o).cmc <= cmcCap);
         const mp = Math.min(changeNum, pool.length);
         const rule = cmcCap !== undefined ? totalRule(g, pool, 'mana value', cmcCap) : p.WithDifferentPowers === 'True' ? distinctRule(g, pool, 'power') : undefined;
         picked = yield* chooseCards(ctx, chooser, pool, optional || cmcCap !== undefined ? 0 : mp, mp, (p.SelectPrompt ?? p.OptionalAbilityPrompt ?? 'Choose a card') + (cmcCap !== undefined ? ` (total mana value ${cmcCap} or less)` : ''), 'other', rule);
+        }
       }
       const pickedIds = new Set(picked.map((o) => o.id));
       const rest = top.filter((o) => !pickedIds.has(o.id));
@@ -120,7 +129,7 @@ registerEffect('Dig', {
 // "Reveal the top N cards. You may put a creature card and/or a land card from among them into your hand. Put the rest into your
 // graveyard." (DigMultiple: at most one card for each ChangeValid$ entry)
 registerEffect('DigMultiple', {
-  handledParams: ['DigNum', 'ChangeValid', 'DestinationZone', 'DestinationZone2', 'LibraryPosition', 'Reveal', 'RestRandomOrder', 'Optional', 'RememberChanged', 'SourceZone', 'ChooseAmount', 'ChosenZone'],
+  handledParams: ['DigNum', 'ChangeValid', 'DestinationZone', 'DestinationZone2', 'LibraryPosition', 'Reveal', 'RestRandomOrder', 'Optional', 'RememberChanged', 'SourceZone', 'ChooseAmount', 'ChosenZone', 'ChangeLater', 'ImprintRest'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;
@@ -136,7 +145,13 @@ registerEffect('DigMultiple', {
     const kinds = (p.ChangeValid ?? 'Card').split(',').map((x) => x.trim());
     const cands = top.filter((o) => kinds.some((k) => matchesFilter(fc, k, o)));
     const labels = kinds.map((k) => describeFilter(k));
-    const taken = yield* chooseCards(ctx, pl, cands, p.Optional === 'True' ? 0 : kinds.length, kinds.length, `${ctx.sourceName}: choose ${labels.map((k) => `a ${k} card`).join(' and ')}`, 'other', slotsRule(cands, labels, (o, i) => matchesFilter(fc, kinds[i], o)));
+    const taken = yield* chooseCards(ctx, pl, cands, p.Optional === 'True' || p.ChangeLater === 'True' ? 0 : kinds.length, kinds.length, `${ctx.sourceName}: choose ${labels.map((k) => `a ${k} card`).join(' and ')}`, 'other', slotsRule(cands, labels, (o, i) => matchesFilter(fc, kinds[i], o)));
+    // ChangeLater$: the next step moves them ("if X is 5 or more, instead put them onto the battlefield", Green Sun's Twilight)
+    if (p.ChangeLater === 'True') {
+      for (const o of taken) ctx.remembered.push(o.id);
+      if (p.ImprintRest === 'True') for (const o of top) if (!taken.includes(o)) ctx.imprinted.push(o.id);
+      return;
+    }
     const dest = (p.DestinationZone ?? 'Hand').toLowerCase() as ZoneName;
     // "put one of the chosen cards onto the battlefield, the other chosen cards into your hand" (Selective Adaptation)
     const special = p.ChosenZone ? yield* chooseCards(ctx, pl, taken, Math.min(taken.length, num(ctx, ab, 'ChooseAmount', 1)), num(ctx, ab, 'ChooseAmount', 1), `${ctx.sourceName}: choose a card to put onto the ${p.ChosenZone.toLowerCase()}`, 'other') : [];

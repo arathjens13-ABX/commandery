@@ -20,7 +20,7 @@ import { queryStatic } from '../statics.js';
 import type { Ctx } from '../registry.js';
 
 registerEffect('AddTurn', {
-  handledParams: ['NumTurns', 'Defined', 'ValidTgts', 'ExtraTurnDelayedTrigger', 'ExtraTurnDelayedTriggerExecute'],
+  handledParams: ['NumTurns', 'Defined', 'ValidTgts', 'ExtraTurnDelayedTrigger', 'ExtraTurnDelayedTriggerExecute', 'SkipUntap'],
   *resolve(ctx, ab) {
     const n = num(ctx, ab, 'NumTurns', 1);
     // Final Fortune: "... at the beginning of that turn's end step, you lose the game"
@@ -35,6 +35,8 @@ registerEffect('AddTurn', {
           id: 0, controller: ctx.controller, source: ctx.source?.id, sourceName: ctx.sourceName, mode: when.api, params: { ...when.params }, execute: exec,
           svars: ctx.svars, remembered: [], oneShot: true, turn: ctx.g.s.turn, expireEndOfTurn: true,
         } });
+        // "skip the untap step of that turn" (Savor the Moment): marked by its place in the queue
+        if (ab.params.SkipUntap === 'True') (ctx.g.s.extraTurnNoUntap ??= []).push(ctx.g.s.extraTurns.length);
         ctx.g.s.extraTurns.push(p);
       }
       ctx.g.log(`${ctx.g.pn(p)} will take ${n === 1 ? 'an extra turn' : n + ' extra turns'} after this one.`);

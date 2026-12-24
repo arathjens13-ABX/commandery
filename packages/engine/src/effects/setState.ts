@@ -1,3 +1,4 @@
+import { evalNum } from '../values.js';
 import { removeEffects } from '../effectsUtil.js';
 // SetState: Transform (CR 701.28), TurnFaceUp / TurnFaceDown (CR 701.40 / 702.37e).
 import { registerEffect } from '../registry.js';
@@ -9,7 +10,7 @@ import { filterCtxFor, matchesFilter } from '../filters.js';
 import { turnedFaceUp, transformedAs } from '../replacements/turnFaceUp.js';
 
 registerEffect('SetState', {
-  handledParams: ['Mode', 'RememberChanged', 'FaceDownSetType', 'FaceDownPower', 'FaceDownToughness', 'Choices', 'ChoiceTitle', 'Mandatory'],
+  handledParams: ['Mode', 'RememberChanged', 'FaceDownSetType', 'FaceDownPower', 'FaceDownToughness', 'Choices', 'ChoiceTitle', 'Mandatory', 'Amount', 'MinAmount'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     const mode = ab.params.Mode;
@@ -19,7 +20,10 @@ registerEffect('SetState', {
     if (ab.params.Choices) {
       const fc = filterCtxFor(g, ctx.controller, ctx.source, ctx.svars); fc.event = ctx.event;
       const cands = g.inZone('battlefield').filter((o) => matchesFilter(fc, ab.params.Choices!, o));
-      if (cands.length) picked = yield* chooseCards(ctx, ctx.controller, cands, ab.params.Mandatory === 'True' ? 1 : 0, 1, ab.params.ChoiceTitle ?? 'Choose a permanent');
+      // "transform any number of Human Werewolves you control" (Tovolar): MinAmount$ 0, Amount$ how many there are
+      const most = ab.params.Amount !== undefined ? evalNum(ctx, ab.params.Amount) : 1;
+      const least = ab.params.MinAmount !== undefined ? evalNum(ctx, ab.params.MinAmount) : ab.params.Mandatory === 'True' ? 1 : 0;
+      if (cands.length) picked = yield* chooseCards(ctx, ctx.controller, cands, least, most, ab.params.ChoiceTitle ?? 'Choose a permanent');
     }
     for (const o0 of picked) {
       const o = g.obj(o0.id);

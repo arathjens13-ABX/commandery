@@ -1,6 +1,6 @@
 import { queryStatic } from '../statics.js';
 import { activeStatics } from '../statics.js';
-import { conditionOk } from '../values.js';
+import { conditionOk, compareStr } from '../values.js';
 import { auraLegal } from '../sba.js';
 import { addEffect } from '../effectsUtil.js';
 import { enterAttacking } from '../combat.js';
@@ -137,7 +137,7 @@ function* moveAllInner(ctx: Ctx, ab: ScriptAbility, objs: GameObject[], dest: Zo
       const expr = altForced ? raw.slice('MANDATORY '.length).trim() : raw;
       let v = 0;
       try { v = evalNum(ctx, expr); } catch { v = 0; }
-      altGate = v > 0;
+      altGate = ab.params.DestAltSVarCompare ? compareStr(ctx, v, ab.params.DestAltSVarCompare) : v > 0;
     }
     if (ab.params.DestinationAlternative && altGate && altForced) {
       to = zoneOf(ab.params.DestinationAlternative, dest);
@@ -245,7 +245,7 @@ const LAND_TYPES = new Set(['Plains', 'Island', 'Swamp', 'Mountain', 'Forest', '
 const PARAMS = ['RandomOrder', 
   'Origin', 'Destination', 'Defined', 'ValidTgts', 'ThisDefinedAndTgts', 'DifferentNames', 'ChangeType', 'ChangeTypeDesc', 'ChangeNum', 'AnyNumber', 'WithTotalCMC', 'WithTotalPower', 'Exactly', 'SameNameAsEach', 'RememberChanged', 'Reveal', 'Shuffle', 'ShuffleNonMandatory', 'Tapped', 'Attacking', 'Unearth', 'Transformed',
   'Mandatory', 'Optional', 'GainControl', 'LibraryPosition', 'Hidden', 'NoLooking', 'SelectPrompt', 'DefinedPlayer', 'Chooser', 'NoReveal', 'FaceDown', 'WithCountersType', 'LeaveBattlefield', 'NumCards', 'WithMayLook',
-  'WithCountersAmount', 'Imprint', 'Unimprint', 'ImprintLast', 'ForgetChanged', 'TgtZone', 'AtEOT', 'Reorder', 'RememberLKI', 'Fizzle', 'Optional', 'Exiler', 'ExileFaceDown', 'AlreadyRevealed', 'ShareLandType', 'AttachAfter', 'ShuffleChangedPile', 'NoShuffle', 'AtRandom', 'OriginAlternative', 'AlternativeDecider', 'AlternativeMessage', 'StaticEffect', 'DestinationAlternative', 'LibraryPositionAlternative', 'DestAltSVar', 'AttachedTo', 'AttachedToPlayer', 'Amount', 'FaceDownSetType', 'FaceDownPower', 'FaceDownToughness', 'Foretold', 'ForetoldCost', 'ExiledWithEffectSource', 'Duration', 'RememberSearcher', 'StaticEffectCheckSVar', 'StaticEffectSVarCompare',
+  'WithCountersAmount', 'Imprint', 'Unimprint', 'ImprintLast', 'ForgetChanged', 'TgtZone', 'AtEOT', 'Reorder', 'RememberLKI', 'Fizzle', 'Optional', 'Exiler', 'ExileFaceDown', 'AlreadyRevealed', 'ShareLandType', 'AttachAfter', 'ShuffleChangedPile', 'NoShuffle', 'AtRandom', 'OriginAlternative', 'AlternativeDecider', 'AlternativeMessage', 'StaticEffect', 'DestinationAlternative', 'LibraryPositionAlternative', 'DestAltSVar', 'DestAltSVarCompare', 'WithTotalCardTypes', 'AttachedTo', 'AttachedToPlayer', 'Amount', 'FaceDownSetType', 'FaceDownPower', 'FaceDownToughness', 'Foretold', 'ForetoldCost', 'ExiledWithEffectSource', 'Duration', 'RememberSearcher', 'StaticEffectCheckSVar', 'StaticEffectSVarCompare',
   'DifferentPower', 'DifferentCMC',
 ];
 
@@ -376,6 +376,8 @@ registerEffect('ChangeZone', {
         const rule = totalRule(g, cands, what, num(ctx, ab, p.WithTotalCMC ? 'WithTotalCMC' : 'WithTotalPower', 0));
         chosen = yield* chooseCards(ctx, picker, cands, 0, maxN, p.SelectPrompt ?? chooseCardsPrompt(maxN, p.ChangeTypeDesc ?? describeFilter(p.ChangeType)) + where, 'other', rule);
       } else chosen = yield* chooseCards(ctx, picker, cands, min, maxN, p.SelectPrompt ?? chooseCardsPrompt(maxN, p.ChangeTypeDesc ?? describeFilter(p.ChangeType)) + where);
+      // "any number of cards with four or more card types among them" (Winter): fewer types means nothing is exiled
+      if (p.WithTotalCardTypes && new Set(chosen.flatMap((o) => chars(g, o).types)).size < num(ctx, ab, 'WithTotalCardTypes', 0)) chosen = [];
       // "Whenever an opponent searches their library" (Archivist of Oghma, Ob Nixilis)
       if (fromLibrary) { (g.s.turnInfo.tally ??= {})[`searched:${searcher}`] = 1; emit(g, { type: 'SearchedLibrary', player: searcher, extra: { owner } }); }
       // "for each opponent who searches their library this way" (Tempt with Discovery, Prishe's Wanderings)
