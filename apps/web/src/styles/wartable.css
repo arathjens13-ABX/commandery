@@ -857,3 +857,38 @@ button.wt-chip:hover { border-color: var(--wt-brass); color: var(--wt-ink); }
 .bm-spark { position: fixed; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: #fff; box-shadow: 0 0 8px 3px var(--c); }
 .bm-charge { position: fixed; height: 8px; margin-top: -4px; transform-origin: 0 50%; border-radius: 2px; background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--wt-ember, #f0708f) 85%, #fff)); box-shadow: 0 0 12px color-mix(in srgb, var(--wt-ember, #f0708f) 70%, transparent); }
 @media (prefers-reduced-motion: reduce) { .bm-layer { display: none; } }
+/* dice rolls and coin flips (DiceFx.tsx): shown in reduced motion too, just without movement */
+.dice-fx { position: fixed; inset: 0; pointer-events: none; z-index: 28; }
+.dice-stage { position: fixed; inset: 0; }
+.dice-stage > div, .dice-chip { position: fixed; }
+.dice-dim { inset: 0; background: radial-gradient(ellipse 520px 360px at var(--cx) var(--cy), #000c, #0000 100%); }
+.dice-who { translate: -50% 0; display: flex; align-items: center; gap: 8px; font: 500 15px var(--wt-ui, var(--font, system-ui)); color: #fff; background: #0a0a0a; border: 1px solid var(--c); border-radius: 999px; padding: 4px 14px 4px 8px; white-space: nowrap; box-shadow: 0 8px 30px #000; }
+.dice-who i { width: 12px; height: 12px; border-radius: 50%; background: var(--c); }
+.dice-who b { font-weight: 700; }
+.dice-who span { color: #a1a1a1; }
+.dice-die { width: var(--s); height: var(--s); margin: calc(var(--s) / -2) 0 0 calc(var(--s) / -2); display: grid; place-items: center; }
+.dice-die svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.dice-die svg g { fill: #0a0a0a; stroke: var(--c); stroke-width: 5; stroke-linejoin: round; }
+.dice-die svg .in { fill: none; stroke-width: 2.5; opacity: .3; }
+.dice-die span { position: relative; font: 800 calc(var(--s) * .36) / 1 var(--wt-display, var(--display, system-ui)); font-variant-numeric: tabular-nums; color: #fff; text-shadow: 0 2px 0 #000; }
+.dice-die.dropped { opacity: .35; }
+.dice-die.dropped span { text-decoration: line-through; text-decoration-thickness: 4px; }
+.dice-die.cracked svg g { stroke: #777; }
+.dice-tag { translate: -50% 0; font: 800 13px var(--wt-ui, system-ui); letter-spacing: .08em; padding: 2px 10px; border-radius: 4px; }
+.dice-tag.nat20 { background: #ffd166; color: #000; }
+.dice-tag.nat1 { background: #444; color: #fff; }
+.dice-ray { width: 4px; height: 160px; margin: -160px 0 0 -2px; transform-origin: 50% 100%; background: linear-gradient(transparent, #ffd166); }
+.dice-ring { border-radius: 50%; translate: -50% -50%; border: 3px solid var(--c); }
+.dice-result { translate: -50% 0; font: 700 17px var(--wt-ui, system-ui); background: #fff; color: #000; border-radius: 8px; padding: 4px 14px; white-space: nowrap; }
+.dice-bands { translate: -50% 0; display: grid; gap: 3px; min-width: 340px; max-width: min(560px, 92vw); font: 500 14px var(--wt-ui, system-ui); }
+.dice-bands div { display: flex; gap: 12px; padding: 4px 12px; border-radius: 6px; background: #0a0a0ae6; border: 1px solid #262626; color: #a1a1a1; }
+.dice-bands b { min-width: 46px; color: #fafafa; font-variant-numeric: tabular-nums; }
+.dice-bands div.hit { background: #fff; color: #000; border-color: #fff; }
+.dice-bands div.hit b { color: #000; }
+.dice-coin { width: 120px; height: 120px; margin: -60px 0 0 -60px; border-radius: 50%; display: grid; place-items: center; font: 800 20px var(--wt-ui, system-ui); background: radial-gradient(circle at 35% 30%, #fff, #bdbdbd 55%, #6e6e6e); color: #111; box-shadow: 0 0 0 4px var(--c), 0 10px 30px #000; }
+.dice-coin.lost { filter: grayscale(1) brightness(.7); }
+.dice-chip { translate: -50% 0; display: flex; align-items: center; gap: 6px; font: 700 13px var(--wt-ui, system-ui); color: #fff; background: #000; border: 1px solid var(--c); border-radius: 999px; padding: 1px 10px 1px 6px; white-space: nowrap; z-index: 1; }
+.dice-chip svg { width: 18px; height: 18px; }
+.dice-chip svg g { fill: none; stroke: var(--c); stroke-width: 8; }
+.dice-chip svg .in { display: none; }
+.dice-chip i { width: 10px; height: 10px; border-radius: 50%; background: var(--c); }

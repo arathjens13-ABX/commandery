@@ -10,6 +10,12 @@ _Next: owner go-live on a host (see docs/DEPLOY.md), then the next improvement l
 - **Mana and tap symbols are drawn everywhere the table shows game text**: "add {G}{G}" is now two green symbols in the log, stack, prompts, buttons, menus, combat notes and messages. Tap, untap and energy have their own pictures, and three-part Phyrexian symbols show both colors. Tooltips and screen readers say "2 green mana".
 - Costs that reached prompts as bare letters ("you may pay G?", "pay W U B R G") are symbols too, and shortened labels no longer cut a symbol in half.
 
+### Dice rolls, front and centre
+- **Every dice roll and coin flip plays in the middle of the table**: the die spins, then the number slams down big in the roller's colour. Above it: who rolled and for which card. Below it: for cards with a results table (Contact Other Plane and the like), the whole table with the line that came up lit; for several dice, the total. Dice a card says to ignore (Pixie Guide) grey out and are struck through. A natural 20 gets gold rays, a natural 1 cracks. Coin flips spin and land on heads, tails, or won/lost.
+- A small chip by the roller's seat keeps the last roll for a few seconds.
+- Bot rolls play a shorter version and never pause the game. With the system's reduced-motion setting the result fades in already settled; turning animations off hides it (the log still has every roll). Dev harness: `&dice=1`.
+- The log now says which dice were ignored: "rolls 2d20: 16 (ignoring 7) = 16".
+
 ### The battlefield, in motion
 - **Rows glide instead of snapping**: when a card arrives or leaves, the rest of the row slides over to its new place.
 - **Cards go somewhere you can see**: a dying card flashes, cracks, throws off shards, shakes its seat and drops into its owner's graveyard; exiled cards bleach and burn away upward, then a mote of light drops into exile; bounced cards lift off and fly back to the hand (an opponent's to their hand count); cards put into the library flip face down on the way; tokens shatter where they were. The pile bumps as each one lands. When a few leave at once, they go one after another.

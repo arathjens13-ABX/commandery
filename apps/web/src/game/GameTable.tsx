@@ -33,7 +33,8 @@ import { TurnHerald, useTurnAlerts } from './turnCues';
 import { RevealTray, SeenPanel, useSeenCards } from './Reveals';
 import { TargetArrows } from './StackFx';
 import { VariantPlaque, planarDieAction } from './Variant';
-import { PlayFlights, useMotionOn, usePlayMotion } from './motion';
+import { PlayFlights, useMotionOn, usePlayMotion, useReducedMotion } from './motion';
+import { DiceFx } from './DiceFx';
 import { BoardMotion } from './BoardMotion';
 import { HitFx } from './HitFx';
 import { NowStrip, Seat, SourceGlow, StackBar, StackLane, TableFeed, useLastCast } from './LaneTable';
@@ -189,6 +190,8 @@ export function GameTable(props: GameTableProps) {
   const flash = useChangeFlash(view);
   const report = useReportTable(view, props.log, !!props.reportable, !!props.replay);
   const motionOn = useMotionOn();
+  const animationsOn = useSettings((st) => st.animations);
+  const reducedMotion = useReducedMotion();
   const play = usePlayMotion(view, motionOn && !finished);
   const drawPending = !!decision && decision.kind === 'chooseOption' && decision.purpose === 'turnDraw';
   const lines = useMemo(() => buildCombatLines(view), [view]);
@@ -434,6 +437,7 @@ export function GameTable(props: GameTableProps) {
       {!finished && <TargetArrows />}
       <BoardMotion view={view} on={motionOn && !finished} render={(o) => <CardFrame d={ctx.cardOf(o)} size="sm" />} />
       <HitFx view={view} on={motionOn && !finished} />
+      <DiceFx view={view} on={animationsOn && !finished} calm={reducedMotion} />
       {!phone && <PingOverlay lines={props.chatLines ?? []} localPing={localPing} />}
       <PlayFlights
         moves={play.moves}

@@ -341,6 +341,29 @@ export function withDemoBattle(view: GameView, step: number): GameView {
   return { ...view, objects, zones, players, stack, combat, log, version: view.version + step + 1 };
 }
 
+/**
+ * `&dice=1`: dice rolls and coin flips, a step every 3.2s: (1) your Ancient Silver Dragon d20, (2) a bot's Contact
+ * Other Plane with its results table, (3) two d20s keeping the higher, (4) a natural 20, (5) a bot's coin flip.
+ */
+export function withDemoDice(view: GameView, step: number): GameView {
+  const me = view.you ?? view.players[0]!.id;
+  const meName = view.players.find((p) => p.id === me)!.name;
+  const bob = view.players.find((p) => p.id !== me)!;
+  const items = [
+    { id: 'dc-1', controller: me, kind: 'triggered' as const, name: 'Ancient Silver Dragon', text: 'Roll a d20. Draw cards equal to the result. You have no maximum hand size for the rest of the game.', targets: [] },
+    { id: 'dc-2', controller: bob.id, kind: 'spell' as const, name: 'Contact Other Plane', text: 'Roll a d20.\n1—9 | Draw a card.\n10—19 | Scry 2, then draw two cards.\n20 | Scry 3, then draw three cards.', targets: [] },
+    { id: 'dc-3', controller: me, kind: 'triggered' as const, name: 'Ancient Silver Dragon', text: 'Roll a d20. Draw cards equal to the result.', targets: [] },
+    { id: 'dc-4', controller: me, kind: 'triggered' as const, name: 'Ancient Silver Dragon', text: 'Roll a d20. Draw cards equal to the result.', targets: [] },
+    { id: 'dc-5', controller: bob.id, kind: 'triggered' as const, name: 'Mana Crypt', text: 'At the beginning of your upkeep, flip a coin. If you lose the flip, Mana Crypt deals 3 damage to you.', targets: [] },
+  ];
+  const lines = [`${meName} rolls a d20: 14.`, `${bob.name} rolls a d20: 12.`, `${meName} rolls 2d20: 16 (ignoring 7) = 16.`, `${meName} rolls a d20: 20.`, `${bob.name} flips a coin and wins the flip.`];
+  const log = [...view.log];
+  let seq = view.log.reduce((m, e) => Math.max(m, e.seq), 0);
+  for (let i = 0; i < Math.min(step, lines.length); i++) log.push({ seq: ++seq, turn: view.turn, text: lines[i]!, kind: 'game' });
+  const stack = step < items.length ? [items[step]!] : [];
+  return { ...view, stack, log, version: view.version + step + 1 };
+}
+
 /** `&effects=1`: poison, energy, the monarch moving, counters, a pump and nightfall, a step at a time. */
 export function withDemoEffects(view: GameView, step: number): GameView {
   const me = view.you ?? view.players[0]!.id;
@@ -585,6 +608,14 @@ export function DevFixturesPage() {
     return () => clearTimeout(t);
   }, [demoBattle, battleStep]);
   if (fx4 && demoBattle) fx4 = { ...fx4, view: withDemoBattle(fx4.view, battleStep) };
+  const demoDice = params.get('dice') === '1';
+  const [diceStep, setDiceStep] = useState(0);
+  useEffect(() => {
+    if (!demoDice || diceStep >= 5) return;
+    const t = setTimeout(() => setDiceStep((n) => n + 1), 3200);
+    return () => clearTimeout(t);
+  }, [demoDice, diceStep]);
+  if (fx4 && demoDice) fx4 = { ...fx4, view: withDemoDice(fx4.view, diceStep) };
   // `?src=1`: the pending decision names a card in my hand as its source (to eyeball the source thumbnail)
   const demoSrc = typeof location !== 'undefined' && new URLSearchParams(location.search).get('src') === '1';
   const fx = fx4 && demoSrc && fx4.view.pending?.mine && fx4.view.you ? { ...fx4, view: { ...fx4.view, pending: { ...fx4.view.pending, decision: { ...fx4.view.pending.decision, sourceId: fx4.view.zones[fx4.view.you]?.hand.at(-1) } } } } : fx4;
