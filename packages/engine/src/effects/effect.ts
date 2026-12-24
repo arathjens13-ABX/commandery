@@ -19,8 +19,11 @@ import { matchesFilter, filterCtxFor, filterCtxOf } from '../filters.js';
 /** Params of an `Effect`'s embedded static (`StaticAbilities$ Foo` -> `SVar:Foo:Mode$ Continuous | ...`) that the handler understands. Shared with cardSupport. */
 export const EFFECT_STATIC_PARAMS = ['RemoveLandTypes', 'Mode', 'Affected', 'AffectedDefined', 'AddPower', 'AddToughness', 'SetPower', 'SetToughness', 'AddKeyword', 'RemoveKeyword', 'RemoveAllAbilities', 'Description', 'EffectZone', 'AdjustLandPlays', 'AffectedZone', 'AddHiddenKeyword', 'SetMaxHandSize', 'RaiseMaxHandSize', 'AddType', 'RemoveCardTypes', 'Goad', 'AddTrigger', 'AddAbility', 'AddStaticAbility', 'AddSVar', 'GainControl', 'ControlVote'];
 
+/** What an Effect's Abilities$ may do (effectAbilities.ts). DealDamage and GainLife are an emblem's abilities: they use the stack. */
+export const EFFECT_ABILITY_APIS = ['Mana', 'PreventDamage', 'ChangeZone', 'DealDamage', 'GainLife'];
+
 registerEffect('Effect', {
-  handledParams: ['Stackable', 'StaticAbilities', 'Triggers', 'Duration', 'Name', 'RememberObjects', 'ImprintCards', 'EffectOwner', 'AILogic', 'Image', 'ValidTgts', 'Defined', 'SVars', 'Abilities', 'ReplacementEffects', 'Boon', 'RememberLKI', 'ExileOnMoved', 'SetChosenNumber', 'ForgetOnPhasedIn', 'ForgetOnMoved', 'AtEOT', 'sVars', 'Unique', 'AddSVar', 'CounterType', 'CounterNum'],
+  handledParams: ['OneOff', 'Stackable', 'StaticAbilities', 'Triggers', 'Duration', 'Name', 'RememberObjects', 'ImprintCards', 'EffectOwner', 'AILogic', 'Image', 'ValidTgts', 'Defined', 'SVars', 'Abilities', 'ReplacementEffects', 'Boon', 'RememberLKI', 'ExileOnMoved', 'SetChosenNumber', 'ForgetOnPhasedIn', 'ForgetOnMoved', 'AtEOT', 'sVars', 'Unique', 'AddSVar', 'CounterType', 'CounterNum'],
   *resolve(ctx, ab) {
     // Oubliette-style "until CARDNAME leaves" phasing: the Phases effect locks it and sba.ts phases it back in
     if (ab.params.ForgetOnPhasedIn === 'True') return;
@@ -33,7 +36,7 @@ registerEffect('Effect', {
     // abilities the effect gives a player ("you may pay 1 life: add {C}"): parsed up front so an unknown one is reported before anything happens
     const given = (p.Abilities ?? '').split(',').map((x) => x.trim()).filter(Boolean).map((nm) => {
       const parsed = ctx.svars[nm] ? parseInlineScript(ctx.svars[nm].replace(/^ST\$/, 'AB$'), 'AB') : null;
-      if (!parsed || !['Mana', 'PreventDamage', 'ChangeZone'].includes(parsed.api) || parseCosts(parsed.params.Cost).unsupported.length) throw new EngineUnsupported('Effect with abilities');
+      if (!parsed || !EFFECT_ABILITY_APIS.includes(parsed.api) || parseCosts(parsed.params.Cost).unsupported.length) throw new EngineUnsupported('Effect with abilities');
       return parsed;
     });
     const delayedBefore = new Set(g.s.delayed.map((d) => d.id));
