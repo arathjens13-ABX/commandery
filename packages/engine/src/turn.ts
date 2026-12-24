@@ -165,11 +165,14 @@ function nextTurnPlayer(g: G): void {
     const c = s.extraTurns.pop()!;
     const hooks = (s.extraTurnHooks ?? []).filter((h) => h.at === s.extraTurns.length);
     if (hooks.length) s.extraTurnHooks = s.extraTurnHooks!.filter((h) => !hooks.includes(h));
+    const noUntap = !!s.extraTurnNoUntap?.includes(s.extraTurns.length);
+    if (noUntap) s.extraTurnNoUntap = s.extraTurnNoUntap!.filter((i) => i !== s.extraTurns.length);
     // Stranglehold / Ugin's Nexus: "if a player would begin an extra turn, that player skips that turn instead"
     if (g.player(c).status === 'playing' && skipReplacement(g, 'BeginTurn', c, undefined)) { g.log(`${g.pn(c)} skips their extra turn.`, { kind: 'game' }); continue; }
     if (g.player(c).status === 'playing') {
       nxt = c;
       g.player(c).extraTurnsTaken = (g.player(c).extraTurnsTaken ?? 0) + 1;
+      if (noUntap) s.noUntapTurn = s.turn + 1;
       for (const h of hooks) s.delayed.push({ ...h.dt, id: ++s.nextMisc, turn: s.turn + 1 });
       break;
     }
@@ -476,7 +479,7 @@ function* untapStep(g: G): Gen<void> {
   // "if it started the turn untapped" (Rasputin Dreamweaver): noted before anything untaps
   for (const o of g.inZone('battlefield')) if (!o.tapped) (s.turnInfo.tally ??= {})[`untappedStart:${o.id}`] = 1;
   const untapped: string[] = [];
-  for (const o of g.battlefieldOf(s.activePlayer)) {
+  for (const o of s.noUntapTurn === s.turn ? [] : g.battlefieldOf(s.activePlayer)) {
     // exerted creatures skip exactly one untap step (702.124)
     if (o.special?.['exerted'] !== undefined) { delete o.special['exerted']; continue; }
     if (o.special?.['skipNextUntap'] !== undefined) { delete o.special['skipNextUntap']; if (o.tapped) continue; }
