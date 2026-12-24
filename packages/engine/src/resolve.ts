@@ -154,7 +154,7 @@ function* runOneInner(ctx: Ctx, ab: ScriptAbility): Gen<void> {
       const n = yield* offerRepeatedCost(ctx, times[1], p.AnnounceMax ? Number(p.AnnounceMax) : 99);
       paid = n > 0;
       if (paid) ctx.svars = { ...ctx.svars, [times[2]]: String(n) };
-    } else paid = /^X( [WUBRGX]| \d+)*$/.test(p.Cost.trim()) && /^Count\$xPaid$/.test(ctx.svars.X ?? 'Count$xPaid')
+    } else paid = /^(?=.*\bX\b)([WUBRGX]|\d+)( ([WUBRGX]|\d+))*$/.test(p.Cost.trim()) && /^Count\$xPaid$/.test(ctx.svars.X ?? 'Count$xPaid')
       ? yield* offerAnyAmount(ctx, p.Cost.trim(), xColor(p.XColor))
       : yield* offerUnlessCost(ctx, ctx.controller, p.Cost, true, true);
     if (!paid) { ctx.scratch.__abortChain = true; return; } // "you may pay X. If you do, ...": the sub-abilities are part of "if you do"

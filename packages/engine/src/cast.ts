@@ -1233,6 +1233,7 @@ function spellGrantsFor(g: G, player: PlayerId, spell: GameObject) {
   return (g.s.nextSpellGrants ?? []).filter((x) => x.controller === player && (x.forever || x.turn === g.s.turn) && matchesFilter(fc, x.filter, spell));
 }
 /** "Creature spells you cast have blitz / convoke" (Henzie, Chief Engineer) is only true once the card is a spell: look at it as one. */
+const ANY_MANA_COUNTERS = /^As an additional cost to cast creature spells, you may pay any amount of mana/;
 function asSpellChars(g: G, player: PlayerId, o: GameObject, kw: RegExp): Chars {
   const granted = (g.s.nextSpellGrants ?? []).some((x) => x.controller === player && (x.forever || x.turn === g.s.turn) && x.keywords.some((k) => kw.test(k)));
   if (o.zone === 'stack' || (!granted && !activeStatics(g, 'Continuous').some((sc) => sc.st.params.AffectedZone === 'Stack' && kw.test(sc.st.params.AddKeyword ?? '')))) return chars(g, o);
@@ -1980,6 +1981,20 @@ export function* castSpell(g: G, player: PlayerId, objId: ObjectId, optionKey: n
       }
     }
   }
+  // "As an additional cost to cast creature spells, you may pay any amount of mana" (Chorus of the Conclave)
+  if (!faceDownCast && face.types.cardTypes.includes('Creature') && g.battlefieldOf(player).some((o) => chars(g, o).keywords.some((k) => ANY_MANA_COUNTERS.test(k)))) {
+    let base: CostSlot[] = [];
+    try { base = resolveX(parseManaCost(face.manaCost).slots, x); } catch { base = []; }
+    const total = (n: number) => [...base, ...optSlots, ...kickerSlots, { t: 'generic', n } as CostSlot];
+    let most = 0;
+    while (most < 100 && canAffordSlots(g, player, total(most + 1))) most++;
+    if (most) {
+      const resp = yield { kind: 'chooseOption', purpose: 'kicker', player, prompt: `${face.name}: pay extra mana for that many +1/+1 counters?`, sourceId: moved.id, options: Array.from({ length: most + 1 }, (_, i) => ({ id: String(i), label: i ? `${i}` : 'None' })), min: 1, max: 1, cancellable: true };
+      if (resp.kind === 'cancel') return fail();
+      const n = resp.kind === 'options' ? Math.max(0, Math.min(most, Number(resp.ids[0]) || 0)) : 0;
+      if (n) { optSlots.push({ t: 'generic', n }); (moved.special ??= {}).etbc_P1P1 = Number(moved.special.etbc_P1P1 ?? 0) + n; }
+    }
+  }
   if (splices.length) item.scratch = { ...(item.scratch ?? {}), splices };
   kickerSlots = kickerSlots.concat(optSlots);
   // "choose a creature type" as part of casting, before targets (Selective Snare, Aphetto Dredging)
@@ -2271,6 +2286,7 @@ export function* activateAbility(g: G, player: PlayerId, objId: ObjectId, abIdx:
   // non-mana costs first (tap/sac the source before mana is paid so it can't pay for itself)
   const ok = yield* payParts(g, player, obj, pc, x, ctx, scratch, true);
   if (!ok) return fail();
+  if (typeof scratch.rolledX === 'number') x = scratch.rolledX;
   let spent: Spent | null = { total: 0, colors: [] };
   if (pc.slots.length) {
     spent = yield* payManaSlots(g, player, powerUpSlots(g, obj, ab, resolveX(pc.slots, x, xColor(ab.params.XColor)), player, Object.values(targets).flat().filter((t) => t.kind === 'object').map((t) => t.id)), obj, true, g.nameOf(obj));

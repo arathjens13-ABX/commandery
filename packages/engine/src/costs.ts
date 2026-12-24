@@ -21,7 +21,7 @@ import { staticFc, staticNum } from './statics/common.js';
 export interface CostPart {
   /** 'reveal' that may instead choose a permanent you control */
   orChoose?: boolean;
-  t: 'sac' | 'discard' | 'life' | 'exileFromGrave' | 'exileAnyGrave' | 'exiledToGrave' | 'exileCtrlOrGrave' | 'exileFromHand' | 'exile' | 'subCounter' | 'addCounter' | 'tapXType' | 'untapXType' | 'return' | 'mill' | 'gainLife' | 'unattach' | 'reveal' | 'energy' | 'draw' | 'exert' | 'removeAnyCounter' | 'exileFromTop' | 'waterbend' | 'tapPower' | 'collectEvidence' | 'blight' | 'behold' | 'forage' | 'revealChosen' | 'damageYou' | 'graveToBottom' | 'handToTop' | 'addMana' | 'flipCoin' | 'exileFromStack' | 'gainControl';
+  t: 'sac' | 'discard' | 'life' | 'exileFromGrave' | 'exileAnyGrave' | 'exiledToGrave' | 'exileCtrlOrGrave' | 'exileFromHand' | 'exile' | 'subCounter' | 'addCounter' | 'tapXType' | 'untapXType' | 'return' | 'mill' | 'gainLife' | 'unattach' | 'reveal' | 'energy' | 'draw' | 'exert' | 'removeAnyCounter' | 'exileFromTop' | 'waterbend' | 'tapPower' | 'collectEvidence' | 'blight' | 'rollDice' | 'behold' | 'forage' | 'revealChosen' | 'damageYou' | 'graveToBottom' | 'handToTop' | 'addMana' | 'flipCoin' | 'exileFromStack' | 'gainControl';
   n: string; // count expression (int or 'X')
   filter?: string; // valid-card filter ('CARDNAME' => self)
   desc?: string;
@@ -99,6 +99,8 @@ export function parseCosts(cost: string | undefined): ParsedCosts {
         case 'GainLife': part('gainLife'); break;
         case 'Unattach': out.parts.push({ t: 'unattach', n: '1', raw: tok }); break;
         case 'PayEnergy': part('energy'); break;
+        // "{6}, roll a d8: monstrosity X" (Clay Golem): RollDice<count/sides/X>
+        case 'RollDice': out.parts.push({ t: 'rollDice', n: a[1] ?? '6', raw: tok }); break;
         case 'Reveal': part('reveal', { filter: (a[1] ?? 'Card').replace(/;/g, ','), desc: a[2] }); break;
         // "choose a creature you control or reveal a creature card from your hand" (Monstrous Emergence)
         case 'RevealOrChoose': part('reveal', { filter: (a[1] ?? 'Card').replace(/;/g, ','), desc: a[2], orChoose: true }); break;
@@ -430,6 +432,15 @@ export function* payParts(g: G, ctrl: PlayerId, source: GameObject | undefined, 
           if (useFood) emit(g, { type: 'Sacrificed', card: moved?.id, oldId: o.id, player: ctrl, cardLki: g.s.lki[o.id] });
         }
         g.log(`${g.pn(ctrl)} forages (${useFood ? 'sacrifices a Food' : 'exiles three cards from graveyard'}).`);
+        break;
+      }
+      case 'rollDice': {
+        const roll = 1 + g.int(n);
+        scratch.rolledX = roll;
+        (g.s.turnInfo.tally ??= {})[`roll:${ctrl}`] = (g.s.turnInfo.tally[`roll:${ctrl}`] ?? 0) + 1;
+        emit(g, { type: 'RolledDie', player: ctrl, amount: roll, extra: { sides: n } });
+        emit(g, { type: 'RolledDieOnce', player: ctrl, amount: roll });
+        g.log(`${g.pn(ctrl)} rolls a d${n}: ${roll}.`, { kind: 'game', player: ctrl });
         break;
       }
       case 'blight': {
