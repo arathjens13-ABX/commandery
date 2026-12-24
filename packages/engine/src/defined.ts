@@ -323,7 +323,8 @@ export function resolveDefined(ctx: Ctx, def: string | undefined, ownTargets?: T
       case 'SourceFirstSpell': { const o = ctx.source ? g.obj(ctx.source.id) : undefined; if (o && o.zone === 'stack') out.objects.push(o); break; }
       case 'TriggeredCauser': { const c = ev?.extra?.causer; if (typeof c === 'string') out.players.push(c); break; }
       case 'TriggeredPlayer': case 'TriggeredActivator': case 'TriggeredCardController.': if (ev?.player) out.players.push(ev.player); break;
-      case 'TriggeredSourceCard': case 'TriggeredSource': case 'TriggeredSourceLKICopy': case 'TriggeredSources': if (ev?.source) { const o = objOrLki(ctx, ev.source); if (o) out.objects.push(o); } break;
+      case 'TriggeredSourceCard': case 'TriggeredSource': case 'TriggeredSourceLKICopy': if (ev?.source) { const o = objOrLki(ctx, ev.source); if (o) out.objects.push(o); } break;
+      case 'TriggeredSources': for (const id of new Set((ev?.extra?.sources as string[] | undefined) ?? (ev?.source ? [ev.source] : []))) { const o = objOrLki(ctx, id); if (o) out.objects.push(o); } break;
       case 'TriggeredSourceController': if (ev?.source) { const o = objOrLki(ctx, ev.source); if (o) out.players.push(o.controller); } break;
       case 'TriggeredTarget': case 'TriggeredTargets': case 'TriggeredTargetLKICopy': if (ev?.target) refToResult(ctx, [ev.target], out); break;
       case 'ReplacedSource': { const id = (ctx.event as { source?: string } | undefined)?.source; const o = id ? objOrLki(ctx, id) : undefined; if (o) out.objects.push(o); break; }
@@ -332,6 +333,8 @@ export function resolveDefined(ctx: Ctx, def: string | undefined, ownTargets?: T
       case 'ShieldEffectTarget': { const t = ctx.scratch.shieldTarget as { kind: string; id: string } | undefined; if (t?.kind === 'player') out.players.push(t.id as never); else if (t) { const o = g.obj(t.id); if (o) out.objects.push(o); } break; }
       case 'TriggeredAttackedTarget':
       case 'TriggeredDefender': case 'TriggeredDefendingPlayer': {
+        // a combat damage trigger has no defender of its own: the damaged player is the defending player
+        if (!ev?.defender && ev?.isCombat && ev.target?.kind === 'player') out.players.push(ev.target.id);
         if (ev?.defender) {
           if (ev.defender.kind === 'player') out.players.push(ev.defender.id);
           else { const o = objOrLki(ctx, ev.defender.id); if (o) { if (d !== 'TriggeredDefendingPlayer') out.objects.push(o); else out.players.push(o.controller); } }
