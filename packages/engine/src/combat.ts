@@ -220,7 +220,9 @@ function* payAttackTaxes(g: G, ap: PlayerId, declared: CombatAttacker[]): Gen<vo
       const cost = (sc.st.params.Cost ?? '0').trim();
       const ctx = ctxForSource(g, sc.source, sc.svars);
       let n: number | undefined;
-      if (/^\d+$/.test(cost)) n = parseInt(cost, 10);
+      // "pays {X}, where X is the number of counters on that creature" (Nils, Discipline Enforcer)
+      if (sc.st.params.RememberingAttacker === 'True') n = Object.values(o.counters).reduce((a, b) => a + Math.max(0, b), 0);
+      else if (/^\d+$/.test(cost)) n = parseInt(cost, 10);
       else if (/^[A-Za-z]\w*$/.test(cost) && sc.svars[cost] !== undefined) { try { n = evalNum(ctx, sc.svars[cost]); } catch { n = undefined; } }
       if (n !== undefined) { if (n > 0) { generic += n; genericIds.add(a.id); perId.set(a.id, (perId.get(a.id) ?? 0) + n); } }
       else other.push({ id: a.id, cost, sc });
