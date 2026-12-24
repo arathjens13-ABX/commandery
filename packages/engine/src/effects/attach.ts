@@ -1,3 +1,4 @@
+import { attachedAs } from '../replacements/turnFaceUp.js';
 import type { ObjectId } from '@commandery/shared';
 import { registerEffect } from '../registry.js';
 import { attachTo, unattached } from '../ops.js';
@@ -66,7 +67,9 @@ registerEffect('Attach', {
       if (ac.subtypes.includes('Aura') && !auraLegal(g, a, target)) continue;
       if (ac.subtypes.includes('Equipment') && !chars(g, target).types.includes('creature')) continue;
       if (!ac.subtypes.includes('Aura') && queryStatic(g, 'CantAttach', a, { to: target })) continue;
+      const moving = a.attachedTo !== target.id;
       attachTo(g, a, target);
+      if (moving) yield* attachedAs(g, a);
       if (p.RememberAttached === 'True' && !ctx.remembered.includes(target.id)) ctx.remembered.push(target.id);
       g.log(`${g.r(a)} becomes attached to ${g.r(target)}.`);
     }
