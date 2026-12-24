@@ -137,15 +137,17 @@ registerEffect('ChooseCard', {
 });
 
 registerEffect('ChoosePlayer', {
-  handledParams: ['Choices', 'ChoiceTitle', 'Random', 'RememberChosen', 'Secretly', 'Optional', 'DontNotify'],
+  handledParams: ['Choices', 'ChoiceTitle', 'Random', 'RememberChosen', 'Secretly', 'Optional', 'DontNotify', 'ChooseSubAbility', 'CantChooseSubAbility'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;
+    // "choose an opponent ... If you can't, tap it" (Territorial Hellkite)
+    const branch = function* (name: string | undefined) { const sub = svarAbility(ctx.svars, name); if (sub) yield* runChain(ctx, sub, name!, ctx.targets); };
     for (const who of choosers(ctx, p.Defined)) {
       const fc = filterCtxOf(ctx);
       // "choose target player and another target player" (Cruel Entertainment): pick among this ability's own targets
       const cands = g.alivePlayers().map((x) => x.id).filter((id) => !p.Choices || (p.Choices === 'ThisTargetedPlayer' ? ctx.targets.some((t) => t.kind === 'player' && t.id === id) : matchesFilter({ ...fc, controller: ctx.controller }, p.Choices, id)));
-      if (!cands.length) continue;
+      if (!cands.length) { yield* branch(p.CantChooseSubAbility); continue; }
       let pick: PlayerId;
       // "you may choose a player" (Multiple Choice)
       if (p.Optional === 'True') {
@@ -162,6 +164,7 @@ registerEffect('ChoosePlayer', {
       if (ctx.source) { ctx.source.chosen.player = pick; const sp = (ctx.source.special ??= {}); if (p.Secretly === 'True') sp.secretChoice = true; else delete sp.secretChoice; }
       if (p.RememberChosen === 'True') ctx.remembered.push('p:' + pick);
       g.log(p.Secretly === 'True' ? `${g.pn(who)} secretly chooses a player.` : `${g.pn(who)} chooses ${g.pn(pick)}.`);
+      yield* branch(p.ChooseSubAbility);
     }
   },
 });
