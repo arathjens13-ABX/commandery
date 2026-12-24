@@ -626,7 +626,7 @@ export function* drawCards(g: G, player: PlayerId, n: number): Gen<GameObject[]>
         continue;
       }
     }
-    const top = lib[lib.length - 1];
+    const top = queryStatic(g, 'DrawFromBottom', player) ? lib[0] : lib[lib.length - 1];
     const o = yield* moveObject(g, top, 'hand', { cause: 'draw' });
     if (o) {
       o.drawnTurn = g.s.turn;

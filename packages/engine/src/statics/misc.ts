@@ -285,3 +285,8 @@ registerStatic('UnspentMana', {
     return t === undefined || t.toLowerCase() === String(extra?.mana ?? '').toLowerCase();
   },
 });
+
+// "You draw cards from the bottom of your library rather than the top" (River Song): read by ops.drawCards
+registerStatic('DrawFromBottom', { handledParams: ['ValidPlayer', ...COND], applies(sc, subject) { return typeof subject === 'string' && matchSubject(sc, 'ValidPlayer', subject); } });
+// read by radiation.ts
+registerStatic('GainLifeRadiation', { handledParams: ['ValidPlayer', ...COND], applies(sc, subject) { return typeof subject === 'string' && matchSubject(sc, 'ValidPlayer', subject); } });
