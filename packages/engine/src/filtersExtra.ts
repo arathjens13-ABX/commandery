@@ -1,3 +1,4 @@
+import { queryStatic } from './statics.js';
 // Additional Forge filter props (WS-C1). Each prop here has real semantics; unknown ones stay unregistered so cards report them.
 import { registerFilterProp, registerFilterPropPrefix } from './registry.js';
 import { matchesFilter, definedSetHas, DEFINED_WORDS, definedSet, isPlayerCand, charsOf, asObject as obj, type FilterCtx } from './filters.js';
@@ -588,3 +589,9 @@ r('Above', (fc, c) => { const me = graveAt(fc, fc.source?.id), x = graveAt(fc, t
 r('DirectlyAbove', (fc, c) => { const me = graveAt(fc, fc.source?.id), x = graveAt(fc, typeof c === 'string' ? c : c.id); return !!me && !!x && x.o.owner === me.o.owner && x.i === me.i + 1; });
 r('ThisTurnCast', (fc, c) => { const o = typeof c === 'string' ? undefined : c; return !!o?.cast && fc.g.s.turnInfo.entered.some((e) => e.id === o.id); });
 r('FortifiedBy', (fc, c) => { const o = typeof c === 'string' ? undefined : c; const src = fc.source; return !!o && !!src && (src.attachedTo === o.id || (src.lastAttachedTo === o.id && !fc.g.s.objects[o.id])); });
+
+// excluded while targets are chosen (targeting.ts otherThanParent)
+r('NotDefinedParentTarget', () => true);
+// Staff Room: "turn it face up if it can be", "put a counter on it if it can have one"
+r('canBeTurnedFaceUp', (fc, c) => { const o = obj(c); if (!o?.faceDown) return false; const f = fc.g.def(o)?.faces[0]; return !!f && ((f.types.cardTypes.includes('Creature') && !!f.manaCost) || f.keywords.some((k) => /^(Morph|Megamorph|Disguise)\b/.test(k))); });
+registerFilterPropPrefix('canReceiveCounters ', (fc, c, arg) => { const o = obj(c); return !!o && o.zone === 'battlefield' && !queryStatic(fc.g, 'CantPutCounter', o, { counter: arg }); });
