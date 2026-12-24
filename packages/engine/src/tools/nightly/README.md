@@ -20,6 +20,7 @@ result, so a mismatch is only listed when it happens in at least 2 games and in 
 
 **Entries.** One per root cause, listing the cards. A new problem is retried at once: the same game again, then three games built
 around the card. When the code changes, open entries are re-tested and close themselves; they reopen if the problem returns.
-Entries that could not be reproduced close after 5 nights without a sighting. Put `N12 reason` in `ignore.txt` to hide a non-bug.
+Entries that were hard to trigger
+move to "Probably fixed" and close after 5 nights without a sighting. Put `N12 reason` in `ignore.txt` to hide a non-bug.
 
 Files: `run.ts` (workers, scheduling), `play.ts` (one game), `checks.ts` (what counts as wrong), `decks.ts`, `store.ts` (the list).

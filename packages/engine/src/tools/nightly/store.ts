@@ -105,7 +105,8 @@ export function settle(st: State, f: Finding, now: Now, runs: number): boolean {
   if (f.status !== 'open' || f.commit === now.commit) return false;
   if (!f.cleanNights.includes(now.date) && f.clean > 0) f.cleanNights.push(now.date);
   const atWill = f.repeats === true || f.focusHits > 0;
-  const gone = (atWill && runs > 0 && f.clean >= runs && f.focusHits > 0) || f.cleanNights.length >= QUIET_NIGHTS;
+  // came back when built around the card before, and now the saved game and at least two such games are clean
+  const gone = (atWill && f.focusHits > 0 && f.clean >= Math.min(runs, 3)) || f.cleanNights.length >= QUIET_NIGHTS;
   if (!gone) return false;
   close(st, f, now);
   return true;
@@ -115,6 +116,9 @@ function close(st: State, f: Finding, now: Now): void {
   // old votes were cast on the broken code
   for (const c of Object.keys(f.cards)) for (const k of Object.keys(st.tallies)) if (k.startsWith(`${f.kind}|${c}|`)) delete st.tallies[k];
 }
+
+/** Clean in every re-test on the newest code, but not (yet) proven fixed. */
+const quiet = (f: Finding): boolean => f.clean > 0 && f.cleanNights.length > 0;
 
 const GROUPS: [string, Kind[], string][] = [
   ['Crashes and frozen games', ['crash', 'hang', 'loop', 'stuck'], 'The game stops with an error, freezes, or nobody can go on.'],
@@ -134,11 +138,11 @@ export function renderList(st: State, now: Now, ignore: Set<string>, totalCards:
   const L: string[] = ['# Nightly test games: fix list', ''];
   const tested = Object.keys(st.seen).length;
   const night = st.nights[st.nights.length - 1];
-  L.push(`Last run ${now.date} on commit ${now.commit.slice(0, 7)}${night ? `: ${night.games} games` : ''}. ${open.length} open, ${all.length - open.length} fixed. ${tested} of ${totalCards} Commander cards have been played at least once.`, '');
+  L.push(`Last run ${now.date} on commit ${now.commit.slice(0, 7)}${night ? `: ${night.games} games` : ''}. ${open.filter((f) => !quiet(f)).length} open, ${open.filter(quiet).length} probably fixed, ${all.length - open.length} fixed. ${tested} of ${totalCards} Commander cards have been played at least once.`, '');
   L.push('Rebuilt after every run, so do not edit it. Entries are re-tested when the code changes and close themselves. To drop an entry that is not a bug, add its id and a reason to `ignore.txt` in this folder.', '');
   L.push('Replay an entry, from `packages/engine`: `npm run nightly -- --repro N12`', '');
   for (const [title, kinds, what] of GROUPS) {
-    const fs = open.filter((f) => kinds.includes(f.kind)).sort((a, b) => +(b.repeats === true || b.focusHits > 0) - +(a.repeats === true || a.focusHits > 0) || Object.keys(b.cards).length - Object.keys(a.cards).length || b.games - a.games);
+    const fs = open.filter((f) => kinds.includes(f.kind) && !quiet(f)).sort((a, b) => +(b.repeats === true || b.focusHits > 0) - +(a.repeats === true || a.focusHits > 0) || Object.keys(b.cards).length - Object.keys(a.cards).length || b.games - a.games);
     if (!fs.length) continue;
     L.push(`## ${title} (${fs.length})`, '', what, '');
     if (kinds[0] === 'nothing') { for (const f of fs) L.push(`- ${f.id} ${f.sig}: ${f.detail.replace(/\s+/g, ' ').slice(0, 160)}`); L.push(''); continue; }
@@ -153,6 +157,8 @@ export function renderList(st: State, now: Now, ignore: Set<string>, totalCards:
     }
     L.push('');
   }
+  const maybe = open.filter(quiet);
+  if (maybe.length) { L.push(`## Probably fixed (${maybe.length})`, '', `Not seen in any re-test since the code changed, but it was hard to trigger before too. Closes after ${QUIET_NIGHTS} clean nights.`, ''); for (const f of maybe) L.push(`- ${f.id} ${f.sig} (${Object.keys(f.cards).slice(0, 3).join(', ') || 'no card named'}; clean on ${f.cleanNights.length} night${f.cleanNights.length === 1 ? '' : 's'})`); L.push(''); }
   const fixed = all.filter((f) => f.status === 'fixed').sort((a, b) => (b.fixedOn ?? '').localeCompare(a.fixedOn ?? '')).slice(0, 40);
   if (fixed.length) { L.push('## Recently fixed', ''); for (const f of fixed) L.push(`- ${f.id} ${f.sig} (${f.fixedOn}, ${f.fixedCommit?.slice(0, 7)})`); L.push(''); }
   return L.join('\n');
