@@ -10,8 +10,10 @@ registerEffect('Proliferate', {
   *resolve(ctx, ab) {
     // "proliferate a number of times equal to …" (Expand the Sphere)
     const times = applyVarReplacements(ctx.g, 'Proliferate', ctx.controller, { Num: Math.max(0, num(ctx, ab, 'Amount', 1)) }).Num;
-    for (let t = 0; t < times; t++) yield* proliferateOnce(ctx);
-    emit(ctx.g, { type: 'Proliferated', player: ctx.controller });
+    for (let t = 0; t < times; t++) {
+      yield* proliferateOnce(ctx);
+      emit(ctx.g, { type: 'Proliferated', player: ctx.controller });
+    }
   },
 });
 

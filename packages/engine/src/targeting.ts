@@ -24,6 +24,11 @@ export interface TargetNeed {
   legal: TargetRef[];
 }
 
+/** The target of an Aura spell. "Enchant creature card in a graveyard" (Animate Dead) looks in graveyards. */
+export function auraTargetAbility(spec: string): ScriptAbility {
+  return { kind: 'SP', api: '__Aura', params: { ValidTgts: spec, ...(/\.inZoneGraveyard\b/.test(spec) ? { TgtZone: 'Graveyard' } : {}) }, raw: '' };
+}
+
 export function targetsRequired(ab: ScriptAbility): boolean {
   return ab.params.ValidTgts !== undefined;
 }

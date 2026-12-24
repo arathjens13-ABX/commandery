@@ -8,7 +8,7 @@ import { keywordName, keywordArg } from './registry.js';
 import { chooseCards } from './effects/util.js';
 import { putCountersOn } from './effects/putCounter.js';
 import { ctxFor, ctxFromItem, runChain, describe, resolveDefinedPlayers } from './resolve.js';
-import { collectNeeds, chooseTargetsFor, recheckTargets, announceTargets } from './targeting.js';
+import { auraTargetAbility, collectNeeds, chooseTargetsFor, recheckTargets, announceTargets } from './targeting.js';
 import { chainOf, svarAbility } from './abilities.js';
 import { moveObject, attachTo, shuffleLibrary } from './ops.js';
 import { queueSyntheticTrigger, emit } from './events.js';
@@ -33,6 +33,8 @@ export function* putPendingTriggers(g: G): Gen<boolean> {
     let mine = s.pending.filter((t) => t.controller === pid);
     if (mine.length === 0) continue;
     s.pending = s.pending.filter((t) => t.controller !== pid);
+    for (const t of mine.filter(isHousekeeping)) yield* keepHouse(g, t);
+    mine = mine.filter((t) => !isHousekeeping(t));
     if (mine.length > 1) mine = yield* orderTriggers(g, pid, mine);
     for (const t of mine) {
       const item = yield* triggerToItem(g, t);
@@ -50,6 +52,18 @@ export function* putPendingTriggers(g: G): Gen<boolean> {
   }
   g.touch();
   return added;
+}
+
+/** Script-internal triggers that only note or forget something. They aren't abilities of the card, so players never see them. */
+const isHousekeeping = (t: PendingTrigger): boolean => t.trigger.params.Static === 'True' && !t.ability.params.SubAbility && ['Cleanup', 'Bookkeeping', 'StoreSVar'].includes(t.ability.api);
+function* keepHouse(g: G, t: PendingTrigger): Gen<void> {
+  const source = g.obj(t.source);
+  const sourceLki = g.s.lki[t.source];
+  // forgetting what a card remembered as it leaves: the card is a new object by now, and its other triggers may still need the list
+  if (!source && t.ability.api === 'Cleanup') return;
+  const ctx = ctxFor(g, { controller: t.controller, source, sourceName: source ? safeName(g, source) : '?', svars: t.svars, event: t.event, trigger: t.trigger, remembered: t.remembered });
+  if (!source && sourceLki) ctx.sourceLki = sourceLki;
+  yield* runChain(ctx, t.ability);
 }
 
 function* orderTriggers(g: G, pid: string, ts: PendingTrigger[]): Gen<PendingTrigger[]> {
@@ -95,7 +109,10 @@ function* triggerToItem(g: G, t: PendingTrigger): Gen<StackItem | null> {
     if (r === 'fail' || r === null) return null;
     targets = r;
   }
-  const text = t.desc ? cleanText(t.desc, { name: ctx.sourceName, ability: describe(ctx, t.ability), base: t.ability.params.SpellDescription }) : describe(ctx, t.ability);
+  // a modal trigger reads as the mode(s) chosen for it ("When Deceiver Exarch enters, untap target permanent you control")
+  const chosen = modes.map((m) => svarAbility(t.svars, m)).map((a) => (a ? describe(ctx, a) : '')).filter(Boolean).map((d) => d.replace(/[.\s]+$/, '')).join('; ');
+  const does = describe(ctx, t.ability) || (chosen && chosen[0].toLowerCase() + chosen.slice(1));
+  const text = t.desc ? cleanText(t.desc, { name: ctx.sourceName, ability: does, base: t.ability.params.SpellDescription }) : describe(ctx, t.ability);
   return {
     id: g.newMiscId('a'), kind: 'triggered', sourceId: t.source, sourceName: ctx.sourceName, controller: t.controller, ability: t.ability, svars: t.svars, targets,
     x: 0, modes, kicked: 0, isCopy: false, text, event: t.event, trigger: t.trigger, remembered, sourceLki: g.s.lki[t.source],
@@ -223,7 +240,7 @@ function* resolveSpell(g: G, item: StackItem, ctx: ReturnType<typeof ctxFromItem
   }
   // Bestow (702.103e): with an illegal target it resolves as an enchantment creature spell instead (checked below)
   const bestow = item.alt === 'bestow' || item.alt === 'mutate';
-  if (item.targets['__aura'] && !bestow) chain.push({ key: '__aura', ab: { kind: 'SP', api: '__Aura', params: { ValidTgts: auraSpecOf(c) }, raw: '' } });
+  if (item.targets['__aura'] && !bestow) chain.push({ key: '__aura', ab: auraTargetAbility(auraSpecOf(c)) });
   const { fizzled } = recheckTargets(ctx, chain);
   // CantFizzle$: the rest still happens with its target gone (Gilded Drake sacrifices itself)
   if (fizzled && !chain.some((e) => e.ab.params.CantFizzle === 'True')) {

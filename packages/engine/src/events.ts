@@ -69,7 +69,7 @@ export function emit(g: G, ev: GameEvent, lookback?: LKI[]): void {
   // "when you sacrifice CARDNAME" looks back too (Foul Emissary)
   if (ev.type === 'Sacrificed' && ev.cardLki && ev.oldId) add(ev.cardLki.obj, ev.cardLki);
   // permanents that left the battlefield at the same time as this one still "see" it (leaves-the-battlefield abilities look back in time, 603.10a)
-  if (lookback && ev.type === 'ChangesZone' && ev.from === 'battlefield') for (const l of lookback) add(l.obj, l);
+  if (lookback && ((ev.type === 'ChangesZone' && ev.from === 'battlefield') || ev.type === 'Sacrificed')) for (const l of lookback) add(l.obj, l);
   if (ev.type === 'ChangesZone' || ev.type === 'SpellCast' || ev.type === 'Drawn' || ev.type === 'Phase' || ev.type === 'Discarded') {
     for (const p of s.seatOrder) for (const z of ['hand', 'graveyard', 'exile'] as const) for (const id of s.lists[p][z]) {
       const o = s.objects[id];
@@ -145,7 +145,7 @@ export function emit(g: G, ev: GameEvent, lookback?: LKI[]): void {
       if (!handler) continue;
       // NextTurn$ True: "at the beginning of the next turn's upkeep" never fires in the turn it was created
       if (d.params.NextTurn === 'True' && s.turn <= d.turn) continue;
-      const srcObj = d.source ? s.objects[d.source] ?? d.lki?.obj : undefined;
+      const srcObj = d.source ? s.objects[d.source] ?? d.lki?.obj ?? s.lki[d.source]?.obj : undefined;
       const fake = srcObj ?? firstObj(g);
       if (!fake) continue;
       const trig: ScriptAbility = { kind: 'T', api: d.mode, params: d.params, raw: '' };
@@ -153,7 +153,7 @@ export function emit(g: G, ev: GameEvent, lookback?: LKI[]): void {
       if (!matchesEvent(handler, tc, ev)) continue;
       s.pending.push({
         id: ++s.nextMisc, source: d.source ?? fake.id, lki: d.lki, controller: d.controller, ability: d.execute, trigger: trig, svars: d.svars, event: ev,
-        isDelayed: true, remembered: [...d.remembered], desc: d.params.TriggerDescription,
+        isDelayed: true, remembered: [...d.remembered], desc: d.params.TriggerDescription ?? d.params.SpellDescription,
       });
       if (d.oneShot) s.delayed = s.delayed.filter((x) => x.id !== d.id);
     }

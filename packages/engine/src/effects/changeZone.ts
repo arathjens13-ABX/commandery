@@ -306,6 +306,12 @@ registerEffect('ChangeZone', {
       // hidden -> hidden moves (e.g. Brainstorm's hand -> library) must never publish the card's identity
       const hiddenMove = (dest === 'hand' || dest === 'library') && origins.some((z) => z === 'hand' || z === 'library');
       for (const m of moved) g.log(hiddenMove ? `A card moves to the ${dest}.` : `${g.r(m)} moves to the ${dest}.`);
+      // "the owner of target permanent shuffles it into their library" (Chaos Warp): the place it was put must not stay known
+      if (p.Shuffle === 'True' && (dest === 'library' || origins.includes('library'))) {
+        const libs = new Set(objs.map((o) => o.owner));
+        if (origins.includes('library') && !libs.size) libs.add(ctx.controller);
+        for (const pl of libs) if (g.player(pl).status === 'playing') shuffleLibrary(g, pl);
+      }
       return;
     }
     // search / choose mode
@@ -315,6 +321,8 @@ registerEffect('ChangeZone', {
     const theyPick = targetsPlayers && !p.DefinedPlayer && /^target (player|opponent) (returns|searches|puts|exiles|shuffles|discards)/i.test(p.SpellDescription ?? '');
     const chooser: PlayerId = p.Chooser ? resolveDefined(ctx, p.Chooser).players[0] ?? ctx.controller : owners[0] === undefined ? ctx.controller : (p.DefinedPlayer || theyPick ? owners[0] : ctx.controller);
     if (targetsPlayers && !owners.length) return;
+    // the wording for prompts: "creature with mana value 3", with X worked out and without "you control" for cards in hidden zones
+    const kindText = (spec: string | undefined) => describeFilter(spec?.replace(/\b((?:cmc|power|toughness)(?:LE|LT|GE|GT|EQ))X\b/g, (_m, k: string) => k + evalNum(ctx, 'X')), 'card', origins.includes('battlefield'));
     for (const owner of owners.length ? owners : [ctx.controller]) {
       const searcher = !p.Chooser && (p.DefinedPlayer || theyPick) ? owner : chooser;
       const fc = filterCtxFor(g, p.DefinedPlayer || theyPick ? owner : chooser, ctx.source, ctx.svars);
@@ -354,15 +362,15 @@ registerEffect('ChangeZone', {
       const where = origins.length === 1 && origins[0] === 'battlefield' && dest === 'hand' ? ' to return to its owner\'s hand' : '';
       let chosen: GameObject[];
       if (kinds.length) {
-        const rule = slotsRule(cands, kinds.map((k) => describeFilter(k)), (o, i) => matchesFilter(fc, kinds[i], o));
-        chosen = yield* chooseCards(ctx, picker, cands, mandatory ? maxN : 0, maxN, chooseCardsPrompt(maxN, kinds.map((k) => describeFilter(k)).join(' and/or ')) + where, 'other', rule);
+        const rule = slotsRule(cands, kinds.map((k) => kindText(k)), (o, i) => matchesFilter(fc, kinds[i], o));
+        chosen = yield* chooseCards(ctx, picker, cands, mandatory ? maxN : 0, maxN, chooseCardsPrompt(maxN, kinds.map((k) => kindText(k)).join(' and/or ')) + where, 'other', rule);
       } else if (p.ShareLandType === 'True' && maxN > 1) {
         // Myriad Landscape: "up to two basic land cards that share a land type"
         const keys = Object.fromEntries(cands.map((o) => [o.id, chars(g, o).subtypes.filter((t) => LAND_TYPES.has(t))]));
-        chosen = yield* chooseCards(ctx, picker, cands, min, maxN, chooseCardsPrompt(maxN, p.ChangeTypeDesc ?? describeFilter(p.ChangeType)), 'other', { text: 'They must share a land type', share: { what: 'land type', keys } });
+        chosen = yield* chooseCards(ctx, picker, cands, min, maxN, chooseCardsPrompt(maxN, p.ChangeTypeDesc ?? kindText(p.ChangeType)), 'other', { text: 'They must share a land type', share: { what: 'land type', keys } });
       } else if (differ && maxN > 1) {
         // "up to three Aura cards with different names"
-        chosen = yield* chooseCards(ctx, picker, cands, min, maxN, chooseCardsPrompt(maxN, p.ChangeTypeDesc ?? describeFilter(p.ChangeType)), 'other', distinctRule(g, cands, differ));
+        chosen = yield* chooseCards(ctx, picker, cands, min, maxN, chooseCardsPrompt(maxN, p.ChangeTypeDesc ?? kindText(p.ChangeType)), 'other', distinctRule(g, cands, differ));
       } else if (p.SameNameAsEach !== undefined) {
         // "for each creature you control, you may search for a creature card with that name" (Doubling Chant)
         const spec = p.SameNameAsEach;
@@ -377,8 +385,8 @@ registerEffect('ChangeZone', {
       } else if (p.WithTotalCMC || p.WithTotalPower) {
         const what = p.WithTotalCMC ? 'mana value' : 'power';
         const rule = totalRule(g, cands, what, num(ctx, ab, p.WithTotalCMC ? 'WithTotalCMC' : 'WithTotalPower', 0));
-        chosen = yield* chooseCards(ctx, picker, cands, 0, maxN, p.SelectPrompt ?? chooseCardsPrompt(maxN, p.ChangeTypeDesc ?? describeFilter(p.ChangeType)) + where, 'other', rule);
-      } else chosen = yield* chooseCards(ctx, picker, cands, min, maxN, p.SelectPrompt ?? chooseCardsPrompt(maxN, p.ChangeTypeDesc ?? describeFilter(p.ChangeType)) + where);
+        chosen = yield* chooseCards(ctx, picker, cands, 0, maxN, p.SelectPrompt ?? chooseCardsPrompt(maxN, p.ChangeTypeDesc ?? kindText(p.ChangeType)) + where, 'other', rule);
+      } else chosen = yield* chooseCards(ctx, picker, cands, min, maxN, p.SelectPrompt ?? chooseCardsPrompt(maxN, p.ChangeTypeDesc ?? kindText(p.ChangeType)) + where);
       // "any number of cards with four or more card types among them" (Winter): fewer types means nothing is exiled
       if (p.WithTotalCardTypes && new Set(chosen.flatMap((o) => chars(g, o).types)).size < num(ctx, ab, 'WithTotalCardTypes', 0)) chosen = [];
       // "Whenever an opponent searches their library" (Archivist of Oghma, Ob Nixilis)
@@ -386,7 +394,9 @@ registerEffect('ChangeZone', {
       // "for each opponent who searches their library this way" (Tempt with Discovery, Prishe's Wanderings)
       if (fromLibrary && p.RememberSearcher === 'True' && !ctx.remembered.includes('p:' + searcher)) ctx.remembered.push('p:' + searcher);
       if (fromLibrary && !knownCards) g.log(`${g.pn(searcher)} searches ${searcher === owner ? 'their' : g.pn(owner) + "'s"} library.`);
-      if (chosen.length && (p.Reveal === 'True' || (dest !== 'hand' && dest !== 'battlefield' && p.NoReveal !== 'True' && false))) {
+      // a found card that had to be of some kind is shown, to prove it (701.19d); a search for just "a card" stays secret
+      const proves = fromLibrary && !knownCards && (dest === 'hand' || dest === 'library') && p.NoReveal !== 'True' && !/^(Card)?$/.test(p.ChangeType ?? '');
+      if (chosen.length && (p.Reveal === 'True' || proves)) {
         g.s.revealed.push({ id: ++g.s.nextReveal, cards: chosen.map((o) => o.id), by: searcher, to: 'all', reason: ctx.sourceName });
         g.log(`${g.pn(searcher)} reveals ${chosen.map((o) => g.r(o)).join(', ')}.`);
       }

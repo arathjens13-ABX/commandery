@@ -58,6 +58,11 @@ on('isDamaged', (_fc, o) => o.damage > 0);
 on('DamagedByCard', (fc, o) => !!fc.source && damagers(fc, o).includes(fc.source.id));
 on('DamagedByGiant', (fc, o) => damagers(fc, o).some((id) => matchesId(fc, id, 'Giant')));
 on('DamagedBySpider', (fc, o) => damagers(fc, o).some((id) => matchesId(fc, id, 'Spider')));
+onArg('DamagedByYour ', (fc, o, arg) => damagers(fc, o).some((id) => {
+  const d = byId(fc, id);
+  if (!d || d.controller !== fc.controller) return false;
+  return arg.split('|').some((w) => (w === 'Spell' ? matchesFilter(fc, 'Instant,Sorcery', d) : matchesFilter(fc, w, d)));
+}));
 on('DamagedBy Enchanted', (fc, o) => typeof fc.source?.attachedTo === 'string' && damagers(fc, o).includes(fc.source.attachedTo));
 on('DamagedBy Equipped', (fc, o) => typeof fc.source?.attachedTo === 'string' && damagers(fc, o).includes(fc.source.attachedTo));
 on('DamagedBy Remembered', (fc, o) => damagers(fc, o).some((id) => remembers(fc, id)));

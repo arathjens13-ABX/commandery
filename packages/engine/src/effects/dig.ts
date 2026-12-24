@@ -36,7 +36,7 @@ registerEffect('Dig', {
       if (p.Reveal === 'True') {
         g.s.revealed.push({ id: ++g.s.nextReveal, cards: top.map((o) => o.id), by: pl, to: 'all', reason: ctx.sourceName });
         g.log(`${g.pn(pl)} reveals ${top.map((o) => g.r(o)).join(', ')}.`);
-      } else g.log(`${g.pn(pl)} looks at the top ${top.length} card${top.length > 1 ? 's' : ''} of their library.`);
+      } else g.log(`${g.pn(ctx.controller)} looks at the top ${top.length === 1 ? 'card' : `${top.length} cards`} of ${pl === ctx.controller ? 'their' : `${g.pn(pl)}'s`} library.`);
       // "its controller looks at the top card of that opponent's library" (Gonti, Night Minister)
       if (p.ForceReveal) for (const viewer of resolveDefined(ctx, p.ForceReveal).players) g.s.revealed.push({ id: ++g.s.nextReveal, cards: top.map((o) => o.id), by: pl, to: [viewer], reason: ctx.sourceName });
       const fc = filterCtxFor(g, pl, ctx.source, ctx.svars); fc.event = ctx.event;

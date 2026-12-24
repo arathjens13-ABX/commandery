@@ -16,7 +16,7 @@ import { solveCost, type SolverSource } from './manaSolver.js';
 import { getStatic, getEffect, getKeyword, keywordName, keywordArg } from './registry.js';
 import { castSpecial } from './effects/play.js';
 import { ctxFor, runChain, describe } from './resolve.js';
-import { collectNeeds, chooseTargetsFor, announceTargets } from './targeting.js';
+import { auraTargetAbility, collectNeeds, chooseTargetsFor, announceTargets } from './targeting.js';
 import type { CostStrike } from './statics/costs.js';
 import { moveObject, tapObject, loseLife, addCounters, newObject } from './ops.js';
 import { filterCtxFor, matchesFilter, withRemembered } from './filters.js';
@@ -1604,9 +1604,18 @@ export function* performSpecial(g: G, player: PlayerId, act: ActionAux): Gen<boo
   return true;
 }
 
+/** "Put a counter on it; Destroy target creature" for a modal ability: its chosen modes, or all of them while it is only on offer. */
+function modesText(svars: Record<string, string>, ab: ScriptAbility, modes?: string[]): string | undefined {
+  if (ab.api !== 'Charm') return undefined;
+  const names = modes ?? (ab.params.Choices ?? '').split(',').map((n) => n.trim());
+  const texts = names.map((n) => svarAbility(svars, n)?.params.SpellDescription).filter(Boolean);
+  if (!texts.length) return undefined;
+  return modes ? texts.join(' ') : `Choose ${ab.params.CharmNum && ab.params.CharmNum !== '1' ? 'modes' : 'one'}: ${texts.map((x) => x!.replace(/\.$/, '')).join(' / ')}`;
+}
+
 function abilityLabel(g: G, o: GameObject, ab: ScriptAbility): string {
-  const d = ab.params.SpellDescription ?? ab.params.StackDescription ?? ab.api;
-  return `${g.nameOf(o)}: ${cleanText(d, { name: g.nameOf(o), base: ab.params.SpellDescription }).slice(0, 120).replace(/\{[^}]*$/, '')}`;
+  const d = ab.params.SpellDescription ?? ab.params.StackDescription ?? modesText(chars(g, o).svars, ab) ?? ab.api;
+  return `${g.nameOf(o)}: ${cleanText(d, { name: g.nameOf(o), base: ab.params.SpellDescription }).slice(0, ab.api === 'Charm' ? 240 : 120).replace(/\{[^}]*$/, '')}`;
 }
 function costTextOf(ab: ScriptAbility, pc: ParsedCosts): string {
   const bits: string[] = [];
@@ -1625,7 +1634,7 @@ function hasLegalTargetsToCast(g: G, player: PlayerId, o: GameObject, opt: CastO
   const needs = collectNeeds(ctx, root);
   const aura = opt.alt === 'bestow' ? 'Creature' : opt.alt === 'mutate' ? 'Creature.nonHuman+YouOwn' : auraSpec(fc);
   if (aura && root.api === '__Permanent') {
-    const ab: ScriptAbility = { kind: 'SP', api: '__Aura', params: { ValidTgts: aura }, raw: '' };
+    const ab = auraTargetAbility(aura);
     needs.push(...collectNeeds(ctx, ab));
   }
   return needs.every((n) => n.legal.length >= n.min);
@@ -2080,7 +2089,7 @@ export function* castSpell(g: G, player: PlayerId, objId: ObjectId, optionKey: n
   // Bestow (702.103): cast as an Aura spell with enchant creature
   const aura = opt.alt === 'bestow' ? 'Creature' : opt.alt === 'mutate' ? 'Creature.nonHuman+YouOwn' : auraSpec(mc);
   if (aura && root0.api === '__Permanent') {
-    const ab: ScriptAbility = { kind: 'SP', api: '__Aura', params: { ValidTgts: aura }, raw: '' };
+    const ab = auraTargetAbility(aura);
     needs = needs.concat(collectNeeds(ctx, ab).map((n) => ({ ...n, key: '__aura' })));
   }
   rootForTargets = root0;
@@ -2426,7 +2435,7 @@ export function* activateAbility(g: G, player: PlayerId, objId: ObjectId, abIdx:
   g.saveLki(obj.zone === 'battlefield' || true ? (g.obj(obj.id) ?? obj) : obj, structuredClone(chars(g, g.obj(obj.id) ?? obj)), obj.zone);
   const item: StackItem = {
     id: g.newMiscId('a'), kind: 'activated', sourceId: obj.id, sourceName: g.nameOf(obj), controller: player, ability: ab, svars: { ...c.svars }, targets, x, modes,
-    kicked: 0, isCopy: false, text: describe(ctx, ab), abilityIndex: abIdx, remembered: [...obj.remembered],
+    kicked: 0, isCopy: false, text: describe(ctx, ab) || cleanText(modesText(c.svars, ab, modes) ?? '', { name: g.nameOf(obj) }), abilityIndex: abIdx, remembered: [...obj.remembered],
     manaSpent: spent ? { total: spent.total, colors: spent.colors, ...(spent.kinds ? { kinds: spent.kinds } : {}) } : undefined,
   };
   // activation-time cost info (e.g. sacrificed creature's power for X)

@@ -1,5 +1,6 @@
 // Replacement effects (CR 614). Handlers are registered with registerReplacement(event, handler).
 import type { G } from './core.js';
+import type { ScriptAbility } from '@commandery/shared';
 import type { GameEvent, GameObject } from './state.js';
 import type { Gen } from './util.js';
 import { chars } from './characteristics.js';
@@ -13,6 +14,23 @@ import { UnsupportedDefined } from './defined.js';
 export interface ReplOutcome {
   ev: GameEvent;
   prevented: boolean;
+}
+
+type Step = 'swap' | 'plus' | 'each' | 'times';
+/** When each kind of step comes. Someone getting tokens, counters or life adds first and doubles last (Hardened Scales, then Doubling
+ *  Season); someone being dealt damage has it doubled before anything is added (Torbran with Fiery Emancipation). */
+const ORDERED: Partial<Record<GameEvent['type'], Record<Step, number>>> = {
+  CreateToken: { plus: 0, swap: 1, each: 2, times: 3 },
+  AddCounter: { plus: 0, swap: 1, each: 2, times: 3 },
+  GainLife: { plus: 0, swap: 1, each: 2, times: 3 },
+  DamageDone: { swap: 0, times: 1, each: 2, plus: 3 },
+};
+function stepOf(r: ScriptAbility, svars: Record<string, string>): Step {
+  const sub = svarAbility(svars, r.params.ReplaceWith);
+  if (!sub) return 'swap';
+  if (sub.api === 'ReplaceToken') return sub.params.Type === 'AddToken' ? (sub.params.Amount ? 'plus' : 'each') : (sub.params.Type ?? 'Amount') === 'Amount' ? 'times' : 'swap';
+  const text = Object.values(sub.params).map((v) => svars[v] ?? v).join(' ');
+  return /\/(Twice|Thrice|Times)\b/.test(text) ? 'times' : /\/Plus\b/.test(text) ? 'plus' : 'swap';
 }
 
 export function* applyReplacements(g: G, ev0: GameEvent): Gen<ReplOutcome> {
@@ -32,27 +50,34 @@ export function* applyReplacements(g: G, ev0: GameEvent): Gen<ReplOutcome> {
     // self-replacements first, then by timestamp
     cands.sort((a, b) => (a.id === ev.card ? -1 : 0) - (b.id === ev.card ? -1 : 0) || a.ts - b.ts);
     let applied = false;
-    for (const o of cands) {
-      const c = chars(g, o);
-      for (let i = 0; i < c.replacements.length; i++) {
-        const r = c.replacements[i];
-        if (r.api !== ev.type) continue;
-        const key = `${o.id}#${i}`;
-        if (used.has(key)) continue;
-        const h = getReplacement(r.api);
-        if (!h) continue;
-        // a commander waiting in the command zone replaces nothing unless the line says it works from there
-        const zone = r.params.ActiveZones ?? r.params.EffectZone ?? (o.zone === 'command' && !o.variant && !o.isToken ? 'Battlefield' : undefined);
-        if (zone && !zone.toLowerCase().split(',').includes(o.zone) && !(o.id === ev.card)) continue;
-        if (!zone && o.zone !== 'battlefield' && o.zone !== 'command' && o.id !== ev.card) continue;
-        const rc = { g, source: o, controller: o.controller, repl: r, svars: c.svars };
-        try { if (!conditionOk(ctxForSource(g, o, c.svars), r.params) || !h.applies(rc, ev)) continue; } catch (e) { if (e instanceof UnsupportedValue || e instanceof UnsupportedDefined) continue; throw e; }
-        used.add(key);
-        const res = yield* h.apply(rc, ev);
-        if (res.prevented) return { ev: res.ev, prevented: true };
-        ev = res.ev;
-        applied = true;
-        break;
+    // the affected player orders replacements that add and multiply (616.1): the order that player would want, else by timestamp
+    const ranks = ORDERED[ev.type];
+    const rounds = ranks && cands.some((o) => chars(g, o).replacements.some((r) => r.api === ev.type)) ? [0, 1, 2, 3] : [0];
+    for (const rank of rounds) {
+      for (const o of cands) {
+        const c = chars(g, o);
+        for (let i = 0; i < c.replacements.length; i++) {
+          const r = c.replacements[i];
+          if (r.api !== ev.type) continue;
+          const key = `${o.id}#${i}`;
+          if (used.has(key)) continue;
+          if (ranks && ranks[stepOf(r, c.svars)] !== rank) continue;
+          const h = getReplacement(r.api);
+          if (!h) continue;
+          // a commander waiting in the command zone replaces nothing unless the line says it works from there
+          const zone = r.params.ActiveZones ?? r.params.EffectZone ?? (o.zone === 'command' && !o.variant && !o.isToken ? 'Battlefield' : undefined);
+          if (zone && !zone.toLowerCase().split(',').includes(o.zone) && !(o.id === ev.card)) continue;
+          if (!zone && o.zone !== 'battlefield' && o.zone !== 'command' && o.id !== ev.card) continue;
+          const rc = { g, source: o, controller: o.controller, repl: r, svars: c.svars };
+          try { if (!conditionOk(ctxForSource(g, o, c.svars), r.params) || !h.applies(rc, ev)) continue; } catch (e) { if (e instanceof UnsupportedValue || e instanceof UnsupportedDefined) continue; throw e; }
+          used.add(key);
+          const res = yield* h.apply(rc, ev);
+          if (res.prevented) return { ev: res.ev, prevented: true };
+          ev = res.ev;
+          applied = true;
+          break;
+        }
+        if (applied) break;
       }
       if (applied) break;
     }

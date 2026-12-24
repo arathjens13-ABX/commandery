@@ -293,9 +293,11 @@ export function* offerUnlessCost(ctx: Ctx, payer: PlayerId, costStr: string, wil
     return false;
   }
   if (!mandatory) {
+    // an X that is already settled is shown as its number ("pay 3 life", Tymna)
+    const shown = cs.replace(/<X(?=[/>])/g, (m) => { try { return ctx.svars.X && !/^Count\$xPaid$/.test(ctx.svars.X) ? `<${evalNum(ctx, 'X')}` : m; } catch { return m; } });
     const resp = yield {
       kind: 'chooseOption', purpose: 'optional', player: payer, sourceId: ctx.source?.id,
-      prompt: `${ctx.sourceName}: ${willing ? 'you may pay' : 'pay'} ${cs.replace(/ /g, '')}?`, options: [{ id: 'yes', label: 'Pay' }, { id: 'no', label: "Don't pay" }], min: 1, max: 1, cancellable: false,
+      prompt: `${ctx.sourceName}: ${willing ? 'you may pay' : 'pay'} ${shown.replace(/ /g, '')}?`, options: [{ id: 'yes', label: 'Pay' }, { id: 'no', label: "Don't pay" }], min: 1, max: 1, cancellable: false,
     };
     if (!(resp.kind === 'options' && resp.ids[0] === 'yes')) return false;
   }

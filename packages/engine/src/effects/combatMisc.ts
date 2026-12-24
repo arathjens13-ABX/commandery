@@ -82,8 +82,12 @@ export function atNextEndStep(ctx: import('../registry.js').Ctx, ids: string[], 
       : { Defined: 'DelayTriggerRememberedLKI', Origin: 'Battlefield', Destination: how === 'Exile' ? 'Exile' : how === 'Library' ? 'Library' : 'Hand' };
     const exec: ScriptAbility = { kind: 'DB', api: how === 'Sacrifice' ? 'Sacrifice' : how === 'Destroy' ? 'Destroy' : 'ChangeZone', params, raw: '' };
     // AtEOTCondition$: "exile those tokens unless you have the city's blessing", checked as the trigger resolves
+    const step = Phase === 'EndCombat' ? 'end of combat' : `the beginning of ${m[1] ? 'your' : 'the'} next ${Phase === 'Upkeep' ? 'upkeep' : 'end step'}`;
+    const them = ids.length > 1 ? 'them' : g.obj(ids[0])?.faceDown ? 'that creature' : g.nameOf(g.obj(ids[0])!);
+    const verb: Record<string, string> = { Sacrifice: `sacrifice ${them}`, Destroy: `destroy ${them}`, Exile: `exile ${them}`, Hand: `return ${them} to its owner's hand`, Library: `put ${them} into its owner's library` };
+    const TriggerDescription = `At ${step}, ${verb[how]}.`;
     if (unless) { params.ConditionCheckSVar = unless; params.ConditionSVarCompare = 'GE1'; }
-    const dt: DelayedTrigger = { id: ++g.s.nextMisc, controller: ctx.controller, source: ctx.source?.id, sourceName: ctx.sourceName, mode: 'Phase', params: m[1] ? { Phase, ValidPlayer: 'You' } : { Phase }, execute: exec, svars: unless ? ctx.svars : {}, remembered: ids, oneShot: true, turn: g.s.turn };
+    const dt: DelayedTrigger = { id: ++g.s.nextMisc, controller: ctx.controller, source: ctx.source?.id, sourceName: ctx.sourceName, mode: 'Phase', params: { Phase, TriggerDescription, ...(m[1] ? { ValidPlayer: 'You' } : {}) }, execute: exec, svars: unless ? ctx.svars : {}, remembered: ids, oneShot: true, turn: g.s.turn };
     g.s.delayed.push(dt);
     g.touch();
 }

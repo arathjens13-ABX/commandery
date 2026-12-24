@@ -57,7 +57,11 @@ registerReplacement('CreateToken', {
     if (p.ValidPlayer === 'You' && owner !== rc.controller) return false;
     if (p.ValidPlayer === 'Opponent' && !rc.g.opponents(rc.controller).includes(owner)) return false;
     const face = (ev.extra?.face as CardFace | undefined);
-    if (p.ValidToken && !tokenMatches(rc.g, p.ValidToken, face, owner, rc.controller)) return false;
+    if (p.ValidToken && !tokenMatches(rc.g, p.ValidToken, face, owner, rc.controller)) {
+      // a Food that Peregrin Took adds to some Soldiers is still a Food for Academy Manufactor
+      const added = (ev.extra?.addScripts as { script: string }[] | undefined) ?? [];
+      if (sub.params.Type !== 'ReplaceToken' || sub.params.TokenScript === 'Chosen' || !added.some((x) => tokenMatches(rc.g, p.ValidToken, rc.g.db.tokens.get(x.script)?.face, owner, rc.controller))) return false;
+    }
     return true;
   },
   *apply(rc, ev) {
@@ -67,7 +71,11 @@ registerReplacement('CreateToken', {
     if (type === 'Amount') {
       const a = sub.params.Amount ?? 'Twice';
       const k = a === 'Thrice' ? n * 3 : a === 'HalfDown' ? Math.floor(n / 2) : n * 2;
-      return { ev: { ...ev, amount: k } };
+      // tokens another effect already added are doubled with the rest (Chatterfang, then Parallel Lives)
+      const extra = ev.extra?.addScripts as { script: string; n: number }[] | undefined;
+      const same = (sc: string) => tokenMatches(rc.g, rc.repl.params.ValidToken ?? '', rc.g.db.tokens.get(sc)?.face, ev.player as PlayerId, rc.controller);
+      const times = (x: number) => (a === 'Thrice' ? x * 3 : a === 'HalfDown' ? Math.floor(x / 2) : x * 2);
+      return { ev: { ...ev, amount: k, ...(extra ? { extra: { ...ev.extra, addScripts: extra.map((x) => (same(x.script) ? { ...x, n: times(x.n) } : x)) } } : {}) } };
     }
     // "Each token that would be created under an opponent's control this turn is created under your control instead" (Crafty Cutpurse)
     if (type === 'ReplaceController') return { ev: { ...ev, extra: { ...ev.extra, newController: rc.controller } } };
@@ -81,16 +89,21 @@ registerReplacement('CreateToken', {
     const scripts = (sub.params.TokenScript ?? '').split(',').map((s) => s.trim()).filter(Boolean);
     if (type === 'AddToken') {
       // Chatterfang / Academy Manufactor-likes: "create that many <token>s in addition"
-      const add = [...((ev.extra?.addScripts as { script: string; n: number }[] | undefined) ?? []), ...scripts.map((s) => ({ script: s, n: n * (parseInt(sub.params.Amount ?? '1', 10) || 1) }))];
+      const had = (ev.extra?.addScripts as { script: string; n: number }[] | undefined) ?? [];
+      // "those tokens plus that many": every token this would make counts, also the ones another replacement put there
+      const all = n * ((ev.extra?.replaceScripts as string[] | undefined)?.length ?? 1) + had.reduce((t, x) => t + x.n, 0);
+      const add = [...had, ...scripts.map((s) => ({ script: s, n: (sub.params.Amount ? 1 : all) * (parseInt(sub.params.Amount ?? '1', 10) || 1) }))];
       return { ev: { ...ev, extra: { ...ev.extra, addScripts: add } } };
     }
     // ReplaceToken: "create that many <other token>s instead" (Academy Manufactor: one of each)
     // a second replacer (two Academy Manufactors) applies to each token the first one made: three of each, not one of each
-    const prior = ev.extra?.replaceScripts as string[] | undefined;
-    if (!prior) return { ev: { ...ev, extra: { ...ev.extra, replaceScripts: scripts } } };
     const valid = rc.repl.params.ValidToken ?? '';
-    const next = prior.flatMap((sc) => (tokenMatches(rc.g, valid, rc.g.db.tokens.get(sc)?.face, ev.player as PlayerId, rc.controller) ? scripts : [sc]));
-    return { ev: { ...ev, extra: { ...ev.extra, replaceScripts: next } } };
+    const hit = (face: CardFace | undefined) => tokenMatches(rc.g, valid, face, ev.player as PlayerId, rc.controller);
+    const swap = (sc: string) => (hit(rc.g.db.tokens.get(sc)?.face) ? scripts : [sc]);
+    const prior = ev.extra?.replaceScripts as string[] | undefined;
+    const main = prior ? prior.flatMap(swap) : hit(ev.extra?.face as CardFace | undefined) ? scripts : undefined;
+    const added = (ev.extra?.addScripts as { script: string; n: number }[] | undefined)?.flatMap((x) => swap(x.script).map((script) => ({ script, n: x.n })));
+    return { ev: { ...ev, extra: { ...ev.extra, ...(main ? { replaceScripts: main } : {}), ...(added ? { addScripts: added } : {}) } } };
   },
 });
 

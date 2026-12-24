@@ -193,6 +193,11 @@ function decide(game: GameImpl, g: G, d: Decision, aux: unknown, me: PlayerId, l
         const best = [...d.from].sort((a, b) => cmcOfObj(g, b) - cmcOfObj(g, a))[0];
         return { kind: 'cards', cards: best && d.from.length > 1 ? [best] : [] };
       }
+      // proliferate: more of the good counters for me, more of the bad ones for everybody else
+      if (d.prompt.startsWith('Proliferate')) {
+        const bad = (id: ObjectId) => Object.entries(g.obj(id)?.counters ?? {}).some(([k, n]) => n > 0 && /^(M\dM\d|STUN|DECAYED|FINALITY|BOUNTY|AGE|SLUMBER)$/.test(k));
+        return { kind: 'cards', cards: d.from.filter((id) => (g.obj(id)?.controller === me) !== bad(id)) };
+      }
       // costs and losses (discard, sacrifice, ...) take as few as allowed; everything else ("Choose up to 2 cards (basic land)",
       // "return up to ...", searches) is a gain, so take as many as allowed
       // picking among your own permanents on the battlefield (Boros Garrison "return a land you control", Karoo lands,
@@ -244,6 +249,7 @@ function decide(game: GameImpl, g: G, d: Decision, aux: unknown, me: PlayerId, l
     case 'chooseMana': return { kind: 'mana', mana: suggestManaSplit(d, handDemand(g, me)) };
     case 'chooseOption': {
       const ok = d.options.filter((o) => !o.disabled);
+      if (d.prompt.startsWith('Proliferate')) return { kind: 'options', ids: ok.filter((o) => (o.id === me ? g.player(me).poison === 0 : g.player(o.id as PlayerId).poison > 0)).map((o) => o.id) };
       if (d.purpose === 'commanderZone') return { kind: 'options', ids: ok.some((o) => o.id === 'yes') ? ['yes'] : [ok[0].id] };
       // friend or foe: itself is a friend, everybody else a foe
       if (ok.some((o) => o.id === 'foe') && ok.some((o) => o.id === 'friend')) return { kind: 'options', ids: [d.prompt.includes(`is ${g.pn(me)} a friend`) ? 'friend' : 'foe'] };

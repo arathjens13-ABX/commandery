@@ -146,7 +146,7 @@ export function* performSBA(g: G): Gen<boolean> {
           if (pl.status !== 'playing' || !auraLegalPlayer(g, o, pl.id)) { if (!toGrave.includes(o)) toGrave.push(o); }
         } else {
           const to = o.attachedTo ? g.obj(o.attachedTo) : undefined;
-          if (!to || to.zone !== 'battlefield' || !auraLegal(g, o, to)) { if (!toGrave.includes(o)) toGrave.push(o); }
+          if (!to || !auraLegal(g, o, to)) { if (!toGrave.includes(o)) toGrave.push(o); }
         }
       } else if (c.subtypes.includes('Equipment') && o.attachedTo) {
         const to = g.obj(o.attachedTo);
@@ -267,7 +267,8 @@ export function auraLegal(g: G, aura: GameObject, to: GameObject): boolean {
   const tc = chars(g, to);
   let spec = 'Permanent';
   for (const k of c.keywords) if (keywordName(k) === 'Enchant') spec = keywordArg(k).split(':')[0] || 'Permanent';
-  const s = spec.toLowerCase();
+  // most Auras enchant permanents; Animate Dead starts out on a card in a graveyard
+  if (to.zone !== (/\.inZoneGraveyard\b/.test(spec) ? 'graveyard' : 'battlefield')) return false;
   const lower = (x: string) => x.toLowerCase();
   const base = lower(spec.split('.')[0]);
   if (base === 'creature' && !tc.types.includes('creature')) return false;
@@ -275,7 +276,6 @@ export function auraLegal(g: G, aura: GameObject, to: GameObject): boolean {
   if (base === 'artifact' && !tc.types.includes('artifact')) return false;
   if (base === 'planeswalker' && !tc.types.includes('planeswalker')) return false;
   if (base === 'player') return false;
-  void s;
   if (queryStatic(g, 'CantAttach', aura, { to })) return false;
   // protection from the aura
   if (tc.keywords.some((k) => keywordName(k) === 'Protection')) {

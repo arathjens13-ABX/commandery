@@ -12,6 +12,7 @@ import { counterKey, evalNum, ctxForSource, conditionOk } from '../values.js';
 import { ctxFor, runChain, offerUnlessCost, resolveDefinedPlayers, hasConditionParams } from '../resolve.js';
 import type { MoveOpts } from '../ops.js';
 import { applyReplacements } from '../replace.js';
+import { cleanText } from '../sanitize.js';
 
 function fc(rc: ReplacementCtx, ev: GameEvent) {
   const f = withRemembered(filterCtxFor(rc.g, rc.controller, rc.source, rc.svars), rc.remembered);
@@ -61,7 +62,7 @@ registerReplacement('Moved', {
     if (rc.repl.params.Optional === 'True') {
       const who = eo?.controller ?? rc.controller;
       const resp = yield {
-        kind: 'chooseOption', purpose: 'optional', player: who, sourceId: rc.source.id, prompt: `${g.nameOf(rc.source)}: ${rc.repl.params.Description ?? sub.params.SpellDescription ?? 'apply this replacement effect?'}`,
+        kind: 'chooseOption', purpose: 'optional', player: who, sourceId: rc.source.id, prompt: `${g.nameOf(rc.source)}: ${cleanText(rc.repl.params.Description ?? sub.params.SpellDescription ?? 'apply this replacement effect?', { name: g.nameOf(rc.source) })}`,
         options: [{ id: 'yes', label: 'Yes' }, { id: 'no', label: 'No' }], min: 1, max: 1, cancellable: false,
       };
       if (!(resp.kind === 'options' && resp.ids[0] === 'yes')) return { ev: out };
@@ -133,6 +134,8 @@ registerReplacement('Moved', {
     // (with ChangeType$ it moves some other card instead, as Dermotaxi's imprint does: that runs below as the card enters)
     } else if (sub.api === 'ChangeZone' && sub.params.Destination && (sub.params.ChangeType === undefined || ev.to !== 'battlefield')) {
       out.to = sub.params.Destination.toLowerCase() as GameEvent['to'];
+      // "reveal it and shuffle it into its owner's library instead" (Blightsteel Colossus)
+      if (sub.params.Shuffle === 'True') x.shuffleIn = true;
       // "exile it instead. When you do / If you do, ..." (Kalitas's Zombie, The Darkness Crystal's life): the rest of the chain
       // happens once the card is where it was sent (ops.moveObject)
       const next = svarAbility(rc.svars, sub.params.SubAbility);

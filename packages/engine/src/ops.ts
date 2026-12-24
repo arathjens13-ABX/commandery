@@ -144,39 +144,17 @@ export function* moveObject(g: G, id: ObjectId, to: ZoneName, opts: MoveOpts = {
   }
   // an Equipment that leaves the battlefield stops being attached first, while it can still see that happen
   if (from === 'battlefield' && dest !== 'battlefield' && old.attachedTo !== undefined && g.s.objects[old.attachedTo]) unattached(g, old, old.attachedTo as ObjectId);
-  const evx = (ev.extra ?? {}) as { tapped?: boolean; counters?: Record<string, number>; faceDown?: boolean };
-  // Riot (702.136): "You may have this permanent enter with an additional +1/+1 counter. If you don't, it gains haste."
-  // Read off the permanent as it would exist on the battlefield (614.12), so Rhythm of the Wild's granted riot counts.
+  const evx = (ev.extra ?? {}) as { tapped?: boolean; counters?: Record<string, number>; faceDown?: boolean; shuffleIn?: boolean };
+  // read off the permanent as it would exist on the battlefield (614.12), so Rhythm of the Wild's granted riot counts
   let riotHaste = 0;
   if (dest === 'battlefield' && from !== 'battlefield' && !opts.raw && !opts.faceDown) {
     const ctl = opts.controller ?? (from === 'stack' ? old.controller : old.owner);
-    const riots = enteringChars(g, old, ctl).keywords.filter((k) => /^riot$/i.test(k.trim())).length;
-    for (let i = 0; i < riots; i++) {
-      const resp = yield {
-        kind: 'chooseOption', purpose: 'other', player: ctl, sourceId: old.id,
-        prompt: `Riot: ${g.face(old).name} enters with a +1/+1 counter, or gains haste?`,
-        options: [{ id: 'counter', label: '+1/+1 counter' }, { id: 'haste', label: 'Haste' }], min: 1, max: 1, cancellable: false,
-      };
-      if (resp.kind === 'options' && resp.ids[0] === 'haste') riotHaste++;
-      else evx.counters = { ...(evx.counters ?? opts.counters ?? {}), P1P1: ((evx.counters ?? opts.counters ?? {})['P1P1'] ?? 0) + 1 };
-    }
-  }
-  // "enters with N loyalty counters" is a counters-put event too: Doubling Season, Hardened Scales, Vorinclex (122.6, 614.1c)
-  if (dest === 'battlefield' && from !== 'battlefield' && !opts.raw && !opts.faceDown && !old.faceDown && (evx.counters ?? opts.counters ?? {})['LOYALTY'] === undefined) {
-    try {
-      const printed = parseInt(g.face(old).loyalty ?? '', 10);
-      if (printed > 0) {
-        const ctl = opts.controller ?? (from === 'stack' ? old.controller : old.owner);
-        const rep = yield* applyReplacements(g, { type: 'AddCounter', target: { kind: 'object', id: old.id }, amount: printed, extra: { counter: 'LOYALTY', placer: ctl, entering: true } });
-        evx.counters = { ...(evx.counters ?? opts.counters ?? {}), LOYALTY: rep.prevented ? 0 : rep.ev.amount ?? printed };
-      }
-    } catch { /* faces without loyalty fall through to finishMove */ }
+    evx.counters ??= opts.counters;
+    riotHaste = yield* riotChoices(g, old, ctl, enteringChars(g, old, ctl).keywords, evx);
+    if (!old.faceDown) yield* enteringLoyalty(g, old, ctl, evx);
   }
   const moved = finishMove(g, old, lki, from, dest, { ...opts, tapped: evx.tapped ?? opts.tapped, counters: evx.counters ?? opts.counters });
-  if (moved && riotHaste > 0) {
-    g.s.effects.push({ id: ++g.s.nextMisc, ts: g.ts(), turn: g.s.turn, controller: moved.controller, source: moved.id, duration: 'forever', objs: [moved.id], mods: { addKeywords: ['Haste'] } });
-    g.touch();
-  }
+  if (moved && riotHaste > 0) giveRiotHaste(g, moved);
   if (madness && moved && dest === 'exile') {
     moved.madness = true;
     g.log(`${g.r(moved)} is exiled with madness.`);
@@ -191,8 +169,38 @@ export function* moveObject(g: G, id: ObjectId, to: ZoneName, opts: MoveOpts = {
       if (h && h.zone === 'exile') yield* moveObject(g, hid as ObjectId, (origin || 'battlefield') as ZoneName, {});
     }
   }
+  if (evx.shuffleIn && dest === 'library' && moved && g.player(old.owner).status === 'playing') shuffleLibrary(g, old.owner);
   if (after && moved) yield* runAfterMove(g, after, old, moved);
   return moved;
+}
+
+type Entering = { tapped?: boolean; counters?: Record<string, number> };
+/** Riot (702.136): "You may have this permanent enter with an additional +1/+1 counter. If you don't, it gains haste." Returns how often haste was picked. */
+function* riotChoices(g: G, o: GameObject, ctl: PlayerId, keywords: string[], x: Entering): Gen<number> {
+  let haste = 0;
+  for (const _riot of keywords.filter((k) => /^riot$/i.test(k.trim()))) {
+    const resp = yield {
+      kind: 'chooseOption', purpose: 'other', player: ctl, sourceId: o.id,
+      prompt: `Riot: ${g.face(o).name} enters with a +1/+1 counter, or gains haste?`,
+      options: [{ id: 'counter', label: '+1/+1 counter' }, { id: 'haste', label: 'Haste' }], min: 1, max: 1, cancellable: false,
+    };
+    if (resp.kind === 'options' && resp.ids[0] === 'haste') haste++;
+    else x.counters = { ...(x.counters ?? {}), P1P1: (x.counters?.P1P1 ?? 0) + 1 };
+  }
+  return haste;
+}
+function giveRiotHaste(g: G, o: GameObject): void {
+  g.s.effects.push({ id: ++g.s.nextMisc, ts: g.ts(), turn: g.s.turn, controller: o.controller, source: o.id, duration: 'forever', objs: [o.id], mods: { addKeywords: ['Haste'] } });
+  g.touch();
+}
+/** "Enters with N loyalty counters" is a counters-put event too: Doubling Season, Hardened Scales, Vorinclex (122.6, 614.1c). */
+function* enteringLoyalty(g: G, o: GameObject, ctl: PlayerId, x: Entering): Gen<void> {
+  if (x.counters?.LOYALTY !== undefined) return;
+  let printed = NaN;
+  try { printed = parseInt(g.face(o).loyalty ?? '', 10); } catch { /* faces without loyalty fall through to finishMove */ }
+  if (!(printed > 0)) return;
+  const rep = yield* applyReplacements(g, { type: 'AddCounter', target: { kind: 'object', id: o.id }, amount: printed, extra: { counter: 'LOYALTY', placer: ctl, entering: true } });
+  x.counters = { ...(x.counters ?? {}), LOYALTY: rep.prevented ? 0 : rep.ev.amount ?? printed };
 }
 
 /** The characteristics an object would have as it enters the battlefield under `controller` (614.12): a probe copy is
@@ -316,8 +324,6 @@ function artOf(g: G, o: GameObject): TokenArt {
   return { cardId: o.cardId ?? undefined, faceIndex: o.faceIndex };
 }
 export function* createToken(g: G, face: CardFace, script: string, controller: PlayerId, opts: { tapped?: boolean; attacking?: TargetRef; counters?: Record<string, number>; owner?: PlayerId; /** the object this token is a copy of, for its art */ like?: GameObject } = {}): Gen<GameObject | null> {
-  const ev: GameEvent = { type: 'Moved', from: undefined, to: 'battlefield', player: controller, extra: { token: true, tapped: opts.tapped, counters: { ...(opts.counters ?? {}) } } };
-  void ev;
   if (g.s.battlefield.reduce((n, id) => n + (g.s.objects[id]?.isToken && g.s.objects[id].controller === controller ? 1 : 0), 0) >= TOKEN_CAP) {
     const key = `tokencap:${controller}`;
     if (g.s.turnInfo.tally?.[key] === undefined) {
@@ -326,14 +332,29 @@ export function* createToken(g: G, face: CardFace, script: string, controller: P
     }
     return null;
   }
-  // a planeswalker token (copy of a planeswalker) enters with its printed loyalty (306.5b)
-  const o = newObject(g, { owner: opts.owner ?? controller, controller, zone: 'battlefield', isToken: true, token: { script, face: structuredClone(face), ...(opts.like ? { art: artOf(g, opts.like) } : {}) }, tapped: !!opts.tapped, counters: { ...(face.loyalty !== undefined ? { LOYALTY: parseInt(face.loyalty, 10) || 0 } : {}), ...(opts.counters ?? {}) } });
+  // the token exists before it is on the battlefield, so "each other Angel you already control" doesn't count it
+  const o = newObject(g, { owner: opts.owner ?? controller, controller, zoneOwner: controller, zone: 'battlefield', isToken: true, token: { script, face: structuredClone(face), ...(opts.like ? { art: artOf(g, opts.like) } : {}) }, tapped: !!opts.tapped, flags: { entering: true } });
+  g.touch();
+  // tokens enter tapped or with counters like any other permanent (614.12): Giada, Blind Obedience, a copied Triskelion or Saga
+  const r = yield* applyReplacements(g, { type: 'Moved', card: o.id, from: undefined, to: 'battlefield', player: controller, extra: { opts: { controller }, tapped: opts.tapped, counters: { ...(opts.counters ?? {}) } } });
+  if (r.prevented) { delete g.s.objects[o.id]; g.touch(); return null; }
+  const x = (r.ev.extra ?? {}) as Entering;
+  const riotHaste = yield* riotChoices(g, o, controller, chars(g, o).keywords, x);
+  yield* enteringLoyalty(g, o, controller, x);
+  o.tapped = !!x.tapped;
+  o.counters = { ...(x.counters ?? {}) };
+  const defense = parseInt(g.face(o).defense ?? '', 10);
+  if (defense > 0) o.counters.DEFENSE ??= defense;
+  delete o.flags.entering;
   g.s.battlefield.push(o.id);
   g.touch();
+  for (const ct of Object.keys(o.counters)) if (queryStatic(g, 'CantPutCounter', o, { counter: ct })) { delete o.counters[ct]; g.touch(); }
+  if (riotHaste > 0) giveRiotHaste(g, o);
   const ch = chars(g, o);
   g.s.turnInfo.entered.push({ id: o.id, owner: o.owner, controller, types: ch.types, from: 'stack', to: 'battlefield', cardId: null });
   emit(g, { type: 'ChangesZone', card: o.id, from: undefined, to: 'battlefield', player: controller });
   emit(g, { type: 'TokenCreated', card: o.id, player: controller });
+  for (const [ct, n] of Object.entries(o.counters)) if (n > 0 && ct !== 'LOYALTY' && ct !== 'DEFENSE') emit(g, { type: 'CounterAdded', card: o.id, amount: n, player: o.controller, extra: { counter: ct, old: 0, new: n, etb: true, placer: controller } });
   return o;
 }
 
@@ -767,6 +788,12 @@ export function* simultaneous<T>(g: G, body: () => Gen<T>): Gen<T> {
   try { result = yield* body(); } finally { g.simul = null; }
   for (const ev of batch.events) emit(g, ev, batch.lkis);
   return result;
+}
+
+/** `who` sacrificed the permanent that was `oldId`. Permanents sacrificed at the same time see each other go (Mayhem Devil, Tergrid). */
+export function emitSacrificed(g: G, oldId: ObjectId, movedId: ObjectId | undefined, who: PlayerId): void {
+  const ev = { type: 'Sacrificed' as const, card: movedId, oldId, player: who, cardLki: g.s.lki[oldId] };
+  if (g.simul) g.simul.events.push(ev); else emit(g, ev);
 }
 
 /** Who answers a decision that belongs to `player`: whoever controls them right now (723.5). */
