@@ -98,6 +98,14 @@ describe('distribute helpers', () => {
     a = setAmount(dist, a, ref('o10'), 0); // nowhere to put the last one
     expect(nums(dist, a)).toEqual([1, 2]);
   });
+  it('counters split between chosen targets: each keeps at least one', () => {
+    const d: DistributeDecision = { id: 5, player: 'a', prompt: '', kind: 'distribute', total: 5, targets: ['c0', 'c1', 'c2'].map((id) => ({ ref: ref(id), min: 1 })) };
+    const a = initDistribute(d);
+    expect(nums(d, a)).toEqual([3, 1, 1]);
+    expect(setAmount(d, a, ref('c1'), 0)).toEqual(a);
+    expect(nums(d, setAmount(d, a, ref('c1'), 2))).toEqual([2, 2, 1]);
+    expect(nums(d, setAmount(d, a, ref('c2'), 5))).toEqual([1, 1, 3]);
+  });
   it('trample starts with lethal damage on each blocker and the rest going through', () => {
     expect(nums(hit(9, [2]), initDistribute(hit(9, [2])))).toEqual([2, 7]);
     expect(nums(hit(9, [2, 4]), initDistribute(hit(9, [2, 4])))).toEqual([2, 4, 3]);
