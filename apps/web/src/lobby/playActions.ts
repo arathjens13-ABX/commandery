@@ -19,11 +19,12 @@ export interface BotSeat {
 }
 
 /** Create an unrated table, fill it with bots, ready up and start. The game view opens through the usual gameStart handling.
+ *  Without a deck it is a random battle: the server deals everyone, you included, a random ready-made deck.
  *  `bots` is how many bots of the chosen level to add, or the exact seats to bring back. */
-export async function playVsBots(deck: DeckList, bots: number | BotSeat[] = 3, title = 'Practice game', variant?: GameVariant): Promise<boolean> {
+export async function playVsBots(deck: DeckList | null, bots: number | BotSeat[] = 3, title = 'Practice game', variant?: GameVariant): Promise<boolean> {
   const seats: BotSeat[] = typeof bots === 'number' ? Array.from({ length: bots }, () => ({})) : bots;
   try {
-    const created = await conn.request<{ t: 'table'; table: TableSummary }>({ t: 'createTable', format: 'commander', title, maxPlayers: seats.length + 1, bracket: null, rated: false, deck, practice: true, ...(variant ? { variant } : {}) });
+    const created = await conn.request<{ t: 'table'; table: TableSummary }>({ t: 'createTable', format: 'commander', title, maxPlayers: seats.length + 1, bracket: null, rated: false, ...(deck ? { deck } : { randomDecks: true }), practice: true, ...(variant ? { variant } : {}) });
     const id = created.table.id;
     for (const s of seats) {
       const add = (preconId?: string) => conn.request({ t: 'addBot', tableId: id, level: s.level ?? botLevel(), ...(preconId ? { preconId } : {}) });

@@ -42,11 +42,14 @@ registerEffect('ImmediateTrigger', {
     }
     // TriggerAmount$: "When you do, ... (that many times)": the reflexive trigger triggers N times (0 = not at all)
     const times = ab.params.TriggerAmount !== undefined ? Math.max(0, evalNum(ctx, ab.params.TriggerAmount)) : 1;
+    // without a text of its own it is the "When you do, ..." half of the ability that made it
+    const own = ab.params.TriggerDescription;
+    const desc = own ?? /When (?:you|they) do, .*/i.exec(ctx.trigger?.params.TriggerDescription ?? ab.params.SpellDescription ?? '')?.[0];
     // CR 603.12: a reflexive trigger goes on the stack the next time a player would receive priority
     for (let k = 0; k < times; k++) g.s.pending.push({
       id: ++g.s.nextMisc, source: sourceId, lki: ctx.sourceLki, controller: ctx.controller, ability: exec,
       trigger: { kind: 'T', api: 'Immediate', params: {}, raw: '' }, svars, event: ctx.event ?? { type: 'Immediate' },
-      isDelayed: true, remembered, desc: ab.params.TriggerDescription,
+      isDelayed: true, remembered, desc,
     });
     g.touch();
   },

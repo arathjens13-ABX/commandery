@@ -42,11 +42,12 @@ export function InviteJoin({ tableId, code }: { tableId: string; code: string })
   const blocked = active ? 'Finish or leave your current game first.' : myTable && myTable.id !== tableId ? 'Leave your current table first.' : queued ? 'Leave the queue first.' : null;
   const full = table ? table.players.length >= table.maxPlayers : false;
   const join = async () => {
-    const list = take();
-    if (!list || !table) return;
+    if (!table) return;
+    const list = table.randomDecks ? undefined : take();
+    if (!list && !table.randomDecks) return;
     setJoining(true);
     try {
-      await conn.request({ t: 'joinTable', tableId, deck: list, invite: code });
+      await conn.request({ t: 'joinTable', tableId, ...(list ? { deck: list } : {}), invite: code });
       done();
     } catch (e) {
       setError(String((e as Error).message ?? e));
@@ -66,9 +67,10 @@ export function InviteJoin({ tableId, code }: { tableId: string; code: string })
               <div className="small muted">hosted by {table.host}</div>
               <div className="tt-tags">
                 <span className="tag">{table.format}</span>
-                <span className="tag">{bracketLabel(table.bracket)}</span>
+                {!table.randomDecks && <span className="tag">{bracketLabel(table.bracket)}</span>}
                 <span className={table.rated ? 'tag tag-gold' : 'tag'}>{table.rated ? 'Rated' : 'Casual'}</span>
                 {table.unlisted && <span className="tag tag-lock">Invite only</span>}
+                {table.randomDecks && <span className="tag">Random decks</span>}
                 {table.variant && <span className="tag tag-variant">{VARIANT_INFO[table.variant].name}</span>}
               </div>
               <ul className="ij-players small">
@@ -88,12 +90,12 @@ export function InviteJoin({ tableId, code }: { tableId: string; code: string })
         )}
         {table && (
           <>
-            <DeckBar />
+            {table.randomDecks ? <p>No deck needed. Everyone gets a random ready-made deck when the game starts.</p> : <DeckBar />}
             <div className="row gap end">
               <button className="btn" onClick={done}>
                 Not now
               </button>
-              <button className="btn btn-primary btn-lg" disabled={!deck || !!blocked || full || joining || table.status !== 'open'} onClick={() => void join()} title={blocked ?? undefined}>
+              <button className="btn btn-primary btn-lg" disabled={(!deck && !table.randomDecks) || !!blocked || full || joining || table.status !== 'open'} onClick={() => void join()} title={blocked ?? undefined}>
                 {joining ? 'Sitting down...' : full ? 'Table is full' : 'Take a seat'}
               </button>
             </div>

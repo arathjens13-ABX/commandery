@@ -12,7 +12,7 @@ const REPORTS_PUBLIC_KEY = createPublicKey(process.env.E2E_REPORTS_KEY).export({
 // Chromium runs everything. Firefox and WebKit (Safari's engine) run the site, look and table tests:
 //   npx playwright install firefox webkit && E2E_BROWSERS=firefox,webkit npm run e2e
 const viewport = { width: 1440, height: 900 };
-const acrossBrowsers = /(look|lobby|table|blocked|bots|symbols|replays|gameDecks)\.spec\.ts/;
+const acrossBrowsers = /(look|lobby|table|blocked|bots|symbols|replays|gameDecks|randomBattle)\.spec\.ts/;
 const PROJECTS = {
   desktop: { use: { ...devices['Desktop Chrome'], viewport } },
   firefox: { testMatch: acrossBrowsers, use: { ...devices['Desktop Firefox'], viewport } },

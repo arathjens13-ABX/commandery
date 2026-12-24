@@ -1,4 +1,4 @@
-// Three ways into a game: practice against bots, queue for a pod, or host a table.
+// The ways into a game: practice against bots, queue for a pod, host a table, or a random battle.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { FORMATS, GAME_VARIANTS, type FormatId, type GameVariant } from '@commandery/shared';
 import { Icon } from '../components/Icon';
@@ -116,28 +116,84 @@ function Practice({ open, setOpen }: { open: boolean; setOpen(v: boolean): void 
   );
 }
 
-function FindPod({ open, setOpen, pod, setPod, bracket, setBracket }: { open: boolean; setOpen(v: boolean): void; pod: number; setPod(v: number): void; bracket: Bracket; setBracket(b: Bracket): void }) {
+/** Everyone gets a random ready-made deck when the game starts: against bots right away, or at a table for people. */
+function RandomBattle({ open, setOpen, onHost, onPod }: { open: boolean; setOpen(v: boolean): void; onHost(): void; onPod(): void }) {
+  const busy = useBusy();
+  const [bots, setBots] = useState(3);
+  const [starting, setStarting] = useState(false);
+  const close = useCallback(() => setOpen(false), [setOpen]);
+  return (
+    <div className="play-item">
+      <button className="btn" disabled={!!busy || starting} title={busy ?? 'Everyone plays a random ready-made deck'} aria-expanded={open} onClick={() => setOpen(!open)}>
+        Random battle
+      </button>
+      {open && (
+        <Options label="Random battle" onClose={close}>
+          <p className="small muted">Everyone gets a random ready-made deck, and nobody knows which until the game starts. Never touches your rating.</p>
+          <Chips label="Opponents" options={[1, 2, 3]} value={bots} onChange={(v: number) => setBots(v)} disabled={starting} />
+          <BotLevelPicker disabled={starting} />
+          <button
+            className="btn btn-primary"
+            disabled={!!busy || starting}
+            onClick={async () => {
+              setStarting(true);
+              await playVsBots(null, bots, 'Random battle');
+              setStarting(false);
+            }}
+          >
+            {starting ? 'Dealing decks...' : `Battle ${bots} bot${bots === 1 ? '' : 's'}`}
+          </button>
+          <button
+            className="btn"
+            disabled={!!busy || starting}
+            onClick={() => {
+              setOpen(false);
+              onHost();
+            }}
+          >
+            Host a table for other people
+          </button>
+          <button className="btn" disabled={!!busy || starting} onClick={onPod}>
+            Find a pod of other players
+          </button>
+        </Options>
+      )}
+    </div>
+  );
+}
+
+/** "Decks" choice shared by the host form and Find a pod. */
+function DecksChoice({ random, setRandom }: { random: boolean; setRandom(v: boolean): void }) {
+  return <Chips label="Decks" options={['own', 'random'] as const} value={random ? 'random' : 'own'} onChange={(v) => setRandom(v === 'random')} fmt={(v) => (v === 'random' ? 'Random for everyone' : 'Bring your own')} />;
+}
+
+function FindPod({ open, setOpen, pod, setPod, bracket, setBracket, random, setRandom }: { open: boolean; setOpen(v: boolean): void; pod: number; setPod(v: number): void; bracket: Bracket; setBracket(b: Bracket): void; random: boolean; setRandom(v: boolean): void }) {
   const { deck, take } = useLobbyDeck();
   const busy = useBusy();
   const close = useCallback(() => setOpen(false), [setOpen]);
   return (
     <div className="play-item">
-      <button className="btn" disabled={!deck || !!busy} title={busy ?? undefined} aria-expanded={open} onClick={() => setOpen(!open)}>
+      <button className="btn" disabled={!!busy} title={busy ?? undefined} aria-expanded={open} onClick={() => setOpen(!open)}>
         Find a pod
       </button>
       {open && (
         <Options label="Find a pod" onClose={close}>
           <Chips label="Players" options={[2, 3, 4]} value={pod} onChange={(v: number) => setPod(v)} />
-          <Chips label="Bracket" options={[null, ...BRACKETS] as const} value={bracket} onChange={(b) => setBracket(b as Bracket)} fmt={(b) => (b === null ? 'Any' : String(b))} />
-          <p className="small muted">Matches you with real players. The game starts as soon as a pod with compatible decks is waiting.</p>
+          <DecksChoice random={random} setRandom={setRandom} />
+          {!random && <Chips label="Bracket" options={[null, ...BRACKETS] as const} value={bracket} onChange={(b) => setBracket(b as Bracket)} fmt={(b) => (b === null ? 'Any' : String(b))} />}
+          <p className="small muted">
+            {random
+              ? 'Matches you with real players who also picked random decks. Everyone is dealt a ready-made deck when the game starts. Never touches your rating.'
+              : 'Matches you with real players. The game starts as soon as a pod with compatible decks is waiting.'}
+          </p>
           <button
             className="btn btn-primary"
-            disabled={!deck || !!busy}
+            disabled={(!deck && !random) || !!busy}
             onClick={() => {
-              const list = take();
-              if (!list) return;
+              const list = random ? null : take();
+              if (!list && !random) return;
               setOpen(false);
-              void call({ t: 'queue', format: 'commander', podSize: pod, bracket, deck: list });
+              void call({ t: 'queue', format: 'commander', podSize: pod, bracket: random ? null : bracket, ...(list ? { deck: list } : { randomDecks: true }) });
             }}
           >
             Join the queue
@@ -151,6 +207,7 @@ function FindPod({ open, setOpen, pod, setPod, bracket, setBracket }: { open: bo
 function Searching({ pod, bracket }: { pod: number; bracket: Bracket }) {
   const { deck, take } = useLobbyDeck();
   const queue = useLobby((s) => s.queue);
+  const random = !!queue.randomDecks;
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 1000);
@@ -164,18 +221,18 @@ function Searching({ pod, bracket }: { pod: number; bracket: Bracket }) {
           {fmtElapsed(elapsed)}
         </span>
         <p>
-          Finding a {queue.podSize ?? pod}-player pod{queue.waiting != null ? `, ${queue.waiting} waiting` : ''}. {queueExplain(elapsed, bracket, 60)}
+          Finding a {queue.podSize ?? pod}-player {random ? 'random battle' : 'pod'}{queue.waiting != null ? `, ${queue.waiting} waiting` : ''}. {random ? 'You will be matched with the first players who also want random decks.' : queueExplain(elapsed, bracket, 60)}
         </p>
       </div>
       <div className="play-row">
         <button
           className={cx('btn', elapsed >= 30 && 'btn-primary')}
-          disabled={!deck}
+          disabled={!deck && !random}
           onClick={async () => {
-            const list = take();
-            if (!list) return;
+            const list = random ? null : take();
+            if (!list && !random) return;
             await call({ t: 'unqueue' });
-            await playVsBots(list);
+            await (list ? playVsBots(list) : playVsBots(null, 3, 'Random battle'));
           }}
         >
           Play bots instead
@@ -191,7 +248,7 @@ function Searching({ pod, bracket }: { pod: number; bracket: Bracket }) {
 
 type Access = 'public' | 'password' | 'invite';
 
-export function CreateTableDialog({ onClose }: { onClose(): void }) {
+export function CreateTableDialog({ onClose, random: startRandom = false }: { onClose(): void; /** open with random decks already picked */ random?: boolean }) {
   const { deck, take } = useLobbyDeck();
   const me = useSession((s) => s.user);
   const [title, setTitle] = useState('');
@@ -199,20 +256,22 @@ export function CreateTableDialog({ onClose }: { onClose(): void }) {
   const [seats, setSeats] = useState(4);
   const [bracket, setBracket] = useState<Bracket>(null);
   const [rated, setRated] = useState(false);
+  const [randomPick, setRandom] = useState(startRandom);
   const [variant, setVariant] = useState<GameVariant | null>(null);
   const [access, setAccess] = useState<Access>('public');
   const [pw, setPw] = useState('');
   const fmts = Object.values(FORMATS).filter((f) => f.enabled);
   const f = FORMATS[fmt];
+  const random = randomPick && fmt === 'commander'; // the ready-made decks are Commander decks
   const seatOpts = Array.from({ length: f.maxPlayers - f.minPlayers + 1 }, (_, i) => f.minPlayers + i);
   useEffect(() => {
     if (seats > f.maxPlayers || seats < f.minPlayers) setSeats(Math.min(f.maxPlayers, Math.max(f.minPlayers, 4)));
   }, [fmt]); // eslint-disable-line react-hooks/exhaustive-deps
   const submit = async () => {
-    const list = take();
-    if (!list) return;
+    const list = random ? null : take();
+    if (!list && !random) return;
     if (access === 'password' && !pw) return useToasts.getState().push('Enter a password, or pick another access option.', 'error');
-    const ok = await call({ t: 'createTable', format: fmt, title: title.trim() || undefined, maxPlayers: seats, bracket, rated, password: access === 'password' ? pw : undefined, unlisted: access === 'invite', deck: list, ...(variant ? { variant } : {}) });
+    const ok = await call({ t: 'createTable', format: fmt, title: title.trim() || undefined, maxPlayers: seats, bracket: random ? null : bracket, rated: rated && !random, password: access === 'password' ? pw : undefined, unlisted: access === 'invite', ...(list ? { deck: list } : { randomDecks: true }), ...(variant ? { variant } : {}) });
     if (ok) onClose();
   };
   return (
@@ -241,7 +300,8 @@ export function CreateTableDialog({ onClose }: { onClose(): void }) {
           </label>
         </div>
         <Chips label="Seats" options={seatOpts} value={seats} onChange={(v: number) => setSeats(v)} />
-        <Chips label="Bracket" options={[null, ...BRACKETS] as const} value={bracket} onChange={(b) => setBracket(b as Bracket)} fmt={(b) => (b === null ? 'Any' : String(b))} />
+        {fmt === 'commander' && <DecksChoice random={random} setRandom={setRandom} />}
+        {!random && <Chips label="Bracket" options={[null, ...BRACKETS] as const} value={bracket} onChange={(b) => setBracket(b as Bracket)} fmt={(b) => (b === null ? 'Any' : String(b))} />}
         <fieldset className="access">
           <legend>Who can join</legend>
           {(
@@ -264,14 +324,22 @@ export function CreateTableDialog({ onClose }: { onClose(): void }) {
         <Chips label="Variant" options={[null, ...GAME_VARIANTS] as const} value={variant} onChange={(v) => { setVariant(v as GameVariant | null); if (v) setRated(false); }} fmt={(v) => variantLabel(v as GameVariant | null)} />
         {variant && <p className="small muted host-variant-note">{VARIANT_INFO[variant].blurb} Variant games are casual.</p>}
         <label className="row gap check">
-          <input type="checkbox" checked={rated} disabled={!!variant} onChange={(e) => setRated(e.target.checked)} /> Rated game (counts for the ladder; adding a bot makes it casual)
+          <input type="checkbox" checked={rated && !random} disabled={!!variant || random} onChange={(e) => setRated(e.target.checked)} /> Rated game (counts for the ladder; adding a bot makes it casual)
         </label>
-        <div className="host-deck small muted">You sit down with <strong>{deck?.name ?? 'no deck'}</strong>. Change it at the top of the lobby.</div>
+        <div className="host-deck small muted">
+          {random ? (
+            'Everyone, bots included, gets a random ready-made deck when the game starts. A rematch deals new ones. Random battles are casual.'
+          ) : (
+            <>
+              You sit down with <strong>{deck?.name ?? 'no deck'}</strong>. Change it at the top of the lobby.
+            </>
+          )}
+        </div>
         <div className="row gap end">
           <button type="button" className="btn" onClick={onClose}>
             Cancel
           </button>
-          <button className="btn btn-primary" disabled={!deck}>
+          <button className="btn btn-primary" disabled={!deck && !random}>
             Open the table
           </button>
         </div>
@@ -280,30 +348,32 @@ export function CreateTableDialog({ onClose }: { onClose(): void }) {
   );
 }
 
-/** Practice against bots, queue for a pod, or host a table. Lives in the lobby's deck block, because all three play that deck. */
+/** Practice against bots, queue for a pod, or host a table: these play the deck of the lobby's deck block they sit in. A random battle deals one. */
 export function PlayControls() {
   const busy = useBusy();
   const queued = useLobby((s) => s.queue.queued);
   const { deck } = useLobbyDeck();
-  const [open, setOpen] = useState<null | 'practice' | 'pod' | 'host'>(null);
+  const [open, setOpen] = useState<null | 'practice' | 'pod' | 'random' | 'host' | 'hostRandom'>(null);
   const [pod, setPod] = useState(4);
   const [bracket, setBracket] = useState<Bracket>(null);
+  const [randomPod, setRandomPod] = useState(false);
   if (queued) return <Searching pod={pod} bracket={bracket} />;
   const note = busy && !busy.startsWith('Connecting') ? busy : null;
-  const toggle = (which: 'practice' | 'pod') => (v: boolean) => setOpen((cur) => (v ? which : cur === which ? null : cur));
+  const toggle = (which: 'practice' | 'pod' | 'random') => (v: boolean) => setOpen((cur) => (v ? which : cur === which ? null : cur));
   return (
     <div className="play-row">
       <Practice open={open === 'practice'} setOpen={toggle('practice')} />
-      <FindPod open={open === 'pod'} setOpen={toggle('pod')} pod={pod} setPod={setPod} bracket={bracket} setBracket={setBracket} />
+      <FindPod open={open === 'pod'} setOpen={toggle('pod')} pod={pod} setPod={setPod} bracket={bracket} setBracket={setBracket} random={randomPod} setRandom={setRandomPod} />
       <button className="btn" disabled={!deck || !!busy} title={busy ?? 'Pick the seats, bracket and rules, then send friends the invite link'} onClick={() => setOpen('host')}>
         Host a table
       </button>
+      <RandomBattle open={open === 'random'} setOpen={toggle('random')} onHost={() => setOpen('hostRandom')} onPod={() => { setRandomPod(true); setOpen('pod'); }} />
       {note && (
         <p className="play-note" role="status">
           {note}
         </p>
       )}
-      {open === 'host' && <CreateTableDialog onClose={() => setOpen(null)} />}
+      {(open === 'host' || open === 'hostRandom') && <CreateTableDialog random={open === 'hostRandom'} onClose={() => setOpen(null)} />}
     </div>
   );
 }

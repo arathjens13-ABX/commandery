@@ -236,7 +236,7 @@ class Connection {
         break;
       }
       case 'queueStatus':
-        useLobby.setState({ queue: { queued: msg.queued, format: msg.format, podSize: msg.podSize, waiting: msg.waiting, since: msg.since } });
+        useLobby.setState({ queue: { queued: msg.queued, format: msg.format, podSize: msg.podSize, waiting: msg.waiting, since: msg.since, randomDecks: msg.randomDecks } });
         break;
       case 'challengeIn':
         useLobby.setState({ challengesIn: [...useLobby.getState().challengesIn.filter((c) => c.challengeId !== msg.challengeId), { challengeId: msg.challengeId, from: msg.from, format: msg.format }] });

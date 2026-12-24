@@ -12,6 +12,7 @@ import { emit } from './events.js';
 import { applyReplacements } from './replace.js';
 import { runAfterMove, type AfterMove } from './replacements/moved.js';
 import { applyLifeGainReplacements, applyAmountReplacements, applyLifeReduced } from './replacements/lifeGain.js';
+import { auraLegal, auraLegalPlayer } from './sba.js';
 import { matchesFilter, filterCtxFor } from './filters.js';
 import { keywordName, keywordArg } from './registry.js';
 import { queryStatic, staticAmount } from './statics.js';
@@ -43,6 +44,8 @@ export interface MoveOpts {
   raw?: boolean;
   /** Attach to this object when entering (auras). */
   attachTo?: ObjectId;
+  /** The effect attaches it itself right after it enters, so nobody is asked what an Aura enchants. */
+  attachLater?: boolean;
   /** Owner's whose zone for exile/etc. */
   zoneOwner?: PlayerId;
 }
@@ -153,7 +156,19 @@ export function* moveObject(g: G, id: ObjectId, to: ZoneName, opts: MoveOpts = {
     riotHaste = yield* riotChoices(g, old, ctl, enteringChars(g, old, ctl).keywords, evx);
     if (!old.faceDown) yield* enteringLoyalty(g, old, ctl, evx);
   }
-  const moved = finishMove(g, old, lki, from, dest, { ...opts, tapped: evx.tapped ?? opts.tapped, counters: evx.counters ?? opts.counters });
+  // 303.4f: an Aura put onto the battlefield without being cast: its controller chooses what it enchants; 303.4g: with nothing to enchant it stays put.
+  // An Aura spell brings its target along, but Copy Enchantment only becomes an Aura as it enters
+  let attachTo = opts.attachTo;
+  if (dest === 'battlefield' && from !== 'battlefield' && !(from === 'stack' && oldChars.subtypes.includes('Aura')) && !opts.raw && !opts.faceDown && !opts.attachLater && !attachTo) {
+    const ctl = opts.controller ?? old.owner;
+    const host = yield* chooseAuraHost(g, old, ctl, opts.faceIndex);
+    if (host === null && from !== 'stack') {
+      g.log(`${g.r(old)} has nothing to enchant, so it stays where it is.`);
+      return null;
+    }
+    attachTo = host ?? undefined;
+  }
+  const moved = finishMove(g, old, lki, from, dest, { ...opts, attachTo, tapped: evx.tapped ?? opts.tapped, counters: evx.counters ?? opts.counters });
   if (moved && riotHaste > 0) giveRiotHaste(g, moved);
   if (madness && moved && dest === 'exile') {
     moved.madness = true;
@@ -201,6 +216,36 @@ function* enteringLoyalty(g: G, o: GameObject, ctl: PlayerId, x: Entering): Gen<
   if (!(printed > 0)) return;
   const rep = yield* applyReplacements(g, { type: 'AddCounter', target: { kind: 'object', id: o.id }, amount: printed, extra: { counter: 'LOYALTY', placer: ctl, entering: true } });
   x.counters = { ...(x.counters ?? {}), LOYALTY: rep.prevented ? 0 : rep.ev.amount ?? printed };
+}
+
+/** What an Aura that enters without being cast gets attached to, chosen by its controller (303.4f). Undefined for anything that isn't
+ *  an Aura, null if there is nothing it could enchant. A curse is attached to a player, whose id is then the answer. */
+export function* chooseAuraHost(g: G, o: GameObject, controller: PlayerId, faceIndex = o.faceIndex): Gen<ObjectId | undefined | null> {
+  const probe: GameObject = { ...o, id: `${o.id}~aura`, zone: 'battlefield', zoneOwner: controller, controller, faceIndex, faceDown: false, counters: {}, attachedTo: undefined };
+  g.s.objects[probe.id] = probe;
+  let hosts: GameObject[] = [], players: PlayerId[] = [];
+  try {
+    const c = chars(g, probe);
+    if (!c.subtypes.includes('Aura')) return undefined;
+    const spec = keywordArg(c.keywords.find((k) => keywordName(k) === 'Enchant') ?? 'Enchant:Permanent').split(':')[0] || 'Permanent';
+    const fc = filterCtxFor(g, controller, probe);
+    const zone = /\.inZoneGraveyard\b/.test(spec) ? 'graveyard' : 'battlefield';
+    hosts = g.inZone(zone).filter((x) => x.id !== o.id && !x.phasedOut && matchesFilter(fc, spec, x) && auraLegal(g, probe, x));
+    players = g.s.players.filter((p) => p.status === 'playing' && auraLegalPlayer(g, probe, p.id)).map((p) => p.id);
+  } finally {
+    delete g.s.objects[probe.id];
+    g.charCache.delete(probe.id);
+  }
+  const prompt = `Choose what ${g.face(o).name} enchants`;
+  if (players.length) {
+    if (players.length === 1) return players[0] as unknown as ObjectId;
+    const resp = yield { kind: 'chooseOption', purpose: 'other', player: controller, sourceId: o.id, prompt, options: players.map((id) => ({ id, label: g.player(id).name })), min: 1, max: 1, cancellable: false };
+    return ((resp.kind === 'options' && resp.ids[0]) || players[0]) as unknown as ObjectId;
+  }
+  if (!hosts.length) return null;
+  if (hosts.length === 1) return hosts[0].id;
+  const resp = yield { kind: 'chooseCards', purpose: 'other', player: controller, sourceId: o.id, prompt, from: hosts.map((x) => x.id), min: 1, max: 1, cancellable: false };
+  return (resp.kind === 'cards' && resp.cards[0]) || hosts[0].id;
 }
 
 /** The characteristics an object would have as it enters the battlefield under `controller` (614.12): a probe copy is

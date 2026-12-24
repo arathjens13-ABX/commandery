@@ -1,6 +1,7 @@
 // Renders the pending decision (every Decision kind from shared/game.ts) and builds the DecisionResponse.
 import { readablePrompt } from './forgeText';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { pickMissing, pickProblem, pickTotal } from '@commandery/shared';
 import type { CardView, DecisionResponse, GameView, LegalAction, ManaPick, ManaPool, ManaSymbol, ObjectId, TargetRef } from '@commandery/shared';
 import { GameText, ManaCost, ManaSymbol as Pip, RichText } from '../components/ManaCost';
@@ -13,6 +14,7 @@ import { AttackerRead, BlockerTraits } from './BlockRead';
 import { arrangeResponse, initArrange, mustPlaceAll, moveCard, shiftCard, validateArrange, type ArrangeDecision, type ArrangeState } from './arrange';
 import { distributeResponse, initDistribute, refKey, sameAmounts, setAmount, type Amounts, type DistributeDecision } from './distribute';
 import { useGame } from './ctx';
+import { CardsByType } from './DeckStats';
 import { ManaPicker } from './ManaPicker';
 import { handChoice } from './handPick';
 import { allOf, costDemand, countOf, countTotal, handDemand, pickIsInstant, pickReady, suggestFromHand, toCounts, toMana, type ManaCounts } from './manaPick';
@@ -165,6 +167,36 @@ export function DecisionPanel({ view, ix, respond, openHand }: { view: GameView;
 }
 
 // -------------------------------------------------------------- mulligan ----
+/** Random battle: which deck you were dealt, and what is in it, before you judge your opening hand. */
+function DealtDeck() {
+  const { view, you } = useGame();
+  const [open, setOpen] = useState(false);
+  const name = you ? view.dealt?.[you] : undefined;
+  const me = view.players.find((p) => p.id === you);
+  if (!name || !me) return null;
+  return (
+    <div className="dealt-deck">
+      <span data-peek>
+        Your random deck: <strong>{name}</strong>
+      </span>
+      {!!me.deckList?.length && (
+        <button className="btn btn-sm" onClick={() => setOpen(true)}>
+          See its cards
+        </button>
+      )}
+      {open && createPortal(
+        <Modal title={name} onClose={() => setOpen(false)} wide>
+          <p className="muted">Led by {me.commanders.map((c) => c.name).join(' and ')}</p>
+          <div className="dealt-cards">
+            <CardsByType entries={me.deckList ?? []} />
+          </div>
+        </Modal>,
+        document.body,
+      )}
+    </div>
+  );
+}
+
 function MulliganPanel({ d, title, respond }: { d: DecisionOf<'mulligan'>; title: string; respond: Respond }) {
   const g = useGame();
   const keep = () => respond({ kind: 'mulligan', keep: true });
@@ -174,6 +206,7 @@ function MulliganPanel({ d, title, respond }: { d: DecisionOf<'mulligan'>; title
   return (
     <Shell kind="mulligan" title={title || 'Keep this hand?'} hint={`Your hand is below. Mulligans taken: ${d.mulligansTaken}.${d.freeMulligan ? ' Your next mulligan is free (you keep seven cards).' : ''}`}>
       <Keys onPrimary={keep} />
+      <DealtDeck />
       {missing.length > 0 && (
         <div className="tile-row">
           {missing.map((id) => (

@@ -72,6 +72,32 @@ function seenNames(v: GameView, frontName: (cardId: string) => string | undefine
   return out;
 }
 
+/** Card names with their counts, grouped by type. */
+export function CardsByType({ entries }: { entries: { name: string; count: number; types: string[] }[] }) {
+  return (
+    <div className="deckstats-list">
+      {[...TYPE_ORDER, 'other'].map((t) => {
+        const rows = entries.filter((e) => mainType(e.types) === t);
+        if (!rows.length) return null;
+        return (
+          <div key={t}>
+            <div className="deckstats-h">
+              {PLURAL[t]} <span className="muted">{rows.reduce((n, e) => n + e.count, 0)}</span>
+            </div>
+            <ul>
+              {rows.map((e) => (
+                <li key={e.name}>
+                  <span className="deckstats-n">{e.count}</span> {e.name}
+                </li>
+              ))}
+            </ul>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 export function DeckStats({ v }: { v: GameView }) {
   const byId = useCardCache((s) => s.byId);
   const [open, setOpen] = useState(false);
@@ -117,26 +143,7 @@ export function DeckStats({ v }: { v: GameView }) {
         {open ? 'Hide' : 'Show'} the cards left
       </button>
       {open && (
-        <div className="deckstats-list">
-          {[...TYPE_ORDER, 'other'].map((t) => {
-            const rows = st.entries.filter((e) => mainType(e.types) === t);
-            if (!rows.length) return null;
-            return (
-              <div key={t}>
-                <div className="deckstats-h">
-                  {PLURAL[t]} <span className="muted">{rows.reduce((n, e) => n + e.left, 0)}</span>
-                </div>
-                <ul>
-                  {rows.map((e) => (
-                    <li key={e.name}>
-                      <span className="deckstats-n">{e.left}</span> {e.name}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            );
-          })}
-        </div>
+        <CardsByType entries={st.entries.map((e) => ({ ...e, count: e.left }))} />
       )}
     </section>
   );

@@ -219,6 +219,8 @@ export interface GameView {
   log: LogEntry[];
   version: number;
   result?: GameResult;
+  /** Set by the server in a random battle: the name of the ready-made deck each player was dealt. */
+  dealt?: Record<PlayerId, string>;
 }
 
 export type PendingView =

@@ -228,6 +228,7 @@
 .plate:hover .plate-kick, .plate-kick:focus-visible { opacity: 1; }
 .plate-kick:hover { color: var(--bad); border-color: var(--bad); }
 .room-controls { display: flex; flex-direction: column; gap: 12px; padding: 14px; background: var(--panel-bg); border: 1px solid var(--border-soft); border-radius: var(--radius-panel); }
+.rc-random { margin: 0; }
 .rc-me, .rc-bots, .rc-start { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .rc-host { display: flex; flex-direction: column; gap: 12px; padding-top: 12px; border-top: 1px solid var(--border-soft); }
 .rc-bots .input:first-child { width: 220px; }

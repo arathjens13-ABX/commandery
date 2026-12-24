@@ -284,7 +284,7 @@ r('IsGoaded', (fc, c) => { const o = obj(c); return !!o && goaders(fc.g, o).leng
 // "Outlaw": Assassin, Mercenary, Pirate, Rogue or Warlock (OTJ)
 r('Outlaw', (fc, c) => { const o = obj(c); return !!o && (charsOf(fc, o).allCreatureTypes || charsOf(fc, o).subtypes.some((t) => ['Assassin', 'Mercenary', 'Pirate', 'Rogue', 'Warlock'].includes(t))); });
 // "AttachedTo Creature" / "AttachedTo Targeted": attached to an object matching the spec
-registerFilterPropPrefix('AttachedTo ', (fc, c, arg) => { const o = obj(c); const host = o?.attachedTo ? fc.g.s.objects[o.attachedTo] : undefined; return !!host && matchesFilter(fc, arg, host); });
+registerFilterPropPrefix('AttachedTo ', (fc, c, arg) => { const o = obj(c); const host = o?.attachedTo ? fc.g.s.objects[o.attachedTo] : undefined; return !!host && matchesFilter(fc, arg.replace(/LKICopy\b/, ''), host); });
 // "ControlledBy Player.wasDealtCombatDamageThisTurnBySource": the controller matches a player filter (Steel Hellkite)
 registerFilterPropPrefix('ControlledBy Player~', (fc, c, arg) => { const o = obj(c); return !!o && matchesFilter(fc, `Player.${arg}`, o.controller); });
 registerFilterPropPrefix('ControlledBy Opponent~', (fc, c, arg) => { const o = obj(c); return !!o && matchesFilter(fc, `Opponent.${arg}`, o.controller); });
