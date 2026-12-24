@@ -560,6 +560,7 @@ export function registerCoreValues(): void {
   rv('Count$LastStateGraveyardWithFallback', countZone('graveyard'));
   registerBoolValue('Count$Madness', (ctx) => castAlt(ctx) === 'madness');
   registerBoolValue('Count$Emerged', (ctx) => castAlt(ctx) === 'emerge');
+  registerValue('Emerged$CardToughness', (ctx) => Number(ctx.item?.paid?.emergedToughness ?? ctx.source?.cast?.paid?.emergedToughness ?? 0));
   registerBoolValue('Count$Kicked', (ctx) => ((ctx.item?.kicked || ctx.source?.cast?.kicked || 0) > 0));
   registerBoolValue('Count$OptionalGenericCostPaid', (ctx) => optionalPaid(ctx));
   registerBoolValue('CastSA>Count$OptionalGenericCostPaid', (ctx) => optionalPaid(ctx));

@@ -145,12 +145,12 @@ export function resolveDefined(ctx: Ctx, def: string | undefined, ownTargets?: T
       // after a vote (Mode$ Vote triggers): opponents who voted for a choice you voted for / for a choice you didn't
       case 'TriggeredOpponentVotedSame': case 'TriggeredOpponentVotedDiff': out.players.push(...votedOpponents(ctx, d === 'TriggeredOpponentVotedSame')); break;
       case 'TargetedCard': case 'ThisTargetedCard': for (const t of targets) if (t.kind === 'object') refToResult(ctx, [t], out); break;
-      case 'TargetedController': case 'TargetedOwner': case 'TargetedOrController': case 'ThisTargetedController': {
+      case 'TargetedController': case 'TargetedOwner': case 'TargetedOrController': case 'ThisTargetedController': case 'ThisTargetedOwner': {
         for (const t of targets) {
           if (t.kind === 'player') out.players.push(t.id);
           else {
             const o = objOrLki(ctx, t.id);
-            if (o) out.players.push(d === 'TargetedOwner' ? o.owner : o.controller);
+            if (o) out.players.push(d.endsWith('TargetedOwner') ? o.owner : o.controller);
           }
         }
         break;
@@ -200,6 +200,8 @@ export function resolveDefined(ctx: Ctx, def: string | undefined, ownTargets?: T
       case 'NextPlayerToYourRight': { const ord = g.apnap(ctx.controller); if (ord.length > 1) out.players.push(ord[ord.length - 1]); break; }
       case 'Top_2_OfLibrary': case 'Top_3_OfLibrary': case 'Top_4_OfLibrary': case 'Top_5_OfLibrary': { for (const id of g.s.lists[ctx.controller].library.slice(-Number(d[4])).reverse()) { const o = g.obj(id); if (o) out.objects.push(o); } break; }
       case 'TopOfLibrary': { const id = g.s.lists[ctx.controller].library.at(-1); const o = id ? g.obj(id) : undefined; if (o) out.objects.push(o); break; }
+      // "any other player may pay 2 life" (Zur's Weirding)
+      case 'NonReplacedPlayer': { const pl = ctx.scratch.replacedPlayer as string | undefined; if (pl) out.players.push(...g.apnap(ctx.controller).filter((p) => p !== pl && g.player(p).status === 'playing')); break; }
       case 'ReplacedPlayer': { const pl = ctx.scratch.replacedPlayer as string | undefined; if (pl) out.players.push(pl as never); break; }
       case 'ReplacedCardController': case 'ReplacedCardLKIController': { const o = (ctx.scratch.replacedOld ?? ctx.scratch.replacedCard) as GameObject | undefined; if (o) out.players.push(o.controller); break; }
       case 'ReplacedCard': case 'ReplacedTarget': { const o = (ctx.scratch.replacedCard as GameObject | undefined) ?? (ctx.event?.type === 'Immediate' && ctx.event.card ? g.obj(ctx.event.card) : undefined); if (o) out.objects.push(o); break; }
@@ -221,8 +223,8 @@ export function resolveDefined(ctx: Ctx, def: string | undefined, ownTargets?: T
       case 'TargetedSource': for (const t of targets) if (t.kind === 'object') { const it = g.s.stack.find((i) => i.id === t.id); const o = it && it.kind !== 'spell' ? objOrLki(ctx, it.sourceId) : g.obj(t.id); if (o) out.objects.push(o); } break;
       case 'TriggeredFighterLKICopy': case 'TriggeredFighter': { const id = (ctx.event as { card?: string } | undefined)?.card; const o = id ? objOrLki(ctx, id) : undefined; if (o) out.objects.push(o); break; }
       // "each player who didn't sacrifice" (Plaguecrafter): players who control none of the remembered cards
-      case 'NonRememberedController': {
-        const did = new Set(ctx.remembered.map((id) => objOrLki(ctx, id)?.controller).filter(Boolean));
+      case 'NonRememberedController': case 'NonRememberedOwner': {
+        const did = new Set(ctx.remembered.map((id) => { const o = objOrLki(ctx, id); return d === 'NonRememberedOwner' ? o?.owner : o?.controller; }).filter(Boolean));
         for (const pl of g.alivePlayers()) if (!did.has(pl.id)) out.players.push(pl.id);
         break;
       }

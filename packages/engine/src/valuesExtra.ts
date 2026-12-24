@@ -483,3 +483,29 @@ registerValue('DungeonsCompleted$Valid', (ctx, arg) => {
   const want = /named(.+)$/.exec(arg ?? '')?.[1];
   return (ctx.g.player(ctx.controller).dungeonsCompleted ?? []).filter((n) => !want || n === want).length;
 });
+
+// "if all cards exiled with this Saga share a card type" (All Good Things): the most of them any one card type covers, which
+// equals how many there are exactly when they all share it
+registerValue('ExiledWith$SharesCardTypes', (ctx) => {
+  const n: Record<string, number> = {};
+  for (const o of resolveDefined(ctx, 'ExiledWith').objects) for (const t of chars(ctx.g, o).types) n[t] = (n[t] ?? 0) + 1;
+  return Math.max(0, ...Object.values(n));
+});
+// "for each card they own in exile with a hit counter" (Ravenloft Adventurer): "YouOwn" means the defending player here
+registerValue('TriggeredDefendingPlayer$ValidExile', (ctx, arg) => {
+  const who = resolveDefined(ctx, 'TriggeredDefendingPlayer').players[0];
+  if (!who) return 0;
+  const fc = filterCtxOf(ctx);
+  fc.controller = who;
+  return ctx.g.inZone('exile', who).filter((o) => matchesFilter(fc, String(arg || 'Card'), o)).length;
+});
+// "for each creature you controlled that dealt combat damage to a player this turn" (Excess)
+registerValue('Count$NumCombatDamageThisTurn', (ctx, arg) => {
+  const spec = String(arg || 'Creature').split(' ')[0];
+  const fc = filterCtxOf(ctx);
+  return Object.keys(ctx.g.s.turnInfo.tally ?? {}).filter((k) => {
+    if (!k.startsWith('cdmp:')) return false;
+    const o = ctx.g.obj(k.slice(5)) ?? ctx.g.s.lki[k.slice(5)]?.obj;
+    return !!o && matchesFilter(fc, spec, o);
+  }).length;
+});

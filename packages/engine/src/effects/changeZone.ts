@@ -143,7 +143,7 @@ function* moveAllInner(ctx: Ctx, ab: ScriptAbility, objs: GameObject[], dest: Zo
       to = zoneOf(ab.params.DestinationAlternative, dest);
       if (ab.params.LibraryPositionAlternative !== undefined) opts.position = parseInt(ab.params.LibraryPositionAlternative, 10) < 0 ? 'bottom' : 'top';
     } else if (ab.params.DestinationAlternative && altGate) {
-      const dec = ab.params.AlternativeDecider === 'TargetedOwner' || ab.params.AlternativeDecider === 'Owner' ? cur.owner : ab.params.AlternativeDecider === 'TargetedController' ? cur.controller : (resolveDefined(ctx, ab.params.AlternativeDecider ?? 'You').players[0] ?? ctx.controller);
+      const dec = ab.params.AlternativeDecider === 'TargetedOwner' || ab.params.AlternativeDecider === 'ThisTargetedOwner' || ab.params.AlternativeDecider === 'Owner' ? cur.owner : ab.params.AlternativeDecider === 'TargetedController' ? cur.controller : (resolveDefined(ctx, ab.params.AlternativeDecider ?? 'You').players[0] ?? ctx.controller);
       const altZone = zoneOf(ab.params.DestinationAlternative, dest);
       const altPos = ab.params.LibraryPositionAlternative !== undefined ? (parseInt(ab.params.LibraryPositionAlternative, 10) < 0 ? 'bottom' : 'top') : undefined;
       const describe = (z: ZoneName, pos?: string) => (z === 'library' ? `${pos ?? 'top'} of library` : z);

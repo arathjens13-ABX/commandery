@@ -2096,6 +2096,8 @@ export function* castSpell(g: G, player: PlayerId, objId: ObjectId, optionKey: n
     const pick = resp.kind === 'cards' && resp.cards[0] ? g.obj(resp.cards[0]) : undefined;
     if (!pick || !cands.includes(pick)) return fail();
     const mv = chars(g, pick).cmc;
+    // "where X is the sacrificed creature's toughness" (Adipose Offspring): read as it is sacrificed
+    paid.emergedToughness = chars(g, pick).toughness ?? 0;
     const gone = yield* moveObject(g, pick.id, 'graveyard', { cause: 'sacrifice' });
     emit(g, { type: 'Sacrificed', card: gone?.id, oldId: pick.id, player, cardLki: g.s.lki[pick.id], extra: { emerge: true } });
     g.log(`${g.pn(player)} sacrifices ${g.r(gone ?? pick.id)} (emerge).`);

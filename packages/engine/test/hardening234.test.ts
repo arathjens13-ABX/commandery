@@ -10,6 +10,8 @@ import { botRespond } from '../src/bot.js';
 import { canTargetPlayer } from '../src/targeting.js';
 import { hasProtectionFrom, moveObject, drawCards, removeCounters } from '../src/ops.js';
 import { cardSupport } from '../src/support.js';
+import { resolveDefined } from '../src/defined.js';
+import { combatDamage } from '../src/combat.js';
 import { filterCtxFor, matchesFilter } from '../src/filters.js';
 import { evalNum, ctxForSource } from '../src/values.js';
 import { getEffect } from '../src/registry.js';
@@ -160,5 +162,78 @@ describe('Batch 234: one game cannot switch off a card in another', () => {
     expect(first.done).toBe(false); // abandoned here, as when a game ends mid-question
     const b = start();
     expect(draw(b.game, b.me).done).toBe(false);
+  });
+});
+
+describe('Batch 234: effects the bot games still had to hand to the player', () => {
+  const sup = (n: string) => cardSupport(c(n)).unsupported;
+  const ctxOf = (game: GameImpl, me: PlayerId, src: ObjectId, extra: Record<string, unknown> = {}) => ({ g: game.g, controller: me, source: objOf(game, src), sourceName: 'test', svars: {}, targets: [], allTargets: {}, x: 0, remembered: [], imprinted: [], abKey: '', scratch: {}, depth: 0, ...extra }) as never;
+  it('the cards are marked supported', () => {
+    for (const n of ['The Death of Gwen Stacy', "Zur's Weirding", 'Titania, Rugged Rumbler', 'Adipose Offspring', 'Jailbreak Scheme', 'Ravenloft Adventurer', 'The Last Agni Kai', 'Indulge // Excess']) expect([n, sup(n)]).toEqual([n, []]);
+  });
+  it('players who own no remembered card, and players other than the drawer', () => {
+    const { game, me, opp } = bare(['Grizzly Bears'], [], []);
+    const bear = find(game, 'Grizzly Bears', me);
+    expect(resolveDefined(ctxOf(game, me, bear, { remembered: [bear] }), 'NonRememberedOwner').players).not.toContain(me);
+    expect(resolveDefined(ctxOf(game, me, bear, { remembered: [bear] }), 'NonRememberedOwner').players).toContain(opp);
+    const others = resolveDefined(ctxOf(game, me, bear, { scratch: { replacedPlayer: opp } }), 'NonReplacedPlayer').players;
+    expect([others.includes(me), others.includes(opp)]).toEqual([true, false]);
+  });
+  it("ward can be paid either way: by discarding, or with mana", () => {
+    for (const [pay, discarded] of [['first', 1], ['second', 0]] as const) {
+      const { game, me, opp } = bare(['Mountain', 'Mountain', 'Mountain'], ['Lightning Bolt', 'Forest'], []);
+      const tit = put(game, opp, 'Titania, Rugged Rumbler');
+      let asked = 0;
+      addMana(game, me, { R: 1, C: 2 }); game.refreshPending();
+      act(game, (x) => x.type === 'cast', both(targetIs({ kind: 'object', id: tit }), (d) => {
+        if (d.kind !== 'chooseOption' || !d.options.some((o) => /^(yes|pay)$/i.test(o.id))) return undefined;
+        const take = ++asked === (pay === 'first' ? 1 : 2);
+        return { kind: 'options', ids: [take ? d.options.find((o) => /^(yes|pay)$/i.test(o.id))!.id : d.options.find((o) => !/^(yes|pay)$/i.test(o.id))!.id] };
+      }));
+      expect(game.g.s.lists[me].hand.length).toBe(1 - discarded);
+      expect(logHas(game, /countered by ward/)).toBe(false);
+    }
+  });
+  it('All Good Things counts how many exiled cards share a type; Ravenloft counts your hit cards', () => {
+    const { game, me, opp } = bare(['Grizzly Bears'], [], []);
+    const bear = find(game, 'Grizzly Bears', me);
+    const a = put(game, me, 'Hill Giant'), b = put(game, me, 'Forest'), d = put(game, me, 'Runeclaw Bear');
+    for (const id of [a, b, d]) { const gen = moveObject(game.g, id, 'exile', {}); while (!gen.next().done); }
+    const ids = [...game.g.s.lists[me].exile];
+    objOf(game, bear).linked = ids as ObjectId[];
+    const ctx = ctxOf(game, me, bear);
+    expect(resolveDefined(ctx, 'ExiledWith').objects.length).toBe(3);
+    expect(evalNum(ctx, 'ExiledWith$SharesCardTypes')).toBe(2);
+    const hit = ids[0] as ObjectId;
+    objOf(game, hit).counters.HIT = 1; game.g.touch();
+    const atk = ctxOf(game, opp, put(game, opp, 'Grizzly Bears'), { event: { type: 'Attacks', defender: { kind: 'player', id: me }, player: opp } });
+    expect(evalNum(atk, 'TriggeredDefendingPlayer$ValidExile Card.YouOwn+counters_GE1_HIT')).toBe(1);
+  });
+  it('Excess makes a Treasure for each creature that connected', () => {
+    const { game, me, opp, } = bare(['Grizzly Bears', 'Runeclaw Bear'], [], ['Forest', 'Forest']);
+    const x = ready(game, find(game, 'Grizzly Bears', me)), y = ready(game, find(game, 'Runeclaw Bear', me));
+    const t = { kind: 'player' as const, id: opp };
+    game.g.s.combat = { attackers: [x, y].map((id) => ({ id, target: t, defender: opp, blockedBy: [], blocked: false })), attackersDeclared: true, blockersDeclared: true, blocks: {}, dealtFirstStrike: [] };
+    const gen = combatDamage(game.g, 'regular');
+    while (!gen.next().done);
+    expect(evalNum(ctxOf(game, me, y), 'Count$NumCombatDamageThisTurn Creature.YouCtrl Player')).toBe(2);
+    expect(evalNum(ctxOf(game, opp, y), 'Count$NumCombatDamageThisTurn Creature.YouCtrl Player')).toBe(0);
+  });
+  it('The Last Agni Kai records the excess damage for its mana', () => {
+    const { game, me, opp } = bare(['Hill Giant'], [], []);
+    const giant = find(game, 'Hill Giant', me), elf = put(game, opp, 'Llanowar Elves');
+    const svars: Record<string, string> = {};
+    const ctx = ctxOf(game, me, giant, { svars, targets: [{ kind: 'object', id: elf }] });
+    const gen = getEffect('Fight')!.resolve(ctx, { kind: 'DB', api: 'Fight', params: { Defined: 'Self', ExcessSVar: 'Excess', ExcessSVarCondition: 'Creature.OppCtrl' }, raw: '' });
+    while (!gen.next().done);
+    expect(svars.Excess).toBe('2');
+    expect(evalNum(ctx, 'Excess')).toBe(2);
+  });
+  it('Adipose Offspring makes tokens equal to the toughness it sacrificed', () => {
+    const { game, me } = bare(['Hill Giant', 'Plains', 'Plains', 'Plains', 'Plains', 'Plains', 'Plains'], ['Adipose Offspring'], ['Forest']);
+    const giant = find(game, 'Hill Giant', me);
+    act(game, (x) => x.type === 'cast' && /emerge/i.test(x.label), (d) => d.kind === 'chooseCards' && /Emerge/.test(d.prompt) ? { kind: 'cards', cards: [giant] } : undefined);
+    settle(game);
+    expect(tokens(game, me).length).toBe(3);
   });
 });

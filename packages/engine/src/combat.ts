@@ -615,6 +615,7 @@ export function* combatDamage(g: G, step: 'first' | 'regular'): Gen<void> {
     if (dealt > 0) {
       // "hasn't dealt combat damage yet" (Ruric Thar), "didn't deal combat damage to a creature this turn" (Thirsting Axe)
       (src.special ??= {}).dealtCombatDamage = true;
+      if (a.to.kind === 'player') (s.turnInfo.tally ??= {})[`cdmp:${src.id}`] = 1;
       if (a.to.kind === 'object') { const hit = g.obj(a.to.id); if (hit && chars(g, hit).types.includes('creature')) (s.turnInfo.tally ??= {})[`cdmcre:${src.id}`] = 1; }
     }
     if (dealt > 0) dealtLog.push({ src: src.id, to: a.to, amt: dealt, cmdr: !!src.commanderKey });
