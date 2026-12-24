@@ -29,7 +29,7 @@ registerTrigger('DiscardedAll', {
     const fc = trigFc(tc, ev);
     const ids = ((ev.extra?.cards as string[] | undefined) ?? []).filter((id) => { const o = tc.g.s.objects[id]; return !!o && matchesFilter(fc, vc, o); });
     if (!ids.length) return false;
-    ev.amount = ids.length; ev.extra = { ...ev.extra, cards: ids };
+    tc.event = { ...ev, amount: ids.length, extra: { ...ev.extra, cards: ids } };
     return true;
   },
 });

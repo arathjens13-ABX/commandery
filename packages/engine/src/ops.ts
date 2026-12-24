@@ -355,7 +355,7 @@ export function addCounters(g: G, target: TargetRef, type: string, n: number, pl
   if (type === 'POISON') p.poison += n;
   else p.counters[type] = (p.counters[type] ?? 0) + n;
   g.touch();
-  emit(g, { type: 'CounterAdded', player: p.id, amount: n, extra: { counter: type } });
+  emit(g, { type: 'CounterAdded', player: p.id, amount: n, extra: { counter: type, placer } });
   return n;
 }
 /** "Stun counters can't be removed from permanents your opponents control" (Fear of Sleep Paralysis): Event$ RemoveCounter | Layer$ CantHappen */
