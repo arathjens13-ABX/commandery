@@ -180,7 +180,7 @@ registerTrigger('Clashed', {
 
 // ------------------------------------------------------------------------------------------------------------ ExchangeControl
 registerEffect('ExchangeControl', {
-  handledParams: ['Defined', 'ValidTgts', 'TgtPrompt', 'TargetMin', 'TargetMax', 'TargetsWithSameCardType', 'TargetsWithDifferentControllers', 'RememberExchanged', 'Optional', 'OptionalDecider'],
+  handledParams: ['Defined', 'ValidTgts', 'TgtPrompt', 'TargetMin', 'TargetMax', 'TargetsWithSameCardType', 'TargetsWithDifferentControllers', 'RememberExchanged', 'Optional', 'OptionalDecider', 'CantFizzle'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     const objs: GameObject[] = [];

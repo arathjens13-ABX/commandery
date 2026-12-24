@@ -166,7 +166,8 @@ function* resolveTopInner(g: G): Gen<void> {
   }
   const chain = chainOf(item.svars, item.ability);
   const { fizzled } = recheckTargets(ctx, chain);
-  if (fizzled) {
+  // CantFizzle$: the rest still happens with its target gone (Gilded Drake sacrifices itself)
+  if (fizzled && !chain.some((e) => e.ab.params.CantFizzle === 'True')) {
     g.log(`${item.sourceName}'s ability fizzles (no legal targets).`);
     return;
   }
@@ -218,7 +219,8 @@ function* resolveSpell(g: G, item: StackItem, ctx: ReturnType<typeof ctxFromItem
   const bestow = item.alt === 'bestow' || item.alt === 'mutate';
   if (item.targets['__aura'] && !bestow) chain.push({ key: '__aura', ab: { kind: 'SP', api: '__Aura', params: { ValidTgts: auraSpecOf(c) }, raw: '' } });
   const { fizzled } = recheckTargets(ctx, chain);
-  if (fizzled) {
+  // CantFizzle$: the rest still happens with its target gone (Gilded Drake sacrifices itself)
+  if (fizzled && !chain.some((e) => e.ab.params.CantFizzle === 'True')) {
     g.log(`${g.r(obj)} fizzles (all targets illegal).`);
     yield* moveObject(g, obj.id, 'graveyard', { cause: 'fizzle', raw: false });
     return;

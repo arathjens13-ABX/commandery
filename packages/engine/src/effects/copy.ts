@@ -15,7 +15,7 @@ import type { GameObject } from '../state.js';
 
 import { atNextEndStep } from './combatMisc.js';
 registerEffect('CopyPermanent', {
-  handledParams: ['NewName', 'NumCopies', 'AtEOT', 'AtEOTTrig', 'NonLegendary', 'Controller', 'RememberTokens', 'TokenTapped', 'TokenAttacking', 'AddTypes', 'AddKeywords', 'SetPower', 'SetToughness', 'PumpKeywords', 'Populate', 'Choices', 'ChoiceTitle', 'SetColor', 'SetManaCost', 'SetCreatureTypes', 'PumpDuration', 'RemoveCardTypes', 'RemoveSubTypes', 'AddSVars', 'AddTriggers', 'AddAbilities', 'AddStaticAbilities', 'TokenRemembered', 'SetLoyalty', 'DefinedName', 'AttachedTo', 'WithCountersType', 'WithCountersAmount', 'TokenBlocking'],
+  handledParams: ['NewName', 'NumCopies', 'AtEOT', 'AtEOTTrig', 'NonLegendary', 'Controller', 'RememberTokens', 'TokenTapped', 'TokenAttacking', 'AddTypes', 'AddKeywords', 'SetPower', 'SetToughness', 'PumpKeywords', 'Populate', 'Choices', 'ChoiceTitle', 'SetColor', 'AddColors', 'SetManaCost', 'SetCreatureTypes', 'PumpDuration', 'RemoveCardTypes', 'RemoveSubTypes', 'AddSVars', 'AddTriggers', 'AddAbilities', 'AddStaticAbilities', 'TokenRemembered', 'SetLoyalty', 'DefinedName', 'AttachedTo', 'WithCountersType', 'WithCountersAmount', 'TokenBlocking'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;
@@ -84,6 +84,8 @@ registerEffect('CopyPermanent', {
             if (p.AddKeywords) face.keywords.push(...p.AddKeywords.split(/\s*&\s*/).map((x) => x.trim()));
             if (p.SetManaCost !== undefined) face.manaCost = p.SetManaCost === 'no cost' ? '' : p.SetManaCost;
             if (setColors) face.colors = setColors as CardFace['colors'];
+            // "it's black in addition to its other colors" (Ratadrabik)
+            for (const col of (p.AddColors ?? '').split(/\s*[,&]\s*/).map((c) => COLOR_NAME[c.trim().toLowerCase()]).filter(Boolean)) if (!face.colors.includes(col as never)) face.colors = [...face.colors, col] as CardFace['colors'];
             // "except it's a 4/4 black Zombie" (God-Pharaoh's Gift, Hour of Eternity): the creature types are replaced
             if (p.SetCreatureTypes) face.types.subtypes = [...face.types.subtypes.filter((t) => !isCreatureType(t.toLowerCase())), ...p.SetCreatureTypes.split(/[\s,&]+/).filter(Boolean)];
             if (p.SetPower !== undefined) face.power = String(num(ctx, ab, 'SetPower', 0));
