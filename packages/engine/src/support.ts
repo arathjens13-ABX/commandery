@@ -33,7 +33,7 @@ const NOT_A_VALUE = new Set([
   'Cost', 'SubAbility', 'Execute', 'ReplaceWith', 'Choices', 'Defined', 'ValidTgts', 'SpellDescription', 'StackDescription', 'TriggerDescription', 'Description', 'TgtPrompt', 'Mode',
   'Event', 'Origin', 'Destination', 'ChangeType', 'Type', 'KW', 'Keywords', 'Name', 'Image', 'Colors', 'Color', 'CounterType', 'Zone', 'Duration', 'SorcerySpeed',
 ]);
-const FILTER_KEYS = /^(Valid[A-Za-z]*|ChangeType|SacValid|DiscardValid|ChoiceZone|DefinedPlayer|TargetRestriction|Affected|AffectedZone|IsPresent2?|RepeatCards)$/;
+const FILTER_KEYS = /^(Valid(?![A-Za-z]*Description$)[A-Za-z]*|ChangeType|SacValid|DiscardValid|ChoiceZone|DefinedPlayer|TargetRestriction|Affected|AffectedZone|IsPresent2?|RepeatCards)$/;
 
 function visitChain(svars: Record<string, string>, ab: ScriptAbility, out: Set<string>, seen: Set<string>, where: string): void {
   const mode = ab.kind === 'T' || ab.kind === 'S' || ab.kind === 'R';
