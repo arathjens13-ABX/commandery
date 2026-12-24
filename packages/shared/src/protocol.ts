@@ -125,7 +125,9 @@ export interface FinishedGame {
   /** Null for a draw, or when nobody was left at the table. */
   winner: PlayerId | null;
   abandoned: boolean;
-  players: { id: PlayerId; name: string; commanders: string[]; you: boolean }[];
+  /** `deck` is the name of your own deck; the bot fields say which practice bot sat there, so the game can be played again. */
+  players: { id: PlayerId; name: string; commanders: string[]; you: boolean; deck?: string; bot?: boolean; level?: BotLevel; preconId?: string }[];
+  variant?: GameVariant;
 }
 export const REPORT_NOTE_MAX = 500;
 

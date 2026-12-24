@@ -15,7 +15,7 @@ import { useDecks } from './deckStore';
 export function ManaCurve({ curve }: { curve: number[] }) {
   const max = Math.max(1, ...curve);
   return (
-    <div className="curve" aria-label="Mana curve">
+    <div className="curve" role="img" aria-label={`Mana curve: ${curve.map((n, i) => `${n} at ${i === 7 ? '7 or more' : i}`).join(', ')}`}>
       {curve.map((n, i) => (
         <div key={i} className="curve-col" title={`${n} card${n === 1 ? '' : 's'} at mana value ${i === 7 ? '7+' : i}`}>
           <div className="curve-n">{n || ''}</div>

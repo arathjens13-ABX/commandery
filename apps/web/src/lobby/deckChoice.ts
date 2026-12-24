@@ -10,7 +10,8 @@ import { preconToDeck } from '../decks/ImportExport';
 import { usePrecons } from '../lib/data';
 import { getItem, setItem } from '../lib/storage';
 import { LOBBY_DECK_KEY } from './playActions';
-import { defaultPrecon, findSavedPrecon } from './quickPlay';
+import { movePin } from './pins';
+import { defaultPrecon, findSavedPrecon, pinKey } from './quickPlay';
 
 export const PICK_KIND_KEY = 'commandery.lobbyPickKind';
 export const PRECON_KEY = 'commandery.playNowPrecon';
@@ -65,6 +66,9 @@ export function resolveChoice(st: ChoiceState, decks: SavedDeck[], precons: Prec
   return null;
 }
 
+/** The deck chosen right now, for code that runs after a choice was made in the same click. */
+export const currentLobbyDeck = (precons: PreconDeck[]): LobbyDeck | null => resolveChoice(useDeckChoice.getState(), useDecks.getState().decks, precons);
+
 /** Turn the current choice into a deck list, saving a precon to the user's decks (once) so it can be edited later. */
 export function takeDeck(d: LobbyDeck | null): DeckList | null {
   if (!d) return null;
@@ -73,7 +77,8 @@ export function takeDeck(d: LobbyDeck | null): DeckList | null {
   const store = useDecks.getState();
   const existing = findSavedPrecon(store.decks, p);
   const id = existing?.id ?? store.createFrom({ ...preconToDeck(p), check: { ok: true, errors: 0, at: Date.now() } });
-  setItem(LOBBY_DECK_KEY, id);
+  chooseSaved(id); // from here on it is your copy, so the ready-made one is not listed beside it
+  movePin(pinKey({ kind: 'precon', id: p.id }), pinKey({ kind: 'saved', id }));
   const saved = useDecks.getState().decks.find((x) => x.id === id);
   return saved ? toDeckList(saved) : preconToDeck(p);
 }

@@ -48,12 +48,12 @@ test('another deck on the strip changes the name, the color and the deck you sit
   await expect(page.locator('.dh-stats')).toContainText('100');
   const before = await css(page, '.deck-hero', 'background-color');
   const second = page.locator('.ds-deck').nth(1);
-  const name = (await second.innerText()).trim().split('\n').pop()!;
+  const name = await second.locator('.ds-name').innerText();
   await second.click();
   await expect(page.locator('.dh-name')).toHaveText(name);
   await expect(second).toHaveAttribute('aria-pressed', 'true');
   await expect.poll(() => css(page, '.deck-hero', 'background-color')).not.toBe(before);
-  const commander = (await page.locator('.dh-sub > span').first().innerText()).split(' + ')[0]!;
+  const commander = (await page.locator('.dh-leaders').innerText()).split(' + ')[0]!;
   await page.getByRole('button', { name: /^Host a table/ }).first().click();
   await page.getByRole('button', { name: /^Open the table/ }).click();
   await expect(page.locator('.plate-me')).toContainText(commander);

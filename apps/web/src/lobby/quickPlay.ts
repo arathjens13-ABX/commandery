@@ -49,18 +49,36 @@ export interface StripDeck {
   commanders: string[];
 }
 
-/** Decks offered for one-click switching: your latest decks, topped up with ready-made ones. The current deck is always among them, and choosing one of them does not reorder the rest. */
-export function deckStrip(decks: SavedDeck[], precons: PreconDeck[], current: Pick<StripDeck, 'kind' | 'id'> | null, max = 6): StripDeck[] {
+export const pinKey = (d: Pick<StripDeck, 'kind' | 'id'>): string => `${d.kind}:${d.id}`;
+
+/** Decks offered for one-click switching: the ones you pinned, your latest decks, then ready-made ones. The current deck is always among them, and choosing one of them does not reorder the rest. */
+export function deckStrip(decks: SavedDeck[], precons: PreconDeck[], current: Pick<StripDeck, 'kind' | 'id'> | null, max = 6, pins: string[] = []): StripDeck[] {
   const saved: StripDeck[] = [...decks].sort((a, b) => b.updatedAt - a.updatedAt).map((d) => ({ kind: 'saved', id: d.id, name: d.name, commanders: d.commanders }));
-  const first = PREFERRED_PRECONS.flatMap((id) => precons.filter((p) => p.id === id));
+  const pinnedPrecons = precons.filter((p) => pins.includes(`precon:${p.id}`));
+  const first = [...pinnedPrecons, ...PREFERRED_PRECONS.filter((id) => !pins.includes(`precon:${id}`)).flatMap((id) => precons.filter((p) => p.id === id))];
   const ready: StripDeck[] = [...first, ...precons.filter((p) => !first.includes(p))]
-    .slice(0, max + decks.length)
+    .slice(0, max + decks.length + pinnedPrecons.length)
     .filter((p) => !findSavedPrecon(decks, p))
     .map((p) => ({ kind: 'precon', id: p.id, name: p.name, commanders: p.commanders }));
-  const out = [...saved, ...ready].slice(0, max);
+  const all = [...saved, ...ready];
+  const pinned = pins.flatMap((k) => all.filter((d) => pinKey(d) === k));
+  const out = [...pinned, ...all.filter((d) => !pinned.includes(d))].slice(0, max);
   const isCurrent = (d: StripDeck) => d.kind === current?.kind && d.id === current.id;
   if (!current || out.some(isCurrent)) return out;
   const precon = current.kind === 'precon' ? precons.find((p) => p.id === current.id) : undefined;
   const cur = saved.find(isCurrent) ?? (precon && { kind: 'precon' as const, id: precon.id, name: precon.name, commanders: precon.commanders });
-  return cur ? [cur, ...out.slice(0, max - 1)] : out;
+  if (!cur) return out;
+  const at = Math.min(pinned.length, max - 1);
+  return [...out.slice(0, at), cur, ...out.slice(at, max - 1)];
+}
+
+/** The deck a finished game was played with, if you still have it: the same name and commander, or the only one with that commander. */
+export function deckOfGame(decks: SavedDeck[], precons: PreconDeck[], name: string | undefined, commanders: string[]): Pick<StripDeck, 'kind' | 'id'> | null {
+  const same = (d: { commanders: string[] }) => d.commanders.join('|') === commanders.join('|');
+  const mine = decks.filter(same);
+  const saved = mine.find((d) => d.name === name);
+  if (saved) return { kind: 'saved', id: saved.id };
+  const precon = precons.find((p) => same(p) && p.name === name);
+  if (precon) return { kind: 'precon', id: precon.id };
+  return mine.length === 1 ? { kind: 'saved', id: mine[0]!.id } : null;
 }

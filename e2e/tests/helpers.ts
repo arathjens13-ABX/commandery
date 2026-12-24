@@ -26,7 +26,7 @@ export async function startPracticeGame(page: Page): Promise<void> {
   await page.goto('/');
   await page.getByRole('button', { name: 'Practice options' }).click();
   await page.getByRole('group', { name: 'Opponents' }).getByRole('button', { name: '1' }).click();
-  await page.getByRole('button', { name: /^Play vs 1 bot/ }).click();
+  await page.getByRole('button', { name: /^Play vs 1 (easy |hard )?bot/ }).click();
   await page.waitForURL(/\/game\//);
   await expect(decision(page)).toContainText(/Keep this hand/, { timeout: 30_000 });
   await decision(page).getByRole('button', { name: /^Keep hand/ }).click();

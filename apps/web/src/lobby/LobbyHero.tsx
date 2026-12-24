@@ -1,18 +1,22 @@
 // Top of the lobby: the deck you are about to play, the ways to play it, and a strip of your other decks.
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { DeckHero } from '../components/DeckHero';
+import { ColorPips } from '../components/ManaCost';
 import { analyzeDeck } from '../decks/analysis';
-import { deckSize, toDeckList } from '../decks/deckOps';
+import { ManaCurve } from '../decks/DeckPanel';
+import { deckSize, manaCurve, toDeckList } from '../decks/deckOps';
 import { useDecks } from '../decks/deckStore';
 import { preconToDeck } from '../decks/ImportExport';
 import { useDeckAnalysis } from '../decks/useDeckAnalysis';
 import { deckColor, setLobbyTone } from '../lib/deckColor';
 import { cx } from '../lib/util';
 import { DeckChooser } from './DeckBar';
+import { useDeckInfo } from './deckInfo';
 import { choosePrecon, chooseSaved, useLobbyDeck, type LobbyDeck } from './deckChoice';
+import { togglePin, usePins } from './pins';
 import { PlayControls } from './PlayModes';
-import { deckStrip } from './quickPlay';
+import { deckStrip, pinKey, type StripDeck } from './quickPlay';
 import { CommanderPortrait, identityOf, useCommanderCards } from './visuals';
 
 export function LobbyHero({ seated }: { seated?: boolean }) {
@@ -21,12 +25,12 @@ export function LobbyHero({ seated }: { seated?: boolean }) {
   const identity = identityOf(cards);
   const list = useMemo(() => (deck ? (deck.saved ? toDeckList(deck.saved) : preconToDeck(deck.precon!)) : null), [deck]);
   const { lookup, validation, pending } = useDeckAnalysis(list);
-  const avg = useMemo(() => (list && !pending ? analyzeDeck(list, lookup).avgMv : null), [list, lookup, pending]);
-  const known = cards.length > 0;
+  const known = useMemo(() => (list && !pending ? { avg: analyzeDeck(list, lookup).avgMv, curve: manaCurve(list, lookup) } : null), [list, lookup, pending]);
+  const colored = cards.length > 0;
   const color = deckColor(identity);
   useEffect(() => {
-    if (known) setLobbyTone(color);
-  }, [known, color]);
+    if (colored) setLobbyTone(color);
+  }, [colored, color]);
   const size = list ? deckSize(list) : 0;
   const issues = !pending && list ? validation.errors.length : 0;
   return (
@@ -50,37 +54,75 @@ export function LobbyHero({ seated }: { seated?: boolean }) {
             </>
           )
         }
-        stats={
-          seated || !deck
-            ? undefined
-            : [
-                [size, 'cards'],
-                [pending || size < 20 ? '-' : `${validation.bracket.bracket}`, 'bracket'],
-                [avg == null ? '-' : avg.toFixed(1), 'average mana value'],
-              ]
+        facts={
+          !seated &&
+          deck && (
+            <>
+              <span>
+                <b>{size}</b> cards
+              </span>
+              {known && size >= 20 && (
+                <span>
+                  Bracket <b>{validation.bracket.bracket}</b>
+                </span>
+              )}
+              {known && (
+                <span>
+                  <b>{known.avg.toFixed(1)}</b> average mana value
+                </span>
+              )}
+            </>
+          )
+        }
+        aside={
+          !seated && (
+            <>
+              <h3>Mana curve</h3>
+              {known && <ManaCurve curve={known.curve} />}
+            </>
+          )
         }
       >
         {!seated && <PlayControls />}
       </DeckHero>
-      <DeckStrip current={deck} />
+      <DeckStrip current={deck} settled={!!known} />
     </>
   );
 }
 
-function DeckStrip({ current }: { current: LobbyDeck | null }) {
+function DeckStrip({ current, settled }: { current: LobbyDeck | null; /** The deck above has all its numbers, so the others may load theirs. */ settled: boolean }) {
   const { decks, precons } = useLobbyDeck();
+  const pins = usePins((s) => s.pins);
   const [open, setOpen] = useState(false);
-  const items = useMemo(() => deckStrip(decks, precons, current), [decks, precons, current]);
+  const items = useMemo(() => deckStrip(decks, precons, current, 6, pins), [decks, precons, current, pins]);
+  const info = useDeckInfo(items, decks, precons, settled);
+  // starring a deck moves it, and a moved button loses the keyboard focus
+  const box = useRef<HTMLDivElement>(null);
+  const starred = useRef<string | null>(null);
+  useEffect(() => {
+    if (starred.current) box.current?.querySelector<HTMLElement>(`[data-pin="${CSS.escape(starred.current)}"]`)?.focus();
+    starred.current = null;
+  }, [pins]);
   return (
     <>
-      <div className="deck-strip" role="group" aria-label="Switch deck">
+      <div className="deck-strip" role="group" aria-label="Switch deck" ref={box}>
         {items.map((d) => {
-          const on = current?.kind === d.kind && current.id === d.id;
+          const key = pinKey(d);
+          const { bracket, cover } = info(d);
           return (
-            <button key={d.kind + d.id} type="button" className={cx('ds-deck', on && 'on')} aria-pressed={on} title={d.name} onClick={() => (d.kind === 'saved' ? chooseSaved(d.id) : choosePrecon(d.id))}>
-              <CommanderPortrait names={d.commanders.slice(0, 1)} size="sm" />
-              <span>{d.name}</span>
-            </button>
+            <StripTile
+              key={key}
+              d={d}
+              id={key}
+              on={current?.kind === d.kind && current.id === d.id}
+              pinned={pins.includes(key)}
+              bracket={bracket}
+              cover={cover}
+              onPin={() => {
+                starred.current = key;
+                togglePin(key);
+              }}
+            />
           );
         })}
         <button type="button" className="ds-all" onClick={() => setOpen(true)}>
@@ -89,5 +131,28 @@ function DeckStrip({ current }: { current: LobbyDeck | null }) {
       </div>
       {open && <DeckChooser onClose={() => setOpen(false)} />}
     </>
+  );
+}
+
+function StripTile({ d, id, on, pinned, bracket, cover, onPin }: { d: StripDeck; id: string; on: boolean; pinned: boolean; bracket?: number; cover?: string; onPin(): void }) {
+  const identity = identityOf(useCommanderCards(d.commanders));
+  return (
+    <div className={cx('ds-tile', on && 'on')}>
+      <button type="button" className="ds-deck" aria-pressed={on} title={d.name} onClick={() => (d.kind === 'saved' ? chooseSaved(d.id) : choosePrecon(d.id))}>
+        <CommanderPortrait names={cover ? [cover] : d.commanders.slice(0, 1)} size="sm" />
+        <span className="ds-text">
+          <span className="ds-name">{d.name}</span>
+          <span className="ds-sub">
+            {identity.length > 0 && <ColorPips colors={identity} size="sm" />}
+            {bracket != null && <span className="ds-bracket">Bracket {bracket}</span>}
+          </span>
+        </span>
+      </button>
+      <button type="button" className="ds-pin" data-pin={id} aria-pressed={pinned} aria-label={`Keep ${d.name} first`} title={pinned ? 'Always first on this bar. Click to stop.' : 'Keep this deck first'} onClick={onPin}>
+        <svg viewBox="0 0 16 16" aria-hidden>
+          <path d="M8 1.6l2 4.1 4.4.6-3.2 3.1.8 4.5L8 11.7l-4 2.2.8-4.5L1.6 6.3 6 5.7z" />
+        </svg>
+      </button>
+    </div>
   );
 }

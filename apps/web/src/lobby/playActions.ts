@@ -1,5 +1,5 @@
 // Network actions shared by the lobby and the deck page: one-click "Play vs 3 bots", queue, open table.
-import type { DeckList, GameVariant, TableSummary } from '@commandery/shared';
+import type { BotLevel, DeckList, GameVariant, TableSummary } from '@commandery/shared';
 import { conn } from '../net/socket';
 import { useToasts } from '../net/stores';
 import { setItem } from '../lib/storage';
@@ -12,12 +12,24 @@ const fail = (e: unknown): false => {
   return false;
 };
 
-/** Create an unrated table, fill it with bots of the chosen level, ready up and start. The game view opens through the usual gameStart handling. */
-export async function playVsBots(deck: DeckList, bots = 3, title = 'Practice game', variant?: GameVariant): Promise<boolean> {
+/** A bot seat of an earlier game: its ready-made deck and level. */
+export interface BotSeat {
+  preconId?: string;
+  level?: BotLevel;
+}
+
+/** Create an unrated table, fill it with bots, ready up and start. The game view opens through the usual gameStart handling.
+ *  `bots` is how many bots of the chosen level to add, or the exact seats to bring back. */
+export async function playVsBots(deck: DeckList, bots: number | BotSeat[] = 3, title = 'Practice game', variant?: GameVariant): Promise<boolean> {
+  const seats: BotSeat[] = typeof bots === 'number' ? Array.from({ length: bots }, () => ({})) : bots;
   try {
-    const created = await conn.request<{ t: 'table'; table: TableSummary }>({ t: 'createTable', format: 'commander', title, maxPlayers: bots + 1, bracket: null, rated: false, deck, practice: true, ...(variant ? { variant } : {}) });
+    const created = await conn.request<{ t: 'table'; table: TableSummary }>({ t: 'createTable', format: 'commander', title, maxPlayers: seats.length + 1, bracket: null, rated: false, deck, practice: true, ...(variant ? { variant } : {}) });
     const id = created.table.id;
-    for (let i = 0; i < bots; i++) await conn.request({ t: 'addBot', tableId: id, level: botLevel() });
+    for (const s of seats) {
+      const add = (preconId?: string) => conn.request({ t: 'addBot', tableId: id, level: s.level ?? botLevel(), ...(preconId ? { preconId } : {}) });
+      // a ready-made deck that has left the site since: that bot plays another one
+      await (s.preconId ? add(s.preconId).catch(() => add()) : add());
+    }
     await conn.request({ t: 'ready', tableId: id, ready: true });
     await conn.request({ t: 'startTable', tableId: id });
     return true;

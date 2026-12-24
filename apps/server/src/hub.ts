@@ -1300,10 +1300,16 @@ export class Hub {
     const games = this.db.endedGamesOf(u.id, Date.now() - 30 * DAY, 20).filter(replayable).map((row): FinishedGame => {
       const result = JSON.parse(row.result!) as import('@commandery/shared').GameResult;
       const seats = JSON.parse(row.seats) as StoredSeat[];
+      const variant = (JSON.parse(row.config) as { variant?: { kind: GameVariant } }).variant?.kind;
       return {
         gameId: row.id, format: row.format as FormatId, at: new Date(row.ended_at!).toISOString(), turns: result.turns,
         winner: result.winner, abandoned: !!result.abandoned,
-        players: seats.map((s) => ({ id: s.id, name: s.name, commanders: s.deck.commanders, you: s.userId === u.id })),
+        players: seats.map((s) => ({
+          id: s.id, name: s.name, commanders: s.deck.commanders, you: s.userId === u.id,
+          ...(s.userId === u.id ? { deck: s.deck.name } : {}),
+          ...(s.bot ? { bot: true, ...(s.level ? { level: s.level } : {}), ...(s.preconId ? { preconId: s.preconId } : {}) } : {}),
+        })),
+        ...(variant ? { variant } : {}),
       };
     });
     this.reply(c, m, { t: 'myGames', games });

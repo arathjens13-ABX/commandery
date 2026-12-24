@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react';
 import { BOT_LEVELS, type BotLevel, type TableSummary } from '@commandery/shared';
 import { ChatPanel } from '../game/Panels';
 import { usePrecons } from '../lib/data';
-import { cx } from '../lib/util';
+import { copyText, cx } from '../lib/util';
 import { conn } from '../net/socket';
 import { useLobby, useSession, useToasts } from '../net/stores';
 import { BOT_LEVEL_INFO, BotLevelPicker, useBotLevel } from './botLevel';
@@ -14,15 +14,6 @@ import { CommanderPortrait, seatPositions } from './visuals';
 
 export function inviteUrl(t: Pick<TableSummary, 'id' | 'invite'>, origin = typeof location !== 'undefined' ? location.origin : ''): string | null {
   return t.invite ? `${origin}/join/${t.id}/${t.invite}` : null;
-}
-
-async function copy(text: string): Promise<boolean> {
-  try {
-    await navigator.clipboard.writeText(text);
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 function InviteBox({ table, isHost }: { table: TableSummary; isHost: boolean }) {
@@ -42,7 +33,7 @@ function InviteBox({ table, isHost }: { table: TableSummary; isHost: boolean }) 
         <button
           className="btn btn-primary"
           onClick={async () => {
-            const ok = await copy(url);
+            const ok = await copyText(url);
             if (ok) {
               setCopied(true);
               setTimeout(() => setCopied(false), 1800);

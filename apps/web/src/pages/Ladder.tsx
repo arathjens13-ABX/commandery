@@ -56,7 +56,7 @@ export function LadderPage() {
                   <div className="empty-cta">
                     <strong>No rated games yet - be the first on the ladder.</strong>
                     <p className="muted small">
-                      Only games between human players are rated: tables with bots and practice games are not. Create a rated table or queue up with a deck to appear here. Guests are not ranked; register (Lobby, Account) to keep a rating. Everyone starts at 1000.
+                      Only games between human players are rated: tables with bots and practice games are not. Create a rated table or queue up with a deck to appear here. Guests are not ranked; use Sign in at the top of the page to register and keep a rating. Everyone starts at 1000.
                     </p>
                     <div className="row gap wrap">
                       <Link className="btn btn-primary" to="/">

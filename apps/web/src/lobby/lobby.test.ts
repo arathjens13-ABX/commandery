@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import type { PreconDeck, TableSummary } from '@commandery/shared';
+import type { ClientCard, FinishedGame, PreconDeck, TableSummary } from '@commandery/shared';
 import type { SavedDeck } from '../decks/deckOps';
 import { resolveChoice } from './deckChoice';
 import { seatMarks } from './Hall';
 import { presenceText } from './Rail';
 import { inviteUrl } from './TableRoom';
-import { deckStrip } from './quickPlay';
+import { coverCard } from './deckInfo';
+import { opponents } from './myGames';
+import { movePin, togglePin, usePins } from './pins';
+import { deckOfGame, deckStrip } from './quickPlay';
 import { seatPositions } from './visuals';
 
 const precon = (id: string): PreconDeck => ({ id, name: id, set: 'X', commanders: [`${id} cmdr`], cards: [] });
@@ -45,6 +48,62 @@ describe('deck strip', () => {
   it('does not offer a ready-made deck you already saved', () => {
     const mine = { ...saved('mine', 1), commanders: ['a cmdr'] };
     expect(names(deckStrip([mine], ready, null, 3))).toEqual(['mine', 'b', 'c']);
+  });
+});
+
+describe('pinned decks', () => {
+  const names = (xs: { id: string }[]) => xs.map((x) => x.id);
+  const ready = ['a', 'b', 'c', 'd'].map(precon);
+  const decks = [saved('x', 3), saved('y', 2), saved('z', 1)];
+  it('come first, in the order you pinned them, ready-made ones too', () => {
+    expect(names(deckStrip(decks, ready, null, 4, ['saved:z', 'precon:d']))).toEqual(['z', 'd', 'x', 'y']);
+  });
+  it('stay in front of a deck chosen from the full list, which is always shown', () => {
+    expect(names(deckStrip(decks, ready, { kind: 'precon', id: 'c' }, 3, ['saved:z']))).toEqual(['z', 'c', 'x']);
+    expect(names(deckStrip(decks, ready, { kind: 'saved', id: 'z' }, 2, ['saved:x', 'saved:y']))).toEqual(['x', 'z']);
+  });
+  it('ignore decks that are gone', () => {
+    expect(names(deckStrip(decks, ready, null, 3, ['saved:gone', 'precon:gone']))).toEqual(['x', 'y', 'z']);
+  });
+  it('toggle, and follow a ready-made deck that gets saved', () => {
+    togglePin('precon:a');
+    togglePin('saved:x');
+    movePin('precon:a', 'saved:new');
+    movePin('precon:none', 'saved:other');
+    expect(usePins.getState().pins).toEqual(['saved:new', 'saved:x']);
+    togglePin('saved:new');
+    togglePin('saved:x');
+    expect(usePins.getState().pins).toEqual([]);
+  });
+});
+
+describe('a picture for a deck whose commander is already shown', () => {
+  const card = (name: string, cmc: number, types: string[], legendary = false) => ({ name, cmc, types, legendary, image: { scryfallSet: 's', collectorNumber: name } }) as unknown as ClientCard;
+  const all = [card('Boss', 9, ['creature'], true), card('Big Spell', 12, ['sorcery']), card('Bear', 7, ['creature']), card('Hero', 4, ['creature'], true), card('Castle', 0, ['land'], true)];
+  const deck = { commanders: ['Boss'], cards: ['Boss', 'Big Spell', 'Bear', 'Hero', 'Castle', 'Unknown'].map((name) => ({ name, count: 1 })) };
+  const find = (n: string) => all.find((c) => c.name === n);
+  it('is its biggest legend, then its biggest creature, never the commander or a land', () => {
+    expect(coverCard(deck, find, new Set())).toBe('Hero');
+    expect(coverCard(deck, find, new Set(['Hero']))).toBe('Bear');
+    expect(coverCard(deck, () => undefined, new Set())).toBeUndefined();
+  });
+});
+
+describe('your last games', () => {
+  const game = (players: Partial<FinishedGame['players'][number]>[]) => ({ players: [{ name: 'Me', you: true }, ...players] }) as FinishedGame;
+  it('sums up who you played', () => {
+    const bot = (level?: 'easy' | 'hard') => ({ name: 'Bot', bot: true, level });
+    expect(opponents(game([bot('hard'), bot('hard')]))).toBe('2 hard bots');
+    expect(opponents(game([bot('hard'), bot('easy')]))).toBe('2 bots');
+    expect(opponents(game([{ name: 'Maple' }, bot('easy')]))).toBe('Maple, 1 easy bot');
+    expect(opponents(game([{ name: 'Maple' }, { name: 'Juno' }]))).toBe('Maple, Juno');
+  });
+  it('finds the deck you played with', () => {
+    const decks = [{ ...saved('1', 1), name: 'Wet Toast' }, { ...saved('2', 2), name: 'Dragons' }, { ...saved('3', 3), name: 'Alone', commanders: ['A'] }];
+    expect(deckOfGame(decks, [], 'Dragons', ['C'])).toEqual({ kind: 'saved', id: '2' });
+    expect(deckOfGame(decks, [], 'Renamed since', ['A'])).toEqual({ kind: 'saved', id: '3' });
+    expect(deckOfGame(decks, [], 'Deleted', ['C'])).toBeNull(); // two others share its commander: do not guess
+    expect(deckOfGame([], [precon('p')], 'p', ['p cmdr'])).toEqual({ kind: 'precon', id: 'p' });
   });
 });
 
