@@ -17,6 +17,8 @@ import { keywordName, keywordArg } from './registry.js';
 import { queryStatic } from './statics.js';
 
 export interface MoveOpts {
+  /** a card its owner found while searching their library (Opposition Agent) */
+  foundSearching?: boolean;
   /** the discard is a cycling cost (Abandoned Sarcophagus: "if it wasn't cycled") */
   cycling?: boolean;
   /** For library: 'top' (default) | 'bottom'. */

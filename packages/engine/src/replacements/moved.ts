@@ -22,10 +22,12 @@ function fc(rc: ReplacementCtx, ev: GameEvent) {
 registerReplacement('Moved', {
   // Params that are NOT understood (ValidCause, ValidStackSa, ValidLKI with relational props...) stay out of this list on
   // purpose: a card using them is reported partial instead of being applied too broadly.
-  handledParams: ['ValidCard', 'Destination', 'Origin', 'ReplaceWith', 'ReplacementResult', 'ActiveZones', 'Description', 'ValidLKI', 'ExcludeDestination', 'Optional', 'EffectOnly', 'Secondary', 'Discard', 'Layer', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone', 'PresentPlayer', 'DayTime', 'Cycling', 'Prevent'],
+  handledParams: ['ValidCard', 'Destination', 'Origin', 'ReplaceWith', 'ReplacementResult', 'ActiveZones', 'Description', 'ValidLKI', 'ExcludeDestination', 'Optional', 'EffectOnly', 'Secondary', 'Discard', 'Layer', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone', 'PresentPlayer', 'DayTime', 'Cycling', 'Prevent', 'FoundSearchingLibrary'],
   applies(rc, ev) {
     const p = rc.repl.params;
     if (!ev.card) return false;
+    // only what a search turns up, never a draw or a mill (Opposition Agent)
+    if (p.FoundSearchingLibrary === 'True' && !(ev.extra?.opts as MoveOpts | undefined)?.foundSearching) return false;
     if (p.DayTime === 'Neither' && rc.g.s.dayNight) return false;
     const obj = rc.g.obj(ev.card);
     if (!obj) return false;
