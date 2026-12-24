@@ -338,6 +338,7 @@ registerValue('Count$CardBasePower', (ctx) => { const o = sourceObj(ctx); return
 registerValue('Count$ManaPool:All', (ctx) => Object.values(ctx.g.player(ctx.controller).mana).reduce((a, b) => a + b, 0));
 registerValue('Count$ManaColorsPaid', (ctx) => (ctx.item?.manaSpent?.colors ?? ctx.source?.cast?.colorsSpent ?? []).length);
 registerValue('Count$TotalOppPoisonCounters', (ctx) => ctx.g.opponents(ctx.controller).reduce((a, p) => a + ctx.g.player(p).poison, 0));
+registerValue('Count$YouFaceDilemmaThisTurn', (ctx) => tallyOf(ctx, `dilemma:${ctx.controller}`));
 registerValue('Count$YouScryThisTurn', (ctx) => tallyOf(ctx, `scry:${ctx.controller}`));
 registerValue('Count$RegeneratedThisTurn', (ctx) => { const o = sourceObj(ctx); return o ? tallyOf(ctx, `regen:${o.id}`) : 0; });
 registerValue('Count$CrewSize', (ctx) => { const o = sourceObj(ctx); return o ? tallyOf(ctx, `crew:${o.id}`) : 0; });

@@ -1,5 +1,5 @@
 // Ability parsing helpers: SVar sub-ability chains, Forge cost param splitting, target specs.
-import type { ScriptAbility } from '@commandery/shared';
+import type { CardFace, ScriptAbility } from '@commandery/shared';
 import { parseInlineScript } from './characteristics.js';
 
 const parseCache = new Map<string, ScriptAbility | null>();
@@ -56,3 +56,19 @@ export function splitCost(cost: string): string[] {
   if (cur) out.push(cur);
   return out;
 }
+
+const NO_RENAME = new Set(['Cost', 'SpellDescription', 'TriggerDescription', 'Description', 'StackDescription']);
+
+/** Rename the SVars of `f` that clash with `taken`, rewriting the references in its abilities and other SVars. */
+export function renameClashes(f: CardFace, taken: Record<string, string>, tag: string): CardFace {
+  const clash = Object.keys(f.svars ?? {}).filter((k) => k in taken && taken[k] !== f.svars[k]);
+  if (!clash.length) return f;
+  const map = new Map(clash.map((k) => [k, `${k}_${tag}`]));
+  const re = new RegExp(`(?:\\b|(?<=GE|LE|EQ|NE|GT|LT))(${clash.map((k) => k.replace(/[$^.*+?()[\]{}|\\]/g, '\\$&')).join('|')})\\b`, 'g');
+  const fix = (v: string) => v.replace(re, (m) => map.get(m) ?? m);
+  const fixAb = (a: ScriptAbility): ScriptAbility => ({ ...a, params: Object.fromEntries(Object.entries(a.params).map(([k, v]) => [k, NO_RENAME.has(k) || typeof v !== 'string' ? v : fix(v)])) });
+  const svars: Record<string, string> = {};
+  for (const [k, v] of Object.entries(f.svars ?? {})) svars[map.get(k) ?? k] = fix(v);
+  return { ...f, abilities: f.abilities.map(fixAb), triggers: f.triggers.map(fixAb), statics: f.statics.map(fixAb), replacements: f.replacements.map(fixAb), svars };
+}
+

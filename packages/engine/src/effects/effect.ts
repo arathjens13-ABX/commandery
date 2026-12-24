@@ -183,17 +183,17 @@ function* resolveEffectBody(ctx: Ctx, ab: ScriptAbility): Gen<void> {
         }
         // "gains all activated abilities of target creature / artifact" (Quicksilver Elemental, Grell Philosopher): the target's
         // abilities as they are now, given to the source or to the imprinted set
-        if (sp.GainsAbilitiesOfDefined === 'RememberedLKI' && p.RememberLKI && Object.keys(sp).every((k) => ['Mode', 'Affected', 'GainsAbilitiesOfDefined', 'ManaConversion', 'Description', 'EffectZone'].includes(k))) {
+        if (sp.GainsAbilitiesOfDefined === 'RememberedLKI' && (p.RememberLKI ?? p.RememberObjects) && Object.keys(sp).every((k) => ['Mode', 'Affected', 'AffectedDefined', 'GainsAbilitiesOfDefined', 'ManaConversion', 'Description', 'EffectZone'].includes(k))) {
           const abilities: ScriptAbility[] = [];
           const svars: Record<string, string> = {};
-          for (const ref of resolveDefined(ctx, p.RememberLKI).objects) {
+          for (const ref of resolveDefined(ctx, (p.RememberLKI ?? p.RememberObjects)!).objects) {
             const o = g.obj(ref.id) ?? g.s.lki[ref.id]?.obj;
             if (!o) continue;
             const c = chars(g, o);
             for (const a of c.abilities) if (a.kind === 'AB' && !abilities.some((x) => x.raw === a.raw)) abilities.push(a);
             for (const [k, v] of Object.entries(c.svars)) if (!(k in svars)) svars[k] = v as string;
           }
-          const objs = sp.Affected === 'Card.EffectSource' ? (ctx.source ? [ctx.source.id] : [])
+          const objs = sp.Affected === 'Card.EffectSource' || sp.AffectedDefined === 'EffectSource' ? (ctx.source ? [ctx.source.id] : [])
             : sp.Affected === 'Card.IsImprinted' ? (p.ImprintCards ?? '').split(',').flatMap((n) => resolveDefined(ctx, n.trim()).objects.map((o) => o.id)) : null;
           if (!objs) throw new EngineUnsupported('Effect static param GainsAbilitiesOfDefined');
           if (objs.length && abilities.length) {
