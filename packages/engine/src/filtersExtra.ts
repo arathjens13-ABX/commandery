@@ -613,3 +613,18 @@ registerFilterProp('OppProtect', (fc, c) => { const o = obj(c); return !!o && o.
 registerFilterProp('CrewedBySourceThisTurn', (fc, c) => { const o = obj(c); return !!o && !!fc.source && !!fc.g.s.turnInfo.tally?.[`crewedby:${fc.source.id}:${o.id}`]; });
 // "Permanents can't phase in" (Disciple of Caelus Nin): a phased-out permanent
 registerFilterProp('phasedOutPermanent', (_fc, c) => !!obj(c)?.phasedOut);
+
+// "creatures banded with CARDNAME" (Camel, Urza's Engine, Icatian Skirmishers): the others in the source's attacking band
+registerFilterProp('attackersBandedWith', (fc, c) => {
+  const o = obj(c);
+  const atk = fc.g.s.combat?.attackers ?? [];
+  const mine = atk.find((a) => a.id === fc.source?.id)?.band;
+  return !!o && mine !== undefined && o.id !== fc.source?.id && atk.some((a) => a.id === o.id && a.band === mine);
+});
+// "blocking the same attacker as CARDNAME" (Wall of Caltrops)
+registerFilterProp('sharesBlockingAssignmentWith', (fc, c) => {
+  const o = obj(c);
+  const blocks = fc.g.s.combat?.blocks ?? {};
+  const mine = fc.source ? blocks[fc.source.id] ?? [] : [];
+  return !!o && (blocks[o.id] ?? []).some((a) => mine.includes(a));
+});

@@ -282,6 +282,12 @@ function decide(game: GameImpl, g: G, d: Decision, aux: unknown, me: PlayerId, l
       return d.cancellable ? { kind: 'cancel' } : { kind: 'payMana', auto: true };
     }
     case 'distribute': {
+      // banding: it is our own creatures taking the damage, so it all goes on one that survives, else on the least valuable
+      if (/^Banding:/.test(d.prompt)) {
+        const worth = (t: (typeof d.targets)[number]) => { const o = t.ref.kind === 'object' ? g.obj(t.ref.id) : undefined; return o ? value(g, o) : 0; };
+        const one = d.targets.find((t) => ((t as { lethal?: number }).lethal ?? 0) > d.total) ?? [...d.targets].sort((x, y) => worth(x) - worth(y))[0];
+        return { kind: 'distribute', amounts: [{ ref: one.ref, amount: d.total }] };
+      }
       // put everything on the first target that can absorb it (combat damage: kill what we can, rest to the last)
       return defaultResponse(d, aux);
     }
