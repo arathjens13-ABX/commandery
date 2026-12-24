@@ -1,3 +1,4 @@
+import { chars } from '../characteristics.js';
 // Replacement `Event$ Moved`: enters tapped / with counters, destination swaps ("exile instead"), Rest in Peace, ETB
 // choices ("as ~ enters, choose a color" -> any sub-ability run against the entering object) and "may pay ... or it enters tapped".
 import { registerReplacement, type ReplacementCtx } from '../registry.js';
@@ -100,6 +101,9 @@ registerReplacement('Moved', {
       }
       const vctx = ctxForSource(g, eo ?? rc.source, rc.svars);
       vctx.x = eo?.cast?.x ?? 0;
+      // "a +1/+1 counter if it's a creature, a loyalty counter if it's a planeswalker" (Spark Double)
+      const only = /^ReplacedNewCard\.(Creature|Planeswalker)$/.exec(sub.params.Defined ?? '')?.[1];
+      if (only && eo && !chars(g, eo).types.includes(only.toLowerCase())) continue;
       // "enters with a counter if ..." (raid, revolt, adamant, morbid...)
       if ((hasConditionParams(sub.params) || sub.params.Adamant) && !conditionOk(vctx, sub.params, 'Condition')) continue;
       let n = 1;

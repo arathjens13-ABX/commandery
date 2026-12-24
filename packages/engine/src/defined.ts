@@ -198,7 +198,7 @@ export function resolveDefined(ctx: Ctx, def: string | undefined, ownTargets?: T
       }
       case 'NextPlayerToYourLeft': out.players.push(g.nextPlayer(ctx.controller)); break;
       case 'NextPlayerToYourRight': { const ord = g.apnap(ctx.controller); if (ord.length > 1) out.players.push(ord[ord.length - 1]); break; }
-      case 'Top_2_OfLibrary': case 'Top_3_OfLibrary': case 'Top_4_OfLibrary': case 'Top_5_OfLibrary': { for (const id of g.s.lists[ctx.controller].library.slice(-Number(d[4])).reverse()) { const o = g.obj(id); if (o) out.objects.push(o); } break; }
+      case 'Top_2_OfLibrary': case 'Top_3_OfLibrary': case 'Top_4_OfLibrary': case 'Top_5_OfLibrary': case 'Top_10_OfLibrary': { for (const id of g.s.lists[ctx.controller].library.slice(-Number(d.split('_')[1])).reverse()) { const o = g.obj(id); if (o) out.objects.push(o); } break; }
       case 'TopOfLibrary': { const id = g.s.lists[ctx.controller].library.at(-1); const o = id ? g.obj(id) : undefined; if (o) out.objects.push(o); break; }
       // "any other player may pay 2 life" (Zur's Weirding)
       case 'NonReplacedPlayer': { const pl = ctx.scratch.replacedPlayer as string | undefined; if (pl) out.players.push(...g.apnap(ctx.controller).filter((p) => p !== pl && g.player(p).status === 'playing')); break; }
@@ -311,6 +311,16 @@ export function resolveDefined(ctx: Ctx, def: string | undefined, ownTargets?: T
       case 'TriggeredCardLKIController': if (ev?.oldId || ev?.card) { const o = objOrLki(ctx, (ev.oldId ?? ev.card)!); if (o) out.players.push(o.controller); } break;
       case 'TriggeredCardController': { const o = leftCard(ctx); if (o) out.players.push(o.controller); break; }
       case 'TriggeredCardOwner': { const o = leftCard(ctx); if (o) out.players.push(o.owner); break; }
+      // "that player loses 5 life" (Psychic Purge): whoever controlled the spell or ability that did it
+      case 'TriggeredCauseController': { const c = ev?.extra?.byCtrl ?? ev?.extra?.causer; if (typeof c === 'string') out.players.push(c); break; }
+      // the player(s) who own the enchanted permanent (Enslave)
+      case 'EnchantedOwner': { const host = ctx.source?.attachedTo ?? ctx.sourceLki?.obj.attachedTo; const o = host ? objOrLki(ctx, host) : undefined; if (o) out.players.push(o.owner); break; }
+      case 'DelayTriggerRememberedController': for (const r of ctx.remembered) if (!r.startsWith('p:')) { const o = objOrLki(ctx, r); if (o) out.players.push(o.controller); } break;
+      // "shuffle it into your library" after discarding it as a cost (Kogla and Yidaro)
+      case 'DiscardedCards': remToResult(ctx, ((ctx.scratch.discarded ?? ctx.item?.scratch?.discarded ?? []) as GameObject[]).map((c) => c.id), out); break;
+      case 'Card': { const o = ctx.source ?? ctx.sourceLki?.obj; if (o) out.objects.push(o); break; }
+      // the spell whose ability this is, still on the stack (Lightning Storm)
+      case 'SourceFirstSpell': { const o = ctx.source ? g.obj(ctx.source.id) : undefined; if (o && o.zone === 'stack') out.objects.push(o); break; }
       case 'TriggeredCauser': { const c = ev?.extra?.causer; if (typeof c === 'string') out.players.push(c); break; }
       case 'TriggeredPlayer': case 'TriggeredActivator': case 'TriggeredCardController.': if (ev?.player) out.players.push(ev.player); break;
       case 'TriggeredSourceCard': case 'TriggeredSource': case 'TriggeredSourceLKICopy': case 'TriggeredSources': if (ev?.source) { const o = objOrLki(ctx, ev.source); if (o) out.objects.push(o); } break;
