@@ -53,7 +53,8 @@ export function* performEffectAbility(g: G, player: PlayerId, effectId: number, 
   const pc = parseCosts(ab.params.Cost);
   const snap = structuredClone(g.s);
   if (pc.slots.length && (yield* payManaSlots(g, player, pc.slots, undefined, true, nameOf(e))) === null) { restoreSnapshot(g, snap); return false; }
-  if (!(yield* payParts(g, player, undefined, pc, 0, undefined, {}, true))) { restoreSnapshot(g, snap); return false; }
+  const scratch: Record<string, unknown> = {};
+  if (!(yield* payParts(g, player, undefined, pc, 0, undefined, scratch, true))) { restoreSnapshot(g, snap); return false; }
   g.log(`${g.pn(player)} uses ${nameOf(e)}'s ability.`);
   const drop = () => {
     g.s.effects = g.s.effects.filter((x) => x.id !== effectId);
@@ -66,6 +67,19 @@ export function* performEffectAbility(g: G, player: PlayerId, effectId: number, 
   } else if (ab.api === 'ChangeZone' && ab.params.Defined === 'Self') {
     // "pay {U} to avoid another 3 damage": the effect itself goes away
     drop();
+  } else if (ab.api === 'DealDamage' || ab.api === 'GainLife') {
+    // an emblem's ability (Karn, Ob Nixilis): it goes on the stack, where targets are chosen and players can respond
+    const source = e.source ?? '';
+    const svars = { ...e.abilities!.svars };
+    // "where X is the sacrificed creature's power": read now, while the payment is still known
+    if (svars.X === 'Sacrificed$CardPower') svars.X = `Number$${((scratch.sacrificed as { id: string }[] | undefined) ?? []).reduce((n, o) => n + (g.s.lki[o.id]?.chars.power ?? 0), 0)}`;
+    // the cost is paid already: left on the ability, resolving it would ask for it a second time
+    const { Cost: _paid, ...rest } = ab.params;
+    g.s.pending.push({
+      id: ++g.s.nextMisc, source, lki: g.s.lki[source], controller: player, ability: { ...ab, params: rest },
+      trigger: { kind: 'T', api: 'Immediate', params: {}, raw: '' }, svars, event: { type: 'Immediate' },
+      isDelayed: true, remembered: [], desc: ab.params.SpellDescription ?? `${nameOf(e)}'s ability`,
+    });
   } else {
     const ctx = { g, controller: e.controller, sourceName: nameOf(e), svars: e.abilities!.svars, targets: [], allTargets: {}, x: 0, remembered: [...e.abilities!.remembered], imprinted: [], abKey: '', scratch: {}, depth: 0 } as unknown as Ctx;
     yield* getEffect(ab.api)!.resolve(ctx, ab);

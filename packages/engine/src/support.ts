@@ -13,7 +13,7 @@ import { unsupportedValueKey } from './values.js';
 import { parseCosts } from './costs.js';
 import { parseInlineScript } from './characteristics.js';
 import { damageAmountReplacer, redirectReplacer } from './replacements/damageDone.js';
-import { EFFECT_STATIC_PARAMS, EFFECT_PLAY_PARAMS, LIVE_LOOK_PLAY } from './effects/effect.js';
+import { EFFECT_STATIC_PARAMS, EFFECT_PLAY_PARAMS, LIVE_LOOK_PLAY, EFFECT_ABILITY_APIS } from './effects/effect.js';
 import { STATIC_EFFECT_PARAMS } from './effects/changeZone.js';
 import { REPLACE_TOKEN_TYPES } from './replacements/counters.js';
 import { lifeGainReplacer, millReplacer, replaceChain } from './replacements/lifeGain.js';
@@ -29,7 +29,7 @@ const LINE_PARAMS = new Set([
   'Revolt', 'Delirium', 'Metalcraft', 'Threshold', 'Hellbent', 'TriggerController', 'LifeTotal', 'LifeAmount', 'IsPresent2', 'PresentCompare2', 'PresentZone2', 'PresentPlayer2', 'FirstTime', 'Valiant', 'ResolvedLimit', 'PresentDefined', 'Blessing',
   'DefendingPlayerPoisoned', 'APlayerHasMostCardsInHand', 'AttackDifferentPlayers', 'NoColoredMana', 'ShuffleFromEffect', 'ShuffleBySelfControlled', 'TargetRelativeToSource', 'TargetRelativeToCause', 'TargetsValid', 'FirstTimeCrewed', 'NotThisAbility', 'CheckThirdSVar', 'ThirdSVarCompare',
 ]);
-const NOT_A_VALUE = new Set([
+const NOT_A_VALUE = new Set(['Abilities', 
   'Cost', 'SubAbility', 'Execute', 'ReplaceWith', 'Choices', 'Defined', 'ValidTgts', 'SpellDescription', 'StackDescription', 'TriggerDescription', 'Description', 'TgtPrompt', 'Mode',
   'Event', 'Origin', 'Destination', 'ChangeType', 'Type', 'KW', 'Keywords', 'Name', 'Image', 'Colors', 'Color', 'CounterType', 'Zone', 'Duration', 'SorcerySpeed',
 ]);
@@ -47,7 +47,10 @@ function visitChain(svars: Record<string, string>, ab: ScriptAbility, out: Set<s
     if (ab.params.Cost && !/^Mana<.+\\NumTimes>$/.test(ab.params.Cost)) for (const u of parseCosts(ab.params.Cost).unsupported) out.add(u);
     // `Effect` with an embedded static ability: the handler only understands a few Continuous params; anything else throws at resolution
     // (so a card that looks fully automated would go to manual resolution mid-game: the "Explore" bug)
-    if (ab.api === 'Effect' && ab.params.Abilities) out.add('effect-abilities');
+    if (ab.api === 'Effect' && ab.params.Abilities && !ab.params.Abilities.split(',').every((nm) => {
+      const a = svars[nm.trim()] ? parseInlineScript(svars[nm.trim()].replace(/^ST\$/, 'AB$'), 'AB') : null;
+      return !!a && EFFECT_ABILITY_APIS.includes(a.api) && !parseCosts(a.params.Cost).unsupported.length;
+    })) out.add('effect-abilities');
     // mirrors effects/effect.ts: each ReplacementEffects$ line becomes an effect-created replacement, so its event must have a handler
     if (ab.api === 'Effect' && ab.params.ReplacementEffects) {
       for (const nm of ab.params.ReplacementEffects.split(',').map((x) => x.trim())) {
