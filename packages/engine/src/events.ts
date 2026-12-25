@@ -10,7 +10,7 @@ import { chars } from './characteristics.js';
 import { getTrigger, type TrigCtx } from './registry.js';
 import { svarAbility } from './abilities.js';
 import { conditionOk, ctxForSource, evalNum, UnsupportedValue } from './values.js';
-import { staticAmount } from './statics.js';
+import { extraTriggerSources, staticAmount } from './statics.js';
 
 const otherZoneCache = new Map<string, boolean>();
 function usesOtherZones(g: G, o: GameObject): boolean {
@@ -137,8 +137,7 @@ export function emit(g: G, ev: GameEvent, lookback?: LKI[]): void {
       queueTrigger(g, obj, lki, controller, trig, exec, ch.svars, tc.event ?? ev);
       // Panharmonicon-style statics: the trigger triggers an additional time (603.2d)
       if (trig.params.Static !== 'True') {
-        const extra = staticAmount(g, 'Panharmonicon', lki ? lki.obj : obj, { event: ev, trigger: trig });
-        for (let k = 0; k < extra; k++) queueTrigger(g, obj, lki, controller, trig, exec, ch.svars, tc.event ?? ev);
+        for (const from of extraTriggerSources(g, lki ? lki.obj : obj, { event: ev, trigger: trig })) queueTrigger(g, obj, lki, controller, trig, exec, ch.svars, tc.event ?? ev, from);
       }
     }
   }
@@ -302,10 +301,10 @@ function commonTriggerChecks(g: G, tc: TrigCtx, _ev: GameEvent): boolean {
   }
 }
 
-function queueTrigger(g: G, source: GameObject, lki: LKI | undefined, controller: string, trigger: ScriptAbility, ability: ScriptAbility, svars: Record<string, string>, ev: GameEvent): void {
+function queueTrigger(g: G, source: GameObject, lki: LKI | undefined, controller: string, trigger: ScriptAbility, ability: ScriptAbility, svars: Record<string, string>, ev: GameEvent, extraFrom?: string): void {
   g.s.pending.push({
     id: ++g.s.nextMisc, source: source.id, lki: lki ?? (source.zone !== 'battlefield' ? undefined : undefined), controller, ability, trigger, svars, event: ev,
-    desc: trigger.params.TriggerDescription,
+    desc: trigger.params.TriggerDescription, ...(extraFrom !== undefined ? { extraFrom } : {}),
   } as PendingTrigger);
 }
 

@@ -116,6 +116,13 @@ function cardView(g: G, viewer: PlayerId | null, o: GameObject, known: boolean):
   return base;
 }
 
+/** A card's name as everybody at the table may know it. */
+function publicName(g: G, id: string): string {
+  const o = g.obj(id), lki = g.s.lki[id];
+  if ((o ?? lki?.obj)?.faceDown) return 'a face-down card';
+  return o ? g.nameOf(o) : lki?.chars.name ?? 'a card';
+}
+
 function stackItemView(g: G, it: StackItem): StackItemView {
   const targets: TargetRef[] = [];
   for (const ts of Object.values(it.targets)) targets.push(...ts);
@@ -131,6 +138,9 @@ function stackItemView(g: G, it: StackItem): StackItemView {
   if (it.castFrom) v.castFrom = it.castFrom;
   if (it.isCopy) v.isCopy = true;
   if (it.manual) v.manual = true;
+  const by = it.by?.slice(2, -2);
+  if (by) v.by = { id: by, name: publicName(g, by) };
+  if (it.extraFrom) v.extraFrom = it.extraFrom.startsWith('[[') ? publicName(g, it.extraFrom.slice(2, -2)) : it.extraFrom;
   return v;
 }
 

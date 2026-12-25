@@ -152,6 +152,10 @@ export interface StackItemView {
   isCopy?: boolean;
   /** true if the engine can't automate this and the controller will resolve it manually */
   manual?: boolean;
+  /** Triggered abilities: the card whose attack, damage, arrival or death set it off. */
+  by?: { id: ObjectId; name: string };
+  /** This is an additional trigger, and this card made it (Panharmonicon). */
+  extraFrom?: string;
 }
 
 /** Something still going on that no stack item shows: an effect that lasts, an ability waiting for its moment, or what a card in play does to the rest of the table. */
@@ -189,6 +193,9 @@ export interface LogEntry {
   player?: PlayerId;
   /** Snapshot of referenced objects at log time, so refs stay hoverable after zone changes. */
   refs?: Record<ObjectId, LogRef>;
+  /** On "X triggers: ..." lines, as refs like in `text`: the card that set it off, and for an additional trigger the card that made it one. */
+  by?: string;
+  extraFrom?: string;
   /** Omitted = public. Engine filters entries per viewer; spectators see only public. */
   visibleTo?: PlayerId[];
 }
