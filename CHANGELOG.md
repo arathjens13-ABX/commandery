@@ -6,6 +6,12 @@ The shared progress doc mirrors this file: https://claude.ai/artifact/WZYRAqupeA
 ## [Unreleased]
 _Next: owner go-live on a host (see docs/DEPLOY.md), then the next improvement loop._
 
+### Games survive a restart
+- **Running games come back after a deploy or a crash**, usually within seconds of the server being up again, with the same hands, board, clocks and table. Every move is saved the moment it is played. While you are away no clock runs and no bot plays; the first decisions get a minute extra, and a game waits 10 minutes for somebody to return.
+- **A move that crashes the server is taken back** when the game returns, and you are told. If the same game stops the server a second time it is ended, so it cannot take other games down over and over.
+- **When an update changes how something in your game works**, the game goes back to the last point where the old and the new version agree and says which turn that is. A rated game this happens to is no longer rated.
+- The page says when the server is restarting and when your game is on its way back.
+
 ### Big attacks no longer take the server down
 - **Attacking with Klauth and a lot of power crashed the server.** For "add X mana in any combination of colors" every colour split was listed in memory first: about 2 million at X = 84. The list now stops at the 260 it was cut to anyway, and the colour picker opens without it.
 - When a server restart ends a game, the game's page says that instead of "nobody was left at the table (turn 0)".

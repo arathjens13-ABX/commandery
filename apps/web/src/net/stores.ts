@@ -23,6 +23,8 @@ export interface SessionState {
   cardDbVersion: string | null;
   serverVersion: string | null;
   authError: string | null;
+  /** The connection was closed because the server is restarting. */
+  restarting: boolean;
   reconnectIn: number | null;
   /** Epoch ms of the next automatic reconnect attempt (drives the banner countdown). */
   reconnectAt: number | null;
@@ -44,6 +46,7 @@ export const useSession = create<SessionState>(() => ({
   cardDbVersion: null,
   serverVersion: null,
   authError: null,
+  restarting: false,
   reconnectIn: null,
   reconnectAt: null,
   limitNotice: null,
@@ -75,7 +78,7 @@ export const useToasts = create<{ items: Toast[]; push(text: string, kind?: Toas
     }
     const id = toastId++;
     set({ items: [...get().items.slice(-2), { id, text, kind, action }] });
-    toastTimers.set(id, setTimeout(() => get().dismiss(id), action ? 15000 : kind === 'error' ? 7000 : 4500));
+    toastTimers.set(id, setTimeout(() => get().dismiss(id), action || text.length > 100 ? 15000 : kind === 'error' ? 7000 : 4500));
   },
   dismiss(id) {
     set({ items: get().items.filter((t) => t.id !== id) });
@@ -174,8 +177,11 @@ export interface GamesState {
   drop(gameId: string): void;
   applyUndo(gameId: string, state: GameEntry['undo'], rewound: boolean): void;
   markLeft(gameId: string): void;
-  /** After a (re)connect: running games the server does not list are gone. */
-  reconcile(activeIds: string[]): void;
+  /** After a (re)connect: running games the server does not list are gone. `restoring`: those it is still bringing back after a restart. */
+  reconcile(activeIds: string[], restoring?: string[]): void;
+  /** Games the server is bringing back after a restart. */
+  restoring: string[];
+  markRestoring(gameId: string): void;
 }
 
 function blank(gameId: string, spectating: boolean): GameEntry {
@@ -185,15 +191,18 @@ function blank(gameId: string, spectating: boolean): GameEntry {
 export const useGames = create<GamesState>((set, get) => ({
   games: {},
   startedGameId: null,
+  restoring: [],
   applyView(gameId, view, clock) {
     const prev = get().games[gameId] ?? blank(gameId, view.you === null);
     // never go backwards on a stale / reordered view
     if (prev.view && view.version < prev.view.version) return;
     set({
+      restoring: get().restoring.filter((id) => id !== gameId),
       games: {
         ...get().games,
         [gameId]: {
           ...prev,
+          gone: false,
           view,
           clock: clock ?? prev.clock,
           log: prev.rewound && view.log.length ? mergeLog(prev.log.filter((e) => e.seq < view.log[0]!.seq), view.log) : mergeLog(prev.log, view.log),
@@ -217,13 +226,17 @@ export const useGames = create<GamesState>((set, get) => ({
   },
   applyOver(gameId, result, ratingChanges) {
     const prev = get().games[gameId] ?? blank(gameId, false);
-    set({ games: { ...get().games, [gameId]: { ...prev, result, ratingChanges } } });
+    set({ restoring: get().restoring.filter((id) => id !== gameId), games: { ...get().games, [gameId]: { ...prev, result, ratingChanges } } });
   },
   markStart(gameId, spectating) {
     const g = get().games;
     set({ games: g[gameId] ? g : { ...g, [gameId]: blank(gameId, spectating) }, startedGameId: gameId });
   },
-  reconcile(activeIds) {
+  markRestoring(gameId) {
+    if (!get().restoring.includes(gameId)) set({ restoring: [...get().restoring, gameId] });
+  },
+  reconcile(activeIds, restoring = []) {
+    set({ restoring });
     const games = get().games;
     let changed = false;
     const next: GamesState['games'] = {};

@@ -93,7 +93,7 @@ describe('replays after an update', () => {
     const row = srv.db.game(gameId)!;
     const inputs = JSON.parse(row.inputs) as unknown[];
     const whole = unpackSteps(null, (await a.req({ t: 'getReplay', gameId })).steps);
-    srv.db.saveInputs(gameId, JSON.stringify([...inputs, { type: 'respond', player: 'nobody', decisionId: 999, response: {} }]));
+    srv.db.raw.prepare('UPDATE games SET inputs=? WHERE id=?').run(JSON.stringify([...inputs, { type: 'respond', player: 'nobody', decisionId: 999, response: {} }]), gameId);
     const rep = await a.req({ t: 'getReplay', gameId });
     expect(rep.notes).toEqual({ cut: true });
     expect(unpackSteps(null, rep.steps)).toEqual(whole);

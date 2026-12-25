@@ -204,6 +204,7 @@ class MockGame implements Game {
   log() { return this.logs; }
   inputLog() { return this.inputs; }
   version() { return this.ver; }
+  digest() { return `m:${this.step}-${this.turn}-${this.seats.map((s) => `${this.life[s.id]}${this.status[s.id]}`).join('-')}`; }
 }
 
 /** A legal response for any mock decision (used by mock "bots" and tests). */

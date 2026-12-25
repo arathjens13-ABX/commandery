@@ -37,7 +37,12 @@ export interface Config {
   helloTimeoutMs: number;
   sessionTtlMs: number;
   tableDisconnectMs: number;
-  persistEveryMs: number;
+  /** After a restart a game waits this long for a player to come back. */
+  resumeWaitMs: number;
+  /** Time added to the clock of the first decisions once somebody is back. */
+  resumeSlackMs: number;
+  /** Games that were saved longer ago than this are not brought back. */
+  resumeMaxAgeMs: number;
   finishedRoomTtlMs: number;
   maxConnsPerIp: number;
   /** false = use the socket address; n = trust n proxy hops; string[] = trusted proxy addresses (X-Forwarded-For, right-most untrusted wins). */
@@ -138,7 +143,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, overrides: Part
     helloTimeoutMs: num(env.HELLO_TIMEOUT_MS, 15_000),
     sessionTtlMs: 30 * 24 * 3600_000,
     tableDisconnectMs: num(env.TABLE_DISCONNECT_MS, 60_000),
-    persistEveryMs: num(env.PERSIST_EVERY_MS, 30_000),
+    resumeWaitMs: num(env.RESUME_WAIT_MS, 10 * 60_000),
+    resumeSlackMs: num(env.RESUME_SLACK_MS, 60_000),
+    resumeMaxAgeMs: num(env.RESUME_MAX_AGE_MS, 24 * 3600_000),
     finishedRoomTtlMs: num(env.FINISHED_ROOM_TTL_MS, 10 * 60_000),
     maxConnsPerIp: num(env.MAX_CONNS_PER_IP, 100),
     trustProxy: parseTrustProxy(env.TRUST_PROXY),

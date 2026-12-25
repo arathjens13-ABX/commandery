@@ -30,6 +30,22 @@ export interface GameRow {
   /** How many seats were bots. */
   bots: number;
 }
+/** A running game, as saved after its latest input. */
+export interface LiveGameRow {
+  game_id: string;
+  /** LiveState (journal.ts). */
+  state: string;
+  /** The table it is played at, as the hub keeps it. */
+  tbl: string | null;
+  /** What the engine was working on for this game (Busy, journal.ts); still set at start-up when that ended the process. */
+  busy: string | null;
+  /** How often the process ended while working on this game. */
+  strikes: number;
+  /** How often it was brought back since its latest input. */
+  resumes: number;
+  updated_at: number;
+}
+export interface LiveInputRow { n: number; input: string; digest: string | null }
 /** What the statistics need of a finished game. */
 export interface MetaGameRow { seats: string; winner: string | null; simulated: number }
 
@@ -99,6 +115,13 @@ const MIGRATIONS: string[] = [
    ALTER TABLE game_players ADD COLUMN rating_after INTEGER;
    UPDATE game_players SET won = COALESCE(json_extract(g.result, '$.winner') = game_players.user_id, 0), bots = g.bots, private = g.private
      FROM games g WHERE g.id = game_players.game_id;`,
+  // Running games, kept so that they survive a restart (journal.ts). Small rows of their own: every input writes here.
+  `CREATE TABLE live_games (
+     game_id TEXT PRIMARY KEY, state TEXT NOT NULL, tbl TEXT, busy TEXT, strikes INTEGER NOT NULL DEFAULT 0, resumes INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL
+   );
+   CREATE TABLE live_inputs (
+     game_id TEXT NOT NULL, n INTEGER NOT NULL, input TEXT NOT NULL, digest TEXT, PRIMARY KEY (game_id, n)
+   ) WITHOUT ROWID;`,
 ];
 
 export class Db {
@@ -313,8 +336,41 @@ export class Db {
        VALUES (?,?,?,?,?,?,?,?,?,?,?,'[]',NULL,?,NULL,?,0,?,?)`,
     ).run(g.id, g.format, g.rated, g.bracket, g.pod_size, g.seed, g.engine, g.engine_version, g.card_db_version, g.seats, g.config, g.started_at, g.simulated, g.build, g.bots);
   }
-  saveInputs(id: string, inputsJson: string): void {
-    this.st('UPDATE games SET inputs=? WHERE id=?').run(inputsJson, id);
+  // ---------------------------------------------------- running games ----
+  liveStart(id: string, state: string, tbl: string | null): void {
+    this.st('INSERT OR REPLACE INTO live_games(game_id,state,tbl,updated_at) VALUES (?,?,?,?)').run(id, state, tbl, Date.now());
+  }
+  liveBusy(id: string, busy: string | null): void {
+    this.st('UPDATE live_games SET busy=? WHERE game_id=?').run(busy, id);
+  }
+  /** Saves inputs from number `from` on (forgetting any that were there) with the state after them, and clears `busy`. */
+  liveSave(id: string, from: number, rows: Omit<LiveInputRow, 'n'>[], state: string): void {
+    this.tx(() => {
+      this.st('DELETE FROM live_inputs WHERE game_id=? AND n>=?').run(id, from);
+      rows.forEach((r, i) => this.st('INSERT INTO live_inputs(game_id,n,input,digest) VALUES (?,?,?,?)').run(id, from + i, r.input, r.digest));
+      this.st('UPDATE live_games SET state=?, busy=NULL, resumes=0, updated_at=? WHERE game_id=?').run(state, Date.now(), id);
+    });
+  }
+  /** Also at an orderly stop, so that such a restart is nobody's fault. */
+  liveState(id: string, state: string): void {
+    this.st('UPDATE live_games SET state=?, busy=NULL, resumes=0, updated_at=? WHERE game_id=?').run(state, Date.now(), id);
+  }
+  liveResume(id: string, busy: string, strikes: number, resumes: number): void {
+    this.st('UPDATE live_games SET busy=?, strikes=?, resumes=? WHERE game_id=?').run(busy, strikes, resumes, id);
+  }
+  liveEnd(id: string): void {
+    this.st('DELETE FROM live_inputs WHERE game_id=?').run(id);
+    this.st('DELETE FROM live_games WHERE game_id=?').run(id);
+  }
+  liveGames(): LiveGameRow[] {
+    return this.st('SELECT * FROM live_games ORDER BY updated_at DESC').all() as unknown as LiveGameRow[];
+  }
+  liveInputs(id: string): LiveInputRow[] {
+    return this.st('SELECT n, input, digest FROM live_inputs WHERE game_id=? ORDER BY n').all(id) as unknown as LiveInputRow[];
+  }
+  /** A game goes on after a restart, on this build. */
+  resumedGame(id: string, build: string, rated: boolean): void {
+    this.st('UPDATE games SET build=?, rated=? WHERE id=?').run(build, rated ? 1 : 0, id);
   }
   finishGame(id: string, inputsJson: string, result: GameResult | (GameResult & { aborted: true }), aborted: boolean, rated: boolean): void {
     this.st('UPDATE games SET inputs=?, result=?, ended_at=?, aborted=?, rated=? WHERE id=?')
@@ -387,11 +443,19 @@ export class Db {
   deleteCardReportsBefore(ms: number): number {
     return Number(this.st('DELETE FROM card_reports WHERE created_at < ?').run(ms).changes);
   }
-  /** Games left unfinished by a crash/restart: mark aborted. */
+  /** Games left unfinished by a restart that cannot be brought back (not in live_games): mark aborted. */
   abortOrphans(): number {
+    this.raw.exec('DELETE FROM live_games WHERE game_id NOT IN (SELECT id FROM games WHERE ended_at IS NULL); DELETE FROM live_inputs WHERE game_id NOT IN (SELECT game_id FROM live_games);');
     const res = this.raw.prepare(
-      `UPDATE games SET aborted=1, ended_at=?, result=? WHERE ended_at IS NULL`,
+      `UPDATE games SET aborted=1, ended_at=?, result=? WHERE ended_at IS NULL AND id NOT IN (SELECT game_id FROM live_games)`,
     ).run(Date.now(), JSON.stringify({ winner: null, placements: [], turns: 0, reason: 'Server restarted', aborted: true }));
     return Number(res.changes);
+  }
+  /** A running game that could not be brought back after a restart. What was played stays with it, for reports. */
+  abortLive(id: string, inputsJson: string, reason: string, turns: number): void {
+    this.tx(() => {
+      this.st('UPDATE games SET inputs=?, aborted=1, ended_at=?, result=? WHERE id=?').run(inputsJson, Date.now(), JSON.stringify({ winner: null, placements: [], turns, reason, aborted: true }), id);
+      this.liveEnd(id);
+    });
   }
 }

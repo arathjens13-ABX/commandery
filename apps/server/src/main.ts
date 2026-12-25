@@ -29,7 +29,7 @@ async function main(): Promise<void> {
     const t = setTimeout(() => process.exit(1), cfg.shutdownNoticeMs + 10_000);
     t.unref();
     try {
-      const text = 'Server restarting for an update. Running games are saved but cannot be resumed; please reconnect in a minute.';
+      const text = 'The server is restarting for an update. Running games are saved and go on where they were in a minute or two.';
       const msg = { t: 'chat', room: 'lobby', from: 'System', text, ts: Date.now(), system: true };
       for (const c of (srv.hub as unknown as NoticeTarget).clients ?? []) c.send(msg);
     } catch (e) { consoleLogger.warn('restart notice failed', e); }

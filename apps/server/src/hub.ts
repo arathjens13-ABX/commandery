@@ -6,12 +6,13 @@ import {
   type ServerMsg, type TableSummary, type UserInfo, type FinishedGame, type GameView, type PreconDeck, type RankId, type ReplayNotes, type ReplayStep, packStep,
 } from '@commandery/shared';
 import type { Config } from './config.js';
-import type { Db, StoredSeat } from './db.js';
+import type { Db, LiveGameRow, StoredSeat } from './db.js';
 import type { CardStore } from './cards/store.js';
 import { preconToDeck } from './cards/store.js';
 import type { EngineAdapter } from './engine/adapter.js';
 import { applyRecorded } from './engine/adapter.js';
-import { GameRoom, replayConfigFor, replayable, type RoomSeat } from './gameRoom.js';
+import { GameRoom, replayConfigFor, replayable, type RoomDeps, type RoomSeat } from './gameRoom.js';
+import { RESTARTED, planResume, rebuild, type LiveState, type ResumePlan } from './journal.js';
 import { buildReport, gzip } from './reports.js';
 import { currentSeason, getLadder, seasonsOf, standings } from './ladder.js';
 import { MetaService, periodRange } from './meta.js';
@@ -46,6 +47,10 @@ interface Table {
 /** The deck of a seat at a random table before the deal. */
 const undealt = (format: FormatId): DeckList => ({ name: 'Random deck', format, commanders: [], cards: [] });
 interface Challenge { id: string; from: string; to: string; format: FormatId; deck: DeckList; timer: NodeJS.Timeout }
+
+/** A game from before a restart that is not back yet. */
+interface Restoring { row: LiveGameRow; plan: ResumePlan; live: LiveState; seats: StoredSeat[]; private: boolean; table?: Table }
+const COMING_BACK = 'The server restarted and is bringing this game back. One moment.';
 
 interface UserState {
   id: string; name: string; registered: boolean; client: Client | null;
@@ -94,6 +99,10 @@ export class Hub {
   private users = new Map<string, UserState>();
   private tables = new Map<string, Table>();
   private rooms = new Map<string, GameRoom>();
+  /** Running games of the previous process, on their way back. */
+  private restoring = new Map<string, Restoring>();
+  /** Settles once they are all back. */
+  readonly restored: Promise<void>;
   private queue: QueueEntry[] = [];
   private challenges = new Map<string, Challenge>();
   private loginFails = new Map<string, { n: number; until: number }>(); // key: name|ip
@@ -127,7 +136,91 @@ export class Hub {
     this.queueTimer.unref?.();
     const orphans = d.db.abortOrphans();
     if (orphans) d.log.warn(`marked ${orphans} unfinished game(s) from a previous run as aborted`);
+    this.findRunningGames();
     this.runCleanup();
+    this.restored = this.restoreGames();
+  }
+
+  // ==================================================== after a restart ======
+  /** Before anybody can connect: which games come back, with their players and tables. */
+  private findRunningGames(): void {
+    for (const row of this.db.liveGames()) {
+      try {
+        const game = this.db.game(row.game_id)!;
+        const live = JSON.parse(row.state) as LiveState;
+        const plan = planResume(row, this.db.liveInputs(row.game_id), Date.now(), this.cfg.resumeMaxAgeMs);
+        if (game.engine !== this.adapter.name) plan.end = RESTARTED;
+        if (plan.end) { this.giveUp(row.game_id, plan, live, plan.end); continue; }
+        const seats = JSON.parse(game.seats) as StoredSeat[];
+        const r: Restoring = { row, plan, live, seats, private: !!game.private };
+        const here = seats.filter((s) => !s.bot && !live.left.includes(s.id)).map((s) => s.id);
+        for (const id of here) { const u = this.db.userById(id); if (u) this.stateFor(u); }
+        if (row.tbl) {
+          const t = JSON.parse(row.tbl) as Table;
+          t.seats = t.seats.filter((s) => s.bot || (here.includes(s.id) && this.users.has(s.id)));
+          const humans = t.seats.filter((s) => !s.bot);
+          if (humans.length) {
+            if (!humans.some((s) => s.id === t.host)) t.host = humans[0]!.id;
+            for (const s of humans) this.users.get(s.id)!.tableId = t.id;
+            this.tables.set(t.id, t);
+            r.table = t;
+          }
+        }
+        this.restoring.set(row.game_id, r);
+      } catch (e) {
+        this.log.error(`game ${row.game_id} cannot be brought back: ${errMsg(e)}`);
+        this.db.abortLive(row.game_id, '[]', RESTARTED, 0);
+      }
+    }
+  }
+
+  private giveUp(id: string, plan: ResumePlan, live: LiveState, reason: string): void {
+    this.log.warn(`game ${id} ends with the restart: ${reason}`);
+    const inputs = [...plan.inputs.map((r) => r.input), ...(plan.crashed ? [JSON.stringify(plan.crashed)] : [])];
+    this.db.abortLive(id, `[${inputs.join(',')}]`, reason, live.turn);
+  }
+
+  /** One after the other, short games first, while the server already answers. */
+  private async restoreGames(): Promise<void> {
+    await new Promise((r) => setImmediate(r));
+    const byLength = [...this.restoring].sort((a, b) => a[1].plan.inputs.length - b[1].plan.inputs.length);
+    for (const [id, r] of byLength) {
+      if (this.shuttingDown) return;
+      const t0 = Date.now();
+      let room: GameRoom | null = null;
+      try {
+        this.db.liveResume(id, JSON.stringify({ kind: 'rebuild' }), r.plan.strikes, r.row.resumes + 1);
+        const row = this.db.game(id)!;
+        const config = replayConfigFor(this.adapter, row);
+        const back = await rebuild(this.adapter, config, r.plan.inputs, () => this.shuttingDown);
+        if (!back) return;
+        if (back.cut === 0) throw new Error('this version plays it differently from the start');
+        room = GameRoom.resume(this.roomDeps(), row, config, r.live, r.plan, back);
+        this.log.info(`game ${id} is back after a restart: ${r.plan.inputs.length} inputs in ${Date.now() - t0} ms${r.plan.tookBack ? ', latest move taken back' : ''}${back.cut !== null ? `, cut at input ${back.cut}` : ''}`);
+      } catch (e) {
+        this.log.error(`game ${id} could not be brought back: ${errMsg(e)}`);
+      }
+      this.restoring.delete(id);
+      if (room) {
+        this.rooms.set(id, room);
+        room.start();
+      } else this.notRestored(id, r);
+      this.lobbyDirty();
+    }
+  }
+
+  private notRestored(id: string, r: Restoring): void {
+    this.giveUp(id, r.plan, r.live, RESTARTED);
+    const result = { winner: null, placements: [r.seats.map((s) => s.id)], turns: r.live.turn, abandoned: true, reason: RESTARTED };
+    for (const s of r.seats) if (!s.bot && !r.live.left.includes(s.id)) this.sendUser(s.id, { t: 'gameOver', gameId: id, result, ratingChanges: {} });
+    if (r.table) this.dissolveTable(r.table, 'The game could not be brought back after the restart.', true);
+    for (const s of r.seats) { const u = this.users.get(s.id); if (u) this.maybePrune(u); }
+  }
+
+  /** Is this player in a game that is still being brought back? */
+  private isComingBack(userId: string): boolean {
+    for (const r of this.restoring.values()) if (!r.live.left.includes(userId) && r.seats.some((s) => s.id === userId)) return true;
+    return false;
   }
 
   /** Drop expired sessions and stale guest users (no games, unseen for cfg.guestRetentionMs). */
@@ -209,7 +302,7 @@ export class Hub {
   }
 
   private maybePrune(u: UserState): void {
-    if (u.client || u.tableId || u.queue) return;
+    if (u.client || u.tableId || u.queue || this.isComingBack(u.id)) return;
     for (const r of this.rooms.values()) if (r.state === 'running' && r.isPlaying(u.id)) return;
     this.users.delete(u.id);
   }
@@ -229,6 +322,7 @@ export class Hub {
     clearInterval(this.cleanupTimer);
     this.lobbyThrottle.stop();
     for (const r of this.rooms.values()) r.shutdown();
+    for (const id of this.restoring.keys()) this.db.liveBusy(id, null);
     for (const ch of this.challenges.values()) clearTimeout(ch.timer);
     for (const u of this.users.values()) if (u.grace) clearTimeout(u.grace);
     for (const c of this.clients) c.close(1001, 'server shutting down');
@@ -236,10 +330,12 @@ export class Hub {
     for (const c of this.clients) { try { c.ws.terminate(); } catch { /* ignore */ } }
   }
 
-  stats(): { online: number; games: number; tables: number; queued: number } {
+  /** `games` counts those still being brought back after a restart (`restoring`) too. */
+  stats(): { online: number; games: number; restoring: number; tables: number; queued: number } {
     return {
       online: [...this.users.values()].filter((u) => u.client).length,
-      games: [...this.rooms.values()].filter((r) => r.state === 'running').length,
+      games: [...this.rooms.values()].filter((r) => r.state === 'running').length + this.restoring.size,
+      restoring: this.restoring.size,
       tables: this.tables.size, queued: this.queue.length,
     };
   }
@@ -315,7 +411,7 @@ export class Hub {
       case 'undo': {
         if (typeof m.gameId !== 'string' || !['request', 'allow', 'deny', 'cancel'].includes(m.action as string)) return this.err(c, m, 'invalid', 'Malformed undo message.');
         const room = this.rooms.get(m.gameId);
-        if (!room) return this.err(c, m, 'not_found', 'No such game.');
+        if (!room) return this.err(c, m, 'not_found', this.restoring.has(m.gameId) ? COMING_BACK : 'No such game.');
         const r = room.undoAction(u.id, m.action);
         return r.ok ? this.ok(c, m) : this.err(c, m, r.code, r.message);
       }
@@ -377,7 +473,7 @@ export class Hub {
     const lower = name.toLowerCase();
     for (const u of this.users.values()) {
       if (u.registered || u.client || u.tableId || u.queue || u.name.toLowerCase() !== lower) continue;
-      let busy = false;
+      let busy = this.isComingBack(u.id);
       for (const r of this.rooms.values()) if (r.state === 'running' && (r.isPlaying(u.id) || r.spectators.has(u.id))) busy = true;
       if (!busy) { clearTimeout(u.grace); this.users.delete(u.id); }
     }
@@ -449,8 +545,9 @@ export class Hub {
     for (const r of this.rooms.values()) r.setConnected(u.id, true);
   }
 
-  private activeGamesOf(u: UserState): { gameId: string; spectating: boolean }[] {
-    const out: { gameId: string; spectating: boolean }[] = [];
+  private activeGamesOf(u: UserState): { gameId: string; spectating: boolean; restoring?: boolean }[] {
+    const out: { gameId: string; spectating: boolean; restoring?: boolean }[] = [];
+    for (const [id, r] of this.restoring) if (!r.live.left.includes(u.id) && r.seats.some((s) => s.id === u.id)) out.push({ gameId: id, spectating: false, restoring: true });
     for (const r of this.rooms.values()) {
       if (r.state !== 'running') continue;
       const seat = r.seatOf(u.id);
@@ -494,6 +591,7 @@ export class Hub {
     this.freeIfOut(u);
     if (u.tableId) return 'Leave your current table first.';
     if (u.queue) return 'Leave the queue first.';
+    if (this.isComingBack(u.id)) return COMING_BACK;
     for (const r of this.rooms.values()) if (r.state === 'running' && r.isPlaying(u.id)) return 'You are in a game.';
     return null;
   }
@@ -649,6 +747,7 @@ export class Hub {
   /** May this connection go back to being a new guest? Answers with an error when not. */
   private canLeave(c: Client, u: UserState, m: ClientMsg): boolean {
     this.freeIfOut(u); // conceded or knocked out: the others play on without them
+    if (this.isComingBack(u.id)) { this.err(c, m, 'invalid', COMING_BACK); return false; }
     for (const r of this.rooms.values()) if (r.isPlaying(u.id)) { this.err(c, m, 'invalid', 'Finish or concede your game first.'); return false; }
     if (!this.guestBudget.hit(c.ip)) { this.guestLimited(c, m); return false; }
     return true;
@@ -939,6 +1038,7 @@ export class Hub {
 
   private onLeaveTable(c: Client, u: UserState, m: Extract<ClientMsg, { t: 'leaveTable' }>): void {
     let t: Table | null;
+    if (this.isComingBack(u.id)) return this.err(c, m, 'illegal', COMING_BACK);
     if (typeof m.gameId === 'string' && (!m.tableId || (u.tableId && this.tables.get(u.tableId)?.gameId === m.gameId))) {
       // "leave the table of this game" (the client may not know the table id: practice tables are unlisted)
       const room = this.rooms.get(m.gameId);
@@ -1059,7 +1159,7 @@ export class Hub {
       t.gameId = room.id;
       t.rated = rated;
       this.pushTable(t);
-      room.start();
+      room.start(t);
     } catch (e) {
       this.log.error('startTable failed', errMsg(e));
       this.undeal(t);
@@ -1088,17 +1188,18 @@ export class Hub {
   }
 
   // ============================================================ rooms ======
+  private roomDeps(): RoomDeps {
+    return {
+      cfg: this.cfg, adapter: this.adapter, db: this.db, store: this.store, log: this.log,
+      send: (userId, msg) => this.sendUser(userId, msg),
+      isOnline: (userId) => !!this.users.get(userId)?.client,
+      onChange: () => this.lobbyDirty(),
+      onFinished: (r, aborted) => this.onRoomFinished(r, aborted),
+    };
+  }
+
   private createRoom(params: Parameters<typeof GameRoom.create>[1]): GameRoom {
-    const room = GameRoom.create(
-      {
-        cfg: this.cfg, adapter: this.adapter, db: this.db, store: this.store, log: this.log,
-        send: (userId, msg) => this.sendUser(userId, msg),
-        isOnline: (userId) => !!this.users.get(userId)?.client,
-        onChange: () => this.lobbyDirty(),
-        onFinished: (r, aborted) => this.onRoomFinished(r, aborted),
-      },
-      params,
-    );
+    const room = GameRoom.create(this.roomDeps(), params);
     this.rooms.set(room.id, room);
     for (const s of room.humans()) this.removeFromQueue(s.userId!);
     this.lobbyDirty();
@@ -1156,7 +1257,7 @@ export class Hub {
     if (input.type === 'manual' && !isObj(input.op)) return this.err(c, m, 'invalid', 'manual needs op.');
     if (input.type === 'setStops' && !isObj(input.stops)) return this.err(c, m, 'invalid', 'setStops needs stops.');
     const room = this.rooms.get(m.gameId);
-    if (!room) return this.err(c, m, 'not_found', 'No such game.');
+    if (!room) return this.err(c, m, 'not_found', this.restoring.has(m.gameId) ? COMING_BACK : 'No such game.');
     const r = room.handleInput(u.id, input, m.version);
     if (r.ok) this.ok(c, m);
     else this.err(c, m, r.code, r.message);
@@ -1164,6 +1265,8 @@ export class Hub {
 
   private onSpectate(c: Client, u: UserState, m: Extract<ClientMsg, { t: 'spectate' }>): void {
     if (typeof m.gameId !== 'string') return this.err(c, m, 'invalid', 'gameId required.');
+    const back = this.restoring.get(m.gameId);
+    if (back && (!back.private || back.seats.some((s) => s.id === u.id))) return this.reply(c, m, { t: 'gameRestoring', gameId: m.gameId });
     const room = this.rooms.get(m.gameId);
     if (!room || room.state !== 'running') {
       const row = idRe.test(m.gameId) ? this.db.game(m.gameId) : undefined;
@@ -1510,6 +1613,7 @@ export class Hub {
     const row = this.db.game(m.gameId);
     const seat = row ? (JSON.parse(row.seats) as { id: string; userId?: string }[]).find((s) => s.userId === u.id) : undefined;
     const room = this.rooms.get(m.gameId);
+    if (row && this.restoring.has(row.id)) row.inputs = `[${this.db.liveInputs(row.id).map((r) => r.input).join(',')}]`;
     if (!row || ((row.private || room?.isPrivate) && !seat)) return this.err(c, m, 'not_found', 'No such game.');
     for (const [lim, key] of [[this.reportsPerUser, u.id], [this.reportsPerIp, c.ip]] as const) {
       const wait = lim.retryAfterMs(key);

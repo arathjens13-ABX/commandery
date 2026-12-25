@@ -10,7 +10,8 @@ name: Deploy to Fly.io
 #   - repository variable FLY_ORG         optional, Fly organization slug (default: personal)
 #   - repository variable PUBLIC_ORIGIN   optional, e.g. https://play.example.com (defaults to https://<FLY_APP>.fly.dev)
 #
-# A deploy ends every running game, so by default the job checks /health first and stops if games are in progress.
+# Running games are saved and come back after a deploy, but it interrupts them for a minute or two and an update that changes a
+# card in play can set a game back a few turns. So by default the job checks /health first and stops if games are in progress.
 # Tick "force" to deploy anyway. Set the repository variable AUTO_DEPLOY=1 to also deploy on every push to main
 # (the same running-games check applies; a skipped deploy is reported as a notice, not a failure).
 
@@ -18,7 +19,7 @@ on:
   workflow_dispatch:
     inputs:
       force:
-        description: Deploy even if games are running (they will end)
+        description: Deploy even if games are running (they pause and come back)
         type: boolean
         default: false
   push:

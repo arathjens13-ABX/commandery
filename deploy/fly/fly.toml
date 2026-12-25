@@ -5,7 +5,7 @@
 app = "commandery-CHANGE-ME"          # must be globally unique: fly launch / fly apps create will tell you
 primary_region = "sjc"                # San Jose, closest current Fly region to Portland (Seattle "sea" was retired). Others: lax, ord, iad, ams, lhr ...
 kill_signal = "SIGTERM"
-kill_timeout = 30                     # seconds; the server needs ~2 s (restart notice + save inputs + close), 30 leaves headroom
+kill_timeout = 30                     # seconds; the server needs ~2 s (restart notice + backup + close), 30 leaves headroom
 
 [build]
   dockerfile = "Dockerfile"

@@ -51,4 +51,5 @@ export interface Game {
   log(viewer: PlayerId | null): LogEntry[];
   inputLog(): RecordedInput[];
   version(): number;
+  digest(): string;
 }

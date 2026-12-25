@@ -57,6 +57,28 @@ describe('determinism and replay', () => {
     expect(r.log(null)).toEqual(g.log(null));
     expect(r.isOver()).toBe(g.isOver());
     expect(r.version()).toBe(g.version());
+    expect(r.digest()).toBe(g.digest());
+  });
+
+  it('the digest tells apart what matters for the game and ignores the rest', () => {
+    const g = createGame(botConfig(2, 'ab'.repeat(16))) as GameImpl;
+    const d = g.digest();
+    g.g.log('only words');
+    g.g.touch();
+    expect(g.digest()).toBe(d);
+    const s = g.g.s;
+    const changes: [() => void, () => void][] = [
+      [() => { s.players[1].life--; }, () => { s.players[1].life++; }],
+      [() => { s.rng[2]++; }, () => { s.rng[2]--; }],
+      [() => { s.nextDecision++; }, () => { s.nextDecision--; }],
+      [() => { s.lists.p1.library.reverse(); }, () => { s.lists.p1.library.reverse(); }],
+    ];
+    for (const [change, restore] of changes) {
+      change();
+      expect(g.digest()).not.toBe(d);
+      restore();
+      expect(g.digest()).toBe(d);
+    }
   });
 
   it('the same seed gives the same game; a different seed differs', () => {
