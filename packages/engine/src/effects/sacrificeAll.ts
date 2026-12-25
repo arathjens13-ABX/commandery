@@ -14,6 +14,7 @@ registerEffect('SacrificeAll', {
       const fc = filterCtxFor(g, ctx.controller, ctx.source ?? ctx.sourceLki?.obj, ctx.svars); fc.event = ctx.event;
       fc.x = ctx.x; fc.scratch = ctx.scratch;
       if (!fc.targets) fc.targets = ctx.targets;
+      fc.imprinted ??= ctx.imprinted;
       if (!fc.remembered) fc.remembered = ctx.remembered;
       victims = victims.filter((o) => matchesFilter(fc, ab.params.ValidCards, o));
     } else if (ab.params.Defined || ab.params.ValidTgts) {

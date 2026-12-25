@@ -21,7 +21,7 @@ export function rememberRefs(ctx: Ctx, def: string): string[] {
 }
 
 registerEffect('ImmediateTrigger', {
-  handledParams: ['Execute', 'TriggerDescription', 'RememberObjects', 'RememberSVarAmount', 'UnlessCost', 'UnlessPayer', 'UnlessSwitched', 'Secondary', 'TriggerAmount', 'XColor', 'XAnnounceTitle', 'AnnounceMax'],
+  handledParams: ['Execute', 'TriggerDescription', 'RememberObjects', 'RememberSVarAmount', 'UnlessCost', 'UnlessPayer', 'UnlessSwitched', 'Secondary', 'TriggerAmount', 'XColor', 'XAnnounceTitle', 'AnnounceMax', 'RememberEach'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     const exec = svarAbility(ctx.svars, ab.params.Execute);
@@ -46,10 +46,11 @@ registerEffect('ImmediateTrigger', {
     const own = ab.params.TriggerDescription;
     const desc = own ?? /When (?:you|they) do, .*/i.exec(ctx.trigger?.params.TriggerDescription ?? ab.params.SpellDescription ?? '')?.[0];
     // CR 603.12: a reflexive trigger goes on the stack the next time a player would receive priority
+    // RememberEach$: each of them is about one of the remembered things (one trigger per Food made: Dáin Ironfoot)
     for (let k = 0; k < times; k++) g.s.pending.push({
       id: ++g.s.nextMisc, source: sourceId, lki: ctx.sourceLki, controller: ctx.controller, ability: exec,
       trigger: { kind: 'T', api: 'Immediate', params: {}, raw: '' }, svars, event: ctx.event ?? { type: 'Immediate' },
-      isDelayed: true, remembered, desc,
+      isDelayed: true, remembered: ab.params.RememberEach === 'True' ? remembered.slice(k, k + 1) : remembered, desc,
     });
     g.touch();
   },

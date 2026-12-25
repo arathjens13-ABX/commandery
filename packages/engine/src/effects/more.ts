@@ -1,5 +1,7 @@
 import { queryStatic } from '../statics.js';
+import type { PlayerId } from '@commandery/shared';
 import type { TargetRef } from '@commandery/shared';
+import { replaceGameLoss } from '../replacements/lifeGain.js';
 import { gameOutcomeBlocked } from '../replacements/cantHappen.js';
 import { unlockDoor, unlockedDoors } from '../cast.js';
 import { setDayNight } from '../daynight.js';
@@ -34,7 +36,7 @@ registerEffect('ReplaceMana', { handledParams: ['ReplaceAmount', 'ReplaceMana', 
 // are skipped by g.inZone('battlefield'); they phase in during their controller's next untap step (turn.ts untapStep). Anything
 // attached to a permanent that phases out phases out with it (indirectly).
 registerEffect('Phases', {
-  handledParams: ['PhaseInOrOut', 'Defined', 'ValidTgts', 'TgtPrompt', 'TargetMin', 'TargetMax', 'AllValid', 'Announce', 'AnnounceTitle', 'PrecostDesc', 'UnlessCost', 'UnlessPayer', 'WontPhaseInNormal', 'AnyNumber', 'RememberAffected'],
+  handledParams: ['PhaseInOrOut', 'Defined', 'ValidTgts', 'TgtPrompt', 'TargetMin', 'TargetMax', 'AllValid', 'Announce', 'AnnounceTitle', 'PrecostDesc', 'UnlessCost', 'UnlessPayer', 'WontPhaseInNormal', 'AnyNumber', 'RememberAffected', 'RememberValids'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     let objs: GameObject[];
@@ -50,7 +52,7 @@ registerEffect('Phases', {
     } else objs = subjects(ctx, ab, 'Self').objects.filter((o) => g.obj(o.id)?.zone === 'battlefield');
     // "You may have any number of them phase out" (Change of Plans)
     if (ab.params.AnyNumber === 'True' && objs.length) objs = yield* chooseCards(ctx, ctx.controller, objs.map((o) => g.mustObj(o.id)), 0, objs.length, `${ctx.sourceName}: choose any number to phase out`);
-    if (ab.params.RememberAffected === 'True') for (const o of objs) if (!ctx.remembered.includes(o.id)) ctx.remembered.push(o.id);
+    if (ab.params.RememberAffected === 'True' || ab.params.RememberValids === 'True') for (const o of objs) if (!ctx.remembered.includes(o.id)) ctx.remembered.push(o.id);
     // "phases out until CARDNAME leaves the battlefield" (Oubliette, The Moment, Out of Time): it doesn't phase in during its
     // controller's untap step; sba.ts phases it in once the source is gone (tapped, if the card says so)
     if (ab.params.WontPhaseInNormal === 'True' && ctx.source) {
@@ -76,7 +78,7 @@ registerEffect('BecomeMonarch', {
 
 // Goad (701.15): until your next turn, the creature attacks each combat if able and attacks a player other than you if able (combat.ts goaders)
 registerEffect('Goad', {
-  handledParams: ['Defined', 'ValidTgts', 'TgtPrompt', 'TargetMin', 'TargetMax', 'Duration', 'TargetUnique', 'TargetsWithDifferentControllers', 'NoLonger'],
+  handledParams: ['Defined', 'ValidTgts', 'TgtPrompt', 'TargetMin', 'TargetMax', 'Duration', 'TargetUnique', 'TargetsWithDifferentControllers', 'NoLonger', 'RememberGoaded'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     // "Then each creature you control is no longer goaded." (Serene Sleuth)
@@ -90,6 +92,7 @@ registerEffect('Goad', {
     const objs = subjects(ctx, ab, 'Self').objects.filter((o) => g.obj(o.id)?.zone === 'battlefield');
     if (!objs.length) return;
     addEffect(g, { controller: ctx.controller, source: ctx.source?.id, duration: ab.params.Duration === 'Permanent' ? 'forever' : 'yourNextTurn', objs: objs.map((o) => o.id), mods: { goadedBy: ctx.controller }, untilPlayer: ctx.controller });
+    if (ab.params.RememberGoaded === 'True') ctx.remembered.push(...objs.map((o) => o.id));
     g.log(`${g.pn(ctx.controller)} goads ${objs.map((o) => g.r(o)).join(', ')}.`);
   },
 });
@@ -488,7 +491,11 @@ registerEffect('LosesGame', {
   handledParams: ['Defined'],
   *resolve(ctx, ab) {
     const g = ctx.g;
-    const losers = playersOf(ctx, ab, 'You').filter((p) => g.player(p).status === 'playing' && !gameOutcomeBlocked(g, 'GameLoss', p));
+    const losers: PlayerId[] = [];
+    for (const p of playersOf(ctx, ab, 'You')) {
+      if (g.player(p).status !== 'playing' || gameOutcomeBlocked(g, 'GameLoss', p) || (yield* replaceGameLoss(g, p))) continue;
+      losers.push(p);
+    }
     if (losers.length) eliminate(g, losers, 'lost', ctx.sourceName);
   },
 });

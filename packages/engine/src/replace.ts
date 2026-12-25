@@ -139,7 +139,7 @@ function firstObject(g: G): GameObject | undefined {
 }
 
 /** Does the `ReplaceWith$` chain contain `ChangeZone | Defined$ Self | Origin$ Command` (the Forge effect card leaving)? */
-function exilesItself(svars: Record<string, string>, name: string | undefined): boolean {
+export function exilesItself(svars: Record<string, string>, name: string | undefined): boolean {
   const seen = new Set<string>();
   let n = name;
   while (n && !seen.has(n)) {

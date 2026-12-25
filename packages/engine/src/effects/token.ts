@@ -13,24 +13,24 @@ import { tokenLabel } from '../sanitize.js';
 
 /** Token kinds and counts `owner` actually creates when an effect would create `amount` `script` tokens (doublers, Chatterfang,
  *  Academy Manufactor ...). */
-export function* tokenPlan(g: import('../core.js').G, owner: import('@commandery/shared').PlayerId, script: string, amount: number): import('../util.js').Gen<{ sc: string; n: number; ctrl?: import('@commandery/shared').PlayerId; copy?: import('@commandery/shared').CardFace; like?: import('../state.js').GameObject }[]> {
+export function* tokenPlan(g: import('../core.js').G, owner: import('@commandery/shared').PlayerId, script: string, amount: number): import('../util.js').Gen<{ sc: string; n: number; ctrl?: import('@commandery/shared').PlayerId; copy?: import('@commandery/shared').CardFace; added?: boolean; like?: import('../state.js').GameObject }[]> {
   const td0 = g.db.tokens.get(script);
   if (!td0) throw new EngineUnsupported(`unknown token ${script}`);
   const rep = yield* applyReplacements(g, { type: 'CreateToken', player: owner, amount, extra: { face: td0.face, script } });
   const k = rep.prevented ? 0 : rep.ev.amount ?? amount;
   const ctrl = rep.ev.extra?.newController as import('@commandery/shared').PlayerId | undefined;
-  const plan: { sc: string; n: number; ctrl?: import('@commandery/shared').PlayerId; copy?: import('@commandery/shared').CardFace; like?: import('../state.js').GameObject }[] = [];
+  const plan: { sc: string; n: number; ctrl?: import('@commandery/shared').PlayerId; copy?: import('@commandery/shared').CardFace; added?: boolean; like?: import('../state.js').GameObject }[] = [];
   // "tokens that are copies of that creature instead" (Esix): every token of the batch is one, additions still happen
   const copyOf = rep.ev.extra?.copyOf ? g.obj(rep.ev.extra.copyOf as string) : undefined;
   if (copyOf) plan.push({ sc: script, n: k, ctrl, copy: g.face(copyOf), like: copyOf });
   else for (const sc of (rep.ev.extra?.replaceScripts as string[] | undefined) ?? [script]) plan.push({ sc, n: k, ctrl });
-  for (const a of (rep.ev.extra?.addScripts as { script: string; n: number }[] | undefined) ?? []) plan.push({ sc: a.script, n: a.n, ctrl });
+  for (const a of (rep.ev.extra?.addScripts as { script: string; n: number }[] | undefined) ?? []) plan.push({ sc: a.script, n: a.n, ctrl, added: true });
   return plan;
 }
 
 import { atNextEndStep } from './combatMisc.js';
 registerEffect('Token', {
-  handledParams: ['AtEOTCondition', 'AtEOTDesc', 'TokenScript', 'TokenAmount', 'TokenOwner', 'TokenTapped', 'TokenAttacking', 'RememberTokens', 'ImprintTokens', 'TokenRemembered', 'AtEOT', 'LegacyImage', 'PumpKeywords', 'PumpDuration', 'TokenPower', 'TokenToughness', 'ValidTgts', 'Defined', 'AttachedTo', 'TgtPrompt', 'TokenBlocking', 'LockTokenScript', 'TokenColors', 'TokenTypes', 'XMax', 'WithCountersType', 'WithCountersAmount'],
+  handledParams: ['AtEOTCondition', 'AtEOTDesc', 'TokenScript', 'TokenAmount', 'TokenOwner', 'TokenTapped', 'TokenAttacking', 'RememberTokens', 'ImprintTokens', 'TokenRemembered', 'AtEOT', 'LegacyImage', 'PumpKeywords', 'PumpDuration', 'TokenPower', 'TokenToughness', 'ValidTgts', 'Defined', 'AttachedTo', 'TgtPrompt', 'TokenBlocking', 'LockTokenScript', 'TokenColors', 'TokenTypes', 'XMax', 'WithCountersType', 'WithCountersAmount', 'RememberOriginalTokens', 'RememberSource'],
   aiKind: 'token',
   *resolve(ctx, ab) {
     const g = ctx.g;
@@ -43,10 +43,10 @@ registerEffect('Token', {
     for (const owner of owners) {
       if (g.player(owner).status !== 'playing') continue; // a player who has left gets nothing
       // one replacement pass per token kind (Chatterfang adds Squirrels, Academy Manufactor swaps Clues for one of each ...)
-      const plan: { sc: string; n: number; ctrl?: import('@commandery/shared').PlayerId; copy?: import('@commandery/shared').CardFace; like?: import('../state.js').GameObject }[] = [];
+      const plan: { sc: string; n: number; ctrl?: import('@commandery/shared').PlayerId; copy?: import('@commandery/shared').CardFace; added?: boolean; like?: import('../state.js').GameObject }[] = [];
       for (const sc0 of scripts) plan.push(...(yield* tokenPlan(g, owner, sc0, amount)));
       const n = plan.reduce((a, x) => a + x.n, 0);
-      for (const { sc, n: cnt, ctrl, copy, like } of plan) {
+      for (const { sc, n: cnt, ctrl, copy, added, like } of plan) {
         for (let i = 0; i < cnt; i++) {
           const td = copy ? { id: 'copy', face: structuredClone(copy) } : g.db.tokens.get(sc);
           if (!td) throw new EngineUnsupported(`unknown token ${sc}`);
@@ -67,10 +67,13 @@ registerEffect('Token', {
           if (!tok) continue;
           // "... with X +1/+1 counters on it" (Printlifter Ooze): there as it enters, so before anything looks at it
           if (p.WithCountersType) { const k = counterKey(p.WithCountersType); const c = p.WithCountersAmount ? evalNum(ctx, p.WithCountersAmount) : 1; if (c > 0) { tok.counters[k] = (tok.counters[k] ?? 0) + c; g.touch(); } }
-          if (p.RememberTokens === 'True') ctx.remembered.push(tok.id);
+          // RememberOriginalTokens$: the ones this effect makes, not extras another card adds (Chatterfang)
+          if (p.RememberTokens === 'True' || (p.RememberOriginalTokens === 'True' && !added)) ctx.remembered.push(tok.id);
           if (p.ImprintTokens === 'True') ctx.imprinted.push(tok.id);
           // the token remembers the card (Timothar: the Bat returns the Vampire exiled for it)
           if (p.TokenRemembered) tok.remembered.push(...resolveDefined(ctx, p.TokenRemembered).objects.map((x) => x.id));
+          // "equal to the number of slime counters on Gutter Grime"
+          if (p.RememberSource === 'True' && ctx.source) { tok.remembered.push(ctx.source.id); g.touch(); }
           // "create a Monster Role token attached to target creature" (Roles, Aura tokens)
           if (p.AttachedTo) {
             const host = resolveDefined(ctx, p.AttachedTo).objects.map((x) => g.obj(x.id)).find((x) => x && x.zone === 'battlefield');

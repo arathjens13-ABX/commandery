@@ -98,7 +98,16 @@ registerReplacement('Moved', {
     } else if (sub.api === 'PutCounter' && sub.params.ETB === 'True') {
       const choices = (sub.params.CounterType ?? 'P1P1').split(',').map((c) => c.trim()).filter(Boolean);
       let ct = counterKey(choices[0]);
-      if (choices.length > 1) {
+      // "your choice of two different counters on it" (Grimdancer): the first ones go on here, the last one below
+      const several = sub.params.ChooseDifferent ? Math.min(choices.length, parseInt(sub.params.ChooseDifferent, 10) || 1) : 0;
+      if (several > 1 && eo) {
+        const resp = yield { kind: 'chooseOption', purpose: 'other', player: eo.controller, sourceId: eo.id, prompt: `${g.nameOf(eo)} enters with your choice of ${several} different counters`, options: choices.map((c) => ({ id: c, label: `${c} counter` })), min: several, max: several, cancellable: false };
+        const got = [...new Set([...(resp.kind === 'options' ? resp.ids.filter((c) => choices.includes(c)) : []), ...choices])].slice(0, several);
+        const counters = { ...((x.counters as Record<string, number>) ?? {}) };
+        for (const c of got.slice(1)) counters[counterKey(c)] = (counters[counterKey(c)] ?? 0) + 1;
+        x.counters = counters;
+        ct = counterKey(got[0]);
+      } else if (choices.length > 1) {
         // "enters with your choice of a flying counter or a hexproof counter"
         const who = eo?.controller ?? rc.source?.controller ?? g.s.activePlayer;
         const resp = yield { kind: 'chooseOption', purpose: 'other', player: who, sourceId: eo?.id, prompt: `${eo ? g.nameOf(eo) : 'It'} enters with your choice of counter`, options: choices.map((c) => ({ id: c, label: `${c} counter` })), min: 1, max: 1, cancellable: false };
@@ -149,6 +158,8 @@ registerReplacement('Moved', {
       const before = { ...eo.counters };
       yield* runChain(ctx, sub);
       takeCounters(g, eo.id, before, x);
+      // "as this enters, exile a card ... the exiled card" (Living Lore): the permanent goes on knowing which
+      if (ctx.remembered.length) x.remember = [...ctx.remembered];
     }
     }
     if (rest && eo) {

@@ -166,8 +166,10 @@ function* runOneInner(ctx: Ctx, ab: ScriptAbility): Gen<void> {
     const payers = resolveDefinedPlayers(ctx, p.UnlessPayer ?? (ab.api === 'Counter' && ctx.targets.length ? 'TargetedController' : 'You'));
     const switched = p.UnlessSwitched === 'True';
     // switched: "If [payer] pays [cost], [effect]", and one payment from any of them is enough (Temporal Extortion)
+    // "unless you pay {G} for each wind counter on it" (Cyclone)
+    const cost = p.UnlessColor ? Array(Math.max(0, evalNum(ctx, p.UnlessCost))).fill(p.UnlessColor).join(' ') || '0' : p.UnlessCost;
     let paid = false;
-    for (const payer of payers) if ((paid = yield* offerUnlessCost(ctx, payer, p.UnlessCost, switched, switched))) break;
+    for (const payer of payers) if ((paid = yield* offerUnlessCost(ctx, payer, cost, switched, switched))) break;
     // UnlessResolveSubs$: "if they pay, ..." / "if they don't, ..." sub-abilities; without it the chain goes on either way
     if (p.UnlessResolveSubs && (p.UnlessResolveSubs === 'WhenPaid') !== paid) ctx.scratch.__abortChain = true;
     if (paid !== switched) return; // "unless" paid: the effect doesn't happen

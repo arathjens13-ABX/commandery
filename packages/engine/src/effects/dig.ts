@@ -17,7 +17,7 @@ import { describeFilter } from '../text.js';
 import { imprintMoved } from './changeZone.js';
 
 registerEffect('Dig', {
-  handledParams: ['RandomChange', 'StaticEffect', 'PrimaryPrompt', 'Chooser', 'Choser', 'SetChosenPlayer', 'DigNum', 'ChangeNum', 'ChangeValid', 'DestinationZone', 'DestinationZone2', 'LibraryPosition', 'LibraryPosition2', 'Reveal', 'RestRandomOrder', 'Optional', 'Defined', 'ValidTgts', 'Mandatory', 'NoReveal', 'SelectPrompt', 'AnyNumber', 'ForceRevealToController', 'RememberRevealed', 'RememberChanged', 'Tapped', 'Imprint', 'ExileFaceDown', 'LinkToSource', 'WithMayLook', 'SkipReorder', 'NoLooking', 'OptionalAbilityPrompt', 'PromptToSkipOptionalAbility', 'WithTotalCMC', 'WithDifferentPowers', 'Attacking', 'FaceDown', 'FaceDownPower', 'FaceDownToughness', 'FaceDownSetType', 'GainControl', 'RevealOptional', 'ExileWithCounters', 'DestZone2Optional', 'FromBottom', 'WithCounters', 'ForceReveal', 'DefinedExiler', 'ForEachColorPair'],
+  handledParams: ['RandomChange', 'StaticEffect', 'PrimaryPrompt', 'Chooser', 'Choser', 'SetChosenPlayer', 'DigNum', 'ChangeNum', 'ChangeValid', 'DestinationZone', 'DestinationZone2', 'LibraryPosition', 'LibraryPosition2', 'Reveal', 'RestRandomOrder', 'Optional', 'Defined', 'ValidTgts', 'Mandatory', 'NoReveal', 'SelectPrompt', 'AnyNumber', 'ForceRevealToController', 'RememberRevealed', 'RememberChanged', 'Tapped', 'Imprint', 'ExileFaceDown', 'LinkToSource', 'WithMayLook', 'SkipReorder', 'NoLooking', 'OptionalAbilityPrompt', 'PromptToSkipOptionalAbility', 'WithTotalCMC', 'WithDifferentPowers', 'Attacking', 'FaceDown', 'FaceDownPower', 'FaceDownToughness', 'FaceDownSetType', 'GainControl', 'RevealOptional', 'ExileWithCounters', 'DestZone2Optional', 'FromBottom', 'WithCounters', 'ForceReveal', 'DefinedExiler', 'ForEachColorPair', 'RememberMovedToZone'],
   aiKind: 'draw',
   *resolve(ctx, ab) {
     const g = ctx.g;
@@ -42,6 +42,7 @@ registerEffect('Dig', {
       const fc = filterCtxFor(g, pl, ctx.source, ctx.svars); fc.event = ctx.event;
       fc.x = ctx.x; fc.scratch = ctx.scratch;
       if (!fc.targets) fc.targets = ctx.targets;
+      fc.imprinted ??= ctx.imprinted;
       if (!fc.remembered) fc.remembered = ctx.remembered;
       const matching: GameObject[] = p.ChangeValid ? top.filter((o) => matchesFilter(fc, p.ChangeValid, o)) : top;
       const optional = p.Optional === 'True' || p.AnyNumber === 'True' || p.ChangeNum === 'Any';
@@ -90,6 +91,7 @@ registerEffect('Dig', {
         } else if (p.RestRandomOrder === 'True') order = g.shuffleArr([...order]);
         const toTop = p.LibraryPosition2 === '0';
         placeOnLibrary(ctx, pl, order, toTop ? order : [], toTop ? [] : order);
+        if (p.RememberMovedToZone === '2') ctx.remembered.push(...order);
       } else {
         // "you may put it into your graveyard" (Kellan, Nylea): declined cards stay on top
         let leave = rest;
@@ -99,6 +101,7 @@ registerEffect('Dig', {
         }
         for (const o of leave) {
           const m = yield* moveObject(g, o.id, dest2, { cause: 'dig' });
+          if (m && p.RememberMovedToZone === '2') ctx.remembered.push(m.id);
           if (m && p.ExileWithCounters && m.zone === 'exile') { m.counters[counterKey(p.ExileWithCounters)] = (m.counters[counterKey(p.ExileWithCounters)] ?? 0) + 1; g.touch(); }
         }
       }

@@ -14,6 +14,7 @@ registerEffect('DamageAll', {
     const fc = filterCtxFor(g, ctx.controller, ctx.source ?? ctx.sourceLki?.obj, ctx.svars); fc.event = ctx.event;
     fc.x = ctx.x; fc.scratch = ctx.scratch;
     if (!fc.targets) fc.targets = ctx.targets;
+    fc.imprinted ??= ctx.imprinted;
     if (!fc.remembered) fc.remembered = ctx.remembered;
     // DamageSource$: "each creature deals damage equal to ..." from another object (e.g. the targeted creature)
     const src = ab.params.DamageSource ? resolveDefined(ctx, ab.params.DamageSource).objects[0] ?? null : ctx.source ? g.obj(ctx.source.id) ?? null : null;

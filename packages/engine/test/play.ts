@@ -102,12 +102,15 @@ export class Play {
   }
 
   /** Play on, nobody attacking, to the opponent's first main phase. */
-  toOpponentsTurn(): this {
+  toOpponentsTurn(a: Answers = {}): this { return this.toMain(this.opp, a); }
+  /** ... and on through their turn to my next first main phase. */
+  toMyNextTurn(a: Answers = {}): this { return this.toMain(this.opp, a).toMain(this.me, a); }
+  private toMain(who: PlayerId, a: Answers): this {
     drive(this.game, (p, gm) => {
       const d = p.decision;
-      if (d.kind === 'priority') return gm.g.s.activePlayer === this.opp && gm.g.s.step === 'main1' ? 'stop' : undefined;
+      if (d.kind === 'priority') return gm.g.s.activePlayer === who && gm.g.s.step === 'main1' ? 'stop' : undefined;
       if (d.kind === 'declareAttackers') return { kind: 'attackers', attacks: [] };
-      return (this.answer(d, {}) ?? botRespond(gm, p.player as PlayerId)) as never;
+      return (this.answer(d, a) ?? botRespond(gm, p.player as PlayerId)) as never;
     });
     return this;
   }

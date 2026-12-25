@@ -11,6 +11,7 @@ for (const [api, tapped] of [['TapAll', true], ['UntapAll', false]] as const) {
       const fc = filterCtxOf(ctx);
       fc.x = ctx.x; fc.scratch = ctx.scratch;
       if (!fc.targets) fc.targets = ctx.targets;
+      fc.imprinted ??= ctx.imprinted;
       if (!fc.remembered) fc.remembered = ctx.remembered;
       const remember = ab.params.RememberTapped === 'True' || ab.params.RememberUntapped === 'True';
       // "tap all lands with mana abilities that player controls" (Power Sink): Defined$ names the player

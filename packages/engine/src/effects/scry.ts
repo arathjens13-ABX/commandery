@@ -4,7 +4,7 @@ import { emit } from '../events.js';
 import { registerEffect } from '../registry.js';
 import { moveObject } from '../ops.js';
 import { playersOf, num } from './util.js';
-import { applyVarReplacements } from '../replacements/lifeGain.js';
+import { replaceWithAction, applyVarReplacements } from '../replacements/lifeGain.js';
 import { resolveDefinedPlayers } from '../resolve.js';
 import type { Ctx } from '../registry.js';
 import type { Gen } from '../util.js';
@@ -33,6 +33,7 @@ registerEffect('Scry', {
     const n0 = num(ctx, ab, 'ScryNum', 1);
     for (const p of playersOf(ctx, ab, 'You')) {
       const n = n0 > 0 ? applyVarReplacements(ctx.g, 'Scry', p, { Num: n0 }).Num : n0;
+      if (yield* replaceWithAction(ctx.g, 'Scry', p, n)) continue;
       const cards = yield* lookAtTop(ctx, p, n);
       if (!cards.length) continue;
       const resp = yield {
@@ -49,7 +50,7 @@ registerEffect('Scry', {
 });
 
 registerEffect('Surveil', {
-  handledParams: ['Amount', 'Defined', 'ValidTgts'],
+  handledParams: ['Amount', 'Defined', 'ValidTgts', 'RememberKept', 'RememberMoved'],
   *resolve(ctx, ab) {
     const n = num(ctx, ab, 'Amount', 1);
     for (const p of playersOf(ctx, ab, 'You')) {
@@ -62,7 +63,11 @@ registerEffect('Surveil', {
       const top = resp.kind === 'arrange' ? resp.piles['top'] ?? cards : cards;
       const gy = resp.kind === 'arrange' ? resp.piles['graveyard'] ?? [] : [];
       placeOnLibrary(ctx, p, cards, top, []);
-      for (const id of gy) yield* moveObject(ctx.g, id, 'graveyard', { cause: 'surveil' });
+      for (const id of gy) {
+        const m = yield* moveObject(ctx.g, id, 'graveyard', { cause: 'surveil' });
+        if (m && ab.params.RememberMoved === 'True') ctx.remembered.push(m.id);
+      }
+      if (ab.params.RememberKept === 'True') ctx.remembered.push(...top);
       ctx.g.log(`${ctx.g.pn(p)} surveils ${cards.length}.`);
       const tl = (ctx.g.s.turnInfo.tally ??= {}); tl[`surveil:${p}`] = (tl[`surveil:${p}`] ?? 0) + 1;
       emit(ctx.g, { type: 'Surveil', player: p, amount: cards.length, extra: { graveyard: gy.length } });

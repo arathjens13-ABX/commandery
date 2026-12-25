@@ -8,7 +8,7 @@ import { registerKeyword, registerEffect, registerFilterProp, registerTrigger, r
 import { parseInlineScript, chars } from '../characteristics.js';
 import { auraLegal } from '../sba.js';
 import { emit } from '../events.js';
-import { moveObject, loseLife, gainLife } from '../ops.js';
+import { moveObject, loseLife, gainLifeOrInstead } from '../ops.js';
 import { chooseCards } from '../effects/util.js';
 import { putCountersOn } from '../effects/putCounter.js';
 import { counterKey } from '../values.js';
@@ -480,7 +480,7 @@ registerEffect('KWExtortDrain', {
     const g = ctx.g;
     let total = 0;
     for (const p of g.opponents(ctx.controller)) if (g.player(p).status === 'playing') total += loseLife(g, p, 1, ctx.source);
-    if (total) gainLife(g, ctx.controller, total, ctx.source);
+    if (total) yield* gainLifeOrInstead(g, ctx.controller, total, ctx.source);
     g.log(`${ctx.sourceName}: extort drains ${total} life.`);
   },
 });

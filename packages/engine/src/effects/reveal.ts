@@ -18,7 +18,7 @@ import { validCard } from '../triggers/common.js';
 
 function filterCtx(ctx: Parameters<typeof playersOf>[0], who: PlayerId) {
   const fc = filterCtxFor(ctx.g, who, ctx.source, ctx.svars); fc.event = ctx.event;
-  fc.remembered = ctx.remembered; fc.targets = ctx.targets; fc.x = ctx.x; fc.scratch = ctx.scratch;
+  fc.remembered = ctx.remembered; fc.imprinted ??= ctx.imprinted; fc.targets = ctx.targets; fc.x = ctx.x; fc.scratch = ctx.scratch;
   return fc;
 }
 
@@ -89,13 +89,18 @@ function allNames(g: G): string[] {
   return names;
 }
 registerEffect('NameCard', {
-  handledParams: ['Defined', 'ValidCards', 'ValidDescription', 'AtRandom', 'ChooseFromList', 'ExcludeChosen', 'Draft'],
+  handledParams: ['Defined', 'ValidCards', 'ValidDescription', 'AtRandom', 'ChooseFromList', 'ExcludeChosen', 'Draft', 'ChooseFromDefinedCards'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;
     const byName = new Map<string, CardDef>();
     for (const d of g.db.byId.values()) if (!byName.has(d.name)) byName.set(d.name, d);
     let names = p.ChooseFromList ? p.ChooseFromList.split(',').map((x) => x.trim()) : allNames(g).filter((n) => { const d = byName.get(n); return !!d && defMatches(d, p.ValidCards); });
+    // "choose the name of a nonland card revealed this way" (Alhammarret, High Arbiter)
+    if (p.ChooseFromDefinedCards) {
+      const shown = new Set(resolveDefined(ctx, p.ChooseFromDefinedCards).objects.map((o) => g.def(o)?.name));
+      names = names.filter((n) => shown.has(n));
+    }
     if (p.ExcludeChosen === 'True' && ctx.source?.chosen.name) names = names.filter((n) => n !== ctx.source!.chosen.name);
     if (!names.length) return;
     for (const pl of playersOf(ctx, ab, 'You')) {

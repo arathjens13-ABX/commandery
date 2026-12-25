@@ -99,6 +99,7 @@ registerEffect('AnimateAll', {
     const fc = filterCtxOf(ctx);
     fc.x = ctx.x; fc.scratch = ctx.scratch;
     if (!fc.targets) fc.targets = ctx.targets;
+    fc.imprinted ??= ctx.imprinted;
     if (!fc.remembered) fc.remembered = ctx.remembered;
     const objs = onlyTargetedPlayers(ctx, ab, ctx.g.inZone('battlefield').filter((o) => matchesFilter(fc, ab.params.ValidCards ?? 'Creature', o)));
     if (!objs.length) return;

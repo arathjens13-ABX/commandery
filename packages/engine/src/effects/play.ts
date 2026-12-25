@@ -27,7 +27,7 @@ function saOk(ctx: Ctx, spec: string | undefined, o: GameObject): boolean {
 }
 
 registerEffect('Play', {
-  handledParams: ['Defined', 'Valid', 'ValidSA', 'ValidZone', 'WithoutManaCost', 'Amount', 'Controller', 'Optional', 'ReplaceGraveyard', 'ReplaceGraveyardValid', 'ForgetPlayed', 'RememberPlayed', 'ValidTgts', 'TgtZone', 'TgtPrompt', 'DefinedDesc', 'AILogic', 'StackDescription', 'CopyCard', 'PlayCost', 'ShowCardToActivator', 'WithTotalCMC', 'PlayRaiseCost', 'PlayReduceCost', 'AllowRepeats', 'ShowCards', 'ManaConversion'],
+  handledParams: ['Defined', 'Valid', 'ValidSA', 'ValidZone', 'WithoutManaCost', 'Amount', 'Controller', 'Optional', 'ReplaceGraveyard', 'ReplaceGraveyardValid', 'ForgetPlayed', 'RememberPlayed', 'ValidTgts', 'TgtZone', 'TgtPrompt', 'DefinedDesc', 'AILogic', 'StackDescription', 'CopyCard', 'PlayCost', 'ShowCardToActivator', 'WithTotalCMC', 'PlayRaiseCost', 'PlayReduceCost', 'AllowRepeats', 'ShowCards', 'ManaConversion', 'ForgetRemembered', 'ImprintPlayed'],
   aiKind: 'draw',
   *resolve(ctx, ab) {
     const g = ctx.g;
@@ -156,6 +156,9 @@ function* castNow(ctx: Ctx, ab: ScriptAbility, who: PlayerId, card: GameObject, 
   }
   if (ab.params.RememberPlayed === 'True' && item) ctx.remembered.push(item.id);
   if (ab.params.ForgetPlayed === 'True') { const i = ctx.remembered.indexOf(card.id); if (i >= 0) ctx.remembered.splice(i, 1); }
+  // "if you don't cast it, draw a card" (Yennett): once it's cast, nothing is left for that
+  if (ab.params.ForgetRemembered === 'True') ctx.remembered.length = 0;
+  if (ab.params.ImprintPlayed === 'True') ctx.imprinted.push(item?.id ?? card.id);
   return true;
 }
 

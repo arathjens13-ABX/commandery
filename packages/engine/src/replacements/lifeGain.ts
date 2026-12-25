@@ -7,6 +7,10 @@ import { registerReplacement, registerValue } from '../registry.js';
 import { svarAbility } from '../abilities.js';
 import { chars } from '../characteristics.js';
 import { loseLife } from '../ops.js';
+import { runChain } from '../resolve.js';
+import { exilesItself } from '../replace.js';
+import { removeEffects } from '../effectsUtil.js';
+import type { Gen } from '../util.js';
 import { evalNum, ctxForSource, conditionOk } from '../values.js';
 
 registerValue('ReplaceCount$LifeGained', (ctx) => ctx.event?.amount ?? 0);
@@ -180,6 +184,80 @@ export function applyVarReplacements(g: G, api: string, player: PlayerId, vars: 
   }
   return out;
 }
+/** "If you would gain life, draw that many cards instead" (Lich, Tainted Remedy, Eligeth): a whole other action takes the event's place.
+ *  Runs it and returns true when there is one. */
+export function* replaceWithAction(g: G, api: string, player: PlayerId, amount: number): Gen<boolean> {
+  if (amount <= 0) return false;
+  const objs = [...g.s.battlefield, ...g.s.seatOrder.flatMap((p) => g.s.lists[p].command)].map((id) => g.obj(id)).filter((o): o is GameObject => !!o);
+  for (const o of objs.sort((a, b) => a.ts - b.ts)) {
+    const c = chars(g, o);
+    for (const r of c.replacements) {
+      const p = r.params;
+      if (r.api !== api || p.Prevent || p.ValidSource || !(p.ActiveZones ?? 'Battlefield').toLowerCase().split(',').includes(o.zone)) continue;
+      const sub = svarAbility(c.svars, p.ReplaceWith);
+      if (!sub || sub.api === 'ReplaceEffect' || !playerOk(g, p.ValidPlayer, o.controller, player)) continue;
+      const ctx = ctxForSource(g, o, c.svars);
+      if (!conditionOk(ctx, p)) continue;
+      ctx.event = { type: api, player, amount } as typeof ctx.event;
+      ctx.scratch.replacedPlayer = player;
+      yield* runChain(ctx, sub, p.ReplaceWith);
+      return true;
+    }
+  }
+  // "the next time you would lose the game this turn, instead ..." (Stunning Reversal, Nira, Puresteel Angel's emblem)
+  for (const e of [...g.s.effects]) {
+    if (!e.repl || e.repl.line.api !== api) continue;
+    const p = e.repl.line.params;
+    const sub = svarAbility(e.repl.svars, p.ReplaceWith);
+    const src = e.source ? g.obj(e.source) ?? g.s.lki[e.source]?.obj : undefined;
+    if (p.Prevent || !src || !sub || sub.api === 'ReplaceEffect' || !playerOk(g, p.ValidPlayer, e.controller, player, e.repl.remembered)) continue;
+    const ctx = ctxForSource(g, src, e.repl.svars);
+    ctx.controller = e.controller;
+    ctx.remembered = [...(e.repl.remembered ?? [])];
+    if (!conditionOk(ctx, p)) continue;
+    ctx.event = { type: api, player, amount } as typeof ctx.event;
+    ctx.scratch.replacedPlayer = player;
+    if (exilesItself(e.repl.svars, p.ReplaceWith)) removeEffects(g, (x) => x.id === e.id);
+    yield* runChain(ctx, sub, p.ReplaceWith);
+    return true;
+  }
+  return false;
+}
+/** "If you would lose the game, instead ..." (Exquisite Archangel, Lich's Mirror). */
+export function* replaceGameLoss(g: G, player: PlayerId): Gen<boolean> {
+  const p = g.player(player);
+  if (!(yield* replaceWithAction(g, 'GameLoss', player, 1))) return false;
+  p.triedDrawEmpty = false;
+  return true;
+}
+/** "If your life total would be reduced to 0 or less, instead transform CARDNAME and your life total becomes 3" (Enduring Angel). */
+export function* replaceLifeAtZero(g: G, player: PlayerId): Gen<boolean> {
+  for (const id of [...g.s.battlefield]) {
+    const o = g.obj(id);
+    if (!o || o.controller !== player) continue;
+    const c = chars(g, o);
+    const r = c.replacements.find((x) => x.api === 'LifeReduced' && x.params.Result === 'LE0');
+    const sub = r && svarAbility(c.svars, r.params.ReplaceWith);
+    if (!r || !sub) continue;
+    // the total stops at the new number: going there from below isn't gaining life
+    const next = sub.params.SubAbility ? svarAbility(c.svars, sub.params.SubAbility) : undefined;
+    if (next?.api === 'SetLife') g.player(player).life = parseInt(next.params.LifeAmount ?? '1', 10);
+    yield* runChain(ctxForSource(g, o, c.svars), sub, r.params.ReplaceWith);
+    return true;
+  }
+  return false;
+}
+/** "If you would pay life while your library has at least that many cards in it, exile that many from the top instead" (Ashiok). */
+export function lifePaidByLibrary(g: G, player: PlayerId, n: number): GameObject | undefined {
+  if (n <= 0 || g.s.lists[player].library.length < n) return undefined;
+  return g.s.battlefield.map((id) => g.obj(id)).find((o) => !!o && o.controller === player && chars(g, o).replacements.some((r) => r.api === 'PayLife'));
+}
+registerReplacement('PayLife', {
+  handledParams: [...LIFE_PARAMS, 'Amount'],
+  // applied by ops.payLife
+  applies() { return false; },
+  *apply(_rc, ev) { return { ev }; },
+});
 for (const api of ['RollDice', 'RollPlanarDice', 'Proliferate', 'Scry', 'CopySpell']) {
   registerReplacement(api, {
     handledParams: [...LIFE_PARAMS, 'ValidSpell', 'AILogic'],

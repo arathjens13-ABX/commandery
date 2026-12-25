@@ -17,6 +17,7 @@ registerEffect('Discard', {
       const fc = filterCtxFor(g, ctx.controller, ctx.source ?? ctx.sourceLki?.obj, ctx.svars); fc.event = ctx.event;
       fc.x = ctx.x; fc.scratch = ctx.scratch;
       if (!fc.targets) fc.targets = ctx.targets;
+      fc.imprinted ??= ctx.imprinted;
       if (!fc.remembered) fc.remembered = ctx.remembered;
       let hand = g.inZone('hand', p);
       if (ab.params.DiscardValid) hand = hand.filter((o) => matchesFilter(fc, ab.params.DiscardValid, o));

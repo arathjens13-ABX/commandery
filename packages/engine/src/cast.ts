@@ -18,7 +18,7 @@ import { castSpecial } from './effects/play.js';
 import { ctxFor, runChain, describe } from './resolve.js';
 import { auraTargetAbility, collectNeeds, chooseTargetsFor, announceTargets } from './targeting.js';
 import type { CostStrike } from './statics/costs.js';
-import { moveObject, tapObject, loseLife, addCounters, newObject } from './ops.js';
+import { moveObject, tapObject, payLife, loseLife, addCounters, newObject } from './ops.js';
 import { filterCtxFor, matchesFilter, withRemembered } from './filters.js';
 import { emit } from './events.js';
 import { staticAmount, queryStatic, activeStatics } from './statics.js';
@@ -569,7 +569,7 @@ export function* payManaSlots(g: G, player: PlayerId, slots: CostSlot[], source:
     total += sol2.poolUse[sy];
     if (sol2.poolUse[sy] > 0 && sy !== 'C') colors.add(sy as Color);
   }
-  if (sol2.phyLife > 0) { loseLife(g, player, sol2.phyLife * 2); emit(g, { type: 'PaidLife', player, amount: sol2.phyLife * 2 }); }
+  if (sol2.phyLife > 0) yield* payLife(g, player, sol2.phyLife * 2);
   fireSpentHooks(g, player, sol2.poolUse, spell);
   g.touch();
   const byColor = Object.fromEntries([...colors].map((c) => [c, sol2.poolUse[c as ManaSymbol]]));

@@ -229,7 +229,7 @@ registerEffect('KWCascade', {
 // Discover N (701.57): exile cards from the top of your library until you exile a nonland card with mana value N or less. Cast it without
 // paying its mana cost or put it into your hand; put the rest on the bottom of your library in a random order.
 registerEffect('Discover', {
-  handledParams: ['Num', 'Defined'],
+  handledParams: ['Num', 'Defined', 'RememberDiscovered'],
   aiKind: 'draw',
   *resolve(ctx, ab) {
     const g = ctx.g;
@@ -247,6 +247,7 @@ registerEffect('Discover', {
       if (!c.types.includes('land') && c.cmc <= n) { hit = moved; break; }
     }
     g.log(`${g.pn(me)} discovers ${n}, exiling ${exiled.map((o) => g.r(o)).join(', ') || 'nothing'}.`);
+    if (hit && ab.params.RememberDiscovered === 'True') ctx.remembered.push(hit.id);
     let kept: string | undefined;
     if (hit) {
       if (yield* yesNo(ctx, me, `Discover: cast ${g.nameOf(hit)} without paying its mana cost? (No puts it into your hand.)`)) {

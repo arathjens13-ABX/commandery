@@ -37,7 +37,7 @@ function countered(ctx: Ctx, def: string | undefined): TargetRef[] {
 }
 
 registerEffect('Counter', {
-  handledParams: ['TargetType', 'Destination', 'ValidTgts', 'RememberCountered', 'UnlessCost', 'UnlessPayer', 'SubAbility', 'ForgetCounter', 'RememberCounteredCMC', 'DestinationChoice', 'Defined', 'RememberCounteredSA', 'DestroyPermanent'],
+  handledParams: ['TargetType', 'Destination', 'ValidTgts', 'RememberCountered', 'UnlessCost', 'UnlessPayer', 'SubAbility', 'ForgetCounter', 'RememberCounteredCMC', 'DestinationChoice', 'Defined', 'RememberCounteredSA', 'DestroyPermanent', 'RememberForCounter'],
   aiKind: 'counter',
   *resolve(ctx, ab) {
     const g = ctx.g;
@@ -77,6 +77,8 @@ registerEffect('Counter', {
         const pick = resp.kind === 'options' && opts.includes(resp.ids[0]) ? resp.ids[0] : opts[0];
         if (/OfLibrary$/.test(pick)) { to = 'library'; pos = pick.startsWith('Top') ? 'top' : 'bottom'; } else to = pick.toLowerCase() as ZoneName;
       }
+      // the spell as it was on the stack: its name, colors and the mana spent on it (Tibalt's Trickery, Mana Sculpt)
+      if (ab.params.RememberForCounter === 'True') ctx.remembered.push(o.id);
       const moved = yield* moveObject(g, o.id, to, pos ? { position: pos } : {});
       g.log(`${g.r(moved ?? o)} is countered.`);
       emit(g, { type: 'Countered', card: moved?.id ?? o.id, oldId: o.id, player: ctx.controller, source: ctx.source?.id } as never);

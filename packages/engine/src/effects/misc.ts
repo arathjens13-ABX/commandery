@@ -3,18 +3,18 @@ import { applyReplacements } from '../replace.js';
 import type { PlayerId } from '@commandery/shared';
 import { registerEffect, registerReplacement } from '../registry.js';
 import { matchesFilter, filterCtxFor } from '../filters.js';
-import { drawCards, createToken, gainLife, loseLife, moveObject, shuffleLibrary, tapObject } from '../ops.js';
+import { drawCards, createToken, gainLifeOrInstead, loseLife, moveObject, shuffleLibrary, tapObject } from '../ops.js';
 import { emit, emitDiscardedAll } from '../events.js';
 import { EngineUnsupported, runChain } from '../resolve.js';
 import { resolveDefined } from '../defined.js';
-import { evalNum } from '../values.js';
+import { ctxForSource, evalNum } from '../values.js';
 import { svarAbility } from '../abilities.js';
 import { parseInlineScript } from '../characteristics.js';
 import { addEffect } from '../effectsUtil.js';
 import { chars } from '../characteristics.js';
 import { counterKey } from '../values.js';
 import { putCountersOn } from './putCounter.js';
-import { subjects, playersOf, num, chooseCards, ensureUntargeted } from './util.js';
+import { subjects, playersOf, num, chooseCards, ensureUntargeted, yesNo } from './util.js';
 import type { GameObject } from '../state.js';
 import { queryStatic } from '../statics.js';
 import type { Ctx } from '../registry.js';
@@ -79,9 +79,14 @@ registerEffect('Explore', {
     const times = num(ctx, ab, 'Num', 1);
     for (const o0 of subjects(ctx, ab, 'Self').objects) {
       // "it explores, then it explores again" (Topography Tracker)
-      const rep = g.obj(o0.id) ? yield* applyReplacements(g, { type: 'Explore', card: o0.id, player: g.obj(o0.id)!.controller, amount: times }) : undefined;
-      const mine = rep?.ev.amount ?? times;
-      for (let i = 0; i < mine; i++) {
+      let left = times; // explores still to be replaced one by one ("it explores, then it explores again" is two)
+      let mine = 0;
+      while (left > 0 || mine > 0) {
+        if (!mine) {
+          left--;
+          mine = (g.obj(o0.id) ? (yield* applyReplacements(g, { type: 'Explore', card: o0.id, player: g.obj(o0.id)!.controller, amount: 1 })).ev.amount : undefined) ?? 1;
+        }
+        mine--;
         const o = g.obj(o0.id);
         if (!o || o.zone !== 'battlefield') break;
         const lib = g.s.lists[o.controller].library;
@@ -180,7 +185,7 @@ registerEffect('SetLife', {
       }
       for (const [p, life] of gets) {
         const cur = g.player(p).life;
-        if (life > cur) gainLife(g, p, life - cur, ctx.source);
+        if (life > cur) yield* gainLifeOrInstead(g, p, life - cur, ctx.source);
         else if (life < cur) loseLife(g, p, cur - life, ctx.source);
       }
       return;
@@ -189,7 +194,7 @@ registerEffect('SetLife', {
     const target = num(ctx, ab, 'LifeAmount', 0);
     for (const p of playersOf(ctx, ab, 'You')) {
       const cur = ctx.g.player(p).life;
-      if (target > cur) gainLife(ctx.g, p, target - cur, ctx.source);
+      if (target > cur) yield* gainLifeOrInstead(ctx.g, p, target - cur, ctx.source);
       else if (target < cur) loseLife(ctx.g, p, cur - target, ctx.source);
     }
   },
@@ -224,10 +229,13 @@ registerEffect('TapOrUntap', {
 });
 
 registerEffect('RevealHand', {
-  handledParams: ['Look', 'RememberRevealed'],
+  handledParams: ['Look', 'RememberRevealed', 'RememberRevealedPlayer', 'Optional'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     for (const p of playersOf(ctx, ab, 'You')) {
+      // "you may reveal your hand" (Liar's Pendulum)
+      if (ab.params.Optional === 'True' && !(yield* yesNo(ctx, p, `${ctx.sourceName}: reveal your hand?`))) continue;
+      if (ab.params.RememberRevealedPlayer === 'True') ctx.remembered.push('p:' + p);
       const cards = g.inZone('hand', p);
       const to: PlayerId[] | 'all' = ab.params.Look === 'True' ? [ctx.controller] : 'all';
       if (cards.length) g.s.revealed.push({ id: ++g.s.nextReveal, cards: cards.map((o) => o.id), by: p, to, reason: ctx.sourceName });
@@ -498,6 +506,12 @@ registerReplacement('Explore', {
   },
   *apply(rc, ev) {
     const sub = svarAbility(rc.svars, rc.repl.params.ReplaceWith);
+    // "instead you scry 1, then that creature explores" (Twists and Turns): the explore itself still follows
+    if (sub && sub.api !== 'Explore') {
+      const { SubAbility: _then, ...params } = sub.params;
+      yield* runChain(ctxForSource(rc.g, rc.source, rc.svars), { ...sub, params }, rc.repl.params.ReplaceWith);
+      return { ev };
+    }
     return { ev: { ...ev, amount: (ev.amount ?? 1) + Math.max(0, parseInt(sub?.params.Num ?? '2', 10) - 1) } };
   },
 });

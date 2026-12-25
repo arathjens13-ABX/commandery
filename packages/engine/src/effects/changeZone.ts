@@ -16,7 +16,7 @@ import type { GameObject, Mods } from '../state.js';
 import type { G } from '../core.js';
 import type { Color } from '@commandery/shared';
 import { chars, parseInlineScript, CARD_TYPES, COLOR_NAME } from '../characteristics.js';
-import type { Gen } from '../util.js';
+import { topSlice, type Gen } from '../util.js';
 import { chainOf } from '../abilities.js';
 import { subjects, num, chooseCards, distinctRule, slotsRule, totalRule } from './util.js';
 import { matchesFilter, filterCtxFor } from '../filters.js';
@@ -330,6 +330,7 @@ registerEffect('ChangeZone', {
       const fc = filterCtxFor(g, p.DefinedPlayer || theyPick ? owner : chooser, ctx.source, ctx.svars);
       fc.x = ctx.x; fc.scratch = ctx.scratch; fc.event = ctx.event;
       if (!fc.targets) fc.targets = ctx.targets;
+      fc.imprinted ??= ctx.imprinted;
       if (!fc.remembered) fc.remembered = ctx.remembered;
       fc.remembered = ctx.remembered;
       // "an instant card and/or a sorcery card" (ChangeType$ EACH Instant & Sorcery): up to one of each kind
@@ -341,14 +342,17 @@ registerEffect('ChangeZone', {
         for (const o of list) if (kinds.length ? kinds.some((k) => matchesFilter(fc, k, o)) : matchesFilter(fc, p.ChangeType ?? 'Card', o)) cands.push(o);
       }
       // "any number of artifact creature cards with total mana value 6 or less" (Technomancer, Moorland Rescuer)
-      const maxN = kinds.length ? kinds.length : p.AnyNumber === 'True' ? cands.length : p.ChangeNum !== undefined ? num(ctx, ab, 'ChangeNum', 1) : 1;
-      const fromLibrary = origins.includes('library');
+      const maxN = kinds.length ? kinds.length : p.AnyNumber === 'True' ? cands.length : p.ChangeNum !== undefined ? num(ctx, ab, 'ChangeNum', 1) : p.ChooseFromDefined?.startsWith('AttachedTo ') ? cands.length : 1;
+      // "choose one of those cards" (ChooseFromDefined$): only these are on offer, and unless it is part of a library that isn't a search
+      const among = p.ChooseFromDefined ? cardsAmong(ctx, fc, p.ChooseFromDefined) : undefined;
+      if (among) for (let i = cands.length - 1; i >= 0; i--) if (!among.has(cands[i].id)) cands.splice(i, 1);
+      const fromLibrary = origins.includes('library') && (!among || p.ChooseFromDefined === 'TopThirdOfLibrary');
       // "You control your opponents while they're searching their libraries" (Opposition Agent): the finding is mine
       const agent = fromLibrary ? activeStatics(g, 'Continuous').find((sc) => sc.st.params.ControlOpponentsSearchingLibrary && g.opponents(sc.source.controller).includes(searcher)) : undefined;
       const picker = agent ? agent.source.controller : searcher;
       // a hidden-zone search may "fail to find" (701.19b), but picking among cards already revealed / remembered
       // (Cultivate's "put one onto the battlefield and the other into your hand") is not a search
-      const knownCards = /IsRemembered|IsImprinted/.test(p.ChangeType ?? '') || p.NoLooking === 'True';
+      const knownCards = /IsRemembered|IsImprinted/.test(p.ChangeType ?? '') || p.NoLooking === 'True' || (!!among && !fromLibrary);
       // "search your library for a card" names no quality to fail on, so one must be taken (701.19d; Demonic Tutor)
       const anyCard = fromLibrary && (p.ChangeType ?? 'Card') === 'Card' && (p.ChangeNum ?? '1') === '1' && p.Optional !== 'True' && p.AnyNumber !== 'True';
       const mandatory = anyCard || (p.Mandatory === 'True' && (!fromLibrary || knownCards));
@@ -445,14 +449,14 @@ registerEffect('ChangeZone', {
               if (hosts.length) { const [host] = yield* chooseCards(ctx, searcher, hosts, 1, 1, `Attach ${g.r(m)} to which creature?`); if (host) attachTo(g, m, host); }
             }
           }
-          if (m) { moved.push(m); if (p.RememberChanged === 'True') ctx.remembered.push(m.id); imprintMoved(ctx, ab, m); if (holdHost && m.zone === 'exile') { const sp = (holdHost.special ??= {}); sp.holds = (sp.holds ? `${sp.holds},` : '') + `${m.id}:${fromZone}`; g.touch(); } }
+          if (m) { moved.push(m); if (p.RememberChanged === 'True') ctx.remembered.push(m.id); if (p.ForgetChanged === 'True') { const at = ctx.remembered.indexOf(o.id); if (at >= 0) ctx.remembered.splice(at, 1); } imprintMoved(ctx, ab, m); if (holdHost && m.zone === 'exile') { const sp = (holdHost.special ??= {}); sp.holds = (sp.holds ? `${sp.holds},` : '') + `${m.id}:${fromZone}`; g.touch(); } }
         }
         if (dest === 'library') placed = moved.map((o) => o.id);
-        if (moved.length) g.log(`${g.pn(searcher)} puts ${moved.map((o) => ((dest === 'hand' || dest === 'library') && (fromLibrary || origins.includes('hand')) ? 'a card' : g.r(o))).join(', ')} ${dest === 'battlefield' ? 'onto' : 'into'} the ${dest}.`);
+        if (moved.length) g.log(`${g.pn(searcher)} puts ${moved.map((o) => ((dest === 'hand' || dest === 'library' || (dest === 'exile' && p.ExileFaceDown === 'True')) && (origins.includes('library') || origins.includes('hand')) ? 'a card' : g.r(o))).join(', ')} ${dest === 'battlefield' ? 'onto' : 'into'} the ${dest}.`);
       }
       // "shuffle that pile" (Mangara's Tome): the order the face-down cards are later taken in is random
       if (p.ShuffleChangedPile === 'True') for (let i = ctx.remembered.length - 1; i > 0; i--) { const j = g.int(i + 1); [ctx.remembered[i], ctx.remembered[j]] = [ctx.remembered[j], ctx.remembered[i]]; }
-      if (fromLibrary && p.Shuffle !== 'False' && p.NoShuffle !== 'True') {
+      if ((fromLibrary && p.Shuffle !== 'False' && p.NoShuffle !== 'True') || (among && origins.includes('library') && p.Shuffle === 'True')) {
         shuffleLibrary(g, owner);
       }
       // "then shuffle and put that card on top" (Vampiric Tutor, Mystical Tutor): the card goes to its place after the shuffle
@@ -490,6 +494,31 @@ export function imprintMoved(ctx: Ctx, ab: { params: Record<string, string | und
 }
 
 /** An object that changed zones since the ability was created: follow it via the event that moved it (400.7). */
+/** The ids ChooseFromDefined$ offers: a Defined word, maybe narrowed ("Remembered.White", "AttachedTo TriggeredCardLKICopy.Aura"). */
+function cardsAmong(ctx: Ctx, fc: ReturnType<typeof filterCtxFor>, spec: string): Set<string> {
+  const g = ctx.g;
+  if (spec === 'TopThirdOfLibrary') {
+    const lib = g.s.lists[ctx.controller].library;
+    return new Set(topSlice(lib, Math.ceil(lib.length / 3)));
+  }
+  const now = (id: string): GameObject | undefined => {
+    let cur: string | undefined = id;
+    for (let hop = 0; hop < 4 && cur; hop++) { const o = g.obj(cur); if (o) return o; cur = g.s.turnInfo.entered.find((x) => x.oldId === cur)?.id; }
+    return undefined;
+  };
+  const at = /^AttachedTo (\w+)\.(\w+)$/.exec(spec);
+  if (at) {
+    // Auras that were on a creature as it died are in the graveyard by now: their last form remembers the host
+    const hosts = new Set(resolveDefined(ctx, at[1]).objects.map((o) => o.id));
+    if (ctx.event?.oldId && /^Triggered/.test(at[1])) hosts.add(ctx.event.oldId);
+    const ids = g.s.turnInfo.entered.filter((e) => { const was = e.oldId ? g.s.lki[e.oldId]?.obj : undefined; return !!was && hosts.has(was.attachedTo ?? was.lastAttachedTo ?? ''); }).map((e) => e.id);
+    return new Set(ids.filter((id) => { const o = g.obj(id); return !!o && chars(g, o).subtypes.includes(at[2]); }));
+  }
+  const dot = spec.indexOf('.');
+  const found = resolveDefined(ctx, dot < 0 ? spec : spec.slice(0, dot)).objects.map((o) => now(o.id)).filter((o): o is GameObject => !!o);
+  return new Set(found.filter((o) => dot < 0 || matchesFilter(fc, `Card.${spec.slice(dot + 1)}`, o)).map((o) => o.id));
+}
+
 function followMoved(ctx: Ctx, o: GameObject): GameObject | undefined {
   const ev = ctx.event;
   if (ev && ev.oldId === o.id && ev.card) return ctx.g.obj(ev.card);
@@ -509,7 +538,7 @@ function followMoved(ctx: Ctx, o: GameObject): GameObject | undefined {
 }
 
 registerEffect('ChangeZoneAll', {
-  handledParams: ['ShowCurrentCard', 'ETB', 'ChangeType', 'Origin', 'Destination', 'Defined', 'DefinedPlayer', 'Tapped', 'RememberChanged', 'LibraryPosition', 'GainControl', 'Shuffle', 'ChangeTypeDesc', 'Chooser', 'UnlessCost', 'Imprint', 'Optional', 'FaceDown', 'ExileFaceDown', 'RandomOrder', 'UseAllOriginZones', 'StaticEffect', 'AlreadyRevealed', 'Duration', 'ChangeNum', 'WithCountersType', 'AtEOT'],
+  handledParams: ['ShowCurrentCard', 'ETB', 'ChangeType', 'Origin', 'Destination', 'Defined', 'DefinedPlayer', 'Tapped', 'RememberChanged', 'LibraryPosition', 'GainControl', 'Shuffle', 'ChangeTypeDesc', 'Chooser', 'UnlessCost', 'Imprint', 'Optional', 'FaceDown', 'ExileFaceDown', 'RandomOrder', 'UseAllOriginZones', 'StaticEffect', 'AlreadyRevealed', 'Duration', 'ChangeNum', 'WithCountersType', 'AtEOT', 'ChooseFromDefined'],
   aiKind: 'wrath',
   *resolve(ctx, ab) {
     const g = ctx.g;
@@ -519,6 +548,7 @@ registerEffect('ChangeZoneAll', {
     const fc = filterCtxFor(g, ctx.controller, ctx.source ?? ctx.sourceLki?.obj, ctx.svars); fc.event = ctx.event;
     fc.x = ctx.x; fc.scratch = ctx.scratch; fc.event = ctx.event;
     if (!fc.targets) fc.targets = ctx.targets;
+    fc.imprinted ??= ctx.imprinted;
     if (!fc.remembered) fc.remembered = ctx.remembered;
     fc.remembered = ctx.remembered;
     // "target player's graveyard" / "Defined$ You": only those players' zones (battlefield: what they control)

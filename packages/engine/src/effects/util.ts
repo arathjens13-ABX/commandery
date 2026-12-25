@@ -108,6 +108,8 @@ export function* yesNo(ctx: Ctx, player: PlayerId, prompt: string): Gen<boolean>
 
 /** RememberAmount$ True / RememberCounteredCMC$ True: Forge remembers a number, read back by Count$RememberedNumber. */
 export function rememberNumber(ctx: Ctx, ab: { params: Record<string, string | undefined> }, n: number, param = 'RememberAmount'): void {
+  // RememberRemoved$ True ("for each counter removed this way": Noosegraf Mob, Coalition Relic): one entry per counter, read by Count$RememberedSize
+  if (ab.params.RememberRemoved === 'True') for (let i = 0; i < Math.min(n, 5000); i++) ctx.remembered.push(`removed:${i}`);
   if (ab.params[param] !== 'True') return;
   ctx.scratch.rememberedNumber = (Number(ctx.scratch.rememberedNumber) || 0) + n;
 }
