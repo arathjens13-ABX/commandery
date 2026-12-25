@@ -327,7 +327,7 @@ function* resolveEffectBody(ctx: Ctx, ab: ScriptAbility): Gen<void> {
         if (!exec) throw new EngineUnsupported('Effect trigger without Execute');
         const dt: DelayedTrigger = {
           id: ++g.s.nextMisc, controller: ctx.controller, source: ctx.source?.id, sourceName: ctx.sourceName, mode: trig.api, params: trig.params, execute: exec, svars: ctx.svars,
-          remembered: [...ctx.remembered, ...rememberedObjects(ctx, p)], oneShot: /Origin\$ Command\b/.test(Object.values(ctx.svars).join('\n')), turn: g.s.turn, expireEndOfTurn: dur === 'eot',
+          remembered: [...ctx.remembered, ...rememberedObjects(ctx, p)], oneShot: trig.params.OneOff === 'True' || /Origin\$ Command\b/.test(Object.values(ctx.svars).join('\n')), turn: g.s.turn, expireEndOfTurn: dur === 'eot',
         };
         g.s.delayed.push(dt);
       }

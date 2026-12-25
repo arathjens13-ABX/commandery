@@ -55,7 +55,7 @@ export function copiedFace(ctx: Ctx, ab: ScriptAbility, from: GameObject): CardF
 }
 
 registerEffect('Clone', {
-  handledParams: ['RemoveCardTypes', 'RemoveSubTypes', 'Choices', 'ChoiceZone', 'ChoiceTitle', 'Defined', 'ValidTgts', 'TgtPrompt', 'ValidTgtsDesc', 'TargetMin', 'TargetMax', 'TgtZone', 'CloneTarget', 'Duration',
+  handledParams: ['IntoPlayTapped', 'RemoveCardTypes', 'RemoveSubTypes', 'Choices', 'ChoiceZone', 'ChoiceTitle', 'Defined', 'ValidTgts', 'TgtPrompt', 'ValidTgtsDesc', 'TargetMin', 'TargetMax', 'TgtZone', 'CloneTarget', 'Duration',
     'AddTypes', 'AddKeywords', 'SetPower', 'SetToughness', 'NewName', 'NonLegendary', 'AddTriggers', 'AddSVars', 'Optional', 'AILogic', 'SetColor', 'AddColors', 'SetCreatureTypes', 'GainThisAbility', 'ChoiceOptional', 'ExcludeChosen', 'AddStaticAbilities', 'CloneZone', 'RememberCloneOrigin'],
   *resolve(ctx, ab) {
     const g = ctx.g;
@@ -106,6 +106,8 @@ registerEffect('Clone', {
       live.copyFace = face;
       g.touch();
     }
+    // "may enter tapped as a copy" (Vesuva)
+    if (p.IntoPlayTapped === 'True') { live.tapped = true; const rx = ctx.scratch.replacedEvent as Record<string, unknown> | undefined; if (rx) rx.tapped = true; }
     g.log(`${ctx.sourceName} ${live.zone === 'battlefield' ? 'becomes' : 'enters as'} a copy of ${name}.`);
   },
 });
