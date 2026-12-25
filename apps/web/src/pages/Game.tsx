@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import type { GameInput, ServerMsg } from '@commandery/shared';
+import { noResultText } from '../game/noResult';
 import { GameTable } from '../game/GameTable';
 import { useDeckViewer } from '../components/GameDecks';
 import { DownloadReplay } from '../components/ReplayButtons';
@@ -168,7 +169,7 @@ function GameEndedPage({ ended, onLeave }: { ended: Extract<ServerMsg, { t: 'gam
     <div className="empty ended-page">
       <h1>This game has ended</h1>
       {abandoned ? (
-        <p>It ended without a result{r ? ` (turn ${r.turns})` : ''}: nobody was left at the table. Nothing was rated.</p>
+        <p>{noResultText(r)}</p>
       ) : r ? (
         <>
           <p className="big">{r.winner ? `${name(r.winner)} won` : 'The game was a draw'}</p>

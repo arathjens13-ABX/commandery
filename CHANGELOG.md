@@ -6,6 +6,10 @@ The shared progress doc mirrors this file: https://claude.ai/artifact/WZYRAqupeA
 ## [Unreleased]
 _Next: owner go-live on a host (see docs/DEPLOY.md), then the next improvement loop._
 
+### Big attacks no longer take the server down
+- **Attacking with Klauth and a lot of power crashed the server.** For "add X mana in any combination of colors" every colour split was listed in memory first: about 2 million at X = 84. The list now stops at the 260 it was cut to anyway, and the colour picker opens without it.
+- When a server restart ends a game, the game's page says that instead of "nobody was left at the table (turn 0)".
+
 ### A fairer ladder and tier list
 - **Duels and pods are rated apart.** Two-player games and games of 3 or 4 have their own rating and their own ladder. A rating is marked provisional for its first 10 games.
 - **Trading wins no longer pays.** Only Find a pod and tables that anyone can join can be rated: tables with a password or an invite link only are casual. The first 2 rated games against the same player within 7 days count in full, each further one half as much as the one before, for the winner and the loser. The end screen says when a game counted less.
