@@ -48,7 +48,6 @@ rp('LostLifeThisTurn ', (fc, p, a) => { const m = /^(GE|LE|EQ|NE|GT|LT)(\d+)$/.e
 // "any target that isn't that player" (The Lord of Pain)
 r('TriggeredActivator', (fc, p) => fc.event?.player === p);
 r('wasDealtCombatDamageThisTurn', (fc, p) => tally(fc, `cdmg:${p}`) > 0);
-r('wasDealtDamageThisTurn', (fc, p) => tally(fc, `cdmg:${p}`) > 0 || tally(fc, `ncdmg:${p}`) > 0);
 r('wasDealtNonCombatDamageThisTurn', (fc, p) => tally(fc, `ncdmg:${p}`) > 0);
 r('BeenAttackedThisCombat', (fc, p) => !!fc.g.s.combat?.attackers.some((a) => a.defender === p));
 r('Defending', (fc, p) => !!fc.g.s.combat?.attackers.some((a) => a.defender === p || fc.g.obj(a.defender)?.controller === p));
@@ -100,7 +99,6 @@ for (const head of ['withMore', 'hasMore', 'hasFewer']) rp(head, (fc, p, a) => {
     : countType(fc, x, m[1].slice(0, -1).toLowerCase());
   return head === 'hasFewer' ? count(p) < count(other) : count(p) > count(other);
 });
-r('hasMoreLife', (fc, p) => fc.g.player(p).life > fc.g.player(fc.controller).life);
 
 // "players who attacked you during their last turn" (Weathered Sentinels, O-Kagachi)
 r('attackedYouTheirLastTurn', (fc, p) => !!fc.g.s.lastTurnAttacked?.[p]?.includes(fc.controller));

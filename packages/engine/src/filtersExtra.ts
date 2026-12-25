@@ -89,7 +89,7 @@ r('modified', (fc, c) => {
   return fc.g.inZone('battlefield').some((x) => x.attachedTo === o.id && x.controller === o.controller && (charsOf(fc, x).subtypes.includes('Equipment') || charsOf(fc, x).subtypes.includes('Aura')));
 });
 // damage
-r('wasDealtDamageThisTurn', (fc, c) => (isPlayerCand(c) ? (fc.g.s.turnInfo.damageDealtToPlayers[c] ?? 0) > 0 : (fc.g.s.turnInfo.damageTo?.[c.id]?.length ?? 0) > 0));
+r('wasDealtDamageThisTurn', (fc, c) => (isPlayerCand(c) ? (fc.g.s.turnInfo.damageDealtToPlayers[c] ?? 0) > 0 || !!fc.g.s.turnInfo.tally?.[`cdmg:${c}`] || !!fc.g.s.turnInfo.tally?.[`ncdmg:${c}`] : (fc.g.s.turnInfo.damageTo?.[c.id]?.length ?? 0) > 0));
 r('DamagedBy', (fc, c) => { const o = obj(c); return !!o && !!fc.source && !!fc.g.s.turnInfo.damageTo?.[o.id]?.includes(fc.source.id); });
 r('dealtDamageThisTurn', (_fc, c) => !!obj(c)?.flags['dealtDamage']);
 r('dealtDamageToYouThisTurn', (fc, c) => { const o = obj(c); return !!o && !!fc.g.s.turnInfo.damageTo?.[fc.controller]?.includes(o.id); });
@@ -322,7 +322,6 @@ registerFilterPropPrefix('CastSa ', (fc, c, arg) => {
 // "Card.suspended": an exiled card with suspend and a time counter (Clockspinning)
 r('suspended', (fc, c) => { const o = obj(c); return !!o && o.zone === 'exile' && (o.counters.TIME ?? 0) > 0 && charsOf(fc, o).keywords.some((k) => k.startsWith('Suspend')); });
 // "Creature.FortifiedBy" (C.A.M.P.): the land this Fortification is attached to
-r('FortifiedBy', (fc, c) => { const o = obj(c); return !!o && fc.source?.attachedTo === o.id; });
 // "creature of the noted type" (Banescale Serpent, Favored Enemy): a type noted on the permanent asking
 r('NotedType', (fc, c) => {
   const o = obj(c);

@@ -529,7 +529,6 @@ export function registerCoreValues(): void {
   rv('Count$ValidLibrary', countZone('library'));
   rv('Count$ValidExile', countZone('exile'));
   rv('Count$ValidAll', countZone('any'));
-  rv('Count$ValidCommand', countZone('command'));
   rv('Count$ValidStack', countZone('stack'));
   // a permanent's triggered ability ("When this enters, draw X cards") reads the X paid to cast it (107.3m)
   rv('Count$xPaid', (ctx) => xPaidOf(ctx));

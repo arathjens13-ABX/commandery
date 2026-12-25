@@ -277,7 +277,7 @@ registerEffect('ChangeZone', {
   aiKind: 'removal',
   *resolve(ctx, ab) {
     const g = ctx.g;
-    const p = ab.params;
+    let p = ab.params;
     const done = ctx.scratch.foundKinds as string[] | undefined;
     if (done?.length && p.Origin === 'Library' && p.ChangeType === done[0]) {
       ctx.scratch.foundKinds = done.slice(1);
@@ -301,6 +301,8 @@ registerEffect('ChangeZone', {
     const searching = targetsPlayers || (ab.params.ValidTgts === undefined && ab.params.Defined === undefined);
     if (!searching) {
       const subj = subjects(ctx, ab, 'Self');
+      // "When this is put into a graveyard from anywhere, shuffle it" (Serra Avatar, Planar Void): the trigger's card is the old object, followed below
+      if (!subj.objects.length && ab.params.ValidTgts === undefined && /^Triggered(New)?Card(LKI(Copy)?)?$/.test(ab.params.Defined ?? '')) subj.objects.push(...resolveDefined(ctx, ab.params.Defined!).objects);
       if (!subj.objects.length && ab.params.Defined === 'Self' && ctx.sourceLki) subj.objects.push(ctx.sourceLki.obj);
       const objs = subj.objects.map((o) => g.obj(o.id) ?? followMoved(ctx, o)).filter((o): o is GameObject => !!o).filter((o) => origins.includes(o.zone) || origins.includes('stack' as ZoneName) && o.zone === 'stack');
       // "put them on the bottom in a random order" (Hurkyl, Green Sun's Twilight)
@@ -334,12 +336,16 @@ registerEffect('ChangeZone', {
       fc.imprinted ??= ctx.imprinted;
       if (!fc.remembered) fc.remembered = ctx.remembered;
       fc.remembered = ctx.remembered;
+      // "another permanent you control that shares a permanent type with it" (Cloudstone Curio): ChangeType$ Triggered.<words> compares with the trigger's card
+      const anchored = p.ChangeType?.startsWith('Triggered.') ? resolveDefined(ctx, 'TriggeredCard').objects[0] ?? (ctx.event?.card ? g.s.lki[ctx.event.card]?.obj : undefined) : undefined;
+      if (anchored) { fc.source = anchored; ab = { ...ab, params: { ...p, ChangeType: 'Card.' + p.ChangeType!.slice('Triggered.'.length) } }; p = ab.params; }
       // "an instant card and/or a sorcery card" (ChangeType$ EACH Instant & Sorcery): up to one of each kind
       const kinds = p.ChangeType?.startsWith('EACH ') ? p.ChangeType.slice(5).split(' & ') : searchChain(ctx, ab);
       const cands: GameObject[] = [];
       const locked = origins.includes('library') && !/IsRemembered|IsImprinted/.test(p.ChangeType ?? '') && p.NoLooking !== 'True' && !(yield* maySearch(g, searcher));
       for (const z of locked ? origins.filter((x) => x !== 'library') : origins) {
-        const list = z === 'battlefield' ? g.inZone('battlefield') : g.inZone(z, owner);
+        // a named player's own search of the battlefield covers what that player controls (Cloudstone Curio)
+        const list = z === 'battlefield' ? g.inZone('battlefield').filter((o) => !p.DefinedPlayer || o.controller === owner) : g.inZone(z, owner);
         for (const o of list) if (kinds.length ? kinds.some((k) => matchesFilter(fc, k, o)) : matchesFilter(fc, p.ChangeType ?? 'Card', o)) cands.push(o);
       }
       // "any number of artifact creature cards with total mana value 6 or less" (Technomancer, Moorland Rescuer)
