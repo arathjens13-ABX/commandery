@@ -89,11 +89,13 @@ test('a rated game shows on both pages, and every name leads there', async ({ br
   await a.waitForURL(/\/replay\//);
 
   // the ladder: its rows, and looking someone up
+  await cardsLoaded(a);
   await a.goto('/ladder');
   await a.getByRole('button', { name: 'Duels (2 players)' }).click();
   await expect(a.locator('.ladder-bar')).toContainText(/Season \d+, until /);
   await a.locator('.tbl').getByRole('link', { name: bob }).click();
   await expect(heading(a, bob)).toBeVisible();
+  await cardsLoaded(a);
   await a.goto('/ladder');
   await a.getByLabel('Find a player').fill(ann.toUpperCase());
   await a.getByRole('button', { name: 'Find player' }).click();

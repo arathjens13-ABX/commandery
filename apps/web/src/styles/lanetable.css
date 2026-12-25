@@ -149,7 +149,7 @@
 .nx-line .wt-badge { font-size: 12px; padding: 0 7px; } .nx-line .wt-chip { font-size: 12px; }
 
 /* shorter windows: drop what repeats elsewhere before shrinking any text */
-@media (max-height: 820px) { .nx-lane .nx-going { max-height: 92px; } .nx-lane .nx-going .nx-tool { display: none; } .nx .wt-dock .decision-hint { display: none; } .nx-seat-me .zpile-face, .nx-seat-me .nx-id-text span { display: none; } .nx-seat-me .nx-cmd { --sw: 40px; --sh: 56px; } .nx .cmd-tile .card-sm { width: var(--sw); height: var(--sh); } .nx-stack { max-height: 48%; } .nx-row-fx { -webkit-line-clamp: 1; } .nx-now { min-height: 34px; font-size: 15px; padding: 3px 12px; } }
+@media (max-height: 820px) { .nx-lane .nx-going { max-height: 92px; } .nx-lane .nx-going .nx-tool { display: none; } .nx .wt-dock .decision-hint { display: none; } .nx-seat-me .zpile-face, .nx-seat-me .nx-id-text span { display: none; } .nx-seat-me .nx-cmd { --sw: 40px; --sh: 56px; } .nx .nx-cmd .cmd-tile .card-sm { width: var(--sw); height: var(--sh); } .nx-stack { max-height: 48%; } .nx-row-fx { -webkit-line-clamp: 1; } .nx-now { min-height: 34px; font-size: 15px; padding: 3px 12px; } }
 /* step names when the bar has room for them, dots otherwise */
 .nx-topbar { container-type: inline-size; } .nx .wt-phase { gap: 10px; } .nx .wt-step { padding: 4px 8px; }
 @container (max-width: 1180px) { .nx .wt-step:not(.wt-step-on) { font-size: 0; width: 8px; height: 8px; padding: 0; border-radius: 50%; background: var(--wt-edge3); align-self: center; margin: 0 3px; } .nx .wt-step-stop::after { display: none; } }
@@ -194,3 +194,26 @@
 /* notices sit over the opponents' boards: the corner they use on other pages holds the Pass button here */
 body:has(.table-root) .toasts { top: 112px; right: auto; bottom: auto; left: calc((100vw - clamp(290px, 25vw, 470px)) / 2); transform: translateX(-50%); width: max-content; max-width: min(420px, calc(100vw - 24px)); }
 @media (max-width: 1000px) { body:has(.table-root) .toasts { left: 50%; } }
+
+/* your commander's own place (game/CommandSpot.tsx): --sw is set from the height the seat has */
+.cz { --cz-gold: #f3c66b; display: flex; gap: 10px; min-width: 0; }
+.cz-one { display: flex; flex-direction: column; align-items: center; gap: 5px; width: max(var(--sw), 98px); }
+.cz .tile { flex: none; cursor: pointer; } .cz .tile-chip { width: 100%; max-width: none; }
+.cz-info { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; width: 100%; text-align: center; font: 600 12px/1.25 var(--font); color: var(--wt-dim); }
+.cz-cost .mana-cost { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px; }
+.cz-tax { font-size: 11.5px; white-space: nowrap; } .cz-why { color: var(--wt-ink); white-space: nowrap; }
+.cz-cast { width: 100%; min-height: 28px; padding: 2px 8px; border: 0; border-radius: 7px; background: var(--cz-gold); color: #1c1403; font: 800 15px var(--font); cursor: pointer; } .cz-cast:hover { filter: brightness(1.1); } .cz-cast:focus-visible { outline: 2px solid var(--wt-ink); outline-offset: 2px; }
+.cz-ready .tile:not(.hl-selected) { border-radius: 7px; box-shadow: 0 0 0 3px var(--cz-gold), 0 0 18px 2px color-mix(in srgb, var(--cz-gold) 65%, transparent); animation: cz-glow 2.2s ease-in-out infinite; }
+@keyframes cz-glow { 50% { box-shadow: 0 0 0 3px var(--cz-gold), 0 0 28px 6px color-mix(in srgb, var(--cz-gold) 85%, transparent); } }
+.cz-gap { box-sizing: border-box; width: var(--sw); height: var(--sh); display: flex; flex-direction: column; justify-content: center; gap: 4px; padding: 6px; border: 1px dashed var(--wt-edge3); border-radius: 7px; text-align: center; font: 500 12px/1.25 var(--font); color: var(--wt-dim); overflow: hidden; } .cz-gap strong { color: var(--wt-ink); overflow-wrap: anywhere; }
+.nx-seat-me > .cz { flex: none; align-self: stretch; padding: 5px 0 0 3px; min-height: 0; }
+.cz-row { --sw: 92px; --sh: 129px; flex-wrap: wrap; width: 100%; padding: 5px 3px; } .cz-row .cz-one { flex: 1 1 210px; flex-direction: row; gap: 12px; width: auto; } .cz-row .cz-info { align-items: flex-start; text-align: left; gap: 7px; font-size: 14px; } .cz-row .cz-tax { font-size: 13px; } .cz-row .cz-cast { min-height: 44px; max-width: 200px; font-size: 17px; }
+/* two commanders on a phone: side by side, cost and button under each card */
+.cz-row:has(.cz-one + .cz-one) .cz-one { flex: 1 1 0; flex-direction: column; gap: 6px; } .cz-row:has(.cz-one + .cz-one) .cz-info { align-items: center; text-align: center; gap: 4px; font-size: 13px; }
+@media (prefers-reduced-motion: reduce) { .cz-ready .tile:not(.hl-selected) { animation: none; } }
+/* narrow windows: the spot is only as wide as it must be, and the zones beside it use their short names */
+@media (max-width: 1200px) {
+  .nx-seat-me.nx-seat:has(> .cz) { gap: 8px; } .nx-seat-me:has(> .cz) .nx-id { width: 196px; }
+  .nx-seat-me > .cz { gap: 6px; } .nx-seat-me > .cz .cz-one { width: max(var(--sw), 78px); } .nx-seat-me > .cz :is(.cz-tax, .cz-why) { font-size: 11px; letter-spacing: -.02em; }
+  .nx .nx-seat-me .bz { min-width: 74px; } .nx-seat-me .bz-long { display: none; } .nx-seat-me .bz-short { display: inline; }
+}

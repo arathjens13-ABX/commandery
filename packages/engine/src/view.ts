@@ -12,6 +12,7 @@ import { cardSupport } from './support.js';
 import { actorFor } from './ops.js';
 import { keywordName } from './registry.js';
 import { lingeringView } from './lingering.js';
+import { commanderCast } from './cast.js';
 
 const supportCache = new Map<string, 'full' | 'partial' | 'manual'>();
 function supportOf(g: G, o: GameObject): 'full' | 'partial' | 'manual' | undefined {
@@ -198,6 +199,7 @@ export function buildView(g: G, viewer: PlayerId | null, pend: { player: PlayerI
       return {
         key, cardId: cid, name: def?.name ?? cid, objectId: o && objects[o.id] && canSee(g, viewer, o, extra) ? o.id : undefined, zone: (o?.zone ?? 'command') as ZoneName,
         timesCastFromCommandZone: times, tax: 2 * times,
+        ...(o?.zone === 'command' ? commanderCast(g, p.id, o, viewer === p.id) : {}),
       };
     });
     const pv: PlayerView = {

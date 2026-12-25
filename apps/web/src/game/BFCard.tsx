@@ -102,7 +102,7 @@ export function CardTile({ id, size = 'md', onClickOverride, extraClass, showBad
   const choosing = g.view.pending?.mine && (g.view.pending.decision.kind === 'chooseCards' || g.view.pending.decision.kind === 'chooseTargets');
   const picked = choosing && (hl === 'selected' || hl === 'legal' || hl === 'target' || hl === 'nofit') ? hl === 'selected' : undefined;
   const activate = onClickOverride ?? (() => g.onObjectClick(id));
-  const canDrag = !g.readOnly && !g.phone && !!g.you && (o.zone === 'hand' ? o.owner === g.you : o.zone === 'battlefield' ? o.controller === g.you : false);
+  const canDrag = !g.readOnly && !g.phone && !!g.you && (o.zone === 'hand' ? o.owner === g.you : o.zone === 'battlefield' ? o.controller === g.you : o.zone === 'command' ? o.isCommander && o.owner === g.you : false);
   return (
     <div
       className={cx(

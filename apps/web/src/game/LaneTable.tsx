@@ -17,6 +17,7 @@ import { playerName } from './helpers';
 import { linkify, plainLog } from './log';
 import { symbolWords } from '../lib/mana';
 import { CmdSlot, CommanderDamage } from './PlayerBoard';
+import { CommandSpot } from './CommandSpot';
 import { lingeringNow } from './InEffect';
 import { KnownHand, LibraryTop } from './Reveals';
 import { condenseLog, effectOf, groupStack, nameList, nowLine, targetNames, timesWhy, who, whose, type FeedEvent, type StackGroup } from './stackGroups';
@@ -511,7 +512,7 @@ export function Seat({ p, me = false }: { p: PlayerView; me?: boolean }) {
           {stat('hand', p.handCount)}{!me && stat('library', p.libraryCount)}{!me && stat('graveyard', z?.graveyard.length ?? 0)}{!me && stat('exile', z?.exile.length ?? 0)}
           <button type="button" className={cx('nx-stat', worst >= 15 && 'nx-warn', !worst && 'nx-quiet')} title="Most damage taken from one commander; 21 loses the game. Click for details." aria-label={`Commander damage ${worst} of 21`} onClick={(e) => { e.stopPropagation(); setDmg(true); }}><span className="nx-cmdr">Cmdr</span> {worst}/21</button>
           {!me && inCommand.map((c) => <button key={c.key} type="button" className="nx-stat nx-pile nx-hover" aria-label={`${c.name} is in the command zone${c.tax ? `, tax +${c.tax}` : ''}`} onClick={(e) => { e.stopPropagation(); g.openZone(p.id, 'command'); }} {...hoverProps(g.cardOf(v.objects[c.objectId!]!))}><Ico k="command" />{c.tax ? `+${c.tax}` : ''}</button>)}
-          {away.map((c) => <span key={c.key} className="nx-stat">{c.name.split(',')[0]} in {c.zone}{c.tax ? `, +${c.tax}` : ''}</span>)}
+          {!me && away.map((c) => <span key={c.key} className="nx-stat">{c.name.split(',')[0]} in {c.zone}{c.tax ? `, +${c.tax}` : ''}</span>)}
           {!me && otherCommand.map((id) => <button key={id} type="button" className="nx-stat nx-pile nx-hover" onClick={(e) => { e.stopPropagation(); g.openZone(p.id, 'command'); }} {...hoverProps(g.cardOf(v.objects[id]!))}>{v.objects[id]!.name}</button>)}
           {!me && <LibraryTop pid={p.id} />}
           {!me && pool.length > 0 && <span className="pool" title="Mana pool">{pool.map((k) => <span key={k} className={`pip pip-md pip-${k.toLowerCase()}`} title={`${p.manaPool[k]} ${k}`}>{p.manaPool[k]}</span>)}</span>}
@@ -524,8 +525,9 @@ export function Seat({ p, me = false }: { p: PlayerView; me?: boolean }) {
           {state && <span className="nx-state" title={v.pending && !v.pending.mine && acting ? symbolWords(v.pending.prompt) : undefined}>{state}</span>}
         </div>
         {me && <Piles p={p} />}
-        {me && inCommand.length + otherCommand.length > 0 && <div className="nx-cmd">{inCommand.map((c) => <CmdSlot key={c.key} id={c.objectId!} tax={c.tax} />)}{otherCommand.map((id) => <CmdSlot key={id} id={id} tax={0} />)}</div>}
+        {me && otherCommand.length > 0 && <div className="nx-cmd">{otherCommand.map((id) => <CmdSlot key={id} id={id} tax={0} />)}</div>}
       </header>
+      {me && <CommandSpot p={p} />}
       {!me && <KnownHand pid={p.id} />}
       <FitField dep={dep} zones={me && zoned} max={me ? 118 : v.players.length === 2 ? 112 : 96}>{me && zoned ? <ZonedBattlefield pid={p.id} /> : <Battlefield pid={p.id} />}</FitField>
       {dmg && <CommanderDamage p={p} onClose={() => setDmg(false)} />}

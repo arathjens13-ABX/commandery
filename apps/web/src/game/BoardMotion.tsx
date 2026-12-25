@@ -42,7 +42,7 @@ export function pileSelector(owner: PlayerId, dest: ExitDest, you: PlayerId | nu
     case 'hand':
       return owner === you ? `.nx-hand .wt-hand, ${s}` : `${s} .nx-stat[aria-label^="Cards in hand"], ${s} .wt-portrait, ${s}`;
     case 'command':
-      return `${s} .wt-portrait, ${s}`;
+      return `${s} .cz, ${s} .wt-portrait, ${s}`;
     default:
       return s;
   }

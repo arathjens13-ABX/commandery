@@ -5,6 +5,37 @@ import type { Decision } from '@commandery/shared';
 const CMD = 'Isamaru, Hound of Konda';
 
 describe('commander rules', () => {
+  it('the view says what the commander costs now and what is in the way of casting it', () => {
+    const g = newGame();
+    const me = g.g.s.activePlayer;
+    const opp = me === 'p1' ? 'p2' : 'p1';
+    const mine = (viewer: string | null = me) => g.view(viewer).players.find((p) => p.id === me)!.commanders[0]!;
+    const offered = () => actions(g).some((a) => a.type === 'cast' && nameOf(g, a.card) === CMD);
+    advanceTo(g, 'main1');
+    expect(offered()).toBe(false);
+    expect(mine()).toMatchObject({ tax: 0, cost: '{W}', castWait: 'mana' });
+    for (let i = 0; i < 3; i++) put(g, me, 'Plains');
+    g.g.touch();
+    expect(mine()).toMatchObject({ cost: '{W}' });
+    expect(mine().castWait).toBeUndefined();
+    // the reason is only the owner's business; the cost is public
+    expect(mine(opp)).toMatchObject({ cost: '{W}' });
+    expect(mine(opp).castWait).toBeUndefined();
+    // tax is part of the cost
+    const p = g.g.player(me);
+    p.cmdrCasts[p.commanderKeys[0]!] = 2;
+    g.g.touch();
+    expect(mine()).toMatchObject({ tax: 4, cost: '{4}{W}', castWait: 'mana' });
+    p.cmdrCasts[p.commanderKeys[0]!] = 0;
+    advanceToTurn(g, g.g.s.turn + 1);
+    expect(mine()).toMatchObject({ castWait: 'timing' });
+    advanceToTurn(g, g.g.s.turn + 1);
+    castSpell(g, CMD);
+    resolveStack(g);
+    expect(mine()).toMatchObject({ zone: 'battlefield', tax: 2 });
+    expect(mine().cost).toBeUndefined();
+  });
+
   it('commander tax: 0 the first time, +2 after each cast; dying asks about the command zone (CR 903.9a)', () => {
     const g = newGame();
     const me = g.g.s.activePlayer;
