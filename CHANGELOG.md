@@ -6,6 +6,15 @@ The shared progress doc mirrors this file: https://claude.ai/artifact/WZYRAqupeA
 ## [Unreleased]
 _Next: owner go-live on a host (see docs/DEPLOY.md), then the next improvement loop._
 
+### Your decks and settings follow your account
+- **Sign in on your phone and your decks are there.** Decks, starred decks, the lobby's deck, bot level and table and display settings are saved to your account and come along to every device. The first time you sign in, the decks in that browser are copied to your account. Card images and sound stay per device.
+- **The newest edit wins**, deck by deck and setting by setting, also for edits made while the server could not be reached: they wait in the browser and are sent when it is back. The Decks page says whether everything is saved. Guests keep working as before, in one browser.
+- Logging out takes your decks out of that browser. It first makes sure they are saved, and asks if some are not. Logging out in the middle of a game is refused instead of leaving the game behind.
+- **Account** in Settings: change your password (signs out every other device), make a recovery code, or delete your account.
+- **Forgot your password?** Registering now gives you a recovery code that sets a new password. Accounts from before can make one in Settings.
+- **Deleting your account** removes your name, password, rating, decks and settings. Finished games stay for the others, with you shown as "Deleted player".
+- Hosting: backups are compressed and thinned (the newest 4, one a day for a week, one a week for four weeks) instead of 14 full copies, and `RESTORE_FROM` takes the compressed files. `BACKUP_KEEP` now counts only the newest ones and defaults to 4.
+
 ### See what is in effect
 - **"In effect" under the stack** lists what the stack doesn't show: what is about to happen ("sacrifice it at the beginning of the next end step"), effects that last, which cards they touch and when they end, extra and skipped turns. "Show all" adds every card in play that changes things for the rest of the table, player by player. Point at a line to ring its cards on the board. On phones it is in the Stack/Log tab, with a count on the bar.
 - **The game log says what each trigger is.** The ability's text stands under "Woodfall Primus triggers", and two different abilities of one card are no longer merged into "×2". Persist, undying, ward, storm and other keywords say what they do.

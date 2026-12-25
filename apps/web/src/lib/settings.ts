@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { DEFAULT_STOPS, type StopSettings } from '@commandery/shared';
-import { loadJSON, saveJSON } from './storage';
+import { loadJSON, onOtherTab, saveJSON } from './storage';
 import type { TablePreset } from './presets';
 
 export const TABLE_THEMES = ['clean', 'starfall', 'felt', 'stone', 'ember', 'contrast', 'commander'] as const;
@@ -66,8 +66,10 @@ function persist(s: SettingsState) {
   saveJSON(KEY, { ...rest, look: LOOK_VERSION, steadyBoards: STEADY_BOARDS });
 }
 
-export const useSettings = create<SettingsState>((set, get) => {
-  const saved = loadJSON<Saved>(KEY, {});
+export type SettingsData = Omit<SettingsState, 'set'>;
+
+/** Settings from outside this page (storage, the account): anything missing or unknown becomes the default. */
+function readSettings(saved: Saved): SettingsData {
   return {
     textOnly: saved.textOnly ?? false,
     imageSize: saved.imageSize ?? 'normal',
@@ -86,13 +88,27 @@ export const useSettings = create<SettingsState>((set, get) => {
     appTheme: savedTheme(APP_THEMES, saved.appTheme, saved.look),
     colorLevel: COLOR_LEVELS.includes(saved.colorLevel as ColorLevel) ? (saved.colorLevel as ColorLevel) : 'deck',
     lightMode: saved.lightMode === 'light' ? 'light' : 'dark',
-    stops: saved.stops ?? { myTurn: [...DEFAULT_STOPS.myTurn], opponentsTurn: [...DEFAULT_STOPS.opponentsTurn] },
-    set(patch) {
-      set(patch);
-      persist(get());
-    },
+    stops: Array.isArray(saved.stops?.myTurn) && Array.isArray(saved.stops.opponentsTurn) ? saved.stops : { myTurn: [...DEFAULT_STOPS.myTurn], opponentsTurn: [...DEFAULT_STOPS.opponentsTurn] },
   };
-});
+}
+
+export const useSettings = create<SettingsState>((set, get) => ({
+  ...readSettings(loadJSON<Saved>(KEY, {})),
+  set(patch) {
+    set(patch);
+    persist(get());
+  },
+}));
+onOtherTab(KEY, () => useSettings.setState(readSettings(loadJSON<Saved>(KEY, {}))));
+
+/** These belong to the device (its connection, its speakers) and stay on it. Every other setting follows the account. */
+export const DEVICE_SETTINGS: readonly (keyof SettingsData)[] = ['textOnly', 'imageSize', 'sound'];
+
+/** Settings that arrived from the account. */
+export function applySavedSettings(patch: Record<string, unknown>): void {
+  const { set, ...cur } = useSettings.getState();
+  set(readSettings({ ...cur, ...patch, look: LOOK_VERSION, steadyBoards: STEADY_BOARDS }));
+}
 
 /** Put the look on <html> so the tokens in themes.css apply everywhere, portals and modals included. */
 export function applyLook({ appTheme, colorLevel, lightMode }: Pick<SettingsState, 'appTheme' | 'colorLevel' | 'lightMode'>) {

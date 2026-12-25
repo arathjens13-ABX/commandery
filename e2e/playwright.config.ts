@@ -12,7 +12,7 @@ const REPORTS_PUBLIC_KEY = createPublicKey(process.env.E2E_REPORTS_KEY).export({
 // Chromium runs everything. Firefox and WebKit (Safari's engine) run the site, look and table tests:
 //   npx playwright install firefox webkit && E2E_BROWSERS=firefox,webkit npm run e2e
 const viewport = { width: 1440, height: 900 };
-const acrossBrowsers = /(look|lobby|table|blocked|bots|symbols|replays|gameDecks|randomBattle)\.spec\.ts/;
+const acrossBrowsers = /(accounts|look|lobby|table|blocked|bots|symbols|replays|gameDecks|randomBattle)\.spec\.ts/;
 const PROJECTS = {
   desktop: { use: { ...devices['Desktop Chrome'], viewport } },
   firefox: { testMatch: acrossBrowsers, use: { ...devices['Desktop Firefox'], viewport } },
@@ -43,6 +43,6 @@ export default defineConfig({
     timeout: 60_000,
     reuseExistingServer: false,
     // every test is a new guest from one address, so a full run passes the public limit of 60 an hour
-    env: { PORT: String(PORT), DB_PATH: ':memory:', GUESTS_PER_IP_PER_HOUR: '10000', BACKUP_EVERY_MS: '0', BOT_MIN_MS: '40', BOT_MAX_MS: '80', REPORTS_PUBLIC_KEY },
+    env: { PORT: String(PORT), DB_PATH: ':memory:', GUESTS_PER_IP_PER_HOUR: '10000', AUTH_PER_IP_PER_MIN: '1000', BACKUP_EVERY_MS: '0', BOT_MIN_MS: '40', BOT_MAX_MS: '80', REPORTS_PUBLIC_KEY },
   },
 });

@@ -29,6 +29,10 @@ export interface SessionState {
   limitNotice: { message: string; at: number; retryAfterMs?: number } | null;
   /** From the welcome message: games to resume (the server re-sends their views right after). */
   resumeGames: { gameId: string; spectating: boolean }[];
+  /** Registered players: whether the account has a recovery code. */
+  hasRecoveryCode: boolean;
+  /** A code the server just made: shown once, then forgotten. */
+  recoveryCode: string | null;
   /** The server told us another tab / window took over this session: we stay offline until the user clicks "Use here". */
   takenOver: boolean;
 }
@@ -43,6 +47,8 @@ export const useSession = create<SessionState>(() => ({
   reconnectAt: null,
   limitNotice: null,
   resumeGames: [],
+  hasRecoveryCode: false,
+  recoveryCode: null,
   takenOver: false,
 }));
 

@@ -140,12 +140,31 @@ export interface PlayedDeck {
 }
 export const REPORT_NOTE_MAX = 500;
 
+/** One saved thing of an account: a deck ("deck:<id>"), a setting ("set:<name>") or a lobby choice ("pins", "choice", "bots").
+ *  `at` is when it was last edited (epoch ms); the newest edit wins. `data` null = deleted. */
+export interface SaveItem {
+  key: string;
+  at: number;
+  data: unknown;
+}
+export const SAVE_KEY_RE = /^(deck:[A-Za-z0-9_-]{1,40}|set:[A-Za-z]{1,40}|pins|choice|bots)$/;
+/** Largest single item, in bytes of JSON. A full deck is about 5 KB; a message may be 64 KB. */
+export const SAVE_ITEM_MAX = 48 * 1024;
+export const PASSWORD_MIN = 6;
+export const PASSWORD_MAX = 200;
+
 // ------------------------------------------------------- client -> server ---
 export type ClientMsg = { rid?: number } & (
   | { t: 'hello'; token?: string; name?: string } // resume session by token, or start a guest session
   | { t: 'register'; name: string; password: string }
   | { t: 'login'; name: string; password: string }
   | { t: 'logout' }
+  | { t: 'recover'; name: string; code: string; password: string } // forgotten password: set a new one with the recovery code, and sign in
+  | { t: 'changePassword'; current: string; password: string } // signs out every other device
+  | { t: 'newRecoveryCode'; password: string } // replaces the old code
+  | { t: 'deleteAccount'; password: string } // cannot be undone; the connection goes on as a new guest
+  /** Send edited items and get everything newer than `since` (the `rev` of the last reply; 0 = everything). Registered players only. */
+  | { t: 'sync'; since: number; changes: SaveItem[] }
   | { t: 'ping' }
   | { t: 'chat'; room: string; text: string } // room: "lobby" | "table:<id>" | "game:<id>" (players only) | "spectate:<id>" (spectators + finished players)
   | { t: 'pm'; to: string; text: string }
@@ -195,7 +214,15 @@ export type ServerMsg = { rid?: number } & (
       activeGames: { gameId: string; spectating: boolean }[];
       activeTableId?: string;
       queued?: boolean;
+      /** Registered players: whether the account has a recovery code. */
+      hasRecoveryCode?: boolean;
+      /** A new recovery code (after register and recover). Shown once; the server keeps only its hash. */
+      recoveryCode?: string;
     }
+  | { t: 'recoveryCode'; code: string } // reply to newRecoveryCode
+  /** Reply to sync. `items`: what the client does not have yet, and the server's version of any change that was older. `now`: server clock.
+   *  `more`: ask again from `rev`. `rejected`: changes that were not saved. `reset`: the server has forgotten things (restored from a backup), send everything again. */
+  | { t: 'synced'; rev: number; now: number; items: SaveItem[]; more?: boolean; rejected?: { key: string; message: string }[]; reset?: boolean }
   | { t: 'pong' }
   | { t: 'ok' }
   | { t: 'error'; message: string; /** 'replaced': another tab / window took over this session; the socket is closed with code 4001 right after */ code?: 'stale' | 'not_your_turn' | 'illegal' | 'auth' | 'replaced' | 'rate_limited' | 'not_found' | 'invalid' | 'internal'; /** only with code 'rate_limited' when known: how long until the limit lets this request through */ retryAfterMs?: number }

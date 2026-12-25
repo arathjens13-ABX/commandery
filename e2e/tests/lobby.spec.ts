@@ -189,6 +189,7 @@ for (const width of [1440, 390])
       await form.getByLabel('Password').fill('correct horse battery');
       await form.getByRole('button', { name: how }).click();
       await expect(form).toHaveCount(0);
+      if (how === 'Register') await page.getByRole('button', { name: 'I saved it' }).click();
       await menu();
       await expect(page.locator('.conn').first()).toContainText(name);
       await page.getByRole('button', { name: 'Log out' }).click();

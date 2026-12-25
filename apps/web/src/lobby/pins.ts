@@ -1,6 +1,6 @@
-// Decks you starred on the lobby's deck bar: they always come first there. Kept in this browser, like the decks themselves.
+// Decks you starred on the lobby's deck bar: they always come first there. Kept in this browser and, like the decks, in the account.
 import { create } from 'zustand';
-import { loadJSON, saveJSON } from '../lib/storage';
+import { loadJSON, onOtherTab, saveJSON } from '../lib/storage';
 
 const KEY = 'commandery.pinnedDecks';
 
@@ -11,20 +11,21 @@ const load = (): string[] => {
 
 /** Entries look like "saved:<id>" or "precon:<id>", oldest pin first. */
 export const usePins = create<{ pins: string[] }>(() => ({ pins: load() }));
+onOtherTab(KEY, () => usePins.setState({ pins: load() }));
 
-function set(pins: string[]): void {
+export function setPins(pins: string[]): void {
   saveJSON(KEY, pins);
   usePins.setState({ pins });
 }
 
 export function togglePin(key: string): void {
   const { pins } = usePins.getState();
-  set(pins.includes(key) ? pins.filter((k) => k !== key) : [...pins, key]);
+  setPins(pins.includes(key) ? pins.filter((k) => k !== key) : [...pins, key]);
 }
 
 /** A ready-made deck becomes a saved one the first time it is played; its star goes along. */
 export function movePin(from: string, to: string): void {
   const { pins } = usePins.getState();
   if (!pins.includes(from)) return;
-  set([...new Set(pins.map((k) => (k === from ? to : k)))]);
+  setPins([...new Set(pins.map((k) => (k === from ? to : k)))]);
 }

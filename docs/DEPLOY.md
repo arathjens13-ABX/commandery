@@ -19,7 +19,7 @@ no outbound access beyond npm and GitHub). Treat every [unverified] item as "che
 | Pruned runtime tree is 105 MB; server boots from it with `NODE_ENV=production`, real engine, 34,482 cards, `/health` = 200 | [verified] |
 | Full UI game vs 3 bots (existing Playwright script, 400 steps, reached turn 26, no page errors) against the production-mode instance on another port | [verified] |
 | SIGTERM with a running game: players get the "server restarting" chat line and a `1001` close, `/health` flips to 503, game inputs are saved, a final DB backup is written, process exits 0; next boot marks the game aborted | [verified] |
-| Online backup (`node:sqlite` `backup()`): consistent, integrity-checked, pruned to `BACKUP_KEEP`; restoring a snapshot and booting from it | [verified] |
+| Online backup (`node:sqlite` `backup()`): consistent, integrity-checked, thinned and compressed; restoring a snapshot and booting from it | [verified] |
 | `docker-entrypoint.sh`: fixes ownership of a root-owned volume then drops to uid `node`; one-shot `RESTORE_FROM` | [verified] (shell, outside Docker) |
 | `docker compose config` on `deploy/compose/docker-compose.yml`; YAML/TOML syntax of `render.yaml`, `fly.toml`, `ci.yml` | [verified] (syntax only) |
 | `docker build`, `HEALTHCHECK`, image size, `fly deploy`, Render blueprint, Caddy certificate issuance, GitHub Actions run | [unverified] |
@@ -38,7 +38,7 @@ The full list is in `apps/server/README.md`. Defaults in the image: `NODE_ENV=pr
 | `DB_PATH` | `/data/commandery.db` | Must be on the persistent volume. |
 | `BACKUP_DIR` | `/data/backups` (default: `backups/` next to the DB) | |
 | `BACKUP_EVERY_MS` | `21600000` (6 h, default) | `0` disables. First backup 30 s after boot, plus one on every graceful stop. |
-| `BACKUP_KEEP` | `14` (default) | Newest N snapshots are kept. |
+| `BACKUP_KEEP` | `4` (default) | The newest N snapshots are kept, plus the last one of each day for 7 days and of each week for 4 weeks. All are gzipped, except the one written on a stop, which the next run compresses. |
 | `RATED_MIN_TURNS_EACH` | `4` (default) | A rated game counts only after every player has had this many turns; earlier ends are unrated (losers still lose after one full round). |
 | `ABANDON_GAME_MS` | `120000` (default) | How long a game with no active human (all out/offline) lingers, so a conceded player can "Keep watching", before it ends unrated. |
 | `SHUTDOWN_NOTICE_MS` | `1500` (default) | How long the "server restarting" notice is shown before sockets close. |
@@ -57,7 +57,7 @@ Be honest with players: **a deploy or restart ends every running game.**
 1. SIGTERM: `/health` -> 503, lobby chat shows "Server restarting for an update...", about 1.5 s later sockets close with code 1001 and the web client shows its reconnect banner.
 2. Each running game's input log is written to the database, then a final database backup is taken.
 3. On the next boot, unfinished games are marked **aborted** (reason "Server restarted"): unrated, no Elo change, not counted in the meta pages. Players reconnecting see "This game is no longer running".
-4. Tables, queue entries and chat are in memory and are lost. Accounts, decks (stored in browsers), ratings and finished games survive.
+4. Tables, queue entries and chat are in memory and are lost. Accounts, decks (saved to accounts; guests' decks are in their browsers), ratings and finished games survive.
 
 Because a game is its config plus its input log and the engine is deterministic, **resuming** such games after a restart is feasible but is **not implemented**.
 Practical advice: deploy when `/health` shows `"games":0` (`curl -s https://<host>/health`), or announce it in advance.
@@ -126,14 +126,14 @@ Create the DNS records Fly lists (an `A` and `AAAA`, or a `CNAME` to `<app>.fly.
 
 ### Backups on Fly
 
-- The app writes `/data/backups/commandery-<UTC timestamp>.db` every 6 h and on each stop.
+- The app writes `/data/backups/commandery-<UTC timestamp>.db.gz` every 6 h and on each stop.
 - Fly also takes automatic daily volume snapshots (retention is configurable): `fly volumes list`, `fly volumes snapshots list <volume-id>`. [unverified defaults]
 - Copy a snapshot file off the machine (do this regularly; a backup on the same volume does not protect against losing the volume):
   ```bash
   fly ssh console -C "ls -la /data/backups"
-  fly ssh sftp get /data/backups/commandery-<timestamp>.db ./commandery-backup.db
+  fly ssh sftp get /data/backups/commandery-<timestamp>.db.gz ./commandery-backup.db.gz
   ```
-- Restore, see below: `fly secrets set RESTORE_FROM=/data/backups/commandery-<timestamp>.db`, wait for the restart, then `fly secrets unset RESTORE_FROM`.
+- Restore, see below: `fly secrets set RESTORE_FROM=/data/backups/commandery-<timestamp>.db.gz`, wait for the restart, then `fly secrets unset RESTORE_FROM`.
   To restore from a file on your laptop, first `fly ssh sftp shell` and `put` it into `/data/backups/`.
 
 ## Option B: Render (about $7/month and up)
@@ -175,20 +175,20 @@ Upgrade: `git pull && docker compose up -d --build`.
 
 ## Restore
 
-Backups are complete SQLite files, safe to copy while the server runs (they are produced with SQLite's online backup API).
+Backups are complete, gzipped SQLite files (`gunzip` one to open it), safe to copy while the server runs (they are produced with SQLite's online backup API).
 
 ```bash
 # 1. pick a snapshot (newest last)
 ls /data/backups
 # 2. set RESTORE_FROM and restart: the entrypoint moves the current DB aside (commandery.db.pre-restore-<time>), removes stale -wal/-shm files,
-#    copies the snapshot into place and drops a marker so it only happens once
-fly secrets set RESTORE_FROM=/data/backups/commandery-20261206T070046Z.db      # Fly (compose/Render: set the env var and restart)
+#    unpacks the snapshot into place and drops a marker so it only happens once
+fly secrets set RESTORE_FROM=/data/backups/commandery-20261206T070046Z.db.gz      # Fly (compose/Render: set the env var and restart)
 # 3. verify, then unset
 curl -s https://<host>/health
 fly secrets unset RESTORE_FROM
 ```
 
-Without the entrypoint (manual): stop the app, copy the snapshot over `/data/commandery.db`, delete `/data/commandery.db-wal` and `-shm`, start the app. Check a copy first with
+Without the entrypoint (manual): stop the app, `gunzip` the snapshot over `/data/commandery.db`, delete `/data/commandery.db-wal` and `-shm`, start the app. Check a copy first with
 `node -e "const {DatabaseSync}=require('node:sqlite');console.log(new DatabaseSync(process.argv[1]).prepare('PRAGMA integrity_check').get())" file.db`.
 
 ## Upgrading

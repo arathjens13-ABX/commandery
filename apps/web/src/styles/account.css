@@ -1,0 +1,8 @@
+.account-form { display: flex; flex-direction: column; gap: 10px; width: 100%; min-width: min(360px, 76vw); }
+.account-form p { margin: 0; }
+.account-field { display: flex; flex-direction: column; gap: 4px; }
+.account-forgot { align-self: flex-start; min-height: 32px; }
+.account-code { display: block; padding: 14px 8px; border: 1px solid currentColor; text-align: center; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: clamp(15px, 4.4vw, 20px); font-weight: 600; letter-spacing: 0.04em; user-select: all; overflow-wrap: anywhere; }
+.account-code-input { font-family: ui-monospace, Menlo, Consolas, monospace; }
+.conn-name { color: inherit; text-decoration: none; }
+.conn-name:hover { text-decoration: underline; }

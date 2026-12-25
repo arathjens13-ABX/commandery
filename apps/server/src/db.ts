@@ -9,7 +9,10 @@ const { DatabaseSync } = require_('node:sqlite') as typeof import('node:sqlite')
 
 export interface UserRow {
   id: string; name: string; name_lower: string; registered: number; pass: string | null; created_at: number; last_seen: number;
+  /** Hash of the recovery code, null when none was made. */
+  recovery: string | null;
 }
+export interface SaveRow { key: string; at: number; data: string | null; rev: number }
 export interface RatingRow { user_id: string; format: string; rating: number; games: number; wins: number }
 export interface StoredSeat {
   id: string; name: string; bot: boolean; level?: BotLevel; userId?: string; preconId?: string;
@@ -56,6 +59,12 @@ const MIGRATIONS: string[] = [
    );`,
   `ALTER TABLE games ADD COLUMN build TEXT NOT NULL DEFAULT '';
    CREATE INDEX games_ended ON games(ended_at);`,
+  // Decks and settings of registered players (saves.ts). rev counts up per user; data NULL = deleted.
+  `ALTER TABLE users ADD COLUMN recovery TEXT;
+   CREATE TABLE saves (
+     user_id TEXT NOT NULL, key TEXT NOT NULL, at INTEGER NOT NULL, data TEXT, rev INTEGER NOT NULL, PRIMARY KEY (user_id, key)
+   ) WITHOUT ROWID;
+   CREATE UNIQUE INDEX saves_rev ON saves(user_id, rev);`,
 ];
 
 export class Db {
@@ -128,8 +137,44 @@ export class Db {
   anyByName(name: string): UserRow | undefined {
     return this.st('SELECT * FROM users WHERE name_lower = ? ORDER BY registered DESC, last_seen DESC LIMIT 1').get(name.toLowerCase()) as UserRow | undefined;
   }
-  registerUser(id: string, name: string, pass: string): void {
-    this.st('UPDATE users SET name=?, name_lower=?, registered=1, pass=? WHERE id=?').run(name, name.toLowerCase(), pass, id);
+  registerUser(id: string, name: string, pass: string, recovery: string): void {
+    this.st('UPDATE users SET name=?, name_lower=?, registered=1, pass=?, recovery=? WHERE id=?').run(name, name.toLowerCase(), pass, recovery, id);
+  }
+  /** Swaps a used recovery code for a new password and code. False when the code was used or replaced in the meantime. */
+  recoverUser(id: string, usedCode: string, pass: string, newCode: string): boolean {
+    return this.st('UPDATE users SET pass=?, recovery=? WHERE id=? AND recovery=?').run(pass, newCode, id, usedCode).changes === 1;
+  }
+  /** False when the password changed in the meantime. */
+  setPassword(id: string, oldPass: string, pass: string): boolean {
+    return this.st('UPDATE users SET pass=? WHERE id=? AND pass=?').run(pass, id, oldPass).changes === 1;
+  }
+  setRecovery(id: string, recovery: string): void {
+    this.st('UPDATE users SET recovery=? WHERE id=?').run(recovery, id);
+  }
+  /**
+   * Removes a player for good: name, password, sessions, ratings, decks and settings. Their finished games stay for the other
+   * players and the statistics, with the seat renamed.
+   */
+  deleteUser(id: string, shownAs: string): void {
+    this.tx(() => {
+      const mine = `"userId":${JSON.stringify(id)}`;
+      const games = this.st('SELECT id, seats, result FROM games WHERE instr(seats, ?) > 0').all(mine) as unknown as { id: string; seats: string; result: string | null }[];
+      for (const g of games) {
+        const seats = JSON.parse(g.seats) as StoredSeat[];
+        const seat = seats.find((s) => s.userId === id);
+        if (!seat) continue;
+        let result = g.result;
+        if (result) {
+          const r = JSON.parse(result) as GameResult;
+          if (typeof r.reason === 'string') result = JSON.stringify({ ...r, reason: r.reason.split(seat.name).join(shownAs) });
+        }
+        seat.name = shownAs;
+        delete seat.userId;
+        this.st('UPDATE games SET seats=?, result=? WHERE id=?').run(JSON.stringify(seats), result, g.id);
+      }
+      for (const table of ['saves', 'sessions', 'ratings', 'game_players']) this.st(`DELETE FROM ${table} WHERE user_id=?`).run(id);
+      this.st('DELETE FROM users WHERE id=?').run(id);
+    });
   }
   touchUser(id: string): void {
     this.st('UPDATE users SET last_seen=? WHERE id=?').run(Date.now(), id);
@@ -147,6 +192,9 @@ export class Db {
   }
   deleteSession(tokenHash: string): void {
     this.st('DELETE FROM sessions WHERE token_hash=?').run(tokenHash);
+  }
+  deleteSessionsOf(userId: string, exceptTokenHash = ''): void {
+    this.st('DELETE FROM sessions WHERE user_id=? AND token_hash<>?').run(userId, exceptTokenHash);
   }
   purgeExpiredSessions(): void {
     this.st('DELETE FROM sessions WHERE expires_at < ?').run(Date.now());
@@ -173,6 +221,26 @@ export class Db {
     });
   }
 
+  // ------------------------------------------------ saved decks and settings ----
+  save(userId: string, key: string): SaveRow | undefined {
+    return this.st('SELECT key, at, data, rev FROM saves WHERE user_id=? AND key=?').get(userId, key) as SaveRow | undefined;
+  }
+  putSave(userId: string, r: SaveRow): void {
+    this.st('INSERT OR REPLACE INTO saves(user_id,key,at,data,rev) VALUES (?,?,?,?,?)').run(userId, r.key, r.at, r.data, r.rev);
+  }
+  savesAfter(userId: string, rev: number, limit: number): SaveRow[] {
+    return this.st('SELECT key, at, data, rev FROM saves WHERE user_id=? AND rev>? ORDER BY rev LIMIT ?').all(userId, rev, limit) as unknown as SaveRow[];
+  }
+  /** `items`: not counting deleted ones; `bytes`: characters of JSON. */
+  saveTotals(userId: string): { rev: number; items: number; deleted: number; bytes: number } {
+    return this.st('SELECT COALESCE(MAX(rev),0) AS rev, COUNT(data) AS items, COUNT(*)-COUNT(data) AS deleted, COALESCE(SUM(LENGTH(data)),0) AS bytes FROM saves WHERE user_id=?')
+      .get(userId) as { rev: number; items: number; deleted: number; bytes: number };
+  }
+  /** Forgets the oldest deletions. */
+  dropOldDeletions(userId: string, count: number): void {
+    this.st('DELETE FROM saves WHERE user_id=? AND key IN (SELECT key FROM saves WHERE user_id=? AND data IS NULL ORDER BY rev LIMIT ?)').run(userId, userId, count);
+  }
+
   // ---------------------------------------------------------- ratings ----
   ratingsFor(userId: string): RatingRow[] {
     return this.st('SELECT * FROM ratings WHERE user_id = ?').all(userId) as unknown as RatingRow[];
@@ -181,6 +249,7 @@ export class Db {
     return this.st('SELECT * FROM ratings WHERE user_id=? AND format=?').get(userId, format) as RatingRow | undefined;
   }
   upsertRating(userId: string, format: string, rating: number, gamesDelta: number, winsDelta: number): void {
+    if (!this.userById(userId)) return; // deleted their account while the game was still running
     this.st(
       `INSERT INTO ratings(user_id,format,rating,games,wins) VALUES (?,?,?,?,?)
        ON CONFLICT(user_id,format) DO UPDATE SET rating=excluded.rating, games=games+excluded.games, wins=wins+excluded.wins`,
@@ -208,6 +277,7 @@ export class Db {
       .run(inputsJson, JSON.stringify(result), Date.now(), aborted ? 1 : 0, rated ? 1 : 0, id);
   }
   insertGamePlayer(gameId: string, userId: string, placement: number, pod: number, commanders: string[], format: string): void {
+    if (!this.userById(userId)) return; // deleted their account while the game was still running
     this.st('INSERT OR REPLACE INTO game_players(game_id,user_id,placement,pod,commanders,format,ended_at) VALUES (?,?,?,?,?,?,?)')
       .run(gameId, userId, placement, pod, JSON.stringify(commanders), format, Date.now());
   }
