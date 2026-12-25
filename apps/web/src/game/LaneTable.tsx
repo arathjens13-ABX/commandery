@@ -19,7 +19,8 @@ import { symbolWords } from '../lib/mana';
 import { CmdSlot, CommanderDamage } from './PlayerBoard';
 import { lingeringNow } from './InEffect';
 import { KnownHand, LibraryTop } from './Reveals';
-import { condenseLog, effectOf, groupStack, nameList, nowLine, targetNames, who, whose, type FeedEvent, type StackGroup } from './stackGroups';
+import { condenseLog, effectOf, groupStack, nameList, nowLine, targetNames, who, whose, type FeedEvent, type NowLine, type StackGroup } from './stackGroups';
+import { pickedLine, useLastPicks } from './lastPicks';
 import { newSpotlightItems, useStackHover } from './StackFx';
 import { useSettings } from '../lib/settings';
 import { addStopName } from './AutoToggles';
@@ -196,8 +197,10 @@ function GroupRow({ gr, open, toggle, hover, card, skipTop }: { gr: StackGroup; 
 }
 
 /** What is going on; with an empty stack, a spell that just went by is worth more than the name of the step. */
-function useNowLine(last?: StackItemView | null) {
+function useNowLine(last?: StackItemView | null): NowLine & { news?: boolean } {
   const v = useGame().view;
+  const picked = useLastPicks(v);
+  if (picked && v.status === 'playing') return { ...pickedLine(v, picked), news: true };
   if (last && !v.stack.length && !v.combat?.attackers.length && v.status === 'playing') return { player: last.controller, subject: who(v, last.controller), rest: lastSay(v, last), after: undefined };
   return nowLine(v);
 }
@@ -208,7 +211,7 @@ export function StackBar({ onOpen, last }: { onOpen(): void; last?: StackItemVie
   const going = lingeringNow(v).length;
   const n = useNowLine(last);
   return (
-    <button type="button" className={cx('nx-bar', v.stack.length > 0 && 'nx-bar-on')} style={seatVar(v, n.player)} onClick={onOpen}>
+    <button type="button" className={cx('nx-bar', v.stack.length > 0 && 'nx-bar-on', n.news && 'nx-news')} style={seatVar(v, n.player)} onClick={onOpen}>
       <span><b>{n.subject}</b> {n.rest}</span>
       {(n.after || going > 0) && <i>{[n.after, going > 0 && `${going} in effect`].filter(Boolean).join(', ')}</i>}
     </button>
@@ -221,7 +224,7 @@ export function NowStrip({ last }: { last?: StackItemView | null }) {
   const n = useNowLine(last);
   const p = v.pending;
   return (
-    <div className="nx-now" style={seatVar(v, n.player)} role="status" aria-live="polite">
+    <div className={cx('nx-now', n.news && 'nx-news')} style={seatVar(v, n.player)} role="status" aria-live="polite">
       <span className="nx-now-say"><b>{n.subject}</b> {n.rest}</span>
       {n.after && <span className="nx-now-after">{n.after}</span>}
       {v.status !== 'finished' && p && <span className={cx('nx-now-wait', p.mine && 'nx-now-mine')} style={seatVar(v, p.player)}>{p.mine ? 'Your move' : <>Waiting for <b>{playerName(v, p.player)}</b></>}</span>}

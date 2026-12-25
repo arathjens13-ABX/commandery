@@ -85,6 +85,7 @@ export function displayFromView(o: CardView, card?: ClientCard, token?: ClientTo
   const face = card?.faces[o.faceIndex] ?? card?.faces[0];
   const pic = o.isToken ? artCard : card;
   const notes: string[] = [];
+  if (o.chosenTypes?.length) notes.push(`Chosen type: ${o.chosenTypes.join(', ')}`);
   if (o.damage) notes.push(`Damage: ${o.damage}`);
   for (const [k, v] of sortedCounters(o.counters)) notes.push(capFirst(counterInfo(k, v).full));
   const kws = readableKeywords(o.keywords);

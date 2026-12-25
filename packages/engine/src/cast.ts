@@ -10,6 +10,7 @@ import type { GameObject, StackItem } from './state.js';
 import type { Ctx } from './registry.js';
 import type { Gen } from './util.js';
 import { chars, hasKeyword, keywordArgs, isCreature, parseInlineScript, type Chars } from './characteristics.js';
+import { pickType } from './chosenType.js';
 import { parseManaCost, resolveX, xColor, addGeneric, slotsToText, emptyPool, MANA_SYMBOLS, type CostSlot } from './mana.js';
 import { cantPayLife, parseCosts, canPayParts, payParts, isSummoningSick, type ParsedCosts } from './costs.js';
 import { solveCost, type SolverSource } from './manaSolver.js';
@@ -2072,9 +2073,7 @@ export function* castSpell(g: G, player: PlayerId, objId: ObjectId, optionKey: n
     if (types.length) {
       const resp = yield { kind: 'chooseOption', purpose: 'other', player, sourceId: moved.id, prompt: `${face.name}: choose a creature type`, options: types.map((t) => ({ id: t, label: t })), min: 1, max: 1, cancellable: true };
       if (resp.kind === 'cancel') return fail();
-      moved.chosen.type = resp.kind === 'options' && types.includes(resp.ids[0]) ? resp.ids[0] : types[0];
-      g.log(`${g.pn(player)} chooses ${moved.chosen.type}.`);
-      g.touch();
+      pickType(g, moved, player, resp.kind === 'options' && types.includes(resp.ids[0]) ? resp.ids[0] : types[0]);
     }
   }
   // targets (601.2c)

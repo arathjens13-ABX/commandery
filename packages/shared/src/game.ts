@@ -85,6 +85,8 @@ export interface CardView {
   artFace?: number;
   /** Rules automation level for this object's abilities. */
   support?: 'full' | 'partial' | 'manual';
+  /** Types picked for this card ("choose a creature type"), as far as the viewer may know them. */
+  chosenTypes?: string[];
   /** If this view exists only because the card is currently revealed to the viewer. */
   revealed?: boolean;
 }
@@ -185,6 +187,8 @@ export interface LogEntry {
   player?: PlayerId;
   /** Snapshot of referenced objects at log time, so refs stay hoverable after zone changes. */
   refs?: Record<ObjectId, LogRef>;
+  /** A creature, land or card type someone just picked, and for which card. */
+  choice?: { player: PlayerId; type: string; source?: string };
   /** Omitted = public. Engine filters entries per viewer; spectators see only public. */
   visibleTo?: PlayerId[];
 }

@@ -126,13 +126,23 @@ function always(g: G, o: GameObject): string[] {
 
 type Raw = Omit<LingeringEffect, 'id'>;
 
+/** Says which type "the chosen type" is. What a card that asks each time started this turn gets it added at the end (Crippling Fear). */
+function nameType(g: G, source: ObjectId | undefined, text: string, lasting: boolean): string {
+  const o = source ? g.s.objects[source] ?? g.s.lki[source]?.obj : undefined;
+  if (!o || !text) return text;
+  const picked = [o.chosen.type, o.chosen.type2].filter((t): t is string => !!t);
+  if (!picked.length || o.special?.secretChoice) return text;
+  const named = text.replace(/\b(the|last) chosen ((?:creature|card|basic land|land|planeswalker) )?type\b(?! \()/g, (m) => `${m} (${list(picked)})`);
+  return named === text && lasting && o.chosen.typeTurn === g.s.turn ? `${text.replace(/\s*\.$/, '')} (chosen type: ${list(picked)})` : named;
+}
+
 function collect(g: G): LingeringEffect[] {
   const s = g.s;
   const rows: LingeringEffect[] = [];
   const seen = new Map<string, LingeringEffect>();
   /** Two effects that read the same are one line that names every card they touch. */
   const add = (id: string, r: Raw) => {
-    const row: LingeringEffect = { id, ...r, text: sentence(r.text).replace(/\s*\.$/, '') };
+    const row: LingeringEffect = { id, ...r, text: sentence(nameType(g, r.sourceId, r.text, r.kind === 'lasting')).replace(/\s*\.$/, '') };
     if (!row.text) return;
     const key = [row.kind, row.controller, row.name, row.text, row.until, row.untilPlayer].join('|');
     const was = seen.get(key);

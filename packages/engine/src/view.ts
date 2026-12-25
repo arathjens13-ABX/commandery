@@ -11,6 +11,7 @@ import { isSummoningSick } from './costs.js';
 import { cardSupport } from './support.js';
 import { actorFor } from './ops.js';
 import { keywordName } from './registry.js';
+import { chosenTypes } from './chosenType.js';
 import { lingeringView } from './lingering.js';
 
 const supportCache = new Map<string, 'full' | 'partial' | 'manual'>();
@@ -111,6 +112,8 @@ function cardView(g: G, viewer: PlayerId | null, o: GameObject, known: boolean):
   }
   const sup = supportOf(g, o);
   if (sup) base.support = sup;
+  const picked = chosenTypes(g, o, viewer);
+  if (picked.length) base.chosenTypes = picked;
   if (viewer !== null && o.zone === 'hand' && o.owner !== viewer) base.revealed = true;
   return base;
 }

@@ -6,6 +6,11 @@ The shared progress doc mirrors this file: https://claude.ai/artifact/WZYRAqupeA
 ## [Unreleased]
 _Next: owner go-live on a host (see docs/DEPLOY.md), then the next improvement loop._
 
+### See which type was chosen
+- **A chosen creature type is written on the card**, for every player and spectator, on Cavern of Souls, Vanquisher's Banner and everything else that asks for a type. It stays as long as the card uses it; a card that asks each time shows it until the end of that turn. Card and land types work the same way.
+- **When a spell asks for a type, the middle of the table says who chose what** for a few seconds ("Bob chose Goblin for Kindred Dominance").
+- The "In effect" list names the type, and the card preview does too. Two copies of a card with different types are no longer stacked as one. A secret choice is shown only to the player who made it.
+
 ### A fairer ladder and tier list
 - **Duels and pods are rated apart.** Two-player games and games of 3 or 4 have their own rating and their own ladder. A rating is marked provisional for its first 10 games.
 - **Trading wins no longer pays.** Only Find a pod and tables that anyone can join can be rated: tables with a password or an invite link only are casual. The first 2 rated games against the same player within 7 days count in full, each further one half as much as the one before, for the winner and the loser. The end screen says when a game counted less.

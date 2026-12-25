@@ -51,6 +51,17 @@ export function counterText(k: string, n: number): string {
   return c.times ? `${c.value} ×${c.times}` : c.value;
 }
 
+/** The type someone picked for this card, on the card itself. With many (Long List of the Ents) the newest and how many more. */
+function ChosenType({ types, chip = false, above }: { types: string[]; chip?: boolean; above?: 'pt' | 'shield' | false }) {
+  const full = `Chosen type: ${types.join(', ')}`;
+  return (
+    <span className={chip ? 'chip-chosen' : cx('chosen-type', above && 'chosen-over', above === 'shield' && 'chosen-over-shield')} title={full}>
+      <b>{types.at(-1)}</b>
+      {types.length > 1 && <small>+{types.length - 1}</small>}
+    </span>
+  );
+}
+
 const COLOR_CLASS: Record<string, string> = { W: 'w', U: 'u', B: 'b', R: 'r', G: 'g' };
 function chipColor(o: CardView): string {
   const cs = o.colors ?? [];
@@ -97,6 +108,7 @@ export function CardTile({ id, size = 'md', onClickOverride, extraClass, showBad
   const atkTraits = o.attacking && o.zone === 'battlefield' ? combatTraits(o, face).filter((t) => t.key !== 'pump') : [];
   const ptTitle = shift && face ? `Printed ${face.power}/${face.toughness}, now ${o.power}/${o.toughness}${o.damage ? ` with ${o.damage} damage` : ''}` : o.damage ? `${o.damage} damage marked` : undefined;
   const tag = g.tags[id];
+  const chosen = o.zone === 'battlefield' && o.chosenTypes?.length ? o.chosenTypes : null;
   const chip = variant === 'chip';
   // choosing cards or targets: say which ones are picked, to the eye and to screen readers
   const choosing = g.view.pending?.mine && (g.view.pending.decision.kind === 'chooseCards' || g.view.pending.decision.kind === 'chooseTargets');
@@ -146,7 +158,7 @@ export function CardTile({ id, size = 'md', onClickOverride, extraClass, showBad
       {...trig}
       role="button"
       tabIndex={0}
-      aria-label={count > 1 ? `${d.name} x${count}` : d.name}
+      aria-label={`${d.name}${count > 1 ? ` x${count}` : ''}${chosen ? `, chosen type ${chosen.join(', ')}` : ''}`}
       aria-pressed={picked}
       aria-disabled={hl === 'nofit' || undefined}
       onKeyDown={(e) => {
@@ -170,6 +182,7 @@ export function CardTile({ id, size = 'md', onClickOverride, extraClass, showBad
             {o.isCommander && <span className="chip-star" title="Commander">★</span>}
             {o.summoningSick && !o.tapped && o.types?.includes('creature') && <span className="chip-sick" title="Summoning sick">z</span>}
           </div>
+          {chosen && <div className="chip-line chip-sub"><ChosenType types={chosen} chip /></div>}
           {showBadges && (o.attacking || o.blocking?.length || tag || o.damage > 0 || Object.values(o.counters).some(Boolean) || o.faceDown || kws.length > 0) && (
             <div className="chip-line chip-sub">
               {o.attacking && <span className="chip-atk" title={`Attacking ${atkTarget}`}>ATK → {atkTarget}</span>}
@@ -199,6 +212,7 @@ export function CardTile({ id, size = 'md', onClickOverride, extraClass, showBad
         <>
           <CardFrame d={d} size={size} />
           {count > 1 && <span className="grp-count">×{count}</span>}
+          {chosen && <ChosenType types={chosen} above={showBadges && (o.counters.loyalty || o.counters.defense || o.loyalty || o.defense ? 'shield' : pt ? 'pt' : false)} />}
           {showBadges && (
             <>
               {pt && (
@@ -266,8 +280,11 @@ export function PermGroup({ ids }: { ids: ObjectId[] }) {
   if (!o) return null;
   const atts = o.attachments.filter((a) => g.view.objects[a]?.zone === 'battlefield');
   if (image) {
+    const labels = [rep, ...atts].flatMap((id) => (g.view.objects[id]?.chosenTypes?.length ? [g.view.objects[id]!.chosenTypes!] : []));
     return (
-      <div className={cx('perm', 'perm-img', o.tapped && 'perm-tapped')} style={{ ['--na' as string]: atts.length }}>
+      <div className={cx('perm', 'perm-img', o.tapped && 'perm-tapped', labels.length > 0 && 'perm-labelled')} style={{ ['--na' as string]: atts.length }}>
+        {/* keeps the neighbours clear of a label that is wider than a small card */}
+        {labels.map((t, i) => <span key={i} className="chosen-room" aria-hidden>{t.at(-1)}{t.length > 1 && <small>+{t.length - 1}</small>}</span>)}
         <div className="perm-host">
           <CardTile id={rep} size="sm" count={ids.length} members={ids} />
         </div>
