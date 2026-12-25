@@ -8,7 +8,9 @@ import { createCardObject } from '../src/ops.js';
 import { addMana, drive, nameOf, pend, respond } from './helpers.js';
 import { setup, c } from './boardSetup.js';
 
-export interface Board { mine?: string[]; hand?: string[]; library?: string[]; graveyard?: string[]; theirs?: string[]; theirHand?: string[]; theirLibrary?: string[] }
+export interface Board { mine?: string[]; hand?: string[]; library?: string[]; graveyard?: string[]; theirs?: string[]; theirHand?: string[]; theirLibrary?: string[];
+  /** boards of a third and fourth player, in turn order */
+  others?: string[][] }
 /** Answers to the questions asked along the way. Names are card names; 'me' and 'opp' are the players. */
 export interface Answers { targets?: string[]; option?: RegExp; cards?: string[]; number?: number }
 
@@ -21,9 +23,11 @@ export class Play {
   readonly opp: PlayerId;
 
   constructor(b: Board) {
-    const s = setup([...BASICS, ...(b.mine ?? [])], [], [...BASICS, ...(b.theirs ?? [])]);
+    const s = setup([...BASICS, ...(b.mine ?? [])], [], [...BASICS, ...(b.theirs ?? [])], [], 2 + (b.others?.length ?? 0));
     this.game = s.game; this.me = s.me; this.opp = s.opp;
     const { lists } = this.game.g.s;
+    const extra = this.game.g.alivePlayers().map((p) => p.id).filter((p) => p !== this.me && p !== this.opp);
+    extra.forEach((p, i) => { lists[p].hand = []; for (const n of [...BASICS, ...b.others![i]]) this.game.g.s.objects[createCardObject(this.game.g, c(n).id, p, 'battlefield').id].ctrlTs = 0; });
     lists[this.me].hand = []; lists[this.opp].hand = [];
     const add = (who: PlayerId, zone: 'hand' | 'graveyard' | 'library', names: string[] = []) => { for (const n of names) createCardObject(this.game.g, c(n).id, who, zone); };
     add(this.me, 'hand', b.hand); add(this.me, 'graveyard', b.graveyard); add(this.me, 'library', b.library);

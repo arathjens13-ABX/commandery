@@ -22,7 +22,7 @@ function charsFor(ctx: Ctx, o: GameObject) {
 
 /** <Defined>$<Property>: sums a property over the objects/players the Defined string refers to. */
 function definedNs(ns: string, def: string): void {
-  registerValue(`${ns}$*`, (ctx, arg, full) => {
+  const read = (ctx: Ctx, arg: string, full: string, only?: GameObject[]): number => {
     const rest = full.slice(full.indexOf('$') + 1);
     const sp = rest.indexOf(' ');
     const key = sp < 0 ? rest : rest.slice(0, sp);
@@ -31,7 +31,7 @@ function definedNs(ns: string, def: string): void {
     // "for each +1/+1 counter on it" / "its power" after it left the battlefield: read the card as it last existed there
     const from = def === 'TriggeredCard' && ctx.event?.from === 'battlefield' && ctx.event.to !== 'battlefield' ? 'TriggeredCardLKICopy' : def;
     try { r = resolveDefined(ctx, from); } catch (e) { if (e instanceof UnsupportedDefined) throw new UnsupportedValue(full); throw e; }
-    const objs = r.objects.map((o) => objOrLki(ctx, o.id) ?? o);
+    const objs = only ?? r.objects.map((o) => objOrLki(ctx, o.id) ?? o);
     const sum = (f: (o: GameObject) => number) => objs.reduce((a, o) => a + f(o), 0);
     const psum = (f: (p: PlayerId) => number) => r.players.reduce((a, p) => a + f(p), 0);
     const g = ctx.g;
@@ -72,6 +72,10 @@ function definedNs(ns: string, def: string): void {
       }
       case 'Valid': {
         const fc = filterCtxOf(ctx);
+        fc.remembered = ctx.remembered;
+        // "RememberedLKI$Valid Card.RememberedPlayerCtrl$CardPower" (Oversimplify): the named property of the ones that match
+        const cut = farg.indexOf('$');
+        if (cut >= 0) return read(ctx, '', `${ns}$${farg.slice(cut + 1)}`, objs.filter((o) => matchesFilter(fc, farg.slice(0, cut), o)));
         // a player namespace counts what that player controls ("TriggeredTarget$Valid Land.YouCtrl": lands that player controls)
         if (!objs.length && r.players.length) return psum((p) => { const pf = filterCtxOf(ctx); pf.controller = p; return g.inZone('battlefield').filter((o) => matchesFilter(pf, farg, o)).length; });
         return objs.filter((o) => matchesFilter(fc, farg, o)).length + r.players.filter((p) => matchesFilter(fc, farg, p)).length;
@@ -89,7 +93,8 @@ function definedNs(ns: string, def: string): void {
         if (key.startsWith('Counters.')) { const t = counterKey(key.slice('Counters.'.length)); return psum((p) => (t === 'POISON' ? g.player(p).poison : g.player(p).counters[t] ?? 0)); }
         throw new UnsupportedValue(full);
     }
-  });
+  };
+  registerValue(`${ns}$*`, (ctx, arg, full) => read(ctx, arg, full));
 }
 const damageToOpponents = (ctx: Ctx, p: PlayerId): number => ctx.g.opponents(p).reduce((a, o) => a + (ctx.g.s.turnInfo.damageDealtToPlayers[o] ?? 0), 0);
 const DEFS: Record<string, string> = {
