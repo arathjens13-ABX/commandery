@@ -6,6 +6,10 @@ The shared progress doc mirrors this file: https://claude.ai/artifact/WZYRAqupeA
 ## [Unreleased]
 _Next: owner go-live on a host (see docs/DEPLOY.md), then the next improvement loop._
 
+### Big attacks no longer take the server down
+- **Attacking with Klauth and a lot of power crashed the server.** For "add X mana in any combination of colors" every colour split was listed in memory first: about 2 million at X = 84. The list now stops at the 260 it was cut to anyway, and the colour picker opens without it.
+- When a server restart ends a game, the game's page says that instead of "nobody was left at the table (turn 0)".
+
 ### Why did that trigger twice?
 - **The log and the stack say it.** "Old Gnawbone triggers 2 times because of Felix Five-Boots" names the card that adds triggers; "triggers 2 times, for Old Gnawbone and Grizzly Bears" names the cards that each set it off. Both at once are told apart. Cards drawn in secret and face-down cards are never named.
 
@@ -15,6 +19,11 @@ _Next: owner go-live on a host (see docs/DEPLOY.md), then the next improvement l
 - **Ranks** from Bronze to Mythic, from the 10th rated game on. They show on the ladder, at tables, beside your name and on the end screen, which says when you move up or down. The Formats page lists the ratings they start at.
 - **Seasons** of three months. A new season starts with an empty ladder and brings every rating halfway back to 1000; old standings stay on the ladder page and on player pages. Season 1 runs until March 31, 2027.
 - The rating beside your name is up to date right after a rated game.
+
+### Your commander stands out
+- **Your commander has its own place on your board**, bigger than your other cards on every screen and never cut off. Two commanders stand side by side. The place stays when the commander leaves the command zone and says where it is, so your board does not shift.
+- **What it costs right now** stands under the card, with the commander tax and every discount or raise in play already counted.
+- **When you can cast it, it glows gold and gets a Cast button.** Otherwise it says why not: not enough mana, on your turn, main phase only, after the stack. You can also click the card or drag it onto your board.
 
 ### A fairer ladder and tier list
 - **Duels and pods are rated apart.** Two-player games and games of 3 or 4 have their own rating and their own ladder. A rating is marked provisional for its first 10 games.

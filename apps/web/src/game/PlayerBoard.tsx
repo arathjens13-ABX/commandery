@@ -12,6 +12,7 @@ import { attackedByText } from './combat';
 import { KnownHand, LibraryTop } from './Reveals';
 import { ShownLife } from './HitFx';
 import { counterName } from './readability';
+import { CommandSpot } from './CommandSpot';
 
 const MANA_KEYS = ['W', 'U', 'B', 'R', 'G', 'C'] as const;
 
@@ -131,6 +132,7 @@ export function PlayerBoard({ p, pos, summary = false }: { p: PlayerView; pos: s
   const counters = Object.entries(p.counters).filter(([, n]) => n);
   const pool = MANA_KEYS.filter((k) => p.manaPool[k] > 0);
   const cmdObjs = (z?.command ?? []).filter((id) => v.objects[id]);
+  const inCommand = p.commanders.some((c) => c.objectId && v.objects[c.objectId]?.zone === 'command');
   const bf = groupBattlefield(v, p.id);
   const out = p.status !== 'playing';
   const statusText = p.status === 'conceded' ? 'conceded' : p.lossReason && p.lossReason !== p.status ? `${p.status}: ${p.lossReason}` : p.status;
@@ -221,7 +223,8 @@ export function PlayerBoard({ p, pos, summary = false }: { p: PlayerView; pos: s
         </div>
         {p.commanders.length > 0 && (
           <div className="seat-cmd">
-            {p.commanders.map((c) => {
+            {pos === 'me' && inCommand && <CommandSpot p={p} row />}
+            {!(pos === 'me' && inCommand) && p.commanders.map((c) => {
               const obj = c.objectId && v.objects[c.objectId];
               return obj && obj.zone === 'command' ? (
                 <CmdSlot key={c.key} id={obj.id} tax={c.tax} />

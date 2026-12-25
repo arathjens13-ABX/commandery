@@ -115,6 +115,36 @@ export function withBigStack(view: GameView): GameView {
   return { ...view, stack, pending };
 }
 
+/** `?cmdr=ready|mana|timing|away`: my commander in each state, `&tax=N` with commander tax, `&partner=1` with a second commander. */
+export function withCommander(view: GameView, state: string, tax: number, partner: boolean): GameView {
+  const me = view.players.find((p) => p.id === view.you);
+  const first = me?.commanders[0];
+  const base = first?.objectId ? view.objects[first.objectId] : undefined;
+  if (!me || !first || !base) return view;
+  const zone = state === 'away' ? ('battlefield' as const) : ('command' as const);
+  const pips = (base.manaCost ?? '{G}{W}{U}{B}').replace(/^\{(\d+)\}/, '');
+  const generic = Number(/^\{(\d+)\}/.exec(base.manaCost ?? '')?.[1] ?? 0) + tax;
+  const cost = `${generic ? `{${generic}}` : ''}${pips}`;
+  const wait = state === 'mana' || state === 'timing' ? { castWait: state as 'mana' | 'timing' } : {};
+  const objects = { ...view.objects, [base.id]: { ...base, zone } };
+  const mine = [{ ...first, zone, tax, timesCastFromCommandZone: tax / 2, ...(zone === 'command' ? { cost, ...wait } : {}) }];
+  if (partner) {
+    objects.cmdr2 = { ...objects[base.id]!, id: 'cmdr2', zone: 'command' };
+    mine.push({ ...first, key: `${first.key}:2`, objectId: 'cmdr2', zone: 'command', tax: 0, timesCastFromCommandZone: 0, cost: base.manaCost ?? '', castWait: 'mana' });
+  }
+  const z = view.zones[me.id]!;
+  const without = (ids: string[]) => ids.filter((id) => id !== base.id);
+  const zones = { ...view.zones, [me.id]: { ...z, command: [...without(z.command), ...(zone === 'command' ? [base.id] : []), ...(partner ? ['cmdr2'] : [])], battlefield: [...without(z.battlefield), ...(zone === 'battlefield' ? [base.id] : [])] } };
+  const pd = view.pending;
+  const actions = pd?.mine && pd.decision.kind === 'priority' ? pd.decision.actions.filter((a) => !('card' in a && a.card === base.id)) : [];
+  if (state === 'ready') actions.push({ id: 'cmdr-cast', type: 'cast', card: base.id, alt: 'commander', label: `Cast ${base.name} from command zone`, costText: `${cost}${tax ? ` (incl. {${tax}} tax)` : ''}` });
+  return {
+    ...view, objects, zones,
+    players: view.players.map((p) => (p.id === me.id ? { ...p, commanders: mine } : p)),
+    pending: pd?.mine && pd.decision.kind === 'priority' ? { ...pd, decision: { ...pd.decision, actions } } : pd,
+  };
+}
+
 /** `?wait=1`: the game is waiting on the first opponent (choosing targets), to eyeball the "waiting for" cues. */
 export function withWaitOnOpponent(view: GameView): GameView {
   const opp = view.players.find((p) => p.id !== view.you);
@@ -677,6 +707,7 @@ export function DevFixturesPage() {
   }
   if (fx4 && params.get('board') === '1') fx4 = { ...fx4, view: withDemoBoard(fx4.view) };
   if (fx4 && params.get('variant')) fx4 = { ...fx4, view: withDemoVariant(fx4.view, params.get('variant')!) };
+  if (fx4 && params.get('cmdr')) fx4 = { ...fx4, view: withCommander(fx4.view, params.get('cmdr')!, Number(params.get('tax') ?? 0), params.get('partner') === '1') };
   // `&active=N`: make seat N (0 = you) the active player, to eyeball the enlarged board of the opponent whose turn it is
   if (fx4 && params.get('active')) {
     const who = fx4.view.players[Number(params.get('active'))];

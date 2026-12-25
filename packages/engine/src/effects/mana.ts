@@ -66,6 +66,9 @@ function pick(ctx: Ctx, ab: ScriptAbility): ManaPick | null {
   return { amount, colors: [...colors], ...(oneColor ? { oneColor } : {}), ...(different ? { different } : {}), ...(note ? { note } : {}) };
 }
 
+/** Most colour combinations listed for one mana ability; bigger choices are made with `pick`. */
+const MAX_OPTIONS = 260;
+
 function options(ctx: Ctx, ab: ScriptAbility): ManaSymbol[][] | null {
   const p = ab.params;
   const prod = (p.Produced ?? '').trim();
@@ -79,16 +82,19 @@ function options(ctx: Ctx, ab: ScriptAbility): ManaSymbol[][] | null {
     if (!colors.length) return null;
     if (amount <= 1) return repeat(colors);
     // multisets of size `amount` ("AnyDifferent": sets, each colour once)
-    const distinct = rest === 'AnyDifferent' ? 1 : 0;
+    const distinct = rest === 'AnyDifferent';
+    // The count grows with the fourth power of the amount (Klauth attacking for 100: 4.6 million), so stop at the most a list is ever used for.
     const out: ManaSymbol[][] = [];
-    const rec = (start: number, cur: ManaSymbol[]) => {
-      if (cur.length === amount) { out.push([...cur]); return; }
-      for (let i = start; i < colors.length; i++) { cur.push(colors[i]); rec(i + distinct, cur); cur.pop(); }
+    const rec = (i: number, left: number, cur: ManaSymbol[]) => {
+      if (left === 0) { out.push(cur); return; }
+      if (i === colors.length) return;
+      const last = i === colors.length - 1 && !distinct;
+      for (let n = distinct ? 1 : left; n >= (last ? left : 0) && out.length < MAX_OPTIONS; n--) rec(i + 1, left - n, [...cur, ...(Array(n).fill(colors[i]) as ManaSymbol[])]);
     };
-    rec(0, []);
+    rec(0, amount, []);
     // "two mana of any one color and two of any other" (Each$): each chosen colour that many times
     const each = p.Each ? Math.max(1, evalNum(ctx, p.Each)) : 1;
-    return out.slice(0, 260).map((set) => set.flatMap((c) => Array(each).fill(c) as ManaSymbol[]));
+    return out.map((set) => set.flatMap((c) => Array(each).fill(c) as ManaSymbol[]));
   }
   if (prod === 'Chosen') {
     const c = ctx.source?.chosen.color;
@@ -115,10 +121,10 @@ registerEffect('Mana', {
     if (exact) {
       if (pk ? validManaPick(pk, exact) : (() => { const o = options(ctx, ab); return !!o?.length && exact.length === o[0].length && exact.every((sy) => new Set(o.flat()).has(sy)); })()) { addTo(ctx, ab, exact); return; }
     }
-    const opts = options(ctx, ab);
-    if (!opts || !opts.length) return;
     let choice = ctx.manaChoice ?? -1;
-    if (choice < 0 || choice >= opts.length) {
+    const opts = choice < 0 && pk ? null : options(ctx, ab);
+    if (!opts?.length && !pk) return;
+    if (!opts || choice < 0 || choice >= opts.length) {
       // resolved off the stack (a loyalty ability such as Domri, Anarch of Bolas' +1, a trigger such as Klauth's, or a spell
       // such as Manamorphose): nobody picked while activating it, so the player chooses now
       const who = ab.params.Defined && ab.params.Defined !== 'You' ? resolveDefined(ctx, ab.params.Defined).players[0] ?? ctx.controller : ctx.controller;
@@ -127,6 +133,7 @@ registerEffect('Mana', {
         addTo(ctx, ab, resp.kind === 'mana' && validManaPick(pk, resp.mana) ? resp.mana : (Array(pk.amount).fill(pk.colors[0]) as ManaSymbol[]));
         return;
       }
+      if (!opts) return;
       choice = 0;
       if (opts.length > 1) {
         const resp = yield { kind: 'chooseOption', purpose: 'other', player: who, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: choose the mana to add`, options: opts.map((o, i) => ({ id: String(i), label: o.map((sy) => `{${sy}}`).join('') })), min: 1, max: 1, cancellable: false };

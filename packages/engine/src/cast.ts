@@ -395,6 +395,25 @@ export function commanderTax(g: G, player: PlayerId, obj: GameObject): number {
 }
 
 /**
+ * What casting this commander from the command zone costs now, and (`mine`: only for its owner) what is in the way of doing it.
+ * The reason is only for display: whether it can really be cast is up to legalActions.
+ */
+export function commanderCast(g: G, player: PlayerId, o: GameObject, mine: boolean): { cost?: string; castWait?: 'timing' | 'mana' | 'other' } {
+  const opts = castOptionsFor(g, player, o).filter((x) => x.commander);
+  const opt = opts.find((x) => x.alt === undefined);
+  if (!opt) return {};
+  const slots = totalCastSlots(g, player, opt, 0);
+  const text = slotsToText(slots);
+  const cost = opt.hasX ? `{X}${text === '{0}' ? '' : text}` : text || '{0}';
+  if (!mine) return { cost };
+  const fc = faceChars(g, o, opt.faceIndex);
+  if (!isInstantSpeed(fc, g, o, player) && !sorceryTiming(g, player)) return { cost, castWait: 'timing' };
+  if (splitSecondActive(g) || g.player(player).epic?.length || queryStatic(g, 'CantBeCast', o, { player })) return { cost, castWait: 'other' };
+  if (!opts.some((x) => canAffordSlots(g, player, reduceForAffordability(g, player, o, totalCastSlots(g, player, x, 0)), undefined, o))) return { cost, castWait: 'mana' };
+  return { cost };
+}
+
+/**
  * Pay the mana part of a ParsedCosts (used by unless-costs and activated abilities).
  * Returns true if paid, false if cancelled.
  */

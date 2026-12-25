@@ -99,6 +99,10 @@ export interface CommanderState {
   zone: ZoneName;
   timesCastFromCommandZone: number;
   tax: number; // 2 × timesCastFromCommandZone
+  /** While in the command zone: what casting it costs now, with the tax and every raise and reduction in effect, e.g. "{4}{G}{G}". */
+  cost?: string;
+  /** Only to its owner: what stands in the way of casting it now. Absent when nothing does (or when it can't be told). */
+  castWait?: 'timing' | 'mana' | 'other';
 }
 
 export interface PlayerView {
