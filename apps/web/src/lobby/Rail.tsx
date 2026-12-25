@@ -1,6 +1,8 @@
 // Right-hand rail: challenges, who is online, and chat.
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { ChatPanel } from '../game/Panels';
+import { playerPath } from '../lib/ratings';
 import { copyText, cx } from '../lib/util';
 import { conn } from '../net/socket';
 import { useLobby, useSession, useToasts } from '../net/stores';
@@ -82,7 +84,7 @@ function Players({ onPm }: { onPm(name: string): void }) {
           const self = u.name === me?.name;
           return (
             <li key={u.id} className={cx('player', sel === u.name && 'open')}>
-              <button className="player-btn" disabled={self} aria-expanded={self ? undefined : sel === u.name} onClick={() => setSel(sel === u.name ? null : u.name)}>
+              <button className="player-btn" disabled={self && u.guest} aria-expanded={self && u.guest ? undefined : sel === u.name} onClick={() => setSel(sel === u.name ? null : u.name)}>
                 <span className={`dot status-${u.status}`} aria-hidden />
                 <span className="grow">
                   {u.name}
@@ -90,22 +92,31 @@ function Players({ onPm }: { onPm(name: string): void }) {
                 </span>
                 <span className="small muted">{presenceText(u.status, seated.has(u.id))}</span>
               </button>
-              {sel === u.name && !self && (
+              {sel === u.name && !(self && u.guest) && (
                 <span className="player-acts">
-                  <button className="btn btn-xs" onClick={() => onPm(u.name)}>
-                    Message
-                  </button>
-                  <button
-                    className="btn btn-xs btn-primary"
-                    disabled={!deck || u.status !== 'idle'}
-                    title={u.status !== 'idle' ? `${u.name} is busy` : 'A 1-on-1 Commander game'}
-                    onClick={() => {
-                      const list = take();
-                      if (list) void call({ t: 'challenge', to: u.name, format: 'commander', deck: list });
-                    }}
-                  >
-                    Challenge
-                  </button>
+                  {!u.guest && (
+                    <Link className="btn btn-xs" to={playerPath(u.name)}>
+                      Profile
+                    </Link>
+                  )}
+                  {!self && (
+                    <>
+                      <button className="btn btn-xs" onClick={() => onPm(u.name)}>
+                        Message
+                      </button>
+                      <button
+                        className="btn btn-xs btn-primary"
+                        disabled={!deck || u.status !== 'idle'}
+                        title={u.status !== 'idle' ? `${u.name} is busy` : 'A 1-on-1 Commander game'}
+                        onClick={() => {
+                          const list = take();
+                          if (list) void call({ t: 'challenge', to: u.name, format: 'commander', deck: list });
+                        }}
+                      >
+                        Challenge
+                      </button>
+                    </>
+                  )}
                 </span>
               )}
             </li>

@@ -1,8 +1,9 @@
-import { REPEAT_WINDOW_DAYS, type GameResult, type GameView, type RatingChange } from '@commandery/shared';
+import { rankOf, REPEAT_WINDOW_DAYS, type GameResult, type GameView, type RatingChange } from '@commandery/shared';
 import { Link } from 'react-router-dom';
 import { DownloadReplay } from '../components/ReplayButtons';
 import { useDeckViewer } from '../components/GameDecks';
 import { Modal } from '../components/Modal';
+import { PlayerLink, RankBadge, rankNews } from '../lib/ratings';
 import { useSession } from '../net/stores';
 import { playerName } from './helpers';
 
@@ -51,14 +52,15 @@ export function GameOver({ view, result, changes, onClose, onRematch, onLeave, s
             group.map((pid, i) => {
               const c = change(pid);
               const d = c ? c.after - c.before : 0;
+              const rank = c && rankOf({ ...c, rating: c.after });
               return (
                 <tr key={pid}>
                   <td>{gi + 1}{group.length > 1 && i === 0 ? ' (tie)' : ''}</td>
-                  <td>{playerName(view, pid)}</td>
+                  <td>{c ? <PlayerLink name={playerName(view, pid)} /> : playerName(view, pid)}</td>
                   <td>
                     {c ? (
                       <span>
-                        {c.before} to {c.after} <span className={d >= 0 ? 'good' : 'bad'}>({d >= 0 ? '+' : ''}{d})</span>
+                        {rank && <RankBadge rank={rank.id} size={14} />}                         {c.before} to {c.after} <span className={d >= 0 ? 'good' : 'bad'}>({d >= 0 ? '+' : ''}{d})</span>
                       </span>
                     ) : (
                       <span className="muted">unrated</span>
@@ -71,6 +73,7 @@ export function GameOver({ view, result, changes, onClose, onRematch, onLeave, s
           )}
         </tbody>
       </table>}
+      {mine && rankNews(mine) && <p className="over-rank">{rankNews(mine)}</p>}
       {mine?.counted != null && (
         <p className="muted small over-repeat">
           For your rating this counted as {mine.counted < 0.01 ? 'less than 1' : Math.round(mine.counted * 100)}% of a game, because you already played rated games with {view.players.length > 2 ? 'some of these players' : 'this player'} in the last {REPEAT_WINDOW_DAYS} days.

@@ -361,6 +361,7 @@ function companionMissing(g: G, o: GameObject, others: GameObject[], doing: 'att
   return undefined;
 }
 
+const LURE = /^(HIDDEN )?All creatures able to block CARDNAME do so\.?\s*$/;
 const MUST_BE_BLOCKED = /^(HIDDEN )?CARDNAME must be blocked if able\.?$/;
 /** "must be blocked by exactly one creature if able" (Nacatl War-Pride): a requirement, so a second blocker isn't allowed either. */
 const EXACTLY_ONE = /^CARDNAME must be blocked by exactly one creature if able\.?$/;
@@ -370,7 +371,7 @@ const EXACTLY_ONE = /^CARDNAME must be blocked by exactly one creature if able\.
  * free creature that can block it, and a creature that "blocks this turn if able" (MustBlock effects and statics) blocks the attacker
  * it must block, or the first one it can. Attackers needing two or more blockers (menace) are left alone.
  */
-function applyBlockRequirements(g: G, attackers: ObjectId[], entries: { id: ObjectId; canBlock: ObjectId[] }[], minBlockers: Record<ObjectId, number>, blocks: { blocker: ObjectId; attacker: ObjectId }[]): void {
+function applyBlockRequirements(g: G, attackers: ObjectId[], entries: { id: ObjectId; canBlock: ObjectId[]; maxBlocks?: number }[], minBlockers: Record<ObjectId, number>, blocks: { blocker: ObjectId; attacker: ObjectId }[]): void {
   // an attacker that left the battlefield before blockers (removed by a trigger at declare-blockers) has no requirements
   attackers = attackers.filter((a) => !!g.obj(a));
   const busy = new Set(blocks.map((b) => b.blocker));
@@ -393,21 +394,34 @@ function applyBlockRequirements(g: G, attackers: ObjectId[], entries: { id: Obje
     const free = entries.filter((x) => !busy.has(x.id) && x.canBlock.includes(a));
     if (have < 2 && have + free.length >= 2) for (const e of free.slice(0, 2 - have)) add(e.id, a);
   }
-  // Lure (509.1c): "All creatures able to block CARDNAME do so."
-  const lures = attackers.filter((a) => chars(g, g.mustObj(a)).keywords.includes('All creatures able to block CARDNAME do so.'));
-  if (lures.length) for (const e of entries) {
-    if (busy.has(e.id)) continue;
-    const a = lures.find((l) => e.canBlock.includes(l));
-    if (a) add(e.id, a);
-  }
-  // "All Walls able to block CARDNAME do so" (MustBeBlockedByAll:Creature.Wall)
-  for (const id of attackers) {
+  // Lure (509.1c): "All creatures able to block CARDNAME do so", and "All Walls able to block CARDNAME do so"
+  // (MustBeBlockedByAll:Creature.Wall). It's a requirement, so it beats whatever else the defender had a blocker doing.
+  const wanted = (b: GameObject, id: ObjectId): boolean => {
     const att = g.mustObj(id);
-    for (const k of chars(g, att).keywords) {
+    return chars(g, att).keywords.some((k) => {
+      if (LURE.test(k)) return true;
       const spec = /^MustBeBlockedByAll:([^:]+)/.exec(k)?.[1];
-      if (!spec) continue;
-      const fc = filterCtxFor(g, att.controller, att);
-      for (const e of entries) { const b = g.obj(e.id); if (!busy.has(e.id) && b && e.canBlock.includes(id) && matchesFilter(fc, spec, b)) add(e.id, id); }
+      return !!spec && matchesFilter(filterCtxFor(g, att.controller, att), spec, b);
+    });
+  };
+  for (const e of entries) {
+    const b = g.obj(e.id);
+    if (!b) continue;
+    // an attacker that needs more blockers than can reach it (menace with one able creature) asks for nothing
+    const lures = e.canBlock.filter((a) => attackers.includes(a) && wanted(b, a) && entries.filter((x) => x.canBlock.includes(a)).length >= (minBlockers[a] ?? 1));
+    if (!lures.length) continue;
+    const mine = () => blocks.filter((x) => x.blocker === e.id);
+    // a creature that can block several keeps as many of them as it is able to
+    const room = e.maxBlocks ?? 1;
+    for (const a of lures) {
+      if (mine().filter((x) => lures.includes(x.attacker)).length >= room) break;
+      if (mine().some((x) => x.attacker === a)) continue;
+      if (mine().length >= room) {
+        const other = mine().find((x) => !lures.includes(x.attacker))!;
+        blocks.splice(blocks.indexOf(other), 1);
+        g.log(`${g.r(e.id)} can't block ${g.r(other.attacker)}: it has to block ${g.r(a)}.`, { kind: 'game' });
+      }
+      add(e.id, a);
     }
   }
   const req = g.s.turnInfo.mustBlock ?? {};

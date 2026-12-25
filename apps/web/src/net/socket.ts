@@ -1,5 +1,5 @@
 // Reconnecting WebSocket client: hello/token resume, rid request/response, ping, dispatch into zustand stores.
-import { unpackSteps, type ClientMsg, type GameInput, type ServerMsg } from '@commandery/shared';
+import { ladderKind, unpackSteps, type ClientMsg, type GameInput, type RatingChange, type ServerMsg } from '@commandery/shared';
 import { getItem, setItem } from '../lib/storage';
 import { addChat, addPm, putReplay, replayKey, useGames, useLobby, useReplays, useSession, useToasts } from './stores';
 import { useSettings } from '../lib/settings';
@@ -22,6 +22,16 @@ export type OutMsg = Distribute<ClientMsg>;
 
 const TOKEN_KEY = 'commandery.token';
 const NAME_KEY = 'commandery.guestName';
+
+/** Your own rating after a rated game, so the top bar is right without signing in again. */
+function keepRating(gameId: string, changes: Record<string, RatingChange>): void {
+  const user = useSession.getState().user;
+  const mine = user && changes[user.id];
+  const view = useGames.getState().games[gameId]?.view;
+  if (!mine || !view) return;
+  const { after: rating, games, seasonGames } = mine;
+  useSession.setState({ user: { ...user, ratings: { ...user.ratings, [view.format]: { ...user.ratings[view.format], [ladderKind(view.players.length)]: { rating, games, seasonGames } } } } });
+}
 
 export function wsUrl(): string {
   const proto = location.protocol === 'https:' ? 'wss' : 'ws';
@@ -287,6 +297,7 @@ class Connection {
       case 'gameOver':
         pacer.flush(msg.gameId);
         useGames.getState().applyOver(msg.gameId, msg.result, msg.ratingChanges);
+        keepRating(msg.gameId, msg.ratingChanges);
         break;
       case 'replay': {
         const key = replayKey(msg.gameId, msg.hideHands);

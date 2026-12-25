@@ -102,7 +102,7 @@ export interface IncomingChallenge {
 }
 export interface LobbyState {
   online: number;
-  users: { id: string; name: string; status: 'idle' | 'playing' | 'queued' }[];
+  users: Extract<ServerMsg, { t: 'lobby' }>['users'];
   tables: TableSummary[];
   games: GameSummary[];
   rooms: Record<string, ChatLine[]>;
