@@ -6,6 +6,11 @@ The shared progress doc mirrors this file: https://claude.ai/artifact/WZYRAqupeA
 ## [Unreleased]
 _Next: owner go-live on a host (see docs/DEPLOY.md), then the next improvement loop._
 
+### Your commander stands out
+- **Your commander has its own place on your board**, bigger than your other cards on every screen and never cut off. Two commanders stand side by side. The place stays when the commander leaves the command zone and says where it is, so your board does not shift.
+- **What it costs right now** stands under the card, with the commander tax and every discount or raise in play already counted.
+- **When you can cast it, it glows gold and gets a Cast button.** Otherwise it says why not: not enough mana, on your turn, main phase only, after the stack. You can also click the card or drag it onto your board.
+
 ### A fairer ladder and tier list
 - **Duels and pods are rated apart.** Two-player games and games of 3 or 4 have their own rating and their own ladder. A rating is marked provisional for its first 10 games.
 - **Trading wins no longer pays.** Only Find a pod and tables that anyone can join can be rated: tables with a password or an invite link only are casual. The first 2 rated games against the same player within 7 days count in full, each further one half as much as the one before, for the winner and the loser. The end screen says when a game counted less.

@@ -40,6 +40,15 @@ describe('planDrop: hand to battlefield', () => {
   });
 });
 
+describe('planDrop: your commander from the command zone', () => {
+  const cmdr = card({ zone: 'command', isCommander: true });
+  it('casts it when the game offers that, and never moves it for free', () => {
+    expect(planDrop({ ...base, obj: cmdr, to: 'battlefield', decision: prio([{ id: 'a1', type: 'cast', card: 'c1' }]) })).toEqual({ kind: 'action', actionId: 'a1' });
+    expect(planDrop({ ...base, obj: cmdr, to: 'battlefield', decision: prio([]) }).kind).toBe('refuse');
+    expect(planDrop({ ...base, obj: cmdr, to: 'battlefield', decision: null }).kind).toBe('refuse');
+  });
+});
+
 describe('planDrop: other moves', () => {
   it('asks before moving a permanent to the graveyard or exile', () => {
     for (const to of ['graveyard', 'exile', 'hand', 'library'] as const) {

@@ -2,7 +2,7 @@
 // GameTable turns the plan into an action, a click, a toast, a confirm dialog or a manual op.
 //
 // Rules:
-// - Hand -> battlefield is "play it": the land drop or cast the game offers, never a free move. If the game offers no way
+// - Hand -> battlefield (and your commander from the command zone) is "play it": the land drop or cast the game offers, never a free move. If the game offers no way
 //   to play the card right now (can't pay, wrong timing, land drop used), say so instead of moving it.
 // - Anything else (battlefield -> graveyard, hand -> exile, ...) is a manual table move. It needs a confirm, except while
 //   you are resolving a manual effect, where moving cards by hand is the point.
@@ -36,7 +36,7 @@ export function planDrop({ obj: o, to, decision: d, readOnly, menuOpen }: DropIn
   if (!o || readOnly || o.zone === to) return { kind: 'none' };
   const name = o.name ?? 'This card';
   const resolving = d?.kind === 'manualResolve';
-  if (o.zone === 'hand' && to === 'battlefield' && !resolving) {
+  if ((o.zone === 'hand' || (o.zone === 'command' && o.isCommander)) && to === 'battlefield' && !resolving) {
     if (d?.kind !== 'priority') return { kind: 'refuse', why: `${name} can't be played now: wait until it's your move.` };
     const mine = d.actions.filter((a) => 'card' in a && a.card === o.id);
     const plays = mine.filter((a) => (a.type === 'playLand' || a.type === 'cast') && !('affordable' in a && a.affordable === false));
