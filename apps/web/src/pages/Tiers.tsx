@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import type { MetaStats, UsageRow } from '@commandery/shared';
+import type { MetaGames, MetaStats, UsageRow } from '@commandery/shared';
 import { Link } from 'react-router-dom';
 import { conn } from '../net/socket';
 import { useSession } from '../net/stores';
@@ -16,6 +16,7 @@ export function TiersPage() {
   const connState = useSession((s) => s.conn);
   const [period, setPeriod] = useState('all');
   const [bracket, setBracket] = useState<number | null>(null);
+  const [games, setGames] = useState<MetaGames>('people');
   const [stats, setStats] = useState<MetaStats | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [tab, setTab] = useState<'commanders' | 'cards' | 'colors'>('commanders');
@@ -26,14 +27,14 @@ export function TiersPage() {
     if (connState !== 'open') return;
     let live = true;
     setErr(null);
-    conn.request<{ t: 'meta'; stats: MetaStats }>({ t: 'getMeta', format: 'commander', period, bracket }).then(
+    conn.request<{ t: 'meta'; stats: MetaStats }>({ t: 'getMeta', format: 'commander', period, bracket, games }).then(
       (m) => live && setStats(m.stats),
       (e) => live && setErr(String(e.message ?? e)),
     );
     return () => {
       live = false;
     };
-  }, [connState, period, bracket]);
+  }, [connState, period, bracket, games]);
 
   const rows = useMemo<UsageRow[]>(() => {
     const src = tab === 'cards' ? (stats?.cards ?? []) : (stats?.commanders ?? []);
@@ -54,6 +55,7 @@ export function TiersPage() {
     <div className="page">
       <h1>Meta and tiers</h1>
       {stats?.simulated && <div className="banner banner-warn">Simulated data: these numbers come from bot-vs-bot games used to seed the site, not from real players.</div>}
+      {stats?.games === 'bots' && !stats.simulated && <div className="banner">Games with at least one bot. Bots play some decks better than others, and a bot game that every person leaves early is not counted, so these win rates say little about play between people.</div>}
       {connState !== 'open' && <div className="banner banner-warn">Connect to the server to load stats.</div>}
       {err && <div className="error-box">{err}</div>}
       <div className="row gap wrap" style={{ marginBottom: 8 }}>
@@ -64,6 +66,13 @@ export function TiersPage() {
             </button>
           ))}
         </div>
+        <label className="row gap small">
+          Games
+          <select className="input" aria-label="Games" value={games} onChange={(e) => setGames(e.target.value as MetaGames)}>
+            <option value="people">Between people</option>
+            <option value="bots">With bots</option>
+          </select>
+        </label>
         <label className="row gap small">
           Period
           <input className="input" aria-label="Period" style={{ width: 110 }} value={period} onChange={(e) => setPeriod(e.target.value.trim() || 'all')} placeholder="all or YYYY-MM" />
@@ -141,14 +150,18 @@ export function TiersPage() {
                   <div className="empty-cta">
                     <strong>No data for these filters yet.</strong>
                     <p className="muted small">
-                      Tiers are built from finished games on this server. A commander is ranked once it has at least 10 games
+                      Tiers are built from finished games {games === 'people' ? 'between people' : 'with bots'} on this server. A commander is ranked once it has at least 10 games
                       {stats && stats.commanders.length ? `; the most played so far has ${Math.max(...stats.commanders.map((c) => c.games))} of 10` : ''}. Try clearing the bracket or period filter, or play a game to add to the data.
-                      {stats?.simulated ? ' Numbers shown with a "Simulated data" banner come from bot-vs-bot games used to seed the site.' : ' If you see a "Simulated data" banner, those numbers come from bot-vs-bot games, not real players.'}
                     </p>
                     <div className="row gap wrap">
                       <Link className="btn btn-primary" to="/">
                         Play a game
                       </Link>
+                      {games === 'people' && (
+                        <button className="btn" onClick={() => setGames('bots')}>
+                          Show games with bots
+                        </button>
+                      )}
                       <a className="btn" href="#tier-help" onClick={(e) => { e.preventDefault(); document.getElementById('tier-help')?.scrollIntoView(); }}>
                         How tiers work
                       </a>
@@ -160,7 +173,7 @@ export function TiersPage() {
           </tbody>
         </table>
       )}
-      <p id="tier-help" className="muted small">Tiers use a Bayesian win rate weighted by games played; only commanders with at least 10 games are ranked. "vs expected" is win rate minus 1/pod size.</p>
+      <p id="tier-help" className="muted small">Tiers use a Bayesian win rate weighted by games played; only commanders with at least 10 games are ranked. Games between people and games with bots are never mixed, and Planechase and Archenemy games are left out. "vs expected" is win rate minus 1/pod size.</p>
     </div>
   );
 }

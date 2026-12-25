@@ -184,7 +184,7 @@ function FindPod({ open, setOpen, pod, setPod, bracket, setBracket, random, setR
           <p className="small muted">
             {random
               ? 'Matches you with real players who also picked random decks. Everyone is dealt a ready-made deck when the game starts. Never touches your rating.'
-              : 'Matches you with real players. The game starts as soon as a pod with compatible decks is waiting.'}
+              : 'Matches you with real players. The game starts as soon as a pod with compatible decks is waiting. Rated for everyone who is signed in to an account.'}
           </p>
           <button
             className="btn btn-primary"
@@ -263,6 +263,7 @@ export function CreateTableDialog({ onClose, random: startRandom = false }: { on
   const fmts = Object.values(FORMATS).filter((f) => f.enabled);
   const f = FORMATS[fmt];
   const random = randomPick && fmt === 'commander'; // the ready-made decks are Commander decks
+  const ratedBlock = random ? 'random battles are casual' : variant ? 'variant games are casual' : access !== 'public' ? 'only tables that anyone can join are rated' : !me?.registered ? 'sign in to an account first' : null;
   const seatOpts = Array.from({ length: f.maxPlayers - f.minPlayers + 1 }, (_, i) => f.minPlayers + i);
   useEffect(() => {
     if (seats > f.maxPlayers || seats < f.minPlayers) setSeats(Math.min(f.maxPlayers, Math.max(f.minPlayers, 4)));
@@ -271,7 +272,7 @@ export function CreateTableDialog({ onClose, random: startRandom = false }: { on
     const list = random ? null : take();
     if (!list && !random) return;
     if (access === 'password' && !pw) return useToasts.getState().push('Enter a password, or pick another access option.', 'error');
-    const ok = await call({ t: 'createTable', format: fmt, title: title.trim() || undefined, maxPlayers: seats, bracket: random ? null : bracket, rated: rated && !random, password: access === 'password' ? pw : undefined, unlisted: access === 'invite', ...(list ? { deck: list } : { randomDecks: true }), ...(variant ? { variant } : {}) });
+    const ok = await call({ t: 'createTable', format: fmt, title: title.trim() || undefined, maxPlayers: seats, bracket: random ? null : bracket, rated: rated && !ratedBlock, password: access === 'password' ? pw : undefined, unlisted: access === 'invite', ...(list ? { deck: list } : { randomDecks: true }), ...(variant ? { variant } : {}) });
     if (ok) onClose();
   };
   return (
@@ -321,10 +322,10 @@ export function CreateTableDialog({ onClose, random: startRandom = false }: { on
           ))}
           {access === 'password' && <input className="input" type="password" placeholder="Table password" aria-label="Table password" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="off" maxLength={64} />}
         </fieldset>
-        <Chips label="Variant" options={[null, ...GAME_VARIANTS] as const} value={variant} onChange={(v) => { setVariant(v as GameVariant | null); if (v) setRated(false); }} fmt={(v) => variantLabel(v as GameVariant | null)} />
+        <Chips label="Variant" options={[null, ...GAME_VARIANTS] as const} value={variant} onChange={(v) => setVariant(v as GameVariant | null)} fmt={(v) => variantLabel(v as GameVariant | null)} />
         {variant && <p className="small muted host-variant-note">{VARIANT_INFO[variant].blurb} Variant games are casual.</p>}
         <label className="row gap check">
-          <input type="checkbox" checked={rated && !random} disabled={!!variant || random} onChange={(e) => setRated(e.target.checked)} /> Rated game (counts for the ladder; adding a bot makes it casual)
+          <input type="checkbox" checked={rated && !ratedBlock} disabled={!!ratedBlock} onChange={(e) => setRated(e.target.checked)} /> Rated game ({ratedBlock ?? 'counts for the ladder; adding a bot makes it casual'})
         </label>
         <div className="host-deck small muted">
           {random ? (

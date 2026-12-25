@@ -1,4 +1,4 @@
-import type { GameResult, GameView } from '@commandery/shared';
+import { REPEAT_WINDOW_DAYS, type GameResult, type GameView, type RatingChange } from '@commandery/shared';
 import { Link } from 'react-router-dom';
 import { DownloadReplay } from '../components/ReplayButtons';
 import { useDeckViewer } from '../components/GameDecks';
@@ -6,7 +6,7 @@ import { Modal } from '../components/Modal';
 import { useSession } from '../net/stores';
 import { playerName } from './helpers';
 
-export function GameOver({ view, result, changes, onClose, onRematch, onLeave, spectator, children, replayId }: { view: GameView; result: GameResult | null; changes: Record<string, { before: number; after: number }> | null; onClose(): void; onRematch?(): void; onLeave?(): void; spectator?: boolean; children?: import('react').ReactNode; replayId?: string }) {
+export function GameOver({ view, result, changes, onClose, onRematch, onLeave, spectator, children, replayId }: { view: GameView; result: GameResult | null; changes: Record<string, RatingChange> | null; onClose(): void; onRematch?(): void; onLeave?(): void; spectator?: boolean; children?: import('react').ReactNode; replayId?: string }) {
   const winner = result?.winner ? playerName(view, result.winner) : null;
   const me = view.players.find((p) => p.id === view.you);
   // everyone who played may see the decks now, also when watching the end or the replay
@@ -23,6 +23,7 @@ export function GameOver({ view, result, changes, onClose, onRematch, onLeave, s
     const name = playerName(view, pid);
     return changes?.[pid] ?? changes?.[name];
   };
+  const mine = me && !spectator ? change(me.id) : undefined;
   const abandoned = !!result?.abandoned;
   /** Stopped by an internal error: the server cannot rebuild it. */
   const broken = abandoned && /aborted/i.test(result?.reason ?? '');
@@ -70,6 +71,11 @@ export function GameOver({ view, result, changes, onClose, onRematch, onLeave, s
           )}
         </tbody>
       </table>}
+      {mine?.counted != null && (
+        <p className="muted small over-repeat">
+          For your rating this counted as {mine.counted < 0.01 ? 'less than 1' : Math.round(mine.counted * 100)}% of a game, because you already played rated games with {view.players.length > 2 ? 'some of these players' : 'this player'} in the last {REPEAT_WINDOW_DAYS} days.
+        </p>
+      )}
       {abandoned && played && (
         <table className="tbl over-tbl">
           <thead>

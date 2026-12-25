@@ -39,7 +39,7 @@ describe('meta from simulated games', () => {
     const r = await seedWith({ cfg: srv.cfg, store: srv.store, adapter: srv.adapter, db: srv.db, log: silentLogger as any }, { games: 60, quiet: true });
     expect(r.finished).toBe(60);
     const c = await TestClient.login(srv);
-    const m = (await c.req({ t: 'getMeta', format: 'commander' })).stats;
+    const m = (await c.req({ t: 'getMeta', format: 'commander', games: 'bots' })).stats;
     expect(m.simulated).toBe(true);
     expect(m.totalGames).toBe(60);
     expect(m.totalDecks).toBeGreaterThanOrEqual(120);
@@ -53,8 +53,11 @@ describe('meta from simulated games', () => {
     expect(m.cards.map((x: any) => x.name)).not.toContain('Wastes'); // basics excluded
     expect(m.colorIdentities[0].identity).toBe('C');
     const month = new Date().toISOString().slice(0, 7);
-    expect((await c.req({ t: 'getMeta', format: 'commander', period: month })).stats.totalGames).toBe(60);
-    expect((await c.req({ t: 'getMeta', format: 'commander', period: '2001-01' })).stats.totalGames).toBe(0);
+    expect((await c.req({ t: 'getMeta', format: 'commander', period: month, games: 'bots' })).stats.totalGames).toBe(60);
+    expect((await c.req({ t: 'getMeta', format: 'commander', period: '2001-01', games: 'bots' })).stats.totalGames).toBe(0);
+    // bot games never reach the default list
+    expect((await c.req({ t: 'getMeta', format: 'commander' })).stats).toMatchObject({ games: 'people', simulated: false, totalGames: 0, commanders: [], cards: [] });
+    expect((await c.req({ t: 'getMeta', format: 'commander', games: 'all' })).code).toBe('invalid');
     expect((await c.req({ t: 'getMeta', format: 'commander', period: 'bogus' })).code).toBe('invalid');
     expect((await c.req({ t: 'getMeta', format: 'commander', bracket: 9 })).code).toBe('invalid');
     await c.close();

@@ -150,8 +150,8 @@ describe('4-client network game', () => {
 
 describe('queue and challenges', () => {
   it('forms a 2-pod from the queue', async () => {
-    const a = await TestClient.login(srv, 'QueueA');
-    const b = await TestClient.login(srv, 'QueueB');
+    const a = await TestClient.login(srv, 'QueueA', { register: true });
+    const b = await TestClient.login(srv, 'QueueB', { register: true });
     const qa = await a.req({ t: 'queue', format: 'commander', podSize: 2, bracket: 2, deck: fixtureDeck() });
     expect(qa).toMatchObject({ t: 'queueStatus', queued: true, podSize: 2 });
     await b.req({ t: 'queue', format: 'commander', podSize: 2, bracket: 2, deck: fixtureDeck('Fixture Commander Two') });

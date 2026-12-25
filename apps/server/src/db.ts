@@ -2,7 +2,7 @@ import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { DatabaseSync as DatabaseSyncT, StatementSync } from 'node:sqlite';
-import type { BotLevel, FormatId, GameResult } from '@commandery/shared';
+import type { BotLevel, FormatId, GameResult, LadderKind } from '@commandery/shared';
 
 const require_ = createRequire(import.meta.url);
 const { DatabaseSync } = require_('node:sqlite') as typeof import('node:sqlite');
@@ -13,7 +13,7 @@ export interface UserRow {
   recovery: string | null;
 }
 export interface SaveRow { key: string; at: number; data: string | null; rev: number }
-export interface RatingRow { user_id: string; format: string; rating: number; games: number; wins: number }
+export interface RatingRow { user_id: string; format: string; kind: LadderKind; rating: number; games: number; wins: number }
 export interface StoredSeat {
   id: string; name: string; bot: boolean; level?: BotLevel; userId?: string; preconId?: string;
   deck: { name: string; format: FormatId; commanders: string[]; cards: { name: string; count: number }[] };
@@ -24,7 +24,11 @@ export interface GameRow {
   started_at: number; ended_at: number | null; simulated: number; aborted: number; private: number;
   /** Git commit of the server that ran it ('' when unknown). */
   build: string;
+  /** How many seats were bots. */
+  bots: number;
 }
+/** What the statistics need of a finished game. */
+export interface MetaGameRow { seats: string; winner: string | null; simulated: number }
 
 const MIGRATIONS: string[] = [
   `CREATE TABLE users (
@@ -65,6 +69,17 @@ const MIGRATIONS: string[] = [
      user_id TEXT NOT NULL, key TEXT NOT NULL, at INTEGER NOT NULL, data TEXT, rev INTEGER NOT NULL, PRIMARY KEY (user_id, key)
    ) WITHOUT ROWID;
    CREATE UNIQUE INDEX saves_rev ON saves(user_id, rev);`,
+  // Duels and pods are rated apart: ratings from before become pod ratings. Statistics tell games with bots from games between people.
+  `CREATE TABLE ratings2 (
+     user_id TEXT NOT NULL, format TEXT NOT NULL, kind TEXT NOT NULL, rating REAL NOT NULL, games INTEGER NOT NULL DEFAULT 0, wins INTEGER NOT NULL DEFAULT 0,
+     PRIMARY KEY (user_id, format, kind)
+   );
+   INSERT INTO ratings2(user_id,format,kind,rating,games,wins) SELECT user_id, format, 'pod', rating, games, wins FROM ratings;
+   DROP TABLE ratings;
+   ALTER TABLE ratings2 RENAME TO ratings;
+   CREATE INDEX ratings_ladder ON ratings(format, kind, rating DESC);
+   ALTER TABLE games ADD COLUMN bots INTEGER NOT NULL DEFAULT 0;
+   UPDATE games SET bots = (SELECT COUNT(*) FROM json_each(games.seats) WHERE json_extract(value, '$.bot'));`,
 ];
 
 export class Db {
@@ -245,29 +260,36 @@ export class Db {
   ratingsFor(userId: string): RatingRow[] {
     return this.st('SELECT * FROM ratings WHERE user_id = ?').all(userId) as unknown as RatingRow[];
   }
-  rating(userId: string, format: string): RatingRow | undefined {
-    return this.st('SELECT * FROM ratings WHERE user_id=? AND format=?').get(userId, format) as RatingRow | undefined;
+  rating(userId: string, format: string, kind: LadderKind): RatingRow | undefined {
+    return this.st('SELECT * FROM ratings WHERE user_id=? AND format=? AND kind=?').get(userId, format, kind) as RatingRow | undefined;
   }
-  upsertRating(userId: string, format: string, rating: number, gamesDelta: number, winsDelta: number): void {
+  upsertRating(userId: string, format: string, kind: LadderKind, rating: number, gamesDelta: number, winsDelta: number): void {
     if (!this.userById(userId)) return; // deleted their account while the game was still running
     this.st(
-      `INSERT INTO ratings(user_id,format,rating,games,wins) VALUES (?,?,?,?,?)
-       ON CONFLICT(user_id,format) DO UPDATE SET rating=excluded.rating, games=games+excluded.games, wins=wins+excluded.wins`,
-    ).run(userId, format, rating, gamesDelta, winsDelta);
+      `INSERT INTO ratings(user_id,format,kind,rating,games,wins) VALUES (?,?,?,?,?,?)
+       ON CONFLICT(user_id,format,kind) DO UPDATE SET rating=excluded.rating, games=games+excluded.games, wins=wins+excluded.wins`,
+    ).run(userId, format, kind, rating, gamesDelta, winsDelta);
   }
-  ladder(format: string, limit: number): { user_id: string; name: string; rating: number; games: number; wins: number }[] {
+  /** Rated games both players finished after `sinceMs`, in any format and pod size, not counting `exceptId`. */
+  ratedGamesBetween(a: string, b: string, sinceMs: number, exceptId: string): number {
+    return (this.st(
+      `SELECT COUNT(*) AS n FROM game_players x JOIN game_players y ON y.game_id = x.game_id AND y.user_id = ? JOIN games g ON g.id = x.game_id
+       WHERE x.user_id = ? AND x.ended_at > ? AND g.rated = 1 AND g.id <> ?`,
+    ).get(b, a, sinceMs, exceptId) as { n: number }).n;
+  }
+  ladder(format: string, kind: LadderKind, limit: number): { user_id: string; name: string; rating: number; games: number; wins: number }[] {
     return this.st(
       `SELECT r.user_id, u.name, r.rating, r.games, r.wins FROM ratings r JOIN users u ON u.id = r.user_id
-       WHERE r.format = ? AND u.registered = 1 AND r.games > 0 ORDER BY r.rating DESC, r.games DESC LIMIT ?`,
-    ).all(format, limit) as unknown as { user_id: string; name: string; rating: number; games: number; wins: number }[];
+       WHERE r.format = ? AND r.kind = ? AND u.registered = 1 AND r.games > 0 ORDER BY r.rating DESC, r.games DESC LIMIT ?`,
+    ).all(format, kind, limit) as unknown as { user_id: string; name: string; rating: number; games: number; wins: number }[];
   }
 
   // ------------------------------------------------------------ games ----
   insertGame(g: Omit<GameRow, 'inputs' | 'result' | 'ended_at' | 'aborted' | 'private'>): void {
     this.st(
-      `INSERT INTO games(id,format,rated,bracket,pod_size,seed,engine,engine_version,card_db_version,seats,config,inputs,result,started_at,ended_at,simulated,aborted,build)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,'[]',NULL,?,NULL,?,0,?)`,
-    ).run(g.id, g.format, g.rated, g.bracket, g.pod_size, g.seed, g.engine, g.engine_version, g.card_db_version, g.seats, g.config, g.started_at, g.simulated, g.build);
+      `INSERT INTO games(id,format,rated,bracket,pod_size,seed,engine,engine_version,card_db_version,seats,config,inputs,result,started_at,ended_at,simulated,aborted,build,bots)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,'[]',NULL,?,NULL,?,0,?,?)`,
+    ).run(g.id, g.format, g.rated, g.bracket, g.pod_size, g.seed, g.engine, g.engine_version, g.card_db_version, g.seats, g.config, g.started_at, g.simulated, g.build, g.bots);
   }
   saveInputs(id: string, inputsJson: string): void {
     this.st('UPDATE games SET inputs=? WHERE id=?').run(inputsJson, id);
@@ -298,14 +320,18 @@ export class Db {
        WHERE ended_at > ? AND simulated=0 AND result IS NOT NULL AND instr(seats, ?) > 0 ORDER BY ended_at DESC LIMIT ?`,
     ).all(sinceMs, `"userId":${JSON.stringify(userId)}`, limit) as unknown as Omit<GameRow, 'inputs'>[];
   }
-  /** Finished, non-aborted games for the meta aggregation. */
-  finishedGames(format: string, fromMs: number | null, toMs: number | null, bracket: number | null): GameRow[] {
-    let sql = 'SELECT * FROM games WHERE format=? AND ended_at IS NOT NULL AND aborted=0 AND result IS NOT NULL';
+  /**
+   * Finished, non-aborted games for the statistics, one at a time and without their inputs. Planechase and Archenemy are left out:
+   * the archenemy plays one against all, so nobody there wins one game in N.
+   */
+  finishedGames(format: string, fromMs: number | null, toMs: number | null, bracket: number | null, withBots: boolean): IterableIterator<MetaGameRow> {
+    let sql = `SELECT seats, json_extract(result,'$.winner') AS winner, simulated FROM games
+      WHERE format=? AND ended_at IS NOT NULL AND aborted=0 AND result IS NOT NULL AND json_extract(config,'$.variant') IS NULL AND bots ${withBots ? '> 0' : '= 0'}`;
     const args: (string | number)[] = [format];
     if (fromMs !== null) { sql += ' AND ended_at >= ?'; args.push(fromMs); }
     if (toMs !== null) { sql += ' AND ended_at < ?'; args.push(toMs); }
     if (bracket !== null) { sql += ' AND bracket = ?'; args.push(bracket); }
-    return this.raw.prepare(sql).all(...args) as unknown as GameRow[];
+    return this.raw.prepare(sql).iterate(...args) as unknown as IterableIterator<MetaGameRow>;
   }
   // ----------------------------------------------------- card reports ----
   /** Stores a gzipped report and drops the oldest beyond `keep`. Returns its number. */

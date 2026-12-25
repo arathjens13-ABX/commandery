@@ -1,4 +1,4 @@
-import { slugify, type FormatId, type MetaStats, type UsageRow } from '@commandery/shared';
+import { slugify, type FormatId, type MetaGames, type MetaStats, type UsageRow } from '@commandery/shared';
 import type { Db, StoredSeat } from './db.js';
 import type { CardStore } from './cards/store.js';
 
@@ -40,22 +40,22 @@ export function assignTiers(rows: (UsageRow & { _exp: number })[]): void {
   });
 }
 
-export function computeMeta(db: Db, store: CardStore, format: FormatId, period: string, bracket: number | null): MetaStats {
+export function computeMeta(db: Db, store: CardStore, format: FormatId, period: string, bracket: number | null, games: MetaGames = 'people'): MetaStats {
   const range = periodRange(period) ?? { from: null, to: null };
-  const rows = db.finishedGames(format, range.from, range.to, bracket);
   const cmd = new Map<string, Agg>();
   const cards = new Map<string, Agg>();
   const ids = new Map<string, Agg>();
+  let totalGames = 0;
   let totalDecks = 0;
   let simulated = false;
-  for (const g of rows) {
+  for (const g of db.finishedGames(format, range.from, range.to, bracket, games === 'bots')) {
+    totalGames++;
     const seats = JSON.parse(g.seats) as StoredSeat[];
-    const winner = (JSON.parse(g.result ?? '{}') as { winner?: string | null }).winner ?? null;
     if (g.simulated) simulated = true;
     const exp = 1 / Math.max(2, seats.length);
     for (const s of seats) {
       totalDecks++;
-      const win = s.id === winner;
+      const win = s.id === g.winner;
       const cnames = store.commanderNames({ ...s.deck, format: s.deck.format }).slice().sort();
       bump(cmd, cnames.join(' + '), cnames.join(' + '), win, exp);
       bump(ids, store.identityOf(s.deck.commanders), store.identityOf(s.deck.commanders), win, exp);
@@ -90,7 +90,7 @@ export function computeMeta(db: Db, store: CardStore, format: FormatId, period: 
     return rest;
   };
   return {
-    format, period, bracket, totalGames: rows.length, totalDecks,
+    format, period, bracket, games, totalGames, totalDecks,
     commanders: commanders.map(strip) as UsageRow[],
     cards: cardRows.map(strip) as UsageRow[],
     colorIdentities: [...ids.values()]
@@ -104,11 +104,11 @@ export function computeMeta(db: Db, store: CardStore, format: FormatId, period: 
 export class MetaService {
   private cache = new Map<string, { at: number; stats: MetaStats }>();
   constructor(private db: Db, private store: CardStore, private ttlMs: number) {}
-  get(format: FormatId, period: string, bracket: number | null): MetaStats {
-    const key = `${format}|${period}|${bracket}`;
+  get(format: FormatId, period: string, bracket: number | null, games: MetaGames): MetaStats {
+    const key = `${format}|${period}|${bracket}|${games}`;
     const hit = this.cache.get(key);
     if (hit && Date.now() - hit.at < this.ttlMs) return hit.stats;
-    const stats = computeMeta(this.db, this.store, format, period, bracket);
+    const stats = computeMeta(this.db, this.store, format, period, bracket, games);
     this.cache.set(key, { at: Date.now(), stats });
     if (this.cache.size > 200) this.cache.delete(this.cache.keys().next().value as string);
     return stats;

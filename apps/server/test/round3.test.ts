@@ -135,20 +135,6 @@ describe('rated games that end very early', () => {
   });
 });
 
-describe('loss-only rating (early end after one full round)', () => {
-  it('losers lose, the winner gains nothing', async () => {
-    const { applyRatings } = await import('../src/ladder.js');
-    const rows = new Map<string, number>();
-    const db: any = { rating: (id: string) => (rows.has(id) ? { rating: rows.get(id)! } : undefined), upsertRating: (id: string, _f: string, r: number) => rows.set(id, r) };
-    const res: any = { winner: 'a', placements: [['a'], ['b']], turns: 3, reason: 'x' };
-    const out = applyRatings(db, 'commander', ['a', 'b'], res, true);
-    expect(out.a).toEqual({ before: 1000, after: 1000 });
-    expect(out.b!.after).toBeLessThan(1000);
-    const full = applyRatings({ ...db, rating: () => undefined }, 'commander', ['a', 'b'], res, false);
-    expect(full.a!.after).toBeGreaterThan(1000);
-  });
-});
-
 describe('guest names', () => {
   it('a returning guest without a valid session gets their old name back once the old guest is idle and offline', async () => {
     const a = await TestClient.login(srv, 'Wanderer');

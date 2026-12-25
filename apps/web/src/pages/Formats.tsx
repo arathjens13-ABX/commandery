@@ -1,4 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { useLocation } from 'react-router-dom';
+import { PROVISIONAL_GAMES, REPEAT_FREE, REPEAT_WINDOW_DAYS } from '@commandery/shared';
 import { useBanlists, useBrackets } from '../lib/data';
 
 const BRACKET_INFO: { n: number; name: string; blurb: string; rules: string[] }[] = [
@@ -35,6 +37,7 @@ const BRACKET_INFO: { n: number; name: string; blurb: string; rules: string[] }[
 ];
 
 export function FormatsPage() {
+  const { hash } = useLocation();
   const brackets = useBrackets();
   const lists = useBanlists();
   const [q, setQ] = useState('');
@@ -42,6 +45,11 @@ export function FormatsPage() {
     const k = q.trim().toLowerCase();
     return (lists.data?.commander.banned ?? []).filter((n) => !k || n.toLowerCase().includes(k));
   }, [lists.data, q]);
+  // Links such as /formats#rated-games: go there once the lists above it are in.
+  const ready = !!brackets.data && !!lists.data;
+  useEffect(() => {
+    if (hash && ready) document.getElementById(hash.slice(1))?.scrollIntoView();
+  }, [hash, ready]);
   return (
     <div className="page prose">
       <h1>Formats and brackets</h1>
@@ -149,7 +157,16 @@ export function FormatsPage() {
       <section id="rated-games">
         <h2>Rated games and the ladder</h2>
         <p>
-          Only games between human players are rated (tables with bots and practice games never are). To keep the ladder honest, a rated game counts only once every player has had at least 4 turns of their own.
+          Only games between human players with an account are rated. Find a pod is always rated, and so are tables hosted as rated, which anyone can join. Tables with bots, private tables (password or invite link), challenges, variants and random battles are casual.
+        </p>
+        <p>
+          Two-player games (duels) and games of three or four (pods) have separate ratings and ladders. Everyone starts at 1000, and a rating is provisional for its first {PROVISIONAL_GAMES} games.
+        </p>
+        <p>
+          Playing the same people over and over counts less and less: your first {REPEAT_FREE} rated games against a player within {REPEAT_WINDOW_DAYS} days count in full, and each one after that half as much as the one before, for wins and losses alike.
+        </p>
+        <p>
+          To keep the ladder honest, a rated game counts only once every player has had at least 4 turns of their own.
           If it ends sooner (for example somebody concedes right away) it is recorded as <strong>unrated</strong>. The one exception: if at least one full round was played and somebody concedes, the players who lost still take their rating loss, but the winner gains nothing.
         </p>
       </section>
