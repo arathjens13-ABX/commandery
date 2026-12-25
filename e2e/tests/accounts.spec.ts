@@ -1,6 +1,6 @@
 // Accounts: decks and settings that follow a player, password change, recovery code, deleting the account.
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
-import { cardsLoaded, mockArt, startPracticeGame, watchErrors } from './helpers';
+import { cardsLoaded, confirmDialog, mockArt, startPracticeGame, watchErrors } from './helpers';
 
 const COMPUTER = { width: 1440, height: 900 };
 const PHONE = { width: 390, height: 844 };
@@ -267,7 +267,7 @@ test('logging out during a game is refused, and works after conceding', async ({
   const concede = page.getByRole('button', { name: 'Concede' }).first();
   if (!(await concede.isVisible())) await page.getByRole('button', { name: 'Menu', exact: true }).click();
   await concede.click();
-  await page.getByRole('button', { name: 'Confirm', exact: true }).click();
+  await confirmDialog(page);
   await expect(page.getByRole('dialog', { name: 'Game over' })).toBeVisible();
   await openSettings(page);
   await page.locator('.account-panel').getByRole('button', { name: 'Log out' }).click();

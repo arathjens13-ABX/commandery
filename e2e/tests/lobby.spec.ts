@@ -1,6 +1,6 @@
 // The lobby on small screens and the online list, in a real browser.
 import { expect, test, type Page } from '@playwright/test';
-import { decision, mockArt, startPracticeGame, watchErrors } from './helpers';
+import { confirmDialog, decision, mockArt, startPracticeGame, watchErrors } from './helpers';
 
 async function noSideScroll(page: Page) {
   const [sw, w] = await page.evaluate(() => [document.documentElement.scrollWidth, window.innerWidth]);
@@ -147,7 +147,7 @@ test('play again: a new game against the same bot, with the same decks and level
   const concede = page.getByRole('button', { name: 'Concede' }).first();
   if (!(await concede.isVisible())) await page.getByRole('button', { name: 'Menu', exact: true }).click();
   await concede.click();
-  await page.getByRole('button', { name: 'Confirm', exact: true }).click();
+  await confirmDialog(page);
   await page.getByRole('dialog', { name: 'Game over' }).getByRole('button', { name: 'Back to lobby' }).click();
   await page.evaluate(() => localStorage.setItem('commandery.botLevel', 'hard'));
   await page.reload();
@@ -163,7 +163,7 @@ test('play again: a new game against the same bot, with the same decks and level
   await decision(page).getByRole('button', { name: /^Keep hand/ }).click();
   if (!(await concede.isVisible())) await page.getByRole('button', { name: 'Menu', exact: true }).click();
   await concede.click();
-  await page.getByRole('button', { name: 'Confirm', exact: true }).click();
+  await confirmDialog(page);
   await page.getByRole('dialog', { name: 'Game over' }).getByRole('button', { name: 'Back to lobby' }).click();
   await expect(page.locator('.my-game')).toHaveCount(2);
   await expect(row).toContainText('vs 1 easy bot');

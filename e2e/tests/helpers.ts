@@ -12,12 +12,18 @@ export async function mockArt(page: Page): Promise<void> {
 /** Collects page errors and console errors; assert it is empty at the end of a test. */
 export function watchErrors(page: Page): string[] {
   const errs: string[] = [];
-  page.on('pageerror', (e) => errs.push(`pageerror: ${e.message}`));
+  // WebKit words a download that is cut off by leaving the page like a refused one. A real refusal shows in Chromium and Firefox too.
+  const webkit = page.context().browser()?.browserType().name() === 'webkit';
+  const add = (t: string) => { if (!(webkit && /due to access control checks/.test(t))) errs.push(t); };
+  page.on('pageerror', (e) => add(`pageerror: ${e.message}`));
   page.on('console', (m) => {
-    if (m.type() === 'error') errs.push(`console: ${m.text()}`);
+    if (m.type() === 'error') add(`console: ${m.text()}`);
   });
   return errs;
 }
+
+/** Says yes in the "are you sure" window. The decision panel can have a Confirm of its own, and a slow machine needs a while. */
+export const confirmDialog = (page: Page) => page.getByRole('dialog').getByRole('button', { name: 'Confirm', exact: true }).click({ timeout: 30_000 });
 
 /** The card list has arrived. Wait for it before leaving a page: WebKit logs an error for a download that is cut off. */
 export const cardsLoaded = (page: Page) => expect(page.locator('html')).toHaveAttribute('data-cards', 'ready', { timeout: 30_000 });
