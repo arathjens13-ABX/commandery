@@ -42,7 +42,6 @@ test('a rated game shows on both pages, and every name leads there', async ({ br
   await expect(heading(a, ann)).toBeVisible();
 
   for (const p of [a, b]) {
-    await cardsLoaded(p);
     await p.goto('/');
     await cardsLoaded(p);
   }
