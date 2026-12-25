@@ -6,6 +6,9 @@ The shared progress doc mirrors this file: https://claude.ai/artifact/WZYRAqupeA
 ## [Unreleased]
 _Next: owner go-live on a host (see docs/DEPLOY.md), then the next improvement loop._
 
+### Why did that trigger twice?
+- **The log and the stack say it.** "Old Gnawbone triggers 2 times because of Felix Five-Boots" names the card that adds triggers; "triggers 2 times, for Old Gnawbone and Grizzly Bears" names the cards that each set it off. Both at once are told apart. Cards drawn in secret and face-down cards are never named.
+
 ### Player pages, ranks and seasons
 - **Every account has a page**: rating and rank for duels and pods, past seasons, most played commanders and the last 10 games with the rating each one won or cost. Games with people and games with bots are apart. Click a name on the ladder, at a table, in the online list or on the end screen, look someone up on the Ladder page, or click your own name at the top.
 - Games at tables with a password count in the totals, but only the people who played them see them listed. Guests have no page; registering brings their games along.

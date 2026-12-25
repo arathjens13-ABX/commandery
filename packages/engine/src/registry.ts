@@ -110,6 +110,8 @@ export interface StaticCtx {
   controller: PlayerId;
   st: ScriptAbility;
   svars: Record<string, string>;
+  /** the name of the card behind an Effect-created static, whose `source` can be a stand-in */
+  from?: string;
   /** remembered objects of an Effect-created static (Card.IsRemembered) */
   remembered?: string[];
 }
