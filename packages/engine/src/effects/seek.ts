@@ -3,11 +3,12 @@ import { registerEffect } from '../registry.js';
 import { moveObject } from '../ops.js';
 import { matchesFilter, filterCtxOf } from '../filters.js';
 import { emit } from '../events.js';
+import { resolveDefined } from '../defined.js';
 import { num, playersOf } from './util.js';
 import type { PlayerId } from '@commandery/shared';
 
 registerEffect('Seek', {
-  handledParams: ['Type', 'Types', 'Num', 'Defined', 'RememberFound', 'ImprintFound'],
+  handledParams: ['Type', 'Types', 'Num', 'Defined', 'RememberFound', 'ImprintFound', 'DefinedCards'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;
@@ -17,8 +18,10 @@ registerEffect('Seek', {
     const fc = filterCtxOf(ctx);
     for (const pid of who) {
       let found = 0;
+      // "from among the top ten cards of your library"
+      const among = p.DefinedCards ? new Set(resolveDefined(ctx, p.DefinedCards).objects.map((o) => o.id)) : undefined;
       for (const spec of specs) {
-        const pool = g.inZone('library', pid).filter((o) => matchesFilter(fc, spec, o));
+        const pool = g.inZone('library', pid).filter((o) => (!among || among.has(o.id)) && matchesFilter(fc, spec, o));
         if (!pool.length) continue;
         const moved = yield* moveObject(g, pool[g.int(pool.length)].id, 'hand', {});
         if (!moved) continue;

@@ -17,7 +17,7 @@ import { describeFilter } from '../text.js';
 import { imprintMoved } from './changeZone.js';
 
 registerEffect('Dig', {
-  handledParams: ['RandomChange', 'StaticEffect', 'PrimaryPrompt', 'Chooser', 'Choser', 'SetChosenPlayer', 'DigNum', 'ChangeNum', 'ChangeValid', 'DestinationZone', 'DestinationZone2', 'LibraryPosition', 'LibraryPosition2', 'Reveal', 'RestRandomOrder', 'Optional', 'Defined', 'ValidTgts', 'Mandatory', 'NoReveal', 'SelectPrompt', 'AnyNumber', 'ForceRevealToController', 'RememberRevealed', 'RememberChanged', 'Tapped', 'Imprint', 'ExileFaceDown', 'LinkToSource', 'WithMayLook', 'SkipReorder', 'NoLooking', 'OptionalAbilityPrompt', 'PromptToSkipOptionalAbility', 'WithTotalCMC', 'WithDifferentPowers', 'Attacking', 'FaceDown', 'FaceDownPower', 'FaceDownToughness', 'FaceDownSetType', 'GainControl', 'RevealOptional', 'ExileWithCounters', 'DestZone2Optional', 'FromBottom', 'WithCounters', 'ForceReveal', 'DefinedExiler', 'ForEachColorPair', 'RememberMovedToZone'],
+  handledParams: ['ForgetOtherRemembered', 'ImprintRevealed', 'RandomChange', 'StaticEffect', 'PrimaryPrompt', 'Chooser', 'Choser', 'SetChosenPlayer', 'DigNum', 'ChangeNum', 'ChangeValid', 'DestinationZone', 'DestinationZone2', 'LibraryPosition', 'LibraryPosition2', 'Reveal', 'RestRandomOrder', 'Optional', 'Defined', 'ValidTgts', 'Mandatory', 'NoReveal', 'SelectPrompt', 'AnyNumber', 'ForceRevealToController', 'RememberRevealed', 'RememberChanged', 'Tapped', 'Imprint', 'ExileFaceDown', 'LinkToSource', 'WithMayLook', 'SkipReorder', 'NoLooking', 'OptionalAbilityPrompt', 'PromptToSkipOptionalAbility', 'WithTotalCMC', 'WithDifferentPowers', 'Attacking', 'FaceDown', 'FaceDownPower', 'FaceDownToughness', 'FaceDownSetType', 'GainControl', 'RevealOptional', 'ExileWithCounters', 'DestZone2Optional', 'FromBottom', 'WithCounters', 'ForceReveal', 'DefinedExiler', 'ForEachColorPair', 'RememberMovedToZone'],
   aiKind: 'draw',
   *resolve(ctx, ab) {
     const g = ctx.g;
@@ -105,6 +105,9 @@ registerEffect('Dig', {
           if (m && p.ExileWithCounters && m.zone === 'exile') { m.counters[counterKey(p.ExileWithCounters)] = (m.counters[counterKey(p.ExileWithCounters)] ?? 0) + 1; g.touch(); }
         }
       }
+      // ForgetOtherRemembered$: only what this dig moves stays remembered
+      if (p.ForgetOtherRemembered === 'True') ctx.remembered.length = 0;
+      if (p.ImprintRevealed === 'True') for (const o of top) if (!ctx.imprinted.includes(o.id)) ctx.imprinted.push(o.id);
       const shown: string[] = [];
       for (const o of picked) {
         const ctl = dest === 'battlefield' ? (p.GainControl === 'True' ? ctx.controller : pl) : undefined;

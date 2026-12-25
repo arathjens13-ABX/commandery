@@ -146,3 +146,8 @@ export function onlyTargetedPlayers<T extends GameObject>(ctx: Ctx, ab: ScriptAb
   if (!players.size) return objs;
   return objs.filter((o) => players.has(o.zone === 'battlefield' ? o.controller : o.owner));
 }
+
+/** Chooser$ <Defined>: the player who makes the pick on an effect's line (otherwise its controller). */
+export function chooserOf(ctx: Ctx, ab: { params: Record<string, string | undefined> }): PlayerId {
+  return ab.params.Chooser ? resolveDefined(ctx, ab.params.Chooser).players[0] ?? ctx.controller : ctx.controller;
+}

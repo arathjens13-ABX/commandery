@@ -111,6 +111,8 @@ registerEffect('ChooseCard', {
       if (ctx.source && max === 1) ctx.source.chosen.card = chosen[0].id;
       if (ctx.source && max > 1 && !several) ctx.source.chosen.cards = chosen.map((o) => o.id);
       if (ctx.source && several) ctx.source.chosen.cards = [...(ctx.source.chosen.cards ?? []), ...chosen.map((o) => o.id)];
+      // ForgetOtherRemembered$: only what is chosen now stays remembered
+      if (p.ForgetOtherRemembered === 'True') ctx.remembered.length = 0;
       if (p.RememberChosen === 'True') for (const o of chosen) if (!ctx.remembered.includes(o.id)) ctx.remembered.push(o.id);
       if (p.ImprintChosen === 'True') for (const o of chosen) if (!ctx.imprinted.includes(o.id)) ctx.imprinted.push(o.id);
       // ForgetChosen$ True (The Mimeoplasm): the chosen card is no longer remembered

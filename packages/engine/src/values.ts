@@ -1,5 +1,6 @@
 // Value expression evaluator: ints, X, SVar refs, `Count$...`, `Targeted$CardPower`, ..., with `/Plus.N` style math suffixes.
 // Evaluators are registered with registerValue('Count$Valid', fn). Unknown expression => throws UnsupportedValue.
+import { stepMatches } from './phases.js';
 import type { GameObject } from './state.js';
 import type { G } from './core.js';
 import type { Ctx } from './registry.js';
@@ -288,6 +289,9 @@ export function conditionOk(ctx: Ctx, p: Record<string, string>, prefix = ''): b
   if (prefix !== '' && p.ConditionOptionalPaid !== undefined && optionalPaid(ctx) !== (p.ConditionOptionalPaid === 'True')) return false;
   // "that player: if it's an opponent's turn" (Fevered Visions)
   if (prefix !== '' && p.ConditionOpponentTurn === 'True' && !g.opponents(you).includes(g.s.activePlayer)) return false;
+  // "if it's your turn" / "if you cast this spell during your main phase" (Addendum)
+  if (prefix !== '' && p.ConditionPlayerTurn !== undefined && (g.s.activePlayer === you) !== (p.ConditionPlayerTurn === 'True')) return false;
+  if (prefix !== '' && p.ConditionPhases && !stepMatches(p.ConditionPhases, g.s.step)) return false;
   // "create a token of the chosen color" (Sarpadian Empires)
   if (prefix !== '' && p.ConditionChosenColor && (ctx.source ?? ctx.sourceLki?.obj)?.chosen.color !== COLOR_LETTER[p.ConditionChosenColor.toLowerCase()]) return false;
   // "unless either one is a color the other isn't" (Dead Ringers)

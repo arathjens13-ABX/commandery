@@ -2,7 +2,7 @@ import { queryStatic } from '../statics.js';
 import { registerEffect, getEffect } from '../registry.js';
 import { chars } from '../characteristics.js';
 import { addCounters, removeCounters } from '../ops.js';
-import { subjects, num, remember, rememberNumber, chooseCards, onlyTargetedPlayers } from './util.js';
+import { subjects, num, remember, rememberNumber, chooseCards, chooserOf, onlyTargetedPlayers } from './util.js';
 import { counterKey, evalNum } from '../values.js';
 import { emit } from '../events.js';
 import { resolveDefined } from '../defined.js';
@@ -267,19 +267,20 @@ registerEffect('PutCounter', {
     const p = ab.params;
     // "Distribute N +1/+1 counters among any number of creatures you control" / "put a counter on each of up to N creatures"
     if (p.Choices) {
+      const who = chooserOf(ctx, ab);
       const fc = filterCtxFor(g, ctx.controller, ctx.source ?? ctx.sourceLki?.obj, ctx.svars); fc.event = ctx.event;
       fc.remembered = ctx.remembered; fc.imprinted ??= ctx.imprinted; fc.targets = ctx.targets; fc.x = ctx.x; fc.scratch = ctx.scratch;
       const pool = g.inZone('battlefield').filter((o) => matchesFilter(fc, p.Choices!, o));
       const max = p.ChoiceAmount !== undefined ? (p.ChoiceAmount === 'Any' ? pool.length : evalNum(ctx, p.ChoiceAmount)) : 1;
       // "You may put two +1/+1 counters on a creature you control" (Find // Finality): ChoiceOptional allows none
       const min = p.ChoiceOptional === 'True' ? 0 : p.MinChoiceAmount !== undefined ? evalNum(ctx, p.MinChoiceAmount) : max;
-      const picked = yield* chooseCards(ctx, ctx.controller, pool, Math.min(min, pool.length), Math.min(max, pool.length), p.ChoiceTitle ?? `${ctx.sourceName}: choose where to put the counters`);
+      const picked = yield* chooseCards(ctx, who, pool, Math.min(min, pool.length), Math.min(max, pool.length), p.ChoiceTitle ?? `${ctx.sourceName}: choose where to put the counters`);
       if (!picked.length) return;
       const amounts = new Map<string, number>();
       if (p.DividedAsYouChoose !== undefined && picked.length > n) {
         picked.forEach((o, i) => amounts.set(o.id, i < n ? 1 : 0));
       } else if (p.DividedAsYouChoose !== undefined && picked.length > 1) {
-        const resp = yield { kind: 'distribute', player: ctx.controller, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: divide ${n} counters`, total: n, targets: picked.map((o) => ({ ref: { kind: 'object', id: o.id } as TargetRef, min: Math.min(1, n) })) } as never;
+        const resp = yield { kind: 'distribute', player: who, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: divide ${n} counters`, total: n, targets: picked.map((o) => ({ ref: { kind: 'object', id: o.id } as TargetRef, min: Math.min(1, n) })) } as never;
         const r = resp as { kind: string; amounts?: { ref: TargetRef; amount: number }[] };
         if (r.kind === 'distribute' && r.amounts) for (const x of r.amounts) amounts.set(x.ref.id, Math.max(0, x.amount));
         else { let rest = n; for (const o of picked) { const k = Math.min(1, rest); amounts.set(o.id, k); rest -= k; } amounts.set(picked[0].id, (amounts.get(picked[0].id) ?? 0) + rest); }

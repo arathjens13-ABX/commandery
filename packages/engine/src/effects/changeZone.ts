@@ -216,6 +216,7 @@ function* moveAllInner(ctx: Ctx, ab: ScriptAbility, objs: GameObject[], dest: Zo
       // "Return that creature to your hand at the beginning of the next end step" (Ilharg)
       if (to === 'battlefield' && ab.params.AtEOT && moved.zone === 'battlefield') atNextEndStep(ctx, [moved.id], ab.params.AtEOT);
       if (ab.params.RememberChanged === 'True') ctx.remembered.push(moved.id);
+      if (ab.params.ForgetChanged === 'True') { const at = ctx.remembered.indexOf(o.id); if (at >= 0) ctx.remembered.splice(at, 1); }
       imprintMoved(ctx, ab, moved);
       // "exile it instead": exiled with the card that made the effect (Rod of Absorption, River Song's Diary), for its "exiled with" ability
       if (ab.params.ExiledWithEffectSource === 'True' && moved.zone === 'exile' && ctx.source) { const L = (ctx.source.linked ??= []); if (!L.includes(moved.id)) L.push(moved.id); g.touch(); }
@@ -248,7 +249,7 @@ const LAND_TYPES = new Set(['Plains', 'Island', 'Swamp', 'Mountain', 'Forest', '
 const PARAMS = ['RandomOrder', 
   'Origin', 'Destination', 'Defined', 'ValidTgts', 'ThisDefinedAndTgts', 'DifferentNames', 'ChangeType', 'ChangeTypeDesc', 'ChangeNum', 'AnyNumber', 'WithTotalCMC', 'WithTotalPower', 'Exactly', 'SameNameAsEach', 'RememberChanged', 'Reveal', 'Shuffle', 'ShuffleNonMandatory', 'Tapped', 'Attacking', 'Unearth', 'Transformed',
   'Mandatory', 'Optional', 'GainControl', 'LibraryPosition', 'Hidden', 'NoLooking', 'SelectPrompt', 'DefinedPlayer', 'Chooser', 'NoReveal', 'FaceDown', 'WithCountersType', 'LeaveBattlefield', 'NumCards', 'WithMayLook',
-  'WithCountersAmount', 'Imprint', 'Unimprint', 'ImprintLast', 'ForgetChanged', 'TgtZone', 'AtEOT', 'Reorder', 'RememberLKI', 'Fizzle', 'Optional', 'Exiler', 'ExileFaceDown', 'AlreadyRevealed', 'ShareLandType', 'AttachAfter', 'ShuffleChangedPile', 'NoShuffle', 'AtRandom', 'OriginAlternative', 'AlternativeDecider', 'AlternativeMessage', 'StaticEffect', 'DestinationAlternative', 'LibraryPositionAlternative', 'DestAltSVar', 'DestAltSVarCompare', 'WithTotalCardTypes', 'AttachedTo', 'AttachedToPlayer', 'Amount', 'FaceDownSetType', 'FaceDownPower', 'FaceDownToughness', 'Foretold', 'ForetoldCost', 'ExiledWithEffectSource', 'Duration', 'RememberSearcher', 'StaticEffectCheckSVar', 'StaticEffectSVarCompare',
+  'WithCountersAmount', 'Imprint', 'Unimprint', 'ImprintLast', 'ForgetChanged', 'ForgetOtherRemembered', 'TgtZone', 'AtEOT', 'Reorder', 'RememberLKI', 'Fizzle', 'Optional', 'Exiler', 'ExileFaceDown', 'AlreadyRevealed', 'ShareLandType', 'AttachAfter', 'ShuffleChangedPile', 'NoShuffle', 'AtRandom', 'OriginAlternative', 'AlternativeDecider', 'AlternativeMessage', 'StaticEffect', 'DestinationAlternative', 'LibraryPositionAlternative', 'DestAltSVar', 'DestAltSVarCompare', 'WithTotalCardTypes', 'AttachedTo', 'AttachedToPlayer', 'Amount', 'FaceDownSetType', 'FaceDownPower', 'FaceDownToughness', 'Foretold', 'ForetoldCost', 'ExiledWithEffectSource', 'Duration', 'RememberSearcher', 'StaticEffectCheckSVar', 'StaticEffectSVarCompare',
   'DifferentPower', 'DifferentCMC',
 ];
 
@@ -578,8 +579,8 @@ registerEffect('ChangeZoneAll', {
 });
 
 // ForgetOtherRemembered$ True (The Mimeoplasm): after the move, only the cards this effect moved stay remembered
-{
-  const eff = getEffect('ChangeZoneAll')!;
+for (const api of ['ChangeZone', 'ChangeZoneAll']) {
+  const eff = getEffect(api)!;
   const inner = eff.resolve.bind(eff);
   eff.resolve = function* (ctx, ab) {
     const before = ab.params.ForgetOtherRemembered === 'True' ? new Set(ctx.remembered) : undefined;

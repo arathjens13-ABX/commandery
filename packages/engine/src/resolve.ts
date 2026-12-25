@@ -53,6 +53,11 @@ export function* runChain(ctx: Ctx, ab: ScriptAbility, key = '', inherited?: imp
     ctx.targets = cur.params.ValidTgts !== undefined ? own ?? [] : inh;
     // RememberTargets$ True (Arcane Denial "its controller may draw ..."): remember what it targets before it resolves
     if (cur.params.RememberTargets === 'True') for (const t of ctx.targets) { const k = t.kind === 'player' ? 'p:' + t.id : t.id; if (!ctx.remembered.includes(k)) ctx.remembered.push(k); }
+    // ImprintCards$ (effect.ts reads its own): what the line names is imprinted on the source
+    if (cur.params.ImprintCards && cur.api !== 'Effect') for (const n of cur.params.ImprintCards.split(',')) for (const o of resolveDefined(ctx, n.trim()).objects) {
+      if (!ctx.imprinted.includes(o.id)) ctx.imprinted.push(o.id);
+      if (ctx.source && ctx.imprinted !== ctx.source.imprinted && !ctx.source.imprinted.includes(o.id)) ctx.source.imprinted.push(o.id);
+    }
     yield* runOne(ctx, cur);
     if (ctx.scratch.__abortChain) { delete ctx.scratch.__abortChain; break; }
     // A run of TargetOnly abilities (Decimate, Fumarole, Volcanic Offering...) only collects targets: "Defined$ Targeted" after it means
@@ -104,7 +109,9 @@ function* runOneInner(ctx: Ctx, ab: ScriptAbility): Gen<void> {
   // ability-level condition (Condition* params)
   // "you may pay {1} up to three times" (Hawkeye): the number is chosen as the cost is paid, before anything that reads it
   const times = /^Mana<(\w+)\\(\w+)>$/.exec(p.Cost ?? '');
-  if (!times && hasConditionParams(p) && !conditionOk(ctx, p, 'Condition')) return;
+  // AddPhase reads its own turn and phase conditions, and says why it added nothing
+  const cond = ab.api === 'AddPhase' ? { ...p, ConditionPhases: '', ConditionPlayerTurn: undefined as unknown as string } : p;
+  if (!times && hasConditionParams(p) && !conditionOk(ctx, cond, 'Condition')) return;
   if (p.ConditionDefined || p.ConditionPresent) { /* handled in conditionOk */ }
   const h = getEffect(ab.api);
   if (!h) {

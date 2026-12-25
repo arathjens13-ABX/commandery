@@ -9,13 +9,13 @@ import { addEffect } from '../effectsUtil.js';
 import { CARD_TYPES, COLOR_NAME, parseInlineScript } from '../characteristics.js';
 import { applyReplacements } from '../replace.js';
 import { isCreatureType } from '../creatureTypes.js';
-import { subjects, num, chooseCards } from './util.js';
+import { subjects, num, chooseCards, chooserOf } from './util.js';
 import { filterCtxOf, matchesFilter } from '../filters.js';
 import type { GameObject } from '../state.js';
 
 import { atNextEndStep } from './combatMisc.js';
 registerEffect('CopyPermanent', {
-  handledParams: ['AtEOTCondition', 'AtEOTDesc', 'NewName', 'NumCopies', 'AtEOT', 'AtEOTTrig', 'NonLegendary', 'Controller', 'RememberTokens', 'TokenTapped', 'TokenAttacking', 'AddTypes', 'AddKeywords', 'SetPower', 'SetToughness', 'PumpKeywords', 'Populate', 'Choices', 'ChoiceTitle', 'SetColor', 'AddColors', 'SetManaCost', 'SetCreatureTypes', 'PumpDuration', 'RemoveCardTypes', 'RemoveSubTypes', 'AddSVars', 'AddTriggers', 'AddAbilities', 'AddStaticAbilities', 'TokenRemembered', 'SetLoyalty', 'DefinedName', 'AttachedTo', 'WithCountersType', 'WithCountersAmount', 'TokenBlocking'],
+  handledParams: ['AtEOTCondition', 'AtEOTDesc', 'NewName', 'NumCopies', 'AtEOT', 'AtEOTTrig', 'NonLegendary', 'Controller', 'RememberTokens', 'TokenTapped', 'TokenAttacking', 'AddTypes', 'AddKeywords', 'SetPower', 'SetToughness', 'PumpKeywords', 'Populate', 'Choices', 'ChoiceTitle', 'SetColor', 'AddColors', 'SetManaCost', 'SetCreatureTypes', 'PumpDuration', 'RemoveCardTypes', 'RemoveSubTypes', 'AddSVars', 'AddTriggers', 'AddAbilities', 'AddStaticAbilities', 'TokenRemembered', 'SetLoyalty', 'DefinedName', 'AttachedTo', 'WithCountersType', 'WithCountersAmount', 'TokenBlocking', 'Chooser', 'ImprintTokens'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;
@@ -44,7 +44,7 @@ registerEffect('CopyPermanent', {
       const fc = filterCtxOf(ctx);
       const pool = (p.Defined ? srcs : g.inZone('battlefield')).filter((o) => matchesFilter(fc, choice, o));
       if (!pool.length) return;
-      srcs = pool.length === 1 ? pool : yield* chooseCards(ctx, ctx.controller, pool, 1, 1, p.ChoiceTitle ?? `${ctx.sourceName}: choose a permanent to copy`);
+      srcs = pool.length === 1 ? pool : yield* chooseCards(ctx, chooserOf(ctx, ab), pool, 1, 1, p.ChoiceTitle ?? `${ctx.sourceName}: choose a permanent to copy`);
     }
     const setColors = p.SetColor ? p.SetColor.split(',').map((c) => COLOR_NAME[c.trim().toLowerCase()]).filter(Boolean) : undefined;
     const owners = p.Controller ? [...new Set(resolveDefined(ctx, p.Controller).players)] : [ctx.controller];
@@ -105,6 +105,7 @@ registerEffect('CopyPermanent', {
             (g.s.combat.blocks[tok.id] ??= []).push(at.id);
           }
           if (p.RememberTokens === 'True') ctx.remembered.push(tok.id);
+          if (p.ImprintTokens === 'True') { ctx.imprinted.push(tok.id); if (ctx.source && ctx.imprinted !== ctx.source.imprinted) ctx.source.imprinted.push(tok.id); }
           // "for each Aura and Equipment attached to it, create a token copy attached to that creature" (Arna Kennerüd, Stangg)
           if (p.AttachedTo) {
             const host = resolveDefined(ctx, p.AttachedTo).objects.map((x) => g.obj(x.id)).find((x) => x && x.zone === 'battlefield');
