@@ -114,6 +114,16 @@ function* runOneInner(ctx: Ctx, ab: ScriptAbility): Gen<void> {
   const cond = ab.api === 'AddPhase' ? { ...p, ConditionPhases: '', ConditionPlayerTurn: undefined as unknown as string } : p;
   if (!times && hasConditionParams(p) && !conditionOk(ctx, cond, 'Condition')) return;
   if (p.ConditionDefined || p.ConditionPresent) { /* handled in conditionOk */ }
+  // "At the beginning of your upkeep, you may pay {4}. If you do, untap this artifact" (Mana Vault): nothing to ask when it is
+  // untapped as this resolves. Only for plain mana: a sacrifice or discard cost can be worth paying for its own sake.
+  const price = ab.kind === 'AB' ? p.Cost : p.UnlessSwitched === 'True' ? p.UnlessCost : undefined;
+  if (ctx.trigger && ab.api === 'Untap' && price && /^[\dWUBRGC ]+$/.test(price) && !p.SubAbility && p.ValidTgts === undefined) {
+    const what = resolveDefined(ctx, p.Defined ?? 'Self').objects.map((o) => g.obj(o.id));
+    if (what.length && what.every((o) => o?.zone === 'battlefield' && !o.tapped)) {
+      for (const o of what) g.log(`${g.r(o!)} is already untapped.`, { kind: 'game' });
+      return;
+    }
+  }
   const h = getEffect(ab.api);
   if (!h) {
     yield* manualFallback(ctx, ab, `Unsupported effect ${ab.api}`);

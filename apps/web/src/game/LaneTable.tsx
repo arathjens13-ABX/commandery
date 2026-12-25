@@ -19,7 +19,7 @@ import { symbolWords } from '../lib/mana';
 import { CmdSlot, CommanderDamage } from './PlayerBoard';
 import { lingeringNow } from './InEffect';
 import { KnownHand, LibraryTop } from './Reveals';
-import { condenseLog, effectOf, groupStack, nameList, nowLine, targetNames, who, whose, type FeedEvent, type NowLine, type StackGroup } from './stackGroups';
+import { condenseLog, effectOf, groupStack, nameList, nowLine, targetNames, timesWhy, who, whose, type FeedEvent, type NowLine, type StackGroup } from './stackGroups';
 import { pickedLine, useLastPicks } from './lastPicks';
 import { newSpotlightItems, useStackHover } from './StackFx';
 import { useSettings } from '../lib/settings';
@@ -140,6 +140,7 @@ export function StackLane({ letAll, last }: { letAll?: { count: number; go(): vo
   const d = card(top);
   const hover = (id: string) => ({ onPointerEnter: () => useStackHover.getState().set(id), onPointerLeave: () => useStackHover.getState().set(null) });
   const tg = targetNames(v, top.targets);
+  const times = timesOf(first);
   return (
     <section className="nx-stack" aria-label={`Stack, ${total} waiting`}>
       <header><h2>Stack</h2><span>{total} waiting{groups.length < total ? `, ${groups.length} kind${groups.length === 1 ? '' : 's'}` : ''}</span></header>
@@ -152,6 +153,7 @@ export function StackLane({ letAll, last }: { letAll?: { count: number; go(): vo
             <p className="nx-by"><b>{whose(v, top.controller)}</b> {KIND[top.kind].toLowerCase()} <Tags it={top} /></p>
           </div>
           <div className="nx-top-rules"><RichText text={effectOf(top.text, top.name)} size="in" /></div>
+          {times && <p className="nx-aim nx-times-why">Triggers <b>{times}</b></p>}
           {tg.length > 0 && <p className="nx-aim">Aimed at <b>{nameList(tg)}</b></p>}
           {letAll && letAll.count > 1 && (
             <button type="button" className="btn nx-all" title="Passes for these only. You are asked again if anyone responds or something new happens." onClick={(e) => { e.stopPropagation(); letAll.go(); }}>
@@ -172,19 +174,23 @@ export function StackLane({ letAll, last }: { letAll?: { count: number; go(): vo
   );
 }
 
+/** Why a trigger is on the stack more than once. */
+const timesOf = (gr: StackGroup) => (gr.pattern.length === 1 && gr.pattern[0]!.kind === 'triggered' ? timesWhy([...gr.items].reverse()) : undefined);
+
 function GroupRow({ gr, open, toggle, hover, card, skipTop }: { gr: StackGroup; open: boolean; toggle(): void; hover(id: string): object; card(it: StackItemView): CardDisplay; skipTop: boolean }) {
   const g = useGame();
   const v = g.view;
   const it = gr.pattern[0]!;
   const many = gr.items.length > 1;
   const tg = targetNames(v, it.targets);
+  const times = timesOf(gr);
   return (
     <li className={cx('nx-row', gr.count === 1 && 'nx-one', g.hl[it.id] && 'hl-' + g.hl[it.id])} style={seatVar(v, it.controller)}>
       <button type="button" data-stack-id={skipTop ? undefined : it.id} data-stack-source={skipTop ? undefined : it.sourceId} data-stack-name={it.name} onClick={() => (g.hl[it.id] ? g.onObjectClick(it.id) : toggle())} aria-expanded={open} {...hoverProps(card(it))} {...hover(it.id)}>
         {gr.count > 1 && <b className="nx-n" key={gr.count}>×{gr.count}</b>}
         <span className="nx-row-name">{gr.pattern.map((p) => p.name).join(', then ')}</span>
         <span className="nx-row-who">{who(v, it.controller)}</span>
-        <span className="nx-row-fx"><GameText text={effectOf(it.text, it.name)} />{tg.length ? ` Aimed at ${nameList(tg)}.` : ''}</span>
+        <span className="nx-row-fx"><GameText text={effectOf(it.text, it.name)} />{tg.length ? ` Aimed at ${nameList(tg)}.` : ''}{times ? ` Triggers ${times}.` : ''}</span>
       </button>
       {open && (
         <div className="nx-row-more">
@@ -245,7 +251,7 @@ export function SourceGlow() {
 type FeedRow = { t: 'ev'; e: FeedEvent } | { t: 'since' } | { t: 'chat'; from: string; lines: { text: string; k: number }[]; system?: boolean };
 
 function EventText({ e }: { e: FeedEvent }) {
-  return <><EventLine text={e.text} e={e} />{e.count > 1 && <b className="nx-ev-n">×{e.count}</b>}{e.detail && <span className="nx-ev-why" title={plainLog(e.detail, e.entry.refs, (id) => id)}><EventLine text={e.detail} e={e} /></span>}</>;
+  return <><EventLine text={e.text} e={e} />{e.count > 1 && !e.counted && <b className="nx-ev-n">×{e.count}</b>}{e.detail && <span className="nx-ev-why" title={plainLog(e.detail, e.entry.refs, (id) => id)}><EventLine text={e.detail} e={e} /></span>}</>;
 }
 
 function EventLine({ text, e }: { text: string; e: FeedEvent }) {

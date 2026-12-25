@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { GameView, LogEntry, StackItemView } from '@commandery/shared';
-import { condenseLog, effectOf, groupStack, nowLine } from './stackGroups';
+import { condenseLog, effectOf, groupStack, nowLine, timesWhy } from './stackGroups';
 
 let n = 0;
 const it1 = (name: string, controller = 'a', extra: Partial<StackItemView> = {}): StackItemView => ({ id: `s${n++}`, controller, kind: 'triggered', name, text: `${name} text`, targets: [], ...extra });
@@ -51,4 +51,29 @@ describe('condenseLog', () => {
 it('nowLine says whose item is next and how many follow', () => {
   const v = { you: 'a', activePlayer: 'b', step: 'main1', players: [{ id: 'a', name: 'Ann' }, { id: 'b', name: 'Bob' }], objects: {}, combat: null, stack: [it1('X'), it1('Y', 'b')] } as unknown as GameView;
   expect(nowLine(v)).toEqual({ player: 'b', subject: "Bob's", rest: 'Y trigger is next', after: '1 more after it' });
+});
+
+describe('why a trigger happened several times', () => {
+  const by = (name: string, id = name) => ({ by: { id, name } });
+  it('names the doubler, or the separate causes, and tells them apart', () => {
+    expect(timesWhy([by('Elf'), { ...by('Elf'), extraFrom: 'Panharmonicon' }])).toBe('2 times because of Panharmonicon');
+    expect(timesWhy([by('Elf'), { ...by('Elf'), extraFrom: 'Panharmonicon' }, { ...by('Elf'), extraFrom: 'Yarrok' }])).toBe('3 times because of Panharmonicon and Yarrok');
+    expect(timesWhy([by('Dragon'), by('Bear')])).toBe('2 times, for Dragon and Bear');
+    expect(timesWhy([by('Bear', '1'), by('Bear', '2'), by('Dragon')])).toBe('3 times, for Bear ×2 and Dragon');
+    expect(timesWhy([by('Dragon'), { ...by('Dragon'), extraFrom: 'Finality' }, by('Bear'), { ...by('Bear'), extraFrom: 'Finality' }])).toBe('4 times: for Dragon and Bear, and again because of Finality');
+    expect(timesWhy([by('A'), by('B'), by('C'), by('D'), by('E')])).toBe('5 times, for A, B, C and 2 more');
+  });
+  it('says nothing it is not sure of', () => {
+    expect(timesWhy([by('Elf')])).toBeUndefined();
+    expect(timesWhy([{}, {}])).toBeUndefined();
+    expect(timesWhy([by('Elf'), by('Elf')])).toBeUndefined();
+    expect(timesWhy([{ ...by('Elf'), extraFrom: 'Panharmonicon' }])).toBe('again because of Panharmonicon');
+  });
+  it('puts it in the feed line with working links, instead of ×2', () => {
+    const line = (seq: number, src: string, name: string, extraFrom?: string): LogEntry => ({ seq, turn: 1, kind: 'game', text: '[[o1]] triggers: Whenever x, y.', by: `[[${src}]]`, extraFrom, refs: { o1: { name: 'Gnawbone' }, [src]: { name }, ...(extraFrom ? { o9: { name: 'Finality' } } : {}) } });
+    const two = condenseLog([line(1, 'o1', 'Gnawbone'), line(2, 'o2', 'Bear')], (id) => id);
+    expect(two.map((e) => [e.text, e.counted, e.count, Object.keys(e.entry.refs!)])).toEqual([['[[o1]] triggers 2 times, for [[o1]] and [[o2]]', true, 2, ['o1', 'o2']]]);
+    const dbl = condenseLog([line(1, 'o1', 'Gnawbone'), line(2, 'o1', 'Gnawbone', '[[o9]]')], (id) => id);
+    expect(dbl[0]!.text).toBe('[[o1]] triggers 2 times because of [[o9]]');
+  });
 });

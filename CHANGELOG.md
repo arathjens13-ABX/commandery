@@ -6,10 +6,8 @@ The shared progress doc mirrors this file: https://claude.ai/artifact/WZYRAqupeA
 ## [Unreleased]
 _Next: owner go-live on a host (see docs/DEPLOY.md), then the next improvement loop._
 
-### See which type was chosen
-- **A chosen creature type is written on the card**, for every player and spectator, on Cavern of Souls, Vanquisher's Banner and everything else that asks for a type. It stays as long as the card uses it; a card that asks each time shows it until the end of that turn. Card and land types work the same way.
-- **When a spell asks for a type, the middle of the table says who chose what** for a few seconds ("Bob chose Goblin for Kindred Dominance").
-- The "In effect" list names the type, and the card preview does too. Two copies of a card with different types are no longer stacked as one. A secret choice is shown only to the player who made it.
+### Why did that trigger twice?
+- **The log and the stack say it.** "Old Gnawbone triggers 2 times because of Felix Five-Boots" names the card that adds triggers; "triggers 2 times, for Old Gnawbone and Grizzly Bears" names the cards that each set it off. Both at once are told apart. Cards drawn in secret and face-down cards are never named.
 
 ### Player pages, ranks and seasons
 - **Every account has a page**: rating and rank for duels and pods, past seasons, most played commanders and the last 10 games with the rating each one won or cost. Games with people and games with bots are apart. Click a name on the ladder, at a table, in the online list or on the end screen, look someone up on the Ladder page, or click your own name at the top.
@@ -25,6 +23,11 @@ _Next: owner go-live on a host (see docs/DEPLOY.md), then the next improvement l
 - **The tier list shows games between people.** Games with bots are behind a "Games: With bots" filter instead of mixed in. Planechase and Archenemy games no longer count.
 - The Tiers page needs much less server memory: it reads one game at a time and leaves out the recorded moves.
 - Ratings from before this change become pod ratings.
+
+### See which type was chosen
+- **A chosen creature type is written on the card**, for every player and spectator, on Cavern of Souls, Vanquisher's Banner and everything else that asks for a type. It stays as long as the card uses it; a card that asks each time shows it until the end of that turn. Card and land types work the same way.
+- **When a spell asks for a type, the middle of the table says who chose what** for a few seconds ("Bob chose Goblin for Kindred Dominance").
+- The "In effect" list names the type, and the card preview does too. Two copies of a card with different types are no longer stacked as one. A secret choice is shown only to the player who made it.
 
 ### Your decks and settings follow your account
 - **Sign in on your phone and your decks are there.** Decks, starred decks, the lobby's deck, bot level and table and display settings are saved to your account and come along to every device. The first time you sign in, the decks in that browser are copied to your account. Card images and sound stay per device.
