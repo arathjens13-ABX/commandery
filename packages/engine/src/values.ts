@@ -444,6 +444,8 @@ function countZone(zone: GameObject['zone'] | 'any' | GameObject['zone'][]): (ct
       case 'CardToughness': return cs.reduce((a, c) => a + (c.toughness ?? 0), 0);
       case 'CardManaCost': return cs.reduce((a, c) => a + c.cmc, 0);
       case 'DifferentCardNames': return new Set(cs.map((c) => c.name)).size;
+      // "each different color pair among permanents you control that are exactly two colors" (Niv-Mizzet, Guildpact)
+      case 'DifferentColorPair': return new Set(cs.filter((c) => c.colors.length === 2).map((c) => [...c.colors].sort().join(''))).size;
       case 'DifferentCardPower': return new Set(cs.map((c) => c.power ?? 0)).size;
       case 'DifferentCardManaCost': return new Set(cs.map((c) => c.cmc)).size;
       case 'Colors': return new Set(cs.flatMap((c) => c.colors)).size;

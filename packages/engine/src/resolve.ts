@@ -52,6 +52,7 @@ export function* runChain(ctx: Ctx, ab: ScriptAbility, key = '', inherited?: imp
     ctx.parentTargets = inh;
     ctx.targets = cur.params.ValidTgts !== undefined ? own ?? [] : inh;
     // RememberTargets$ True (Arcane Denial "its controller may draw ..."): remember what it targets before it resolves
+    if (cur.params.ForgetOtherTargets === 'True') ctx.remembered.length = 0;
     if (cur.params.RememberTargets === 'True') for (const t of ctx.targets) { const k = t.kind === 'player' ? 'p:' + t.id : t.id; if (!ctx.remembered.includes(k)) ctx.remembered.push(k); }
     // ImprintCards$ (effect.ts reads its own): what the line names is imprinted on the source
     if (cur.params.ImprintCards && cur.api !== 'Effect') for (const n of cur.params.ImprintCards.split(',')) for (const o of resolveDefined(ctx, n.trim()).objects) {

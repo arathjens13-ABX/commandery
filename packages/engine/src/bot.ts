@@ -279,6 +279,14 @@ function decide(game: GameImpl, g: G, d: Decision, aux: unknown, me: PlayerId, l
         return { kind: 'options', ids: [size(ok[1].label) > size(ok[0].label) ? ok[1].id : ok[0].id] };
       }
       if (d.purpose === 'kicker') return { kind: 'options', ids: [ok.find((o) => o.id === 'no')?.id ?? ok[0].id] };
+      // the same question over and over (Face to Face: rock, paper, scissors until someone wins): stop answering it the same way
+      if (d.purpose === 'mode' && d.max === 1 && ok.length > 1) {
+        if (m.yes?.turn !== g.s.turn) m.yes = { turn: g.s.turn, counts: new Map() };
+        const n = (m.yes.counts.get(d.prompt) ?? 0) + 1;
+        m.yes.counts.set(d.prompt, n);
+        const seat = parseInt(me.slice(1), 10) - 1;
+        if (n > 2) return { kind: 'options', ids: [ok[(n * (1 + seat) + seat) % ok.length].id] };
+      }
       const ids: string[] = [];
       for (const o of ok) if (ids.length < Math.max(d.min, 1) && ids.length < d.max) ids.push(o.id);
       if (ids.length < d.min) return defaultResponse(d, aux);

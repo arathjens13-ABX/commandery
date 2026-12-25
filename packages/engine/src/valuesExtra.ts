@@ -47,6 +47,7 @@ function definedNs(ns: string, def: string): void {
       // "for each supertype, card type, and subtype it has" (Embiggen)
       case 'AllTypes': return sum((o) => { const c = charsFor(ctx, o); return c.supertypes.length + c.types.length + c.subtypes.length; });
       case 'DifferentCardManaCost': return new Set(objs.map((o) => charsFor(ctx, o).cmc)).size;
+      case 'DifferentColorPair': return new Set(objs.map((o) => charsFor(ctx, o).colors).filter((c) => c.length === 2).map((c) => [...c].sort().join(''))).size;
       case 'DifferentCardNames': return new Set(objs.map((o) => charsFor(ctx, o).name)).size;
       case 'Colors': return new Set(objs.flatMap((o) => charsFor(ctx, o).colors)).size;
       case 'CardNumNotedTypes': return sum((o) => o.chosen.noted?.length ?? 0);

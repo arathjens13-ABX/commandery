@@ -146,7 +146,9 @@ export function* declareAttackers(g: G): Gen<void> {
   for (const x of list) {
     const o = g.obj(x.id)!;
     const wanted = mustAttackPlayers(g, o);
-    const only = x.canAttack.filter((t) => t.kind === 'player' && wanted.includes(t.id));
+    // "attack CARDNAME if able" (Gideon Jura): the planeswalker that made the effect
+    const hosts = activeStatics(g, 'MustAttack').filter((sc) => sc.st.params.MustAttack === 'EffectSource' && getStatic('MustAttack')?.applies?.(sc, o, {}));
+    const only = x.canAttack.filter((t) => (t.kind === 'player' ? wanted.includes(t.id) : hosts.some((sc) => sc.source.id === t.id)));
     if (only.length) x.canAttack = only;
   }
   // Master Warcraft: another player declares these attacks

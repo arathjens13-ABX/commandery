@@ -4,6 +4,8 @@
 //
 //   npx tsx src/tools/probe.ts                 # precon cards (all) + staples
 //   npx tsx src/tools/probe.ts "Sol Ring" "Cultivate"
+//   PROBE_DEEP=1   also attack with it, play a turn cycle (upkeep / end step / draw triggers) and then kill it
+//   PROBE_SHARD=0/3 one third of the list, to run several side by side
 //   PROBE_LIMIT=300 PROBE_JSON=/tmp/probe.json npx tsx src/tools/probe.ts
 import { writeFileSync } from 'node:fs';
 import type { PlayerId, CardDef, ObjectId } from '@commandery/shared';
@@ -129,9 +131,46 @@ function settle(game: GameImpl, issues: string[], label: string): void {
   issues.push(`${label}: did not settle in 400 steps (${game.pending()?.decision.kind}: ${game.pending()?.decision.prompt})`);
 }
 
+/** Attack with the card (or a bear beside it), play round to my next main phase, then deal it lethal damage. */
+function deeper(game: GameImpl, me: PlayerId, onBf: ObjectId, issues: string[]): void {
+  const g = game.g;
+  let attacked = false;
+  const turn = g.s.turn;
+  for (let i = 0; i < 600; i++) {
+    const p = game.pending();
+    if (!p || game.isOver()) return;
+    const s = g.s;
+    const d = p.decision;
+    if (d.kind === 'priority' && s.turn > turn && s.activePlayer === me && s.step === 'main1' && !s.stack.length && !s.pending.length) break;
+    let r;
+    if (d.kind === 'priority') r = { kind: 'action' as const, actionId: d.actions.find((a) => a.type === 'pass' && !a.until)!.id };
+    else if (d.kind === 'declareAttackers' && p.player === me) {
+      const mine = attacked ? undefined : d.attackers.find((x) => x.id === onBf) ?? d.attackers[0];
+      attacked = true;
+      r = { kind: 'attackers' as const, attacks: mine ? [{ attacker: mine.id, target: mine.canAttack[0] }] : [] };
+    } else if (d.kind === 'manualResolve') r = defaultResponse(d, game.pendingAux());
+    else r = botRespond(game, p.player as PlayerId);
+    const res = game.respond(p.player, d.id, r);
+    if (!res.ok) {
+      issues.push(`turn: rejected ${d.kind}: ${res.error}`);
+      if (!game.respond(p.player, d.id, defaultResponse(d, game.pendingAux())).ok) return;
+    }
+  }
+  const o = g.s.objects[onBf];
+  if (o && o.zone === 'battlefield' && chars(g, o).types.includes('creature')) {
+    o.damage = 999;
+    g.touch();
+    const p = game.pending();
+    if (p?.decision.kind === 'priority') {
+      game.respond(p.player, p.decision.id, { kind: 'action', actionId: p.decision.actions.find((a) => a.type === 'pass' && !a.until)!.id });
+      settle(game, issues, 'death');
+    }
+  }
+}
+
 function txt(l: { text: string; refs?: Record<string, { name: string }> }): string { return l.text.replace(/\[\[(o\d+)\]\]/g, (_m, id: string) => l.refs?.[id]?.name ?? id); }
 
-function probe(name: string): Result {
+function probe(name: string, alt = 0): Result {
   const issues: string[] = [];
   let game: GameImpl | undefined;
   try {
@@ -146,7 +185,9 @@ function probe(name: string): Result {
     const p = game.pending()!;
     if (p.decision.kind !== 'priority') { issues.push('setup: not priority'); return { name, issues, log: [] }; }
     const isLand = chars(g, card).types.includes('land');
-    const act = p.decision.actions.find((a) => (a.type === 'cast' || a.type === 'playLand') && a.card === card.id && !a.alt);
+    const ways = p.decision.actions.filter((a) => (a.type === 'cast' || a.type === 'playLand') && a.card === card.id);
+    const act = alt ? ways.filter((a) => 'alt' in a && a.alt)[alt - 1] : ways.find((a) => !('alt' in a) || !a.alt);
+    if (alt && !act) return { name, issues, log: [] };
     if (!act) issues.push(isLand ? 'cannot play land' : 'not castable with 36 mana');
     else {
       const r = game.respond(p.player, p.decision.id, { kind: 'action', actionId: act.id });
@@ -178,6 +219,8 @@ function probe(name: string): Result {
         settle(game, issues, 'mana');
       }
     }
+    const still = g.s.battlefield.find((id) => g.s.objects[id].cardId === def.id && g.s.objects[id].controller === me) as ObjectId | undefined;
+    if (process.env.PROBE_DEEP && still) deeper(game, me, still, issues);
     for (const m of g.manualReasons.slice(before.manual)) issues.push(`manual: ${m.source} [${m.api}] ${m.why}`);
     for (const n of g.noops.slice(before.noops)) issues.push(`no-op: ${n.source} [${n.api}] ${n.text}`);
     const inv = checkInvariants(game);
@@ -190,9 +233,17 @@ function probe(name: string): Result {
 }
 
 const t0 = Date.now();
+const [shard, shards] = (process.env.PROBE_SHARD ?? '0/1').split('/').map(Number);
+names = names.filter((_, i) => i % shards === shard);
+let done = 0;
 for (const n of names) {
   if (!db.byName.get(n.toLowerCase())) continue;
+  // the name goes out first, so a freeze can be traced to its card
+  if (process.env.PROBE_TRACE) writeFileSync(process.env.PROBE_TRACE, n);
   results.push(probe(n));
+  // the other ways to cast it (adventure, omen, the second half, an alternative cost)
+  if (process.env.PROBE_DEEP) for (let alt = 1; alt <= 2; alt++) { const r = probe(n, alt); if (r.issues.length) results.push({ ...r, name: `${n} (way ${alt + 1})` }); }
+  if (++done % 2000 === 0) { console.error(`  ${done}/${names.length}`); if (process.env.PROBE_JSON) writeFileSync(process.env.PROBE_JSON, JSON.stringify(results.filter((r) => r.issues.length))); }
 }
 const bad = results.filter((r) => r.issues.length);
 const byKind = new Map<string, number>();
@@ -200,4 +251,4 @@ for (const r of bad) for (const i of r.issues) { const k = i.replace(/^(manual|n
 console.log(`probe: ${results.length} cards in ${((Date.now() - t0) / 1000).toFixed(1)}s; with issues: ${bad.length}`);
 for (const [k, v] of [...byKind.entries()].sort((a, b) => b[1] - a[1]).slice(0, parseInt(process.env.PROBE_TOP ?? '60', 10))) console.log(`  ${v}x ${k}`);
 if (argNames.length || process.env.PROBE_VERBOSE) for (const r of results) { console.log(`\n== ${r.name}: ${r.issues.length ? r.issues.join('\n   ') : 'ok'}`); if (process.env.PROBE_VERBOSE || argNames.length) console.log('   ' + r.log.join('\n   ')); }
-if (process.env.PROBE_JSON) writeFileSync(process.env.PROBE_JSON, JSON.stringify(results, null, 1));
+if (process.env.PROBE_JSON) writeFileSync(process.env.PROBE_JSON, JSON.stringify(results.filter((r) => r.issues.length), null, 1));
