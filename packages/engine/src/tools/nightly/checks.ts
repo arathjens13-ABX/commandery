@@ -51,6 +51,8 @@ export function snapshot(g: G, item: StackItem): Snap {
     text = c.types.some((t) => t === 'instant' || t === 'sorcery') && !o.copyFace ? g.face(o).oracle : '';
     // cast for an alternative cost, spliced, fused, awakened: the printed text is not the whole story
     if (item.alt || item.kicked || item.scratch?.splices) text = '';
+    // an Omen shuffles itself into the library, which throws the card counts off by one
+    if (g.face(o).types.subtypes.includes('Omen')) text = '';
   }
   const srcObj = g.obj(item.sourceId) ?? item.sourceLki?.obj;
   const by = (f: (p: string) => number) => Object.fromEntries(g.s.players.map((p) => [p.id, f(p.id)]));
@@ -140,6 +142,8 @@ export function verify(g: G, item: StackItem, b: Snap): Check[] {
 /** With a single "target <type>" in the text, whatever was targeted must be of that type. */
 export function wrongTargets(item: StackItem, b: Snap): { sig: string; card: string; detail: string }[] {
   const out: { sig: string; card: string; detail: string }[] = [];
+  // a modal card may be on a mode whose target only the reminder text names ("Earthbend 2")
+  if (b.text.includes('•')) return out;
   const m = [...b.text.matchAll(/\b(any target|target (?:tapped |untapped |attacking |blocking |nontoken |legendary )*(creature|artifact|enchantment|land|planeswalker|player|opponent))\b(?! (?:or|and|card|cards|spell|creature|land|enchantment|artifact|planeswalker)\b)(?!,)/gi)];
   if (m.length !== 1 || (b.text.match(/\btargets?\b/gi) ?? []).length !== 1 || !b.targets.length || item.alt) return out;
   // "target planeswalker that was activated this turn or tapped creature"

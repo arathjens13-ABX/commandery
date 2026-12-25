@@ -33,6 +33,7 @@ describe('nightly: reading card text', () => {
     expect(wrongTargets(it0, snap('Destroy target creature or land.', ['land']))).toHaveLength(0);
     expect(wrongTargets(it0, snap('Destroy target planeswalker that was activated this turn or tapped creature.', ['creature']))).toHaveLength(0);
     expect(wrongTargets(it0, snap('Destroy target artifact creature or black creature.', ['creature']))).toHaveLength(0);
+    expect(wrongTargets(it0, snap('Choose one — • Target opponent discards a card. • Earthbend 2.', ['land']))).toHaveLength(0);
   });
 });
 
