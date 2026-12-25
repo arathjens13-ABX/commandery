@@ -13,7 +13,10 @@ export interface UserRow {
   recovery: string | null;
 }
 export interface SaveRow { key: string; at: number; data: string | null; rev: number }
-export interface RatingRow { user_id: string; format: string; kind: LadderKind; rating: number; games: number; wins: number }
+/** A player's rating on one ladder at the end of one season (or now, for the running one), with the games of that season. */
+export interface RatingRow { user_id: string; format: string; kind: LadderKind; season: number; rating: number; games: number; wins: number }
+export interface LadderDbRow { user_id: string; name: string; rank: number; rating: number; games: number; wins: number; all_games: number }
+export interface PlayedRow { game_id: string; placement: number; commanders: string; ended_at: number; private: number; won: number; rating_before: number | null; rating_after: number | null }
 export interface StoredSeat {
   id: string; name: string; bot: boolean; level?: BotLevel; userId?: string; preconId?: string;
   deck: { name: string; format: FormatId; commanders: string[]; cards: { name: string; count: number }[] };
@@ -80,6 +83,22 @@ const MIGRATIONS: string[] = [
    CREATE INDEX ratings_ladder ON ratings(format, kind, rating DESC);
    ALTER TABLE games ADD COLUMN bots INTEGER NOT NULL DEFAULT 0;
    UPDATE games SET bots = (SELECT COUNT(*) FROM json_each(games.seats) WHERE json_extract(value, '$.bot'));`,
+  // Seasons: one rating row per season played (ratings from before are season 1). Profiles read game_players without opening the big games rows.
+  `CREATE TABLE ratings2 (
+     user_id TEXT NOT NULL, format TEXT NOT NULL, kind TEXT NOT NULL, season INTEGER NOT NULL, rating REAL NOT NULL,
+     games INTEGER NOT NULL DEFAULT 0, wins INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (user_id, format, kind, season)
+   );
+   INSERT INTO ratings2(user_id,format,kind,season,rating,games,wins) SELECT user_id, format, kind, 1, rating, games, wins FROM ratings;
+   DROP TABLE ratings;
+   ALTER TABLE ratings2 RENAME TO ratings;
+   CREATE INDEX ratings_ladder ON ratings(format, kind, season, rating DESC);
+   ALTER TABLE game_players ADD COLUMN won INTEGER NOT NULL DEFAULT 0;
+   ALTER TABLE game_players ADD COLUMN bots INTEGER NOT NULL DEFAULT 0;
+   ALTER TABLE game_players ADD COLUMN private INTEGER NOT NULL DEFAULT 0;
+   ALTER TABLE game_players ADD COLUMN rating_before INTEGER;
+   ALTER TABLE game_players ADD COLUMN rating_after INTEGER;
+   UPDATE game_players SET won = COALESCE(json_extract(g.result, '$.winner') = game_players.user_id, 0), bots = g.bots, private = g.private
+     FROM games g WHERE g.id = game_players.game_id;`,
 ];
 
 export class Db {
@@ -147,10 +166,6 @@ export class Db {
   }
   registeredByName(name: string): UserRow | undefined {
     return this.st('SELECT * FROM users WHERE name_lower = ? AND registered = 1').get(name.toLowerCase()) as UserRow | undefined;
-  }
-  /** Prefer registered, then most recently seen. */
-  anyByName(name: string): UserRow | undefined {
-    return this.st('SELECT * FROM users WHERE name_lower = ? ORDER BY registered DESC, last_seen DESC LIMIT 1').get(name.toLowerCase()) as UserRow | undefined;
   }
   registerUser(id: string, name: string, pass: string, recovery: string): void {
     this.st('UPDATE users SET name=?, name_lower=?, registered=1, pass=?, recovery=? WHERE id=?').run(name, name.toLowerCase(), pass, recovery, id);
@@ -257,18 +272,16 @@ export class Db {
   }
 
   // ---------------------------------------------------------- ratings ----
+  /** Oldest season first. */
   ratingsFor(userId: string): RatingRow[] {
-    return this.st('SELECT * FROM ratings WHERE user_id = ?').all(userId) as unknown as RatingRow[];
+    return this.st('SELECT * FROM ratings WHERE user_id = ? ORDER BY season').all(userId) as unknown as RatingRow[];
   }
-  rating(userId: string, format: string, kind: LadderKind): RatingRow | undefined {
-    return this.st('SELECT * FROM ratings WHERE user_id=? AND format=? AND kind=?').get(userId, format, kind) as RatingRow | undefined;
-  }
-  upsertRating(userId: string, format: string, kind: LadderKind, rating: number, gamesDelta: number, winsDelta: number): void {
+  upsertRating(userId: string, format: string, kind: LadderKind, season: number, rating: number, gamesDelta: number, winsDelta: number): void {
     if (!this.userById(userId)) return; // deleted their account while the game was still running
     this.st(
-      `INSERT INTO ratings(user_id,format,kind,rating,games,wins) VALUES (?,?,?,?,?,?)
-       ON CONFLICT(user_id,format,kind) DO UPDATE SET rating=excluded.rating, games=games+excluded.games, wins=wins+excluded.wins`,
-    ).run(userId, format, kind, rating, gamesDelta, winsDelta);
+      `INSERT INTO ratings(user_id,format,kind,season,rating,games,wins) VALUES (?,?,?,?,?,?,?)
+       ON CONFLICT(user_id,format,kind,season) DO UPDATE SET rating=excluded.rating, games=games+excluded.games, wins=wins+excluded.wins`,
+    ).run(userId, format, kind, season, rating, gamesDelta, winsDelta);
   }
   /** Rated games both players finished after `sinceMs`, in any format and pod size, not counting `exceptId`. */
   ratedGamesBetween(a: string, b: string, sinceMs: number, exceptId: string): number {
@@ -277,11 +290,20 @@ export class Db {
        WHERE x.user_id = ? AND x.ended_at > ? AND g.rated = 1 AND g.id <> ?`,
     ).get(b, a, sinceMs, exceptId) as { n: number }).n;
   }
-  ladder(format: string, kind: LadderKind, limit: number): { user_id: string; name: string; rating: number; games: number; wins: number }[] {
+  ladder(format: string, kind: LadderKind, season: number, limit: number): LadderDbRow[] {
     return this.st(
-      `SELECT r.user_id, u.name, r.rating, r.games, r.wins FROM ratings r JOIN users u ON u.id = r.user_id
-       WHERE r.format = ? AND r.kind = ? AND u.registered = 1 AND r.games > 0 ORDER BY r.rating DESC, r.games DESC LIMIT ?`,
-    ).all(format, kind, limit) as unknown as { user_id: string; name: string; rating: number; games: number; wins: number }[];
+      `SELECT r.user_id, u.name, RANK() OVER (ORDER BY r.rating DESC, r.games DESC) AS rank, r.rating, r.games, r.wins,
+         (SELECT SUM(p.games) FROM ratings p WHERE p.user_id = r.user_id AND p.format = r.format AND p.kind = r.kind AND p.season <= r.season) AS all_games
+       FROM ratings r JOIN users u ON u.id = r.user_id
+       WHERE r.format = ? AND r.kind = ? AND r.season = ? AND u.registered = 1 AND r.games > 0 ORDER BY rank LIMIT ?`,
+    ).all(format, kind, season, limit) as unknown as LadderDbRow[];
+  }
+  /** The place of a rating on its ladder, as `ladder` counts it. */
+  ladderPlace(r: RatingRow): number {
+    return 1 + (this.st(
+      `SELECT COUNT(*) AS n FROM ratings r JOIN users u ON u.id = r.user_id
+       WHERE r.format = ? AND r.kind = ? AND r.season = ? AND u.registered = 1 AND r.games > 0 AND (r.rating > ? OR (r.rating = ? AND r.games > ?))`,
+    ).get(r.format, r.kind, r.season, r.rating, r.rating, r.games) as { n: number }).n;
   }
 
   // ------------------------------------------------------------ games ----
@@ -298,20 +320,39 @@ export class Db {
     this.st('UPDATE games SET inputs=?, result=?, ended_at=?, aborted=?, rated=? WHERE id=?')
       .run(inputsJson, JSON.stringify(result), Date.now(), aborted ? 1 : 0, rated ? 1 : 0, id);
   }
-  insertGamePlayer(gameId: string, userId: string, placement: number, pod: number, commanders: string[], format: string): void {
+  insertGamePlayer(gameId: string, userId: string, placement: number, pod: number, commanders: string[], format: string, o: { won: boolean; bots: number; private: boolean }): void {
     if (!this.userById(userId)) return; // deleted their account while the game was still running
-    this.st('INSERT OR REPLACE INTO game_players(game_id,user_id,placement,pod,commanders,format,ended_at) VALUES (?,?,?,?,?,?,?)')
-      .run(gameId, userId, placement, pod, JSON.stringify(commanders), format, Date.now());
+    this.st('INSERT OR REPLACE INTO game_players(game_id,user_id,placement,pod,commanders,format,ended_at,won,bots,private) VALUES (?,?,?,?,?,?,?,?,?,?)')
+      .run(gameId, userId, placement, pod, JSON.stringify(commanders), format, Date.now(), o.won ? 1 : 0, o.bots, o.private ? 1 : 0);
+  }
+  setGameRating(gameId: string, userId: string, before: number, after: number): void {
+    this.st('UPDATE game_players SET rating_before=?, rating_after=? WHERE game_id=? AND user_id=?').run(before, after, gameId, userId);
   }
   setGamePrivate(id: string): void {
     this.st('UPDATE games SET private=1 WHERE id=?').run(id);
   }
+  /** A game without its inputs, which can be long. */
+  gameInfo(id: string): Omit<GameRow, 'inputs'> | undefined {
+    return this.st('SELECT id,format,rated,seats,config,result,ended_at,aborted,private,build FROM games WHERE id = ?').get(id) as Omit<GameRow, 'inputs'> | undefined;
+  }
   game(id: string): GameRow | undefined {
     return this.st('SELECT * FROM games WHERE id = ?').get(id) as GameRow | undefined;
   }
-  recentGamesFor(userId: string, limit: number): { game_id: string; format: string; placement: number; pod: number; commanders: string; ended_at: number }[] {
-    return this.st('SELECT game_id, format, placement, pod, commanders, ended_at FROM game_players WHERE user_id=? ORDER BY ended_at DESC LIMIT ?')
-      .all(userId, limit) as unknown as { game_id: string; format: string; placement: number; pod: number; commanders: string; ended_at: number }[];
+  /** Finished games of a player by commander (JSON list of names), most played first; games with bots apart from games between people. */
+  commandersOf(userId: string, format: string, withBots: boolean): { commanders: string; games: number; wins: number }[] {
+    return this.st(
+      `SELECT commanders, COUNT(*) AS games, SUM(won) AS wins FROM game_players
+       WHERE user_id = ? AND format = ? AND (bots > 0) = ? GROUP BY commanders ORDER BY games DESC, wins DESC, MAX(ended_at) DESC`,
+    ).all(userId, format, withBots ? 1 : 0) as unknown as { commanders: string; games: number; wins: number }[];
+  }
+  /** Newest first. `viewerId`: games at tables with a password are only for those who sat there. */
+  recentGamesFor(userId: string, format: string, withBots: boolean, viewerId: string, limit: number): PlayedRow[] {
+    return this.st(
+      `SELECT game_id, placement, commanders, ended_at, private, won, rating_before, rating_after FROM game_players x
+       WHERE user_id = ? AND format = ? AND (bots > 0) = ?
+         AND (private = 0 OR EXISTS (SELECT 1 FROM game_players y WHERE y.game_id = x.game_id AND y.user_id = ?))
+       ORDER BY ended_at DESC LIMIT ?`,
+    ).all(userId, format, withBots ? 1 : 0, viewerId, limit) as unknown as PlayedRow[];
   }
   /** Games this user sat in that ended after `sinceMs`, newest first (without their inputs, which can be long). */
   endedGamesOf(userId: string, sinceMs: number, limit: number): Omit<GameRow, 'inputs'>[] {
