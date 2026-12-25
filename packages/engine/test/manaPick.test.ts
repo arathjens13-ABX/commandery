@@ -10,6 +10,9 @@ import { defaultResponse } from '../src/defaults.js';
 import { buildView } from '../src/view.js';
 import { pend, respond, drive, nameOf, addMana, stopAt } from './helpers.js';
 import { setup, c } from './boardSetup.js';
+import { chars } from '../src/characteristics.js';
+import { getEffect } from '../src/registry.js';
+import { ctxForSource } from '../src/values.js';
 
 type D = Decision;
 type Answer = (d: D, gm: GameImpl) => DecisionResponse | undefined;
@@ -95,6 +98,38 @@ describe('chooseMana: colour split instead of every combination', () => {
     const later = snaps.filter((x) => x.step === 'main2' || x.step === 'end' || x.step === 'combatDamage');
     expect(later.length).toBeGreaterThan(0);
     for (const x of later) expect(x.mana.R).toBe(3);
+  });
+
+  it('Klauth with hundreds of power attacking asks straight away (every colour combination used to be listed, which ran the server out of memory)', () => {
+    const { game, me, opp } = setup([], ['Giant Growth']);
+    const klauth = put(game, me, 'Klauth, Unrivaled Ancient');
+    game.g.s.objects[klauth].counters.P1P1 = 396;
+    game.g.touch();
+    stopAt(game, me, ['main1', 'declareAttackers', 'combatDamage', 'main2', 'end']);
+    let asked = 0;
+    let after: ReturnType<typeof pool> | undefined;
+    drive(game, (p, gm) => {
+      if (asked) { after = pool(gm, me); return 'stop'; }
+      if (p.decision.kind === 'declareAttackers') return { kind: 'attackers', attacks: p.player === me ? [{ attacker: klauth, target: { kind: 'player' as const, id: opp } }] : [] };
+      if (p.decision.kind === 'chooseMana') { asked = p.decision.amount; return { kind: 'mana', mana: [...Array(150).fill('W'), ...Array(250).fill('G')] }; }
+      return botRespond(gm, p.player as PlayerId);
+    });
+    expect(asked).toBe(400);
+    expect(after).toMatchObject({ W: 150, G: 250 });
+  });
+
+  it('a mana ability making a large amount in any combination is listed up to a limit and still offers every split', () => {
+    const { game, me } = setup([], ['Giant Growth']);
+    const id = put(game, me, 'Crucible of the Spirit Dragon');
+    game.g.s.objects[id].counters.STORAGE = 200;
+    game.g.touch(); game.refreshPending();
+    const ctx = ctxForSource(game.g, game.g.mustObj(id), {});
+    ctx.x = 200;
+    const ab = chars(game.g, game.g.mustObj(id)).abilities.find((a) => a.api === 'Mana' && a.params.Amount === 'X')!;
+    const opts = getEffect('Mana')!.manaOptions!(ctx, ab)!;
+    expect(opts.length).toBe(260);
+    expect(opts.every((o) => o.length === 200)).toBe(true);
+    expect(getEffect('Mana')!.manaPick!(ctx, ab)).toMatchObject({ amount: 200, colors: ['W', 'U', 'B', 'R', 'G'] });
   });
 
   it('Klauth with X = 8: a split far down the old 260-entry list (all green) is allowed', () => {

@@ -6,6 +6,10 @@ The shared progress doc mirrors this file: https://claude.ai/artifact/WZYRAqupeA
 ## [Unreleased]
 _Next: owner go-live on a host (see docs/DEPLOY.md), then the next improvement loop._
 
+### Big attacks no longer take the server down
+- **Attacking with Klauth and a lot of power crashed the server.** For "add X mana in any combination of colors" every colour split was listed in memory first: about 2 million at X = 84. The list now stops at the 260 it was cut to anyway, and the colour picker opens without it.
+- When a server restart ends a game, the game's page says that instead of "nobody was left at the table (turn 0)".
+
 ### Why did that trigger twice?
 - **The log and the stack say it.** "Old Gnawbone triggers 2 times because of Felix Five-Boots" names the card that adds triggers; "triggers 2 times, for Old Gnawbone and Grizzly Bears" names the cards that each set it off. Both at once are told apart. Cards drawn in secret and face-down cards are never named.
 
