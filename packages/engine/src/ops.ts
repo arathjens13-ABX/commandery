@@ -169,6 +169,7 @@ export function* moveObject(g: G, id: ObjectId, to: ZoneName, opts: MoveOpts = {
     attachTo = host ?? undefined;
   }
   const moved = finishMove(g, old, lki, from, dest, { ...opts, attachTo, tapped: evx.tapped ?? opts.tapped, counters: evx.counters ?? opts.counters });
+  if (moved && typeof (evx as Record<string, unknown>).devoured === 'number') (moved.special ??= {}).devoured = (evx as Record<string, unknown>).devoured as number;
   if (moved && dest === 'battlefield' && evx.remember) { moved.remembered = [...evx.remember]; g.touch(); }
   if (moved && riotHaste > 0) giveRiotHaste(g, moved);
   if (madness && moved && dest === 'exile') {

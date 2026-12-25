@@ -75,6 +75,9 @@ registerEffect('DevourNote', {
   handledParams: [],
   *resolve(ctx) {
     const me = ctx.source && ctx.g.obj(ctx.source.id);
+    // devouring happens as it enters, so the count travels with the entering event to the new permanent
+    const entering = ctx.scratch.replacedEvent as Record<string, unknown> | undefined;
+    if (entering) entering.devoured = ctx.remembered.length;
     if (me) (me.special ??= {}).devoured = ctx.remembered.length;
     ctx.remembered.length = 0;
     if (me) me.remembered = [];

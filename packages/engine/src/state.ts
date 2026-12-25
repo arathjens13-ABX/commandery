@@ -223,6 +223,7 @@ export interface Mods {
   licid?: boolean;
   addTypes?: string[];
   removeTypes?: string[];
+  removeSupertypes?: string[];
   addSubtypes?: string[];
   removeSubtypes?: string[];
   removeCreatureTypes?: boolean;

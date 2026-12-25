@@ -251,7 +251,7 @@ export function* chooseTargetsFor(ctx: Ctx, needs: TargetNeed[], cancellable: bo
   }
   for (const [i, n] of needs.entries()) {
     // so are ones that depend on an earlier pick ("... a permanent that shares a card type with it")
-    if (i > 0 && (n.ab.params.TargetUnique === 'True' || otherThanParent(n) || PAIRED.some((k) => n.ab.params[k]))) { later.push(n); continue; }
+    if (i > 0 && (n.ab.params.TargetsWithDefinedController === 'ParentTarget' || n.ab.params.TargetUnique === 'True' || otherThanParent(n) || PAIRED.some((k) => n.ab.params[k]))) { later.push(n); continue; }
     if (n.legal.length < n.min) return 'fail';
     // "target ... of their choice that they control" (Echo Chamber, Arena): what is legal waits for who chooses
     if (n.ab.params.TargetingPlayerControls === 'True') { ask.push(n); continue; }
@@ -279,8 +279,13 @@ export function* chooseTargetsFor(ctx: Ctx, needs: TargetNeed[], cancellable: bo
     if (resp.kind !== 'targets') return null;
     list.forEach((n, i) => { result[n.key] = resp.targets[`t${i}`] ?? []; });
   }
-  for (const n of later) {
+  for (let n of later) {
     const taken = needs.slice(0, needs.indexOf(n)).flatMap((m) => result[m.key] ?? []);
+    // "cards from that player's graveyard" (Loaming Shaman): what is legal, and how many, depend on the player just picked
+    if (n.ab.params.TargetsWithDefinedController === 'ParentTarget') {
+      const sofar = { ...ctx, targets: taken, parentTargets: taken };
+      n = { ...n, ...targetCounts(sofar, n.ab), legal: legalTargetsFor(sofar, n.ab) };
+    }
     const who = n.ab.params.TargetingPlayer ? yield* targetingPlayer(ctx, n.ab.params.TargetingPlayer, player) : player;
     const legal = n.legal.filter((t) => (n.ab.params.TargetingPlayerControls !== 'True' || (t.kind === 'object' && ctx.g.obj(t.id)?.controller === who)) && ((n.ab.params.TargetUnique !== 'True' && !otherThanParent(n)) || !taken.some((x) => same(x, t))) && pairOk(ctx, n.ab.params, taken[0], t));
     if (legal.length < n.min) return cancellable ? null : 'fail';

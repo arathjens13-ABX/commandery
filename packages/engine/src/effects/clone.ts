@@ -85,9 +85,11 @@ registerEffect('Clone', {
       if (others.length) g.log(`${ctx.sourceName}: ${others.length} permanent${others.length > 1 ? 's become copies' : ' becomes a copy'} of ${g.nameOf(from)}.`);
       return;
     }
-    const tgt = p.CloneTarget ? resolveDefined(ctx, p.CloneTarget).objects[0] : (ctx.scratch.replacedCard as GameObject | undefined) ?? ctx.source;
+    // "each other nontoken creature you control becomes a copy" (Infinite Reflection): CloneTarget$ Valid ... names several
+    const tgts = p.CloneTarget ? resolveDefined(ctx, p.CloneTarget).objects : [(ctx.scratch.replacedCard as GameObject | undefined) ?? ctx.source];
+    for (const tgt of p.CloneTarget?.startsWith('Valid ') ? tgts : tgts.slice(0, 1)) {
     const live = tgt ? g.obj(tgt.id) ?? (tgt === ctx.scratch.replacedCard ? tgt : undefined) : undefined;
-    if (!live) return;
+    if (!live) continue;
     // "when you do, exile that card" (Superior Spider-Man), "if you control that creature" (Undercover Operative)
     if (p.RememberCloneOrigin === 'True') ctx.remembered.push(from.id);
     const face = copiedFace(ctx, ab, from);
@@ -109,5 +111,6 @@ registerEffect('Clone', {
     // "may enter tapped as a copy" (Vesuva)
     if (p.IntoPlayTapped === 'True') { live.tapped = true; const rx = ctx.scratch.replacedEvent as Record<string, unknown> | undefined; if (rx) rx.tapped = true; }
     g.log(`${ctx.sourceName} ${live.zone === 'battlefield' ? 'becomes' : 'enters as'} a copy of ${name}.`);
+    }
   },
 });
