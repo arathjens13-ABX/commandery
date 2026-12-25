@@ -24,7 +24,7 @@ npm run seed:sim -w @commandery/server -- 300   # play 300 bot-vs-bot precon gam
 | `ENGINE` | auto | `mock` forces the mock engine; otherwise real engine, falling back to the mock if it cannot load |
 | `ALLOWED_ORIGINS` | - | comma list of extra allowed WS origins (full origin or host). Same-host is always allowed; localhost only in dev mode (`NODE_ENV=development` or `test`). Requests without an Origin header (non-browsers) are accepted. |
 | `PUBLIC_ORIGIN` | - | canonical public origin (`https://play.example.com`), automatically added to the allowed WebSocket origins |
-| `BACKUP_DIR` / `BACKUP_EVERY_MS` / `BACKUP_KEEP` | `<dir of DB_PATH>/backups` / 6 h (0 = off) / 14 | online SQLite snapshots (first after 30 s, plus one on graceful stop); see `docs/DEPLOY.md` |
+| `BACKUP_DIR` / `BACKUP_EVERY_MS` / `BACKUP_KEEP` | `<dir of DB_PATH>/backups` / 6 h (0 = off) / 4 | gzipped online SQLite snapshots: the newest 4, plus one a day for a week and one a week for four weeks (first after 30 s, plus one on graceful stop); see `docs/DEPLOY.md` |
 | `SHUTDOWN_NOTICE_MS` | 1500 | on SIGTERM, players see "server restarting" this long before sockets close |
 | `NODE_ENV` | - | dev mode is explicit: only `development` (set by `npm run dev`) or `test` allow any-localhost origins. Unset/`production`/anything else is strict, so `npm start` is safe without it |
 | `CLOCK_BANK_MS` / `CLOCK_DECISION_MS` | 600000 / 30000 | per-player bank and per-decision allowance |
@@ -39,7 +39,7 @@ npm run seed:sim -w @commandery/server -- 300   # play 300 bot-vs-bot precon gam
 | `MAX_CONNS_PER_IP` | 100 | concurrent sockets per IP |
 | `TRUST_PROXY` | off | behind a reverse proxy: `true`/`1` = one trusted hop, `N` = N hops, or a comma list of trusted proxy IPs. The client IP is then the right-most untrusted `X-Forwarded-For` entry (the socket address is the last hop); it is used for `MAX_CONNS_PER_IP` and every per-IP limit below. When off, `X-Forwarded-For` is ignored. Only enable it when the proxy overwrites/appends the header and the server is not directly reachable |
 | `LOGIN_MAX_FAILS` | 5 | failed logins per (name, client IP) before a 5 min lockout of that pair only (success resets it) |
-| `AUTH_PER_IP_PER_MIN` | 10 | scrypt-costing operations per IP per minute: login, register, create/join of password tables |
+| `AUTH_PER_IP_PER_MIN` | 10 | scrypt-costing operations per IP per minute: login, register, recover, password and account changes, create/join of password tables |
 | `GUESTS_PER_IP_PER_HOUR` | 60 | new guest sessions (tokenless `hello`, `logout`) per IP per hour; resuming with a token is free |
 | `CLEANUP_EVERY_MS` / `GUEST_RETENTION_MS` | 3600000 / 30 days | periodic (and at boot) removal of expired sessions and guest users with no games unseen for that long |
 | `SET_STOPS_MIN_MS` | 1000 | min gap between two `setStops` changes of one player (`rate_limited`); unchanged stops are ignored |
@@ -81,6 +81,8 @@ falls back to the mock (`packages/engine/dist/mock.js` or `src/mock.ts`, loaded 
 ## Protocol notes / conventions chosen by the server
 
 * Registering on a guest connection upgrades that guest in place (same id, token, ratings). `login` switches the connection to the registered user and issues a new token. Both reply with `welcome` (+ rid).
+* `register` and `recover` (forgotten password) return a new recovery code in `welcome`; only its sha256 is stored. `changePassword` drops every other session. `deleteAccount` removes the user, sessions, ratings, decks and settings, and renames their seat in finished games to "Deleted player"; backups forget them within about five weeks.
+* `sync` keeps decks and settings (`saves` table, `src/saves.ts`): the client sends edited items with their edit time and gets everything newer than the `rev` it has. The newest edit wins per item. Limits per account: 1000 items, 4 MB, 48 KB per item.
 * `welcome` is followed by the current `table`, `queueStatus`, `gameView` (+clock) for every active game, a `lobby` snapshot and the last 30 lobby chat lines.
 * Replies carrying state: `createTable/joinTable/setDeck/ready/addBot` reply with the `table` message (with `rid`); `queue/unqueue` with `queueStatus`; `challenge` with `challengeOut{pending}`; others with `ok`.
 * Chat: `/me <action>` is delivered as `text: "/me <action>"` from the sender (clients render the emote); other `/commands` are rejected. Text is capped at 300 chars (truncated), control chars stripped, 5 msgs / 5 s per user. System notices use `system: true`.

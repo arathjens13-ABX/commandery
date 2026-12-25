@@ -3,7 +3,7 @@ import { NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'reac
 import { DialogHost, MenuHost } from './components/Dialogs';
 import { KeywordDialogHost } from './game/KeywordDialog';
 import { ReportHost } from './game/ReportCard';
-import { AccountButton } from './components/Account';
+import { AccountButton, AccountHost } from './account/Account';
 import { CardSheetHost } from './components/CardSheet';
 import { Footer } from './components/Footer';
 import { Icon } from './components/Icon';
@@ -54,7 +54,7 @@ function ConnBanner() {
     return (
       <div className="conn-banner conn-banner-tab" role="alert">
         <span>
-          {active ? 'This game is open in another tab or window.' : 'Commandery is open in another tab or window.'} Only one can be live at a time{active ? '; your clock keeps running' : ''}.
+          {active ? 'This game is open in another tab or on another device.' : 'Commandery is open in another tab or on another device.'} Only one can be live at a time{active ? '; your clock keeps running' : ''}.
         </span>
         <button className="btn btn-sm btn-primary" onClick={() => socket.takeOver()}>
           Use here
@@ -115,7 +115,7 @@ function NavBar() {
   const conn = useSession((s) => s.conn);
   const user = useSession((s) => s.user);
   const takenOver = useSession((s) => s.takenOver);
-  const label = conn === 'open' ? (user ? user.name : 'connected') : takenOver ? 'open in another tab' : conn === 'connecting' ? 'connecting...' : 'offline - reconnecting';
+  const label = conn === 'open' ? (user ? user.name : 'connected') : takenOver ? 'open elsewhere' : conn === 'connecting' ? 'connecting...' : 'offline - reconnecting';
   const narrow = useMedia('(max-width: 1160px)');
   const [open, setOpen] = useState(false);
   const loc = useLocation();
@@ -139,7 +139,7 @@ function NavBar() {
   ));
   const status = (
     <span className={`conn conn-${conn}`} title={conn} role="status">
-      <span className="dot" aria-hidden /> {label}
+      <span className="dot" aria-hidden /> {conn === 'open' && user?.registered ? <NavLink to="/settings" className="conn-name" title="Your account">{label}</NavLink> : label}
       {user && conn === 'open' && <span className="muted conn-rank">{user.registered ? (user.ratings.commander != null ? ` ${Math.round(user.ratings.commander)}` : '') : ' (guest)'}</span>}
     </span>
   );
@@ -233,6 +233,7 @@ export function App() {
       <DialogHost />
       <KeywordDialogHost />
       <ReportHost />
+      <AccountHost />
       <CardSheetHost />
       <Toasts />
     </div>

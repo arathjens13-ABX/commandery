@@ -69,7 +69,7 @@ export interface Config {
   reportsRetentionMs: number;
   /** Canonical public origin (e.g. https://commandery.example.com); automatically allowed for WebSocket upgrades. */
   publicOrigin: string | null;
-  /** Online SQLite backups: directory (default <dir of DB_PATH>/backups), interval (0 = off), number of files kept. */
+  /** Online SQLite backups: directory (default <dir of DB_PATH>/backups), interval (0 = off), number of newest files kept (daily and weekly ones are kept besides, see backup.ts). */
   backupDir: string;
   backupEveryMs: number;
   backupKeep: number;
@@ -161,7 +161,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, overrides: Part
     publicOrigin,
     backupDir: env.BACKUP_DIR ?? path.join(dbPath === ':memory:' ? REPO_ROOT : path.dirname(path.resolve(dbPath)), 'backups'),
     backupEveryMs: num(env.BACKUP_EVERY_MS, 6 * 3600_000),
-    backupKeep: Math.max(1, Math.floor(num(env.BACKUP_KEEP, 14))),
+    backupKeep: Math.max(1, Math.floor(num(env.BACKUP_KEEP, 4))),
     shutdownNoticeMs: num(env.SHUTDOWN_NOTICE_MS, 1500),
   };
   return { ...cfg, ...overrides };

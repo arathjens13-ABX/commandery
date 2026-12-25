@@ -16,6 +16,7 @@ import { ImageNotice } from '../components/ImageControls';
 import { TestHand } from '../decks/TestHand';
 import { canPairFactory, useDeckAnalysis } from '../decks/useDeckAnalysis';
 import { countOf, deckSize, planSetCommander, timeAgo, toDeckList, type SavedDeck } from '../decks/deckOps';
+import { SavedNote } from '../account/SavedNote';
 import { useDecks } from '../decks/deckStore';
 import { deckColor, usePageTone } from '../lib/deckColor';
 import { cx } from '../lib/util';
@@ -262,7 +263,7 @@ export function DecksPage({ shareImport = false }: { shareImport?: boolean }) {
           </div>
         )}
         <p className="muted small">
-          Decks are stored in this browser only.{' '}
+          <SavedNote />{' '}
           {store.decks.length > 0 && (
             <button
               className="btn-link"

@@ -17,13 +17,13 @@ const saved = (): BotLevel => {
   return v && BOT_LEVELS.includes(v) ? v : 'normal';
 };
 
-const useStore = create<{ level: BotLevel }>(() => ({ level: saved() }));
+export const useBotLevelStore = create<{ level: BotLevel }>(() => ({ level: saved() }));
 /** The chosen level, for code outside components (playActions). */
-export const botLevel = (): BotLevel => useStore.getState().level;
-export const useBotLevel = (): BotLevel => useStore((s) => s.level);
+export const botLevel = (): BotLevel => useBotLevelStore.getState().level;
+export const useBotLevel = (): BotLevel => useBotLevelStore((s) => s.level);
 export function setBotLevel(level: BotLevel): void {
   setItem(BOT_LEVEL_KEY, level);
-  useStore.setState({ level });
+  useBotLevelStore.setState({ level });
 }
 
 export function BotLevelPicker({ label = 'Difficulty', disabled, note }: { label?: string; disabled?: boolean; note?: string }) {

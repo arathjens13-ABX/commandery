@@ -21,6 +21,29 @@ export interface SavedDeck extends DeckList {
 
 export type ImportedDeck = DeckList & { categories?: Record<string, string>; source?: SavedDeck['source']; check?: SavedDeck['check']; folder?: string; skipped?: SavedDeck['skipped']; companion?: string };
 
+/** A deck from outside this page (backup file, account), or null when it is not one. Unknown fields are dropped. */
+export function readDeck(raw: unknown, id: string): SavedDeck | null {
+  const r = raw as Partial<SavedDeck> | null;
+  if (!r || typeof r !== 'object' || typeof r.name !== 'string' || !Array.isArray(r.commanders) || !Array.isArray(r.cards)) return null;
+  const lines = (v: unknown[]) =>
+    (v as { name: string; count: number }[]).filter((c) => c && typeof c.name === 'string' && Number.isFinite(c.count) && c.count > 0).map((c) => ({ name: c.name.slice(0, 200), count: Math.max(1, Math.min(999, Math.trunc(c.count))) }));
+  const src = r.source;
+  return {
+    id,
+    name: r.name.slice(0, 200),
+    format: r.format === 'duel-commander' ? 'duel-commander' : 'commander',
+    commanders: r.commanders.filter((c): c is string => typeof c === 'string').slice(0, 2),
+    cards: lines(r.cards),
+    updatedAt: typeof r.updatedAt === 'number' ? r.updatedAt : Date.now(),
+    ...(r.categories && typeof r.categories === 'object' ? { categories: r.categories } : {}),
+    ...(typeof r.folder === 'string' ? { folder: r.folder } : {}),
+    ...(src && (src.site === 'archidekt' || src.site === 'moxfield') && typeof src.id === 'string' ? { source: { site: src.site, id: src.id, ...(typeof src.url === 'string' ? { url: src.url } : {}) } } : {}),
+    ...(r.check && typeof r.check.ok === 'boolean' && typeof r.check.errors === 'number' ? { check: { ok: r.check.ok, errors: r.check.errors, at: Number(r.check.at) || 0 } } : {}),
+    ...(Array.isArray(r.skipped) && r.skipped.length ? { skipped: lines(r.skipped) } : {}),
+    ...(typeof r.companion === 'string' && r.companion ? { companion: r.companion.slice(0, 200) } : {}),
+  };
+}
+
 export function toDeckList(d: SavedDeck): DeckList {
   return { name: d.name, format: d.format, commanders: [...d.commanders], cards: d.cards.map((c) => ({ ...c })) };
 }

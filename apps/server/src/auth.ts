@@ -1,4 +1,5 @@
 import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
+import { PASSWORD_MAX, PASSWORD_MIN } from '@commandery/shared';
 
 const SCRYPT_PARAMS = { N: 16384, r: 8, p: 1, maxmem: 64 * 1024 * 1024 };
 
@@ -40,3 +41,19 @@ export function checkName(name: string): string | null {
   return null;
 }
 export const isReservedName = (name: string): boolean => RESERVED_RE.test(name);
+
+// ---------------------------------------------------------- recovery codes ----
+const CODE_ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'; // Crockford base32: no I, L, O or U
+
+/** "XXXXX-XXXXX-XXXXX-XXXXX": 100 random bits, so a plain sha256 (hashRecoveryCode) is enough to store it. */
+export function newRecoveryCode(): string {
+  const chars = [...randomBytes(20)].map((b) => CODE_ALPHABET[b & 31]!).join('');
+  return chars.match(/.{5}/g)!.join('-');
+}
+/** Forgives case, spaces, dashes and the letters people misread. */
+export const hashRecoveryCode = (code: string): string => hashToken(code.toUpperCase().replace(/[^0-9A-Z]/g, '').replace(/O/g, '0').replace(/[IL]/g, '1'));
+
+/** Returns an error message or null. */
+export function checkPassword(pw: unknown): string | null {
+  return typeof pw === 'string' && pw.length >= PASSWORD_MIN && pw.length <= PASSWORD_MAX ? null : `Password must be ${PASSWORD_MIN}-${PASSWORD_MAX} characters.`;
+}

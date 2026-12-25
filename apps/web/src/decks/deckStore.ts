@@ -1,8 +1,8 @@
 import { create } from 'zustand';
 import type { DeckList, FormatId } from '@commandery/shared';
-import { loadJSON, saveJSON } from '../lib/storage';
+import { loadJSON, onOtherTab, saveJSON } from '../lib/storage';
 import { uid } from '../lib/util';
-import { addCard, autoNameAfterCommander, defaultDeckName, removeCard, removeCommander, sanitizeDeckName, setCardCount, setCommander, uniqueDeckName, type ImportedDeck, type SavedDeck } from './deckOps';
+import { addCard, autoNameAfterCommander, defaultDeckName, readDeck, removeCard, removeCommander, sanitizeDeckName, setCardCount, setCommander, uniqueDeckName, type ImportedDeck, type SavedDeck } from './deckOps';
 
 const KEY = 'commandery.decks.v1';
 const CUR_KEY = 'commandery.currentDeck';
@@ -36,11 +36,16 @@ function save(decks: SavedDeck[], currentId: string | null) {
   saveJSON(CUR_KEY, currentId);
 }
 
-export const useDecks = create<DeckState>((set, get) => {
+/** Told about a deck the player deletes, before it goes. (A deck that is merely missing from storage was lost, not deleted.) */
+export const deckRemoved = new Set<(id: string) => void>();
+
+function load(): Pick<DeckState, 'decks' | 'currentId'> {
   const decks = loadJSON<SavedDeck[]>(KEY, []);
   const savedCur = loadJSON<string | null>(CUR_KEY, null);
-  const currentId = savedCur && decks.some((d) => d.id === savedCur) ? savedCur : (decks[0]?.id ?? null);
+  return { decks, currentId: savedCur && decks.some((d) => d.id === savedCur) ? savedCur : (decks[0]?.id ?? null) };
+}
 
+export const useDecks = create<DeckState>((set, get) => {
   const update = (id: string, f: (d: SavedDeck) => SavedDeck) => {
     const decks = get().decks.map((d) => {
       if (d.id !== id) return d;
@@ -64,8 +69,7 @@ export const useDecks = create<DeckState>((set, get) => {
   };
 
   return {
-    decks,
-    currentId,
+    ...load(),
     create(name = 'New deck', format = 'commander') {
       return push({ id: uid(), name: uniqueDeckName(names(), name), format, commanders: [], cards: [], updatedAt: Date.now() });
     },
@@ -91,6 +95,7 @@ export const useDecks = create<DeckState>((set, get) => {
       return push({ ...d, id: uid(), name: uniqueDeckName(names(), d.name + ' copy'), commanders: [...d.commanders], cards: d.cards.map((c) => ({ ...c })), updatedAt: Date.now() });
     },
     remove(id) {
+      deckRemoved.forEach((f) => f(id));
       const decks = get().decks.filter((d) => d.id !== id);
       const currentId = get().currentId === id ? (decks[0]?.id ?? null) : get().currentId;
       set({ decks, currentId });
@@ -126,20 +131,9 @@ export const useDecks = create<DeckState>((set, get) => {
       let n = 0;
       const decks = [...get().decks];
       for (const raw of list) {
-        const r = raw as Partial<SavedDeck> | null;
-        if (!r || typeof r.name !== 'string' || !Array.isArray(r.commanders) || !Array.isArray(r.cards)) continue;
-        const cards = r.cards.filter((c) => c && typeof c.name === 'string' && Number.isFinite(c.count) && c.count > 0).map((c) => ({ name: String(c.name).slice(0, 200), count: Math.min(999, Math.trunc(c.count)) }));
-        decks.unshift({
-          id: uid(),
-          name: uniqueDeckName(decks.map((x) => x.name), r.name),
-          format: r.format === 'duel-commander' ? 'duel-commander' : 'commander',
-          commanders: r.commanders.filter((c): c is string => typeof c === 'string').slice(0, 2),
-          cards,
-          updatedAt: typeof r.updatedAt === 'number' ? r.updatedAt : Date.now(),
-          ...(r.categories && typeof r.categories === 'object' ? { categories: r.categories } : {}),
-          ...(typeof r.folder === 'string' ? { folder: r.folder } : {}),
-          ...(typeof r.companion === 'string' && r.companion ? { companion: r.companion.slice(0, 200) } : {}),
-        });
+        const d = readDeck(raw, uid());
+        if (!d) continue;
+        decks.unshift({ ...d, name: uniqueDeckName(decks.map((x) => x.name), d.name) });
         n++;
       }
       if (n) {
@@ -182,6 +176,26 @@ export const useDecks = create<DeckState>((set, get) => {
     },
   };
 });
+
+onOtherTab(KEY, () => useDecks.setState({ decks: load().decks, currentId: keepCurrent(load().decks) }));
+
+/** The open deck, or the latest one when it is gone. */
+function keepCurrent(decks: SavedDeck[]): string | null {
+  const { currentId } = useDecks.getState();
+  if (decks.some((d) => d.id === currentId)) return currentId;
+  return decks.reduce<SavedDeck | null>((a, d) => (!a || d.updatedAt > a.updatedAt ? d : a), null)?.id ?? null;
+}
+
+/** Puts in decks from the account and takes out ones deleted there, without counting as an edit. */
+export function applySavedDecks(put: SavedDeck[], drop: ReadonlySet<string>): void {
+  const by = new Map(put.map((d) => [d.id, d]));
+  const cur = useDecks.getState().decks;
+  const known = new Set(cur.map((d) => d.id));
+  const decks = [...put.filter((d) => !known.has(d.id)), ...cur.filter((d) => !drop.has(d.id)).map((d) => by.get(d.id) ?? d)];
+  const currentId = keepCurrent(decks);
+  save(decks, currentId);
+  useDecks.setState({ decks, currentId });
+}
 
 export function currentDeck(): SavedDeck | null {
   const s = useDecks.getState();

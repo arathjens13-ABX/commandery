@@ -8,7 +8,7 @@ import { toDeckList, type SavedDeck } from '../decks/deckOps';
 import { useDecks } from '../decks/deckStore';
 import { preconToDeck } from '../decks/ImportExport';
 import { usePrecons } from '../lib/data';
-import { getItem, setItem } from '../lib/storage';
+import { getItem, removeItem, setItem } from '../lib/storage';
 import { LOBBY_DECK_KEY } from './playActions';
 import { movePin } from './pins';
 import { defaultPrecon, findSavedPrecon, pinKey } from './quickPlay';
@@ -17,7 +17,7 @@ export const PICK_KIND_KEY = 'commandery.lobbyPickKind';
 export const PRECON_KEY = 'commandery.playNowPrecon';
 
 type Kind = 'saved' | 'precon';
-interface ChoiceState {
+export interface ChoiceState {
   kind: Kind | null;
   savedId: string | null;
   preconId: string | null;
@@ -39,6 +39,15 @@ export function choosePrecon(id: string): void {
   setItem(PRECON_KEY, id);
   setItem(PICK_KIND_KEY, 'precon');
   useDeckChoice.setState({ kind: 'precon', preconId: id });
+}
+
+/** The whole choice at once, from the account. */
+export function setDeckChoice(c: ChoiceState): void {
+  const put = (k: string, v: string | null) => (v === null ? removeItem(k) : setItem(k, v));
+  put(PICK_KIND_KEY, c.kind);
+  put(LOBBY_DECK_KEY, c.savedId);
+  put(PRECON_KEY, c.preconId);
+  useDeckChoice.setState(c);
 }
 
 /** Re-read storage: another page (Play this deck) may have picked a deck while the lobby was not mounted. */

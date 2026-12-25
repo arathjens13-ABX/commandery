@@ -39,7 +39,7 @@ for (const [name, viewport] of Object.entries(SIZES)) test.describe(name, () => 
     await page.getByRole('button', { name: 'See its cards' }).click();
     const list = page.getByRole('dialog', { name: first });
     await expect(list).toContainText('Led by');
-    expect(await list.locator('li').count()).toBeGreaterThan(20);
+    await expect.poll(() => list.locator('li').count()).toBeGreaterThan(20); // grouped once the card list has arrived
     await page.screenshot({ path: `e2e/test-results/random-list-${name}.png` });
     await page.keyboard.press('Escape');
     await expect(list).toHaveCount(0);

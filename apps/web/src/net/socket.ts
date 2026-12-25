@@ -1,6 +1,6 @@
 // Reconnecting WebSocket client: hello/token resume, rid request/response, ping, dispatch into zustand stores.
 import { unpackSteps, type ClientMsg, type GameInput, type ServerMsg } from '@commandery/shared';
-import { getItem, removeItem, setItem } from '../lib/storage';
+import { getItem, setItem } from '../lib/storage';
 import { addChat, addPm, putReplay, replayKey, useGames, useLobby, useReplays, useSession, useToasts } from './stores';
 import { useSettings } from '../lib/settings';
 import { ViewPacer } from './pacing';
@@ -192,6 +192,8 @@ class Connection {
           limitNotice: null,
           takenOver: false,
           resumeGames: msg.activeGames ?? [],
+          hasRecoveryCode: !!msg.hasRecoveryCode,
+          ...(msg.recoveryCode ? { recoveryCode: msg.recoveryCode } : {}),
         });
         pacer.flush();
         useGames.getState().reconcile((msg.activeGames ?? []).map((g) => g.gameId));
@@ -228,6 +230,9 @@ class Connection {
       }
       case 'table':
         useLobby.setState({ myTable: msg.table });
+        break;
+      case 'recoveryCode':
+        useSession.setState({ hasRecoveryCode: true, recoveryCode: msg.code });
         break;
       case 'tableClosed': {
         const my = useLobby.getState().myTable;
@@ -311,11 +316,6 @@ class Connection {
     this.stopsSent.delete(gameId);
   }
 
-  logout(): void {
-    removeItem(TOKEN_KEY);
-    this.send({ t: 'logout' });
-    this.ws?.close();
-  }
 }
 
 export const conn = new Connection();

@@ -37,7 +37,7 @@ async function main(): Promise<void> {
       // A final snapshot on every stop means each deploy/restart leaves a pre-upgrade backup behind.
       if (cfg.dbPath !== ':memory:' && cfg.backupEveryMs > 0) {
         try {
-          const r = await backupDatabase(srv.db.raw, cfg.backupDir, cfg.backupKeep);
+          const r = await backupDatabase(srv.db.raw, cfg.backupDir, cfg.backupKeep, new Date(), true);
           consoleLogger.info(`final backup written: ${r.file}`);
         } catch (e) { consoleLogger.warn('final backup failed', e instanceof Error ? e.message : String(e)); }
       }

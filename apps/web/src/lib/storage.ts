@@ -56,3 +56,20 @@ export function loadJSON<T>(key: string, fallback: T): T {
 export function saveJSON(key: string, value: unknown): void {
   setItem(key, JSON.stringify(value));
 }
+
+let reloading = false;
+/** True while onOtherTab brings in another tab's change: it is not an edit made here. */
+export const fromOtherTab = (): boolean => reloading;
+/** Another tab of this browser changed `key`. Tabs share one storage, so a tab that kept its old copy would write it back later. */
+export function onOtherTab(key: string, reload: () => void): void {
+  if (typeof window === 'undefined' || !window.addEventListener) return;
+  window.addEventListener('storage', (e) => {
+    if (e.key !== key && e.key !== null) return;
+    reloading = true;
+    try {
+      reload();
+    } finally {
+      reloading = false;
+    }
+  });
+}

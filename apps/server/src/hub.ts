@@ -15,7 +15,8 @@ import { GameRoom, replayConfigFor, replayable, type RoomSeat } from './gameRoom
 import { buildReport, gzip } from './reports.js';
 import { getLadder } from './ladder.js';
 import { MetaService, periodRange } from './meta.js';
-import { checkName, hashPassword, hashToken, isReservedName, newToken, verifyPassword } from './auth.js';
+import { checkName, checkPassword, hashPassword, hashRecoveryCode, hashToken, isReservedName, newRecoveryCode, newToken, verifyPassword } from './auth.js';
+import { syncSaves } from './saves.js';
 import { clientIp } from './ip.js';
 import { KeyedLimiter, SlidingWindow, Throttle, TokenBucket, cleanText, errMsg, pick, randHex, shuffle, type Logger } from './util.js';
 import type { RecordedInput } from './engine/types.js';
@@ -97,6 +98,7 @@ export class Hub {
   private loginFails = new Map<string, { n: number; until: number }>(); // key: name|ip
   private authBudget: KeyedLimiter;   // scrypt-costing operations per IP
   private guestBudget: KeyedLimiter;  // new guest sessions per IP
+  private syncsPerUser = new KeyedLimiter(240, 60_000);
   private reportsPerUser: KeyedLimiter;
   private reportsPerIp: KeyedLimiter;
   private replaysRunning = 0;
@@ -132,7 +134,7 @@ export class Hub {
     try {
       const r = this.db.cleanup(Date.now(), this.cfg.guestRetentionMs, this.users.keys());
       if (r.sessions || r.guests) this.log.info(`cleanup: removed ${r.sessions} expired session(s), ${r.guests} stale guest(s)`);
-      this.authBudget.sweep(); this.guestBudget.sweep(); this.reportsPerUser.sweep(); this.reportsPerIp.sweep();
+      this.authBudget.sweep(); this.guestBudget.sweep(); this.syncsPerUser.sweep(); this.reportsPerUser.sweep(); this.reportsPerIp.sweep();
       this.db.deleteCardReportsBefore(Date.now() - this.cfg.reportsRetentionMs);
       for (const [k, f] of this.loginFails) if (f.until <= Date.now()) this.loginFails.delete(k);
       return r;
@@ -279,6 +281,11 @@ export class Hub {
       case 'register': return this.onRegister(c, u, m);
       case 'login': return this.onLogin(c, u, m);
       case 'logout': return this.onLogout(c, u, m);
+      case 'recover': return this.onRecover(c, u, m);
+      case 'changePassword': return this.onChangePassword(c, u, m);
+      case 'newRecoveryCode': return this.onNewRecoveryCode(c, u, m);
+      case 'deleteAccount': return this.onDeleteAccount(c, u, m);
+      case 'sync': return this.onSync(c, u, m);
       case 'chat': return this.onChat(c, u, m);
       case 'pm': return this.onPm(c, u, m);
       case 'validateDeck': {
@@ -445,12 +452,13 @@ export class Hub {
     return out;
   }
 
-  private sendWelcome(c: Client, m: ClientMsg, token: string): void {
+  private sendWelcome(c: Client, m: ClientMsg, token: string, recoveryCode?: string): void {
     const u = c.user!;
     const activeGames = this.activeGamesOf(u);
     this.reply(c, m, {
       t: 'welcome', user: this.userInfo(u), token, serverVersion: this.cfg.serverVersion, cardDbVersion: this.store.version,
       activeGames, activeTableId: u.tableId, queued: u.queue ? true : undefined,
+      ...(u.registered ? { hasRecoveryCode: !!this.db.userById(u.id)?.recovery } : {}), recoveryCode,
     });
     // Resume state.
     const t = u.tableId ? this.tables.get(u.tableId) : undefined;
@@ -489,46 +497,128 @@ export class Hub {
     const bad = checkName(name);
     if (bad) return this.err(c, m, 'invalid', bad);
     if (isReservedName(name)) return this.err(c, m, 'invalid', 'That name is reserved.');
-    if (m.password.length < 6 || m.password.length > 200) return this.err(c, m, 'invalid', 'Password must be 6-200 characters.');
+    const badPw = checkPassword(m.password);
+    if (badPw) return this.err(c, m, 'invalid', badPw);
     if (this.nameTaken(name, u.id)) return this.err(c, m, 'invalid', 'That name is taken.');
     const busy = this.busyReason(u);
     if (busy) return this.err(c, m, 'invalid', busy);
     if (!this.authBudget.hit(c.ip)) return this.err(c, m, 'rate_limited', 'Too many attempts from your address; try again in a minute.', this.authBudget.retryAfterMs(c.ip));
     const hash = await hashPassword(m.password);
     if (this.nameTaken(name, u.id)) return this.err(c, m, 'invalid', 'That name is taken.');
-    this.db.registerUser(u.id, name, hash);
+    const code = newRecoveryCode();
+    this.db.registerUser(u.id, name, hash, hashRecoveryCode(code));
     u.name = name;
     u.registered = true;
-    this.sendWelcome(c, m, c.token!);
+    this.sendWelcome(c, m, c.token!, code);
+  }
+
+  /**
+   * Every check of an account secret goes through here. Throttled per (name, client IP), so a victim's name can never be locked for
+   * other IPs, plus a per-IP budget. Returns false after answering with an error.
+   */
+  private async checkSecret(c: Client, m: ClientMsg, name: string, verify: () => Promise<boolean> | boolean, wrong: string): Promise<boolean> {
+    const key = `${name.toLowerCase()}|${c.ip}`;
+    const f = this.loginFails.get(key);
+    if (f && f.n >= this.cfg.loginMaxFails && f.until > Date.now()) { this.err(c, m, 'rate_limited', `Too many failed attempts. Try again in ${Hub.waitText(f.until - Date.now())}.`, f.until - Date.now()); return false; }
+    if (!this.authBudget.hit(c.ip)) { this.err(c, m, 'rate_limited', 'Too many attempts from your address; try again in a minute.', this.authBudget.retryAfterMs(c.ip)); return false; }
+    if (await verify()) {
+      this.loginFails.delete(key);
+      return true;
+    }
+    const cur = this.loginFails.get(key);
+    this.loginFails.set(key, { n: (cur && cur.until > Date.now() ? cur.n : 0) + 1, until: Date.now() + 5 * 60_000 });
+    if (this.loginFails.size > 5000) this.loginFails.clear();
+    this.err(c, m, 'auth', wrong);
+    return false;
   }
 
   private async onLogin(c: Client, u: UserState, m: Extract<ClientMsg, { t: 'login' }>): Promise<void> {
     if (typeof m.name !== 'string' || typeof m.password !== 'string' || m.password.length > 200) return this.err(c, m, 'invalid', 'name and password required.');
-    // Throttle per (name, client IP): a victim's name can never be locked for other IPs. Plus a per-IP budget for all scrypt work.
-    const key = `${m.name.trim().toLowerCase()}|${c.ip}`;
-    const f = this.loginFails.get(key);
-    if (f && f.n >= this.cfg.loginMaxFails && f.until > Date.now()) return this.err(c, m, 'rate_limited', 'Too many failed logins; try again later.');
-    if (!this.authBudget.hit(c.ip)) return this.err(c, m, 'rate_limited', 'Too many attempts from your address; try again in a minute.', this.authBudget.retryAfterMs(c.ip));
-    const row = this.db.registeredByName(m.name.trim());
-    const okPw = await verifyPassword(m.password, row?.pass ?? null);
-    if (!row || !okPw) {
-      const cur = this.loginFails.get(key);
-      this.loginFails.set(key, { n: (cur && cur.until > Date.now() ? cur.n : 0) + 1, until: Date.now() + 5 * 60_000 });
-      if (this.loginFails.size > 5000) this.loginFails.clear();
-      return this.err(c, m, 'auth', 'Wrong name or password.');
-    }
-    this.loginFails.delete(key);
+    const name = m.name.trim();
+    const row = this.db.registeredByName(name);
+    // the account must still be there, with this password, once the slow check is done
+    const verify = async () => (await verifyPassword(m.password, row?.pass ?? null)) && this.db.userById(row!.id)?.pass === row!.pass;
+    if (!(await this.checkSecret(c, m, name, verify, 'Wrong name or password.')) || !row) return;
     if (row.id === u.id) return this.sendWelcome(c, m, c.token!);
     const busy = this.busyReason(u);
     if (busy) return this.err(c, m, 'invalid', busy);
-    // Abandon the guest identity of this connection.
+    this.signIn(c, u, m, row);
+  }
+
+  /** Abandon the guest identity of this connection and go on as `row`. */
+  private signIn(c: Client, u: UserState, m: ClientMsg, row: { id: string; name: string; registered: number }, recoveryCode?: string): void {
     this.dropIdentity(c, u);
     const target = this.stateFor(row);
     const token = newToken();
     this.db.insertSession(hashToken(token), target.id, Date.now() + this.cfg.sessionTtlMs);
     this.bind(c, target, token);
     this.db.touchUser(target.id);
-    this.sendWelcome(c, m, token);
+    this.sendWelcome(c, m, token, recoveryCode);
+  }
+
+  // ======================================================== accounts =======
+  private async onRecover(c: Client, u: UserState, m: Extract<ClientMsg, { t: 'recover' }>): Promise<void> {
+    if (typeof m.name !== 'string' || typeof m.code !== 'string' || m.code.length > 100) return this.err(c, m, 'invalid', 'name and code required.');
+    if (u.registered) return this.err(c, m, 'invalid', 'Log out first.');
+    const bad = checkPassword(m.password);
+    if (bad) return this.err(c, m, 'invalid', bad);
+    const busy = this.busyReason(u);
+    if (busy) return this.err(c, m, 'invalid', busy);
+    const name = m.name.trim();
+    const row = this.db.registeredByName(name);
+    const used = hashRecoveryCode(m.code);
+    // Same answer whether the name, the code or both are wrong.
+    const wrong = 'Wrong name or recovery code.';
+    if (!(await this.checkSecret(c, m, name, () => !!row?.recovery && row.recovery === used, wrong)) || !row) return;
+    const hash = await hashPassword(m.password);
+    const code = newRecoveryCode();
+    if (!this.db.recoverUser(row.id, used, hash, hashRecoveryCode(code))) return this.err(c, m, 'auth', wrong);
+    this.db.deleteSessionsOf(row.id);
+    this.signIn(c, u, m, row, code);
+  }
+
+  /** Checks the password of the signed-in player again. Returns the stored hash it matched, or null after answering with an error. */
+  private async confirmPassword(c: Client, u: UserState, m: ClientMsg, password: unknown): Promise<string | null> {
+    const pass = u.registered ? this.db.userById(u.id)?.pass : null;
+    if (!pass) { this.err(c, m, 'invalid', 'Sign in first.'); return null; }
+    if (typeof password !== 'string' || password.length > 200) { this.err(c, m, 'invalid', 'Password required.'); return null; }
+    if (!(await this.checkSecret(c, m, u.name, () => verifyPassword(password, pass), 'Wrong password.'))) return null;
+    if (c.user !== u || this.db.userById(u.id)?.pass !== pass) { this.err(c, m, 'auth', 'You were signed out.'); return null; }
+    return pass;
+  }
+
+  private async onChangePassword(c: Client, u: UserState, m: Extract<ClientMsg, { t: 'changePassword' }>): Promise<void> {
+    const bad = checkPassword(m.password);
+    if (bad) return this.err(c, m, 'invalid', bad);
+    const old = await this.confirmPassword(c, u, m, m.current);
+    if (!old) return;
+    const hash = await hashPassword(m.password);
+    if (c.user !== u || !this.db.setPassword(u.id, old, hash)) return this.err(c, m, 'auth', 'You were signed out.');
+    this.db.deleteSessionsOf(u.id, hashToken(c.token!)); // other devices; an account has one live connection, this one
+    this.ok(c, m);
+  }
+
+  private async onNewRecoveryCode(c: Client, u: UserState, m: Extract<ClientMsg, { t: 'newRecoveryCode' }>): Promise<void> {
+    if (!(await this.confirmPassword(c, u, m, m.password))) return;
+    const code = newRecoveryCode();
+    this.db.setRecovery(u.id, hashRecoveryCode(code));
+    this.reply(c, m, { t: 'recoveryCode', code });
+  }
+
+  private async onDeleteAccount(c: Client, u: UserState, m: Extract<ClientMsg, { t: 'deleteAccount' }>): Promise<void> {
+    if (!(await this.confirmPassword(c, u, m, m.password))) return;
+    if (!this.canLeave(c, u, m)) return;
+    this.db.deleteUser(u.id, 'Deleted player');
+    this.becomeGuest(c, u, m, 'account deleted');
+  }
+
+  private onSync(c: Client, u: UserState, m: Extract<ClientMsg, { t: 'sync' }>): void {
+    if (!u.registered) return this.err(c, m, 'auth', 'Sign in to save decks to an account.');
+    if (!isInt(m.since) || m.since < 0 || !Array.isArray(m.changes) || m.changes.length > 200) return this.err(c, m, 'invalid', 'Malformed sync.');
+    if (!this.syncsPerUser.hit(u.id)) return this.err(c, m, 'rate_limited', 'Saving too often; try again in a moment.', this.syncsPerUser.retryAfterMs(u.id));
+    const now = Date.now();
+    const r = syncSaves(this.db, u.id, m.since, m.changes, now);
+    this.reply(c, m, { t: 'synced', rev: r.rev, now, items: r.items, ...(r.more ? { more: true } : {}), ...(r.rejected.length ? { rejected: r.rejected } : {}), ...(r.reset ? { reset: true } : {}) });
   }
 
   /** Detach connection from its current user (guest or logout), cleaning transient state. */
@@ -543,13 +633,23 @@ export class Hub {
   }
 
   private async onLogout(c: Client, u: UserState, m: ClientMsg): Promise<void> {
-    for (const r of this.rooms.values()) if (r.state === 'running' && r.seatOf(u.id)) return this.err(c, m, 'invalid', 'Finish or concede your game first.');
-    if (!this.guestBudget.hit(c.ip)) return this.guestLimited(c, m);
-    const t = u.tableId ? this.tables.get(u.tableId) : undefined;
-    if (t) this.removeFromTable(t, u.id, 'logged out');
+    if (!this.canLeave(c, u, m)) return;
     if (c.token) this.db.deleteSession(hashToken(c.token));
+    this.becomeGuest(c, u, m, 'logged out');
+  }
+
+  /** May this connection go back to being a new guest? Answers with an error when not. */
+  private canLeave(c: Client, u: UserState, m: ClientMsg): boolean {
+    this.freeIfOut(u); // conceded or knocked out: the others play on without them
+    for (const r of this.rooms.values()) if (r.isPlaying(u.id)) { this.err(c, m, 'invalid', 'Finish or concede your game first.'); return false; }
+    if (!this.guestBudget.hit(c.ip)) { this.guestLimited(c, m); return false; }
+    return true;
+  }
+
+  private becomeGuest(c: Client, u: UserState, m: ClientMsg, reason: string): void {
+    const t = u.tableId ? this.tables.get(u.tableId) : undefined;
+    if (t) this.removeFromTable(t, u.id, reason);
     this.dropIdentity(c, u);
-    // Back to a fresh guest identity.
     const id = `u_${randHex(8)}`;
     const name = this.guestName();
     this.db.insertUser({ id, name, registered: false });
