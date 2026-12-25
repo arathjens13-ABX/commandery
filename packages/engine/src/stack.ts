@@ -1,7 +1,7 @@
 // Stack: putting triggers on the stack (603.3), resolving the top item (608), fizzling (608.2b).
 import type { ScriptAbility, TargetRef } from '@commandery/shared';
 import type { G } from './core.js';
-import type { StackItem, PendingTrigger, GameObject } from './state.js';
+import type { GameEvent, StackItem, PendingTrigger, GameObject } from './state.js';
 import type { Gen } from './util.js';
 import { chars, hasKeyword, parseInlineScript } from './characteristics.js';
 import { keywordName, keywordArg } from './registry.js';
@@ -47,7 +47,7 @@ export function* putPendingTriggers(g: G): Gen<boolean> {
         const cause = t.event;
         emit(g, { type: 'AbilityTriggered', card: t.source, player: t.controller, to: cause?.to, extra: { stackId: item.id, mode: t.trigger.params.Mode ?? t.trigger.api, lastChapter: t.trigger.params.LastChapter === 'True', causeCard: cause?.card } });
         const tg = Object.values(item.targets).flat();
-        g.log(`${g.r(t.source)} triggers: ${item.text}${tg.length ? ` (targeting ${tg.map((x) => (x.kind === 'player' ? g.pn(x.id) : g.obj(x.id) ? g.r(x.id) : '(gone)')).join(', ')})` : ''}`, { kind: 'game' });
+        g.log(`${g.r(t.source)} triggers: ${item.text}${tg.length ? ` (targeting ${tg.map((x) => (x.kind === 'player' ? g.pn(x.id) : g.obj(x.id) ? g.r(x.id) : '(gone)')).join(', ')})` : ''}`, { kind: 'game', by: item.by, extraFrom: item.extraFrom });
       }
     }
   }
@@ -130,7 +130,16 @@ function* triggerToItem(g: G, t: PendingTrigger): Gen<StackItem | null> {
   return {
     id: g.newMiscId('a'), kind: 'triggered', sourceId: t.source, sourceName: ctx.sourceName, controller: t.controller, ability: t.ability, svars: t.svars, targets,
     x: 0, modes, kicked: 0, isCopy: false, text, event: t.event, trigger: t.trigger, remembered, sourceLki: g.s.lki[t.source],
+    by: setOffBy(g, t.event), extraFrom: t.extraFrom,
   };
+}
+
+/** The card that set a trigger off, for events everybody saw: a card that was drawn or discarded unseen is never named. */
+function setOffBy(g: G, ev: GameEvent): string | undefined {
+  const id = ev.type === 'DamageDone' ? ev.source
+    : ev.type === 'Attacks' || ev.type === 'SpellCast' || (ev.type === 'ChangesZone' && (ev.to === 'battlefield' || (ev.from === 'battlefield' && ev.to === 'graveyard'))) ? ev.card : undefined;
+  const o = id ? g.obj(id) ?? g.s.lki[id]?.obj : undefined;
+  return o && o.zone !== 'hand' && o.zone !== 'library' ? g.r(o) : undefined;
 }
 
 function safeName(g: G, o: GameObject): string {

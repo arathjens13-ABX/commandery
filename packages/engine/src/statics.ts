@@ -36,7 +36,7 @@ export function activeStatics(g: G, mode: string, also?: GameObject): StaticCtx[
     const src = (e.source ? g.s.objects[e.source] ?? g.s.lki[e.source]?.obj : undefined) ?? g.s.objects[g.s.battlefield[0]] ?? Object.values(g.s.objects)[0];
     if (!src) continue;
     try { if (!conditionOk(ctxForSource(g, src, e.st.svars), e.st.line.params)) continue; } catch { continue; }
-    out.push({ g, source: src, controller: e.controller, st: e.st.line, svars: e.st.svars, remembered: e.st.remembered });
+    out.push({ g, source: src, controller: e.controller, st: e.st.line, svars: e.st.svars, remembered: e.st.remembered, from: e.from ?? '' });
   }
   return out;
 }
@@ -50,6 +50,14 @@ export function queryStatic(g: G, mode: string, subject: GameObject | PlayerId |
     if (h?.applies && h.applies(sc, subject, extra)) return true;
   }
   return false;
+}
+/** The cards behind the additional triggers an event causes, one entry per extra trigger, as log refs. */
+export function extraTriggerSources(g: G, subject: GameObject, extra: Record<string, unknown>): string[] {
+  const h = getStatic('Panharmonicon');
+  return activeStatics(g, 'Panharmonicon').flatMap((sc) => {
+    const n = h?.amount?.(sc, subject, extra) ?? 0;
+    return Array<string>(Math.max(0, n)).fill(sc.from ?? `[[${sc.source.id}]]`);
+  });
 }
 /** Sum of amounts of all applicable statics (ReduceCost etc). */
 export function staticAmount(g: G, mode: string, subject: GameObject | PlayerId | null, extra?: Record<string, unknown>): number {

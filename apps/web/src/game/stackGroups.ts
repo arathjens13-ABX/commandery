@@ -100,7 +100,27 @@ export interface FeedEvent {
   detail?: string;
   entry: LogEntry;
   count: number;
+  /** Set when `text` already says how many times and why, so the feed leaves out the "×2". */
+  counted?: boolean;
   player?: PlayerId;
+}
+
+/** The card that set a trigger off. `say` is how to write its name, when that differs (the feed uses a link). */
+type Cause = { id: string; name: string; say?: string };
+
+/** Why one ability triggered several times: "2 times because of Panharmonicon", "2 times, for Llanowar Elves and Grizzly Bears".
+ *  Undefined when there is nothing sure to say. */
+export function timesWhy(ts: { by?: Cause; extraFrom?: string }[]): string | undefined {
+  const few = (names: string[]) => (names.length > 3 ? `${names.slice(0, 3).join(', ')} and ${names.length - 3} more` : nameList(names));
+  const extra = few([...new Set(ts.flatMap((t) => (t.extraFrom ? [t.extraFrom] : [])))]);
+  const own = ts.filter((t) => !t.extraFrom);
+  const by = new Map<string, { say: string; n: number }>();
+  for (const { by: c } of own) if (c) by.set(c.name, { say: by.get(c.name)?.say ?? c.say ?? c.name, n: (by.get(c.name)?.n ?? 0) + 1 });
+  // only when each of them had a card of its own behind it
+  const sure = own.length > 1 && own.every((t) => t.by) && new Set(own.map((t) => t.by!.id)).size === own.length;
+  const each = sure ? few([...by.values()].map((x) => (x.n > 1 ? `${x.say} ×${x.n}` : x.say))) : '';
+  if (extra) return ts.length === 1 ? `again because of ${extra}` : each ? `${ts.length} times: for ${each}, and again because of ${extra}` : `${ts.length} times because of ${extra}`;
+  return each ? `${ts.length} times, for ${each}` : undefined;
 }
 
 const NOISE = /^Auto: |\bshuffles?\b|\bpasses? priority\b|\bkeeps? (?:their|a) hand\b|^Life: /i;
@@ -115,7 +135,7 @@ function lifeText(tally: Map<string, number>, verb: string): string {
 
 /** The log as short lines: a trigger's rules text goes under its line, identical neighbours merge (two different abilities of one card don't), "A / B / C loses 1 life" becomes one line. */
 export function condenseLog(log: LogEntry[], nameOf: (id: PlayerId) => string): FeedEvent[] {
-  const out: (FeedEvent & { plain: string; why: string; tally?: Map<string, number>; verb?: string })[] = [];
+  const out: (FeedEvent & { plain: string; why: string; causes?: { by?: Cause; extraFrom?: string }[]; tally?: Map<string, number>; verb?: string })[] = [];
   for (const e of log) {
     if (e.kind === 'chat') continue;
     const raw = friendlyLog(e.text);
@@ -140,9 +160,19 @@ export function condenseLog(log: LogEntry[], nameOf: (id: PlayerId) => string): 
       last.plain = '';
       continue;
     }
-    if (last && last.plain === p2 && last.why === why) { if (last.detail !== detail) last.detail = why; last.count++; last.seq = e.seq; continue; }
+    const cause = { by: e.by ? { id: e.by, name: plainLog(e.by, e.refs, nameOf), say: e.by } : undefined, extraFrom: e.extraFrom };
+    const again = last && last.plain === p2 && last.why === why;
+    const causes = again ? [...(last.causes ?? []), cause] : [cause];
+    const times = trig > 0 ? timesWhy(causes) : undefined;
+    const said = times ? { text: `${text} ${times}`, counted: true } : { text: text.replace(/\.$/, ''), counted: false };
+    if (again) {
+      if (last.detail !== detail) last.detail = why;
+      // the names in the line come from all the entries it stands for
+      Object.assign(last, said, { causes, count: last.count + 1, seq: e.seq, entry: { ...last.entry, refs: { ...last.entry.refs, ...e.refs } } });
+      continue;
+    }
     const kind: FeedEvent['kind'] = trig > 0 ? 'trigger' : / casts | activates | plays | puts a copy /.test(p2) ? 'cast' : /\bdies\b|\bdestroyed\b|\bsacrifices\b|\bgraveyard\b/.test(p2) ? 'death' : loss ? 'life' : /\bdeals?\b.*\bdamage\b|^Combat damage|^First-strike|Commander damage/.test(p2) ? 'damage' : /\battacks?\b|\bblock/.test(p2) ? 'combat' : 'other';
-    out.push({ ...base, kind, text: text.replace(/\.$/, ''), plain: p2, why, ...(detail ? { detail } : {}), ...(loss ? { tally: new Map([[loss[1]!, Number(loss[3])]]), verb: loss[2] } : {}) });
+    out.push({ ...base, kind, ...said, plain: p2, why, causes, ...(detail ? { detail } : {}), ...(loss ? { tally: new Map([[loss[1]!, Number(loss[3])]]), verb: loss[2] } : {}) });
   }
   return out;
 }
