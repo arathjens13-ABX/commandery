@@ -30,6 +30,23 @@ for (const [width, height] of [[1440, 900], [1366, 768], [1920, 1080], [1180, 82
       expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
     });
 
+test('sizing the commander never sets itself off again (Safari reports that as an error)', async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = window as unknown as { errs: string[] };
+    w.errs = [];
+    addEventListener('error', (e) => w.errs.push(e.message));
+  });
+  for (const query of ['cmdr=ready&tax=2', 'cmdr=mana&partner=1']) {
+    await open(page, query);
+    await page.waitForTimeout(500);
+    for (const size of [{ width: 1380, height: 860 }, { width: 1440, height: 900 }]) {
+      await page.setViewportSize(size);
+      await page.waitForTimeout(200);
+    }
+    expect(await page.evaluate(() => (window as unknown as { errs: string[] }).errs)).toEqual([]);
+  }
+});
+
 test('the button, the card and a drag onto the board all cast it', async ({ page }) => {
   const errs = watchErrors(page);
   const ways: (() => Promise<void>)[] = [

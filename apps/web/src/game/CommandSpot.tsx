@@ -69,16 +69,17 @@ export function CommandSpot({ p, row = false }: { p: PlayerView; row?: boolean }
   const n = p.commanders.length;
   useLayoutEffect(() => {
     const el = ref.current;
-    if (!el || row) return;
+    const seat = el?.parentElement;
+    if (!el || !seat || row) return;
     const fit = () => {
-      const across = (el.parentElement?.clientWidth ?? 0) * (n > 1 ? 0.12 : 0.17);
+      const across = seat.clientWidth * (n > 1 ? 0.12 : 0.17);
       const w = Math.round(Math.max(48, Math.min(170, across, (el.clientHeight - UNDER) / 1.4)));
       el.style.setProperty('--sw', `${w}px`);
       el.style.setProperty('--sh', `${Math.round(w * 1.4)}px`);
     };
     fit();
     const ro = new ResizeObserver(fit);
-    ro.observe(el);
+    ro.observe(seat); // not the spot itself: its width follows the card, so it would set itself off again
     return () => ro.disconnect();
   }, [n, row]);
   if (!n) return null;
