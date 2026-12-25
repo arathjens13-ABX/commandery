@@ -80,6 +80,9 @@ export interface CardView {
   blockedBy?: ObjectId[];
   /** Token script id for token art lookup. */
   tokenScript?: string;
+  /** Token copies of a card: the card (and which face) whose art they show. */
+  artCardId?: string;
+  artFace?: number;
   /** Rules automation level for this object's abilities. */
   support?: 'full' | 'partial' | 'manual';
   /** If this view exists only because the card is currently revealed to the viewer. */

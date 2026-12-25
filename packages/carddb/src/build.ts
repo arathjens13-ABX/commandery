@@ -26,7 +26,8 @@ import {
   type RawCard,
   type RawFace,
 } from './script.js';
-import { isPaperLegalPrinting, loadEditions, pickImagePrinting, pickTokenImage, rarityOf, type Printing } from './editions.js';
+import { fillTokenImages } from './tokenArt.js';
+import { isPaperLegalPrinting, loadEditions, pickImagePrinting, rankTokenImages, rarityOf, type Printing } from './editions.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const FORGE_RES = resolve(process.env.FORGE_RES ?? join(HERE, '../../../vendor/forge/forge-gui/res'));
@@ -386,13 +387,15 @@ function main(): void {
       }
       const id = f.slice(0, -4);
       const tok: TokenDef = { id, face: buildFace(rc.blocks[0], warnFor('token')) };
-      const ti = pickTokenImage(ed.tokens.get(id));
-      if (ti) tok.image = { scryfallSet: ti.set, collectorNumber: ti.collector };
+      const [ti, ...alts] = rankTokenImages(ed.tokens.get(id)).map((t) => ({ scryfallSet: t.set, collectorNumber: t.collector }));
+      if (ti) tok.image = { ...ti, ...(alts.length ? { alts: alts.slice(0, 4) } : {}) };
       tokens.push(tok);
     } catch (e) {
       warnCat('token', `${f}: ${(e as Error).message}`);
     }
   }
+  const ownPicture = tokens.filter((t) => t.image).length;
+  fillTokenImages(tokens, kept);
   const clientTokens: ClientToken[] = tokens.map((t) => {
     const o: ClientToken = {
       id: t.id,
@@ -533,7 +536,7 @@ function main(): void {
   console.log(`commander legal: ${meta.commanderLegalCount}, banned: ${stats.banned}, not_legal: ${stats.notLegal}`);
   console.log(`with image: ${stats.withImage}, can be commander: ${stats.canBeCommander}, game changers: ${stats.gameChangers}`);
   console.log(`layouts: ${JSON.stringify(layouts)}`);
-  console.log(`tokens: ${tokens.length} (${tokens.filter((t) => t.image).length} with image)`);
+  console.log(`tokens: ${tokens.length} (${tokens.filter((t) => t.image).length} with image, ${ownPicture} of their own)`);
   console.log(`precons: ${precons.length}, unresolved precon cards: ${unresolved.length}`);
   console.log(`combos: ${combos.length} (skipped ${comboSkipped})`);
   for (const [k, v] of Object.entries(sizes)) console.log(`  ${k}: ${(v / 1024 / 1024).toFixed(2)} MB`);

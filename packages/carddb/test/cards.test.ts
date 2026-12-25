@@ -167,6 +167,11 @@ describe('generated card data', () => {
     expect(sold?.face.power).toBe('1');
     expect(sold?.face.colors).toEqual(['W']);
     expect(tokens.length).toBeGreaterThan(800);
+    // every token has art, from a set Scryfall knows (The List's tokens are in plst, not tplst)
+    expect(tokens.filter((t) => !t.image).map((t) => t.id)).toEqual([]);
+    expect(tokens.filter((t) => ['tplst', 'tobc', 'tsld'].includes(t.image!.scryfallSet))).toEqual([]);
+    expect(tokens.find((t) => t.id === 'g_3_2_cat_shroud')!.image!.borrowed).toBe(true);
+    expect(sold!.image!.borrowed).toBeUndefined();
     const slim = load<{ id: string }[]>('tokens.client.json');
     expect(slim.length).toBe(tokens.length);
     expect(load<unknown[]>('precons.json').length).toBeGreaterThanOrEqual(180);

@@ -2,7 +2,7 @@
 // Battlefield permanents are grouped (x5 lands, x7 tokens) and drawn as image tiles or, in text mode, compact chips.
 import { useRef, type ReactNode } from 'react';
 import type { CardView, ObjectId } from '@commandery/shared';
-import { useImageSet } from '../cards/images';
+import { useSettings } from '../lib/settings';
 import { CardFrame, type CardSize } from '../components/CardFrame';
 import { contextTrigger } from '../components/Dialogs';
 import { hoverProps } from '../components/Preview';
@@ -261,11 +261,10 @@ export function PermGroup({ ids }: { ids: ObjectId[] }) {
   const g = useGame();
   const rep = ids[0]!;
   const o = g.view.objects[rep] as CardView | undefined;
-  const d = o ? g.cardOf(o) : null;
-  const set = useImageSet(d && !d.hidden ? d.image : undefined);
+  // chips are only for "Text-only cards": with art on, a permanent is always a whole card, also while its picture loads
+  const image = !useSettings((s) => s.textOnly);
   if (!o) return null;
   const atts = o.attachments.filter((a) => g.view.objects[a]?.zone === 'battlefield');
-  const image = !!set;
   if (image) {
     return (
       <div className={cx('perm', 'perm-img', o.tapped && 'perm-tapped')} style={{ ['--na' as string]: atts.length }}>

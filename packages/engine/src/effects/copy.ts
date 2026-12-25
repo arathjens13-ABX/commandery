@@ -93,7 +93,7 @@ registerEffect('CopyPermanent', {
             if (p.SetLoyalty !== undefined) face.loyalty = String(num(ctx, ab, 'SetLoyalty', 0));
             if (p.SetToughness !== undefined) face.toughness = String(num(ctx, ab, 'SetToughness', 0));
           }
-          const tok = yield* createToken(g, face, 'copy', owner, { tapped: p.TokenTapped === 'True' });
+          const tok = yield* createToken(g, face, 'copy', owner, { tapped: p.TokenTapped === 'True', like: instead ?? o });
           if (!tok) continue;
           // "except it enters with an additional +1/+1 counter" (Littjara Mirrorlake)
           if (p.WithCountersType) { const k = counterKey(p.WithCountersType); tok.counters[k] = (tok.counters[k] ?? 0) + (p.WithCountersAmount ? num(ctx, ab, 'WithCountersAmount', 1) : 1); g.touch(); }

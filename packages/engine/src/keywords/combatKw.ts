@@ -83,7 +83,7 @@ registerEffect('MyriadCopies', {
       const n = rep.prevented ? 0 : rep.ev.amount ?? 1;
       for (let i = 0; i < n; i++) {
         const face: CardFace = structuredClone(g.face(me));
-        const tok = yield* createToken(g, face, 'copy', ctx.controller, { tapped: true });
+        const tok = yield* createToken(g, face, 'copy', ctx.controller, { tapped: true, like: me });
         if (!tok || !g.s.combat) continue;
         g.s.combat.attackers.push({ id: tok.id, target: { kind: 'player', id: opp }, defender: opp, blockedBy: [], blocked: false });
         made.push(tok.id);
@@ -114,7 +114,7 @@ registerEffect('EncoreCopies', {
       const n = rep.prevented ? 0 : rep.ev.amount ?? 1;
       for (let i = 0; i < n; i++) {
         const face: CardFace = structuredClone(g.face(me));
-        const tok = yield* createToken(g, face, 'copy', ctx.controller, {});
+        const tok = yield* createToken(g, face, 'copy', ctx.controller, { like: me });
         if (!tok) continue;
         made.push(tok.id);
         // it must attack that opponent (not any opponent, and not a planeswalker): combat.ts attackTargetsFor / mustAttack read special.encoreFor

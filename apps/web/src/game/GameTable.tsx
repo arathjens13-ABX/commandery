@@ -145,10 +145,12 @@ export function GameTable(props: GameTableProps) {
   const now = useNow(1000);
   const seatsRef = useRef<HTMLDivElement>(null);
 
+  const draw = (o: CardView) => displayFromView(o, o.cardId ? byId[o.cardId] : undefined, o.tokenScript ? tokenMap.get(o.tokenScript) : undefined, o.artCardId ? byId[o.artCardId] : undefined);
+
   // make sure card data is loaded for everything on the table
   const idsKey = useMemo(() => {
     const s = new Set<string>();
-    for (const o of Object.values(view.objects)) if (o.cardId) s.add(o.cardId);
+    for (const o of Object.values(view.objects)) for (const id of [o.cardId, o.artCardId]) if (id) s.add(id);
     for (const e of props.log.slice(-60)) for (const r of Object.values(e.refs ?? {})) if (r.cardId) s.add(r.cardId);
     for (const it of view.stack) if (it.cardId) s.add(it.cardId);
     return [...s].sort().join('|');
@@ -232,13 +234,13 @@ export function GameTable(props: GameTableProps) {
     hl: ix.hl,
     playerHl: ix.playerHl,
     tags: ix.tags,
-    cardOf: (o: CardView) => displayFromView(o, o.cardId ? byId[o.cardId] : undefined, o.tokenScript ? tokenMap.get(o.tokenScript) : undefined),
+    cardOf: (o: CardView) => draw(o),
     onObjectClick: ix.onObjectClick,
     onPlayerClick: ix.onPlayerClick,
     objectMenu: (o): MenuItem[] => {
       const base: MenuItem[] = readOnly ? [{ header: true, label: o.name ?? 'Card' }] : objectMenu(mctx, o);
       const point: MenuItem[] = props.onChat && o.name && !readOnly ? [{ label: 'Point at this card (everyone sees it)', onClick: () => props.onChat?.(pingText(o.name!, o.id)) }] : [];
-      const inspect: MenuItem = { label: 'Inspect card', onClick: () => usePreview.getState().pin(displayFromView(o, o.cardId ? byId[o.cardId] : undefined, o.tokenScript ? tokenMap.get(o.tokenScript) : undefined)) };
+      const inspect: MenuItem = { label: 'Inspect card', onClick: () => usePreview.getState().pin(draw(o)) };
       const wrong: MenuItem[] = report ? [{ label: 'Report this card', onClick: () => report({ name: o.name ?? 'Face-down card', cardId: o.cardId, objectId: o.id }) }] : [];
       return [base[0]!, inspect, ...wrong, ...point, ...base.slice(1)];
     },
