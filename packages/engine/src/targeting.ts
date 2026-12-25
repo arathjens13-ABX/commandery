@@ -56,7 +56,18 @@ export function canTargetObject(g: G, obj: GameObject, ctrl: PlayerId, source?: 
   if (queryStatic(g, 'CantTarget', obj, { source, controller: ctrl })) return false;
   return true;
 }
+/** Shroud or hexproof a player was given for a while (CR 702.11c, 702.18a); "Hexproof:Blue" stops only blue sources. */
+function playerGuarded(g: G, p: PlayerId, ctrl: PlayerId, source?: GameObject): boolean {
+  return g.s.effects.some((e) => e.playerKeywords?.player === p && e.playerKeywords.keywords.some((k) => {
+    if (k === 'Shroud') return true;
+    if (ctrl === p) return false;
+    const colour = /^Hexproof:(?:Card\.)?(White|Blue|Black|Red|Green)/.exec(k)?.[1];
+    if (colour) return !!source && chars(g, source).colors.includes({ White: 'W', Blue: 'U', Black: 'B', Red: 'R', Green: 'G' }[colour] as never);
+    return !queryStatic(g, 'IgnoreHexproof', p, { source, controller: ctrl });
+  }));
+}
 export function canTargetPlayer(g: G, p: PlayerId, ctrl: PlayerId, source?: GameObject): boolean {
+  if (playerGuarded(g, p, ctrl, source)) return false;
   return (!queryStatic(g, 'CantTarget', p, { source, controller: ctrl }) || queryStatic(g, 'IgnoreHexproof', p, { source, controller: ctrl })) && !g.s.turnInfo.playerProt?.[p]?.includes(ctrl) && !protectedFromEverything(g, p) && !playerProtectedFrom(g, p, source) && g.player(p).status === 'playing';
 }
 

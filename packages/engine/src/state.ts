@@ -173,6 +173,8 @@ export interface ContEffect {
     check?: { value: string; compare: string; svars: Record<string, string> } };
   /** "You gain protection from everything" (The One Ring, Teferi's Protection): this player, for the effect's duration */
   protectsPlayer?: PlayerId;
+  /** shroud / hexproof a player has for the effect's duration (Gilded Light, Blossoming Calm, Veil of Summer: "Hexproof:Blue") */
+  playerKeywords?: { player: PlayerId; keywords: string[] };
   /** the colors that protection is from; unset = everything */
   protectsFrom?: string[];
   /** Not in force before this player's next turn, and over when that turn ends (Azor). */

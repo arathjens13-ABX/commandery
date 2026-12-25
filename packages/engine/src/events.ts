@@ -76,6 +76,9 @@ export function emit(g: G, ev: GameEvent, lookback?: LKI[]): void {
       if (o && usesOtherZones(g, o)) add(o);
     }
   }
+  // "When this is put into your graveyard from your library / from anywhere" (Narcomoeba, a milled Serra Avatar): the card sees its own arrival
+  const arrived = ev.type === 'ChangesZone' && ev.from !== 'battlefield' && (ev.to === 'graveyard' || ev.to === 'exile') ? ev.card : undefined;
+  if (arrived) add(s.objects[arrived]);
   for (const { obj, lki } of cands) {
     if (obj.phasedOut) continue;
     const ch = lki ? lki.chars : chars(g, obj);
@@ -89,7 +92,8 @@ export function emit(g: G, ev: GameEvent, lookback?: LKI[]): void {
       const selfCast = ev.type === 'SpellCast' && obj.id === ev.card && zoneNow === 'stack' && !trig.params.TriggerZones && /^SpellCast/.test(trig.api);
       // "When you cycle / discard this card": it is no longer in your hand, let alone on the battlefield, when that happens
       const selfGone = (ev.type === 'Cycled' || ev.type === 'Discarded') && obj.id === ev.card && !trig.params.TriggerZones && /\bCard\.Self\b/.test(trig.params.ValidCard ?? '');
-      if (!selfCast && !selfGone && !zones.includes(zoneNow) && !zones.includes('all')) continue;
+      const selfArrived = !!arrived && obj.id === arrived && !trig.params.TriggerZones && /^ChangesZone/.test(trig.api) && /\bCard\.Self\b/.test(trig.params.ValidCard ?? '');
+      if (!selfCast && !selfGone && !selfArrived && !zones.includes(zoneNow) && !zones.includes('all')) continue;
       let controller = lki ? lki.obj.controller : obj.controller;
       // "TriggerController$": someone other than the source's controller controls the trigger (Junji: "its owner"... the player who
       // controlled it as it died; Jenny: the damage source's controller; Khârn: the player who controlled it before)
