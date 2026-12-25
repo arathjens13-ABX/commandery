@@ -60,6 +60,8 @@
 
 /* the sentence in the middle */
 .nx-now { display: flex; align-items: center; gap: 4px 14px; flex-wrap: wrap; min-height: 40px; padding: 5px 14px; border-radius: 10px; background: color-mix(in srgb, var(--seat) 16%, var(--wt-felt2)); border-left: 4px solid var(--seat); font-size: 16px; line-height: 1.25; }
+.nx-news { background: color-mix(in srgb, var(--seat) 34%, var(--wt-felt2, var(--panel))); animation: nx-news .35s ease-out; } .nx-now.nx-news .nx-now-say { font-size: 18px; font-weight: 600; }
+@keyframes nx-news { from { box-shadow: 0 0 0 6px color-mix(in srgb, var(--seat) 60%, transparent); } } @media (prefers-reduced-motion: reduce) { .nx-news { animation: none; } }
 .nx-now-say b { color: var(--seat); } .nx-now-after { color: var(--wt-dim); font-size: 14px; }
 .nx-now-wait { margin-left: auto; font-size: 14px; color: var(--wt-dim); } .nx-now-wait b { color: var(--seat); }
 .nx-now-mine { color: var(--nx-on, #14122e); background: var(--nx-you); font-weight: 700; border-radius: 6px; padding: 2px 10px; }

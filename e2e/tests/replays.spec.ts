@@ -1,7 +1,7 @@
 // Replays: every place a finished game can be watched or downloaded from, and opening a downloaded one.
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
-import { cardsLoaded, mockArt, startPracticeGame, watchErrors } from './helpers';
+import { cardsLoaded, confirmDialog, mockArt, startPracticeGame, watchErrors } from './helpers';
 
 const shot = (page: Page, name: string) => (process.env.SHOTS ? page.screenshot({ path: `${process.env.SHOTS}/${name}.png` }) : undefined);
 
@@ -12,7 +12,7 @@ async function finishGame(page: Page): Promise<string> {
   const concede = page.getByRole('button', { name: 'Concede' }).first();
   if (!(await concede.isVisible())) await page.getByRole('button', { name: 'Menu', exact: true }).click();
   await concede.click();
-  await page.getByRole('button', { name: 'Confirm', exact: true }).click();
+  await confirmDialog(page);
   await expect(page.getByRole('dialog', { name: 'Game over' })).toBeVisible();
   return id;
 }

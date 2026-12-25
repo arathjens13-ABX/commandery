@@ -49,7 +49,7 @@ export interface GameObject {
   commanderKey?: CommanderKey;
   /** Alchemy intensity once it has been raised; it stays with the card from zone to zone ("perpetually"). */
   intensity?: number;
-  chosen: { color?: Color; /** two chosen colors (Seal of the Guildpact) */ colors?: Color[]; type?: string; player?: PlayerId; card?: ObjectId; type2?: string; /** modes already chosen (Charm ChoiceRestriction$ ThisGame) */ modes?: string[]; /** several chosen cards (Cataclysm) */ cards?: ObjectId[]; name?: string; number?: number; mode?: string; room?: string; /** creature types noted on this permanent (Volo's Journal, Favored Enemy) */ noted?: string[]; /** ChooseDirection: left = next in turn order */ direction?: 'left' | 'right' };
+  chosen: { color?: Color; /** two chosen colors (Seal of the Guildpact) */ colors?: Color[]; type?: string; player?: PlayerId; card?: ObjectId; type2?: string; /** the turn `type` was picked */ typeTurn?: number; /** modes already chosen (Charm ChoiceRestriction$ ThisGame) */ modes?: string[]; /** several chosen cards (Cataclysm) */ cards?: ObjectId[]; name?: string; number?: number; mode?: string; room?: string; /** creature types noted on this permanent (Volo's Journal, Favored Enemy) */ noted?: string[]; /** ChooseDirection: left = next in turn order */ direction?: 'left' | 'right' };
   remembered: string[]; // object ids or "p:<player>"
   imprinted: string[];
   /** Info captured when cast / put on the battlefield (kicker, X, from zone) for Count$Kicked etc. */

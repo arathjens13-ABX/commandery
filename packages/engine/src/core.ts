@@ -165,7 +165,7 @@ export class G {
 
   // ------------------------------------------------------------- log ----
   /** Append a log entry. `text` may contain [[oN]] / [[p:id]] refs; refs are snapshotted. */
-  log(text0: string, opts: { kind?: LogEntry['kind']; player?: PlayerId; visibleTo?: PlayerId[]; by?: string; extraFrom?: string } = {}): void {
+  log(text0: string, opts: { kind?: LogEntry['kind']; player?: PlayerId; visibleTo?: PlayerId[]; choice?: LogEntry['choice']; by?: string; extraFrom?: string } = {}): void {
     const s = this.s;
     const text = scrubLogText(text0);
     const refs: Record<ObjectId, LogRef> = {};
@@ -191,6 +191,7 @@ export class G {
     if (opts.by) e.by = opts.by;
     if (opts.extraFrom) e.extraFrom = opts.extraFrom;
     if (opts.visibleTo) e.visibleTo = opts.visibleTo;
+    if (opts.choice) e.choice = opts.choice;
     s.log.push(e);
     s.version++;
   }

@@ -1,6 +1,6 @@
 // Ladder and tiers: which tables can be rated, guests, a rated duel from the lobby to the ladder, and games with bots kept apart.
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
-import { cardsLoaded, decision, mockArt, watchErrors } from './helpers';
+import { cardsLoaded, confirmDialog, decision, mockArt, watchErrors } from './helpers';
 
 let n = 0;
 const opened: BrowserContext[] = [];
@@ -35,7 +35,7 @@ async function concede(page: Page): Promise<void> {
   const b = page.getByRole('button', { name: 'Concede' }).first();
   if (!(await b.isVisible())) await page.getByRole('button', { name: 'Menu', exact: true }).click();
   await b.click();
-  await page.getByRole('button', { name: 'Confirm', exact: true }).click();
+  await confirmDialog(page);
 }
 const over = (page: Page) => page.getByRole('dialog', { name: 'Game over' });
 

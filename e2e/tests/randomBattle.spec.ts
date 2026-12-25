@@ -1,6 +1,6 @@
 // Random battle: every way in (bots, a table for people, the host form, the list, an invite link), on a computer and a phone.
 import { expect, test, type Page } from '@playwright/test';
-import { cardsLoaded, decision, mockArt, watchErrors } from './helpers';
+import { cardsLoaded, confirmDialog, decision, mockArt, watchErrors } from './helpers';
 
 const SIZES = { computer: { width: 1440, height: 900 }, phone: { width: 390, height: 844 } };
 const dealt = (page: Page) => page.locator('.dealt-deck strong');
@@ -18,7 +18,7 @@ async function concede(page: Page) {
   const b = page.getByRole('button', { name: 'Concede' }).first();
   if (!(await b.isVisible())) await page.getByRole('button', { name: 'Menu', exact: true }).click();
   await b.click();
-  await page.getByRole('button', { name: 'Confirm', exact: true }).click();
+  await confirmDialog(page);
 }
 
 for (const [name, viewport] of Object.entries(SIZES)) test.describe(name, () => {
@@ -39,7 +39,7 @@ for (const [name, viewport] of Object.entries(SIZES)) test.describe(name, () => 
     await page.getByRole('button', { name: 'See its cards' }).click();
     const list = page.getByRole('dialog', { name: first });
     await expect(list).toContainText('Led by');
-    await expect.poll(() => list.locator('li').count()).toBeGreaterThan(20); // grouped once the card list has arrived
+    await expect(list).toContainText(/Lands \d+/); // grouped once the card list has arrived (one ready-made deck is only 3 different cards)
     await page.screenshot({ path: `e2e/test-results/random-list-${name}.png` });
     await page.keyboard.press('Escape');
     await expect(list).toHaveCount(0);

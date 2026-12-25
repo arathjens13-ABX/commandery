@@ -1,7 +1,7 @@
 // Card reports: every way to open the window at a real table, on desktop and phone, and what reaches the server.
 import { sign } from 'node:crypto';
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { decision, mockArt, startPracticeGame, untilMyMain, watchErrors } from './helpers';
+import { confirmDialog, decision, mockArt, startPracticeGame, untilMyMain, watchErrors } from './helpers';
 
 /** The newest report on the server, read the way a developer reads it. */
 async function newest(page: Page): Promise<any> {
@@ -111,7 +111,7 @@ test('after the game: from the finished table, the ended page and the replay', a
   await untilMyMain(page);
   const gameId = page.url().split('/').pop()!;
   await page.locator('.wt-top').getByRole('button', { name: 'Concede' }).click();
-  await page.getByRole('button', { name: 'Confirm', exact: true }).click();
+  await confirmDialog(page);
   await page.getByRole('button', { name: 'View table' }).click();
   await page.locator('.wt-top').getByRole('button', { name: 'Report', exact: true }).click();
   await dialog(page).getByLabel(/What went wrong/).fill('from the finished table');

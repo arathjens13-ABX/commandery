@@ -33,6 +33,11 @@ _Next: owner go-live on a host (see docs/DEPLOY.md), then the next improvement l
 - The Tiers page needs much less server memory: it reads one game at a time and leaves out the recorded moves.
 - Ratings from before this change become pod ratings.
 
+### See which type was chosen
+- **A chosen creature type is written on the card**, for every player and spectator, on Cavern of Souls, Vanquisher's Banner and everything else that asks for a type. It stays as long as the card uses it; a card that asks each time shows it until the end of that turn. Card and land types work the same way.
+- **When a spell asks for a type, the middle of the table says who chose what** for a few seconds ("Bob chose Goblin for Kindred Dominance").
+- The "In effect" list names the type, and the card preview does too. Two copies of a card with different types are no longer stacked as one. A secret choice is shown only to the player who made it.
+
 ### Your decks and settings follow your account
 - **Sign in on your phone and your decks are there.** Decks, starred decks, the lobby's deck, bot level and table and display settings are saved to your account and come along to every device. The first time you sign in, the decks in that browser are copied to your account. Card images and sound stay per device.
 - **The newest edit wins**, deck by deck and setting by setting, also for edits made while the server could not be reached: they wait in the browser and are sent when it is back. The Decks page says whether everything is saved. Guests keep working as before, in one browser.

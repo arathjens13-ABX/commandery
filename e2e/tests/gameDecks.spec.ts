@@ -1,6 +1,6 @@
 // Decks after a game: look at everyone's list and copy it, from every place a finished game is shown.
 import { expect, test, type Page } from '@playwright/test';
-import { cardsLoaded, decision, mockArt, startPracticeGame, watchErrors } from './helpers';
+import { cardsLoaded, confirmDialog, decision, mockArt, startPracticeGame, watchErrors } from './helpers';
 
 const shot = (page: Page, name: string) => (process.env.SHOTS ? page.screenshot({ path: `${process.env.SHOTS}/${name}.png` }) : undefined);
 const viewer = (page: Page) => page.getByRole('dialog', { name: 'Decks in this game' });
@@ -10,7 +10,7 @@ async function concede(page: Page): Promise<void> {
   const button = page.getByRole('button', { name: 'Concede' }).first();
   if (!(await button.isVisible())) await page.getByRole('button', { name: 'Menu', exact: true }).click();
   await button.click();
-  await page.getByRole('button', { name: 'Confirm', exact: true }).click();
+  await confirmDialog(page);
 }
 
 /** The open window shows a whole deck; close it again. */

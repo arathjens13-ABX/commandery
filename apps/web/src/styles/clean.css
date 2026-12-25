@@ -122,7 +122,7 @@ body.in-game:not(.phone-table):has(.wt[data-wt-theme='clean']) { background: var
 .nx[data-wt-theme='clean'] :is(.wt-life-n, .wt-life-low .wt-life-n) { text-shadow: none; font-weight: 700; }
 .nx[data-wt-theme='clean'] .wt-life-low { background: conic-gradient(var(--wt-ember) 0 var(--frac), var(--wt-track) var(--frac) 100%); }
 .nx[data-wt-theme='clean'] .wt-life-low .wt-life-n { color: var(--nx-warn, #ffb19c); }
-.nx[data-wt-theme='clean'] .nx-now { background: var(--bg); border: 1px solid var(--wt-edge); border-left: 4px solid var(--seat); border-radius: var(--nx-r); }
+.nx[data-wt-theme='clean'] .nx-now:not(.nx-news) { background: var(--bg); } .nx[data-wt-theme='clean'] .nx-now { border: 1px solid var(--wt-edge); border-left: 4px solid var(--seat); border-radius: var(--nx-r); }
 .nx[data-wt-theme='clean'] .nx-top { border-width: 1px; background: var(--bg); box-shadow: inset 3px 0 0 var(--seat); padding-left: 13px; }
 .nx[data-wt-theme='clean'] .nx-row { background: none; border-radius: 0; border-left-width: 3px; }
 .nx[data-wt-theme='clean'] .nx-then { gap: 6px; }

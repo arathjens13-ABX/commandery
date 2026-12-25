@@ -1,6 +1,7 @@
 import { playerStaticNum } from '../statics/continuous.js';
 // Choice effects: ChooseCard, ChoosePlayer, ChooseType, ChooseColor, ChooseNumber, GenericChoice.
 import { chars } from '../characteristics.js';
+import { announceType, pickType } from '../chosenType.js';
 // Choices are stored on the source object (`source.chosen`), as Forge's ChosenCard / ChosenPlayer / ChosenType / ChosenColor / ChosenNumber.
 import type { Color, PlayerId } from '@commandery/shared';
 import { registerEffect, getEffect } from '../registry.js';
@@ -187,7 +188,7 @@ registerEffect('ChooseType', {
         if (resp.kind === 'options' && options.includes(resp.ids[0])) pick = resp.ids[0];
       }
       src.chosen.noted = [...noted, pick];
-      g.log(`${ctx.sourceName} notes ${pick} (${noted.length + 1} so far).`);
+      g.log(`${ctx.sourceName} notes ${pick} (${noted.length + 1} so far).`, { choice: { player: ctx.controller, type: pick, source: ctx.sourceName } });
       g.touch();
       return;
     }
@@ -214,7 +215,7 @@ registerEffect('ChooseType', {
         }
         const noted = src.chosen.noted ?? [];
         if (!noted.includes(pick)) src.chosen.noted = [...noted, pick];
-        g.log(`${ctx.sourceName} notes ${pick}.`);
+        announceType(g, src, ctx.controller, pick, 'notes');
       }
       g.touch();
       return;
@@ -242,11 +243,7 @@ registerEffect('ChooseType', {
         const resp = yield { kind: 'chooseOption', purpose: 'other', player: who, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: choose a ${p.Type === 'Card' ? 'card type' : p.Type === 'Creature' ? 'creature type' : 'type'}`, options: options.map((o) => ({ id: o, label: o })), min: 1, max: 1, cancellable: false };
         pick = resp.kind === 'options' && options.includes(resp.ids[0]) ? resp.ids[0] : options[0];
       }
-      if (p.ChooseNoted === 'True' && ctx.source) ctx.source.chosen.noted = [...(ctx.source.chosen.noted ?? []), pick];
-      // the second of two types (Illusionary Terrain)
-      if (p.ChooseType2 === 'True') { if (ctx.source) ctx.source.chosen.type2 = pick; g.log(`${g.pn(who)} chooses ${pick}.`); continue; }
-      if (ctx.source) { ctx.source.chosen.type = pick; const sp = (ctx.source.special ??= {}); if (p.Secretly === 'True') sp.secretChoice = true; else delete sp.secretChoice; }
-      g.log(p.Secretly === 'True' ? `${g.pn(who)} secretly chooses a type.` : `${g.pn(who)} chooses ${pick}.`);
+      pickType(g, ctx.source, who, pick, { note: p.ChooseNoted === 'True', second: p.ChooseType2 === 'True', secret: p.Secretly === 'True' });
     }
   },
 });

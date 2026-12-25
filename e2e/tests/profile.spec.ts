@@ -1,6 +1,6 @@
 // Player pages and ranks: every way to a page, a real game on it, and what ranked players and past seasons look like.
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
-import { cardsLoaded, decision, mockArt, watchErrors } from './helpers';
+import { cardsLoaded, confirmDialog, decision, mockArt, watchErrors } from './helpers';
 
 let n = 0;
 const opened: BrowserContext[] = [];
@@ -69,7 +69,7 @@ test('a rated game shows on both pages, and every name leads there', async ({ br
   const concede = b.getByRole('button', { name: 'Concede' }).first();
   if (!(await concede.isVisible())) await b.getByRole('button', { name: 'Menu', exact: true }).click();
   await concede.click();
-  await b.getByRole('button', { name: 'Confirm', exact: true }).click();
+  await confirmDialog(b);
 
   // the end screen
   await a.getByRole('dialog', { name: 'Game over' }).getByRole('link', { name: bob }).click();

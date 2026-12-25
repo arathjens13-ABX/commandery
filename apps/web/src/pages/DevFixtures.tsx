@@ -627,6 +627,28 @@ function withPickFromTheirs(view: GameView): GameView {
   return { ...view, objects, zones: { ...view.zones, [opp.id]: { ...view.zones[opp.id]!, hand: from } }, pending: { ...pd, decision } };
 }
 
+/** `&chosen=1`: cards on both sides with a picked creature type (tapped, untapped, attached, several); `&chosen=2` adds two players picking for a spell. */
+export function withChosenTypes(view: GameView, said: boolean): GameView {
+  const opp = view.players.find((p) => p.id !== view.you);
+  if (!opp || !view.you) return view;
+  const objects = { ...view.objects };
+  const TYPES = [['Goblin'], ['Elf'], ['Shapeshifter'], ['Soldier', 'Wizard', 'Zombie']];
+  for (const p of view.players) {
+    const own = Object.values(objects).filter((o) => o.controller === p.id && o.zone === 'battlefield' && !o.faceDown);
+    const lands = own.filter((o) => o.types?.includes('land')).slice(0, 3);
+    const rest = own.filter((o) => !o.types?.includes('land')).slice(0, 4);
+    lands.forEach((o, i) => { objects[o.id] = { ...o, tapped: i === 1, chosenTypes: TYPES[i % 2]! }; });
+    rest.forEach((o, i) => { objects[o.id] = { ...objects[o.id]!, chosenTypes: TYPES[(i + 1) % 4]! }; });
+  }
+  // an Aura with a picked type (Traveler's Cloak), tucked under one of my creatures
+  const mine = Object.values(objects).filter((o) => o.controller === view.you && o.zone === 'battlefield');
+  const [host, aura] = [mine.find((o) => o.types?.includes('creature')), mine.find((o) => o.types?.includes('enchantment'))];
+  if (host && aura) { objects[aura.id] = { ...aura, attachedTo: host.id, chosenTypes: ['Merfolk'] }; objects[host.id] = { ...objects[host.id]!, attachments: [aura.id] }; }
+  const seq = view.log.at(-1)?.seq ?? 0;
+  const pick = (i: number, player: string, type: string): GameView['log'][number] => ({ seq: seq + i, turn: view.turn, kind: 'game', text: `[[p:${player}]] chooses ${type}.`, choice: { player, type, source: "Patriarch's Bidding" } });
+  return { ...view, objects, log: said ? [...view.log, pick(1, view.you, 'Elf'), pick(2, opp.id, 'Goblin')] : view.log };
+}
+
 export function DevFixturesPage() {
   const fixtures = useMemo(loadFixtures, []);
   const want = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('f') : null;
@@ -639,6 +661,13 @@ export function DevFixturesPage() {
   const found = fixtures.find((f) => f.name === name);
   const demoStack = typeof location !== 'undefined' && new URLSearchParams(location.search).get('stack') === '1';
   const going = typeof location !== 'undefined' && new URLSearchParams(location.search).get('going') === '1';
+  const chosen = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('chosen') : null;
+  const [picked, setPicked] = useState(false);
+  useEffect(() => {
+    if (chosen !== '2') return;
+    const t = setTimeout(() => setPicked(true), 1500);
+    return () => clearTimeout(t);
+  }, [chosen]);
   const found1 = found && going ? { ...found, view: withLingering(found.view) } : found;
   const fx0 = found1 && demoCombat ? { ...found1, view: withDemoCombat(found1.view) } : found1;
   const bigStack = typeof location !== 'undefined' && new URLSearchParams(location.search).get('bigstack') === '1';
@@ -775,6 +804,7 @@ export function DevFixturesPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [replay]);
   if (fx4 && replay) fx4 = { ...fx4, view: replay.views[replay.i]! };
+  if (fx4 && chosen) fx4 = { ...fx4, view: withChosenTypes(fx4.view, picked) };
   // `?src=1`: the pending decision names a card in my hand as its source (to eyeball the source thumbnail)
   const demoSrc = typeof location !== 'undefined' && new URLSearchParams(location.search).get('src') === '1';
   const fx = fx4 && demoSrc && fx4.view.pending?.mine && fx4.view.you ? { ...fx4, view: { ...fx4.view, pending: { ...fx4.view.pending, decision: { ...fx4.view.pending.decision, sourceId: fx4.view.zones[fx4.view.you]?.hand.at(-1) } } } } : fx4;
