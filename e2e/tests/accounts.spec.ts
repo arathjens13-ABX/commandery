@@ -1,5 +1,5 @@
 // Accounts: decks and settings that follow a player, password change, recovery code, deleting the account.
-import { expect, test, type Browser, type Page } from '@playwright/test';
+import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { cardsLoaded, mockArt, startPracticeGame, watchErrors } from './helpers';
 
 const COMPUTER = { width: 1440, height: 900 };
@@ -8,16 +8,23 @@ const PW = 'correct horse battery';
 let n = 0;
 const newName = () => `Acc${Date.now() % 1e7}${n++}`;
 
+const opened: BrowserContext[] = [];
 async function device(browser: Browser, viewport = COMPUTER): Promise<Page> {
-  const page = await (await browser.newContext({ viewport })).newPage();
+  const ctx = await browser.newContext({ viewport });
+  opened.push(ctx);
+  const page = await ctx.newPage();
   await mockArt(page);
   return page;
 }
+// Left open, these pages would stay online, and use the computer, during every later test.
+test.afterEach(async () => {
+  for (const ctx of opened.splice(0)) await ctx.close();
+});
 const dialog = (page: Page, name: string) => page.getByRole('dialog', { name });
 
 /** From the Account section of the Settings page. Returns the recovery code when registering. */
 async function enter(page: Page, name: string, how: 'Register' | 'Log in', password = PW): Promise<string> {
-  await page.goto('/settings');
+  await openSettings(page);
   await page.getByRole('button', { name: 'Sign in or register' }).click();
   const form = dialog(page, 'Sign in');
   await form.getByLabel('Username').fill(name);
@@ -39,6 +46,10 @@ async function enter(page: Page, name: string, how: 'Register' | 'Log in', passw
 /** Lets a download of the card list finish, if this page needs one: WebKit logs an error for one that is cut off. */
 async function calm(page: Page): Promise<void> {
   if (await page.locator('.deck-item').count()) await cardsLoaded(page);
+}
+async function openSettings(page: Page): Promise<void> {
+  await calm(page);
+  await page.goto('/settings');
 }
 async function openDecks(page: Page): Promise<void> {
   await calm(page);
@@ -74,7 +85,7 @@ test('decks, stars and settings made as a guest follow the player to a phone and
   const name = newName();
   await newDeck(pc, 'Guest brew');
   await expect(pc.locator('.deck-list')).toContainText('stored in this browser only');
-  await pc.goto('/settings');
+  await openSettings(pc);
   await pc.getByLabel('Turn banner').selectOption('off');
   await enter(pc, name, 'Register');
 
@@ -128,8 +139,7 @@ test('edits made while the server is out of reach are kept, and saved when it is
   await page.reload();
   await expect(deckNames(page)).toHaveText(['New deck']);
   cut = false;
-  await page.getByRole('button', { name: 'Retry now' }).click();
-  await saved(page);
+  await saved(page); // the site keeps trying by itself
   const other = await device(browser);
   await enter(other, name, 'Log in');
   await openDecks(other);
@@ -174,7 +184,7 @@ for (const [size, viewport] of [['computer', COMPUTER], ['phone', PHONE]] as con
     await expect(change).toHaveCount(0);
 
     const other = await device(browser, viewport);
-    await other.goto('/settings');
+    await openSettings(other);
     await other.getByRole('button', { name: 'Sign in or register' }).click();
     await dialog(other, 'Sign in').getByLabel('Username').fill(name);
     await dialog(other, 'Sign in').getByLabel('Password').fill(PW);
@@ -215,7 +225,7 @@ for (const [size, viewport] of [['computer', COMPUTER], ['phone', PHONE]] as con
     const name = newName();
     await enter(page, name, 'Register');
     await newDeck(page, 'Mine');
-    await page.goto('/settings');
+    await openSettings(page);
     await page.locator('.account-panel').getByRole('button', { name: 'Log out' }).click();
     await expect(page.getByText('Logged out. Your decks are saved')).toBeVisible();
     await openDecks(page);
@@ -226,7 +236,7 @@ for (const [size, viewport] of [['computer', COMPUTER], ['phone', PHONE]] as con
     await dialog(page, 'Sign in').getByRole('button', { name: 'Log in' }).click();
     await expect(deckNames(page)).toHaveText(['Mine']);
 
-    await page.goto('/settings');
+    await openSettings(page);
     await page.getByRole('button', { name: 'Delete account' }).click();
     const del = dialog(page, 'Delete account');
     await expect(del).toBeInViewport({ ratio: 1 });
@@ -248,7 +258,7 @@ test('logging out during a game is refused, and works after conceding', async ({
   const name = newName();
   await enter(page, name, 'Register');
   await startPracticeGame(page);
-  await page.goto('/settings');
+  await openSettings(page);
   await page.locator('.account-panel').getByRole('button', { name: 'Log out' }).click();
   await expect(page.getByText('Finish or concede your game first.')).toBeVisible();
   await expect(page.locator('.account-panel')).toContainText(`Signed in as ${name}`);
@@ -259,7 +269,7 @@ test('logging out during a game is refused, and works after conceding', async ({
   await concede.click();
   await page.getByRole('button', { name: 'Confirm', exact: true }).click();
   await expect(page.getByRole('dialog', { name: 'Game over' })).toBeVisible();
-  await page.goto('/settings');
+  await openSettings(page);
   await page.locator('.account-panel').getByRole('button', { name: 'Log out' }).click();
   await expect(page.locator('.account-panel')).toContainText('playing as a guest');
 });
