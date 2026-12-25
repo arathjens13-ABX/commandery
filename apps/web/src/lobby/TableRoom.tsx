@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react';
 import { BOT_LEVELS, type BotLevel, type TableSummary } from '@commandery/shared';
 import { ChatPanel } from '../game/Panels';
 import { usePrecons } from '../lib/data';
-import { guestNote } from '../lib/ratings';
+import { guestNote, PlayerLink, RankBadge } from '../lib/ratings';
 import { copyText, cx } from '../lib/util';
 import { conn } from '../net/socket';
 import { useLobby, useSession, useToasts } from '../net/stores';
@@ -82,8 +82,11 @@ function SeatPlate({ table, i, isHost }: { table: TableSummary; i: number; isHos
       )}
       <CommanderPortrait names={p.commanders} size="sm" />
       <div className="plate-text">
-        <span className="plate-name">{p.name}</span>
-        <span className="plate-cmdr">{p.commanders.join(' + ') || (table.randomDecks ? 'Random deck' : 'No deck')}</span>
+        <span className="plate-name">{p.bot || p.guest ? p.name : <PlayerLink name={p.name} />}</span>
+        <span className="plate-cmdr">
+          {p.rank && <RankBadge rank={p.rank} size={13} />}{p.rank && ' '}
+          {p.commanders.join(' + ') || (table.randomDecks ? 'Random deck' : 'No deck')}
+        </span>
       </div>
       {p.bot && isHost ? (
         <select className="input plate-level" aria-label={`${p.name} difficulty`} title={BOT_LEVEL_INFO[p.level ?? 'normal'].blurb} value={p.level ?? 'normal'} onChange={(e) => void call({ t: 'setBotLevel', tableId: table.id, botId: p.id, level: e.target.value as BotLevel })}>

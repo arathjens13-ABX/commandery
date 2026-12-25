@@ -16,6 +16,7 @@ import './styles/lanetable.css';
 import './styles/handview.css';
 import './styles/report.css';
 import './styles/account.css';
+import './styles/profile.css';
 import './styles/clean.css';
 
 startSync();

@@ -65,7 +65,7 @@ describe('4-client network game', () => {
 
     // user info has the game
     const ui = await host.req({ t: 'getUser', name: 'Alpha' });
-    expect(ui.user.recentGames[0].placement).toBe(1);
+    expect(ui.user.people.recent[0]).toMatchObject({ gameId, outcome: 'won', placement: 1, replay: true });
     for (const c of cs) await c.close();
   });
 
