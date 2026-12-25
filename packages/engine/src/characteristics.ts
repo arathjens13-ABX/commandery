@@ -1,4 +1,5 @@
 import { changedFace } from './textChange.js';
+import { NOT_CREATURE_TYPES } from './creatureTypes.js';
 import { stepMatches } from './phases.js';
 // Layered characteristic computation (CR 613; PLAN §4.1). Dependencies are not modelled (documented simplification).
 // Results are memoised per state `ver` (bumped by G.touch()).
@@ -546,9 +547,8 @@ export function parseInlineScript(line: string, kind: 'T' | 'AB' | 'S' | 'R' | '
   return addImplicitTargets({ kind: k, api, params, raw: line });
 }
 
-const CREATURE_TYPE_EXCLUDE = new Set(['Aura', 'Equipment', 'Saga', 'Vehicle', 'Treasure', 'Food', 'Clue', 'Blood', 'Forest', 'Island', 'Swamp', 'Mountain', 'Plains', 'Fortification', 'Siege', 'Curse', 'Shrine', 'Class', 'Case', 'Room', 'Contraption', 'Gate', 'Lair', 'Desert', 'Cave', 'Aura']);
 export function isCreatureSubtype(t: string, _c: Chars): boolean {
-  return !CREATURE_TYPE_EXCLUDE.has(t);
+  return !NOT_CREATURE_TYPES.has(t.toLowerCase());
 }
 
 const LAYERS = ['copy', 'type', 'color', 'ability', 'cda', 'setpt', 'modpt', 'switch'] as const;
