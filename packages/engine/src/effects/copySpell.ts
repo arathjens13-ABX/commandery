@@ -146,6 +146,34 @@ registerEffect('CopySpellAbility', {
       }
       return;
     }
+    // "for each other opponent, choose that player or a permanent they control; the copy targets that" (Zevlor)
+    if (p.DefinedTarget === 'OppNonTriggeredSpellAbilityTargetsOrController') {
+      for (const it of items) {
+        const orig = g.obj(it.id);
+        if (!orig) continue;
+        const cx = ctxFor(g, { controller: who, source: orig, svars: it.svars, x: it.x });
+        cx.item = it; cx.modes = it.modes;
+        const need = collectNeeds(cx, it.ability, it.modes).find((nd) => nd.max === 1);
+        if (!need) continue;
+        const sideOf = (t: TargetRef): PlayerId | undefined => (t.kind === 'player' ? t.id as PlayerId : g.obj(t.id)?.controller);
+        const taken = new Set((it.targets[need.key] ?? []).map(sideOf));
+        for (const opp of g.alivePlayers().map((pl) => pl.id).filter((id) => id !== who && !taken.has(id))) {
+          const legal = need.legal.filter((t) => sideOf(t) === opp);
+          if (!legal.length) continue;
+          let t = legal[0];
+          if (legal.length > 1) {
+            const perms = legal.filter((x) => x.kind === 'object').map((x) => g.obj(x.id)).filter((o): o is GameObject => !!o);
+            const face = legal.find((x) => x.kind === 'player');
+            // picking no permanent means the player, when the spell can target them
+            const pick = perms.length ? (yield* chooseCards(ctx, who, perms, face ? 0 : 1, 1, `${ctx.sourceName}: choose a permanent ${g.pn(opp)} controls for the copy${face ? ` (choose none to target ${g.pn(opp)})` : ''}`))[0] : undefined;
+            t = (pick ? legal.find((x) => x.id === pick.id) : face) ?? t;
+          }
+          const c = yield* copySpellOnStack(g, it, who, { ctx, targets: { [need.key]: [t] }, edit });
+          if (c && (p.RememberCopies === 'True' || p.RememberNewCard === 'True')) ctx.remembered.push(c.id);
+        }
+      }
+      return;
+    }
     // "for each of those creatures, copy that spell. The copy targets that creature" (Feather, Radiant Arbiter)
     if (p.DefinedTarget) {
       const chosen = resolveDefined(ctx, p.DefinedTarget).objects;

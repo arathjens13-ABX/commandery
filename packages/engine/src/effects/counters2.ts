@@ -15,7 +15,7 @@ const objsOf = (ctx: Parameters<NonNullable<ReturnType<typeof import('../registr
   resolveDefined(ctx, def).objects.map((o) => ctx.g.obj(o.id)).filter((o): o is GameObject => !!o && o.zone === 'battlefield');
 
 registerEffect('MoveCounter', {
-  handledParams: ['Source', 'ValidSource', 'Defined', 'ValidTgts', 'CounterType', 'CounterNum', 'TgtPrompt', 'TargetMin', 'TargetMax', 'AILogic', 'StackDescription', 'RememberAmount', 'NonZero', 'ValidDefined'],
+  handledParams: ['Source', 'ValidSource', 'Defined', 'ValidTgts', 'CounterType', 'CounterNum', 'TgtPrompt', 'TargetMin', 'TargetMax', 'AILogic', 'StackDescription', 'RememberAmount', 'RememberPut', 'NonZero', 'ValidDefined'],
   aiKind: 'pump',
   *resolve(ctx, ab) {
     const g = ctx.g;

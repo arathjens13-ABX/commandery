@@ -3,7 +3,7 @@ import { destroyObject } from '../ops.js';
 import { subjects } from './util.js';
 
 registerEffect('Destroy', {
-  handledParams: ['Defined', 'ValidTgts', 'NoRegen', 'RememberDestroyed', 'Sacrifice'],
+  handledParams: ['Defined', 'ValidTgts', 'NoRegen', 'RememberDestroyed', 'RememberLKI', 'Sacrifice'],
   aiKind: 'removal',
   *resolve(ctx, ab) {
     const g = ctx.g;
@@ -15,6 +15,8 @@ registerEffect('Destroy', {
         g.log(`${g.r(moved)} is destroyed.`);
         if (ab.params.RememberDestroyed === 'True') ctx.remembered.push(moved.id);
       } else if (!g.obj(cur.id)) { g.log(`${g.r(cur.id)} is destroyed.`); if (ab.params.RememberDestroyed === 'True') ctx.remembered.push(cur.id); } // a token
+      // "its controller draws..." reads the permanent as it last existed
+      if (ab.params.RememberLKI === 'True' && g.obj(cur.id)?.zone !== 'battlefield' && g.s.lki[cur.id] && !ctx.remembered.includes(cur.id)) ctx.remembered.push(cur.id);
     }
   },
 });

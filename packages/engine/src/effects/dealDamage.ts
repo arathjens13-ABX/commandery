@@ -1,7 +1,7 @@
 import type { TargetRef } from '@commandery/shared';
 import { registerEffect } from '../registry.js';
 import { dealDamage } from '../ops.js';
-import { subjects, num, markExileIfDies } from './util.js';
+import { subjects, num, markExileIfDies, rememberNumber } from './util.js';
 import { resolveDefined } from '../defined.js';
 import { evalNum , conditionOk } from '../values.js';
 import { chars } from '../characteristics.js';
@@ -9,7 +9,7 @@ import { filterCtxOf, matchesFilter } from '../filters.js';
 import type { GameObject } from '../state.js';
 
 registerEffect('DealDamage', {
-  handledParams: ['NoRedirection', 'CombatDamage', 'ShowCurrentCard', 'CounterNum', 'DividerOnResolution', 'XColor', 'NumDmg', 'Defined', 'ValidTgts', 'DamageSource', 'DividedAsYouChoose', 'ReplaceDyingDefined', 'ReplaceDyingCondition', 'NoPrevention', 'RememberDamaged', 'ExcessSVar', 'DivideEvenly', 'GameActivationLimit', 'ExcessSVarCondition', 'ExcessDamage', 'RememberRedirectedExcess', 'ExcessDamageCondition', 'XAnnounceTitle', 'RelativeTarget'],
+  handledParams: ['NoRedirection', 'CombatDamage', 'ShowCurrentCard', 'CounterNum', 'DividerOnResolution', 'XColor', 'NumDmg', 'Defined', 'ValidTgts', 'DamageSource', 'DividedAsYouChoose', 'ReplaceDyingDefined', 'ReplaceDyingCondition', 'NoPrevention', 'RememberDamaged', 'ExcessSVar', 'DivideEvenly', 'GameActivationLimit', 'ExcessSVarCondition', 'ExcessDamage', 'RememberRedirectedExcess', 'RememberAmount', 'ExcessDamageCondition', 'XAnnounceTitle', 'RelativeTarget'],
   aiKind: 'damage',
   *resolve(ctx, ab) {
     const g = ctx.g;
@@ -98,6 +98,7 @@ registerEffect('DealDamage', {
       }
       if (dealt > 0 && ref.kind === 'object' && (ab.params.DamageMap === 'True' || ctx.scratch.damageMap)) ((ctx.scratch.damageMap ??= []) as string[]).push(ref.id);
       if (dealt > 0 && ref.kind === 'object' && ab.params.RememberDamaged === 'True' && !ctx.remembered.includes(ref.id)) ctx.remembered.push(ref.id);
+      rememberNumber(ctx, ab, dealt);
       if (dealt > 0) g.log(`${src && src !== ctx.source ? g.r(src.id) : ctx.sourceName} deals ${dealt} damage to ${ref.kind === 'player' ? g.pn(ref.id) : g.r(ref.id)}.`);
     }
     if (!ab.params.ReplaceDyingCondition || conditionOk(ctx, { Condition: ab.params.ReplaceDyingCondition })) markExileIfDies(ctx, ab.params.ReplaceDyingDefined);

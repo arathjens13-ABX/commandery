@@ -5,10 +5,10 @@ import { ctxFor } from '../resolve.js';
 import { collectNeeds, chooseTargetsFor, announceTargets, targetingOk } from '../targeting.js';
 import { filterCtxFor, matchesFilter } from '../filters.js';
 import { resolveDefined } from '../defined.js';
-import { yesNo } from './util.js';
+import { yesNo, chooserOf } from './util.js';
 
 registerEffect('ChangeTargets', {
-  handledParams: ['TargetType', 'ValidTgts', 'TgtPrompt', 'Defined', 'Optional', 'TgtZone', 'DefinedMagnet', 'ChangeSingleTarget', 'RandomTarget', 'RandomTargetRestriction'],
+  handledParams: ['TargetType', 'ValidTgts', 'TgtPrompt', 'Defined', 'Optional', 'TgtZone', 'DefinedMagnet', 'ChangeSingleTarget', 'RandomTarget', 'RandomTargetRestriction', 'Chooser'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     const ids = new Set<string>();
@@ -76,8 +76,8 @@ registerEffect('ChangeTargets', {
         announceTargets(g, item, false, ctx.source ? g.nameOf(ctx.source) : ctx.item?.sourceName);
         continue;
       }
-      if (ab.params.Optional === 'True' && !(yield* yesNo(ctx, ctx.controller, `Choose new targets for ${item.sourceName}?`))) continue;
-      const r = yield* chooseTargetsFor(cx, needs, false, ctx.controller);
+      if (ab.params.Optional === 'True' && !(yield* yesNo(ctx, chooserOf(ctx, ab), `Choose new targets for ${item.sourceName}?`))) continue;
+      const r = yield* chooseTargetsFor(cx, needs, false, chooserOf(ctx, ab));
       if (!r || r === 'fail') continue;
       item.targets = { ...item.targets, ...r };
       g.log(`${g.pn(ctx.controller)} changes the target${cur.length > 1 ? 's' : ''} of ${item.sourceName}.`);

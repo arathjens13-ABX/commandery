@@ -229,7 +229,7 @@ registerEffect('TapOrUntap', {
 });
 
 registerEffect('RevealHand', {
-  handledParams: ['Look', 'RememberRevealed', 'RememberRevealedPlayer', 'Optional'],
+  handledParams: ['Look', 'RememberRevealed', 'RememberRevealedPlayer', 'ImprintRevealed', 'Optional'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     for (const p of playersOf(ctx, ab, 'You')) {
@@ -241,6 +241,7 @@ registerEffect('RevealHand', {
       if (cards.length) g.s.revealed.push({ id: ++g.s.nextReveal, cards: cards.map((o) => o.id), by: p, to, reason: ctx.sourceName });
       g.log(ab.params.Look === 'True' ? `${g.pn(ctx.controller)} looks at ${g.pn(p)}'s hand.` : `${g.pn(p)} reveals their hand: ${cards.map((o) => g.r(o)).join(', ') || 'no cards'}.`);
       if (ab.params.RememberRevealed === 'True') for (const o of cards) ctx.remembered.push(o.id);
+      if (ab.params.ImprintRevealed === 'True') for (const o of cards) if (!ctx.imprinted.includes(o.id)) ctx.imprinted.push(o.id);
     }
   },
 });

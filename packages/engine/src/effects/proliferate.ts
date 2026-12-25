@@ -6,18 +6,18 @@ import { applyVarReplacements } from '../replacements/lifeGain.js';
 import type { Gen } from '../util.js';
 
 registerEffect('Proliferate', {
-  handledParams: ['Amount'],
+  handledParams: ['Amount', 'RememberPut'],
   *resolve(ctx, ab) {
     // "proliferate a number of times equal to …" (Expand the Sphere)
     const times = applyVarReplacements(ctx.g, 'Proliferate', ctx.controller, { Num: Math.max(0, num(ctx, ab, 'Amount', 1)) }).Num;
     for (let t = 0; t < times; t++) {
-      yield* proliferateOnce(ctx);
+      yield* proliferateOnce(ctx, ab.params.RememberPut === 'True');
       emit(ctx.g, { type: 'Proliferated', player: ctx.controller });
     }
   },
 });
 
-function* proliferateOnce(ctx: Parameters<typeof num>[0]): Gen<void> {
+function* proliferateOnce(ctx: Parameters<typeof num>[0], note: boolean): Gen<void> {
   {
     const g = ctx.g;
     const withCounters = g.inZone('battlefield').filter((o) => Object.values(o.counters).some((n) => n > 0));
@@ -28,6 +28,7 @@ function* proliferateOnce(ctx: Parameters<typeof num>[0]): Gen<void> {
     for (const id of chosen) {
       const o = g.obj(id);
       if (!o) continue;
+      if (note && !ctx.remembered.includes(id)) ctx.remembered.push(id);
       for (const [k, v] of Object.entries(o.counters)) if (v > 0) yield* putCountersOn(ctx, { kind: 'object', id }, k, 1);
     }
     if (players.length) {

@@ -8,14 +8,14 @@ import { queryStatic } from '../statics.js';
 import { chars } from '../characteristics.js';
 import { EngineUnsupported } from '../resolve.js';
 import type { GameObject } from '../state.js';
-import { chooseCards } from './util.js';
+import { chooseCards, chooserOf } from './util.js';
 import { filterCtxFor, matchesFilter } from '../filters.js';
 
 // Forge semantics: `Object$` is the attachment (default Self), `Defined$` is the host it goes onto; with neither
 // `Defined$` nor `Object$`, the targeted object is the host ("Self | Targeted | Equipment" = attach the targeted
 // Equipment to Self; " | | Creature.YouCtrl" = attach Self to the targeted creature).
 registerEffect('Attach', {
-  handledParams: ['Defined', 'ValidTgts', 'Object', 'AILogic', 'Equip', 'Choices', 'ChoiceTitle', 'Optional', 'RememberAttached', 'Move', 'PlayerChoices'],
+  handledParams: ['Defined', 'ValidTgts', 'Object', 'AILogic', 'Equip', 'Choices', 'ChoiceTitle', 'Optional', 'RememberAttached', 'Move', 'PlayerChoices', 'Chooser'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;
@@ -41,7 +41,7 @@ registerEffect('Attach', {
       const fc = filterCtxFor(g, ctx.controller, ctx.source ?? ctx.sourceLki?.obj, ctx.svars); fc.event = ctx.event;
       fc.remembered = ctx.remembered; fc.imprinted ??= ctx.imprinted; fc.targets = ctx.targets; fc.event = ctx.event;
       const pool = g.inZone('battlefield').filter((o) => matchesFilter(fc, p.Choices!, o));
-      const picked = yield* chooseCards(ctx, ctx.controller, pool, p.Optional === 'True' || !pool.length ? 0 : 1, Math.min(1, pool.length), p.ChoiceTitle ?? `${ctx.sourceName}: choose`);
+      const picked = yield* chooseCards(ctx, chooserOf(ctx, ab), pool, p.Optional === 'True' || !pool.length ? 0 : 1, Math.min(1, pool.length), p.ChoiceTitle ?? `${ctx.sourceName}: choose`);
       if (!picked.length) return;
       if (p.Object !== undefined) { attachments = resolveDefined(ctx, p.Object).objects; hosts = picked; }
       else { attachments = picked; hosts = resolveDefined(ctx, p.Defined ?? 'Self').objects; }
