@@ -283,6 +283,8 @@ export interface PendingTrigger {
   remembered?: string[];
   /** from a keyword (cascade, annihilator ...) description */
   desc?: string;
+  /** an additional trigger: the card that made it ("[[o7]]", or a bare name when that card is gone) */
+  extraFrom?: string;
 }
 
 /** Normalised game event passed to trigger matchers and replacement handlers. */
@@ -368,6 +370,9 @@ export interface StackItem {
   manual?: boolean;
   /** Mana ability style (never on the stack, kept for completeness) */
   manaSpent?: { kinds?: Record<string, number>; total: number; colors: Color[]; byColor?: Partial<Record<Color, number>> };
+  /** Triggers: the card that set it off, and for an additional trigger the card that made it (both as log refs). */
+  by?: string;
+  extraFrom?: string;
   /** Spell-specific: face index being cast. */
   faceIndex?: number;
   /** Alternate state for replacement ("additional cost paid") */

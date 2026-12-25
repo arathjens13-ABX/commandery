@@ -6,6 +6,9 @@ The shared progress doc mirrors this file: https://claude.ai/artifact/WZYRAqupeA
 ## [Unreleased]
 _Next: owner go-live on a host (see docs/DEPLOY.md), then the next improvement loop._
 
+### Why did that trigger twice?
+- **The log and the stack say it.** "Old Gnawbone triggers 2 times because of Felix Five-Boots" names the card that adds triggers; "triggers 2 times, for Old Gnawbone and Grizzly Bears" names the cards that each set it off. Both at once are told apart. Cards drawn in secret and face-down cards are never named.
+
 ### A fairer ladder and tier list
 - **Duels and pods are rated apart.** Two-player games and games of 3 or 4 have their own rating and their own ladder. A rating is marked provisional for its first 10 games.
 - **Trading wins no longer pays.** Only Find a pod and tables that anyone can join can be rated: tables with a password or an invite link only are casual. The first 2 rated games against the same player within 7 days count in full, each further one half as much as the one before, for the winner and the loser. The end screen says when a game counted less.
