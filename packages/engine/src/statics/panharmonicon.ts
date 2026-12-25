@@ -11,16 +11,22 @@ const MODE_EVENTS: Record<string, string[]> = {
   ChangesZone: ['ChangesZone'], ChangesZoneAll: ['ChangesZone'], Attacks: ['Attacks'], AttackersDeclared: ['AttackersDeclared'], AttackersDeclaredOneTarget: ['AttackersDeclared'],
   SpellCast: ['SpellCast'], SpellCopy: ['SpellCast'], SpellCastOrCopy: ['SpellCast'], TurnFaceUp: ['TurnFaceUp'],
   DamageDone: ['DamageDone'], DamageDoneOnce: ['DamageDone'], DamageDealtOnce: ['DamageDone'], DamageAll: ['DamageDone'],
+  LifeGained: ['LifeGained'],
 };
 
 registerStatic('Panharmonicon', {
-  handledParams: ['ValidMode', 'ValidCard', 'ValidCause', 'Origin', 'Destination', 'Secondary', 'ValidActivator', 'ValidTurned', 'EffectZone', 'Description', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone', 'CombatDamage', 'ValidSource', 'ValidTarget'],
+  handledParams: ['ValidMode', 'ValidCard', 'ValidCause', 'Origin', 'Destination', 'Secondary', 'ValidActivator', 'ValidTurned', 'EffectZone', 'Description', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone', 'CombatDamage', 'ValidSource', 'ValidTarget', 'ValidPlayer', 'ValidZone'],
   amount(sc, subject, extra) {
     const ev = extra?.event as GameEvent | undefined;
     if (!ev || !subject || typeof subject === 'string') return 0;
     const p = sc.st.params;
-    const modes = (p.ValidMode ?? '').split(',').map((m) => m.trim());
-    if (!modes.some((m) => MODE_EVENTS[m]?.includes(ev.type))) return 0;
+    // no ValidMode: any triggered ability of the matching permanent (Roaming Throne, Annie Joins Up)
+    const modes = (p.ValidMode ?? '').split(',').map((m) => m.trim()).filter(Boolean);
+    if (modes.length && !modes.some((m) => MODE_EVENTS[m]?.includes(ev.type))) return 0;
+    // a "whenever" that only watches the game state would double itself for ever
+    if (!modes.length && (extra?.trigger as { api?: string } | undefined)?.api === 'Always') return 0;
+    const zone = (subject as GameObject).zone;
+    if (p.ValidZone ? !zoneMatch(p.ValidZone, zone) : !modes.length && zone !== 'battlefield') return 0;
     const fc = staticFc(sc);
     if (p.ValidCard && !matchesFilter(fc, p.ValidCard, subject as GameObject)) return 0;
     // "a creature you control dealing combat damage to a player causes ..." (Felix Five-Boots)
@@ -39,6 +45,7 @@ registerStatic('Panharmonicon', {
       const o = cause ?? (ev.attackers?.[0] ? sc.g.obj(ev.attackers[0]) : undefined);
       if (!o || !matchesFilter(fc, p.ValidCause, o)) return 0;
     }
+    if (p.ValidPlayer && !(ev.player && matchesFilter(fc, p.ValidPlayer, ev.player))) return 0;
     if (p.ValidActivator && ev.player && !matchesFilter(fc, p.ValidActivator, ev.player)) return 0;
     return 1;
   },

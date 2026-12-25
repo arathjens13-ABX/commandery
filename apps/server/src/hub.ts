@@ -2,8 +2,8 @@
 import type { IncomingMessage } from 'node:http';
 import type { WebSocket } from 'ws';
 import {
-  BOT_LEVELS, FORMATS, GAME_VARIANTS, LADDER_KINDS, REPORT_NOTE_MAX, type BotLevel, type GameVariant, type ClientMsg, type DeckList, type FormatId, type GameInput, type GameSummary,
-  type ServerMsg, type TableSummary, type UserInfo, type FinishedGame, type GameView, type PreconDeck, type ReplayNotes, type ReplayStep, packStep,
+  BOT_LEVELS, FORMATS, GAME_VARIANTS, LADDER_KINDS, REPORT_NOTE_MAX, ladderKind, rankOf, type BotLevel, type GameVariant, type ClientMsg, type DeckList, type FormatId, type GameInput, type GameSummary,
+  type ServerMsg, type TableSummary, type UserInfo, type FinishedGame, type GameView, type PreconDeck, type RankId, type ReplayNotes, type ReplayStep, packStep,
 } from '@commandery/shared';
 import type { Config } from './config.js';
 import type { Db, StoredSeat } from './db.js';
@@ -13,8 +13,9 @@ import type { EngineAdapter } from './engine/adapter.js';
 import { applyRecorded } from './engine/adapter.js';
 import { GameRoom, replayConfigFor, replayable, type RoomSeat } from './gameRoom.js';
 import { buildReport, gzip } from './reports.js';
-import { getLadder } from './ladder.js';
+import { currentSeason, getLadder, seasonsOf, standings } from './ladder.js';
 import { MetaService, periodRange } from './meta.js';
+import { profileGames } from './profile.js';
 import { checkName, checkPassword, hashPassword, hashRecoveryCode, hashToken, isReservedName, newRecoveryCode, newToken, verifyPassword } from './auth.js';
 import { syncSaves } from './saves.js';
 import { clientIp } from './ip.js';
@@ -332,18 +333,23 @@ export class Hub {
         if (!(m.format in FORMATS)) return this.err(c, m, 'invalid', 'Unknown format.');
         const kind = m.kind ?? 'pod';
         if (!LADDER_KINDS.includes(kind)) return this.err(c, m, 'invalid', 'kind must be "pod" or "duel".');
-        return this.reply(c, m, { t: 'ladder', format: m.format, kind, rows: getLadder(this.db, m.format, kind) });
+        const current = currentSeason();
+        const season = m.season ?? current;
+        if (!isInt(season) || season < 1 || season > current) return this.err(c, m, 'invalid', 'No such season.');
+        return this.reply(c, m, { t: 'ladder', format: m.format, kind, season, current, rows: getLadder(this.db, m.format, kind, season) });
       }
       case 'getMeta': return this.onGetMeta(c, m);
-      case 'getUser': return this.onGetUser(c, m);
+      case 'getUser': return this.onGetUser(c, u, m);
       default: return this.err(c, m, 'invalid', `Unknown message type.`);
     }
   }
 
   // ========================================================= sessions ======
-  private userInfo(u: UserState): UserInfo {
+  private userInfo(u: Pick<UserState, 'id' | 'name' | 'registered'>): UserInfo {
     const ratings: UserInfo['ratings'] = {};
-    for (const r of this.db.ratingsFor(u.id)) if (r.format in FORMATS) (ratings[r.format as FormatId] ??= {})[r.kind] = { rating: Math.round(r.rating), games: r.games };
+    for (const [format, kinds] of Object.entries(standings(this.db, u.id))) {
+      if (format in FORMATS) ratings[format as FormatId] = Object.fromEntries(Object.entries(kinds).map(([k, s]) => [k, { ...s, rating: Math.round(s.rating) }]));
+    }
     return { id: u.id, name: u.name, registered: u.registered, ratings };
   }
 
@@ -783,7 +789,7 @@ export class Hub {
     for (const r of this.rooms.values()) if (r.state === 'running' && !r.isPrivate) games.push(r.summary());
     return {
       t: 'lobby', online: online.length,
-      users: online.slice(0, 500).map((u) => ({ id: u.id, name: u.name, status: this.userStatus(u) })),
+      users: online.slice(0, 500).map((u) => ({ id: u.id, name: u.name, status: this.userStatus(u), guest: !u.registered || undefined })),
       tables: [...this.tables.values()].filter((t) => this.listed(t)).slice(0, 200).map((t) => this.tableSummary(t)),
       games: games.slice(0, 200),
     };
@@ -809,8 +815,15 @@ export class Hub {
       unlisted: t.unlisted || undefined, invite: member ? t.invite : undefined,
       id: t.id, format: t.format, host: t.seats.find((s) => s.id === t.host)?.name ?? '', title: t.title, maxPlayers: t.maxPlayers,
       bracket: t.bracket, rated: t.rated, status: t.status, gameId: t.gameId, hasPassword: !!t.passwordHash, practice: t.practice || undefined, variant: t.variant, randomDecks: t.randomDecks,
-      players: t.seats.map((s) => ({ id: s.id, name: s.name, ready: s.ready, commanders: this.store.commanderNames(s.deck), bot: s.bot || undefined, level: s.bot ? s.level ?? 'normal' : undefined, guest: (!s.bot && !this.users.get(s.id)?.registered) || undefined })),
+      players: t.seats.map((s) => ({ id: s.id, name: s.name, ready: s.ready, commanders: this.store.commanderNames(s.deck), bot: s.bot || undefined, level: s.bot ? s.level ?? 'normal' : undefined, guest: (!s.bot && !this.users.get(s.id)?.registered) || undefined, rank: s.bot ? undefined : this.rankAt(t, s.id) })),
     };
+  }
+
+  /** The rank a seated player has in games of this table's size. */
+  private rankAt(t: Table, userId: string): RankId | undefined {
+    if (!this.users.get(userId)?.registered) return undefined;
+    const s = standings(this.db, userId)[t.format]?.[ladderKind(t.maxPlayers)];
+    return (s && rankOf(s)?.id) ?? undefined;
   }
 
   private pushTable(t: Table, reply?: { c: Client; m: ClientMsg }): void {
@@ -1371,16 +1384,20 @@ export class Hub {
     this.reply(c, m, { t: 'meta', stats: this.meta.get(m.format, period, bracket, games) });
   }
 
-  private onGetUser(c: Client, m: Extract<ClientMsg, { t: 'getUser' }>): void {
+  private onGetUser(c: Client, u: UserState, m: Extract<ClientMsg, { t: 'getUser' }>): void {
     if (typeof m.name !== 'string' || m.name.length > 40) return this.err(c, m, 'invalid', 'name required.');
-    const row = this.db.anyByName(m.name.trim());
-    if (!row) return this.err(c, m, 'not_found', 'No such user.');
-    const info = this.userInfo({ id: row.id, name: row.name, registered: !!row.registered } as UserState);
-    const recentGames = this.db.recentGamesFor(row.id, 20).map((g) => ({
-      gameId: g.game_id, format: g.format as FormatId, placement: g.placement, pod: g.pod,
-      commanders: JSON.parse(g.commanders) as string[], at: new Date(g.ended_at).toISOString(),
-    }));
-    this.reply(c, m, { t: 'userInfo', user: { ...info, recentGames } });
+    const format = m.format ?? 'commander';
+    if (typeof format !== 'string' || !Object.hasOwn(FORMATS, format)) return this.err(c, m, 'invalid', 'Unknown format.');
+    const row = this.db.registeredByName(m.name.trim());
+    if (!row) return this.err(c, m, 'not_found', 'There is no account with that name.');
+    this.reply(c, m, {
+      t: 'userInfo',
+      user: {
+        ...this.userInfo({ id: row.id, name: row.name, registered: true }), format, since: new Date(row.created_at).toISOString(),
+        seasons: seasonsOf(this.db, row.id, format),
+        people: profileGames(this.db, row.id, u.id, format, false), bots: profileGames(this.db, row.id, u.id, format, true),
+      },
+    });
   }
 
   private async onGetReplay(c: Client, u: UserState, m: Extract<ClientMsg, { t: 'getReplay' }>): Promise<void> {

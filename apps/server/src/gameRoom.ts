@@ -726,7 +726,7 @@ export class GameRoom {
           for (const s of this.humans()) {
             let place = result!.placements.findIndex((g) => g.includes(s.id)) + 1;
             if (place === 0) place = result!.placements.length + 1;
-            this.deps.db.insertGamePlayer(this.id, s.userId!, place, pod, this.deps.store.commanderNames(s.deck), this.format);
+            this.deps.db.insertGamePlayer(this.id, s.userId!, place, pod, this.deps.store.commanderNames(s.deck), this.format, { won: result!.winner === s.id, bots: pod - this.humans().length, private: this.isPrivate });
           }
           if (ratedEffective) changes = applyRatings(this.deps.db, { id: this.id, format: this.format, kind: ladderKind(pod), podSize: pod, players: this.ratedPlayers, result: result!, lossOnly });
         }

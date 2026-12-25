@@ -19,9 +19,10 @@ import { DecksPage } from './pages/Decks';
 import { DevFixturesPage } from './pages/DevFixtures';
 import { FormatsPage } from './pages/Formats';
 import { GamePage } from './pages/Game';
-import { RankLabel } from './lib/ratings';
+import { playerPath, RankLabel } from './lib/ratings';
 import { LadderPage } from './pages/Ladder';
 import { LobbyPage } from './pages/Lobby';
+import { PlayerPage } from './pages/Player';
 import { ReplayPage } from './pages/Replay';
 import { ReplaysPage } from './pages/Replays';
 import { SettingsPage } from './pages/Settings';
@@ -140,7 +141,7 @@ function NavBar() {
   ));
   const status = (
     <span className={`conn conn-${conn}`} title={conn} role="status">
-      <span className="dot" aria-hidden /> {conn === 'open' && user?.registered ? <NavLink to="/settings" className="conn-name" title="Your account">{label}</NavLink> : label}
+      <span className="dot" aria-hidden /> {conn === 'open' && user?.registered ? <NavLink to={playerPath(user.name)} className="conn-name" title="Your page: ranks, commanders and games">{label}</NavLink> : label}
       {user && conn === 'open' && <span className="muted conn-rank">{user.registered ? <RankLabel user={user} /> : ' (guest)'}</span>}
     </span>
   );
@@ -217,6 +218,7 @@ export function App() {
           <Route path="/decks/import" element={<DecksPage shareImport />} />
           <Route path="/game/:id" element={<GamePage />} />
           <Route path="/ladder" element={<LadderPage />} />
+          <Route path="/player/:name" element={<PlayerPage />} />
           <Route path="/tiers" element={<TiersPage />} />
           <Route path="/formats" element={<FormatsPage />} />
           <Route path="/cards" element={<CardsPage />} />

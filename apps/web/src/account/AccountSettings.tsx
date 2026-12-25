@@ -5,6 +5,7 @@ import { conn } from '../net/socket';
 import { useSession, useToasts } from '../net/stores';
 import { FormError, LogOutButton, PasswordInput, useAct } from './Account';
 import { SavedNote } from './SavedNote';
+import { PlayerLink } from '../lib/ratings';
 import { deleteAccount, useSignIn } from './sync';
 
 type Dialog = 'password' | 'code' | 'delete';
@@ -72,7 +73,7 @@ function DeleteAccount({ onClose }: { onClose(): void }) {
   };
   return (
     <AccountDialog title="Delete account" action="Delete my account" danger onClose={onClose} submit={submit}>
-      <p>This removes your name, password, rating, and the decks and settings saved in your account. It cannot be undone.</p>
+      <p>This removes your name, password, player page, rating, and the decks and settings saved in your account. It cannot be undone.</p>
       <p className="small muted">Finished games stay for the people you played with. They show you as “Deleted player”. Our backups keep a copy for up to five weeks.</p>
       <label className="row gap small">
         <input type="checkbox" checked={wipe} onChange={(e) => setWipe(e.target.checked)} /> Also remove my decks from this browser
@@ -101,7 +102,7 @@ export function AccountSettings() {
       ) : (
         <>
           <p>
-            Signed in as <strong>{user.name}</strong>. <SavedNote />
+            Signed in as <strong><PlayerLink name={user.name} /></strong>. <SavedNote />
           </p>
           <p className="muted small">Decks, starred decks, table and display settings follow your account. Card images and sound are set per device.</p>
           {!hasCode && <p className="warn-line small">You have no recovery code yet. Without one, a forgotten password cannot be reset.</p>}

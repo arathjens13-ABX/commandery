@@ -5,7 +5,7 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { ServerHandle } from '../src/server.js';
-import { applyRatings, computeElo, getLadder, repeatWeight, type RatedGame } from '../src/ladder.js';
+import { applyRatings, computeElo, getLadder, repeatWeight, standings, type RatedGame } from '../src/ladder.js';
 import { Db } from '../src/db.js';
 import { TestClient, fixtureDeck, seatTable, startServer } from './helpers.js';
 
@@ -58,7 +58,7 @@ describe('which tables are rated', () => {
     expect(duel.ratingChanges).toEqual({});
     expect(srv.db.game(duel.gameId)!.rated).toBe(0);
     const pod = await play([a, g, h, b]);
-    expect(pod.ratingChanges).toEqual({ [a.userId]: { before: 1000, after: 1005 }, [b.userId]: { before: 1000, after: 995 } }); // one pair of a pod of four
+    expect(pod.ratingChanges).toEqual({ [a.userId]: { before: 1000, after: 1005, games: 1, seasonGames: 1 }, [b.userId]: { before: 1000, after: 995, games: 1, seasonGames: 1 } }); // one pair of a pod of four
     expect((await ladder(a)).map((r) => r.name)).toEqual(['Ann', 'Bob']);
   });
 
@@ -72,7 +72,7 @@ describe('which tables are rated', () => {
   it('rates the queue', async () => {
     const [a, b] = [await client('Ann'), await client('Bob')];
     for (const c of [a, b]) await c.req({ t: 'queue', format: 'commander', podSize: 2, bracket: null, deck: fixtureDeck() });
-    expect((await firstWins([a, b])).ratingChanges[a.userId]).toEqual({ before: 1000, after: 1016 });
+    expect((await firstWins([a, b])).ratingChanges[a.userId]).toMatchObject({ before: 1000, after: 1016 });
   });
 });
 
@@ -88,7 +88,7 @@ describe('duels and pods', () => {
     expect(await ladder(a, 'pod')).toEqual(pods);
     expect((await a.req({ t: 'getLadder', format: 'commander', kind: 'solo' })).code).toBe('invalid');
     const me = (await b.req({ t: 'getUser', name: 'Ann' })).user;
-    expect(me.ratings.commander.duel).toEqual({ rating: 1016, games: 1 });
+    expect(me.ratings.commander.duel).toEqual({ rating: 1016, games: 1, seasonGames: 1 });
     expect(me.ratings.commander.pod.games).toBe(1);
   });
 });
@@ -117,7 +117,7 @@ describe('repeated opponents', () => {
     d.insertGame({ id, format: 'commander', rated: 1, bracket: null, pod_size: players.length, seed: '', engine: '', engine_version: '', card_db_version: '', seats: '[]', config: '{}', started_at: 0, simulated: 0, build: '', bots: 0 });
     const result = { winner: players[0]!, placements: players.map((p) => [p]), turns: 9, reason: '' };
     d.finishGame(id, '[]', result, false, rated);
-    players.forEach((p, i) => d.insertGamePlayer(id, p, i + 1, players.length, [], 'commander'));
+    players.forEach((p, i) => d.insertGamePlayer(id, p, i + 1, players.length, [], 'commander', { won: i === 0, bots: 0, private: false }));
     const g: RatedGame = { id, format: 'commander', kind: players.length > 2 ? 'pod' : 'duel', podSize: players.length, players, result, lossOnly };
     return rated ? applyRatings(d, g) : {};
   };
@@ -142,14 +142,14 @@ describe('repeated opponents', () => {
   it('make trading wins pay no more than about three games a week', () => {
     const d = db();
     for (let i = 0; i < 60; i++) record(d, `g${i}`, ['a', 'b']);
-    expect(d.rating('a', 'commander', 'duel')!.rating).toBeLessThan(1000 + 3 * 16);
+    expect(standings(d, 'a').commander!.duel!.rating).toBeLessThan(1000 + 3 * 16);
     expect([0, 1, 2, 3, 4].map(repeatWeight)).toEqual([1, 1, 0.5, 0.25, 0.125]);
   });
 
   it('early-ended games cost the loser and give nobody anything', () => {
     const d = db();
     const out = record(d, 'g1', ['a', 'b'], true, true);
-    expect(out.a).toEqual({ before: 1000, after: 1000 });
+    expect(out.a).toMatchObject({ before: 1000, after: 1000 });
     expect(out.b!.after).toBe(984);
   });
 
@@ -200,17 +200,21 @@ describe('a database from before', () => {
     try {
       new Db(file).close();
       const raw = new DatabaseSync(file);
-      raw.exec(`DROP TABLE ratings; ALTER TABLE games DROP COLUMN bots; DELETE FROM schema_migrations WHERE version = 6;
+      raw.exec(`DROP TABLE ratings; ALTER TABLE games DROP COLUMN bots; DELETE FROM schema_migrations WHERE version >= 6;
+        ${['won', 'bots', 'private', 'rating_before', 'rating_after'].map((c) => `ALTER TABLE game_players DROP COLUMN ${c};`).join(' ')}
         CREATE TABLE ratings (user_id TEXT NOT NULL, format TEXT NOT NULL, rating REAL NOT NULL, games INTEGER NOT NULL DEFAULT 0, wins INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (user_id, format));
         CREATE INDEX ratings_fmt ON ratings(format, rating DESC);
         INSERT INTO ratings VALUES ('a','commander',1040.5,3,2);`);
       const game = raw.prepare(`INSERT INTO games(id,format,rated,pod_size,seed,engine,engine_version,card_db_version,seats,config,started_at) VALUES (?,'commander',0,2,'','','','',?,'{}',0)`);
       game.run('people', JSON.stringify([{ id: 'a', name: '"bot":true', bot: false }, { id: 'b', bot: false }]));
       game.run('mixed', JSON.stringify([{ id: 'a', bot: false }, { id: 'b', bot: true }, { id: 'c', bot: true }]));
+      raw.exec(`UPDATE games SET result='{"winner":"a"}', private=1 WHERE id='mixed'`);
+      for (const [g, u] of [['people', 'a'], ['mixed', 'a'], ['mixed', 'b'], ['gone', 'a']]) raw.prepare(`INSERT INTO game_players VALUES (?,?,1,2,'[]','commander',0)`).run(g!, u!);
       raw.close();
       const db = new Db(file);
+      expect(db.raw.prepare('SELECT game_id, user_id, won, bots, private FROM game_players ORDER BY rowid').all().map((r) => Object.values(r))).toEqual([['people', 'a', 0, 0, 0], ['mixed', 'a', 1, 2, 1], ['mixed', 'b', 0, 2, 1], ['gone', 'a', 0, 0, 0]]);
       db.insertUser({ id: 'a', name: 'Ann', registered: true });
-      expect(db.rating('a', 'commander', 'pod')).toMatchObject({ rating: 1040.5, games: 3, wins: 2 });
+      expect(db.ratingsFor('a')).toMatchObject([{ kind: 'pod', season: 1, rating: 1040.5, games: 3, wins: 2 }]);
       expect(getLadder(db, 'commander', 'duel')).toEqual([]);
       expect([db.game('people')!.bots, db.game('mixed')!.bots]).toEqual([0, 2]);
       db.close();

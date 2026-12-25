@@ -94,6 +94,7 @@ test('a rated duel reaches the duel ladder, repeats count less, and the tiers sh
     await concede(b.page);
     await expect(over(a.page)).toContainText(`${a.name} wins!`);
     if (game === 1) await expect(over(a.page)).toContainText('1000 to 1016 (+16)');
+    await expect(over(a.page).locator('.over-rank')).toHaveText(`${10 - game} more rated games until you get a rank.`);
     const less = over(a.page).locator('.over-repeat');
     if (game < 3) await expect(less).toHaveCount(0);
     else await expect(less).toContainText('counted as 50% of a game, because you already played rated games with this player');
@@ -103,13 +104,14 @@ test('a rated duel reaches the duel ladder, repeats count less, and the tiers sh
 
   const page = a.page;
   await over(page).getByRole('button', { name: 'Back to lobby' }).click();
+  await expect(page.locator('.conn-rank')).toHaveText(/ 10[34]\d/); // without a reload
   await page.goto('/ladder');
   await expect(page.locator('.tab-on')).toHaveText('Pods (3 or 4 players)');
   await expect(page.locator('.tbl')).not.toContainText(a.name);
   await page.getByRole('button', { name: 'Duels (2 players)' }).click();
   const row = page.locator('.tbl tr', { hasText: a.name });
   await expect(row).toContainText('provisional');
-  await expect(row.locator('td').nth(3)).toHaveText('3');
+  await expect(row.locator('td').nth(4)).toHaveText('3');
   await expect(page.locator('.conn-rank')).toHaveText(/ 10[34]\d/);
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/ladder.png` });
   await page.getByRole('link', { name: 'How rating works' }).first().click();
