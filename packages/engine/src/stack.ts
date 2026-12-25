@@ -17,6 +17,7 @@ import { conditionOk, ctxForSource, UnsupportedValue, resolvedKey } from './valu
 import { getEffect } from './registry.js';
 import { evalValue } from './values.js';
 import { cleanText } from './sanitize.js';
+import { keywordTriggerText } from './keywordText.js';
 import { cardSupport } from './support.js';
 import { mutateOnto } from './mutate.js';
 import { enterAttacking } from './combat.js';
@@ -54,8 +55,8 @@ export function* putPendingTriggers(g: G): Gen<boolean> {
   return added;
 }
 
-/** Script-internal triggers that only note or forget something. They aren't abilities of the card, so players never see them. */
-const isHousekeeping = (t: PendingTrigger): boolean => t.trigger.params.Static === 'True' && !t.ability.params.SubAbility && ['Cleanup', 'Bookkeeping', 'StoreSVar'].includes(t.ability.api);
+/** Script-internal triggers that only note or forget something, or set up the end step of dash, warp and blitz. They aren't abilities of the card, so players never see them. */
+const isHousekeeping = (t: PendingTrigger): boolean => t.trigger.params.Static === 'True' && !t.ability.params.SubAbility && ['Cleanup', 'Bookkeeping', 'StoreSVar', 'KWAtNextEnd', 'BlitzSacAtEnd'].includes(t.ability.api);
 function* keepHouse(g: G, t: PendingTrigger): Gen<void> {
   const source = g.obj(t.source);
   const sourceLki = g.s.lki[t.source];
@@ -123,7 +124,7 @@ function* triggerToItem(g: G, t: PendingTrigger): Gen<StackItem | null> {
   // a modal trigger reads as the mode(s) chosen for it ("When Deceiver Exarch enters, untap target permanent you control")
   const chosen = modes.map((m) => svarAbility(t.svars, m)).map((a) => (a ? describe(ctx, a) : '')).filter(Boolean).map((d) => d.replace(/[.\s]+$/, '')).join('; ');
   const does = describe(ctx, t.ability) || (chosen && chosen[0].toLowerCase() + chosen.slice(1));
-  const text = t.desc ? cleanText(t.desc, { name: ctx.sourceName, ability: does, base: t.ability.params.SpellDescription }) : describe(ctx, t.ability);
+  const text = t.desc ? keywordTriggerText(cleanText(t.desc, { name: ctx.sourceName, ability: does, base: t.ability.params.SpellDescription })) : describe(ctx, t.ability);
   return {
     id: g.newMiscId('a'), kind: 'triggered', sourceId: t.source, sourceName: ctx.sourceName, controller: t.controller, ability: t.ability, svars: t.svars, targets,
     x: 0, modes, kicked: 0, isCopy: false, text, event: t.event, trigger: t.trigger, remembered, sourceLki: g.s.lki[t.source],

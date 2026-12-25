@@ -150,6 +150,25 @@ export interface StackItemView {
   manual?: boolean;
 }
 
+/** Something still going on that no stack item shows: an effect that lasts, an ability waiting for its moment, or what a card in play does to the rest of the table. */
+export interface LingeringEffect {
+  id: string;
+  /** soon: will happen by itself; lasting: in force now, for a while; always: printed on a card in play */
+  kind: 'soon' | 'lasting' | 'always';
+  controller: PlayerId;
+  /** The card it comes from. */
+  name: string;
+  sourceId?: ObjectId;
+  text: string;
+  /** When a lasting effect ends. `untilPlayer` is whose turn nextTurn, endOfNextTurn and duringTurn mean. */
+  until?: 'turn' | 'combat' | 'nextTurn' | 'endOfNextTurn' | 'duringTurn' | 'card' | 'control' | 'tapped' | 'counter' | 'game';
+  untilPlayer?: PlayerId;
+  /** Cards it is about, as far as the viewer can see them. */
+  on?: ObjectId[];
+  /** Identical effects shown as this one line. */
+  count?: number;
+}
+
 export interface LogRef {
   cardId?: string;
   name: string;
@@ -210,6 +229,8 @@ export interface GameView {
   >;
   /** Bottom -> top. */
   stack: StackItemView[];
+  /** Absent in replays recorded before it existed. */
+  lingering?: LingeringEffect[];
   combat: { attackers: { id: ObjectId; target: TargetRef; blockedBy: ObjectId[] }[] } | null;
   /** Active reveal windows relevant to the viewer (cleared when the effect that revealed finishes). */
   revealed: RevealWindow[];

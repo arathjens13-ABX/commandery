@@ -25,7 +25,8 @@ export function lasting(d: string | undefined): { duration: Duration; ends?: Con
 }
 
 export function addEffect(g: G, e: { controller: PlayerId; source?: ObjectId; duration: Duration; objs?: ObjectId[]; filter?: string; mods: Mods; untilPlayer?: PlayerId; ends?: ContEffect['ends'] }): ContEffect {
-  const eff: ContEffect = { id: ++g.s.nextMisc, ts: g.ts(), turn: g.s.turn, ...e };
+  const src = e.source ? g.obj(e.source) ?? g.s.lki[e.source]?.obj : undefined;
+  const eff: ContEffect = { id: ++g.s.nextMisc, ts: g.ts(), turn: g.s.turn, ...(src ? { from: src.faceDown ? 'A face-down card' : g.nameOf(src) } : {}), ...e };
   g.s.effects.push(eff);
   g.touch();
   return eff;

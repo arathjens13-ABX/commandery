@@ -6,6 +6,11 @@ The shared progress doc mirrors this file: https://claude.ai/artifact/WZYRAqupeA
 ## [Unreleased]
 _Next: owner go-live on a host (see docs/DEPLOY.md), then the next improvement loop._
 
+### See what is in effect
+- **"In effect" under the stack** lists what the stack doesn't show: what is about to happen ("sacrifice it at the beginning of the next end step"), effects that last, which cards they touch and when they end, extra and skipped turns. "Show all" adds every card in play that changes things for the rest of the table, player by player. Point at a line to ring its cards on the board. On phones it is in the Stack/Log tab, with a count on the bar.
+- **The game log says what each trigger is.** The ability's text stands under "Woodfall Primus triggers", and two different abilities of one card are no longer merged into "×2". Persist, undying, ward, storm and other keywords say what they do.
+- Blitz, dash and warp no longer put an empty ability on the stack as the creature enters.
+
 ### Cards always have art
 - **Tokens are whole cards**, the same size as everything else, never a small text box. 46 tokens pointed at pictures that do not exist, 88 had none, and token copies of cards never had any. Now all 864 have art, and a copy shows the art of what it copies. A token that was never printed borrows a similar token's painting, with its own name and stats around it.
 - **A card keeps its art in the graveyard.** One size of a picture failing to load used to turn the card into text everywhere; now another size of the same picture is used, and the failed one is tried again by itself.

@@ -152,7 +152,7 @@ registerKeyword('Blitz', {
   },
   triggers() {
     return [
-      { trigger: t('Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Card.Self+blitzed | TriggerZones$ Battlefield | Execute$ KWBlitzSac | TriggerDescription$ Blitz'), svars: { KWBlitzSac: 'DB$ BlitzSacAtEnd', KWBlitzDraw: 'DB$ Draw | NumCards$ 1' } },
+      { trigger: t('Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Card.Self+blitzed | TriggerZones$ Battlefield | Static$ True | Execute$ KWBlitzSac | TriggerDescription$ Blitz'), svars: { KWBlitzSac: 'DB$ BlitzSacAtEnd', KWBlitzDraw: 'DB$ Draw | NumCards$ 1' } },
       { trigger: t('Mode$ ChangesZone | Origin$ Battlefield | Destination$ Graveyard | ValidCard$ Card.Self+blitzed | TriggerZones$ Battlefield | Execute$ KWBlitzDraw | TriggerDescription$ When this creature dies, draw a card.'), svars: { KWBlitzSac: 'DB$ BlitzSacAtEnd', KWBlitzDraw: 'DB$ Draw | NumCards$ 1' } },
     ];
   },

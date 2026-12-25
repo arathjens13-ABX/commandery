@@ -39,6 +39,10 @@ it('effectOf drops the condition only', () => {
 describe('condenseLog', () => {
   const run = (t: string[]) => condenseLog(log(t), (id) => id).map((e) => `${e.text}${e.count > 1 ? ` x${e.count}` : ''}`);
   it('shortens and merges triggers', () => expect(run(['M triggers: Whenever x, y.', 'M triggers: Whenever x, y.', 'N triggers: z'])).toEqual(['M triggers x2', 'N triggers']));
+  it('keeps two abilities of one card apart and says what each is', () => {
+    const got = condenseLog(log(['M triggers: Persist: when it dies, return it.', 'M triggers: When this creature dies, draw a card.', 'N triggers: Whenever x, y. (targeting A)', 'N triggers: Whenever x, y. (targeting B)']), (id) => id);
+    expect(got.map((e) => [e.text, e.count, e.detail])).toEqual([['M triggers', 1, 'Persist: when it dies, return it.'], ['M triggers', 1, 'When this creature dies, draw a card.'], ['N triggers', 2, 'Whenever x, y.']]);
+  });
   it('joins equal life changes', () => expect(run(['Ann loses 1 life.', 'Bob loses 1 life.', 'Cy loses 2 life.'])).toEqual(['Ann and Bob each lose 1 life, Cy loses 2 life']));
   it('adds up repeated life loss', () => expect(run(['Ann loses 1 life.', 'Bob loses 1 life.', 'Ann loses 1 life.', 'Bob loses 1 life.'])).toEqual(['Ann and Bob each lose 2 life']));
   it('reads counters in plain words', () => expect(run(['M puts 1 CHARGE counter on M.'])).toEqual(['M puts a charge counter on M']));

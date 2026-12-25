@@ -80,6 +80,23 @@ export function withDemoSymbols(view: GameView): GameView {
   return { ...view, log, stack, pending: { ...p, decision: d } };
 }
 
+/** `?going=1`: an end step about to take a creature, a few effects that last, and cards that change the table for everyone. */
+export function withLingering(view: GameView): GameView {
+  const opp = view.players.find((p) => p.id !== view.you);
+  if (!opp || !view.you) return view;
+  const made = (pid: string) => Object.values(view.objects).filter((o) => o.controller === pid && o.zone === 'battlefield' && o.types?.includes('creature')).map((o) => o.id);
+  const [mine, theirs] = [made(view.you), made(opp.id)];
+  const lingering: GameView['lingering'] = [
+    { id: 'g1', kind: 'soon', controller: opp.id, name: 'Woodfall Primus', sourceId: theirs[0], text: 'Blitz: sacrifice it at the beginning of the next end step', on: theirs.slice(0, 1) },
+    { id: 'g2', kind: 'lasting', controller: view.you, name: 'Overrun', text: 'Gets +3/+3, has trample', on: mine, until: 'turn' },
+    { id: 'g3', kind: 'lasting', controller: opp.id, name: 'Disrupt Decorum', text: `Is goaded by ${opp.name}: it attacks each combat, and someone else if able`, on: mine.slice(0, 1), until: 'nextTurn', untilPlayer: opp.id },
+    { id: 'g4', kind: 'lasting', controller: view.you, name: 'Teferi, Temporal Archmage', text: 'You may activate loyalty abilities of planeswalkers you control on any player\'s turn any time you could cast an instant', until: 'game' },
+    { id: 'g5', kind: 'always', controller: opp.id, name: 'Caldaia Guardian', text: 'Whenever Caldaia Guardian or another creature you control with mana value 4 or greater dies, create two 1/1 green and white Citizen creature tokens.' },
+    { id: 'g6', kind: 'always', controller: view.you, name: 'Glorious Anthem', text: 'Creatures you control get +1/+1.' },
+  ];
+  return { ...view, lingering };
+}
+
 /** `?bigstack=1`: 46 items of three kinds waiting, with "Let all resolve" on offer, for a very large stack. */
 export function withBigStack(view: GameView): GameView {
   const [opp, opp2 = opp] = view.players.filter((p) => p.id !== view.you);
@@ -591,7 +608,9 @@ export function DevFixturesPage() {
   const demoCombat = typeof location !== 'undefined' && new URLSearchParams(location.search).get('combat') === '1';
   const found = fixtures.find((f) => f.name === name);
   const demoStack = typeof location !== 'undefined' && new URLSearchParams(location.search).get('stack') === '1';
-  const fx0 = found && demoCombat ? { ...found, view: withDemoCombat(found.view) } : found;
+  const going = typeof location !== 'undefined' && new URLSearchParams(location.search).get('going') === '1';
+  const found1 = found && going ? { ...found, view: withLingering(found.view) } : found;
+  const fx0 = found1 && demoCombat ? { ...found1, view: withDemoCombat(found1.view) } : found1;
   const bigStack = typeof location !== 'undefined' && new URLSearchParams(location.search).get('bigstack') === '1';
   const fx1 = fx0 && bigStack ? { ...fx0, view: withBigStack(fx0.view) } : fx0 && demoStack ? { ...fx0, view: withDemoStack(fx0.view) } : fx0;
   const demoWait = typeof location !== 'undefined' && new URLSearchParams(location.search).get('wait') === '1';

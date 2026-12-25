@@ -199,7 +199,7 @@ function* moveAllInner(ctx: Ctx, ab: ScriptAbility, objs: GameObject[], dest: Zo
         moved.unearthed = true;
         addEffect(g, { controller: ctx.controller, source: moved.id, duration: 'forever', objs: [moved.id], mods: { addKeywords: ['Haste'] } });
         g.s.delayed.push({
-          id: ++g.s.nextMisc, controller: ctx.controller, source: moved.id, sourceName: g.nameOf(moved), mode: 'Phase', params: { Phase: 'End of Turn' },
+          id: ++g.s.nextMisc, controller: ctx.controller, source: moved.id, sourceName: g.nameOf(moved), mode: 'Phase', params: { Phase: 'End of Turn', TriggerDescription: 'Unearth: exile it at the beginning of the next end step.' },
           execute: { kind: 'DB', api: 'ChangeZone', params: { Defined: 'DelayTriggerRememberedLKI', Origin: 'Battlefield', Destination: 'Exile' }, raw: '' },
           svars: {}, remembered: [moved.id], oneShot: true, turn: g.s.turn,
         });
