@@ -4,6 +4,7 @@
 // direct reply (`ok` / `error` or the typed reply) so the client can await it.
 // ============================================================================
 import type { DeckList, FormatId, GameInput, GameView, GameResult, DeckValidation, PlayerId } from './game.js';
+import type { RankId, Standing } from './ranks.js';
 import type { ReplayStep } from './replayPack.js';
 
 /** Two-player games and pods of 3 or more have a rating and a ladder of their own. */
@@ -16,10 +17,8 @@ export const PROVISIONAL_GAMES = 10;
 export const REPEAT_FREE = 2;
 export const REPEAT_WINDOW_DAYS = 7;
 
-export interface PlayerRating {
-  rating: number;
-  games: number;
-}
+/** The rating as it stands this season: `games` counts all seasons, `seasonGames` this one. */
+export type PlayerRating = Standing;
 
 /** A player's rating before and after a rated game. */
 export interface RatingChange {
@@ -27,6 +26,10 @@ export interface RatingChange {
   after: number;
   /** Share of a normal game (0 to 1) this one counted for, when it counted less because of repeated opponents. */
   counted?: number;
+  /** Rated games with this one, over all seasons. */
+  games: number;
+  /** Those of this season. */
+  seasonGames: number;
 }
 
 export interface UserInfo {
@@ -48,7 +51,7 @@ export interface TableSummary {
   maxPlayers: number;
   bracket: 1 | 2 | 3 | 4 | 5 | null; // requested power bracket (null = any)
   rated: boolean;
-  players: { id: string; name: string; ready: boolean; commanders: string[]; bot?: boolean; /** bots only */ level?: BotLevel; /** Not signed in to an account, so never rated. */ guest?: boolean }[];
+  players: { id: string; name: string; ready: boolean; commanders: string[]; bot?: boolean; /** bots only */ level?: BotLevel; /** Not signed in to an account, so never rated. */ guest?: boolean; /** In duels or pods, whichever this table is. Missing without a rank. */ rank?: RankId }[];
   status: 'open' | 'playing';
   gameId?: string;
   hasPassword: boolean;
@@ -89,8 +92,52 @@ export interface LadderRow {
   userId: string;
   name: string;
   rating: number;
+  /** Rated games of the season, and how many of them were won. */
   games: number;
   wins: number;
+  /** Rated games up to the end of the season, for the rank. */
+  allGames: number;
+}
+
+/** One season of a player on one ladder. */
+export interface SeasonRecord extends Omit<LadderRow, 'userId' | 'name'> {
+  season: number;
+  kind: LadderKind;
+}
+/** A finished game on a player's profile. */
+export interface ProfileGame {
+  gameId: string;
+  /** ISO time it ended. */
+  at: string;
+  turns: number;
+  outcome: 'won' | 'lost' | 'draw';
+  /** 1 = first; players who went out together share a place. */
+  placement: number;
+  commanders: string[];
+  /** Everyone else at the table. `account`: they have a profile too. */
+  others: { name: string; commanders: string[]; bot?: boolean; account?: boolean }[];
+  rating?: { before: number; after: number };
+  variant?: GameVariant;
+  replay: boolean;
+}
+/** Finished games of one sort (between people, or with bots). */
+export interface ProfileGames {
+  games: number;
+  wins: number;
+  /** Most played first. */
+  commanders: { names: string[]; games: number; wins: number }[];
+  /** Newest first. Games at tables with a password are listed only for those who played them, but always counted above. */
+  recent: ProfileGame[];
+}
+/** Everything on a player's page, for one format. */
+export interface PlayerProfile extends UserInfo {
+  format: FormatId;
+  /** ISO time of their first visit. */
+  since: string;
+  /** Newest first, only seasons with a rated game. */
+  seasons: SeasonRecord[];
+  people: ProfileGames;
+  bots: ProfileGames;
 }
 
 export interface UsageRow {
@@ -224,9 +271,9 @@ export type ClientMsg = { rid?: number } & (
   | { t: 'undo'; gameId: string; action: 'request' | 'allow' | 'deny' | 'cancel' }
   /** File a report about a card that misbehaved. The server adds the game itself (decks, seed, every input). */
   | { t: 'reportCard'; gameId: string; card: CardReportRef | null; note: string; seen: ReportSeen | null }
-  | { t: 'getLadder'; format: FormatId; /** 'pod' when absent */ kind?: LadderKind }
+  | { t: 'getLadder'; format: FormatId; /** 'pod' when absent */ kind?: LadderKind; /** the running one when absent */ season?: number }
   | { t: 'getMeta'; format: FormatId; period?: string; bracket?: number | null; /** 'people' when absent */ games?: MetaGames }
-  | { t: 'getUser'; name: string }
+  | { t: 'getUser'; name: string; /** 'commander' when absent */ format?: FormatId } // a player's profile; not_found for guests, whose names are not theirs alone
 );
 
 // ------------------------------------------------------- server -> client ---
@@ -253,7 +300,7 @@ export type ServerMsg = { rid?: number } & (
   | { t: 'pong' }
   | { t: 'ok' }
   | { t: 'error'; message: string; /** 'replaced': another tab / window took over this session; the socket is closed with code 4001 right after */ code?: 'stale' | 'not_your_turn' | 'illegal' | 'auth' | 'replaced' | 'rate_limited' | 'not_found' | 'invalid' | 'internal'; /** only with code 'rate_limited' when known: how long until the limit lets this request through */ retryAfterMs?: number }
-  | { t: 'lobby'; online: number; users: { id: string; name: string; status: 'idle' | 'playing' | 'queued' }[]; tables: TableSummary[]; games: GameSummary[] }
+  | { t: 'lobby'; online: number; users: { id: string; name: string; status: 'idle' | 'playing' | 'queued'; /** Not signed in to an account, so no profile. */ guest?: boolean }[]; tables: TableSummary[]; games: GameSummary[] }
   | { t: 'chat'; room: string; from: string; text: string; ts: number; system?: boolean }
   | { t: 'pm'; from: string; to: string; text: string; ts: number }
   | { t: 'deckValidation'; result: DeckValidation }
@@ -283,9 +330,9 @@ export type ServerMsg = { rid?: number } & (
   | { t: 'myGames'; games: FinishedGame[] }
   | { t: 'gameDecks'; gameId: string; decks: PlayedDeck[] } // reply to getGameDecks, in seat order
   | { t: 'cardReported'; number: number } // reply to reportCard
-  | { t: 'ladder'; format: FormatId; kind: LadderKind; rows: LadderRow[] }
+  | { t: 'ladder'; format: FormatId; kind: LadderKind; /** the season shown, and the one that is running */ season: number; current: number; rows: LadderRow[] }
   | { t: 'meta'; stats: MetaStats }
-  | { t: 'userInfo'; user: UserInfo & { recentGames: { gameId: string; format: FormatId; placement: number; pod: number; commanders: string[]; at: string }[] } }
+  | { t: 'userInfo'; user: PlayerProfile }
 );
 
 export const PROTOCOL_VERSION = 1;

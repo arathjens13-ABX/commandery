@@ -16,7 +16,7 @@ jobs:
   test:
     name: Build, test, soak
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 50 # about 32 with the Firefox and WebKit tests
     steps:
       - uses: actions/checkout@v4
         with:

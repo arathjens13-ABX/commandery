@@ -96,7 +96,7 @@ describe('guest creation cap and cleanup', () => {
       const day = 24 * 3600_000, now = Date.now();
       for (const [id, reg] of [['u_oldguest', false], ['u_oldplayed', false], ['u_oldreg', true], ['u_newguest', false]] as const) db.insertUser({ id, name: id, registered: reg });
       db.raw.prepare('UPDATE users SET last_seen=? WHERE id IN (?,?,?)').run(now - 40 * day, 'u_oldguest', 'u_oldplayed', 'u_oldreg');
-      db.insertGamePlayer('g1', 'u_oldplayed', 1, 2, [], 'commander');
+      db.insertGamePlayer('g1', 'u_oldplayed', 1, 2, [], 'commander', { won: true, bots: 0, private: false });
       db.insertSession('expired', 'u_oldguest', now - 1000);
       db.insertSession('live', 'u_newguest', now + day);
       const r = srv.hub.runCleanup();
