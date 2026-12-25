@@ -65,6 +65,8 @@ function* keepHouse(g: G, t: PendingTrigger): Gen<void> {
   const ctx = ctxFor(g, { controller: t.controller, source, sourceName: source ? safeName(g, source) : '?', svars: t.svars, event: t.event, trigger: t.trigger, remembered: t.remembered });
   if (!source && sourceLki) ctx.sourceLki = sourceLki;
   yield* runChain(ctx, t.ability);
+  // what the card notes about itself as it enters stays with it, for the ability that asks next (Infinite Reflection)
+  if (source && t.ability.api === 'Bookkeeping' && t.ability.params.RememberObjects) { source.remembered = [...ctx.remembered]; g.touch(); }
 }
 
 function* orderTriggers(g: G, pid: string, ts: PendingTrigger[]): Gen<PendingTrigger[]> {

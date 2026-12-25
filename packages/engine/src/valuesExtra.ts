@@ -69,7 +69,7 @@ function definedNs(ns: string, def: string): void {
       case 'TotalDamageReceivedThisTurn': return sum((o) => g.s.turnInfo.tally?.[`dmgto:${o.id}`] ?? 0);
       case 'ValidGraveyard': {
         const fc = filterCtxOf(ctx);
-        return psum((p) => g.inZone('graveyard', p).filter((o) => matchesFilter(fc, farg.replace(/\.YouOwn/g, '') || 'Card', o)).length);
+        return psum((p) => g.inZone('graveyard', p).filter((o) => matchesFilter(fc, farg.replace(/\.YouOwn\+/g, '.').replace(/\.YouOwn/g, '') || 'Card', o)).length);
       }
       case 'Valid': {
         const fc = filterCtxOf(ctx);

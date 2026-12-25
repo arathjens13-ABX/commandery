@@ -21,6 +21,13 @@ function modsFrom(ctx: Parameters<typeof num>[0], ab: Parameters<typeof num>[1])
     const cp = (ctx.source ?? ctx.sourceLki?.obj)?.chosen.player;
     if (cp) m.addKeywords = m.addKeywords.map((k) => k.replace('ChosenPlayerUID', cp).replace('ChosenPlayerName', ctx.g.pn(cp)));
   }
+  // "power and toughness are switched" (Reverse the Polarity) is a layer 7e change, not a keyword
+  const switched = /power and toughness are switched/i;
+  if (m.addKeywords?.some((k) => switched.test(k))) {
+    m.switchPT = true;
+    m.addKeywords = m.addKeywords.filter((k) => !switched.test(k));
+    if (!m.addKeywords.length) delete m.addKeywords;
+  }
   return m;
 }
 

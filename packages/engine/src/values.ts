@@ -454,6 +454,7 @@ function countZone(zone: GameObject['zone'] | 'any' | GameObject['zone'][]): (ct
       case 'CreatureType': return new Set(cs.flatMap((c) => c.subtypes)).size;
       case 'PlaneswalkerType': return new Set(cs.filter((c) => c.types.includes('planeswalker')).flatMap((c) => c.subtypes)).size;
       default:
+        if (agg === 'CardCounters.ALL') return hits.reduce((a, o) => a + Object.values(o.counters).reduce((x, y) => x + y, 0), 0);
         if (agg.startsWith('CardCounters.')) { const t = counterKey(agg.slice(13)); return hits.reduce((a, o) => a + (o.counters[t] ?? 0), 0); }
         if (!ctx.strict) return 0;
         throw new UnsupportedValue(`Count$Valid ...$${agg}`);
@@ -677,10 +678,13 @@ export function registerCoreValues(): void {
       const by = /ControlledBy (Player\.Active|TriggeredPlayer|TriggeredActivator)/.exec(arg ?? '');
       const who = !by ? ctx.controller : by[1] === 'Player.Active' ? ctx.g.s.activePlayer : ctx.event?.player ?? ctx.controller;
       const list = (ctx.g.s.turnInfo.cast[who] ?? []).filter((c) => T === 'Card' || c.types.includes(T.toLowerCase()));
-      const props = (arg ?? '').replace(/\+?ControlledBy [A-Za-z.]+/, '').split(' ')[0].split('+').filter((x) => x && x !== 'YouCtrl');
-      if (!props.length) return list.length;
+      // "$CardTypes": how many card types those spells had between them (April O'Neil)
+      const types = /\$CardTypes$/.test(arg ?? '');
+      const count = (cs: typeof list) => (types ? new Set(cs.flatMap((c) => c.types)).size : cs.length);
+      const props = (arg ?? '').replace(/\$CardTypes$/, '').replace(/\+?ControlledBy [A-Za-z.]+/, '').split(' ')[0].split('+').filter((x) => x && x !== 'YouCtrl');
+      if (!props.length) return count(list);
       const fc = filterCtxFor(ctx.g, ctx.controller, ctx.source, ctx.svars); fc.event = ctx.event;
-      return list.filter((c) => { const o = objOrLki(ctx, c.id); if (!o) return true; try { return matchesFilter(fc, `Card.${props.join('+')}`, o); } catch { return true; } }).length;
+      return count(list.filter((c) => { const o = objOrLki(ctx, c.id); if (!o) return true; try { return matchesFilter(fc, `Card.${props.join('+')}`, o); } catch { return true; } }));
     });
   }
   rv('Count$ThisTurnEntered_Battlefield_Creature', (ctx) => ctx.g.s.turnInfo.entered.filter((e) => e.to === 'battlefield' && e.types.includes('creature')).length);

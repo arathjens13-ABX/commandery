@@ -27,6 +27,13 @@ registerEffect('SetState', {
     }
     for (const o0 of picked) {
       const o = g.obj(o0.id);
+      // a card exiled face down is turned face up where it is (The Creation of Avacyn, Grimoire Thief)
+      if (o && o.zone === 'exile' && mode === 'TurnFaceUp' && o.faceDown) {
+        o.faceDown = false;
+        g.touch();
+        g.log(`${g.r(o)} is turned face up.`);
+        continue;
+      }
       if (!o || o.zone !== 'battlefield') continue;
       if (mode === 'Flip') {
         // Kamigawa flip cards (710): the other half is faceIndex 1, and they never flip back
@@ -50,7 +57,9 @@ registerEffect('SetState', {
         }
         // a copy of a card that isn't double-faced stays as it is (712.9); token copies of double-faced cards are not tracked as such
         if (o.token || o.copyFace) continue;
-        if (!def || def.layout !== 'transform' || def.faces.length < 2 || o.faceDown) continue;
+        // (a modal card can still carry its own "transform" ability: Jennifer Walters)
+        const own = def?.layout === 'modal_dfc' && o.id === ctx.source?.id;
+        if (!def || (def.layout !== 'transform' && !own) || def.faces.length < 2 || o.faceDown) continue;
         o.faceIndex = o.faceIndex === 0 ? 1 : 0;
         const f = g.face(o);
         if (f.loyalty !== undefined && o.counters['LOYALTY'] === undefined) o.counters['LOYALTY'] = parseInt(f.loyalty, 10) || 0;

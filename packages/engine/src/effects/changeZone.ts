@@ -302,7 +302,7 @@ registerEffect('ChangeZone', {
     if (!searching) {
       const subj = subjects(ctx, ab, 'Self');
       // "When this is put into a graveyard from anywhere, shuffle it" (Serra Avatar, Planar Void): the trigger's card is the old object, followed below
-      if (!subj.objects.length && ab.params.ValidTgts === undefined && /^Triggered(New)?Card(LKI(Copy)?)?$/.test(ab.params.Defined ?? '')) subj.objects.push(...resolveDefined(ctx, ab.params.Defined!).objects);
+      if (!subj.objects.length && ab.params.ValidTgts === undefined && /^(Triggered(New)?Card(LKI(Copy)?)?|Self(\.\w+)?)$/.test(ab.params.Defined ?? '')) subj.objects.push(...resolveDefined(ctx, ab.params.Defined!).objects);
       if (!subj.objects.length && ab.params.Defined === 'Self' && ctx.sourceLki) subj.objects.push(ctx.sourceLki.obj);
       const objs = subj.objects.map((o) => g.obj(o.id) ?? followMoved(ctx, o)).filter((o): o is GameObject => !!o).filter((o) => origins.includes(o.zone) || origins.includes('stack' as ZoneName) && o.zone === 'stack');
       // "put them on the bottom in a random order" (Hurkyl, Green Sun's Twilight)

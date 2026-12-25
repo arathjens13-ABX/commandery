@@ -271,6 +271,8 @@ function instFromStatic(g: G, o: GameObject, st: ScriptAbility, svars: Record<st
   if (p.RemoveType) {
     const items = p.RemoveType.split(/\s*&\s*/).map((s) => s.trim());
     mods.removeTypes = items.filter((t) => CARD_TYPES.has(t.toLowerCase())).map((t) => t.toLowerCase());
+    // "except it isn't legendary" (Aeve's storm copies)
+    if (items.includes('Legendary')) mods.removeSupertypes = ['Legendary'];
     mods.removeSubtypes = items.filter((t) => !CARD_TYPES.has(t.toLowerCase()));
   }
   if (p.RemoveCreatureTypes === 'True') mods.removeCreatureTypes = true;
@@ -423,6 +425,7 @@ function applyInstLayerPart(g: G, e: EffInst, o: GameObject, c: Chars, layer: st
       if (m.setName) c.name = m.setName;
       if (m.removeCreatureTypes) { c.subtypes = c.subtypes.filter((t) => !isCreatureSubtype(t, c)); c.allCreatureTypes = false; }
       if (m.allCreatureTypes) c.allCreatureTypes = true;
+      if (m.removeSupertypes) c.supertypes = c.supertypes.filter((t) => !m.removeSupertypes!.includes(t));
       if (m.removeTypes) c.types = c.types.filter((t) => !m.removeTypes!.includes(t));
       // no longer a creature: its creature types go too (Song of the Dryads makes a Forest land, not a Bear Forest)
       if (m.removeTypes && !c.types.includes('creature')) c.subtypes = c.subtypes.filter((t) => !isCreatureSubtype(t, c));
@@ -630,7 +633,7 @@ function layerRelevant(e: EffInst, layer: string): boolean {
   const m = e.mods as Mods & { setPowerExpr?: string; setToughnessExpr?: string };
   switch (layer) {
     case 'copy': return !!m.copyFace;
-    case 'type': return !!(m.setName || m.allCreatureTypes || m.addTypes || m.removeTypes || m.addSubtypes || m.removeSubtypes || m.removeCreatureTypes);
+    case 'type': return !!(m.setName || m.allCreatureTypes || m.addTypes || m.removeTypes || m.removeSupertypes || m.addSubtypes || m.removeSubtypes || m.removeCreatureTypes);
     case 'color': return !!(m.setColors || m.addColors);
     case 'ability': return !!(m.gainedAbilities || m.addKeywords || m.removeAbilityRaw || m.removeKeywords || m.cantHaveKeywords || m.removeAllAbilities || m.removeNonMana || m.addScripts || e.st?.params.AddTrigger || e.st?.params.AddAbility || e.st?.params.AddStaticAbility || e.st?.params.AddReplacementEffects || e.st?.params.AddReplacementEffect || e.st?.params.AddHiddenKeyword || e.st?.params.AddSVar || e.st?.params.GainsAbilitiesOf || e.st?.params.GainsAbilitiesOfDefined || e.st?.params.GainsTriggerAbsOf);
     case 'cda': return !!e.cda && (m.setPowerExpr !== undefined || m.setToughnessExpr !== undefined);

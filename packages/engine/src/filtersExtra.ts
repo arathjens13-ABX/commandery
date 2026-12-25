@@ -163,6 +163,9 @@ for (const w of DEFINED_WORDS) {
   if (['Remembered', 'Imprinted', 'Targeted'].includes(name) || name.startsWith('Triggered') || name === 'ParentTarget' || name === 'TargetedCard') r(name, (fc, c) => definedSetHas(fc, w, c, false) === true);
 }
 
+// "sacrifice one of them" (Descendants' Fury): the creatures that dealt the damage
+r('TriggeredSources', (fc, c) => { const o = obj(c); const ids = (fc.event?.extra?.sources as string[] | undefined) ?? (fc.event?.source ? [fc.event.source] : []); return !!o && ids.includes(o.id); });
+
 // "Creature.!TriggeredAttacker+attacking Opponent" (Martial Impetus): the attacking creature of the Attacks event
 r('TriggeredAttacker', (fc, c) => definedSetHas(fc, 'triggeredcard', c, false) === true);
 
@@ -385,6 +388,8 @@ r('cmcNotChosenEvenOdd', (fc, c) => { const o = obj(c); const q = fc.source?.spe
 r('Attached', (fc, c) => { const o = obj(c); return !!o && !!fc.source && o.attachedTo === fc.source.id; });
 
 // --- batch 81: small numeric / relational props
+r('powerLTtoughness', (fc, c) => { const o = obj(c); if (!o) return false; const x = charsOf(fc, o); return x.power !== null && x.toughness !== null && x.power < x.toughness; });
+r('powerGTtoughness', (fc, c) => { const o = obj(c); if (!o) return false; const x = charsOf(fc, o); return x.power !== null && x.toughness !== null && x.power > x.toughness; });
 r('powerEven', (fc, c) => { const o = obj(c); const p = o ? charsOf(fc, o).power : null; return p !== null && p !== undefined && Math.abs(p) % 2 === 0; });
 r('powerOdd', (fc, c) => { const o = obj(c); const p = o ? charsOf(fc, o).power : null; return p !== null && p !== undefined && Math.abs(p) % 2 === 1; });
 // "numTypesGE2": the card has at least N card types (Rendmaw: artifact creature, Dryad Arbor-like lands)
@@ -505,6 +510,9 @@ for (const name of EXTREMES) {
 }
 
 // "the top creature card of your graveyard" (Shallow Grave, Bone Dancer). The top is the end of the list.
+// "the top two cards of your graveyard" (Phyrexian Grimoire)
+registerFilterProp('TopGraveyard2', (fc, c) => typeof c !== 'string' && c.zone === 'graveyard' && fc.g.s.lists[c.zoneOwner].graveyard.slice(-2).includes(c.id));
+
 for (const [word, onlyCreature] of [['TopGraveyardCreature', true], ['TopGraveyard', false]] as const) {
   registerFilterProp(word, (fc, c) => {
     if (typeof c === 'string' || c.zone !== 'graveyard') return false;
@@ -573,8 +581,14 @@ r('HasDevoured', (_fc, c) => Number(obj(c)?.special?.['devoured'] ?? 0) > 0);
 r('Damaged', (fc, c) => { const o = obj(c); return !!o && !!fc.source && !!fc.g.s.turnInfo.damageTo?.[fc.source.id]?.includes(o.id); });
 // "countersReceivedThisTurn_GE1_P1P1_You" (Kid Loki)
 registerFilterPropPrefix('countersReceivedThisTurn_', (fc, c, arg) => {
-  const o = obj(c); const m = /^GE(\d+)_(\w+?)_You$/.exec(arg);
-  return !!o && !!m && (fc.g.s.turnInfo.tally?.[`ctrOn:${o.id}:${m[2]}:${fc.controller}`] ?? 0) >= +m[1];
+  const o = obj(c); const m = /^GE(\d+)_(\w+?)_(You|Any)$/.exec(arg);
+  if (!o || !m) return false;
+  // "Any": counters of whatever kind, put by anyone (La Forge)
+  const tally = fc.g.s.turnInfo.tally ?? {};
+  const got = m[2] === 'Any' || m[3] === 'Any'
+    ? Object.entries(tally).reduce((a, [k, v]) => { const [ns, id, type, who] = k.split(':'); return ns === 'ctrOn' && id === o.id && (m[2] === 'Any' || type === m[2]) && (m[3] === 'Any' || who === fc.controller) ? a + v : a; }, 0)
+    : tally[`ctrOn:${o.id}:${m[2]}:${fc.controller}`] ?? 0;
+  return got >= +m[1];
 });
 
 r('FoughtThisTurn', (fc, c) => { const o = obj(c); return !!o && !!fc.g.s.turnInfo.tally?.[`fought:${o.id}`]; });

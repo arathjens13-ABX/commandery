@@ -294,15 +294,30 @@ export function* offerUnlessCost(ctx: Ctx, payer: PlayerId, costStr: string, wil
   // "may pay half their life, rounded up" (Temporal Extortion)
   const pc = parseCosts(cs === 'LifeTotalHalfUp' ? `PayLife<${Math.ceil(g.player(payer).life / 2)}>` : cs);
   if (pc.unsupported.length) throw new EngineUnsupported(`unless cost ${cs}`);
-  const canPayAny = canPayParts(g, payer, ctx.source, pc, 0, ctx);
-  if (!canPayAny) return false;
+  // "you may sacrifice X Foods. If you do, ..." (Campsite Cuisine, Nyssa of Traken): the payer picks X now
+  let x = 0;
+  if (!mandatory && !ctx.x && pc.parts.some((p) => p.n === 'X') && (!ctx.svars.X || /^Count\$xPaid$/.test(ctx.svars.X))) {
+    let most = 0;
+    while (most < 100 && canPayParts(g, payer, ctx.source, pc, most + 1, ctx)) most++;
+    if (!most) return false;
+    const resp = yield {
+      kind: 'chooseOption', purpose: 'optional', player: payer, sourceId: ctx.source?.id,
+      prompt: `${ctx.sourceName}: ${cs.replace(/ /g, '')}. How much is X?`, options: Array.from({ length: most + 1 }, (_, i) => ({ id: String(most - i), label: most - i ? `X = ${most - i}` : "Don't pay" })), min: 1, max: 1, cancellable: false,
+    };
+    x = resp.kind === 'options' ? Math.max(0, Math.min(most, Number(resp.ids[0]) || 0)) : 0;
+    if (!x) return false;
+    willing = true;
+    ctx.x = x;
+    ctx.svars = { ...ctx.svars, X: String(x) };
+  }
+  if (!x && !canPayParts(g, payer, ctx.source, pc, 0, ctx)) return false;
   // never offer a payment the player can't make (mana included): decline for them and say so
   const slots = resolveX(pc.slots, ctx.x ?? 0);
   if (slots.length && !canAffordSlots(g, payer, slots)) {
     if (!quiet) g.log(`${g.pn(payer)} can't pay ${cs.replace(/ /g, '')} for ${ctx.sourceName}.`, { kind: 'game', player: payer });
     return false;
   }
-  if (!mandatory) {
+  if (!mandatory && !x) {
     // an X that is already settled is shown as its number ("pay 3 life", Tymna)
     const shown = cs.replace(/<X(?=[/>])/g, (m) => { try { return ctx.svars.X && !/^Count\$xPaid$/.test(ctx.svars.X) ? `<${evalNum(ctx, 'X')}` : m; } catch { return m; } });
     const resp = yield {
@@ -315,7 +330,7 @@ export function* offerUnlessCost(ctx: Ctx, payer: PlayerId, costStr: string, wil
   const ok = yield* payManaCostFor(g, payer, pc, ctx.source, ctx, true);
   if (!ok) { restoreSnapshot(g, snap); return false; }
   const scratch: Record<string, unknown> = {};
-  const ok2 = yield* payParts(g, payer, ctx.source, pc, 0, ctx, scratch, true);
+  const ok2 = yield* payParts(g, payer, ctx.source, pc, x, ctx, scratch, true);
   if (!ok2) { restoreSnapshot(g, snap); return false; }
   for (const [k, v] of Object.entries(scratch)) ctx.scratch[k] = v;
   return true;
