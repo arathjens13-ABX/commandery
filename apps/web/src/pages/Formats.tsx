@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useLocation } from 'react-router-dom';
-import { PROVISIONAL_GAMES, REPEAT_FREE, REPEAT_WINDOW_DAYS } from '@commandery/shared';
+import { PROVISIONAL_GAMES, RANKS, REPEAT_FREE, REPEAT_WINDOW_DAYS, seasonAt } from '@commandery/shared';
+import { RankBadge, seasonLastDay } from '../lib/ratings';
 import { useBanlists, useBrackets } from '../lib/data';
 
 const BRACKET_INFO: { n: number; name: string; blurb: string; rules: string[] }[] = [
@@ -38,6 +39,7 @@ const BRACKET_INFO: { n: number; name: string; blurb: string; rules: string[] }[
 
 export function FormatsPage() {
   const { hash } = useLocation();
+  const season = seasonAt(Date.now());
   const brackets = useBrackets();
   const lists = useBanlists();
   const [q, setQ] = useState('');
@@ -168,6 +170,23 @@ export function FormatsPage() {
         <p>
           To keep the ladder honest, a rated game counts only once every player has had at least 4 turns of their own.
           If it ends sooner (for example somebody concedes right away) it is recorded as <strong>unrated</strong>. The one exception: if at least one full round was played and somebody concedes, the players who lost still take their rating loss, but the winner gains nothing.
+        </p>
+      </section>
+
+      <section id="ranks">
+        <h2>Ranks and seasons</h2>
+        <p>
+          After {PROVISIONAL_GAMES} rated games your rating also gives you a rank, one for duels and one for pods. It moves with your rating, up and down.
+        </p>
+        <ul className="rank-list">
+          {RANKS.map((r, i) => (
+            <li key={r.id}>
+              <RankBadge rank={r.id} size={20} label /> <span className="muted">{i === 0 ? `below ${RANKS[1]!.from}` : i === RANKS.length - 1 ? `${r.from} and up` : `${r.from} to ${RANKS[i + 1]!.from - 1}`}</span>
+            </li>
+          ))}
+        </ul>
+        <p>
+          A season lasts three months. When a new one starts, the ladder is empty again and every rating moves halfway back to 1000: 1200 becomes 1100, and 900 becomes 950. Your first rated game of the season puts you back on the ladder with a rank. Earlier seasons stay on your page and on the ladder page. Season {season} runs until {seasonLastDay(season)}.
         </p>
       </section>
 

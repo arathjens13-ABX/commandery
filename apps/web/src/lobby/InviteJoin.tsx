@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { TableSummary } from '@commandery/shared';
 import { Modal } from '../components/Modal';
+import { RankBadge } from '../lib/ratings';
 import { conn } from '../net/socket';
 import { useActiveGame, useLobby, useSession } from '../net/stores';
 import { DeckBar } from './DeckBar';
@@ -76,7 +77,7 @@ export function InviteJoin({ tableId, code }: { tableId: string; code: string })
               <ul className="ij-players small">
                 {table.players.map((p) => (
                   <li key={p.id}>
-                    <strong>{p.name}</strong> <span className="muted">{p.commanders.join(' + ')}</span>
+                    <strong>{p.name}</strong> {p.rank && <RankBadge rank={p.rank} size={13} />} <span className="muted">{p.commanders.join(' + ')}</span>
                   </li>
                 ))}
               </ul>

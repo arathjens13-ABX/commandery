@@ -10,6 +10,12 @@ _Next: owner go-live on a host (see docs/DEPLOY.md), then the next improvement l
 - **A chosen creature type is written on the card**, for every player and spectator, on Cavern of Souls, Vanquisher's Banner and everything else that asks for a type. It stays as long as the card uses it; a card that asks each time shows it until the end of that turn. Card and land types work the same way.
 - **When a spell asks for a type, the middle of the table says who chose what** for a few seconds ("Bob chose Goblin for Kindred Dominance").
 - The "In effect" list names the type, and the card preview does too. Two copies of a card with different types are no longer stacked as one. A secret choice is shown only to the player who made it.
+### Player pages, ranks and seasons
+- **Every account has a page**: rating and rank for duels and pods, past seasons, most played commanders and the last 10 games with the rating each one won or cost. Games with people and games with bots are apart. Click a name on the ladder, at a table, in the online list or on the end screen, look someone up on the Ladder page, or click your own name at the top.
+- Games at tables with a password count in the totals, but only the people who played them see them listed. Guests have no page; registering brings their games along.
+- **Ranks** from Bronze to Mythic, from the 10th rated game on. They show on the ladder, at tables, beside your name and on the end screen, which says when you move up or down. The Formats page lists the ratings they start at.
+- **Seasons** of three months. A new season starts with an empty ladder and brings every rating halfway back to 1000; old standings stay on the ladder page and on player pages. Season 1 runs until March 31, 2027.
+- The rating beside your name is up to date right after a rated game.
 
 ### A fairer ladder and tier list
 - **Duels and pods are rated apart.** Two-player games and games of 3 or 4 have their own rating and their own ladder. A rating is marked provisional for its first 10 games.
