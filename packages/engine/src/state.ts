@@ -162,6 +162,8 @@ export interface ContEffect {
   whileCounter?: string;
   id: number;
   ts: number;
+  /** the name of the card that made it, kept for when that card is gone */
+  from?: string;
   controller: PlayerId;
   source?: ObjectId;
   duration: 'eot' | 'forever' | 'yourNextTurn' | 'whileSource' | 'whileControl' | 'endOfCombat' | 'untilLeaves';

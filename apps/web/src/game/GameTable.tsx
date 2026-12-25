@@ -39,6 +39,7 @@ import { PlayFlights, useMotionOn, usePlayMotion, useReducedMotion } from './mot
 import { DiceFx } from './DiceFx';
 import { BoardMotion } from './BoardMotion';
 import { HitFx } from './HitFx';
+import { EffectsPanel, EffectsStrip } from './InEffect';
 import { NowStrip, Seat, SourceGlow, StackBar, StackLane, TableFeed, useLastCast } from './LaneTable';
 import { passActions } from './helpers';
 import { deckColor, usePageTone } from '../lib/deckColor';
@@ -135,7 +136,7 @@ export function GameTable(props: GameTableProps) {
   const [zoneView, setZoneView] = useState<{ pid: PlayerId; zone: 'graveyard' | 'exile' | 'library' | 'command' } | null>(null);
   const [attach, setAttach] = useState<ObjectId | null>(null);
   // seen cards / stats / table tools, opened over the chat and event feed
-  const [panel, setPanel] = useState<DrawerTab | null>(null);
+  const [panel, setPanel] = useState<DrawerTab | 'effects' | null>(null);
   const tableTheme = useSettings((st) => st.tableTheme);
   const myCommanders = useCommanderCards(view.players.find((p) => p.id === view.you)?.commanders.map((c) => c.name) ?? []);
   usePageTone(myCommanders.length ? deckColor(identityOf(myCommanders)) : null);
@@ -428,6 +429,7 @@ export function GameTable(props: GameTableProps) {
   const passes = decision?.kind === 'priority' ? passActions(decision.actions) : null;
   const letAll = passes?.group;
   const stack = <StackLane last={lastCast} letAll={letAll?.type === 'pass' ? { count: letAll.count ?? 0, go: () => respond({ kind: 'action', actionId: letAll.id }) } : null} />;
+  const inEffect = <EffectsStrip open={panel === 'effects'} onOpen={() => setPanel(panel === 'effects' ? null : 'effects')} />;
   const dieAct = decision?.kind === 'priority' ? planarDieAction(decision.actions) : undefined;
   const plaque = view.variant && <VariantPlaque view={view} cardOf={ctx.cardOf} die={dieAct} onRoll={dieAct && decision ? () => respond({ kind: 'action', actionId: dieAct.id }) : undefined} />;
   const feed = (
@@ -439,8 +441,8 @@ export function GameTable(props: GameTableProps) {
       onSend={props.onChat}
       onPing={(id) => setLocalPing({ id, n: Date.now() })}
       onTab={() => setPanel(null)}
-      extra={<SideRail open={panel} onOpen={setPanel} seenCount={seen.length} player={!readOnly && !!you} />}
-      extraBody={panel === 'seen' ? <SeenPanel seen={seen} /> : panel === 'stats' ? <StatsPanel v={view} history={lifeHistory} /> : panel === 'tools' ? phone ? <ManualToolbar /> : <TableKit /> : undefined}
+      extra={<SideRail open={panel === 'effects' ? null : panel} onOpen={setPanel} seenCount={seen.length} player={!readOnly && !!you} />}
+      extraBody={panel === 'effects' ? <EffectsPanel /> : panel === 'seen' ? <SeenPanel seen={seen} /> : panel === 'stats' ? <StatsPanel v={view} history={lifeHistory} /> : panel === 'tools' ? phone ? <ManualToolbar /> : <TableKit /> : undefined}
     />
   );
   const overlays = (
@@ -523,7 +525,7 @@ export function GameTable(props: GameTableProps) {
               </>
             )}
             {ptab === 'opps' && opps.map((p) => <PlayerBoard key={p.id} p={p} pos="opp" summary />)}
-            {ptab === 'log' && <div className="ph-side">{stack}<CombatSummary view={view} />{plaque}{feed}</div>}
+            {ptab === 'log' && <div className="ph-side">{stack}{inEffect}<CombatSummary view={view} />{plaque}{feed}</div>}
           </div>
           <div className="ph-dock">
             <DecisionPanel view={view} ix={ix} respond={respond} openHand={canOpenHand ? openHand : undefined} />
@@ -576,6 +578,7 @@ export function GameTable(props: GameTableProps) {
         {handWindow}
         <aside className="nx-lane" aria-label="Stack, chat and your choices">
           {stack}
+          {inEffect}
           <CombatSummary view={view} />
           {plaque}
           {feed}

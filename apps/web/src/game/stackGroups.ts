@@ -96,6 +96,8 @@ export interface FeedEvent {
   kind: 'turn' | 'cast' | 'trigger' | 'damage' | 'death' | 'life' | 'combat' | 'other';
   /** Log text, refs intact, ready for linkify. */
   text: string;
+  /** What a trigger does and why it went off, said under the line. */
+  detail?: string;
   entry: LogEntry;
   count: number;
   player?: PlayerId;
@@ -111,9 +113,9 @@ function lifeText(tally: Map<string, number>, verb: string): string {
   return [...by].map(([x, names]) => `${nameList(names)} ${names.length > 1 ? `each ${verb === 'loses' ? 'lose' : 'gain'}` : verb} ${x} life`).join(', ');
 }
 
-/** The log as short lines: triggers lose their rules text, identical neighbours merge, "A / B / C loses 1 life" becomes one line. */
+/** The log as short lines: a trigger's rules text goes under its line, identical neighbours merge (two different abilities of one card don't), "A / B / C loses 1 life" becomes one line. */
 export function condenseLog(log: LogEntry[], nameOf: (id: PlayerId) => string): FeedEvent[] {
-  const out: (FeedEvent & { plain: string; tally?: Map<string, number>; verb?: string })[] = [];
+  const out: (FeedEvent & { plain: string; why: string; tally?: Map<string, number>; verb?: string })[] = [];
   for (const e of log) {
     if (e.kind === 'chat') continue;
     const raw = friendlyLog(e.text);
@@ -121,9 +123,12 @@ export function condenseLog(log: LogEntry[], nameOf: (id: PlayerId) => string): 
     if (!plain || NOISE.test(plain)) continue;
     const base = { seq: e.seq, turn: e.turn, entry: e, count: 1, player: e.player };
     const last = out.at(-1);
-    if (/^Turn \d+:/.test(plain)) { out.push({ ...base, kind: 'turn', text: raw, plain }); continue; }
+    if (/^Turn \d+:/.test(plain)) { out.push({ ...base, kind: 'turn', text: raw, plain, why: '' }); continue; }
     const trig = raw.search(/ triggers: /);
     let text = trig > 0 ? raw.slice(0, trig) + ' triggers' : raw;
+    const detail = trig > 0 ? raw.slice(trig + ' triggers: '.length).trim() : '';
+    // the same ability aimed at something else is still the same ability
+    const why = detail.replace(/\s*\(targeting .*\)$/s, '');
     text = text.replace(/ resolves, but nothing happens \(.*\)\.?$/s, ' does nothing').replace(/puts (\d+) ([A-Z][A-Z ]+) counters? on/, (_, n: string, c: string) => `puts ${n === '1' ? 'a' : n} ${c.toLowerCase()} counter${n === '1' ? '' : 's'} on`).replace(/: (?:\{[^}]+\})*[^.]{0,400} until end of turn\.?$/s, (m) => (m.length > 60 ? '' : m));
     if (text.length > 170 && / activates /.test(text)) text = text.replace(/: .*$/s, '');
     const p2 = plainLog(text, e.refs, nameOf).trim();
@@ -135,9 +140,9 @@ export function condenseLog(log: LogEntry[], nameOf: (id: PlayerId) => string): 
       last.plain = '';
       continue;
     }
-    if (last && last.plain === p2) { last.count++; last.seq = e.seq; continue; }
+    if (last && last.plain === p2 && last.why === why) { if (last.detail !== detail) last.detail = why; last.count++; last.seq = e.seq; continue; }
     const kind: FeedEvent['kind'] = trig > 0 ? 'trigger' : / casts | activates | plays | puts a copy /.test(p2) ? 'cast' : /\bdies\b|\bdestroyed\b|\bsacrifices\b|\bgraveyard\b/.test(p2) ? 'death' : loss ? 'life' : /\bdeals?\b.*\bdamage\b|^Combat damage|^First-strike|Commander damage/.test(p2) ? 'damage' : /\battacks?\b|\bblock/.test(p2) ? 'combat' : 'other';
-    out.push({ ...base, kind, text: text.replace(/\.$/, ''), plain: p2, ...(loss ? { tally: new Map([[loss[1]!, Number(loss[3])]]), verb: loss[2] } : {}) });
+    out.push({ ...base, kind, text: text.replace(/\.$/, ''), plain: p2, why, ...(detail ? { detail } : {}), ...(loss ? { tally: new Map([[loss[1]!, Number(loss[3])]]), verb: loss[2] } : {}) });
   }
   return out;
 }

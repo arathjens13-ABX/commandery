@@ -11,6 +11,7 @@ import { isSummoningSick } from './costs.js';
 import { cardSupport } from './support.js';
 import { actorFor } from './ops.js';
 import { keywordName } from './registry.js';
+import { lingeringView } from './lingering.js';
 
 const supportCache = new Map<string, 'full' | 'partial' | 'manual'>();
 function supportOf(g: G, o: GameObject): 'full' | 'partial' | 'manual' | undefined {
@@ -220,6 +221,7 @@ export function buildView(g: G, viewer: PlayerId | null, pend: { player: PlayerI
   const view: GameView = {
     gameId: s.gameId, format: s.format, you: viewer, status: s.status, ...(s.dayNight ? { dayNight: s.dayNight } : {}), turn: s.turn, activePlayer: s.activePlayer, step: s.step, priorityPlayer: s.priority,
     players, objects, zones, stack: s.stack.map((it) => stackItemView(g, it)), combat,
+    lingering: s.status === 'playing' ? lingeringView(g, (id) => !!objects[id] && canSee(g, viewer, s.objects[id], extra)) : [],
     revealed: s.revealed.filter((r) => r.to === 'all' || (viewer !== null && (r.to.includes(viewer) || r.by === viewer))).map((r) => ({ ...r, cards: [...r.cards] })),
     pending: pendingView(g, viewer, pend), log: log.slice(-200), version: s.version,
   };

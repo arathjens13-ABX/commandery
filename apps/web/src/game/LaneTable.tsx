@@ -14,9 +14,10 @@ import { Battlefield } from './BFCard';
 import { attackedByText } from './combat';
 import { useGame } from './ctx';
 import { playerName } from './helpers';
-import { linkify } from './log';
+import { linkify, plainLog } from './log';
 import { symbolWords } from '../lib/mana';
 import { CmdSlot, CommanderDamage } from './PlayerBoard';
+import { lingeringNow } from './InEffect';
 import { KnownHand, LibraryTop } from './Reveals';
 import { condenseLog, effectOf, groupStack, nameList, nowLine, targetNames, who, whose, type FeedEvent, type StackGroup } from './stackGroups';
 import { newSpotlightItems, useStackHover } from './StackFx';
@@ -204,11 +205,12 @@ function useNowLine(last?: StackItemView | null) {
 /** Phones: the stack in one line. */
 export function StackBar({ onOpen, last }: { onOpen(): void; last?: StackItemView | null }) {
   const v = useGame().view;
+  const going = lingeringNow(v).length;
   const n = useNowLine(last);
   return (
     <button type="button" className={cx('nx-bar', v.stack.length > 0 && 'nx-bar-on')} style={seatVar(v, n.player)} onClick={onOpen}>
       <span><b>{n.subject}</b> {n.rest}</span>
-      {n.after && <i>{n.after}</i>}
+      {(n.after || going > 0) && <i>{[n.after, going > 0 && `${going} in effect`].filter(Boolean).join(', ')}</i>}
     </button>
   );
 }
@@ -240,11 +242,15 @@ export function SourceGlow() {
 type FeedRow = { t: 'ev'; e: FeedEvent } | { t: 'since' } | { t: 'chat'; from: string; lines: { text: string; k: number }[]; system?: boolean };
 
 function EventText({ e }: { e: FeedEvent }) {
+  return <><EventLine text={e.text} e={e} />{e.count > 1 && <b className="nx-ev-n">×{e.count}</b>}{e.detail && <span className="nx-ev-why" title={plainLog(e.detail, e.entry.refs, (id) => id)}><EventLine text={e.detail} e={e} /></span>}</>;
+}
+
+function EventLine({ text, e }: { text: string; e: FeedEvent }) {
   const g = useGame();
   const byId = useCardCache((s) => s.byId);
   return (
     <>
-      {linkify(e.text, e.entry.refs).map((t, i) => {
+      {linkify(text, e.entry.refs).map((t, i) => {
         if (t.type === 'text') return <GameText key={i} text={t.text} />;
         if (t.type === 'player') return <b key={i} style={{ color: seatColor(g.view, t.id) }}>{playerName(g.view, t.id)}</b>;
         const o = g.view.objects[t.id];
@@ -252,7 +258,6 @@ function EventText({ e }: { e: FeedEvent }) {
         const d = o ? g.cardOf(o) : c ? displayFromClient(c, t.ref?.faceIndex ?? 0) : null;
         return <span key={i} className="nx-link" {...hoverProps(d)} onClick={() => o && g.onObjectClick(t.id)}>{o?.name ?? t.ref?.name ?? t.id}</span>;
       })}
-      {e.count > 1 && <b className="nx-ev-n">×{e.count}</b>}
     </>
   );
 }
