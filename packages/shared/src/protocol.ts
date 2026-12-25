@@ -6,11 +6,34 @@
 import type { DeckList, FormatId, GameInput, GameView, GameResult, DeckValidation, PlayerId } from './game.js';
 import type { ReplayStep } from './replayPack.js';
 
+/** Two-player games and pods of 3 or more have a rating and a ladder of their own. */
+export type LadderKind = 'pod' | 'duel';
+export const LADDER_KINDS: readonly LadderKind[] = ['pod', 'duel'];
+export const ladderKind = (players: number): LadderKind => (players > 2 ? 'pod' : 'duel');
+/** A rating is provisional until its player has finished this many games that count for it. */
+export const PROVISIONAL_GAMES = 10;
+/** The first REPEAT_FREE rated games against the same player within REPEAT_WINDOW_DAYS count in full, each further one half as much as the one before. */
+export const REPEAT_FREE = 2;
+export const REPEAT_WINDOW_DAYS = 7;
+
+export interface PlayerRating {
+  rating: number;
+  games: number;
+}
+
+/** A player's rating before and after a rated game. */
+export interface RatingChange {
+  before: number;
+  after: number;
+  /** Share of a normal game (0 to 1) this one counted for, when it counted less because of repeated opponents. */
+  counted?: number;
+}
+
 export interface UserInfo {
   id: string;
   name: string;
   registered: boolean;
-  ratings: Partial<Record<FormatId, number>>;
+  ratings: Partial<Record<FormatId, Partial<Record<LadderKind, PlayerRating>>>>;
 }
 
 /** How well a practice bot plays. A bot never sees hidden cards at any level. */
@@ -25,7 +48,7 @@ export interface TableSummary {
   maxPlayers: number;
   bracket: 1 | 2 | 3 | 4 | 5 | null; // requested power bracket (null = any)
   rated: boolean;
-  players: { id: string; name: string; ready: boolean; commanders: string[]; bot?: boolean; /** bots only */ level?: BotLevel }[];
+  players: { id: string; name: string; ready: boolean; commanders: string[]; bot?: boolean; /** bots only */ level?: BotLevel; /** Not signed in to an account, so never rated. */ guest?: boolean }[];
   status: 'open' | 'playing';
   gameId?: string;
   hasPassword: boolean;
@@ -83,9 +106,13 @@ export interface UsageRow {
   tier?: string; // S, A, B, C, D (commanders only)
 }
 
+/** Which finished games the statistics cover: only people at the table, or at least one bot. */
+export type MetaGames = 'people' | 'bots';
+
 export interface MetaStats {
   format: FormatId;
   period: string; // "all" | "YYYY-MM"
+  games: MetaGames;
   bracket: number | null;
   totalGames: number;
   totalDecks: number;
@@ -197,8 +224,8 @@ export type ClientMsg = { rid?: number } & (
   | { t: 'undo'; gameId: string; action: 'request' | 'allow' | 'deny' | 'cancel' }
   /** File a report about a card that misbehaved. The server adds the game itself (decks, seed, every input). */
   | { t: 'reportCard'; gameId: string; card: CardReportRef | null; note: string; seen: ReportSeen | null }
-  | { t: 'getLadder'; format: FormatId }
-  | { t: 'getMeta'; format: FormatId; period?: string; bracket?: number | null }
+  | { t: 'getLadder'; format: FormatId; /** 'pod' when absent */ kind?: LadderKind }
+  | { t: 'getMeta'; format: FormatId; period?: string; bracket?: number | null; /** 'people' when absent */ games?: MetaGames }
   | { t: 'getUser'; name: string }
 );
 
@@ -241,7 +268,7 @@ export type ServerMsg = { rid?: number } & (
   | { t: 'clock'; gameId: string; clock: ClockState }
   /** Reply to `spectate` for a game that is no longer running: its stored result. `replay`: getReplay works for it. */
   | { t: 'gameEnded'; gameId: string; result: GameResult | null; aborted: boolean; rated: boolean; replay: boolean; players?: { id: string; name: string }[] }
-  | { t: 'gameOver'; gameId: string; result: GameResult; ratingChanges: Record<string, { before: number; after: number }> }
+  | { t: 'gameOver'; gameId: string; result: GameResult; ratingChanges: Record<string, RatingChange> }
   /** An undo request opened, changed (someone allowed it) or ended. `state` null = no request waiting. */
   | {
       t: 'undo';
@@ -256,7 +283,7 @@ export type ServerMsg = { rid?: number } & (
   | { t: 'myGames'; games: FinishedGame[] }
   | { t: 'gameDecks'; gameId: string; decks: PlayedDeck[] } // reply to getGameDecks, in seat order
   | { t: 'cardReported'; number: number } // reply to reportCard
-  | { t: 'ladder'; format: FormatId; rows: LadderRow[] }
+  | { t: 'ladder'; format: FormatId; kind: LadderKind; rows: LadderRow[] }
   | { t: 'meta'; stats: MetaStats }
   | { t: 'userInfo'; user: UserInfo & { recentGames: { gameId: string; format: FormatId; placement: number; pod: number; commanders: string[]; at: string }[] } }
 );

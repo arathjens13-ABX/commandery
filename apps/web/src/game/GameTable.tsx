@@ -1,6 +1,6 @@
 // The game table: seats, stack, step tracker, hand, decision panel, log/chat, manual tools. Used live, for spectating, replay and the dev harness.
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import type { CardView, ClockState, DecisionResponse, GameInput, GameResult, GameView, LogEntry, ManualOp, ObjectId, PlayerId, PlayerView } from '@commandery/shared';
+import type { CardView, ClockState, DecisionResponse, GameInput, GameResult, GameView, LogEntry, ManualOp, ObjectId, PlayerId, PlayerView, RatingChange } from '@commandery/shared';
 import { useCardCache } from '../cards/store';
 import { CardFrame, displayFromView } from '../components/CardFrame';
 import { confirmDialog, type MenuItem } from '../components/Dialogs';
@@ -59,7 +59,7 @@ export interface GameTableProps {
   result?: GameResult | null;
   /** Replay viewer: `result` belongs to the last frame only, so it does not mark every frame as finished. */
   replay?: boolean;
-  ratingChanges?: Record<string, { before: number; after: number }> | null;
+  ratingChanges?: Record<string, RatingChange> | null;
   onRematch?(): void;
   onLeave?(): void;
   /** This is a game on the server, so cards can be reported. */

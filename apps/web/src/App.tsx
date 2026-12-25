@@ -19,6 +19,7 @@ import { DecksPage } from './pages/Decks';
 import { DevFixturesPage } from './pages/DevFixtures';
 import { FormatsPage } from './pages/Formats';
 import { GamePage } from './pages/Game';
+import { RankLabel } from './lib/ratings';
 import { LadderPage } from './pages/Ladder';
 import { LobbyPage } from './pages/Lobby';
 import { ReplayPage } from './pages/Replay';
@@ -140,7 +141,7 @@ function NavBar() {
   const status = (
     <span className={`conn conn-${conn}`} title={conn} role="status">
       <span className="dot" aria-hidden /> {conn === 'open' && user?.registered ? <NavLink to="/settings" className="conn-name" title="Your account">{label}</NavLink> : label}
-      {user && conn === 'open' && <span className="muted conn-rank">{user.registered ? (user.ratings.commander != null ? ` ${Math.round(user.ratings.commander)}` : '') : ' (guest)'}</span>}
+      {user && conn === 'open' && <span className="muted conn-rank">{user.registered ? <RankLabel user={user} /> : ' (guest)'}</span>}
     </span>
   );
   const account = !loc.pathname.startsWith('/game/') && <AccountButton />;

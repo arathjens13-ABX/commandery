@@ -1,4 +1,4 @@
-import type { BotLevel, ClockState, DeckList, FormatId, GameInput, GameResult, GameSummary, GameVariant, PlayerId, ServerMsg } from '@commandery/shared';
+import { ladderKind, type BotLevel, type ClockState, type DeckList, type FormatId, type GameInput, type GameResult, type GameSummary, type GameVariant, type PlayerId, type RatingChange, type ServerMsg } from '@commandery/shared';
 import type { Config } from './config.js';
 import type { Db, GameRow, StoredSeat } from './db.js';
 import type { EngineAdapter } from './engine/adapter.js';
@@ -58,6 +58,8 @@ export class GameRoom {
   readonly id: string;
   readonly format: FormatId;
   readonly rated: boolean;
+  /** Who a rated game counts for: the players who had an account when it started. Guests cost nothing to make, so they are no rated opponents. */
+  private ratedPlayers: string[] = [];
   /** Planechase / Archenemy, if this game plays one. */
   get variantKind(): GameVariant | undefined { return this.config?.variant?.kind; }
   readonly bracket: GameParamsBracket;
@@ -78,7 +80,7 @@ export class GameRoom {
   turn = 1;
   finishedAt = 0;
   lastResult: GameResult | null = null;
-  lastRatingChanges: Record<string, { before: number; after: number }> = {};
+  lastRatingChanges: Record<string, RatingChange> = {};
 
   private game: Game;
   private bank: Record<PlayerId, number> = {};
@@ -126,7 +128,8 @@ export class GameRoom {
   static create(deps: RoomDeps, params: RoomParams): GameRoom {
     const { adapter, db, cfg, store } = deps;
     const id = `g${randHex(5)}`;
-    const rated = params.rated && !params.simulated && params.seats.every((s) => !s.bot) && params.seats.length >= 2;
+    const ratedPlayers = params.seats.filter((s) => !s.bot && db.userById(s.userId!)?.registered).map((s) => s.userId!);
+    const rated = params.rated && !params.simulated && params.seats.every((s) => !s.bot) && ratedPlayers.length >= 2;
     const seed = randHex(16); // 128-bit, never sent to clients
     const seatCfgs = params.seats.map((s) => {
       const { commanders, library } = adapter.resolveDeck(s.deck);
@@ -143,8 +146,11 @@ export class GameRoom {
       id, format: params.format, rated: rated ? 1 : 0, bracket: params.bracket, pod_size: params.seats.length, seed,
       engine: adapter.name, engine_version: adapter.version, card_db_version: store.version, seats: JSON.stringify(stored),
       config: JSON.stringify({ randomizeFirst: true, ...(variant ? { variant } : {}) }), started_at: Date.now(), simulated: params.simulated ? 1 : 0, build: cfg.buildSha,
+      bots: params.seats.filter((s) => s.bot).length,
     });
-    return new GameRoom(deps, id, params, game, rated, config);
+    const room = new GameRoom(deps, id, params, game, rated, config);
+    room.ratedPlayers = ratedPlayers;
+    return room;
   }
 
   // ------------------------------------------------------------- lookups ----
@@ -711,7 +717,7 @@ export class GameRoom {
     const fullRating = result.turns >= minTurns;
     const lossOnly = !fullRating && result.turns >= n && !!result.winner;
     const ratedEffective = this.rated && !aborted && !this.simulated && (fullRating || lossOnly);
-    let changes: Record<string, { before: number; after: number }> = {};
+    let changes: Record<string, RatingChange> = {};
     try {
       this.deps.db.tx(() => {
         this.deps.db.finishGame(this.id, inputs, aborted ? { ...result!, aborted: true } : result!, aborted, ratedEffective);
@@ -722,7 +728,7 @@ export class GameRoom {
             if (place === 0) place = result!.placements.length + 1;
             this.deps.db.insertGamePlayer(this.id, s.userId!, place, pod, this.deps.store.commanderNames(s.deck), this.format);
           }
-          if (ratedEffective) changes = applyRatings(this.deps.db, this.format, this.humans().map((s) => s.userId!), result!, lossOnly);
+          if (ratedEffective) changes = applyRatings(this.deps.db, { id: this.id, format: this.format, kind: ladderKind(pod), podSize: pod, players: this.ratedPlayers, result: result!, lossOnly });
         }
       });
     } catch (e) {

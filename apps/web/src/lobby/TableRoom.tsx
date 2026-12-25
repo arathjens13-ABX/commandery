@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import { BOT_LEVELS, type BotLevel, type TableSummary } from '@commandery/shared';
 import { ChatPanel } from '../game/Panels';
 import { usePrecons } from '../lib/data';
+import { guestNote } from '../lib/ratings';
 import { copyText, cx } from '../lib/util';
 import { conn } from '../net/socket';
 import { useLobby, useSession, useToasts } from '../net/stores';
@@ -164,6 +165,7 @@ export function TableRoom({ table }: { table: TableSummary }) {
             </div>
           </div>
           <div className="room-controls">
+            {table.rated && table.players.some((p) => p.guest) && <p className="rc-random rc-guests">{guestNote(table, me?.id)}</p>}
             {table.randomDecks && <p className="rc-random">Everyone gets a random ready-made deck when the game starts. You see yours before you decide on your opening hand.</p>}
             <div className="rc-me">
               <button className={cx('btn btn-lg', mine?.ready ? '' : 'btn-primary')} onClick={() => void call({ t: 'ready', tableId: table.id, ready: !mine?.ready })}>

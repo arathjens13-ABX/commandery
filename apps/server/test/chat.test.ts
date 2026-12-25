@@ -72,7 +72,7 @@ describe('chat', () => {
 
   it('table lifecycle: password, kick, host migration', async () => {
     const [h, j, k] = await Promise.all(['HostH', 'JoinJ', 'KickK'].map((n) => TestClient.login(srv, n)));
-    const t = await h!.req({ t: 'createTable', format: 'commander', maxPlayers: 3, bracket: 3, rated: true, password: 'pw123', deck: fixtureDeck() });
+    const t = await h!.req({ t: 'createTable', format: 'commander', maxPlayers: 3, bracket: 3, rated: false, password: 'pw123', deck: fixtureDeck() });
     expect(t.table.hasPassword).toBe(true);
     const id = t.table.id;
     expect((await j!.req({ t: 'joinTable', tableId: id, deck: fixtureDeck() })).code).toBe('auth');

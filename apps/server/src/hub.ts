@@ -2,7 +2,7 @@
 import type { IncomingMessage } from 'node:http';
 import type { WebSocket } from 'ws';
 import {
-  BOT_LEVELS, FORMATS, GAME_VARIANTS, REPORT_NOTE_MAX, type BotLevel, type GameVariant, type ClientMsg, type DeckList, type FormatId, type GameInput, type GameSummary,
+  BOT_LEVELS, FORMATS, GAME_VARIANTS, LADDER_KINDS, REPORT_NOTE_MAX, type BotLevel, type GameVariant, type ClientMsg, type DeckList, type FormatId, type GameInput, type GameSummary,
   type ServerMsg, type TableSummary, type UserInfo, type FinishedGame, type GameView, type PreconDeck, type ReplayNotes, type ReplayStep, packStep,
 } from '@commandery/shared';
 import type { Config } from './config.js';
@@ -330,7 +330,9 @@ export class Hub {
       case 'reportCard': return this.onReportCard(c, u, m);
       case 'getLadder': {
         if (!(m.format in FORMATS)) return this.err(c, m, 'invalid', 'Unknown format.');
-        return this.reply(c, m, { t: 'ladder', format: m.format, rows: getLadder(this.db, m.format) });
+        const kind = m.kind ?? 'pod';
+        if (!LADDER_KINDS.includes(kind)) return this.err(c, m, 'invalid', 'kind must be "pod" or "duel".');
+        return this.reply(c, m, { t: 'ladder', format: m.format, kind, rows: getLadder(this.db, m.format, kind) });
       }
       case 'getMeta': return this.onGetMeta(c, m);
       case 'getUser': return this.onGetUser(c, m);
@@ -341,7 +343,7 @@ export class Hub {
   // ========================================================= sessions ======
   private userInfo(u: UserState): UserInfo {
     const ratings: UserInfo['ratings'] = {};
-    for (const r of this.db.ratingsFor(u.id)) if (r.format in FORMATS) ratings[r.format as FormatId] = Math.round(r.rating);
+    for (const r of this.db.ratingsFor(u.id)) if (r.format in FORMATS) (ratings[r.format as FormatId] ??= {})[r.kind] = { rating: Math.round(r.rating), games: r.games };
     return { id: u.id, name: u.name, registered: u.registered, ratings };
   }
 
@@ -807,7 +809,7 @@ export class Hub {
       unlisted: t.unlisted || undefined, invite: member ? t.invite : undefined,
       id: t.id, format: t.format, host: t.seats.find((s) => s.id === t.host)?.name ?? '', title: t.title, maxPlayers: t.maxPlayers,
       bracket: t.bracket, rated: t.rated, status: t.status, gameId: t.gameId, hasPassword: !!t.passwordHash, practice: t.practice || undefined, variant: t.variant, randomDecks: t.randomDecks,
-      players: t.seats.map((s) => ({ id: s.id, name: s.name, ready: s.ready, commanders: this.store.commanderNames(s.deck), bot: s.bot || undefined, level: s.bot ? s.level ?? 'normal' : undefined })),
+      players: t.seats.map((s) => ({ id: s.id, name: s.name, ready: s.ready, commanders: this.store.commanderNames(s.deck), bot: s.bot || undefined, level: s.bot ? s.level ?? 'normal' : undefined, guest: (!s.bot && !this.users.get(s.id)?.registered) || undefined })),
     };
   }
 
@@ -836,6 +838,8 @@ export class Hub {
     if (m.password !== undefined && (typeof m.password !== 'string' || m.password.length > 64)) return this.err(c, m, 'invalid', 'Invalid password.');
     if (m.variant !== undefined && !GAME_VARIANTS.includes(m.variant)) return this.err(c, m, 'invalid', 'Unknown variant.');
     if (m.variant && m.rated) return this.err(c, m, 'invalid', 'Planechase and Archenemy tables are casual (unrated).');
+    // People who can choose exactly whom they play could trade wins, so only tables open to anyone are rated.
+    if (m.rated && (m.password || m.unlisted || m.practice)) return this.err(c, m, 'invalid', 'Private tables are casual (unrated). Only tables that anyone can join are rated.');
     const random = m.randomDecks === true;
     if (random && m.rated) return this.err(c, m, 'invalid', 'Random battles are casual (unrated).');
     if (random && m.format !== 'commander') return this.err(c, m, 'invalid', 'Random battles are played with Commander decks.');
@@ -847,7 +851,7 @@ export class Hub {
     if (this.busyReason(u)) return this.err(c, m, 'illegal', 'You are busy.');
     const t: Table = {
       id: `t${randHex(4)}`, format: m.format, title: title || `${u.name}'s table`, host: u.id, maxPlayers: m.maxPlayers,
-      bracket: random ? null : (m.bracket as Bracket), rated: m.rated, passwordHash, status: 'open', rematch: false, createdAt: Date.now(), invite: randHex(5), unlisted: m.unlisted === true && !m.practice ? true : undefined, practice: m.practice === true && !m.rated && !passwordHash ? true : undefined, variant: m.variant, randomDecks: random || undefined,
+      bracket: random ? null : (m.bracket as Bracket), rated: m.rated, passwordHash, status: 'open', rematch: false, createdAt: Date.now(), invite: randHex(5), unlisted: m.unlisted === true && !m.practice ? true : undefined, practice: m.practice === true && !passwordHash ? true : undefined, variant: m.variant, randomDecks: random || undefined,
       seats: [{ id: u.id, name: u.name, ready: false, bot: false, deck }],
     };
     this.tables.set(t.id, t);
@@ -1362,7 +1366,9 @@ export class Hub {
     if (typeof period !== 'string' || !periodRange(period)) return this.err(c, m, 'invalid', 'period must be "all" or "YYYY-MM".');
     const bracket = m.bracket ?? null;
     if (bracket !== null && ![1, 2, 3, 4, 5].includes(bracket as number)) return this.err(c, m, 'invalid', 'bracket must be 1-5 or null.');
-    this.reply(c, m, { t: 'meta', stats: this.meta.get(m.format, period, bracket) });
+    const games = m.games ?? 'people';
+    if (games !== 'people' && games !== 'bots') return this.err(c, m, 'invalid', 'games must be "people" or "bots".');
+    this.reply(c, m, { t: 'meta', stats: this.meta.get(m.format, period, bracket, games) });
   }
 
   private onGetUser(c: Client, m: Extract<ClientMsg, { t: 'getUser' }>): void {

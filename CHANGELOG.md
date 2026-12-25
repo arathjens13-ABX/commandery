@@ -6,6 +6,14 @@ The shared progress doc mirrors this file: https://claude.ai/artifact/WZYRAqupeA
 ## [Unreleased]
 _Next: owner go-live on a host (see docs/DEPLOY.md), then the next improvement loop._
 
+### A fairer ladder and tier list
+- **Duels and pods are rated apart.** Two-player games and games of 3 or 4 have their own rating and their own ladder. A rating is marked provisional for its first 10 games.
+- **Trading wins no longer pays.** Only Find a pod and tables that anyone can join can be rated: tables with a password or an invite link only are casual. The first 2 rated games against the same player within 7 days count in full, each further one half as much as the one before, for the winner and the loser. The end screen says when a game counted less.
+- **Guests are no longer rated opponents**, since a new guest costs nothing. A game needs two players with an account to be rated; guests at such a table neither win nor cost rating. The host form, the table and the invite say so.
+- **The tier list shows games between people.** Games with bots are behind a "Games: With bots" filter instead of mixed in. Planechase and Archenemy games no longer count.
+- The Tiers page needs much less server memory: it reads one game at a time and leaves out the recorded moves.
+- Ratings from before this change become pod ratings.
+
 ### Your decks and settings follow your account
 - **Sign in on your phone and your decks are there.** Decks, starred decks, the lobby's deck, bot level and table and display settings are saved to your account and come along to every device. The first time you sign in, the decks in that browser are copied to your account. Card images and sound stay per device.
 - **The newest edit wins**, deck by deck and setting by setting, also for edits made while the server could not be reached: they wait in the browser and are sent when it is back. The Decks page says whether everything is saved. Guests keep working as before, in one browser.

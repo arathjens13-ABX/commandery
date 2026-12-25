@@ -99,6 +99,7 @@ export function InviteJoin({ tableId, code }: { tableId: string; code: string })
                 {joining ? 'Sitting down...' : full ? 'Table is full' : 'Take a seat'}
               </button>
             </div>
+            {table.rated && me && !me.registered && <p className="small muted">You are a guest, so this game will not count for a rating. Sign in to an account before you sit down if you want it to.</p>}
             {blocked && <p className="small muted">{blocked}</p>}
           </>
         )}

@@ -4,6 +4,7 @@ import type {
   GameResult,
   GameSummary,
   GameView,
+  RatingChange,
   LogEntry,
   ReplayNotes,
   ReplayStep,
@@ -149,7 +150,7 @@ export interface GameEntry {
   clock: ClockState | null;
   log: LogEntry[];
   result: GameResult | null;
-  ratingChanges: Record<string, { before: number; after: number }> | null;
+  ratingChanges: Record<string, RatingChange> | null;
   spectating: boolean;
   /** Epoch ms when the latest view arrived (clock interpolation base). */
   receivedAt: number;

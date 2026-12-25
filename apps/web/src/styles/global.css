@@ -98,7 +98,7 @@ select.input { padding: 4px 6px; }
 .tbl { width: 100%; border-collapse: collapse; }
 .tbl th, .tbl td { padding: 5px 8px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
 .tbl th { color: var(--muted); font-weight: 600; font-size: 12px; }
-.tbl th.num { text-align: right; }
+.tbl th.num, .tbl td.num { text-align: right; }
 .tbl-hover tbody tr:hover { background: var(--panel2); }
 .sortable { cursor: pointer; user-select: none; }
 .sortable:hover { color: var(--text); }
