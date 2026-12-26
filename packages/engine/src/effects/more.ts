@@ -116,7 +116,9 @@ registerEffect('MustBlock', {
       attacker = d?.id ?? '';
     }
     const req = (g.s.turnInfo.mustBlock ??= {});
-    for (const b of blockers) { req[b.id] = attacker as string; g.log(`${g.r(b)} must block${attacker ? ' ' + g.r(attacker) : ''} this turn if able.`); }
+    // BlockAllDefined$: "it blocks each attacking creature this turn if able" (Blaze of Glory)
+    if (ab.params.BlockAllDefined === 'True') attacker = '*' as typeof attacker;
+    for (const b of blockers) { req[b.id] = attacker as string; g.log(`${g.r(b)} must block${attacker === ('*' as string) ? ' each attacking creature' : attacker ? ' ' + g.r(attacker) : ''} this turn if able.`); }
     g.touch();
   },
 });

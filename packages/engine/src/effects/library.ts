@@ -166,6 +166,8 @@ registerEffect('RollDice', {
     const rolled: number[] = [];
     for (let i = 0; i < amount; i++) rolled.push(1 + g.int(sides));
     // "ignore the lowest roll" (Pixie Guide, Wyll): the lowest results are dropped before totalling
+    // "roll two d20 and ignore the lower roll" (Berserker's Frenzy), on top of anything else that ignores rolls
+    rv.Ignore += p.IgnoreLower !== undefined ? evalNum(ctx, p.IgnoreLower) : 0;
     const rolls = rv.Ignore > 0 ? [...rolled].sort((a, b) => b - a).slice(0, Math.max(1, amount - rv.Ignore)) : rolled;
     const dropped = rv.Ignore > 0 ? [...rolled].sort((a, b) => b - a).slice(Math.max(1, amount - rv.Ignore)) : [];
     (g.s.turnInfo.tally ??= {})[`roll:${ctx.controller}`] = (g.s.turnInfo.tally[`roll:${ctx.controller}`] ?? 0) + rolls.length;
