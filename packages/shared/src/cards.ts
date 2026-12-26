@@ -181,6 +181,14 @@ export interface PreconDeck {
   year?: number;
   commanders: string[];
   cards: { name: string; count: number }[];
+  /** What to swap so the deck is legal in Duel Commander (often nothing but Sol Ring). Absent when it cannot be: its commander is banned there. */
+  duelSwaps?: CardSwap[];
+}
+
+/** One card exchanged for another. */
+export interface CardSwap {
+  out: string;
+  in: string;
 }
 
 export interface BracketData {
@@ -194,7 +202,8 @@ export interface BracketData {
 
 export interface FormatBanlists {
   commander: { banned: string[] };
-  duelCommander: { banned: string[]; bannedAsCommander: string[] };
+  /** `updated`: date of the announcement the list is from, YYYY-MM-DD. */
+  duelCommander: { banned: string[]; bannedAsCommander: string[]; updated: string };
 }
 
 /** Scryfall image URL (works from any browser; the server never fetches it). */

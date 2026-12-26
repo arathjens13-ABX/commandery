@@ -1,5 +1,6 @@
 // Helpers for the CLI tools (soak / coverage): deck building from precons and invariant checks.
 import { readFileSync } from 'node:fs';
+import { FORMATS, preconToDeck, type FormatId, type PreconDeck } from '@commandery/shared';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { CardDef } from '@commandery/shared';
@@ -16,8 +17,16 @@ export function loadDbSync(): CardDatabase {
 }
 
 export interface Precon { id: string; name: string; commanders: string[]; cards: { name: string; count: number }[] }
-export function loadPrecons(): Precon[] {
-  return JSON.parse(readFileSync(join(DATA_DIR, 'precons.json'), 'utf8')) as Precon[];
+/** The ready-made decks, as they are played in the format. */
+export function loadPrecons(format: FormatId = 'commander'): Precon[] {
+  const all = JSON.parse(readFileSync(join(DATA_DIR, 'precons.json'), 'utf8')) as PreconDeck[];
+  return all.flatMap((p) => { const d = preconToDeck(p, format); return d ? [{ id: p.id, name: p.name, commanders: d.commanders, cards: d.cards }] : []; });
+}
+/** The format the soak and arena tools play: FORMAT=duel-commander, or Commander. */
+export function toolFormat(): FormatId {
+  const f = process.env.FORMAT || 'commander';
+  if (!Object.hasOwn(FORMATS, f)) throw new Error(`FORMAT must be one of ${Object.keys(FORMATS).join(', ')}`);
+  return f as FormatId;
 }
 
 export function seatFromPrecon(db: CardDatabase, pc: Precon, id: string): SeatConfig | null {

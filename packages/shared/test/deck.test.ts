@@ -3,6 +3,8 @@ import {
   createCardLookup,
   estimateBracket,
   exportDeckText,
+  legalVersion,
+  preconToDeck,
   parseDeckText,
   validateDeck,
   type BracketData,
@@ -213,6 +215,41 @@ describe('validateDeck', () => {
     const d = { ...deckWith(["Atraxa, Praetors' Voice"], 'Forest', [{ name: 'Dual Banned', count: 1 }]), format: 'duel-commander' as const };
     expect(validateDeck(d, lk, BR).errors.some((e) => e.startsWith('Dual Banned is banned'))).toBe(true);
     expect(validateDeck({ ...d, format: 'commander' }, lk, BR).errors.some((e) => e.startsWith('Dual Banned'))).toBe(false);
+  });
+});
+
+describe('the same deck for Duel Commander', () => {
+  const duelBanned = (name: string, o: Parameters<typeof card>[1] = {}) => card(name, { legal: { commander: 'legal', duelCommander: 'banned' }, ...o });
+  const lk = createCardLookup([
+    ...DB.filter((c) => c.name !== 'Sol Ring'), duelBanned('Sol Ring'), duelBanned('Dig', { types: ['sorcery'], colorIdentity: ['U'] }), duelBanned('Banned Land', { types: ['land'] }),
+    card('Arcane Signet'), card('Mind Stone'), card('Ponder', { types: ['sorcery'], colorIdentity: ['U'] }),
+    { ...cmdr('Banned Leader', ['G']), bannedAsCommander: { duelCommander: true } },
+  ]);
+  const deck = deckWith(["Atraxa, Praetors' Voice"], 'Forest', [{ name: 'Dig', count: 1 }, { name: 'Banned Land', count: 1 }, { name: 'Arcane Signet', count: 1 }]);
+
+  it('exchanges banned cards for ones that fit, and is then valid', () => {
+    const { deck: duel, swaps, left } = legalVersion(deck, 'duel-commander', lk);
+    // the first stand-in is in the deck already, so the second one; a land gives way to a basic
+    expect(swaps).toEqual([{ out: 'Sol Ring', in: 'Mind Stone' }, { out: 'Dig', in: 'Ponder' }, { out: 'Banned Land', in: 'Plains' }]);
+    expect(left).toEqual([]);
+    expect(duel.format).toBe('duel-commander');
+    expect(duel.cards.reduce((n, c) => n + c.count, 0)).toBe(99);
+    expect(deck.cards[0]!.name).toBe('Sol Ring');
+  });
+
+  it('leaves a legal deck as it is, and names a commander that is banned', () => {
+    const fine = { ...deckWith(["Atraxa, Praetors' Voice"]), cards: [{ name: 'Forest', count: 99 }] };
+    expect(legalVersion(fine, 'duel-commander', lk)).toEqual({ deck: { ...fine, format: 'duel-commander' }, swaps: [], left: [] });
+    expect(legalVersion({ ...fine, commanders: ['Banned Leader'] }, 'duel-commander', lk).left).toEqual(['Banned Leader']);
+    expect(validateDeck({ ...fine, format: 'duel-commander', commanders: ['Banned Leader'] }, lk, BR).ok).toBe(false);
+    expect(validateDeck({ ...fine, commanders: ['Banned Leader'] }, lk, BR).errors.some((e) => /banned/.test(e))).toBe(false);
+  });
+
+  it('a ready-made deck without a Duel version cannot be played there', () => {
+    const p = { id: 'x', name: 'X', set: 'TST', commanders: ['A'], cards: [{ name: 'Sol Ring', count: 1 }, { name: 'Forest', count: 98 }] };
+    expect(preconToDeck(p).cards).toEqual(p.cards);
+    expect(preconToDeck(p, 'duel-commander')).toBeNull();
+    expect(preconToDeck({ ...p, duelSwaps: [{ out: 'Sol Ring', in: 'Forest' }] }, 'duel-commander')).toMatchObject({ format: 'duel-commander', cards: [{ name: 'Forest', count: 99 }] });
   });
 });
 

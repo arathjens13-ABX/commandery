@@ -340,7 +340,7 @@ export function hardAction(v: View, d: D<'priority'>, ok: (a: Action) => boolean
     const land = c.types.includes('land');
     const cost = costSize(a.costText);
     const life = +(/pay (\d+) life/i.exec(a.costText)?.[1] ?? 0);
-    if (/discard/i.test(a.costText) || (life > 1 && lifeOf(g, me) < 20) || (life && lifeOf(g, me) <= 5)) return -1;
+    if (/discard/i.test(a.costText) || (life > 1 && lifeOf(g, me) < FORMATS[g.s.format].startingLife / 2) || (life && lifeOf(g, me) <= 5)) return -1;
     // giving up the permanent itself (Wayfarer's Bauble, fetchlands) is a price like any other; giving up something else is not for bots
     const self = /Sac<1\/CARDNAME/.test(ab.params.Cost ?? '');
     if (/sacrifice/i.test(a.costText) && !self) return -1;

@@ -722,7 +722,7 @@ export function* combatDamage(g: G, step: 'first' | 'regular'): Gen<void> {
   for (const [k, amt] of ll) { const [src, pl] = k.split('|'); g.log(`${g.pn(pl)} gains ${amt} life (lifelink from ${g.r(src)}).`, { kind: 'game' }); }
   g.lifelinkBuf = [];
   const limit = FORMATS[g.s.format].commanderDamageLethal;
-  for (const p of g.s.players) {
+  if (limit) for (const p of g.s.players) {
     for (const [k, v] of Object.entries(p.cmdrDamage)) {
       const before = cmdrBefore[`${p.id}|${k}`] ?? 0;
       if (v > before) {

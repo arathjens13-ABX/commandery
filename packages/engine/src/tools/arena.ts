@@ -1,15 +1,15 @@
-// Bot arena: how often does each difficulty level win? `npm run arena -w @commandery/engine -- hard,normal,normal,normal 200 [seed]`
+// Bot arena: how often does each difficulty level win? `npm run arena -w @commandery/engine -- hard,normal,normal,normal 200 [seed]`; FORMAT=duel-commander for Duel Commander (two levels)
 // Plays precon games between the given levels, one per seat. The same decks are played once per seat rotation, so every
 // level gets every deck and every seat equally often. Splits the games over worker threads (ARENA_JOBS, default: all cores).
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { availableParallelism } from 'node:os';
 import type { PlayerId } from '@commandery/shared';
-import { BOT_LEVELS, type BotLevel } from '@commandery/shared';
+import { BOT_LEVELS, FORMATS, type BotLevel } from '@commandery/shared';
 import { createGame } from '../game.js';
 import type { GameImpl } from '../game.js';
 import { botRespond } from '../bot.js';
 import { nextU32, seedFromString } from '../rng.js';
-import { loadDbSync, loadPrecons, seatFromPrecon } from './shared.js';
+import { loadDbSync, loadPrecons, seatFromPrecon, toolFormat } from './shared.js';
 
 const TURN_CAP = 100; // turns at the table, all players together
 interface Job { levels: BotLevel[]; from: number; to: number; seed: string; step: number }
@@ -17,7 +17,8 @@ interface Tally { wins: Record<string, number>; ahead: Record<string, number>; s
 
 function run(job: Job): Tally {
   const db = loadDbSync();
-  const precons = loadPrecons();
+  const format = toolFormat();
+  const precons = loadPrecons(format);
   const out: Tally = { wins: {}, ahead: {}, seats: {}, games: 0, capped: 0, rejected: 0, errors: [], turns: 0, decisions: 0, thinkMs: {}, maxMs: {} };
   const add = (r: Record<string, number>, k: string, n: number) => { r[k] = (r[k] ?? 0) + n; };
   const np = job.levels.length;
@@ -29,7 +30,7 @@ function run(job: Job): Tally {
     const level: Record<string, BotLevel> = {};
     seats.forEach((s, k) => { level[s.id] = job.levels[(k + turnBy) % np]; });
     try {
-      const game = createGame({ gameId: `arena-${job.seed}-${round}`, format: 'commander', seed: `${job.seed}-${round}-` + 'ab'.repeat(16), rated: false, seats, randomizeFirst: true, cards: db }) as GameImpl;
+      const game = createGame({ gameId: `arena-${job.seed}-${round}`, format, seed: `${job.seed}-${round}-` + 'ab'.repeat(16), rated: false, seats, randomizeFirst: true, cards: db }) as GameImpl;
       let steps = 0;
       while (!game.isOver() && game.g.s.turn <= TURN_CAP && ++steps < 60000) {
         const p = game.pending();
@@ -59,8 +60,9 @@ function run(job: Job): Tally {
 if (!isMainThread) parentPort!.postMessage(run(workerData as Job));
 else {
   const levels = (process.argv[2] ?? 'hard,normal,normal,normal').split(',') as BotLevel[];
+  const max = FORMATS[toolFormat()].maxPlayers;
   const bad = levels.find((l) => !BOT_LEVELS.includes(l));
-  if (bad || levels.length < 2 || levels.length > 4) { console.error(`levels: 2-4 of ${BOT_LEVELS.join(', ')}, separated by commas`); process.exit(1); }
+  if (bad || levels.length < 2 || levels.length > max) { console.error(`levels: 2-${max} of ${BOT_LEVELS.join(', ')}, separated by commas`); process.exit(1); }
   const games = parseInt(process.argv[3] ?? '100', 10);
   const seed = process.argv[4] ?? 'arena';
   const jobs = Math.min(games, parseInt(process.env.ARENA_JOBS ?? '', 10) || availableParallelism());
