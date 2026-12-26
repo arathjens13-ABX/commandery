@@ -30,7 +30,7 @@ interface DeckState {
   addCard(id: string, name: string, count?: number, maxCopies?: number): void;
   removeCard(id: string, name: string, count?: number): void;
   setCount(id: string, name: string, count: number): void;
-  setCommander(id: string, name: string, canPair: (a: string, b: string) => boolean): void;
+  setCommander(id: string, name: string, canPair: (a: string, b: string) => boolean, isSpell?: (name: string) => boolean): void;
   removeCommander(id: string, name: string): void;
 }
 
@@ -169,9 +169,9 @@ export const useDecks = create<DeckState>((set, get) => {
     setCount(id, name, count) {
       update(id, (d) => setCardCount(d, name, count));
     },
-    setCommander(id, name, canPair) {
+    setCommander(id, name, canPair, isSpell) {
       update(id, (d) => {
-        const n = setCommander(d, name, canPair);
+        const n = setCommander(d, name, canPair, isSpell);
         if (n === d) return d;
         return { ...n, name: autoNameAfterCommander(d, n, get().decks.filter((x) => x.id !== id).map((x) => x.name)) };
       });

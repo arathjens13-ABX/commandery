@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createCardLookup, legalVersion, normalizeName, slugify } from '@commandery/shared';
+import { createCardLookup, legalVersion, legalityIn, normalizeName, slugify } from '@commandery/shared';
 import type {
   BracketData,
   CardDef,
@@ -26,7 +26,11 @@ import {
   type RawCard,
   type RawFace,
 } from './script.js';
+import { BRAWL_ALSO_ON_ARENA, BRAWL_BANLIST_DATE, BRAWL_MAX_SWAPS, BRAWL_NOT_ON_ARENA } from './brawl.js';
+import { closestCard } from './closest.js';
 import { DUEL_BANLIST_DATE, DUEL_BANNED, DUEL_BANNED_AS_COMMANDER, DUEL_BANNED_OTHER } from './duelCommander.js';
+import { OATHBREAKER_BANLIST_DATE, OATHBREAKER_BANNED, OATHBREAKER_BANNED_OTHER } from './oathbreaker.js';
+import { oathbreakerDecks } from './oathbreakerDecks.js';
 import { fillTokenImages } from './tokenArt.js';
 import { isPaperLegalPrinting, loadEditions, pickImagePrinting, rankTokenImages, rarityOf, type Printing } from './editions.js';
 
@@ -91,8 +95,8 @@ function parseFormat(name: string): Record<string, string[]> {
   const out: Record<string, string[]> = {};
   if (!t) return out;
   for (const line of t.split(/\r?\n/)) {
-    const m = /^(Banned|BannedAsCommander|BannedAsCompanion|Restricted|Sets):(.*)$/.exec(line.trim());
-    if (m) out[m[1]] = m[2].split(';').map((s) => s.trim()).filter(Boolean);
+    const m = /^(Banned|BannedAsCommander|BannedAsCompanion|Restricted|Sets|Additional):(.*)$/.exec(line.trim());
+    if (m) out[m[1]] = m[2].split(m[1] === 'Sets' ? /[,;]/ : ';').map((s) => s.trim()).filter(Boolean);
   }
   return out;
 }
@@ -249,10 +253,13 @@ function main(): void {
     }
   }
   const cmdFmt = parseFormat('Commander.txt');
+  const brawlFmt = parseFormat('Brawl.txt');
   const brackets: BracketData = { gameChangers, massLandDenial: mld, extraTurns, chainedExtraTurns: chained, combos };
   const banlists: FormatBanlists = {
     commander: { banned: cmdFmt.Banned ?? [] },
     duelCommander: { banned: [...DUEL_BANNED, ...DUEL_BANNED_OTHER].sort((a, b) => a.localeCompare(b)), bannedAsCommander: DUEL_BANNED_AS_COMMANDER, updated: DUEL_BANLIST_DATE },
+    brawl: { banned: brawlFmt.Banned ?? [], updated: BRAWL_BANLIST_DATE },
+    oathbreaker: { banned: [...OATHBREAKER_BANNED, ...OATHBREAKER_BANNED_OTHER].sort((a, b) => a.localeCompare(b)), updated: OATHBREAKER_BANLIST_DATE },
   };
   const setOf = (xs: string[]) => new Set(xs.map(normalizeName));
   const gcSet = setOf(gameChangers);
@@ -262,6 +269,11 @@ function main(): void {
   const banCmd = setOf(banlists.commander.banned);
   const banDuel = setOf(banlists.duelCommander.banned);
   const banDuelCmdr = setOf(banlists.duelCommander.bannedAsCommander);
+  const banBrawl = setOf(banlists.brawl.banned);
+  const banOath = setOf(banlists.oathbreaker.banned);
+  const arenaSets = new Set(brawlFmt.Sets ?? []);
+  const arenaCards = setOf([...(brawlFmt.Additional ?? []), ...BRAWL_ALSO_ON_ARENA]);
+  const notOnArena = setOf([...BRAWL_NOT_ON_ARENA]);
 
   // ---- build CardDefs
   const copySources = new Set<string>();
@@ -332,7 +344,12 @@ function main(): void {
         faces,
         cmc,
         colorIdentity: cardIdentity(faces),
-        legal: { commander: legality(banCmd), duelCommander: legality(banDuel) },
+        legal: {
+          commander: legality(banCmd),
+          duelCommander: legality(banDuel),
+          brawl: anyBan(banBrawl) || ((ps.some((p) => arenaSets.has(p.code)) || anyBan(arenaCards)) && !anyBan(notOnArena)) ? legality(banBrawl) : 'not_legal',
+          oathbreaker: legality(banOath),
+        },
         canBeCommander: computeCanBeCommander(front, textLines),
         maxCopies: computeMaxCopies({ faces }),
         gameChanger: anyIn(gcSet),
@@ -495,10 +512,17 @@ function main(): void {
   // ---- write
   const clients = kept.map(toClient);
   const lookup = createCardLookup(clients);
+  const closest = closestCard(clients.filter((c) => legalityIn(c, 'brawl') === 'legal'));
   for (const p of precons) {
-    const v = legalVersion({ name: p.name, format: 'commander', commanders: p.commanders, cards: p.cards }, 'duel-commander', lookup);
-    if (!v.left.length) p.duelSwaps = v.swaps;
+    const deck = { name: p.name, format: 'commander' as const, commanders: p.commanders, cards: p.cards };
+    const duel = legalVersion(deck, 'duel-commander', lookup);
+    if (!duel.left.length) p.swaps = { 'duel-commander': duel.swaps };
+    // more than that, and little is left of the deck the name promises
+    if (p.cards.filter((c) => lookup(c.name)?.legal.brawl !== 'legal').length > BRAWL_MAX_SWAPS) continue;
+    const brawl = legalVersion(deck, 'brawl', lookup, closest);
+    if (!brawl.left.length) p.swaps = { ...p.swaps, brawl: brawl.swaps };
   }
+  precons.push(...oathbreakerDecks());
   const sizes: Record<string, number> = {};
   sizes['cards.full.json'] = writeJson('cards.full.json', kept);
   sizes['cards.client.json'] = writeJson('cards.client.json', clients);

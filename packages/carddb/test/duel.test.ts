@@ -28,8 +28,8 @@ describe('duel commander', () => {
     expect(lookup("Uro, Titan of Nature's Wrath")!.legal.duelCommander).toBe('legal');
     expect(lookup('Geist of Saint Traft')).toMatchObject({ legal: { duelCommander: 'legal' }, canBeCommander: true });
     expect(lookup('Geist of Saint Traft')!.bannedAsCommander?.duelCommander).toBeFalsy();
-    expect(lookup('Sol Ring')!.legal).toEqual({ commander: 'legal', duelCommander: 'banned' });
-    expect(lookup('Primeval Titan')!.legal).toEqual({ commander: 'banned', duelCommander: 'legal' });
+    expect(lookup('Sol Ring')!.legal).toMatchObject({ commander: 'legal', duelCommander: 'banned' });
+    expect(lookup('Primeval Titan')!.legal).toMatchObject({ commander: 'banned', duelCommander: 'legal' });
   });
 
   it('every stand-in for a banned card is a legal card', () => {
@@ -39,7 +39,7 @@ describe('duel commander', () => {
   it('ready-made decks have a valid Duel version, unless their commander is banned', () => {
     const brackets = load<BracketData>('brackets.json');
     const bad: string[] = [], out: string[] = [];
-    for (const p of precons) {
+    for (const p of precons.filter((x) => !x.format)) {
       const duel = preconToDeck(p, 'duel-commander');
       if (!duel) { out.push(p.commanders[0]!); continue; }
       const errors = validateDeck(duel, lookup, brackets).errors.filter((e) => !e.startsWith('Unknown card'));

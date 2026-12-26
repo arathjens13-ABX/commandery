@@ -342,8 +342,9 @@ function playerLeaves(g: G, pid: PlayerId): void {
     const o = s.objects[id];
     if (!o || o.owner === pid || o.isToken || g.player(o.owner).status !== 'playing') continue;
     gone.delete(id);
-    Object.assign(o, { zone: 'exile', controller: o.owner, cast: undefined });
-    s.lists[o.owner].exile.push(id);
+    const zone = o.signatureKey ? 'command' : 'exile'; // a signature spell never goes anywhere else
+    Object.assign(o, { zone, controller: o.owner, cast: undefined });
+    s.lists[o.owner][zone].push(id);
     if (o.commanderKey) s.cmdrZoneCheck.push(id);
   }
   // all objects owned by pid leave the game

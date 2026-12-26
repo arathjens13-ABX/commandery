@@ -64,8 +64,10 @@ const PLURAL: Record<string, string> = { creature: 'Creatures', planeswalker: 'P
 /** Names of the viewer's own cards that are visible outside the library (printed front-face names). */
 function seenNames(v: GameView, frontName: (cardId: string) => string | undefined): string[] {
   const out: string[] = [];
+  // signature spells are not in the deck list either
+  const zone = new Set(v.players.find((p) => p.id === v.you)?.commanders.map((c) => c.objectId));
   for (const o of Object.values(v.objects)) {
-    if (o.owner !== v.you || o.zone === 'library' || o.isToken || o.isCommander) continue;
+    if (o.owner !== v.you || o.zone === 'library' || o.isToken || o.isCommander || zone.has(o.id)) continue;
     const n = (o.cardId && frontName(o.cardId)) || o.name;
     if (n) out.push(n);
   }

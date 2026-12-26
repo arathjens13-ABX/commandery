@@ -4,7 +4,7 @@ import { effectAbilityActions, performEffectAbility } from './effectAbilities.js
 import { turnedFaceUp } from './replacements/turnFaceUp.js';
 // Legal action generation, mana sources/payment, casting (601.2), activation (602.2), land plays (305).
 import { extraLandPlays } from './statics/continuous.js';
-import { FORMATS, validManaPick, type ManaPick, type PlayerId, type ObjectId, type ScriptAbility, type LegalAction, type ManaSymbol, type ManaPool, type TargetRef, type Color, type CardFace, type DecisionResponse } from '@commandery/shared';
+import { FORMATS, validManaPick, type CommanderState, type ManaPick, type PlayerId, type ObjectId, type ScriptAbility, type LegalAction, type ManaSymbol, type ManaPool, type TargetRef, type Color, type CardFace, type DecisionResponse } from '@commandery/shared';
 import { restoreSnapshot, type G } from './core.js';
 import type { GameObject, StackItem } from './state.js';
 import type { Ctx } from './registry.js';
@@ -392,8 +392,19 @@ export function addedCostParts(g: G, player: PlayerId, obj: GameObject, face: Ca
 }
 
 export function commanderTax(g: G, player: PlayerId, obj: GameObject): number {
-  if (!obj.commanderKey || obj.zone !== 'command') return 0;
-  return 2 * (g.player(player).cmdrCasts[obj.commanderKey] ?? 0);
+  if (!inCommandZone(obj)) return 0;
+  const p = g.player(player);
+  return 2 * (obj.commanderKey ? p.cmdrCasts[obj.commanderKey] ?? 0 : p.signatures?.[obj.signatureKey!]?.casts ?? 0);
+}
+
+/** A commander or a signature spell that waits in the command zone. */
+const inCommandZone = (obj: GameObject): boolean => (!!obj.commanderKey || !!obj.signatureKey) && obj.zone === 'command';
+
+/** Oathbreaker 906.4a: a signature spell can be cast only while its Oathbreaker is on the battlefield under its owner's control. */
+export function signatureWaits(g: G, player: PlayerId, obj: GameObject): boolean {
+  if (!obj.signatureKey) return false;
+  const of = g.player(obj.owner).signatures?.[obj.signatureKey]?.of;
+  return obj.owner !== player || !g.battlefieldOf(player).some((o) => o.commanderKey === of && !o.phasedOut);
 }
 
 /** Formats where only the first commander a player casts from the command zone can be cast from there: is `obj` the other one? */
@@ -406,7 +417,7 @@ export function commanderLocked(g: G, player: PlayerId, obj: GameObject): boolea
  * What casting this commander from the command zone costs now, and (`mine`: only for its owner) what is in the way of doing it.
  * The reason is only for display: whether it can really be cast is up to legalActions.
  */
-export function commanderCast(g: G, player: PlayerId, o: GameObject, mine: boolean): { cost?: string; castWait?: 'timing' | 'mana' | 'other' } {
+export function commanderCast(g: G, player: PlayerId, o: GameObject, mine: boolean): { cost?: string; castWait?: CommanderState['castWait'] } {
   const opts = castOptionsFor(g, player, o).filter((x) => x.commander);
   const opt = opts.find((x) => x.alt === undefined);
   if (!opt) return {};
@@ -415,6 +426,7 @@ export function commanderCast(g: G, player: PlayerId, o: GameObject, mine: boole
   const cost = opt.hasX ? `{X}${text === '{0}' ? '' : text}` : text || '{0}';
   if (!mine) return { cost };
   const fc = faceChars(g, o, opt.faceIndex);
+  if (signatureWaits(g, player, o)) return { cost, castWait: 'oathbreaker' };
   if (!isInstantSpeed(fc, g, o, player) && !sorceryTiming(g, player)) return { cost, castWait: 'timing' };
   if (splitSecondActive(g) || g.player(player).epic?.length || queryStatic(g, 'CantBeCast', o, { player })) return { cost, castWait: 'other' };
   if (!opts.some((x) => canAffordSlots(g, player, reduceForAffordability(g, player, o, totalCastSlots(g, player, x, 0)), undefined, o))) return { cost, castWait: 'mana' };
@@ -968,7 +980,7 @@ export function castOptionsFor(g: G, player: PlayerId, obj: GameObject): CastOpt
     const pc = parseManaCost(f.manaCost);
     out.push({
       obj, faceIndex: fi, label: fi === 0 ? f.name : f.name, slots: pc.slots, hasX: pc.hasX, extra: null, castFrom: zone,
-      commander: !!obj.commanderKey && zone === 'command', alt: undefined,
+      commander: inCommandZone(obj), alt: undefined,
     });
   }
   // static alternative costs (Force of Will, Fireblast, Fist of Suns, ...)
@@ -978,14 +990,14 @@ export function castOptionsFor(g: G, player: PlayerId, obj: GameObject): CastOpt
       if (pcs.unsupported.length || pcs.tap || pcs.untap) continue;
       const f = d.faces[0];
       if (f.types.cardTypes.includes('Land')) continue;
-      out.push({ obj, faceIndex: 0, alt: 'altcost', label: `${f.name} (${alt.label.replace(/\s*\(.*\)\s*$/, '').slice(0, 60).replace(/\{[^}]*$/, '')})`, slots: pcs.slots, hasX: pcs.hasX, extra: pcs.parts.length ? pcs : null, castFrom: zone, commander: !!obj.commanderKey && zone === 'command', ...(alt.limitKey ? { limitKey: alt.limitKey } : {}), ...(alt.flash ? { timing: 'instant' as const } : {}) });
+      out.push({ obj, faceIndex: 0, alt: 'altcost', label: `${f.name} (${alt.label.replace(/\s*\(.*\)\s*$/, '').slice(0, 60).replace(/\{[^}]*$/, '')})`, slots: pcs.slots, hasX: pcs.hasX, extra: pcs.parts.length ? pcs : null, castFrom: zone, commander: inCommandZone(obj), ...(alt.limitKey ? { limitKey: alt.limitKey } : {}), ...(alt.flash ? { timing: 'instant' as const } : {}) });
     }
   }
   // Morph / Megamorph / Disguise (702.37, 702.168): cast face down as a 2/2 creature spell for {3}
   if ((zone === 'hand' || zone === 'command') && d.faces[0] && !obj.faceDown) {
     const f0 = d.faces[0];
     if (f0.keywords.some((k) => ['Morph', 'Megamorph', 'Disguise'].includes(keywordName(k)))) {
-      out.push({ obj, faceIndex: 0, alt: 'facedown', label: `Face-down creature (${f0.name})`, slots: parseManaCost('{3}').slots, hasX: false, extra: null, castFrom: zone, commander: !!obj.commanderKey && zone === 'command' });
+      out.push({ obj, faceIndex: 0, alt: 'facedown', label: `Face-down creature (${f0.name})`, slots: parseManaCost('{3}').slots, hasX: false, extra: null, castFrom: zone, commander: inCommandZone(obj) });
     }
   }
   // Buyback (702.27): an additional cost; the spell returns to its owner's hand as it resolves (stack.ts)
@@ -996,7 +1008,7 @@ export function castOptionsFor(g: G, player: PlayerId, obj: GameObject): CastOpt
       const bpcs = parseCosts(keywordArg(k));
       if (bpcs.unsupported.length || bpcs.tap || bpcs.untap) continue;
       const pc = parseManaCost(f.manaCost);
-      out.push({ obj, faceIndex: 0, alt: 'buyback', label: `${f.name} (with buyback)`, slots: [...pc.slots, ...bpcs.slots], hasX: pc.hasX || bpcs.hasX, extra: bpcs.parts.length ? bpcs : null, castFrom: zone, commander: !!obj.commanderKey && zone === 'command' });
+      out.push({ obj, faceIndex: 0, alt: 'buyback', label: `${f.name} (with buyback)`, slots: [...pc.slots, ...bpcs.slots], hasX: pc.hasX || bpcs.hasX, extra: bpcs.parts.length ? bpcs : null, castFrom: zone, commander: inCommandZone(obj) });
     }
   }
   // Evoke (702.74): an alternative cost; the permanent is sacrificed when it enters (keywords/combatKw.ts trigger)
@@ -1006,7 +1018,7 @@ export function castOptionsFor(g: G, player: PlayerId, obj: GameObject): CastOpt
       if (keywordName(k) !== 'Evoke') continue;
       const epcs = parseCosts(keywordArg(k).split(':')[0]);
       if (epcs.unsupported.length || epcs.tap || epcs.untap) continue;
-      out.push({ obj, faceIndex: 0, alt: 'evoke', label: `${f.name} (evoke)`, slots: epcs.slots, hasX: epcs.hasX, extra: epcs.parts.length ? epcs : null, castFrom: zone, commander: !!obj.commanderKey && zone === 'command' });
+      out.push({ obj, faceIndex: 0, alt: 'evoke', label: `${f.name} (evoke)`, slots: epcs.slots, hasX: epcs.hasX, extra: epcs.parts.length ? epcs : null, castFrom: zone, commander: inCommandZone(obj) });
     }
   }
   // Blitz (702.152): an alternative cost; haste, "dies: draw a card", sacrificed at the next end step (keywords/combatKw.ts)
@@ -1016,7 +1028,7 @@ export function castOptionsFor(g: G, player: PlayerId, obj: GameObject): CastOpt
       if (keywordName(k) !== 'Blitz') continue;
       const bpcs = parseCosts(keywordArg(k).split(':')[0]);
       if (bpcs.unsupported.length || bpcs.tap || bpcs.untap) continue;
-      out.push({ obj, faceIndex: 0, alt: 'blitz', label: `${f.name} (blitz)`, slots: bpcs.slots, hasX: bpcs.hasX, extra: bpcs.parts.length ? bpcs : null, castFrom: zone, commander: !!obj.commanderKey && zone === 'command' });
+      out.push({ obj, faceIndex: 0, alt: 'blitz', label: `${f.name} (blitz)`, slots: bpcs.slots, hasX: bpcs.hasX, extra: bpcs.parts.length ? bpcs : null, castFrom: zone, commander: inCommandZone(obj) });
     }
   }
   // Overload (702.96): an alternative cost; "target" becomes "each" (overloadAbility)
@@ -1026,7 +1038,7 @@ export function castOptionsFor(g: G, player: PlayerId, obj: GameObject): CastOpt
       if (keywordName(k) !== 'Overload') continue;
       const opcs = parseCosts(keywordArg(k));
       if (opcs.unsupported.length || opcs.tap || opcs.untap) continue;
-      out.push({ obj, faceIndex: 0, alt: 'overload', label: `${f.name} (overload)`, slots: opcs.slots, hasX: opcs.hasX, extra: opcs.parts.length ? opcs : null, castFrom: zone, commander: !!obj.commanderKey && zone === 'command' });
+      out.push({ obj, faceIndex: 0, alt: 'overload', label: `${f.name} (overload)`, slots: opcs.slots, hasX: opcs.hasX, extra: opcs.parts.length ? opcs : null, castFrom: zone, commander: inCommandZone(obj) });
     }
   }
   // Hand alternative costs (batch 24): Dash, Spectacle, Surge, Prowl, Emerge, Warp, Bestow; MayFlashCost (cast as though it had flash)
@@ -1091,7 +1103,7 @@ export function castOptionsFor(g: G, player: PlayerId, obj: GameObject): CastOpt
         const fc0 = filterCtxFor(g, player, obj);
         if (g.battlefieldOf(player).some((o) => matchesFilter(fc0, want.includes('.') ? want : `${want}.YouCtrl`, o) || chars(g, o).subtypes.includes(want))) {
           const pc = parseManaCost(f.manaCost);
-          out.push({ obj, faceIndex: 0, alt: 'offering', label: `${f.name} (offering a ${want.toLowerCase()})`, slots: pc.slots, hasX: pc.hasX, extra: null, castFrom: zone, commander: !!obj.commanderKey && zone === 'command', timing: 'instant' });
+          out.push({ obj, faceIndex: 0, alt: 'offering', label: `${f.name} (offering a ${want.toLowerCase()})`, slots: pc.slots, hasX: pc.hasX, extra: null, castFrom: zone, commander: inCommandZone(obj), timing: 'instant' });
         }
         continue;
       }
@@ -1100,12 +1112,12 @@ export function castOptionsFor(g: G, player: PlayerId, obj: GameObject): CastOpt
         const extra = parseCosts(alt === 'flashsac' ? '' : keywordArg(k));
         if (extra.unsupported.length || extra.tap || extra.untap) continue;
         const pc = parseManaCost(f.manaCost);
-        out.push({ obj, faceIndex: 0, alt, label: alt === 'flashsac' ? `${f.name} (flash: sacrificed at cleanup)` : `${f.name} (as though it had flash)`, slots: [...pc.slots, ...extra.slots], hasX: pc.hasX, extra: extra.parts.length ? extra : null, castFrom: zone, commander: !!obj.commanderKey && zone === 'command', timing });
+        out.push({ obj, faceIndex: 0, alt, label: alt === 'flashsac' ? `${f.name} (flash: sacrificed at cleanup)` : `${f.name} (as though it had flash)`, slots: [...pc.slots, ...extra.slots], hasX: pc.hasX, extra: extra.parts.length ? extra : null, castFrom: zone, commander: inCommandZone(obj), timing });
         continue;
       }
       const pcs = parseCosts(costStr);
       if (pcs.unsupported.length || pcs.tap || pcs.untap) continue;
-      out.push({ obj, faceIndex: 0, alt, label: `${f.name} (${kn.toLowerCase()})`, slots: pcs.slots, hasX: pcs.hasX, extra: pcs.parts.length ? pcs : null, castFrom: zone, commander: !!obj.commanderKey && zone === 'command', timing });
+      out.push({ obj, faceIndex: 0, alt, label: `${f.name} (${kn.toLowerCase()})`, slots: pcs.slots, hasX: pcs.hasX, extra: pcs.parts.length ? pcs : null, castFrom: zone, commander: inCommandZone(obj), timing });
     }
   }
   // Fuse (702.102): cast both halves of a split card from hand, paying both costs; the right half's effects follow the left's
@@ -1155,7 +1167,7 @@ export function castOptionsFor(g: G, player: PlayerId, obj: GameObject): CastOpt
       if (keywordName(k) !== 'More Than Meets the Eye') continue;
       const pcs = parseCosts(keywordArg(k));
       if (pcs.unsupported.length) continue;
-      out.push({ obj, faceIndex: 1, alt: 'mtmte', label: `${d.faces[1].name} (converted)`, slots: pcs.slots, hasX: pcs.hasX, extra: pcs.parts.length ? pcs : null, castFrom: zone, commander: !!obj.commanderKey && zone === 'command' });
+      out.push({ obj, faceIndex: 1, alt: 'mtmte', label: `${d.faces[1].name} (converted)`, slots: pcs.slots, hasX: pcs.hasX, extra: pcs.parts.length ? pcs : null, castFrom: zone, commander: inCommandZone(obj) });
     }
   }
   // Flashback
@@ -1483,7 +1495,7 @@ export function legalActions(g: G, player: PlayerId): ActionAux[] {
   const castable = [...new Set([...g.inZone('hand', player), ...g.inZone('command', player), ...g.inZone('graveyard', player), ...g.inZone('exile', player).filter((o) => o.onAdventure || o.foretoldTurn !== undefined || o.special?.plotted !== undefined || o.special?.warpedTurn !== undefined), ...granted])];
   const splitSecond = splitSecondActive(g);
   for (const o of splitSecond ? [] : castable) {
-    const opts = castOptionsFor(g, player, o);
+    const opts = signatureWaits(g, player, o) ? [] : castOptionsFor(g, player, o);
     for (let oi = 0; oi < opts.length; oi++) {
       const opt = opts[oi];
       const fc = faceChars(g, o, opt.faceIndex);
@@ -1815,7 +1827,7 @@ export function overloadAbility(root: ScriptAbility, svars: Record<string, strin
 // ---------------------------------------------------------------------------------------------------------------
 export function* castSpell(g: G, player: PlayerId, objId: ObjectId, optionKey: number): Gen<boolean> {
   const obj0 = g.mustObj(objId);
-  const opts = castOptionsFor(g, player, obj0);
+  const opts = signatureWaits(g, player, obj0) ? [] : castOptionsFor(g, player, obj0);
   const opt = opts[optionKey];
   if (!opt) return false;
   const limKey = opt.limitKey ?? (opt.alt === 'mayplay' || opt.alt === 'free' ? mayPlayGrants(g, player).get(objId)?.limitKey : undefined);
@@ -1829,7 +1841,7 @@ export function* castSpell(g: G, player: PlayerId, objId: ObjectId, optionKey: n
   const faceIdx = opt.faceIndex;
   const fromZone = obj0.zone;
   const wasCommander = opt.commander;
-  const cmdKey = obj0.commanderKey;
+  const cmdKey = obj0.commanderKey, sigKey = obj0.signatureKey;
   const tax = commanderTax(g, player, obj0);
   void tax;
   // 601.2a: move to stack
@@ -2153,6 +2165,7 @@ export function* castSpell(g: G, player: PlayerId, objId: ObjectId, optionKey: n
   // 601.2f total cost
   const slots = struck.reduce(strikeOne, totalCastSlots(g, player, opt, x, kickerSlots, Object.values(item.targets).flat().map((t) => t.id), mc));
   // 601.2h pay
+  if (wasCommander && sigKey) g.player(player).signatures![sigKey]!.casts++;
   if (wasCommander && cmdKey) g.player(player).cmdrCasts[cmdKey] = (g.player(player).cmdrCasts[cmdKey] ?? 0) + 1;
   const scratch: Record<string, unknown> = { teamwork: paid.teamwork };
   let spent: Spent | null = { total: 0, colors: [] };

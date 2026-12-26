@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { ColorPips } from '../components/ManaCost';
 import { artFocus, artPosition } from '../cards/artFocus';
 import { artCropUrl, useImageHealth, useImageSet } from '../cards/images';
-import { FORMATS, type ClientCard, type PreconDeck } from '@commandery/shared';
+import { FORMATS, type ClientCard, type FormatId, type PreconDeck } from '@commandery/shared';
 import { choosePrecon, useLobbyDeck } from './deckChoice';
 import { identityOf, useCommanderCards } from './visuals';
 
@@ -12,6 +12,19 @@ const STARTERS: [id: string, blurb: string][] = [
   ['scd-token-triumph', 'Make a crowd of small creatures, then grow them all.'],
   ['scd-grave-danger', 'Fill your graveyard and bring the zombies back.'],
 ];
+/** For formats that do not have (all of) those. */
+const OTHERS: Partial<Record<FormatId, typeof STARTERS>> = {
+  brawl: [
+    ['fdc-reign-of-dragons', 'Big dragons that hit from above.'],
+    ['fdc-calling-all-angels', 'Angels, lifegain and a strong late game.'],
+    ['scd-grave-danger', 'Fill your graveyard and bring the zombies back.'],
+  ],
+  oathbreaker: [
+    ['oath-chandra-torch-of-defiance', 'Cheap burn, and a Lightning Bolt you never run out of.'],
+    ['oath-freyalise-llanowar-s-fury', 'Elves make mana, mana makes more elves.'],
+    ['oath-elspeth-knight-errant', 'A small army that keeps growing.'],
+  ],
+};
 
 function Art({ card }: { card?: ClientCard }) {
   const set = useImageSet(card?.image);
@@ -46,7 +59,7 @@ function Starter({ deck, blurb, on, onPick }: { deck: PreconDeck; blurb: string;
 
 export function StarterDecks() {
   const { deck, precons, format } = useLobbyDeck();
-  const picks = STARTERS.flatMap(([id, blurb]) => precons.filter((p) => p.id === id).map((p) => ({ p, blurb })));
+  const picks = (OTHERS[format] ?? STARTERS).flatMap(([id, blurb]) => precons.filter((p) => p.id === id).map((p) => ({ p, blurb })));
   const pick = (id: string) => choosePrecon(id, format);
   if (!picks.length) return null;
   return (
@@ -55,7 +68,7 @@ export function StarterDecks() {
         <h2 id="starters-title">Good decks to start with</h2>
         <Link to={format === 'commander' ? '/formats' : `/formats#${format}`}>How {FORMATS[format].name} works</Link>
       </div>
-      <p className="picks-intro muted">Commander in your browser, free, with the rules enforced for you. Pick a deck and play the bots.</p>
+      <p className="picks-intro muted">{FORMATS[format].name} in your browser, free, with the rules enforced for you. Pick a deck and play the bots.</p>
       <div className="picks">
         {picks.map(({ p, blurb }) => (
           <Starter key={p.id} deck={p} blurb={blurb} onPick={pick} on={deck?.kind === 'precon' && deck.id === p.id} />

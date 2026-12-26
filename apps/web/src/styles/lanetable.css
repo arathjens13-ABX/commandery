@@ -210,6 +210,7 @@ body:has(.table-root) .toasts { top: 112px; right: auto; bottom: auto; left: cal
 .cz-gap { box-sizing: border-box; width: var(--sw); height: var(--sh); display: flex; flex-direction: column; justify-content: center; gap: 4px; padding: 6px; border: 1px dashed var(--wt-edge3); border-radius: 7px; text-align: center; font: 500 12px/1.25 var(--font); color: var(--wt-dim); overflow: hidden; } .cz-gap strong { color: var(--wt-ink); overflow-wrap: anywhere; }
 .nx-seat-me > .cz { flex: none; align-self: stretch; padding: 5px 0 0 3px; min-height: 0; }
 .cz:has(.cz-choose) { position: relative; padding-bottom: 34px !important; } .cz-choose { position: absolute; left: 0; right: 0; bottom: 0; margin: 0; text-align: center; font: 600 11.5px/1.3 var(--font); color: var(--wt-dim); }
+.cz-role { font-size: 11px; white-space: nowrap; color: var(--wt-ink); } .cz-sig .cz-why { white-space: normal; }
 .cz-locked .cz-why { white-space: normal; } .cz-locked .tile { opacity: .55; }
 .cz-row { --sw: 92px; --sh: 129px; flex-wrap: wrap; width: 100%; padding: 5px 3px; } .cz-row .cz-one { flex: 1 1 210px; flex-direction: row; gap: 12px; width: auto; } .cz-row .cz-info { align-items: flex-start; text-align: left; gap: 7px; font-size: 14px; } .cz-row .cz-tax { font-size: 13px; } .cz-row .cz-cast { min-height: 44px; max-width: 200px; font-size: 17px; }
 /* two commanders on a phone: side by side, cost and button under each card */

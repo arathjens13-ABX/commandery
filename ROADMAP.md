@@ -15,7 +15,7 @@ Live, editable version: https://claude.ai/artifact/WZYRAqupeAawkN9DmNxgqw (keep 
 | Deck sharing links | Social | Now | Done (0.3.0) |
 | Profiles, friends list | Social | Next | Planned |
 | Replay viewer polish | Social | Next | Planned |
-| Brawl, Oathbreaker | Formats | Later | Planned |
+| Brawl, Oathbreaker | Formats | Later | Done |
 | Stronger practice bot (easy, normal, hard) | Engine | Later | Done |
 | Public hosting: Deploy-ready (0.4.0); go-live needs owner's account (single instance + SQLite volume; Postgres for multi-instance is later) | Ops | Now | Deploy-ready |
 | Postgres + multi-instance scale | Ops | Later | Planned |

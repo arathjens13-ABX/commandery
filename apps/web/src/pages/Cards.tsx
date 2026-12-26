@@ -1,10 +1,12 @@
 import { useEffect, useMemo } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import type { ClientCard } from '@commandery/shared';
+import { bannedAsCommander, legalityIn, type ClientCard } from '@commandery/shared';
 import { useCardCache } from '../cards/store';
 import { CardFrame, displayFromClient } from '../components/CardFrame';
 import { CardSearch } from '../components/CardSearch';
 import { ColorPips, ManaCost, RichText } from '../components/ManaCost';
+import { PLAYABLE_FORMATS } from '../components/FormatPicker';
+import { leaderRole, roleName } from '../decks/leaders';
 import { SupportBadge } from '../components/SupportBadge';
 
 export function CardsPage() {
@@ -74,18 +76,20 @@ export function CardDetailPage() {
                 <th>Mana value</th>
                 <td>{card.cmc}</td>
               </tr>
-              <tr>
-                <th>Commander</th>
-                <td>
-                  <span className={`badge legal-${card.legal.commander}`}>{LEGAL_TEXT[card.legal.commander]}</span> {card.canBeCommander && <span className="badge badge-good">can be your commander</span>}
-                </td>
-              </tr>
-              <tr>
-                <th>Duel Commander</th>
-                <td>
-                  <span className={`badge legal-${card.legal.duelCommander}`}>{LEGAL_TEXT[card.legal.duelCommander]}</span> {card.legal.duelCommander === 'legal' && (card.canBeCommander && !card.bannedAsCommander?.duelCommander ? <span className="badge badge-good">can be your commander</span> : card.bannedAsCommander?.duelCommander && <span className="badge badge-bad">banned as a commander</span>)}
-                </td>
-              </tr>
+              {PLAYABLE_FORMATS.map((f) => {
+                const legal = legalityIn(card, f.id);
+                const role = leaderRole(card, f.id);
+                return (
+                  <tr key={f.id}>
+                    <th>{f.name}</th>
+                    <td>
+                      <span className={`badge legal-${legal}`}>{LEGAL_TEXT[legal]}</span>{' '}
+                      {role && (legal === 'legal' || f.id === 'commander') && <span className="badge badge-good">can be your {roleName(role, f.id)}</span>}
+                      {legal === 'legal' && bannedAsCommander(card, f.id) && <span className="badge badge-bad">banned as a commander</span>}
+                    </td>
+                  </tr>
+                );
+              })}
               <tr>
                 <th>Game Changer</th>
                 <td>{card.gameChanger ? <span className="badge badge-gold">Yes</span> : 'No'}</td>

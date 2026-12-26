@@ -20,6 +20,7 @@ export function TiersPage() {
   const [format, setFormat] = useState<FormatId>(() => useDeckChoice.getState().format);
   const [bracketPick, setBracket] = useState<number | null>(null);
   const bracket = FORMATS[format].brackets ? bracketPick : null;
+  const leader = FORMATS[format].leader.replace(/^c/, 'C');
   const [games, setGames] = useState<MetaGames>('people');
   const [stats, setStats] = useState<MetaStats | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -67,7 +68,7 @@ export function TiersPage() {
         <div className="tabs">
           {(['commanders', 'cards', 'colors'] as const).map((t) => (
             <button key={t} className={cx('tab', tab === t && 'tab-on')} onClick={() => setTab(t)}>
-              {t === 'colors' ? 'Color identities' : t[0]!.toUpperCase() + t.slice(1)}
+              {t === 'colors' ? 'Color identities' : t === 'commanders' ? `${leader}s` : 'Cards'}
             </button>
           ))}
         </div>
@@ -124,7 +125,7 @@ export function TiersPage() {
           <thead>
             <tr>
               {tab === 'commanders' && th('tier', 'Tier', false)}
-              {th('name', tab === 'cards' ? 'Card' : 'Commander', false)}
+              {th('name', tab === 'cards' ? 'Card' : leader, false)}
               {th('games', 'Games')}
               {th('usagePct', 'Usage %')}
               {th('winPct', 'Win %')}
@@ -155,7 +156,7 @@ export function TiersPage() {
                   <div className="empty-cta">
                     <strong>No data for these filters yet.</strong>
                     <p className="muted small">
-                      Tiers are built from finished games {games === 'people' ? 'between people' : 'with bots'} on this server. A commander is ranked once it has at least 10 games
+                      Tiers are built from finished games {games === 'people' ? 'between people' : 'with bots'} on this server. {FORMATS[format].leader === 'commander' ? 'A commander' : 'An Oathbreaker'} is ranked once it has at least 10 games
                       {stats && stats.commanders.length ? `; the most played so far has ${Math.max(...stats.commanders.map((c) => c.games))} of 10` : ''}. Try clearing the {FORMATS[format].brackets ? 'bracket or period' : 'period'} filter, or play a game to add to the data.
                     </p>
                     <div className="row gap wrap">
@@ -178,7 +179,7 @@ export function TiersPage() {
           </tbody>
         </table>
       )}
-      <p id="tier-help" className="muted small">Tiers use a Bayesian win rate weighted by games played; only commanders with at least 10 games are ranked. Games between people and games with bots are never mixed, and Planechase and Archenemy games are left out. "vs expected" is win rate minus 1/pod size.</p>
+      <p id="tier-help" className="muted small">Tiers use a Bayesian win rate weighted by games played; only {FORMATS[format].leader}s with at least 10 games are ranked. Games between people and games with bots are never mixed, and Planechase and Archenemy games are left out. "vs expected" is win rate minus 1/pod size.</p>
     </div>
   );
 }

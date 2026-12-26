@@ -17,7 +17,15 @@ import { defaultPrecon, findSavedPrecon, pinKey } from './quickPlay';
 export const PICK_KIND_KEY = 'commandery.lobbyPickKind';
 export const PRECON_KEY = 'commandery.playNowPrecon';
 const FORMAT_KEY = 'commandery.lobbyFormat';
-const DUEL_KEY = 'commandery.lobbyDuelPick';
+/** Where the pick of each format besides Commander is kept: its name in the choice, and its key in storage. */
+const PICKS = [
+  { format: 'duel-commander', field: 'duel', key: 'commandery.lobbyDuelPick' },
+  { format: 'brawl', field: 'brawl', key: 'commandery.lobbyBrawlPick' },
+  { format: 'oathbreaker', field: 'oathbreaker', key: 'commandery.lobbyOathbreakerPick' },
+] as const satisfies { format: FormatId; field: string; key: string }[];
+type PickField = (typeof PICKS)[number]['field'];
+export const PICK_FIELDS: readonly PickField[] = PICKS.map((p) => p.field);
+const fieldOf = (format: FormatId): PickField | undefined => PICKS.find((p) => p.format === format)?.field;
 
 type Kind = 'saved' | 'precon';
 export interface DeckPick {
@@ -25,14 +33,18 @@ export interface DeckPick {
   savedId: string | null;
   preconId: string | null;
 }
-/** The pick for Commander, and beside it the format the lobby is set to and the pick for Duel Commander. */
-export interface ChoiceState extends DeckPick {
+/** The pick for Commander, and beside it the format the lobby is set to and the picks for the other formats. */
+export interface ChoiceState extends DeckPick, Record<PickField, DeckPick> {
   format: FormatId;
-  duel: DeckPick;
 }
 
 export const NO_PICK: DeckPick = { kind: null, savedId: null, preconId: null };
-export const NO_CHOICE: ChoiceState = { ...NO_PICK, format: 'commander', duel: NO_PICK };
+export const NO_CHOICE: ChoiceState = { ...NO_PICK, format: 'commander', duel: NO_PICK, brawl: NO_PICK, oathbreaker: NO_PICK };
+
+/** The same change to every pick. */
+export const mapPicks = (c: ChoiceState, f: (p: DeckPick) => DeckPick): ChoiceState => ({
+  ...f({ kind: c.kind, savedId: c.savedId, preconId: c.preconId }), format: c.format, duel: f(c.duel), brawl: f(c.brawl), oathbreaker: f(c.oathbreaker),
+});
 
 /** A pick from storage or from the account, whatever it holds. */
 export function readPick(raw: unknown): DeckPick {
@@ -45,7 +57,7 @@ export const readFormat = (v: unknown): FormatId => (typeof v === 'string' && Ob
 const stored = (): ChoiceState => ({
   ...readPick({ kind: getItem(PICK_KIND_KEY), savedId: getItem(LOBBY_DECK_KEY), preconId: getItem(PRECON_KEY) }),
   format: readFormat(getItem(FORMAT_KEY)),
-  duel: readPick(loadJSON<unknown>(DUEL_KEY, null)),
+  ...(Object.fromEntries(PICKS.map(({ field, key }) => [field, readPick(loadJSON<unknown>(key, null))])) as Record<PickField, DeckPick>),
 });
 
 export const useDeckChoice = create<ChoiceState>(stored);
@@ -57,17 +69,23 @@ export function setDeckChoice(c: ChoiceState): void {
   put(LOBBY_DECK_KEY, c.savedId);
   put(PRECON_KEY, c.preconId);
   put(FORMAT_KEY, c.format === 'commander' ? null : c.format);
-  if (c.duel.kind) saveJSON(DUEL_KEY, c.duel);
-  else removeItem(DUEL_KEY);
+  for (const { field, key } of PICKS) {
+    if (c[field].kind) saveJSON(key, c[field]);
+    else removeItem(key);
+  }
   useDeckChoice.setState(c);
 }
 
-const pickOf = (st: ChoiceState, format: FormatId): DeckPick => (format === 'duel-commander' ? st.duel : { kind: st.kind, savedId: st.savedId, preconId: st.preconId });
+const pickOf = (st: ChoiceState, format: FormatId): DeckPick => {
+  const field = fieldOf(format);
+  return field ? st[field] : { kind: st.kind, savedId: st.savedId, preconId: st.preconId };
+};
 
 function pick(format: FormatId, p: Partial<DeckPick>): void {
   const st = useDeckChoice.getState();
   const next = { ...pickOf(st, format), ...p };
-  setDeckChoice(format === 'duel-commander' ? { ...st, format, duel: next } : { ...st, ...next, format });
+  const field = fieldOf(format);
+  setDeckChoice(field ? { ...st, format, [field]: next } : { ...st, ...next, format });
 }
 
 export const chooseFormat = (format: FormatId): void => pick(format, {});
@@ -93,7 +111,7 @@ export interface LobbyDeck {
 
 const inFormat = (decks: SavedDeck[], format: FormatId) => decks.filter((d) => d.format === format);
 /** The ready-made decks that can be played in a format. */
-const playable = (precons: PreconDeck[], format: FormatId) => (format === 'commander' ? precons : precons.filter((p) => preconToDeck(p, format)));
+const playable = (precons: PreconDeck[], format: FormatId) => precons.filter((p) => preconToDeck(p, format));
 
 /** Pure resolution of the stored choice, so it can be tested without React. */
 export function resolveChoice(st: ChoiceState, allDecks: SavedDeck[], allPrecons: PreconDeck[], format: FormatId = st.format): LobbyDeck | null {
@@ -119,15 +137,15 @@ export function takeDeck(d: LobbyDeck | null, format: FormatId): DeckList | null
   if (!list) return null;
   const store = useDecks.getState();
   const existing = findSavedPrecon(store.decks, p, format);
-  const id = existing?.id ?? store.createFrom({ ...list, name: format === 'commander' ? list.name : duelName(list.name), check: { ok: true, errors: 0, at: Date.now() } });
+  const id = existing?.id ?? store.createFrom({ ...list, name: p.format ? list.name : versionName(list.name, format), check: { ok: true, errors: 0, at: Date.now() } });
   chooseSaved(id); // from here on it is your copy, so the ready-made one is not listed beside it
   movePin(pinKey({ kind: 'precon', id: p.id }), pinKey({ kind: 'saved', id }));
   const saved = useDecks.getState().decks.find((x) => x.id === id);
   return saved ? toDeckList(saved) : list;
 }
 
-/** What the Duel Commander copy of a deck is called. */
-export const duelName = (name: string): string => `${name} (Duel)`;
+/** What the copy of a Commander deck for another format is called. */
+export const versionName = (name: string, format: FormatId): string => (format === 'commander' ? name : `${name} (${format === 'duel-commander' ? 'Duel' : FORMATS[format].name})`);
 
 export interface LobbyDecks {
   format: FormatId;

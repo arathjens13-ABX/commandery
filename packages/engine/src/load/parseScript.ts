@@ -135,7 +135,7 @@ export function parseScript(text: string, opts: { commander?: boolean; maxCopies
     faces,
     cmc: front.cmc,
     colorIdentity: (['W', 'U', 'B', 'R', 'G'] as Color[]).filter((c) => ident.has(c)),
-    legal: { commander: 'legal', duelCommander: 'legal' },
+    legal: { commander: 'legal', duelCommander: 'legal', brawl: 'legal', oathbreaker: 'legal' },
     canBeCommander: opts.commander ?? legendaryCreature,
     maxCopies: opts.maxCopies ?? (isBasic ? 999 : 1),
     gameChanger: false,

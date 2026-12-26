@@ -16,6 +16,8 @@ export interface SiteDeck {
   id: string;
   name: string;
   commanders: { name: string; count: number }[];
+  /** It has a signature spell, so it is an Oathbreaker deck. */
+  oathbreaker?: boolean;
   main: { name: string; count: number; category?: string }[];
   side: { name: string; count: number }[];
   maybe: { name: string; count: number }[];
@@ -67,6 +69,9 @@ const qty = (v: unknown): number => {
   return Number.isFinite(n) && n > 0 ? Math.min(n, 999) : 1;
 };
 
+/** Categories whose cards start in the command zone. */
+const COMMAND_ZONE = new Set(['commander', 'oathbreaker', 'signature spell']);
+
 export function parseArchidekt(json: unknown, id: string): SiteDeck {
   if (!isObj(json) || !Array.isArray(json.cards)) throw new Error('unrecognised Archidekt response');
   // Deck-level category definitions say which categories are NOT part of the deck (Maybeboard, Sideboard, ...).
@@ -83,11 +88,14 @@ export function parseArchidekt(json: unknown, id: string): SiteDeck {
     const cats: string[] = Array.isArray(e.categories) ? e.categories.filter((c: unknown): c is string => typeof c === 'string') : [];
     const lc = cats.map((c) => c.toLowerCase());
     const count = qty(e.quantity);
-    if (lc.includes('commander')) out.commanders.push({ name, count: 1 });
+    if (lc.some((c) => COMMAND_ZONE.has(c))) {
+      out.commanders.push({ name, count: 1 });
+      if (!lc.includes('commander')) out.oathbreaker = true;
+    }
     else if (lc.includes('companion')) out.companions.push({ name, count });
     else if (lc.includes('sideboard')) out.side.push({ name, count });
     else if (lc.some((c) => excluded.has(c))) out.maybe.push({ name, count });
-    else out.main.push({ name, count, category: cats.find((c) => !['commander'].includes(c.toLowerCase())) });
+    else out.main.push({ name, count, category: cats.find((c) => !COMMAND_ZONE.has(c.toLowerCase())) });
   }
   return out;
 }
@@ -112,7 +120,9 @@ export function parseMoxfield(json: unknown, id: string): SiteDeck {
     site: 'moxfield',
     id,
     name: String(json.name ?? '').trim(),
-    commanders: mxBoard(boards.commanders).map((c) => ({ name: c.name, count: 1 })),
+    // An Oathbreaker deck keeps its signature spell on a board of its own; it starts in the command zone too.
+    commanders: [...mxBoard(boards.commanders), ...mxBoard(boards.signatureSpells)].map((c) => ({ name: c.name, count: 1 })),
+    oathbreaker: mxBoard(boards.signatureSpells).length > 0,
     main: mxBoard(boards.mainboard),
     side: mxBoard(boards.sideboard),
     maybe: mxBoard(boards.maybeboard),
@@ -125,7 +135,7 @@ export function deckToText(d: SiteDeck): string {
   const lines: string[] = [];
   if (d.name) lines.push(`Name: ${d.name.replace(/[\r\n]+/g, ' ')}`);
   if (d.commanders.length) {
-    lines.push('Commander');
+    lines.push(d.oathbreaker ? 'Oathbreaker' : 'Commander'); // the web client goes by this for the format
     for (const c of d.commanders) lines.push(`1 ${c.name}`);
     lines.push('');
   }

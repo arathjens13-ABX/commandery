@@ -1,5 +1,5 @@
 import { useEffect, useMemo } from 'react';
-import { checkPartnerPair, validateDeck, type BracketData, type ClientCard, type DeckList, type DeckValidation } from '@commandery/shared';
+import { canBeSignature, canLead, checkPartnerPair, validateDeck, type BracketData, type ClientCard, type DeckList, type DeckValidation, type FormatId } from '@commandery/shared';
 import { normalizeName } from '@commandery/shared';
 import { cacheLookup, useCardCache } from '../cards/store';
 import { EMPTY_BRACKETS, useBrackets } from '../lib/data';
@@ -49,5 +49,13 @@ export function canPairFactory(lookup: (n: string) => ClientCard | undefined) {
     } catch {
       return false;
     }
+  };
+}
+
+/** Whether a card can only be a signature spell in a deck of this format (see `planSetCommander`). */
+export function isSpellFactory(lookup: (n: string) => ClientCard | undefined, format: FormatId) {
+  return (name: string): boolean => {
+    const c = format === 'oathbreaker' ? lookup(name) : undefined;
+    return !!c && !canLead(c, format) && canBeSignature(c);
   };
 }

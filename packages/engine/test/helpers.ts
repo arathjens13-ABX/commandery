@@ -1,6 +1,6 @@
 // Test harness: build small controlled games, poke state directly (white-box), and drive decisions.
 import { DEFAULT_STOPS } from '@commandery/shared';
-import type { Decision, DecisionResponse, ObjectId, PlayerId, Step, ZoneName } from '@commandery/shared';
+import type { Decision, DecisionResponse, FormatId, ObjectId, PlayerId, Step, ZoneName } from '@commandery/shared';
 import type { GameConfig, SeatConfig } from '../src/api.js';
 import { createGame } from '../src/game.js';
 import type { GameImpl } from '../src/game.js';
@@ -11,7 +11,7 @@ import { FIXTURE_DB, card } from './fixtures/cards.js';
 
 export interface NewGameOpts {
   players?: number;
-  format?: 'commander' | 'duel-commander';
+  format?: FormatId;
   seed?: string;
   rated?: boolean;
   commanders?: (string | string[] | undefined)[];

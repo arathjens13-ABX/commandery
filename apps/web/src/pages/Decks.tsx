@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { bannedAsCommander, FORMATS, normalizeName, type ClientCard, type Color } from '@commandery/shared';
+import { FORMATS, normalizeName, type ClientCard, type Color } from '@commandery/shared';
 import { useCardCache } from '../cards/store';
 import { CardSearch } from '../components/CardSearch';
 import { askText, confirmDialog } from '../components/Dialogs';
@@ -8,7 +8,8 @@ import { Modal } from '../components/Modal';
 import { ColorPips } from '../components/ManaCost';
 import { DeckHero } from '../components/DeckHero';
 import { FormatSelect } from '../components/FormatPicker';
-import { makeDuelVersion } from '../decks/duelVersion';
+import { makeVersion, VERSION_FORMATS } from '../decks/formatVersion';
+import { leaderRole, leaderStep, roleName } from '../decks/leaders';
 import { DeckPanel } from '../decks/DeckPanel';
 import { copyShareLink, ExportDialog, ImportDialog } from '../decks/ImportExport';
 import { PlayDeckDialog } from '../decks/PlayDeckDialog';
@@ -16,7 +17,7 @@ import { decodeDeck, payloadFromHash, type SharedDeck } from '../decks/shareLink
 import { exportDeckText } from '@commandery/shared';
 import { ImageNotice } from '../components/ImageControls';
 import { TestHand } from '../decks/TestHand';
-import { canPairFactory, useDeckAnalysis } from '../decks/useDeckAnalysis';
+import { canPairFactory, isSpellFactory, useDeckAnalysis } from '../decks/useDeckAnalysis';
 import { countOf, deckSize, planSetCommander, timeAgo, toDeckList, type SavedDeck } from '../decks/deckOps';
 import { SavedNote } from '../account/SavedNote';
 import { useDecks } from '../decks/deckStore';
@@ -79,7 +80,9 @@ export function DecksPage({ shareImport = false }: { shareImport?: boolean }) {
     return () => document.body.classList.remove('no-touch-preview');
   }, []);
   const canPair = useMemo(() => canPairFactory(lookup), [lookup]);
-  const identity: Color[] | null = deck && deck.commanders.length ? validation.colorIdentity : null;
+  const isSpell = useMemo(() => isSpellFactory(lookup, deck?.format ?? 'commander'), [lookup, deck?.format]);
+  const step = deck ? leaderStep(deck, isSpell) : null; // what the command zone still needs
+  const identity: Color[] | null = deck && step !== 'leader' ? validation.colorIdentity : null;
   const ensureNames = useCardCache((s) => s.ensureNames);
   const rev = useCardCache((s) => s.rev);
 
@@ -114,25 +117,26 @@ export function DecksPage({ shareImport = false }: { shareImport?: boolean }) {
 
   const add = (c: ClientCard) => {
     if (!deck) return;
-    if (deck.commanders.some((n) => n.toLowerCase() === c.name.toLowerCase())) return toast(`${c.name} is already your commander`);
+    if (deck.commanders.some((n) => n.toLowerCase() === c.name.toLowerCase())) return toast(`${c.name} is already ${isSpell(c.name) ? 'your signature spell' : `your ${FORMATS[deck.format].leader}`}`);
     store.addCard(deck.id, c.name, 1, c.maxCopies);
     if (countOf(deck, c.name) >= c.maxCopies && c.maxCopies < 999) toast(`Only ${c.maxCopies} copy allowed in a ${FORMATS[deck.format].name} deck`);
   };
 
-  /** Set / pair / replace the commander, telling the user what happened and offering Undo when something was replaced. */
+  /** Set / pair / replace the commander (or signature spell), telling the user what happened and offering Undo when something was replaced. */
   const setCmdr = (name: string) => {
     if (!deck) return;
-    const plan = planSetCommander(deck, name, canPair);
-    if (plan.action === 'noop') return toast(`${name} is already a commander`);
+    const plan = planSetCommander(deck, name, canPair, isSpell);
+    const role = roleName(isSpell(name) ? 'spell' : 'leader', deck.format);
+    if (plan.action === 'noop') return toast(`${name} is already in your command zone`);
     const prev = { ...deck, commanders: [...deck.commanders], cards: deck.cards.map((c) => ({ ...c })) };
-    store.setCommander(deck.id, name, canPair);
+    store.setCommander(deck.id, name, canPair, isSpell);
     if (plan.action === 'replace') {
       toast(`Replaced ${plan.replaced.join(' + ')} with ${name}`, 'info', {
         label: 'Undo',
         run: () => store.replace(deck.id, prev),
       });
     } else if (plan.action === 'pair') toast(`Added ${name} as ${deck.commanders[0]}'s partner`, 'good');
-    else toast(`${name} is now your commander`, 'good');
+    else toast(`${name} is now your ${role}`, 'good');
   };
 
   const findPartner = (query: string, label: string) => {
@@ -153,7 +157,7 @@ export function DecksPage({ shareImport = false }: { shareImport?: boolean }) {
       {deck && (
         <DeckHero slim className="decks-hero" name={deck.name} commanders={deck.commanders} cards={heroCards} identity={identityOf(deck)} meta={<span>{size} cards{deck.format !== 'commander' && `, ${FORMATS[deck.format].name}`}</span>}>
           <div className="play-row">
-            <button className="btn btn-primary" onClick={() => setDlg('play')} disabled={size < 2} title={size < 2 ? 'Add a commander and some cards first' : 'Play this deck against bots, find players, or open a table'}>
+            <button className="btn btn-primary" onClick={() => setDlg('play')} disabled={size < 2} title={size < 2 ? `Add ${deck.format === 'oathbreaker' ? 'an Oathbreaker' : 'a commander'} and some cards first` : 'Play this deck against bots, find players, or open a table'}>
               Play this deck
             </button>
             <button className="btn" onClick={() => setDlg('test')}>
@@ -230,10 +234,10 @@ export function DecksPage({ shareImport = false }: { shareImport?: boolean }) {
                 </div>
                 <div className="di-mid small">
                   <ColorPips colors={identityOf(d)} size="sm" />
-                  <span className="muted di-cmdr">{d.commanders.join(' + ') || 'no commander'}</span>
+                  <span className="muted di-cmdr">{d.commanders.join(' + ') || `no ${FORMATS[d.format].leader}`}</span>
                 </div>
                 <div className="di-bot muted small">
-                  <span className={cx(n !== 100 && 'warn-text')}>{n}/100</span> · {timeAgo(d.updatedAt)}
+                  <span className={cx(n !== FORMATS[d.format].deckSize && 'warn-text')}>{n}/{FORMATS[d.format].deckSize}</span> · {timeAgo(d.updatedAt)}
                   {d.format !== 'commander' && ` · ${FORMATS[d.format].name}`}
                   {d.folder ? ` · ${d.folder}` : ''}
                 </div>
@@ -249,11 +253,11 @@ export function DecksPage({ shareImport = false }: { shareImport?: boolean }) {
               Format
               <FormatSelect className="input input-sm" value={deck.format} onChange={(f) => store.setFormat(deck.id, f)} />
             </label>
-            {deck.format === 'commander' && size > 1 && (
-              <button className="btn btn-sm" onClick={() => void makeDuelVersion(deck)} title="A copy for Duel Commander, with the cards that are banned there exchanged. This deck stays as it is.">
-                Make a Duel version
+            {deck.format === 'commander' && size > 1 && VERSION_FORMATS.map((f) => (
+              <button key={f} className="btn btn-sm" onClick={() => void makeVersion(deck, f)} title={`A copy for ${FORMATS[f].name}, with the cards that ${f === 'brawl' ? 'are banned there or not on MTG Arena' : 'are banned there'} exchanged. This deck stays as it is.`}>
+                Make a {f === 'brawl' ? 'Brawl' : 'Duel'} version
               </button>
-            )}
+            ))}
             <button
               className="btn btn-sm"
               onClick={async () => {
@@ -317,15 +321,17 @@ export function DecksPage({ shareImport = false }: { shareImport?: boolean }) {
             identity={identity}
             format={deck.format}
             injectText={inject}
-            needsCommander={deck.commanders.length === 0}
+            step={step}
             onCommander={(c) => setCmdr(c.name)}
             deckCount={(c) => countOf(deck, c.name) + (deck.commanders.some((n) => n.toLowerCase() === c.name.toLowerCase()) ? 1 : 0)}
             onPick={add}
             actions={(c) => {
               const n = countOf(deck, c.name);
               const full = n >= c.maxCopies;
-              const first = deck.commanders.length === 1 ? deck.commanders[0]! : null;
-              const partner = first != null && canPair(first, c.name);
+              const role = leaderRole(c, deck.format);
+              const leaders = deck.commanders.filter((n) => !isSpell(n));
+              const first = leaders.length === 1 ? leaders[0]! : null;
+              const partner = role === 'leader' && first != null && canPair(first, c.name);
               return (
                 <>
                   <button className="btn btn-xs btn-step btn-primary" disabled={full} onClick={() => add(c)} title={full ? 'Already at the maximum copies' : 'Add to deck'} aria-label={`Add ${c.name}`}>
@@ -336,9 +342,10 @@ export function DecksPage({ shareImport = false }: { shareImport?: boolean }) {
                       +10
                     </button>
                   )}
-                  {c.canBeCommander && !bannedAsCommander(c, deck.format) && (
-                    <button className="btn btn-xs" title={partner ? `Add as ${first}'s partner` : 'Set as commander'} onClick={() => setCmdr(c.name)}>
-                      {partner ? 'Add as partner' : 'Set commander'}
+                  {/* half of all cards are instants and sorceries, so theirs shows only while the deck lacks a signature spell */}
+                  {(role === 'leader' || (role === 'spell' && step === 'spell')) && (
+                    <button className="btn btn-xs" title={partner ? `Add as ${first}'s partner` : `Set as ${roleName(role, deck.format)}`} onClick={() => setCmdr(c.name)}>
+                      {partner ? 'Add as partner' : `Set ${roleName(role, deck.format)}`}
                     </button>
                   )}
                 </>
@@ -368,7 +375,7 @@ export function DecksPage({ shareImport = false }: { shareImport?: boolean }) {
       </section>
       {deck && (
         <div className="deck-bar" aria-label="Deck summary">
-          <span className={cx('badge', size === 100 ? '' : 'badge-warn')}>{size}/100</span>
+          <span className={cx('badge', size === FORMATS[deck.format].deckSize ? '' : 'badge-warn')}>{size}/{FORMATS[deck.format].deckSize}</span>
           <span className={cx('badge', size === 0 || pending ? '' : validation.ok ? 'badge-good' : 'badge-bad')} title={validation.ok ? undefined : validation.errors.slice(0, 6).join('\n')}>{pending ? 'Checking' : size === 0 ? 'Empty' : validation.ok ? 'Valid' : `${validation.errors.length} issue${validation.errors.length === 1 ? '' : 's'}`}</span>
           {FORMATS[deck.format].brackets && <span className="badge">{deck.commanders.length && size >= 20 ? `Bracket ${validation.bracket.bracket}` : 'Bracket -'}</span>}
           <ColorPips colors={validation.colorIdentity} size="sm" />

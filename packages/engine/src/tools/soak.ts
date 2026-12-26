@@ -1,4 +1,4 @@
-// Seeded bot-vs-bot soak test: `npm run soak -w @commandery/engine -- 50 [seed]`; FORMAT=duel-commander plays Duel Commander
+// Seeded bot-vs-bot soak test: `npm run soak -w @commandery/engine -- 50 [seed]`; FORMAT=duel-commander, brawl or oathbreaker plays another format
 import type { PlayerId } from '@commandery/shared';
 import { FORMATS, DEFAULT_STOPS } from '@commandery/shared';
 import { createGame, replayGame } from '../game.js';

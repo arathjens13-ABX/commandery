@@ -162,7 +162,7 @@ function Games({ p }: { p: PlayerProfile }) {
             {plural(g.games, 'finished game')}, {g.wins} won ({share(g.wins, g.games)}).
             {tab === 'bots' && <span className="muted"> A game against bots that is left early does not count.</span>}
           </p>
-          <h2>Most played commanders</h2>
+          <h2>Most played {FORMATS[p.format].leader}s</h2>
           <ul className="pc-list">
             {g.commanders.map((c) => (
               <li key={c.names.join('|')}>

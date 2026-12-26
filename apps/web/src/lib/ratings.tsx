@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { PROVISIONAL_GAMES, RANKS, rankOf, seasonEnd, type LadderKind, type RankId, type RatingChange, type Standing, type TableSummary, type UserInfo } from '@commandery/shared';
+import { FORMATS, PROVISIONAL_GAMES, RANKS, rankOf, seasonEnd, type FormatId, type LadderKind, type RankId, type RatingChange, type Standing, type TableSummary, type UserInfo } from '@commandery/shared';
 
 export const LADDER_NAMES: Record<LadderKind, string> = { pod: 'Pods (3 or 4 players)', duel: 'Duels (2 players)' };
 
@@ -62,16 +62,20 @@ export function rankNews(c: RatingChange): string | null {
   return RANKS.indexOf(after) > RANKS.indexOf(before) ? `You moved up to ${after.name}.` : `You dropped to ${after.name}.`;
 }
 
-/** The rating beside the player's name at the top: Commander pods, else duels, else Duel Commander. All of them are in the tooltip. */
+/** The rating beside the player's name at the top: Commander pods, else duels, else the first other format with one. All of them are in the tooltip. */
 export function RankLabel({ user }: { user: UserInfo }) {
   const { pod, duel } = user.ratings.commander ?? {};
-  const duelCommander = user.ratings['duel-commander']?.duel;
-  const shown = pod ?? duel ?? duelCommander;
+  const others = (Object.keys(FORMATS) as FormatId[]).filter((f) => f !== 'commander').flatMap((f) => {
+    const { pod: p, duel: d } = user.ratings[f] ?? {};
+    const both = FORMATS[f].maxPlayers > 2; // only then does the name have to say which
+    return [{ name: `${FORMATS[f].name}${both ? ' pod' : ''} rating`, r: p }, { name: `${FORMATS[f].name}${both ? ' duel' : ''} rating`, r: d }];
+  });
+  const shown = pod ?? duel ?? others.find((o) => o.r)?.r;
   if (!shown) return null;
   const line = (name: string, r?: Standing) => (r ? `${name} ${r.rating} (${rankOf(r)?.name ?? (r.games < PROVISIONAL_GAMES ? 'provisional' : 'no rank yet this season')})` : null);
   const rank = rankOf(shown);
   return (
-    <span title={[line('Pod rating', pod), line('Duel rating', duel), line('Duel Commander rating', duelCommander)].filter(Boolean).join(', ')}>
+    <span title={[line('Pod rating', pod), line('Duel rating', duel), ...others.map((o) => line(o.name, o.r))].filter(Boolean).join(', ')}>
       {' '}
       {rank && <RankBadge rank={rank.id} size={13} />} {shown.rating}
     </span>

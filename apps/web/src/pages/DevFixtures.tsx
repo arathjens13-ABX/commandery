@@ -1,6 +1,6 @@
 // Dev harness: render the table against the orchestrator's GameView fixtures without a server.
 import { useEffect, useMemo, useState } from 'react';
-import type { CardView, GameInput, GameView, PickRule } from '@commandery/shared';
+import type { CardView, GameInput, GameView, PickRule, PlayerView } from '@commandery/shared';
 import { GameTable } from '../game/GameTable';
 import { setCardService, LocalService } from '../cards/service';
 import { useCardCache } from '../cards/store';
@@ -123,6 +123,38 @@ export function asDuel(view: GameView, locked: boolean): GameView {
     commanders: p.commanders.map((c, i) => (p.id === view.you && locked ? (i ? { ...c, locked, cost: undefined, castWait: undefined } : { ...c, timesCastFromCommandZone: 1 }) : c)),
   }));
   return { ...view, format: 'duel-commander', players };
+}
+
+/** `?oath=ready|waits|cast`: a game of Oathbreaker with my signature spell castable, waiting for my Oathbreaker, or on the stack; `&partner=1` with two of each. */
+export function asOathbreaker(view: GameView, state: string, two: boolean): GameView {
+  const me = view.players.find((p) => p.id === view.you);
+  const like = me && Object.values(view.objects).find((o) => o.isCommander && o.owner === me.id);
+  if (!me || !like) return view;
+  const objects = { ...view.objects };
+  const d = view.pending?.mine ? view.pending.decision : undefined;
+  const actions = d?.kind === 'priority' ? [...d.actions] : [];
+  const commanders: PlayerView['commanders'] = [];
+  const pairs: [walker: string, spell: string, cost: string][] = [['Chandra, Torch of Defiance', 'Lightning Bolt', '{R}'], ['Saheeli, Sublime Artificer', 'Expressive Iteration', '{U}{R}']];
+  pairs.slice(0, two ? 2 : 1).forEach(([walker, spell, cost], i) => {
+    const [w, s] = [`oath-w${i}`, `oath-s${i}`];
+    const out = state !== 'waits' && i === 0;
+    objects[w] = { ...like, id: w, name: walker, cardId: undefined, manaCost: '{2}{R}{R}', types: ['planeswalker'], typeLine: 'Legendary Planeswalker', power: undefined, toughness: undefined, loyalty: 4, zone: out ? 'battlefield' : 'command' };
+    objects[s] = { ...objects[w]!, id: s, name: spell, manaCost: cost, types: ['instant'], typeLine: 'Instant', loyalty: undefined, isCommander: false, zone: state === 'cast' && i === 0 ? 'stack' : 'command' };
+    commanders.push({ ...me.commanders[0]!, key: w, name: walker, objectId: w, zone: objects[w]!.zone, tax: 0, cost: '{2}{R}{R}', castWait: undefined });
+    commanders.push({ ...me.commanders[0]!, key: s, name: spell, objectId: s, zone: objects[s]!.zone, tax: i ? 0 : 2, cost: i ? cost : '{2}{R}', signatureOf: w, castWait: out ? undefined : 'oathbreaker' });
+    if (out && state === 'ready') actions.push({ id: `cast-${s}`, type: 'cast', label: `Cast ${spell}`, card: s, affordable: true } as (typeof actions)[number]);
+  });
+  commanders.sort((a, b) => Number(!!a.signatureOf) - Number(!!b.signatureOf));
+  const old = new Set(me.commanders.map((c) => c.objectId));
+  const command = commanders.filter((c) => c.zone === 'command').map((c) => c.objectId!);
+  const field = commanders.filter((c) => c.zone === 'battlefield').map((c) => c.objectId!);
+  const z = view.zones[me.id]!;
+  return {
+    ...view, objects, format: 'oathbreaker',
+    zones: { ...view.zones, [me.id]: { ...z, command, battlefield: [...z.battlefield.filter((id) => !old.has(id)), ...field] } },
+    players: view.players.map((p) => (p.id === me.id ? { ...p, life: 20, commanders } : { ...p, life: Math.min(20, p.life) })),
+    pending: view.pending?.mine && d?.kind === 'priority' ? { ...view.pending, decision: { ...d, actions } } : view.pending,
+  };
 }
 
 /** `?cmdr=ready|mana|timing|away`: my commander in each state, `&tax=N` with commander tax, `&partner=1` with a second commander. */
@@ -719,6 +751,7 @@ export function DevFixturesPage() {
   if (fx4 && params.get('variant')) fx4 = { ...fx4, view: withDemoVariant(fx4.view, params.get('variant')!) };
   if (fx4 && params.get('cmdr')) fx4 = { ...fx4, view: withCommander(fx4.view, params.get('cmdr')!, Number(params.get('tax') ?? 0), params.get('partner') === '1') };
   if (fx4 && params.get('duel')) fx4 = { ...fx4, view: asDuel(fx4.view, params.get('locked') === '1') };
+  if (fx4 && params.get('oath')) fx4 = { ...fx4, view: asOathbreaker(fx4.view, params.get('oath')!, params.get('partner') === '1') };
   // `&active=N`: make seat N (0 = you) the active player, to eyeball the enlarged board of the opponent whose turn it is
   if (fx4 && params.get('active')) {
     const who = fx4.view.players[Number(params.get('active'))];
