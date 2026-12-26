@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import type { ClientCard, FinishedGame, PreconDeck, TableSummary } from '@commandery/shared';
 import type { SavedDeck } from '../decks/deckOps';
-import { resolveChoice } from './deckChoice';
+import { NO_CHOICE, NO_PICK, readFormat, readPick, resolveChoice } from './deckChoice';
 import { seatMarks } from './Hall';
 import { presenceText } from './Rail';
 import { inviteUrl } from './TableRoom';
 import { coverCard } from './deckInfo';
 import { opponents } from './myGames';
 import { movePin, togglePin, usePins } from './pins';
-import { deckOfGame, deckStrip } from './quickPlay';
+import { deckOfGame, deckStrip, findSavedPrecon } from './quickPlay';
 import { seatPositions } from './visuals';
 
 const precon = (id: string): PreconDeck => ({ id, name: id, set: 'X', commanders: [`${id} cmdr`], cards: [] });
@@ -16,17 +16,47 @@ const saved = (id: string, updatedAt: number): SavedDeck => ({ id, name: id, for
 
 describe('lobby deck choice', () => {
   it('uses a ready-made deck when nothing is saved', () => {
-    const d = resolveChoice({ kind: null, savedId: null, preconId: null }, [], [precon('a'), precon('b')]);
+    const d = resolveChoice({ ...NO_CHOICE, kind: null, savedId: null, preconId: null }, [], [precon('a'), precon('b')]);
     expect(d?.kind).toBe('precon');
   });
   it('prefers the chosen saved deck, else the most recently edited one', () => {
     const decks = [saved('old', 1), saved('new', 5)];
-    expect(resolveChoice({ kind: 'saved', savedId: 'old', preconId: null }, decks, [])?.id).toBe('old');
-    expect(resolveChoice({ kind: null, savedId: 'gone', preconId: null }, decks, [])?.id).toBe('new');
+    expect(resolveChoice({ ...NO_CHOICE, kind: 'saved', savedId: 'old', preconId: null }, decks, [])?.id).toBe('old');
+    expect(resolveChoice({ ...NO_CHOICE, kind: null, savedId: 'gone', preconId: null }, decks, [])?.id).toBe('new');
   });
   it('keeps an explicit precon choice even when saved decks exist', () => {
-    const d = resolveChoice({ kind: 'precon', savedId: 'new', preconId: 'b' }, [saved('new', 5)], [precon('a'), precon('b')]);
+    const d = resolveChoice({ ...NO_CHOICE, kind: 'precon', savedId: 'new', preconId: 'b' }, [saved('new', 5)], [precon('a'), precon('b')]);
     expect(d).toMatchObject({ kind: 'precon', id: 'b' });
+  });
+});
+
+describe('a deck for each format', () => {
+  const duelReady = (id: string): PreconDeck => ({ ...precon(id), duelSwaps: [] });
+  const duel = (id: string, at: number): SavedDeck => ({ ...saved(id, at), format: 'duel-commander' });
+  it('offers only decks of the format, and remembers the choice of each', () => {
+    const decks = [saved('c', 1), duel('d1', 2), duel('d2', 3)];
+    const st = { ...NO_CHOICE, kind: 'saved' as const, savedId: 'c', duel: { kind: 'saved' as const, savedId: 'd1', preconId: null } };
+    expect(resolveChoice(st, decks, [])?.id).toBe('c');
+    expect(resolveChoice(st, decks, [], 'duel-commander')?.id).toBe('d1');
+    expect(resolveChoice({ ...st, format: 'duel-commander' }, decks, [])?.id).toBe('d1');
+    expect(resolveChoice({ ...st, savedId: 'd1' }, decks, [])?.id).toBe('c');
+  });
+  it('without a Duel deck of your own, takes a ready-made one that can be played there', () => {
+    const st = { ...NO_CHOICE, format: 'duel-commander' as const };
+    expect(resolveChoice(st, [saved('c', 1)], [precon('a'), duelReady('b')])).toMatchObject({ kind: 'precon', id: 'b' });
+    expect(resolveChoice(st, [saved('c', 1)], [precon('a')])).toBeNull();
+  });
+  it('reads stored choices that are older or broken', () => {
+    expect(readPick(null)).toEqual(NO_PICK);
+    expect(readPick({ kind: 'x', savedId: 3, preconId: 'p' })).toEqual({ kind: null, savedId: null, preconId: 'p' });
+    expect([readFormat('duel-commander'), readFormat('modern'), readFormat(null), readFormat('toString')]).toEqual(['duel-commander', 'commander', 'commander', 'commander']);
+  });
+  it('knows its saved copy of a ready-made deck by its Duel version', () => {
+    const p: PreconDeck = { ...precon('a'), cards: [{ name: 'Sol Ring', count: 1 }], duelSwaps: [{ out: 'Sol Ring', in: 'Mind Stone' }] };
+    const own = { ...saved('1', 1), commanders: p.commanders, cards: p.cards }, ownDuel = { ...duel('2', 1), commanders: p.commanders, cards: [{ name: 'Mind Stone', count: 1 }] };
+    expect(findSavedPrecon([ownDuel, own], p)?.id).toBe('1');
+    expect(findSavedPrecon([own, ownDuel], p, 'duel-commander')?.id).toBe('2');
+    expect(findSavedPrecon([own], p, 'duel-commander')).toBeUndefined();
   });
 });
 

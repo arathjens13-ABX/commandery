@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { ColorPips } from '../components/ManaCost';
 import { artFocus, artPosition } from '../cards/artFocus';
 import { artCropUrl, useImageHealth, useImageSet } from '../cards/images';
-import type { ClientCard, PreconDeck } from '@commandery/shared';
+import { FORMATS, type ClientCard, type PreconDeck } from '@commandery/shared';
 import { choosePrecon, useLobbyDeck } from './deckChoice';
 import { identityOf, useCommanderCards } from './visuals';
 
@@ -25,7 +25,7 @@ function Art({ card }: { card?: ClientCard }) {
   );
 }
 
-function Starter({ deck, blurb, on }: { deck: PreconDeck; blurb: string; on: boolean }) {
+function Starter({ deck, blurb, on, onPick }: { deck: PreconDeck; blurb: string; on: boolean; onPick(id: string): void }) {
   const [card] = useCommanderCards(deck.commanders.slice(0, 1));
   return (
     <button
@@ -33,7 +33,7 @@ function Starter({ deck, blurb, on }: { deck: PreconDeck; blurb: string; on: boo
       className="pick"
       aria-pressed={on}
       onClick={() => {
-        choosePrecon(deck.id);
+        onPick(deck.id);
         document.querySelector('.lobby-hero')?.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
       }}
     >
@@ -45,19 +45,20 @@ function Starter({ deck, blurb, on }: { deck: PreconDeck; blurb: string; on: boo
 }
 
 export function StarterDecks() {
-  const { deck, precons } = useLobbyDeck();
+  const { deck, precons, format } = useLobbyDeck();
   const picks = STARTERS.flatMap(([id, blurb]) => precons.filter((p) => p.id === id).map((p) => ({ p, blurb })));
+  const pick = (id: string) => choosePrecon(id, format);
   if (!picks.length) return null;
   return (
     <section aria-labelledby="starters-title">
       <div className="section-head">
         <h2 id="starters-title">Good decks to start with</h2>
-        <Link to="/formats">How Commander works</Link>
+        <Link to={format === 'commander' ? '/formats' : `/formats#${format}`}>How {FORMATS[format].name} works</Link>
       </div>
       <p className="picks-intro muted">Commander in your browser, free, with the rules enforced for you. Pick a deck and play the bots.</p>
       <div className="picks">
         {picks.map(({ p, blurb }) => (
-          <Starter key={p.id} deck={p} blurb={blurb} on={deck?.kind === 'precon' && deck.id === p.id} />
+          <Starter key={p.id} deck={p} blurb={blurb} onPick={pick} on={deck?.kind === 'precon' && deck.id === p.id} />
         ))}
       </div>
     </section>

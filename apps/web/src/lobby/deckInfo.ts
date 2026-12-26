@@ -1,9 +1,8 @@
 // What the lobby's deck bar says about each deck besides its name: the bracket, and which picture tells it apart.
 import { useEffect, useMemo } from 'react';
-import { normalizeName, validateDeck, type ClientCard, type DeckList, type PreconDeck } from '@commandery/shared';
+import { FORMATS, normalizeName, preconToDeck, validateDeck, type ClientCard, type DeckList, type FormatId, type PreconDeck } from '@commandery/shared';
 import { cacheLookup, useCardCache } from '../cards/store';
 import { deckSize, toDeckList, type SavedDeck } from '../decks/deckOps';
-import { preconToDeck } from '../decks/ImportExport';
 import { useBrackets } from '../lib/data';
 import { findSavedPrecon, pinKey, type StripDeck } from './quickPlay';
 
@@ -36,7 +35,7 @@ interface Entry {
 /** Worked out once per version of a deck: it takes the data of all its cards. */
 const brackets = new Map<string, number>();
 
-export function useDeckInfo(items: StripDeck[], decks: SavedDeck[], precons: PreconDeck[], start: boolean): (d: StripDeck) => DeckInfo {
+export function useDeckInfo(items: StripDeck[], decks: SavedDeck[], precons: PreconDeck[], format: FormatId, start: boolean): (d: StripDeck) => DeckInfo {
   const rev = useCardCache((s) => s.rev);
   const rules = useBrackets().data;
   const entries = useMemo(
@@ -44,10 +43,11 @@ export function useDeckInfo(items: StripDeck[], decks: SavedDeck[], precons: Pre
       items.flatMap((d): Entry[] => {
         const saved = d.kind === 'saved' ? decks.find((x) => x.id === d.id) : undefined;
         const precon = d.kind === 'precon' ? precons.find((x) => x.id === d.id) : undefined;
-        if (saved) return [{ d, key: `${pinKey(d)}:${saved.updatedAt}`, list: toDeckList(saved), stock: precons.some((p) => findSavedPrecon([saved], p)) }];
-        return precon ? [{ d, key: pinKey(d), list: preconToDeck(precon), stock: true }] : [];
+        if (saved) return [{ d, key: `${pinKey(d)}:${saved.updatedAt}`, list: toDeckList(saved), stock: precons.some((p) => findSavedPrecon([saved], p, format)) }];
+        const list = precon && preconToDeck(precon, format);
+        return list ? [{ d, key: `${pinKey(d)}:${format}`, list, stock: true }] : [];
       }),
-    [items, decks, precons],
+    [items, decks, precons, format],
   );
   useEffect(() => {
     if (start) void useCardCache.getState().ensureNames(entries.flatMap((e) => [...e.list.commanders, ...e.list.cards.map((c) => c.name)]));
@@ -58,7 +58,7 @@ export function useDeckInfo(items: StripDeck[], decks: SavedDeck[], precons: Pre
     const lookup = cacheLookup();
     const loaded = (e: Entry) => [...e.list.commanders, ...e.list.cards.map((c) => c.name)].every((n) => byName[normalizeName(n)] || missing[normalizeName(n)]);
     for (const e of entries) {
-      if (!brackets.has(e.key) && rules && deckSize(e.list) >= 20 && loaded(e)) brackets.set(e.key, validateDeck(e.list, lookup, rules).bracket.bracket);
+      if (FORMATS[e.list.format].brackets && !brackets.has(e.key) && rules && deckSize(e.list) >= 20 && loaded(e)) brackets.set(e.key, validateDeck(e.list, lookup, rules).bracket.bracket);
       out.set(pinKey(e.d), { bracket: brackets.get(e.key) });
     }
     // decks led by the same commander: one keeps the picture, the others show another of their cards

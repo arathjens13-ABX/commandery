@@ -1,8 +1,7 @@
 // Network actions shared by the lobby and the deck page: one-click "Play vs 3 bots", queue, open table.
-import type { BotLevel, DeckList, GameVariant, TableSummary } from '@commandery/shared';
+import { FORMATS, type BotLevel, type DeckList, type FormatId, type GameVariant, type TableSummary } from '@commandery/shared';
 import { conn } from '../net/socket';
 import { useToasts } from '../net/stores';
-import { setItem } from '../lib/storage';
 import { botLevel } from './botLevel';
 
 export const LOBBY_DECK_KEY = 'commandery.lobbyDeck';
@@ -20,11 +19,12 @@ export interface BotSeat {
 
 /** Create an unrated table, fill it with bots, ready up and start. The game view opens through the usual gameStart handling.
  *  Without a deck it is a random battle: the server deals everyone, you included, a random ready-made deck.
+ *  The deck's format is the game's; a random battle is played in `format`.
  *  `bots` is how many bots of the chosen level to add, or the exact seats to bring back. */
-export async function playVsBots(deck: DeckList | null, bots: number | BotSeat[] = 3, title = 'Practice game', variant?: GameVariant): Promise<boolean> {
-  const seats: BotSeat[] = typeof bots === 'number' ? Array.from({ length: bots }, () => ({})) : bots;
+export async function playVsBots(deck: DeckList | null, bots: number | BotSeat[] = 3, title = 'Practice game', variant?: GameVariant, format: FormatId = deck?.format ?? 'commander'): Promise<boolean> {
+  const seats: BotSeat[] = typeof bots === 'number' ? Array.from({ length: Math.min(bots, FORMATS[format].maxPlayers - 1) }, () => ({})) : bots;
   try {
-    const created = await conn.request<{ t: 'table'; table: TableSummary }>({ t: 'createTable', format: 'commander', title, maxPlayers: seats.length + 1, bracket: null, rated: false, ...(deck ? { deck } : { randomDecks: true }), practice: true, ...(variant ? { variant } : {}) });
+    const created = await conn.request<{ t: 'table'; table: TableSummary }>({ t: 'createTable', format, title, maxPlayers: seats.length + 1, bracket: null, rated: false, ...(deck ? { deck } : { randomDecks: true }), practice: true, ...(variant ? { variant } : {}) });
     const id = created.table.id;
     for (const s of seats) {
       const add = (preconId?: string) => conn.request({ t: 'addBot', tableId: id, level: s.level ?? botLevel(), ...(preconId ? { preconId } : {}) });
@@ -50,9 +50,9 @@ export async function fillWithBots(table: TableSummary, readyHost = true): Promi
   }
 }
 
-export async function joinQueue(deck: DeckList, podSize = 4, bracket: 1 | 2 | 3 | 4 | 5 | null = null): Promise<boolean> {
+export async function joinQueue(deck: DeckList, podSize = FORMATS[deck.format].maxPlayers, bracket: 1 | 2 | 3 | 4 | 5 | null = null): Promise<boolean> {
   try {
-    await conn.request({ t: 'queue', format: 'commander', podSize, bracket, deck });
+    await conn.request({ t: 'queue', format: deck.format, podSize, bracket, deck });
     return true;
   } catch (e) {
     return fail(e);
@@ -61,17 +61,11 @@ export async function joinQueue(deck: DeckList, podSize = 4, bracket: 1 | 2 | 3 
 
 export async function openTable(deck: DeckList, title?: string, unlisted = false): Promise<boolean> {
   try {
-    await conn.request({ t: 'createTable', format: 'commander', title, maxPlayers: 4, bracket: null, rated: false, deck, unlisted });
+    await conn.request({ t: 'createTable', format: deck.format, title, maxPlayers: FORMATS[deck.format].maxPlayers, bracket: null, rated: false, deck, unlisted });
     return true;
   } catch (e) {
     return fail(e);
   }
-}
-
-/** Make a saved deck the lobby's deck (from the Decks page "Play this deck"). */
-export function rememberLobbyDeck(id: string): void {
-  setItem(LOBBY_DECK_KEY, id);
-  setItem('commandery.lobbyPickKind', 'saved');
 }
 
 /** "What happens at 60 s" copy for the queue panel (kept in one place so the lobby and tests agree). */

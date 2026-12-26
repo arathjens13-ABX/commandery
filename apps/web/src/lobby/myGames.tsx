@@ -1,7 +1,7 @@
 // Your finished games: "Your last games" in the lobby and the list on the Replays page.
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import type { FinishedGame, ServerMsg } from '@commandery/shared';
+import { FORMATS, type FinishedGame, type ServerMsg } from '@commandery/shared';
 import { useDeckViewer } from '../components/GameDecks';
 import { DownloadReplay } from '../components/ReplayButtons';
 import { conn } from '../net/socket';
@@ -66,8 +66,8 @@ function PlayAgain({ g }: { g: FinishedGame }) {
   const [starting, setStarting] = useState(false);
   const me = g.players.find((p) => p.you);
   const bots = g.players.filter((p) => p.bot);
-  if (!me || g.format !== 'commander' || bots.length !== g.players.length - 1 || !bots.length) return null;
-  const deck = deckOfGame(decks, precons ?? [], me.deck, me.commanders);
+  if (!me || bots.length !== g.players.length - 1 || !bots.length) return null;
+  const deck = deckOfGame(decks.filter((d) => d.format === g.format), (precons ?? []).filter((p) => g.format === 'commander' || p.duelSwaps), me.deck, me.commanders);
   if (!deck) return null;
   return (
     <button
@@ -76,8 +76,8 @@ function PlayAgain({ g }: { g: FinishedGame }) {
       title={busy ?? 'A new game against the same bots, with the same decks'}
       onClick={async () => {
         if (deck.kind === 'saved') chooseSaved(deck.id);
-        else choosePrecon(deck.id);
-        const list = takeDeck(currentLobbyDeck(precons ?? []));
+        else choosePrecon(deck.id, g.format);
+        const list = takeDeck(currentLobbyDeck(precons ?? [], g.format), g.format);
         if (!list) return;
         setStarting(true);
         await playVsBots(list, bots.map(({ preconId, level }) => ({ preconId, level })), g.variant ? `${VARIANT_INFO[g.variant].name} practice` : undefined, g.variant);
@@ -94,7 +94,7 @@ export function MyGameRow({ g, download }: { g: FinishedGame; download?: boolean
   const leaders = me?.commanders.join(' and ') ?? '';
   const decks = useDeckViewer(g.gameId);
   const won = !g.abandoned && !!me && g.winner === me.id;
-  const versus = `vs ${opponents(g)}${g.variant ? `, ${VARIANT_INFO[g.variant].name}` : ''}`;
+  const versus = `vs ${opponents(g)}${g.format === 'commander' ? '' : `, ${FORMATS[g.format].name}`}${g.variant ? `, ${VARIANT_INFO[g.variant].name}` : ''}`;
   return (
     <li className="table-row my-game">
       <span className="tr-seats" role="img" aria-label={g.players.map((p) => `${p.name} with ${p.commanders.join(' and ')}`).join(', ')}>

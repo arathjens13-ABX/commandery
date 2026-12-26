@@ -1,4 +1,5 @@
 // Right-hand rail: challenges, who is online, and chat.
+import { FORMATS } from '@commandery/shared';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ChatPanel } from '../game/Panels';
@@ -9,28 +10,36 @@ import { useLobby, useSession, useToasts } from '../net/stores';
 import { useLobbyDeck } from './deckChoice';
 import { call } from './PlayModes';
 
+type Incoming = ReturnType<typeof useLobby.getState>['challengesIn'][number];
+function ChallengeIn({ c }: { c: Incoming }) {
+  const { deck, take } = useLobbyDeck(c.format);
+  return (
+    <div className="challenge challenge-in">
+      <span className="grow">
+        <strong>{c.from}</strong> challenges you to a {FORMATS[c.format].maxPlayers > 2 ? `1-on-1 ${FORMATS[c.format].name}` : FORMATS[c.format].name} game.
+        {deck && <span className="small muted"> You would play {deck.name}.</span>}
+      </span>
+      <span className="row gap">
+        <button className="btn btn-sm btn-primary" disabled={!deck} onClick={() => void call({ t: 'challengeReply', challengeId: c.challengeId, accept: true, deck: take() ?? undefined })}>
+          Accept
+        </button>
+        <button className="btn btn-sm" onClick={() => void call({ t: 'challengeReply', challengeId: c.challengeId, accept: false })}>
+          Decline
+        </button>
+      </span>
+    </div>
+  );
+}
+
 function Challenges() {
   const inc = useLobby((s) => s.challengesIn);
   const out = useLobby((s) => s.challengesOut);
-  const { deck, take } = useLobbyDeck();
   if (!inc.length && !out.length) return null;
   return (
     <div className="rail-block challenges">
       <h2 className="rail-title">Challenges</h2>
       {inc.map((c) => (
-        <div key={c.challengeId} className="challenge challenge-in">
-          <span className="grow">
-            <strong>{c.from}</strong> challenges you to a {c.format} duel
-          </span>
-          <span className="row gap">
-            <button className="btn btn-sm btn-primary" disabled={!deck} onClick={() => void call({ t: 'challengeReply', challengeId: c.challengeId, accept: true, deck: take() ?? undefined })}>
-              Accept
-            </button>
-            <button className="btn btn-sm" onClick={() => void call({ t: 'challengeReply', challengeId: c.challengeId, accept: false })}>
-              Decline
-            </button>
-          </span>
-        </div>
+        <ChallengeIn key={c.challengeId} c={c} />
       ))}
       {out.map((c) => (
         <div key={c.challengeId} className="challenge">
@@ -62,7 +71,7 @@ function Players({ onPm }: { onPm(name: string): void }) {
   const tables = useLobby((s) => s.tables);
   const seated = new Set(tables.filter((t) => t.status === 'open').flatMap((t) => t.players.filter((p) => !p.bot).map((p) => p.id)));
   const me = useSession((s) => s.user);
-  const { deck, take } = useLobbyDeck();
+  const { deck, take, format } = useLobbyDeck();
   const [sel, setSel] = useState<string | null>(null);
   const sorted = [...users].sort((a, b) => (a.name === me?.name ? -1 : b.name === me?.name ? 1 : a.status === b.status ? a.name.localeCompare(b.name) : a.status === 'idle' ? -1 : 1));
   const alone = !!me && users.length === 1 && users[0]!.name === me.name && online <= 1;
@@ -107,10 +116,10 @@ function Players({ onPm }: { onPm(name: string): void }) {
                       <button
                         className="btn btn-xs btn-primary"
                         disabled={!deck || u.status !== 'idle'}
-                        title={u.status !== 'idle' ? `${u.name} is busy` : 'A 1-on-1 Commander game'}
+                        title={u.status !== 'idle' ? `${u.name} is busy` : `A 1-on-1 ${FORMATS[format].name} game`}
                         onClick={() => {
                           const list = take();
-                          if (list) void call({ t: 'challenge', to: u.name, format: 'commander', deck: list });
+                          if (list) void call({ t: 'challenge', to: u.name, format, deck: list });
                         }}
                       >
                         Challenge

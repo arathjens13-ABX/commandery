@@ -1,7 +1,7 @@
 // "War Table" pieces: phase bar, portrait, life orb, the fanned hand, the mana pool, side-panel buttons and table themes.
 // The seats and the stack / feed lane are in LaneTable.tsx.
 import { type CSSProperties, type ReactNode } from 'react';
-import type { GameView, ObjectId, PlayerView } from '@commandery/shared';
+import { FORMATS, type GameView, type ObjectId, type PlayerView } from '@commandery/shared';
 import { artFocus, faceBackground } from '../cards/artFocus';
 import { useImageSet } from '../cards/images';
 import { TABLE_THEMES, useSettings, type TableTheme } from '../lib/settings';
@@ -14,7 +14,6 @@ import { stormCount } from './Trackers';
 import { useLifeShown } from './HitFx';
 
 const MANA_KEYS = ['W', 'U', 'B', 'R', 'G', 'C'] as const;
-const STARTING_LIFE = 40;
 
 /** Phase steps shown on the bar (untap and cleanup never hold priority). */
 const BAR_STEPS = STEP_ORDER.filter((s) => s !== 'cleanup' && s !== 'untap');
@@ -106,8 +105,8 @@ export function LifeOrb({ p, big }: { p: PlayerView; big?: boolean }) {
   const g = useGame();
   const delta = g.lifeDelta[p.id];
   const life = useLifeShown(p);
-  const frac = Math.max(0, Math.min(1, life / STARTING_LIFE));
-  const low = life <= 10;
+  const frac = Math.max(0, Math.min(1, life / FORMATS[g.view.format].startingLife));
+  const low = life <= FORMATS[g.view.format].startingLife / 4;
   return (
     <div className={cx('wt-life', big && 'wt-life-big', low && 'wt-life-low')} style={{ ['--frac' as string]: `${frac * 100}%` }} title="Life total (right-click the mat for tools)">
       <span className="wt-life-n">{life}</span>

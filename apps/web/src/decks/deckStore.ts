@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { DeckList, FormatId } from '@commandery/shared';
+import { applySwaps, type CardSwap, type FormatId } from '@commandery/shared';
 import { loadJSON, onOtherTab, saveJSON } from '../lib/storage';
 import { uid } from '../lib/util';
 import { addCard, autoNameAfterCommander, defaultDeckName, readDeck, removeCard, removeCommander, sanitizeDeckName, setCardCount, setCommander, uniqueDeckName, type ImportedDeck, type SavedDeck } from './deckOps';
@@ -19,6 +19,9 @@ interface DeckState {
   replace(id: string, list: ImportedDeck): void;
   /** metadata only: does not change "last edited" */
   setCheck(id: string, check: SavedDeck['check']): void;
+  setFormat(id: string, format: FormatId): void;
+  /** exchange cards one for one, keeping their categories */
+  swapCards(id: string, swaps: CardSwap[]): void;
   setFolder(id: string, folder: string): void;
   setCompanion(id: string, name: string | null): void;
   dismissSkipped(id: string, name: string): void;
@@ -141,6 +144,12 @@ export const useDecks = create<DeckState>((set, get) => {
         save(decks, get().currentId);
       }
       return n;
+    },
+    setFormat(id, format) {
+      update(id, (d) => (d.format === format ? d : { ...d, format, check: undefined }));
+    },
+    swapCards(id, swaps) {
+      update(id, (d) => ({ ...d, cards: applySwaps(d.cards, swaps), check: undefined }));
     },
     setFolder(id, folder) {
       quiet(id, (d) => ({ ...d, folder: folder.trim() || undefined }));

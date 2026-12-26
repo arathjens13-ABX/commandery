@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
-import type { MetaGames, MetaStats, UsageRow } from '@commandery/shared';
+import { FORMATS, type FormatId, type MetaGames, type MetaStats, type UsageRow } from '@commandery/shared';
 import { Link } from 'react-router-dom';
 import { conn } from '../net/socket';
 import { useSession } from '../net/stores';
 import { cx } from '../lib/util';
+import { FormatPicker } from '../components/FormatPicker';
+import { useDeckChoice } from '../lobby/deckChoice';
 
 type SortKey = 'name' | 'games' | 'usagePct' | 'winPct' | 'winDeltaPts' | 'tier';
 
@@ -15,7 +17,9 @@ export function TierBadge({ tier }: { tier?: string }) {
 export function TiersPage() {
   const connState = useSession((s) => s.conn);
   const [period, setPeriod] = useState('all');
-  const [bracket, setBracket] = useState<number | null>(null);
+  const [format, setFormat] = useState<FormatId>(() => useDeckChoice.getState().format);
+  const [bracketPick, setBracket] = useState<number | null>(null);
+  const bracket = FORMATS[format].brackets ? bracketPick : null;
   const [games, setGames] = useState<MetaGames>('people');
   const [stats, setStats] = useState<MetaStats | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -27,14 +31,14 @@ export function TiersPage() {
     if (connState !== 'open') return;
     let live = true;
     setErr(null);
-    conn.request<{ t: 'meta'; stats: MetaStats }>({ t: 'getMeta', format: 'commander', period, bracket, games }).then(
+    conn.request<{ t: 'meta'; stats: MetaStats }>({ t: 'getMeta', format, period, bracket, games }).then(
       (m) => live && setStats(m.stats),
       (e) => live && setErr(String(e.message ?? e)),
     );
     return () => {
       live = false;
     };
-  }, [connState, period, bracket, games]);
+  }, [connState, format, period, bracket, games]);
 
   const rows = useMemo<UsageRow[]>(() => {
     const src = tab === 'cards' ? (stats?.cards ?? []) : (stats?.commanders ?? []);
@@ -54,6 +58,7 @@ export function TiersPage() {
   return (
     <div className="page">
       <h1>Meta and tiers</h1>
+      <FormatPicker className="page-format" value={format} onChange={setFormat} />
       {stats?.simulated && <div className="banner banner-warn">Simulated data: these numbers come from bot-vs-bot games used to seed the site, not from real players.</div>}
       {stats?.games === 'bots' && !stats.simulated && <div className="banner">Games with at least one bot. Bots play some decks better than others, and a bot game that every person leaves early is not counted, so these win rates say little about play between people.</div>}
       {connState !== 'open' && <div className="banner banner-warn">Connect to the server to load stats.</div>}
@@ -77,7 +82,7 @@ export function TiersPage() {
           Period
           <input className="input" aria-label="Period" style={{ width: 110 }} value={period} onChange={(e) => setPeriod(e.target.value.trim() || 'all')} placeholder="all or YYYY-MM" />
         </label>
-        <label className="row gap small">
+        {FORMATS[format].brackets && <label className="row gap small">
           Bracket
           <select className="input" aria-label="Bracket" value={bracket ?? ''} onChange={(e) => setBracket(e.target.value === '' ? null : Number(e.target.value))}>
             <option value="">All</option>
@@ -87,7 +92,7 @@ export function TiersPage() {
               </option>
             ))}
           </select>
-        </label>
+        </label>}
         {tab !== 'colors' && <input className="input" aria-label="Filter by name" placeholder="Filter by name..." value={q} onChange={(e) => setQ(e.target.value)} />}
         {stats && (
           <span className="muted small">
@@ -151,7 +156,7 @@ export function TiersPage() {
                     <strong>No data for these filters yet.</strong>
                     <p className="muted small">
                       Tiers are built from finished games {games === 'people' ? 'between people' : 'with bots'} on this server. A commander is ranked once it has at least 10 games
-                      {stats && stats.commanders.length ? `; the most played so far has ${Math.max(...stats.commanders.map((c) => c.games))} of 10` : ''}. Try clearing the bracket or period filter, or play a game to add to the data.
+                      {stats && stats.commanders.length ? `; the most played so far has ${Math.max(...stats.commanders.map((c) => c.games))} of 10` : ''}. Try clearing the {FORMATS[format].brackets ? 'bracket or period' : 'period'} filter, or play a game to add to the data.
                     </p>
                     <div className="row gap wrap">
                       <Link className="btn btn-primary" to="/">

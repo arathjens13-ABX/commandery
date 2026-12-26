@@ -8,6 +8,7 @@ describe('validation messages', () => {
     expect(issueKind('Sol Ring: 2 copies (Commander is singleton).')).toBe('copies');
     expect(issueKind('Lightning Bolt (R) has color identity outside the commander\'s (WUBG): R.')).toBe('identity');
     expect(issueKind('Mana Crypt is banned in Commander.')).toBe('legality');
+    expect(issueKind('Edgar Markov is banned as a commander in Duel Commander.')).toBe('commander');
     expect(issueKind('Sol Ring cannot be a commander.')).toBe('commander');
     expect(issueKind('No commander chosen.')).toBe('commander');
   });

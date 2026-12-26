@@ -1,15 +1,20 @@
 import { useEffect, useState } from 'react';
-import { LADDER_KINDS, PROVISIONAL_GAMES, rankOf, REPEAT_WINDOW_DAYS, type LadderKind, type LadderRow, type ServerMsg } from '@commandery/shared';
+import { FORMATS, LADDER_KINDS, PROVISIONAL_GAMES, rankOf, REPEAT_WINDOW_DAYS, type FormatId, type LadderKind, type LadderRow, type ServerMsg } from '@commandery/shared';
 import { Link } from 'react-router-dom';
 import { conn } from '../net/socket';
 import { useSession } from '../net/stores';
 import { cx } from '../lib/util';
 import { LADDER_NAMES, PlayerLink, RankBadge, seasonLastDay } from '../lib/ratings';
+import { FormatPicker } from '../components/FormatPicker';
+import { useDeckChoice } from '../lobby/deckChoice';
 import { FindPlayer } from './Player';
 
 export function LadderPage() {
   const connState = useSession((s) => s.conn);
-  const [kind, setKind] = useState<LadderKind>('pod');
+  const [format, setFormat] = useState<FormatId>(() => useDeckChoice.getState().format);
+  const [kindPick, setKind] = useState<LadderKind>('pod');
+  const duelOnly = FORMATS[format].maxPlayers === 2;
+  const kind = duelOnly ? 'duel' : kindPick;
   const me = useSession((s) => s.user?.id);
   /** null = the running one */
   const [season, setSeason] = useState<number | null>(null);
@@ -21,17 +26,18 @@ export function LadderPage() {
     let live = true;
     setErr(null);
     setRows(null);
-    conn.request<Extract<ServerMsg, { t: 'ladder' }>>({ t: 'getLadder', format: 'commander', kind, ...(season ? { season } : {}) }).then(
+    conn.request<Extract<ServerMsg, { t: 'ladder' }>>({ t: 'getLadder', format, kind, ...(season ? { season } : {}) }).then(
       (m) => live && (setRows(m.rows), setCurrent(m.current)),
       (e) => live && setErr(String(e.message ?? e)),
     );
     return () => {
       live = false;
     };
-  }, [connState, kind, season]);
+  }, [connState, format, kind, season]);
   return (
     <div className="page">
-      <h1>Commander ladder</h1>
+      <h1>{FORMATS[format].name} ladder</h1>
+      <FormatPicker className="page-format" value={format} onChange={setFormat} />
       <p className="muted">Elo ratings from rated games between people with an account. Everyone starts at 1000. Playing the same people again within {REPEAT_WINDOW_DAYS} days counts less and less. <Link to="/formats#rated-games">How rating works</Link></p>
       <div className="row gap wrap ladder-bar">
         {current !== null && current > 1 && (
@@ -47,13 +53,13 @@ export function LadderPage() {
         <span className="grow" />
         <FindPlayer />
       </div>
-      <div className="tabs" style={{ marginBottom: 8 }}>
+      {!duelOnly && <div className="tabs" style={{ marginBottom: 8 }}>
         {LADDER_KINDS.map((k) => (
           <button key={k} className={cx('tab', kind === k && 'tab-on')} aria-pressed={kind === k} onClick={() => setKind(k)}>
             {LADDER_NAMES[k]}
           </button>
         ))}
-      </div>
+      </div>}
       {err && <div className="error-box">{err}</div>}
       {connState !== 'open' && <div className="banner banner-warn">Connect to the server to load the ladder.</div>}
       {rows && (
@@ -99,7 +105,7 @@ export function LadderPage() {
                   <div className="empty-cta">
                     <strong>{season ? 'Nobody played a rated game here that season.' : `No rated ${kind === 'duel' ? 'duels' : 'pods'} this season yet. Be the first on this ladder.`}</strong>
                     <p className="muted small">
-                      Use Find a pod{kind === 'duel' ? ' with 2 players' : ''}, or host a rated table that anyone can join. Private tables and games with bots are casual. Guests are not ranked: use Sign in at the top of the page to make an account first.
+                      {duelOnly ? `Pick ${FORMATS[format].name} in the lobby and use Find an opponent` : `Use Find a pod${kind === 'duel' ? ' with 2 players' : ''}`}, or host a rated table that anyone can join. Private tables and games with bots are casual. Guests are not ranked: use Sign in at the top of the page to make an account first.
                     </p>
                     <div className="row gap wrap">
                       <Link className="btn btn-primary" to="/">

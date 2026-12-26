@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { normalizeName, type ClientCard, type Color } from '@commandery/shared';
+import { bannedAsCommander, FORMATS, normalizeName, type ClientCard, type Color } from '@commandery/shared';
 import { useCardCache } from '../cards/store';
 import { CardSearch } from '../components/CardSearch';
 import { askText, confirmDialog } from '../components/Dialogs';
 import { Modal } from '../components/Modal';
 import { ColorPips } from '../components/ManaCost';
 import { DeckHero } from '../components/DeckHero';
+import { FormatSelect } from '../components/FormatPicker';
+import { makeDuelVersion } from '../decks/duelVersion';
 import { DeckPanel } from '../decks/DeckPanel';
 import { copyShareLink, ExportDialog, ImportDialog } from '../decks/ImportExport';
 import { PlayDeckDialog } from '../decks/PlayDeckDialog';
@@ -114,7 +116,7 @@ export function DecksPage({ shareImport = false }: { shareImport?: boolean }) {
     if (!deck) return;
     if (deck.commanders.some((n) => n.toLowerCase() === c.name.toLowerCase())) return toast(`${c.name} is already your commander`);
     store.addCard(deck.id, c.name, 1, c.maxCopies);
-    if (countOf(deck, c.name) >= c.maxCopies && c.maxCopies < 999) toast(`Only ${c.maxCopies} copy allowed in a Commander deck`);
+    if (countOf(deck, c.name) >= c.maxCopies && c.maxCopies < 999) toast(`Only ${c.maxCopies} copy allowed in a ${FORMATS[deck.format].name} deck`);
   };
 
   /** Set / pair / replace the commander, telling the user what happened and offering Undo when something was replaced. */
@@ -149,7 +151,7 @@ export function DecksPage({ shareImport = false }: { shareImport?: boolean }) {
     <div className="decks-page bleed" data-tab={tab}>
       <h1 className="sr-only">Deck builder</h1>
       {deck && (
-        <DeckHero slim className="decks-hero" name={deck.name} commanders={deck.commanders} cards={heroCards} identity={identityOf(deck)} meta={<span>{size} cards</span>}>
+        <DeckHero slim className="decks-hero" name={deck.name} commanders={deck.commanders} cards={heroCards} identity={identityOf(deck)} meta={<span>{size} cards{deck.format !== 'commander' && `, ${FORMATS[deck.format].name}`}</span>}>
           <div className="play-row">
             <button className="btn btn-primary" onClick={() => setDlg('play')} disabled={size < 2} title={size < 2 ? 'Add a commander and some cards first' : 'Play this deck against bots, find players, or open a table'}>
               Play this deck
@@ -222,8 +224,8 @@ export function DecksPage({ shareImport = false }: { shareImport?: boolean }) {
                   <span
                     className={cx('vdot', live ? (live.ok ? 'ok' : 'bad') : 'unk')}
                     role="img"
-                    aria-label={live ? (live.ok ? 'Valid Commander deck' : 'Not valid') : 'Not checked yet'}
-                    title={live ? (live.ok ? 'Valid Commander deck' : `Not valid${'errors' in (d.check ?? {}) && d.id !== store.currentId ? ` (${d.check!.errors} issues)` : ''}`) : 'Not checked yet - open the deck'}
+                    aria-label={live ? (live.ok ? `Valid ${FORMATS[d.format].name} deck` : 'Not valid') : 'Not checked yet'}
+                    title={live ? (live.ok ? `Valid ${FORMATS[d.format].name} deck` : `Not valid${'errors' in (d.check ?? {}) && d.id !== store.currentId ? ` (${d.check!.errors} issues)` : ''}`) : 'Not checked yet - open the deck'}
                   />
                 </div>
                 <div className="di-mid small">
@@ -232,6 +234,7 @@ export function DecksPage({ shareImport = false }: { shareImport?: boolean }) {
                 </div>
                 <div className="di-bot muted small">
                   <span className={cx(n !== 100 && 'warn-text')}>{n}/100</span> · {timeAgo(d.updatedAt)}
+                  {d.format !== 'commander' && ` · ${FORMATS[d.format].name}`}
                   {d.folder ? ` · ${d.folder}` : ''}
                 </div>
               </li>
@@ -242,6 +245,15 @@ export function DecksPage({ shareImport = false }: { shareImport?: boolean }) {
         </ul>
         {deck && (
           <div className="row gap wrap">
+            <label className="row gap small deck-format">
+              Format
+              <FormatSelect className="input input-sm" value={deck.format} onChange={(f) => store.setFormat(deck.id, f)} />
+            </label>
+            {deck.format === 'commander' && size > 1 && (
+              <button className="btn btn-sm" onClick={() => void makeDuelVersion(deck)} title="A copy for Duel Commander, with the cards that are banned there exchanged. This deck stays as it is.">
+                Make a Duel version
+              </button>
+            )}
             <button
               className="btn btn-sm"
               onClick={async () => {
@@ -303,6 +315,7 @@ export function DecksPage({ shareImport = false }: { shareImport?: boolean }) {
           <CardSearch
             storageKey="commandery.search.deck"
             identity={identity}
+            format={deck.format}
             injectText={inject}
             needsCommander={deck.commanders.length === 0}
             onCommander={(c) => setCmdr(c.name)}
@@ -323,7 +336,7 @@ export function DecksPage({ shareImport = false }: { shareImport?: boolean }) {
                       +10
                     </button>
                   )}
-                  {c.canBeCommander && (
+                  {c.canBeCommander && !bannedAsCommander(c, deck.format) && (
                     <button className="btn btn-xs" title={partner ? `Add as ${first}'s partner` : 'Set as commander'} onClick={() => setCmdr(c.name)}>
                       {partner ? 'Add as partner' : 'Set commander'}
                     </button>
@@ -357,7 +370,7 @@ export function DecksPage({ shareImport = false }: { shareImport?: boolean }) {
         <div className="deck-bar" aria-label="Deck summary">
           <span className={cx('badge', size === 100 ? '' : 'badge-warn')}>{size}/100</span>
           <span className={cx('badge', size === 0 || pending ? '' : validation.ok ? 'badge-good' : 'badge-bad')} title={validation.ok ? undefined : validation.errors.slice(0, 6).join('\n')}>{pending ? 'Checking' : size === 0 ? 'Empty' : validation.ok ? 'Valid' : `${validation.errors.length} issue${validation.errors.length === 1 ? '' : 's'}`}</span>
-          <span className="badge">{deck.commanders.length && size >= 20 ? `Bracket ${validation.bracket.bracket}` : 'Bracket -'}</span>
+          {FORMATS[deck.format].brackets && <span className="badge">{deck.commanders.length && size >= 20 ? `Bracket ${validation.bracket.bracket}` : 'Bracket -'}</span>}
           <ColorPips colors={validation.colorIdentity} size="sm" />
           <span className="grow" />
           <button className="btn btn-sm btn-primary" onClick={() => setDlg('play')} disabled={size < 2}>
@@ -388,6 +401,7 @@ export function DecksPage({ shareImport = false }: { shareImport?: boolean }) {
           initialText={exportDeckText({ name: shared.name, format: shared.format, commanders: shared.commanders, cards: shared.cards })}
           initialName={shared.name}
           initialCompanion={shared.companion}
+          initialFormat={shared.format}
           onClose={() => {
             setDlg(null);
             nav('/decks', { replace: true });

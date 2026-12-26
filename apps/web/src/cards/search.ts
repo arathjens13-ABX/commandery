@@ -1,5 +1,5 @@
 // Pure card search index (runs inside a Web Worker in the browser, in-process in tests/fallback).
-import { normalizeName, type ClientCard, type Color, type SupportLevel } from '@commandery/shared';
+import { bannedAsCommander, legalityIn, normalizeName, type ClientCard, type Color, type FormatId, type SupportLevel } from '@commandery/shared';
 
 export type ColorMode = 'within' | 'includes' | 'exact';
 export type SortKey = 'relevance' | 'name' | 'cmc' | 'newest';
@@ -13,6 +13,8 @@ export interface SearchQuery {
   cmcMin: number | null;
   cmcMax: number | null;
   rarity: string[];
+  /** Whose banlist `legalOnly`, `commanderOnly`, is:legal and is:commander go by. */
+  format: FormatId;
   legalOnly: boolean;
   commanderOnly: boolean;
   gameChanger: boolean;
@@ -32,6 +34,7 @@ export const EMPTY_QUERY: SearchQuery = {
   cmcMin: null,
   cmcMax: null,
   rarity: [],
+  format: 'commander',
   legalOnly: true,
   commanderOnly: false,
   gameChanger: false,
@@ -313,7 +316,7 @@ function cmpMask(c: number, op: Cmp, q: number, identity: boolean): boolean {
   }
 }
 
-function atomMatches(e: Entry, a: Atom): boolean {
+function atomMatches(e: Entry, a: Atom, format: FormatId): boolean {
   const c = e.card;
   switch (a.k) {
     case 'noop':
@@ -342,10 +345,10 @@ function atomMatches(e: Entry, a: Atom): boolean {
       return (c.image?.scryfallSet ?? '').toLowerCase() === a.value;
     case 'is':
       switch (a.what) {
-        case 'commander': return c.canBeCommander;
+        case 'commander': return c.canBeCommander && !bannedAsCommander(c, format);
         case 'gamechanger': return c.gameChanger;
         case 'legendary': return c.legendary;
-        case 'legal': return c.legal.commander === 'legal';
+        case 'legal': return legalityIn(c, format) === 'legal';
         case 'full': case 'partial': case 'manual': return c.support === a.what;
         case 'partner': return c.partner?.kind === 'partner';
         case 'partnerwith': return c.partner?.kind === 'partnerWith';
@@ -359,19 +362,19 @@ function atomMatches(e: Entry, a: Atom): boolean {
   }
 }
 
-export function nodeMatches(e: Entry, n: Node): boolean {
+export function nodeMatches(e: Entry, n: Node, format: FormatId = 'commander'): boolean {
   switch (n.t) {
-    case 'atom': return atomMatches(e, n.atom);
-    case 'not': return !nodeMatches(e, n.kid);
-    case 'and': return n.kids.every((k) => nodeMatches(e, k));
-    case 'or': return n.kids.some((k) => nodeMatches(e, k));
+    case 'atom': return atomMatches(e, n.atom, format);
+    case 'not': return !nodeMatches(e, n.kid, format);
+    case 'and': return n.kids.every((k) => nodeMatches(e, k, format));
+    case 'or': return n.kids.some((k) => nodeMatches(e, k, format));
   }
 }
 
 export function cardMatches(e: Entry, q: SearchQuery, node: Node, qMask: number): boolean {
   const c = e.card;
-  if (q.legalOnly && c.legal.commander !== 'legal') return false;
-  if (q.commanderOnly && !c.canBeCommander) return false;
+  if (q.legalOnly && legalityIn(c, q.format) !== 'legal') return false;
+  if (q.commanderOnly && (!c.canBeCommander || bannedAsCommander(c, q.format))) return false;
   if (q.gameChanger && !c.gameChanger) return false;
   if (q.support && c.support !== q.support) return false;
   if (q.types.length && !q.types.some((t) => c.types.includes(t))) return false;
@@ -386,7 +389,7 @@ export function cardMatches(e: Entry, q: SearchQuery, node: Node, qMask: number)
       if ((e.idMask & qMask) !== qMask) return false;
     } else if (e.idMask !== qMask) return false;
   }
-  return nodeMatches(e, node);
+  return nodeMatches(e, node, q.format);
 }
 
 // ------------------------------------------------------------------ fuzzy ----
@@ -455,14 +458,14 @@ export class CardIndex {
   }
 
   /** "Did you mean": up to `limit` card names closest to `text` (prefix/substring hits, then bounded edit distance). */
-  suggest(text: string, limit = 3, legalOnly = true): string[] {
+  suggest(text: string, limit = 3, legalOnly = true, format: FormatId = 'commander'): string[] {
     const orig = fold(text);
     const q = fold(text.replace(/\s*[\(\[{].*$/, '').replace(/\s+x\d*$/i, '') || text);
     if (q.length < 2) return [];
     const max = Math.max(2, Math.floor(q.length * 0.34));
     const scored: { name: string; d: number; len: number }[] = [];
     for (const e of this.entries) {
-      if (legalOnly && e.card.legal.commander !== 'legal') continue;
+      if (legalOnly && legalityIn(e.card, format) !== 'legal') continue;
       const full = fold(e.card.name);
       let d = Infinity;
       if (full === orig) continue;
@@ -525,7 +528,7 @@ export class CardIndex {
     const res: SearchResult = { total: hits.length, offset: q.offset, cards: hits.slice(q.offset, q.offset + q.limit).map((h) => h.e.card) };
     if (hints.length) res.hints = hints;
     if (!hits.length && plainOnly && q.text.trim().length >= 3 && q.offset === 0) {
-      const sug = this.suggest(q.text, 4, q.legalOnly);
+      const sug = this.suggest(q.text, 4, q.legalOnly, q.format);
       if (sug.length) res.suggestions = sug;
     }
     return res;

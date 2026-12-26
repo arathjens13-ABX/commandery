@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { checkPartnerPair, normalizeName, type ClientCard, type Color, type DeckValidation } from '@commandery/shared';
+import { checkPartnerPair, FORMATS, normalizeName, type ClientCard, type Color, type DeckValidation } from '@commandery/shared';
 import { getCardService } from '../cards/service';
 import { useCardCache } from '../cards/store';
 import { CardFrame, displayFromClient } from '../components/CardFrame';
@@ -11,6 +11,7 @@ import { cx } from '../lib/util';
 import { activeColors, analyzeDeck, COLORS, type DeckStats } from './analysis';
 import { deckSize, groupDeck, manaCurve, partnerQuery, type GroupMode, type SavedDeck } from './deckOps';
 import { useDecks } from './deckStore';
+import { swapBanned } from './duelVersion';
 
 export function ManaCurve({ curve }: { curve: number[] }) {
   const max = Math.max(1, ...curve);
@@ -34,6 +35,7 @@ const KIND_LABEL: Record<IssueKind, string> = { unknown: 'unknown cards', size: 
 
 export function issueKind(e: string): IssueKind {
   if (/^Unknown card/.test(e)) return 'unknown';
+  if (/ is banned as a commander /.test(e)) return 'commander';
   if (/must have exactly/.test(e)) return 'size';
   if (/\bcopies\b/.test(e)) return 'copies';
   if (/color identity outside/.test(e)) return 'identity';
@@ -68,7 +70,8 @@ export function ValidationPanel({ v, deck, onJump, pending }: { v: DeckValidatio
     return [...m.entries()];
   }, [v.errors]);
   const empty = size === 0;
-  const showBracket = deck.commanders.length > 0 && size >= 20;
+  const showBracket = FORMATS[deck.format].brackets && deck.commanders.length > 0 && size >= 20;
+  const swappable = byKind.some(([k]) => k === 'legality');
   const summary = pending
     ? 'Loading the card database...'
     : empty
@@ -102,9 +105,16 @@ export function ValidationPanel({ v, deck, onJump, pending }: { v: DeckValidatio
             Bracket {b.bracket}: {b.label}
           </button>
         ) : (
-          <span className="badge" title="Needs a commander and at least 20 cards">
-            Bracket -
-          </span>
+          FORMATS[deck.format].brackets && (
+            <span className="badge" title="Needs a commander and at least 20 cards">
+              Bracket -
+            </span>
+          )
+        )}
+        {swappable && (
+          <button className="btn btn-xs" onClick={() => void swapBanned(deck)} title="Exchange each card that is not allowed in this format for a simple one that does a similar job">
+            Exchange banned cards
+          </button>
         )}
       </div>
       {open && (
@@ -164,7 +174,7 @@ export function ValidationPanel({ v, deck, onJump, pending }: { v: DeckValidatio
 
 // ------------------------------------------------------------------ analysis --
 
-function StatStrip({ s, gc }: { s: DeckStats; gc: number }) {
+function StatStrip({ s, gc }: { s: DeckStats; /** null: the format has no brackets */ gc: number | null }) {
   const items: [string, string | number, string][] = [
     ['Lands', s.lands, 'Cards with the land type in the 99'],
     ['Ramp', s.ramp, 'Mana rocks/dorks, land search, treasure makers (heuristic from rules text)'],
@@ -172,7 +182,7 @@ function StatStrip({ s, gc }: { s: DeckStats; gc: number }) {
     ['Removal', s.removal, 'Destroy/exile target, damage to target, -N/-N, edicts (heuristic)'],
     ['Wipes', s.wipes, 'Destroy/exile all, damage to each creature (heuristic)'],
     ['Avg MV', s.avgMv.toFixed(1), 'Average mana value of nonland cards'],
-    ['GC', gc, 'Game Changers in the deck'],
+    ...(gc === null ? [] : [['GC', gc, 'Game Changers in the deck'] as [string, number, string]]),
   ];
   return (
     <div className="stat-strip" aria-label="Deck statistics">
@@ -248,7 +258,7 @@ export function DeckStatsPanel({ deck, lookup, validation, onJump, pending, expa
       <NeedsAttention deck={deck} lookup={lookup} />
       <div className="panel">
         <div className="panel-title">Overview</div>
-        <StatStrip s={stats} gc={validation.bracket.gameChangers.length} />
+        <StatStrip s={stats} gc={FORMATS[deck.format].brackets ? validation.bracket.gameChangers.length : null} />
         {stats.unresolved > 0 && <div className="muted small">{pending ? 'Card data is still loading...' : `${stats.unresolved} card(s) not found are left out of these numbers.`}</div>}
       </div>
       {expanded ? (

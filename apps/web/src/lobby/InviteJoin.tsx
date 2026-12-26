@@ -2,13 +2,13 @@
 import { VARIANT_INFO } from './playActions';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import type { TableSummary } from '@commandery/shared';
+import { FORMATS, type TableSummary } from '@commandery/shared';
 import { Modal } from '../components/Modal';
 import { RankBadge } from '../lib/ratings';
 import { conn } from '../net/socket';
 import { useActiveGame, useLobby, useSession } from '../net/stores';
 import { DeckBar } from './DeckBar';
-import { useLobbyDeck } from './deckChoice';
+import { chooseFormat, useLobbyDeck } from './deckChoice';
 import { seatMarks } from './Hall';
 import { bracketLabel } from './PlayModes';
 import { TableGlyph } from './visuals';
@@ -20,8 +20,8 @@ export function InviteJoin({ tableId, code }: { tableId: string; code: string })
   const myTable = useLobby((s) => s.myTable);
   const queued = useLobby((s) => s.queue.queued);
   const active = useActiveGame();
-  const { deck, take } = useLobbyDeck();
   const [table, setTable] = useState<TableSummary | null>(null);
+  const { deck, take } = useLobbyDeck(table?.format);
   const [error, setError] = useState<string | null>(null);
   const [joining, setJoining] = useState(false);
   const done = () => nav('/', { replace: true });
@@ -49,6 +49,7 @@ export function InviteJoin({ tableId, code }: { tableId: string; code: string })
     setJoining(true);
     try {
       await conn.request({ t: 'joinTable', tableId, ...(list ? { deck: list } : {}), invite: code });
+      chooseFormat(table.format);
       done();
     } catch (e) {
       setError(String((e as Error).message ?? e));
@@ -67,8 +68,8 @@ export function InviteJoin({ tableId, code }: { tableId: string; code: string })
               <h3>{table.title || 'Table'}</h3>
               <div className="small muted">hosted by {table.host}</div>
               <div className="tt-tags">
-                <span className="tag">{table.format}</span>
-                {!table.randomDecks && <span className="tag">{bracketLabel(table.bracket)}</span>}
+                <span className="tag">{FORMATS[table.format].name}</span>
+                {!table.randomDecks && FORMATS[table.format].brackets && <span className="tag">{bracketLabel(table.bracket)}</span>}
                 <span className={table.rated ? 'tag tag-gold' : 'tag'}>{table.rated ? 'Rated' : 'Casual'}</span>
                 {table.unlisted && <span className="tag tag-lock">Invite only</span>}
                 {table.randomDecks && <span className="tag">Random decks</span>}
@@ -91,7 +92,7 @@ export function InviteJoin({ tableId, code }: { tableId: string; code: string })
         )}
         {table && (
           <>
-            {table.randomDecks ? <p>No deck needed. Everyone gets a random ready-made deck when the game starts.</p> : <DeckBar />}
+            {table.randomDecks ? <p>No deck needed. Everyone gets a random ready-made deck when the game starts.</p> : <DeckBar format={table.format} />}
             <div className="row gap end">
               <button className="btn" onClick={done}>
                 Not now

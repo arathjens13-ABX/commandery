@@ -225,12 +225,12 @@ export interface ValidationNote {
 }
 
 /** Plain-language summary of the live validation for the import review (a short deck is not an "issue" yet). */
-export function describeImportValidation(v: DeckValidation, size: number): ValidationNote {
-  if (v.ok) return { tone: 'good', text: 'Valid Commander deck', title: 'Passes every deck check (size, legality, colour identity).' };
+export function describeImportValidation(v: DeckValidation, size: number, format = 'Commander'): ValidationNote {
+  if (v.ok) return { tone: 'good', text: `Valid ${format} deck`, title: 'Passes every deck check (size, legality, colour identity).' };
   const sizeErrs = v.errors.filter((e) => /must have exactly/.test(e));
   const other = v.errors.filter((e) => !/must have exactly/.test(e));
   const title = v.errors.join('\n');
-  if (!other.length) return { tone: 'info', text: `${size}/100 cards - you can add the rest in the editor`, title: sizeErrs.join('\n') || 'A Commander deck has exactly 100 cards including the commander.' };
+  if (!other.length) return { tone: 'info', text: `${size}/100 cards - you can add the rest in the editor`, title: sizeErrs.join('\n') || `A ${format} deck has exactly 100 cards including the commander.` };
   const n = other.length;
   return { tone: 'warn', text: `${n} rule problem${n === 1 ? '' : 's'} to fix${sizeErrs.length ? ` (and ${size}/100 cards)` : ''} - hover for details`, title };
 }
