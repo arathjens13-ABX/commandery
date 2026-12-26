@@ -31,6 +31,7 @@ npm run seed:sim -w @commandery/server -- 300   # play 300 bot-vs-bot precon gam
 | `MAX_CONSECUTIVE_TIMEOUTS` | 3 | auto-concede threshold |
 | `DISCONNECT_CONCEDE_MS` | 120000 | disconnected with an empty bank this long -> concede |
 | `BOT_MIN_MS` / `BOT_MAX_MS` | 300 / 900 | bot think delay |
+| `RESUME_WAIT_MS` / `RESUME_SLACK_MS` / `RESUME_MAX_AGE_MS` | 600000 / 60000 / 24 h | after a restart: how long a game waits for a player to come back, extra clock time for the first minute they are back, and how old a saved game may be |
 | `QUEUE_WIDEN_MS` | 60000 | after this wait, queue brackets match +-1 |
 | `CHALLENGE_TTL_MS` | 60000 | challenge expiry |
 | `WS_BURST` / `WS_PER_SEC` | 60 / 30 | per-connection token bucket |
@@ -47,7 +48,7 @@ npm run seed:sim -w @commandery/server -- 300   # play 300 bot-vs-bot precon gam
 
 ## HTTP endpoints
 
-* `GET /health` - `{ ok, engine, engineVersion, cardDbVersion, cardFixture, uptimeSec, online, games, tables, queued }`
+* `GET /health` - `{ ok, engine, engineVersion, cardDbVersion, cardFixture, uptimeSec, online, games, restoring, tables, queued }`
 * `GET /data/{cards.client,tokens.client,precons,brackets,formats,support,meta}.json` (also at `/<name>.json`). Pre-gzipped at startup and kept in memory;
   strong `ETag` (304 on `If-None-Match`); `Cache-Control: public, max-age=3600, must-revalidate`, or `immutable` for a year when the URL has `?v=<cardDbVersion>`.
   `support.json` 404s until the engine coverage tool has produced it.
@@ -93,6 +94,7 @@ falls back to the mock (`packages/engine/dist/mock.js` or `src/mock.ts`, loaded 
 * Rated = table/queue flag AND no bots. Queue games are rated; a rated table with a bot is forced unrated when the bot is added. Ladder lists registered users only; guests still get ratings rows.
 * Rematch: table games re-open the same table (same seats, bots ready, humans unready); `rematch` == `ready`. When everyone is ready on a rematch table the game starts. Games from queue/challenge get a fresh unrated "Rematch" table with only the requester (plus the same bots); the other players receive a system chat line (room `spectate:<gameId>`) with the table id and join themselves - nobody is seated without consent.
 * Replay: `getReplay` rebuilds the game with `createGame` and re-applies the stored inputs, sending the views of the requester's own seat, or spectator views if they did not play or ask for `hideHands` (initial + after each input, subsampled to <= 3000 frames) packed as changes from frame to frame (`packages/shared/src/replayPack.ts`, `unpackSteps`) in chunks of 200 (`chunk` is 0-based; `result` on the last chunk). `notes.updated`: the game was played on another build (`games.build`), so details may differ; `notes.cut`: the stored inputs stopped fitting and the frames end there. `myGames` lists your last 20 replayable games of the past 30 days.
+* Restarts (`src/journal.ts`): every input of a running game is saved right after it is played, with a fingerprint of the state after it (`Game.digest()`), and what the engine is working on is noted before it starts. At start-up `Hub.restoreGames` plays the inputs again. Until a game is back, `welcome.activeGames` lists it with `restoring: true` and `spectate` answers `gameRestoring`; then every player gets `gameResumed` and a `gameView` whose version is higher than any before. New engine work for a running game must go through `GameRoom.act`, or a crash in it cannot be blamed on the right game.
 * Password-protected tables' games are private (not listed, not spectatable, replayable only by players who were seated; stored as `games.private`). Spectator membership survives a 60 s disconnect.
 
 ## Security checklist (PLAN 0.7)
@@ -101,4 +103,4 @@ Origin check; 64 KB frames; per-connection token bucket (+ close on sustained ab
 
 ## What the real engine must provide
 
-`createGame`, `botRespond`, `loadCardDatabase` (and optionally `replayGame`, `ENGINE_VERSION`) exported from `@commandery/engine`; `Game.version()` must bump on every state change (the server pushes views off it); `respond` errors containing "stale" / "not your" map to `stale` / `not_your_turn`; `Game.inputLog()` must contain every applied input (including bot moves and timeouts) so that `createGame(config)` + replaying them through `respond/manual/setStops/concede/timeoutDefault` reproduces the game (`view(null).players[].status` is used to detect eliminated players).
+`createGame`, `botRespond`, `loadCardDatabase` (and optionally `replayGame`, `ENGINE_VERSION`) exported from `@commandery/engine`; `Game.version()` must bump on every state change (the server pushes views off it); `respond` errors containing "stale" / "not your" map to `stale` / `not_your_turn`; `Game.inputLog()` must contain every applied input (including bot moves and timeouts) so that `createGame(config)` + replaying them through `respond/manual/setStops/concede/timeoutDefault` reproduces the game, with the same `Game.digest()` after each (`view(null).players[].status` is used to detect eliminated players).

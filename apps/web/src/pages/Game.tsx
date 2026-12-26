@@ -40,17 +40,23 @@ export function GamePage() {
   // No view (reload, direct link): ask to spectate. A game that is over answers `gameEnded` with its stored result.
   const [ended, setEnded] = useState<Extract<ServerMsg, { t: 'gameEnded' }> | null>(null);
   const goneNow = !!entry?.gone && !finished;
+  /** The server restarted and is still bringing this game back. */
+  const restoring = useGames((s) => s.restoring.includes(id));
+  const [asked, setAsked] = useState(0);
   useEffect(() => {
     if ((view && !goneNow) || connState !== 'open') return;
     const t = setTimeout(() => {
       if (useGames.getState().games[id]?.view && !goneNow) return;
       conn
         .request({ t: 'spectate', gameId: id })
-        .then((m) => m.t === 'gameEnded' && setEnded(m))
+        .then((m) => {
+          if (m.t === 'gameEnded') setEnded(m);
+          else if (m.t === 'gameRestoring') setAsked((n) => n + 1);
+        })
         .catch(() => undefined);
-    }, goneNow ? 0 : 600);
+    }, asked ? 2000 : goneNow ? 0 : 600);
     return () => clearTimeout(t);
-  }, [id, view, connState, goneNow]);
+  }, [id, view, connState, goneNow, asked]);
 
   useEffect(
     () => () => {
@@ -73,7 +79,7 @@ export function GamePage() {
   }, [stops, id, !!view?.you]);
 
   if (ended) return <GameEndedPage ended={ended} onLeave={() => nav('/')} />;
-  if (entry?.gone && !finished) {
+  if (goneNow && !restoring) {
     return (
       <div className="empty">
         <p>This game is no longer running on the server (it was restarted or the game was aborted).</p>
@@ -83,10 +89,10 @@ export function GamePage() {
       </div>
     );
   }
-  if (!view) {
+  if (!view || goneNow) {
     return (
       <div className="empty">
-        <p>{connState === 'open' ? 'Loading game...' : 'Connecting...'}</p>
+        <p>{connState !== 'open' ? 'Connecting...' : restoring ? 'The server restarted. This game is on its way back, one moment.' : 'Loading game...'}</p>
         <button className="btn" onClick={() => nav('/')}>
           Back to lobby
         </button>

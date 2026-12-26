@@ -200,7 +200,7 @@ describe('a database from before', () => {
     try {
       new Db(file).close();
       const raw = new DatabaseSync(file);
-      raw.exec(`DROP TABLE ratings; ALTER TABLE games DROP COLUMN bots; DELETE FROM schema_migrations WHERE version >= 6;
+      raw.exec(`DROP TABLE ratings; DROP TABLE live_games; DROP TABLE live_inputs; ALTER TABLE games DROP COLUMN bots; DELETE FROM schema_migrations WHERE version >= 6;
         ${['won', 'bots', 'private', 'rating_before', 'rating_after'].map((c) => `ALTER TABLE game_players DROP COLUMN ${c};`).join(' ')}
         CREATE TABLE ratings (user_id TEXT NOT NULL, format TEXT NOT NULL, rating REAL NOT NULL, games INTEGER NOT NULL DEFAULT 0, wins INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (user_id, format));
         CREATE INDEX ratings_fmt ON ratings(format, rating DESC);

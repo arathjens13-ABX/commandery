@@ -285,7 +285,8 @@ export type ServerMsg = { rid?: number } & (
       serverVersion: string;
       cardDbVersion: string;
       /** Things to resume after reconnect; server re-sends gameView/table/queueStatus for each right after. */
-      activeGames: { gameId: string; spectating: boolean }[];
+      /** `restoring`: from before a server restart and not back yet; its gameView follows once it is. */
+      activeGames: { gameId: string; spectating: boolean; restoring?: boolean }[];
       activeTableId?: string;
       queued?: boolean;
       /** Registered players: whether the account has a recovery code. */
@@ -315,6 +316,10 @@ export type ServerMsg = { rid?: number } & (
   | { t: 'clock'; gameId: string; clock: ClockState }
   /** Reply to `spectate` for a game that is no longer running: its stored result. `replay`: getReplay works for it. */
   | { t: 'gameEnded'; gameId: string; result: GameResult | null; aborted: boolean; rated: boolean; replay: boolean; players?: { id: string; name: string }[] }
+  /** Reply to `spectate`: the server restarted and is still rebuilding this game. Ask again in a moment. */
+  | { t: 'gameRestoring'; gameId: string }
+  /** Your game goes on after a server restart; its gameView follows. `rewound`: some moves were lost, which `text` explains. */
+  | { t: 'gameResumed'; gameId: string; text: string; rewound: boolean }
   | { t: 'gameOver'; gameId: string; result: GameResult; ratingChanges: Record<string, RatingChange> }
   /** An undo request opened, changed (someone allowed it) or ended. `state` null = no request waiting. */
   | {

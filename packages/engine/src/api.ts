@@ -70,6 +70,8 @@ export interface Game {
   inputLog(): RecordedInput[];
   /** Monotonic counter, bumps on every state change; server uses it to know when to push views. */
   version(): number;
+  /** Fingerprint of the state (see digest.ts): equal after the same inputs, unless the engine changed how the game plays. `<list version>:<hash>`. */
+  digest(): string;
 }
 
 export declare function createGame(config: GameConfig): Game;

@@ -12,7 +12,7 @@ services:
     region: oregon                    # Portland
     numInstances: 1                   # never more than 1 (SQLite on a disk)
     healthCheckPath: /health
-    autoDeploy: false                 # deploys drop running games (see docs/DEPLOY.md); trigger them yourself
+    autoDeploy: false                 # deploys interrupt running games (see docs/DEPLOY.md); trigger them yourself
     disk:
       name: commandery-data
       mountPath: /data

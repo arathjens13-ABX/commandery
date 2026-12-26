@@ -18,11 +18,11 @@ Live, editable version: https://claude.ai/artifact/WZYRAqupeAawkN9DmNxgqw (keep 
 | Duel Commander, Brawl, Oathbreaker | Formats | Later | Planned |
 | Stronger practice bot (easy, normal, hard) | Engine | Later | Done |
 | Public hosting: Deploy-ready (0.4.0); go-live needs owner's account (single instance + SQLite volume; Postgres for multi-instance is later) | Ops | Now | Deploy-ready |
-| Postgres + multi-instance scale, resume games after restart | Ops | Later | Planned |
+| Postgres + multi-instance scale | Ops | Later | Planned |
 | Link import verified against live Archidekt/Moxfield (sandbox can't reach them) | Decks | Now | Planned |
 | Deck view on the table: card images mode check, hand bar sizing | Table | Now | Planned (needs real Scryfall access to check art mode) |
 | Release blockers from round-3 QA (concede/game over, ghost tables, clean exit, rating farming) | Release | Now | Done (0.4.0) |
-| Resume running games after a deploy (replay saved inputs) | Ops | Next | Planned |
+| Resume running games after a deploy (replay saved inputs) | Ops | Next | Done |
 | Takedown contact email in README | Release | Now | Needs owner |
 | New-user path: play a precon vs bots in one click | Onboarding | Now | Done (0.3.0) |
 | Impulse-play effects (MayPlay/exile-play, ~460 cards) | Engine | Next | Planned |

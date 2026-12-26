@@ -52,6 +52,8 @@ function ConnBanner() {
   const active = useActiveGame();
   const now = useNow(1000);
   const takenOver = useSession((s) => s.takenOver);
+  const restarting = useSession((s) => s.restarting);
+  const comingBack = useGames((s) => !!active && s.restoring.includes(active.gameId));
   if (takenOver && conn !== 'open')
     return (
       <div className="conn-banner conn-banner-tab" role="alert">
@@ -63,7 +65,12 @@ function ConnBanner() {
         </button>
       </div>
     );
-  if (conn === 'open' && !limit) return null;
+  if (conn === 'open' && !limit)
+    return comingBack ? (
+      <div className="conn-banner" role="status" aria-live="polite">
+        <span>The server restarted. Your game is on its way back, this takes a moment.</span>
+      </div>
+    ) : null;
   const limitAt = limit?.retryAfterMs ? limit.at + limit.retryAfterMs : null;
   const target = limitAt != null ? Math.max(limitAt, at ?? 0) : at;
   const secs = target != null ? Math.max(0, Math.ceil((target - now) / 1000)) : null;
@@ -71,10 +78,10 @@ function ConnBanner() {
   return (
     <div className="conn-banner" role="status" aria-live="polite">
       <span>
-        {limit ? limit.message : 'Offline'}
+        {limit ? limit.message : restarting ? 'The server is restarting' : 'Offline'}
         {conn !== 'open' && ` - ${retry}`}
         {conn === 'open' && limit?.retryAfterMs != null && secs != null && ` - try again in ${secs}s`}
-        {active && conn !== 'open' && ' Your game keeps running and your clock keeps ticking.'}
+        {active && conn !== 'open' && (restarting ? '. Your game is saved and goes on in a minute or two.' : ' Your game keeps running and your clock keeps ticking.')}
       </span>
       {conn !== 'open' && (
         <button className="btn btn-sm" onClick={() => socket.retryNow()}>

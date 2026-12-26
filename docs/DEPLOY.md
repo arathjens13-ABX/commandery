@@ -18,7 +18,7 @@ no outbound access beyond npm and GitHub). Treat every [unverified] item as "che
 | Build steps of the Dockerfile run in a clean copy (fresh `npm ci`, Forge fetched from GitHub at the pinned SHA through `scripts/fetch-forge.sh` in 6 s, `build:cards`, `build`, coverage, `npm prune --omit=dev`, runtime tree assembled) | [verified] |
 | Pruned runtime tree is 105 MB; server boots from it with `NODE_ENV=production`, real engine, 34,482 cards, `/health` = 200 | [verified] |
 | Full UI game vs 3 bots (existing Playwright script, 400 steps, reached turn 26, no page errors) against the production-mode instance on another port | [verified] |
-| SIGTERM with a running game: players get the "server restarting" chat line and a `1001` close, `/health` flips to 503, game inputs are saved, a final DB backup is written, process exits 0; next boot marks the game aborted | [verified] |
+| SIGTERM with a running game: players get the "server restarting" chat line and a `1001` close, `/health` flips to 503, a final DB backup is written, process exits 0; the next boot brings the game back (`e2e/tests/restart.spec.ts`, also with SIGKILL) | [verified] |
 | Online backup (`node:sqlite` `backup()`): consistent, integrity-checked, thinned and compressed; restoring a snapshot and booting from it | [verified] |
 | `docker-entrypoint.sh`: fixes ownership of a root-owned volume then drops to uid `node`; one-shot `RESTORE_FROM` | [verified] (shell, outside Docker) |
 | `docker compose config` on `deploy/compose/docker-compose.yml`; YAML/TOML syntax of `render.yaml`, `fly.toml`, `ci.yml` | [verified] (syntax only) |
@@ -41,6 +41,7 @@ The full list is in `apps/server/README.md`. Defaults in the image: `NODE_ENV=pr
 | `BACKUP_KEEP` | `4` (default) | The newest N snapshots are kept, plus the last one of each day for 7 days and of each week for 4 weeks. All are gzipped, except the one written on a stop, which the next run compresses. |
 | `RATED_MIN_TURNS_EACH` | `4` (default) | A rated game counts only after every player has had this many turns; earlier ends are unrated (losers still lose after one full round). |
 | `ABANDON_GAME_MS` | `120000` (default) | How long a game with no active human (all out/offline) lingers, so a conceded player can "Keep watching", before it ends unrated. |
+| `RESUME_WAIT_MS` | `600000` (default) | How long a game that came back after a restart waits for a player. |
 | `SHUTDOWN_NOTICE_MS` | `1500` (default) | How long the "server restarting" notice is shown before sockets close. |
 | `RESTORE_FROM` | a file in `/data/backups` | One-shot restore at boot, see "Restore". Unset it afterwards. |
 | `MAX_CONNS_PER_IP`, `GUESTS_PER_IP_PER_HOUR`, `AUTH_PER_IP_PER_MIN`, `WS_BURST`, `WS_PER_SEC`, `LOGIN_MAX_FAILS` | defaults | Sane for a public launch (100 sockets, 60 new guests/h, 10 password hashes/min, 5 login failures per name+IP). Raise `GUESTS_PER_IP_PER_HOUR` / `MAX_CONNS_PER_IP` only if many players share one IP (a school or event). |
@@ -48,19 +49,22 @@ The full list is in `apps/server/README.md`. Defaults in the image: `NODE_ENV=pr
 
 HTTPS and tokens: Commandery sets **no cookies**. Session tokens travel inside the WebSocket protocol and are kept in the browser's `localStorage`; the web client picks `wss://` automatically when the page is served over `https://`. Always serve it over HTTPS (all three recipes below do); passwords and tokens would otherwise cross the network in clear text.
 
-`GET /health` returns `{ok, engine, cardDbVersion, uptimeSec, online, games, tables, queued, version, draining, lastBackupAt}`. It returns **503** while the server is draining after SIGTERM.
+`GET /health` returns `{ok, engine, cardDbVersion, uptimeSec, online, games, restoring, tables, queued, version, draining, lastBackupAt}`. It returns **503** while the server is draining after SIGTERM.
 
 ## What happens to running games on deploy or restart
 
-Be honest with players: **a deploy or restart ends every running game.**
+**Running games come back.** Every move is saved in the database as it is played, and the next start rebuilds each game from its moves (about 2 seconds for a 25-turn game on a fast machine, longer on a shared CPU).
 
-1. SIGTERM: `/health` -> 503, lobby chat shows "Server restarting for an update...", about 1.5 s later sockets close with code 1001 and the web client shows its reconnect banner.
-2. Each running game's input log is written to the database, then a final database backup is taken.
-3. On the next boot, unfinished games are marked **aborted** (reason "Server restarted"): unrated, no Elo change, not counted in the meta pages. Players reconnecting see "This game is no longer running".
-4. Tables, queue entries and chat are in memory and are lost. Accounts, decks (saved to accounts; guests' decks are in their browsers), ratings and finished games survive.
+1. SIGTERM: `/health` -> 503, lobby chat shows "The server is restarting for an update...", about 1.5 s later sockets close with code 1001 and the web client says that the game is saved.
+2. A final database backup is taken.
+3. On the next boot the games are rebuilt one after the other while the server already answers (`restoring` in `/health` counts those still to come). Nothing happens in them until a player is back: no clock, no bots. A game waits 10 minutes for somebody (`RESUME_WAIT_MS`).
+4. The queue, challenges, open tables that are not playing, and chat are in memory and are lost.
 
-Because a game is its config plus its input log and the engine is deterministic, **resuming** such games after a restart is feasible but is **not implemented**.
-Practical advice: deploy when `/health` shows `"games":0` (`curl -s https://<host>/health`), or announce it in advance.
+What can still go wrong:
+- **The update plays the game differently** (for example, a card in it was fixed). The game then goes back to the last point where both versions agree, players are told the turn, and a rated game becomes unrated. If they differ from the first move, the game ends unrated.
+- **The process died while working on a move.** That move is taken back. A game that does this twice is ended ("this game stopped the server twice"); its moves stay in the `games` table and in card reports. Three restarts in a row without a single move in between end a game too.
+
+Deploying while nobody plays is still the smoothest: `curl -s https://<host>/health` shows `"games":0`.
 
 ---
 
@@ -111,7 +115,7 @@ Notes
 3. Actions -> **Deploy to Fly.io** -> Run workflow.
 
 The workflow writes `fly.toml` from `deploy/fly/fly.toml` with your app name and origin, creates the app and a 3 GB volume in `primary_region` if they do not exist, builds on Fly's remote builder, deploys one machine and checks `/health`.
-Because a deploy ends running games, it first reads `/health` and **skips the deploy if any game is running**; tick "force" to deploy anyway.
+A deploy interrupts running games for a minute or two and an update can set one back, so it first reads `/health` and **skips the deploy if any game is running**; tick "force" to deploy anyway.
 To deploy automatically on every push to `main`, add the variable `AUTO_DEPLOY` = `1` (same running-games check).
 
 ### Custom domain + HTTPS on Fly
@@ -228,7 +232,7 @@ Card images are loaded by players' browsers directly from Scryfall (never hosted
 - [ ] **Takedown / contact email** set in README ("Credits & license") and ideally linked in the footer. Replace the placeholder before going public.
 - [ ] `/health` returns 200, `lastBackupAt` becomes non-null after 30 s; copy one backup off the host and test-restore it somewhere.
 - [ ] External uptime monitor on `/health`.
-- [ ] Decide how you will announce restarts (running games end on deploy).
+- [ ] Decide how you will announce restarts (running games pause for a minute or two and come back).
 - [ ] No ads, paywalls or payments anywhere (Fan Content Policy: non-commercial). Donation links are a legal grey area; ask before adding one.
 - [ ] Card-link import (`/api/import`) has never run against live Archidekt/Moxfield. Leave it on (it fails gracefully) or set `IMPORT_URL=off`.
 - [ ] Optional: a CI run on GitHub (`.github/workflows/ci.yml`) is green on the commit you deploy.

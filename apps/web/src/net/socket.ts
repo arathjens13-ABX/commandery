@@ -84,7 +84,7 @@ class Connection {
     this.ws = ws;
     ws.onopen = () => {
       this.attempt = 0;
-      useSession.setState({ conn: 'open', reconnectIn: null, reconnectAt: null });
+      useSession.setState({ conn: 'open', reconnectIn: null, reconnectAt: null, restarting: false });
       const token = getItem(TOKEN_KEY) ?? undefined;
       const name = getItem(NAME_KEY) ?? undefined;
       this.sendRaw({ t: 'hello', token, name });
@@ -110,7 +110,7 @@ class Connection {
         p.reject(new Error('connection lost'));
       }
       this.pending.clear();
-      useSession.setState({ conn: 'closed' });
+      useSession.setState({ conn: 'closed', ...(ev.code === 1001 ? { restarting: true } : {}) }); // 1001: the server is stopping
       if (this.wantOpen && !useSession.getState().takenOver) this.scheduleReconnect();
     };
     ws.onerror = () => {
@@ -206,7 +206,7 @@ class Connection {
           ...(msg.recoveryCode ? { recoveryCode: msg.recoveryCode } : {}),
         });
         pacer.flush();
-        useGames.getState().reconcile((msg.activeGames ?? []).map((g) => g.gameId));
+        useGames.getState().reconcile((msg.activeGames ?? []).map((g) => g.gameId), (msg.activeGames ?? []).filter((g) => g.restoring).map((g) => g.gameId));
         const lobby = useLobby.getState();
         useLobby.setState({ queue: { ...lobby.queue, queued: !!msg.queued } });
         break;
@@ -270,6 +270,14 @@ class Connection {
       case 'gameStart':
         useGames.getState().markStart(msg.gameId, msg.spectating);
         useLobby.setState({ myTable: null });
+        break;
+      case 'gameRestoring':
+        useGames.getState().markRestoring(msg.gameId);
+        break;
+      case 'gameResumed':
+        // an undo request from before the restart is gone; after lost moves the log is taken from the server again
+        useGames.getState().applyUndo(msg.gameId, null, msg.rewound);
+        toast(msg.text, 'info');
         break;
       case 'gameView': {
         pacer.push(msg.gameId, msg.view, msg.clock);

@@ -8,6 +8,7 @@ describe('why a game has no result', () => {
   it('a server restart is not blamed on the players', () => {
     const t = noResultText(ended('Server restarted'));
     expect(t).toContain('The server restarted');
+    expect(noResultText(ended('Server restarted: this game stopped the server twice'))).toMatch(/stop twice.*Report a problem/);
     expect(t).not.toMatch(/nobody was left|turn 0/);
   });
   it('a crash asks for a report', () => expect(noResultText(ended('Game aborted due to an internal error; unrated', 7))).toMatch(/ran into a problem.*turn 7.*Report a problem/));

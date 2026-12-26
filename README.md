@@ -61,7 +61,7 @@ Behind a reverse proxy, set `TRUST_PROXY=1` and `PUBLIC_ORIGIN=https://your.doma
 Commandery is deploy-ready as a single container with SQLite on a persistent volume (friends scale; Postgres is a later step for multi-instance scale). Ready-made recipes live in `deploy/`:
 Fly.io (`deploy/fly/fly.toml`, recommended), Render (`deploy/render/render.yaml`) and a VPS with Docker + Caddy automatic HTTPS (`deploy/compose/`).
 **[docs/DEPLOY.md](docs/DEPLOY.md)** has the exact commands, environment variables, backups and restore, upgrading, monitoring, cost notes and a pre-launch checklist, and says what was and was not verifiable without a hosting account.
-Note that a deploy or restart ends running games (they are saved and marked aborted, never rated).
+Running games survive a deploy or restart: they are saved move by move and rebuilt at start-up (see docs/DEPLOY.md).
 
 ## Architecture
 

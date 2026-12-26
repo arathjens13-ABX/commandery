@@ -12,6 +12,7 @@ import { buildView, visibleLog } from './view.js';
 import { legalActions, type ActionAux } from './cast.js';
 import { checkManualPermission, execManual } from './manual.js';
 import { checkpoint } from './priority.js';
+import { stateDigest } from './digest.js';
 import { checkManualShape, checkResponseShape, checkStopsShape } from './shape.js';
 import './index-registrations.js';
 
@@ -264,6 +265,9 @@ export class GameImpl implements Game {
   }
   version(): number {
     return this.g.s.version;
+  }
+  digest(): string {
+    return stateDigest(this.g.s);
   }
 
   /** Replay support: apply a recorded input. */
