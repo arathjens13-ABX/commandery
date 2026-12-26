@@ -399,7 +399,11 @@ registerEffect('ChangeZone', {
         const what = p.WithTotalCMC ? 'mana value' : 'power';
         const rule = totalRule(g, cands, what, num(ctx, ab, p.WithTotalCMC ? 'WithTotalCMC' : 'WithTotalPower', 0));
         chosen = yield* chooseCards(ctx, picker, cands, 0, maxN, p.SelectPrompt ?? chooseCardsPrompt(maxN, p.ChangeTypeDesc ?? kindText(p.ChangeType)) + where, 'other', rule);
-      } else chosen = yield* chooseCards(ctx, picker, cands, min, maxN, p.SelectPrompt ?? chooseCardsPrompt(maxN, p.ChangeTypeDesc ?? kindText(p.ChangeType)) + where);
+      } else {
+        // one card to get back, fetch or put into play: it comes already picked (not when it would leave the battlefield)
+        const take = picker === searcher && (dest === 'hand' || dest === 'battlefield') && !origins.includes('battlefield');
+        chosen = yield* chooseCards(ctx, picker, cands, min, maxN, p.SelectPrompt ?? chooseCardsPrompt(maxN, p.ChangeTypeDesc ?? kindText(p.ChangeType)) + where, 'other', undefined, take);
+      }
       // "any number of cards with four or more card types among them" (Winter): fewer types means nothing is exiled
       if (p.WithTotalCardTypes && new Set(chosen.flatMap((o) => chars(g, o).types)).size < num(ctx, ab, 'WithTotalCardTypes', 0)) chosen = [];
       // "Whenever an opponent searches their library" (Archivist of Oghma, Ob Nixilis)

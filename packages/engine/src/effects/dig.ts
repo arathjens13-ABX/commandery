@@ -74,7 +74,7 @@ registerEffect('Dig', {
         const mp = Math.min(changeNum, pool.length);
         const rule = cmcCap !== undefined ? totalRule(g, pool, 'mana value', cmcCap) : p.WithDifferentPowers === 'True' ? distinctRule(g, pool, 'power') : undefined;
         if (p.RandomChange === 'True') picked = g.shuffleArr([...pool]).slice(0, mp); // "exile four of them at random" (Orcish Librarian)
-        else picked = yield* chooseCards(ctx, chooser, pool, optional || cmcCap !== undefined ? 0 : mp, mp, (p.SelectPrompt ?? p.OptionalAbilityPrompt ?? 'Choose a card') + (cmcCap !== undefined ? ` (total mana value ${cmcCap} or less)` : ''), 'other', rule);
+        else picked = yield* chooseCards(ctx, chooser, pool, optional || cmcCap !== undefined ? 0 : mp, mp, (p.SelectPrompt ?? p.OptionalAbilityPrompt ?? 'Choose a card') + (cmcCap !== undefined ? ` (total mana value ${cmcCap} or less)` : ''), 'other', rule, chooser === pl && (dest === 'hand' || dest === 'battlefield'));
         }
       }
       const pickedIds = new Set(picked.map((o) => o.id));
