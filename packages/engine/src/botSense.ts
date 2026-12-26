@@ -22,3 +22,47 @@ export function survives(g: G, a: GameObject, b: GameObject): boolean {
 }
 export const lifeOf = (g: G, p: PlayerId): number => g.player(p).life;
 export const cmcOf = (g: G, id: ObjectId): number => { const o = g.s.objects[id]; return o ? chars(g, o).cmc : 0; };
+
+const isLandCard = (g: G, o: GameObject) => chars(g, o).types.includes('land');
+/** Boros Garrison and friends: a land that sends one of my lands back to my hand when it enters. */
+export const isBounceLand = (g: G, o: GameObject) => isLandCard(g, o) && /enters(?: the battlefield)?, return a land you control/i.test(chars(g, o).text ?? '');
+/**
+ * Would playing this land now get me nothing? A land that returns or costs another land when it enters gives itself up when I
+ * have no other to offer: Dimir Aqueduct alone on the table comes straight back to hand, turn after turn. Two bounce lands
+ * returning each other are the same trap, so another bounce land does not count as something to return.
+ */
+export function wastedLand(g: G, me: PlayerId, o: GameObject): boolean {
+  const text = chars(g, o).text ?? '';
+  const mine = g.battlefieldOf(me);
+  const lands = mine.filter((x) => x.id !== o.id && isLandCard(g, x));
+  if (isBounceLand(g, o)) return !lands.some((x) => !isBounceLand(g, x));
+  // Karoo, the Lairs, Kjeldoran Outpost, Lotus Vale: "... an untapped Plains", "a non-Lair land", "two untapped lands"
+  const price = /sacrifice it unless you return (an?) (untapped )?([\w-]+)(?: land)? you control/i.exec(text)
+    ?? /would enter(?: the battlefield)?, sacrifice (an?|two) (untapped )?([\w-]+) instead/i.exec(text)
+    ?? /enters(?: the battlefield)?, sacrifice (an?|two) (untapped )?(lands?)\b/i.exec(text);
+  if (price) {
+    const kind = price[3].toLowerCase();
+    const fits = (x: GameObject) => {
+      if (price[2] && x.tapped) return false;
+      const subs = chars(g, x).subtypes.map((s) => s.toLowerCase());
+      return /^lands?$/.test(kind) || (kind.startsWith('non-') ? !subs.includes(kind.slice(4)) : subs.includes(kind));
+    };
+    return lands.filter(fits).length < (price[1].toLowerCase() === 'two' ? 2 : 1);
+  }
+  // Rupture Spire, Command Bridge: a mana, or something untapped to tap
+  const pay = /sacrifice it unless you (?:pay \{(\d+)\}|tap an untapped)/i.exec(text);
+  if (pay) return mine.filter((x) => x.id !== o.id && !x.tapped && (isLandCard(g, x) || chars(g, x).types.includes('artifact'))).length < Number(pay[1] ?? 1);
+  return false;
+}
+/** Lands in an opening hand that get a game going: none when every one of them needs another land in play first. */
+export function openingLands(g: G, me: PlayerId, hand: ObjectId[]): number {
+  const lands = hand.map((id) => g.s.objects[id]).filter((o): o is GameObject => !!o && isLandCard(g, o));
+  return lands.some((o) => !wastedLand(g, me, o)) ? lands.length : 0;
+}
+/** After a mulligan: which `n` cards go to the bottom. Keeps up to four lands that work, then the cheapest spells. */
+export function mulliganBottom(g: G, me: PlayerId, hand: ObjectId[], n: number): ObjectId[] {
+  const land = (id: ObjectId) => { const o = g.s.objects[id]; return !!o && isLandCard(g, o); };
+  const lands = hand.filter(land).sort((a, b) => Number(wastedLand(g, me, g.s.objects[a])) - Number(wastedLand(g, me, g.s.objects[b])));
+  const spells = hand.filter((id) => !land(id)).sort((a, b) => cmcOf(g, a) - cmcOf(g, b));
+  return [...lands.slice(0, 4), ...spells, ...lands.slice(4)].slice(hand.length - n);
+}
