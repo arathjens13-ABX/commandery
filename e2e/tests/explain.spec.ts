@@ -200,11 +200,75 @@ test('in a game: steps, stack, priority and the word list', async ({ page }) => 
   await page.getByRole('button', { name: 'Menu', exact: true }).click();
   await page.getByRole('button', { name: 'Words explained' }).click();
   const words = page.getByRole('dialog', { name: 'Words explained' });
-  for (const w of ['Commander tax', 'The stack', 'Declare blockers', 'Monarch']) await expect(words.getByText(w, { exact: true })).toBeAttached();
+  for (const w of ['Commander tax', 'The stack', 'Declare blockers', 'Monarch', 'Rad counters', 'Stun counter', 'Trample', 'Night']) await expect(words.getByText(w, { exact: true })).toBeAttached();
   await shot(page, 'words');
   await page.keyboard.press('Escape');
   await expect(words).toHaveCount(0);
   expect(errs).toEqual([]);
+});
+
+const PLAYER_MARKS = [['counter-RAD', 'one that is not a land, you lose 1 life'], ['counter-poison', '10 poison counters'], ['counter-ENERGY', 'spend on cards'], ['counter-EXPERIENCE', 'whole game'], ['monarch', 'extra card'], ['initiative', 'Undercity'], ['cityBlessing', 'ten permanents'], ['ring', 'first 2 so far'], ['speed', 'max speed'], ['dungeon', 'Tomb of Annihilation']] as const;
+
+test('what sits on a player, a card and the table', async ({ page }) => {
+  const errs = watchErrors(page);
+  await mockArt(page);
+  await page.goto('/dev/fixtures?f=priority&marks=1&going=1');
+  const me = page.locator('.nx-seat-me');
+  for (const [id, text] of PLAYER_MARKS) await says(page, me.locator(`[data-mark="${id}"] button`), text);
+  await says(page, page.locator('.pos-opp [data-mark="counter-RAD"] button').first(), 'rad counter');
+  await says(page, page.locator('.wt-turn [data-mark="night"] button'), 'two or more spells');
+  await says(page, page.locator('.nx-going-head'), 'changing the game');
+  await says(page, page.locator('.nx-fx-say', { hasText: 'goaded' }).first(), 'must attack each turn');
+  const card = (id: string) => page.locator(`.tile[data-id="${id}"]`);
+  for (const [id, term, text] of [
+    ['mk1', 'counter-STUN', 'stays tapped'], ['mk1', 'counter-SHIELD', '2 shield counters'], ['mk1', 'keyword-flying', 'flying or reach'], ['mk4', 'keyword-ward', 'Here: Ward 2'], ['mk4', 'suspected', 'cannot block'],
+    ['mk2', 'counter-P1P1', 'power by +1'], ['mk2', 'counter-FINALITY', 'exiled instead'], ['mk3', 'counter-SLIME', 'nothing by itself'], ['mk2', 'ring', 'Ring-bearer'], ['mk4', 'sick', 'cannot attack'],
+    ['mk3', 'counter-LOYALTY', 'planeswalker'],
+  ] as const) await says(page, card(id).locator(`[data-explain="${term}"]`), text);
+  await me.locator('[data-mark="counter-RAD"] button').hover();
+  await expect(bubble(page)).toBeVisible();
+  await shot(page, 'marks-player');
+  await card('mk1').locator('[data-explain="counter-STUN"]').hover();
+  await expect(bubble(page)).toContainText('Stun');
+  await shot(page, 'marks-card');
+  expect(errs).toEqual([]);
+});
+
+test('phone: marks on a player by tap, on a card in its Inspect window', async ({ browser }) => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true });
+  try {
+    const page = await ctx.newPage();
+    const errs = watchErrors(page);
+    await mockArt(page);
+    await page.goto('/dev/fixtures?f=priority&marks=1');
+    const me = page.locator('.seat-you');
+    for (const [id, text] of PLAYER_MARKS) {
+      const m = me.locator(`[data-mark="${id}"] button`);
+      await m.scrollIntoViewIfNeeded();
+      await m.tap();
+      await expect(bubble(page)).toContainText(text);
+      await inView(page);
+      if (id === 'counter-RAD') await shot(page, 'phone-marks');
+      await m.tap();
+      await expect(bubble(page)).toHaveCount(0);
+    }
+    await page.locator('.steps [data-mark="night"] button').tap();
+    await expect(bubble(page)).toContainText('two or more spells');
+    await page.locator('.steps [data-mark="night"] button').tap();
+    const bear = page.locator('.tile[data-id="mk1"]');
+    await bear.evaluate((e) => e.scrollIntoView({ block: 'center' })); // a scroll closes the menu
+    await page.waitForTimeout(300);
+    await bear.click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Inspect card' }).click();
+    const words = page.locator('.inspect-words');
+    for (const w of ['Stun counter', 'Shield counter', 'Flying']) await expect(words.getByText(w, { exact: true })).toBeVisible();
+    await shot(page, 'phone-inspect');
+    const [sw, w] = await page.evaluate(() => [document.documentElement.scrollWidth, innerWidth]);
+    expect(sw).toBeLessThanOrEqual(w!);
+    expect(errs).toEqual([]);
+  } finally {
+    await ctx.close();
+  }
 });
 
 test('phone: a tap opens and closes it', async ({ browser }) => {

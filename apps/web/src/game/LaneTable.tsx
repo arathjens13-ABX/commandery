@@ -3,7 +3,6 @@
 import { Fragment, useLayoutEffect, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { GameView, LogEntry, PlayerId, PlayerView, StackItemView } from '@commandery/shared';
 import { Explain, explains } from '../components/Explain';
-import type { TermId } from '../lib/glossary';
 import { CardFrame, displayFromClient, type CardDisplay } from '../components/CardFrame';
 import { contextTrigger } from '../components/Dialogs';
 import { GameText, RichText } from '../components/ManaCost';
@@ -31,7 +30,7 @@ import { filterLog, type LogFilter } from './logview';
 import { GraveyardBadges, turnLine } from './Trackers';
 import { Modal } from '../components/Modal';
 import { ChatText, QuickTalk } from './TableTalk';
-import { counterName } from './readability';
+import { playerMarks, type PlayerMark } from './playerMarks';
 import { LifeOrb, Portrait } from './WarTable';
 import { pendingVerb } from './turnCues';
 import { nextStep, SIZE_STEPS, steadyWidth } from './steadySize';
@@ -62,7 +61,6 @@ function useStackCard() {
 }
 
 /** The notes on a seat that have an explanation, by their first word. */
-const NOTE_TERMS: Partial<Record<string, TermId>> = { Poison: 'poison', Monarch: 'monarch', Initiative: 'initiative', Archenemy: 'archenemy', Planar: 'planechase' };
 
 const KIND: Record<StackItemView['kind'], string> = { spell: 'Spell', activated: 'Ability', triggered: 'Trigger' };
 
@@ -492,11 +490,12 @@ export function Seat({ p, me = false }: { p: PlayerView; me?: boolean }) {
   const atk = g.attackedBy[p.id];
   const trig = contextTrigger(() => g.playerMenu(p.id), () => p.name);
   const state = p.status !== 'playing' ? (p.status === 'conceded' ? 'Conceded' : `Out${p.lossReason ? `: ${p.lossReason}` : ''}`) : acting ? (v.pending!.mine ? 'Your move' : v.pending!.kind === 'priority' ? 'Has priority' : pendingVerb(v.pending!.kind)) : null;
-  const notes = [
-    p.poison > 0 && `Poison ${p.poison}`, p.isMonarch && 'Monarch', p.hasInitiative && 'Initiative',
-    v.variant?.archenemy === p.id && 'Archenemy', v.variant?.kind === 'planechase' && active && 'Planar controller',
-    ...Object.entries(p.counters).filter(([, n]) => n).map(([k, n]) => `${counterName(k)} ${n}`), clk.connected === false && 'Offline',
-  ].filter(Boolean) as string[];
+  const notes: PlayerMark[] = [
+    ...playerMarks(p),
+    ...(v.variant?.archenemy === p.id ? [{ say: 'Archenemy', id: 'archenemy' as const }] : []),
+    ...(v.variant?.kind === 'planechase' && active ? [{ say: 'Planar controller', id: 'planechase' as const }] : []),
+    ...(clk.connected === false ? [{ say: 'Offline' }] : []),
+  ];
   const stat = (k: 'hand' | 'library' | 'graveyard' | 'exile', n: number) => {
     const label = `${k === 'hand' ? 'Cards in hand' : k.charAt(0).toUpperCase() + k.slice(1)}: ${n}`;
     return k === 'graveyard' || k === 'exile'
@@ -524,7 +523,7 @@ export function Seat({ p, me = false }: { p: PlayerView; me?: boolean }) {
           {!me && otherCommand.map((id) => <button key={id} type="button" className="nx-stat nx-pile nx-hover" onClick={(e) => { e.stopPropagation(); g.openZone(p.id, 'command'); }} {...hoverProps(g.cardOf(v.objects[id]!))}>{v.objects[id]!.name}</button>)}
           {!me && <LibraryTop pid={p.id} />}
           {!me && pool.length > 0 && <span className="pool" title="Mana pool">{pool.map((k) => <span key={k} className={`pip pip-md pip-${k.toLowerCase()}`} title={`${p.manaPool[k]} ${k}`}>{p.manaPool[k]}</span>)}</span>}
-          {notes.map((n) => { const id = NOTE_TERMS[n.split(' ')[0]!]; return <span key={n} className="nx-stat nx-note">{id ? <Explain id={id}>{n}</Explain> : n}</span>; })}
+          {notes.map((n) => <span key={n.say} className="nx-stat nx-note" data-mark={n.id}>{n.id ? <Explain id={n.id} note={n.note}>{n.say}</Explain> : n.say}</span>)}
           <GraveyardBadges v={v} pid={p.id} />
           {turnLine(p) && <span className="nx-stat nx-quiet nx-turnline" title="This turn so far">{turnLine(p)}</span>}
           {atk && <span className="nx-stat nx-warn">{attackedByText(atk, (id) => playerName(v, id))}</span>}

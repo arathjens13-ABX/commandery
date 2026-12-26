@@ -13,10 +13,11 @@ const REPORTS_PUBLIC_KEY = createPublicKey(process.env.E2E_REPORTS_KEY).export({
 //   npx playwright install firefox webkit && E2E_BROWSERS=firefox,webkit npm run e2e
 const viewport = { width: 1440, height: 900 };
 const acrossBrowsers = /(accounts|restart|ladder|profile|look|lobby|table|blocked|bots|symbols|replays|gameDecks|randomBattle|duel|formats|explain)\.spec\.ts/;
+// Tests of ways to play that duel.spec.ts already covers in those two are tagged @chromium, to save CI minutes.
 const PROJECTS = {
   desktop: { use: { ...devices['Desktop Chrome'], viewport } },
-  firefox: { testMatch: acrossBrowsers, use: { ...devices['Desktop Firefox'], viewport } },
-  webkit: { testMatch: acrossBrowsers, use: { ...devices['Desktop Safari'], viewport } },
+  firefox: { testMatch: acrossBrowsers, grepInvert: /@chromium/, use: { ...devices['Desktop Firefox'], viewport } },
+  webkit: { testMatch: acrossBrowsers, grepInvert: /@chromium/, use: { ...devices['Desktop Safari'], viewport } },
 };
 const BROWSERS = (process.env.E2E_BROWSERS ?? 'desktop').split(',') as (keyof typeof PROJECTS)[];
 

@@ -2,7 +2,7 @@
 // The seats and the stack / feed lane are in LaneTable.tsx.
 import { type CSSProperties, type ReactNode } from 'react';
 import { FORMATS, type GameView, type ObjectId, type PlayerView } from '@commandery/shared';
-import { explains } from '../components/Explain';
+import { Explain, explains } from '../components/Explain';
 import { STOP_NOTE, stepTerm } from '../lib/glossary';
 import { artFocus, faceBackground } from '../cards/artFocus';
 import { useImageSet } from '../cards/images';
@@ -35,6 +35,7 @@ export function PhaseBar({ view }: { view: GameView }) {
     <div className="wt-phase" aria-label="Turn tracker">
       <div className="wt-turn">
         <span className="wt-turn-n">{mulligan ? 'Mulligans' : `Turn ${view.turn}`}</span>
+        {!mulligan && view.dayNight && <span className="wt-badge" data-mark={view.dayNight}><Explain id={view.dayNight}>{view.dayNight === 'day' ? 'Day' : 'Night'}</Explain></span>}
         <span className={cx('wt-turn-who', myTurn && !mulligan && 'wt-turn-mine')}>
           {mulligan ? 'Choose your opening hand' : myTurn ? `Your turn ${pv?.turnsTaken ?? ''}`.trim() : `${pv?.name ?? view.activePlayer}'s turn ${pv?.turnsTaken ?? ''}`.trim()}
         </span>

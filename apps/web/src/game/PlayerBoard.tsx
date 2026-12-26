@@ -12,7 +12,7 @@ import { groupBattlefield, playerName } from './helpers';
 import { attackedByText } from './combat';
 import { KnownHand, LibraryTop } from './Reveals';
 import { ShownLife } from './HitFx';
-import { counterName } from './readability';
+import { playerMarks } from './playerMarks';
 import { CommandSpot } from './CommandSpot';
 
 const MANA_KEYS = ['W', 'U', 'B', 'R', 'G', 'C'] as const;
@@ -133,7 +133,6 @@ export function PlayerBoard({ p, pos, summary = false }: { p: PlayerView; pos: s
     () => p.name,
   );
   const pendingPlayer = v.pending?.player === p.id;
-  const counters = Object.entries(p.counters).filter(([, n]) => n);
   const pool = MANA_KEYS.filter((k) => p.manaPool[k] > 0);
   const cmdObjs = (z?.command ?? []).filter((id) => v.objects[id]);
   const inCommand = p.commanders.some((c) => c.objectId && v.objects[c.objectId]?.zone === 'command');
@@ -155,8 +154,6 @@ export function PlayerBoard({ p, pos, summary = false }: { p: PlayerView; pos: s
           <strong className="seat-nm">{p.name}</strong>
           {isYou && <span className="badge">you</span>}
           {isActive && <span className="badge badge-active">turn</span>}
-          {p.isMonarch && <span className="badge badge-gold"><Explain id="monarch">Monarch</Explain></span>}
-          {p.hasInitiative && <span className="badge badge-gold"><Explain id="initiative">Initiative</Explain></span>}
           {out && <span className="badge badge-bad">{statusText}</span>}
           {clk.connected === false && <span className="badge badge-bad" title="Disconnected">offline</span>}
           {atkCount > 0 && <span className="badge badge-bad">{atkCount} attacking</span>}
@@ -190,14 +187,9 @@ export function PlayerBoard({ p, pos, summary = false }: { p: PlayerView; pos: s
           {maxCmd !== null && <button className={cx('zone-chip btn-link', maxCmd >= 15 && 'zone-warn')} onClick={(e) => { e.stopPropagation(); setCmdOpen(true); }} {...explains('commanderDamage', { note: 'This is the most taken from one commander. Click for details.' })}>
             Cmdr dmg {maxCmd}
           </button>}
-          {p.poison > 0 && (
-            <span className={cx('badge', p.poison >= 8 ? 'badge-bad' : 'badge-warn')} title="Poison counters">
-              Poison {p.poison}
-            </span>
-          )}
-          {counters.map(([k, n]) => (
-            <span key={k} className="badge" title={`${n} ${counterName(k).toLowerCase()} counter${n === 1 ? "" : "s"}`}>
-              {counterName(k)} {n}
+          {playerMarks(p).map((m) => (
+            <span key={m.say} className={cx('badge', m.tone && `badge-${m.tone}`)} data-mark={m.id}>
+              {m.id ? <Explain id={m.id} note={m.note}>{m.say}</Explain> : m.say}
             </span>
           ))}
           {clk.bankMs != null && (

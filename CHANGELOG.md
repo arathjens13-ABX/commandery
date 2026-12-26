@@ -9,7 +9,9 @@ _Next: owner go-live on a host (see docs/DEPLOY.md), then the next improvement l
 ### Explainers
 - **Point at a format to see what it is.** Commander, Duel Commander, Brawl and Oathbreaker each say in a few lines how they play, with players, deck size and life. The "?" beside the switch compares all four, and works by tap on a phone.
 - **The same for the other words of the site**: brackets, Game Changers, rated and casual, pods, random decks, bot difficulty, Planechase, Archenemy, ratings, ranks, seasons and tiers.
-- **And in a game**: every step of the turn, the stack, priority, mulligans, auto-pass, auto-pay, stops, commander tax and damage, the monarch, the initiative and poison. "Words explained" in the table menu lists them all, and so does the Formats page.
+- **And in a game**: every step of the turn, the stack, priority, mulligans, auto-pass, auto-pay, stops, commander tax and damage, the monarch and the initiative. "Words explained" in the table menu lists them all, and so does the Formats page.
+- **What sits on a player or a card explains itself too**: poison, rad, energy, experience and every other counter, stun, shield and finality counters, loyalty, the keyword tags (flying, ward, trample and so on), summoning sick, threshold and delirium. On a phone, "Inspect card" says what the counters and keywords of a card mean.
+- **New on the table**, because they were not shown before: day and night beside the turn number, and on each player the city's blessing, the Ring and how many abilities it has, speed, and completed dungeons. The Ring-bearer and suspected creatures have a tag on the card, and Ward now has its tag with a cost as well.
 - Works with the mouse, the keyboard (Tab, Escape) and touch. Words with a dotted line can be clicked or tapped to keep the text open.
 
 ### Brawl and Oathbreaker

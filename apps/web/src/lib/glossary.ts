@@ -1,6 +1,7 @@
 // What the words on this site mean, in one place: the hover explainers (components/Explain.tsx), the word list in the table menu and the
 // Formats page all read this. Keep a text to two or three short sentences; numbers come from FORMATS so they cannot go out of date.
 import { FORMATS, GAME_VARIANTS, PROVISIONAL_GAMES, RANKS, type FormatId, type GameVariant } from '@commandery/shared';
+import { COUNTERS, KEYWORDS, counterText, knownKeyword } from './effectWords';
 
 export interface Term {
   title: string;
@@ -126,9 +127,25 @@ const TERMS = {
   autoPay: { title: 'Auto-pay', text: 'The game picks which lands to tap for a cost. Tap them yourself when you want to save a color for later.' },
   stops: { title: 'Stops', text: 'The steps where the game waits for you even though nothing is on the stack. Tick one to get a chance to act there each turn, if you have something to play.' },
   mulligan: { title: 'Mulligan', text: 'Do not like your opening hand? Shuffle it back and draw seven new cards. For each mulligan that is not free you then put one card on the bottom of your library.' },
-  poison: { title: 'Poison', text: 'A player with 10 poison counters loses the game.' },
   monarch: { title: 'Monarch', text: 'The monarch draws an extra card at the end of their turn. Deal combat damage to the monarch with a creature and you take the crown.' },
   initiative: { title: 'Initiative', text: 'Whoever has it goes one room deeper into the Undercity dungeon when they take it and at the start of each of their turns. Deal combat damage to them with a creature to take it.' },
+  cityBlessing: { title: "City's blessing", text: 'You get it when you control ten permanents and have a card with ascend, and you keep it for the rest of the game. Cards that mention it get better.' },
+  ring: {
+    title: 'The Ring',
+    text: 'Each time the Ring tempts you, you choose one of your creatures as your Ring-bearer, and the Ring gains its next ability, up to four:',
+    points: ['It is legendary, and creatures with greater power cannot block it', 'When it attacks, draw a card, then discard a card', 'When a creature blocks it, that creature is sacrificed at the end of combat', 'When it deals combat damage to a player, each opponent loses 3 life'],
+  },
+  speed: { title: 'Speed', text: 'Starts at 1 when you have a card with "Start your engines!". Once in each of your turns it goes up by 1 when an opponent loses life. At 4, max speed, your cards\' max speed abilities work.' },
+  dungeon: { title: 'Dungeons completed', text: 'Dungeons this player has gone through to the last room. Some cards get better once you have completed one.' },
+  day: { title: 'Day', text: 'It becomes night when a player casts no spells in their own turn. Werewolves and other cards with daybound turn over then.' },
+  night: { title: 'Night', text: 'It becomes day again when a player casts two or more spells in their own turn. Until then, cards with nightbound show their night side.' },
+  threshold: { title: 'Threshold', text: 'This player has seven or more cards in their graveyard. Cards with threshold are stronger now.' },
+  delirium: { title: 'Delirium', text: 'This player has four or more kinds of card in their graveyard, such as a land, a creature, an instant and an artifact. Cards with delirium are stronger now.' },
+  emblem: { title: 'Emblem', text: 'An effect that stays for the rest of the game, usually from a planeswalker. Nothing can remove it.' },
+  inEffect: { title: 'In effect', text: 'Everything that is changing the game right now: effects that last, things about to happen, and what the cards in play do to the table.' },
+  sick: { title: 'Summoning sick', text: 'It is new here: it cannot attack or use abilities that tap it until its controller starts a turn with it. It can block. Haste ignores this.' },
+  suspected: { title: 'Suspected', text: 'It has menace, so it takes two or more creatures to block it, and it cannot block.' },
+  goaded: { title: 'Goaded', text: 'It must attack each turn if it can, and it must attack someone other than the player who goaded it if it can.' },
   // ---- the steps of a turn ----
   'step-untap': { title: 'Untap', text: 'Your tapped cards turn upright again. Nobody can act here.' },
   'step-upkeep': { title: 'Upkeep', text: 'The start of the turn, after untapping. "At the beginning of your upkeep" effects happen now.' },
@@ -146,17 +163,27 @@ const TERMS = {
 } satisfies Record<string, Term>;
 
 type Fixed = keyof typeof TERMS;
-export type TermId = Fixed | `bracket-${1 | 2 | 3 | 4 | 5}`;
+export type TermId = Fixed | `bracket-${1 | 2 | 3 | 4 | 5}` | `counter-${string}` | `keyword-${string}`;
 
 export function term(id: string): Term | undefined {
   const b = BRACKET_INFO.find((x) => id === `bracket-${x.n}`);
   if (b) return { title: `Bracket ${b.n}: ${b.name}`, text: b.blurb, more: '/formats#brackets' };
+  if (id.startsWith('counter-')) return counterText(id.slice(8));
+  if (id.startsWith('keyword-')) return Object.hasOwn(KEYWORDS, id.slice(8)) ? KEYWORDS[id.slice(8)] : undefined;
   return Object.hasOwn(TERMS, id) ? TERMS[id as Fixed] : undefined;
 }
 
 export const bracketTerm = (b: number | null): TermId => (b === null ? 'bracket-any' : (`bracket-${b}` as TermId));
 export const variantTerm = (v: GameVariant | null): TermId => v ?? 'standard';
 export const stepTerm = (step: string): TermId => `step-${step}` as TermId;
+/** Any counter, on a player or a card, by its key in the game ("RAD", "P1P1", "loyalty"). */
+export const counterTerm = (key: string): TermId => `counter-${key}`;
+/** A keyword of a card ("Ward:2"), when there is a text for it. */
+export const keywordTerm = (line: string): TermId | undefined => {
+  if (/^Ring-bearer\b/.test(line)) return 'ring';
+  const k = knownKeyword(line);
+  return k ? `keyword-${k}` : undefined;
+};
 /** Under a step that is in the player's stops. */
 export const STOP_NOTE = 'The game stops here for you when you have something to play.';
 
@@ -165,8 +192,11 @@ export const GAME_WORDS: { title: string; ids: TermId[] }[] = [
   { title: 'Playing', ids: ['priority', 'stack', 'mulligan', 'autoPass', 'stops', 'autoPay'] },
   { title: 'Commanders', ids: ['commandZone', 'commanderTax', 'commanderDamage', 'signatureSpell', 'colorIdentity'] },
   { title: 'The steps of a turn', ids: (['untap', 'upkeep', 'draw', 'main1', 'beginCombat', 'declareAttackers', 'declareBlockers', 'firstStrikeDamage', 'combatDamage', 'endCombat', 'main2', 'end', 'cleanup'] as const).map(stepTerm) },
-  { title: 'Also good to know', ids: ['poison', 'monarch', 'initiative', ...GAME_VARIANTS] },
+  { title: 'On a player', ids: [...['poison', 'rad', 'energy', 'experience', 'ticket'].map(counterTerm), 'monarch', 'initiative', 'dungeon', 'cityBlessing', 'ring', 'speed', 'emblem', 'threshold', 'delirium'] },
+  { title: 'On a card', ids: ['sick', 'goaded', 'suspected', ...['P1P1', 'M1M1', ...Object.keys(COUNTERS).filter((k) => !['poison', 'rad', 'energy', 'experience', 'ticket'].includes(k))].map(counterTerm)] },
+  { title: 'Keywords', ids: Object.keys(KEYWORDS).map((k): TermId => `keyword-${k}`) },
+  { title: 'The whole table', ids: ['inEffect', 'day', 'night', ...GAME_VARIANTS] },
 ];
 
 /** Checked by the tests: every id that can be asked for has a text. */
-export const ALL_TERMS: string[] = [...Object.keys(TERMS), ...BRACKET_INFO.map((b) => `bracket-${b.n}`)];
+export const ALL_TERMS: string[] = [...Object.keys(TERMS), ...BRACKET_INFO.map((b) => `bracket-${b.n}`), ...Object.keys(COUNTERS).map(counterTerm), ...Object.keys(KEYWORDS).map((k) => `keyword-${k}`)];

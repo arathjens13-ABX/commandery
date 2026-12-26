@@ -147,7 +147,7 @@ for (const format of Object.keys(FORMATS) as Format[]) {
       expect(errs).toEqual([]);
     });
 
-    test(`${F.name}: the queue and a table, joined from the list and by link, on a ${size}`, async ({ browser }) => {
+    test(`${F.name}: the queue and a table, joined from the list and by link, on a ${size}`, { tag: '@chromium' }, async ({ browser }) => {
       // the guest's lobby is set to Commander: the table decides
       const [host, guest] = [await player(browser, format, { viewport }), await player(browser, format, { viewport })];
       const find = duel ? 'Find a match' : 'Find a pod';
@@ -219,7 +219,7 @@ for (const format of Object.keys(FORMATS) as Format[]) {
     });
   }
 
-  test(`${F.name}: a challenge, a rated game, and where it shows: ladder, tiers, player page`, async ({ browser }) => {
+  test(`${F.name}: a challenge, a rated game, and where it shows: ladder, tiers, player page`, { tag: '@chromium' }, async ({ browser }) => {
     const [a, b] = [await player(browser, format, { register: true }), await player(browser, null, { register: true })];
     const them = a.page.locator('.player', { hasText: b.name });
     await them.getByRole('button').first().click();

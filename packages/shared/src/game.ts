@@ -70,6 +70,8 @@ export interface CardView {
   defense?: number;
   damage: number;
   counters: Record<string, number>;
+  /** Suspected (701.60): has menace and can't block. */
+  suspected?: boolean;
   keywords: string[]; // current keyword abilities, e.g. ["Flying","Deathtouch"]
   /** Current rules text (may differ from printed when animated / abilities removed). */
   text?: string;
@@ -139,6 +141,10 @@ export interface PlayerView {
   /** Completed dungeon names (309.7). */
   dungeonsCompleted?: string[];
   hasCityBlessing?: boolean;
+  /** How often the Ring has tempted them, up to 4: the abilities their Ring has. */
+  ringLevel?: number;
+  /** Speed (Aetherdrift), 1 to 4. */
+  speed?: number;
 }
 
 export interface StackItemView {

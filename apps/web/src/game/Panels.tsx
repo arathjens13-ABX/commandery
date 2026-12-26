@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { GameView, TargetRef } from '@commandery/shared';
-import { explains } from '../components/Explain';
+import { Explain, explains } from '../components/Explain';
 import { STOP_NOTE, stepTerm } from '../lib/glossary';
 import { cx } from '../lib/util';
 import { STEP_LABELS, STEP_ORDER, playerName } from './helpers';
@@ -36,6 +36,7 @@ export function StepTracker({ view }: { view: GameView }) {
         ) : (
           <>
             <span className="badge">Turn {view.turn}</span>
+            {view.dayNight && <span className="badge" data-mark={view.dayNight}><Explain id={view.dayNight}>{view.dayNight === 'day' ? 'Day' : 'Night'}</Explain></span>}
             {view.you && <span className="badge" title="How many turns you have taken this game">You: {view.players.find((p) => p.id === view.you)?.turnsTaken ?? 0} turns</span>}
             <span>
               <strong>{pv?.name ?? view.activePlayer}</strong>'s turn
