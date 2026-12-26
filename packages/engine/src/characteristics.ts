@@ -604,11 +604,13 @@ export function chars(g: G, o: GameObject): Chars {
         if (cantHave.length) c.keywords = c.keywords.filter((k) => !cantHave.some((r) => r.toLowerCase() === keywordName(k).toLowerCase()));
       }
       if (layer === 'modpt') {
-        // counters (7c): +1/+1 and -1/-1, plus custom power/toughness counters
-        const plus = o.counters['P1P1'] ?? 0;
-        const minus = o.counters['M1M1'] ?? 0;
-        if (c.power !== null) c.power += plus - minus;
-        if (c.toughness !== null) c.toughness += plus - minus;
+        // counters (7c): +1/+1, -1/-1 and every other power/toughness counter ("P1P0" is +1/+0, "M0M2" is -0/-2)
+        for (const [k, n] of Object.entries(o.counters)) {
+          const m = /^([PM])(\d)([PM])(\d)$/.exec(k);
+          if (!m) continue;
+          if (c.power !== null) c.power += (m[1] === 'P' ? 1 : -1) * Number(m[2]) * n;
+          if (c.toughness !== null) c.toughness += (m[3] === 'P' ? 1 : -1) * Number(m[4]) * n;
+        }
       }
     }
     if (c.types.includes('planeswalker') && o.zone === 'battlefield') c.loyalty = o.counters['LOYALTY'] ?? 0;

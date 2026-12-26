@@ -107,7 +107,8 @@ function startWorker(slot: number): void {
     if (!job) return;
     const d = doing();
     if (d !== last) { last = d; lastChange = Date.now(); }
-    if (Date.now() - lastChange > HANG_MS) { frozen = true; child.kill('SIGKILL'); }
+    // a replay is one long step with no sign of life: a long game needs minutes
+    if (Date.now() - lastChange > (d.includes('replaying the recorded') ? HANG_MS * 10 : HANG_MS)) { frozen = true; child.kill('SIGKILL'); }
     // the run is over: a game that is merely slow is dropped without a finding
     else if (Date.now() > deadline + 25_000) child.kill('SIGKILL');
   }, 1000);

@@ -247,6 +247,8 @@ function* activateManaAbilityInner(g: G, player: PlayerId, obj: GameObject, abId
   const after = g.player(player).mana;
   const produced: ManaSymbol[] = [];
   for (const sy of MANA_SYMBOLS) for (let k = before[sy]; k < after[sy]; k++) produced.push(sy);
+  // "each player who tapped a land for mana this turn" (Desolation)
+  if (tappedForMana && chars(g, obj).types.includes('land')) (g.s.turnInfo.tally ??= {})[`tapland:${player}`] = 1;
   if (tappedForMana) emit(g, { type: 'TapsForMana', card: obj.id, player, extra: { ability: abIdx, produced } });
   yield* resolveManaTriggers(g);
   return true;
@@ -2095,6 +2097,17 @@ export function* castSpell(g: G, player: PlayerId, objId: ObjectId, optionKey: n
       pickType(g, moved, player, resp.kind === 'options' && types.includes(resp.ids[0]) ? resp.ids[0] : types[0]);
     }
   }
+  // "choose an opponent as you cast this spell" (Spoils of War): its numbers read that player's cards
+  if (face.abilities.some((a) => a.kind === 'SP' && a.params.AnnounceType === 'Opponent')) {
+    const opps = g.opponents(player);
+    let pick = opps[0];
+    if (opps.length > 1) {
+      const resp = yield { kind: 'chooseOption', purpose: 'other', player, sourceId: moved.id, prompt: `${face.name}: choose an opponent`, options: opps.map((p: PlayerId) => ({ id: p, label: g.pn(p) })), min: 1, max: 1, cancellable: true };
+      if (resp.kind === 'cancel') return fail();
+      if (resp.kind === 'options' && opps.includes(resp.ids[0] as PlayerId)) pick = resp.ids[0] as PlayerId;
+    }
+    moved.chosen.player = pick;
+  }
   // targets (601.2c)
   let needs = collectNeeds(ctx, rootForTargets, item.modes);
   splices.forEach((cid, i) => {
@@ -2259,7 +2272,7 @@ export function* castSpell(g: G, player: PlayerId, objId: ObjectId, optionKey: n
       const opps = g.opponents(player).filter((p) => g.player(p).status === 'playing');
       let opp = opps[0];
       if (opps.length > 1) {
-        const r2 = yield { kind: 'chooseOption', purpose: 'other', player, prompt: 'Demonstrate: choose an opponent to also copy it', sourceId: moved.id, options: opps.map((p) => ({ id: p, label: g.pn(p) })), min: 1, max: 1, cancellable: false };
+        const r2 = yield { kind: 'chooseOption', purpose: 'other', player, prompt: 'Demonstrate: choose an opponent to also copy it', sourceId: moved.id, options: opps.map((p: PlayerId) => ({ id: p, label: g.pn(p) })), min: 1, max: 1, cancellable: false };
         if (r2.kind === 'options' && opps.includes(r2.ids[0])) opp = r2.ids[0];
       }
       if (opp && g.s.stack.includes(item)) yield* copySpellOnStack(g, item, opp, { mayChooseTargets: true });

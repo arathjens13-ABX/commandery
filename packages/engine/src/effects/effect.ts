@@ -427,6 +427,10 @@ registerEffect('DelayedTrigger', {
         if (n === 'RememberedLKI' || n === 'Remembered') rem.push(...ctx.remembered);
         else { const r = resolveDefined(ctx, n); rem.push(...r.objects.map((o) => o.id), ...r.players.map((x) => 'p:' + x)); }
       }
+    } else if (/Defined\$ Remembered\b/.test(exec.raw)) {
+      // nothing named: "return that card" means what the card remembers now (Turn to Mist), in the place it has moved to
+      const follow = (id: string): string => { let cur = id; for (let hop = 0; hop < 6; hop++) { const e = g.s.turnInfo.entered.find((x) => x.oldId === cur); if (!e) break; cur = e.id; } return cur; };
+      rem.push(...ctx.remembered.map(follow));
     }
     const params = { ...p };
     delete params.Mode; delete params.Execute; delete params.RememberObjects;

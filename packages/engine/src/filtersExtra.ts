@@ -89,6 +89,7 @@ r('modified', (fc, c) => {
   return fc.g.inZone('battlefield').some((x) => x.attachedTo === o.id && x.controller === o.controller && (charsOf(fc, x).subtypes.includes('Equipment') || charsOf(fc, x).subtypes.includes('Aura')));
 });
 // damage
+r('TappedLandForManaThisTurn', (fc, c) => isPlayerCand(c) && !!fc.g.s.turnInfo.tally?.[`tapland:${c}`]);
 r('wasDealtDamageThisTurn', (fc, c) => (isPlayerCand(c) ? (fc.g.s.turnInfo.damageDealtToPlayers[c] ?? 0) > 0 || !!fc.g.s.turnInfo.tally?.[`cdmg:${c}`] || !!fc.g.s.turnInfo.tally?.[`ncdmg:${c}`] : (fc.g.s.turnInfo.damageTo?.[c.id]?.length ?? 0) > 0));
 r('DamagedBy', (fc, c) => { const o = obj(c); return !!o && !!fc.source && !!fc.g.s.turnInfo.damageTo?.[o.id]?.includes(fc.source.id); });
 r('dealtDamageThisTurn', (_fc, c) => !!obj(c)?.flags['dealtDamage']);
@@ -303,6 +304,8 @@ registerFilterPropPrefix('attacking ', (fc, c, arg) => {
   const spec = arg.replace(/~/g, '.');
   // "attacking Player": any player, not their planeswalkers
   if (spec === 'Player') return !!fc.g.s.lists[a.defender as never];
+  // "the number of creatures attacking them" (Within Range), asked once per remembered opponent
+  if (spec === 'RememberedPlayer') return !!fc.remembered?.includes('p:' + a.defender);
 return matchesFilter(fc, spec.includes('.') ? spec : `Player.${spec}`, a.defender);
 });
 

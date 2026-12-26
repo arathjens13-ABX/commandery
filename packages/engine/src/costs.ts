@@ -611,6 +611,9 @@ export function* payParts(g: G, ctrl: PlayerId, source: GameObject | undefined, 
             if (p.t === 'sac') emit(g, { type: 'Sacrificed', card: moved?.id, oldId: o.id, player: ctrl, cardLki: g.s.lki[o.id] });
             if (p.t === 'discard') { emit(g, { type: 'Discarded', card: moved?.id, oldId: o.id, player: ctrl, cardLki: g.s.lki[o.id], extra: { asCost: true } }); discBatch.push(moved?.id); }
             void lkiBefore;
+            // "a card exiled with it" includes the ones exiled to pay its cost (Gorex)
+            const host = source && source.id !== o.id ? g.obj(source.id) : undefined;
+            if (host && moved?.zone === 'exile' && !(host.linked ??= []).includes(moved.id)) host.linked.push(moved.id);
           }
         }
         if (p.t === 'discard') emitDiscardedAll(g, ctrl, discBatch);
