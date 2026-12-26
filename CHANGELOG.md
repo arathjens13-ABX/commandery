@@ -14,6 +14,10 @@ _Next: owner go-live on a host (see docs/DEPLOY.md), then the next improvement l
 - **New on the table**, because they were not shown before: day and night beside the turn number, and on each player the city's blessing, the Ring and how many abilities it has, speed, and completed dungeons. The Ring-bearer and suspected creatures have a tag on the card, and Ward now has its tag with a cost as well.
 - Works with the mouse, the keyboard (Tab, Escape) and touch. Words with a dotted line can be clicked or tapped to keep the text open.
 
+### Bots that never played a card
+- **A bot could go a whole game without casting anything.** With no other land out, it played Dimir Aqueduct (or any land that returns a land when it enters), returned that same land to its hand, and did it again every turn, even with basics in hand. Bots of every level now play another land first. The same goes for lands that are lost without another land or mana to pay for them, such as Karoo, Lotus Field and Rupture Spire.
+- Bots no longer keep an opening hand whose only lands are like that, and after a mulligan they put expensive spells on the bottom instead of random cards.
+
 ### Brawl and Oathbreaker
 - **Two more formats in the lobby's switch.** Everything that worked for Duel Commander works for both: bots, the queue, tables, invite links, challenges, random battles, Play again, the deck builder, imports, share links, and a ladder, ranks and tier list of their own.
 - **Brawl** is the 100-card game Wizards calls Brawl, as on MTG Arena: one on one, 25 life, a free first mulligan, no commander damage, and only cards that are on Arena. A legendary planeswalker can lead the deck too. It is not Standard Brawl, which has 60 cards.
@@ -22,10 +26,6 @@ _Next: owner go-live on a host (see docs/DEPLOY.md), then the next improvement l
 - **Ready-made decks**: 17 of the Commander ones have a Brawl version, and there are 10 new Oathbreaker decks made for this site.
 - **The deck builder** leads you through an Oathbreaker deck (first the planeswalker, then the signature spell), "Make a Brawl version" copies a Commander deck, and a pasted list that says "Oathbreaker" is read as one.
 - Not part of either: companions, and cards from outside the game.
-
-### Bots that never played a card
-- **A bot could go a whole game without casting anything.** With no other land out, it played Dimir Aqueduct (or any land that returns a land when it enters), returned that same land to its hand, and did it again every turn, even with basics in hand. Bots of every level now play another land first. The same goes for lands that are lost without another land or mana to pay for them, such as Karoo, Lotus Field and Rupture Spire.
-- Bots no longer keep an opening hand whose only lands are like that, and after a mulligan they put expensive spells on the bottom instead of random cards.
 
 ### Duel Commander
 - **A second format: Duel Commander, one on one.** 20 life, no commander damage, no free mulligan, and with two commanders only the first one you cast from the command zone can be cast from there. The rules are the ones on duelcommander.org.
