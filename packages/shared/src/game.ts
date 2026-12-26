@@ -452,6 +452,8 @@ export type Decision = { id: number; player: PlayerId; prompt: string; sourceId?
       max: number;
       /** What the picks must satisfy together (different names, a total, one of each kind). */
       rule?: PickRule;
+      /** Picked for the player already: the one card on offer, when taking it is a gain. They can still take nothing. */
+      suggested?: ObjectId[];
       cancellable: boolean;
     }
   | {

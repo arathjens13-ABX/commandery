@@ -94,12 +94,16 @@ function objectName(view: GameView, id: ObjectId): string {
 export function useInteraction(view: GameView, decision: Decision | null, attachPick: { card: ObjectId; done(to: ObjectId): void } | null, act?: (r: DecisionResponse) => void): Interaction {
   const did = decision?.id ?? null;
   const [store, setStore] = useState<{ id: number | null; st: IxState }>({ id: null, st: INIT_IX });
-  const st = store.id === did ? store.st : INIT_IX;
+  // a pick the game made for the player (the only card on offer) starts out selected
+  const suggested = decision?.kind === 'chooseCards' ? decision.suggested : undefined;
+  const fresh = suggested ? { ...INIT_IX, cards: suggested } : INIT_IX;
+  const st = store.id === did ? store.st : fresh;
   const patch = useCallback(
     (f: (s: IxState) => Partial<IxState>) => setStore((prev) => {
-      const cur = prev.id === did ? prev.st : INIT_IX;
+      const cur = prev.id === did ? prev.st : fresh;
       return { id: did, st: { ...cur, ...f(cur) } };
     }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [did],
   );
 

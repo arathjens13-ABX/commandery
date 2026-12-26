@@ -668,9 +668,14 @@ function CardsPanel({ d, title, ix, respond, openHand }: { d: DecisionOf<'choose
       </span>
       {!onTable && sel.length > 0 && <strong className="picked-names">{sel.map((id) => labels[id]).join(', ')}</strong>}
       <button className="btn btn-primary" disabled={!ok} onClick={confirm}>
-        Confirm
+        {d.suggested && sel.length === 1 ? `Take ${labels[sel[0]!]}` : 'Confirm'}
         <kbd className="kbd">Space</kbd>
       </button>
+      {d.suggested && d.min === 0 && (
+        <button className="btn" onClick={() => respond({ kind: 'cards', cards: [] })}>
+          Take nothing
+        </button>
+      )}
       {cancel && (
         <button className="btn" onClick={cancel}>
           Cancel
