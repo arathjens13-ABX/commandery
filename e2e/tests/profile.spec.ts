@@ -108,6 +108,7 @@ test('guests and unknown names', async ({ browser }) => {
   await page.goto('/player/Nobody%20At%20All');
   await expect(page.locator('.player-page')).toContainText('There is no account with that name.');
   await page.goto('/');
+  await expect(page.locator('.navbar .conn')).toContainText('(guest)'); // until the server answers it says "connected", not the name
   const me = (await page.locator('.player-btn', { hasText: '(you)' }).or(page.locator('.navbar .conn')).first().innerText()).replace(/\(.*\)/, '').trim();
   await page.goto(`/player/${encodeURIComponent(me)}`);
   await expect(page.locator('.player-page')).toContainText('You are playing as a guest, and guests have no page.');
