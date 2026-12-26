@@ -3,6 +3,7 @@ import { create } from 'zustand';
 import type { MouseEvent } from 'react';
 import { CardFrame, type CardDisplay, type CardFaceText } from './CardFrame';
 import { GameText, ManaCost, RichText } from './ManaCost';
+import { term } from '../lib/glossary';
 import { useReport } from '../game/ReportCard';
 
 /** Bounding box of the hovered element (viewport coordinates). Optional: only set by anchored hovers (deckbuilder). */
@@ -233,6 +234,16 @@ export function CardTextPanel({ d }: { d: CardDisplay }) {
               <li key={i}><GameText text={n} /></li>
             ))}
           </ul>
+        </section>
+      )}
+      {d.words && d.words.length > 0 && (
+        <section className="inspect-state inspect-words">
+          <h4>What it means</h4>
+          <dl>
+            {d.words.map((id) => (
+              <div key={id}><dt>{term(id)!.title}</dt><dd>{term(id)!.text}{term(id)!.points && <ul>{term(id)!.points!.map((p) => <li key={String(p)}>{String(p)}</li>)}</ul>}</dd></div>
+            ))}
+          </dl>
         </section>
       )}
       {d.altFaces?.map((f) => (

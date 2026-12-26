@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { FORMATS, legalityIn, normalizeName, type ClientCard, type Color, type DeckValidation } from '@commandery/shared';
+import { explains } from '../components/Explain';
+import { bracketTerm } from '../lib/glossary';
 import { getCardService } from '../cards/service';
 import { useCardCache } from '../cards/store';
 import { CardFrame, displayFromClient } from '../components/CardFrame';
@@ -104,7 +106,7 @@ export function ValidationPanel({ v, deck, onJump, pending }: { v: DeckValidatio
         <span className={cx('badge', size === full ? '' : 'badge-warn')}>{size}/{full}</span>
         <ColorPips colors={v.colorIdentity} />
         {showBracket ? (
-          <button className="badge badge-bracket btn-link" onClick={() => setBracketOpen(!bracketOpen)} title="Estimated power bracket (click for reasons)">
+          <button className="badge badge-bracket btn-link" onClick={() => setBracketOpen(!bracketOpen)} {...explains(bracketTerm(b.bracket), { note: 'Estimated from your cards. Click for the reasons.' })}>
             Bracket {b.bracket}: {b.label}
           </button>
         ) : (
@@ -190,7 +192,7 @@ function StatStrip({ s, gc, main }: { s: DeckStats; /** cards beside the command
   return (
     <div className="stat-strip" aria-label="Deck statistics">
       {items.map(([k, v, t]) => (
-        <div key={k} className="stat" title={t}>
+        <div key={k} className="stat" {...(k === 'GC' ? explains('gameChanger', { tap: true }) : { title: t })}>
           <div className="stat-v">{v}</div>
           <div className="stat-k">{k}</div>
         </div>
@@ -453,7 +455,7 @@ export function DeckCards({ deck, lookup, onSetCommander, flash }: Pick<DeckPane
           {name}
         </span>
         {view !== 'compact' && <ManaCost cost={card?.faces[0]?.manaCost} size="sm" />}
-        {view !== 'compact' && FORMATS[deck.format].brackets && card?.gameChanger && <span className="badge badge-gold" title="Game Changer">GC</span>}
+        {view !== 'compact' && FORMATS[deck.format].brackets && card?.gameChanger && <span className="badge badge-gold" {...explains('gameChanger')}>GC</span>}
         {legal !== 'legal' && <span className="badge badge-bad">{legal === 'banned' ? 'banned' : 'illegal'}</span>}
         {view !== 'compact' && <SupportBadge level={card?.support} compact />}
         <span className="dr-actions" onClick={(e) => e.stopPropagation()}>

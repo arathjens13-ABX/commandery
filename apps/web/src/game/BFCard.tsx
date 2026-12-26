@@ -15,11 +15,25 @@ import { groupBattlefield, playerName } from './helpers';
 import { groupPermanents } from './stack';
 import { useCardCache } from '../cards/store';
 import { counterInfo, counterName, keywordTags, ptShift, sortedCounters } from './readability';
+import { explains } from '../components/Explain';
+import { counterTerm, keywordTerm, term, type TermId } from '../lib/glossary';
+import { readableKeyword } from './forgeText';
 import { combatTraits } from './combatRead';
 import { TraitPills } from './BlockRead';
 
+/** The short tags on a card, each with its explainer; the note is what the card says beyond the bare keyword ("Ward {2}"). */
+function cardTags(o: CardView): { tag: string; id: TermId; name: string; note?: string }[] {
+  const out = keywordTags(o.keywords).map((k) => {
+    const id = keywordTerm(k.full)!;
+    const name = term(id)!.title;
+    const says = symbolWords(readableKeyword(k.full) ?? name);
+    return { tag: k.tag, id, name, ...(id !== 'ring' && says.toLowerCase() !== name.toLowerCase() ? { note: `Here: ${says}.` } : {}) };
+  });
+  return o.suspected ? [{ tag: 'SUS', id: 'suspected', name: 'Suspected' }, ...out] : out;
+}
+
 export function CounterBadges({ counters }: { counters: Record<string, number> }) {
-  const entries = sortedCounters(counters).map(([k, n]) => counterInfo(k, n));
+  const entries = sortedCounters(counters).map(([k, n]) => ({ ...counterInfo(k, n), key: k }));
   const big = entries.filter((c) => c.kind === 'loyalty' || c.kind === 'defense');
   const rest = entries.filter((c) => c.kind !== 'loyalty' && c.kind !== 'defense');
   if (!entries.length) return null;
@@ -28,7 +42,7 @@ export function CounterBadges({ counters }: { counters: Record<string, number> }
       {rest.length > 0 && (
         <div className="bf-counters" aria-label={rest.map((c) => c.full).join(', ')}>
           {rest.map((c) => (
-            <span key={c.full} className={`ctr ctr-${c.kind}`} title={c.full}>
+            <span key={c.full} className={`ctr ctr-${c.kind}`} {...explains(counterTerm(c.key), { note: `${c.full}.` })}>
               <b>{c.value}</b>
               {c.times && <small className="ctr-times">×{c.times}</small>}
               {c.label && <small>{c.label}</small>}
@@ -37,7 +51,7 @@ export function CounterBadges({ counters }: { counters: Record<string, number> }
         </div>
       )}
       {big.map((c) => (
-        <span key={c.full} className={`ctr-shield ctr-${c.kind}`} title={c.full} aria-label={c.full}>
+        <span key={c.full} className={`ctr-shield ctr-${c.kind}`} {...explains(counterTerm(c.key), { note: `${c.full}.` })} aria-label={c.full}>
           {c.value}
         </span>
       ))}
@@ -104,7 +118,7 @@ export function CardTile({ id, size = 'md', onClickOverride, extraClass, showBad
   const pt = o.power != null && o.toughness != null && isPerm ? `${o.power}/${o.toughness}` : null;
   const face = printedCard?.faces[o.faceIndex] ?? printedCard?.faces[0];
   const shift = pt && !o.faceDown ? ptShift(o, face) : null;
-  const kws = o.zone === 'battlefield' ? keywordTags(o.keywords) : [];
+  const kws = o.zone === 'battlefield' ? cardTags(o) : [];
   // attacking: spell out what it does in combat (deathtouch, first strike, gained this turn...) instead of 3-letter tags
   const atkTraits = o.attacking && o.zone === 'battlefield' ? combatTraits(o, face).filter((t) => t.key !== 'pump') : [];
   const ptTitle = shift && face ? `Printed ${face.power}/${face.toughness}, now ${o.power}/${o.toughness}${o.damage ? ` with ${o.damage} damage` : ''}` : o.damage ? `${o.damage} damage marked` : undefined;
@@ -181,7 +195,7 @@ export function CardTile({ id, size = 'md', onClickOverride, extraClass, showBad
             )}
             {o.tapped && <span className="chip-tap" title="Tapped">⟳</span>}
             {o.isCommander && <span className="chip-star" title="Commander">★</span>}
-            {o.summoningSick && !o.tapped && o.types?.includes('creature') && <span className="chip-sick" title="Summoning sick">z</span>}
+            {o.summoningSick && !o.tapped && o.types?.includes('creature') && <span className="chip-sick" {...explains('sick')}>z</span>}
           </div>
           {chosen && <div className="chip-line chip-sub"><ChosenType types={chosen} chip /></div>}
           {showBadges && (o.attacking || o.blocking?.length || tag || o.damage > 0 || Object.values(o.counters).some(Boolean) || o.faceDown || kws.length > 0) && (
@@ -191,7 +205,7 @@ export function CardTile({ id, size = 'md', onClickOverride, extraClass, showBad
               {tag && <span className="chip-tag">{tag}</span>}
               {o.damage > 0 && <span className="chip-dmg">-{o.damage}</span>}
               {sortedCounters(o.counters).map(([k, n]) => (
-                <span key={k} className={`chip-ctr ctr-${counterInfo(k, n).kind}`} title={counterInfo(k, n).full}>
+                <span key={k} className={`chip-ctr ctr-${counterInfo(k, n).kind}`} {...explains(counterTerm(k), { note: `${counterInfo(k, n).full}.` })}>
                   {counterText(k, n)}
                 </span>
               ))}
@@ -200,7 +214,7 @@ export function CardTile({ id, size = 'md', onClickOverride, extraClass, showBad
                 <TraitPills traits={atkTraits} max={3} compact />
               ) : (
                 kws.map((k) => (
-                  <span key={k.tag} className="chip-kw" title={k.full}>
+                  <span key={k.tag} className="chip-kw" {...explains(k.id, { note: k.note })}>
                     {k.tag}
                   </span>
                 ))
@@ -227,17 +241,17 @@ export function CardTile({ id, size = 'md', onClickOverride, extraClass, showBad
                 </span>
               )}
               {kws.length > 0 && !atkTraits.length && (
-                <span className="kw-row" title={symbolWords(kws.map((k) => k.full).join(', '))}>
+                <span className="kw-row">
                   {kws.slice(0, 4).map((k) => (
-                    <span key={k.tag} className="kw-tag">
+                    <span key={k.tag} className="kw-tag" {...explains(k.id, { note: k.note })}>
                       {k.tag}
                     </span>
                   ))}
-                  {kws.length > 4 && <span className="kw-tag">+{kws.length - 4}</span>}
+                  {kws.length > 4 && <span className="kw-tag" title={kws.slice(4).map((k) => k.name).join(', ')}>+{kws.length - 4}</span>}
                 </span>
               )}
               {o.summoningSick && !o.tapped && o.types?.includes('creature') && o.zone === 'battlefield' && (
-                <span className="sick-mark" title="Summoning sick: can't attack or use tap abilities this turn">
+                <span className="sick-mark" {...explains('sick')}>
                   zz
                 </span>
               )}

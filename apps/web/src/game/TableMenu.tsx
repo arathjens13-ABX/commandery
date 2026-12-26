@@ -3,6 +3,8 @@ import { ThemePicker } from './WarTable';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { Step } from '@commandery/shared';
+import { ExplainButton, WordList } from '../components/Explain';
+import { Modal } from '../components/Modal';
 import { useSettings } from '../lib/settings';
 import { cx } from '../lib/util';
 import { STEP_LABELS } from './helpers';
@@ -20,6 +22,7 @@ export function toggleStop(list: Step[], step: Step): Step[] {
 
 export function TableMenu({ onConcede, onLeave, canPlay }: { onConcede?: (() => void) | null; onLeave?: (() => void) | null; canPlay: boolean }) {
   const [open, setOpen] = useState(false);
+  const [words, setWords] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const btn = useRef<HTMLButtonElement>(null);
   const pacing = useSettings((s) => s.pacingMs);
@@ -115,7 +118,7 @@ export function TableMenu({ onConcede, onLeave, canPlay }: { onConcede?: (() => 
                 <input type="checkbox" checked={confirmPass} onChange={(e) => set({ confirmPass: e.target.checked })} /> Check before passing when I can still play a card
               </label>
               <AutoToggles />
-              <div className="panel-title small">Stop at (my turn)</div>
+              <div className="panel-title small">Stop at (my turn) <ExplainButton id="stops" /></div>
               <div className="row gap wrap">
                 {STOP_STEPS.map((st) => (
                   <label key={st} className={cx('chip', stops.myTurn.includes(st) && 'chip-on')}>
@@ -136,6 +139,11 @@ export function TableMenu({ onConcede, onLeave, canPlay }: { onConcede?: (() => 
               <PresetsPanel />
             </>
           )}
+          <div className="row gap">
+            <button type="button" className="btn btn-sm" onClick={() => { setOpen(false); setWords(true); }}>
+              Words explained
+            </button>
+          </div>
           <div className="panel-title small">Keyboard</div>
           <table className="tbl small">
             <tbody>
@@ -167,6 +175,11 @@ export function TableMenu({ onConcede, onLeave, canPlay }: { onConcede?: (() => 
             )}
           </div>
         </div>
+      )}
+      {words && (
+        <Modal title="Words explained" onClose={() => setWords(false)} wide>
+          <WordList />
+        </Modal>
       )}
     </div>
   );

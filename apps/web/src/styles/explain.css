@@ -1,0 +1,26 @@
+/* Explained words, the "?" beside a control, and the bubble (components/Explain.tsx) */
+.explain { appearance: none; background: none; border: 0; margin: 0; padding: 0; font: inherit; letter-spacing: inherit; text-transform: inherit; color: inherit; text-align: inherit; cursor: help; text-decoration: underline dotted; text-decoration-color: color-mix(in srgb, currentColor 55%, transparent); text-underline-offset: 3px; }
+.explain:hover { text-decoration-color: currentColor; }
+.tag > .explain, .badge > .explain { text-decoration: none; }
+.explain-q { appearance: none; flex: none; display: inline-grid; place-items: center; width: 24px; height: 24px; padding: 0; background: none; border: 0; color: var(--muted); cursor: help; vertical-align: middle; position: relative; }
+.explain-q::before { content: '?'; display: grid; place-items: center; width: 18px; height: 18px; border: 1px solid currentColor; border-radius: 50%; font: 700 12px/1 var(--font); }
+.explain-q:hover { color: var(--text); }
+.lobby-hero .explain-q { color: var(--hero-muted); } .lobby-hero .explain-q:hover { color: var(--hero-ink); } .play-pop .explain-q { color: var(--muted); } .play-pop .explain-q:hover { color: var(--text); }
+@media (pointer: coarse) { .explain-q::after { content: ''; position: absolute; inset: -8px; } }
+
+.explain-pop { position: fixed; z-index: 350; width: max-content; max-width: min(340px, calc(100vw - 16px)); max-height: calc(100vh - 16px); overflow: auto; padding: 12px 14px; background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: calc(var(--radius) + 2px); box-shadow: 0 12px 32px #0008; font: 400 14px/1.45 var(--font); letter-spacing: normal; text-transform: none; text-align: left; }
+.explain-pop:not(.explain-pinned) { pointer-events: none; }
+.explain-pop > strong { display: block; font-size: 15px; margin-bottom: 4px; }
+.explain-pop p { margin: 0; }
+.explain-pop ul { margin: 8px 0 0; padding: 0 0 0 16px; } .explain-pop li + li { margin-top: 3px; }
+.explain-pop .explain-note { margin-top: 8px; color: var(--muted); }
+.explain-pop a { display: inline-block; margin-top: 8px; text-decoration: underline; text-underline-offset: 3px; }
+
+.format-line { display: flex; align-items: center; gap: 6px; max-width: 100%; } .lobby-hero .format-line { margin: 0 0 12px; } .lobby-hero .format-line .format-pick { margin: 0; } .page-format.format-line .format-pick { margin: 0; }
+@media (max-width: 800px) { .format-line { align-self: stretch; } .format-line .format-pick { flex: 1; min-width: 0; grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.format-select { display: inline-flex; align-items: center; gap: 4px; min-width: 0; } .format-select select { min-width: 0; flex: 1; } .host-form .format-select { display: flex; }
+
+.word-list h3 { margin: 18px 0 6px; } .word-list section:first-child h3 { margin-top: 0; }
+.word-list dl { margin: 0; } .word-list dl > div { display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: 2px 14px; padding: 7px 0; border-top: 1px solid var(--border); }
+.word-list dt { font-weight: 700; } .word-list dd { margin: 0; }
+@media (max-width: 560px) { .word-list dl > div { grid-template-columns: 1fr; } }

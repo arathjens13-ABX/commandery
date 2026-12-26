@@ -1,5 +1,6 @@
 // Planechase / Archenemy plaque in the table centre: the face-up plane with the planar die, or the archenemy's schemes.
 import type { CardView, GameView, LegalAction } from '@commandery/shared';
+import { Explain } from '../components/Explain';
 import { useImageSet } from '../cards/images';
 import { hoverProps, usePreview } from '../components/Preview';
 import type { CardDisplay } from '../components/CardFrame';
@@ -47,7 +48,7 @@ export function VariantPlaque({ view, cardOf, die, onRoll }: { view: GameView; c
     return (
       <section className="vp vp-plane" aria-label="Planechase">
         <header className="vp-head">
-          <span className="vp-kicker">Planechase</span>
+          <span className="vp-kicker"><Explain id="planechase">Planechase</Explain></span>
           {d && <span className="vp-name">{d.name}</span>}
           <span className="vp-count" title="Planes left in the planar deck">{v.deckCount} left</span>
         </header>
@@ -78,7 +79,7 @@ export function VariantPlaque({ view, cardOf, die, onRoll }: { view: GameView; c
   return (
     <section className="vp vp-scheme" aria-label="Archenemy">
       <header className="vp-head">
-        <span className="vp-kicker">Archenemy</span>
+        <span className="vp-kicker"><Explain id="archenemy">Archenemy</Explain></span>
         <span className="vp-who">{ae ? (ae.id === view.you ? 'You are the archenemy' : `${ae.name} is the archenemy`) : ''}</span>
         <span className="vp-count" title="Schemes left in the scheme deck">{v.deckCount} schemes left</span>
       </header>

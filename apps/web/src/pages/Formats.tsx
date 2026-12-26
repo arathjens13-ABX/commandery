@@ -1,42 +1,11 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useLocation } from 'react-router-dom';
 import { FORMATS, PROVISIONAL_GAMES, RANKS, REPEAT_FREE, REPEAT_WINDOW_DAYS, seasonAt } from '@commandery/shared';
+import { WordList } from '../components/Explain';
+import { BRACKET_INFO } from '../lib/glossary';
 import { ManaCost } from '../components/ManaCost';
 import { RankBadge, seasonLastDay } from '../lib/ratings';
 import { useBanlists, useBrackets } from '../lib/data';
-
-const BRACKET_INFO: { n: number; name: string; blurb: string; rules: string[] }[] = [
-  {
-    n: 1,
-    name: 'Exhibition',
-    blurb: 'Theme first. Win-conditions and power are secondary; games are slow and goofy on purpose.',
-    rules: ['No Game Changers', 'No mass land denial', 'No extra-turn cards or only incidental ones', 'No two-card infinite combos', 'Tutors are rare'],
-  },
-  {
-    n: 2,
-    name: 'Core',
-    blurb: 'The level of a typical modern preconstructed deck: straightforward, with a few upgrades.',
-    rules: ['No Game Changers', 'No mass land denial', 'No chained extra turns (a couple of single extra turns are fine)', 'No two-card infinite combos', 'Few tutors'],
-  },
-  {
-    n: 3,
-    name: 'Upgraded',
-    blurb: 'Powered beyond a precon: refined mana, good synergy, strong interaction, but not fully optimized.',
-    rules: ['Up to three Game Changers', 'No mass land denial', 'No chained extra turns', 'Two-card combos are allowed, but only late in the game'],
-  },
-  {
-    n: 4,
-    name: 'Optimized',
-    blurb: 'High power. Anything goes beyond the banned list: fast mana, tutors, early combos, mass land denial.',
-    rules: ['No restrictions beyond the banlist', 'Four or more Game Changers, mass land denial, chained extra turns and early combos all push a deck here'],
-  },
-  {
-    n: 5,
-    name: 'cEDH',
-    blurb: 'Competitive Commander, built to win the table as fast and reliably as possible with a metagame in mind.',
-    rules: ['Same card pool as Bracket 4, but played to win with tight, tuned lists', 'Never auto-estimated: you declare Bracket 5 yourself'],
-  },
-];
 
 /** The banned cards of a format, with the date of the list and a filter. */
 function Banlist({ name, list, children }: { name: string; list?: { banned: string[]; updated: string }; children?: (shown: (xs?: string[]) => ReactNode) => ReactNode }) {
@@ -119,7 +88,7 @@ export function FormatsPage() {
         </ul>
       </section>
 
-      <section>
+      <section id="brackets">
         <h2>The five Commander Brackets</h2>
         <p>
           Brackets are a way to talk about power level before the game so everyone at the table has fun. The deckbuilder estimates a bracket from your list; you can pick any bracket when making a table. The estimate follows the published guidance and is only a conversation starter.
@@ -141,7 +110,7 @@ export function FormatsPage() {
         </div>
       </section>
 
-      <section>
+      <section id="game-changers">
         <h2>Game Changers {brackets.data ? `(${brackets.data.gameChangers.length})` : ''}</h2>
         <p>Cards that dramatically warp games (fast mana, tutors, free spells and the like). Three or fewer keeps a deck in Bracket 3; four or more is Bracket 4.</p>
         {brackets.error && <div className="error-box">Could not load the list: {brackets.error}</div>}
@@ -304,6 +273,12 @@ export function FormatsPage() {
         <p>
           A season lasts three months. When a new one starts, the ladder is empty again and every rating moves halfway back to 1000: 1200 becomes 1100, and 900 becomes 950. Your first rated game of the season puts you back on the ladder with a rank. Earlier seasons stay on your page and on the ladder page. Season {season} runs until {seasonLastDay(season)}.
         </p>
+      </section>
+
+      <section id="words">
+        <h2>Words you meet in a game</h2>
+        <p>The same texts open when you point at one of these words, or tap it, while you play.</p>
+        <WordList />
       </section>
 
       <section>

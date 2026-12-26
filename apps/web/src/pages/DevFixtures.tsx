@@ -479,6 +479,24 @@ export function withDemoDice(view: GameView, step: number): GameView {
   return { ...view, stack, log, version: view.version + step + 1 };
 }
 
+/** `&marks=1`: everything that can sit on a player or a card at once, to check the explainers. */
+export function withDemoMarks(view: GameView): GameView {
+  const me = view.you ?? view.players[0]!.id;
+  const objects = { ...view.objects };
+  const field = [...(view.zones[me]?.battlefield ?? [])];
+  const base = Object.values(objects).find((o) => o.zone === 'battlefield')!;
+  const add = (id: string, name: string, extra: Partial<CardView>) => {
+    objects[id] = { ...base, id, name, cardId: undefined, isToken: false, isCommander: false, owner: me, controller: me, zone: 'battlefield', tapped: false, damage: 0, text: '', attachments: [], counters: {}, keywords: [], types: ['creature'], typeLine: 'Creature', power: 2, toughness: 2, summoningSick: false, attacking: undefined, blocking: undefined, blockedBy: undefined, ...extra };
+    field.push(id);
+  };
+  add('mk1', 'Marked Bear', { counters: { STUN: 1, SHIELD: 2 }, keywords: ['Flying'] });
+  add('mk4', 'Shady Bear', { keywords: ['Ward:2'], suspected: true, summoningSick: true });
+  add('mk2', 'Ring Bear', { counters: { P1P1: 2, FINALITY: 1 }, keywords: ['Ring-bearer:2'] });
+  add('mk3', 'Old Walker', { counters: { LOYALTY: 4, SLIME: 1 }, types: ['planeswalker'], typeLine: 'Legendary Planeswalker', power: undefined, toughness: undefined });
+  const players = view.players.map((p): PlayerView => (p.id === me ? { ...p, poison: 3, counters: { RAD: 3, ENERGY: 2, EXPERIENCE: 1 }, isMonarch: true, hasInitiative: true, hasCityBlessing: true, ringLevel: 2, speed: 4, dungeonsCompleted: ['Tomb of Annihilation'] } : { ...p, isMonarch: false, counters: { RAD: 1 }, poison: 1 }));
+  return { ...view, objects, players, dayNight: 'night', zones: { ...view.zones, [me]: { ...view.zones[me]!, battlefield: field } } };
+}
+
 /** `&effects=1`: poison, energy, the monarch moving, counters, a pump and nightfall, a step at a time. */
 export function withDemoEffects(view: GameView, step: number): GameView {
   const me = view.you ?? view.players[0]!.id;
@@ -750,6 +768,7 @@ export function DevFixturesPage() {
   if (fx4 && params.get('board') === '1') fx4 = { ...fx4, view: withDemoBoard(fx4.view) };
   if (fx4 && params.get('variant')) fx4 = { ...fx4, view: withDemoVariant(fx4.view, params.get('variant')!) };
   if (fx4 && params.get('cmdr')) fx4 = { ...fx4, view: withCommander(fx4.view, params.get('cmdr')!, Number(params.get('tax') ?? 0), params.get('partner') === '1') };
+  if (fx4 && params.get('marks') === '1') fx4 = { ...fx4, view: withDemoMarks(fx4.view) };
   if (fx4 && params.get('duel')) fx4 = { ...fx4, view: asDuel(fx4.view, params.get('locked') === '1') };
   if (fx4 && params.get('oath')) fx4 = { ...fx4, view: asOathbreaker(fx4.view, params.get('oath')!, params.get('partner') === '1') };
   // `&active=N`: make seat N (0 = you) the active player, to eyeball the enlarged board of the opponent whose turn it is

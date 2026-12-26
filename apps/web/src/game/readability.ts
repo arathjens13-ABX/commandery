@@ -31,13 +31,14 @@ export const KEYWORD_TAGS: [string, string][] = [
   ['Defender', 'DEF'],
   ['Infect', 'INF'],
   ['Flash', 'FSH'],
+  ['Ring-bearer', 'RING'],
 ];
 
 /** Short tags for the keywords a permanent has, e.g. ["FLY", "LL"]; "Ward {2}" counts as Ward. */
 export function keywordTags(keywords: readonly string[]): { tag: string; full: string }[] {
   const out: { tag: string; full: string }[] = [];
   for (const [kw, tag] of KEYWORD_TAGS) {
-    const hit = keywords.find((k) => k.toLowerCase() === kw.toLowerCase() || k.toLowerCase().startsWith(kw.toLowerCase() + ' '));
+    const hit = keywords.find((k) => k.toLowerCase() === kw.toLowerCase() || k.toLowerCase().startsWith(kw.toLowerCase() + ' ') || k.toLowerCase().startsWith(kw.toLowerCase() + ':'));
     if (hit) out.push({ tag, full: hit });
   }
   return out;

@@ -3,6 +3,8 @@ import { AppThemePicker, LookSwitches } from '../components/AppThemePicker';
 import { DEFAULT_STOPS, type Step } from '@commandery/shared';
 import { STEP_LABELS } from '../game/helpers';
 import { useSettings } from '../lib/settings';
+import { Explain, ExplainButton } from '../components/Explain';
+import { stepTerm } from '../lib/glossary';
 import { AutoToggles } from '../game/AutoToggles';
 import { AccountSettings } from '../account/AccountSettings';
 
@@ -62,7 +64,7 @@ export function SettingsPage() {
       </section>
 
       <section className="panel">
-        <h2>Auto-pass stops</h2>
+        <h2>Auto-pass stops <ExplainButton id="stops" /></h2>
         <p className="muted">
           With an empty stack you only receive priority in the steps ticked here. You always get priority when something is on the stack, when something targets you or your permanents, and when you are a defending player at declare blockers. Changes are sent to the game immediately.
         </p>
@@ -77,7 +79,7 @@ export function SettingsPage() {
           <tbody>
             {STOP_STEPS.map((st) => (
               <tr key={st}>
-                <td>{STEP_LABELS[st]}</td>
+                <td><Explain id={stepTerm(st)}>{STEP_LABELS[st]}</Explain></td>
                 <td>
                   <input type="checkbox" checked={s.stops.myTurn.includes(st)} onChange={() => toggle('myTurn', st)} aria-label={`Stop at ${STEP_LABELS[st]} on my turn`} />
                 </td>

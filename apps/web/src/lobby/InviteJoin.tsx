@@ -3,6 +3,8 @@ import { VARIANT_INFO } from './playActions';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { FORMATS, type TableSummary } from '@commandery/shared';
+import { Explain } from '../components/Explain';
+import { bracketTerm } from '../lib/glossary';
 import { Modal } from '../components/Modal';
 import { RankBadge } from '../lib/ratings';
 import { conn } from '../net/socket';
@@ -68,12 +70,12 @@ export function InviteJoin({ tableId, code }: { tableId: string; code: string })
               <h3>{table.title || 'Table'}</h3>
               <div className="small muted">hosted by {table.host}</div>
               <div className="tt-tags">
-                <span className="tag">{FORMATS[table.format].name}</span>
-                {!table.randomDecks && FORMATS[table.format].brackets && <span className="tag">{bracketLabel(table.bracket)}</span>}
-                <span className={table.rated ? 'tag tag-gold' : 'tag'}>{table.rated ? 'Rated' : 'Casual'}</span>
-                {table.unlisted && <span className="tag tag-lock">Invite only</span>}
-                {table.randomDecks && <span className="tag">Random decks</span>}
-                {table.variant && <span className="tag tag-variant">{VARIANT_INFO[table.variant].name}</span>}
+                <span className="tag"><Explain id={table.format}>{FORMATS[table.format].name}</Explain></span>
+                {!table.randomDecks && FORMATS[table.format].brackets && <span className="tag"><Explain id={bracketTerm(table.bracket)}>{bracketLabel(table.bracket)}</Explain></span>}
+                <span className={table.rated ? 'tag tag-gold' : 'tag'}><Explain id={table.rated ? 'rated' : 'casual'}>{table.rated ? 'Rated' : 'Casual'}</Explain></span>
+                {table.unlisted && <span className="tag tag-lock"><Explain id="inviteOnly">Invite only</Explain></span>}
+                {table.randomDecks && <span className="tag"><Explain id="random">Random decks</Explain></span>}
+                {table.variant && <span className="tag tag-variant"><Explain id={table.variant}>{VARIANT_INFO[table.variant].name}</Explain></span>}
               </div>
               <ul className="ij-players small">
                 {table.players.map((p) => (

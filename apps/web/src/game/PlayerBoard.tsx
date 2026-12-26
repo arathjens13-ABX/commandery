@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { FORMATS, type GameView, type LegalAction, type PlayerView } from '@commandery/shared';
+import { Explain, explains } from '../components/Explain';
 import { contextTrigger } from '../components/Dialogs';
 import { Modal } from '../components/Modal';
 import { cx, fmtClock } from '../lib/util';
@@ -11,7 +12,7 @@ import { groupBattlefield, playerName } from './helpers';
 import { attackedByText } from './combat';
 import { KnownHand, LibraryTop } from './Reveals';
 import { ShownLife } from './HitFx';
-import { counterName } from './readability';
+import { playerMarks } from './playerMarks';
 import { CommandSpot } from './CommandSpot';
 
 const MANA_KEYS = ['W', 'U', 'B', 'R', 'G', 'C'] as const;
@@ -43,7 +44,7 @@ export function CommanderDamage({ p, onClose }: { p: PlayerView; onClose: () => 
   };
   return (
     <Modal title={`Commander damage to ${p.name}`} onClose={onClose} wide>
-      <p className="muted small">Combat damage from commanders is counted automatically. Use these when you play it out by hand. "Hit" adds the commander's power as commander damage and takes the same life.</p>
+      <p className="muted small">21 from the same commander and the player loses. Combat damage from commanders is counted automatically. Use these when you play it out by hand. "Hit" adds the commander's power as commander damage and takes the same life.</p>
       <div className="cmdd">
         {threats.map((c) => {
           const pct = Math.min(100, (c.dealt / 21) * 100);
@@ -132,7 +133,6 @@ export function PlayerBoard({ p, pos, summary = false }: { p: PlayerView; pos: s
     () => p.name,
   );
   const pendingPlayer = v.pending?.player === p.id;
-  const counters = Object.entries(p.counters).filter(([, n]) => n);
   const pool = MANA_KEYS.filter((k) => p.manaPool[k] > 0);
   const cmdObjs = (z?.command ?? []).filter((id) => v.objects[id]);
   const inCommand = p.commanders.some((c) => c.objectId && v.objects[c.objectId]?.zone === 'command');
@@ -154,8 +154,6 @@ export function PlayerBoard({ p, pos, summary = false }: { p: PlayerView; pos: s
           <strong className="seat-nm">{p.name}</strong>
           {isYou && <span className="badge">you</span>}
           {isActive && <span className="badge badge-active">turn</span>}
-          {p.isMonarch && <span className="badge badge-gold" title="Monarch">Monarch</span>}
-          {p.hasInitiative && <span className="badge badge-gold" title="Initiative">Initiative</span>}
           {out && <span className="badge badge-bad">{statusText}</span>}
           {clk.connected === false && <span className="badge badge-bad" title="Disconnected">offline</span>}
           {atkCount > 0 && <span className="badge badge-bad">{atkCount} attacking</span>}
@@ -186,17 +184,12 @@ export function PlayerBoard({ p, pos, summary = false }: { p: PlayerView; pos: s
           <button className="zone-chip btn-link" onClick={(e) => { e.stopPropagation(); g.openZone(p.id, 'exile'); }}>
             Exile {z?.exile.length ?? 0}
           </button>
-          {maxCmd !== null && <button className={cx('zone-chip btn-link', maxCmd >= 15 && 'zone-warn')} onClick={(e) => { e.stopPropagation(); setCmdOpen(true); }} title="Commander damage taken (click for details)">
+          {maxCmd !== null && <button className={cx('zone-chip btn-link', maxCmd >= 15 && 'zone-warn')} onClick={(e) => { e.stopPropagation(); setCmdOpen(true); }} {...explains('commanderDamage', { note: 'This is the most taken from one commander. Click for details.' })}>
             Cmdr dmg {maxCmd}
           </button>}
-          {p.poison > 0 && (
-            <span className={cx('badge', p.poison >= 8 ? 'badge-bad' : 'badge-warn')} title="Poison counters">
-              Poison {p.poison}
-            </span>
-          )}
-          {counters.map(([k, n]) => (
-            <span key={k} className="badge" title={`${n} ${counterName(k).toLowerCase()} counter${n === 1 ? "" : "s"}`}>
-              {counterName(k)} {n}
+          {playerMarks(p).map((m) => (
+            <span key={m.say} className={cx('badge', m.tone && `badge-${m.tone}`)} data-mark={m.id}>
+              {m.id ? <Explain id={m.id} note={m.note}>{m.say}</Explain> : m.say}
             </span>
           ))}
           {clk.bankMs != null && (

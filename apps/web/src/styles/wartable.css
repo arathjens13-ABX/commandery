@@ -612,7 +612,7 @@ button.wt-chip:hover { border-color: var(--wt-brass); color: var(--wt-ink); }
 .kw-row { position: absolute; left: 1px; bottom: 1px; display: flex; flex-wrap: wrap; gap: 1px; max-width: 64%; z-index: 3; pointer-events: auto; }
 .kw-tag { font: 800 8px var(--font); letter-spacing: .04em; padding: 0 3px; border-radius: 3px; background: #101319e6; color: #cfe6ff; border: 1px solid #5f7fa8aa; line-height: 12px; }
 .chip-kw { font: 700 9px var(--font); letter-spacing: .04em; padding: 0 4px; border-radius: 3px; background: #1a2a3a; color: #cfe6ff; }
-.sick-mark { position: absolute; left: 50%; top: 38%; transform: translateX(-50%); font: 800 12px var(--wt-display, var(--display)); color: #cfd8ff; text-shadow: 0 1px 3px #000, 0 0 6px #6a7aff; opacity: .85; z-index: 3; pointer-events: none; }
+.sick-mark { position: absolute; left: 50%; top: 38%; transform: translateX(-50%); font: 800 12px var(--wt-display, var(--display)); color: #cfd8ff; text-shadow: 0 1px 3px #000, 0 0 6px #6a7aff; opacity: .85; z-index: 3; }
 .game-summary { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
 
 /* Round 13: counters you can read from across the table. Each counter is a solid pill with a big value;
@@ -677,6 +677,7 @@ button.wt-chip:hover { border-color: var(--wt-brass); color: var(--wt-ink); }
 .inspect-pt { text-align: right; font-weight: 700; font-size: 16px; }
 .inspect-state h4, .inspect-alt-h { margin: 0 0 4px; font: 700 10px var(--font); letter-spacing: .12em; text-transform: uppercase; color: var(--teal); }
 .inspect-state ul { margin: 0; padding-left: 18px; }
+.inspect-words dl { margin: 0; } .inspect-words dt { font-weight: 700; } .inspect-words dd { margin: 0 0 6px; }
 .inspect-alt { border-top: 1px solid var(--border-soft); padding-top: 10px; }
 @media (max-width: 700px) {
   .preview-pinned-card { flex-direction: column; align-items: center; }

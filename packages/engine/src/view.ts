@@ -111,6 +111,7 @@ function cardView(g: G, viewer: PlayerId | null, o: GameObject, known: boolean):
     const bl = combat.blocks[o.id];
     if (bl) base.blocking = [...bl];
   }
+  if (o.special?.suspected && o.zone === 'battlefield' && c.types.includes('creature')) base.suspected = true;
   const sup = supportOf(g, o);
   if (sup) base.support = sup;
   const picked = chosenTypes(g, o, viewer);
@@ -219,6 +220,8 @@ export function buildView(g: G, viewer: PlayerId | null, pend: { player: PlayerI
     if (s.initiative === p.id) pv.hasInitiative = true;
     if (p.dungeonsCompleted?.length) pv.dungeonsCompleted = [...p.dungeonsCompleted];
     if (p.cityBlessing) pv.hasCityBlessing = true;
+    if (p.ringTempted) pv.ringLevel = Math.min(4, p.ringTempted);
+    if (p.speed) pv.speed = p.speed;
     return pv;
   });
   const zones: GameView['zones'] = {};

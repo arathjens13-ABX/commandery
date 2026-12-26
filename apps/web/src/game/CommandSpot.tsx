@@ -3,6 +3,7 @@
 // so the board beside it never shifts.
 import { useLayoutEffect, useRef } from 'react';
 import { FORMATS, type CommanderState, type GameView, type PlayerView, type ZoneName } from '@commandery/shared';
+import { Explain } from '../components/Explain';
 import { ManaCost } from '../components/ManaCost';
 import { symbolWords } from '../lib/mana';
 import { useSettings } from '../lib/settings';
@@ -51,9 +52,9 @@ function One({ p, c }: { p: PlayerView; c: CommanderState }) {
         </div>
       )}
       <div className="cz-info">
-        {c.signatureOf && <span className="cz-role" title="Your signature spell: cast it from here while your Oathbreaker is on the battlefield under your control">Signature spell</span>}
+        {c.signatureOf && <span className="cz-role"><Explain id="signatureSpell">Signature spell</Explain></span>}
         {here && cost && <span className="cz-cost" role="img" aria-label={`Costs ${symbolWords(cost)}${c.tax ? `, including ${c.tax} tax for earlier casts` : ''}`}><ManaCost cost={cost} size={(cost.match(/\{/g) ?? []).length <= 4 ? 'md' : 'sm'} /></span>}
-        {c.tax > 0 && <span className="cz-tax" title={`${c.signatureOf ? 'Its own tax' : 'Commander tax'}: 2 more for each time it was cast from the command zone`}>{here ? `with +${c.tax} tax` : `+${c.tax} tax next`}</span>}
+        {c.tax > 0 && <span className="cz-tax"><Explain id={c.signatureOf ? 'signatureSpell' : 'commanderTax'}>{here ? `with +${c.tax} tax` : `+${c.tax} tax next`}</Explain></span>}
         {can && !g.readOnly ? (
           <button type="button" className="cz-cast" aria-label={`${verb} ${c.name}`} onClick={(e) => { e.stopPropagation(); if (can === 'cast') g.dropCard(o!.id, 'battlefield'); else g.onObjectClick(o!.id); }}>{verb}</button>
         ) : (

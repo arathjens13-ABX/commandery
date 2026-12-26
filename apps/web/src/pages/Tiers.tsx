@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { FORMATS, type FormatId, type MetaGames, type MetaStats, type UsageRow } from '@commandery/shared';
+import { ExplainButton } from '../components/Explain';
+import type { TermId } from '../lib/glossary';
 import { Link } from 'react-router-dom';
 import { conn } from '../net/socket';
 import { useSession } from '../net/stores';
@@ -49,10 +51,11 @@ export function TiersPage() {
     return [...f].sort((a, b) => (val(a) < val(b) ? -1 : val(a) > val(b) ? 1 : 0) * sort.dir);
   }, [stats, tab, q, sort]);
 
-  const th = (key: SortKey, label: string, num = true) => (
+  const th = (key: SortKey, label: string, num = true, about?: TermId) => (
     <th className={cx(num && 'num', 'sortable')} onClick={() => setSort((s) => ({ key, dir: s.key === key ? (-s.dir as 1 | -1) : key === 'name' || key === 'tier' ? 1 : -1 }))}>
       {label}
       {sort.key === key ? (sort.dir === 1 ? ' ^' : ' v') : ''}
+      {about && <ExplainButton id={about} />}
     </th>
   );
 
@@ -93,6 +96,7 @@ export function TiersPage() {
               </option>
             ))}
           </select>
+          <ExplainButton id="brackets" />
         </label>}
         {tab !== 'colors' && <input className="input" aria-label="Filter by name" placeholder="Filter by name..." value={q} onChange={(e) => setQ(e.target.value)} />}
         {stats && (
@@ -124,12 +128,12 @@ export function TiersPage() {
         <table className="tbl tbl-hover">
           <thead>
             <tr>
-              {tab === 'commanders' && th('tier', 'Tier', false)}
+              {tab === 'commanders' && th('tier', 'Tier', false, 'tiers')}
               {th('name', tab === 'cards' ? 'Card' : leader, false)}
               {th('games', 'Games')}
-              {th('usagePct', 'Usage %')}
+              {th('usagePct', 'Usage %', true, 'usage')}
               {th('winPct', 'Win %')}
-              {th('winDeltaPts', 'vs expected')}
+              {th('winDeltaPts', 'vs expected', true, 'expected')}
             </tr>
           </thead>
           <tbody>

@@ -1,10 +1,12 @@
 // The ways into a game: practice against bots, queue for a pod, host a table, or a random battle.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { FORMATS, GAME_VARIANTS, type FormatId, type GameVariant } from '@commandery/shared';
+import { Explain, ExplainButton, explains } from '../components/Explain';
 import { FormatPicker, FormatSelect } from '../components/FormatPicker';
 import { Icon } from '../components/Icon';
 import { Modal } from '../components/Modal';
 import { cx } from '../lib/util';
+import { bracketTerm, variantTerm, type TermId } from '../lib/glossary';
 import { conn } from '../net/socket';
 import { useActiveGame, useLobby, useSession, useToasts } from '../net/stores';
 import { BOT_LEVEL_INFO, BotLevelPicker, useBotLevel } from './botLevel';
@@ -37,16 +39,19 @@ export function useBusy(): string | null {
   return !online ? 'Connecting to the server...' : active ? 'You already have a game in progress.' : inTable ? 'You are seated at a table.' : queued ? 'You are in the queue.' : null;
 }
 
-function Chips<T extends string | number | null>({ label, options, value, onChange, fmt, disabled }: { label: string; options: readonly T[]; value: T; onChange: (v: T) => void; fmt?(v: T): string; disabled?: boolean }) {
+function Chips<T extends string | number | null>({ label, options, value, onChange, fmt, disabled, about, each }: { label: string; options: readonly T[]; value: T; onChange: (v: T) => void; fmt?(v: T): string; disabled?: boolean; /** what the label means */ about?: TermId; /** what each option means */ each?(v: T): TermId | undefined }) {
   return (
     <div className="mode-field" role="group" aria-label={label}>
-      <span className="mode-field-label">{label}</span>
+      <span className="mode-field-label">{about ? <Explain id={about}>{label}</Explain> : label}</span>
       <span className="chip-row">
-        {options.map((o) => (
-          <button key={String(o)} type="button" className={cx('chip', value === o && 'chip-on')} aria-pressed={value === o} onClick={() => onChange(o)} disabled={disabled}>
-            {fmt ? fmt(o) : String(o)}
-          </button>
-        ))}
+        {options.map((o) => {
+          const means = each?.(o);
+          return (
+            <button key={String(o)} type="button" className={cx('chip', value === o && 'chip-on')} aria-pressed={value === o} onClick={() => onChange(o)} disabled={disabled} {...(means ? explains(means) : {})}>
+              {fmt ? fmt(o) : String(o)}
+            </button>
+          );
+        })}
       </span>
     </div>
   );
@@ -124,7 +129,7 @@ function Practice({ open, setOpen }: { open: boolean; setOpen(v: boolean): void 
         <Options label="Practice options" onClose={close}>
           {botOptions.length > 1 && <Chips label="Opponents" options={botOptions} value={bots} onChange={(v: number) => setBots(v)} disabled={starting} />}
           <BotLevelPicker disabled={starting} />
-          {FORMATS[format].variants && <Chips label="Variant" options={[null, ...GAME_VARIANTS] as const} value={variant} onChange={(v) => setVariant(v as GameVariant | null)} fmt={(v) => variantLabel(v as GameVariant | null)} disabled={starting} />}
+          {FORMATS[format].variants && <Chips label="Variant" about="variants" each={(v) => variantTerm(v as GameVariant | null)} options={[null, ...GAME_VARIANTS] as const} value={variant} onChange={(v) => setVariant(v as GameVariant | null)} fmt={(v) => variantLabel(v as GameVariant | null)} disabled={starting} />}
           <p className="small muted">{variant ? VARIANT_INFO[variant].blurb.replace('The host is', 'You are') : `${BOT_LEVEL_INFO[level].blurb} Practice games never touch your rating.`}</p>
         </Options>
       )}
@@ -181,7 +186,7 @@ function RandomBattle({ open, setOpen, onHost, onPod }: { open: boolean; setOpen
 
 /** "Decks" choice shared by the host form and Find a pod. */
 function DecksChoice({ random, setRandom }: { random: boolean; setRandom(v: boolean): void }) {
-  return <Chips label="Decks" options={['own', 'random'] as const} value={random ? 'random' : 'own'} onChange={(v) => setRandom(v === 'random')} fmt={(v) => (v === 'random' ? 'Random for everyone' : 'Bring your own')} />;
+  return <Chips label="Decks" about="random" options={['own', 'random'] as const} value={random ? 'random' : 'own'} onChange={(v) => setRandom(v === 'random')} fmt={(v) => (v === 'random' ? 'Random for everyone' : 'Bring your own')} />;
 }
 
 function FindPod({ open, setOpen, pod, setPod, bracket, setBracket, random, setRandom }: { open: boolean; setOpen(v: boolean): void; pod: number; setPod(v: number): void; bracket: Bracket; setBracket(b: Bracket): void; random: boolean; setRandom(v: boolean): void }) {
@@ -193,14 +198,14 @@ function FindPod({ open, setOpen, pod, setPod, bracket, setBracket, random, setR
   const label = duel ? 'Find a match' : 'Find a pod';
   return (
     <div className="play-item">
-      <button className="btn" disabled={!!busy} title={busy ?? undefined} aria-expanded={open} onClick={() => setOpen(!open)}>
+      <button className="btn" disabled={!!busy} title={busy ?? undefined} aria-expanded={open} onClick={() => setOpen(!open)} {...(busy || duel ? {} : explains('pod'))}>
         {label}
       </button>
       {open && (
         <Options label={label} onClose={close}>
           {!duel && <Chips label="Players" options={[2, 3, 4]} value={pod} onChange={(v: number) => setPod(v)} />}
           <DecksChoice random={random} setRandom={setRandom} />
-          {!random && f.brackets && <Chips label="Bracket" options={[null, ...BRACKETS] as const} value={bracket} onChange={(b) => setBracket(b as Bracket)} fmt={(b) => (b === null ? 'Any' : String(b))} />}
+          {!random && f.brackets && <Chips label="Bracket" about="brackets" each={(b) => bracketTerm(b as Bracket)} options={[null, ...BRACKETS] as const} value={bracket} onChange={(b) => setBracket(b as Bracket)} fmt={(b) => (b === null ? 'Any' : String(b))} />}
           <p className="small muted">
             {random
               ? `Matches you with ${duel ? 'another player who' : 'real players who'} also picked random decks. Everyone is dealt a ready-made deck when the game starts. Never touches your rating.`
@@ -319,7 +324,7 @@ export function CreateTableDialog({ onClose, random: startRandom = false }: { on
         </div>
         {seatOpts.length > 1 && <Chips label="Seats" options={seatOpts} value={seats} onChange={(v: number) => setSeats(v)} />}
         <DecksChoice random={random} setRandom={setRandom} />
-        {f.brackets && !random && <Chips label="Bracket" options={[null, ...BRACKETS] as const} value={bracket} onChange={(b) => setBracket(b as Bracket)} fmt={(b) => (b === null ? 'Any' : String(b))} />}
+        {f.brackets && !random && <Chips label="Bracket" about="brackets" each={(b) => bracketTerm(b as Bracket)} options={[null, ...BRACKETS] as const} value={bracket} onChange={(b) => setBracket(b as Bracket)} fmt={(b) => (b === null ? 'Any' : String(b))} />}
         <fieldset className="access">
           <legend>Who can join</legend>
           {(
@@ -339,10 +344,10 @@ export function CreateTableDialog({ onClose, random: startRandom = false }: { on
           ))}
           {access === 'password' && <input className="input" type="password" placeholder="Table password" aria-label="Table password" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="off" maxLength={64} />}
         </fieldset>
-        {f.variants && <Chips label="Variant" options={[null, ...GAME_VARIANTS] as const} value={variant} onChange={(v) => setVariant(v as GameVariant | null)} fmt={(v) => variantLabel(v as GameVariant | null)} />}
+        {f.variants && <Chips label="Variant" about="variants" each={(v) => variantTerm(v as GameVariant | null)} options={[null, ...GAME_VARIANTS] as const} value={variant} onChange={(v) => setVariant(v as GameVariant | null)} fmt={(v) => variantLabel(v as GameVariant | null)} />}
         {variant && <p className="small muted host-variant-note">{VARIANT_INFO[variant].blurb} Variant games are casual.</p>}
         <label className="row gap check">
-          <input type="checkbox" checked={rated && !ratedBlock} disabled={!!ratedBlock} onChange={(e) => setRated(e.target.checked)} /> Rated game ({ratedBlock ?? 'counts for the ladder; adding a bot makes it casual'})
+          <input type="checkbox" checked={rated && !ratedBlock} disabled={!!ratedBlock} onChange={(e) => setRated(e.target.checked)} /> Rated game <ExplainButton id="rated" /> ({ratedBlock ?? 'counts for the ladder; adding a bot makes it casual'})
         </label>
         <div className="host-deck small muted">
           {random ? (
