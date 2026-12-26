@@ -78,7 +78,7 @@ function moveOptsFor(ctx: Ctx, ab: ScriptAbility, chooser: PlayerId): MoveOpts {
   else o.controller = undefined;
   if (p.LibraryPosition !== undefined) o.position = parseInt(p.LibraryPosition, 10) < 0 ? 'bottom' : 'top';
   if (p.FaceDown === 'True' || (p.ExileFaceDown === 'True' && (p.Destination ?? '').toLowerCase() === 'exile')) o.faceDown = true;
-  if (p.WithCountersType) o.counters = { [counterKey(p.WithCountersType)]: p.WithCountersAmount ? parseInt(p.WithCountersAmount, 10) || 1 : 1 };
+  if (p.WithCountersType) { const n = p.WithCountersAmount ? evalNum(ctx, p.WithCountersAmount) : 1; if (n > 0) o.counters = { [counterKey(p.WithCountersType)]: n }; }
   // the next step attaches it, so its controller isn't asked what it enchants as it enters
   if (p.AttachAfter || chainOf(ctx.svars, ab).slice(1).some((a) => a.ab.api === 'Attach')) o.attachLater = true;
   void chooser;

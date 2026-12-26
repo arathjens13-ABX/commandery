@@ -103,14 +103,23 @@ registerKeyword('Saddle', {
 // Assimilate (Doctor Who / Borg): put it onto the battlefield under your control with a +1/+1 counter; it's a Borg artifact
 // creature and loses all other creature types.
 registerEffect('Assimilate', {
-  handledParams: ['Defined', 'ValidTgts', 'TgtZone', 'TargetMin', 'TargetMax', 'TargetsForEachPlayer', 'ValidTgtsDesc'],
+  handledParams: ['Defined', 'ValidTgts', 'TgtZone', 'TargetMin', 'TargetMax', 'TargetsForEachPlayer', 'ValidTgtsDesc', 'RememberTargets'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     for (const o of subjects(ctx, ab, 'Targeted').objects) {
       const cur = g.obj(o.id);
-      if (!cur || cur.zone === 'battlefield' || cur.zone === 'stack') continue;
-      const moved = yield* moveObject(g, cur.id, 'battlefield', { controller: ctx.controller, counters: { P1P1: 1 } });
+      if (!cur || cur.zone === 'stack') continue;
+      let moved: GameObject | null = cur;
+      if (cur.zone === 'battlefield') {
+        // a creature already on the table (The Best of Both Worlds): take control of it and give it the counter
+        const prevControl = { [cur.id]: cur.controller };
+        cur.controller = ctx.controller; cur.ctrlTs = g.ts();
+        addEffect(g, { controller: ctx.controller, source: ctx.source?.id, duration: 'forever', objs: [cur.id], mods: { control: ctx.controller, prevControl } });
+        cur.counters['P1P1'] = (cur.counters['P1P1'] ?? 0) + 1;
+      } else moved = yield* moveObject(g, cur.id, 'battlefield', { controller: ctx.controller, counters: { P1P1: 1 } });
       if (!moved) continue;
+      // "exile the Borg assimilated with this Saga" reads it back in a later chapter
+      if (ab.params.RememberTargets === 'True' && ctx.source && !ctx.source.remembered.includes(moved.id)) ctx.source.remembered.push(moved.id);
       addEffect(g, { controller: ctx.controller, source: ctx.source?.id, duration: 'forever', objs: [moved.id], mods: { removeCreatureTypes: true, addTypes: ['artifact', 'creature'], addSubtypes: ['Borg'] } });
       g.log(`${g.pn(ctx.controller)} assimilates ${g.r(moved)}.`);
     }
