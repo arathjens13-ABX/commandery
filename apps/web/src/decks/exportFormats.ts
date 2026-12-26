@@ -1,5 +1,5 @@
 // Deck export in three flavours. Pure: callers pass a card lookup and optional categories.
-import { normalizeName, type ClientCard, type DeckList } from '@commandery/shared';
+import { normalizeName, zoneHeader, type ClientCard, type DeckList } from '@commandery/shared';
 import { autoCategory } from './analysis';
 
 export type ExportStyle = 'plain' | 'moxfield' | 'archidekt';
@@ -45,7 +45,7 @@ export function exportDeck(deck: DeckList, lookup: Lookup, opts: ExportOptions):
   };
   const out: string[] = [];
   if (deck.commanders.length) {
-    out.push('Commander');
+    out.push(style === 'plain' ? zoneHeader(deck.format) : 'Commander');
     for (const c of deck.commanders) out.push(line(c, 1));
     out.push('');
   }

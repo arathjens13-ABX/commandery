@@ -28,6 +28,15 @@ describe('share link', () => {
     expect(url.startsWith('https://x.test/decks/import#d=')).toBe(true);
     expect(payloadFromHash(url.split('/decks/import')[1]!)).toBe(p);
   });
+  it('keeps the format, with every card of its command zone', async () => {
+    for (const [format, commanders] of [['duel-commander', ['A', 'B']], ['brawl', ['A']], ['oathbreaker', ['Rowan', 'Will', 'Bolt', 'Counterspell']]] as [SharedDeck['format'], string[]][]) {
+      const d: SharedDeck = { name: 'x', format, commanders, cards: [{ name: 'Island', count: 56 }] };
+      expect(await decodeDeck(await encodeDeck(d))).toEqual(d);
+    }
+    // from a newer version of the site, with a format this one does not know
+    const wire = toBase64Url(new TextEncoder().encode(JSON.stringify([1, 'x', 99, ['A'], ['1 B']])));
+    expect((await decodeDeck('r' + wire)).format).toBe('commander');
+  });
   it('real-looking names stay under a URL-friendly size', async () => {
     const d: SharedDeck = { name: 'x', format: 'commander', commanders: ['A'], cards: Array.from({ length: 99 }, (_, i) => ({ name: ['Sol Ring', 'Command Tower', 'Arcane Signet', 'Swords to Plowshares', 'Cultivate'][i % 5]! + ' ' + String.fromCharCode(65 + (i % 26)) + i, count: 1 })) };
     expect((await encodeDeck(d)).length).toBeLessThan(2000);

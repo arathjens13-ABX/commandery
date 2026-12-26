@@ -6,7 +6,7 @@ import { ColorPips } from '../components/ManaCost';
 import { Modal } from '../components/Modal';
 import type { SavedDeck } from '../decks/deckOps';
 import { useDecks } from '../decks/deckStore';
-import { makeDuelVersion } from '../decks/duelVersion';
+import { hasVersion, makeVersion } from '../decks/formatVersion';
 import { cx } from '../lib/util';
 import { chooseSaved, choosePrecon, useLobbyDeck } from './deckChoice';
 import { filterPrecons } from './quickPlay';
@@ -53,8 +53,8 @@ export function DeckBar({ format }: { format: FormatId }) {
 
 export function DeckChooser({ format, onClose }: { format: FormatId; onClose(): void }) {
   const { deck, decks, precons } = useLobbyDeck(format);
-  // a Commander deck becomes a Duel Commander deck with one click (nothing of the original changes)
-  const others = useDecks((s) => s.decks).filter((d) => format === 'duel-commander' && d.format === 'commander');
+  // a Commander deck becomes a deck for a sister format with one click (nothing of the original changes)
+  const others = useDecks((s) => s.decks).filter((d) => hasVersion(format) && d.format === 'commander');
   const [making, setMaking] = useState(false);
   const [tab, setTab] = useState<'mine' | 'precon'>((decks.length && deck?.kind !== 'precon') || (!decks.length && others.length) ? 'mine' : 'precon');
   const [q, setQ] = useState('');
@@ -112,7 +112,7 @@ export function DeckChooser({ format, onClose }: { format: FormatId; onClose(): 
             <>
               <li className="chooser-group" role="presentation">
                 <strong>Make a {FORMATS[format].name} version</strong>
-                <span className="muted small">Copies your Commander deck and exchanges the cards that are banned here. The original stays as it is.</span>
+                <span className="muted small">Copies your Commander deck and exchanges the cards that {format === 'brawl' ? 'are banned here or not on MTG Arena' : 'are banned here'}. The original stays as it is.</span>
               </li>
               {copyable.map((d) => (
                 <ChooserRow
@@ -124,7 +124,7 @@ export function DeckChooser({ format, onClose }: { format: FormatId; onClose(): 
                   disabled={making}
                   onPick={async () => {
                     setMaking(true);
-                    const id = await makeDuelVersion(d);
+                    const id = await makeVersion(d, format);
                     setMaking(false);
                     if (!id) return;
                     chooseSaved(id);

@@ -5,13 +5,13 @@
 // (Revision 2 — after independent plan review.)
 // ============================================================================
 import type { PickRule } from './pickRule.js';
-import type { Color } from './cards.js';
+import type { CardFormat, Color } from './cards.js';
 
 /** Player ids never contain ':' (server guarantees). */
 export type PlayerId = string;
 /** Engine object id, e.g. "o57". A card gets a NEW id whenever it changes zones (rule 400.7). */
 export type ObjectId = string;
-export type FormatId = 'commander' | 'duel-commander';
+export type FormatId = 'commander' | 'duel-commander' | 'brawl' | 'oathbreaker';
 
 export type ZoneName = 'library' | 'hand' | 'battlefield' | 'graveyard' | 'exile' | 'command' | 'stack';
 
@@ -102,9 +102,11 @@ export interface CommanderState {
   /** While in the command zone: what casting it costs now, with the tax and every raise and reduction in effect, e.g. "{4}{G}{G}". */
   cost?: string;
   /** Only to its owner: what stands in the way of casting it now. Absent when nothing does (or when it can't be told). */
-  castWait?: 'timing' | 'mana' | 'other';
+  castWait?: 'timing' | 'mana' | 'other' | 'oathbreaker';
   /** Your other commander was cast from the command zone first, so this one cannot be cast from there this game (Duel Commander). */
   locked?: boolean;
+  /** A signature spell (Oathbreaker): not a commander, and castable only while this Oathbreaker (by its key) is on the battlefield under its owner's control. */
+  signatureOf?: CommanderKey;
 }
 
 export interface PlayerView {
@@ -682,10 +684,20 @@ export interface FormatInfo {
   maxPlayers: number;
   startingLife: number;
   deckSize: number; // including commanders
+  /** Which entry of a card's `legal` counts here. */
+  legality: CardFormat;
   /** Combat damage from one commander that loses the game; 0 = the format has no such rule. */
   commanderDamageLethal: number;
   /** Duel Commander 404.1: the first commander you cast from the command zone is the only one you can cast from there that game. */
   oneCommanderFromZone?: boolean;
+  /** What leads a deck, and what it is called: a planeswalker with an instant or sorcery beside it, instead of a commander. */
+  leader: 'commander' | 'Oathbreaker';
+  /** Planeswalkers can lead a deck without saying so. */
+  walkerCommanders?: boolean;
+  /** CR 903.12e: a deck with a colorless commander may play basic lands of one basic land type. */
+  colorlessBasics?: boolean;
+  /** Nobody skips the draw of the first turn, not even with two players. */
+  everyoneDraws?: boolean;
   /** Formats that sort decks into the five Commander brackets. */
   brackets: boolean;
   /** Planechase and Archenemy can be added to a game. */
@@ -703,6 +715,8 @@ export const FORMATS: Record<FormatId, FormatInfo> = {
     maxPlayers: 4,
     startingLife: 40,
     deckSize: 100,
+    legality: 'commander',
+    leader: 'commander',
     commanderDamageLethal: 21,
     brackets: true,
     variants: true,
@@ -717,11 +731,50 @@ export const FORMATS: Record<FormatId, FormatInfo> = {
     maxPlayers: 2,
     startingLife: 20,
     deckSize: 100,
+    legality: 'duelCommander',
+    leader: 'commander',
     commanderDamageLethal: 0, // 403.1
     oneCommanderFromZone: true, // 404.1
     brackets: false,
     variants: false, // 302.3
     freeMulligan: 'never', // 401.2: London mulligan
+  },
+  brawl: {
+    id: 'brawl',
+    name: 'Brawl',
+    // The format Wizards calls Brawl since December 2023 (https://magic.wizards.com/en/formats/brawl, read 2026-12-26): 100 cards, one
+    // on one, cards that are on MTG Arena. Standard Brawl (60 cards) and Competitive Brawl are other formats. Cards: packages/carddb/src/brawl.ts.
+    enabled: true,
+    minPlayers: 2,
+    maxPlayers: 2,
+    startingLife: 25,
+    deckSize: 100,
+    legality: 'brawl',
+    leader: 'commander',
+    walkerCommanders: true,
+    colorlessBasics: true,
+    commanderDamageLethal: 0, // CR 903.12h
+    brackets: false,
+    variants: false,
+    freeMulligan: 'always',
+  },
+  oathbreaker: {
+    id: 'oathbreaker',
+    name: 'Oathbreaker',
+    // https://oathbreakermtg.org/rules/ and /faq/ (read 2026-12-26). The banlist is in packages/carddb/src/oathbreaker.ts.
+    // Made for three or more players; two can play it here as well.
+    enabled: true,
+    minPlayers: 2,
+    maxPlayers: 4,
+    startingLife: 20,
+    deckSize: 60,
+    legality: 'oathbreaker',
+    leader: 'Oathbreaker',
+    everyoneDraws: true, // FAQ: mulligans and first-turn draws
+    commanderDamageLethal: 0,
+    brackets: false,
+    variants: false,
+    freeMulligan: 'always',
   },
 };
 

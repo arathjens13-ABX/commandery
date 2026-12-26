@@ -72,6 +72,11 @@ describe('site parsers', () => {
     expect(d.main).toEqual([{ name: 'Sol Ring', count: 1 }, { name: 'Island', count: 2 }]);
     expect(d.side).toHaveLength(1);
     expect(d.maybe).toHaveLength(1);
+    expect(d.oathbreaker).toBe(false);
+    const board = (...names: string[]) => ({ cards: Object.fromEntries(names.map((name, i) => [i, { quantity: 1, card: { name } }])) });
+    const oath = parseMoxfield({ name: 'Fire', boards: { commanders: board('Chandra, Torch of Defiance'), signatureSpells: board('Lightning Bolt'), mainboard: board('Mountain') } }, 'z');
+    expect(oath.commanders.map((c) => c.name)).toEqual(['Chandra, Torch of Defiance', 'Lightning Bolt']);
+    expect(deckToText(oath)).toContain('Oathbreaker\n1 Chandra, Torch of Defiance\n1 Lightning Bolt\n');
     const o = parseMoxfield(MOXFIELD_V2, 'y');
     expect(o.commanders[0]!.name).toBe("Atraxa, Praetors' Voice");
     expect(o.main).toEqual([{ name: 'Forest', count: 3 }]);

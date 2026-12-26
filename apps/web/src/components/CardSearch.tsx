@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import { bannedAsCommander, FORMATS, legalityIn, type ClientCard, type Color, type FormatId } from '@commandery/shared';
+import { FORMATS, legalityIn, type ClientCard, type Color, type FormatId } from '@commandery/shared';
 import { EMPTY_QUERY, SYNTAX_HELP, type ColorMode, type SearchQuery, type SortKey } from '../cards/search';
 import { useCardDb, useCardSearch } from '../cards/useSearch';
 import { cx } from '../lib/util';
@@ -11,6 +11,7 @@ import { ColorPips, ManaCost } from './ManaCost';
 import { deckHover } from './Preview';
 import { SupportBadge } from './SupportBadge';
 import { ImageNotice, ImagesToggle } from './ImageControls';
+import { leaderRole, roleName, whyNotLeader, type LeaderStep } from '../decks/leaders';
 import { isTouchLike, useCardSheet } from './CardSheet';
 import { NAV_INITIAL, isSlashFocus, navReduce, searchKeyAction, type NavState } from '../decks/searchNav';
 import { loadJSONSafe, saveJSONSafe } from './searchPrefs';
@@ -68,7 +69,7 @@ export function CardSearch({
   injectText,
   deckCount,
   onCommander,
-  needsCommander,
+  step,
   format = 'commander',
 }: {
   actions?: (c: ClientCard) => ReactNode;
@@ -84,8 +85,8 @@ export function CardSearch({
   deckCount?: (c: ClientCard) => number;
   /** Shift+Enter on a result: make it the commander (only offered for cards that can be one). */
   onCommander?: (c: ClientCard) => void;
-  /** The deck has no commander yet: show only commander-eligible cards with a "Choose a commander" step. */
-  needsCommander?: boolean;
+  /** What the deck needs first: show only cards that can be its commander (or Oathbreaker), or its signature spell. */
+  step?: LeaderStep | null;
   /** Format of the deck: whose banlist counts. */
   format?: FormatId;
 }) {
@@ -94,15 +95,18 @@ export function CardSearch({
   const [grid, setGrid] = useState(gridDefault);
   const [useId_, setUseId] = useState(true);
   const [showAll, setShowAll] = useState(false);
-  useEffect(() => setShowAll(false), [needsCommander]);
+  useEffect(() => setShowAll(false), [step]);
   const limitId = useId_ && identity != null;
-  const stepActive = !!needsCommander && !showAll;
+  const stepActive = !!step && !showAll;
+  const { leader } = FORMATS[format];
+  const oath = format === 'oathbreaker';
   const own: SearchQuery = { ...q, format, gameChanger: q.gameChanger && FORMATS[format].brackets };
   const base: SearchQuery = limitId ? { ...own, colors: identity!, colorMode: 'within' } : own;
-  const eff: SearchQuery = stepActive ? { ...base, commanderOnly: true } : base;
+  const only = step === 'spell' ? { commanderOnly: false, signatureOnly: true } : { commanderOnly: true };
+  const eff: SearchQuery = stepActive ? { ...base, ...only } : base;
   const { cards, total, loading, loadMore, hasMore, hints, suggestions } = useCardSearch(eff);
   // how many results the colour-identity limit is hiding (same query without it)
-  const wide = useCardSearch(stepActive ? { ...own, commanderOnly: true } : own, 1, limitId && q.text.trim().length > 0);
+  const wide = useCardSearch(stepActive ? { ...own, ...only } : own, 1, limitId && q.text.trim().length > 0);
   const hidden = limitId && q.text.trim().length > 0 && !wide.loading ? Math.max(0, wide.total - total) : 0;
   const [nav, setNav] = useState<NavState>(NAV_INITIAL);
   useEffect(() => setNav(NAV_INITIAL), [q.text, total, grid, useId_]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -140,8 +144,8 @@ export function CardSearch({
       const c = cards[a.index];
       if (!c) return;
       if (a.kind === 'add') onPick?.(c);
-      else if (c.canBeCommander && !bannedAsCommander(c, format)) onCommander?.(c);
-      else useToastsPush(`${c.name} ${c.canBeCommander ? `is banned as a commander in ${FORMATS[format].name}` : 'cannot be a commander'}`);
+      else if (leaderRole(c, format)) onCommander?.(c);
+      else useToastsPush(whyNotLeader(c, format));
     }
   };
   useEffect(() => {
@@ -206,7 +210,7 @@ export function CardSearch({
           </select>
         </span>
         {identity && (
-          <label className="row gap small" title="Only show cards that fit the commander's colour identity">
+          <label className="row gap small" title="Only show cards that fit your deck's colour identity">
             <input type="checkbox" checked={useId_} onChange={(e) => setUseId(e.target.checked)} /> Deck identity
           </label>
         )}
@@ -214,7 +218,7 @@ export function CardSearch({
           <input type="checkbox" checked={q.legalOnly} onChange={(e) => upd({ legalOnly: e.target.checked })} /> {format === 'commander' ? 'Commander legal' : `Legal in ${FORMATS[format].name}`}
         </label>
         <label className="row gap small">
-          <input type="checkbox" checked={q.commanderOnly || stepActive} disabled={stepActive} onChange={(e) => upd({ commanderOnly: e.target.checked })} /> Can be commander
+          <input type="checkbox" checked={eff.commanderOnly} disabled={stepActive} onChange={(e) => upd({ commanderOnly: e.target.checked })} /> Can be {leader}
         </label>
         {FORMATS[format].brackets && <label className="row gap small">
           <input type="checkbox" checked={q.gameChanger} onChange={(e) => upd({ gameChanger: e.target.checked })} /> Game Changer
@@ -256,12 +260,14 @@ export function CardSearch({
       )}
       </div>
       <ImageNotice />
-      {needsCommander && (
+      {step && (
         <div className="step-banner small" role="status">
-          <strong>{stepActive ? 'Step 1: choose a commander.' : 'No commander yet.'}</strong>{' '}
-          {stepActive ? 'Showing only cards that can be a commander. Press Shift+Enter or "Set commander" on one.' : 'Pick one to set your colour identity.'}{' '}
+          <strong>{stepActive ? `Step ${step === 'spell' ? 2 : 1}: choose ${step === 'spell' ? 'a signature spell' : oath ? 'your Oathbreaker' : 'a commander'}.` : `No ${roleName(step, format)} yet.`}</strong>{' '}
+          {stepActive
+            ? `Showing only ${step === 'spell' ? 'instants and sorceries' : oath ? 'planeswalkers' : 'cards that can be a commander'}. Press Shift+Enter or "Set ${roleName(step, format)}" on one.`
+            : step === 'spell' ? 'It starts in the command zone beside your Oathbreaker.' : 'Pick one to set your colour identity.'}{' '}
           <button className="btn-link" onClick={() => setShowAll(!showAll)}>
-            {stepActive ? 'Show all cards' : 'Show only commanders'}
+            {stepActive ? 'Show all cards' : step === 'spell' ? 'Show only signature spells' : `Show only ${leader}s`}
           </button>
         </div>
       )}
@@ -299,7 +305,7 @@ export function CardSearch({
       </details>
       {hidden > 0 && (
         <div className="search-suggest small" role="status">
-          {hidden.toLocaleString()} more card{hidden === 1 ? '' : 's'} outside your commander's colors.{' '}
+          {hidden.toLocaleString()} more card{hidden === 1 ? '' : 's'} outside your {leader}'s colors.{' '}
           <button className="btn-link" onClick={() => setUseId(false)}>
             Show {hidden === 1 ? 'it' : 'them'}
           </button>

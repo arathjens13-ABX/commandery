@@ -1,6 +1,6 @@
 // Client-only deck sharing: the deck is encoded into the URL hash (compressed with CompressionStream when available,
 // then base64url). No server involved; the link is /decks/import#d=<payload>.
-import type { DeckList } from '@commandery/shared';
+import { commandZoneSize, type DeckList } from '@commandery/shared';
 
 export interface SharedDeck {
   name: string;
@@ -11,7 +11,9 @@ export interface SharedDeck {
 }
 
 /** wire format v1: compact arrays, card lines as "<count> <name>" */
-type Wire = [1, string, 0 | 1, string[], string[], string?];
+type Wire = [1, string, number, string[], string[], string?];
+/** The number of a format in a link is its place here, so only ever add to the end. */
+const WIRE_FORMATS: DeckList['format'][] = ['commander', 'duel-commander', 'brawl', 'oathbreaker'];
 
 const HASH_KEY = 'd=';
 export const MAX_SHARE_CARDS = 400;
@@ -39,7 +41,7 @@ async function pipe(bytes: Uint8Array, stream: { writable: WritableStream; reada
 const hasCompression = () => typeof CompressionStream !== 'undefined' && typeof DecompressionStream !== 'undefined';
 
 export function toWire(d: SharedDeck): Wire {
-  const w: Wire = [1, d.name, d.format === 'duel-commander' ? 1 : 0, d.commanders.slice(0, 2), d.cards.map((c) => `${c.count} ${c.name}`)];
+  const w: Wire = [1, d.name, WIRE_FORMATS.indexOf(d.format), d.commanders.slice(0, commandZoneSize(d.format)), d.cards.map((c) => `${c.count} ${c.name}`)];
   if (d.companion) w.push(d.companion);
   return w;
 }
@@ -53,8 +55,9 @@ export function fromWire(raw: unknown): SharedDeck {
     if (!m) continue;
     cards.push({ name: m[2]!, count: Number(m[1]) });
   }
-  const commanders = raw[3].filter((x): x is string => typeof x === 'string' && x.length > 0 && x.length < 200).slice(0, 2);
-  const d: SharedDeck = { name: raw[1].slice(0, 120) || 'Shared deck', format: raw[2] === 1 ? 'duel-commander' : 'commander', commanders, cards };
+  const format = WIRE_FORMATS[raw[2] as number] ?? 'commander';
+  const commanders = raw[3].filter((x): x is string => typeof x === 'string' && x.length > 0 && x.length < 200).slice(0, commandZoneSize(format));
+  const d: SharedDeck = { name: raw[1].slice(0, 120) || 'Shared deck', format, commanders, cards };
   if (typeof raw[5] === 'string' && raw[5]) d.companion = raw[5].slice(0, 200);
   return d;
 }

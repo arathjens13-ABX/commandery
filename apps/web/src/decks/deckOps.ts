@@ -1,5 +1,5 @@
 // Pure deck manipulation helpers (unit-tested).
-import { normalizeName, type ClientCard, type DeckList } from '@commandery/shared';
+import { commandZoneSize, FORMATS, normalizeName, type ClientCard, type DeckList, type FormatId } from '@commandery/shared';
 import { autoCategory } from './analysis';
 
 export interface SavedDeck extends DeckList {
@@ -28,11 +28,12 @@ export function readDeck(raw: unknown, id: string): SavedDeck | null {
   const lines = (v: unknown[]) =>
     (v as { name: string; count: number }[]).filter((c) => c && typeof c.name === 'string' && Number.isFinite(c.count) && c.count > 0).map((c) => ({ name: c.name.slice(0, 200), count: Math.max(1, Math.min(999, Math.trunc(c.count))) }));
   const src = r.source;
+  const format: FormatId = typeof r.format === 'string' && Object.hasOwn(FORMATS, r.format) ? r.format : 'commander';
   return {
     id,
     name: r.name.slice(0, 200),
-    format: r.format === 'duel-commander' ? 'duel-commander' : 'commander',
-    commanders: r.commanders.filter((c): c is string => typeof c === 'string').slice(0, 2),
+    format,
+    commanders: r.commanders.filter((c): c is string => typeof c === 'string').slice(0, commandZoneSize(format)),
     cards: lines(r.cards),
     updatedAt: typeof r.updatedAt === 'number' ? r.updatedAt : Date.now(),
     ...(r.categories && typeof r.categories === 'object' ? { categories: r.categories } : {}),
@@ -102,34 +103,45 @@ export function setCardCount<T extends DeckList>(d: T, name: string, count: numb
   return { ...d, cards };
 }
 
-/**
- * Put a card in the commander slot(s). `canPair(a, b)` is true when two commanders may be paired.
- * - empty: becomes the first commander
- * - one present and pairable: becomes the second
- * - otherwise replaces the slots. Any copy of it in the 99 is removed.
- */
-export function setCommander<T extends DeckList>(d: T, name: string, canPair: (existing: string, next: string) => boolean): T {
-  const k = name.toLowerCase();
-  if (d.commanders.some((c) => c.toLowerCase() === k)) return d;
-  let commanders: string[];
-  if (d.commanders.length === 1 && canPair(d.commanders[0]!, name)) commanders = [d.commanders[0]!, name];
-  else commanders = [name];
-  return { ...d, commanders, cards: d.cards.filter((c) => c.name.toLowerCase() !== k) };
-}
-
 export interface CommanderPlan {
   action: 'noop' | 'set' | 'pair' | 'replace';
-  /** commanders that would be removed (only for 'replace') */
+  /** what the command zone holds then */
+  commanders: string[];
+  /** cards that would be removed from it (only for 'replace') */
   replaced: string[];
 }
 
-/** What `setCommander` would do, so the UI can confirm or offer Undo before it replaces something. */
-export function planSetCommander(d: DeckList, name: string, canPair: (existing: string, next: string) => boolean): CommanderPlan {
+const no = () => false;
+
+/**
+ * What putting a card in the command zone would do, so the UI can say so or offer Undo before it replaces something.
+ * `canPair(a, b)`: two commanders may lead a deck together. `isSpell`: this card can only be an Oathbreaker's signature spell; there is
+ * one for each Oathbreaker, and they are listed after them.
+ * - an empty place: the card takes it ('pair' beside a first commander)
+ * - otherwise it replaces what is there: commanders replace commanders, signature spells replace signature spells
+ */
+export function planSetCommander(d: DeckList, name: string, canPair: (existing: string, next: string) => boolean, isSpell: (name: string) => boolean = no): CommanderPlan {
   const k = name.toLowerCase();
-  if (d.commanders.some((c) => c.toLowerCase() === k)) return { action: 'noop', replaced: [] };
-  if (d.commanders.length === 0) return { action: 'set', replaced: [] };
-  if (d.commanders.length === 1 && canPair(d.commanders[0]!, name)) return { action: 'pair', replaced: [] };
-  return { action: 'replace', replaced: [...d.commanders] };
+  if (d.commanders.some((c) => c.toLowerCase() === k)) return { action: 'noop', commanders: d.commanders, replaced: [] };
+  const leaders = d.commanders.filter((c) => !isSpell(c));
+  const spells = d.commanders.filter(isSpell);
+  const places = (n: string[]) => Math.max(1, n.length);
+  if (isSpell(name)) {
+    const kept = spells.slice(0, places(leaders) - 1);
+    const replaced = spells.slice(kept.length);
+    return { action: replaced.length ? 'replace' : 'set', commanders: [...leaders, ...kept, name], replaced };
+  }
+  if (leaders.length === 1 && canPair(leaders[0]!, name)) return { action: 'pair', commanders: [leaders[0]!, name, ...spells], replaced: [] };
+  const kept = spells.slice(0, 1);
+  return { action: leaders.length ? 'replace' : 'set', commanders: [name, ...kept], replaced: [...leaders, ...spells.slice(1)] };
+}
+
+/** Put a card in the command zone as `planSetCommander` says. Any copy of it in the rest of the deck is removed. */
+export function setCommander<T extends DeckList>(d: T, name: string, canPair: (existing: string, next: string) => boolean, isSpell?: (name: string) => boolean): T {
+  const plan = planSetCommander(d, name, canPair, isSpell);
+  if (plan.action === 'noop') return d;
+  const k = name.toLowerCase();
+  return { ...d, commanders: plan.commanders, cards: d.cards.filter((c) => c.name.toLowerCase() !== k) };
 }
 
 export function removeCommander<T extends DeckList>(d: T, name: string): T {

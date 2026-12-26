@@ -114,6 +114,10 @@ const SECTION_ALIASES: Record<string, Sec> = {
   commander: 'commander',
   commanders: 'commander',
   'command zone': 'commander',
+  oathbreaker: 'commander',
+  oathbreakers: 'commander',
+  'signature spell': 'commander',
+  'signature spells': 'commander',
   deck: 'main',
   main: 'main',
   mainboard: 'main',
@@ -465,18 +469,18 @@ export function parseDeckText(text: string, format: FormatId = 'commander'): Par
       ign('tokens', 'Token');
       continue;
     }
-    const tagCmdr = tagKeys.includes('commander');
+    const tagCmdr = tagKeys.some((t) => sectionOf(t) === 'commander');
     if (sec === 'commander' || cl.cmdr || tagCmdr) {
       if (commanders.some((c) => normalizeName(c) === normalizeName(cardName))) continue;
-      if (commanders.length >= 2) {
-        ign('extra-commander', 'More than 2 commanders');
+      if (commanders.length >= commandZoneSize(format)) {
+        ign('extra-commander', `More than ${commandZoneSize(format)} commanders`);
         continue;
       }
       commanders.push(cardName);
       if (cmdrSource === 'none') cmdrSource = sec === 'commander' ? 'header' : cl.cmdr ? 'marker' : 'tag';
       continue;
     }
-    const tagCat = cl.tags.find((t) => !['commander'].includes(t.toLowerCase()));
+    const tagCat = cl.tags.find((t) => sectionOf(t.toLowerCase()) !== 'commander');
     addCard(cardName, count, tagCat ? titleCase(tagCat) : category, block);
   }
 
@@ -505,6 +509,11 @@ export function parseDeckText(text: string, format: FormatId = 'commander'): Par
   };
 }
 
+/** The format a list says it is for, by the names it has for its command zone; undefined when it does not say. */
+export function formatOfText(text: string): FormatId | undefined {
+  return /^\W*(?:oathbreakers?|signature spells?)\W*(?:\(?\d+\)?)?\W*$|\[(?:oathbreaker|signature spell)\b/im.test(text) ? 'oathbreaker' : undefined;
+}
+
 export interface CommanderInference {
   commanders: string[];
   source: 'explicit' | 'first-block' | 'sideboard' | 'none';
@@ -519,8 +528,7 @@ export function inferCommanders(parsed: ParseResult, lookup: CardLookup): Comman
   if (parsed.deck.commanders.length) return { commanders: parsed.deck.commanders, source: 'explicit' };
   const ok = (names: string[]): boolean => {
     const cs = names.map((n) => resolve(lookup, n));
-    if (!cs.length || cs.length > 2 || cs.some((c) => !c || !c.canBeCommander)) return false;
-    return cs.length === 1 || checkPartnerPair(cs[0]!, cs[1]!) === null;
+    return cs.length > 0 && cs.every((c) => !!c) && leaderProblems(cs as ClientCard[], parsed.deck.format, true).length === 0;
   };
   if (parsed.firstBlock.length && ok(parsed.firstBlock)) return { commanders: parsed.firstBlock, source: 'first-block' };
   const sb = parsed.ignored.filter((x) => x.section === 'sideboard' && x.name && (x.count ?? 1) === 1).map((x) => x.name!);
@@ -537,13 +545,16 @@ export function applyCommanders(deck: DeckList, names: string[]): DeckList {
       if (c.count > 1) cards.push({ name: c.name, count: c.count - 1 });
     } else cards.push(c);
   }
-  return { ...deck, commanders: names.slice(0, 2), cards };
+  return { ...deck, commanders: names.slice(0, commandZoneSize(deck.format)), cards };
 }
+
+/** What a list calls its command zone. An Oathbreaker list says so, and `formatOfText` reads it back. */
+export const zoneHeader = (format: FormatId): string => (format === 'oathbreaker' ? 'Oathbreaker' : 'Commander');
 
 export function exportDeckText(deck: DeckList): string {
   const lines: string[] = [];
   if (deck.commanders.length) {
-    lines.push('Commander');
+    lines.push(zoneHeader(deck.format));
     for (const c of deck.commanders) lines.push(`1 ${c}`);
     lines.push('');
   }
@@ -603,18 +614,88 @@ function namesForBracket(card: ClientCard | undefined, fallback: string): string
 }
 
 /** Whether a card may be played in a format. */
-export const legalityIn = (c: Pick<ClientCard, 'legal'>, format: FormatId): Legality => c.legal[format === 'duel-commander' ? 'duelCommander' : 'commander'];
+export const legalityIn = (c: Pick<ClientCard, 'legal'>, format: FormatId): Legality => c.legal[FORMATS[format].legality] ?? 'not_legal';
 /** Legal in the deck, but not as its commander. */
 export const bannedAsCommander = (c: Pick<ClientCard, 'bannedAsCommander'>, format: FormatId): boolean => format === 'duel-commander' && !!c.bannedAsCommander?.duelCommander;
 
-/** Stand-ins for banned cards, best first: mana rocks for artifacts, cheap and simple spells for the rest. */
+type Typed = Pick<ClientCard, 'types' | 'legendary' | 'canBeCommander'>;
+/** How many cards of a deck can start in the command zone: two commanders, or two Oathbreakers with a signature spell each. */
+export const commandZoneSize = (format: FormatId): number => (format === 'oathbreaker' ? 4 : 2);
+/** Whether a card can lead a deck of this format, going by what it is (its bans are `legalityIn` and `bannedAsCommander`). */
+export function canLead(c: Typed, format: FormatId): boolean {
+  const walker = c.types.includes('planeswalker');
+  if (format === 'oathbreaker') return walker;
+  return c.canBeCommander || (!!FORMATS[format].walkerCommanders && c.legendary && walker);
+}
+/** An instant or sorcery can be an Oathbreaker's signature spell. A creature with an Adventure is a creature card, so it cannot. */
+export const canBeSignature = (c: Pick<ClientCard, 'types'>): boolean => c.types.includes('instant') || c.types.includes('sorcery');
+/** Whether a card can start in the command zone of a deck of this format at all. */
+export const fitsCommandZone = (c: Typed, format: FormatId): boolean => canLead(c, format) || (format === 'oathbreaker' && canBeSignature(c));
+
+/**
+ * Which signature spell goes with which Oathbreaker: in the order they are listed, or the other way round if only that fits the colours.
+ * null when a spell is outside the colours of its Oathbreaker either way.
+ */
+export function pairSignatures<T extends { colorIdentity: Color[] }>(leaders: readonly T[], spells: readonly T[]): { spell: T; leader: T }[] | null {
+  for (const order of [leaders, [...leaders].reverse()]) {
+    const pairs = spells.flatMap((spell, i) => (order[i] ? [{ spell, leader: order[i]! }] : []));
+    if (pairs.every((p) => p.spell.colorIdentity.every((c) => p.leader.colorIdentity.includes(c)))) return pairs;
+  }
+  return null;
+}
+
+/** What is wrong with the cards in the command zone. `soFar`: leave out what is only missing yet. */
+export function leaderProblems(cards: readonly ClientCard[], format: FormatId, soFar = false): string[] {
+  const out: string[] = [];
+  const fmt = FORMATS[format];
+  for (const c of cards) {
+    if (!fitsCommandZone(c, format)) out.push(format === 'oathbreaker' ? `${c.name} can be neither the Oathbreaker (a planeswalker) nor the signature spell (an instant or sorcery).` : `${c.name} cannot be a commander.`);
+    if (bannedAsCommander(c, format)) out.push(`${c.name} is banned as a commander in ${fmt.name}.`);
+  }
+  const leaders = cards.filter((c) => canLead(c, format));
+  const spells = format === 'oathbreaker' ? cards.filter((c) => !canLead(c, format) && canBeSignature(c)) : [];
+  if (leaders.length > 2) out.push(`A deck can have at most two ${fmt.leader}s.`);
+  const only = leaders.length === 1 ? leaders[0]! : null;
+  if (only?.partner?.kind === 'background') out.push(`${only.name} is a Background and needs a commander with "Choose a Background".`);
+  if (leaders.length === 2) {
+    const why = leaders[0]!.id === leaders[1]!.id ? `The two ${fmt.leader}s must be different cards.` : checkPartnerPair(leaders[0]!, leaders[1]!);
+    if (why) out.push(format === 'oathbreaker' ? why.replace(/\bcommanders\b/g, 'Oathbreakers') : why);
+  }
+  if (format !== 'oathbreaker') return out;
+  if (!soFar && !leaders.length) out.push('No Oathbreaker chosen.');
+  if (!soFar && spells.length < Math.max(1, leaders.length)) out.push(leaders.length > 1 && spells.length ? 'Each Oathbreaker needs its own signature spell.' : 'No signature spell chosen.');
+  if (spells.length > Math.max(1, leaders.length)) out.push(leaders.length > 1 ? 'A deck has one signature spell for each Oathbreaker.' : 'A deck with one Oathbreaker has one signature spell.');
+  else if (leaders.length && leaders.length <= 2 && !pairSignatures(leaders, spells)) out.push(`Signature spell outside the colors of its Oathbreaker: ${spells.map((c) => `${c.name} (${idText(c.colorIdentity)})`).join(', ')}.`);
+  return out;
+}
+
+/** Stand-ins for banned cards, best first: mana rocks for artifacts, cheap and simple spells for the rest. The second half is for Brawl, where a
+ * deck can need many: cards that are on MTG Arena, creatures among them, because a creature gives way to a creature if there is one. */
 const STAND_INS: Record<Color | 'rock', string[]> = {
-  rock: ['Arcane Signet', 'Mind Stone', 'Fellwar Stone', 'Thought Vessel', "Commander's Sphere", "Wayfarer's Bauble", 'Everflowing Chalice', 'Solemn Simulacrum', 'Prismatic Lens', 'Worn Powerstone', 'Hedron Archive'],
-  W: ['Swords to Plowshares', 'Path to Exile', 'Generous Gift', 'Raise the Alarm', 'Oblivion Ring', 'Condemn'],
-  U: ['Counterspell', 'Ponder', 'Preordain', 'Brainstorm', 'Think Twice', 'Negate', 'Divination'],
-  B: ['Infernal Grasp', 'Go for the Throat', "Night's Whisper", 'Feed the Swarm', 'Read the Bones', 'Murder'],
-  R: ['Lightning Bolt', 'Chaos Warp', 'Abrade', 'Faithless Looting', 'Incinerate', 'Shock'],
-  G: ['Beast Within', 'Rampant Growth', 'Cultivate', 'Nature\'s Lore', 'Farseek', 'Harmonize'],
+  rock: [
+    'Arcane Signet', 'Mind Stone', 'Fellwar Stone', 'Thought Vessel', "Commander's Sphere", "Wayfarer's Bauble", 'Everflowing Chalice', 'Solemn Simulacrum', 'Prismatic Lens', 'Worn Powerstone', 'Hedron Archive',
+    'Coldsteel Heart', 'Guardian Idol', 'Prophetic Prism', 'Pristine Talisman', 'Palladium Myr', 'Burnished Hart', 'Skyscanner', 'Meteor Golem', 'Ornithopter of Paradise', 'Swiftfoot Boots', 'Lightning Greaves', 'Heraldic Banner', "Cultivator's Caravan", 'The Celestus', 'Maskwood Nexus', 'Treasure Map', 'Stonecoil Serpent', 'Campus Guide', 'Manalith',
+  ],
+  W: [
+    'Swords to Plowshares', 'Path to Exile', 'Generous Gift', 'Raise the Alarm', 'Oblivion Ring', 'Condemn',
+    'Seal Away', 'Banishing Light', 'Conclave Tribunal', 'Glorious Anthem', 'Inspiring Overseer', 'Spirited Companion', 'Thraben Inspector', 'Wall of Omens', 'Charming Prince', 'Baird, Steward of Argive', 'Serra Angel', 'Angel of Vitality', 'Day of Judgment', 'Valorous Stance', 'Savannah Lions', 'Resolute Reinforcements', 'Cast Out',
+  ],
+  U: [
+    'Counterspell', 'Ponder', 'Preordain', 'Brainstorm', 'Think Twice', 'Negate', 'Divination',
+    'Opt', 'Consider', 'Essence Scatter', 'Into the Roil', 'Frost Trickster', 'Cloudkin Seer', 'Mulldrifter', 'Quick Study', 'Chart a Course', "Man-o'-War", 'Omen of the Sea', 'Augur of Bolas', 'Air Elemental', 'Warden of Evos Isle', 'Exclude', 'Murmuring Mystic', 'Compulsive Research', 'Mystic Archaeologist', 'Cancel', 'Tolarian Kraken',
+  ],
+  B: [
+    'Infernal Grasp', 'Go for the Throat', "Night's Whisper", 'Feed the Swarm', 'Read the Bones', 'Murder',
+    'Vampire Nighthawk', 'Village Rites', 'Sign in Blood', 'Phyrexian Rager', 'Gravedigger', 'Burglar Rat', 'Eaten Alive', 'Ravenous Chupacabra', 'Gifted Aetherborn', 'Phyrexian Arena', 'Bone Splinters', 'Cast Down', 'Heartless Act', 'Gurmag Angler', 'Woe Strider', 'Blood Artist', 'Dusk Legion Zealot', 'Duress', 'Bake into a Pie', 'Foulmire Knight',
+  ],
+  R: [
+    'Lightning Bolt', 'Chaos Warp', 'Abrade', 'Faithless Looting', 'Incinerate', 'Shock',
+    'Lightning Strike', 'Fire Prophecy', 'Thrill of Possibility', 'Fiery Impulse', 'Goblin Instigator', 'Shivan Dragon', 'Dragon Fodder', 'Anger of the Gods', 'Bonecrusher Giant', 'Rekindling Phoenix', 'Goblin Chainwhirler', 'Tormenting Voice', 'Big Score', 'Viashino Pyromancer', "Krenko's Command", 'Runaway Steam-Kin', 'Goldspan Dragon', 'Fanatical Firebrand',
+  ],
+  G: [
+    'Beast Within', 'Rampant Growth', 'Cultivate', 'Nature\'s Lore', 'Farseek', 'Harmonize',
+    'Llanowar Elves', 'Elvish Mystic', 'Explore', 'Reclamation Sage', 'Elvish Visionary', 'Migration Path', 'Wood Elves', 'Harrow', 'Ram Through', 'Snakeskin Veil', "Garruk's Uprising", 'Elder Gargaroth', 'Rampaging Baloths', 'Llanowar Visionary', 'Colossal Dreadmaw', 'Return to Nature', 'Paradise Druid', 'Ilysian Caryatid',
+  ],
 };
 const BASICS: Record<Color, string> = { W: 'Plains', U: 'Island', B: 'Swamp', R: 'Mountain', G: 'Forest' };
 /** Every card `legalVersion` may put in a deck: a lookup that loads cards on demand has to know these too. */
@@ -638,12 +719,12 @@ export function applySwaps(cards: DeckList['cards'], swaps: readonly CardSwap[])
 
 /**
  * The same deck for another format: cards that are banned there give way to simple stand-ins in the deck's colours, a basic land if
- * nothing else fits. `left`: what is in the way and has no stand-in (the commander).
+ * nothing else fits. `left`: what is in the way and has no stand-in (the commander). `closest`: another way to pick, asked first.
  */
-export function legalVersion(deck: DeckList, format: FormatId, lookup: CardLookup): { deck: DeckList; swaps: CardSwap[]; left: string[] } {
+export function legalVersion(deck: DeckList, format: FormatId, lookup: CardLookup, closest?: (card: ClientCard, ok: (c: ClientCard) => boolean) => ClientCard | undefined): { deck: DeckList; swaps: CardSwap[]; left: string[] } {
   const leaders = deck.commanders.map((n) => resolve(lookup, n)).filter((c): c is ClientCard => !!c);
   const identity = WUBRG.filter((c) => leaders.some((l) => l.colorIdentity.includes(c)));
-  const left = leaders.filter((c) => legalityIn(c, format) !== 'legal' || bannedAsCommander(c, format)).map((c) => c.name);
+  const left = leaders.filter((c) => legalityIn(c, format) !== 'legal' || bannedAsCommander(c, format) || !fitsCommandZone(c, format)).map((c) => c.name);
   const used = new Set([...deck.commanders, ...deck.cards.map((c) => c.name)].map((n) => resolve(lookup, n)?.id ?? normalizeName(n)));
   const basic = identity[0] ? BASICS[identity[0]] : 'Wastes';
   const swaps: CardSwap[] = [];
@@ -651,7 +732,9 @@ export function legalVersion(deck: DeckList, format: FormatId, lookup: CardLooku
     const card = resolve(lookup, name);
     if (!card || legalityIn(card, format) === 'legal') continue;
     const pool = card.types.includes('land') ? [] : card.types.includes('artifact') || !card.colorIdentity.length ? STAND_INS.rock : card.colorIdentity.flatMap((c) => STAND_INS[c]);
-    const pick = pool.map((n) => resolve(lookup, n)).find((c) => c && !used.has(c.id) && legalityIn(c, format) === 'legal' && c.colorIdentity.every((x) => identity.includes(x)));
+    const creature = (c?: ClientCard) => Number(!!c?.types.includes('creature') && card.types.includes('creature'));
+    const ok = (c: ClientCard) => !used.has(c.id) && legalityIn(c, format) === 'legal' && c.colorIdentity.every((x) => identity.includes(x));
+    const pick = closest?.(card, ok) ?? pool.map((n) => resolve(lookup, n)).sort((a, b) => creature(b) - creature(a)).find((c) => c && ok(c));
     if (pick) used.add(pick.id);
     swaps.push({ out: name, in: pick?.name ?? basic });
   }
@@ -659,11 +742,10 @@ export function legalVersion(deck: DeckList, format: FormatId, lookup: CardLooku
 }
 
 /** A ready-made deck for a format, or null when it cannot be played there. */
-export function preconToDeck(p: PreconDeck, format?: 'commander'): DeckList;
-export function preconToDeck(p: PreconDeck, format: FormatId): DeckList | null;
 export function preconToDeck(p: PreconDeck, format: FormatId = 'commander'): DeckList | null {
-  if (format === 'duel-commander' && !p.duelSwaps) return null;
-  return { name: p.name, format, commanders: [...p.commanders], cards: applySwaps(p.cards, format === 'duel-commander' ? p.duelSwaps! : []) };
+  const made = p.format ?? 'commander';
+  const swaps = made === format ? [] : made === 'commander' && format !== 'commander' ? p.swaps?.[format] : undefined;
+  return swaps ? { name: p.name, format, commanders: [...p.commanders], cards: applySwaps(p.cards, swaps) } : null;
 }
 
 export function validateDeck(deck: DeckList, lookup: CardLookup, brackets: BracketData): DeckValidation {
@@ -702,34 +784,16 @@ export function validateDeck(deck: DeckList, lookup: CardLookup, brackets: Brack
 
   // Size
   if (size !== fmt.deckSize) {
-    errors.push(`Deck has ${size} cards; ${fmt.name} decks must have exactly ${fmt.deckSize} (including commanders).`);
+    errors.push(`Deck has ${size} cards; ${fmt.name} decks must have exactly ${fmt.deckSize} (including ${deck.format === 'oathbreaker' ? 'the Oathbreaker and its signature spell' : 'commanders'}).`);
   }
 
   // Commanders
-  if (deck.commanders.length === 0) errors.push('No commander chosen.');
-  if (deck.commanders.length > 2) errors.push('A deck can have at most two commanders.');
-  for (const c of cmdCards) {
-    if (!c.canBeCommander) errors.push(`${c.name} cannot be a commander.`);
-    if (bannedAsCommander(c, deck.format)) errors.push(`${c.name} is banned as a commander in ${fmt.name}.`);
-  }
-  if (deck.commanders.length === 1 && cmdCards.length === 1) {
-    const only = cmdCards[0];
-    if (only.partner?.kind === 'background') errors.push(`${only.name} is a Background and needs a commander with "Choose a Background".`);
-    if (only.partner?.kind === 'doctor' || only.partner?.kind === 'doctorsCompanion') {
-      /* fine alone */
-    }
-  }
-  if (deck.commanders.length === 2 && cmdCards.length === 2) {
-    if (cmdCards[0] === cmdCards[1]) errors.push('The two commanders must be different cards.');
-    else {
-      const why = checkPartnerPair(cmdCards[0], cmdCards[1]);
-      if (why) errors.push(why);
-    }
-  }
+  if (deck.commanders.length === 0 && deck.format !== 'oathbreaker') errors.push('No commander chosen.');
+  errors.push(...leaderProblems(cmdCards, deck.format, cmdCards.length < deck.commanders.length));
 
   // Color identity of the deck
   const idSet = new Set<Color>();
-  for (const c of cmdCards) for (const col of c.colorIdentity) idSet.add(col);
+  for (const c of cmdCards) if (deck.format !== 'oathbreaker' || canLead(c, deck.format)) for (const col of c.colorIdentity) idSet.add(col);
   const deckIdentity = WUBRG.filter((c) => idSet.has(c));
 
   // Legality of every distinct card (commanders too)
@@ -764,18 +828,24 @@ export function validateDeck(deck: DeckList, lookup: CardLookup, brackets: Brack
   }
 
   // Color identity violations
-  if (cmdCards.length > 0) {
+  if (cmdCards.some((c) => deck.format !== 'oathbreaker' || canLead(c, deck.format))) {
     const checked = new Set<string>();
+    const freeBasics = new Set<Color>();
     for (const e of entries) {
       if (checked.has(e.card.id)) continue;
       checked.add(e.card.id);
+      if (fmt.colorlessBasics && !deckIdentity.length && /^Basic\b.*\bLand\b/.test(e.card.faces[0]?.typeLine ?? '')) {
+        for (const c of e.card.colorIdentity) freeBasics.add(c);
+        continue;
+      }
       const bad = e.card.colorIdentity.filter((c) => !idSet.has(c));
       if (bad.length) {
         errors.push(
-          `${e.card.name} (${idText(e.card.colorIdentity)}) has color identity outside the commander's (${idText(deckIdentity)}): ${bad.join('')}.`,
+          `${e.card.name} (${idText(e.card.colorIdentity)}) has color identity outside the ${fmt.leader}'s (${idText(deckIdentity)}): ${bad.join('')}.`,
         );
       }
     }
+    if (freeBasics.size > 1) errors.push('A colorless commander allows basic lands of one type only, so the other basic lands have color identity outside the commander\'s.');
   }
 
   // Warnings
@@ -783,7 +853,7 @@ export function validateDeck(deck: DeckList, lookup: CardLookup, brackets: Brack
   for (const e of entries) if (e.card.types.includes('land')) lands += e.count;
   if (entries.length > 0) {
     if (lands === 0) warnings.push('This deck has no lands.');
-    else if (lands < 30) warnings.push(`Only ${lands} lands in the 99; most Commander decks play 33-40.`);
+    else if (fmt.deckSize === 100 ? lands < 30 : lands < 20) warnings.push(fmt.deckSize === 100 ? `Only ${lands} lands in the 99; most ${fmt.name} decks play 33-40.` : `Only ${lands} lands; most ${fmt.name} decks play 22-26.`);
   }
 
   const bracket = estimateBracket(allNames, brackets);

@@ -18,11 +18,13 @@ const WHERE: Record<ZoneName, string> = {
 export function commanderNow(v: GameView, pid: string, c: CommanderState): { can: 'cast' | 'use' | null; why: string | null } {
   if (v.you !== pid || c.zone !== 'command' || v.status === 'finished') return { can: null, why: null };
   if (c.locked) return { can: null, why: 'Your other commander was cast first' };
+  const leader = c.signatureOf ? v.players.find((p) => p.id === pid)?.commanders.find((x) => x.key === c.signatureOf) : undefined;
   const d = v.pending?.mine ? v.pending.decision : undefined;
   const mine = d?.kind === 'priority' ? d.actions.filter((a) => 'card' in a && a.card === c.objectId && !('affordable' in a && a.affordable === false)) : [];
   if (mine.some((a) => a.type === 'cast')) return { can: 'cast', why: null };
   const why =
     c.castWait === 'mana' ? 'Not enough mana'
+    : c.castWait === 'oathbreaker' ? `Waits for ${leader?.name.split(',')[0] ?? 'your Oathbreaker'}`
     : c.castWait === 'timing' ? (v.activePlayer !== pid ? 'On your turn' : v.step === 'main1' || v.step === 'main2' ? 'After the stack' : 'Main phase only')
     : c.castWait === 'other' || d?.kind === 'priority' ? "Can't be cast now"
     : null;
@@ -39,7 +41,7 @@ function One({ p, c }: { p: PlayerView; c: CommanderState }) {
   const verb = can === 'cast' ? 'Cast' : 'Use';
   const cost = c.locked ? '' : c.cost ?? (o?.manaCost ? `${o.manaCost}${c.tax ? `{${c.tax}}` : ''}` : '');
   return (
-    <div className={cx('cz-one', can && !g.readOnly && 'cz-ready', !here && 'cz-away', c.locked && 'cz-locked')} data-commander={c.key}>
+    <div className={cx('cz-one', can && !g.readOnly && 'cz-ready', c.signatureOf && 'cz-sig', !here && 'cz-away', c.locked && 'cz-locked')} data-commander={c.key}>
       {here ? (
         <CardTile id={o.id} size="sm" variant={textOnly ? 'chip' : 'card'} extraClass="cmd-tile" />
       ) : (
@@ -49,8 +51,9 @@ function One({ p, c }: { p: PlayerView; c: CommanderState }) {
         </div>
       )}
       <div className="cz-info">
-        {here && cost && <span className="cz-cost" role="img" aria-label={`Costs ${symbolWords(cost)}${c.tax ? `, including ${c.tax} commander tax` : ''}`}><ManaCost cost={cost} size={(cost.match(/\{/g) ?? []).length <= 4 ? 'md' : 'sm'} /></span>}
-        {c.tax > 0 && <span className="cz-tax" title="Commander tax: 2 more for each time it was cast from the command zone">{here ? `with +${c.tax} tax` : `+${c.tax} tax next`}</span>}
+        {c.signatureOf && <span className="cz-role" title="Your signature spell: cast it from here while your Oathbreaker is on the battlefield under your control">Signature spell</span>}
+        {here && cost && <span className="cz-cost" role="img" aria-label={`Costs ${symbolWords(cost)}${c.tax ? `, including ${c.tax} tax for earlier casts` : ''}`}><ManaCost cost={cost} size={(cost.match(/\{/g) ?? []).length <= 4 ? 'md' : 'sm'} /></span>}
+        {c.tax > 0 && <span className="cz-tax" title={`${c.signatureOf ? 'Its own tax' : 'Commander tax'}: 2 more for each time it was cast from the command zone`}>{here ? `with +${c.tax} tax` : `+${c.tax} tax next`}</span>}
         {can && !g.readOnly ? (
           <button type="button" className="cz-cast" aria-label={`${verb} ${c.name}`} onClick={(e) => { e.stopPropagation(); if (can === 'cast') g.dropCard(o!.id, 'battlefield'); else g.onObjectClick(o!.id); }}>{verb}</button>
         ) : (
@@ -71,7 +74,7 @@ export function CommandSpot({ p, row = false }: { p: PlayerView; row?: boolean }
   const n = p.commanders.length;
   // said before the first cast, because it cannot be taken back
   const choose = n > 1 && !!FORMATS[g.view.format].oneCommanderFromZone && g.you === p.id && p.commanders.every((c) => !c.timesCastFromCommandZone);
-  const under = UNDER + (choose ? 34 : 0);
+  const under = UNDER + (choose ? 34 : 0) + (p.commanders.some((c) => c.signatureOf) ? 34 : 0); // "Signature spell", and a reason of two lines
   useLayoutEffect(() => {
     const el = ref.current;
     const seat = el?.parentElement;

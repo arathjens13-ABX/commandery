@@ -107,10 +107,20 @@ describe('decks and settings across devices', () => {
     const duel = a.decks().create('Duel deck', 'duel-commander');
     a.chooseSaved(duel);
     await settle();
+    const none = { kind: null, savedId: null, preconId: null };
     const b = await device();
     await b.welcome('ann');
-    expect(b.useDeckChoice.getState()).toEqual({ kind: 'saved', savedId: id, preconId: null, format: 'duel-commander', duel: { kind: 'saved', savedId: duel, preconId: null } });
+    expect(b.useDeckChoice.getState()).toEqual({ kind: 'saved', savedId: id, preconId: null, format: 'duel-commander', duel: { kind: 'saved', savedId: duel, preconId: null }, brawl: none, oathbreaker: none });
     expect(b.decks().decks.find((d) => d.id === duel)?.format).toBe('duel-commander');
+    // the newer formats come along the same way
+    const oath = b.decks().create('Oath deck', 'oathbreaker');
+    b.chooseSaved(oath);
+    await settle();
+    expect(rows.get('choice')!.data).toMatchObject({ savedId: id, format: 'oathbreaker', duel: { savedId: duel }, oathbreaker: { savedId: oath } });
+    const c = await device();
+    await c.welcome('ann');
+    expect(c.useDeckChoice.getState()).toMatchObject({ format: 'oathbreaker', oathbreaker: { savedId: oath }, brawl: none });
+    expect(c.decks().decks.find((d) => d.id === oath)?.format).toBe('oathbreaker');
   });
 
   it('the newest edit wins, also when it was made offline, and only for the deck it was made to', async () => {

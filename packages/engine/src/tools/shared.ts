@@ -22,7 +22,7 @@ export function loadPrecons(format: FormatId = 'commander'): Precon[] {
   const all = JSON.parse(readFileSync(join(DATA_DIR, 'precons.json'), 'utf8')) as PreconDeck[];
   return all.flatMap((p) => { const d = preconToDeck(p, format); return d ? [{ id: p.id, name: p.name, commanders: d.commanders, cards: d.cards }] : []; });
 }
-/** The format the soak and arena tools play: FORMAT=duel-commander, or Commander. */
+/** The format the soak and arena tools play: FORMAT=duel-commander, brawl or oathbreaker, or else Commander. */
 export function toolFormat(): FormatId {
   const f = process.env.FORMAT || 'commander';
   if (!Object.hasOwn(FORMATS, f)) throw new Error(`FORMAT must be one of ${Object.keys(FORMATS).join(', ')}`);

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createCardLookup, parseDeckText } from '@commandery/shared';
 import { FMTS } from '../../../../packages/shared/test/fixtures';
 import { SAMPLE_CARDS } from '../dev/sampleCards';
-import { buildReview, summarize } from './importReview';
+import { buildReview, pickLeader, summarize } from './importReview';
 
 const lookup = createCardLookup(SAMPLE_CARDS);
 const review = (text: string, opts = {}) => buildReview(parseDeckText(text), lookup, opts);
@@ -62,6 +62,17 @@ describe('import review', () => {
     expect(none.commanderSource).toBe('none');
   });
 
+  it('Oathbreaker: offers planeswalkers and signature spells apart, and reads both from the list', () => {
+    const lk = createCardLookup([...SAMPLE_CARDS, { ...SAMPLE_CARDS[0]!, id: 'walker', name: 'Test Walker', faces: [{ ...SAMPLE_CARDS[0]!.faces[0]!, name: 'Test Walker' }], types: ['planeswalker'], legendary: true, canBeCommander: false, partner: undefined }]);
+    const spell = SAMPLE_CARDS.find((c) => c.types.includes('instant'))!.name;
+    const m = buildReview(parseDeckText(`Oathbreaker\n1 Test Walker\n1 ${spell}\n\nDeck\n1 Sol Ring`, 'oathbreaker'), lk);
+    expect(m).toMatchObject({ commanders: ['Test Walker', spell], candidates: ['Test Walker'], spells: [spell] });
+    const loose = buildReview(parseDeckText(`1 Test Walker\n1 ${spell}\n1 Sol Ring`, 'oathbreaker'), lk);
+    expect(loose).toMatchObject({ commanders: [], candidates: ['Test Walker'], spells: [spell] });
+    expect(buildReview(parseDeckText(`1 Test Walker\n1 ${spell}`), lk)).toMatchObject({ candidates: [], spells: [] });
+    expect(pickLeader(lk, ['A', 'B'], 0, '')).toEqual([]);
+    expect(pickLeader(lk, ['Test Walker'], 1, 'B')).toEqual(['Test Walker', 'B']);
+  });
   it('nothing matched -> matched is 0 (the dialog disables Import)', () => {
     expect(review('<Deck><Cards Quantity="1" Sideboard="false" Name="Zzz" /></Deck>').matched).toBe(0);
     expect(review('hello world').matched).toBe(0);

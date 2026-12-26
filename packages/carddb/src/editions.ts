@@ -5,6 +5,7 @@ import { normalizeName } from '@commandery/shared';
 
 export interface Printing {
   set: string; // lowercase scryfall code
+  code: string; // Forge's own code for the edition
   setName: string;
   setType: string;
   date: string; // YYYY-MM-DD or ''
@@ -94,7 +95,7 @@ export function loadEditions(dir: string, warn: (m: string) => void): EditionDat
       name = name.trim();
       if (!name || name.includes('|')) continue;
       const key = normalizeName(name);
-      const p: Printing = { set: scry, setName: meta.Name ?? code, setType, date, collector: m[1], rarity: m[2], section: sec };
+      const p: Printing = { set: scry, code, setName: meta.Name ?? code, setType, date, collector: m[1], rarity: m[2], section: sec };
       const arr = printings.get(key);
       if (arr) arr.push(p);
       else printings.set(key, [p]);

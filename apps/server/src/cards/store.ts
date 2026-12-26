@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {
-  createCardLookup, validateDeck as sharedValidateDeck, normalizeName, preconToDeck, FORMATS,
+  canLead, createCardLookup, validateDeck as sharedValidateDeck, normalizeName, preconToDeck, FORMATS,
   type BracketData, type ClientCard, type DeckList, type DeckValidation, type PreconDeck, type FormatId,
 } from '@commandery/shared';
 import { FIXTURE_BRACKETS, FIXTURE_CARDS, FIXTURE_PRECONS } from './fixture.js';
@@ -136,6 +136,14 @@ export class CardStore {
   /** Canonical commander display names for a deck (falls back to what was typed). */
   commanderNames(deck: DeckList): string[] {
     return deck.commanders.map((n) => this.lookup(n)?.name ?? n);
+  }
+
+  /** The cards that lead a deck, without the signature spells beside an Oathbreaker. */
+  leaderNames(deck: DeckList): string[] {
+    const names = this.commanderNames(deck);
+    if (deck.format !== 'oathbreaker') return names;
+    const leaders = names.filter((n) => { const c = this.lookup(n); return !c || canLead(c, deck.format); });
+    return leaders.length ? leaders : names;
   }
 
   /** Union color identity as a sorted WUBRG string ('C' when colorless). */

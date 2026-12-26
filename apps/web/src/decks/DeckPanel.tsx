@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { checkPartnerPair, FORMATS, normalizeName, type ClientCard, type Color, type DeckValidation } from '@commandery/shared';
+import { FORMATS, legalityIn, normalizeName, type ClientCard, type Color, type DeckValidation } from '@commandery/shared';
 import { getCardService } from '../cards/service';
 import { useCardCache } from '../cards/store';
 import { CardFrame, displayFromClient } from '../components/CardFrame';
@@ -11,7 +11,9 @@ import { cx } from '../lib/util';
 import { activeColors, analyzeDeck, COLORS, type DeckStats } from './analysis';
 import { deckSize, groupDeck, manaCurve, partnerQuery, type GroupMode, type SavedDeck } from './deckOps';
 import { useDecks } from './deckStore';
-import { swapBanned } from './duelVersion';
+import { swapBanned } from './formatVersion';
+import { leaderRole, leadersTitle, leaderStep, mainSize, roleName } from './leaders';
+import { canPairFactory, isSpellFactory } from './useDeckAnalysis';
 
 export function ManaCurve({ curve }: { curve: number[] }) {
   const max = Math.max(1, ...curve);
@@ -40,7 +42,7 @@ export function issueKind(e: string): IssueKind {
   if (/\bcopies\b/.test(e)) return 'copies';
   if (/color identity outside/.test(e)) return 'identity';
   if (/ is banned | is not legal /.test(e)) return 'legality';
-  if (/commander|Background|partner|Partner|Doctor/i.test(e)) return 'commander';
+  if (/commander|Oathbreaker|signature spell|Background|partner|Partner|Doctor/i.test(e)) return 'commander';
   return 'other';
 }
 
@@ -59,6 +61,7 @@ export function ValidationPanel({ v, deck, onJump, pending }: { v: DeckValidatio
   const [bracketOpen, setBracketOpen] = useState(false);
   const b = v.bracket;
   const size = deckSize(deck);
+  const full = FORMATS[deck.format].deckSize;
   const issues = v.errors.length;
   const names = useMemo(() => deck.cards.map((c) => c.name), [deck.cards]);
   const byKind = useMemo(() => {
@@ -85,7 +88,7 @@ export function ValidationPanel({ v, deck, onJump, pending }: { v: DeckValidatio
         <div className="row gap wrap val-head">
           <span className="badge">Checking</span>
           <span className="val-text muted">{summary}</span>
-          <span className="badge">{size}/100</span>
+          <span className="badge">{size}/{full}</span>
         </div>
       </div>
     );
@@ -98,7 +101,7 @@ export function ValidationPanel({ v, deck, onJump, pending }: { v: DeckValidatio
           <span className="val-text">{summary}</span>
           {(issues > 0 || v.warnings.length > 0) && <span className="muted">{open ? '▾' : '▸'}</span>}
         </button>
-        <span className={cx('badge', size === 100 ? '' : 'badge-warn')}>{size}/100</span>
+        <span className={cx('badge', size === full ? '' : 'badge-warn')}>{size}/{full}</span>
         <ColorPips colors={v.colorIdentity} />
         {showBracket ? (
           <button className="badge badge-bracket btn-link" onClick={() => setBracketOpen(!bracketOpen)} title="Estimated power bracket (click for reasons)">
@@ -174,9 +177,9 @@ export function ValidationPanel({ v, deck, onJump, pending }: { v: DeckValidatio
 
 // ------------------------------------------------------------------ analysis --
 
-function StatStrip({ s, gc }: { s: DeckStats; /** null: the format has no brackets */ gc: number | null }) {
+function StatStrip({ s, gc, main }: { s: DeckStats; /** cards beside the command zone */ main: number; /** null: the format has no brackets */ gc: number | null }) {
   const items: [string, string | number, string][] = [
-    ['Lands', s.lands, 'Cards with the land type in the 99'],
+    ['Lands', s.lands, `Cards with the land type in the ${main}`],
     ['Ramp', s.ramp, 'Mana rocks/dorks, land search, treasure makers (heuristic from rules text)'],
     ['Draw', s.draw, 'Cards that say "draw a card / N cards" (heuristic)'],
     ['Removal', s.removal, 'Destroy/exile target, damage to target, -N/-N, edicts (heuristic)'],
@@ -258,7 +261,7 @@ export function DeckStatsPanel({ deck, lookup, validation, onJump, pending, expa
       <NeedsAttention deck={deck} lookup={lookup} />
       <div className="panel">
         <div className="panel-title">Overview</div>
-        <StatStrip s={stats} gc={FORMATS[deck.format].brackets ? validation.bracket.gameChangers.length : null} />
+        <StatStrip s={stats} main={mainSize(deck.format)} gc={FORMATS[deck.format].brackets ? validation.bracket.gameChangers.length : null} />
         {stats.unresolved > 0 && <div className="muted small">{pending ? 'Card data is still loading...' : `${stats.unresolved} card(s) not found are left out of these numbers.`}</div>}
       </div>
       {expanded ? (
@@ -347,40 +350,47 @@ const loadPref = <T extends string>(k: string, d: T): T => {
 
 export function CommanderBox({ deck, lookup, onFindPartner }: Pick<DeckPanelProps, 'deck' | 'lookup' | 'onFindPartner'>) {
   const store = useDecks();
-  const first = deck.commanders.length === 1 ? lookup(deck.commanders[0]!) : undefined;
-  const pq = partnerQuery(first);
+  const isSpell = isSpellFactory(lookup, deck.format);
+  const leaders = deck.commanders.filter((n) => !isSpell(n));
+  const pq = leaders.length === 1 ? partnerQuery(lookup(leaders[0]!)) : null;
+  const step = leaderStep(deck, isSpell);
+  const oath = deck.format === 'oathbreaker';
   return (
     <div className="panel">
-        <div className="panel-title">Commander{deck.commanders.length === 2 ? 's' : ''}</div>
-        {deck.commanders.length === 0 && <div className="muted small">Step 1: choose a commander. Search for a legendary creature and press "Set commander" (or Shift+Enter in the search box). Partners and Backgrounds can be added as a second commander.</div>}
+        <div className="panel-title">{leadersTitle(deck)}</div>
+        {step === 'leader' && !oath && <div className="muted small">Step 1: choose a commander. Search for a legendary creature{deck.format === 'brawl' && ' or planeswalker'} and press "Set commander" (or Shift+Enter in the search box). Partners and Backgrounds can be added as a second commander.</div>}
+        {step === 'leader' && oath && <div className="muted small">Step 1: choose your Oathbreaker. Search for a planeswalker and press "Set Oathbreaker" (or Shift+Enter in the search box).</div>}
         {deck.commanders.map((n) => {
           const c = lookup(n);
           return (
             <div key={n} className="deck-row cmd-row" {...deckHover(c ? displayFromClient(c) : null)}>
               <span className="dr-count">★</span>
-              <span className={cx('dr-name', !c && 'unknown')}>{n}</span>
+              <span className={cx('dr-name', !c && 'unknown')}>
+                {n} {isSpell(n) && <span className="badge">Signature spell</span>}
+              </span>
               <ManaCost cost={c?.faces[0]?.manaCost} size="sm" />
               <SupportBadge level={c?.support} compact />
-              <button className="btn btn-xs btn-step" onClick={() => store.removeCommander(deck.id, n)} aria-label={`Remove commander ${n}`}>
+              <button className="btn btn-xs btn-step" onClick={() => store.removeCommander(deck.id, n)} aria-label={`Remove ${roleName(isSpell(n) ? 'spell' : 'leader', deck.format)} ${n}`}>
                 x
               </button>
             </div>
           );
         })}
+        {step === 'spell' && <div className="muted small">{leaders.length > 1 ? 'Each Oathbreaker needs a signature spell of its own' : 'Step 2: choose the signature spell'}: an instant or sorcery in your Oathbreaker's colours. Press "Set signature spell" on it.</div>}
         {deck.companion && (
-          <div className="deck-row cmd-row" title="A companion lives outside the 100 cards">
+          <div className="deck-row cmd-row" title={`A companion lives outside the ${FORMATS[deck.format].deckSize} cards`}>
             <span className="dr-count" aria-hidden>
               C
             </span>
             <span className="dr-name">
-              {deck.companion} <span className="badge">Companion</span> <span className="muted small">not counted in the 100</span>
+              {deck.companion} <span className="badge">Companion</span> <span className="muted small">not counted in the {FORMATS[deck.format].deckSize}</span>
             </span>
             <button className="btn btn-xs btn-step" onClick={() => store.setCompanion(deck.id, null)} aria-label={`Remove companion ${deck.companion}`}>
               x
             </button>
           </div>
         )}
-        {pq && deck.commanders.length === 1 && (
+        {pq && (
           <button className="partner-slot" onClick={() => onFindPartner?.(pq.query, pq.label)}>
             <span className="plus">+</span> Add partner: {pq.label}
             <span className="muted small"> (show matching cards)</span>
@@ -403,22 +413,14 @@ export function DeckCards({ deck, lookup, onSetCommander, flash }: Pick<DeckPane
     }
   };
   const groups = useMemo(() => groupDeck(deck, lookup, mode, deck.categories), [deck, lookup, mode]);
-  const first = deck.commanders.length === 1 ? lookup(deck.commanders[0]!) : undefined;
-
-  const canPairTo = (name: string): boolean => {
-    const a = first;
-    const b = lookup(name);
-    if (!a || !b) return false;
-    try {
-      return checkPartnerPair(a, b) === null;
-    } catch {
-      return false;
-    }
-  };
+  const isSpell = isSpellFactory(lookup, deck.format);
+  const leaders = deck.commanders.filter((n) => !isSpell(n));
+  const canPairTo = (name: string): boolean => leaders.length === 1 && canPairFactory(lookup)(leaders[0]!, name);
 
   const touch = isTouchLike();
   const inspect = (name: string, card: ClientCard | undefined) => {
     if (!card) return;
+    const role = leaderRole(card, deck.format);
     useCardSheet.getState().open({
       card,
       actions: (
@@ -429,9 +431,9 @@ export function DeckCards({ deck, lookup, onSetCommander, flash }: Pick<DeckPane
           <button className="btn grow btn-primary" disabled={(deck.cards.find((c) => c.name === name)?.count ?? 0) >= card.maxCopies} onClick={() => store.addCard(deck.id, name, 1, card.maxCopies)}>
             Add one
           </button>
-          {card.canBeCommander && (
+          {role && (
             <button className="btn grow" onClick={() => onSetCommander?.(name)}>
-              Set commander
+              Set {roleName(role, deck.format)}
             </button>
           )}
         </>
@@ -441,6 +443,9 @@ export function DeckCards({ deck, lookup, onSetCommander, flash }: Pick<DeckPane
 
   const row = (name: string, count: number, card: ClientCard | undefined) => {
     const max = card?.maxCopies ?? 1;
+    const role = card ? leaderRole(card, deck.format) : null;
+    const pairs = role === 'leader' && canPairTo(name);
+    const legal = card ? legalityIn(card, deck.format) : 'legal';
     return (
       <div key={name} onClick={touch ? () => inspect(name, card) : undefined} className={cx('deck-row', view === 'compact' && 'deck-row-compact', flash && normalizeName(flash) === normalizeName(name) && 'flash')} data-card={normalizeName(name)} {...deckHover(card ? displayFromClient(card) : null)}>
         <span className="dr-count">{count}</span>
@@ -448,8 +453,8 @@ export function DeckCards({ deck, lookup, onSetCommander, flash }: Pick<DeckPane
           {name}
         </span>
         {view !== 'compact' && <ManaCost cost={card?.faces[0]?.manaCost} size="sm" />}
-        {view !== 'compact' && card?.gameChanger && <span className="badge badge-gold" title="Game Changer">GC</span>}
-        {card && card.legal.commander !== 'legal' && <span className="badge badge-bad">{card.legal.commander === 'banned' ? 'banned' : 'illegal'}</span>}
+        {view !== 'compact' && FORMATS[deck.format].brackets && card?.gameChanger && <span className="badge badge-gold" title="Game Changer">GC</span>}
+        {legal !== 'legal' && <span className="badge badge-bad">{legal === 'banned' ? 'banned' : 'illegal'}</span>}
         {view !== 'compact' && <SupportBadge level={card?.support} compact />}
         <span className="dr-actions" onClick={(e) => e.stopPropagation()}>
           <button className="btn btn-xs btn-step" onClick={() => store.removeCard(deck.id, name)} aria-label={`Remove one ${name}`}>
@@ -458,9 +463,9 @@ export function DeckCards({ deck, lookup, onSetCommander, flash }: Pick<DeckPane
           <button className="btn btn-xs btn-step" onClick={() => store.addCard(deck.id, name, 1, max)} disabled={count >= max} aria-label={`Add one ${name}`}>
             +
           </button>
-          {card?.canBeCommander && (
-            <button className="btn btn-xs" title={first && canPairTo(name) ? 'Add as partner / background' : 'Make commander'} onClick={() => onSetCommander?.(name)}>
-              {first && canPairTo(name) ? 'Partner' : 'Cmdr'}
+          {role && (
+            <button className="btn btn-xs" title={pairs ? 'Add as partner / background' : `Make ${roleName(role, deck.format)}`} onClick={() => onSetCommander?.(name)}>
+              {pairs ? 'Partner' : role === 'spell' ? 'Signature' : deck.format === 'oathbreaker' ? 'Oathbreaker' : 'Cmdr'}
             </button>
           )}
         </span>

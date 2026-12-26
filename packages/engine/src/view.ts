@@ -194,14 +194,15 @@ export function buildView(g: G, viewer: PlayerId | null, pend: { player: PlayerI
     objects[id] = cardView(g, viewer, o, canSee(g, viewer, o, extra));
   }
   const players: PlayerView[] = s.players.map((p) => {
-    const commanders: CommanderState[] = p.commanderKeys.map((key) => {
-      const o = Object.values(s.objects).find((x) => x.commanderKey === key);
+    const commanders: CommanderState[] = [...p.commanderKeys, ...Object.keys(p.signatures ?? {})].map((key) => {
+      const signature = p.signatures?.[key];
+      const o = Object.values(s.objects).find((x) => (signature ? x.signatureKey : x.commanderKey) === key);
       const cid = key.slice(key.indexOf(':') + 1);
-      const times = p.cmdrCasts[key] ?? 0;
+      const times = signature ? signature.casts : p.cmdrCasts[key] ?? 0;
       const def = g.db.byId.get(cid);
       return {
         key, cardId: cid, name: def?.name ?? cid, objectId: o && objects[o.id] && canSee(g, viewer, o, extra) ? o.id : undefined, zone: (o?.zone ?? 'command') as ZoneName,
-        timesCastFromCommandZone: times, tax: 2 * times,
+        timesCastFromCommandZone: times, tax: 2 * times, ...(signature ? { signatureOf: signature.of } : {}),
         ...(o?.zone === 'command' ? (commanderLocked(g, p.id, o) ? { locked: true } : commanderCast(g, p.id, o, viewer === p.id)) : {}),
       };
     });
@@ -259,7 +260,7 @@ export function buildView(g: G, viewer: PlayerId | null, pend: { player: PlayerI
 function deckListOf(g: G, pid: PlayerId): NonNullable<PlayerView['deckList']> {
   const by = new Map<string, { name: string; count: number; types: string[]; cmc: number }>();
   for (const o of Object.values(g.s.objects)) {
-    if (o.owner !== pid || o.isToken || o.commanderKey || !o.cardId || o.variant) continue;
+    if (o.owner !== pid || o.isToken || o.commanderKey || o.signatureKey || !o.cardId || o.variant) continue;
     const f = g.db.byId.get(o.cardId)?.faces[0];
     if (!f) continue;
     const e = by.get(f.name);

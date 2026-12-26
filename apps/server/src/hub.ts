@@ -1085,7 +1085,7 @@ export class Hub {
       precon = pick(pool);
     }
     const deck = precon ? preconToDeck(precon, t.format) : undealt(t.format);
-    if (!deck) return this.err(c, m, 'illegal', `${precon!.name} cannot be played in ${FORMATS[t.format].name}: its commander is banned there.`);
+    if (!deck) return this.err(c, m, 'illegal', `${precon!.name} cannot be played in ${FORMATS[t.format].name}: ${t.format === 'duel-commander' ? 'its commander is banned there' : 'there is no version of it for that format'}.`);
     const n = t.seats.filter((s) => s.bot).length + 1;
     t.seats.push({ id: `b_${randHex(4)}`, name: `Bot ${n}`, ready: true, bot: true, level: m.level ?? 'normal', deck, preconId: precon?.id });
     t.rated = false;

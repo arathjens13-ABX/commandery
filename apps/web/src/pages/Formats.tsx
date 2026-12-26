@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useLocation } from 'react-router-dom';
 import { FORMATS, PROVISIONAL_GAMES, RANKS, REPEAT_FREE, REPEAT_WINDOW_DAYS, seasonAt } from '@commandery/shared';
+import { ManaCost } from '../components/ManaCost';
 import { RankBadge, seasonLastDay } from '../lib/ratings';
 import { useBanlists, useBrackets } from '../lib/data';
 
@@ -37,19 +38,42 @@ const BRACKET_INFO: { n: number; name: string; blurb: string; rules: string[] }[
   },
 ];
 
+/** The banned cards of a format, with the date of the list and a filter. */
+function Banlist({ name, list, children }: { name: string; list?: { banned: string[]; updated: string }; children?: (shown: (xs?: string[]) => ReactNode) => ReactNode }) {
+  const [q, setQ] = useState('');
+  const shown = (xs: string[] = []) => (
+    <div className="name-cloud" style={{ marginTop: 8 }}>
+      {xs.filter((n) => n.toLowerCase().includes(q.trim().toLowerCase())).map((n) => (
+        <span key={n} className="chip chip-bad">
+          {n}
+        </span>
+      ))}
+    </div>
+  );
+  return (
+    <>
+      <h3>
+        {name} banlist {list ? `(${list.banned.length})` : ''}
+      </h3>
+      {list && <p className="muted small">As announced on {new Date(`${list.updated}T12:00:00Z`).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })}.{name !== 'Brawl' && ' Cards that are banned in every format, such as the ones about ante, are part of the list.'}</p>}
+      <input className="input" placeholder="Filter banned cards..." aria-label={`Filter cards banned in ${name}`} value={q} onChange={(e) => setQ(e.target.value)} />
+      {shown(list?.banned)}
+      {children?.(shown)}
+    </>
+  );
+}
+
 export function FormatsPage() {
   const { hash } = useLocation();
   const season = seasonAt(Date.now());
   const brackets = useBrackets();
   const lists = useBanlists();
   const [q, setQ] = useState('');
-  const [dq, setDq] = useState('');
   const banned = useMemo(() => {
     const k = q.trim().toLowerCase();
     return (lists.data?.commander.banned ?? []).filter((n) => !k || n.toLowerCase().includes(k));
   }, [lists.data, q]);
   const duel = lists.data?.duelCommander;
-  const inDuel = (xs: string[] | undefined) => (xs ?? []).filter((n) => n.toLowerCase().includes(dq.trim().toLowerCase()));
   // Links such as /formats#rated-games: go there once the lists above it are in.
   const ready = !!brackets.data && !!lists.data;
   useEffect(() => {
@@ -184,24 +208,68 @@ export function FormatsPage() {
         <p>
           Your Commander decks are not lost here: choose one in the lobby, or use Make a Duel version in the deck builder, and you get a copy with the banned cards exchanged. The ready-made decks come in a Duel version too.
         </p>
-        <h3>Duel Commander banlist {duel ? `(${duel.banned.length})` : ''}</h3>
-        {duel && <p className="muted small">As announced on {new Date(`${duel.updated}T12:00:00Z`).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })}. Cards that are banned in every format, such as the ones about ante, are part of the list.</p>}
-        <input className="input" placeholder="Filter banned cards..." aria-label="Filter cards banned in Duel Commander" value={dq} onChange={(e) => setDq(e.target.value)} />
-        <div className="name-cloud" style={{ marginTop: 8 }}>
-          {inDuel(duel?.banned).map((n) => (
-            <span key={n} className="chip chip-bad">
-              {n}
-            </span>
-          ))}
-        </div>
-        <h3>Banned as a commander only {duel ? `(${duel.bannedAsCommander.length})` : ''}</h3>
-        <div className="name-cloud">
-          {inDuel(duel?.bannedAsCommander).map((n) => (
-            <span key={n} className="chip chip-bad">
-              {n}
-            </span>
-          ))}
-        </div>
+        <Banlist name="Duel Commander" list={duel}>
+          {(shown) => (
+            <>
+              <h3>Banned as a commander only {duel ? `(${duel.bannedAsCommander.length})` : ''}</h3>
+              {shown(duel?.bannedAsCommander)}
+            </>
+          )}
+        </Banlist>
+      </section>
+
+      <section id="brawl">
+        <h2>Brawl</h2>
+        <p>
+          One-on-one with a commander and the cards of MTG Arena. This is the format Wizards has called Brawl since December 2023, with 100-card decks. Standard Brawl (60 cards) and Competitive Brawl are different formats. Everything from Commander applies, except:
+        </p>
+        <ul>
+          <li>
+            <strong>Two players</strong>, and each starts at <strong>{FORMATS.brawl.startingLife} life</strong>. The player who goes first skips their first draw.
+          </li>
+          <li>
+            Only <strong>cards that are on MTG Arena</strong> are allowed, so many old Commander cards are not. Digital-only cards are left out here.
+          </li>
+          <li>
+            Your commander may also be a <strong>legendary planeswalker</strong>.
+          </li>
+          <li>
+            <strong>Commander damage does not matter.</strong> There are <strong>no brackets</strong>: Brawl has its own banlist.
+          </li>
+          <li>
+            With a <strong>colorless commander</strong>, your deck may have basic lands of one type of your choice.
+          </li>
+        </ul>
+        <p>
+          To start from a Commander deck, choose it in the lobby or use Make a Brawl version in the deck builder: you get a copy with the cards that are not allowed exchanged for simple ones that are. The more of them your deck has, the more it changes.
+        </p>
+        <Banlist name="Brawl" list={lists.data?.brawl} />
+      </section>
+
+      <section id="oathbreaker">
+        <h2>Oathbreaker</h2>
+        <p>
+          Smaller decks, led by a planeswalker with a spell it never forgets. Games are for {FORMATS.oathbreaker.minPlayers} to {FORMATS.oathbreaker.maxPlayers} players here; the format is made for three or more. What is different from Commander:
+        </p>
+        <ul>
+          <li>
+            Your deck is exactly <strong>{FORMATS.oathbreaker.deckSize} cards</strong>, and everyone starts at <strong>{FORMATS.oathbreaker.startingLife} life</strong>. Everyone draws on their first turn, the first player too.
+          </li>
+          <li>
+            Your <strong>Oathbreaker</strong> is any <strong>planeswalker</strong>. It works like a commander: it starts in the command zone, costs <ManaCost cost="{2}" size="sm" /> more for each earlier cast from there, and sets the colors of your deck.
+          </li>
+          <li>
+            Beside it starts your <strong>signature spell</strong>, one <strong>instant or sorcery</strong> in your Oathbreaker's colors. You can cast it from the command zone <strong>only while your Oathbreaker is on the battlefield under your control</strong>. It has its own <ManaCost cost="{2}" size="sm" /> tax and always goes back to the command zone.
+          </li>
+          <li>
+            Two planeswalkers with <strong>partner</strong> can lead a deck together. Each has its own signature spell.
+          </li>
+          <li>
+            <strong>Commander damage does not matter</strong>, and there are no brackets.
+          </li>
+        </ul>
+        <p>There are ready-made decks for bots and beginners. No official ones exist, so these are made for this site.</p>
+        <Banlist name="Oathbreaker" list={lists.data?.oathbreaker} />
       </section>
 
       <section id="rated-games">
@@ -210,7 +278,7 @@ export function FormatsPage() {
           Only games between human players with an account are rated. Find a pod and Find a match are always rated, and so are tables hosted as rated, which anyone can join. Tables with bots, private tables (password or invite link), challenges, variants and random battles are casual.
         </p>
         <p>
-          Two-player games (duels) and games of three or four (pods) have separate ratings and ladders, and so does Duel Commander. Everyone starts at 1000, and a rating is provisional for its first {PROVISIONAL_GAMES} games.
+          Two-player games (duels) and games of three or four (pods) have separate ratings and ladders, and every format has its own. Everyone starts at 1000, and a rating is provisional for its first {PROVISIONAL_GAMES} games.
         </p>
         <p>
           Playing the same people over and over counts less and less: your first {REPEAT_FREE} rated games against a player within {REPEAT_WINDOW_DAYS} days count in full, and each one after that half as much as the one before, for wins and losses alike.
@@ -224,7 +292,7 @@ export function FormatsPage() {
       <section id="ranks">
         <h2>Ranks and seasons</h2>
         <p>
-          After {PROVISIONAL_GAMES} rated games your rating also gives you a rank, one for duels and one for pods. It moves with your rating, up and down.
+          After {PROVISIONAL_GAMES} rated games your rating also gives you a rank, one for duels and one for pods in each format. It moves with your rating, up and down.
         </p>
         <ul className="rank-list">
           {RANKS.map((r, i) => (
@@ -257,6 +325,24 @@ export function FormatsPage() {
             </a>{' '}
             and{' '}
             <a href="https://www.duelcommander.org/banlist/" target="_blank" rel="noreferrer">
+              banlist
+            </a>
+          </li>
+          <li>
+            <a href="https://magic.wizards.com/en/formats/brawl" target="_blank" rel="noreferrer">
+              Wizards of the Coast: Brawl
+            </a>{' '}
+            and{' '}
+            <a href="https://magic.wizards.com/en/banned-restricted-list" target="_blank" rel="noreferrer">
+              its banlist
+            </a>
+          </li>
+          <li>
+            <a href="https://oathbreakermtg.org/rules/" target="_blank" rel="noreferrer">
+              Oathbreaker: rules
+            </a>{' '}
+            and{' '}
+            <a href="https://oathbreakermtg.org/banned-list/" target="_blank" rel="noreferrer">
               banlist
             </a>
           </li>

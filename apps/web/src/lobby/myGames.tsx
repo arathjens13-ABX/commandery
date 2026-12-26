@@ -1,7 +1,7 @@
 // Your finished games: "Your last games" in the lobby and the list on the Replays page.
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { FORMATS, type FinishedGame, type ServerMsg } from '@commandery/shared';
+import { FORMATS, preconToDeck, type FinishedGame, type ServerMsg } from '@commandery/shared';
 import { useDeckViewer } from '../components/GameDecks';
 import { DownloadReplay } from '../components/ReplayButtons';
 import { conn } from '../net/socket';
@@ -67,7 +67,7 @@ function PlayAgain({ g }: { g: FinishedGame }) {
   const me = g.players.find((p) => p.you);
   const bots = g.players.filter((p) => p.bot);
   if (!me || bots.length !== g.players.length - 1 || !bots.length) return null;
-  const deck = deckOfGame(decks.filter((d) => d.format === g.format), (precons ?? []).filter((p) => g.format === 'commander' || p.duelSwaps), me.deck, me.commanders);
+  const deck = deckOfGame(decks.filter((d) => d.format === g.format), (precons ?? []).filter((p) => preconToDeck(p, g.format)), me.deck, me.commanders);
   if (!deck) return null;
   return (
     <button

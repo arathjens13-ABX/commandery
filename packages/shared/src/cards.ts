@@ -3,6 +3,8 @@
 // consumed by the engine (full form) and the web client (slim form).
 // ============================================================================
 
+import type { FormatId } from './game.js';
+
 export type Color = 'W' | 'U' | 'B' | 'R' | 'G';
 export const COLORS: Color[] = ['W', 'U', 'B', 'R', 'G'];
 
@@ -80,6 +82,9 @@ export type PartnerKind =
   | { kind: 'doctor' }
   | { kind: 'other'; text: string }; // "Partner—Survivors" style variants: compare text equality
 
+/** The formats a card's legality is kept for (FORMATS[...].legality says which one a format goes by). */
+export type CardFormat = 'commander' | 'duelCommander' | 'brawl' | 'oathbreaker';
+
 /** Full card definition (server + engine). Keyed by `id`. */
 export interface CardDef {
   /** Stable slug of the canonical name: "atraxa-praetors-voice". */
@@ -90,7 +95,7 @@ export interface CardDef {
   faces: CardFace[]; // faces[0] = front
   cmc: number; // of the card as a whole (split: sum)
   colorIdentity: Color[]; // WUBRG order
-  legal: { commander: Legality; duelCommander: Legality };
+  legal: Record<CardFormat, Legality>;
   /** Duel Commander "BannedAsCommander": legal in the 99 but not as commander. */
   bannedAsCommander?: { duelCommander?: boolean };
   /** Legendary creature (or "can be your commander" text, or Background/partner-able per rules) */
@@ -134,7 +139,7 @@ export interface ClientCard {
   types: string[];
   subtypes: string[];
   legendary: boolean;
-  legal: { commander: Legality; duelCommander: Legality };
+  legal: Record<CardFormat, Legality>;
   bannedAsCommander?: { duelCommander?: boolean };
   canBeCommander: boolean;
   partner?: PartnerKind;
@@ -183,8 +188,10 @@ export interface PreconDeck {
   year?: number;
   commanders: string[];
   cards: { name: string; count: number }[];
-  /** What to swap so the deck is legal in Duel Commander (often nothing but Sol Ring). Absent when it cannot be: its commander is banned there. */
-  duelSwaps?: CardSwap[];
+  /** What to swap so this Commander deck is legal in another format (in Duel Commander often nothing but Sol Ring). No entry: it cannot be played there. */
+  swaps?: Partial<Record<Exclude<FormatId, 'commander'>, CardSwap[]>>;
+  /** A deck made for this format, and playable in no other. Absent: a Commander deck. */
+  format?: FormatId;
 }
 
 /** One card exchanged for another. */
@@ -206,6 +213,8 @@ export interface FormatBanlists {
   commander: { banned: string[] };
   /** `updated`: date of the announcement the list is from, YYYY-MM-DD. */
   duelCommander: { banned: string[]; bannedAsCommander: string[]; updated: string };
+  brawl: { banned: string[]; updated: string };
+  oathbreaker: { banned: string[]; updated: string };
 }
 
 /** Scryfall image URL (works from any browser; the server never fetches it). */

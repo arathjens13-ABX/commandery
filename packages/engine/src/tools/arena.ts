@@ -1,4 +1,4 @@
-// Bot arena: how often does each difficulty level win? `npm run arena -w @commandery/engine -- hard,normal,normal,normal 200 [seed]`; FORMAT=duel-commander for Duel Commander (two levels)
+// Bot arena: how often does each difficulty level win? `npm run arena -w @commandery/engine -- hard,normal,normal,normal 200 [seed]`; FORMAT=duel-commander, brawl (two levels) or oathbreaker for another format
 // Plays precon games between the given levels, one per seat. The same decks are played once per seat rotation, so every
 // level gets every deck and every seat equally often. Splits the games over worker threads (ARENA_JOBS, default: all cores).
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';

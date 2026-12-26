@@ -56,7 +56,7 @@ export function computeMeta(db: Db, store: CardStore, format: FormatId, period: 
     for (const s of seats) {
       totalDecks++;
       const win = s.id === g.winner;
-      const cnames = store.commanderNames({ ...s.deck, format: s.deck.format }).slice().sort();
+      const cnames = store.leaderNames(s.deck).slice().sort();
       bump(cmd, cnames.join(' + '), cnames.join(' + '), win, exp);
       bump(ids, store.identityOf(s.deck.commanders), store.identityOf(s.deck.commanders), win, exp);
       const seen = new Set<string>();

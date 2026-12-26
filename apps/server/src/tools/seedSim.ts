@@ -30,7 +30,7 @@ export async function seedWith(
   const brk = (id: string) => {
     let b = bracketOf.get(id);
     if (b === undefined) {
-      b = store.validate(preconToDeck(store.precon(id)!, 'commander')).bracket.bracket;
+      b = store.validate(preconToDeck(store.precon(id)!, 'commander')!).bracket.bracket;
       bracketOf.set(id, b);
     }
     return b;
@@ -44,7 +44,7 @@ export async function seedWith(
   for (let i = 0; i < opts.games; i++) {
     const pod = rint(2, 4);
     const picks = shuffle(pool).slice(0, pod);
-    const seats: RoomSeat[] = picks.map((p, k) => ({ id: `bot${k + 1}`, name: `Bot ${k + 1}`, bot: true, deck: preconToDeck(p, 'commander'), preconId: p.id }));
+    const seats: RoomSeat[] = picks.map((p, k) => ({ id: `bot${k + 1}`, name: `Bot ${k + 1}`, bot: true, deck: preconToDeck(p, 'commander')!, preconId: p.id }));
     const bracket = Math.max(...picks.map((p) => brk(p.id)));
     try {
       const room = GameRoom.create(deps, { format: 'commander', rated: false, bracket: bracket as 1 | 2 | 3 | 4 | 5, seats, source: 'sim', simulated: true });

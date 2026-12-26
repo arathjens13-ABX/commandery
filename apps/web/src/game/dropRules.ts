@@ -32,11 +32,14 @@ export interface DropInput {
   menuOpen: boolean;
 }
 
+/** A card that is cast from the command zone: a commander, or an Oathbreaker's signature spell (the only instants and sorceries there). */
+export const castFromCommand = (o: CardView): boolean => o.zone === 'command' && (o.isCommander || !!o.types?.some((t) => t === 'instant' || t === 'sorcery'));
+
 export function planDrop({ obj: o, to, decision: d, readOnly, menuOpen }: DropInput): DropPlan {
   if (!o || readOnly || o.zone === to) return { kind: 'none' };
   const name = o.name ?? 'This card';
   const resolving = d?.kind === 'manualResolve';
-  if ((o.zone === 'hand' || (o.zone === 'command' && o.isCommander)) && to === 'battlefield' && !resolving) {
+  if ((o.zone === 'hand' || castFromCommand(o)) && to === 'battlefield' && !resolving) {
     if (d?.kind !== 'priority') return { kind: 'refuse', why: `${name} can't be played now: wait until it's your move.` };
     const mine = d.actions.filter((a) => 'card' in a && a.card === o.id);
     const plays = mine.filter((a) => (a.type === 'playLand' || a.type === 'cast') && !('affordable' in a && a.affordable === false));

@@ -3,6 +3,7 @@ import {
   createCardLookup,
   estimateBracket,
   exportDeckText,
+  formatOfText,
   legalVersion,
   preconToDeck,
   parseDeckText,
@@ -25,7 +26,7 @@ function card(name: string, o: Partial<ClientCard> & { faceNames?: string[] } = 
     types: ['artifact'],
     subtypes: [],
     legendary: false,
-    legal: { commander: 'legal', duelCommander: 'legal' },
+    legal: { commander: 'legal', duelCommander: 'legal', brawl: 'legal', oathbreaker: 'legal' },
     canBeCommander: false,
     maxCopies: 1,
     gameChanger: false,
@@ -210,7 +211,7 @@ describe('validateDeck', () => {
   });
 
   it('duel commander uses its own legality', () => {
-    const c = card('Dual Banned', { legal: { commander: 'legal', duelCommander: 'banned' } });
+    const c = card('Dual Banned', { legal: { commander: 'legal', duelCommander: 'banned', brawl: 'legal', oathbreaker: 'legal' } });
     const lk = createCardLookup([...DB, c]);
     const d = { ...deckWith(["Atraxa, Praetors' Voice"], 'Forest', [{ name: 'Dual Banned', count: 1 }]), format: 'duel-commander' as const };
     expect(validateDeck(d, lk, BR).errors.some((e) => e.startsWith('Dual Banned is banned'))).toBe(true);
@@ -219,7 +220,7 @@ describe('validateDeck', () => {
 });
 
 describe('the same deck for Duel Commander', () => {
-  const duelBanned = (name: string, o: Parameters<typeof card>[1] = {}) => card(name, { legal: { commander: 'legal', duelCommander: 'banned' }, ...o });
+  const duelBanned = (name: string, o: Parameters<typeof card>[1] = {}) => card(name, { legal: { commander: 'legal', duelCommander: 'banned', brawl: 'legal', oathbreaker: 'legal' }, ...o });
   const lk = createCardLookup([
     ...DB.filter((c) => c.name !== 'Sol Ring'), duelBanned('Sol Ring'), duelBanned('Dig', { types: ['sorcery'], colorIdentity: ['U'] }), duelBanned('Banned Land', { types: ['land'] }),
     card('Arcane Signet'), card('Mind Stone'), card('Ponder', { types: ['sorcery'], colorIdentity: ['U'] }),
@@ -247,9 +248,79 @@ describe('the same deck for Duel Commander', () => {
 
   it('a ready-made deck without a Duel version cannot be played there', () => {
     const p = { id: 'x', name: 'X', set: 'TST', commanders: ['A'], cards: [{ name: 'Sol Ring', count: 1 }, { name: 'Forest', count: 98 }] };
-    expect(preconToDeck(p).cards).toEqual(p.cards);
+    expect(preconToDeck(p)!.cards).toEqual(p.cards);
     expect(preconToDeck(p, 'duel-commander')).toBeNull();
-    expect(preconToDeck({ ...p, duelSwaps: [{ out: 'Sol Ring', in: 'Forest' }] }, 'duel-commander')).toMatchObject({ format: 'duel-commander', cards: [{ name: 'Forest', count: 99 }] });
+    expect(preconToDeck({ ...p, swaps: { 'duel-commander': [{ out: 'Sol Ring', in: 'Forest' }] } }, 'duel-commander')).toMatchObject({ format: 'duel-commander', cards: [{ name: 'Forest', count: 99 }] });
+  });
+
+  it('a deck made for one format is played in that format only', () => {
+    const p = { id: 'o', name: 'O', set: 'OATH', format: 'oathbreaker' as const, commanders: ['A', 'B'], cards: [{ name: 'Forest', count: 58 }] };
+    expect(preconToDeck(p, 'oathbreaker')).toMatchObject({ format: 'oathbreaker', commanders: ['A', 'B'] });
+    for (const f of ['commander', 'duel-commander', 'brawl'] as const) expect(preconToDeck(p, f), f).toBeNull();
+  });
+});
+
+describe('Brawl', () => {
+  const basic = (name: string, c: Color) => card(name, { types: ['land'], colorIdentity: [c], maxCopies: 999, faces: [{ name, manaCost: null, typeLine: `Basic Land \u2014 ${name}`, oracle: '', colors: [] }] });
+  const lk = createCardLookup([
+    cmdr('Leader', ['G']), cmdr('Golem', []), card('Walker', { types: ['planeswalker'], legendary: true, colorIdentity: ['G'] }),
+    card('Paper Only', { legal: { commander: 'legal', duelCommander: 'legal', brawl: 'not_legal', oathbreaker: 'legal' } }),
+    basic('Forest', 'G'), basic('Island', 'U'),
+  ]);
+  const errors = (commander: string, ...cards: [string, number][]) => validateDeck({ name: 'b', format: 'brawl', commanders: [commander], cards: cards.map(([name, count]) => ({ name, count })) }, lk, BR).errors;
+  it('has 100 cards, and a legendary planeswalker can lead it', () => {
+    expect(errors('Leader', ['Forest', 99])).toEqual([]);
+    expect(errors('Walker', ['Forest', 99])).toEqual([]);
+    expect(errors('Leader', ['Forest', 58])[0]).toMatch(/exactly 100/);
+    expect(validateDeck({ name: 'c', format: 'commander', commanders: ['Walker'], cards: [{ name: 'Forest', count: 99 }] }, lk, BR).errors).toEqual(['Walker cannot be a commander.']);
+  });
+  it('refuses cards that are not on Arena', () => {
+    expect(errors('Leader', ['Paper Only', 1], ['Forest', 98])).toEqual(['Paper Only is not legal in Brawl.']);
+  });
+  it('903.12e: a colorless commander allows basic lands of one type', () => {
+    expect(errors('Golem', ['Island', 99])).toEqual([]);
+    expect(errors('Golem', ['Island', 50], ['Forest', 49])).toEqual([expect.stringMatching(/one type only/)]);
+    expect(errors('Leader', ['Island', 99])[0]).toMatch(/color identity outside/);
+  });
+});
+
+describe('Oathbreaker', () => {
+  const walker = (name: string, ci: Color[], partner?: PartnerKind) => card(name, { types: ['planeswalker'], legendary: true, colorIdentity: ci, partner });
+  const spell = (name: string, ci: Color[]) => card(name, { types: ['instant'], colorIdentity: ci });
+  const lk = createCardLookup([
+    walker('Red', ['R']), walker('Rowan', ['R'], { kind: 'partnerWith', name: 'Will' }), walker('Will', ['U'], { kind: 'partnerWith', name: 'Rowan' }), cmdr('Creature', ['R']),
+    spell('Bolt', ['R']), spell('Counter', ['U']), spell('Shock', ['R']), card('Adventure', { types: ['creature'], colorIdentity: ['R'] }), card('Plain Rock'),
+    card('Mountain', { types: ['land'], colorIdentity: ['R'], maxCopies: 999 }),
+  ]);
+  const errors = (commanders: string[], main = 60 - commanders.length) => validateDeck({ name: 'o', format: 'oathbreaker', commanders, cards: [{ name: 'Mountain', count: main }] }, lk, BR).errors;
+  it('is 60 cards: a planeswalker, an instant or sorcery in its colors, and 58 more', () => {
+    expect(errors(['Red', 'Bolt'])).toEqual([]);
+    expect(errors(['Red', 'Bolt'], 98)).toEqual([expect.stringMatching(/exactly 60/)]);
+    expect(errors(['Red'])).toEqual(['No signature spell chosen.']);
+    expect(errors(['Bolt'])).toEqual(['No Oathbreaker chosen.']);
+    expect(errors([])).toEqual(['No Oathbreaker chosen.', 'No signature spell chosen.']);
+    expect(errors(['Creature', 'Bolt'])).toEqual(expect.arrayContaining([expect.stringMatching(/^Creature can be neither/), 'No Oathbreaker chosen.']));
+    expect(errors(['Red', 'Adventure'])).toEqual(expect.arrayContaining([expect.stringMatching(/^Adventure can be neither/)]));
+    expect(errors(['Red', 'Counter'])).toEqual([expect.stringMatching(/outside the colors of its Oathbreaker: Counter/)]);
+    expect(errors(['Red', 'Bolt', 'Shock'])).toEqual(['A deck with one Oathbreaker has one signature spell.']);
+  });
+  it('partners bring a signature spell each, in either order', () => {
+    expect(errors(['Rowan', 'Will', 'Bolt', 'Counter'])).toEqual([]);
+    expect(errors(['Rowan', 'Will', 'Counter', 'Bolt'])).toEqual([]);
+    expect(errors(['Rowan', 'Will', 'Bolt'])).toEqual(['Each Oathbreaker needs its own signature spell.']);
+    expect(errors(['Rowan', 'Will', 'Bolt', 'Shock'])).toEqual([expect.stringMatching(/outside the colors/)]);
+    expect(errors(['Red', 'Rowan', 'Bolt', 'Shock'])).toEqual([expect.stringMatching(/cannot be Oathbreakers together/)]);
+  });
+  it('lists say so themselves, and come back the same', () => {
+    const deck = { name: 'Fire', format: 'oathbreaker' as const, commanders: ['Red', 'Bolt'], cards: [{ name: 'Mountain', count: 58 }] };
+    const text = exportDeckText(deck);
+    expect(formatOfText(text)).toBe('oathbreaker');
+    expect(parseDeckText(text, 'oathbreaker').deck).toMatchObject({ format: 'oathbreaker', commanders: deck.commanders, cards: deck.cards });
+    for (const list of ['Oathbreaker (1)\n1 Red\n\nSignature Spell (1)\n1 Bolt\n\nDeck\n58 Mountain', '1x Red [Oathbreaker]\n1x Bolt [Signature Spell]\n58x Mountain [Land]']) {
+      expect(formatOfText(list), list).toBe('oathbreaker');
+      expect(parseDeckText(list, 'oathbreaker').deck.commanders).toEqual(['Red', 'Bolt']);
+    }
+    expect(formatOfText('Commander\n1 Oathbreaker of Something\n\nDeck\n1 Sol Ring')).toBeUndefined();
   });
 });
 

@@ -145,6 +145,8 @@ export function* moveObject(g: G, id: ObjectId, to: ZoneName, opts: MoveOpts = {
     };
     if (resp.kind === 'options' && resp.ids[0] === 'yes') dest = 'command';
   }
+  // Oathbreaker 906.12: a signature spell that would go anywhere but the stack goes to the command zone, whatever else says otherwise
+  if (old.signatureKey && dest !== 'stack') dest = 'command';
   // an Equipment that leaves the battlefield stops being attached first, while it can still see that happen
   if (from === 'battlefield' && dest !== 'battlefield' && old.attachedTo !== undefined && g.s.objects[old.attachedTo]) unattached(g, old, old.attachedTo as ObjectId);
   const evx = (ev.extra ?? {}) as { tapped?: boolean; counters?: Record<string, number>; faceDown?: boolean; shuffleIn?: boolean; remember?: string[]; exiledWith?: ObjectId };
@@ -300,7 +302,7 @@ function finishMove(g: G, old: GameObject, lki: LKI, from: ZoneName, dest: ZoneN
     zone: dest, zoneOwner: ownerZone,
     faceIndex: opts.faceIndex ?? (dest === 'battlefield' || dest === 'stack' ? old.faceIndex : 0),
     faceDown: !!opts.faceDown || (old.faceDown && from === 'stack' && dest === 'battlefield'), tapped: dest === 'battlefield' ? !!opts.tapped : false, phasedOut: false, ts, ctrlTs: ts, damage: 0, deathtouched: false,
-    counters: keepCounters ? { ...old.counters, ...Object.fromEntries(Object.entries(opts.counters ?? {}).map(([k, v]) => [k, v + (old.counters[k] ?? 0)])) } : dest === 'battlefield' || dest === 'exile' ? { ...(opts.counters ?? {}) } : {}, isToken: old.isToken, commanderKey: old.commanderKey, ...(old.intensity !== undefined ? { intensity: old.intensity } : {}),
+    counters: keepCounters ? { ...old.counters, ...Object.fromEntries(Object.entries(opts.counters ?? {}).map(([k, v]) => [k, v + (old.counters[k] ?? 0)])) } : dest === 'battlefield' || dest === 'exile' ? { ...(opts.counters ?? {}) } : {}, isToken: old.isToken, commanderKey: old.commanderKey, ...(old.signatureKey ? { signatureKey: old.signatureKey } : {}), ...(old.intensity !== undefined ? { intensity: old.intensity } : {}),
     chosen: dest === 'battlefield' ? { ...old.chosen } : {}, ...(dest === 'battlefield' && old.zone === 'stack' && old.linked ? { linked: [...old.linked] } : {}), remembered: [], imprinted: [], flags: opts.cause === 'discard' && dest === 'graveyard' ? { discardedThisTurn: true } : opts.cause === 'mill' && dest === 'graveyard' ? { milledThisTurn: true } : {}, cast: opts.cast ?? (dest === 'battlefield' ? old.cast : undefined),
   };
   if (dest === 'battlefield') {

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { FORMATS, parseDeckText, preconToDeck, type DeckList, type FormatId } from '@commandery/shared';
+import { FORMATS, formatOfText, parseDeckText, preconToDeck, type DeckList, type FormatId } from '@commandery/shared';
 import { cacheLookup, useCardCache } from '../cards/store';
 import { getCardService } from '../cards/service';
 import { FormatSelect } from '../components/FormatPicker';
@@ -8,10 +8,13 @@ import { useBrackets, usePrecons } from '../lib/data';
 import { useToasts } from '../net/stores';
 import { cx } from '../lib/util';
 import { defaultDeckName, uniqueDeckName, type ImportedDeck, type SavedDeck } from './deckOps';
+import { hasVersion } from './formatVersion';
 import { EXPORT_STYLES, exportDeck, type ExportStyle } from './exportFormats';
+import { leadersTitle, mainSize } from './leaders';
 import { shareUrl } from './shareLink';
+import { isSpellFactory } from './useDeckAnalysis';
 import { getItem, setItem } from '../lib/storage';
-import { buildReview, canPairNames, describeImportValidation, ignoredLabel, type ReviewModel } from './importReview';
+import { buildReview, canPairNames, describeImportValidation, ignoredLabel, pickLeader, type ReviewModel } from './importReview';
 
 const MAX_FILE = 2 * 1024 * 1024;
 const LINK_RE = /^\s*(https?:\/\/)?(www\.)?(archidekt|moxfield)\.com\/\S+\s*$/i;
@@ -64,14 +67,20 @@ export function ImportDialog({
     return (k ? all.filter((p) => `${p.name} ${p.set} ${p.commanders.join(' ')}`.toLowerCase().includes(k)) : all).slice(0, 200);
   }, [precons.data, q, format]);
 
+  const review = (list: string) => {
+    setFormat((f) => formatOfText(list) ?? f);
+    setStep('review');
+  };
+
   const loadFile = async (f: File | undefined) => {
     if (!f) return;
     if (f.size > MAX_FILE) return toast('That file is too large (limit 2 MB)', 'error');
     try {
-      setText(await f.text());
+      const list = await f.text();
+      setText(list);
       setSource(undefined);
       setSiteName('');
-      setStep('review');
+      review(list);
       setTab('paste');
     } catch {
       toast('Could not read that file', 'error');
@@ -98,7 +107,7 @@ export function ImportDialog({
       setText(body.text);
       setSiteName(body.name ?? '');
       setSource(body.site && body.id ? { site: body.site, id: body.id, url: u } : undefined);
-      setStep('review');
+      review(body.text);
     } catch {
       setLinkErr({ message: 'Could not reach the server. Check your connection, or paste the decklist text instead.', code: 'network' });
     } finally {
@@ -140,7 +149,7 @@ export function ImportDialog({
               Paste text
             </button>
             <button role="tab" className={cx('tab', tab === 'precon' && 'tab-on')} onClick={() => setTab('precon')}>
-              Official precons{precons.data ? ` (${precons.data.length})` : ''}
+              {format === 'oathbreaker' ? 'Ready-made decks' : 'Official precons'}{precons.data ? ` (${precons.data.filter((p) => preconToDeck(p, format)).length})` : ''}
             </button>
           </div>
           {tab === 'link' && (
@@ -174,7 +183,7 @@ export function ImportDialog({
           {tab === 'paste' && (
             <div className="col gap">
               <p className="muted small">
-                Paste a decklist from Moxfield, Archidekt, MTGO, Arena or plain text ("1 Sol Ring"), or drop a .txt / .dek / .csv file. Commanders are read from a Commander section, <code>[Commander]</code> tags or *CMDR*.
+                Paste a decklist from Moxfield, Archidekt, MTGO, Arena or plain text ("1 Sol Ring"), or drop a .txt / .dek / .csv file. Commanders are read from a Commander section (Oathbreakers and signature spells from theirs), <code>[Commander]</code> tags or *CMDR*.
               </p>
               <textarea
                 className="input mono"
@@ -205,7 +214,7 @@ export function ImportDialog({
                   onClick={() => {
                     setSource(undefined);
                     setSiteName('');
-                    setStep('review');
+                    review(text);
                   }}
                 >
                   Review import
@@ -219,7 +228,7 @@ export function ImportDialog({
                 <label className="row gap small">
                   Format
                   <FormatSelect value={format} onChange={setFormat} />
-                  {format !== 'commander' && <span className="muted">Cards that are banned in {FORMATS[format].name} are exchanged.</span>}
+                  {hasVersion(format) && <span className="muted">Cards that {format === 'brawl' ? 'are banned in Brawl or not on MTG Arena' : `are banned in ${FORMATS[format].name}`} are exchanged.</span>}
                 </label>
               )}
               <input className="input" placeholder="Search precons by name, set or commander..." value={q} onChange={(e) => setQ(e.target.value)} autoFocus />
@@ -356,21 +365,22 @@ function ReviewStep({
   const finalName = mode === 'replace' && current && nameEdit == null ? current.name : uniqueDeckName(existing, chosenName);
   const dup = finalName.toLowerCase() !== chosenName.toLowerCase() && !(mode === 'replace' && current && nameEdit == null);
 
+  const isSpell = isSpellFactory(lookup, format);
+  const leaders = model.commanders.filter((n) => !isSpell(n));
+  const spells = model.commanders.filter(isSpell);
   const pickCommander = (idx: 0 | 1, name: string) => {
-    const cur = [...model.commanders];
-    if (idx === 0) {
-      const second = cur[1];
-      const next = name ? [name] : [];
-      if (name && second && canPairNames(lookup, name, second)) next.push(second);
-      setCmdOverride(next);
-    } else {
-      const first = cur[0];
-      setCmdOverride(first ? (name ? [first, name] : [first]) : []);
-    }
+    const next = pickLeader(lookup, leaders, idx, name);
+    setCmdOverride([...next, ...spells.slice(0, Math.max(1, next.length))]);
   };
-  const first = model.commanders[0];
+  const pickSpell = (idx: number, name: string) => {
+    const next = [...spells];
+    next[idx] = name;
+    setCmdOverride([...leaders, ...new Set(next.filter(Boolean))]);
+  };
+  const first = leaders[0];
   const firstCard = first ? lookup(first) : undefined;
   const partnerOptions = first && firstCard?.partner ? model.candidates.filter((n) => n !== first && canPairNames(lookup, first, n)) : [];
+  const { leader } = FORMATS[format];
 
   const nothing = ready && model.matched === 0;
   const doImport = () => {
@@ -401,10 +411,10 @@ function ReviewStep({
             {model.ignoredCount > 0 && <span className="badge">{model.ignoredCount} ignored</span>}
             {model.unreadable.length > 0 && <span className="badge badge-warn">{model.unreadable.length} unreadable</span>}
             {model.validation && (() => {
-              const note = describeImportValidation(model.validation, model.matched, FORMATS[format].name);
+              const note = describeImportValidation(model.validation, model.matched, format);
               return <span className={cx('badge', note.tone === 'good' ? 'badge-good' : note.tone === 'warn' ? 'badge-warn' : '')} title={note.title}>{note.text}</span>;
             })()}
-            {(model.companion ?? initialCompanion) && <span className="badge" title="Kept in its own slot; not counted in the 100">Companion: {model.companion ?? initialCompanion}</span>}
+            {(model.companion ?? initialCompanion) && <span className="badge" title={`Kept in its own slot; not counted in the ${FORMATS[format].deckSize}`}>Companion: {model.companion ?? initialCompanion}</span>}
           </div>
 
           <div className="imp-section">
@@ -431,9 +441,9 @@ function ReviewStep({
           </div>
 
           <div className="imp-section">
-            <div className="imp-label">Commander{model.commanders.length === 2 ? 's' : ''}</div>
+            <div className="imp-label">{leadersTitle({ format, commanders: model.commanders })}</div>
             <div className="row gap wrap">
-              <select className="input grow" value={model.commanders[0] ?? ''} onChange={(e) => pickCommander(0, e.target.value)} aria-label="Commander">
+              <select className="input grow" value={leaders[0] ?? ''} onChange={(e) => pickCommander(0, e.target.value)} aria-label={leader === 'commander' ? 'Commander' : leader}>
                 <option value="">{model.candidates.length ? '(none - pick one)' : '(no eligible card in this list)'}</option>
                 {model.candidates.map((n) => (
                   <option key={n} value={n}>
@@ -441,20 +451,31 @@ function ReviewStep({
                   </option>
                 ))}
               </select>
-              {(partnerOptions.length > 0 || model.commanders.length === 2) && (
-                <select className="input grow" value={model.commanders[1] ?? ''} onChange={(e) => pickCommander(1, e.target.value)} aria-label="Partner or Background">
+              {(partnerOptions.length > 0 || leaders.length === 2) && (
+                <select className="input grow" value={leaders[1] ?? ''} onChange={(e) => pickCommander(1, e.target.value)} aria-label="Partner or Background">
                   <option value="">(no partner)</option>
-                  {[...new Set([...(model.commanders[1] ? [model.commanders[1]] : []), ...partnerOptions])].map((n) => (
+                  {[...new Set([...(leaders[1] ? [leaders[1]] : []), ...partnerOptions])].map((n) => (
                     <option key={n} value={n}>
                       {n}
                     </option>
                   ))}
                 </select>
               )}
+              {format === 'oathbreaker' &&
+                Array.from({ length: Math.max(1, leaders.length) }, (_, i) => (
+                  <select key={i} className="input grow" value={spells[i] ?? ''} onChange={(e) => pickSpell(i, e.target.value)} aria-label={leaders.length > 1 ? `Signature spell ${i + 1}` : 'Signature spell'}>
+                    <option value="">{model.spells.length ? '(no signature spell - pick one)' : '(no instant or sorcery in this list)'}</option>
+                    {model.spells.map((n) => (
+                      <option key={n} value={n}>
+                        {n}
+                      </option>
+                    ))}
+                  </select>
+                ))}
             </div>
             <div className="muted small">
-              {model.commanders.length === 0
-                ? 'No commander detected. Pick one above, or set it later in the deck editor.'
+              {leaders.length === 0
+                ? `No ${leader} detected. Pick one above, or set it later in the deck editor.`
                 : model.commanderSource === 'first-block'
                   ? 'Guessed from the first block of the list (the cards before the first blank line).'
                   : model.commanderSource === 'sideboard'
@@ -514,7 +535,7 @@ function ReviewStep({
                   </li>
                 ))}
               </ul>
-              <div className="muted small">Sideboard, maybeboard, companion and token lines are never added to the 99.</div>
+              <div className="muted small">Sideboard, maybeboard, companion and token lines are never added to the {mainSize(format)}.</div>
             </details>
           )}
 

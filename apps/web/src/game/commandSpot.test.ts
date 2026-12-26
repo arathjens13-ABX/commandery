@@ -21,6 +21,12 @@ describe('commanderNow', () => {
     expect(commanderNow(view([]), 'me', wait).why).toBe('After the stack');
     expect(commanderNow(view([]), 'me', cmdr()).why).toBe("Can't be cast now");
   });
+  it('a signature spell waits for its Oathbreaker, by name', () => {
+    const lead = cmdr({ key: 'w', name: 'Chandra, Torch of Defiance', objectId: 'o2' }), spell = cmdr({ key: 's', name: 'Lightning Bolt', signatureOf: 'w', castWait: 'oathbreaker' });
+    const players = [{ id: 'me', commanders: [lead, spell] }] as unknown as GameView['players'];
+    expect(commanderNow(view([], { players }), 'me', spell)).toEqual({ can: null, why: 'Waits for Chandra' });
+    expect(commanderNow(view([cast], { players }), 'me', { ...spell, castWait: undefined }).can).toBe('cast');
+  });
   it('an ability from the command zone is Use, and nothing is offered elsewhere or to others', () => {
     expect(commanderNow(view([{ id: 'n', type: 'activate', card: 'o1' }]), 'me', cmdr({ castWait: 'timing' })).can).toBe('use');
     expect(commanderNow(view([cast]), 'me', cmdr({ zone: 'battlefield' })).can).toBeNull();

@@ -11,6 +11,11 @@ describe('planDrop: hand to battlefield', () => {
     const d = prio([{ id: 'a1', type: 'cast', card: 'c1', affordable: true }]);
     expect(planDrop({ ...base, obj: card(), to: 'battlefield', decision: d })).toEqual({ kind: 'action', actionId: 'a1' });
   });
+  it('casts a signature spell from the command zone, and leaves emblems alone', () => {
+    const d = prio([{ id: 'a1', type: 'cast', card: 'c1', affordable: true }]);
+    expect(planDrop({ ...base, obj: card({ zone: 'command', types: ['instant'] }), to: 'battlefield', decision: d })).toEqual({ kind: 'action', actionId: 'a1' });
+    expect(planDrop({ ...base, obj: card({ zone: 'command', types: [] }), to: 'battlefield', decision: d }).kind).not.toBe('action');
+  });
   it('plays a land through the land drop', () => {
     const d = prio([{ id: 'p1', type: 'playLand', card: 'c1' }]);
     expect(planDrop({ ...base, obj: card({ types: ['land'] }), to: 'battlefield', decision: d })).toEqual({ kind: 'action', actionId: 'p1' });

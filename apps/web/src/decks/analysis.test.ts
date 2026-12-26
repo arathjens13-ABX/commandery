@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ClientCard, Color } from '@commandery/shared';
 import { analyzeDeck, cardTags, isManaSource, producedColors } from './analysis';
-import { groupDeck, defaultDeckName, partnerQuery, planSetCommander, timeAgo, uniqueDeckName } from './deckOps';
+import { groupDeck, defaultDeckName, partnerQuery, planSetCommander, setCommander, timeAgo, uniqueDeckName } from './deckOps';
 import { SAMPLE_CARDS } from '../dev/sampleCards';
 
 const byName = new Map(SAMPLE_CARDS.map((c) => [c.name, c]));
@@ -103,11 +103,24 @@ describe('deck library helpers', () => {
   it('plans commander replacement', () => {
     const canPair = (a: string, b: string) => a.startsWith('Th') && b.startsWith('Ty');
     const d = (commanders: string[]) => ({ name: 'x', format: 'commander' as const, commanders, cards: [] });
-    expect(planSetCommander(d([]), 'Atraxa', canPair)).toEqual({ action: 'set', replaced: [] });
-    expect(planSetCommander(d(['Thrasios']), 'Tymna', canPair)).toEqual({ action: 'pair', replaced: [] });
-    expect(planSetCommander(d(['Atraxa']), 'Thrasios', canPair)).toEqual({ action: 'replace', replaced: ['Atraxa'] });
-    expect(planSetCommander(d(['Thrasios', 'Tymna']), 'Atraxa', canPair)).toEqual({ action: 'replace', replaced: ['Thrasios', 'Tymna'] });
+    expect(planSetCommander(d([]), 'Atraxa', canPair)).toMatchObject({ action: 'set', replaced: [] });
+    expect(planSetCommander(d(['Thrasios']), 'Tymna', canPair)).toMatchObject({ action: 'pair', commanders: ['Thrasios', 'Tymna'], replaced: [] });
+    expect(planSetCommander(d(['Atraxa']), 'Thrasios', canPair)).toMatchObject({ action: 'replace', replaced: ['Atraxa'] });
+    expect(planSetCommander(d(['Thrasios', 'Tymna']), 'Atraxa', canPair)).toMatchObject({ action: 'replace', replaced: ['Thrasios', 'Tymna'] });
     expect(planSetCommander(d(['Atraxa']), 'atraxa', canPair).action).toBe('noop');
+  });
+  it('Oathbreaker: signature spells have places of their own', () => {
+    const canPair = (a: string, b: string) => a === 'Rowan' && b === 'Will';
+    const isSpell = (n: string) => ['Bolt', 'Shock', 'Counter'].includes(n);
+    const d = (...commanders: string[]) => ({ name: 'x', format: 'oathbreaker' as const, commanders, cards: [{ name: 'Bolt', count: 1 }] });
+    const plan = (deck: ReturnType<typeof d>, name: string) => { const p = planSetCommander(deck, name, canPair, isSpell); return [p.action, p.commanders, p.replaced]; };
+    expect(plan(d(), 'Bolt')).toEqual(['set', ['Bolt'], []]);
+    expect(plan(d('Bolt'), 'Rowan')).toEqual(['set', ['Rowan', 'Bolt'], []]);
+    expect(plan(d('Rowan', 'Bolt'), 'Shock')).toEqual(['replace', ['Rowan', 'Shock'], ['Bolt']]);
+    expect(plan(d('Rowan', 'Bolt'), 'Will')).toEqual(['pair', ['Rowan', 'Will', 'Bolt'], []]);
+    expect(plan(d('Rowan', 'Will', 'Bolt'), 'Counter')).toEqual(['set', ['Rowan', 'Will', 'Bolt', 'Counter'], []]);
+    expect(plan(d('Rowan', 'Will', 'Bolt', 'Counter'), 'Chandra')).toEqual(['replace', ['Chandra', 'Bolt'], ['Rowan', 'Will', 'Counter']]);
+    expect(setCommander(d('Rowan'), 'Bolt', canPair, isSpell)).toMatchObject({ commanders: ['Rowan', 'Bolt'], cards: [] });
   });
   it('partner queries and they find the right cards', async () => {
     const { CardIndex } = await import('../cards/search');

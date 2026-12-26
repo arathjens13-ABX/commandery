@@ -1,5 +1,5 @@
 // Pure card search index (runs inside a Web Worker in the browser, in-process in tests/fallback).
-import { bannedAsCommander, legalityIn, normalizeName, type ClientCard, type Color, type FormatId, type SupportLevel } from '@commandery/shared';
+import { bannedAsCommander, canBeSignature, canLead, legalityIn, normalizeName, type ClientCard, type Color, type FormatId, type SupportLevel } from '@commandery/shared';
 
 export type ColorMode = 'within' | 'includes' | 'exact';
 export type SortKey = 'relevance' | 'name' | 'cmc' | 'newest';
@@ -16,7 +16,10 @@ export interface SearchQuery {
   /** Whose banlist `legalOnly`, `commanderOnly`, is:legal and is:commander go by. */
   format: FormatId;
   legalOnly: boolean;
+  /** Only cards that can lead a deck of the format. */
   commanderOnly: boolean;
+  /** Only cards that can be a signature spell. */
+  signatureOnly?: boolean;
   gameChanger: boolean;
   support: SupportLevel | '';
   sort: SortKey;
@@ -345,7 +348,7 @@ function atomMatches(e: Entry, a: Atom, format: FormatId): boolean {
       return (c.image?.scryfallSet ?? '').toLowerCase() === a.value;
     case 'is':
       switch (a.what) {
-        case 'commander': return c.canBeCommander && !bannedAsCommander(c, format);
+        case 'commander': return canLead(c, format) && !bannedAsCommander(c, format);
         case 'gamechanger': return c.gameChanger;
         case 'legendary': return c.legendary;
         case 'legal': return legalityIn(c, format) === 'legal';
@@ -374,7 +377,8 @@ export function nodeMatches(e: Entry, n: Node, format: FormatId = 'commander'): 
 export function cardMatches(e: Entry, q: SearchQuery, node: Node, qMask: number): boolean {
   const c = e.card;
   if (q.legalOnly && legalityIn(c, q.format) !== 'legal') return false;
-  if (q.commanderOnly && (!c.canBeCommander || bannedAsCommander(c, q.format))) return false;
+  if (q.commanderOnly && (!canLead(c, q.format) || bannedAsCommander(c, q.format))) return false;
+  if (q.signatureOnly && !canBeSignature(c)) return false;
   if (q.gameChanger && !c.gameChanger) return false;
   if (q.support && c.support !== q.support) return false;
   if (q.types.length && !q.types.some((t) => c.types.includes(t))) return false;

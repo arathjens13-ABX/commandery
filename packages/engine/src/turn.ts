@@ -6,7 +6,7 @@ import { venture } from './dungeon.js';
 // Game setup, mulligans (PLAN §0.3), and the turn structure (CR 500-514).
 import type { PlayerId, Step, ManaSymbol } from '@commandery/shared';
 import { prunePlayGrants } from './cast.js';
-import { FORMATS, DEFAULT_STOPS } from '@commandery/shared';
+import { FORMATS, DEFAULT_STOPS, pairSignatures } from '@commandery/shared';
 import { G } from './core.js';
 import type { GameConfig } from './api.js';
 import type { GameState, PlayerState } from './state.js';
@@ -50,11 +50,20 @@ export function buildGame(cfg: GameConfig): G {
   g.s = s;
   for (const seat of cfg.seats) {
     const p = g.player(seat.id);
-    for (const c of seat.commanders) {
+    const spells = cfg.format === 'oathbreaker' ? seat.commanders.filter((c) => !c.faces[0]!.types.cardTypes.includes('Planeswalker')) : [];
+    const leaders = seat.commanders.filter((c) => !spells.includes(c));
+    for (const c of leaders) {
       const o = createCardObject(g, c.id, seat.id, 'command');
       o.commanderKey = `${seat.id}:${c.id}`;
       p.commanderKeys.push(o.commanderKey);
     }
+    const pairs = pairSignatures(leaders, spells);
+    spells.forEach((c, i) => {
+      const o = createCardObject(g, c.id, seat.id, 'command');
+      const leader = pairs?.find((x) => x.spell === c)?.leader ?? leaders[i] ?? leaders[0];
+      o.signatureKey = `${seat.id}:${c.id}`;
+      (p.signatures ??= {})[o.signatureKey] = { of: leader ? `${seat.id}:${leader.id}` : '', casts: 0 };
+    });
     for (const c of seat.library) createCardObject(g, c.id, seat.id, 'library');
     shuffleLibrary(g, seat.id);
   }
@@ -382,7 +391,7 @@ export function* takeTurn(g: G): Gen<void> {
       case 'draw': {
         // only the very first draw step is skipped, not an additional one that turn
         const nth = ((s.turnInfo.tally ??= {}).drawsteps = (s.turnInfo.tally?.drawsteps ?? 0) + 1);
-        const skip = nth === 1 && s.turnsTaken[s.activePlayer] === 1 && s.activePlayer === s.startingPlayer && s.players.length === 2 && s.turn === 1;
+        const skip = nth === 1 && s.turnsTaken[s.activePlayer] === 1 && s.activePlayer === s.startingPlayer && s.players.length === 2 && s.turn === 1 && !FORMATS[s.format].everyoneDraws;
         if (!skip) {
           const ap = g.player(s.activePlayer);
           // manual draw: wait for the player to draw (the client lights up their library); the draw itself is the same

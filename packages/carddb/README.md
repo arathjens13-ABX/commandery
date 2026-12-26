@@ -17,7 +17,7 @@ collected as categorised warnings (printed, and stored in `meta.json`).
 | `tokens.json` / `tokens.client.json` | `TokenDef[]` / `ClientToken[]` (image = Scryfall set `t<code>` + number from edition `[tokens]` sections) |
 | `precons.json` | `PreconDeck[]` (188) |
 | `brackets.json` | `BracketData` (Game Changers, MLD, extra turns, chained extra turns, combos) |
-| `formats.json` | `FormatBanlists` (Commander banned; Duel Commander banned + BannedAsCommander) |
+| `formats.json` | `FormatBanlists` (per format: banned, banned as commander, banlist date) |
 | `meta.json` | counts, build time, Forge commit, unresolved precon cards, stats, warning counts |
 
 ## Counts (Forge commit 0fe10df9)
@@ -47,7 +47,7 @@ with parenthesised reminder text removed (hybrid counts both colors, phyrexian i
 types of land faces (Plains W, Island U, Swamp B, Mountain R, Forest G — this is why Sacred Foundry is RW although its mana
 text is reminder text). `Devoid` makes the face colorless but keeps the cost in the identity.
 
-**Legality** (`legal.commander` uses `Commander.txt`, `legal.duelCommander` uses `DuelCommander.txt`), evaluated in order:
+**Legality** (`legal.commander` uses `Commander.txt`, `legal.duelCommander` uses `src/duelCommander.ts`, `legal.oathbreaker` uses `src/oathbreaker.ts`), evaluated in order:
 1. `not_legal` if any face has a non-traditional type (Plane, Phenomenon, Scheme, Ongoing, Vanguard, Conspiracy, Dungeon,
    Attraction, Sticker, Contraption, Emblem), or the card is a rebalanced Alchemy card (`cardsfolder/rebalanced/`, name `A-...`).
 2. `banned` if the front name (or either half of a split card) is on the format's `Banned:` list.
@@ -55,8 +55,11 @@ text is reminder text). `Devoid` makes the face colorless but keeps the cost in 
    `[rebalanced]` section does not count). So Un-sets, Mystery Booster playtest cards, Alchemy/Arena/MTGO-only cards are
    `not_legal`; Promo, Collector_Edition, Boxed_Set etc. count as paper.
 4. Otherwise `legal`.
+
+`legal.brawl` uses `Brawl.txt` and is `not_legal` for cards that are not on MTG Arena: neither in one of its `Sets:` nor in `Additional:`, with corrections in `src/brawl.ts`.
+
 Counts (Commander): not_legal = 230 A- rebalanced + 159 Plane + 106 Vanguard + 102 Scheme + 25 Conspiracy + 14 Phenomenon + 1 Dungeon + 1,268 with no paper printing.
-Conspiracy cards that are on the banlist are reported `not_legal` (type rule wins). `DuelCommander.txt` `BannedAsCommander:` sets
+Conspiracy cards that are on the banlist are reported `not_legal` (type rule wins). `DUEL_BANNED_AS_COMMANDER` sets
 `CardDef.bannedAsCommander.duelCommander`. Note: 'DeckRule:' Rulebreaker exemptions (13 commanders) are not modelled.
 
 **Commander eligibility.** Front face is a Legendary Creature; or a Background (Enchantment — Background); or Oracle/`K:`/`Text:` says

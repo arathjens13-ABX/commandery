@@ -8,6 +8,7 @@ import { contextTrigger } from '../components/Dialogs';
 import { hoverProps } from '../components/Preview';
 import { cx } from '../lib/util';
 import { symbolWords } from '../lib/mana';
+import { castFromCommand } from './dropRules';
 import { useGame } from './ctx';
 import { useFlash } from './flash';
 import { groupBattlefield, playerName } from './helpers';
@@ -114,7 +115,7 @@ export function CardTile({ id, size = 'md', onClickOverride, extraClass, showBad
   const choosing = g.view.pending?.mine && (g.view.pending.decision.kind === 'chooseCards' || g.view.pending.decision.kind === 'chooseTargets');
   const picked = choosing && (hl === 'selected' || hl === 'legal' || hl === 'target' || hl === 'nofit') ? hl === 'selected' : undefined;
   const activate = onClickOverride ?? (() => g.onObjectClick(id));
-  const canDrag = !g.readOnly && !g.phone && !!g.you && (o.zone === 'hand' ? o.owner === g.you : o.zone === 'battlefield' ? o.controller === g.you : o.zone === 'command' ? o.isCommander && o.owner === g.you : false);
+  const canDrag = !g.readOnly && !g.phone && !!g.you && (o.zone === 'hand' ? o.owner === g.you : o.zone === 'battlefield' ? o.controller === g.you : castFromCommand(o) && o.owner === g.you);
   return (
     <div
       className={cx(
