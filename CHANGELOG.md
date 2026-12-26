@@ -23,6 +23,10 @@ _Next: owner go-live on a host (see docs/DEPLOY.md), then the next improvement l
 - **The deck builder** leads you through an Oathbreaker deck (first the planeswalker, then the signature spell), "Make a Brawl version" copies a Commander deck, and a pasted list that says "Oathbreaker" is read as one.
 - Not part of either: companions, and cards from outside the game.
 
+### Bots that never played a card
+- **A bot could go a whole game without casting anything.** With no other land out, it played Dimir Aqueduct (or any land that returns a land when it enters), returned that same land to its hand, and did it again every turn, even with basics in hand. Bots of every level now play another land first. The same goes for lands that are lost without another land or mana to pay for them, such as Karoo, Lotus Field and Rupture Spire.
+- Bots no longer keep an opening hand whose only lands are like that, and after a mulligan they put expensive spells on the bottom instead of random cards.
+
 ### Duel Commander
 - **A second format: Duel Commander, one on one.** 20 life, no commander damage, no free mulligan, and with two commanders only the first one you cast from the command zone can be cast from there. The rules are the ones on duelcommander.org.
 - **Its own banlist**, as announced on November 30, 2026, with the legends that are banned only as a commander. The Formats page lists both, and the deck builder, card search and card pages go by them.

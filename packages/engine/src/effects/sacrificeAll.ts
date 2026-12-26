@@ -23,6 +23,8 @@ registerEffect('SacrificeAll', {
     }
     // Controller$ You: "sacrifice it" only if you still control it
     if (ab.params.Controller === 'You') victims = victims.filter((o) => o.controller === ctx.controller);
+    // what the card had exiled goes on being known to the rest of its ability once it is gone
+    if (ab.params.ImprintSacrificed === 'True') ctx.remembered.push(...[...(ctx.source?.linked ?? []), ...(ctx.source?.remembered ?? [])].filter((id) => !ctx.remembered.includes(id)));
     yield* simultaneous(g, function* () {
       for (const o of victims) {
         if (!g.obj(o.id) || o.zone !== 'battlefield') continue;
@@ -31,6 +33,8 @@ registerEffect('SacrificeAll', {
         const moved = yield* moveObject(g, o.id, 'graveyard', { cause: 'sacrifice' });
         emitSacrificed(g, o.id, moved?.id, who);
         if (ab.params.RememberSacrificed === 'True') ctx.remembered.push(moved?.id ?? o.id);
+        // "Sacrifice it. If you do, ..." (Knowledge Vault)
+        if (ab.params.ImprintSacrificed === 'True') ctx.imprinted.push(moved?.id ?? o.id);
       }
     });
   },

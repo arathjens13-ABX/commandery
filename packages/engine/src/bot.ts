@@ -10,7 +10,7 @@ import { chars } from './characteristics.js';
 import type { G } from './core.js';
 import type { GameObject, StackItem } from './state.js';
 import { canBlock } from './combat.js';
-import { pw, tough, kw, isCreature, dmgOf, kills, survives, lifeOf } from './botSense.js';
+import { pw, tough, kw, isCreature, dmgOf, kills, survives, lifeOf, isBounceLand, mulliganBottom, openingLands, wastedLand } from './botSense.js';
 import { hardAction, hardDecide } from './botHard.js';
 import { type Politics, newPolitics, observe, foes, friendly, hash01, targetPreference, whoseTarget } from './botPolitics.js';
 
@@ -84,7 +84,7 @@ function decide(game: GameImpl, g: G, d: Decision, aux: unknown, me: PlayerId, l
   const slips = (p: number, what: string) => level === 'easy' && hash01(`${g.s.gameId}:${me}:${g.s.turn}:${what}`) < p;
   switch (d.kind) {
     case 'mulligan': {
-      const lands = d.hand.filter((id) => isLand(g, id)).length;
+      const lands = openingLands(g, me, d.hand);
       const n = d.hand.length;
       return { kind: 'mulligan', keep: (lands >= 2 && lands <= Math.max(5, n - 2)) || d.mulligansTaken >= 3 };
     }
@@ -103,7 +103,7 @@ function decide(game: GameImpl, g: G, d: Decision, aux: unknown, me: PlayerId, l
       const score = (a: (typeof d.actions)[number]): number => {
         if (m.tried.has(key(a.id))) return -1;
         switch (a.type) {
-          case 'playLand': return 100;
+          case 'playLand': { const o = g.s.objects[a.card]; return o && wastedLand(g, me, o) ? -1 : 100; }
           case 'cast': {
             if (onlyLands) return -1;
             const c = cmcOfObj(g, a.card);
@@ -229,6 +229,7 @@ function decide(game: GameImpl, g: G, d: Decision, aux: unknown, me: PlayerId, l
         if (id === src) v += 100;
         if (!o.tapped) v += 3;
         if (c.types.includes('land') && !c.supertypes.includes('Basic')) v += 2;
+        if (isBounceLand(g, o)) v += 5; // back in hand it would only return another land again
         if (o.isToken) v -= 1;
         return v;
       };
@@ -243,6 +244,7 @@ function decide(game: GameImpl, g: G, d: Decision, aux: unknown, me: PlayerId, l
       for (const p of d.piles) piles[p.id] = [];
       const hasBottom = d.piles.find((p) => p.id === 'bottom');
       const hasTop = d.piles.find((p) => p.id === 'top');
+      if (g.s.status === 'mulligan' && hasBottom && d.piles.length === 1) return { kind: 'arrange', piles: { bottom: mulliganBottom(g, me, d.cards, hasBottom.min) } };
       if (hasTop && hasBottom && hasBottom.min === 0) {
         const lands = g.battlefieldOf(me).filter((o) => chars(g, o).types.includes('land')).length;
         for (const c of d.cards) {
