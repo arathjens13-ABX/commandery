@@ -6,6 +6,10 @@ The shared progress doc mirrors this file: https://claude.ai/artifact/WZYRAqupeA
 ## [Unreleased]
 _Next: owner go-live on a host (see docs/DEPLOY.md), then the next improvement loop._
 
+### Bots that never played a card
+- **A bot could go a whole game without casting anything.** With no other land out, it played Dimir Aqueduct (or any land that returns a land when it enters), returned that same land to its hand, and did it again every turn, even with basics in hand. Bots of every level now play another land first. The same goes for lands that are lost without another land or mana to pay for them, such as Karoo, Lotus Field and Rupture Spire.
+- Bots no longer keep an opening hand whose only lands are like that, and after a mulligan they put expensive spells on the bottom instead of random cards.
+
 ### Brawl and Oathbreaker
 - **Two more formats in the lobby's switch.** Everything that worked for Duel Commander works for both: bots, the queue, tables, invite links, challenges, random battles, Play again, the deck builder, imports, share links, and a ladder, ranks and tier list of their own.
 - **Brawl** is the 100-card game Wizards calls Brawl, as on MTG Arena: one on one, 25 life, a free first mulligan, no commander damage, and only cards that are on Arena. A legendary planeswalker can lead the deck too. It is not Standard Brawl, which has 60 cards.

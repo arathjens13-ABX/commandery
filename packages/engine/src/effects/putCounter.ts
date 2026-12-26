@@ -265,6 +265,31 @@ registerEffect('PutCounter', {
     let n = num(ctx, ab, 'CounterNum', 1);
     const g = ctx.g;
     const p = ab.params;
+    // "for each color, put a +1/+1 counter on a Dragon you control of that color" (Call the Spirit Dragons): one choice per
+    // color, and what counts afterwards is how many different permanents got one
+    if (p.ForColor === 'True' && p.Choices) {
+      const source = ctx.source ?? ctx.sourceLki?.obj;
+      for (const [color, word] of [['W', 'white'], ['U', 'blue'], ['B', 'black'], ['R', 'red'], ['G', 'green']] as const) {
+        const fc = filterCtxFor(g, ctx.controller, source ? { ...source, chosen: { ...source.chosen, color } } : undefined, ctx.svars);
+        const pool = g.inZone('battlefield').filter((o) => matchesFilter(fc, p.Choices!, o));
+        if (!pool.length) continue;
+        // the ones without a counter from this yet come first, so the default choice spreads them out
+        pool.sort((a, b) => Number(ctx.remembered.includes(a.id)) - Number(ctx.remembered.includes(b.id)));
+        const given = ctx.remembered.map((id) => (g.obj(id) ? g.nameOf(g.obj(id)!) : '')).filter(Boolean);
+        const prompt = `${ctx.sourceName}: choose a ${word} one for a counter${given.length ? ` (already given: ${given.join(', ')})` : ''}`;
+        const who = chooserOf(ctx, ab);
+        // a bot always spreads them when it can: five different ones is what counts
+        const fresh = g.cfg.seats.find((x) => x.id === who)?.bot ? pool.filter((c) => !ctx.remembered.includes(c.id)) : [];
+        const offer = fresh.length ? fresh : pool;
+        const [o] = offer.length === 1 ? offer : yield* chooseCards(ctx, who, offer, 1, 1, prompt);
+        if (!o) continue;
+        const k = yield* putCountersOn(ctx, { kind: 'object', id: o.id }, type, n);
+        if (!k) continue;
+        if (p.RememberPut === 'True') remember(ctx, [o.id]);
+        g.log(`${ctx.sourceName} puts ${k} ${type} counter${k > 1 ? 's' : ''} on ${g.r(o.id)} (${word}).`);
+      }
+      return;
+    }
     // "Distribute N +1/+1 counters among any number of creatures you control" / "put a counter on each of up to N creatures"
     if (p.Choices) {
       const who = chooserOf(ctx, ab);

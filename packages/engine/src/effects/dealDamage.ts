@@ -91,6 +91,8 @@ registerEffect('DealDamage', {
       const dealt = yield* dealDamage(g, src && g.obj(src.id) ? g.obj(src.id)! : null, ref, amt, { combat: ab.params.CombatDamage === 'True', sourceLki: ctx.sourceLki, noPrevention: ab.params.NoPrevention === 'True' });
       if (ab.params.ExcessSVar && lethal !== undefined) ctx.svars[ab.params.ExcessSVar] = String(Math.max(0, dealt - lethal));
       if (redirected > 0) {
+        // "... and you convert" asks how much went over (Megatron)
+        if (ab.params.RememberRedirectedExcess === 'True') ctx.scratch.rememberedNumber = redirected;
         for (const pid of resolveDefined(ctx, ab.params.ExcessDamage!).players) {
           const d2 = yield* dealDamage(g, src && g.obj(src.id) ? g.obj(src.id)! : null, { kind: 'player', id: pid }, redirected, { sourceLki: ctx.sourceLki, noPrevention: ab.params.NoPrevention === 'True' });
           if (d2 > 0) g.log(`${ctx.sourceName} deals ${d2} excess damage to ${g.pn(pid)} instead.`);

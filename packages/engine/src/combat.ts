@@ -425,6 +425,14 @@ function applyBlockRequirements(g: G, attackers: ObjectId[], entries: { id: Obje
     }
   }
   const req = g.s.turnInfo.mustBlock ?? {};
+  // "blocks each attacking creature this turn if able": as many of them as it can
+  for (const e of entries) {
+    if (req[e.id] !== '*' || !g.obj(e.id)) continue;
+    for (const a of e.canBlock) {
+      if (blocks.filter((x) => x.blocker === e.id).length >= (e.maxBlocks ?? 1)) break;
+      if (attackers.includes(a) && !minBlockers[a] && !blocks.some((x) => x.blocker === e.id && x.attacker === a)) add(e.id, a);
+    }
+  }
   for (const e of entries) {
     if (busy.has(e.id)) continue;
     const o = g.obj(e.id);
