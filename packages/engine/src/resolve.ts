@@ -306,7 +306,8 @@ export function* offerUnlessCost(ctx: Ctx, payer: PlayerId, costStr: string, wil
   if (pc.unsupported.length) throw new EngineUnsupported(`unless cost ${cs}`);
   // "you may sacrifice X Foods. If you do, ..." (Campsite Cuisine, Nyssa of Traken): the payer picks X now
   let x = 0;
-  if (!mandatory && !ctx.x && pc.parts.some((p) => p.n === 'X') && (!ctx.svars.X || /^Count\$xPaid$/.test(ctx.svars.X))) {
+  // ("tap any number of artifacts. When you do, ..." is mandatory in the script, but the number is still the player's: Yotia Declares War)
+  if ((!mandatory || pc.parts.some((p) => p.n === 'X' && p.t === 'tapXType')) && !ctx.x && pc.parts.some((p) => p.n === 'X') && (!ctx.svars.X || /^Count\$xPaid$/.test(ctx.svars.X))) {
     let most = 0;
     while (most < 100 && canPayParts(g, payer, ctx.source, pc, most + 1, ctx)) most++;
     if (!most) return false;

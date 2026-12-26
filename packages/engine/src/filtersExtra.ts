@@ -658,6 +658,8 @@ registerFilterProp('sharesBlockingAssignmentWith', (fc, c) => {
 
 // "Activated.Cycling+nonLand" (Unpredictable Cyclone)
 r('nonLand', (fc, c) => { const o = obj(c); return !!o && !charsOf(fc, o).types.includes('land'); });
+// "with a name originally printed in the Antiquities expansion" (Golgothian Sylex, City in a Bottle, Apocalypse Chime)
+for (const code of ['ATQ', 'ARN', 'HML']) r(`set${code}`, (fc, c) => { const o = obj(c); return !!o && fc.g.def(o)?.firstSet === code.toLowerCase(); });
 r('DoubleFaced', (fc, c) => { const o = obj(c); return !!o && ['transform', 'modal_dfc', 'meld', 'reversible_card'].includes(fc.g.def(o)?.layout ?? ''); });
 r('ColorlessSource', (fc, c) => { const o = obj(c); return !!o && charsOf(fc, o).colors.length === 0; });
 // "if it's at least one of the chosen colors" (Tablet of the Guilds)

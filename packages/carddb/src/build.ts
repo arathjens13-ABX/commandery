@@ -322,6 +322,7 @@ function main(): void {
       const datePool = ps.filter(isPaperLegalPrinting).length ? ps.filter(isPaperLegalPrinting) : ps;
       let dates = datePool.map((p) => p.date).filter((d) => d && d <= today).sort();
       if (!dates.length) dates = datePool.map((p) => p.date).filter(Boolean).sort();
+      const first = [...datePool].filter((p) => p.date).sort((a, b) => a.date.localeCompare(b.date))[0];
       const textLines = rc.blocks[0].text ? [rc.blocks[0].text] : [];
 
       const def: CardDef = {
@@ -339,6 +340,7 @@ function main(): void {
       };
       const partner = computePartner(front);
       if (partner) def.partner = partner;
+      if (first) def.firstSet = first.set;
       if (anyBan(banDuelCmdr)) def.bannedAsCommander = { duelCommander: true };
       if (img) {
         def.image = { scryfallSet: img.set, collectorNumber: img.collector };
