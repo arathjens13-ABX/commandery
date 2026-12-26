@@ -102,6 +102,8 @@ export interface CardDef {
   bracketFlags: { massLandDenial: boolean; extraTurn: boolean; chainedExtraTurn: boolean };
   /** Printing used for images. scryfallSet is lowercase Scryfall code. */
   image?: { scryfallSet: string; collectorNumber: string };
+  /** Set of the earliest printing (lowercase code), for "originally printed in ..." (City in a Bottle). */
+  firstSet?: string;
   /** Latest release date among printings, YYYY-MM-DD (for "newest first" sort). */
   releaseDate?: string;
   rarity?: 'common' | 'uncommon' | 'rare' | 'mythic' | 'special';

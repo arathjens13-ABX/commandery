@@ -19,7 +19,10 @@ registerEffect('DamageAll', {
     // DamageSource$: "each creature deals damage equal to ..." from another object (e.g. the targeted creature)
     const src = ab.params.DamageSource ? resolveDefined(ctx, ab.params.DamageSource).objects[0] ?? null : ctx.source ? g.obj(ctx.source.id) ?? null : null;
     const objs = ab.params.ValidCards ? onlyTargetedPlayers(ctx, ab, g.inZone('battlefield').filter((o) => matchesFilter(fc, ab.params.ValidCards, o))) : [];
-    const players = ab.params.ValidPlayers ? g.alivePlayers().filter((p) => matchesFilter(fc, ab.params.ValidPlayers, p.id)) : [];
+    const words = ab.params.ValidPlayers;
+    // words that name players by the trigger are Defined$ words, not filters
+    const named = words && /^(OppNon|TargetedController$)/.test(words) ? resolveDefined(ctx, words).players : undefined;
+    const players = words ? g.alivePlayers().filter((p) => (named ? named.includes(p.id) : matchesFilter(fc, words, p.id))) : [];
     for (const o of objs) {
       const dealt = yield* dealDamage(g, src, { kind: 'object', id: o.id }, n, { sourceLki: ctx.sourceLki, noPrevention: ab.params.NoPrevention === 'True' });
       if (dealt > 0 && ab.params.RememberDamaged === 'True' && !ctx.remembered.includes(o.id)) ctx.remembered.push(o.id);
