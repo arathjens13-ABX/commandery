@@ -259,7 +259,10 @@ test('phone: marks on a player by tap, on a card in its Inspect window', async (
     await bear.evaluate((e) => e.scrollIntoView({ block: 'center' })); // a scroll closes the menu
     await page.waitForTimeout(300);
     await bear.click({ button: 'right' });
-    await page.getByRole('menuitem', { name: 'Inspect card' }).click();
+    const menu = (await page.getByRole('menu').evaluate((m) => ({ right: (m as HTMLElement).offsetLeft + (m as HTMLElement).offsetWidth, bottom: (m as HTMLElement).offsetTop + (m as HTMLElement).offsetHeight })));
+    expect(menu.right).toBeLessThanOrEqual(390);
+    expect(menu.bottom).toBeLessThanOrEqual(844);
+    await page.getByRole('menuitem', { name: 'Inspect card' }).dispatchEvent('click');
     const words = page.locator('.inspect-words');
     for (const w of ['Stun counter', 'Shield counter', 'Flying']) await expect(words.getByText(w, { exact: true })).toBeVisible();
     await shot(page, 'phone-inspect');

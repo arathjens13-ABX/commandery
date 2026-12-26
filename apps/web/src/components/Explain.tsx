@@ -71,7 +71,7 @@ function listen(): () => void {
   const over = (e: PointerEvent) => {
     if (e.pointerType === 'touch') return;
     // only when the pointer itself moves, not when a window opens or the board shifts under a resting one
-    const here = `${e.screenX},${e.screenY}`;
+    const here = `${e.clientX},${e.clientY}`;
     if (here === at) return;
     at = here;
     const el = owner(e.target);
@@ -91,7 +91,7 @@ function listen(): () => void {
   };
   const down = (e: PointerEvent) => {
     lastKey = '';
-    at = `${e.screenX},${e.screenY}`;
+    at = `${e.clientX},${e.clientY}`;
     if (inBubble(e.target)) return;
     const el = owner(e.target);
     const cur = now();
