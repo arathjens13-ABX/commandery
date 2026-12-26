@@ -262,6 +262,7 @@ r('StrictlySelf', (fc, c) => { const o = obj(c); return !!o && fc.selfIds.includ
 // "AttachedBy": the permanent the source is attached to ("Whenever enchanted creature dies").
 r('AttachedBy', (fc, c) => { const o = obj(c); const src = fc.source; return !!o && !!src && (src.attachedTo === o.id || (src.lastAttachedTo === o.id && !fc.g.s.objects[o.id])); });
 r('YouDontOwn', (fc, c) => { const o = obj(c); return !!o && o.owner !== fc.controller; });
+r('YourTeam', (fc, c) => { const o = obj(c); return o ? o.controller === fc.controller : c === fc.controller; });
 r('YourTeamCtrl', (fc, c) => { const o = obj(c); return o ? o.controller === fc.controller : c === fc.controller; });
 r('ActivePlayerCtrl', (fc, c) => { const o = obj(c); return o ? o.controller === fc.g.s.activePlayer : c === fc.g.s.activePlayer; });
 // controlled by the player the source is attacking (or the triggering event's defender)
@@ -288,7 +289,12 @@ r('IsGoaded', (fc, c) => { const o = obj(c); return !!o && goaders(fc.g, o).leng
 // "Outlaw": Assassin, Mercenary, Pirate, Rogue or Warlock (OTJ)
 r('Outlaw', (fc, c) => { const o = obj(c); return !!o && (charsOf(fc, o).allCreatureTypes || charsOf(fc, o).subtypes.some((t) => ['Assassin', 'Mercenary', 'Pirate', 'Rogue', 'Warlock'].includes(t))); });
 // "AttachedTo Creature" / "AttachedTo Targeted": attached to an object matching the spec
-registerFilterPropPrefix('AttachedTo ', (fc, c, arg) => { const o = obj(c); const host = o?.attachedTo ? fc.g.s.objects[o.attachedTo] : undefined; return !!host && matchesFilter(fc, arg.replace(/LKICopy\b/, ''), host); });
+registerFilterPropPrefix('AttachedTo ', (fc, c, arg) => {
+  const o = obj(c); const to = o?.attachedTo; if (!to) return false;
+  // a Curse is attached to a player (Curse of Thirst counts the Curses on the enchanted player)
+  const host = fc.g.s.objects[to] ?? (fc.g.s.players.some((p) => p.id === to) ? (to as PlayerId) : undefined);
+  return !!host && matchesFilter(fc, arg.replace(/LKICopy\b/, '').replace(/~/g, '.'), host);
+});
 // "ControlledBy Player.wasDealtCombatDamageThisTurnBySource": the controller matches a player filter (Steel Hellkite)
 registerFilterPropPrefix('ControlledBy Player~', (fc, c, arg) => { const o = obj(c); return !!o && matchesFilter(fc, `Player.${arg}`, o.controller); });
 registerFilterPropPrefix('ControlledBy Opponent~', (fc, c, arg) => { const o = obj(c); return !!o && matchesFilter(fc, `Opponent.${arg}`, o.controller); });

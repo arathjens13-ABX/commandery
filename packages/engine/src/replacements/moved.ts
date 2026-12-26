@@ -143,6 +143,8 @@ registerReplacement('Moved', {
     // (with ChangeType$ it moves some other card instead, as Dermotaxi's imprint does: that runs below as the card enters)
     } else if (sub.api === 'ChangeZone' && sub.params.Destination && (sub.params.ChangeType === undefined || ev.to !== 'battlefield')) {
       out.to = sub.params.Destination.toLowerCase() as GameEvent['to'];
+      // "exile it instead" by a permanent: the card is exiled with it (Gisa brings them back)
+      if (out.to === 'exile' && rc.source.id !== ev.card) x.exiledWith = rc.source.id;
       // "reveal it and shuffle it into its owner's library instead" (Blightsteel Colossus)
       if (sub.params.Shuffle === 'True') x.shuffleIn = true;
       // "exile it instead. When you do / If you do, ..." (Kalitas's Zombie, The Darkness Crystal's life): the rest of the chain

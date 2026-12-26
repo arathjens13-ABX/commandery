@@ -20,7 +20,7 @@ registerEffect('CopyPermanent', {
     const g = ctx.g;
     const p = ab.params;
     // "copies of the exiled card" (Osgir): the cost-exiled card, as it was when exiled
-    let srcs = p.Defined === 'Exiled' || /LKI/.test(p.Defined ?? '') ? resolveDefined(ctx, p.Defined!).objects : subjects(ctx, ab, 'Self').objects;
+    let srcs = /^(Exiled|Sacrificed|Discarded)/.test(p.Defined ?? '') || /LKI/.test(p.Defined ?? '') ? resolveDefined(ctx, p.Defined!).objects : subjects(ctx, ab, 'Self').objects;
     // Embalm / eternalize / encore: the card was exiled to pay the cost, so "Self" is the card as it last existed
     if (!srcs.length && p.ValidTgts === undefined && (p.Defined ?? 'Self') === 'Self' && ctx.sourceLki?.obj) srcs = [ctx.sourceLki.obj];
     // the copied permanent already left (Fractured Identity exiles it first): copy it as it last existed
@@ -51,7 +51,7 @@ registerEffect('CopyPermanent', {
     const copies = num(ctx, ab, 'NumCopies', 1);
     for (const s of srcs) {
       // Embalm / eternalize: the card was exiled to pay the cost, so copy it as it last existed
-      const o = named ?? g.obj(s.id) ?? g.s.lki[s.id]?.obj ?? (s.id === ctx.source?.id ? ctx.source : undefined) ?? (p.Defined === 'Exiled' || p.DefinedName ? s : undefined);
+      const o = named ?? g.obj(s.id) ?? g.s.lki[s.id]?.obj ?? (s.id === ctx.source?.id ? ctx.source : undefined) ?? (/^(Exiled|Sacrificed|Discarded)$/.test(p.Defined ?? '') || p.DefinedName ? s : undefined);
       if (!o) continue;
       for (const owner of owners) {
         const rep = yield* applyReplacements(g, { type: 'CreateToken', player: owner, amount: copies, extra: { face: g.copiableFace(o) } });
