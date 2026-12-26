@@ -40,7 +40,9 @@ export function applyControlStatics(g: G): boolean {
     const o = g.s.objects[id];
     if (!o) continue;
     const w = want.get(id);
-    const base = o.special?.ctrlBeforeStatic;
+    const was = o.special?.ctrlBeforeStatic;
+    // whoever had it before may have left the game since: it then goes to its owner (800.4a)
+    const base = typeof was === 'string' && !g.s.players.some((pl) => pl.id === was && pl.status === 'playing') ? o.owner : was;
     // 613.7: control effects apply in timestamp order, so a later one (Act of Treason, Homeward Path) beats an older static
     const later = g.s.effects.filter((e) => e.mods.control !== undefined && e.objs?.includes(id) && e.ts > (w?.ts ?? Infinity));
     if (w && later.length) continue;
