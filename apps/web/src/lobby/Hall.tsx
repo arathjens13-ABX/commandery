@@ -1,7 +1,9 @@
 // Open tables, one per row, plus the live games anyone can watch.
-import { useMemo, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { FORMATS, type FormatId, type TableSummary } from '@commandery/shared';
+import { Explain } from '../components/Explain';
+import { bracketTerm, type TermId } from '../lib/glossary';
 import { PLAYABLE_FORMATS } from '../components/FormatPicker';
 import { askText } from '../components/Dialogs';
 import { cx } from '../lib/util';
@@ -49,7 +51,13 @@ function TableRow({ t }: { t: TableSummary }) {
   const { deck, take } = useLobbyDeck(t.format);
   const busy = useBusy();
   const full = t.players.length >= t.maxPlayers;
-  const tags = [FORMATS[t.format].brackets && !t.randomDecks && bracketLabel(t.bracket), t.randomDecks && 'Random decks', t.rated ? 'Rated' : 'Casual', t.hasPassword && 'password', t.variant && VARIANT_INFO[t.variant].name].filter(Boolean);
+  const tags: { text: string; id?: TermId }[] = [
+    ...(FORMATS[t.format].brackets && !t.randomDecks ? [{ text: bracketLabel(t.bracket), id: bracketTerm(t.bracket) }] : []),
+    ...(t.randomDecks ? [{ text: 'Random decks', id: 'random' as const }] : []),
+    t.rated ? { text: 'Rated', id: 'rated' } : { text: 'Casual', id: 'casual' },
+    ...(t.hasPassword ? [{ text: 'password' }] : []),
+    ...(t.variant ? [{ text: VARIANT_INFO[t.variant].name, id: t.variant }] : []),
+  ];
   return (
     <li className={cx('table-row', full && 'full')}>
       <Seats commanders={t.players.map((p) => p.commanders)} total={t.maxPlayers} label={`${t.players.length} of ${t.maxPlayers} seats taken: ${t.players.map((p) => (t.randomDecks ? p.name : `${p.name} with ${p.commanders.join(' and ')}`)).join(', ')}`} />
@@ -58,8 +66,17 @@ function TableRow({ t }: { t: TableSummary }) {
         <span className="muted">Hosted by {t.host}</span>
       </span>
       <span className="tr-meta muted">
-        <span>{FORMATS[t.format].name}</span>
-        <span>{tags.join(', ')}</span>
+        <span>
+          <Explain id={t.format}>{FORMATS[t.format].name}</Explain>
+        </span>
+        <span>
+          {tags.map((x, i) => (
+            <Fragment key={x.text}>
+              {i > 0 && ', '}
+              {x.id ? <Explain id={x.id}>{x.text}</Explain> : x.text}
+            </Fragment>
+          ))}
+        </span>
       </span>
       <span className="tr-acts">
         <button className="btn btn-sm" disabled={full || (!deck && !t.randomDecks) || !!busy} title={busy ?? (deck && !t.randomDecks ? `You play ${deck.name}` : undefined)} onClick={() => void joinTable(t, take)}>
@@ -149,9 +166,9 @@ export function Hall() {
                 <span className="tr-meta muted">
                   <span>Turn {g.turn}</span>
                   <span>
-                    {g.format === 'commander' ? '' : `${FORMATS[g.format].name}, `}
-                    {g.bracket ? `Bracket ${g.bracket}, ` : ''}
-                    {g.rated ? 'rated' : 'casual'}
+                    {g.format !== 'commander' && <><Explain id={g.format}>{FORMATS[g.format].name}</Explain>, </>}
+                    {g.bracket && <><Explain id={bracketTerm(g.bracket)}>Bracket {g.bracket}</Explain>, </>}
+                    {g.rated ? <Explain id="rated">rated</Explain> : <Explain id="casual">casual</Explain>}
                   </span>
                 </span>
                 <span className="tr-acts">

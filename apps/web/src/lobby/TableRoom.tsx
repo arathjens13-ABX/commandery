@@ -1,6 +1,8 @@
 // Your table before the game: seats around the table, ready states, the invite link, host controls and table chat.
 import { useMemo, useState } from 'react';
 import { BOT_LEVELS, FORMATS, type BotLevel, type TableSummary } from '@commandery/shared';
+import { Explain } from '../components/Explain';
+import { bracketTerm } from '../lib/glossary';
 import { ChatPanel } from '../game/Panels';
 import { guestNote, PlayerLink, RankBadge } from '../lib/ratings';
 import { copyText, cx } from '../lib/util';
@@ -136,11 +138,11 @@ export function TableRoom({ table }: { table: TableSummary }) {
           <span className="db-label">Your table</span>
           <h2 id="room-title">{table.title || 'Table'}</h2>
           <div className="tt-tags">
-            <span className="tag">{FORMATS[table.format].name}</span>
-            {table.randomDecks ? <span className="tag">Random decks</span> : FORMATS[table.format].brackets && <span className="tag">{bracketLabel(table.bracket)}</span>}
-            <span className={cx('tag', table.rated && 'tag-gold')}>{table.rated ? 'Rated' : 'Casual'}</span>
-            {table.unlisted && <span className="tag tag-lock">Invite only</span>}
-            {table.variant && <span className="tag tag-variant">{VARIANT_INFO[table.variant].name}</span>}
+            <span className="tag"><Explain id={table.format}>{FORMATS[table.format].name}</Explain></span>
+            {table.randomDecks ? <span className="tag"><Explain id="random">Random decks</Explain></span> : FORMATS[table.format].brackets && <span className="tag"><Explain id={bracketTerm(table.bracket)}>{bracketLabel(table.bracket)}</Explain></span>}
+            <span className={cx('tag', table.rated && 'tag-gold')}><Explain id={table.rated ? 'rated' : 'casual'}>{table.rated ? 'Rated' : 'Casual'}</Explain></span>
+            {table.unlisted && <span className="tag tag-lock"><Explain id="inviteOnly">Invite only</Explain></span>}
+            {table.variant && <span className="tag tag-variant"><Explain id={table.variant}>{VARIANT_INFO[table.variant].name}</Explain></span>}
             {table.hasPassword && <span className="tag tag-lock">Password</span>}
           </div>
         </div>

@@ -6,6 +6,12 @@ The shared progress doc mirrors this file: https://claude.ai/artifact/WZYRAqupeA
 ## [Unreleased]
 _Next: owner go-live on a host (see docs/DEPLOY.md), then the next improvement loop._
 
+### Explainers
+- **Point at a format to see what it is.** Commander, Duel Commander, Brawl and Oathbreaker each say in a few lines how they play, with players, deck size and life. The "?" beside the switch compares all four, and works by tap on a phone.
+- **The same for the other words of the site**: brackets, Game Changers, rated and casual, pods, random decks, bot difficulty, Planechase, Archenemy, ratings, ranks, seasons and tiers.
+- **And in a game**: every step of the turn, the stack, priority, mulligans, auto-pass, auto-pay, stops, commander tax and damage, the monarch, the initiative and poison. "Words explained" in the table menu lists them all, and so does the Formats page.
+- Works with the mouse, the keyboard (Tab, Escape) and touch. Words with a dotted line can be clicked or tapped to keep the text open.
+
 ### Brawl and Oathbreaker
 - **Two more formats in the lobby's switch.** Everything that worked for Duel Commander works for both: bots, the queue, tables, invite links, challenges, random battles, Play again, the deck builder, imports, share links, and a ladder, ranks and tier list of their own.
 - **Brawl** is the 100-card game Wizards calls Brawl, as on MTG Arena: one on one, 25 life, a free first mulligan, no commander damage, and only cards that are on Arena. A legendary planeswalker can lead the deck too. It is not Standard Brawl, which has 60 cards.

@@ -1,6 +1,7 @@
 // The game table: seats, stack, step tracker, hand, decision panel, log/chat, manual tools. Used live, for spectating, replay and the dev harness.
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { CardView, ClockState, DecisionResponse, GameInput, GameResult, GameView, LogEntry, ManualOp, ObjectId, PlayerId, PlayerView, RatingChange } from '@commandery/shared';
+import { Explain } from '../components/Explain';
 import { useCardCache } from '../cards/store';
 import { CardFrame, displayFromView } from '../components/CardFrame';
 import { confirmDialog, type MenuItem } from '../components/Dialogs';
@@ -402,8 +403,8 @@ export function GameTable(props: GameTableProps) {
     <div className="row gap">
       {!props.replay && props.header}
       {rated != null && (
-        <span className={cx('badge', rated ? 'badge-rated' : 'badge-casual')} title={rated ? 'Rated game: counts for the ladder. Table tools are limited.' : 'Casual game: not rated. All table tools are available.'}>
-          {rated ? 'Rated' : 'Casual'}
+        <span className={cx('badge', rated ? 'badge-rated' : 'badge-casual')}>
+          <Explain id={rated ? 'rated' : 'casual'} note={rated ? 'Table tools are limited in this game.' : 'All table tools are available in this game.'}>{rated ? 'Rated' : 'Casual'}</Explain>
         </span>
       )}
       {stillPlaying && props.undo && rated === false && !props.undo.state && (

@@ -2,6 +2,8 @@
 // stack, the table feed (chat + events) and your controls. Nothing on the boards moves when the stack fills up.
 import { Fragment, useLayoutEffect, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { GameView, LogEntry, PlayerId, PlayerView, StackItemView } from '@commandery/shared';
+import { Explain, explains } from '../components/Explain';
+import type { TermId } from '../lib/glossary';
 import { CardFrame, displayFromClient, type CardDisplay } from '../components/CardFrame';
 import { contextTrigger } from '../components/Dialogs';
 import { GameText, RichText } from '../components/ManaCost';
@@ -58,6 +60,9 @@ function useStackCard() {
     return c ? displayFromClient(c) : { key: 'st' + it.id, name: it.name, oracle: it.text, colors: [], faceIndex: 0 };
   };
 }
+
+/** The notes on a seat that have an explanation, by their first word. */
+const NOTE_TERMS: Partial<Record<string, TermId>> = { Poison: 'poison', Monarch: 'monarch', Initiative: 'initiative', Archenemy: 'archenemy', Planar: 'planechase' };
 
 const KIND: Record<StackItemView['kind'], string> = { spell: 'Spell', activated: 'Ability', triggered: 'Trigger' };
 
@@ -121,7 +126,7 @@ export function StackLane({ letAll, last }: { letAll?: { count: number; go(): vo
   if (!total) {
     return (
       <section className="nx-stack" aria-label="Stack">
-        <header><h2>Stack</h2><span>Nothing waiting</span></header>
+        <header><h2><Explain id="stack">Stack</Explain></h2><span>Nothing waiting</span></header>
         {last && (
           <article className="nx-top nx-gone" style={seatVar(v, last.controller)} {...hoverProps(card(last))}>
             <CardFrame d={card(last)} size="sm" className="nx-top-art" />
@@ -144,7 +149,7 @@ export function StackLane({ letAll, last }: { letAll?: { count: number; go(): vo
   const times = timesOf(first);
   return (
     <section className="nx-stack" aria-label={`Stack, ${total} waiting`}>
-      <header><h2>Stack</h2><span>{total} waiting{groups.length < total ? `, ${groups.length} kind${groups.length === 1 ? '' : 's'}` : ''}</span></header>
+      <header><h2><Explain id="stack">Stack</Explain></h2><span>{total} waiting{groups.length < total ? `, ${groups.length} kind${groups.length === 1 ? '' : 's'}` : ''}</span></header>
       <div className="nx-stack-body">
         <article key={first.key} className={cx('nx-top', g.hl[top.id] && 'hl-' + g.hl[top.id])} style={seatVar(v, top.controller)} data-stack-id={top.id} data-stack-source={top.sourceId} data-stack-name={top.name} onClick={() => g.onObjectClick(top.id)} {...hoverProps(d)} {...hover(top.id)}>
           <CardFrame d={d} size="sm" className="nx-top-art" />
@@ -513,13 +518,13 @@ export function Seat({ p, me = false }: { p: PlayerView; me?: boolean }) {
         </div>
         <div className="nx-line">
           {stat('hand', p.handCount)}{!me && stat('library', p.libraryCount)}{!me && stat('graveyard', z?.graveyard.length ?? 0)}{!me && stat('exile', z?.exile.length ?? 0)}
-          {worst !== null && <button type="button" className={cx('nx-stat', worst >= 15 && 'nx-warn', !worst && 'nx-quiet')} title="Most damage taken from one commander; 21 loses the game. Click for details." aria-label={`Commander damage ${worst} of 21`} onClick={(e) => { e.stopPropagation(); setDmg(true); }}><span className="nx-cmdr">Cmdr</span> {worst}/21</button>}
+          {worst !== null && <button type="button" className={cx('nx-stat', worst >= 15 && 'nx-warn', !worst && 'nx-quiet')} {...explains('commanderDamage', { note: 'This is the most taken from one commander. Click for details.' })} aria-label={`Commander damage ${worst} of 21`} onClick={(e) => { e.stopPropagation(); setDmg(true); }}><span className="nx-cmdr">Cmdr</span> {worst}/21</button>}
           {!me && inCommand.map((c) => <button key={c.key} type="button" className="nx-stat nx-pile nx-hover" aria-label={`${c.name} is in the command zone${c.tax ? `, tax +${c.tax}` : ''}`} onClick={(e) => { e.stopPropagation(); g.openZone(p.id, 'command'); }} {...hoverProps(g.cardOf(v.objects[c.objectId!]!))}><Ico k="command" />{c.tax ? `+${c.tax}` : ''}</button>)}
           {!me && away.map((c) => <span key={c.key} className="nx-stat">{c.name.split(',')[0]} in {c.zone}{c.tax ? `, +${c.tax}` : ''}</span>)}
           {!me && otherCommand.map((id) => <button key={id} type="button" className="nx-stat nx-pile nx-hover" onClick={(e) => { e.stopPropagation(); g.openZone(p.id, 'command'); }} {...hoverProps(g.cardOf(v.objects[id]!))}>{v.objects[id]!.name}</button>)}
           {!me && <LibraryTop pid={p.id} />}
           {!me && pool.length > 0 && <span className="pool" title="Mana pool">{pool.map((k) => <span key={k} className={`pip pip-md pip-${k.toLowerCase()}`} title={`${p.manaPool[k]} ${k}`}>{p.manaPool[k]}</span>)}</span>}
-          {notes.map((n) => <span key={n} className="nx-stat nx-note">{n}</span>)}
+          {notes.map((n) => { const id = NOTE_TERMS[n.split(' ')[0]!]; return <span key={n} className="nx-stat nx-note">{id ? <Explain id={id}>{n}</Explain> : n}</span>; })}
           <GraveyardBadges v={v} pid={p.id} />
           {turnLine(p) && <span className="nx-stat nx-quiet nx-turnline" title="This turn so far">{turnLine(p)}</span>}
           {atk && <span className="nx-stat nx-warn">{attackedByText(atk, (id) => playerName(v, id))}</span>}

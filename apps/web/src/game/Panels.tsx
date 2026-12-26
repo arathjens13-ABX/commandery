@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { GameView, TargetRef } from '@commandery/shared';
+import { explains } from '../components/Explain';
+import { STOP_NOTE, stepTerm } from '../lib/glossary';
 import { cx } from '../lib/util';
 import { STEP_LABELS, STEP_ORDER, playerName } from './helpers';
 import { useSettings } from '../lib/settings';
@@ -50,7 +52,7 @@ export function StepTracker({ view }: { view: GameView }) {
       </div>
       <div className="steps-row">
         {STEP_ORDER.filter((s) => s !== 'cleanup' && s !== 'untap').map((s) => (
-          <span key={s} className={cx('step', view.step === s && 'step-on', stopSet.has(s) && 'step-stop')} title={`${STEP_LABELS[s]}${stopSet.has(s) ? ' (you stop here)' : ''}`}>
+          <span key={s} className={cx('step', view.step === s && 'step-on', stopSet.has(s) && 'step-stop')} {...explains(stepTerm(s), { tap: true, note: stopSet.has(s) ? STOP_NOTE : undefined })}>
             {STEP_LABELS[s]}
           </span>
         ))}
