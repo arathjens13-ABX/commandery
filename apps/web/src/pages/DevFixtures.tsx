@@ -115,6 +115,16 @@ export function withBigStack(view: GameView): GameView {
   return { ...view, stack, pending };
 }
 
+/** `?duel=1`: the same game as Duel Commander; `&locked=1`: with my other commander cast first. */
+export function asDuel(view: GameView, locked: boolean): GameView {
+  const players = view.players.map((p) => ({
+    ...p,
+    life: Math.min(20, p.life),
+    commanders: p.commanders.map((c, i) => (p.id === view.you && locked ? (i ? { ...c, locked, cost: undefined, castWait: undefined } : { ...c, timesCastFromCommandZone: 1 }) : c)),
+  }));
+  return { ...view, format: 'duel-commander', players };
+}
+
 /** `?cmdr=ready|mana|timing|away`: my commander in each state, `&tax=N` with commander tax, `&partner=1` with a second commander. */
 export function withCommander(view: GameView, state: string, tax: number, partner: boolean): GameView {
   const me = view.players.find((p) => p.id === view.you);
@@ -708,6 +718,7 @@ export function DevFixturesPage() {
   if (fx4 && params.get('board') === '1') fx4 = { ...fx4, view: withDemoBoard(fx4.view) };
   if (fx4 && params.get('variant')) fx4 = { ...fx4, view: withDemoVariant(fx4.view, params.get('variant')!) };
   if (fx4 && params.get('cmdr')) fx4 = { ...fx4, view: withCommander(fx4.view, params.get('cmdr')!, Number(params.get('tax') ?? 0), params.get('partner') === '1') };
+  if (fx4 && params.get('duel')) fx4 = { ...fx4, view: asDuel(fx4.view, params.get('locked') === '1') };
   // `&active=N`: make seat N (0 = you) the active player, to eyeball the enlarged board of the opponent whose turn it is
   if (fx4 && params.get('active')) {
     const who = fx4.view.players[Number(params.get('active'))];

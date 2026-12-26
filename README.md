@@ -111,7 +111,7 @@ Current results:
 - **Early-ending rated games.** A rated game counts only once every player has had `RATED_MIN_TURNS_EACH` turns (default 4; the global turn counter must reach players x that). An earlier end is recorded unrated; if at least one full round was played and somebody conceded, the losers still lose rating and the winner gains nothing (so an instant concede cannot be farmed, and quitting a lost game is not free).
 - **Practice and post-game tables.** "Play vs 3 bots" tables are private (never listed, not joinable) and dissolve when the game ends or the last human leaves; a human who concedes may "Keep watching" the bots for up to `ABANDON_GAME_MS` (120 s) before the game is closed. Open Tables hides tables with nobody online. After a human game, "Back to lobby" gives up the rematch seat.
 - **The practice bot is heuristic, in three levels.** Easy casts at most one spell a turn and misses attacks and blocks; normal plays lands, casts what it can and makes simple attacks and blocks; hard plans its mana, reads what a card does before aiming it, keeps the blockers it needs, sees lethal and gang-blocks. No level uses hidden cards. `npm run arena -w @commandery/engine -- hard,normal,normal,normal 60` measures them against each other.
-- **Duel Commander** is configured but switched off until its rules are verified.
+- **Duel Commander** follows duelcommander.org (rules of 2025-09-29). Its banlist is kept by hand in `packages/carddb/src/duelCommander.ts`; update it and its date after each announcement. Companions and best-of-three matches are not supported.
 
 ## Credits & license
 

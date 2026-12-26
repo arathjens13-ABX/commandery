@@ -190,7 +190,7 @@ function FindPod({ open, setOpen, pod, setPod, bracket, setBracket, random, setR
   const close = useCallback(() => setOpen(false), [setOpen]);
   const f = FORMATS[format];
   const duel = f.maxPlayers === 2;
-  const label = duel ? 'Find an opponent' : 'Find a pod';
+  const label = duel ? 'Find a match' : 'Find a pod';
   return (
     <div className="play-item">
       <button className="btn" disabled={!!busy} title={busy ?? undefined} aria-expanded={open} onClick={() => setOpen(!open)}>

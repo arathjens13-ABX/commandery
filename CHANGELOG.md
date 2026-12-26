@@ -6,6 +6,13 @@ The shared progress doc mirrors this file: https://claude.ai/artifact/WZYRAqupeA
 ## [Unreleased]
 _Next: owner go-live on a host (see docs/DEPLOY.md), then the next improvement loop._
 
+### Duel Commander
+- **A second format: Duel Commander, one on one.** 20 life, no commander damage, no free mulligan, and with two commanders only the first one you cast from the command zone can be cast from there. The rules are the ones on duelcommander.org.
+- **Its own banlist**, as announced on November 30, 2026, with the legends that are banned only as a commander. The Formats page lists both, and the deck builder, card search and card pages go by them.
+- **Pick it with the switch at the top of the lobby.** Bots, Find a match, tables, random battles, challenges and Play again all follow it, and each format remembers its own deck. When you join a table, the table's format counts.
+- **Your Commander decks come along.** "Make a Duel version" copies a deck and exchanges the cards that are banned; the original stays as it is. 182 of the 188 ready-made decks have a Duel version, and the other 6 are led by a banned commander.
+- **Its own ladder, ranks and tier list.** Card brackets, Planechase and Archenemy are not part of it.
+
 ### Games survive a restart
 - **Running games come back after a deploy or a crash**, usually within seconds of the server being up again, with the same hands, board, clocks and table. Every move is saved the moment it is played. While you are away no clock runs and no bot plays; the first decisions get a minute extra, and a game waits 10 minutes for somebody to return.
 - **A move that crashes the server is taken back** when the game returns, and you are told. If the same game stops the server a second time it is ended, so it cannot take other games down over and over.

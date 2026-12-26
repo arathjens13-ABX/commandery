@@ -97,11 +97,12 @@ export function CardSearch({
   useEffect(() => setShowAll(false), [needsCommander]);
   const limitId = useId_ && identity != null;
   const stepActive = !!needsCommander && !showAll;
-  const base: SearchQuery = limitId ? { ...q, format, colors: identity!, colorMode: 'within' } : { ...q, format };
+  const own: SearchQuery = { ...q, format, gameChanger: q.gameChanger && FORMATS[format].brackets };
+  const base: SearchQuery = limitId ? { ...own, colors: identity!, colorMode: 'within' } : own;
   const eff: SearchQuery = stepActive ? { ...base, commanderOnly: true } : base;
   const { cards, total, loading, loadMore, hasMore, hints, suggestions } = useCardSearch(eff);
   // how many results the colour-identity limit is hiding (same query without it)
-  const wide = useCardSearch(stepActive ? { ...q, format, commanderOnly: true } : { ...q, format }, 1, limitId && q.text.trim().length > 0);
+  const wide = useCardSearch(stepActive ? { ...own, commanderOnly: true } : own, 1, limitId && q.text.trim().length > 0);
   const hidden = limitId && q.text.trim().length > 0 && !wide.loading ? Math.max(0, wide.total - total) : 0;
   const [nav, setNav] = useState<NavState>(NAV_INITIAL);
   useEffect(() => setNav(NAV_INITIAL), [q.text, total, grid, useId_]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -215,9 +216,9 @@ export function CardSearch({
         <label className="row gap small">
           <input type="checkbox" checked={q.commanderOnly || stepActive} disabled={stepActive} onChange={(e) => upd({ commanderOnly: e.target.checked })} /> Can be commander
         </label>
-        <label className="row gap small">
+        {FORMATS[format].brackets && <label className="row gap small">
           <input type="checkbox" checked={q.gameChanger} onChange={(e) => upd({ gameChanger: e.target.checked })} /> Game Changer
-        </label>
+        </label>}
       </div>
       {more && (
         <div className="filters filters-more">

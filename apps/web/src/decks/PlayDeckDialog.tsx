@@ -39,7 +39,7 @@ export function PlayDeckDialog({ deck, valid, onClose }: { deck: SavedDeck; vali
         {!valid && <div className="banner banner-warn small">This deck has validation issues (see the deck panel). The server may refuse it until they are fixed.</div>}
         <Opt id="bots" primary title={`Play vs ${maxPlayers - 1} ${level === 'normal' ? '' : `${level} `}bot${duel ? '' : 's'}`} text={duel ? `Starts right away: a casual ${name} game against a practice bot. Not rated.` : 'Starts right away: a casual 4-player game against practice bots. Not rated.'} />
         <BotLevelPicker disabled={busy !== null} note={BOT_LEVEL_INFO[level].blurb} />
-        <Opt id="queue" title={duel ? 'Find an opponent' : 'Find players'} text={`Join the matchmaking queue with this deck. You can switch to ${duel ? 'a bot' : 'bots'} at any time.`} />
+        <Opt id="queue" title={duel ? 'Find a match' : 'Find players'} text={`Join the matchmaking queue with this deck. You can switch to ${duel ? 'a bot' : 'bots'} at any time.`} />
         <Opt id="table" title="Open a table" text={`Create a table in the lobby so ${duel ? 'a friend or another player' : 'friends or other players'} can join, then start when ready.`} />
       </div>
     </Modal>

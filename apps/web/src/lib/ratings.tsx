@@ -62,15 +62,16 @@ export function rankNews(c: RatingChange): string | null {
   return RANKS.indexOf(after) > RANKS.indexOf(before) ? `You moved up to ${after.name}.` : `You dropped to ${after.name}.`;
 }
 
-/** The rating beside the player's name at the top: pods, or duels for someone who only plays those. Both are in the tooltip. */
+/** The rating beside the player's name at the top: Commander pods, else duels, else Duel Commander. All of them are in the tooltip. */
 export function RankLabel({ user }: { user: UserInfo }) {
   const { pod, duel } = user.ratings.commander ?? {};
-  const shown = pod ?? duel;
+  const duelCommander = user.ratings['duel-commander']?.duel;
+  const shown = pod ?? duel ?? duelCommander;
   if (!shown) return null;
   const line = (name: string, r?: Standing) => (r ? `${name} ${r.rating} (${rankOf(r)?.name ?? (r.games < PROVISIONAL_GAMES ? 'provisional' : 'no rank yet this season')})` : null);
   const rank = rankOf(shown);
   return (
-    <span title={[line('Pod rating', pod), line('Duel rating', duel)].filter(Boolean).join(', ')}>
+    <span title={[line('Pod rating', pod), line('Duel rating', duel), line('Duel Commander rating', duelCommander)].filter(Boolean).join(', ')}>
       {' '}
       {rank && <RankBadge rank={rank.id} size={13} />} {shown.rating}
     </span>

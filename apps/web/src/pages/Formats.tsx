@@ -207,7 +207,7 @@ export function FormatsPage() {
       <section id="rated-games">
         <h2>Rated games and the ladder</h2>
         <p>
-          Only games between human players with an account are rated. Find a pod and Find an opponent are always rated, and so are tables hosted as rated, which anyone can join. Tables with bots, private tables (password or invite link), challenges, variants and random battles are casual.
+          Only games between human players with an account are rated. Find a pod and Find a match are always rated, and so are tables hosted as rated, which anyone can join. Tables with bots, private tables (password or invite link), challenges, variants and random battles are casual.
         </p>
         <p>
           Two-player games (duels) and games of three or four (pods) have separate ratings and ladders, and so does Duel Commander. Everyone starts at 1000, and a rating is provisional for its first {PROVISIONAL_GAMES} games.

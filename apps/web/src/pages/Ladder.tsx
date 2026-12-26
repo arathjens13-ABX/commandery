@@ -105,7 +105,7 @@ export function LadderPage() {
                   <div className="empty-cta">
                     <strong>{season ? 'Nobody played a rated game here that season.' : `No rated ${kind === 'duel' ? 'duels' : 'pods'} this season yet. Be the first on this ladder.`}</strong>
                     <p className="muted small">
-                      {duelOnly ? `Pick ${FORMATS[format].name} in the lobby and use Find an opponent` : `Use Find a pod${kind === 'duel' ? ' with 2 players' : ''}`}, or host a rated table that anyone can join. Private tables and games with bots are casual. Guests are not ranked: use Sign in at the top of the page to make an account first.
+                      {duelOnly ? `Pick ${FORMATS[format].name} in the lobby and use Find a match` : `Use Find a pod${kind === 'duel' ? ' with 2 players' : ''}`}, or host a rated table that anyone can join. Private tables and games with bots are casual. Guests are not ranked: use Sign in at the top of the page to make an account first.
                     </p>
                     <div className="row gap wrap">
                       <Link className="btn btn-primary" to="/">
