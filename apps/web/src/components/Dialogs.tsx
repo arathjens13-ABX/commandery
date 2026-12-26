@@ -1,5 +1,5 @@
 // Promise-based prompt/confirm dialogs and a context-menu host.
-import { useEffect, useRef, useState, type MouseEvent, type TouchEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type TouchEvent } from 'react';
 import { create } from 'zustand';
 import { symbolWords } from '../lib/mana';
 import { GameText } from './ManaCost';
@@ -157,10 +157,11 @@ export function MenuHost() {
       window.removeEventListener('resize', close);
     };
   }, [at]);
-  useEffect(() => {
+  // its own size, before it is drawn: not squeezed by the edge it opens at, nor scaled by its opening animation
+  useLayoutEffect(() => {
     if (!at || !ref.current) return;
-    const r = ref.current.getBoundingClientRect();
-    setPos({ x: Math.min(at.x, window.innerWidth - r.width - 6), y: Math.min(at.y, window.innerHeight - r.height - 6) });
+    const { offsetWidth: w, offsetHeight: h } = ref.current;
+    setPos({ x: Math.max(6, Math.min(at.x, window.innerWidth - w - 6)), y: Math.max(6, Math.min(at.y, window.innerHeight - h - 6)) });
   }, [at]);
   if (!at) return null;
   return (

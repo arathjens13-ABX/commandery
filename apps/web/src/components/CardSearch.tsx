@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { FORMATS, legalityIn, type ClientCard, type Color, type FormatId } from '@commandery/shared';
+import { ExplainButton } from './Explain';
 import { EMPTY_QUERY, SYNTAX_HELP, type ColorMode, type SearchQuery, type SortKey } from '../cards/search';
 import { useCardDb, useCardSearch } from '../cards/useSearch';
 import { cx } from '../lib/util';
@@ -210,8 +211,8 @@ export function CardSearch({
           </select>
         </span>
         {identity && (
-          <label className="row gap small" title="Only show cards that fit your deck's colour identity">
-            <input type="checkbox" checked={useId_} onChange={(e) => setUseId(e.target.checked)} /> Deck identity
+          <label className="row gap small">
+            <input type="checkbox" checked={useId_} onChange={(e) => setUseId(e.target.checked)} /> Deck identity <ExplainButton id="colorIdentity" />
           </label>
         )}
         <label className="row gap small">
@@ -221,7 +222,7 @@ export function CardSearch({
           <input type="checkbox" checked={eff.commanderOnly} disabled={stepActive} onChange={(e) => upd({ commanderOnly: e.target.checked })} /> Can be {leader}
         </label>
         {FORMATS[format].brackets && <label className="row gap small">
-          <input type="checkbox" checked={q.gameChanger} onChange={(e) => upd({ gameChanger: e.target.checked })} /> Game Changer
+          <input type="checkbox" checked={q.gameChanger} onChange={(e) => upd({ gameChanger: e.target.checked })} /> Game Changer <ExplainButton id="gameChanger" />
         </label>}
       </div>
       {more && (

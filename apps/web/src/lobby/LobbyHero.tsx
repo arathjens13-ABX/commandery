@@ -1,5 +1,7 @@
 // Top of the lobby: the deck you are about to play, the ways to play it, and a strip of your other decks.
 import { FORMATS, preconToDeck } from '@commandery/shared';
+import { Explain } from '../components/Explain';
+import { bracketTerm } from '../lib/glossary';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { DeckHero } from '../components/DeckHero';
@@ -63,7 +65,7 @@ export function LobbyHero({ seated }: { seated?: boolean }) {
               </span>
               {known && size >= 20 && FORMATS[format].brackets && (
                 <span>
-                  Bracket <b>{validation.bracket.bracket}</b>
+                  <Explain id={bracketTerm(validation.bracket.bracket)}>Bracket <b>{validation.bracket.bracket}</b></Explain>
                 </span>
               )}
               {known && (

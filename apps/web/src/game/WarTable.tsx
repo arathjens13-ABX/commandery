@@ -2,6 +2,8 @@
 // The seats and the stack / feed lane are in LaneTable.tsx.
 import { type CSSProperties, type ReactNode } from 'react';
 import { FORMATS, type GameView, type ObjectId, type PlayerView } from '@commandery/shared';
+import { Explain, explains } from '../components/Explain';
+import { STOP_NOTE, stepTerm } from '../lib/glossary';
 import { artFocus, faceBackground } from '../cards/artFocus';
 import { useImageSet } from '../cards/images';
 import { TABLE_THEMES, useSettings, type TableTheme } from '../lib/settings';
@@ -33,6 +35,7 @@ export function PhaseBar({ view }: { view: GameView }) {
     <div className="wt-phase" aria-label="Turn tracker">
       <div className="wt-turn">
         <span className="wt-turn-n">{mulligan ? 'Mulligans' : `Turn ${view.turn}`}</span>
+        {!mulligan && view.dayNight && <span className="wt-badge" data-mark={view.dayNight}><Explain id={view.dayNight}>{view.dayNight === 'day' ? 'Day' : 'Night'}</Explain></span>}
         <span className={cx('wt-turn-who', myTurn && !mulligan && 'wt-turn-mine')}>
           {mulligan ? 'Choose your opening hand' : myTurn ? `Your turn ${pv?.turnsTaken ?? ''}`.trim() : `${pv?.name ?? view.activePlayer}'s turn ${pv?.turnsTaken ?? ''}`.trim()}
         </span>
@@ -62,7 +65,7 @@ export function PhaseBar({ view }: { view: GameView }) {
             <li
               key={s}
               className={cx('wt-step', view.step === s && 'wt-step-on', curIdx >= 0 && i < curIdx && 'wt-step-past', stopSet.has(s) && 'wt-step-stop')}
-              title={`${STEP_LABELS[s]}${stopSet.has(s) ? ' (you stop here)' : ''}`}
+              {...explains(stepTerm(s), { tap: true, note: stopSet.has(s) ? STOP_NOTE : undefined })}
               aria-current={view.step === s ? 'step' : undefined}
             >
               {SHORT[s] ?? STEP_LABELS[s]}

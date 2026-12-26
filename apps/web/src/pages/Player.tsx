@@ -2,6 +2,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { FORMATS, LADDER_KINDS, PROVISIONAL_GAMES, rankOf, seasonAt, type FormatId, type LadderKind, type PlayerProfile, type ProfileGame, type ProfileGames, type SeasonRecord, type ServerMsg } from '@commandery/shared';
+import { Explain, explains } from '../components/Explain';
 import { useSignIn } from '../account/sync';
 import { cx, plural } from '../lib/util';
 import { LADDER_NAMES, PlayerLink, playerPath, RankBadge, rankNote } from '../lib/ratings';
@@ -47,8 +48,8 @@ function RankCard({ p, kind }: { p: PlayerProfile; kind: LadderKind }) {
       ) : (
         <>
           <p className="rank-line">
-            {rank ? <RankBadge rank={rank.id} size={34} label /> : <span className="muted">Unranked</span>}
-            <strong className="rank-rating">{s.rating}</strong>
+            {rank ? <RankBadge rank={rank.id} size={34} label /> : <span className="muted"><Explain id="ranks">Unranked</Explain></span>}
+            <strong className="rank-rating" {...explains('rating', { tap: true })}>{s.rating}</strong>
           </p>
           <p className="muted small">{rankNote(s)}</p>
           {now && (
@@ -85,7 +86,7 @@ function PastSeasons({ rows }: { rows: SeasonRecord[] }) {
               <tr key={`${r.season}${r.kind}`}>
                 <td>{r.season}</td>
                 <td>{r.kind === 'pod' ? 'Pods' : 'Duels'}</td>
-                <td>{rank ? <RankBadge rank={rank.id} label /> : <span className="muted">Unranked</span>}</td>
+                <td>{rank ? <RankBadge rank={rank.id} label /> : <span className="muted"><Explain id="ranks">Unranked</Explain></span>}</td>
                 <td className="num">{r.rating}</td>
                 <td className="num">{r.rank}</td>
                 <td className="num">{r.games}</td>
@@ -269,7 +270,7 @@ export function PlayerPage() {
         ))}
       </div>
       <p className="muted small">
-        Season {season}. A rank needs {PROVISIONAL_GAMES} rated games. <Link to="/ladder">Ladder</Link>, <Link to="/formats#ranks">how ranks work</Link>
+        <Explain id="seasons">Season {season}</Explain>. A <Explain id="ranks">rank</Explain> needs {PROVISIONAL_GAMES} rated games. <Link to="/ladder">Ladder</Link>, <Link to="/formats#ranks">how ranks work</Link>
       </p>
       <PastSeasons rows={shown.seasons.filter((r) => r.season < season)} />
       <Games key={`${shown.id} ${shown.format}`} p={shown} />

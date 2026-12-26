@@ -1,5 +1,6 @@
 // What is still going on that the stack doesn't show: effects that last, abilities waiting for their moment, and what the
 // cards on the table do to the rest of it. A short strip under the stack, and the whole list in the feed's place.
+import { explains } from '../components/Explain';
 import { useEffect, useState, type CSSProperties } from 'react';
 import type { GameView, LingeringEffect } from '@commandery/shared';
 import { fold } from '../cards/search';
@@ -57,7 +58,7 @@ function Row({ r, onPoint, brief = false }: { r: LingeringEffect; onPoint(ids: s
   return (
     <li className={cx('nx-fx', `nx-fx-${r.kind}`)} style={{ ['--seat' as string]: seatColor(v, r.controller) } as CSSProperties} onPointerEnter={() => onPoint(point)} onPointerLeave={() => onPoint(null)}>
       <p><b className={cx(d && 'nx-link')} {...hoverProps(d)}>{r.name}</b>{(r.count ?? 1) > 1 && r.kind !== 'always' && <b className="nx-ev-n">×{r.count}</b>}{!brief && r.kind !== 'always' && <span className="nx-fx-who">{who(v, r.controller)}</span>}</p>
-      {r.text.split('\n').map((t) => <p key={t} className="nx-fx-say"><GameText text={t} /></p>)}
+      {r.text.split('\n').map((t) => <p key={t} className="nx-fx-say" {...(/\bgoaded\b/.test(t) ? explains('goaded', { tap: true }) : {})}><GameText text={t} /></p>)}
       {(about || ends) && <p className="nx-fx-on">{about && <>On <b>{about}</b></>}{about && ends && ', '}{ends && (about ? ends : ends[0]!.toUpperCase() + ends.slice(1))}</p>}
     </li>
   );
@@ -90,7 +91,7 @@ export function EffectsStrip({ open, onOpen }: { open: boolean; onOpen(): void }
   const say = [now.length && `${now.length} now`, cards && `${cards} card${cards === 1 ? '' : 's'} always on`].filter(Boolean).join(', ');
   return (
     <section className="nx-going" aria-label="In effect">
-      <button type="button" className="nx-going-head" aria-expanded={open} onClick={onOpen} title="Effects that last, what is about to happen, and what the cards in play do to the table">
+      <button type="button" className="nx-going-head" aria-expanded={open} onClick={onOpen} {...explains('inEffect')}>
         <h2>In effect</h2><span>{say}</span><i>{open ? 'Close' : 'Show all'}</i>
       </button>
       {!open && now.length > 0 && <ul>{now.slice(0, STRIP).map((r) => <Row key={r.id} r={r} onPoint={point} brief />)}</ul>}

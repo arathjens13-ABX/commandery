@@ -1,5 +1,6 @@
 // Engine automation toggles (stored inside StopSettings so they are sent with setStops).
 import type { StopSettings } from '@commandery/shared';
+import { ExplainButton } from '../components/Explain';
 import { useState } from 'react';
 import { useSettings } from '../lib/settings';
 
@@ -61,7 +62,7 @@ export function AutoToggles() {
   return (
     <div className="col gap auto-toggles">
       <label className="row gap small">
-        <input type="checkbox" checked={stops.autoPassNoActions ?? true} onChange={(e) => patch({ autoPassNoActions: e.target.checked })} /> Auto-pass priority when I have nothing to do
+        <input type="checkbox" checked={stops.autoPassNoActions ?? true} onChange={(e) => patch({ autoPassNoActions: e.target.checked })} /> <span>Auto-pass priority when I have nothing to do <ExplainButton id="autoPass" /></span>
       </label>
       <label className="row gap small">
         <input type="checkbox" checked={stops.autoPick ?? true} onChange={(e) => patch({ autoPick: e.target.checked })} /> Auto-pick a single legal target
@@ -76,6 +77,7 @@ export function AutoToggles() {
           <option value="always">always</option>
           <option value="never">never (I tap my lands)</option>
         </select>
+        <ExplainButton id="autoPay" />
       </label>
       <label className="row gap small" title="At the end of the turn before yours, offer to put a counter on each untapped storage land (Crucible of the Spirit Dragon, Mercadian Bazaar ...), paying with auto pay.">
         <input type="checkbox" checked={stops.storeNudge ?? true} onChange={(e) => patch({ storeNudge: e.target.checked })} /> Offer to store counters on storage lands at end of turn

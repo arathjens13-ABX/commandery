@@ -514,7 +514,7 @@ async function playEffect(layer: HTMLElement, svg: SVGSVGElement, fx: EffectBeat
   // a player
   const mat = findEl(matSel(fx.player));
   const spot =
-    (fx.anchor === 'poison' && findEl(`${matSel(fx.player)} [title="Poison counters"], ${matSel(fx.player)} .badge-warn, ${matSel(fx.player)} .badge-bad`)) ||
+    (fx.anchor === 'poison' && findEl(`${matSel(fx.player)} [data-mark="counter-poison"]`)) ||
     findEl(lifeSel(fx.player)) ||
     mat;
   const r = spot && rectOf(spot);

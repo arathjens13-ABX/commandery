@@ -7,6 +7,7 @@ import { ArtPanel } from './ArtPanel';
 import { useSettings } from '../lib/settings';
 import { ManaCost, RichText } from './ManaCost';
 import { counterInfo, sortedCounters } from '../game/readability';
+import { counterTerm, keywordTerm, type TermId } from '../lib/glossary';
 
 const capFirst = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 import { cx } from '../lib/util';
@@ -30,6 +31,8 @@ export interface CardDisplay {
   hidden?: boolean;
   support?: SupportLevel;
   notes?: string[];
+  /** What its counters, keywords and marks mean, for the Inspect panel. */
+  words?: TermId[];
   /** The card's other faces (back of a double-faced card, adventure, split half), for the Inspect panel. */
   altFaces?: CardFaceText[];
 }
@@ -90,6 +93,9 @@ export function displayFromView(o: CardView, card?: ClientCard, token?: ClientTo
   for (const [k, v] of sortedCounters(o.counters)) notes.push(capFirst(counterInfo(k, v).full));
   const kws = readableKeywords(o.keywords);
   if (kws.length) notes.push('Keywords: ' + kws.join(', '));
+  if (o.suspected) notes.push('Suspected');
+  const sick = o.summoningSick && o.zone === 'battlefield' && o.types?.includes('creature');
+  const words = [...new Set([...(o.suspected ? ['suspected' as const] : []), ...(sick ? ['sick' as const] : []), ...(/\bemblem\b/i.test(`${o.name} ${o.typeLine}`) ? ['emblem' as const] : []), ...sortedCounters(o.counters).map(([k]) => counterTerm(k)), ...o.keywords.flatMap((k) => keywordTerm(k) ?? [])])];
   return {
     key: o.id,
     name: o.name ?? face?.name ?? token?.name ?? 'Unknown',
@@ -107,6 +113,7 @@ export function displayFromView(o: CardView, card?: ClientCard, token?: ClientTo
     hidden: o.faceDown && !o.name,
     support: o.support,
     notes,
+    words,
     altFaces: o.faceDown && !o.name ? undefined : otherFaces(card, o.faceIndex),
   };
 }

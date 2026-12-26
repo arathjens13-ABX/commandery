@@ -3,6 +3,8 @@ import { readablePrompt } from './forgeText';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { pickMissing, pickProblem, pickTotal } from '@commandery/shared';
+import { ExplainButton } from '../components/Explain';
+import type { TermId } from '../lib/glossary';
 import type { CardView, DecisionResponse, GameView, LegalAction, ManaPick, ManaPool, ManaSymbol, ObjectId, TargetRef } from '@commandery/shared';
 import { GameText, ManaCost, ManaSymbol as Pip, RichText } from '../components/ManaCost';
 import { Modal } from '../components/Modal';
@@ -79,6 +81,9 @@ export function Keys(props: KeyHandlers) {
   return null;
 }
 
+/** Prompts whose key word gets a "?". */
+const ABOUT: Partial<Record<string, TermId>> = { priority: 'priority', mulligan: 'mulligan', pay: 'autoPay' };
+
 const SRC_SKIP = new Set(['priority', 'mulligan', 'attackers', 'blockers', 'unknown']);
 
 function Shell({ title, hint, children, kind, peek = true }: { title: string; hint?: string; children?: React.ReactNode; kind: string; peek?: boolean }) {
@@ -104,6 +109,7 @@ function Shell({ title, hint, children, kind, peek = true }: { title: string; hi
         <button className="decision-titlebtn" onClick={() => setOpen(!open)} aria-expanded={open} title={open ? 'Collapse' : 'Expand to see all options'}>
           <strong className="decision-title"><GameText text={title} /></strong>
         </button>
+        {ABOUT[kind] && <ExplainButton id={ABOUT[kind]!} />}
         <button className="decision-fold" onClick={() => setOpen(!open)} aria-expanded={open} aria-label={open ? 'Collapse decision panel' : 'Expand decision panel'} title={open ? 'Collapse' : 'Expand'}>
           {compactDefault ? (open ? 'Less ▾' : 'More ▴') : open ? '▾' : '▴'}
         </button>

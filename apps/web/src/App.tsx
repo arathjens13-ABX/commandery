@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { DialogHost, MenuHost } from './components/Dialogs';
+import { ExplainHost } from './components/Explain';
 import { KeywordDialogHost } from './game/KeywordDialog';
 import { ReportHost } from './game/ReportCard';
 import { AccountButton, AccountHost } from './account/Account';
@@ -203,6 +204,7 @@ export function App() {
   }, [started, nav]);
   return (
     <div className="app">
+      <ExplainHost />
       <a
         className="skip-link"
         href="#main"

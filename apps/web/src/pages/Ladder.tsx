@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { FORMATS, LADDER_KINDS, PROVISIONAL_GAMES, rankOf, REPEAT_WINDOW_DAYS, type FormatId, type LadderKind, type LadderRow, type ServerMsg } from '@commandery/shared';
+import { Explain, explains } from '../components/Explain';
 import { Link } from 'react-router-dom';
 import { conn } from '../net/socket';
 import { useSession } from '../net/stores';
@@ -49,7 +50,7 @@ export function LadderPage() {
             ))}
           </select>
         )}
-        {current !== null && <span>{season ? `Season ${season} ended on ${seasonLastDay(season)}` : `Season ${current}, until ${seasonLastDay(current)}`}. <Link to="/formats#ranks">Ranks and seasons</Link></span>}
+        {current !== null && <span><Explain id="seasons">Season {season ?? current}</Explain>{season ? ` ended on ${seasonLastDay(season)}` : `, until ${seasonLastDay(current)}`}. <Link to="/formats#ranks">Ranks and seasons</Link></span>}
         <span className="grow" />
         <FindPlayer />
       </div>
@@ -68,8 +69,8 @@ export function LadderPage() {
             <tr>
               <th>#</th>
               <th>Player</th>
-              <th>Rank</th>
-              <th className="num">Rating</th>
+              <th><Explain id="ranks">Rank</Explain></th>
+              <th className="num"><Explain id="rating">Rating</Explain></th>
               <th className="num">Games</th>
               <th className="num">Wins</th>
               <th className="num">Win %</th>
@@ -84,7 +85,7 @@ export function LadderPage() {
                 </td>
                 <td>
                   {r.allGames < PROVISIONAL_GAMES ? (
-                    <span className="tag" title={`Fewer than ${PROVISIONAL_GAMES} rated games, so this rating can still be far off`}>
+                    <span className="tag" {...explains('provisional', { tap: true })}>
                       provisional
                     </span>
                   ) : (

@@ -1,5 +1,6 @@
 // Game trackers: storm count, what each player did this turn, graveyard thresholds (threshold, delirium),
 // and a life history per player with a small chart. All from public information in the view.
+import { Explain } from '../components/Explain';
 import { useRef } from 'react';
 import { DeckStats } from './DeckStats';
 import { worstCommanderDamage } from './PlayerBoard';
@@ -209,13 +210,13 @@ export function GraveyardBadges({ v, pid }: { v: GameView; pid: PlayerId }) {
   return (
     <>
       {gy.count >= 7 && (
-        <span className="wt-badge wt-badge-gy" title="Seven or more cards in the graveyard">
-          Threshold
+        <span className="wt-badge wt-badge-gy">
+          <Explain id="threshold">Threshold</Explain>
         </span>
       )}
       {gy.types.length >= 4 && (
-        <span className="wt-badge wt-badge-gy" title={`Card types in the graveyard: ${gy.types.join(', ')}`}>
-          Delirium
+        <span className="wt-badge wt-badge-gy">
+          <Explain id="delirium" note={`In the graveyard: ${gy.types.join(', ')}.`}>Delirium</Explain>
         </span>
       )}
     </>
