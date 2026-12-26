@@ -2,7 +2,7 @@
 
 A Pokémon-Showdown-style site for Magic: The Gathering Commander. You open it in a browser, build a deck from the full card pool, queue or open a table, and play people anywhere with rules enforced by the server. It also has a ladder and a meta/tiers page driven by real game data.
 
-Status: v1 = **Commander (2–4 player free-for-all)**. Duel Commander is configured but switched off until v1 is solid.
+Status: v1 = **Commander (2–4 player free-for-all)** and **Duel Commander** (one on one).
 
 ## 0. Revision 2 — binding changes after the independent review
 
@@ -65,7 +65,7 @@ The earlier recommendation was to reuse XMage's Java engine. In this build envir
 
 - `cardsfolder/` — 34,482 card scripts. Each has mana cost, types, P/T, Oracle text **and** abilities written in Forge's ability DSL (`A:SP$ DealDamage | ValidTgts$ Any | NumDmg$ 3`).
 - `editions/` — every set, with collector numbers and Scryfall codes, used for images and release dates.
-- `formats/Casual/Commander.txt` and `DuelCommander.txt` — banlists.
+- `formats/Casual/Commander.txt` — banlist. The Duel Commander one is kept in `packages/carddb/src/duelCommander.ts`, because Forge's lags behind.
 - `lists/gamechangers.txt` (53 cards), `commander-bracket-combos.txt` (2,172 combos), `mass-land-denial.txt`, `extra-turns.txt`, `chained-extra-turns.txt`.
 - 188 official Commander precon decklists.
 - `tokenscripts/` — 864 token definitions.
@@ -228,5 +228,5 @@ Pages:
 | One-session build scope | Ship v1 with a measured coverage number and a prioritized backlog rather than over-claiming. |
 
 ## 9. Later phases
-- Phase 2: Duel Commander toggle, Brawl, Oathbreaker; deck sharing links; friends list; tournament (Swiss pods); replays viewer polish; sounds.
+- Phase 2: Brawl, Oathbreaker; deck sharing links; friends list; tournament (Swiss pods); replays viewer polish; sounds.
 - Phase 3: optional XMage-backed `Game` implementation for full automation; mobile layout polish; hosting (Fly.io/Render + Postgres).

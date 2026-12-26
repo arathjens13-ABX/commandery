@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useLocation } from 'react-router-dom';
-import { PROVISIONAL_GAMES, RANKS, REPEAT_FREE, REPEAT_WINDOW_DAYS, seasonAt } from '@commandery/shared';
+import { FORMATS, PROVISIONAL_GAMES, RANKS, REPEAT_FREE, REPEAT_WINDOW_DAYS, seasonAt } from '@commandery/shared';
 import { RankBadge, seasonLastDay } from '../lib/ratings';
 import { useBanlists, useBrackets } from '../lib/data';
 
@@ -43,10 +43,13 @@ export function FormatsPage() {
   const brackets = useBrackets();
   const lists = useBanlists();
   const [q, setQ] = useState('');
+  const [dq, setDq] = useState('');
   const banned = useMemo(() => {
     const k = q.trim().toLowerCase();
     return (lists.data?.commander.banned ?? []).filter((n) => !k || n.toLowerCase().includes(k));
   }, [lists.data, q]);
+  const duel = lists.data?.duelCommander;
+  const inDuel = (xs: string[] | undefined) => (xs ?? []).filter((n) => n.toLowerCase().includes(dq.trim().toLowerCase()));
   // Links such as /formats#rated-games: go there once the lists above it are in.
   const ready = !!brackets.data && !!lists.data;
   useEffect(() => {
@@ -156,13 +159,58 @@ export function FormatsPage() {
         </div>
       </section>
 
+      <section id="duel-commander">
+        <h2>Duel Commander</h2>
+        <p>
+          The one-on-one version of Commander, with its own rules and its own banlist. Pick it with the format switch at the top of the lobby. Everything from Commander applies, except:
+        </p>
+        <ul>
+          <li>
+            <strong>Two players</strong>, and each starts at <strong>{FORMATS['duel-commander'].startingLife} life</strong>. The player who goes first skips their first draw.
+          </li>
+          <li>
+            <strong>Commander damage does not matter.</strong> However often your commander connects, only life, poison and the other usual ways end the game.
+          </li>
+          <li>
+            <strong>No free mulligan.</strong> Each mulligan puts one card on the bottom, the first one too.
+          </li>
+          <li>
+            With <strong>two commanders</strong>, only the first one you cast from the command zone can be cast from there for the rest of the game (again and again, with the usual tax). The other one has to reach your hand another way.
+          </li>
+          <li>
+            There are <strong>no brackets</strong>: the banlist does that job. Some legends are fine in a deck but <strong>banned as a commander</strong>.
+          </li>
+        </ul>
+        <p>
+          Your Commander decks are not lost here: choose one in the lobby, or use Make a Duel version in the deck builder, and you get a copy with the banned cards exchanged. The ready-made decks come in a Duel version too.
+        </p>
+        <h3>Duel Commander banlist {duel ? `(${duel.banned.length})` : ''}</h3>
+        {duel && <p className="muted small">As announced on {new Date(`${duel.updated}T12:00:00Z`).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })}. Cards that are banned in every format, such as the ones about ante, are part of the list.</p>}
+        <input className="input" placeholder="Filter banned cards..." aria-label="Filter cards banned in Duel Commander" value={dq} onChange={(e) => setDq(e.target.value)} />
+        <div className="name-cloud" style={{ marginTop: 8 }}>
+          {inDuel(duel?.banned).map((n) => (
+            <span key={n} className="chip chip-bad">
+              {n}
+            </span>
+          ))}
+        </div>
+        <h3>Banned as a commander only {duel ? `(${duel.bannedAsCommander.length})` : ''}</h3>
+        <div className="name-cloud">
+          {inDuel(duel?.bannedAsCommander).map((n) => (
+            <span key={n} className="chip chip-bad">
+              {n}
+            </span>
+          ))}
+        </div>
+      </section>
+
       <section id="rated-games">
         <h2>Rated games and the ladder</h2>
         <p>
-          Only games between human players with an account are rated. Find a pod is always rated, and so are tables hosted as rated, which anyone can join. Tables with bots, private tables (password or invite link), challenges, variants and random battles are casual.
+          Only games between human players with an account are rated. Find a pod and Find a match are always rated, and so are tables hosted as rated, which anyone can join. Tables with bots, private tables (password or invite link), challenges, variants and random battles are casual.
         </p>
         <p>
-          Two-player games (duels) and games of three or four (pods) have separate ratings and ladders. Everyone starts at 1000, and a rating is provisional for its first {PROVISIONAL_GAMES} games.
+          Two-player games (duels) and games of three or four (pods) have separate ratings and ladders, and so does Duel Commander. Everyone starts at 1000, and a rating is provisional for its first {PROVISIONAL_GAMES} games.
         </p>
         <p>
           Playing the same people over and over counts less and less: your first {REPEAT_FREE} rated games against a player within {REPEAT_WINDOW_DAYS} days count in full, and each one after that half as much as the one before, for wins and losses alike.
@@ -201,6 +249,15 @@ export function FormatsPage() {
           <li>
             <a href="https://mtgcommander.net/index.php/rules/" target="_blank" rel="noreferrer">
               Commander Rules Committee: rules and banlist
+            </a>
+          </li>
+          <li>
+            <a href="https://www.duelcommander.org/rules/" target="_blank" rel="noreferrer">
+              Duel Commander: rules
+            </a>{' '}
+            and{' '}
+            <a href="https://www.duelcommander.org/banlist/" target="_blank" rel="noreferrer">
+              banlist
             </a>
           </li>
           <li>

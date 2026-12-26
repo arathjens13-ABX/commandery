@@ -1,6 +1,6 @@
 // Deck parsing, export, validation and bracket estimation — shared by client and server.
 // Implemented by the card-DB workstream (see PLAN.md §5.1).
-import type { ClientCard, BracketData, Color } from './cards.js';
+import type { CardSwap, ClientCard, BracketData, Color, Legality, PreconDeck } from './cards.js';
 import type { DeckList, DeckValidation, BracketEstimate, FormatId } from './game.js';
 import { BRACKET_LABELS, FORMATS } from './game.js';
 
@@ -602,11 +602,74 @@ function namesForBracket(card: ClientCard | undefined, fallback: string): string
   return card ? searchableNames(card) : [fallback];
 }
 
+/** Whether a card may be played in a format. */
+export const legalityIn = (c: Pick<ClientCard, 'legal'>, format: FormatId): Legality => c.legal[format === 'duel-commander' ? 'duelCommander' : 'commander'];
+/** Legal in the deck, but not as its commander. */
+export const bannedAsCommander = (c: Pick<ClientCard, 'bannedAsCommander'>, format: FormatId): boolean => format === 'duel-commander' && !!c.bannedAsCommander?.duelCommander;
+
+/** Stand-ins for banned cards, best first: mana rocks for artifacts, cheap and simple spells for the rest. */
+const STAND_INS: Record<Color | 'rock', string[]> = {
+  rock: ['Arcane Signet', 'Mind Stone', 'Fellwar Stone', 'Thought Vessel', "Commander's Sphere", "Wayfarer's Bauble", 'Everflowing Chalice', 'Solemn Simulacrum', 'Prismatic Lens', 'Worn Powerstone', 'Hedron Archive'],
+  W: ['Swords to Plowshares', 'Path to Exile', 'Generous Gift', 'Raise the Alarm', 'Oblivion Ring', 'Condemn'],
+  U: ['Counterspell', 'Ponder', 'Preordain', 'Brainstorm', 'Think Twice', 'Negate', 'Divination'],
+  B: ['Infernal Grasp', 'Go for the Throat', "Night's Whisper", 'Feed the Swarm', 'Read the Bones', 'Murder'],
+  R: ['Lightning Bolt', 'Chaos Warp', 'Abrade', 'Faithless Looting', 'Incinerate', 'Shock'],
+  G: ['Beast Within', 'Rampant Growth', 'Cultivate', 'Nature\'s Lore', 'Farseek', 'Harmonize'],
+};
+const BASICS: Record<Color, string> = { W: 'Plains', U: 'Island', B: 'Swamp', R: 'Mountain', G: 'Forest' };
+/** Every card `legalVersion` may put in a deck: a lookup that loads cards on demand has to know these too. */
+export const STAND_IN_NAMES: readonly string[] = [...new Set([...Object.values(STAND_INS).flat(), ...Object.values(BASICS), 'Wastes'])];
+
+/** The deck with these cards exchanged. */
+export function applySwaps(cards: DeckList['cards'], swaps: readonly CardSwap[]): DeckList['cards'] {
+  const out = cards.map((c) => ({ ...c }));
+  for (const s of swaps) {
+    const i = out.findIndex((c) => c.name === s.out);
+    if (i < 0) continue;
+    const { count } = out[i]!;
+    const have = out.find((c) => c.name === s.in);
+    if (have) {
+      have.count += count;
+      out.splice(i, 1);
+    } else out[i] = { name: s.in, count };
+  }
+  return out;
+}
+
+/**
+ * The same deck for another format: cards that are banned there give way to simple stand-ins in the deck's colours, a basic land if
+ * nothing else fits. `left`: what is in the way and has no stand-in (the commander).
+ */
+export function legalVersion(deck: DeckList, format: FormatId, lookup: CardLookup): { deck: DeckList; swaps: CardSwap[]; left: string[] } {
+  const leaders = deck.commanders.map((n) => resolve(lookup, n)).filter((c): c is ClientCard => !!c);
+  const identity = WUBRG.filter((c) => leaders.some((l) => l.colorIdentity.includes(c)));
+  const left = leaders.filter((c) => legalityIn(c, format) !== 'legal' || bannedAsCommander(c, format)).map((c) => c.name);
+  const used = new Set([...deck.commanders, ...deck.cards.map((c) => c.name)].map((n) => resolve(lookup, n)?.id ?? normalizeName(n)));
+  const basic = identity[0] ? BASICS[identity[0]] : 'Wastes';
+  const swaps: CardSwap[] = [];
+  for (const { name } of deck.cards) {
+    const card = resolve(lookup, name);
+    if (!card || legalityIn(card, format) === 'legal') continue;
+    const pool = card.types.includes('land') ? [] : card.types.includes('artifact') || !card.colorIdentity.length ? STAND_INS.rock : card.colorIdentity.flatMap((c) => STAND_INS[c]);
+    const pick = pool.map((n) => resolve(lookup, n)).find((c) => c && !used.has(c.id) && legalityIn(c, format) === 'legal' && c.colorIdentity.every((x) => identity.includes(x)));
+    if (pick) used.add(pick.id);
+    swaps.push({ out: name, in: pick?.name ?? basic });
+  }
+  return { deck: { ...deck, format, cards: applySwaps(deck.cards, swaps) }, swaps, left };
+}
+
+/** A ready-made deck for a format, or null when it cannot be played there. */
+export function preconToDeck(p: PreconDeck, format?: 'commander'): DeckList;
+export function preconToDeck(p: PreconDeck, format: FormatId): DeckList | null;
+export function preconToDeck(p: PreconDeck, format: FormatId = 'commander'): DeckList | null {
+  if (format === 'duel-commander' && !p.duelSwaps) return null;
+  return { name: p.name, format, commanders: [...p.commanders], cards: applySwaps(p.cards, format === 'duel-commander' ? p.duelSwaps! : []) };
+}
+
 export function validateDeck(deck: DeckList, lookup: CardLookup, brackets: BracketData): DeckValidation {
   const errors: string[] = [];
   const warnings: string[] = [];
   const fmt = FORMATS[deck.format] ?? FORMATS.commander;
-  const legalKey = deck.format === 'duel-commander' ? 'duelCommander' : 'commander';
 
   // Resolve
   const unknown = new Set<string>();
@@ -647,9 +710,7 @@ export function validateDeck(deck: DeckList, lookup: CardLookup, brackets: Brack
   if (deck.commanders.length > 2) errors.push('A deck can have at most two commanders.');
   for (const c of cmdCards) {
     if (!c.canBeCommander) errors.push(`${c.name} cannot be a commander.`);
-    if (deck.format === 'duel-commander' && (c as ClientCard & { bannedAsCommander?: { duelCommander?: boolean } }).bannedAsCommander?.duelCommander) {
-      errors.push(`${c.name} is banned as a commander in Duel Commander.`);
-    }
+    if (bannedAsCommander(c, deck.format)) errors.push(`${c.name} is banned as a commander in ${fmt.name}.`);
   }
   if (deck.commanders.length === 1 && cmdCards.length === 1) {
     const only = cmdCards[0];
@@ -676,7 +737,7 @@ export function validateDeck(deck: DeckList, lookup: CardLookup, brackets: Brack
   const checkLegal = (c: ClientCard) => {
     if (seen.has(c.id)) return;
     seen.add(c.id);
-    const l = c.legal[legalKey];
+    const l = legalityIn(c, deck.format);
     if (l === 'banned') errors.push(`${c.name} is banned in ${fmt.name}.`);
     else if (l === 'not_legal') errors.push(`${c.name} is not legal in ${fmt.name}.`);
   };
@@ -696,7 +757,7 @@ export function validateDeck(deck: DeckList, lookup: CardLookup, brackets: Brack
     if (n > card.maxCopies) {
       errors.push(
         card.maxCopies === 1
-          ? `${card.name}: ${n} copies (Commander is singleton).`
+          ? `${card.name}: ${n} copies (${fmt.name} is singleton).`
           : `${card.name}: ${n} copies (max ${card.maxCopies}).`,
       );
     }

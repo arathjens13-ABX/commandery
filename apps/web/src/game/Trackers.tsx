@@ -2,7 +2,8 @@
 // and a life history per player with a small chart. All from public information in the view.
 import { useRef } from 'react';
 import { DeckStats } from './DeckStats';
-import type { GameView, PlayerId, PlayerView } from '@commandery/shared';
+import { worstCommanderDamage } from './PlayerBoard';
+import { FORMATS, type GameView, type PlayerId, type PlayerView } from '@commandery/shared';
 import { cx } from '../lib/util';
 
 /** Spells cast this turn by everyone (the storm count). */
@@ -78,7 +79,7 @@ function LifeChart({ v, h }: { v: GameView; h: LifeHistory }) {
   if (all.length < 2) return <p className="muted small">The chart fills in as life totals change.</p>;
   const maxT = Math.max(1, v.turn, ...all.map((x) => x.turn));
   const minT = Math.min(...all.map((x) => x.turn));
-  const maxL = Math.max(40, ...all.map((x) => x.life));
+  const maxL = Math.max(FORMATS[v.format].startingLife, ...all.map((x) => x.life));
   const minL = Math.min(0, ...all.map((x) => x.life));
   const X = (t: number) => L + ((t - minT) / Math.max(1, maxT + 0.9 - minT)) * (W - L - R);
   const Y = (l: number) => H - B - ((l - minL) / Math.max(1, maxL - minL)) * (H - T - B);
@@ -272,7 +273,7 @@ export function GameSummary({ v, log, history }: { v: GameView; log: readonly { 
         <tbody>
           {rows.map((r, i) => {
             const p = v.players.find((x) => x.id === r.pid)!;
-            const cmd = Math.max(0, ...Object.values(p.commanderDamageTaken));
+            const cmd = worstCommanderDamage(v, p);
             return (
               <tr key={r.pid} className={cx(p.status !== 'playing' && p.status !== 'won' && 'stats-out')}>
                 <td>

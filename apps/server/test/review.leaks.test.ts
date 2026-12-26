@@ -2,7 +2,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { ServerHandle } from '../src/server.js';
 import { TestClient, fixtureDeck, seatTable, startServer, type Msg } from './helpers.js';
-import { preconToDeck } from '../src/cards/store.js';
+import { preconToDeck } from '@commandery/shared';
 import { createServer } from '../src/server.js';
 import { silentLogger } from '../src/util.js';
 import { unpackSteps } from '@commandery/shared';

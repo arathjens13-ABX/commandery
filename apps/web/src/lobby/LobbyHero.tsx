@@ -1,4 +1,5 @@
 // Top of the lobby: the deck you are about to play, the ways to play it, and a strip of your other decks.
+import { FORMATS, preconToDeck } from '@commandery/shared';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { DeckHero } from '../components/DeckHero';
@@ -7,7 +8,6 @@ import { analyzeDeck } from '../decks/analysis';
 import { ManaCurve } from '../decks/DeckPanel';
 import { deckSize, manaCurve, toDeckList } from '../decks/deckOps';
 import { useDecks } from '../decks/deckStore';
-import { preconToDeck } from '../decks/ImportExport';
 import { useDeckAnalysis } from '../decks/useDeckAnalysis';
 import { deckColor, setLobbyTone } from '../lib/deckColor';
 import { cx } from '../lib/util';
@@ -15,15 +15,15 @@ import { DeckChooser } from './DeckBar';
 import { useDeckInfo } from './deckInfo';
 import { choosePrecon, chooseSaved, useLobbyDeck, type LobbyDeck } from './deckChoice';
 import { togglePin, usePins } from './pins';
-import { PlayControls } from './PlayModes';
+import { LobbyFormat, PlayControls } from './PlayModes';
 import { deckStrip, pinKey, type StripDeck } from './quickPlay';
 import { CommanderPortrait, identityOf, useCommanderCards } from './visuals';
 
 export function LobbyHero({ seated }: { seated?: boolean }) {
-  const { deck, preconsError } = useLobbyDeck();
+  const { deck, preconsError, format } = useLobbyDeck();
   const cards = useCommanderCards(deck?.commanders ?? []);
   const identity = identityOf(cards);
-  const list = useMemo(() => (deck ? (deck.saved ? toDeckList(deck.saved) : preconToDeck(deck.precon!)) : null), [deck]);
+  const list = useMemo(() => (deck ? (deck.saved ? toDeckList(deck.saved) : preconToDeck(deck.precon!, format)) : null), [deck, format]);
   const { lookup, validation, pending } = useDeckAnalysis(list);
   const known = useMemo(() => (list && !pending ? { avg: analyzeDeck(list, lookup).avgMv, curve: manaCurve(list, lookup) } : null), [list, lookup, pending]);
   const colored = cards.length > 0;
@@ -61,7 +61,7 @@ export function LobbyHero({ seated }: { seated?: boolean }) {
               <span>
                 <b>{size}</b> cards
               </span>
-              {known && size >= 20 && (
+              {known && size >= 20 && FORMATS[format].brackets && (
                 <span>
                   Bracket <b>{validation.bracket.bracket}</b>
                 </span>
@@ -83,6 +83,7 @@ export function LobbyHero({ seated }: { seated?: boolean }) {
           )
         }
       >
+        {!seated && <LobbyFormat />}
         {!seated && <PlayControls />}
       </DeckHero>
       <DeckStrip current={deck} settled={!!known} />
@@ -91,11 +92,11 @@ export function LobbyHero({ seated }: { seated?: boolean }) {
 }
 
 function DeckStrip({ current, settled }: { current: LobbyDeck | null; /** The deck above has all its numbers, so the others may load theirs. */ settled: boolean }) {
-  const { decks, precons } = useLobbyDeck();
+  const { decks, precons, format } = useLobbyDeck();
   const pins = usePins((s) => s.pins);
   const [open, setOpen] = useState(false);
-  const items = useMemo(() => deckStrip(decks, precons, current, 6, pins), [decks, precons, current, pins]);
-  const info = useDeckInfo(items, decks, precons, settled);
+  const items = useMemo(() => deckStrip(decks, precons, current, 6, pins, format), [decks, precons, current, pins, format]);
+  const info = useDeckInfo(items, decks, precons, format, settled);
   // starring a deck moves it, and a moved button loses the keyboard focus
   const box = useRef<HTMLDivElement>(null);
   const starred = useRef<string | null>(null);
@@ -113,6 +114,7 @@ function DeckStrip({ current, settled }: { current: LobbyDeck | null; /** The de
             <StripTile
               key={key}
               d={d}
+              onPick={() => (d.kind === 'saved' ? chooseSaved(d.id) : choosePrecon(d.id, format))}
               id={key}
               on={current?.kind === d.kind && current.id === d.id}
               pinned={pins.includes(key)}
@@ -129,16 +131,16 @@ function DeckStrip({ current, settled }: { current: LobbyDeck | null; /** The de
           All decks
         </button>
       </div>
-      {open && <DeckChooser onClose={() => setOpen(false)} />}
+      {open && <DeckChooser format={format} onClose={() => setOpen(false)} />}
     </>
   );
 }
 
-function StripTile({ d, id, on, pinned, bracket, cover, onPin }: { d: StripDeck; id: string; on: boolean; pinned: boolean; bracket?: number; cover?: string; onPin(): void }) {
+function StripTile({ d, id, on, pinned, bracket, cover, onPick, onPin }: { d: StripDeck; onPick(): void; id: string; on: boolean; pinned: boolean; bracket?: number; cover?: string; onPin(): void }) {
   const identity = identityOf(useCommanderCards(d.commanders));
   return (
     <div className={cx('ds-tile', on && 'on')}>
-      <button type="button" className="ds-deck" aria-pressed={on} title={d.name} onClick={() => (d.kind === 'saved' ? chooseSaved(d.id) : choosePrecon(d.id))}>
+      <button type="button" className="ds-deck" aria-pressed={on} title={d.name} onClick={onPick}>
         <CommanderPortrait names={cover ? [cover] : d.commanders.slice(0, 1)} size="sm" />
         <span className="ds-text">
           <span className="ds-name">{d.name}</span>

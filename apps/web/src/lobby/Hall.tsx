@@ -1,11 +1,12 @@
 // Open tables, one per row, plus the live games anyone can watch.
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import type { TableSummary } from '@commandery/shared';
+import { FORMATS, type FormatId, type TableSummary } from '@commandery/shared';
+import { PLAYABLE_FORMATS } from '../components/FormatPicker';
 import { askText } from '../components/Dialogs';
 import { cx } from '../lib/util';
 import { useLobby, useToasts } from '../net/stores';
-import { useLobbyDeck } from './deckChoice';
+import { chooseFormat, useLobbyDeck } from './deckChoice';
 import { VARIANT_INFO } from './playActions';
 import { bracketLabel, BRACKETS, call, CreateTableDialog, useBusy, type Bracket } from './PlayModes';
 import { CommanderPortrait, type SeatMark } from './visuals';
@@ -32,7 +33,7 @@ export async function joinTable(t: TableSummary, take: () => ReturnType<ReturnTy
     if (p == null) return false;
     password = p;
   }
-  return call({ t: 'joinTable', tableId: t.id, ...(list ? { deck: list } : {}), password, invite });
+  return call({ t: 'joinTable', tableId: t.id, ...(list ? { deck: list } : {}), password, invite }).then((ok) => (ok && chooseFormat(t.format), ok));
 }
 
 /** One small picture per seat: the commander sitting there, or a dashed gap for a free seat. */
@@ -45,10 +46,10 @@ function Seats({ commanders, total, label }: { commanders: string[][]; total: nu
 }
 
 function TableRow({ t }: { t: TableSummary }) {
-  const { deck, take } = useLobbyDeck();
+  const { deck, take } = useLobbyDeck(t.format);
   const busy = useBusy();
   const full = t.players.length >= t.maxPlayers;
-  const tags = [t.rated ? 'Rated' : 'Casual', t.hasPassword && 'password', t.variant && VARIANT_INFO[t.variant].name, t.format !== 'commander' && t.format].filter(Boolean);
+  const tags = [FORMATS[t.format].brackets && !t.randomDecks && bracketLabel(t.bracket), t.randomDecks && 'Random decks', t.rated ? 'Rated' : 'Casual', t.hasPassword && 'password', t.variant && VARIANT_INFO[t.variant].name].filter(Boolean);
   return (
     <li className={cx('table-row', full && 'full')}>
       <Seats commanders={t.players.map((p) => p.commanders)} total={t.maxPlayers} label={`${t.players.length} of ${t.maxPlayers} seats taken: ${t.players.map((p) => (t.randomDecks ? p.name : `${p.name} with ${p.commanders.join(' and ')}`)).join(', ')}`} />
@@ -57,11 +58,11 @@ function TableRow({ t }: { t: TableSummary }) {
         <span className="muted">Hosted by {t.host}</span>
       </span>
       <span className="tr-meta muted">
-        <span>{t.randomDecks ? 'Random decks' : bracketLabel(t.bracket)}</span>
+        <span>{FORMATS[t.format].name}</span>
         <span>{tags.join(', ')}</span>
       </span>
       <span className="tr-acts">
-        <button className="btn btn-sm" disabled={full || (!deck && !t.randomDecks) || !!busy} title={busy ?? undefined} onClick={() => void joinTable(t, take)}>
+        <button className="btn btn-sm" disabled={full || (!deck && !t.randomDecks) || !!busy} title={busy ?? (deck && !t.randomDecks ? `You play ${deck.name}` : undefined)} onClick={() => void joinTable(t, take)}>
           {full ? 'Full' : 'Join'}
         </button>
       </span>
@@ -76,12 +77,13 @@ export function Hall() {
   const [roomOnly, setRoomOnly] = useState(true);
   const [noLock, setNoLock] = useState(false);
   const [br, setBr] = useState<Bracket | 'all'>('all');
+  const [fmt, setFmt] = useState<FormatId | 'all'>('all');
   const [hosting, setHosting] = useState(false);
   const busy = useBusy();
   const open = tables.filter((t) => t.status === 'open');
   const shown = useMemo(
-    () => open.filter((t) => (!roomOnly || t.players.length < t.maxPlayers) && (!noLock || !t.hasPassword) && (br === 'all' || t.bracket === br)),
-    [open, roomOnly, noLock, br],
+    () => open.filter((t) => (!roomOnly || t.players.length < t.maxPlayers) && (!noLock || !t.hasPassword) && (fmt === 'all' || t.format === fmt) && (br === 'all' || (t.bracket === br && FORMATS[t.format].brackets))),
+    [open, roomOnly, noLock, br, fmt],
   );
   return (
     <>
@@ -95,7 +97,15 @@ export function Hall() {
             <label className="check small">
               <input type="checkbox" checked={noLock} onChange={(e) => setNoLock(e.target.checked)} /> No password
             </label>
-            <select className="input input-sm" aria-label="Bracket" value={String(br)} onChange={(e) => setBr(e.target.value === 'all' ? 'all' : e.target.value === 'null' ? null : (Number(e.target.value) as Bracket))}>
+            <select className="input input-sm" aria-label="Format" value={fmt} onChange={(e) => setFmt(e.target.value as FormatId | 'all')}>
+              <option value="all">Any format</option>
+              {PLAYABLE_FORMATS.map((f) => (
+                <option key={f.id} value={f.id}>
+                  {f.name}
+                </option>
+              ))}
+            </select>
+            <select className="input input-sm" aria-label="Bracket"  value={String(br)} onChange={(e) => setBr(e.target.value === 'all' ? 'all' : e.target.value === 'null' ? null : (Number(e.target.value) as Bracket))}>
               <option value="all">Any bracket</option>
               <option value="null">Open to all</option>
               {BRACKETS.map((b) => (
@@ -139,6 +149,7 @@ export function Hall() {
                 <span className="tr-meta muted">
                   <span>Turn {g.turn}</span>
                   <span>
+                    {g.format === 'commander' ? '' : `${FORMATS[g.format].name}, `}
                     {g.bracket ? `Bracket ${g.bracket}, ` : ''}
                     {g.rated ? 'rated' : 'casual'}
                   </span>

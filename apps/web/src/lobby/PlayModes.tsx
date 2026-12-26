@@ -1,13 +1,14 @@
 // The ways into a game: practice against bots, queue for a pod, host a table, or a random battle.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { FORMATS, GAME_VARIANTS, type FormatId, type GameVariant } from '@commandery/shared';
+import { FormatPicker, FormatSelect } from '../components/FormatPicker';
 import { Icon } from '../components/Icon';
 import { Modal } from '../components/Modal';
 import { cx } from '../lib/util';
 import { conn } from '../net/socket';
 import { useActiveGame, useLobby, useSession, useToasts } from '../net/stores';
 import { BOT_LEVEL_INFO, BotLevelPicker, useBotLevel } from './botLevel';
-import { useLobbyDeck } from './deckChoice';
+import { chooseFormat, useLobbyDeck } from './deckChoice';
 import { playVsBots, queueExplain, VARIANT_INFO } from './playActions';
 
 const variantLabel = (v: GameVariant | null) => (v ? VARIANT_INFO[v].name : 'Standard');
@@ -77,12 +78,27 @@ function Options({ label, onClose, children }: { label: string; onClose(): void;
   );
 }
 
-function Practice({ open, setOpen }: { open: boolean; setOpen(v: boolean): void }) {
-  const { deck, take } = useLobbyDeck();
-  const busy = useBusy();
+/** What you play: every format has its own decks, so this also changes the deck above the buttons. */
+export function LobbyFormat() {
+  const { format } = useLobbyDeck();
+  const queued = useLobby((s) => s.queue.queued);
+  return <FormatPicker value={format} onChange={chooseFormat} disabled={queued} />;
+}
+
+/** How many bots to play: up to the seats the format has. */
+function useBotCount(format: FormatId): [bots: number, options: number[], set: (n: number) => void] {
   const [bots, setBots] = useState(3);
+  const max = FORMATS[format].maxPlayers - 1;
+  return [Math.min(bots, max), Array.from({ length: max }, (_, i) => i + 1), setBots];
+}
+
+function Practice({ open, setOpen }: { open: boolean; setOpen(v: boolean): void }) {
+  const { deck, take, format } = useLobbyDeck();
+  const busy = useBusy();
+  const [bots, botOptions, setBots] = useBotCount(format);
   const level = useBotLevel();
-  const [variant, setVariant] = useState<GameVariant | null>(null);
+  const [variantPick, setVariant] = useState<GameVariant | null>(null);
+  const variant = FORMATS[format].variants ? variantPick : null;
   const [starting, setStarting] = useState(false);
   const close = useCallback(() => setOpen(false), [setOpen]);
   return (
@@ -106,9 +122,9 @@ function Practice({ open, setOpen }: { open: boolean; setOpen(v: boolean): void 
       </button>
       {open && (
         <Options label="Practice options" onClose={close}>
-          <Chips label="Opponents" options={[1, 2, 3]} value={bots} onChange={(v: number) => setBots(v)} disabled={starting} />
+          {botOptions.length > 1 && <Chips label="Opponents" options={botOptions} value={bots} onChange={(v: number) => setBots(v)} disabled={starting} />}
           <BotLevelPicker disabled={starting} />
-          <Chips label="Variant" options={[null, ...GAME_VARIANTS] as const} value={variant} onChange={(v) => setVariant(v as GameVariant | null)} fmt={(v) => variantLabel(v as GameVariant | null)} disabled={starting} />
+          {FORMATS[format].variants && <Chips label="Variant" options={[null, ...GAME_VARIANTS] as const} value={variant} onChange={(v) => setVariant(v as GameVariant | null)} fmt={(v) => variantLabel(v as GameVariant | null)} disabled={starting} />}
           <p className="small muted">{variant ? VARIANT_INFO[variant].blurb.replace('The host is', 'You are') : `${BOT_LEVEL_INFO[level].blurb} Practice games never touch your rating.`}</p>
         </Options>
       )}
@@ -119,7 +135,8 @@ function Practice({ open, setOpen }: { open: boolean; setOpen(v: boolean): void 
 /** Everyone gets a random ready-made deck when the game starts: against bots right away, or at a table for people. */
 function RandomBattle({ open, setOpen, onHost, onPod }: { open: boolean; setOpen(v: boolean): void; onHost(): void; onPod(): void }) {
   const busy = useBusy();
-  const [bots, setBots] = useState(3);
+  const { format } = useLobbyDeck();
+  const [bots, botOptions, setBots] = useBotCount(format);
   const [starting, setStarting] = useState(false);
   const close = useCallback(() => setOpen(false), [setOpen]);
   return (
@@ -130,14 +147,14 @@ function RandomBattle({ open, setOpen, onHost, onPod }: { open: boolean; setOpen
       {open && (
         <Options label="Random battle" onClose={close}>
           <p className="small muted">Everyone gets a random ready-made deck, and nobody knows which until the game starts. Never touches your rating.</p>
-          <Chips label="Opponents" options={[1, 2, 3]} value={bots} onChange={(v: number) => setBots(v)} disabled={starting} />
+          {botOptions.length > 1 && <Chips label="Opponents" options={botOptions} value={bots} onChange={(v: number) => setBots(v)} disabled={starting} />}
           <BotLevelPicker disabled={starting} />
           <button
             className="btn btn-primary"
             disabled={!!busy || starting}
             onClick={async () => {
               setStarting(true);
-              await playVsBots(null, bots, 'Random battle');
+              await playVsBots(null, bots, 'Random battle', undefined, format);
               setStarting(false);
             }}
           >
@@ -154,7 +171,7 @@ function RandomBattle({ open, setOpen, onHost, onPod }: { open: boolean; setOpen
             Host a table for other people
           </button>
           <button className="btn" disabled={!!busy || starting} onClick={onPod}>
-            Find a pod of other players
+            {botOptions.length > 1 ? 'Find a pod of other players' : 'Find another player'}
           </button>
         </Options>
       )}
@@ -168,22 +185,27 @@ function DecksChoice({ random, setRandom }: { random: boolean; setRandom(v: bool
 }
 
 function FindPod({ open, setOpen, pod, setPod, bracket, setBracket, random, setRandom }: { open: boolean; setOpen(v: boolean): void; pod: number; setPod(v: number): void; bracket: Bracket; setBracket(b: Bracket): void; random: boolean; setRandom(v: boolean): void }) {
-  const { deck, take } = useLobbyDeck();
+  const { deck, take, format } = useLobbyDeck();
   const busy = useBusy();
   const close = useCallback(() => setOpen(false), [setOpen]);
+  const f = FORMATS[format];
+  const duel = f.maxPlayers === 2;
+  const label = duel ? 'Find a match' : 'Find a pod';
   return (
     <div className="play-item">
       <button className="btn" disabled={!!busy} title={busy ?? undefined} aria-expanded={open} onClick={() => setOpen(!open)}>
-        Find a pod
+        {label}
       </button>
       {open && (
-        <Options label="Find a pod" onClose={close}>
-          <Chips label="Players" options={[2, 3, 4]} value={pod} onChange={(v: number) => setPod(v)} />
+        <Options label={label} onClose={close}>
+          {!duel && <Chips label="Players" options={[2, 3, 4]} value={pod} onChange={(v: number) => setPod(v)} />}
           <DecksChoice random={random} setRandom={setRandom} />
-          {!random && <Chips label="Bracket" options={[null, ...BRACKETS] as const} value={bracket} onChange={(b) => setBracket(b as Bracket)} fmt={(b) => (b === null ? 'Any' : String(b))} />}
+          {!random && f.brackets && <Chips label="Bracket" options={[null, ...BRACKETS] as const} value={bracket} onChange={(b) => setBracket(b as Bracket)} fmt={(b) => (b === null ? 'Any' : String(b))} />}
           <p className="small muted">
             {random
-              ? 'Matches you with real players who also picked random decks. Everyone is dealt a ready-made deck when the game starts. Never touches your rating.'
+              ? `Matches you with ${duel ? 'another player who' : 'real players who'} also picked random decks. Everyone is dealt a ready-made deck when the game starts. Never touches your rating.`
+              : duel
+              ? `Matches you with the first real player who is looking for a ${f.name} game. Rated if you are both signed in to an account.`
               : 'Matches you with real players. The game starts as soon as a pod with compatible decks is waiting. Rated for everyone who is signed in to an account.'}
           </p>
           <button
@@ -193,7 +215,7 @@ function FindPod({ open, setOpen, pod, setPod, bracket, setBracket, random, setR
               const list = random ? null : take();
               if (!list && !random) return;
               setOpen(false);
-              void call({ t: 'queue', format: 'commander', podSize: pod, bracket: random ? null : bracket, ...(list ? { deck: list } : { randomDecks: true }) });
+              void call({ t: 'queue', format, podSize: Math.min(pod, f.maxPlayers), bracket: random || !f.brackets ? null : bracket, ...(list ? { deck: list } : { randomDecks: true }) });
             }}
           >
             Join the queue
@@ -205,8 +227,9 @@ function FindPod({ open, setOpen, pod, setPod, bracket, setBracket, random, setR
 }
 
 function Searching({ pod, bracket }: { pod: number; bracket: Bracket }) {
-  const { deck, take } = useLobbyDeck();
+  const { deck, take, format } = useLobbyDeck();
   const queue = useLobby((s) => s.queue);
+  const duel = FORMATS[format].maxPlayers === 2;
   const random = !!queue.randomDecks;
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -221,7 +244,7 @@ function Searching({ pod, bracket }: { pod: number; bracket: Bracket }) {
           {fmtElapsed(elapsed)}
         </span>
         <p>
-          Finding a {queue.podSize ?? pod}-player {random ? 'random battle' : 'pod'}{queue.waiting != null ? `, ${queue.waiting} waiting` : ''}. {random ? 'You will be matched with the first players who also want random decks.' : queueExplain(elapsed, bracket, 60)}
+          {duel ? `Finding an opponent for ${random ? 'a random battle' : `a ${FORMATS[format].name} game`}` : `Finding a ${queue.podSize ?? pod}-player ${random ? 'random battle' : 'pod'}`}{queue.waiting != null ? `, ${queue.waiting} waiting` : ''}. {random ? `You will be matched with the first player${duel ? '' : 's'} who also want${duel ? 's' : ''} random decks.` : duel ? 'You will be matched with the first player who looks for one too.' : queueExplain(elapsed, bracket, 60)}
         </p>
       </div>
       <div className="play-row">
@@ -232,10 +255,10 @@ function Searching({ pod, bracket }: { pod: number; bracket: Bracket }) {
             const list = random ? null : take();
             if (!list && !random) return;
             await call({ t: 'unqueue' });
-            await (list ? playVsBots(list) : playVsBots(null, 3, 'Random battle'));
+            await (list ? playVsBots(list) : playVsBots(null, 3, 'Random battle', undefined, format));
           }}
         >
-          Play bots instead
+          {duel ? 'Play a bot instead' : 'Play bots instead'}
         </button>
         <button className="btn" onClick={() => conn.send({ t: 'unqueue' })}>
           Leave queue
@@ -249,30 +272,30 @@ function Searching({ pod, bracket }: { pod: number; bracket: Bracket }) {
 type Access = 'public' | 'password' | 'invite';
 
 export function CreateTableDialog({ onClose, random: startRandom = false }: { onClose(): void; /** open with random decks already picked */ random?: boolean }) {
-  const { deck, take } = useLobbyDeck();
+  const [fmt, setFmt] = useState<FormatId>(useLobbyDeck().format);
+  const { deck, take } = useLobbyDeck(fmt);
   const me = useSession((s) => s.user);
   const [title, setTitle] = useState('');
-  const [fmt, setFmt] = useState<FormatId>('commander');
-  const [seats, setSeats] = useState(4);
-  const [bracket, setBracket] = useState<Bracket>(null);
+  const [seats, setSeats] = useState(FORMATS[fmt].maxPlayers);
+  const [bracketPick, setBracket] = useState<Bracket>(null);
   const [rated, setRated] = useState(false);
-  const [randomPick, setRandom] = useState(startRandom);
-  const [variant, setVariant] = useState<GameVariant | null>(null);
+  const [random, setRandom] = useState(startRandom);
+  const [variantPick, setVariant] = useState<GameVariant | null>(null);
   const [access, setAccess] = useState<Access>('public');
   const [pw, setPw] = useState('');
-  const fmts = Object.values(FORMATS).filter((f) => f.enabled);
   const f = FORMATS[fmt];
-  const random = randomPick && fmt === 'commander'; // the ready-made decks are Commander decks
+  const variant = f.variants ? variantPick : null;
+  const bracket = f.brackets && !random ? bracketPick : null;
   const ratedBlock = random ? 'random battles are casual' : variant ? 'variant games are casual' : access !== 'public' ? 'only tables that anyone can join are rated' : !me?.registered ? 'sign in to an account first' : null;
   const seatOpts = Array.from({ length: f.maxPlayers - f.minPlayers + 1 }, (_, i) => f.minPlayers + i);
   useEffect(() => {
-    if (seats > f.maxPlayers || seats < f.minPlayers) setSeats(Math.min(f.maxPlayers, Math.max(f.minPlayers, 4)));
+    setSeats(f.maxPlayers);
   }, [fmt]); // eslint-disable-line react-hooks/exhaustive-deps
   const submit = async () => {
     const list = random ? null : take();
     if (!list && !random) return;
     if (access === 'password' && !pw) return useToasts.getState().push('Enter a password, or pick another access option.', 'error');
-    const ok = await call({ t: 'createTable', format: fmt, title: title.trim() || undefined, maxPlayers: seats, bracket: random ? null : bracket, rated: rated && !ratedBlock, password: access === 'password' ? pw : undefined, unlisted: access === 'invite', ...(list ? { deck: list } : { randomDecks: true }), ...(variant ? { variant } : {}) });
+    const ok = await call({ t: 'createTable', format: fmt, title: title.trim() || undefined, maxPlayers: seats, bracket, rated: rated && !ratedBlock, password: access === 'password' ? pw : undefined, unlisted: access === 'invite', ...(list ? { deck: list } : { randomDecks: true }), ...(variant ? { variant } : {}) });
     if (ok) onClose();
   };
   return (
@@ -286,23 +309,17 @@ export function CreateTableDialog({ onClose, random: startRandom = false }: { on
       >
         <label>
           Name
-          <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder={me ? `${me.name}'s table` : 'Casual pod'} maxLength={40} />
+          <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder={me ? `${me.name}'s table` : 'Casual table'} maxLength={40} />
         </label>
         <div className="row gap">
           <label className="grow">
             Format
-            <select className="input" value={fmt} onChange={(e) => setFmt(e.target.value as FormatId)}>
-              {fmts.map((x) => (
-                <option key={x.id} value={x.id}>
-                  {x.name}
-                </option>
-              ))}
-            </select>
+            <FormatSelect value={fmt} onChange={setFmt} />
           </label>
         </div>
-        <Chips label="Seats" options={seatOpts} value={seats} onChange={(v: number) => setSeats(v)} />
-        {fmt === 'commander' && <DecksChoice random={random} setRandom={setRandom} />}
-        {!random && <Chips label="Bracket" options={[null, ...BRACKETS] as const} value={bracket} onChange={(b) => setBracket(b as Bracket)} fmt={(b) => (b === null ? 'Any' : String(b))} />}
+        {seatOpts.length > 1 && <Chips label="Seats" options={seatOpts} value={seats} onChange={(v: number) => setSeats(v)} />}
+        <DecksChoice random={random} setRandom={setRandom} />
+        {f.brackets && !random && <Chips label="Bracket" options={[null, ...BRACKETS] as const} value={bracket} onChange={(b) => setBracket(b as Bracket)} fmt={(b) => (b === null ? 'Any' : String(b))} />}
         <fieldset className="access">
           <legend>Who can join</legend>
           {(
@@ -322,7 +339,7 @@ export function CreateTableDialog({ onClose, random: startRandom = false }: { on
           ))}
           {access === 'password' && <input className="input" type="password" placeholder="Table password" aria-label="Table password" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="off" maxLength={64} />}
         </fieldset>
-        <Chips label="Variant" options={[null, ...GAME_VARIANTS] as const} value={variant} onChange={(v) => setVariant(v as GameVariant | null)} fmt={(v) => variantLabel(v as GameVariant | null)} />
+        {f.variants && <Chips label="Variant" options={[null, ...GAME_VARIANTS] as const} value={variant} onChange={(v) => setVariant(v as GameVariant | null)} fmt={(v) => variantLabel(v as GameVariant | null)} />}
         {variant && <p className="small muted host-variant-note">{VARIANT_INFO[variant].blurb} Variant games are casual.</p>}
         <label className="row gap check">
           <input type="checkbox" checked={rated && !ratedBlock} disabled={!!ratedBlock} onChange={(e) => setRated(e.target.checked)} /> Rated game ({ratedBlock ?? 'counts for the ladder; adding a bot makes it casual'})
@@ -332,7 +349,7 @@ export function CreateTableDialog({ onClose, random: startRandom = false }: { on
             'Everyone, bots included, gets a random ready-made deck when the game starts. A rematch deals new ones. Random battles are casual.'
           ) : (
             <>
-              You sit down with <strong>{deck?.name ?? 'no deck'}</strong>. Change it at the top of the lobby.
+              You sit down with <strong>{deck?.name ?? 'no deck'}</strong>. You can still change it at the table.
             </>
           )}
         </div>
@@ -365,7 +382,7 @@ export function PlayControls() {
     <div className="play-row">
       <Practice open={open === 'practice'} setOpen={toggle('practice')} />
       <FindPod open={open === 'pod'} setOpen={toggle('pod')} pod={pod} setPod={setPod} bracket={bracket} setBracket={setBracket} random={randomPod} setRandom={setRandomPod} />
-      <button className="btn" disabled={!deck || !!busy} title={busy ?? 'Pick the seats, bracket and rules, then send friends the invite link'} onClick={() => setOpen('host')}>
+      <button className="btn" disabled={!deck || !!busy} title={busy ?? 'Pick the format and rules, then send friends the invite link'} onClick={() => setOpen('host')}>
         Host a table
       </button>
       <RandomBattle open={open === 'random'} setOpen={toggle('random')} onHost={() => setOpen('hostRandom')} onPod={() => { setRandomPod(true); setOpen('pod'); }} />

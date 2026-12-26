@@ -2,7 +2,7 @@
 // the monarch / initiative changing hands, day and night, the city's blessing, a player leaving the game,
 // counters on permanents and power/toughness changes. Each becomes a beat for the same queue as hits
 // (HitFx), found by comparing two views.
-import type { GameView, ObjectId, PlayerId } from '@commandery/shared';
+import { FORMATS, type GameView, type ObjectId, type PlayerId } from '@commandery/shared';
 import { counterInfo, counterName } from './readability';
 
 /** What a beat looks like: decides colour and the little extras (bubbles for poison, a crown flight ...). */
@@ -41,9 +41,10 @@ export function effectsBetween(prev: GameView | null, next: GameView): EffectBea
       if (!d || key.toLowerCase() === 'poison') continue;
       out.push({ kind: 'player', player: p.id, text: `${signed(d)} ${counterName(key).toLowerCase()}`, tone: playerCounterTone(key), anchor: 'counters' });
     }
-    for (const [key, n] of Object.entries(p.commanderDamageTaken)) {
+    const lethal = FORMATS[next.format].commanderDamageLethal;
+    for (const [key, n] of lethal ? Object.entries(p.commanderDamageTaken) : []) {
       const was = b.commanderDamageTaken[key] ?? 0;
-      if (n > was) out.push({ kind: 'player', player: p.id, text: `Commander damage ${n}/21`, tone: 'cmdr' });
+      if (n > was) out.push({ kind: 'player', player: p.id, text: `Commander damage ${n}/${lethal}`, tone: 'cmdr' });
     }
     if (p.hasCityBlessing && !b.hasCityBlessing) out.push({ kind: 'player', player: p.id, text: "City's blessing", tone: 'blessing' });
     if (p.status !== 'playing' && b.status === 'playing') out.push({ kind: 'player', player: p.id, text: p.status === 'won' ? 'Wins the game' : p.status === 'conceded' ? 'Concedes' : 'Out of the game', tone: 'out' });

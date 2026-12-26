@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import type { ClientCard, Color } from '@commandery/shared';
+import { bannedAsCommander, FORMATS, legalityIn, type ClientCard, type Color, type FormatId } from '@commandery/shared';
 import { EMPTY_QUERY, SYNTAX_HELP, type ColorMode, type SearchQuery, type SortKey } from '../cards/search';
 import { useCardDb, useCardSearch } from '../cards/useSearch';
 import { cx } from '../lib/util';
@@ -19,16 +19,16 @@ const TYPES = ['creature', 'instant', 'sorcery', 'artifact', 'enchantment', 'pla
 const RARITIES = ['common', 'uncommon', 'rare', 'mythic'];
 const COLORS: Color[] = ['W', 'U', 'B', 'R', 'G'];
 
-export function LegalityBadge({ card }: { card: ClientCard }) {
-  const l = card.legal.commander;
+export function LegalityBadge({ card, format }: { card: ClientCard; format: FormatId }) {
+  const l = legalityIn(card, format);
   return (
-    <span className={`badge legal-${l}`} title={`Commander: ${l.replace('_', ' ')}`}>
+    <span className={`badge legal-${l}`} title={`${FORMATS[format].name}: ${l.replace('_', ' ')}`}>
       {l === 'legal' ? 'legal' : l === 'banned' ? 'banned' : 'not legal'}
     </span>
   );
 }
 
-export function CardRow({ card, actions, onClick, selected, inDeck, id }: { card: ClientCard; actions?: ReactNode; onClick?: () => void; selected?: boolean; inDeck?: number; id?: string }) {
+export function CardRow({ card, actions, onClick, selected, inDeck, id, format }: { card: ClientCard; format: FormatId; actions?: ReactNode; onClick?: () => void; selected?: boolean; inDeck?: number; id?: string }) {
   return (
     <div id={id} role="option" aria-selected={!!selected} className={cx('card-row', selected && 'on')} {...deckHover(displayFromClient(card))} onClick={onClick}>
       <span className="cr-name">{card.name}</span>
@@ -36,7 +36,7 @@ export function CardRow({ card, actions, onClick, selected, inDeck, id }: { card
       <ManaCost cost={card.faces[0]?.manaCost} size="sm" />
       <span className="cr-type muted small">{card.faces[0]?.typeLine}</span>
       {card.gameChanger && <span className="badge badge-gold" title="Game Changer">GC</span>}
-      {card.legal.commander !== 'legal' && <LegalityBadge card={card} />}
+      {legalityIn(card, format) !== 'legal' && <LegalityBadge card={card} format={format} />}
       <SupportBadge level={card.support} compact />
       <span className="cr-actions" onClick={(e) => e.stopPropagation()}>
         {actions}
@@ -69,6 +69,7 @@ export function CardSearch({
   deckCount,
   onCommander,
   needsCommander,
+  format = 'commander',
 }: {
   actions?: (c: ClientCard) => ReactNode;
   onPick?: (c: ClientCard) => void;
@@ -85,6 +86,8 @@ export function CardSearch({
   onCommander?: (c: ClientCard) => void;
   /** The deck has no commander yet: show only commander-eligible cards with a "Choose a commander" step. */
   needsCommander?: boolean;
+  /** Format of the deck: whose banlist counts. */
+  format?: FormatId;
 }) {
   const [q, setQ] = useState<SearchQuery>(() => ({ ...EMPTY_QUERY, ...defaultQuery, ...loadJSONSafe<Partial<SearchQuery>>(storageKey, {}), text: '' }));
   const [more, setMore] = useState(false);
@@ -94,11 +97,12 @@ export function CardSearch({
   useEffect(() => setShowAll(false), [needsCommander]);
   const limitId = useId_ && identity != null;
   const stepActive = !!needsCommander && !showAll;
-  const base: SearchQuery = limitId ? { ...q, colors: identity!, colorMode: 'within' } : q;
+  const own: SearchQuery = { ...q, format, gameChanger: q.gameChanger && FORMATS[format].brackets };
+  const base: SearchQuery = limitId ? { ...own, colors: identity!, colorMode: 'within' } : own;
   const eff: SearchQuery = stepActive ? { ...base, commanderOnly: true } : base;
   const { cards, total, loading, loadMore, hasMore, hints, suggestions } = useCardSearch(eff);
   // how many results the colour-identity limit is hiding (same query without it)
-  const wide = useCardSearch(stepActive ? { ...q, commanderOnly: true } : q, 1, limitId && q.text.trim().length > 0);
+  const wide = useCardSearch(stepActive ? { ...own, commanderOnly: true } : own, 1, limitId && q.text.trim().length > 0);
   const hidden = limitId && q.text.trim().length > 0 && !wide.loading ? Math.max(0, wide.total - total) : 0;
   const [nav, setNav] = useState<NavState>(NAV_INITIAL);
   useEffect(() => setNav(NAV_INITIAL), [q.text, total, grid, useId_]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -136,8 +140,8 @@ export function CardSearch({
       const c = cards[a.index];
       if (!c) return;
       if (a.kind === 'add') onPick?.(c);
-      else if (c.canBeCommander) onCommander?.(c);
-      else useToastsPush(`${c.name} cannot be a commander`);
+      else if (c.canBeCommander && !bannedAsCommander(c, format)) onCommander?.(c);
+      else useToastsPush(`${c.name} ${c.canBeCommander ? `is banned as a commander in ${FORMATS[format].name}` : 'cannot be a commander'}`);
     }
   };
   useEffect(() => {
@@ -207,14 +211,14 @@ export function CardSearch({
           </label>
         )}
         <label className="row gap small">
-          <input type="checkbox" checked={q.legalOnly} onChange={(e) => upd({ legalOnly: e.target.checked })} /> Commander legal
+          <input type="checkbox" checked={q.legalOnly} onChange={(e) => upd({ legalOnly: e.target.checked })} /> {format === 'commander' ? 'Commander legal' : `Legal in ${FORMATS[format].name}`}
         </label>
         <label className="row gap small">
           <input type="checkbox" checked={q.commanderOnly || stepActive} disabled={stepActive} onChange={(e) => upd({ commanderOnly: e.target.checked })} /> Can be commander
         </label>
-        <label className="row gap small">
+        {FORMATS[format].brackets && <label className="row gap small">
           <input type="checkbox" checked={q.gameChanger} onChange={(e) => upd({ gameChanger: e.target.checked })} /> Game Changer
-        </label>
+        </label>}
       </div>
       {more && (
         <div className="filters filters-more">
@@ -317,7 +321,7 @@ export function CardSearch({
               </div>
             </div>
           ) : (
-            <CardRow key={c.id} id={optId(c)} card={c} selected={nav.active === i} onClick={() => (touch ? openSheet(c) : onPick?.(c))} actions={actions?.(c)} inDeck={deckCount?.(c)} />
+            <CardRow format={format} key={c.id} id={optId(c)} card={c} selected={nav.active === i} onClick={() => (touch ? openSheet(c) : onPick?.(c))} actions={actions?.(c)} inDeck={deckCount?.(c)} />
           ),
         )}
         {hasMore && (

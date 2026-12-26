@@ -2,7 +2,7 @@
 // the game offers the cast, and otherwise the reason it has to wait. The place stays when the commander leaves the command zone,
 // so the board beside it never shifts.
 import { useLayoutEffect, useRef } from 'react';
-import type { CommanderState, GameView, PlayerView, ZoneName } from '@commandery/shared';
+import { FORMATS, type CommanderState, type GameView, type PlayerView, type ZoneName } from '@commandery/shared';
 import { ManaCost } from '../components/ManaCost';
 import { symbolWords } from '../lib/mana';
 import { useSettings } from '../lib/settings';
@@ -17,6 +17,7 @@ const WHERE: Record<ZoneName, string> = {
 /** What the game lets you do with this commander from the command zone right now, and if it can't be cast, why not. */
 export function commanderNow(v: GameView, pid: string, c: CommanderState): { can: 'cast' | 'use' | null; why: string | null } {
   if (v.you !== pid || c.zone !== 'command' || v.status === 'finished') return { can: null, why: null };
+  if (c.locked) return { can: null, why: 'Your other commander was cast first' };
   const d = v.pending?.mine ? v.pending.decision : undefined;
   const mine = d?.kind === 'priority' ? d.actions.filter((a) => 'card' in a && a.card === c.objectId && !('affordable' in a && a.affordable === false)) : [];
   if (mine.some((a) => a.type === 'cast')) return { can: 'cast', why: null };
@@ -36,9 +37,9 @@ function One({ p, c }: { p: PlayerView; c: CommanderState }) {
   const here = c.zone === 'command' && !!o;
   const { can, why } = commanderNow(g.view, p.id, c);
   const verb = can === 'cast' ? 'Cast' : 'Use';
-  const cost = c.cost ?? (o?.manaCost ? `${o.manaCost}${c.tax ? `{${c.tax}}` : ''}` : '');
+  const cost = c.locked ? '' : c.cost ?? (o?.manaCost ? `${o.manaCost}${c.tax ? `{${c.tax}}` : ''}` : '');
   return (
-    <div className={cx('cz-one', can && !g.readOnly && 'cz-ready', !here && 'cz-away')} data-commander={c.key}>
+    <div className={cx('cz-one', can && !g.readOnly && 'cz-ready', !here && 'cz-away', c.locked && 'cz-locked')} data-commander={c.key}>
       {here ? (
         <CardTile id={o.id} size="sm" variant={textOnly ? 'chip' : 'card'} extraClass="cmd-tile" />
       ) : (
@@ -66,14 +67,18 @@ const UNDER = 76;
 /** `row`: the card beside its cost and button, at a fixed size (phones). Otherwise the card takes the height the seat has. */
 export function CommandSpot({ p, row = false }: { p: PlayerView; row?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
+  const g = useGame();
   const n = p.commanders.length;
+  // said before the first cast, because it cannot be taken back
+  const choose = n > 1 && !!FORMATS[g.view.format].oneCommanderFromZone && g.you === p.id && p.commanders.every((c) => !c.timesCastFromCommandZone);
+  const under = UNDER + (choose ? 34 : 0);
   useLayoutEffect(() => {
     const el = ref.current;
     const seat = el?.parentElement;
     if (!el || !seat || row) return;
     const fit = () => {
       const across = seat.clientWidth * (n > 1 ? 0.12 : 0.17);
-      const w = Math.round(Math.max(48, Math.min(170, across, (el.clientHeight - UNDER) / 1.4)));
+      const w = Math.round(Math.max(48, Math.min(170, across, (el.clientHeight - under) / 1.4)));
       el.style.setProperty('--sw', `${w}px`);
       el.style.setProperty('--sh', `${Math.round(w * 1.4)}px`);
     };
@@ -81,11 +86,12 @@ export function CommandSpot({ p, row = false }: { p: PlayerView; row?: boolean }
     const ro = new ResizeObserver(fit);
     ro.observe(seat); // not the spot itself: its width follows the card, so it would set itself off again
     return () => ro.disconnect();
-  }, [n, row]);
+  }, [n, row, under]);
   if (!n) return null;
   return (
     <div className={cx('cz', row && 'cz-row')} ref={ref} role="group" aria-label="Command zone">
       {p.commanders.map((c) => <One key={c.key} p={p} c={c} />)}
+      {choose && <p className="cz-choose">Only the first one you cast can be cast from here this game.</p>}
     </div>
   );
 }

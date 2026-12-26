@@ -1,20 +1,20 @@
-// Seeded bot-vs-bot soak test: `npm run soak -w @commandery/engine -- 50 [seed]`
+// Seeded bot-vs-bot soak test: `npm run soak -w @commandery/engine -- 50 [seed]`; FORMAT=duel-commander plays Duel Commander
 import type { PlayerId } from '@commandery/shared';
 import { FORMATS, DEFAULT_STOPS } from '@commandery/shared';
 import { createGame, replayGame } from '../game.js';
 import type { GameImpl } from '../game.js';
 import { botRespond } from '../bot.js';
 import { nextU32, seedFromString } from '../rng.js';
-import { probeCancel, checkInvariants, loadDbSync, loadPrecons, seatFromPrecon } from './shared.js';
+import { probeCancel, checkInvariants, loadDbSync, loadPrecons, seatFromPrecon, toolFormat } from './shared.js';
 
 const N = parseInt(process.argv[2] ?? '50', 10);
 const BASE = process.argv[3] ?? 'soak';
 const TURN_CAP = 40;
 const TOP = parseInt(process.env.SOAK_TOP ?? '0', 10); // SOAK_TOP=40 lists more no-ops / manual fallbacks
-void FORMATS;
 
 const db = loadDbSync();
-const precons = loadPrecons();
+const format = toolFormat();
+const precons = loadPrecons(format);
 const rngState = seedFromString(BASE);
 function pick(n: number): number { return nextU32(rngState) % n; }
 
@@ -40,14 +40,14 @@ function probeCancelHere(game: GameImpl, player: PlayerId, depth: number): boole
 }
 
 for (let i = 0; i < N; i++) {
-  const np = 2 + pick(3);
+  const np = 2 + pick(FORMATS[format].maxPlayers - 1);
   const seats = [] as NonNullable<ReturnType<typeof seatFromPrecon>>[];
   while (seats.length < np) {
     const s = seatFromPrecon(db, precons[pick(precons.length)], `p${seats.length + 1}`);
     if (s) seats.push(s);
   }
   const cfg = {
-    gameId: `soak-${i}`, format: 'commander' as const, seed: `${BASE}-${i}-` + 'ab'.repeat(16), rated: false, seats, randomizeFirst: true, cards: db,
+    gameId: `soak-${i}`, format, seed: `${BASE}-${i}-` + 'ab'.repeat(16), rated: false, seats, randomizeFirst: true, cards: db,
   };
   let game: GameImpl | null = null;
   try {

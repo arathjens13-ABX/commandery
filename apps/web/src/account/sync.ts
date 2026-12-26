@@ -11,7 +11,7 @@ import { applySavedSettings, DEVICE_SETTINGS, useSettings, type SettingsData } f
 import { fromOtherTab, getItem, loadJSON, removeItem, saveJSON, setItem } from '../lib/storage';
 import { plural } from '../lib/util';
 import { botLevel, setBotLevel, useBotLevelStore } from '../lobby/botLevel';
-import { setDeckChoice, useDeckChoice } from '../lobby/deckChoice';
+import { NO_CHOICE, readFormat, readPick, setDeckChoice, useDeckChoice } from '../lobby/deckChoice';
 import { setPins, usePins } from '../lobby/pins';
 import { conn, type OutMsg } from '../net/socket';
 import { useLobby, useSession, useToasts } from '../net/stores';
@@ -101,8 +101,9 @@ function snapshot(): Map<string, Item> {
   const { set: _set, ...settings } = useSettings.getState();
   for (const [k, v] of Object.entries(settings)) if (!DEVICE_SETTINGS.includes(k as keyof SettingsData)) put(`set:${k}`, v);
   put('pins', usePins.getState().pins);
-  const { kind, savedId, preconId } = useDeckChoice.getState();
-  put('choice', { kind, savedId, preconId });
+  const { kind, savedId, preconId, format, duel } = useDeckChoice.getState();
+  // the Duel Commander half only once it is used, so nothing looks edited for everyone else
+  put('choice', { kind, savedId, preconId, ...(format !== 'commander' || duel.kind ? { format, duel } : {}) });
   put('bots', botLevel());
   return out;
 }
@@ -311,7 +312,8 @@ function putIn(l: Link, incoming: Map<string, SaveItem>): void {
       delete l.items[`deck:${twin.id}`];
       setPins([...new Set(usePins.getState().pins.map((p) => (p === `saved:${twin.id}` ? `saved:${id}` : p)))]);
       const c = useDeckChoice.getState();
-      if (c.savedId === twin.id) setDeckChoice({ ...c, savedId: id });
+      const moved = <T extends { savedId: string | null }>(p: T): T => (p.savedId === twin.id ? { ...p, savedId: id } : p);
+      if (c.savedId === twin.id || c.duel.savedId === twin.id) setDeckChoice({ ...moved(c), duel: moved(c.duel) });
     }
     if (decks.length || drop.size) applySavedDecks(decks, drop);
 
@@ -325,11 +327,8 @@ function putIn(l: Link, incoming: Map<string, SaveItem>): void {
       union = all.length > theirs.length;
       setPins(all);
     }
-    const c = incoming.get('choice')?.data as Partial<Record<'kind' | 'savedId' | 'preconId', unknown>> | null | undefined;
-    if (c) {
-      const id = (v: unknown) => (typeof v === 'string' ? v : null);
-      setDeckChoice({ kind: c.kind === 'saved' || c.kind === 'precon' ? c.kind : null, savedId: id(c.savedId), preconId: id(c.preconId) });
-    }
+    const c = incoming.get('choice')?.data as { format?: unknown; duel?: unknown } | null | undefined;
+    if (c) setDeckChoice({ ...readPick(c), format: readFormat(c.format), duel: readPick(c.duel) });
     const level = incoming.get('bots')?.data as BotLevel | undefined;
     if (level && BOT_LEVELS.includes(level)) setBotLevel(level);
   });
@@ -364,7 +363,7 @@ function onWelcome(user: UserInfo): void {
       quietly(() => {
         applySavedDecks([], safe);
         setPins([]);
-        setDeckChoice({ kind: null, savedId: null, preconId: null });
+        setDeckChoice(NO_CHOICE);
       });
     }
     l = null;
@@ -404,7 +403,7 @@ async function leave(msg: OutMsg, keepDecks: boolean): Promise<void> {
       quietly(() => {
         applySavedDecks([], new Set(useDecks.getState().decks.map((d) => d.id)));
         setPins([]);
-        setDeckChoice({ kind: null, savedId: null, preconId: null });
+        setDeckChoice(NO_CHOICE);
       });
     useLobby.setState({ pms: {}, unreadPm: {} });
   } finally {

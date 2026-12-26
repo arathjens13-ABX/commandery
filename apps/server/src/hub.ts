@@ -2,13 +2,12 @@
 import type { IncomingMessage } from 'node:http';
 import type { WebSocket } from 'ws';
 import {
-  BOT_LEVELS, FORMATS, GAME_VARIANTS, LADDER_KINDS, REPORT_NOTE_MAX, ladderKind, rankOf, type BotLevel, type GameVariant, type ClientMsg, type DeckList, type FormatId, type GameInput, type GameSummary,
+  BOT_LEVELS, FORMATS, GAME_VARIANTS, preconToDeck, LADDER_KINDS, REPORT_NOTE_MAX, ladderKind, rankOf, type BotLevel, type GameVariant, type ClientMsg, type DeckList, type FormatId, type GameInput, type GameSummary,
   type ServerMsg, type TableSummary, type UserInfo, type FinishedGame, type GameView, type PreconDeck, type RankId, type ReplayNotes, type ReplayStep, packStep,
 } from '@commandery/shared';
 import type { Config } from './config.js';
 import type { Db, LiveGameRow, StoredSeat } from './db.js';
 import type { CardStore } from './cards/store.js';
-import { preconToDeck } from './cards/store.js';
 import type { EngineAdapter } from './engine/adapter.js';
 import { applyRecorded } from './engine/adapter.js';
 import { GameRoom, replayConfigFor, replayable, type RoomDeps, type RoomSeat } from './gameRoom.js';
@@ -774,7 +773,7 @@ export class Hub {
     if (!isObj(raw)) return 'Deck is required.';
     const format = raw.format;
     if (typeof format !== 'string' || !(format in FORMATS)) return 'Unknown deck format.';
-    if (expectFormat && format !== expectFormat) return `Deck format must be ${expectFormat}.`;
+    if (expectFormat && format !== expectFormat) return `This needs a ${FORMATS[expectFormat].name} deck.`;
     if (!Array.isArray(raw.commanders) || !Array.isArray(raw.cards)) return 'Malformed deck.';
     if (raw.commanders.length + raw.cards.length > 200) return 'Deck has too many lines (max 200).';
     if (raw.commanders.length > 4) return 'Too many commanders.';
@@ -949,12 +948,12 @@ export class Hub {
     if (typeof m.rated !== 'boolean') return this.err(c, m, 'invalid', 'rated must be a boolean.');
     if (m.password !== undefined && (typeof m.password !== 'string' || m.password.length > 64)) return this.err(c, m, 'invalid', 'Invalid password.');
     if (m.variant !== undefined && !GAME_VARIANTS.includes(m.variant)) return this.err(c, m, 'invalid', 'Unknown variant.');
+    if (m.variant && !fmt.variants) return this.err(c, m, 'invalid', `${fmt.name} is played without Planechase or Archenemy.`);
     if (m.variant && m.rated) return this.err(c, m, 'invalid', 'Planechase and Archenemy tables are casual (unrated).');
     // People who can choose exactly whom they play could trade wins, so only tables open to anyone are rated.
     if (m.rated && (m.password || m.unlisted || m.practice)) return this.err(c, m, 'invalid', 'Private tables are casual (unrated). Only tables that anyone can join are rated.');
     const random = m.randomDecks === true;
     if (random && m.rated) return this.err(c, m, 'invalid', 'Random battles are casual (unrated).');
-    if (random && m.format !== 'commander') return this.err(c, m, 'invalid', 'Random battles are played with Commander decks.');
     const deck = random ? undealt(m.format) : this.checkDeck(c, m, m.deck, m.format);
     if (!deck) return;
     const title = typeof m.title === 'string' ? cleanText(m.title).slice(0, 40) : '';
@@ -963,7 +962,7 @@ export class Hub {
     if (this.busyReason(u)) return this.err(c, m, 'illegal', 'You are busy.');
     const t: Table = {
       id: `t${randHex(4)}`, format: m.format, title: title || `${u.name}'s table`, host: u.id, maxPlayers: m.maxPlayers,
-      bracket: random ? null : (m.bracket as Bracket), rated: m.rated, passwordHash, status: 'open', rematch: false, createdAt: Date.now(), invite: randHex(5), unlisted: m.unlisted === true && !m.practice ? true : undefined, practice: m.practice === true && !passwordHash ? true : undefined, variant: m.variant, randomDecks: random || undefined,
+      bracket: random || !fmt.brackets ? null : (m.bracket as Bracket), rated: m.rated, passwordHash, status: 'open', rematch: false, createdAt: Date.now(), invite: randHex(5), unlisted: m.unlisted === true && !m.practice ? true : undefined, practice: m.practice === true && !passwordHash ? true : undefined, variant: m.variant, randomDecks: random || undefined,
       seats: [{ id: u.id, name: u.name, ready: false, bot: false, deck }],
     };
     this.tables.set(t.id, t);
@@ -1081,12 +1080,14 @@ export class Hub {
     if (m.preconId !== undefined && !precon) return this.err(c, m, 'not_found', 'Unknown precon.');
     if (precon && t.randomDecks) return this.err(c, m, 'illegal', 'This table deals random decks when the game starts.');
     if (!precon && !t.randomDecks) {
-      const pool = this.store.botPrecons();
+      const pool = this.store.botPrecons(t.format);
       if (pool.length === 0) return this.err(c, m, 'internal', 'No bot decks available.');
       precon = pick(pool);
     }
+    const deck = precon ? preconToDeck(precon, t.format) : undealt(t.format);
+    if (!deck) return this.err(c, m, 'illegal', `${precon!.name} cannot be played in ${FORMATS[t.format].name}: its commander is banned there.`);
     const n = t.seats.filter((s) => s.bot).length + 1;
-    t.seats.push({ id: `b_${randHex(4)}`, name: `Bot ${n}`, ready: true, bot: true, level: m.level ?? 'normal', deck: precon ? preconToDeck(precon, t.format) : undealt(t.format), preconId: precon?.id });
+    t.seats.push({ id: `b_${randHex(4)}`, name: `Bot ${n}`, ready: true, bot: true, level: m.level ?? 'normal', deck, preconId: precon?.id });
     t.rated = false;
     this.pushTable(t, { c, m });
   }
@@ -1120,18 +1121,19 @@ export class Hub {
   /** Gives every seat of a random battle a different ready-made deck, no two with the same commanders. */
   private deal(seats: { deck: DeckList; preconId?: string }[], format: FormatId): void {
     const taken = new Set<string>();
-    const decks: PreconDeck[] = [];
-    const pool = shuffle(this.store.botPrecons());
+    const decks: { id: string; deck: DeckList }[] = [];
+    const pool = shuffle(this.store.botPrecons(format));
     for (const p of pool) {
-      const key = this.store.commanderNames(preconToDeck(p, format)).sort().join('|');
-      if (taken.has(key)) continue;
+      const deck = preconToDeck(p, format);
+      const key = deck && this.store.commanderNames(deck).sort().join('|');
+      if (!key || taken.has(key)) continue;
       taken.add(key);
-      if (decks.push(p) === seats.length) break;
+      if (decks.push({ id: p.id, deck }) === seats.length) break;
     }
     if (!decks.length) throw new Error('no ready-made decks to deal');
     seats.forEach((s, i) => {
       const p = decks[i % decks.length]!; // repeats only if the site has fewer decks than seats
-      s.deck = preconToDeck(p, format);
+      s.deck = p.deck;
       s.preconId = p.id;
     });
   }
@@ -1301,10 +1303,9 @@ export class Hub {
     if (!isInt(m.podSize) || m.podSize < fmt.minPlayers || m.podSize > fmt.maxPlayers) return this.err(c, m, 'invalid', 'Invalid pod size.');
     if (m.bracket !== null && ![1, 2, 3, 4, 5].includes(m.bracket as number)) return this.err(c, m, 'invalid', 'Bracket must be 1-5 or null.');
     const random = m.randomDecks === true;
-    if (random && m.format !== 'commander') return this.err(c, m, 'invalid', 'Random battles are played with Commander decks.');
     const deck = random ? undealt(m.format) : this.checkDeck(c, m, m.deck, m.format);
     if (!deck) return;
-    const q: QueueEntry = { userId: u.id, format: m.format, podSize: m.podSize, bracket: random ? null : (m.bracket as Bracket), deck, since: Date.now(), randomDecks: random || undefined };
+    const q: QueueEntry = { userId: u.id, format: m.format, podSize: m.podSize, bracket: random || !fmt.brackets ? null : (m.bracket as Bracket), deck, since: Date.now(), randomDecks: random || undefined };
     u.queue = q;
     this.queue.push(q);
     this.reply(c, m, this.queueStatusMsg(q));

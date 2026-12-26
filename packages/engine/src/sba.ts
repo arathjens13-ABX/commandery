@@ -66,7 +66,7 @@ export function* performSBA(g: G): Gen<boolean> {
     }
     // ---- players (704.5a-c, 704.5u/903.10a)
     const losing = new Map<PlayerId, string>();
-    const limit = FORMATS[g.s.format].commanderDamageLethal;
+    const limit = FORMATS[g.s.format].commanderDamageLethal || Infinity;
     for (const p of g.alivePlayers()) {
       if (p.life <= 0) losing.set(p.id, 'life total 0 or less');
       else if (p.triedDrawEmpty) losing.set(p.id, 'drew from an empty library');

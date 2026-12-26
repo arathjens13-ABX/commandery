@@ -14,7 +14,7 @@ export interface NewGameOpts {
   format?: 'commander' | 'duel-commander';
   seed?: string;
   rated?: boolean;
-  commanders?: (string | undefined)[];
+  commanders?: (string | string[] | undefined)[];
   /** Replace the top of each library (index 0 = top) with these named cards, per player id. */
   top?: Record<string, string[]>;
   keep?: boolean;
@@ -25,10 +25,10 @@ export interface NewGameOpts {
 
 export const SEED = 'c0ffee00c0ffee00c0ffee00c0ffee00';
 
-export function seat(i: number, commander?: string, libSize = 40): SeatConfig {
+export function seat(i: number, commander?: string | string[], libSize = 40): SeatConfig {
   const filler = ['Forest', 'Mountain', 'Plains', 'Island', 'Swamp'];
   const library = Array.from({ length: libSize }, (_, k) => card(filler[(k + i) % 5]));
-  return { id: `p${i + 1}`, name: `P${i + 1}`, commanders: [card(commander ?? 'Isamaru, Hound of Konda')], library };
+  return { id: `p${i + 1}`, name: `P${i + 1}`, commanders: [commander ?? 'Isamaru, Hound of Konda'].flat().map(card), library };
 }
 
 export function newGame(o: NewGameOpts = {}): GameImpl {

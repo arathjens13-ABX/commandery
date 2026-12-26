@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { normalizeName, slugify } from '@commandery/shared';
+import { createCardLookup, legalVersion, normalizeName, slugify } from '@commandery/shared';
 import type {
   BracketData,
   CardDef,
@@ -26,6 +26,7 @@ import {
   type RawCard,
   type RawFace,
 } from './script.js';
+import { DUEL_BANLIST_DATE, DUEL_BANNED, DUEL_BANNED_AS_COMMANDER, DUEL_BANNED_OTHER } from './duelCommander.js';
 import { fillTokenImages } from './tokenArt.js';
 import { isPaperLegalPrinting, loadEditions, pickImagePrinting, rankTokenImages, rarityOf, type Printing } from './editions.js';
 
@@ -248,11 +249,10 @@ function main(): void {
     }
   }
   const cmdFmt = parseFormat('Commander.txt');
-  const duelFmt = parseFormat('DuelCommander.txt');
   const brackets: BracketData = { gameChangers, massLandDenial: mld, extraTurns, chainedExtraTurns: chained, combos };
   const banlists: FormatBanlists = {
     commander: { banned: cmdFmt.Banned ?? [] },
-    duelCommander: { banned: duelFmt.Banned ?? [], bannedAsCommander: duelFmt.BannedAsCommander ?? [] },
+    duelCommander: { banned: [...DUEL_BANNED, ...DUEL_BANNED_OTHER].sort((a, b) => a.localeCompare(b)), bannedAsCommander: DUEL_BANNED_AS_COMMANDER, updated: DUEL_BANLIST_DATE },
   };
   const setOf = (xs: string[]) => new Set(xs.map(normalizeName));
   const gcSet = setOf(gameChangers);
@@ -492,6 +492,11 @@ function main(): void {
 
   // ---- write
   const clients = kept.map(toClient);
+  const lookup = createCardLookup(clients);
+  for (const p of precons) {
+    const v = legalVersion({ name: p.name, format: 'commander', commanders: p.commanders, cards: p.cards }, 'duel-commander', lookup);
+    if (!v.left.length) p.duelSwaps = v.swaps;
+  }
   const sizes: Record<string, number> = {};
   sizes['cards.full.json'] = writeJson('cards.full.json', kept);
   sizes['cards.client.json'] = writeJson('cards.client.json', clients);

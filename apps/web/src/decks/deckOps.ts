@@ -61,7 +61,7 @@ export function sameDeck(a: DeckList, b: DeckList): boolean {
     for (const c of d.cards) counts.set(key(c.name), (counts.get(key(c.name)) ?? 0) + c.count);
     return JSON.stringify([d.commanders.map(key).sort(), [...counts].sort(([x], [y]) => (x < y ? -1 : 1))]);
   };
-  return list(a) === list(b);
+  return a.format === b.format && list(a) === list(b);
 }
 
 export function countOf(d: DeckList, name: string): number {

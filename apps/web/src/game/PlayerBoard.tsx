@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { GameView, LegalAction, PlayerView } from '@commandery/shared';
+import { FORMATS, type GameView, type LegalAction, type PlayerView } from '@commandery/shared';
 import { contextTrigger } from '../components/Dialogs';
 import { Modal } from '../components/Modal';
 import { cx, fmtClock } from '../lib/util';
@@ -15,6 +15,9 @@ import { counterName } from './readability';
 import { CommandSpot } from './CommandSpot';
 
 const MANA_KEYS = ['W', 'U', 'B', 'R', 'G', 'C'] as const;
+
+/** The most damage a player took from one commander; null in formats where it does not matter. */
+export const worstCommanderDamage = (v: GameView, p: PlayerView): number | null => (FORMATS[v.format].commanderDamageLethal ? Math.max(0, ...Object.values(p.commanderDamageTaken)) : null);
 
 /** Opposing commanders that can deal commander damage to `p`, with their damage so far and current power. */
 export function commanderThreats(v: GameView, p: PlayerView): { key: string; name: string; owner: string; dealt: number; power: number | null }[] {
@@ -123,7 +126,7 @@ export function PlayerBoard({ p, pos, summary = false }: { p: PlayerView; pos: s
   const hasPriority = v.priorityPlayer === p.id;
   const hl = g.playerHl[p.id];
   const clk = g.clockFor(p.id);
-  const maxCmd = Math.max(0, ...Object.values(p.commanderDamageTaken));
+  const maxCmd = worstCommanderDamage(v, p);
   const trig = contextTrigger(
     () => g.playerMenu(p.id),
     () => p.name,
@@ -183,9 +186,9 @@ export function PlayerBoard({ p, pos, summary = false }: { p: PlayerView; pos: s
           <button className="zone-chip btn-link" onClick={(e) => { e.stopPropagation(); g.openZone(p.id, 'exile'); }}>
             Exile {z?.exile.length ?? 0}
           </button>
-          <button className={cx('zone-chip btn-link', maxCmd >= 15 && 'zone-warn')} onClick={(e) => { e.stopPropagation(); setCmdOpen(true); }} title="Commander damage taken (click for details)">
+          {maxCmd !== null && <button className={cx('zone-chip btn-link', maxCmd >= 15 && 'zone-warn')} onClick={(e) => { e.stopPropagation(); setCmdOpen(true); }} title="Commander damage taken (click for details)">
             Cmdr dmg {maxCmd}
-          </button>
+          </button>}
           {p.poison > 0 && (
             <span className={cx('badge', p.poison >= 8 ? 'badge-bad' : 'badge-warn')} title="Poison counters">
               Poison {p.poison}
@@ -261,7 +264,7 @@ export function OppStrip({ opps }: { opps: PlayerView[] }) {
     <div className="opp-strip" aria-label="Opponents">
       {opps.map((p) => {
         const hl = g.playerHl[p.id];
-        const maxCmd = Math.max(0, ...Object.values(p.commanderDamageTaken));
+        const maxCmd = worstCommanderDamage(g.view, p);
         const nCreat = groupBattlefield(g.view, p.id).creatures.length;
         return (
           <button key={p.id} className={cx('opp-chip', hl && 'hl-' + hl, p.status !== 'playing' && 'seat-out', g.view.activePlayer === p.id && 'opp-active')} onClick={() => g.onPlayerClick(p.id)} data-player={p.id}>

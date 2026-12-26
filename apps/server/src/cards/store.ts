@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {
-  createCardLookup, validateDeck as sharedValidateDeck, normalizeName, FORMATS,
+  createCardLookup, validateDeck as sharedValidateDeck, normalizeName, preconToDeck, FORMATS,
   type BracketData, type ClientCard, type DeckList, type DeckValidation, type PreconDeck, type FormatId,
 } from '@commandery/shared';
 import { FIXTURE_BRACKETS, FIXTURE_CARDS, FIXTURE_PRECONS } from './fixture.js';
@@ -22,7 +22,7 @@ export class CardStore {
   /** Raw bytes for HTTP serving. */
   files = new Map<string, Buffer>();
   private sharedValidatorWorks = true;
-  private resolvablePrecons: PreconDeck[] | null = null;
+  private resolvablePrecons = new Map<FormatId, PreconDeck[]>();
 
   constructor(readonly dir: string, private log: Logger) {}
 
@@ -112,19 +112,21 @@ export class CardStore {
     return fallbackResult(errors, size);
   }
 
-  /** Precons whose every card name resolves; prefer the fully valid ones. */
-  botPrecons(): PreconDeck[] {
-    if (this.resolvablePrecons) return this.resolvablePrecons;
+  /** Precons playable in a format whose every card name resolves; prefer the fully valid ones. */
+  botPrecons(format: FormatId = 'commander'): PreconDeck[] {
+    const known = this.resolvablePrecons.get(format);
+    if (known) return known;
     const ok: PreconDeck[] = [];
     const valid: PreconDeck[] = [];
     for (const p of this.precons) {
-      const allKnown = [...p.commanders, ...p.cards.map((c) => c.name)].every((n) => this.lookup(n));
-      if (!allKnown) continue;
+      const deck = preconToDeck(p, format);
+      if (!deck || ![...deck.commanders, ...deck.cards.map((c) => c.name)].every((n) => this.lookup(n))) continue;
       ok.push(p);
-      if (this.validate(preconToDeck(p, 'commander')).ok) valid.push(p);
+      if (this.validate(deck).ok) valid.push(p);
     }
-    this.resolvablePrecons = valid.length >= 4 ? valid : ok;
-    return this.resolvablePrecons;
+    const out = valid.length >= 4 ? valid : ok;
+    this.resolvablePrecons.set(format, out);
+    return out;
   }
 
   precon(id: string): PreconDeck | undefined {
@@ -143,10 +145,6 @@ export class CardStore {
     const s = ['W', 'U', 'B', 'R', 'G'].filter((c) => set.has(c)).join('');
     return s || 'C';
   }
-}
-
-export function preconToDeck(p: PreconDeck, format: FormatId): DeckList {
-  return { name: p.name, format, commanders: p.commanders.slice(), cards: p.cards.map((c) => ({ name: c.name, count: c.count })) };
 }
 
 function fallbackResult(errors: string[], size: number): DeckValidation {

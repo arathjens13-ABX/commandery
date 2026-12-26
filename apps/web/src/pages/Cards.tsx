@@ -83,7 +83,7 @@ export function CardDetailPage() {
               <tr>
                 <th>Duel Commander</th>
                 <td>
-                  <span className={`badge legal-${card.legal.duelCommander}`}>{LEGAL_TEXT[card.legal.duelCommander]}</span> <span className="muted small">(not yet playable)</span>
+                  <span className={`badge legal-${card.legal.duelCommander}`}>{LEGAL_TEXT[card.legal.duelCommander]}</span> {card.legal.duelCommander === 'legal' && (card.canBeCommander && !card.bannedAsCommander?.duelCommander ? <span className="badge badge-good">can be your commander</span> : card.bannedAsCommander?.duelCommander && <span className="badge badge-bad">banned as a commander</span>)}
                 </td>
               </tr>
               <tr>

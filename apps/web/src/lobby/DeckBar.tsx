@@ -1,16 +1,20 @@
 // The lobby's deck choice as one line (used where you accept an invite), and the dialog that changes it.
+import { FORMATS, type FormatId } from '@commandery/shared';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ColorPips } from '../components/ManaCost';
 import { Modal } from '../components/Modal';
+import type { SavedDeck } from '../decks/deckOps';
 import { useDecks } from '../decks/deckStore';
+import { makeDuelVersion } from '../decks/duelVersion';
 import { cx } from '../lib/util';
 import { chooseSaved, choosePrecon, useLobbyDeck } from './deckChoice';
 import { filterPrecons } from './quickPlay';
 import { CommanderPortrait, identityOf, useCommanderCards } from './visuals';
 
-export function DeckBar() {
-  const { deck, decks, preconsError } = useLobbyDeck();
+/** `format`: of the table you are about to join. */
+export function DeckBar({ format }: { format: FormatId }) {
+  const { deck, decks, preconsError } = useLobbyDeck(format);
   const [open, setOpen] = useState(false);
   const cards = useCommanderCards(deck?.commanders ?? []);
   const ident = identityOf(cards);
@@ -42,22 +46,26 @@ export function DeckBar() {
           </Link>
         )}
       </div>
-      {open && <DeckChooser onClose={() => setOpen(false)} />}
+      {open && <DeckChooser format={format} onClose={() => setOpen(false)} />}
     </section>
   );
 }
 
-export function DeckChooser({ onClose }: { onClose(): void }) {
-  const { deck, decks, precons } = useLobbyDeck();
-  const [tab, setTab] = useState<'mine' | 'precon'>(decks.length && deck?.kind !== 'precon' ? 'mine' : decks.length ? (deck?.kind === 'precon' ? 'precon' : 'mine') : 'precon');
+export function DeckChooser({ format, onClose }: { format: FormatId; onClose(): void }) {
+  const { deck, decks, precons } = useLobbyDeck(format);
+  // a Commander deck becomes a Duel Commander deck with one click (nothing of the original changes)
+  const others = useDecks((s) => s.decks).filter((d) => format === 'duel-commander' && d.format === 'commander');
+  const [making, setMaking] = useState(false);
+  const [tab, setTab] = useState<'mine' | 'precon'>((decks.length && deck?.kind !== 'precon') || (!decks.length && others.length) ? 'mine' : 'precon');
   const [q, setQ] = useState('');
-  const mine = useMemo(() => {
+  const search = (ds: SavedDeck[]) => {
     const k = q.trim().toLowerCase();
-    return [...decks].sort((a, b) => b.updatedAt - a.updatedAt).filter((d) => !k || `${d.name} ${d.commanders.join(' ')}`.toLowerCase().includes(k));
-  }, [decks, q]);
+    return [...ds].sort((a, b) => b.updatedAt - a.updatedAt).filter((d) => !k || `${d.name} ${d.commanders.join(' ')}`.toLowerCase().includes(k));
+  };
+  const mine = search(decks), copyable = search(others);
   const pre = useMemo(() => filterPrecons(precons, q, 60), [precons, q]);
   return (
-    <Modal title="Choose your deck" onClose={onClose} wide>
+    <Modal title={format === 'commander' ? 'Choose your deck' : `Choose your ${FORMATS[format].name} deck`} onClose={onClose} wide>
       <div className="chooser">
         <div className="chooser-head">
           <div className="seg" role="tablist" aria-label="Deck source">
@@ -95,14 +103,40 @@ export function DeckChooser({ onClose }: { onClose(): void }) {
                 commanders={p.commanders}
                 note={`${p.set}${p.year ? ` ${p.year}` : ''}`}
                 onPick={() => {
-                  choosePrecon(p.id);
+                  choosePrecon(p.id, format);
                   onClose();
                 }}
               />
             ))}
-          {tab === 'mine' && !mine.length && (
+          {tab === 'mine' && copyable.length > 0 && (
+            <>
+              <li className="chooser-group" role="presentation">
+                <strong>Make a {FORMATS[format].name} version</strong>
+                <span className="muted small">Copies your Commander deck and exchanges the cards that are banned here. The original stays as it is.</span>
+              </li>
+              {copyable.map((d) => (
+                <ChooserRow
+                  key={d.id}
+                  on={false}
+                  name={d.name}
+                  commanders={d.commanders}
+                  note="Copy"
+                  disabled={making}
+                  onPick={async () => {
+                    setMaking(true);
+                    const id = await makeDuelVersion(d);
+                    setMaking(false);
+                    if (!id) return;
+                    chooseSaved(id);
+                    onClose();
+                  }}
+                />
+              ))}
+            </>
+          )}
+          {tab === 'mine' && !mine.length && !copyable.length && (
             <li className="chooser-empty">
-              {decks.length ? `No deck matches "${q}".` : 'You have no saved decks yet.'} Try a ready-made deck, or <Link to="/decks">build or import one</Link>.
+              {decks.length || others.length ? `No deck matches "${q}".` : 'You have no saved decks yet.'} Try a ready-made deck, or <Link to="/decks">build or import one</Link>.
             </li>
           )}
           {tab === 'precon' && !pre.length && <li className="chooser-empty">No ready-made deck matches "{q}".</li>}
@@ -113,10 +147,10 @@ export function DeckChooser({ onClose }: { onClose(): void }) {
   );
 }
 
-function ChooserRow({ name, commanders, note, bad, on, onPick }: { name: string; commanders: string[]; note?: string; bad?: boolean; on: boolean; onPick(): void }) {
+function ChooserRow({ name, commanders, note, bad, on, disabled, onPick }: { name: string; commanders: string[]; note?: string; bad?: boolean; on: boolean; disabled?: boolean; onPick(): void }) {
   return (
     <li role="option" aria-selected={on} className={cx('chooser-row', on && 'on')}>
-      <button type="button" onClick={onPick}>
+      <button type="button" disabled={disabled} onClick={onPick}>
         <CommanderPortrait names={commanders} size="sm" />
         <span className="cr-text">
           <strong>{name}</strong>

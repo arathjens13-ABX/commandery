@@ -115,6 +115,9 @@
 .seg-opt { background: var(--btn-bg); border: 0; color: var(--muted); font: inherit; font-weight: 700; padding: 6px 14px; cursor: pointer; }
 .seg-opt + .seg-opt { border-left: 1px solid var(--border); }
 .seg-opt.on { background: var(--sel-bg); color: var(--text); box-shadow: inset 0 -2px 0 var(--accent); }
+.format-pick { align-self: flex-start; } .lobby-hero .format-pick { margin: 0 0 12px; border-color: var(--hero-line); } .lobby-hero .format-pick .seg-opt:not(.on) { background: transparent; color: var(--hero-ink); } .page-format { margin-bottom: 14px; }
+#duel-commander h3 { margin: 22px 0 8px; }
+.chooser-group { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 2px; padding: 10px 8px 2px; }
 .seg-count { font-weight: 400; color: var(--muted); margin-left: 4px; }
 .chooser-list { list-style: none; margin: 0; padding: 4px; max-height: 56vh; overflow: auto; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; background: var(--inset-bg); border: 1px solid var(--border-soft); border-radius: var(--radius); }
 .chooser-row button { width: 100%; display: flex; align-items: center; gap: 10px; padding: 8px; background: transparent; border: 1px solid transparent; border-radius: var(--radius-sm); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
@@ -288,6 +291,10 @@
   .rail { border-left: 0; border-top: 1px solid var(--border-soft); padding-left: 0; padding-bottom: 30px; }
   .deck-hero:not(.slim) { --hero-h: 270px; } .deck-hero:not(.slim) .dh-name { font-size: 36px; } .deck-hero:not(.slim) .dh-name.long { font-size: 30px; } .deck-hero:not(.slim) .dh-name.xlong { font-size: 25px; }
   .ds-tile { flex: 0 0 200px; }
+}
+@media (min-width: 641px) and (max-width: 980px) {
+  /* the text block sets the height here; keep it low enough that the painting beside it is not cropped */
+  .lobby-hero:not(.slim) .dh-main { padding: 18px 0 16px; } .lobby-hero:not(.slim) .dh-stats { margin: 8px 0 14px; } .lobby-hero .format-pick { margin-bottom: 10px; } .lobby-hero .play-row > .btn, .lobby-hero .play-item > .btn { min-height: 40px; }
 }
 @media (max-width: 860px) {
   .room-table { height: 380px; }

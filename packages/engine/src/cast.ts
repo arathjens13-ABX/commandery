@@ -4,7 +4,7 @@ import { effectAbilityActions, performEffectAbility } from './effectAbilities.js
 import { turnedFaceUp } from './replacements/turnFaceUp.js';
 // Legal action generation, mana sources/payment, casting (601.2), activation (602.2), land plays (305).
 import { extraLandPlays } from './statics/continuous.js';
-import { validManaPick, type ManaPick, type PlayerId, type ObjectId, type ScriptAbility, type LegalAction, type ManaSymbol, type ManaPool, type TargetRef, type Color, type CardFace, type DecisionResponse } from '@commandery/shared';
+import { FORMATS, validManaPick, type ManaPick, type PlayerId, type ObjectId, type ScriptAbility, type LegalAction, type ManaSymbol, type ManaPool, type TargetRef, type Color, type CardFace, type DecisionResponse } from '@commandery/shared';
 import { restoreSnapshot, type G } from './core.js';
 import type { GameObject, StackItem } from './state.js';
 import type { Ctx } from './registry.js';
@@ -394,6 +394,12 @@ export function addedCostParts(g: G, player: PlayerId, obj: GameObject, face: Ca
 export function commanderTax(g: G, player: PlayerId, obj: GameObject): number {
   if (!obj.commanderKey || obj.zone !== 'command') return 0;
   return 2 * (g.player(player).cmdrCasts[obj.commanderKey] ?? 0);
+}
+
+/** Formats where only the first commander a player casts from the command zone can be cast from there: is `obj` the other one? */
+export function commanderLocked(g: G, player: PlayerId, obj: GameObject): boolean {
+  if (!FORMATS[g.s.format].oneCommanderFromZone || !obj.commanderKey || obj.zone !== 'command') return false;
+  return Object.entries(g.player(player).cmdrCasts).some(([key, n]) => n > 0 && key !== obj.commanderKey);
 }
 
 /**
@@ -909,6 +915,7 @@ export function castOptionsFor(g: G, player: PlayerId, obj: GameObject): CastOpt
     }
     return forced;
   }
+  if (commanderLocked(g, player, obj)) return [];
   const out: CastOption[] = [];
   const freeFromHand = obj.zone === 'hand' && (g.s.nextSpellGrants ?? []).some((x) => x.free?.includes('hand') && x.controller === player);
   const grant = (obj.zone === 'hand' && obj.owner === player && !freeFromHand) || obj.zone === 'command' ? undefined : mayPlayGrants(g, player).get(obj.id);

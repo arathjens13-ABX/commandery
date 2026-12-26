@@ -6,7 +6,7 @@ type P = { id: string; poison?: number; counters?: Record<string, number>; cmdr?
 type O = { zone?: string; counters?: Record<string, number>; power?: number; toughness?: number };
 const view = (players: P[], objects: Record<string, O> = {}, extra: Partial<GameView> = {}): GameView =>
   ({
-    gameId: 'g',
+    format: 'commander', gameId: 'g',
     turn: 3,
     step: 'main1',
     players: players.map((p) => ({ id: p.id, name: p.id, life: 40, poison: p.poison ?? 0, counters: p.counters ?? {}, commanderDamageTaken: p.cmdr ?? {}, isMonarch: p.monarch, status: p.status ?? 'playing' })),

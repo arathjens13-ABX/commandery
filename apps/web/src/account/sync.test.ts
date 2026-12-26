@@ -98,6 +98,21 @@ describe('decks and settings across devices', () => {
     expect(sentKeys).toEqual([[]]);
   });
 
+  it('carries the Duel Commander choice along, and leaves the stored choice of everyone else as it was', async () => {
+    const a = await device();
+    const id = a.decks().create('Mine');
+    a.chooseSaved(id);
+    await a.welcome('ann');
+    expect(rows.get('choice')!.data).toEqual({ kind: 'saved', savedId: id, preconId: null });
+    const duel = a.decks().create('Duel deck', 'duel-commander');
+    a.chooseSaved(duel);
+    await settle();
+    const b = await device();
+    await b.welcome('ann');
+    expect(b.useDeckChoice.getState()).toEqual({ kind: 'saved', savedId: id, preconId: null, format: 'duel-commander', duel: { kind: 'saved', savedId: duel, preconId: null } });
+    expect(b.decks().decks.find((d) => d.id === duel)?.format).toBe('duel-commander');
+  });
+
   it('the newest edit wins, also when it was made offline, and only for the deck it was made to', async () => {
     const a = await device();
     const one = a.decks().create('One');

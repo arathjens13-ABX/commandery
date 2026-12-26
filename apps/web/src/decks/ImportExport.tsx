@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { parseDeckText, type DeckList, type PreconDeck } from '@commandery/shared';
+import { FORMATS, parseDeckText, preconToDeck, type DeckList, type FormatId } from '@commandery/shared';
 import { cacheLookup, useCardCache } from '../cards/store';
 import { getCardService } from '../cards/service';
+import { FormatSelect } from '../components/FormatPicker';
 import { Modal } from '../components/Modal';
 import { useBrackets, usePrecons } from '../lib/data';
 import { useToasts } from '../net/stores';
@@ -11,10 +12,6 @@ import { EXPORT_STYLES, exportDeck, type ExportStyle } from './exportFormats';
 import { shareUrl } from './shareLink';
 import { getItem, setItem } from '../lib/storage';
 import { buildReview, canPairNames, describeImportValidation, ignoredLabel, type ReviewModel } from './importReview';
-
-export function preconToDeck(p: PreconDeck): DeckList {
-  return { name: p.name, format: 'commander', commanders: [...p.commanders], cards: p.cards.map((c) => ({ ...c })) };
-}
 
 const MAX_FILE = 2 * 1024 * 1024;
 const LINK_RE = /^\s*(https?:\/\/)?(www\.)?(archidekt|moxfield)\.com\/\S+\s*$/i;
@@ -30,6 +27,7 @@ export function ImportDialog({
   initialText,
   initialName,
   initialCompanion,
+  initialFormat = 'commander',
   title,
 }: {
   onClose(): void;
@@ -41,6 +39,7 @@ export function ImportDialog({
   initialText?: string;
   initialName?: string;
   initialCompanion?: string;
+  initialFormat?: FormatId;
   title?: string;
 }) {
   const [tab, setTab] = useState<Tab>('paste');
@@ -53,15 +52,17 @@ export function ImportDialog({
   const [siteName, setSiteName] = useState(initialName ?? '');
   const [q, setQ] = useState('');
   const [mode, setMode] = useState<ImportMode>('new');
+  const [picked, setFormat] = useState<FormatId>(current?.format ?? initialFormat);
+  const format = mode === 'replace' && current ? current.format : picked; // a deck keeps its format when its cards are replaced
   const precons = usePrecons();
   const toast = useToasts((s) => s.push);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const list = useMemo(() => {
     const k = q.trim().toLowerCase();
-    const all = precons.data ?? [];
+    const all = (precons.data ?? []).filter((p) => preconToDeck(p, format));
     return (k ? all.filter((p) => `${p.name} ${p.set} ${p.commanders.join(' ')}`.toLowerCase().includes(k)) : all).slice(0, 200);
-  }, [precons.data, q]);
+  }, [precons.data, q, format]);
 
   const loadFile = async (f: File | undefined) => {
     if (!f) return;
@@ -214,6 +215,13 @@ export function ImportDialog({
           )}
           {tab === 'precon' && (
             <div className="col gap">
+              {mode === 'new' && (
+                <label className="row gap small">
+                  Format
+                  <FormatSelect value={format} onChange={setFormat} />
+                  {format !== 'commander' && <span className="muted">Cards that are banned in {FORMATS[format].name} are exchanged.</span>}
+                </label>
+              )}
               <input className="input" placeholder="Search precons by name, set or commander..." value={q} onChange={(e) => setQ(e.target.value)} autoFocus />
               {precons.error && <div className="error-box">Could not load precons: {precons.error}</div>}
               {!precons.data && !precons.error && <div className="muted">Loading precons...</div>}
@@ -228,7 +236,7 @@ export function ImportDialog({
                     <button
                       className="btn btn-sm btn-primary"
                       onClick={() => {
-                        const d = preconToDeck(p);
+                        const d = preconToDeck(p, format)!; // the list only has decks that can be played in it
                         onImport({ ...d, check: { ok: true, errors: 0, at: Date.now() } }, mode);
                         toast(`Imported ${p.name}: ${d.commanders.length + d.cards.reduce((n, c) => n + c.count, 0)} cards`, 'good');
                         onClose();
@@ -252,6 +260,8 @@ export function ImportDialog({
           current={current ?? null}
           existingNames={existingNames}
           initialCompanion={initialCompanion}
+          format={format}
+          setFormat={setFormat}
           mode={mode}
           setMode={setMode}
           onBack={() => setStep('input')}
@@ -273,12 +283,16 @@ function ReviewStep({
   current,
   existingNames,
   initialCompanion,
+  format,
+  setFormat,
   mode,
   setMode,
   onBack,
   onDone,
 }: {
   initialCompanion?: string;
+  format: FormatId;
+  setFormat(f: FormatId): void;
   text: string;
   source: ImportedDeck['source'];
   siteName: string;
@@ -289,7 +303,7 @@ function ReviewStep({
   onBack(): void;
   onDone(deck: ImportedDeck, mode: ImportMode, summary: string, kind: 'good' | 'info'): void;
 }) {
-  const parsed = useMemo(() => parseDeckText(text), [text]);
+  const parsed = useMemo(() => parseDeckText(text, format), [text, format]);
   const rev = useCardCache((s) => s.rev);
   const ensureNames = useCardCache((s) => s.ensureNames);
   const brackets = useBrackets().data;
@@ -387,7 +401,7 @@ function ReviewStep({
             {model.ignoredCount > 0 && <span className="badge">{model.ignoredCount} ignored</span>}
             {model.unreadable.length > 0 && <span className="badge badge-warn">{model.unreadable.length} unreadable</span>}
             {model.validation && (() => {
-              const note = describeImportValidation(model.validation, model.matched);
+              const note = describeImportValidation(model.validation, model.matched, FORMATS[format].name);
               return <span className={cx('badge', note.tone === 'good' ? 'badge-good' : note.tone === 'warn' ? 'badge-warn' : '')} title={note.title}>{note.text}</span>;
             })()}
             {(model.companion ?? initialCompanion) && <span className="badge" title="Kept in its own slot; not counted in the 100">Companion: {model.companion ?? initialCompanion}</span>}
@@ -409,6 +423,11 @@ function ReviewStep({
                 </label>
               </div>
             )}
+          </div>
+
+          <div className="imp-section">
+            <div className="imp-label">Format</div>
+            {mode === 'replace' ? <span>{FORMATS[format].name}</span> : <FormatSelect value={format} onChange={setFormat} />}
           </div>
 
           <div className="imp-section">

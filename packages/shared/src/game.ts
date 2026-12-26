@@ -103,6 +103,8 @@ export interface CommanderState {
   cost?: string;
   /** Only to its owner: what stands in the way of casting it now. Absent when nothing does (or when it can't be told). */
   castWait?: 'timing' | 'mana' | 'other';
+  /** Your other commander was cast from the command zone first, so this one cannot be cast from there this game (Duel Commander). */
+  locked?: boolean;
 }
 
 export interface PlayerView {
@@ -680,7 +682,14 @@ export interface FormatInfo {
   maxPlayers: number;
   startingLife: number;
   deckSize: number; // including commanders
+  /** Combat damage from one commander that loses the game; 0 = the format has no such rule. */
   commanderDamageLethal: number;
+  /** Duel Commander 404.1: the first commander you cast from the command zone is the only one you can cast from there that game. */
+  oneCommanderFromZone?: boolean;
+  /** Formats that sort decks into the five Commander brackets. */
+  brackets: boolean;
+  /** Planechase and Archenemy can be added to a game. */
+  variants: boolean;
   /** CR 103.5c: free first mulligan in multiplayer games. */
   freeMulligan: 'always' | 'multiplayer' | 'never';
 }
@@ -695,18 +704,24 @@ export const FORMATS: Record<FormatId, FormatInfo> = {
     startingLife: 40,
     deckSize: 100,
     commanderDamageLethal: 21,
+    brackets: true,
+    variants: true,
     freeMulligan: 'always', // casual Commander convention; all pods (incl. 1v1) get one free mulligan
   },
   'duel-commander': {
     id: 'duel-commander',
     name: 'Duel Commander',
-    enabled: false, // Phase 2 — rules details to be verified against the official DC rules before enabling
+    // https://www.duelcommander.org/rules/ (rules of 2025-09-29, read 2026-12-26). The banlist is in packages/carddb/src/duelCommander.ts.
+    enabled: true,
     minPlayers: 2,
     maxPlayers: 2,
     startingLife: 20,
     deckSize: 100,
-    commanderDamageLethal: 21,
-    freeMulligan: 'never',
+    commanderDamageLethal: 0, // 403.1
+    oneCommanderFromZone: true, // 404.1
+    brackets: false,
+    variants: false, // 302.3
+    freeMulligan: 'never', // 401.2: London mulligan
   },
 };
 

@@ -1,10 +1,12 @@
 // A player's page: ranks and ratings, past seasons, commanders and recent games.
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { LADDER_KINDS, PROVISIONAL_GAMES, rankOf, seasonAt, type LadderKind, type PlayerProfile, type ProfileGame, type ProfileGames, type SeasonRecord, type ServerMsg } from '@commandery/shared';
+import { FORMATS, LADDER_KINDS, PROVISIONAL_GAMES, rankOf, seasonAt, type FormatId, type LadderKind, type PlayerProfile, type ProfileGame, type ProfileGames, type SeasonRecord, type ServerMsg } from '@commandery/shared';
 import { useSignIn } from '../account/sync';
 import { cx, plural } from '../lib/util';
 import { LADDER_NAMES, PlayerLink, playerPath, RankBadge, rankNote } from '../lib/ratings';
+import { FormatPicker } from '../components/FormatPicker';
+import { useDeckChoice } from '../lobby/deckChoice';
 import { ago } from '../lobby/myGames';
 import { VARIANT_INFO } from '../lobby/playActions';
 import { CommanderPortrait } from '../lobby/visuals';
@@ -195,6 +197,7 @@ export function PlayerPage() {
   const open = useSession((s) => s.conn === 'open');
   const me = useSession((s) => s.user);
   const online = useLobby((s) => s.users.find((u) => !u.guest && u.name.toLowerCase() === name.toLowerCase()));
+  const [format, setFormat] = useState<FormatId>(() => useDeckChoice.getState().format);
   const [p, setP] = useState<PlayerProfile | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const meId = me?.id;
@@ -202,14 +205,14 @@ export function PlayerPage() {
     if (!open) return;
     let live = true;
     setErr(null);
-    conn.request<Extract<ServerMsg, { t: 'userInfo' }>>({ t: 'getUser', name }).then(
+    conn.request<Extract<ServerMsg, { t: 'userInfo' }>>({ t: 'getUser', name, format }).then(
       (m) => live && setP(m.user),
       (e) => live && (setP(null), setErr(String(e.message ?? e))),
     );
     return () => {
       live = false;
     };
-  }, [open, name, meId]);
+  }, [open, name, meId, format]);
   const shown = p && p.name.toLowerCase() === name.toLowerCase() ? p : null;
   const guestMe = !!me && !me.registered && me.name === name;
   if (!shown)
@@ -259,8 +262,9 @@ export function PlayerPage() {
           </Link>
         )}
       </header>
+      <FormatPicker className="page-format" value={format} onChange={setFormat} />
       <div className="rank-cards">
-        {LADDER_KINDS.map((k) => (
+        {LADDER_KINDS.filter((k) => k === 'duel' || FORMATS[shown.format].maxPlayers > 2).map((k) => (
           <RankCard key={k} p={shown} kind={k} />
         ))}
       </div>
@@ -268,7 +272,7 @@ export function PlayerPage() {
         Season {season}. A rank needs {PROVISIONAL_GAMES} rated games. <Link to="/ladder">Ladder</Link>, <Link to="/formats#ranks">how ranks work</Link>
       </p>
       <PastSeasons rows={shown.seasons.filter((r) => r.season < season)} />
-      <Games key={shown.id} p={shown} />
+      <Games key={`${shown.id} ${shown.format}`} p={shown} />
     </div>
   );
 }

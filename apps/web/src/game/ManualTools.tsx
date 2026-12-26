@@ -1,6 +1,6 @@
 // Cockatrice-style manual tools: context-menu builders, toolbar, token picker, zone viewer.
 import { useMemo, useState } from 'react';
-import type { CardView, GameView, ManualOp, ObjectId, PlayerId, ZoneName } from '@commandery/shared';
+import { FORMATS, type CardView, type GameView, type ManualOp, type ObjectId, type PlayerId, type ZoneName } from '@commandery/shared';
 import { askNumber, askText, type MenuItem } from '../components/Dialogs';
 import { askKeyword } from './KeywordDialog';
 import { counterName } from './readability';
@@ -185,9 +185,9 @@ function playerMenuRaw(c: ManualCtx, pid: PlayerId): MenuItem[] {
         if (n) c.op({ op: 'counter', target: ptgt, counter: name, delta: n });
       },
     },
-    { separator: true },
-    { header: true, label: 'Commander damage' },
   );
+  if (!FORMATS[c.view.format].commanderDamageLethal) return items;
+  items.push({ separator: true }, { header: true, label: 'Commander damage' });
   for (const pl of c.view.players) {
     for (const cm of pl.commanders) {
       if (pl.id === pid && c.view.players.length > 1) continue;

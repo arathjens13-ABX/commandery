@@ -1,5 +1,5 @@
 // Pure helpers for the "Play now" flow: precon search, sensible default, saving a precon as a deck without duplicates.
-import type { DeckList, PreconDeck } from '@commandery/shared';
+import { preconToDeck, type DeckList, type FormatId, type PreconDeck } from '@commandery/shared';
 import type { SavedDeck } from '../decks/deckOps';
 
 /** Beginner-friendly precons with high rules-engine coverage (see docs: ~92% of cards fully automated). First one present wins. */
@@ -38,8 +38,10 @@ export function filterPrecons(precons: PreconDeck[], query: string, limit = 60):
 const sameCards = (a: DeckList['cards'], b: DeckList['cards']) => a.length === b.length && a.every((c, i) => c.name === b[i]!.name && c.count === b[i]!.count);
 
 /** A saved deck that is exactly this precon (so playing it twice does not create a second copy). */
-export function findSavedPrecon(decks: SavedDeck[], p: PreconDeck): SavedDeck | undefined {
-  return decks.find((d) => d.commanders.join('|') === p.commanders.join('|') && sameCards(d.cards, p.cards));
+export function findSavedPrecon(decks: SavedDeck[], p: PreconDeck, format: FormatId = 'commander'): SavedDeck | undefined {
+  const mine = decks.filter((d) => d.format === format && d.commanders.join('|') === p.commanders.join('|'));
+  const list = mine.length ? preconToDeck(p, format) : null;
+  return list ? mine.find((d) => sameCards(d.cards, list.cards)) : undefined;
 }
 
 export interface StripDeck {
@@ -51,14 +53,14 @@ export interface StripDeck {
 
 export const pinKey = (d: Pick<StripDeck, 'kind' | 'id'>): string => `${d.kind}:${d.id}`;
 
-/** Decks offered for one-click switching: the ones you pinned, your latest decks, then ready-made ones. The current deck is always among them, and choosing one of them does not reorder the rest. */
-export function deckStrip(decks: SavedDeck[], precons: PreconDeck[], current: Pick<StripDeck, 'kind' | 'id'> | null, max = 6, pins: string[] = []): StripDeck[] {
+/** Decks offered for one-click switching (all of one format): the ones you pinned, your latest decks, then ready-made ones. The current deck is always among them, and choosing one of them does not reorder the rest. */
+export function deckStrip(decks: SavedDeck[], precons: PreconDeck[], current: Pick<StripDeck, 'kind' | 'id'> | null, max = 6, pins: string[] = [], format: FormatId = 'commander'): StripDeck[] {
   const saved: StripDeck[] = [...decks].sort((a, b) => b.updatedAt - a.updatedAt).map((d) => ({ kind: 'saved', id: d.id, name: d.name, commanders: d.commanders }));
   const pinnedPrecons = precons.filter((p) => pins.includes(`precon:${p.id}`));
   const first = [...pinnedPrecons, ...PREFERRED_PRECONS.filter((id) => !pins.includes(`precon:${id}`)).flatMap((id) => precons.filter((p) => p.id === id))];
   const ready: StripDeck[] = [...first, ...precons.filter((p) => !first.includes(p))]
     .slice(0, max + decks.length + pinnedPrecons.length)
-    .filter((p) => !findSavedPrecon(decks, p))
+    .filter((p) => !findSavedPrecon(decks, p, format))
     .map((p) => ({ kind: 'precon', id: p.id, name: p.name, commanders: p.commanders }));
   const all = [...saved, ...ready];
   const pinned = pins.flatMap((k) => all.filter((d) => pinKey(d) === k));

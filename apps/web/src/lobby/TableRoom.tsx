@@ -1,8 +1,7 @@
 // Your table before the game: seats around the table, ready states, the invite link, host controls and table chat.
 import { useMemo, useState } from 'react';
-import { BOT_LEVELS, type BotLevel, type TableSummary } from '@commandery/shared';
+import { BOT_LEVELS, FORMATS, type BotLevel, type TableSummary } from '@commandery/shared';
 import { ChatPanel } from '../game/Panels';
-import { usePrecons } from '../lib/data';
 import { guestNote, PlayerLink, RankBadge } from '../lib/ratings';
 import { copyText, cx } from '../lib/util';
 import { conn } from '../net/socket';
@@ -111,8 +110,7 @@ function SeatPlate({ table, i, isHost }: { table: TableSummary; i: number; isHos
 export function TableRoom({ table }: { table: TableSummary }) {
   const me = useSession((s) => s.user);
   const rooms = useLobby((s) => s.rooms);
-  const { deck, take } = useLobbyDeck();
-  const precons = usePrecons();
+  const { deck, precons, take } = useLobbyDeck(table.format);
   const [botQ, setBotQ] = useState('');
   const [bot, setBot] = useState('');
   const [busy, setBusy] = useState(false);
@@ -128,8 +126,8 @@ export function TableRoom({ table }: { table: TableSummary }) {
   const myIdx = Math.max(0, table.players.findIndex((p) => p === mine));
   const filtered = useMemo(() => {
     const k = botQ.trim().toLowerCase();
-    return (precons.data ?? []).filter((p) => !k || `${p.name} ${p.set} ${p.commanders.join(' ')}`.toLowerCase().includes(k)).slice(0, 80);
-  }, [precons.data, botQ]);
+    return precons.filter((p) => !k || `${p.name} ${p.set} ${p.commanders.join(' ')}`.toLowerCase().includes(k)).slice(0, 80);
+  }, [precons, botQ]);
   const room = `table:${table.id}`;
   return (
     <section className="room" aria-labelledby="room-title">
@@ -138,8 +136,8 @@ export function TableRoom({ table }: { table: TableSummary }) {
           <span className="db-label">Your table</span>
           <h2 id="room-title">{table.title || 'Table'}</h2>
           <div className="tt-tags">
-            <span className="tag">{table.format}</span>
-            {table.randomDecks ? <span className="tag">Random decks</span> : <span className="tag">{bracketLabel(table.bracket)}</span>}
+            <span className="tag">{FORMATS[table.format].name}</span>
+            {table.randomDecks ? <span className="tag">Random decks</span> : FORMATS[table.format].brackets && <span className="tag">{bracketLabel(table.bracket)}</span>}
             <span className={cx('tag', table.rated && 'tag-gold')}>{table.rated ? 'Rated' : 'Casual'}</span>
             {table.unlisted && <span className="tag tag-lock">Invite only</span>}
             {table.variant && <span className="tag tag-variant">{VARIANT_INFO[table.variant].name}</span>}
