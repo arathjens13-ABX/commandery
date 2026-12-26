@@ -15,7 +15,7 @@ import type { GameObject } from './state.js';
 import { legalTargetsFor, type TargetAux } from './targeting.js';
 import { ctxForSource, evalNum } from './values.js';
 import { type Politics, foes, friendly, targetPreference, whoseTarget } from './botPolitics.js';
-import { cmcOf, dmgOf, isCreature, kills, kw, lifeOf, pw, survives, tough } from './botSense.js';
+import { cmcOf, dmgOf, isCreature, kills, kw, lifeOf, openingLands, pw, survives, tough, wastedLand } from './botSense.js';
 
 type D<K extends Decision['kind']> = Extract<Decision, { kind: K }>;
 type Action = D<'priority'>['actions'][number];
@@ -287,7 +287,7 @@ export function hardAction(v: View, d: D<'priority'>, ok: (a: Action) => boolean
     if (!atMine && !sweep && c.cmc < 5 && !o.commanderKey) return null;
     return acts.filter((a) => a.type === 'cast' && !!s.objects[a.card] && counterTarget(s.objects[a.card], g)).sort((a, b) => cmcOf(g, (a as { card: ObjectId }).card) - cmcOf(g, (b as { card: ObjectId }).card))[0] ?? null;
   }
-  const land = acts.filter((a) => a.type === 'playLand');
+  const land = acts.filter((a) => a.type === 'playLand' && !(s.objects[a.card] && wastedLand(g, me, s.objects[a.card])));
   const mana = manaAvailable(g, me);
   const cands: { a: Action; cost: number; val: number; ramp: boolean }[] = [];
   const perCard = new Map<ObjectId, number>();
@@ -504,7 +504,7 @@ export function hardBlocks(v: View, d: D<'declareBlockers'>): { blocker: ObjectI
 // ------------------------------------------------------------------------------------------------ everything else
 function keepHand(g: G, d: D<'mulligan'>): boolean {
   const cards = d.hand.map((id) => g.s.objects[id]).filter((o): o is GameObject => !!o);
-  const lands = cards.filter((o) => chars(g, o).types.includes('land')).length;
+  const lands = openingLands(g, d.player as PlayerId, d.hand);
   const cheap = cards.filter((o) => !chars(g, o).types.includes('land') && chars(g, o).cmc <= 2).length;
   if (d.mulligansTaken >= 2) return (lands >= 2 && lands <= 6) || d.mulligansTaken >= 3;
   return (lands >= 3 && lands <= 5) || (lands === 2 && cheap >= 2);
