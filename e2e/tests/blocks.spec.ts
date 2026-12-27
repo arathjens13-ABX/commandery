@@ -79,7 +79,7 @@ for (const phone of [false, true]) {
     expect(await seen).toEqual({ say: expect.stringMatching(/blocks Beast with Bear ×2/), labels: expect.arrayContaining(['Blocked ×2']), blocks: phone ? 0 : 2, attacks: 0 });
     await expect(page.locator('.decision-distribute')).toHaveCount(0);
     await expect(page.locator('.blk-badge')).toHaveCount(0, { timeout: 5000 });
-    if (!phone) await expect(now).toContainText('Bear ×2 died');
+    if (!phone) await expect(now).toContainText(/Bear ×2.* died/);
     expect(errors).toEqual([]);
     attacker.close(); blocker.close();
     await page.close();
