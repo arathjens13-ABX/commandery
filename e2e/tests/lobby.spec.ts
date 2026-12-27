@@ -1,6 +1,7 @@
 // The lobby on small screens and the online list, in a real browser.
 import { expect, test, type Page } from './base';
-import { confirmDialog, decision, mockArt, startPracticeGame, watchErrors, signIn } from './helpers';
+import { cardData, confirmDialog, decision, mockArt, startPracticeGame, watchErrors, signIn } from './helpers';
+import { pictureUrl } from '@commandery/shared';
 
 async function noSideScroll(page: Page) {
   const [sw, w] = await page.evaluate(() => [document.documentElement.scrollWidth, window.innerWidth]);
@@ -130,10 +131,12 @@ test('two decks with the same commander get different pictures, and each deck sh
   await page.addInitScript((d) => localStorage.setItem('commandery.decks.v1', JSON.stringify(d)), decks);
   await page.goto('/');
   await expect(page.locator('.ds-bracket')).toHaveCount(6);
-  // the tests have no card art, so a picture is the first letter of its card
-  const letter = (name: string) => page.locator('.ds-tile', { hasText: name }).locator('.portrait-face b');
-  await expect(letter('Draconic Domination')).toHaveText('T'); // The Ur-Dragon
-  await expect(letter('Wet Toast')).not.toHaveText('T');
+  const dragon = (await cardData(page)).find((c) => c.name === 'The Ur-Dragon')!;
+  const file = new RegExp(pictureUrl(dragon.image!.pic!, 'normal').split('/').pop()!);
+  const face = (name: string) => page.locator('.ds-tile', { hasText: name }).locator('.portrait-face img');
+  await expect(face('Draconic Domination')).toHaveAttribute('src', file);
+  await expect(face('Wet Toast')).toHaveAttribute('src', /cards\.scryfall\.io/);
+  await expect(face('Wet Toast')).not.toHaveAttribute('src', file);
 });
 
 test('play again: a new game against the same bot, with the same decks and level', async ({ page }) => {

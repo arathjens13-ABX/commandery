@@ -106,6 +106,6 @@ test('in a real game: the pass waits for the answer, and playing a card takes th
   await land.click();
   await expect(check(page)).toHaveCount(0);
   // on my board, or asking for a choice first (a creature type, pay life...)
-  await expect(page.locator('.nx-seat-me .bzones, .decision-title').filter({ hasText: name }).first()).toBeVisible();
+  await expect(page.locator('.nx-seat-me .bzones').getByLabel(name).or(page.locator('.decision-title').filter({ hasText: name })).first()).toBeVisible();
   expect(errs).toEqual([]);
 });

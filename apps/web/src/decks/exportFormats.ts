@@ -24,7 +24,7 @@ type Lookup = (name: string) => ClientCard | undefined;
 
 function printing(card: ClientCard | undefined): { set: string; num: string } | null {
   const i = card?.image;
-  return i?.scryfallSet && i.collectorNumber ? { set: i.scryfallSet, num: i.collectorNumber } : null;
+  return i?.scryfallSet && i.collectorNumber && !i.borrowed ? { set: i.scryfallSet, num: i.collectorNumber } : null;
 }
 
 export function categoryOf(name: string, card: ClientCard | undefined, map?: Record<string, string>): string {

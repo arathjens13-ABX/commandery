@@ -6,12 +6,10 @@ The shared progress doc mirrors this file: https://claude.ai/artifact/WZYRAqupeA
 ## [Unreleased]
 _Next: owner go-live on a host (see docs/DEPLOY.md), then the next improvement loop._
 
-### My mix: fights with more weight
-- **Hits land:** a big attacker winds up, leaps and strikes its blockers one after the other, so it is plain who takes how much. The contact looks like the creature's colour, holds for an instant and pushes the cards around it.
-- **The field** is lit in the colours of the creatures fighting.
-- **Cards that die** break into pieces, and what is left flies to the graveyard. An exiled card dissolves in light, a returned one spins home.
-- **Attacks nobody blocks** have their own scene: the creature leaps at the player, and the life total drops as it lands.
-- Cards that fight, Match broadcast and the small fights of most other styles gain from it too.
+### Card pictures without lookups
+- **Card pictures load even where Scryfall lookups are blocked**, as on some work networks and VPNs. The site now knows where every playable card's and token's picture is, so your browser goes straight to it. Pictures also appear sooner, without the wait for a lookup.
+- 32 tokens and about 230 Arena-only card versions that had no picture now show a fitting painting.
+- If one picture has moved, only that one is looked up. The notice now says whether pictures or only lookups are failing.
 
 ### The live site is checked after every deploy
 - A browser opens every page, starts a practice game and leaves it again, and makes sure the new version is the one running and stays up. A broken deploy turns the run red and GitHub emails whoever started it.
@@ -23,6 +21,13 @@ _Next: owner go-live on a host (see docs/DEPLOY.md), then the next improvement l
 - Only creatures with such a spell can become prepared. Token copies and Clones of one enter prepared.
 - A prepared creature carries a **PREP** tag, and its preview says which spell is waiting.
 - **Clone and the like** also get what the copied creature enters with, such as its +1/+1 counters.
+
+### My mix: fights with more weight
+- **Hits land:** a big attacker winds up, leaps and strikes its blockers one after the other, so it is plain who takes how much. The contact looks like the creature's colour, holds for an instant and pushes the cards around it.
+- **The field** is lit in the colours of the creatures fighting.
+- **Cards that die** break into pieces, and what is left flies to the graveyard. An exiled card dissolves in light, a returned one spins home.
+- **Attacks nobody blocks** have their own scene: the creature leaps at the player, and the life total drops as it lands.
+- Cards that fight, Match broadcast and the small fights of most other styles gain from it too.
 
 ### Effects on one player's cards stay with that player
 - **Archfiend of Depravity** only makes the player whose turn is ending sacrifice creatures. It used to take everybody's, on every opponent's turn.

@@ -74,7 +74,7 @@ The earlier recommendation was to reuse XMage's Java engine. In this build envir
 
 The engine sits behind a narrow interface (`packages/engine/src/api.ts`). If more automation is needed later, an XMage-backed implementation of the same `Game` interface can be swapped in on a machine with Maven access (Phase 3).
 
-Licensing: Forge data is GPL-3.0. Commandery will be GPL-3.0 to match, and README credits Forge. Card names and Oracle text belong to Wizards of the Coast. The site is non-commercial fan content with no ads and no paywalls, and it shows WotC's Fan Content disclaimer. Card images are **not hosted**. Browsers resolve them through Scryfall's `POST /cards/collection` API (75 cards per request, throttled to well under 10 req/s). They cache the returned `cards.scryfall.io` image URLs in IndexedDB and load images from that CDN. A "text-only cards" setting turns images off entirely.
+Licensing: Forge data is GPL-3.0. Commandery will be GPL-3.0 to match, and README credits Forge. Card names and Oracle text belong to Wizards of the Coast. The site is non-commercial fan content with no ads and no paywalls, and it shows WotC's Fan Content disclaimer. Card images are **not hosted**. Browsers load them from Scryfall's `cards.scryfall.io` at addresses the card data already holds (`packages/carddb/pictures.tsv`). Only the few it does not hold are resolved through Scryfall's `POST /cards/collection` API (75 cards per request, throttled to well under 10 req/s). They cache the returned `cards.scryfall.io` image URLs in IndexedDB and load images from that CDN. A "text-only cards" setting turns images off entirely.
 
 ---
 
