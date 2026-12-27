@@ -9,7 +9,7 @@ export type ActionChoice = ActionStyle | 'none';
 
 export const STYLE_INFO: Record<ActionChoice, { name: string; what: string }> = {
   mix: { name: 'My mix', what: 'Your cards fight each other, big hits come closer, and a chain of triggers lines up as steps.' },
-  cards: { name: 'Cards that fight', what: 'Your cards leave their place, crash into each other and break apart.' },
+  cards: { name: 'Cards that fight', what: 'Every card fights in its own way: flyers dive, tramplers plough through, first strikers are quicker.' },
   lane: { name: 'Middle lane', what: 'The middle of the table opens up and shows who hits whom, and for how much.' },
   film: { name: 'Film camera', what: 'Big fights cut to a film: close-ups, slow motion and subtitles.' },
   live: { name: 'Match broadcast', what: 'Your game as live sport, with marker circles, captions and replays.' },

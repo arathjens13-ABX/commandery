@@ -1,5 +1,5 @@
-// "Cards that fight": copies of the real cards leave their places, meet around the middle bar, crash into each other and
-// break apart or go home. My mix and the bigger styles build on these scenes too.
+// Copies of the real cards leave their places, meet around the middle bar, crash into each other and break apart or go
+// home. My mix is made of these scenes, and the other styles use them for whatever is not worth their full show.
 import type { CardView, ObjectId } from '@commandery/shared';
 import { findEl, quake, tileEl } from '../BoardMotion';
 import type { Exit } from '../boardFlow';
@@ -15,7 +15,7 @@ const BLUE = '#7cc0ff';
 const small = () => innerWidth < 700;
 /** Up to this many blockers stand side by side at full size and are hit one by one; more than that come as a crowd. */
 const SIDE_BY_SIDE = 4;
-const isCrowd = (f: Fight): boolean => f.blockers.length > SIDE_BY_SIDE;
+export const isCrowd = (f: Fight): boolean => f.blockers.length > SIDE_BY_SIDE;
 /** The most cards a crowd shows. Further blockers are counted on a label and keep the board's own motion. */
 const MOST_BLOCKERS = () => (small() ? 12 : 16);
 const MOST_FIGHTS = 6;
@@ -95,7 +95,7 @@ function spots(d: Director, fights: Fight[]): { w: number; at: Spot[] } {
 }
 
 /** Which element each side fights with: the attacker's, and that of the first blocker. */
-const sides = (f: Fight): [Element, Element] => [elementOf(f.attacker), elementOf(f.blockers[0])];
+export const sides = (f: Fight): [Element, Element] => [elementOf(f.attacker), elementOf(f.blockers[0])];
 
 /** The ground the fight is fought on: the table goes dark around it, and each side is lit in the colour of its creature. */
 function ground(d: Director, fights: Fight[], w: number, at: Spot[]): void {
@@ -168,7 +168,7 @@ export async function enter(d: Director, fights: Fight[], fast = false): Promise
 }
 
 /** Everything lying around the blow gives a little, less the further away it is. */
-function shove(at: Pt, reach: number, px: number): void {
+export function shove(at: Pt, reach: number, px: number): void {
   let n = 0;
   for (const t of document.querySelectorAll<HTMLElement>('.nx-boards .tile, .seats .tile')) {
     const r = t.getBoundingClientRect();
@@ -182,7 +182,7 @@ function shove(at: Pt, reach: number, px: number): void {
 }
 
 /** A card takes `n` damage: it flashes, is knocked back and shows the number. */
-function hurt(d: Director, a: Actor, n: number, away: number, big: boolean): void {
+export function hurt(d: Director, a: Actor, n: number, away: number, big: boolean): void {
   if (d.show.over) return;
   const face = a.el.querySelector(':scope > .card');
   if (face) void d.show.play(face, [{ filter: 'brightness(2.8) saturate(.2)' }, { filter: 'none' }], 300);
@@ -420,7 +420,7 @@ export async function spellTakes(d: Director, b: Parameters<NonNullable<StyleSce
 /** Creatures of one side that get a card of their own when they reach a player. The rest are shown by the board. */
 const MOST_STRIKERS = 4;
 /** The player's life total, if it is on screen. */
-const face = (pid: string): HTMLElement | null => {
+export const face = (pid: string): HTMLElement | null => {
   for (const sel of lifeSel(pid).split(', ')) {
     const el = findEl(sel);
     const r = el?.getBoundingClientRect();
@@ -435,8 +435,19 @@ export function claimStrikes(strikes: Strike[]): void {
   for (const s of strikes) if (face(s.player)) for (const h of s.hits.slice(0, MOST_STRIKERS)) claims.strikes.add(h.attacker.id);
 }
 
-/** Each unblocked creature leaps at the player and strikes their life total, which drops as it lands. */
-export async function strike(d: Director, b: Parameters<NonNullable<StyleScenes['strike']>>[1]): Promise<void> {
+/** How a creature gets from its place to the player it hits. */
+export type Run = (d: Director, a: Actor, o: CardView, goal: Pt, big: boolean) => Promise<void>;
+/** Up over its own place, back a little, then straight at the player. */
+const leap: Run = async (d, a, o, goal, big) => {
+  const dir = Math.atan2(goal.y - a.y, goal.x - a.x);
+  const lean = Math.max(-20, Math.min(20, (goal.x - a.x) / 18));
+  await a.path([{ s: 1, rot: 0, rx: 8, lift: 46 }, { x: a.x - Math.cos(dir) * 34, y: a.y - Math.sin(dir) * 34, s: 1.14, rot: -lean / 2, ry: lean, rx: 14, lift: 70 }], [200, big ? 260 : 170], EASE.io);
+  d.fx.trail(a.el, PALETTE[elementOf(o)], 230 / d.show.rate);
+  await a.to({ x: goal.x - Math.cos(dir) * a.h * 0.56, y: goal.y - Math.sin(dir) * a.h * 0.56, s: 0.9, rot: lean / 2, ry: 0, rx: -20, lift: 8 }, 210, EASE.in);
+};
+
+/** Each unblocked creature goes for the player and strikes their life total, which drops as it lands. */
+export async function strike(d: Director, b: Parameters<NonNullable<StyleScenes['strike']>>[1], run: Run = leap): Promise<void> {
   const { show, fx } = d;
   if (d.isStanding) await standDown(d);
   for (const s of b.strikes) {
@@ -454,11 +465,7 @@ export async function strike(d: Director, b: Parameters<NonNullable<StyleScenes[
       d.hide(o.id);
       a.el.classList.add('ax-red');
       const dir = Math.atan2(goal.y - a.y, goal.x - a.x);
-      const lean = Math.max(-20, Math.min(20, (goal.x - a.x) / 18));
-      // up over its own place, back a little, then straight at the player
-      await a.path([{ s: 1, rot: 0, rx: 8, lift: 46 }, { x: a.x - Math.cos(dir) * 34, y: a.y - Math.sin(dir) * 34, s: 1.14, rot: -lean / 2, ry: lean, rx: 14, lift: 70 }], [200, big ? 260 : 170], EASE.io);
-      fx.trail(a.el, PALETTE[el], 230 / show.rate);
-      await a.to({ x: goal.x - Math.cos(dir) * a.h * 0.56, y: goal.y - Math.sin(dir) * a.h * 0.56, s: 0.9, rot: lean / 2, ry: 0, rx: -20, lift: 8 }, 210, EASE.in);
+      await run(d, a, o, goal, big);
       const last = i === l.length - 1;
       if (!show.over) {
         fx.hit(goal, dir, el, big && last ? Math.min(1.5, 0.9 + h.amount * 0.06) : 0.7);
@@ -488,6 +495,18 @@ export async function lift(d: Director, id: ObjectId | undefined): Promise<void>
   await d.show.play(el, [{ scale: '1', filter: 'none' }, { scale: '1.5', filter: 'drop-shadow(0 0 14px #ffd257) brightness(1.15)', offset: 0.35 }, { scale: '1.5', filter: 'drop-shadow(0 0 14px #ffd257)', offset: 0.6 }, { scale: '1', filter: 'none' }], 620, { composite: 'add' });
 }
 
+/** Several fights, one just after the other, from taking their places to going home. */
+export async function playFights(d: Director, fights: FightResult[], how: typeof blow): Promise<void> {
+  if (!fights.every((f) => d.standing.fights.has(f.attacker.id))) {
+    if (d.isStanding) await standDown(d);
+    await enter(d, fights, true);
+  }
+  await Promise.all(fights.map(async (f, i) => { await d.show.wait(i * 160); await how(d, f, isBigFight(f)); }));
+  await Promise.all([clearPads(d), ...fights.map((f) => after(d, f))]);
+  if (d.isStanding) await standDown(d);
+}
+
+/** The scenes the styles have in common. */
 export const cards: Required<Pick<StyleScenes, 'claim' | 'block' | 'damage' | 'strike' | 'removal' | 'step' | 'rest'>> = {
   claim(b) {
     if (b.kind === 'block' || b.kind === 'damage') claimFight(b.fights, b.kind === 'damage');
@@ -501,15 +520,9 @@ export const cards: Required<Pick<StyleScenes, 'claim' | 'block' | 'damage' | 's
   },
   async damage(d, b) {
     const fights = staged(b.fights);
-    if (!fights.every((f) => d.standing.fights.has(f.attacker.id))) {
-      if (d.isStanding) await standDown(d);
-      await enter(d, fights, true);
-    }
-    await Promise.all(fights.map(async (f, i) => { await d.show.wait(i * 160); await blow(d, f, isBigFight(f)); }));
-    await Promise.all([clearPads(d), ...fights.map((f) => after(d, f))]);
-    if (d.isStanding) await standDown(d);
+    await playFights(d, fights, blow);
   },
-  strike,
+  strike: (d, b) => strike(d, b),
   removal: spellTakes,
   step: (d, b) => lift(d, b.step.card?.id),
   rest: standDown,

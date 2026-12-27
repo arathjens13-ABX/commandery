@@ -34,7 +34,7 @@ for (const [style, phone] of cases) {
   });
 }
 
-for (const [style, phone] of [['mix', false], ['mix', true], ['lane', false], ['comic', false], ['none', false]] as [string, boolean][]) {
+for (const [style, phone] of [['mix', false], ['mix', true], ['cards', false], ['cards', true], ['lane', false], ['comic', false], ['none', false]] as [string, boolean][]) {
   test(`${style} shows an attack nobody blocks and the life total drops${phone ? ' on a phone' : ''}`, async ({ browser, baseURL }) => {
     const { attacker, blocker, ask } = await attacked(baseURL!);
     const { page, errors } = await open(browser, baseURL!, attacker, phone ? devices['Pixel 7'] : { viewport: { width: 1440, height: 900 } }, (p) => setStyle(p, style));
