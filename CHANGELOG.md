@@ -6,6 +6,11 @@ The shared progress doc mirrors this file: https://claude.ai/artifact/WZYRAqupeA
 ## [Unreleased]
 _Next: owner go-live on a host (see docs/DEPLOY.md), then the next improvement loop._
 
+### Bots choose what suits their deck
+- **Asked for a creature type, bots now pick the one their deck is built on.** Every level used to take the first type in the alphabet. Cards that count or boost creatures in play go by the board, cards like Kindred Dominance spare the bot's own creatures, and cards like Engineered Plague name the opponents' type.
+- **The same for colors, card types, land types and players:** mana in a color the deck needs, protection from what the opponents play, and harm to the opponent who worries the bot most instead of the first in the list. Bots go by their own deck list and what everybody can see, never by hidden cards.
+- The list of creature types no longer offers Forest, Island, Equipment, Food, Saga and other types that are not creature types.
+
 ### Spells that look like what they do
 - **While a spell waits**, the line to each target draws in, in the card's colour, and locks on with a word for what will happen: Destroy, Exile, To hand, 3 damage, Boost.
 - **When it resolves**, it flies to its targets as what it does: a shadow bolt and smoke for destroy, a column of light for exile, a swirl for bounce, a rune for a counterspell, rising chevrons for a boost, motes of light to your life total for life gain.

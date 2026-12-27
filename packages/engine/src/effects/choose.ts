@@ -2,6 +2,7 @@ import { playerStaticNum } from '../statics/continuous.js';
 // Choice effects: ChooseCard, ChoosePlayer, ChooseType, ChooseColor, ChooseNumber, GenericChoice.
 import { chars } from '../characteristics.js';
 import { announceType, pickType } from '../chosenType.js';
+import { pickAsk, type PickKind } from '../pickAsk.js';
 // Choices are stored on the source object (`source.chosen`), as Forge's ChosenCard / ChosenPlayer / ChosenType / ChosenColor / ChosenNumber.
 import type { Color, PlayerId } from '@commandery/shared';
 import { registerEffect, getEffect } from '../registry.js';
@@ -140,14 +141,14 @@ registerEffect('ChoosePlayer', {
       let pick: PlayerId;
       // "you may choose a player" (Multiple Choice)
       if (p.Optional === 'True') {
-        const resp = yield { kind: 'chooseOption', purpose: 'optional', player: who, sourceId: ctx.source?.id, prompt: p.ChoiceTitle ?? `${ctx.sourceName}: you may choose a player`, options: [...cands.map((id) => ({ id, label: g.pn(id) })), { id: '__none', label: 'No one' }], min: 1, max: 1, cancellable: false };
+        const resp = yield { kind: 'chooseOption', purpose: 'optional', player: who, sourceId: ctx.source?.id, prompt: p.ChoiceTitle ?? `${ctx.sourceName}: you may choose a player`, options: [...cands.map((id) => ({ id, label: g.pn(id) })), { id: '__none', label: 'No one' }], min: 1, max: 1, cancellable: false, aux: pickAsk(ctx, ab, 'player') };
         const got = resp.kind === 'options' ? cands.find((id) => id === resp.ids[0]) : undefined;
         if (!got) { if (ctx.source) delete ctx.source.chosen.player; continue; }
         pick = got;
       } else if (p.Random === 'True') pick = cands[g.int(cands.length)];
       else if (cands.length === 1) pick = cands[0];
       else {
-        const resp = yield { kind: 'chooseOption', purpose: 'other', player: who, sourceId: ctx.source?.id, prompt: p.ChoiceTitle ?? `${ctx.sourceName}: choose a player`, options: cands.map((id) => ({ id, label: g.pn(id) })), min: 1, max: 1, cancellable: false };
+        const resp = yield { kind: 'chooseOption', purpose: 'other', player: who, sourceId: ctx.source?.id, prompt: p.ChoiceTitle ?? `${ctx.sourceName}: choose a player`, options: cands.map((id) => ({ id, label: g.pn(id) })), min: 1, max: 1, cancellable: false, aux: pickAsk(ctx, ab, 'player') };
         pick = resp.kind === 'options' && cands.includes(resp.ids[0]) ? resp.ids[0] : cands[0];
       }
       if (ctx.source) { ctx.source.chosen.player = pick; const sp = (ctx.source.special ??= {}); if (p.Secretly === 'True') sp.secretChoice = true; else delete sp.secretChoice; }
@@ -164,13 +165,21 @@ export function subtypeLists(ctx: Ctx) {
   let r = typeCache.get(db);
   if (!r) {
     const sets = { creature: new Set<string>(), land: new Set<string>(), artifact: new Set<string>(), enchantment: new Set<string>(), planeswalker: new Set<string>() };
-    for (const c of db.byId.values()) for (const f of c.faces) for (const k of Object.keys(sets) as (keyof typeof sets)[]) if (f.types.cardTypes.some((t) => t.toLowerCase() === k)) for (const st of f.types.subtypes) sets[k].add(st);
+    // Dryad Arbor is a Forest and a Dryad, a creature can be a Saga or Equipment as well: a type is a creature type only if no card that is
+    // neither a creature nor kindred has it, and those cards alone say what the land, artifact ... types are
+    for (const c of db.byId.values()) for (const f of c.faces) {
+      const kinds = f.types.cardTypes.map((t) => t.toLowerCase());
+      const creature = kinds.some((k) => k === 'creature' || k === 'kindred' || k === 'tribal');
+      for (const k of (creature ? ['creature'] : kinds) as (keyof typeof sets)[]) if (sets[k]) for (const st of f.types.subtypes) sets[k].add(st);
+    }
+    for (const k of ['land', 'artifact', 'enchantment'] as const) for (const st of sets[k]) sets.creature.delete(st);
     r = { creature: [...sets.creature].sort(), land: [...sets.land].sort(), artifact: [...sets.artifact].sort(), enchantment: [...sets.enchantment].sort(), planeswalker: [...sets.planeswalker].sort() };
     typeCache.set(db, r);
   }
   return r;
 }
 
+const PICK_KIND: Record<string, PickKind> = { Creature: 'creatureType', Land: 'landType', 'Basic Land': 'landType', 'Nonbasic Land': 'landType', Card: 'cardType', Planeswalker: 'planeswalkerType' };
 registerEffect('ChooseType', {
   handledParams: ['ETB', 'Type', 'ValidTypes', 'InvalidTypes', 'AtRandom', 'Secretly', 'TypesFromDefined', 'Note', 'MostPrevalentInDefinedZone', 'ChooseType2', 'ChooseNoted'],
   *resolve(ctx, ab) {
@@ -186,7 +195,7 @@ registerEffect('ChooseType', {
       if (!options.length) return;
       let pick = options[0];
       if (options.length > 1) {
-        const resp = yield { kind: 'chooseOption', purpose: 'other', player: ctx.controller, sourceId: src.id, prompt: `${ctx.sourceName}: note a creature type`, options: options.map((o) => ({ id: o, label: o })), min: 1, max: 1, cancellable: false };
+        const resp = yield { kind: 'chooseOption', purpose: 'other', player: ctx.controller, sourceId: src.id, prompt: `${ctx.sourceName}: note a creature type`, options: options.map((o) => ({ id: o, label: o })), min: 1, max: 1, cancellable: false, aux: pickAsk(ctx, ab, PICK_KIND[p.Type] ?? 'otherType') };
         if (resp.kind === 'options' && options.includes(resp.ids[0])) pick = resp.ids[0];
       }
       src.chosen.noted = [...noted, pick];
@@ -212,7 +221,7 @@ registerEffect('ChooseType', {
         const options = Object.keys(n).filter((t) => n[t] === top).sort();
         let pick = options[0];
         if (options.length > 1) {
-          const resp = yield { kind: 'chooseOption', purpose: 'other', player: ctx.controller, sourceId: src.id, prompt: `${ctx.sourceName}: note a creature type`, options: options.map((o) => ({ id: o, label: o })), min: 1, max: 1, cancellable: false };
+          const resp = yield { kind: 'chooseOption', purpose: 'other', player: ctx.controller, sourceId: src.id, prompt: `${ctx.sourceName}: note a creature type`, options: options.map((o) => ({ id: o, label: o })), min: 1, max: 1, cancellable: false, aux: pickAsk(ctx, ab, PICK_KIND[p.Type] ?? 'otherType') };
           if (resp.kind === 'options' && options.includes(resp.ids[0])) pick = resp.ids[0];
         }
         const noted = src.chosen.noted ?? [];
@@ -242,7 +251,7 @@ registerEffect('ChooseType', {
       let pick: string;
       if (p.AtRandom === 'True') pick = options[g.int(options.length)];
       else {
-        const resp = yield { kind: 'chooseOption', purpose: 'other', player: who, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: choose a ${p.Type === 'Card' ? 'card type' : p.Type === 'Creature' ? 'creature type' : 'type'}`, options: options.map((o) => ({ id: o, label: o })), min: 1, max: 1, cancellable: false };
+        const resp = yield { kind: 'chooseOption', purpose: 'other', player: who, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: choose a ${p.Type === 'Card' ? 'card type' : p.Type === 'Creature' ? 'creature type' : 'type'}`, options: options.map((o) => ({ id: o, label: o })), min: 1, max: 1, cancellable: false, aux: pickAsk(ctx, ab, PICK_KIND[p.Type] ?? 'otherType') };
         pick = resp.kind === 'options' && options.includes(resp.ids[0]) ? resp.ids[0] : options[0];
       }
       pickType(g, ctx.source, who, pick, { note: p.ChooseNoted === 'True', second: p.ChooseType2 === 'True', secret: p.Secretly === 'True' });
@@ -268,7 +277,7 @@ registerEffect('ChooseColor', {
       const most = Math.min(2, from.length);
       let picks: Color[] = [];
       if (most) {
-        const resp = yield { kind: 'chooseOption', purpose: 'other', player: who, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: choose ${p.UpTo === 'True' ? 'up to two' : 'two'} colors`, options: from.map((c) => ({ id: c, label: names2[c] })), min: p.UpTo === 'True' ? 1 : most, max: most, cancellable: false };
+        const resp = yield { kind: 'chooseOption', purpose: 'other', player: who, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: choose ${p.UpTo === 'True' ? 'up to two' : 'two'} colors`, options: from.map((c) => ({ id: c, label: names2[c] })), min: p.UpTo === 'True' ? 1 : most, max: most, cancellable: false, aux: pickAsk(ctx, ab, 'color') };
         picks = (resp.kind === 'options' ? resp.ids : []).filter((c) => (from as string[]).includes(c)).slice(0, 2) as Color[];
       }
       while (p.UpTo !== 'True' && picks.length < most) picks.push(from.find((c) => !picks.includes(c))!);
@@ -281,7 +290,7 @@ registerEffect('ChooseColor', {
       // "the color or colors of your choice" (Dream Coat, Prismatic Lace): one or more
       const names3: Record<string, string> = { W: 'White', U: 'Blue', B: 'Black', R: 'Red', G: 'Green' };
       const who = choosers(ctx, p.Defined)[0] ?? ctx.controller;
-      const resp = yield { kind: 'chooseOption', purpose: 'other', player: who, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: choose one or more colors`, options: Object.keys(names3).map((c) => ({ id: c, label: names3[c] })), min: 1, max: 5, cancellable: false };
+      const resp = yield { kind: 'chooseOption', purpose: 'other', player: who, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: choose one or more colors`, options: Object.keys(names3).map((c) => ({ id: c, label: names3[c] })), min: 1, max: 5, cancellable: false, aux: pickAsk(ctx, ab, 'color') };
       const picks3 = (resp.kind === 'options' ? resp.ids : []).filter((c) => c in names3) as Color[];
       if (!picks3.length) picks3.push('W');
       if (ctx.source) { ctx.source.chosen.colors = picks3; ctx.source.chosen.color = picks3[0]; }
@@ -297,7 +306,7 @@ registerEffect('ChooseColor', {
       let pick: Color;
       if (p.Random === 'True') pick = options[g.int(options.length)];
       else {
-        const resp = yield { kind: 'chooseOption', purpose: 'other', player: who, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: choose a color`, options: options.map((c) => ({ id: c, label: names[c] })), min: 1, max: 1, cancellable: false };
+        const resp = yield { kind: 'chooseOption', purpose: 'other', player: who, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: choose a color`, options: options.map((c) => ({ id: c, label: names[c] })), min: 1, max: 1, cancellable: false, aux: pickAsk(ctx, ab, 'color') };
         pick = resp.kind === 'options' && (options as string[]).includes(resp.ids[0]) ? (resp.ids[0] as Color) : options[0];
       }
       if (ctx.source) ctx.source.chosen.color = pick;
