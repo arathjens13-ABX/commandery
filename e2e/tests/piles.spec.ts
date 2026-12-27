@@ -59,7 +59,7 @@ test('the piles look like buttons and the opponent header stays on one line of n
   await expect(gy).toContainText('Graveyard 2');
   expect(await gy.evaluate((e) => getComputedStyle(e).borderTopWidth)).toBe('1px');
   const top = async (l: Locator) => l.evaluate((e) => { const r = e.getBoundingClientRect(); return (r.top + r.bottom) / 2; });
-  expect(Math.abs((await top(gy)) - (await top(page.locator('.pos-opp .nx-zoom').first())))).toBeLessThan(6);
+  expect(Math.abs((await top(gy)) - (await top(page.locator('.pos-opp').first().getByRole('button', { name: /^Commander damage/ }))))).toBeLessThan(6);
 });
 
 test('clicking a card in a pile opens it large; the command zone opens too', async ({ page }) => {

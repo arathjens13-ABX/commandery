@@ -7,13 +7,14 @@ import { cx, fmtClock } from '../lib/util';
 import { useSettings } from '../lib/settings';
 import { ManaCost } from '../components/ManaCost';
 import { CardTile, Battlefield } from './BFCard';
+import { CommanderPortrait } from '../lobby/visuals';
 import { useGame } from './ctx';
 import { groupBattlefield, playerName } from './helpers';
 import { attackedByText } from './combat';
 import { KnownHand, LibraryTop } from './Reveals';
 import { ShownLife } from './HitFx';
 import { playerMarks } from './playerMarks';
-import { CommandSpot } from './CommandSpot';
+import { CommandSpot, OppCommanders } from './CommandSpot';
 
 const MANA_KEYS = ['W', 'U', 'B', 'R', 'G', 'C'] as const;
 
@@ -220,7 +221,8 @@ export function PlayerBoard({ p, pos, summary = false }: { p: PlayerView; pos: s
         {p.commanders.length > 0 && (
           <div className="seat-cmd">
             {pos === 'me' && inCommand && <CommandSpot p={p} row />}
-            {!(pos === 'me' && inCommand) && p.commanders.map((c) => {
+            {pos !== 'me' && <OppCommanders p={p} row />}
+            {pos === 'me' && !inCommand && p.commanders.map((c) => {
               const obj = c.objectId && v.objects[c.objectId];
               return obj && obj.zone === 'command' ? (
                 <CmdSlot key={c.key} id={obj.id} tax={c.tax} />
@@ -263,6 +265,8 @@ export function OppStrip({ opps }: { opps: PlayerView[] }) {
           <button key={p.id} className={cx('opp-chip', hl && 'hl-' + hl, p.status !== 'playing' && 'seat-out', g.view.activePlayer === p.id && 'opp-active')} onClick={() => g.onPlayerClick(p.id)} data-player={p.id}>
             <span className="opp-name">{p.name}</span>
             <span className="opp-life"><ShownLife p={p} /></span>
+            {p.commanders.length > 0 && <CommanderPortrait names={p.commanders.filter((c) => !c.signatureOf).map((c) => c.name)} size="xs" className="opp-art" />}
+            {p.commanders.length > 0 && <span className="opp-cmdr">{p.commanders.filter((c) => !c.signatureOf).map((c) => c.name.split(',')[0]).join(' & ')}</span>}
             <span className="opp-meta">
               {nCreat} cr · H{p.handCount}
               {maxCmd ? ` · cmd ${maxCmd}` : ''}

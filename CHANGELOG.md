@@ -6,6 +6,11 @@ The shared progress doc mirrors this file: https://claude.ai/artifact/WZYRAqupeA
 ## [Unreleased]
 _Next: owner go-live on a host (see docs/DEPLOY.md), then the next improvement loop._
 
+### Opponents' commanders
+- **You can see at a glance who you are up against.** Every opponent's commander is now a real card in their area, not a small round picture. Hover it to read it.
+- **It stays when the commander leaves the command zone**, with a label for where it is (in play, graveyard, exile, hand) and a gold badge for its commander tax. On wide screens its current cost is under the card.
+- On a phone, each opponent's box shows their commander's picture and name, and the Opps tab shows the card with its cost and tax.
+
 ### Explainers
 - **Point at a format to see what it is.** Commander, Duel Commander, Brawl and Oathbreaker each say in a few lines how they play, with players, deck size and life. The "?" beside the switch compares all four, and works by tap on a phone.
 - **The same for the other words of the site**: brackets, Game Changers, rated and casual, pods, random decks, bot difficulty, Planechase, Archenemy, ratings, ranks, seasons and tiers.

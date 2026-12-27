@@ -49,7 +49,7 @@ async function inDuel(page: Page, players = 2): Promise<void> {
   const seats = page.locator('[data-player]');
   await expect.poll(async () => new Set(await seats.evaluateAll((els) => els.map((e) => e.getAttribute('data-player')))).size).toBe(players);
   await expect(page.locator('.table-root')).toContainText('20');
-  await expect(page.locator('.table-root')).not.toContainText(/Cmdr dmg|\/21/);
+  await expect(page.locator('.table-root')).not.toContainText(/Cmdr/);
 }
 async function concede(page: Page): Promise<void> {
   const b = page.getByRole('button', { name: 'Concede' }).first();

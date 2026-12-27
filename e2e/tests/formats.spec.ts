@@ -67,7 +67,7 @@ async function inGame(page: Page, format: Format, players = 2): Promise<void> {
   const seats = page.locator('[data-player]');
   await expect.poll(async () => new Set(await seats.evaluateAll((els) => els.map((e) => e.getAttribute('data-player')))).size).toBe(players);
   await expect(page.locator('.table-root')).toContainText(FORMATS[format].life);
-  await expect(page.locator('.table-root')).not.toContainText(/Cmdr dmg|\/21/);
+  await expect(page.locator('.table-root')).not.toContainText(/Cmdr/);
   if (format === 'oathbreaker') await expect(page.getByRole('group', { name: 'Command zone' })).toContainText(/Signature spell/);
 }
 const over = (page: Page) => page.getByRole('dialog', { name: 'Game over' });
