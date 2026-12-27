@@ -34,6 +34,26 @@ for (const [style, phone] of cases) {
   });
 }
 
+for (const [style, phone] of [['mix', false], ['mix', true], ['lane', false], ['comic', false], ['none', false]] as [string, boolean][]) {
+  test(`${style} shows an attack nobody blocks and the life total drops${phone ? ' on a phone' : ''}`, async ({ browser, baseURL }) => {
+    const { attacker, blocker, ask } = await attacked(baseURL!);
+    const { page, errors } = await open(browser, baseURL!, attacker, phone ? devices['Pixel 7'] : { viewport: { width: 1440, height: 900 } }, (p) => setStyle(p, style));
+    await expect(page.locator(phone ? '.nx-bar' : '.nx-now')).toContainText(/You attack .+ with Beast/);
+    const foe = blocker.view()!.you!;
+    const life = page.locator(`[data-player="${foe}"]`).locator('.wt-life, .life, .opp-life').locator('visible=true').first();
+    await expect(life).toContainText('40');
+    // Middle lane tells it in the middle bar, and No animations in words
+    const seen = ['lane', 'none'].includes(style) ? null : page.waitForSelector('.ax-card', { state: 'attached' });
+    await send(blocker, { type: 'respond', decisionId: ask.id, response: { kind: 'blockers', blocks: [] } });
+    await seen;
+    await expect(life).toContainText('36', { timeout: 5000 });
+    await clean(page);
+    expect(errors).toEqual([]);
+    attacker.close(); blocker.close();
+    await page.close();
+  });
+}
+
 test('No animations explains with lines and words only', async ({ browser, baseURL }) => {
   const { attacker, blocker, ask } = await attacked(baseURL!);
   const { page, errors } = await open(browser, baseURL!, attacker, { viewport: { width: 1440, height: 900 } }, (p) => setStyle(p, 'none'));

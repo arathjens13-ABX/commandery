@@ -12,6 +12,8 @@ export const EASE = { out: 'cubic-bezier(.2,.8,.2,1)', in: 'cubic-bezier(.6,0,.9
 export class Show {
   rate = 1;
   over = false;
+  /** Down to a crawl for the instant of a big hit (see `freeze`). */
+  private slow = 1;
   private anims = new Set<Animation>();
   private waits = new Set<() => void>();
   constructor(readonly layer: HTMLElement) {}
@@ -28,7 +30,7 @@ export class Show {
   play(el: Element, frames: Keyframe[], ms: number, opts: KeyframeAnimationOptions = {}): Promise<void> {
     if (this.over) return Promise.resolve();
     const a = el.animate(frames, { duration: ms, easing: EASE.out, ...opts });
-    a.playbackRate = this.rate;
+    a.playbackRate = this.pace;
     this.anims.add(a);
     const end = () => void this.anims.delete(a);
     return a.finished.then(end, end);
@@ -38,9 +40,20 @@ export class Show {
     for (const a of [...this.anims]) a.finish();
     for (const w of [...this.waits]) w();
   }
+  /** How fast things on this clock move right now. */
+  get pace(): number { return this.rate * this.slow; }
   speed(rate: number): void {
     this.rate = rate;
-    for (const a of this.anims) a.playbackRate = rate;
+    for (const a of this.anims) a.playbackRate = this.pace;
+  }
+  /** The blow lands and time holds for a moment: that is what makes it feel heavy. */
+  async freeze(ms: number): Promise<void> {
+    if (this.over) return;
+    this.slow = 0.04;
+    this.speed(this.rate);
+    await this.wait(ms);
+    this.slow = 1;
+    this.speed(this.rate);
   }
 
   add(cls: string, at: Pt, text = '', parent: Element = this.layer): HTMLDivElement {
@@ -88,27 +101,51 @@ export class Show {
   }
 }
 
-interface Pose { x: number; y: number; s: number; rot: number; op: number }
+/** `rx` and `ry` tip a card away from the player; `lift` is how far it hangs over the table, which moves its shadow. */
+interface Pose { x: number; y: number; s: number; rot: number; op: number; rx: number; ry: number; lift: number }
 /** Something with a place on the layer that moves from pose to pose. (x, y) is its middle. */
 export class Actor implements Pose {
-  x = 0; y = 0; s = 1; rot = 0; op = 1;
+  x = 0; y = 0; s = 1; rot = 0; op = 1; rx = 0; ry = 0; lift = 0;
+  private readonly shade: HTMLElement;
   constructor(readonly show: Show, readonly el: HTMLElement, readonly w: number, readonly h: number, pose: Partial<Pose> = {}) {
     el.style.width = `${w}px`;
     el.style.height = `${h}px`;
+    this.shade = document.createElement('div');
+    this.shade.className = 'ax-shade';
+    el.prepend(this.shade);
     Object.assign(this, pose);
     this.put();
   }
   private css(): Keyframe {
-    return { transform: `translate(${this.x - this.w / 2}px, ${this.y - this.h / 2}px) rotate(${this.rot}deg) scale(${this.s})`, opacity: this.op };
+    return { transform: `translate(${this.x - this.w / 2}px, ${this.y - this.h / 2}px) perspective(800px) rotateX(${this.rx}deg) rotateY(${this.ry}deg) rotate(${this.rot}deg) scale(${this.s})`, opacity: this.op };
+  }
+  private shadow(): Keyframe {
+    return { transform: `translate(${this.lift * 0.25}px, ${8 + this.lift}px) scale(${1 + this.lift / 260})`, opacity: Math.max(0.25, 0.8 - this.lift / 160) };
   }
   private put(): void {
     Object.assign(this.el.style, this.css());
+    Object.assign(this.shade.style, this.shadow());
   }
   get at(): Pt { return { x: this.x, y: this.y }; }
   to(pose: Partial<Pose>, ms: number, easing: string = EASE.out, show = this.show): Promise<void> {
-    const from = this.css();
-    Object.assign(this, pose);
+    return this.path([pose], [ms], easing, show);
+  }
+  /** Through several poses without a stop in between; `ms` for each part. */
+  path(poses: Partial<Pose>[], ms: number[], easing: string = EASE.out, show = this.show): Promise<void> {
+    const card = [this.css()];
+    const dark = [this.shadow()];
+    const all = ms.reduce((a, b) => a + b, 0);
+    let t = 0;
+    poses.forEach((p, i) => {
+      Object.assign(this, p);
+      t += ms[i]!;
+      card.push({ ...this.css(), offset: Math.min(1, t / all) });
+      dark.push({ ...this.shadow(), offset: Math.min(1, t / all) });
+    });
     this.put();
-    return show.play(this.el, [from, this.css()], ms, { easing });
+    // each part eases on its own
+    for (const f of [...card, ...dark]) f.easing = easing;
+    void show.play(this.shade, dark, all, { easing: 'linear' });
+    return show.play(this.el, card, all, { easing: 'linear' });
   }
 }

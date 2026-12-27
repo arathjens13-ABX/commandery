@@ -118,6 +118,10 @@ export function onStage(look: Look): StyleScenes {
       await look.end(s, f);
       await s.close();
     },
+    async strike(d, b) {
+      await rest(d);
+      await cards.strike(d, b);
+    },
     async removal(d, b) {
       if (!b.victims.some(bigCard)) { await rest(d); return cards.removal(d, b); }
       const s = await open(d);

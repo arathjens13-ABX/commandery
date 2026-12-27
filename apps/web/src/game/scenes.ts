@@ -16,9 +16,18 @@ export interface FightResult extends Fight {
   took: Record<ObjectId, number>;
   dead: ObjectId[];
 }
+/** Creatures nobody blocked, hitting one player: most damage first. */
+export interface Strike {
+  player: PlayerId;
+  hits: { attacker: CardView; amount: number }[];
+  total: number;
+  /** The player's life afterwards. */
+  life: number;
+}
 export type Scene =
   | { kind: 'block'; fights: Fight[] }
   | { kind: 'damage'; fights: FightResult[] }
+  | { kind: 'strike'; strikes: Strike[] }
   | { kind: 'removal'; spell: StackItemView; card?: CardView; exits: Exit[]; victims: CardView[]; verb: string };
 
 /** Every blocked attacker and its blockers. */
@@ -97,6 +106,21 @@ export function scenesBetween(prev: GameView | null, next: GameView): Scene[] {
     });
     if (fights.length) out.push({ kind: 'damage', fights });
   }
+
+  // combat damage that got through to a player
+  const strikes: Strike[] = [];
+  for (const h of hits) {
+    if (!h.combat || h.to.kind !== 'player' || !h.amount || h.src?.kind !== 'object' || fighting.has(h.src.id)) continue;
+    const attacker = prev.objects[h.src.id] ?? next.objects[h.src.id];
+    if (attacker?.zone !== 'battlefield') continue;
+    const to = h.to.id;
+    let s = strikes.find((x) => x.player === to);
+    if (!s) strikes.push((s = { player: to, hits: [], total: 0, life: next.players.find((p) => p.id === to)?.life ?? 0 }));
+    s.hits.push({ attacker, amount: h.amount });
+    s.total += h.amount;
+  }
+  for (const s of strikes) s.hits.sort((a, b) => b.amount - a.amount);
+  if (strikes.length) out.push({ kind: 'strike', strikes });
 
   // one spell or ability took one to three permanents, and did it without damage (damage has its own streak)
   const why = whyLeft(prev, next, exits, hits);

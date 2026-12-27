@@ -4,7 +4,7 @@
 // shrinks when many are waiting, so a big combat reads as separate hits. Only runs with animations on
 // and no reduced-motion request; otherwise the table keeps its plain number pops.
 import { quake, SHAKE } from './BoardMotion';
-import { claims } from './action/claims';
+import { awaitLanding, claims } from './action/claims';
 import { lookColor } from './spellLook';
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { create } from 'zustand';
@@ -46,7 +46,7 @@ interface Anchor {
 
 const esc = (s: string) => (typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(s) : s);
 const objSel = (id: ObjectId) => `[data-id="${esc(id)}"], [data-members~="${esc(id)}"]`;
-const lifeSel = (pid: PlayerId) => `[data-player="${esc(pid)}"] .wt-life, [data-player="${esc(pid)}"] .life, [data-player="${esc(pid)}"] .opp-life`;
+export const lifeSel = (pid: PlayerId) => `[data-player="${esc(pid)}"] .wt-life, [data-player="${esc(pid)}"] .life, [data-player="${esc(pid)}"] .opp-life`;
 
 function rectOf(el: Element): Rect | undefined {
   const r = el.getBoundingClientRect();
@@ -244,6 +244,13 @@ function lunge(src: Element | null, from: Rect, to: Rect): Promise<void> {
     .finished.then(() => undefined, () => undefined);
 }
 
+/** A player's part of the table lights up. */
+function hurt(pid: PlayerId): void {
+  const mat = document.querySelector(`[data-player="${esc(pid)}"]`);
+  jolt(mat, 4);
+  mat?.animate([{ boxShadow: 'inset 0 0 0 2px var(--wt-ember, #f0708f), inset 0 0 40px color-mix(in srgb, var(--wt-ember, #f0708f) 40%, transparent)' }, { boxShadow: 'inset 0 0 0 0 transparent' }], { duration: 700, easing: 'ease-out' });
+}
+
 // ------------------------------------------------------------------ life drain ----
 /** Ease each held-back life total toward its target, one frame at a time. */
 class LifeDrain {
@@ -324,6 +331,15 @@ export function HitFx({ view, on }: { view: GameView; on: boolean }) {
       if (hit.to.kind === 'player' && hit.life) {
         const was = before.players.find((p) => p.id === hit.to.id)?.life;
         if (was !== undefined) drain.current.hold(hit.to.id, was);
+      }
+      if (hit.combat && hit.to.kind === 'player' && hit.src?.kind === 'object' && claims.strikes.has(hit.src.id)) {
+        // the action style shows the creature arriving; the life total drops when it does
+        const pid = hit.to.id;
+        awaitLanding(hit.src.id, () => {
+          hurt(pid);
+          if (hit.life) { drain.current.step(pid, hit.life); drain.current.done(pid); }
+        });
+        continue;
       }
       queue.current.push({ hit, from: sourceAnchor(hit.src, view, seen.current), to: targetAnchor(hit.to, seen.current), tint: hit.combat ? undefined : tintOf(hit.src, view) });
     }

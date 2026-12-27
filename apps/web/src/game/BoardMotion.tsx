@@ -86,7 +86,7 @@ function bit(layer: HTMLElement, cls: string, x: number, y: number): HTMLDivElem
 const gone = (d: Element) => () => d.remove();
 
 /** Shards thrown off a breaking card, falling with a bit of gravity. */
-export function shards(layer: HTMLElement, r: Rect, n: number): void {
+function shards(layer: HTMLElement, r: Rect, n: number): void {
   const c = mid(r);
   for (let i = 0; i < n; i++) {
     const s = bit(layer, 'bm-shard', c.x + (Math.random() - 0.5) * r.w * 0.6, c.y + (Math.random() - 0.5) * r.h * 0.6);
@@ -505,7 +505,7 @@ export function BoardMotion({ view, on, render }: { view: GameView; on: boolean;
 
     // 6) the big moments: a commander arriving, a spell countered, draws and mills, tokens, equip, transform, knockouts
     // a spell's own effect waits until the spell has reached its target, when the action style lets it fly there
-    const lands = Math.max(0, ...[...claims.exits.values()].map(Number));
+    const lands = Math.max(claims.flight, ...[...claims.exits.values()].map(Number));
     const moments = () => playMoments(L, momentsBetween(before, view), { view, prev: before, old, quake, seatColor: (pid) => seatColor(view, pid) });
     if (lands) setTimeout(() => L.isConnected && moments(), lands);
     else moments();
