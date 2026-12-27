@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test';
-import type { GameView } from '@commandery/shared';
+import type { ClientCard, GameView } from '@commandery/shared';
 
 /** Card art comes from Scryfall in real use; tests answer with blank placeholders so they never touch the network. */
 export async function mockArt(page: Page): Promise<void> {
@@ -81,6 +81,9 @@ export async function untilMyMain(page: Page, maxSteps = 150): Promise<void> {
   }
   throw new Error('never reached my main phase');
 }
+
+/** The site's card data. Cards on the table are pictures, so their text is not on the page. */
+export const cardData = async (page: Page) => (await (await page.request.get('/data/cards.client.json')).json()) as ClientCard[];
 
 export async function handNames(page: Page): Promise<string[]> {
   return page.locator('.hand-card').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label') ?? ''));

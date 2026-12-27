@@ -1,6 +1,6 @@
 // The game table in a real browser: drag to play, the action rules behind it, and that the pay panel fits.
 import { expect, test } from './base';
-import { decision, handNames, mockArt, startPracticeGame, untilMyMain, watchErrors } from './helpers';
+import { cardData, decision, handNames, mockArt, startPracticeGame, untilMyMain, watchErrors } from './helpers';
 
 test('dragging a card you cannot play leaves it in your hand and says why', async ({ page }) => {
   const errs = watchErrors(page);
@@ -16,7 +16,7 @@ test('dragging a card you cannot play leaves it in your hand and says why', asyn
   await expect(page.locator('.toast').last()).toContainText(/can't be (played|cast) now|can't pay/);
   await page.waitForTimeout(800);
   expect(await handNames(page)).toEqual(before);
-  await expect(page.locator('.bzones').last()).not.toContainText(name);
+  await expect(page.locator('.bzones').last().getByLabel(name)).toHaveCount(0);
   expect(errs).toEqual([]);
 });
 
@@ -27,9 +27,11 @@ test('dragging a playable land plays it through the land drop', async ({ page })
   await untilMyMain(page);
 
   // a land that asks for a choice as it enters (Secluded Courtyard) stays in hand until that is answered
-  const land = page.locator('.hand-card.hl-playable[data-land]').filter({ hasNotText: /As .* enters/ }).last();
-  test.skip((await land.count()) === 0, 'no land in the opening hand');
-  const name = (await land.getAttribute('aria-label'))!;
+  const asks = new Set((await cardData(page)).filter((c) => /As .* enters/.test(c.faces[0]!.oracle)).map((c) => c.name));
+  const lands = await page.locator('.hand-card.hl-playable[data-land]').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')!));
+  const name = lands.filter((n) => !asks.has(n)).at(-1);
+  test.skip(!name, 'no land in the opening hand');
+  const land = page.locator(`.hand-card.hl-playable[data-land][aria-label=${JSON.stringify(name)}]`).last();
   const count = async () => (await handNames(page)).filter((n) => n === name).length;
   const before = await count();
   await land.dragTo(page.locator('.bzones').last());
