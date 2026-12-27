@@ -17,7 +17,7 @@ const clean = (page: Page) =>
     hidden: [...document.querySelectorAll<HTMLElement>('.nx-boards .tile, .seats .tile')].filter((e) => getComputedStyle(e).opacity === '0').length,
   })), { timeout: 12_000 }).toEqual({ left: [], strip: 0, hidden: 0 });
 
-const cases: [string, boolean][] = [...Object.keys(SHOWS).map((s): [string, boolean] => [s, false]), ['mix', true], ['lane', true], ['arcade', true]];
+const cases = Object.keys(SHOWS).flatMap((s): [string, boolean][] => [[s, false], [s, true]]);
 for (const [style, phone] of cases) {
   test(`${style} plays a fight and clears the table${phone ? ' on a phone' : ''}`, async ({ browser, baseURL }) => {
     const { attacker, blocker, ask } = await attacked(baseURL!);
