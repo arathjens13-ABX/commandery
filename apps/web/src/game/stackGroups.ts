@@ -150,7 +150,7 @@ export function timesWhy(ts: { by?: Cause; extraFrom?: string }[]): string | und
   // only when each of them had a card of its own behind it
   const sure = own.length > 1 && own.every((t) => t.by) && new Set(own.map((t) => t.by!.id)).size === own.length;
   const each = sure ? few([...by.values()].map((x) => (x.n > 1 ? `${x.say} ×${x.n}` : x.say))) : '';
-  if (extra) return ts.length === 1 ? `again because of ${extra}` : each ? `${ts.length} times: for ${each}, and again because of ${extra}` : `${ts.length} times because of ${extra}`;
+  if (extra) return ts.length === 1 ? `again because of ${extra}` : each ? `${ts.length} times: for ${each}, and again because of ${extra}` : own.length > 1 ? `${ts.length} times: ${own.length}, and ${ts.length - own.length} more because of ${extra}` : `${ts.length} times because of ${extra}`;
   return each ? `${ts.length} times, for ${each}` : undefined;
 }
 

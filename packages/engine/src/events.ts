@@ -94,6 +94,9 @@ export function emit(g: G, ev: GameEvent, lookback?: LKI[]): void {
       const selfGone = (ev.type === 'Cycled' || ev.type === 'Discarded') && obj.id === ev.card && !trig.params.TriggerZones && /\bCard\.Self\b/.test(trig.params.ValidCard ?? '');
       const selfArrived = !!arrived && obj.id === arrived && !trig.params.TriggerZones && /^ChangesZone/.test(trig.api) && /\bCard\.Self\b/.test(trig.params.ValidCard ?? '');
       if (!selfCast && !selfGone && !selfArrived && !zones.includes(zoneNow) && !zones.includes('all')) continue;
+      // 603.6c: "put into a graveyard from anywhere" is not a leaves-the-battlefield ability, so a source that left with the card (or is
+      // the card) is already gone (Sefris of the Hidden Ways). The ones about the card itself name no zone and still see their own arrival.
+      if (lki && trig.params.TriggerZones && /^ChangesZone/.test(trig.api) && trig.params.Origin === 'Any' && trig.params.Destination === 'Graveyard') continue;
       let controller = lki ? lki.obj.controller : obj.controller;
       // "TriggerController$": someone other than the source's controller controls the trigger (Junji: "its owner"... the player who
       // controlled it as it died; Jenny: the damage source's controller; Khârn: the player who controlled it before)
