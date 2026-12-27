@@ -26,6 +26,10 @@ for (const kind of ['chooseOption', 'payMana']) {
     await expect(page.locator('.tile[data-id=pr1] .tag-badge')).toHaveText('Not paid');
     await expect(mine(page)).toBeInViewport({ ratio: 0.9 });
     await expect(page.locator('.decision').getByRole('button', { name: kind === 'payMana' ? /^Auto pay/ : /^Don't pay/ })).toBeInViewport({ ratio: 0.9 });
+    await page.locator('.cc-item').first().hover();
+    await expect(page.locator('.preview-host')).toBeVisible();
+    await page.mouse.move(1250, 300);
+    await expect(page.locator('.preview-host')).toHaveCount(0);
     expect(errors).toEqual([]);
   });
 }
@@ -36,7 +40,7 @@ test('the attacker that makes the mana for itself keeps both labels', async ({ p
 });
 
 test('all of them together', async ({ page }) => {
-  await open(page, 'f=chooseOption&prison=all');
+  await open(page, 'f=payMana&prison=all');
   await expect(page.getByTestId('combat-cost')).toContainText('All 5 attackers for Ghostly Prison');
   expect(await page.locator('.tile.pay-now').evaluateAll((els) => els.reduce((n, e) => n + Number(e.getAttribute('data-count') ?? 1), 0))).toBe(5);
 });
@@ -52,4 +56,63 @@ test.describe('phone', () => {
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     });
   }
+});
+
+function picks(page: Page): string[][] {
+  const out: string[][] = [];
+  page.on('console', (m) => {
+    if (!m.text().startsWith('[fixture input]')) return;
+    const x = JSON.parse(m.text().slice('[fixture input]'.length)) as { response?: { cards: string[] }; cards?: string[] };
+    out.push((x.response ?? x).cards!);
+  });
+  return out;
+}
+const box = (page: Page, i: number) => page.locator('.decision-payfor').getByRole('checkbox').nth(i);
+
+test('pick which attackers to pay for: in the panel or on the table, up to what you can pay', async ({ page }) => {
+  const errors = watchErrors(page);
+  const sent = picks(page);
+  await open(page, 'f=chooseCards&prison=pick&mana=4');
+  const panel = page.locator('.decision-payfor');
+  await expect(panel).toContainText('Which attackers do you pay for?');
+  await expect(panel.locator('.btn-primary')).toBeDisabled();
+  await expect(panel.getByRole('button', { name: 'Tick all' })).toHaveCount(0);
+  // the big picture goes away with the mouse
+  await box(page, 1).click();
+  await expect(page.locator('.preview-host')).toBeVisible();
+  await page.mouse.move(1250, 300);
+  await expect(page.locator('.preview-host')).toHaveCount(0);
+  await page.locator('.tile[data-id=pr0]').click();
+  await expect(panel).toContainText('2 of 5 attack');
+  await expect(box(page, 0)).toBeChecked();
+  await expect(page.locator('.tile[data-id=pr1] .tag-badge')).toHaveText('Pay 2');
+  // the mana is spent: a third one can't be ticked
+  await expect(page.locator('.tile[data-id=pr2] .tag-badge')).toHaveText('Too much mana');
+  await box(page, 2).click({ force: true });
+  await expect(box(page, 2)).not.toBeChecked();
+  await panel.locator('.btn-primary').click();
+  await expect.poll(() => sent).toEqual([['pr1', 'pr0']]);
+  expect(errors).toEqual([]);
+});
+
+test('enough mana for all: they start ticked, Space pays, and none is one click', async ({ page }) => {
+  const sent = picks(page);
+  await open(page, 'f=chooseCards&prison=pick');
+  await expect(page.locator('.decision-payfor')).toContainText('5 of 5 attack');
+  await page.keyboard.press('Space');
+  await expect.poll(() => sent).toEqual([['pr0', 'pr1', 'pr2', 'pr3', 'pr4']]);
+  await page.getByRole('button', { name: 'Pay for none' }).click();
+  await expect.poll(() => sent.at(-1)).toEqual([]);
+});
+
+test.describe('phone picker', () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+  test('ticks and the pay button fit', async ({ page }) => {
+    await open(page, 'f=chooseCards&prison=pick&mana=6');
+    await page.addStyleTag({ content: '.dev-bar { display: none !important }' }); // only the test page has it, and it takes a third of a phone
+    await box(page, 4).click();
+    await expect(box(page, 4)).toBeChecked();
+    await expect(page.locator('.decision-payfor .btn-primary')).toBeInViewport({ ratio: 0.9 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  });
 });

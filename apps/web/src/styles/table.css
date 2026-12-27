@@ -116,7 +116,10 @@ button.zone-chip { cursor: pointer; color: var(--accent); }
 .cc-now .card { box-shadow: 0 0 0 3px #ff9a3c; } .cc-now .cc-word { padding: 0 5px; border-radius: 4px; background: #ff9a3c; color: #1a0d00; font-weight: 800; }
 .tile[class*='pay-'] > .tag-badge { white-space: normal; line-height: 1.15; }
 /* the buttons come first where room is short: the creature itself is already beside the question */
-.decision-pay .combat-cost, .table-phone .combat-cost { display: contents; } .decision-pay .combat-cost-row, .table-phone .combat-cost-row { order: 9; }
+.decision-pay .combat-cost, .table-phone .combat-cost { display: contents; } .decision-pay .combat-cost-row, .table-phone .combat-cost .combat-cost-row { order: 9; }
+.cc-pick { padding: 4px 6px; border: 0; border-radius: 8px; background: none; color: inherit; font: inherit; cursor: pointer; min-width: 52px; }
+.cc-pick:not(.cc-on) .card { filter: grayscale(.6) brightness(.65); } .cc-pick.cc-over { opacity: .45; cursor: not-allowed; }
+.cc-on .card { box-shadow: 0 0 0 3px var(--pick); } .cc-pick .cc-word { font-size: 13px; font-weight: 700; }
 .cc-unpaid .card { filter: grayscale(.8) brightness(.6); }
 .tile.hl-info { box-shadow: 0 0 0 2px #d9534faa; }
 .tile.is-attacking { box-shadow: 0 0 0 2px var(--bad); }

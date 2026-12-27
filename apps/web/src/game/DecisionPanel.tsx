@@ -92,7 +92,7 @@ const PAY_WORD = { now: 'Paying now', waiting: 'Next', paid: 'Paid', unpaid: 'No
 function CombatCostRow({ cost }: { cost: CombatCost }) {
   const g = useGame();
   const at = cost.creatures.findIndex((c) => c.state === 'now');
-  const one = cost.creatures.filter((c) => c.state === 'now').length === 1;
+  const now = cost.creatures.filter((c) => c.state === 'now').length;
   // a row of the same tokens in the same state is one picture with a count
   const groups: { key: string; ids: ObjectId[]; state: keyof typeof PAY_WORD }[] = [];
   for (const c of cost.creatures) {
@@ -107,7 +107,7 @@ function CombatCostRow({ cost }: { cost: CombatCost }) {
   return (
     <div className="combat-cost" data-testid="combat-cost">
       <div className="combat-cost-head" data-peek>
-        {one ? <strong>{who} {at + 1} of {cost.creatures.length}</strong> : <strong>All {cost.creatures.length} {who.toLowerCase()}s</strong>}
+        <strong>{now === 1 ? `${who} ${at + 1} of ${cost.creatures.length}` : `${now === cost.creatures.length ? 'All' : `${now} of`} ${cost.creatures.length} ${who.toLowerCase()}s`}</strong>
         {cost.by.length > 0 && <span className="muted"> for {cost.by.join(' and ')}</span>}
       </div>
       {cost.creatures.length > 1 && (
@@ -115,8 +115,8 @@ function CombatCostRow({ cost }: { cost: CombatCost }) {
           {groups.map((gr) => {
             const card = g.cardOf(g.view.objects[gr.ids[0]!]!);
             return (
-              <li key={gr.ids[0]} className={`cc-item cc-${gr.state}`} aria-current={gr.state === 'now' ? 'step' : undefined} {...hoverProps(card)} {...flashProps(...gr.ids)}>
-                <CardFrame d={card} size="xs" />
+              <li key={gr.ids[0]} className={`cc-item cc-${gr.state}`} aria-current={gr.state === 'now' ? 'step' : undefined} {...hoverProps(card)}>
+                <span {...flashProps(...gr.ids)}><CardFrame d={card} size="xs" /></span>
                 {gr.ids.length > 1 && <span className="grp-count">×{gr.ids.length}</span>}
                 <span className="cc-word">{PAY_WORD[gr.state]}</span>
               </li>
@@ -161,7 +161,7 @@ function Shell({ title, hint, children, kind, peek = true }: { title: string; hi
       </div>
       {open && hint && <div className="muted small decision-hint"><GameText text={hint} /></div>}
       <div className="decision-body" hidden={!open && !compactDefault}>
-        {cost && <CombatCostRow cost={cost} />}
+        {cost && kind !== 'payfor' && <CombatCostRow cost={cost} />}
         {children}
       </div>
     </div>
@@ -197,6 +197,7 @@ export function DecisionPanel({ view, ix, respond, openHand }: { view: GameView;
     case 'chooseTargets':
       return <TargetsPanel d={d} title={title} ix={ix} respond={respond} view={view} />;
     case 'chooseCards':
+      if (d.combatCost) return <PayForPanel d={d} cost={d.combatCost} title={title} ix={ix} respond={respond} />;
       return <CardsPanel d={d} title={title} ix={ix} respond={respond} openHand={openHand} />;
     case 'arrange':
       return <ArrangePanel key={d.id} d={d} title={title} respond={respond} />;
@@ -776,6 +777,49 @@ function CardsPanel({ d, title, ix, respond, openHand }: { d: DecisionOf<'choose
         </Modal>
       )}
     </>
+  );
+}
+
+/** Ghostly Prison with several attackers: tick the ones to pay for, see the total, pay once. */
+function PayForPanel({ d, cost, title, ix, respond }: { d: DecisionOf<'chooseCards'>; cost: CombatCost; title: string; ix: Interaction; respond: Respond }) {
+  const g = useGame();
+  const sel = ix.st.cards;
+  const each = d.rule?.total?.value ?? {};
+  const max = d.rule?.total?.max ?? 0;
+  const total = d.rule ? pickTotal(d.rule, sel) : 0;
+  const pay = () => sel.length > 0 && respond({ kind: 'cards', cards: sel });
+  const canAll = !pickProblem(d.rule, d.from);
+  return (
+    <Shell kind="payfor" peek={false} title={title}>
+      <Keys onPrimary={pay} />
+      <div>
+        <GameText text={`${sel.length} of ${d.from.length} attack, {${total}} of the {${max}} you can pay`} />
+        {cost.by.length > 0 && <span className="muted"> for {cost.by.join(' and ')}</span>}
+      </div>
+      <div className="combat-cost-row payfor-row">
+        {d.from.map((id) => {
+          const o = g.view.objects[id];
+          if (!o) return null;
+          const card = g.cardOf(o);
+          const on = sel.includes(id);
+          const over = !on && !!pickProblem(d.rule, [...sel, id]);
+          return (
+            <button key={id} type="button" role="checkbox" aria-checked={on} aria-label={`${card.name}, ${each[id]} mana`} aria-disabled={over || undefined} className={cx('cc-item cc-pick', on && 'cc-on', over && 'cc-over')} onClick={() => ix.onObjectClick(id)} {...hoverProps(card)}>
+              <span {...flashProps(id)}><CardFrame d={card} size="xs" /></span>
+              <span className="cc-word"><GameText text={on ? `✓ {${each[id]}}` : `{${each[id]}}`} /></span>
+            </button>
+          );
+        })}
+      </div>
+      <div className="row gap wrap">
+        <button className="btn btn-primary" disabled={!sel.length} onClick={pay}>
+          <GameText text={sel.length ? `Pay {${total}}, ${sel.length} attack${sel.length === 1 ? 's' : ''}` : 'Tick an attacker'} />
+          <kbd className="kbd">Space</kbd>
+        </button>
+        {canAll && sel.length < d.from.length && <button className="btn" onClick={() => ix.patch(() => ({ cards: [...d.from] }))}>Tick all</button>}
+        <button className="btn" onClick={() => respond({ kind: 'cards', cards: [] })}>Pay for none</button>
+      </div>
+    </Shell>
   );
 }
 

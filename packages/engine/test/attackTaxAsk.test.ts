@@ -10,7 +10,7 @@ const all = (game: GameImpl, pid: PlayerId, name: string) => game.g.s.battlefiel
 const logged = (game: GameImpl, re: RegExp) => game.g.s.log.some((l) => re.test(l.text));
 
 /** `me` attacks with `ids`; every ask about combat costs goes through `answer` (yes / no) and is returned. */
-function attack(game: GameImpl, me: PlayerId, opp: PlayerId, ids: ObjectId[], answer: (d: Decision, n: number) => boolean, blocks: { blocker: ObjectId; attacker: ObjectId }[] = []) {
+function attack(game: GameImpl, me: PlayerId, opp: PlayerId, ids: ObjectId[], answer: (d: Decision, n: number) => boolean, blocks: { blocker: ObjectId; attacker: ObjectId }[] = [], pick: (d: Decision & { kind: 'chooseCards' }, n: number) => ObjectId[] = (d) => d.from) {
   const asks: Decision[] = [];
   game.g.player(me).stops.autoPay = 'never';
   let done = false;
@@ -20,7 +20,8 @@ function attack(game: GameImpl, me: PlayerId, opp: PlayerId, ids: ObjectId[], an
     if (d.combatCost) {
       asks.push(d);
       if (d.kind === 'chooseOption') return { kind: 'options', ids: [answer(d, asks.length) ? 'yes' : 'no'] };
-      if (d.kind === 'payMana') return { kind: 'payMana', auto: true };
+      if (d.kind === 'chooseCards') return { kind: 'cards', cards: pick(d, asks.length) };
+      if (d.kind === 'payMana') return answer(d, asks.length) ? { kind: 'payMana', auto: true } : { kind: 'cancel' };
     }
     if (d.kind === 'declareAttackers') { const now = !done && p.player === me; done ||= now; return { kind: 'attackers', attacks: now ? ids.map((attacker) => ({ attacker, target: { kind: 'player' as const, id: opp } })) : [] }; }
     if (d.kind === 'declareBlockers') return { kind: 'blockers', blocks };
@@ -31,40 +32,72 @@ function attack(game: GameImpl, me: PlayerId, opp: PlayerId, ids: ObjectId[], an
 const states = (d: Decision) => d.combatCost!.creatures.map((x) => x.state);
 
 describe('paying to attack', () => {
-  it('names the one attacker each ask is for, and where the others stand', () => {
-    const { game, me, opp } = setup(['Grizzly Bears', 'Hill Giant', 'Grizzly Bears', 'Wastes', 'Wastes', 'Wastes', 'Wastes'], [], ['Ghostly Prison']);
-    const [b1, b2] = all(game, me, 'Grizzly Bears'); const [giant] = all(game, me, 'Hill Giant');
-    // 6 to pay and 4 lands: straight to one at a time. Bears yes, Giant no, second Bears yes
-    const asks = attack(game, me, opp, [b1, giant, b2], (d) => !/Hill Giant/.test(d.prompt));
-    const text = asks.map((d) => d.prompt);
-    expect(text).toEqual([
-      'Pay {2} for Grizzly Bears to attack P2?', 'Pay {2} for Grizzly Bears to attack P2',
-      'Pay {2} for Hill Giant to attack P2?',
-      'Pay {2} for Grizzly Bears to attack P2?', 'Pay {2} for Grizzly Bears to attack P2',
-    ].map((t) => t.replace('P2', game.g.pn(opp))));
-    expect(asks.map(states)).toEqual([['now', 'waiting', 'waiting'], ['now', 'waiting', 'waiting'], ['paid', 'now', 'waiting'], ['paid', 'unpaid', 'now'], ['paid', 'unpaid', 'now']]);
-    expect(asks[3].combatCost!.creatures.map((x) => x.id)).toEqual([b1, giant, b2]);
-    expect(asks[0].combatCost!.by).toEqual(['Ghostly Prison']);
+  const five = () => {
+    const x = setup(['Grizzly Bears', 'Hill Giant', 'Grizzly Bears', 'Wastes', 'Wastes', 'Wastes', 'Wastes'], [], ['Ghostly Prison']);
+    const [b1, b2] = all(x.game, x.me, 'Grizzly Bears'); const [giant] = all(x.game, x.me, 'Hill Giant');
+    return { ...x, b1, b2, giant };
+  };
+  const attackers = (game: GameImpl) => game.g.s.log.find((l) => / attacks .* with /.test(l.text))?.text.match(/o\d+/g) ?? [];
+
+  it('several attackers: one choice of which to pay for, then one payment', () => {
+    const { game, me, opp, b1, b2, giant } = five();
+    const asks = attack(game, me, opp, [b1, giant, b2], () => true, [], () => [b2, b1]);
+    expect(asks.map((d) => d.prompt)).toEqual(['Which attackers do you pay for?', 'Pay {4} for 2 creatures to attack']);
+    const [ask] = asks;
+    expect(ask).toMatchObject({ kind: 'chooseCards', from: [b1, giant, b2], min: 0, max: 3, rule: { total: { max: 5, value: { [b1]: 2, [giant]: 2, [b2]: 2 } } }, combatCost: { by: ['Ghostly Prison'] } });
+    expect(ask.kind === 'chooseCards' && ask.suggested).toBeUndefined(); // 6 to pay, 5 lands (one played this turn)
+    expect(states(asks[1])).toEqual(['now', 'unpaid', 'now']);
+    expect(attackers(game)).toEqual([b1, b2]);
     expect(logged(game, new RegExp(`doesn't pay the attack tax, so \\[\\[${giant}\\]\\] doesn't attack`))).toBe(true);
   });
 
-  it('asks for all of them together when you can afford it, then one by one if you say no', () => {
-    const { game, me, opp } = setup(['Grizzly Bears', 'Hill Giant', 'Wastes', 'Wastes', 'Wastes', 'Wastes'], [], ['Ghostly Prison']);
-    const ids = [...all(game, me, 'Grizzly Bears'), ...all(game, me, 'Hill Giant')];
-    const asks = attack(game, me, opp, ids, (_d, n) => n > 1);
-    expect(asks[0].prompt).toBe('Pay {4} for all 2 creatures to attack?');
-    expect(states(asks[0])).toEqual(['now', 'now']);
-    expect(asks[0].kind === 'chooseOption' && asks[0].options[1].hint).toBe('choose one by one');
-    expect(asks[1].prompt).toMatch(/Pay \{2\} for Grizzly Bears/);
-    expect(asks.at(-1)!.prompt).toMatch(/Pay \{2\} for Hill Giant/);
-    expect(logged(game, /doesn't pay the attack tax/)).toBe(false);
+  it('offers all of them ticked when you can afford all, and one pick names the creature', () => {
+    const { game, me, opp, b1, giant } = five();
+    const asks = attack(game, me, opp, [b1, giant], () => true, [], () => [giant]);
+    expect(asks[0].kind === 'chooseCards' && asks[0].suggested).toEqual([b1, giant]);
+    expect(asks[1].prompt).toBe(`Pay {2} for Hill Giant to attack ${game.g.pn(opp)}`);
+    expect(attackers(game)).toEqual([giant]);
   });
 
-  it('paying for all of them at once attacks with all of them', () => {
-    const { game, me, opp } = setup(['Grizzly Bears', 'Hill Giant', 'Wastes', 'Wastes', 'Wastes', 'Wastes'], [], ['Ghostly Prison']);
-    const asks = attack(game, me, opp, [...all(game, me, 'Grizzly Bears'), ...all(game, me, 'Hill Giant')], () => true);
-    expect(asks.map((d) => d.kind)).toEqual(['chooseOption', 'payMana']);
-    expect(logged(game, /attacks .* with \[\[o\d+\]\], \[\[o\d+\]\]/)).toBe(true);
+  it('taking the payment back returns to the choice', () => {
+    const { game, me, opp, b1, giant } = five();
+    const asks = attack(game, me, opp, [b1, giant], (_d, n) => n > 2, [], (_d, n) => (n === 1 ? [b1, giant] : [giant]));
+    expect(asks.map((d) => d.kind)).toEqual(['chooseCards', 'payMana', 'chooseCards', 'payMana']);
+    expect(attackers(game)).toEqual([giant]);
+  });
+
+  it('paying for none, or having no mana at all, attacks with none of them', () => {
+    const { game, me, opp, b1, giant } = five();
+    expect(attack(game, me, opp, [b1, giant], () => true, [], () => [])).toHaveLength(1);
+    expect(attackers(game)).toEqual([]);
+    const poor = setup(['Grizzly Bears', 'Hill Giant'], [], ['Ghostly Prison']);
+    const ids = [...all(poor.game, poor.me, 'Grizzly Bears'), ...all(poor.game, poor.me, 'Hill Giant')];
+    expect(attack(poor.game, poor.me, poor.opp, ids, () => true)).toHaveLength(0);
+    expect(logged(poor.game, /can't pay for any of the attackers \(Ghostly Prison\)/)).toBe(true);
+  });
+
+  it('a creature nobody taxes is not in the choice and still attacks', () => {
+    const { game, me, opp } = setup(['Grizzly Bears', 'Hill Giant', 'Wastes', 'Wastes'], [], ['Ghostly Prison'], [], 3);
+    const third = game.g.s.seatOrder.find((p) => p !== me && p !== opp)!;
+    const [bear] = all(game, me, 'Grizzly Bears'); const [giant] = all(game, me, 'Hill Giant');
+    let done = false; const asks: Decision[] = [];
+    drive(game, (p, gm) => {
+      const d = p.decision as Decision;
+      if (gm.g.s.activePlayer !== me) return 'stop';
+      if (d.combatCost) asks.push(d);
+      if (d.kind === 'declareAttackers') { const now = !done && p.player === me; done ||= now; return { kind: 'attackers', attacks: now ? [{ attacker: bear, target: { kind: 'player', id: opp } }, { attacker: giant, target: { kind: 'player', id: third } }] : [] }; }
+      if (d.combatCost && d.kind === 'chooseOption') return { kind: 'options', ids: ['no'] };
+      return botRespond(gm, p.player as PlayerId) as never;
+    });
+    expect(asks.map((d) => d.combatCost!.creatures.map((x) => x.id))).toEqual([[bear]]);
+    expect(attackers(game)).toEqual([giant]);
+  });
+
+  it.each(['easy', 'normal', 'hard'] as const)('a %s bot pays for its strongest attackers', (level) => {
+    const { game, me, opp, b1, b2, giant } = five();
+    attack(game, me, opp, [b1, giant, b2], () => true, [], (d) => { const r = botRespond(game, me, level as never) as { cards: ObjectId[] }; expect(r.cards).toHaveLength(2); void d; return r.cards; });
+    expect(attackers(game)).toContain(giant);
+    expect(attackers(game)).toHaveLength(2);
   });
 
   it('only names the cards that tax this attack, and adds two of them up', () => {
