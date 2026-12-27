@@ -33,6 +33,9 @@ function tally(i: number, turns: number, variant?: { kind: 'archenemy'; archenem
         if (a.target.kind !== 'player') continue;
         hits[a.target.id] = (hits[a.target.id] ?? 0) + 1;
         (byAttacker[p.player] ??= new Set()).add(a.target.id);
+        // a goaded creature with only a teammate to attack is not the bot's choice
+        const may = p.decision.kind === 'declareAttackers' ? p.decision.attackers.find((x) => x.id === a.attacker) : undefined;
+        if (variant && may?.mustAttack && !may.canAttack.some((t) => t.id === variant.archenemy)) continue;
         pairs.push([p.player, a.target.id]);
       }
     }

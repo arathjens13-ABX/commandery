@@ -77,7 +77,8 @@ registerEffect('Explore', {
   *resolve(ctx, ab) {
     const g = ctx.g;
     const times = num(ctx, ab, 'Num', 1);
-    for (const o0 of subjects(ctx, ab, 'Self').objects) {
+    const explorers = subjects(ctx, ab, 'Self').objects;
+    for (const [i, o0] of explorers.entries()) {
       // "it explores, then it explores again" (Topography Tracker)
       let left = times; // explores still to be replaced one by one ("it explores, then it explores again" is two)
       let mine = 0;
@@ -103,7 +104,8 @@ registerEffect('Explore', {
           yield* putCountersOn(ctx, { kind: 'object', id: o.id }, 'P1P1', 1);
           const t2 = topId ? g.obj(topId) : undefined;
           if (t2 && t2.zone === 'library') {
-            const resp = yield { kind: 'chooseOption', purpose: 'optional', player: o.controller, sourceId: o.id, prompt: `Explore: put ${g.nameOf(t2)} into your graveyard?`, options: [{ id: 'yes', label: 'Graveyard' }, { id: 'no', label: 'Leave on top' }], min: 1, max: 1, cancellable: false };
+            const last = i === explorers.length - 1 && left === 0 && mine === 0; // nobody explores past it: it can be the next draw
+            const resp = yield { kind: 'chooseOption', purpose: 'optional', player: o.controller, sourceId: o.id, prompt: `Explore: put ${g.nameOf(t2)} into your graveyard?`, options: [{ id: 'yes', label: 'Graveyard', ...(last ? { botSkip: true } : {}) }, { id: 'no', label: 'Leave on top' }], min: 1, max: 1, cancellable: false };
             if (resp.kind === 'options' && resp.ids[0] === 'yes') yield* moveObject(g, t2.id, 'graveyard', {});
           }
         }
@@ -223,7 +225,8 @@ registerEffect('TapOrUntap', {
     for (const o0 of subjects(ctx, ab, 'Self').objects) {
       const o = ctx.g.obj(o0.id);
       if (!o || o.zone !== 'battlefield') continue;
-      const resp = yield { kind: 'chooseOption', purpose: 'other', player: who, sourceId: ctx.source?.id, prompt: `Tap or untap ${ctx.g.nameOf(o)}?`, options: [{ id: 'tap', label: 'Tap' }, { id: 'untap', label: 'Untap' }], min: 1, max: 1, cancellable: false };
+      const own = o.controller === who;
+      const resp = yield { kind: 'chooseOption', purpose: 'other', player: who, sourceId: ctx.source?.id, prompt: `Tap or untap ${ctx.g.nameOf(o)}?`, options: [{ id: 'tap', label: 'Tap', ...(own ? { botSkip: true } : {}) }, { id: 'untap', label: 'Untap', ...(own ? {} : { botSkip: true }) }], min: 1, max: 1, cancellable: false };
       tapObject(ctx.g, o, !(resp.kind === 'options' && resp.ids[0] === 'untap'));
     }
   },

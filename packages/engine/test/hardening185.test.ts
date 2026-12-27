@@ -152,7 +152,9 @@ describe('two colours, two each', () => {
   it('Open the Omenpaths makes four mana in two pairs', () => {
     const { game, me } = setup([], []);
     castFree(game, me, 'Open the Omenpaths', (d) => (d.kind === 'chooseOption' && d.options.some((o) => /two mana|Add/i.test(o.label)) ? { kind: 'options', ids: [d.options[0].id] } : undefined));
-    expect([game.g.player(me).mana.W, game.g.player(me).mana.U]).toEqual([5, 5]);
+    // the bot picks the colours: two of them, two mana each (every colour starts at 3, and the spell itself cost {R})
+    const { W, U, B, R, G } = game.g.player(me).mana;
+    expect([W, U, B, R + 1, G].sort()).toEqual([3, 3, 3, 5, 5]);
   });
 });
 
