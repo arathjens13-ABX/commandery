@@ -9,6 +9,9 @@ process.env.E2E_REPORTS_PUBLIC_KEY = createPublicKey(process.env.E2E_REPORTS_KEY
 
 // Chromium runs everything. Firefox and WebKit (Safari's engine) run the site, look and table tests:
 //   npx playwright install firefox webkit && E2E_BROWSERS=firefox,webkit npm run e2e
+// Everything here plays, registers and fills up the server it runs against.
+if (process.env.LIVE_URL) throw new Error('LIVE_URL is only for the live site check: npm run check:live');
+
 const viewport = { width: 1440, height: 900 };
 const acrossBrowsers = /(accounts|restart|ladder|profile|look|lobby|table|blocked|bots|symbols|replays|gameDecks|randomBattle|duel|formats|explain)\.spec\.ts/;
 // Tests of ways to play that duel.spec.ts already covers in those two are tagged @chromium, to save CI minutes.

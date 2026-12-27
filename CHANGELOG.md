@@ -6,6 +6,10 @@ The shared progress doc mirrors this file: https://claude.ai/artifact/WZYRAqupeA
 ## [Unreleased]
 _Next: owner go-live on a host (see docs/DEPLOY.md), then the next improvement loop._
 
+### The live site is checked after every deploy
+- A browser opens every page, starts a practice game and leaves it again, and makes sure the new version is the one running and stays up. A broken deploy turns the run red and GitHub emails whoever started it.
+- It can also be run by hand: Actions, **Check the live site**. `/health` now says which version (`commit`) is running.
+
 ### Prepared creatures can cast their spell
 - **"This creature enters prepared" now works** (Adventurous Eater and 38 others): the creature used to arrive unprepared, so its spell was never offered.
 - The spell is offered as a real spell, with its own name and cost: click the creature to cast it. It follows the usual timing, counts cost reductions and flash, isn't stopped by Cursed Totem or losing abilities, and only shows when you can pay for it. Bots cast them too.
