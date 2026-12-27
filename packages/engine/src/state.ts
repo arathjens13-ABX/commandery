@@ -170,7 +170,9 @@ export interface ContEffect {
   from?: string;
   controller: PlayerId;
   source?: ObjectId;
-  duration: 'eot' | 'forever' | 'yourNextTurn' | 'whileSource' | 'whileControl' | 'endOfCombat' | 'untilLeaves';
+  duration: 'eot' | 'forever' | 'yourNextTurn' | 'whileSource' | 'whileControl' | 'endOfCombat' | 'untilLeaves'
+    /** through untilPlayer's next untap step or upkeep; until the next end step; until the end of the next turn */
+    | 'yourNextUntap' | 'yourNextUpkeep' | 'nextEndStep' | 'nextTurnEnd';
   /** GainControl LoseControl$ lists: the effect also ends when the source's controller changes / when the (tapped) source untaps. Used with duration 'whileSource'. */
   ends?: { loseControl?: boolean; untap?: boolean; leaves?: boolean; faceDown?: boolean; unattach?: boolean;
     /** ... or once this is true: `value` read for the affected object, compared with a number or a value read for the source */

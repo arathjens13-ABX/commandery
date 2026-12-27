@@ -15,8 +15,12 @@ registerReplacement('Untap', {
     if (p.ValidCard && !matchesFilter(fc, p.ValidCard, o)) return false;
     if (p.ValidStepTurnToController) {
       // evaluated from the untapping player's point of view ("You" = the player whose untap step it is)
-      const fc2 = filterCtxFor(rc.g, o.controller, rc.source, rc.svars);
-      if (!matchesFilter(fc2, p.ValidStepTurnToController, o.controller)) return false;
+      // "your next untap step" is that of the player who activated it
+      if (p.ValidStepTurnToController === 'Player.Activator') { if (o.controller !== rc.controller) return false; }
+      else {
+        const fc2 = withRemembered(filterCtxFor(rc.g, o.controller, rc.source, rc.svars), rc.remembered);
+        if (!matchesFilter(fc2, p.ValidStepTurnToController, o.controller)) return false;
+      }
     }
     // "doesn't untap during your untap step unless you have an enduring story" (Storied)
     if (p.EnduringStory !== undefined && !!rc.g.player(rc.controller).enduringStory !== (p.EnduringStory === 'True')) return false;

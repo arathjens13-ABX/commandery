@@ -18,6 +18,9 @@ export function trigFc(tc: TrigCtx, ev?: GameEvent): FilterCtx {
   fc.eventPlayer = ev?.player;
   fc.activator = ev?.player;
   if (tc.remembered?.length) fc.remembered = [...(fc.remembered ?? []), ...tc.remembered];
+  // "Card.IsRemembered" / "IsImprinted" on a trigger line mean what the card itself remembers (Sower of Discord's chosen players)
+  if (src?.remembered?.length) fc.remembered = [...(fc.remembered ?? []), ...src.remembered];
+  if (src?.imprinted?.length) fc.imprinted = src.imprinted;
   return fc;
 }
 

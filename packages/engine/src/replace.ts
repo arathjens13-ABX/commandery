@@ -68,7 +68,7 @@ export function* applyReplacements(g: G, ev0: GameEvent): Gen<ReplOutcome> {
           const zone = r.params.ActiveZones ?? r.params.EffectZone ?? (o.zone === 'command' && !o.variant && !o.isToken ? 'Battlefield' : undefined);
           if (zone && !zone.toLowerCase().split(',').includes(o.zone) && !(o.id === ev.card)) continue;
           if (!zone && o.zone !== 'battlefield' && o.zone !== 'command' && o.id !== ev.card) continue;
-          const rc = { g, source: o, controller: o.controller, repl: r, svars: c.svars };
+          const rc = { g, source: o, controller: o.controller, repl: r, svars: c.svars, ...(o.remembered.length ? { remembered: o.remembered } : {}) };
           try { if (!conditionOk(ctxForSource(g, o, c.svars), r.params) || !h.applies(rc, ev)) continue; } catch (e) { if (e instanceof UnsupportedValue || e instanceof UnsupportedDefined) continue; throw e; }
           used.add(key);
           const res = yield* h.apply(rc, ev);
