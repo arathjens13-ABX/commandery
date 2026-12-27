@@ -223,13 +223,12 @@ export function ExplainHost() {
   return shown ? <Bubble key={shown.id} shown={shown} /> : null;
 }
 
-/** The words of a game with their meaning, as a list. */
-export function WordList() {
+/** The words of a game with their meaning, as a list. `fold`: one group open at a time to start with, for a page that holds more. */
+export function WordList({ fold }: { fold?: boolean }) {
   return (
     <div className="word-list">
-      {GAME_WORDS.map((g) => (
-        <section key={g.title}>
-          <h3>{g.title}</h3>
+      {GAME_WORDS.map((g, i) => {
+        const words = (
           <dl>
             {g.ids.map((id) => {
               const t = term(id)!;
@@ -241,8 +240,21 @@ export function WordList() {
               );
             })}
           </dl>
-        </section>
-      ))}
+        );
+        return fold ? (
+          <details key={g.title} open={i === 0}>
+            <summary>
+              <h3>{g.title}</h3> <span className="muted">{g.ids.length}</span>
+            </summary>
+            {words}
+          </details>
+        ) : (
+          <section key={g.title}>
+            <h3>{g.title}</h3>
+            {words}
+          </section>
+        );
+      })}
     </div>
   );
 }

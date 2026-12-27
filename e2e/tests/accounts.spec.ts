@@ -1,6 +1,6 @@
 // Accounts: decks and settings that follow a player, password change, recovery code, deleting the account.
 import { expect, test, type Browser, type BrowserContext, type Page } from './base';
-import { cardsLoaded, confirmDialog, mockArt, startPracticeGame, watchErrors } from './helpers';
+import { cardsLoaded, confirmDialog, mockArt, startPracticeGame, watchErrors, signIn } from './helpers';
 
 const COMPUTER = { width: 1440, height: 900 };
 const PHONE = { width: 390, height: 844 };
@@ -26,10 +26,7 @@ const dialog = (page: Page, name: string) => page.getByRole('dialog', { name });
 async function enter(page: Page, name: string, how: 'Register' | 'Log in', password = PW): Promise<string> {
   await openSettings(page);
   await page.getByRole('button', { name: 'Sign in or register' }).click();
-  const form = dialog(page, 'Sign in');
-  await form.getByLabel('Username').fill(name);
-  await form.getByLabel('Password').fill(password);
-  await form.getByRole('button', { name: how }).click();
+  await signIn(page, name, password, how === 'Register' ? 'register' : 'login');
   let code = '';
   if (how === 'Register') {
     const saved = dialog(page, 'Save your recovery code');

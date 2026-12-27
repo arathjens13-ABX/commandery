@@ -1,6 +1,6 @@
 // Player pages and ranks: every way to a page, a real game on it, and what ranked players and past seasons look like.
 import { expect, test, type Browser, type BrowserContext, type Page } from './base';
-import { cardsLoaded, confirmDialog, decision, mockArt, watchErrors } from './helpers';
+import { cardsLoaded, confirmDialog, decision, mockArt, watchErrors, signIn } from './helpers';
 
 let n = 0;
 const opened: BrowserContext[] = [];
@@ -14,10 +14,7 @@ async function visit(browser: Browser, viewport = { width: 1440, height: 900 }):
 async function register(page: Page, name = `Pro ${Date.now() % 1e7}${n++}`): Promise<string> {
   await page.goto('/settings');
   await page.getByRole('button', { name: 'Sign in or register' }).click();
-  const form = page.getByRole('dialog', { name: 'Sign in' });
-  await form.getByLabel('Username').fill(name);
-  await form.getByLabel('Password', { exact: true }).fill('correct horse battery');
-  await form.getByRole('button', { name: 'Register' }).click();
+  await signIn(page, name, 'correct horse battery');
   await page.getByRole('button', { name: 'I saved it' }).click();
   return name;
 }

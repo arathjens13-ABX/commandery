@@ -1,6 +1,6 @@
 // The lobby on small screens and the online list, in a real browser.
 import { expect, test, type Page } from './base';
-import { confirmDialog, decision, mockArt, startPracticeGame, watchErrors } from './helpers';
+import { confirmDialog, decision, mockArt, startPracticeGame, watchErrors, signIn } from './helpers';
 
 async function noSideScroll(page: Page) {
   const [sw, w] = await page.evaluate(() => [document.documentElement.scrollWidth, window.innerWidth]);
@@ -180,16 +180,11 @@ for (const width of [1440, 390])
     };
     await page.goto('/');
     const name = `Reg${width}${Date.now() % 1e6}`;
-    for (const how of ['Register', 'Log in']) {
+    for (const how of ['register', 'login'] as const) {
       await menu();
       await page.getByRole('button', { name: 'Sign in' }).click();
-      const form = page.getByRole('dialog', { name: 'Sign in' });
-      await expect(form).toBeInViewport({ ratio: 1 });
-      await form.getByLabel('Username').fill(name);
-      await form.getByLabel('Password').fill('correct horse battery');
-      await form.getByRole('button', { name: how }).click();
-      await expect(form).toHaveCount(0);
-      if (how === 'Register') await page.getByRole('button', { name: 'I saved it' }).click();
+      await signIn(page, name, 'correct horse battery', how);
+      if (how === 'register') await page.getByRole('button', { name: 'I saved it' }).click();
       await menu();
       await expect(page.locator('.conn').first()).toContainText(name);
       await page.getByRole('button', { name: 'Log out' }).click();
