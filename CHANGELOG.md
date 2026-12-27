@@ -35,6 +35,7 @@ _Next: owner go-live on a host (see docs/DEPLOY.md), then the next improvement l
 - Attacks nobody blocks have a scene too: the player's life stands at the end of the lane and drops as each hit lands.
 - Room for up to 20 blockers in one lane, and for six fights at once (12 and three on a phone).
 - In every style, effects no longer jump down for a moment when a big hit shakes the table.
+- When bots play on by themselves after you are out, turns fly by several a second. The table then only updates, instead of trying to play out every card, which could freeze Safari.
 
 ### Cards that fight: every card in its own way
 - **How a card fights follows from its abilities:** flyers rise and dive, tramplers plough on and push the blocker back, first strike and double strike are over before the other side has moved, and heavy creatures jump and land on top.
