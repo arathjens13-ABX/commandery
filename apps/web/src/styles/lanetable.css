@@ -222,3 +222,23 @@ body:has(.table-root) .toasts { top: 112px; right: auto; bottom: auto; left: cal
   .nx-seat-me > .cz { gap: 6px; } .nx-seat-me > .cz .cz-one { width: max(var(--sw), 78px); } .nx-seat-me > .cz :is(.cz-tax, .cz-why) { font-size: 11px; letter-spacing: -.02em; }
   .nx .nx-seat-me .bz { min-width: 74px; } .nx-seat-me .bz-long { display: none; } .nx-seat-me .bz-short { display: inline; }
 }
+
+/* an opponent's commander (game/CommandSpot.tsx): a real card beside their name, and beside the whole board where there is room */
+.nx .nx-has-oc { display: grid; grid-template: auto auto minmax(0, 1fr) / auto minmax(0, 1fr); gap: 0 8px; }
+.nx-has-oc > .nx-id { grid-area: 1 / 2; margin-bottom: 6px; align-content: start; grid-template-columns: minmax(0, 1fr) auto; }
+.nx-has-oc > .known-hand { grid-area: 2 / 1 / auto / -1; margin-bottom: 6px; } .nx-has-oc > .nx-fit { grid-area: 3 / 1 / auto / -1; }
+.nx-has-oc > .oc { grid-area: 1 / 1; align-self: start; margin-bottom: 6px; }
+.nx-has-oc > .oc-beside { grid-row: 1 / -1; margin: 0 4px 0 0; } .nx-has-oc > .oc-beside ~ :is(.known-hand, .nx-fit) { grid-column: 2; }
+.nx-has-oc .nx-id-text span { font-size: 14px; font-weight: 600; color: var(--wt-ink); }
+@container (max-width: 400px) { .nx-has-oc > .nx-id { column-gap: 6px; } .nx-has-oc .nx-stat { font-size: 12.5px; gap: 2px; } .nx-has-oc .nx-line { column-gap: 5px; } .nx-has-oc .nx-stat.nx-pile { padding-inline: 5px; } .nx-has-oc .nx-id-text span { font-size: 13px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; } .nx-has-oc .nx-cmdr { display: none; } }
+.oc { display: flex; gap: 5px; padding: 2px 0 0 2px; } .oc-one { display: flex; flex-direction: column; align-items: center; gap: 5px; width: var(--sw); }
+.oc-card { position: relative; flex: none; width: var(--sw); height: var(--sh); padding: 0; border: 0; background: none; color: inherit; cursor: pointer; border-radius: 6px; }
+.oc-card:focus-visible { outline: 2px solid var(--wt-ink); outline-offset: 3px; }
+.oc-text { box-sizing: border-box; padding: 4px; background: var(--wt-btn); font: 600 11px/1.2 var(--font); overflow: hidden; overflow-wrap: anywhere; } .oc-text b { font-weight: 700; }
+.oc-away .card, .oc-away.oc-one .oc-text b { opacity: .75; }
+.oc-where { position: absolute; left: 0; right: 0; bottom: 12%; padding: 3px 2px; background: #000d; color: #fff; font: 700 11px/1.15 var(--font); text-align: center; } .oc-long { display: none; } .oc:is(.oc-beside, .oc-row) .oc-long { display: inline; } .oc:is(.oc-beside, .oc-row) .oc-short { display: none; } .oc:is(.oc-beside, .oc-row) .oc-where { font-size: 13px; padding: 5px 3px; }
+.oc-tax { position: absolute; right: -4px; bottom: -4px; min-width: 20px; padding: 1px 4px; border-radius: 9px; background: #f3c66b; color: #1c1403; font: 800 12px/1.3 var(--font); }
+.oc-cost { display: none; } .oc-beside .oc-cost { display: block; } .oc-cost .mana-cost { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px; }
+/* phones: name, cost and tax beside the card */
+.oc-row { --sw: 80px; --sh: 112px; flex-wrap: wrap; gap: 8px; width: 100%; } .oc-row .oc-one { display: grid; grid-template-columns: auto minmax(0, 1fr); align-content: center; justify-items: start; gap: 5px 12px; flex: 1 1 100%; width: auto; } .oc-row .oc-card { grid-row: 1 / span 4; }
+.oc-row .oc-name { align-self: end; font-size: 16px; line-height: 1.2; overflow-wrap: anywhere; } .oc-row .oc-cost { display: block; } .oc-row .cz-tax { font-size: 13px; font-weight: 600; } .oc-row .oc-tax { display: none; }
