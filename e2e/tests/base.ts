@@ -12,6 +12,7 @@ export const workerPort = (): number => Number(process.env.E2E_PORT ?? 8099) + 2
 export const test = base.extend<object, { appServer: string }>({
   appServer: [
     async ({}, use) => { // eslint-disable-line no-empty-pattern
+      if (process.env.LIVE_URL) return use(process.env.LIVE_URL); // live.config.ts: a site that is already running
       const port = workerPort();
       const url = `http://localhost:${port}`;
       if (await fetch(`${url}/health`).then(() => true, () => false)) throw new Error(`Something already answers on port ${port}. Stop it, or set E2E_PORT.`);

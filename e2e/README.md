@@ -19,4 +19,6 @@ npm run e2e                                     # four spec files at a time, eac
 E2E_WORKERS=1 npm run e2e                       # one at a time, to look into a timing problem
 ```
 
+`tests/live.spec.ts` also checks the live site after every deploy: `LIVE_URL=https://<host> npm run check:live` runs only that file, against that site (`live.config.ts`).
+
 On failure, CI uploads a `playwright-report` artifact with screenshots and traces (`npx playwright show-trace <trace.zip>`).
