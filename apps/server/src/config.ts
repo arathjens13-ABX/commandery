@@ -63,7 +63,7 @@ export interface Config {
   replayCooldownMs: number;
   replayMaxConcurrent: number;
   serverVersion: string;
-  /** Git commit this server was built from ('' when unknown); stored with card reports so they can be replayed on the same code. */
+  /** Git commit this server was built from ('' when unknown): on /health, where the check after a deploy looks for it, and stored with card reports so they can be replayed on the same code. */
   buildSha: string;
   /** Base64 SPKI Ed25519 public key whose owner may read card reports at /api/reports. Null = nobody can. */
   reportsPublicKey: string | null;

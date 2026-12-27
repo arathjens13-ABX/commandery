@@ -14,6 +14,9 @@ name: Deploy to Fly.io
 # card in play can set a game back a few turns. So by default the job checks /health first and stops if games are in progress.
 # Tick "force" to deploy anyway. Set the repository variable AUTO_DEPLOY=1 to also deploy on every push to main
 # (the same running-games check applies; a skipped deploy is reported as a notice, not a failure).
+#
+# After a deploy a browser visits the site and starts a practice game (check-live.yml). If that fails the run is red and GitHub
+# emails whoever started it. Nothing is rolled back by itself.
 
 on:
   workflow_dispatch:
@@ -38,6 +41,8 @@ jobs:
     if: github.event_name == 'workflow_dispatch' || vars.AUTO_DEPLOY == '1'
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    outputs:
+      deployed: ${{ steps.health.outputs.deployed }}
     env:
       FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
       FLY_APP: ${{ vars.FLY_APP }}
@@ -100,11 +105,20 @@ jobs:
         run: flyctl deploy --remote-only --ha=false --wait-timeout 600 --build-arg BUILD_SHA=${{ github.sha }}
 
       - name: Check /health
+        id: health
         if: steps.games.outputs.skip != '1'
         run: |
           origin="${PUBLIC_ORIGIN:-https://$FLY_APP.fly.dev}"
           for i in $(seq 1 30); do
-            if curl -fsS --max-time 10 "$origin/health"; then echo; exit 0; fi
+            if curl -fsS --max-time 10 "$origin/health"; then echo; echo "deployed=1" >> "$GITHUB_OUTPUT"; exit 0; fi
             sleep 5
           done
           echo "::error::$origin/health did not answer 200 after the deploy"; exit 1
+
+  check:
+    name: Check the live site
+    needs: deploy
+    if: needs.deploy.outputs.deployed == '1'
+    uses: ./.github/workflows/check-live.yml
+    with:
+      commit: ${{ github.sha }}

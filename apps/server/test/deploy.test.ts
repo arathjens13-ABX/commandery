@@ -85,11 +85,12 @@ describe('online backups', () => {
 });
 
 describe('/health', () => {
-  it('reports version and draining state', async () => {
-    const srv = await startServer();
+  it('reports version, commit and draining state', async () => {
+    const srv = await startServer({ buildSha: 'abc123' });
     const j = await (await fetch(`${srv.url}/health`)).json() as any;
     expect(j.ok).toBe(true);
     expect(j.version).toBeTruthy();
+    expect(j.commit).toBe('abc123');
     expect(j.draining).toBe(false);
     await srv.close();
   });
