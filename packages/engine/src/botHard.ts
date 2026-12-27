@@ -15,7 +15,7 @@ import type { GameObject } from './state.js';
 import { legalTargetsFor, type TargetAux } from './targeting.js';
 import { ctxForSource, evalNum } from './values.js';
 import { type Politics, foes, friendly, targetPreference, whoseTarget } from './botPolitics.js';
-import { cmcOf, dmgOf, isCreature, kills, kw, lifeOf, openingLands, pw, survives, tough, wastedLand } from './botSense.js';
+import { canAttackNow, cmcOf, dmgOf, isCreature, kills, kw, lifeOf, openingLands, pw, survives, tough, wastedLand } from './botSense.js';
 
 type D<K extends Decision['kind']> = Extract<Decision, { kind: K }>;
 type Action = D<'priority'>['actions'][number];
@@ -49,16 +49,33 @@ const boardWorth = (g: G, p: PlayerId, f: (o: GameObject) => boolean) => g.battl
 type Aim = 'hurt' | 'help' | 'best';
 const HELPFUL = new Set(['PutCounter', 'Untap', 'Animate', 'Protection', 'GainLife', 'Draw', 'Regenerate', 'PreventDamage', 'Token', 'MoveCounter', 'Attach', 'Dig', 'Scry', 'AddTurn']);
 const HURTFUL = new Set(['Destroy', 'DealDamage', 'Tap', 'GainControl', 'ExchangeControl', 'Counter', 'Sacrifice', 'SacrificeAll', 'LoseLife', 'Discard', 'Mill', 'Fight', 'Debuff', 'Goad', 'MustBlock', 'MustAttack', 'RemoveCounter', 'Poison', 'RevealHand', 'EachDamage']);
+/** The lasting rules an Effect puts on its target ("target creature can't be blocked this turn"). */
+const targetStatics = (ab: ScriptAbility, svars: Record<string, string>): string[] =>
+  ab.api === 'Effect' && ab.params.ValidTgts !== undefined ? (ab.params.StaticAbilities ?? '').split(',').map((n) => svars[n.trim()] ?? '') : [];
+/** "Target creature can't be blocked this turn" (Rogue's Passage): only worth paying for just before I attack. */
+export const givesEvasion = (ab: ScriptAbility, svars: Record<string, string>): boolean => ab.api === 'Effect' && aimOf(ab, svars) === 'help';
 /** Should this ability's target be something of mine, something of an opponent's, or simply the best one there is? */
-function aimOf(ab: ScriptAbility, svars: Record<string, string>): Aim | null {
+export function aimOf(ab: ScriptAbility, svars: Record<string, string>): Aim | null {
   const p = ab.params;
+  // "untap target creature and gain control of it" (Word of Seizing): it is about taking theirs
+  if (ab.api !== 'GainControl' && chainOf(svars, ab).slice(1).some((x) => x.ab.api === 'GainControl' && /^(Targeted|ParentTarget)$/.test(x.ab.params.Defined ?? ''))) return 'hurt';
+  // "target player gains control of ..." (Domineering Will): the target is who gets it
+  if (ab.api === 'GainControl' && /^(Player|Opponent)/.test(p.ValidTgts ?? '')) return null;
+  if (ab.api === 'Animate' && p.RemoveAllAbilities === 'True') return 'hurt'; // Turn to Frog
   if (ab.api === 'Pump') {
     const minus = /^-/.test(p.NumDef ?? '') || /^-/.test(p.NumAtt ?? '');
     return minus || /can't|Defender|HIDDEN .*(not|doesn't)/i.test(p.KW ?? '') ? 'hurt' : 'help';
   }
   if (ab.api === 'PutCounter') return /M1M1|STUN|BOUNTY|SLUMBER/i.test(p.CounterType ?? '') ? 'hurt' : 'help';
-  if (ab.api === 'Attach') return /Curse|GainControl|KeepTapped/.test(svars.AttachAILogic ?? '') ? 'hurt' : 'help';
+  // an Aura spell (its target comes from "Enchant ...") says in a hint what it is for; without one, only its wording can tell
+  if (ab.api === '__Aura' && !svars.AttachAILogic) return null;
+  if (ab.api === 'Attach' || ab.api === '__Aura') return /Curse|GainControl|KeepTapped/.test(svars.AttachAILogic ?? '') ? 'hurt' : 'help';
   if (ab.api === 'CopyPermanent') return 'best';
+  if (ab.api === 'Effect') {
+    const statics = targetStatics(ab, svars);
+    if (statics.some((l) => /Mode\$ CantBlockBy\b.*ValidAttacker\$ \S*IsRemembered/.test(l))) return 'help';
+    return statics.some((l) => /Mode\$ Cant(Attack|Block)\b.*ValidCard\$ \S*IsRemembered/.test(l)) ? 'hurt' : null;
+  }
   if (ab.api === 'ChangeZone') {
     if (/Battlefield/.test(p.Origin ?? '')) {
       // "exile it, then return it": good for my own things
@@ -111,6 +128,7 @@ function helpScore(v: View, ab: ScriptAbility, t: TargetRef): number {
   if (!o) return 0;
   if (o.zone !== 'battlefield') return cardWorth(g, o.id) * mine;
   if (ab.api === 'Untap') return (o.tapped ? 3 + worth(g, o) : 0.1) * mine;
+  if (ab.api === 'Effect') return canAttackNow(g, p, o) ? pw(g, o) * mine : 0; // unblockable: whoever hits hardest right now
   // upgrades go on something that will use them: big, hard to block, and already able to attack
   const sick = o.ctrlTs > (g.s.turnStartTs[o.controller] ?? 0) && !kw(g, o, 'Haste');
   const evasive = EVASION.some((k) => kw(g, o, k)) ? 2 : 0;
@@ -197,7 +215,7 @@ function effectValue(v: View, o: GameObject, svars: Record<string, string>, root
       let legal: TargetRef[] = [];
       try { legal = legalTargetsFor(ctx, ab); } catch { continue; }
       const num = amountOf(g, o, svars, p.NumDmg ?? p.NumDef ?? p.LifeAmount, x);
-      const best = Math.max(0, ...legal.map((t) => (aim === 'hurt' ? hurtScore(v, ab, t, num, prefs) : aim === 'help' ? helpScore(v, ab, t) * (ab.api === 'Pump' ? 0.15 : 0.6) : worthOfTarget(g, t))));
+      const best = Math.max(0, ...legal.map((t) => (aim === 'hurt' ? hurtScore(v, ab, t, num, prefs) : aim === 'help' ? helpScore(v, ab, t) * (ab.api === 'Pump' ? 0.15 : ab.api === 'Effect' ? 0.4 : 0.6) : worthOfTarget(g, t))));
       // a removal spell waits for something worth removing
       if (!optional && aim === 'hurt' && best < 3.5 && p.TargetMin !== '0') blocked = true;
       if (!optional && best <= 0 && p.TargetMin !== '0') blocked = true;
@@ -351,6 +369,7 @@ export function hardAction(v: View, d: D<'priority'>, ok: (a: Action) => boolean
       if (s.step !== 'main1' || (o.attachedTo && s.objects[o.attachedTo]?.controller === me)) return -1;
       return 5;
     }
+    if (givesEvasion(ab, c.svars) && s.step !== 'main1') return -1;
     if (/^(Pump|Animate|Regenerate|PumpAll|Protection|Debuff)$/.test(ab.api) && cost > 0 && s.step !== 'main1') return -1;
     const r = effectValue(v, o, c.svars, ab, false, 0);
     if (r.blocked) return -1;
