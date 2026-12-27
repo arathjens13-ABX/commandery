@@ -3,6 +3,7 @@ import type { CardView, GameView, ManualOp, ObjectId, PlayerId } from '@commande
 import type { CardDisplay } from '../components/CardFrame';
 import type { MenuItem } from '../components/Dialogs';
 import type { AttackedBy } from './combat';
+import type { Interaction } from './interaction';
 
 export interface GameCtxValue {
   /** File a card report; absent where there is no real game to report (fixtures). */
@@ -17,6 +18,8 @@ export interface GameCtxValue {
   playerHl: Record<PlayerId, string>;
   /** Extra per-object overlay text (e.g. chosen attack target, mana option). */
   tags: Record<ObjectId, string>;
+  /** Paying for attackers or blockers: where each of them stands. */
+  paying?: Interaction['paying'];
   cardOf(o: CardView): CardDisplay;
   onObjectClick(id: ObjectId): void;
   onPlayerClick(id: PlayerId): void;

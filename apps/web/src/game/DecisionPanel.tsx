@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom';
 import { pickMissing, pickProblem, pickTotal } from '@commandery/shared';
 import { ExplainButton } from '../components/Explain';
 import type { TermId } from '../lib/glossary';
-import type { CardView, DecisionResponse, GameView, LegalAction, ManaPick, ManaPool, ManaSymbol, ObjectId, TargetRef } from '@commandery/shared';
+import type { CardView, CombatCost, DecisionResponse, GameView, LegalAction, ManaPick, ManaPool, ManaSymbol, ObjectId, TargetRef } from '@commandery/shared';
 import { GameText, ManaCost, ManaSymbol as Pip, RichText } from '../components/ManaCost';
 import { Modal } from '../components/Modal';
 import { cx } from '../lib/util';
@@ -86,6 +86,48 @@ const ABOUT: Partial<Record<string, TermId>> = { priority: 'priority', mulligan:
 
 const SRC_SKIP = new Set(['priority', 'mulligan', 'attackers', 'blockers', 'unknown']);
 
+const PAY_WORD = { now: 'Paying now', waiting: 'Next', paid: 'Paid', unpaid: 'Not paid' } as const;
+
+/** Ghostly Prison and the like: which creature this payment is for, and what became of the others. */
+function CombatCostRow({ cost }: { cost: CombatCost }) {
+  const g = useGame();
+  const at = cost.creatures.findIndex((c) => c.state === 'now');
+  const one = cost.creatures.filter((c) => c.state === 'now').length === 1;
+  // a row of the same tokens in the same state is one picture with a count
+  const groups: { key: string; ids: ObjectId[]; state: keyof typeof PAY_WORD }[] = [];
+  for (const c of cost.creatures) {
+    const o = g.view.objects[c.id];
+    if (!o) continue;
+    const key = `${o.name ?? '?'}|${o.power}/${o.toughness}|${c.state}`;
+    const last = groups.at(-1);
+    if (last?.key === key) last.ids.push(c.id);
+    else groups.push({ key, ids: [c.id], state: c.state });
+  }
+  const who = cost.doing === 'attack' ? 'Attacker' : 'Blocker';
+  return (
+    <div className="combat-cost" data-testid="combat-cost">
+      <div className="combat-cost-head" data-peek>
+        {one ? <strong>{who} {at + 1} of {cost.creatures.length}</strong> : <strong>All {cost.creatures.length} {who.toLowerCase()}s</strong>}
+        {cost.by.length > 0 && <span className="muted"> for {cost.by.join(' and ')}</span>}
+      </div>
+      {cost.creatures.length > 1 && (
+        <ol className="combat-cost-row">
+          {groups.map((gr) => {
+            const card = g.cardOf(g.view.objects[gr.ids[0]!]!);
+            return (
+              <li key={gr.ids[0]} className={`cc-item cc-${gr.state}`} aria-current={gr.state === 'now' ? 'step' : undefined} {...hoverProps(card)} {...flashProps(...gr.ids)}>
+                <CardFrame d={card} size="xs" />
+                {gr.ids.length > 1 && <span className="grp-count">×{gr.ids.length}</span>}
+                <span className="cc-word">{PAY_WORD[gr.state]}</span>
+              </li>
+            );
+          })}
+        </ol>
+      )}
+    </div>
+  );
+}
+
 function Shell({ title, hint, children, kind, peek = true }: { title: string; hint?: string; children?: React.ReactNode; kind: string; peek?: boolean }) {
   const g = useGame();
   const compactDefault = g.phone && !g.landscape && peek;
@@ -95,14 +137,17 @@ function Shell({ title, hint, children, kind, peek = true }: { title: string; hi
   useEffect(() => setOpen(!compactDefault), [did, compactDefault]);
   const peeking = compactDefault && !open;
   // show which card is asking, for choices made while a spell or ability resolves
-  const srcId = g.view.pending?.mine && !SRC_SKIP.has(kind) ? g.view.pending.decision.sourceId : undefined;
+  const cost = g.view.pending?.mine ? g.view.pending.decision.combatCost : undefined;
+  // paying to attack or block: the creature it is for, when it is for one
+  const payFor = cost?.creatures.filter((c) => c.state === 'now') ?? [];
+  const srcId = payFor.length === 1 ? payFor[0]!.id : g.view.pending?.mine && !SRC_SKIP.has(kind) ? g.view.pending.decision.sourceId : undefined;
   const srcObj = srcId ? g.view.objects[srcId] : undefined;
   const srcCard = srcObj ? g.cardOf(srcObj) : null;
   return (
     <div className={cx('decision', `decision-${kind}`, !open && !compactDefault && 'decision-collapsed', peeking && 'decision-peek')} role="region" aria-label="Decision">
       <div className="decision-head">
         {srcCard && (
-          <button className="decision-src" title="The card asking for this choice (click to inspect)" onClick={() => usePreview.getState().pin(srcCard)} {...hoverProps(srcCard)}>
+          <button className={cx('decision-src', payFor.length === 1 && 'decision-src-pay')} title={payFor.length === 1 ? 'The creature you are paying for (click to inspect)' : 'The card asking for this choice (click to inspect)'} onClick={() => usePreview.getState().pin(srcCard)} {...hoverProps(srcCard)}>
             <CardFrame d={srcCard} size="xs" />
           </button>
         )}
@@ -116,6 +161,7 @@ function Shell({ title, hint, children, kind, peek = true }: { title: string; hi
       </div>
       {open && hint && <div className="muted small decision-hint"><GameText text={hint} /></div>}
       <div className="decision-body" hidden={!open && !compactDefault}>
+        {cost && <CombatCostRow cost={cost} />}
         {children}
       </div>
     </div>

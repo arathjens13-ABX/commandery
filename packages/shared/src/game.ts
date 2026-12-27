@@ -433,8 +433,18 @@ export type ChoicePurpose =
   | 'turnDraw' // StopSettings.manualDraw: the draw step waits for the player to draw (click their library)
   | 'other';
 
+/** What a payment for attacking or blocking is for (Ghostly Prison, Propaganda, Archangel of Tithes), so the player can see
+ *  which creature each ask is about. */
+export interface CombatCost {
+  doing: 'attack' | 'block';
+  /** Every creature that has to be paid for, in the order they are asked about. 'now': this payment is for it. */
+  creatures: { id: ObjectId; state: 'now' | 'waiting' | 'paid' | 'unpaid' }[];
+  /** The cards that ask for the payment. */
+  by: string[];
+}
+
 /** Every decision has a unique `id` (monotonic per game). Responses must echo it. */
-export type Decision = { id: number; player: PlayerId; prompt: string; sourceId?: ObjectId } & (
+export type Decision = { id: number; player: PlayerId; prompt: string; sourceId?: ObjectId; combatCost?: CombatCost } & (
   | { kind: 'mulligan'; mulligansTaken: number; freeMulligan: boolean; hand: ObjectId[] }
   | {
       kind: 'priority';
