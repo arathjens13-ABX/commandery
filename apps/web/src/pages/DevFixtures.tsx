@@ -897,6 +897,36 @@ export function withChosenTypes(view: GameView, said: boolean): GameView {
   return { ...view, objects, log: said ? [...view.log, pick(1, view.you, 'Elf'), pick(2, opp.id, 'Goblin')] : view.log };
 }
 
+/**
+ * `&prison=N` (with f=chooseOption or f=payMana): five attackers into Ghostly Prison, and the ask is about the Nth. The ones
+ * before it are paid, except the second. `&prison=all`: the ask for all five together. The third also makes mana.
+ */
+export function withPrison(view: GameView, which: string): GameView {
+  const pd = view.pending;
+  const me = view.you;
+  if (!pd?.mine || !me) return view;
+  const opp = view.players.find((p) => p.id !== me)!;
+  const objects = { ...view.objects };
+  const base = Object.values(objects)[0]!;
+  const at = which === 'all' ? -1 : Number(which) - 1;
+  const names: [string, number, string?][] = [['Grizzly Bears', 2], ['Hill Giant', 3], ['Llanowar Elves', 1, 'llanowar-elves'], ['Goblin', 1], ['Goblin', 1]];
+  const creatures = names.map(([name, n, cardId], i) => {
+    const id = `pr${i}`;
+    objects[id] = { ...base, id, cardId: cardId ?? `demo-${name}`, name, typeLine: 'Creature', types: ['creature'], owner: me, controller: me, zone: 'battlefield', tapped: false, summoningSick: false, counters: {}, attachments: [], power: n, toughness: n };
+    return { id, state: at < 0 || i === at ? ('now' as const) : i > at ? ('waiting' as const) : i === 1 ? ('unpaid' as const) : ('paid' as const) };
+  });
+  objects.prison = { ...base, id: 'prison', cardId: 'demo-prison', name: 'Ghostly Prison', typeLine: 'Enchantment', types: ['enchantment'], owner: opp.id, controller: opp.id, zone: 'battlefield', tapped: false, counters: {}, attachments: [] };
+  const zones = { ...view.zones, [me]: { ...view.zones[me]!, battlefield: [...view.zones[me]!.battlefield, ...creatures.map((c) => c.id)] }, [opp.id]: { ...view.zones[opp.id]!, battlefield: [...view.zones[opp.id]!.battlefield, 'prison'] } };
+  const cost = at < 0 ? '{10}' : '{2}';
+  const what = at < 0 ? 'all 5 creatures to attack' : `${names[at]![0]} to attack ${opp.name}`;
+  const paying = pd.decision.kind === 'payMana';
+  const extra = pd.decision.kind === 'payMana'
+    ? { cost, sources: [...pd.decision.sources, { id: 'pr2', ability: 0, options: [['G']] }], autoPlan: [{ id: 'pr2', ability: 0, option: 0 }], canAutoPay: true }
+    : { purpose: 'optional', min: 1, max: 1, cancellable: false, options: [{ id: 'yes', label: `Pay ${cost}` }, { id: 'no', label: "Don't pay", hint: at < 0 ? 'choose one by one' : "it won't attack" }] };
+  const decision = { ...pd.decision, ...extra, prompt: `Pay ${cost} for ${what}${paying ? '' : '?'}`, sourceId: 'prison', combatCost: { doing: 'attack', creatures, by: ['Ghostly Prison'] } } as never;
+  return { ...view, objects, zones, pending: { ...pd, decision } };
+}
+
 export function DevFixturesPage() {
   const fixtures = useMemo(loadFixtures, []);
   const want = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('f') : null;
@@ -965,6 +995,7 @@ export function DevFixturesPage() {
     const who = fx4.view.players[Number(params.get('active'))];
     if (who) fx4 = { ...fx4, view: { ...fx4.view, activePlayer: who.id } };
   }
+  if (fx4 && params.get('prison')) fx4 = { ...fx4, view: withPrison(fx4.view, params.get('prison')!) };
   if (fx4 && params.get('symbols') === '1') fx4 = { ...fx4, view: withDemoSymbols(fx4.view) };
   if (fx4 && params.get('blocks') === '1') fx4 = { ...fx4, view: withDemoBlocks(fx4.view) };
   if (fx4 && Number(params.get('trample')) > 0) fx4 = { ...fx4, view: withDemoTrample(fx4.view, Number(params.get('trample')), { total: Number(params.get('total')) || undefined, walker: params.get('walker') === '1', plain: params.get('plain') === '1' }) };

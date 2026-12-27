@@ -1,7 +1,7 @@
 // Board interaction state machine: which objects/players are clickable for the pending decision and what a click does.
 import { useCallback, useState } from 'react';
 import { hasCombatTriggers, previewBlock } from './combatRead';
-import { pickProblem, type Decision, type DecisionResponse, type GameView, type ManaPool, type ObjectId, type PlayerId, type TargetRef } from '@commandery/shared';
+import { pickProblem, type CombatCost, type Decision, type DecisionResponse, type GameView, type ManaPool, type ObjectId, type PlayerId, type TargetRef } from '@commandery/shared';
 import { useToasts } from '../net/stores';
 import { activeSpec, hasRef, nextDefender, producedMana, sameRef, soleAction, tapKey, toggleBlock, toggleRef, type TapChoice } from './helpers';
 import { allOf, costDemand, suggestFromHand, toMana } from './manaPick';
@@ -34,12 +34,18 @@ export const INIT_IX: IxState = {
   cards: [],
 };
 
+export type PayState = CombatCost['creatures'][number]['state'];
+
+const PAY_TAG: Record<PayState, string> = { now: 'Paying', waiting: 'Next', paid: 'Paid', unpaid: 'Not paid' };
+
 export interface Interaction {
   st: IxState;
   patch(f: (s: IxState) => Partial<IxState>): void;
   hl: Record<ObjectId, string>;
   playerHl: Record<PlayerId, string>;
   tags: Record<ObjectId, string>;
+  /** Paying for attackers or blockers: where each of them stands. */
+  paying: Record<ObjectId, PayState>;
   onObjectClick(id: ObjectId): void;
   onPlayerClick(id: PlayerId): void;
 }
@@ -110,6 +116,7 @@ export function useInteraction(view: GameView, decision: Decision | null, attach
   const hl: Record<ObjectId, string> = {};
   const playerHl: Record<PlayerId, string> = {};
   const tags: Record<ObjectId, string> = {};
+  const paying: Record<ObjectId, PayState> = {};
   const nameOfRef = (r: TargetRef) => (r.kind === 'player' ? (view.players.find((p) => p.id === r.id)?.name ?? r.id) : (view.objects[r.id]?.name ?? r.id));
 
   if (attachPick) {
@@ -222,6 +229,12 @@ export function useInteraction(view: GameView, decision: Decision | null, attach
       }
       default:
         break;
+    }
+    // Ghostly Prison: mark the creature this payment is for, and what became of the others. A creature that also makes the
+    // mana keeps the word about that.
+    for (const c of decision.combatCost?.creatures ?? []) {
+      paying[c.id] = c.state;
+      tags[c.id] = [PAY_TAG[c.state], tags[c.id]].filter(Boolean).join(' · ');
     }
   }
 
@@ -392,5 +405,5 @@ export function useInteraction(view: GameView, decision: Decision | null, attach
   };
 
   void tapKey;
-  return { st, patch, hl, playerHl, tags, onObjectClick, onPlayerClick };
+  return { st, patch, hl, playerHl, tags, paying, onObjectClick, onPlayerClick };
 }

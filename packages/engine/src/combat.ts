@@ -3,11 +3,12 @@ import { blockerLimits } from './statics/misc.js';
 // `distribute` decision. Commander damage is tracked in ops.dealDamage.
 import { extraBlocks } from './statics/continuous.js';
 import { formBands, spreadBlocks, defenderAssigns } from './banding.js';
-import type { PlayerId, ObjectId, TargetRef } from '@commandery/shared';
+import type { CombatCost, PlayerId, ObjectId, TargetRef } from '@commandery/shared';
 import { FORMATS } from '@commandery/shared';
 import type { G } from './core.js';
 import type { GameObject, CombatAttacker } from './state.js';
 import type { Gen } from './util.js';
+import type { Ctx } from './registry.js';
 import { chars, hasKeyword, keywordArgs, type Chars } from './characteristics.js';
 import { isSummoningSick, parseCosts, canPayParts, payParts } from './costs.js';
 import { svarAbility } from './abilities.js';
@@ -240,13 +241,36 @@ export function* declareAttackers(g: G): Gen<void> {
   }
 }
 
+type CreatureState = CombatCost['creatures'][number]['state'];
+
+/** Offers the cost of attacking or blocking with some creatures. Every question on the way (pay or not, which lands) says
+ *  which creatures it is for. */
+function* offerCombatCost(ctx: Ctx, payer: PlayerId, cost: string, about: CombatCost, what: string, quiet = false, orElse?: string): Gen<boolean> {
+  const mana = /^\d+$/.test(cost) ? `{${cost}}` : undefined;
+  ctx.sourceName = `${about.by.join(' / ') || 'Combat cost'} (${what})`;
+  // log lines take [[id]] and turn it into a card link; a question needs the name itself
+  const named = (text: string) => text.replace(/\[\[(o\d+)\]\]/g, (_m, id: ObjectId) => { const o = ctx.g.obj(id); return !o ? 'that card' : o.faceDown ? 'the face-down creature' : ctx.g.nameOf(o); });
+  const gen = offerUnlessCost(ctx, payer, cost, true, quiet);
+  let step = gen.next();
+  while (!step.done) {
+    const d = { ...step.value, combatCost: about, prompt: named(step.value.prompt) };
+    if (d.kind === 'chooseOption' && d.options[0]?.id === 'yes') {
+      if (mana) d.prompt = named(`Pay ${mana} for ${what}?`);
+      d.options = d.options.map((o) => (o.id === 'yes' ? (mana ? { ...o, label: `Pay ${mana}` } : o) : { ...o, hint: orElse ?? `it won't ${about.doing}` }));
+    } else if (d.kind === 'payMana' && d.cost === mana) d.prompt = named(`Pay ${mana} for ${what}`);
+    step = gen.next(yield d);
+  }
+  return step.value;
+}
+
 /** CantAttackUnless (Propaganda, Ghostly Prison, Sphere of Safety): generic mana taxes are summed into one payment; any
  *  other cost is offered per attacker. An attacker whose tax isn't paid is removed from the declaration (508.1d-h). */
 function* payAttackTaxes(g: G, ap: PlayerId, declared: CombatAttacker[]): Gen<void> {
   const statics = activeStatics(g, 'CantAttackUnless');
   if (!statics.length) return;
   const h = getStatic('CantAttackUnless');
-  let generic = 0; const genericIds = new Set<ObjectId>(); const perId = new Map<ObjectId, number>(); const other: { id: ObjectId; cost: string; sc: typeof statics[number] }[] = [];
+  type Tax = typeof statics[number];
+  const generic = new Map<ObjectId, { n: number; from: Tax[] }>(); const other: { id: ObjectId; cost: string; sc: Tax }[] = [];
   for (const a of declared) {
     const o = g.obj(a.id); if (!o) continue;
     for (const sc of statics) {
@@ -258,38 +282,42 @@ function* payAttackTaxes(g: G, ap: PlayerId, declared: CombatAttacker[]): Gen<vo
       if (sc.st.params.RememberingAttacker === 'True') n = Object.values(o.counters).reduce((a, b) => a + Math.max(0, b), 0);
       else if (/^\d+$/.test(cost)) n = parseInt(cost, 10);
       else if (/^[A-Za-z]\w*$/.test(cost) && sc.svars[cost] !== undefined) { try { n = evalNum(ctx, sc.svars[cost]); } catch { n = undefined; } }
-      if (n !== undefined) { if (n > 0) { generic += n; genericIds.add(a.id); perId.set(a.id, (perId.get(a.id) ?? 0) + n); } }
-      else other.push({ id: a.id, cost, sc });
+      if (n === undefined) other.push({ id: a.id, cost, sc });
+      else if (n > 0) { const t = generic.get(a.id); generic.set(a.id, { n: (t?.n ?? 0) + n, from: [...(t?.from ?? []), sc] }); }
     }
   }
   const drop = new Set<ObjectId>();
-  if (generic > 0) {
-    const src = statics[0].source;
-    const ctx = ctxForSource(g, src, statics[0].svars);
-    // name the card that taxes the attack (Propaganda, Ghostly Prison ...) so the prompt doesn't read like the attacker's own ability
-    const taxNames = [...new Set(statics.map((sc) => (sc.source ? g.nameOf(sc.source) : '')).filter(Boolean))].join(' / ');
-    const what = genericIds.size === 1 ? g.r([...genericIds][0]) : `${genericIds.size} creatures`;
-    ctx.sourceName = `${taxNames || 'Attack tax'} (attacking with ${what})`;
-    // quiet: if the whole tax can't be paid (or is declined), fall back to taxing attackers one at a time instead of cancelling every attack
-    const paid = yield* offerUnlessCost(ctx, ap, String(generic), true, genericIds.size > 1);
-    if (!paid) {
-      if (genericIds.size <= 1) for (const id of genericIds) drop.add(id);
-      else {
-        for (const id of genericIds) {
-          const c1 = ctxForSource(g, src, statics[0].svars);
-          c1.sourceName = `${taxNames || 'Attack tax'} (attacking with ${g.r(id)})`;
-          if (!(yield* offerUnlessCost(c1, ap, String(perId.get(id)), true))) drop.add(id);
-        }
-      }
+  // where every taxed attacker stands, for the player who pays
+  const state = new Map<ObjectId, CreatureState>(declared.filter((a) => generic.has(a.id) || other.some((x) => x.id === a.id)).map((a) => [a.id, 'waiting']));
+  const about = (now: ObjectId[], from: Tax[]): CombatCost => ({
+    doing: 'attack', creatures: [...state].map(([id, st]) => ({ id, state: now.includes(id) ? 'now' : st })),
+    by: [...new Set(from.map((sc) => (sc.source ? g.nameOf(sc.source) : '')).filter(Boolean))],
+  });
+  const attacking = (id: ObjectId) => {
+    const t = declared.find((a) => a.id === id)!.target;
+    return `${g.r(id)} to attack ${t.kind === 'player' ? g.pn(t.id) : g.r(t.id)}`;
+  };
+  const settle = (id: ObjectId, paid: boolean, left = false) => { if (!paid) drop.add(id); state.set(id, !paid ? 'unpaid' : left ? 'waiting' : 'paid'); };
+  if (generic.size) {
+    const ids = [...generic.keys()];
+    const hasOther = (id: ObjectId) => other.some((x) => x.id === id);
+    let all = false;
+    if (ids.length > 1) {
+      const from = ids.flatMap((id) => generic.get(id)!.from);
+      const total = [...generic.values()].reduce((sum, t) => sum + t.n, 0);
+      // quiet: if the whole tax can't be paid (or is declined), fall back to taxing attackers one at a time instead of cancelling every attack
+      all = yield* offerCombatCost(ctxForSource(g, from[0].source, from[0].svars), ap, String(total), about(ids, from), `all ${ids.length} creatures to attack`, true, 'choose one by one');
+    }
+    for (const id of ids) {
+      const { n, from } = generic.get(id)!;
+      settle(id, all || (yield* offerCombatCost(ctxForSource(g, from[0].source, from[0].svars), ap, String(n), about([id], from), attacking(id))), hasOther(id));
     }
   }
-  for (const x of other) {
+  for (const [i, x] of other.entries()) {
     if (drop.has(x.id)) continue;
-    const ctx = ctxForSource(g, x.sc.source, x.sc.svars);
-    ctx.sourceName = `Attacking with ${g.r(x.id)}`;
     let paid = false;
-    try { paid = yield* offerUnlessCost(ctx, ap, x.cost, true); } catch { paid = false; }
-    if (!paid) drop.add(x.id);
+    try { paid = yield* offerCombatCost(ctxForSource(g, x.sc.source, x.sc.svars), ap, x.cost, about([x.id], [x.sc]), attacking(x.id)); } catch { paid = false; }
+    settle(x.id, paid, other.some((y, j) => j > i && y.id === x.id));
   }
   if (!drop.size) return;
   g.log(`${g.pn(ap)} doesn't pay the attack tax, so ${[...drop].map((id) => g.r(id)).join(', ')} ${drop.size === 1 ? 'doesn\'t' : 'don\'t'} attack.`, { kind: 'game', player: ap });
@@ -301,7 +329,7 @@ function* payBlockTaxes(g: G, defender: PlayerId, blocks: { blocker: ObjectId; a
   const statics = activeStatics(g, 'CantBlockUnless');
   if (!statics.length || !blocks.length) return;
   const h = getStatic('CantBlockUnless');
-  const drop = new Set<number>();
+  const asks: { i: number; cost: string; sc: typeof statics[number] }[] = [];
   for (let i = 0; i < blocks.length; i++) {
     const o = g.obj(blocks[i].blocker); if (!o) continue;
     for (const sc of statics) {
@@ -309,12 +337,23 @@ function* payBlockTaxes(g: G, defender: PlayerId, blocks: { blocker: ObjectId; a
       const ctx = ctxForSource(g, sc.source, sc.svars);
       let cost = (sc.st.params.Cost ?? '0').trim();
       if (/^[A-Za-z]\w*$/.test(cost) && sc.svars[cost] !== undefined) { try { cost = String(evalNum(ctx, sc.svars[cost])); } catch { cost = '0'; } }
-      if (cost === '0') continue;
-      ctx.sourceName = `Blocking ${g.r(blocks[i].attacker)} with ${g.r(o.id)}`;
-      let paid = false;
-      try { paid = yield* offerUnlessCost(ctx, defender, cost, true); } catch { paid = false; }
-      if (!paid) { drop.add(i); break; }
+      if (cost !== '0') asks.push({ i, cost, sc });
     }
+  }
+  const drop = new Set<number>();
+  const state = new Map<ObjectId, CreatureState>(asks.map((x) => [blocks[x.i].blocker, 'waiting']));
+  for (const [k, x] of asks.entries()) {
+    if (drop.has(x.i)) continue;
+    const { blocker, attacker } = blocks[x.i];
+    const about: CombatCost = {
+      doing: 'block', creatures: [...state].map(([id, st]) => ({ id, state: id === blocker ? 'now' : st })),
+      by: x.sc.source ? [g.nameOf(x.sc.source)] : [],
+    };
+    let paid = false;
+    try { paid = yield* offerCombatCost(ctxForSource(g, x.sc.source, x.sc.svars), defender, x.cost, about, `${g.r(blocker)} to block ${g.r(attacker)}`); } catch { paid = false; }
+    if (!paid) drop.add(x.i);
+    const left = asks.some((y, j) => j > k && !drop.has(y.i) && blocks[y.i].blocker === blocker);
+    state.set(blocker, left ? 'waiting' : paid ? 'paid' : 'unpaid');
   }
   if (!drop.size) return;
   g.log(`${g.pn(defender)} doesn't pay the block tax, so ${[...drop].map((i) => g.r(blocks[i].blocker)).join(', ')} can't block.`, { kind: 'game', player: defender });
