@@ -176,7 +176,10 @@ test('real game: Tiamat finds five Dragons from one window', async ({ page }) =>
   // seven Treasures pay for it on turn one
   await page.getByRole('button', { name: /Table tools|Table kit/ }).first().click();
   const kit = page.locator('.kit');
-  for (let i = 0; i < 7; i++) await kit.getByRole('button', { name: 'Treasure', exact: true }).first().click();
+  // all seven with one click: a click sent before the last one has come back from the server is dropped as out of date
+  await kit.locator('label', { hasText: 'Make' }).locator('input').fill('7');
+  await kit.getByRole('button', { name: 'Treasure', exact: true }).first().click();
+  await expect(page.locator('.nx-seat-me .tile[aria-label="Treasure Token x7"]')).toBeVisible();
   await page.keyboard.press('Escape');
   await page.locator('.nx-seat-me .tile[aria-label="Tiamat"], .nx-seat-me [aria-label*="Tiamat"]').first().click();
   for (let i = 0; i < 12 && !(await page.locator('.modal .pick-rule').count()); i++) {
@@ -186,8 +189,10 @@ test('real game: Tiamat finds five Dragons from one window', async ({ page }) =>
     if (await pay.count()) await pay.click({ timeout: 1500 }).catch(() => {});
   }
   await expect(page.locator('.modal .pick-rule')).toHaveText('Each card must have a different name');
-  const held = await handNames(page);
-  const want = dragons.filter((n) => !held.includes(n)).slice(0, 5);
+  // those still in the library: one may be in hand, or already discarded when the turn came late
+  const offered = await page.locator('.modal .tile').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')));
+  const want = dragons.filter((n) => offered.includes(n)).slice(0, 5);
+  expect(want.length).toBeGreaterThan(1);
   for (const n of want) await page.locator(`.modal .tile[aria-label="${n}"]`).click();
   await expect(page.locator('.modal .pick-mark')).toHaveCount(want.length);
   await page.locator('.modal-foot').getByRole('button', { name: /^Confirm/ }).click();
