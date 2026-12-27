@@ -1,5 +1,5 @@
 // Opponents' commanders: a real card in every seat, in every zone, at every size, that never pushes the board out of place.
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './base';
 import { mockArt, watchErrors } from './helpers';
 
 async function open(page: Page, query: string): Promise<void> {
