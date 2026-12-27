@@ -685,7 +685,8 @@ export function* combatDamage(g: G, step: 'first' | 'regular'): Gen<void> {
     if (atts.length === 0) continue;
     if (atts.length === 1) { assignments.push({ source: bid, to: { kind: 'object', id: atts[0].id }, amount: power }); continue; }
     const need = atts.map((x) => lethalLeft(x, hasKeyword(c, 'Deathtouch')));
-    if (killsAllExactly(power, need)) { atts.forEach((x, i) => assignments.push({ source: bid, to: { kind: 'object', id: x.id }, amount: need[i] })); continue; }
+    // with banding the attacking player divides it, and wants as few of these dead as possible
+    if (killsAllExactly(power, need) && !defenderAssigns(g, atts)) { atts.forEach((x, i) => assignments.push({ source: bid, to: { kind: 'object', id: x.id }, amount: need[i] })); continue; }
     const resp = yield {
       // blocking a creature with banding, the attacking player divides this blocker's damage (702.22k)
       kind: 'distribute', player: defenderAssigns(g, atts) ? s.activePlayer : b.controller, prompt: `Assign ${power} combat damage from ${g.nameOf(b)}`, sourceId: b.id, total: power,
