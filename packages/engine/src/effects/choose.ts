@@ -133,7 +133,9 @@ registerEffect('ChoosePlayer', {
     for (const who of choosers(ctx, p.Defined)) {
       const fc = filterCtxOf(ctx);
       // "choose target player and another target player" (Cruel Entertainment): pick among this ability's own targets
-      const cands = g.alivePlayers().map((x) => x.id).filter((id) => !p.Choices || (p.Choices === 'ThisTargetedPlayer' ? ctx.targets.some((t) => t.kind === 'player' && t.id === id) : matchesFilter({ ...fc, controller: ctx.controller }, p.Choices, id)));
+      const cands = g.alivePlayers().map((x) => x.id).filter((id) => !p.Choices || (p.Choices === 'ThisTargetedPlayer' ? ctx.targets.some((t) => t.kind === 'player' && t.id === id)
+        // "choose two players": the second is anyone but the first
+        : p.Choices === 'NonChosenPlayer' ? id !== ctx.source?.chosen.player : matchesFilter({ ...fc, controller: ctx.controller }, p.Choices, id)));
       if (!cands.length) { yield* branch(p.CantChooseSubAbility); continue; }
       let pick: PlayerId;
       // "you may choose a player" (Multiple Choice)

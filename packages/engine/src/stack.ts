@@ -107,7 +107,7 @@ function* triggerToItem(g: G, t: PendingTrigger): Gen<StackItem | null> {
     if (linked?.length) { remembered = [...linked]; ctx.remembered = [...linked]; }
   }
   // what the permanent remembered as it entered (Living Lore's exiled card)
-  if (!remembered?.length && srcObj?.remembered.length && /Defined\$ Remembered\b/.test(t.ability.raw)) { remembered = [...srcObj.remembered]; ctx.remembered = [...srcObj.remembered]; }
+  if (!remembered?.length && srcObj?.remembered.length && /Defined\$ (Remembered|Player\.IsRemembered)\b/.test(t.ability.raw)) { remembered = [...srcObj.remembered]; ctx.remembered = [...srcObj.remembered]; }
   // intervening "if" rechecked at put time was done on trigger; targets now
   let modes: string[] = [];
   const h = getEffect(t.ability.api);
