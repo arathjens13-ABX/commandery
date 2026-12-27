@@ -135,13 +135,13 @@ export function Piles({ p }: { p: PlayerView }) {
           {drawHere ? 'Draw' : top ? 'Top known' : 'Library'} <b>{p.libraryCount}</b>
         </span>
       </button>
-      <button type="button" {...dGy.props} onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); menu(e, zoneMenu('graveyard')); }} className={cx('zpile', 'zpile-gy', !gyTop && 'zpile-none', dGy.over && 'drop-over')} title={`Graveyard: ${z?.graveyard.length ?? 0} cards. Click to look through it.`} onClick={(e) => { e.stopPropagation(); g.openZone(p.id, 'graveyard'); }}>
+      <button type="button" {...dGy.props} onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); menu(e, zoneMenu('graveyard')); }} className={cx('zpile', 'zpile-gy', !gyTop && 'zpile-none', dGy.over && 'drop-over')} aria-label={`Graveyard, ${z?.graveyard.length ?? 0} cards`} title={`Graveyard: ${z?.graveyard.length ?? 0} cards. Click to look through it.`} onClick={(e) => { e.stopPropagation(); g.openZone(p.id, 'graveyard'); }}>
         <span className="zpile-face">{gyTop && <CardFrame d={g.cardOf(gyTop)} size="xs" />}</span>
         <span className="zpile-cap">
           Graveyard <b>{z?.graveyard.length ?? 0}</b>
         </span>
       </button>
-      <button type="button" {...dEx.props} onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); menu(e, zoneMenu('exile')); }} className={cx('zpile', 'zpile-ex', !exTop && 'zpile-none', dEx.over && 'drop-over')} title={`Exile: ${z?.exile.length ?? 0} cards. Click to look through it.`} onClick={(e) => { e.stopPropagation(); g.openZone(p.id, 'exile'); }}>
+      <button type="button" {...dEx.props} onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); menu(e, zoneMenu('exile')); }} className={cx('zpile', 'zpile-ex', !exTop && 'zpile-none', dEx.over && 'drop-over')} aria-label={`Exile, ${z?.exile.length ?? 0} cards`} title={`Exile: ${z?.exile.length ?? 0} cards. Click to look through it.`} onClick={(e) => { e.stopPropagation(); g.openZone(p.id, 'exile'); }}>
         <span className="zpile-face">{exTop && <CardFrame d={g.cardOf(exTop)} size="xs" />}</span>
         <span className="zpile-cap">
           Exile <b>{z?.exile.length ?? 0}</b>
