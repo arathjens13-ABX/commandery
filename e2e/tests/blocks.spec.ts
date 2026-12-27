@@ -1,57 +1,7 @@
 // Blocks can be seen: in a real game where the block, the damage and the deaths arrive in one update, the table first shows
 // who blocks whom, then what came of it. Damage that exactly kills every blocker is not asked about.
-import { devices, expect, test, type Browser, type Page } from './base';
-import type { Decision, DecisionResponse, GameView } from '@commandery/shared';
-import { mockArt, seat, watchErrors } from './helpers';
-
-type Seat = Awaited<ReturnType<typeof seat>>;
-const send = (s: Seat, input: object) => s.req({ t: 'game', gameId: s.view()!.gameId, version: s.view()!.version, input });
-const bodies = (v: GameView, pid: string) => Object.values(v.objects).filter((o) => o.controller === pid && o.zone === 'battlefield' && o.isToken).map((o) => o.id);
-
-/** A 4/4 attacks a player with two 2/2 creatures; stops when that player has to choose blocks. */
-async function attacked(origin: string): Promise<{ attacker: Seat; blocker: Seat; ask: Extract<Decision, { kind: 'declareBlockers' }> }> {
-  const seats = [await seat(origin), await seat(origin)];
-  const deck = { name: 'Forests', format: 'commander', commanders: ['Kenrith, the Returned King'], cards: [{ name: 'Forest', count: 99 }] };
-  const { table } = await seats[0]!.req<{ table: { id: string } }>({ t: 'createTable', format: 'commander', maxPlayers: 2, bracket: null, rated: false, deck });
-  await seats[1]!.req({ t: 'joinTable', tableId: table.id, deck });
-  for (const s of seats) await s.req({ t: 'ready', tableId: table.id, ready: true });
-  await seats[0]!.req({ t: 'startTable', tableId: table.id });
-  const made = [0, 0];
-  let found: { attacker: Seat; blocker: Seat; ask: Extract<Decision, { kind: 'declareBlockers' }> } | null = null;
-  await expect.poll(async () => {
-    for (const [i, s] of seats.entries()) {
-      const v = s.view();
-      const p = v?.pending;
-      if (!v || !p?.mine) continue;
-      const d: Decision = p.decision;
-      if (d.kind === 'declareBlockers') { found = { attacker: seats[1 - i]!, blocker: s, ask: d }; return true; }
-      if (d.kind === 'priority' && made[i]! < 1) {
-        made[i]!++;
-        await send(s, { type: 'manual', op: { op: 'createToken', tokenScript: i ? 'g_2_2_bear' : 'g_4_4_beast', count: i ? 2 : 1 } });
-        continue;
-      }
-      const foe = v.players.find((x) => x.id !== v.you)!.id;
-      const response: DecisionResponse =
-        d.kind === 'priority' ? { kind: 'action', actionId: d.actions.find((x) => x.type === 'pass')!.id }
-        : d.kind === 'mulligan' ? { kind: 'mulligan', keep: true }
-        : d.kind === 'declareAttackers' ? { kind: 'attackers', attacks: i === 0 && made[1] && d.attackers.length ? [{ attacker: bodies(v, v.you!)[0]!, target: { kind: 'player', id: foe } }] : [] }
-        : d.kind === 'chooseCards' ? { kind: 'cards', cards: d.from.slice(0, d.min) }
-        : (() => { throw new Error(`unexpected ${d.kind}: ${d.prompt}`); })();
-      await send(s, { type: 'respond', decisionId: d.id, response });
-    }
-    return false;
-  }, { timeout: 30_000, intervals: [20] }).toBe(true);
-  return found!;
-}
-
-async function open(browser: Browser, origin: string, s: Seat, options: Parameters<Browser['newPage']>[0]): Promise<{ page: Page; errors: string[] }> {
-  const page = await browser.newPage(options);
-  const errors = watchErrors(page);
-  await mockArt(page);
-  await page.addInitScript((t) => localStorage.setItem('commandery.token', t), s.token);
-  await page.goto(`${origin}/game/${s.view()!.gameId}`);
-  return { page, errors };
-}
+import { devices, expect, test, type Page } from './base';
+import { attacked, bodies, open, send } from './attack';
 
 /** Everything the table says while the blocks are on show, read in one go: they are gone again after a moment. */
 const theBlocks = (page: Page) =>

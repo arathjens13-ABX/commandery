@@ -2,6 +2,7 @@
 // answer in a fraction of a second and one update can hold a dozen log lines, so repeats are counted up instead of listed.
 import { useEffect, useRef, useState } from 'react';
 import type { GameView, PlayerId } from '@commandery/shared';
+import { whyLeft } from './scenes';
 import { bare, nameList, who } from './stackGroups';
 
 export interface News {
@@ -17,7 +18,7 @@ const DAMAGE = /^(?:First-strike combat damage|Combat damage): (.*?)\.(?: Life: 
 const sum = (n: Record<string, number>) => Object.values(n).reduce((a, x) => a + x, 0);
 
 /** The news in the log lines after `after`, in the order it happened. */
-export function newsBetween(v: GameView, after: number): News[] {
+export function newsBetween(v: GameView, after: number, prev?: GameView): News[] {
   const out = new Map<string, News>();
   const add = (key: string, player: PlayerId | undefined, count: string, by = 1, name?: string) => {
     const x = out.get(key) ?? { key, player, n: {}, names: [] };
@@ -53,6 +54,17 @@ export function newsBetween(v: GameView, after: number): News[] {
       add(`draw:${playerOf(m[1]!)}`, playerOf(m[1]!), 'cards', Number(m[2]));
     }
   }
+  // a card that left says which spell or ability did it, when that is certain; then it needs no "died" as well
+  if (prev) {
+    const died = out.get('died');
+    for (const [oid, w] of whyLeft(prev, v)) {
+      const name = bare(prev.objects[oid]?.name ?? 'a card');
+      if (!w.item || w.verb === 'Sacrificed') continue;
+      add(`gone:${w.verb}:${w.by}`, undefined, 'cards', 1, name);
+      const i = died?.names.indexOf(name) ?? -1;
+      if (died && i >= 0) { died.names.splice(i, 1); died.n.cards!--; if (!died.n.cards) out.delete('died'); }
+    }
+  }
   // creatures dying says it better than "no damage to any player"
   if (out.has('died') && !sum(out.get('combat')?.n ?? { x: 1 })) out.delete('combat');
   return [...out.values()];
@@ -61,6 +73,14 @@ export function newsBetween(v: GameView, after: number): News[] {
 /** One trigger or one card put into play is easy to see for yourself; a pile of them is not. */
 const LEAST: Record<string, number> = { trigger: 2, put: 2, draw: 3 };
 export const worthSaying = (x: News): boolean => sum(x.n) >= (LEAST[x.key.split(':')[0]!] ?? 0);
+
+/** "Bear ×2 and Wolf", or the first two and how many more. */
+function counted(all: string[]): string {
+  const by = new Map<string, number>();
+  for (const n of all) by.set(n, (by.get(n) ?? 0) + 1);
+  const names = [...by].map(([n, c]) => (c > 1 ? `${n} ×${c}` : n));
+  return names.length > 3 ? `${names.slice(0, 2).join(', ')} and ${all.length - names.slice(0, 2).reduce((a, _, i) => a + [...by.values()][i]!, 0)} more` : nameList(names);
+}
 
 /** The line for it: whose doing first (drawn in their colour), then the rest. */
 export function newsText(v: GameView, x: News): { subject: string; rest: string } {
@@ -80,11 +100,11 @@ export function newsText(v: GameView, x: News): { subject: string; rest: string 
       const hit = v.players.filter((p) => x.n[p.id]);
       return { subject: '', rest: hit.length ? `${nameList(hit.map((p) => `${who(v, p.id)} took ${x.n[p.id]}`))} combat damage` : 'No player took combat damage' };
     }
-    case 'died': {
-      const by = new Map<string, number>();
-      for (const n of x.names) by.set(n, (by.get(n) ?? 0) + 1);
-      const names = [...by].map(([n, c]) => (c > 1 ? `${n} ×${c}` : n));
-      return { subject: '', rest: `${names.length > 3 ? `${names.slice(0, 2).join(', ')} and ${total - names.slice(0, 2).reduce((a, _, i) => a + [...by.values()][i]!, 0)} more` : nameList(names)} died` };
+    case 'died':
+      return { subject: '', rest: `${counted(x.names)} died` };
+    case 'gone': {
+      const [, verb, ...by] = x.key.split(':');
+      return { subject: '', rest: `${by.join(':')} ${verb!.toLowerCase()} ${counted(x.names)}` };
     }
     case 'hit': {
       const to = Object.keys(x.n);
@@ -121,7 +141,7 @@ const MAX_WAITING = 4;
 
 /** The line to show now. What happened before the table opened is not news. */
 export function useJustNow(v: GameView): News | null {
-  const seen = useRef<{ game: string; seq: number; step: string } | null>(null);
+  const seen = useRef<{ game: string; seq: number; step: string; view: GameView } | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const shown = useRef<{ x: News; at: number; grew: number } | null>(null);
   /** Still to be shown. Quiet news (a single trigger) waits here for the rest of the step in case it becomes a pile. */
@@ -130,11 +150,11 @@ export function useJustNow(v: GameView): News | null {
   useEffect(() => {
     const before = seen.current;
     const step = `${v.turn}:${v.step}`;
-    seen.current = { game: v.gameId, seq: v.log.at(-1)?.seq ?? 0, step };
+    seen.current = { game: v.gameId, seq: v.log.at(-1)?.seq ?? 0, step, view: v };
     if (!before || before.game !== v.gameId || v.status !== 'playing') return;
     if (before.step !== step) waiting.current = waiting.current.filter(worthSaying);
     // a trigger that is still on the stack is counted there already
-    const fresh = newsBetween(v, before.seq).filter((x) => !v.stack.some((it) => x.key === `trigger:${it.sourceId}`));
+    const fresh = newsBetween(v, before.seq, before.view).filter((x) => !v.stack.some((it) => x.key === `trigger:${it.sourceId}`));
     if (!fresh.length) return;
     const on = shown.current;
     if (on && fresh.some((x) => x.key === on.x.key)) {

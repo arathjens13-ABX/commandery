@@ -1,4 +1,5 @@
 import { ThemePicker } from '../game/WarTable';
+import { ActionStylePicker } from '../components/ActionStylePicker';
 import { AppThemePicker, LookSwitches } from '../components/AppThemePicker';
 import { DEFAULT_STOPS, type Step } from '@commandery/shared';
 import { STEP_LABELS } from '../game/helpers';
@@ -111,9 +112,8 @@ export function SettingsPage() {
         <label className="row gap">
           <input type="checkbox" checked={s.castSpotlight} onChange={(e) => s.set({ castSpotlight: e.target.checked })} /> Keep an opponent's spell in the stack area for a few seconds after it resolves
         </label>
-        <label className="row gap">
-          <input type="checkbox" checked={s.animations} onChange={(e) => s.set({ animations: e.target.checked })} /> Animations: played cards fly to the stack and the battlefield, drawn cards slide in, attackers step forward, blocks clash, damage numbers float up, and permanents fade out when they leave (always off if your system asks for reduced motion)
-        </label>
+        <ActionStylePicker />
+        <p className="muted small">It only changes what you see. If your system asks for reduced motion, you always get No animations.</p>
         <label className="row gap">
           Play areas
           <select className="input input-sm" value={s.boardLayout} onChange={(e) => s.set({ boardLayout: e.target.value as 'zones' | 'compact' })} aria-label="Play areas">

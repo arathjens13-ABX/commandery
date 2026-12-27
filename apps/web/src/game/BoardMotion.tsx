@@ -8,6 +8,7 @@ import type { CardView, GameView, ObjectId, PlayerId } from '@commandery/shared'
 import { seatColor } from './LaneTable';
 import { momentsBetween } from './moments';
 import { playMoments } from './momentFx';
+import { claims } from './action/claims';
 import { blocksBetween, chargesBetween, exitsBetween, isWipe, manaBetween, tapsBetween, type Exit, type ExitDest } from './boardFlow';
 
 /** A box on screen; `chip` marks a text-only tile (drawn as a name, never turned when tapped). */
@@ -18,17 +19,17 @@ const TILE = '.seats .tile[data-id], .nx-boards .tile[data-id]';
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 const mid = (r: Rect) => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 });
 
-function rectOf(el: Element | null): Rect | null {
+export function rectOf(el: Element | null): Rect | null {
   if (!el) return null;
   const r = el.getBoundingClientRect();
   return r.width ? { x: r.left, y: r.top, w: r.width, h: r.height } : null;
 }
 /** First visible match, trying each comma-separated selector in order. */
-function findEl(sel: string): HTMLElement | null {
+export function findEl(sel: string): HTMLElement | null {
   for (const part of sel.split(', ')) for (const el of document.querySelectorAll<HTMLElement>(part)) if (el.getBoundingClientRect().width) return el;
   return null;
 }
-function tileEl(id: ObjectId): HTMLElement | null {
+export function tileEl(id: ObjectId): HTMLElement | null {
   return findEl(`.tile[data-id="${esc(id)}"], .tile[data-members~="${esc(id)}"]`);
 }
 
@@ -53,6 +54,10 @@ export function pileSelector(owner: PlayerId, dest: ExitDest, you: PlayerId | nu
 
 /** Snapshot of where every battlefield tile is, keyed by object id (group members share their tile's rect),
  *  plus each stack item under `stack:<id>` (a wipe's shock wave starts where its spell was). */
+let lastSeen: Map<ObjectId, Rect> = new Map();
+/** Where everything was before the update that is being drawn. */
+export const placesBefore = (): ReadonlyMap<ObjectId, Rect> => lastSeen;
+
 function snapshot(): Map<ObjectId, Rect> {
   const m = new Map<ObjectId, Rect>();
   for (const el of document.querySelectorAll<HTMLElement>('[data-stack-id]')) {
@@ -81,7 +86,7 @@ function bit(layer: HTMLElement, cls: string, x: number, y: number): HTMLDivElem
 const gone = (d: Element) => () => d.remove();
 
 /** Shards thrown off a breaking card, falling with a bit of gravity. */
-function shards(layer: HTMLElement, r: Rect, n: number): void {
+export function shards(layer: HTMLElement, r: Rect, n: number): void {
   const c = mid(r);
   for (let i = 0; i < n; i++) {
     const s = bit(layer, 'bm-shard', c.x + (Math.random() - 0.5) * r.w * 0.6, c.y + (Math.random() - 0.5) * r.h * 0.6);
@@ -189,6 +194,8 @@ interface Ghost {
   /** broken by a wipe's shock wave: breaks when the wave reaches it, then goes to its pile. */
   wiped?: boolean;
   delay: number;
+  /** Stays in sight while it waits: the spell that takes it is still on its way. */
+  held?: boolean;
 }
 
 function ExitGhost({ g, layer, you, done, render }: { g: Ghost; layer: HTMLElement | null; you: PlayerId | null; done(key: string): void; render(o: CardView): ReactNode }) {
@@ -198,6 +205,7 @@ function ExitGhost({ g, layer, you, done, render }: { g: Ghost; layer: HTMLEleme
     if (!el || !layer) return void done(g.key);
     let live = true;
     const run = async () => {
+      if (g.held) el.style.opacity = '1';
       if (g.delay) await sleep(g.delay);
       const { dest, owner } = g.exit;
       const r = g.rect;
@@ -297,6 +305,7 @@ function ExitGhost({ g, layer, you, done, render }: { g: Ghost; layer: HTMLEleme
 export function BoardMotion({ view, on, render }: { view: GameView; on: boolean; render(o: CardView): ReactNode }) {
   const prev = useRef<GameView | null>(null);
   const rects = useRef<Map<ObjectId, Rect>>(new Map());
+  const remember = (m: Map<ObjectId, Rect>) => { rects.current = lastSeen = m; };
   const layer = useRef<HTMLDivElement>(null);
   const [ghosts, setGhosts] = useState<Ghost[]>([]);
 
@@ -305,14 +314,14 @@ export function BoardMotion({ view, on, render }: { view: GameView; on: boolean;
     prev.current = view;
     const old = rects.current;
     if (!on || !before || before.gameId !== view.gameId || !layer.current) {
-      rects.current = snapshot();
+      remember(snapshot());
       return;
     }
     const L = layer.current;
 
     // 1) cards that left: a ghost of each plays out its exit where the tile was. A wipe (4+ dying or exiled
     //    at once) starts with a shock wave from the spell; each card breaks as the wave reaches it.
-    const exits = exitsBetween(before, view).filter((e) => old.has(e.id));
+    const exits = exitsBetween(before, view).filter((e) => old.has(e.id) && claims.exits.get(e.id) !== false);
     if (exits.length && exits.length <= 40) {
       const wiped = isWipe(exits);
       const big = !wiped && exits.length <= 6;
@@ -332,8 +341,9 @@ export function BoardMotion({ view, on, render }: { view: GameView; on: boolean;
       exits.forEach((e, i) => {
         const o = before.objects[e.id];
         const rect = old.get(e.id)!;
-        const delay = origin ? Math.hypot(mid(rect).x - origin.x, mid(rect).y - origin.y) / speed : big ? i * 90 : 0;
-        if (o) add.push({ key: `${view.version}:${e.id}`, o, rect, exit: e, big, wiped: wiped && e.dest !== 'hand' && e.dest !== 'library', delay });
+        const held = claims.exits.get(e.id) || 0;
+        const delay = held ? held : origin ? Math.hypot(mid(rect).x - origin.x, mid(rect).y - origin.y) / speed : big ? i * 90 : 0;
+        if (o) add.push({ key: `${view.version}:${e.id}`, o, rect, exit: e, big, wiped: wiped && e.dest !== 'hand' && e.dest !== 'library', delay, held: held > 0 });
       });
       setGhosts((g) => [...g, ...add]);
     }
@@ -411,7 +421,7 @@ export function BoardMotion({ view, on, render }: { view: GameView; on: boolean;
     }
 
     // 5) combat: attackers charge at what they attack, blockers step in to meet their attacker
-    const charges = chargesBetween(before, view);
+    const charges = claims.charges ? [] : chargesBetween(before, view);
     if (charges.length && charges.length <= 30) {
       charges.forEach((c, i) => {
         const el = tileEl(c.id);
@@ -455,7 +465,7 @@ export function BoardMotion({ view, on, render }: { view: GameView; on: boolean;
         setTimeout(() => jolt(seat, 5), 560);
       }
     }
-    const blocks = blocksBetween(before, view);
+    const blocks = blocksBetween(before, view).filter((b) => !claims.blocks.has(b.attacker));
     if (blocks.length && blocks.length <= 30) {
       blocks.forEach((bl, i) => {
         const el = tileEl(bl.id);
@@ -494,13 +504,17 @@ export function BoardMotion({ view, on, render }: { view: GameView; on: boolean;
     }
 
     // 6) the big moments: a commander arriving, a spell countered, draws and mills, tokens, equip, transform, knockouts
-    playMoments(L, momentsBetween(before, view), { view, prev: before, old, quake, seatColor: (pid) => seatColor(view, pid) });
+    // a spell's own effect waits until the spell has reached its target, when the action style lets it fly there
+    const lands = Math.max(0, ...[...claims.exits.values()].map(Number));
+    const moments = () => playMoments(L, momentsBetween(before, view), { view, prev: before, old, quake, seatColor: (pid) => seatColor(view, pid) });
+    if (lands) setTimeout(() => L.isConnected && moments(), lands);
+    else moments();
 
-    rects.current = now;
+    remember(now);
     // card sizes refit a moment after a change (the board shrinks or grows to fit): remember the settled spots
     const v = view.version;
     const t = setTimeout(() => {
-      if (prev.current?.version === v) rects.current = snapshot();
+      if (prev.current?.version === v) remember(snapshot());
     }, 480);
     return () => clearTimeout(t);
   }, [view, on]);

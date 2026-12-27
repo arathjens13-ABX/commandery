@@ -107,6 +107,14 @@ describe('just now', () => {
     expect(told(hurt, 0)).toEqual(['You took 7 and Bob took 2 combat damage', 'Rat ×2 died']);
     expect(told(base({ log: [HIT] }), 0)).toEqual(['No player took combat damage']);
   });
+  it('names the spell that took a card away', () => {
+    const swords = { id: 's1', sourceId: 's1', name: 'Swords to Plowshares', controller: 'b', kind: 'spell', text: 'Exile target creature.', targets: [{ kind: 'object', id: 'o1' }] };
+    const before = base({ combat: null, pending: null, stack: [swords] as never });
+    const { o1, ...rest } = before.objects;
+    const gone = base({ version: 6, combat: null, pending: null, objects: { ...rest, o1: { ...o1!, zone: 'exile' } } as never, log: [...before.log, line(2, '[[o1]] is exiled.')] });
+    const said = newsBetween(gone, 1, before).filter(worthSaying).map((x) => { const t = newsText(gone, x); return `${t.subject} ${t.rest}`.trim(); });
+    expect(said).toEqual(['Swords to Plowshares exiled Balefire Dragon']);
+  });
   it('counts repeats, also across updates, and leaves single triggers out', () => {
     const trig = (seq: number) => line(seq, '[[o3]] triggers: Whenever x, y.');
     const one = newsBetween(base({ log: [trig(1)] }), 0);

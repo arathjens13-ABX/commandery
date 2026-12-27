@@ -38,6 +38,7 @@ import { TargetArrows } from './StackFx';
 import { VariantPlaque, planarDieAction } from './Variant';
 import { PlayFlights, useMotionOn, usePlayMotion, useReducedMotion } from './motion';
 import { DiceFx } from './DiceFx';
+import { ActionFx } from './ActionFx';
 import { BoardMotion } from './BoardMotion';
 import { HitFx } from './HitFx';
 import { EffectsPanel, EffectsStrip } from './InEffect';
@@ -454,6 +455,7 @@ export function GameTable(props: GameTableProps) {
       {!finished && <TurnHerald view={view} readOnly={readOnly} />}
       {!finished && <RevealTray />}
       {!finished && <TargetArrows />}
+      <ActionFx view={view} on={motionOn && !finished} cardOf={ctx.cardOf} render={(o) => <CardFrame d={ctx.cardOf(o)} size="md" />} />
       <BoardMotion view={view} on={motionOn && !finished} render={(o) => <CardFrame d={ctx.cardOf(o)} size="sm" />} />
       <HitFx view={view} on={motionOn && !finished} />
       <DiceFx view={view} on={animationsOn && !finished} calm={reducedMotion} />
