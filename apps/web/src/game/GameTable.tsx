@@ -402,7 +402,7 @@ export function GameTable(props: GameTableProps) {
   const topButtons = (
     <div className="row gap">
       {!props.replay && props.header}
-      {rated != null && (
+      {rated != null && (rated || !phone) && (
         <span className={cx('badge', rated ? 'badge-rated' : 'badge-casual')}>
           <Explain id={rated ? 'rated' : 'casual'} note={rated ? 'Table tools are limited in this game.' : 'All table tools are available in this game.'}>{rated ? 'Rated' : 'Casual'}</Explain>
         </span>
@@ -483,7 +483,7 @@ export function GameTable(props: GameTableProps) {
         <div className={cx('table-root', 'table-phone', landscape && 'table-landscape', attach && 'picking-attach', motionOn && 'wt-motion', decision && 'my-move', 'nx-phone')}>
           <div className="ph-head">
             <div className="ph-bar">
-              <StepTracker view={view} />
+              <StepTracker view={view} small />
               {topButtons}
             </div>
             {replayBar}

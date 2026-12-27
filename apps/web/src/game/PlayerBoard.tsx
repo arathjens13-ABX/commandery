@@ -264,9 +264,10 @@ export function OppStrip({ opps }: { opps: PlayerView[] }) {
             <span className="opp-name">{p.name}</span>
             <span className="opp-life"><ShownLife p={p} /></span>
             <span className="opp-meta">
-              {nCreat} cr · H{p.handCount}
-              {maxCmd ? ` · cmd ${maxCmd}` : ''}
-              {g.attackedBy[p.id] ? ` · atk by ${g.attackedBy[p.id]!.count}` : ''}
+              <span>Hand {p.handCount}</span>
+              <span>Creatures {nCreat}</span>
+              {maxCmd ? <span>Cmdr dmg {maxCmd}</span> : null}
+              {g.attackedBy[p.id] ? <span>Attacked by {g.attackedBy[p.id]!.count}</span> : null}
             </span>
           </button>
         );

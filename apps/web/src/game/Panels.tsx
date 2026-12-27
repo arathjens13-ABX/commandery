@@ -17,7 +17,8 @@ export function useNow(ms = 500): number {
   return now;
 }
 
-export function StepTracker({ view }: { view: GameView }) {
+/** `small` is the phone's: whose turn it is, and one quiet line under it. */
+export function StepTracker({ view, small }: { view: GameView; small?: boolean }) {
   const stops = useSettings((st) => st.stops);
   const pv = view.players.find((p) => p.id === view.activePlayer);
   const pend = view.pending;
@@ -28,6 +29,24 @@ export function StepTracker({ view }: { view: GameView }) {
   const mulligan = view.status === 'mulligan' || view.turn === 0;
   const myTurn = view.you != null && view.activePlayer === view.you;
   const stopSet = new Set<string>(view.you ? (myTurn ? stops.myTurn : stops.opponentsTurn) : []);
+  if (small) {
+    const on = !mulligan && view.status !== 'finished' ? view.step : null;
+    return (
+      <div className="steps steps-small" aria-label="Turn tracker">
+        <strong className="steps-who">{mulligan ? 'Opening hands' : myTurn ? 'Your turn' : `${pv?.name ?? view.activePlayer}'s turn`}</strong>
+        <div className="steps-line">
+          {!mulligan && <span>Turn {view.turn}</span>}
+          {on && (
+            <span className={cx('step step-on', stopSet.has(on) && 'step-stop')} {...explains(stepTerm(on), { tap: true, note: stopSet.has(on) ? STOP_NOTE : undefined })}>
+              {STEP_LABELS[on]}
+            </span>
+          )}
+          {!mulligan && view.dayNight && <span data-mark={view.dayNight}><Explain id={view.dayNight}>{view.dayNight === 'day' ? 'Day' : 'Night'}</Explain></span>}
+          {!declaring && !mulligan && view.status !== 'finished' && waitOn && <span className="steps-wait">waiting for {waitOn.name}</span>}
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="steps" aria-label="Turn tracker">
       <div className="steps-info">

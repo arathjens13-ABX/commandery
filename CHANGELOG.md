@@ -15,6 +15,12 @@ _Next: owner go-live on a host (see docs/DEPLOY.md), then the next improvement l
 - **Gentler screen shake everywhere**: every shake is half as strong, small hits no longer shake the table, and shakes in a row don't pile up.
 - All of it is off with animations off or reduced motion. Dev fixture: `&moments=1`.
 
+### Easier for somebody new
+- **A first deck in one click:** the deck builder without a deck shows ready-made decks to copy and change, for every format, beside importing a list and starting from nothing. It used to be two empty panes.
+- **Formats page:** the four formats side by side, then the rules and banlist of the one you pick. Links to each part, and long lists start folded.
+- **Signing in** has one button for each way: "I have an account" or "I'm new".
+- **Phone game:** the top is one short bar (whose turn, turn, step), and opponents show "Hand 6, Creatures 1" instead of "1 cr · H6".
+
 ### A walk through the whole site
 - **Conceding while you pay for a spell now concedes.** It only cancelled the spell and left you in the game. And someone who conceded while an opponent was paying can no longer come back when that opponent cancels.
 - **Convoke says how many creatures it takes** when your lands do not cover the rest, instead of letting you tap none and then get stuck at a cost you cannot pay. If a cost cannot be met, the pay window says so.

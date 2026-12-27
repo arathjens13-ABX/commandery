@@ -80,3 +80,14 @@ export async function untilMyMain(page: Page, maxSteps = 150): Promise<void> {
 export async function handNames(page: Page): Promise<string[]> {
   return page.locator('.hand-card').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label') ?? ''));
 }
+
+/** Fills in the open sign-in window and sends it: with an existing account, or as somebody new. */
+export async function signIn(page: Page, name: string, password: string, how: 'register' | 'login' = 'register'): Promise<void> {
+  if (how === 'register') await page.getByRole('dialog', { name: 'Sign in' }).getByRole('button', { name: "I'm new" }).click();
+  const form = page.getByRole('dialog', { name: how === 'register' ? 'Create an account' : 'Sign in' });
+  await expect(form).toBeInViewport({ ratio: 1 });
+  await form.getByLabel('Username').fill(name);
+  await form.getByLabel('Password').fill(password);
+  await form.getByRole('button', { name: how === 'register' ? 'Create account' : 'Log in' }).click();
+  await expect(form).toHaveCount(0);
+}
