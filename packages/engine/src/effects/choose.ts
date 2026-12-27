@@ -24,7 +24,7 @@ function choosers(ctx: Ctx, def: string | undefined): PlayerId[] {
 }
 
 registerEffect('ChooseCard', {
-  handledParams: ['ShowCurrentCard', 'Choices', 'ChoiceZone', 'ChoiceTitle', 'Amount', 'MinAmount', 'Mandatory', 'AtRandom', 'RememberChosen', 'ImprintChosen', 'ForgetChosen', 'DefinedCards', 'Reveal', 'ControlledByPlayer', 'ChooseEach', 'EachBasicType', 'StartingWith', 'Optional', 'ChoiceTitleAppend', 'WithDifferentPowers', 'WithDifferentManaValues', 'WithTotalPower', 'Secretly', 'ControlAndNot', 'IncludeSpellsOnStack', 'LockInText', 'RevealTitle', 'EachDifferentPower', 'FromDesc'],
+  handledParams: ['ShowCurrentCard', 'Choices', 'ChoiceZone', 'ChoiceTitle', 'Amount', 'MinAmount', 'Mandatory', 'AtRandom', 'RememberChosen', 'ImprintChosen', 'ForgetChosen', 'DefinedCards', 'Reveal', 'ControlledByPlayer', 'ChooseEach', 'EachBasicType', 'StartingWith', 'Optional', 'ChoiceTitleAppend', 'WithDifferentPowers', 'WithDifferentManaValues', 'WithTotalPower', 'Secretly', 'ControlAndNot', 'IncludeSpellsOnStack', 'LockInText', 'RevealTitle', 'EachDifferentPower', 'FromDesc', 'ETB'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;
@@ -249,16 +249,28 @@ registerEffect('ChooseType', {
 });
 
 registerEffect('ChooseColor', {
-  handledParams: ['InstantSpeed', 'Exclude', 'Random', 'TwoColors', 'OrColors'],
+  handledParams: ['InstantSpeed', 'Exclude', 'Random', 'TwoColors', 'OrColors', 'ColorsFrom', 'UpTo'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;
     if (p.TwoColors === 'True') {
       const names2: Record<string, string> = { W: 'White', U: 'Blue', B: 'Black', R: 'Red', G: 'Green' };
       const who = choosers(ctx, p.Defined)[0] ?? ctx.controller;
-      const resp = yield { kind: 'chooseOption', purpose: 'other', player: who, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: choose two colors`, options: Object.keys(names2).map((c) => ({ id: c, label: names2[c] })), min: 2, max: 2, cancellable: false };
-      const picks = (resp.kind === 'options' ? resp.ids : []).filter((c) => c in names2).slice(0, 2) as Color[];
-      while (picks.length < 2) picks.push((['W', 'U', 'B', 'R', 'G'] as Color[]).find((c) => !picks.includes(c))!);
+      // "up to two colors from among cards in your hand" (Desert Cenote)
+      let from = Object.keys(names2) as Color[];
+      if (p.ColorsFrom) {
+        const fc = filterCtxOf(ctx); fc.controller = who as PlayerId;
+        const have = new Set(g.inZone('hand', who as PlayerId).filter((o) => matchesFilter(fc, p.ColorsFrom!.replace(/^ValidHand /, ''), o)).flatMap((o) => chars(g, o).colors));
+        from = from.filter((c) => have.has(c));
+      }
+      const most = Math.min(2, from.length);
+      let picks: Color[] = [];
+      if (most) {
+        const resp = yield { kind: 'chooseOption', purpose: 'other', player: who, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: choose ${p.UpTo === 'True' ? 'up to two' : 'two'} colors`, options: from.map((c) => ({ id: c, label: names2[c] })), min: p.UpTo === 'True' ? 1 : most, max: most, cancellable: false };
+        picks = (resp.kind === 'options' ? resp.ids : []).filter((c) => (from as string[]).includes(c)).slice(0, 2) as Color[];
+      }
+      while (p.UpTo !== 'True' && picks.length < most) picks.push(from.find((c) => !picks.includes(c))!);
+      if (!picks.length) return;
       if (ctx.source) { ctx.source.chosen.colors = picks; ctx.source.chosen.color = picks[0]; }
       g.log(`${g.pn(who)} chooses ${picks.map((c) => names2[c]).join(' and ')}.`);
       return;

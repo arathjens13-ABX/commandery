@@ -18,7 +18,7 @@ function isDayNightCard(g: G, o: GameObject): boolean {
 
 export function setDayNight(g: G, v: 'day' | 'night'): void {
   const was = g.s.dayNight;
-  if (was === v) return;
+  if (was === v || queryStatic(g, 'CantChangeDayTime', null, { to: v })) return;
   g.s.dayNight = v;
   g.log(`It becomes ${v}.`, { kind: 'game' });
   g.touch();
