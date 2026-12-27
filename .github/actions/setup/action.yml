@@ -34,3 +34,8 @@ runs:
     - name: Build all workspaces (type-checks)
       shell: bash
       run: npm run build
+
+    # also writes support.json, which the site asks for (without it Safari's engine logs an error on every page)
+    - name: Automation coverage report
+      shell: bash
+      run: npm run coverage
