@@ -155,6 +155,7 @@ export function CardTile({ id, size = 'md', onClickOverride, extraClass, showBad
         o.summoningSick && 'sick',
         o.phasedOut && 'phased',
         hl && 'hl-' + hl,
+        g.paying?.[id] && 'pay-' + g.paying[id],
         o.attacking && 'is-attacking',
         !!o.blocking?.length && 'is-blocking',
         !!o.blockedBy?.length && 'is-blocked',

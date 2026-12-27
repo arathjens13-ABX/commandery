@@ -23,6 +23,7 @@ import { becomeMonarch } from '../ops.js';
 import { addEffect } from '../effectsUtil.js';
 import { putCountersOn } from './putCounter.js';
 import { chars } from '../characteristics.js';
+import type { PickAsk } from '../pickAsk.js';
 import { chooseCards } from './util.js';
 import type { Gen } from '../util.js';
 
@@ -304,16 +305,18 @@ registerEffect('SkipTurn', {
 function* protectionGains(ctx: import('../registry.js').Ctx, p: Record<string, string>): Gen<string[]> {
   const COLORS = ['white', 'blue', 'black', 'red', 'green'];
   if (p.Gains === 'Choice') {
+    // whatever the card is called, this is about being safe from something
+    const ask: PickAsk = { pick: 'color', logic: 'Protection', text: 'protection', next: '', targets: [] };
     const extra = (p.Choices ?? 'AnyColor').split(',').map((x) => x.trim()).filter((x) => x !== 'AnyColor').map((x) => (x.toLowerCase() === 'artifact' ? 'artifacts' : x.toLowerCase()));
     // "protection from the card type of your choice" (Pippin)
     if (p.Choices === 'CardType') {
       const types = ['artifact', 'creature', 'enchantment', 'instant', 'land', 'planeswalker', 'sorcery'];
-      const r = yield { kind: 'chooseOption', purpose: 'other', player: ctx.controller, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: choose a card type for protection`, options: types.map((t) => ({ id: t, label: t[0].toUpperCase() + t.slice(1) })), min: 1, max: 1, cancellable: false };
+      const r = yield { kind: 'chooseOption', purpose: 'other', player: ctx.controller, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: choose a card type for protection`, options: types.map((t) => ({ id: t, label: t[0].toUpperCase() + t.slice(1) })), min: 1, max: 1, cancellable: false, aux: { ...ask, pick: 'cardType' } satisfies PickAsk };
       return [r.kind === 'options' && types.includes(r.ids[0]) ? r.ids[0] : 'creature'];
     }
     if (!(p.Choices ?? 'AnyColor').includes('AnyColor') || extra.some((x) => !['artifacts', 'colorless'].includes(x))) throw new EngineUnsupported(`Protection choices ${p.Choices}`);
     const offered = [...COLORS, ...extra];
-    const resp = yield { kind: 'chooseOption', purpose: 'other', player: ctx.controller, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: choose a color for protection`, options: offered.map((c) => ({ id: c, label: c[0].toUpperCase() + c.slice(1) })), min: 1, max: 1, cancellable: false };
+    const resp = yield { kind: 'chooseOption', purpose: 'other', player: ctx.controller, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: choose a color for protection`, options: offered.map((c) => ({ id: c, label: c[0].toUpperCase() + c.slice(1) })), min: 1, max: 1, cancellable: false, aux: ask };
     return [resp.kind === 'options' && offered.includes(resp.ids[0]) ? resp.ids[0] : 'black'];
   }
   if (p.Gains === 'ChosenColor') {

@@ -14,6 +14,7 @@ import { pw, tough, kw, isCreature, dmgOf, kills, survives, lifeOf, canAttackNow
 import { aimOf, givesEvasion, hardAction, hardDecide } from './botHard.js';
 import { activatedAbilities } from './cast.js';
 import type { TargetAux } from './targeting.js';
+import { pickOption } from './botPicks.js';
 import { type Politics, newPolitics, observe, foes, friendly, hash01, targetPreference, whoseTarget } from './botPolitics.js';
 
 interface Memory { tried: Set<string>; lastAction?: string; lastKey?: string; pol: Politics; yes?: { turn: number; counts: Map<string, number> } }
@@ -81,6 +82,11 @@ function isLand(g: G, id: ObjectId): boolean { const o = g.s.objects[id]; return
 function decide(game: GameImpl, g: G, d: Decision, aux: unknown, me: PlayerId, level: BotLevel): DecisionResponse {
   const m = mem(game, me);
   try { observe(g, m.pol, me); } catch { /* grudges are best-effort */ }
+  // Ghostly Prison: pay for every attacker, or for the strongest it can afford
+  if (d.kind === 'chooseCards' && d.combatCost) {
+    const power = (id: ObjectId) => { const o = g.obj(id); return o ? chars(g, o).power ?? 0 : 0; };
+    return { kind: 'cards', cards: fitPicks(d.rule, [...d.from].sort((a, b) => power(b) - power(a)), d.max) };
+  }
   if (level === 'hard') { const r = hardDecide({ g, me, pol: m.pol }, d, aux); if (r) return r; }
   /** Easy bots slip up: true with probability `p`, always the same for the same moment of the same game. */
   const slips = (p: number, what: string) => level === 'easy' && hash01(`${g.s.gameId}:${me}:${g.s.turn}:${what}`) < p;
@@ -281,6 +287,9 @@ function decide(game: GameImpl, g: G, d: Decision, aux: unknown, me: PlayerId, l
       // friend or foe: itself is a friend, everybody else a foe
       if (ok.some((o) => o.id === 'foe') && ok.some((o) => o.id === 'friend')) return { kind: 'options', ids: [d.prompt.includes(`is ${g.pn(me)} a friend`) ? 'friend' : 'foe'] };
       if (d.purpose === 'manualRequest') return { kind: 'options', ids: [ok.find((o) => o.id === 'deny' || o.id === 'no')?.id ?? ok[0].id] };
+      // a creature type, a color, a player ...: what suits my deck and board, or hurts theirs
+      const picked = pickOption(g, m.pol, me, d, aux);
+      if (picked) return { kind: 'options', ids: picked };
       if (d.purpose === 'optional' || d.purpose === 'optionalTrigger') {
         let yes = ok.find((o) => o.id === 'yes');
         const no = ok.find((o) => o.id === 'no');

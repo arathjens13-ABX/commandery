@@ -29,6 +29,7 @@ import { evalNum, counterKey } from './values.js';
 import { svarAbility } from './abilities.js';
 import { conditionOk, ctxForSource } from './values.js';
 import { cleanText } from './sanitize.js';
+import type { PickAsk } from './pickAsk.js';
 import { canRollPlanarDie, planarDieCost, rollPlanarDie } from './variant.js';
 import { copySpellOnStack } from './effects/copySpell.js';
 
@@ -2128,7 +2129,9 @@ export function* castSpell(g: G, player: PlayerId, objId: ObjectId, optionKey: n
     }
     const types = [...count.keys()].sort((a, b) => count.get(b)! - count.get(a)! || a.localeCompare(b));
     if (types.length) {
-      const resp = yield { kind: 'chooseOption', purpose: 'other', player, sourceId: moved.id, prompt: `${face.name}: choose a creature type`, options: types.map((t) => ({ id: t, label: t })), min: 1, max: 1, cancellable: true };
+      const ab = face.abilities.find((a) => a.params.AnnounceType === 'CreatureType')!;
+      const aux: PickAsk = { pick: 'creatureType', logic: (ab.params.AILogic ?? '').trim(), text: ab.params.SpellDescription ?? face.oracle, next: ab.api, targets: [] };
+      const resp = yield { kind: 'chooseOption', purpose: 'other', player, sourceId: moved.id, prompt: `${face.name}: choose a creature type`, options: types.map((t) => ({ id: t, label: t })), min: 1, max: 1, cancellable: true, aux };
       if (resp.kind === 'cancel') return fail();
       pickType(g, moved, player, resp.kind === 'options' && types.includes(resp.ids[0]) ? resp.ids[0] : types[0]);
     }

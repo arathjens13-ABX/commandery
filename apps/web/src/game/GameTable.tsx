@@ -237,6 +237,7 @@ export function GameTable(props: GameTableProps) {
     hl: ix.hl,
     playerHl: ix.playerHl,
     tags: ix.tags,
+    paying: ix.paying,
     cardOf: (o: CardView) => draw(o),
     onObjectClick: ix.onObjectClick,
     onPlayerClick: ix.onPlayerClick,
