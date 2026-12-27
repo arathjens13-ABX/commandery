@@ -1,13 +1,15 @@
 // The big moments between two views, for their animations (momentFx.ts, played by BoardMotion): a commander
 // arriving, a spell countered, cards drawn or milled, tokens pouring in, equipment attaching, a card transforming,
 // and a player knocked out of the game. Read from the views (and, for counters, the log line the engine writes).
-import type { GameView, ObjectId, PlayerId } from '@commandery/shared';
+import type { GameView, ObjectId, PlayerId, StackItemView } from '@commandery/shared';
 
 export interface Moments {
   /** Commanders that arrived on the battlefield. */
   commanders: ObjectId[];
   /** Spells and abilities countered: the stack item that left, with its name. */
   countered: { stackId: ObjectId; name: string; owner: PlayerId }[];
+  /** Spells and abilities that left the stack without being countered (they resolved): what flies to their targets. */
+  resolved: StackItemView[];
   /** Cards drawn (hand up, library down) per player. */
   draws: { player: PlayerId; n: number }[];
   /** Cards milled straight from the library into the graveyard, per player (newest graveyard cards). */
@@ -26,7 +28,7 @@ const COUNTERED = /^\[\[([^\]]+)\]\] is countered\.$/;
 const ABILITY_COUNTERED = /^(.+?)'s (?:activated|triggered) ability is countered\.$|^(.+?) is countered by ward\.$/;
 
 export function momentsBetween(prev: GameView | null, next: GameView, sinceSeq?: number): Moments {
-  const out: Moments = { commanders: [], countered: [], draws: [], mills: [], tokens: [], attached: [], flipped: [], knockouts: [] };
+  const out: Moments = { commanders: [], countered: [], resolved: [], draws: [], mills: [], tokens: [], attached: [], flipped: [], knockouts: [] };
   if (!prev || prev.gameId !== next.gameId) return out;
   const onBf = (v: GameView) => new Set(Object.values(v.zones).flatMap((z) => z.battlefield));
   const before = onBf(prev);
@@ -62,6 +64,7 @@ export function momentsBetween(prev: GameView | null, next: GameView, sinceSeq?:
     used.add(s.id);
     out.countered.push({ stackId: s.id, name: s.name, owner: s.controller });
   }
+  for (const s of left) if (!used.has(s.id)) out.resolved.push(s);
 
   for (const p of next.players) {
     const q = prev.players.find((x) => x.id === p.id);

@@ -312,6 +312,15 @@ button.wt-chip:hover { border-color: var(--wt-brass); color: var(--wt-ink); }
 .target-arrows-mine { color: var(--wt-brass, #b8a8ff); }
 .target-arrows .target-arrow, .target-arrows .target-ring { stroke: currentColor; }
 .target-arrow-head { fill: currentColor; }
+.target-draw { fill: none; stroke: currentColor; stroke-width: 5; stroke-linecap: round; stroke-dasharray: 100 100; stroke-dashoffset: 100; filter: drop-shadow(0 0 8px currentColor); animation: tg-draw .45s cubic-bezier(.3,0,.2,1) forwards, tg-fade .5s .45s ease-out forwards; }
+.target-lock line { stroke: currentColor; stroke-width: 3; stroke-linecap: round; }
+.target-lock { animation: tg-lock .42s cubic-bezier(.2,1.4,.4,1) both, tg-spin 6s .42s linear infinite; filter: drop-shadow(0 0 4px currentColor); }
+.target-verb { fill: #fff; font: 800 14px/1 var(--font); letter-spacing: .03em; text-transform: uppercase; paint-order: stroke fill; stroke: #000; stroke-opacity: .9; stroke-width: 3px; filter: drop-shadow(0 0 6px currentColor); stroke-linejoin: round; animation: tg-verb .35s .3s ease-out both; }
+@keyframes tg-draw { to { stroke-dashoffset: 0; } }
+@keyframes tg-fade { to { opacity: 0; } }
+@keyframes tg-lock { from { transform: scale(2.2) rotate(-60deg); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes tg-spin { to { transform: rotate(360deg); } }
+@keyframes tg-verb { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 @keyframes tg-march { to { stroke-dashoffset: -32; } }
 @keyframes tg-ring { 50% { opacity: .45; } }
 .stack-item.has-targets { cursor: pointer; }
@@ -330,7 +339,8 @@ button.wt-chip:hover { border-color: var(--wt-brass); color: var(--wt-ink); }
 .table-phone .cast-spot-card { --cw: 180px; }
 
 @media (prefers-reduced-motion: reduce) {
-  .target-arrow, .target-ring { animation: none; }
+  .target-arrow, .target-ring, .target-lock, .target-verb { animation: none; }
+  .target-draw { display: none; }
   .cast-spot { animation-name: wt-herald-fade; }
 }
 
@@ -771,6 +781,7 @@ button.wt-chip:hover { border-color: var(--wt-brass); color: var(--wt-ink); }
 .hit-fx svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .hit-trail { fill: none; stroke-width: 5px; stroke-linecap: round; filter: drop-shadow(0 0 7px currentColor); color: inherit; }
 .hit-head { position: fixed; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; background: #fff; box-shadow: 0 0 16px 6px var(--c); }
+.hit-head-fire { width: 22px; height: 22px; margin: -11px 0 0 -11px; background: radial-gradient(circle, #fff 0 25%, #ffd27a 45%, var(--c) 70%); box-shadow: 0 0 22px 10px var(--c), 0 0 40px 14px color-mix(in srgb, var(--c) 40%, transparent); }
 .hit-ring { position: fixed; border-radius: 50%; border: 3px solid; translate: -50% -50%; }
 .hit-spark { position: fixed; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: #fff; box-shadow: 0 0 8px 2px var(--c); }
 .hit-num { position: fixed; translate: -50% -50%; font: 800 28px var(--wt-display, var(--display)); color: #ff5a5a; -webkit-text-stroke: 1px #fff6; text-shadow: 0 2px 0 #000, 0 0 14px #ff3b3b, 0 0 2px #000; white-space: nowrap; }
@@ -870,6 +881,25 @@ button.wt-chip:hover { border-color: var(--wt-brass); color: var(--wt-ink); }
 .bm-spark { position: fixed; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: #fff; box-shadow: 0 0 8px 3px var(--c); }
 .bm-charge { position: fixed; height: 8px; margin-top: -4px; transform-origin: 0 50%; border-radius: 2px; background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--wt-ember, #f0708f) 85%, #fff)); box-shadow: 0 0 12px color-mix(in srgb, var(--wt-ember, #f0708f) 70%, transparent); }
 @media (prefers-reduced-motion: reduce) { .bm-layer { display: none; } }
+/* spells that look like what they do (spellFx.ts): orbs, trails and what they land as */
+.bm-layer > [class^='sp-'], .bm-layer > [class*=' sp-'] { position: fixed; pointer-events: none; }
+.sp-orb { width: 16px; height: 16px; translate: -50% -50%; border-radius: 50%; background: radial-gradient(circle, #fff 0 25%, var(--c) 60%, transparent 72%); box-shadow: 0 0 14px 6px color-mix(in srgb, var(--c) 70%, transparent); }
+.sp-orb-shadow { background: radial-gradient(circle, #1a0f26 0 35%, var(--c) 62%, transparent 74%); box-shadow: 0 0 16px 7px color-mix(in srgb, var(--c) 55%, #000); }
+.sp-orb-counter { width: 20px; height: 20px; }
+.sp-orb-life { width: 9px; height: 9px; }
+.sp-trail { width: 8px; height: 8px; translate: -50% -50%; border-radius: 50%; background: var(--c); box-shadow: 0 0 8px 2px var(--c); }
+.sp-trail-shadow { background: #120a1c; box-shadow: 0 0 10px 3px var(--c); }
+.sp-trail-life { width: 4px; height: 4px; }
+.sp-smoke { width: 46px; height: 46px; translate: -50% -50%; border-radius: 50%; background: radial-gradient(circle, color-mix(in srgb, var(--c) 35%, #0b0612) 0 40%, transparent 70%); }
+.sp-beam { translate: -50% 0; transform-origin: 50% 100%; background: linear-gradient(to bottom, transparent, color-mix(in srgb, var(--c) 50%, #fff) 30%, #fff); filter: blur(2px); box-shadow: 0 0 40px 10px color-mix(in srgb, var(--c) 60%, transparent); border-radius: 0 0 40% 40%; }
+.sp-ember { width: 5px; height: 5px; border-radius: 50%; background: #fff; box-shadow: 0 0 8px 3px var(--c); }
+.sp-swirl { translate: -50% -50%; border-radius: 50%; border: 3px solid transparent; border-top-color: var(--c); border-left-color: color-mix(in srgb, var(--c) 50%, transparent); filter: drop-shadow(0 0 6px var(--c)); }
+.sp-rune { translate: -50% -50%; border-radius: 50%; border: 3px dashed var(--c); box-shadow: 0 0 22px var(--c), inset 0 0 22px color-mix(in srgb, var(--c) 50%, transparent); }
+.sp-rune::after { content: ''; position: absolute; inset: 18%; border-radius: 50%; border: 2px solid var(--c); }
+.sp-chev { width: 26px; height: 14px; translate: -50% -50%; background: var(--c); clip-path: polygon(0 100%, 50% 0, 100% 100%, 82% 100%, 50% 38%, 18% 100%); filter: drop-shadow(0 0 6px var(--c)); }
+.sp-chev-down { rotate: 180deg; }
+.hit-ember { position: fixed; pointer-events: none; width: 6px; height: 6px; border-radius: 50%; background: #ffe2a8; box-shadow: 0 0 8px 3px var(--c, #ff6b3d); translate: -50% -50%; }
+
 /* the big moments (momentFx.ts), drawn in the battlefield-motion layer */
 .bm-layer > [class^='mo-'], .bm-layer > [class*=' mo-'] { position: fixed; pointer-events: none; }
 .mo-ring { border-radius: 50%; translate: -50% -50%; border: 3px solid #fff; }

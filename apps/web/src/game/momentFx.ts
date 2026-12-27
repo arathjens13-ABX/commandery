@@ -4,26 +4,27 @@
 // transforming cards flip over, and a knocked-out player's seat cracks and goes grey with why they're out.
 import type { GameView, ObjectId, PlayerId } from '@commandery/shared';
 import { knockoutWords, type Moments } from './moments';
+import { playSpells } from './spellFx';
 
-type Rect = { x: number; y: number; w: number; h: number };
-const esc = (s: string) => (typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(s) : s);
-const mid = (r: Rect) => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 });
-const gone = (d: Element) => () => d.remove();
+export type Rect = { x: number; y: number; w: number; h: number };
+export const esc = (s: string) => (typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(s) : s);
+export const mid = (r: Rect) => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 });
+export const gone = (d: Element) => () => d.remove();
 const html = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 
-function rectOf(el: Element | null | undefined): Rect | null {
+export function rectOf(el: Element | null | undefined): Rect | null {
   if (!el) return null;
   const r = el.getBoundingClientRect();
   return r.width ? { x: r.left, y: r.top, w: r.width, h: r.height } : null;
 }
-function findEl(sel: string): HTMLElement | null {
+export function findEl(sel: string): HTMLElement | null {
   for (const part of sel.split(', ')) for (const el of document.querySelectorAll<HTMLElement>(part)) if (el.getBoundingClientRect().width) return el;
   return null;
 }
-function tileEl(id: ObjectId): HTMLElement | null {
+export function tileEl(id: ObjectId): HTMLElement | null {
   return findEl(`.tile[data-id="${esc(id)}"], .tile[data-members~="${esc(id)}"]`);
 }
-function bit(layer: HTMLElement, cls: string, x: number, y: number, inner = ''): HTMLDivElement {
+export function bit(layer: HTMLElement, cls: string, x: number, y: number, inner = ''): HTMLDivElement {
   const d = document.createElement('div');
   d.className = cls;
   d.style.left = `${x}px`;
@@ -42,12 +43,12 @@ const pile = (pid: PlayerId, which: 'lib' | 'gy' | 'hand', you: PlayerId | null)
 function bump(el: Element | null): void {
   el?.animate([{ scale: '1' }, { scale: '1.22' }, { scale: '1' }], { duration: 380, easing: 'cubic-bezier(.3,1.6,.5,1)', composite: 'add' });
 }
-function ring(layer: HTMLElement, at: { x: number; y: number }, size: number, color: string, ms = 520, delay = 0): void {
+export function ring(layer: HTMLElement, at: { x: number; y: number }, size: number, color: string, ms = 520, delay = 0): void {
   const g = bit(layer, 'mo-ring', at.x, at.y);
   g.style.borderColor = color;
   g.animate([{ width: '12px', height: '12px', opacity: 1 }, { width: `${size}px`, height: `${size}px`, opacity: 0 }], { duration: ms, delay, easing: 'ease-out', fill: 'backwards' }).finished.then(gone(g), gone(g));
 }
-function sparks(layer: HTMLElement, at: { x: number; y: number }, n: number, color: string, reach: number, delay = 0): void {
+export function sparks(layer: HTMLElement, at: { x: number; y: number }, n: number, color: string, reach: number, delay = 0): void {
   for (let i = 0; i < n; i++) {
     const s = bit(layer, 'mo-spark', at.x, at.y);
     s.style.setProperty('--c', color);
@@ -246,5 +247,7 @@ export function playMoments(L: HTMLElement, m: Moments, ctx: MomentCtx): void {
     sparks(L, c, 16, color, Math.min(220, r.w * 0.4));
     ctx.quake(12, color);
   }
+  // 9) spells and abilities that resolved: what they do flies from the stack to each target
+  playSpells(L, m.resolved, ctx);
   void prev;
 }
