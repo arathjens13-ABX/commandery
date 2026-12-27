@@ -1,5 +1,5 @@
 // Stack: putting triggers on the stack (603.3), resolving the top item (608), fizzling (608.2b).
-import type { ScriptAbility, TargetRef } from '@commandery/shared';
+import type { PlayerId, ScriptAbility, TargetRef } from '@commandery/shared';
 import type { G } from './core.js';
 import type { GameEvent, StackItem, PendingTrigger, GameObject } from './state.js';
 import type { Gen } from './util.js';
@@ -9,6 +9,7 @@ import { chooseCards } from './effects/util.js';
 import { putCountersOn } from './effects/putCounter.js';
 import { ctxFor, ctxFromItem, runChain, describe, resolveDefinedPlayers } from './resolve.js';
 import { auraTargetAbility, collectNeeds, chooseTargetsFor, recheckTargets, announceTargets } from './targeting.js';
+import { resolveDefined } from './defined.js';
 import { chainOf, svarAbility } from './abilities.js';
 import { moveObject, attachTo, shuffleLibrary } from './ops.js';
 import { queueSyntheticTrigger, emit } from './events.js';
@@ -264,10 +265,13 @@ function* triggerOptionalOk(g: G, ctx: ReturnType<typeof ctxFromItem>, item: Sta
   const spec = item.trigger!.params.OptionalDecider;
   let deciders = spec === 'True' || spec === 'You' ? [item.controller] : resolveDefinedPlayers(ctx, spec);
   if (!deciders.length) deciders = [item.controller];
+  // graft: a bot keeps its +1/+1 counters off an opponent's creature
+  const givesAway = (d: PlayerId) => ab.api === 'MoveCounter' && p.CounterType === 'P1P1' && p.Source === 'Self' && p.ValidTgts === undefined
+    && resolveDefined(ctx, p.Defined ?? 'Self').objects.some((o) => o.controller !== d);
   const what = (item.text || describe(ctx, ab) || 'use this ability').replace(/[.\s]+$/, '');
   for (const d of deciders) {
     if (g.s.players.find((pl) => pl.id === d)?.status !== 'playing') continue;
-    const resp = yield { kind: 'chooseOption', purpose: 'optionalTrigger', player: d, sourceId: item.sourceId, prompt: `${item.sourceName}: ${what}?`, options: [{ id: 'yes', label: 'Yes' }, { id: 'no', label: 'No' }], min: 1, max: 1, cancellable: false };
+    const resp = yield { kind: 'chooseOption', purpose: 'optionalTrigger', player: d, sourceId: item.sourceId, prompt: `${item.sourceName}: ${what}?`, options: [{ id: 'yes', label: 'Yes', ...(givesAway(d) ? { botSkip: true } : {}) }, { id: 'no', label: 'No' }], min: 1, max: 1, cancellable: false };
     if (!(resp.kind === 'options' && resp.ids[0] === 'yes')) return false;
   }
   return true;
