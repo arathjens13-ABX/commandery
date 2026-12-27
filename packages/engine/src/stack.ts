@@ -168,6 +168,28 @@ function* runLogged(g: G, ctx: ReturnType<typeof ctxFromItem>, root: ScriptAbili
   } else g.log(`${srcRef} resolves: ${what}.`);
 }
 
+/**
+ * What one ability remembers ("the creature card exiled with CARDNAME") is kept on the permanent when another of its activated
+ * abilities asks for it later (Gelatinous Cube). A Cleanup step forgets it again (effects/cleanup.ts).
+ */
+function keepMemory(g: G, sourceId: string, added: string[]): void {
+  const source = g.obj(sourceId);
+  if (!added.length || !source || source.zone !== 'battlefield' || !asksForMemory(g, source)) return;
+  source.remembered = [...new Set([...source.remembered, ...added])];
+  g.touch();
+}
+export function asksForMemory(g: G, source: GameObject): boolean {
+  let face;
+  try { face = g.face(source); } catch { return false; }
+  return face.abilities.some((a) => {
+    if (a.kind !== 'AB') return false;
+    let text = a.raw;
+    const seen = new Set<string>();
+    for (let i = 0; i < 8; i++) for (const m of text.matchAll(/[A-Za-z]\w*/g)) { const v = face.svars[m[0]]; if (v && !seen.has(m[0])) { seen.add(m[0]); text += ' | ' + v; } }
+    return /IsRemembered|Remembered\$|(Defined|ChangeType|DefinedCards)\$ [^|]*Remembered/.test(text) && !/Remember[A-Z]\w*\$ /.test(text);
+  });
+}
+
 /** Resolve the top object of the stack. */
 export function* resolveTop(g: G): Gen<void> {
   const item = g.s.stack[g.s.stack.length - 1];
@@ -225,7 +247,9 @@ function* resolveTopInner(g: G): Gen<void> {
     return;
   }
   { const k = resolvedKey(g.s.turn, item.sourceId, item.trigger?.raw || item.ability.raw); g.s.abilityUses[k] = (g.s.abilityUses[k] ?? 0) + 1; }
+  const had = [...ctx.remembered];
   yield* runLogged(g, ctx, item.ability, g.obj(item.sourceId) ? g.r(item.sourceId) : item.sourceName, item.text || describe(ctx, item.ability), item.kind);
+  keepMemory(g, item.sourceId, ctx.remembered.filter((id) => !had.includes(id)));
   // "Whenever you give a gift" (a permanent's gift is given by its enters trigger)
   if (item.trigger?.params.Execute === 'GiftAbility') emit(g, { type: 'GiveGift', card: item.sourceId, player: item.controller });
   // "Whenever the final chapter ability of a Saga you control resolves" (Tom Bombadil)

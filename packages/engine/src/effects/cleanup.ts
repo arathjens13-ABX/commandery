@@ -1,11 +1,12 @@
 import { rememberRefs } from './flow.js';
+import { asksForMemory } from '../stack.js';
 import { registerEffect } from '../registry.js';
 
 registerEffect('Cleanup', {
   handledParams: ['ShowCurrentCard', 'ClearRemembered', 'ClearImprinted', 'ClearTriggered', 'ClearChosenCard', 'ClearChosenType', 'ClearChosenColor', 'ClearChosenPlayer', 'ClearNamedCard', 'ClearChosenNumber', 'ForgetDefined', 'ClearCoinFlips'],
   *resolve(ctx, ab) {
     const p = ab.params;
-    if (p.ClearRemembered === 'True') { ctx.remembered.length = 0; delete ctx.scratch.rememberedNumber; }
+    if (p.ClearRemembered === 'True') { ctx.remembered.length = 0; delete ctx.scratch.rememberedNumber; if (ctx.source && asksForMemory(ctx.g, ctx.source)) ctx.source.remembered = []; }
     if (p.ClearImprinted === 'True') ctx.imprinted.length = 0;
     // "forget" one object only (Hint of Insanity, Arboria): in place, so a RepeatEach loop's caller sees it
     if (p.ForgetDefined) {
