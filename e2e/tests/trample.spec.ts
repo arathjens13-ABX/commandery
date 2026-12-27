@@ -1,8 +1,8 @@
 // Assigning trample (and other divided) damage: starts at the least each blocker needs, always adds up, on the dev fixtures
 // (their answers are logged there).
 import { devices, expect, test, type Page } from './base';
-import type { Decision, DecisionResponse, GameView } from '@commandery/shared';
-import { mockArt, watchErrors } from './helpers';
+import type { Decision, DecisionResponse } from '@commandery/shared';
+import { creature, mockArt, seat, watchErrors } from './helpers';
 
 function amounts(page: Page): number[][] {
   const out: number[][] = [];
@@ -99,25 +99,6 @@ test.describe('phone', () => {
     await expect.poll(() => sent).toEqual([[3, 4, 2]]);
   });
 });
-
-/** A player without a browser, for the parts of a real game this test isn't about. */
-async function seat(origin: string) {
-  const ws = new WebSocket(`${origin.replace(/^http/, 'ws')}/ws`);
-  let rid = 0;
-  let view: GameView | null = null;
-  const replies = new Map<number, (m: never) => void>();
-  ws.onmessage = (e) => {
-    const m = JSON.parse(String(e.data));
-    if (m.t === 'gameView') view = m.view;
-    replies.get(m.rid)?.(m as never);
-  };
-  await new Promise((r) => (ws.onopen = r));
-  const req = <T,>(m: object) => new Promise<T>((r) => { replies.set(++rid, r as never); ws.send(JSON.stringify({ ...m, rid })); });
-  const { token } = await req<{ token: string }>({ t: 'hello' });
-  return { req, token, view: () => view, close: () => ws.close() };
-}
-
-const creature = (v: GameView, pid: string, name: string) => Object.values(v.objects).find((o) => o.controller === pid && o.zone === 'battlefield' && o.name?.startsWith(name))?.id;
 
 /** The first player attacks with a 4/4 trampler, the second blocks with a 2/2; stops when the damage has to be assigned. */
 async function blockedTrampler(origin: string) {

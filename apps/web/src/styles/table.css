@@ -158,7 +158,9 @@ button.zone-chip { cursor: pointer; color: var(--accent); }
 .fd-mark { position: absolute; right: 18px; top: 1px; font-size: 9px; background: #000a; padding: 0 3px; border-radius: 3px; z-index: 3; }
 .atk-badge { position: absolute; left: 50%; top: -8px; transform: translateX(-50%); background: #7a2020; color: #fff; font-size: 9px; padding: 0 5px; border-radius: 8px; white-space: nowrap; z-index: 4; max-width: 140px; overflow: hidden; text-overflow: ellipsis; }
 .tile.tapped .atk-badge { transform: translateX(-50%) rotate(-90deg); }
-.blk-badge { position: absolute; left: 50%; top: -8px; transform: translateX(-50%); background: #254a85; color: #fff; font-size: 9px; padding: 0 5px; border-radius: 8px; z-index: 4; }
+.blk-badge { position: absolute; left: 50%; top: -3px; transform: translateX(-50%); background: #9fd0ff; color: #0b1c33; font-size: 10px; font-weight: 700; line-height: 1.45; padding: 0 5px; border-radius: 8px; white-space: nowrap; z-index: 6; }
+.blk-badge.blk-free { background: #ffb3b3; color: #4a0d0d; }
+.tile.tapped .blk-badge { top: auto; bottom: 50%; left: -3px; transform: translate(-50%, 50%) rotate(-90deg); }
 .tag-badge { position: absolute; left: 0; right: 0; bottom: 14px; margin: 0 2px; text-align: center; background: #27406bee; color: #fff; font-size: 9px; border-radius: 4px; z-index: 4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sup-dot { position: absolute; right: 3px; top: 16px; width: 7px; height: 7px; border-radius: 50%; z-index: 3; }
 .sup-partial { background: var(--warn); } .sup-manual { background: var(--bad); }
@@ -365,7 +367,15 @@ body.in-game .footer { display: none; }
 .ticker-compact.ticker-open { flex-wrap: wrap; }
 .seats { position: relative; }
 .combat-arrows { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 8; overflow: visible; }
-.combat-arrow-label { fill: #fff; font-size: 12px; font-weight: 700; paint-order: stroke; stroke: #1b0b0b; stroke-width: 4px; stroke-linejoin: round; }
+.cl-attack { fill: none; stroke: #ff6b6b; stroke-width: 3; stroke-linecap: round; opacity: .9; }
+/* a blocker and the attacker it stops */
+.cl-block path, .cl-block circle { fill: #9fd0ff; stroke: #0b1c33; stroke-width: 1.5; }
+.cl-block .cl-under { fill: none; stroke: #0b1c33; stroke-width: 8; stroke-linecap: round; opacity: .75; }
+.cl-block .cl-line { fill: none; stroke: #9fd0ff; stroke-width: 4; stroke-linecap: round; }
+.wt-motion .cl-line { stroke-dasharray: 100; animation: cl-draw .45s ease-out both; }
+.wt-motion .cl-shield { transform-box: fill-box; animation: cl-shield .3s .35s ease-out both; }
+@keyframes cl-draw { from { stroke-dashoffset: 100; } to { stroke-dashoffset: 0; } }
+@keyframes cl-shield { from { opacity: 0; } }
 .out-banner { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; background: #2a1618; border: 1px solid #7a3038; border-radius: var(--radius); padding: 8px 12px; flex: none; }
 .out-chip { display: flex; align-items: center; justify-content: space-between; gap: 10px; background: #2a1618; border: 1px solid #7a3038; border-radius: var(--radius); padding: 3px 10px; font-weight: 600; flex: none; }
 .just-changed { animation: justchanged 1.5s ease-out; z-index: 6; }

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import type { GameView } from '@commandery/shared';
+import { withBlockBeats } from '../game/combatBeat';
 import { GameTable } from '../game/GameTable';
 import { STEP_LABELS } from '../game/helpers';
 import { DownloadReplay, OpenReplayFile } from '../components/ReplayButtons';
@@ -47,7 +48,8 @@ function Replay({ id }: { id: string }) {
     // losing the connection is not an error here: this runs again once it is back
     loadReplay(id).catch((e) => useSession.getState().conn === 'open' && setErr(String(e.message ?? e)));
   }, [id, connState, fromFile]);
-  const frames = rep?.frames ?? [];
+  const raw = rep?.frames;
+  const frames = useMemo(() => withBlockBeats(raw ?? []), [raw]);
   const n = frames.length;
   const starts = useMemo(() => turnStarts(frames), [frames]);
   const note = rep?.notes?.cut

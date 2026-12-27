@@ -1,7 +1,7 @@
 // Battlefield / hand / zone card tile with highlight, badges, context menu and hover preview.
 // Battlefield permanents are grouped (x5 lands, x7 tokens) and drawn as image tiles or, in text mode, compact chips.
 import { useRef, type ReactNode } from 'react';
-import type { CardView, ObjectId } from '@commandery/shared';
+import type { CardView, GameView, ObjectId } from '@commandery/shared';
 import { useSettings } from '../lib/settings';
 import { CardFrame, type CardSize } from '../components/CardFrame';
 import { contextTrigger } from '../components/Dialogs';
@@ -13,6 +13,8 @@ import { useGame } from './ctx';
 import { useFlash } from './flash';
 import { groupBattlefield, playerName } from './helpers';
 import { groupPermanents } from './stack';
+import { blocksAreIn } from './combatBeat';
+import { nameList } from './stackGroups';
 import { useCardCache } from '../cards/store';
 import { counterInfo, counterName, keywordTags, ptShift, sortedCounters } from './readability';
 import { explains } from '../components/Explain';
@@ -100,6 +102,17 @@ export interface CardTileProps {
   extra?: ReactNode;
 }
 
+/** The label on a creature once blocks are in; the lines on the board and the tooltip say by or for whom. */
+export function blockRole(v: GameView, o: CardView): { say: string; full: string; free?: boolean } | null {
+  const names = (ids: string[]) => nameList(ids.map((x) => v.objects[x]?.name ?? 'a creature'));
+  if (o.blocking?.length) return { say: o.blocking.length > 1 ? `Blocks ×${o.blocking.length}` : 'Blocks', full: `Blocks ${names(o.blocking)}` };
+  if (!o.attacking || !blocksAreIn(v)) return null;
+  const by = o.blockedBy ?? [];
+  if (by.length) return { say: by.length > 1 ? `Blocked ×${by.length}` : 'Blocked', full: `Blocked by ${names(by)}` };
+  // when nothing was blocked at all, the bar in the middle says so once
+  return v.combat!.attackers.some((a) => a.blockedBy.length) ? { say: 'Unblocked', full: 'Nothing blocks it', free: true } : null;
+}
+
 export function CardTile({ id, size = 'md', onClickOverride, extraClass, showBadges = true, variant = 'card', count = 1, members, extra }: CardTileProps) {
   const g = useGame();
   const flashed = useFlash((s) => s.ids.length > 0 && (members ?? [id]).some((m) => s.ids.includes(m)));
@@ -123,6 +136,7 @@ export function CardTile({ id, size = 'md', onClickOverride, extraClass, showBad
   const atkTraits = o.attacking && o.zone === 'battlefield' ? combatTraits(o, face).filter((t) => t.key !== 'pump') : [];
   const ptTitle = shift && face ? `Printed ${face.power}/${face.toughness}, now ${o.power}/${o.toughness}${o.damage ? ` with ${o.damage} damage` : ''}` : o.damage ? `${o.damage} damage marked` : undefined;
   const tag = g.tags[id];
+  const role = o.zone === 'battlefield' ? blockRole(g.view, o) : null;
   const chosen = o.zone === 'battlefield' && o.chosenTypes?.length ? o.chosenTypes : null;
   const chip = variant === 'chip';
   // choosing cards or targets: say which ones are picked, to the eye and to screen readers
@@ -201,7 +215,7 @@ export function CardTile({ id, size = 'md', onClickOverride, extraClass, showBad
           {showBadges && (o.attacking || o.blocking?.length || tag || o.damage > 0 || Object.values(o.counters).some(Boolean) || o.faceDown || kws.length > 0) && (
             <div className="chip-line chip-sub">
               {o.attacking && <span className="chip-atk" title={`Attacking ${atkTarget}`}>ATK → {atkTarget}</span>}
-              {!!o.blocking?.length && <span className="chip-blk">BLK</span>}
+              {role && <span className={role.free ? 'chip-atk' : 'chip-blk'} title={role.full}>{role.say}</span>}
               {tag && <span className="chip-tag">{tag}</span>}
               {o.damage > 0 && <span className="chip-dmg">-{o.damage}</span>}
               {sortedCounters(o.counters).map(([k, n]) => (
@@ -260,7 +274,7 @@ export function CardTile({ id, size = 'md', onClickOverride, extraClass, showBad
               {o.isCommander && <span className="cmdr-mark" title="Commander">★</span>}
               {o.faceDown && o.name && <span className="fd-mark" title="Face down">FD</span>}
               {o.attacking && <span className="atk-badge" title={`Attacking ${atkTarget}`}>ATK→{atkTarget}</span>}
-              {o.blocking?.length ? <span className="blk-badge" title="Blocking">BLK</span> : null}
+              {role && <span className={cx('blk-badge', role.free && 'blk-free')} title={role.full}>{role.say}</span>}
               {tag && <span className="tag-badge">{tag}</span>}
               {o.support && o.support !== 'full' && o.zone === 'battlefield' && <span className={`sup-dot sup-${o.support}`} title={`Automation: ${o.support}`} />}
             </>

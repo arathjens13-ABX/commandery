@@ -20,9 +20,9 @@ import { PingOverlay, pingText } from './TableTalk';
 import { MANUAL_WHY, opAllowed } from './manualRules';
 import { planDrop } from './dropRules';
 import { useToasts } from '../net/stores';
-import { attackedBy as attackedByOf, buildCombatLines, seatFlows } from './combat';
+import { attackedBy as attackedByOf, buildCombatLines } from './combat';
 import { advanceMark, diffViews, initMark, maxSeq, type RecapMark } from './recap';
-import { CombatArrows, OutBanner } from './Extras';
+import { CombatLines, OutBanner } from './Extras';
 import { CombatSummary, StepTracker, useNow } from './Panels';
 import { OppStrip, PlayerBoard } from './PlayerBoard';
 import { TableMenu } from './TableMenu';
@@ -41,6 +41,7 @@ import { DiceFx } from './DiceFx';
 import { BoardMotion } from './BoardMotion';
 import { HitFx } from './HitFx';
 import { EffectsPanel, EffectsStrip } from './InEffect';
+import { useJustNow } from './justNow';
 import { NowStrip, Seat, SourceGlow, StackBar, StackLane, TableFeed, useLastCast } from './LaneTable';
 import { passActions } from './helpers';
 import { deckColor, usePageTone } from '../lib/deckColor';
@@ -202,7 +203,6 @@ export function GameTable(props: GameTableProps) {
   const play = usePlayMotion(view, motionOn && !finished);
   const drawPending = !!decision && decision.kind === 'chooseOption' && decision.purpose === 'turnDraw';
   const lines = useMemo(() => buildCombatLines(view), [view]);
-  const flows = useMemo(() => seatFlows(lines), [lines]);
   const attackedBy = useMemo(() => attackedByOf(lines), [lines]);
   // what happened since my last decision (marked in the feed)
   const mark = useRef<RecapMark | null>(null);
@@ -211,6 +211,7 @@ export function GameTable(props: GameTableProps) {
   useTurnAlerts(view, finished ? null : mineId, readOnly);
   const seen = useSeenCards(view);
   const lastCast = useLastCast(view);
+  const justNow = useJustNow(view);
   const lifeHistory = useLifeHistory(view);
   const [localPing, setLocalPing] = useState<{ id: ObjectId; n: number } | null>(null);
   mark.current = mark.current ? advanceMark(mark.current, mineId, logMax) : initMark(logMax);
@@ -495,7 +496,7 @@ export function GameTable(props: GameTableProps) {
                 </button>
               ))}
             </nav>
-            {ptab !== 'log' && <StackBar last={lastCast} onOpen={() => setPtab('log')} />}
+            {ptab !== 'log' && <StackBar last={lastCast} news={justNow} onOpen={() => setPtab('log')} />}
           </div>
           <div
             className="ph-content"
@@ -549,7 +550,7 @@ export function GameTable(props: GameTableProps) {
           {replayBar}
         </div>
         <div className="nx-boards wt-board seats" ref={seatsRef}>
-          <CombatArrows flows={flows} container={seatsRef} nameOf={(id) => view.players.find((p) => p.id === id)?.name ?? id} version={view.version} />
+          <CombatLines lines={lines} container={seatsRef} version={view.version} />
           {(attachBanner || undoBanner || outBanner || endedBanner) && (
             <div className="nx-banners">
               {attachBanner}
@@ -563,7 +564,7 @@ export function GameTable(props: GameTableProps) {
               <Seat key={p.id} p={p} />
             ))}
           </div>
-          <NowStrip last={lastCast} />
+          <NowStrip last={lastCast} news={justNow} />
           <Seat key={me.id} p={me} me />
         </div>
         <div className="nx-hand">

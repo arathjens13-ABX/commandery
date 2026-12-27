@@ -41,7 +41,7 @@
 .nx .bf-lands, .nx-seat-me .bz-lands { --sw: calc(var(--fw) * .74px); --sh: calc(var(--fw) * 1.036px); }
 /* a row where every card is tapped only needs the height of a card on its side */
 .nx .bf-lands:not(:has(.perm-img:not(.perm-tapped))) .perm-tapped, .nx .bz-lands:not(:has(.perm-img:not(.perm-tapped))) .perm-tapped { margin-block: calc((var(--sw) - var(--sh)) / 2 + 2px); }
-.nx .atk-badge { display: none; } .nx .combat-arrows text, .nx .combat-arrows rect { display: none; }
+.nx .atk-badge { display: none; }
 .nx .bf-empty { font-size: 14px; }
 .nx-seat-me.nx-seat { flex-direction: row; gap: 12px; }
 .nx-seat-me .nx-id { width: clamp(190px, 21%, 236px); align-content: start; overflow: auto; scrollbar-width: none; }
@@ -59,10 +59,12 @@
 .nx .atk-badge, .nx .tag-badge, .nx .blk-badge { font-size: 11px; }
 
 /* the sentence in the middle */
-.nx-now { display: flex; align-items: center; gap: 4px 14px; flex-wrap: wrap; min-height: 40px; padding: 5px 14px; border-radius: 10px; background: color-mix(in srgb, var(--seat) 16%, var(--wt-felt2)); border-left: 4px solid var(--seat); font-size: 16px; line-height: 1.25; }
+.nx-now { position: relative; z-index: 9; display: flex; align-items: center; gap: 4px 14px; flex-wrap: wrap; min-height: 40px; padding: 5px 14px; border-radius: 10px; background: color-mix(in srgb, var(--seat) 16%, var(--wt-felt2)); border-left: 4px solid var(--seat); font-size: 16px; line-height: 1.25; }
 .nx-news { background: color-mix(in srgb, var(--seat) 34%, var(--wt-felt2, var(--panel))); animation: nx-news .35s ease-out; } .nx-now.nx-news .nx-now-say { font-size: 18px; font-weight: 600; }
 @keyframes nx-news { from { box-shadow: 0 0 0 6px color-mix(in srgb, var(--seat) 60%, transparent); } } @media (prefers-reduced-motion: reduce) { .nx-news { animation: none; } }
 .nx-now-say b { color: var(--seat); } .nx-now-after { color: var(--wt-dim); font-size: 14px; }
+.nx-just { flex: 1 1 0; min-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; animation: nx-just .25s ease-out; } .nx-now .nx-just { padding-left: 14px; border-left: 1px solid var(--wt-edge2); } .nx-just i { font-style: normal; font-size: 13px; color: var(--wt-dim); margin-right: 4px; }
+@keyframes nx-just { from { opacity: 0; transform: translateY(6px); } } @media (prefers-reduced-motion: reduce) { .nx-just { animation: none; } }
 .nx-now-wait { margin-left: auto; font-size: 14px; color: var(--wt-dim); } .nx-now-wait b { color: var(--seat); }
 .nx-now-mine { color: var(--nx-on, #14122e); background: var(--nx-you); font-weight: 700; border-radius: 6px; padding: 2px 10px; }
 

@@ -588,6 +588,9 @@ function combatPower(g: G, o: GameObject, c: ReturnType<typeof chars>): number {
   return pw < 0 && queryStatic(g, 'CombatDamageNegatePower', o) ? -pw : pw;
 }
 
+/** The damage is exactly what it takes to kill all of them, so only one split is worth making and there is no need to ask. */
+const killsAllExactly = (power: number, need: number[]) => need.every((n) => n > 0) && need.reduce((a, n) => a + n, 0) === power;
+
 export function* combatDamage(g: G, step: 'first' | 'regular'): Gen<void> {
   const s = g.s;
   const combat = s.combat;
@@ -662,6 +665,8 @@ export function* combatDamage(g: G, step: 'first' | 'regular'): Gen<void> {
     const lethal: Record<string, number> = {};
     for (const b of blockers) lethal[b.id] = lethalLeft(b, dt);
     const targets: { ref: TargetRef; min: number; max?: number; lethal?: number }[] = blockers.map((b) => ({ ref: { kind: 'object', id: b.id } as TargetRef, min: 0, lethal: lethal[b.id] }));
+    // exactly enough to kill every blocker: any other split only spares one, so there is nothing to ask
+    if (killsAllExactly(power, Object.values(lethal))) { for (const b of blockers) assignments.push({ source: a.id, to: { kind: 'object', id: b.id }, amount: lethal[b.id] }); continue; }
     if (trample) targets.push({ ref: defenderRef, min: 0 });
     // aux: with trample, damage may go to the defender only after every blocker has been assigned lethal damage (702.19b)
     const resp = yield { kind: 'distribute', player: o.controller, prompt: `Assign ${power} ${trample ? 'trample' : 'combat'} damage from ${g.nameOf(o)}`, sourceId: o.id, total: power, targets, ...(trample ? { defender: defenderRef } : {}), aux: trample ? { lethal, defender: defenderRef } : undefined } as never;
@@ -679,10 +684,12 @@ export function* combatDamage(g: G, step: 'first' | 'regular'): Gen<void> {
     const atts = (combat.blocks[bid] ?? []).map((id) => g.obj(id)).filter((x): x is GameObject => !!x && combat.attackers.some((a) => a.id === x.id));
     if (atts.length === 0) continue;
     if (atts.length === 1) { assignments.push({ source: bid, to: { kind: 'object', id: atts[0].id }, amount: power }); continue; }
+    const need = atts.map((x) => lethalLeft(x, hasKeyword(c, 'Deathtouch')));
+    if (killsAllExactly(power, need)) { atts.forEach((x, i) => assignments.push({ source: bid, to: { kind: 'object', id: x.id }, amount: need[i] })); continue; }
     const resp = yield {
       // blocking a creature with banding, the attacking player divides this blocker's damage (702.22k)
       kind: 'distribute', player: defenderAssigns(g, atts) ? s.activePlayer : b.controller, prompt: `Assign ${power} combat damage from ${g.nameOf(b)}`, sourceId: b.id, total: power,
-      targets: atts.map((x) => ({ ref: { kind: 'object', id: x.id } as TargetRef, min: 0, lethal: lethalLeft(x, hasKeyword(c, 'Deathtouch')) })),
+      targets: atts.map((x, i) => ({ ref: { kind: 'object', id: x.id } as TargetRef, min: 0, lethal: need[i] })),
     };
     if (resp.kind === 'distribute') for (const x of resp.amounts) if (x.amount > 0) assignments.push({ source: bid, to: x.ref, amount: x.amount });
   }

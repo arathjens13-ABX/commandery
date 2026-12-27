@@ -16,8 +16,9 @@ export function revealTitle(view: GameView, r: RevealWindow): string {
   const me = view.you;
   const by = r.by === me ? 'You' : playerName(view, r.by);
   const cards = r.cards.map((id) => view.objects[id]).filter(Boolean);
-  const allHand = cards.length > 0 && cards.every((o) => o!.zone === 'hand' && o!.owner === r.by);
+  const allHand = cards.length > 0 && cards.every((o) => o!.zone === 'hand' && o!.owner === r.by) && cards.length >= (view.players.find((p) => p.id === r.by)?.handCount ?? 0);
   const n = r.cards.length;
+  if (r.reason === 'explore') return `${by} explored ${n === 1 ? 'a card' : `${n} cards`}`;
   const what = allHand ? `${r.by === me ? 'your' : 'their'} hand` : n === 1 ? 'a card' : `${n} cards`;
   if (r.to === 'all') return `${by} ${r.by === me ? 'reveal' : 'reveals'} ${what}`;
   if (r.by === me) return `You reveal ${what} to ${r.to.map((p) => playerName(view, p)).join(', ')}`;
@@ -33,6 +34,19 @@ export function interestingReveals(view: GameView): RevealWindow[] {
     if (r.by !== view.you) return true;
     return objs.some((o) => o && o.zone !== 'hand' && o.zone !== 'battlefield');
   });
+}
+
+/** Reveals in a row by one player for the same reason share a window: seven creatures exploring would cover the whole table. */
+export function mergeReveals(wins: RevealWindow[]): (RevealWindow & { ids: number[] })[] {
+  const out: (RevealWindow & { ids: number[] })[] = [];
+  for (const r of wins) {
+    const last = out.at(-1);
+    if (last && last.by === r.by && last.reason === r.reason && String(last.to) === String(r.to)) {
+      last.ids.push(r.id);
+      last.cards = [...last.cards, ...r.cards.filter((c) => !last.cards.includes(c))];
+    } else out.push({ ...r, ids: [r.id] });
+  }
+  return out;
 }
 
 export interface SeenCard {
@@ -81,13 +95,13 @@ export function RevealTray() {
   const v = g.view;
   const wins = useMemo(() => interestingReveals(v), [v]);
   const [closed, setClosed] = useState<Set<number>>(new Set());
-  const open = wins.filter((r) => !closed.has(r.id));
+  const open = mergeReveals(wins.filter((r) => !closed.has(r.id)));
   if (!open.length) return null;
-  const close = (id: number) => setClosed((s) => new Set([...s, id]));
+  const close = (ids: number[]) => setClosed((s) => new Set([...s, ...ids]));
   return (
     <div className="reveal-tray" role="region" aria-label="Revealed cards">
       {open.map((r) => (
-        <section key={r.id} className="reveal-win">
+        <section key={r.ids[0]} className="reveal-win">
           <header className="reveal-head">
             <span className="reveal-eye" aria-hidden>
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
@@ -97,9 +111,9 @@ export function RevealTray() {
             </span>
             <span className="reveal-title">
               <strong>{revealTitle(v, r)}</strong>
-              {r.reason && <span className="muted small"> · {r.reason}</span>}
+              {r.reason && r.reason !== 'explore' && <span className="muted small"> · {r.reason}</span>}
             </span>
-            <button className="btn btn-sm" onClick={() => close(r.id)}>
+            <button className="btn btn-sm" onClick={() => close(r.ids)}>
               Got it
             </button>
           </header>
@@ -109,7 +123,7 @@ export function RevealTray() {
               if (!o) return null;
               return (
                 <figure key={id} className="reveal-card">
-                  <CardTile id={id} size="md" showBadges={false} onClickOverride={() => usePreview.getState().pin(g.cardOf(o))} />
+                  <CardTile id={id} size={r.cards.length > 4 ? 'sm' : 'md'} showBadges={false} onClickOverride={() => usePreview.getState().pin(g.cardOf(o))} />
                   <figcaption className="muted small">{ZONE_WORD[o.zone] ?? o.zone}</figcaption>
                 </figure>
               );
