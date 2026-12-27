@@ -1,6 +1,6 @@
 // Dev harness: render the table against the orchestrator's GameView fixtures without a server.
 import { useEffect, useMemo, useState } from 'react';
-import type { CardView, GameInput, GameView, PickRule, PlayerView, ZoneName } from '@commandery/shared';
+import type { CardView, Color, GameInput, GameView, PickRule, PlayerView, TargetRef, ZoneName } from '@commandery/shared';
 import { GameTable } from '../game/GameTable';
 import { setCardService, LocalService } from '../cards/service';
 import { useCardCache } from '../cards/store';
@@ -486,6 +486,164 @@ export function withDemoBattle(view: GameView, step: number): GameView {
   return { ...view, objects, zones, players, stack, combat, log, version: view.version + step + 1 };
 }
 
+/** The spells of `&spells=1`, cast and resolved one after another: each waits on the stack (lines to its targets), then resolves. */
+export const DEMO_SPELLS = ['Doom Blade', 'Swords to Plowshares', 'Unsummon', 'Giant Growth', 'Lightning Bolt', 'Counterspell', 'Reviving Dose'] as const;
+
+/**
+ * `&spells=1`: spells that look like what they do. Step 2k+1 puts spell k on the stack (Counterspell goes on top of
+ * your Rampant Growth), step 2k+2 resolves it and changes the table to match.
+ */
+export function withDemoSpells(view: GameView, step: number): GameView {
+  const me = view.you ?? view.players[0]!.id;
+  const opps = view.players.filter((p) => p.id !== me);
+  const [bob, cara, dan] = [opps[0]!, opps[1] ?? opps[0]!, opps[2] ?? opps[1] ?? opps[0]!];
+  const objects = { ...view.objects };
+  const zones = Object.fromEntries(Object.entries(view.zones).map(([k, z]) => [k, { ...z, battlefield: [...z.battlefield], graveyard: [...z.graveyard], exile: [...z.exile], hand: [...z.hand] }]));
+  let players = view.players;
+  let stack: GameView['stack'] = [];
+  const log = [...view.log];
+  let seq = view.log.reduce((m, e) => Math.max(m, e.seq), 0) + step * 10; // new lines get new numbers each step
+  const add = (text: string) => log.push({ seq: ++seq, turn: view.turn, text, kind: 'game' });
+  const creature = (pid: string) => zones[pid]!.battlefield.find((id) => objects[id]?.types?.includes('creature'));
+  const base = Object.values(objects).find((o) => o.types?.includes('creature'))!;
+  const life = (pid: string, d: number) => (players = players.map((p) => (p.id === pid ? { ...p, life: p.life + d } : p)));
+  const move = (id: string | undefined, to: 'graveyard' | 'exile' | 'hand') => {
+    if (!id) return;
+    const o = objects[id]!;
+    zones[o.owner]!.battlefield = zones[o.owner]!.battlefield.filter((x) => x !== id);
+    if (to === 'hand') players = players.map((p) => (p.id === o.owner ? { ...p, handCount: p.handCount + 1 } : p));
+    else {
+      const nid = `${id}-${to}`;
+      objects[nid] = { ...o, id: nid, zone: to };
+      zones[o.owner]![to].push(nid);
+    }
+  };
+  type Spell = { by: string; colors: Color[]; text: string; target: () => TargetRef[]; resolve: () => void };
+  const spells: Record<(typeof DEMO_SPELLS)[number], Spell> = {
+    'Doom Blade': { by: me, colors: ['B'], text: 'Destroy target nonblack creature.', target: () => [{ kind: 'object', id: creature(bob.id)! }], resolve: () => move(creature(bob.id), 'graveyard') },
+    'Swords to Plowshares': { by: me, colors: ['W'], text: 'Exile target creature. Its controller gains life equal to its power.', target: () => [{ kind: 'object', id: creature(cara.id)! }], resolve: () => move(creature(cara.id), 'exile') },
+    Unsummon: { by: me, colors: ['U'], text: "Return target creature to its owner's hand.", target: () => [{ kind: 'object', id: creature(dan.id)! }], resolve: () => move(creature(dan.id), 'hand') },
+    'Giant Growth': {
+      by: me,
+      colors: ['G'],
+      text: 'Target creature gets +3/+3 until end of turn.',
+      target: () => [{ kind: 'object', id: creature(me)! }],
+      resolve: () => {
+        const id = creature(me)!;
+        objects[id] = { ...objects[id]!, power: (objects[id]!.power ?? 0) + 3, toughness: (objects[id]!.toughness ?? 0) + 3 };
+      },
+    },
+    'Lightning Bolt': {
+      by: bob.id,
+      colors: ['R'],
+      text: 'Lightning Bolt deals 3 damage to any target.',
+      target: () => [{ kind: 'player', id: me }],
+      resolve: () => {
+        life(me, -3);
+        add(`Lightning Bolt deals 3 damage to ${players.find((p) => p.id === me)!.name}.`);
+      },
+    },
+    Counterspell: { by: bob.id, colors: ['U'], text: 'Counter target spell.', target: () => [{ kind: 'object', id: 'sp-rampant' }], resolve: () => add('[[sp-rampant-gy]] is countered.') },
+    'Reviving Dose': {
+      by: me,
+      colors: ['W'],
+      text: 'You gain 3 life. Draw a card.',
+      target: () => [],
+      resolve: () => {
+        life(me, 3);
+        add(`${players.find((p) => p.id === me)!.name} gains 3 life.`);
+      },
+    },
+  };
+  const done = Math.floor(step / 2); // spells fully resolved
+  DEMO_SPELLS.forEach((name, k) => {
+    const sp = spells[name];
+    const src = `sp-src-${k}`;
+    if (k < done) {
+      // resolved: apply it once, and log it only on the step it resolves (the log is rebuilt each step)
+      const before = log.length;
+      sp.resolve();
+      if (k !== done - 1 || step % 2 === 1) log.length = before;
+      if (name === 'Counterspell') {
+        objects['sp-rampant-gy'] = { ...base, id: 'sp-rampant-gy', cardId: undefined, owner: me, controller: me, zone: 'graveyard', name: 'Rampant Growth', types: ['sorcery'], colors: ['G'], counters: {}, attachments: [] };
+        zones[me]!.graveyard.push('sp-rampant-gy');
+      }
+      return;
+    }
+    if (k === done && step % 2 === 1) {
+      objects[src] = { ...base, id: src, cardId: undefined, owner: sp.by, controller: sp.by, zone: 'stack', name, types: ['instant'], colors: sp.colors, counters: {}, attachments: [] };
+      if (name === 'Counterspell') {
+        objects['sp-rampant-src'] = { ...base, id: 'sp-rampant-src', cardId: undefined, owner: me, controller: me, zone: 'stack', name: 'Rampant Growth', types: ['sorcery'], colors: ['G'], counters: {}, attachments: [] };
+        stack.push({ id: 'sp-rampant', sourceId: 'sp-rampant-src', controller: me, kind: 'spell', name: 'Rampant Growth', text: 'Search your library for a basic land card, put that card onto the battlefield tapped, then shuffle.', targets: [] });
+      }
+      stack.push({ id: `sp-${k}`, sourceId: src, controller: sp.by, kind: 'spell', name, text: sp.text, targets: sp.target() });
+    }
+  });
+  stack = [...stack];
+  return { ...view, objects, zones, players, stack, log, version: view.version + step + 1 };
+}
+
+/**
+ * `&moments=1`: the big moments, a step every 3s: (1) your commander arrives, (2) Bob casts Cyclonic Rift, (3) it is
+ * countered, (4) you draw 4 while Cara mills 4, (5) five tokens, an equipment attaches, a card transforms, (6) Dan is out.
+ */
+export function withDemoMoments(view: GameView, step: number): GameView {
+  const me = view.you ?? view.players[0]!.id;
+  const opps = view.players.filter((p) => p.id !== me);
+  const [bob, cara, dan] = [opps[0]!, opps[1] ?? opps[0]!, opps[2] ?? opps[1] ?? opps[0]!];
+  const objects = { ...view.objects };
+  const zones = Object.fromEntries(Object.entries(view.zones).map(([k, z]) => [k, { ...z, battlefield: [...z.battlefield], graveyard: [...z.graveyard], hand: [...z.hand], command: [...z.command] }]));
+  let players = view.players;
+  let stack = view.stack;
+  const log = [...view.log];
+  let seq = view.log.reduce((m, e) => Math.max(m, e.seq), 0);
+  const add = (text: string) => log.push({ seq: ++seq, turn: view.turn, text, kind: 'game' });
+  const creatures = (pid: string) => zones[pid]!.battlefield.filter((id) => objects[id]?.types?.includes('creature'));
+  const base = objects[creatures(me)[0] ?? Object.keys(objects)[0]!]!;
+  // an equipment on your side from the start, attached in step 5
+  objects['mo-eq'] = { ...base, id: 'mo-eq', cardId: undefined, name: 'Lightning Greaves', types: ['artifact'], subtypes: ['equipment'], power: undefined, toughness: undefined, counters: {}, attachments: [], isToken: false, isCommander: false, tapped: false };
+  zones[me]!.battlefield.push('mo-eq');
+  if (step >= 1) {
+    const cmdId = zones[me]!.command[0];
+    const c = cmdId ? objects[cmdId]! : { ...base, id: 'mo-cmd', name: 'Atraxa, Praetors\' Voice' };
+    const id = 'mo-cmd-bf';
+    objects[id] = { ...c, id, zone: 'battlefield', isCommander: true, tapped: false, counters: {}, attachments: [] };
+    if (cmdId) zones[me]!.command = zones[me]!.command.filter((x) => x !== cmdId);
+    zones[me]!.battlefield.unshift(id);
+  }
+  if (step === 2) stack = [{ id: 'mo-rift', controller: bob.id, kind: 'spell', name: 'Cyclonic Rift', text: 'Return target nonland permanent you don\'t control to its owner\'s hand.', targets: [] }];
+  if (step >= 3) {
+    objects['mo-rift-gy'] = { ...base, id: 'mo-rift-gy', cardId: undefined, owner: bob.id, controller: bob.id, zone: 'graveyard', name: 'Cyclonic Rift', types: ['instant'], counters: {}, attachments: [] };
+    zones[bob.id]!.graveyard.push('mo-rift-gy');
+    if (step === 3) add('[[mo-rift-gy]] is countered.');
+  }
+  if (step >= 4) {
+    players = players.map((p) => (p.id === me ? { ...p, handCount: p.handCount + 4, libraryCount: p.libraryCount - 4 } : p.id === cara.id ? { ...p, libraryCount: p.libraryCount - 4 } : p));
+    for (let i = 0; i < 4; i++) {
+      const h = `mo-draw${i}`;
+      objects[h] = { ...base, id: h, zone: 'hand', counters: {}, attachments: [] };
+      zones[me]!.hand.push(h);
+      const g = `mo-mill${i}`;
+      objects[g] = { ...base, id: g, cardId: undefined, owner: cara.id, controller: cara.id, zone: 'graveyard', name: ['Sol Ring', 'Llanowar Elves', 'Swords to Plowshares', 'Island'][i], counters: {}, attachments: [] };
+      zones[cara.id]!.graveyard.push(g);
+    }
+  }
+  if (step >= 5) {
+    const ids = [0, 1, 2, 3, 4].map((i) => `mo-tok${i}`);
+    ids.forEach((id) => (objects[id] = { ...base, id, cardId: undefined, name: 'Saproling', isToken: true, isCommander: false, tokenScript: 'g_1_1_saproling', power: 1, toughness: 1, counters: {}, attachments: [], tapped: false }));
+    zones[me]!.battlefield.push(...ids);
+    const host = creatures(me).find((id) => !id.startsWith('mo-'));
+    if (host) {
+      objects['mo-eq'] = { ...objects['mo-eq']!, attachedTo: host };
+      objects[host] = { ...objects[host]!, attachments: ['mo-eq'] };
+    }
+    const flip = creatures(bob.id)[0];
+    if (flip) objects[flip] = { ...objects[flip]!, faceIndex: 1 };
+  }
+  if (step >= 6) players = players.map((p) => (p.id === dan.id ? { ...p, life: 0, status: 'lost' as const, lossReason: 'life total 0 or less' } : p));
+  return { ...view, objects, zones, players, stack, log, version: view.version + step + 1 };
+}
+
 /**
  * `&dice=1`: dice rolls and coin flips, a step every 3.2s: (1) your Ancient Silver Dragon d20, (2) a bot's Contact
  * Other Plane with its results table, (3) two d20s keeping the higher, (4) a natural 20, (5) a bot's coin flip.
@@ -880,6 +1038,22 @@ export function DevFixturesPage() {
     return () => clearTimeout(t);
   }, [demoDice, diceStep]);
   if (fx4 && demoDice) fx4 = { ...fx4, view: withDemoDice(fx4.view, diceStep) };
+  const demoMoments = params.get('moments') === '1';
+  const [momentStep, setMomentStep] = useState(0);
+  useEffect(() => {
+    if (!demoMoments || momentStep >= 6) return;
+    const t = setTimeout(() => setMomentStep((n) => n + 1), 3000);
+    return () => clearTimeout(t);
+  }, [demoMoments, momentStep]);
+  if (fx4 && demoMoments) fx4 = { ...fx4, view: withDemoMoments(fx4.view, momentStep) };
+  const demoSpells = params.get('spells') === '1';
+  const [spellStep, setSpellStep] = useState(0);
+  useEffect(() => {
+    if (!demoSpells || spellStep >= DEMO_SPELLS.length * 2) return;
+    const t = setTimeout(() => setSpellStep((n) => n + 1), spellStep % 2 ? 2600 : 1800);
+    return () => clearTimeout(t);
+  }, [demoSpells, spellStep]);
+  if (fx4 && demoSpells) fx4 = { ...fx4, view: withDemoSpells(fx4.view, spellStep) };
   // `&replay=<url>`: play back a list of real engine views (JSON array of GameView), one every `&every=` ms (default 1500)
   const replayUrl = params.get('replay');
   const [replay, setReplay] = useState<{ views: GameView[]; i: number } | null>(null);

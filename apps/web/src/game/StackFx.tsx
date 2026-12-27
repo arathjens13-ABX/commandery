@@ -4,6 +4,7 @@ import { useLayoutEffect, useState } from 'react';
 import { create } from 'zustand';
 import type { GameView, StackItemView, TargetRef } from '@commandery/shared';
 import { useGame } from './ctx';
+import { lookOf } from './spellLook';
 
 /** The stack item under the pointer (its targets get arrows instead of the top item's). */
 export const useStackHover = create<{ id: string | null; set(id: string | null): void }>((set) => ({ id: null, set: (id) => set({ id }) }));
@@ -81,8 +82,10 @@ export function TargetArrows() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
   if (!it || !lines.length) return null;
+  // coloured like the card, with a word for what happens to each target ("Destroy", "3 damage")
+  const look = lookOf(v, it);
   return (
-    <svg className={`target-arrows ${mine ? 'target-arrows-mine' : 'target-arrows-opp'}`} aria-hidden="true">
+    <svg className={`target-arrows ${mine ? 'target-arrows-mine' : 'target-arrows-opp'} tg-${look.kind}`} style={{ color: look.color }} aria-hidden="true" key={it.id}>
       <defs>
         <marker id="tg-head" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
           <path d="M0 0 L10 5 L0 10 z" className="target-arrow-head" />
@@ -97,7 +100,20 @@ export function TargetArrows() {
         return (
           <g key={l.key}>
             <path className="target-arrow" d={`M${l.a.x},${l.a.y} Q${l.c.x},${l.c.y} ${end.x},${end.y}`} markerEnd="url(#tg-head)" />
+            {/* drawn in once when the spell is cast, then the marching line stays */}
+            <path className="target-draw" pathLength={100} d={`M${l.a.x},${l.a.y} Q${l.c.x},${l.c.y} ${end.x},${end.y}`} />
             <circle className="target-ring" cx={l.b.x} cy={l.b.y} r={l.r} />
+            {/* lock-on: four ticks close in on the target and keep turning slowly */}
+            <g className="target-lock" style={{ transformOrigin: `${l.b.x}px ${l.b.y}px` }}>
+              {[0, 90, 180, 270].map((deg) => (
+                <line key={deg} x1={l.b.x} y1={l.b.y - l.r - 3} x2={l.b.x} y2={l.b.y - l.r - 11} transform={`rotate(${deg} ${l.b.x} ${l.b.y})`} />
+              ))}
+            </g>
+            {look.verb && (
+              <text className="target-verb" x={l.b.x} y={l.b.y - l.r - 16} textAnchor="middle">
+                {look.verb}
+              </text>
+            )}
           </g>
         );
       })}
