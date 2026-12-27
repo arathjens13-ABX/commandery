@@ -6,6 +6,14 @@ The shared progress doc mirrors this file: https://claude.ai/artifact/WZYRAqupeA
 ## [Unreleased]
 _Next: owner go-live on a host (see docs/DEPLOY.md), then the next improvement loop._
 
+### The big moments, animated
+- **Your commander arrives** from the command zone with gold rays and its name.
+- **A countered spell** gets stamped "Countered", cracks on the stack and drops into its owner's graveyard.
+- **Draws and mills** fly between library, hand and graveyard, with a count for big ones.
+- **Tokens pour in** one by one, **equipment and auras** flash onto their creature, and **transforming cards flip**.
+- **A player knocked out** gets a cracked, greyed seat and a banner that says why.
+- All of it is off with animations off or reduced motion. Dev fixture: `&moments=1`.
+
 ### Explainers
 - **Point at a format to see what it is.** Commander, Duel Commander, Brawl and Oathbreaker each say in a few lines how they play, with players, deck size and life. The "?" beside the switch compares all four, and works by tap on a phone.
 - **The same for the other words of the site**: brackets, Game Changers, rated and casual, pods, random decks, bot difficulty, Planechase, Archenemy, ratings, ranks, seasons and tiers.

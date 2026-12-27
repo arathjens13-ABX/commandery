@@ -868,6 +868,26 @@ button.wt-chip:hover { border-color: var(--wt-brass); color: var(--wt-ink); }
 .bm-spark { position: fixed; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: #fff; box-shadow: 0 0 8px 3px var(--c); }
 .bm-charge { position: fixed; height: 8px; margin-top: -4px; transform-origin: 0 50%; border-radius: 2px; background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--wt-ember, #f0708f) 85%, #fff)); box-shadow: 0 0 12px color-mix(in srgb, var(--wt-ember, #f0708f) 70%, transparent); }
 @media (prefers-reduced-motion: reduce) { .bm-layer { display: none; } }
+/* the big moments (momentFx.ts), drawn in the battlefield-motion layer */
+.bm-layer > [class^='mo-'], .bm-layer > [class*=' mo-'] { position: fixed; pointer-events: none; }
+.mo-ring { border-radius: 50%; translate: -50% -50%; border: 3px solid #fff; }
+.mo-spark { width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: #fff; box-shadow: 0 0 8px 3px var(--c, #fff); }
+.mo-ray { width: 4px; height: 150px; margin: -150px 0 0 -2px; transform-origin: 50% 100%; background: linear-gradient(transparent, #ffd166); }
+.mo-tag { translate: -50% 0; display: grid; justify-items: center; font: 700 15px var(--wt-ui, system-ui); color: #fff; background: #0a0a0a; border: 1px solid #ffd166; border-radius: 8px; padding: 3px 12px 4px; white-space: nowrap; box-shadow: 0 0 0 1px #000, 0 0 24px color-mix(in srgb, #ffd166 45%, transparent); transform: translateY(-100%); }
+.mo-tag span { font: 800 10px var(--wt-ui, system-ui); letter-spacing: .12em; text-transform: uppercase; color: #ffd166; }
+.mo-stackghost { display: grid; place-items: center; border-radius: 8px; background: linear-gradient(160deg, #262626, #0a0a0a); border: 2px solid var(--c, #fff); color: #fff; font: 700 13px var(--wt-ui, system-ui); text-align: center; padding: 6px; overflow: hidden; box-shadow: 0 10px 30px #000; }
+.mo-stackghost svg { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; stroke: #fff; stroke-width: 1.4; opacity: 0; }
+.mo-stackghost.mo-cracked svg { opacity: .9; }
+.mo-stamp { translate: -50% -50%; font: 900 22px var(--wt-ui, system-ui); letter-spacing: .1em; text-transform: uppercase; color: #ff5a5a; border: 3px solid #ff5a5a; border-radius: 6px; padding: 2px 10px; background: #000c; white-space: nowrap; box-shadow: 0 0 18px #ff5a5a88; z-index: 1; }
+.mo-card { left: 0; top: 0; width: 44px; height: 62px; border-radius: 5px; box-shadow: 0 0 0 1px #ffffff40, 0 6px 14px #000c; }
+.mo-back { background: repeating-linear-gradient(45deg, #1c1c1c 0 6px, #262626 6px 12px); border: 2px solid #3a3a3a; }
+.mo-face { background: linear-gradient(160deg, #e9e4cf, #77705a); display: grid; place-items: center; padding: 3px; }
+.mo-face span { font: 700 7px/1.1 var(--wt-ui, system-ui); color: #111; text-align: center; overflow: hidden; }
+.mo-count { translate: -50% 0; font: 800 16px var(--wt-ui, system-ui); color: #000; background: #fff; border-radius: 999px; padding: 2px 12px; white-space: nowrap; box-shadow: 0 0 0 2px var(--c, #fff), 0 8px 20px #000; }
+.mo-seatcrack svg { width: 100%; height: 100%; fill: none; stroke: #fff; stroke-width: .5; filter: drop-shadow(0 0 4px #fff8); }
+.mo-out { translate: -50% -50%; display: grid; justify-items: center; gap: 2px; background: #000e; border: 2px solid var(--c, #fff); border-radius: 12px; padding: 10px 26px; box-shadow: 0 16px 50px #000; white-space: nowrap; }
+.mo-out b { font: 800 28px var(--wt-display, var(--display, system-ui)); color: #fff; letter-spacing: -.01em; }
+.mo-out span { font: 600 14px var(--wt-ui, system-ui); color: #a1a1a1; }
 /* dice rolls and coin flips (DiceFx.tsx): shown in reduced motion too, just without movement */
 .dice-fx { position: fixed; inset: 0; pointer-events: none; z-index: 28; }
 .dice-stage { position: fixed; inset: 0; }

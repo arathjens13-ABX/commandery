@@ -5,6 +5,9 @@
 // and breaks each card as it passes; attackers charge their target and blockers step in to meet them. Only with animations on and no reduced-motion request.
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { CardView, GameView, ObjectId, PlayerId } from '@commandery/shared';
+import { seatColor } from './LaneTable';
+import { momentsBetween } from './moments';
+import { playMoments } from './momentFx';
 import { blocksBetween, chargesBetween, exitsBetween, isWipe, manaBetween, tapsBetween, type Exit, type ExitDest } from './boardFlow';
 
 /** A box on screen; `chip` marks a text-only tile (drawn as a name, never turned when tapped). */
@@ -479,6 +482,9 @@ export function BoardMotion({ view, on, render }: { view: GameView; on: boolean;
         }, delay + 320);
       });
     }
+
+    // 6) the big moments: a commander arriving, a spell countered, draws and mills, tokens, equip, transform, knockouts
+    playMoments(L, momentsBetween(before, view), { view, prev: before, old, quake, seatColor: (pid) => seatColor(view, pid) });
 
     rects.current = now;
     // card sizes refit a moment after a change (the board shrinks or grows to fit): remember the settled spots

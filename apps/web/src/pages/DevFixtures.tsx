@@ -457,6 +457,67 @@ export function withDemoBattle(view: GameView, step: number): GameView {
 }
 
 /**
+ * `&moments=1`: the big moments, a step every 3s: (1) your commander arrives, (2) Bob casts Cyclonic Rift, (3) it is
+ * countered, (4) you draw 4 while Cara mills 4, (5) five tokens, an equipment attaches, a card transforms, (6) Dan is out.
+ */
+export function withDemoMoments(view: GameView, step: number): GameView {
+  const me = view.you ?? view.players[0]!.id;
+  const opps = view.players.filter((p) => p.id !== me);
+  const [bob, cara, dan] = [opps[0]!, opps[1] ?? opps[0]!, opps[2] ?? opps[1] ?? opps[0]!];
+  const objects = { ...view.objects };
+  const zones = Object.fromEntries(Object.entries(view.zones).map(([k, z]) => [k, { ...z, battlefield: [...z.battlefield], graveyard: [...z.graveyard], hand: [...z.hand], command: [...z.command] }]));
+  let players = view.players;
+  let stack = view.stack;
+  const log = [...view.log];
+  let seq = view.log.reduce((m, e) => Math.max(m, e.seq), 0);
+  const add = (text: string) => log.push({ seq: ++seq, turn: view.turn, text, kind: 'game' });
+  const creatures = (pid: string) => zones[pid]!.battlefield.filter((id) => objects[id]?.types?.includes('creature'));
+  const base = objects[creatures(me)[0] ?? Object.keys(objects)[0]!]!;
+  // an equipment on your side from the start, attached in step 5
+  objects['mo-eq'] = { ...base, id: 'mo-eq', cardId: undefined, name: 'Lightning Greaves', types: ['artifact'], subtypes: ['equipment'], power: undefined, toughness: undefined, counters: {}, attachments: [], isToken: false, isCommander: false, tapped: false };
+  zones[me]!.battlefield.push('mo-eq');
+  if (step >= 1) {
+    const cmdId = zones[me]!.command[0];
+    const c = cmdId ? objects[cmdId]! : { ...base, id: 'mo-cmd', name: 'Atraxa, Praetors\' Voice' };
+    const id = 'mo-cmd-bf';
+    objects[id] = { ...c, id, zone: 'battlefield', isCommander: true, tapped: false, counters: {}, attachments: [] };
+    if (cmdId) zones[me]!.command = zones[me]!.command.filter((x) => x !== cmdId);
+    zones[me]!.battlefield.unshift(id);
+  }
+  if (step === 2) stack = [{ id: 'mo-rift', controller: bob.id, kind: 'spell', name: 'Cyclonic Rift', text: 'Return target nonland permanent you don\'t control to its owner\'s hand.', targets: [] }];
+  if (step >= 3) {
+    objects['mo-rift-gy'] = { ...base, id: 'mo-rift-gy', cardId: undefined, owner: bob.id, controller: bob.id, zone: 'graveyard', name: 'Cyclonic Rift', types: ['instant'], counters: {}, attachments: [] };
+    zones[bob.id]!.graveyard.push('mo-rift-gy');
+    if (step === 3) add('[[mo-rift-gy]] is countered.');
+  }
+  if (step >= 4) {
+    players = players.map((p) => (p.id === me ? { ...p, handCount: p.handCount + 4, libraryCount: p.libraryCount - 4 } : p.id === cara.id ? { ...p, libraryCount: p.libraryCount - 4 } : p));
+    for (let i = 0; i < 4; i++) {
+      const h = `mo-draw${i}`;
+      objects[h] = { ...base, id: h, zone: 'hand', counters: {}, attachments: [] };
+      zones[me]!.hand.push(h);
+      const g = `mo-mill${i}`;
+      objects[g] = { ...base, id: g, cardId: undefined, owner: cara.id, controller: cara.id, zone: 'graveyard', name: ['Sol Ring', 'Llanowar Elves', 'Swords to Plowshares', 'Island'][i], counters: {}, attachments: [] };
+      zones[cara.id]!.graveyard.push(g);
+    }
+  }
+  if (step >= 5) {
+    const ids = [0, 1, 2, 3, 4].map((i) => `mo-tok${i}`);
+    ids.forEach((id) => (objects[id] = { ...base, id, cardId: undefined, name: 'Saproling', isToken: true, isCommander: false, tokenScript: 'g_1_1_saproling', power: 1, toughness: 1, counters: {}, attachments: [], tapped: false }));
+    zones[me]!.battlefield.push(...ids);
+    const host = creatures(me).find((id) => !id.startsWith('mo-'));
+    if (host) {
+      objects['mo-eq'] = { ...objects['mo-eq']!, attachedTo: host };
+      objects[host] = { ...objects[host]!, attachments: ['mo-eq'] };
+    }
+    const flip = creatures(bob.id)[0];
+    if (flip) objects[flip] = { ...objects[flip]!, faceIndex: 1 };
+  }
+  if (step >= 6) players = players.map((p) => (p.id === dan.id ? { ...p, life: 0, status: 'lost' as const, lossReason: 'life total 0 or less' } : p));
+  return { ...view, objects, zones, players, stack, log, version: view.version + step + 1 };
+}
+
+/**
  * `&dice=1`: dice rolls and coin flips, a step every 3.2s: (1) your Ancient Silver Dragon d20, (2) a bot's Contact
  * Other Plane with its results table, (3) two d20s keeping the higher, (4) a natural 20, (5) a bot's coin flip.
  */
@@ -849,6 +910,14 @@ export function DevFixturesPage() {
     return () => clearTimeout(t);
   }, [demoDice, diceStep]);
   if (fx4 && demoDice) fx4 = { ...fx4, view: withDemoDice(fx4.view, diceStep) };
+  const demoMoments = params.get('moments') === '1';
+  const [momentStep, setMomentStep] = useState(0);
+  useEffect(() => {
+    if (!demoMoments || momentStep >= 6) return;
+    const t = setTimeout(() => setMomentStep((n) => n + 1), 3000);
+    return () => clearTimeout(t);
+  }, [demoMoments, momentStep]);
+  if (fx4 && demoMoments) fx4 = { ...fx4, view: withDemoMoments(fx4.view, momentStep) };
   // `&replay=<url>`: play back a list of real engine views (JSON array of GameView), one every `&every=` ms (default 1500)
   const replayUrl = params.get('replay');
   const [replay, setReplay] = useState<{ views: GameView[]; i: number } | null>(null);
