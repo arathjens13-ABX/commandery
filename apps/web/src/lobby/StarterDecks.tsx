@@ -1,4 +1,4 @@
-// First visit: three ready-made decks that are easy to pick up, as pictures to choose from.
+// Three ready-made decks that are easy to pick up, as pictures to choose from: on a first visit to the lobby, and in the deck builder.
 import { Link } from 'react-router-dom';
 import { ColorPips } from '../components/ManaCost';
 import { artFocus, artPosition } from '../cards/artFocus';
@@ -38,17 +38,14 @@ function Art({ card }: { card?: ClientCard }) {
   );
 }
 
-function Starter({ deck, blurb, on, onPick }: { deck: PreconDeck; blurb: string; on: boolean; onPick(id: string): void }) {
+function Starter({ deck, blurb, on, onPick }: { deck: PreconDeck; blurb: string; on?: boolean; onPick(deck: PreconDeck): void }) {
   const [card] = useCommanderCards(deck.commanders.slice(0, 1));
   return (
     <button
       type="button"
       className="pick"
       aria-pressed={on}
-      onClick={() => {
-        onPick(deck.id);
-        document.querySelector('.lobby-hero')?.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
-      }}
+      onClick={() => onPick(deck)}
     >
       <Art card={card} />
       <strong>{deck.name}</strong>
@@ -57,11 +54,27 @@ function Starter({ deck, blurb, on, onPick }: { deck: PreconDeck; blurb: string;
   );
 }
 
+/** The pictures alone. Nothing while the ready-made decks are loading, or if they cannot be loaded. */
+export function StarterPicks({ format, picked, onPick }: { format: FormatId; /** the deck that is chosen now, where that means something */ picked?: string | null; onPick(deck: PreconDeck): void }) {
+  const { precons } = useLobbyDeck(format);
+  const picks = (OTHERS[format] ?? STARTERS).flatMap(([id, blurb]) => precons.filter((p) => p.id === id).map((p) => ({ p, blurb })));
+  if (!picks.length) return null;
+  return (
+    <div className="picks">
+      {picks.map(({ p, blurb }) => (
+        <Starter key={p.id} deck={p} blurb={blurb} onPick={onPick} on={picked === undefined ? undefined : p.id === picked} />
+      ))}
+    </div>
+  );
+}
+
 export function StarterDecks() {
   const { deck, precons, format } = useLobbyDeck();
-  const picks = (OTHERS[format] ?? STARTERS).flatMap(([id, blurb]) => precons.filter((p) => p.id === id).map((p) => ({ p, blurb })));
-  const pick = (id: string) => choosePrecon(id, format);
-  if (!picks.length) return null;
+  if (!precons.length) return null;
+  const pick = (p: PreconDeck) => {
+    choosePrecon(p.id, format);
+    document.querySelector('.lobby-hero')?.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  };
   return (
     <section aria-labelledby="starters-title">
       <div className="section-head">
@@ -69,11 +82,7 @@ export function StarterDecks() {
         <Link to={format === 'commander' ? '/formats' : `/formats#${format}`}>How {FORMATS[format].name} works</Link>
       </div>
       <p className="picks-intro muted">{FORMATS[format].name} in your browser, free, with the rules enforced for you. Pick a deck and play the bots.</p>
-      <div className="picks">
-        {picks.map(({ p, blurb }) => (
-          <Starter key={p.id} deck={p} blurb={blurb} onPick={pick} on={deck?.kind === 'precon' && deck.id === p.id} />
-        ))}
-      </div>
+      <StarterPicks format={format} picked={deck?.kind === 'precon' ? deck.id : null} onPick={pick} />
     </section>
   );
 }

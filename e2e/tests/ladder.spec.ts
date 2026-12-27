@@ -1,6 +1,6 @@
 // Ladder and tiers: which tables can be rated, guests, a rated duel from the lobby to the ladder, and games with bots kept apart.
 import { expect, test, type Browser, type BrowserContext, type Page } from './base';
-import { cardsLoaded, confirmDialog, decision, mockArt, watchErrors } from './helpers';
+import { cardsLoaded, confirmDialog, decision, mockArt, watchErrors, signIn } from './helpers';
 
 let n = 0;
 const opened: BrowserContext[] = [];
@@ -13,10 +13,7 @@ async function player(browser: Browser, registered = true, viewport = { width: 1
   if (registered) {
     await page.goto('/settings');
     await page.getByRole('button', { name: 'Sign in or register' }).click();
-    const form = page.getByRole('dialog', { name: 'Sign in' });
-    await form.getByLabel('Username').fill(name);
-    await form.getByLabel('Password', { exact: true }).fill('correct horse battery');
-    await form.getByRole('button', { name: 'Register' }).click();
+    await signIn(page, name, 'correct horse battery');
     await page.getByRole('button', { name: 'I saved it' }).click();
   }
   await page.goto('/');

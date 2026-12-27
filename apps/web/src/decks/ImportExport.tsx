@@ -31,6 +31,7 @@ export function ImportDialog({
   initialName,
   initialCompanion,
   initialFormat = 'commander',
+  initialTab = 'paste',
   title,
 }: {
   onClose(): void;
@@ -43,9 +44,10 @@ export function ImportDialog({
   initialName?: string;
   initialCompanion?: string;
   initialFormat?: FormatId;
+  initialTab?: Tab;
   title?: string;
 }) {
-  const [tab, setTab] = useState<Tab>('paste');
+  const [tab, setTab] = useState<Tab>(initialTab);
   const [step, setStep] = useState<'input' | 'review'>(initialText ? 'review' : 'input');
   const [text, setText] = useState(initialText ?? '');
   const [url, setUrl] = useState('');
