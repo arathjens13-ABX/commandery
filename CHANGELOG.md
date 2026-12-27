@@ -29,6 +29,13 @@ _Next: owner go-live on a host (see docs/DEPLOY.md), then the next improvement l
 - A prepared creature carries a **PREP** tag, and its preview says which spell is waiting.
 - **Clone and the like** also get what the copied creature enters with, such as its +1/+1 counters.
 
+### Middle lane: damage you can see travelling
+- **The strip is now a lane**, lit in the colours of both sides. Damage runs down it from attacker to blocker with the number on it, the attacker's power counts down as it is shared out, and what comes back runs the other way.
+- Toughness breaks off where a hit lands, and a creature that dies falls to pieces and leaves its place empty.
+- Attacks nobody blocks have a scene too: the player's life stands at the end of the lane and drops as each hit lands.
+- Room for up to 20 blockers in one lane, and for six fights at once (12 and three on a phone).
+- In every style, effects no longer jump down for a moment when a big hit shakes the table.
+
 ### Cards that fight: every card in its own way
 - **How a card fights follows from its abilities:** flyers rise and dive, tramplers plough on and push the blocker back, first strike and double strike are over before the other side has moved, and heavy creatures jump and land on top.
 - Lifelink draws light to your life total, deathtouch leaves poison smoke, and the card names the abilities at work.
