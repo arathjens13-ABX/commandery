@@ -6,6 +6,11 @@ The shared progress doc mirrors this file: https://claude.ai/artifact/WZYRAqupeA
 ## [Unreleased]
 _Next: owner go-live on a host (see docs/DEPLOY.md), then the next improvement loop._
 
+### Effects on one player's cards stay with that player
+- **Archfiend of Depravity** only makes the player whose turn is ending sacrifice creatures. It used to take everybody's, on every opponent's turn.
+- **Sleep, Kiora Bests the Sea God and Concussive Bolt** only hold down the chosen player's permanents, not everyone's.
+- **Winds of Change, Whirlpool Warrior and Molten Psyche** no longer draw each player one card too many.
+
 ### Bots choose what suits their deck
 - **Asked for a creature type, bots now pick the one their deck is built on.** Every level used to take the first type in the alphabet. Cards that count or boost creatures in play go by the board, cards like Kindred Dominance spare the bot's own creatures, and cards like Engineered Plague name the opponents' type.
 - **The same for colors, card types, land types and players:** mana in a color the deck needs, protection from what the opponents play, and harm to the opponent who worries the bot most instead of the first in the list. Bots go by their own deck list and what everybody can see, never by hidden cards.

@@ -753,7 +753,8 @@ export function registerCoreValues(): void {
   rv('Remembered$CardManaCost', remembered('ManaCost'));
   // "the greatest mana value among the revealed cards" (Alexander, Ship's Fool)
   rv('Remembered$GreatestCardManaCost', (ctx) => Math.max(0, ...ctx.remembered.filter((r) => !r.startsWith('p:')).map((r) => objOrLki(ctx, r)).filter(Boolean).map((o) => chInfo(ctx, o as GameObject, 'ManaCost'))));
-  rv('Remembered$Amount', (ctx) => ctx.remembered.length);
+  // cards only: "each player shuffles their hand into their library, then draws that many cards" (Winds of Change) also remembers whose turn it is
+  rv('Remembered$Amount', (ctx) => ctx.remembered.filter((id) => !id.startsWith('p:') && !id.startsWith('ch:')).length);
   rv('Remembered$Valid', (ctx, arg) => {
     const fc = filterCtxFor(ctx.g, ctx.controller, ctx.source, ctx.svars); fc.event = ctx.event;
     fc.remembered = ctx.remembered; // "Card.RememberedPlayerCtrl" (Braids: did this opponent sacrifice one?)

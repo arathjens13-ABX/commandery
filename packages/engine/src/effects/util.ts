@@ -147,6 +147,13 @@ export function onlyTargetedPlayers<T extends GameObject>(ctx: Ctx, ab: ScriptAb
   return objs.filter((o) => players.has(o.zone === 'battlefield' ? o.controller : o.owner));
 }
 
+/** "All ..." effects that name whose permanents they mean (Controller$ TriggeredPlayer, Defined$ TargetedOrController): only those players' permanents. */
+export function onlyOf<T extends GameObject>(ctx: Ctx, who: string | undefined, objs: T[]): T[] {
+  if (who === undefined) return objs;
+  const { players } = resolveDefined(ctx, who);
+  return objs.filter((o) => players.includes(o.controller));
+}
+
 /** Chooser$ <Defined>: the player who makes the pick on an effect's line (otherwise its controller). */
 export function chooserOf(ctx: Ctx, ab: { params: Record<string, string | undefined> }): PlayerId {
   return ab.params.Chooser ? resolveDefined(ctx, ab.params.Chooser).players[0] ?? ctx.controller : ctx.controller;
