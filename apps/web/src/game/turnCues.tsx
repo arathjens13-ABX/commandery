@@ -1,5 +1,6 @@
 // "Whose move is it?" cues: the turn banner, what passing priority will do, what an opponent is busy with,
 // the browser-tab title while you are away, and an optional chime.
+import { pageTitle } from '../lib/pageTitle';
 import { useEffect, useRef, useState } from 'react';
 import { useDiceBusy } from './DiceFx';
 import type { Decision, GameView, PlayerId } from '@commandery/shared';
@@ -172,15 +173,14 @@ export function useTurnAlerts(view: GameView, mineDecisionId: number | null, rea
 
   useEffect(() => {
     if (typeof document === 'undefined' || readOnly) return;
-    const base = document.title.startsWith(TITLE_MARK) ? document.title.slice(TITLE_MARK.length).replace(/^Your (move|turn) · /, '') : document.title;
     const apply = () => {
-      document.title = mineDecisionId !== null && document.hidden ? `${TITLE_MARK}${myTurnKey ? 'Your turn' : 'Your move'} · ${base}` : base;
+      document.title = mineDecisionId !== null && document.hidden ? `${TITLE_MARK}${myTurnKey ? 'Your turn' : 'Your move'} · ${pageTitle()}` : pageTitle();
     };
     apply();
     document.addEventListener('visibilitychange', apply);
     return () => {
       document.removeEventListener('visibilitychange', apply);
-      document.title = base;
+      document.title = pageTitle();
     };
   }, [mineDecisionId, myTurnKey, readOnly]);
 }

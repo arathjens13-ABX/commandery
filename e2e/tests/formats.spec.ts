@@ -1,6 +1,6 @@
 // Brawl and Oathbreaker, every way in: practice, random battle, queue, a hosted table, the open list, an invite link, a challenge, the deck
 // builder, a share link and "Play again", on a computer and a phone. Then the ladder, tier, player, card and rules pages, and the command zone.
-import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { expect, test, type Browser, type BrowserContext, type Page } from './base';
 import { cardsLoaded, confirmDialog, decision, mockArt, watchErrors } from './helpers';
 
 const SIZES = { computer: { width: 1440, height: 900 }, phone: { width: 390, height: 844 } };

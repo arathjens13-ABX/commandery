@@ -343,6 +343,7 @@ export function* payParts(g: G, ctrl: PlayerId, source: GameObject | undefined, 
           for (const o of [...cands].sort((a, b) => power(b) - power(a))) { if (tot >= n) break; chosen.push(o); tot += power(o); }
         }
         for (const o of chosen) { taken.add(o.id); tapObject(g, o, true, scratch.teamwork ? { teamwork: true } : {}); }
+        if (source) (source.special ??= {}).crewedBy = chosen.length;
         const list = (scratch['tapped'] ??= []) as GameObject[];
         for (const o of chosen) list.push(structuredClone(o));
         // "for each creature that crewed it this turn" (Count$CrewSize)

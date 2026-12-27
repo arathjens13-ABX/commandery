@@ -1,6 +1,6 @@
 // Card art comes from another company's site (Scryfall). A work VPN, an ad blocker or an outage can block its lookups, its pictures or
 // both, and can refuse them or leave them hanging. Whatever happens, the site has to stay readable and playable.
-import { expect, test, type Page, type Route } from '@playwright/test';
+import { expect, test, type Page, type Route } from './base';
 import { decision } from './helpers';
 
 const API = /api\.scryfall\.com/;

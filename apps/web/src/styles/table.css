@@ -24,6 +24,8 @@
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 .table-menu { position: relative; }
 .table-menu-pop { position: absolute; right: 0; top: calc(100% + 4px); z-index: 60; width: 360px; max-width: 92vw; display: flex; flex-direction: column; gap: 6px; box-shadow: 0 8px 24px #000c; max-height: 80vh; overflow: auto; }
+/* a panel can be see-through (Clean theme); this one lies on top of the table */
+.table-menu-pop.panel { background: var(--panel); }
 .table-menu-pop .panel-title { margin: 4px 0 0; font-size: 11px; }
 .table-menu-pop label.chip { user-select: none; }
 .kbd { font: 10px/14px var(--mono); border: 1px solid #556; border-radius: 3px; padding: 0 4px; margin-left: 6px; color: #aab; background: #10141c; vertical-align: middle; }

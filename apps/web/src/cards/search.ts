@@ -503,7 +503,7 @@ export class CardIndex {
     const first = flat.find((t) => t.field === 'any' || t.field === 'name');
     const plainOnly = node.t !== 'or' && kids.every((k) => k.t === 'atom' && k.atom.k === 'text' && !k.atom.re && (k.atom.field === 'any' || k.atom.field === 'name'));
     const qMask = colorMask(q.colors);
-    const hits: { e: Entry; score: number }[] = [];
+    const hits: { e: Entry; score: number; legal: boolean }[] = [];
     for (const e of this.entries) {
       if (!cardMatches(e, q, node, qMask)) continue;
       let score = 1;
@@ -511,13 +511,16 @@ export class CardIndex {
         if (e.name.startsWith(first.value)) score = 3;
         else if (e.name.includes(first.value)) score = 2;
       }
-      hits.push({ e, score });
+      hits.push({ e, score, legal: q.legalOnly || legalityIn(e.card, q.format) !== 'not_legal' });
     }
     const sort = q.sort === 'relevance' && !first ? 'name' : q.sort;
     const dir = q.desc ? -1 : 1;
     const nameCmp = (a: Entry, b: Entry) => (a.card.name < b.card.name ? -1 : a.card.name > b.card.name ? 1 : 0);
     hits.sort((a, b) => {
       let r = 0;
+      // cards you cannot play (jokes, digital only) go after the ones you can, unless another order was asked for
+      if (q.sort === 'relevance') r = Number(b.legal) - Number(a.legal);
+      if (r) return r;
       if (sort === 'relevance') r = b.score - a.score || a.e.card.name.length - b.e.card.name.length || nameCmp(a.e, b.e);
       else if (sort === 'name') r = nameCmp(a.e, b.e) * dir;
       else if (sort === 'cmc') r = (a.e.card.cmc - b.e.card.cmc) * dir || nameCmp(a.e, b.e);

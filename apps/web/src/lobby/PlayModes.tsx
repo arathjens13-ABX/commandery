@@ -60,6 +60,10 @@ function Chips<T extends string | number | null>({ label, options, value, onChan
 /** A small panel under a button. Closes on Escape, on a click elsewhere, and when focus leaves it. */
 function Options({ label, onClose, children }: { label: string; onClose(): void; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
+  // on a phone it opens below the edge of the screen
+  useEffect(() => {
+    void ref.current?.scrollIntoView({ block: 'nearest' });
+  }, []);
   useEffect(() => {
     const down = (e: PointerEvent) => {
       if (!ref.current?.parentElement?.contains(e.target as Node)) onClose();

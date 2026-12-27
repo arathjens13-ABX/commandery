@@ -1,5 +1,5 @@
 // The game table in a real browser: drag to play, the action rules behind it, and that the pay panel fits.
-import { expect, test } from '@playwright/test';
+import { expect, test } from './base';
 import { decision, handNames, mockArt, startPracticeGame, untilMyMain, watchErrors } from './helpers';
 
 test('dragging a card you cannot play leaves it in your hand and says why', async ({ page }) => {

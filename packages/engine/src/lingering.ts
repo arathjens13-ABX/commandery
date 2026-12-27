@@ -64,7 +64,9 @@ function lasts(e: ContEffect): Pick<LingeringEffect, 'until' | 'untilPlayer'> {
   switch (e.duration) {
     case 'eot': return { until: 'turn' };
     case 'endOfCombat': return { until: 'combat' };
-    case 'yourNextTurn': return { until: 'nextTurn', untilPlayer: e.untilPlayer ?? e.controller };
+    case 'yourNextTurn': case 'yourNextUntap': case 'yourNextUpkeep': return { until: 'nextTurn', untilPlayer: e.untilPlayer ?? e.controller };
+    case 'nextEndStep': return { until: 'turn' };
+    case 'nextTurnEnd': return { until: 'endOfNextTurn' };
     case 'whileControl': return { until: 'control' };
     case 'whileSource': case 'untilLeaves': return { until: e.ends?.untap ? 'tapped' : 'card' };
     case 'forever': return { until: 'game' };

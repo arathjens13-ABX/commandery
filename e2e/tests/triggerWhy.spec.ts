@@ -2,7 +2,7 @@
 // fixtures/doubledTriggers.json holds real engine views: Old Gnawbone and Grizzly Bears connect with Felix Five-Boots in play.
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { expect, test } from '@playwright/test';
+import { expect, test } from './base';
 import { mockArt, watchErrors } from './helpers';
 
 const [onStack, after] = JSON.parse(readFileSync(fileURLToPath(new URL('../fixtures/doubledTriggers.json', import.meta.url)), 'utf8')) as unknown[];

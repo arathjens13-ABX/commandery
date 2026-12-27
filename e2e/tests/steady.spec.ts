@@ -1,5 +1,5 @@
 // Cards on the boards keep one size: turns, tapping, combat and card movement never zoom them.
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './base';
 import { decision, startPracticeGame, watchErrors } from './helpers';
 
 /** Placeholder art for every card, so boards are drawn as cards and not as text. */

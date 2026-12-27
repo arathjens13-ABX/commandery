@@ -1,5 +1,5 @@
 // Random battle: every way in (bots, a table for people, the host form, the list, an invite link), on a computer and a phone.
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './base';
 import { cardsLoaded, confirmDialog, decision, mockArt, watchErrors } from './helpers';
 
 const SIZES = { computer: { width: 1440, height: 900 }, phone: { width: 390, height: 844 } };

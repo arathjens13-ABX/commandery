@@ -80,8 +80,8 @@ function* orderTriggers(g: G, pid: string, ts: PendingTrigger[]): Gen<PendingTri
   const srcIds = [...new Set(ts.map((t) => t.source))].filter((id) => g.obj(id));
   if (srcIds.length < 2 || ts.some((t) => !srcIds.includes(t.source))) return ts;
   const resp = yield {
-    kind: 'arrange', player: pid, prompt: 'Order your triggered abilities (first = resolves first, i.e. put on the stack last)', cards: srcIds,
-    piles: [{ id: 'order', label: 'Resolution order', min: srcIds.length, max: srcIds.length, ordered: true }],
+    kind: 'arrange', player: pid, prompt: 'Order your triggered abilities. The first one happens first.', cards: srcIds,
+    piles: [{ id: 'order', label: 'Order', min: srcIds.length, max: srcIds.length, ordered: true }],
   };
   if (resp.kind !== 'arrange') return ts;
   const wanted = resp.piles['order'] ?? srcIds;
@@ -107,7 +107,7 @@ function* triggerToItem(g: G, t: PendingTrigger): Gen<StackItem | null> {
     if (linked?.length) { remembered = [...linked]; ctx.remembered = [...linked]; }
   }
   // what the permanent remembered as it entered (Living Lore's exiled card)
-  if (!remembered?.length && srcObj?.remembered.length && /Defined\$ Remembered\b/.test(t.ability.raw)) { remembered = [...srcObj.remembered]; ctx.remembered = [...srcObj.remembered]; }
+  if (!remembered?.length && srcObj?.remembered.length && /Defined\$ (Remembered|Player\.IsRemembered)\b/.test(t.ability.raw)) { remembered = [...srcObj.remembered]; ctx.remembered = [...srcObj.remembered]; }
   // intervening "if" rechecked at put time was done on trigger; targets now
   let modes: string[] = [];
   const h = getEffect(t.ability.api);

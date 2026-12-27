@@ -445,7 +445,8 @@ export function registerCoreFilterProps(): void {
   r('Historic', (fc, c) => { const o = obj(c); if (!o) return false; const ch = charsOf(fc, o); return ch.types.includes('artifact') || ch.supertypes.includes('Legendary') || ch.subtypes.includes('Saga'); });
   r('TopLibrary', (fc, c) => { const o = obj(c); return !!o && fc.g.s.lists[o.zoneOwner]?.library.at(-1) === o.id; });
   r('withFlash', (fc, c) => { const o = obj(c); return !!o && hasKeyword(charsOf(fc, o), 'Flash'); });
-  r('Chosen', (fc, c) => { const o = obj(c); return !!o && fc.source?.chosen.card === o.id; });
+  // the card chosen, or for a player ("Player.Chosen") the player chosen
+  r('Chosen', (fc, c) => { if (isPlayerCand(c)) return fc.source?.chosen.player === c; const o = obj(c); return !!o && fc.source?.chosen.card === o.id; });
   r('Multicolor', (fc, c) => { const o = obj(c); return !!o && charsOf(fc, o).colors.length > 1; });
   r('TriggeredPlayer', (fc, c) => isPlayerCand(c) && c === fc.eventPlayer);
   r('Activator', (fc, c) => isPlayerCand(c) && c === fc.activator);

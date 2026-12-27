@@ -1,5 +1,5 @@
 // Passing priority while you can still play a card asks once more: by click, by key and on a phone.
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './base';
 import { decision, mockArt, startPracticeGame, untilMyMain, watchErrors } from './helpers';
 
 const PASSED = /"kind":"action"/;

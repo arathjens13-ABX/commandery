@@ -1,5 +1,5 @@
 // The site's look: the default theme, its Color and Dark/Light switches, the deck block, and every way to play from it.
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './base';
 import { decision, mockArt, watchErrors } from './helpers';
 
 const html = (page: Page) => page.locator('html');

@@ -3,10 +3,10 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, workerPort, type Page } from './base';
 import { decision, handNames, mockArt, startPracticeGame, untilMyMain, watchErrors } from './helpers';
 
-const PORT = Number(process.env.E2E_PORT ?? 8099) + 1;
+const PORT = workerPort() + 1;
 test.use({ baseURL: `http://localhost:${PORT}` });
 
 let dir = '';

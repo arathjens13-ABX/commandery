@@ -69,9 +69,14 @@ registerTrigger('ChangesController', {
 });
 // "Whenever a creature you control explores" (Merfolk Cave-Diver, Nicanzil)
 registerTrigger('Explores', {
-  handledParams: ['ValidCard'],
+  handledParams: ['ValidCard', 'ValidExplored'],
   events: ['Explored'],
-  matches(tc, ev) { return validCard(tc, ev); },
+  matches(tc, ev) {
+    // "explores a land card" / "a nonland card" (Nicanzil): an empty library reveals neither
+    const want = tc.trig.params.ValidExplored;
+    if (want && (ev.extra as { land?: boolean } | undefined)?.land !== !/nonland/i.test(want)) return false;
+    return validCard(tc, ev);
+  },
 });
 // "Whenever you roll a 4 or higher" (Mr. House, Netherese Puzzle-Ward)
 registerTrigger('RolledDie', {
@@ -112,9 +117,13 @@ for (const mode of ['MilledAll', 'MilledOnce']) registerTrigger(mode, {
 });
 // "Whenever CARDNAME becomes crewed" (Ghost Ark)
 registerTrigger('BecomesCrewed', {
-  handledParams: ['ValidCard'],
+  handledParams: ['ValidCard', 'ValidCrewAmount'],
   events: ['BecomesCrewed'],
-  matches(tc, ev) { return validCard(tc, ev); },
+  // "if it was crewed by exactly two creatures" (Mighty Servant of Leuk-o)
+  matches(tc, ev) {
+    const n = tc.trig.params.ValidCrewAmount;
+    return (n === undefined || (ev.extra as { crew?: number } | undefined)?.crew === +n) && validCard(tc, ev);
+  },
 });
 
 // "Whenever this creature crews a Vehicle / saddles a Mount": TriggeredCard is the Vehicle or Mount

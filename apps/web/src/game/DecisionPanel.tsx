@@ -841,7 +841,7 @@ function ArrangePanel({ d, title, respond }: { d: ArrangeDecision; title: string
       {!hidden && <Modal title={<GameText text={title || 'Arrange cards'} />} footer={footer} wide>
         <div className="piles">
           {!mustPlaceAll(d) && col(null, 'Unassigned', st.pool, false)}
-          {d.piles.map((p) => col(p.id, p.label, st.piles[p.id] ?? [], p.ordered, `${p.min === p.max ? p.min : `${p.min}-${p.max}`}${p.ordered ? ', first = top' : ''}`))}
+          {d.piles.map((p) => col(p.id, p.label, st.piles[p.id] ?? [], p.ordered, p.id === 'order' ? '' : `${p.min === p.max ? p.min : `${p.min}-${p.max}`}${p.ordered ? ', first = top' : ''}`))}
         </div>
       </Modal>}
     </>
@@ -1093,6 +1093,13 @@ export function autoPlanText(d: DecisionOf<'payMana'>, view: GameView): string {
   return [...n].map(([k, c]) => (counters.has(k) ? `${k} (${counters.get(k)} counter${counters.get(k) === 1 ? '' : 's'})` : c > 1 ? `${k} x${c}` : k)).join(', ') || 'mana from your pool';
 }
 
+/** The most mana everything on offer could make, counting each land once. */
+export function mostMana(d: DecisionOf<'payMana'>): number {
+  const by = new Map<string, number>();
+  for (const s of d.sources) by.set(s.id, Math.max(by.get(s.id) ?? 0, s.units ?? s.pick?.amount ?? 0, ...s.options.map((o) => o.length)));
+  return manaTotal(d.pool) + [...by.values()].reduce((a, n) => a + n, 0);
+}
+
 function PayManaPanel({ d, title, ix, respond, view }: { d: DecisionOf<'payMana'>; title: string; ix: Interaction; respond: Respond; view: GameView }) {
   const { taps, usePool, phyLife } = ix.st;
   const made = producedMana(d, taps);
@@ -1157,6 +1164,8 @@ function PayManaPanel({ d, title, ix, respond, view }: { d: DecisionOf<'payMana'
   const setPool = (k: ManaSymbol, n: number) => ix.patch((s) => ({ usePool: { ...s.usePool, [k]: Math.max(0, Math.min(pool[k] ?? 0, n)) } }));
   const need = costSymbolCount(d.cost);
   const have = manaTotal(made) + poolUsed;
+  // a cost that cannot be met any more (convoke with too few creatures): say so, instead of leaving out Auto pay without a word
+  const short = d.canAutoPay || d.phyrexian > 0 ? 0 : need - mostMana(d);
   return (
     <Shell kind="pay" title={title || `Pay ${d.cost}`} hint="Click your lands on the table (or below), or Auto pay. Space = auto pay.">
       <Keys onPrimary={d.canAutoPay ? auto : null} onCancel={cancel} />
@@ -1198,6 +1207,11 @@ function PayManaPanel({ d, title, ix, respond, view }: { d: DecisionOf<'payMana'
           </button>
         )}
       </div>
+      {short > 0 && (
+        <div className="warn-line small" role="status">
+          Your lands and other mana make {need - short} of the {need} mana this costs.{cancel && ' Cancel to take it back.'}
+        </div>
+      )}
       {manaTotal(pool) > 0 && (
         <div className="row gap wrap small">
           <span className="muted">Mana pool:</span>
