@@ -85,7 +85,7 @@ export class HttpHandler {
     if (pathname === '/health') {
       // 503 while draining (SIGTERM received) so a proxy / orchestrator stops routing here.
       const body = Buffer.from(JSON.stringify({
-        ...(this.health() as object), version: this.cfg.serverVersion, draining: runtime.draining,
+        ...(this.health() as object), version: this.cfg.serverVersion, commit: this.cfg.buildSha, draining: runtime.draining,
         lastBackupAt: runtime.lastBackupAt,
       }));
       res.writeHead(runtime.draining ? 503 : 200, { 'content-type': 'application/json', 'cache-control': 'no-store' });

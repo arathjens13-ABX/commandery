@@ -18,7 +18,8 @@
     "fetch:forge": "bash scripts/fetch-forge.sh",
     "coverage": "npm run coverage -w @commandery/engine",
     "setup": "npm run fetch:forge && npm run build:cards && npm run build && npm run coverage",
-    "e2e": "playwright test -c e2e/playwright.config.ts"
+    "e2e": "playwright test -c e2e/playwright.config.ts",
+    "check:live": "playwright test -c e2e/live.config.ts"
   },
   "engines": {
     "node": ">=22.13"

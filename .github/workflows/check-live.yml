@@ -1,0 +1,52 @@
+name: Check the live site
+
+# Opens the live site in a browser and starts a practice game (e2e/tests/live.spec.ts). Runs after every deploy (deploy-fly.yml),
+# and by hand at any time: Actions -> "Check the live site" -> Run workflow. It does not touch other people's games.
+
+on:
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      commit:
+        description: The version that should be running
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Open the site and start a game
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      LIVE_URL: ${{ vars.PUBLIC_ORIGIN || format('https://{0}.fly.dev', vars.FLY_APP) }}
+      LIVE_CHANNEL: chrome # already on GitHub's machines
+      EXPECT_COMMIT: ${{ inputs.commit }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+
+      - name: Check
+        run: npm run check:live
+
+      - name: What now
+        if: failure()
+        run: |
+          {
+            echo "### Something is wrong on $LIVE_URL"
+            echo "The red lines above say what. Open the site to see whether you can play."
+            echo "To check again: Actions, **Check the live site**, Run workflow. If it fails again, tell Claude \"the site check failed\"."
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Keep the screenshots
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-site-check
+          path: e2e/test-results-live
+          retention-days: 7

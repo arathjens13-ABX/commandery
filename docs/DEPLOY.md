@@ -49,7 +49,7 @@ The full list is in `apps/server/README.md`. Defaults in the image: `NODE_ENV=pr
 
 HTTPS and tokens: Commandery sets **no cookies**. Session tokens travel inside the WebSocket protocol and are kept in the browser's `localStorage`; the web client picks `wss://` automatically when the page is served over `https://`. Always serve it over HTTPS (all three recipes below do); passwords and tokens would otherwise cross the network in clear text.
 
-`GET /health` returns `{ok, engine, cardDbVersion, uptimeSec, online, games, restoring, tables, queued, version, draining, lastBackupAt}`. It returns **503** while the server is draining after SIGTERM.
+`GET /health` returns `{ok, engine, cardDbVersion, uptimeSec, online, games, restoring, tables, queued, version, commit, draining, lastBackupAt}` (`commit` is the version of the code that is running). It returns **503** while the server is draining after SIGTERM.
 
 ## What happens to running games on deploy or restart
 
@@ -117,6 +117,19 @@ Notes
 The workflow writes `fly.toml` from `deploy/fly/fly.toml` with your app name and origin, creates the app and a 3 GB volume in `primary_region` if they do not exist, builds on Fly's remote builder, deploys one machine and checks `/health`.
 A deploy interrupts running games for a minute or two and an update can set one back, so it first reads `/health` and **skips the deploy if any game is running**; tick "force" to deploy anyway.
 To deploy automatically on every push to `main`, add the variable `AUTO_DEPLOY` = `1` (same running-games check).
+
+#### Check of the live site
+
+After each deploy the job **Check the live site** (`.github/workflows/check-live.yml`, about a minute) opens the site in a browser and checks that:
+
+- the version that answers is the one just deployed, with the real engine and the full card list, and saved games are back;
+- every page opens without errors;
+- a visitor can start a practice game, keep a hand and leave;
+- the server has not restarted in the meantime.
+
+If something fails the run turns red, its first lines say what, and GitHub emails whoever started the deploy. Missing card pictures are only a warning, because they come from Scryfall. Nothing is rolled back by itself.
+The check leaves players alone: it is a guest called "SiteCheck" at a practice table of its own, and that game is not counted anywhere.
+To run it at any time: Actions -> **Check the live site** -> Run workflow, or `LIVE_URL=https://<host> npm run check:live` on your computer.
 
 ### Custom domain + HTTPS on Fly
 
