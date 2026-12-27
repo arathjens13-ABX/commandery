@@ -12,6 +12,7 @@ import { svarAbility } from '../abilities.js';
 import { parseInlineScript } from '../characteristics.js';
 import { addEffect } from '../effectsUtil.js';
 import { chars } from '../characteristics.js';
+import { pickAsk } from '../pickAsk.js';
 import { counterKey } from '../values.js';
 import { putCountersOn } from './putCounter.js';
 import { subjects, playersOf, num, chooseCards, ensureUntargeted, yesNo } from './util.js';
@@ -223,7 +224,7 @@ registerEffect('TapOrUntap', {
     for (const o0 of subjects(ctx, ab, 'Self').objects) {
       const o = ctx.g.obj(o0.id);
       if (!o || o.zone !== 'battlefield') continue;
-      const resp = yield { kind: 'chooseOption', purpose: 'other', player: who, sourceId: ctx.source?.id, prompt: `Tap or untap ${ctx.g.nameOf(o)}?`, options: [{ id: 'tap', label: 'Tap' }, { id: 'untap', label: 'Untap' }], min: 1, max: 1, cancellable: false };
+      const resp = yield { kind: 'chooseOption', purpose: 'other', player: who, sourceId: ctx.source?.id, prompt: `Tap or untap ${ctx.g.nameOf(o)}?`, options: [{ id: 'tap', label: 'Tap' }, { id: 'untap', label: 'Untap' }], min: 1, max: 1, cancellable: false, aux: { ...pickAsk(ctx, ab, 'tapUntap'), targets: [{ kind: 'object', id: o.id }] } };
       tapObject(ctx.g, o, !(resp.kind === 'options' && resp.ids[0] === 'untap'));
     }
   },

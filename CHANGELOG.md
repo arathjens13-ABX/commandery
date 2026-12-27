@@ -6,6 +6,11 @@ The shared progress doc mirrors this file: https://claude.ai/artifact/WZYRAqupeA
 ## [Unreleased]
 _Next: owner go-live on a host (see docs/DEPLOY.md), then the next improvement loop._
 
+### Bots choose what suits their deck
+- **Asked for a creature type, bots now pick the one their deck is built on.** Every level used to take the first type in the alphabet. Cards that count or boost creatures in play go by the board, cards like Kindred Dominance spare the bot's own creatures, and cards like Engineered Plague name the opponents' type.
+- **The same for colors, card types, land types and players:** mana in a color the deck needs, protection from what the opponents play, and harm to the opponent who worries the bot most instead of the first in the list. Bots go by their own deck list and what everybody can see, never by hidden cards.
+- The list of creature types no longer offers Forest, Island, Equipment, Food, Saga and other types that are not creature types.
+
 ### Opponents' commanders
 - **You can see at a glance who you are up against.** Every opponent's commander is now a real card in their area, not a small round picture. Hover it to read it.
 - **It stays when the commander leaves the command zone**, with a label for where it is (in play, graveyard, exile, hand) and a gold badge for its commander tax. On wide screens its current cost is under the card.
