@@ -150,7 +150,7 @@ export function* moveObject(g: G, id: ObjectId, to: ZoneName, opts: MoveOpts = {
   if (old.signatureKey && dest !== 'stack') dest = 'command';
   // an Equipment that leaves the battlefield stops being attached first, while it can still see that happen
   if (from === 'battlefield' && dest !== 'battlefield' && old.attachedTo !== undefined && g.s.objects[old.attachedTo]) unattached(g, old, old.attachedTo as ObjectId);
-  const evx = (ev.extra ?? {}) as { tapped?: boolean; counters?: Record<string, number>; faceDown?: boolean; shuffleIn?: boolean; remember?: string[]; exiledWith?: ObjectId; prepared?: boolean };
+  const evx = (ev.extra ?? {}) as { tapped?: boolean; counters?: Record<string, number>; faceDown?: boolean; shuffleIn?: boolean; remember?: string[]; exiledWith?: ObjectId; prepared?: boolean; imprint?: string[] };
   // read off the permanent as it would exist on the battlefield (614.12), so Rhythm of the Wild's granted riot counts
   let riotHaste = 0;
   if (dest === 'battlefield' && from !== 'battlefield' && !opts.raw && !opts.faceDown) {
@@ -177,6 +177,7 @@ export function* moveObject(g: G, id: ObjectId, to: ZoneName, opts: MoveOpts = {
   const exiler = evx.exiledWith ? g.obj(evx.exiledWith) : undefined;
   if (moved && dest === 'exile' && exiler?.zone === 'battlefield' && !(exiler.linked ??= []).includes(moved.id)) { exiler.linked.push(moved.id); g.touch(); }
   if (moved && dest === 'battlefield' && evx.remember) { moved.remembered = [...evx.remember]; g.touch(); }
+  if (moved && dest === 'battlefield' && evx.imprint) { moved.imprinted = [...evx.imprint]; g.touch(); }
   if (moved && riotHaste > 0) giveRiotHaste(g, moved);
   if (madness && moved && dest === 'exile') {
     moved.madness = true;
