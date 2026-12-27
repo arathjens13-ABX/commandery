@@ -12,6 +12,7 @@ _Next: owner go-live on a host (see docs/DEPLOY.md), then the next improvement l
 - **Draws and mills** fly between library, hand and graveyard, with a count for big ones.
 - **Tokens pour in** one by one, **equipment and auras** flash onto their creature, and **transforming cards flip**.
 - **A player knocked out** gets a cracked, greyed seat and a banner that says why.
+- **Gentler screen shake everywhere**: every shake is half as strong, small hits no longer shake the table, and shakes in a row don't pile up.
 - All of it is off with animations off or reduced motion. Dev fixture: `&moments=1`.
 
 ### A walk through the whole site

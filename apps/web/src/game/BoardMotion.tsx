@@ -120,13 +120,23 @@ function ring(layer: HTMLElement, r: Rect, color: string): void {
 }
 
 function jolt(el: Element | null, amt: number): void {
+  amt *= SHAKE;
   el?.animate([{ translate: '0 0' }, { translate: `${-amt}px ${amt / 2}px` }, { translate: `${amt}px ${-amt / 2}px` }, { translate: `${-amt / 2}px 0` }, { translate: '0 0' }], { duration: 300, easing: 'ease-out', composite: 'add' });
 }
 
 /** The whole table shakes and flashes (a wipe, a huge hit). */
+/** Shakes are kept gentle (AGR, Dec 27: "tone down the screen shake"): every shake is scaled by this, and a new
+ * table shake within 600ms of the last one only flashes, so blows in a row don't pile up into a long rattle. */
+export const SHAKE = 0.5;
+let lastQuake = 0;
+
 export function quake(amt: number, color = '#fff'): void {
   const root = document.querySelector('.table-root');
-  root?.animate(
+  const now = performance.now();
+  const shake = now - lastQuake > 600;
+  if (shake) lastQuake = now;
+  amt *= SHAKE;
+  if (shake) root?.animate(
     [{ translate: '0 0' }, { translate: `${-amt}px ${amt * 0.6}px` }, { translate: `${amt * 0.8}px ${-amt * 0.5}px` }, { translate: `${-amt * 0.5}px ${amt * 0.3}px` }, { translate: `${amt * 0.3}px 0` }, { translate: '0 0' }],
     { duration: 460, easing: 'ease-out', composite: 'add' },
   );

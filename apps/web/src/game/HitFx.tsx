@@ -3,7 +3,7 @@
 // life total counting down (or up) instead of snapping. Beats play in log order with a short gap that
 // shrinks when many are waiting, so a big combat reads as separate hits. Only runs with animations on
 // and no reduced-motion request; otherwise the table keeps its plain number pops.
-import { quake } from './BoardMotion';
+import { quake, SHAKE } from './BoardMotion';
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { create } from 'zustand';
 import type { GameView, ObjectId, PlayerId, PlayerView } from '@commandery/shared';
@@ -196,6 +196,7 @@ function floatNum(layer: HTMLElement, r: Rect, text: string, cls: string, above:
 }
 
 function jolt(target: Element | null, amt: number): void {
+  amt *= SHAKE;
   target?.animate(
     [{ transform: 'none' }, { transform: `translate(${-amt}px, 2px)` }, { transform: `translate(${amt}px, -2px)` }, { transform: `translate(${-amt / 2}px, 1px)` }, { transform: 'none' }],
     { duration: 340, easing: 'ease-out', composite: 'add' },
@@ -374,7 +375,6 @@ export function HitFx({ view, on }: { view: GameView; on: boolean }) {
       sl.style.setProperty('--c', color);
       sl.style.rotate = `${-30 + Math.random() * 60}deg`;
       sl.animate([{ scale: '0 1', opacity: 1 }, { scale: '1 1', opacity: 1, offset: 0.4 }, { scale: '1.1 .2', opacity: 0 }], { duration: 360, easing: 'ease-out' }).finished.then(() => sl.remove(), () => sl.remove());
-      if (hit.amount < 5) quake(3, color);
     }
     if (hit.kind !== 'gain') {
       const left = pid ? (useShownLife.getState().life[pid] ?? Infinity) + hit.life : Infinity;
