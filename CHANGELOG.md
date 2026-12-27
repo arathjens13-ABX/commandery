@@ -13,8 +13,9 @@ _Next: owner go-live on a host (see docs/DEPLOY.md), then the next improvement l
 
 ### Paying to attack, one creature at a time
 - **Ghostly Prison, Propaganda and the like say which attacker each payment is for.** The question names it ("Pay {2} for Hill Giant to attack Bob?") and shows its picture; it used to show an internal number. On the table that creature glows orange, and the others say Paid, Not paid or Next.
+- **Several attackers, one window:** tick the ones you want to pay for, see the total against the mana you can make, and pay once. It opens with all ticked when you can afford all. Taking the payment back returns to the choice, and bots pay for their strongest attackers first.
 - The same for paying to block (Archangel of Tithes), and only the cards that really tax the attack are named.
-- Dev fixture: `&prison=1` to `5`, or `all`, with `f=chooseOption` or `f=payMana`.
+- Dev fixture: `&prison=1` to `5`, or `all`, with `f=chooseOption` or `f=payMana`; `&prison=pick&mana=6` with `f=chooseCards`.
 
 ### Bots choose what suits their deck
 - **Asked for a creature type, bots now pick the one their deck is built on.** Every level used to take the first type in the alphabet. Cards that count or boost creatures in play go by the board, cards like Kindred Dominance spare the bot's own creatures, and cards like Engineered Plague name the opponents' type.

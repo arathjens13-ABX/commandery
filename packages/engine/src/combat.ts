@@ -5,7 +5,7 @@ import { extraBlocks } from './statics/continuous.js';
 import { formBands, spreadBlocks, defenderAssigns } from './banding.js';
 import type { CombatCost, PlayerId, ObjectId, TargetRef } from '@commandery/shared';
 import { FORMATS } from '@commandery/shared';
-import type { G } from './core.js';
+import { restoreSnapshot, type G } from './core.js';
 import type { GameObject, CombatAttacker } from './state.js';
 import type { Gen } from './util.js';
 import type { Ctx } from './registry.js';
@@ -16,6 +16,7 @@ import { queryStatic, staticAmount, activeStatics } from './statics.js';
 import { getStatic } from './registry.js';
 import { ctxForSource, evalNum } from './values.js';
 import { offerUnlessCost } from './resolve.js';
+import { canAffordSlots, payManaCostFor } from './cast.js';
 import { tapObject, dealDamage, hasProtectionFrom } from './ops.js';
 import { addEffect } from './effectsUtil.js';
 import { emit } from './events.js';
@@ -245,26 +246,30 @@ type CreatureState = CombatCost['creatures'][number]['state'];
 
 /** Offers the cost of attacking or blocking with some creatures. Every question on the way (pay or not, which lands) says
  *  which creatures it is for. */
-function* offerCombatCost(ctx: Ctx, payer: PlayerId, cost: string, about: CombatCost, what: string, quiet = false, orElse?: string): Gen<boolean> {
+function* offerCombatCost(ctx: Ctx, payer: PlayerId, cost: string, about: CombatCost, what: string): Gen<boolean> {
   const mana = /^\d+$/.test(cost) ? `{${cost}}` : undefined;
   ctx.sourceName = `${about.by.join(' / ') || 'Combat cost'} (${what})`;
+  return yield* aboutCombatCost(ctx.g, offerUnlessCost(ctx, payer, cost, true), about, what, mana);
+}
+
+/** Runs a payment, telling every question it asks which creatures it is for. */
+function* aboutCombatCost(g: G, gen: Gen<boolean>, about: CombatCost, what: string, mana?: string): Gen<boolean> {
   // log lines take [[id]] and turn it into a card link; a question needs the name itself
-  const named = (text: string) => text.replace(/\[\[(o\d+)\]\]/g, (_m, id: ObjectId) => { const o = ctx.g.obj(id); return !o ? 'that card' : o.faceDown ? 'the face-down creature' : ctx.g.nameOf(o); });
-  const gen = offerUnlessCost(ctx, payer, cost, true, quiet);
+  const named = (text: string) => text.replace(/\[\[(o\d+)\]\]/g, (_m, id: ObjectId) => { const o = g.obj(id); return !o ? 'that card' : o.faceDown ? 'the face-down creature' : g.nameOf(o); });
   let step = gen.next();
   while (!step.done) {
     const d = { ...step.value, combatCost: about, prompt: named(step.value.prompt) };
     if (d.kind === 'chooseOption' && d.options[0]?.id === 'yes') {
       if (mana) d.prompt = named(`Pay ${mana} for ${what}?`);
-      d.options = d.options.map((o) => (o.id === 'yes' ? (mana ? { ...o, label: `Pay ${mana}` } : o) : { ...o, hint: orElse ?? `it won't ${about.doing}` }));
+      d.options = d.options.map((o) => (o.id === 'yes' ? (mana ? { ...o, label: `Pay ${mana}` } : o) : { ...o, hint: `it won't ${about.doing}` }));
     } else if (d.kind === 'payMana' && d.cost === mana) d.prompt = named(`Pay ${mana} for ${what}`);
     step = gen.next(yield d);
   }
   return step.value;
 }
 
-/** CantAttackUnless (Propaganda, Ghostly Prison, Sphere of Safety): generic mana taxes are summed into one payment; any
- *  other cost is offered per attacker. An attacker whose tax isn't paid is removed from the declaration (508.1d-h). */
+/** CantAttackUnless (Propaganda, Ghostly Prison, Sphere of Safety): for a generic mana tax on several attackers the player ticks the
+ *  ones to pay for and pays once; any other cost is offered per attacker. An attacker whose tax isn't paid is removed from the declaration (508.1d-h). */
 function* payAttackTaxes(g: G, ap: PlayerId, declared: CombatAttacker[]): Gen<void> {
   const statics = activeStatics(g, 'CantAttackUnless');
   if (!statics.length) return;
@@ -298,19 +303,42 @@ function* payAttackTaxes(g: G, ap: PlayerId, declared: CombatAttacker[]): Gen<vo
     return `${g.r(id)} to attack ${t.kind === 'player' ? g.pn(t.id) : g.r(t.id)}`;
   };
   const settle = (id: ObjectId, paid: boolean, left = false) => { if (!paid) drop.add(id); state.set(id, !paid ? 'unpaid' : left ? 'waiting' : 'paid'); };
+  function* pickAndPay(ids: ObjectId[], cost: (id: ObjectId) => number): Gen<ObjectId[]> {
+    const sum = (of: ObjectId[]) => of.reduce((n, id) => n + cost(id), 0);
+    const from = ids.flatMap((id) => generic.get(id)!.from);
+    // taking the payment back returns to the choice; the count only guards against an answer that can never pay
+    for (let tries = 0; tries < 20; tries++) {
+      let most = sum(ids);
+      while (most > 0 && !canAffordSlots(g, ap, parseCosts(String(most)).slots)) most--;
+      if (ids.every((id) => cost(id) > most)) { g.log(`${g.pn(ap)} can't pay for any of the attackers (${about([], from).by.join(' / ')}).`, { kind: 'game', player: ap }); return []; }
+      const resp = yield {
+        kind: 'chooseCards', purpose: 'other', player: ap, sourceId: from[0].source?.id, prompt: 'Which attackers do you pay for?', combatCost: about([], from),
+        from: ids, min: 0, max: ids.length, cancellable: false, ...(most >= sum(ids) ? { suggested: ids } : {}),
+        rule: { text: `You can pay up to {${most}}`, total: { what: 'mana', max: most, value: Object.fromEntries(ids.map((id) => [id, cost(id)])) } },
+      };
+      const picks = resp.kind === 'cards' ? ids.filter((id) => resp.cards.includes(id)) : [];
+      if (!picks.length) return [];
+      const mana = `{${sum(picks)}}`;
+      const what = picks.length === 1 ? attacking(picks[0]) : `${picks.length === ids.length ? 'all ' : ''}${picks.length} creatures to attack`;
+      const now = about(picks, from);
+      now.creatures = now.creatures.map((c) => (ids.includes(c.id) && c.state === 'waiting' ? { ...c, state: 'unpaid' } : c));
+      const src = generic.get(picks[0])!.from[0];
+      const source = src.source && (g.obj(src.source.id) ?? src.source);
+      const ctx = ctxForSource(g, source, src.svars);
+      const snap = structuredClone(g.s);
+      if (yield* aboutCombatCost(g, payManaCostFor(g, ap, parseCosts(String(sum(picks))), source, ctx, true), now, what, mana)) return picks;
+      restoreSnapshot(g, snap);
+    }
+    return [];
+  }
   if (generic.size) {
     const ids = [...generic.keys()];
     const hasOther = (id: ObjectId) => other.some((x) => x.id === id);
-    let all = false;
-    if (ids.length > 1) {
-      const from = ids.flatMap((id) => generic.get(id)!.from);
-      const total = [...generic.values()].reduce((sum, t) => sum + t.n, 0);
-      // quiet: if the whole tax can't be paid (or is declined), fall back to taxing attackers one at a time instead of cancelling every attack
-      all = yield* offerCombatCost(ctxForSource(g, from[0].source, from[0].svars), ap, String(total), about(ids, from), `all ${ids.length} creatures to attack`, true, 'choose one by one');
-    }
+    // several: tick the ones to pay for, then pay once
+    const paid = ids.length > 1 ? yield* pickAndPay(ids, (id) => generic.get(id)!.n) : undefined;
     for (const id of ids) {
       const { n, from } = generic.get(id)!;
-      settle(id, all || (yield* offerCombatCost(ctxForSource(g, from[0].source, from[0].svars), ap, String(n), about([id], from), attacking(id))), hasOther(id));
+      settle(id, paid ? paid.includes(id) : yield* offerCombatCost(ctxForSource(g, from[0].source, from[0].svars), ap, String(n), about([id], from), attacking(id)), hasOther(id));
     }
   }
   for (const [i, x] of other.entries()) {

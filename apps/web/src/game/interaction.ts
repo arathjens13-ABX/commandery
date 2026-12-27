@@ -232,7 +232,13 @@ export function useInteraction(view: GameView, decision: Decision | null, attach
     }
     // Ghostly Prison: mark the creature this payment is for, and what became of the others. A creature that also makes the
     // mana keeps the word about that.
-    for (const c of decision.combatCost?.creatures ?? []) {
+    // Ticking which ones to pay for: each says what it costs, and whether it comes along.
+    if (decision.kind === 'chooseCards' && decision.combatCost)
+      for (const id of decision.from) {
+        const cost = decision.rule?.total?.value[id] ?? 0;
+        tags[id] = st.cards.includes(id) ? `Pay ${cost}` : hl[id] === 'nofit' ? 'Too much mana' : 'Stays';
+      }
+    else for (const c of decision.combatCost?.creatures ?? []) {
       paying[c.id] = c.state;
       tags[c.id] = [PAY_TAG[c.state], tags[c.id]].filter(Boolean).join(' · ');
     }
