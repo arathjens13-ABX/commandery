@@ -1,5 +1,5 @@
 // Cards always have art: tokens are whole cards (not little text boxes), and a card keeps its picture in the graveyard.
-import { expect, test, type Page, type Route } from '@playwright/test';
+import { expect, test, type Page, type Route } from './base';
 
 const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
 const PIC = '<svg xmlns="http://www.w3.org/2000/svg" width="488" height="680"><rect width="488" height="680" fill="#4a7568"/></svg>';

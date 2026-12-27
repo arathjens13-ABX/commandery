@@ -1,5 +1,5 @@
 // The "In effect" strip and list: what lasts, what is about to happen, and what the cards in play do to the table.
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './base';
 import { mockArt, watchErrors } from './helpers';
 
 async function open(page: Page, query: string): Promise<void> {

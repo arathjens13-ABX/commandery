@@ -1,5 +1,5 @@
 // A very large hand: the "Open hand" button, the window, and picking what to keep instead of what to discard.
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './base';
 import { decision, handNames, mockArt, startPracticeGame, untilMyMain, watchErrors } from './helpers';
 
 const openButton = (page: Page) => page.getByRole('button', { name: /^Open hand/ });

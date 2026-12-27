@@ -1,6 +1,6 @@
 // Replays: every place a finished game can be watched or downloaded from, and opening a downloaded one.
 import { readFileSync } from 'node:fs';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './base';
 import { cardsLoaded, confirmDialog, mockArt, startPracticeGame, watchErrors } from './helpers';
 
 const shot = (page: Page, name: string) => (process.env.SHOTS ? page.screenshot({ path: `${process.env.SHOTS}/${name}.png` }) : undefined);

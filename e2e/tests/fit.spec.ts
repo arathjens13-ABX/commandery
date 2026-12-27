@@ -1,6 +1,6 @@
 // The table fits the window: a long pay panel keeps Auto pay on screen, and your own board keeps real height
 // even while an opponent's board is enlarged for their turn. Uses the dev fixtures page (no game needed).
-import { expect, test } from '@playwright/test';
+import { expect, test } from './base';
 import { mockArt } from './helpers';
 
 const SIZES = [

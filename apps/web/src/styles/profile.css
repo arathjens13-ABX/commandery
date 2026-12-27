@@ -7,7 +7,7 @@
 tr.row-me { background: var(--row-hover); }
 
 .player-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
-.player-head h1 { margin-bottom: 0; overflow-wrap: anywhere; } .player-head p { margin: 4px 0 18px; }
+.player-head h1 { margin-bottom: 0; overflow-wrap: anywhere; } .player-head p { margin: 4px 0 18px; } .player-head .btn { margin-bottom: 14px; }
 .player-page h2 { font-size: 16px; margin: 22px 0 8px; }
 .rank-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 0 40px; }
 .rank-card { border-top: 1px solid var(--border-soft); padding: 14px 0; } .rank-card h2 { margin: 0 0 8px; } .rank-card p { margin: 4px 0; }

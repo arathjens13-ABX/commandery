@@ -1,5 +1,5 @@
 // Ladder and tiers: which tables can be rated, guests, a rated duel from the lobby to the ladder, and games with bots kept apart.
-import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { expect, test, type Browser, type BrowserContext, type Page } from './base';
 import { cardsLoaded, confirmDialog, decision, mockArt, watchErrors } from './helpers';
 
 let n = 0;
@@ -120,7 +120,10 @@ test('a rated duel reaches the duel ladder, repeats count less, and the tiers sh
 
   await page.goto('/tiers');
   await expect(page.getByText(/^[1-9]\d* games, \d+ decks$/)).toBeVisible();
-  await page.getByLabel('Period').fill('2001-01');
+  await expect(page.getByLabel('Period').locator('option').first()).toHaveText('All time');
+  await page.getByLabel('Period').selectOption({ index: 1 }); // this month: the same games
+  await expect(page.getByText(/^[1-9]\d* games, \d+ decks$/)).toBeVisible();
+  await page.getByLabel('Bracket', { exact: true }).selectOption('5');
   await expect(page.getByText('0 games, 0 decks')).toBeVisible();
   await page.getByRole('button', { name: 'Show games with bots' }).click();
   await expect(page.getByLabel('Games')).toHaveValue('bots');

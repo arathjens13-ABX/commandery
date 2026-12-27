@@ -1,6 +1,6 @@
 // Assigning trample (and other divided) damage: starts at the least each blocker needs, always adds up, on the dev fixtures
 // (their answers are logged there).
-import { devices, expect, test, type Page } from '@playwright/test';
+import { devices, expect, test, type Page } from './base';
 import type { Decision, DecisionResponse, GameView } from '@commandery/shared';
 import { mockArt, watchErrors } from './helpers';
 

@@ -1,0 +1,36 @@
+name: Set up and build
+description: Node, the card data and a type-checked build of every workspace
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 22
+        cache: npm
+
+    - name: Read pinned Forge ref
+      id: forge
+      shell: bash
+      run: echo "ref=$(sed -n 's/^DEFAULT_REF="\(.*\)"/\1/p' scripts/fetch-forge.sh)" >> "$GITHUB_OUTPUT"
+
+    - name: Cache Forge card data
+      uses: actions/cache@v4
+      with:
+        path: vendor/forge
+        key: forge-${{ steps.forge.outputs.ref }}
+
+    - run: npm ci
+      shell: bash
+
+    - name: Fetch Forge card data (sparse, pinned)
+      shell: bash
+      run: bash scripts/fetch-forge.sh
+
+    - name: Generate card database
+      shell: bash
+      run: npm run build:cards
+
+    - name: Build all workspaces (type-checks)
+      shell: bash
+      run: npm run build

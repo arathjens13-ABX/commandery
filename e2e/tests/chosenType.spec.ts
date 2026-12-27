@@ -1,5 +1,5 @@
 // The type picked for a card is on the card for everyone, and a pick is said to the whole table.
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './base';
 import { mockArt, watchErrors } from './helpers';
 
 async function open(page: Page, query: string): Promise<void> {
