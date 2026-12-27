@@ -324,7 +324,11 @@ export function* payParts(g: G, ctrl: PlayerId, source: GameObject | undefined, 
       case 'damageYou': yield* dealDamage(g, source ?? null, { kind: 'player', id: ctrl }, n); break;
       case 'gainLife': break;
       case 'energy': removeCounters(g, { kind: 'player', id: ctrl }, 'ENERGY', n); break;
-      case 'draw': yield* drawCards(g, ctrl, n); break;
+      case 'draw': {
+        const got = yield* drawCards(g, ctrl, n);
+        if (got.length) g.log(`${g.pn(ctrl)} draws ${got.length} card${got.length > 1 ? 's' : ''}.`);
+        break;
+      }
       case 'tapPower': {
         // Crew / Saddle style: tap any number of untapped creatures with total power N or more (summoning-sick creatures may be tapped)
         const cands = costCandidates(g, ctrl, source, p, ctx).filter((o) => !taken.has(o.id) && !(source && chars(g, source).subtypes.includes('Vehicle') && queryStatic(g, 'CantCrew', o)));

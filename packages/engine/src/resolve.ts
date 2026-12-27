@@ -153,8 +153,10 @@ function* runOneInner(ctx: Ctx, ab: ScriptAbility): Gen<void> {
     // "target opponent may draw a card" (Phelddagrif): the one targeted decides, not every opponent
     const aimed = p.OptionalDecider === 'Opponent' && /^(Player|Opponent)\b/.test(p.ValidTgts ?? '');
     const deciders = aimed ? ctx.targets.flatMap((t) => (t.kind === 'player' ? [t.id as PlayerId] : [])) : p.OptionalDecider ? resolveDefinedPlayers(ctx, p.OptionalDecider) : [ctx.controller];
+    // an effect without words of its own is asked about in the words of its trigger
+    const said = ctx.item?.kind === 'triggered' && ctx.item.ability === ab ? ctx.item.text.replace(/[.\s]+$/, '') : '';
     for (const d of deciders) {
-      const prompt = describe(ctx, ab) || `${ctx.sourceName}: do you want to do this?`;
+      const prompt = describe(ctx, ab) || `${ctx.sourceName}: ${said || 'do you want to do this'}?`;
       const resp = yield { kind: 'chooseOption', purpose: 'optional', player: d, sourceId: ctx.source?.id, prompt, options: [{ id: 'yes', label: 'Yes' }, { id: 'no', label: 'No' }], min: 1, max: 1, cancellable: false };
       if (!(resp.kind === 'options' && resp.ids[0] === 'yes')) return;
     }
@@ -345,6 +347,12 @@ export function* offerUnlessCost(ctx: Ctx, payer: PlayerId, costStr: string, wil
   const ok2 = yield* payParts(g, payer, ctx.source, pc, x, ctx, scratch, true);
   if (!ok2) { restoreSnapshot(g, snap); return false; }
   for (const [k, v] of Object.entries(scratch)) ctx.scratch[k] = v;
+  // the effect that was paid off never happens, so nothing else would say where the mana or life went (Smothering Tithe, ward, a shock land)
+  const life = /^PayLife<(\d+)>$/.exec(cs), mana = /^[WUBRGCX\d\s]+$/.test(cs.trim());
+  if (!quiet && (life || mana)) {
+    const paid = life ? `${life[1]} life` : cs.trim().split(/\s+/).map((v) => `{${v === 'X' ? ctx.x ?? 0 : v}}`).join('');
+    if (paid !== '{0}') g.log(`${g.pn(payer)} pays ${paid} for ${ctx.sourceName}.`, { kind: 'game', player: payer });
+  }
   return true;
 }
 
