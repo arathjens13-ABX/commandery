@@ -11,7 +11,7 @@ import { emit } from '../events.js';
 import { moveObject, loseLife, gainLifeOrInstead } from '../ops.js';
 import { chooseCards } from '../effects/util.js';
 import { putCountersOn } from '../effects/putCounter.js';
-import { counterKey } from '../values.js';
+import { counterKey, registerBoolValue } from '../values.js';
 import { validCard } from '../triggers/common.js';
 import { matchesFilter } from '../filters.js';
 import { trigFc } from '../triggers/common.js';
@@ -504,7 +504,7 @@ registerKeyword('Gift', {
 });
 const promisedOf = (o: { cast?: { paid?: Record<string, number | string | boolean> } } | undefined) => { const p = paidOf(o).promised; return typeof p === 'string' ? p : undefined; };
 registerFilterProp('PromisedGift', (_fc, c) => typeof c !== 'string' && !!promisedOf(c));
-registerValue('Count$PromisedGift', (ctx) => ((typeof ctx.item?.paid?.promised === 'string' ? ctx.item.paid.promised : undefined) ?? promisedOf(ctx.source) ?? promisedOf(ctx.sourceLki?.obj) ? 1 : 0));
+registerBoolValue('Count$PromisedGift', (ctx) => ((typeof ctx.item?.paid?.promised === 'string' ? ctx.item.paid.promised : undefined) ?? promisedOf(ctx.source) ?? promisedOf(ctx.sourceLki?.obj)) !== undefined);
 
 // Dash {cost} (702.109): cast for its dash cost, it gains haste and returns to its owner's hand at the beginning of the next end step.
 registerKeyword('Dash', {

@@ -23,6 +23,11 @@ registerEffect('CopyPermanent', {
     let srcs = /^(Exiled|Sacrificed|Discarded)/.test(p.Defined ?? '') || /LKI/.test(p.Defined ?? '') ? resolveDefined(ctx, p.Defined!).objects : subjects(ctx, ab, 'Self').objects;
     // Embalm / eternalize / encore: the card was exiled to pay the cost, so "Self" is the card as it last existed
     if (!srcs.length && p.ValidTgts === undefined && (p.Defined ?? 'Self') === 'Self' && ctx.sourceLki?.obj) srcs = [ctx.sourceLki.obj];
+    // "target opponent creates a token that's a copy of it" (Wedding Ring): the target is who gets it, Defined$ is what is copied
+    if (p.ValidTgts !== undefined && p.Defined && ctx.targets.length && ctx.targets.every((t) => t.kind === 'player')) {
+      srcs = resolveDefined(ctx, p.Defined).objects;
+      if (!srcs.length && p.Defined === 'Self') srcs = [ctx.source ?? ctx.sourceLki?.obj].filter((o): o is GameObject => !!o);
+    }
     // the copied permanent already left (Fractured Identity exiles it first): copy it as it last existed
     if (!srcs.length && p.Defined === 'Targeted') srcs = ctx.targets.filter((t) => t.kind === 'object').map((t) => objOrLki(ctx, t.id)).filter((o): o is NonNullable<typeof o> => !!o);
     // "a token that's a copy of Gingerbrute" (DefinedName$): a card by name, or the name of the chosen / remembered card

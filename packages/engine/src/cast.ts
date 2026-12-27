@@ -1830,14 +1830,14 @@ export function* castPrepared(g: G, player: PlayerId, objId: ObjectId): Gen<bool
   const src = g.obj(objId);
   const spell = src && src.controller === player ? preparedCard(g, src, player) : null;
   if (!spell) return false;
+  const before = structuredClone(g.s);
   const copy = newObject(g, { owner: player, controller: player, zone: 'exile', cardId: spell.cardId, faceIndex: spell.faceIndex });
   g.s.lists[player].exile.push(copy.id);
   g.touch();
   const ok = yield* castSpecial(g, player, copy, { alt: 'prepared' });
   if (!ok) {
-    g.s.lists[player].exile = g.s.lists[player].exile.filter((x) => x !== copy.id);
-    delete g.s.objects[copy.id];
-    g.touch();
+    // backing out leaves no trace of the copy, object numbering included
+    restoreSnapshot(g, before);
     return false;
   }
   // a copy of a card, so it goes nowhere once it has left the stack
@@ -1963,7 +1963,9 @@ export function* castSpell(g: G, player: PlayerId, objId: ObjectId, optionKey: n
   let x = 0;
   // X that appears only in a non-mana additional cost ("pay X life": Toxic Deluge, Fire Covenant; "discard X cards"; "sacrifice X creatures")
   const addlXParts = faceDownCast ? [] : (addedCostParts(g, player, moved, face, undefined, opt.alt)?.parts ?? []).filter((p) => p.n === 'X');
-  const needsX = opt.hasX || (opt.extra?.hasX ?? false) || addlXParts.length > 0;
+  // "sacrifice a creature with mana value X" (Nahiri's Sacrifice): X is announced, though no cost has an X in it
+  const announced = !faceDownCast && face.abilities.some((a) => a.kind === 'SP' && a.params.Announce === 'X');
+  const needsX = opt.hasX || (opt.extra?.hasX ?? false) || addlXParts.length > 0 || announced;
   if (needsX) {
     let maxX = opt.hasX || (opt.extra?.hasX ?? false) ? maxAffordableX(g, player, opt) : 99;
     for (const xp of addlXParts) {
@@ -1972,6 +1974,8 @@ export function* castSpell(g: G, player: PlayerId, objId: ObjectId, optionKey: n
       maxX = Math.min(maxX, cap);
     }
     const root = face.abilities.find((a) => a.kind === 'SP');
+    // announced only: nothing above the caster's biggest permanent can be sacrificed
+    if (announced && !opt.hasX && !(opt.extra?.hasX ?? false) && !addlXParts.length) maxX = Math.max(0, ...g.battlefieldOf(player).map((o) => chars(g, o).cmc));
     maxX = capX(g, player, moved, face.svars, root?.params.XMax, maxX);
     const resp = yield { kind: 'chooseNumber', purpose: 'x', player, prompt: `Choose X for ${face.name}`, sourceId: moved.id, min: 0, max: maxX, cancellable: true };
     if (resp.kind === 'cancel') return fail();

@@ -39,6 +39,8 @@ r('descended', (fc, p) => fc.g.s.turnInfo.entered.some((e) => e.to === 'graveyar
 // "the player with the most life or tied for most life" (Scourge of the Throne, Reaper King's ...)
 r('withMostLife', (fc, p) => { const l = fc.g.player(p).life; return fc.g.alivePlayers().every((x) => x.life <= l); });
 r('withLeastLife', (fc, p) => { const l = fc.g.player(p).life; return fc.g.alivePlayers().every((x) => x.life >= l); });
+// the same thing in other words (Loxodon Peacekeeper)
+r('withLowestLife', (fc, p) => { const l = fc.g.player(p).life; return fc.g.alivePlayers().every((x) => x.life >= l); });
 // "can't attack a player it has already attacked this turn" (Bloodthirster, Port Razer): the static's source attacked this player
 r('attackedBySourceThisTurn', (fc, p) => !!fc.source && !!fc.g.s.turnInfo.tally?.[`atkby:${fc.source.id}>${p}`]);
 // "deals combat damage to a player for the first time each turn" (Raphael, Tag Team Tough): Player.wasDealtCombatDamageThisTurnBySourceTimes EQ1

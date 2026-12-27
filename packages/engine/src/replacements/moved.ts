@@ -164,6 +164,8 @@ registerReplacement('Moved', {
       takeCounters(g, eo.id, before, x);
       // "as this enters, exile a card ... the exiled card" (Living Lore): the permanent goes on knowing which
       if (ctx.remembered.length) x.remember = [...ctx.remembered];
+      // "as this enters, exile a creature card" (Dermotaxi): what it imprinted stays with the permanent
+      if (eo.imprinted.length) x.imprint = [...eo.imprinted];
     }
     }
     if (rest && eo) {
