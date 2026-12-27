@@ -17,7 +17,8 @@ export function watchErrors(page: Page): string[] {
   const add = (t: string) => { if (!(webkit && /due to access control checks/.test(t))) errs.push(t); };
   page.on('pageerror', (e) => add(`pageerror: ${e.message}`));
   page.on('console', (m) => {
-    if (m.type() === 'error') add(`console: ${m.text()}`);
+    // the address says which file it was: "Failed to load resource" alone does not
+    if (m.type() === 'error') add(`console: ${m.text()}${/Failed to load/.test(m.text()) ? ` ${m.location().url}` : ''}`);
   });
   return errs;
 }

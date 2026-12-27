@@ -7,7 +7,7 @@ import { STOP_NOTE, stepTerm } from '../lib/glossary';
 import { artFocus, faceBackground } from '../cards/artFocus';
 import { useImageSet } from '../cards/images';
 import { TABLE_THEMES, useSettings, type TableTheme } from '../lib/settings';
-import { cx } from '../lib/util';
+import { cx, plural } from '../lib/util';
 import { CardTile } from './BFCard';
 import { useGame } from './ctx';
 import { STEP_LABELS, STEP_ORDER } from './helpers';
@@ -41,7 +41,7 @@ export function PhaseBar({ view }: { view: GameView }) {
         </span>
         {!mulligan && !myTurn && view.you && (
           <span className="wt-turn-count muted small" title="How many turns you have taken this game">
-            You: {view.players.find((p) => p.id === view.you)?.turnsTaken ?? 0} turns
+            You: {plural(view.players.find((p) => p.id === view.you)?.turnsTaken ?? 0, 'turn')}
           </span>
         )}
         {!mulligan && stormCount(view) > 0 && (

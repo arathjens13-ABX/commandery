@@ -1,6 +1,6 @@
 // The table layout: every board, the stack, the feed and the choices stay on screen at each size, also with a very
 // large stack; the phone shows the same stack in its own tab.
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './base';
 import { mockArt, watchErrors } from './helpers';
 
 const DESKTOP = [

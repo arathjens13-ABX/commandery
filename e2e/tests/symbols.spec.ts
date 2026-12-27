@@ -1,5 +1,5 @@
 // Mana and tap symbols in game text are drawn, never shown as {G}{G}. They are part of the page, so nothing outside can block them.
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './base';
 import { mockArt, startPracticeGame, untilMyMain, watchErrors } from './helpers';
 
 const CODES = /\{(?:\d+|[WUBRGCSXTQEP]|[WUBRG\d]+\/[WUBRGP])\}/;

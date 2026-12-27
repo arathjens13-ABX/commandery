@@ -80,8 +80,8 @@ function* orderTriggers(g: G, pid: string, ts: PendingTrigger[]): Gen<PendingTri
   const srcIds = [...new Set(ts.map((t) => t.source))].filter((id) => g.obj(id));
   if (srcIds.length < 2 || ts.some((t) => !srcIds.includes(t.source))) return ts;
   const resp = yield {
-    kind: 'arrange', player: pid, prompt: 'Order your triggered abilities (first = resolves first, i.e. put on the stack last)', cards: srcIds,
-    piles: [{ id: 'order', label: 'Resolution order', min: srcIds.length, max: srcIds.length, ordered: true }],
+    kind: 'arrange', player: pid, prompt: 'Order your triggered abilities. The first one happens first.', cards: srcIds,
+    piles: [{ id: 'order', label: 'Order', min: srcIds.length, max: srcIds.length, ordered: true }],
   };
   if (resp.kind !== 'arrange') return ts;
   const wanted = resp.piles['order'] ?? srcIds;

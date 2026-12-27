@@ -1,5 +1,5 @@
 // Player pages and ranks: every way to a page, a real game on it, and what ranked players and past seasons look like.
-import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { expect, test, type Browser, type BrowserContext, type Page } from './base';
 import { cardsLoaded, confirmDialog, decision, mockArt, watchErrors } from './helpers';
 
 let n = 0;

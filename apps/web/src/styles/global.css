@@ -210,11 +210,11 @@ select.input { padding: 4px 6px; }
 .deck-item:hover { background: var(--panel2); } .deck-item.on { background: var(--sel-bg); border-color: var(--sel-border); }
 .di-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .csearch { display: flex; flex-direction: column; gap: 6px; }
-.csearch-bar { display: flex; gap: 6px; flex-wrap: wrap; }
+.csearch-bar { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
 .filters { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
 .filters-more { flex-direction: column; align-items: stretch; gap: 6px; background: var(--bg2); padding: 6px; border-radius: var(--radius); }
 .results { display: flex; flex-direction: column; }
-.results-grid { flex-direction: row; flex-wrap: wrap; gap: 8px; }
+.results-grid { display: grid; grid-template-columns: repeat(auto-fill, 124px); justify-content: space-between; gap: 8px; }
 .result-tile { cursor: pointer; display: flex; flex-direction: column; gap: 3px; align-items: center; }
 .result-tile-actions { display: flex; gap: 4px; }
 .card-row { display: flex; align-items: center; gap: 6px; padding: 2px 6px; border-bottom: 1px solid var(--border-soft); cursor: pointer; min-height: 26px; }
@@ -487,3 +487,7 @@ button:focus-visible, a:focus-visible, select:focus-visible, textarea:focus-visi
   .game-summary .stats-table :is(th, td) { padding-left: 3px; padding-right: 3px; letter-spacing: 0; }
   .game-summary .stats-table td:first-child { white-space: normal; overflow-wrap: anywhere; }
 }
+
+/* jumps to a part of a page stop below the bar at the top */
+.page [id] { scroll-margin-top: 68px; }
+@media (max-width: 640px) { .results-grid { justify-content: space-around; } }

@@ -1,6 +1,6 @@
 // Card reports: every way to open the window at a real table, on desktop and phone, and what reaches the server.
 import { sign } from 'node:crypto';
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from './base';
 import { confirmDialog, decision, mockArt, startPracticeGame, untilMyMain, watchErrors } from './helpers';
 
 /** The newest report on the server, read the way a developer reads it. */

@@ -1,6 +1,6 @@
 // Global card preview: a large card near the cursor edge on hover, or pinned (tap-to-inspect) on touch devices.
+import { useEffect, type MouseEvent } from 'react';
 import { create } from 'zustand';
-import type { MouseEvent } from 'react';
 import { CardFrame, type CardDisplay, type CardFaceText } from './CardFrame';
 import { GameText, ManaCost, RichText } from './ManaCost';
 import { term } from '../lib/glossary';
@@ -49,6 +49,8 @@ export interface HoverOptions {
 }
 
 let hoverTimer: ReturnType<typeof setTimeout> | null = null;
+/** What the preview is about. A card that is played is taken off the page under the mouse, and then no mouseleave ever comes. */
+let hovered: Element | null = null;
 const clearHoverTimer = () => {
   if (hoverTimer) clearTimeout(hoverTimer);
   hoverTimer = null;
@@ -64,8 +66,10 @@ export function hoverProps(d: CardDisplay | null | undefined, opts?: HoverOption
   const go = (e: MouseEvent) => {
     const x = e.clientX;
     const a = anchorOf(e);
+    const el = e.currentTarget as Element;
+    hovered = el;
     clearHoverTimer();
-    if (opts?.delay) hoverTimer = setTimeout(() => usePreview.getState().show(d, x, a, opts.above), opts.delay);
+    if (opts?.delay) hoverTimer = setTimeout(() => el.isConnected && usePreview.getState().show(d, x, a, opts.above), opts.delay);
     else usePreview.getState().show(d, x, a, opts?.above);
   };
   return {
@@ -119,6 +123,13 @@ export function placeAbove(a: PreviewAnchor, vw: number, vh: number, topLimit = 
 export function PreviewHost() {
   const { d, x, anchor, above, pinned, unpin } = usePreview();
   const report = useReport((s) => s.open);
+  useEffect(() => {
+    if (!d || pinned) return;
+    const t = setInterval(() => {
+      if (hovered && !hovered.isConnected) usePreview.getState().hide();
+    }, 100);
+    return () => clearInterval(t);
+  }, [d, pinned]);
   if (!d) return null;
   let left = typeof window !== 'undefined' && x > window.innerWidth / 2;
   // keep the preview off the game table's right-hand dock (decision panel / stack / log)

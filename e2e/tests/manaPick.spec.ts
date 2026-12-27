@@ -1,6 +1,6 @@
 // Colour-split mana picker: the live game path (a Treasure's "one mana of any color" against the real engine), and every
 // control of the combination picker and the Pay box colour picker on the dev fixtures (their answers are logged there).
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './base';
 import { decision, mockArt, startPracticeGame, untilMyMain, watchErrors } from './helpers';
 
 /** Mana in my pool by symbol, read from the pool orbs (".wt-orb-u" with title "1 blue"). */

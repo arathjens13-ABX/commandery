@@ -67,6 +67,7 @@ export interface NowLine {
 
 /** What is happening right now, as one sentence. */
 export function nowLine(v: GameView): NowLine {
+  if (v.status === 'mulligan') return { player: v.activePlayer, subject: 'Everyone', rest: 'picks an opening hand' };
   const top = v.stack.at(-1);
   if (top) {
     const more = v.stack.length - 1;
