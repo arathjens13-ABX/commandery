@@ -171,7 +171,7 @@ test('real game: Tiamat finds five Dragons from one window', async ({ page }) =>
     localStorage.setItem('commandery.decks.v1', JSON.stringify([deck]));
     localStorage.setItem('commandery.currentDeck', JSON.stringify(deck.id));
   }, { id: 'tia', name: 'Dragons', format: 'commander', commanders: ['Tiamat'], cards: [...dragons.map((name) => ({ name, count: 1 })), ...['Plains', 'Island', 'Swamp', 'Mountain', 'Forest'].map((name, i) => ({ name, count: i ? 19 : 17 }))], updatedAt: Date.now() });
-  await startPracticeGame(page);
+  await startPracticeGame(page, 'Easy');
   await untilMyMain(page);
   // seven Treasures pay for it on turn one
   await page.getByRole('button', { name: /Table tools|Table kit/ }).first().click();
