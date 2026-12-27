@@ -129,6 +129,12 @@ test('the style is picked in the settings and in the menu of a game', async ({ p
   await game.page.getByRole('button', { name: 'Menu', exact: true }).click();
   await game.page.getByLabel('Action style').selectOption('film');
   await expect(game.page.locator('.ax-layer')).toHaveAttribute('data-style', 'film');
+  // off and on again in the same game: the table has to survive both
+  for (const [choice, moving] of [['none', false], ['mix', true]] as const) {
+    await game.page.getByLabel('Action style').selectOption(choice);
+    await expect(game.page.locator('.table-root.wt-motion')).toHaveCount(moving ? 1 : 0);
+    await expect(game.page.locator('.table-root')).toHaveCount(1);
+  }
   expect(game.errors).toEqual([]);
   attacker.close(); blocker.close();
   await game.page.close();

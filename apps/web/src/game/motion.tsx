@@ -28,7 +28,8 @@ export function leftBattlefield(prev: GameView | null, next: GameView): ObjectId
 
 export function useMotionOn(): boolean {
   const on = useSettings((s) => s.animations);
-  return on && !useReducedMotion();
+  const reduced = useReducedMotion(); // always asked for: switching animations in a running game must not change the order of hooks
+  return on && !reduced;
 }
 
 /** The system's reduced-motion request (calm versions of effects that still need to be seen, like dice rolls). */
