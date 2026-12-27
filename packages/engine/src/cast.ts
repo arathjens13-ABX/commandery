@@ -1799,7 +1799,9 @@ export function canActivate(g: G, player: PlayerId, o: GameObject, c: Chars, ab:
   // targets
   if (p.ValidTgts !== undefined && !mana) {
     const cx = ctxFor(g, { controller: player, source: o, svars: c.svars });
-    const needs = collectNeeds(cx, ab);
+    // "target card with mana value X": X isn't chosen yet, so offer the ability if some value of X would find a target (Gelatinous Cube)
+    const anyX = c.svars.X === 'Count$xPaid' && /[.+](cmc|power|toughness)(EQ|LE|GE)X\b/.test(p.ValidTgts);
+    const needs = collectNeeds(cx, anyX ? { ...ab, params: { ...p, ValidTgts: p.ValidTgts.replace(/[.+](cmc|power|toughness)(EQ|LE|GE)X\b/g, '') } } : ab);
     if (!needs.every((n) => n.legal.length >= n.min)) return false;
   }
   return true;
