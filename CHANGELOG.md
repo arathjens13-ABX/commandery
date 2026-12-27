@@ -6,6 +6,11 @@ The shared progress doc mirrors this file: https://claude.ai/artifact/WZYRAqupeA
 ## [Unreleased]
 _Next: owner go-live on a host (see docs/DEPLOY.md), then the next improvement loop._
 
+### Paying to attack, one creature at a time
+- **Ghostly Prison, Propaganda and the like say which attacker each payment is for.** The question names it ("Pay {2} for Hill Giant to attack Bob?") and shows its picture; it used to show an internal number. On the table that creature glows orange, and the others say Paid, Not paid or Next.
+- The same for paying to block (Archangel of Tithes), and only the cards that really tax the attack are named.
+- Dev fixture: `&prison=1` to `5`, or `all`, with `f=chooseOption` or `f=payMana`.
+
 ### Spells that look like what they do
 - **While a spell waits**, the line to each target draws in, in the card's colour, and locks on with a word for what will happen: Destroy, Exile, To hand, 3 damage, Boost.
 - **When it resolves**, it flies to its targets as what it does: a shadow bolt and smoke for destroy, a column of light for exile, a swirl for bounce, a rune for a counterspell, rising chevrons for a boost, motes of light to your life total for life gain.

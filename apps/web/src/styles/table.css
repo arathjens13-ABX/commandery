@@ -101,6 +101,23 @@ button.zone-chip { cursor: pointer; color: var(--accent); }
 .tile.tapped > .pick-mark { transform: rotate(-90deg); }
 .tile-chip > .pick-mark { left: auto; right: -7px; top: -7px; width: 20px; height: 20px; margin: 0; transform: none; } .tile-chip > .pick-mark svg { width: 12px; height: 12px; }
 .tile.hl-picking { box-shadow: 0 0 0 3px #ff9a3c, 0 0 12px #ff9a3c; }
+/* paying for attackers one at a time (Ghostly Prison): the one this payment is for stands out, the others say where they are */
+.tile.tile.tile.pay-now { z-index: 6; box-shadow: 0 0 0 2px #05070c, 0 0 0 6px #ff9a3c, 0 0 26px 9px #ff9a3c !important; }
+.pay-now > .tag-badge, .pay-now .chip-tag { background: #ff9a3c; color: #1a0d00; font-weight: 800; }
+.pay-paid > .tag-badge, .pay-paid .chip-tag { background: #1f7a4a; color: #fff; }
+.pay-unpaid > .tag-badge, .pay-unpaid .chip-tag { background: #8c2f2c; color: #fff; }
+.pay-unpaid > .card { filter: grayscale(.7) brightness(.7); }
+.decision-src.decision-src-pay { box-shadow: 0 0 0 3px #ff9a3c, 0 0 12px #ff9a3c; }
+.combat-cost { display: flex; flex-direction: column; gap: 6px; }
+.combat-cost-row { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 3px; list-style: none; max-height: 200px; overflow-y: auto; }
+.cc-item { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.cc-item .card { width: 44px; height: 61px; font-size: 5.5px; }
+.cc-word { font-size: 11px; line-height: 1.2; white-space: nowrap; }
+.cc-now .card { box-shadow: 0 0 0 3px #ff9a3c; } .cc-now .cc-word { padding: 0 5px; border-radius: 4px; background: #ff9a3c; color: #1a0d00; font-weight: 800; }
+.tile[class*='pay-'] > .tag-badge { white-space: normal; line-height: 1.15; }
+/* the buttons come first where room is short: the creature itself is already beside the question */
+.decision-pay .combat-cost, .table-phone .combat-cost { display: contents; } .decision-pay .combat-cost-row, .table-phone .combat-cost-row { order: 9; }
+.cc-unpaid .card { filter: grayscale(.8) brightness(.6); }
 .tile.hl-info { box-shadow: 0 0 0 2px #d9534faa; }
 .tile.is-attacking { box-shadow: 0 0 0 2px var(--bad); }
 .tile.is-blocking { box-shadow: 0 0 0 2px #6aa0ff; }
