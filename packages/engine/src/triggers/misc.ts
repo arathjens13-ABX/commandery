@@ -141,7 +141,7 @@ registerTrigger('ManaAdded', {
     return prod.length > 0;
   },
 });
-registerTrigger('LandPlayed', { handledParams: ['ValidCard', 'ValidPlayer', 'ValidSA'], events: ['LandPlayed'], matches(tc, ev) { return validCard(tc, ev) && validPlayer(tc, ev, 'ValidPlayer', ev.player) && (!tc.trig.params.ValidSA || spellSaMatches(tc, ev, tc.trig.params.ValidSA)); } });
+registerTrigger('LandPlayed', { handledParams: ['ValidCard', 'ValidPlayer', 'ValidSA', 'NotFirstLand'], events: ['LandPlayed'], matches(tc, ev) { if (tc.trig.params.NotFirstLand === 'True' && (tc.g.player(ev.player!).landsPlayed ?? 0) < 2) return false; return validCard(tc, ev) && validPlayer(tc, ev, 'ValidPlayer', ev.player) && (!tc.trig.params.ValidSA || spellSaMatches(tc, ev, tc.trig.params.ValidSA)); } });
 registerTrigger('RingTemptsYou', { handledParams: ['ValidCard', 'ValidPlayer'], events: ['RingTemptsYou'], matches(tc, ev) { return validCard(tc, ev) && validPlayer(tc, ev, 'ValidPlayer', ev.player); } });
 // "Whenever you win a coin flip" (Krark's Thumb, Toothy and Zndrsplt): only called flips have a winner
 registerTrigger('FlippedCoin', {

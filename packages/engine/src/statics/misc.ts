@@ -254,11 +254,20 @@ registerStatic('OptionalAttackCost', {
 });
 // "~ can attack as though it didn't have defender" (Mode$ CanAttackDefender)
 registerStatic('CanAttackDefender', {
-  handledParams: ['ValidCard', ...COND],
-  applies(sc, subject) {
+  handledParams: ['ValidCard', 'ValidAttacked', ...COND],
+  applies(sc, subject, extra) {
     if (!subject || typeof subject === 'string') return false;
+    // "can attack players who attacked you during their last turn" (Weathered Sentinels): asked per defender
+    const who = extra?.defender as string | undefined;
+    if (who !== undefined && sc.st.params.ValidAttacked && !matchSubject(sc, 'ValidAttacked', who)) return false;
     return matchSubject(sc, 'ValidCard', subject);
   },
+});
+
+// "It can't become night." (Angel of Eternal Dawn)
+registerStatic('CantChangeDayTime', {
+  handledParams: ['NewTime', ...COND],
+  applies(sc, _subject, extra) { return (extra?.to as string | undefined)?.toLowerCase() === sc.st.params.NewTime?.toLowerCase(); },
 });
 
 // "All damage is dealt as though its source had wither." (Everlasting Torment)

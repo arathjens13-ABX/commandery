@@ -2,13 +2,30 @@ import { destroyObject } from '../ops.js';
 import { emit } from '../events.js';
 import { resolveDefined } from '../defined.js';
 import { registerEffect, type Ctx } from '../registry.js';
-import { filterCtxOf, matchesFilter } from '../filters.js';
+import { filterCtxOf, filterCtxFor, matchesFilter } from '../filters.js';
 import { moveObject } from '../ops.js';
 import { chars } from '../characteristics.js';
 import { applyReplacements } from '../replace.js';
 import type { TargetRef, ZoneName } from '@commandery/shared';
 
 /** What a Counter effect counters: its targets, or the spells and abilities its Defined$ names. */
+/** Would the spell on the stack destroy something of mine that matches `spec`? Read from its Destroy / DestroyAll lines. */
+function wouldDestroy(ctx: Ctx, spellId: string, spec: string): boolean {
+  const g = ctx.g;
+  const item = g.s.stack.find((i) => i.id === spellId || i.sourceId === spellId);
+  const spell = g.obj(spellId as never);
+  if (!item || !spell) return false;
+  const fc = filterCtxFor(g, ctx.controller, ctx.source, ctx.svars);
+  const mine = g.inZone('battlefield').filter((o) => matchesFilter(fc, spec, o));
+  const face = g.face(spell);
+  const lines = [...face.abilities, ...Object.values(face.svars)].map((l) => (typeof l === 'string' ? l : l.raw));
+  const theirs = filterCtxFor(g, spell.controller, spell, face.svars);
+  return lines.some((l) => {
+    if (/\$ DestroyAll\b/.test(l)) { const v = /ValidCards\$ ([^|]+)/.exec(l)?.[1].trim(); return !!v && mine.some((o) => matchesFilter(theirs, v, o)); }
+    return /\$ Destroy\b/.test(l) && Object.values(item.targets).flat().some((t) => t.kind === 'object' && mine.some((o) => o.id === t.id));
+  });
+}
+
 function countered(ctx: Ctx, def: string | undefined): TargetRef[] {
   const g = ctx.g;
   if (!def) return ctx.targets;
@@ -37,7 +54,7 @@ function countered(ctx: Ctx, def: string | undefined): TargetRef[] {
 }
 
 registerEffect('Counter', {
-  handledParams: ['TargetType', 'Destination', 'ValidTgts', 'RememberCountered', 'UnlessCost', 'UnlessPayer', 'SubAbility', 'ForgetCounter', 'RememberCounteredCMC', 'DestinationChoice', 'Defined', 'RememberCounteredSA', 'DestroyPermanent', 'RememberForCounter'],
+  handledParams: ['TargetType', 'Destination', 'ValidTgts', 'RememberCountered', 'UnlessCost', 'UnlessPayer', 'SubAbility', 'ForgetCounter', 'RememberCounteredCMC', 'DestinationChoice', 'Defined', 'RememberCounteredSA', 'DestroyPermanent', 'RememberForCounter', 'ConditionWouldDestroy'],
   aiKind: 'counter',
   *resolve(ctx, ab) {
     const g = ctx.g;
@@ -62,6 +79,8 @@ registerEffect('Counter', {
       }
       const o = g.obj(t.id);
       if (!o || o.zone !== 'stack') continue;
+      // "counter target spell if it would destroy a land you control" (Equinox)
+      if (ab.params.ConditionWouldDestroy && !wouldDestroy(ctx, o.id, ab.params.ConditionWouldDestroy)) { g.log(`${g.r(o)} wouldn't destroy a land, so it isn't countered.`); continue; }
       const item = g.s.stack.find((i) => i.id === o.id);
       // CR 614: "can't be countered" (R:Event$ Counter | Layer$ CantHappen) — the counter event simply doesn't happen
       const rep = yield* applyReplacements(g, { type: 'Counter', card: o.id, player: o.controller } as never);

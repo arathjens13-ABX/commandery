@@ -148,7 +148,8 @@ function* runOneInner(ctx: Ctx, ab: ScriptAbility): Gen<void> {
   }
   // Optional ("you may")
   // OptionalDecider$ True on Draw: each drawing player decides for themselves (Kwain, Itinerant Meddler); the Draw effect asks
-  if (!eachKey && ((p.OptionalDecider && !(p.OptionalDecider === 'True' && ab.api === 'Draw')) || p.Optional === 'True')) {
+  // "they may cast that card": the Play effect puts that question to whoever casts (Transforming Flourish, the destroyed permanent's controller)
+  if (!eachKey && ((p.OptionalDecider && !(p.OptionalDecider === 'True' && ab.api === 'Draw')) || (p.Optional === 'True' && ab.api !== 'Play'))) {
     // "target opponent may draw a card" (Phelddagrif): the one targeted decides, not every opponent
     const aimed = p.OptionalDecider === 'Opponent' && /^(Player|Opponent)\b/.test(p.ValidTgts ?? '');
     const deciders = aimed ? ctx.targets.flatMap((t) => (t.kind === 'player' ? [t.id as PlayerId] : [])) : p.OptionalDecider ? resolveDefinedPlayers(ctx, p.OptionalDecider) : [ctx.controller];
