@@ -9,6 +9,13 @@ _Next: owner go-live on a host (see docs/DEPLOY.md), then the next improvement l
 ### A board wipe says what survived, and why
 - When something can't be destroyed because it is indestructible, the line in the middle of the table now says so and names the card that protected it: "6 cards survived: indestructible from Call the Spirit Dragons". The log lists which ones. This also covers a spell that destroys just one permanent.
 
+### Dragon game check: Sefris and clearer log lines
+- **Sefris of the Hidden Ways no longer sees her own death.** "Put into a graveyard from anywhere" abilities don't look back, so she no longer ventures when she dies, or for what dies with her. About 25 cards with that wording had the same mistake.
+- **Payments are in the log:** "pays {2} for Smothering Tithe", ward and Rhystic Study likewise. It used to repeat the card text, so it looked as if a Treasure should have appeared. Cards drawn as part of "you may draw. If you do, ..." (Champion of Wits) are logged too.
+- **Answering No** to an ability such as Sarkhan, Soul Aflame's now logs "chooses not to use Sarkhan, Soul Aflame's ability". It used to repeat the card text, as if he had become the copy. The question itself now quotes the card.
+- **Doubled triggers** say how many were doubled: with two Lathlisses and Roaming Throne, "triggers 4 times: 2, and 2 more because of Roaming Throne".
+- Paying 2 life for a shock land put onto the battlefield (Overgrown Tomb) is now in the log.
+
 ### Card pictures without lookups
 - **Card pictures load even where Scryfall lookups are blocked**, as on some work networks and VPNs. The site now knows where every playable card's and token's picture is, so your browser goes straight to it. Pictures also appear sooner, without the wait for a lookup.
 - 32 tokens and about 230 Arena-only card versions that had no picture now show a fitting painting.

@@ -154,13 +154,31 @@ function safeName(g: G, o: GameObject): string {
 /**
  * Run a resolving ability / spell and make sure it leaves a trace in the log: an effect that logs its own outcome ("X deals 3 damage",
  * "P draws a card") is left alone; one that changed the game without saying so gets "<source> resolves: <effect text>"; one that changed
- * nothing at all is logged as such and recorded in `g.noops` (the soak's "silent no-op" audit).
+ * nothing at all is logged as such and recorded in `g.noops` (the soak's "silent no-op" audit). A "you may" answered with No, with
+ * nothing else done, says that instead of repeating the effect as if it had happened (Sarkhan, Soul Aflame).
  */
 function* runLogged(g: G, ctx: ReturnType<typeof ctxFromItem>, root: ScriptAbility, srcRef: string, text: string, kind: string): Gen<void> {
   const logLen = g.s.log.length;
   const ver = g.s.ver;
-  yield* runChain(ctx, root, '', ctx.targets);
+  // every answer moves `ver` on, so what the effect itself changed is counted between the questions
+  let mark = ver, changed = false;
+  let declined: PlayerId | undefined;
+  const chain = runChain(ctx, root, '', ctx.targets);
+  let step = chain.next();
+  while (!step.done) {
+    changed ||= g.s.ver !== mark;
+    const asked = step.value;
+    const resp = yield asked;
+    mark = g.s.ver;
+    if (asked.kind === 'chooseOption' && asked.purpose === 'optional' && resp.kind === 'options' && resp.ids[0] === 'no') declined ??= asked.player;
+    step = chain.next(resp);
+  }
+  changed ||= g.s.ver !== mark;
   if (g.s.log.length !== logLen) return;
+  if (declined && !changed) {
+    g.log(`${g.pn(declined)} chooses not to use ${ctx.sourceName}'s ability.`);
+    return;
+  }
   const what = text ? text.replace(/[.\s]+$/, '') : root.api;
   if (g.s.ver === ver) {
     g.log(`${srcRef} resolves, but nothing happens (${what}).`);
