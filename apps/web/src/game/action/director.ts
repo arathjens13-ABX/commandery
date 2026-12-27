@@ -39,6 +39,8 @@ export interface Hands {
 }
 
 const MOST_WAITING = 4;
+/** How long a finished scene still stands when it is in the way (ms). */
+const QUICK = 350;
 
 export class Director {
   show: Show;
@@ -76,7 +78,7 @@ export class Director {
     }
     this.show.speed(this.pace());
     if (this.queue.length) void this.run();
-    else if (this.isStanding && !view.combat && !this.busy) this.settle(0);
+    else if (this.isStanding && !this.busy && (!view.combat || this.covers())) this.settle(view.combat ? QUICK : 0);
   }
   private pace(): number {
     return Math.min(2.5, 1 + this.queue.length * 0.5);
@@ -101,9 +103,14 @@ export class Director {
         this.clear();
       }
       if (life !== this.life) return;
-      if (this.isStanding && !this.queue.length) this.settle(this.view.combat ? this.style.hold ?? 1500 : 0);
+      if (this.isStanding && !this.queue.length) this.settle(!this.view.combat ? 0 : this.covers() ? QUICK : this.style.hold ?? 1500);
     }
     this.busy = false;
+  }
+  /** On a phone the cards stand where a question to the player comes up, such as how to divide the damage. */
+  private covers(): boolean {
+    const p = this.view.pending;
+    return !!p?.mine && p.decision.kind !== 'priority' && this.room().phone;
   }
   private unhold(): void {
     if (this.holdTimer) clearTimeout(this.holdTimer);

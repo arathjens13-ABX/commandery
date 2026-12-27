@@ -12,12 +12,29 @@ import { elementOf, PALETTE, type Element } from './fx';
 import { EASE, mid, type Actor, type Box, type Pt } from './show';
 
 const BLUE = '#7cc0ff';
-/** More than this and the cards would be too small to read: the rest keep the board's own motion. */
-const MOST_FIGHTS = () => (innerWidth < 700 ? 2 : 3);
-const MOST_BLOCKERS = 4;
+const small = () => innerWidth < 700;
+/** Up to this many blockers stand side by side at full size and are hit one by one; more than that come as a crowd. */
+const SIDE_BY_SIDE = 4;
+const isCrowd = (f: Fight): boolean => f.blockers.length > SIDE_BY_SIDE;
+/** The most cards a crowd shows. Further blockers are counted on a label and keep the board's own motion. */
+const MOST_BLOCKERS = () => (small() ? 12 : 16);
+const MOST_FIGHTS = 6;
+/** How many card widths a fight takes up, and how many fit next to each other before the cards get too small to read. */
+const units = (f: Fight): number => (isCrowd(f) ? (small() ? 3.5 : 6) : Math.max(1, f.blockers.length));
+const GAP = 0.5;
+const room = () => (small() ? innerWidth / 84 : (innerWidth * 0.72) / 97);
 
-export const staged = <F extends Fight>(fights: F[]): F[] => [...fights].sort((a, b) => Number(isBigFight(b)) - Number(isBigFight(a))).slice(0, MOST_FIGHTS());
-const cast = (f: Fight): CardView[] => [f.attacker, ...f.blockers.slice(0, MOST_BLOCKERS)];
+/** The fights that get the stage: big ones first, as many as fit. The rest keep the board's own motion. */
+export function staged<F extends Fight>(fights: F[]): F[] {
+  let used = -GAP;
+  return [...fights].sort((a, b) => Number(isBigFight(b)) - Number(isBigFight(a))).slice(0, MOST_FIGHTS).filter((f, i) => {
+    const need = units(f) + GAP;
+    if (i && used + need > room()) return false;
+    used += need;
+    return true;
+  });
+}
+const cast = (f: Fight): CardView[] => [f.attacker, ...f.blockers.slice(0, MOST_BLOCKERS())];
 
 export function claimFight(fights: Fight[], damage: boolean): void {
   for (const f of staged(fights)) {
@@ -39,24 +56,40 @@ export function label(a: Actor, text: string, cls = ''): void {
   a.el.appendChild(l);
 }
 
-interface Spot { attacker: Pt; blockers: Pt[]; up: number }
+/** `size`: the width of the blockers' cards. */
+interface Spot { attacker: Pt; blockers: Pt[]; up: number; size: number }
 /** Attacker on one side of the middle bar, its blockers on the other; several fights stand next to each other. */
 function spots(d: Director, fights: Fight[]): { w: number; at: Spot[] } {
   const { box, top, bottom, phone } = d.room();
-  const wide = fights.map((f) => Math.max(1, Math.min(MOST_BLOCKERS, f.blockers.length)));
-  const units = wide.reduce((a, b) => a + b, 0) + (fights.length - 1) * 0.5;
-  const w = Math.min(phone ? 104 : 136, (box.w - 24) / units / 1.1, (Math.min(top - box.y, box.y + box.h - bottom) - 14) / 1.4 + 20);
+  const wide = fights.map(units);
+  const all = wide.reduce((a, b) => a + b, 0) + (fights.length - 1) * GAP;
+  const w = Math.min(phone ? 104 : 136, (box.w - 24) / all / 1.1, (Math.min(top - box.y, box.y + box.h - bottom) - 14) / 1.4 + 20);
   const h = w * 1.4;
-  let x = box.x + box.w / 2 - (units * w * 1.1) / 2;
+  let x = box.x + box.w / 2 - (all * w * 1.1) / 2;
   const at = fights.map((f, i): Spot => {
     const span = wide[i]! * w * 1.1;
     // my creatures always fight from my side of the table
     const below = f.attacker.controller === d.view.you || !f.blockers.some((b) => b.controller === d.view.you);
     const ys = { up: top - h / 2 - 2, down: bottom + h / 2 + 2 };
     const cx = x + span / 2;
-    const blockers = cast(f).slice(1).map((_, k): Pt => ({ x: x + w * 1.1 * (k + 0.5), y: below ? ys.up : ys.down }));
-    x += span + w * 0.55;
-    return { attacker: { x: cx, y: below ? ys.down : ys.up }, blockers, up: below ? -1 : 1 };
+    const up = below ? -1 : 1;
+    const n = cast(f).length - 1;
+    let size = w;
+    let blockers = Array.from({ length: n }, (_, k): Pt => ({ x: x + w * 1.1 * (k + 0.5), y: below ? ys.up : ys.down }));
+    if (isCrowd(f)) {
+      // a crowd stands closer together, in two ranks when it is large; the first blockers stand in front
+      size = w * 0.74;
+      const rear = n > 8 ? Math.floor(n / 2) : 0;
+      const front = n - rear;
+      const step = Math.min(size * 1.08, (span - size) / (front - 1));
+      const near = below ? top - size * 0.7 - 2 : bottom + size * 0.7 + 2;
+      blockers = blockers.map((_, k) => {
+        const [i, of] = k < front ? [k, front] : [k - front, rear];
+        return { x: cx + (i - (of - 1) / 2) * step, y: near + (k < front ? 0 : up * size * 0.66) };
+      });
+    }
+    x += span + w * GAP * 1.1;
+    return { attacker: { x: cx, y: below ? ys.down : ys.up }, blockers, up, size };
   });
   return { w, at };
 }
@@ -74,7 +107,7 @@ function ground(d: Director, fights: Fight[], w: number, at: Spot[]): void {
   pad.style.setProperty('--gap', `${w * 1.8}px`);
   const lights = fights.flatMap((f, i) => {
     const s = at[i]!;
-    const wide = Math.max(1, f.blockers.length) * w * 0.55 + w * 1.5;
+    const wide = units(f) * w * 0.55 + w * 1.5;
     const [a, b] = sides(f);
     const glow = (p: Pt, c: string, r: number) => `radial-gradient(ellipse ${r}px ${w * 1.15}px at ${p.x - box.x}px ${p.y - (top - w * 1.8)}px, ${c}66, ${c}22 55%, #0000)`;
     return [glow(s.attacker, PALETTE[a][0], w * 2.1), glow(d.middle(s.blockers), PALETTE[b][0], wide)];
@@ -87,7 +120,7 @@ function ground(d: Director, fights: Fight[], w: number, at: Spot[]): void {
     const [a, b] = sides(f);
     const here = (p: Pt, wide: number): Box => ({ x: p.x - wide / 2, y: p.y - w * 0.8, w: wide, h: w * 1.6 });
     d.fx.motes(here(s.attacker, w * 2.4), PALETTE[a], 1700);
-    d.fx.motes(here(d.middle(s.blockers), w * (f.blockers.length + 1.2)), PALETTE[b], 1700);
+    d.fx.motes(here(d.middle(s.blockers), w * (units(f) + 1.2)), PALETTE[b], 1700);
   });
 }
 
@@ -104,26 +137,32 @@ export async function enter(d: Director, fights: Fight[], fast = false): Promise
   await Promise.all(fights.map(async (f, i) => {
     const s = at[i]!;
     const [mine, theirs] = sides(f);
-    const actors = cast(f).map((o) => d.card(o, w));
+    const actors = cast(f).map((o, k) => d.card(o, k ? s.size : w));
+    const crowd = isCrowd(f);
+    const between = Math.min(fast ? 40 : 170, (fast ? 200 : 700) / f.blockers.length);
     for (const o of cast(f)) d.hide(o.id);
     d.standing.fights.set(f.attacker.id, actors);
     const [att, ...blk] = actors as [Actor, ...Actor[]];
+    // the rear rank lies underneath
+    if (crowd) for (const [k, b] of blk.entries()) if (s.blockers[k]!.y !== s.blockers[0]!.y) att.el.before(b.el);
     att.el.classList.add('ax-red');
     d.fx.trail(att.el, PALETTE[mine], ms * 0.9 / d.show.rate);
     void jump(att, s.attacker).then(() => { if (!d.show.over) d.fx.dust({ x: att.x, y: att.y + att.h * 0.46 }, w); });
     await d.show.wait(fast ? 60 : 220 + i * 80);
     await Promise.all(blk.map(async (b, k) => {
-      await d.show.wait(k * (fast ? 40 : 170));
+      await d.show.wait(k * between);
       b.el.classList.add('ax-blue');
       await jump(b, s.blockers[k]!);
-      label(b, 'Blocks');
+      if (!crowd) label(b, 'Blocks');
       if (d.show.over) return;
       // the shield comes down in front of the attacker, which gives way a little
       const edge = { x: b.x, y: b.y - s.up * b.h * 0.5 };
-      d.fx.ring(edge, BLUE, w * 0.95, 420, 8, 0.45);
-      d.fx.streaks(edge, [BLUE, '#ffffff', PALETTE[theirs][1]], 9, 0.6, { dir: s.up > 0 ? -Math.PI / 2 : Math.PI / 2, fan: 1.3, size: 2.6 });
+      if (!crowd || k % 3 === 0) d.fx.ring(edge, BLUE, w * 0.95, 420, 8, 0.45);
+      d.fx.streaks(edge, [BLUE, '#ffffff', PALETTE[theirs][1]], crowd ? 4 : 9, 0.6, { dir: s.up > 0 ? -Math.PI / 2 : Math.PI / 2, fan: 1.3, size: 2.6 });
       void d.show.play(att.el, [{ translate: '0 0' }, { translate: `0 ${-s.up * 9}px` }, { translate: '0 0' }], 240);
     }));
+    const more = f.blockers.length - blk.length;
+    if (more) label(blk.at(-1)!, `+${more} more`);
     label(att, f.blockers.length > 1 ? `Blocked ×${f.blockers.length}` : 'Blocked');
   }));
 }
@@ -162,10 +201,13 @@ export async function blow(d: Director, f: FightResult, big: boolean): Promise<v
   const up = Math.sign(d.middle(blk.map((b) => b.at)).y - home.y) || -1;
   for (const a of actors) label(a, '');
   const hit = blk.map((b, i) => ({ b, n: f.took[f.blockers[i]!.id] ?? 0 })).filter((x) => x.n > 0);
-  // a big attacker goes for its blockers one after the other, so it is plain who takes how much; a small one hits them all at once
-  const turns = big && hit.length > 1 ? hit.slice(0, 3).map((x, i) => (i === 2 ? hit.slice(2) : [x])) : [hit.length ? hit : blk.map((b) => ({ b, n: 0 }))];
+  // a big attacker goes for its blockers one after the other, so it is plain who takes how much;
+  // a small one hits them all at once, and so does one that is up against a crowd
+  const crowd = isCrowd(f);
+  const turns = big && !crowd && hit.length > 1 ? hit.slice(0, 3).map((x, i) => (i === 2 ? hit.slice(2) : [x])) : [hit.length ? hit : blk.map((b) => ({ b, n: 0 }))];
   for (const [i, who] of turns.entries()) {
-    const goal = d.middle(who.map((x) => x.b.at));
+    // the rank that stands closest is the one it runs into
+    const goal = { x: d.middle(who.map((x) => x.b.at)).x, y: who.reduce((y, x) => (up < 0 ? Math.max(y, x.b.y) : Math.min(y, x.b.y)), who[0]!.b.y) };
     const lean = Math.max(-16, Math.min(16, (goal.x - att.x) / 8));
     // back and up, then in
     await att.to({ x: att.x - lean, y: home.y - up * (big ? 30 : 20), s: big ? 1.2 : 1.1, rot: -lean / 2, rx: up * 16, ry: lean, lift: big ? 70 : 36 }, big ? (i ? 200 : 320) : 200, EASE.io);
@@ -178,20 +220,32 @@ export async function blow(d: Director, f: FightResult, big: boolean): Promise<v
       shove(point, big ? 460 : 240, big ? 16 : 7);
       if (big) quake(i ? 3 : 5, PALETTE[mine][1]);
     }
-    for (const x of who) if (x.n) hurt(d, x.b, x.n, up, big);
+    for (const x of who) {
+      if (!x.n) continue;
+      if (!crowd) { hurt(d, x.b, x.n, up, big); continue; }
+      // the blow runs through the crowd from where it lands
+      void show.wait(Math.hypot(x.b.x - goal.x, x.b.y - goal.y) * 0.7).then(() => {
+        if (!show.over) fx.streaks(x.b.at, PALETTE[mine], 6, 0.7);
+        hurt(d, x.b, x.n, up, false);
+      });
+    }
     // the instant of contact holds
     await show.freeze(big ? 90 : 40);
     await att.to({ x: goal.x, y: goal.y - up * att.h * 0.84, s: 1.02, rx: 0, rot: 0, lift: 20 }, 170);
   }
   // and what comes back
   const back = f.took[f.attacker.id];
+  if (crowd) await show.wait(260);
   if (back) {
     const from = blk.find((_, i) => !f.dead.includes(f.blockers[i]!.id)) ?? blk[0]!;
     const i = blk.indexOf(from);
     const at = { x: att.x, y: att.y + up * att.h * 0.34 };
     if (big) {
-      const y = from.y;
-      void from.path([{ y: y - up * 26, rx: up * 14 }, { y, rx: 0 }], [110, 240]);
+      // a crowd strikes back together
+      for (const b of crowd ? blk : [from]) {
+        const y = b.y;
+        void b.path([{ y: y - up * 26, rx: up * 14 }, { y, rx: 0 }], [110, 240]);
+      }
       await show.wait(100);
     }
     if (!show.over) fx.hit(at, -up * Math.PI / 2, elementOf(f.blockers[i]), big ? 0.75 : 0.5);
@@ -201,15 +255,15 @@ export async function blow(d: Director, f: FightResult, big: boolean): Promise<v
 }
 
 /** A card breaks along cracks that run out from the blow. Each piece keeps its part of the picture. */
-export function shatter(d: Director, a: Actor, from: Pt = a.at): void {
+export function shatter(d: Director, a: Actor, from: Pt = a.at, crowd = false): void {
   const face = a.el.querySelector<HTMLElement>(':scope > .card');
   if (!face || d.show.over) return;
   const px = Math.max(20, Math.min(80, 50 + ((from.x - a.x) / a.w) * 100));
   const py = Math.max(20, Math.min(80, 50 + ((from.y - a.y) / a.h) * 100));
-  const n = innerWidth < 700 ? 6 : 8;
+  const n = crowd ? 5 : small() ? 6 : 8;
   const cuts = Array.from({ length: n }, (_, i) => ({ a: ((i + Math.random() * 0.6 - 0.3) / n) * Math.PI * 2, r: 20 + Math.random() * 14 }));
   const p = (an: number, r: number) => `${px + Math.cos(an) * r}% ${py + Math.sin(an) * r}%`;
-  for (let i = 0; i < n; i++) for (const outer of [false, true]) {
+  for (let i = 0; i < n; i++) for (const outer of crowd ? [true] : [false, true]) {
     const c = cuts[i]!;
     const e = { ...cuts[(i + 1) % n]! };
     if (i === n - 1) e.a += Math.PI * 2;
@@ -220,7 +274,7 @@ export function shatter(d: Director, a: Actor, from: Pt = a.at): void {
     bit.appendChild(part);
     bit.style.width = `${a.w}px`;
     bit.style.height = `${a.h}px`;
-    bit.style.clipPath = `polygon(${(outer ? [p(c.a, c.r), p(c.a, 170), p(m, 190), p(e.a, 170), p(e.a, e.r)] : [`${px}% ${py}%`, p(c.a, c.r), p(e.a, e.r)]).join(',')})`;
+    bit.style.clipPath = `polygon(${(outer ? [crowd ? `${px}% ${py}%` : p(c.a, c.r), p(c.a, 170), p(m, 190), p(e.a, 170), ...(crowd ? [] : [p(e.a, e.r)])] : [`${px}% ${py}%`, p(c.a, c.r), p(e.a, e.r)]).join(',')})`;
     bit.style.transformOrigin = `${px + Math.cos(m) * (outer ? 45 : 14)}% ${py + Math.sin(m) * (outer ? 45 : 14)}%`;
     const v = (outer ? 1 : 1.6) * (0.6 + Math.random() * 0.7);
     const go = { x: Math.cos(m) * 80 * v, y: Math.sin(m) * 70 * v };
@@ -235,10 +289,10 @@ export function shatter(d: Director, a: Actor, from: Pt = a.at): void {
 }
 
 /** A card that is gone leaves its light behind, which is drawn into the pile it went to. */
-async function toPile(d: Director, at: Pt, o: CardView, dest: Exit['dest'], colors: readonly string[]): Promise<void> {
+async function toPile(d: Director, at: Pt, o: CardView, dest: Exit['dest'], colors: readonly string[], n = 12): Promise<void> {
   const pile = o.isToken ? null : d.pile({ owner: o.owner, dest });
   if (!pile || d.show.over) return d.show.wait(200);
-  d.fx.wisps(at, mid(pile), colors, 12, 560);
+  d.fx.wisps(at, mid(pile), colors, n, 560);
   await d.show.wait(560);
   if (!d.show.over) d.fx.ring(mid(pile), colors[1]!, Math.max(30, pile.w), 360, 4);
 }
@@ -258,10 +312,10 @@ export async function after(d: Director, f: FightResult): Promise<void> {
     }
     a.el.classList.add('ax-dead');
     void d.show.play(a.el, [{ translate: '0 0' }, { translate: '-4px 2px' }, { translate: '4px -2px' }, { translate: '-3px -1px' }, { translate: '0 0' }], 260);
-    await d.show.wait(280 + dead.indexOf(a) * 130);
+    await d.show.wait(280 + dead.indexOf(a) * Math.min(130, 500 / dead.length));
     const killer = i ? mine : theirs;
     if (!d.show.over) {
-      shatter(d, a, { x: a.x, y: a.y + (i ? 1 : -1) * (Math.sign(actors[0]!.y - (actors[1]?.y ?? 0)) || 1) * a.h * 0.25 });
+      shatter(d, a, { x: a.x, y: a.y + (i ? 1 : -1) * (Math.sign(actors[0]!.y - (actors[1]?.y ?? 0)) || 1) * a.h * 0.25 }, dead.length > SIDE_BY_SIDE);
       d.fx.streaks(a.at, ['#ffffff', PALETTE[killer][2]], 14, 0.9);
       d.fx.smoke(a.at, 5, a.w * 0.3);
     }
@@ -269,7 +323,7 @@ export async function after(d: Director, f: FightResult): Promise<void> {
     const at = a.at;
     d.remove(a.el);
     await d.show.wait(240);
-    await toPile(d, at, o, 'graveyard', PALETTE[elementOf(o)]);
+    await toPile(d, at, o, 'graveyard', PALETTE[elementOf(o)], dead.length > SIDE_BY_SIDE ? 4 : 12);
   }));
   d.standing.fights.delete(f.attacker.id);
 }
@@ -305,13 +359,13 @@ export const FLIGHT = 560;
 export async function spellTakes(d: Director, b: Parameters<NonNullable<StyleScenes['removal']>>[1]): Promise<void> {
   const { show, fx } = d;
   const from = d.before.get(`stack:${b.spell.id}`) ?? d.seat(b.spell.controller);
-  const small = d.room().phone;
-  const w = small ? 92 : 112;
+  const phone = d.room().phone;
+  const w = phone ? 92 : 112;
   const kind = elementOf(b.card);
   const c = PALETTE[kind];
   // the victims come up off the table, so everybody sees who it is
   const victims = b.victims.map((o) => {
-    const a = d.card(o, small ? 84 : 104, d.before.get(o.id) ?? d.seat(o.controller));
+    const a = d.card(o, phone ? 84 : 104, d.before.get(o.id) ?? d.seat(o.controller));
     a.el.classList.add('ax-red');
     const half = a.w * 0.6;
     void a.to({ x: Math.min(Math.max(a.x, half), innerWidth - half), s: 1, rot: 0, lift: 34 }, 300, EASE.back);
@@ -389,9 +443,9 @@ export async function strike(d: Director, b: Parameters<NonNullable<StyleScenes[
     const r = face(s.player)?.getBoundingClientRect();
     if (!r?.width) { for (const h of s.hits) land(h.attacker.id); continue; }
     const goal = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
-    const small = d.room().phone;
+    const phone = d.room().phone;
     const big = isBigStrike(s);
-    const w = small ? 84 : big && s.hits.length === 1 ? 132 : 108;
+    const w = phone ? 84 : big && s.hits.length === 1 ? 132 : 108;
     await Promise.all(s.hits.slice(0, MOST_STRIKERS).map(async (h, i, l) => {
       const o = h.attacker;
       const el = elementOf(o);
@@ -413,7 +467,7 @@ export async function strike(d: Director, b: Parameters<NonNullable<StyleScenes[
       }
       land(o.id);
       // beside the life total, so the total stays readable while it drops
-      if (!show.over) show.number({ x: goal.x + (goal.x > 150 ? -1 : 1) * (small ? 58 : 78), y: goal.y + i * (small ? 22 : 32) }, `−${h.amount}`, h.amount >= 5 ? 'hit-num-huge' : '');
+      if (!show.over) show.number({ x: goal.x + (goal.x > 150 ? -1 : 1) * (phone ? 58 : 78), y: goal.y + i * (phone ? 22 : 32) }, `−${h.amount}`, h.amount >= 5 ? 'hit-num-huge' : '');
       if (l.length === 1 || last) await show.freeze(s.life <= 0 ? 200 : big ? 90 : 40);
       await a.to({ x: a.x - Math.cos(dir) * 80, y: a.y - Math.sin(dir) * 80, s: 1, rot: 0, rx: 0, lift: 40 }, 180);
       await goHome(d, a, o);

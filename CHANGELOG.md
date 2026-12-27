@@ -27,6 +27,7 @@ _Next: owner go-live on a host (see docs/DEPLOY.md), then the next improvement l
 - **The field** is lit in the colours of the creatures fighting.
 - **Cards that die** break into pieces, and what is left flies to the graveyard. An exiled card dissolves in light, a returned one spins home.
 - **Attacks nobody blocks** have their own scene: the creature leaps at the player, and the life total drops as it lands.
+- **Large blocks:** every blocker comes to the fight, in two ranks when there are many (16 cards on a computer, 12 on a phone, the rest as "+4 more"), and they strike back together. Up to six fights show side by side; it was three. On a phone the cards make way when you have to divide damage.
 - Cards that fight, Match broadcast and the small fights of most other styles gain from it too.
 
 ### Effects on one player's cards stay with that player

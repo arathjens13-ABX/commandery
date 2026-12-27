@@ -12,7 +12,7 @@ const mix: StyleScenes = {
   ...cards,
   async damage(d, b) {
     const fights = staged(b.fights);
-    const big = fights.length === 1 && isBigFight(fights[0]!) && !d.room().phone;
+    const big = fights.length === 1 && isBigFight(fights[0]!) && fights[0]!.blockers.length <= 4 && !d.room().phone;
     if (!big) return cards.damage(d, b);
     const f = fights[0]!;
     if (!d.standing.fights.has(f.attacker.id)) {

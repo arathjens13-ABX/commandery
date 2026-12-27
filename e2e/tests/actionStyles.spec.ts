@@ -54,6 +54,28 @@ for (const [style, phone] of [['mix', false], ['mix', true], ['lane', false], ['
   });
 }
 
+for (const phone of [false, true]) {
+  test(`every creature of a large block comes to the fight${phone ? ' on a phone' : ''}`, async ({ browser, baseURL }) => {
+    const { attacker, blocker, ask } = await attacked(baseURL!, 9);
+    const { page, errors } = await open(browser, baseURL!, attacker, phone ? devices['Pixel 7'] : { viewport: { width: 1440, height: 900 } }, (p) => setStyle(p, 'mix'));
+    await expect(page.locator(phone ? '.nx-bar' : '.nx-now')).toContainText(/You attack .+ with Beast/);
+    const label = page.waitForFunction(() => [...document.querySelectorAll('.ax-label')].some((e) => e.textContent === 'Blocked ×9') && document.querySelectorAll('.ax-card.ax-blue').length);
+    await send(blocker, { type: 'respond', decisionId: ask.id, response: { kind: 'blockers', blocks: bodies(blocker.view()!, blocker.view()!.you!).map((b) => ({ blocker: b, attacker: ask.attackers[0]! })) } });
+    expect(await (await label).jsonValue()).toBe(9);
+    // 4 damage among nine Bears is the attacker's to divide, and the show leaves the question free to answer
+    const confirm = page.getByRole('button', { name: 'Confirm', exact: true });
+    await expect(confirm).toBeVisible();
+    // on a phone the cards make way for it by themselves
+    if (phone) await expect(page.locator('.ax-card')).toHaveCount(0, { timeout: 1400 });
+    await confirm.click();
+    await expect(page.locator(phone ? '.nx-bar' : '.nx-now')).toContainText(phone ? 'second main phase' : /Bear ×2.* died/);
+    await clean(page);
+    expect(errors).toEqual([]);
+    attacker.close(); blocker.close();
+    await page.close();
+  });
+}
+
 test('No animations explains with lines and words only', async ({ browser, baseURL }) => {
   const { attacker, blocker, ask } = await attacked(baseURL!);
   const { page, errors } = await open(browser, baseURL!, attacker, { viewport: { width: 1440, height: 900 } }, (p) => setStyle(p, 'none'));
