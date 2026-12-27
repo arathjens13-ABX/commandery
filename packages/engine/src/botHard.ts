@@ -5,6 +5,7 @@
 import type { Decision, DecisionResponse, ObjectId, PlayerId, ScriptAbility, TargetRef } from '@commandery/shared';
 import { FORMATS } from '@commandery/shared';
 import { chainOf, svarAbility } from './abilities.js';
+import { castObject } from './prepared.js';
 import { activatedAbilities, manaSources } from './cast.js';
 import { chars } from './characteristics.js';
 import { canBlock } from './combat.js';
@@ -303,7 +304,8 @@ export function hardAction(v: View, d: D<'priority'>, ok: (a: Action) => boolean
     const atMine = Object.values(top.targets).flat().some((t) => (t.kind === 'player' ? t.id === me : s.objects[t.id]?.controller === me && cardWorth(g, t.id) >= 4));
     const sweep = c.abilities.some((a) => /^(DestroyAll|DamageAll|ChangeZoneAll)$/.test(a.api)) && boardWorth(g, me, (x) => isCreature(g, x)) >= 8;
     if (!atMine && !sweep && c.cmc < 5 && !o.commanderKey) return null;
-    return acts.filter((a) => a.type === 'cast' && !!s.objects[a.card] && counterTarget(s.objects[a.card], g)).sort((a, b) => cmcOf(g, (a as { card: ObjectId }).card) - cmcOf(g, (b as { card: ObjectId }).card))[0] ?? null;
+    const counters = acts.flatMap((a) => { const card = a.type === 'cast' ? castObject(g, a) : undefined; return card && counterTarget(card, g) ? [{ a, cmc: chars(g, card).cmc }] : []; });
+    return counters.sort((a, b) => a.cmc - b.cmc)[0]?.a ?? null;
   }
   const land = acts.filter((a) => a.type === 'playLand' && !(s.objects[a.card] && wastedLand(g, me, s.objects[a.card])));
   const mana = manaAvailable(g, me);
@@ -311,7 +313,7 @@ export function hardAction(v: View, d: D<'priority'>, ok: (a: Action) => boolean
   const perCard = new Map<ObjectId, number>();
   for (const a of acts) {
     if (a.type !== 'cast') continue;
-    const o = s.objects[a.card];
+    const o = castObject(g, a);
     if (!o || counterTarget(o, g)) continue;
     const c = chars(g, o);
     const inst = c.types.includes('instant') || c.keywords.includes('Flash');
@@ -325,7 +327,7 @@ export function hardAction(v: View, d: D<'priority'>, ok: (a: Action) => boolean
       if (!now && s.step !== 'end') continue;
     }
     let val = castValue(v, o, x);
-    if (a.alt && a.alt !== 'commander') val -= 0.5; // the printed way unless the other one is what we can afford
+    if (a.alt && a.alt !== 'commander' && a.alt !== 'prepared') val -= 0.5; // the printed way unless the other one is what we can afford
     const ramp = c.abilities.some((ab) => ab.api === 'Mana' && ab.kind === 'AB');
     const prev = perCard.get(a.card);
     if (prev !== undefined) { const p = cands[prev]; if (val - cost * 0.3 > p.val - p.cost * 0.3) cands[prev] = { a, cost: cost + x, val, ramp }; continue; }

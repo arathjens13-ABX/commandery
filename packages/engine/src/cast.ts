@@ -16,6 +16,7 @@ import { cantPayLife, parseCosts, canPayParts, payParts, isSummoningSick, type P
 import { solveCost, type SolverSource } from './manaSolver.js';
 import { getStatic, getEffect, getKeyword, keywordName, keywordArg } from './registry.js';
 import { castSpecial } from './effects/play.js';
+import { preparedCard } from './prepared.js';
 import { ctxFor, runChain, describe } from './resolve.js';
 import { auraTargetAbility, collectNeeds, chooseTargetsFor, announceTargets } from './targeting.js';
 import type { CostStrike } from './statics/costs.js';
@@ -1510,7 +1511,8 @@ export function legalActions(g: G, player: PlayerId): ActionAux[] {
   }
   const castable = [...new Set([...g.inZone('hand', player), ...g.inZone('command', player), ...g.inZone('graveyard', player), ...g.inZone('exile', player).filter((o) => o.onAdventure || o.foretoldTurn !== undefined || o.special?.plotted !== undefined || o.special?.warpedTurn !== undefined), ...granted])];
   const splitSecond = splitSecondActive(g);
-  for (const o of splitSecond ? [] : castable) {
+  /** `from`: the prepared creature this spell belongs to; the action is offered on it */
+  const offerCasts = (o: GameObject, from?: GameObject): void => {
     const opts = signatureWaits(g, player, o) ? [] : castOptionsFor(g, player, o);
     for (let oi = 0; oi < opts.length; oi++) {
       const opt = opts[oi];
@@ -1544,11 +1546,12 @@ export function legalActions(g: G, player: PlayerId): ActionAux[] {
       const label = opt.commander ? `Cast ${opt.label} from command zone` : `Cast ${opt.label}`;
       const cost = slotsToText(slots0) + (opt.hasX ? ' + X' : '');
       out.push({
-        kind: 'cast', objId: o.id, faceIndex: opt.faceIndex, alt: opt.alt, optionKey: oi,
-        action: { id: id(), type: 'cast', card: o.id, faceIndex: opt.faceIndex, alt: opt.alt ?? (opt.commander ? 'commander' : undefined), label, costText: cost + (tax ? ` (incl. {${tax}} tax)` : '') },
+        kind: 'cast', objId: from?.id ?? o.id, faceIndex: opt.faceIndex, alt: opt.alt, optionKey: oi,
+        action: { id: id(), type: 'cast', card: from?.id ?? o.id, faceIndex: opt.faceIndex, alt: opt.alt ?? (opt.commander ? 'commander' : undefined), label, costText: cost + (tax ? ` (incl. {${tax}} tax)` : '') },
       });
     }
-  }
+  };
+  if (!splitSecond) for (const o of castable) offerCasts(o);
   // activated abilities on battlefield (and hand/graveyard via ActivationZone)
   // "Any player may activate this ability" / "Only your opponents may activate" (Activator$: Xantcha, Oft-Nabbed Goat)
   const othersWithActivator = g.inZone('battlefield').filter((o) => o.controller !== player && !o.phasedOut && activatedAbilities(chars(g, o)).some((a) => a.params.Activator));
@@ -1595,6 +1598,17 @@ export function legalActions(g: G, player: PlayerId): ActionAux[] {
   }
   void p;
   out.push(...effectAbilityActions(g, player, id));
+  // the spells of prepared creatures: each is a copy in exile, cast like any other spell
+  if (!splitSecond) for (const o of g.battlefieldOf(player)) {
+    const copy = o.special?.prepared && !o.phasedOut ? preparedCard(g, o, player) : null;
+    if (!copy) continue;
+    s.objects[copy.id] = copy;
+    forcedPlay.objId = copy.id; forcedPlay.free = false; forcedPlay.alt = 'prepared';
+    try { offerCasts(copy, o); } finally {
+      forcedPlay.objId = null; forcedPlay.alt = undefined;
+      delete s.objects[copy.id]; g.charCache.delete(copy.id);
+    }
+  }
   // last, so the ids of every other action stay as they were
   const group = topStackGroup(s.stack).length;
   if (group > 1) out.push({ kind: 'pass', until: 'groupResolves', action: { id: id(), type: 'pass', label: `Let all ${group} resolve`, until: 'groupResolves', count: group } });
@@ -1811,6 +1825,30 @@ export function canActivate(g: G, player: PlayerId, o: GameObject, c: Chars, ab:
 // ---------------------------------------------------------------------------------------------------------------
 // Playing a land
 // ---------------------------------------------------------------------------------------------------------------
+/** Cast the spell of a prepared creature: a copy of it is created in exile and cast from there, and the creature is no longer prepared. */
+export function* castPrepared(g: G, player: PlayerId, objId: ObjectId): Gen<boolean> {
+  const src = g.obj(objId);
+  const spell = src && src.controller === player ? preparedCard(g, src, player) : null;
+  if (!spell) return false;
+  const copy = newObject(g, { owner: player, controller: player, zone: 'exile', cardId: spell.cardId, faceIndex: spell.faceIndex });
+  g.s.lists[player].exile.push(copy.id);
+  g.touch();
+  const ok = yield* castSpecial(g, player, copy, { alt: 'prepared' });
+  if (!ok) {
+    g.s.lists[player].exile = g.s.lists[player].exile.filter((x) => x !== copy.id);
+    delete g.s.objects[copy.id];
+    g.touch();
+    return false;
+  }
+  // a copy of a card, so it goes nowhere once it has left the stack
+  const item = [...g.s.stack].reverse().find((it) => it.kind === 'spell' && it.alt === 'prepared' && it.controller === player);
+  if (item) { item.isCopy = true; const so = g.obj(item.id); if (so) so.isToken = true; }
+  const now = g.obj(objId); // it may have been sacrificed to pay for the spell
+  if (now?.special?.prepared) { delete now.special.prepared; g.log(`${g.r(now)} is no longer prepared.`); }
+  g.touch();
+  return true;
+}
+
 export function* playLand(g: G, player: PlayerId, objId: ObjectId, faceIndex: number): Gen<void> {
   const o = g.mustObj(objId);
   const name = g.def(o)?.faces[faceIndex]?.name ?? g.nameOf(o);
@@ -2476,22 +2514,6 @@ export function* activateAbility(g: G, player: PlayerId, objId: ObjectId, abIdx:
     const gy = g.s.lists[player].graveyard;
     const cyc = gy[gy.length - 1];
     emit(g, { type: 'Cycled', card: cyc, player });
-  }
-  // Prepared (SOS): "you may cast a copy of its spell. Doing so unprepares it." The copy is made in exile and cast from there.
-  if (ab.api === 'CastPrepared') {
-    const d = g.def(obj);
-    const fi = d ? d.faces.length - 1 : 0;
-    const f = d?.faces[fi];
-    if (!f || !obj.special?.prepared) return fail();
-    const copy = newObject(g, { owner: player, controller: player, zone: 'exile', cardId: obj.cardId, faceIndex: fi });
-    g.s.lists[player].exile.push(copy.id);
-    const before = g.s.stack.length;
-    const cost = (f.manaCost ?? '').replace(/\{([^}]+)\}/g, ' $1').trim() || '0';
-    const ok = yield* castSpecial(g, player, copy, { cost, alt: 'prepared' });
-    const item = g.s.stack.length > before ? g.s.stack[g.s.stack.length - 1] : undefined;
-    if (ok && item) { item.isCopy = true; const so = g.obj(item.id); if (so) so.isToken = true; delete obj.special.prepared; g.log(`${g.r(obj)} is no longer prepared.`); g.touch(); return true; }
-    if (g.s.objects[copy.id]?.zone === 'exile') { g.s.lists[player].exile = g.s.lists[player].exile.filter((x) => x !== copy.id); delete g.s.objects[copy.id]; g.touch(); }
-    return fail();
   }
   // Unlocking a Room's door is a special action (709.5g): it doesn't use the stack
   if (ab.api === 'UnlockDoor') {

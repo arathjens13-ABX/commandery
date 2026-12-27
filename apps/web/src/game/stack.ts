@@ -8,7 +8,7 @@ export interface PermGroup {
 }
 
 type PermObj = Pick<CardView, 'id' | 'tapped' | 'summoningSick' | 'faceDown' | 'damage' | 'counters' | 'attachments' | 'isToken' | 'isCommander'> &
-  Partial<Pick<CardView, 'name' | 'cardId' | 'tokenScript' | 'power' | 'toughness' | 'phasedOut' | 'attacking' | 'blocking' | 'blockedBy' | 'typeLine' | 'loyalty' | 'faceIndex' | 'colors' | 'chosenTypes'>>;
+  Partial<Pick<CardView, 'name' | 'cardId' | 'tokenScript' | 'power' | 'toughness' | 'phasedOut' | 'attacking' | 'blocking' | 'blockedBy' | 'typeLine' | 'loyalty' | 'faceIndex' | 'colors' | 'chosenTypes' | 'prepared'>>;
 
 /**
  * Group interchangeable permanents. Two permanents share a group when everything a player can see or act on is equal:
@@ -45,6 +45,7 @@ export function groupPermanents<T extends PermObj>(ids: ObjectId[], objs: Record
         o.attacking ? `${o.attacking.kind}:${o.attacking.id}` : '',
         (o.blocking ?? []).join('+'),
         (o.chosenTypes ?? []).join('+'),
+        o.prepared?.name ?? '',
         extra ? extra(id) : '',
       ].join('|');
     }

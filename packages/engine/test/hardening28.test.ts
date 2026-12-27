@@ -201,7 +201,7 @@ describe('batch 32 prepare', () => {
     (game.g.s.objects[br].special ??= {}).prepared = true; game.g.touch();
     addMana(game, me, { B: 1 }); game.refreshPending();
     const hand = game.g.s.lists[opp].hand.length;
-    act(game, (a) => a.type === 'activate' && a.card === br, targetIs({ kind: 'player', id: opp }));
+    act(game, (a) => a.type === 'cast' && a.card === br, targetIs({ kind: 'player', id: opp }));
     expect(game.g.s.lists[opp].hand.length).toBe(hand + 3);
     expect(game.g.s.objects[br].special?.prepared).toBeFalsy();
     expect(namesIn(game, 'graveyard', me)).not.toContain('Ancestral Craving');

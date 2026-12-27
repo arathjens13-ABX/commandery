@@ -72,6 +72,8 @@ export interface CardView {
   counters: Record<string, number>;
   /** Suspected (701.60): has menace and can't block. */
   suspected?: boolean;
+  /** Prepared: its controller may cast a copy of this spell, once. */
+  prepared?: { name: string; manaCost: string; typeLine: string; text: string };
   keywords: string[]; // current keyword abilities, e.g. ["Flying","Deathtouch"]
   /** Current rules text (may differ from printed when animated / abilities removed). */
   text?: string;

@@ -29,7 +29,9 @@ function cardTags(o: CardView): { tag: string; id: TermId; name: string; note?: 
     const says = symbolWords(readableKeyword(k.full) ?? name);
     return { tag: k.tag, id, name, ...(id !== 'ring' && says.toLowerCase() !== name.toLowerCase() ? { note: `Here: ${says}.` } : {}) };
   });
-  return o.suspected ? [{ tag: 'SUS', id: 'suspected', name: 'Suspected' }, ...out] : out;
+  if (o.suspected) out.unshift({ tag: 'SUS', id: 'suspected', name: 'Suspected' });
+  if (o.prepared) out.unshift({ tag: 'PREP', id: 'prepared', name: 'Prepared', note: `Its spell: ${o.prepared.name}, ${symbolWords(o.prepared.manaCost)}.` });
+  return out;
 }
 
 export function CounterBadges({ counters }: { counters: Record<string, number> }) {

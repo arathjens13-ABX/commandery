@@ -13,6 +13,7 @@ import { actorFor } from './ops.js';
 import { keywordName } from './registry.js';
 import { chosenTypes } from './chosenType.js';
 import { lingeringView } from './lingering.js';
+import { preparedFace } from './prepared.js';
 import { commanderCast, commanderLocked } from './cast.js';
 
 const supportCache = new Map<string, 'full' | 'partial' | 'manual'>();
@@ -112,6 +113,8 @@ function cardView(g: G, viewer: PlayerId | null, o: GameObject, known: boolean):
     if (bl) base.blocking = [...bl];
   }
   if (o.special?.suspected && o.zone === 'battlefield' && c.types.includes('creature')) base.suspected = true;
+  const spell = preparedFace(g, o);
+  if (spell) base.prepared = { name: spell.name, manaCost: spell.manaCost ?? '', typeLine: [spell.types.supertypes, spell.types.cardTypes].flat().join(' ') + (spell.types.subtypes.length ? ` — ${spell.types.subtypes.join(' ')}` : ''), text: spell.oracle };
   const sup = supportOf(g, o);
   if (sup) base.support = sup;
   const picked = chosenTypes(g, o, viewer);

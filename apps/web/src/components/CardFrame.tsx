@@ -1,4 +1,5 @@
 // Card rendering: Scryfall image when available, otherwise a text-mode frame.
+import { symbolWords } from '../lib/mana';
 import { readableKeywords } from '../game/forgeText';
 import type { CSSProperties } from 'react';
 import type { CardView, ClientCard, ClientToken, SupportLevel } from '@commandery/shared';
@@ -94,8 +95,9 @@ export function displayFromView(o: CardView, card?: ClientCard, token?: ClientTo
   const kws = readableKeywords(o.keywords);
   if (kws.length) notes.push('Keywords: ' + kws.join(', '));
   if (o.suspected) notes.push('Suspected');
+  if (o.prepared) notes.push(`Prepared: ${o.prepared.name} can be cast for ${symbolWords(o.prepared.manaCost)}`);
   const sick = o.summoningSick && o.zone === 'battlefield' && o.types?.includes('creature');
-  const words = [...new Set([...(o.suspected ? ['suspected' as const] : []), ...(sick ? ['sick' as const] : []), ...(/\bemblem\b/i.test(`${o.name} ${o.typeLine}`) ? ['emblem' as const] : []), ...sortedCounters(o.counters).map(([k]) => counterTerm(k)), ...o.keywords.flatMap((k) => keywordTerm(k) ?? [])])];
+  const words = [...new Set([...(o.suspected ? ['suspected' as const] : []), ...(o.prepared ? ['prepared' as const] : []), ...(sick ? ['sick' as const] : []), ...(/\bemblem\b/i.test(`${o.name} ${o.typeLine}`) ? ['emblem' as const] : []), ...sortedCounters(o.counters).map(([k]) => counterTerm(k)), ...o.keywords.flatMap((k) => keywordTerm(k) ?? [])])];
   return {
     key: o.id,
     name: o.name ?? face?.name ?? token?.name ?? 'Unknown',

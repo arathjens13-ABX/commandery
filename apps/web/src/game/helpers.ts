@@ -255,7 +255,8 @@ export function passActions(actions: LegalAction[]): { plain?: LegalAction; stac
 export function cardsStillPlayable(view: GameView, actions: LegalAction[]): string[] {
   const top = view.stack[view.stack.length - 1];
   if (top && top.controller === view.you) return [];
-  const ids = new Set<ObjectId>();
-  for (const a of actions) if (a.type === 'playLand' || (a.type === 'cast' && a.affordable !== false)) ids.add(a.card);
-  return [...new Set([...ids].map((id) => objName(view, id)))];
+  const names = new Set<string>();
+  // (the spell of a prepared creature is offered on the creature)
+  for (const a of actions) if (a.type === 'playLand' || (a.type === 'cast' && a.affordable !== false)) names.add((a.type === 'cast' && a.alt === 'prepared' && view.objects[a.card]?.prepared?.name) || objName(view, a.card));
+  return [...names];
 }

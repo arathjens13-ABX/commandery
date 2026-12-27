@@ -7,6 +7,7 @@ import { speedOnLifeLoss } from './speed.js';
 import { scatterMerged } from './mutate.js';
 import type { GameObject, GameEvent, LKI, TokenArt } from './state.js';
 import type { Gen } from './util.js';
+import { prepareSpellOf } from './prepared.js';
 import { chars, hasKeyword, type Chars } from './characteristics.js';
 import { emit } from './events.js';
 import { applyReplacements } from './replace.js';
@@ -149,7 +150,7 @@ export function* moveObject(g: G, id: ObjectId, to: ZoneName, opts: MoveOpts = {
   if (old.signatureKey && dest !== 'stack') dest = 'command';
   // an Equipment that leaves the battlefield stops being attached first, while it can still see that happen
   if (from === 'battlefield' && dest !== 'battlefield' && old.attachedTo !== undefined && g.s.objects[old.attachedTo]) unattached(g, old, old.attachedTo as ObjectId);
-  const evx = (ev.extra ?? {}) as { tapped?: boolean; counters?: Record<string, number>; faceDown?: boolean; shuffleIn?: boolean; remember?: string[]; exiledWith?: ObjectId };
+  const evx = (ev.extra ?? {}) as { tapped?: boolean; counters?: Record<string, number>; faceDown?: boolean; shuffleIn?: boolean; remember?: string[]; exiledWith?: ObjectId; prepared?: boolean };
   // read off the permanent as it would exist on the battlefield (614.12), so Rhythm of the Wild's granted riot counts
   let riotHaste = 0;
   if (dest === 'battlefield' && from !== 'battlefield' && !opts.raw && !opts.faceDown) {
@@ -172,6 +173,7 @@ export function* moveObject(g: G, id: ObjectId, to: ZoneName, opts: MoveOpts = {
   }
   const moved = finishMove(g, old, lki, from, dest, { ...opts, attachTo, tapped: evx.tapped ?? opts.tapped, counters: evx.counters ?? opts.counters });
   if (moved && typeof (evx as Record<string, unknown>).devoured === 'number') (moved.special ??= {}).devoured = (evx as Record<string, unknown>).devoured as number;
+  if (moved && dest === 'battlefield' && evx.prepared) entersPrepared(g, moved);
   const exiler = evx.exiledWith ? g.obj(evx.exiledWith) : undefined;
   if (moved && dest === 'exile' && exiler?.zone === 'battlefield' && !(exiler.linked ??= []).includes(moved.id)) { exiler.linked.push(moved.id); g.touch(); }
   if (moved && dest === 'battlefield' && evx.remember) { moved.remembered = [...evx.remember]; g.touch(); }
@@ -199,7 +201,7 @@ export function* moveObject(g: G, id: ObjectId, to: ZoneName, opts: MoveOpts = {
   return moved;
 }
 
-type Entering = { tapped?: boolean; counters?: Record<string, number> };
+type Entering = { tapped?: boolean; prepared?: boolean; counters?: Record<string, number> };
 /** Riot (702.136): "You may have this permanent enter with an additional +1/+1 counter. If you don't, it gains haste." Returns how often haste was picked. */
 function* riotChoices(g: G, o: GameObject, ctl: PlayerId, keywords: string[], x: Entering): Gen<number> {
   let haste = 0;
@@ -256,6 +258,15 @@ export function* chooseAuraHost(g: G, o: GameObject, controller: PlayerId, faceI
   if (hosts.length === 1) return hosts[0].id;
   const resp = yield { kind: 'chooseCards', purpose: 'other', player: controller, sourceId: o.id, prompt, from: hosts.map((x) => x.id), min: 1, max: 1, cancellable: false };
   return (resp.kind === 'cards' && resp.cards[0]) || hosts[0].id;
+}
+
+/** "This creature enters prepared" (a copy of something without a prepare spell doesn't). */
+function entersPrepared(g: G, o: GameObject): void {
+  const spell = prepareSpellOf(g, o);
+  if (!spell) return;
+  (o.special ??= {}).prepared = spell;
+  g.log(`${g.r(o)} enters prepared.`);
+  g.touch();
 }
 
 /** The characteristics an object would have as it enters the battlefield under `controller` (614.12): a probe copy is
@@ -405,6 +416,7 @@ export function* createToken(g: G, face: CardFace, script: string, controller: P
   g.touch();
   for (const ct of Object.keys(o.counters)) if (queryStatic(g, 'CantPutCounter', o, { counter: ct })) { delete o.counters[ct]; g.touch(); }
   if (riotHaste > 0) giveRiotHaste(g, o);
+  if (x.prepared) entersPrepared(g, o);
   const ch = chars(g, o);
   g.s.turnInfo.entered.push({ id: o.id, owner: o.owner, controller, types: ch.types, from: 'stack', to: 'battlefield', cardId: null });
   emit(g, { type: 'ChangesZone', card: o.id, from: undefined, to: 'battlefield', player: controller });
