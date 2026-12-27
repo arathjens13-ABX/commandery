@@ -78,7 +78,7 @@ on('CastSaSource', (fc, o) => fc.selfIds.includes(o.id));
 
 // ---- state ----
 on('harnessed', (_fc, o) => !!o.special?.harnessed);
-on('prepared', (_fc, o) => !!o.special?.prepared);
+on('prepared', (_fc, o) => !!o.special?.prepared || (o.zone === 'stack' && o.cast?.alt === 'prepared'));
 on('IsUnearthed', (_fc, o) => !!o.unearthed);
 on('noName', (fc, o) => !charsOf(fc, o).name);
 on('isCastFaceDown', (_fc, o) => o.faceDown && o.zone === 'stack');

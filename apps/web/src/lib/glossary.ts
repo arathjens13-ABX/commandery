@@ -145,6 +145,7 @@ const TERMS = {
   inEffect: { title: 'In effect', text: 'Everything that is changing the game right now: effects that last, things about to happen, and what the cards in play do to the table.' },
   sick: { title: 'Summoning sick', text: 'It is new here: it cannot attack or use abilities that tap it until its controller starts a turn with it. It can block. Haste ignores this.' },
   suspected: { title: 'Suspected', text: 'It has menace, so it takes two or more creatures to block it, and it cannot block.' },
+  prepared: { title: 'Prepared', text: 'Its controller may cast a copy of the spell printed on it, for that spell\'s cost and at the usual time for such a spell. Then it is no longer prepared.' },
   goaded: { title: 'Goaded', text: 'It must attack each turn if it can, and it must attack someone other than the player who goaded it if it can.' },
   // ---- the steps of a turn ----
   'step-untap': { title: 'Untap', text: 'Your tapped cards turn upright again. Nobody can act here.' },
@@ -193,7 +194,7 @@ export const GAME_WORDS: { title: string; ids: TermId[] }[] = [
   { title: 'Commanders', ids: ['commandZone', 'commanderTax', 'commanderDamage', 'signatureSpell', 'colorIdentity'] },
   { title: 'The steps of a turn', ids: (['untap', 'upkeep', 'draw', 'main1', 'beginCombat', 'declareAttackers', 'declareBlockers', 'firstStrikeDamage', 'combatDamage', 'endCombat', 'main2', 'end', 'cleanup'] as const).map(stepTerm) },
   { title: 'On a player', ids: [...['poison', 'rad', 'energy', 'experience', 'ticket'].map(counterTerm), 'monarch', 'initiative', 'dungeon', 'cityBlessing', 'ring', 'speed', 'emblem', 'threshold', 'delirium'] },
-  { title: 'On a card', ids: ['sick', 'goaded', 'suspected', ...['P1P1', 'M1M1', ...Object.keys(COUNTERS).filter((k) => !['poison', 'rad', 'energy', 'experience', 'ticket'].includes(k))].map(counterTerm)] },
+  { title: 'On a card', ids: ['sick', 'goaded', 'suspected', 'prepared', ...['P1P1', 'M1M1', ...Object.keys(COUNTERS).filter((k) => !['poison', 'rad', 'energy', 'experience', 'ticket'].includes(k))].map(counterTerm)] },
   { title: 'Keywords', ids: Object.keys(KEYWORDS).map((k): TermId => `keyword-${k}`) },
   { title: 'The whole table', ids: ['inEffect', 'day', 'night', ...GAME_VARIANTS] },
 ];

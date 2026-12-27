@@ -1,7 +1,7 @@
 import { queryStatic } from '../statics.js';
 // AlterAttribute (Murders at Karlov Manor and later): solved Cases, suspected creatures, saddled Mounts, harnessed artifacts.
-// Kept in obj.special; a new object (after a zone change) starts without them. "Prepared" is tracked, but casting the
-// prepared spell is not automated, so those cards stay partial (support.ts).
+// Kept in obj.special; a new object (after a zone change) starts without them. Casting the spell of a
+// prepared creature: prepared.ts.
 import { emit } from '../events.js';
 import { registerEffect, registerFilterProp, registerKeyword, registerValue } from '../registry.js';
 import { subjects } from './util.js';
@@ -11,6 +11,7 @@ import { EngineUnsupported } from '../resolve.js';
 import { parseInlineScript } from '../characteristics.js';
 import { tapPowerOf } from '../costs.js';
 import { matchesFilter, filterCtxOf } from '../filters.js';
+import { prepareSpellOf } from '../prepared.js';
 import type { GameObject } from '../state.js';
 
 export const SUPPORTED_ATTRIBUTES = ['Solved', 'Suspected', 'Saddled', 'Harnessed', 'Prepared'];
@@ -51,15 +52,23 @@ registerEffect('AlterAttribute', {
         g.touch();
         continue;
       }
+      // "This creature enters prepared": it isn't on the battlefield yet, so ops.moveObject prepares the permanent it becomes
+      if (attrs.includes('Prepared') && on && ctx.scratch.replacedCard && o.id === (ctx.scratch.replacedCard as GameObject).id) {
+        (ctx.scratch.replacedEvent as Record<string, unknown>).prepared = true;
+        continue;
+      }
       if (o.zone !== 'battlefield') continue;
       const sp = (o.special ??= {});
       for (const a of attrs) {
         const key = a.toLowerCase();
         if (a === 'Suspected' && on && queryStatic(g, 'CantBeSuspected', o)) { g.log(`${g.r(o.id)} can't become suspected.`); continue; }
+        // only a creature with a prepare spell can become prepared, and only once at a time
+        const spell = a === 'Prepared' && on ? prepareSpellOf(g, o) : null;
+        if (a === 'Prepared' && (on ? !spell || !!sp.prepared : !sp.prepared)) continue;
         if (ab.params.RememberAltered === 'True' && !ctx.remembered.includes(o.id)) ctx.remembered.push(o.id);
         const firstSaddle = a === 'Saddled' && on && sp.saddledTurn !== g.s.turn;
         if (a === 'Saddled') { if (on) sp.saddledTurn = g.s.turn; else delete sp.saddledTurn; }
-        else if (on) sp[key] = true; else delete sp[key];
+        else if (on) sp[key] = spell ?? true; else delete sp[key];
         const verb = a === 'Solved' ? 'is solved' : a === 'Suspected' ? (on ? 'becomes suspected' : 'is no longer suspected') : a === 'Saddled' ? 'becomes saddled' : a === 'Harnessed' ? 'becomes harnessed' : on ? 'becomes prepared' : 'becomes unprepared';
         g.log(`${g.r(o.id)} ${verb}.`);
         if (a === 'Saddled' && on) emit(g, { type: 'BecameSaddled', card: o.id, player: o.controller, extra: { first: firstSaddle } });

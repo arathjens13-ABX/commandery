@@ -6,6 +6,13 @@ The shared progress doc mirrors this file: https://claude.ai/artifact/WZYRAqupeA
 ## [Unreleased]
 _Next: owner go-live on a host (see docs/DEPLOY.md), then the next improvement loop._
 
+### Prepared creatures can cast their spell
+- **"This creature enters prepared" now works** (Adventurous Eater and 38 others): the creature used to arrive unprepared, so its spell was never offered.
+- The spell is offered as a real spell, with its own name and cost: click the creature to cast it. It follows the usual timing, counts cost reductions and flash, isn't stopped by Cursed Totem or losing abilities, and only shows when you can pay for it. Bots cast them too.
+- Only creatures with such a spell can become prepared. Token copies and Clones of one enter prepared.
+- A prepared creature carries a **PREP** tag, and its preview says which spell is waiting.
+- **Clone and the like** also get what the copied creature enters with, such as its +1/+1 counters.
+
 ### Effects on one player's cards stay with that player
 - **Archfiend of Depravity** only makes the player whose turn is ending sacrifice creatures. It used to take everybody's, on every opponent's turn.
 - **Sleep, Kiora Bests the Sea God and Concussive Bolt** only hold down the chosen player's permanents, not everyone's.

@@ -12,6 +12,7 @@ import type { GameObject, StackItem } from './state.js';
 import { canBlock } from './combat.js';
 import { pw, tough, kw, isCreature, dmgOf, kills, survives, lifeOf, canAttackNow, isBounceLand, mulliganBottom, openingLands, wastedLand, worthDrawing } from './botSense.js';
 import { aimOf, givesEvasion, hardAction, hardDecide } from './botHard.js';
+import { castObject } from './prepared.js';
 import { activatedAbilities } from './cast.js';
 import type { TargetAux } from './targeting.js';
 import { pickOption } from './botPicks.js';
@@ -114,9 +115,9 @@ function decide(game: GameImpl, g: G, d: Decision, aux: unknown, me: PlayerId, l
           case 'playLand': { const o = g.s.objects[a.card]; return o && wastedLand(g, me, o) ? -1 : 100; }
           case 'cast': {
             if (onlyLands) return -1;
-            const c = cmcOfObj(g, a.card);
-            const o = g.s.objects[a.card];
+            const o = castObject(g, a);
             const ch = o ? chars(g, o) : null;
+            const c = ch?.cmc ?? 0;
             const inst = !!ch && (ch.types.includes('instant') || ch.keywords.includes('Flash'));
             const role = o ? spellRole(g, o) : 'other';
             if (s.stack.length > 0) {

@@ -4,7 +4,7 @@ import type { G } from './core.js';
 import type { Gen } from './util.js';
 import { performSBA } from './sba.js';
 import { putPendingTriggers, resolveTop } from './stack.js';
-import { legalActions, topStackGroup, castSpell, activateAbility, playLand, performSpecial, type ActionAux } from './cast.js';
+import { legalActions, topStackGroup, castSpell, castPrepared, activateAbility, playLand, performSpecial, type ActionAux } from './cast.js';
 import { chars } from './characteristics.js';
 import type { StackItem } from './state.js';
 import { removeEffects } from './effectsUtil.js';
@@ -191,7 +191,7 @@ export function* priorityRound(g: G): Gen<void> {
       } else {
         let done = false;
         if (act.kind === 'playLand') { yield* playLand(g, pid, act.objId!, act.faceIndex ?? 0); done = true; }
-        else if (act.kind === 'cast') done = yield* castSpell(g, pid, act.objId!, act.optionKey ?? 0);
+        else if (act.kind === 'cast') done = act.alt === 'prepared' ? yield* castPrepared(g, pid, act.objId!) : yield* castSpell(g, pid, act.objId!, act.optionKey ?? 0);
         else if (act.kind === 'activate') done = yield* activateAbility(g, pid, act.objId!, act.abIdx!);
         else if (act.kind === 'special') done = yield* performSpecial(g, pid, act);
         if (done) {

@@ -199,7 +199,7 @@ describe('Batch 239: abilities given by an effect', () => {
     const sage = find(game, 'Yavimaya Bloomsage', me);
     run(game, me, sage, 'AlterAttribute', { Attributes: 'Prepared', Defined: 'Self' }, {});
     addMana(game, me, { G: 2, C: 1 }); game.refreshPending();
-    act(game, (x) => /copy of Channel/.test(x.label));
+    act(game, (x) => x.type === 'cast' && /Channel/.test(x.label));
     settle(game);
     const life = game.g.player(me).life;
     act(game, (x) => x.type === 'special' && /Channel/.test(x.label));

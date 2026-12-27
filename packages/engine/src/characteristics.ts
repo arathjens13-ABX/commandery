@@ -101,16 +101,6 @@ export function baseChars(g: G, o: GameObject): Chars {
     faceDown: false,
   };
   if (proto) { res.power = intOrZero(proto.p); res.toughness = intOrZero(proto.t); }
-  // a prepared creature with a prepare spell: casting a copy of that spell is offered as an action (cast.ts CastPrepared)
-  if (o.special?.prepared && o.zone === 'battlefield') {
-    const d = g.def(o);
-    const spell = d && d.layout === 'prepare' ? d.faces[d.faces.length - 1] : undefined;
-    if (spell) {
-      const sorcery = !spell.types.cardTypes.includes('Instant');
-      const ab = parseInlineScript(`AB$ CastPrepared | Cost$ 0 |${sorcery ? ' SorcerySpeed$ True |' : ''} SpellDescription$ Cast a copy of ${spell.name} (prepared)`, 'AB');
-      if (ab) res.abilities.push(ab);
-    }
-  }
   return res;
 }
 

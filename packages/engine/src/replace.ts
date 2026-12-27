@@ -59,7 +59,8 @@ export function* applyReplacements(g: G, ev0: GameEvent): Gen<ReplOutcome> {
         for (let i = 0; i < c.replacements.length; i++) {
           const r = c.replacements[i];
           if (r.api !== ev.type) continue;
-          const key = `${o.id}#${i}`;
+          // (what it says is part of the key: a Clone that has become something else has other replacements in the same places)
+          const key = `${o.id}#${i}#${r.raw}`;
           if (used.has(key)) continue;
           if (ranks && ranks[stepOf(r, c.svars)] !== rank) continue;
           const h = getReplacement(r.api);

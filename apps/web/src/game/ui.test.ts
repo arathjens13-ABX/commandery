@@ -158,6 +158,8 @@ describe('one-click actions', () => {
     const view = { you: 'me', stack: [], objects: { c1: { name: 'Forest' }, c2: { name: 'X' }, c3: { name: 'Y' }, c4: { name: 'Rock' } } } as unknown as GameView;
     expect(cardsStillPlayable(view, [land, cast, cast2, broke, mana, pass])).toEqual(['Forest', 'X']); // Y can't be paid for
     expect(cardsStillPlayable(view, [broke, mana, pass])).toEqual([]);
+    const eater = { ...view, objects: { ...view.objects, c5: { name: 'Adventurous Eater', prepared: { name: 'Have a Bite', manaCost: '{B}' } } } } as unknown as typeof view;
+    expect(cardsStillPlayable(eater, [{ ...cast, card: 'c5', alt: 'prepared' } as LegalAction, pass])).toEqual(['Have a Bite']);
     const over = (controller: string) => ({ ...view, stack: [{ id: 's', controller }] }) as unknown as GameView;
     expect(cardsStillPlayable(over('b1'), [cast, pass])).toEqual(['X']);
     expect(cardsStillPlayable(over('me'), [cast, pass])).toEqual([]); // you get priority again after your own spell
