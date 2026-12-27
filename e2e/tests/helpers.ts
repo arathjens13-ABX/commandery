@@ -14,7 +14,9 @@ export function watchErrors(page: Page): string[] {
   const errs: string[] = [];
   // WebKit words a download that is cut off by leaving the page like a refused one. A real refusal shows in Chromium and Firefox too.
   const webkit = page.context().browser()?.browserType().name() === 'webkit';
-  const add = (t: string) => { if (!(webkit && /due to access control checks/.test(t))) errs.push(t); };
+  // Firefox's test driver (Playwright's "juggler", chrome://juggler/...) sometimes logs its own aborted worker fetch on a
+  // page change: that is the browser's automation layer, not the site.
+  const add = (t: string) => { if (!(webkit && /due to access control checks/.test(t)) && !/chrome:\/\/juggler\//.test(t)) errs.push(t); };
   page.on('pageerror', (e) => add(`pageerror: ${e.message}`));
   page.on('console', (m) => {
     // the address says which file it was: "Failed to load resource" alone does not

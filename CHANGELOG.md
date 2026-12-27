@@ -6,6 +6,21 @@ The shared progress doc mirrors this file: https://claude.ai/artifact/WZYRAqupeA
 ## [Unreleased]
 _Next: owner go-live on a host (see docs/DEPLOY.md), then the next improvement loop._
 
+### Spells that look like what they do
+- **While a spell waits**, the line to each target draws in, in the card's colour, and locks on with a word for what will happen: Destroy, Exile, To hand, 3 damage, Boost.
+- **When it resolves**, it flies to its targets as what it does: a shadow bolt and smoke for destroy, a column of light for exile, a swirl for bounce, a rune for a counterspell, rising chevrons for a boost, motes of light to your life total for life gain.
+- **Red damage burns**: a fireball with embers, and damage from other cards streaks in their colour.
+- Off with animations off or reduced motion. Dev fixture: `&spells=1`.
+
+### The big moments, animated
+- **Your commander arrives** from the command zone with gold rays and its name.
+- **A countered spell** gets stamped "Countered", cracks on the stack and drops into its owner's graveyard.
+- **Draws and mills** fly between library, hand and graveyard, with a count for big ones.
+- **Tokens pour in** one by one, **equipment and auras** flash onto their creature, and **transforming cards flip**.
+- **A player knocked out** gets a cracked, greyed seat and a banner that says why.
+- **Gentler screen shake everywhere**: every shake is half as strong, small hits no longer shake the table, and shakes in a row don't pile up.
+- All of it is off with animations off or reduced motion. Dev fixture: `&moments=1`.
+
 ### Opponents' commanders
 - **You can see at a glance who you are up against.** Every opponent's commander is now a real card in their area, not a small round picture. Hover it to read it.
 - **It stays when the commander leaves the command zone**, with a label for where it is (in play, graveyard, exile, hand) and a gold badge for its commander tax. On wide screens its current cost is under the card.

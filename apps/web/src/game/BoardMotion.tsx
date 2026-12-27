@@ -5,6 +5,9 @@
 // and breaks each card as it passes; attackers charge their target and blockers step in to meet them. Only with animations on and no reduced-motion request.
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { CardView, GameView, ObjectId, PlayerId } from '@commandery/shared';
+import { seatColor } from './LaneTable';
+import { momentsBetween } from './moments';
+import { playMoments } from './momentFx';
 import { blocksBetween, chargesBetween, exitsBetween, isWipe, manaBetween, tapsBetween, type Exit, type ExitDest } from './boardFlow';
 
 /** A box on screen; `chip` marks a text-only tile (drawn as a name, never turned when tapped). */
@@ -117,13 +120,23 @@ function ring(layer: HTMLElement, r: Rect, color: string): void {
 }
 
 function jolt(el: Element | null, amt: number): void {
+  amt *= SHAKE;
   el?.animate([{ translate: '0 0' }, { translate: `${-amt}px ${amt / 2}px` }, { translate: `${amt}px ${-amt / 2}px` }, { translate: `${-amt / 2}px 0` }, { translate: '0 0' }], { duration: 300, easing: 'ease-out', composite: 'add' });
 }
 
 /** The whole table shakes and flashes (a wipe, a huge hit). */
+/** Shakes are kept gentle (AGR, Dec 27: "tone down the screen shake"): every shake is scaled by this, and a new
+ * table shake within 600ms of the last one only flashes, so blows in a row don't pile up into a long rattle. */
+export const SHAKE = 0.5;
+let lastQuake = 0;
+
 export function quake(amt: number, color = '#fff'): void {
   const root = document.querySelector('.table-root');
-  root?.animate(
+  const now = performance.now();
+  const shake = now - lastQuake > 600;
+  if (shake) lastQuake = now;
+  amt *= SHAKE;
+  if (shake) root?.animate(
     [{ translate: '0 0' }, { translate: `${-amt}px ${amt * 0.6}px` }, { translate: `${amt * 0.8}px ${-amt * 0.5}px` }, { translate: `${-amt * 0.5}px ${amt * 0.3}px` }, { translate: `${amt * 0.3}px 0` }, { translate: '0 0' }],
     { duration: 460, easing: 'ease-out', composite: 'add' },
   );
@@ -479,6 +492,9 @@ export function BoardMotion({ view, on, render }: { view: GameView; on: boolean;
         }, delay + 320);
       });
     }
+
+    // 6) the big moments: a commander arriving, a spell countered, draws and mills, tokens, equip, transform, knockouts
+    playMoments(L, momentsBetween(before, view), { view, prev: before, old, quake, seatColor: (pid) => seatColor(view, pid) });
 
     rects.current = now;
     // card sizes refit a moment after a change (the board shrinks or grows to fit): remember the settled spots
