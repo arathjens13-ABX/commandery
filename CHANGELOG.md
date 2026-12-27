@@ -6,6 +6,11 @@ The shared progress doc mirrors this file: https://claude.ai/artifact/WZYRAqupeA
 ## [Unreleased]
 _Next: owner go-live on a host (see docs/DEPLOY.md), then the next improvement loop._
 
+### Card pictures without lookups
+- **Card pictures load even where Scryfall lookups are blocked**, as on some work networks and VPNs. The site now knows where every playable card's and token's picture is, so your browser goes straight to it. Pictures also appear sooner, without the wait for a lookup.
+- 32 tokens and about 230 Arena-only card versions that had no picture now show a fitting painting.
+- If one picture has moved, only that one is looked up. The notice now says whether pictures or only lookups are failing.
+
 ### Prepared creatures can cast their spell
 - **"This creature enters prepared" now works** (Adventurous Eater and 38 others): the creature used to arrive unprepared, so its spell was never offered.
 - The spell is offered as a real spell, with its own name and cost: click the creature to cast it. It follows the usual timing, counts cost reductions and flash, isn't stopped by Cursed Totem or losing abilities, and only shows when you can pay for it. Bots cast them too.

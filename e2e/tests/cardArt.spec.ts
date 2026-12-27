@@ -33,6 +33,10 @@ test('graveyard cards keep their picture when the small size fails to load', asy
 
 test('tokens are card-sized, with art, even when no picture can be found', async ({ page }) => {
   await art(page, null, true);
+  await page.route('**/data/tokens.client.json', async (r) => {
+    const all = (await (await r.fetch()).json()) as { image?: { pic?: object } }[];
+    return r.fulfill({ json: all.map((t) => ({ ...t, image: t.image && { ...t.image, pic: undefined } })) });
+  });
   await table(page, 'priority&glide=1');
   const token = page.locator('.perm .tile[aria-label^="Spirit"]').first();
   await expect(token).toBeVisible({ timeout: 20_000 });

@@ -2,7 +2,9 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import type { BracketData, CardDef, ClientCard, TokenDef } from '@commandery/shared';
+import { normalizeName, pictureUrl } from '@commandery/shared';
+import type { BracketData, CardDef, ClientCard, ClientToken, TokenDef } from '@commandery/shared';
+import { parsePictures } from '../src/pictures.js';
 
 const DIR = join(dirname(fileURLToPath(import.meta.url)), '../../../data/generated');
 const load = <T>(f: string): T => JSON.parse(readFileSync(join(DIR, f), 'utf8')) as T;
@@ -14,6 +16,27 @@ const get = (n: string): CardDef => {
   if (!c) throw new Error(`missing card ${n}`);
   return c;
 };
+
+describe('where the pictures are', () => {
+  // Fails after moving Forge to a newer commit: run npm run pictures -w @commandery/carddb
+  it('known for every card you can play, and every token', () => {
+    const clients = load<ClientCard[]>('cards.client.json');
+    expect(clients.filter((c) => c.legal.commander !== 'not_legal' && !c.image?.pic).map((c) => c.name)).toEqual([]);
+    expect(clients.filter((c) => c.legal.commander !== 'not_legal' && c.image?.borrowed).map((c) => c.name)).toEqual([]);
+    expect(clients.filter((c) => !c.image?.pic).length).toBeLessThan(clients.length / 1000);
+    expect(load<ClientToken[]>('tokens.client.json').filter((t) => !t.image?.pic).map((t) => t.id)).toEqual([]);
+    expect(clients.filter((c) => (c.layout === 'transform' || c.layout === 'modal_dfc') && c.image?.pic && !c.image.pic.back && !c.image.borrowed).map((c) => c.name)).toEqual([]);
+  });
+
+  it('gives addresses as Scryfall writes them', () => {
+    const pic = parsePictures('drc/29\t9aeb44e0-2257-444a-b805-7e939ca5f6fe\t2W\tSomeone\n=A-Nissa\tdrc/29\tB\n');
+    const nissa = pic.printings.get('drc/29')!;
+    expect(nissa).toMatchObject({ back: true, frame: 'walker', artist: 'Someone' });
+    expect(pictureUrl(nissa, 'normal')).toBe('https://cards.scryfall.io/normal/front/9/a/9aeb44e0-2257-444a-b805-7e939ca5f6fe.jpg');
+    expect(pictureUrl(nissa, 'small', 'back')).toBe('https://cards.scryfall.io/small/back/9/a/9aeb44e0-2257-444a-b805-7e939ca5f6fe.jpg');
+    expect(pic.standIns.get(normalizeName('A-Nissa'))).toEqual({ scryfallSet: 'drc', collectorNumber: '29', borrowed: true });
+  });
+});
 
 describe('generated card data', () => {
   it('has the expected scale and meta', () => {

@@ -8,6 +8,7 @@ import type {
   BracketData,
   CardDef,
   CardFace,
+  CardPicture,
   ClientCard,
   ClientToken,
   Color,
@@ -32,7 +33,8 @@ import { DUEL_BANLIST_DATE, DUEL_BANNED, DUEL_BANNED_AS_COMMANDER, DUEL_BANNED_O
 import { OATHBREAKER_BANLIST_DATE, OATHBREAKER_BANNED, OATHBREAKER_BANNED_OTHER } from './oathbreaker.js';
 import { oathbreakerDecks } from './oathbreakerDecks.js';
 import { fillTokenImages } from './tokenArt.js';
-import { isPaperLegalPrinting, loadEditions, pickImagePrinting, rankTokenImages, rarityOf, type Printing } from './editions.js';
+import { loadPictures, printingKey } from './pictures.js';
+import { isPaperLegalPrinting, loadEditions, printingsOf, rankImagePrintings, rankTokenImages, rarityOf, type Printing } from './editions.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const FORGE_RES = resolve(process.env.FORGE_RES ?? join(HERE, '../../../vendor/forge/forge-gui/res'));
@@ -164,6 +166,14 @@ function computeCanBeCommander(front: CardFace, textLines: string[]): boolean {
   return textLines.some((t) => re.test(t));
 }
 
+const pictures = loadPictures();
+const pictureOf = (i: { scryfallSet: string; collectorNumber: string }) => pictures.printings.get(printingKey(i.scryfallSet, i.collectorNumber));
+/** For the browser: with where the picture is, so it need not ask Scryfall. */
+function withPicture<T extends { scryfallSet: string; collectorNumber: string }>(image: T): T & { pic?: CardPicture } {
+  const pic = pictureOf(image);
+  return pic ? { ...image, pic } : image;
+}
+
 function toClient(c: CardDef): ClientCard {
   const front = c.faces[0];
   const out: ClientCard & { bannedAsCommander?: CardDef['bannedAsCommander'] } = {
@@ -190,7 +200,7 @@ function toClient(c: CardDef): ClientCard {
     bracketFlags: c.bracketFlags,
   };
   if (c.partner) out.partner = c.partner;
-  if (c.image) out.image = c.image;
+  if (c.image) out.image = withPicture(c.image);
   if (c.releaseDate) out.releaseDate = c.releaseDate;
   if (c.rarity) out.rarity = c.rarity;
   if (c.bannedAsCommander) out.bannedAsCommander = c.bannedAsCommander;
@@ -278,7 +288,7 @@ function main(): void {
   // ---- build CardDefs
   const copySources = new Set<string>();
   const defs: CardDef[] = [];
-  const printingsOf: Printing[][] = [];
+  const printings: Printing[][] = [];
   const usedIds = new Map<string, number>();
 
   for (const rc of raws) {
@@ -305,10 +315,7 @@ function main(): void {
       const cmc = layout === 'split' ? faces.reduce((a, f) => a + f.cmc, 0) : front.cmc;
 
       // printings
-      const keys = new Set<string>([normalizeName(name), normalizeName(faces[0].name)]);
-      if (layout === 'split') for (const f of faces) keys.add(normalizeName(f.name));
-      const ps: Printing[] = [];
-      for (const k of keys) ps.push(...(ed.printings.get(k) ?? []));
+      const ps = printingsOf(ed, { name, layout, faces });
 
       // flags by any searchable name
       const searchable = new Set<string>([normalizeName(name), ...faces.map((f) => normalizeName(f.name))]);
@@ -329,7 +336,10 @@ function main(): void {
         return 'legal';
       };
 
-      const img = pickImagePrinting(ps);
+      const ranked = rankImagePrintings(ps);
+      const known = ranked.find((p) => pictures.printings.has(printingKey(p.set, p.collector)));
+      const img = known ?? ranked[0];
+      const standIn = known ? undefined : pictures.standIns.get(normalizeName(name));
       const today = new Date().toISOString().slice(0, 10);
       const datePool = ps.filter(isPaperLegalPrinting).length ? ps.filter(isPaperLegalPrinting) : ps;
       let dates = datePool.map((p) => p.date).filter((d) => d && d <= today).sort();
@@ -364,9 +374,10 @@ function main(): void {
         const r = rarityOf(img.rarity);
         if (r) def.rarity = r;
       }
+      if (standIn) def.image = { ...standIn };
       if (dates.length) def.releaseDate = dates[dates.length - 1];
       defs.push(def);
-      printingsOf.push(ps);
+      printings.push(ps);
     } catch (e) {
       warnCat('card-build', `${rc.file}: ${(e as Error).message}`);
     }
@@ -376,7 +387,7 @@ function main(): void {
   let droppedHalves = 0;
   const kept: CardDef[] = [];
   defs.forEach((d, i) => {
-    if (copySources.has(d.faces[0].name) && d.layout === 'normal' && printingsOf[i].length === 0) droppedHalves++;
+    if (copySources.has(d.faces[0].name) && d.layout === 'normal' && printings[i].length === 0) droppedHalves++;
     else kept.push(d);
   });
   kept.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
@@ -406,7 +417,9 @@ function main(): void {
       }
       const id = f.slice(0, -4);
       const tok: TokenDef = { id, face: buildFace(rc.blocks[0], warnFor('token')) };
-      const [ti, ...alts] = rankTokenImages(ed.tokens.get(id)).map((t) => ({ scryfallSet: t.set, collectorNumber: t.collector }));
+      const ranked = rankTokenImages(ed.tokens.get(id)).map((t) => ({ scryfallSet: t.set, collectorNumber: t.collector }));
+      const ti = ranked.find(pictureOf); // Scryfall has no picture of the others: better a similar token's painting
+      const alts = ranked.filter((t) => t !== ti);
       if (ti) tok.image = { ...ti, ...(alts.length ? { alts: alts.slice(0, 4) } : {}) };
       tokens.push(tok);
     } catch (e) {
@@ -425,7 +438,7 @@ function main(): void {
     };
     if (t.face.power !== undefined) o.power = t.face.power;
     if (t.face.toughness !== undefined) o.toughness = t.face.toughness;
-    if (t.image) o.image = t.image;
+    if (t.image) o.image = withPicture(t.image);
     return o;
   });
 
@@ -567,6 +580,8 @@ function main(): void {
   console.log(`commander legal: ${meta.commanderLegalCount}, banned: ${stats.banned}, not_legal: ${stats.notLegal}`);
   console.log(`with image: ${stats.withImage}, can be commander: ${stats.canBeCommander}, game changers: ${stats.gameChangers}`);
   console.log(`layouts: ${JSON.stringify(layouts)}`);
+  const direct = (xs: { image?: { pic?: CardPicture } }[]) => `${xs.filter((x) => x.image?.pic).length} of ${xs.length}`;
+  console.log(`pictures known without asking Scryfall: ${direct(clients)} cards, ${direct(clientTokens)} tokens`);
   console.log(`tokens: ${tokens.length} (${tokens.filter((t) => t.image).length} with image, ${ownPicture} of their own)`);
   console.log(`precons: ${precons.length}, unresolved precon cards: ${unresolved.length}`);
   console.log(`combos: ${combos.length} (skipped ${comboSkipped})`);

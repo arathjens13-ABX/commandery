@@ -203,7 +203,7 @@ fly deploy --ha=false          # Render: Manual Deploy; VPS: docker compose up -
 ```
 - A final backup is written on every graceful stop, so each deploy leaves a pre-upgrade snapshot.
 - Database migrations run in code at boot (`apps/server/src/db.ts`, versioned in `schema_migrations`, forward-only, each in a transaction). Rolling back to an older image after a migration ran means restoring the pre-upgrade snapshot.
-- **Card data** is generated at image build time from Forge at `FORGE_REF` (pinned SHA in `scripts/fetch-forge.sh`, the Dockerfile, `fly.toml` and compose). To update card data: change the SHA in those places (or build with `--build-arg FORGE_REF=<sha>`), run the test suite and the soak locally, deploy. `cardDbVersion` in `/health` changes and browsers refetch card data.
+- **Card data** is generated at image build time from Forge at `FORGE_REF` (pinned SHA in `scripts/fetch-forge.sh`, the Dockerfile, `fly.toml` and compose). To update card data: change the SHA in those places (or build with `--build-arg FORGE_REF=<sha>`), run `npm run fetch:forge`, `npm run build:cards` and `npm run pictures -w @commandery/carddb` (where the new cards' pictures are; commit `packages/carddb/pictures.tsv`), run the test suite and the soak locally, deploy. `cardDbVersion` in `/health` changes and browsers refetch card data.
 - Running games end on every deploy (see above).
 
 ## Monitoring

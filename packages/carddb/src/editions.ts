@@ -1,7 +1,7 @@
 // Edition files -> printings (for images, legality, release dates, rarity) and token images.
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { normalizeName } from '@commandery/shared';
+import { normalizeName, type CardDef } from '@commandery/shared';
 
 export interface Printing {
   set: string; // lowercase scryfall code
@@ -124,9 +124,14 @@ const POOR_PICTURES: Record<string, (collector: string) => boolean> = {
   hoc: (c) => { const n = parseInt(c, 10); return n >= 93 && n <= 96; },
 };
 
-/** Choose the printing to use for the card image. */
-export function pickImagePrinting(ps: Printing[]): Printing | undefined {
-  if (!ps.length) return undefined;
+/** Every printing of a card. */
+export function printingsOf(ed: EditionData, card: Pick<CardDef, 'name' | 'layout' | 'faces'>): Printing[] {
+  const names = [card.name, card.faces[0]!.name, ...(card.layout === 'split' ? card.faces.map((f) => f.name) : [])];
+  return [...new Set(names.map(normalizeName))].flatMap((k) => ed.printings.get(k) ?? []);
+}
+
+/** Printings of a card for its picture, best first. */
+export function rankImagePrintings(ps: Printing[]): Printing[] {
   const tier = (p: Printing): number => {
     const good = !NON_PAPER_TYPES.has(p.setType);
     if (p.section === 'cards' && good && !['Collector_Edition', 'Boxed_Set', 'Promo'].includes(p.setType)) return 0;
@@ -141,7 +146,7 @@ export function pickImagePrinting(ps: Printing[]): Printing | undefined {
   // Eternal's Dwarven-script reprints, Secret Lair-style frames): often hard to read, so any normal printing comes first.
   const usual = ps.some((p) => p.section === 'cards' && ['C', 'U', 'R', 'L'].includes(p.rarity));
   const showcase = (p: Printing) => (usual && (p.rarity === 'M' || p.rarity === 'S') ? 1 : POOR_PICTURES[p.set.toLowerCase()]?.(p.collector) ? 1 : 0);
-  const sorted = [...ps].sort(
+  return [...ps].sort(
     (a, b) =>
       future(a) - future(b) ||
       showcase(a) - showcase(b) ||
@@ -150,7 +155,6 @@ export function pickImagePrinting(ps: Printing[]): Printing | undefined {
       (b.date || '').localeCompare(a.date || '') ||
       a.set.localeCompare(b.set),
   );
-  return sorted[0];
 }
 
 /** Printings of a token for its picture, best first. */

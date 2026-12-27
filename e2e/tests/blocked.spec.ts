@@ -49,6 +49,65 @@ test('Scryfall never answers', async ({ page }) => {
   await siteWorksWithoutArt(page);
 });
 
+/** Card data that does not say where the pictures are, as for a card newer than our list of them. */
+const withoutPictures = (page: Page) => page.route('**/data/cards.client.json', async (r) => {
+  const all = (await (await r.fetch()).json()) as { image?: { pic?: object } }[];
+  return r.fulfill({ json: all.map((c) => ({ ...c, image: c.image && { ...c.image, pic: undefined } })) });
+});
+
+for (const [how, answer] of [['refused', refuse], ['left hanging', hang]] as const)
+  test(`lookups ${how}, as on some work networks: every card still has its picture`, async ({ page }) => {
+    let asked = 0;
+    await page.route(API, (r) => { asked++; return answer(r); });
+    await page.route(PICTURES, picture);
+    await page.goto('/');
+    await expect(page.locator('.dh-art img')).toBeVisible();
+    await expect(page.locator('.dh-stats')).toContainText('100');
+    await page.getByRole('button', { name: /^Play vs 3 bots/ }).click();
+    await page.waitForURL(/\/game\//);
+    await expect(decision(page)).toContainText(/Keep this hand/, { timeout: 30_000 });
+    await expect(page.locator('.wt-hand .card-img img')).toHaveCount(7);
+    await expect(page.locator('.wt-hand .card-text')).toHaveCount(0);
+    await page.goto('/cards');
+    await expect(page.locator('.card-img img').first()).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator('.card-text')).toHaveCount(0);
+    await expect.poll(() => torn(page)).toBe(0);
+    await expect(page.locator('.image-notice')).toHaveCount(0);
+    expect(asked).toBe(0);
+  });
+
+test('pictures that never arrive become text, and come back once the network lets them through', async ({ page }) => {
+  await page.route(API, hang);
+  await page.route(PICTURES, hang);
+  await page.goto('/cards');
+  await expect(page.locator('.card-text').first()).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator('.image-notice')).toContainText('not loading');
+  await page.unroute(PICTURES);
+  await page.route(PICTURES, picture);
+  await page.locator('.image-notice').getByRole('button', { name: 'Retry' }).click();
+  await expect(page.locator('.card-img img').first()).toBeVisible();
+  await expect(page.locator('.image-notice')).toHaveCount(0);
+  await page.waitForTimeout(9_000); // longer than it waits for the first picture
+  await expect(page.locator('.card-text')).toHaveCount(0);
+});
+
+test('a picture that is gone from its address is looked up', async ({ page }) => {
+  let gone = '';
+  await page.route(API, lookup('Someone'));
+  await page.route(PICTURES, (r) => {
+    const file = new URL(r.request().url()).pathname.split('/').pop()!;
+    gone ||= file;
+    return file === gone ? r.fulfill({ status: 404 }) : picture(r);
+  });
+  const asked = page.waitForRequest(API);
+  await page.goto('/cards');
+  await expect(page.locator('.card-img img').first()).toBeVisible({ timeout: 30_000 });
+  await asked;
+  await expect(page.locator('.card-text')).toHaveCount(0);
+  await expect.poll(() => torn(page)).toBe(0);
+  await expect(page.locator('.image-notice')).toHaveCount(0);
+});
+
 test('lookups work but the pictures are blocked: cards become text, and the site says why', async ({ page }) => {
   await page.route(API, lookup('Someone'));
   await page.route(PICTURES, refuse);
@@ -61,7 +120,9 @@ test('lookups work but the pictures are blocked: cards become text, and the site
   await expect(page.locator('.image-notice')).toHaveCount(0);
 });
 
-test('art saved by an earlier visit still shows when lookups are blocked', async ({ page }) => {
+test('art saved by an earlier visit still shows when lookups are blocked', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'changes a download made by a worker');
+  await withoutPictures(page);
   await page.route(API, lookup('Someone'));
   await page.route(PICTURES, picture);
   await page.goto('/');

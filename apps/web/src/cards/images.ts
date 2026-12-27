@@ -1,17 +1,26 @@
-// Scryfall image resolver: batches {set, collector_number} identifiers into POST /cards/collection
+// Card pictures. The card data says where nearly every picture is (`pic`), so the browser goes straight to Scryfall's picture host.
+// Only what it does not know is looked up, which some networks block. The lookup: batches {set, collector_number} identifiers into POST /cards/collection
 // (<=75 per request, <2 requests/s, Scryfall's limit for that endpoint), caches card -> image urls in memory + IndexedDB.
 // Never runs when "Text-only cards" is on.
 import { useEffect, useMemo, useState } from 'react';
+import { pictureUrl, type CardPicture } from '@commandery/shared';
 import { idbGet, idbSet } from './idb';
 import { create } from 'zustand';
 import { useSettings } from '../lib/settings';
 import { useToasts } from '../net/stores';
 
 /** Card-art health: `failed` once the image service could not be reached repeatedly; `epoch` bumps on retry so hooks refetch;
- *  `broken` holds the addresses of pictures that did not load although the lookup worked (some networks block only the picture host). */
-export const useImageHealth = create<{ failed: boolean; epoch: number; broken: ReadonlySet<string> }>(() => ({ failed: false, epoch: 0, broken: new Set() }));
+ *  `broken` holds the addresses of pictures that did not load although the lookup worked (some networks block only the picture host);
+ *  `silent` means the picture host does not answer at all, so no picture ever loads or fails. */
+export const useImageHealth = create<{ failed: boolean; epoch: number; broken: ReadonlySet<string>; silent: boolean }>(() => ({ failed: false, epoch: 0, broken: new Set(), silent: false }));
 /** This many pictures failing means the host is blocked or down, not that one picture is missing. */
-export const BROKEN_NOTICE = 3;
+const BROKEN_NOTICE = 3;
+const NOT_LOADING = 'Card pictures are not loading, so cards are shown as text. A VPN, work network or ad blocker can cause this.';
+const fileOf = (url: string) => url.replace(/^.*\/|\?.*$/g, '');
+/** Whether enough pictures fail to say so. The sizes of one picture count once: a card tries them all. */
+export function picturesBlocked(broken: ReadonlySet<string>): boolean {
+  return broken.size >= BROKEN_NOTICE && new Set([...broken].map(fileOf)).size >= BROKEN_NOTICE;
+}
 
 export interface ImageSet {
   /** Per face (index 0 = front). */
@@ -28,6 +37,8 @@ export interface ImageRef {
   collectorNumber: string;
   /** Other printings, tried in order when this one has no picture. */
   alts?: { scryfallSet: string; collectorNumber: string }[];
+  /** Where the picture is, when the card data knows: no lookup needed. */
+  pic?: CardPicture;
   /** Card name: the last resort when no listed printing has a picture. */
   name?: string;
   /** The picture is of something similar: show only the painting. */
@@ -64,6 +75,59 @@ export function artCropUrl(url: string | undefined): string | null {
 
 export function textOnly(): boolean {
   return useSettings.getState().textOnly;
+}
+
+/** Pictures shown from the card data, by file name, for when one of them turns out to be gone. */
+const fromData = new Map<string, ImageRef>();
+
+/** A blocked network can leave pictures loading for ever, which would leave cards empty. So the first one is timed. */
+const SILENT_AFTER = 8_000;
+const SILENT_RETRY = 60_000;
+let timed: HTMLImageElement | null = null;
+let waiting: ReturnType<typeof setTimeout> | undefined;
+/** The picture host answered. */
+function answered(): void {
+  clearTimeout(waiting);
+  if (useImageHealth.getState().silent) useImageHealth.setState({ silent: false });
+}
+/** The same picture under an address of its own: browsers join a request for an address that is still hanging. */
+const anew = (url: string) => `${url.replace(/\?.*$/, '')}?again=${Date.now()}`;
+function timeFirstPicture(url: string): void {
+  if (timed || typeof Image === 'undefined') return;
+  const img = (timed = new Image());
+  img.onload = answered;
+  img.onerror = () => timed === img && answered(); // refused is an answer: onPictureError deals with the pictures on screen
+  waiting = setTimeout(() => {
+    if (timed !== img) return;
+    if (textOnly()) {
+      timed = null;
+      return;
+    }
+    if (!useImageHealth.getState().silent) {
+      useImageHealth.setState({ silent: true });
+      useToasts.getState().push(NOT_LOADING, 'info');
+    }
+    // a late answer still counts; without one, ask again
+    waiting = setTimeout(() => {
+      if (timed !== img) return;
+      timed = null;
+      img.src = '';
+      if (!textOnly()) timeFirstPicture(anew(url));
+    }, SILENT_RETRY);
+  }, SILENT_AFTER);
+  img.src = url;
+}
+
+/** The picture the card data knows about. */
+function knownImage(ref: ImageRef): ImageSet | null {
+  const { pic } = ref;
+  if (!pic) return null;
+  const size = (s: 'small' | 'normal' | 'large') => [pictureUrl(pic, s), ...(pic.back ? [pictureUrl(pic, s, 'back')] : [])];
+  const set: ImageSet = { normal: size('normal'), small: size('small'), large: size('large'), artist: pic.artist, frame: pic.frame ?? 'none' };
+  mem.set(keyOf(ref), set);
+  fromData.set(fileOf(set.normal[0]!), ref);
+  timeFirstPicture(set.normal[0]!);
+  return set;
 }
 
 function schedulePersist() {
@@ -162,7 +226,7 @@ async function flush() {
     if (failures >= 4) {
       if (!useImageHealth.getState().failed) {
         useImageHealth.setState({ failed: true });
-        useToasts.getState().push('Card art could not be loaded, so cards are shown as text. It will keep trying. A VPN or ad blocker can cause this.', 'info');
+        useToasts.getState().push('Some card pictures could not be looked up, so those cards are shown as text. It will keep trying. A VPN or ad blocker can cause this.', 'info');
       }
       // callers fall back to text frames until the automatic retry gets through
       for (const b of batch) {
@@ -195,8 +259,8 @@ function retryGaveUp() {
   }
   const refs = [...gaveUp.values()];
   gaveUp.clear();
-  for (const r of refs) mem.delete(keyOf(r));
-  for (const r of refs) void resolveImage(r);
+  for (const r of refs) if (!r.pic) mem.delete(keyOf(r));
+  for (const r of refs) void (r.pic ? lookUp(r, true) : resolveImage(r));
   useImageHealth.setState({ epoch: useImageHealth.getState().epoch + 1 });
 }
 
@@ -220,20 +284,30 @@ function resolveOne(ref: ImageRef | undefined | null): Promise<ImageSet | null> 
   if (!ref || textOnly() || typeof window === 'undefined') return Promise.resolve(null);
   const k = keyOf(ref);
   if (mem.has(k)) return Promise.resolve(mem.get(k) ?? null);
+  const known = knownImage(ref);
+  if (known) return Promise.resolve(known);
+  return lookUp(ref);
+}
+
+/** Ask Scryfall. `fresh` skips the address saved by an earlier visit. */
+function lookUp(ref: ImageRef, fresh = false): Promise<ImageSet | null> {
+  const k = keyOf(ref);
   return new Promise((resolve) => {
     const list = waiters.get(k) ?? [];
     list.push(resolve);
     waiters.set(k, list);
     if (queued.has(k)) return;
     queued.add(k);
+    const ask = () => {
+      queued.add(k);
+      queue.push(ref);
+      if (!timer) timer = setTimeout(flush, 60); // small debounce so one render pass batches together
+    };
+    if (fresh) return ask();
     void idbGet<ImageSet | null>('images', k).then((cached) => {
       if (cached) settle(k, cached, false);
       // sets saved before the artist and the frame were kept are shown as they are and looked up again
-      if (cached?.artist === undefined || cached.frame === undefined) {
-        queued.add(k);
-        queue.push(ref);
-        if (!timer) timer = setTimeout(flush, 60); // small debounce so one render pass batches together
-      }
+      if (cached?.artist === undefined || cached.frame === undefined) ask();
     });
   });
 }
@@ -247,7 +321,11 @@ export function retryImages(): void {
   retryDelay = RETRY_FIRST;
   failures = 0;
   blockedUntil = 0;
-  useImageHealth.setState({ failed: false, epoch: useImageHealth.getState().epoch + 1, broken: new Set() });
+  const first = timed?.src;
+  clearTimeout(waiting);
+  timed = null;
+  useImageHealth.setState({ failed: false, epoch: useImageHealth.getState().epoch + 1, broken: new Set(), silent: false });
+  if (first && !textOnly()) timeFirstPicture(anew(first));
 }
 
 /** A picture that failed may only have hit a hiccup: look again a few times, and bring it back once it loads. */
@@ -266,6 +344,16 @@ function probe(url: string, n = 0): void {
   }, PROBE_AFTER[n]);
 }
 
+/** Scryfall sometimes replaces a printing's entry, and its old picture goes away. One missing picture is looked up; many mean the host is blocked. */
+const GONE_AFTER = 3_000;
+async function findAgain(file: string, ref: ImageRef): Promise<void> {
+  const { broken } = useImageHealth.getState();
+  const old = mem.get(keyOf(ref));
+  if (!old || withoutBroken(old, broken) || picturesBlocked(broken) || !fromData.delete(file)) return;
+  const now = (await lookUp(ref, true)) ?? (await resolveImage(ref));
+  if (now && now !== old) useImageHealth.setState({ epoch: useImageHealth.getState().epoch + 1 });
+}
+
 function onPictureError(e: Event): void {
   const img = e.target;
   if (!(img instanceof HTMLImageElement) || !/^https:\/\/cards\.scryfall\.io\//.test(img.src)) return;
@@ -273,10 +361,16 @@ function onPictureError(e: Event): void {
   if (broken.has(img.src)) return;
   useImageHealth.setState({ broken: new Set(broken).add(img.src) });
   probe(img.src);
-  if (broken.size + 1 === BROKEN_NOTICE) useToasts.getState().push('Card pictures are not loading, so cards are shown as text. A VPN, work network or ad blocker can cause this.', 'info');
+  const file = fileOf(img.src);
+  const ref = fromData.get(file);
+  if (ref) setTimeout(() => void findAgain(file, ref), GONE_AFTER);
+  if (!picturesBlocked(broken) && picturesBlocked(useImageHealth.getState().broken)) useToasts.getState().push(NOT_LOADING, 'info');
 }
 if (typeof document !== 'undefined') {
   document.addEventListener('error', onPictureError, true); // picture errors do not bubble
+  document.addEventListener('load', (e) => {
+    if (e.target instanceof HTMLImageElement && /^https:\/\/cards\.scryfall\.io\//.test(e.target.src)) answered();
+  }, true);
   window.addEventListener('online', retryImages);
 }
 
@@ -289,7 +383,9 @@ export function withoutBroken(set: ImageSet, broken: ReadonlySet<string>): Image
 }
 
 export function cachedImage(ref: ImageRef | undefined | null): ImageSet | null | undefined {
-  return ref ? mem.get(keyOf(ref)) : null;
+  if (!ref) return null;
+  const k = keyOf(ref);
+  return mem.has(k) ? mem.get(k) : knownImage(ref) ?? undefined;
 }
 
 /** React hook: image set for a card printing, or null while loading / unavailable / text-only. */
@@ -313,5 +409,6 @@ export function useImageSet(ref: ImageRef | undefined | null): ImageSet | null {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [k, off, epoch]);
   const broken = useImageHealth((s) => (set && [...set.normal, ...set.small, ...(set.large ?? [])].some((u) => s.broken.has(u)) ? s.broken : null));
-  return useMemo(() => (off || !set ? null : broken ? withoutBroken(set, broken) : set), [off, set, broken]);
+  const silent = useImageHealth((s) => s.silent);
+  return useMemo(() => (off || silent || !set ? null : broken ? withoutBroken(set, broken) : set), [off, silent, set, broken]);
 }
