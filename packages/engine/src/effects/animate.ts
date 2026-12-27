@@ -84,7 +84,7 @@ registerEffect('Animate', {
   handledParams: PARAMS,
   *resolve(ctx, ab) {
     // "Whenever CARDNAME becomes crewed" (Ghost Ark, Mobilizer Mech)
-    if (ab.params.Crew === 'True' && ctx.source) emit(ctx.g, { type: 'BecomesCrewed', card: ctx.source.id, player: ctx.controller });
+    if (ab.params.Crew === 'True' && ctx.source) emit(ctx.g, { type: 'BecomesCrewed', card: ctx.source.id, player: ctx.controller, extra: { crew: ctx.g.obj(ctx.source.id)?.special?.crewedBy } });
     const objs = subjects(ctx, ab, 'Self').objects.filter((o) => ctx.g.obj(o.id));
     if (!objs.length) return;
     const dur = ab.params.Permanent === 'True' ? { duration: 'forever' as const } : lasting(ab.params.Duration);

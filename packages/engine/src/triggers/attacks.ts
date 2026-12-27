@@ -65,10 +65,13 @@ registerTrigger('Blocks', {
   },
 });
 registerTrigger('AttackerBlocked', {
-  handledParams: ['ValidCard', 'ValidBlocker'],
+  handledParams: ['ValidCard', 'ValidBlocker', 'ValidBlockerAmount'],
   events: ['AttackerBlocked'],
   matches(tc, ev) {
     if (!validCard(tc, ev)) return false;
+    // "becomes blocked by two or more creatures" (Seifer)
+    const many = /^GE(\d+)$/.exec(tc.trig.params.ValidBlockerAmount ?? '');
+    if (many && (ev.blockers?.length ?? 0) < +many[1]) return false;
     const spec = tc.trig.params.ValidBlocker;
     if (spec) { const fc = trigFc(tc, ev); if (!(ev.blockers ?? []).some((id) => { const o = tc.g.obj(id); return o && matchesFilter(fc, spec, o); })) return false; }
     return true;

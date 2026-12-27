@@ -203,10 +203,13 @@ registerTrigger('CounterPlayerAddedAll', {
 
 // "Whenever one or more opponents lose life" (Emet-Selch of the Third Seat): once for the batch of life loss from one event.
 registerTrigger('LifeLostAll', {
-  handledParams: ['ValidPlayer'],
+  handledParams: ['ValidPlayer', 'ValidAmountEach'],
   events: ['LifeLost'],
   matches(tc, ev) {
     if (!validPlayer(tc, ev, 'ValidPlayer', ev.player)) return false;
+    // "one or more opponents each lose exactly 1 life" (Ob Nixilis, Captive Kingpin)
+    const each = /^EQ(\d+)$/.exec(tc.trig.params.ValidAmountEach ?? '');
+    if (each && ev.amount !== +each[1]) return false;
     return !alreadyQueued(tc, false);
   },
 });

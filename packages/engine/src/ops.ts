@@ -187,7 +187,11 @@ export function* moveObject(g: G, id: ObjectId, to: ZoneName, opts: MoveOpts = {
     for (const ent of String(old.special.holds).split(',')) {
       const [hid, origin] = ent.split(':');
       const h = g.s.objects[hid];
-      if (h && h.zone === 'exile') yield* moveObject(g, hid as ObjectId, (origin || 'battlefield') as ZoneName, {});
+      if (!h || h.zone !== 'exile') continue;
+      const back = yield* moveObject(g, hid as ObjectId, (origin || 'battlefield') as ZoneName, {});
+      // "when an exiled card enters under your control this way, put two +1/+1 counters on it" (Lagrella)
+      const [kind, n] = String(old.special.returnCounters ?? '').split(':');
+      if (kind && back?.zone === 'battlefield' && back.controller === old.controller) addCounters(g, { kind: 'object', id: back.id }, kind, Number(n));
     }
   }
   if (evx.shuffleIn && dest === 'library' && moved && g.player(old.owner).status === 'playing') shuffleLibrary(g, old.owner);
