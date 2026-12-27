@@ -6,6 +6,11 @@ The shared progress doc mirrors this file: https://claude.ai/artifact/WZYRAqupeA
 ## [Unreleased]
 _Next: owner go-live on a host (see docs/DEPLOY.md), then the next improvement loop._
 
+### Card pictures without lookups
+- **Card pictures load even where Scryfall lookups are blocked**, as on some work networks and VPNs. The site now knows where every playable card's and token's picture is, so your browser goes straight to it. Pictures also appear sooner, without the wait for a lookup.
+- 32 tokens and about 230 Arena-only card versions that had no picture now show a fitting painting.
+- If one picture has moved, only that one is looked up. The notice now says whether pictures or only lookups are failing.
+
 ### The live site is checked after every deploy
 - A browser opens every page, starts a practice game and leaves it again, and makes sure the new version is the one running and stays up. A broken deploy turns the run red and GitHub emails whoever started it.
 - It can also be run by hand: Actions, **Check the live site**. `/health` now says which version (`commit`) is running.

@@ -106,12 +106,31 @@ export interface CardDef {
   gameChanger: boolean;
   bracketFlags: { massLandDenial: boolean; extraTurn: boolean; chainedExtraTurn: boolean };
   /** Printing used for images. scryfallSet is lowercase Scryfall code. */
-  image?: { scryfallSet: string; collectorNumber: string };
+  image?: CardImage;
   /** Set of the earliest printing (lowercase code), for "originally printed in ..." (City in a Bottle). */
   firstSet?: string;
   /** Latest release date among printings, YYYY-MM-DD (for "newest first" sort). */
   releaseDate?: string;
   rarity?: 'common' | 'uncommon' | 'rare' | 'mythic' | 'special';
+}
+
+/** The printing whose picture stands for a card. */
+export interface CardImage {
+  scryfallSet: string;
+  collectorNumber: string;
+  /** It is a different card's printing: show only the painting. */
+  borrowed?: boolean;
+}
+
+/** Where a picture is on Scryfall's picture host, known in advance so the browser need not look it up. */
+export interface CardPicture {
+  /** Scryfall's id of the printing, its 16 bytes in base64url: a quarter of a megabyte less to download than the usual form. */
+  id: string;
+  /** The back has a picture too. */
+  back?: boolean;
+  artist: string;
+  /** Edges of the card frame that still show in the art-only picture. */
+  frame?: 'walker' | 'showcase';
 }
 
 /** Rules-automation coverage, computed by @commandery/engine's coverage tool. */
@@ -146,7 +165,7 @@ export interface ClientCard {
   maxCopies: number;
   gameChanger: boolean;
   bracketFlags: CardDef['bracketFlags'];
-  image?: CardDef['image'];
+  image?: CardImage & { pic?: CardPicture };
   releaseDate?: string;
   rarity?: CardDef['rarity'];
   support?: SupportLevel;
@@ -178,7 +197,7 @@ export interface ClientToken {
   toughness?: string;
   colors: Color[];
   oracle: string;
-  image?: TokenImage;
+  image?: TokenImage & { pic?: CardPicture };
 }
 
 export interface PreconDeck {
@@ -215,6 +234,13 @@ export interface FormatBanlists {
   duelCommander: { banned: string[]; bannedAsCommander: string[]; updated: string };
   brawl: { banned: string[]; updated: string };
   oathbreaker: { banned: string[]; updated: string };
+}
+
+/** Address of a picture on Scryfall's picture host. It stays the same when Scryfall replaces the scan. */
+export function pictureUrl(pic: CardPicture, size: 'small' | 'normal' | 'large', side: 'front' | 'back' = 'front'): string {
+  const hex = [...atob(pic.id.replace(/-/g, '+').replace(/_/g, '/'))].map((c) => c.charCodeAt(0).toString(16).padStart(2, '0')).join('');
+  const id = hex.replace(/^(.{8})(.{4})(.{4})(.{4})/, '$1-$2-$3-$4-');
+  return `https://cards.scryfall.io/${size}/${side}/${id[0]}/${id[1]}/${id}.jpg`;
 }
 
 /** Scryfall image URL (works from any browser; the server never fetches it). */

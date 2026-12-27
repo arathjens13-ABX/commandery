@@ -75,6 +75,15 @@ test('clicking a card in a pile opens it large; the command zone opens too', asy
   await expect(viewer(page, /command zone \(1\)/)).toBeVisible();
 });
 
+test('my own piles go by their name, not by the card on top', async ({ page }) => {
+  await mockArt(page);
+  await open(page, 'priority&board=1');
+  const mine = page.locator('.nx-seat-me');
+  await expect(mine.locator('.zpile-gy .zpile-face .card')).toBeVisible();
+  await mine.getByRole('button', { name: /^Graveyard, \d+ cards/ }).click();
+  await expect(viewer(page, /graveyard \([1-9]\d*\)/)).toBeVisible();
+});
+
 test('real game: my own and the bot\'s piles open on my turn', async ({ page }) => {
   const errs = watchErrors(page);
   await mockArt(page);

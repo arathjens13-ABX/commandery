@@ -7,6 +7,10 @@ npm run build -w @commandery/carddb          # FORGE_RES=/path/to/forge-gui/res 
 npm test -w @commandery/carddb               # runs against the generated JSON (build first)
 ```
 
+`pictures.tsv` holds where each card's picture is on Scryfall, so browsers need not look it up (some networks block that).
+`npm run pictures -w @commandery/carddb` rewrites it from Scryfall's daily card file and rebuilds. Run it after moving Forge to
+a newer commit (a test fails until you do) or to pick up better scans.
+
 Output goes to `data/generated/` (override with `CARDDB_OUT`). The build never aborts on a bad file; problems are
 collected as categorised warnings (printed, and stored in `meta.json`).
 

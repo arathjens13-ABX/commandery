@@ -128,3 +128,27 @@ describe('card art lookups', () => {
     expect(images.withoutBroken(set, new Set(['n0', 'n1', 's0', 's1', 'l0', 'l1']))).toBeNull();
   });
 });
+
+describe('pictures the card data knows', () => {
+  const ID = 'f0b9b5da-d3fa-4d70-a71a-a2342dbfd527';
+  const id = Buffer.from(ID.replace(/-/g, ''), 'hex').toString('base64url');
+  const at = (size: string, side = 'front') => `https://cards.scryfall.io/${size}/${side}/f/0/${ID}.jpg`;
+
+  it('need no lookup, even with lookups blocked', async () => {
+    const { images } = await load();
+    reply = 'down';
+    const set = { normal: [at('normal'), at('normal', 'back')], small: [at('small'), at('small', 'back')], large: [at('large'), at('large', 'back')], artist: 'Rob Alexander', frame: 'walker' };
+    const known = { ...ref(1), pic: { id, back: true, artist: 'Rob Alexander', frame: 'walker' as const } };
+    expect(images.cachedImage(known)).toEqual(set); // there on the first render
+    expect(await images.resolveImage(known)).toEqual(set);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(calls).toHaveLength(0);
+    expect(images.useImageHealth.getState().failed).toBe(false);
+  });
+
+  it('one card trying all its sizes is not a blocked network', async () => {
+    const { images } = await load();
+    expect(images.picturesBlocked(new Set([at('small'), at('normal'), at('large'), at('art_crop')]))).toBe(false);
+    expect(images.picturesBlocked(new Set(['a.jpg?1', 'b.jpg?1', 'c.jpg?1']))).toBe(true);
+  });
+});

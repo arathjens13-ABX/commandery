@@ -1,4 +1,4 @@
-import { BROKEN_NOTICE, retryImages, useImageHealth } from '../cards/images';
+import { picturesBlocked, retryImages, useImageHealth } from '../cards/images';
 import { useSettings } from '../lib/settings';
 import { cx } from '../lib/util';
 
@@ -21,13 +21,14 @@ export function ImagesToggle({ className, compact }: { className?: string; compa
 
 /** Subtle notice shown when the image service could not be reached. */
 export function ImageNotice() {
-  const failed = useImageHealth((s) => s.failed || s.broken.size >= BROKEN_NOTICE);
+  const lookups = useImageHealth((s) => s.failed);
+  const blocked = useImageHealth((s) => s.silent || picturesBlocked(s.broken));
   const off = useSettings((s) => s.textOnly);
   const set = useSettings((s) => s.set);
-  if (!failed || off) return null;
+  if (!(lookups || blocked) || off) return null;
   return (
     <div className="image-notice small" role="status">
-      <span>Card art could not be loaded, so cards are shown as text. It will keep trying. A VPN or ad blocker can cause this.</span>
+      <span>{blocked ? 'Card pictures are not loading, so cards are shown as text.' : 'Some card pictures could not be looked up, so those cards are shown as text.'} It will keep trying. A VPN, work network or ad blocker can cause this.</span>
       <button className="btn-link" onClick={retryImages}>
         Retry
       </button>

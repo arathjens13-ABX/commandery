@@ -37,7 +37,7 @@ export function SettingsPage() {
             <strong>Text-only cards</strong> - never contact Scryfall; cards are drawn as text frames.
           </span>
         </label>
-        <p className="muted small">With images on, your browser asks Scryfall for card art (batched and rate limited) and caches the links locally. Images are never hosted by Commandery.</p>
+        <p className="muted small">With images on, your browser loads card pictures straight from Scryfall. Images are never hosted by Commandery.</p>
         <label className="row gap">
           Image size
           <select className="input" value={s.imageSize} onChange={(e) => s.set({ imageSize: e.target.value as 'small' | 'normal' })} disabled={s.textOnly}>
