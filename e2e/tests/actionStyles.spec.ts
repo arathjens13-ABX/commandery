@@ -34,7 +34,7 @@ for (const [style, phone] of cases) {
   });
 }
 
-for (const [style, phone] of [['mix', false], ['mix', true], ['lane', false], ['comic', false], ['none', false]] as [string, boolean][]) {
+for (const [style, phone] of [['mix', false], ['mix', true], ['cards', false], ['cards', true], ['lane', false], ['comic', false], ['none', false]] as [string, boolean][]) {
   test(`${style} shows an attack nobody blocks and the life total drops${phone ? ' on a phone' : ''}`, async ({ browser, baseURL }) => {
     const { attacker, blocker, ask } = await attacked(baseURL!);
     const { page, errors } = await open(browser, baseURL!, attacker, phone ? devices['Pixel 7'] : { viewport: { width: 1440, height: 900 } }, (p) => setStyle(p, style));
@@ -129,6 +129,12 @@ test('the style is picked in the settings and in the menu of a game', async ({ p
   await game.page.getByRole('button', { name: 'Menu', exact: true }).click();
   await game.page.getByLabel('Action style').selectOption('film');
   await expect(game.page.locator('.ax-layer')).toHaveAttribute('data-style', 'film');
+  // off and on again in the same game: the table has to survive both
+  for (const [choice, moving] of [['none', false], ['mix', true]] as const) {
+    await game.page.getByLabel('Action style').selectOption(choice);
+    await expect(game.page.locator('.table-root.wt-motion')).toHaveCount(moving ? 1 : 0);
+    await expect(game.page.locator('.table-root')).toHaveCount(1);
+  }
   expect(game.errors).toEqual([]);
   attacker.close(); blocker.close();
   await game.page.close();

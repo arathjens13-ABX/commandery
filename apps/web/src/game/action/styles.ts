@@ -1,5 +1,6 @@
 import type { ActionStyle } from '../../lib/actionStyles';
 import { isBigFight } from '../scenes';
+import { brawlers } from './brawl';
 import type { StyleScenes } from './director';
 import { after, blow, cards, clearPads, enter, staged, standDown } from './fight';
 import { lane } from './lane';
@@ -32,7 +33,7 @@ const mix: StyleScenes = {
 };
 
 export const STYLES: Record<ActionStyle, StyleScenes> = {
-  mix, cards, lane, live,
+  mix, cards: brawlers, lane, live,
   film: onStage(film), arcade: onStage(arcade), comic: onStage(comic), art: onStage(living), field: onStage(battlefield),
 };
 /** Styles that draw the art of a card large, so it has to be there in time. */

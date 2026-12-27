@@ -29,6 +29,12 @@ _Next: owner go-live on a host (see docs/DEPLOY.md), then the next improvement l
 - A prepared creature carries a **PREP** tag, and its preview says which spell is waiting.
 - **Clone and the like** also get what the copied creature enters with, such as its +1/+1 counters.
 
+### Cards that fight: every card in its own way
+- **How a card fights follows from its abilities:** flyers rise and dive, tramplers plough on and push the blocker back, first strike and double strike are over before the other side has moved, and heavy creatures jump and land on top.
+- Lifelink draws light to your life total, deathtouch leaves poison smoke, and the card names the abilities at work.
+- Both sides come forward and take their damage in the same clash. Survivors show cracks until they are back in place.
+- A card whose trigger resolves jumps and thumps down on the table.
+
 ### My mix: fights with more weight
 - **Hits land:** a big attacker winds up, leaps and strikes its blockers one after the other, so it is plain who takes how much. The contact looks like the creature's colour, holds for an instant and pushes the cards around it.
 - **The field** is lit in the colours of the creatures fighting.
