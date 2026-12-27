@@ -11,6 +11,12 @@ _Next: owner go-live on a host (see docs/DEPLOY.md), then the next improvement l
 - **Sleep, Kiora Bests the Sea God and Concussive Bolt** only hold down the chosen player's permanents, not everyone's.
 - **Winds of Change, Whirlpool Warrior and Molten Psyche** no longer draw each player one card too many.
 
+### See what is happening: action styles
+- **Action style** in Settings and in the menu of a game: nine ways to play out blocks, damage, deaths, chains of triggers and removal, from cards that fight each other to a comic book. **No animations** keeps the arrows, labels and text.
+- Only big fights get the full show, a tap or a key skips it, and nobody else at the table waits for it.
+- **Blocks** are drawn as lines from each blocker to its attacker and stay on screen for a moment before the damage. The middle bar says who blocks what and what just happened.
+- No more damage question when your damage exactly kills every blocker.
+
 ### Paying to attack, one creature at a time
 - **Ghostly Prison, Propaganda and the like say which attacker each payment is for.** The question names it ("Pay {2} for Hill Giant to attack Bob?") and shows its picture; it used to show an internal number. On the table that creature glows orange, and the others say Paid, Not paid or Next.
 - **Several attackers, one window:** tick the ones you want to pay for, see the total against the mana you can make, and pay once. It opens with all ticked when you can afford all. Taking the payment back returns to the choice, and bots pay for their strongest attackers first.
