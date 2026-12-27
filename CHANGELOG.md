@@ -6,6 +6,11 @@ The shared progress doc mirrors this file: https://claude.ai/artifact/WZYRAqupeA
 ## [Unreleased]
 _Next: owner go-live on a host (see docs/DEPLOY.md), then the next improvement loop._
 
+### Opponents' commanders
+- **You can see at a glance who you are up against.** Every opponent's commander is now a real card in their area, not a small round picture. Hover it to read it.
+- **It stays when the commander leaves the command zone**, with a label for where it is (in play, graveyard, exile, hand) and a gold badge for its commander tax. On wide screens its current cost is under the card.
+- On a phone, each opponent's box shows their commander's picture and name, and the Opps tab shows the card with its cost and tax.
+
 ### Easier for somebody new
 - **A first deck in one click:** the deck builder without a deck shows ready-made decks to copy and change, for every format, beside importing a list and starting from nothing. It used to be two empty panes.
 - **Formats page:** the four formats side by side, then the rules and banlist of the one you pick. Links to each part, and long lists start folded.

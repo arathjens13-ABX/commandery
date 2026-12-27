@@ -306,7 +306,10 @@ body.phone-table .main { padding: 4px; }
   .table-landscape .table-menu-pop { top: 44px; }
 }
 .opp-strip { display: flex; gap: 6px; overflow-x: auto; flex: none; padding-bottom: 2px; }
-.opp-chip { flex: 1 0 118px; min-height: 48px; display: grid; grid-template-columns: 1fr auto; grid-template-areas: 'n l' 'm m'; align-items: center; column-gap: 6px; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); color: var(--text); font: inherit; padding: 3px 8px; cursor: pointer; text-align: left; }
+.opp-chip { flex: 1 0 118px; min-height: 48px; display: grid; grid-template-columns: 1fr auto; grid-template-areas: 'n l' 'm m'; align-items: center; column-gap: 6px; min-width: 0; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); color: var(--text); font: inherit; padding: 3px 8px; cursor: pointer; text-align: left; }
+.opp-chip:has(.opp-cmdr) { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: 'n n l' 'a c c' 'a m m'; }
+.opp-chip:has(.portrait-pair) { grid-template-areas: 'n n l' 'c c c' 'a m m'; row-gap: 2px; } .opp-chip .portrait-pair { zoom: .6; }
+.opp-chip .opp-art { grid-area: a; } .opp-cmdr { grid-area: c; font-size: 13px; line-height: 1.2; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .opp-name { grid-area: n; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .opp-life { grid-area: l; font-size: 22px; font-weight: 800; }
 .opp-meta { grid-area: m; font-size: 11px; color: var(--muted); display: flex; flex-wrap: wrap; column-gap: 8px; } .opp-meta span { white-space: nowrap; }

@@ -1,6 +1,6 @@
 // Dev harness: render the table against the orchestrator's GameView fixtures without a server.
 import { useEffect, useMemo, useState } from 'react';
-import type { CardView, GameInput, GameView, PickRule, PlayerView } from '@commandery/shared';
+import type { CardView, GameInput, GameView, PickRule, PlayerView, ZoneName } from '@commandery/shared';
 import { GameTable } from '../game/GameTable';
 import { setCardService, LocalService } from '../cards/service';
 import { useCardCache } from '../cards/store';
@@ -185,6 +185,36 @@ export function withCommander(view: GameView, state: string, tax: number, partne
     players: view.players.map((p) => (p.id === me.id ? { ...p, commanders: mine } : p)),
     pending: pd?.mine && pd.decision.kind === 'priority' ? { ...pd, decision: { ...pd.decision, actions } } : pd,
   };
+}
+
+/** `?foes=1-3`: that many opponents, each with a commander of their own: one waiting, one cast twice before, one away in `&at=battlefield|graveyard|hand...`; `&pair=1`: each with two. */
+export function withFoes(view: GameView, count: number, at: ZoneName, pair: boolean): GameView {
+  const base = view.players.flatMap((p) => p.commanders).map((c) => c.objectId && view.objects[c.objectId]).find((o): o is CardView => !!o);
+  if (!base) return view;
+  const cards: [id: string, name: string, cost: string][] = [['kalamax-the-stormsire', 'Kalamax, the Stormsire', '{1}{G}{U}{R}'], ['shiko-and-narset-unified', 'Shiko and Narset, Unified', '{1}{U}{R}{W}'], ['anhelo-the-painter', 'Anhelo, the Painter', '{U}{B}{R}']];
+  const seconds: typeof cards = [['thrasios-triton-hero', 'Thrasios, Triton Hero', '{G}{U}'], ['tymna-the-weaver', 'Tymna the Weaver', '{1}{W}{B}'], ['krenko-mob-boss', 'Krenko, Mob Boss', '{2}{R}{R}']];
+  const players = view.players.filter((p) => p.id === view.you || view.players.filter((x) => x.id !== view.you).indexOf(p) < count);
+  const objects = { ...view.objects };
+  const zones = { ...view.zones };
+  let i = -1;
+  const out = players.map((p) => {
+    if (p.id === view.you) return p;
+    i++;
+    const old = p.commanders.map((c) => c.objectId);
+    const z = { ...zones[p.id]!, command: zones[p.id]!.command.filter((id) => !old.includes(id)) };
+    const commanders = [cards[i]!, ...(pair ? [seconds[i]!] : [])].map(([cardId, name, cost], k): PlayerView['commanders'][number] => {
+      const id = `foe${i}-${k}`;
+      const zone = i === 2 && !k ? at : 'command';
+      const tax = i === 1 && !k ? 4 : 0;
+      const seen = zone !== 'hand' && zone !== 'library';
+      if (seen) objects[id] = { ...base, id, cardId, name, manaCost: cost, owner: p.id, controller: p.id, zone, isCommander: true };
+      if (zone === 'command' || zone === 'battlefield' || zone === 'graveyard' || zone === 'exile') z[zone] = [...z[zone], id];
+      return { key: `${p.id}:${k}`, cardId, name, zone, tax, timesCastFromCommandZone: tax / 2, ...(seen ? { objectId: id } : {}), ...(zone === 'command' ? { cost: tax ? '{5}{U}{R}{W}' : cost } : {}) };
+    });
+    zones[p.id] = z;
+    return { ...p, commanders };
+  });
+  return { ...view, players: out, objects, zones };
 }
 
 /** `?wait=1`: the game is waiting on the first opponent (choosing targets), to eyeball the "waiting for" cues. */
@@ -768,6 +798,7 @@ export function DevFixturesPage() {
   if (fx4 && params.get('board') === '1') fx4 = { ...fx4, view: withDemoBoard(fx4.view) };
   if (fx4 && params.get('variant')) fx4 = { ...fx4, view: withDemoVariant(fx4.view, params.get('variant')!) };
   if (fx4 && params.get('cmdr')) fx4 = { ...fx4, view: withCommander(fx4.view, params.get('cmdr')!, Number(params.get('tax') ?? 0), params.get('partner') === '1') };
+  if (fx4 && Number(params.get('foes')) > 0) fx4 = { ...fx4, view: withFoes(fx4.view, Number(params.get('foes')), (params.get('at') ?? 'battlefield') as ZoneName, params.get('pair') === '1') };
   if (fx4 && params.get('marks') === '1') fx4 = { ...fx4, view: withDemoMarks(fx4.view) };
   if (fx4 && params.get('duel')) fx4 = { ...fx4, view: asDuel(fx4.view, params.get('locked') === '1') };
   if (fx4 && params.get('oath')) fx4 = { ...fx4, view: asOathbreaker(fx4.view, params.get('oath')!, params.get('partner') === '1') };
