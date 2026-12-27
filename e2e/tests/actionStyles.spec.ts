@@ -1,0 +1,93 @@
+// The action styles in a real game: each plays the block and the damage in its own way, leaves nothing behind on the table,
+// lets the player go on at once, and can be changed in the middle of a game.
+import { devices, expect, test, type Page } from './base';
+import { attacked, bodies, open, send } from './attack';
+
+/** What each style puts on the table while creatures fight. A 4/4 against two bears is a big fight (two blockers). */
+const SHOWS: Record<string, string> = {
+  mix: '.ax-card .ax-label', cards: '.ax-card .ax-label', lane: '.ax-lane .ax-tile-dead', film: '.ax-set-film .film-sub', live: '.live-cap',
+  arcade: '.ax-set-arcade .arc-red', comic: '.ax-set-comic .com-pow', art: '.ax-set-living .liv-name', field: '.ax-set-field .fld-card',
+};
+const setStyle = (page: Page, style: string) => page.addInitScript((s) => localStorage.setItem('commandery.settings.v1', JSON.stringify({ animations: s !== 'none', actionStyle: s === 'none' ? 'mix' : s, look: 2 })), style);
+/** Nothing of the show is left: no cards, no stage, no tile still hidden. */
+const clean = (page: Page) =>
+  expect.poll(() => page.evaluate(() => ({
+    left: [...document.querySelectorAll('.ax-layer > :not(style)')].map((e) => e.className),
+    strip: document.querySelectorAll('.ax-lane').length,
+    hidden: [...document.querySelectorAll<HTMLElement>('.nx-boards .tile, .seats .tile')].filter((e) => getComputedStyle(e).opacity === '0').length,
+  })), { timeout: 12_000 }).toEqual({ left: [], strip: 0, hidden: 0 });
+
+const cases = Object.keys(SHOWS).flatMap((s): [string, boolean][] => [[s, false], [s, true]]);
+for (const [style, phone] of cases) {
+  test(`${style} plays a fight and clears the table${phone ? ' on a phone' : ''}`, async ({ browser, baseURL }) => {
+    const { attacker, blocker, ask } = await attacked(baseURL!);
+    const { page, errors } = await open(browser, baseURL!, attacker, phone ? devices['Pixel 7'] : { viewport: { width: 1440, height: 900 } }, (p) => setStyle(p, style));
+    await expect(page.locator(phone ? '.nx-bar' : '.nx-now')).toContainText(/You attack .+ with Beast/);
+    const foe = blocker.view()!.you!;
+    const seen = page.waitForSelector(SHOWS[style]!, { state: 'attached' });
+    await send(blocker, { type: 'respond', decisionId: ask.id, response: { kind: 'blockers', blocks: bodies(blocker.view()!, foe).map((b) => ({ blocker: b, attacker: ask.attackers[0]! })) } });
+    await seen;
+    await clean(page);
+    expect(errors).toEqual([]);
+    attacker.close(); blocker.close();
+    await page.close();
+  });
+}
+
+test('No animations explains with lines and words only', async ({ browser, baseURL }) => {
+  const { attacker, blocker, ask } = await attacked(baseURL!);
+  const { page, errors } = await open(browser, baseURL!, attacker, { viewport: { width: 1440, height: 900 } }, (p) => setStyle(p, 'none'));
+  await expect(page.locator('.nx-now')).toContainText('Beast');
+  // count everything a show would put on the table, from before the blocks until after the damage
+  await page.evaluate(() => {
+    const w = window as unknown as { shown: number };
+    w.shown = 0;
+    new MutationObserver((ms) => ms.forEach((m) => m.addedNodes.forEach((n) => {
+      if (n instanceof HTMLElement && n.matches('.ax-layer > :not(style), .ax-lane')) w.shown++;
+    }))).observe(document.body, { childList: true, subtree: true });
+  });
+  const line = page.waitForSelector('.cl-block', { state: 'attached' });
+  await send(blocker, { type: 'respond', decisionId: ask.id, response: { kind: 'blockers', blocks: bodies(blocker.view()!, blocker.view()!.you!).map((b) => ({ blocker: b, attacker: ask.attackers[0]! })) } });
+  await line;
+  await expect(page.locator('.nx-now')).toContainText(/Bear ×2.* died/);
+  expect(await page.evaluate(() => (window as unknown as { shown: number }).shown)).toBe(0);
+  expect(errors).toEqual([]);
+  attacker.close(); blocker.close();
+  await page.close();
+});
+
+test('a tap ends a show at once', async ({ browser, baseURL }) => {
+  const { attacker, blocker, ask } = await attacked(baseURL!);
+  const { page, errors } = await open(browser, baseURL!, attacker, { viewport: { width: 1440, height: 900 } }, (p) => setStyle(p, 'comic'));
+  await expect(page.locator('.nx-now')).toContainText('Beast');
+  const up = page.waitForSelector('.ax-set-comic', { state: 'attached' });
+  await send(blocker, { type: 'respond', decisionId: ask.id, response: { kind: 'blockers', blocks: bodies(blocker.view()!, blocker.view()!.you!).map((b) => ({ blocker: b, attacker: ask.attackers[0]! })) } });
+  await up;
+  await page.mouse.click(700, 200);
+  await expect(page.locator('.ax-set')).toHaveCount(0, { timeout: 1500 });
+  await clean(page);
+  expect(errors).toEqual([]);
+  attacker.close(); blocker.close();
+  await page.close();
+});
+
+test('the style is picked in the settings and in the menu of a game', async ({ page, browser, baseURL }) => {
+  await page.goto('/settings');
+  const pick = page.getByLabel('Action style');
+  await expect(pick).toHaveValue('mix');
+  await expect(pick.locator('option')).toHaveCount(10);
+  await pick.selectOption('none');
+  await expect(page.getByText('Nothing moves.')).toBeVisible();
+  await page.reload();
+  await expect(pick).toHaveValue('none');
+
+  const { attacker, blocker } = await attacked(baseURL!);
+  const game = await open(browser, baseURL!, attacker, { viewport: { width: 1440, height: 900 } });
+  await expect(game.page.locator('.ax-layer')).toHaveAttribute('data-style', 'mix');
+  await game.page.getByRole('button', { name: 'Menu', exact: true }).click();
+  await game.page.getByLabel('Action style').selectOption('film');
+  await expect(game.page.locator('.ax-layer')).toHaveAttribute('data-style', 'film');
+  expect(game.errors).toEqual([]);
+  attacker.close(); blocker.close();
+  await game.page.close();
+});

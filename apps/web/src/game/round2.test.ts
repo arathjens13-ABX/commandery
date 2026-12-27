@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { CardView, GameView, LogEntry } from '@commandery/shared';
 import { advanceMark, diffViews, initMark, maxSeq } from './recap';
-import { attackedBy, attackedByText, buildCombatLines, seatFlows } from './combat';
+import { attackedBy, attackedByText, buildCombatLines } from './combat';
 import { ViewPacer, bypassesPacing, MAX_QUEUED } from '../net/pacing';
 import { opAllowed, RATED_OK_OPS } from './manualRules';
 
@@ -76,11 +76,8 @@ describe('combat model', () => {
     expect(lines.map((l) => [l.from, l.to])).toEqual([['b1', 'b2'], ['b1', 'me'], ['b2', 'me']]);
     expect(lines[1]!.targetLabel).toBe('Teferi (Me)');
   });
-  it('aggregates per seat pair and per defender', () => {
+  it('aggregates per defender', () => {
     const lines = buildCombatLines(v);
-    const flows = seatFlows(lines);
-    expect(flows).toHaveLength(3);
-    expect(flows.find((f) => f.from === 'b1' && f.to === 'me')!.blocked).toBe(1);
     const ab = attackedBy(lines);
     expect(ab.me!.count).toBe(2);
     expect(attackedByText(ab.me!, name)).toBe('Attacked by 2 (Bot 1, Bot 2)');

@@ -4,6 +4,7 @@ import { getItem, setItem } from '../lib/storage';
 import { addChat, addPm, putReplay, replayKey, useGames, useLobby, useReplays, useSession, useToasts } from './stores';
 import { useSettings } from '../lib/settings';
 import { ViewPacer } from './pacing';
+import { blockBeat } from '../game/combatBeat';
 
 /** Client-side pacing of game views while opponents act (settings: Menu -> Pacing). */
 export const pacer = new ViewPacer({
@@ -12,6 +13,7 @@ export const pacer = new ViewPacer({
   now: () => Date.now(),
   setTimer: (fn, ms) => setTimeout(fn, ms),
   clearTimer: (h) => clearTimeout(h as ReturnType<typeof setTimeout>),
+  between: blockBeat,
 });
 
 /** Close codes the server uses when another connection took over this session. */

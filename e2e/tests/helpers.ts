@@ -1,4 +1,5 @@
 import { expect, type Page } from '@playwright/test';
+import type { GameView } from '@commandery/shared';
 
 /** Card art comes from Scryfall in real use; tests answer with blank placeholders so they never touch the network. */
 export async function mockArt(page: Page): Promise<void> {
@@ -95,3 +96,22 @@ export async function signIn(page: Page, name: string, password: string, how: 'r
   await form.getByRole('button', { name: how === 'register' ? 'Create account' : 'Log in' }).click();
   await expect(form).toHaveCount(0);
 }
+
+/** A player without a browser, for the parts of a real game this test isn't about. */
+export async function seat(origin: string) {
+  const ws = new WebSocket(`${origin.replace(/^http/, 'ws')}/ws`);
+  let rid = 0;
+  let view: GameView | null = null;
+  const replies = new Map<number, (m: never) => void>();
+  ws.onmessage = (e) => {
+    const m = JSON.parse(String(e.data));
+    if (m.t === 'gameView') view = m.view;
+    replies.get(m.rid)?.(m as never);
+  };
+  await new Promise((r) => (ws.onopen = r));
+  const req = <T,>(m: object) => new Promise<T>((r) => { replies.set(++rid, r as never); ws.send(JSON.stringify({ ...m, rid })); });
+  const { token } = await req<{ token: string }>({ t: 'hello' });
+  return { req, token, view: () => view, close: () => ws.close() };
+}
+
+export const creature = (v: GameView, pid: string, name: string) => Object.values(v.objects).find((o) => o.controller === pid && o.zone === 'battlefield' && o.name?.startsWith(name))?.id;

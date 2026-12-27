@@ -4,6 +4,7 @@
 // shrinks when many are waiting, so a big combat reads as separate hits. Only runs with animations on
 // and no reduced-motion request; otherwise the table keeps its plain number pops.
 import { quake, SHAKE } from './BoardMotion';
+import { claims } from './action/claims';
 import { lookColor } from './spellLook';
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { create } from 'zustand';
@@ -319,6 +320,7 @@ export function HitFx({ view, on }: { view: GameView; on: boolean }) {
     const hits = hitsBetween(before, view, lastSeq.current);
     lastSeq.current = Math.max(lastSeq.current, maxSeq);
     for (const hit of hits) {
+      if (hit.combat && hit.to.kind === 'object' && claims.blows.has(hit.to.id)) continue; // the action style shows this one
       if (hit.to.kind === 'player' && hit.life) {
         const was = before.players.find((p) => p.id === hit.to.id)?.life;
         if (was !== undefined) drain.current.hold(hit.to.id, was);

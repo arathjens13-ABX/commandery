@@ -1,6 +1,7 @@
 // Dev harness: render the table against the orchestrator's GameView fixtures without a server.
 import { useEffect, useMemo, useState } from 'react';
 import type { CardView, Color, GameInput, GameView, PickRule, PlayerView, TargetRef, ZoneName } from '@commandery/shared';
+import { withBlockBeats } from '../game/combatBeat';
 import { GameTable } from '../game/GameTable';
 import { setCardService, LocalService } from '../cards/service';
 import { useCardCache } from '../cards/store';
@@ -1093,19 +1094,19 @@ export function DevFixturesPage() {
     return () => clearTimeout(t);
   }, [demoSpells, spellStep]);
   if (fx4 && demoSpells) fx4 = { ...fx4, view: withDemoSpells(fx4.view, spellStep) };
-  // `&replay=<url>`: play back a list of real engine views (JSON array of GameView), one every `&every=` ms (default 1500)
+  // `&replay=<url>`: play back a list of real engine views (JSON array of GameView), one every `&every=` ms (default 1500); `&stop=N` holds on view N
   const replayUrl = params.get('replay');
   const [replay, setReplay] = useState<{ views: GameView[]; i: number } | null>(null);
   useEffect(() => {
     if (!replayUrl) return;
     let live = true;
-    void fetch(replayUrl).then((r) => r.json()).then((views: GameView[]) => live && setReplay({ views, i: 0 }));
+    void fetch(replayUrl).then((r) => r.json()).then((views: GameView[]) => live && setReplay({ views: withBlockBeats(views), i: 0 }));
     return () => {
       live = false;
     };
   }, [replayUrl]);
   useEffect(() => {
-    if (!replay || replay.i >= replay.views.length - 1) return;
+    if (!replay || replay.i >= Math.min(replay.views.length - 1, Number(params.get('stop') ?? Infinity))) return;
     const t = setTimeout(() => setReplay((r) => r && { ...r, i: r.i + 1 }), Number(params.get('every') ?? 1500));
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps

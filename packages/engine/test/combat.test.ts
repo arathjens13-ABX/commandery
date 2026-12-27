@@ -183,4 +183,16 @@ describe('what the player assigning combat damage is told', () => {
     expect(out.filter((d) => d.defender).map((d) => d.targets[0]!.lethal)).toEqual([1, 0]);
     expect(life(g, opp)).toBe(40 - 5 - 6);
   });
+
+  it('damage that exactly kills every blocker is split without asking, one point off either way is asked', () => {
+    const run = (marked: number) => {
+      const r = seen(['Test Big'], ['Test Guard', 'Grizzly Bears'], [[0, 0], [1, 0]], ({ g, d }) => { g.g.obj(d[0]!)!.damage = marked; });
+      return { asked: r.out.length, dead: namesIn(r.g, 'graveyard', r.opp).filter((n) => ['Test Guard', 'Grizzly Bears'].includes(n)).length, total: r.out[0]?.total, lethal: r.out[0]?.targets.map((t) => t.lethal) };
+    };
+    const all = [0, 1, 2, 3].map(run);
+    // Test Big deals 5; Test Guard has 4 toughness, Grizzly Bears 2
+    expect(all.map((x) => x.lethal ?? 'not asked')).toEqual(all.map((_, m) => (4 - m + 2 === 5 ? 'not asked' : [4 - m, 2])));
+    expect(all.filter((x) => !x.asked)).toHaveLength(1);
+    expect(all.find((x) => !x.asked)!.dead).toBe(2);
+  });
 });

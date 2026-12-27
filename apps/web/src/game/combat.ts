@@ -14,14 +14,6 @@ export interface AttackLine {
   blockedBy: ObjectId[];
 }
 
-export interface SeatFlow {
-  from: PlayerId;
-  to: PlayerId;
-  attackers: ObjectId[];
-  names: string[];
-  blocked: number;
-}
-
 export function buildCombatLines(view: GameView): AttackLine[] {
   const raw: { id: ObjectId; target: TargetRef; blockedBy: ObjectId[] }[] = view.combat?.attackers?.length
     ? view.combat.attackers
@@ -43,24 +35,6 @@ export function buildCombatLines(view: GameView): AttackLine[] {
     }
     return { attacker: a.id, attackerName: o?.name ?? a.id, from: o?.controller ?? null, to, target: a.target, targetLabel: label, blockedBy: a.blockedBy };
   });
-}
-
-/** One flow per (attacking seat -> defending seat) pair, in stable order. */
-export function seatFlows(lines: AttackLine[]): SeatFlow[] {
-  const m = new Map<string, SeatFlow>();
-  for (const l of lines) {
-    if (!l.from || !l.to) continue;
-    const k = `${l.from}>${l.to}`;
-    let f = m.get(k);
-    if (!f) {
-      f = { from: l.from, to: l.to, attackers: [], names: [], blocked: 0 };
-      m.set(k, f);
-    }
-    f.attackers.push(l.attacker);
-    f.names.push(l.attackerName);
-    if (l.blockedBy.length) f.blocked++;
-  }
-  return [...m.values()];
 }
 
 export interface AttackedBy {

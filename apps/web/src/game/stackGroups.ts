@@ -1,6 +1,7 @@
 // Pure helpers for the stack and the feed: fold repeated stack items, shorten trigger text, condense the game log,
 // and say in one sentence what is going on.
 import type { GameView, LogEntry, PlayerId, StackItemView, TargetRef } from '@commandery/shared';
+import { blocksAreIn } from './combatBeat';
 import { friendlyLog } from './logview';
 import { plainLog } from './log';
 
@@ -65,6 +66,43 @@ export interface NowLine {
   after?: string;
 }
 
+/** In a sentence a token goes by its plain name. */
+export const bare = (name: string): string => name.replace(/ Token$/, '');
+
+/** "Balefire Dragon", "Rat ×2 and Bear"; more than two kinds of creature become "4 creatures". */
+function creatures(v: GameView, ids: string[]): string {
+  const by = new Map<string, number>();
+  for (const id of ids) { const n = bare(v.objects[id]?.name ?? 'a creature'); by.set(n, (by.get(n) ?? 0) + 1); }
+  return by.size > 2 ? `${ids.length} creatures` : nameList([...by].map(([n, c]) => (c > 1 ? `${n} ×${c}` : n)));
+}
+
+/** The fight in one sentence: who attacks whom, then who blocks what, and how many got past. */
+function combatLine(v: GameView): NowLine | null {
+  const atk = v.combat?.attackers ?? [];
+  if (!atk.length) return null;
+  const defender = (a: (typeof atk)[number]) => (a.target.kind === 'player' ? a.target.id : (v.objects[a.target.id]?.controller ?? ''));
+  const group = (as: typeof atk) => {
+    const by = new Map<string, typeof atk>();
+    for (const a of as) by.set(defender(a), [...(by.get(defender(a)) ?? []), a]);
+    return [...by];
+  };
+  const blocked = atk.filter((a) => a.blockedBy.length);
+  const free = atk.length - blocked.length;
+  if (blocked.length) {
+    const does = (pid: string) => (pid === v.you ? 'block' : 'blocks');
+    const said = group(blocked).map(([pid, as]): [string, string] => {
+      if (as.length > 1) return [pid, `${does(pid)} ${as.length} attackers`];
+      const by = as[0]!.blockedBy.filter((id) => v.objects[id]?.zone === 'battlefield');
+      return [pid, `${does(pid)} ${creatures(v, [as[0]!.id])}${by.length ? ` with ${creatures(v, by)}` : ''}`];
+    });
+    const [[first, rest], ...others] = said as [[string, string], ...[string, string][]];
+    return { player: first, subject: who(v, first), rest: nameList([rest, ...others.map(([pid, t]) => `${pid === v.you ? 'you' : who(v, pid)} ${t}`)]), after: free ? `${free} unblocked` : atk.length > 1 ? 'All blocked' : undefined };
+  }
+  const to = group(atk);
+  const parts = to.map(([pid, as]) => `${pid === v.you ? 'you' : (v.players.find((p) => p.id === pid)?.name ?? 'a permanent')} with ${to.length > 1 ? as.length : creatures(v, as.map((a) => a.id))}`);
+  return { player: v.activePlayer, subject: who(v, v.activePlayer), rest: `${v.activePlayer === v.you ? 'attack' : 'attacks'} ${nameList(parts)}`, after: blocksAreIn(v) ? (atk.length > 1 ? 'None blocked' : 'Not blocked') : undefined };
+}
+
 /** What is happening right now, as one sentence. */
 export function nowLine(v: GameView): NowLine {
   if (v.status === 'mulligan') return { player: v.activePlayer, subject: 'Everyone', rest: 'picks an opening hand' };
@@ -73,20 +111,12 @@ export function nowLine(v: GameView): NowLine {
     const more = v.stack.length - 1;
     const tg = targetNames(v, top.targets);
     const at = tg.length ? `, aimed at ${nameList(tg)}` : '';
-    const rest = top.kind === 'spell' ? `${top.name} is about to resolve${at}` : `${top.name} ${top.kind === 'activated' ? 'ability' : 'trigger'} is next${at}`;
+    const name = top.name.replace(/^The /, ''); // "Your Ur-Dragon trigger"
+    const rest = top.kind === 'spell' ? `${name} is about to resolve${at}` : `${name} ${top.kind === 'activated' ? 'ability' : 'trigger'} is next${at}`;
     return { player: top.controller, subject: whose(v, top.controller), rest, after: more ? `${more} more after it` : undefined };
   }
-  const atk = v.combat?.attackers ?? [];
-  if (atk.length) {
-    const by = new Map<string, number>();
-    for (const a of atk) {
-      const pid = a.target.kind === 'player' ? a.target.id : (v.objects[a.target.id]?.controller ?? '');
-      by.set(pid, (by.get(pid) ?? 0) + 1);
-    }
-    const parts = [...by].map(([pid, n]) => `${pid === v.you ? 'you' : (v.players.find((p) => p.id === pid)?.name ?? 'a permanent')} with ${n}`);
-    const me = v.activePlayer === v.you;
-    return { player: v.activePlayer, subject: who(v, v.activePlayer), rest: `${me ? 'attack' : 'attacks'} ${nameList(parts)}` };
-  }
+  const fight = combatLine(v);
+  if (fight) return fight;
   return { player: v.activePlayer, subject: whose(v, v.activePlayer), rest: STEP_SAY[v.step] ?? 'turn' };
 }
 

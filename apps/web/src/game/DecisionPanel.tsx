@@ -14,6 +14,7 @@ import { parseManaCost, parseSymbol, symbolWords } from '../lib/mana';
 import { CardTile } from './BFCard';
 import { AttackerRead, BlockerTraits } from './BlockRead';
 import { arrangeResponse, initArrange, mustPlaceAll, moveCard, shiftCard, validateArrange, type ArrangeDecision, type ArrangeState } from './arrange';
+import { blocksAreIn } from './combatBeat';
 import { distributeResponse, initDistribute, refKey, sameAmounts, setAmount, type Amounts, type DistributeDecision } from './distribute';
 import { useGame } from './ctx';
 import { CardsByType } from './DeckStats';
@@ -173,7 +174,7 @@ export function DecisionPanel({ view, ix, respond, openHand }: { view: GameView;
   const g = useGame();
   const p = view.pending;
   if (view.status === 'finished' || g.finished) return null;
-  if (!p) return <div className="decision decision-wait muted">Nothing pending.</div>;
+  if (!p) return <div className="decision decision-wait muted">{blocksAreIn(view) ? 'Blocks are in. Damage is next.' : 'Nothing pending.'}</div>;
   if (!p.mine || g.readOnly) {
     return (
       <div className="decision decision-wait">

@@ -13,6 +13,7 @@ import './lib/settings';
 import './styles/table.css';
 import './styles/wartable.css';
 import './styles/lanetable.css';
+import './styles/actions.css';
 import './styles/handview.css';
 import './styles/report.css';
 import './styles/account.css';

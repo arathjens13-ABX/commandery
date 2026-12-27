@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { DEFAULT_STOPS, type StopSettings } from '@commandery/shared';
 import { loadJSON, onOtherTab, saveJSON } from './storage';
 import type { TablePreset } from './presets';
+import { isActionStyle, type ActionStyle } from './actionStyles';
 
 export const TABLE_THEMES = ['clean', 'starfall', 'felt', 'stone', 'ember', 'contrast', 'commander'] as const;
 export type TableTheme = (typeof TABLE_THEMES)[number];
@@ -22,6 +23,8 @@ export interface SettingsState {
   castSpotlight: boolean;
   /** Combat and board motion (attack slide, block clash, damage numbers, leave-the-battlefield fade). */
   animations: boolean;
+  /** How attacks, blocks, damage and triggers are played out while animations are on (see lib/actionStyles.ts). */
+  actionStyle: ActionStyle;
   stops: StopSettings;
   /** Submit a single-target choice as soon as the target is clicked. */
   autoConfirm: boolean;
@@ -76,6 +79,7 @@ function readSettings(saved: Saved): SettingsData {
     sound: saved.sound ?? false,
     castSpotlight: saved.castSpotlight ?? true,
     animations: saved.animations ?? true,
+    actionStyle: isActionStyle(saved.actionStyle) ? saved.actionStyle : 'mix',
     turnBanner: saved.turnBanner === 'mine' || saved.turnBanner === 'off' ? saved.turnBanner : 'all',
     autoConfirm: saved.autoConfirm ?? true,
     confirmPass: saved.confirmPass ?? true,

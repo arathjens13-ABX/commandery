@@ -10,7 +10,7 @@ describe('reveal windows', () => {
   it('words a hand you look at, a public reveal and your own reveal', () => {
     const v = base({ objects: { h1: obj('h1', 'b', 'hand'), l1: obj('l1', 'b', 'library'), m1: obj('m1', 'a', 'hand') } });
     expect(revealTitle(v, { id: 1, cards: ['h1'], by: 'b', to: ['a'], reason: 'Peek' })).toBe("You look at Bob's hand");
-    expect(revealTitle(v, { id: 2, cards: ['l1'], by: 'b', to: 'all', reason: 'explore' })).toBe('Bob reveals a card');
+    expect(revealTitle(v, { id: 2, cards: ['l1'], by: 'b', to: 'all', reason: 'explore' })).toBe('Bob explored a card');
     expect(revealTitle(v, { id: 3, cards: ['m1'], by: 'a', to: 'all', reason: 'x' })).toBe('You reveal your hand');
   });
   it('skips windows that only show me my own hand', () => {

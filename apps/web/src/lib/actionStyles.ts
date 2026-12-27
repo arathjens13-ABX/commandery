@@ -1,0 +1,29 @@
+// How the table shows what happens in a game: the "Action style" setting. A style only changes what this player sees; nobody
+// else at the table waits for it. "No animations" is the `animations` setting switched off, so everything that asks for
+// animations keeps working.
+import type { SettingsData } from './settings';
+
+export const ACTION_STYLES = ['mix', 'cards', 'lane', 'film', 'live', 'arcade', 'comic', 'art', 'field'] as const;
+export type ActionStyle = (typeof ACTION_STYLES)[number];
+export type ActionChoice = ActionStyle | 'none';
+
+export const STYLE_INFO: Record<ActionChoice, { name: string; what: string }> = {
+  mix: { name: 'My mix', what: 'Your cards fight each other, big hits come closer, and a chain of triggers lines up as steps.' },
+  cards: { name: 'Cards that fight', what: 'Your cards leave their place, crash into each other and break apart.' },
+  lane: { name: 'Middle lane', what: 'The middle of the table opens up and shows who hits whom, and for how much.' },
+  film: { name: 'Film camera', what: 'Big fights cut to a film: close-ups, slow motion and subtitles.' },
+  live: { name: 'Match broadcast', what: 'Your game as live sport, with marker circles, captions and replays.' },
+  arcade: { name: 'Arcade fighter', what: 'Versus screens, health bars, K.O. and a hit counter for chains.' },
+  comic: { name: 'Comic book', what: 'Every big action slams down as a panel until the page is full.' },
+  art: { name: 'Living art', what: 'The art of the cards fills the table and strikes at the other side.' },
+  field: { name: 'Standing battlefield', what: 'The table tips back and the cards stand up to fight in 3D.' },
+  none: { name: 'No animations', what: 'Nothing moves. Arrows, labels and short lines of text say what happens.' },
+};
+export const ACTION_CHOICES: readonly ActionChoice[] = [...ACTION_STYLES, 'none'];
+
+export const isActionStyle = (x: unknown): x is ActionStyle => (ACTION_STYLES as readonly unknown[]).includes(x);
+
+/** What the one selector shows. */
+export const choiceOf = (s: Pick<SettingsData, 'animations' | 'actionStyle'>): ActionChoice => (s.animations ? s.actionStyle : 'none');
+/** What the selector saves. The last style is kept, so turning animations on again brings it back. */
+export const choicePatch = (c: ActionChoice): Partial<Pick<SettingsData, 'animations' | 'actionStyle'>> => (c === 'none' ? { animations: false } : { animations: true, actionStyle: c });

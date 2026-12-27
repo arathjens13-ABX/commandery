@@ -1,4 +1,5 @@
 // Table menu: keyboard shortcuts, auto-confirm, stop settings, concede / leave. A popover next to the step bar.
+import { ActionStylePicker } from '../components/ActionStylePicker';
 import { ThemePicker } from './WarTable';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -33,7 +34,6 @@ export function TableMenu({ onConcede, onLeave, canPlay }: { onConcede?: (() => 
   const sound = useSettings((s) => s.sound);
   const turnBanner = useSettings((s) => s.turnBanner);
   const castSpotlight = useSettings((s) => s.castSpotlight);
-  const animations = useSettings((s) => s.animations);
   const boardLayout = useSettings((s) => s.boardLayout);
   const expandActive = useSettings((s) => s.expandActive);
   const set = useSettings((s) => s.set);
@@ -100,9 +100,7 @@ export function TableMenu({ onConcede, onLeave, canPlay }: { onConcede?: (() => 
           <label className="row gap small">
             <input type="checkbox" checked={castSpotlight} onChange={(e) => set({ castSpotlight: e.target.checked })} /> Keep opponents' spells in view for a moment
           </label>
-          <label className="row gap small">
-            <input type="checkbox" checked={animations} onChange={(e) => set({ animations: e.target.checked })} /> Animations
-          </label>
+          <ActionStylePicker small />
           <label className="row gap small">
             <input type="checkbox" checked={boardLayout === 'zones'} onChange={(e) => set({ boardLayout: e.target.checked ? 'zones' : 'compact' })} /> Zoned play areas
           </label>

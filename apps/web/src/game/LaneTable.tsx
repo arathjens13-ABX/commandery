@@ -20,6 +20,7 @@ import { symbolWords } from '../lib/mana';
 import { CmdSlot, CommanderDamage, worstCommanderDamage } from './PlayerBoard';
 import { CommandSpot, OppCommanders } from './CommandSpot';
 import { lingeringNow } from './InEffect';
+import { newsText, type News } from './justNow';
 import { KnownHand, LibraryTop } from './Reveals';
 import { condenseLog, effectOf, groupStack, nameList, nowLine, targetNames, timesWhy, who, whose, type FeedEvent, type NowLine, type StackGroup } from './stackGroups';
 import { pickedLine, useLastPicks } from './lastPicks';
@@ -215,21 +216,29 @@ function useNowLine(last?: StackItemView | null): NowLine & { news?: boolean } {
   return nowLine(v);
 }
 
-/** Phones: the stack in one line. */
-export function StackBar({ onOpen, last }: { onOpen(): void; last?: StackItemView | null }) {
+/** What just happened, in a few words; it stays long enough to read even when the game has moved on. */
+function JustNow({ x }: { x: News }) {
+  const v = useGame().view;
+  const { subject, rest } = newsText(v, x);
+  return <><i>Just now</i> {subject && <b style={{ color: seatColor(v, x.player) }}>{subject}</b>} {rest}</>;
+}
+
+/** Phones: the stack in one line. While others play, what just happened takes its place. */
+export function StackBar({ onOpen, last, news }: { onOpen(): void; last?: StackItemView | null; news?: News | null }) {
   const v = useGame().view;
   const going = lingeringNow(v).length;
   const n = useNowLine(last);
+  const say = news && !v.pending?.mine && !n.news ? news : null;
   return (
-    <button type="button" className={cx('nx-bar', v.stack.length > 0 && 'nx-bar-on', n.news && 'nx-news')} style={seatVar(v, n.player)} onClick={onOpen}>
-      <span><b>{n.subject}</b> {n.rest}</span>
-      {(n.after || going > 0) && <i>{[n.after, going > 0 && `${going} in effect`].filter(Boolean).join(', ')}</i>}
+    <button type="button" className={cx('nx-bar', v.stack.length > 0 && 'nx-bar-on', n.news && 'nx-news')} style={seatVar(v, say ? say.player ?? v.activePlayer : n.player)} onClick={onOpen}>
+      <span className={cx(say && 'nx-just')}>{say ? <JustNow x={say} /> : <><b>{n.subject}</b> {n.rest}</>}</span>
+      {!say && (n.after || going > 0) && <i>{[n.after, going > 0 && `${going} in effect`].filter(Boolean).join(', ')}</i>}
     </button>
   );
 }
 
-/** One sentence in the middle of the table, always in the same place. */
-export function NowStrip({ last }: { last?: StackItemView | null }) {
+/** One sentence in the middle of the table, always in the same place, and next to it what just happened. */
+export function NowStrip({ last, news }: { last?: StackItemView | null; news?: News | null }) {
   const v = useGame().view;
   const n = useNowLine(last);
   const p = v.pending;
@@ -237,6 +246,7 @@ export function NowStrip({ last }: { last?: StackItemView | null }) {
     <div className={cx('nx-now', n.news && 'nx-news')} style={seatVar(v, n.player)} role="status" aria-live="polite">
       <span className="nx-now-say"><b>{n.subject}</b> {n.rest}</span>
       {n.after && <span className="nx-now-after">{n.after}</span>}
+      {news && <span className="nx-just" key={news.key}><JustNow x={news} /></span>}
       {v.status !== 'finished' && p && <span className={cx('nx-now-wait', p.mine && 'nx-now-mine')} style={seatVar(v, p.player)}>{p.mine ? 'Your move' : <>Waiting for <b>{playerName(v, p.player)}</b></>}</span>}
     </div>
   );
