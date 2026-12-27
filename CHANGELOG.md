@@ -6,6 +6,11 @@ The shared progress doc mirrors this file: https://claude.ai/artifact/WZYRAqupeA
 ## [Unreleased]
 _Next: owner go-live on a host (see docs/DEPLOY.md), then the next improvement loop._
 
+### Effects on one player's cards stay with that player
+- **Archfiend of Depravity** only makes the player whose turn is ending sacrifice creatures. It used to take everybody's, on every opponent's turn.
+- **Sleep, Kiora Bests the Sea God and Concussive Bolt** only hold down the chosen player's permanents, not everyone's.
+- **Winds of Change, Whirlpool Warrior and Molten Psyche** no longer draw each player one card too many.
+
 ### Paying to attack, one creature at a time
 - **Ghostly Prison, Propaganda and the like say which attacker each payment is for.** The question names it ("Pay {2} for Hill Giant to attack Bob?") and shows its picture; it used to show an internal number. On the table that creature glows orange, and the others say Paid, Not paid or Next.
 - The same for paying to block (Archangel of Tithes), and only the cards that really tax the attack are named.

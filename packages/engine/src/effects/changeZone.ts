@@ -567,7 +567,7 @@ registerEffect('ChangeZoneAll', {
     if (p.UseAllOriginZones !== 'True') {
       const tp = p.ValidTgts !== undefined ? ctx.targets.filter((t) => t.kind === 'player').map((t) => t.id) : [];
       if (tp.length) only = new Set(tp);
-      else if (p.Defined) { const dp = resolveDefined(ctx, p.Defined).players; if (dp.length) only = new Set(dp); }
+      else if (p.Defined) { const { players: dp, objects } = resolveDefined(ctx, p.Defined); if (dp.length || !objects.length) only = new Set(dp); }
     }
     const cands: GameObject[] = [];
     for (const z of origins) {

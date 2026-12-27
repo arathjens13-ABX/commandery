@@ -17,7 +17,7 @@ for (const [api, tapped] of [['TapAll', true], ['UntapAll', false]] as const) {
       const remember = ab.params.RememberTapped === 'True' || ab.params.RememberUntapped === 'True';
       // "tap all lands with mana abilities that player controls" (Power Sink): Defined$ names the player
       const theirs = ab.params.Defined !== undefined ? new Set<string>(resolveDefined(ctx, ab.params.Defined).players) : undefined;
-      for (const o of onlyTargetedPlayers(ctx, ab, ctx.g.inZone('battlefield').filter((x) => (!theirs?.size || theirs.has(x.controller)) && matchesFilter(fc, ab.params.ValidCards ?? 'Permanent', x)))) {
+      for (const o of onlyTargetedPlayers(ctx, ab, ctx.g.inZone('battlefield').filter((x) => (!theirs || theirs.has(x.controller)) && matchesFilter(fc, ab.params.ValidCards ?? 'Permanent', x)))) {
         const changed = o.tapped !== tapped;
         tapObject(ctx.g, o, tapped);
         if (remember && changed && !ctx.remembered.includes(o.id)) ctx.remembered.push(o.id);

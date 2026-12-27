@@ -1,4 +1,4 @@
-import { onlyTargetedPlayers, markExileIfDies } from './util.js';
+import { onlyOf, onlyTargetedPlayers, markExileIfDies } from './util.js';
 import { registerEffect } from '../registry.js';
 import { sharedKeywords } from '../sharedKeywords.js';
 import { addEffect, lasting } from '../effectsUtil.js';
@@ -117,7 +117,7 @@ function* pumpBody(ctx: Parameters<typeof num>[0], ab: Parameters<typeof num>[1]
 }
 
 registerEffect('PumpAll', {
-  handledParams: ['AtEOT', 'ShowCurrentCard', 'NumAtt', 'NumDef', 'KW', 'ValidCards', 'Duration', 'IsCurse', 'ValidDescription', 'PumpZone', 'SharedKeywordsZone', 'SharedRestrictions'],
+  handledParams: ['AtEOT', 'ShowCurrentCard', 'NumAtt', 'NumDef', 'KW', 'ValidCards', 'Duration', 'IsCurse', 'ValidDescription', 'PumpZone', 'SharedKeywordsZone', 'SharedRestrictions', 'Defined'],
   aiKind: 'pump',
   *resolve(ctx, ab) {
     const fc = filterCtxOf(ctx);
@@ -128,7 +128,8 @@ registerEffect('PumpAll', {
     fc.remembered = ctx.remembered;
     // PumpZone$ Graveyard: "each instant and sorcery card in your graveyard gains flashback until end of turn" (Past in Flames)
     const zones = (ab.params.PumpZone ?? 'Battlefield').split(',').map((z) => z.trim().toLowerCase()) as 'battlefield'[];
-    const objs = onlyTargetedPlayers(ctx, ab, zones.flatMap((z) => ctx.g.inZone(z)).filter((o) => matchesFilter(fc, ab.params.ValidCards ?? 'Creature', o)));
+    // Defined$ names the player whose creatures these are (Sleep, Concussive Bolt)
+    const objs = onlyOf(ctx, ab.params.Defined, onlyTargetedPlayers(ctx, ab, zones.flatMap((z) => ctx.g.inZone(z)).filter((o) => matchesFilter(fc, ab.params.ValidCards ?? 'Creature', o))));
     if (!objs.length) return;
     // "Sacrifice those creatures at the beginning of the next end step" (Tears of Rage)
     if (ab.params.AtEOT) atNextEndStep(ctx, objs.map((o) => o.id), ab.params.AtEOT);
