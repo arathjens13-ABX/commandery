@@ -33,11 +33,13 @@ export const cardsLoaded = (page: Page) => expect(page.locator('html')).toHaveAt
 
 export const decision = (page: Page) => page.locator('.decision').first();
 
-/** Starts a practice game against one bot from the lobby and keeps the opening hand. */
-export async function startPracticeGame(page: Page): Promise<void> {
+/** Starts a practice game against one bot from the lobby and keeps the opening hand. An easy bot never casts anything
+ *  on your turn, for tests that a removal spell or a counterspell would upset. */
+export async function startPracticeGame(page: Page, bot: 'Easy' | 'Normal' = 'Normal'): Promise<void> {
   await page.goto('/');
   await page.getByRole('button', { name: 'Practice options' }).click();
   await page.getByRole('group', { name: 'Opponents' }).getByRole('button', { name: '1' }).click();
+  if (bot === 'Easy') await page.getByRole('group', { name: 'Bot difficulty' }).getByRole('button', { name: 'Easy' }).click();
   await page.getByRole('button', { name: /^Play vs 1 (easy |hard )?bot/ }).click();
   await page.waitForURL(/\/game\//);
   await expect(decision(page)).toContainText(/Keep this hand/, { timeout: 30_000 });
