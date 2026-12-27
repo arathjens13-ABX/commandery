@@ -24,9 +24,11 @@ export default defineConfig({
   timeout: 120_000,
   expect: { timeout: 15_000 },
   // Spec files run side by side, each worker with a server of its own (tests/base.ts). The tests mostly wait for the game, so
-  // four fit on a small machine; with six on four cores some ran out of time. E2E_WORKERS sets another number.
+  // four fit on a small machine; with six on four cores some ran out of time. WebKit draws on the
+  // processor and needs far more of it: four at once made tests with three windows run out of time and saved nothing over two.
+  // E2E_WORKERS sets another number.
   fullyParallel: false,
-  workers: Number(process.env.E2E_WORKERS) || 4,
+  workers: Number(process.env.E2E_WORKERS) || (BROWSERS.includes('webkit') ? 2 : 4),
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [['list'], ['html', { open: 'never', outputFolder: 'playwright-report' }]] : 'list',
   outputDir: 'test-results',
