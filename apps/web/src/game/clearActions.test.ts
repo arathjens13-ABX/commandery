@@ -107,6 +107,11 @@ describe('just now', () => {
     expect(told(hurt, 0)).toEqual(['You took 7 and Bob took 2 combat damage', 'Rat ×2 died']);
     expect(told(base({ log: [HIT] }), 0)).toEqual(['No player took combat damage']);
   });
+  it('what a board wipe could not destroy, and why', () => {
+    const wipe = (text: string) => told(base({ log: [...base().log, line(2, text)] }), 1);
+    expect(wipe('Survived, indestructible from [[o5]]: [[o1]], [[o2]] ×4.')).toEqual(['5 cards survived: indestructible from Rat']);
+    expect(wipe('Survived, indestructible: [[o3]].')).toEqual(['Haughty Djinn survived: indestructible']);
+  });
   it('names the spell that took a card away', () => {
     const swords = { id: 's1', sourceId: 's1', name: 'Swords to Plowshares', controller: 'b', kind: 'spell', text: 'Exile target creature.', targets: [{ kind: 'object', id: 'o1' }] };
     const before = base({ combat: null, pending: null, stack: [swords] as never });

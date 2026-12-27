@@ -677,6 +677,16 @@ export function hasKeyword(c: Chars, name: string): boolean {
   const n = name.toLowerCase();
   return c.keywords.some((k) => keywordName(k).toLowerCase() === n || k.toLowerCase() === n);
 }
+/** Ids of the other cards that give `o` this keyword right now (none when it is its own). */
+export function keywordGivers(g: G, o: GameObject, name: string): string[] {
+  const out = new Set<string>();
+  for (const e of gatherEffects(g)) {
+    if (!e.mods.addKeywords?.some((k) => keywordName(k).toLowerCase() === name.toLowerCase()) || !affects(g, e, o)) continue;
+    const id = e.explicit?.source ?? e.source?.id;
+    if (id && id !== o.id && (g.s.objects[id] || g.s.lki[id])) out.add(id);
+  }
+  return [...out];
+}
 export function keywordArgs(c: Chars, name: string): string[] {
   const n = name.toLowerCase();
   return c.keywords.filter((k) => keywordName(k).toLowerCase() === n).map((k) => keywordArg(k));

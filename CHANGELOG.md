@@ -6,6 +6,9 @@ The shared progress doc mirrors this file: https://claude.ai/artifact/WZYRAqupeA
 ## [Unreleased]
 _Next: owner go-live on a host (see docs/DEPLOY.md), then the next improvement loop._
 
+### A board wipe says what survived, and why
+- When something can't be destroyed because it is indestructible, the line in the middle of the table now says so and names the card that protected it: "6 cards survived: indestructible from Call the Spirit Dragons". The log lists which ones. This also covers a spell that destroys just one permanent.
+
 ### Card pictures without lookups
 - **Card pictures load even where Scryfall lookups are blocked**, as on some work networks and VPNs. The site now knows where every playable card's and token's picture is, so your browser goes straight to it. Pictures also appear sooner, without the wait for a lookup.
 - 32 tokens and about 230 Arena-only card versions that had no picture now show a fitting painting.
