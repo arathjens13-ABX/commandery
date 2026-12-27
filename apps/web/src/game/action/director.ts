@@ -4,6 +4,8 @@ import type { CardView, GameView, ObjectId } from '@commandery/shared';
 import { findEl, pileSelector, rectOf, tileEl } from '../BoardMotion';
 import type { Exit } from '../boardFlow';
 import type { Scene, Step } from '../scenes';
+import { Fx } from './fx';
+import { land, landAll } from './claims';
 import { Actor, mid, Show, type Box, type Pt } from './show';
 import type { LaneState } from './LaneStrip';
 
@@ -17,6 +19,8 @@ export interface StyleScenes {
   attack?(d: Director, b: Extract<Beat, { kind: 'attack' }>): Promise<void>;
   block?(d: Director, b: Extract<Beat, { kind: 'block' }>): Promise<void>;
   damage?(d: Director, b: Extract<Beat, { kind: 'damage' }>): Promise<void>;
+  /** Creatures nobody blocked, reaching a player. */
+  strike?(d: Director, b: Extract<Beat, { kind: 'strike' }>): Promise<void>;
   removal?(d: Director, b: Extract<Beat, { kind: 'removal' }>): Promise<void>;
   step?(d: Director, b: Extract<Beat, { kind: 'step' }>): Promise<void>;
   /** Tells the board what the style shows itself. Runs before anything is drawn. */
@@ -35,9 +39,12 @@ export interface Hands {
 }
 
 const MOST_WAITING = 4;
+/** How long a finished scene still stands when it is in the way (ms). */
+const QUICK = 350;
 
 export class Director {
   show: Show;
+  readonly fx: Fx;
   view!: GameView;
   before: Places = new Map();
   /** For the style that is on: whatever stands on the layer between two beats. */
@@ -53,6 +60,7 @@ export class Director {
 
   constructor(readonly layer: HTMLElement, readonly hands: Hands, public style: StyleScenes) {
     this.show = new Show(layer);
+    this.fx = new Fx(layer, () => this.show.pace);
     layer.appendChild(this.hideStyle);
   }
 
@@ -64,10 +72,13 @@ export class Director {
       if (same >= 0) this.queue[same] = { beat, before, view };
       else this.queue.push({ beat, before, view });
     }
-    while (this.queue.length > MOST_WAITING) this.queue.shift();
+    while (this.queue.length > MOST_WAITING) {
+      const late = this.queue.shift()!.beat;
+      if (late.kind === 'strike') for (const s of late.strikes) for (const h of s.hits) land(h.attacker.id);
+    }
     this.show.speed(this.pace());
     if (this.queue.length) void this.run();
-    else if (this.isStanding && !view.combat && !this.busy) this.settle(0);
+    else if (this.isStanding && !this.busy && (!view.combat || this.covers())) this.settle(view.combat ? QUICK : 0);
   }
   private pace(): number {
     return Math.min(2.5, 1 + this.queue.length * 0.5);
@@ -92,9 +103,14 @@ export class Director {
         this.clear();
       }
       if (life !== this.life) return;
-      if (this.isStanding && !this.queue.length) this.settle(this.view.combat ? this.style.hold ?? 1500 : 0);
+      if (this.isStanding && !this.queue.length) this.settle(!this.view.combat ? 0 : this.covers() ? QUICK : this.style.hold ?? 1500);
     }
     this.busy = false;
+  }
+  /** On a phone the cards stand where a question to the player comes up, such as how to divide the damage. */
+  private covers(): boolean {
+    const p = this.view.pending;
+    return !!p?.mine && p.decision.kind !== 'priority' && this.room().phone;
   }
   private unhold(): void {
     if (this.holdTimer) clearTimeout(this.holdTimer);
@@ -110,6 +126,8 @@ export class Director {
   skip(): void {
     this.queue = [];
     this.show.skip();
+    this.fx.clear();
+    landAll();
     if (this.isStanding && !this.busy) this.settle(0);
   }
   /** Everything off the layer at once: the game changed, animations were switched off, or the table closed. */
@@ -120,6 +138,8 @@ export class Director {
     this.queue = [];
     this.show.skip();
     this.show = new Show(this.layer);
+    this.fx.clear();
+    landAll();
     for (const el of [...this.layer.children]) if (el !== this.hideStyle) this.remove(el as HTMLElement);
     this.standing = { fights: new Map(), extra: [] };
     this.stage = null;

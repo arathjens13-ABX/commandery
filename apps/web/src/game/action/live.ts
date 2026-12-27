@@ -74,7 +74,7 @@ export const live: StyleScenes = {
       await enter(d, fights, true);
     }
     const actors = d.standing.fights.get(f.attacker.id)!;
-    const marks = actors.map((a) => ({ x: a.x, y: a.y, s: a.s, rot: a.rot }));
+    const marks = actors.map((a) => ({ x: a.x, y: a.y, s: a.s, rot: 0, rx: 0, ry: 0, lift: 0 }));
     await blow(d, f, true);
     // with more waiting there is no time for a second look
     if (d.show.rate === 1 && !d.show.over) {
@@ -99,5 +99,6 @@ export const live: StyleScenes = {
     if (r?.width) circle(d, { x: r.left + r.width / 2, y: r.top + r.height / 2 }, r.width * 1.7, r.height * 1.5);
     await lift(d, b.step.card?.id);
   },
+  strike: cards.strike,
   rest: standDown,
 };

@@ -22,6 +22,18 @@ describe('combat', () => {
     expect(scenesBetween(blocked, after)).toMatchObject([{ kind: 'damage', fights: [{ took: { o1: 2, o2: 6, o3: 1 }, dead: ['o2'] }] }]);
     expect(whyText(whyLeft(blocked, after).get('o2')!)).toBe('Killed by Dragon');
   });
+  it('shows creatures nobody blocked reaching the player, the hardest hit first', () => {
+    const two = view([dragon, card('o4', 'Goblin')], { combat: attack([]) });
+    const after = view([dragon, card('o4', 'Goblin')], {}, ['Combat damage: [[o4]] deals 2 to Bob; [[o1]] deals 7 to Bob. Life: Bob 40 -> 31.']);
+    after.players[1]!.life = 31;
+    const [scene, ...rest] = scenesBetween(two, after);
+    expect(rest).toEqual([]);
+    expect(scene).toMatchObject({ kind: 'strike', strikes: [{ player: 'p2', total: 9, life: 31, hits: [{ attacker: { id: 'o1' }, amount: 7 }, { attacker: { id: 'o4' }, amount: 2 }] }] });
+  });
+  it('keeps damage that tramples over a blocker with the fight', () => {
+    const after = view([dragon, card('o9', 'Bear', { ...bob, zone: 'graveyard' }), card('o3', 'Wolf', bob)], {}, ['Combat damage: [[o1]] deals 2 to [[o2]]; [[o1]] deals 5 to Bob. Life: Bob 40 -> 35.', '[[o9]] dies.']);
+    expect(scenesBetween(blocked, after).map((s) => s.kind)).toEqual(['damage']);
+  });
   it('knows a big fight from a small one', () => {
     expect(isBigFight(fightsIn(blocked)[0]!)).toBe(true);
     expect(isBigFight({ attacker: card('o5', 'Bear'), target: { kind: 'player', id: 'p2' }, blockers: [card('o6', 'Bear', bob)] })).toBe(false);
