@@ -36,4 +36,4 @@ it('Ancient Silver Dragon draws as many cards as the d20 shows, and logs the rol
     expect(log[ri + 1]).toBe(n === 1 ? `${game.g.pn(me)} draws a card.` : `${game.g.pn(me)} draws ${n} cards.`);
     expect(objs(game, 'hand', me).length - hand0).toBeGreaterThanOrEqual(n - 1);
   }
-});
+}, 30_000); // three games on the full card database: over 5 s on a busy CI machine
