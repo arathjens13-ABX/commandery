@@ -10,8 +10,10 @@ import { chars } from './characteristics.js';
 import type { G } from './core.js';
 import type { GameObject, StackItem } from './state.js';
 import { canBlock } from './combat.js';
-import { pw, tough, kw, isCreature, dmgOf, kills, survives, lifeOf, isBounceLand, mulliganBottom, openingLands, wastedLand } from './botSense.js';
-import { hardAction, hardDecide } from './botHard.js';
+import { pw, tough, kw, isCreature, dmgOf, kills, survives, lifeOf, canAttackNow, isBounceLand, mulliganBottom, openingLands, wastedLand, worthDrawing } from './botSense.js';
+import { aimOf, givesEvasion, hardAction, hardDecide } from './botHard.js';
+import { activatedAbilities } from './cast.js';
+import type { TargetAux } from './targeting.js';
 import { pickOption } from './botPicks.js';
 import { type Politics, newPolitics, observe, foes, friendly, hash01, targetPreference, whoseTarget } from './botPolitics.js';
 
@@ -135,7 +137,12 @@ function decide(game: GameImpl, g: G, d: Decision, aux: unknown, me: PlayerId, l
           }
           case 'activate': {
             if (a.isManaAbility || s.stack.length > 0) return -1;
-            if (isLand(g, a.card)) return /discard|pay \d+ life/i.test(a.costText) ? -1 : 90; // fetchlands and the like
+            const o = g.s.objects[a.card];
+            const ab = o && activatedAbilities(chars(g, o))[a.ability];
+            // "can't be blocked this turn": only right before my own attack, with something to attack with
+            if (o && ab && givesEvasion(ab, chars(g, o).svars) && !(s.activePlayer === me && s.step === 'main1' && g.battlefieldOf(me).some((x) => canAttackNow(g, me, x)))) return -1;
+            // a land's ability that costs mana (Rogue's Passage) waits until the spells are cast, like any other ability
+            if (isLand(g, a.card) && !/\{(\d+|[WUBRGCX])\}/.test(a.costText)) return /discard|pay \d+ life/i.test(a.costText) ? -1 : 90; // fetchlands and the like
             if (s.activePlayer !== me ? level === 'easy' : slips(0.5, a.card)) return -1;
             return /sacrifice|discard|pay \d+ life/i.test(a.costText) ? -1 : 30;
           }
@@ -160,24 +167,35 @@ function decide(game: GameImpl, g: G, d: Decision, aux: unknown, me: PlayerId, l
     case 'chooseTargets': {
       const src = d.sourceId ? g.s.objects[d.sourceId] : undefined;
       const text = src ? chars(g, src).text + ' ' + d.prompt : d.prompt;
-      const hostile = HOSTILE.test(text) && !/target creature you control|you control/i.test(d.prompt);
+      const sounds = HOSTILE.test(text) && !/target creature you control|you control/i.test(d.prompt);
+      const ta = aux as TargetAux | undefined;
       const targets: Record<string, TargetRef[]> = {};
       let anyBad = false;
       // hostile effects go to the foe this bot most wants to hurt (threat, grudges, personality), with the best object
       // of theirs; helpful ones stay on my side (in Archenemy that includes teammates, mine first)
       const prefs = targetPreference(g, m.pol, me);
       const who = (t: TargetRef) => whoseTarget(g, t);
-      const score = (t: TargetRef): number => {
+      const score = (t: TargetRef, hostile: boolean, api: string | undefined): number => {
         const p = who(t);
         if (level === 'easy') return hash01(`${g.s.gameId}:${g.s.turn}:${t.id}`); // any of the right side's, not the best one
-        const base = t.kind === 'object' ? cmcOfObj(g, t.id) : 0;
+        let base = t.kind === 'object' ? cmcOfObj(g, t.id) : 0;
+        const o = t.kind === 'object' ? g.s.objects[t.id] : undefined;
+        // tapping wants something untapped that could block, untapping something tapped, "can't be blocked" the hardest hitter
+        if (o && (api === 'Tap' || (api === 'TapOrUntap' && hostile))) base = o.tapped ? -50 : isCreature(g, o) ? 1 + pw(g, o) : 0;
+        else if (o && (api === 'Untap' || api === 'TapOrUntap')) base += o.tapped ? 50 : 0;
+        else if (o && api === 'Effect' && !hostile) base = canAttackNow(g, me, o) ? 50 + pw(g, o) : 0;
         if (!hostile) return base + (p === me ? 10 : 0);
         return base + 4 * (p ? prefs.get(p) ?? 0 : 0);
       };
-      for (const sp of d.specs) {
+      for (const [i, sp] of d.specs.entries()) {
+        // what the ability does decides whose things it goes on; the wording of the card is only a guess for the rest
+        const ab = ta?.needs?.[i]?.ab;
+        const aim = ab && aimOf(ab, ta.svars);
+        const foesBody = (t: TargetRef) => { const o = t.kind === 'object' ? g.s.objects[t.id] : undefined; return !!o && !o.tapped && isCreature(g, o) && !friendly(g, me, o.controller); };
+        const hostile = ab?.api === 'TapOrUntap' ? sp.legal.some(foesBody) : aim === 'hurt' || aim === 'help' ? aim === 'hurt' : sounds;
         const own = (t: TargetRef): boolean => { const p = who(t); return !!p && (hostile ? friendly(g, me, p) : p === me || friendly(g, me, p)); };
         const pref = sp.legal.filter((t) => (hostile ? !own(t) : own(t)));
-        const pick = pref.slice().sort((a, b) => score(b) - score(a));
+        const pick = pref.slice().sort((a, b) => score(b, hostile, ab?.api) - score(a, hostile, ab?.api));
         let chosen = pick.slice(0, Math.max(sp.min, Math.min(sp.max, 1)));
         if (chosen.length < sp.min) {
           if (d.cancellable) { anyBad = true; break; }
@@ -270,7 +288,9 @@ function decide(game: GameImpl, g: G, d: Decision, aux: unknown, me: PlayerId, l
       if (d.purpose === 'optional' || d.purpose === 'optionalTrigger') {
         let yes = ok.find((o) => o.id === 'yes');
         const no = ok.find((o) => o.id === 'no');
-        if (yes?.botSkip && no) yes = no;
+        // explore: a nonland goes to the graveyard to dig on, except the last one of the round when it is a good next draw
+        const top = /^Explore: put /.test(d.prompt) ? g.obj(g.s.lists[me].library.at(-1) ?? '') : undefined;
+        if (yes?.botSkip && no && (!top || worthDrawing(g, me, top))) yes = no;
         if (yes && no) {
           if (m.yes?.turn !== g.s.turn) m.yes = { turn: g.s.turn, counts: new Map() };
           const n = (m.yes.counts.get(d.prompt) ?? 0) + 1;
@@ -294,7 +314,7 @@ function decide(game: GameImpl, g: G, d: Decision, aux: unknown, me: PlayerId, l
         if (n > 2) return { kind: 'options', ids: [ok[(n * (1 + seat) + seat) % ok.length].id] };
       }
       const ids: string[] = [];
-      for (const o of ok) if (ids.length < Math.max(d.min, 1) && ids.length < d.max) ids.push(o.id);
+      for (const o of [...ok.filter((x) => !x.botSkip), ...ok.filter((x) => x.botSkip)]) if (ids.length < Math.max(d.min, 1) && ids.length < d.max) ids.push(o.id);
       if (ids.length < d.min) return defaultResponse(d, aux);
       return { kind: 'options', ids };
     }

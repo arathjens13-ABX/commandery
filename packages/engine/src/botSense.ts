@@ -66,3 +66,19 @@ export function mulliganBottom(g: G, me: PlayerId, hand: ObjectId[], n: number):
   const spells = hand.filter((id) => !land(id)).sort((a, b) => cmcOf(g, a) - cmcOf(g, b));
   return [...lands.slice(0, 4), ...spells, ...lands.slice(4)].slice(hand.length - n);
 }
+
+/** Could this creature attack if combat started now? */
+export function canAttackNow(g: G, me: PlayerId, o: GameObject): boolean {
+  return o.zone === 'battlefield' && o.controller === me && isCreature(g, o) && !o.tapped && pw(g, o) > 0 && !kw(g, o, 'Defender')
+    && (o.ctrlTs <= (g.s.turnStartTs[me] ?? 0) || kw(g, o, 'Haste'));
+}
+
+/** Is this nonland card a good next draw, or better in the graveyard to dig for something else? */
+export function worthDrawing(g: G, me: PlayerId, o: GameObject): boolean {
+  const c = chars(g, o);
+  const land = (x: GameObject | undefined) => !!x && chars(g, x).types.includes('land');
+  const lands = g.battlefieldOf(me).filter(land).length + g.s.lists[me].hand.filter((id) => land(g.obj(id))).length;
+  if (lands < 4 || c.cmc > lands + 1) return false; // needs lands more
+  const mana = c.abilities.some((a) => a.kind === 'AB' && a.api === 'Mana');
+  return !(mana && !c.types.includes('creature') && lands >= 7);
+}
