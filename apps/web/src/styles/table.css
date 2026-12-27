@@ -262,6 +262,8 @@ body.phone-table .main { padding: 4px; }
 .ph-bar { display: flex; justify-content: space-between; align-items: center; gap: 6px; flex: none; min-height: 34px; }
 .ph-bar .steps { gap: 0; }
 .ph-bar .steps-row .step:not(.step-on) { display: none; }
+.steps-small { flex: 1; } .steps-who { font-size: 16px; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.steps-line { display: flex; align-items: center; flex-wrap: wrap; gap: 0 8px; font-size: 12.5px; color: var(--muted); }
 .ph-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); min-width: 0; gap: 4px; flex: none; }
 .ph-tab { white-space: nowrap; padding: 0 6px; min-height: 36px; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); color: var(--muted); font: inherit; position: relative; cursor: pointer; }
 .ph-tab-on { color: var(--text); border-color: var(--accent); background: #22304d; }
@@ -306,11 +308,11 @@ body.phone-table .main { padding: 4px; }
 .opp-strip { display: flex; gap: 6px; overflow-x: auto; flex: none; padding-bottom: 2px; }
 .opp-chip { flex: 1 0 118px; min-height: 48px; display: grid; grid-template-columns: 1fr auto; grid-template-areas: 'n l' 'm m'; align-items: center; column-gap: 6px; min-width: 0; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); color: var(--text); font: inherit; padding: 3px 8px; cursor: pointer; text-align: left; }
 .opp-chip:has(.opp-cmdr) { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: 'n n l' 'a c c' 'a m m'; }
-.opp-chip:has(.portrait-pair) { grid-template-areas: 'n n l' 'c c c' 'a m m'; row-gap: 2px; } .opp-chip .portrait-pair { zoom: .8; } .opp-chip .opp-meta { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.opp-chip:has(.portrait-pair) { grid-template-areas: 'n n l' 'c c c' 'a m m'; row-gap: 2px; } .opp-chip .portrait-pair { zoom: .6; }
 .opp-chip .opp-art { grid-area: a; } .opp-cmdr { grid-area: c; font-size: 13px; line-height: 1.2; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .opp-name { grid-area: n; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .opp-life { grid-area: l; font-size: 22px; font-weight: 800; }
-.opp-meta { grid-area: m; font-size: 11px; color: var(--muted); }
+.opp-meta { grid-area: m; font-size: 11px; color: var(--muted); display: flex; flex-wrap: wrap; column-gap: 8px; } .opp-meta span { white-space: nowrap; }
 .opp-chip.hl-target { outline: 2px solid var(--good); } .opp-chip.hl-legal { outline: 1px dashed var(--good); } .opp-chip.hl-selected { outline: 3px solid var(--pick); }
 .opp-active { border-color: var(--gold); }
 .table-phone .btn { min-height: 40px; }

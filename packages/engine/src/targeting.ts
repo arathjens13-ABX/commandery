@@ -112,7 +112,8 @@ export function legalTargetsFor(ctx: Ctx, ab: ScriptAbility): TargetRef[] {
   const spec = ab.params.ValidTgts;
   if (spec === undefined) return [];
   const fc = filterCtxFor(g, ctx.controller, ctx.source ?? ctx.sourceLki?.obj, ctx.svars);
-  fc.remembered = ctx.remembered;
+  // "target card exiled with CARDNAME" (Card.IsRemembered) also means what the card itself has kept from an earlier ability
+  fc.remembered = ctx.source?.remembered.length ? [...new Set([...ctx.remembered, ...ctx.source.remembered])] : ctx.remembered;
   fc.activator = ctx.controller;
   // a trigger's targets can depend on its event ("target creature defending player controls": Tyrant's Familiar, Ojutai)
   fc.event = ctx.event;

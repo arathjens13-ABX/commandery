@@ -81,3 +81,17 @@ test('on a phone: the strip names each commander, and the opponents tab shows ca
   await expect(theirs(page, 'Dan')).toContainText('On the battlefield');
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
 });
+
+test('on a phone: two commanders leave room for the numbers in the strip', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page, 'foes=3&pair=1');
+  for (const chip of await page.locator('.opp-chip').all()) {
+    const edge = (await chip.boundingBox())!;
+    const art = (await chip.locator('.opp-art').boundingBox())!;
+    for (const n of await chip.locator('.opp-meta span').all()) {
+      const b = (await n.boundingBox())!;
+      expect(b.x).toBeGreaterThanOrEqual(art.x + art.width);
+      expect(b.x + b.width).toBeLessThanOrEqual(edge.x + edge.width);
+    }
+  }
+});

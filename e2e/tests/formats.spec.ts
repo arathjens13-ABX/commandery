@@ -1,7 +1,7 @@
 // Brawl and Oathbreaker, every way in: practice, random battle, queue, a hosted table, the open list, an invite link, a challenge, the deck
 // builder, a share link and "Play again", on a computer and a phone. Then the ladder, tier, player, card and rules pages, and the command zone.
 import { expect, test, type Browser, type BrowserContext, type Page } from './base';
-import { cardsLoaded, confirmDialog, decision, mockArt, watchErrors } from './helpers';
+import { cardsLoaded, confirmDialog, decision, mockArt, watchErrors, signIn } from './helpers';
 
 const SIZES = { computer: { width: 1440, height: 900 }, phone: { width: 390, height: 844 } };
 const FORMATS = {
@@ -23,10 +23,7 @@ async function player(browser: Browser, format: Format | null, opts: { viewport?
     name = `Fmt${Date.now() % 1e7}${n++}`;
     await page.goto('/settings');
     await page.getByRole('button', { name: 'Sign in or register' }).click();
-    const form = page.getByRole('dialog', { name: 'Sign in' });
-    await form.getByLabel('Username').fill(name);
-    await form.getByLabel('Password', { exact: true }).fill('correct horse battery');
-    await form.getByRole('button', { name: 'Register' }).click();
+    await signIn(page, name, 'correct horse battery');
     await page.getByRole('button', { name: 'I saved it' }).click();
   }
   await page.goto('/');
@@ -88,7 +85,9 @@ const shot = async (page: Page, name: string) => {
 };
 const importDeck = async (page: Page, text: string) => {
   await page.goto('/decks');
-  if (page.viewportSize()!.width < 800) await page.getByRole('button', { name: 'Decks', exact: true }).click();
+  await page.locator('.decks-page').waitFor();
+  // on a phone the list is behind a tab, once there is a deck
+  if (!(await page.locator('.deck-list').isVisible())) await page.getByRole('button', { name: 'Decks', exact: true }).click();
   await page.locator('.deck-list').getByRole('button', { name: 'Import', exact: true }).click();
   const dlg = page.getByRole('dialog');
   await dlg.locator('textarea').fill(text);
@@ -319,7 +318,6 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     const { page, errs } = await player(browser, null, { viewport });
     const tab = tabs(page);
     await page.goto('/decks');
-    await tab('Decks');
     await page.locator('.deck-list').getByRole('button', { name: 'New deck' }).click();
     await tab('Decks');
     await page.locator('.deck-format').getByLabel('Format').selectOption('oathbreaker');

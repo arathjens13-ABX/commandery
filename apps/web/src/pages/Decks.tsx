@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { FORMATS, normalizeName, type ClientCard, type Color } from '@commandery/shared';
+import { FORMATS, normalizeName, type ClientCard, type Color, type FormatId } from '@commandery/shared';
 import { useCardCache } from '../cards/store';
 import { CardSearch } from '../components/CardSearch';
 import { askText, confirmDialog } from '../components/Dialogs';
@@ -11,6 +11,7 @@ import { FormatSelect } from '../components/FormatPicker';
 import { makeVersion, VERSION_FORMATS } from '../decks/formatVersion';
 import { leaderRole, leaderStep, roleName } from '../decks/leaders';
 import { DeckPanel } from '../decks/DeckPanel';
+import { FirstDeck } from '../decks/FirstDeck';
 import { copyShareLink, ExportDialog, ImportDialog } from '../decks/ImportExport';
 import { PlayDeckDialog } from '../decks/PlayDeckDialog';
 import { decodeDeck, payloadFromHash, type SharedDeck } from '../decks/shareLink';
@@ -46,6 +47,7 @@ export function DecksPage({ shareImport = false }: { shareImport?: boolean }) {
   const deck: SavedDeck | null = store.decks.find((d) => d.id === store.currentId) ?? null;
   const { lookup, validation, pending } = useDeckAnalysis(deck);
   const [dlg, setDlg] = useState<null | 'import' | 'importHere' | 'export' | 'test' | 'play' | 'share'>(shareImport ? 'share' : null);
+  const [importAt, setImportAt] = useState<{ from?: 'precon'; format?: FormatId }>({});
   const loc = useLocation();
   const nav = useNavigate();
   const [shared, setShared] = useState<SharedDeck | null>(null);
@@ -152,7 +154,7 @@ export function DecksPage({ shareImport = false }: { shareImport?: boolean }) {
   usePageTone(deck && heroCards.length ? deckColor(identityOf(deck)) : null);
 
   return (
-    <div className="decks-page bleed" data-tab={tab}>
+    <div className={cx('decks-page bleed', !deck && 'no-deck')} data-tab={deck ? tab : 'decks'}>
       <h1 className="sr-only">Deck builder</h1>
       {deck && (
         <DeckHero slim className="decks-hero" name={deck.name} commanders={deck.commanders} cards={heroCards} identity={identityOf(deck)} meta={<span>{size} cards{deck.format !== 'commander' && `, ${FORMATS[deck.format].name}`}</span>}>
@@ -163,7 +165,7 @@ export function DecksPage({ shareImport = false }: { shareImport?: boolean }) {
             <button className="btn" onClick={() => setDlg('test')}>
               Test hand
             </button>
-            <button className="btn" onClick={() => setDlg('importHere')} title="Import a list into a new deck, or replace this one">
+            <button className="btn" onClick={() => { setImportAt({}); setDlg('importHere'); }} title="Import a list into a new deck, or replace this one">
               Import
             </button>
             <button className="btn" onClick={() => setDlg('export')}>
@@ -194,7 +196,7 @@ export function DecksPage({ shareImport = false }: { shareImport?: boolean }) {
           <button className="btn btn-primary grow" onClick={() => { store.create('New deck'); setTab('search'); }}>
             New deck
           </button>
-          <button className="btn" onClick={() => setDlg('import')}>
+          <button className="btn" onClick={() => { setImportAt({}); setDlg('import'); }}>
             Import
           </button>
         </div>
@@ -244,7 +246,7 @@ export function DecksPage({ shareImport = false }: { shareImport?: boolean }) {
               </li>
             );
           })}
-          {!store.decks.length && <li className="muted small">No decks yet. Create one, or import a list, a link or a precon.</li>}
+          {!store.decks.length && <li className="muted small">No decks yet.</li>}
           {store.decks.length > 0 && !rows.length && <li className="muted small">No deck matches "{filter}".</li>}
         </ul>
         {deck && (
@@ -314,7 +316,16 @@ export function DecksPage({ shareImport = false }: { shareImport?: boolean }) {
           </button>
         </p>
       </aside>
-      <section className="deck-search panel">
+      {!deck && (
+        <FirstDeck
+          onOpen={setTab}
+          onImport={(from, format) => {
+            setImportAt({ from, format });
+            setDlg('import');
+          }}
+        />
+      )}
+      <section className="deck-search panel" hidden={!deck}>
         {deck ? (
           <CardSearch
             storageKey="commandery.search.deck"
@@ -352,16 +363,9 @@ export function DecksPage({ shareImport = false }: { shareImport?: boolean }) {
               );
             }}
           />
-        ) : (
-          <div className="empty">
-            <p>Create or select a deck to start building.</p>
-            <button className="btn btn-primary" onClick={() => store.create('New deck')}>
-              New deck
-            </button>
-          </div>
-        )}
+        ) : null}
       </section>
-      <section className="deck-edit panel">
+      <section className="deck-edit panel" hidden={!deck}>
         {deck ? (
           <>
             <ImageNotice />
@@ -369,9 +373,7 @@ export function DecksPage({ shareImport = false }: { shareImport?: boolean }) {
               <DeckPanel part={narrow ? (tab === 'stats' ? 'stats' : 'cards') : 'all'} deck={deck} lookup={lookup} validation={validation} pending={pending} onSetCommander={setCmdr} onFindPartner={findPartner} />
             </div>
           </>
-        ) : (
-          <div className="muted">No deck selected.</div>
-        )}
+        ) : null}
       </section>
       {deck && (
         <div className="deck-bar" aria-label="Deck summary">
@@ -391,6 +393,8 @@ export function DecksPage({ shareImport = false }: { shareImport?: boolean }) {
       {(dlg === 'import' || dlg === 'importHere') && (
         <ImportDialog
           onClose={() => setDlg(null)}
+          initialTab={importAt.from}
+          initialFormat={importAt.format}
           current={dlg === 'importHere' ? deck : null}
           existingNames={names}
           onImport={(d, mode) => {

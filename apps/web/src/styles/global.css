@@ -202,6 +202,9 @@ select.input { padding: 4px 6px; }
 /* deckbuilder */
 /* the deck across the top; below it your decks, this deck's cards (the wide column) and the card search */
 .decks-page { display: grid; grid-template: 'hero hero hero' auto 'list deck search' minmax(0, 1fr) / 240px minmax(0, 1fr) 400px; height: calc(100vh - 52px); min-height: 640px; }
+.decks-page.no-deck { grid-template: 'list deck' minmax(0, 1fr) / 240px minmax(0, 1fr); } .decks-page > [hidden] { display: none !important; }
+.first-deck { grid-area: deck; } .first-deck h2 { margin: 6px 0 14px; } .first-deck h3 { margin: 0; } .first-deck p { margin: 6px 0 12px; } .first-deck .section-head { margin-top: 22px; } .first-deck > * { max-width: 1040px; }
+.first-ways { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 20px; margin-top: 28px; padding-top: 22px; border-top: 1px solid var(--border-soft); }
 .decks-page > .deck-hero { grid-area: hero; } .decks-page > .deck-list { grid-area: list; } .decks-page > .deck-edit { grid-area: deck; } .decks-page > .deck-search { grid-area: search; }
 .decks-page > .panel { overflow: auto; min-height: 0; border-width: 0 1px 0 0; border-radius: 0; box-shadow: none; padding: 16px; } .decks-page > .deck-list { padding-left: 24px; } .decks-page > .deck-search { border: 0; padding-right: 24px; container-type: inline-size; }
 @container (max-width: 460px) { .cr-type { display: none; } .cr-name { flex: 1; min-width: 0; max-width: none; } }
@@ -327,6 +330,7 @@ select.input { padding: 4px 6px; }
   .decks-page { display: flex; flex-direction: column; height: auto; min-height: 0; padding-bottom: 60px; min-width: 0; }
   .decks-page > .panel { overflow: visible; min-width: 0; border: 0; padding: 12px 10px; }
   .decks-page:not([data-tab='deck']) > .deck-hero { display: none; }
+  .no-deck > .deck-tabs { display: none; } .no-deck > .first-deck { order: -1; }
   .decks-hero .play-row { gap: 8px; } .decks-hero .play-row > .btn { flex: 1 1 auto; padding: 0 12px; }
   .deck-tabs { display: flex; gap: 2px; position: sticky; top: 42px; z-index: 40; background: var(--bg); padding: 6px 8px; border-bottom: 1px solid var(--border); order: -1; }
   .dtab { flex: 1; background: var(--panel); color: var(--muted); border: 1px solid var(--border); border-radius: var(--radius); padding: 8px 4px; font: inherit; font-size: 13px; cursor: pointer; min-height: 40px; white-space: nowrap; }
@@ -491,3 +495,18 @@ button:focus-visible, a:focus-visible, select:focus-visible, textarea:focus-visi
 /* jumps to a part of a page stop below the bar at the top */
 .page [id] { scroll-margin-top: 68px; }
 @media (max-width: 640px) { .results-grid { justify-content: space-around; } }
+
+/* a long page with its parts beside it (under the title where there is no room) */
+.page-parts { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0 0 20px; }
+.formats-page section { margin-bottom: 40px; } .formats-page .name-cloud { margin-top: 8px; } .names-more { margin-left: 6px; }
+.glance { width: 100%; border-collapse: collapse; margin-top: 16px; } .glance :is(th, td) { padding: 9px 12px; text-align: left; vertical-align: top; border-top: 1px solid var(--border-soft); } .glance thead :is(th, td) { border-top: 0; }
+.glance tbody th { font-weight: 400; color: var(--muted); padding-left: 0; } .glance td { color: var(--muted); } .glance .on { color: var(--text); background: var(--inset-bg); }
+.word-list details { border-top: 1px solid var(--border); } .word-list summary { padding: 12px 0; cursor: pointer; } .word-list summary h3 { display: inline; margin: 0; }
+@media (min-width: 1000px) {
+  .formats-page { display: grid; grid-template-columns: 170px minmax(0, 1fr); column-gap: 48px; } .formats-page > h1 { grid-column: 1 / -1; }
+  .page-parts { position: sticky; top: 72px; align-self: start; flex-direction: column; gap: 10px; }
+}
+@media (max-width: 759px) { .glance :is(thead, td:not(.on)) { display: none; } .glance .on { background: none; } }
+@media (max-width: 759px) {
+  .first-deck .pick { display: grid; grid-template-columns: 128px minmax(0, 1fr); grid-template-rows: auto 1fr; column-gap: 14px; } .first-deck .pick-art { grid-row: 1 / 3; } .first-deck .pick-art small { font-size: 8.5px; padding: 1px 4px; } .first-deck .pick strong { margin-top: 4px; }
+}

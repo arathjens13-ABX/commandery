@@ -2,7 +2,7 @@
 import { useState, type FormEvent } from 'react';
 import { PASSWORD_MAX, PASSWORD_MIN } from '@commandery/shared';
 import { Modal } from '../components/Modal';
-import { copyText, saveFile } from '../lib/util';
+import { copyText, cx, saveFile } from '../lib/util';
 import { conn } from '../net/socket';
 import { useSession, useToasts } from '../net/stores';
 import { register, signOut, useSignIn } from './sync';
@@ -24,7 +24,7 @@ export function useAct(onDone: () => void) {
       setBusy(false);
     }
   };
-  return { busy, error, run };
+  return { busy, error, run, clear: () => setError(null) };
 }
 
 export const FormError = ({ text }: { text: string | null }) => (text ? <div className="warn-line small" role="alert">{text}</div> : null);
@@ -39,34 +39,48 @@ export function PasswordInput({ label, value, onChange, fresh }: { label: string
   );
 }
 
-function SignInForm({ onDone, onForgot }: { onDone(): void; onForgot(name: string): void }) {
+type Way = 'login' | 'register';
+
+function SignInForm({ way, onWay, onDone, onForgot }: { way: Way; onWay(w: Way): void; onDone(): void; onForgot(name: string): void }) {
   const [name, setName] = useState('');
   const [pw, setPw] = useState('');
-  const { busy, error, run } = useAct(onDone);
-  const ready = !busy && !!name.trim() && !!pw;
+  const { busy, error, run, clear } = useAct(onDone);
+  const fresh = way === 'register';
+  const go = (w: Way) => {
+    clear();
+    onWay(w);
+  };
   return (
     <form
       className="account-form"
       onSubmit={(e) => {
         e.preventDefault();
-        if (ready) void run(() => conn.request({ t: 'login', name: name.trim(), password: pw }));
+        const n = name.trim();
+        if (!busy && n && pw) void run(() => (fresh ? register(n, pw) : conn.request({ t: 'login', name: n, password: pw })));
       }}
     >
-      <input className="input" placeholder="Username" aria-label="Username" value={name} onChange={(e) => setName(e.target.value)} autoComplete="username" maxLength={24} autoFocus />
-      <input className="input" type="password" placeholder="Password" aria-label="Password" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="current-password" />
-      <FormError text={error} />
-      <div className="row gap">
-        <button className="btn btn-primary grow" disabled={!ready}>
-          Log in
-        </button>
-        <button type="button" className="btn grow" disabled={!ready} onClick={() => void run(() => register(name.trim(), pw))}>
-          Register
-        </button>
+      <div className="seg account-way" role="group" aria-label="Do you have an account?">
+        {([['login', 'I have an account'], ['register', "I'm new"]] as const).map(([w, text]) => (
+          <button key={w} type="button" className={cx('seg-opt', way === w && 'on')} aria-pressed={way === w} onClick={() => go(w)}>
+            {text}
+          </button>
+        ))}
       </div>
-      <span className="small muted">New here? Pick a name and a password and press Register. That keeps your name, a rating, and your decks and settings on all your devices.</span>
-      <button type="button" className="btn-link small account-forgot" onClick={() => onForgot(name.trim())}>
-        Forgot your password?
+      {fresh && <p className="small muted">An account keeps your name, your rating, and your decks and settings on all your devices. It is free and needs no email address.</p>}
+      <label className="account-field">
+        Username
+        <input className="input" value={name} onChange={(e) => setName(e.target.value)} autoComplete="username" maxLength={24} autoFocus required />
+      </label>
+      <PasswordInput key={way} label="Password" value={pw} onChange={setPw} fresh={fresh} />
+      <FormError text={error} />
+      <button className="btn btn-primary" disabled={busy}>
+        {fresh ? 'Create account' : 'Log in'}
       </button>
+      {!fresh && (
+        <button type="button" className="btn-link small account-forgot" onClick={() => onForgot(name.trim())}>
+          Forgot your password?
+        </button>
+      )}
     </form>
   );
 }
@@ -109,14 +123,16 @@ function RecoverForm({ name: first, onDone, onBack }: { name: string; onDone(): 
 function SignInWindow() {
   const open = useSignIn((s) => s.open);
   const [forgot, setForgot] = useState<string | null>(null);
+  const [way, setWay] = useState<Way>('login');
   if (!open) return null;
   const close = () => {
     setForgot(null);
+    setWay('login');
     useSignIn.setState({ open: false });
   };
   return (
-    <Modal title={forgot === null ? 'Sign in' : 'Forgotten password'} onClose={close}>
-      {forgot === null ? <SignInForm onDone={close} onForgot={setForgot} /> : <RecoverForm name={forgot} onDone={close} onBack={() => setForgot(null)} />}
+    <Modal title={forgot !== null ? 'Forgotten password' : way === 'login' ? 'Sign in' : 'Create an account'} onClose={close}>
+      {forgot === null ? <SignInForm way={way} onWay={setWay} onDone={close} onForgot={setForgot} /> : <RecoverForm name={forgot} onDone={close} onBack={() => setForgot(null)} />}
     </Modal>
   );
 }

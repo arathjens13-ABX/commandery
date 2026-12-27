@@ -268,9 +268,10 @@ export function OppStrip({ opps }: { opps: PlayerView[] }) {
             {p.commanders.length > 0 && <CommanderPortrait names={p.commanders.filter((c) => !c.signatureOf).map((c) => c.name)} size="xs" className="opp-art" />}
             {p.commanders.length > 0 && <span className="opp-cmdr">{p.commanders.filter((c) => !c.signatureOf).map((c) => c.name.split(',')[0]).join(' & ')}</span>}
             <span className="opp-meta">
-              {nCreat} cr · H{p.handCount}
-              {maxCmd ? ` · cmd ${maxCmd}` : ''}
-              {g.attackedBy[p.id] ? ` · atk by ${g.attackedBy[p.id]!.count}` : ''}
+              <span>Hand {p.handCount}</span>
+              <span>Creatures {nCreat}</span>
+              {maxCmd ? <span>Cmdr dmg {maxCmd}</span> : null}
+              {g.attackedBy[p.id] ? <span>Attacked by {g.attackedBy[p.id]!.count}</span> : null}
             </span>
           </button>
         );

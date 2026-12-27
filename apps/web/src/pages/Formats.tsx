@@ -1,30 +1,98 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { useLocation } from 'react-router-dom';
-import { FORMATS, PROVISIONAL_GAMES, RANKS, REPEAT_FREE, REPEAT_WINDOW_DAYS, seasonAt } from '@commandery/shared';
+import { useEffect, useState, type ReactNode } from 'react';
+import { Link, useLocation } from 'react-router-dom';
+import { FORMATS, PROVISIONAL_GAMES, RANKS, REPEAT_FREE, REPEAT_WINDOW_DAYS, seasonAt, type FormatId, type FormatInfo } from '@commandery/shared';
 import { WordList } from '../components/Explain';
+import { FormatPicker } from '../components/FormatPicker';
 import { BRACKET_INFO } from '../lib/glossary';
 import { ManaCost } from '../components/ManaCost';
 import { RankBadge, seasonLastDay } from '../lib/ratings';
 import { useBanlists, useBrackets } from '../lib/data';
+import { cx } from '../lib/util';
 
-/** The banned cards of a format, with the date of the list and a filter. */
-function Banlist({ name, list, children }: { name: string; list?: { banned: string[]; updated: string }; children?: (shown: (xs?: string[]) => ReactNode) => ReactNode }) {
-  const [q, setQ] = useState('');
-  const shown = (xs: string[] = []) => (
-    <div className="name-cloud" style={{ marginTop: 8 }}>
-      {xs.filter((n) => n.toLowerCase().includes(q.trim().toLowerCase())).map((n) => (
-        <span key={n} className="chip chip-bad">
+/** Card names: the first few, and the rest on demand, so that a list of 90 does not push the page away. */
+function Names({ names, all, bad }: { names: string[]; /** show every one, e.g. while filtering */ all?: boolean; bad?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const FEW = 18;
+  const cut = !all && !open && names.length > FEW + 4;
+  return (
+    <div className="name-cloud">
+      {(cut ? names.slice(0, FEW) : names).map((n) => (
+        <span key={n} className={cx('chip', bad && 'chip-bad')}>
           {n}
         </span>
       ))}
+      {!all && names.length > FEW + 4 && (
+        <button className="btn-link names-more" aria-expanded={open} onClick={() => setOpen(!open)}>
+          {cut ? `Show all ${names.length}` : 'Show fewer'}
+        </button>
+      )}
     </div>
   );
+}
+
+const PLAYED: FormatId[] = ['commander', 'duel-commander', 'brawl', 'oathbreaker'];
+const isFormat = (s: string): s is FormatId => (PLAYED as string[]).includes(s);
+const GLANCE: [label: string, of: (f: FormatInfo) => string][] = [
+  ['Players', (f) => (f.minPlayers === f.maxPlayers ? `${f.minPlayers}` : `${f.minPlayers} to ${f.maxPlayers}`)],
+  ['Starting life', (f) => `${f.startingLife}`],
+  ['Deck', (f) => `${f.deckSize} cards`],
+  ['Led by', (f) => (f.leader === 'Oathbreaker' ? 'A planeswalker and its spell' : f.id === 'brawl' ? 'A legendary creature or planeswalker' : 'A legendary creature')],
+  ['Commander damage', (f) => (f.commanderDamageLethal ? `${f.commanderDamageLethal} loses the game` : 'Not used')],
+  ['Free mulligan', (f) => (f.freeMulligan === 'never' ? 'No' : 'Yes')],
+  ['Brackets', (f) => (f.brackets ? 'Yes, 1 to 5' : 'No')],
+];
+
+/** The formats side by side. A phone shows only the chosen one. */
+function AtAGlance({ format }: { format: FormatId }) {
+  return (
+    <table className="glance">
+      <thead>
+        <tr>
+          <td />
+          {PLAYED.map((f) => (
+            <th key={f} scope="col" className={cx(f === format && 'on')}>
+              {FORMATS[f].name}
+            </th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {GLANCE.map(([label, of]) => (
+          <tr key={label}>
+            <th scope="row">{label}</th>
+            {PLAYED.map((f) => (
+              <td key={f} className={cx(f === format && 'on')}>
+                {of(FORMATS[f])}
+              </td>
+            ))}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+const PARTS: [id: string, name: string][] = [
+  ['formats', 'The formats'],
+  ['brackets', 'Brackets'],
+  ['game-changers', 'Game Changers'],
+  ['rated-games', 'Rated games'],
+  ['ranks', 'Ranks and seasons'],
+  ['words', 'Words in a game'],
+  ['sources', 'Official sources'],
+];
+
+/** The banned cards of a format, with the date of the list and a filter. */
+function Banlist({ name, list, children }: { name: string; list?: { banned: string[]; updated?: string }; children?: (shown: (xs?: string[]) => ReactNode) => ReactNode }) {
+  const [q, setQ] = useState('');
+  const k = q.trim().toLowerCase();
+  const shown = (xs: string[] = []) => <Names names={k ? xs.filter((n) => n.toLowerCase().includes(k)) : xs} all={!!k} bad />;
   return (
     <>
       <h3>
         {name} banlist {list ? `(${list.banned.length})` : ''}
       </h3>
-      {list && <p className="muted small">As announced on {new Date(`${list.updated}T12:00:00Z`).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })}.{name !== 'Brawl' && ' Cards that are banned in every format, such as the ones about ante, are part of the list.'}</p>}
+      {list?.updated && <p className="muted small">As announced on {new Date(`${list.updated}T12:00:00Z`).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })}.{name !== 'Brawl' && ' Cards that are banned in every format, such as the ones about ante, are part of the list.'}</p>}
       <input className="input" placeholder="Filter banned cards..." aria-label={`Filter cards banned in ${name}`} value={q} onChange={(e) => setQ(e.target.value)} />
       {shown(list?.banned)}
       {children?.(shown)}
@@ -33,27 +101,40 @@ function Banlist({ name, list, children }: { name: string; list?: { banned: stri
 }
 
 export function FormatsPage() {
-  const { hash } = useLocation();
+  const { hash, key } = useLocation();
+  const at = hash.slice(1);
+  // /formats#brawl opens on Brawl; a click on another format holds until the next link
+  const [picked, setPicked] = useState<{ key: string; format: FormatId } | null>(null);
+  const format = picked?.key === key ? picked.format : isFormat(at) ? at : 'commander';
   const season = seasonAt(Date.now());
   const brackets = useBrackets();
   const lists = useBanlists();
-  const [q, setQ] = useState('');
-  const banned = useMemo(() => {
-    const k = q.trim().toLowerCase();
-    return (lists.data?.commander.banned ?? []).filter((n) => !k || n.toLowerCase().includes(k));
-  }, [lists.data, q]);
   const duel = lists.data?.duelCommander;
   // Links such as /formats#rated-games: go there once the lists above it are in.
-  const ready = !!brackets.data && !!lists.data;
+  const ready = !!(brackets.data || brackets.error) && !!(lists.data || lists.error);
   useEffect(() => {
-    if (hash && ready) document.getElementById(hash.slice(1))?.scrollIntoView();
-  }, [hash, ready]);
+    if (at && ready) document.getElementById(at)?.scrollIntoView();
+  }, [at, key, ready]);
   return (
-    <div className="page prose">
+    <div className="page prose formats-page">
       <h1>Formats and brackets</h1>
+      <nav className="page-parts" aria-label="On this page">
+        {PARTS.map(([id, name]) => (
+          <Link key={id} to={`#${id}`} replace>
+            {name}
+          </Link>
+        ))}
+      </nav>
+      <div className="page-body">
+      <section id="formats">
+        <h2>The formats</h2>
+        <FormatPicker className="page-format" value={format} onChange={(f) => setPicked({ key, format: f })} />
+        <AtAGlance format={format} />
+        {lists.error && <div className="error-box">Could not load the banlists: {lists.error}</div>}
+      </section>
 
-      <section>
-        <h2>Commander in plain language</h2>
+      {format === 'commander' && <section id="commander">
+        <h2>Commander</h2>
         <ul>
           <li>
             <strong>Pods of 2 to 4 players</strong>, free-for-all. Everyone starts at <strong>40 life</strong>.
@@ -62,7 +143,7 @@ export function FormatsPage() {
             Your deck is exactly <strong>100 cards</strong>, including your commander(s). Besides basic lands, <strong>no two cards may share a name</strong> (singleton). A few cards, like Relentless Rats, say you may have any number.
           </li>
           <li>
-            Your <strong>commander</strong> is a legendary creature (or a card that says it can be your commander) that starts in the <strong>command zone</strong>. You can cast it from there; each time it was cast from the command zone before adds <strong>{'{2}'} more</strong> (commander tax).
+            Your <strong>commander</strong> is a legendary creature (or a card that says it can be your commander) that starts in the <strong>command zone</strong>. You can cast it from there; each time it was cast from the command zone before adds <strong><ManaCost cost="{2}" size="sm" /> more</strong> (commander tax).
           </li>
           <li>
             Every card in your deck must fit your commander's <strong>color identity</strong>: the colors in its mana cost, color indicator and rules text (not reminder text). Hybrid symbols count both colors.
@@ -86,73 +167,10 @@ export function FormatsPage() {
             A <strong>banlist</strong> (below) removes cards for power-level or play-pattern reasons. Cards that are not tournament legal (silver-border, acorn, Alchemy, and similar) are not allowed.
           </li>
         </ul>
-      </section>
+        <Banlist name="Commander" list={lists.data?.commander} />
+      </section>}
 
-      <section id="brackets">
-        <h2>The five Commander Brackets</h2>
-        <p>
-          Brackets are a way to talk about power level before the game so everyone at the table has fun. The deckbuilder estimates a bracket from your list; you can pick any bracket when making a table. The estimate follows the published guidance and is only a conversation starter.
-        </p>
-        <div className="bracket-grid">
-          {BRACKET_INFO.map((b) => (
-            <div key={b.n} className={`panel bracket-card bracket-${b.n}`}>
-              <h3>
-                {b.n}. {b.name}
-              </h3>
-              <p>{b.blurb}</p>
-              <ul>
-                {b.rules.map((r) => (
-                  <li key={r}>{r}</li>
-                ))}
-              </ul>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      <section id="game-changers">
-        <h2>Game Changers {brackets.data ? `(${brackets.data.gameChangers.length})` : ''}</h2>
-        <p>Cards that dramatically warp games (fast mana, tutors, free spells and the like). Three or fewer keeps a deck in Bracket 3; four or more is Bracket 4.</p>
-        {brackets.error && <div className="error-box">Could not load the list: {brackets.error}</div>}
-        {!brackets.data && !brackets.error && <div className="muted">Loading...</div>}
-        <div className="name-cloud">
-          {brackets.data?.gameChangers.map((n) => (
-            <span key={n} className="chip">
-              {n}
-            </span>
-          ))}
-        </div>
-        {brackets.data && (
-          <details>
-            <summary>Other bracket signals</summary>
-            <p>
-              <strong>Mass land denial:</strong> {brackets.data.massLandDenial.join(', ') || 'none'}
-            </p>
-            <p>
-              <strong>Extra turns:</strong> {brackets.data.extraTurns.join(', ') || 'none'}
-            </p>
-            <p>
-              <strong>Chained extra turns:</strong> {brackets.data.chainedExtraTurns.join(', ') || 'none'}
-            </p>
-            <p className="muted small">{brackets.data.combos.length} known two-card combos are tracked (early game and late game).</p>
-          </details>
-        )}
-      </section>
-
-      <section>
-        <h2>Commander banlist {lists.data ? `(${lists.data.commander.banned.length})` : ''}</h2>
-        <input className="input" placeholder="Filter banned cards..." aria-label="Filter banned cards" value={q} onChange={(e) => setQ(e.target.value)} />
-        {lists.error && <div className="error-box">Could not load the banlist: {lists.error}</div>}
-        <div className="name-cloud" style={{ marginTop: 8 }}>
-          {banned.map((n) => (
-            <span key={n} className="chip chip-bad">
-              {n}
-            </span>
-          ))}
-        </div>
-      </section>
-
-      <section id="duel-commander">
+      {format === 'duel-commander' && <section id="duel-commander">
         <h2>Duel Commander</h2>
         <p>
           The one-on-one version of Commander, with its own rules and its own banlist. Pick it with the format switch at the top of the lobby. Everything from Commander applies, except:
@@ -185,9 +203,9 @@ export function FormatsPage() {
             </>
           )}
         </Banlist>
-      </section>
+      </section>}
 
-      <section id="brawl">
+      {format === 'brawl' && <section id="brawl">
         <h2>Brawl</h2>
         <p>
           One-on-one with a commander and the cards of MTG Arena. This is the format Wizards has called Brawl since December 2023, with 100-card decks. Standard Brawl (60 cards) and Competitive Brawl are different formats. Everything from Commander applies, except:
@@ -213,9 +231,9 @@ export function FormatsPage() {
           To start from a Commander deck, choose it in the lobby or use Make a Brawl version in the deck builder: you get a copy with the cards that are not allowed exchanged for simple ones that are. The more of them your deck has, the more it changes.
         </p>
         <Banlist name="Brawl" list={lists.data?.brawl} />
-      </section>
+      </section>}
 
-      <section id="oathbreaker">
+      {format === 'oathbreaker' && <section id="oathbreaker">
         <h2>Oathbreaker</h2>
         <p>
           Smaller decks, led by a planeswalker with a spell it never forgets. Games are for {FORMATS.oathbreaker.minPlayers} to {FORMATS.oathbreaker.maxPlayers} players here; the format is made for three or more. What is different from Commander:
@@ -239,6 +257,51 @@ export function FormatsPage() {
         </ul>
         <p>There are ready-made decks for bots and beginners. No official ones exist, so these are made for this site.</p>
         <Banlist name="Oathbreaker" list={lists.data?.oathbreaker} />
+      </section>}
+
+      <section id="brackets">
+        <h2>The five Commander Brackets</h2>
+        <p>
+          Brackets are a way to talk about power level before the game so everyone at the table has fun. The deckbuilder estimates a bracket from your list; you can pick any bracket when making a table. The estimate follows the published guidance and is only a conversation starter.
+        </p>
+        <div className="bracket-grid">
+          {BRACKET_INFO.map((b) => (
+            <div key={b.n} className={`panel bracket-card bracket-${b.n}`}>
+              <h3>
+                {b.n}. {b.name}
+              </h3>
+              <p>{b.blurb}</p>
+              <ul>
+                {b.rules.map((r) => (
+                  <li key={r}>{r}</li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section id="game-changers">
+        <h2>Game Changers {brackets.data ? `(${brackets.data.gameChangers.length})` : ''}</h2>
+        <p>Cards that dramatically warp games (fast mana, tutors, free spells and the like). Three or fewer keeps a deck in Bracket 3; four or more is Bracket 4.</p>
+        {brackets.error && <div className="error-box">Could not load the list: {brackets.error}</div>}
+        {!brackets.data && !brackets.error && <div className="muted">Loading...</div>}
+        <Names names={brackets.data?.gameChangers ?? []} />
+        {brackets.data && (
+          <details>
+            <summary>Other bracket signals</summary>
+            <p>
+              <strong>Mass land denial:</strong> {brackets.data.massLandDenial.join(', ') || 'none'}
+            </p>
+            <p>
+              <strong>Extra turns:</strong> {brackets.data.extraTurns.join(', ') || 'none'}
+            </p>
+            <p>
+              <strong>Chained extra turns:</strong> {brackets.data.chainedExtraTurns.join(', ') || 'none'}
+            </p>
+            <p className="muted small">{brackets.data.combos.length} known two-card combos are tracked (early game and late game).</p>
+          </details>
+        )}
       </section>
 
       <section id="rated-games">
@@ -278,10 +341,10 @@ export function FormatsPage() {
       <section id="words">
         <h2>Words you meet in a game</h2>
         <p>The same texts open when you point at one of these words, or tap it, while you play.</p>
-        <WordList />
+        <WordList fold />
       </section>
 
-      <section>
+      <section id="sources">
         <h2>Official sources</h2>
         <ul>
           <li>
@@ -334,6 +397,7 @@ export function FormatsPage() {
         </ul>
         <p className="muted small">Where this page and the official sources differ, the official sources win.</p>
       </section>
+      </div>
     </div>
   );
 }
