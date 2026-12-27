@@ -150,7 +150,7 @@ function RecoveryCodeWindow() {
             Download
           </button>
         </div>
-        <span className="small muted">Any older code no longer works. You can make a new one in Settings.</span>
+        <span className="small muted">You can make a new one in Settings. Only the newest code works.</span>
       </div>
     </Modal>
   );

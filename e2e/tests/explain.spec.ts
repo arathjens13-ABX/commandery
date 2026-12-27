@@ -1,5 +1,5 @@
 // The explainers: hover, keyboard and tap, in every place a format or another word of this site shows, on a computer and a phone.
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from './base';
 import { cardsLoaded, decision, mockArt, startPracticeGame, watchErrors } from './helpers';
 
 const bubble = (page: Page) => page.locator('.explain-pop');

@@ -375,6 +375,8 @@ export function* takeTurn(g: G): Gen<void> {
     if (g.finished() || s.turnAborted) break;
     s.step = step;
     s.revealed = []; // reveal windows last until the next step begins
+    if (step === 'draw') removeEffects(g, (e) => e.duration === 'yourNextUpkeep' && e.untilPlayer === s.activePlayer && e.turn < s.turn);
+    if (step === 'end') removeEffects(g, (e) => e.duration === 'nextEndStep');
     g.touch();
     if (shouldSkip(g, step)) {
       g.log(`${g.pn(s.activePlayer)} skips their ${step === 'beginCombat' ? 'combat phase' : step === 'main1' || step === 'main2' ? 'main phase' : `${step} step`}.`, { kind: 'game' });
@@ -524,6 +526,8 @@ function* untapStep(g: G): Gen<void> {
   // "whenever a permanent becomes untapped" (Mesmeric Orb) sees the untap step too
   for (const id of untapped) emit(g, { type: 'Untaps', card: id, player: s.objects[id]?.controller ?? s.activePlayer });
   emit(g, { type: 'Phase', phase: 'Untap', player: s.activePlayer });
+  // "doesn't untap during your next untap step": that step has now happened
+  removeEffects(g, (e) => e.duration === 'yourNextUntap' && e.untilPlayer === s.activePlayer && e.turn < s.turn);
 }
 
 function* cleanupStep(g: G): Gen<void> {
@@ -565,7 +569,7 @@ function* cleanupStep(g: G): Gen<void> {
       delete o.special!.tempCounters;
       for (const type of temp) removeCounters(g, { kind: 'object', id: o.id }, type, 1);
     }
-    removeEffects(g, (e) => e.duration === 'eot');
+    removeEffects(g, (e) => e.duration === 'eot' || (e.duration === 'nextTurnEnd' && e.turn < s.turn));
     for (const o of Object.values(s.objects)) if (o.textMods?.some((m) => m.eot)) { o.textMods = o.textMods.filter((m) => !m.eot); if (!o.textMods.length) delete o.textMods; }
     s.delayed = s.delayed.filter((d) => !d.expireEndOfTurn);
     g.touch();

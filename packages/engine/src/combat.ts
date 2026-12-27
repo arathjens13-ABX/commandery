@@ -69,6 +69,8 @@ function attackTargetsRaw(g: G, o: GameObject): TargetRef[] {
   for (const p of g.alivePlayers()) {
     if (p.id === me) continue;
     if (queryStatic(g, 'CantAttack', o, { defender: p.id })) continue;
+    // a defender that may attack only some players
+    if (hasKeyword(chars(g, o), 'Defender') && !queryStatic(g, 'CanAttackDefender', o, { defender: p.id })) continue;
     out.push({ kind: 'player', id: p.id });
     for (const pw of g.battlefieldOf(p.id)) {
       const c = chars(g, pw);

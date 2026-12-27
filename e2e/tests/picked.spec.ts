@@ -1,5 +1,5 @@
 // The card you picked must stand out from the ones you could pick: in windows, in your hand and on the table, in every look.
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from './base';
 import { decision, handNames, mockArt, startPracticeGame, untilMyMain, watchErrors } from './helpers';
 
 const PICK = 'rgb(63, 220, 255)';

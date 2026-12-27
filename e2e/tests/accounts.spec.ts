@@ -1,5 +1,5 @@
 // Accounts: decks and settings that follow a player, password change, recovery code, deleting the account.
-import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { expect, test, type Browser, type BrowserContext, type Page } from './base';
 import { cardsLoaded, confirmDialog, mockArt, startPracticeGame, watchErrors } from './helpers';
 
 const COMPUTER = { width: 1440, height: 900 };

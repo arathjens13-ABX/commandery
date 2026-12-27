@@ -11,6 +11,14 @@ import { useDeckChoice } from '../lobby/deckChoice';
 
 type SortKey = 'name' | 'games' | 'usagePct' | 'winPct' | 'winDeltaPts' | 'tier';
 
+/** Months with games to look at, newest first: the site opened in December 2026. At most two years. */
+export function monthsSoFar(now: number): string[] {
+  const d = new Date(now);
+  const last = d.getUTCFullYear() * 12 + d.getUTCMonth();
+  const first = Math.max(2026 * 12 + 11, last - 23);
+  return Array.from({ length: Math.max(1, last - first + 1) }, (_, i) => last - i).map((m) => `${Math.floor(m / 12)}-${String((m % 12) + 1).padStart(2, '0')}`);
+}
+
 export function TierBadge({ tier }: { tier?: string }) {
   if (!tier) return <span className="muted">-</span>;
   return <span className={`badge tier tier-${tier}`}>{tier}</span>;
@@ -52,9 +60,9 @@ export function TiersPage() {
   }, [stats, tab, q, sort]);
 
   const th = (key: SortKey, label: string, num = true, about?: TermId) => (
-    <th className={cx(num && 'num', 'sortable')} onClick={() => setSort((s) => ({ key, dir: s.key === key ? (-s.dir as 1 | -1) : key === 'name' || key === 'tier' ? 1 : -1 }))}>
+    <th aria-sort={sort.key === key ? (sort.dir === 1 ? 'ascending' : 'descending') : undefined} className={cx(num && 'num', 'sortable')} onClick={() => setSort((s) => ({ key, dir: s.key === key ? (-s.dir as 1 | -1) : key === 'name' || key === 'tier' ? 1 : -1 }))}>
       {label}
-      {sort.key === key ? (sort.dir === 1 ? ' ^' : ' v') : ''}
+      {sort.key === key ? (sort.dir === 1 ? ' ↑' : ' ↓') : ''}
       {about && <ExplainButton id={about} />}
     </th>
   );
@@ -84,7 +92,14 @@ export function TiersPage() {
         </label>
         <label className="row gap small">
           Period
-          <input className="input" aria-label="Period" style={{ width: 110 }} value={period} onChange={(e) => setPeriod(e.target.value.trim() || 'all')} placeholder="all or YYYY-MM" />
+          <select className="input" aria-label="Period" value={period} onChange={(e) => setPeriod(e.target.value)}>
+            <option value="all">All time</option>
+            {monthsSoFar(Date.now()).map((m) => (
+              <option key={m} value={m}>
+                {new Date(`${m}-15T12:00:00Z`).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}
+              </option>
+            ))}
+          </select>
         </label>
         {FORMATS[format].brackets && <label className="row gap small">
           Bracket

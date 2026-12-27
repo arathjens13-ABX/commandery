@@ -1,5 +1,5 @@
 // The lobby on small screens and the online list, in a real browser.
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './base';
 import { confirmDialog, decision, mockArt, startPracticeGame, watchErrors } from './helpers';
 
 async function noSideScroll(page: Page) {

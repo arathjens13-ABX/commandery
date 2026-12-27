@@ -30,7 +30,7 @@ export function* putCountersOn(ctx: Ctx, ref: TargetRef, type: string, n: number
 }
 
 registerEffect('PutCounter', {
-  handledParams: ['SharedKeywords', 'SharedKeywordsDefined', 'SharedKeywordsZone', 'SharedRestrictions', 'CounterType', 'CounterNum', 'Defined', 'ValidTgts', 'Placer', 'ETB', 'SpellDescription', 'RememberAmount', 'CounterTypePerDefined', 'Monstrosity', 'UpTo', 'MaxFromEffect', 'Choices', 'ChoiceAmount', 'MinChoiceAmount', 'ChoiceTitle', 'DividedAsYouChoose', 'DividedUpTo', 'Bolster', 'Adapt', 'Support', 'EachFromSource', 'CounterTypes', 'AltChoiceForEach', 'SpecifyCounter', 'ChoiceOptional', 'CounterNumPerDefined', 'TriggeredCounterMap', 'CounterMapValues', 'TypeList', 'UniqueType', 'RememberCards', 'RandomType', 'PutOnDefined', 'OnlyNewKind', 'PutOnEachOther', 'EachExistingCounter', 'RemovePhase', 'ForColor', 'Mentoring', 'ChooseDifferent'],
+  handledParams: ['SharedKeywords', 'SharedKeywordsDefined', 'SharedKeywordsZone', 'SharedRestrictions', 'CounterType', 'CounterNum', 'Defined', 'ValidTgts', 'Placer', 'ETB', 'SpellDescription', 'RememberAmount', 'CounterTypePerDefined', 'Monstrosity', 'UpTo', 'MaxFromEffect', 'Choices', 'ChoiceAmount', 'MinChoiceAmount', 'ChoiceTitle', 'DividedAsYouChoose', 'DividedUpTo', 'Bolster', 'Adapt', 'Support', 'EachFromSource', 'CounterTypes', 'AltChoiceForEach', 'SpecifyCounter', 'ChoiceOptional', 'CounterNumPerDefined', 'TriggeredCounterMap', 'CounterMapValues', 'TypeList', 'UniqueType', 'RememberCards', 'RandomType', 'PutOnDefined', 'OnlyNewKind', 'PutOnEachOther', 'EachExistingCounter', 'RemovePhase', 'ForColor', 'Mentoring', 'ChooseDifferent', 'SplitAmount'],
   aiKind: 'counters',
   *resolve(ctx, ab) {
     if (ab.params.Mentoring === 'True') ctx.scratch.mentoring = true;
@@ -200,6 +200,19 @@ registerEffect('PutCounter', {
         const resp = yield { kind: 'chooseOption', purpose: 'other', player: ctx.controller, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: choose a counter`, options: list.map((k) => ({ id: k, label: `${k} counter` })), min: 1, max: 1, cancellable: false };
         kinds.push(counterKey(resp.kind === 'options' && list.includes(resp.ids[0]) ? resp.ids[0] : list[0]));
       }
+      // "for each, a +2/+0, +1/+1 or +0/+2 counter" (Frankenstein's Monster): n counters in all, each of a kind you pick
+      if (ab.params.SplitAmount === 'True') {
+        for (const o of onto) {
+          const split: Record<string, number> = {};
+          for (let i = 0; i < n; i++) {
+            const resp = yield { kind: 'chooseOption', purpose: 'other', player: ctx.controller, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: counter ${i + 1} of ${n}`, options: kinds.map((k) => ({ id: k, label: `${k} counter` })), min: 1, max: 1, cancellable: false };
+            const k = resp.kind === 'options' && kinds.includes(resp.ids[0]) ? resp.ids[0] : kinds[0];
+            split[k] = (split[k] ?? 0) + 1;
+          }
+          for (const [k, v] of Object.entries(split)) { const got = yield* putCountersOn(ctx, { kind: 'object', id: o.id }, k, v); if (got) g.log(`${ctx.sourceName} puts ${got} ${k} counter${got > 1 ? 's' : ''} on ${g.r(o.id)}.`); }
+        }
+        return;
+      }
       for (const o of subjects(ctx, ab, 'Self').objects) {
         if (!g.obj(o.id)) continue;
         for (const k of kinds) { const got = yield* putCountersOn(ctx, { kind: 'object', id: o.id }, k, n); if (got) g.log(`${ctx.sourceName} puts ${got} ${k} counter${got > 1 ? 's' : ''} on ${g.r(o.id)}.`); }
@@ -230,6 +243,21 @@ registerEffect('PutCounter', {
         if (!n) continue;
         const got = yield* putCountersOn(ctx, { kind: 'object', id: o.id }, kind, n);
         if (got) g.log(`${ctx.sourceName} puts ${got} ${kind} counter${got > 1 ? 's' : ''} on ${g.r(o.id)}.`);
+      }
+      return;
+    }
+    // "for each of them, put your choice of a vigilance, reach or trample counter on it" (Invoke the Ancients)
+    if (ab.params.CounterTypePerDefined === 'True' && ab.params.CounterType?.includes(',')) {
+      const g = ctx.g;
+      const kinds = ab.params.CounterType.split(',').map((x) => x.trim());
+      const n = num(ctx, ab, 'CounterNum', 1);
+      for (const o of subjects(ctx, ab, 'Self').objects) {
+        const live = g.obj(o.id);
+        if (!live) continue;
+        const resp = yield { kind: 'chooseOption', purpose: 'other', player: ctx.controller, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: which counter for ${g.nameOf(live)}?`, options: kinds.map((k) => ({ id: k, label: k })), min: 1, max: 1, cancellable: false };
+        const kind = counterKey(resp.kind === 'options' && kinds.includes(resp.ids[0]) ? resp.ids[0] : kinds[0]);
+        const got = yield* putCountersOn(ctx, { kind: 'object', id: live.id }, kind, n);
+        if (got) g.log(`${ctx.sourceName} puts ${got} ${kind} counter${got > 1 ? 's' : ''} on ${g.r(live.id)}.`);
       }
       return;
     }

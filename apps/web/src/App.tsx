@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { DialogHost, MenuHost } from './components/Dialogs';
 import { ExplainHost } from './components/Explain';
@@ -14,6 +14,7 @@ import { Toasts } from './components/Toasts';
 import { useActiveGame, useGames, useSession } from './net/stores';
 import { conn as socket } from './net/socket';
 import { useNow } from './game/Panels';
+import { setPageTitle } from './lib/pageTitle';
 import { fmtClock } from './lib/util';
 import { CardDetailPage, CardsPage } from './pages/Cards';
 import { DecksPage } from './pages/Decks';
@@ -196,6 +197,8 @@ function NavBar() {
 export function App() {
   const started = useGames((s) => s.startedGameId);
   const nav = useNavigate();
+  const { pathname } = useLocation();
+  useLayoutEffect(() => setPageTitle(pathname), [pathname]);
   useEffect(() => {
     if (started) {
       useGames.setState({ startedGameId: null });

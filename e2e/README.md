@@ -10,12 +10,13 @@ Requires the server running on :8080 (`npm start`) and Python Playwright with Ch
 
 ## Playwright browser tests (run in CI)
 
-`e2e/tests/*.spec.ts` drive the real server, engine and built client in Chromium. They run in CI after the unit tests.
+`e2e/tests/*.spec.ts` drive the real server, engine and built client in Chromium. They run in CI beside the unit tests. New specs import `test` from `./base`, which starts the server.
 
 ```bash
 npm run build                                   # the tests use the built server and client
 npx playwright install chromium                 # once
-npm run e2e                                     # starts its own server on :8099 with an in-memory database
+npm run e2e                                     # four spec files at a time, each with its own server (ports from 8099) and an in-memory database
+E2E_WORKERS=1 npm run e2e                       # one at a time, to look into a timing problem
 ```
 
 On failure, CI uploads a `playwright-report` artifact with screenshots and traces (`npx playwright show-trace <trace.zip>`).

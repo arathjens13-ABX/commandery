@@ -1,5 +1,5 @@
 // "Seen this game": hovering a card name shows the full card, clicking pins it. Uses the dev fixtures page.
-import { expect, test } from '@playwright/test';
+import { expect, test } from './base';
 import { mockArt, watchErrors } from './helpers';
 
 test('hovering a seen card shows its preview', async ({ page }) => {

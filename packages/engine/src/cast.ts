@@ -1372,6 +1372,18 @@ function slotCount(slots: CostSlot[]): number {
   for (const s of slots) n += s.t === 'generic' ? s.n : s.t === 'x' ? 0 : 1;
   return n;
 }
+/** The fewest cards that must pay with `kind` before the mana this player has covers the rest (0 when no number is enough, so nothing is forced on a wrong guess). */
+function leastResources(g: G, player: PlayerId, obj: GameObject, c: Chars, slots: CostSlot[], kind: PayKind, max: number): number {
+  if (payKindsOf(c).length > 1) return 0; // another keyword can still pay for the rest
+  for (let n = 0; n <= max; n++) {
+    const generic = slots.reduce((a, s) => a + (s.t === 'generic' ? s.n : 0), 0);
+    let rest = addGeneric(slots, -Math.min(n, generic));
+    let left = kind === 'Convoke' ? n - generic : 0;
+    rest = rest.filter((s) => { if (s.t === 'color' && left > 0) { left--; return false; } return true; });
+    if (canAffordSlots(g, player, rest, undefined, obj)) return n;
+  }
+  return 0;
+}
 /** Let the player pay part of the cost with convoke / delve / improvise (601.2h). Returns the remaining slots, or null when cancelled. */
 function* payWithResources(g: G, player: PlayerId, obj: GameObject, c: Chars, slots: CostSlot[], label: string): Gen<CostSlot[] | null> {
   let cur = slots;
@@ -1380,7 +1392,10 @@ function* payWithResources(g: G, player: PlayerId, obj: GameObject, c: Chars, sl
     const room = slotCount(cur);
     if (!cands.length || room <= 0) continue;
     const verb = kind === 'Delve' ? 'exile from your graveyard' : 'tap';
-    const resp = yield { kind: 'chooseCards', purpose: 'additionalCost', player, prompt: `${kind} for ${label}: choose cards to ${verb} (each pays for {1}${kind === 'Convoke' ? ' or one mana of its color' : ''})`, sourceId: obj.id, from: cands.map((o) => o.id), min: 0, max: Math.min(room, cands.length), cancellable: true };
+    const max = Math.min(room, cands.length);
+    // without enough mana for the rest the spell could not be paid for any more, so say how many cards it takes
+    const min = leastResources(g, player, obj, c, cur, kind, max);
+    const resp = yield { kind: 'chooseCards', purpose: 'additionalCost', player, prompt: `${kind} for ${label}: choose cards to ${verb} (each pays for {1}${kind === 'Convoke' ? ' or one mana of its color' : ''})${min ? `. You need at least ${min}, because your mana does not cover the rest` : ''}`, sourceId: obj.id, from: cands.map((o) => o.id), min, max, cancellable: true };
     if (resp.kind === 'cancel') return null;
     const chosen = resp.kind === 'cards' ? resp.cards.slice(0, room).map((id) => g.mustObj(id)) : [];
     for (const o of chosen) {

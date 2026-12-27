@@ -1,5 +1,5 @@
 // Anyone's graveyard, exile and command zone can be looked through at any time, also while the game waits for your answer.
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from './base';
 import { mockArt, startPracticeGame, untilMyMain, watchErrors } from './helpers';
 
 const SIZES = [['computer', { width: 1440, height: 900 }], ['tablet', { width: 820, height: 1180 }], ['phone', { width: 390, height: 844 }]] as const;

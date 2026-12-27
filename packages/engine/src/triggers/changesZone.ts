@@ -5,7 +5,7 @@ import { validCard, zoneMatch } from './common.js';
 import { chars } from '../characteristics.js';
 
 registerTrigger('ChangesZone', {
-  handledParams: ['Origin', 'Destination', 'ValidCard', 'ExcludedDestinations', 'ExcludedOrigins', 'EvolveCondition', 'Phase', 'ValidCause'],
+  handledParams: ['Origin', 'Destination', 'ValidCard', 'ExcludedDestinations', 'ExcludedOrigins', 'EvolveCondition', 'Phase', 'ValidCause', 'ConditionYouCastThisTurn'],
   events: ['ChangesZone'],
   matches(tc, ev) {
     const p = tc.trig.params;
@@ -27,6 +27,9 @@ registerTrigger('ChangesZone', {
       const a = chars(tc.g, ent), b = chars(tc.g, tc.source);
       if (!((a.power ?? 0) > (b.power ?? 0) || (a.toughness ?? 0) > (b.toughness ?? 0))) return false;
     }
+    // "if it was the second spell you cast this turn" (Codespell Cleric)
+    const cast = /^EQ(\d+)$/.exec(p.ConditionYouCastThisTurn ?? '');
+    if (cast && (tc.g.s.turnInfo.cast[tc.controller]?.length ?? 0) !== +cast[1]) return false;
     return validCard(tc, ev);
   },
 });

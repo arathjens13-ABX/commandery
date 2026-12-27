@@ -93,6 +93,7 @@ registerEffect('Explore', {
         const topId = lib[lib.length - 1];
         const top = topId ? g.obj(topId) : undefined;
         let needCounter = true;
+        const exploredLand = top ? chars(g, top).types.includes('land') : undefined;
         if (top) {
           g.s.revealed.push({ id: ++g.s.nextReveal, cards: [top.id], by: o.controller, to: 'all', reason: 'explore' });
           g.log(`${g.r(o)} explores and reveals ${g.r(top)}.`);
@@ -107,7 +108,7 @@ registerEffect('Explore', {
           }
         }
         (g.s.turnInfo.tally ??= {})[`explore:${o.controller}`] = (g.s.turnInfo.tally[`explore:${o.controller}`] ?? 0) + 1;
-        emit(g, { type: 'Explored', card: o.id, player: o.controller });
+        emit(g, { type: 'Explored', card: o.id, player: o.controller, extra: { land: exploredLand } });
       }
     }
   },

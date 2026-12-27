@@ -1,5 +1,5 @@
 // Your commander's place on your board: bigger than your other cards, its cost, and a Cast button only when it can be cast.
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './base';
 import { decision, mockArt, startPracticeGame, untilMyMain, watchErrors } from './helpers';
 
 async function open(page: Page, query: string): Promise<void> {

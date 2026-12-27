@@ -168,5 +168,12 @@ describe('Scryfall-style syntax', () => {
     expect(idx.suggest('Cultivat', 2)[0]).toBe('Cultivate');
     expect(idx.suggest('Rhystic Stduy (invalid', 2)[0]).toBe('Rhystic Study'); // trailing junk is ignored
   });
-});
 
+  it('lists cards you can play before jokes and digital ones, unless another order was asked for', () => {
+    const like = (name: string, over: object) => ({ ...SAMPLE_CARDS.find((c) => c.name === 'Sol Ring')!, id: name, name, faces: [{ ...SAMPLE_CARDS[0]!.faces[0]!, name }], ...over });
+    const some = new CardIndex([like('A-Bolt', { legal: { commander: 'not_legal' } }), like('Bolt of Banned', { legal: { commander: 'banned' } }), like('Bolt', { legal: { commander: 'legal' } })] as never);
+    expect(names(some.search({ text: '', legalOnly: false }))).toEqual(['Bolt', 'Bolt of Banned', 'A-Bolt']);
+    expect(names(some.search({ text: 'bolt', legalOnly: false }))).toEqual(['Bolt', 'Bolt of Banned', 'A-Bolt']);
+    expect(names(some.search({ text: '', legalOnly: false, sort: 'name' }))).toEqual(['A-Bolt', 'Bolt', 'Bolt of Banned']);
+  });
+});

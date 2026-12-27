@@ -1,5 +1,5 @@
 // Decks after a game: look at everyone's list and copy it, from every place a finished game is shown.
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './base';
 import { cardsLoaded, confirmDialog, decision, mockArt, startPracticeGame, watchErrors } from './helpers';
 
 const shot = (page: Page, name: string) => (process.env.SHOTS ? page.screenshot({ path: `${process.env.SHOTS}/${name}.png` }) : undefined);
@@ -131,6 +131,7 @@ test('phone: the same window, a tap reads a card, and nothing scrolls sideways',
   if (browserName !== 'firefox') {
     const row = viewer(page).locator('.deck-row').first();
     const card = await row.locator('.dr-name').innerText();
+    await expect(row.locator('.mana-cost')).toBeVisible(); // the card's data is in: before that there is nothing to read
     await row.tap();
     const sheet = page.getByRole('dialog', { name: card });
     await sheet.getByRole('button', { name: 'Close', exact: true }).tap(); // on top of the deck, not behind it

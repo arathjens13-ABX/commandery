@@ -1,7 +1,7 @@
 // Bot difficulty: the choice has to reach the server from every place a bot can be added, and be remembered.
 // Each place is checked twice: normally, and with the card art service blocked (a work VPN, an ad blocker).
 import { readFileSync } from 'node:fs';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './base';
 import { decision, mockArt, watchErrors } from './helpers';
 
 interface Sent { t: string; level?: string; botId?: string }

@@ -17,7 +17,7 @@ import type { G } from '../core.js';
 import type { Color } from '@commandery/shared';
 import { chars, parseInlineScript, CARD_TYPES, COLOR_NAME } from '../characteristics.js';
 import { topSlice, type Gen } from '../util.js';
-import { chainOf } from '../abilities.js';
+import { chainOf, svarAbility } from '../abilities.js';
 import { subjects, num, chooseCards, distinctRule, slotsRule, totalRule } from './util.js';
 import { matchesFilter, filterCtxFor } from '../filters.js';
 import { maySearch } from '../statics/searchLock.js';
@@ -549,7 +549,7 @@ function followMoved(ctx: Ctx, o: GameObject): GameObject | undefined {
 }
 
 registerEffect('ChangeZoneAll', {
-  handledParams: ['ShowCurrentCard', 'ETB', 'ChangeType', 'Origin', 'Destination', 'Defined', 'DefinedPlayer', 'Tapped', 'RememberChanged', 'LibraryPosition', 'GainControl', 'Shuffle', 'ChangeTypeDesc', 'Chooser', 'UnlessCost', 'Imprint', 'Optional', 'FaceDown', 'ExileFaceDown', 'RandomOrder', 'UseAllOriginZones', 'StaticEffect', 'AlreadyRevealed', 'Duration', 'ChangeNum', 'WithCountersType', 'AtEOT', 'ChooseFromDefined'],
+  handledParams: ['ShowCurrentCard', 'ETB', 'ChangeType', 'Origin', 'Destination', 'Defined', 'DefinedPlayer', 'Tapped', 'RememberChanged', 'LibraryPosition', 'GainControl', 'Shuffle', 'ChangeTypeDesc', 'Chooser', 'UnlessCost', 'Imprint', 'Optional', 'FaceDown', 'ExileFaceDown', 'RandomOrder', 'UseAllOriginZones', 'StaticEffect', 'AlreadyRevealed', 'Duration', 'ChangeNum', 'WithCountersType', 'AtEOT', 'ChooseFromDefined', 'TypeLimit'],
   aiKind: 'wrath',
   *resolve(ctx, ab) {
     const g = ctx.g;
@@ -579,6 +579,8 @@ registerEffect('ChangeZoneAll', {
     }
     // "put them on the bottom of their owners' libraries in a random order"
     if (p.RandomOrder === 'True') for (let i = cands.length - 1; i > 0; i--) { const j = g.int(i + 1); [cands[i], cands[j]] = [cands[j], cands[i]]; }
+    // "exile that many cards from the top of your library instead" (Ashiok, Wicked Manipulator)
+    if (p.TypeLimit !== undefined) cands.splice(0, Math.max(0, cands.length - num(ctx, ab, 'TypeLimit', 0)));
     if (p.ChangeNum !== undefined && p.ChangeNum !== 'All') cands.splice(Math.max(0, num(ctx, ab, 'ChangeNum', 1)));
     const moved = yield* moveAll(ctx, ab, cands, dest, ctx.controller);
     // "...sacrifice them at the beginning of the next end step" (Push the Limit, Rally the Ancestors)
@@ -587,6 +589,34 @@ registerEffect('ChangeZoneAll', {
     if (moved.length) g.log(`${ctx.sourceName} moves ${moved.length} card${moved.length > 1 ? 's' : ''} to the ${dest}.`);
   },
 });
+
+// Blocking$ (Aetherplasm): the creature put onto the battlefield is blocking. ReturnAbility$ (Lagrella): cards exiled until the
+// source leaves come back under your control with counters.
+{
+  const eff = getEffect('ChangeZone')!;
+  eff.handledParams.push('ETB', 'Blocking', 'ReturnAbility', 'ReturnValid');
+  const inner = eff.resolve.bind(eff);
+  eff.resolve = function* (ctx, ab) {
+    const g = ctx.g;
+    const p = ab.params;
+    const attackers = p.Blocking ? resolveDefined(ctx, p.Blocking).objects.map((o) => o.id) : [];
+    const before = p.Blocking ? new Set(g.inZone('battlefield').map((o) => o.id)) : undefined;
+    yield* inner(ctx, ab);
+    const combat = g.s.combat;
+    if (before && combat) for (const o of g.inZone('battlefield')) {
+      if (before.has(o.id) || !chars(g, o).types.includes('creature')) continue;
+      for (const att of combat.attackers) {
+        if (!attackers.includes(att.id)) continue;
+        att.blockedBy.push(o.id); att.blocked = true;
+        (combat.blocks[o.id] ??= []).push(att.id);
+        g.log(`${g.r(o)} is blocking ${g.r(att.id)}.`);
+      }
+    }
+    const back = p.ReturnAbility ? svarAbility(ctx.svars, p.ReturnAbility) : undefined;
+    const host = back?.api === 'PutCounter' && ctx.source ? g.s.objects[ctx.source.id] : undefined;
+    if (host?.special?.holds) { host.special.returnCounters = `${counterKey(back!.params.CounterType ?? 'P1P1')}:${evalNum(ctx, back!.params.CounterNum ?? '1')}`; g.touch(); }
+  };
+}
 
 // ForgetOtherRemembered$ True (The Mimeoplasm): after the move, only the cards this effect moved stay remembered
 for (const api of ['ChangeZone', 'ChangeZoneAll']) {

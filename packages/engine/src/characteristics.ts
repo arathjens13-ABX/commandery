@@ -247,10 +247,11 @@ function instFromStatic(g: G, o: GameObject, st: ScriptAbility, svars: Record<st
   // Evaluate lazily where values may depend on the board: store expressions and evaluate at apply time (see applyInst).
   if (p.AddPower !== undefined) mods.addPowerExpr = p.AddPower;
   if (p.AddToughness !== undefined) mods.addToughnessExpr = p.AddToughness;
-  void num;
   if (p.SetPower !== undefined) (mods as Mods & { setPowerExpr?: string }).setPowerExpr = p.SetPower;
   if (p.SetToughness !== undefined) (mods as Mods & { setToughnessExpr?: string }).setToughnessExpr = p.SetToughness;
   if (p.AddKeyword) mods.addKeywords = p.AddKeyword.split(/\s*&\s*/).map((s) => s.trim()).filter(Boolean);
+  // "has soulshift X, where X is the number of Spirits you control" (Kodama of the Center Tree)
+  if (p.CalcKeywordN !== undefined) { const n = num('CalcKeywordN') ?? 0; mods.addKeywords = mods.addKeywords?.map((k) => k.replace(/:N$/, `:${n}`)); }
   if (p.KeywordDefined) mods.addKeywords = mods.addKeywords?.map((k) => k.replace('EachCMCAmongDefined', `EachCMCAmong:${p.KeywordDefined}`));
   if (p.RemoveKeyword) mods.removeKeywords = p.RemoveKeyword.split(/\s*&\s*/).map((s) => s.trim());
   if (p.RemoveAllAbilities === 'True') mods.removeAllAbilities = true;

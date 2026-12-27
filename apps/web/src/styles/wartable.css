@@ -253,6 +253,8 @@ button.wt-chip:hover { border-color: var(--wt-brass); color: var(--wt-ink); }
   78% { opacity: 1; transform: none; }
   100% { opacity: 0; transform: translateY(-14px); }
 }
+/* the phone table has no table theme: these windows take the colors of the app theme */
+.table-phone { --wt-brass: var(--accent); --wt-panel-solid: var(--panel); --wt-ink: var(--text); --wt-dim: var(--muted); }
 .table-phone .wt-herald-band { padding: 12px 40px; }
 .table-phone .wt-herald-title { font-size: 34px; }
 .table-phone .wt-herald-opp .wt-herald-title { font-size: 22px; }

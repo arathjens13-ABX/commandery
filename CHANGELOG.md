@@ -14,6 +14,15 @@ _Next: owner go-live on a host (see docs/DEPLOY.md), then the next improvement l
 - **A player knocked out** gets a cracked, greyed seat and a banner that says why.
 - All of it is off with animations off or reduced motion. Dev fixture: `&moments=1`.
 
+### A walk through the whole site
+- **Conceding while you pay for a spell now concedes.** It only cancelled the spell and left you in the game. And someone who conceded while an opponent was paying can no longer come back when that opponent cancels.
+- **Convoke says how many creatures it takes** when your lands do not cover the rest, instead of letting you tap none and then get stuck at a cost you cannot pay. If a cost cannot be met, the pay window says so.
+- **A card preview goes away with its card.** After playing a card from your hand, the big picture could stay over your own board.
+- **Phone:** the game menu is no longer see-through, "Your turn" has the colors of your theme, the options for bots and Random battle open in sight, and the buttons of a finished game no longer cover the art.
+- The line above your board says "Everyone picks an opening hand" during mulligans. The window for ordering triggers is in plainer words.
+- **Cards page:** cards you can play come first, jokes and digital-only cards last. **Tiers:** pick the month from a list. The browser tab says which page you are on, and links to a part of the Formats page no longer hide its heading under the bar.
+- For development: the browser tests run four files at a time, each with its own server, and GitHub's check is split into jobs that run side by side. Merging a pull request that was up to date does not check the same files again.
+
 ### Explainers
 - **Point at a format to see what it is.** Commander, Duel Commander, Brawl and Oathbreaker each say in a few lines how they play, with players, deck size and life. The "?" beside the switch compares all four, and works by tap on a phone.
 - **The same for the other words of the site**: brackets, Game Changers, rated and casual, pods, random decks, bot difficulty, Planechase, Archenemy, ratings, ranks, seasons and tiers.

@@ -33,6 +33,8 @@ export class GameImpl implements Game {
   private suspended: Pending | null = null;
   private inputs: RecordedInput[] = [];
   private ended = false;
+  /** Everyone who has conceded, from the recorded inputs. Kept outside the state, which a cancelled cast puts back. */
+  private readonly conceded = new Set<PlayerId>();
 
   constructor(cfg: GameConfig) {
     this.cfg = cfg;
@@ -156,6 +158,7 @@ export class GameImpl implements Game {
     this.inputs.push({ player, type: 'respond', decisionId, response });
     this.pend = null;
     this.step(response);
+    this.applyConcessions();
     return { ok: true };
   }
 
@@ -218,11 +221,25 @@ export class GameImpl implements Game {
     const pl = this.g.s.players.find((x) => x.id === player);
     if (!pl || pl.status !== 'playing') return { ok: false, error: 'not in the game' };
     this.inputs.push({ player, type: 'concede' });
-    eliminate(this.g, [player], 'conceded', 'conceded');
-    if (this.g.finished()) { this.pend = null; this.suspended = null; this.sub = null; this.ended = true; return { ok: true }; }
-    // the pending decision may belong to the conceding player: answer it by default so the game continues
-    this.settleAfterElimination();
+    this.conceded.add(player);
+    this.applyConcessions();
     return { ok: true };
+  }
+
+  /**
+   * Take everyone who conceded out of the game. Runs after every input, because cancelling a half-cast spell puts back the
+   * state from before the cast, and with it a player who conceded since (the caster, whose cast is cancelled by conceding, or
+   * an opponent who gave up while the caster was still paying).
+   */
+  private applyConcessions(): void {
+    for (let i = 0; i < 10 && !this.ended; i++) {
+      const back = this.g.s.players.filter((p) => p.status === 'playing' && this.conceded.has(p.id)).map((p) => p.id);
+      if (!back.length) return;
+      for (const id of back) eliminate(this.g, [id], 'conceded', 'conceded');
+      if (this.g.finished()) { this.pend = null; this.suspended = null; this.sub = null; this.ended = true; return; }
+      // the pending decision may belong to the conceding player: answer it by default so the game continues
+      this.settleAfterElimination();
+    }
   }
 
   private settleAfterElimination(): void {
@@ -248,6 +265,7 @@ export class GameImpl implements Game {
     this.inputs.push({ player: p.player, type: 'timeout', decisionId: p.decision.id });
     this.pend = null;
     this.step(resp);
+    this.applyConcessions();
     return { ok: true };
   }
 

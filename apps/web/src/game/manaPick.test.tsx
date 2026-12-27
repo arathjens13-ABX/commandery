@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router-dom';
 import type { GameView, ManaPick } from '@commandery/shared';
 import { allOf, costDemand, countTotal, evenSplit, handDemand, pickIsInstant, pickReady, setCount, stepCount, suggestFromHand, toCounts, toMana } from './manaPick';
 import { producedMana } from './helpers';
+import { mostMana } from './DecisionPanel';
 import { GameTable } from './GameTable';
 import { loadFixtures } from '../pages/DevFixtures';
 import { useSettings } from '../lib/settings';
@@ -108,4 +109,10 @@ describe('colour-split picker renders', () => {
     expect(html).toContain('pick colors');
     expect(html).not.toContain('Add WU');
   });
+});
+
+it('counts what your mana could come to, each land once', () => {
+  const src = (id: string, ability: number, n: number) => ({ id, ability, options: [Array(n).fill('G')] });
+  const d = { pool: { W: 1 }, sources: [src('a', 0, 1), src('b', 0, 1), src('b', 1, 2), { ...src('c', 0, 1), units: 3 }] };
+  expect(mostMana(d as never)).toBe(1 + 1 + 2 + 3);
 });

@@ -26,7 +26,7 @@ h3 { font-size: 19px; }
 .brand .brand-word span { color: var(--gold); }
 .brand-mark { color: var(--accent); filter: var(--mark-glow); transition: transform .6s var(--ease); }
 .brand:hover .brand-mark { transform: rotate(60deg); }
-.nav-menu-btn { display: inline-flex; align-items: center; gap: 6px; }
+.nav-menu-btn { display: inline-flex; align-items: center; gap: 6px; flex: none; }
 .navbar nav a { padding: 8px 12px; border-radius: var(--radius-pill); font-weight: 700; font-size: 13px; letter-spacing: .1em; text-transform: var(--nav-case); color: var(--muted); transition: color .15s, background .15s; }
 .navbar nav a:hover { background: var(--hover); color: var(--text); }
 .navbar nav a.on { background: none; color: var(--text); box-shadow: inset 0 -2px 0 var(--accent); border-radius: 0; }

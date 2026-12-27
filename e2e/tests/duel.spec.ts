@@ -1,6 +1,6 @@
 // Duel Commander, every way in: practice, random, queue, a hosted table, the open list, an invite link, a challenge, the deck builder and
 // "Play again", on a computer and a phone. Then what a finished game leaves on the ladder, tier and player pages, and the rules page.
-import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { expect, test, type Browser, type BrowserContext, type Page } from './base';
 import { cardsLoaded, confirmDialog, decision, mockArt, watchErrors } from './helpers';
 
 const SIZES = { computer: { width: 1440, height: 900 }, phone: { width: 390, height: 844 } };
