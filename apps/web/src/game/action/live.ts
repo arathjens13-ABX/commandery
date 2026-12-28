@@ -55,7 +55,7 @@ export const live: StyleScenes = {
   async attack(d, b) {
     const top = [...b.attacks].sort((x, y) => (y.attacker.power ?? 0) - (x.attacker.power ?? 0))[0]!;
     const r = tileEl(top.attacker.id)?.getBoundingClientRect();
-    caption(d, top.attacker, `Attacking ${top.to}`, `${names(b.attacks.map((a) => a.attacker))}, ${b.attacks.reduce((n, a) => n + Math.max(0, a.attacker.power ?? 0), 0)} power`);
+    caption(d, top.attacker, `Attacking ${top.to === 'You' ? 'you' : top.to}`, `${names(b.attacks.map((a) => a.attacker))}, ${b.attacks.reduce((n, a) => n + Math.max(0, a.attacker.power ?? 0), 0)} power`);
     if (r?.width) circle(d, { x: r.left + r.width / 2, y: r.top + r.height / 2 }, r.width * 1.7, r.height * 1.7);
     await d.show.wait(700);
   },
