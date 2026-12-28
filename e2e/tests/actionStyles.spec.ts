@@ -4,7 +4,7 @@ import { attacked, bodies, open, send } from './attack';
 
 const SHOWS: Record<string, string> = {
   mix: '.ax-card .ax-label', cards: '.ax-card .ax-label', lane: '.ax-lane .ax-tile-dead', film: '.ax-set-film .film-sub', live: '.ax-set-live .live-badge-replay',
-  arcade: '.ax-set-arcade .arc-red', comic: '.ax-set-comic .com-rip', art: '.ax-set-living .liv-gone', field: '.ax-set-field .fld-card',
+  arcade: '.ax-set-arcade .arc-red', comic: '.ax-set-comic .com-rip', art: '.ax-set-living .liv-gone', field: '.ax-set-field .fld-dead',
 };
 const setStyle = (page: Page, style: string) => page.addInitScript((s) => localStorage.setItem('commandery.settings.v1', JSON.stringify({ animations: s !== 'none', actionStyle: s === 'none' ? 'mix' : s, look: 2 })), style);
 const clean = (page: Page) =>
@@ -105,6 +105,7 @@ const STAGES = [
   { style: 'arcade', name: 'Arcade fighter', life: '.arc-boss b', crowd: '.arc-arena .arc-fighter', most: [10, 9], pane: '.arc-cab', dead: '.arc-ko' },
   { style: 'comic', name: 'Comic book', life: '.com-life b', crowd: '.com-mob .com-face', most: [9, 9], pane: '.com-mob', dead: '.com-rip' },
   { style: 'art', name: 'Living art', life: '.liv-life b', crowd: '.liv-cut', most: [9, 6], pane: '.liv-pane', dead: '.liv-gone' },
+  { style: 'field', name: 'Standing battlefield', life: '.fld-life', crowd: '.fld-world .fld-card', most: [10, 9], pane: '.fld-lead', dead: '.fld-dead' },
 ] as const;
 for (const [look, phone] of STAGES.flatMap((l) => [[l, false], [l, true]] as const)) {
   const size = phone ? devices['Pixel 7'] : { viewport: { width: 1440, height: 900 } };
@@ -145,7 +146,7 @@ for (const [look, phone] of STAGES.flatMap((l) => [[l, false], [l, true]] as con
     const { page, errors } = await open(browser, baseURL!, attacker, size, (p) => setStyle(p, look.style));
     await expect(page.locator(phone ? '.nx-bar' : '.nx-now')).toContainText(/You attack/);
     const panes = page.waitForFunction((q) => { const n = document.querySelectorAll(q).length; return n > 1 && n; }, `.ax-set ${look.pane}`);
-    const burnt = page.waitForSelector(look.style === 'comic' ? look.dead : `${look.pane} ${look.dead}`, { state: 'attached' });
+    const burnt = page.waitForSelector(look.style === 'comic' || look.style === 'field' ? look.dead : `${look.pane} ${look.dead}`, { state: 'attached' });
     await send(blocker, { type: 'respond', decisionId: ask.id, response: { kind: 'blockers', blocks: bodies(blocker.view()!, blocker.view()!.you!).map((b, i) => ({ blocker: b, attacker: ask.attackers[i ? i - 1 : 0]! })) } });
     expect(await (await panes).jsonValue()).toBe(2);
     await burnt;
@@ -156,7 +157,7 @@ for (const [look, phone] of STAGES.flatMap((l) => [[l, false], [l, true]] as con
   });
 }
 
-const HIT_ON_YOU: Record<string, string> = { lane: '.ax-bolt', film: '.film-life', live: '.live-board b', arcade: '.arc-boss b', comic: '.com-life b', art: '.liv-life b' };
+const HIT_ON_YOU: Record<string, string> = { lane: '.ax-bolt', film: '.film-life', live: '.live-board b', arcade: '.arc-boss b', comic: '.com-life b', art: '.liv-life b', field: '.fld-life' };
 for (const [style, phone] of cases) {
   const size = phone ? devices['Pixel 7'] : { viewport: { width: 1440, height: 900 } };
   test(`${style} works for the player who blocks${phone ? ' on a phone' : ''}`, async ({ browser, baseURL }) => {

@@ -322,6 +322,7 @@ async function war(s: Stage, fights: Fight[], results?: FightResult[]): Promise<
       const x = (i - (n - 1) / 2) * step;
       await s.show.wait(i * 100);
       const a = w!.add(f.attacker, { x, z: near ? 110 : -130, s: size }, near);
+      a.el.classList.add('fld-lead');
       const team = f.blockers.slice(0, 3);
       const bs = team.map((o, k) => w!.add(o, { x: x + (k - (team.length - 1) / 2) * step * 0.34, z: (near ? -130 : 110) + (k % 2) * 30, s: size * (team.length > 1 ? 0.72 : 1) }, !near));
       await w!.rise(a, 300);
