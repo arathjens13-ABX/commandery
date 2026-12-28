@@ -6,6 +6,11 @@ The shared progress doc mirrors this file: https://claude.ai/artifact/WZYRAqupeA
 ## [Unreleased]
 _Next: owner go-live on a host (see docs/DEPLOY.md), then the next improvement loop._
 
+### Arcade fighter, reworked
+- **The cards really fight now:** after the versus screen they stand in an arena made of the defender's art, dash at each other and trade quick blows, with a counter for the damage.
+- **Health bars** show one block for each point of toughness and drain with every blow. Creatures that die are knocked through the air and blink out.
+- **New scenes:** a big hit nobody blocked is a fight against the boss, with the player's life as the health bar; removal is a special move; several fights are a row of arcade machines.
+
 ### Match broadcast, reworked
 - **Fights are played on a floodlit pitch** in 3D, with a crowd in the colours of both sides and a scoreboard that counts the damage dealt and taken.
 - **The replay** shows the best hit in slow motion from another camera, down on the grass.

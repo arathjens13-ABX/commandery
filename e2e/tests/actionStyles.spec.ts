@@ -111,6 +111,7 @@ for (const phone of [false, true]) {
 const STAGES = [
   { style: 'film', name: 'Film camera', life: '.film-life', crowd: '.film-line .film-shot', most: [9, 6], pane: '.film-pane', dead: '.film-burn' },
   { style: 'live', name: 'Match broadcast', life: '.live-board b', crowd: '.live-world .live-card', most: [10, 9], pane: '.live-ground', dead: '.live-red' },
+  { style: 'arcade', name: 'Arcade fighter', life: '.arc-boss b', crowd: '.arc-arena .arc-fighter', most: [10, 9], pane: '.arc-cab', dead: '.arc-ko' },
 ] as const;
 for (const [look, phone] of STAGES.flatMap((l) => [[l, false], [l, true]] as const)) {
   const size = phone ? devices['Pixel 7'] : { viewport: { width: 1440, height: 900 } };
