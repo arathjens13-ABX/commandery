@@ -239,7 +239,12 @@ export function playMoments(L: HTMLElement, m: Moments, ctx: MomentCtx): void {
     crack.style.width = `${r.w}px`;
     crack.style.height = `${r.h}px`;
     crack.animate([{ opacity: 0 }, { opacity: 1, offset: 0.1 }, { opacity: 1, offset: 0.8 }, { opacity: 0 }], { duration: 3200, easing: 'ease-out' }).finished.then(gone(crack), gone(crack));
-    s.animate([{ filter: 'none' }, { filter: 'brightness(1.8)', offset: 0.08 }, { filter: 'grayscale(1) brightness(.55)', offset: 0.4 }, { filter: 'grayscale(1) brightness(.55)', offset: 0.85 }, { filter: 'none' }], { duration: 3200, easing: 'ease-out' });
+    // a dark sheet over the seat rather than a filter on it: repainting a whole board through a filter stalls Safari
+    const dim = bit(L, 'mo-seatdim', r.x, r.y);
+    dim.style.width = `${r.w}px`;
+    dim.style.height = `${r.h}px`;
+    crack.before(dim);
+    dim.animate([{ opacity: 0 }, { opacity: 1, offset: 0.12 }, { opacity: 1, offset: 0.85 }, { opacity: 0 }], { duration: 3200, easing: 'ease-out' }).finished.then(gone(dim), gone(dim));
     const c = mid(r);
     const banner = bit(L, 'mo-out', c.x, c.y, `<b>${html(k.player === you ? 'You are out' : `${name} is out`)}</b><span>${html(knockoutWords(k.reason, k.conceded))}</span>`);
     banner.style.setProperty('--c', color);

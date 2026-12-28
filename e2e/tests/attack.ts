@@ -7,8 +7,8 @@ export type Seat = Awaited<ReturnType<typeof seat>>;
 export const send = (s: Seat, input: object) => s.req({ t: 'game', gameId: s.view()!.gameId, version: s.view()!.version, input });
 export const bodies = (v: GameView, pid: string) => Object.values(v.objects).filter((o) => o.controller === pid && o.zone === 'battlefield' && o.isToken).map((o) => o.id);
 
-/** A 4/4 attacks a player with 2/2 creatures (two, unless told otherwise); stops when that player has to choose blocks. */
-export async function attacked(origin: string, bears = 2): Promise<{ attacker: Seat; blocker: Seat; ask: Extract<Decision, { kind: 'declareBlockers' }> }> {
+/** A 4/4 (or several) attacks a player with 2/2 creatures (two, unless told otherwise); stops when that player has to choose blocks. */
+export async function attacked(origin: string, bears = 2, beasts = 1, life = 40): Promise<{ attacker: Seat; blocker: Seat; ask: Extract<Decision, { kind: 'declareBlockers' }> }> {
   const seats = [await seat(origin), await seat(origin)];
   const deck = { name: 'Forests', format: 'commander', commanders: ['Kenrith, the Returned King'], cards: [{ name: 'Forest', count: 99 }] };
   const { table } = await seats[0]!.req<{ table: { id: string } }>({ t: 'createTable', format: 'commander', maxPlayers: 2, bracket: null, rated: false, deck });
@@ -26,14 +26,19 @@ export async function attacked(origin: string, bears = 2): Promise<{ attacker: S
       if (d.kind === 'declareBlockers') { found = { attacker: seats[1 - i]!, blocker: s, ask: d }; return true; }
       if (d.kind === 'priority' && made[i]! < 1) {
         made[i]!++;
-        await send(s, { type: 'manual', op: { op: 'createToken', tokenScript: i ? 'g_2_2_bear' : 'g_4_4_beast', count: i ? bears : 1 } });
+        await send(s, { type: 'manual', op: { op: 'createToken', tokenScript: i ? 'g_2_2_bear' : 'g_4_4_beast', count: i ? bears : beasts } });
+        continue;
+      }
+      if (d.kind === 'priority' && i && made[i] === 1 && life !== 40) {
+        made[i]!++;
+        await send(s, { type: 'manual', op: { op: 'life', player: v.you, delta: life - 40 } });
         continue;
       }
       const foe = v.players.find((x) => x.id !== v.you)!.id;
       const response: DecisionResponse =
         d.kind === 'priority' ? { kind: 'action', actionId: d.actions.find((x) => x.type === 'pass')!.id }
         : d.kind === 'mulligan' ? { kind: 'mulligan', keep: true }
-        : d.kind === 'declareAttackers' ? { kind: 'attackers', attacks: i === 0 && made[1] && d.attackers.length ? [{ attacker: bodies(v, v.you!)[0]!, target: { kind: 'player', id: foe } }] : [] }
+        : d.kind === 'declareAttackers' ? { kind: 'attackers', attacks: i === 0 && made[1] && d.attackers.length ? bodies(v, v.you!).map((attacker) => ({ attacker, target: { kind: 'player' as const, id: foe } })) : [] }
         : d.kind === 'chooseCards' ? { kind: 'cards', cards: d.from.slice(0, d.min) }
         : (() => { throw new Error(`unexpected ${d.kind}: ${d.prompt}`); })();
       await send(s, { type: 'respond', decisionId: d.id, response });

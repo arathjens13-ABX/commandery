@@ -107,6 +107,57 @@ for (const phone of [false, true]) {
   });
 }
 
+for (const phone of [false, true]) {
+  const size = phone ? devices['Pixel 7'] : { viewport: { width: 1440, height: 900 } };
+  const where = phone ? ' on a phone' : '';
+  test(`Film camera films a hit nobody blocks when it matters${where}`, async ({ browser, baseURL }) => {
+    const { attacker, blocker, ask } = await attacked(baseURL!, 2, 1, 9);
+    const foe = blocker.view()!.you!;
+    const { page, errors } = await open(browser, baseURL!, attacker, size, (p) => setStyle(p, 'film'));
+    const life = page.locator(`[data-player="${foe}"]`).locator('.wt-life, .life, .opp-life').locator('visible=true').first();
+    await expect(life).toContainText('9');
+    const total = page.waitForFunction(() => document.querySelector('.ax-set-film .film-life')?.textContent === '5');
+    await send(blocker, { type: 'respond', decisionId: ask.id, response: { kind: 'blockers', blocks: [] } });
+    await total;
+    await expect(life).toContainText('5');
+    await clean(page);
+    expect(errors).toEqual([]);
+    attacker.close(); blocker.close();
+    await page.close();
+  });
+
+  test(`Film camera shows a crowd in one shot and makes way for the damage question${where}`, async ({ browser, baseURL }) => {
+    const { attacker, blocker, ask } = await attacked(baseURL!, 9);
+    const { page, errors } = await open(browser, baseURL!, attacker, size, (p) => setStyle(p, 'film'));
+    await expect(page.locator(phone ? '.nx-bar' : '.nx-now')).toContainText(/You attack .+ with Beast/);
+    const crowd = page.waitForFunction(() => document.querySelectorAll('.ax-set-film .film-line .film-shot').length);
+    await send(blocker, { type: 'respond', decisionId: ask.id, response: { kind: 'blockers', blocks: bodies(blocker.view()!, blocker.view()!.you!).map((b) => ({ blocker: b, attacker: ask.attackers[0]! })) } });
+    expect(await (await crowd).jsonValue()).toBe(phone ? 6 : 9);
+    await page.getByRole('button', { name: 'Confirm', exact: true }).click();
+    await page.waitForSelector('.ax-set-film .film-burn', { state: 'attached' });
+    await clean(page);
+    expect(errors).toEqual([]);
+    attacker.close(); blocker.close();
+    await page.close();
+  });
+
+  test(`Film camera splits the screen for several fights${where}`, async ({ browser, baseURL }) => {
+    const { attacker, blocker, ask } = await attacked(baseURL!, 3, 2);
+    const { page, errors } = await open(browser, baseURL!, attacker, size, (p) => setStyle(p, 'film'));
+    await expect(page.locator(phone ? '.nx-bar' : '.nx-now')).toContainText(/You attack/);
+    const panes = page.waitForFunction(() => document.querySelectorAll('.ax-set-film .film-pane').length);
+    const burnt = page.waitForSelector('.film-pane .film-burn', { state: 'attached' });
+    // two Bears on the first Beast, one on the second
+    await send(blocker, { type: 'respond', decisionId: ask.id, response: { kind: 'blockers', blocks: bodies(blocker.view()!, blocker.view()!.you!).map((b, i) => ({ blocker: b, attacker: ask.attackers[i ? i - 1 : 0]! })) } });
+    expect(await (await panes).jsonValue()).toBe(2);
+    await burnt;
+    await clean(page);
+    expect(errors).toEqual([]);
+    attacker.close(); blocker.close();
+    await page.close();
+  });
+}
+
 test('No animations explains with lines and words only', async ({ browser, baseURL }) => {
   const { attacker, blocker, ask } = await attacked(baseURL!);
   const { page, errors } = await open(browser, baseURL!, attacker, { viewport: { width: 1440, height: 900 } }, (p) => setStyle(p, 'none'));

@@ -73,7 +73,8 @@ export class Fx {
     this.raf = requestAnimationFrame(this.tick);
   }
   private tick = (now: number): void => {
-    const dt = Math.min(48, now - this.last) * this.pace();
+    // a frame can carry a time from just before the effect began: a negative age would break the drawing
+    const dt = Math.max(0, Math.min(48, now - this.last)) * this.pace();
     this.last = now;
     for (const b of this.bits) {
       b.age += dt;

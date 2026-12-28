@@ -5,7 +5,8 @@ import type { StyleScenes } from './director';
 import { after, blow, cards, clearPads, enter, staged, standDown } from './fight';
 import { lane } from './lane';
 import { live } from './live';
-import { arcade, battlefield, comic, film, living } from './looks';
+import { film } from './film';
+import { arcade, battlefield, comic, living } from './looks';
 import { onStage } from './set';
 
 /** My mix: the cards fight, and when it matters the view moves in on them. */
