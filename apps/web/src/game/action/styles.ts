@@ -9,7 +9,7 @@ import { film } from './film';
 import { arcade } from './arcade';
 import { comic } from './comic';
 import { living } from './living';
-import { battlefield } from './looks';
+import { battlefield } from './field';
 import { onStage } from './set';
 
 /** My mix */
@@ -40,5 +40,5 @@ export const STYLES: Record<ActionStyle, StyleScenes> = {
   mix, cards: brawlers, lane, live,
   film: onStage(film), arcade: onStage(arcade), comic: onStage(comic), art: onStage(living), field: onStage(battlefield),
 };
-export const NEEDS_ART: ReadonlySet<ActionStyle> = new Set(['lane', 'live', 'film', 'arcade', 'comic', 'art']);
+export const NEEDS_ART: ReadonlySet<ActionStyle> = new Set(['lane', 'live', 'film', 'arcade', 'comic', 'art', 'field']);
 export const SHOWS_CHAIN: Record<ActionStyle, boolean> = { mix: true, lane: true, live: true, cards: false, film: false, arcade: false, comic: false, art: false, field: false };

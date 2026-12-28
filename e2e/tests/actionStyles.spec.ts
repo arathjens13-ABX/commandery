@@ -2,9 +2,15 @@
 import { devices, expect, test, type Page } from './base';
 import { attacked, bodies, open, send } from './attack';
 
+const appears = (page: Page, selector: string) => page.evaluate((sel) => new Promise<void>((done, fail) => {
+  const late = setTimeout(() => fail(new Error(`${sel} never appeared`)), 10_000);
+  const look = new MutationObserver(() => { if (document.querySelector(sel)) { clearTimeout(late); look.disconnect(); done(); } });
+  look.observe(document.body, { childList: true, subtree: true });
+}), selector);
+
 const SHOWS: Record<string, string> = {
   mix: '.ax-card .ax-label', cards: '.ax-card .ax-label', lane: '.ax-lane .ax-tile-dead', film: '.ax-set-film .film-sub', live: '.ax-set-live .live-badge-replay',
-  arcade: '.ax-set-arcade .arc-red', comic: '.ax-set-comic .com-rip', art: '.ax-set-living .liv-gone', field: '.ax-set-field .fld-card',
+  arcade: '.ax-set-arcade .arc-red', comic: '.ax-set-comic .com-rip', art: '.ax-set-living .liv-gone', field: '.ax-set-field .fld-dead',
 };
 const setStyle = (page: Page, style: string) => page.addInitScript((s) => localStorage.setItem('commandery.settings.v1', JSON.stringify({ animations: s !== 'none', actionStyle: s === 'none' ? 'mix' : s, look: 2 })), style);
 const clean = (page: Page) =>
@@ -50,7 +56,7 @@ for (const [style, phone] of [['mix', false], ['mix', true], ['cards', false], [
     const foe = blocker.view()!.you!;
     const life = page.locator(`[data-player="${foe}"]`).locator('.wt-life, .life, .opp-life').locator('visible=true').first();
     await expect(life).toContainText('40');
-    const seen = style === 'none' ? null : page.waitForSelector(style === 'lane' ? '.ax-bolt' : '.ax-card', { state: 'attached' });
+    const seen = style === 'none' ? null : appears(page, style === 'lane' ? '.ax-bolt' : '.ax-card');
     await send(blocker, { type: 'respond', decisionId: ask.id, response: { kind: 'blockers', blocks: [] } });
     await seen;
     await expect(life).toContainText('36', { timeout: 5000 });
@@ -105,6 +111,7 @@ const STAGES = [
   { style: 'arcade', name: 'Arcade fighter', life: '.arc-boss b', crowd: '.arc-arena .arc-fighter', most: [10, 9], pane: '.arc-cab', dead: '.arc-ko' },
   { style: 'comic', name: 'Comic book', life: '.com-life b', crowd: '.com-mob .com-face', most: [9, 9], pane: '.com-mob', dead: '.com-rip' },
   { style: 'art', name: 'Living art', life: '.liv-life b', crowd: '.liv-cut', most: [9, 6], pane: '.liv-pane', dead: '.liv-gone' },
+  { style: 'field', name: 'Standing battlefield', life: '.fld-life', crowd: '.fld-world .fld-card', most: [10, 9], pane: '.fld-lead', dead: '.fld-dead' },
 ] as const;
 for (const [look, phone] of STAGES.flatMap((l) => [[l, false], [l, true]] as const)) {
   const size = phone ? devices['Pixel 7'] : { viewport: { width: 1440, height: 900 } };
@@ -145,7 +152,7 @@ for (const [look, phone] of STAGES.flatMap((l) => [[l, false], [l, true]] as con
     const { page, errors } = await open(browser, baseURL!, attacker, size, (p) => setStyle(p, look.style));
     await expect(page.locator(phone ? '.nx-bar' : '.nx-now')).toContainText(/You attack/);
     const panes = page.waitForFunction((q) => { const n = document.querySelectorAll(q).length; return n > 1 && n; }, `.ax-set ${look.pane}`);
-    const burnt = page.waitForSelector(look.style === 'comic' ? look.dead : `${look.pane} ${look.dead}`, { state: 'attached' });
+    const burnt = page.waitForSelector(look.style === 'comic' || look.style === 'field' ? look.dead : `${look.pane} ${look.dead}`, { state: 'attached' });
     await send(blocker, { type: 'respond', decisionId: ask.id, response: { kind: 'blockers', blocks: bodies(blocker.view()!, blocker.view()!.you!).map((b, i) => ({ blocker: b, attacker: ask.attackers[i ? i - 1 : 0]! })) } });
     expect(await (await panes).jsonValue()).toBe(2);
     await burnt;
@@ -156,7 +163,7 @@ for (const [look, phone] of STAGES.flatMap((l) => [[l, false], [l, true]] as con
   });
 }
 
-const HIT_ON_YOU: Record<string, string> = { lane: '.ax-bolt', film: '.film-life', live: '.live-board b', arcade: '.arc-boss b', comic: '.com-life b', art: '.liv-life b' };
+const HIT_ON_YOU: Record<string, string> = { lane: '.ax-bolt', film: '.film-life', live: '.live-board b', arcade: '.arc-boss b', comic: '.com-life b', art: '.liv-life b', field: '.fld-life' };
 for (const [style, phone] of cases) {
   const size = phone ? devices['Pixel 7'] : { viewport: { width: 1440, height: 900 } };
   test(`${style} works for the player who blocks${phone ? ' on a phone' : ''}`, async ({ browser, baseURL }) => {
@@ -192,7 +199,7 @@ for (const [style, phone] of cases) {
       w.said = [];
       new MutationObserver(() => { for (const e of document.querySelectorAll('.ax-layer, .ax-lane')) w.said.push((e as HTMLElement).innerText); }).observe(document.body, { childList: true, subtree: true, characterData: true });
     });
-    const seen = page.waitForSelector(HIT_ON_YOU[style] ?? '.ax-card', { state: 'attached' });
+    const seen = appears(page, HIT_ON_YOU[style] ?? '.ax-card');
     await page.getByRole('button', { name: /^(Confirm|No block)/ }).locator('visible=true').first().click();
     await seen;
     await expect(life).toContainText('5', { timeout: 15_000 });

@@ -7,6 +7,8 @@ import { bare } from '../stackGroups';
 import { claims, land } from './claims';
 import type { Director, StyleScenes } from './director';
 import { elementOf, PALETTE, type Element } from './fx';
+import { isRanged } from './kin';
+import { around, joined, kinBlow } from './kinFx';
 import { EASE, mid, type Actor, type Box, type Pt } from './show';
 
 const BLUE = '#7cc0ff';
@@ -185,17 +187,25 @@ export async function blow(d: Director, f: FightResult, big: boolean): Promise<v
   for (const a of actors) label(a, '');
   const hit = blk.map((b, i) => ({ b, n: f.took[f.blockers[i]!.id] ?? 0 })).filter((x) => x.n > 0);
   const crowd = isCrowd(f);
+  const far = isRanged(f.attacker);
   const turns = big && !crowd && hit.length > 1 ? hit.slice(0, 3).map((x, i) => (i === 2 ? hit.slice(2) : [x])) : [hit.length ? hit : blk.map((b) => ({ b, n: 0 }))];
   for (const [i, who] of turns.entries()) {
     const goal = { x: d.middle(who.map((x) => x.b.at)).x, y: who.reduce((y, x) => (up < 0 ? Math.max(y, x.b.y) : Math.min(y, x.b.y)), who[0]!.b.y) };
     const lean = Math.max(-16, Math.min(16, (goal.x - att.x) / 8));
     await att.to({ x: att.x - lean, y: home.y - up * (big ? 30 : 20), s: big ? 1.2 : 1.1, rot: -lean / 2, rx: up * 16, ry: lean, lift: big ? 70 : 36 }, big ? (i ? 200 : 320) : 200, EASE.io);
-    if (big) fx.trail(att.el, PALETTE[mine], 170 / show.rate);
-    await att.to({ x: goal.x, y: goal.y - up * att.h * 0.6, s: 1.1, rot: lean / 2, rx: up * -22, ry: 0, lift: 6 }, big ? 130 : 110, EASE.in);
+    const target = joined(who.map((x) => around(x.b.at, x.b.w, x.b.h)));
+    if (far) {
+      void att.to({ x: (att.x + goal.x) / 2, y: home.y + up * 10, s: 1.12, rot: lean / 3, rx: up * -20, ry: 0, lift: 20 }, 150, EASE.out);
+      await kinBlow(show, fx, f.attacker, { x: (att.x + goal.x) / 2, y: home.y + up * att.h * 0.3 }, target, { power: big ? 1.2 : 0.8 });
+    } else {
+      if (big) fx.trail(att.el, PALETTE[mine], 170 / show.rate);
+      await att.to({ x: goal.x, y: goal.y - up * att.h * 0.6, s: 1.1, rot: lean / 2, rx: up * -22, ry: 0, lift: 6 }, big ? 130 : 110, EASE.in);
+      void kinBlow(show, fx, f.attacker, att.at, target, { power: big ? 1.2 : 0.8 });
+    }
     if (!show.over) {
       const point = { x: goal.x, y: goal.y - up * att.h * 0.32 };
       const most = Math.max(...who.map((x) => x.n));
-      fx.hit(point, up * Math.PI / 2, mine, big ? Math.min(1.5, 0.85 + most * 0.07) : 0.65);
+      fx.hit(far ? { x: goal.x, y: goal.y } : point, up * Math.PI / 2, mine, (big ? Math.min(1.5, 0.85 + most * 0.07) : 0.65) * (far ? 0.4 : 0.6));
       shove(point, big ? 460 : 240, big ? 16 : 7);
       if (big) quake(i ? 3 : 5, PALETTE[mine][1]);
     }
@@ -209,7 +219,7 @@ export async function blow(d: Director, f: FightResult, big: boolean): Promise<v
     }
     // the instant of contact holds
     await show.freeze(big ? 90 : 40);
-    await att.to({ x: goal.x, y: goal.y - up * att.h * 0.84, s: 1.02, rx: 0, rot: 0, lift: 20 }, 170);
+    await att.to({ x: goal.x, y: far ? home.y : goal.y - up * att.h * 0.84, s: 1.02, rx: 0, rot: 0, lift: 20 }, far ? 260 : 170);
   }
   // and what comes back
   const back = f.took[f.attacker.id];
@@ -226,7 +236,8 @@ export async function blow(d: Director, f: FightResult, big: boolean): Promise<v
       }
       await show.wait(100);
     }
-    if (!show.over) fx.hit(at, -up * Math.PI / 2, elementOf(f.blockers[i]), big ? 0.75 : 0.5);
+    await kinBlow(show, fx, f.blockers[i], { x: from.x, y: from.y - up * from.h * 0.3 }, around(att.at, att.w, att.h), { power: big ? 1.2 : 0.8 });
+    if (!show.over) fx.hit(at, -up * Math.PI / 2, elementOf(f.blockers[i]), big ? 0.4 : 0.3);
     hurt(d, att, back, -up, false);
   }
   await show.wait(big ? 460 : 280);
@@ -431,10 +442,14 @@ export async function strike(d: Director, b: Parameters<NonNullable<StyleScenes[
       d.hide(o.id);
       a.el.classList.add('ax-red');
       const dir = Math.atan2(goal.y - a.y, goal.x - a.x);
-      await run(d, a, o, goal, big);
+      const far = isRanged(o);
+      const start = a.at;
+      await run(d, a, o, far ? { x: start.x + (goal.x - start.x) * 0.5, y: start.y + (goal.y - start.y) * 0.5 } : goal, big);
       const last = i === l.length - 1;
+      const landing = kinBlow(show, fx, o, a.at, around(goal, big ? 170 : 120), { power: big ? 1.2 : 0.8 });
+      if (far) await landing;
       if (!show.over) {
-        fx.hit(goal, dir, el, big && last ? Math.min(1.5, 0.9 + h.amount * 0.06) : 0.7);
+        fx.hit(goal, dir, el, (big && last ? Math.min(1.5, 0.9 + h.amount * 0.06) : 0.7) * 0.6);
         shove(goal, big && last ? 420 : 220, big && last ? 14 : 6);
         if (big && last) quake(s.life <= 0 ? 9 : 5, PALETTE[el][1]);
       }

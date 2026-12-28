@@ -38,3 +38,15 @@ export function wayOf(o: CardView | undefined): Way {
   if (o?.keywords.includes('Reach')) return 'arrows';
   return (o?.power ?? 0) >= 5 ? 'quake' : 'claws';
 }
+
+const MELEE: readonly Way[] = ['claws', 'blades', 'venom', 'quake'];
+export const isRanged = (o: CardView | undefined): boolean => !MELEE.includes(wayOf(o));
+
+export const SPECIAL: Record<Way, string> = {
+  breath: 'Breath', arrows: 'Arrow storm', shots: 'Rapid fire', spell: 'Spell burst', light: 'Holy light', shade: 'Dark grasp', venom: 'Venom bite',
+  claws: 'Claw swipe', quake: 'Ground slam', wave: 'Tidal wave', roots: 'Strangling vines', mob: 'Torch barrage', swarm: 'Swarm', blades: 'Blade cross',
+};
+export const NOISE: Record<Exclude<Way, 'breath'>, readonly string[]> = {
+  arrows: ['Thwip!', 'Twang!'], shots: ['Blam!', 'Zap!'], spell: ['Fzzt!', 'Zzap!'], light: ['Shiing!', 'Fwaash!'], shade: ['Skrrk!', 'Shlorp!'], venom: ['Chomp!', 'Hisss!'],
+  claws: ['Slash!', 'Rrrip!'], quake: ['Krakoom!', 'Thoom!'], wave: ['Splash!', 'Whoosh!'], roots: ['Snap!', 'Creak!'], mob: ['Kaboom!', 'Bonk!'], swarm: ['Bzzzt!', 'Skitter!'], blades: ['Shing!', 'Klang!'],
+};

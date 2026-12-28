@@ -1,8 +1,9 @@
-import { PALETTE, sprite, type Element, type Fx } from './fx';
-import type { Way } from './kin';
+import { elementOf, PALETTE, sprite, type Element, type Fx } from './fx';
+import type { CardView } from '@commandery/shared';
+import { wayOf, type Way } from './kin';
 import type { Box, Pt, Show } from './show';
 
-export interface Blow { from: Pt; to: Box; clip: Box; kind: Element; power: number }
+export interface Blow { from: Pt; to: Box; clip: Box; kind: Element; power: number; size?: number; landAt?: number }
 type G = CanvasRenderingContext2D;
 const rnd = (a: number, b: number) => a + Math.random() * (b - a);
 const mix = (a: number, b: number, k: number) => a + (b - a) * k;
@@ -251,7 +252,8 @@ const MOVES: Record<Way, Move> = {
   light: (fx, b, c, size) => {
     const down = b.from.y > b.to.y + b.to.h / 2;
     const y0 = b.clip.y - 20;
-    const y1 = down ? b.to.y + b.to.h : b.clip.y + b.clip.h + 20;
+    const foot = b.to.y + b.to.h;
+    const y1 = down ? Math.max(foot, Math.min(b.from.y, foot + b.to.h * 0.3)) : b.clip.y + b.clip.h + 20;
     const all = Array.from({ length: b.power > 1 ? 6 : 3 }, (_, i) => i).map((i, _i, a) => ({ x: b.to.x + (b.to.w * (i + rnd(0.3, 0.7))) / a.length, w: rnd(0.07, 0.15) * size, at: i * 0.045 }));
     return {
       ms: 1100, hit: 0.16,
@@ -506,11 +508,13 @@ const MOVES: Record<Way, Move> = {
   },
 };
 
-export function attackWith(show: Show, fx: Fx, way: Way, b: Blow): Promise<void> {
-  if (show.over) return Promise.resolve();
+export async function attackWith(show: Show, fx: Fx, way: Way, b: Blow): Promise<void> {
   const c = PALETTE[b.kind];
-  const size = Math.max(90, Math.min(460, Math.sqrt(b.to.w * Math.max(b.to.h, b.clip.h * 0.4)) * 0.95));
+  const size = b.size ?? Math.max(90, Math.min(460, Math.sqrt(b.to.w * Math.max(b.to.h, b.clip.h * 0.4)) * 0.95));
   const act = MOVES[way](fx, b, c, size);
+  const lead = act.ms * act.hit;
+  if (b.landAt && b.landAt > lead) await show.wait(b.landAt - lead);
+  if (show.over) return;
   let landed = false;
   fx.shape(act.ms, (g, k) => {
     g.beginPath();
@@ -519,5 +523,21 @@ export function attackWith(show: Show, fx: Fx, way: Way, b: Blow): Promise<void>
     act.draw(g, k, k * act.ms);
     if (!landed && k >= act.hit) { landed = true; act.land?.(); }
   });
-  return show.wait(act.ms * act.hit);
+  await show.wait(lead);
+}
+
+const FROM_BELOW: readonly Way[] = ['wave', 'roots', 'shade'];
+export const around = (at: Pt, w: number, h = w): Box => ({ x: at.x - w / 2, y: at.y - h / 2, w, h });
+export const joined = (all: Box[]): Box => {
+  const [x, y] = [Math.min(...all.map((b) => b.x)), Math.min(...all.map((b) => b.y))];
+  return { x, y, w: Math.max(...all.map((b) => b.x + b.w)) - x, h: Math.max(...all.map((b) => b.y + b.h)) - y };
+};
+export function kinBlow(show: Show, fx: Fx, o: CardView | undefined, from: Pt, to: Box, { power = 1.2, clip, size, landAt }: { power?: number; clip?: Box; size?: number; landAt?: number } = {}): Promise<void> {
+  const way = wayOf(o);
+  const m = mid(to);
+  const flat = Math.abs(from.x - m.x) > Math.abs(from.y - m.y);
+  const start = flat && FROM_BELOW.includes(way) ? { x: m.x, y: to.y + to.h } : from;
+  const span = size ?? Math.max(48, Math.min(420, Math.sqrt(to.w * to.h) * 1.1));
+  const pad = span * 0.4;
+  return attackWith(show, fx, way, { from: start, to, clip: clip ?? joined([{ x: to.x - pad, y: to.y - pad, w: to.w + pad * 2, h: to.h + pad * 2 }, around(start, pad)]), kind: elementOf(o), power, size: span, landAt });
 }
