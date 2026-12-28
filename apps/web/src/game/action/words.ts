@@ -13,10 +13,8 @@ export const outcome = (f: FightResult): string => {
   if (!alive(f).length) return 'Nobody survives.';
   return `${names(dead)} ${dead.length > 1 ? 'die' : 'dies'}.`;
 };
-/** "You take 7", "Bot 1 takes 7": a player as the one who does it, with the verb to match. */
 const FOR_YOU = { takes: 'take', goes: 'go', is: 'are' };
 export const doing = (v: GameView, player: PlayerId, verb: keyof typeof FOR_YOU): string => `${who(v, player)} ${player === v.you ? FOR_YOU[verb] : verb}`;
-/** The same player in the middle of a sentence. */
 export const them = (v: GameView, player: PlayerId): string => (player === v.you ? 'you' : who(v, player));
 export const removed = (b: Parameters<Look['removal']>[1]) => whyText({ verb: b.verb, by: bare(b.spell.name) });
 export const did = (b: Parameters<Look['step']>[1]) => (b.step.dealt && Object.keys(b.step.dealt).length ? b.step.says : b.step.n > 1 ? `${b.step.done} of ${b.step.n}` : 'Triggers');

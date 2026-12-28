@@ -6,7 +6,7 @@ import { attacked, bodies, open, send } from './attack';
 /** What each style puts on the table while creatures fight. A 4/4 against two bears is a big fight (two blockers). */
 const SHOWS: Record<string, string> = {
   mix: '.ax-card .ax-label', cards: '.ax-card .ax-label', lane: '.ax-lane .ax-tile-dead', film: '.ax-set-film .film-sub', live: '.ax-set-live .live-badge-replay',
-  arcade: '.ax-set-arcade .arc-red', comic: '.ax-set-comic .com-pow', art: '.ax-set-living .liv-name', field: '.ax-set-field .fld-card',
+  arcade: '.ax-set-arcade .arc-red', comic: '.ax-set-comic .com-rip', art: '.ax-set-living .liv-name', field: '.ax-set-field .fld-card',
 };
 const setStyle = (page: Page, style: string) => page.addInitScript((s) => localStorage.setItem('commandery.settings.v1', JSON.stringify({ animations: s !== 'none', actionStyle: s === 'none' ? 'mix' : s, look: 2 })), style);
 /** Nothing of the show is left: no cards, no stage, no tile still hidden. */
@@ -47,7 +47,7 @@ for (const [style, phone] of cases) {
   });
 }
 
-for (const [style, phone] of [['mix', false], ['mix', true], ['cards', false], ['cards', true], ['lane', false], ['lane', true], ['comic', false], ['none', false]] as [string, boolean][]) {
+for (const [style, phone] of [['mix', false], ['mix', true], ['cards', false], ['cards', true], ['lane', false], ['lane', true], ['none', false]] as [string, boolean][]) {
   test(`${style} shows an attack nobody blocks and the life total drops${phone ? ' on a phone' : ''}`, async ({ browser, baseURL }) => {
     const { attacker, blocker, ask } = await attacked(baseURL!);
     const { page, errors } = await open(browser, baseURL!, attacker, phone ? devices['Pixel 7'] : { viewport: { width: 1440, height: 900 } }, (p) => setStyle(p, style));
@@ -112,6 +112,7 @@ const STAGES = [
   { style: 'film', name: 'Film camera', life: '.film-life', crowd: '.film-line .film-shot', most: [9, 6], pane: '.film-pane', dead: '.film-burn' },
   { style: 'live', name: 'Match broadcast', life: '.live-board b', crowd: '.live-world .live-card', most: [10, 9], pane: '.live-ground', dead: '.live-red' },
   { style: 'arcade', name: 'Arcade fighter', life: '.arc-boss b', crowd: '.arc-arena .arc-fighter', most: [10, 9], pane: '.arc-cab', dead: '.arc-ko' },
+  { style: 'comic', name: 'Comic book', life: '.com-life b', crowd: '.com-mob .com-face', most: [9, 9], pane: '.com-mob', dead: '.com-rip' },
 ] as const;
 for (const [look, phone] of STAGES.flatMap((l) => [[l, false], [l, true]] as const)) {
   const size = phone ? devices['Pixel 7'] : { viewport: { width: 1440, height: 900 } };
@@ -151,8 +152,8 @@ for (const [look, phone] of STAGES.flatMap((l) => [[l, false], [l, true]] as con
     const { attacker, blocker, ask } = await attacked(baseURL!, 3, 2);
     const { page, errors } = await open(browser, baseURL!, attacker, size, (p) => setStyle(p, look.style));
     await expect(page.locator(phone ? '.nx-bar' : '.nx-now')).toContainText(/You attack/);
-    const panes = page.waitForFunction((q) => document.querySelectorAll(q).length, `.ax-set ${look.pane}`);
-    const burnt = page.waitForSelector(`${look.pane} ${look.dead}`, { state: 'attached' });
+    const panes = page.waitForFunction((q) => { const n = document.querySelectorAll(q).length; return n > 1 && n; }, `.ax-set ${look.pane}`);
+    const burnt = page.waitForSelector(look.style === 'comic' ? look.dead : `${look.pane} ${look.dead}`, { state: 'attached' });
     // two Bears on the first Beast, one on the second
     await send(blocker, { type: 'respond', decisionId: ask.id, response: { kind: 'blockers', blocks: bodies(blocker.view()!, blocker.view()!.you!).map((b, i) => ({ blocker: b, attacker: ask.attackers[i ? i - 1 : 0]! })) } });
     expect(await (await panes).jsonValue()).toBe(2);
@@ -164,15 +165,13 @@ for (const [look, phone] of STAGES.flatMap((l) => [[l, false], [l, true]] as con
   });
 }
 
-/** The same from the other side of the table: the player who is attacked chooses the blocks on the page, and watches what comes of them. */
-const HIT_ON_YOU: Record<string, string> = { lane: '.ax-bolt', film: '.film-life', live: '.live-board b', arcade: '.arc-boss b' };
+const HIT_ON_YOU: Record<string, string> = { lane: '.ax-bolt', film: '.film-life', live: '.live-board b', arcade: '.arc-boss b', comic: '.com-life b' };
 for (const [style, phone] of cases) {
   const size = phone ? devices['Pixel 7'] : { viewport: { width: 1440, height: 900 } };
   test(`${style} works for the player who blocks${phone ? ' on a phone' : ''}`, async ({ browser, baseURL }) => {
     const { attacker, blocker, ask } = await attacked(baseURL!);
     const you = blocker.view()!.you!;
     const { page, errors } = await open(browser, baseURL!, blocker, size, (p) => setStyle(p, style));
-    // whatever the style shows of the attack, the cards and the list stay free to be clicked
     if (phone) await page.getByText('More ▴').click();
     const list = page.locator('.decision-blockers');
     for (const [i, bear] of bodies(blocker.view()!, you).entries()) {

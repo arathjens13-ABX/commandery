@@ -14,7 +14,7 @@ export const STYLE_INFO: Record<ActionChoice, { name: string; what: string }> = 
   film: { name: 'Film camera', what: 'Big fights cut to a film: a moving camera, close-ups, split screens and subtitles.' },
   live: { name: 'Match broadcast', what: 'Your game as live sport: a floodlit pitch, a scoreboard, replays and red cards.' },
   arcade: { name: 'Arcade fighter', what: 'A versus screen, then your cards fight blow by blow with health bars until the K.O.' },
-  comic: { name: 'Comic book', what: 'Every big action slams down as a panel until the page is full.' },
+  comic: { name: 'Comic book', what: 'Big fights are drawn as a comic page, panel by panel. Whoever dies is torn out of it.' },
   art: { name: 'Living art', what: 'The art of the cards fills the table and strikes at the other side.' },
   field: { name: 'Standing battlefield', what: 'The table tips back and the cards stand up to fight in 3D.' },
   none: { name: 'No animations', what: 'Nothing moves. Arrows, labels and short lines of text say what happens.' },

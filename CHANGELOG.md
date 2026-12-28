@@ -6,6 +6,11 @@ The shared progress doc mirrors this file: https://claude.ai/artifact/WZYRAqupeA
 ## [Unreleased]
 _Next: owner go-live on a host (see docs/DEPLOY.md), then the next improvement loop._
 
+### Comic book, reworked
+- **A fight is drawn as a page** and the view reads along panel by panel: who attacks, who stands in the way, and every blow with its own sound and damage, in both directions.
+- **Deaths and exile:** a creature that dies is torn out of the page, an exiled one is rubbed out with an eraser.
+- **New scenes:** a big hit nobody blocked, removal, and several fights on one page.
+
 ### Action styles when you are the one attacked
 - Every style is now tested from both sides of the table, on a computer and a phone: choosing blocks, watching them, and taking a hit nobody blocked.
 - **Wording:** what the styles say about you reads right ("You take 7", "You go from 40 to 33").
