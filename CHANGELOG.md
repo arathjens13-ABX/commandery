@@ -5,6 +5,12 @@ What comes next is in [ROADMAP.md](ROADMAP.md).
 
 ## [Unreleased]
 
+### Living art, reworked
+- **Two paintings fight for the table:** the art of both sides fills it and meets at a moving line. Damage pushes the line back, and whoever dies is painted over.
+- The paintings pour out of their cards, breathe, and lunge when they strike.
+- **Creatures fight like what they are:** 14 ways of fighting by creature type, in the card's own colour. Dragons breathe, cats claw, archers shoot, wizards cast, giants shake the ground, sea monsters bring a wave, goblins throw torches.
+- **New scenes:** a big hit nobody blocked, removal, crowds of blockers and several fights side by side.
+
 ### Comic book, reworked
 - **A fight is drawn as a page** and the view reads along panel by panel: who attacks, who stands in the way, and every blow with its own sound and damage, in both directions.
 - **Deaths and exile:** a creature that dies is torn out of the page, an exiled one is rubbed out with an eraser.

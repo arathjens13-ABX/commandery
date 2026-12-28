@@ -12,7 +12,7 @@ export const STYLE_INFO: Record<ActionChoice, { name: string; what: string }> = 
   live: { name: 'Match broadcast', what: 'Your game as live sport: a floodlit pitch, a scoreboard, replays and red cards.' },
   arcade: { name: 'Arcade fighter', what: 'A versus screen, then your cards fight blow by blow with health bars until the K.O.' },
   comic: { name: 'Comic book', what: 'Big fights are drawn as a comic page, panel by panel. Whoever dies is torn out of it.' },
-  art: { name: 'Living art', what: 'The art of the cards fills the table and strikes at the other side.' },
+  art: { name: 'Living art', what: 'The art of both sides fills the table and fights over it. Damage pushes the line between them.' },
   field: { name: 'Standing battlefield', what: 'The table tips back and the cards stand up to fight in 3D.' },
   none: { name: 'No animations', what: 'Nothing moves. Arrows, labels and short lines of text say what happens.' },
 };

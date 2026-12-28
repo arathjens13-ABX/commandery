@@ -4,7 +4,7 @@ import { attacked, bodies, open, send } from './attack';
 
 const SHOWS: Record<string, string> = {
   mix: '.ax-card .ax-label', cards: '.ax-card .ax-label', lane: '.ax-lane .ax-tile-dead', film: '.ax-set-film .film-sub', live: '.ax-set-live .live-badge-replay',
-  arcade: '.ax-set-arcade .arc-red', comic: '.ax-set-comic .com-rip', art: '.ax-set-living .liv-name', field: '.ax-set-field .fld-card',
+  arcade: '.ax-set-arcade .arc-red', comic: '.ax-set-comic .com-rip', art: '.ax-set-living .liv-gone', field: '.ax-set-field .fld-card',
 };
 const setStyle = (page: Page, style: string) => page.addInitScript((s) => localStorage.setItem('commandery.settings.v1', JSON.stringify({ animations: s !== 'none', actionStyle: s === 'none' ? 'mix' : s, look: 2 })), style);
 const clean = (page: Page) =>
@@ -104,6 +104,7 @@ const STAGES = [
   { style: 'live', name: 'Match broadcast', life: '.live-board b', crowd: '.live-world .live-card', most: [10, 9], pane: '.live-ground', dead: '.live-red' },
   { style: 'arcade', name: 'Arcade fighter', life: '.arc-boss b', crowd: '.arc-arena .arc-fighter', most: [10, 9], pane: '.arc-cab', dead: '.arc-ko' },
   { style: 'comic', name: 'Comic book', life: '.com-life b', crowd: '.com-mob .com-face', most: [9, 9], pane: '.com-mob', dead: '.com-rip' },
+  { style: 'art', name: 'Living art', life: '.liv-life b', crowd: '.liv-cut', most: [9, 6], pane: '.liv-pane', dead: '.liv-gone' },
 ] as const;
 for (const [look, phone] of STAGES.flatMap((l) => [[l, false], [l, true]] as const)) {
   const size = phone ? devices['Pixel 7'] : { viewport: { width: 1440, height: 900 } };
@@ -155,7 +156,7 @@ for (const [look, phone] of STAGES.flatMap((l) => [[l, false], [l, true]] as con
   });
 }
 
-const HIT_ON_YOU: Record<string, string> = { lane: '.ax-bolt', film: '.film-life', live: '.live-board b', arcade: '.arc-boss b', comic: '.com-life b' };
+const HIT_ON_YOU: Record<string, string> = { lane: '.ax-bolt', film: '.film-life', live: '.live-board b', arcade: '.arc-boss b', comic: '.com-life b', art: '.liv-life b' };
 for (const [style, phone] of cases) {
   const size = phone ? devices['Pixel 7'] : { viewport: { width: 1440, height: 900 } };
   test(`${style} works for the player who blocks${phone ? ' on a phone' : ''}`, async ({ browser, baseURL }) => {
