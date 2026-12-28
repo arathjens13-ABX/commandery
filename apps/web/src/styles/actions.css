@@ -104,10 +104,26 @@
 .ax-set .ax-art, .live-cap .ax-art { position: absolute; inset: 0; width: 100%; height: 100%; background-color: #1a1c26; }
 .ax-layer > .ax-spark, .ax-layer > .ax-ring, .ax-layer > .ax-num, .ax-layer > .liv-flame, .ax-layer > .ax-why { z-index: 5; }
 
-.film-shot { inset: 0; width: 100%; height: 100%; }
-.ax-set-film::before, .ax-set-film::after { content: ''; position: absolute; left: 0; right: 0; height: 13%; background: #000; z-index: 2; top: 0; } .ax-set-film::after { top: auto; bottom: 0; }
-.film-sub { left: 5%; right: 5%; bottom: 3.4%; z-index: 3; text-align: center; font: 500 clamp(16px, 2vw, 24px)/1.25 var(--font); }
-.film-white { inset: 0; background: #fff; opacity: 0; z-index: 2; pointer-events: none; }
+/* film: a sharp subject over a soft copy of the same picture, which moves less, so the shot has depth */
+@property --burn { syntax: '<number>'; inherits: false; initial-value: 0; }
+.film-scene, .film-half, .film-line, .film-shot, .film-back, .film-front, .film-light { position: absolute; inset: 0; }
+.film-scene { inset: 13% 0; overflow: hidden; background: #050507; }
+.film-shot { overflow: hidden; height: 100%; }
+.film-back { filter: blur(5px) brightness(.62) saturate(1.1); inset: -4%; }
+.film-front { mask: radial-gradient(ellipse 58% 66% at 50% 47%, #000 45%, #0000 100%); will-change: transform; }
+.film-light { background: radial-gradient(ellipse 80% 80% at 50% 45%, #0000 45%, #000b 100%), linear-gradient(0deg, color-mix(in srgb, var(--tint) 34%, #0000), #0000 45%); }
+.ax-set-film::before, .ax-set-film::after { content: ''; position: absolute; left: 0; right: 0; height: 13%; background: #000; z-index: 2; top: 0; animation: film-bar .35s ease-out; } .ax-set-film::after { top: auto; bottom: 0; }
+@keyframes film-bar { from { height: 0; } }
+.film-half { overflow: hidden; } .film-half-a { right: 42%; clip-path: polygon(0 0, 100% 0, 86% 100%, 0 100%); } .film-half-b { left: 51%; clip-path: polygon(14.8% 0, 100% 0, 100% 100%, 0 100%); }
+.film-line .film-shot { clip-path: polygon(16% 0, 100% 0, 84% 100%, 0 100%); right: auto; }
+.film-sub { left: 5%; right: 5%; bottom: 0; height: 13%; display: grid; place-items: center; z-index: 3; text-align: center; font: 500 clamp(16px, 2vw, 24px)/1.2 var(--font); animation: film-sub .2s ease-out; }
+@keyframes film-sub { from { opacity: 0; } }
+.film-glow { position: absolute; inset: -60%; background: radial-gradient(closest-side, #fff 45%, #fff6d8 65%, #ffe9a800); }
+.film-white { inset: 13% 0; background: #fff; opacity: 0; z-index: 2; pointer-events: none; }
+.film-life { position: absolute; right: 6%; bottom: 6%; z-index: 1; font: 800 clamp(48px, 8vw, 104px)/1 var(--font); font-variant-numeric: tabular-nums; text-shadow: 0 4px 24px #000; transform-origin: 100% 100%; }
+.film-more { position: absolute; right: 4%; top: 6%; z-index: 1; font: 700 20px/1 var(--font); text-shadow: 0 2px 10px #000; }
+.film-burn { image-rendering: auto; filter: blur(1px); position: absolute; inset: 0; width: 100%; height: 100%; }
+.film-pane { position: absolute; overflow: hidden; box-shadow: 0 0 0 2px #000; } .film-low { clip-path: polygon(0 9%, 100% 0, 100% 100%, 0 100%); }
 
 .ax-set-arcade { background: linear-gradient(115deg, #2a0f0c 0 50%, #0c1730 50%); }
 .arc-half { top: 0; height: 100%; } .arc-l { left: 0; width: 56%; clip-path: polygon(0 0, 100% 0, 78% 100%, 0 100%); }
@@ -152,4 +168,4 @@
 .live-frame { z-index: 4; overflow: hidden; }
 .live-wipe { position: absolute; width: 100%; height: 100%; display: grid; place-items: center; background: linear-gradient(100deg, #0d1a3c 0 60%, #ffe600 60% 66%, #0d1a3c 66%); color: #fff; font: italic 900 clamp(40px, 7vw, 96px)/1 var(--font); }
 .ax-set-phone .com-pow { top: 38%; padding: 22px 30px; } .ax-set-phone .com-pow-in { font-size: 22px; } .ax-set-phone .com-cap, .ax-set-phone .com-bubble { font-size: 13px; padding: 3px 8px; border-width: 2px; } .ax-set-phone .com-cap { left: 6px; top: 6px; } .ax-set-phone .com-low { left: 6px; right: 6px; top: auto; bottom: 6px; }
-.ax-set-phone .film-sub { font-size: 15px; }
+.ax-set-phone .film-sub { font-size: 15px; } .ax-set-phone .film-half-a { right: 0; top: 48%; clip-path: polygon(0 12%, 100% 0, 100% 100%, 0 100%); } .ax-set-phone .film-half-b { left: 0; bottom: 47%; clip-path: polygon(0 0, 100% 0, 100% 88%, 0 100%); }

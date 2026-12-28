@@ -5,82 +5,10 @@ import type { FightResult } from '../scenes';
 import { whyText } from '../scenes';
 import { bare } from '../stackGroups';
 import { nameOf, names, type Look, type Stage } from './set';
+import { alive, deadOf, did, lives, outcome, removed } from './words';
 import { EASE } from './show';
 
-const alive = (f: FightResult) => [f.attacker, ...f.blockers].filter((o) => !f.dead.includes(o.id));
-const deadOf = (f: FightResult) => [f.attacker, ...f.blockers].filter((o) => f.dead.includes(o.id));
-const lives = (o: CardView) => Math.max(1, (o.toughness ?? 1) - o.damage);
-const outcome = (f: FightResult): string => {
-  const dead = deadOf(f);
-  if (!dead.length) return 'Nobody dies.';
-  if (!alive(f).length) return 'Nobody survives.';
-  return `${names(dead)} ${dead.length > 1 ? 'die' : 'dies'}.`;
-};
-const removed = (b: Parameters<Look['removal']>[1]) => whyText({ verb: b.verb, by: bare(b.spell.name) });
-const did = (b: Parameters<Look['step']>[1]) => (b.step.dealt && Object.keys(b.step.dealt).length ? b.step.says : b.step.n > 1 ? `${b.step.done} of ${b.step.n}` : 'Triggers');
 const FIRE = '#ffb057';
-
-// ------------------------------------------------------------------ film ----
-const subtitle = (s: Stage, text: string) => {
-  s.parts.sub?.remove();
-  s.parts.sub = s.put('film-sub', {}, text);
-};
-const shot = (s: Stage, o: CardView | undefined, css = {}, from = 'scale(1.12)', to = 'scale(1.02)', ms = 2600) => {
-  const e = s.art(o, 'film-shot', css);
-  void s.show.play(e, [{ transform: from }, { transform: to }], ms, { easing: 'linear', fill: 'forwards' });
-  return e;
-};
-export const film: Look = {
-  cls: 'film',
-  async block(s, f, fast) {
-    shot(s, f.attacker);
-    subtitle(s, `${nameOf(f.attacker)} attacks.`);
-    await s.show.wait(fast ? 380 : 700);
-    s.clear();
-    const n = Math.min(3, f.blockers.length);
-    f.blockers.slice(0, n).forEach((o, i) => shot(s, o, { left: `${(100 / n) * i}%`, width: `${100 / n}%` }, `scale(1.2) translateX(${i % 2 ? -3 : 3}%)`, 'scale(1.06)'));
-    subtitle(s, `${names(f.blockers)} ${f.blockers.length > 1 ? 'stand' : 'stands'} in the way.`);
-    await s.show.wait(fast ? 380 : 700);
-  },
-  async hit(s, f) {
-    s.clear();
-    const a = shot(s, f.attacker, { top: '50%', height: '50%' }, 'translateY(18%) scale(1.1)', 'translateY(0) scale(1.1)', 380);
-    const bs = f.blockers.slice(0, 3).map((o, i, l) => shot(s, o, { left: `${(100 / l.length) * i}%`, width: `${100 / l.length}%`, height: '50%' }, 'translateY(-18%) scale(1.1)', 'translateY(0) scale(1.1)', 380));
-    subtitle(s, f.blockers.filter((o) => f.took[o.id]).slice(0, 3).map((o) => `${f.took[o.id]} to ${nameOf(o)}`).join('. ') + '.');
-    await s.show.wait(360);
-    const white = s.put('film-white');
-    void s.show.flash(white, [{ opacity: 1 }, { opacity: 0 }], 520);
-    s.shake(5);
-    s.show.sparks(s.at(s.el, 0.5, 0.5), FIRE, 30, s.w * 0.3);
-    [a, ...bs].forEach((e, i) => { const n = f.took[[f.attacker, ...f.blockers][i]!.id]; if (n) s.show.number(s.at(e, 0.5, i ? 0.62 : 0.4), `−${n}`, 'hit-num-huge'); });
-    s.parts.a = a;
-    bs.forEach((e, i) => (s.parts[`b${i}`] = e));
-    await s.show.wait(900);
-  },
-  async end(s, f) {
-    subtitle(s, outcome(f));
-    const all = [s.parts.a!, ...f.blockers.slice(0, 3).map((_, i) => s.parts[`b${i}`]!)];
-    all.forEach((e, i) => { if (e && f.dead.includes([f.attacker, ...f.blockers][i]!.id)) void s.move(e, { filter: 'none', opacity: 1 }, { filter: 'grayscale(1) brightness(.35)', opacity: 0.6 }, 700); });
-    await s.show.wait(1050);
-  },
-  async removal(s, b) {
-    shot(s, b.card);
-    subtitle(s, `${bare(b.spell.name)}.`);
-    await s.show.wait(700);
-    s.clear();
-    const v = shot(s, b.victims[0]);
-    subtitle(s, `${names(b.victims)} ${b.victims.length > 1 ? 'are' : 'is'} ${b.verb.toLowerCase()}.`);
-    await s.show.wait(350);
-    await s.move(v, { filter: 'none', opacity: 1 }, b.verb === 'Exiled' ? { filter: 'brightness(4) saturate(0)', opacity: 0 } : { filter: 'grayscale(1) brightness(.2)', opacity: 0.7 }, 900, 'ease-in');
-    await s.show.wait(200);
-  },
-  async step(s, b) {
-    s.clear();
-    shot(s, b.step.card, {}, b.step.done % 2 ? 'scale(1.16) translateX(2%)' : 'scale(1.16) translateX(-2%)', 'scale(1.03)');
-    subtitle(s, `${b.step.name}. ${did(b)}.`);
-    await s.show.wait(950);
-  },
-};
 
 // ------------------------------------------------------------------ arcade ----
 const half = (s: Stage, o: CardView | undefined, side: 'l' | 'r', i = 0, n = 1) => {

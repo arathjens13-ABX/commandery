@@ -6,6 +6,13 @@ The shared progress doc mirrors this file: https://claude.ai/artifact/WZYRAqupeA
 ## [Unreleased]
 _Next: owner go-live on a host (see docs/DEPLOY.md), then the next improvement loop._
 
+### Film camera, reworked
+- **The camera moves:** it pushes in on the attacker, whips round to the blockers and shows both sides across a slanted cut. For each blow the attacker charges straight at the lens, and on the cut it lands.
+- **Creatures that die burn away** like film stuck in a projector, and what is exiled is swallowed by light.
+- **New scenes:** a big hit nobody blocked, with the life total on screen; a large block in one wide shot; several fights at once in a split screen.
+- A player who is knocked out no longer has their whole board repainted through a filter, which was heavy for Safari.
+- Sparks and rings no longer freeze on the table now and then: the first frame of an effect could break the drawing, in every style.
+
 ### A board wipe says what survived, and why
 - When something can't be destroyed because it is indestructible, the line in the middle of the table now says so and names the card that protected it: "6 cards survived: indestructible from Call the Spirit Dragons". The log lists which ones. This also covers a spell that destroys just one permanent.
 

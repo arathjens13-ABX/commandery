@@ -565,7 +565,7 @@ async function playEffect(layer: HTMLElement, svg: SVGSVGElement, fx: EffectBeat
     burst(layer, r, color, false);
     glow(mat, color, true);
   } else if (fx.tone === 'out') {
-    mat?.animate([{ filter: 'none' }, { filter: 'grayscale(1) brightness(.55)', offset: 0.5 }, { filter: 'grayscale(.6) brightness(.8)' }], { duration: 1400, easing: 'ease-out' });
+    mat?.animate([{ opacity: 1 }, { opacity: 0.35, offset: 0.5 }, { opacity: 0.5 }], { duration: 1400, easing: 'ease-out' });
   } else if (fx.tone === 'cmdr') {
     glow(mat, color, true);
     pop(spot);
