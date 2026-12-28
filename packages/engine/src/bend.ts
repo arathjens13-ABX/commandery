@@ -1,5 +1,4 @@
-// The four elemental bendings (Avatar): "whenever you waterbend, earthbend, firebend, or airbend" (Avatar Aang), and whether
-// all four were done this turn.
+// Avatar Aang
 import type { PlayerId } from '@commandery/shared';
 import type { G } from './core.js';
 import { emit } from './events.js';

@@ -180,7 +180,7 @@ function faceSupport(f: CardFace, out: Set<string>, stats: { ok: number; bad: nu
         for (const k of Object.keys(s.params)) if (!handled.has(k) && !isCommonParam(k) && !LINE_PARAMS.has(k) && !FILTER_KEYS.test(k) && !/^(Condition|Unless)/.test(k)) o.add(`param:S.${m}.${k}`);
       }
       for (const [k, v] of Object.entries(s.params)) {
-        // "Spell.Mutate" / "Spell.Bestow" on a permission to play it from the graveyard names how it may be cast (cast.ts)
+        // Brokkos, Detective's Phoenix
         if (k === 'ValidSA' && s.params.MayPlay === 'True' && /^Spell\.(Mutate|Bestow)$/.test(v ?? '')) continue;
         if (FILTER_KEYS.test(k) && v && !(s.api === 'CantBeBeamedUp' && k === 'ValidSA') && !(s.api === 'CastWithFlash' && k === 'ValidSA' && FLASH_IF_READ.includes(v.trim()))) for (const u of unknownFilterParts(v)) o.add(`filter:${u}`);
         if (/^(AddPower|AddToughness|SetPower|SetToughness|Amount|Cost|Num)/.test(k) && v && /[$]|^[A-Za-z]+$/.test(v) && !(k === 'Cost' && /^[WUBRGCXSPQT]+$/.test(v))) { const r = unsupportedValueKey(v, f.svars); if (r) o.add(r); }

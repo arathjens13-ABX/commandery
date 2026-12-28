@@ -5,8 +5,7 @@ import { registerEffect } from '../registry.js';
 import { playersOf } from './util.js';
 import type { PlayerId } from '@commandery/shared';
 
-// "Target player activates a mana ability of each land they control" (Drain Power, Pygmy Hippo): every untapped land with a
-// plain "tap for mana" ability is tapped; its controller picks the colour where there is one to pick.
+// Drain Power, Pygmy Hippo
 registerEffect('ActivateAbility', {
   handledParams: ['Defined', 'ValidTgts', 'TgtPrompt', 'Type', 'ManaAbility'],
   *resolve(ctx, ab) {

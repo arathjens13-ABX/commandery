@@ -240,7 +240,7 @@ function reflectedOptions(ctx: Ctx, ab: ScriptAbility): ManaSymbol[][] | null {
   const out = (['W', 'U', 'B', 'R', 'G', 'C'] as ManaSymbol[]).filter((sy) => set.has(sy) && (!colorOnly || sy !== 'C'));
   // "add three mana of that type instead" (Incubation Druid)
   const n = p.Amount ? Math.max(1, evalNum(ctx, p.Amount)) : 1;
-  // "in any combination of its colors" (Omnath, Locus of All)
+  // Omnath, Locus of All
   if (p.Produced === 'Combo') {
     let all: ManaSymbol[][] = [[]];
     for (let i = 0; i < n; i++) all = all.flatMap((have) => out.filter((sy) => !have.length || out.indexOf(sy) >= out.indexOf(have[have.length - 1])).map((sy) => [...have, sy])).slice(0, MAX_OPTIONS);

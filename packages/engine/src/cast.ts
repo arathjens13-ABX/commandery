@@ -1232,7 +1232,7 @@ function isInstantSpeed(c: Chars, g: G, obj: GameObject, player: PlayerId): bool
   return c.types.includes('instant') || hasKeyword(c, 'Flash') || queryStatic(g, 'CastWithFlash', obj, { player });
 }
 
-/** The "as though it had flash if ..." this player could cast the card under, if any. */
+// 601.3e
 function flashCondition(g: G, obj: GameObject, player: PlayerId): string | null {
   return FLASH_IF_READ.find((c) => queryStatic(g, 'CastWithFlash', obj, { player, conditional: c })
     && (!c.startsWith('Spell.IsTargeting ') || g.inZone('battlefield').some((o) => matchesFilter(filterCtxFor(g, player, obj), c.slice('Spell.IsTargeting Valid '.length), o)))) ?? null;
@@ -1903,7 +1903,7 @@ export function* castSpell(g: G, player: PlayerId, objId: ObjectId, optionKey: n
   };
   const faceIdx = opt.faceIndex;
   const fromZone = obj0.zone;
-  // cast early under a condition: what is chosen below has to keep to it
+  // 601.3e
   const early = opt.timing === undefined && !sorceryTiming(g, player) && !isInstantSpeed(faceChars(g, obj0, faceIdx), g, obj0, player) ? flashCondition(g, obj0, player) : null;
   const wasCommander = opt.commander;
   const cmdKey = obj0.commanderKey, sigKey = obj0.signatureKey;
