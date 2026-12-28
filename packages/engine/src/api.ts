@@ -66,6 +66,8 @@ export declare function botRespond(game: Game, player: PlayerId, level?: BotLeve
 export interface SupportReport {
   level: 'full' | 'partial' | 'manual';
   unsupported: string[];
+  /** Printed text of the parts played by hand */
+  byHand?: string[];
 }
 export declare function cardSupport(card: CardDef): SupportReport;
 

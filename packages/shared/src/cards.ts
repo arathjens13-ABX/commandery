@@ -137,6 +137,8 @@ export interface ClientCard {
   releaseDate?: string;
   rarity?: CardDef['rarity'];
   support?: SupportLevel;
+  /** Printed text of the parts played by hand */
+  byHand?: string[];
 }
 
 export interface TokenDef {

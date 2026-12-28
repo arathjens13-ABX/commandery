@@ -8,6 +8,8 @@ import { CardFrame, displayFromClient } from '../components/CardFrame';
 import { ColorPips, ManaCost } from '../components/ManaCost';
 import { deckHover } from '../components/Preview';
 import { isTouchLike, useCardSheet } from '../components/CardSheet';
+import { handPlayed, handPlayedTitle } from './byHand';
+import { HandPlayedCards } from './HandPlayed';
 import { SupportBadge } from '../components/SupportBadge';
 import { cx } from '../lib/util';
 import { activeColors, analyzeDeck, COLORS, type DeckStats } from './analysis';
@@ -277,6 +279,21 @@ export function DeckStatsPanel({ deck, lookup, validation, onJump, pending, expa
 }
 const activeColorsExist = (s: DeckStats, id: Color[]) => activeColors(s, id).length > 0;
 
+function HandPlayedNote({ deck, lookup }: Pick<DeckPanelProps, 'deck' | 'lookup'>) {
+  const ensureNames = useCardCache((s) => s.ensureNames);
+  useEffect(() => {
+    if (deck.companion) void ensureNames([deck.companion]);
+  }, [deck.companion, ensureNames]);
+  const cards = useMemo(() => handPlayed(deck, lookup), [deck, lookup]);
+  if (!cards.length) return null;
+  return (
+    <details className="panel by-hand-note">
+      <summary>{handPlayedTitle(cards.length)}</summary>
+      <HandPlayedCards cards={cards} format={deck.format} />
+    </details>
+  );
+}
+
 function NeedsAttention({ deck, lookup }: { deck: SavedDeck; lookup: DeckPanelProps['lookup'] }) {
   const store = useDecks();
   const [sugg, setSugg] = useState<Record<string, string[]>>({});
@@ -543,6 +560,7 @@ export function DeckPanel({ deck, lookup, validation, pending, part = 'all', onS
   return (
     <div className="deck-panel">
       {part !== 'stats' && <CommanderBox deck={deck} lookup={lookup} onFindPartner={onFindPartner} />}
+      {part !== 'stats' && <HandPlayedNote key={deck.id} deck={deck} lookup={lookup} />}
       {part !== 'cards' && <DeckStatsPanel deck={deck} lookup={lookup} validation={validation} onJump={jump} pending={pending} expanded={part === 'stats'} />}
       {part !== 'stats' && <DeckCards deck={deck} lookup={lookup} onSetCommander={onSetCommander} flash={flash} />}
     </div>

@@ -282,7 +282,12 @@ select.input { padding: 4px 6px; }
 .imp-label { font-weight: 700; font-size: 12px; text-transform: uppercase; color: var(--gold); }
 .imp-unknown li, .imp-ignored li { padding: 2px 0; border-bottom: 1px solid var(--border-soft); }
 .imp-badname { color: var(--error-ink); word-break: break-word; }
-.imp-review summary { cursor: pointer; }
+.imp-review summary, .by-hand-note summary { cursor: pointer; }
+.by-hand-note > summary { font-weight: 600; color: var(--warn); }
+.imp-by-hand > p, .by-hand-note > p { margin: 4px 0; }
+.by-hand li { padding: 6px 0; border-top: 1px solid var(--border-soft); }
+.by-hand-role { margin-left: 6px; } .by-hand-role::first-letter { text-transform: uppercase; }
+.by-hand details > p { margin: 4px 0 2px; font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
 .imp-actions { position: sticky; bottom: -12px; background: var(--panel); padding: 8px 0 2px; border-top: 1px solid var(--border); }
 
 /* validation + analysis */

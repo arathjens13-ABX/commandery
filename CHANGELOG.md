@@ -5,6 +5,10 @@ What comes next is in [ROADMAP.md](ROADMAP.md).
 
 ## [Unreleased]
 
+### Importing a deck says which cards are not fully automatic
+- The import review lists the cards the game can't fully play for you, each with the printed text of the part to watch. You can still import and play the deck.
+- The deck page keeps the same list, so ready-made and copied decks have it too.
+
 ### Standing battlefield, reworked
 - The table tips back into a landscape made from both sides' colours, and the cards stand up on it.
 - The camera follows the fight, and creatures leap or shoot in their own way.

@@ -123,18 +123,43 @@ function visitChain(svars: Record<string, string>, ab: ScriptAbility, out: Set<s
   if (sc) { const r = unsupportedValueKey(sc, svars); if (r) out.add(r); }
 }
 
-function faceSupport(f: CardFace, out: Set<string>, stats: { ok: number; bad: number }): void {
+const wordsOf = (t: string): string[] => t.toLowerCase().match(/[a-z0-9+/-]+/g) ?? [];
+
+/** The printed line an ability comes from */
+function printedLine(f: CardFace, text: string): string {
+  const own = text.replace(/CARDNAME|NICKNAME/g, f.name).trim();
+  const want = new Set(wordsOf(own));
+  if (!want.size) return '';
+  let best = '';
+  let share = 0.6;
+  for (const line of f.oracle.split('\n')) {
+    const has = new Set(wordsOf(line));
+    const n = [...want].filter((w) => has.has(w)).length / want.size;
+    if (n > share) { best = line.trim(); share = n; }
+  }
+  return best || (own.includes(' ') ? own : '');
+}
+
+function faceSupport(f: CardFace, out: Set<string>, stats: { ok: number; bad: number }, byHand: Set<string>): void {
+  const bad = (text: string | undefined) => {
+    stats.bad++;
+    const line = printedLine(f, text ?? '');
+    if (line) byHand.add(line);
+  };
   const check = (ab: ScriptAbility, fn: (o: Set<string>) => void) => {
     const o = new Set<string>();
     fn(o);
-    if (o.size) { stats.bad++; for (const x of o) out.add(x); } else stats.ok++;
+    if (!o.size) { stats.ok++; return; }
+    for (const x of o) out.add(x);
+    const p = ab.params;
+    bad(p.SpellDescription ?? p.TriggerDescription ?? p.Description ?? (p.Cost ? 'As an additional cost to cast this spell' : ''));
   };
   for (const k of f.keywords) {
     const n = keywordName(k);
-    if (!getKeyword(n)) { out.add(`keyword:${n}`); stats.bad++; continue; }
+    if (!getKeyword(n)) { out.add(`keyword:${n}`); bad(k); continue; }
     const arg = k.slice(n.length + 1);
-    if (n === 'Suspend' && !/^(\d+|X):/.test(arg)) { out.add('keyword:Suspend X'); stats.bad++; continue; }
-    if (['Buyback', 'Foretell', 'Disturb', 'Madness'].includes(n) && parseCosts(arg.split(':')[0]).unsupported.length) { out.add(`keyword:${n} cost`); stats.bad++; continue; }
+    if (n === 'Suspend' && !/^(\d+|X):/.test(arg)) { out.add('keyword:Suspend X'); bad(n); continue; }
+    if (['Buyback', 'Foretell', 'Disturb', 'Madness'].includes(n) && parseCosts(arg.split(':')[0]).unsupported.length) { out.add(`keyword:${n} cost`); bad(n); continue; }
     stats.ok++;
   }
   for (const a of f.abilities) check(a, (o) => visitChain(f.svars, a, o, new Set(), 'ability'));
@@ -213,14 +238,15 @@ export function cardSupport(card: CardDef): SupportReport {
   const hit = cache.get(card);
   if (hit) return hit;
   const out = new Set<string>();
+  const byHand = new Set<string>();
   const stats = { ok: 0, bad: 0 };
   for (const f of card.faces) {
-    try { faceSupport(f, out, stats); } catch (e) { out.add('analysis:' + (e instanceof Error ? e.message.slice(0, 40) : 'error')); stats.bad++; }
+    try { faceSupport(f, out, stats, byHand); } catch (e) { out.add('analysis:' + (e instanceof Error ? e.message.slice(0, 40) : 'error')); stats.bad++; }
   }
   const unsupported = [...out].sort();
   let level: SupportReport['level'] = 'full';
   if (unsupported.length) level = stats.ok === 0 ? 'manual' : 'partial';
-  const r: SupportReport = { level, unsupported };
+  const r: SupportReport = { level, unsupported, ...(byHand.size ? { byHand: [...byHand] } : {}) };
   cache.set(card, r);
   return r;
 }
