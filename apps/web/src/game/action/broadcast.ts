@@ -4,6 +4,7 @@ import { bare, who } from '../stackGroups';
 import { land } from './claims';
 import { elementOf, PALETTE, type Element as Kind } from './fx';
 import { nameOf, names, type Look, type Stage } from './set';
+import { doing } from './words';
 import { EASE, type Pt } from './show';
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -258,7 +259,7 @@ async function goal(s: Stage, x: Strike): Promise<void> {
       score.set(life, '');
       const net = p.world.querySelector('.live-net');
       if (net) void s.show.play(net, [{ rotate: 'y 0deg' }, { rotate: 'y 9deg', offset: 0.25 }, { rotate: 'y -4deg', offset: 0.6 }, { rotate: 'y 0deg' }], 620);
-      lower(s, `${x.total} damage`, x.life <= 0 ? `Full time: ${name} is out` : `${name} goes from ${x.life + x.total} to ${x.life}`);
+      lower(s, `${x.total} damage`, x.life <= 0 ? `Full time: ${doing(view, x.player, 'is')} out` : `${doing(view, x.player, 'goes')} from ${x.life + x.total} to ${x.life}`);
     });
   }
   if (x.life <= 0) await sentOff(p, keeper);

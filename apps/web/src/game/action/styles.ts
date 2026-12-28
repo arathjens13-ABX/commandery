@@ -7,7 +7,8 @@ import { lane } from './lane';
 import { live } from './live';
 import { film } from './film';
 import { arcade } from './arcade';
-import { battlefield, comic, living } from './looks';
+import { comic } from './comic';
+import { battlefield, living } from './looks';
 import { onStage } from './set';
 
 /** My mix */

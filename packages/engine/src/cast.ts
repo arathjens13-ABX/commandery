@@ -21,6 +21,7 @@ import { ctxFor, runChain, describe } from './resolve.js';
 import { auraTargetAbility, collectNeeds, chooseTargetsFor, announceTargets } from './targeting.js';
 import type { CostStrike } from './statics/costs.js';
 import { moveObject, tapObject, payLife, loseLife, addCounters, newObject } from './ops.js';
+import { FLASH_IF_READ } from './statics/misc.js';
 import { filterCtxFor, matchesFilter, withRemembered } from './filters.js';
 import { emit } from './events.js';
 import { staticAmount, queryStatic, activeStatics } from './statics.js';
@@ -1136,6 +1137,12 @@ function isInstantSpeed(c: Chars, g: G, obj: GameObject, player: PlayerId): bool
   return c.types.includes('instant') || hasKeyword(c, 'Flash') || queryStatic(g, 'CastWithFlash', obj, { player });
 }
 
+// 601.3e
+function flashCondition(g: G, obj: GameObject, player: PlayerId): string | null {
+  return FLASH_IF_READ.find((c) => queryStatic(g, 'CastWithFlash', obj, { player, conditional: c })
+    && (!c.startsWith('Spell.IsTargeting ') || g.inZone('battlefield').some((o) => matchesFilter(filterCtxFor(g, player, obj), c.slice('Spell.IsTargeting Valid '.length), o)))) ?? null;
+}
+
 function faceChars(g: G, obj: GameObject, fi: number): Chars {
   if (obj.faceIndex === fi) return chars(g, obj);
   const d = g.def(obj);
@@ -1402,7 +1409,7 @@ export function legalActions(g: G, player: PlayerId): ActionAux[] {
       const opt = opts[oi];
       const fc = faceChars(g, o, opt.faceIndex);
       const instant = opt.timing === 'instant' || (opt.timing !== 'sorcery' && isInstantSpeed(fc, g, o, player));
-      if (!instant && !sorceryTiming(g, player)) continue;
+      if (!instant && !sorceryTiming(g, player) && (opt.timing === 'sorcery' || !flashCondition(g, o, player))) continue;
       { const sp = fc.abilities.find((a) => a.kind === 'SP'); if (sp && !phaseRestrictionOk(g, sp.params)) continue; }
       if (g.player(player).epic?.length || queryStatic(g, 'CantBeCast', o, { player })) continue;
       let slots0 = totalCastSlots(g, player, opt, 0);
@@ -1766,6 +1773,8 @@ export function* castSpell(g: G, player: PlayerId, objId: ObjectId, optionKey: n
   };
   const faceIdx = opt.faceIndex;
   const fromZone = obj0.zone;
+  // 601.3e
+  const early = opt.timing === undefined && !sorceryTiming(g, player) && !isInstantSpeed(faceChars(g, obj0, faceIdx), g, obj0, player) ? flashCondition(g, obj0, player) : null;
   const wasCommander = opt.commander;
   const cmdKey = obj0.commanderKey, sigKey = obj0.signatureKey;
   const tax = commanderTax(g, player, obj0);
@@ -1845,6 +1854,7 @@ export function* castSpell(g: G, player: PlayerId, objId: ObjectId, optionKey: n
     const root = face.abilities.find((a) => a.kind === 'SP');
     if (announced && !opt.hasX && !(opt.extra?.hasX ?? false) && !addlXParts.length) maxX = Math.max(0, ...g.battlefieldOf(player).map((o) => chars(g, o).cmc));
     maxX = capX(g, player, moved, face.svars, root?.params.XMax, maxX);
+    if (early === 'Spell.XCostLE3') maxX = Math.min(maxX, 3);
     const resp = yield { kind: 'chooseNumber', purpose: 'x', player, prompt: `Choose X for ${face.name}`, sourceId: moved.id, min: 0, max: maxX, cancellable: true };
     if (resp.kind === 'cancel') return fail();
     x = resp.kind === 'number' ? resp.value : 0;
@@ -2069,6 +2079,12 @@ export function* castSpell(g: G, player: PlayerId, objId: ObjectId, optionKey: n
     needs = needs.concat(collectNeeds(ctx, ab).map((n) => ({ ...n, key: '__aura' })));
   }
   rootForTargets = root0;
+  if (early?.startsWith('Spell.IsTargeting ')) {
+    const spec = early.slice('Spell.IsTargeting Valid '.length);
+    const n = needs[0];
+    if (n) n.legal = n.legal.filter((t) => { const o = t.kind === 'object' ? g.obj(t.id) : undefined; return !!o && matchesFilter(filterCtxFor(g, player, moved), spec, o); });
+    if (!n?.legal.length) return fail();
+  }
   if (needs.length) {
     const r = yield* chooseTargetsFor(ctx, needs, true);
     if (r === 'fail' || r === null) return fail();

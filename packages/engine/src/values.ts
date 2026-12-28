@@ -1,4 +1,5 @@
 // Value expression evaluator
+import { allFourBent } from './bend.js';
 import { stepMatches } from './phases.js';
 import type { GameObject } from './state.js';
 import type { G } from './core.js';
@@ -567,6 +568,7 @@ export function registerCoreValues(): void {
   for (const [k, z] of [['Graveyard', 'graveyard'], ['Exile', 'exile'], ['YourHand', 'hand'], ['YourHandByYou', 'hand'], ['YourLibrary', 'library']] as const) {
     registerBoolValue(`Count$wasCastFrom${k}`, (ctx) => ctx.source?.cast?.from === z && !(ctx.source.cast as { alt?: string }).alt?.startsWith('copy'));
   }
+  registerBoolValue('Count$AllFourBend', (ctx) => allFourBent(ctx.g, ctx.controller));
   registerBoolValue('Count$IfCastInOwnMainPhase', (ctx) => !!ctx.item?.castInOwnMain);
   rv('Count$RememberedNumber', (ctx) => Number(ctx.scratch.rememberedNumber) || 0);
   rv('Count$MaxOppDamageThisTurn', (ctx) => Math.max(0, ...ctx.g.opponents(ctx.controller).map((p) => ctx.g.s.turnInfo.damageDealtToPlayers[p] ?? 0)));

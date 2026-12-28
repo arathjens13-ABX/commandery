@@ -150,7 +150,7 @@ export const chainLength = (c: Chain): number => c.steps.reduce((n, s) => n + s.
 export const chainOver = (c: Chain): boolean => !Object.keys(c.waiting).length;
 
 const aim = (v: GameView, s: StackItemView) => {
-  const names = [...new Set(s.targets.map((t) => (t.kind === 'player' ? who(v, t.id) : bare(v.objects[t.id]?.name ?? ''))).filter(Boolean))];
+  const names = [...new Set(s.targets.map((t) => (t.kind === 'player' ? (t.id === v.you ? 'you' : who(v, t.id)) : bare(v.objects[t.id]?.name ?? ''))).filter(Boolean))];
   return names.length ? `at ${names.length > 2 ? `${names.length} targets` : names.join(' and ')}` : '';
 };
 

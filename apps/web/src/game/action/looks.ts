@@ -3,72 +3,10 @@ import type { FightResult } from '../scenes';
 import { whyText } from '../scenes';
 import { bare } from '../stackGroups';
 import { nameOf, names, type Look, type Stage } from './set';
-import { alive, deadOf, did, lives, outcome, removed } from './words';
+import { did, outcome, removed } from './words';
 import { EASE } from './show';
 
 const FIRE = '#ffb057';
-
-// ------------------------------------------------------------------ comic ----
-const panel = (s: Stage, o: CardView | undefined, css: Record<string, string>, cls = '', still = false) => {
-  const p = s.put(`com-panel ${cls}`, css);
-  s.art(o, 'com-art', {}, p);
-  if (!still) void s.show.play(p, [{ transform: 'scale(1.5) rotate(3deg)', opacity: 0 }, { transform: 'none', opacity: 1 }], 180, { easing: EASE.in }).then(() => s.shake(2));
-  return p;
-};
-const caption = (s: Stage, p: HTMLElement, text: string, cls = '') => s.put(`com-cap ${cls}`, {}, text, p);
-const pow = (s: Stage, p: HTMLElement, text: string) => {
-  const w = s.put('com-pow', {}, '', p);
-  s.put('com-pow-in', {}, text, w);
-  void s.show.play(w, [{ transform: 'scale(.2) rotate(20deg)' }, { transform: 'scale(1.15) rotate(-9deg)', offset: 0.7 }, { transform: 'rotate(-6deg)' }], 260);
-};
-const at = (l: number, t: number, w: number, h: number) => ({ left: `${l}%`, top: `${t}%`, width: `${w}%`, height: `${h}%` });
-export const comic: Look = {
-  cls: 'comic',
-  async block(s, f, fast) {
-    const p = s.phone;
-    caption(s, panel(s, f.attacker, p ? at(2, 2, 96, 30) : at(1.5, 2.5, 44, 46)), `${nameOf(f.attacker)} attacks!`);
-    await s.show.wait(fast ? 260 : 480);
-    const bs = f.blockers.slice(0, 2);
-    for (const [i, o] of bs.entries()) {
-      const w = (p ? 96 : 52) / bs.length;
-      const q = panel(s, o, p ? at(2 + i * w, 34, w - (bs.length > 1 ? 1 : 0), 24) : at(46.8 + i * w, 2.5, w - (bs.length > 1 ? 0.8 : 0), 46));
-      s.put('com-bubble', {}, i ? 'Me too!' : 'Not so fast.', q);
-      await s.show.wait(fast ? 160 : 320);
-    }
-  },
-  async hit(s, f) {
-    const p = panel(s, f.attacker, s.phone ? at(2, 60, 56, 38) : at(1.5, 51, 60, 46.5), 'com-rays');
-    pow(s, p, 'Krakoom!');
-    s.shake(5);
-    caption(s, p, f.blockers.filter((o) => f.took[o.id]).slice(0, 3).map((o) => `${f.took[o.id]} to ${nameOf(o)}`).join(', '), 'com-low');
-    await s.show.wait(850);
-  },
-  async end(s, f) {
-    const o = deadOf(f)[0] ?? f.attacker;
-    const p = panel(s, o, s.phone ? at(59.5, 60, 38.5, 38) : at(62.8, 51, 35.7, 46.5), f.dead.length ? 'com-dead' : '');
-    caption(s, p, outcome(f), 'com-low');
-    await s.show.wait(1250);
-  },
-  async removal(s, b) {
-    caption(s, panel(s, b.card, s.phone ? at(2, 2, 96, 47) : at(1.5, 2.5, 47, 95)), `Meanwhile: ${bare(b.spell.name)}!`);
-    await s.show.wait(600);
-    const p = panel(s, b.victims[0], s.phone ? at(2, 51, 96, 47) : at(50, 2.5, 48.5, 95), 'com-rays');
-    pow(s, p, b.verb === 'Exiled' ? 'Poof!' : b.verb === 'Returned' ? 'Whoosh!' : 'Crash!');
-    caption(s, p, `${names(b.victims)} ${b.victims.length > 1 ? 'are' : 'is'} ${b.verb.toLowerCase()}.`, 'com-low');
-    await s.show.wait(1350);
-  },
-  async step(s, b) {
-    const i = b.past.length % 3;
-    s.clear();
-    [...b.past.slice(b.past.length - i), b.step].forEach((x, k) => {
-      const p = panel(s, x.card, s.phone ? at(2, 2 + k * 32.4, 96, 31) : at(1.5 + k * 32.6, 2.5, 31.8, 95), k % 2 ? 'com-rays' : '', k < i);
-      caption(s, p, k ? `Then ${x.name}!` : `${x.name}!`);
-      if (k === i) pow(s, p, ['Boom', 'Fwoosh', 'Zap'][k]!);
-      caption(s, p, did({ ...b, step: x }), 'com-low');
-    });
-    await s.show.wait(900);
-  },
-};
 
 // ------------------------------------------------------------------ living art ----
 const bloom = (s: Stage, o: CardView | undefined, css: Record<string, string>, up: boolean) => {

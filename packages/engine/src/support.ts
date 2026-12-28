@@ -4,7 +4,7 @@ import './index-registrations.js';
 import { COMMON_PARAMS, getEffect, getKeyword, getReplacement, getStatic, getTrigger, keywordName } from './registry.js';
 
 const isCommonParam = (k: string): boolean => COMMON_PARAMS.has(k) || /^AI[A-Z]/.test(k);
-import { FLASH_IF } from './statics/misc.js';
+import { FLASH_IF, FLASH_IF_READ } from './statics/misc.js';
 import { unknownFilterParts } from './filters.js';
 import { unsupportedValueKey } from './values.js';
 import { parseCosts } from './costs.js';
@@ -167,12 +167,14 @@ function faceSupport(f: CardFace, out: Set<string>, stats: { ok: number; bad: nu
         for (const k of Object.keys(s.params)) if (!handled.has(k) && !isCommonParam(k) && !LINE_PARAMS.has(k) && !FILTER_KEYS.test(k) && !/^(Condition|Unless)/.test(k)) o.add(`param:S.${m}.${k}`);
       }
       for (const [k, v] of Object.entries(s.params)) {
-        if (FILTER_KEYS.test(k) && v && !(s.api === 'CantBeBeamedUp' && k === 'ValidSA')) for (const u of unknownFilterParts(v)) o.add(`filter:${u}`);
+        // Brokkos, Detective's Phoenix
+        if (k === 'ValidSA' && s.params.MayPlay === 'True' && /^Spell\.(Mutate|Bestow)$/.test(v ?? '')) continue;
+        if (FILTER_KEYS.test(k) && v && !(s.api === 'CantBeBeamedUp' && k === 'ValidSA') && !(s.api === 'CastWithFlash' && k === 'ValidSA' && FLASH_IF_READ.includes(v.trim()))) for (const u of unknownFilterParts(v)) o.add(`filter:${u}`);
         if (/^(AddPower|AddToughness|SetPower|SetToughness|Amount|Cost|Num)/.test(k) && v && /[$]|^[A-Za-z]+$/.test(v) && !(k === 'Cost' && /^[WUBRGCXSPQT]+$/.test(v))) { const r = unsupportedValueKey(v, f.svars); if (r) o.add(r); }
         const sv = f.svars[v];
         if (sv && /^(DB|AB|SP)\$/.test(sv) && /^Add(Trigger|Ability|Replace)|Execute/.test(k)) { const sub = parseInlineScript(sv, 'DB'); if (sub) visitChain(f.svars, sub, o, new Set([v]), 'static'); }
       }
-      if (s.api === 'CastWithFlash' && FLASH_IF.test(s.params.ValidSA ?? '')) o.add('param:S.CastWithFlash.ValidSA');
+      if (s.api === 'CastWithFlash' && FLASH_IF.test(s.params.ValidSA ?? '') && !FLASH_IF_READ.includes(s.params.ValidSA!.trim())) o.add('param:S.CastWithFlash.ValidSA');
       if (s.params.Condition && !CONDITIONS.has(s.params.Condition)) o.add(`condition:${s.params.Condition}`);
       if (s.params.MayPlay === 'True' && s.params.ValidSA && !/^Spell\.(Blitz|Bestow|Warp|Mutate)$/.test(s.params.ValidSA)) o.add('param:S.Continuous.ValidSA');
       if (s.api.includes('Continuous') && s.params.ManaConversion && !(s.params.ManaConversion === 'AnyType->AnyColor' && (s.params.GainsAbilitiesOf || s.params.GainsAbilitiesOfDefined))) o.add('param:S.Continuous.ManaConversion');

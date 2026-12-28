@@ -1,4 +1,5 @@
 import { topSlice } from './util.js';
+import { bent } from './bend.js';
 import { addEffect } from './effectsUtil.js';
 import { queryStatic } from './statics.js';
 // CR 601.2h
@@ -363,6 +364,7 @@ export function* payParts(g: G, ctrl: PlayerId, source: GameObject | undefined, 
           chosen = resp.kind === 'cards' ? resp.cards.map((id) => g.mustObj(id)).slice(0, n) : [];
         }
         for (const o of chosen) { taken.add(o.id); tapObject(g, o, true); }
+        bent(g, ctrl, 'water');
         const left = n - chosen.length;
         if (left > 0) {
           const spent = yield* payManaSlots(g, ctrl, parseManaCost(`{${left}}`).slots, source, cancellable, source ? g.nameOf(source) : '', source && pc.tap ? new Set([source.id]) : undefined);

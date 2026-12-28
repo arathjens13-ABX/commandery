@@ -1,3 +1,4 @@
+import { bent } from '../bend.js';
 import { registerEffect } from '../registry.js';
 import { moveObject } from '../ops.js';
 import { resolveDefined } from '../defined.js';
@@ -22,6 +23,7 @@ registerEffect('Airbend', {
       });
       g.log(`${g.r(moved)} is airbended: ${g.pn(owner)} may cast it for {2} while it is exiled.`);
     }
+    bent(g, ctx.controller, 'air');
     g.touch();
   },
 });

@@ -1,4 +1,5 @@
 // CR 603.3, 608.2b
+import { bent } from './bend.js';
 import type { PlayerId, ScriptAbility, TargetRef } from '@commandery/shared';
 import type { G } from './core.js';
 import type { GameEvent, StackItem, PendingTrigger, GameObject } from './state.js';
@@ -259,6 +260,7 @@ function* resolveTopInner(g: G): Gen<void> {
   const had = [...ctx.remembered];
   yield* runLogged(g, ctx, item.ability, g.obj(item.sourceId) ? g.r(item.sourceId) : item.sourceName, item.text || describe(ctx, item.ability), item.kind);
   keepMemory(g, item.sourceId, ctx.remembered.filter((id) => !had.includes(id)));
+  if (item.trigger?.params.Execute === 'KWFirebend') bent(g, item.controller, 'fire');
   if (item.trigger?.params.Execute === 'GiftAbility') emit(g, { type: 'GiveGift', card: item.sourceId, player: item.controller });
   // Tom Bombadil
   emit(g, { type: 'AbilityResolves', card: item.sourceId, player: item.controller, extra: { kind: item.kind, lastChapter: item.trigger?.params.LastChapter === 'True' } });

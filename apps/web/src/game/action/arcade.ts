@@ -5,7 +5,7 @@ import { land } from './claims';
 import { elementOf, PALETTE, type Element as Kind } from './fx';
 import { nameOf, names, type Look, type Stage } from './set';
 import { EASE, type Pt } from './show';
-import { did, lives, outcome, removed } from './words';
+import { did, doing, lives, outcome, removed } from './words';
 
 // ---------------------------------------------------------------- big words and bands ----
 const word = (s: Stage, text: string, cls = '') => {
@@ -242,9 +242,9 @@ async function boss(s: Stage, x: Strike): Promise<void> {
   }
   if (x.life <= 0) {
     word(s, 'Game over', 'arc-red');
-    s.put('arc-line', {}, `${name} is out of the game.`);
+    s.put('arc-line', {}, `${doing(view, x.player, 'is')} out of the game.`);
     await knockOut(ar, b);
-  } else s.put('arc-line', {}, `${name} goes from ${x.life + x.total} to ${x.life}.`);
+  } else s.put('arc-line', {}, `${doing(view, x.player, 'goes')} from ${x.life + x.total} to ${x.life}.`);
   await s.show.wait(750);
 }
 

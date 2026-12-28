@@ -15,6 +15,8 @@ import { staticFc } from './common.js';
 const COND = ['EffectZone', 'Description', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone'];
 
 export const FLASH_IF = /^Spell\.(IsTargeting|XCost|Teamwork)/;
+// 601.3e
+export const FLASH_IF_READ = ['Spell.XCostLE3', 'Spell.IsTargeting Valid Card.IsCommander', 'Spell.IsTargeting Valid Permanent.YouCtrl'];
 registerStatic('CastWithFlash', {
   handledParams: ['ValidCard', 'ValidSpell', 'ValidSA', 'Caster', 'Activator', 'Phases', 'PlayerTurn', ...COND],
   applies(sc, subject, extra) {
@@ -36,7 +38,8 @@ registerStatic('CastWithFlash', {
     }
     if (ab) return false;
     if (sa === 'Spell.Hero' && !chars(sc.g, subject).subtypes.includes('Hero')) return false;
-    if (sa && FLASH_IF.test(sa)) return false;
+    // CR 601.3e: Silver Scrutiny, Timely Ward
+    if (sa && FLASH_IF.test(sa) && extra?.conditional !== sa) return false;
     const key = sc.st.params.ValidCard !== undefined ? 'ValidCard' : 'ValidSpell';
     return matchSubject(sc, key, subject);
   },

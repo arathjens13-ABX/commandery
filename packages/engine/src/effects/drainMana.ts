@@ -1,7 +1,24 @@
 // Mana Short, Drain Power
+import { activateManaAbility, activatedAbilities } from '../cast.js';
+import { chars } from '../characteristics.js';
 import { registerEffect } from '../registry.js';
 import { playersOf } from './util.js';
 import type { PlayerId } from '@commandery/shared';
+
+// Drain Power, Pygmy Hippo
+registerEffect('ActivateAbility', {
+  handledParams: ['Defined', 'ValidTgts', 'TgtPrompt', 'Type', 'ManaAbility'],
+  *resolve(ctx, ab) {
+    const g = ctx.g;
+    if (ab.params.ManaAbility !== 'True' || ab.params.Type !== 'Land') return;
+    for (const pid of playersOf(ctx, ab, 'You') as PlayerId[]) {
+      for (const land of g.battlefieldOf(pid).filter((o) => !o.tapped && chars(g, o).types.includes('land'))) {
+        const idx = activatedAbilities(chars(g, land)).findIndex((a) => (a.api === 'Mana' || a.api === 'ManaReflected') && (a.params.Cost ?? '').trim() === 'T');
+        if (idx >= 0 && g.obj(land.id)) yield* activateManaAbility(g, pid, land, idx, -1);
+      }
+    }
+  },
+});
 
 registerEffect('DrainMana', {
   handledParams: ['Defined', 'ValidTgts', 'TgtPrompt', 'DrainMana', 'RememberDrainedMana'],

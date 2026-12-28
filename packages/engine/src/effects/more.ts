@@ -1,4 +1,5 @@
 import { queryStatic } from '../statics.js';
+import { bent } from '../bend.js';
 import type { PlayerId } from '@commandery/shared';
 import type { TargetRef } from '@commandery/shared';
 import { replaceGameLoss } from '../replacements/lifeGain.js';
@@ -438,6 +439,7 @@ registerEffect('Earthbend', {
       if (n > 0) yield* putCountersOn(ctx, { kind: 'object', id: o.id }, 'P1P1', n);
       if (ab.params.RememberObjects) ctx.remembered.push(o.id);
     }
+    bent(g, ctx.controller, 'earth');
   },
 });
 
