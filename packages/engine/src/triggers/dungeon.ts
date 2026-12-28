@@ -3,6 +3,7 @@ import { registerTrigger } from '../registry.js';
 import { validPlayer, validCard, trigFc } from './common.js';
 import { matchesFilter } from '../filters.js';
 
+registerTrigger('ElementalBend', { handledParams: ['ValidPlayer'], events: ['ElementalBend'], matches(tc, ev) { return validPlayer(tc, ev, 'ValidPlayer', ev.player); } });
 registerTrigger('DungeonCompleted', {
   handledParams: ['ValidPlayer'],
   events: ['DungeonCompleted'],

@@ -8,7 +8,7 @@ import { COMMON_PARAMS, getEffect, getKeyword, getReplacement, getStatic, getTri
 /** Params every line may carry, plus Forge's AI-only hints (AITgts, AIManaPref, AILifeThreshold ...), which only steer
  *  Forge's own computer player and change nothing about how the card works. */
 const isCommonParam = (k: string): boolean => COMMON_PARAMS.has(k) || /^AI[A-Z]/.test(k);
-import { FLASH_IF } from './statics/misc.js';
+import { FLASH_IF, FLASH_IF_READ } from './statics/misc.js';
 import { unknownFilterParts } from './filters.js';
 import { unsupportedValueKey } from './values.js';
 import { parseCosts } from './costs.js';
@@ -180,12 +180,14 @@ function faceSupport(f: CardFace, out: Set<string>, stats: { ok: number; bad: nu
         for (const k of Object.keys(s.params)) if (!handled.has(k) && !isCommonParam(k) && !LINE_PARAMS.has(k) && !FILTER_KEYS.test(k) && !/^(Condition|Unless)/.test(k)) o.add(`param:S.${m}.${k}`);
       }
       for (const [k, v] of Object.entries(s.params)) {
-        if (FILTER_KEYS.test(k) && v && !(s.api === 'CantBeBeamedUp' && k === 'ValidSA')) for (const u of unknownFilterParts(v)) o.add(`filter:${u}`);
+        // "Spell.Mutate" / "Spell.Bestow" on a permission to play it from the graveyard names how it may be cast (cast.ts)
+        if (k === 'ValidSA' && s.params.MayPlay === 'True' && /^Spell\.(Mutate|Bestow)$/.test(v ?? '')) continue;
+        if (FILTER_KEYS.test(k) && v && !(s.api === 'CantBeBeamedUp' && k === 'ValidSA') && !(s.api === 'CastWithFlash' && k === 'ValidSA' && FLASH_IF_READ.includes(v.trim()))) for (const u of unknownFilterParts(v)) o.add(`filter:${u}`);
         if (/^(AddPower|AddToughness|SetPower|SetToughness|Amount|Cost|Num)/.test(k) && v && /[$]|^[A-Za-z]+$/.test(v) && !(k === 'Cost' && /^[WUBRGCXSPQT]+$/.test(v))) { const r = unsupportedValueKey(v, f.svars); if (r) o.add(r); }
         const sv = f.svars[v];
         if (sv && /^(DB|AB|SP)\$/.test(sv) && /^Add(Trigger|Ability|Replace)|Execute/.test(k)) { const sub = parseInlineScript(sv, 'DB'); if (sub) visitChain(f.svars, sub, o, new Set([v]), 'static'); }
       }
-      if (s.api === 'CastWithFlash' && FLASH_IF.test(s.params.ValidSA ?? '')) o.add('param:S.CastWithFlash.ValidSA');
+      if (s.api === 'CastWithFlash' && FLASH_IF.test(s.params.ValidSA ?? '') && !FLASH_IF_READ.includes(s.params.ValidSA!.trim())) o.add('param:S.CastWithFlash.ValidSA');
       if (s.params.Condition && !CONDITIONS.has(s.params.Condition)) o.add(`condition:${s.params.Condition}`);
       // cast.ts grants blitz, bestow, warp and mutate this way; the other keyword-only permissions aren't automated
       if (s.params.MayPlay === 'True' && s.params.ValidSA && !/^Spell\.(Blitz|Bestow|Warp|Mutate)$/.test(s.params.ValidSA)) o.add('param:S.Continuous.ValidSA');

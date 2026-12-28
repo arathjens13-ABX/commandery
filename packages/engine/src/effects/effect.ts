@@ -349,7 +349,7 @@ function rememberedObjects(ctx: Ctx, p: Record<string, string>): string[] {
 }
 
 export const LIVE_LOOK_PLAY = ['Mode', 'Affected', 'AffectedZone', 'MayLookAt', 'MayPlay', 'MayPlayIgnoreType', 'MayPlayIgnoreColor', 'MayPlayWithoutManaCost', 'Description', 'EffectZone'];
-export const EFFECT_PLAY_PARAMS = ['Mode', 'MayPlay', 'Affected', 'AffectedZone', 'EffectZone', 'MayPlayWithoutManaCost', 'MayPlayLimit', 'MayPlayIgnoreType', 'MayPlayIgnoreColor', 'MayLookAt', 'Description', 'Secondary', 'MayPlayDontGrantZonePermissions', 'MayPlayText', 'CheckSVar', 'SVarCompare', 'MayPlayAltManaCost', 'MayPlayPlayer', 'Condition', 'Duration', 'AddKeyword'];
+export const EFFECT_PLAY_PARAMS = ['Mode', 'MayPlay', 'Affected', 'AffectedZone', 'EffectZone', 'MayPlayWithoutManaCost', 'MayPlayLimit', 'MayPlayIgnoreType', 'MayPlayIgnoreColor', 'MayLookAt', 'Description', 'Secondary', 'MayPlayDontGrantZonePermissions', 'MayPlayText', 'CheckSVar', 'SVarCompare', 'MayPlayAltManaCost', 'MayPlayPlayer', 'Condition', 'Duration', 'AddKeyword', 'ValidAfterStack'];
 const PLAY_OK = new Set(EFFECT_PLAY_PARAMS);
 
 /**
@@ -414,7 +414,7 @@ function grantPlay(ctx: Ctx, p: Record<string, string>, sp: Record<string, strin
 }
 
 registerEffect('DelayedTrigger', {
-  handledParams: ['CombatDamage', 'Mode', 'Phase', 'Execute', 'RememberObjects', 'ThisTurn', 'TriggerDescription', 'DelayedTriggerDefinedPlayer', 'CopyTriggeringObjects', 'ValidPlayer', 'ValidCard', 'Origin', 'Destination', 'TriggerZones', 'Static', 'ValidSpell', 'NextTurn', 'RememberNumber', 'UpcomingTurn', 'AttackingPlayer'],
+  handledParams: ['CombatDamage', 'Mode', 'Phase', 'Execute', 'RememberObjects', 'ThisTurn', 'TriggerDescription', 'DelayedTriggerDefinedPlayer', 'CopyTriggeringObjects', 'ValidPlayer', 'ValidCard', 'Origin', 'Destination', 'TriggerZones', 'Static', 'ValidSpell', 'NextTurn', 'RememberNumber', 'UpcomingTurn', 'AttackingPlayer', 'Stackable'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;
