@@ -1,4 +1,3 @@
-// What sits on players and cards besides life and counters (the Ring, speed, suspected) reaches the view of the table.
 import { describe, expect, it } from 'vitest';
 import type { ObjectId, PlayerId } from '@commandery/shared';
 import type { GameImpl } from '../src/game.js';

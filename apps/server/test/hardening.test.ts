@@ -1,5 +1,4 @@
-// Review hardening: login/IP throttling, guest caps + cleanup, setStops spam, replay limits, TRUST_PROXY, explicit dev mode,
-// consent-based rematch invitations, generic abort messages.
+// Review hardening
 import { afterEach, describe, expect, it } from 'vitest';
 import type { ServerHandle } from '../src/server.js';
 import { originAllowed } from '../src/server.js';
@@ -22,10 +21,9 @@ describe('login throttling (name, ip) + per-IP scrypt budget', () => {
     const atk = await from(srv, '10.0.0.2'); await hello(atk);
     for (let i = 0; i < 5; i++) expect((await atk.req({ t: 'login', name: 'Victim', password: 'nope-nope' })).code).toBe('auth');
     expect((await atk.req({ t: 'login', name: 'Victim', password: 'nope-nope' })).code).toBe('rate_limited');
-    expect((await atk.req({ t: 'login', name: 'Victim', password: 'correct-horse' })).code).toBe('rate_limited'); // locked for that (name, IP) only
+    expect((await atk.req({ t: 'login', name: 'Victim', password: 'correct-horse' })).code).toBe('rate_limited');
     const real = await from(srv, '10.0.0.3'); await hello(real);
     expect((await real.req({ t: 'login', name: 'Victim', password: 'correct-horse' })).t).toBe('welcome');
-    // failures then success on the same (name, IP) reset the counter
     const u = await from(srv, '10.0.0.4'); await hello(u);
     for (let i = 0; i < 4; i++) await u.req({ t: 'login', name: 'Victim', password: 'bad-bad' });
     expect((await u.req({ t: 'login', name: 'Victim', password: 'correct-horse' })).t).toBe('welcome');
@@ -64,7 +62,7 @@ describe('guest creation cap and cleanup', () => {
     expect(limited.message).toMatch(/try again in \d+ (minute|second)/i);
     expect(await over.closed()).toBe(4429);
     const resume = await from(srv, '10.2.0.1');
-    expect((await resume.req({ t: 'hello', token })).t).toBe('welcome'); // existing sessions still resume
+    expect((await resume.req({ t: 'hello', token })).t).toBe('welcome');
     const other = await from(srv, '10.2.0.9');
     expect((await other.req({ t: 'hello' })).t).toBe('welcome');
     await resume.close(); await other.close();
@@ -75,7 +73,7 @@ describe('guest creation cap and cleanup', () => {
     const first = await from(srv, '10.3.0.1');
     const w = await hello(first);
     const ids = new Set<string>([w.user.id]);
-    for (let i = 0; i < 8; i++) { // reload / second tab: the newest connection takes over the same guest
+    for (let i = 0; i < 8; i++) {
       const c = await from(srv, '10.3.0.1');
       const r = await c.req({ t: 'hello', token: w.token });
       expect(r.t).toBe('welcome');
@@ -84,7 +82,7 @@ describe('guest creation cap and cleanup', () => {
     }
     expect(ids.size).toBe(1);
     const fresh = await from(srv, '10.3.0.1');
-    expect((await fresh.req({ t: 'hello' })).t).toBe('welcome'); // second (and last) new guest of the hour: the 8 resumes cost nothing
+    expect((await fresh.req({ t: 'hello' })).t).toBe('welcome');
     await first.close(); await fresh.close();
     const { loadConfig } = await import('../src/config.js');
     expect(loadConfig({}).guestsPerIpPerHour).toBe(60);
@@ -138,7 +136,6 @@ describe('setStops spam', () => {
     const limited = await a.req({ t: 'game', gameId, version: 0, input: { type: 'setStops', stops: stops(0) } });
     expect(limited).toMatchObject({ t: 'error', code: 'rate_limited' });
     expect(g.inputLog().length).toBe(n);
-    // another player is limited independently
     expect((await b.req({ t: 'game', gameId, version: 0, input: { type: 'setStops', stops: stops(1) } })).t).toBe('ok');
     await a.close(); await b.close();
   });
@@ -197,7 +194,7 @@ describe('TRUST_PROXY', () => {
   it('maxConnsPerIp uses the forwarded client IP only when trusted', async () => {
     const off = await boot({ maxConnsPerIp: 1 });
     const c1 = await from(off, '1.1.1.1');
-    await expect(from(off, '2.2.2.2')).rejects.toThrow(/503/); // header ignored: same socket IP
+    await expect(from(off, '2.2.2.2')).rejects.toThrow(/503/);
     const on = await boot({ maxConnsPerIp: 1, trustProxy: 1 });
     const d1 = await from(on, '1.1.1.1'); const d2 = await from(on, '2.2.2.2');
     await expect(from(on, '1.1.1.1')).rejects.toThrow(/503/);

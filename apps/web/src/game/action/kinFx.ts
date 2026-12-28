@@ -506,7 +506,6 @@ const MOVES: Record<Way, Move> = {
   },
 };
 
-/** Resolves when the blow lands. */
 export function attackWith(show: Show, fx: Fx, way: Way, b: Blow): Promise<void> {
   if (show.over) return Promise.resolve();
   const c = PALETTE[b.kind];

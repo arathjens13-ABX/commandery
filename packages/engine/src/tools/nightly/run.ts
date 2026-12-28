@@ -1,10 +1,4 @@
-// Nightly test games: bots play random Commander decks and everything that breaks goes on a de-duplicated fix list.
-//
-//   npm run nightly -- --minutes 9 --dir /path/to/list      play for 9 minutes and update the list in that folder
-//   npm run nightly -- --dir /path/to/list --repro N12      play the saved example of entry N12 and print what went wrong
-//
-// Runs can be repeated: state.json in the folder carries the list, the per-card counts and the examples from run to run.
-// Needs the card data (npm run fetch:forge && npm run build:cards) and nothing else. See README.md next to this file.
+// Nightly test games
 import { fork, execFileSync, type ChildProcess } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { availableParallelism, tmpdir } from 'node:os';
@@ -20,7 +14,6 @@ const arg = (n: string): string | undefined => { const i = process.argv.indexOf(
 const DIR = arg('dir') ?? process.env.NIGHTLY_DIR ?? join(here, '../../../../../data/generated/nightly');
 const MINUTES = parseFloat(arg('minutes') ?? '9');
 const WORKERS = parseInt(arg('workers') ?? String(Math.max(1, availableParallelism())), 10);
-/** no sign of life for this long: the engine is frozen inside one step */
 const HANG_MS = parseInt(arg('hang') ?? '60', 10) * 1000;
 const stateFile = join(DIR, 'state.json');
 const readState = (): State => (existsSync(stateFile) ? (JSON.parse(readFileSync(stateFile, 'utf8')) as State) : emptyState());
@@ -55,7 +48,6 @@ const deadline = started + MINUTES * 60_000;
 const runId = `${now.date}-${started.toString(36)}`;
 const cardsBefore = Object.keys(st.seen).length;
 let games = 0, found = 0, fixed = 0, serial = 0;
-/** new problems are confirmed at once; the backlog of older entries shares the time with new games */
 const urgent: Job[] = [], backlog: Job[] = [];
 const waiting = new Map<string, { left: number; runs: number }>();
 const enqueue = (f: Finding, queue: Job[]) => {
@@ -67,7 +59,6 @@ const enqueue = (f: Finding, queue: Job[]) => {
   waiting.set(k, { left: jobs.length, runs: jobs.length });
   queue.push(...jobs);
 };
-// first: is what was open still broken on this code?
 for (const f of Object.values(st.findings)) if (f.status === 'open' && f.tested !== commit) enqueue(f, backlog);
 console.log(`nightly: ${MINUTES} min, ${WORKERS} workers, commit ${commit.slice(0, 7)}, ${backlog.length} re-tests queued, ${cardsBefore} of ${totalCards} cards played before`);
 
@@ -80,7 +71,7 @@ function finish(job: Job, r: GameReport): void {
   if (!w || --w.left > 0) return;
   waiting.delete(job.finding);
   const f = st.findings[job.finding];
-  if (!f) return; // withdrawn: later games showed it works
+  if (!f) return;
   if (settle(st, f, now, w.runs)) { fixed++; console.log(`  fixed ${f.id} ${f.kind}: ${f.sig}`.slice(0, 220)); }
 }
 
@@ -107,9 +98,7 @@ function startWorker(slot: number): void {
     if (!job) return;
     const d = doing();
     if (d !== last) { last = d; lastChange = Date.now(); }
-    // a replay is one long step with no sign of life: a long game needs minutes
     if (Date.now() - lastChange > (d.includes('replaying the recorded') ? HANG_MS * 10 : HANG_MS)) { frozen = true; child.kill('SIGKILL'); }
-    // the run is over: a game that is merely slow is dropped without a finding
     else if (Date.now() > deadline + 25_000) child.kill('SIGKILL');
   }, 1000);
   child.on('message', (m: { ready?: true; report?: GameReport }) => {
@@ -134,7 +123,6 @@ function startWorker(slot: number): void {
 }
 
 function save(): void {
-  // written locally first: the folder can be a network mount, and a half-written state would lose the history
   const put = (name: string, text: string) => { const f = join(tmp, name); writeFileSync(f, text); copyFileSync(f, join(DIR, name)); };
   put('state.json', JSON.stringify(st));
   put('fix-list.md', renderList(st, now, ignore, totalCards));

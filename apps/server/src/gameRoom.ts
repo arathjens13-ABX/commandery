@@ -13,7 +13,6 @@ export interface RoomSeat {
   id: PlayerId;
   name: string;
   bot: boolean;
-  /** Bots only; normal when absent. */
   level?: BotLevel;
   userId?: string;
   deck: DeckList;
@@ -26,10 +25,8 @@ export interface RoomDeps {
   db: Db;
   store: CardStore;
   log: Logger;
-  /** Deliver to a user's live connection if any. */
   send(userId: string, msg: ServerMsg): void;
   isOnline(userId: string): boolean;
-  /** Lobby changed (game list / spectator count / turn). */
   onChange(room: GameRoom): void;
   onFinished(room: GameRoom, aborted: boolean): void;
 }
@@ -42,9 +39,7 @@ export interface RoomParams {
   tableId?: string;
   source: 'table' | 'queue' | 'challenge' | 'sim';
   simulated?: boolean;
-  /** Planechase / Archenemy (`archenemy` is a seat id). */
   variant?: { kind: GameVariant; archenemy?: string };
-  /** The decks were dealt at random, so a rematch deals new ones. */
   randomDecks?: boolean;
 }
 
@@ -59,9 +54,7 @@ export class GameRoom {
   readonly id: string;
   readonly format: FormatId;
   readonly rated: boolean;
-  /** Who a rated game counts for: the players who had an account when it started. Guests cost nothing to make, so they are no rated opponents. */
   private ratedPlayers: string[] = [];
-  /** Planechase / Archenemy, if this game plays one. */
   get variantKind(): GameVariant | undefined { return this.config?.variant?.kind; }
   readonly bracket: GameParamsBracket;
   readonly seats: RoomSeat[];
@@ -72,11 +65,10 @@ export class GameRoom {
   readonly startedAt = Date.now();
   readonly spectators = new Set<string>();
   readonly eliminated = new Set<PlayerId>();
-  /** Seats whose human left the game page for good (only possible once eliminated); they no longer count as playing. */
   readonly left = new Set<PlayerId>();
   private noHumansSince = 0;
   state: 'running' | 'finished' = 'running';
-  /** Password-protected table game: not listed, not spectatable. */
+  /** Password-protected table game */
   isPrivate = false;
   turn = 1;
   finishedAt = 0;
@@ -97,19 +89,13 @@ export class GameRoom {
   private clockTimer: NodeJS.Timeout | null = null;
   private tick: NodeJS.Timeout | null = null;
   private journal: Journal;
-  /** Set while a game brought back after a restart waits for the first player to return: no clock runs and no bot plays. */
   private pausedSince = 0;
-  /** Until then decisions get the rest of this time on top: people are still finding their way back. */
   private slackUntil = 0;
-  /** What to tell each player about the restart, until they have been told. */
   private resumeNote: { text: string; rewound: boolean; to: Set<PlayerId> } | null = null;
-  /** The server stopped while working on a bot's move: its next one is the plain default. */
   private plainBotMove = false;
   private botFailStreak = 0;
   private started = false;
-  /** Added to the engine's version so views keep counting up after an undo rebuilds the game from fewer inputs. */
   private vOff = 0;
-  /** The last few stretches of play taken back by undo, for card reports. */
   private undone: { at: number; inputs: RecordedInput[] }[] = [];
   private abortReason?: string;
   private lastUndoAsk: Record<PlayerId, number> = {};
@@ -138,18 +124,16 @@ export class GameRoom {
     return { bank: this.bank, left: [...this.left], ver: this.ver(), turn: this.turn, source: this.source, ...(this.tableId ? { tableId: this.tableId } : {}), ...(this.randomDecks ? { randomDecks: true } : {}) };
   }
 
-  /** Runs engine work so that a crash in it can be told from others at the next start (journal.ts). */
   private act<T>(kind: BusyKind, fn: () => T, input?: unknown): T {
     return this.journal.run(kind, () => this.game, fn, input);
   }
 
-  /** Builds the engine game, persists the games row. Throws on any problem (nothing is left half-created). */
   static create(deps: RoomDeps, params: RoomParams): GameRoom {
     const { adapter, db, cfg, store } = deps;
     const id = `g${randHex(5)}`;
     const ratedPlayers = params.seats.filter((s) => !s.bot && db.userById(s.userId!)?.registered).map((s) => s.userId!);
     const rated = params.rated && !params.simulated && params.seats.every((s) => !s.bot) && ratedPlayers.length >= 2;
-    const seed = randHex(16); // 128-bit, never sent to clients
+    const seed = randHex(16);
     const seatCfgs = params.seats.map((s) => {
       const { commanders, library } = adapter.resolveDeck(s.deck);
       return { id: s.id, name: s.name, commanders, library, bot: !!s.bot };
@@ -172,12 +156,11 @@ export class GameRoom {
     return room;
   }
 
-  /** Goes on with a game from before a restart. Call `start` next. */
   static resume(deps: RoomDeps, row: GameRow, config: GameConfig, live: LiveState, plan: ResumePlan, { game, cut }: Rebuilt): GameRoom {
     const { tookBack, crashed } = plan;
     const seats = (JSON.parse(row.seats) as StoredSeat[]).map((s): RoomSeat => ({
       id: s.id, name: s.name, bot: s.bot, level: s.level, preconId: s.preconId, deck: s.deck,
-      ...(s.bot ? {} : { userId: s.userId ?? s.id }), // a deleted account leaves its seat without one
+      ...(s.bot ? {} : { userId: s.userId ?? s.id }),
     }));
     const rated = !!row.rated && cut === null;
     const params: RoomParams = { format: row.format as FormatId, rated, bracket: row.bracket as RoomParams['bracket'], seats, tableId: live.tableId, source: live.source, randomDecks: live.randomDecks };
@@ -206,7 +189,6 @@ export class GameRoom {
   // ------------------------------------------------------------- lookups ----
   seatOf(userId: string): RoomSeat | undefined { return this.seats.find((s) => s.userId === userId); }
   humans(): RoomSeat[] { return this.seats.filter((s) => !s.bot); }
-  /** Is this seat out of the game (conceded, died, timed out)? Reads the engine, not the lazily-updated `eliminated` cache. */
   isOut(pid: PlayerId): boolean {
     if (this.eliminated.has(pid)) return true;
     try {
@@ -215,12 +197,10 @@ export class GameRoom {
     } catch { /* ignore */ }
     return false;
   }
-  /** Is this user still a participant (seated, in the game, has not left)? */
   isPlaying(userId: string): boolean {
     const seat = this.seatOf(userId);
     return !!seat && this.state === 'running' && !this.left.has(seat.id) && !this.isOut(seat.id);
   }
-  /** A conceded / eliminated human leaves the game and its table at once. Returns false when they are still playing. */
   leave(userId: string): boolean {
     const seat = this.seatOf(userId);
     if (!seat) return false;
@@ -231,10 +211,6 @@ export class GameRoom {
     this.checkAbandoned(true);
     return true;
   }
-  /**
-   * No human is playing any more (all conceded / eliminated / left, or all disconnected past the grace period): a game of bots only
-   * is not kept running. It ends unrated and drops out of the Live games list.
-   */
   checkAbandoned(now = false): void {
     if (this.state !== 'running' || this.simulated) return;
     const humans = this.humans();
@@ -243,12 +219,9 @@ export class GameRoom {
     const active = humans.filter((s) => !this.left.has(s.id) && !this.isOut(s.id));
     if (active.length > 0) {
       if (active.some((s) => this.connected[s.id])) { this.noHumansSince = 0; return; }
-      // everybody still in is offline: give them the grace period to come back
       if (!this.noHumansSince) this.noHumansSince = Date.now();
       if (!this.pausedSince && Date.now() - this.noHumansSince < this.deps.cfg.abandonGameMs) return;
     } else if (!now && humans.some((s) => !this.left.has(s.id) && this.connected[s.id])) {
-      // Everyone is out, but somebody out is still looking at the table ("You're out: Leave table / Keep watching"):
-      // the bots play on for the grace period (or until that player presses Leave), then the game ends.
       if (!this.noHumansSince) this.noHumansSince = Date.now();
       if (Date.now() - this.noHumansSince < this.deps.cfg.abandonGameMs) return;
     }
@@ -259,7 +232,7 @@ export class GameRoom {
   isAlive(pid: PlayerId): boolean { return this.state === 'running' && !this.eliminated.has(pid); }
 
   private turnVersion = -1;
-  /** Turn number for the Live games list: refreshed from the engine whenever its state changed (not only when views are pushed). */
+  /** Turn number for the Live games list */
   private liveTurn(): number {
     if (this.state === 'running') {
       try {
@@ -277,12 +250,10 @@ export class GameRoom {
     };
   }
 
-  /** Users who should receive `game:<id>` chat: seated humans still in the game. */
   gameChatAudience(): string[] {
     if (this.state !== 'running') return [];
     return this.humans().filter((s) => !this.eliminated.has(s.id)).map((s) => s.userId!);
   }
-  /** `spectate:<id>` chat: spectators + eliminated players (+ everyone seated once finished). */
   spectateChatAudience(): string[] {
     const out = new Set<string>(this.spectators);
     for (const s of this.humans()) if (this.state === 'finished' || this.eliminated.has(s.id)) out.add(s.userId!);
@@ -290,7 +261,6 @@ export class GameRoom {
   }
 
   // --------------------------------------------------------------- start ----
-  /** `table`: what the hub needs to set the table up again after a restart. */
   start(table?: unknown): void {
     if (this.started) return;
     this.started = true;
@@ -313,7 +283,6 @@ export class GameRoom {
     for (const s of this.humans()) if (!this.connected[s.id]) this.disconnectedSince[s.id] = Date.now();
   }
 
-  /** Tells a player who is back what the restart did to the game. Goes out before the first view. */
   private sendResumeNote(seat: RoomSeat): void {
     const n = this.resumeNote;
     if (!n || !this.connected[seat.id] || this.left.has(seat.id) || !n.to.delete(seat.id)) return;
@@ -342,7 +311,7 @@ export class GameRoom {
           break;
         case 'setStops': {
           const key = JSON.stringify(input.stops);
-          if (this.lastStops[pid] === key) return { ok: true }; // unchanged: ignore (no input-log entry, no version bump)
+          if (this.lastStops[pid] === key) return { ok: true };
           const t = Date.now();
           if (t - (this.lastStopsAt[pid] ?? 0) < this.deps.cfg.setStopsMinMs) return { ok: false, code: 'rate_limited', message: 'You are changing stops too fast.' };
           r = this.act('input', () => this.game.setStops(pid, input.stops), { ...input, player: pid });
@@ -365,7 +334,7 @@ export class GameRoom {
   }
 
   private stale(userId: string): InputOutcome {
-    this.sendView(userId); // let the client recover immediately
+    this.sendView(userId);
     return { ok: false, code: 'stale', message: 'Your view was out of date; the latest state has been sent.' };
   }
 
@@ -379,11 +348,6 @@ export class GameRoom {
   }
 
   // ---------------------------------------------------------------- undo ----
-  /**
-   * Undo requests (unrated games only). Rewinds to just before the requester's most recent action (a decision answer or
-   * a table-tool use), dropping it and everything after it, by rebuilding the engine game from the shortened input log.
-   * Every other human still in the game must allow it; bots always do. Stop settings sent after the cut are kept.
-   */
   undoAction(userId: string, action: 'request' | 'allow' | 'deny' | 'cancel'): InputOutcome {
     if (this.state !== 'running') return { ok: false, code: 'not_found', message: 'This game is over.' };
     const seat = this.seatOf(userId);
@@ -506,7 +470,6 @@ export class GameRoom {
     };
   }
 
-  /** Push per-viewer views if the engine version changed (or force). */
   private flush(force: boolean): void {
     if (this.state === 'finished' && !force) return;
     try {
@@ -530,7 +493,6 @@ export class GameRoom {
     }
   }
 
-  /** Re-send the current view (reconnect, stale input, spectate). */
   sendView(userId: string): void {
     try {
       const seat = this.seatOf(userId);
@@ -668,7 +630,6 @@ export class GameRoom {
     this.botTimer.unref?.();
   }
 
-  /** One bot decision. Returns false when the game ended/aborted. */
   private botMove(): boolean {
     if (this.state !== 'running') return false;
     const plain = this.plainBotMove;
@@ -691,7 +652,6 @@ export class GameRoom {
         this.deps.log.warn(`game ${this.id}: bot failed (${errMsg(e)}); using timeoutDefault`);
       }
       if (!ok) {
-        // The failed attempt may have partially changed state; the default is always safe to apply to whatever is pending now.
         const cur = this.game.pending();
         if (cur) {
           const r = this.act('bot', () => this.game.timeoutDefault());
@@ -707,10 +667,6 @@ export class GameRoom {
     return this.state === 'running';
   }
 
-  /**
-   * Socket-less run to completion for seeding/simulation (all seats bots). Returns 'finished' or 'discarded' (cap hit
-   * with a real engine; the game is stored as aborted so it never reaches stats).
-   */
   runSync(maxInputs: number, concedeAtCap: boolean): 'finished' | 'discarded' {
     let n = 0;
     try {
@@ -757,7 +713,7 @@ export class GameRoom {
     this.tick = null;
   }
 
-  /** Engine error / unrecoverable problem: game ends unrated, process keeps running. */
+  /** Engine error / unrecoverable problem */
   abort(reason: string): void {
     if (this.state === 'finished') return;
     this.deps.log.error(`game ${this.id} aborted: ${reason}`);
@@ -770,7 +726,7 @@ export class GameRoom {
     if (this.undo) { clearTimeout(this.undo.timer); this.undo = null; }
     this.stopTimers();
     this.settle();
-    this.flush(true); // final per-viewer views before gameOver (also when abandoned, so conceded players see their final state)
+    this.flush(true);
     this.state = 'finished';
     this.finishedAt = Date.now();
     let result: GameResult | null = null;
@@ -779,15 +735,13 @@ export class GameRoom {
     }
     if (!result) {
       result = { winner: null, placements: [this.seats.map((s) => s.id)], turns: this.turn, abandoned: true, reason: quiet ? 'Game ended: no players left; unrated' : 'Game aborted due to an internal error; unrated' };
-      if (!quiet) this.deps.log.error(`game ${this.id} abort details: ${reason ?? 'unknown'}`); // details stay in server logs only
+      if (!quiet) this.deps.log.error(`game ${this.id} abort details: ${reason ?? 'unknown'}`);
       aborted = true;
     }
     this.lastResult = result;
     let inputs = '[]';
     try { inputs = JSON.stringify(this.game.inputLog()); } catch { /* keep [] */ }
-    // Anti-farming: a rated game only counts once every player has had `ratedMinTurnsEach` turns. Shorter games are recorded
-    // unrated; if at least one full round was played the players who lost still take the loss (nobody gains), so quitting early
-    // is never a free escape from a lost game.
+    // Anti-farming
     const n = this.seats.length;
     const minTurns = n * this.deps.cfg.ratedMinTurnsEach;
     const fullRating = result.turns >= minTurns;
@@ -824,7 +778,7 @@ export class GameRoom {
     this.deps.onChange(this);
   }
 
-  /** Server shutdown: the game stays saved as running, and the next start goes on with it. */
+  /** Server shutdown */
   shutdown(): void {
     if (this.state === 'running') {
       this.settle();
@@ -834,7 +788,6 @@ export class GameRoom {
     this.stopTimers();
   }
 
-  /** Everything about the game right now for a card report. Works on a broken game too: whatever fails is left out. */
   reportState(userId: string): LiveReportState {
     const seat = this.seatOf(userId);
     const get = <T>(fn: () => T, fallback: T): T => { try { return fn(); } catch { return fallback; } };
@@ -848,21 +801,15 @@ export class GameRoom {
     };
   }
 
-  /** Test/diagnostic only. */
   get engineGame(): Game { return this.game; }
 }
 
 type GameParamsBracket = RoomParams['bracket'];
 
-/**
- * Can this stored game be replayed? A game that ended because no human was left (e.g. you conceded against bots) can too;
- * one stopped by an engine error, or that did not survive a restart, cannot (its input log may not replay).
- */
 export function replayable(row: Pick<GameRow, 'ended_at' | 'aborted' | 'result'>): boolean {
   return row.ended_at !== null && !!row.result && (!row.aborted || /no players left/i.test(row.result));
 }
 
-/** Rebuild the engine config of a stored game (for replays). */
 export function replayConfigFor(adapter: EngineAdapter, row: GameRow): GameConfig {
   const seats = JSON.parse(row.seats) as StoredSeat[];
   const extra = JSON.parse(row.config) as { randomizeFirst?: boolean; variant?: GameConfig['variant'] };

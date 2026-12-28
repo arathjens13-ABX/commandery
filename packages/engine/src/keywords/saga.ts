@@ -1,7 +1,4 @@
-// Sagas (CR 714): K:Chapter:<final>:<SVar for I>,<SVar for II>,... Each chapter is a triggered ability that fires when the
-// number of lore counters on the Saga reaches (or passes) that chapter number. The Saga enters with a lore counter and gets
-// another at the beginning of its controller's precombat main phase (turn-based action in turn.ts). The sacrifice is the
-// state-based action in sba.ts (704.5s).
+// CR 704.5s
 import type { ScriptAbility } from '@commandery/shared';
 import { registerKeyword } from '../registry.js';
 import { parseInlineScript } from '../characteristics.js';

@@ -1,4 +1,3 @@
-// Open tables, one per row, plus the live games anyone can watch.
 import { Fragment, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { FORMATS, type FormatId, type TableSummary } from '@commandery/shared';
@@ -38,7 +37,7 @@ export async function joinTable(t: TableSummary, take: () => ReturnType<ReturnTy
   return call({ t: 'joinTable', tableId: t.id, ...(list ? { deck: list } : {}), password, invite }).then((ok) => (ok && chooseFormat(t.format), ok));
 }
 
-/** One small picture per seat: the commander sitting there, or a dashed gap for a free seat. */
+/** One small picture per seat */
 function Seats({ commanders, total, label }: { commanders: string[][]; total: number; label: string }) {
   return (
     <span className="tr-seats" role="img" aria-label={label}>

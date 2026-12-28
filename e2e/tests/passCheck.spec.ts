@@ -1,10 +1,8 @@
-// Passing priority while you can still play a card asks once more: by click, by key and on a phone.
 import { expect, test, type Page } from './base';
 import { decision, mockArt, startPracticeGame, untilMyMain, watchErrors } from './helpers';
 
 const PASSED = /"kind":"action"/;
 const check = (page: Page) => decision(page).getByText('Pass without playing a card?');
-/** Longer than the time in which a second press counts as a double click. */
 const settle = (page: Page) => page.waitForTimeout(450);
 
 async function open(page: Page, query = 'f=priority&board=1'): Promise<void> {
@@ -43,7 +41,7 @@ for (const size of [{ width: 1366, height: 768 }, { width: 820, height: 1180 }, 
 for (const size of [{ width: 1366, height: 768 }, { width: 820, height: 1180 }, { width: 390, height: 844 }]) {
   test(`a notice never covers the choices at ${size.width}x${size.height}`, async ({ page }) => {
     await page.setViewportSize(size);
-    await page.route(/scryfall\.(com|io)/, (r) => r.abort()); // brings up the "card art could not be loaded" notice
+    await page.route(/scryfall\.(com|io)/, (r) => r.abort());
     await page.goto('/dev/fixtures?f=priority&board=1');
     await expect(page.locator('.toast').first()).toBeVisible({ timeout: 30_000 });
     const toast = (await page.locator('.toasts').boundingBox())!;
@@ -105,7 +103,6 @@ test('in a real game: the pass waits for the answer, and playing a card takes th
   const name = (await land.getAttribute('aria-label'))!;
   await land.click();
   await expect(check(page)).toHaveCount(0);
-  // on my board, or asking for a choice first (a creature type, pay life...)
   await expect(page.locator('.nx-seat-me .bzones').getByLabel(name).or(page.locator('.decision-title').filter({ hasText: name })).first()).toBeVisible();
   expect(errs).toEqual([]);
 });

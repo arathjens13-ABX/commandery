@@ -1,4 +1,3 @@
-// Bot heuristics (batch 3): safe attacks, sensible blocks, holding counterspells for something worth countering.
 import { describe, it, expect } from 'vitest';
 import type { PlayerId, ObjectId } from '@commandery/shared';
 import type { GameImpl } from '../src/game.js';
@@ -30,7 +29,6 @@ describe('bot combat', () => {
     const giant = idOf(game, 'Hill Giant', opp);
     const wall = idOf(game, 'Wall of Stone', me);
     const elves = idOf(game, 'Llanowar Elves', me);
-    // move to the opponent's turn; force their attack, then let my bot block
     let blocks: { blocker: string; attacker: string }[] = [];
     botUntil(game, (gm) => gm.g.s.activePlayer === opp);
     drive(game, (p, gm) => {

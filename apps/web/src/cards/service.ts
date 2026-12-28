@@ -1,4 +1,4 @@
-// CardService: talks to the search Web Worker (or an in-process index when Workers are unavailable).
+// CardService
 import type { ClientCard } from '@commandery/shared';
 import { CardIndex, type SearchQuery, type SearchResult } from './search';
 
@@ -7,7 +7,6 @@ export interface CardService {
   search(q: Partial<SearchQuery>): Promise<SearchResult>;
   byNames(names: string[]): Promise<(ClientCard | null)[]>;
   byIds(ids: string[]): Promise<(ClientCard | null)[]>;
-  /** "Did you mean" candidates for each (unknown) name. */
   suggest(names: string[], limit?: number): Promise<string[][]>;
 }
 
@@ -61,7 +60,6 @@ class WorkerService implements CardService {
   }
 }
 
-/** In-process service over a fixed card list (tests, no-Worker fallback, dev harness). */
 export class LocalService implements CardService {
   index: CardIndex;
   ready: Promise<{ count: number; source: string }>;

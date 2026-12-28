@@ -1,4 +1,3 @@
-// Hardening pass (Dec 2026): abilities found broken in bot games and the card probe (src/tools/probe.ts).
 import { describe, it, expect } from 'vitest';
 import type { PlayerId, ObjectId, CardDef } from '@commandery/shared';
 import { createGame } from '../src/game.js';
@@ -101,7 +100,6 @@ describe('Siege cards: the chosen mode (Khans or Dragons) works', () => {
     const { game, me, opp } = setup(['Swamp', 'Swamp', 'Swamp', 'Swamp', 'Swamp'], ['Palace Siege']);
     castByName(game, 'Palace Siege', (d) => (d.kind === 'chooseOption' && d.purpose === 'mode' ? { kind: 'options', ids: ['Dragons'] } : undefined));
     const lifeMe = game.g.player(me).life, lifeOpp = game.g.player(opp).life;
-    // to my next upkeep: the trigger resolves
     drive(game, (p, gm) => (gm.g.s.turn >= 3 && gm.g.s.step === 'main1' ? 'stop' : p.decision.kind === 'priority' ? undefined : botRespond(gm, p.player as PlayerId)));
     expect(game.g.player(me).life).toBe(lifeMe + 2);
     expect(game.g.player(opp).life).toBeLessThanOrEqual(lifeOpp - 2);
@@ -128,7 +126,7 @@ describe('land searches', () => {
     const { game, me } = setup(['Forest', 'Forest', 'Forest'], ['Cultivate']);
     const mins: number[] = [];
     castByName(game, 'Cultivate', (d) => { if (d.kind === 'chooseCards') { mins.push(d.min); return { kind: 'cards', cards: d.from.slice(0, d.max) }; } return undefined; });
-    expect(mins[0]).toBe(0); // the search itself may fail to find
+    expect(mins[0]).toBe(0);
     expect(mins.slice(1).every((m) => m === 1)).toBe(true);
     void me;
   });
@@ -183,7 +181,7 @@ describe('Play: cast a card during resolution', () => {
     const { game, opp } = setup(['Island', 'Mountain', 'Island', 'Mountain', 'Island', 'Mountain'], ['Epic Experiment'], [], 'Lightning Bolt');
     const life = game.g.player(opp).life;
     castByName(game, 'Epic Experiment', (d) => (d.kind === 'chooseNumber' && d.purpose === 'x' ? { kind: 'number', value: 4 } : undefined));
-    // top 4 alternate Swamp / Lightning Bolt: two bolts cast for free; aimed by the bot at the opponent (or a creature)
+    // Lightning Bolt
     if (game.g.player(opp).life >= life) console.log(game.g.s.log.slice(-15).map((l) => l.text).join('\n'));
     expect(game.g.player(opp).life).toBeLessThan(life);
     expect(game.g.manualReasons.length).toBe(0);

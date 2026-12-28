@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { defineCard } from './fixtures/cards.js';
 import { newGame, put, advanceTo, castSpell, pass, pend, resolveStack, namesIn } from './helpers.js';
 
-// Real Forge script for Carnage Tyrant (can't be countered via R:Event$ Counter | Layer$ CantHappen)
+// Carnage Tyrant
 defineCard(`Name:Carnage Tyrant
 ManaCost:4 G G
 Types:Creature Dinosaur

@@ -1,9 +1,8 @@
-// Mana and tap symbols in game text are drawn, never shown as {G}{G}. They are part of the page, so nothing outside can block them.
 import { expect, test, type Page } from './base';
 import { mockArt, startPracticeGame, untilMyMain, watchErrors } from './helpers';
 
 const CODES = /\{(?:\d+|[WUBRGCSXTQEP]|[WUBRG\d]+\/[WUBRGP])\}/;
-/** Everything a player can read or hover: text plus tooltips and screen-reader names. */
+/** Everything a player can read or hover */
 const readable = (page: Page) =>
   page.locator('body').evaluate((b) => [(b as HTMLElement).innerText, ...[...b.querySelectorAll('[title],[aria-label]')].flatMap((e) => [e.getAttribute('title') ?? '', e.getAttribute('aria-label') ?? ''])].join('\n'));
 

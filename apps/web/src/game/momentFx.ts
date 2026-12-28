@@ -1,7 +1,3 @@
-// The big moments, animated (detected in moments.ts, played from BoardMotion's layout effect): a commander arrives
-// in gold, a countered spell gets stamped and shatters off the stack, drawn cards stream from library to hand and
-// milled cards tumble into the graveyard, tokens pop in one after another, equipment clanks onto its creature,
-// transforming cards flip over, and a knocked-out player's seat cracks and goes grey with why they're out.
 import type { GameView, ObjectId, PlayerId } from '@commandery/shared';
 import { knockoutWords, type Moments } from './moments';
 import { playSpells } from './spellFx';
@@ -57,7 +53,6 @@ export function sparks(layer: HTMLElement, at: { x: number; y: number }, n: numb
     s.animate([{ transform: 'none', opacity: 1 }, { transform: `translate(${Math.cos(an) * d}px, ${Math.sin(an) * d}px) scale(.3)`, opacity: 0 }], { duration: 420 + Math.random() * 200, delay, easing: 'cubic-bezier(.1,.8,.3,1)', fill: 'backwards' }).finished.then(gone(s), gone(s));
   }
 }
-/** A card back or face flying from one box to another, with a turn and an arc. */
 function fly(layer: HTMLElement, cls: string, inner: string, from: Rect, to: Rect, delay: number, ms: number, spin: number, onLand?: () => void): void {
   const a = mid(from);
   const b = mid(to);
@@ -79,7 +74,6 @@ function fly(layer: HTMLElement, cls: string, inner: string, from: Rect, to: Rec
 export interface MomentCtx {
   view: GameView;
   prev: GameView;
-  /** Where things were a moment ago: battlefield tiles by id, stack items under `stack:<id>`. */
   old: Map<string, Rect>;
   quake(amt: number, color?: string): void;
   seatColor(pid: PlayerId): string;
@@ -89,14 +83,13 @@ export function playMoments(L: HTMLElement, m: Moments, ctx: MomentCtx): void {
   const { view, prev, old } = ctx;
   const you = view.you;
 
-  // 1) a commander arrives: it lands big in gold, with rays and its name
   m.commanders.slice(0, 4).forEach((id, i) => {
     const el = tileEl(id);
     const r = rectOf(el);
     if (!el || !r) return;
     const o = view.objects[id]!;
     const color = ctx.seatColor(o.controller);
-    const delay = 420 + i * 200; // after the card's flight from the stack lands
+    const delay = 420 + i * 200;
     el.animate(
       [
         { scale: '1', filter: 'none' },
@@ -120,7 +113,6 @@ export function playMoments(L: HTMLElement, m: Moments, ctx: MomentCtx): void {
     setTimeout(() => ctx.quake(o.controller === you ? 7 : 5, '#ffd166'), delay + 280);
   });
 
-  // 2) countered: the spell on the stack is stamped COUNTERED, cracks, and drops into its owner's graveyard
   m.countered.slice(0, 4).forEach((c, i) => {
     const r = old.get(`stack:${c.stackId}`) ?? rectOf(document.querySelector('.nx-stack, .wt-stack'));
     if (!r) return;
@@ -157,7 +149,6 @@ export function playMoments(L: HTMLElement, m: Moments, ctx: MomentCtx): void {
     stamp.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 300, delay: delay + 1050, fill: 'forwards' });
   });
 
-  // 3) draws: card backs stream from the library to the hand; a big draw says how many
   for (const d of m.draws) {
     const from = rectOf(pile(d.player, 'lib', you));
     const handEl = pile(d.player, 'hand', you);
@@ -174,7 +165,6 @@ export function playMoments(L: HTMLElement, m: Moments, ctx: MomentCtx): void {
     }
   }
 
-  // 4) mills: the cards peel off the library, turn face up and tumble into the graveyard
   for (const ml of m.mills) {
     const from = rectOf(pile(ml.player, 'lib', you));
     const gyEl = pile(ml.player, 'gy', you);
@@ -194,7 +184,6 @@ export function playMoments(L: HTMLElement, m: Moments, ctx: MomentCtx): void {
     }
   }
 
-  // 5) tokens: each pops in after the one before, with a little burst
   const tiles = [...new Set(m.tokens.map(tileEl).filter((e): e is HTMLElement => !!e))].slice(0, 30);
   const step = Math.min(110, 1100 / Math.max(1, tiles.length));
   tiles.forEach((el, i) => {
@@ -207,7 +196,6 @@ export function playMoments(L: HTMLElement, m: Moments, ctx: MomentCtx): void {
     }
   });
 
-  // 6) equipment and auras: they swing onto their creature with a clank
   m.attached.slice(0, 8).forEach((a, i) => {
     const host = tileEl(a.to);
     const r = rectOf(host);
@@ -219,7 +207,6 @@ export function playMoments(L: HTMLElement, m: Moments, ctx: MomentCtx): void {
     sparks(L, at, 9, '#ffe9a8', Math.max(r.w, r.h) * 0.6, delay);
   });
 
-  // 7) transform: the card flips over to its other face
   for (const id of m.flipped.slice(0, 10)) {
     const el = tileEl(id);
     if (!el) continue;
@@ -228,7 +215,6 @@ export function playMoments(L: HTMLElement, m: Moments, ctx: MomentCtx): void {
     if (r) ring(L, mid(r), Math.max(r.w, r.h) * 1.8, '#c9a8ff', 600, 280);
   }
 
-  // 8) knocked out: the seat cracks, drains to grey, and says why
   for (const k of m.knockouts) {
     const s = seat(k.player);
     const r = rectOf(s);
@@ -239,7 +225,6 @@ export function playMoments(L: HTMLElement, m: Moments, ctx: MomentCtx): void {
     crack.style.width = `${r.w}px`;
     crack.style.height = `${r.h}px`;
     crack.animate([{ opacity: 0 }, { opacity: 1, offset: 0.1 }, { opacity: 1, offset: 0.8 }, { opacity: 0 }], { duration: 3200, easing: 'ease-out' }).finished.then(gone(crack), gone(crack));
-    // a dark sheet over the seat rather than a filter on it: repainting a whole board through a filter stalls Safari
     const dim = bit(L, 'mo-seatdim', r.x, r.y);
     dim.style.width = `${r.w}px`;
     dim.style.height = `${r.h}px`;
@@ -252,7 +237,6 @@ export function playMoments(L: HTMLElement, m: Moments, ctx: MomentCtx): void {
     sparks(L, c, 16, color, Math.min(220, r.w * 0.4));
     ctx.quake(12, color);
   }
-  // 9) spells and abilities that resolved: what they do flies from the stack to each target
   playSpells(L, m.resolved, ctx);
   void prev;
 }

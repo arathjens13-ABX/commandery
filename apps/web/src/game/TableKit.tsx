@@ -1,6 +1,4 @@
-// Table kit: the hands-on tools in one panel (library actions, dice and coin, quick tokens, board tools),
-// plus the menu behind your library pile. Every action goes through the engine's manual ops, so it is logged
-// for everyone and follows the same rules as the context menus (priority, rated-game limits).
+// Table kit
 import { useState } from 'react';
 import type { ManualOp } from '@commandery/shared';
 import { askNumber, askText, type MenuItem } from '../components/Dialogs';
@@ -14,7 +12,6 @@ import { useGame } from './ctx';
 import { TokenPicker } from './ManualTools';
 import { RATED_WHY } from './manualRules';
 
-/** Tokens most decks make, in the order players reach for them. Ids are token scripts from tokens.client.json. */
 export const QUICK_TOKENS: { id: string; label: string }[] = [
   { id: 'c_a_treasure_sac', label: 'Treasure' },
   { id: 'c_a_clue_draw', label: 'Clue' },
@@ -48,7 +45,6 @@ export function rememberToken(id: string): string[] {
   return next;
 }
 
-/** Library actions, for the library pile's menu and the kit. */
 export function libraryItems(g: Pick<GameCtxValue, 'can' | 'manual'>): MenuItem[] {
   const it = (label: string, op: ManualOp['op'], run: () => void | Promise<void>, title?: string): MenuItem => {
     const r = g.can(op);
@@ -184,7 +180,6 @@ export function TableKit() {
 }
 
 // ------------------------------------------------------------------ hotkeys ----
-/** Table hotkeys, pure so they can be tested: which action a key means. Letters only, no modifiers, not while typing. */
 export type TableKey = 'draw' | 'tap' | 'untapAll' | 'graveyard' | 'exile' | 'report';
 export function mapTableKey(e: { key: string; ctrlKey?: boolean; metaKey?: boolean; altKey?: boolean }, typing: boolean): TableKey | null {
   if (typing || e.ctrlKey || e.metaKey || e.altKey) return null;

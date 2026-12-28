@@ -15,7 +15,7 @@ for (const [api, script] of Object.entries(MAP)) {
       if (!td) throw new EngineUnsupported(`missing token ${script}`);
       const n = num(ctx, ab, 'Num', num(ctx, ab, 'Amount', 1));
       for (const p of playersOf(ctx, ab, 'You')) {
-        // "... for each opponent who investigated this way" (Will the Wise)
+        // Will the Wise
         if (ab.params.RememberInvestigatingPlayers === 'True' && !ctx.remembered.includes('p:' + p)) ctx.remembered.push('p:' + p);
         let made = 0;
         for (const { sc, n: k, ctrl, copy, like } of yield* tokenPlan(ctx.g, p, script, n)) {

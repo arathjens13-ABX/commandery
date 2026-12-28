@@ -1,8 +1,3 @@
-// ALL engine access goes through this file. The rest of the server only sees `EngineAdapter`.
-//
-// Selection: env ENGINE=mock forces the mock; otherwise the real engine (@commandery/engine) is tried
-// (dev under tsx: packages/engine/src/index.ts, prod: the package's dist) and we fall back to the mock
-// (packages/engine/src/mock.ts) if it can't be loaded. The chosen engine is logged.
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -18,10 +13,8 @@ export interface EngineAdapter {
   readonly cards: CardDatabase;
   createGame(config: GameConfig): Game;
   botRespond(game: Game, player: PlayerId, level?: BotLevel): DecisionResponse;
-  /** Real engine only (or the mock's own deterministic replay). May be absent. */
   replayGame?(config: GameConfig, inputs: RecordedInput[]): Game;
   validateDeck(deck: DeckList): DeckValidation;
-  /** Resolve a validated deck into engine card definitions. Throws on unknown cards. */
   resolveDeck(deck: DeckList): { commanders: CardDef[]; library: CardDef[] };
 }
 
@@ -80,7 +73,6 @@ async function importMock(): Promise<MockModule> {
   throw new Error(`Cannot load the mock engine (${errors.join('; ') || 'files not found'})`);
 }
 
-/** Apply one recorded input through the public Game API (used for replay stepping). */
 export function applyRecorded(game: Game, inp: RecordedInput): InputResult {
   switch (inp.type) {
     case 'respond': return game.respond(inp.player, inp.decisionId, inp.response);

@@ -1,9 +1,3 @@
-// A short fingerprint of the game state. The server stores one with every input; when it rebuilds a game from its inputs after a
-// restart, a different fingerprint shows the exact input from which the (since updated) engine plays the game differently.
-//
-// It covers what decides how the game goes on: random numbers, zones, life, counters. Texts, the log and the version are left out, so
-// an update that only rewords something does not count as a change. Change VERSION when this list changes: fingerprints of different
-// versions are not comparable.
 import type { GameState } from './state.js';
 
 const VERSION = 1;

@@ -3,7 +3,6 @@ import type { TrigCtx } from '../registry.js';
 import type { GameEvent, StackItem } from '../state.js';
 import type { PlayerId } from '@commandery/shared';
 import type { ObjectId } from '@commandery/shared';
-// Smaller trigger modes sharing the same matcher shape.
 import { registerTrigger } from '../registry.js';
 import { validCard, validPlayer } from './common.js';
 import { matchesFilter } from '../filters.js';
@@ -11,14 +10,12 @@ import { trigFc } from './common.js';
 import { spellSaMatches } from './spellCast.js';
 
 registerTrigger('Sacrificed', { handledParams: ['ValidCard', 'ValidPlayer', 'WhileKeyword'], events: ['Sacrificed'], matches(tc, ev) {
-  // "When you sacrifice CARDNAME while casting a spell with emerge" (Foul Emissary)
+  // Foul Emissary
   if (tc.trig.params.WhileKeyword && !(tc.trig.params.WhileKeyword === 'Spell.withEmerge' && ev.extra?.emerge)) return false;
   return validCard(tc, ev) && validPlayer(tc, ev, 'ValidPlayer', ev.player); } });
-// "When a spell or ability an opponent controls causes you to discard it" (ValidCause$ SpellAbility.OppCtrl): this was ignored
 const causedByOpponent = (tc: TrigCtx, ev: GameEvent): boolean => tc.trig.params.ValidCause !== 'SpellAbility.OppCtrl'
   || (!ev.extra?.asCost && !!tc.g.resolvingCtrl && !!ev.player && tc.g.opponents(ev.player).includes(tc.g.resolvingCtrl as PlayerId));
 registerTrigger('Discarded', { handledParams: ['ValidCard', 'ValidPlayer', 'ValidCause'], events: ['Discarded'], matches(tc, ev) { return validCard(tc, ev) && validPlayer(tc, ev, 'ValidPlayer', ev.player) && causedByOpponent(tc, ev); } });
-// "Whenever you discard one or more cards": once per batch; ValidCard keeps only matching cards and TriggerCount$Amount counts them
 registerTrigger('DiscardedAll', {
   handledParams: ['ValidCard', 'ValidPlayer', 'ValidCause'],
   events: ['DiscardedAll'],
@@ -33,7 +30,6 @@ registerTrigger('DiscardedAll', {
     return true;
   },
 });
-// "Whenever you scry / surveil": once per scry; ToBottom$ only when cards went to the bottom (amount = that many)
 registerTrigger('Scry', {
   handledParams: ['ValidPlayer', 'ToBottom'],
   events: ['Scry'],
@@ -44,7 +40,7 @@ registerTrigger('Surveil', {
   events: ['Surveil'],
   matches(tc, ev) { return validPlayer(tc, ev, 'ValidPlayer', ev.player); },
 });
-// "Whenever you commit a crime" (700.13): emitted by announceTargets
+// CR 700.13
 registerTrigger('CommitCrime', {
   handledParams: ['ValidPlayer'],
   events: ['CommitCrime'],
@@ -60,20 +56,18 @@ registerTrigger('CounterAdded', {
   handledParams: ['ValidCard', 'CounterType', 'ValidPlayer', 'ChapterNum', 'LastChapter', 'CounterAmount', 'ValidSource'],
   events: ['CounterAdded'],
   matches(tc, ev) {
-    // "Whenever you put a counter on ..." (ValidSource$ You): counters an opponent puts there do not count
     if (tc.trig.params.ValidSource === 'You' && ev.extra?.placer !== tc.controller) return false;
     const t = tc.trig.params.CounterType;
     if (t && (ev.extra?.counter as string | undefined) !== t) return false;
     const ch = tc.trig.params.ChapterNum;
     if (ch !== undefined) {
-      // Saga chapter: lore counters went from below the chapter number to at least that number (714.2b)
+      // CR 714.2b
       const n = parseInt(ch, 10);
       const before = (ev.extra?.old as number | undefined) ?? 0;
       const after = (ev.extra?.new as number | undefined) ?? before + (ev.amount ?? 0);
       if (!(before < n && after >= n)) return false;
     }
     if (tc.trig.params.ValidPlayer) { if (!validPlayer(tc, ev, 'ValidPlayer', ev.player)) return false; }
-    // "when the fourth time counter is put on it" (CounterAmount$ EQ4): the count reached exactly that number with this event
     const ca = tc.trig.params.CounterAmount ? /^EQ(\d+)$/.exec(tc.trig.params.CounterAmount) : null;
     if (tc.trig.params.CounterAmount) {
       if (!ca) return false;
@@ -85,14 +79,12 @@ registerTrigger('CounterAdded', {
     return validCard(tc, ev);
   },
 });
-// Attacker$ True/False: "becomes tapped, if it isn't being declared as an attacker" (Verity Circle, Rhoda)
+// Attacker$ True/False: Verity Circle, Rhoda, Geist Avenger
 registerTrigger('Taps', { handledParams: ['ValidCard', 'Attacker', 'ValidPlayer', 'Teamwork'], events: ['Taps'], matches(tc, ev) {
-  // "Whenever you tap a creature an opponent controls": by your spell or ability, not their own attack or cost
   if (tc.trig.params.ValidPlayer === 'You' && tc.g.resolvingCtrl !== tc.controller) return false;
   if (tc.trig.params.Teamwork === 'True' && !ev.extra?.teamwork) return false;
   const a = tc.trig.params.Attacker; if (a && (a === 'True') !== !!ev.extra?.attacker) return false; return validCard(tc, ev); } });
-// Phase$ Untap: "becomes untapped during your untap step" (The Ninth Doctor)
-// "Whenever equipped creature mentors a creature": the card is the one mentored, the source the mentor
+// Phase$ Untap: The Ninth Doctor
 registerTrigger('Mentored', { handledParams: ['ValidSource', 'ValidCard'], events: ['Mentored'], matches(tc, ev) { return validCard(tc, ev, 'ValidSource', ev.source ? tc.g.obj(ev.source) : undefined) && validCard(tc, ev); } });
 registerTrigger('Untaps', { handledParams: ['ValidCard', 'Phase'], events: ['Untaps'], matches(tc, ev) { return stepMatches(tc.trig.params.Phase, tc.g.s.step) && validCard(tc, ev); } });
 registerTrigger('AbilityResolves', {
@@ -113,12 +105,11 @@ registerTrigger('TapsForMana', {
   events: ['TapsForMana'],
   matches(tc, ev) {
     if (!validCard(tc, ev)) return false;
-    // "Whenever you tap a land for mana" (Mirari's Wake, Zendikar Resurgent): only the activating player
+    // Mirari's Wake, Zendikar Resurgent
     if (tc.trig.params.Activator && !validPlayer(tc, ev, 'Activator', ev.player)) return false;
     const want = tc.trig.params.Produced;
     if (want) {
       const prod = (ev.extra?.produced as string[] | undefined) ?? [];
-      // "Produced$ G" (tapped for {G}); "Produced$ Any"-style words accept any mana
       if (/^[WUBRGC]$/.test(want.trim()) && !prod.includes(want.trim())) return false;
       if (want === 'ChosenColor' && !(tc.source.chosen.color && prod.includes(tc.source.chosen.color))) return false;
       if (!prod.length) return false;
@@ -126,8 +117,7 @@ registerTrigger('TapsForMana', {
     return true;
   },
 });
-// "Whenever a land's ability causes you to add one or more mana of the chosen color" (Caged Sun): lands make mana with mana
-// abilities, so this is read from the same event as TapsForMana; the "!ManaAbility" half matches nothing
+// Caged Sun
 registerTrigger('ManaAdded', {
   handledParams: ['ValidSource', 'ValidSA', 'Produced', 'Player', 'Static'],
   events: ['TapsForMana'],
@@ -143,7 +133,7 @@ registerTrigger('ManaAdded', {
 });
 registerTrigger('LandPlayed', { handledParams: ['ValidCard', 'ValidPlayer', 'ValidSA', 'NotFirstLand'], events: ['LandPlayed'], matches(tc, ev) { if (tc.trig.params.NotFirstLand === 'True' && (tc.g.player(ev.player!).landsPlayed ?? 0) < 2) return false; return validCard(tc, ev) && validPlayer(tc, ev, 'ValidPlayer', ev.player) && (!tc.trig.params.ValidSA || spellSaMatches(tc, ev, tc.trig.params.ValidSA)); } });
 registerTrigger('RingTemptsYou', { handledParams: ['ValidCard', 'ValidPlayer'], events: ['RingTemptsYou'], matches(tc, ev) { return validCard(tc, ev) && validPlayer(tc, ev, 'ValidPlayer', ev.player); } });
-// "Whenever you win a coin flip" (Krark's Thumb, Toothy and Zndrsplt): only called flips have a winner
+// Krark's Thumb, Toothy and Zndrsplt
 registerTrigger('FlippedCoin', {
   handledParams: ['ValidPlayer', 'ValidResult'],
   events: ['FlippedCoin'],
@@ -158,7 +148,6 @@ registerTrigger('MadnessExiled', { handledParams: ['ValidCard'], events: ['Madne
 registerTrigger('Transformed', { handledParams: ['ValidCard'], events: ['Transformed'], matches(tc, ev) { return validCard(tc, ev); } });
 registerTrigger('BecomeMonstrous', { handledParams: ['ValidCard'], events: ['BecomeMonstrous'], matches(tc, ev) { return validCard(tc, ev); } });
 registerTrigger('TurnFaceUp', { handledParams: ['ValidCard'], events: ['TurnFaceUp'], matches(tc, ev) { return validCard(tc, ev); } });
-/** One alternative of BecomesTarget's ValidSource$: what is doing the targeting ("Spell.Aura", "SpellAbility.OppCtrl", "Ability.Land+YouCtrl"). */
 function targetedBy(tc: TrigCtx, ev: GameEvent, alt: string, item: StackItem | undefined): boolean {
   const [head, ...props] = alt.split(/[.+]/);
   const spell = item?.kind === 'spell';
@@ -171,7 +160,7 @@ function targetedBy(tc: TrigCtx, ev: GameEvent, alt: string, item: StackItem | u
   return props.every((pr) => {
     if (pr === 'OppCtrl') return ev.player !== tc.controller;
     if (pr === 'YouCtrl') return ev.player === tc.controller;
-    // "the target of a backup ability" (Mirror-Shield Hoplite)
+    // Mirror-Shield Hoplite
     if (pr === 'Backup') return item?.ability.params.OfKeyword === 'Backup';
     if (pr.startsWith('numTargets')) return true; // judged by the ability itself
     return !!src && matchesFilter(fc, `Card.${pr}`, src);
@@ -222,7 +211,7 @@ registerTrigger('BecomesTargetOnce', {
     return true;
   },
 });
-// Rooms (709.5): "When you unlock this door" (ThisDoor$: only the door the trigger is printed on) and "whenever you fully unlock a Room"
+// CR 709.5
 registerTrigger('UnlockDoor', {
   handledParams: ['ValidPlayer', 'ValidCard', 'ThisDoor'],
   events: ['UnlockDoor'],
@@ -259,13 +248,12 @@ registerTrigger('DamagePreventedOnce', {
   },
 });
 
-// "Whenever day becomes night or night becomes day" (Brimstone Vandal, Celestus Sanctifier)
+// Brimstone Vandal, Celestus Sanctifier
 registerTrigger('DayTimeChanges', {
   handledParams: [],
   events: ['DayTimeChanges'],
   matches() { return true; },
 });
-// "Whenever an Aura becomes attached to CARDNAME" / "Whenever CARDNAME becomes attached to a creature": ev.card = attachment, ev.target = host
 registerTrigger('Attached', {
   handledParams: ['ValidSource', 'ValidTarget'],
   events: ['Attached'],
@@ -282,7 +270,7 @@ registerTrigger('Attached', {
   },
 });
 
-// "Whenever a spell or ability you control counters a spell" (Baral, Lullmage Mentor): ev.player = the controller of the countering ability
+// Baral, Chief of Compliance, Lullmage Mentor
 registerTrigger('Countered', {
   handledParams: ['ValidCause', 'ValidSA', 'ValidCard'],
   events: ['Countered'],
@@ -295,7 +283,7 @@ registerTrigger('Countered', {
     return validCard(tc, ev);
   },
 });
-// "Whenever CARDNAME's cumulative upkeep is paid" (Balduvian Fallen, Heart of Bogardan)
+// Balduvian Fallen, Heart of Bogardan
 registerTrigger('PayCumulativeUpkeep', {
   handledParams: ['ValidCard', 'Paid'],
   events: ['PayCumulativeUpkeep'],
@@ -306,9 +294,9 @@ registerTrigger('PayCumulativeUpkeep', {
   },
 });
 
-// "Whenever CARDNAME evolves" (Watchful Radstag): emitted by Evolve's resolution (keywords/mechanics.ts EvolvedEvent)
+// Watchful Radstag
 registerTrigger('Evolved', { handledParams: ['ValidCard'], events: ['Evolved'], matches(tc, ev) { return validCard(tc, ev); } });
-// "Whenever a creature is exiled from the battlefield" (Soulherder): any ChangesZone into exile
+// Soulherder
 registerTrigger('Exiled', {
   handledParams: ['ValidCard', 'Origin', 'ValidCause'],
   events: ['ChangesZone'],
@@ -319,14 +307,13 @@ registerTrigger('Exiled', {
     return validCard(tc, ev);
   },
 });
-// "Whenever you seek one or more cards" (Alchemy): once per seek
 registerTrigger('SeekAll', {
   handledParams: ['ValidPlayer'],
   events: ['Seek'],
   matches(tc, ev) { return validPlayer(tc, ev, 'ValidPlayer', ev.player); },
 });
 
-// "Whenever CARDNAME becomes unattached from a permanent" (Grafted Exoskeleton). TriggeredObject is the permanent.
+// Grafted Exoskeleton
 registerTrigger('Unattached', {
   handledParams: ['ValidAttachment', 'ValidObject'],
   events: ['Unattached'],
@@ -340,7 +327,7 @@ registerTrigger('Unattached', {
   },
 });
 
-// "Whenever a creature an opponent controls is dealt excess noncombat damage" (Fall of Cair Andros); TriggerCount$Amount is the excess
+// Fall of Cair Andros
 registerTrigger('ExcessDamage', {
   handledParams: ['ValidTarget', 'CombatDamage'],
   events: ['ExcessDamage'],
@@ -352,5 +339,5 @@ registerTrigger('ExcessDamage', {
   },
 });
 
-// "Whenever one or more creatures block" (Tide of War): combat.ts, once per combat
+// Tide of War
 registerTrigger('BlockersDeclared', { handledParams: [], events: ['BlockersDeclared'], matches: () => true });

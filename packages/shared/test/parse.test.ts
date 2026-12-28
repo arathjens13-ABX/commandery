@@ -10,7 +10,6 @@ describe('parseDeckText: section headers', () => {
     expect(r.deck.commanders).toEqual(["Atraxa, Praetors' Voice"]);
     expect(r.commanderSource).toBe('header');
     expect(names(FMTS.archidekt_headers!)).toEqual(['Sol Ring', 'Arcane Signet', 'Swords to Plowshares', 'Command Tower']);
-    // [Ramp,Maybeboard] -> ignored, not in the 99
     expect(r.ignored.map((i) => [i.name, i.section])).toEqual([['Cultivate', 'maybeboard']]);
     expect(r.categories[normalizeName('Sol Ring')]).toBe('Ramp');
     expect(r.categories[normalizeName('Command Tower')]).toBe('Land');

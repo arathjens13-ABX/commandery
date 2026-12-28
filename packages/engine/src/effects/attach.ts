@@ -11,9 +11,7 @@ import type { GameObject } from '../state.js';
 import { chooseCards, chooserOf } from './util.js';
 import { filterCtxFor, matchesFilter } from '../filters.js';
 
-// Forge semantics: `Object$` is the attachment (default Self), `Defined$` is the host it goes onto; with neither
-// `Defined$` nor `Object$`, the targeted object is the host ("Self | Targeted | Equipment" = attach the targeted
-// Equipment to Self; " | | Creature.YouCtrl" = attach Self to the targeted creature).
+// Forge semantics
 registerEffect('Attach', {
   handledParams: ['Defined', 'ValidTgts', 'Object', 'AILogic', 'Equip', 'Choices', 'ChoiceTitle', 'Optional', 'RememberAttached', 'Move', 'PlayerChoices', 'Chooser'],
   *resolve(ctx, ab) {
@@ -22,7 +20,6 @@ registerEffect('Attach', {
     const targeted = ctx.targets.map((t) => (t.kind === 'object' ? g.obj(t.id) : undefined)).filter((o): o is GameObject => !!o);
     let attachments: GameObject[];
     let hosts: GameObject[];
-    // "attach it to a player" (curses): the host is a player, held in attachedTo like a cast curse
     if (p.PlayerChoices) {
       const me = ctx.controller;
       const players = g.alivePlayers().map((x) => x.id).filter((id) => p.PlayerChoices!.includes('Opponent') ? g.opponents(me).includes(id) : true);
@@ -35,8 +32,7 @@ registerEffect('Attach', {
       g.log(`${g.r(att[0]!)} is attached to ${g.pn(to as never)}.`);
       return;
     }
-    // Choices$: chosen as it resolves. With Object$ the choice is the host ("attach it to a creature you control");
-    // otherwise the choice is the attachment and Defined$ the host ("attach an Equipment you control to it").
+    // Choices$
     if (p.Choices) {
       const fc = filterCtxFor(g, ctx.controller, ctx.source ?? ctx.sourceLki?.obj, ctx.svars); fc.event = ctx.event;
       fc.remembered = ctx.remembered; fc.imprinted ??= ctx.imprinted; fc.targets = ctx.targets; fc.event = ctx.event;
@@ -50,10 +46,9 @@ registerEffect('Attach', {
       if (p.Defined !== undefined) hosts = resolveDefined(ctx, p.Defined).objects;
       else hosts = targeted;
     } else if (p.Defined !== undefined) {
-      // "Defined$ X" alone: Self is attached to X
       attachments = resolveDefined(ctx, 'Self').objects;
       const d = resolveDefined(ctx, p.Defined);
-      // an Aura moving to another player (Maddening Hex), held in attachedTo like a cast curse
+      // Maddening Hex
       if (d.objects.length === 0 && d.players.length > 0) {
         const to = d.players[0]!;
         for (const x of attachments) {
@@ -87,8 +82,7 @@ registerEffect('Attach', {
   },
 });
 
-// Aura swap (Arcanum Wings): this Aura goes back to hand and an Aura from the hand takes its place. If either can't
-// move (none in hand fits what this one enchants), nothing happens.
+// Arcanum Wings
 registerEffect('AuraSwap', {
   handledParams: [],
   *resolve(ctx) {
@@ -107,7 +101,7 @@ registerEffect('AuraSwap', {
   },
 });
 
-// "Unattach target Equipment" / "unattach all Equipment attached to it" (Akiri, Carry Away)
+// Carry Away
 registerEffect('Unattach', {
   handledParams: ['Defined', 'Object', 'ValidTgts'],
   *resolve(ctx, ab) {

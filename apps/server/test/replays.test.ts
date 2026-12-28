@@ -1,4 +1,3 @@
-// Finding a replay again after the game (myGames), and what a rebuilt replay says about itself.
 import { afterEach, describe, expect, it } from 'vitest';
 import { unpackSteps, type FinishedGame } from '@commandery/shared';
 import type { ServerHandle } from '../src/server.js';
@@ -30,9 +29,7 @@ describe('myGames', () => {
     expect(g!.players[0]!.commanders).toEqual(fixtureDeck().commanders);
     expect((await mine(b!))[0]!.players.find((p) => p.you)!.name).toBe('Ben');
     expect(await mine(spy!)).toEqual([]);
-    // your own deck by name, nobody else's
     expect(g!.players.map((p) => p.deck)).toEqual([fixtureDeck().name, undefined]);
-    // no user ids beyond the seats' own, no seed, no deck lists
     expect(JSON.stringify(await mine(a!))).not.toMatch(/seed|"cards"|userId/);
     for (const c of [a!, b!, spy!]) await c.close();
   });

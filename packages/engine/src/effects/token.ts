@@ -11,8 +11,7 @@ import { EngineUnsupported } from '../resolve.js';
 import { addEffect } from '../effectsUtil.js';
 import { tokenLabel } from '../sanitize.js';
 
-/** Token kinds and counts `owner` actually creates when an effect would create `amount` `script` tokens (doublers, Chatterfang,
- *  Academy Manufactor ...). */
+/** Chatterfang, Squirrel General, Academy Manufactor */
 export function* tokenPlan(g: import('../core.js').G, owner: import('@commandery/shared').PlayerId, script: string, amount: number): import('../util.js').Gen<{ sc: string; n: number; ctrl?: import('@commandery/shared').PlayerId; copy?: import('@commandery/shared').CardFace; added?: boolean; like?: import('../state.js').GameObject }[]> {
   const td0 = g.db.tokens.get(script);
   if (!td0) throw new EngineUnsupported(`unknown token ${script}`);
@@ -20,7 +19,7 @@ export function* tokenPlan(g: import('../core.js').G, owner: import('@commandery
   const k = rep.prevented ? 0 : rep.ev.amount ?? amount;
   const ctrl = rep.ev.extra?.newController as import('@commandery/shared').PlayerId | undefined;
   const plan: { sc: string; n: number; ctrl?: import('@commandery/shared').PlayerId; copy?: import('@commandery/shared').CardFace; added?: boolean; like?: import('../state.js').GameObject }[] = [];
-  // "tokens that are copies of that creature instead" (Esix): every token of the batch is one, additions still happen
+  // Esix, Fractal Bloom
   const copyOf = rep.ev.extra?.copyOf ? g.obj(rep.ev.extra.copyOf as string) : undefined;
   if (copyOf) plan.push({ sc: script, n: k, ctrl, copy: g.face(copyOf), like: copyOf });
   else for (const sc of (rep.ev.extra?.replaceScripts as string[] | undefined) ?? [script]) plan.push({ sc, n: k, ctrl });
@@ -39,10 +38,9 @@ registerEffect('Token', {
     if (!scripts.length) throw new EngineUnsupported('Token without TokenScript');
     const owners = p.TokenOwner ? resolveDefined(ctx, p.TokenOwner).players : [ctx.controller];
     let amount = num(ctx, ab, 'TokenAmount', 1);
-    // a TokenOwner that names no one ("each opponent attacking that player" when none is) makes no tokens
     for (const owner of owners) {
-      if (g.player(owner).status !== 'playing') continue; // a player who has left gets nothing
-      // one replacement pass per token kind (Chatterfang adds Squirrels, Academy Manufactor swaps Clues for one of each ...)
+      if (g.player(owner).status !== 'playing') continue;
+      // Academy Manufactor
       const plan: { sc: string; n: number; ctrl?: import('@commandery/shared').PlayerId; copy?: import('@commandery/shared').CardFace; added?: boolean; like?: import('../state.js').GameObject }[] = [];
       for (const sc0 of scripts) plan.push(...(yield* tokenPlan(g, owner, sc0, amount)));
       const n = plan.reduce((a, x) => a + x.n, 0);
@@ -50,14 +48,13 @@ registerEffect('Token', {
         for (let i = 0; i < cnt; i++) {
           const td = copy ? { id: 'copy', face: structuredClone(copy) } : g.db.tokens.get(sc);
           if (!td) throw new EngineUnsupported(`unknown token ${sc}`);
-          // "create X X/X Hydra tokens": TokenPower$ / TokenToughness$ set the token's printed P/T
           let face = td.face;
           if (!copy && (p.TokenPower !== undefined || p.TokenToughness !== undefined)) {
             face = { ...face };
             if (p.TokenPower !== undefined) face.power = String(evalNum(ctx, p.TokenPower));
             if (p.TokenToughness !== undefined) face.toughness = String(evalNum(ctx, p.TokenToughness));
           }
-          // "of the chosen color and type" (Riptide Replicator, Volrath's Laboratory)
+          // Riptide Replicator, Volrath's Laboratory
           if (!copy && p.TokenColors === 'ChosenColor' && ctx.source?.chosen.color) face = { ...face, colors: [ctx.source.chosen.color] };
           if (!copy && p.TokenTypes === 'ChosenType' && ctx.source?.chosen.type) {
             const type = ctx.source.chosen.type;
@@ -65,16 +62,15 @@ registerEffect('Token', {
           }
           const tok = yield* createToken(g, face, td.id, ctrl ?? owner, { tapped: p.TokenTapped === 'True', like });
           if (!tok) continue;
-          // "... with X +1/+1 counters on it" (Printlifter Ooze): there as it enters, so before anything looks at it
+          // Printlifter Ooze
           if (p.WithCountersType) { const k = counterKey(p.WithCountersType); const c = p.WithCountersAmount ? evalNum(ctx, p.WithCountersAmount) : 1; if (c > 0) { tok.counters[k] = (tok.counters[k] ?? 0) + c; g.touch(); } }
-          // RememberOriginalTokens$: the ones this effect makes, not extras another card adds (Chatterfang)
+          // RememberOriginalTokens$: Chatterfang, Squirrel General
           if (p.RememberTokens === 'True' || (p.RememberOriginalTokens === 'True' && !added)) ctx.remembered.push(tok.id);
           if (p.ImprintTokens === 'True') ctx.imprinted.push(tok.id);
-          // the token remembers the card (Timothar: the Bat returns the Vampire exiled for it)
+          // Timothar, Baron of Bats
           if (p.TokenRemembered) tok.remembered.push(...resolveDefined(ctx, p.TokenRemembered).objects.map((x) => x.id));
-          // "equal to the number of slime counters on Gutter Grime"
+          // Gutter Grime
           if (p.RememberSource === 'True' && ctx.source) { tok.remembered.push(ctx.source.id); g.touch(); }
-          // "create a Monster Role token attached to target creature" (Roles, Aura tokens)
           if (p.AttachedTo) {
             const host = resolveDefined(ctx, p.AttachedTo).objects.map((x) => g.obj(x.id)).find((x) => x && x.zone === 'battlefield');
             if (host) attachTo(g, tok, host);
@@ -88,7 +84,7 @@ registerEffect('Token', {
             }
             yield* enterAttacking(g, tok, { prefer, like: ctx.source?.id });
           }
-          // "create a ... token that's blocking that creature" (Brimaz): it blocks the attacker (no block triggers, 509.1h)
+          // CR 509.1h
           if (p.TokenBlocking && g.s.combat) {
             for (const a of resolveDefined(ctx, p.TokenBlocking).objects) {
               const at = g.s.combat.attackers.find((x) => x.id === a.id);
@@ -106,7 +102,6 @@ registerEffect('Token', {
       const made: Record<string, number> = {};
       for (const x of plan) if (x.n > 0) { const nm = tokenLabel(x.copy?.name ?? g.db.tokens.get(x.sc)?.face.name ?? x.sc); made[nm] = (made[nm] ?? 0) + x.n; }
       if (n) {
-        // "Whenever you create one or more tokens" (TokenCreatedOnce): once per batch, with the tokens made
         const ids = g.s.battlefield.slice(-n).filter((id) => g.s.objects[id]?.isToken);
         const key = `tokcreated:${owner}`;
         const first = !(g.s.turnInfo.tally ?? {})[key];

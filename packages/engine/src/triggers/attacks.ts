@@ -10,7 +10,7 @@ registerTrigger('Attacks', {
     const p = tc.trig.params;
     if (!validCard(tc, ev)) return false;
     if (p.Alone === 'True' && (ev.attackers?.length ?? 0) !== 1) return false;
-    // "attacks for the first time each turn" (Godo, Scourge of the Throne): counted when attackers are declared
+    // Godo, Bandit Warlord, Scourge of the Throne
     const combats = tc.g.s.turnInfo.tally?.combats ?? 1;
     if (p.FirstCombat === 'True' && combats > 1) return false;
     if (p.NotFirstCombat === 'True' && combats <= 1) return false;
@@ -31,20 +31,18 @@ registerTrigger('AttackersDeclared', {
   matches(tc, ev) {
     const p = tc.trig.params;
     if (!validPlayer(tc, ev, 'AttackingPlayer', ev.player)) return false;
-    // "Whenever you attack, if it's the first combat phase of the turn" (Karlach): additional combats must not retrigger it
     const combats = tc.g.s.turnInfo.tally?.combats ?? 1;
     if (p.FirstCombat === 'True' && combats > 1) return false;
     if (p.NotFirstCombat === 'True' && combats <= 1) return false;
     const fc = trigFc(tc, ev);
     const atk = (ev.attackers ?? []).filter((id) => { const o = tc.g.obj(id); return !!o && (!p.ValidAttackers || matchesFilter(fc, p.ValidAttackers, o)); });
     if (p.ValidAttackers && !atk.length) return false;
-    // "Whenever enchanted player is attacked" (curses: AttackedTarget$ Player.EnchantedBy): some attacker must attack a matching player / permanent
     const spec = p.AttackedTarget ?? p.AttackedPlayer;
     if (spec) {
       const targets = (tc.g.s.combat?.attackers ?? []).filter((a) => (ev.attackers ?? []).includes(a.id)).map((a) => a.target);
       if (!targets.some((t) => { const cand = t.kind === 'player' ? t.id : tc.g.obj(t.id); return !!cand && matchesFilter(fc, spec, cand); })) return false;
     }
-    // "Whenever you attack with two or more creatures" (Argent Dais, Legion's Landing): this was ignored, so any attack triggered it
+    // Argent Dais, Legion's Landing
     const m = p.ValidAttackersAmount ? /^(EQ|GE|LE|GT|LT)(\d+)$/.exec(p.ValidAttackersAmount) : null;
     if (m) {
       const n = atk.length, k = +m[2];
@@ -69,7 +67,7 @@ registerTrigger('AttackerBlocked', {
   events: ['AttackerBlocked'],
   matches(tc, ev) {
     if (!validCard(tc, ev)) return false;
-    // "becomes blocked by two or more creatures" (Seifer)
+    // Seifer, Balamb Rival
     const many = /^GE(\d+)$/.exec(tc.trig.params.ValidBlockerAmount ?? '');
     if (many && (ev.blockers?.length ?? 0) < +many[1]) return false;
     const spec = tc.trig.params.ValidBlocker;
@@ -90,7 +88,7 @@ registerTrigger('AttackerUnblockedOnce', {
   },
 });
 
-// Whenever [you] create a token / one or more tokens (Mahadi? Tireless Provisioner-likes, Akim, Staff of the Storyteller)
+// Mahadi, Emporium Master, Akim, the Soaring Wind, Staff of the Storyteller
 registerTrigger('TokenCreated', {
   handledParams: ['ValidPlayer', 'ValidToken'],
   events: ['TokenCreated'],

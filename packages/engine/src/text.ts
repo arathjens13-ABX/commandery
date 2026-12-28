@@ -1,6 +1,3 @@
-// Turn Forge filter specs ("Creature.OppCtrl+nonToken,Planeswalker") into readable English for prompts.
-// Purely cosmetic: never used for rules decisions. Unknown props are dropped rather than shown raw.
-
 const TYPE_WORDS: Record<string, string> = {
   Card: 'card', Permanent: 'permanent', Creature: 'creature', Land: 'land', Artifact: 'artifact', Enchantment: 'enchantment',
   Planeswalker: 'planeswalker', Instant: 'instant', Sorcery: 'sorcery', Battle: 'battle', Spell: 'spell', Player: 'player',
@@ -51,8 +48,6 @@ function one(spec: string, onField = true): string {
   return [...pre, noun, ...post].join(' ');
 }
 
-/** `onField` false drops "you control", which means nothing for a card in a hand or library. */
-/** "Creature.OppCtrl,Planeswalker.OppCtrl" -> "creature an opponent controls or planeswalker an opponent controls" */
 export function describeFilter(spec: string | undefined, fallback = 'card', onField = true): string {
   if (!spec) return fallback;
   const parts = spec.split(/[,;]/).map((s) => one(s, onField)).filter(Boolean);
@@ -60,7 +55,6 @@ export function describeFilter(spec: string | undefined, fallback = 'card', onFi
   return uniq.length ? uniq.join(' or ') : fallback;
 }
 
-/** "Choose a card" / "Choose up to 2 cards (creature you control)": the parenthesis is dropped when it would only repeat "card". */
 export function chooseCardsPrompt(maxN: number, desc: string | undefined): string {
   const d = (desc ?? '').trim();
   const suffix = d && !/^cards?$/i.test(d) ? ` (${d})` : '';

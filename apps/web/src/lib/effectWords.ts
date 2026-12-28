@@ -1,9 +1,6 @@
-// What can sit on a player or a card during a game, in plain words: counters and keywords. Read through lib/glossary.ts.
-// Checked against how the engine plays them (radiation.ts, daynight.ts, speed.ts, ops.ts, turn.ts).
 import { counterName } from '../game/readability';
 import type { Term } from './glossary';
 
-/** By the counter's name in lower case, as counterName() spells it. */
 export const COUNTERS: Record<string, Term> = {
   poison: { title: 'Poison', text: 'A player with 10 poison counters loses the game.' },
   rad: { title: 'Rad counters', text: 'At the start of your first main phase you put that many cards from the top of your library into your graveyard. For each one that is not a land, you lose 1 life and one rad counter.' },
@@ -23,7 +20,6 @@ export const COUNTERS: Record<string, Term> = {
   bounty: { title: 'Bounty counter', text: 'Marks a target. A card that mentions bounties pays off when this one dies or is hit; that card says how.' },
 };
 
-/** What a permanent with the keyword does. The order is that of the word list. */
 export const KEYWORDS: Record<string, Term> = {
   flying: { title: 'Flying', text: 'Only creatures with flying or reach can block it.' },
   reach: { title: 'Reach', text: 'It can block creatures with flying.' },
@@ -62,7 +58,7 @@ export const KEYWORDS: Record<string, Term> = {
 
 const counterKey = (k: string) => counterName(k).toLowerCase();
 
-/** The text for a counter: its own, that of the keyword it gives, or what every counter of its kind does. */
+/** The text for a counter */
 export function counterText(key: string): Term {
   const k = counterKey(key);
   if (Object.hasOwn(COUNTERS, k)) return COUNTERS[k]!;
@@ -76,7 +72,6 @@ export function counterText(key: string): Term {
   return { title: `${name} counter`, text: 'Does nothing by itself. It matters to the card it is on, or to cards that mention it.' };
 }
 
-/** The keyword that a line such as "Ward:2", "Hexproof from black" or "First Strike" is about, if there is a text for it. */
 export function knownKeyword(line: string): string | undefined {
   const k = line.trim().toLowerCase();
   return Object.keys(KEYWORDS).find((w) => k === w || k.startsWith(`${w}:`) || k.startsWith(`${w} `));

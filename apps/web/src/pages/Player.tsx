@@ -1,4 +1,4 @@
-// A player's page: ranks and ratings, past seasons, commanders and recent games.
+// A player's page
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { FORMATS, LADDER_KINDS, PROVISIONAL_GAMES, rankOf, seasonAt, type FormatId, type LadderKind, type PlayerProfile, type ProfileGame, type ProfileGames, type SeasonRecord, type ServerMsg } from '@commandery/shared';

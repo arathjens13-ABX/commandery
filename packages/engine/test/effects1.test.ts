@@ -58,7 +58,6 @@ describe('flow effects', () => {
     advanceTo(g, 'main1');
     const l0 = life(g, opp);
     castSpell(g, 'Test Reflexive');
-    // resolve creature spell; ETB trigger asks whether to pay the sacrifice
     for (let i = 0; i < 20 && !(g.pending()?.decision.kind === 'chooseOption' && g.pending()!.decision.prompt.includes('may pay')); i++) {
       const p = g.pending()!;
       if (p.decision.kind === 'priority') { const a = p.decision.actions.find((x) => x.type === 'pass' && !x.until)!; g.respond(p.player, p.decision.id, { kind: 'action', actionId: a.id }); }

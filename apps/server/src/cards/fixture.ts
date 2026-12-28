@@ -1,4 +1,3 @@
-// Tiny card fixture used when data/generated is absent (dev/tests). Colorless commander + Wastes.
 import type { BracketData, ClientCard, PreconDeck } from '@commandery/shared';
 
 function card(id: string, name: string, extra: Partial<ClientCard> & { typeLine: string }): ClientCard {

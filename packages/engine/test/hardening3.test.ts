@@ -1,4 +1,4 @@
-// Hardening pass batch 2: conditional "enters tapped" lands, Hideaway, attack triggers that deal damage (Ingris + infect, Atarka).
+// Atarka, World Render
 import { describe, it, expect } from 'vitest';
 import type { PlayerId, ObjectId, CardDef } from '@commandery/shared';
 import { createGame } from '../src/game.js';
@@ -80,10 +80,8 @@ describe('Hideaway (Mosswort Bridge)', () => {
     expect(hidden.zone).toBe('exile');
     expect(hidden.faceDown).toBe(true);
     expect(game.g.s.lists[me].library.length).toBe(lib0 - 1);
-    // the opponent can't see which card it is
     const oppView = game.view(opp);
     expect(JSON.stringify(oppView.objects[hidden.id] ?? {})).not.toContain(game.g.nameOf(hidden));
-    // next turn it untaps; use the second ability
     const name = game.g.def(hidden)!.name;
     advanceToTurn(game, game.g.s.turn + 1);
     advanceTo(game, 'main1', me);
@@ -102,7 +100,7 @@ describe('attack triggers that deal damage', () => {
     const agent = find(game, 'Blighted Agent');
     const bears = find(game, 'Grizzly Bears');
     combat(game, { attacks: [{ attacker: agent, target: { kind: 'player', id: opp } }, { attacker: bears, target: { kind: 'player', id: opp } }] });
-    // Blighted Agent: 1 poison from Ingris + 1 from combat; Bears: 1 + 2 life
+    // Blighted Agent
     expect(game.g.player(opp).poison).toBe(2);
     expect(game.g.player(opp).life).toBe(life0 - 3);
     void me;

@@ -11,7 +11,7 @@ export const consoleLogger: Logger = {
 };
 export const silentLogger: Logger = { info() {}, warn() {}, error() {} };
 
-/** Token bucket: `burst` capacity, refilled at `perSec`. */
+/** Token bucket */
 export class TokenBucket {
   private tokens: number;
   private last: number;
@@ -31,7 +31,7 @@ export class TokenBucket {
   }
 }
 
-/** Sliding window: at most `max` events per `windowMs`. */
+/** Sliding window */
 export class SlidingWindow {
   private stamps: number[] = [];
   constructor(private max: number, private windowMs: number) {}
@@ -44,7 +44,6 @@ export class SlidingWindow {
   }
 }
 
-/** Per-key sliding window (e.g. per IP). `hit` records an event only when allowed. Memory is bounded. */
 export class KeyedLimiter {
   private m = new Map<string, number[]>();
   constructor(private max: number, private windowMs: number, private maxKeys = 10_000) {}
@@ -57,7 +56,6 @@ export class KeyedLimiter {
     if (this.m.size > this.maxKeys) this.sweep();
     return true;
   }
-  /** Milliseconds until `key` may hit again (0 when it already can). */
   retryAfterMs(key: string): number {
     const t = Date.now();
     const arr = (this.m.get(key) ?? []).filter((s) => t - s < this.windowMs);
@@ -71,7 +69,7 @@ export class KeyedLimiter {
   }
 }
 
-/** Leading+trailing throttle: fn runs at most once per `ms`, and always after the last call. */
+/** Leading+trailing throttle */
 export class Throttle {
   private timer: NodeJS.Timeout | null = null;
   private lastRun = 0;
@@ -119,7 +117,6 @@ export function errMsg(e: unknown): string {
 
 const CONTROL_RE = new RegExp('[\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u2028-\\u202e\\u2066-\\u2069]', 'g');
 
-/** Strip control chars, collapse whitespace, trim. */
 export function cleanText(s: string): string {
   // eslint-disable-next-line no-control-regex
   return s.replace(CONTROL_RE, ' ').replace(/\s+/g, ' ').trim();

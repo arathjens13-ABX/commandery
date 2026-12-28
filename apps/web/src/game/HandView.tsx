@@ -1,5 +1,3 @@
-// A very large hand, opened in a window: every card at a readable size, with search, sort and type filters. When the game
-// asks for many discards (end step, or a spell), you can pick the cards to keep instead and the rest are discarded.
 import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { pickMissing, pickProblem, pickTotal, type DecisionResponse, type ObjectId } from '@commandery/shared';
 import { GameText } from '../components/ManaCost';
@@ -13,7 +11,6 @@ import { CardPicker, Keys } from './DecisionPanel';
 import { fewerClicksToKeep, handChoice, keepView, type HandMode } from './handPick';
 import type { Interaction } from './interaction';
 
-/** The small button beside the hand. Lit while the game wants several cards from it. */
 export function HandButton({ n, open, theirs, asks, onClick }: { n: number; open: boolean; /** a player you control */ theirs?: string; asks: boolean; onClick(): void }) {
   return (
     <button type="button" className={cx('hv-btn', asks && 'hv-btn-hot')} aria-expanded={open} aria-haspopup="dialog" onClick={onClick} title="See every card in a window you can scroll and search">
@@ -26,8 +23,7 @@ export function HandButton({ n, open, theirs, asks, onClick }: { n: number; open
   );
 }
 
-/** Stays mounted while closed, so what you picked to keep survives a look at the table. */
-export function HandWindow({ open, ids, owner, ix, respond, onClose }: { open: boolean; ids: ObjectId[]; /** set when it is the hand of a player you control */ owner?: string; ix: Interaction; respond(r: DecisionResponse): void; onClose(): void }) {
+export function HandWindow({ open, ids, owner, ix, respond, onClose }: { open: boolean; ids: ObjectId[]; owner?: string; ix: Interaction; respond(r: DecisionResponse): void; onClose(): void }) {
   const g = useGame();
   const pending = !g.readOnly && !g.finished && g.view.pending?.mine ? g.view.pending.decision : null;
   const d = handChoice(pending, ids);
@@ -52,13 +48,12 @@ export function HandWindow({ open, ids, owner, ix, respond, onClose }: { open: b
   };
   const switchTo = (m: HandMode) => {
     if (m === mode) return;
-    // a finished choice carries over either way; an unfinished one starts again
     const done = sel.length === d!.max;
     setStore({ id: did, mode: m, keep: m === 'keep' && done ? from.filter((id) => !sel.includes(id)) : [] });
     if (!done) ix.patch(() => ({ cards: [] }));
   };
   const pick = (id: ObjectId) => {
-    usePreview.getState().hide(); // the card may move to the other row, which would leave its preview behind
+    usePreview.getState().hide();
     if (keeping) {
       if (!v.keep.includes(id) && v.keep.length >= v.need) {
         useToasts.getState().push(`You already keep ${v.need}. Click a kept card to put it back.`);
@@ -131,14 +126,12 @@ export function HandWindow({ open, ids, owner, ix, respond, onClose }: { open: b
   );
 }
 
-/** Takes the focus itself, so opening the window neither types into the search box nor brings up a phone's keyboard. */
 function Body({ children }: { children: React.ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => ref.current?.focus({ preventScroll: true }), []);
   return <div ref={ref} tabIndex={-1} className="hv">{children}</div>;
 }
 
-/** While choosing what to keep, the "picked" look means kept. */
 function KeepMarks({ keep, children }: { keep: ObjectId[]; children: React.ReactNode }) {
   const g = useContext(GameCtx)!;
   const value = useMemo(() => {

@@ -1,4 +1,3 @@
-// Batch 136: extra beginning / upkeep / end steps, a few missing counts, and delayed triggers that name the creature from the trigger that made them.
 import { describe, it, expect } from 'vitest';
 import type { PlayerId, ObjectId } from '@commandery/shared';
 import type { GameImpl } from '../src/game.js';
@@ -52,7 +51,6 @@ const pickOpt = (want: RegExp): Answer => (d) => {
   const o = d.options.find((x) => want.test(x.label));
   return o ? { kind: 'options', ids: [o.id] } : undefined;
 };
-/** Play on (bots answer everything, no attacks unless `attack`) until `stop` says so. */
 function playUntil(game: GameImpl, stop: (gm: GameImpl) => boolean, attack?: (gm: GameImpl, pid: PlayerId) => { attacker: ObjectId; target: { kind: 'player'; id: string } }[], answer?: Answer) {
   drive(game, (p, gm) => {
     if (p.decision.kind === 'priority' && stop(gm)) return 'stop';
@@ -72,7 +70,6 @@ const named = (game: GameImpl, pid: PlayerId, name: string) => game.g.s.battlefi
 const ready = (game: GameImpl, id: ObjectId) => { game.g.s.objects[id].sick = false; game.g.touch(); game.refreshPending(); return id; };
 const put = (game: GameImpl, pid: PlayerId, name: string, zone: 'battlefield' | 'hand' | 'graveyard' | 'library' = 'battlefield') => { const o = createCardObject(game.g, c(name).id, pid, zone); o.sick = false; o.ctrlTs = 0; game.g.touch(); game.refreshPending(); return o.id as ObjectId; };
 const yes: Answer = (d) => d.kind === 'chooseOption' && d.options.some((o) => /^(yes|pay)$/i.test(o.id)) ? { kind: 'options', ids: [d.options.find((o) => /^(yes|pay)$/i.test(o.id))!.id] } : undefined;
-/** Attack `opp` with `ids` this turn and play on until my turn ends. */
 function attackWith(game: GameImpl, me: PlayerId, opp: PlayerId, ids: ObjectId[], answer?: Answer) {
   let done = false;
   playUntil(game, (gm) => gm.g.s.activePlayer !== me, (gm, pid) => { if (pid !== me || done) return []; done = true; return ids.map((a) => ({ attacker: a, target: { kind: 'player' as const, id: opp } })); }, answer);
@@ -119,7 +116,7 @@ import { evalNum as num } from '../src/values.js';
 import { resolveDefined } from '../src/defined.js';
 
 const base = (game: GameImpl, me: PlayerId, extra: Record<string, unknown> = {}) => ({ g: game.g, controller: me, sourceName: 'test', svars: {}, targets: [], allTargets: {}, x: 0, remembered: [], imprinted: [], abKey: '', scratch: {}, depth: 0, ...extra }) as never;
-/** Play on to the opponent's turn. Phyrexian Arena takes 1 life in each of my upkeeps, so the life lost counts the extra ones. */
+/** Phyrexian Arena */
 const playOut = (game: GameImpl, me: PlayerId) => playUntil(game, (gm) => gm.g.s.activePlayer !== me);
 
 describe('extra steps', () => {
@@ -132,7 +129,6 @@ describe('extra steps', () => {
       const at = life(game, me);
       playOut(game, me);
       expect(at - life(game, me)).toBe(lost);
-      // the Arena's card, and for a whole beginning phase the draw step's card too
       expect(lib - game.g.s.lists[me].library.length).toBe(drawn);
       expect(game.g.s.extraPhases?.length ?? 0).toBe(0);
     });

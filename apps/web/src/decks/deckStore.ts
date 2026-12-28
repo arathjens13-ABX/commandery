@@ -17,15 +17,12 @@ interface DeckState {
   rename(id: string, name: string): void;
   select(id: string | null): void;
   replace(id: string, list: ImportedDeck): void;
-  /** metadata only: does not change "last edited" */
   setCheck(id: string, check: SavedDeck['check']): void;
   setFormat(id: string, format: FormatId): void;
-  /** exchange cards one for one, keeping their categories */
   swapCards(id: string, swaps: CardSwap[]): void;
   setFolder(id: string, folder: string): void;
   setCompanion(id: string, name: string | null): void;
   dismissSkipped(id: string, name: string): void;
-  /** merge decks from a backup file (new ids, unique names) */
   restore(list: unknown): number;
   addCard(id: string, name: string, count?: number, maxCopies?: number): void;
   removeCard(id: string, name: string, count?: number): void;
@@ -39,7 +36,6 @@ function save(decks: SavedDeck[], currentId: string | null) {
   saveJSON(CUR_KEY, currentId);
 }
 
-/** Told about a deck the player deletes, before it goes. (A deck that is merely missing from storage was lost, not deleted.) */
 export const deckRemoved = new Set<(id: string) => void>();
 
 function load(): Pick<DeckState, 'decks' | 'currentId'> {
@@ -188,14 +184,12 @@ export const useDecks = create<DeckState>((set, get) => {
 
 onOtherTab(KEY, () => useDecks.setState({ decks: load().decks, currentId: keepCurrent(load().decks) }));
 
-/** The open deck, or the latest one when it is gone. */
 function keepCurrent(decks: SavedDeck[]): string | null {
   const { currentId } = useDecks.getState();
   if (decks.some((d) => d.id === currentId)) return currentId;
   return decks.reduce<SavedDeck | null>((a, d) => (!a || d.updatedAt > a.updatedAt ? d : a), null)?.id ?? null;
 }
 
-/** Puts in decks from the account and takes out ones deleted there, without counting as an edit. */
 export function applySavedDecks(put: SavedDeck[], drop: ReadonlySet<string>): void {
   const by = new Map(put.map((d) => [d.id, d]));
   const cur = useDecks.getState().decks;

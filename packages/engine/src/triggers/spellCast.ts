@@ -8,7 +8,6 @@ import type { TrigCtx } from '../registry.js';
 import type { TargetRef } from '@commandery/shared';
 import type { GameEvent } from '../state.js';
 
-/** All targets the cast spell chose (every mode and sub-ability), deduplicated. */
 function spellTargets(tc: TrigCtx, ev: GameEvent): TargetRef[] {
   const item = tc.g.s.stack.find((i) => i.id === ev.card);
   const out: TargetRef[] = [];
@@ -24,7 +23,6 @@ for (const mode of ['SpellCast', 'SpellCastOrCopy']) {
       const p = tc.trig.params;
       if (!validCard(tc, ev)) return false;
       if (p.ValidSA && !spellSaMatches(tc, ev, p.ValidSA)) return false;
-      // "if at least four mana was spent to cast it", "a spell they don't own": a condition on the spell (it was ignored)
       if (p.ValidSAonCard && !saOnCard(tc, ev, p.ValidSAonCard)) return false;
       if (!validPlayer(tc, ev, 'ValidActivatingPlayer', ev.player)) return false;
       if (!validPlayer(tc, ev, 'ValidControllingPlayer', ev.player)) return false;
@@ -34,11 +32,11 @@ for (const mode of ['SpellCast', 'SpellCastOrCopy']) {
         if (m && !(m[1] === 'EQ' ? n === +m[2] : m[1] === 'GE' ? n >= +m[2] : n <= +m[2])) return false;
       }
       if (p.ActivatorThisTurnCastEach && !firstOfSome(tc, ev, p.ActivatorThisTurnCastEach)) return false;
-      // "a spell with a mana cost that contains {X}" (Unbound Flourishing)
+      // Unbound Flourishing
       if (p.HasXManaCost === 'True') { const o = ev.card ? tc.g.obj(ev.card) : undefined; if (!o || !/X/.test(tc.g.def(o)?.faces[o.faceIndex ?? 0]?.manaCost ?? '')) return false; }
-      // "if mana from a snow source ... was spent to cast it" (Boreal Outrider)
+      // Boreal Outrider
       if (p.SnowSpentForCardsColor === 'True' && !(ev.card && (tc.g.obj(ev.card)?.cast?.kinds?.Snow ?? 0) > 0)) return false;
-      // "Whenever you cast a spell that targets ..." (Beamsplitter Mage, Leyline of Resonance): these were ignored, so the trigger fired on any spell
+      // Beamsplitter Mage, Leyline of Resonance
       if (p.TargetsValid || p.IsSingleTarget === 'True') {
         const ts = spellTargets(tc, ev);
         if (p.IsSingleTarget === 'True' && ts.length !== 1) return false;
@@ -47,7 +45,7 @@ for (const mode of ['SpellCast', 'SpellCastOrCopy']) {
           if (!ts.some((t) => { const c = t.kind === 'player' ? t.id : tc.g.obj(t.id); return c !== undefined && matchesFilter(fc, p.TargetsValid, c); })) return false;
         }
       }
-      // "if you control one or more other creatures that spell could target" (Beamsplitter Mage)
+      // Beamsplitter Mage
       if (p.CanTargetOtherCondition) {
         const fc = trigFc(tc, ev);
         const aimed = new Set(spellTargets(tc, ev).map((t) => t.id));
@@ -59,7 +57,7 @@ for (const mode of ['SpellCast', 'SpellCastOrCopy']) {
   });
 }
 
-/** "the first instant spell, the first sorcery spell, or the first Otter spell ... you've cast this turn" (Alania). */
+/** Alania, Divergent Storm */
 function firstOfSome(tc: import('../registry.js').TrigCtx, ev: import('../state.js').GameEvent, spec: string): boolean {
   const m = /^(EQ|GE|LE)(\d+)$/.exec(spec);
   if (!m || !ev.player || !ev.card) return false;
@@ -78,12 +76,10 @@ function saOnCard(tc: import('../registry.js').TrigCtx, ev: import('../state.js'
   const o = ev.card ? tc.g.obj(ev.card) ?? tc.g.s.lki[ev.card]?.obj : undefined;
   if (!o) return false;
   if (spec === 'Spell.YouDontOwn') return o.owner !== ev.player;
-  // "a creature or planeswalker spell with the same name as a card in your graveyard"
   if (/sharesNameWith YourGraveyard/.test(spec)) {
     const types = chars(tc.g, o).types, name = tc.g.nameOf(o);
     return spec.split(',').some((alt) => types.includes(alt.split(/[.+]/)[1].toLowerCase())) && tc.g.inZone('graveyard', tc.controller).some((x) => tc.g.nameOf(x) === name);
   }
-  // "less than X mana was spent"
   const x = /ManaSpent (EQ|GE|LE|GT|LT)([A-Z]\w*)$/.exec(spec);
   if (x) {
     const n = o.cast?.manaSpent ?? 0, k = evalNum(ctxForSource(tc.g, tc.source, tc.source.cardId ? chars(tc.g, tc.source).svars : {}), x[2]);
@@ -92,11 +88,7 @@ function saOnCard(tc: import('../registry.js').TrigCtx, ev: import('../state.js'
   return spellSaMatches(tc, ev, spec);
 }
 
-/**
- * ValidSA$ on cast / land-play triggers: how the spell was cast. "Spell.MayPlaySource" = with this object's may-play
- * permission (Serra Paragon, Edgar); before this was read, those triggers fired for every spell anyone cast.
- * Unknown forms don't match rather than matching everything.
- */
+/** ValidSA$ on cast / land-play triggers: Serra Paragon */
 export function spellSaMatches(tc: import('../registry.js').TrigCtx, ev: import('../state.js').GameEvent, spec: string): boolean {
   const o = ev.card ? tc.g.obj(ev.card) ?? tc.g.s.lki[ev.card]?.obj : undefined;
   if (!o) return false;
@@ -107,11 +99,11 @@ export function spellSaMatches(tc: import('../registry.js').TrigCtx, ev: import(
     if (head === 'Instant' || head === 'Sorcery') { const ty = tc.g.def(o)?.faces[o.faceIndex ?? 0]?.types.cardTypes ?? []; if (!ty.includes(head)) return false; }
     return parts.every((pt) => {
       const m = /^ManaSpent ?(EQ|GE|LE)(\d+)$/.exec(pt);
-      // "a spell with one or more targets" (Voracious Bibliophile)
+      // Voracious Bibliophile
       const nt = /^numTargets ?(EQ|GE|LE)(\d+)$/.exec(pt);
       if (nt) { const it = tc.g.s.stack.find((i) => i.id === o.id); const k = it ? new Set(Object.values(it.targets).flat().map((t) => t.id)).size : 0; return nt[1] === 'EQ' ? k === +nt[2] : nt[1] === 'GE' ? k >= +nt[2] : k <= +nt[2]; }
       if (m) { const n = o.cast?.manaSpent ?? 0; return m[1] === 'EQ' ? n === +m[2] : m[1] === 'GE' ? n >= +m[2] : n <= +m[2]; }
-      // "if three or more mana from creatures was spent to cast it" (Inga and Esika)
+      // Inga and Esika
       const mc = /^ManaFromCreature_(\d+)$/.exec(pt);
       if (mc) return (o.cast?.kinds?.Creature ?? 0) >= +mc[1];
       switch (pt) {

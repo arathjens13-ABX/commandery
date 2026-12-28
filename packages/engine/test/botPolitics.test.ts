@@ -1,5 +1,4 @@
-// Multiplayer bot politics: bots spread pressure across the table instead of all piling on the first seat, hold grudges,
-// and team up on the archenemy in Archenemy.
+// Multiplayer bot politics
 import { describe, it, expect } from 'vitest';
 import type { PlayerId, ObjectId } from '@commandery/shared';
 import { createGame } from '../src/game.js';
@@ -12,7 +11,6 @@ import { setup } from './boardSetup.js';
 const db = loadDbSync();
 const precons = loadPrecons();
 
-/** Play a 4-player all-bot precon game for `turns` turns; tally which player each attack went at. */
 function tally(i: number, turns: number, variant?: { kind: 'archenemy'; archenemy: PlayerId }) {
   const seats = [];
   for (let k = 0; seats.length < 4; k++) {
@@ -33,7 +31,6 @@ function tally(i: number, turns: number, variant?: { kind: 'archenemy'; archenem
         if (a.target.kind !== 'player') continue;
         hits[a.target.id] = (hits[a.target.id] ?? 0) + 1;
         (byAttacker[p.player] ??= new Set()).add(a.target.id);
-        // a goaded creature with only a teammate to attack is not the bot's choice
         const may = p.decision.kind === 'declareAttackers' ? p.decision.attackers.find((x) => x.id === a.attacker) : undefined;
         if (variant && may?.mustAttack && !may.canAttack.some((t) => t.id === variant.archenemy)) continue;
         pairs.push([p.player, a.target.id]);
@@ -51,12 +48,10 @@ describe('bot politics', () => {
     for (let i = 0; i < 4; i++) {
       const { hits, byAttacker } = tally(i, 40);
       for (const [p, n] of Object.entries(hits)) total[p] = (total[p] ?? 0) + n;
-      // some bot other than p1 attacked some player other than p1
       if (Object.entries(byAttacker).some(([a, ts]) => a !== 'p1' && [...ts].some((t) => t !== 'p1'))) botsFightingBots++;
     }
     const all = Object.values(total).reduce((a, b) => a + b, 0);
     expect(all).toBeGreaterThan(10);
-    // with four players each one takes about a quarter; never most of them
     expect((total.p1 ?? 0) / all).toBeLessThan(0.5);
     expect(botsFightingBots).toBeGreaterThanOrEqual(3);
   }, 120000);
@@ -65,7 +60,6 @@ describe('bot politics', () => {
     for (const i of [1, 2]) {
       const { pairs } = tally(i, 40, { kind: 'archenemy', archenemy: 'p2' });
       expect(pairs.length).toBeGreaterThan(0);
-      // the team never swings at each other; the archenemy swings at anyone
       expect(pairs.filter(([from, to]) => from !== 'p2' && to !== 'p2')).toEqual([]);
     }
   }, 120000);
@@ -86,7 +80,6 @@ describe('bot politics', () => {
     const others = g.alivePlayers().map((p) => p.id).filter((p) => p !== me) as PlayerId[];
     const pol = newPolitics();
     pol.personality = 'vengeful';
-    // fake an attack on me by the third player's creature
     const attacker = others[2];
     const before = targetPreference(g, pol, me);
     const bear = g.battlefieldOf(attacker)[0] ?? null;

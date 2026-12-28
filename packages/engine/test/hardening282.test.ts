@@ -1,8 +1,6 @@
-/** "you may cast it": one question, asked of the player who casts, and saying no still does what comes next */
 import { describe, expect, it } from 'vitest';
 import { Play } from './play.js';
 
-/** every question asked, so a test can count them and see who was asked */
 function watch(g: Play): { player: string; prompt: string }[] {
   const asked: { player: string; prompt: string }[] = [];
   const h = g as unknown as { answer(d: { player: string; prompt?: string }, a: unknown): unknown };

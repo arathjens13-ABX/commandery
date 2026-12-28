@@ -1,4 +1,4 @@
-// Top of the lobby: the deck you are about to play, the ways to play it, and a strip of your other decks.
+// Top of the lobby
 import { FORMATS, preconToDeck } from '@commandery/shared';
 import { Explain } from '../components/Explain';
 import { bracketTerm } from '../lib/glossary';
@@ -93,13 +93,12 @@ export function LobbyHero({ seated }: { seated?: boolean }) {
   );
 }
 
-function DeckStrip({ current, settled }: { current: LobbyDeck | null; /** The deck above has all its numbers, so the others may load theirs. */ settled: boolean }) {
+function DeckStrip({ current, settled }: { current: LobbyDeck | null; settled: boolean }) {
   const { decks, precons, format } = useLobbyDeck();
   const pins = usePins((s) => s.pins);
   const [open, setOpen] = useState(false);
   const items = useMemo(() => deckStrip(decks, precons, current, 6, pins, format), [decks, precons, current, pins, format]);
   const info = useDeckInfo(items, decks, precons, format, settled);
-  // starring a deck moves it, and a moved button loses the keyboard focus
   const box = useRef<HTMLDivElement>(null);
   const starred = useRef<string | null>(null);
   useEffect(() => {

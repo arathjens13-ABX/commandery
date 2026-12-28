@@ -20,7 +20,7 @@ describe('deploy config', () => {
     expect(cfg.allowedOrigins).toEqual(['https://alt.example.com', 'https://play.example.com']);
     expect(originAllowed('https://play.example.com', 'internal:8080', cfg)).toBe(true);
     expect(originAllowed('https://evil.example.com', 'internal:8080', cfg)).toBe(false);
-    expect(originAllowed('http://localhost:5173', 'internal:8080', cfg)).toBe(false); // production is strict
+    expect(originAllowed('http://localhost:5173', 'internal:8080', cfg)).toBe(false);
   });
   it('backup defaults live next to the DB', () => {
     const cfg = loadConfig({ DB_PATH: '/data/commandery.db' } as any);
@@ -51,13 +51,13 @@ describe('online backups', () => {
     const live = path.join(dir, 'live.db');
     const boot = (from: string) => spawnSync('sh', [path.resolve(import.meta.dirname, '../../../deploy/docker-entrypoint.sh'), 'true'], { env: { ...process.env, DB_PATH: live, RESTORE_FROM: from, PATH: `${dir}/bin:${process.env.PATH}` }, encoding: 'utf8' });
     fs.mkdirSync(path.join(dir, 'bin'));
-    for (const tool of ['setpriv', 'chown']) fs.writeFileSync(path.join(dir, 'bin', tool), '#!/bin/sh\n', { mode: 0o755 }); // the test may run as root
+    for (const tool of ['setpriv', 'chown']) fs.writeFileSync(path.join(dir, 'bin', tool), '#!/bin/sh\n', { mode: 0o755 });
     fs.writeFileSync(path.join(out, 'broken.db.gz'), 'not gzip');
     const before = fs.readFileSync(live);
     expect(boot(path.join(out, 'broken.db.gz')).status).not.toBe(0);
     expect(fs.readFileSync(live).equals(before)).toBe(true);
     fs.writeFileSync(live, 'garbage');
-    const r = boot(path.join(out, backupName(at(1)))); // its name before it was compressed
+    const r = boot(path.join(out, backupName(at(1))));
     expect(r.stderr).toContain('database replaced');
     expect(fs.readFileSync(live).equals(zlib.gunzipSync(fs.readFileSync(path.join(out, `${backupName(at(1))}.gz`))))).toBe(true);
     const copy = new DatabaseSync(live);
@@ -78,7 +78,6 @@ describe('online backups', () => {
     expect(age.at(-1)).toBeGreaterThan(20);
     for (let day = 0; day < 7; day++) expect(age.some((a) => a >= day && a <= day + 1), `day ${day}`).toBe(true);
     expect(drop.size + age.length).toBe(every6h.length);
-    // thinning again right away, or after months without a run, keeps the newest
     expect(backupsToDrop(every6h.filter((f) => !drop.has(f)), 4, now)).toEqual([]);
     expect(backupsToDrop(every6h, 4, now + 300 * 86_400_000)).toHaveLength(every6h.length - 4);
   });

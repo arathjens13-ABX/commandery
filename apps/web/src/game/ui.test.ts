@@ -156,13 +156,13 @@ describe('one-click actions', () => {
   });
   it('names the cards a pass would leave unplayed', () => {
     const view = { you: 'me', stack: [], objects: { c1: { name: 'Forest' }, c2: { name: 'X' }, c3: { name: 'Y' }, c4: { name: 'Rock' } } } as unknown as GameView;
-    expect(cardsStillPlayable(view, [land, cast, cast2, broke, mana, pass])).toEqual(['Forest', 'X']); // Y can't be paid for
+    expect(cardsStillPlayable(view, [land, cast, cast2, broke, mana, pass])).toEqual(['Forest', 'X']);
     expect(cardsStillPlayable(view, [broke, mana, pass])).toEqual([]);
     const eater = { ...view, objects: { ...view.objects, c5: { name: 'Adventurous Eater', prepared: { name: 'Have a Bite', manaCost: '{B}' } } } } as unknown as typeof view;
     expect(cardsStillPlayable(eater, [{ ...cast, card: 'c5', alt: 'prepared' } as LegalAction, pass])).toEqual(['Have a Bite']);
     const over = (controller: string) => ({ ...view, stack: [{ id: 's', controller }] }) as unknown as GameView;
     expect(cardsStillPlayable(over('b1'), [cast, pass])).toEqual(['X']);
-    expect(cardsStillPlayable(over('me'), [cast, pass])).toEqual([]); // you get priority again after your own spell
+    expect(cardsStillPlayable(over('me'), [cast, pass])).toEqual([]);
   });
   const bot1: TargetRef = { kind: 'player', id: 'b1' };
   const bot2: TargetRef = { kind: 'player', id: 'b2' };
@@ -202,7 +202,7 @@ describe('stores', () => {
     expect(pickActiveGame({ g1: { ...entry('g1'), left: true } }, [])).toBeNull();
     const out = entry('g1') as unknown as { view: { players: { id: string; status: string }[] } };
     out.view.players = [{ id: 'p1', status: 'conceded' }];
-    expect(pickActiveGame({ g1: out as never }, [])).toBeNull(); // conceded / eliminated: only watching
+    expect(pickActiveGame({ g1: out as never }, [])).toBeNull();
     expect(pickActiveGame({}, [{ gameId: 'g9', spectating: false }])?.gameId).toBe('g9');
     expect(pickActiveGame({}, [{ gameId: 'g9', spectating: true }])).toBeNull();
   });

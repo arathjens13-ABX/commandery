@@ -11,7 +11,7 @@ import type { ReplacementCtx } from '../registry.js';
 import type { GameEvent } from '../state.js';
 import type { TargetRef } from '@commandery/shared';
 
-/** `DB$ ReplaceDamage | Amount$ N` inside a damage prevention replacement (Rock Hydra): prevent only N of the damage. */
+/** Rock Hydra */
 registerEffect('ReplaceDamage', {
   handledParams: ['Amount'],
   *resolve(ctx, ab) {
@@ -19,21 +19,19 @@ registerEffect('ReplaceDamage', {
     ctx.scratch.preventedDamage = Math.min(n, ctx.event?.amount ?? n);
   },
 });
-/** A damage prevention replacement that does something else instead (Protean Hydra: remove that many counters). */
+/** Protean Hydra */
 function preventionChain(svars: Record<string, string>, p: Record<string, string>) {
   if (p.PreventionEffect !== 'True' || !p.ReplaceWith) return undefined;
   const sub = svarAbility(svars, p.ReplaceWith);
   return sub && sub.api !== 'ReplaceEffect' ? sub : undefined;
 }
 
-/** "Instead ..." with no damage dealt at all (Undead Alchemist, Soul-Scar Mage, Phytohydra, Crumbling Sanctuary): the whole chain is run
- *  in place of the damage, which wasn't prevented. A chain that ends by changing the amount (Goblin Bowling Team) still deals it. */
+/** Undead Alchemist, Soul-Scar Mage, Crumbling Sanctuary, Goblin Bowling Team */
 function insteadChain(svars: Record<string, string>, p: Record<string, string>) {
   if (p.PreventionEffect || p.Prevent || !p.ReplaceWith) return undefined;
   const sub = svarAbility(svars, p.ReplaceWith);
   return sub && !['ReplaceEffect', 'ReplaceSplitDamage', 'ReplaceDamage'].includes(sub.api) ? sub : undefined;
 }
-/** The amount step at the end of a longer replacement chain. */
 registerEffect('ReplaceEffect', {
   handledParams: ['VarName', 'VarValue', 'VarType'],
   *resolve(ctx, ab) {
@@ -43,19 +41,17 @@ registerEffect('ReplaceEffect', {
 
 registerValue('ReplaceCount$DamageAmount', (ctx) => ctx.event?.amount ?? 0);
 
-/** The effect is over after one use (`DB$ ChangeZone | Defined$ Self | Origin$ Command`): replace.ts drops it. */
 function leaves(svars: Record<string, string>, name: string): boolean {
   const s = svarAbility(svars, name);
   return s?.api === 'ChangeZone' && s.params.Origin === 'Command' && !s.params.SubAbility;
 }
-/** `ReplaceWith$ X` where X is `DB$ ReplaceEffect | VarName$ DamageAmount | VarValue$ Y` (Torbran, Fiery Emancipation, Furnace of Rath ...). */
+/** Torbran, Thane of Red Fell, Fiery Emancipation, Furnace of Rath */
 export function damageAmountReplacer(svars: Record<string, string>, name: string | undefined) {
   const sub = svarAbility(svars, name);
   return sub && sub.api === 'ReplaceEffect' && sub.params.VarName === 'DamageAmount' && (!sub.params.SubAbility || leaves(svars, sub.params.SubAbility)) ? sub : undefined;
 }
 
-/** `ReplaceWith$ X` where X is `DB$ ReplaceEffect | VarName$ Affected | VarValue$ Self` (Pariah, Palisade Giant, Kjeldoran Royal
- *  Guard): the damage is dealt to something else instead. `DamageTarget$` on the replacement names the new recipient. */
+/** Pariah, Palisade Giant, Kjeldoran Royal Guard */
 export function redirectReplacer(svars: Record<string, string>, name: string | undefined) {
   const sub = svarAbility(svars, name);
   if (sub?.api === 'ReplaceSplitDamage') return sub;
@@ -70,10 +66,10 @@ registerReplacement('DamageDone', {
     if (p.Prevent !== 'True' && !damageAmountReplacer(rc.svars, p.ReplaceWith) && !preventionChain(rc.svars, p) && !insteadChain(rc.svars, p) && !redirectReplacer(rc.svars, p.ReplaceWith)) return false;
     if (redirectReplacer(rc.svars, p.ReplaceWith) && !redirectTarget(rc, ev)) return false;
     if ((ev.amount ?? 0) <= 0) return false;
-    // "if a source would deal 3 or less damage to CARDNAME" (Callous Giant)
+    // Callous Giant
     const band = /^(LE|GE|LT|GT|EQ)(\d+)$/.exec(p.DamageAmount ?? '');
     if (band && !cmp(band[1], ev.amount ?? 0, Number(band[2]))) return false;
-    // "the damage can't be prevented" (Banefire with X >= 5, Skullcrack)
+    // Skullcrack
     if (p.Prevent === 'True' || p.PreventionEffect === 'True') {
       if (ev.extra?.noPrevention) return false;
       const s = ev.source ? rc.g.obj(ev.source) ?? rc.g.s.lki[ev.source]?.obj : undefined;
@@ -87,7 +83,7 @@ registerReplacement('DamageDone', {
       const s = ev.source ? rc.g.obj(ev.source) ?? rc.g.s.lki[ev.source]?.obj : undefined;
       if (!s || !matchesFilter(fc, p.ValidSource, s)) return false;
     }
-    // "by spells that target it" (Bronze Horse): the cause is the damage's own source
+    // Bronze Horse
     if (p.ValidCause) {
       const s = ev.source ? rc.g.obj(ev.source) : undefined;
       if (p.CauseIsSource !== 'True' || !s || !matchesFilter(fc, p.ValidCause, s)) return false;
@@ -98,7 +94,7 @@ registerReplacement('DamageDone', {
       const cand = t ? (t.kind === 'player' ? t.id : rc.g.obj(t.id)) : undefined;
       if (!cand || !matchesFilter(fc, tgtFilter, cand)) return false;
     }
-    // "by another creature if they share a color" (Well-Laid Plans)
+    // Well-Laid Plans
     if (p.RelativeToSource?.endsWith('.SharesColorWith')) {
       const s = ev.source ? rc.g.obj(ev.source) ?? rc.g.s.lki[ev.source]?.obj : undefined;
       const t = ev.target?.kind === 'object' ? rc.g.obj(ev.target.id) : undefined;
@@ -114,7 +110,6 @@ registerReplacement('DamageDone', {
     if (redirect) {
       const to = redirectTarget(rc, ev)!;
       const name = to.kind === 'player' ? rc.g.pn(to.id) : rc.g.r(to.id);
-      // "the next N damage ... is dealt to X instead": only that much moves, the rest still lands where it was headed
       if (redirect.api === 'ReplaceSplitDamage' && rc.effect) {
         const all = ev.amount ?? 0;
         const left = rc.effect.left ?? (redirect.params.VarName ? evalNum(ctxForSource(rc.g, rc.source, rc.svars), redirect.params.VarName) : 1);
@@ -193,7 +188,6 @@ function redirectTarget(rc: ReplacementCtx, ev: GameEvent): TargetRef | undefine
     const o = rc.g.obj(to.id);
     if (!o || o.zone !== 'battlefield') return undefined;
   }
-  // already going there: nothing to replace
   if (ev.target && ev.target.kind === to.kind && ev.target.id === to.id) return undefined;
   return to;
 }

@@ -52,7 +52,6 @@ export function DecksPage({ shareImport = false }: { shareImport?: boolean }) {
   const nav = useNavigate();
   const [shared, setShared] = useState<SharedDeck | null>(null);
   const [shareErr, setShareErr] = useState<string | null>(null);
-  // /decks/import#d=...: decode the deck from the URL hash and open the import review
   useEffect(() => {
     if (!shareImport) return;
     const payload = payloadFromHash(loc.hash);
@@ -76,19 +75,17 @@ export function DecksPage({ shareImport = false }: { shareImport?: boolean }) {
   const [sort, setSort] = useState<Sort>('recent');
   const [inject, setInject] = useState<{ text: string; nonce: number } | null>(null);
   const toast = useToasts((s) => s.push);
-  // touch devices: a tap pins the hover preview over the page, so switch it off here
   useEffect(() => {
     document.body.classList.add('no-touch-preview');
     return () => document.body.classList.remove('no-touch-preview');
   }, []);
   const canPair = useMemo(() => canPairFactory(lookup), [lookup]);
   const isSpell = useMemo(() => isSpellFactory(lookup, deck?.format ?? 'commander'), [lookup, deck?.format]);
-  const step = deck ? leaderStep(deck, isSpell) : null; // what the command zone still needs
+  const step = deck ? leaderStep(deck, isSpell) : null;
   const identity: Color[] | null = deck && step !== 'leader' ? validation.colorIdentity : null;
   const ensureNames = useCardCache((s) => s.ensureNames);
   const rev = useCardCache((s) => s.rev);
 
-  // library rows show the commanders' colour identity: resolve every commander name once
   const cmdrKey = store.decks.map((d) => d.commanders.join('|')).join('\n');
   useEffect(() => {
     void ensureNames(store.decks.flatMap((d) => d.commanders));
@@ -99,7 +96,6 @@ export function DecksPage({ shareImport = false }: { shareImport?: boolean }) {
     return WUBRG.filter((c) => set.has(c));
   };
 
-  // remember the live validation result for the library badge (only once every name has been looked up)
   useEffect(() => {
     if (!deck) return;
     const st = useCardCache.getState();
@@ -124,7 +120,6 @@ export function DecksPage({ shareImport = false }: { shareImport?: boolean }) {
     if (countOf(deck, c.name) >= c.maxCopies && c.maxCopies < 999) toast(`Only ${c.maxCopies} copy allowed in a ${FORMATS[deck.format].name} deck`);
   };
 
-  /** Set / pair / replace the commander (or signature spell), telling the user what happened and offering Undo when something was replaced. */
   const setCmdr = (name: string) => {
     if (!deck) return;
     const plan = planSetCommander(deck, name, canPair, isSpell);
@@ -353,7 +348,6 @@ export function DecksPage({ shareImport = false }: { shareImport?: boolean }) {
                       +10
                     </button>
                   )}
-                  {/* half of all cards are instants and sorceries, so theirs shows only while the deck lacks a signature spell */}
                   {(role === 'leader' || (role === 'spell' && step === 'spell')) && (
                     <button className="btn btn-xs" title={partner ? `Add as ${first}'s partner` : `Set as ${roleName(role, deck.format)}`} onClick={() => setCmdr(c.name)}>
                       {partner ? 'Add as partner' : `Set ${roleName(role, deck.format)}`}

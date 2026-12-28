@@ -1,15 +1,12 @@
-// The action styles in a real game: each plays the block and the damage in its own way, leaves nothing behind on the table,
-// lets the player go on at once, and can be changed in the middle of a game.
+// The action styles in a real game
 import { devices, expect, test, type Page } from './base';
 import { attacked, bodies, open, send } from './attack';
 
-/** What each style puts on the table while creatures fight. A 4/4 against two bears is a big fight (two blockers). */
 const SHOWS: Record<string, string> = {
   mix: '.ax-card .ax-label', cards: '.ax-card .ax-label', lane: '.ax-lane .ax-tile-dead', film: '.ax-set-film .film-sub', live: '.ax-set-live .live-badge-replay',
   arcade: '.ax-set-arcade .arc-red', comic: '.ax-set-comic .com-rip', art: '.ax-set-living .liv-gone', field: '.ax-set-field .fld-card',
 };
 const setStyle = (page: Page, style: string) => page.addInitScript((s) => localStorage.setItem('commandery.settings.v1', JSON.stringify({ animations: s !== 'none', actionStyle: s === 'none' ? 'mix' : s, look: 2 })), style);
-/** Nothing of the show is left: no cards, no stage, no tile still hidden. */
 const clean = (page: Page) =>
   expect.poll(() => page.evaluate(() => ({
     left: [...document.querySelectorAll('.ax-layer > :not(style)')].map((e) => e.className),
@@ -25,13 +22,11 @@ for (const [style, phone] of cases) {
     await expect(page.locator(phone ? '.nx-bar' : '.nx-now')).toContainText(/You attack .+ with Beast/);
     const foe = blocker.view()!.you!;
     const seen = page.waitForSelector(SHOWS[style]!, { state: 'attached' });
-    // a big hit shakes the table, but never the layer the show is drawn on
     await page.evaluate(() => {
       const w = window as unknown as { drift: number };
       w.drift = 0;
       const look = () => {
         const layer = document.querySelector('.ax-layer');
-        // My mix moves the layer itself, to come closer
         if (layer && getComputedStyle(layer).transform === 'none') w.drift = Math.max(w.drift, Math.abs(layer.getBoundingClientRect().top));
         requestAnimationFrame(look);
       };
@@ -55,7 +50,6 @@ for (const [style, phone] of [['mix', false], ['mix', true], ['cards', false], [
     const foe = blocker.view()!.you!;
     const life = page.locator(`[data-player="${foe}"]`).locator('.wt-life, .life, .opp-life').locator('visible=true').first();
     await expect(life).toContainText('40');
-    // Middle lane sends a bolt down the lane, and No animations tells it in words
     const seen = style === 'none' ? null : page.waitForSelector(style === 'lane' ? '.ax-bolt' : '.ax-card', { state: 'attached' });
     await send(blocker, { type: 'respond', decisionId: ask.id, response: { kind: 'blockers', blocks: [] } });
     await seen;
@@ -93,10 +87,8 @@ for (const phone of [false, true]) {
     const label = page.waitForFunction(() => [...document.querySelectorAll('.ax-label')].some((e) => e.textContent === 'Blocked ×9') && document.querySelectorAll('.ax-card.ax-blue').length);
     await send(blocker, { type: 'respond', decisionId: ask.id, response: { kind: 'blockers', blocks: bodies(blocker.view()!, blocker.view()!.you!).map((b) => ({ blocker: b, attacker: ask.attackers[0]! })) } });
     expect(await (await label).jsonValue()).toBe(9);
-    // 4 damage among nine Bears is the attacker's to divide, and the show leaves the question free to answer
     const confirm = page.getByRole('button', { name: 'Confirm', exact: true });
     await expect(confirm).toBeVisible();
-    // on a phone the cards make way for it by themselves
     if (phone) await expect(page.locator('.ax-card')).toHaveCount(0, { timeout: 1400 });
     await confirm.click();
     await expect(page.locator(phone ? '.nx-bar' : '.nx-now')).toContainText(phone ? 'second main phase' : /Bear ×2.* died/);
@@ -107,7 +99,6 @@ for (const phone of [false, true]) {
   });
 }
 
-/** The styles with a stage of their own for more than one fight, and what they show there. */
 const STAGES = [
   { style: 'film', name: 'Film camera', life: '.film-life', crowd: '.film-line .film-shot', most: [9, 6], pane: '.film-pane', dead: '.film-burn' },
   { style: 'live', name: 'Match broadcast', life: '.live-board b', crowd: '.live-world .live-card', most: [10, 9], pane: '.live-ground', dead: '.live-red' },
@@ -155,7 +146,6 @@ for (const [look, phone] of STAGES.flatMap((l) => [[l, false], [l, true]] as con
     await expect(page.locator(phone ? '.nx-bar' : '.nx-now')).toContainText(/You attack/);
     const panes = page.waitForFunction((q) => { const n = document.querySelectorAll(q).length; return n > 1 && n; }, `.ax-set ${look.pane}`);
     const burnt = page.waitForSelector(look.style === 'comic' ? look.dead : `${look.pane} ${look.dead}`, { state: 'attached' });
-    // two Bears on the first Beast, one on the second
     await send(blocker, { type: 'respond', decisionId: ask.id, response: { kind: 'blockers', blocks: bodies(blocker.view()!, blocker.view()!.you!).map((b, i) => ({ blocker: b, attacker: ask.attackers[i ? i - 1 : 0]! })) } });
     expect(await (await panes).jsonValue()).toBe(2);
     await burnt;
@@ -219,7 +209,6 @@ test('No animations explains with lines and words only', async ({ browser, baseU
   const { attacker, blocker, ask } = await attacked(baseURL!);
   const { page, errors } = await open(browser, baseURL!, attacker, { viewport: { width: 1440, height: 900 } }, (p) => setStyle(p, 'none'));
   await expect(page.locator('.nx-now')).toContainText('Beast');
-  // count everything a show would put on the table, from before the blocks until after the damage
   await page.evaluate(() => {
     const w = window as unknown as { shown: number };
     w.shown = 0;
@@ -268,7 +257,6 @@ test('the style is picked in the settings and in the menu of a game', async ({ p
   await game.page.getByRole('button', { name: 'Menu', exact: true }).click();
   await game.page.getByLabel('Action style').selectOption('film');
   await expect(game.page.locator('.ax-layer')).toHaveAttribute('data-style', 'film');
-  // off and on again in the same game: the table has to survive both
   for (const [choice, moving] of [['none', false], ['mix', true]] as const) {
     await game.page.getByLabel('Action style').selectOption(choice);
     await expect(game.page.locator('.table-root.wt-motion')).toHaveCount(moving ? 1 : 0);

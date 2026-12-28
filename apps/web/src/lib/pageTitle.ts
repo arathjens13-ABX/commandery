@@ -1,4 +1,4 @@
-// The title of the browser tab: the page you are on. While a game waits for you it is changed for a moment (game/turnCues.tsx).
+// The title of the browser tab
 const TITLES: Record<string, string> = {
   decks: 'Decks', game: 'Game', ladder: 'Ladder', tiers: 'Tiers', formats: 'Formats', cards: 'Cards', settings: 'Settings', replays: 'Replays', replay: 'Replay', join: 'Join a table',
 };

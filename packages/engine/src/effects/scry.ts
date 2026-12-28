@@ -10,13 +10,11 @@ import type { Ctx } from '../registry.js';
 import type { Gen } from '../util.js';
 import type { PlayerId } from '@commandery/shared';
 
-/** Reorders `ids` (top-first piles) back into the library. */
 export function placeOnLibrary(ctx: Ctx, player: PlayerId, taken: string[], top: string[], bottom: string[]): void {
-  if (ctx.g.player(player).status !== 'playing') return; // left the game while deciding: nothing goes back into their library
+  if (ctx.g.player(player).status !== 'playing') return;
   const lib = ctx.g.s.lists[player].library;
   const set = new Set(taken);
   const rest = lib.filter((id) => !set.has(id));
-  // lib array: index 0 = bottom, last = top
   const newLib = [...[...bottom].reverse(), ...rest, ...[...top].reverse()];
   ctx.g.s.lists[player].library = newLib;
   ctx.g.touch();
@@ -75,7 +73,6 @@ registerEffect('Surveil', {
   },
 });
 
-// "Look at the top N cards of target player's library, then put them back in any order [. You may have that player shuffle.]"
 registerEffect('RearrangeTopOfLibrary', {
   handledParams: ['NumCards', 'Defined', 'ValidTgts', 'MayShuffle', 'RearrangePlayer', 'TgtPrompt'],
   *resolve(ctx, ab) {

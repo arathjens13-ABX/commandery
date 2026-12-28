@@ -1,4 +1,3 @@
-// The "In effect" list: what still lasts, what is about to happen, and what the cards on the table do to the rest of it.
 import { describe, expect, it } from 'vitest';
 import type { LingeringEffect } from '@commandery/shared';
 import { Play } from './play.js';

@@ -1,4 +1,3 @@
-// The hub owns every connection and all lobby state: sessions, chat, tables, queue, challenges, rooms.
 import type { IncomingMessage } from 'node:http';
 import type { WebSocket } from 'ws';
 import {
@@ -26,28 +25,21 @@ type Bracket = 1 | 2 | 3 | 4 | 5 | null;
 type LobbyUserStatus = 'idle' | 'playing' | 'queued';
 type ErrCode = Extract<ServerMsg, { t: 'error' }>['code'];
 
-interface QueueEntry { userId: string; format: FormatId; podSize: number; bracket: Bracket; deck: DeckList; since: number; /** Random battle: matched only with others who asked for it. */ randomDecks?: boolean }
-interface TableSeat { id: string; name: string; ready: boolean; bot: boolean; /** bots only */ level?: BotLevel; deck: DeckList; preconId?: string }
+interface QueueEntry { userId: string; format: FormatId; podSize: number; bracket: Bracket; deck: DeckList; since: number; /** Random battle */ randomDecks?: boolean }
+interface TableSeat { id: string; name: string; ready: boolean; bot: boolean; level?: BotLevel; deck: DeckList; preconId?: string }
 interface Table {
   id: string; format: FormatId; title: string; host: string; maxPlayers: number; bracket: Bracket; rated: boolean;
   passwordHash: string | null; seats: TableSeat[]; status: 'open' | 'playing'; gameId?: string; lastGameId?: string;
   rematch: boolean; createdAt: number;
-  /** Code in the table's invite link; joining with it skips the password. */
   invite: string;
-  /** Invite-only: not listed in Open Tables. */
   unlisted?: boolean;
-  /** Bots-only practice table: never listed to others, dissolved when its game ends. */
   practice?: boolean;
-  /** Planechase / Archenemy (casual only; the host is the archenemy). */
   variant?: GameVariant;
-  /** Random battle (casual only): nobody holds a deck until the game starts and every game deals new ready-made ones. */
   randomDecks?: boolean;
 }
-/** The deck of a seat at a random table before the deal. */
 const undealt = (format: FormatId): DeckList => ({ name: 'Random deck', format, commanders: [], cards: [] });
 interface Challenge { id: string; from: string; to: string; format: FormatId; deck: DeckList; timer: NodeJS.Timeout }
 
-/** A game from before a restart that is not back yet. */
 interface Restoring { row: LiveGameRow; plan: ResumePlan; live: LiveState; seats: StoredSeat[]; private: boolean; table?: Table }
 const COMING_BACK = 'The server restarted and is bringing this game back. One moment.';
 
@@ -98,13 +90,11 @@ export class Hub {
   private users = new Map<string, UserState>();
   private tables = new Map<string, Table>();
   private rooms = new Map<string, GameRoom>();
-  /** Running games of the previous process, on their way back. */
   private restoring = new Map<string, Restoring>();
-  /** Settles once they are all back. */
   readonly restored: Promise<void>;
   private queue: QueueEntry[] = [];
   private challenges = new Map<string, Challenge>();
-  private loginFails = new Map<string, { n: number; until: number }>(); // key: name|ip
+  private loginFails = new Map<string, { n: number; until: number }>();
   private authBudget: KeyedLimiter;   // scrypt-costing operations per IP
   private guestBudget: KeyedLimiter;  // new guest sessions per IP
   private syncsPerUser = new KeyedLimiter(240, 60_000);
@@ -141,7 +131,7 @@ export class Hub {
   }
 
   // ==================================================== after a restart ======
-  /** Before anybody can connect: which games come back, with their players and tables. */
+  /** Before anybody can connect */
   private findRunningGames(): void {
     for (const row of this.db.liveGames()) {
       try {
@@ -179,7 +169,6 @@ export class Hub {
     this.db.abortLive(id, `[${inputs.join(',')}]`, reason, live.turn);
   }
 
-  /** One after the other, short games first, while the server already answers. */
   private async restoreGames(): Promise<void> {
     await new Promise((r) => setImmediate(r));
     const byLength = [...this.restoring].sort((a, b) => a[1].plan.inputs.length - b[1].plan.inputs.length);
@@ -216,13 +205,11 @@ export class Hub {
     for (const s of r.seats) { const u = this.users.get(s.id); if (u) this.maybePrune(u); }
   }
 
-  /** Is this player in a game that is still being brought back? */
   private isComingBack(userId: string): boolean {
     for (const r of this.restoring.values()) if (!r.live.left.includes(userId) && r.seats.some((s) => s.id === userId)) return true;
     return false;
   }
 
-  /** Drop expired sessions and stale guest users (no games, unseen for cfg.guestRetentionMs). */
   runCleanup(): { sessions: number; guests: number } {
     try {
       const r = this.db.cleanup(Date.now(), this.cfg.guestRetentionMs, this.users.keys());
@@ -238,7 +225,6 @@ export class Hub {
   }
 
   // ====================================================== connections ======
-  /** Returns false when the connection should be refused (too many per IP). */
   canAccept(ip: string): boolean {
     return (this.connsPerIp.get(ip) ?? 0) < this.cfg.maxConnsPerIp && !this.shuttingDown;
   }
@@ -329,7 +315,6 @@ export class Hub {
     for (const c of this.clients) { try { c.ws.terminate(); } catch { /* ignore */ } }
   }
 
-  /** `games` counts those still being brought back after a restart (`restoring`) too. */
   stats(): { online: number; games: number; restoring: number; tables: number; queued: number } {
     return {
       online: [...this.users.values()].filter((u) => u.client).length,
@@ -347,7 +332,6 @@ export class Hub {
   private err(c: Client, m: ClientMsg | undefined, code: ErrCode, message: string, retryAfterMs?: number): void {
     this.reply(c, m, retryAfterMs !== undefined && retryAfterMs > 0 ? { t: 'error', code, message, retryAfterMs: Math.ceil(retryAfterMs) } : { t: 'error', code, message });
   }
-  /** "try again in 12 minutes" style wording for a wait. */
   private static waitText(ms: number): string {
     const s = Math.ceil(ms / 1000);
     if (s < 90) return `${s} second${s === 1 ? '' : 's'}`;
@@ -459,7 +443,6 @@ export class Hub {
     return u;
   }
 
-  /** A name is taken if a registered user owns it, or someone else currently holds it. */
   private nameTaken(name: string, exceptId?: string): boolean {
     const lower = name.toLowerCase();
     const reg = this.db.registeredByName(name);
@@ -512,8 +495,6 @@ export class Hub {
       if (typeof m.name === 'string') {
         const want = m.name.trim();
         if (!checkName(want) && !isReservedName(want)) {
-          // A returning guest whose session is gone (expired / cleaned up) asks for their old name back: if it is only held by
-          // their own idle, offline guest state, release it instead of handing out "Guest1234" again.
           this.releaseIdleGuestName(want);
           if (!this.nameTaken(want)) name = want;
         }
@@ -574,7 +555,6 @@ export class Hub {
     this.lobbyDirty();
   }
 
-  /** A player who conceded / was eliminated no longer blocks creating or joining tables: they are taken off their (running) table first. */
   private freeIfOut(u: UserState): void {
     if (!u.tableId) return;
     const t = this.tables.get(u.tableId);
@@ -617,10 +597,6 @@ export class Hub {
     this.sendWelcome(c, m, c.token!, code);
   }
 
-  /**
-   * Every check of an account secret goes through here. Throttled per (name, client IP), so a victim's name can never be locked for
-   * other IPs, plus a per-IP budget. Returns false after answering with an error.
-   */
   private async checkSecret(c: Client, m: ClientMsg, name: string, verify: () => Promise<boolean> | boolean, wrong: string): Promise<boolean> {
     const key = `${name.toLowerCase()}|${c.ip}`;
     const f = this.loginFails.get(key);
@@ -641,7 +617,6 @@ export class Hub {
     if (typeof m.name !== 'string' || typeof m.password !== 'string' || m.password.length > 200) return this.err(c, m, 'invalid', 'name and password required.');
     const name = m.name.trim();
     const row = this.db.registeredByName(name);
-    // the account must still be there, with this password, once the slow check is done
     const verify = async () => (await verifyPassword(m.password, row?.pass ?? null)) && this.db.userById(row!.id)?.pass === row!.pass;
     if (!(await this.checkSecret(c, m, name, verify, 'Wrong name or password.')) || !row) return;
     if (row.id === u.id) return this.sendWelcome(c, m, c.token!);
@@ -650,7 +625,6 @@ export class Hub {
     this.signIn(c, u, m, row);
   }
 
-  /** Abandon the guest identity of this connection and go on as `row`. */
   private signIn(c: Client, u: UserState, m: ClientMsg, row: { id: string; name: string; registered: number }, recoveryCode?: string): void {
     this.dropIdentity(c, u);
     const target = this.stateFor(row);
@@ -672,7 +646,6 @@ export class Hub {
     const name = m.name.trim();
     const row = this.db.registeredByName(name);
     const used = hashRecoveryCode(m.code);
-    // Same answer whether the name, the code or both are wrong.
     const wrong = 'Wrong name or recovery code.';
     if (!(await this.checkSecret(c, m, name, () => !!row?.recovery && row.recovery === used, wrong)) || !row) return;
     const hash = await hashPassword(m.password);
@@ -682,7 +655,6 @@ export class Hub {
     this.signIn(c, u, m, row, code);
   }
 
-  /** Checks the password of the signed-in player again. Returns the stored hash it matched, or null after answering with an error. */
   private async confirmPassword(c: Client, u: UserState, m: ClientMsg, password: unknown): Promise<string | null> {
     const pass = u.registered ? this.db.userById(u.id)?.pass : null;
     if (!pass) { this.err(c, m, 'invalid', 'Sign in first.'); return null; }
@@ -699,7 +671,7 @@ export class Hub {
     if (!old) return;
     const hash = await hashPassword(m.password);
     if (c.user !== u || !this.db.setPassword(u.id, old, hash)) return this.err(c, m, 'auth', 'You were signed out.');
-    this.db.deleteSessionsOf(u.id, hashToken(c.token!)); // other devices; an account has one live connection, this one
+    this.db.deleteSessionsOf(u.id, hashToken(c.token!));
     this.ok(c, m);
   }
 
@@ -726,7 +698,6 @@ export class Hub {
     this.reply(c, m, { t: 'synced', rev: r.rev, now, items: r.items, ...(r.more ? { more: true } : {}), ...(r.rejected.length ? { rejected: r.rejected } : {}), ...(r.reset ? { reset: true } : {}) });
   }
 
-  /** Detach connection from its current user (guest or logout), cleaning transient state. */
   private dropIdentity(c: Client, u: UserState): void {
     this.removeFromQueue(u.id);
     this.cancelChallengesOf(u.id);
@@ -743,9 +714,8 @@ export class Hub {
     this.becomeGuest(c, u, m, 'logged out');
   }
 
-  /** May this connection go back to being a new guest? Answers with an error when not. */
   private canLeave(c: Client, u: UserState, m: ClientMsg): boolean {
-    this.freeIfOut(u); // conceded or knocked out: the others play on without them
+    this.freeIfOut(u);
     if (this.isComingBack(u.id)) { this.err(c, m, 'invalid', COMING_BACK); return false; }
     for (const r of this.rooms.values()) if (r.isPlaying(u.id)) { this.err(c, m, 'invalid', 'Finish or concede your game first.'); return false; }
     if (!this.guestBudget.hit(c.ip)) { this.guestLimited(c, m); return false; }
@@ -768,7 +738,6 @@ export class Hub {
   }
 
   // ============================================================ decks ======
-  /** Shape + size checks (200 lines, 120 chars). Returns the cleaned deck or an error string. */
   sanitizeDeck(raw: unknown, expectFormat?: FormatId): DeckList | string {
     if (!isObj(raw)) return 'Deck is required.';
     const format = raw.format;
@@ -792,7 +761,6 @@ export class Hub {
     return { name: name || 'Deck', format: format as FormatId, commanders, cards };
   }
 
-  /** Sanitize + validate; returns the deck or sends an error and returns null. */
   private checkDeck(c: Client, m: ClientMsg, raw: unknown, format?: FormatId): DeckList | null {
     const d = this.sanitizeDeck(raw, format);
     if (typeof d === 'string') { this.err(c, m, 'invalid', d); return null; }
@@ -893,7 +861,6 @@ export class Hub {
     };
   }
 
-  /** Open Tables shows only tables a stranger could actually use: no practice tables, no tables nobody is sitting at. */
   private listed(t: Table): boolean {
     if (t.practice || t.unlisted) return false;
     return t.seats.some((s) => !s.bot && !!this.users.get(s.id)?.client);
@@ -917,7 +884,6 @@ export class Hub {
     };
   }
 
-  /** The rank a seated player has in games of this table's size. */
   private rankAt(t: Table, userId: string): RankId | undefined {
     if (!this.users.get(userId)?.registered) return undefined;
     const s = standings(this.db, userId)[t.format]?.[ladderKind(t.maxPlayers)];
@@ -950,7 +916,6 @@ export class Hub {
     if (m.variant !== undefined && !GAME_VARIANTS.includes(m.variant)) return this.err(c, m, 'invalid', 'Unknown variant.');
     if (m.variant && !fmt.variants) return this.err(c, m, 'invalid', `${fmt.name} is played without Planechase or Archenemy.`);
     if (m.variant && m.rated) return this.err(c, m, 'invalid', 'Planechase and Archenemy tables are casual (unrated).');
-    // People who can choose exactly whom they play could trade wins, so only tables open to anyone are rated.
     if (m.rated && (m.password || m.unlisted || m.practice)) return this.err(c, m, 'invalid', 'Private tables are casual (unrated). Only tables that anyone can join are rated.');
     const random = m.randomDecks === true;
     if (random && m.rated) return this.err(c, m, 'invalid', 'Random battles are casual (unrated).');
@@ -994,7 +959,6 @@ export class Hub {
     this.pushTable(t, { c, m });
   }
 
-  /** Table details for an invite link. Unlisted tables are only shown with their invite code, so they cannot be found by guessing ids. */
   private onPeekTable(c: Client, u: UserState, m: Extract<ClientMsg, { t: 'peekTable' }>): void {
     if (typeof m.tableId !== 'string' || !idRe.test(m.tableId)) return this.err(c, m, 'invalid', 'tableId required.');
     const t = this.tables.get(m.tableId);
@@ -1039,7 +1003,6 @@ export class Hub {
     let t: Table | null;
     if (this.isComingBack(u.id)) return this.err(c, m, 'illegal', COMING_BACK);
     if (typeof m.gameId === 'string' && (!m.tableId || (u.tableId && this.tables.get(u.tableId)?.gameId === m.gameId))) {
-      // "leave the table of this game" (the client may not know the table id: practice tables are unlisted)
       const room = this.rooms.get(m.gameId);
       if (room && room.state === 'running' && room.seatOf(u.id) && !room.leave(u.id)) return this.err(c, m, 'illegal', 'Your game is still running: concede first, then you can leave.');
       t = u.tableId ? this.tables.get(u.tableId) ?? null : null;
@@ -1049,7 +1012,6 @@ export class Hub {
     } else t = this.memberTable(c, u, m, m.tableId);
     if (!t) return;
     if (t.status !== 'open') {
-      // a game is running: only a player who is already out of it (conceded, eliminated) may leave, and they leave the game too
       const room = t.gameId ? this.rooms.get(t.gameId) : undefined;
       if (room && room.seatOf(u.id) && !room.leave(u.id)) return this.err(c, m, 'illegal', 'Your game is still running: concede first, then you can leave.');
     }
@@ -1118,7 +1080,6 @@ export class Hub {
     this.ok(c, m);
   }
 
-  /** Gives every seat of a random battle a different ready-made deck, no two with the same commanders. */
   private deal(seats: { deck: DeckList; preconId?: string }[], format: FormatId): void {
     const taken = new Set<string>();
     const decks: { id: string; deck: DeckList }[] = [];
@@ -1132,13 +1093,12 @@ export class Hub {
     }
     if (!decks.length) throw new Error('no ready-made decks to deal');
     seats.forEach((s, i) => {
-      const p = decks[i % decks.length]!; // repeats only if the site has fewer decks than seats
+      const p = decks[i % decks.length]!;
       s.deck = p.deck;
       s.preconId = p.id;
     });
   }
 
-  /** Before the next deal nobody holds a deck. */
   private undeal(t: Table): void {
     if (!t.randomDecks) return;
     for (const s of t.seats) { s.deck = undealt(t.format); s.preconId = undefined; }
@@ -1215,14 +1175,13 @@ export class Hub {
       t.lastGameId = room.id;
       t.gameId = undefined;
       if (t.practice) {
-        // Practice table: nothing to come back to. Dissolve it so nobody is left in a half-configured room (Rematch makes a new one).
+        // Practice table
         this.dissolveTable(t, 'The practice game ended.', true);
       } else {
         t.status = 'open';
         t.rematch = true;
         this.undeal(t);
         for (const s of [...t.seats]) {
-          // players who are gone (offline, or already left the game) do not hold a rematch seat
           if (!s.bot && !this.users.get(s.id)?.client) this.removeFromTable(t, s.id, 'disconnected');
         }
         const still = this.tables.get(t.id);
@@ -1238,7 +1197,6 @@ export class Hub {
     this.lobbyDirty();
   }
 
-  /** Remove a table and un-seat everybody (no per-player system chat). */
   private dissolveTable(t: Table, reason: string, silent = false): void {
     this.tables.delete(t.id);
     for (const s of t.seats) {
@@ -1389,7 +1347,6 @@ export class Hub {
     this.reply(c, m, { t: 'challengeOut', challengeId: id, to: target.name, status: 'pending' });
   }
 
-  /** Finishes a challenge and tells both sides (target gets a challengeOut-shaped message so it can clear the prompt). */
   private endChallenge(ch: Challenge, status: 'declined' | 'accepted' | 'expired'): void {
     clearTimeout(ch.timer);
     this.challenges.delete(ch.id);
@@ -1440,7 +1397,7 @@ export class Hub {
     const room = typeof m.gameId === 'string' ? this.rooms.get(m.gameId) : undefined;
     if (!room || room.state !== 'finished') return this.err(c, m, 'not_found', 'No finished game with that id.');
     if (!room.seatOf(u.id)) return this.err(c, m, 'illegal', 'You did not play in that game.');
-    // Table games: the table already re-opened with the same seats; rematch == ready.
+    // Table games
     const t = room.tableId ? this.tables.get(room.tableId) : undefined;
     if (t && t.lastGameId === room.id && t.seats.some((s) => s.id === u.id)) {
       if (t.status !== 'open') return this.err(c, m, 'illegal', 'A game is already running at that table.');
@@ -1451,8 +1408,6 @@ export class Hub {
     }
     const busy = this.busyReason(u);
     if (busy) return this.err(c, m, 'illegal', busy);
-    // Otherwise open a fresh table with ONLY the requester (plus the same bots). Other players are never seated without
-    // their consent: they get an invitation and join the table themselves. Unrated, since the line-up is not fixed.
     const seats: TableSeat[] = [{ id: u.id, name: u.name, ready: true, bot: false, deck: room.seatOf(u.id)!.deck }];
     for (const s of room.seats) if (s.bot) seats.push({ id: `b_${randHex(4)}`, name: s.name, ready: true, bot: true, level: s.level, deck: s.deck, preconId: s.preconId });
     const tbl: Table = {
@@ -1461,7 +1416,7 @@ export class Hub {
     };
     this.undeal(tbl);
     seats[0]!.ready = false;
-    const solo = room.humans().length === 1; // you vs. bots: a practice table, so Rematch just deals again
+    const solo = room.humans().length === 1;
     if (solo) { tbl.practice = true; tbl.title = 'Practice game'; }
     this.tables.set(tbl.id, tbl);
     u.tableId = tbl.id;
@@ -1509,9 +1464,7 @@ export class Hub {
     const row = this.db.game(m.gameId);
     if (!row || !replayable(row)) return this.err(c, m, 'not_found', 'No finished game with that id.');
     const seat = (JSON.parse(row.seats) as StoredSeat[]).find((s) => s.userId === u.id);
-    // Password-table games are private: only players who were seated may replay them.
     if (row.private && !seat) return this.err(c, m, 'not_found', 'No finished game with that id.');
-    // Players see what they saw in the game, their own hand included; everybody else gets the spectator view.
     const hideHands = m.hideHands === true;
     const viewer = seat && !hideHands ? seat.id : null;
     const wait = c.lastReplayAt + this.cfg.replayCooldownMs - Date.now();
@@ -1541,12 +1494,10 @@ export class Hub {
           if (!r.ok) throw new Error(r.error);
           if ((i + 1) % stride === 0 || i === inputs.length - 1) frame();
         } catch (e) {
-          // The engine no longer accepts what was played (usually it changed since): show the game up to here.
           this.log.warn(`replay of ${row.id} stops at input ${i + 1} of ${inputs.length}: ${errMsg(e)}`);
           notes.cut = true;
           break;
         }
-        // rebuilding a long game takes seconds; let the running games have their turn in between
         if (Date.now() - busySince > 25) {
           await new Promise((res) => setImmediate(res));
           if (c.closed) return;
@@ -1568,7 +1519,6 @@ export class Hub {
     }
   }
 
-  /** Your latest finished games, for finding a replay again after leaving the table. */
   private onMyGames(c: Client, u: UserState, m: Extract<ClientMsg, { t: 'myGames' }>): void {
     const DAY = 86_400_000;
     const games = this.db.endedGamesOf(u.id, Date.now() - 30 * DAY, 20).filter(replayable).map((row): FinishedGame => {
@@ -1589,7 +1539,6 @@ export class Hub {
     this.reply(c, m, { t: 'myGames', games });
   }
 
-  /** The decks of a finished game, for the people who played it. Being knocked out is not enough: the whole game must be over. */
   private onGetGameDecks(c: Client, u: UserState, m: Extract<ClientMsg, { t: 'getGameDecks' }>): void {
     if (typeof m.gameId !== 'string' || !idRe.test(m.gameId)) return this.err(c, m, 'invalid', 'gameId required.');
     const row = this.db.game(m.gameId);
@@ -1602,7 +1551,6 @@ export class Hub {
     });
   }
 
-  /** File a card report (see reports.ts). Players of the game may; so may anyone who can watch or replay it. */
   private async onReportCard(c: Client, u: UserState, m: Extract<ClientMsg, { t: 'reportCard' }>): Promise<void> {
     if (typeof m.gameId !== 'string' || !idRe.test(m.gameId)) return this.err(c, m, 'invalid', 'gameId required.');
     const short = (v: unknown, max: number) => v === undefined || (typeof v === 'string' && v.length <= max);

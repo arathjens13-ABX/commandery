@@ -1,4 +1,3 @@
-/** durations the game read as "until end of turn", so the effect ended before it did anything */
 import { describe, expect, it } from 'vitest';
 import { Play } from './play.js';
 
@@ -29,7 +28,6 @@ describe('effects that last past the turn', () => {
     const green = () => g.game.g.player(g.me).mana.G;
     const before = green();
     g.activate('Forest', /add|\{G\}/i, {});
-    // the harness adds 3 green before acting; the Forest and the Lens add one each
     expect(green() - before).toBe(5);
   });
 });

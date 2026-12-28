@@ -1,4 +1,4 @@
-// Duel Commander: the rules that differ from Commander (duelcommander.org, comprehensive rules of 2025-09-29).
+// Duel Commander
 import { describe, it, expect } from 'vitest';
 import { actions, advanceTo, advanceToTurn, castSpell, combat, findObj, life, nameOf, newGame, objs, pend, put, resolveStack, respond, status } from './helpers.js';
 
@@ -61,7 +61,6 @@ describe('duel commander', () => {
       expect(shown(OTHER).locked).toBe(locked || undefined);
       if (!locked) return;
       expect(shown(OTHER).cost).toBeUndefined();
-      // the first one can come back, with tax
       put(g, me, 'Mountain');
       put(g, me, 'Lightning Bolt', 'hand');
       castSpell(g, 'Lightning Bolt', { obj: findObj(g, me, CMD, 'battlefield')! });
@@ -69,7 +68,6 @@ describe('duel commander', () => {
       expect(findObj(g, me, CMD, 'command')).toBeTruthy();
       expect(offered()).toEqual([CMD]);
       expect(shown(CMD)).toMatchObject({ tax: 2, cost: '{2}{W}' });
-      // the other one can be cast from the hand
       put(g, me, OTHER, 'hand');
       expect(offered()).toEqual([CMD, OTHER]);
     });

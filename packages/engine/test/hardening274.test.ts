@@ -1,4 +1,4 @@
-// AGR's game, Dec 25: Mana Vault asked for {4} in the upkeep while it was already untapped.
+// AGR's game, Dec 25: Mana Vault
 import { describe, it, expect } from 'vitest';
 import { Play } from './play.js';
 

@@ -1,4 +1,3 @@
-// Batch 266: a property of the remembered cards that match ("RememberedLKI$Valid ...$CardPower"), and four-player play tests.
 import { describe, expect, it } from 'vitest';
 import { Play } from './play.js';
 

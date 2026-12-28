@@ -24,7 +24,7 @@ export function GamePage() {
   const lobbyGames = useLobby((s) => s.games);
   const me = useSession((s) => s.user);
   const view = entry?.view ?? null;
-  // Rated / casual: the lobby lists it while the game runs; remember it for after the game leaves the list.
+  // Rated / casual
   const [rated, setRated] = useState<boolean | null>(null);
   const ratedSeen = useRef<boolean | null>(null);
   useEffect(() => {
@@ -37,10 +37,8 @@ export function GamePage() {
   const spectating = !!entry?.spectating || view?.you === null;
   const finished = view?.status === 'finished' || !!entry?.result;
 
-  // No view (reload, direct link): ask to spectate. A game that is over answers `gameEnded` with its stored result.
   const [ended, setEnded] = useState<Extract<ServerMsg, { t: 'gameEnded' }> | null>(null);
   const goneNow = !!entry?.gone && !finished;
-  /** The server restarted and is still bringing this game back. */
   const restoring = useGames((s) => s.restoring.includes(id));
   const [asked, setAsked] = useState(0);
   useEffect(() => {
@@ -65,14 +63,12 @@ export function GamePage() {
     [id],
   );
 
-  // a table preset linked to my commanders applies once when the game first shows
   const myCmdrs = view?.you ? (view.players.find((p) => p.id === view.you)?.commanders.map((c) => c.name) ?? null) : null;
   const autoPreset = useAutoPreset(id, myCmdrs);
   useEffect(() => {
     if (autoPreset) useToasts.getState().push(`Table preset "${autoPreset}" applied for this deck.`, 'info');
   }, [autoPreset]);
 
-  // push stop settings when edited mid-game
   useEffect(() => {
     if (view?.you) sendGameInput(id, { type: 'setStops', stops });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -99,7 +95,7 @@ export function GamePage() {
       </div>
     );
   }
-  /** Eliminated or conceded: leave the table right away (the server frees the seat) and go to the lobby. */
+  /** Eliminated or conceded */
   const leaveOut = async () => {
     const t = tables.find((x) => x.gameId === id && (!me || x.players.some((p) => p.id === me.id)));
     useGames.getState().markLeft(id);
@@ -116,7 +112,7 @@ export function GamePage() {
     useLobby.setState({ myTable: null });
     nav('/');
   };
-  /** After the game: "Back to lobby" means a clean lobby, so give up the rematch seat the table re-opened with. */
+  /** After the game */
   const leaveAfterGame = async () => {
     useGames.getState().markLeft(id);
     pacer.forget(id);
@@ -124,7 +120,6 @@ export function GamePage() {
     try {
       if (my && my.status === 'open') await conn.request({ t: 'leaveTable', tableId: my.id });
     } catch {
-      /* the table may already be gone */
     }
     useLobby.setState({ myTable: null });
   };
@@ -163,7 +158,6 @@ export function GamePage() {
   );
 }
 
-/** Reload / old link after the game is over: say so, and offer the result, the replay and the way out. */
 function GameEndedPage({ ended, onLeave }: { ended: Extract<ServerMsg, { t: 'gameEnded' }>; onLeave(): void }) {
   const me = useSession((s) => s.user?.id);
   const name = (pid: string) => ended.players?.find((p) => p.id === pid)?.name ?? pid;

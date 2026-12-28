@@ -1,7 +1,3 @@
-// Keyword mechanics implemented by synthesizing Forge script lines, plus the small effects they need (batch 24):
-// counters/tokens (Fabricate, Devour, Offspring, Squad, Backup, Mentor, Training, Modular, Graft, Bloodthirst, Sunburst, Vanishing,
-// Fading, Level up, Outlast, Unleash, Renown, Exploit), combat (Melee, Flanking, Afflict, Dethrone, Extort), and the triggers and
-// abilities of the casting keywords whose costs live in cast.ts (Dash, Warp, Plot, Reconfigure, Transmute, Gift).
 import type { ScriptAbility } from '@commandery/shared';
 import type { DelayedTrigger } from '../state.js';
 import { registerKeyword, registerEffect, registerFilterProp, registerTrigger, registerValue } from '../registry.js';
@@ -35,13 +31,12 @@ const ETB = 'Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidC
 const DIES = 'Mode$ ChangesZone | Origin$ Battlefield | Destination$ Graveyard | ValidCard$ Card.Self | TriggerZones$ Battlefield';
 const n0 = (arg: string, d = 1) => { const n = parseInt(arg, 10); return Number.isFinite(n) ? n : d; };
 
-/** What was paid as the spell was cast (offspring, squad, gift...): cast.ts castSpell records it on the object. */
 export function paidOf(o: { cast?: { paid?: Record<string, number | string | boolean> } } | undefined): Record<string, number | string | boolean> {
   return o?.cast?.paid ?? {};
 }
 
 // ----------------------------------------------------------------------------------------------- counters and tokens
-// Fabricate N (702.123): when this enters, put N +1/+1 counters on it or create N 1/1 Servos.
+// CR 702.123
 registerKeyword('Fabricate', {
   triggers(_g, _o, arg) {
     const n = n0(arg);
@@ -56,7 +51,7 @@ registerKeyword('Fabricate', {
   },
 });
 
-// Devour N (702.82): as this enters, you may sacrifice any number of creatures; it enters with N +1/+1 counters for each.
+// CR 702.82
 registerKeyword('Devour', {
   replacements(_g, _o, arg) {
     const n = n0(arg);
@@ -75,7 +70,6 @@ registerEffect('DevourNote', {
   handledParams: [],
   *resolve(ctx) {
     const me = ctx.source && ctx.g.obj(ctx.source.id);
-    // devouring happens as it enters, so the count travels with the entering event to the new permanent
     const entering = ctx.scratch.replacedEvent as Record<string, unknown> | undefined;
     if (entering) entering.devoured = ctx.remembered.length;
     if (me) (me.special ??= {}).devoured = ctx.remembered.length;
@@ -85,7 +79,7 @@ registerEffect('DevourNote', {
 });
 registerValue('Count$Devoured', (ctx) => Number(ctx.source?.special?.devoured ?? 0));
 
-// Offspring {cost} (702.175): if its offspring cost was paid, when it enters create a 1/1 token copy of it.
+// CR 702.175
 registerKeyword('Offspring', {
   triggers() {
     return [{
@@ -96,7 +90,7 @@ registerKeyword('Offspring', {
 });
 registerFilterProp('offspringPaid', (_fc, c) => typeof c !== 'string' && !!paidOf(c).offspring);
 
-// Squad {cost} (702.157): pay it any number of times as you cast it; when it enters, create that many token copies.
+// CR 702.157
 registerKeyword('Squad', {
   triggers() {
     return [{
@@ -108,8 +102,7 @@ registerKeyword('Squad', {
 registerFilterProp('squadPaid', (_fc, c) => typeof c !== 'string' && Number(paidOf(c).squad ?? 0) > 0);
 registerValue('Count$SquadPaid', (ctx) => Number(paidOf(ctx.source).squad ?? 0));
 
-// Backup N (702.165): when this enters, put N +1/+1 counters on target creature; if that's another creature, it gains this
-// creature's listed abilities until end of turn ("K:Backup:N:<SVar>" names a Pump/Animate line).
+// CR 702.165
 registerKeyword('Backup', {
   triggers(g, o, arg) {
     const [ns, svar] = arg.split(':');
@@ -123,7 +116,7 @@ registerKeyword('Backup', {
   },
 });
 
-// Mentor (702.134): whenever this attacks, put a +1/+1 counter on target attacking creature with lesser power.
+// CR 702.134
 registerKeyword('Mentor', {
   triggers() {
     return [{
@@ -133,7 +126,7 @@ registerKeyword('Mentor', {
   },
 });
 
-// Training (702.149): whenever this attacks with another creature with greater power, put a +1/+1 counter on it.
+// CR 702.149
 registerKeyword('Training', {
   triggers() {
     return [{
@@ -148,7 +141,7 @@ registerEffect('KWTrains', {
 });
 registerTrigger('Trains', { handledParams: ['ValidCard'], events: ['Trains'], matches(tc, ev) { return validCard(tc, ev); } });
 
-// Modular N (702.43): enters with N +1/+1 counters; when it dies, you may put its +1/+1 counters on target artifact creature.
+// CR 702.43
 registerKeyword('Modular', {
   replacements(_g, _o, arg) {
     const n = /Sunburst/.test(arg) ? 'KWSunburstX' : String(n0(arg));
@@ -165,7 +158,7 @@ registerKeyword('Modular', {
   },
 });
 
-// Graft N (702.58): enters with N +1/+1 counters; whenever another creature enters, you may move a +1/+1 counter from this onto it.
+// CR 702.58
 registerKeyword('Graft', {
   replacements(_g, _o, arg) {
     return [{
@@ -181,7 +174,7 @@ registerKeyword('Graft', {
   },
 });
 
-// Bloodthirst N (702.54): if an opponent was dealt damage this turn, this enters with N +1/+1 counters.
+// CR 702.54
 registerKeyword('Bloodthirst', {
   replacements(_g, _o, arg) {
     const n = arg.startsWith('X') ? 'Count$xPaid' : String(n0(arg));
@@ -196,7 +189,7 @@ registerValue('Count$KWOppDamagedThisTurn', (ctx) => {
   return ctx.g.opponents(ctx.controller).some((p) => (dealt[p] ?? 0) > 0) ? 1 : 0;
 });
 
-// Sunburst (702.44): enters with a +1/+1 counter (a creature) or a charge counter (otherwise) for each color of mana spent to cast it.
+// CR 702.44
 registerKeyword('Sunburst', {
   replacements() {
     return [{
@@ -218,8 +211,7 @@ registerEffect('KWSunburstCounters', {
   },
 });
 
-// Amplify N (702.38): as it enters, reveal creature cards in hand sharing a creature type; it enters with N +1/+1 counters for each.
-// (Revealing every eligible card is never worse for the player, so all of them are revealed.)
+// CR 702.38
 registerKeyword('Amplify', {
   replacements(_g, _o, arg) {
     const n = n0(arg, 1);
@@ -240,12 +232,12 @@ registerEffect('KWAmplify', {
     if (!shared.length) return;
     const n = (parseInt(ab.params.Amount ?? '1', 10) || 1) * shared.length;
     ctx.g.log(`${ctx.g.pn(me.controller)} reveals ${shared.map((o) => ctx.g.r(o)).join(', ')} for amplify.`);
-    // ETB replacement: the counters are put on it as it enters (it may not be on the battlefield yet)
+    // ETB replacement
     yield* putCountersOn(ctx, { kind: 'object', id: me.id }, 'P1P1', n);
   },
 });
 
-// Increment: whenever you cast a spell, if the mana spent is greater than this creature's power or toughness, put a +1/+1 counter on it.
+// Increment
 registerKeyword('Increment', {
   triggers() {
     return [{
@@ -254,7 +246,7 @@ registerKeyword('Increment', {
     }];
   },
 });
-// the "Whenever CARDNAME evolves" event (Watchful Radstag), fired after Evolve's counter was placed
+// Watchful Radstag
 registerEffect('EvolvedEvent', {
   handledParams: [],
   *resolve(ctx) {
@@ -274,7 +266,7 @@ registerEffect('KWIncrement', {
   },
 });
 
-// Vanishing N (702.63): enters with N time counters; at your upkeep remove one; when the last is removed, sacrifice it.
+// CR 702.63
 registerKeyword('Vanishing', {
   replacements(_g, _o, arg) {
     const n = n0(arg, 0);
@@ -310,7 +302,7 @@ registerKeyword('Impending', {
 });
 registerFilterProp('impended', (_fc, c) => typeof c !== 'string' && c.cast?.alt === 'impending');
 
-// Fading N (702.32): enters with N fade counters; at your upkeep remove one, and if you can't, sacrifice it.
+// CR 702.32
 registerKeyword('Fading', {
   replacements(_g, _o, arg) {
     return [{
@@ -329,21 +321,21 @@ registerKeyword('Fading', {
   },
 });
 
-// Level up {cost} (702.87): {cost}: put a level counter on this. Level up only as a sorcery. (The LEVEL n-m statics are in the script.)
+// CR 702.87
 registerKeyword('Level up', {
   abilities(_g, _o, arg) {
     const cost = arg.split(':')[0];
     return [ab(`AB$ PutCounter | Cost$ ${cost} | SorcerySpeed$ True | Defined$ Self | CounterType$ LEVEL | CounterNum$ 1 | SpellDescription$ Level up ${cost}`)];
   },
 });
-// Outlast {cost} (702.107): {cost}, {T}: put a +1/+1 counter on this. Activate only as a sorcery.
+// CR 702.107
 registerKeyword('Outlast', {
   abilities(_g, _o, arg) {
     const cost = arg.split(':')[0];
     return [ab(`AB$ PutCounter | Cost$ ${cost} T | SorcerySpeed$ True | Defined$ Self | CounterType$ P1P1 | CounterNum$ 1 | OfKeyword$ Outlast | SpellDescription$ Outlast ${cost}`)];
   },
 });
-// Unleash (702.98): you may have it enter with a +1/+1 counter; it can't block as long as it has a +1/+1 counter.
+// CR 702.98
 registerKeyword('Unleash', {
   replacements() {
     return [{
@@ -356,7 +348,7 @@ registerKeyword('Unleash', {
   },
 });
 
-// Renown N (702.112): when it deals combat damage to a player, if it isn't renowned, put N +1/+1 counters on it; it becomes renowned.
+// CR 702.112
 registerKeyword('Renown', {
   triggers(_g, _o, arg) {
     const n = n0(arg);
@@ -382,7 +374,7 @@ registerEffect('KWRenown', {
 registerFilterProp('IsRenowned', (_fc, c) => typeof c !== 'string' && !!c.special?.renowned);
 registerTrigger('BecomeRenowned', { handledParams: ['ValidCard'], events: ['BecomeRenowned'], matches(tc, ev) { return validCard(tc, ev); } });
 
-// Exploit (702.110): when this enters, you may sacrifice a creature ("When ~ exploits a creature" = Mode$ Exploited).
+// CR 702.110
 registerKeyword('Exploit', {
   triggers() {
     return [{ trigger: t(`${ETB} | Execute$ KWExploit | TriggerDescription$ Exploit (you may sacrifice a creature)`), svars: { KWExploit: 'DB$ KWExploit' } }];
@@ -417,7 +409,7 @@ registerTrigger('Exploited', {
 });
 
 // ----------------------------------------------------------------------------------------------- combat
-// Melee (702.121): whenever this attacks, it gets +1/+1 until end of turn for each opponent you attacked this combat.
+// CR 702.121
 registerKeyword('Melee', {
   triggers() {
     return [{
@@ -433,7 +425,7 @@ registerValue('Count$KWMeleeOpponents', (ctx) => {
   const opps = new Set(g.opponents(ctx.controller));
   return new Set(cb.attackers.filter((a) => g.obj(a.id)?.controller === ctx.controller && a.target.kind === 'player' && opps.has(a.target.id)).map((a) => a.target.id)).size;
 });
-// Flanking (702.25): whenever a creature without flanking blocks this, the blocker gets -1/-1 until end of turn.
+// CR 702.25
 registerKeyword('Flanking', {
   triggers() {
     return [{
@@ -442,7 +434,7 @@ registerKeyword('Flanking', {
     }];
   },
 });
-// Afflict N (702.130): whenever this becomes blocked, defending player loses N life.
+// CR 702.130
 registerKeyword('Afflict', {
   triggers(_g, _o, arg) {
     const n = n0(arg);
@@ -452,7 +444,7 @@ registerKeyword('Afflict', {
     }];
   },
 });
-// Dethrone (702.105): whenever this attacks the player with the most life or tied for most life, put a +1/+1 counter on it.
+// CR 702.105
 registerKeyword('Dethrone', {
   triggers() {
     return [{
@@ -468,7 +460,7 @@ registerValue('Count$KWDethrone', (ctx) => {
   const most = Math.max(...g.alivePlayers().map((p) => p.life));
   return g.player(a.target.id).life >= most ? 1 : 0;
 });
-// Extort (702.101): whenever you cast a spell, you may pay {W/B}; if you do, each opponent loses 1 life and you gain that much life.
+// CR 702.101
 registerKeyword('Extort', {
   triggers() {
     return [{
@@ -489,12 +481,10 @@ registerEffect('KWExtortDrain', {
 });
 
 // ----------------------------------------------------------------------------------------------- casting keywords
-// Costs and casting live in cast.ts (castOptionsFor / castSpell / totalCastSlots / splitSecondActive) and stack.ts (Rebound, Gift).
 for (const k of ['Buyback', 'Rebound', 'Split second', 'Entwine', 'Replicate', 'Strive', 'Escalate', 'Casualty', 'Spectacle', 'Surge', 'Prowl', 'Emerge', 'Offering', 'Undaunted', 'MayFlashCost', 'MayFlashSac', 'Spree', 'Tiered', 'Teamwork', 'Bargain', 'CARDNAME must be blocked if able.', 'CARDNAME must be blocked by exactly one creature if able.', 'Compleated', "CARDNAME can't attack alone.", "CARDNAME can't attack or block alone.", "CARDNAME can't block alone.", 'Prototype', 'Umbra armor', 'Awaken', 'Freerunning', 'Phasing', 'Enlist', 'Sneak', 'Web-slinging', 'Beam me up', 'Splice', 'Fuse', 'Cipher', 'Conspire', 'Read ahead', 'Demonstrate', 'You may have CARDNAME assign its combat damage as though it weren\'t blocked.', 'Paradigm', 'Epic', 'Prevent all damage that would be dealt to CARDNAME.', 'Prevent all damage that would be dealt by CARDNAME.', 'Prevent all combat damage that would be dealt to CARDNAME.', 'Prevent all combat damage that would be dealt to and dealt by CARDNAME.', 'All creatures able to block CARDNAME do so.', "CARDNAME can't attack or block.", 'MustBeBlockedByAll', 'As an additional cost to cast creature spells, you may pay any amount of mana. If you do, that creature enters with that many additional +1/+1 counters on it.', 'A deck can have any number of cards named CARDNAME.', 'CARDNAME can only attack alone.', 'CARDNAME must be blocked by two or more creatures if able.', "CARDNAME can't attack unless a black or green creature also attacks.", "CARDNAME can't attack unless a creature with greater power also attacks.", "CARDNAME can't block unless a creature with greater power also blocks.", "CARDNAME can't attack unless at least two other creatures attack.", "CARDNAME can't block unless at least two other creatures block.", 'If CARDNAME is unblocked, you may have it assign its combat damage to a creature defending player controls.']) registerKeyword(k, { passive: true });
-// Assist only lets another player help pay the generic cost; cast alone, the card plays exactly as printed.
 registerKeyword('Assist', { passive: true });
 
-// Gift (702.174): a permanent spell's gift is given when it enters; an instant or sorcery's as it resolves (stack.ts).
+// CR 702.174
 registerKeyword('Gift', {
   triggers(g, o) {
     const d = g.def(o);
@@ -506,7 +496,7 @@ const promisedOf = (o: { cast?: { paid?: Record<string, number | string | boolea
 registerFilterProp('PromisedGift', (_fc, c) => typeof c !== 'string' && !!promisedOf(c));
 registerBoolValue('Count$PromisedGift', (ctx) => ((typeof ctx.item?.paid?.promised === 'string' ? ctx.item.paid.promised : undefined) ?? promisedOf(ctx.source) ?? promisedOf(ctx.sourceLki?.obj)) !== undefined);
 
-// Dash {cost} (702.109): cast for its dash cost, it gains haste and returns to its owner's hand at the beginning of the next end step.
+// CR 702.109
 registerKeyword('Dash', {
   statics() {
     return [{ st: st('Mode$ Continuous | Affected$ Card.Self+dashed | AddKeyword$ Haste | Description$ Dash: it has haste.'), svars: {} }];
@@ -516,8 +506,7 @@ registerKeyword('Dash', {
   },
 });
 registerFilterProp('dashed', (_fc, c) => typeof c !== 'string' && c.cast?.alt === 'dash');
-// Warp {cost} (702.185): cast for its warp cost from hand, it's exiled at the beginning of the next end step; you may cast it
-// from exile on a later turn (cast.ts castOptionsFor, special.warpedTurn).
+// CR 702.185
 registerKeyword('Warp', {
   triggers() {
     return [{ trigger: t('Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Card.Self+warped | TriggerZones$ Battlefield | Static$ True | Execute$ KWWarpExile | TriggerDescription$ Warp'), svars: { KWWarpExile: 'DB$ KWAtNextEnd | Mode$ Warp' } }];
@@ -551,8 +540,7 @@ registerEffect('KWEndStepMove', {
   },
 });
 
-// Plot {cost} (702.170): any time you could cast a sorcery, pay the cost and exile this card from your hand; cast it without paying
-// its mana cost on a later turn, as a sorcery (cast.ts castOptionsFor, special.plotted).
+// CR 702.170
 registerKeyword('Plot', {
   abilities(_g, _o, arg) {
     const cost = arg.split(':')[0];
@@ -575,8 +563,7 @@ registerEffect('KWPlot', {
 registerFilterProp('IsPlotted', (_fc, c) => typeof c !== 'string' && c.zone === 'exile' && typeof c.special?.plotted === 'number');
 registerTrigger('BecomesPlotted', { handledParams: ['ValidCard'], events: ['BecomesPlotted'], matches(tc, ev) { return validCard(tc, ev); } });
 
-// Bestow {cost} (702.103): cast as an Aura with enchant creature (cast.ts); while bestowed and attached it's an Aura enchantment, not a
-// creature. When the creature leaves, it stays on the battlefield as an enchantment creature.
+// CR 702.103
 registerKeyword('Bestow', {
   statics() {
     return [{ st: st('Mode$ Continuous | Affected$ Card.Self+bestowAttached | RemoveType$ Creature | RemoveCreatureTypes$ True | AddType$ Aura | AddKeyword$ Enchant:Creature | Description$ Bestowed: it is an Aura with enchant creature.'), svars: {} }];
@@ -589,7 +576,7 @@ registerFilterProp('bestowAttached', (fc, c) => {
 });
 registerFilterProp('bestowed', (_fc, c) => typeof c !== 'string' && c.cast?.alt === 'bestow');
 
-// Reconfigure {cost} (702.151): attach to target creature you control / unattach, as a sorcery. While attached it isn't a creature.
+// CR 702.151
 registerKeyword('Reconfigure', {
   abilities(_g, _o, arg) {
     const cost = arg.split(':')[0];
@@ -618,7 +605,7 @@ registerEffect('KWUnattachSelf', {
   },
 });
 
-// Transfigure {cost} (702.71): {cost}, sacrifice this: search for a creature card with the same mana value and put it onto the battlefield.
+// CR 702.71
 registerKeyword('Transfigure', {
   abilities(_g, _o, arg, ch) {
     const cost = arg.split(':')[0];
@@ -626,8 +613,7 @@ registerKeyword('Transfigure', {
   },
 });
 
-// Transmute {cost} (702.53): {cost}, discard this card: search your library for a card with the same mana value, reveal it, put it
-// into your hand, then shuffle. Transmute only as a sorcery.
+// CR 702.53
 registerKeyword('Transmute', {
   abilities(_g, _o, arg, ch) {
     const cost = arg.split(':')[0];
@@ -635,19 +621,18 @@ registerKeyword('Transmute', {
   },
 });
 
-// "If this card is in your opening hand, you may begin the game with it on the battlefield / reveal it for an effect"
-// (Leylines, Chancellors, Gemstone Caverns): offered when the game starts (turn.ts openingHandEffects).
+// Gemstone Caverns
 registerKeyword('MayEffectFromOpeningHand', { passive: true });
 
 // ----------------------------------------------------------------------------------------------- more keywords
-// Afterlife N (702.135): when this dies, create N 1/1 white and black Spirit tokens with flying.
+// CR 702.135
 registerKeyword('Afterlife', {
   triggers(_g, _o, arg) {
     const n = n0(arg);
     return [{ trigger: t(`${DIES} | Execute$ KWAfterlife${n} | TriggerDescription$ Afterlife ${n}`), svars: { [`KWAfterlife${n}`]: `DB$ Token | TokenAmount$ ${n} | TokenScript$ wb_1_1_spirit_flying | TokenOwner$ You` } }];
   },
 });
-// For Mirrodin! (702.163): when this Equipment enters, create a 2/2 red Rebel creature token, then attach this to it.
+// CR 702.163
 registerKeyword('For Mirrodin', {
   triggers() {
     return [{
@@ -660,7 +645,7 @@ registerKeyword('For Mirrodin', {
     }];
   },
 });
-// Reinforce N—{cost} (702.77): {cost}, discard this card: put N +1/+1 counters on target creature.
+// CR 702.77
 registerKeyword('Reinforce', {
   abilities(_g, _o, arg) {
     const [n, cost] = arg.split(':');
@@ -668,7 +653,7 @@ registerKeyword('Reinforce', {
     return [ab(`AB$ PutCounter | Cost$ ${cost} Discard<1/CARDNAME> | ActivationZone$ Hand | ValidTgts$ Creature | TgtPrompt$ Select target creature | CounterType$ P1P1 | CounterNum$ ${n0(n)} | SpellDescription$ Reinforce ${n}—${cost}`)];
   },
 });
-// Rampage N (702.23): whenever this becomes blocked, it gets +N/+N until end of turn for each creature blocking it beyond the first.
+// CR 702.23
 registerKeyword('Rampage', {
   triggers(_g, _o, arg) {
     const n = n0(arg);
@@ -682,7 +667,7 @@ registerValue('Count$KWBlockersBeyondFirst', (ctx) => {
   const a = ctx.g.s.combat?.attackers.find((x) => x.id === ctx.source?.id);
   return Math.max(0, (a?.blockedBy.length ?? 0) - 1);
 });
-// Ingest (702.115): whenever this deals combat damage to a player, that player exiles the top card of their library.
+// CR 702.115
 registerKeyword('Ingest', {
   triggers() {
     return [{
@@ -691,7 +676,7 @@ registerKeyword('Ingest', {
     }];
   },
 });
-// Mobilize N (702.181): whenever this attacks, create N tapped and attacking 1/1 red Warrior tokens; sacrifice them at the next end step.
+// CR 702.181
 registerKeyword('Mobilize', {
   triggers(_g, _o, arg) {
     const n = arg === 'X' ? 'X' : String(n0(arg));
@@ -704,7 +689,6 @@ registerKeyword('Mobilize', {
   },
 });
 
-// Firebending N (Avatar): "Whenever this creature attacks, add N {R}. This mana lasts until end of combat."
 registerKeyword('Firebending', {
   triggers(_g, _o, arg) {
     const n = (arg ?? '1').split(':')[0].trim();
@@ -716,21 +700,19 @@ registerKeyword('Firebending', {
   },
 });
 
-// "bargained" (cast with its bargain cost paid), "AdventureCard" (a card with an Adventure half: Edgewall Inn, Beluna Grandsquall)
+// Edgewall Inn, Beluna Grandsquall
 registerFilterProp('Teamwork', (_fc, c) => typeof c !== 'string' && !!paidOf(c).teamwork);
 registerFilterProp('bargained', (_fc, c) => typeof c !== 'string' && !!paidOf(c).bargain);
 registerFilterProp('AdventureCard', (fc, c) => typeof c !== 'string' && fc.g.def(c)?.layout === 'adventure');
 
-// Small filter properties: "NoAbilities", "firstTurnControlled" (not under its controller's control since their turn began), "CanEnchantSource" (an Aura that could enchant the source)
+// Small filter properties
 registerFilterProp('NoAbilities', (fc, c) => { if (typeof c === 'string') return false; const ch = chars(fc.g, c); return ch.keywords.length === 0 && ch.abilities.length === 0 && ch.triggers.length === 0 && ch.statics.length === 0 && ch.replacements.length === 0; });
 registerFilterProp('firstTurnControlled', (fc, c) => typeof c !== 'string' && c.ctrlTs > (fc.g.s.turnStartTs[c.controller] ?? 0));
 registerFilterProp('CanEnchantSource', (fc, c) => typeof c !== 'string' && !!fc.source && fc.source.zone === 'battlefield' && auraLegal(fc.g, c, fc.source));
 
-// deck construction only: the deck builder reads this text itself (carddb build.ts)
 registerKeyword('CARDNAME can be your commander.', { passive: true });
 
-// Banding and "bands with other" (702.22): the rules live in banding.ts and the combat steps.
+// CR 702.22
 registerKeyword('Banding', { passive: true });
 registerKeyword('Bands with other', { passive: true });
-// how many copies a deck may hold is read by the card build (carddb) and the deck check, nothing to do in play
 registerKeyword('DeckLimit', { passive: true });

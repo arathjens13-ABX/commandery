@@ -1,5 +1,4 @@
-// "Why did this trigger more than once?": the stack and the log name the doubler and the cards that set it off.
-// fixtures/doubledTriggers.json holds real engine views: Old Gnawbone and Grizzly Bears connect with Felix Five-Boots in play.
+// Old Gnawbone, Grizzly Bears, Felix Five-Boots
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { expect, test } from './base';

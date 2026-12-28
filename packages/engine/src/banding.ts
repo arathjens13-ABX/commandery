@@ -1,5 +1,4 @@
-// Banding (CR 702.22) and "bands with other [quality]". Attacking bands are formed right after attackers are declared (asked as
-// a follow-up prompt, so the declaration itself is unchanged); a band is blocked as a group; and damage assignment changes hands.
+// CR 702.22
 import type { ObjectId, PlayerId } from '@commandery/shared';
 import type { G } from './core.js';
 import type { CombatAttacker, GameObject } from './state.js';
@@ -9,12 +8,11 @@ import { filterCtxFor, matchesFilter } from './filters.js';
 
 const keywordsOf = (g: G, o: GameObject) => chars(g, o).keywords;
 export const hasBanding = (g: G, o: GameObject) => keywordsOf(g, o).some((k) => /^banding$/i.test(k));
-/** The qualities of its "bands with other [quality]" abilities. */
 const qualities = (g: G, o: GameObject) => keywordsOf(g, o).flatMap((k) => { const m = /^bands with other:([^:]+)/i.exec(k); return m ? [m[1]] : []; });
 export const bands = (g: G, o: GameObject) => hasBanding(g, o) || qualities(g, o).length > 0;
 const fits = (g: G, o: GameObject, quality: string) => matchesFilter(filterCtxFor(g, o.controller, o), quality, o);
 
-/** 702.22c: creatures with banding and up to one without; or creatures that all have a quality one of them "bands with other"s. */
+/** CR 702.22c */
 export function legalBand(g: G, members: GameObject[]): boolean {
   if (members.length < 2) return false;
   const without = members.filter((o) => !hasBanding(g, o)).length;
@@ -46,7 +44,7 @@ export function* formBands(g: G, chooser: PlayerId, declared: CombatAttacker[]):
   }
 }
 
-/** 702.22h: a blocker of one creature in a band blocks every creature in it. */
+/** CR 702.22h */
 export function spreadBlocks(g: G, attackers: CombatAttacker[], blocks: Record<ObjectId, ObjectId[]>): void {
   for (const n of new Set(attackers.flatMap((a) => (a.band !== undefined ? [a.band] : [])))) {
     const members = attackers.filter((a) => a.band === n && !!g.obj(a.id));
@@ -63,7 +61,7 @@ export function spreadBlocks(g: G, attackers: CombatAttacker[], blocks: Record<O
   }
 }
 
-/** 702.22j: blocked by a creature with banding (or a "bands with other" pair), the defending player assigns the attacker's damage. */
+/** CR 702.22j */
 export function defenderAssigns(g: G, blockers: GameObject[]): boolean {
   if (blockers.some((b) => hasBanding(g, b))) return true;
   return blockers.some((b) => qualities(g, b).some((q) => fits(g, b, q) && blockers.some((x) => x !== b && fits(g, x, q))));

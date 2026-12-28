@@ -1,4 +1,3 @@
-// Renders the pending decision (every Decision kind from shared/game.ts) and builds the DecisionResponse.
 import { readablePrompt } from './forgeText';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -44,11 +43,9 @@ interface KeyHandlers {
   onEnter?: (() => void) | null;
   onEsc?: (() => void) | null;
   onSpace?: (() => void) | null;
-  /** This prompt has its own window open. Without it, keys wait while any window is open, so Space in a card viewer never answers the prompt behind it. */
   ownModal?: boolean;
 }
 
-/** Window-level keyboard shortcuts for the active panel (ignored while typing). See keymap.ts. */
 export function Keys(props: KeyHandlers) {
   const ref = useRef(props);
   ref.current = props;
@@ -57,7 +54,6 @@ export function Keys(props: KeyHandlers) {
       const t = e.target as HTMLElement | null;
       const typing = !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable);
       const intent = mapKey(e, null, typing);
-      // 'A' needs the decision kind: the handler's presence tells us (only the attackers panel sets onAttackAll)
       const p = ref.current;
       if (!p.ownModal && typeof document !== 'undefined' && document.querySelector('.modal-backdrop')) return;
       const intent2: KeyIntent | null = intent ?? (p.onAttackAll ? mapKey(e, 'declareAttackers', typing) : null);
@@ -71,7 +67,6 @@ export function Keys(props: KeyHandlers) {
         : p.onPassTurn;
       if (!fn) return;
       e.preventDefault();
-      // a key held down answers one prompt, not the next one too
       if (e.repeat && intent2 === 'primary') return;
       if (t && t.tagName === 'BUTTON') (t as HTMLButtonElement).blur();
       fn();
@@ -89,12 +84,11 @@ const SRC_SKIP = new Set(['priority', 'mulligan', 'attackers', 'blockers', 'unkn
 
 const PAY_WORD = { now: 'Paying now', waiting: 'Next', paid: 'Paid', unpaid: 'Not paid' } as const;
 
-/** Ghostly Prison and the like: which creature this payment is for, and what became of the others. */
+/** Ghostly Prison */
 function CombatCostRow({ cost }: { cost: CombatCost }) {
   const g = useGame();
   const at = cost.creatures.findIndex((c) => c.state === 'now');
   const now = cost.creatures.filter((c) => c.state === 'now').length;
-  // a row of the same tokens in the same state is one picture with a count
   const groups: { key: string; ids: ObjectId[]; state: keyof typeof PAY_WORD }[] = [];
   for (const c of cost.creatures) {
     const o = g.view.objects[c.id];
@@ -134,12 +128,9 @@ function Shell({ title, hint, children, kind, peek = true }: { title: string; hi
   const compactDefault = g.phone && !g.landscape && peek;
   const did = g.view.pending?.mine ? g.view.pending.decision.id : null;
   const [open, setOpen] = useState(!compactDefault);
-  // every new decision starts compact on a portrait phone: one line + the primary buttons; tap to expand
   useEffect(() => setOpen(!compactDefault), [did, compactDefault]);
   const peeking = compactDefault && !open;
-  // show which card is asking, for choices made while a spell or ability resolves
   const cost = g.view.pending?.mine ? g.view.pending.decision.combatCost : undefined;
-  // paying to attack or block: the creature it is for, when it is for one
   const payFor = cost?.creatures.filter((c) => c.state === 'now') ?? [];
   const srcId = payFor.length === 1 ? payFor[0]!.id : g.view.pending?.mine && !SRC_SKIP.has(kind) ? g.view.pending.decision.sourceId : undefined;
   const srcObj = srcId ? g.view.objects[srcId] : undefined;
@@ -170,7 +161,7 @@ function Shell({ title, hint, children, kind, peek = true }: { title: string; hi
 }
 
 // ------------------------------------------------------------------ main ----
-export function DecisionPanel({ view, ix, respond, openHand }: { view: GameView; ix: Interaction; respond: Respond; /** set while the hand is big enough for its window */ openHand?(): void }) {
+export function DecisionPanel({ view, ix, respond, openHand }: { view: GameView; ix: Interaction; respond: Respond; openHand?(): void }) {
   const g = useGame();
   const p = view.pending;
   if (view.status === 'finished' || g.finished) return null;
@@ -221,7 +212,7 @@ export function DecisionPanel({ view, ix, respond, openHand }: { view: GameView;
 }
 
 // -------------------------------------------------------------- mulligan ----
-/** Random battle: which deck you were dealt, and what is in it, before you judge your opening hand. */
+/** Random battle */
 function DealtDeck() {
   const { view, you } = useGame();
   const [open, setOpen] = useState(false);
@@ -254,7 +245,6 @@ function DealtDeck() {
 function MulliganPanel({ d, title, respond }: { d: DecisionOf<'mulligan'>; title: string; respond: Respond }) {
   const g = useGame();
   const keep = () => respond({ kind: 'mulligan', keep: true });
-  // the hand bar already shows these cards; only repeat them here when it does not
   const inBar = new Set(g.you ? (g.view.zones[g.you]?.hand ?? []) : []);
   const missing = d.hand.filter((id) => !inBar.has(id));
   return (
@@ -307,10 +297,8 @@ function ActionButton({ a, onGo, keyHint, hero, leadsTo }: { a: LegalAction; onG
   );
 }
 
-/** A second press sooner than this after the first is a double click, not an answer to the check. */
 const DOUBLE_PRESS_MS = 350;
 
-/** "Are you sure?" for a pass while you could still play a card. */
 function PassCheck({ d, pass, cards, onPass, onBack }: { d: DecisionOf<'priority'>; pass: LegalAction; cards: string[]; onPass(): void; onBack(): void }) {
   const g = useGame();
   const since = useRef(Date.now());
@@ -335,15 +323,13 @@ function PriorityPanel({ d, title, ix, respond }: { d: DecisionOf<'priority'>; t
   const confirmPass = useSettings((s) => s.confirmPass);
   const [asked, setAsked] = useState<number | null>(null);
   const go = (a: LegalAction) => respond({ kind: 'action', actionId: a.id });
-  // an ability an effect gave you (Channel, a ransom) has no card to click, so it is a button of its own
   const loose = (a: LegalAction) => !('card' in a) || (a.type === 'special' && a.special === 'other');
   const free = d.actions.filter(loose);
   const sel = ix.st.actionCard;
   const cardActions = sel ? d.actions.filter((a) => 'card' in a && a.card === sel) : [];
   const pa = passActions(d.actions);
   const withCard = d.actions.filter((a) => 'card' in a && !loose(a));
-  // A card with several ways to play it (normal cost, Fist of Suns, flashback...) is waiting on a pick: Space plays the
-  // first (normal) way and Pass steps back, so a stray pass can't silently drop the card the player meant to cast.
+  // Fist of Suns
   const picking = cardActions.length > 1 ? cardActions.find((a) => !actionTag(a)) ?? cardActions[0]! : null;
   const unplayed = cardsStillPlayable(g.view, d.actions);
   const pass = (a: LegalAction) => {
@@ -351,7 +337,6 @@ function PriorityPanel({ d, title, ix, respond }: { d: DecisionOf<'priority'>; t
     ix.patch(() => ({ actionCard: null }));
     setAsked(d.id);
   };
-  // picking a card instead of answering takes the question back
   if (asked === d.id && pa.plain && !sel) {
     return <PassCheck d={d} pass={pa.plain} cards={unplayed} onPass={() => go(pa.plain!)} onBack={() => setAsked(null)} />;
   }
@@ -367,7 +352,6 @@ function PriorityPanel({ d, title, ix, respond }: { d: DecisionOf<'priority'>; t
       />
       <div className="row gap wrap">
         {pa.plain && <ActionButton key={pa.plain.id} a={pa.plain} onGo={() => pass(pa.plain!)} keyHint={keyHint(pa.plain)} hero={!picking} leadsTo={passOutcome(g.view)} />}
-        {/* "Let all N resolve" sits with the group on the stack */}
         {free.filter((a) => a !== pa.plain && a !== pa.group).map((a) => (
           <ActionButton key={a.id} a={a} onGo={() => go(a)} keyHint={keyHint(a)} />
         ))}
@@ -402,7 +386,6 @@ function PriorityPanel({ d, title, ix, respond }: { d: DecisionOf<'priority'>; t
 }
 
 // ------------------------------------------------------------- attackers ----
-/** "Goblin Token #2 2/2 tapped" labels for creature lists. */
 function useLabels(view: GameView, ids: ObjectId[]): Record<string, string> {
   return useMemo(() => labelDuplicates(ids.map((id) => ({ id, name: objName(view, id) }))), [view, ids]);
 }
@@ -562,7 +545,6 @@ function TargetsPanel({ d, title, ix, respond, view }: { d: DecisionOf<'chooseTa
   const click = (r: TargetRef) => (r.kind === 'player' ? ix.onPlayerClick(r.id) : ix.onObjectClick(r.id));
   const [filter, setFilter] = useState('');
   const many = d.specs.some((s) => s.legal.length > 12);
-  // auto-confirm: one spec, exactly min = max targets chosen -> submit (clicking the target again before it fires undoes it)
   const auto = autoConfirm && d.specs.length === 1 && d.specs[0]!.min === d.specs[0]!.max && d.specs[0]!.min >= 1;
   const confirmRef = useRef(confirm);
   confirmRef.current = confirm;
@@ -628,8 +610,7 @@ function pickCards(ids: ObjectId[], objs: Record<string, CardView | undefined>):
   });
 }
 
-/** Card grid with a filter box, sort and type grouping (for library searches and other big lists). */
-export function CardPicker({ ids, onPick, hand }: { ids: ObjectId[]; onPick(id: ObjectId): void; /** the hand window: size of the whole hand. The search bar then stays put as cards leave the list, and nothing starts grouped or focused. */ hand?: number }) {
+export function CardPicker({ ids, onPick, hand }: { ids: ObjectId[]; onPick(id: ObjectId): void; hand?: number }) {
   const g = useGame();
   const items = useMemo(() => pickCards(ids, g.view.objects), [ids, g.view.objects]);
   const big = (hand ?? items.length) > 12;
@@ -701,9 +682,7 @@ function CardsPanel({ d, title, ix, respond, openHand }: { d: DecisionOf<'choose
   const cancel = d.cancellable ? () => respond({ kind: 'cancel' }) : null;
   const need = d.min === d.max ? `${d.min}` : `${d.min}-${d.max}`;
   const ttl = title || purposeTitle(d.purpose);
-  // sacrifice / destroy style choices among permanents: pick them right on the table, no window
   const myHand = new Set(g.you ? (g.view.zones[g.you]?.hand ?? []) : []);
-  // a big hand has its own window (mine, or that of a player I control; never a hand I'm only choosing from)
   const theHand = g.view.zones[d.player]?.hand ?? [];
   const fromHand = d.max > 1 && handChoice(d, theHand) ? openHand : undefined;
   const onTable = !!fromHand || (d.from.length > 0 && d.from.every((id) => g.view.objects[id]?.zone === 'battlefield' || myHand.has(id)));
@@ -781,7 +760,7 @@ function CardsPanel({ d, title, ix, respond, openHand }: { d: DecisionOf<'choose
   );
 }
 
-/** Ghostly Prison with several attackers: tick the ones to pay for, see the total, pay once. */
+/** Ghostly Prison */
 function PayForPanel({ d, cost, title, ix, respond }: { d: DecisionOf<'chooseCards'>; cost: CombatCost; title: string; ix: Interaction; respond: Respond }) {
   const g = useGame();
   const sel = ix.st.cards;
@@ -824,7 +803,6 @@ function PayForPanel({ d, cost, title, ix, respond }: { d: DecisionOf<'chooseCar
   );
 }
 
-/** Put a choosing window aside to look at the table (graveyards, boards...), and bring it back. Picks are kept. */
 function TableToggle({ hidden, set }: { hidden: boolean; set(h: boolean): void }) {
   return (
     <button type="button" className={cx('btn', hidden && 'btn-primary')} onClick={() => set(!hidden)}>
@@ -841,7 +819,6 @@ function ArrangePanel({ d, title, respond }: { d: ArrangeDecision; title: string
   const errs = validateArrange(d, st);
   const confirm = () => !errs.length && respond({ kind: 'arrange', piles: arrangeResponse(d, st) });
   const order = [...d.piles.map((p) => p.id)];
-  // click on a card cycles it through: pool -> piles -> pool
   const cycle = (card: ObjectId) => {
     const cur = d.piles.find((p) => st.piles[p.id]?.includes(card))?.id ?? null;
     const i = cur === null ? -1 : order.indexOf(cur);
@@ -940,10 +917,8 @@ function ArrangePanel({ d, title, respond }: { d: ArrangeDecision; title: string
 }
 
 // ---------------------------------------------------------------- option ----
-/** Long option lists ("choose a card name" offers every card) render only this many buttons; the search box narrows the rest. */
 const OPTION_RENDER_CAP = 150;
 // ----------------------------------------------------------------- store ----
-/** End-of-turn offer to put a counter on a storage land: one click, with "always for this land" (StopSettings.autoStore). */
 function StorePanel({ d, title, respond, view }: { d: DecisionOf<'chooseOption'>; title: string; respond: Respond; view: GameView }) {
   const stops = useSettings((s) => s.stops);
   const set = useSettings((s) => s.set);
@@ -1054,8 +1029,7 @@ function OptionPanel({ d, title, respond, view }: { d: DecisionOf<'chooseOption'
 
 // ---------------------------------------------------------------- number ----
 function NumberPanel({ d, title, respond }: { d: DecisionOf<'chooseNumber'>; title: string; respond: Respond }) {
-  // X is asked with its largest affordable value pre-filled (the engine caps `max`); other numbers start at the minimum
-  const [v, setV] = useState(d.purpose === 'x' && d.max < 20 ? d.max : d.min); // activated abilities cap X at a flat 20 (not affordability): start those at the minimum
+  const [v, setV] = useState(d.purpose === 'x' && d.max < 20 ? d.max : d.min);
   const clampV = (n: number) => Math.max(d.min, Math.min(d.max, Math.trunc(Number.isFinite(n) ? n : d.min)));
   const confirm = () => respond({ kind: 'number', value: v });
   const cancel = d.cancellable ? () => respond({ kind: 'cancel' }) : null;
@@ -1107,7 +1081,7 @@ function SplitPips({ pick, counts }: { pick: ManaPick; counts: ManaCounts }) {
   );
 }
 
-/** "Add X mana in any combination of colors" (Klauth, Manamorphose, Crucible) and "one mana of any color": a count per colour. */
+/** Klauth, Unrivaled Ancient, Manamorphose */
 function ManaPanel({ d, title, respond, view }: { d: DecisionOf<'chooseMana'>; title: string; respond: Respond; view: GameView }) {
   const g = useGame();
   const demand = useMemo(() => handDemand(view, g.you), [view, g.you]);
@@ -1167,13 +1141,11 @@ function costSymbolCount(cost: string): number {
   return n;
 }
 
-/** "Forest, Island x2" for the sources auto pay would tap. */
 export function autoPlanText(d: DecisionOf<'payMana'>, view: GameView): string {
   const n = new Map<string, number>();
   const counters = new Map<string, number>();
   for (const t of d.autoPlan ?? []) {
     const name = view.objects[t.id]?.name ?? 'a source';
-    // storage land: several taps of one land are counters removed from it, not several lands
     if (d.sources.some((sc) => sc.id === t.id && sc.ability === t.ability && sc.units)) {
       if (!counters.has(name)) n.set(name, 1);
       counters.set(name, (counters.get(name) ?? 0) + 1);
@@ -1184,7 +1156,6 @@ export function autoPlanText(d: DecisionOf<'payMana'>, view: GameView): string {
   return [...n].map(([k, c]) => (counters.has(k) ? `${k} (${counters.get(k)} counter${counters.get(k) === 1 ? '' : 's'})` : c > 1 ? `${k} x${c}` : k)).join(', ') || 'mana from your pool';
 }
 
-/** The most mana everything on offer could make, counting each land once. */
 export function mostMana(d: DecisionOf<'payMana'>): number {
   const by = new Map<string, number>();
   for (const s of d.sources) by.set(s.id, Math.max(by.get(s.id) ?? 0, s.units ?? s.pick?.amount ?? 0, ...s.options.map((o) => o.length)));
@@ -1199,13 +1170,10 @@ function PayManaPanel({ d, title, ix, respond, view }: { d: DecisionOf<'payMana'
   const cancel = d.cancellable ? () => respond({ kind: 'cancel' }) : null;
   const auto = () => d.canAutoPay && respond({ kind: 'payMana', auto: true });
   const manual = () => respond({ kind: 'payMana', auto: false, tap: taps, usePool, phyrexianLife: phyLife });
-  // identical sources (5 Mountains) collapse into one row: "Mountain x5"
   const groups = useMemo(() => {
     const m = new Map<string, { key: string; name: string; ability: number; options: ManaSymbol[][]; cost?: string; ids: string[]; units?: number; pick?: ManaPick }>();
     for (const sc of d.sources) {
       const name = objName(view, sc.id);
-      // storage lands keep their own row: each click there is one more counter's worth of mana; colour-split sources
-      // ("two mana in any combination of colors") too, each with its own picker
       const key = sc.units ? `${sc.id}|${sc.ability}|units` : sc.pick ? `${sc.id}|${sc.ability}|pick` : `${name}|${sc.ability}|${JSON.stringify(sc.options)}|${sc.activationCostText ?? ''}`;
       const g = m.get(key);
       if (g) g.ids.push(sc.id);
@@ -1219,13 +1187,11 @@ function PayManaPanel({ d, title, ix, respond, view }: { d: DecisionOf<'payMana'
         const id = grp.ids[0]!;
         const n = st.taps.filter((t) => t.id === id && t.ability === grp.ability).length;
         if (n >= grp.units) return {};
-        // one land can only be tapped once: picking storage mana drops its other mana ability ({T}: Add {C})
         return { taps: [...st.taps.filter((t) => t.id !== id || t.ability === grp.ability), { id, ability: grp.ability, option }], srcPick: null };
       }
       const used = new Set(st.taps.map((t) => t.id));
       const free = grp.ids.find((id) => !used.has(id));
       if (free) return { taps: [...st.taps, { id: free, ability: grp.ability, option }], srcPick: null };
-      // all used: single source toggles off
       if (grp.ids.length === 1) return { taps: st.taps.filter((t) => t.id !== grp.ids[0]), srcPick: null };
       return {};
     });
@@ -1236,7 +1202,6 @@ function PayManaPanel({ d, title, ix, respond, view }: { d: DecisionOf<'payMana'
       const idx = st.taps.length - 1 - i;
       return { taps: st.taps.filter((_, k) => k !== idx) };
     });
-  // colour-split sources: the tap carries the split; turning it on starts from what the cost still needs
   const pickTap = (grp: (typeof groups)[number]) => taps.find((t) => t.id === grp.ids[0] && t.ability === grp.ability);
   const togglePick = (grp: (typeof groups)[number]) =>
     ix.patch((st) => {
@@ -1255,7 +1220,6 @@ function PayManaPanel({ d, title, ix, respond, view }: { d: DecisionOf<'payMana'
   const setPool = (k: ManaSymbol, n: number) => ix.patch((s) => ({ usePool: { ...s.usePool, [k]: Math.max(0, Math.min(pool[k] ?? 0, n)) } }));
   const need = costSymbolCount(d.cost);
   const have = manaTotal(made) + poolUsed;
-  // a cost that cannot be met any more (convoke with too few creatures): say so, instead of leaving out Auto pay without a word
   const short = d.canAutoPay || d.phyrexian > 0 ? 0 : need - mostMana(d);
   return (
     <Shell kind="pay" title={title || `Pay ${d.cost}`} hint="Click your lands on the table (or below), or Auto pay. Space = auto pay.">
@@ -1403,7 +1367,6 @@ function DistributePanel({ d, title, respond, view }: { d: DistributeDecision; t
   const infect = !!(d.sourceId && view.objects[d.sourceId]?.keywords?.some((k) => /^infect$/i.test(k)));
   const blockers = d.targets.length - 1;
   const defender = d.defender ? name(d.defender) : null;
-  // with trample and too little damage to kill every blocker, nothing can reach the player: say why their row is stuck at 0
   const blocked = !!d.defender && d.targets.reduce((n, t) => n + (t.lethal ?? 0), 0) >= d.total;
   const hint = !defender
     ? `${d.total} in all. Giving one more takes it from another.`
@@ -1439,7 +1402,6 @@ function DistributePanel({ d, title, respond, view }: { d: DistributeDecision; t
   );
 }
 
-/** What this much combat damage does to its target. */
 function distOutcome(d: DistributeDecision, t: DistributeDecision['targets'][number], n: number, view: GameView, infect: boolean): { text: string; tone?: 'lethal' | 'through' } | null {
   const combat = d.targets.some((x) => x.lethal != null);
   if (!combat) return t.min > 0 || t.max != null ? { text: [t.min > 0 && `at least ${t.min}`, t.max != null && `at most ${t.max}`].filter(Boolean).join(', ') } : null;
@@ -1464,7 +1426,6 @@ function DistRow({ d, a, t, name, view, infect, onSet }: { d: DistributeDecision
   const g = useGame();
   const n = a[refKey(t.ref)] ?? 0;
   const can = (want: number) => !sameAmounts(setAmount(d, a, t.ref, want), a);
-  // typing is only applied on Enter or when you leave the box, so "12" is not cut down at "1"
   const [draft, setDraft] = useState<string | null>(null);
   const commit = () => {
     if (draft != null && draft.trim() !== '') onSet(Number(draft));

@@ -1,4 +1,3 @@
-// Round 2 (table review): log findings, sanitizer, engine suspects, default stops.
 import { describe, it, expect } from 'vitest';
 import { DEFAULT_STOPS } from '@commandery/shared';
 import type { CardDef } from '@commandery/shared';
@@ -67,7 +66,6 @@ describe('log: every resolution leaves a plain-English trace', () => {
     expect(logText(game).some((l) => /Giant Growth resolves: .*\+3\/\+3/.test(l))).toBe(true);
   });
   it('an ability that changes nothing says so and is recorded in g.noops (the silent no-op audit)', () => {
-    // Annihilator 2 against a defender with nothing to sacrifice resolves with zero state change
     const { game, me, opp, put } = setup({});
     const crusher = put(me, "Ulamog's Crusher");
     game.g.touch();
@@ -85,14 +83,12 @@ describe('engine suspect 1: Equipment attach direction + "Cloud" condition', () 
     const ham = put(me, 'Colossus Hammer');
     const cloud = put(me, 'Cloud, Ex-SOLDIER');
     void cloud;
-    // play Cloud for real: remove and cast is long; instead resolve its ETB by moving it in through the stack path
     expect(game.g.s.objects[ham].attachedTo).toBeUndefined();
   });
 
   it('Attach effect: "Self | Targeted | Equipment" attaches the targeted Equipment to Self', async () => {
     const { game, me, put } = setup({ me: ['Mountain', 'Mountain', 'Mountain', 'Forest', 'Plains'], hand: ['Cloud, Ex-SOLDIER'] });
     const ham = put(me, 'Colossus Hammer');
-    // cast Cloud ({2}{R}{G}{W}); its ETB trigger targets the Equipment
     const act = (pend(game).decision as any).actions.find((x: any) => x.type === 'cast' && /Cloud/.test(x.label));
     expect(act).toBeTruthy();
     respond(game, { kind: 'action', actionId: act.id });
@@ -121,7 +117,6 @@ describe('engine suspect 1: Equipment attach direction + "Cloud" condition', () 
       game.g.touch();
       game.setStops(me, { ...DEFAULT_STOPS, myTurn: ['main1', 'declareAttackers', 'main2'], autoPassNoActions: false, autoPay: 'always' });
       attack(game, [{ id: cloud, target: { kind: 'player', id: opp } }]);
-      // the attack trigger goes on the stack, resolves, and I get priority back at the (now stopped) declare-attackers step with an empty stack
       drive(game, (p, gm) => (p.decision.kind === 'priority' && gm.g.s.step === 'declareAttackers' && gm.g.s.stack.length === 0 ? 'stop' : undefined));
       const treasures = names(game, me).filter((n) => /Treasure/.test(n)).length;
       if (process.env.DBG) console.log(equipped, logText(game).slice(-12));
@@ -180,10 +175,7 @@ describe('engine suspect 3: Explore', () => {
     expect(again.length).toBeGreaterThan(0);
   });
   it('coverage: an Effect whose embedded static uses an unhandled param is Partial, not Full (static analysis matches runtime)', () => {
-    // Grell Philosopher (an Effect static with ManaConversion) uses params the Effect handler cannot do.
-    // (Master Warcraft was an example too until its attack and block declarations were both supported.)
-    // (Sen Triplets / Xanathar were the examples until batch 197 added looking at and playing from another player's hand.)
-    // AddAbility is supported since batch 47.
+    // Grell Philosopher, Master Warcraft, Sen Triplets
     expect(cardSupport(c('Grell Philosopher')).level).not.toBe('full');
   });
 });

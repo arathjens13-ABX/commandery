@@ -23,20 +23,16 @@ export interface SessionState {
   cardDbVersion: string | null;
   serverVersion: string | null;
   authError: string | null;
-  /** The connection was closed because the server is restarting. */
   restarting: boolean;
   reconnectIn: number | null;
-  /** Epoch ms of the next automatic reconnect attempt (drives the banner countdown). */
   reconnectAt: number | null;
-  /** Set when the server refused us for rate-limit reasons; cleared on a successful welcome. */
   limitNotice: { message: string; at: number; retryAfterMs?: number } | null;
-  /** From the welcome message: games to resume (the server re-sends their views right after). */
+  /** From the welcome message */
   resumeGames: { gameId: string; spectating: boolean }[];
-  /** Registered players: whether the account has a recovery code. */
+  /** Registered players */
   hasRecoveryCode: boolean;
-  /** A code the server just made: shown once, then forgotten. */
+  /** A code the server just made */
   recoveryCode: string | null;
-  /** The server told us another tab / window took over this session: we stay offline until the user clicks "Use here". */
   takenOver: boolean;
 }
 export const useSession = create<SessionState>(() => ({
@@ -61,7 +57,7 @@ export interface Toast {
   id: number;
   text: string;
   kind: 'info' | 'error' | 'good';
-  /** optional button (e.g. Undo) */
+  /** Undo */
   action?: { label: string; run(): void };
 }
 let toastId = 1;
@@ -69,7 +65,6 @@ const toastTimers = new Map<number, ReturnType<typeof setTimeout>>();
 export const useToasts = create<{ items: Toast[]; push(text: string, kind?: Toast['kind'], action?: Toast['action']): void; dismiss(id: number): void }>((set, get) => ({
   items: [],
   push(text, kind = 'info', action) {
-    // identical toasts never stack: refresh the existing one instead
     const dupe = get().items.find((t) => t.text === text && t.kind === kind && !action);
     if (dupe) {
       clearTimeout(toastTimers.get(dupe.id));
@@ -155,20 +150,14 @@ export interface GameEntry {
   result: GameResult | null;
   ratingChanges: Record<string, RatingChange> | null;
   spectating: boolean;
-  /** Epoch ms when the latest view arrived (clock interpolation base). */
   receivedAt: number;
-  /** The server no longer knows this game (restart / abort): it is not resumable. */
   gone?: boolean;
-  /** I left the table after being eliminated / conceding: it no longer counts as my active game. */
   left?: boolean;
-  /** An undo request waiting for answers (null / missing = none). */
   undo?: Extract<ServerMsg, { t: 'undo' }>['state'];
-  /** The game was just rewound: the next view replaces the log entries it no longer has. */
   rewound?: boolean;
 }
 export interface GamesState {
   games: Record<string, GameEntry>;
-  /** Set when a gameStart arrives so the router can navigate. */
   startedGameId: string | null;
   applyView(gameId: string, view: GameView, clock: ClockState | null): void;
   applyClock(gameId: string, clock: ClockState): void;
@@ -177,9 +166,7 @@ export interface GamesState {
   drop(gameId: string): void;
   applyUndo(gameId: string, state: GameEntry['undo'], rewound: boolean): void;
   markLeft(gameId: string): void;
-  /** After a (re)connect: running games the server does not list are gone. `restoring`: those it is still bringing back after a restart. */
   reconcile(activeIds: string[], restoring?: string[]): void;
-  /** Games the server is bringing back after a restart. */
   restoring: string[];
   markRestoring(gameId: string): void;
 }
@@ -194,7 +181,6 @@ export const useGames = create<GamesState>((set, get) => ({
   restoring: [],
   applyView(gameId, view, clock) {
     const prev = get().games[gameId] ?? blank(gameId, view.you === null);
-    // never go backwards on a stale / reordered view
     if (prev.view && view.version < prev.view.version) return;
     set({
       restoring: get().restoring.filter((id) => id !== gameId),
@@ -265,7 +251,7 @@ export const useGames = create<GamesState>((set, get) => ({
 // ------------------------------------------------------------- replays ---
 export interface ReplayEntry {
   frames: GameView[];
-  /** The same frames as they came in: what a downloaded replay file holds. */
+  /** The same frames as they came in */
   steps: ReplayStep[];
   chunks: number;
   total: number;
@@ -274,10 +260,8 @@ export interface ReplayEntry {
 }
 export const useReplays = create<{ replays: Record<string, ReplayEntry> }>(() => ({ replays: {} }));
 
-/** The copy without your own hand is a replay of its own. */
 export const replayKey = (gameId: string, hideHands = false): string => (hideHands ? `${gameId}/shared` : gameId);
 
-/** Keeps a replay in memory, and only the last few: a long one is large. */
 export function putReplay(id: string, entry: ReplayEntry): void {
   const { [id]: _old, ...rest } = useReplays.getState().replays;
   useReplays.setState({ replays: Object.fromEntries([...Object.entries(rest).slice(-2), [id, entry]]) });
@@ -286,18 +270,15 @@ export function putReplay(id: string, entry: ReplayEntry): void {
 // ----------------------------------------------------- active game (nav) ---
 export interface ActiveGameInfo {
   gameId: string;
-  /** The server is waiting on me (a decision is pending for my seat). */
   myDecision: boolean;
   turn: number;
 }
 
-/** The game I am seated in and that has not finished, if any (falls back to the welcome's resume list before the view arrives). */
 export function pickActiveGame(games: GamesState['games'], resume: SessionState['resumeGames']): ActiveGameInfo | null {
   for (const e of Object.values(games)) {
     const v = e.view;
     if (!v || v.you === null || e.spectating) continue;
     if (v.status === 'finished' || v.result || e.result || e.gone || e.left) continue;
-    // eliminated or conceded: I am only watching, not a running game I owe decisions to
     if (v.players?.some((p) => p.id === v.you && p.status !== 'playing')) continue;
     return { gameId: e.gameId, myDecision: !!v.pending?.mine, turn: v.turn };
   }

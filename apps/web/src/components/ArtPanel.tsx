@@ -1,4 +1,3 @@
-// The picture part of a card drawn by the site itself: a painting when there is one, otherwise an emblem of the card's type in its colours.
 import type { ReactNode } from 'react';
 
 const TINT: Record<string, string> = { W: '#d9cd98', U: '#3f7fc4', B: '#6d5a80', R: '#cf5a36', G: '#38905a' };

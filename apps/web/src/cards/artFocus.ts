@@ -1,19 +1,14 @@
-// Where the face (or whatever the painting is about) sits in a commander's art, so a crop never cuts it off.
-// Read off the real paintings for every commander of a ready-made deck. Other commanders use the usual spot.
 import type { ImageRef } from './images';
 
 export interface ArtFocus {
-  /** Centre of the face, percent from the left. */
   x: number;
-  /** Top of the head and bottom of the chin, percent from the top. */
   top: number;
   bottom: number;
 }
 
-/** The middle value of the table below: near the top, in the centre. */
+/** The middle value of the table below */
 const USUAL: ArtFocus = { x: 50, top: 5, bottom: 35 };
 
-/** "set/number" of the printing: [x, top, bottom]. */
 const FOCUS: Record<string, [x: number, top: number, bottom: number]> = {
   '40k/2': [48, 3, 28], // Abaddon the Despoiler
   'lcc/1': [48, 3, 22], // Admiral Brass, Unsinkable
@@ -216,7 +211,6 @@ export function artFocus(ref: ImageRef | undefined): ArtFocus {
   return f ? { x: f[0], top: f[1], bottom: f[2] } : USUAL;
 }
 
-/** CSS background position and size that fill a small square or circle with the face. */
 export function faceBackground({ x, top, bottom }: ArtFocus): string {
   const h = Math.min(200, Math.max(100, 6500 / (bottom - top)));
   const w = h * 1.37; // the usual shape of the paintings
@@ -224,8 +218,6 @@ export function faceBackground({ x, top, bottom }: ArtFocus): string {
   return `${at(x, w)}% ${at((top + bottom) / 2, h)}% / auto ${Math.round(h)}%`;
 }
 
-/** CSS `object-position` for a frame that shows the full width but only part of the height: the head stays in, with a little room above it
- *  when there is space. Holds down to 60% of the height, the shortest frame in use (a phone's deck page). */
 export function artPosition({ x, top, bottom }: ArtFocus): string {
   const shown = 70;
   const least = 60;

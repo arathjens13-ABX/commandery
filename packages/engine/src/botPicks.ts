@@ -1,6 +1,3 @@
-// How every practice bot answers "choose a creature type", "choose a color", "choose a player" and the like: the answer that suits its
-// own deck and board, or hurts its opponents most, depending on what the card does with it. A bot knows its own deck list; of its
-// opponents it only counts what everybody can see.
 import { COLORS, type Color, type Decision, type ManaSymbol, type PlayerId } from '@commandery/shared';
 import type { G } from './core.js';
 import type { GameObject } from './state.js';
@@ -15,9 +12,8 @@ type Score = Map<string, number>;
 const add = (s: Score, k: string, n: number) => { s.set(k, (s.get(k) ?? 0) + n); };
 const worth = (g: G, o: GameObject) => 1 + chars(g, o).cmc + pw(g, o) + tough(g, o) / 2;
 
-/** My deck list: every card I own, wherever it is now. Which card is where in the library plays no part. */
+/** My deck list */
 const deckOf = (g: G, me: PlayerId) => Object.values(g.s.objects).filter((o) => o.owner === me && !o.isToken && !!o.cardId);
-/** What everybody can see of a player's deck, and how much each card says about what they are playing. */
 function seenOf(g: G, p: PlayerId): { o: GameObject; w: number }[] {
   const { graveyard, exile, command } = g.s.lists[p];
   const at = (ids: string[], w: number) => ids.map((id) => ({ o: g.s.objects[id], w }));
@@ -25,7 +21,6 @@ function seenOf(g: G, p: PlayerId): { o: GameObject; w: number }[] {
   return [...g.battlefieldOf(p).map((o) => ({ o, w: 1 })), ...stack.map((o) => ({ o, w: 2 })), ...at(command, 2), ...at(graveyard, 0.3), ...at(exile, 0.3)].filter((x) => !!x.o && !x.o.faceDown);
 }
 
-/** "Goblins", "Elves", "Dwarves", "Mercenaries": the creature type a word of rules text means. */
 const singular = (w: string) => [w, w.replace(/s$/, ''), w.replace(/ves$/, 'f'), w.replace(/ies$/, 'y'), w.replace(/es$/, '')];
 function typesNamed(g: G, o: GameObject, among: Set<string>): Set<string> {
   const name = g.nameOf(o);
@@ -35,7 +30,6 @@ function typesNamed(g: G, o: GameObject, among: Set<string>): Set<string> {
   return out;
 }
 
-/** The types my deck is built around: cards of the type, more for those in play or in hand, and cards that ask for it by name. */
 function deckTypes(g: G, me: PlayerId, among: Set<string>): Score {
   const s: Score = new Map();
   for (const o of deckOf(g, me)) {
@@ -54,7 +48,6 @@ function boardTypes(g: G, p: PlayerId, among: Set<string>, weigh: (o: GameObject
 }
 const merge = (...parts: [Score, number][]): Score => { const s: Score = new Map(); for (const [p, w] of parts) for (const [k, n] of p) add(s, k, n * w); return s; };
 
-/** Creatures or cards of my opponents that the answer is aimed at: one targeted player, or all of them. */
 function victims(g: G, me: PlayerId, ask: PickAsk): PlayerId[] {
   const hit = ask.targets.flatMap((t) => (t.kind === 'player' && t.id !== me ? [t.id as PlayerId] : []));
   return hit.length ? hit : foes(g, me);
@@ -68,16 +61,13 @@ function creatureTypes(g: G, me: PlayerId, ask: PickAsk, among: Set<string>): Sc
   const theirs = () => {
     const ps = victims(g, me, ask);
     const seen: Score = new Map();
-    // an empty board still has commanders and graveyards to go by
     for (const p of ps) for (const { o, w } of seenOf(g, p)) if (o.zone !== 'battlefield') for (const t of chars(g, o).subtypes) if (among.has(t)) add(seen, t, w * 0.2);
     return merge(...ps.map((p): [Score, number] => [boardTypes(g, p, among, value), 1]), [seen, 1]);
   };
-  // "creatures that aren't of the chosen type": the type that saves the most of mine and the least of theirs
   if (/(aren't|isn't) of (the|a|that)( chosen)? type|(aren't|isn't) of (a|the) type chosen/i.test(text)) return merge([mineBy(value), 1], [theirs(), -1], [deck, 0.01]);
   const against = /Opp|Human/.test(logic)
     || (!logic && !/chosen type (that )?you control|type you control|you control of (the|that)/i.test(text) && /gets? -|destroy|attack this turn if able|discards? all/i.test(text));
   if (against) {
-    // it hits my own creatures of that type too, unless the card says otherwise or protects me from them
     const spares = /opponents? controls?|protection|prevent|target player|onto|owner's hand/i.test(text);
     return merge([theirs(), 1], ...(spares ? [] : [[mineBy(value), -1] as [Score, number]]));
   }
@@ -86,7 +76,6 @@ function creatureTypes(g: G, me: PlayerId, ask: PickAsk, among: Set<string>): Sc
     for (const id of g.s.lists[me].graveyard) { const o = g.s.objects[id]; if (o && isCreature(g, o)) for (const t of chars(g, o).subtypes) if (among.has(t)) add(s, t, worth(g, o)); }
     return merge([s, 1], [deck, 0.01]);
   }
-  // counted or pumped right now: what I have in play, and the deck only to break ties
   if (/ComputerControls$/.test(logic) || (!logic && /type you control|you control of (the|that)|target player controls/i.test(text))) return merge([mineBy(() => 1), 1], [deck, 0.01]);
   return deck;
 }
@@ -103,7 +92,6 @@ function pips(cost: string | null | undefined): Partial<Record<Color, number>> {
   return out;
 }
 const LANDS: Record<Color, string> = { W: 'Plains', U: 'Island', B: 'Swamp', R: 'Mountain', G: 'Forest' };
-/** The coloured mana I need: my deck's costs, the cards I hold most of all. `short`: less of what I can already make. */
 export function manaNeed(g: G, me: PlayerId, short: boolean): Score {
   const s: Score = new Map();
   for (const o of deckOf(g, me)) {
@@ -134,7 +122,6 @@ function colorScore(g: G, me: PlayerId, ask: PickAsk): Score {
   if (/Human|Attackers|^Protection/.test(logic) || (!logic && /protection from|hexproof from|prevent|reveals/i.test(text))) {
     const creatures = /Creatures|Attackers/.test(logic);
     for (const p of enemy) for (const { o, w } of seenOf(g, p)) count(o, creatures && !(o.zone === 'battlefield' && isCreature(g, o)) ? w * 0.05 : w);
-    // what is coming at me or mine right now comes first
     if (!/destroy|damage to each/i.test(text)) {
       for (const it of g.s.stack) {
         if (friendly(g, me, it.controller) || !Object.values(it.targets).flat().some((t) => (t.kind === 'player' ? t.id : g.s.objects[t.id]?.controller) === me)) continue;
@@ -145,9 +132,8 @@ function colorScore(g: G, me: PlayerId, ask: PickAsk): Score {
     }
     return s;
   }
-  // devotion: coloured mana symbols among my permanents
   if (/devotion/i.test(text)) { for (const o of g.battlefieldOf(me)) for (const [c, n] of Object.entries(pips(chars(g, o).manaCost))) add(s, c, n); return merge([s, 1], [manaNeed(g, me, false), 0.001]); }
-  // a land, a mana rock, an Aura on a land: the colour I am short of. (Caged Sun, which adds to every land of a colour, wants the main one.)
+  // Caged Sun
   if (/\{T\}[^.]*: Add|enchanted (land|forest)[^.]* adds?/i.test(text) && !/whenever a land's ability|whenever you tap a land/i.test(text)) return manaNeed(g, me, true);
   if (/ComputerControls/.test(logic)) board(me, 1);
   for (const o of deckOf(g, me)) count(o, /ComputerControls/.test(logic) ? 0.01 : o.zone === 'battlefield' ? 2 : 1);
@@ -160,7 +146,6 @@ function landScore(g: G, me: PlayerId, ask: PickAsk, among: Set<string>): Score 
   if (/Landwalk|Opp/.test(ask.logic) || /landwalk/i.test(ask.text)) return merge(...enemy.map((p): [Score, number] => [lands(p), 1]));
   if (/phasing/i.test(ask.text)) return merge(...enemy.map((p): [Score, number] => [lands(p), 1]), [lands(me), -1]);
   const land = ask.targets.map((t) => (t.kind === 'object' ? g.s.objects[t.id] : undefined)).find((o) => !!o);
-  // somebody else's land: the type that is no use to them, as far as their cards on the table show
   if (land && !friendly(g, me, land.controller)) {
     const s: Score = new Map();
     for (const { o, w } of seenOf(g, land.controller)) for (const [c, n] of Object.entries(pips(chars(g, o).manaCost))) add(s, LANDS[c as Color], -n * w);
@@ -173,7 +158,6 @@ function landScore(g: G, me: PlayerId, ask: PickAsk, among: Set<string>): Score 
   return [...s.values()].some((n) => n > 0) && !/nonbasic/i.test(ask.text) ? s : lands(me);
 }
 
-/** What an unknown hand is likely to hold. */
 const USUAL_HAND: Record<string, number> = { Land: 36, Creature: 28, Instant: 11, Artifact: 9, Sorcery: 8, Enchantment: 7, Planeswalker: 1 };
 function cardTypeScore(g: G, me: PlayerId, ask: PickAsk, among: Set<string>): Score {
   const { text } = ask;
@@ -195,18 +179,16 @@ function cardTypeScore(g: G, me: PlayerId, ask: PickAsk, among: Set<string>): Sc
   for (const o of deckOf(g, me)) {
     if (library && o.zone !== 'library' && !o.faceDown) continue;
     const land = chars(g, o).types.includes('land');
-    // lands don't get cheaper, and later in the game they are the last thing to dig for
     count(o, !land ? 1 : library ? (myLands < 4 ? 1 : 0.5) : 0);
   }
   return s;
 }
 
-/** Effects that are a present to the player who was picked. */
 const GIFT = /^(Draw|Token|CopyPermanent|GainLife|Mana|ManaReflected|PutCounter|GainControl|Untap|MakeCard|ChangeZone)$/;
 function playerPick(g: G, pol: Politics, me: PlayerId, d: OptionDecision, ask: PickAsk | undefined): string {
   const ids = d.options.filter((o) => !o.disabled && isPlayer(g, o.id)).map((o) => o.id as PlayerId);
   const prefs = targetPreference(g, pol, me);
-  const like = (p: PlayerId) => prefs.get(p) ?? (p === me ? -2 : -1); // a teammate is no target either
+  const like = (p: PlayerId) => prefs.get(p) ?? (p === me ? -2 : -1);
   const most = (f: (p: PlayerId) => number) => ids.reduce((a, b) => (f(b) > f(a) ? b : a));
   const enemies = ids.filter((p) => !friendly(g, me, p));
   const logic = ask?.logic ?? '';
@@ -214,15 +196,12 @@ function playerPick(g: G, pol: Politics, me: PlayerId, d: OptionDecision, ask: P
   if (logic === 'LeastCreatures') return most((p) => (friendly(g, me, p) ? -1000 : -g.battlefieldOf(p).filter((o) => isCreature(g, o)).length + like(p) / 10));
   if (logic === 'Random') return enemies.length ? enemies[Math.floor(hash01(`${g.s.gameId}:${g.s.turn}:${d.sourceId}`) * enemies.length)] : ids[0];
   const gift = logic === 'Pump' || logic === 'BestAllyBoardPosition' || (logic !== 'Curse' && (GIFT.test(ask?.next ?? '') || /copy it|to draw|treasure|to create/i.test(d.prompt)));
-  // a present goes to me, else to whoever worries me least
   return gift ? most((p) => -like(p)) : most(like);
 }
 const isPlayer = (g: G, id: string) => g.s.players.some((p) => p.id === id);
 
-/** The mana a label such as "{G}{W}" stands for, by how much I need it. */
 const manaLabel = (label: string, need: Score) => [...label.matchAll(/\{(\w)\}/g)].reduce((n, m) => n + (need.get(m[1]) ?? 0), 0);
 
-/** The bot's answer to a "choose a ..." question, or null for questions that have nothing to do with these. */
 export function pickOption(g: G, pol: Politics, me: PlayerId, d: OptionDecision, aux: unknown): string[] | null {
   const ok = d.options.filter((o) => !o.disabled);
   if (ok.length < 2) return null;
@@ -253,7 +232,6 @@ export function pickOption(g: G, pol: Politics, me: PlayerId, d: OptionDecision,
     score = new Map(ok.map((o) => [o.id, need.get(o.id as ManaSymbol) ?? manaLabel(o.label, need)]));
   }
   if (!score) return null;
-  // nothing to go by: any answer, not always the first one in the alphabet
   if (!ok.some((o) => score.get(o.id))) return pickAny(g, me, d, ok.map((o) => o.id));
   const ranked = [...ok].sort((a, b) => (score.get(b.id) ?? 0) - (score.get(a.id) ?? 0));
   const n = Math.max(d.min, Math.min(d.max, d.max === 2 ? ranked.filter((o) => (score.get(o.id) ?? 0) > 0).length : 1));

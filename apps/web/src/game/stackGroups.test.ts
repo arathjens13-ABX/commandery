@@ -58,7 +58,7 @@ describe('why a trigger happened several times', () => {
   it('names the doubler, or the separate causes, and tells them apart', () => {
     expect(timesWhy([by('Elf'), { ...by('Elf'), extraFrom: 'Panharmonicon' }])).toBe('2 times because of Panharmonicon');
     expect(timesWhy([by('Elf'), { ...by('Elf'), extraFrom: 'Panharmonicon' }, { ...by('Elf'), extraFrom: 'Yarrok' }])).toBe('3 times because of Panharmonicon and Yarrok');
-    // two Lathlisses see one Dragon enter, and Roaming Throne doubles both
+    // Roaming Throne
     expect(timesWhy([by('Dragon'), { ...by('Dragon'), extraFrom: 'Roaming Throne' }, by('Dragon'), { ...by('Dragon'), extraFrom: 'Roaming Throne' }])).toBe('4 times: 2, and 2 more because of Roaming Throne');
     expect(timesWhy([by('Dragon'), by('Bear')])).toBe('2 times, for Dragon and Bear');
     expect(timesWhy([by('Bear', '1'), by('Bear', '2'), by('Dragon')])).toBe('3 times, for Bear ×2 and Dragon');

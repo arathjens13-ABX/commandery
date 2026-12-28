@@ -1,5 +1,3 @@
-// Plays a short piece of a real game from a prepared board and lets a test check the outcome: `new Play({ mine: [...] }).cast('Opt')`.
-// Both players start with two of each basic land; mana is free. Questions not answered by the test are answered by the bot.
 import type { PlayerId, ObjectId } from '@commandery/shared';
 import type { GameImpl } from '../src/game.js';
 import { botRespond } from '../src/bot.js';
@@ -9,9 +7,7 @@ import { addMana, drive, nameOf, pend, respond } from './helpers.js';
 import { setup, c } from './boardSetup.js';
 
 export interface Board { mine?: string[]; hand?: string[]; library?: string[]; graveyard?: string[]; theirs?: string[]; theirHand?: string[]; theirLibrary?: string[];
-  /** boards of a third and fourth player, in turn order */
   others?: string[][] }
-/** Answers to the questions asked along the way. Names are card names; 'me' and 'opp' are the players. */
 export interface Answers { targets?: string[]; option?: RegExp; cards?: string[]; number?: number }
 
 const BASICS = ['Plains', 'Swamp', 'Mountain', 'Island', 'Forest', 'Plains', 'Swamp', 'Mountain', 'Island', 'Forest'];
@@ -83,7 +79,6 @@ export class Play {
   cast(card: string, a: Answers = {}) { return this.take((x) => x.type === 'cast' && !!x.card && this.name(x.card) === card, a); }
   activate(card: string, label: RegExp = /./, a: Answers = {}) { return this.take((x) => x.type === 'activate' && !!x.card && this.name(x.card) === card && label.test(x.label), a); }
 
-  /** Attack the opponent, unblocked, and play to my second main phase. `use` picks an action offered on the way (ninjutsu). */
   attack(cards: string[], use?: RegExp, a: Answers = {}): this {
     let declared = false, used = false;
     drive(this.game, (p, gm) => {
@@ -105,9 +100,7 @@ export class Play {
     return this;
   }
 
-  /** Play on, nobody attacking, to the opponent's first main phase. */
   toOpponentsTurn(a: Answers = {}): this { return this.toMain(this.opp, a); }
-  /** ... and on through their turn to my next first main phase. */
   toMyNextTurn(a: Answers = {}): this { return this.toMain(this.opp, a).toMain(this.me, a); }
   private toMain(who: PlayerId, a: Answers): this {
     drive(this.game, (p, gm) => {
@@ -129,6 +122,5 @@ export class Play {
   size(card: string, who: PlayerId = this.me) { const ch = chars(this.game.g, this.find(card, who)); return `${ch.power}/${ch.toughness}`; }
   zone(zone: 'hand' | 'graveyard' | 'library' | 'exile', who: PlayerId = this.me) { return this.game.g.s.lists[who][zone].map((id) => this.name(id)); }
   life(who: PlayerId = this.me) { return this.game.g.player(who).life; }
-  /** The game log with card names filled in. */
   log() { return this.game.g.s.log.map((l) => l.text.replace(/\[\[(\w+)\]\]/g, (_m, i: string) => l.refs?.[i]?.name ?? this.name(i))); }
 }

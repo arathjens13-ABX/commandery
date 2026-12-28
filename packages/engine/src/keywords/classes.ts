@@ -1,6 +1,3 @@
-// Class enchantments (716): "K:Class:<level>:<cost>:AddTrigger$ X | AddStaticAbility$ Y | AddReplacementEffect$ Z".
-// The Class starts at level 1; "<cost>: Level N" is a sorcery-speed activated ability usable only at level N-1. Each level's
-// granted lines (SVars of the card) apply while the Class is at that level or higher. Level is kept in obj.special.classLevel.
 import type { ScriptAbility } from '@commandery/shared';
 import { registerKeyword, registerEffect, registerTrigger, registerFilterPropPrefix, registerValue } from '../registry.js';
 import { parseInlineScript } from '../characteristics.js';

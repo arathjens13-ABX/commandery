@@ -20,7 +20,6 @@ const base = (extra: Partial<GameView> = {}): GameView => ({
 const BLOCK = line(2, '[[o1]] is blocked by [[o2]], [[o3]].');
 const HIT = line(3, 'Combat damage: [[o1]] deals 3 to [[o2]]; [[o1]] deals 4 to [[o3]].');
 const DEAD = [line(4, '[[o2]] dies.'), line(5, '[[o3]] dies.')];
-/** Blocks, damage and deaths in one update; the blockers are gone from it. */
 const after = (extra: Partial<GameView> = {}) => base({ version: 6, step: 'main2', combat: null, objects: {}, pending: null, log: [...base().log, BLOCK, HIT, ...DEAD], ...extra });
 
 describe('the blocks get a moment of their own', () => {

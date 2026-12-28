@@ -1,4 +1,3 @@
-// Cards always have art: tokens are whole cards (not little text boxes), and a card keeps its picture in the graveyard.
 import { expect, test, type Page, type Route } from './base';
 
 const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };

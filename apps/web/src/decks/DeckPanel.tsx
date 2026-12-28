@@ -48,7 +48,6 @@ export function issueKind(e: string): IssueKind {
   return 'other';
 }
 
-/** Which deck card a validation message is about (longest name that the message starts with, or quotes). */
 export function cardInMessage(msg: string, names: string[]): string | undefined {
   let best: string | undefined;
   for (const n of names) {
@@ -179,7 +178,7 @@ export function ValidationPanel({ v, deck, onJump, pending }: { v: DeckValidatio
 
 // ------------------------------------------------------------------ analysis --
 
-function StatStrip({ s, gc, main }: { s: DeckStats; /** cards beside the command zone */ main: number; /** null: the format has no brackets */ gc: number | null }) {
+function StatStrip({ s, gc, main }: { s: DeckStats; /** cards beside the command zone */ main: number; gc: number | null }) {
   const items: [string, string | number, string][] = [
     ['Lands', s.lands, `Cards with the land type in the ${main}`],
     ['Ramp', s.ramp, 'Mana rocks/dorks, land search, treasure makers (heuristic from rules text)'],
@@ -234,7 +233,6 @@ export interface DeckPanelProps {
   deck: SavedDeck;
   lookup: (n: string) => ClientCard | undefined;
   validation: DeckValidation;
-  /** the card DB has not answered for every name yet */
   pending?: boolean;
   part?: 'all' | 'cards' | 'stats';
   onSetCommander?(name: string): void;
@@ -279,7 +277,6 @@ export function DeckStatsPanel({ deck, lookup, validation, onJump, pending, expa
 }
 const activeColorsExist = (s: DeckStats, id: Color[]) => activeColors(s, id).length > 0;
 
-/** Unknown names in the deck + cards an import could not find, each with a one-click fix. */
 function NeedsAttention({ deck, lookup }: { deck: SavedDeck; lookup: DeckPanelProps['lookup'] }) {
   const store = useDecks();
   const [sugg, setSugg] = useState<Record<string, string[]>>({});

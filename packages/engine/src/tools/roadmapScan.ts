@@ -1,4 +1,3 @@
-// one-off: dump remaining gaps for the roadmap
 import { writeFileSync } from 'node:fs';
 import { cardSupport } from '../support.js';
 import { loadDbSync, loadPrecons } from './shared.js';

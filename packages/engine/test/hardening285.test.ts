@@ -1,4 +1,3 @@
-/** effects on "all ..." permanents only touch the permanents of the player they name */
 import { describe, expect, it } from 'vitest';
 import type { PlayerId } from '@commandery/shared';
 import { Play, type Board } from './play.js';
@@ -7,7 +6,6 @@ import { botRespond } from '../src/bot.js';
 
 const BEARS = ['Grizzly Bears', 'Hill Giant', 'Raging Goblin', 'Craw Wurm'];
 const creatures = (g: Play, who: PlayerId) => BEARS.filter((n) => g.all(n, who).length);
-/** Play on to the next turn; every player asked by the Archfiend keeps the named creatures. */
 function endTurn(g: Play, keep: string[]): PlayerId[] {
   const asked: PlayerId[] = [];
   const turn = g.game.g.s.turn;
@@ -33,10 +31,8 @@ describe('Archfiend of Depravity', () => {
     expect(endTurn(g, ['Hill Giant', 'Craw Wurm'])).toEqual([g.me]);
     expect(creatures(g, g.me)).toEqual(['Hill Giant', 'Craw Wurm']);
     for (const p of [g.opp, third, fourth]) expect(creatures(g, p)).toEqual(BEARS);
-    // its controller's own turn: nothing
     expect(endTurn(g, [])).toEqual([]);
     for (const p of [g.opp, third, fourth]) expect(creatures(g, p)).toEqual(BEARS);
-    // the third player's turn: only theirs, and my two stay
     expect(endTurn(g, ['Grizzly Bears'])).toEqual([third]);
     expect(creatures(g, third)).toEqual(['Grizzly Bears']);
     expect(creatures(g, g.me)).toEqual(['Hill Giant', 'Craw Wurm']);

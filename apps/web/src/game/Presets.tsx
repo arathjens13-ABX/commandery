@@ -1,11 +1,10 @@
-// Table presets in the table Menu: apply a saved setup, save the current one, and remember one for this commander.
+// Table presets in the table Menu
 import { useEffect, useRef, useState } from 'react';
 import { askText, confirmDialog } from '../components/Dialogs';
 import { useSettings } from '../lib/settings';
 import { applyPreset, capturePreset, commanderKey, upsertPreset } from '../lib/presets';
 import { useGameMaybe } from './ctx';
 
-/** The key for the viewer's own commanders in this game, or null when spectating / not commander. */
 function useMyCommanderKey(): { key: string; label: string } | null {
   const g = useGameMaybe();
   const me = g?.view.players.find((p) => p.id === g.view.you);
@@ -93,7 +92,6 @@ export function PresetsPanel() {
   );
 }
 
-/** Apply the preset linked to my commanders once per game, when the game first shows. */
 export function useAutoPreset(gameId: string, commanders: readonly string[] | null): string | null {
   const done = useRef<string | null>(null);
   const [applied, setApplied] = useState<string | null>(null);

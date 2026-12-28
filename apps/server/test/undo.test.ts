@@ -1,4 +1,4 @@
-// Undo requests: unrated only, the other humans must allow it, and the game rewinds to before the requester's last action.
+// Undo requests
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { ServerHandle } from '../src/server.js';
 import { TestClient, fixtureDeck, seatTable, startServer } from './helpers.js';
@@ -16,7 +16,6 @@ describe('undo requests', () => {
     await a!.req({ t: 'startTable', tableId });
     const gs = await a!.waitFor((m) => m.t === 'gameStart');
     const gameId = gs.gameId as string;
-    // A keeps their hand (their first real action)
     const gv = await a!.waitFor((m) => m.t === 'gameView' && m.view.pending?.mine);
     expect((await a!.req({ t: 'game', gameId, version: gv.view.version, input: { type: 'respond', decisionId: gv.view.pending.decision.id, response: { kind: 'mulligan', keep: true } } })).t).toBe('ok');
     await new Promise((r) => setTimeout(r, 100));
@@ -26,7 +25,6 @@ describe('undo requests', () => {
     expect((await a!.req({ t: 'undo', gameId, action: 'request' })).t).toBe('ok');
     const ask = await b!.waitFor((m) => m.t === 'undo' && m.state?.byName === 'UndoA');
     expect(ask.state.waitingNames).toEqual(['UndoB']);
-    // a second request while one is waiting is refused
     expect((await a!.req({ t: 'undo', gameId, action: 'request' })).t).toBe('error');
     expect((await b!.req({ t: 'undo', gameId, action: 'allow' })).t).toBe('ok');
     const done = await a!.waitFor((m) => m.t === 'undo' && m.outcome === 'done');
@@ -35,7 +33,6 @@ describe('undo requests', () => {
     const after = lastView(a!, gameId).view;
     expect(after.version).toBeGreaterThan(before.version);
     expect(room.engineGame.inputLog().length).toBe(nInputs - 1);
-    // A is back at their mulligan decision
     expect(after.pending?.mine && after.pending.decision.kind).toBe('mulligan');
     await a!.close(); await b!.close();
   });

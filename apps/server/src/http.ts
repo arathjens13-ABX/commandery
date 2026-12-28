@@ -27,7 +27,6 @@ function etagOf(b: Buffer): string {
   return `"${createHash('sha1').update(b).digest('base64url').slice(0, 27)}"`;
 }
 
-/** Process-level deploy state surfaced on /health (set by main.ts). */
 export const runtime: { draining: boolean; lastBackupAt: number | null; lastBackupFile: string | null } = {
   draining: false, lastBackupAt: null, lastBackupFile: null,
 };
@@ -46,7 +45,6 @@ export class HttpHandler {
     this.reportsKey = parseReportsKey(cfg.reportsPublicKey);
   }
 
-  /** Pre-compress the data files once and keep them in memory. */
   async init(): Promise<void> {
     await Promise.all(
       [...this.store.files.entries()].map(async ([name, raw]) => {
@@ -78,12 +76,11 @@ export class HttpHandler {
     let pathname: string;
     try { pathname = decodeURIComponent(url.pathname); } catch { res.writeHead(400); return void res.end(); }
 
-    // Behind a trusted TLS-terminating proxy: tell browsers to stay on HTTPS.
+    // Behind a trusted TLS-terminating proxy
     if (this.cfg.trustProxy && String(req.headers['x-forwarded-proto'] ?? '').split(',')[0]?.trim() === 'https') {
       res.setHeader('strict-transport-security', 'max-age=15552000');
     }
     if (pathname === '/health') {
-      // 503 while draining (SIGTERM received) so a proxy / orchestrator stops routing here.
       const body = Buffer.from(JSON.stringify({
         ...(this.health() as object), version: this.cfg.serverVersion, commit: this.cfg.buildSha, draining: runtime.draining,
         lastBackupAt: runtime.lastBackupAt,
@@ -116,7 +113,6 @@ export class HttpHandler {
     this.serveStatic(req, res, pathname);
   }
 
-  /** Card reports with a number above `after`, oldest first. Readers page until `more` is false. */
   private async sendReports(res: ServerResponse, url: URL): Promise<void> {
     const after = Math.max(0, Math.trunc(Number(url.searchParams.get('after')) || 0));
     const PAGE = 10;
@@ -133,7 +129,7 @@ export class HttpHandler {
     const file = path.resolve(root, rel);
     if (file !== root && !file.startsWith(root + path.sep)) { res.writeHead(403); return void res.end(); }
     let st: fs.Stats | null = null;
-    try { st = fs.statSync(file); } catch { /* not found */ }
+    try { st = fs.statSync(file); } catch {}
     if (st?.isFile()) {
       const ext = path.extname(file).toLowerCase();
       const cached = this.staticCache.get(file);
@@ -150,7 +146,6 @@ export class HttpHandler {
       const hashed = /\/assets\//.test(pathname) || /[.-][A-Za-z0-9_-]{8,}\.(js|css|woff2?)$/.test(pathname);
       return this.send(req, res, blob, hashed ? 'public, max-age=31536000, immutable' : 'public, max-age=300');
     }
-    // SPA fallback (only for paths that look like routes, not missing assets).
     if (path.extname(rel) && path.extname(rel) !== '.html') { res.writeHead(404, { 'content-type': 'text/plain' }); return void res.end('Not found'); }
     const index = path.join(root, 'index.html');
     let ist: fs.Stats;

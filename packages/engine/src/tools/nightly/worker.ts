@@ -1,5 +1,4 @@
-// One nightly worker process: gets game specs over IPC, plays them, sends reports back. It writes what it is doing to a
-// status file with a synchronous write, so the parent can still read it after a hang has frozen this process.
+// One nightly worker process
 import { openSync, writeSync } from 'node:fs';
 import { loadDbSync } from '../shared.js';
 import type { GameSpec } from './decks.js';

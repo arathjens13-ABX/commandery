@@ -23,10 +23,9 @@ registerEffect('Discard', {
       if (ab.params.DiscardValid) hand = hand.filter((o) => matchesFilter(fc, ab.params.DiscardValid, o));
       let n = num(ctx, ab, 'NumCards', 1);
       let chosen;
-      // who picks: "target player reveals their hand. You choose a nonland card from it" (Duress, Thoughtseize: RevealYouChoose)
+      // Duress, Thoughtseize
       const youChoose = mode === 'RevealYouChoose' || mode === 'LookYouChoose' || mode === 'YouChoose';
       const chooser = ab.params.Chooser ? (playersOf(ctx, ab, 'You', 'Chooser')[0] ?? ctx.controller) : youChoose ? ctx.controller : p;
-      // "Target player reveals three cards from their hand and you choose one of them" (RevealNumber$): that player picks what to reveal
       let revealOnly: typeof hand | null = null;
       if (ab.params.RevealNumber && mode.startsWith('Reveal')) {
         const rn = num(ctx, ab, 'RevealNumber', 1);
@@ -51,7 +50,6 @@ registerEffect('Discard', {
         chosen = [];
         for (let i = 0; i < n && pool.length; i++) chosen.push(pool.splice(g.int(pool.length), 1)[0]);
       } else if (ab.params.UnlessType && !youChoose) {
-        // "discard two cards unless you discard a creature card": one matching card, or N cards
         const fcU = filterCtxFor(g, p, ctx.source, ctx.svars); fcU.event = ctx.event;
         const typed = hand.filter((o) => matchesFilter(fcU, ab.params.UnlessType!, o));
         let one = false;
@@ -62,7 +60,6 @@ registerEffect('Discard', {
         if (one) chosen = yield* chooseCards(ctx, p, typed, 1, 1, `Discard a matching card`);
         else { n = Math.min(n, hand.length); chosen = yield* chooseCards(ctx, p, hand, n, n, `Discard ${n} card${n === 1 ? '' : 's'}`); }
       } else {
-        // "discard any number of cards": all of them may go
         n = ab.params.AnyNumber === 'True' && ab.params.NumCards === undefined ? hand.length : Math.min(n, hand.length);
         chosen = yield* chooseCards(ctx, chooser, hand, ab.params.AnyNumber === 'True' ? 0 : n, n, chooser === p ? `Discard ${n} card${n === 1 ? '' : 's'}` : `${ctx.sourceName}: choose ${n} card${n === 1 ? '' : 's'} for ${g.pn(p)} to discard`);
       }
@@ -75,7 +72,7 @@ registerEffect('Discard', {
           if (ab.params.RememberDiscarded === 'True') ctx.remembered.push(moved.id);
         }
       }
-      // "each opponent who discarded their hand this way" (Snort): an empty hand was still discarded if they chose to
+      // Snort
       if (ab.params.RememberDiscardingPlayers === 'True' && (mode === 'Hand' || chosen.length) && !ctx.remembered.includes('p:' + p)) ctx.remembered.push('p:' + p);
       emitDiscardedAll(g, p, batch);
       if (chosen.length) g.log(`${g.pn(p)} discards ${chosen.map((o) => g.r(g.obj(o.id) ?? o.id)).join(', ')}.`);

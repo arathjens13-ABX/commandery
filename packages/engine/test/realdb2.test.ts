@@ -5,8 +5,6 @@ import { createCardObject } from '../src/ops.js';
 import { loadDbSync } from '../src/tools/shared.js';
 import { advanceTo, keepAll, pend, respond } from './helpers.js';
 
-// Regression (E2E finding): castability, auto-pay availability and actual payment must agree, including
-// filter-style mana sources ({1},{T}: Add {R}{G}) and restricted-mana lands.
 function setup(perms: string[], hand: string[]) {
   const db = loadDbSync();
   const c = (n: string) => { const d = db.byName.get(n.toLowerCase()); if (!d) throw new Error('missing ' + n); return d; };
@@ -27,7 +25,7 @@ describe('castable => payable', () => {
     const d = pend(game).decision;
     if (d.kind !== 'priority') throw new Error('expected priority');
     const a = d.actions.find((x) => x.type === 'cast');
-    if (!a) return; // not offered: fine as long as consistent
+    if (!a) return;
     respond(game, { kind: 'action', actionId: a.id });
     for (let i = 0; i < 10; i++) {
       const p = pend(game).decision;
@@ -44,7 +42,6 @@ describe('mana solver', () => {
     const { game } = setup(['Mountain', 'Haven of the Spirit Dragon'], ['Beast Within']);
     const d = pend(game).decision;
     if (d.kind !== 'priority') throw new Error('expected priority');
-    // {2}{G} with only R + C available is not castable
     expect(d.actions.some((a) => a.type === 'cast')).toBe(false);
   });
 });

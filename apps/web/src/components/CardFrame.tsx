@@ -1,4 +1,4 @@
-// Card rendering: Scryfall image when available, otherwise a text-mode frame.
+// Card rendering
 import { symbolWords } from '../lib/mana';
 import { readableKeywords } from '../game/forgeText';
 import type { CSSProperties } from 'react';
@@ -26,19 +26,15 @@ export interface CardDisplay {
   colors: string[];
   image?: ImageRef;
   faceIndex: number;
-  /** Face of `image` to show, when it is not faceIndex (token copies). */
   artFace?: number;
   /** Face-down / unknown card. */
   hidden?: boolean;
   support?: SupportLevel;
   notes?: string[];
-  /** What its counters, keywords and marks mean, for the Inspect panel. */
   words?: TermId[];
-  /** The card's other faces (back of a double-faced card, adventure, split half), for the Inspect panel. */
   altFaces?: CardFaceText[];
 }
 
-/** One face of a card as plain text. */
 export interface CardFaceText {
   name: string;
   manaCost?: string | null;
@@ -57,7 +53,6 @@ function otherFaces(card: ClientCard | undefined, faceIndex: number): CardFaceTe
     .map((f) => ({ name: f.name, manaCost: f.manaCost, typeLine: f.typeLine, oracle: f.oracle, power: f.power, toughness: f.toughness, loyalty: f.loyalty, defense: f.defense }));
 }
 
-/** The card's picture; its name finds one when the listed printing has none. */
 const imageOf = (card: ClientCard): ImageRef => ({ ...(card.image ?? { scryfallSet: '', collectorNumber: '' }), name: card.name });
 
 export function displayFromClient(card: ClientCard, faceIndex = 0): CardDisplay {
@@ -129,7 +124,7 @@ function frameColor(colors: string[], typeLine?: string): string {
 
 export type CardSize = 'xs' | 'sm' | 'md' | 'lg';
 
-export function CardFrame({ d, size = 'md', className, style, halves }: { d: CardDisplay; size?: CardSize; className?: string; style?: CSSProperties; /** text frame only: print the card's other half too (Omen, Adventure, split, back face), as the real card does */ halves?: boolean }) {
+export function CardFrame({ d, size = 'md', className, style, halves }: { d: CardDisplay; size?: CardSize; className?: string; style?: CSSProperties; halves?: boolean }) {
   const imageSize = useSettings((s) => s.imageSize);
   const set = useImageSet(d.hidden ? undefined : d.image);
   const off = useSettings((s) => s.textOnly);

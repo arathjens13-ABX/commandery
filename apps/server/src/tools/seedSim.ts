@@ -1,5 +1,3 @@
-// Plays N bot-vs-bot precon games straight through GameRoom (no sockets) and stores them as simulated=1.
-//   npm run seed:sim -w @commandery/server -- 300
 import { loadConfig } from '../config.js';
 import { preconToDeck } from '@commandery/shared';
 import { CardStore } from '../cards/store.js';

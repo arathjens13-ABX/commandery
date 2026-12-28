@@ -1,6 +1,3 @@
-// "Report a card": files a bug report with the whole game attached (the server adds decks, seed and every play), so nobody
-// has to describe the board. Opened from the table's Report button, the Menu, a card's right-click / long-press menu, the
-// card inspector, or R with the pointer on a card.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { create } from 'zustand';
 import { REPORT_NOTE_MAX, type CardReportRef, type GameView, type LogEntry, type ReportSeen } from '@commandery/shared';
@@ -13,17 +10,15 @@ interface Req {
   gameId: string;
   card: CardReportRef | null;
   seen: ReportSeen | null;
-  /** Cards to pick from, most recently played first. */
   cards: CardReportRef[];
 }
 interface ReportState {
   req: Req | null;
-  /** Set while a table that can be reported is on screen. */
   open: ((card?: CardReportRef | null) => void) | null;
 }
 export const useReport = create<ReportState>(() => ({ req: null, open: null }));
 
-/** Named cards of the table without repeats: the stack first, then what the log mentioned (newest first), then the rest. */
+/** Named cards of the table without repeats */
 export function reportableCards(view: GameView, log: readonly LogEntry[]): CardReportRef[] {
   const out = new Map<string, CardReportRef>();
   const add = (name: string | undefined, cardId?: string, objectId?: string) => {
@@ -35,7 +30,6 @@ export function reportableCards(view: GameView, log: readonly LogEntry[]): CardR
   return [...out.values()];
 }
 
-/** Makes the table on screen reportable for as long as it is shown. */
 export function useReportTable(view: GameView, log: readonly LogEntry[], on: boolean, replay = false): ((card?: CardReportRef | null) => void) | undefined {
   const open = useMemo(
     () => (on
@@ -50,7 +44,6 @@ export function useReportTable(view: GameView, log: readonly LogEntry[], on: boo
   return open;
 }
 
-/** For pages about a game with no table on screen (it ended or crashed). */
 export function reportGame(gameId: string): void {
   useReport.setState({ req: { gameId, card: null, seen: null, cards: [] } });
 }
@@ -79,7 +72,6 @@ function ReportDialog({ req }: { req: Req }) {
   const close = () => useReport.setState({ req: null });
   const form = useRef<HTMLFormElement>(null);
   useEffect(() => {
-    // the table's own shortcuts (Space / Enter pass priority) must not fire behind this window
     const h = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' && e.key !== 'Tab' && !form.current?.contains(e.target as Node)) e.stopImmediatePropagation();
     };

@@ -1,20 +1,12 @@
-// Turns Forge script shorthand that reaches the table into plain English: keyword lists on cards
-// ("ETBReplacement Other:ChooseCT" is engine plumbing, not something a player should read) and cost text in
-// "you may pay ..." prompts ("Draw<1/You>" -> "draw 1 card").
-
-/** Keywords that only carry engine plumbing; they never mean anything to a player. */
 const HIDDEN = new Set(['ETBReplacement', 'etbCounter', 'AlternateAdditionalCost', 'StickerSheet', 'MayEffectFromOpeningHand', 'Chapter', 'Class', 'Hidden', 'Other', 'Ring-bearer']);
-/** Keywords whose number is a count, not a mana cost ("Bushido 2", not "Bushido {2}"). */
 const COUNT = new Set(['Bushido', 'Toxic', 'Crew', 'Rampage', 'Modular', 'Fading', 'Vanishing', 'Soulshift', 'Afflict', 'Annihilator', 'Absorb', 'Bloodthirst', 'Renown', 'Fabricate', 'Backup', 'Afterlife', 'Dredge', 'Devour', 'Tribute', 'Poisonous', 'Frenzy', 'Amplify', 'Graft', 'Ripple', 'Mobilize', 'Station', 'Saddle', 'Casualty', 'Hideaway', 'Mentor', 'Squad', 'Starting intensity', 'Cumulative upkeep', 'Myriad', 'Exalted', 'Flanking']);
 
 const MANA_RUN = /^(?:\d+|[WUBRGCXS])(?:\s+(?:\d+|[WUBRGCXS]))*$/;
 
-/** "1 G" or "1G" -> "{1}{G}" */
 export function manaText(s: string): string {
   return (s.match(/\d+|[WUBRGCXS]/g) ?? []).map((t) => `{${t}}`).join('');
 }
 
-/** One Forge keyword ("Ward:2", "Kicker:1 G", "Protection from red", "CARDNAME can't block") as a player reads it, or null to hide it. */
 export function readableKeyword(k: string): string | null {
   const [name0 = '', ...params] = k.split(':');
   const name = name0.trim();
@@ -37,7 +29,6 @@ export function readableKeywords(list: readonly string[]): string[] {
 }
 
 const plural = (n: string, word: string) => `${n === '1' ? 'a' : n} ${word}${n === '1' ? '' : 's'}`;
-/** "Creature.Other+YouCtrl" -> "other creature"; a description given in the cost wins. */
 function typeWord(type: string | undefined, desc: string | undefined): string {
   if (desc) return desc;
   if (!type) return 'card';
@@ -46,7 +37,6 @@ function typeWord(type: string | undefined, desc: string | undefined): string {
   return props.includes('Other') ? `other ${lower}` : lower;
 }
 
-/** One Forge cost part ("Sac<1/Creature>", "PayLife<2>") in words. */
 export function costPartText(name: string, args: string[]): string {
   const [n = '1', type, desc] = args;
   const what = (word: string) => (desc ? `${n === '1' ? '' : n + ' '}${desc}`.trim() : plural(n, word));
@@ -73,7 +63,6 @@ export function costPartText(name: string, args: string[]): string {
   }
 }
 
-/** A whole Forge cost string, spaces or not ("1GSac<1/Creature>", "Draw<X/You>") in words. */
 export function costText(cost: string): string {
   const parts: string[] = [];
   let mana = '';
@@ -86,7 +75,6 @@ export function costText(cost: string): string {
   return parts.length ? parts.join(' and ') : cost;
 }
 
-/** Prompts built from raw cost text ("X: you may pay Draw<X/You>?", "pay 1G?") get the cost in words and symbols. Anything else is untouched. */
 export function readablePrompt(prompt: string): string {
   const m = /^(.*?: )?(you may pay|pay) (\S+)\?$/.exec(prompt);
   if (!m || !(m[3]!.includes('<') || /^[\dWUBRGCXS]+$/.test(m[3]!))) return prompt;

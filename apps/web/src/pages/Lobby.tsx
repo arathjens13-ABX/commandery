@@ -20,7 +20,6 @@ export function LobbyPage() {
   const newcomer = useDecks((s) => s.decks.length === 0) && !games?.length;
   const invite = useParams<{ tableId?: string; code?: string }>();
   useEffect(() => syncDeckChoice(), []);
-  // a table whose game already started is not a pre-game table any more
   const seated = table && table.status === 'open' && !(active && table.gameId === active.gameId) ? table : null;
   return (
     <div className="lobby bleed">
@@ -37,7 +36,6 @@ export function LobbyPage() {
           </button>
         </div>
       )}
-      {/* at a random table your own deck plays no part */}
       {!seated?.randomDecks && <LobbyHero seated={!!seated} />}
       <div className="lobby-layout">
         <div className="lobby-main">

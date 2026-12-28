@@ -1,4 +1,4 @@
-// Board interaction state machine: which objects/players are clickable for the pending decision and what a click does.
+// Board interaction state machine
 import { useCallback, useState } from 'react';
 import { hasCombatTriggers, previewBlock } from './combatRead';
 import { pickProblem, type CombatCost, type Decision, type DecisionResponse, type GameView, type ManaPool, type ObjectId, type PlayerId, type TargetRef } from '@commandery/shared';
@@ -44,17 +44,12 @@ export interface Interaction {
   hl: Record<ObjectId, string>;
   playerHl: Record<PlayerId, string>;
   tags: Record<ObjectId, string>;
-  /** Paying for attackers or blockers: where each of them stands. */
+  /** Paying for attackers or blockers */
   paying: Record<ObjectId, PayState>;
   onObjectClick(id: ObjectId): void;
   onPlayerClick(id: PlayerId): void;
 }
 
-/**
- * For a multi-option mana source clicked while paying: the option making a coloured symbol the cost still lacks once the
- * already-selected taps are counted (the most-needed one when several are short), or the first option when only generic
- * mana is left. Null for hybrid / Phyrexian / X costs or when nothing is needed, so the player still picks.
- */
 export function neededOption<T extends { id: string; ability: number; option: number }>(cost: string, sources: { id: string; ability: number; options: string[][] }[], taps: { id: string; ability: number; option: number }[], combos: T[]): T | null {
   const need: Record<string, number> = {};
   let generic = 0;
@@ -62,7 +57,7 @@ export function neededOption<T extends { id: string; ability: number; option: nu
     const sym = m[1]!;
     if (/^[WUBRGC]$/.test(sym)) need[sym] = (need[sym] ?? 0) + 1;
     else if (/^\d+$/.test(sym)) generic += Number(sym);
-    else return null; // hybrid / phyrexian / X: let the player choose
+    else return null;
   }
   let spare = 0;
   for (const t of taps) {
@@ -88,7 +83,6 @@ export function neededOption<T extends { id: string; ability: number; option: nu
     }
     return best;
   }
-  // nothing coloured left: any colour does for generic
   if (generic > spare || Object.values(need).every((n) => n === 0)) return combos[0] ?? null;
   return null;
 }
@@ -100,7 +94,6 @@ function objectName(view: GameView, id: ObjectId): string {
 export function useInteraction(view: GameView, decision: Decision | null, attachPick: { card: ObjectId; done(to: ObjectId): void } | null, act?: (r: DecisionResponse) => void): Interaction {
   const did = decision?.id ?? null;
   const [store, setStore] = useState<{ id: number | null; st: IxState }>({ id: null, st: INIT_IX });
-  // a pick the game made for the player (the only card on offer) starts out selected
   const suggested = decision?.kind === 'chooseCards' ? decision.suggested : undefined;
   const fresh = suggested ? { ...INIT_IX, cards: suggested } : INIT_IX;
   const st = store.id === did ? store.st : fresh;
@@ -127,7 +120,6 @@ export function useInteraction(view: GameView, decision: Decision | null, attach
         for (const a of decision.actions) {
           if (!('card' in a)) continue;
           const can = !('affordable' in a) || a.affordable !== false;
-          // a card is "playable" if any of its actions is affordable; otherwise it gets a faint hint
           if (can) hl[a.card] = 'playable';
           else if (!hl[a.card]) hl[a.card] = 'unaffordable';
         }
@@ -181,7 +173,6 @@ export function useInteraction(view: GameView, decision: Decision | null, attach
           const bl = Object.entries(st.blocks).filter(([, l]) => l.includes(a)).map(([b]) => b);
           if (!bl.length) continue;
           tags[a] = `blocked x${bl.length}`;
-          // preview who dies, on the tiles themselves
           const ao = view.objects[a];
           const bos = bl.map((b) => view.objects[b]).filter((x): x is NonNullable<typeof x> => !!x);
           if (!ao || bos.length !== bl.length) continue;
@@ -198,7 +189,6 @@ export function useInteraction(view: GameView, decision: Decision | null, attach
       }
       case 'payMana': {
         for (const s of decision.sources) hl[s.id] = 'playable';
-        // until you pick sources yourself, show what auto pay would tap
         if (!st.taps.length)
           for (const t of decision.autoPlan ?? []) {
             hl[t.id] = 'autopay';
@@ -215,7 +205,6 @@ export function useInteraction(view: GameView, decision: Decision | null, attach
       }
       case 'chooseCards': {
         for (const id of decision.from) hl[id] = 'legal';
-        // "with different names", "total mana value 6 or less": grey out what no longer goes with the picks, and say why
         if (decision.rule && decision.max > 1)
           for (const id of decision.from) {
             const why = pickProblem(decision.rule, [...st.cards, id]);
@@ -230,9 +219,7 @@ export function useInteraction(view: GameView, decision: Decision | null, attach
       default:
         break;
     }
-    // Ghostly Prison: mark the creature this payment is for, and what became of the others. A creature that also makes the
-    // mana keeps the word about that.
-    // Ticking which ones to pay for: each says what it costs, and whether it comes along.
+    // Ghostly Prison
     if (decision.kind === 'chooseCards' && decision.combatCost)
       for (const id of decision.from) {
         const cost = decision.rule?.total?.value[id] ?? 0;
@@ -253,10 +240,7 @@ export function useInteraction(view: GameView, decision: Decision | null, attach
     switch (decision.kind) {
       case 'priority': {
         const has = decision.actions.some((a) => 'card' in a && a.card === id);
-        // one obvious action (play this land, cast this spell): just do it
         let sole = act ? soleAction(decision.actions, id) : null;
-        // an ability activated from hand (cycling, channel...) is never the "obvious" click on a card in hand: a land with cycling
-        // whose land drop is used up would otherwise get cycled by a click meant to play it. Show the action menu instead.
         if (sole && sole.type === 'activate' && view.objects[id]?.zone === 'hand') sole = null;
         if (sole && act) {
           act({ kind: 'action', actionId: sole.id });
@@ -264,7 +248,6 @@ export function useInteraction(view: GameView, decision: Decision | null, attach
         }
         const mine = decision.actions.filter((a) => 'card' in a && a.card === id);
         if (mine.length && mine.every((a) => 'affordable' in a && a.affordable === false)) {
-          // never a silent click: say why nothing happened
           const a = mine[0]!;
           const cost = 'costText' in a && a.costText ? a.costText.replace(/\s*\(.*?\)\s*/g, '') : '';
           useToasts.getState().push(`${objectName(view, id)}: you can't pay for this right now${cost ? ` (needs ${cost}${/tax/.test('costText' in a ? a.costText : '') ? ', including commander tax' : ''})` : ''}.`);
@@ -275,7 +258,6 @@ export function useInteraction(view: GameView, decision: Decision | null, attach
       case 'chooseTargets': {
         const ref: TargetRef = { kind: 'object', id };
         patch((s) => {
-          // toggle off if selected anywhere
           for (const sp of decision.specs) {
             if (hasRef(s.targets[sp.id] ?? [], ref)) return { targets: { ...s.targets, [sp.id]: (s.targets[sp.id] ?? []).filter((r) => !sameRef(r, ref)) } };
           }
@@ -296,7 +278,6 @@ export function useInteraction(view: GameView, decision: Decision | null, attach
         if (a) {
           patch((s) => {
             if (s.attacks[id]) {
-              // clicking an attacker again cycles its defender, then removes it from combat
               const next = nextDefender(a.canAttack, s.attacks[id]!);
               if (next) return { attacks: { ...s.attacks, [id]: next }, atkPick: null };
               const { [id]: _r, ...rest } = s.attacks;
@@ -334,7 +315,6 @@ export function useInteraction(view: GameView, decision: Decision | null, attach
         const srcs = decision.sources.filter((x) => x.id === id);
         if (!srcs.length) break;
         patch((s) => {
-          // storage land (one mana per counter): each click adds one more mana, until the counters run out
           const unitSrc = srcs.find((x) => x.units);
           if (unitSrc) {
             const used = s.taps.filter((t) => t.id === id && t.ability === unitSrc.ability).length;
@@ -344,7 +324,6 @@ export function useInteraction(view: GameView, decision: Decision | null, attach
             return { taps: [...s.taps, pick], srcPick: null };
           }
           if (s.taps.some((t) => t.id === id)) return { taps: s.taps.filter((t) => t.id !== id), srcPick: null };
-          // "two mana in any combination of colors": start with the split the cost still needs (adjust it in the Pay box)
           const pickSrc = srcs.find((x) => x.pick);
           if (pickSrc?.pick) {
             const start = suggestFromHand(pickSrc.pick, costDemand(decision.cost, producedMana(decision, s.taps))) ?? allOf(pickSrc.pick, pickSrc.pick.colors[0]!);
@@ -352,7 +331,7 @@ export function useInteraction(view: GameView, decision: Decision | null, attach
           }
           const combos = srcs.flatMap((x) => x.options.map((_, option) => ({ id, ability: x.ability, option })));
           if (combos.length === 1) return { taps: [...s.taps, combos[0]!], srcPick: null };
-          // any-colour rocks and lands (Commander's Sphere, Arcane Signet, Command Tower): make the colour the cost still needs
+          // Commander's Sphere, Arcane Signet, Command Tower
           const pick = neededOption(decision.cost, decision.sources, s.taps, combos);
           if (pick) return { taps: [...s.taps, pick], srcPick: null };
           return { srcPick: s.srcPick === id ? null : id };
@@ -362,7 +341,6 @@ export function useInteraction(view: GameView, decision: Decision | null, attach
       case 'chooseCards': {
         if (!decision.from.includes(id)) break;
         if (decision.max > 1 && !st.cards.includes(id)) {
-          // never a silent click: say why the card isn't added
           const why = pickProblem(decision.rule, [...st.cards, id]);
           const full = st.cards.length >= decision.max;
           if (why || full) {

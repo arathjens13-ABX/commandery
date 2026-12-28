@@ -1,10 +1,8 @@
-// Engine automation toggles (stored inside StopSettings so they are sent with setStops).
 import type { StopSettings } from '@commandery/shared';
 import { ExplainButton } from '../components/Explain';
 import { useState } from 'react';
 import { useSettings } from '../lib/settings';
 
-/** Add a card name to one of the stop lists (deduplicated, case-insensitive, max 50). */
 export function addStopName(stops: StopSettings, key: 'autoYield' | 'watchFor' | 'autoStore', name: string): StopSettings {
   const n = name.trim();
   const cur = stops[key] ?? [];

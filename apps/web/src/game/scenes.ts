@@ -1,11 +1,8 @@
-// What happened between two views, as scenes an action style can play (see ActionFx.tsx): creatures meeting in combat, what
-// came of it, a spell taking something off the table, and a chain of triggers. No drawing here, so it can be tested.
 import type { CardView, GameView, ObjectId, PlayerId, StackItemView, TargetRef } from '@commandery/shared';
 import { blocksBetween, exitsBetween, type Exit } from './boardFlow';
 import { hitsBetween, type Hit } from './hits';
 import { bare, who } from './stackGroups';
 
-/** An attacker and the creatures in front of it. */
 export interface Fight {
   attacker: CardView;
   target: TargetRef;
@@ -16,7 +13,6 @@ export interface FightResult extends Fight {
   took: Record<ObjectId, number>;
   dead: ObjectId[];
 }
-/** Creatures nobody blocked, hitting one player: most damage first. */
 export interface Strike {
   player: PlayerId;
   hits: { attacker: CardView; amount: number }[];
@@ -40,25 +36,22 @@ export function fightsIn(v: GameView): Fight[] {
   });
 }
 
-/** Worth the full show: a commander, a big creature, two or more blockers, or a death blow of 7 or more. */
+/** Worth the full show */
 export const isBigFight = (f: Fight | FightResult): boolean =>
   f.blockers.length > 1 || [f.attacker, ...f.blockers].some((o) => o.isCommander || (o.power ?? 0) >= 6) || ('took' in f && Object.values(f.took).some((n) => n >= 7));
 
 const lastSeq = (v: GameView) => v.log.reduce((m, e) => Math.max(m, e.seq), 0);
 
-/** Why a permanent left the battlefield, as far as the public log and the stack tell. */
 export interface Why {
   /** "Exiled", "Destroyed" ... */
   verb: string;
   by: string;
-  /** The spell or ability that did it, when it was one. */
   item?: StackItemView;
 }
 
 const VERB: Record<Exit['dest'], string> = { graveyard: 'Destroyed', exile: 'Exiled', hand: 'Returned', library: 'Shuffled away', command: 'Removed', gone: 'Destroyed' };
 const TAKES = /destroy|exile|return|sacrifice|damage|shuffle|fight|[-−]\d|put .* (?:library|hand)/i;
 
-/** The cause of each exit that has one clear cause. Nothing is guessed: with two suspects there is no answer. */
 export function whyLeft(prev: GameView, next: GameView, exits = exitsBetween(prev, next), hits = hitsBetween(prev, next, lastSeq(prev))): Map<ObjectId, Why> {
   const out = new Map<ObjectId, Why>();
   if (!exits.length) return out;
@@ -82,7 +75,6 @@ export function whyLeft(prev: GameView, next: GameView, exits = exitsBetween(pre
 }
 export const whyText = (w: Why): string => `${w.verb} ${w.verb === 'Sacrificed' ? 'to' : 'by'} ${w.by}`;
 
-/** More than this at once is a board wipe, which the board shows in its own way. */
 const MOST_VICTIMS = 3;
 
 export function scenesBetween(prev: GameView | null, next: GameView): Scene[] {
@@ -107,7 +99,6 @@ export function scenesBetween(prev: GameView | null, next: GameView): Scene[] {
     if (fights.length) out.push({ kind: 'damage', fights });
   }
 
-  // combat damage that got through to a player
   const strikes: Strike[] = [];
   for (const h of hits) {
     if (!h.combat || h.to.kind !== 'player' || !h.amount || h.src?.kind !== 'object' || fighting.has(h.src.id)) continue;
@@ -122,7 +113,6 @@ export function scenesBetween(prev: GameView | null, next: GameView): Scene[] {
   for (const s of strikes) s.hits.sort((a, b) => b.amount - a.amount);
   if (strikes.length) out.push({ kind: 'strike', strikes });
 
-  // one spell or ability took one to three permanents, and did it without damage (damage has its own streak)
   const why = whyLeft(prev, next, exits, hits);
   const by = new Map<StackItemView, Exit[]>();
   for (const e of exits) {
@@ -145,20 +135,15 @@ export interface Step {
   name: string;
   card?: CardView;
   controller: PlayerId;
-  /** How many of this trigger there are, and how many have resolved. */
   n: number;
   done: number;
-  /** What it is aimed at, or once it has resolved, what it did. */
   says: string;
   dealt: Record<string, number>;
 }
 export interface Chain {
-  /** The card that set it off, when it was one card. */
   from?: { id: ObjectId; name: string };
   steps: Step[];
-  /** Stack ids still waiting, and the step each belongs to. */
   waiting: Record<string, string>;
-  /** The step that resolves next. */
   now?: string;
 }
 export const chainLength = (c: Chain): number => c.steps.reduce((n, s) => n + s.n, 0);
@@ -169,11 +154,10 @@ const aim = (v: GameView, s: StackItemView) => {
   return names.length ? `at ${names.length > 2 ? `${names.length} targets` : names.join(' and ')}` : '';
 };
 
-/** The chain after `next`: new triggers join it, resolved ones say what they did. Null when no trigger is or was waiting. */
+/** The chain after `next` */
 export function chainNext(chain: Chain | null, prev: GameView | null, next: GameView): Chain | null {
   const same = !!prev && prev.gameId === next.gameId;
   const trig = next.stack.filter((s) => s.kind === 'triggered');
-  // a finished chain ends where the next one begins
   const c: Chain | null = same && chain && !(chainOver(chain) && !trig.length) ? { ...chain, steps: chain.steps.map((s) => ({ ...s, dealt: { ...s.dealt } })), waiting: { ...chain.waiting } } : null;
   if (!c && !trig.length) return null;
   const out: Chain = c && !(chain && chainOver(chain)) ? c : { steps: [], waiting: {} };
@@ -181,7 +165,6 @@ export function chainNext(chain: Chain | null, prev: GameView | null, next: Game
 
   const onStack = new Set(next.stack.map((s) => s.id));
   const hits = same ? hitsBetween(prev, next, lastSeq(prev!)) : [];
-  // with a single thing resolving, the damage is its doing, whichever card the text calls the source ("it deals X damage")
   const alone = same && prev!.stack.filter((s) => !onStack.has(s.id)).length === 1;
   for (const [id, key] of Object.entries(out.waiting)) {
     if (onStack.has(id)) continue;
@@ -215,5 +198,4 @@ export function chainNext(chain: Chain | null, prev: GameView | null, next: Game
   out.now = top ? out.waiting[top.id] : undefined;
   return out;
 }
-/** The card that set the chain off, unless several did. */
 export const chainFrom = (c: Chain): string | undefined => c.from?.name || undefined;

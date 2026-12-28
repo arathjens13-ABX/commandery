@@ -16,11 +16,10 @@ registerEffect('DamageAll', {
     if (!fc.targets) fc.targets = ctx.targets;
     fc.imprinted ??= ctx.imprinted;
     if (!fc.remembered) fc.remembered = ctx.remembered;
-    // DamageSource$: "each creature deals damage equal to ..." from another object (e.g. the targeted creature)
+    // DamageSource$
     const src = ab.params.DamageSource ? resolveDefined(ctx, ab.params.DamageSource).objects[0] ?? null : ctx.source ? g.obj(ctx.source.id) ?? null : null;
     const objs = ab.params.ValidCards ? onlyTargetedPlayers(ctx, ab, g.inZone('battlefield').filter((o) => matchesFilter(fc, ab.params.ValidCards, o))) : [];
     const words = ab.params.ValidPlayers;
-    // words that name players by the trigger are Defined$ words, not filters
     const named = words && /^(OppNon|TargetedController$)/.test(words) ? resolveDefined(ctx, words).players : undefined;
     const players = words ? g.alivePlayers().filter((p) => (named ? named.includes(p.id) : matchesFilter(fc, words, p.id))) : [];
     for (const o of objs) {

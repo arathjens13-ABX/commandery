@@ -1,5 +1,4 @@
-// The table layout: every board, the stack, the feed and the choices stay on screen at each size, also with a very
-// large stack; the phone shows the same stack in its own tab.
+// The table layout
 import { expect, test, type Page } from './base';
 import { mockArt, watchErrors } from './helpers';
 
@@ -16,7 +15,6 @@ async function open(page: Page, query: string): Promise<void> {
   await expect(page.locator('.table-root')).toBeVisible();
 }
 
-/** Parts that must be inside the window, and must not cover each other. */
 async function expectApart(page: Page, parts: string[]): Promise<void> {
   const boxes = [];
   for (const sel of parts) {

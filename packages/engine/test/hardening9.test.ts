@@ -1,4 +1,3 @@
-// Hardening pass batch 9: the Ring tempts you, Count$ResolvedThisTurn, and more.
 import { describe, it, expect } from 'vitest';
 import type { PlayerId, ObjectId } from '@commandery/shared';
 import type { GameImpl } from '../src/game.js';
@@ -39,7 +38,6 @@ const pickOpt = (want: RegExp): Answer => (d) => {
   const o = d.options.find((x) => want.test(x.label));
   return o ? { kind: 'options', ids: [o.id] } : undefined;
 };
-/** Play on (bots answer everything, no attacks unless `attack`) until `stop` says so. */
 function playUntil(game: GameImpl, stop: (gm: GameImpl) => boolean, attack?: (gm: GameImpl, pid: PlayerId) => { attacker: ObjectId; target: { kind: 'player'; id: string } }[], answer?: Answer) {
   drive(game, (p, gm) => {
     if (p.decision.kind === 'priority' && stop(gm)) return 'stop';
@@ -103,13 +101,11 @@ describe('Discover, rad counters, remove all counters', () => {
     expect(nameOf(game, game.g.s.lists[me].library[0])).toBe('Island');
   });
   it('rad counters mill at the precombat main phase; each nonland card milled costs 1 life and a rad counter', () => {
-    // three Bears on top: one is drawn in the draw step, the next two are milled
     const { game, me } = setup([], [], [], ['Grizzly Bears', 'Grizzly Bears', 'Grizzly Bears']);
     game.g.player(me).counters.RAD = 3; game.g.touch();
     const life0 = game.g.player(me).life;
     myMain(game, me, 2);
     expect(game.g.s.log.some((l) => /has 3 rad counters: mills 3/.test(l.text))).toBe(true);
-    // two nonland cards (Bears) and one land milled: lose 2 life, remove 2 rad counters
     expect(game.g.player(me).life).toBe(life0 - 2);
     expect(game.g.player(me).counters.RAD).toBe(1);
   });

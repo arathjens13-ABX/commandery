@@ -1,4 +1,3 @@
-// Three ready-made decks that are easy to pick up, as pictures to choose from: on a first visit to the lobby, and in the deck builder.
 import { Link } from 'react-router-dom';
 import { ColorPips } from '../components/ManaCost';
 import { artFocus, artPosition } from '../cards/artFocus';
@@ -12,7 +11,6 @@ const STARTERS: [id: string, blurb: string][] = [
   ['scd-token-triumph', 'Make a crowd of small creatures, then grow them all.'],
   ['scd-grave-danger', 'Fill your graveyard and bring the zombies back.'],
 ];
-/** For formats that do not have (all of) those. */
 const OTHERS: Partial<Record<FormatId, typeof STARTERS>> = {
   brawl: [
     ['fdc-reign-of-dragons', 'Big dragons that hit from above.'],
@@ -54,8 +52,7 @@ function Starter({ deck, blurb, on, onPick }: { deck: PreconDeck; blurb: string;
   );
 }
 
-/** The pictures alone. Nothing while the ready-made decks are loading, or if they cannot be loaded. */
-export function StarterPicks({ format, picked, onPick }: { format: FormatId; /** the deck that is chosen now, where that means something */ picked?: string | null; onPick(deck: PreconDeck): void }) {
+export function StarterPicks({ format, picked, onPick }: { format: FormatId; picked?: string | null; onPick(deck: PreconDeck): void }) {
   const { precons } = useLobbyDeck(format);
   const picks = (OTHERS[format] ?? STARTERS).flatMap(([id, blurb]) => precons.filter((p) => p.id === id).map((p) => ({ p, blurb })));
   if (!picks.length) return null;

@@ -1,6 +1,4 @@
-// Your commander's own place at the table: bigger than the cards on your board, with what it costs right now, a Cast button when
-// the game offers the cast, and otherwise the reason it has to wait. The place stays when the commander leaves the command zone,
-// so the board beside it never shifts.
+// Your commander's own place at the table
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { FORMATS, type CardView, type CommanderState, type GameView, type PlayerView, type ZoneName } from '@commandery/shared';
 import { useCardCache } from '../cards/store';
@@ -19,10 +17,8 @@ const WHERE: Record<ZoneName, string> = {
   battlefield: 'On the battlefield', graveyard: 'In the graveyard', exile: 'In exile', hand: 'In hand', library: 'In the library', stack: 'On the stack', command: 'In the command zone',
 };
 
-/** The same where a card is too small for the whole words. */
 const WHERE_SHORT: Record<ZoneName, string> = { battlefield: 'In play', graveyard: 'Grave', exile: 'Exile', hand: 'Hand', library: 'Library', stack: 'Stack', command: '' };
 
-/** What the game lets you do with this commander from the command zone right now, and if it can't be cast, why not. */
 export function commanderNow(v: GameView, pid: string, c: CommanderState): { can: 'cast' | 'use' | null; why: string | null } {
   if (v.you !== pid || c.zone !== 'command' || v.status === 'finished') return { can: null, why: null };
   if (c.locked) return { can: null, why: 'Your other commander was cast first' };
@@ -36,7 +32,6 @@ export function commanderNow(v: GameView, pid: string, c: CommanderState): { can
     : c.castWait === 'timing' ? (v.activePlayer !== pid ? 'On your turn' : v.step === 'main1' || v.step === 'main2' ? 'After the stack' : 'Main phase only')
     : c.castWait === 'other' || d?.kind === 'priority' ? "Can't be cast now"
     : null;
-  // an ability that works from the command zone (commander ninjutsu)
   return { can: mine.length ? 'use' : null, why };
 }
 
@@ -72,17 +67,14 @@ function One({ p, c }: { p: PlayerView; c: CommanderState }) {
   );
 }
 
-/** Room under the card for its cost, the tax and the button (px). */
 const UNDER = 76;
 
-/** `row`: the card beside its cost and button, at a fixed size (phones). Otherwise the card takes the height the seat has. */
 export function CommandSpot({ p, row = false }: { p: PlayerView; row?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   const g = useGame();
   const n = p.commanders.length;
-  // said before the first cast, because it cannot be taken back
   const choose = n > 1 && !!FORMATS[g.view.format].oneCommanderFromZone && g.you === p.id && p.commanders.every((c) => !c.timesCastFromCommandZone);
-  const under = UNDER + (choose ? 34 : 0) + (p.commanders.some((c) => c.signatureOf) ? 34 : 0); // "Signature spell", and a reason of two lines
+  const under = UNDER + (choose ? 34 : 0) + (p.commanders.some((c) => c.signatureOf) ? 34 : 0);
   useLayoutEffect(() => {
     const el = ref.current;
     const seat = el?.parentElement;
@@ -95,7 +87,7 @@ export function CommandSpot({ p, row = false }: { p: PlayerView; row?: boolean }
     };
     fit();
     const ro = new ResizeObserver(fit);
-    ro.observe(seat); // not the spot itself: its width follows the card, so it would set itself off again
+    ro.observe(seat);
     return () => ro.disconnect();
   }, [n, row, under]);
   if (!n) return null;
@@ -107,18 +99,15 @@ export function CommandSpot({ p, row = false }: { p: PlayerView; row?: boolean }
   );
 }
 
-/** The cost of casting a commander from the command zone right now, tax and all. */
 const costNow = (c: CommanderState, o?: CardView) => (c.locked ? '' : c.cost ?? (o?.manaCost ? `${o.manaCost}${c.tax ? `{${c.tax}}` : ''}` : ''));
 
 function OppOne({ p, c, row }: { p: PlayerView; c: CommanderState; row: boolean }) {
   const g = useGame();
   const textOnly = useSettings((s) => s.textOnly);
   const ensureIds = useCardCache((s) => s.ensureIds);
-  // a commander in a hand or library is not on the table, so nothing else loads its card
   useEffect(() => void ensureIds([c.cardId]), [c.cardId, ensureIds]);
   const o = c.objectId ? g.view.objects[c.objectId] : undefined;
   const here = c.zone === 'command' && !!o;
-  // away: the card as printed, whatever it has turned into on the battlefield
   const d = g.cardOf(here ? o : ({ id: c.key, cardId: c.cardId, name: c.name, faceIndex: 0, counters: {}, keywords: [] } as unknown as CardView));
   const hl = here ? g.hl[o.id] : undefined;
   const cost = here ? costNow(c, o) : '';
@@ -151,16 +140,13 @@ function OppOne({ p, c, row }: { p: PlayerView; c: CommanderState; row: boolean 
   );
 }
 
-/** Opponents' columns at least this wide (px) have room for the commander beside the whole board; narrower ones show it beside the name. */
 const BESIDE = 600;
 
-/** Width (px) of each of an opponent's `n` commander cards, for a column `across` wide and `high` tall. */
 export function oppCommanderWidth(across: number, high: number, n: number): number {
-  const w = across >= BESIDE ? Math.min(150, (across * (n > 1 ? 0.3 : 0.21)) / n, (high - 52) / 1.4) : Math.min(88, (across * (n > 1 ? 0.32 : 0.178)) / n, (high * 0.34) / 1.4); // no taller than the name and numbers beside it
+  const w = across >= BESIDE ? Math.min(150, (across * (n > 1 ? 0.3 : 0.21)) / n, (high - 52) / 1.4) : Math.min(88, (across * (n > 1 ? 0.32 : 0.178)) / n, (high * 0.34) / 1.4);
   return Math.round(Math.max(n > 2 ? 26 : 40, w));
 }
 
-/** An opponent's commanders as real cards. They stay when the commander leaves the command zone, with a word on where it went, so you always see who you are up against. `row`: name and cost beside each card, at a fixed size (phones). */
 export function OppCommanders({ p, row = false }: { p: PlayerView; row?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   const n = p.commanders.length;
@@ -172,8 +158,7 @@ export function OppCommanders({ p, row = false }: { p: PlayerView; row?: boolean
     const fit = () => {
       const screen = `${window.innerWidth}x${window.innerHeight}`;
       if (held.screen !== screen) held = { screen, high: 0 };
-      held.high = Math.max(held.high, seats.clientHeight); // a banner is brief, so it does not count
-      // an even share of the row, not this column's own width: that changes with whose turn it is
+      held.high = Math.max(held.high, seats.clientHeight);
       const across = seats.clientWidth / Math.max(1, seats.childElementCount);
       const w = oppCommanderWidth(across, held.high, n);
       el.classList.toggle('oc-beside', across >= BESIDE);

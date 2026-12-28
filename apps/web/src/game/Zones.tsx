@@ -1,6 +1,4 @@
-// Zoned play area: each player's permanents sit in labeled zones (creatures, artifacts, enchantments,
-// planeswalkers and other, lands) with the library, graveyard and exile piles alongside.
-// The older free-flowing rows are still available as the "compact" board layout.
+// Zoned play area
 import { useState, type DragEvent } from 'react';
 import type { CardView, ObjectId, PlayerView, ZoneName } from '@commandery/shared';
 import { openMenu, type MenuItem } from '../components/Dialogs';
@@ -15,7 +13,7 @@ import { libraryItems } from './TableKit';
 
 export const DRAG_MIME = 'application/x-commandery-card';
 
-/** Drop-target props for a zone: highlights while a card is dragged over it and moves the card on drop. */
+/** Drop-target props for a zone */
 export function useDropZone(to: ZoneName, enabled: boolean): { over: boolean; props: Record<string, (e: DragEvent) => void> } {
   const g = useGame();
   const [over, setOver] = useState(false);
@@ -75,7 +73,6 @@ function Zone({ k, ids }: { k: BoardZone; ids: ObjectId[] }) {
   );
 }
 
-/** All of a player's permanents, in labeled zones. */
 export function ZonedBattlefield({ pid }: { pid: string }) {
   const g = useGame();
   const z = zonedBattlefield(g.view, pid);
@@ -91,7 +88,6 @@ export function ZonedBattlefield({ pid }: { pid: string }) {
   );
 }
 
-/** Library, graveyard and exile as piles. Your library glows and draws a card when the game asks you to draw. */
 export function Piles({ p }: { p: PlayerView }) {
   const g = useGame();
   const v = g.view;

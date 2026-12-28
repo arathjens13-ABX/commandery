@@ -1,7 +1,7 @@
 import { matchesFilter } from './filters.js';
 import { staticFc } from './statics/common.js';
 import { activeStatics } from './statics.js';
-// State-based actions (CR 704), commander rules (903.9, 903.10), players leaving the game (800.4), game end.
+// CR 903.9, 903.10, 800.4
 import type { PlayerId, ObjectId, GameResult } from '@commandery/shared';
 import { startEngines } from './speed.js';
 import { applyControlStatics } from './statics/controlStatic.js';
@@ -24,7 +24,7 @@ function isFinished(g: G): boolean {
   return g.s.status === 'finished';
 }
 
-/** Run SBAs to a fixed point (704.3). Returns true if anything happened. */
+/** CR 704.3 */
 const lethalByPower = (g: G, o: GameObject) => activeStatics(g, 'Continuous').some((sc) => sc.st.params.LethalDamageByPower === 'True' && matchesFilter(staticFc(sc), sc.st.params.Affected ?? 'Creature', o));
 export function* performSBA(g: G): Gen<boolean> {
   let any = false;
@@ -33,22 +33,18 @@ export function* performSBA(g: G): Gen<boolean> {
     let changed = false;
     if (startEngines(g)) changed = true;
     if (applyControlStatics(g)) changed = true;
-    // "Whenever an opponent gains control of a permanent you own", "When you lose control of CARDNAME": every way control changes
-    // (effects, statics, effects ending, players leaving) is caught here by comparing with the last controller seen
     for (const id of g.s.battlefield) {
       const o = g.s.objects[id];
       if (!o) continue;
-      // (unset means its owner: only permanents controlled by someone else carry lastCtrl, so ordinary state stays untouched)
       const last = o.special?.lastCtrl ?? o.owner;
       if (last !== o.controller) {
         if (o.controller === o.owner) delete o.special!.lastCtrl; else (o.special ??= {}).lastCtrl = o.controller;
         emit(g, { type: 'ChangesController', card: o.id, player: o.controller, extra: { from: last } });
       }
     }
-    // effects that last "for as long as it has a <kind> counter on it" (ForgetCounter$)
     if (g.s.effects.some((e) => e.whileCounter)) {
       const before = g.s.effects.length;
-      // control that lasted only while the counter did goes back (Shield Broker)
+      // Shield Broker
       for (const e of g.s.effects) if (e.whileCounter && e.objs && e.mods.control) {
         for (const id of e.objs) {
           const o = g.obj(id);
@@ -77,10 +73,9 @@ export function* performSBA(g: G): Gen<boolean> {
         }
       }
     }
-    // Platinum Angel: "you can't lose the game" (104.3: a player who can't lose doesn't, from any of these)
+    // CR 104.3: Platinum Angel
     for (const [pid, why] of [...losing]) {
       if (!gameOutcomeBlocked(g, 'GameLoss', pid, why === 'life total 0 or less' ? 'LifeReachedZero' : why === 'drew from an empty library' ? 'Milled' : 'Other')) continue;
-      // another reason may still apply when only one of them is prevented
       const p = g.player(pid);
       const other = p.poison >= 10 ? 'ten or more poison counters' : Object.entries(p.cmdrDamage).some(([, v]) => v >= limit) ? 'commander damage' : undefined;
       if (other && !gameOutcomeBlocked(g, 'GameLoss', pid, 'Other')) losing.set(pid, other); else losing.delete(pid);
@@ -96,15 +91,15 @@ export function* performSBA(g: G): Gen<boolean> {
     // ---- 704.5t: completed dungeons leave the command zone
     if (dungeonSBA(g)) changed = true;
     if (variantSBA(g)) changed = true;
-    // ---- 726.2 / 702.145: day/night begins with the first daybound permanent; daybound cards show the matching face
+    // CR 726.2, 702.145
     if (syncDayNight(g)) changed = true;
-    // ---- 702.131: Ascend on a permanent: ten permanents gives its controller the city's blessing
+    // CR 702.131
     for (const pl of g.alivePlayers()) {
       if (pl.cityBlessing) continue;
       const mine = g.battlefieldOf(pl.id);
       if (mine.length >= 10 && mine.some((o) => hasKeyword(chars(g, o), 'Ascend'))) { pl.cityBlessing = true; g.log(`${g.pn(pl.id)} gets the city's blessing.`); g.touch(); }
     }
-    // ---- "phased out until CARDNAME leaves the battlefield" (Oubliette): phase back in once the source is gone
+    // Oubliette
     for (const id of g.s.battlefield) {
       const o = g.s.objects[id];
       const lock = o?.special?.phaseLock;
@@ -118,7 +113,7 @@ export function* performSBA(g: G): Gen<boolean> {
       g.touch();
       changed = true;
     }
-    // ---- Storied: three or more artifacts, legendaries and/or Sagas with a Storied permanent gives an enduring story
+    // Storied
     for (const pl of g.alivePlayers()) {
       if (pl.enduringStory) continue;
       const mine = g.battlefieldOf(pl.id);
@@ -134,7 +129,6 @@ export function* performSBA(g: G): Gen<boolean> {
       const c = chars(g, o);
       if (c.types.includes('creature')) {
         if (c.toughness !== null && c.toughness <= 0) toGrave.push(o); // 704.5f
-        // "lethal damage is determined by power rather than toughness" (Zilortha)
         else if (c.toughness !== null && ((o.damage >= (lethalByPower(g, o) ? c.power ?? 0 : c.toughness) && o.damage > 0) || (o.deathtouched && o.damage > 0))) toDestroy.push(o); // 704.5g/h
       }
       if (c.types.includes('planeswalker') && (o.counters['LOYALTY'] ?? 0) <= 0 && !queryStatic(g, 'IgnorePlaneswalkerZeroLoyaltyRule', o)) toGrave.push(o); // 704.5i
@@ -146,7 +140,7 @@ export function* performSBA(g: G): Gen<boolean> {
       if (c.subtypes.includes('Aura')) {
         const pl = o.attachedTo ? g.s.players.find((p) => p.id === o.attachedTo) : undefined;
         if (pl) {
-          // attached to a player (curses, 303.4): stays while that player is in the game and the Aura can enchant players
+          // CR 303.4
           if (pl.status !== 'playing' || !auraLegalPlayer(g, o, pl.id)) { if (!toGrave.includes(o)) toGrave.push(o); }
         } else {
           const to = o.attachedTo ? g.obj(o.attachedTo) : undefined;
@@ -159,7 +153,7 @@ export function* performSBA(g: G): Gen<boolean> {
         const to = g.obj(o.attachedTo);
         if (!to || to.zone !== 'battlefield' || !chars(g, to).types.includes('land')) { unattached(g, o, o.attachedTo as ObjectId); o.attachedTo = undefined; changed = true; g.touch(); }
       } else if (o.attachedTo && !c.subtypes.includes('Aura')) {
-        // non-attachment permanents can't be attached (704.5p)
+        // CR 704.5p
         if (!c.subtypes.includes('Equipment')) { unattached(g, o, o.attachedTo as ObjectId); o.attachedTo = undefined; changed = true; g.touch(); }
       }
     }
@@ -183,7 +177,7 @@ export function* performSBA(g: G): Gen<boolean> {
         g.touch();
       }
     }
-    // everything that dies in one state-based-action check dies at the same time (704.3): their leaves-the-battlefield triggers see each other
+    // CR 704.3
     yield* simultaneous(g, function* () {
       for (const o of toGrave) {
         if (o.zone !== 'battlefield') continue;
@@ -198,7 +192,7 @@ export function* performSBA(g: G): Gen<boolean> {
         const before = cur.id;
         const moved = yield* destroyObject(g, cur);
         if (moved) { changed = true; g.log(moved.zone === 'exile' ? `${g.r(moved)} is exiled instead of dying.` : `${g.r(moved)} dies.`); }
-        else if (!g.obj(before)) { changed = true; g.log(`${g.r(before)} dies.`); } // a token: it ceased to exist
+        else if (!g.obj(before)) { changed = true; g.log(`${g.r(before)} dies.`); }
         else if (g.obj(before) && (g.obj(before)!.damage === 0)) changed = true; // regenerated
       }
     });
@@ -265,13 +259,12 @@ function finalChapter(keywords: string[]): number {
   return max;
 }
 
-/** Is `aura` allowed to be attached to `to`? (checks the Enchant keyword and protection) */
 export function auraLegal(g: G, aura: GameObject, to: GameObject): boolean {
   const c = chars(g, aura);
   const tc = chars(g, to);
   let spec = 'Permanent';
   for (const k of c.keywords) if (keywordName(k) === 'Enchant') spec = keywordArg(k).split(':')[0] || 'Permanent';
-  // most Auras enchant permanents; Animate Dead starts out on a card in a graveyard
+  // Animate Dead
   if (to.zone !== (/\.inZoneGraveyard\b/.test(spec) ? 'graveyard' : 'battlefield')) return false;
   const lower = (x: string) => x.toLowerCase();
   const base = lower(spec.split('.')[0]);
@@ -283,7 +276,6 @@ export function auraLegal(g: G, aura: GameObject, to: GameObject): boolean {
   if (queryStatic(g, 'CantAttach', aura, { to })) return false;
   // protection from the aura
   if (tc.keywords.some((k) => keywordName(k) === 'Protection')) {
-    // checked via hasProtectionFrom lazily to avoid import cycle
     return !protectionCheck(g, to, aura);
   }
   return true;
@@ -294,7 +286,6 @@ function protectionCheck(g: G, to: GameObject, src: GameObject): boolean {
 }
 
 // ------------------------------------------------------------------------------------------------ leaving / ending
-/** Eliminate players simultaneously (same SBA pass => tie group). */
 export function eliminate(g: G, pids: PlayerId[], status: 'lost' | 'conceded' | 'draw', reasons: Map<PlayerId, string> | string): void {
   const s = g.s;
   const group: PlayerId[] = [];
@@ -308,7 +299,7 @@ export function eliminate(g: G, pids: PlayerId[], status: 'lost' | 'conceded' | 
     g.log(`${g.pn(pid)} ${status === 'conceded' ? 'concedes' : 'loses the game'}: ${p.lossReason}.`, { kind: 'game' });
   }
   if (!group.length) return;
-  // "whenever a player loses the game" (Curse of Vengeance, Blood Tyrant): seen while their permanents are still around
+  // Curse of Vengeance, Blood Tyrant
   if (status !== 'draw') for (const pid of group) emit(g, { type: 'LosesGame', player: pid });
   s.elimGroups.push(group);
   for (const pid of group) playerLeaves(g, pid);
@@ -316,10 +307,9 @@ export function eliminate(g: G, pids: PlayerId[], status: 'lost' | 'conceded' | 
   checkGameEnd(g);
 }
 
-/** 800.4a: a player leaving a multiplayer game. */
+/** CR 800.4a */
 function playerLeaves(g: G, pid: PlayerId): void {
   const s = g.s;
-  // control effects that gave pid control end: objects revert to their owners
   for (const o of Object.values(s.objects)) {
     if (o.controller === pid && o.owner !== pid && o.zone === 'battlefield') {
       const owner = g.player(o.owner);
@@ -327,7 +317,6 @@ function playerLeaves(g: G, pid: PlayerId): void {
     }
   }
   s.effects = s.effects.filter((e) => e.controller !== pid || e.duration === 'forever' && false);
-  // stack: spells and abilities controlled by pid cease to exist
   const gone = new Set<ObjectId>();
   s.stack = s.stack.filter((it) => {
     if (it.controller !== pid) return true;
@@ -337,23 +326,21 @@ function playerLeaves(g: G, pid: PlayerId): void {
   });
   s.pending = s.pending.filter((t) => t.controller !== pid);
   s.delayed = s.delayed.filter((d) => d.controller !== pid);
-  // a card pid was casting but doesn't own is exiled, not lost with them (800.4a); copies just cease to exist
+  // CR 800.4a
   for (const id of [...gone]) {
     const o = s.objects[id];
     if (!o || o.owner === pid || o.isToken || g.player(o.owner).status !== 'playing') continue;
     gone.delete(id);
-    const zone = o.signatureKey ? 'command' : 'exile'; // a signature spell never goes anywhere else
+    const zone = o.signatureKey ? 'command' : 'exile';
     Object.assign(o, { zone, controller: o.owner, cast: undefined });
     s.lists[o.owner][zone].push(id);
     if (o.commanderKey) s.cmdrZoneCheck.push(id);
   }
-  // all objects owned by pid leave the game
   for (const o of Object.values(s.objects)) {
     if (o.owner === pid) gone.add(o.id);
   }
-  // remaining objects they still control are exiled (800.4a final sentence)
+  // CR 800.4a
   for (const o of Object.values(s.objects)) if (o.controller === pid && o.zone === 'battlefield') gone.add(o.id);
-  // what was on the table keeps its last known information, so a trigger still waiting can name it
   const leaving = [...gone].map((id) => s.objects[id]).filter((o): o is GameObject => !!o && o.zone === 'battlefield');
   const known = leaving.map((o) => [o, structuredClone(chars(g, o))] as const);
   for (const [o, c] of known) g.saveLki(o, c, 'battlefield');
@@ -370,16 +357,13 @@ function playerLeaves(g: G, pid: PlayerId): void {
   const lists = s.lists[pid];
   lists.library = []; lists.hand = []; lists.graveyard = []; lists.exile = []; lists.command = [];
   s.battlefield = s.battlefield.filter((id) => !gone.has(id));
-  // a spell the leaver owns but someone else controls (cast from their library/graveyard) leaves with its card
   s.stack = s.stack.filter((it) => it.kind !== 'spell' || !gone.has(it.id));
   s.cmdrZoneCheck = s.cmdrZoneCheck.filter((id) => !gone.has(id));
-  // combat: attackers controlled by pid vanish; attackers attacking pid are removed from combat
   if (s.combat) {
     s.combat.attackers = s.combat.attackers.filter((a) => !gone.has(a.id) && a.defender !== pid);
     for (const a of s.combat.attackers) a.blockedBy = a.blockedBy.filter((b) => !gone.has(b));
     for (const b of Object.keys(s.combat.blocks)) if (gone.has(b)) delete s.combat.blocks[b];
   }
-  // monarch passes (724.? / plan): to the active player, or next in turn order if the leaver was active
   if (s.monarch === pid) {
     const next = s.activePlayer !== pid ? s.activePlayer : g.nextPlayer(pid);
     s.monarch = g.player(next).status === 'playing' ? next : undefined;
@@ -389,14 +373,13 @@ function playerLeaves(g: G, pid: PlayerId): void {
   if (s.priority === pid) s.priority = null;
 }
 
-/** If at most one player remains, end the game. */
 export function checkGameEnd(g: G): void {
   const s = g.s;
   if (s.status === 'finished') return;
   const alive = g.alivePlayers();
   const team = archenemyDefeated(g);
   if (team && alive.length > 0) {
-    // Archenemy: the archenemy is out, so the players still in the game win together
+    // Archenemy
     for (const p of alive) p.status = 'won';
     const placements: PlayerId[][] = [alive.map((p) => p.id), ...s.elimGroups.slice().reverse()];
     const reason = `the archenemy ${g.pn(s.variant!.archenemy!)} is defeated`;
@@ -419,7 +402,6 @@ export function checkGameEnd(g: G): void {
     for (const grp of groups.slice().reverse()) placements.push(grp);
     reason = `${g.pn(winner)} is the last player standing`;
   } else {
-    // everyone eliminated: the last group is a tie for first
     const rev = groups.slice().reverse();
     for (const grp of rev) placements.push(grp);
     for (const pid of rev[0] ?? []) g.player(pid).status = 'draw';
@@ -435,7 +417,6 @@ export function checkGameEnd(g: G): void {
 
 void hasKeyword;
 
-/** Can `aura` enchant player `pid`? (Enchant player / Enchant opponent) */
 export function auraLegalPlayer(g: G, aura: GameObject, pid: string): boolean {
   if (protectedFromEverything(g, pid)) return false;
   const c = chars(g, aura);

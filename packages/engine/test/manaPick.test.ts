@@ -1,5 +1,4 @@
-// Colour-split mana choices (chooseMana): Klauth, Manamorphose, Crucible with X, Gilded Lotus, Birds, Exotic Orchard,
-// Firemind Vessel, Thriving lands, the Pay box's colour picker, bots, validation and the opponent's view.
+// Gilded Lotus, Exotic Orchard, Firemind Vessel
 import { describe, it, expect } from 'vitest';
 import { suggestManaSplit, validManaPick, type Decision, type DecisionResponse, type ManaSymbol, type ObjectId, type PlayerId } from '@commandery/shared';
 import type { GameImpl } from '../src/game.js';
@@ -28,7 +27,6 @@ const put = (game: GameImpl, pid: PlayerId, name: string, zone: 'battlefield' | 
 const pool = (game: GameImpl, pid: PlayerId) => ({ ...game.g.player(pid).mana });
 const empty = { W: 0, U: 0, B: 0, R: 0, G: 0, C: 0 };
 
-/** Take a priority action, then answer with `answer` (bots answer the rest) until the stack is empty again. */
 function act(game: GameImpl, pick: (a: { type: string; card?: string; label: string }) => boolean, answer?: Answer, seen?: D[]) {
   const d = pend(game).decision;
   if (d.kind !== 'priority') throw new Error('not priority');
@@ -53,7 +51,6 @@ const firstMana = (seen: D[]) => seen.find((d) => d.kind === 'chooseMana') as Ex
 
 describe('chooseMana: colour split instead of every combination', () => {
   it('Klauth attacks: X = total power, any split of colours, spend note shown, mana stays through combat', () => {
-    // an instant in hand keeps priority stops from being skipped, so the pool can be looked at in later steps
     const { game, me, opp } = setup([], ['Lightning Bolt']);
     const turn = game.g.s.turn;
     const snaps: { step: string; mana: ReturnType<typeof pool> }[] = [];
@@ -86,7 +83,6 @@ describe('chooseMana: colour split instead of every combination', () => {
     expect(asked!.note).toMatch(/don't lose this mana/);
     expect(snaps.length).toBeGreaterThan(0);
     expect(snaps[0].mana).toEqual({ W: 0, U: 1, B: 1, R: 3, G: 1, C: 0 });
-    // keep passing: the mana is still there in later steps of the same turn (until end of turn)
     drive(game, (p, gm) => {
       const st = gm.g.s;
       if (st.turn !== turn) return 'stop';
@@ -207,7 +203,6 @@ describe('chooseMana: colour split instead of every combination', () => {
     expect(game.respond(p.player, d.id, { kind: 'cancel' }).ok).toBe(true);
     expect(objOf(game, lotus).tapped).toBe(false);
     expect(pool(game, me)).toEqual(empty);
-    // then for real
     activate(game, lotus, mana(['B', 'B', 'B']));
     expect(objOf(game, lotus).tapped).toBe(true);
     expect(pool(game, me)).toEqual({ ...empty, B: 3 });
@@ -294,7 +289,6 @@ describe('chooseMana: colour split instead of every combination', () => {
     expect(d.kind).toBe('payMana');
     const src = d.sources.find((s) => s.id === key)!;
     expect(src.pick).toMatchObject({ amount: 2, colors: ['W', 'U', 'B', 'R', 'G'] });
-    // a split that does not pay ({G}{U} needs a U) and a malformed split are refused
     expect(game.respond(p.player, d.id, { kind: 'payMana', auto: false, tap: [{ id: key, ability: src.ability, option: 0, mana: ['G', 'G'] }], usePool: {}, phyrexianLife: 0 }).ok).toBe(false);
     expect(game.respond(p.player, d.id, { kind: 'payMana', auto: false, tap: [{ id: key, ability: src.ability, option: 0, mana: ['U'] }], usePool: {}, phyrexianLife: 0 }).ok).toBe(false);
     expect(game.respond(p.player, d.id, { kind: 'payMana', auto: false, tap: [{ id: key, ability: src.ability, option: 0, mana: ['U', 'G'] }], usePool: {}, phyrexianLife: 0 }).ok).toBe(true);
@@ -320,7 +314,7 @@ describe('chooseMana: colour split instead of every combination', () => {
     const seen: D[] = [];
     castName(game, 'Manamorphose', undefined, seen);
     const d = firstMana(seen)!;
-    // bot answered: 3 blue pips in hand (Counterspell, Mana Leak); Kenrith in the command zone wants one W
+    // Mana Leak
     expect(pool(game, me).U).toBeGreaterThanOrEqual(1);
     expect(pool(game, me).W + pool(game, me).U + pool(game, me).B + pool(game, me).R + pool(game, me).G).toBe(d.amount);
     expect(pool(game, me).U).toBe(2);

@@ -1,4 +1,3 @@
-// `Mode$ Continuous` is implemented inside characteristics.ts (layers). This registration declares its params for coverage.
 import { registerStatic } from '../registry.js';
 import type { PlayerId } from '@commandery/shared';
 import type { G } from '../core.js';
@@ -7,7 +6,7 @@ import { activeStatics } from '../statics.js';
 import { matchSubject, staticNum } from './common.js';
 import { chars } from '../characteristics.js';
 
-/** Maximum hand size after SetMaxHandSize / RaiseMaxHandSize statics (Reliquary Tower, Thought Vessel, Spellbook, Jin-Gitaxias). */
+/** Reliquary Tower, Thought Vessel, Jin-Gitaxias */
 export function effectiveMaxHandSize(g: G, pid: PlayerId, base: number): number {
   let set: number | undefined; let raise = 0;
   for (const sc of activeStatics(g, 'Continuous')) {
@@ -23,7 +22,7 @@ export function effectiveMaxHandSize(g: G, pid: PlayerId, base: number): number 
   return Math.max(0, (set ?? base) + raise);
 }
 
-/** A per-player number from Continuous statics (AdditionalOptionalVote$: The Valeyard, Tivit). */
+/** The Valeyard, Tivit, Seller of Secrets */
 export function playerStaticNum(g: G, pid: PlayerId, param: string): number {
   let n = 0;
   for (const sc of activeStatics(g, 'Continuous')) {
@@ -33,7 +32,7 @@ export function playerStaticNum(g: G, pid: PlayerId, param: string): number {
   return n;
 }
 
-/** Extra land plays from `AdjustLandPlays$` continuous statics (Exploration, Azusa, Oracle of Mul Daya). */
+/** Azusa, Lost but Seeking, Oracle of Mul Daya */
 export function extraLandPlays(g: G, pid: PlayerId): number {
   let n = 0;
   for (const sc of activeStatics(g, 'Continuous')) {
@@ -50,7 +49,7 @@ function affectsObj(sc: Parameters<typeof matchSubject>[0], o: GameObject): bool
   return matchSubject(sc, 'Affected', o);
 }
 
-/** "Can block an additional N creatures each combat" (`CanBlockAmount$`; Palace Guard-likes, Brave the Sands). */
+/** Brave the Sands */
 export function extraBlocks(g: G, o: GameObject): number {
   let n = 0;
   for (const sc of activeStatics(g, 'Continuous')) {
@@ -58,7 +57,7 @@ export function extraBlocks(g: G, o: GameObject): number {
     if (sc.st.params.CanBlockAny === 'True') n += 99;
     if (sc.st.params.CanBlockAmount !== undefined) n += staticNum(sc, 'CanBlockAmount', 0);
   }
-  // Pump-granted: "can block an additional creature this turn", "can block any number of creatures"
+  // Pump-granted
   for (const k of chars(g, o).keywords) {
     const m = /^CanBlockAmount:(\d+)$/.exec(k);
     if (m) n += parseInt(m[1], 10);

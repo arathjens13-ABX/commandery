@@ -1,7 +1,3 @@
-// Structural validation of everything a client can send into the engine (respond / manual / setStops).
-// Rules-level validation lives in validate.ts / manual.ts and assumes these shapes; without this guard a malformed
-// payload (missing array, string where a number is expected, ...) throws inside the engine, and the server treats an
-// engine exception as "abort the game, unrated" - i.e. any player could dodge a rated loss or grief a pod.
 import type { DecisionResponse, ManualOp, StopSettings } from '@commandery/shared';
 
 const MAX_ARR = 400;
@@ -19,7 +15,6 @@ const MANA = ['W', 'U', 'B', 'R', 'G', 'C'];
 const BAD = 'malformed response';
 const manaArr = (v: unknown): boolean => isArr(v) && v.every((x) => typeof x === 'string' && MANA.includes(x));
 
-/** Returns an error string, or null when `r` is structurally a DecisionResponse. */
 export function checkResponseShape(r: unknown): string | null {
   if (!isObj(r) || typeof r.kind !== 'string') return BAD;
   switch (r.kind) {
@@ -46,7 +41,6 @@ export function checkResponseShape(r: unknown): string | null {
   }
 }
 
-/** Returns an error string, or null when `op` is structurally a ManualOp (ids may still be unknown; the engine checks that). */
 export function checkManualShape(op: unknown): string | null {
   const bad = 'malformed manual op';
   if (!isObj(op) || typeof op.op !== 'string') return bad;

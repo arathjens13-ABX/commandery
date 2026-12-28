@@ -1,4 +1,3 @@
-// The type picked for a card is on the card for everyone, and a pick is said to the whole table.
 import { expect, test, type Page } from './base';
 import { mockArt, watchErrors } from './helpers';
 
@@ -8,7 +7,6 @@ async function open(page: Page, query: string): Promise<void> {
   await expect(page.locator('.table-root')).toBeVisible();
 }
 
-/** Labels that are cut off, not upright, covered by something else on their card, or running over another card's label. */
 const badLabels = (page: Page) => page.locator('.chosen-type').evaluateAll((els) => els.flatMap((e) => {
   const b = e.querySelector('b')!, r = e.getBoundingClientRect(), t = e.closest('.tile')!;
   const cut = b.scrollWidth > b.clientWidth + 1, upright = r.width > r.height;

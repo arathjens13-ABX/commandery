@@ -19,7 +19,6 @@ describe('4-client network game', () => {
     const gs = await Promise.all(cs.map((c) => c.waitFor((m) => m.t === 'gameStart')));
     const gameId = gs[0]!.gameId as string;
     expect(new Set(gs.map((g) => g.gameId)).size).toBe(1);
-    // every player gets its own view; hidden info: only own hand is visible
     const views = await Promise.all(cs.map((c) => c.waitFor((m) => m.t === 'gameView' && m.gameId === gameId)));
     views.forEach((v, i) => {
       expect(v.view.you).toBe(cs[i]!.userId);
@@ -27,7 +26,6 @@ describe('4-client network game', () => {
       for (const [pid, z] of Object.entries<any>(v.view.zones)) if (pid !== cs[i]!.userId) expect(z.hand).toEqual([]);
     });
     expect(JSON.stringify(views)).not.toMatch(/seed/i);
-    // let the scripted decisions flow, then three players concede
     await new Promise((r) => setTimeout(r, 600));
     expect(cs.reduce((n, c) => n + c.responses, 0)).toBeGreaterThan(3);
     for (const c of rest) c.autoplay = false;
@@ -50,7 +48,6 @@ describe('4-client network game', () => {
     expect(ladder.rows[0].name).toBe('Alpha');
     expect(ladder.rows[0].wins).toBe(1);
 
-    // Table re-opens with the same seats for a rematch
     const tbl = await host.waitFor((m) => m.t === 'table' && m.table.status === 'open' && !m.table.gameId && m.table.players.every((p: any) => !p.ready));
     expect(tbl.table.players.length).toBe(4);
 
@@ -63,7 +60,6 @@ describe('4-client network game', () => {
     expect(frames[0]!.you).toBe(host.userId);
     expect(frames.at(-1)!.players.filter((p) => p.status === 'conceded').length).toBe(3);
 
-    // user info has the game
     const ui = await host.req({ t: 'getUser', name: 'Alpha' });
     expect(ui.user.people.recent[0]).toMatchObject({ gameId, outcome: 'won', placement: 1, replay: true });
     for (const c of cs) await c.close();
@@ -105,12 +101,10 @@ describe('4-client network game', () => {
     expect(r).toMatchObject({ t: 'error', code: 'stale' });
     await new Promise((res) => setTimeout(res, 100));
     expect(h.msgs.filter((m) => m.t === 'gameView').length).toBeGreaterThan(before);
-    // a correct-version response is accepted
     const ok = await h.req({ t: 'game', gameId: gv.gameId, version: gv.view.version, input: { type: 'respond', decisionId: gv.view.pending.decision.id, response: { kind: 'mulligan', keep: true } } });
     expect(ok.t).toBe('ok');
-    // responses for a decision that isn't pending are refused
     const bad = await h.req({ t: 'game', gameId: gv.gameId, version: 999999, input: { type: 'concede' } });
-    expect(bad.t).toBe('ok'); // concede is not version-checked
+    expect(bad.t).toBe('ok');
     await h.close();
   });
 
@@ -136,7 +130,6 @@ describe('4-client network game', () => {
     expect(gv.view.you).toBe(h.userId);
     expect(gv.clock.connected[h.userId]).toBe(true);
     expect(c2.find((m) => m.t === 'table')?.table.id).toBe(id);
-    // a second connection with the same token takes over
     const c3 = await TestClient.connect(srv.wsUrl);
     await c3.req({ t: 'hello', token: h.token });
     const err = await c2.waitFor((m) => m.t === 'error' && m.code === 'replaced');
@@ -189,15 +182,14 @@ describe('queue and challenges', () => {
     expect(ga.gameId).toBe(gb.gameId);
     a.send({ t: 'game', gameId: ga.gameId, version: 0, input: { type: 'concede' } });
     const over = await b.waitFor((m) => m.t === 'gameOver');
-    expect(over.ratingChanges).toEqual({}); // challenges are casual
-    // rematch from a non-table game opens a fresh table with ONLY the requester; the other player is invited, not seated
+    expect(over.ratingChanges).toEqual({});
     const rm = await a.req({ t: 'rematch', gameId: ga.gameId });
     expect(rm.t).toBe('table');
     expect(rm.table.players.length).toBe(1);
     expect(rm.table.rated).toBe(false);
     const invite = await b.waitFor((m) => m.t === 'chat' && m.system && m.text.includes(rm.table.id));
     expect(invite.text).toMatch(/rematch/i);
-    expect(b.find((m) => m.t === 'table' && m.table.id === rm.table.id)).toBeUndefined(); // not seated without consent
+    expect(b.find((m) => m.t === 'table' && m.table.id === rm.table.id)).toBeUndefined();
     expect((await b.req({ t: 'joinTable', tableId: rm.table.id, deck: fixtureDeck('Fixture Commander Two') })).t).toBe('table');
     await a.req({ t: 'ready', tableId: rm.table.id, ready: true });
     await b.req({ t: 'ready', tableId: rm.table.id, ready: true });

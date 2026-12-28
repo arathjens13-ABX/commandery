@@ -1,4 +1,3 @@
-// Token copies carry the picture of what they copy, so the table never has to draw them as text.
 import { expect, it } from 'vitest';
 import { newGame, put } from './helpers.js';
 import { createToken } from '../src/ops.js';

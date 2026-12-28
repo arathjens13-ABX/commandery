@@ -1,4 +1,4 @@
-// Stack: putting triggers on the stack (603.3), resolving the top item (608), fizzling (608.2b).
+// CR 603.3, 608.2b
 import { bent } from './bend.js';
 import type { PlayerId, ScriptAbility, TargetRef } from '@commandery/shared';
 import type { G } from './core.js';
@@ -24,13 +24,11 @@ import { cardSupport } from './support.js';
 import { mutateOnto } from './mutate.js';
 import { enterAttacking } from './combat.js';
 
-/** Put all pending triggers on the stack in APNAP order. Returns true if anything was added. */
 export function* putPendingTriggers(g: G): Gen<boolean> {
   const s = g.s;
   if (s.pending.length === 0) return false;
   let added = false;
   const order = g.apnap(s.activePlayer);
-  // players who left may still have triggers pending: drop them
   s.pending = s.pending.filter((t) => g.s.players.find((p) => p.id === t.controller)?.status === 'playing');
   for (const pid of order) {
     let mine = s.pending.filter((t) => t.controller === pid);
@@ -45,7 +43,7 @@ export function* putPendingTriggers(g: G): Gen<boolean> {
         s.stack.push(item);
         announceTargets(g, item);
         added = true;
-        // "whenever ... causes a triggered ability to trigger" (Strict Proctor, Firebender Ascension)
+        // Strict Proctor, Firebender Ascension
         const cause = t.event;
         emit(g, { type: 'AbilityTriggered', card: t.source, player: t.controller, to: cause?.to, extra: { stackId: item.id, mode: t.trigger.params.Mode ?? t.trigger.api, lastChapter: t.trigger.params.LastChapter === 'True', causeCard: cause?.card } });
         const tg = Object.values(item.targets).flat();
@@ -57,25 +55,22 @@ export function* putPendingTriggers(g: G): Gen<boolean> {
   return added;
 }
 
-/** Script-internal triggers that only note or forget something, or set up the end step of dash, warp and blitz. They aren't abilities of the card, so players never see them. */
 const isHousekeeping = (t: PendingTrigger): boolean => t.trigger.params.Static === 'True' && !t.ability.params.SubAbility && ['Cleanup', 'Bookkeeping', 'StoreSVar', 'KWAtNextEnd', 'BlitzSacAtEnd'].includes(t.ability.api);
 function* keepHouse(g: G, t: PendingTrigger): Gen<void> {
   const source = g.obj(t.source);
   const sourceLki = g.s.lki[t.source];
-  // forgetting what a card remembered as it leaves: the card is a new object by now, and its other triggers may still need the list
   if (!source && t.ability.api === 'Cleanup') return;
   const ctx = ctxFor(g, { controller: t.controller, source, sourceName: source ? safeName(g, source) : '?', svars: t.svars, event: t.event, trigger: t.trigger, remembered: t.remembered });
   if (!source && sourceLki) ctx.sourceLki = sourceLki;
   yield* runChain(ctx, t.ability);
-  // what the card notes about itself as it enters stays with it, for the ability that asks next (Infinite Reflection)
+  // Infinite Reflection
   if (source && t.ability.api === 'Bookkeeping' && t.ability.params.RememberObjects) { source.remembered = [...ctx.remembered]; g.touch(); }
 }
 
 function* orderTriggers(g: G, pid: string, ts: PendingTrigger[]): Gen<PendingTrigger[]> {
-  // Ordering matters unless all triggers are identical
   const sig = (t: PendingTrigger) => t.ability.raw + '|' + (g.obj(t.source)?.cardId ?? t.source);
   if (ts.every((t) => sig(t) === sig(ts[0]))) return ts;
-  // several triggers from one source: the ones that make creatures resolve before the ones that pump everybody (Hero of Bladehold)
+  // Hero of Bladehold
   const makes = (t: PendingTrigger) => t.ability.api === 'Token' || t.ability.api === 'CopyPermanent';
   const pumps = (t: PendingTrigger) => t.ability.api === 'PumpAll';
   if (ts.some(makes) && ts.some(pumps)) ts = [...ts.filter(pumps), ...ts.filter((t) => !pumps(t))];
@@ -87,13 +82,11 @@ function* orderTriggers(g: G, pid: string, ts: PendingTrigger[]): Gen<PendingTri
   };
   if (resp.kind !== 'arrange') return ts;
   const wanted = resp.piles['order'] ?? srcIds;
-  // first resolves first => put on stack last
   return [...wanted].reverse().flatMap((id) => ts.filter((t) => t.source === id));
 }
 
 function* triggerToItem(g: G, t: PendingTrigger): Gen<StackItem | null> {
-  // an "as this enters ... when you do" ability knows its card by the id it had as a spell (Wall of Stolen Identity): from here on
-  // it is about the permanent that spell became ("for as long as you control this")
+  // Wall of Stolen Identity
   if (t.trigger.api === 'Immediate' && !g.obj(t.source)) {
     const became = g.s.turnInfo.entered.find((x) => x.oldId === t.source && x.from === 'stack' && x.to === 'battlefield');
     if (became) t.source = became.id;
@@ -101,16 +94,14 @@ function* triggerToItem(g: G, t: PendingTrigger): Gen<StackItem | null> {
   const srcObj = g.obj(t.source) ?? g.s.lki[t.source]?.obj;
   const ctx = ctxFor(g, { controller: t.controller, source: g.obj(t.source), sourceName: srcObj ? safeName(g, srcObj) : '?', svars: t.svars, event: t.event, trigger: t.trigger, remembered: t.remembered });
   if (!g.obj(t.source) && srcObj) ctx.sourceLki = g.s.lki[t.source];
-  // "When CARDNAME leaves the battlefield, return the cards exiled with it" written as Defined$ Remembered (Admonition Angel):
-  // the earlier ability's memory is the host's linked exile
+  // Admonition Angel
   let remembered = t.remembered;
   if (!remembered?.length && t.trigger.api === 'ChangesZone' && t.trigger.params.Origin === 'Battlefield' && t.trigger.params.ValidCard === 'Card.Self') {
     const linked = (g.s.lki[t.source]?.obj ?? g.obj(t.source))?.linked;
     if (linked?.length) { remembered = [...linked]; ctx.remembered = [...linked]; }
   }
-  // what the permanent remembered as it entered (Living Lore's exiled card)
+  // Living Lore
   if (!remembered?.length && srcObj?.remembered.length && /Defined\$ (Remembered|Player\.IsRemembered)\b/.test(t.ability.raw)) { remembered = [...srcObj.remembered]; ctx.remembered = [...srcObj.remembered]; }
-  // intervening "if" rechecked at put time was done on trigger; targets now
   let modes: string[] = [];
   const h = getEffect(t.ability.api);
   if (h?.castTimeAbilities) {
@@ -125,7 +116,7 @@ function* triggerToItem(g: G, t: PendingTrigger): Gen<StackItem | null> {
     if (r === 'fail' || r === null) return null;
     targets = r;
   }
-  // a modal trigger reads as the mode(s) chosen for it ("When Deceiver Exarch enters, untap target permanent you control")
+  // Deceiver Exarch
   const chosen = modes.map((m) => svarAbility(t.svars, m)).map((a) => (a ? describe(ctx, a) : '')).filter(Boolean).map((d) => d.replace(/[.\s]+$/, '')).join('; ');
   const does = describe(ctx, t.ability) || (chosen && chosen[0].toLowerCase() + chosen.slice(1));
   const text = t.desc ? keywordTriggerText(cleanText(t.desc, { name: ctx.sourceName, ability: does, base: t.ability.params.SpellDescription })) : describe(ctx, t.ability);
@@ -136,7 +127,6 @@ function* triggerToItem(g: G, t: PendingTrigger): Gen<StackItem | null> {
   };
 }
 
-/** The card that set a trigger off, for events everybody saw: a card that was drawn or discarded unseen is never named. */
 function setOffBy(g: G, ev: GameEvent): string | undefined {
   const id = ev.type === 'DamageDone' ? ev.source
     : ev.type === 'Attacks' || ev.type === 'SpellCast' || (ev.type === 'ChangesZone' && (ev.to === 'battlefield' || (ev.from === 'battlefield' && ev.to === 'graveyard'))) ? ev.card : undefined;
@@ -152,16 +142,10 @@ function safeName(g: G, o: GameObject): string {
   }
 }
 
-/**
- * Run a resolving ability / spell and make sure it leaves a trace in the log: an effect that logs its own outcome ("X deals 3 damage",
- * "P draws a card") is left alone; one that changed the game without saying so gets "<source> resolves: <effect text>"; one that changed
- * nothing at all is logged as such and recorded in `g.noops` (the soak's "silent no-op" audit). A "you may" answered with No, with
- * nothing else done, says that instead of repeating the effect as if it had happened (Sarkhan, Soul Aflame).
- */
+/** Sarkhan, Soul Aflame */
 function* runLogged(g: G, ctx: ReturnType<typeof ctxFromItem>, root: ScriptAbility, srcRef: string, text: string, kind: string): Gen<void> {
   const logLen = g.s.log.length;
   const ver = g.s.ver;
-  // every answer moves `ver` on, so what the effect itself changed is counted between the questions
   let mark = ver, changed = false;
   let declined: PlayerId | undefined;
   const chain = runChain(ctx, root, '', ctx.targets);
@@ -188,17 +172,14 @@ function* runLogged(g: G, ctx: ReturnType<typeof ctxFromItem>, root: ScriptAbili
   } else g.log(`${srcRef} resolves: ${what}.`);
 }
 
-/**
- * What one ability remembers ("the creature card exiled with CARDNAME") is kept on the permanent when another of its activated
- * abilities asks for it later (Gelatinous Cube). A Cleanup step forgets it again (effects/cleanup.ts).
- */
+/** Gelatinous Cube */
 function keepMemory(g: G, sourceId: string, added: string[]): void {
   const source = g.obj(sourceId);
   if (!added.length || !source || source.zone !== 'battlefield' || !(asksForMemory(g, source) || asksOnLeaving(g, source))) return;
   source.remembered = [...new Set([...source.remembered, ...added])];
   g.touch();
 }
-/** "When this leaves the battlefield, that player gains 3 life" (Soul Scourge): what entering remembered is read on leaving. */
+/** Soul Scourge */
 function asksOnLeaving(g: G, source: GameObject): boolean {
   let face;
   try { face = g.face(source); } catch { return false; }
@@ -221,7 +202,6 @@ export function asksForMemory(g: G, source: GameObject): boolean {
 export function* resolveTop(g: G): Gen<void> {
   const item = g.s.stack[g.s.stack.length - 1];
   if (!item) return;
-  // who controls the spell or ability that is resolving now ("whenever a spell or ability you control exiles ...")
   const prev = g.resolvingCtrl;
   g.resolvingCtrl = item.controller;
   const prevSource = g.resolvingSource;
@@ -246,13 +226,12 @@ function* resolveTopInner(g: G): Gen<void> {
     yield* resolveSpell(g, item, ctx);
     return;
   }
-  // abilities: source may be gone => LKI
   if (item.kind === 'triggered' && item.trigger) {
-    // intervening-if re-check on resolution (603.4)
+    // CR 603.4
     const p = item.trigger.params;
     let stillTrue = true;
     if (p.CheckSVar || p.IsPresent || p.Condition) {
-      try { stillTrue = conditionOk(ctxForSource(g, ctx.source ?? ctx.sourceLki?.obj, item.svars), p); } catch (e) { if (!(e instanceof UnsupportedValue)) throw e; /* can't re-check an unsupported expression: it held when the trigger fired, so resolve */ }
+      try { stillTrue = conditionOk(ctxForSource(g, ctx.source ?? ctx.sourceLki?.obj, item.svars), p); } catch (e) { if (!(e instanceof UnsupportedValue)) throw e; }
     }
     if (!stillTrue) {
       g.log(`${item.sourceName}'s ability does nothing (condition no longer true).`);
@@ -260,20 +239,19 @@ function* resolveTopInner(g: G): Gen<void> {
     }
   }
   const chain = chainOf(item.svars, item.ability);
-  // a mode's targets are rechecked too (Retreat to Coralhelm's "tap or untap target creature")
+  // Retreat to Coralhelm
   for (const m of item.modes ?? []) {
     const mab = svarAbility(item.svars, m);
     if (mab) for (const e of chainOf(item.svars, mab)) chain.push({ key: e.key === '' ? m : e.key, ab: e.ab });
   }
   const { fizzled } = recheckTargets(ctx, chain);
-  // CantFizzle$: the rest still happens with its target gone (Gilded Drake sacrifices itself)
+  // CantFizzle$: Gilded Drake
   if (fizzled && !chain.some((e) => e.ab.params.CantFizzle === 'True')) {
     g.log(`${item.sourceName}'s ability fizzles (no legal targets).`);
     return;
   }
   ctx.targets = ctx.allTargets[''] ?? [];
-  // "you may" on the trigger line (OptionalDecider$ on T:): ask on resolution (603.5). Skipped when the ability itself asks already
-  // (its own OptionalDecider/Optional, or "you may pay <cost>" on a triggered AB$, which is offered as a cost prompt).
+  // CR 603.5
   if (item.kind === 'triggered' && item.trigger?.params.OptionalDecider && !(yield* triggerOptionalOk(g, ctx, item))) {
     g.log(`${g.pn(item.controller)} chooses not to use ${item.sourceName}'s ability.`);
     return;
@@ -283,9 +261,8 @@ function* resolveTopInner(g: G): Gen<void> {
   yield* runLogged(g, ctx, item.ability, g.obj(item.sourceId) ? g.r(item.sourceId) : item.sourceName, item.text || describe(ctx, item.ability), item.kind);
   keepMemory(g, item.sourceId, ctx.remembered.filter((id) => !had.includes(id)));
   if (item.trigger?.params.Execute === 'KWFirebend') bent(g, item.controller, 'fire');
-  // "Whenever you give a gift" (a permanent's gift is given by its enters trigger)
   if (item.trigger?.params.Execute === 'GiftAbility') emit(g, { type: 'GiveGift', card: item.sourceId, player: item.controller });
-  // "Whenever the final chapter ability of a Saga you control resolves" (Tom Bombadil)
+  // Tom Bombadil
   emit(g, { type: 'AbilityResolves', card: item.sourceId, player: item.controller, extra: { kind: item.kind, lastChapter: item.trigger?.params.LastChapter === 'True' } });
   void evalValue;
 }
@@ -297,7 +274,6 @@ function* triggerOptionalOk(g: G, ctx: ReturnType<typeof ctxFromItem>, item: Sta
   const spec = item.trigger!.params.OptionalDecider;
   let deciders = spec === 'True' || spec === 'You' ? [item.controller] : resolveDefinedPlayers(ctx, spec);
   if (!deciders.length) deciders = [item.controller];
-  // graft: a bot keeps its +1/+1 counters off an opponent's creature
   const givesAway = (d: PlayerId) => ab.api === 'MoveCounter' && p.CounterType === 'P1P1' && p.Source === 'Self' && p.ValidTgts === undefined
     && resolveDefined(ctx, p.Defined ?? 'Self').objects.some((o) => o.controller !== d);
   const what = (item.text || describe(ctx, ab) || 'use this ability').replace(/[.\s]+$/, '');
@@ -321,11 +297,11 @@ function* resolveSpell(g: G, item: StackItem, ctx: ReturnType<typeof ctxFromItem
     const mab = svarAbility(item.svars, m);
     if (mab) for (const e of chainOf(item.svars, mab)) chain.push({ key: e.key === '' ? m : e.key, ab: e.ab });
   }
-  // Bestow (702.103e): with an illegal target it resolves as an enchantment creature spell instead (checked below)
+  // CR 702.103e
   const bestow = item.alt === 'bestow' || item.alt === 'mutate';
   if (item.targets['__aura'] && !bestow) chain.push({ key: '__aura', ab: auraTargetAbility(auraSpecOf(c)) });
   const { fizzled } = recheckTargets(ctx, chain);
-  // CantFizzle$: the rest still happens with its target gone (Gilded Drake sacrifices itself)
+  // CantFizzle$: Gilded Drake
   if (fizzled && !chain.some((e) => e.ab.params.CantFizzle === 'True')) {
     g.log(`${g.r(obj)} fizzles (all targets illegal).`);
     yield* moveObject(g, obj.id, 'graveyard', { cause: 'fizzle', raw: false });
@@ -333,32 +309,31 @@ function* resolveSpell(g: G, item: StackItem, ctx: ReturnType<typeof ctxFromItem
   }
   if (isPermanentSpell) {
     const aura = item.targets['__aura']?.[0];
-    // an Aura with "Enchant player" (curses) attaches to the targeted player
     let to = aura ? aura.id : undefined;
     if (bestow && to) {
       const tgt = g.obj(to);
       const ok = !!tgt && tgt.zone === 'battlefield' && chars(g, tgt).types.includes('creature') && (item.alt !== 'mutate' || (!chars(g, tgt).subtypes.includes('Human') && tgt.owner === obj.owner));
       if (!ok) { to = undefined; if (obj.cast) obj.cast = { ...obj.cast, alt: undefined }; }
-      // Mutate (702.140): merge with the target, on top or underneath, instead of entering
+      // CR 702.140
       else if (item.alt === 'mutate' && tgt) {
         const resp = yield { kind: 'chooseOption', purpose: 'other', player: item.controller, prompt: `Mutate: put ${g.nameOf(obj)} over or under ${g.nameOf(tgt)}?`, sourceId: obj.id, options: [{ id: 'over', label: 'Over (on top)' }, { id: 'under', label: 'Under' }], min: 1, max: 1, cancellable: false };
         yield* mutateOnto(g, obj, tgt, !(resp.kind === 'options' && resp.ids[0] === 'under'));
         return;
       }
     }
-    // extra counters from the mana spent on it (Opal Palace, Biophagus: special.etbc_<TYPE>)
+    // Opal Palace, Biophagus
     const etbc: Record<string, number> = {};
     for (const [k, v] of Object.entries(obj.special ?? {})) if (k.startsWith('etbc_') && typeof v === 'number') etbc[k.slice(5)] = v;
     const entered = yield* moveObject(g, obj.id, 'battlefield', { controller: item.controller, attachTo: to, cast: obj.cast, ...(Object.keys(etbc).length ? { counters: etbc } : {}) });
     if (entered) {
       g.log(`${g.r(entered)} enters the battlefield.`);
-      // mana with a keyword rider spent on it (Arena of Glory): "it gains haste until end of turn"
+      // Arena of Glory
       if (typeof obj.special?.manaKw === 'string') addEffect(g, { controller: entered.controller, source: entered.id, duration: obj.special.manaKwEot ? 'eot' : 'forever', objs: [entered.id], mods: { addKeywords: obj.special.manaKw.split(' & ') } });
-      // a Room enters with the cast door unlocked, and that counts as unlocking it (709.5e)
+      // CR 709.5e
       { const d = g.def(entered); if (d && d.faces.length === 2 && d.faces.every((f) => f.types.subtypes.includes('Room'))) { (entered.special ??= {}).doors = String(entered.faceIndex); emit(g, { type: 'UnlockDoor', card: entered.id, player: item.controller, extra: { door: entered.faceIndex } }); } }
-      // 702.62a: a creature cast by its last time counter being removed has haste
+      // CR 702.62a
       if (entered.cast?.alt === 'suspend' && chars(g, entered).types.includes('creature')) addEffect(g, { controller: entered.controller, source: entered.id, duration: 'forever', objs: [entered.id], mods: { addKeywords: ['Haste'] }, untilPlayer: entered.controller });
-      // Sneak: a permanent cast this way enters tapped and attacking the player or permanent the returned creature was attacking
+      // Sneak
       if (entered.cast?.alt === 'sneak' && g.s.combat && chars(g, entered).types.includes('creature')) {
         entered.tapped = true;
         yield* enterAttacking(g, entered, { prefer: item.scratch?.returnedAttack as TargetRef | undefined });
@@ -372,19 +347,19 @@ function* resolveSpell(g: G, item: StackItem, ctx: ReturnType<typeof ctxFromItem
     return;
   }
   ctx.targets = ctx.allTargets[''] ?? [];
-  // 702.131b: an instant or sorcery with ascend gives the city's blessing as it resolves, with ten permanents
+  // CR 702.131b
   if (hasKeyword(c, 'Ascend') && !g.player(item.controller).cityBlessing && g.battlefieldOf(item.controller).length >= 10) {
     g.player(item.controller).cityBlessing = true;
     g.log(`${g.pn(item.controller)} gets the city's blessing.`);
   }
-  // Gift (702.174): a promised gift is given before the spell's other effects
+  // CR 702.174
   const giftTo = item.paid?.promised;
   if (giftTo && typeof giftTo === 'string' && item.svars.GiftAbility && g.player(giftTo)?.status === 'playing') {
     const gab = svarAbility(item.svars, 'GiftAbility');
     if (gab) { yield* runChain(ctx, gab, 'GiftAbility', []); emit(g, { type: 'GiveGift', card: item.sourceId, player: item.controller }); }
   }
   yield* runLogged(g, ctx, root, g.r(obj), describe(ctx, root), 'spell');
-  // Splice (702.47): the spliced cards' effects follow, in the order they were revealed, with their own targets
+  // CR 702.47
   const spl = item.scratch?.splices as string[] | undefined;
   if (spl?.length) {
     const baseSvars = ctx.svars, baseTargets = ctx.allTargets;
@@ -401,8 +376,7 @@ function* resolveSpell(g: G, item: StackItem, ctx: ReturnType<typeof ctxFromItem
     }
     ctx.svars = baseSvars; ctx.allTargets = baseTargets;
   }
-  // Awaken N (702.113): cast for its awaken cost, put N +1/+1 counters on a land you control; it becomes a 0/0 Elemental
-  // creature with haste (the land is chosen here rather than targeted on cast)
+  // CR 702.113
   if (item.alt === 'awaken') {
     const k = c.keywords.find((x) => keywordName(x) === 'Awaken');
     const n = k ? parseInt(keywordArg(k).split(':')[0], 10) || 0 : 0;
@@ -416,11 +390,10 @@ function* resolveSpell(g: G, item: StackItem, ctx: ReturnType<typeof ctxFromItem
       g.log(`${g.r(pick)} awakens with ${n} +1/+1 counter${n === 1 ? '' : 's'}.`);
     }
   }
-  // spell ends up in graveyard (or exile for flashback / adventure); it may have been moved by its own effects (e.g. returned to hand)
   const still = g.obj(obj.id);
   if (still && still.zone === 'stack') {
     if (!item.isCopy && hasKeyword(c, 'Epic')) {
-      // Epic (702.50): no more spells for you; at each of your upkeeps the spell happens again
+      // CR 702.50
       const pl = g.player(item.controller);
       (pl.epic ??= []).push({ card: structuredClone(still), name: g.nameOf(still) });
       g.log(`${g.pn(item.controller)} can't cast spells for the rest of the game (${g.nameOf(still)} is epic).`);
@@ -430,7 +403,7 @@ function* resolveSpell(g: G, item: StackItem, ctx: ReturnType<typeof ctxFromItem
     } else if (item.alt === 'buyback') {
       yield* moveObject(g, still.id, 'hand', {});
     } else if (item.castFrom === 'hand' && !item.exileAfter && hasKeyword(c, 'Rebound')) {
-      // Rebound (702.88): exile it; at the beginning of your next upkeep you may cast it from exile without paying its mana cost
+      // CR 702.88
       const ex = yield* moveObject(g, still.id, 'exile', {});
       if (ex) {
         g.log(`${g.r(ex)} is exiled (rebound).`);
@@ -440,8 +413,7 @@ function* resolveSpell(g: G, item: StackItem, ctx: ReturnType<typeof ctxFromItem
         });
       }
     } else if (hasKeyword(c, 'Paradigm')) {
-      // Paradigm (702.188): then exile it; after you first resolve a spell with this name, you may cast a copy of it from exile
-      // without paying its mana cost at the beginning of each of your first main phases
+      // CR 702.188
       const ex = yield* moveObject(g, still.id, 'exile', {});
       if (ex) {
         const pl = g.player(item.controller) as { paradigmNames?: string[] };
@@ -454,12 +426,12 @@ function* resolveSpell(g: G, item: StackItem, ctx: ReturnType<typeof ctxFromItem
     } else if (item.alt === 'flashback' || item.alt === 'disturb' || item.alt === 'harmonize' || item.alt === 'jumpstart' || item.alt === 'aftermath' || item.alt === 'beammeup' || item.exileAfter) {
       yield* moveObject(g, still.id, 'exile', {});
     } else if (hasKeyword(c, 'Cipher') && g.battlefieldOf(item.controller).some((o) => chars(g, o).types.includes('creature')) && (yield* cipherEncode(g, still, item.controller))) {
-      // encoded (702.99): exiled on a creature you control
+      // CR 702.99
     } else if (item.faceIndex === 1 && g.def(still)?.layout === 'adventure') {
       const moved = yield* moveObject(g, still.id, 'exile', {});
       if (moved) moved.onAdventure = true;
     } else if (item.faceIndex === 1 && g.def(still)?.layout === 'omen') {
-      // Omen (720.3d): as it resolves, its owner shuffles the card into their library instead
+      // CR 720.3d
       const moved = yield* moveObject(g, still.id, 'library', {});
       if (moved) { shuffleLibrary(g, moved.owner); g.log(`${g.pn(moved.owner)} shuffles the Omen back into their library.`); }
     } else {
@@ -468,8 +440,7 @@ function* resolveSpell(g: G, item: StackItem, ctx: ReturnType<typeof ctxFromItem
   }
 }
 
-/** Cipher (702.99): you may exile the spell card encoded on a creature you control; whenever that creature deals combat damage to a
- * player, its controller may cast a copy of the encoded card without paying its mana cost. */
+/** CR 702.99 */
 function* cipherEncode(g: G, card: GameObject, player: string): Gen<boolean> {
   const cands = g.battlefieldOf(player).filter((o) => chars(g, o).types.includes('creature'));
   const resp = yield { kind: 'chooseCards', player, prompt: `Cipher: encode ${g.nameOf(card)} on a creature you control? (choose none to skip)`, sourceId: card.id, from: cands.map((o) => o.id), min: 0, max: 1, cancellable: false };
@@ -490,13 +461,8 @@ function auraSpecOf(c: ReturnType<typeof chars>): string {
   return 'Permanent';
 }
 
-/** Keywords that only matter in deck construction / before the game: never worth a note. */
 const DECKBUILDING_KEYWORDS = /^(Partner|Friends forever|Doctor's companion|Choose a Background|Background|Companion|Commander|CARDNAME can be your commander|Hexproof from)/i;
 
-/**
- * An unsupported keyword (no handler registered) would otherwise do nothing, silently. Say so once when the permanent arrives, so the
- * player knows to use the table tools. (cardSupport already marks such cards Partial/Manual in the UI badge.)
- */
 function noteUnautomatedKeywords(g: G, o: GameObject): void {
   const d = g.def(o);
   if (!d || o.isToken) return;
@@ -504,7 +470,7 @@ function noteUnautomatedKeywords(g: G, o: GameObject): void {
   if (kws.length) g.log(`${g.r(o)} has ${kws.join(', ')}, which isn't automated: use the table tools if it matters.`, { kind: 'system' });
 }
 
-/** Epic: at the beginning of your upkeep, copy the spell (without epic). Run as a triggered ability with the spell's effect. */
+/** Epic */
 export function epicTriggers(g: G): void {
   const ap = g.s.activePlayer;
   for (const e of g.player(ap).epic ?? []) {
@@ -515,7 +481,7 @@ export function epicTriggers(g: G): void {
   }
 }
 
-/** Paradigm: at the beginning of the active player's first main phase, each of their paradigm cards in exile offers a free copy. */
+/** Paradigm */
 export function paradigmTriggers(g: G): void {
   const ap = g.s.activePlayer;
   for (const p of g.s.seatOrder) for (const id of g.s.lists[p].exile) {

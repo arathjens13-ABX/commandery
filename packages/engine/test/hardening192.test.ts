@@ -1,5 +1,3 @@
-// Batch 192: effects that give your spells keywords (cascade, affinity, convoke, storm...).
-// Hardening batch 188: cards the bot games still handed to the player.
 import { emit } from '../src/events.js';
 import { createCardObject } from '../src/ops.js';
 import { destroyObject } from '../src/ops.js';
@@ -55,7 +53,6 @@ const pickOpt = (want: RegExp): Answer => (d) => {
   const o = d.options.find((x) => want.test(x.label));
   return o ? { kind: 'options', ids: [o.id] } : undefined;
 };
-/** Play on (bots answer everything, no attacks unless `attack`) until `stop` says so. */
 function playUntil(game: GameImpl, stop: (gm: GameImpl) => boolean, attack?: (gm: GameImpl, pid: PlayerId) => { attacker: ObjectId; target: { kind: 'player'; id: string } }[], answer?: Answer) {
   drive(game, (p, gm) => {
     if (p.decision.kind === 'priority' && stop(gm)) return 'stop';
@@ -74,7 +71,6 @@ const named = (game: GameImpl, pid: PlayerId, name: string) => game.g.s.battlefi
 const ready = (game: GameImpl, id: ObjectId) => { game.g.s.objects[id].sick = false; game.g.touch(); game.refreshPending(); return id; };
 const put = (game: GameImpl, pid: PlayerId, name: string, zone: 'battlefield' | 'hand' | 'graveyard' | 'library' = 'battlefield') => { const o = createCardObject(game.g, c(name).id, pid, zone); o.sick = false; o.ctrlTs = 0; game.g.touch(); game.refreshPending(); return o.id as ObjectId; };
 const yes: Answer = (d) => d.kind === 'chooseOption' && d.options.some((o) => /^(yes|pay)$/i.test(o.id)) ? { kind: 'options', ids: [d.options.find((o) => /^(yes|pay)$/i.test(o.id))!.id] } : undefined;
-/** Attack `opp` with `ids` this turn and play on until my turn ends. */
 function attackWith(game: GameImpl, me: PlayerId, opp: PlayerId, ids: ObjectId[], answer?: Answer) {
   let done = false;
   playUntil(game, (gm) => gm.g.s.activePlayer !== me, (gm, pid) => { if (pid !== me || done) return []; done = true; return ids.map((a) => ({ attacker: a, target: { kind: 'player' as const, id: opp } })); }, answer);
@@ -126,7 +122,6 @@ const bare = (perms: string[], hand: string[], lib: string[]) => {
 };
 const noManual = (game: GameImpl) => expect(game.g.manualReasons.map((m) => `${m.source}: ${m.why}`)).toEqual([]);
 const svarsOf = (name: string) => (c(name).faces[0] as unknown as { svars: Record<string, string> }).svars;
-/** Run the Effect a card creates, as that card's ability would. */
 function effectOf(game: GameImpl, me: PlayerId, card: string, params: Record<string, string>) {
   const id = createCardObject(game.g, c(card).id, me, 'battlefield').id;
   run(game, me, id, 'Effect', params, svarsOf(card));
@@ -153,7 +148,6 @@ describe('spells gaining keywords from an effect', () => {
     game.g.s.nextSpellGrants![0].turn -= 1;
     const atOpp = targetIs({ kind: 'player', id: opp });
     for (let i = 0; i < 2; i++) { castName(game, 'Lightning Bolt', atOpp); }
-    // first Bolt: no earlier spell; second: one copy
     expect(game.g.player(opp).life).toBe(40 - 9);
     noManual(game);
   });
@@ -164,7 +158,6 @@ describe('spells gaining keywords from an effect', () => {
     expect(canCast(game, 'Craw Wurm')).toBe(false);
     effectOf(game, me, 'Saheeli, the Gifted', { StaticAbilities: 'GrantAffinity', Triggers: 'TrigCastSpell' });
     addMana(game, me, { G: 2, C: 1 }); game.refreshPending();
-    // {4}{G}{G}: three artifacts plus Saheeli's card leave {1}{G}{G} at most
     expect(canCast(game, 'Craw Wurm')).toBe(true);
     castName(game, 'Craw Wurm'); settle(game);
     addMana(game, me, { G: 2, C: 1 }); game.refreshPending();

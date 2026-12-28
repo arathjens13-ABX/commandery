@@ -1,5 +1,4 @@
-// Runs before `npm start`: if any package's source is newer than its built dist/ (for example after `git pull`),
-// rebuild first so the server never serves old code. Skip with SKIP_BUILD_CHECK=1.
+// Runs before `npm start`
 import { readdirSync, statSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';

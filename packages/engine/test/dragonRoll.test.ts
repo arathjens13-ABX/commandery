@@ -1,5 +1,4 @@
-// Ancient Silver Dragon: its combat-damage trigger rolls a d20 and draws exactly that many cards, and the roll is in
-// the log for the table's dice animation ("P1 rolls a d20: N.", after "[[oX]] triggers: ...").
+// Ancient Silver Dragon
 import { it, expect } from 'vitest';
 import type { PlayerId, ObjectId } from '@commandery/shared';
 import { botRespond } from '../src/bot.js';
@@ -32,8 +31,7 @@ it('Ancient Silver Dragon draws as many cards as the d20 shows, and logs the rol
     expect(ri).toBeGreaterThan(0);
     expect(log[ri - 1]).toMatch(/^\[\[o\d+\]\] triggers: Whenever Ancient Silver Dragon deals combat damage/);
     const n = Number(/: (\d+)\.$/.exec(log[ri]!)![1]);
-    // the bot policy may play a land for me afterwards, so count the draw from the log line that follows
     expect(log[ri + 1]).toBe(n === 1 ? `${game.g.pn(me)} draws a card.` : `${game.g.pn(me)} draws ${n} cards.`);
     expect(objs(game, 'hand', me).length - hand0).toBeGreaterThanOrEqual(n - 1);
   }
-}, 30_000); // three games on the full card database: over 5 s on a busy CI machine
+}, 30_000);

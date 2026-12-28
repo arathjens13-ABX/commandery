@@ -89,7 +89,6 @@ describe('chain', () => {
     c = chainNext(c, v2, v3)!;
     expect(c.steps[0]).toMatchObject({ done: 1, says: '5 to Bob' });
     expect(chainOver(c)).toBe(true);
-    // the next trigger begins a new chain; with nothing new it is over
     expect(chainNext(c, v3, view(field))).toBeNull();
     expect(chainLength(chainNext(c, v3, view(field, { stack: [{ ...a, id: 'a9' }] }))!)).toBe(1);
   });

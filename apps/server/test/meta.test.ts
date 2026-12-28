@@ -14,7 +14,7 @@ describe('elo', () => {
   it('is zero-sum, K = 32/(N-1), ties score 0.5', () => {
     const d = computeElo({ a: 1000, b: 1000, c: 1000, d: 1000 }, [['a'], ['b'], ['c'], ['d']]);
     expect(d.a! + d.b! + d.c! + d.d!).toBeCloseTo(0, 6);
-    expect(d.a).toBeCloseTo(16, 6); // beats 3 equals: K=32/3 * 3 * 0.5
+    expect(d.a).toBeCloseTo(16, 6);
     expect(d.d).toBeCloseTo(-16, 6);
     const t = computeElo({ a: 1000, b: 1000 }, [['a', 'b']]);
     expect(t.a).toBeCloseTo(0, 6);
@@ -55,7 +55,6 @@ describe('meta from simulated games', () => {
     const month = new Date().toISOString().slice(0, 7);
     expect((await c.req({ t: 'getMeta', format: 'commander', period: month, games: 'bots' })).stats.totalGames).toBe(60);
     expect((await c.req({ t: 'getMeta', format: 'commander', period: '2001-01', games: 'bots' })).stats.totalGames).toBe(0);
-    // bot games never reach the default list
     expect((await c.req({ t: 'getMeta', format: 'commander' })).stats).toMatchObject({ games: 'people', simulated: false, totalGames: 0, commanders: [], cards: [] });
     expect((await c.req({ t: 'getMeta', format: 'commander', games: 'all' })).code).toBe('invalid');
     expect((await c.req({ t: 'getMeta', format: 'commander', period: 'bogus' })).code).toBe('invalid');

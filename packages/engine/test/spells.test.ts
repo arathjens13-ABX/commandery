@@ -13,7 +13,7 @@ describe('stack', () => {
     advanceTo(g, 'main1');
     castSpell(g, 'Grizzly Bears');
     expect(g.g.s.stack.length).toBe(1);
-    pass(g); // active player passes; opponent gets priority
+    pass(g);
     expect(pend(g).player).toBe(opp);
     castSpell(g, 'Counterspell', { obj: g.g.s.stack[0].id });
     expect(g.g.s.stack.length).toBe(2);
@@ -39,7 +39,7 @@ describe('stack', () => {
     resolveStack(g);
     expect(namesIn(g, 'exile', opp)).toContain('Grizzly Bears');
     expect(namesIn(g, 'graveyard', me)).toContain('Lightning Bolt');
-    expect(life(g, opp)).toBe(oppLife + 2); // swords: controller gains life equal to power
+    expect(life(g, opp)).toBe(oppLife + 2);
     expect(g.log(null).some((l) => /fizzle|countered on resolution|illegal target/i.test(l.text))).toBe(true);
   });
 
@@ -98,7 +98,7 @@ describe('triggers and effects', () => {
     resolveStack(g, (p) => (p.decision.kind === 'chooseOption' ? { kind: 'options', ids: [p.decision.options[0].id] } : undefined));
     expect(namesIn(g, 'graveyard', opp)).toContain('Test Dies Draw');
     expect(g.g.s.lists[opp].hand.length).toBe(hand0 + 1);
-    // Blood Artist: whenever a creature dies, target player loses 1 life and you gain 1
+    // Blood Artist
     expect(life(g, me)).toBeLessThanOrEqual(l0);
   });
 
@@ -124,7 +124,6 @@ describe('triggers and effects', () => {
           return { kind: 'cards', cards: [f, m] };
         }
         if (d.max === 1 && d.from.length === 2) {
-          // second decision: which one goes to the battlefield
           expect([...d.from].sort()).toEqual([...searched].sort());
           return { kind: 'cards', cards: [searched[1]] };
         }
@@ -137,7 +136,7 @@ describe('triggers and effects', () => {
     const onBf = objs(g, 'battlefield', me).map((id) => g.g.s.objects[id]).filter((o) => nameOf(g, o.id) === 'Mountain');
     expect(onBf.length).toBe(1);
     expect(onBf[0].tapped).toBe(true);
-    expect(g.g.s.lists[me].hand.length).toBe(hand0 + 1); // hand0 was measured with Cultivate already on the stack
+    expect(g.g.s.lists[me].hand.length).toBe(hand0 + 1);
     expect(namesIn(g, 'hand', me)).toContain('Forest');
   });
 
@@ -147,7 +146,6 @@ describe('triggers and effects', () => {
     const a = put(g, me, 'Test Legend');
     advanceTo(g, 'main1');
     const b = put(g, me, 'Test Legend');
-    // state-based actions run at the next checkpoint: pass priority to trigger one
     let asked = false;
     drive(g, (p) => {
       if (p.decision.kind === 'chooseCards') { asked = true; return { kind: 'cards', cards: [b] }; }
@@ -170,7 +168,7 @@ describe('more effects', () => {
     const bear = put(g, opp, 'Grizzly Bears');
     advanceTo(g, 'main1');
     choose(g, (a) => a.type === 'activate' && a.card === fighter);
-    if (pend(g).decision.kind === 'chooseTargets') targetObj(g, bear); // a single legal target is chosen automatically
+    if (pend(g).decision.kind === 'chooseTargets') targetObj(g, bear);
     resolveStack(g);
     expect(namesIn(g, 'graveyard', opp)).toContain('Grizzly Bears');
     expect(g.g.s.objects[fighter].damage).toBe(2);

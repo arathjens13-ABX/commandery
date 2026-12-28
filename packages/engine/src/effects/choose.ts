@@ -1,9 +1,8 @@
 import { playerStaticNum } from '../statics/continuous.js';
-// Choice effects: ChooseCard, ChoosePlayer, ChooseType, ChooseColor, ChooseNumber, GenericChoice.
+// Choice effects
 import { chars } from '../characteristics.js';
 import { announceType, pickType } from '../chosenType.js';
 import { pickAsk, type PickKind } from '../pickAsk.js';
-// Choices are stored on the source object (`source.chosen`), as Forge's ChosenCard / ChosenPlayer / ChosenType / ChosenColor / ChosenNumber.
 import type { Color, PlayerId } from '@commandery/shared';
 import { registerEffect, getEffect } from '../registry.js';
 import type { Ctx } from '../registry.js';
@@ -31,15 +30,13 @@ registerEffect('ChooseCard', {
     const p = ab.params;
     if ((p.ChooseEach || p.EachBasicType === 'True') && ctx.source) ctx.source.chosen.cards = [];
     const max = p.Amount === 'Max' ? 999 : p.Amount !== undefined ? evalNum(ctx, p.Amount) : 1;
-    // several cards without Remember/Imprint: kept as the source's chosen cards (Defined ChosenCard / Card.ChosenCard read them)
-    // the source left to pay the cost (Urza's Sylex, Mirror of Fate): what is chosen is kept on the card as it last existed
+    // Urza's Sylex, Mirror of Fate
     if (!ctx.source && ctx.sourceLki?.obj) ctx.source = structuredClone(ctx.sourceLki.obj);
     if (max > 1 && p.RememberChosen !== 'True' && p.ImprintChosen !== 'True' && !ctx.source) throw new EngineUnsupported('ChooseCard of several cards without Remember/Imprint');
     const zones = (p.ChoiceZone ?? 'Battlefield').toLowerCase().split(',').map((z) => z.trim());
     if (p.IncludeSpellsOnStack === 'True') zones.push('stack');
-    // secret choices are announced only once everyone has chosen
     const reveals: string[] = [];
-    // "Starting with you / the next opponent in turn order, each player chooses ..." (Druid of Purification, Sadistic Shell Game)
+    // Druid of Purification, Sadistic Shell Game
     let order = choosers(ctx, p.Defined);
     if (p.StartingWith) {
       const all = g.apnap(p.StartingWith === 'Opponent' ? g.nextPlayer(ctx.controller) : ctx.controller);
@@ -54,15 +51,13 @@ registerEffect('ChooseCard', {
       if (p.DefinedCards) pool = resolveDefined(ctx, p.DefinedCards).objects.filter((o) => g.obj(o.id));
       else pool = zones.flatMap((z) => (z === 'battlefield' ? g.inZone('battlefield') : g.inZone(z as GameObject['zone'])));
       if (p.Choices) pool = pool.filter((o) => matchesFilter(fc, p.Choices, o));
-      // "ControlledByPlayer$ Chooser": each chooser picks among their own cards; otherwise among the named players' cards
       if (p.ControlledByPlayer) {
-        // Left / Right: the neighbour of whoever is choosing (Grenzo's Rebuttal)
+        // Left / Right: Grenzo's Rebuttal
         const ring = g.apnap(who);
         const owners = p.ControlledByPlayer === 'Chooser' ? [who] : p.ControlledByPlayer === 'Left' ? [ring[1] ?? who] : p.ControlledByPlayer === 'Right' ? [ring[ring.length - 1]] : resolveDefined(ctx, p.ControlledByPlayer).players;
         pool = pool.filter((o) => owners.includes(o.zone === 'battlefield' || o.zone === 'stack' ? o.controller : o.owner));
       }
-      // "ChooseEach$ Artifact & Creature & Enchantment & Planeswalker" (Cataclysm-style): one card of each type, if any
-      // "a land of each basic land type" (Global Ruin, Sundering Titan): one dual land may answer for two types
+      // Global Ruin, Sundering Titan
       const each = p.EachBasicType === 'True' ? 'Plains & Island & Swamp & Mountain & Forest' : p.ChooseEach;
       if (each) {
         const types = each.split('&').map((x) => x.trim()).filter(Boolean);
@@ -77,7 +72,7 @@ registerEffect('ChooseCard', {
         if (p.ImprintChosen === 'True') for (const o of picked) if (!ctx.imprinted.includes(o.id)) ctx.imprinted.push(o.id);
         continue;
       }
-      // "For each different power among creatures, choose a creature with that power" (Celestial Judgment)
+      // Celestial Judgment
       if (p.EachDifferentPower === 'True') {
         const powers = new Set(pool.map((o) => chars(g, o).power ?? 0)).size;
         const picked = yield* chooseCards(ctx, who, pool, powers, powers, `${ctx.sourceName}: choose a creature of each power to keep`, 'other', distinctRule(g, pool, 'power'));
@@ -85,7 +80,7 @@ registerEffect('ChooseCard', {
         if (ctx.source) ctx.source.chosen.cards = picked.map((o) => o.id);
         continue;
       }
-      // "any number of creatures they control with total power 4 or less" (Slaughter the Strong)
+      // Slaughter the Strong
       if (p.WithTotalPower !== undefined) {
         const cap = evalNum(ctx, p.WithTotalPower);
         const mine = pool.filter((o) => o.controller === who && chars(g, o).types.includes('creature'));
@@ -99,12 +94,12 @@ registerEffect('ChooseCard', {
       const min = Math.min(p.MinAmount !== undefined ? evalNum(ctx, p.MinAmount) : minDefault, pool.length);
       if (!pool.length) continue;
       let chosen: GameObject[];
-      // "any number of creatures with different powers" (Sigarda's Vanguard)
+      // Sigarda's Vanguard
       const differ = p.WithDifferentPowers === 'True' ? 'power' : p.WithDifferentManaValues === 'True' ? 'mana value' : undefined;
       if (p.AtRandom === 'True') {
         chosen = g.shuffleArr([...pool]).slice(0, Math.min(max, pool.length));
       } else if (p.ControlAndNot === 'True') {
-        // "a creature they control and a creature they don't control" (Call to the Void)
+        // Call to the Void
         chosen = yield* chooseCards(ctx, who, pool, 2, 2, `${ctx.sourceName}: secretly choose a creature you control and one you don't`, 'other', slotsRule(pool, ['you control', "you don't control"], (o, i) => (o.controller === who) === (i === 0)));
       } else chosen = yield* chooseCards(ctx, who, pool, min, Math.min(max, pool.length), (p.ChoiceTitle ?? `${ctx.sourceName}: choose a card`) + (p.ChoiceTitleAppend === 'ChosenType' && ctx.source?.chosen.type ? ` (${ctx.source.chosen.type})` : ''), 'other', differ ? distinctRule(g, pool, differ) : undefined);
       if (!chosen.length) continue;
@@ -113,11 +108,11 @@ registerEffect('ChooseCard', {
       if (ctx.source && max === 1) ctx.source.chosen.card = chosen[0].id;
       if (ctx.source && max > 1 && !several) ctx.source.chosen.cards = chosen.map((o) => o.id);
       if (ctx.source && several) ctx.source.chosen.cards = [...(ctx.source.chosen.cards ?? []), ...chosen.map((o) => o.id)];
-      // ForgetOtherRemembered$: only what is chosen now stays remembered
+      // ForgetOtherRemembered$
       if (p.ForgetOtherRemembered === 'True') ctx.remembered.length = 0;
       if (p.RememberChosen === 'True') for (const o of chosen) if (!ctx.remembered.includes(o.id)) ctx.remembered.push(o.id);
       if (p.ImprintChosen === 'True') for (const o of chosen) if (!ctx.imprinted.includes(o.id)) ctx.imprinted.push(o.id);
-      // ForgetChosen$ True (The Mimeoplasm): the chosen card is no longer remembered
+      // The Mimeoplasm
       if (p.ForgetChosen === 'True') for (const o of chosen) { const i = ctx.remembered.indexOf(o.id); if (i >= 0) ctx.remembered.splice(i, 1); }
     }
     for (const line of reveals) g.log(line);
@@ -129,13 +124,12 @@ registerEffect('ChoosePlayer', {
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;
-    // "choose an opponent ... If you can't, tap it" (Territorial Hellkite)
+    // Territorial Hellkite
     const branch = function* (name: string | undefined) { const sub = svarAbility(ctx.svars, name); if (sub) yield* runChain(ctx, sub, name!, ctx.targets); };
     for (const who of choosers(ctx, p.Defined)) {
       const fc = filterCtxOf(ctx);
-      // "choose target player and another target player" (Cruel Entertainment): pick among this ability's own targets
+      // Cruel Entertainment
       const cands = g.alivePlayers().map((x) => x.id).filter((id) => !p.Choices || (p.Choices === 'ThisTargetedPlayer' ? ctx.targets.some((t) => t.kind === 'player' && t.id === id)
-        // "choose two players": the second is anyone but the first
         : p.Choices === 'NonChosenPlayer' ? id !== ctx.source?.chosen.player : matchesFilter({ ...fc, controller: ctx.controller }, p.Choices, id)));
       if (!cands.length) { yield* branch(p.CantChooseSubAbility); continue; }
       let pick: PlayerId;
@@ -165,8 +159,7 @@ export function subtypeLists(ctx: Ctx) {
   let r = typeCache.get(db);
   if (!r) {
     const sets = { creature: new Set<string>(), land: new Set<string>(), artifact: new Set<string>(), enchantment: new Set<string>(), planeswalker: new Set<string>() };
-    // Dryad Arbor is a Forest and a Dryad, a creature can be a Saga or Equipment as well: a type is a creature type only if no card that is
-    // neither a creature nor kindred has it, and those cards alone say what the land, artifact ... types are
+    // Dryad Arbor
     for (const c of db.byId.values()) for (const f of c.faces) {
       const kinds = f.types.cardTypes.map((t) => t.toLowerCase());
       const creature = kinds.some((k) => k === 'creature' || k === 'kindred' || k === 'tribal');
@@ -185,7 +178,6 @@ registerEffect('ChooseType', {
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;
-    // "note one of its creature types that hasn't been noted" (Volo's Journal): remembered on the permanent, one more each time
     if (p.TypesFromDefined && p.Note === 'True' && p.Type === 'Creature') {
       const src = ctx.source;
       if (!src) return;
@@ -203,7 +195,7 @@ registerEffect('ChooseType', {
       g.touch();
       return;
     }
-    // "note the most prevalent creature type in their library" (Banescale Serpent, Favored Enemy): ties are the chooser's pick
+    // Banescale Serpent, Favored Enemy
     if (p.MostPrevalentInDefinedZone && p.Note === 'True' && p.Type === 'Creature') {
       const src = ctx.source;
       const m = /^(\w+?)_(\w+)$/.exec(p.MostPrevalentInDefinedZone);
@@ -245,7 +237,7 @@ registerEffect('ChooseType', {
       default: throw new EngineUnsupported(`ChooseType ${p.Type}`);
     }
     if (p.InvalidTypes) { const bad = p.InvalidTypes.split(',').map((x) => x.trim()); options = options.filter((o) => !bad.includes(o)); }
-    // "note a creature type that hasn't been noted" (Long List of the Ents)
+    // Long List of the Ents
     if (p.ChooseNoted === 'True') { const noted = ctx.source?.chosen.noted ?? []; options = options.filter((o) => !noted.includes(o)); }
     for (const who of choosers(ctx, p.Defined)) {
       let pick: string;
@@ -267,7 +259,7 @@ registerEffect('ChooseColor', {
     if (p.TwoColors === 'True') {
       const names2: Record<string, string> = { W: 'White', U: 'Blue', B: 'Black', R: 'Red', G: 'Green' };
       const who = choosers(ctx, p.Defined)[0] ?? ctx.controller;
-      // "up to two colors from among cards in your hand" (Desert Cenote)
+      // Desert Cenote
       let from = Object.keys(names2) as Color[];
       if (p.ColorsFrom) {
         const fc = filterCtxOf(ctx); fc.controller = who as PlayerId;
@@ -287,7 +279,7 @@ registerEffect('ChooseColor', {
       return;
     }
     if (p.OrColors === 'True' && !p.UpTo && !p.ExcludeColorsFrom) {
-      // "the color or colors of your choice" (Dream Coat, Prismatic Lace): one or more
+      // Dream Coat, Prismatic Lace
       const names3: Record<string, string> = { W: 'White', U: 'Blue', B: 'Black', R: 'Red', G: 'Green' };
       const who = choosers(ctx, p.Defined)[0] ?? ctx.controller;
       const resp = yield { kind: 'chooseOption', purpose: 'other', player: who, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: choose one or more colors`, options: Object.keys(names3).map((c) => ({ id: c, label: names3[c] })), min: 1, max: 5, cancellable: false, aux: pickAsk(ctx, ab, 'color') };
@@ -315,8 +307,7 @@ registerEffect('ChooseColor', {
   },
 });
 
-/** "Secretly choose a number that hasn't been chosen. If you do, an opponent guesses" (The Toymaker's Trap). Numbers already used stay
- *  on the permanent (chosen.noted). */
+/** The Toymaker's Trap */
 function* guessNumber(ctx: Ctx, p: Record<string, string>): import('../util.js').Gen<void> {
   const g = ctx.g;
   const src = ctx.source;
@@ -356,7 +347,6 @@ registerEffect('ChooseNumber', {
     const p = ab.params;
     if (p.Guesser) { yield* guessNumber(ctx, p); return; }
     const min = p.Min !== undefined ? evalNum(ctx, p.Min) : 0;
-    // "pay any amount of mana" / "choose a number 0 or greater": open-ended (an unless cost checks what can be paid)
     const max = p.Max !== undefined ? evalNum(ctx, p.Max) : p.ChooseAnyNumber === 'True' || p.Secretly === 'True' ? 99 : 20;
     const secret = p.Secretly === 'True';
     const picks: { who: PlayerId; n: number }[] = [];
@@ -372,9 +362,9 @@ registerEffect('ChooseNumber', {
       if (!secret) g.log(`${g.pn(who)} chooses ${n}.`);
     }
     if (!secret || !picks.length) return;
-    // secret choices are revealed together once everyone has chosen ("KeepSecret": the number stays hidden, e.g. Ominous Lockbox)
+    // Ominous Lockbox
     if (p.KeepSecret !== 'True') for (const x of picks) g.log(`${g.pn(x.who)} chose ${x.n}.`);
-    // "If they match, ... Otherwise, ..." (Expert-Level Safe)
+    // Expert-Level Safe
     if (p.MatchedAbility || p.UnmatchedAbility) {
       const name = picks.every((x) => x.n === picks[0].n) ? p.MatchedAbility : p.UnmatchedAbility;
       const next = name ? svarAbility(ctx.svars, name) : undefined;
@@ -383,7 +373,7 @@ registerEffect('ChooseNumber', {
     }
     const hi = Math.max(...picks.map((x) => x.n));
     const lo = Math.min(...picks.map((x) => x.n));
-    // Wheel of Misfortune / Menacing Ogre: "each player with the highest number loses that much life"
+    // Wheel of Misfortune, Menacing Ogre
     if (ctx.source && (p.Highest || p.RememberHighest)) ctx.source.chosen.number = hi;
     const runFor = function* (svar: string | undefined, who: PlayerId[]) {
       if (!svar || !who.length) return;
@@ -396,7 +386,7 @@ registerEffect('ChooseNumber', {
         if (p.RememberHighest !== 'True' || svar !== p.Highest) for (const m of marks) { const i = ctx.remembered.lastIndexOf(m); if (i >= 0) ctx.remembered.splice(i, 1); }
       }
     };
-    // "each player loses life equal to the number they revealed" (Goblin Game)
+    // Goblin Game
     if (p.ChooseNumberSubAbility) for (const x of picks) {
       if (ctx.source) ctx.source.chosen.number = x.n;
       yield* runFor(p.ChooseNumberSubAbility, [x.who]);
@@ -416,12 +406,11 @@ registerEffect('GenericChoice', {
     if (p.NumRandomChoices || p.Pawprint) throw new EngineUnsupported('GenericChoice variant');
     const names = (p.Choices ?? '').split(',').map((x) => x.trim()).filter(Boolean);
     const abs = names.map((n) => ({ name: n, ab: svarAbility(ctx.svars, n) }));
-    // "target opponent chooses" asks the target; "choose one for target creature" (Crystal Spray, Nature's Blessing) asks you
+    // Crystal Spray, Nature's Blessing
     const whoList = /^(Player|Opponent)\b/.test(p.ValidTgts ?? '') ? ctx.targets.filter((t) => t.kind === 'player').map((t) => t.id) : choosers(ctx, p.Defined);
-    // The Valeyard: a villainous choice is faced again
+    // The Valeyard
     const times = (who: PlayerId) => (p.Villainous === 'True' ? 1 + playerStaticNum(g, who as PlayerId, 'AdditionalVillainousChoice') : 1);
     for (const who of whoList.flatMap((w) => Array<typeof w>(times(w as PlayerId)).fill(w))) {
-      // "choose Khans or Dragons": show the mode's rules text from the Oracle bullet ("• Khans — At the beginning of ...")
       const oracle = ctx.source ? (() => { try { return g.face(ctx.source!).oracle ?? ''; } catch { return ''; } })() : '';
       const bullet = (name: string) => p.SetChosenMode === 'True' ? new RegExp(`•\\s*${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*[—-]\\s*([^\\n]+)`).exec(oracle)?.[1] : undefined;
       const labelOf = (e: { name: string; ab?: ReturnType<typeof svarAbility> }) => {
@@ -449,8 +438,7 @@ registerEffect('GenericChoice', {
   },
 });
 
-// "Choose a source" (Circle of Protection, Healing Salve-style prevention, Deflecting Palm): any object that could deal
-// damage — a permanent, a spell on the stack, or a card in a graveyard / exile / command zone (an emblem).
+// Deflecting Palm
 registerEffect('ChooseSource', {
   handledParams: ['Choices', 'ChoiceTitle', 'RememberChosen', 'AILogic'],
   *resolve(ctx, ab) {
@@ -459,9 +447,7 @@ registerEffect('ChooseSource', {
     const fc = filterCtxOf(ctx);
     fc.controller = ctx.controller;
     const zones: GameObject['zone'][] = ['battlefield', 'stack', 'graveyard', 'exile'];
-    // emblems aren't objects here, so "Emblem" choices have nothing to offer
     const specs = (p.Choices ?? 'Card').split(',').map((x) => x.trim()).filter((sp) => !/^Emblem/.test(sp));
-    // permanents and spells first: those are the sources that usually matter
     const pool = zones.flatMap((z) => g.inZone(z)).filter((o) => specs.some((sp) => matchesFilter(fc, sp, o)));
     if (!pool.length) return;
     const chosen = pool.length === 1 ? pool : yield* chooseCards(ctx, ctx.controller, pool, 1, 1, p.ChoiceTitle ?? `${ctx.sourceName}: choose a source`);
@@ -473,7 +459,6 @@ registerEffect('ChooseSource', {
   },
 });
 
-// Villainous choice (Doctor Who): each defined player picks one of two outcomes; the chooser is Remembered while it resolves
 registerEffect('VillainousChoice', {
   handledParams: ['Choices', 'Defined'],
   *resolve(ctx, ab) {
@@ -482,7 +467,7 @@ registerEffect('VillainousChoice', {
   },
 });
 
-// "Choose odd or even." (Extinction Event): kept on the source for "cmcChosenEvenOdd" filters
+// Extinction Event
 registerEffect('ChooseEvenOdd', {
   handledParams: ['Defined'],
   *resolve(ctx) {

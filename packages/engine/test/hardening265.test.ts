@@ -1,5 +1,3 @@
-// Batch 265: "instead" effects, counters removed as a cost of an effect, card settings the engine used to skip, and
-// "reveal cards until you reveal ...", played through real turns (test/play.ts).
 import { describe, it, expect } from 'vitest';
 import { Play } from './play.js';
 

@@ -1,7 +1,4 @@
-// Dungeons (309), venture into the dungeon (701.49) and the initiative (725).
-// A dungeon is a token-like object in its owner's command zone; `chosen.room` is the SVar name of the room its venture marker is on.
-// Entering a room puts that room's ability on the stack (a triggered ability whose source is the dungeon). When the marker is on the
-// last room and that room's ability has left the stack, the dungeon is completed and removed (704.5t).
+// CR 701.49, 704.5t
 import type { PlayerId } from '@commandery/shared';
 import type { G } from './core.js';
 import type { GameObject } from './state.js';
@@ -41,7 +38,7 @@ function nextRooms(o: GameObject, room: string): string[] {
   return nr ? nr.split(',').map((x) => x.trim()).filter(Boolean) : [];
 }
 
-/** 701.49: venture into the dungeon (or into Undercity when `undercity`). */
+/** CR 701.49 */
 export function* venture(g: G, player: PlayerId, undercity = false): Gen<void> {
   if (g.player(player).status !== 'playing') return;
   if (queryStatic(g, 'CantVenture', player)) { g.log(`${g.pn(player)} can't venture into the dungeon again this turn.`); return; }
@@ -49,7 +46,6 @@ export function* venture(g: G, player: PlayerId, undercity = false): Gen<void> {
   let d = dungeonOf(g, player);
   let room: string | undefined;
   if (d && !nextRooms(d, d.chosen.room ?? '').length) {
-    // marker already on the last room (its ability still pending): complete it now, then start a new one
     completeDungeon(g, d);
     d = undefined;
   }
@@ -108,7 +104,7 @@ function completeDungeon(g: G, d: GameObject): void {
   emit(g, { type: 'DungeonCompleted', player: d.owner, extra: { name: g.nameOf(d) } });
 }
 
-/** 704.5t: a dungeon whose marker is on its last room, with no room ability from it pending or on the stack, is completed. */
+/** CR 704.5t */
 export function dungeonSBA(g: G): boolean {
   let changed = false;
   for (const pl of g.s.players) {
@@ -121,7 +117,6 @@ export function dungeonSBA(g: G): boolean {
   return changed;
 }
 
-/** 725: take the initiative (venture into Undercity). */
 export function* takeInitiative(g: G, player: PlayerId): Gen<void> {
   if (g.player(player).status !== 'playing') return;
   const had = g.s.initiative === player;

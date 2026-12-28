@@ -1,6 +1,5 @@
 import { takeInitiative } from './dungeon.js';
-// State-mutating primitives: zone changes (rule 400.7 new object ids, LKI, commander replacement 903.9b), tokens,
-// counters, damage, life, drawing. Everything that can ask a player something is a generator.
+// CR 400.7, 903.9b
 import type { PlayerId, ObjectId, ZoneName, TargetRef, CardFace, ScriptAbility } from '@commandery/shared';
 import type { G } from './core.js';
 import { speedOnLifeLoss } from './speed.js';
@@ -19,33 +18,24 @@ import { keywordName, keywordArg } from './registry.js';
 import { queryStatic, staticAmount } from './statics.js';
 
 export interface MoveOpts {
-  /** a card its owner found while searching their library (Opposition Agent) */
+  /** Opposition Agent */
   foundSearching?: boolean;
-  /** the discard is a cycling cost (Abandoned Sarcophagus: "if it wasn't cycled") */
+  /** Abandoned Sarcophagus */
   cycling?: boolean;
-  /** For library: 'top' (default) | 'bottom'. */
+  /** For library */
   position?: 'top' | 'bottom';
   tapped?: boolean;
   faceDown?: boolean;
-  /** New controller on the battlefield (default: owner). */
   controller?: PlayerId;
-  /** Counters to put on it as it enters. */
   counters?: Record<string, number>;
-  /** Face index to enter as (MDFC / transform). */
   faceIndex?: number;
-  /** Don't ask the commander replacement question (e.g. forced). */
   noCommanderReplacement?: boolean;
-  /** Info stored on the object as it enters (cast info). */
   cast?: GameObject['cast'];
-  /** Cause: 'destroy' | 'sacrifice' | 'discard' | 'draw' | 'mill' | 'state' ... (events use it). */
+  /** Cause */
   cause?: string;
-  /** discarded / sacrificed / moved to pay a cost, not by what a spell or ability does */
   asCost?: boolean;
-  /** Skip replacement effects entirely (used by manual tools & internal setup). */
   raw?: boolean;
-  /** Attach to this object when entering (auras). */
   attachTo?: ObjectId;
-  /** The effect attaches it itself right after it enters, so nobody is asked what an Aura enchants. */
   attachLater?: boolean;
   /** Owner's whose zone for exile/etc. */
   zoneOwner?: PlayerId;
@@ -71,12 +61,11 @@ function removeFromZone(g: G, o: GameObject): void {
   }
 }
 
-/** 701.3 "becomes unattached": say so for Grafted Exoskeleton and friends. ev.card is what it came off. */
+/** CR 701.3: Grafted Exoskeleton */
 export function unattached(g: G, att: GameObject, from: ObjectId): void {
   emit(g, { type: 'Unattached', card: from, extra: { attachment: att.id } });
 }
 
-/** Detach everything attached to `o` (they stay on the battlefield; SBA cleans up auras). */
 function unattachAll(g: G, id: ObjectId): void {
   for (const x of Object.values(g.s.objects)) if (x.attachedTo === id) { if (x.zone === 'battlefield') unattached(g, x, id); x.attachedTo = undefined; x.lastAttachedTo = id; }
 }
@@ -92,7 +81,6 @@ export function newObject(g: G, base: Partial<GameObject> & Pick<GameObject, 'ow
   return o;
 }
 
-/** Make a brand-new card object in a zone (game setup / manual tools). No events. */
 export function createCardObject(g: G, cardId: string, owner: PlayerId, zone: ZoneName, opts: { faceIndex?: number } = {}): GameObject {
   const o = newObject(g, { owner, zone, cardId, faceIndex: opts.faceIndex ?? 0 });
   if (zone === 'battlefield') g.s.battlefield.push(o.id);
@@ -101,42 +89,37 @@ export function createCardObject(g: G, cardId: string, owner: PlayerId, zone: Zo
   return o;
 }
 
-/**
- * Move an object between zones. The object gets a NEW id (400.7); returns the new object (or null if the move was
- * prevented, or the object was a token that ceased to exist). Fires ChangesZone.
- */
+/** CR 400.7 */
 export function* moveObject(g: G, id: ObjectId, to: ZoneName, opts: MoveOpts = {}): Gen<GameObject | null> {
   const old = g.obj(id);
   if (!old) return null;
   const from = old.zone;
-  // a player who left the game gets nothing back (cards returned by a leaving host, effects resolving late)
   if (to === 'battlefield' && from !== 'battlefield' && g.player(old.owner).status !== 'playing') return null;
   const oldChars = chars(g, old);
   const lki = g.saveLki(old, structuredClone(oldChars), from);
   let dest: ZoneName = to;
-  // 702.84a: an unearthed permanent that would leave the battlefield is exiled instead
+  // CR 702.84a
   if (old.unearthed && from === 'battlefield' && dest !== 'exile') dest = 'exile';
-  // "If that creature would die this turn, exile it instead" (Disintegrate, Anger of the Gods): effects/util markExileIfDies
+  // Disintegrate, Anger of the Gods
   if (from === 'battlefield' && dest === 'graveyard' && old.special?.exileIfDiesTurn === g.s.turn) dest = 'exile';
   if (old.special?.exileOnLeave && from === 'battlefield' && dest !== 'exile') dest = 'exile';
-  // finality counter (Aetherdrift/Duskmourn): a creature with one that would die is exiled instead
   if (from === 'battlefield' && dest === 'graveyard' && (old.counters['FINALITY'] ?? 0) > 0 && oldChars.types.includes('creature')) dest = 'exile';
-  // Disturb (702.146b): a permanent or spell cast with disturb is exiled instead of going to a graveyard
+  // CR 702.146b
   if (old.cast?.alt === 'disturb' && (from === 'battlefield' || from === 'stack') && dest === 'graveyard') dest = 'exile';
-  // Madness (702.35a): a discarded card with madness is exiled instead (the cast offer is a trigger, see keywords/synth.ts)
+  // CR 702.35a
   const madness = from === 'hand' && dest === 'graveyard' && (opts.cause === 'discard') && oldChars.keywords.some((k) => /^Madness\b/.test(k));
   if (madness) dest = 'exile';
   let ev: GameEvent = { type: 'Moved', card: old.id, from, to: dest, player: old.controller, extra: { opts, tapped: opts.tapped, counters: { ...(opts.counters ?? {}) } } };
   if (!opts.raw) {
     const r = yield* applyReplacements(g, ev);
     if (r.prevented) return null;
-    // "... If you don't, put it into its owner's graveyard" (Mox Diamond): the replacement already moved the card
+    // Mox Diamond
     if (!g.s.objects[old.id]) return null;
     ev = r.ev;
     dest = ev.to ?? dest;
   }
   const after = ev.extra?.after as AfterMove | undefined;
-  // 903.9b: commander that would be put into hand or library may go to the command zone instead
+  // CR 903.9b
   if (old.commanderKey && (dest === 'hand' || dest === 'library') && !opts.noCommanderReplacement && !opts.raw && from !== 'command') {
     const cn = g.face(old).name;
     const resp = yield {
@@ -146,12 +129,10 @@ export function* moveObject(g: G, id: ObjectId, to: ZoneName, opts: MoveOpts = {
     };
     if (resp.kind === 'options' && resp.ids[0] === 'yes') dest = 'command';
   }
-  // Oathbreaker 906.12: a signature spell that would go anywhere but the stack goes to the command zone, whatever else says otherwise
   if (old.signatureKey && dest !== 'stack') dest = 'command';
-  // an Equipment that leaves the battlefield stops being attached first, while it can still see that happen
   if (from === 'battlefield' && dest !== 'battlefield' && old.attachedTo !== undefined && g.s.objects[old.attachedTo]) unattached(g, old, old.attachedTo as ObjectId);
   const evx = (ev.extra ?? {}) as { tapped?: boolean; counters?: Record<string, number>; faceDown?: boolean; shuffleIn?: boolean; remember?: string[]; exiledWith?: ObjectId; prepared?: boolean; imprint?: string[] };
-  // read off the permanent as it would exist on the battlefield (614.12), so Rhythm of the Wild's granted riot counts
+  // CR 614.12: Rhythm of the Wild
   let riotHaste = 0;
   if (dest === 'battlefield' && from !== 'battlefield' && !opts.raw && !opts.faceDown) {
     const ctl = opts.controller ?? (from === 'stack' ? old.controller : old.owner);
@@ -159,8 +140,7 @@ export function* moveObject(g: G, id: ObjectId, to: ZoneName, opts: MoveOpts = {
     riotHaste = yield* riotChoices(g, old, ctl, enteringChars(g, old, ctl).keywords, evx);
     if (!old.faceDown) yield* enteringLoyalty(g, old, ctl, evx);
   }
-  // 303.4f: an Aura put onto the battlefield without being cast: its controller chooses what it enchants; 303.4g: with nothing to enchant it stays put.
-  // An Aura spell brings its target along, but Copy Enchantment only becomes an Aura as it enters
+  // CR 303.4f, 303.4g: Copy Enchantment
   let attachTo = opts.attachTo;
   if (dest === 'battlefield' && from !== 'battlefield' && !(from === 'stack' && oldChars.subtypes.includes('Aura')) && !opts.raw && !opts.faceDown && !opts.attachLater && !attachTo) {
     const ctl = opts.controller ?? old.owner;
@@ -184,7 +164,6 @@ export function* moveObject(g: G, id: ObjectId, to: ZoneName, opts: MoveOpts = {
     g.log(`${g.r(moved)} is exiled with madness.`);
     emit(g, { type: 'MadnessExiled', card: moved.id, player: moved.owner });
   }
-  // "exile ... until CARDNAME leaves the battlefield" (Duration$ UntilHostLeavesPlay): when the host leaves, what it holds comes back
   if (moved && from === 'battlefield' && dest !== 'battlefield' && old.special?.holds) {
     if (moved.special) delete moved.special.holds;
     for (const ent of String(old.special.holds).split(',')) {
@@ -192,7 +171,7 @@ export function* moveObject(g: G, id: ObjectId, to: ZoneName, opts: MoveOpts = {
       const h = g.s.objects[hid];
       if (!h || h.zone !== 'exile') continue;
       const back = yield* moveObject(g, hid as ObjectId, (origin || 'battlefield') as ZoneName, {});
-      // "when an exiled card enters under your control this way, put two +1/+1 counters on it" (Lagrella)
+      // Lagrella, the Magpie
       const [kind, n] = String(old.special.returnCounters ?? '').split(':');
       if (kind && back?.zone === 'battlefield' && back.controller === old.controller) addCounters(g, { kind: 'object', id: back.id }, kind, Number(n));
     }
@@ -203,7 +182,7 @@ export function* moveObject(g: G, id: ObjectId, to: ZoneName, opts: MoveOpts = {
 }
 
 type Entering = { tapped?: boolean; prepared?: boolean; counters?: Record<string, number> };
-/** Riot (702.136): "You may have this permanent enter with an additional +1/+1 counter. If you don't, it gains haste." Returns how often haste was picked. */
+/** CR 702.136 */
 function* riotChoices(g: G, o: GameObject, ctl: PlayerId, keywords: string[], x: Entering): Gen<number> {
   let haste = 0;
   for (const _riot of keywords.filter((k) => /^riot$/i.test(k.trim()))) {
@@ -221,18 +200,17 @@ function giveRiotHaste(g: G, o: GameObject): void {
   g.s.effects.push({ id: ++g.s.nextMisc, ts: g.ts(), turn: g.s.turn, controller: o.controller, source: o.id, duration: 'forever', objs: [o.id], mods: { addKeywords: ['Haste'] } });
   g.touch();
 }
-/** "Enters with N loyalty counters" is a counters-put event too: Doubling Season, Hardened Scales, Vorinclex (122.6, 614.1c). */
+/** CR 122.6, 614.1c: Doubling Season, Hardened Scales */
 function* enteringLoyalty(g: G, o: GameObject, ctl: PlayerId, x: Entering): Gen<void> {
   if (x.counters?.LOYALTY !== undefined) return;
   let printed = NaN;
-  try { printed = parseInt(g.face(o).loyalty ?? '', 10); } catch { /* faces without loyalty fall through to finishMove */ }
+  try { printed = parseInt(g.face(o).loyalty ?? '', 10); } catch {}
   if (!(printed > 0)) return;
   const rep = yield* applyReplacements(g, { type: 'AddCounter', target: { kind: 'object', id: o.id }, amount: printed, extra: { counter: 'LOYALTY', placer: ctl, entering: true } });
   x.counters = { ...(x.counters ?? {}), LOYALTY: rep.prevented ? 0 : rep.ev.amount ?? printed };
 }
 
-/** What an Aura that enters without being cast gets attached to, chosen by its controller (303.4f). Undefined for anything that isn't
- *  an Aura, null if there is nothing it could enchant. A curse is attached to a player, whose id is then the answer. */
+/** CR 303.4f */
 export function* chooseAuraHost(g: G, o: GameObject, controller: PlayerId, faceIndex = o.faceIndex): Gen<ObjectId | undefined | null> {
   const probe: GameObject = { ...o, id: `${o.id}~aura`, zone: 'battlefield', zoneOwner: controller, controller, faceIndex, faceDown: false, counters: {}, attachedTo: undefined };
   g.s.objects[probe.id] = probe;
@@ -261,7 +239,6 @@ export function* chooseAuraHost(g: G, o: GameObject, controller: PlayerId, faceI
   return (resp.kind === 'cards' && resp.cards[0]) || hosts[0].id;
 }
 
-/** "This creature enters prepared" (a copy of something without a prepare spell doesn't). */
 function entersPrepared(g: G, o: GameObject): void {
   const spell = prepareSpellOf(g, o);
   if (!spell) return;
@@ -270,8 +247,7 @@ function entersPrepared(g: G, o: GameObject): void {
   g.touch();
 }
 
-/** The characteristics an object would have as it enters the battlefield under `controller` (614.12): a probe copy is
- *  evaluated as if it were already there, so static abilities such as "creatures you control have riot" apply. */
+/** CR 614.12 */
 export function enteringChars(g: G, o: GameObject, controller: PlayerId): Chars {
   const probe: GameObject = { ...o, id: `${o.id}~etb`, zone: 'battlefield', zoneOwner: controller, controller, counters: {}, tapped: false, attachedTo: undefined };
   g.s.objects[probe.id] = probe;
@@ -296,10 +272,10 @@ function finishMove(g: G, old: GameObject, lki: LKI, from: ZoneName, dest: ZoneN
       for (const a of s.combat.attackers) a.blockedBy = a.blockedBy.filter((b) => b !== old.id);
     }
   }
-  // Mutate: the other cards of a merged permanent leave with it (702.140e)
+  // CR 702.140e
   const scattered: string[] = [];
   if (wasOnBattlefield && old.mergedParts?.length) scatterMerged(g, old, dest, (cardId, fi) => { scattered.push(createCardObject(g, cardId, old.owner, dest, { faceIndex: fi }).id); });
-  // tokens cease to exist outside the battlefield (111.7) -- we still report the event
+  // CR 111.7
   if (old.isToken && dest !== 'battlefield') {
     delete s.objects[old.id];
     g.touch();
@@ -309,7 +285,7 @@ function finishMove(g: G, old: GameObject, lki: LKI, from: ZoneName, dest: ZoneN
     return null;
   }
   const ts = g.ts();
-  // "Counters remain on NICKNAME as it moves to any zone other than a player's hand or library" (Skullbriar, Me, the Immortal)
+  // Skullbriar, the Walking Grave, Me, the Immortal
   const keepCounters = dest !== 'hand' && dest !== 'library' && Object.keys(old.counters).length > 0 && (lki?.obj ? chars(g, lki.obj) : g.face(old)).statics.some((st) => st.api === 'CountersRemain');
   const ownerZone = dest === 'battlefield' || dest === 'stack' ? (opts.controller ?? old.owner) : old.owner;
   const noo: GameObject = {
@@ -325,28 +301,24 @@ function finishMove(g: G, old: GameObject, lki: LKI, from: ZoneName, dest: ZoneN
     try {
       const f = g.face(noo);
       if (f.loyalty !== undefined && noo.counters['LOYALTY'] === undefined && !noo.faceDown) noo.counters['LOYALTY'] = parseInt(f.loyalty, 10) || 0;
-      // Compleated: "If life was paid for {P} in its cost, it enters with two fewer loyalty counters"
+      // Compleated
       if (noo.counters['LOYALTY'] !== undefined && noo.cast?.paid?.phyLife && f.keywords.some((k) => k === 'Compleated')) noo.counters['LOYALTY'] = Math.max(0, noo.counters['LOYALTY'] - 2);
       if (f.defense !== undefined && noo.counters['DEFENSE'] === undefined && !noo.faceDown) noo.counters['DEFENSE'] = parseInt(f.defense, 10) || 0;
     } catch { /* ignore */ }
   }
   if (dest === 'battlefield' && opts.attachTo) noo.attachedTo = opts.attachTo;
-  // the other cards of a merged permanent went along: "return that card" means all of them (728.3, mutate + flicker)
+  // CR 728.3
   if (scattered.length) (noo.special ??= {}).scattered = scattered.join(',');
-  // keep "cast" info for permanents that were spells
   s.objects[noo.id] = noo;
   delete s.objects[old.id];
-  // remap stack-item references and remembered lists
   for (const o of Object.values(s.objects)) {
     if (o.chosen.card === old.id) o.chosen.card = noo.id;
   }
-  // a revealed card stays known while its reveal window lasts (players saw where it went), unless it turns face down
   for (const r of s.revealed) {
     const i = r.cards.indexOf(old.id);
     if (i >= 0) { if (noo.faceDown) r.cards.splice(i, 1); else r.cards[i] = noo.id; }
   }
-  // a resolving permanent spell becomes the permanent: lasting effects given to the spell (Serra Paragon's granted trigger,
-  // "it gains ... " on cast) carry over to it
+  // Serra Paragon
   if (from === 'stack' && dest === 'battlefield') {
     for (const e of s.effects) if (e.duration === 'forever' && e.objs?.includes(old.id)) e.objs = e.objs.map((x) => (x === old.id ? noo.id : x));
   }
@@ -359,13 +331,12 @@ function finishMove(g: G, old: GameObject, lki: LKI, from: ZoneName, dest: ZoneN
     else arr.push(noo.id);
   }
   g.touch();
-  // "counters can't be put on creatures" (Solemnity) also stops the counters something would enter with (persist, undying)
+  // Solemnity
   if (dest === 'battlefield') for (const ct of Object.keys(noo.counters)) if (queryStatic(g, 'CantPutCounter', noo, { counter: ct })) { delete noo.counters[ct]; g.touch(); }
   recordMove(g, old, lki, from, dest, noo.id, opts.cause);
   if (noo.commanderKey && (dest === 'graveyard' || dest === 'exile')) s.cmdrZoneCheck.push(noo.id);
   const ev: GameEvent = { type: 'ChangesZone', card: noo.id, oldId: old.id, cardLki: lki, from, to: dest, player: old.controller, extra: { cause: opts.cause, byCtrl: g.resolvingCtrl, bySource: g.resolvingSource } };
   if (g.simul && from === 'battlefield') { g.simul.events.push(ev); g.simul.lkis.push(lki); } else emit(g, ev);
-  // "enters with N counters" counts as counters being put on it (Saga chapter I, Evolve-style counter triggers)
   if (dest === 'battlefield') for (const [ct, n] of Object.entries(noo.counters)) if (n > 0 && ct !== 'LOYALTY' && ct !== 'DEFENSE') emit(g, { type: 'CounterAdded', card: noo.id, amount: n, player: noo.controller, extra: { counter: ct, old: ct === 'LORE' && noo.cardId && g.face(noo).keywords.includes('Read ahead') ? n - 1 : 0, new: n, etb: true, placer: noo.controller } });
   return noo;
 }
@@ -377,10 +348,8 @@ function recordMove(g: G, old: GameObject, lki: LKI, from: ZoneName, to: ZoneNam
 }
 
 // ------------------------------------------------------------------------------------------------ tokens
-/** Safety valve: exponential token engines (Scute Swarm with six lands) would otherwise create thousands of permanents and stall the
- *  server for minutes. Past this many tokens a player controls, further tokens aren't created (logged once per turn). */
+/** Safety valve: Scute Swarm */
 export const TOKEN_CAP = 300;
-/** The picture a token copy of `o` shows. */
 function artOf(g: G, o: GameObject): TokenArt {
   if (o.copyFace) { // a Clone looks like what it became
     const name = o.copyFace.name;
@@ -390,7 +359,7 @@ function artOf(g: G, o: GameObject): TokenArt {
   if (o.token) return o.token.art ?? { script: o.token.script };
   return { cardId: o.cardId ?? undefined, faceIndex: o.faceIndex };
 }
-export function* createToken(g: G, face: CardFace, script: string, controller: PlayerId, opts: { tapped?: boolean; attacking?: TargetRef; counters?: Record<string, number>; owner?: PlayerId; /** the object this token is a copy of, for its art */ like?: GameObject } = {}): Gen<GameObject | null> {
+export function* createToken(g: G, face: CardFace, script: string, controller: PlayerId, opts: { tapped?: boolean; attacking?: TargetRef; counters?: Record<string, number>; owner?: PlayerId; like?: GameObject } = {}): Gen<GameObject | null> {
   if (g.s.battlefield.reduce((n, id) => n + (g.s.objects[id]?.isToken && g.s.objects[id].controller === controller ? 1 : 0), 0) >= TOKEN_CAP) {
     const key = `tokencap:${controller}`;
     if (g.s.turnInfo.tally?.[key] === undefined) {
@@ -399,10 +368,9 @@ export function* createToken(g: G, face: CardFace, script: string, controller: P
     }
     return null;
   }
-  // the token exists before it is on the battlefield, so "each other Angel you already control" doesn't count it
   const o = newObject(g, { owner: opts.owner ?? controller, controller, zoneOwner: controller, zone: 'battlefield', isToken: true, token: { script, face: structuredClone(face), ...(opts.like ? { art: artOf(g, opts.like) } : {}) }, tapped: !!opts.tapped, flags: { entering: true } });
   g.touch();
-  // tokens enter tapped or with counters like any other permanent (614.12): Giada, Blind Obedience, a copied Triskelion or Saga
+  // CR 614.12: Blind Obedience
   const r = yield* applyReplacements(g, { type: 'Moved', card: o.id, from: undefined, to: 'battlefield', player: controller, extra: { opts: { controller }, tapped: opts.tapped, counters: { ...(opts.counters ?? {}) } } });
   if (r.prevented) { delete g.s.objects[o.id]; g.touch(); return null; }
   const x = (r.ev.extra ?? {}) as Entering;
@@ -441,12 +409,11 @@ export function addCounters(g: G, target: TargetRef, type: string, n: number, pl
     const o = g.obj(target.id);
     if (!o) return 0;
     if (queryStatic(g, 'CantPutCounter', o, { counter: type })) return 0;
-    // "can't have more than seven dream counters on it" (Rasputin Dreamweaver)
+    // Rasputin Dreamweaver
     if (queryStatic(g, 'MaxCounter', o, { counter: type })) {
       n = Math.min(n, staticAmount(g, 'MaxCounter', o, { counter: type }) - (o.counters[type] ?? 0));
       if (n <= 0) return 0;
     }
-    // replacement effects (doublers) are applied by the AddCounter effect handler via applyCounterModifiers
     const before = o.counters[type] ?? 0;
     o.counters[type] = before + n;
     { const tl = (g.s.turnInfo.tally ??= {}); const k = `ctrOn:${o.id}:${type}:${placer ?? o.controller}`; tl[k] = (tl[k] ?? 0) + n; }
@@ -462,7 +429,7 @@ export function addCounters(g: G, target: TargetRef, type: string, n: number, pl
   emit(g, { type: 'CounterAdded', player: p.id, amount: n, extra: { counter: type, placer } });
   return n;
 }
-/** "Stun counters can't be removed from permanents your opponents control" (Fear of Sleep Paralysis): Event$ RemoveCounter | Layer$ CantHappen */
+/** Fear of Sleep Paralysis */
 function counterRemovalForbidden(g: G, o: GameObject, type: string): boolean {
   for (const id of g.s.battlefield) {
     const src = g.obj(id);
@@ -515,7 +482,7 @@ export function gainLife(g: G, player: PlayerId, n: number, source?: GameObject)
   emit(g, { type: 'LifeGained', player, amount: n, source: source?.id });
   return n;
 }
-/** gainLife, unless something else happens instead (Lich, Tainted Remedy). */
+/** Lich, Tainted Remedy */
 export function* gainLifeOrInstead(g: G, player: PlayerId, n: number, source?: GameObject): Gen<number> {
   if (n > 0 && g.player(player).status === 'playing' && !queryStatic(g, 'CantGainLife', player) && !queryStatic(g, 'CantChangeLife', player)
     && (yield* replaceWithAction(g, 'GainLife', player, n))) return 0;
@@ -559,11 +526,11 @@ export function hasProtectionFrom(g: G, target: GameObject, source: GameObject):
     if (m) spec = m[1].trim();
     else spec = keywordArg(k).split(':')[0];
     if (!spec) continue;
-    // "Protection from <player>" (Guardian Archon grants Player.PlayerUID_<id>): everything that player controls
+    // Guardian Archon
     const pm = /^Player\.PlayerUID_(.+)$/.exec(spec);
     if (pm) { if (source.controller === pm[1]) return true; continue; }
     if (spec === 'each color') { if (chars(g, source).colors.length) return true; continue; }
-    // "protection from each mana value among artifacts you control" (Rebbec)
+    // Rebbec, Architect of Ascension
     const each = /^EachCMCAmong:(.+)$/.exec(spec);
     if (each) {
       const mv = chars(g, source).cmc;
@@ -572,7 +539,6 @@ export function hasProtectionFrom(g: G, target: GameObject, source: GameObject):
       continue;
     }
     const fc = filterCtxFor(g, target.controller, target);
-    // "Protection from red" / "Protection from creatures" / "Protection from Card.Red" / everything
     const norm = /^[a-z ]+$/.test(spec) ? spec.split(/ and from |, | and /).map((x) => x.replace(/s$/, '').replace(/^from /, '')) : [spec];
     for (const part of norm) {
       if (part === 'everything' || part === 'all') return true;
@@ -588,16 +554,13 @@ export interface DamageResult {
   dealt: number;
 }
 
-/**
- * Deal damage from `source` to a target. Handles protection (702.16e), indestructible-irrelevant marking, infect/wither,
- * lifelink, deathtouch flag, commander damage (903.10a), and fires DamageDone.
- */
+/** CR 702.16e, 903.10a */
 export function* dealDamage(g: G, source: GameObject | null, target: TargetRef, amount: number, opts: { combat?: boolean; sourceLki?: LKI; noPrevention?: boolean } = {}): Gen<number> {
   if (amount <= 0) return 0;
   const srcChars: Chars | undefined = source ? chars(g, source) : opts.sourceLki?.chars;
   const srcObj = source ?? opts.sourceLki?.obj ?? null;
   let amt = amount;
-  // keyword prevention shields (Fog Bank, Wall of Vines-style "Prevent all [combat] damage that would be dealt to CARDNAME")
+  // Fog Bank
   if (!opts.noPrevention) {
     const kws = (c?: Chars) => c?.keywords ?? [];
     const tgtObj = target.kind === 'object' ? g.obj(target.id) : undefined;
@@ -610,23 +573,22 @@ export function* dealDamage(g: G, source: GameObject | null, target: TargetRef, 
   // Prevention / replacement of damage
   const ev: GameEvent = { type: 'DamageDone', source: srcObj?.id, target, amount: amt, isCombat: !!opts.combat, extra: opts.noPrevention ? { noPrevention: true } : {} };
   const r = yield* applyReplacements(g, ev);
-  // "whenever damage that would be dealt to you is prevented" (Selfless Squire): DamagePreventedOnce with the amount
+  // Selfless Squire
   const prevented = (n: number) => { if (n > 0) emit(g, { type: 'DamagePreventedOnce', source: srcObj?.id, target, amount: n, isCombat: !!opts.combat }); };
   if (r.prevented) { if (!r.ev.extra?.replaced) prevented(amt); return 0; }
   if ((r.ev.amount ?? amt) < amt && !(r.ev.target && (r.ev.target.kind !== target.kind || r.ev.target.id !== target.id))) prevented(amt - (r.ev.amount ?? amt));
   amt = r.ev.amount ?? amt;
   if (amt <= 0) return 0;
-  // redirection replacements ("that damage is dealt to ~ instead": Pariah, Palisade Giant)
+  // Pariah, Palisade Giant
   if (r.ev.target && (r.ev.target.kind !== target.kind || r.ev.target.id !== target.id)) target = r.ev.target;
   if (target.kind === 'object') {
     const t = g.obj(target.id);
     if (!t) return 0;
     const tc = chars(g, t);
     if (srcObj && !opts.noPrevention && hasProtectionFrom(g, t, srcObj)) return 0;
-    // shield counter: damage that would be dealt to it is prevented and a shield counter is removed instead
     if ((t.counters['SHIELD'] ?? 0) > 0) { removeCounters(g, { kind: 'object', id: t.id }, 'SHIELD', 1); g.log(`${g.r(t)}'s shield counter prevents ${amt} damage.`); return 0; }
     if (srcObj) { const dt = (g.s.turnInfo.damageTo ??= {}); (dt[t.id] ??= []).push(srcObj.id); }
-    // 120.4a excess damage: past lethal damage for a creature, past its loyalty or defense otherwise
+    // CR 120.4a
     {
       const lethal = tc.types.includes('creature') ? (srcChars && hasKeyword(srcChars, 'Deathtouch') ? 1 : Math.max(0, (tc.toughness ?? 0) - t.damage))
         : tc.types.includes('planeswalker') ? t.counters['LOYALTY'] ?? 0 : tc.types.includes('battle') ? t.counters['DEFENSE'] ?? 0 : amt;
@@ -641,7 +603,7 @@ export function* dealDamage(g: G, source: GameObject | null, target: TargetRef, 
     }
     if (tc.types.includes('creature')) {
       const infect = srcChars && hasKeyword(srcChars, 'Infect');
-      // "All damage is dealt as though its source had wither" (Everlasting Torment)
+      // Everlasting Torment
       const wither = (srcChars && hasKeyword(srcChars, 'Wither')) || queryStatic(g, 'WitherDamage', null);
       if (infect || wither) t.counters['M1M1'] = (t.counters['M1M1'] ?? 0) + amt;
       else t.damage += amt;
@@ -650,7 +612,6 @@ export function* dealDamage(g: G, source: GameObject | null, target: TargetRef, 
   } else {
     const p = g.player(target.id);
     if (p.status !== 'playing') return 0;
-    // protection from everything prevents the damage, unless it can't be prevented
     if (!opts.noPrevention && (protectedFromEverything(g, p.id) || playerProtectedFrom(g, p.id, srcObj ?? undefined))) return 0;
     if (srcObj && g.s.turnInfo.playerProt?.[p.id]?.includes(srcObj.controller)) return 0; // protection from the source's controller
     const infect = (srcChars && hasKeyword(srcChars, 'Infect')) || queryStatic(g, 'InfectDamage', p.id);
@@ -659,7 +620,7 @@ export function* dealDamage(g: G, source: GameObject | null, target: TargetRef, 
       const lost = applyLifeReduced(g, p.id, amt, true);
       p.life -= lost;
       p.lifeLost += lost;
-      if (lost > 0) { speedOnLifeLoss(g, p.id); emit(g, { type: 'LifeLost', player: p.id, amount: lost, source: srcObj?.id }); } // damage causes life loss (120.3a): "whenever an opponent loses life" sees it
+      if (lost > 0) { speedOnLifeLoss(g, p.id); emit(g, { type: 'LifeLost', player: p.id, amount: lost, source: srcObj?.id }); } // CR 120.3a
     }
     g.s.turnInfo.damageDealtToPlayers[p.id] = (g.s.turnInfo.damageDealtToPlayers[p.id] ?? 0) + amt;
     { const tl = (g.s.turnInfo.tally ??= {}); const k = `${opts.combat ? 'cdmg' : 'ncdmg'}:${p.id}`; tl[k] = (tl[k] ?? 0) + amt; }
@@ -667,17 +628,17 @@ export function* dealDamage(g: G, source: GameObject | null, target: TargetRef, 
     if (srcObj) { const dt = (g.s.turnInfo.damageTo ??= {}); (dt[p.id] ??= []).push(srcObj.id); }
     if (srcObj) {
       const tl = (g.s.turnInfo.tally ??= {}); tl[`dmgto:${srcObj.id}:${p.id}`] = (tl[`dmgto:${srcObj.id}:${p.id}`] ?? 0) + amt;
-      // "each opponent that was dealt damage this game by CARDNAME" (Diseased Vermin, The Fallen)
+      // Diseased Vermin, The Fallen
       const sp = (srcObj.special ??= {}); if (!String(sp.hitPlayers ?? '').split(',').includes(p.id)) sp.hitPlayers = sp.hitPlayers ? `${sp.hitPlayers},${p.id}` : p.id;
     }
     if (srcObj && opts.combat) { const tl = (g.s.turnInfo.tally ??= {}); tl[`cdmgby:${srcObj.id}:${p.id}`] = (tl[`cdmgby:${srcObj.id}:${p.id}`] ?? 0) + 1; }
-    // commander damage: combat damage from a commander (903.10a)
+    // CR 903.10a
     if (opts.combat && srcObj?.commanderKey) p.cmdrDamage[srcObj.commanderKey] = (p.cmdrDamage[srcObj.commanderKey] ?? 0) + amt;
     const toxic = srcChars?.keywords.filter((k) => keywordName(k) === 'Toxic') ?? [];
     if (opts.combat && toxic.length) for (const k of toxic) p.poison += parseInt(keywordArg(k), 10) || 0;
-    // the monarch: a creature dealing combat damage to the monarch makes its controller the monarch (724.2)
+    // CR 724.2
     if (opts.combat && g.s.monarch === p.id && srcObj && srcObj.controller !== p.id && srcChars?.types.includes('creature')) becomeMonarch(g, srcObj.controller);
-    // 725.2: combat damage to the player with the initiative: the creature's controller takes it (and ventures into Undercity)
+    // CR 725.2
     if (opts.combat && g.s.initiative === p.id && srcObj && srcObj.controller !== p.id && srcChars?.types.includes('creature')) yield* takeInitiative(g, srcObj.controller);
   }
   if (srcObj && srcChars && hasKeyword(srcChars, 'Lifelink')) {
@@ -687,7 +648,7 @@ export function* dealDamage(g: G, source: GameObject | null, target: TargetRef, 
       else g.log(`${g.pn(srcObj.controller)} gains ${got} life (lifelink from ${g.r(srcObj.id)}).`, { kind: 'game' });
     }
   }
-  // "each planeswalker it has dealt damage to this game" (The Fallen)
+  // The Fallen
   if (srcObj && target.kind === 'object') {
     const hit = g.obj(target.id);
     if (hit && chars(g, hit).types.includes('planeswalker')) {
@@ -707,7 +668,6 @@ export function protectedFromEverything(g: G, player: PlayerId): boolean {
   return g.s.effects.some((e) => e.protectsPlayer === player && !e.protectsFrom);
 }
 
-/** Is the player protected from this source (by color)? */
 export function playerProtectedFrom(g: G, player: PlayerId, source: GameObject | undefined): boolean {
   if (!source) return false;
   const colors = new Set(g.s.effects.filter((e) => e.protectsPlayer === player).flatMap((e) => e.protectsFrom ?? []));
@@ -716,7 +676,6 @@ export function playerProtectedFrom(g: G, player: PlayerId, source: GameObject |
   return chars(g, source).colors.some((c) => colors.has(names[c]));
 }
 
-/** 724: the monarch designation (draws a card at the beginning of their end step: turn.ts). */
 export function becomeMonarch(g: G, player: PlayerId): void {
   if (g.s.monarch === player || g.player(player).status !== 'playing' || queryStatic(g, 'CantBecomeMonarch', player)) return;
   g.s.monarch = player;
@@ -729,7 +688,7 @@ export function becomeMonarch(g: G, player: PlayerId): void {
 export function* drawCards(g: G, player: PlayerId, n: number): Gen<GameObject[]> {
   const out: GameObject[] = [];
   const p = g.player(player);
-  // "If a player would draw N cards, instead ..." (Alms Collector): the whole draw is one event
+  // Alms Collector
   if (n >= 1 && p.status === 'playing') {
     const whole = yield* applyReplacements(g, { type: 'DrawCards', player, amount: n });
     if (whole.prevented || whole.ev.extra?.replaced) return out;
@@ -737,7 +696,7 @@ export function* drawCards(g: G, player: PlayerId, n: number): Gen<GameObject[]>
   for (let i = 0; i < n; i++) {
     if (p.status !== 'playing') break;
     const lib = g.s.lists[player].library;
-    // the first card a player draws in their own draw step (Orcish Bowmasters: "except the first one they draw in each of their draw steps")
+    // Orcish Bowmasters
     let firstInDrawStep = false;
     if (g.s.step === 'draw' && g.s.activePlayer === player) {
       const t = (g.s.turnInfo.tally ??= {});
@@ -745,14 +704,14 @@ export function* drawCards(g: G, player: PlayerId, n: number): Gen<GameObject[]>
       t[`drawstep:${player}`] = (t[`drawstep:${player}`] ?? 0) + 1;
     }
     if (queryStatic(g, 'CantDraw', player, { drawn: p.cardsDrawn })) break;
-    // "If you would draw a card, <something else> instead" (Laboratory Maniac, Underrealm Lich, Notion Thief ...)
+    // Laboratory Maniac, Underrealm Lich, Notion Thief
     const rep = yield* applyReplacements(g, { type: 'Draw', player, amount: 1, extra: { firstInDrawStep } });
     if (rep.prevented || rep.ev.extra?.replaced) continue;
     if (lib.length === 0) {
       p.triedDrawEmpty = true; // 704.5b
       continue;
     }
-    // Dredge N (702.52): instead of drawing, mill N cards and return a card with dredge from your graveyard to your hand
+    // CR 702.52
     const dredgers = g.s.lists[player].graveyard.map((id) => g.s.objects[id]).filter((c): c is GameObject => {
       if (!c) return false;
       const k = chars(g, c).keywords.find((x) => /^Dredge:\d+/.test(x));
@@ -799,7 +758,6 @@ export function* millCards(g: G, player: PlayerId, n: number): Gen<GameObject[]>
 export function shuffleLibrary(g: G, player: PlayerId): void {
   const lib = g.s.lists[player].library;
   g.shuffleArr(lib);
-  // a shuffled card's position is unknown again: drop it from any reveal window so the view can't place it
   const inLib = new Set(lib);
   for (const r of g.s.revealed) if (r.cards.some((id) => inLib.has(id))) r.cards = r.cards.filter((id) => !inLib.has(id));
   g.touch();
@@ -813,11 +771,10 @@ export function attachTo(g: G, att: GameObject, to: GameObject | null): void {
   if (to) emit(g, { type: 'Attached', card: att.id, target: { kind: 'object', id: to.id } });
 }
 
-/** Mark that this is a spell ability source etc. */
 export type { ScriptAbility };
 
 // ------------------------------------------------------------------------------------------------ destroy / regenerate
-/** What regenerating does (701.15a): tap it, remove all damage, take it out of combat. */
+/** CR 701.15a */
 export function regenerate(g: G, o: GameObject): void {
   o.tapped = true;
   o.damage = 0;
@@ -831,15 +788,14 @@ export function regenerate(g: G, o: GameObject): void {
   const tl = (g.s.turnInfo.tally ??= {}); tl[`regen:${o.id}`] = (tl[`regen:${o.id}`] ?? 0) + 1;
 }
 
-/** Destroy a permanent (CR 701.7): indestructible and regeneration shields apply. Returns the new object or null. */
+/** CR 701.7 */
 export function* destroyObject(g: G, o: GameObject, opts: { noRegen?: boolean; causer?: PlayerId; indestructible?: boolean } = {}): Gen<GameObject | null> {
   const c = chars(g, o);
   if (opts.indestructible ?? hasKeyword(c, 'Indestructible')) return null;
-  // "if ~ would be destroyed, instead ..."
   if ((yield* applyReplacements(g, { type: 'Destroy', card: o.id, player: o.controller, extra: { noRegen: !!opts.noRegen } })).prevented) return null;
-  // shield counter (122.1c): if it would be destroyed, remove a shield counter instead
+  // CR 122.1c
   if ((o.counters['SHIELD'] ?? 0) > 0) { removeCounters(g, { kind: 'object', id: o.id }, 'SHIELD', 1); o.damage = 0; o.deathtouched = false; g.log(`${g.r(o)}'s shield counter is removed instead of it being destroyed.`); return null; }
-  // Umbra armor (702.89): "If enchanted permanent would be destroyed, instead remove all damage marked on it and destroy this Aura."
+  // CR 702.89
   const umbra = g.inZone('battlefield').find((a) => a.attachedTo === o.id && hasKeyword(chars(g, a), 'Umbra armor'));
   if (umbra) {
     o.damage = 0;
@@ -859,13 +815,12 @@ export function* destroyObject(g: G, o: GameObject, opts: { noRegen?: boolean; c
   }
   const ctrl = o.controller;
   const moved = yield* moveObject(g, o.id, 'graveyard', { cause: 'destroy' });
-  // "Whenever a spell or ability an opponent controls destroys a noncreature permanent you control" (Karmic Justice, Cobra Trap)
+  // Karmic Justice, Cobra Trap
   if (moved) emit(g, { type: 'Destroyed', card: moved.id, oldId: o.id, player: ctrl, cardLki: g.s.lki[o.id], extra: opts.causer ? { causer: opts.causer } : undefined });
   return moved;
 }
 
-/** Run `body` (a mass move: destroy all, sacrifice all, a state-based-action pass) as one simultaneous event: the leaves-the-battlefield
- * triggers of everything that left are emitted together afterwards, each seeing the others as they were (Blood Artist sees the whole sweep). */
+/** Blood Artist */
 export function* simultaneous<T>(g: G, body: () => Gen<T>): Gen<T> {
   if (g.simul) return yield* body();
   const batch: NonNullable<G['simul']> = { events: [], lkis: [] };
@@ -876,13 +831,13 @@ export function* simultaneous<T>(g: G, body: () => Gen<T>): Gen<T> {
   return result;
 }
 
-/** `who` sacrificed the permanent that was `oldId`. Permanents sacrificed at the same time see each other go (Mayhem Devil, Tergrid). */
+/** Mayhem Devil, Tergrid, God of Fright */
 export function emitSacrificed(g: G, oldId: ObjectId, movedId: ObjectId | undefined, who: PlayerId): void {
   const ev = { type: 'Sacrificed' as const, card: movedId, oldId, player: who, cardLki: g.s.lki[oldId] };
   if (g.simul) g.simul.events.push(ev); else emit(g, ev);
 }
 
-/** Who answers a decision that belongs to `player`: whoever controls them right now (723.5). */
+/** CR 723.5 */
 export function actorFor(g: G, player: PlayerId): PlayerId {
   const c = g.s.controlled;
   if (!c || c.player !== player || g.player(c.by).status !== 'playing') return player;

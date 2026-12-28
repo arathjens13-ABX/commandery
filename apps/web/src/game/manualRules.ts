@@ -1,4 +1,3 @@
-// Which manual table tools may be used right now (mirrors the engine's rules so the UI can disable them up front).
 import type { ManualOp } from '@commandery/shared';
 
 export const MANUAL_WHY = 'Manual tools are available only while you hold priority or are resolving a manual effect.';
@@ -7,10 +6,8 @@ export const RATED_WHY = 'Rated game: only tap, attach, transform, turn face up,
 export const RATED_OK_OPS: ManualOp['op'][] = ['note', 'reveal', 'tap', 'attach', 'transform', 'turnFaceUp', 'roll', 'randomPlayer', 'revealTop'];
 
 export interface ManualState {
-  /** The engine would accept manual ops now (priority holder or manual resolution). */
   manualAllowed: boolean;
   rated: boolean;
-  /** A manualResolve decision is pending (all tools allowed even when rated). */
   resolving: boolean;
 }
 

@@ -1,4 +1,3 @@
-// The lobby on small screens and the online list, in a real browser.
 import { expect, test, type Page } from './base';
 import { cardData, confirmDialog, decision, mockArt, startPracticeGame, watchErrors, signIn } from './helpers';
 import { pictureUrl } from '@commandery/shared';
@@ -8,7 +7,6 @@ async function noSideScroll(page: Page) {
   expect(sw, 'page does not scroll sideways').toBeLessThanOrEqual(w);
 }
 
-/** The element at the button's center is the button itself (nothing is drawn on top of it). */
 async function reachable(page: Page, name: RegExp) {
   const b = page.getByRole('button', { name }).first();
   await b.scrollIntoViewIfNeeded();
@@ -36,12 +34,10 @@ for (const size of [
     await reachable(page, /^Join the queue/);
     await page.keyboard.press('Escape');
     await expect(page.getByRole('button', { name: /^Join the queue/ })).toHaveCount(0);
-    // the deck block is as wide as the page, not squeezed by the side rail
     const bar = (await page.locator('.deck-hero').first().boundingBox())!;
     expect(bar.width).toBeGreaterThan(size.width * 0.8);
     await expect(page.getByRole('button', { name: /^Pages/ })).toBeVisible();
     await page.screenshot({ path: `e2e/test-results/lobby-${size.width}.png` });
-    // hosting: the setup dialog and the table room fit too
     await page.getByRole('button', { name: /^Host a table/ }).first().click();
     await reachable(page, /^Open the table/);
     await page.getByRole('button', { name: /^Open the table/ }).click();
@@ -108,7 +104,6 @@ test('first visit: pick a starter deck, star a deck, and the star survives a rel
   await page.reload();
   await expect(names.first()).toHaveText('Grave Danger');
   await expect(star).toHaveAttribute('aria-pressed', 'true');
-  // hosting saves the deck to yours; it keeps its place
   await page.getByRole('button', { name: /^Host a table/ }).first().click();
   await page.getByRole('button', { name: /^Open the table/ }).click();
   await expect(page.locator('.plate-me')).toBeVisible();
@@ -154,7 +149,6 @@ test('play again: a new game against the same bot, with the same decks and level
   await page.getByRole('dialog', { name: 'Game over' }).getByRole('button', { name: 'Back to lobby' }).click();
   await page.evaluate(() => localStorage.setItem('commandery.botLevel', 'hard'));
   await page.reload();
-  // another deck is chosen by now
   await page.locator('.ds-tile:not(.on) .ds-deck').first().click();
   const row = page.getByRole('region', { name: 'Your last games' }).getByRole('listitem').first();
   await expect(row).toContainText('vs 1 easy bot');

@@ -1,7 +1,6 @@
 import { cleanText } from './sanitize.js';
 import { describeFilter } from './text.js';
-// Targets: legal-target enumeration (ValidTgts$), targetability (hexproof/shroud/protection/CantTarget), re-check on
-// resolution (CR 608.2b), and the choose-targets step used by casting/activation/triggers.
+// CR 608.2b
 import type { PlayerId, ScriptAbility, TargetRef, TargetSpec } from '@commandery/shared';
 import type { G } from './core.js';
 import type { GameObject } from './state.js';
@@ -24,7 +23,7 @@ export interface TargetNeed {
   legal: TargetRef[];
 }
 
-/** The target of an Aura spell. "Enchant creature card in a graveyard" (Animate Dead) looks in graveyards. */
+/** Animate Dead */
 export function auraTargetAbility(spec: string): ScriptAbility {
   return { kind: 'SP', api: '__Aura', params: { ValidTgts: spec, ...(/\.inZoneGraveyard\b/.test(spec) ? { TgtZone: 'Graveyard' } : {}) }, raw: '' };
 }
@@ -38,15 +37,13 @@ function tgtZones(ab: ScriptAbility): string[] {
   if (p.TgtZone) return p.TgtZone.toLowerCase().split(',').map((s) => s.trim());
   if (p.TargetType && /spell|ability|activated|triggered/i.test(p.TargetType)) return ['stack'];
   if (ab.api === 'Counter' || ab.api === 'CopySpellAbility') return ['stack'];
-  // ChangeZoneAll's Origin is where the moved cards are, not where its target is ("exile target player's graveyard")
   if (ab.api === 'ChangeZone' && p.Origin && p.Origin.toLowerCase() !== 'battlefield' && !/^(Player|Opponent)\b/.test(p.ValidTgts ?? '')) return p.Origin.toLowerCase().split(',').map((s) => s.trim());
   return ['battlefield'];
 }
 
-/** Can `obj` be the target of something controlled by `ctrl` coming from `source`? (CR 115.4, 702.11, 702.18) */
+/** CR 115.4, 702.11, 702.18 */
 export function canTargetObject(g: G, obj: GameObject, ctrl: PlayerId, source?: GameObject): boolean {
-  // Shroud / hexproof / protection are abilities of permanents (CR 702.11a, 702.18a, 702.16): a creature SPELL with
-  // hexproof on the stack can still be targeted (e.g. countered). Only battlefield objects get them.
+  // CR 702.11a, 702.18a, 702.16
   if (obj.zone === 'battlefield') {
     const c = chars(g, obj);
     if (hasKeyword(c, 'Shroud') && !queryStatic(g, 'IgnoreShroud', obj, { source, controller: ctrl })) return false;
@@ -56,7 +53,7 @@ export function canTargetObject(g: G, obj: GameObject, ctrl: PlayerId, source?: 
   if (queryStatic(g, 'CantTarget', obj, { source, controller: ctrl })) return false;
   return true;
 }
-/** Shroud or hexproof a player was given for a while (CR 702.11c, 702.18a); "Hexproof:Blue" stops only blue sources. */
+/** CR 702.11c, 702.18a */
 function playerGuarded(g: G, p: PlayerId, ctrl: PlayerId, source?: GameObject): boolean {
   return g.s.effects.some((e) => e.playerKeywords?.player === p && e.playerKeywords.keywords.some((k) => {
     if (k === 'Shroud') return true;
@@ -71,10 +68,6 @@ export function canTargetPlayer(g: G, p: PlayerId, ctrl: PlayerId, source?: Game
   return (!queryStatic(g, 'CantTarget', p, { source, controller: ctrl }) || queryStatic(g, 'IgnoreHexproof', p, { source, controller: ctrl })) && !g.s.turnInfo.playerProt?.[p]?.includes(ctrl) && !protectedFromEverything(g, p) && !playerProtectedFrom(g, p, source) && g.player(p).status === 'playing';
 }
 
-/**
- * Restrictions on what a targeted spell or ability is itself aiming at: TargetValidTargeting$ ("counter target spell that targets you")
- * and the TargetType$ suffixes numTargets EQ1 / singleTarget / IsTargeting.
- */
 export function targetingOk(ctx: Ctx, item: import('./state.js').StackItem, params: Record<string, string>): boolean {
   const g = ctx.g;
   const type = params.TargetType ?? '';
@@ -92,7 +85,7 @@ export function targetingOk(ctx: Ctx, item: import('./state.js').StackItem, para
   })));
 }
 
-/** ValidAfterStack$ of the Keepers: "target opponent who had more life than you did as you activated this ability" (not checked again later). */
+/** ValidAfterStack$ of the Keepers */
 function keeperOk(ctx: Ctx, spec: string | undefined, p: PlayerId): boolean {
   const what = /^Ability\.IsTargeting Player\.(\w+)$/.exec(spec ?? '')?.[1];
   if (!what) return true;
@@ -112,15 +105,14 @@ export function legalTargetsFor(ctx: Ctx, ab: ScriptAbility): TargetRef[] {
   const spec = ab.params.ValidTgts;
   if (spec === undefined) return [];
   const fc = filterCtxFor(g, ctx.controller, ctx.source ?? ctx.sourceLki?.obj, ctx.svars);
-  // "target card exiled with CARDNAME" (Card.IsRemembered) also means what the card itself has kept from an earlier ability
   fc.remembered = ctx.source?.remembered.length ? [...new Set([...ctx.remembered, ...ctx.source.remembered])] : ctx.remembered;
   fc.activator = ctx.controller;
-  // a trigger's targets can depend on its event ("target creature defending player controls": Tyrant's Familiar, Ojutai)
+  // Tyrant's Familiar, Ojutai, Soul of Winter
   fc.event = ctx.event;
   fc.eventPlayer = ctx.event?.player;
   fc.x = ctx.x; fc.scratch = ctx.scratch;
   const out: TargetRef[] = [];
-  // "any target" (115.4) is a creature, planeswalker, battle or player, never a land or plain artifact
+  // CR 115.4
   const objSpec = spec.split(',').flatMap((part) => (/^any(?![a-z])/i.test(part) ? ['Creature', 'Planeswalker', 'Battle'].map((t) => t + part.slice(3)) : [part])).join(',');
   const zones = tgtZones(ab);
   const tt = (ab.params.TargetType ?? '').toLowerCase();
@@ -136,10 +128,9 @@ export function legalTargetsFor(ctx: Ctx, ab: ScriptAbility): TargetRef[] {
     if (z === 'stack') {
       for (const it of g.s.stack) {
         if (ctx.item && it.id === ctx.item.id) continue;
-        // "target spell that targets a creature", "... with a single target"
         if (!targetingOk(ctx, it, ab.params)) continue;
         if (it.kind !== 'spell') {
-          // "counter target activated or triggered ability" (Disallow, Stifle, Tale's End) / "copy target triggered ability you control" (Strionic Resonator)
+          // Tale's End, Strionic Resonator
           const mine = tt.split(',').map((x) => x.trim()).find((x) => x.startsWith(it.kind === 'activated' ? 'activated' : 'triggered'));
           if (mine === undefined) continue;
           if (/\.youctrl/.test(mine) && it.controller !== ctx.controller) continue;
@@ -156,13 +147,12 @@ export function legalTargetsFor(ctx: Ctx, ab: ScriptAbility): TargetRef[] {
       const cands = z === 'battlefield' ? g.inZone('battlefield') : g.inZone(z as GameObject['zone']);
       for (const o of cands) {
         if (o.phasedOut) continue;
-        // "CARDNAME can be attached only to ..." / "can't be equipped": an attach ability aimed at a host the source may not attach to
         if (ab.api === 'Attach' && ctx.source && !ab.params.Object && !ab.params.Defined && queryStatic(g, 'CantAttach', ctx.source, { to: o })) continue;
         if (matchesFilter(fc, z === 'battlefield' ? objSpec : spec, o) && canTargetObject(g, o, ctx.controller, ctx.source)) out.push({ kind: 'object', id: o.id });
       }
     }
   }
-  // "with mana value less than or equal to the number of cards in its controller's graveyard" (Drown in the Loch)
+  // Drown in the Loch
   const own = /^(cmc|power)LECardsInGraveyard$/.exec(ab.params.TargetsWithControllerProperty ?? '')?.[1];
   if (own) {
     return out.filter((t) => {
@@ -172,7 +162,7 @@ export function legalTargetsFor(ctx: Ctx, ab: ScriptAbility): TargetRef[] {
       return own === 'cmc' ? chars(g, o).cmc <= cards.length : (chars(g, o).power ?? 0) <= cards.filter((c) => chars(g, c).types.includes('creature')).length;
     });
   }
-  // "target permanent that player controls" (TargetsWithDefinedController$ TriggeredCauser: Karmic Justice)
+  // Karmic Justice
   if (ab.params.TargetsWithDefinedController) {
     let who: PlayerId[] = [];
     try { who = resolveDefined(ctx, ab.params.TargetsWithDefinedController).players; } catch { return out; }
@@ -183,17 +173,15 @@ export function legalTargetsFor(ctx: Ctx, ab: ScriptAbility): TargetRef[] {
 
 export function targetCounts(ctx: Ctx, ab: ScriptAbility): { min: number; max: number } {
   const p = ab.params;
-  // an unevaluable count (UnsupportedValue) degrades to the Forge default of exactly one target
   const num = (e: string, d: number): number => { try { return evalNum(ctx, e); } catch { return d; } };
   const min = p.TargetMin !== undefined ? num(p.TargetMin, 1) : 1;
-  // TargetMax$ OneEach: one per opponent (TargetsForEachPlayer)
+  // TargetMax$ OneEach
   const max = p.TargetMax === 'OneEach' ? Math.max(1, ctx.g.opponents(ctx.controller).filter((x) => ctx.g.player(x).status === 'playing').length) : p.TargetMax !== undefined ? num(p.TargetMax, Math.max(1, min)) : Math.max(1, min);
-  // divided damage, counters or prevention: each target must get at least 1 (601.2d)
+  // CR 601.2d
   const cap = p.DividedAsYouChoose !== undefined ? num(p.DividedAsYouChoose, max) : max;
   return { min, max: Math.max(min, Math.min(max, cap)) };
 }
 
-/** Collect the target needs of an ability chain (root + sub-abilities, and any chosen Charm modes). */
 export function collectNeeds(ctx: Ctx, root: ScriptAbility, modes: string[] = []): TargetNeed[] {
   const needs: TargetNeed[] = [];
   const visit = (key: string, ab: ScriptAbility) => {
@@ -215,32 +203,24 @@ function defaultPrompt(ab: ScriptAbility): string {
   return d === 'any target' ? 'Choose any target' : `Choose target ${d}`;
 }
 
-/** Is `ref` still a legal target for `ab` (resolution-time re-check)? */
 export function targetStillLegal(ctx: Ctx, ab: ScriptAbility, ref: TargetRef): boolean {
   const legal = legalTargetsFor(ctx, ab);
   return legal.some((t) => t.kind === ref.kind && t.id === ref.id);
 }
 
-/** What the bot may know beyond the prompt: the ability behind each spec (same order), and how much damage or -X/-X it deals. Not sent to clients. */
 export interface TargetAux { needs: { ab: ScriptAbility; num?: number }[]; svars: Record<string, string> }
 function targetAux(ctx: Ctx, list: TargetNeed[]): TargetAux {
   const num = (e: string | undefined) => { if (e === undefined) return undefined; try { return evalNum(ctx, e); } catch { return undefined; } };
   return { needs: list.map((n) => ({ ab: n.ab, num: num(n.ab.params.NumDmg ?? n.ab.params.NumDef ?? n.ab.params.LifeAmount) })), svars: ctx.svars };
 }
 
-/**
- * Ask the controller to choose targets for all needs. Returns the chosen targets by key, or null if cancelled.
- * Auto-chooses when there is nothing to choose (exactly min legal targets and min===max). Returns 'fail' when a
- * required target has no legal choice (the ability can't be put on the stack, 601.2c / 603.3d).
- */
+/** CR 601.2c, 603.3d */
 export function* chooseTargetsFor(ctx: Ctx, needs: TargetNeed[], cancellable: boolean, player: PlayerId = ctx.controller): Gen<Record<string, TargetRef[]> | null | 'fail'> {
   const result: Record<string, TargetRef[]> = {};
   const ask: TargetNeed[] = [];
   const autoPick = g0(ctx, player).stops.autoPick !== false;
-  // "another target" (TargetUnique$): chosen after the targets it must differ from, without them on offer
   const later: TargetNeed[] = [];
   const same = (a: TargetRef, b: TargetRef) => a.kind === b.kind && a.id === b.id;
-  // "must choose at least one Flagbearer if able" (spells and activated abilities only)
   const must = (t: TargetRef) => { const o = t.kind === 'object' ? ctx.g.obj(t.id) : undefined; return !!o && queryStatic(ctx.g, 'MustTarget', o, { player }); };
   let flag: TargetNeed | undefined;
   if (!ctx.trigger && ctx.g.resolvingCtrl === undefined) {
@@ -251,18 +231,16 @@ export function* chooseTargetsFor(ctx: Ctx, needs: TargetNeed[], cancellable: bo
     }
   }
   for (const [i, n] of needs.entries()) {
-    // so are ones that depend on an earlier pick ("... a permanent that shares a card type with it")
     if (i > 0 && (n.ab.params.TargetsWithDefinedController === 'ParentTarget' || n.ab.params.TargetUnique === 'True' || otherThanParent(n) || PAIRED.some((k) => n.ab.params[k]))) { later.push(n); continue; }
     if (n.legal.length < n.min) return 'fail';
-    // "target ... of their choice that they control" (Echo Chamber, Arena): what is legal waits for who chooses
+    // Echo Chamber
     if (n.ab.params.TargetingPlayerControls === 'True') { ask.push(n); continue; }
     if (n.ab.params.TargetsAtRandom === 'True') { result[n.key] = atRandom(ctx.g, n, n.legal); continue; }
-    // forced: exactly `min` legal targets (so the only legal answer is "all of them"); with autoPick off only the unconditional min===max case
     if (n.legal.length === n.min && n.min > 0 && (autoPick || n.min === n.max)) result[n.key] = [...n.legal];
     else if (n.legal.length === 0) result[n.key] = [];
     else ask.push(n);
   }
-  // "TargetingPlayer$ TriggeredPlayer" / "an opponent chooses the target" (Curse of Inertia, Dueling Grounds...): that player picks
+  // Curse of Inertia, Dueling Grounds
   const groups = new Map<PlayerId, TargetNeed[]>();
   for (const n0 of ask) {
     const who = n0.ab.params.TargetingPlayer ? yield* targetingPlayer(ctx, n0.ab.params.TargetingPlayer, player) : player;
@@ -282,7 +260,7 @@ export function* chooseTargetsFor(ctx: Ctx, needs: TargetNeed[], cancellable: bo
   }
   for (let n of later) {
     const taken = needs.slice(0, needs.indexOf(n)).flatMap((m) => result[m.key] ?? []);
-    // "cards from that player's graveyard" (Loaming Shaman): what is legal, and how many, depend on the player just picked
+    // Loaming Shaman
     if (n.ab.params.TargetsWithDefinedController === 'ParentTarget') {
       const sofar = { ...ctx, targets: taken, parentTargets: taken };
       n = { ...n, ...targetCounts(sofar, n.ab), legal: legalTargetsFor(sofar, n.ab) };
@@ -301,7 +279,6 @@ export function* chooseTargetsFor(ctx: Ctx, needs: TargetNeed[], cancellable: bo
     const got = result[flag.key] ?? [];
     if (!got.some(must)) result[flag.key] = [flag.legal.find(must)!, ...got].slice(0, Math.min(flag.max, got.length || 1));
   }
-  // group restrictions across the chosen targets (the choice UI only knows min/max): trim to what's allowed
   for (const n of needs) {
     const fixed = groupRestrict(ctx, n, result[n.key] ?? []);
     if (fixed.length < Math.min(n.min, (result[n.key] ?? []).length)) return cancellable ? null : 'fail';
@@ -310,14 +287,13 @@ export function* chooseTargetsFor(ctx: Ctx, needs: TargetNeed[], cancellable: bo
   return result;
 }
 
-/** "target creature chosen at random" (Goblin Test Pilot, Knight Rampager): the game picks. */
+/** Goblin Test Pilot, Knight Rampager */
 function atRandom(g: G, n: TargetNeed, legal: TargetRef[]): TargetRef[] {
   const max = Math.min(n.max, legal.length);
   const count = n.ab.params.RandomNumTargets === 'True' ? n.min + g.int(max - n.min + 1) : max;
   return g.shuffleArr([...legal]).slice(0, count);
 }
 
-/** Restrictions between the targets of one "two target creatures that ..." clause. */
 function mateOk(ctx: Ctx, p: Record<string, string>, a: TargetRef, b: TargetRef): boolean {
   const g = ctx.g;
   const x = a.kind === 'object' ? g.obj(a.id) : undefined, y = b.kind === 'object' ? g.obj(b.id) : undefined;
@@ -332,8 +308,7 @@ function mateOk(ctx: Ctx, p: Record<string, string>, a: TargetRef, b: TargetRef)
   if (p.TargetsWithEqualToughness === 'True' && cx.toughness !== cy.toughness) return false;
   return true;
 }
-/** Restrictions of a second clause against the first one's target (exchange-control cards). */
-// "any other target" (Special Move's Foot Toss): not the one the parent part targets
+// Special Move
 const otherThanParent = (n: TargetNeed): boolean => /\bNotDefinedParentTarget\b/.test(n.ab.params.ValidTgts ?? '');
 const PAIRED = ['TargetsWithSharedCardType', 'TargetsWithSharedTypes', 'TargetsWithRelatedProperty'];
 function pairOk(ctx: Ctx, p: Record<string, string>, first: TargetRef | undefined, t: TargetRef): boolean {
@@ -353,8 +328,6 @@ function pairOk(ctx: Ctx, p: Record<string, string>, first: TargetRef | undefine
   return true;
 }
 
-/** TargetsWithSameController$ ("two target creatures controlled by the same player"), TargetsWithDifferentControllers$,
- *  MaxTotalTargetCMC$ / MaxTotalTargetPower$ ("with total mana value 6 or less"). Keeps the targets in order while they fit. */
 function groupRestrict(ctx: Ctx, n: TargetNeed, picked: TargetRef[]): TargetRef[] {
   const p = n.ab.params;
   if (!Object.keys(p).some((k) => k.startsWith('TargetsWith') || k.startsWith('MaxTotalTarget') || k === 'TargetsForEachPlayer')) return picked;
@@ -368,7 +341,7 @@ function groupRestrict(ctx: Ctx, n: TargetNeed, picked: TargetRef[]): TargetRef[
     const c = t.kind === 'object' && g.obj(t.id) ? chars(g, g.obj(t.id)!) : undefined;
     if (p.TargetsWithSameController === 'True' && out.length && ctrlOf(out[0]) !== ctrlOf(t)) continue;
     if (!out.every((x) => mateOk(ctx, p, x, t))) continue;
-    // "for each opponent, up to one target ... from that player's graveyard" (TargetsForEachPlayer$: Assimilate the Wounded)
+    // Assimilate the Wounded
     if ((p.TargetsWithDifferentControllers === 'True' || p.TargetsForEachPlayer === 'True') && out.some((x) => ctrlOf(x) === ctrlOf(t))) continue;
     if (cmc + (c?.cmc ?? 0) > maxCmc || pow + (c?.power ?? 0) > maxPow) continue;
     cmc += c?.cmc ?? 0; pow += c?.power ?? 0;
@@ -377,7 +350,6 @@ function groupRestrict(ctx: Ctx, n: TargetNeed, picked: TargetRef[]): TargetRef[
   return out;
 }
 
-/** Who picks the targets for "TargetingPlayer$ X": a Defined player, or (Player / Opponent) one the controller names. */
 function* targetingPlayer(ctx: Ctx, spec: string, me: PlayerId): Gen<PlayerId> {
   const g = ctx.g;
   if (spec === 'Player' || spec === 'Opponent' || spec === 'Player.Opponent') {
@@ -387,7 +359,6 @@ function* targetingPlayer(ctx: Ctx, spec: string, me: PlayerId): Gen<PlayerId> {
     const pick = resp.kind === 'options' ? resp.ids[0] : undefined;
     return cands.find((c) => c === pick) ?? cands[0];
   }
-  // a Defined word that needs the parent's targets (ParentTargetedController) isn't resolvable while targets are being chosen
   try { return resolveDefined(ctx, spec).players.find((p) => g.player(p)?.status === 'playing') ?? me; } catch { return me; }
 }
 
@@ -395,7 +366,7 @@ function g0(ctx: Ctx, player: PlayerId) {
   return ctx.g.player(player);
 }
 
-/** On resolution: filter out targets that became illegal. Returns whether anything legal remains among targeting abilities. */
+/** On resolution */
 export function recheckTargets(ctx: Ctx, abs: { key: string; ab: ScriptAbility }[]): { fizzled: boolean } {
   let hadAny = false;
   let anyLegal = false;
@@ -407,28 +378,26 @@ export function recheckTargets(ctx: Ctx, abs: { key: string; ab: ScriptAbility }
     const kept = t.filter((x) => {
       if (x.kind === 'object') {
         const o = ctx.g.obj(x.id);
-        if (!o && !ctx.g.s.stack.some((i) => i.id === x.id && i.kind !== 'spell')) return false; // an ability on the stack has no card object
+        if (!o && !ctx.g.s.stack.some((i) => i.id === x.id && i.kind !== 'spell')) return false;
       }
       return legal.some((l) => l.kind === x.kind && l.id === x.id);
     });
     ctx.allTargets[key] = kept;
     if (kept.length > 0) anyLegal = true;
   }
-  // fizzles if it had targets and all became illegal (608.2b)
+  // CR 608.2b
   return { fizzled: hadAny && !anyLegal };
 }
 
-/** Fire BecomesTarget for every object targeted by a new stack item (Ward etc., CR 603.2). */
-// changedBy: the name of the permanent whose ability changed these targets (Psychic Battle doesn't retrigger itself)
+/** CR 603.2 */
+// Psychic Battle
 export function announceTargets(g: G, item: import('./state.js').StackItem, crime = true, changedBy?: string): void {
   for (const ts of Object.values(item.targets)) {
     for (const t of ts) if (t.kind === 'object') emit(g, { type: 'BecomesTarget', card: t.id, target: { kind: 'object', id: t.id }, player: item.controller, source: item.sourceId, extra: { itemId: item.id } });
   }
-  // "Whenever one or more creatures you control become the target of ..." / "Whenever a player chooses one or more targets": once per item
   const all = Object.values(item.targets).flat();
   if (all.length) emit(g, { type: 'BecomesTargetOnce', player: item.controller, source: item.sourceId, extra: { itemId: item.id, kind: item.kind, cards: all.filter((t) => t.kind === 'object').map((t) => t.id), players: all.filter((t) => t.kind === 'player').map((t) => t.id), changedBy } });
-  // 700.13: casting a spell, activating an ability or putting a trigger on the stack that targets an opponent, something an
-  // opponent controls or a card in an opponent's graveyard is committing a crime (once per spell / ability)
+  // CR 700.13
   if (crime && !item.isCopy) {
     const opps = g.opponents(item.controller);
     const isCrime = Object.values(item.targets).flat().some((t) => {

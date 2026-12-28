@@ -1,8 +1,6 @@
-// Pure helpers for the "Play now" flow: precon search, sensible default, saving a precon as a deck without duplicates.
 import { preconToDeck, type DeckList, type FormatId, type PreconDeck } from '@commandery/shared';
 import type { SavedDeck } from '../decks/deckOps';
 
-/** Beginner-friendly precons with high rules-engine coverage (see docs: ~92% of cards fully automated). First one present wins. */
 export const PREFERRED_PRECONS = ['cmm-sliver-swarm', 'scd-token-triumph', 'scd-first-flight', 'scd-grave-danger', 'cmm-eldrazi-unbound'];
 
 export function defaultPrecon(precons: PreconDeck[], lastId?: string | null): PreconDeck | null {
@@ -22,7 +20,6 @@ export function preconLabel(p: PreconDeck): string {
   return `${p.name} (${p.set}${p.year ? ` ${p.year}` : ''}) - ${p.commanders.join(' + ')}`;
 }
 
-/** Case-insensitive match over name, set, year and commanders; every word must match. */
 export function filterPrecons(precons: PreconDeck[], query: string, limit = 60): PreconDeck[] {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   if (!words.length) return precons.slice(0, limit);
@@ -37,7 +34,6 @@ export function filterPrecons(precons: PreconDeck[], query: string, limit = 60):
 
 const sameCards = (a: DeckList['cards'], b: DeckList['cards']) => a.length === b.length && a.every((c, i) => c.name === b[i]!.name && c.count === b[i]!.count);
 
-/** A saved deck that is exactly this precon (so playing it twice does not create a second copy). */
 export function findSavedPrecon(decks: SavedDeck[], p: PreconDeck, format: FormatId = 'commander'): SavedDeck | undefined {
   const mine = decks.filter((d) => d.format === format && d.commanders.join('|') === p.commanders.join('|'));
   const list = mine.length ? preconToDeck(p, format) : null;
@@ -53,7 +49,6 @@ export interface StripDeck {
 
 export const pinKey = (d: Pick<StripDeck, 'kind' | 'id'>): string => `${d.kind}:${d.id}`;
 
-/** Decks offered for one-click switching (all of one format): the ones you pinned, your latest decks, then ready-made ones. The current deck is always among them, and choosing one of them does not reorder the rest. */
 export function deckStrip(decks: SavedDeck[], precons: PreconDeck[], current: Pick<StripDeck, 'kind' | 'id'> | null, max = 6, pins: string[] = [], format: FormatId = 'commander'): StripDeck[] {
   const saved: StripDeck[] = [...decks].sort((a, b) => b.updatedAt - a.updatedAt).map((d) => ({ kind: 'saved', id: d.id, name: d.name, commanders: d.commanders }));
   const pinnedPrecons = precons.filter((p) => pins.includes(`precon:${p.id}`));
@@ -74,7 +69,6 @@ export function deckStrip(decks: SavedDeck[], precons: PreconDeck[], current: Pi
   return [...out.slice(0, at), cur, ...out.slice(at, max - 1)];
 }
 
-/** The deck a finished game was played with, if you still have it: the same name and commander, or the only one with that commander. */
 export function deckOfGame(decks: SavedDeck[], precons: PreconDeck[], name: string | undefined, commanders: string[]): Pick<StripDeck, 'kind' | 'id'> | null {
   const same = (d: { commanders: string[] }) => d.commanders.join('|') === commanders.join('|');
   const mine = decks.filter(same);

@@ -1,12 +1,11 @@
 import { alwaysKey } from '../events.js';
-// More trigger modes: ChangesZoneAll (batched "one or more"), Cycled, AttackerBlockedByCreature, Always (state triggers),
-// CounterAddedOnce, AttackersDeclaredOneTarget, Exerted, Surveil-like simple events.
+// More trigger modes
 import { registerTrigger, type TrigCtx } from '../registry.js';
 import type { GameEvent } from '../state.js';
 import { matchesFilter } from '../filters.js';
 import { trigFc, validCard, validPlayer, zoneMatch, eventCard } from './common.js';
 
-/** Is an identical trigger from this source already waiting / on the stack? (batching and state-trigger rules 603.8) */
+/** CR 603.8 */
 function alreadyQueued(tc: TrigCtx, onStack: boolean): boolean {
   const g = tc.g;
   if (g.s.pending.some((t) => t.source === tc.source.id && t.trigger.raw === tc.trig.raw && t.trigger.params.Execute === tc.trig.params.Execute)) return true;
@@ -14,7 +13,6 @@ function alreadyQueued(tc: TrigCtx, onStack: boolean): boolean {
   return false;
 }
 
-// "Whenever one or more creatures enter / die ...": triggers once for the batch of moves made while resolving one effect.
 registerTrigger('ChangesZoneAll', {
   handledParams: ['ValidCards', 'Origin', 'Destination', 'ExcludedDestinations', 'ExcludedOrigins', 'ValidCause', 'InvertValidCause'],
   events: ['ChangesZone'],
@@ -25,18 +23,17 @@ registerTrigger('ChangesZoneAll', {
     if (p.ExcludedDestinations && zoneMatch(p.ExcludedDestinations, ev.to)) return false;
     if (p.ExcludedOrigins && zoneMatch(p.ExcludedOrigins, ev.from)) return false;
     if (!validCard(tc, ev, 'ValidCards')) return false;
-    // "if it wasn't put onto the battlefield with a land play" (Deep Gnome Terramancer)
+    // Deep Gnome Terramancer
     const ex = ev.extra as { cause?: string; byCtrl?: string } | undefined;
     if (p.ValidCause === 'LandAbility') {
       const played = ex?.cause === 'landPlay';
       if (played === (p.InvertValidCause === 'True')) return false;
     } else if (p.ValidCause === 'SpellAbility.YouCtrl') {
-      // "Whenever one or more cards are put into exile by a spell or ability you control" (The Madcap Jester, Ranar)
+      // The Madcap Jester
       if (ex?.byCtrl !== tc.controller) return false;
     } else if (p.ValidCause === 'SpellAbility.OppCtrl') {
       if (!ex?.byCtrl || !tc.g.opponents(tc.controller).includes(ex.byCtrl as never)) return false;
     }
-    // "put that many counters" (TriggerCount$Amount) and "those cards" (TriggeredCards) cover the whole batch
     const id = ev.card ?? '';
     const queued = tc.g.s.pending.filter((t) => t.source === tc.source.id && t.trigger.raw === tc.trig.raw && t.trigger.params.Execute === p.Execute);
     if (queued.length) {
@@ -58,7 +55,6 @@ registerTrigger('Cycled', {
   matches(tc, ev) { return validCard(tc, ev) && validPlayer(tc, ev, 'ValidPlayer', ev.player); },
 });
 
-// One trigger per blocking creature; ValidCard = the attacker, ValidBlocker = the blocker.
 registerTrigger('AttackerBlockedByCreature', {
   handledParams: ['ValidCard', 'ValidBlocker', 'ValidBlocked'],
   events: ['Blocks'],
@@ -70,21 +66,17 @@ registerTrigger('AttackerBlockedByCreature', {
     const p = tc.trig.params;
     if (p.ValidCard && !matchesFilter(fc, p.ValidCard, attacker)) return false;
     if (p.ValidBlocker && !matchesFilter(fc, p.ValidBlocker, blocker)) return false;
-    // ValidBlocked$ (on this mode) describes the blocking creature too: "becomes blocked by a creature"
     if (p.ValidBlocked && !matchesFilter(fc, p.ValidBlocked, blocker)) return false;
     return true;
   },
 });
 
-// State trigger (603.8): checked after every state-based-action pass; does not retrigger while an instance is waiting / on the stack.
-// AI-only hint params (LowPriority, MaxRollsPerTurn, ...) carry no rules meaning.
+// CR 603.8
 registerTrigger('Always', {
   handledParams: ['LowPriority', 'MaxRollsPerTurn', 'HasAttackableCreature', 'HasValidOpponentTarget', 'HasAvailableInstantSorcery', 'DevotionExceedsRollCost', 'StopIfUnlimitedHandSize'],
   events: ['Always'],
   matches(tc) {
     if (alreadyQueued(tc, true)) return false;
-    // a state trigger whose condition stays true after it resolves (e.g. it resolved by hand) would trigger forever: cap it per turn
-    // (counted in events.ts when it actually triggers)
     return (tc.g.s.abilityUses[alwaysKey(tc.g.s.turn, tc.source.id, tc.trig)] ?? 0) < 5;
   },
 });
@@ -98,14 +90,13 @@ registerTrigger('CounterAddedOnce', {
     if (t && (ev.extra?.counter as string | undefined) !== t) return false;
     if (tc.trig.params.ValidPlayer && !validPlayer(tc, ev, 'ValidPlayer', ev.player)) return false;
     if (!validCard(tc, ev)) return false;
-    // once for each permanent or player, counting every counter it got at the same time
     const queued = tc.g.s.pending.filter((t) => t.source === tc.source.id && t.trigger.raw === tc.trig.raw && t.event.card === ev.card && t.event.player === ev.player);
     for (const t of queued) t.event = { ...t.event, amount: (t.event.amount ?? 0) + (ev.amount ?? 0) };
     return !queued.length;
   },
 });
 
-// "Whenever a time counter is removed from CARDNAME while it's exiled" (Aeon Chronicler, suspend payoffs)
+// Aeon Chronicler
 registerTrigger('CounterRemoved', {
   handledParams: ['ValidCard', 'CounterType', 'NewCounterAmount'],
   events: ['CounterRemoved'],
@@ -134,7 +125,6 @@ registerTrigger('AttackersDeclaredOneTarget', {
     const targets = new Set(ids.map((id) => { const a = combat.attackers.find((x) => x.id === id); return a ? `${a.target.kind}:${a.target.id}` : ''; }));
     if (targets.size !== 1) return false;
     const a0 = combat.attackers.find((x) => x.id === ids[0])!;
-    // "attacks a player alone" (EQ1) / "two or more creatures attack" (GE2): counted on that one target
     const m = /^(EQ|GE)(\d+)$/.exec(p.ValidAttackersAmount ?? '');
     if (m && !(m[1] === 'EQ' ? ids.length === +m[2] : ids.length >= +m[2])) return false;
     if (!p.AttackedTarget) return true;
@@ -147,7 +137,6 @@ export type { GameEvent };
 void eventCard;
 
 
-// "Whenever you exert a creature" (Mode$ Exerted): exerting as an attack cost or as an ability cost
 registerTrigger('Exerted', {
   handledParams: ['ValidCard', 'ValidPlayer'],
   events: ['Exerted'],
@@ -164,7 +153,6 @@ registerTrigger('Connives', {
   },
 });
 
-// "Whenever you expend 4": fired once for each total of mana spent on spells this turn (cast.ts)
 registerTrigger('ManaExpend', {
   handledParams: ['Amount', 'Player'],
   events: ['ManaExpend'],
@@ -174,8 +162,7 @@ registerTrigger('ManaExpend', {
   },
 });
 
-// "Whenever you put one or more counters on a creature you don't control" / "whenever an opponent puts counters on a creature
-// they control" (Bold Plagiarist): once per batch; ValidObjectToSource reads YouCtrl from the placer's side
+// Bold Plagiarist
 registerTrigger('CounterPlayerAddedAll', {
   handledParams: ['ValidSource', 'ValidObject', 'ValidObjectToSource', 'CounterType'],
   events: ['CounterAdded'],
@@ -194,27 +181,26 @@ registerTrigger('CounterPlayerAddedAll', {
         if (!matchesFilter(fc, p.ValidObjectToSource, o)) return false;
       }
     } else if (p.ValidObjectToSource || (p.ValidObject && !p.ValidObject.split(',').includes('Player'))) return false; // a player got them
-    // once for each permanent or player, counting every counter it got at the same time
     const queued = tc.g.s.pending.filter((t) => t.source === tc.source.id && t.trigger.raw === tc.trig.raw && t.event.card === ev.card && t.event.player === ev.player);
     for (const t of queued) t.event = { ...t.event, amount: (t.event.amount ?? 0) + (ev.amount ?? 0) };
     return !queued.length;
   },
 });
 
-// "Whenever one or more opponents lose life" (Emet-Selch of the Third Seat): once for the batch of life loss from one event.
+// Emet-Selch of the Third Seat
 registerTrigger('LifeLostAll', {
   handledParams: ['ValidPlayer', 'ValidAmountEach'],
   events: ['LifeLost'],
   matches(tc, ev) {
     if (!validPlayer(tc, ev, 'ValidPlayer', ev.player)) return false;
-    // "one or more opponents each lose exactly 1 life" (Ob Nixilis, Captive Kingpin)
+    // Ob Nixilis, Captive Kingpin
     const each = /^EQ(\d+)$/.exec(tc.trig.params.ValidAmountEach ?? '');
     if (each && ev.amount !== +each[1]) return false;
     return !alreadyQueued(tc, false);
   },
 });
 
-// "Whenever one or more +1/+1 counters are put on one or more Humans you control" (Cloaked Cadet): once per batch
+// Cloaked Cadet
 registerTrigger('CounterAddedAll', {
   handledParams: ['Valid', 'CounterType'],
   events: ['CounterAdded'],
@@ -229,7 +215,7 @@ registerTrigger('CounterAddedAll', {
   },
 });
 
-// "Whenever an opponent shuffles their library" (Cosi's Trickster), "whenever you proliferate" (Ezuri, Stalker of Spheres)
+// Cosi's Trickster, Ezuri, Stalker of Spheres
 for (const [mode, type] of [['Shuffled', 'Shuffled'], ['Proliferate', 'Proliferated']] as const) {
   registerTrigger(mode, {
     handledParams: ['ValidPlayer'],
@@ -244,7 +230,7 @@ registerTrigger('PhaseOut', {
   matches: (tc, ev) => validCard(tc, ev),
 });
 
-// "Whenever one or more other permanents phase out" (The War Doctor): once for the batch
+// The War Doctor
 registerTrigger('PhaseOutAll', {
   handledParams: ['ValidCards'],
   events: ['PhasedOut'],
@@ -257,7 +243,6 @@ registerTrigger('PhaseIn', {
   matches: (tc, ev) => validCard(tc, ev),
 });
 
-// "Whenever one or more loyalty counters are removed": one trigger, TriggerCount$Amount being all of them
 registerTrigger('CounterRemovedOnce', {
   handledParams: ['ValidCard', 'CounterType'],
   events: ['CounterRemoved'],
@@ -270,7 +255,6 @@ registerTrigger('CounterRemovedOnce', {
   },
 });
 
-// "Whenever one or more Merfolk you control become tapped"
 registerTrigger('TapAll', {
   handledParams: ['ValidCards'],
   events: ['Taps'],
@@ -283,7 +267,6 @@ registerTrigger('CollectEvidence', {
   matches: (tc, ev) => validPlayer(tc, ev, 'ValidPlayer', ev.player),
 });
 
-// "Whenever one or more creatures you control become blocked": once per declare-blockers
 registerTrigger('AttackerBlockedOnce', {
   handledParams: ['ValidCard'],
   events: ['AttackerBlocked'],

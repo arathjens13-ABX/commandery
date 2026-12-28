@@ -1,12 +1,11 @@
-// Speed (702.179, Aetherdrift): "Start your engines!" gives its controller speed 1 if they have none. Once during each of your turns,
-// when an opponent loses life, your speed goes up by 1 (to at most 4). "Max speed" abilities work while your speed is 4.
+// CR 702.179
 import type { PlayerId } from '@commandery/shared';
 import type { G } from './core.js';
 import { chars, hasKeyword } from './characteristics.js';
 import { registerKeyword, registerValue } from './registry.js';
 import { emit } from './events.js';
 
-/** Called by the state-based-action loop: a "Start your engines!" permanent starts its controller's speed at 1. */
+/** Called by the state-based-action loop */
 export function startEngines(g: G): boolean {
   let changed = false;
   for (const id of g.s.battlefield) {
@@ -23,7 +22,6 @@ export function startEngines(g: G): boolean {
   return changed;
 }
 
-/** `loser` just lost life: the active player's speed goes up, once per turn, if `loser` is their opponent. */
 export function speedOnLifeLoss(g: G, loser: PlayerId): void {
   const act = g.s.activePlayer;
   if (act === loser) return;

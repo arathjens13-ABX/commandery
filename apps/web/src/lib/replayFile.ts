@@ -1,12 +1,10 @@
-// Replay files: the frames of one game, exactly as the replay viewer shows them, so a file opens the same way for good,
-// also after the game has left the server or the rules code has changed. Gzipped JSON; plain JSON is read too.
+// Replay files
 import { unpackSteps, type GameResult, type GameView, type ReplayNotes, type ReplayStep } from '@commandery/shared';
 import type { ReplayEntry } from '../net/stores';
 
 const KIND = 'commandery-replay';
 const VERSION = 1;
 export const REPLAY_EXT = '.cmdreplay';
-/** Far above any real game; stops a broken or hostile file from filling the memory. */
 const MAX_TEXT = 150_000_000;
 const MAX_FRAMES = 20_000;
 
@@ -49,7 +47,6 @@ const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object
 const looksLikeView = (v: unknown): v is GameView =>
   isObj(v) && typeof v.gameId === 'string' && typeof v.turn === 'number' && Array.isArray(v.players) && v.players.length > 0 && isObj(v.objects) && isObj(v.zones) && Array.isArray(v.stack) && Array.isArray(v.log);
 
-/** Reads a replay file. Throws an Error whose message can be shown to the player. */
 export async function readReplay(data: Blob): Promise<ReplayEntry> {
   const head = new Uint8Array(await data.slice(0, 2).arrayBuffer());
   const gzipped = head[0] === 0x1f && head[1] === 0x8b;
@@ -75,7 +72,6 @@ export async function readReplay(data: Blob): Promise<ReplayEntry> {
   return { frames, steps: f.steps, chunks: 1, total: 1, result: f.result, notes: f.notes };
 }
 
-/** commandery-2026-12-24-turn-9-Krenko-vs-Atraxa.cmdreplay, with -hands-hidden for a copy to share */
 export function replayFileName(entry: ReplayEntry, handsHidden = false, at = new Date()): string {
   const last = entry.frames.at(-1)!;
   const day = `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, '0')}-${String(at.getDate()).padStart(2, '0')}`;

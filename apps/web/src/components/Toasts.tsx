@@ -5,7 +5,6 @@ import { useToasts } from '../net/stores';
 export function Toasts() {
   const items = useToasts((s) => s.items);
   const dismiss = useToasts((s) => s.dismiss);
-  // keyboard users: Ctrl/Cmd+Z runs the newest "Undo" toast (they auto-dismiss after 15 s, so the button is not always reachable)
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.key.toLowerCase() !== 'z') return;

@@ -1,4 +1,3 @@
-// Hardening batch 56: WitherDamage, SurveilNum, ability RaiseCost, Recover.
 import { describe, it, expect } from 'vitest';
 import type { PlayerId, ObjectId } from '@commandery/shared';
 import type { GameImpl } from '../src/game.js';
@@ -47,7 +46,6 @@ const pickOpt = (want: RegExp): Answer => (d) => {
   const o = d.options.find((x) => want.test(x.label));
   return o ? { kind: 'options', ids: [o.id] } : undefined;
 };
-/** Play on (bots answer everything, no attacks unless `attack`) until `stop` says so. */
 function playUntil(game: GameImpl, stop: (gm: GameImpl) => boolean, attack?: (gm: GameImpl, pid: PlayerId) => { attacker: ObjectId; target: { kind: 'player'; id: string } }[], answer?: Answer) {
   drive(game, (p, gm) => {
     if (p.decision.kind === 'priority' && stop(gm)) return 'stop';
@@ -64,7 +62,6 @@ const named = (game: GameImpl, pid: PlayerId, name: string) => game.g.s.battlefi
 const ready = (game: GameImpl, id: ObjectId) => { game.g.s.objects[id].sick = false; game.g.touch(); game.refreshPending(); return id; };
 const put = (game: GameImpl, pid: PlayerId, name: string, zone: 'battlefield' | 'hand' | 'graveyard' | 'library' = 'battlefield') => { const o = createCardObject(game.g, c(name).id, pid, zone); o.sick = false; o.ctrlTs = 0; game.g.touch(); game.refreshPending(); return o.id as ObjectId; };
 const yes: Answer = (d) => d.kind === 'chooseOption' && d.options.some((o) => /^(yes|pay)$/i.test(o.id)) ? { kind: 'options', ids: [d.options.find((o) => /^(yes|pay)$/i.test(o.id))!.id] } : undefined;
-/** Attack `opp` with `ids` this turn and play on until my turn ends. */
 function attackWith(game: GameImpl, me: PlayerId, opp: PlayerId, ids: ObjectId[], answer?: Answer) {
   let done = false;
   playUntil(game, (gm) => gm.g.s.activePlayer !== me, (gm, pid) => { if (pid !== me || done) return []; done = true; return ids.map((a) => ({ attacker: a, target: { kind: 'player' as const, id: opp } })); }, answer);
@@ -115,7 +112,7 @@ describe('Kopala, Warden of Waves: only opponents\' spells that target its contr
   });
   it('a creature I cast with Kopala on the battlefield (no targets) costs its normal price', () => {
     const { game, me } = setup(['Island', 'Island', 'Island'], [], ['Kopala, Warden of Waves', 'Merfolk of the Pearl Trident']);
-    put(game, me, 'Merfolk of the Pearl Trident', 'hand'); // {U}
+    put(game, me, 'Merfolk of the Pearl Trident', 'hand');
     game.refreshPending();
     castName(game, 'Merfolk of the Pearl Trident');
     expect(tappedLands(game, me)).toBe(1);
@@ -125,7 +122,7 @@ describe('Kopala, Warden of Waves: only opponents\' spells that target its contr
 describe('other cost statics: first-spell-each-turn, ValidSpell, PlayerTurn', () => {
   it('Conduit of Ruin: only the FIRST creature spell each turn costs {2} less', () => {
     const { game, me } = setup(['Conduit of Ruin', 'Forest', 'Forest', 'Forest', 'Forest'], []);
-    put(game, me, 'Runeclaw Bear', 'hand'); put(game, me, 'Runeclaw Bear', 'hand'); // {1}{G}
+    put(game, me, 'Runeclaw Bear', 'hand'); put(game, me, 'Runeclaw Bear', 'hand');
     game.refreshPending();
     const costs = () => actions(game).filter((x) => x.type === 'cast' && nameOf(game, x.card as ObjectId) === 'Runeclaw Bear').map((x) => (x as { costText?: string }).costText);
     expect(costs()[0]).toBe('{G}');
@@ -135,7 +132,7 @@ describe('other cost statics: first-spell-each-turn, ValidSpell, PlayerTurn', ()
   });
   it('Melek: a creature spell is NOT discounted by an instant/sorcery-only reduction', () => {
     const { game, me } = setup(['Melek, Reforged Researcher', 'Island', 'Island'], []);
-    put(game, me, 'Grizzly Bears', 'hand'); // {1}{G}: with a wrong ValidSpell the cost would drop to {G}
+    put(game, me, 'Grizzly Bears', 'hand');
     put(game, me, 'Forest', 'battlefield'); put(game, me, 'Forest', 'battlefield');
     game.refreshPending();
     const a = actions(game).find((x) => x.type === 'cast' && nameOf(game, x.card as ObjectId) === 'Grizzly Bears');

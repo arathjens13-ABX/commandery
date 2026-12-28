@@ -1,4 +1,3 @@
-/* Color, type and shape tokens live in themes.css (one block per app theme). */
 * { box-sizing: border-box; }
 html, body, #root { height: 100%; }
 body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.45 var(--font); }
@@ -113,7 +112,6 @@ select.input { padding: 4px 6px; }
 .tier { font-weight: 700; min-width: 22px; text-align: center; color: #111; border: none; }
 .tier-S { background: #ff6b6b; } .tier-A { background: #ffb347; } .tier-B { background: #f3e266; } .tier-C { background: #7bd88f; } .tier-D { background: #7aa8e8; }
 
-/* mana pips (css only) */
 .mana-cost { display: inline-flex; gap: 1px; vertical-align: middle; flex-wrap: nowrap; }
 .pip { display: inline-flex; vertical-align: middle; align-items: center; justify-content: center; border-radius: 50%; font-weight: 700; color: #1a1a1a; background: var(--mana-n); font-size: 11px; line-height: 1; border: 1px solid rgba(0, 0, 0, .45); box-shadow: inset 0 -2px 2px rgba(0, 0, 0, .18); flex: none; }
 .pip-sm { width: 14px; height: 14px; font-size: 9px; }
@@ -200,7 +198,6 @@ select.input { padding: 4px 6px; }
 .log-box { flex: 1; overflow-y: auto; font-size: 12px; background: var(--input-bg); border: 1px solid var(--border); border-radius: var(--radius); padding: 4px 6px; min-height: 80px; }
 
 /* deckbuilder */
-/* the deck across the top; below it your decks, this deck's cards (the wide column) and the card search */
 .decks-page { display: grid; grid-template: 'hero hero hero' auto 'list deck search' minmax(0, 1fr) / 240px minmax(0, 1fr) 400px; height: calc(100vh - 52px); min-height: 640px; }
 .decks-page.no-deck { grid-template: 'list deck' minmax(0, 1fr) / 240px minmax(0, 1fr); } .decks-page > [hidden] { display: none !important; }
 .first-deck { grid-area: deck; } .first-deck h2 { margin: 6px 0 14px; } .first-deck h3 { margin: 0; } .first-deck p { margin: 6px 0 12px; } .first-deck .section-head { margin-top: 22px; } .first-deck > * { max-width: 1040px; }
@@ -492,11 +489,9 @@ button:focus-visible, a:focus-visible, select:focus-visible, textarea:focus-visi
   .game-summary .stats-table td:first-child { white-space: normal; overflow-wrap: anywhere; }
 }
 
-/* jumps to a part of a page stop below the bar at the top */
 .page [id] { scroll-margin-top: 68px; }
 @media (max-width: 640px) { .results-grid { justify-content: space-around; } }
 
-/* a long page with its parts beside it (under the title where there is no room) */
 .page-parts { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0 0 20px; }
 .formats-page section { margin-bottom: 40px; } .formats-page .name-cloud { margin-top: 8px; } .names-more { margin-left: 6px; }
 .glance { width: 100%; border-collapse: collapse; margin-top: 16px; } .glance :is(th, td) { padding: 9px 12px; text-align: left; vertical-align: top; border-top: 1px solid var(--border-soft); } .glance thead :is(th, td) { border-top: 0; }

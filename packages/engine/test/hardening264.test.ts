@@ -1,4 +1,3 @@
-// Batch 264: more popular commanders, played through real turns (test/play.ts).
 import { describe, it, expect } from 'vitest';
 import { Play } from './play.js';
 
