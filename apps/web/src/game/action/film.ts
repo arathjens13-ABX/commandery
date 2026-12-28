@@ -3,12 +3,12 @@
 // film stuck in the projector.
 import type { CardView } from '@commandery/shared';
 import type { Fight, FightResult, Strike } from '../scenes';
-import { bare, who } from '../stackGroups';
+import { bare } from '../stackGroups';
 import { land } from './claims';
 import { elementOf, PALETTE, type Element as Kind } from './fx';
 import { nameOf, names, type Look, type Stage } from './set';
 import { EASE, type Pt } from './show';
-import { did, outcome } from './words';
+import { did, doing, outcome, them } from './words';
 
 /** Blockers up to this many get a shot of their own; more stand together in one wide shot. */
 const CLOSE_UPS = 3;
@@ -296,10 +296,9 @@ export const film: Look = {
   async strike(s, x: Strike) {
     const view = s.d.view;
     const face = Object.values(view.objects).find((o) => o.isCommander && o.owner === x.player);
-    const name = who(view, x.player);
     let life = x.life + x.total;
     shoot(s, cut(s), x.hits[0]!.attacker, { scale: [1.02, 1.18], ms: 900, easing: 'cubic-bezier(.3,0,.4,1)' });
-    subtitle(s, x.hits.length > 1 ? `Nothing stands between ${names(x.hits.map((h) => h.attacker))} and ${name}.` : `Nothing stands between ${nameOf(x.hits[0]!.attacker)} and ${name}.`);
+    subtitle(s, x.hits.length > 1 ? `Nothing stands between ${names(x.hits.map((h) => h.attacker))} and ${them(view, x.player)}.` : `Nothing stands between ${nameOf(x.hits[0]!.attacker)} and ${them(view, x.player)}.`);
     await s.show.wait(850);
     const shown = x.hits.slice(0, CLOSE_UPS);
     for (const [i, h] of shown.entries()) {
@@ -309,7 +308,7 @@ export const film: Look = {
       const n = landed.reduce((m, y) => m + y.amount, 0);
       const p = shoot(s, cut(s), face, { scale: [1.5, 1.08], roll: [2.5, 0], ms: 1200, easing: EASE.out });
       const total = s.put('film-life', {}, `${life}`, s.parts.scene);
-      subtitle(s, `${name} takes ${n}.`);
+      subtitle(s, `${doing(view, x.player, 'takes')} ${n}.`);
       for (const y of landed) land(y.attacker.id);
       life -= n;
       await struck(s, p, n, elementOf(h.attacker), 0, last ? 1.4 : 0.9);
@@ -317,7 +316,7 @@ export const film: Look = {
       void s.show.play(total, [{ transform: 'scale(1.7)', color: '#ff6a4a' }, { transform: 'none', color: '#fff' }], 420);
       await s.show.wait(last ? 750 : 260);
       if (last && x.life <= 0) {
-        subtitle(s, `${name} is out of life.`);
+        subtitle(s, `${doing(view, x.player, 'is')} out of life.`);
         await burn(s, p.el, 1100);
       }
     }

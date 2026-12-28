@@ -164,6 +164,57 @@ for (const [look, phone] of STAGES.flatMap((l) => [[l, false], [l, true]] as con
   });
 }
 
+/** The same from the other side of the table: the player who is attacked chooses the blocks on the page, and watches what comes of them. */
+const HIT_ON_YOU: Record<string, string> = { lane: '.ax-bolt', film: '.film-life', live: '.live-board b', arcade: '.arc-boss b' };
+for (const [style, phone] of cases) {
+  const size = phone ? devices['Pixel 7'] : { viewport: { width: 1440, height: 900 } };
+  test(`${style} works for the player who blocks${phone ? ' on a phone' : ''}`, async ({ browser, baseURL }) => {
+    const { attacker, blocker, ask } = await attacked(baseURL!);
+    const you = blocker.view()!.you!;
+    const { page, errors } = await open(browser, baseURL!, blocker, size, (p) => setStyle(p, style));
+    // whatever the style shows of the attack, the cards and the list stay free to be clicked
+    if (phone) await page.getByText('More ▴').click();
+    const list = page.locator('.decision-blockers');
+    for (const [i, bear] of bodies(blocker.view()!, you).entries()) {
+      if (i || phone) await list.locator('.pick-list button').nth(i).click();
+      else await page.locator(`.nx-seat-me .tile[data-id="${bear}"]`).click();
+      if (phone) await list.locator('.atk-reads .atk-read').first().click();
+      else await page.locator(`.nx-boards .tile[data-id="${ask.attackers[0]}"]`).click();
+    }
+    const seen = page.waitForSelector(SHOWS[style]!, { state: 'attached' });
+    await page.getByRole('button', { name: /^Confirm/ }).locator('visible=true').click();
+    await seen;
+    await clean(page);
+    await expect.poll(() => bodies(attacker.view()!, you).length).toBe(0);
+    expect(errors).toEqual([]);
+    attacker.close(); blocker.close();
+    await page.close();
+  });
+
+  test(`${style} shows a hit on you${phone ? ' on a phone' : ''}`, async ({ browser, baseURL }) => {
+    const { attacker, blocker } = await attacked(baseURL!, 2, 1, 9);
+    const you = blocker.view()!.you!;
+    const { page, errors } = await open(browser, baseURL!, blocker, size, (p) => setStyle(p, style));
+    const life = page.locator(`[data-player="${you}"]`).locator('.wt-life, .life, .opp-life').locator('visible=true').first();
+    await expect(life).toContainText('9');
+    await page.evaluate(() => {
+      const w = window as unknown as { said: string[] };
+      w.said = [];
+      new MutationObserver(() => { for (const e of document.querySelectorAll('.ax-layer, .ax-lane')) w.said.push((e as HTMLElement).innerText); }).observe(document.body, { childList: true, subtree: true, characterData: true });
+    });
+    const seen = page.waitForSelector(HIT_ON_YOU[style] ?? '.ax-card', { state: 'attached' });
+    await page.getByRole('button', { name: /^(Confirm|No block)/ }).locator('visible=true').first().click();
+    await seen;
+    await expect(life).toContainText('5', { timeout: 15_000 });
+    await clean(page);
+    const said = await page.evaluate(() => (window as unknown as { said: string[] }).said.join('\n'));
+    expect(said).not.toMatch(/You (takes|goes|is)\b|\b(and|at|Attacking) You\b/);
+    expect(errors).toEqual([]);
+    attacker.close(); blocker.close();
+    await page.close();
+  });
+}
+
 test('No animations explains with lines and words only', async ({ browser, baseURL }) => {
   const { attacker, blocker, ask } = await attacked(baseURL!);
   const { page, errors } = await open(browser, baseURL!, attacker, { viewport: { width: 1440, height: 900 } }, (p) => setStyle(p, 'none'));

@@ -6,6 +6,10 @@ The shared progress doc mirrors this file: https://claude.ai/artifact/WZYRAqupeA
 ## [Unreleased]
 _Next: owner go-live on a host (see docs/DEPLOY.md), then the next improvement loop._
 
+### Action styles when you are the one attacked
+- Every style is now tested from both sides of the table, on a computer and a phone: choosing blocks, watching them, and taking a hit nobody blocked.
+- **Wording:** what the styles say about you reads right ("You take 7", "You go from 40 to 33").
+
 ### Arcade fighter, reworked
 - **The cards really fight now:** after the versus screen they stand in an arena made of the defender's art, dash at each other and trade quick blows, with a counter for the damage.
 - **Health bars** show one block for each point of toughness and drain with every blow. Creatures that die are knocked through the air and blink out.
