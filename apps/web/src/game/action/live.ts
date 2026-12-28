@@ -1,10 +1,9 @@
-// "Match broadcast": the cards fight on the table as in "Cards that fight", with a marker pen, captions and a replay of the big hit.
-import { isBigFight, whyText } from '../scenes';
-import { bare } from '../stackGroups';
+// "Match broadcast" on the table: captions and a marker pen for attacks and triggers. What is worth more goes to the pitch (broadcast.ts).
 import type { Director, StyleScenes } from './director';
-import { after, blow, cards, clearPads, enter, lift, spellTakes, staged, standDown } from './fight';
-import { nameOf, names } from './set';
-import { EASE, type Pt } from './show';
+import { broadcast } from './broadcast';
+import { lift } from './fight';
+import { names, onStage } from './set';
+import type { Pt } from './show';
 import { tileEl } from '../BoardMotion';
 import type { CardView } from '@commandery/shared';
 
@@ -21,11 +20,16 @@ function circle(d: Director, at: Pt, w: number, h: number): void {
   void d.show.play(s.firstElementChild!, [{ strokeDashoffset: 100 }, { strokeDashoffset: 0 }], 420, { easing: 'ease-in-out' }).then(() => d.show.wait(900)).then(() => d.show.play(s, [{ opacity: 1 }, { opacity: 0 }], 200)).then(() => s.remove());
 }
 let card: { el: HTMLElement; d: Director } | null = null;
-function caption(d: Director, o: CardView | undefined, small: string, big: string, stay = 2600): void {
+/** The caption of the last moment would hang over the next one. */
+function putAway(d: Director): void {
   if (card?.d === d) d.remove(card.el);
-  const { box, phone } = d.room();
+  card = null;
+}
+function caption(d: Director, o: CardView | undefined, small: string, big: string, stay = 2600): void {
+  putAway(d);
+  const { box, top, bottom, phone } = d.room();
   const w = Math.min(phone ? 560 : box.w * 0.38, box.w - 24);
-  const el = d.show.add('live-cap', { x: box.x + 12, y: phone ? box.y + 4 : box.y + box.h - 96 });
+  const el = d.show.add('live-cap', { x: box.x + (phone ? 12 : (box.w - w) / 2), y: phone ? box.y + 4 : (top + bottom) / 2 - 32 });
   el.style.width = `${w}px`;
   const art = document.createElement('div');
   art.className = 'live-cap-art';
@@ -40,18 +44,14 @@ function caption(d: Director, o: CardView | undefined, small: string, big: strin
   void d.show.play(el, [{ transform: 'translateX(-30px)', clipPath: 'inset(0 100% 0 0)' }, { transform: 'none', clipPath: 'inset(0 0 0 0)' }], 320);
   setTimeout(() => { if (card?.el === el) { card = null; d.remove(el); } }, stay);
 }
-async function wipe(d: Director, text: string): Promise<void> {
-  const box = d.frame();
-  // kept inside the boards: the hand and the buttons stay in sight
-  const frame = d.show.add('live-frame', box);
-  Object.assign(frame.style, { width: `${box.w}px`, height: `${box.h}px` });
-  const w = d.show.add('live-wipe', { x: 0, y: 0 }, text, frame);
-  await d.show.play(w, [{ transform: 'translateX(-105%)' }, { transform: 'none' }], 240, { easing: EASE.io });
-  void d.show.wait(200).then(() => d.show.flash(w, [{ transform: 'none' }, { transform: 'translateX(105%)' }], 260, { easing: EASE.io })).then(() => frame.remove());
-}
+const stage = onStage(broadcast);
 
 export const live: StyleScenes = {
-  claim: cards.claim,
+  ...stage,
+  block: (d, b) => { putAway(d); return stage.block!(d, b); },
+  damage: (d, b) => { putAway(d); return stage.damage!(d, b); },
+  strike: (d, b) => { putAway(d); return stage.strike!(d, b); },
+  removal: (d, b) => { putAway(d); return stage.removal!(d, b); },
   async attack(d, b) {
     const top = [...b.attacks].sort((x, y) => (y.attacker.power ?? 0) - (x.attacker.power ?? 0))[0]!;
     const r = tileEl(top.attacker.id)?.getBoundingClientRect();
@@ -59,46 +59,12 @@ export const live: StyleScenes = {
     if (r?.width) circle(d, { x: r.left + r.width / 2, y: r.top + r.height / 2 }, r.width * 1.7, r.height * 1.7);
     await d.show.wait(700);
   },
-  async block(d, b) {
-    await cards.block(d, b);
-    const f = staged(b.fights)[0]!;
-    caption(d, f.blockers[0], f.blockers.length > 1 ? `${f.blockers.length} blockers` : 'The block', names(f.blockers));
-    for (const a of (d.standing.fights.get(f.attacker.id) ?? []).slice(1)) circle(d, a.at, a.w * 1.35, a.h * 1.2);
-  },
-  async damage(d, b) {
-    const fights = staged(b.fights);
-    const f = fights[0]!;
-    if (fights.length > 1 || !isBigFight(f)) return cards.damage(d, b);
-    if (!d.standing.fights.has(f.attacker.id)) {
-      if (d.isStanding) await standDown(d);
-      await enter(d, fights, true);
-    }
-    const actors = d.standing.fights.get(f.attacker.id)!;
-    const marks = actors.map((a) => ({ x: a.x, y: a.y, s: a.s, rot: 0, rx: 0, ry: 0, lift: 0 }));
-    await blow(d, f, true);
-    // with more waiting there is no time for a second look
-    if (d.show.rate === 1 && !d.show.over) {
-      await wipe(d, 'Replay');
-      actors.forEach((a, i) => void a.to(marks[i]!, 1));
-      caption(d, f.attacker, `${Object.values(f.took).reduce((x, y) => x + y, 0)} damage in all`, f.blockers.filter((o) => f.took[o.id]).slice(0, 2).map((o) => `${f.took[o.id]} to ${nameOf(o)}`).join(', '));
-      await d.show.wait(220);
-      d.show.speed(0.6);
-      await blow(d, f, false);
-      d.show.speed(1);
-    }
-    await Promise.all([clearPads(d), after(d, f)]);
-    if (d.isStanding) await standDown(d);
-  },
-  async removal(d, b) {
-    caption(d, b.card, whyText({ verb: b.verb, by: bare(b.spell.name) }), names(b.victims));
-    await spellTakes(d, b);
-  },
   async step(d, b) {
+    await stage.rest!(d);
     const r = b.step.card && tileEl(b.step.card.id)?.getBoundingClientRect();
-    caption(d, b.step.card, `Trigger ${b.step.n > 1 ? `${b.step.done} of ${b.step.n}` : ''}`.trim(), `${b.step.name}${Object.keys(b.step.dealt).length ? `: ${b.step.says}` : ''}`);
+    // a chain already has its row of steps in the middle of the table
+    if (b.total < 2) caption(d, b.step.card, `Trigger ${b.step.n > 1 ? `${b.step.done} of ${b.step.n}` : ''}`.trim(), `${b.step.name}${Object.keys(b.step.dealt).length ? `: ${b.step.says}` : ''}`);
     if (r?.width) circle(d, { x: r.left + r.width / 2, y: r.top + r.height / 2 }, r.width * 1.7, r.height * 1.5);
     await lift(d, b.step.card?.id);
   },
-  strike: cards.strike,
-  rest: standDown,
 };

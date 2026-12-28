@@ -12,7 +12,7 @@ export const STYLE_INFO: Record<ActionChoice, { name: string; what: string }> = 
   cards: { name: 'Cards that fight', what: 'Every card fights in its own way: flyers dive, tramplers plough through, first strikers are quicker.' },
   lane: { name: 'Middle lane', what: 'Your board stays put. A lane opens in the middle, and damage runs down it from attacker to blocker, with the number on it.' },
   film: { name: 'Film camera', what: 'Big fights cut to a film: a moving camera, close-ups, split screens and subtitles.' },
-  live: { name: 'Match broadcast', what: 'Your game as live sport, with marker circles, captions and replays.' },
+  live: { name: 'Match broadcast', what: 'Your game as live sport: a floodlit pitch, a scoreboard, replays and red cards.' },
   arcade: { name: 'Arcade fighter', what: 'Versus screens, health bars, K.O. and a hit counter for chains.' },
   comic: { name: 'Comic book', what: 'Every big action slams down as a panel until the page is full.' },
   art: { name: 'Living art', what: 'The art of the cards fills the table and strikes at the other side.' },

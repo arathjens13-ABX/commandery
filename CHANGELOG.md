@@ -6,6 +6,12 @@ The shared progress doc mirrors this file: https://claude.ai/artifact/WZYRAqupeA
 ## [Unreleased]
 _Next: owner go-live on a host (see docs/DEPLOY.md), then the next improvement loop._
 
+### Match broadcast, reworked
+- **Fights are played on a floodlit pitch** in 3D, with a crowd in the colours of both sides and a scoreboard that counts the damage dealt and taken.
+- **The replay** shows the best hit in slow motion from another camera, down on the grass.
+- **New scenes:** creatures that die get a red card; a big hit nobody blocked is a shot on goal, with the life total on the scoreboard; removal goes to the video review; several fights are shown side by side, each with its own score.
+- The captions no longer cover your own board.
+
 ### Film camera, reworked
 - **The camera moves:** it pushes in on the attacker, whips round to the blockers and shows both sides across a slanted cut. For each blow the attacker charges straight at the lens, and on the cut it lands.
 - **Creatures that die burn away** like film stuck in a projector, and what is exiled is swallowed by light.

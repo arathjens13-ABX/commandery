@@ -5,7 +5,7 @@ import { attacked, bodies, open, send } from './attack';
 
 /** What each style puts on the table while creatures fight. A 4/4 against two bears is a big fight (two blockers). */
 const SHOWS: Record<string, string> = {
-  mix: '.ax-card .ax-label', cards: '.ax-card .ax-label', lane: '.ax-lane .ax-tile-dead', film: '.ax-set-film .film-sub', live: '.live-cap',
+  mix: '.ax-card .ax-label', cards: '.ax-card .ax-label', lane: '.ax-lane .ax-tile-dead', film: '.ax-set-film .film-sub', live: '.ax-set-live .live-badge-replay',
   arcade: '.ax-set-arcade .arc-red', comic: '.ax-set-comic .com-pow', art: '.ax-set-living .liv-name', field: '.ax-set-field .fld-card',
 };
 const setStyle = (page: Page, style: string) => page.addInitScript((s) => localStorage.setItem('commandery.settings.v1', JSON.stringify({ animations: s !== 'none', actionStyle: s === 'none' ? 'mix' : s, look: 2 })), style);
@@ -15,7 +15,7 @@ const clean = (page: Page) =>
     left: [...document.querySelectorAll('.ax-layer > :not(style)')].map((e) => e.className),
     strip: document.querySelectorAll('.ax-lane').length,
     hidden: [...document.querySelectorAll<HTMLElement>('.nx-boards .tile, .seats .tile')].filter((e) => getComputedStyle(e).opacity === '0').length,
-  })), { timeout: 12_000 }).toEqual({ left: [], strip: 0, hidden: 0 });
+  })), { timeout: 20_000 }).toEqual({ left: [], strip: 0, hidden: 0 });
 
 const cases = Object.keys(SHOWS).flatMap((s): [string, boolean][] => [[s, false], [s, true]]);
 for (const [style, phone] of cases) {
@@ -107,16 +107,21 @@ for (const phone of [false, true]) {
   });
 }
 
-for (const phone of [false, true]) {
+/** The styles with a stage of their own for more than one fight, and what they show there. */
+const STAGES = [
+  { style: 'film', name: 'Film camera', life: '.film-life', crowd: '.film-line .film-shot', most: [9, 6], pane: '.film-pane', dead: '.film-burn' },
+  { style: 'live', name: 'Match broadcast', life: '.live-board b', crowd: '.live-world .live-card', most: [10, 9], pane: '.live-ground', dead: '.live-red' },
+] as const;
+for (const [look, phone] of STAGES.flatMap((l) => [[l, false], [l, true]] as const)) {
   const size = phone ? devices['Pixel 7'] : { viewport: { width: 1440, height: 900 } };
   const where = phone ? ' on a phone' : '';
-  test(`Film camera films a hit nobody blocks when it matters${where}`, async ({ browser, baseURL }) => {
+  test(`${look.name} shows a hit nobody blocks when it matters${where}`, async ({ browser, baseURL }) => {
     const { attacker, blocker, ask } = await attacked(baseURL!, 2, 1, 9);
     const foe = blocker.view()!.you!;
-    const { page, errors } = await open(browser, baseURL!, attacker, size, (p) => setStyle(p, 'film'));
+    const { page, errors } = await open(browser, baseURL!, attacker, size, (p) => setStyle(p, look.style));
     const life = page.locator(`[data-player="${foe}"]`).locator('.wt-life, .life, .opp-life').locator('visible=true').first();
     await expect(life).toContainText('9');
-    const total = page.waitForFunction(() => document.querySelector('.ax-set-film .film-life')?.textContent === '5');
+    const total = page.waitForFunction((q) => document.querySelector(q)?.textContent === '5', `.ax-set ${look.life}`);
     await send(blocker, { type: 'respond', decisionId: ask.id, response: { kind: 'blockers', blocks: [] } });
     await total;
     await expect(life).toContainText('5');
@@ -126,27 +131,27 @@ for (const phone of [false, true]) {
     await page.close();
   });
 
-  test(`Film camera shows a crowd in one shot and makes way for the damage question${where}`, async ({ browser, baseURL }) => {
+  test(`${look.name} shows a crowd in one shot and makes way for the damage question${where}`, async ({ browser, baseURL }) => {
     const { attacker, blocker, ask } = await attacked(baseURL!, 9);
-    const { page, errors } = await open(browser, baseURL!, attacker, size, (p) => setStyle(p, 'film'));
+    const { page, errors } = await open(browser, baseURL!, attacker, size, (p) => setStyle(p, look.style));
     await expect(page.locator(phone ? '.nx-bar' : '.nx-now')).toContainText(/You attack .+ with Beast/);
-    const crowd = page.waitForFunction(() => document.querySelectorAll('.ax-set-film .film-line .film-shot').length);
+    const crowd = page.waitForFunction(([q, n]) => { const c = document.querySelectorAll(q).length; return c >= n && c; }, [`.ax-set ${look.crowd}`, look.most[phone ? 1 : 0]] as const);
     await send(blocker, { type: 'respond', decisionId: ask.id, response: { kind: 'blockers', blocks: bodies(blocker.view()!, blocker.view()!.you!).map((b) => ({ blocker: b, attacker: ask.attackers[0]! })) } });
-    expect(await (await crowd).jsonValue()).toBe(phone ? 6 : 9);
+    expect(await (await crowd).jsonValue()).toBe(look.most[phone ? 1 : 0]);
     await page.getByRole('button', { name: 'Confirm', exact: true }).click();
-    await page.waitForSelector('.ax-set-film .film-burn', { state: 'attached' });
+    await page.waitForSelector(look.dead, { state: 'attached' });
     await clean(page);
     expect(errors).toEqual([]);
     attacker.close(); blocker.close();
     await page.close();
   });
 
-  test(`Film camera splits the screen for several fights${where}`, async ({ browser, baseURL }) => {
+  test(`${look.name} splits the screen for several fights${where}`, async ({ browser, baseURL }) => {
     const { attacker, blocker, ask } = await attacked(baseURL!, 3, 2);
-    const { page, errors } = await open(browser, baseURL!, attacker, size, (p) => setStyle(p, 'film'));
+    const { page, errors } = await open(browser, baseURL!, attacker, size, (p) => setStyle(p, look.style));
     await expect(page.locator(phone ? '.nx-bar' : '.nx-now')).toContainText(/You attack/);
-    const panes = page.waitForFunction(() => document.querySelectorAll('.ax-set-film .film-pane').length);
-    const burnt = page.waitForSelector('.film-pane .film-burn', { state: 'attached' });
+    const panes = page.waitForFunction((q) => document.querySelectorAll(q).length, `.ax-set ${look.pane}`);
+    const burnt = page.waitForSelector(`${look.pane} ${look.dead}`, { state: 'attached' });
     // two Bears on the first Beast, one on the second
     await send(blocker, { type: 'respond', decisionId: ask.id, response: { kind: 'blockers', blocks: bodies(blocker.view()!, blocker.view()!.you!).map((b, i) => ({ blocker: b, attacker: ask.attackers[i ? i - 1 : 0]! })) } });
     expect(await (await panes).jsonValue()).toBe(2);
