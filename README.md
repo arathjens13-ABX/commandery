@@ -80,6 +80,7 @@ The full design is in [PLAN.md](PLAN.md). What is planned is in [ROADMAP.md](ROA
 ```bash
 npm test                                   # all workspaces
 npm run soak -w @commandery/engine -- 200  # bot-vs-bot games with invariant + replay checks
+(cd packages/engine && npx tsx src/tools/probe.ts "Sol Ring")  # cast and activate named cards (none = precon cards); PROBE_ALL=1, PROBE_DEEP=1, PROBE_SHARD=0/3, PROBE_LIMIT, PROBE_JSON=<file>
 ```
 
 The soak fails on any exception, broken invariant or replay mismatch. `npm run e2e` runs the browser tests in `e2e/tests`.
