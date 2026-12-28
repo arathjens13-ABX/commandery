@@ -1,6 +1,6 @@
 import { registerEffect } from '../registry.js';
 import { destroyObject } from '../ops.js';
-import { subjects } from './util.js';
+import { indestructibleAmong, subjects } from './util.js';
 
 registerEffect('Destroy', {
   handledParams: ['Defined', 'ValidTgts', 'NoRegen', 'RememberDestroyed', 'RememberLKI', 'Sacrifice'],
@@ -10,6 +10,8 @@ registerEffect('Destroy', {
     for (const o of subjects(ctx, ab, 'Self').objects) {
       const cur = g.obj(o.id);
       if (!cur || cur.zone !== 'battlefield') continue;
+      const safe = indestructibleAmong(g, [cur]);
+      if (safe.ids.size) { safe.tell(); continue; }
       const moved = yield* destroyObject(g, cur, { noRegen: ab.params.NoRegen === 'True', causer: ctx.controller });
       if (moved) {
         g.log(`${g.r(moved)} is destroyed.`);

@@ -46,6 +46,10 @@ export function newsBetween(v: GameView, after: number, prev?: GameView): News[]
       }
     } else if ((m = /^(\[\[o\d+\]\]) dies\.?$/.exec(e.text))) {
       add('died', undefined, 'cards', 1, nameOf(m[1]!));
+    } else if ((m = /^Survived, indestructible(?: from (.+?))?: (.+)\.$/.exec(e.text))) {
+      // "[[o1]], [[o2]] ×4"
+      const from = m[1] ? nameList(m[1].split(' and ').map(nameOf)) : '';
+      for (const x of m[2]!.matchAll(/(\[\[o\d+\]\])(?: ×(\d+))?/g)) for (let i = 0; i < Number(x[2] ?? 1); i++) add(`survived:${from}`, undefined, 'cards', 1, nameOf(x[1]!));
     } else if ((m = /^(.+?) deals (\d+) damage to (.+?)\.$/.exec(e.text))) {
       add(`hit:${nameOf(m[1]!)}`, undefined, playerOf(m[3]!) ?? nameOf(m[3]!), Number(m[2]), nameOf(m[1]!));
     } else if ((m = /^(.+?) puts (\[\[o\d+\]\]) onto the battlefield\b/.exec(e.text)) && playerOf(m[1]!)) {
@@ -105,6 +109,11 @@ export function newsText(v: GameView, x: News): { subject: string; rest: string 
     case 'gone': {
       const [, verb, ...by] = x.key.split(':');
       return { subject: '', rest: `${by.join(':')} ${verb!.toLowerCase()} ${counted(x.names)}` };
+    }
+    case 'survived': {
+      const from = x.key.slice('survived:'.length);
+      // short, so that the reason is not cut off; the log has all the names
+      return { subject: '', rest: `${new Set(x.names).size > 1 ? cards(total) : counted(x.names)} survived: indestructible${from && ` from ${from}`}` };
     }
     case 'hit': {
       const to = Object.keys(x.n);

@@ -6,6 +6,9 @@ The shared progress doc mirrors this file: https://claude.ai/artifact/WZYRAqupeA
 ## [Unreleased]
 _Next: owner go-live on a host (see docs/DEPLOY.md), then the next improvement loop._
 
+### A board wipe says what survived, and why
+- When something can't be destroyed because it is indestructible, the line in the middle of the table now says so and names the card that protected it: "6 cards survived: indestructible from Call the Spirit Dragons". The log lists which ones. This also covers a spell that destroys just one permanent.
+
 ### Dragon game check: Sefris and clearer log lines
 - **Sefris of the Hidden Ways no longer sees her own death.** "Put into a graveyard from anywhere" abilities don't look back, so she no longer ventures when she dies, or for what dies with her. About 25 cards with that wording had the same mistake.
 - **Payments are in the log:** "pays {2} for Smothering Tithe", ward and Rhystic Study likewise. It used to repeat the card text, so it looked as if a Treasure should have appeared. Cards drawn as part of "you may draw. If you do, ..." (Champion of Wits) are logged too.
