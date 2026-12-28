@@ -25,7 +25,7 @@ const pick = <T,>(a: readonly T[], i: number): T => a[i % a.length]!;
 
 const sprites = new Map<string, HTMLCanvasElement>();
 /** A soft dot, painted once for each colour: far cheaper than a new gradient for every spark. */
-function sprite(c: string, core: boolean): HTMLCanvasElement {
+export function sprite(c: string, core: boolean): HTMLCanvasElement {
   const key = c + core;
   let s = sprites.get(key);
   if (s) return s;
@@ -141,12 +141,12 @@ export class Fx {
     g.globalAlpha = 1;
   }
 
-  private bit(b: Partial<Bit> & Pt): void {
+  bit(b: Partial<Bit> & Pt): void {
     if (this.bits.length >= MOST_BITS) return;
     this.bits.push({ kind: 'glow', vx: 0, vy: 0, g: 0, drag: 0.0015, age: 0, life: 700, size: 14, c: '#ffffff', al: 1, ...b });
     this.wake();
   }
-  private shape(life: number, draw: Shape['draw']): void {
+  shape(life: number, draw: Shape['draw']): void {
     this.shapes.push({ age: 0, life, draw });
     this.wake();
   }

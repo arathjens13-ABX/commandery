@@ -4,8 +4,10 @@ import type { Fight, FightResult, Strike } from '../scenes';
 import { bare, who } from '../stackGroups';
 import { land } from './claims';
 import { elementOf, PALETTE } from './fx';
+import { wayOf } from './kin';
+import { attackWith } from './kinFx';
 import { nameOf, names, type Look, type Stage } from './set';
-import { EASE, type Pt } from './show';
+import { EASE, type Box, type Pt } from './show';
 import { alive, deadOf, did, doing, lives, outcome, removed } from './words';
 
 // ------------------------------------------------------------------ paintings ----
@@ -39,10 +41,11 @@ const pour = (s: Stage, p: Painting, ms: number, out = false): Promise<void> => 
 const lunge = (s: Stage, p: Painting, dir: number) =>
   void s.show.play(p.body, [{ scale: '1', translate: '0 0', filter: 'none' }, { scale: '.97', translate: `0 ${-dir * 2}%`, filter: 'none', offset: 0.25 }, { scale: '1.16', translate: `0 ${dir * 7}%`, filter: 'brightness(1.35) saturate(1.2)', offset: 0.55 }, { scale: '1', translate: '0 0', filter: 'none' }], 760);
 const flinch = (s: Stage, p: Painting) =>
-  void s.show.play(p.body, [{ filter: 'brightness(2.4)', translate: '0 0' }, { filter: 'brightness(1.1)', translate: '1.6% 0', offset: 0.25 }, { translate: '-1% 0', offset: 0.5 }, { filter: 'none', translate: '0 0' }], 420);
+  void s.show.play(p.body, [{ filter: 'brightness(1.7)', translate: '0 0' }, { filter: 'brightness(1.1)', translate: '1.6% 0', offset: 0.25 }, { translate: '-1% 0', offset: 0.5 }, { filter: 'none', translate: '0 0' }], 420);
 
 // ------------------------------------------------------------------ the front line ----
 interface Col { p: Painting; cut: HTMLElement; edge: HTMLElement; x: number; w: number; level: number; from: number; to: number; t: number; ms: number; storm: number }
+const rect = (e: Element): Box => { const r = e.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; };
 const POINTS = 20;
 const HEAD = 0.16;
 const slide = (low: boolean, level: number) => `translateY(${(low ? 1 - HEAD : -HEAD) * (1 - Math.min(1, Math.max(0, level))) * 100}%)`;
@@ -115,6 +118,29 @@ class Front {
     const y = this.low ? c.level / 2 : 1 - c.level / 2;
     return { x: r.left + (r.width * (c.x + 0.5) * c.w) / 100, y: r.top + r.height * Math.min(0.88, Math.max(0.12, y)) };
   }
+  area(c: Col): Box {
+    const r = this.el.getBoundingClientRect();
+    const h = r.height * Math.min(0.9, Math.max(0.24, c.level));
+    return { x: r.left + (r.width * c.x * c.w) / 100, y: this.low ? r.top : r.bottom - h, w: (r.width * c.w) / 100, h };
+  }
+  oneArea(cols: Col[] = this.cols): Box {
+    const r = this.el.getBoundingClientRect();
+    const h = r.height * Math.min(0.9, Math.max(0.24, 1 - Math.max(...cols.map((c) => c.level))));
+    return { x: r.left, y: this.low ? r.bottom - h : r.top, w: r.width, h };
+  }
+  strikeCol(c: Col, by: CardView | undefined, power: number): Promise<void> {
+    const to = this.area(c);
+    const one = this.oneMiddle();
+    return attackWith(this.s.show, this.s.d.fx, wayOf(by), { from: { x: (one.x + to.x + to.w / 2) / 2, y: this.at(c).y + (this.low ? 1 : -1) * this.el.offsetHeight * 0.12 }, to, clip: rect(this.el), kind: elementOf(by), power });
+  }
+  strikeOne(by: Col[], power: number): Promise<void> {
+    const full = this.oneArea(by);
+    return Promise.all(by.slice(0, 4).map((c, i, all) => {
+      const w = Math.min(full.w, Math.max(full.w / all.length, full.h * 1.5));
+      const x = Math.min(full.x + full.w - w, Math.max(full.x, this.at(c).x - w / 2));
+      return this.s.show.wait(i * 90).then(() => attackWith(this.s.show, this.s.d.fx, wayOf(c.p.o), { from: { x: this.at(c).x, y: this.at(c).y + (this.low ? -1 : 1) * this.el.offsetHeight * 0.08 }, to: { ...full, x, w }, clip: rect(this.el), kind: elementOf(c.p.o), power: all.length > 2 ? 0.6 : power }));
+    })).then(() => undefined);
+  }
   oneMiddle(): Pt {
     const r = this.el.getBoundingClientRect();
     return { x: r.left + r.width / 2, y: r.top + r.height * (this.low ? 0.72 : 0.28) };
@@ -132,7 +158,6 @@ class Front {
     const kind = elementOf(o);
     const n = Math.max(1, Math.min(5, Math.round(wide / 130)));
     for (let i = 0; i < n; i++) s.d.fx.burst({ x: m.x + ((i + 0.5) / n - 0.5) * wide, y: m.y }, PALETTE[kind], 16 * power, 0.6, { dir: (dir * Math.PI) / 2, fan: 0.9 });
-    s.d.fx.hit(m, (dir * Math.PI) / 2, kind, Math.min(1.5, power));
   }
   leave(c: Col): void {
     c.p.el.classList.add('liv-gone');
@@ -182,32 +207,36 @@ async function surge(s: Stage, x: Front, f: FightResult, quick = false): Promise
   const struck = x.cols.filter((c) => f.took[c.p.o!.id]);
   if (struck.length) {
     lunge(s, x.one, fwd);
-    await s.show.wait(300);
+    await s.show.wait(200);
+    const crowd = quick || struck.length > 3;
+    if (crowd) await Promise.all(struck.map((c, i) => s.show.wait(i * 40).then(() => x.strikeCol(c, f.attacker, 0.7))));
     for (const c of struck) {
+      if (!crowd) await x.strikeCol(c, f.attacker, 1.2);
       const n = f.took[c.p.o!.id]!;
       const share = f.dead.includes(c.p.o!.id) ? 1 : Math.min(0.8, n / lives(c.p.o!));
       x.colour(c, f.attacker);
-      x.spray(c, f.attacker, fwd, quick || struck.length > 3 ? 0.6 : 1.1);
+      x.spray(c, f.attacker, fwd, crowd ? 0.4 : 0.7);
       flinch(s, c.p);
       const at = x.middle(c);
       x.push(c, 0.5 - 0.36 * share, 460, 1);
-      s.show.number(at, `−${n}`, quick || struck.length > 3 ? '' : 'hit-num-huge');
-      if (!quick && struck.length <= 3) await s.show.wait(150);
+      s.show.number(at, `−${n}`, crowd ? '' : 'hit-num-huge');
+      if (!crowd) await s.show.wait(330);
     }
     s.shake(quick ? 2 : 4);
     if (!quick) await s.show.freeze(80);
-    await s.show.wait(quick ? 420 : 640);
+    await s.show.wait(quick ? 420 : 700);
   }
   const back = f.took[f.attacker.id];
   if (back) {
     const hitters = x.cols.filter((c) => (c.p.o!.power ?? 0) > 0);
     const by = hitters.length ? hitters : x.cols;
     for (const c of by) lunge(s, c.p, -fwd);
-    await s.show.wait(280);
+    await s.show.wait(180);
+    await x.strikeOne(by, quick ? 0.7 : 1.2);
     const share = f.dead.includes(f.attacker.id) ? 1 : Math.min(0.8, back / lives(f.attacker));
     for (const c of by) {
       x.colour(c, c.p.o);
-      x.spray(c, c.p.o, -fwd, by.length > 3 ? 0.5 : 0.9);
+      x.spray(c, c.p.o, -fwd, by.length > 3 ? 0.4 : 0.7);
       x.push(c, c.level + (0.9 - c.level) * (0.25 + 0.55 * share), 460, 1);
     }
     flinch(s, x.one);
@@ -310,7 +339,8 @@ export const living: Look = {
       const landed = last ? x.hits.slice(i) : [x.hits[i]!];
       const n = landed.reduce((m, y) => m + y.amount, 0);
       lunge(s, c.p, down);
-      await s.show.wait(last ? 330 : 200);
+      await s.show.wait(160);
+      await fr.strikeOne([c], last ? 1.3 : 0.9);
       fr.spray(c, c.p.o, down, last ? 1.5 : 0.9);
       fr.push(c, Math.min(0.86, 0.6 + share * 0.3), 420, 1.4);
       flinch(s, fr.one);
