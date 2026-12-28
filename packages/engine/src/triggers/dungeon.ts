@@ -1,4 +1,3 @@
-// DungeonCompleted / RoomEntered / TakeInitiative triggers (dungeon.ts)
 import { registerTrigger } from '../registry.js';
 import { validPlayer, validCard, trigFc } from './common.js';
 import { matchesFilter } from '../filters.js';
@@ -19,20 +18,19 @@ registerTrigger('TakesInitiative', {
   matches(tc, ev) { return validPlayer(tc, ev, 'ValidPlayer', ev.player); },
 });
 
-// "Whenever you become the monarch" (Custodi Lich, Knights of the Black Rose)
+// Custodi Lich, Knights of the Black Rose
 registerTrigger('BecomeMonarch', {
   handledParams: ['ValidPlayer', 'BeginTurn'],
   events: ['BecomeMonarch'],
   matches(tc, ev) { return validPlayer(tc, ev, 'ValidPlayer', ev.player); },
 });
-// "Whenever a player mills a nonland card" (Glowing One, Infesting Radroach): one event per milled card
+// Glowing One, Infesting Radroach
 registerTrigger('Milled', {
   handledParams: ['ValidPlayer', 'ValidCard'],
   events: ['Milled'],
   matches(tc, ev) { return validPlayer(tc, ev, 'ValidPlayer', ev.player) && (!tc.trig.params.ValidCard || validCard(tc, ev)); },
 });
-// "Whenever you investigate" (Lonis, Tamiyo), "Whenever you give a gift" (Bloomburrow), "Whenever a creature you control fights"
-// "Whenever players finish voting" (Erestor of the Council, Model of Unity); List$ only names what the ballot data feeds
+// Erestor of the Council, Model of Unity
 registerTrigger('Vote', { handledParams: ['List'], events: ['Vote'], matches() { return true; } });
 registerTrigger('Investigated', { handledParams: ['ValidPlayer', 'FirstTime'], events: ['Investigated'], matches(tc, ev) { return validPlayer(tc, ev, 'ValidPlayer', ev.player); } });
 registerTrigger('GiveGift', { handledParams: ['ValidPlayer'], events: ['GiveGift'], matches(tc, ev) { return validPlayer(tc, ev, 'ValidPlayer', ev.player); } });
@@ -67,25 +65,24 @@ registerTrigger('ChangesController', {
     return !vo || (!!from && matchesFilter(trigFc(tc, ev), vo, from));
   },
 });
-// "Whenever a creature you control explores" (Merfolk Cave-Diver, Nicanzil)
+// Merfolk Cave-Diver, Nicanzil, Current Conductor
 registerTrigger('Explores', {
   handledParams: ['ValidCard', 'ValidExplored'],
   events: ['Explored'],
   matches(tc, ev) {
-    // "explores a land card" / "a nonland card" (Nicanzil): an empty library reveals neither
+    // Nicanzil, Current Conductor
     const want = tc.trig.params.ValidExplored;
     if (want && (ev.extra as { land?: boolean } | undefined)?.land !== !/nonland/i.test(want)) return false;
     return validCard(tc, ev);
   },
 });
-// "Whenever you roll a 4 or higher" (Mr. House, Netherese Puzzle-Ward)
+// Netherese Puzzle-Ward
 registerTrigger('RolledDie', {
   handledParams: ['ValidPlayer', 'ValidResult', 'ValidSides', 'Natural'],
   events: ['RolledDie'],
   matches(tc, ev) {
     if (!validPlayer(tc, ev, 'ValidPlayer', ev.player)) return false;
     const vr = tc.trig.params.ValidResult;
-    // the emitted amount is the natural roll (modifiers aren't applied to the event)
     if (vr === 'Highest') { if ((ev.amount ?? 0) !== Number((ev.extra as { sides?: number } | undefined)?.sides)) return false; }
     else if (vr && /^\d+$/.test(vr)) { if ((ev.amount ?? 0) !== +vr) return false; }
     else if (vr) { const m = /^(GE|LE|EQ)(\d+)$/.exec(vr); const n = ev.amount ?? 0; if (!m || !(m[1] === 'GE' ? n >= +m[2] : m[1] === 'LE' ? n <= +m[2] : n === +m[2])) return false; }
@@ -94,13 +91,13 @@ registerTrigger('RolledDie', {
     return true;
   },
 });
-// "Whenever you copy a spell" (Parnesse, The Twelfth Doctor)
+// Parnesse, the Subtle Brush, The Twelfth Doctor
 registerTrigger('SpellCopy', {
   handledParams: ['ValidActivatingPlayer', 'ValidCard'],
   events: ['SpellCopied'],
   matches(tc, ev) { return validPlayer(tc, ev, 'ValidActivatingPlayer', ev.player) && (!tc.trig.params.ValidCard || validCard(tc, ev)); },
 });
-// "Whenever one or more nonland cards are milled" (Mirelurk Queen): once per mill
+// Mirelurk Queen
 for (const mode of ['MilledAll', 'MilledOnce']) registerTrigger(mode, {
   handledParams: ['ValidPlayer', 'ValidCard'],
   events: ['MilledAll'],
@@ -115,18 +112,17 @@ for (const mode of ['MilledAll', 'MilledOnce']) registerTrigger(mode, {
     return true;
   },
 });
-// "Whenever CARDNAME becomes crewed" (Ghost Ark)
+// Ghost Ark
 registerTrigger('BecomesCrewed', {
   handledParams: ['ValidCard', 'ValidCrewAmount'],
   events: ['BecomesCrewed'],
-  // "if it was crewed by exactly two creatures" (Mighty Servant of Leuk-o)
+  // Mighty Servant of Leuk-o
   matches(tc, ev) {
     const n = tc.trig.params.ValidCrewAmount;
     return (n === undefined || (ev.extra as { crew?: number } | undefined)?.crew === +n) && validCard(tc, ev);
   },
 });
 
-// "Whenever this creature crews a Vehicle / saddles a Mount": TriggeredCard is the Vehicle or Mount
 for (const api of ['Crewed', 'Saddled']) registerTrigger(api, {
   handledParams: ['ValidCrew', 'ValidVehicle', 'Phase'],
   events: [api],
@@ -138,7 +134,6 @@ for (const api of ['Crewed', 'Saddled']) registerTrigger(api, {
   },
 });
 
-// "Whenever you roll one or more dice" and "whenever you face a dilemma": only who did it matters
 for (const api of ['RolledDieOnce', 'FacesDilemma']) registerTrigger(api, {
   handledParams: ['ValidPlayer'],
   events: [api],

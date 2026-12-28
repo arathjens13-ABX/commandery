@@ -1,4 +1,4 @@
-// Combat model: who attacks whom (including opponent vs opponent), derived from GameView.combat (falls back to object flags).
+// Combat model
 import type { GameView, ObjectId, PlayerId, TargetRef } from '@commandery/shared';
 
 export interface AttackLine {
@@ -6,10 +6,8 @@ export interface AttackLine {
   attackerName: string;
   /** Controller of the attacker. */
   from: PlayerId | null;
-  /** The defending player (the controller of a planeswalker / battle when that is the target). */
   to: PlayerId | null;
   target: TargetRef;
-  /** "Bot 2" or "Teferi (Bot 2)". */
   targetLabel: string;
   blockedBy: ObjectId[];
 }
@@ -42,7 +40,7 @@ export interface AttackedBy {
   by: { pid: PlayerId; count: number }[];
 }
 
-/** For each defending player: how many creatures attack them (or their permanents) and from which seats. */
+/** For each defending player */
 export function attackedBy(lines: AttackLine[]): Record<PlayerId, AttackedBy> {
   const out: Record<PlayerId, AttackedBy> = {};
   for (const l of lines) {

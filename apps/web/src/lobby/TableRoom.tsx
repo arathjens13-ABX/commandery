@@ -1,4 +1,4 @@
-// Your table before the game: seats around the table, ready states, the invite link, host controls and table chat.
+// Your table before the game
 import { useMemo, useState } from 'react';
 import { BOT_LEVELS, FORMATS, type BotLevel, type TableSummary } from '@commandery/shared';
 import { Explain } from '../components/Explain';
@@ -124,7 +124,6 @@ export function TableRoom({ table }: { table: TableSummary }) {
   const startBlock = table.players.length < 2 ? 'Needs at least one more player or a bot.' : notReady.length ? `Waiting for ${notReady.map((p) => p.name).join(', ')}.` : null;
   const deckDiffers = !table.randomDecks && !!deck && !!mine && deck.commanders.join('|') !== mine.commanders.join('|');
   const pos = seatPositions(table.maxPlayers, 50, 50);
-  // rotate so that my seat is at the bottom
   const myIdx = Math.max(0, table.players.findIndex((p) => p === mine));
   const filtered = useMemo(() => {
     const k = botQ.trim().toLowerCase();

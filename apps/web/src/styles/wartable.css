@@ -1,10 +1,7 @@
-/* ===== "War Table" desktop game screen =====
-   [ main: top bar / board (opponent mats, center: feed + stack + combat, my mat) / bottom: mana pool + hand fan + action dock ] [ rail ] [ drawer ]
-   Phones keep the tabbed layout from table.css; everything here is scoped to .table-root.wt. */
+/* ===== "War Table" desktop game screen ===== */
 :root {
   --wt-display: var(--display);
 }
-/* Theme tokens. Every table color comes from these; a theme (data-wt-theme on .table-root.wt) overrides them. */
 .table-root.wt, .wt-theme-swatch {
   --wt-bg: radial-gradient(ellipse 75% 65% at 50% 55%, #1a3532 0%, #12262a 45%, #0b1517 100%);
   --wt-felt2: #0b1517;
@@ -129,7 +126,6 @@ button.wt-chip:hover { border-color: var(--wt-brass); color: var(--wt-ink); }
 .wt .bf-row { gap: 5px; }
 .wt .bf-empty { color: var(--wt-faint); font-style: italic; }
 .wt .tile.card-sm, .wt .tile .card-sm { border-radius: 7px; }
-/* :where keeps this resting shadow weaker than every highlight (.hl-*, .flash, .is-attacking), which it used to hide on full cards */
 :where(.wt) .tile:where(:not(.tile-chip)) { box-shadow: 0 3px 8px #0009; }
 .wt :where(.perm-img) .tile:is(.hl-playable, .hl-unaffordable) { box-shadow: 0 3px 8px #0009; }
 .wt .tile:not(.tile-chip):hover { transform: translateY(-4px); }
@@ -223,19 +219,16 @@ button.wt-chip:hover { border-color: var(--wt-brass); color: var(--wt-ink); }
 @keyframes wt-dots { to { clip-path: inset(0 0 0 0); } }
 @keyframes wt-pulse-dot { 50% { opacity: .35; } }
 
-/* the opponent the game is waiting on */
 .wt-badge-think { display: inline-flex; align-items: center; gap: 6px; text-transform: none; letter-spacing: .02em; border-color: var(--wt-brass); color: var(--wt-ink); background: color-mix(in srgb, var(--wt-brass) 16%, var(--wt-chip-bg)); }
 .wt .wt-mat-thinking { border-color: color-mix(in srgb, var(--wt-brass) 80%, transparent); }
 .wt .wt-mat-thinking .wt-portrait { animation: wt-think 1.8s ease-in-out infinite; }
 @keyframes wt-think { 50% { box-shadow: 0 0 0 2px var(--wt-felt2), 0 0 0 3px var(--wt-brass), 0 0 22px var(--wt-brass); } }
 
-/* the game is waiting on me: my mat, hand and the decision panel light up */
 .wt.my-move .wt-mat-me { border-color: var(--wt-brass); box-shadow: 0 0 0 1px var(--wt-brass), 0 0 34px color-mix(in srgb, var(--wt-brass) 30%, transparent), 0 8px 24px #0006; }
 .wt.my-move .wt-dock .decision { border-color: var(--wt-brass); box-shadow: 0 0 0 1px var(--wt-brass), 0 0 30px color-mix(in srgb, var(--wt-brass) 35%, transparent), 0 10px 30px #000a; animation: wt-dock-in .35s ease-out; }
 .wt.my-move .wt-dock .decision::before { content: 'Your move'; align-self: flex-start; font: 700 10px var(--font); letter-spacing: .12em; text-transform: uppercase; color: var(--wt-on-accent); background: var(--wt-brass); padding: 1px 8px; border-radius: 999px; margin-bottom: -2px; }
 .wt.their-move .wt-mat-me { opacity: .92; }
 @keyframes wt-dock-in { from { transform: translateY(8px); opacity: .6; } }
-/* where passing leads, on a second line of the Pass button */
 .btn:has(> .leads-to) { flex-wrap: wrap; row-gap: 1px; white-space: normal; padding-block: 6px; }
 .pass-check-cards { flex: 1 0 100%; font-size: 14px; line-height: 1.35; overflow-wrap: anywhere; }
 .leads-to { flex: 1 0 100%; display: block; text-align: center; font: 500 13px/1.25 var(--font); letter-spacing: 0; text-transform: none; overflow-wrap: anywhere; }
@@ -253,7 +246,6 @@ button.wt-chip:hover { border-color: var(--wt-brass); color: var(--wt-ink); }
   78% { opacity: 1; transform: none; }
   100% { opacity: 0; transform: translateY(-14px); }
 }
-/* the phone table has no table theme: these windows take the colors of the app theme */
 .table-phone { --wt-brass: var(--accent); --wt-panel-solid: var(--panel); --wt-ink: var(--text); --wt-dim: var(--muted); }
 .table-phone .wt-herald-band { padding: 12px 40px; }
 .table-phone .wt-herald-title { font-size: 34px; }
@@ -348,7 +340,6 @@ button.wt-chip:hover { border-color: var(--wt-brass); color: var(--wt-ink); }
 .pile-next { position: absolute; top: -8px; left: 50%; transform: translateX(-50%); font: 700 9px var(--font); letter-spacing: .1em; text-transform: uppercase; background: var(--accent, #8f7cff); color: #0b0a22; padding: 1px 7px; border-radius: 999px; white-space: nowrap; z-index: 2; }
 .pile-moves { display: flex; gap: 4px; justify-content: center; margin-top: 4px; flex-wrap: wrap; }
 
-/* ===== combat motion (only with .wt-motion: setting on and no reduced-motion request) ===== */
 .wt-motion .tile { transition: transform .12s, box-shadow .12s, translate .32s cubic-bezier(.2, .8, .2, 1); }
 .wt-motion .wt-mat-me .tile.is-attacking, .wt-motion .pos-me .tile.is-attacking { translate: 0 -12px; }
 .wt-motion .wt-mat-opp .tile.is-attacking, .wt-motion .pos-opp .tile.is-attacking { translate: 0 10px; }
@@ -379,11 +370,9 @@ button.wt-chip:hover { border-color: var(--wt-brass); color: var(--wt-ink); }
 .decision-src { flex: none; padding: 0; border: 0; background: none; cursor: zoom-in; border-radius: 6px; margin-right: 8px; box-shadow: 0 0 0 1px var(--wt-edge2, #3d3f85), 0 4px 10px #0008; line-height: 0; }
 .decision-src .card-xs { width: 44px; height: 61px; font-size: 5.5px; border-radius: 5px; }
 .decision-src:hover { box-shadow: 0 0 0 2px var(--wt-brass, #b8a8ff); }
-/* playable cards in hand stand up a little */
 .wt-hand-slot:has(.hl-playable) { transform: translateY(calc(var(--drop) - 30px)) rotate(var(--rot)); }
 .wt-hand-slot:has(.hl-playable):hover, .wt-hand-slot:has(.hl-playable):focus-within { transform: translateY(-34px) rotate(0deg) scale(1.12); }
 
-/* dev harness: the fixture picker sits above the table */
 .dev-fixtures .table-root.wt { height: calc(100vh - 120px); height: calc(100dvh - 120px); }
 
 /* ===== table themes ===== */
@@ -441,7 +430,6 @@ button.wt-chip:hover { border-color: var(--wt-brass); color: var(--wt-ink); }
 [data-wt-theme='contrast'] .wt-hand .tile:not(.hl-playable):not(.hl-target):not(.hl-selected):not(.hl-picking):not(.hl-legal) .card { filter: none; }
 [data-wt-theme='contrast'] .wt-hand .tile.hl-playable { box-shadow: 0 0 0 4px var(--wt-brass); }
 .wt[data-wt-theme='commander'], .wt-theme-swatch[data-wt-theme='commander'] {
-  /* --wt-cmd (and optionally --wt-cmd2) are set inline from my commander's color identity */
   --wt-bg: radial-gradient(ellipse 75% 65% at 50% 55%, color-mix(in srgb, var(--wt-cmd2, var(--wt-cmd)) 24%, #10181a) 0%, color-mix(in srgb, var(--wt-cmd) 12%, #0d1416) 50%, #080c0d 100%);
   --wt-felt2: #080c0d;
   --wt-edge: color-mix(in srgb, var(--wt-cmd) 22%, #22302f); --wt-edge2: color-mix(in srgb, var(--wt-cmd) 32%, #2a3a39); --wt-edge3: color-mix(in srgb, var(--wt-cmd) 45%, #3a4a48);
@@ -499,7 +487,6 @@ button.wt-chip:hover { border-color: var(--wt-brass); color: var(--wt-ink); }
 .wt-mat-opp .bz-short { display: inline; }
 .wt-mat-opp .wt-zoned { flex-direction: column; gap: 5px; }
 
-/* zpiles: library, graveyard, exile */
 .zpiles { flex: none; display: flex; flex-direction: column; gap: 6px; width: 92px; }
 .zpile { position: relative; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 4px; border-radius: 10px; border: 1px solid var(--wt-edge, #2c2d66); background: color-mix(in srgb, var(--wt-felt2, #0d0c2a) 55%, transparent); color: var(--wt-dim, #b9b5e0); cursor: pointer; font: 600 10px var(--font); }
 .zpile:hover { border-color: var(--wt-brass, #b8a8ff); color: var(--wt-ink, #fff); }
@@ -534,7 +521,6 @@ button.wt-chip:hover { border-color: var(--wt-brass); color: var(--wt-ink); }
   88% { transform: none; opacity: 1; }
   100% { transform: none; opacity: 0; }
 }
-/* the real tile appears as the flying card lands */
 .wt-motion .tile.enter-fly { animation: enter-land .7s ease-out 1 both; }
 .wt-motion .tile.enter-drop { animation: enter-drop .5s cubic-bezier(.2, .9, .3, 1.3) 1 both; }
 .wt-motion .tile.enter-draw { animation: enter-draw .45s cubic-bezier(.2, .8, .3, 1) 1 both; }
@@ -627,8 +613,6 @@ button.wt-chip:hover { border-color: var(--wt-brass); color: var(--wt-ink); }
 .sick-mark { position: absolute; left: 50%; top: 38%; transform: translateX(-50%); font: 800 12px var(--wt-display, var(--display)); color: #cfd8ff; text-shadow: 0 1px 3px #000, 0 0 6px #6a7aff; opacity: .85; z-index: 3; }
 .game-summary { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
 
-/* Round 13: counters you can read from across the table. Each counter is a solid pill with a big value;
-   +1/+1 green, -1/-1 red, others violet with their name. Loyalty and defense sit as a shield in the corner. */
 .bf-counters { left: 2px; top: 2px; gap: 2px; max-width: 92%; align-items: flex-start; }
 .ctr { display: inline-flex; align-items: baseline; gap: 3px; padding: 1px 6px; border-radius: 999px; border: 1px solid #000c;
   box-shadow: 0 1px 3px #000a; font-family: var(--font); line-height: 15px; white-space: nowrap; }
@@ -656,7 +640,6 @@ button.wt-chip:hover { border-color: var(--wt-brass); color: var(--wt-ink); }
 .chip-ctr.ctr-loyalty, .chip-ctr.ctr-defense, .chip-ctr.ctr-lore { background: #6a5420; color: #fff3c8; }
 .chip-ctr.ctr-other, .chip-ctr.ctr-poison { background: #3a2f86; color: #f1edff; }
 
-/* Round 13: labelled life chart */
 .life-fig { margin: 0; display: flex; flex-direction: column; gap: 6px; }
 .life-chart-grid { stroke: color-mix(in srgb, var(--wt-edge, #2c2d66) 70%, transparent); stroke-width: .6; }
 .life-chart-axis { stroke: var(--wt-faint, #8a86b8); stroke-width: .8; }
@@ -667,7 +650,6 @@ button.wt-chip:hover { border-color: var(--wt-brass); color: var(--wt-ink); }
 .life-legend-item { display: inline-flex; align-items: center; gap: 5px; }
 .stats-swatch { display: inline-block; width: 14px; height: 3px; border-radius: 2px; }
 
-/* Round 13: keyword dialog */
 .kwd { display: flex; flex-direction: column; gap: 12px; min-width: min(460px, 86vw); }
 .kwd .seg { display: flex; border: 1px solid var(--border); border-radius: 999px; padding: 2px; background: var(--input-bg); }
 .kwd .seg-btn { flex: 1; border: 0; background: transparent; color: var(--muted); padding: 6px 10px; border-radius: 999px; font: 600 13px var(--font); cursor: pointer; }
@@ -678,7 +660,6 @@ button.wt-chip:hover { border-color: var(--wt-brass); color: var(--wt-ink); }
 .kwd-chip.on { background: var(--accent2); border-color: var(--accent); color: #fff; }
 .kwd-other { display: flex; flex-direction: column; gap: 4px; }
 
-/* Round 13: Inspect shows the rules text in plain type next to the card */
 .preview-pinned-card { flex-direction: row; align-items: flex-start; gap: 18px; max-width: min(960px, 96vw); }
 .inspect-card { display: flex; flex-direction: column; align-items: center; gap: 8px; flex: none; }
 .inspect-text { width: min(380px, 52vw); max-height: 88vh; overflow: auto; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius);
@@ -696,15 +677,12 @@ button.wt-chip:hover { border-color: var(--wt-brass); color: var(--wt-ink); }
   .inspect-text { width: min(420px, 92vw); max-height: none; }
 }
 
-/* Round 13: the opponent whose turn it is gets a wider board and bigger cards */
 .wt-opps { transition: grid-template-columns .35s var(--ease); }
 .wt-opps-grow .wt-mat-active { --sw: 76px; --sh: 106px; }
 @media (prefers-reduced-motion: reduce) { .wt-opps { transition: none; } }
-/* keep counters upright on tapped (rotated) cards */
 .tile.tapped > .bf-counters { max-width: none; transform: rotate(-90deg) translate(calc(-100% - 22px), 0); transform-origin: top left; flex-direction: row; left: 2px; top: 2px; }
 .tile.tapped > .ctr-shield { transform: rotate(-90deg); }
 
-/* Round 14: commander damage panel */
 .cmdd { display: flex; flex-direction: column; gap: 10px; }
 .cmdd-row { display: grid; grid-template-columns: minmax(140px, 1fr) minmax(120px, 1.2fr) auto; gap: 10px; align-items: center; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--panel2); }
 .cmdd-name { display: flex; flex-direction: column; min-width: 0; }
@@ -718,7 +696,6 @@ button.wt-chip:hover { border-color: var(--wt-brass); color: var(--wt-ink); }
 .wt-chip-cmdr { max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .good-line { color: var(--good); }
 
-/* Round 14: in-game deck tracker */
 .deckstats { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--wt-edge, var(--border)); padding-top: 10px; }
 .deckstats-odds { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
 .deckstats-odds > div { display: flex; flex-direction: column; align-items: center; padding: 6px 4px; border-radius: var(--radius-sm); background: var(--panel2); border: 1px solid var(--border); text-align: center; }
@@ -776,7 +753,6 @@ button.wt-chip:hover { border-color: var(--wt-brass); color: var(--wt-ink); }
 .vp-scheme-last { cursor: default; opacity: .9; }
 .vp-last-label { text-transform: uppercase; letter-spacing: .1em; font-size: 10px; opacity: .75; }
 
-/* ===== hits with a source (HitFx; only with animations on and no reduced-motion request) ===== */
 .hit-fx { position: fixed; inset: 0; pointer-events: none; z-index: 27; }
 .hit-fx svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .hit-trail { fill: none; stroke-width: 5px; stroke-linecap: round; filter: drop-shadow(0 0 7px currentColor); color: inherit; }
@@ -800,9 +776,6 @@ button.wt-chip:hover { border-color: var(--wt-brass); color: var(--wt-ink); }
 .fx-veil-night .fx-veil-text { color: #c9d0ff; }
 .fx-veil-day .fx-veil-text { color: #ffe9b0; }
 
-/* Fit (Dec 8 review): the action dock never pushes your own board off screen.
-   - The dock is capped lower, and a long list of mana sources scrolls inside the pay panel; the pay buttons sit above it.
-   - Opponents' mats shrink and scroll on their own before your mat gets squeezed: your mat keeps at least ~a third of the board. */
 .wt-dock { max-height: min(36vh, 400px); }
 .wt .wt-dock .decision-pay .sources { max-height: min(18vh, 200px); overflow-y: auto; align-content: flex-start; scrollbar-width: thin; }
 .wt-board { overflow-y: hidden; }
@@ -812,7 +785,6 @@ button.wt-chip:hover { border-color: var(--wt-brass); color: var(--wt-ink); }
 .seen-name-btn { background: none; border: 0; padding: 0; font: inherit; font-weight: 700; text-align: left; cursor: zoom-in; text-decoration: underline dotted; text-underline-offset: 3px; }
 .seen-name-btn:hover, .seen-name-btn:focus-visible { color: var(--wt-accent, #c9b8ff); }
 
-/* ---- combat readout (block step): attacker abilities spelled out, gained ones flagged, block outcome preview ---- */
 .trait { display: inline-flex; align-items: center; gap: 4px; font: 700 11px/16px var(--font); padding: 0 7px; border-radius: 4px; border: 1px solid; white-space: nowrap; letter-spacing: .01em; }
 .trait-sm { font-size: 9.5px; line-height: 13px; padding: 0 4px; gap: 3px; }
 .trait-lethal { background: #5e1212; color: #ffdcd4; border-color: #ff6b5a; }
@@ -851,12 +823,10 @@ button.wt-chip:hover { border-color: var(--wt-brass); color: var(--wt-ink); }
 .atk-read-cant { font-size: 11px; color: #ffb3a8; }
 .blk-traits { display: inline-flex; flex-wrap: wrap; gap: 3px; vertical-align: middle; margin-right: 4px; }
 
-/* on the table: attacking creatures show their combat traits as words under the ATK badge */
 .atk-traits-tile { position: absolute; left: 2px; right: 2px; top: 9px; display: flex; flex-wrap: wrap; justify-content: center; gap: 2px; z-index: 4; pointer-events: auto; }
 .tile.tapped:not(.tile-chip) .atk-traits-tile { top: 50%; left: 50%; right: auto; width: max-content; flex-direction: column; align-items: center; transform: translate(-50%, -50%) rotate(-90deg); }
 .tile-chip .trait { vertical-align: middle; }
 
-/* ===== battlefield motion (BoardMotion; only with animations on and no reduced-motion request) ===== */
 .bm-layer { position: fixed; inset: 0; pointer-events: none; z-index: 26; }
 .bm-ghost { position: fixed; border-radius: 8px; will-change: transform, opacity, filter; }
 .bm-in { position: absolute; }
@@ -881,7 +851,6 @@ button.wt-chip:hover { border-color: var(--wt-brass); color: var(--wt-ink); }
 .bm-spark { position: fixed; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: #fff; box-shadow: 0 0 8px 3px var(--c); }
 .bm-charge { position: fixed; height: 8px; margin-top: -4px; transform-origin: 0 50%; border-radius: 2px; background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--wt-ember, #f0708f) 85%, #fff)); box-shadow: 0 0 12px color-mix(in srgb, var(--wt-ember, #f0708f) 70%, transparent); }
 @media (prefers-reduced-motion: reduce) { .bm-layer { display: none; } }
-/* spells that look like what they do (spellFx.ts): orbs, trails and what they land as */
 .bm-layer > [class^='sp-'], .bm-layer > [class*=' sp-'] { position: fixed; pointer-events: none; }
 .sp-orb { width: 16px; height: 16px; translate: -50% -50%; border-radius: 50%; background: radial-gradient(circle, #fff 0 25%, var(--c) 60%, transparent 72%); box-shadow: 0 0 14px 6px color-mix(in srgb, var(--c) 70%, transparent); }
 .sp-orb-shadow { background: radial-gradient(circle, #1a0f26 0 35%, var(--c) 62%, transparent 74%); box-shadow: 0 0 16px 7px color-mix(in srgb, var(--c) 55%, #000); }
@@ -900,7 +869,6 @@ button.wt-chip:hover { border-color: var(--wt-brass); color: var(--wt-ink); }
 .sp-chev-down { rotate: 180deg; }
 .hit-ember { position: fixed; pointer-events: none; width: 6px; height: 6px; border-radius: 50%; background: #ffe2a8; box-shadow: 0 0 8px 3px var(--c, #ff6b3d); translate: -50% -50%; }
 
-/* the big moments (momentFx.ts), drawn in the battlefield-motion layer */
 .bm-layer > [class^='mo-'], .bm-layer > [class*=' mo-'] { position: fixed; pointer-events: none; }
 .mo-ring { border-radius: 50%; translate: -50% -50%; border: 3px solid #fff; }
 .mo-spark { width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: #fff; box-shadow: 0 0 8px 3px var(--c, #fff); }
@@ -921,7 +889,6 @@ button.wt-chip:hover { border-color: var(--wt-brass); color: var(--wt-ink); }
 .mo-out { translate: -50% -50%; display: grid; justify-items: center; gap: 2px; background: #000e; border: 2px solid var(--c, #fff); border-radius: 12px; padding: 10px 26px; box-shadow: 0 16px 50px #000; white-space: nowrap; }
 .mo-out b { font: 800 28px var(--wt-display, var(--display, system-ui)); color: #fff; letter-spacing: -.01em; }
 .mo-out span { font: 600 14px var(--wt-ui, system-ui); color: #a1a1a1; }
-/* dice rolls and coin flips (DiceFx.tsx): shown in reduced motion too, just without movement */
 .dice-fx { position: fixed; inset: 0; pointer-events: none; z-index: 28; }
 .dice-stage { position: fixed; inset: 0; }
 .dice-stage > div, .dice-chip { position: fixed; }

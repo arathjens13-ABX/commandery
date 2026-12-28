@@ -1,5 +1,4 @@
-// Replacement `Event$ TurnFaceUp`: "As CARDNAME is turned face up, ..." (Hooded Hydra's five counters, Gift of Doom's attach).
-// Face-down permanents have no abilities, so this runs right after the card is face up again, before anything else happens.
+// Replacement `Event$ TurnFaceUp`: Hooded Hydra, Gift of Doom
 import { registerReplacement } from '../registry.js';
 import { svarAbility } from '../abilities.js';
 import { ctxFor, runChain } from '../resolve.js';
@@ -10,7 +9,7 @@ import type { GameObject } from '../state.js';
 import type { Gen } from '../util.js';
 
 registerReplacement('TurnFaceUp', {
-  // ReplacementResult$ Updated: the creature is still turned face up, the replacement only adds to it, which is what happens here
+  // ReplacementResult$ Updated
   handledParams: ['ActiveZones', 'ValidCard', 'ReplaceWith', 'Description', 'ReplacementResult'],
   applies(rc, ev) {
     const p = rc.repl.params;
@@ -28,13 +27,11 @@ registerReplacement('TurnFaceUp', {
   },
 });
 
-/** Runs the "as it is turned face up" replacements for a permanent that was just turned face up. */
 export function* turnedFaceUp(g: G, o: GameObject): Gen<void> {
-  (g.s.turnInfo.tally ??= {})[`faceup:${o.id}`] = 1; // "a creature that was turned face up this turn"
+  (g.s.turnInfo.tally ??= {})[`faceup:${o.id}`] = 1;
   yield* applyReplacements(g, { type: 'TurnFaceUp', card: o.id, player: o.controller } as never);
 }
 
-// "As this creature transforms into CARDNAME, ..." (Sephiroth, Ludevic, Zenos): runs on the face it just turned to
 registerReplacement('Transform', {
   handledParams: ['ActiveZones', 'ValidCard', 'ReplaceWith', 'Description'],
   applies(rc, ev) {
@@ -55,7 +52,7 @@ export function* transformedAs(g: G, o: GameObject): Gen<void> {
   yield* applyReplacements(g, { type: 'Transform', card: o.id, player: o.controller } as never);
 }
 
-// "As this Equipment becomes attached to a creature, choose ..." (Psychic Paper, Sanctuary Blade)
+// Psychic Paper, Sanctuary Blade
 registerReplacement('Attached', {
   handledParams: ['ActiveZones', 'ValidCard', 'ValidTarget', 'ReplaceWith', 'Description'],
   applies(rc, ev) {

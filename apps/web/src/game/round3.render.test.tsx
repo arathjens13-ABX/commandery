@@ -30,7 +30,7 @@ describe('round 3: conceding / game over', () => {
     expect(base.status).not.toBe('finished');
     const html = render(conceded, { result: abandoned, onLeave: () => undefined });
     expect(html).toContain('Game over');
-    expect(html).toContain('Game ended'); // not "The game is a draw."
+    expect(html).toContain('Game ended');
     expect(html).not.toContain('The game is a draw');
     expect(html).not.toContain('out-banner');
     expect(html).toContain('Back to lobby');
@@ -51,7 +51,6 @@ describe('round 3: small UI rules', () => {
     const before = { name: 'New deck', commanders: [] as string[] };
     expect(autoNameAfterCommander(before, { ...before, commanders: ['Atraxa'] }, [])).toBe('Atraxa');
     expect(autoNameAfterCommander({ name: 'New deck (2)', commanders: [] }, { name: 'New deck (2)', commanders: ['Atraxa'] }, ['Atraxa'])).toBe('Atraxa (2)');
-    // swapping the commander renames an auto-named deck again; a typed name is kept
     expect(autoNameAfterCommander({ name: 'Atraxa', commanders: ['Atraxa'] }, { name: 'Atraxa', commanders: ['Kaalia'] }, [])).toBe('Kaalia');
     expect(autoNameAfterCommander({ name: 'Superfriends', commanders: ['Atraxa'] }, { name: 'Superfriends', commanders: ['Kaalia'] }, [])).toBe('Superfriends');
   });

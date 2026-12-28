@@ -108,7 +108,6 @@ describe('view redaction', () => {
       expect(v.zones[other].hand).toEqual([]);
       expect(v.players.find((p) => p.id === other)!.handCount).toBe(7);
       expect(v.zones[other].libraryCount).toBeGreaterThan(0);
-      // no object of the opponent's hand or either library is present in `objects`
       const s = g.g.s;
       for (const id of s.lists[other].hand) expect(v.objects[id]).toBeUndefined();
       for (const id of s.lists[other].library) expect(v.objects[id]).toBeUndefined();
@@ -122,7 +121,6 @@ describe('view redaction', () => {
       expect(json).not.toContain(cfg.seed);
       expect(json).not.toMatch(/"seed"|"rng"/);
     }
-    // pending decisions of the other player are public-safe
     const pend1 = g.pending()!;
     const watcher = pend1.player === 'p1' ? v2 : v1;
     expect(watcher.pending && watcher.pending.mine === false).toBe(true);
@@ -159,10 +157,10 @@ describe('manual tools (PLAN 4.7)', () => {
     const me = g.g.s.activePlayer;
     const opp = me === 'p1' ? 'p2' : 'p1';
     const l0 = life(g, me);
-    expect(g.manual(opp, { op: 'life', player: opp, delta: -1 }).ok).toBe(false); // not their priority
+    expect(g.manual(opp, { op: 'life', player: opp, delta: -1 }).ok).toBe(false);
     expect(g.manual(me, { op: 'life', player: me, delta: -3 }).ok).toBe(true);
     expect(life(g, me)).toBe(l0 - 3);
-    expect(g.pending()!.player).toBe(me); // the suspended priority decision is restored
+    expect(g.pending()!.player).toBe(me);
   });
 
   it('rated games refuse manual changes to another player', () => {

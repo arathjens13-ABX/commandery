@@ -1,9 +1,8 @@
-// Card reports: every way to open the window at a real table, on desktop and phone, and what reaches the server.
+// Card reports
 import { sign } from 'node:crypto';
 import { expect, test, type Locator, type Page } from './base';
 import { confirmDialog, decision, mockArt, startPracticeGame, untilMyMain, watchErrors } from './helpers';
 
-/** The newest report on the server, read the way a developer reads it. */
 async function newest(page: Page): Promise<any> {
   let after = 0;
   let last: any = null;
@@ -18,7 +17,7 @@ async function newest(page: Page): Promise<any> {
   }
 }
 const dialog = (page: Page) => page.getByRole('dialog', { name: /^Report / });
-/** Right-click like a person does: point, let the card lift, press. (locator.click may scroll, and scrolling closes menus.) */
+/** Right-click like a person does */
 async function rightClick(page: Page, card: Locator): Promise<void> {
   const b = (await card.boundingBox())!;
   await page.mouse.move(b.x + 40, b.y + 40);
@@ -35,7 +34,6 @@ test('desktop: right-click, R key, Report button, Menu and the card inspector al
   const hand = page.locator('.wt-hand [data-id]').first();
   const id = await hand.getAttribute('data-id');
 
-  // right-click a card, Enter sends at once; it must not also pass priority
   await rightClick(page, hand);
   await page.getByRole('menuitem', { name: 'Report this card' }).click();
   await expect(dialog(page)).toBeVisible();
@@ -51,7 +49,6 @@ test('desktop: right-click, R key, Report button, Menu and the card inspector al
   expect(r.inputs.length).toBeGreaterThan(0);
   expect(r.live.view.objects[id!].name).toBe(r.card.name);
 
-  // R with the pointer on a card, with a note; Space while typing stays in the note
   await hand.hover();
   await page.keyboard.press('r');
   await dialog(page).getByRole('textbox').fill('');
@@ -62,7 +59,6 @@ test('desktop: right-click, R key, Report button, Menu and the card inspector al
   expect((await newest(page)).report.card.objectId).toBe(id);
   await expect(decision(page)).toContainText(/You have priority/);
 
-  // the Report button: pick a card from the game by typing part of its name
   await page.locator('.wt-top').getByRole('button', { name: 'Report', exact: true }).click();
   await expect(dialog(page).getByRole('button', { name: 'Send report' })).toBeDisabled();
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/report-desktop.png` });
@@ -74,7 +70,6 @@ test('desktop: right-click, R key, Report button, Menu and the card inspector al
   expect(r.note).toBe('');
   expect(r.card.name.length).toBeGreaterThan(0);
 
-  // the Menu, without a card: a note is enough
   await page.getByRole('button', { name: 'Menu', exact: true }).click();
   await page.getByRole('button', { name: 'Report a card' }).click();
   await dialog(page).getByLabel(/What went wrong/).fill('the turn got stuck');
@@ -92,7 +87,6 @@ test('desktop: right-click, R key, Report button, Menu and the card inspector al
   await expect(dialog(page)).toHaveCount(0);
   expect((await newest(page)).report.card.objectId).toBe(id);
 
-  // Cancel and Escape send nothing
   const n = (await newest(page)).number;
   await page.keyboard.press('r');
   await page.keyboard.press('Escape');
@@ -153,9 +147,9 @@ test('phone: the Menu and a long-press on a card', async ({ browser }) => {
   expect((await newest(page)).report.card).toBeTruthy();
 
   const card = page.locator('.hand-card').first();
-  await page.locator('.toast').click(); // the notice sits over the hand on a phone until tapped or timed out
+  await page.locator('.toast').click();
   await expect(page.locator('.toast')).toHaveCount(0);
-  await page.waitForTimeout(1500); // the bot's own moves redraw the hand, which would interrupt the press
+  await page.waitForTimeout(1500);
   const id = await card.getAttribute('data-id');
   const box = (await card.boundingBox())!;
   const cdp = await ctx.newCDPSession(page);

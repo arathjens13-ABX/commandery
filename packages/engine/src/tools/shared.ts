@@ -1,4 +1,3 @@
-// Helpers for the CLI tools (soak / coverage): deck building from precons and invariant checks.
 import { readFileSync } from 'node:fs';
 import { FORMATS, preconToDeck, type FormatId, type PreconDeck } from '@commandery/shared';
 import { join, dirname } from 'node:path';
@@ -17,12 +16,10 @@ export function loadDbSync(): CardDatabase {
 }
 
 export interface Precon { id: string; name: string; commanders: string[]; cards: { name: string; count: number }[] }
-/** The ready-made decks, as they are played in the format. */
 export function loadPrecons(format: FormatId = 'commander'): Precon[] {
   const all = JSON.parse(readFileSync(join(DATA_DIR, 'precons.json'), 'utf8')) as PreconDeck[];
   return all.flatMap((p) => { const d = preconToDeck(p, format); return d ? [{ id: p.id, name: p.name, commanders: d.commanders, cards: d.cards }] : []; });
 }
-/** The format the soak and arena tools play: FORMAT=duel-commander, brawl or oathbreaker, or else Commander. */
 export function toolFormat(): FormatId {
   const f = process.env.FORMAT || 'commander';
   if (!Object.hasOwn(FORMATS, f)) throw new Error(`FORMAT must be one of ${Object.keys(FORMATS).join(', ')}`);
@@ -41,7 +38,6 @@ export function seatFromPrecon(db: CardDatabase, pc: Precon, id: string): SeatCo
   return { id, name: id, commanders, library };
 }
 
-/** Structural invariants of the game state; returns violations. */
 export function checkInvariants(game: GameImpl): string[] {
   const g = game.g;
   const s = g.s;
@@ -72,7 +68,7 @@ export function checkInvariants(game: GameImpl): string[] {
   }
   for (const o of Object.values(s.objects)) {
     if (o.zone === 'battlefield' && !o.flags.entering && !s.battlefield.includes(o.id)) errs.push(`object ${o.id} claims battlefield but isn't listed`);
-    if (o.attachedTo && !s.objects[o.attachedTo]) { /* attached to something gone: SBA will clean */ }
+    if (o.attachedTo && !s.objects[o.attachedTo]) {}
   }
   const pend = game.pending();
   if (!game.isOver() && !pend) errs.push('game not over but nothing pending');
@@ -80,7 +76,6 @@ export function checkInvariants(game: GameImpl): string[] {
   return errs;
 }
 
-/** State fingerprint that ignores the counters a rollback legitimately advances (versions, decision ids, log sequence). */
 export function fingerprintState(game: GameImpl): string {
   const s = structuredClone(game.g.s) as unknown as Record<string, unknown>;
   for (const k of ['ver', 'version', 'nextDecision', 'nextSeq']) delete s[k];
@@ -89,11 +84,7 @@ export function fingerprintState(game: GameImpl): string {
 
 export interface ProbeResult { attempted: boolean; rolledBack: boolean; problem?: string; detail?: string }
 
-/**
- * Cast/activation cancel probe: from a pending priority decision of `player`, start a random cast or (non-mana) activation,
- * answer `depth` cancellable decisions with `answer`, then cancel the next one. The whole state (tapped permanents, mana pool,
- * zones, stack, RNG, log) must be identical to before the attempt, and the player must be back at priority.
- */
+/** Cast/activation cancel probe */
 export function probeCancel(game: GameImpl, player: string, depth: number, pick: (n: number) => number, answer: (g: GameImpl, who: string) => import('@commandery/shared').DecisionResponse): ProbeResult {
   const p0 = game.pending();
   if (!p0 || p0.decision.kind !== 'priority' || p0.player !== player) return { attempted: false, rolledBack: false };
@@ -103,7 +94,6 @@ export function probeCancel(game: GameImpl, player: string, depth: number, pick:
   const act = acts[pick(acts.length)];
   const orig = game.g.player(player).stops;
   const origStops = { myTurn: [...orig.myTurn], opponentsTurn: [...orig.opponentsTurn], autoPassNoActions: orig.autoPassNoActions, autoPay: orig.autoPay, autoPick: orig.autoPick };
-  // ask for every payment so the cancel can also land on the pay step
   game.setStops(player, { ...origStops, autoPay: 'never', autoPick: false });
   const before = fingerprintState(game);
   const logLen = game.g.s.log.length;
@@ -111,7 +101,7 @@ export function probeCancel(game: GameImpl, player: string, depth: number, pick:
   let seen = 0;
   let rolledBack = false;
   for (let i = 0; i < 12; i++) {
-    if (game.g.s.log.length > logLen) break; // the cast/activation completed (it logs only once it is on the stack): nothing to roll back any more
+    if (game.g.s.log.length > logLen) break;
     const p = game.pending();
     if (!p || p.player !== player || p.decision.kind === 'priority') break;
     const d = p.decision as { cancellable?: boolean };

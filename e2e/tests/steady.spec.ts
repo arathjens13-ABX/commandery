@@ -1,8 +1,7 @@
-// Cards on the boards keep one size: turns, tapping, combat and card movement never zoom them.
+// Cards on the boards keep one size
 import { expect, test, type Page } from './base';
 import { decision, startPracticeGame, watchErrors } from './helpers';
 
-/** Placeholder art for every card, so boards are drawn as cards and not as text. */
 async function mockArt(page: Page): Promise<void> {
   const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="488" height="680"><rect width="488" height="680" fill="#4a5568"/></svg>';
   await page.route(/scryfall\.(com|io)/, (r) => {
@@ -13,7 +12,6 @@ async function mockArt(page: Page): Promise<void> {
   });
 }
 
-/** Records every card size each board is drawn at, from the first frame on. */
 async function record(page: Page): Promise<void> {
   await page.addInitScript(() => {
     const w = window as unknown as { sizes: Record<string, number[]> };
@@ -78,7 +76,6 @@ test('real game: cards hold their size over several turns', async ({ page }) => 
     await decision(page).getByRole('button', { name: /^(Pass(?! until)|Yes, pass|No blocks|Confirm)/ }).first().click({ timeout: 400 }).catch(() => {});
     await page.waitForTimeout(80);
   }
-  // a board that fills up may step down; it must never swing back and forth
   for (const [who, list] of Object.entries(await sizes(page))) {
     const ups = list.filter((n, i) => i > 1 && n > list[i - 1]!);
     expect(ups, `${who}: ${list.join(' > ')}`).toEqual([]);

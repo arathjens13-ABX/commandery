@@ -1,4 +1,3 @@
-// StopSettings.manualDraw: the draw step waits for the player to draw.
 import { describe, it, expect } from 'vitest';
 import { DEFAULT_STOPS } from '@commandery/shared';
 import { newGame, drive, respond } from './helpers.js';

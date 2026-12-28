@@ -1,13 +1,11 @@
-// Ability parsing helpers: SVar sub-ability chains, Forge cost param splitting, target specs.
+// Ability parsing helpers
 import type { CardFace, ScriptAbility } from '@commandery/shared';
 import { parseInlineScript } from './characteristics.js';
 
 const parseCache = new Map<string, ScriptAbility | null>();
 
-/** Resolve an SVar holding an ability script ("DB$ Draw | ...") into a ScriptAbility. */
 export function svarAbility(svars: Record<string, string>, name: string | undefined): ScriptAbility | undefined {
   if (!name) return undefined;
-  // "DBDraw~2": the second time the same mode was chosen (Charm CanRepeatModes$), with targets of its own
   const line = svars[name.trim().split('~')[0]];
   if (!line) return undefined;
   let r = parseCache.get(line);
@@ -25,7 +23,6 @@ export function subAbility(svars: Record<string, string>, ab: ScriptAbility, key
   return sub ? { name: name.trim(), ab: sub } : undefined;
 }
 
-/** The ability's whole chain (root + SubAbility links), cycle-safe. Charm choices are NOT expanded. */
 export function chainOf(svars: Record<string, string>, root: ScriptAbility): { key: string; ab: ScriptAbility }[] {
   const out: { key: string; ab: ScriptAbility }[] = [{ key: '', ab: root }];
   const seen = new Set<string>();
@@ -40,7 +37,6 @@ export function chainOf(svars: Record<string, string>, root: ScriptAbility): { k
   return out;
 }
 
-/** Parse the activation `Cost$` string into tokens. Tokens in <> may contain spaces ("Sac<1/Creature.Other/another creature>"). */
 export function splitCost(cost: string): string[] {
   const out: string[] = [];
   let cur = '';
@@ -59,7 +55,6 @@ export function splitCost(cost: string): string[] {
 
 const NO_RENAME = new Set(['Cost', 'SpellDescription', 'TriggerDescription', 'Description', 'StackDescription']);
 
-/** Rename the SVars of `f` that clash with `taken`, rewriting the references in its abilities and other SVars. */
 export function renameClashes(f: CardFace, taken: Record<string, string>, tag: string): CardFace {
   const clash = Object.keys(f.svars ?? {}).filter((k) => k in taken && taken[k] !== f.svars[k]);
   if (!clash.length) return f;

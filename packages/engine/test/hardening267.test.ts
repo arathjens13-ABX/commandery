@@ -1,4 +1,3 @@
-// Batch 267: settings that were silently ignored on cards counted as automatic, and Zevlor's copies for each opponent.
 import { describe, expect, it } from 'vitest';
 import { Play } from './play.js';
 import { drive } from './helpers.js';

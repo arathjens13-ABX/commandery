@@ -3,7 +3,6 @@ import { effectiveMaxHandSize } from './statics/continuous.js';
 import { radiation } from './radiation.js';
 import { setDayNight } from './daynight.js';
 import { venture } from './dungeon.js';
-// Game setup, mulligans (PLAN §0.3), and the turn structure (CR 500-514).
 import type { PlayerId, Step, ManaSymbol } from '@commandery/shared';
 import { prunePlayGrants } from './cast.js';
 import { FORMATS, DEFAULT_STOPS, pairSignatures } from '@commandery/shared';
@@ -97,7 +96,7 @@ function* mulliganPhase(g: G): Gen<void> {
       if (resp.kind === 'mulligan' && !resp.keep) {
         p.mulligans++;
         g.log(`${g.pn(pid)} takes a mulligan.`, { kind: 'game' });
-        // shuffle hand into library, redraw 7 (London mulligan, 103.5)
+        // CR 103.5
         for (const id of [...s.lists[pid].hand]) yield* moveObject(g, id, 'library', { raw: true });
         shuffleLibrary(g, pid);
         yield* drawCards(g, pid, 7);
@@ -128,8 +127,7 @@ function* mulliganPhase(g: G): Gen<void> {
   yield* openingHandEffects(g, order);
 }
 
-/** "If this card is in your opening hand, you may ..." (K:MayEffectFromOpeningHand:<SVar>[:!PlayFirst]): Leylines, Chancellors,
- *  Gemstone Caverns. Offered in turn order once mulligans are done, before the first turn. */
+/** Gemstone Caverns */
 function* openingHandEffects(g: G, order: PlayerId[]): Gen<void> {
   for (const pid of order) {
     if (g.player(pid).status !== 'playing') continue;
@@ -176,7 +174,7 @@ function nextTurnPlayer(g: G): void {
     if (hooks.length) s.extraTurnHooks = s.extraTurnHooks!.filter((h) => !hooks.includes(h));
     const noUntap = !!s.extraTurnNoUntap?.includes(s.extraTurns.length);
     if (noUntap) s.extraTurnNoUntap = s.extraTurnNoUntap!.filter((i) => i !== s.extraTurns.length);
-    // Stranglehold / Ugin's Nexus: "if a player would begin an extra turn, that player skips that turn instead"
+    // Ugin's Nexus
     if (g.player(c).status === 'playing' && skipReplacement(g, 'BeginTurn', c, undefined)) { g.log(`${g.pn(c)} skips their extra turn.`, { kind: 'game' }); continue; }
     if (g.player(c).status === 'playing') {
       nxt = c;
@@ -188,7 +186,6 @@ function nextTurnPlayer(g: G): void {
     }
   }
   if (!nxt) {
-    // after an aborted turn the "current" seat may be dead; nextPlayer handles it
     nxt = g.nextPlayer(s.activePlayer);
     // skipped turns
     for (let i = 0; i < 20 && (s.skipTurn[nxt] ?? 0) > 0; i++) {
@@ -227,7 +224,7 @@ export function emptyPools(g: G): void {
   for (const p of g.s.players) {
     const m = p.mana;
     const had = burn ? MANA_SYMBOLS.reduce((a, sy) => a + m[sy], 0) : 0;
-    // "If you would lose unspent mana, that mana becomes colorless / black / red instead" (Kruphix, Omnath, Ozai): nothing drains
+    // Kruphix, God of Horizons, Ozai, the Phoenix King
     const becomes = unspentBecomes(g, p.id);
     if (becomes) {
       const total = MANA_SYMBOLS.reduce((a, sy) => a + m[sy], 0);
@@ -237,7 +234,6 @@ export function emptyPools(g: G): void {
       continue;
     }
     const keep = p.persistentMana && p.persistentMana.turn === g.s.turn ? p.persistentMana.pool : undefined;
-    // Firebending mana lasts until end of combat: kept while a combat step other than end of combat is ending
     const inCombat = ['beginCombat', 'declareAttackers', 'declareBlockers', 'firstStrikeDamage', 'combatDamage'].includes(g.s.step);
     const keepC = p.combatMana && p.combatMana.turn === g.s.turn && inCombat ? p.combatMana.pool : undefined;
     for (const k of ['W', 'U', 'B', 'R', 'G', 'C'] as const) {
@@ -251,7 +247,7 @@ export function emptyPools(g: G): void {
     if (!keep) delete p.persistentMana;
     if (!keepC) delete p.combatMana;
     p.spentHooks = undefined;
-    // Yurlok: unspent mana that drains takes that much life with it
+    // Yurlok
     const lost = burn ? had - MANA_SYMBOLS.reduce((a, sy) => a + m[sy], 0) : 0;
     if (lost > 0 && !queryStatic(g, 'CantLoseLife', p.id) && !queryStatic(g, 'CantChangeLife', p.id)) {
       p.life -= lost; p.lifeLost += lost;
@@ -262,8 +258,8 @@ export function emptyPools(g: G): void {
   g.touch();
 }
 
-/** SkipPhase (500.11): does the active player skip this step (or, at beginCombat, the whole combat phase)? */
-/** "Skip your draw step" (Damia, Necropotence), "players skip their untap steps" (Stasis), extra-turn skips (Stranglehold). */
+/** CR 500.11 */
+/** Damia, Sage of Stone */
 function skipReplacement(g: G, kind: 'BeginPhase' | 'BeginTurn', pid: PlayerId, step: Step | undefined): boolean {
   for (const o of [...g.inZone('battlefield'), ...g.inZone('command')]) {
     for (const r of chars(g, o).replacements) {
@@ -305,7 +301,7 @@ function beginTurn(g: G): void {
   s.turnAborted = false;
   s.endTurnNow = false; s.endCombatNow = false;
   let pendingDayNight: 'day' | 'night' | undefined;
-  // 726.2: day becomes night if last turn's active player cast no spells; night becomes day if they cast two or more
+  // CR 726.2
   if (s.dayNight && s.prevActive) {
     const n = (s.turnInfo.cast[s.prevActive] ?? []).length;
     if (s.dayNight === 'day' && n === 0) pendingDayNight = 'night';
@@ -315,7 +311,6 @@ function beginTurn(g: G): void {
     const counts = Object.values(s.turnInfo.cast).map((l) => l.length);
     s.lastTurnSpells = { total: counts.reduce((a, b) => a + b, 0), max: Math.max(0, ...counts) };
   }
-  // who each player attacked during their most recent turn ("players who attacked you during their last turn")
   if (s.turn > 0 && s.activePlayer) {
     const atk = Object.keys(s.turnInfo.tally ?? {}).filter((k) => k.startsWith(`attacked:${s.activePlayer}>`)).map((k) => k.split('>')[1]);
     (s.lastTurnAttacked ??= {})[s.activePlayer] = atk;
@@ -327,13 +322,12 @@ function beginTurn(g: G): void {
       nonCombatDamaged: s.players.filter((p) => s.turnInfo.tally?.[`ncdmg:${p.id}`]).map((p) => p.id),
       entered: s.turnInfo.entered,
     };
-    // "since your last turn": what happened to a player before their own turn ended no longer counts
     if (s.cdmgSince && s.activePlayer) delete s.cdmgSince[s.activePlayer];
   }
   s.prevActive = s.activePlayer;
   s.turnInfo = newTurnInfo(s.monarch);
   { const t = (s.turnInfo.tally ??= {}); for (const p of s.players) t[`lifeStart:${p.id}`] = p.life; }
-  // "the number of untapped lands they controlled at the beginning of this turn" (Power Surge)
+  // Power Surge
   { const t = (s.turnInfo.tally ??= {}); t[`surge:${s.activePlayer}`] = g.battlefieldOf(s.activePlayer).filter((o) => !o.tapped && chars(g, o).types.includes('land')).length; }
   s.stormCount = 0;
   {
@@ -354,12 +348,11 @@ function beginTurn(g: G): void {
   for (const o of Object.values(s.objects)) { o.flags = {}; delete o.regenThen; o.deathtouched = o.deathtouched && o.damage > 0; }
   // "until your next turn" effects end
   removeEffects(g, (e) => e.duration === 'yourNextTurn' && e.untilPlayer === s.activePlayer && e.turn < s.turn);
-  // an effect that waited for this turn now ends with it
   for (const e of s.effects) if (e.onlyTurnOf === s.activePlayer && e.turn < s.turn) e.duration = 'eot';
   s.combat = null;
   g.log(`Turn ${s.turn}: ${ap.name}`, { kind: 'game', player: ap.id });
   variantTurnStart(g);
-  // "TurnBegin" (bookkeeping resets at the start of each turn: Cobra Trap, Bell Borca)
+  // Cobra Trap, Bell Borca, Spectral Sergeant
   emit(g, { type: 'TurnBegin', player: ap.id });
   if (pendingDayNight) setDayNight(g, pendingDayNight);
   g.touch();
@@ -374,7 +367,7 @@ export function* takeTurn(g: G): Gen<void> {
     const step = queue.shift()!;
     if (g.finished() || s.turnAborted) break;
     s.step = step;
-    s.revealed = []; // reveal windows last until the next step begins
+    s.revealed = [];
     if (step === 'draw') removeEffects(g, (e) => e.duration === 'yourNextUpkeep' && e.untilPlayer === s.activePlayer && e.turn < s.turn);
     if (step === 'end') removeEffects(g, (e) => e.duration === 'nextEndStep');
     g.touch();
@@ -385,18 +378,16 @@ export function* takeTurn(g: G): Gen<void> {
     }
     if (step === 'firstStrikeDamage' && !needsFirstStrikeStep(g)) continue;
     if (['declareBlockers', 'firstStrikeDamage', 'combatDamage'].includes(step) && (!s.combat || s.combat.attackers.length === 0)) continue;
-    // combat phases this turn (Attacks FirstCombat / NotFirstCombat: Finest Hour, Relentless Assault-style extra combats)
+    // Finest Hour
     if (step === 'beginCombat') { const t = (s.turnInfo.tally ??= {}); t.combats = (t.combats ?? 0) + 1; }
     switch (step) {
       case 'untap': yield* untapStep(g); break;
       case 'upkeep': break;
       case 'draw': {
-        // only the very first draw step is skipped, not an additional one that turn
         const nth = ((s.turnInfo.tally ??= {}).drawsteps = (s.turnInfo.tally?.drawsteps ?? 0) + 1);
         const skip = nth === 1 && s.turnsTaken[s.activePlayer] === 1 && s.activePlayer === s.startingPlayer && s.players.length === 2 && s.turn === 1 && !FORMATS[s.format].everyoneDraws;
         if (!skip) {
           const ap = g.player(s.activePlayer);
-          // manual draw: wait for the player to draw (the client lights up their library); the draw itself is the same
           if (ap.stops.manualDraw && s.lists[s.activePlayer].library.length > 0) {
             yield {
               kind: 'chooseOption', purpose: 'turnDraw', player: s.activePlayer, prompt: 'Draw your card for the turn',
@@ -422,9 +413,9 @@ export function* takeTurn(g: G): Gen<void> {
     if (step === 'upkeep') (s.turnInfo.tally ??= {}).upkeeps = (s.turnInfo.tally?.upkeeps ?? 0) + 1;
     if (step === 'upkeep') epicTriggers(g);
     if (step !== 'untap' && pn) emit(g, { type: 'Phase', phase: pn, player: s.activePlayer });
-    // 725.2: at the beginning of the upkeep of the player with the initiative, they venture into Undercity
+    // CR 725.2
     if (step === 'upkeep' && s.initiative === s.activePlayer && g.player(s.activePlayer).status === 'playing') yield* venture(g, s.activePlayer, true);
-    // 724.1: at the beginning of the monarch's end step, they draw a card
+    // CR 724.1
     if (step === 'end' && s.monarch === s.activePlayer && g.player(s.activePlayer).status === 'playing') {
       g.log(`${g.pn(s.activePlayer)} draws a card for being the monarch.`);
       yield* drawCards(g, s.activePlayer, 1);
@@ -432,7 +423,7 @@ export function* takeTurn(g: G): Gen<void> {
     if (step !== 'untap') yield* priorityRound(g);
     else yield* checkpoint(g);
     if (step === 'end') { const t = (s.turnInfo.tally ??= {}); t.endsteps = (t.endsteps ?? 0) + 1; }
-    // EndTurn / EndCombatPhase resolved: leave combat, then go to cleanup (724.1) or past the combat phase
+    // CR 724.1
     if (s.endTurnNow || s.endCombatNow) {
       if (s.combat) { s.combat = null; removeEffects(g, (e) => e.duration === 'endOfCombat'); }
       if (s.endTurnNow) { queue.length = 0; queue.push('cleanup'); s.extraPhases = []; }
@@ -448,8 +439,7 @@ export function* takeTurn(g: G): Gen<void> {
       g.touch();
     }
     emptyPools(g);
-    // additional combat phases (AddPhase: "after this main phase / combat, there is an additional combat phase [followed by an
-    // additional main phase]"), 505.1a / 500.8
+    // CR 505.1a, 500.8
     const extras: NonNullable<typeof s.extraPhases> = (s.extraPhases ?? []).filter((x) => x.after === step || (x.after === 'main' && (step === 'main1' || step === 'main2')));
     if (extras.length) {
       s.extraPhases = (s.extraPhases ?? []).filter((x: { after: string }) => !extras.some((y) => y === x));
@@ -461,11 +451,10 @@ export function* takeTurn(g: G): Gen<void> {
       if (combats) g.log(`There ${combats > 1 ? `are ${combats} additional combat phases` : 'is an additional combat phase'}.`, { kind: 'game' });
     }
   }
-  // end of turn bookkeeping when aborted
   if (s.turnAborted) { s.combat = null; emptyPools(g); }
 }
 
-/** 714.3b: at the beginning of the precombat main phase, the active player puts a lore counter on each Saga they control (a turn-based action). */
+/** CR 714.3b */
 function* addLoreCounters(g: G): Gen<void> {
   for (const o of g.battlefieldOf(g.s.activePlayer)) {
     if (!chars(g, o).subtypes.includes('Saga')) continue;
@@ -475,12 +464,12 @@ function* addLoreCounters(g: G): Gen<void> {
 
 function* untapStep(g: G): Gen<void> {
   const s = g.s;
-  // 502.1: phasing happens first; the active player's phased-out permanents phase in
+  // CR 502.1
   for (const id of s.battlefield) {
     const o = s.objects[id];
     if (o?.phasedOut && o.controller === s.activePlayer && !o.special?.phaseLock && !queryStatic(g, 'CantPhaseIn', o)) { o.phasedOut = false; (o.special ??= {}).phasedInTurn = s.turn; g.touch(); g.log(`${g.r(o)} phases in.`); emit(g, { type: 'PhasedIn', card: o.id }); }
   }
-  // Phasing (702.26): the active player's permanents with phasing that didn't just phase in phase out (with what's attached to them)
+  // CR 702.26
   for (const id of [...s.battlefield]) {
     const o = s.objects[id];
     if (!o || o.phasedOut || o.controller !== s.activePlayer || o.special?.phasedInTurn === s.turn) continue;
@@ -490,15 +479,15 @@ function* untapStep(g: G): Gen<void> {
     for (const a of g.inZone('battlefield')) if (a.attachedTo === o.id) a.phasedOut = true;
     g.touch(); g.log(`${g.r(o)} phases out.`);
   }
-  // "if it started the turn untapped" (Rasputin Dreamweaver): noted before anything untaps
+  // Rasputin Dreamweaver
   for (const o of g.inZone('battlefield')) if (!o.tapped) (s.turnInfo.tally ??= {})[`untappedStart:${o.id}`] = 1;
   const untapped: string[] = [];
   for (const o of s.noUntapTurn === s.turn ? [] : g.battlefieldOf(s.activePlayer)) {
-    // exerted creatures skip exactly one untap step (702.124)
+    // CR 702.124
     if (o.special?.['exerted'] !== undefined) { delete o.special['exerted']; continue; }
     if (o.special?.['skipNextUntap'] !== undefined) { delete o.special['skipNextUntap']; if (o.tapped) continue; }
     if (!o.tapped) continue;
-    // stun counter (122.1g): instead of untapping, remove one stun counter
+    // CR 122.1g
     if ((o.counters['STUN'] ?? 0) > 0) { removeCounters(g, { kind: 'object', id: o.id }, 'STUN', 1); g.log(`${g.r(o)} doesn't untap (stun counter removed).`); continue; }
     if (queryStatic(g, 'DoesntUntap', o) || o.flags['noUntap'] || o.special?.['skipUntap']) continue;
     const rep = yield* applyReplacements(g, { type: 'Untap', card: o.id, player: o.controller });
@@ -513,7 +502,7 @@ function* untapStep(g: G): Gen<void> {
     o.tapped = false;
     untapped.push(o.id);
   }
-  // "Untap CARDNAME during each other player's untap step" (Seedborn Muse, Unwinding Clock-likes: UntapOtherPlayer statics)
+  // Seedborn Muse
   if (activeStatics(g, 'UntapOtherPlayer').length) {
     for (const o of g.inZone('battlefield')) {
       if (!o.tapped || o.controller === s.activePlayer || o.phasedOut) continue;
@@ -523,10 +512,9 @@ function* untapStep(g: G): Gen<void> {
     }
   }
   g.touch();
-  // "whenever a permanent becomes untapped" (Mesmeric Orb) sees the untap step too
+  // Mesmeric Orb
   for (const id of untapped) emit(g, { type: 'Untaps', card: id, player: s.objects[id]?.controller ?? s.activePlayer });
   emit(g, { type: 'Phase', phase: 'Untap', player: s.activePlayer });
-  // "doesn't untap during your next untap step": that step has now happened
   removeEffects(g, (e) => e.duration === 'yourNextUntap' && e.untilPlayer === s.activePlayer && e.turn < s.turn);
 }
 
@@ -552,12 +540,12 @@ function* cleanupStep(g: G): Gen<void> {
         g.log(`${g.pn(pid)} discards ${excess} card${excess > 1 ? 's' : ''} to hand size.`, { kind: 'game' });
       }
     }
-    // MayFlashSac: "the controller of the permanent it becomes sacrifices it at the beginning of the next cleanup step"
+    // MayFlashSac
     for (const id of [...s.battlefield]) {
       const o = g.obj(id);
       if (o?.cast?.alt === 'flashsac') { o.cast = { ...o.cast, alt: 'flashsac-done' }; yield* moveObject(g, id, 'graveyard', { cause: 'sacrifice' }); g.log(`${g.r(o)} is sacrificed (cast at flash speed).`, { kind: 'game' }); }
     }
-    // 514.2 damage wears off, "until end of turn" effects end
+    // CR 514.2
     const keeps = activeStatics(g, 'NoCleanupDamage');
     for (const o of Object.values(s.objects)) {
       if (keeps.some((sc) => getStatic('NoCleanupDamage')!.applies!(sc, o))) continue;
@@ -573,7 +561,7 @@ function* cleanupStep(g: G): Gen<void> {
     for (const o of Object.values(s.objects)) if (o.textMods?.some((m) => m.eot)) { o.textMods = o.textMods.filter((m) => !m.eot); if (!o.textMods.length) delete o.textMods; }
     s.delayed = s.delayed.filter((d) => !d.expireEndOfTurn);
     g.touch();
-    // 514.3a: if SBA/triggers happen, players get priority and another cleanup step follows
+    // CR 514.3a
     yield* checkpoint(g);
     if (g.finished()) return;
     if (s.stack.length === 0 && s.pending.length === 0) break;

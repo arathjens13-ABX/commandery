@@ -1,4 +1,4 @@
-// Assorted effects: AddTurn, Amass, Explore, Connive, Shuffle, SetLife, MultiplyCounter, TapOrUntap, RevealHand, FlipCoin.
+// Assorted effects
 import { applyReplacements } from '../replace.js';
 import type { PlayerId } from '@commandery/shared';
 import { registerEffect, registerReplacement } from '../registry.js';
@@ -23,19 +23,18 @@ registerEffect('AddTurn', {
   handledParams: ['ShowMessage', 'NumTurns', 'Defined', 'ValidTgts', 'ExtraTurnDelayedTrigger', 'ExtraTurnDelayedTriggerExecute', 'SkipUntap'],
   *resolve(ctx, ab) {
     const n = num(ctx, ab, 'NumTurns', 1);
-    // Final Fortune: "... at the beginning of that turn's end step, you lose the game"
+    // Final Fortune
     const spec = ab.params.ExtraTurnDelayedTrigger ? ctx.svars[ab.params.ExtraTurnDelayedTrigger] : undefined;
     const when = spec ? parseInlineScript(spec, 'T') : null;
     const exec = svarAbility(ctx.svars, ab.params.ExtraTurnDelayedTriggerExecute);
     if (ab.params.ExtraTurnDelayedTrigger && (!when || !exec)) throw new EngineUnsupported('extra turn trigger');
     for (const p of playersOf(ctx, ab, 'You')) {
-      // the queue is LIFO (turn.ts pops), so the turns taken "after this one" come out in order
       for (let i = 0; i < n; i++) {
         if (when && exec) (ctx.g.s.extraTurnHooks ??= []).push({ at: ctx.g.s.extraTurns.length, dt: {
           id: 0, controller: ctx.controller, source: ctx.source?.id, sourceName: ctx.sourceName, mode: when.api, params: { ...when.params }, execute: exec,
           svars: ctx.svars, remembered: [], oneShot: true, turn: ctx.g.s.turn, expireEndOfTurn: true,
         } });
-        // "skip the untap step of that turn" (Savor the Moment): marked by its place in the queue
+        // Savor the Moment
         if (ab.params.SkipUntap === 'True') (ctx.g.s.extraTurnNoUntap ??= []).push(ctx.g.s.extraTurns.length);
         ctx.g.s.extraTurns.push(p);
       }
@@ -79,8 +78,8 @@ registerEffect('Explore', {
     const times = num(ctx, ab, 'Num', 1);
     const explorers = subjects(ctx, ab, 'Self').objects;
     for (const [i, o0] of explorers.entries()) {
-      // "it explores, then it explores again" (Topography Tracker)
-      let left = times; // explores still to be replaced one by one ("it explores, then it explores again" is two)
+      // Topography Tracker
+      let left = times;
       let mine = 0;
       while (left > 0 || mine > 0) {
         if (!mine) {
@@ -104,7 +103,7 @@ registerEffect('Explore', {
           yield* putCountersOn(ctx, { kind: 'object', id: o.id }, 'P1P1', 1);
           const t2 = topId ? g.obj(topId) : undefined;
           if (t2 && t2.zone === 'library') {
-            const last = i === explorers.length - 1 && left === 0 && mine === 0; // nobody explores past it: it can be the next draw
+            const last = i === explorers.length - 1 && left === 0 && mine === 0;
             const resp = yield { kind: 'chooseOption', purpose: 'optional', player: o.controller, sourceId: o.id, prompt: `Explore: put ${g.nameOf(t2)} into your graveyard?`, options: [{ id: 'yes', label: 'Graveyard', ...(last ? { botSkip: true } : {}) }, { id: 'no', label: 'Leave on top' }], min: 1, max: 1, cancellable: false };
             if (resp.kind === 'options' && resp.ids[0] === 'yes') yield* moveObject(g, t2.id, 'graveyard', {});
           }
@@ -125,7 +124,7 @@ registerEffect('Connive', {
       const o = g.obj(o0.id);
       if (!o || o.zone !== 'battlefield') continue;
       const who = o.controller;
-      // "If a creature you control would connive, instead you draw a card, then that creature connives" (Leader, Super-Genius)
+      // Leader, Super-Genius
       for (const src of g.battlefieldOf(who)) {
         const c = chars(g, src);
         for (const r of c.replacements) if (r.api === 'Connive' && matchesFilter(filterCtxFor(g, src.controller, src, c.svars), r.params.ValidCard ?? 'Card', o)) yield* drawCards(g, who, 1);
@@ -156,7 +155,6 @@ registerEffect('Shuffle', {
   handledParams: ['Optional'],
   *resolve(ctx, ab) {
     for (const p of playersOf(ctx, ab, 'You')) {
-      // "You may then have that player shuffle that library." (Visions)
       if (ab.params.Optional === 'True') {
         const resp = yield { kind: 'chooseOption', purpose: 'optional', player: ctx.controller, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: have ${ctx.g.pn(p)} shuffle their library?`, options: [{ id: 'no', label: 'No' }, { id: 'yes', label: 'Shuffle' }], min: 1, max: 1, cancellable: false };
         if (resp.kind !== 'options' || resp.ids[0] !== 'yes') continue;
@@ -170,7 +168,7 @@ registerEffect('Shuffle', {
 registerEffect('SetLife', {
   handledParams: ['LifeAmount', 'Redistribute', 'PlayerChoices', 'ChoiceAmount', 'ChoicePrompt'],
   *resolve(ctx, ab) {
-    // "Redistribute any number of players' life totals. (Each of those players gets one life total back.)" (Reverse the Sands)
+    // Reverse the Sands
     if (ab.params.Redistribute) {
       const g = ctx.g;
       const all = g.apnap().filter((p) => g.player(p).status === 'playing');
@@ -220,7 +218,7 @@ registerEffect('MultiplyCounter', {
 registerEffect('TapOrUntap', {
   handledParams: ['Tapper'],
   *resolve(ctx, ab) {
-    // "Tapper$ TriggeredAttackingPlayer" (Curse of Inertia): that player decides
+    // Curse of Inertia
     const who = ab.params.Tapper ? resolveDefined(ctx, ab.params.Tapper).players[0] ?? ctx.controller : ctx.controller;
     for (const o0 of subjects(ctx, ab, 'Self').objects) {
       const o = ctx.g.obj(o0.id);
@@ -250,8 +248,8 @@ registerEffect('RevealHand', {
   },
 });
 
-/** One flip that is won when the coin matches the (engine-made) call. Krark's Thumb: flip two coins and keep the better result. */
-/** Edgar, King of Figaro: this player's first coins of the turn come up heads and win. All coins of one effect count as flipped together. */
+/** Krark's Thumb */
+/** Edgar, King of Figaro */
 function riggedFlips(ctx: Ctx, players: PlayerId[]): Set<PlayerId> {
   const g = ctx.g;
   const out = new Set(players.filter((p) => queryStatic(g, 'FlipCoinMod', p)));
@@ -284,8 +282,7 @@ registerEffect('FlipCoin', {
       ensureUntargeted(ctx, sub);
       yield* runChain(ctx, sub, name, ctx.targets);
     };
-    // "For each opponent, flip a coin. Draw a card for each flip you win. Deals 3 damage to each opponent whose flip you lost."
-    // (Mutalith Vortex Beast): the win sub-ability runs once with Wins; the lose sub-ability once with the losing flips' players Remembered
+    // Mutalith Vortex Beast
     if (p.ForEachPlayer) {
       const each = playersOf(ctx, { ...ab, params: { Defined: p.ForEachPlayer } }, 'Opponent');
       let wins = 0;
@@ -303,7 +300,7 @@ registerEffect('FlipCoin', {
       }
       return;
     }
-    // "each player flips a coin; each player whose coin comes up tails ..." (Goblin Assassin)
+    // Goblin Assassin
     if (p.RememberResult === 'True') {
       const tails: string[] = [];
       for (const who of flippers) {
@@ -316,7 +313,6 @@ registerEffect('FlipCoin', {
       return;
     }
     if (p.FlipUntilYouLose === 'True') {
-      // "flip a coin until you lose a flip. For each flip you won, ..." (WinSubAbility runs once, with Wins = the count)
       for (const who of flippers) {
         let wins = 0;
         for (let i = 0; i < 200; i++) {
@@ -334,7 +330,7 @@ registerEffect('FlipCoin', {
       }
       return;
     }
-    // "Flip N coins. Draw a card for each flip you win, take 2 damage for each you lose" (Yusri): count first, then act once
+    // Yusri, Fortune's Flame
     if (p.RememberNumber === 'Wins') {
       for (const who of flippers) {
         let wins = 0;
@@ -357,7 +353,6 @@ registerEffect('FlipCoin', {
         if (!rigged.has(who) && queryStatic(g, 'FlipCoinDoubler', who)) {
           const other = g.coin();
           if (other !== heads) {
-            // two coins, ignore one: the flipper picks which result stands
             const resp = yield { kind: 'chooseOption', purpose: 'other', player: who, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: you flipped heads and tails (Krark's Thumb) — keep which?`, options: [{ id: 'heads', label: 'Heads' }, { id: 'tails', label: 'Tails' }], min: 1, max: 1, cancellable: false };
             heads = resp.kind === 'options' ? resp.ids[0] === 'heads' : heads;
           }
@@ -366,7 +361,6 @@ registerEffect('FlipCoin', {
         g.log(`${g.pn(who)} flips a coin: ${heads ? 'heads' : 'tails'}.`);
         if (p.NoCall === 'True') { emit(g, { type: 'FlippedCoin', player: who, extra: { heads } }); yield* run(heads ? p.HeadsSubAbility : p.TailsSubAbility); }
         else {
-          // the call has no effect on the odds, so it is made by the engine: the flipper "wins" when the coin matches the call
           const call = rigged.has(who) ? heads : g.coin();
           emit(g, { type: 'FlippedCoin', player: who, extra: { heads, won: call === heads } });
           yield* run(call === heads ? p.WinSubAbility : p.LoseSubAbility);
@@ -376,7 +370,6 @@ registerEffect('FlipCoin', {
   },
 });
 
-// Recruit (Alchemy: Lord of the Rings): draw a card, then discard a card; if you discarded a nonland card, create a 1/1 white Human Soldier
 registerEffect('Recruit', {
   handledParams: ['Defined'],
   *resolve(ctx, ab) {
@@ -401,7 +394,6 @@ registerEffect('Recruit', {
   },
 });
 
-// Blight N (Lorwyn Eclipsed): put N -1/-1 counters on a creature you control (you choose it)
 registerEffect('Blight', {
   handledParams: ['Defined', 'Num'],
   *resolve(ctx, ab) {
@@ -418,7 +410,7 @@ registerEffect('Blight', {
   },
 });
 
-// "Then reorder your graveyard as you choose." (Fossil Find, Search for Survivors)
+// Fossil Find, Search for Survivors
 registerEffect('ReorderZone', {
   handledParams: ['Zone', 'Defined'],
   *resolve(ctx, ab) {
@@ -435,7 +427,7 @@ registerEffect('ReorderZone', {
   },
 });
 
-// "Look at target player's hand, the top card of their library, and any face-down creatures they control." (Spy Network)
+// Spy Network
 registerEffect('LookAt', {
   handledParams: ['Defined'],
   *resolve(ctx, ab) {
@@ -447,7 +439,7 @@ registerEffect('LookAt', {
   },
 });
 
-// Speed up or down (702.179). A speed can't be reduced below 1, and tops out at 4.
+// CR 702.179
 registerEffect('ChangeSpeed', {
   handledParams: ['Mode', 'Defined'],
   *resolve(ctx, ab) {
@@ -465,7 +457,7 @@ registerEffect('ChangeSpeed', {
   },
 });
 
-// "You control target player during that player's next turn." (Mindslaver, Emrakul, Worst Fears; 723)
+// Mindslaver, Worst Fears
 registerEffect('ControlPlayer', {
   handledParams: ['Defined', 'Controller', 'Combat'],
   *resolve(ctx, ab) {
@@ -480,7 +472,7 @@ registerEffect('ControlPlayer', {
   },
 });
 
-// "all unblocked creatures attacking you become blocked by CARDNAME" (Noble Ox): the same events as a declared block
+// Noble Ox
 registerEffect('Block', {
   handledParams: ['DefinedAttacker', 'DefinedBlocker'],
   *resolve(ctx, ab) {
@@ -511,7 +503,7 @@ registerReplacement('Explore', {
   },
   *apply(rc, ev) {
     const sub = svarAbility(rc.svars, rc.repl.params.ReplaceWith);
-    // "instead you scry 1, then that creature explores" (Twists and Turns): the explore itself still follows
+    // Twists and Turns
     if (sub && sub.api !== 'Explore') {
       const { SubAbility: _then, ...params } = sub.params;
       yield* runChain(ctxForSource(rc.g, rc.source, rc.svars), { ...sub, params }, rc.repl.params.ReplaceWith);

@@ -1,4 +1,3 @@
-// Lazy JSON loaders for /data/*.json served by the server (cached for the session).
 import { useEffect, useState } from 'react';
 import type { BracketData, ClientToken, FormatBanlists, PreconDeck } from '@commandery/shared';
 

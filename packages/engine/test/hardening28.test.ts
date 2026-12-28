@@ -1,4 +1,3 @@
-// Hardening pass batch 27: damage redirection, attack costs and more.
 import { fitPicks } from '@commandery/shared';
 import { describe, it, expect } from 'vitest';
 import type { PlayerId, ObjectId } from '@commandery/shared';
@@ -45,7 +44,6 @@ const pickOpt = (want: RegExp): Answer => (d) => {
   const o = d.options.find((x) => want.test(x.label));
   return o ? { kind: 'options', ids: [o.id] } : undefined;
 };
-/** Play on (bots answer everything, no attacks unless `attack`) until `stop` says so. */
 function playUntil(game: GameImpl, stop: (gm: GameImpl) => boolean, attack?: (gm: GameImpl, pid: PlayerId) => { attacker: ObjectId; target: { kind: 'player'; id: string } }[], answer?: Answer) {
   drive(game, (p, gm) => {
     if (p.decision.kind === 'priority' && stop(gm)) return 'stop';
@@ -223,7 +221,6 @@ describe('batch 32 sneak', () => {
     });
     const life0 = life(game, opp);
     act(game, (a) => a.type === 'cast' && /sneak/i.test(a.label));
-    // the returned attacker can come straight back: his combat damage lets you put a creature and/or a land from your hand
     expect(namesIn(game, 'battlefield', me)).toContain('Grizzly Bears');
     const m = find(game, 'Michelangelo, Improviser', me);
     expect(m).toBeTruthy();

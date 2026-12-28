@@ -1,4 +1,4 @@
-// Lobby visuals: commander portraits and the round-table diagrams used for open tables and the table room.
+// Lobby visuals
 import { useEffect } from 'react';
 import { normalizeName, type ClientCard } from '@commandery/shared';
 import { artFocus } from '../cards/artFocus';
@@ -6,7 +6,6 @@ import { artCropUrl, useImageHealth, useImageSet } from '../cards/images';
 import { useCardCache } from '../cards/store';
 import { cx } from '../lib/util';
 
-/** Card data for commander names (looked up in the local card DB; missing names are skipped). */
 export function useCommanderCards(names: string[]): ClientCard[] {
   const key = names.join('|');
   const byName = useCardCache((s) => s.byName);
@@ -31,7 +30,6 @@ function PortraitFace({ card, name }: { card?: ClientCard; name: string }) {
   const crop = useImageHealth((s) => cropUrl && s.broken.has(cropUrl)) ? null : cropUrl;
   const url = crop ?? full;
   const { x, top, bottom } = artFocus(card?.image);
-  // a face fills about two thirds of the frame; one that already fills the painting is left alone
   const zoom = Math.min(2, Math.max(1, 65 / (bottom - top)));
   const ident = card ? card.colorIdentity : [];
   const bands = ident.length ? ident.map((c) => `var(--mana-${c.toLowerCase()})`) : ['var(--mana-n)'];
@@ -43,7 +41,6 @@ function PortraitFace({ card, name }: { card?: ClientCard; name: string }) {
   );
 }
 
-/** Commander art cropped to the illustration; colour-identity bands with an initial when there is no art. */
 export function CommanderPortrait({ names, size = 'md', className }: { names: string[]; size?: 'xs' | 'sm' | 'md' | 'lg'; className?: string }) {
   const cards = useCommanderCards(names);
   const shown = names.length ? names.slice(0, 2) : ['?'];
@@ -56,7 +53,6 @@ export function CommanderPortrait({ names, size = 'md', className }: { names: st
   );
 }
 
-/** Seat positions around an oval, first seat at the bottom (where "you" sit), going clockwise. Percent of the box. */
 export function seatPositions(n: number, rx = 42, ry = 38): { x: number; y: number }[] {
   return Array.from({ length: n }, (_, i) => {
     const a = Math.PI / 2 + (i * 2 * Math.PI) / n;
@@ -66,7 +62,7 @@ export function seatPositions(n: number, rx = 42, ry = 38): { x: number; y: numb
 
 export type SeatMark = 'you' | 'player' | 'bot' | 'open' | 'ready';
 
-/** Small round-table diagram: one mark per seat. */
+/** Small round-table diagram */
 export function TableGlyph({ seats, size = 88, label }: { seats: SeatMark[]; size?: number; label?: string }) {
   const pos = seatPositions(seats.length, 38, 38);
   return (

@@ -1,4 +1,3 @@
-// Duel Commander's banlist (kept by hand, see src/duelCommander.ts) and the Duel versions of the ready-made decks.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';

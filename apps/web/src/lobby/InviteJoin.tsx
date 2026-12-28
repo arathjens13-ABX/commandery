@@ -1,4 +1,3 @@
-// Landing for a table invite link (/join/<table>/<code>): shows the table, the deck you would sit with, and one Join button.
 import { VARIANT_INFO } from './playActions';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -38,7 +37,6 @@ export function InviteJoin({ tableId, code }: { tableId: string; code: string })
       live = false;
     };
   }, [online, tableId, code]);
-  // already seated here (e.g. the host opened their own link): nothing to do
   useEffect(() => {
     if (myTable?.id === tableId) done();
   }, [myTable?.id]); // eslint-disable-line react-hooks/exhaustive-deps

@@ -1,5 +1,4 @@
-// Duel Commander, every way in: practice, random, queue, a hosted table, the open list, an invite link, a challenge, the deck builder and
-// "Play again", on a computer and a phone. Then what a finished game leaves on the ladder, tier and player pages, and the rules page.
+// Duel Commander, every way in
 import { expect, test, type Browser, type BrowserContext, type Page } from './base';
 import { cardsLoaded, confirmDialog, decision, mockArt, watchErrors, signIn } from './helpers';
 
@@ -39,7 +38,6 @@ async function noSideScroll(page: Page): Promise<void> {
   const [sw, w] = await page.evaluate(() => [document.documentElement.scrollWidth, window.innerWidth]);
   expect(sw, 'page does not scroll sideways').toBeLessThanOrEqual(w!);
 }
-/** The game is on, with two players at 20 life and no commander damage counter. */
 async function inDuel(page: Page, players = 2): Promise<void> {
   await page.waitForURL(/\/game\//);
   await expect(decision(page)).toBeVisible({ timeout: 30_000 });
@@ -61,7 +59,6 @@ const shot = async (page: Page, name: string) => {
 const importDeck = async (page: Page, text: string) => {
   await page.goto('/decks');
   await page.locator('.decks-page').waitFor();
-  // on a phone the list is behind a tab, once there is a deck
   if (!(await page.locator('.deck-list').isVisible())) await page.getByRole('button', { name: 'Decks', exact: true }).click();
   await page.locator('.deck-list').getByRole('button', { name: 'Import', exact: true }).click();
   const dlg = page.getByRole('dialog');
@@ -98,7 +95,6 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     await inDuel(page);
     await concede(page);
     await over(page).getByRole('button', { name: 'Back to lobby' }).click();
-    // the format is remembered, and Commander still has its own deck
     await page.reload();
     await expect(formats(page).getByRole('button', { name: DUEL })).toHaveAttribute('aria-pressed', 'true');
     await formats(page).getByRole('button', { name: 'Commander', exact: true }).click();
@@ -116,7 +112,6 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     await concede(a.page);
     await over(a.page).getByRole('button', { name: 'Back to lobby' }).click();
 
-    // waiting, then a bot after all
     await a.page.getByRole('button', { name: 'Find a match' }).click();
     const box = a.page.getByRole('group', { name: 'Find a match' });
     for (const gone of ['Players', 'Bracket']) await expect(box.getByRole('group', { name: gone })).toHaveCount(0);
@@ -139,7 +134,6 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     await over(a.page).getByRole('button', { name: 'Back to lobby' }).click();
     await over(b.page).getByRole('button', { name: 'Back to lobby' }).click();
 
-    // random decks against a person, started from both buttons
     await a.page.getByRole('button', { name: 'Find a match' }).click();
     await a.page.getByRole('group', { name: 'Decks' }).getByRole('button', { name: 'Random for everyone' }).click();
     await b.page.getByRole('button', { name: 'Random battle' }).click();
@@ -150,7 +144,6 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   });
 
   test(`a table: hosted, joined from the list and by link, with a bot, on a ${size}`, async ({ browser }) => {
-    // the guests' lobbies are set to Commander: the table decides
     const [host, guest] = [await player(browser, { viewport }), await player(browser, { viewport, duel: false })];
     await host.page.getByRole('button', { name: 'Host a table' }).first().click();
     const form = host.page.getByRole('dialog', { name: 'Set up a table' });
@@ -188,7 +181,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     await invite.getByRole('button', { name: 'Change deck' }).click();
     const chooser = guest.page.getByRole('dialog', { name: `Choose your ${DUEL} deck` });
     await chooser.getByRole('tab', { name: /Ready-made/ }).click();
-    await chooser.getByLabel('Filter decks').fill('Edgar Markov'); // leads a ready-made deck, and is banned as a commander here
+    await chooser.getByLabel('Filter decks').fill('Edgar Markov');
     await expect(chooser.locator('.chooser-empty')).toBeVisible();
     await chooser.getByLabel('Filter decks').fill('Draconic Dissent');
     await chooser.getByRole('option').first().getByRole('button').click();
@@ -197,7 +190,6 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     await host.page.getByRole('button', { name: 'Start the game' }).click();
     for (const p of [host, guest]) await inDuel(p.page);
     await concede(guest.page);
-    // a rematch is a Duel again
     for (const p of [host, guest]) await over(p.page).getByRole('button', { name: 'Rematch' }).click();
     await expect(over(host.page)).toHaveCount(0);
     await inDuel(host.page);
@@ -234,7 +226,6 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     await expect(page.locator('.deck-edit')).toContainText('Arcane Signet');
     await expect(page.locator('.deck-edit')).not.toContainText('Sol Ring');
 
-    // the original as a Duel deck itself: its banned card can be exchanged in place
     await tab('Decks');
     await page.locator('.deck-item', { hasText: 'Dogs' }).filter({ hasNotText: 'Duel' }).click();
     await tab('Decks');
@@ -244,7 +235,6 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     await page.getByRole('button', { name: 'Exchange banned cards' }).click();
     await expect(page.locator('.validation')).toContainText('All checks pass');
 
-    // the card search goes by the deck's banlist
     await tab('Search');
     await page.locator('.deck-search').getByRole('combobox', { name: /^Search cards/ }).fill('sol ring');
     const found = page.locator('.deck-search .cr-name');

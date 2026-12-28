@@ -1,4 +1,3 @@
-// Overnight "possibly does nothing" hints that turned out to be real bugs.
 import { describe, it, expect } from 'vitest';
 import { Play } from './play.js';
 import { drive, nameOf, respond, pend } from './helpers.js';

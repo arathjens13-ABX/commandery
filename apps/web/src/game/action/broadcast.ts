@@ -1,5 +1,3 @@
-// "Match broadcast": big fights are played on a floodlit pitch, with a scoreboard, a marker pen, a replay from the other
-// camera and a red card for whoever dies. Removal goes to the video review, and several fights at once are shown side by side.
 import type { CardView } from '@commandery/shared';
 import type { Fight, FightResult, Strike } from '../scenes';
 import { bare, who } from '../stackGroups';
@@ -16,7 +14,6 @@ const line = (parent: HTMLElement, tag: string, text: string, cls = ''): HTMLEle
   parent.appendChild(e);
   return e;
 };
-/** Something drawn by hand with a yellow marker, in window coordinates. It fades by itself. */
 function pen(s: Stage, path: string, box: { x: number; y: number; w: number; h: number }, stay: number): void {
   if (s.show.over) return;
   const e = document.createElementNS(NS, 'svg');
@@ -42,11 +39,9 @@ const WIDE: Camera = { rx: -24, ry: 0 };
 const stand = ({ x, z, y = 0, ry = 0, rx = 0, s = 1 }: Spot) => `translate3d(${x}px, ${-y}px, ${z}px) rotateY(${ry}deg) rotateX(${rx}deg) scale(${s})`;
 const ground = ({ x, z, s = 1 }: Spot) => `translate3d(${x}px, 0, ${z}px) rotateX(90deg) scale(${s})`;
 
-/** The pitch, its cameras and everybody on it. Cards stand upright on the grass. */
 class Pitch {
   readonly world: HTMLElement;
   players = new Map<string, Player>();
-  /** How far from the middle a side may stand, and how large everything is drawn. */
   readonly reach: number;
   private readonly size: number;
   private camera: Camera = WIDE;
@@ -65,7 +60,6 @@ class Pitch {
   private view({ x = 0, y = 0, z = 0, rx, ry }: Camera): string {
     return `scale(${this.size}) translateZ(${z}px) rotateX(${rx}deg) rotateY(${ry}deg) translate3d(${-x}px, ${-y}px, 0)`;
   }
-  /** Each half of the stands wears the colour of its side. */
   fans(left: CardView | undefined, right: CardView | undefined): void {
     this.world.style.setProperty('--home', PALETTE[elementOf(left)][0]);
     this.world.style.setProperty('--away', PALETTE[elementOf(right)][0]);
@@ -96,7 +90,6 @@ class Pitch {
     void this.s.show.play(p.shadow, [{ transform: ground(from) }, { transform: ground(p.at) }], ms, { easing });
     return this.s.show.play(p.el, [{ transform: stand(from) }, { transform: stand(p.at) }], ms, { easing });
   }
-  /** Where a player's chest is in the window. */
   chest(p: Player): Pt { return this.s.at(p.el, 0.5, 0.42); }
 }
 const pitches = new WeakMap<Stage, Pitch>();
@@ -107,7 +100,7 @@ const pitch = (s: Stage): Pitch => {
 };
 
 // ---------------------------------------------------------------- the pictures over the picture ----
-/** The scoreboard: damage dealt against damage taken. */
+/** The scoreboard */
 function board(s: Stage, left: string, right: string, a: string | number = 0, b: string | number = 0): { set(a: string | number, b: string | number): void } {
   s.parts.board?.remove();
   const el = (s.parts.board = s.put('live-board'));
@@ -127,7 +120,6 @@ function badge(s: Stage, text: 'Live' | 'Replay' | 'Review'): void {
   s.parts.badge?.remove();
   s.parts.badge = s.put(`live-badge live-badge-${text.toLowerCase()}`, {}, text);
 }
-/** The strip at the bottom that says what is happening. */
 function lower(s: Stage, small: string, big: string): void {
   s.parts.lower?.remove();
   const el = (s.parts.lower = s.put('live-lower'));
@@ -135,7 +127,6 @@ function lower(s: Stage, small: string, big: string): void {
   line(el, 'b', big);
   void s.show.play(el, [{ transform: 'translateX(-40px)', clipPath: 'inset(0 100% 0 0)' }, { transform: 'none', clipPath: 'inset(0 0 0 0)' }], 280);
 }
-/** A band sweeps across; `behind` happens while it hides the picture. */
 async function wipe(s: Stage, text: string, behind: () => void): Promise<void> {
   const w = s.put('live-wipe', {}, text);
   await s.show.play(w, [{ transform: 'translateX(-110%)' }, { transform: 'none' }], 220, { easing: EASE.io });
@@ -146,7 +137,7 @@ async function wipe(s: Stage, text: string, behind: () => void): Promise<void> {
 
 // ---------------------------------------------------------------- the match ----
 const MOST = (s: Stage) => (s.phone ? 8 : 15);
-/** The defenders' formation: a few stand wide apart, a crowd in ranks behind each other. */
+/** The defenders' formation */
 function formation(n: number, reach: number): Spot[] {
   if (n <= 3) return Array.from({ length: n }, (_, i) => ({ x: n === 1 ? reach * 0.72 : reach * (0.4 + (0.62 * i) / (n - 1)), z: n === 1 ? 0 : [-70, 70, -70][i]! }));
   const rank = Math.min(5, Math.ceil(n / Math.ceil(n / 5)));
@@ -178,7 +169,7 @@ async function lineUp(s: Stage, f: Fight, fast: boolean): Promise<void> {
   await s.show.wait(fast ? 220 : 550);
 }
 
-/** One charge: the attacker runs in, everyone it damages goes flying, and the score goes up. */
+/** One charge */
 async function charge(p: Pitch, a: Player, targets: { p: Player; n: number }[], kind: Kind, hard: number, scored: () => void): Promise<void> {
   const { s } = p;
   const home = { ...a.at };
@@ -221,7 +212,6 @@ async function answer(p: Pitch, a: Player, bs: Player[], n: number, kind: Kind, 
   await Promise.all(bs.map((b, i) => p.move(b, homes[i]!, 320, EASE.io)));
 }
 
-/** The referee shows a red card, and off they go. */
 async function sentOff(p: Pitch, x: Player): Promise<void> {
   const { s } = p;
   const at = s.at(x.el, 0.5, 0);
@@ -239,7 +229,7 @@ async function sentOff(p: Pitch, x: Player): Promise<void> {
   await s.show.play(x.el, [{ opacity: 1 }, { opacity: 0 }], 260);
 }
 
-/** The goal: a player whose creatures did not get in the way. */
+/** The goal */
 async function goal(s: Stage, x: Strike): Promise<void> {
   const p = pitch(s);
   const view = s.d.view;
@@ -275,7 +265,6 @@ async function goal(s: Stage, x: Strike): Promise<void> {
   await s.show.wait(750);
 }
 
-/** Side by side, "around the grounds": each fight has a picture and a score of its own. */
 interface Ground { el: HTMLElement; a: HTMLElement; bs: { o: CardView; el: HTMLElement }[]; score: HTMLElement }
 const grounds = new WeakMap<Stage, Map<string, Ground>>();
 function venue(s: Stage, grid: HTMLElement, f: Fight): Ground {
@@ -316,7 +305,6 @@ export const broadcast: Look = {
         lower(s, `${back} damage back`, `to ${nameOf(f.attacker)}`);
       });
     }
-    // a second look at the best moment, slowly and from down on the grass; not when more is waiting
     const best = [...on].sort((x, y) => y.n - x.n)[0];
     if (!best || s.show.over || s.show.rate > 1) return s.show.wait(250);
     await wipe(s, 'Replay', () => {
@@ -331,7 +319,6 @@ export const broadcast: Look = {
     await s.show.wait(160);
     s.show.speed(0.55);
     await charge(p, a, [best], mine, 1.1, () => {});
-    // whatever came in meanwhile sets the pace again
     if (s.show.rate === 0.55) s.show.speed(1);
     await wipe(s, 'Live', () => {
       badge(s, 'Live');
@@ -433,6 +420,5 @@ export const broadcast: Look = {
     await Promise.all(cards.map((c, i) => s.show.wait(i * 50).then(() => s.move(c, { filter: 'none', opacity: 1, transform: 'none' }, light ? { filter: 'brightness(3)', opacity: 0, transform: 'translateY(-14%) scale(1.06)' } : { filter: 'grayscale(1) brightness(.4)', opacity: 0, transform: 'translateY(16%) rotate(6deg)' }, 520, EASE.in))));
     await s.show.wait(480);
   },
-  // a chain keeps to the table, with a caption (see live.ts)
   step: () => Promise.resolve(),
 };

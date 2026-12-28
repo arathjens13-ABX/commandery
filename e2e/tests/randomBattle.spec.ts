@@ -1,4 +1,4 @@
-// Random battle: every way in (bots, a table for people, the host form, the list, an invite link), on a computer and a phone.
+// Random battle
 import { expect, test, type Page } from './base';
 import { cardsLoaded, confirmDialog, decision, mockArt, watchErrors } from './helpers';
 
@@ -39,7 +39,7 @@ for (const [name, viewport] of Object.entries(SIZES)) test.describe(name, () => 
     await page.getByRole('button', { name: 'See its cards' }).click();
     const list = page.getByRole('dialog', { name: first });
     await expect(list).toContainText('Led by');
-    await expect(list).toContainText(/Lands \d+/); // grouped once the card list has arrived (one ready-made deck is only 3 different cards)
+    await expect(list).toContainText(/Lands \d+/);
     await page.screenshot({ path: `e2e/test-results/random-list-${name}.png` });
     await page.keyboard.press('Escape');
     await expect(list).toHaveCount(0);
@@ -51,7 +51,6 @@ for (const [name, viewport] of Object.entries(SIZES)) test.describe(name, () => 
     await concede(page);
     const over = page.getByRole('dialog', { name: 'Game over' });
     await expect(over).toBeVisible();
-    // the decks dealt to you are not added to your own, unless you copy one from the end screen
     const mine = () => page.evaluate(() => (JSON.parse(localStorage.getItem('commandery.decks.v1') ?? '[]') as { name: string }[]).map((d) => d.name));
     expect(await mine()).toEqual([]);
     await over.getByRole('button', { name: /'s deck$/ }).first().click();
@@ -88,7 +87,6 @@ for (const [name, viewport] of Object.entries(SIZES)) test.describe(name, () => 
     await form.getByLabel('Name').fill(`Mystery ${name}`);
     await form.getByRole('button', { name: 'Open the table' }).click();
     await expect(host.locator('.plate-me')).toContainText('Random deck');
-    // the ready-made deck list does not load for this player: joining still works
     await lister.route(/\/data\/precons\.json/, (r) => r.abort());
     await lister.goto('/');
     const row = lister.locator('.table-row', { hasText: `Mystery ${name}` });
@@ -109,7 +107,6 @@ for (const [name, viewport] of Object.entries(SIZES)) test.describe(name, () => 
     await host.screenshot({ path: `e2e/test-results/random-room-${name}.png`, fullPage: true });
     await host.getByRole('button', { name: 'Start the game' }).click();
     await Promise.all([host, lister, guest].map((p) => p.waitForURL(/\/game\//)));
-    // opening hands are decided one after another, so take each player as their turn to choose comes
     const decks: string[] = [];
     const todo = new Set([host, lister, guest]);
     await expect.poll(async () => {
@@ -136,7 +133,6 @@ for (const [name, viewport] of Object.entries(SIZES)) test(`Find a pod with rand
   }
   const [a, b] = pages as [Page, Page];
   const decks = (p: Page) => p.getByRole('group', { name: 'Decks' });
-  // one starts at Find a pod, the other at Random battle
   await a.getByRole('button', { name: 'Find a pod', exact: true }).click();
   await decks(a).getByRole('button', { name: 'Random for everyone' }).click();
   await b.getByRole('button', { name: 'Random battle' }).click();
@@ -182,7 +178,7 @@ test('the host form offers random decks from both "Host a table" buttons, and go
     await form.getByRole('button', { name: 'Open the table' }).click();
     if (which) await expect(page.locator('.plate-me .plate-cmdr')).not.toHaveText('Random deck');
     else await expect(page.locator('.plate-me .plate-cmdr')).toHaveText('Random deck');
-    await expect(page.locator('.deck-hero')).toHaveCount(which); // your own deck plays no part at a random table
+    await expect(page.locator('.deck-hero')).toHaveCount(which);
     await page.getByRole('button', { name: 'Leave table' }).click();
     await expect(page.getByRole('button', { name: 'Random battle' })).toBeVisible();
   }

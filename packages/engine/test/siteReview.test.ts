@@ -1,4 +1,3 @@
-// Found while playing the site as a new player (Dec 27 review): conceding in the middle of a cast, and convoke with too few creatures tapped.
 import { describe, expect, it } from 'vitest';
 import type { GameImpl } from '../src/game.js';
 import { newGame, put, advanceTo, pend, respond, status, choose, objs, drive } from './helpers.js';
@@ -14,7 +13,6 @@ Types:Instant
 K:Convoke
 A:SP$ GainLife | LifeAmount$ 3 | SpellDescription$ You gain 3 life.`);
 
-/** In the active player's main phase, half way through casting Test Beast: the cost is being asked for. */
 function midCast(players: number): { g: GameImpl; me: string; others: string[] } {
   const g = newGame({ players });
   const me = g.g.s.activePlayer;
@@ -60,7 +58,7 @@ describe('convoke when the lands do not cover the rest', () => {
     const me = g.g.s.activePlayer;
     for (let i = 0; i < lands; i++) put(g, me, 'Forest');
     for (let i = 0; i < 2; i++) put(g, me, 'Grizzly Bears', 'battlefield', { sick: true });
-    put(g, me, 'Test Seeds', 'hand'); // {3}{G}{G}
+    put(g, me, 'Test Seeds', 'hand');
     advanceTo(g, 'main1');
     choose(g, (a) => a.type === 'cast', 'cast');
     const d = pend(g).decision;

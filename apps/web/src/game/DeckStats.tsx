@@ -1,5 +1,4 @@
-// In-game deck tracker: what is left in your library (deck list minus every card of yours you can see elsewhere),
-// grouped by type, with the odds of drawing a land.
+// In-game deck tracker
 import { useState } from 'react';
 import type { GameView, PlayerView } from '@commandery/shared';
 import { useCardCache } from '../cards/store';
@@ -13,9 +12,8 @@ export interface LibraryEntry {
 
 export interface LibraryStats {
   entries: LibraryEntry[];
-  /** Cards the deck list says are left. */
   known: number;
-  /** Library size minus `known`: cards of yours that left the library where you couldn't see them (or extra copies). */
+  /** Library size minus `known` */
   unaccounted: number;
   lands: number;
   byType: { type: string; n: number }[];
@@ -23,7 +21,6 @@ export interface LibraryStats {
 }
 
 const TYPE_ORDER = ['creature', 'planeswalker', 'instant', 'sorcery', 'artifact', 'enchantment', 'battle', 'land'];
-/** The type a card is filed under: lands first (so an artifact land counts as a land), then the order above. */
 export function mainType(types: readonly string[]): string {
   if (types.includes('land')) return 'land';
   return TYPE_ORDER.find((t) => types.includes(t)) ?? 'other';
@@ -48,7 +45,6 @@ export function libraryStats(deckList: NonNullable<PlayerView['deckList']>, seen
   };
 }
 
-/** Chance of at least one hit in `draws` cards from a library of `size` with `hits` hits (hypergeometric). */
 export function chanceAtLeastOne(hits: number, size: number, draws: number): number {
   if (size <= 0 || hits <= 0) return 0;
   if (hits >= size) return 1;
@@ -61,10 +57,8 @@ const pct = (x: number) => `${Math.round(x * 100)}%`;
 const SINGULAR: Record<string, string> = { creature: 'Creature', planeswalker: 'Planeswalker', instant: 'Instant', sorcery: 'Sorcery', artifact: 'Artifact', enchantment: 'Enchantment', battle: 'Battle', land: 'Land', other: 'Other' };
 const PLURAL: Record<string, string> = { creature: 'Creatures', planeswalker: 'Planeswalkers', instant: 'Instants', sorcery: 'Sorceries', artifact: 'Artifacts', enchantment: 'Enchantments', battle: 'Battles', land: 'Lands', other: 'Other' };
 
-/** Names of the viewer's own cards that are visible outside the library (printed front-face names). */
 function seenNames(v: GameView, frontName: (cardId: string) => string | undefined): string[] {
   const out: string[] = [];
-  // signature spells are not in the deck list either
   const zone = new Set(v.players.find((p) => p.id === v.you)?.commanders.map((c) => c.objectId));
   for (const o of Object.values(v.objects)) {
     if (o.owner !== v.you || o.zone === 'library' || o.isToken || o.isCommander || zone.has(o.id)) continue;
@@ -74,7 +68,6 @@ function seenNames(v: GameView, frontName: (cardId: string) => string | undefine
   return out;
 }
 
-/** Card names with their counts, grouped by type. */
 export function CardsByType({ entries }: { entries: { name: string; count: number; types: string[] }[] }) {
   return (
     <div className="deckstats-list">

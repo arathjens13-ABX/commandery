@@ -1,4 +1,3 @@
-// Running games survive a restart of the server, orderly or not (journal.ts).
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -13,7 +12,6 @@ const boot = async (over: Parameters<typeof startServer>[0] = {}) => { srv = awa
 beforeEach(() => { dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cmdry-resume-')); });
 afterEach(async () => { await srv.close(); fs.rmSync(dir, { recursive: true, force: true }); });
 
-/** The same player in a new connection, as the browser does it. */
 async function back(c: TestClient): Promise<{ c: TestClient; welcome: any }> {
   const n = await TestClient.connect(srv.wsUrl);
   const welcome = await n.req({ t: 'hello', token: c.token });
@@ -23,7 +21,6 @@ async function back(c: TestClient): Promise<{ c: TestClient; welcome: any }> {
 const settle = () => new Promise((r) => setTimeout(r, 80));
 const lastView = (c: TestClient, gameId: string) => [...c.msgs].reverse().find((m) => m.t === 'gameView' && m.gameId === gameId)?.view;
 const room = (id: string) => srv.hub.roomById(id)!;
-/** Changes the database as if the process had died in the middle of something. */
 const sql = (q: string, ...args: any[]) => srv.db.raw.prepare(q).run(...args);
 
 async function answer(c: TestClient, gameId: string): Promise<void> {
@@ -44,7 +41,6 @@ async function playing(opts: { rated?: boolean; register?: boolean; moves?: numb
   for (let i = 0; i < (opts.moves ?? 4); i++) await answer(lastView(a!, gameId).pending?.mine ? a! : b!, gameId);
   return { a: a!, b: b!, gameId, tableId };
 }
-/** Orderly stop, then whatever `between` does to the saved game, then a new server. */
 async function restart(between?: () => void, over: Parameters<typeof startServer>[0] = {}) {
   await srv.close();
   if (between) {
@@ -85,7 +81,6 @@ describe('a game goes on after a restart', () => {
     expect(after.version).toBeGreaterThan(before.version); // clients ignore older views
     expect({ ...after, version: 0 }).toEqual({ ...before, version: 0 });
 
-    // a player who comes back once more is not told again
     await b.c.close();
     const b2 = await back(g.b);
     await settle();
@@ -98,7 +93,6 @@ describe('a game goes on after a restart', () => {
     expect(over.ratingChanges[g.a.userId]).toBeTruthy();
     expect(srv.db.liveGames()).toEqual([]);
     expect(srv.db.liveInputs(g.gameId)).toEqual([]);
-    // the table is open again for a rematch
     const t = await a.c.waitFor((m) => m.t === 'table' && m.table.status === 'open');
     expect(t.table).toMatchObject({ id: g.tableId, players: [{ id: g.a.userId }, { id: g.b.userId }] });
     // and the whole game can be replayed
@@ -173,7 +167,6 @@ describe('a game that is still being brought back', () => {
     await boot();
     const g = await playing();
     await srv.close();
-    // hold the rebuild back until we let it go
     const { Hub } = await import('../src/hub.js');
     const real = (Hub.prototype as any).restoreGames;
     let go!: () => void;
@@ -189,7 +182,6 @@ describe('a game that is still being brought back', () => {
     }
     const watcher = await TestClient.login(srv, 'Eve');
     expect((await watcher.req({ t: 'spectate', gameId: g.gameId })).t).toBe('gameRestoring');
-    // a name of somebody who is not back yet stays theirs
     expect((await TestClient.login(srv, 'Ben')).name).not.toBe('Ben');
     expect((await a.c.req({ t: 'reportCard', gameId: g.gameId, card: null, note: 'x', seen: null })).t).toBe('cardReported');
     go();
@@ -221,7 +213,6 @@ describe('a crash', () => {
     expect(a2.welcome.activeGames).toEqual([]);
     const ended = await a2.c.req({ t: 'spectate', gameId: g.gameId });
     expect(ended).toMatchObject({ t: 'gameEnded', aborted: true, replay: false, result: { reason: expect.stringMatching(/stopped the server twice/) } });
-    // everything played, and the move that did it, stays for a report
     expect(JSON.parse(srv.db.game(g.gameId)!.inputs)).toHaveLength(n + 1);
     expect(srv.db.liveGames()).toEqual([]);
   });

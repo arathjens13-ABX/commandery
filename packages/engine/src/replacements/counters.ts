@@ -1,4 +1,4 @@
-// CreateToken / AddCounter doublers (Parallel Lives, Doubling Season, Hardened Scales, Chatterfang, Academy Manufactor ...)
+// Parallel Lives, Doubling Season, Hardened Scales, Chatterfang, Squirrel General, Academy Manufactor
 import type { CardFace, PlayerId } from '@commandery/shared';
 import { registerReplacement, registerValue, registerEffect } from '../registry.js';
 import type { ReplacementCtx } from '../registry.js';
@@ -12,7 +12,6 @@ import { cleanText } from '../sanitize.js';
 registerValue('ReplaceCount$CounterNum', (ctx) => ctx.event?.amount ?? 0);
 registerValue('ReplaceCount$TokenNum', (ctx) => ctx.event?.amount ?? 0);
 
-/** The replacement-only sub abilities. They are applied by the handlers below, never resolved on their own. */
 export const REPLACE_TOKEN_TYPES = ['Amount', 'AddToken', 'ReplaceToken', 'ReplaceController'];
 registerEffect('ReplaceCounter', {
   handledParams: ['ValidCounterType', 'ChooseCounter', 'Amount', 'ValidSource'],
@@ -23,7 +22,6 @@ registerEffect('ReplaceToken', {
   *resolve() { throw new EngineUnsupported('ReplaceToken outside a replacement'); },
 });
 
-/** "Card.YouCtrl", "Treasure", "Clue,Food,Treasure", "Creature.YouCtrl": checked against the token's face and its controller. */
 function tokenMatches(g: G, spec: string, face: CardFace | undefined, owner: PlayerId, you: PlayerId): boolean {
   if (!spec) return true;
   return spec.split(',').some((alt) => {
@@ -44,7 +42,7 @@ function copyChoices(rc: ReplacementCtx, spec: string | undefined) {
   return rc.g.inZone('battlefield').filter((o) => !o.phasedOut && matchesFilter(fc, spec ?? 'Creature', o));
 }
 
-/** The ReplaceToken abilities a replacement leads to: several when it is a choice ("that many Cats or that many Dogs instead", Jinnie Fay). */
+/** Jinnie Fay, Jetmir's Second */
 function tokenSwaps(rc: ReplacementCtx) {
   const sub = svarAbility(rc.svars, rc.repl.params.ReplaceWith);
   const subs = sub?.api === 'GenericChoice' ? (sub.params.Choices ?? '').split(',').map((n) => svarAbility(rc.svars, n.trim())) : [sub];
@@ -58,7 +56,7 @@ registerReplacement('CreateToken', {
     const sub = tokenSwaps(rc)[0];
     if (!sub) return false;
     if (!REPLACE_TOKEN_TYPES.includes(sub.params.Type ?? 'Amount')) return false;
-    // "tokens that are copies of ..." (Esix, Mirrormind Crown): needs something to copy, and is offered once
+    // Esix, Fractal Bloom, Mirrormind Crown
     if (sub.params.TokenScript === 'Chosen') { if (ev.extra?.copyOf || !copyChoices(rc, sub.params.ValidChoices).length) return false; }
     else if (sub.params.Type === 'ReplaceToken' && !(sub.params.TokenScript ?? '').split(',').every((s) => rc.g.db.tokens.get(s.trim()))) return false;
     const owner = ev.player as PlayerId;
@@ -66,7 +64,7 @@ registerReplacement('CreateToken', {
     if (p.ValidPlayer === 'Opponent' && !rc.g.opponents(rc.controller).includes(owner)) return false;
     const face = (ev.extra?.face as CardFace | undefined);
     if (p.ValidToken && !tokenMatches(rc.g, p.ValidToken, face, owner, rc.controller)) {
-      // a Food that Peregrin Took adds to some Soldiers is still a Food for Academy Manufactor
+      // Peregrin Took, Academy Manufactor
       const added = (ev.extra?.addScripts as { script: string }[] | undefined) ?? [];
       if (sub.params.Type !== 'ReplaceToken' || sub.params.TokenScript === 'Chosen' || !added.some((x) => tokenMatches(rc.g, p.ValidToken, rc.g.db.tokens.get(x.script)?.face, owner, rc.controller))) return false;
     }
@@ -89,13 +87,13 @@ registerReplacement('CreateToken', {
     if (type === 'Amount') {
       const a = sub.params.Amount ?? 'Twice';
       const k = a === 'Thrice' ? n * 3 : a === 'HalfDown' ? Math.floor(n / 2) : n * 2;
-      // tokens another effect already added are doubled with the rest (Chatterfang, then Parallel Lives)
+      // Chatterfang, Squirrel General, Parallel Lives
       const extra = ev.extra?.addScripts as { script: string; n: number }[] | undefined;
       const same = (sc: string) => tokenMatches(rc.g, rc.repl.params.ValidToken ?? '', rc.g.db.tokens.get(sc)?.face, ev.player as PlayerId, rc.controller);
       const times = (x: number) => (a === 'Thrice' ? x * 3 : a === 'HalfDown' ? Math.floor(x / 2) : x * 2);
       return { ev: { ...ev, amount: k, ...(extra ? { extra: { ...ev.extra, addScripts: extra.map((x) => (same(x.script) ? { ...x, n: times(x.n) } : x)) } } : {}) } };
     }
-    // "Each token that would be created under an opponent's control this turn is created under your control instead" (Crafty Cutpurse)
+    // Crafty Cutpurse
     if (type === 'ReplaceController') return { ev: { ...ev, extra: { ...ev.extra, newController: rc.controller } } };
     if (sub.params.TokenScript === 'Chosen') {
       if (n <= 0) return { ev };
@@ -106,15 +104,13 @@ registerReplacement('CreateToken', {
     }
     const scripts = (sub.params.TokenScript ?? '').split(',').map((s) => s.trim()).filter(Boolean);
     if (type === 'AddToken') {
-      // Chatterfang / Academy Manufactor-likes: "create that many <token>s in addition"
+      // Chatterfang / Academy Manufactor-likes
       const had = (ev.extra?.addScripts as { script: string; n: number }[] | undefined) ?? [];
-      // "those tokens plus that many": every token this would make counts, also the ones another replacement put there
       const all = n * ((ev.extra?.replaceScripts as string[] | undefined)?.length ?? 1) + had.reduce((t, x) => t + x.n, 0);
       const add = [...had, ...scripts.map((s) => ({ script: s, n: (sub.params.Amount ? 1 : all) * (parseInt(sub.params.Amount ?? '1', 10) || 1) }))];
       return { ev: { ...ev, extra: { ...ev.extra, addScripts: add } } };
     }
-    // ReplaceToken: "create that many <other token>s instead" (Academy Manufactor: one of each)
-    // a second replacer (two Academy Manufactors) applies to each token the first one made: three of each, not one of each
+    // ReplaceToken: Academy Manufactor
     const valid = rc.repl.params.ValidToken ?? '';
     const hit = (face: CardFace | undefined) => tokenMatches(rc.g, valid, face, ev.player as PlayerId, rc.controller);
     const swap = (sc: string) => (hit(rc.g.db.tokens.get(sc)?.face) ? scripts : [sc]);
@@ -131,7 +127,7 @@ registerReplacement('AddCounter', {
     const p = rc.repl.params;
     const sub = svarAbility(rc.svars, p.ReplaceWith);
     if (sub?.api !== 'ReplaceCounter') return false;
-    // "if a modular triggered ability would put ..." (Zabaz)
+    // Zabaz, the Glimmerwasp
     if (p.ValidCause && p.ValidCause !== `Triggered.${rc.g.resolvingKeyword}`) return false;
     const counter = ev.extra?.counter as string | undefined;
     for (const vt of [p.ValidCounterType, sub.params.ValidCounterType]) if (vt && counter !== counterKey(vt)) return false;
@@ -155,7 +151,6 @@ registerReplacement('AddCounter', {
       const objAlts = spec.split(',').filter((a) => !['Player', 'You', 'Opponent'].includes(a));
       if (!objAlts.length) return false;
       const fc = withRemembered(filterCtxFor(rc.g, rc.controller, rc.source, rc.svars), rc.remembered);
-      // an object entering with counters isn't a permanent yet (it is on the stack or in a graveyard)
       let f = objAlts.join(',').replace(/\+inZoneBattlefield/g, '').replace(/\.inZoneBattlefield(?=,|$)/g, '');
       if (ev.extra?.entering) f = f.replace(/\bPermanent\b/g, 'Card');
       if (!matchesFilter(fc, f, t)) return false;

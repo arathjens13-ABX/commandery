@@ -1,8 +1,3 @@
-// Hits with a source, one beat at a time. Each damage or life change in a view update becomes a beat:
-// a streak from whatever dealt it to its target, an impact burst, a big number, the mat jolting, and the
-// life total counting down (or up) instead of snapping. Beats play in log order with a short gap that
-// shrinks when many are waiting, so a big combat reads as separate hits. Only runs with animations on
-// and no reduced-motion request; otherwise the table keeps its plain number pops.
 import { quake, SHAKE } from './BoardMotion';
 import { awaitLanding, claims } from './action/claims';
 import { lookColor } from './spellLook';
@@ -13,11 +8,9 @@ import { beatGap, hitsBetween, MAX_QUEUE, type Hit, type HitSource, type HitTarg
 import { effectsBetween, type EffectBeat, type Tone } from './effects';
 
 let hitsRunning = false;
-/** Hits are still playing (dice rolls wait for the blow that caused them). */
 export const hitsBusy = () => hitsRunning;
 
 // ------------------------------------------------------------------ shown life ----
-/** Life totals held back while their hits are still queued, so the number drains with the beat. */
 export const useShownLife = create<{ life: Record<PlayerId, number>; put(pid: PlayerId, n: number | undefined): void; clear(): void }>((set) => ({
   life: {},
   put: (pid, n) =>
@@ -30,7 +23,6 @@ export const useShownLife = create<{ life: Record<PlayerId, number>; put(pid: Pl
   clear: () => set({ life: {} }),
 }));
 
-/** The life total to draw for a player right now (the held-back one while a hit is on its way). */
 export function useLifeShown(p: PlayerView): number {
   const held = useShownLife((s) => s.life[p.id]);
   return held ?? p.life;
@@ -38,7 +30,7 @@ export function useLifeShown(p: PlayerView): number {
 
 // ------------------------------------------------------------------ geometry ----
 type Rect = { x: number; y: number; w: number; h: number };
-/** A point on the table: looked up live when the beat plays, else where it was last seen. */
+/** A point on the table */
 interface Anchor {
   sel?: string;
   rect?: Rect;
@@ -52,7 +44,6 @@ function rectOf(el: Element): Rect | undefined {
   const r = el.getBoundingClientRect();
   return r.width ? { x: r.left, y: r.top, w: r.width, h: r.height } : undefined;
 }
-/** The first visible match, trying each comma-separated selector in order (a list is a preference order here). */
 function findEl(sel: string): HTMLElement | null {
   for (const part of sel.split(', ')) {
     for (const el of document.querySelectorAll<HTMLElement>(part)) if (el.getBoundingClientRect().width) return el;
@@ -65,7 +56,6 @@ function resolve(a: Anchor | null): Rect | undefined {
   return (el && rectOf(el)) || a.rect;
 }
 
-/** Where each tile and stack item was after the last render (things that died or resolved are gone from the DOM). */
 interface Seen {
   byId: Map<string, Rect>;
   byName: Map<string, Rect>;
@@ -97,7 +87,6 @@ function sourceAnchor(src: HitSource | undefined, view: GameView, seen: Seen): A
     const rect = seen.byId.get(src.id);
     return rect || findEl(live) ? { sel: live, rect } : null;
   }
-  // a spell that just resolved is logged by name: where its stack item was, else a permanent of that name
   const st = seen.byName.get(src.name);
   if (st) return { rect: st };
   const perm = Object.values(view.objects).find((o) => o.zone === 'battlefield' && o.name === src.name);
@@ -117,18 +106,17 @@ interface Beat {
   hit: Hit;
   from: Anchor | null;
   to: Anchor;
-  /** Non-combat damage: the colour of the card that dealt it, and whether it burns (red, or a burn spell). */
+  /** Non-combat damage */
   tint?: { color: string; fire: boolean };
 }
 
-/** A spell or ability's damage is drawn in its card's colour; red damage burns, with embers along the way. */
 function tintOf(src: HitSource | undefined, view: GameView): Beat['tint'] {
   if (!src) return undefined;
   const o = src.kind === 'object' ? view.objects[src.id] : Object.values(view.objects).find((x) => x.name === src.name);
   if (!o?.colors?.length) return undefined;
   return { color: lookColor(o.colors), fire: o.colors.includes('R') };
 }
-/** A queued beat: a hit, or a non-damage effect (poison, counters, the monarch moving ...). */
+/** A queued beat */
 type Item = Beat | { fx: EffectBeat };
 
 const COLORS = { spell: '#ff8a4c', combat: 'var(--wt-ember, #f0708f)', gain: 'var(--teal, #5fe0c8)', loss: '#ff5a7a' };
@@ -146,7 +134,6 @@ function el(layer: HTMLElement, cls: string, x: number, y: number, text = ''): H
 }
 const mid = (r: Rect) => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 });
 
-/** A glowing streak along a gentle curve from a to b; resolves when the head lands. */
 async function streak(layer: HTMLElement, svg: SVGSVGElement, a: Rect, b: Rect, color: string, ms: number, fire = false): Promise<void> {
   const p0 = mid(a);
   const p1 = mid(b);
@@ -170,7 +157,6 @@ async function streak(layer: HTMLElement, svg: SVGSVGElement, a: Rect, b: Rect, 
     kf.push({ left: `${q.x}px`, top: `${q.y}px` });
   }
   if (fire) {
-    // a fireball: the head swells and sheds embers that drift up and fade along the path
     head.classList.add('hit-head-fire');
     for (let i = 1; i < 12; i++) {
       const q = path.getPointAtLength ? path.getPointAtLength((L * i) / 12) : { x: p0.x + ((p1.x - p0.x) * i) / 12, y: p0.y + ((p1.y - p0.y) * i) / 12 };
@@ -202,7 +188,6 @@ function burst(layer: HTMLElement, r: Rect, color: string, big: boolean): void {
 }
 
 function floatNum(layer: HTMLElement, r: Rect, text: string, cls: string, above: boolean): void {
-  // over a life orb the number would cover the total it changes, so it rises from just above it
   const c = mid(r);
   const f = el(layer, `hit-num ${cls}`, c.x, above ? r.y - 14 : c.y, text);
   f.animate(
@@ -244,7 +229,6 @@ function lunge(src: Element | null, from: Rect, to: Rect): Promise<void> {
     .finished.then(() => undefined, () => undefined);
 }
 
-/** A player's part of the table lights up. */
 function hurt(pid: PlayerId): void {
   const mat = document.querySelector(`[data-player="${esc(pid)}"]`);
   jolt(mat, 4);
@@ -252,7 +236,6 @@ function hurt(pid: PlayerId): void {
 }
 
 // ------------------------------------------------------------------ life drain ----
-/** Ease each held-back life total toward its target, one frame at a time. */
 class LifeDrain {
   target = new Map<PlayerId, number>();
   pending = new Map<PlayerId, number>();
@@ -288,7 +271,7 @@ class LifeDrain {
         st.put(pid, cur + Math.sign(diff) * Math.max(1, Math.round(Math.abs(diff) * 0.18)));
         busy = true;
       } else if ((this.pending.get(pid) ?? 0) <= 0) {
-        st.put(pid, undefined); // caught up: show the real total again
+        st.put(pid, undefined);
         this.target.delete(pid);
         this.pending.delete(pid);
       } else busy = true;
@@ -333,7 +316,6 @@ export function HitFx({ view, on }: { view: GameView; on: boolean }) {
         if (was !== undefined) drain.current.hold(hit.to.id, was);
       }
       if (hit.combat && hit.to.kind === 'player' && hit.src?.kind === 'object' && claims.strikes.has(hit.src.id)) {
-        // the action style shows the creature arriving; the life total drops when it does
         const pid = hit.to.id;
         awaitLanding(hit.src.id, () => {
           hurt(pid);
@@ -344,7 +326,6 @@ export function HitFx({ view, on }: { view: GameView; on: boolean }) {
       queue.current.push({ hit, from: sourceAnchor(hit.src, view, seen.current), to: targetAnchor(hit.to, seen.current), tint: hit.combat ? undefined : tintOf(hit.src, view) });
     }
     for (const fx of effectsBetween(before, view)) queue.current.push({ fx });
-    // far behind (bots trading blows fast): apply the oldest beats at once instead of replaying them all
     while (queue.current.length > MAX_QUEUE) {
       const b = queue.current.shift()!;
       if ('hit' in b && b.hit.to.kind === 'player' && b.hit.life) {
@@ -406,9 +387,7 @@ export function HitFx({ view, on }: { view: GameView; on: boolean }) {
     // impact
     const big = hit.to.kind === 'player';
     if (hit.kind !== 'gain' || hit.src) burst(L, to, color, big);
-    // a heavy blow shakes the whole table; a hit that drops a player to 0 or less hits hardest
     if (hit.combat) {
-      // impact frame: the target flashes white and a slash cuts across it
       const tgt = b.to.sel ? findEl(b.to.sel) : null;
       tgt?.animate([{ filter: 'brightness(3) saturate(0)' }, { filter: 'none' }], { duration: 220, easing: 'ease-out' });
       const c = mid(to);
@@ -448,7 +427,6 @@ export function HitFx({ view, on }: { view: GameView; on: boolean }) {
   );
 }
 
-/** A player's life total as text, held back while a hit is on its way. */
 export function ShownLife({ p }: { p: PlayerView }) {
   return <>{useLifeShown(p)}</>;
 }
@@ -486,7 +464,7 @@ function label(layer: HTMLElement, r: Rect, text: string, color: string, above: 
   ).finished.then(() => f.remove(), () => f.remove());
 }
 
-/** Poison: sickly bubbles rising off the target. */
+/** Poison */
 function bubbles(layer: HTMLElement, r: Rect, color: string): void {
   for (let i = 0; i < 9; i++) {
     const b = el(layer, 'fx-bubble', r.x + Math.random() * r.w, r.y + r.h * (0.4 + Math.random() * 0.6));

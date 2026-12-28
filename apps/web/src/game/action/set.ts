@@ -1,6 +1,3 @@
-// A stage over the boards for the styles with a look of their own (film, arcade, comic, living art, battlefield). It covers the
-// boards but never the hand, the stack or the buttons, and one tap closes it. Only big moments get it: every small fight in
-// full costume would get old quickly, so those are played as "cards that fight".
 import type { CardView } from '@commandery/shared';
 import { isBigFight, type FightResult, type Fight, type Strike } from '../scenes';
 import { bare } from '../stackGroups';
@@ -10,7 +7,7 @@ import { EASE, type Pt } from './show';
 
 type Css = Partial<Record<string, string | number>>;
 export const nameOf = (o: CardView) => bare(o.name ?? 'Face-down creature');
-/** "Transcendent Dragon and Haughty Djinn", or "Bear and 3 more". */
+/** Transcendent Dragon, Haughty Djinn */
 export const names = (os: CardView[]): string => (os.length > 2 ? `${nameOf(os[0]!)} and ${os.length - 1} more` : os.map(nameOf).join(' and '));
 
 export class Stage {
@@ -18,7 +15,6 @@ export class Stage {
   readonly w: number;
   readonly h: number;
   readonly phone: boolean;
-  /** Whatever a style wants to find again in its next scene. */
   parts: Record<string, HTMLElement> = {};
   constructor(readonly d: Director, readonly cls: string) {
     const box = d.frame();
@@ -55,7 +51,6 @@ export class Stage {
     Object.assign(e.style, to);
     return this.show.play(e, [from as Keyframe, to as Keyframe], ms, { easing });
   }
-  /** The middle of something on the stage, in window coordinates, where sparks and numbers are drawn. */
   at(e: Element, fx = 0.5, fy = 0.5): Pt {
     const r = e.getBoundingClientRect();
     return { x: r.left + r.width * fx, y: r.top + r.height * fy };
@@ -74,31 +69,25 @@ export class Stage {
   }
 }
 
-/** One look: what its stage shows at each moment. */
+/** One look */
 export interface Look {
   cls: string;
-  /** `fast`: the damage is already in, so get to it. */
   block(s: Stage, f: Fight, fast: boolean): Promise<void>;
   hit(s: Stage, f: FightResult): Promise<void>;
   end(s: Stage, f: FightResult): Promise<void>;
-  /** Several fights at once: first how they line up, then (with `results`) how they end. Without it they fight as cards. */
+  /** Several fights at once */
   together?(s: Stage, fights: Fight[], results?: FightResult[]): Promise<void>;
-  /** A player takes a big hit from creatures nobody blocked. Calls `land` for each as it lands. Without it they fight as cards. */
   strike?(s: Stage, x: Strike): Promise<void>;
   removal(s: Stage, b: Extract<Beat, { kind: 'removal' }>): Promise<void>;
-  /** One trigger of a chain resolved. The stage stays open for the next one. */
   step(s: Stage, b: Extract<Beat, { kind: 'step' }>): Promise<void>;
 }
 
 const bigCard = (o: CardView) => o.isCommander || (o.power ?? 0) >= 4 || !!o.types?.includes('planeswalker');
-/** The one fight that gets the stage. Several at once are easier to follow side by side, as cards. */
 const lead = <F extends Fight>(fights: F[]): F | null => (fights.length === 1 && isBigFight(fights[0]!) ? fights[0]! : null);
 
-/** From here on a hit nobody blocked is worth a look of its own, when a style has one. */
 const FILMED_HIT = 6;
 
 export function onStage(look: Look): StyleScenes {
-  /** All of these fights fit on the stage together, and at least one of them matters. */
   const fits = (fights: Fight[]) => !!look.together && fights.length > 1 && staged(fights).length === fights.length && fights.some(isBigFight);
   const open = async (d: Director, keep = false): Promise<Stage> => {
     if (d.stage instanceof Stage && keep) return d.stage;

@@ -22,9 +22,8 @@ registerEffect('SacrificeAll', {
       const ids = ab.params.ValidTgts !== undefined ? ctx.targets.filter((t) => t.kind === 'object').map((t) => t.id) : resolveDefined(ctx, ab.params.Defined).objects.map((o) => o.id);
       victims = victims.filter((o) => ids.includes(o.id));
     }
-    // Controller$ You: "sacrifice it" only if you still control it. Controller$ TriggeredPlayer: "that player sacrifices the rest" (Archfiend of Depravity)
+    // Controller$ You: Archfiend of Depravity
     victims = onlyOf(ctx, ab.params.Controller, victims);
-    // what the card had exiled goes on being known to the rest of its ability once it is gone
     if (ab.params.ImprintSacrificed === 'True') ctx.remembered.push(...[...(ctx.source?.linked ?? []), ...(ctx.source?.remembered ?? [])].filter((id) => !ctx.remembered.includes(id)));
     yield* simultaneous(g, function* () {
       for (const o of victims) {
@@ -34,7 +33,7 @@ registerEffect('SacrificeAll', {
         const moved = yield* moveObject(g, o.id, 'graveyard', { cause: 'sacrifice' });
         emitSacrificed(g, o.id, moved?.id, who);
         if (ab.params.RememberSacrificed === 'True') ctx.remembered.push(moved?.id ?? o.id);
-        // "Sacrifice it. If you do, ..." (Knowledge Vault)
+        // Knowledge Vault
         if (ab.params.ImprintSacrificed === 'True') ctx.imprinted.push(moved?.id ?? o.id);
       }
     });

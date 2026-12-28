@@ -1,8 +1,3 @@
-// Dice rolls and coin flips, front and centre: the die spins in the middle of the table, then the number slams
-// down big in the roller's colour, with who rolled and for which card above it and what it does below (the line
-// of the card's results table that came up). A natural 20 gets gold rays, a natural 1 cracks. Then a small chip
-// by the roller's seat keeps the last roll for a few seconds. Bots get the short version so they never slow the
-// game; with reduced motion the result just fades in, already settled. Turned off with the animations setting.
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { create } from 'zustand';
 import type { GameView, PlayerId } from '@commandery/shared';
@@ -12,7 +7,6 @@ import { seatColor } from './LaneTable';
 
 const MAX_QUEUE = 4;
 
-/** True while a roll is on screen: the turn banner waits for it instead of covering it. */
 export const useDiceBusy = create<{ busy: boolean; set(b: boolean): void }>((set) => ({ busy: false, set: (busy) => set({ busy }) }));
 
 
@@ -20,7 +14,6 @@ const esc = (s: string) => (typeof CSS !== 'undefined' && CSS.escape ? CSS.escap
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 const html = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 
-/** The die's outline for its number of sides (d20 and anything unusual: a hexagon with its front face). */
 export function dieShape(sides: number): string {
   const poly = (n: number, rot = -90, r = 46) =>
     Array.from({ length: n }, (_, i) => {
@@ -62,7 +55,7 @@ export function DiceFx({ view, on, calm }: { view: GameView; on: boolean; calm: 
     const rolls = rollsBetween(before, view, lastSeq.current);
     lastSeq.current = Math.max(lastSeq.current, maxSeq);
     queue.current.push(...rolls);
-    while (queue.current.length > MAX_QUEUE) queue.current.shift(); // far behind: only the latest few play
+    while (queue.current.length > MAX_QUEUE) queue.current.shift();
     if (queue.current.length && !running.current) void pump();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view, on]);
@@ -75,11 +68,10 @@ export function DiceFx({ view, on, calm }: { view: GameView; on: boolean; calm: 
     running.current = true;
     useDiceBusy.getState().set(true);
     try {
-      // let the blow that caused it land first (Ancient Silver Dragon's hit, then its roll), at most 3s
+      // Ancient Silver Dragon
       for (let i = 0; i < 30 && hitsBusy(); i++) await sleep(100);
       while (queue.current.length) {
         const r = queue.current.shift()!;
-        // several waiting: everything goes quick
         await play(r, queue.current.length > 0);
       }
     } finally {
@@ -159,7 +151,6 @@ export function DiceFx({ view, on, calm }: { view: GameView; on: boolean; calm: 
         );
       }
       for (const d of dice) if (!d.kept) d.el.classList.add('dropped');
-      // natural 20 / natural 1 on a single d20
       if (r.sides === 20 && r.dice.length === 1 && (r.dice[0] === 20 || r.dice[0] === 1)) {
         const nat20 = r.dice[0] === 20;
         const tag = add(`dice-tag ${nat20 ? 'nat20' : 'nat1'}`, nat20 ? 'NATURAL 20' : 'NATURAL 1', c.x, c.y + size / 2 + 4);
@@ -203,7 +194,6 @@ function ring(stage: HTMLElement, at: { x: number; y: number }, size: number): v
   g.animate([{ width: '20px', height: '20px', opacity: 1 }, { width: `${size}px`, height: `${size}px`, opacity: 0 }], { duration: 520, easing: 'ease-out' }).finished.then(() => g.remove(), () => g.remove());
 }
 
-/** The last roll, kept for a few seconds by the roller's seat. */
 function chip(L: HTMLElement, r: Roll, color: string): void {
   const seat = document.querySelector(`[data-player="${esc(r.player as PlayerId)}"]`);
   const box = seat?.getBoundingClientRect();

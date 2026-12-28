@@ -1,4 +1,3 @@
-// Forge data -> data/generated/*.json. Run: npm run build -w @commandery/carddb
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -154,7 +153,6 @@ function computeCanBeCommander(front: CardFace, textLines: string[]): boolean {
   const legendary = front.types.supertypes.includes('Legendary');
   if (legendary && front.types.cardTypes.includes('Creature')) return true;
   if (front.types.cardTypes.includes('Enchantment') && front.types.subtypes.includes('Background')) return true;
-  // Legendary Vehicles (with P/T) and legendary Spacecraft are commanders (2025 rules; official EOC/Aetherdrift precons rely on it).
   const subs = front.types.subtypes;
   if (legendary && front.types.cardTypes.includes('Artifact')) {
     if (subs.includes('Spacecraft')) return true;
@@ -168,7 +166,7 @@ function computeCanBeCommander(front: CardFace, textLines: string[]): boolean {
 
 const pictures = loadPictures();
 const pictureOf = (i: { scryfallSet: string; collectorNumber: string }) => pictures.printings.get(printingKey(i.scryfallSet, i.collectorNumber));
-/** For the browser: with where the picture is, so it need not ask Scryfall. */
+/** For the browser */
 function withPicture<T extends { scryfallSet: string; collectorNumber: string }>(image: T): T & { pic?: CardPicture } {
   const pic = pictureOf(image);
   return pic ? { ...image, pic } : image;
@@ -383,7 +381,6 @@ function main(): void {
     }
   }
 
-  // Drop standalone half-cards that exist only as CopyFaceFrom sources and have no printings at all.
   let droppedHalves = 0;
   const kept: CardDef[] = [];
   defs.forEach((d, i) => {
@@ -418,7 +415,7 @@ function main(): void {
       const id = f.slice(0, -4);
       const tok: TokenDef = { id, face: buildFace(rc.blocks[0], warnFor('token')) };
       const ranked = rankTokenImages(ed.tokens.get(id)).map((t) => ({ scryfallSet: t.set, collectorNumber: t.collector }));
-      const ti = ranked.find(pictureOf); // Scryfall has no picture of the others: better a similar token's painting
+      const ti = ranked.find(pictureOf);
       const alts = ranked.filter((t) => t !== ti);
       if (ti) tok.image = { ...ti, ...(alts.length ? { alts: alts.slice(0, 4) } : {}) };
       tokens.push(tok);
@@ -530,7 +527,6 @@ function main(): void {
     const deck = { name: p.name, format: 'commander' as const, commanders: p.commanders, cards: p.cards };
     const duel = legalVersion(deck, 'duel-commander', lookup);
     if (!duel.left.length) p.swaps = { 'duel-commander': duel.swaps };
-    // more than that, and little is left of the deck the name promises
     if (p.cards.filter((c) => lookup(c.name)?.legal.brawl !== 'legal').length > BRAWL_MAX_SWAPS) continue;
     const brawl = legalVersion(deck, 'brawl', lookup, closest);
     if (!brawl.left.length) p.swaps = { ...p.swaps, brawl: brawl.swaps };

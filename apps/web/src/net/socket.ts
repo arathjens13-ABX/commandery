@@ -1,4 +1,4 @@
-// Reconnecting WebSocket client: hello/token resume, rid request/response, ping, dispatch into zustand stores.
+// Reconnecting WebSocket client
 import { ladderKind, unpackSteps, type ClientMsg, type GameInput, type RatingChange, type ServerMsg } from '@commandery/shared';
 import { getItem, setItem } from '../lib/storage';
 import { addChat, addPm, putReplay, replayKey, useGames, useLobby, useReplays, useSession, useToasts } from './stores';
@@ -6,7 +6,6 @@ import { useSettings } from '../lib/settings';
 import { ViewPacer } from './pacing';
 import { blockBeat } from '../game/combatBeat';
 
-/** Client-side pacing of game views while opponents act (settings: Menu -> Pacing). */
 export const pacer = new ViewPacer({
   apply: (id, view, clock) => useGames.getState().applyView(id, view, clock),
   delayMs: () => useSettings.getState().pacingMs,
@@ -16,7 +15,6 @@ export const pacer = new ViewPacer({
   between: blockBeat,
 });
 
-/** Close codes the server uses when another connection took over this session. */
 export const TAKEOVER_CODES = [4001, 4409];
 
 type Distribute<T> = T extends unknown ? Omit<T, 'rid'> : never;
@@ -25,7 +23,6 @@ export type OutMsg = Distribute<ClientMsg>;
 const TOKEN_KEY = 'commandery.token';
 const NAME_KEY = 'commandery.guestName';
 
-/** Your own rating after a rated game, so the top bar is right without signing in again. */
 function keepRating(gameId: string, changes: Record<string, RatingChange>): void {
   const user = useSession.getState().user;
   const mine = user && changes[user.id];
@@ -40,7 +37,6 @@ export function wsUrl(): string {
   return `${proto}://${location.host}/ws`;
 }
 
-/** A request the server answered with an error. */
 export class RequestError extends Error {
   constructor(
     message: string,
@@ -112,7 +108,7 @@ class Connection {
         p.reject(new Error('connection lost'));
       }
       this.pending.clear();
-      useSession.setState({ conn: 'closed', ...(ev.code === 1001 ? { restarting: true } : {}) }); // 1001: the server is stopping
+      useSession.setState({ conn: 'closed', ...(ev.code === 1001 ? { restarting: true } : {}) });
       if (this.wantOpen && !useSession.getState().takenOver) this.scheduleReconnect();
     };
     ws.onerror = () => {
@@ -130,7 +126,6 @@ class Connection {
     this.reconnectTimer = setTimeout(() => this.connect(), delay);
   }
 
-  /** Another tab took the session; the user chose "Use here": reconnect (which in turn parks the other tab). */
   takeOver(): void {
     useSession.setState({ takenOver: false });
     if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
@@ -139,7 +134,6 @@ class Connection {
     this.connect();
   }
 
-  /** Skip the backoff wait and reconnect now (the banner's Retry button). */
   retryNow(): void {
     if (this.ws && (this.ws.readyState === WebSocket.OPEN || this.ws.readyState === WebSocket.CONNECTING)) return;
     if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
@@ -160,7 +154,6 @@ class Connection {
     return this.sendRaw(msg as ClientMsg);
   }
 
-  /** Send and await the direct reply (rid echo). Rejects on server `error`. */
   request<T extends ServerMsg = ServerMsg>(msg: OutMsg, timeoutMs = 15_000): Promise<T> {
     return new Promise<T>((resolve, reject) => {
       const rid = this.nextRid++;
@@ -217,11 +210,10 @@ class Connection {
         if (msg.rid == null) {
           if (msg.code === 'stale') break; // a fresh view follows
           if ((msg.code as string) === 'replaced' || (msg.code === 'auth' && /another (location|tab|window)/i.test(msg.message))) {
-            useSession.setState({ takenOver: true }); // the close (4001) follows; do not toast or auto-reconnect
+            useSession.setState({ takenOver: true });
             break;
           }
           if (msg.code === 'rate_limited' && /address|guest sessions/i.test(msg.message)) {
-            // one non-stacking banner (with the reconnect countdown) instead of a toast per retry
             useSession.setState({ limitNotice: { message: msg.message, at: Date.now(), retryAfterMs: msg.retryAfterMs } });
             break;
           }
@@ -277,7 +269,6 @@ class Connection {
         useGames.getState().markRestoring(msg.gameId);
         break;
       case 'gameResumed':
-        // an undo request from before the restart is gone; after lost moves the log is taken from the server again
         useGames.getState().applyUndo(msg.gameId, null, msg.rewound);
         toast(msg.text, 'info');
         break;
@@ -312,7 +303,7 @@ class Connection {
       case 'replay': {
         const key = replayKey(msg.gameId, msg.hideHands);
         const cur = msg.chunk > 0 ? useReplays.getState().replays[key] : undefined;
-        if (msg.chunk !== (cur?.chunks ?? 0)) break; // the rest of a replay that is no longer kept
+        if (msg.chunk !== (cur?.chunks ?? 0)) break;
         putReplay(key, {
           frames: [...(cur?.frames ?? []), ...unpackSteps(cur?.frames.at(-1) ?? null, msg.steps)],
           steps: [...(cur?.steps ?? []), ...msg.steps],
@@ -328,7 +319,6 @@ class Connection {
     }
   }
 
-  /** Send a GameInput for a game at the given view version. */
   sendGame(gameId: string, input: GameInput, version: number): boolean {
     return this.send({ t: 'game', gameId, input, version });
   }
@@ -341,7 +331,6 @@ class Connection {
 
 export const conn = new Connection();
 
-/** Send input for a game using its latest known view version. */
 export function sendGameInput(gameId: string, input: GameInput): boolean {
   const g = useGames.getState().games[gameId];
   if (!g?.view) return false;

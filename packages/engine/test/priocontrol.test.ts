@@ -1,4 +1,4 @@
-// Priority control: watch list (always see a named opponent spell) and auto-yield (skip triggers from named sources).
+// Priority control
 import { describe, it, expect } from 'vitest';
 import { DEFAULT_STOPS } from '@commandery/shared';
 import { newGame, put, advanceTo, castSpell, pend, pass } from './helpers.js';
@@ -11,11 +11,9 @@ describe('priority control', () => {
     const opp = me === 'p1' ? 'p2' : 'p1';
     put(g, me, 'Mountain'); put(g, me, 'Lightning Bolt', 'hand');
     g.setStops(me, { ...DEFAULT_STOPS, myTurn: ['main1'], autoPay: 'never' });
-    // opponent has nothing to do: without the watch list they would auto-pass
     g.setStops(opp, { ...DEFAULT_STOPS, autoPassNoActions: true, watchFor: ['lightning bolt'] });
     advanceTo(g, 'main1');
     castSpell(g, 'Lightning Bolt', { player: opp });
-    // I get priority back first (holding priority), then pass
     if (pend(g).player === me && pend(g).decision.kind === 'priority') pass(g);
     const p = pend(g);
     expect(p.player).toBe(opp);

@@ -1,4 +1,3 @@
-// The "In effect" strip and list: what lasts, what is about to happen, and what the cards in play do to the table.
 import { expect, test, type Page } from './base';
 import { mockArt, watchErrors } from './helpers';
 

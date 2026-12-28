@@ -1,28 +1,19 @@
-// Auto-pay: backtracking assignment of mana-cost slots to pool mana + source activations (PLAN §4.4).
-// Handles generic, coloured, {C}, {S}, hybrid, two-brid ({2/W}), Phyrexian ({G/P}: colour or 2 life); X must be resolved first.
+// Auto-pay
 import type { ManaPool, ManaSymbol } from '@commandery/shared';
 import type { CostSlot } from './mana.js';
 import { emptyPool, MANA_SYMBOLS } from './mana.js';
 
 export interface SolverSource {
-  /** options of a single activation; each inner array is one possible output */
   options: ManaSymbol[][];
   /** lower = preferred (used first) */
   rank: number;
-  /** Sources sharing a group can't both be used (e.g. two {T} mana abilities of the same land). */
   group?: string;
-  /** Sources of one group that share this key can be used together (storage units: one activation removing several counters). */
   share?: string;
-  /**
-   * "Filter" sources (Signets, filter lands: `{1},{T}: Add {R}{G}`): the mana cost that has to be paid to activate. It is paid
-   * from the pool / other sources, never from this source's own output, and the output only becomes available afterwards.
-   */
   inputs?: CostSlot[];
 }
 export interface SolverTap {
   src: number;
   option: number;
-  /** filter sources: the exact mana (from the pool or other sources) that pays the activation cost */
   feed?: ManaSymbol[];
 }
 export interface Solution {
@@ -32,10 +23,8 @@ export interface Solution {
 }
 export interface SolveOpts {
   life: number;
-  /** player may pay life for Phyrexian symbols (life must stay > 0) */
   allowLife: boolean;
   budget?: number;
-  /** order in which symbols are tried (default W U B R G C): lets callers say which mana to spend first */
   symOrder?: ManaSymbol[];
 }
 
@@ -44,7 +33,7 @@ type Req =
   | { k: 'two'; c: ManaSymbol; feed?: SolverTap } // color or 2 generic
   | { k: 'phy'; accept: ManaSymbol[]; feed?: SolverTap } // color or 2 life
   | { k: 'gen'; feed?: SolverTap }
-  | { k: 'release'; extra: ManaSymbol[] }; // a filter source's activation cost is paid: its (remaining) output becomes available
+  | { k: 'release'; extra: ManaSymbol[] };
 
 interface Node { r: Req; next: Node | null }
 
@@ -82,7 +71,6 @@ export function solveCost(slots: CostSlot[], pool: ManaPool, sources: SolverSour
   const poolUse = emptyPool();
   let phyLife = 0;
   let budget = opts.budget ?? 20000;
-  // source order: low rank first
   const order = sources.map((_, i) => i).sort((a, b) => sources[a].rank - sources[b].rank);
 
   function rec(n: Node | null): boolean {
@@ -97,7 +85,6 @@ export function solveCost(slots: CostSlot[], pool: ManaPool, sources: SolverSour
         return false;
       }
       case 'two': {
-        // try the colour first, then two generic
         if (attemptSym([r.c], n.next, r.feed)) return true;
         return rec({ r: { k: 'gen', feed: r.feed }, next: { r: { k: 'gen', feed: r.feed }, next: n.next } });
       }
@@ -117,11 +104,9 @@ export function solveCost(slots: CostSlot[], pool: ManaPool, sources: SolverSour
 
   function attemptSym(accept: ManaSymbol[] | 'any', rest: Node | null, feed?: SolverTap): boolean {
     const baseOrder = opts.symOrder ?? MANA_SYMBOLS;
-    // generic mana from the pool: colourless first, then the colour there is most of (keeps the colours later costs need)
     const syms = accept === 'any'
       ? (opts.symOrder ? baseOrder : [...baseOrder].sort((a, b) => (a === 'C' ? -1 : b === 'C' ? 1 : poolLeft[b] - poolLeft[a])))
       : opts.symOrder ? baseOrder.filter((x) => accept.includes(x)) : accept;
-    // 1. pool
     for (const sy of syms) {
       if (poolLeft[sy] > 0) {
         poolLeft[sy]--; poolUse[sy]++;
@@ -131,7 +116,6 @@ export function solveCost(slots: CostSlot[], pool: ManaPool, sources: SolverSour
         poolLeft[sy]++; poolUse[sy]--;
       }
     }
-    // 2. floating leftovers from earlier taps
     for (const sy of syms) {
       if (floatLeft[sy] > 0) {
         floatLeft[sy]--;
@@ -141,7 +125,6 @@ export function solveCost(slots: CostSlot[], pool: ManaPool, sources: SolverSour
         floatLeft[sy]++;
       }
     }
-    // 3. tap a new source
     const triedSig = new Set<string>();
     for (const si of order) {
       if (used[si]) continue;
@@ -149,7 +132,6 @@ export function solveCost(slots: CostSlot[], pool: ManaPool, sources: SolverSour
       const share = sources[si].share;
       const gu = grp ? groupUsed.get(grp) : undefined;
       if (gu && !(share && gu.share === share)) continue;
-      // symmetric sources (same option signature) only tried once
       const inputs = sources[si].inputs;
       const sig = sources[si].options.map((o) => o.join('')).join('|') + '#' + sources[si].rank + (inputs ? '@' + JSON.stringify(inputs) : '');
       if (triedSig.has(sig)) continue;
@@ -173,7 +155,6 @@ export function solveCost(slots: CostSlot[], pool: ManaPool, sources: SolverSour
         }
         let ok: boolean;
         if (inputs && inputs.length) {
-          // the activation cost is paid first (from sources other than this one); the rest of the output only exists afterwards
           tap.feed = [];
           ok = rec(chain(toReqs(inputs, tap), { r: { k: 'release', extra }, next: rest }));
         } else {

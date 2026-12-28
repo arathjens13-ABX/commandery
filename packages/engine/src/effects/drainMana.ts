@@ -1,4 +1,4 @@
-// DrainMana (Mana Short, Drain Power): a player loses all unspent mana; with DrainMana$ True the controller gets it.
+// Mana Short, Drain Power
 import { registerEffect } from '../registry.js';
 import { playersOf } from './util.js';
 import type { PlayerId } from '@commandery/shared';

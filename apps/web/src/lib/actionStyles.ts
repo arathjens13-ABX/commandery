@@ -1,6 +1,3 @@
-// How the table shows what happens in a game: the "Action style" setting. A style only changes what this player sees; nobody
-// else at the table waits for it. "No animations" is the `animations` setting switched off, so everything that asks for
-// animations keeps working.
 import type { SettingsData } from './settings';
 
 export const ACTION_STYLES = ['mix', 'cards', 'lane', 'film', 'live', 'arcade', 'comic', 'art', 'field'] as const;
@@ -25,5 +22,4 @@ export const isActionStyle = (x: unknown): x is ActionStyle => (ACTION_STYLES as
 
 /** What the one selector shows. */
 export const choiceOf = (s: Pick<SettingsData, 'animations' | 'actionStyle'>): ActionChoice => (s.animations ? s.actionStyle : 'none');
-/** What the selector saves. The last style is kept, so turning animations on again brings it back. */
 export const choicePatch = (c: ActionChoice): Partial<Pick<SettingsData, 'animations' | 'actionStyle'>> => (c === 'none' ? { animations: false } : { animations: true, actionStyle: c });

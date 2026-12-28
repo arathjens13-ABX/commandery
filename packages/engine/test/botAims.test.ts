@@ -1,6 +1,4 @@
-// Whose things a bot aims at, and what it does with explored cards. From AGR's game report 4 (2026-12-27): a Merfolk bot paid for
-// Rogue's Passage to make an opponent's creature unblockable, moved a graft counter onto an opponent's creature, and put every
-// nonland card it explored into its graveyard.
+// Rogue's Passage
 import { describe, it, expect } from 'vitest';
 import { BOT_LEVELS, type BotLevel, type ObjectId, type PlayerId } from '@commandery/shared';
 import type { GameImpl } from '../src/game.js';
@@ -13,7 +11,6 @@ const FORESTS = (n: number) => Array.from({ length: n }, () => 'Forest');
 const mana = (...cs: string[]) => cs.flatMap((x) => [x, x, x]);
 type Said = { who: PlayerId; prompt: string; kind: string; targets: string[]; ids: string[]; step: string; active: PlayerId };
 
-/** All seats played by bots of `level` from my main phase until `until`; returns what everybody answered. */
 function watch(game: GameImpl, level: BotLevel, until: (g: GameImpl) => boolean): Said[] {
   const said: Said[] = [];
   drive(game, (p, gm) => {
@@ -87,7 +84,7 @@ describe.each(BOT_LEVELS)('%s bot', (level) => {
     };
     expect(run(6, 'Craw Wurm')).toEqual(['yes', 'yes', 'no']);
     expect(run(3, 'Craw Wurm')).toEqual(['yes', 'yes', 'yes']); // short on lands
-    expect(run(8, 'Arcane Signet')).toEqual(['yes', 'yes', 'yes']); // too late for more mana
+    expect(run(8, 'Arcane Signet')).toEqual(['yes', 'yes', 'yes']);
   });
   it('Merrow Reejerey taps an opponent\'s untapped creature, else untaps its own things', () => {
     const run = (theirs: string[], tapped: boolean) => {

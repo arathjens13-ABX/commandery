@@ -1,6 +1,3 @@
-// Abilities an effect hands to a player ("any time you could activate a mana ability, you may pay 1 life", "Its owner may pay {3}
-// at any time to return it"): Effect | Abilities$. They have no permanent to sit on, so they are special actions taken while you
-// have priority, resolving at once without using the stack.
 import type { PlayerId } from '@commandery/shared';
 import type { G } from './core.js';
 import type { Gen } from './util.js';
@@ -13,7 +10,6 @@ import { restoreSnapshot } from './core.js';
 
 const nameOf = (e: ContEffect) => e.abilities!.sourceName;
 
-/** May this player use the ability? (Activator$; the effect's controller unless it says otherwise.) */
 function mayUse(g: G, e: ContEffect, activator: string | undefined, player: PlayerId): boolean {
   if (!activator) return e.controller === player;
   return e.abilities!.remembered.some((r) => {
@@ -23,10 +19,9 @@ function mayUse(g: G, e: ContEffect, activator: string | undefined, player: Play
   });
 }
 
-/** Over once the delayed trigger that came with it has happened (Quenchable Fire's second 3 damage). */
+/** Quenchable Fire */
 const spent = (g: G, e: ContEffect) => !!e.abilities!.delayed?.length && !g.s.delayed.some((d) => e.abilities!.delayed!.includes(d.id));
 
-/** Cards the effect is about that are still where it left them (ForgetOnMoved$: a card that moved on is forgotten). */
 const stillThere = (g: G, e: ContEffect) => !e.abilities!.forgetMoved || e.abilities!.remembered.some((r) => g.obj(r)?.zone === e.abilities!.forgetMoved);
 
 export function effectAbilityActions(g: G, player: PlayerId, nextId: () => string): ActionAux[] {
@@ -65,15 +60,12 @@ export function* performEffectAbility(g: G, player: PlayerId, effectId: number, 
     const colour = (ab.params.Produced ?? 'C') as 'C';
     g.player(player).mana[colour] += Number(ab.params.Amount ?? 1) || 1;
   } else if (ab.api === 'ChangeZone' && ab.params.Defined === 'Self') {
-    // "pay {U} to avoid another 3 damage": the effect itself goes away
     drop();
   } else if (ab.api === 'DealDamage' || ab.api === 'GainLife') {
-    // an emblem's ability (Karn, Ob Nixilis): it goes on the stack, where targets are chosen and players can respond
+    // Karn
     const source = e.source ?? '';
     const svars = { ...e.abilities!.svars };
-    // "where X is the sacrificed creature's power": read now, while the payment is still known
     if (svars.X === 'Sacrificed$CardPower') svars.X = `Number$${((scratch.sacrificed as { id: string }[] | undefined) ?? []).reduce((n, o) => n + (g.s.lki[o.id]?.chars.power ?? 0), 0)}`;
-    // the cost is paid already: left on the ability, resolving it would ask for it a second time
     const { Cost: _paid, ...rest } = ab.params;
     g.s.pending.push({
       id: ++g.s.nextMisc, source, lki: g.s.lki[source], controller: player, ability: { ...ab, params: rest },

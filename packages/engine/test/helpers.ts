@@ -1,4 +1,4 @@
-// Test harness: build small controlled games, poke state directly (white-box), and drive decisions.
+// Test harness
 import { DEFAULT_STOPS } from '@commandery/shared';
 import type { Decision, DecisionResponse, FormatId, ObjectId, PlayerId, Step, ZoneName } from '@commandery/shared';
 import type { GameConfig, SeatConfig } from '../src/api.js';
@@ -15,11 +15,9 @@ export interface NewGameOpts {
   seed?: string;
   rated?: boolean;
   commanders?: (string | string[] | undefined)[];
-  /** Replace the top of each library (index 0 = top) with these named cards, per player id. */
   top?: Record<string, string[]>;
   keep?: boolean;
   libSize?: number;
-  /** Per-player smart settings. The scenario tests were written against the classic "stop at every step, always ask to pay" flow, so those are the helper defaults; pass `smart: true` for the production defaults. */
   smart?: boolean;
 }
 
@@ -41,7 +39,6 @@ export function newGame(o: NewGameOpts = {}): GameImpl {
   if (!o.smart) for (const st of cfg.seats) game.setStops(st.id, { ...DEFAULT_STOPS, autoPassNoActions: false, autoPay: 'never' });
   if (o.top) {
     for (const [pid, names] of Object.entries(o.top)) {
-      // find fixture copies in library or create new ones on top
       const lib = game.g.s.lists[pid].library;
       for (const name of [...names].reverse()) {
         const o2 = createCardObject(game.g, card(name).id, pid, 'library');
@@ -78,7 +75,6 @@ export function pend(game: GameImpl): { player: PlayerId; decision: Decision } {
   return p;
 }
 
-/** Create a card in a zone for `pid` (battlefield objects are not summoning sick, untapped). */
 export function put(game: GameImpl, pid: PlayerId, name: string, zone: ZoneName = 'battlefield', opts: { tapped?: boolean; sick?: boolean } = {}): ObjectId {
   const o = createCardObject(game.g, card(name).id, pid, zone);
   if (zone === 'battlefield') {
@@ -86,7 +82,7 @@ export function put(game: GameImpl, pid: PlayerId, name: string, zone: ZoneName 
     if (opts.tapped) o.tapped = true;
   }
   game.g.touch();
-  game.refreshPending(); // white-box edits: the pending priority decision's action list must reflect them
+  game.refreshPending();
   return o.id;
 }
 
@@ -116,7 +112,6 @@ export function respond(game: GameImpl, r: DecisionResponse): void {
   must(game.respond(p.player, p.decision.id, r));
 }
 
-/** Pass priority (single action) for the pending player. */
 export function pass(game: GameImpl): void {
   const p = pend(game);
   if (p.decision.kind !== 'priority') throw new Error('not a priority decision: ' + p.decision.kind);
@@ -143,7 +138,6 @@ export function playLand(game: GameImpl, name: string): void {
   choose(game, (a) => a.type === 'playLand' && nameOf(game, a.card) === name, `play ${name}`);
 }
 
-/** Run decisions with `policy` until it returns 'stop' (or undefined = use the default of passing). */
 export function drive(game: GameImpl, policy: Policy, max = 5000): void {
   for (let i = 0; i < max; i++) {
     const p = game.pending();
@@ -158,7 +152,6 @@ export function drive(game: GameImpl, policy: Policy, max = 5000): void {
   throw new Error('drive: step budget exceeded');
 }
 
-/** Pass priority until `player` holds priority in `step` of any turn >= current. */
 export function advanceTo(game: GameImpl, step: Step, who?: PlayerId): void {
   const s = game.g.s;
   const startTurn = s.turn;
@@ -171,7 +164,6 @@ export function advanceTo(game: GameImpl, step: Step, who?: PlayerId): void {
   });
 }
 
-/** Resolve everything on the stack by passing priority (players default to pass). */
 export function resolveStack(game: GameImpl, onDecision?: Policy): void {
   drive(game, (p, gm) => {
     if (gm.g.s.stack.length === 0 && gm.g.s.pending.length === 0 && p.decision.kind === 'priority') return 'stop';
@@ -179,13 +171,11 @@ export function resolveStack(game: GameImpl, onDecision?: Policy): void {
   });
 }
 
-/** Pay the cost automatically if a payMana decision is pending. */
 export function autoPay(game: GameImpl): void {
   const p = pend(game);
   if (p.decision.kind === 'payMana') respond(game, { kind: 'payMana', auto: true });
 }
 
-/** Give a player mana in their pool directly (white-box). */
 export function addMana(game: GameImpl, pid: PlayerId, mana: Partial<Record<'W' | 'U' | 'B' | 'R' | 'G' | 'C', number>>): void {
   const p = game.g.player(pid);
   for (const [k, v] of Object.entries(mana)) (p.mana as unknown as Record<string, number>)[k] += v as number;
@@ -195,7 +185,6 @@ export function addMana(game: GameImpl, pid: PlayerId, mana: Partial<Record<'W' 
 export function life(game: GameImpl, pid: PlayerId): number { return game.g.player(pid).life; }
 export function status(game: GameImpl, pid: PlayerId): string { return game.g.player(pid).status; }
 
-/** Answer a pending chooseTargets with the first legal target(s) per spec matching `pick` (default: first legal). */
 export function targets(game: GameImpl, pick?: (t: { kind: 'object' | 'player'; id: string }, game: GameImpl) => boolean): void {
   const p = pend(game);
   if (p.decision.kind !== 'chooseTargets') throw new Error('expected chooseTargets, got ' + p.decision.kind + ': ' + p.decision.prompt);
@@ -210,7 +199,6 @@ export function targets(game: GameImpl, pick?: (t: { kind: 'object' | 'player'; 
 export const targetObj = (game: GameImpl, id: ObjectId) => targets(game, (t) => t.kind === 'object' && t.id === id);
 export const targetPlayer = (game: GameImpl, pid: PlayerId) => targets(game, (t) => t.kind === 'player' && t.id === pid);
 
-/** Cast a spell by name, choosing targets with `tgt` if asked, and auto-pay. */
 export function castSpell(game: GameImpl, name: string, tgt?: { obj?: ObjectId; player?: PlayerId }, alt?: string): void {
   cast(game, name, alt);
   for (let i = 0; i < 6; i++) {
@@ -227,7 +215,6 @@ export function castSpell(game: GameImpl, name: string, tgt?: { obj?: ObjectId; 
 }
 export function setLife(game: GameImpl, pid: PlayerId, n: number): void { game.g.player(pid).life = n; game.g.touch(); }
 
-/** Pass priority until the given turn number reaches `step` with the active player holding priority and an empty stack. */
 export function advanceToTurn(game: GameImpl, turn: number, step: Step = 'main1'): void {
   drive(game, (p, gm) => {
     const st = gm.g.s;
@@ -236,7 +223,6 @@ export function advanceToTurn(game: GameImpl, turn: number, step: Step = 'main1'
   });
 }
 
-/** Drive from the active player's current priority through a full combat. */
 export function combat(game: GameImpl, o: { attacks?: { attacker: ObjectId; target: { kind: 'player' | 'object'; id: string } }[]; blocks?: { blocker: ObjectId; attacker: ObjectId }[]; distribute?: (d: Extract<Decision, { kind: 'distribute' }>) => { ref: { kind: 'player' | 'object'; id: string }; amount: number }[]; until?: Step } = {}): void {
   const until = o.until ?? 'main2';
   const startTurn = game.g.s.turn;
@@ -252,13 +238,11 @@ export function combat(game: GameImpl, o: { attacks?: { attacker: ObjectId; targ
   });
 }
 
-/** Make `pid` receive priority at these steps of every turn (own and opponents'). */
 export function stopAt(game: GameImpl, pid: PlayerId, steps: Step[]): void {
   must(game.setStops(pid, { myTurn: steps, opponentsTurn: steps }));
 }
 
 import type { CardDef } from '@commandery/shared';
-/** A small playable deck (lands + creatures + a little interaction) for bot games. */
 export function botDeck(i: number): SeatConfig {
   const plan: [string, number][] = [['Forest', 10], ['Plains', 10], ['Grizzly Bears', 6], ['Serra Angel', 3], ['Test Big', 4], ['Test First Striker', 4], ['Test Lifelinker', 3], ['Swords to Plowshares', 2], ['Giant Growth', 3], ['Test Menace', 3], ['Llanowar Elves', 3], ['Divination', 2], ['Sol Ring', 1]];
   const library: CardDef[] = [];

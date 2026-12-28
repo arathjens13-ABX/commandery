@@ -1,4 +1,3 @@
-// Hardening batch 77: Teamwork.
 import { describe, it, expect } from 'vitest';
 import type { PlayerId, ObjectId } from '@commandery/shared';
 import type { GameImpl } from '../src/game.js';
@@ -52,7 +51,6 @@ const pickOpt = (want: RegExp): Answer => (d) => {
   const o = d.options.find((x) => want.test(x.label));
   return o ? { kind: 'options', ids: [o.id] } : undefined;
 };
-/** Play on (bots answer everything, no attacks unless `attack`) until `stop` says so. */
 function playUntil(game: GameImpl, stop: (gm: GameImpl) => boolean, attack?: (gm: GameImpl, pid: PlayerId) => { attacker: ObjectId; target: { kind: 'player'; id: string } }[], answer?: Answer) {
   drive(game, (p, gm) => {
     if (p.decision.kind === 'priority' && stop(gm)) return 'stop';
@@ -72,7 +70,6 @@ const named = (game: GameImpl, pid: PlayerId, name: string) => game.g.s.battlefi
 const ready = (game: GameImpl, id: ObjectId) => { game.g.s.objects[id].sick = false; game.g.touch(); game.refreshPending(); return id; };
 const put = (game: GameImpl, pid: PlayerId, name: string, zone: 'battlefield' | 'hand' | 'graveyard' | 'library' = 'battlefield') => { const o = createCardObject(game.g, c(name).id, pid, zone); o.sick = false; o.ctrlTs = 0; game.g.touch(); game.refreshPending(); return o.id as ObjectId; };
 const yes: Answer = (d) => d.kind === 'chooseOption' && d.options.some((o) => /^(yes|pay)$/i.test(o.id)) ? { kind: 'options', ids: [d.options.find((o) => /^(yes|pay)$/i.test(o.id))!.id] } : undefined;
-/** Attack `opp` with `ids` this turn and play on until my turn ends. */
 function attackWith(game: GameImpl, me: PlayerId, opp: PlayerId, ids: ObjectId[], answer?: Answer) {
   let done = false;
   playUntil(game, (gm) => gm.g.s.activePlayer !== me, (gm, pid) => { if (pid !== me || done) return []; done = true; return ids.map((a) => ({ attacker: a, target: { kind: 'player' as const, id: opp } })); }, answer);
@@ -228,7 +225,7 @@ describe('CantAttach', () => {
       if (d.kind === 'priority') return undefined;
       return botRespond(gm, p.player as PlayerId);
     });
-    expect(offered).not.toContain(bears); // the only legal host is picked without asking
+    expect(offered).not.toContain(bears);
     expect(objOf(game, nag).attachedTo).toBe(giant);
   });
   it('with only a power-2 creature there is no legal host (equip not usable); other CantAttach cards do not break', () => {
@@ -588,7 +585,7 @@ describe('Doesn\'t untap', () => {
     advanceToTurn(game, game.g.s.turn + (game.g.s.activePlayer === opp ? 0 : 1), 'main1');
     expect(game.g.s.activePlayer).toBe(opp);
     expect(objOf(game, bears).tapped).toBe(true);
-    // Geists leaves: it untaps at the next untap step
+    // Geists leaves
     const geists = find(game, 'Dungeon Geists', me)!;
     run(game, me, geists, 'Destroy', { Defined: 'Self' });
     performSBA(game.g);
@@ -661,7 +658,6 @@ describe('Damage is life loss', () => {
     game.refreshPending();
     drive(game, (p) => (p.decision.kind === 'priority' && game.g.s.stack.length === 0 && game.g.s.pending.length === 0 ? 'stop' : undefined));
     expect(game.g.player(me).life).toBe(before + 3);
-    // one trigger for one loss: losing life normally still triggers once
     loseLife(game.g, opp, 2);
     game.refreshPending();
     drive(game, (p) => (p.decision.kind === 'priority' && game.g.s.stack.length === 0 && game.g.s.pending.length === 0 ? 'stop' : undefined));
@@ -694,7 +690,7 @@ describe('Put onto the battlefield attacking', () => {
     const life = game.g.player(opp).life;
     attackWith(game, me, opp, [kaalia]);
     expect(game.g.player(opp).life).toBe(life - 2 - 5); // Kaalia 2 + Shivan Dragon 5
-    expect(game.g.s.lists[me].hand.some((id) => nameOf(game, id) === 'Grizzly Bears')).toBe(true); // not a Dragon: stays
+    expect(game.g.s.lists[me].hand.some((id) => nameOf(game, id) === 'Grizzly Bears')).toBe(true);
   });
   it('Ilharg puts a creature in attacking and returns it to hand at the end step', () => {
     const { game, me, opp } = setup(['Ilharg, the Raze-Boar'], ['Grizzly Bears'], [], [], 2);
@@ -734,7 +730,7 @@ describe('Simultaneous deaths', () => {
     addMana(game, me, { W: 2, C: 2 });
     game.refreshPending();
     castName(game, 'Wrath of God', both((d) => (d.kind === 'chooseTargets' ? ({ kind: 'targets', targets: Object.fromEntries(d.specs.map((sp) => [sp.id, sp.legal.filter((t) => t.kind === 'player' && t.id === opp).slice(0, 1)])) } as never) : undefined)));
-    // all four creatures died at once: Blood Artist (dying with them) triggers for each
+    // Blood Artist
     expect(game.g.s.battlefield.filter((id) => chars(game.g, objOf(game, id)).types.includes('creature')).length).toBe(0);
     expect(game.g.player(opp).life).toBe(lifeOpp - 4);
     expect(game.g.player(me).life).toBe(lifeMe + 4);
@@ -769,7 +765,7 @@ describe('Targeting abilities on the stack', () => {
     expect(item).toBeDefined();
     castName(game, 'Disallow', both(targetIs({ kind: 'object', id: item.id })));
     expect(game.g.s.stack.length).toBe(0);
-    expect(game.g.s.lists[me].hand.length).toBe(hand - 1); // only Disallow left the hand; no card drawn
+    expect(game.g.s.lists[me].hand.length).toBe(hand - 1);
     expect(logHas(game, /ability is countered/)).toBe(true);
   });
   it('Strionic Resonator copies a triggered ability (the copy resolves too)', () => {
@@ -790,7 +786,7 @@ describe('Targeting abilities on the stack', () => {
     game.refreshPending();
     putAbilityOnStack(game, /Copy/i);
     drive(game, (p) => (p.decision.kind === 'chooseTargets' ? targetIs({ kind: 'object', id: game.g.s.stack.find((i) => i.kind === 'triggered')!.id })(p.decision, game) as never : p.decision.kind === 'payMana' ? ({ kind: 'payMana', auto: true } as never) : p.decision.kind === 'chooseOption' ? ({ kind: 'options', ids: ['no'] } as never) : p.decision.kind === 'priority' && game.g.s.stack.length === 0 && game.g.s.pending.length === 0 ? 'stop' : undefined));
-    expect(game.g.player(me).life).toBe(before + 2); // Blood Artist's trigger twice: the original and the copy
+    expect(game.g.player(me).life).toBe(before + 2); // Blood Artist
   });
 });
 
@@ -883,7 +879,7 @@ describe('Granted cascade', () => {
     settleNow(game);
     expect(game.g.s.monarch).toBe(me);
     expect(named(game, opp, 'Grizzly Bears').length).toBe(0);
-    becomeMonarch(game.g, me); // the jailer's own controller taking it again changes nothing
+    becomeMonarch(game.g, me);
     settleNow(game);
     expect(named(game, opp, 'Grizzly Bears').length).toBe(0);
     becomeMonarch(game.g, opp);
@@ -901,10 +897,9 @@ describe('Granted cascade', () => {
       attackWith(game, me, opp, [satya], both(targetIs({ kind: 'object', id: find(game, 'Hill Giant', me)! }), pay ? yes : no));
       return { giants: named(game, me, 'Hill Giant').length, energy: game.g.player(me).counters['ENERGY'] ?? 0 };
     };
-    // Hill Giant has mana value 4. Energy 2 + 2 from the trigger = 4: pay it all and keep the token, or decline and lose it
+    // Hill Giant
     expect(run(2, true)).toEqual({ giants: 2, energy: 0 });
     expect(run(2, false)).toEqual({ giants: 1, energy: 4 });
-    // energy 0 + 2 = 2 < 4: cannot pay, the token is sacrificed
     expect(run(0, true)).toEqual({ giants: 1, energy: 2 });
   });
   it('Academy Manufactor: one Manufactor makes one of each, two make three of each', () => {
@@ -963,7 +958,6 @@ describe('Granted cascade', () => {
     const keysOf = () => chars(game.g, objOf(game, bears)).keywords.filter((k) => /can't attack or block/.test(k)).length;
     expect(objOf(game, rod).tapped).toBe(true);
     expect(keysOf()).toBe(1);
-    // the Rod untaps (my untap step): the effect is over
     objOf(game, rod).tapped = false;
     game.g.touch();
     cleanupEffects(game.g);
@@ -979,7 +973,7 @@ describe('Granted cascade', () => {
       settleNow(game);
       return { drawn: game.g.inZone('hand', me).length, lost: lifeBefore - life(game, me), asked };
     };
-    // library top is the END of the array: Island(0), Island(0), Grizzly Bears(2), Hill Giant(4), Island(0)... in draw order
+    // Grizzly Bears, Hill Giant
     const none = run1(0);
     expect(none.asked).toBe(1);
     const two = run1(2);
@@ -1050,7 +1044,6 @@ describe('Granted cascade', () => {
     const handMe = game.g.inZone('hand', me).length, handOpp = game.g.inZone('hand', opp).length;
     const lifeMe = life(game, me), lifeOpp = life(game, opp);
     let calls = 0;
-    // I say yes, the opponent (bot, default no) declines
     activate(game, kwain, (d) => {
       if (d.kind === 'chooseOption' && d.purpose === 'optional' && /draw/i.test(d.prompt ?? '')) { calls++; return { kind: 'options', ids: [d.player === me ? 'yes' : 'no'] }; }
       return undefined;
@@ -1087,7 +1080,7 @@ describe('Granted cascade', () => {
   it('Skemfar Shadowsage: counts the most common creature type among your creatures', () => {
     const { game, me } = setup(['Grizzly Bears', 'Grizzly Bears', 'Elvish Mystic', 'Llanowar Elves'], ['Skemfar Shadowsage'], [], [], 2);
     const ev = (e: string) => evalNum(ctxForSource(game.g, find(game, 'Grizzly Bears', me) ? objOf(game, find(game, 'Grizzly Bears', me)!) : undefined, {}), e);
-    // Elvish Mystic + Llanowar Elves are both Elves (2); two Bears (2): the most prominent type has 2
+    // Elvish Mystic, Llanowar Elves
     expect(ev('Count$MostProminentCreatureType Creature.YouCtrl')).toBe(2);
   });
   it('Venerated Loxodon: each creature that convoked it gets a +1/+1 counter', () => {
@@ -1122,7 +1115,7 @@ describe('Granted cascade', () => {
     const cascades = () => game.g.s.log.filter((l) => /triggers: .*cascade/i.test(l.text)).length;
     addMana(game, me, { R: 6, G: 3, C: 3 });
     game.refreshPending();
-    castName(game, 'Grizzly Bears'); // a creature: no cascade, the grant stays
+    castName(game, 'Grizzly Bears');
     settleNow(game);
     expect(cascades()).toBe(0);
     castName(game, 'Shock', targetIs({ kind: 'player', id: game.g.s.seatOrder.find((p) => p !== me)! }));
@@ -1130,7 +1123,7 @@ describe('Granted cascade', () => {
     expect(cascades()).toBe(1);
     castName(game, 'Shock', targetIs({ kind: 'player', id: game.g.s.seatOrder.find((p) => p !== me)! }));
     settleNow(game);
-    expect(cascades()).toBe(1); // the grant was used up
+    expect(cascades()).toBe(1);
   });
   it('Murmurs from Beyond: an opponent chooses which revealed card goes to the graveyard', () => {
     const { game, me, opp } = setup([], ['Murmurs from Beyond'], [], ['Island', 'Hill Giant', 'Grizzly Bears', 'Forest'], 2);
@@ -1173,7 +1166,6 @@ describe('Granted cascade', () => {
     expect(logHas(game, /becomes blocked/)).toBe(true);
     const before = life(game, opp);
     game.g.s.combat!.attackers.forEach((a) => { a.blockedBy = []; });
-    // combat damage for a blocked attacker with no blockers deals nothing (no trample)
     expect(game.g.s.combat!.attackers.find((a) => a.id === bears)!.blocked).toBe(true);
     expect(life(game, opp)).toBe(before);
   });
@@ -1184,12 +1176,10 @@ describe('Granted cascade', () => {
     const gen = moveObject(game.g, bears, 'battlefield');
     let r = gen.next(); while (!r.done) r = gen.next(undefined as never);
     expect(game.g.s.objects[bears].zone).toBe('graveyard');
-    // a land from the library is not a creature, so the Cage lets it in (dump zone for debugging)
     const forest = put(game, me, 'Forest', 'library');
     const g2 = moveObject(game.g, forest, 'battlefield');
     let r2 = g2.next(); while (!r2.done) r2 = g2.next(undefined as never);
     expect(game.g.s.battlefield.some((i) => nameOf(game, i) === 'Forest')).toBe(true);
-    // cage leaves: the creature can come back
     game.g.s.objects[cage].zone = 'graveyard';
     game.g.s.battlefield = game.g.s.battlefield.filter((i) => i !== cage);
   });
@@ -1209,7 +1199,6 @@ describe('Granted cascade', () => {
     const before = [life(game, me), life(game, opp)];
     // the ETB drain fired once
     expect(life(game, opp)).toBeLessThanOrEqual(before[1]);
-    // kill the hunter: it should haunt a creature (bot / test answer picks the first legal target)
     const gen = destroyObject(game.g, objOf(game, hunter));
     let r = gen.next(); while (!r.done) r = gen.next(undefined as never);
     settleNow(game);
@@ -1221,7 +1210,7 @@ describe('Granted cascade', () => {
     const gen2 = destroyObject(game.g, objOf(game, target));
     let r2 = gen2.next(); while (!r2.done) r2 = gen2.next(undefined as never);
     settleNow(game);
-    expect(life(game, me) + life(game, opp)).not.toBe(l0[0] + l0[1] + 99); // sanity: ran
+    expect(life(game, me) + life(game, opp)).not.toBe(l0[0] + l0[1] + 99);
     expect(life(game, me)).toBe(l0[0] + 2);
     void bears;
   });
@@ -1247,7 +1236,6 @@ describe('Granted cascade', () => {
     game.refreshPending();
     const opts = actions(game).filter((a) => a.type === 'cast' && /offering/i.test(String(a.label ?? '')));
     expect(opts.length).toBeGreaterThan(0);
-    // exact payment: {4}{W}{W} minus the Ace's {1}{W} = {3}{W}
     game.g.player(me).pool = { W: 1, U: 0, B: 0, R: 0, G: 0, C: 3 } as never;
     game.refreshPending();
     act(game, (a) => a.type === 'cast' && /offering/i.test(a.label));
@@ -1264,7 +1252,6 @@ describe('Granted cascade', () => {
     const b = setup([], [], [], ['Island'], 2);
     put(b.game, b.me, 'Forest', 'hand');
     run(b.game, b.me, undefined, 'Recruit', {});
-    // only lands in hand and library: nothing nonland was discarded, so no token
     expect(tokens(b.game, b.me).length).toBe(0);
   });
   it('Blight effect: puts -1/-1 counters on a creature you control; nothing happens without one', () => {
@@ -1305,7 +1292,7 @@ describe('Granted cascade', () => {
     const before = life(game, opp);
     castFree(game, me, 'Surging Flame', both(targetIs({ kind: 'player', id: opp }), yes));
     settleNow(game);
-    // two Surging Flames resolved: 2 damage each
+    // Surging Flame
     expect(before - life(game, opp)).toBe(4);
     expect(game.g.s.lists[me].library.length).toBe(libBefore - 1);
   });
@@ -1333,7 +1320,6 @@ describe('Granted cascade', () => {
     expect(game.g.s.battlefield.length).toBe(1);
     const m = objOf(game, game.g.s.battlefield[0]);
     const copyOf = chars(game.g, m);
-    // a copy of one exiled creature carrying the other's power in +1/+1 counters, so it is alive
     expect(['Grizzly Bears', 'Hill Giant']).toContain(nameOf(game, m.id));
     expect(m.counters?.P1P1 ?? 0).toBeGreaterThan(0);
     expect((copyOf.power ?? 0)).toBeGreaterThan(0);

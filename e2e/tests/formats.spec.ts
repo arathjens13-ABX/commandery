@@ -1,5 +1,4 @@
-// Brawl and Oathbreaker, every way in: practice, random battle, queue, a hosted table, the open list, an invite link, a challenge, the deck
-// builder, a share link and "Play again", on a computer and a phone. Then the ladder, tier, player, card and rules pages, and the command zone.
+// Brawl and Oathbreaker, every way in
 import { expect, test, type Browser, type BrowserContext, type Page } from './base';
 import { cardsLoaded, confirmDialog, decision, mockArt, watchErrors, signIn } from './helpers';
 
@@ -75,7 +74,6 @@ async function concede(page: Page): Promise<void> {
   await confirmDialog(page);
 }
 async function toLobby(page: Page): Promise<void> {
-  // in a pod the others may play on after I concede
   await over(page).or(page.getByRole('button', { name: /Leave( game| table)?$|Back to lobby/ })).first().waitFor();
   if (await over(page).isVisible()) await over(page).getByRole('button', { name: 'Back to lobby' }).click();
   else await page.goto('/');
@@ -86,7 +84,6 @@ const shot = async (page: Page, name: string) => {
 const importDeck = async (page: Page, text: string) => {
   await page.goto('/decks');
   await page.locator('.decks-page').waitFor();
-  // on a phone the list is behind a tab, once there is a deck
   if (!(await page.locator('.deck-list').isVisible())) await page.getByRole('button', { name: 'Decks', exact: true }).click();
   await page.locator('.deck-list').getByRole('button', { name: 'Import', exact: true }).click();
   const dlg = page.getByRole('dialog');
@@ -138,7 +135,6 @@ for (const format of Object.keys(FORMATS) as Format[]) {
       if (!duel) await shot(page, `${format}-pod-${size}`);
       await concede(page);
       await toLobby(page);
-      // the format is remembered, and Commander still has its own deck
       await page.reload();
       await expect(formats(page).getByRole('button', { name: F.name, exact: true })).toHaveAttribute('aria-pressed', 'true');
       await formats(page).getByRole('button', { name: 'Commander', exact: true }).click();
@@ -147,7 +143,6 @@ for (const format of Object.keys(FORMATS) as Format[]) {
     });
 
     test(`${F.name}: the queue and a table, joined from the list and by link, on a ${size}`, { tag: '@chromium' }, async ({ browser }) => {
-      // the guest's lobby is set to Commander: the table decides
       const [host, guest] = [await player(browser, format, { viewport }), await player(browser, format, { viewport })];
       const find = duel ? 'Find a match' : 'Find a pod';
       const join = async (page: Page) => {
@@ -292,7 +287,6 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     await expect(page.locator('.deck-item.on').getByRole('img', { name: 'Valid Brawl deck' })).toBeVisible();
     await noSideScroll(page);
     await shot(page, `brawl-decks-${size}`);
-    // a planeswalker can lead it, and the search goes by the cards on Arena
     await tab('Search');
     const box = page.locator('.deck-search').getByRole('combobox', { name: /^Search cards/ });
     const row = (name: string) => page.locator('.deck-search .card-row').filter({ has: page.locator('.cr-name', { hasText: new RegExp(`^${name}$`) }) });
@@ -331,7 +325,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     await row('Chandra, Torch of Defiance').getByRole('button', { name: 'Set Oathbreaker' }).click();
     await expect(search.locator('.step-banner')).toContainText('Step 2: choose a signature spell.');
     await box.fill('counterspell');
-    await expect(row('Counterspell')).toHaveCount(0); // not in her colors
+    await expect(row('Counterspell')).toHaveCount(0);
     await box.fill('lightning bolt');
     await row('Lightning Bolt').getByRole('button', { name: 'Set signature spell' }).click();
     await expect(search.locator('.step-banner')).toHaveCount(0);
@@ -346,7 +340,6 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     await noSideScroll(page);
     await shot(page, `oathbreaker-deck-${size}`);
 
-    // a pasted list says which format it is for
     let dlg = await importDeck(page, FIRE);
     await expect(dlg.getByLabel('Format')).toHaveValue('oathbreaker');
     await expect(dlg).toContainText('Valid Oathbreaker deck');

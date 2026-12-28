@@ -1,4 +1,3 @@
-// "Match broadcast" on the table: captions and a marker pen for attacks and triggers. What is worth more goes to the pitch (broadcast.ts).
 import type { Director, StyleScenes } from './director';
 import { broadcast } from './broadcast';
 import { lift } from './fight';
@@ -8,7 +7,6 @@ import { tileEl } from '../BoardMotion';
 import type { CardView } from '@commandery/shared';
 
 const NS = 'http://www.w3.org/2000/svg';
-/** A circle drawn by hand with a marker. */
 function circle(d: Director, at: Pt, w: number, h: number): void {
   const s = document.createElementNS(NS, 'svg');
   s.setAttribute('class', 'live-pen');
@@ -20,7 +18,6 @@ function circle(d: Director, at: Pt, w: number, h: number): void {
   void d.show.play(s.firstElementChild!, [{ strokeDashoffset: 100 }, { strokeDashoffset: 0 }], 420, { easing: 'ease-in-out' }).then(() => d.show.wait(900)).then(() => d.show.play(s, [{ opacity: 1 }, { opacity: 0 }], 200)).then(() => s.remove());
 }
 let card: { el: HTMLElement; d: Director } | null = null;
-/** The caption of the last moment would hang over the next one. */
 function putAway(d: Director): void {
   if (card?.d === d) d.remove(card.el);
   card = null;
@@ -62,7 +59,6 @@ export const live: StyleScenes = {
   async step(d, b) {
     await stage.rest!(d);
     const r = b.step.card && tileEl(b.step.card.id)?.getBoundingClientRect();
-    // a chain already has its row of steps in the middle of the table
     if (b.total < 2) caption(d, b.step.card, `Trigger ${b.step.n > 1 ? `${b.step.done} of ${b.step.n}` : ''}`.trim(), `${b.step.name}${Object.keys(b.step.dealt).length ? `: ${b.step.says}` : ''}`);
     if (r?.width) circle(d, { x: r.left + r.width / 2, y: r.top + r.height / 2 }, r.width * 1.7, r.height * 1.5);
     await lift(d, b.step.card?.id);

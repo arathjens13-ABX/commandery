@@ -1,4 +1,3 @@
-// Pure helpers shared by decision panels (selection validation, mana summaries, titles).
 import type { CardView, Decision, GameView, LegalAction, ManaPool, ManaSymbol, ObjectId, TargetRef, TargetSpec } from '@commandery/shared';
 
 export type DecisionOf<K extends Decision['kind']> = Extract<Decision, { kind: K }>;
@@ -20,7 +19,6 @@ export function specsSatisfied(specs: TargetSpec[], sel: Record<string, TargetRe
   });
 }
 
-/** First spec that still wants targets (for the "current spec" highlight). */
 export function activeSpec(specs: TargetSpec[], sel: Record<string, TargetRef[]>): TargetSpec | undefined {
   return specs.find((s) => (sel[s.id]?.length ?? 0) < s.max && (sel[s.id]?.length ?? 0) < s.min) ?? specs.find((s) => (sel[s.id]?.length ?? 0) < s.max);
 }
@@ -32,7 +30,6 @@ export function cardsSelectionOk(min: number, max: number, n: number): boolean {
 // ---- blockers -------------------------------------------------------------
 export type BlockerDecision = DecisionOf<'declareBlockers'>;
 
-/** blocks: blocker -> attackers it blocks. Returns a message per problem. */
 export function validateBlocks(d: BlockerDecision, blocks: Record<ObjectId, ObjectId[]>): string[] {
   const errs: string[] = [];
   const perAttacker: Record<ObjectId, number> = {};
@@ -76,7 +73,6 @@ export interface TapChoice {
   id: ObjectId;
   ability: number;
   option: number;
-  /** colour split for a source with `pick` ("two mana in any combination of colors"); `option` is then ignored */
   mana?: ManaSymbol[];
 }
 
@@ -84,7 +80,6 @@ export function tapKey(t: { id: ObjectId; ability: number }): string {
   return `${t.id}#${t.ability}`;
 }
 
-/** Mana produced by the chosen taps (sum of selected option outputs). */
 export function producedMana(d: DecisionOf<'payMana'>, taps: TapChoice[]): ManaPool {
   const out: ManaPool = { W: 0, U: 0, B: 0, R: 0, G: 0, C: 0 };
   for (const t of taps) {
@@ -144,7 +139,6 @@ export function isLand(o: CardView | undefined): boolean {
   return !!o?.types?.includes('land');
 }
 
-/** battlefield rows: lands / creatures / other, attachments excluded when their host is on the battlefield. */
 export function groupBattlefield(v: GameView, pid: string): { lands: ObjectId[]; creatures: ObjectId[]; other: ObjectId[] } {
   const ids = v.zones[pid]?.battlefield ?? [];
   const out = { lands: [] as ObjectId[], creatures: [] as ObjectId[], other: [] as ObjectId[] };
@@ -162,7 +156,6 @@ export function groupBattlefield(v: GameView, pid: string): { lands: ObjectId[];
 export type BoardZone = 'creatures' | 'artifacts' | 'enchantments' | 'planeswalkers' | 'lands';
 export const BOARD_ZONES: BoardZone[] = ['creatures', 'artifacts', 'enchantments', 'planeswalkers', 'lands'];
 
-/** Which labeled zone of a play area a permanent sits in: creature > land > planeswalker/battle/other > artifact > enchantment. */
 export function zoneOfPermanent(o: Pick<CardView, 'types'>): BoardZone {
   const t = o.types ?? [];
   if (t.includes('creature')) return 'creatures';
@@ -173,7 +166,6 @@ export function zoneOfPermanent(o: Pick<CardView, 'types'>): BoardZone {
   return 'planeswalkers';
 }
 
-/** A player's permanents sorted into labeled zones; attachments stay with their host. */
 export function zonedBattlefield(v: GameView, pid: string): Record<BoardZone, ObjectId[]> {
   const out: Record<BoardZone, ObjectId[]> = { creatures: [], artifacts: [], enchantments: [], planeswalkers: [], lands: [] };
   for (const id of v.zones[pid]?.battlefield ?? []) {
@@ -204,10 +196,6 @@ export const STEP_LABELS: Record<string, string> = {
 export const STEP_ORDER = ['untap', 'upkeep', 'draw', 'main1', 'beginCombat', 'declareAttackers', 'declareBlockers', 'firstStrikeDamage', 'combatDamage', 'endCombat', 'main2', 'end', 'cleanup'] as const;
 
 // ---- one-click actions ------------------------------------------------------
-/**
- * The single obvious action for a clicked card, or null when the player has to choose.
- * Only when the card has exactly one action, it is not a mana ability and it is affordable.
- */
 export function soleAction(actions: LegalAction[], card: ObjectId): LegalAction | null {
   const mine = actions.filter((a) => 'card' in a && a.card === card);
   if (mine.length !== 1) return null;
@@ -217,14 +205,12 @@ export function soleAction(actions: LegalAction[], card: ObjectId): LegalAction 
   return a;
 }
 
-/** Next defender in `canAttack` after `cur`, or null after the last one (then the attacker leaves combat). */
 export function nextDefender(canAttack: TargetRef[], cur: TargetRef): TargetRef | null {
   const i = canAttack.findIndex((r) => sameRef(r, cur));
   if (i < 0 || canAttack.length < 2) return null;
   return canAttack[i + 1] ?? null;
 }
 
-/** Everything attackable by `defender` (falls back to the first legal target) for the "Attack all -> X" buttons. */
 export function attackAllTo(attackers: { id: ObjectId; canAttack: TargetRef[] }[], defender: string): Record<ObjectId, TargetRef> {
   const out: Record<ObjectId, TargetRef> = {};
   for (const a of attackers) {
@@ -234,7 +220,6 @@ export function attackAllTo(attackers: { id: ObjectId; canAttack: TargetRef[] }[
   return out;
 }
 
-/** Pass-style free actions (the quick-pass buttons / F-keys). */
 export function passActions(actions: LegalAction[]): { plain?: LegalAction; stack?: LegalAction; group?: LegalAction; end?: LegalAction; turn?: LegalAction } {
   const out: { plain?: LegalAction; stack?: LegalAction; group?: LegalAction; end?: LegalAction; turn?: LegalAction } = {};
   for (const a of actions) {
@@ -248,15 +233,10 @@ export function passActions(actions: LegalAction[]): { plain?: LegalAction; stac
   return out;
 }
 
-/**
- * Names of the cards a pass would give up the chance to play now: lands and spells you can pay for, not abilities.
- * Empty while your own spell or ability is next to resolve, because you get priority again right after it.
- */
 export function cardsStillPlayable(view: GameView, actions: LegalAction[]): string[] {
   const top = view.stack[view.stack.length - 1];
   if (top && top.controller === view.you) return [];
   const names = new Set<string>();
-  // (the spell of a prepared creature is offered on the creature)
   for (const a of actions) if (a.type === 'playLand' || (a.type === 'cast' && a.affordable !== false)) names.add((a.type === 'cast' && a.alt === 'prepared' && view.objects[a.card]?.prepared?.name) || objName(view, a.card));
   return [...names];
 }

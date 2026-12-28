@@ -1,4 +1,4 @@
-// Hardening: consent prompts don't name unseen cards, face-down commanders aren't flagged, unchanged setStops is a no-op.
+// Hardening
 import { describe, it, expect } from 'vitest';
 import { newGame, put, pend } from './helpers.js';
 
@@ -7,7 +7,7 @@ describe('hardening: consent prompt card names', () => {
     const g = newGame({ rated: false });
     const me = g.g.s.activePlayer;
     const opp = me === 'p1' ? 'p2' : 'p1';
-    const id = put(g, me, 'Forest', 'hand'); // my hand card: the opponent cannot see it
+    const id = put(g, me, 'Forest', 'hand');
     expect(g.manual(me, { op: 'gainControl', card: id, controller: opp }).ok).toBe(true);
     const p = pend(g);
     expect(p.player).toBe(opp);

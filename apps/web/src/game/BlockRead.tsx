@@ -1,5 +1,4 @@
-// Block step readout: each attacker as a card-like row with its combat keywords spelled out (gained ones flagged),
-// combat text, what it takes to block it, and a preview of who dies with the blocks you have assigned or are about to.
+// Block step readout
 import type { CardView, GameView, ObjectId } from '@commandery/shared';
 import { useCardCache } from '../cards/store';
 import { GameText } from '../components/ManaCost';
@@ -10,7 +9,6 @@ import { flashProps } from './flash';
 import { hoverProps } from '../components/Preview';
 import type { CardDisplay } from '../components/CardFrame';
 
-/** The printed face of a permanent from the card cache (undefined for tokens / unknown cards). */
 export function usePrintedFace(o: CardView | undefined): PrintedFace | undefined {
   const card = useCardCache((s) => (o?.cardId ? s.byId[o.cardId] : undefined));
   if (!o || !card) return undefined;
@@ -42,11 +40,8 @@ interface AttackerReadProps {
   id: ObjectId;
   label: string;
   labels: Record<string, string>;
-  /** Blockers I have assigned to this attacker so far. */
   blockers: ObjectId[];
-  /** Blocker I have picked and not yet assigned (null when none). */
   pick: ObjectId | null;
-  /** The picked blocker may block this attacker. */
   can: boolean;
   minBlockers?: number;
   onClick(): void;
@@ -122,7 +117,6 @@ export function AttackerRead({ view, id, label, labels, blockers, pick, can, min
   );
 }
 
-/** Small pills for a blocker row (first strike, deathtouch... matter on the blocking side too). */
 export function BlockerTraits({ o }: { o: CardView | undefined }) {
   const face = usePrintedFace(o);
   if (!o) return null;

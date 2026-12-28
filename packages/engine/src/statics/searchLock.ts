@@ -1,5 +1,4 @@
-// "Players can't search libraries" (Leonin Arbiter, Aven Mindcensor's cousins). Arbiter's "any player may pay {2} for that
-// player to ignore this effect until end of turn" is offered to the searching player as the search happens.
+// Leonin Arbiter, Aven Mindcensor
 import type { G } from '../core.js';
 import type { PlayerId } from '@commandery/shared';
 import type { Gen } from '../util.js';

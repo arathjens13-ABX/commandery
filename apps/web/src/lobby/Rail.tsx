@@ -1,4 +1,4 @@
-// Right-hand rail: challenges, who is online, and chat.
+// Right-hand rail
 import { FORMATS } from '@commandery/shared';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -55,7 +55,6 @@ function Challenges() {
 
 const STATUS_TEXT = { idle: 'In the lobby', playing: 'Playing', queued: 'In the queue' } as const;
 
-/** What the online list says about a player: someone idle but seated at an open table is "At a table". */
 export function presenceText(status: keyof typeof STATUS_TEXT, seated: boolean): string {
   return status === 'idle' && seated ? 'At a table' : STATUS_TEXT[status];
 }

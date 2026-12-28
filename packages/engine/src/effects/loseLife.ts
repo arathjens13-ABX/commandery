@@ -13,8 +13,6 @@ registerEffect('LoseLife', {
       total += got;
       if (got) ctx.g.log(`${ctx.g.pn(p)} loses ${got} life.`);
     }
-    // Forge's "AFLifeLost": the life lost this way, read by later sub-abilities
-    // ("you gain life equal to the life lost this way").
     ctx.scratch.AFLifeLost = total;
   },
 });

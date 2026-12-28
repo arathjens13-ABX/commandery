@@ -1,6 +1,3 @@
-// What a spell or ability looks like on the table: one "look" (fire, shadow, exile light ...) read from what its text
-// does, and a colour from the card's colours. Used for the lines to its targets while it waits on the stack, and for
-// what flies from the stack to those targets when it resolves.
 import type { Color, GameView, StackItemView } from '@commandery/shared';
 
 export type LookKind = 'fire' | 'shadow' | 'exile' | 'bounce' | 'counter' | 'pump' | 'shrink' | 'tap' | 'steal' | 'life' | 'arcane';
@@ -9,7 +6,6 @@ export interface Look {
   kind: LookKind;
   /** CSS colour for lines, trails and sparks. */
   color: string;
-  /** A short word for what happens to a target ("Destroy", "Exile", "3 damage"); '' when there is nothing clear to say. */
   verb: string;
 }
 
@@ -17,7 +13,7 @@ export const MANA_COLOR: Record<Color, string> = { W: '#ffe7a3', U: '#5cb8ff', B
 const GOLD = '#f2c14e';
 const GREY = '#c9d2de';
 
-/** The card's colour for effects: its one colour, gold for several, steel grey for none. */
+/** The card's colour for effects */
 export function lookColor(colors: readonly Color[] | undefined): string {
   if (!colors || colors.length === 0) return GREY;
   if (colors.length > 1) return GOLD;
@@ -26,7 +22,6 @@ export function lookColor(colors: readonly Color[] | undefined): string {
 
 const has = (t: string, re: RegExp) => re.test(t);
 
-/** Read what a piece of rules text does to its target(s). The first match wins, in order of how drastic it is. */
 export function lookKind(text: string): { kind: LookKind; verb: string } {
   const t = text.toLowerCase();
   const dmg = /deals? (\d+|x) damage/.exec(t);
@@ -47,7 +42,7 @@ export function lookKind(text: string): { kind: LookKind; verb: string } {
   return { kind: 'arcane', verb: '' };
 }
 
-/** The look of a stack item: from its own text, coloured like the card (or the permanent whose ability it is). */
+/** The look of a stack item */
 export function lookOf(view: GameView, it: StackItemView): Look {
   const src = it.sourceId ? view.objects[it.sourceId] : undefined;
   const { kind, verb } = lookKind(it.text);

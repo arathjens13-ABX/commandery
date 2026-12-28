@@ -1,8 +1,3 @@
-// ============================================================================
-// MockGame — WS-0 stand-in that implements the Game contract with a scripted
-// cycle through EVERY Decision kind. Lets the server and web client be built and
-// tested end-to-end before the real engine is ready. Not used in production.
-// ============================================================================
 import type {
   CardView, Decision, DecisionResponse, GameResult, GameView, LogEntry, ManualOp, PlayerId, PlayerView,
   StopSettings, TargetRef, ObjectId,
@@ -11,7 +6,6 @@ import type { Game, GameConfig, InputResult, RecordedInput } from './api.js';
 
 const EMPTY_POOL = { W: 0, U: 0, B: 0, R: 0, G: 0, C: 0 };
 
-/** Order in which the mock asks for decisions (cycled). */
 const SCRIPT: Decision['kind'][] = [
   'mulligan', 'arrange', 'priority', 'payMana', 'chooseTargets', 'priority', 'declareAttackers', 'declareBlockers',
   'distribute', 'chooseOption', 'chooseNumber', 'chooseCards', 'manualResolve', 'priority',
@@ -207,7 +201,6 @@ class MockGame implements Game {
   digest() { return `m:${this.step}-${this.turn}-${this.seats.map((s) => `${this.life[s.id]}${this.status[s.id]}`).join('-')}`; }
 }
 
-/** A legal response for any mock decision (used by mock "bots" and tests). */
 export function mockRespond(d: Decision): DecisionResponse {
   switch (d.kind) {
     case 'mulligan': return { kind: 'mulligan', keep: true };

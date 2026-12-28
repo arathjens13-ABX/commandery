@@ -10,7 +10,6 @@ import { playerName } from './helpers';
 export function GameOver({ view, result, changes, onClose, onRematch, onLeave, spectator, children, replayId }: { view: GameView; result: GameResult | null; changes: Record<string, RatingChange> | null; onClose(): void; onRematch?(): void; onLeave?(): void; spectator?: boolean; children?: import('react').ReactNode; replayId?: string }) {
   const winner = result?.winner ? playerName(view, result.winner) : null;
   const me = view.players.find((p) => p.id === view.you);
-  // everyone who played may see the decks now, also when watching the end or the replay
   const user = useSession((s) => s.user?.id);
   const played = view.players.some((p) => p.id === user);
   const decks = useDeckViewer(view.gameId);
@@ -26,7 +25,7 @@ export function GameOver({ view, result, changes, onClose, onRematch, onLeave, s
   };
   const mine = me && !spectator ? change(me.id) : undefined;
   const abandoned = !!result?.abandoned;
-  /** Stopped by an internal error: the server cannot rebuild it. */
+  /** Stopped by an internal error */
   const broken = abandoned && /aborted/i.test(result?.reason ?? '');
   return (
     <Modal title="Game over" onClose={onClose}>

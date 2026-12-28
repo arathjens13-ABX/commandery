@@ -4,8 +4,8 @@ import { getCardService } from './service';
 
 interface CardCacheState {
   byId: Record<string, ClientCard>;
-  byName: Record<string, string>; // normalized name -> id
-  missing: Record<string, true>; // names looked up and not found
+  byName: Record<string, string>;
+  missing: Record<string, true>;
   rev: number;
   ensureNames(names: string[]): Promise<void>;
   ensureIds(ids: string[], tries?: number): Promise<void>;
@@ -43,7 +43,6 @@ export const useCardCache = create<CardCacheState>((set, get) => ({
       set({ missing });
       get().put(found);
     } catch {
-      /* worker not ready */
     }
   },
   async ensureIds(ids, tries = 0) {
@@ -54,13 +53,11 @@ export const useCardCache = create<CardCacheState>((set, get) => ({
       const res = await getCardService().byIds(need);
       get().put(res.filter((c): c is ClientCard => !!c));
     } catch {
-      // the card list was not ready: a card must not stay without art because of it
       if (tries < 5) setTimeout(() => void get().ensureIds(need, tries + 1), 2000 * (tries + 1));
     }
   },
 }));
 
-/** Synchronous name lookup over the cache (feed to shared validateDeck after ensureNames). */
 export function cacheLookup(): (name: string) => ClientCard | undefined {
   const s = useCardCache.getState();
   return (name: string) => {

@@ -1,4 +1,4 @@
-// Seeded bot-vs-bot soak test: `npm run soak -w @commandery/engine -- 50 [seed]`; FORMAT=duel-commander, brawl or oathbreaker plays another format
+// Seeded bot-vs-bot soak test
 import type { PlayerId } from '@commandery/shared';
 import { FORMATS, DEFAULT_STOPS } from '@commandery/shared';
 import { createGame, replayGame } from '../game.js';
@@ -10,7 +10,7 @@ import { probeCancel, checkInvariants, loadDbSync, loadPrecons, seatFromPrecon, 
 const N = parseInt(process.argv[2] ?? '50', 10);
 const BASE = process.argv[3] ?? 'soak';
 const TURN_CAP = 40;
-const TOP = parseInt(process.env.SOAK_TOP ?? '0', 10); // SOAK_TOP=40 lists more no-ops / manual fallbacks
+const TOP = parseInt(process.env.SOAK_TOP ?? '0', 10);
 
 const db = loadDbSync();
 const format = toolFormat();
@@ -52,7 +52,7 @@ for (let i = 0; i < N; i++) {
   let game: GameImpl | null = null;
   try {
     game = createGame(cfg) as GameImpl;
-    // SOAK_LEGACY=1: pre-round-1 behaviour (no auto-pass / auto-pay / auto-pick) for before/after decision counts
+    // SOAK_LEGACY=1
     if (process.env.SOAK_LEGACY) for (const s of cfg.seats) game.setStops(s.id, { ...DEFAULT_STOPS, autoPassNoActions: false, autoPay: 'never', autoPick: false });
     let steps = 0;
     while (!game.isOver()) {
@@ -61,7 +61,6 @@ for (let i = 0; i < N; i++) {
       if (game.g.s.turn > TURN_CAP) { capped++; break; }
       if (process.env.SOAK_TRACE && steps % 20000 === 0) console.error(`game ${i} step ${steps} turn ${game.g.s.turn} ${game.g.s.step} ${p.decision.kind} ${p.decision.prompt}`);
       if (++steps > 200000) { errors.set('step cap', 1); break; }
-      // occasionally a player concedes (the pending player, or another one) to exercise elimination paths
       if (np > 2 && pick(1500) === 0) {
         const alive = game.g.s.players.filter((x) => x.status === 'playing').map((x) => x.id);
         if (alive.length > 2) {
@@ -96,7 +95,6 @@ for (let i = 0; i < N; i++) {
       if (inv.length) { invariantFails++; if (process.env.SOAK_VERBOSE) { console.error(`game ${i} turn ${game.g.s.turn}:`, inv.slice(0, 3)); if (process.env.SOAK_VERBOSE === '2') console.error(game.g.s.log.slice(-8).map((l) => l.text).join('\n'), JSON.stringify(game.g.s.lists)); } for (const e of inv.slice(0, 3)) { const k = 'invariant: ' + e.replace(/\d+/g, 'N'); errors.set(k, (errors.get(k) ?? 0) + 1); } break; }
     }
     totalInputs += game.inputLog().length;
-    // silent no-op audit: abilities that resolved with zero state change and zero log of their own (see G.noops), and manual fallbacks by cause
     for (const n of game.g.noops) { noopTotal++; const k = `${n.source} [${n.api}]`; noopByCard.set(k, (noopByCard.get(k) ?? 0) + 1); }
     for (const m of game.g.manualReasons) { manualTotal++; const k = `${m.api}: ${m.why.replace(/\d+/g, 'N').slice(0, 60)}`; manualByReason.set(k, (manualByReason.get(k) ?? 0) + 1); }
     for (const l of game.g.s.log) if (/ resolves[:,]/.test(l.text)) resolutions++;
@@ -108,7 +106,6 @@ for (let i = 0; i < N; i++) {
       if (r && !/turn|draw|conced/i.test(r.reason ?? '')) endedByDamage++;
       const rk = (r?.reason ?? "unknown").slice(0, 30); resultKinds.set(rk, (resultKinds.get(rk) ?? 0) + 1);
     }
-    // determinism: replaying the recorded inputs must give an identical state
     if (process.env.SOAK_TIME) console.error(`game ${i} played in ${((Date.now() - t0) / 1000).toFixed(1)}s turn=${game.g.s.turn} inputs=${game.inputLog().length}; replaying`);
     const rep = replayGame(cfg, game.inputLog()) as GameImpl;
     if (process.env.SOAK_TIME) console.error(`game ${i} replayed at ${((Date.now() - t0) / 1000).toFixed(1)}s`);

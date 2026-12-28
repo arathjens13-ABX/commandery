@@ -30,7 +30,6 @@ import { ReplaysPage } from './pages/Replays';
 import { SettingsPage } from './pages/Settings';
 import { TiersPage } from './pages/Tiers';
 
-/** "Return to game" pill: shown on every page except the game itself while a seated game is running. */
 function ReturnToGame() {
   const active = useActiveGame();
   const loc = useLocation();
@@ -46,7 +45,6 @@ function ReturnToGame() {
   );
 }
 
-/** One non-stacking banner for offline / rate-limited states, with a retry countdown. */
 function ConnBanner() {
   const conn = useSession((s) => s.conn);
   const limit = useSession((s) => s.limitNotice);
@@ -212,7 +210,7 @@ export function App() {
         className="skip-link"
         href="#main"
         onClick={(e) => {
-          e.preventDefault(); // a real #hash would clobber /decks/import#d=...
+          e.preventDefault();
           const m = document.getElementById('main');
           m?.focus();
           m?.scrollIntoView();

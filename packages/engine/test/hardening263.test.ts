@@ -1,4 +1,3 @@
-// Batch 263: what playing popular commanders with their usual cards turned up.
 import { describe, it, expect } from 'vitest';
 import { Play } from './play.js';
 

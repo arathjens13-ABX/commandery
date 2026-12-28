@@ -1,4 +1,4 @@
-// Player pages and ranks: every way to a page, a real game on it, and what ranked players and past seasons look like.
+// Player pages and ranks
 import { expect, test, type Browser, type BrowserContext, type Page } from './base';
 import { cardsLoaded, confirmDialog, decision, mockArt, watchErrors, signIn } from './helpers';
 
@@ -29,7 +29,6 @@ test('a rated game shows on both pages, and every name leads there', async ({ br
   const [a, b] = [await visit(browser), await visit(browser)];
   const errs = [a, b].map(watchErrors);
   const [ann, bob] = [await register(a), await register(b)];
-  // your own page: from Settings and from the top bar
   await a.locator('.account-panel').getByRole('link', { name: ann }).click();
   await expect(heading(a, ann)).toBeVisible();
   await expect(a.locator('.rank-card').first()).toContainText('No rated games yet');
@@ -76,7 +75,6 @@ test('a rated game shows on both pages, and every name leads there', async ({ br
   await expect(game).toHaveCount(1);
   await expect(game).toContainText('Lost');
   await expect(game).toContainText('984 (-16)');
-  // from one player to the other, and into the replay
   await game.getByRole('link', { name: ann }).click();
   await expect(heading(a, ann)).toBeVisible();
   await expect(a.locator('.player-page')).toContainText('1 finished game, 1 won (100%)');
@@ -85,7 +83,6 @@ test('a rated game shows on both pages, and every name leads there', async ({ br
   await game.getByRole('link', { name: /Watch the replay/ }).click();
   await a.waitForURL(/\/replay\//);
 
-  // the ladder: its rows, and looking someone up
   await cardsLoaded(a);
   await a.goto('/ladder');
   await a.getByRole('button', { name: 'Duels (2 players)' }).click();
@@ -105,7 +102,7 @@ test('guests and unknown names', async ({ browser }) => {
   await page.goto('/player/Nobody%20At%20All');
   await expect(page.locator('.player-page')).toContainText('There is no account with that name.');
   await page.goto('/');
-  await expect(page.locator('.navbar .conn')).toContainText('(guest)'); // until the server answers it says "connected", not the name
+  await expect(page.locator('.navbar .conn')).toContainText('(guest)');
   const me = (await page.locator('.player-btn', { hasText: '(you)' }).or(page.locator('.navbar .conn')).first().innerText()).replace(/\(.*\)/, '').trim();
   await page.goto(`/player/${encodeURIComponent(me)}`);
   await expect(page.locator('.player-page')).toContainText('You are playing as a guest, and guests have no page.');

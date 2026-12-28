@@ -13,7 +13,7 @@ describe('log', () => {
     expect(a.map((x) => x.seq)).toEqual([1, 2]);
     const b = mergeLog(a, [e(2), e(3)]);
     expect(b.map((x) => x.seq)).toEqual([1, 2, 3]);
-    expect(mergeLog(b, [e(3)])).toBe(b); // nothing new -> same reference
+    expect(mergeLog(b, [e(3)])).toBe(b);
     expect(mergeLog(b, [e(1), e(2), e(3), e(4)], 3).map((x) => x.seq)).toEqual([2, 3, 4]);
   });
 
@@ -63,7 +63,7 @@ describe('arrange helpers', () => {
     expect(mustPlaceAll(mullBottom)).toBe(false);
     let s = initArrange(mullBottom);
     expect(s.pool).toHaveLength(7);
-    expect(validateArrange(mullBottom, s)).toHaveLength(1); // needs 2
+    expect(validateArrange(mullBottom, s)).toHaveLength(1);
     s = moveCard(s, 'o1', 'bottom');
     s = moveCard(s, 'o2', 'bottom');
     expect(validateArrange(mullBottom, s)).toEqual([]);
@@ -80,7 +80,6 @@ const dist: DistributeDecision = {
 };
 const ref = (id: string) => ({ kind: 'object' as const, id });
 const bob = { kind: 'player' as const, id: 'b' };
-/** Combat damage onto blockers with these lethal amounts, tramples over to bob unless `plain`. */
 const hit = (total: number, lethal: number[], plain = false): DistributeDecision => ({
   id: 4, player: 'a', prompt: '', kind: 'distribute', total,
   targets: [...lethal.map((n, i) => ({ ref: ref(`k${i}`), min: 0, lethal: n })), ...(plain ? [] : [{ ref: bob, min: 0 }])],
@@ -110,7 +109,6 @@ describe('distribute helpers', () => {
     expect(nums(hit(9, [2]), initDistribute(hit(9, [2])))).toEqual([2, 7]);
     expect(nums(hit(9, [2, 4]), initDistribute(hit(9, [2, 4])))).toEqual([2, 4, 3]);
     expect(nums(hit(9, [0, 4]), initDistribute(hit(9, [0, 4])))).toEqual([0, 4, 5]);
-    // too little for both: kill the one it can, nothing goes through
     expect(nums(hit(4, [5, 3]), initDistribute(hit(4, [5, 3])))).toEqual([1, 3, 0]);
   });
   it('without trample it kills what it can', () => {
@@ -157,11 +155,11 @@ describe('combat helpers', () => {
   it('toggles blocks respecting maxBlocks and canBlock', () => {
     let b = toggleBlock(blk, {}, 'b1', 'a1');
     expect(b).toEqual({ b1: ['a1'] });
-    b = toggleBlock(blk, b, 'b1', 'a2'); // maxBlocks 1: replaces
+    b = toggleBlock(blk, b, 'b1', 'a2');
     expect(b).toEqual({ b1: ['a2'] });
     b = toggleBlock(blk, b, 'b1', 'a2');
     expect(b).toEqual({});
-    expect(toggleBlock(blk, {}, 'b2', 'a2')).toEqual({}); // cannot block a2
+    expect(toggleBlock(blk, {}, 'b2', 'a2')).toEqual({});
   });
   it('enforces minimum blockers (menace)', () => {
     expect(validateBlocks(blk, { b1: ['a1'] })).toHaveLength(1);

@@ -1,6 +1,3 @@
-// K:ETBReplacement:<Layer>:<SVar>[:Optional|Mandatory[:<ActiveZone>[:<ValidCard>]]] -> an `Event$ Moved` replacement.
-// "As ~ enters, choose a color" (Other) and "You may have ~ enter as a copy of ..." (Copy); with a ValidCard filter it applies to other
-// permanents entering ("Each other Warrior you control enters with an additional +1/+1 counter").
 import type { ScriptAbility } from '@commandery/shared';
 import { registerKeyword } from '../registry.js';
 

@@ -1,5 +1,4 @@
-// Batch 191: "each player may ..." asks every player (Snort), and who did it is remembered.
-// Hardening batch 188: cards the bot games still handed to the player.
+// Snort
 import { emit } from '../src/events.js';
 import { createCardObject } from '../src/ops.js';
 import { destroyObject } from '../src/ops.js';
@@ -55,7 +54,6 @@ const pickOpt = (want: RegExp): Answer => (d) => {
   const o = d.options.find((x) => want.test(x.label));
   return o ? { kind: 'options', ids: [o.id] } : undefined;
 };
-/** Play on (bots answer everything, no attacks unless `attack`) until `stop` says so. */
 function playUntil(game: GameImpl, stop: (gm: GameImpl) => boolean, attack?: (gm: GameImpl, pid: PlayerId) => { attacker: ObjectId; target: { kind: 'player'; id: string } }[], answer?: Answer) {
   drive(game, (p, gm) => {
     if (p.decision.kind === 'priority' && stop(gm)) return 'stop';
@@ -74,7 +72,6 @@ const named = (game: GameImpl, pid: PlayerId, name: string) => game.g.s.battlefi
 const ready = (game: GameImpl, id: ObjectId) => { game.g.s.objects[id].sick = false; game.g.touch(); game.refreshPending(); return id; };
 const put = (game: GameImpl, pid: PlayerId, name: string, zone: 'battlefield' | 'hand' | 'graveyard' | 'library' = 'battlefield') => { const o = createCardObject(game.g, c(name).id, pid, zone); o.sick = false; o.ctrlTs = 0; game.g.touch(); game.refreshPending(); return o.id as ObjectId; };
 const yes: Answer = (d) => d.kind === 'chooseOption' && d.options.some((o) => /^(yes|pay)$/i.test(o.id)) ? { kind: 'options', ids: [d.options.find((o) => /^(yes|pay)$/i.test(o.id))!.id] } : undefined;
-/** Attack `opp` with `ids` this turn and play on until my turn ends. */
 function attackWith(game: GameImpl, me: PlayerId, opp: PlayerId, ids: ObjectId[], answer?: Answer) {
   let done = false;
   playUntil(game, (gm) => gm.g.s.activePlayer !== me, (gm, pid) => { if (pid !== me || done) return []; done = true; return ids.map((a) => ({ attacker: a, target: { kind: 'player' as const, id: opp } })); }, answer);
@@ -125,7 +122,6 @@ const bare = (perms: string[], hand: string[], lib: string[]) => {
   return s;
 };
 
-/** Cast `name` from player `me`, answering each "may" from `say` (by player) and recording who was asked. */
 function castMay(game: GameImpl, me: PlayerId, name: string, say: (p: PlayerId, offered: { id: string; botSkip?: boolean }[]) => string) {
   const asked: PlayerId[] = [];
   const hint: Record<string, boolean> = {};
@@ -160,7 +156,6 @@ describe('Snort', () => {
     expect(hand(game, a)).toBe(5);
     expect(hand(game, b)).toBe(before[b]);
     expect(game.g.inZone('hand', b).map((o: unknown) => (o as { id?: string }).id ?? o)).toEqual(bCards.map((o: unknown) => (o as { id?: string }).id ?? o));
-    // damage: only opponents who discarded, never the caster
     expect(life(game, a)).toBe(35);
     expect(life(game, b)).toBe(40);
     expect(life(game, me)).toBe(40);
@@ -228,7 +223,6 @@ describe('other "each player may" cards', () => {
 });
 const noManual = (game: GameImpl) => expect(game.g.manualReasons.map((m) => `${m.source}: ${m.why}`)).toEqual([]);
 
-/** Play until the triggered abilities are done, answering "may" by player; records who was asked. */
 function may(game: GameImpl, asked: PlayerId[], say: (p: PlayerId) => string): Answer {
   void game;
   return (d) => {
@@ -345,7 +339,6 @@ describe('Braids, Arisen Nightmare', () => {
     expect(asked).toContain(b);
     expect(life(game, a)).toBe(40);
     expect(life(game, b)).toBe(38);
-    // one draw, for the one opponent who declined
     expect(game.g.s.log.filter((l) => /^P1 draws 1 card/.test(l.text) || /^P1 loses 2 life|^P2 loses 2 life/.test(l.text)).length).toBe(1);
     noManual(game);
   });

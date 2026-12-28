@@ -1,12 +1,7 @@
-/** The server answered, but has no such data file (not generated yet): a retry would not help. */
 export class NoDataFile extends Error {}
 
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
-/**
- * Loads one JSON file. A download that is cut off, or a server that is restarting, is tried again:
- * only a clear "no such file" answer counts as missing.
- */
 export async function fetchJson<T>(url: string, retryAfter: readonly number[] = []): Promise<T> {
   for (let attempt = 0; ; attempt++) {
     let text: string | null = null;
@@ -21,7 +16,7 @@ export async function fetchJson<T>(url: string, retryAfter: readonly number[] = 
       try {
         return JSON.parse(text) as T;
       } catch {
-        throw new NoDataFile(`${url}: not JSON`); // the app's own page, served for unknown addresses
+        throw new NoDataFile(`${url}: not JSON`);
       }
     }
     const ms = retryAfter[attempt];

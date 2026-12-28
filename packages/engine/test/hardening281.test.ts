@@ -1,4 +1,3 @@
-// Card settings the game never read: each of these counted as working (or nearly) while part of the card was ignored.
 import { describe, expect, it } from 'vitest';
 import type { PlayerId } from '@commandery/shared';
 import { botRespond } from '../src/bot.js';
@@ -6,7 +5,6 @@ import { drive } from './helpers.js';
 import { Play } from './play.js';
 
 const counters = (g: Play, name: string) => g.find(name).counters;
-/** Watches the questions the harness answers on the way. */
 function watch(g: Play) {
   const h = g as unknown as { answer(d: { kind: string; options?: { id: string }[] }, a: unknown): unknown };
   const answer = h.answer.bind(g);

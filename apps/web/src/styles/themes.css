@@ -1,10 +1,7 @@
-/* ===== App themes =====
-   Every color, font and corner in the app shell comes from these tokens. :root holds the full set (Starfall's values);
-   each theme sets data-app-theme on <html> and overrides what differs. The default theme is Clean, at the end of this file.
-   The game table has its own --wt-* themes in wartable.css, picked separately. */
+/* ===== App themes ===== Starfall */
 
 :root, [data-app-theme='starfall'] {
-  /* Starfall Observatory: deep indigo night, aurora violet + teal, starlight gold */
+  /* Starfall Observatory */
   --bg: #0e0f1f;
   --bg2: #12142a;
   --panel: #171936;
@@ -18,7 +15,7 @@
   --text: #ebe8f8;
   --muted: #aaa6d2;
   --placeholder: #7f7bab;
-  --pick: #3fdcff; /* the card you picked; the same in every theme so it never matches a deck colour's outline */
+  --pick: #3fdcff;
   --accent: #9f8cff;
   --accent2: #6f5cf0;
   --accent-glow: #7d6bff40;
@@ -98,7 +95,7 @@
   color-scheme: dark;
 }
 
-/* Gilded Codex: oxblood leather, gilt hairlines, vellum text */
+/* Gilded Codex */
 [data-app-theme='codex'] {
   --bg: #1b1416; --bg2: #150f11; --panel: #241a1c; --panel2: #2e2124;
   --border: #4a3530; --border-soft: #3a2a27; --hover: #362628; --sel-bg: #3a2a1c; --sel-border: #d4a94f; --input-bg: #140e10;
@@ -127,7 +124,7 @@
   --radius: 3px; --radius-sm: 2px; --radius-panel: 4px; --radius-modal: 4px; --radius-pill: 3px;
 }
 
-/* Ironbound Forge: soot iron, ember orange, hard edges */
+/* Ironbound Forge */
 [data-app-theme='forge'] {
   --bg: #141211; --bg2: #0f0d0c; --panel: #1e1b19; --panel2: #2a2521;
   --border: #433a33; --border-soft: #332c27; --hover: #2f2925; --sel-bg: #3a2214; --sel-border: #ff7a3d; --input-bg: #0e0c0b;
@@ -157,7 +154,7 @@
   --radius: 0; --radius-sm: 0; --radius-panel: 0; --radius-modal: 0; --radius-pill: 0;
 }
 
-/* Cartographer's Atlas: light parchment, sea-teal ink, red-ink marks */
+/* Cartographer's Atlas */
 [data-app-theme='atlas'] {
   --bg: #ece2cc; --bg2: #e3d6b8; --panel: #f5eddc; --panel2: #ece1c8;
   --border: #b4a27a; --border-soft: #d3c39e; --hover: #e4d7b6; --sel-bg: #d4e4df; --sel-border: #1f5f61; --input-bg: #fbf6ea;
@@ -188,9 +185,6 @@
   color-scheme: light;
 }
 
-/* Clean (default): black and white, hairlines, no glow. --deck is set on <html> from the deck you are playing (lib/deckColor.ts).
-   data-color: off = black and white, deck = the deck block is in the deck's color, full = the whole page is.
-   data-mode: dark or light. */
 [data-app-theme='clean'] {
   --bg: #000; --bg2: #000; --panel: #0b0b0b; --panel2: #171717;
   --border: #454545; --border-soft: #262626; --hover: #1a1a1a; --sel-bg: #1c1c1c; --sel-border: #6b6b6b; --input-bg: transparent;

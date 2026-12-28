@@ -2,7 +2,6 @@ import { picturesBlocked, retryImages, useImageHealth } from '../cards/images';
 import { useSettings } from '../lib/settings';
 import { cx } from '../lib/util';
 
-/** One-click card art on/off (the same setting as Settings -> Card images). */
 export function ImagesToggle({ className, compact }: { className?: string; compact?: boolean }) {
   const off = useSettings((s) => s.textOnly);
   const set = useSettings((s) => s.set);
@@ -19,7 +18,6 @@ export function ImagesToggle({ className, compact }: { className?: string; compa
   );
 }
 
-/** Subtle notice shown when the image service could not be reached. */
 export function ImageNotice() {
   const lookups = useImageHealth((s) => s.failed);
   const blocked = useImageHealth((s) => s.silent || picturesBlocked(s.broken));

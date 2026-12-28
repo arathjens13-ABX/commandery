@@ -8,8 +8,7 @@ import { chars } from '../characteristics.js';
 import { applyReplacements } from '../replace.js';
 import type { TargetRef, ZoneName } from '@commandery/shared';
 
-/** What a Counter effect counters: its targets, or the spells and abilities its Defined$ names. */
-/** Would the spell on the stack destroy something of mine that matches `spec`? Read from its Destroy / DestroyAll lines. */
+/** What a Counter effect counters */
 function wouldDestroy(ctx: Ctx, spellId: string, spec: string): boolean {
   const g = ctx.g;
   const item = g.s.stack.find((i) => i.id === spellId || i.sourceId === spellId);
@@ -30,17 +29,16 @@ function countered(ctx: Ctx, def: string | undefined): TargetRef[] {
   const g = ctx.g;
   if (!def) return ctx.targets;
   const obj = (id: string): TargetRef => ({ kind: 'object', id });
-  // "counter that ability" after it triggered (Strict Proctor)
+  // Strict Proctor
   if (def === 'TriggeredSpellAbility' && typeof ctx.event?.extra?.stackId === 'string') return [obj(ctx.event.extra.stackId)];
-  // "counter that spell or ability" after becoming its target (Kira)
+  // Kira, Great Glass-Spinner
   if (def === 'TriggeredSourceSA') { const id = ctx.event?.extra?.itemId; return typeof id === 'string' ? [obj(id)] : []; }
   if (!def.startsWith('ValidStack ')) {
     const found = resolveDefined(ctx, def).objects.map((o) => obj(o.id));
-    // remembered abilities aren't objects, only stack items
     if (def === 'Remembered') for (const id of ctx.remembered) if (g.s.stack.some((i) => i.id === id && i.kind !== 'spell')) found.push(obj(id));
     return found;
   }
-  // "counter all spells and abilities your opponents control" (Glen Elendra's Answer, Summary Dismissal)
+  // Glen Elendra's Answer, Summary Dismissal
   const specs = def.slice(11).split(',');
   const fc = filterCtxOf(ctx);
   return g.s.stack.filter((i) => i.id !== ctx.item?.id && specs.some((spec) => {
@@ -59,13 +57,12 @@ registerEffect('Counter', {
   *resolve(ctx, ab) {
     const g = ctx.g;
     const raw = ab.params.Destination ?? 'Graveyard';
-    // "put it on top / on the bottom of its owner's library" (Memory Lapse, Spell Crumple)
+    // Memory Lapse, Spell Crumple
     const libPos: 'top' | 'bottom' | undefined = raw === 'TopOfLibrary' ? 'top' : raw === 'BottomOfLibrary' ? 'bottom' : undefined;
     const dest = (libPos ? 'library' : raw.toLowerCase()) as ZoneName;
-    // "counter that spell" (Defined$ TriggeredSpellAbility) instead of a target
     for (const t of countered(ctx, ab.params.Defined)) {
       if (t.kind !== 'object') continue;
-      // an activated or triggered ability on the stack (Disallow, Stifle, Tale's End): it is removed without resolving (and nothing goes to a graveyard)
+      // Disallow, Stifle, Tale's End
       const abIdx = g.s.stack.findIndex((i) => i.id === t.id && i.kind !== 'spell');
       if (abIdx >= 0) {
         const ai = g.s.stack[abIdx];
@@ -73,20 +70,19 @@ registerEffect('Counter', {
         g.log(`${ai.sourceName}'s ${ai.kind} ability is countered.`);
         if (ab.params.RememberCounteredSA === 'True') ctx.remembered.push(ai.id);
         g.touch();
-        // "... and destroy that permanent" (Green Slime, Teferi's Response)
+        // Green Slime, Teferi's Response
         if (ab.params.DestroyPermanent === 'True') { const src = g.obj(ai.sourceId); if (src?.zone === 'battlefield') yield* destroyObject(g, src, { causer: ctx.controller }); }
         continue;
       }
       const o = g.obj(t.id);
       if (!o || o.zone !== 'stack') continue;
-      // "counter target spell if it would destroy a land you control" (Equinox)
+      // Equinox
       if (ab.params.ConditionWouldDestroy && !wouldDestroy(ctx, o.id, ab.params.ConditionWouldDestroy)) { g.log(`${g.r(o)} wouldn't destroy a land, so it isn't countered.`); continue; }
       const item = g.s.stack.find((i) => i.id === o.id);
-      // CR 614: "can't be countered" (R:Event$ Counter | Layer$ CantHappen) — the counter event simply doesn't happen
       const rep = yield* applyReplacements(g, { type: 'Counter', card: o.id, player: o.controller } as never);
       if (rep.prevented || o.special?.uncounterable) { g.log(`${g.r(o)} can't be countered.`); continue; }
       if (item?.isCopy) { yield* moveObject(g, o.id, 'graveyard', { raw: true }); continue; }
-      // "put it on the top or bottom of its owner's library" (Hinder): the counter's controller picks
+      // Hinder
       let to = dest;
       let pos: 'top' | 'bottom' | undefined = libPos;
       if (ab.params.DestinationChoice) {
@@ -96,7 +92,7 @@ registerEffect('Counter', {
         const pick = resp.kind === 'options' && opts.includes(resp.ids[0]) ? resp.ids[0] : opts[0];
         if (/OfLibrary$/.test(pick)) { to = 'library'; pos = pick.startsWith('Top') ? 'top' : 'bottom'; } else to = pick.toLowerCase() as ZoneName;
       }
-      // the spell as it was on the stack: its name, colors and the mana spent on it (Tibalt's Trickery, Mana Sculpt)
+      // Tibalt's Trickery, Mana Sculpt
       if (ab.params.RememberForCounter === 'True') ctx.remembered.push(o.id);
       const moved = yield* moveObject(g, o.id, to, pos ? { position: pos } : {});
       g.log(`${g.r(moved ?? o)} is countered.`);

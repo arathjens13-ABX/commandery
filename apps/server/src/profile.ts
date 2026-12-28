@@ -1,4 +1,3 @@
-// What a player's page shows of their games. Only accounts have one: a guest's name can belong to somebody else tomorrow.
 import type { FormatId, GameResult, GameVariant, ProfileGame, ProfileGames } from '@commandery/shared';
 import type { Db, PlayedRow, StoredSeat } from './db.js';
 import { replayable } from './gameRoom.js';
@@ -15,7 +14,7 @@ function profileGame(db: Db, userId: string, p: PlayedRow): ProfileGame | null {
     gameId: p.game_id, at: new Date(p.ended_at).toISOString(), turns: result.turns, placement: p.placement,
     outcome: p.won ? 'won' : result.winner ? 'lost' : 'draw', commanders: JSON.parse(p.commanders) as string[],
     others: (JSON.parse(row.seats) as StoredSeat[]).filter((s) => s.userId !== userId).map((s) => {
-      const u = s.userId ? db.userById(s.userId) : undefined; // guests who registered later go by their account's name
+      const u = s.userId ? db.userById(s.userId) : undefined;
       return { name: u?.registered ? u.name : s.name, commanders: s.deck.commanders, ...(s.bot ? { bot: true } : {}), ...(u?.registered ? { account: true } : {}) };
     }),
     ...(p.rating_before !== null && p.rating_after !== null ? { rating: { before: p.rating_before, after: p.rating_after } } : {}),

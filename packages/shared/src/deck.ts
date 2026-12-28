@@ -1,17 +1,14 @@
-// Deck parsing, export, validation and bracket estimation — shared by client and server.
-// Implemented by the card-DB workstream (see PLAN.md §5.1).
 import type { CardSwap, ClientCard, BracketData, Color, Legality, PreconDeck } from './cards.js';
 import type { DeckList, DeckValidation, BracketEstimate, FormatId } from './game.js';
 import { BRACKET_LABELS, FORMATS } from './game.js';
 
-/** Minimal lookup the validator needs; both ClientCard and CardDef satisfy it. */
 export type CardLookup = (name: string) => ClientCard | undefined;
 
 const WUBRG: Color[] = ['W', 'U', 'B', 'R', 'G'];
 
 // ------------------------------------------------------------------ names ----
 
-/** Normalise a card name for matching: case/accents/quotes/whitespace-insensitive; Æ -> ae; "A / B" and "A/B" -> "a // b". */
+/** Normalise a card name for matching */
 export function normalizeName(name: string): string {
   return name
     .replace(/Æ/g, 'AE')
@@ -30,21 +27,16 @@ export function normalizeName(name: string): string {
 
 type NamedCard = Pick<ClientCard, 'name' | 'faces'> & { id?: string };
 
-/** Every name a card can be looked up by: canonical name, "A // B", and each face name. */
 export function searchableNames(card: NamedCard): string[] {
   const out = new Set<string>([card.name]);
   for (const f of card.faces) out.add(f.name);
   if (card.faces.length > 1 && card.name.indexOf('//') < 0) {
-    // split-like composite for non-split multi-face cards ("Delver of Secrets // Insectile Aberration")
+    // Insectile Aberration
     out.add(card.faces.map((f) => f.name).join(' // '));
   }
   return [...out];
 }
 
-/**
- * Build a case-insensitive CardLookup over a card list. Accepts canonical names, face names and
- * "A // B" composites (also just "A"). Canonical names win over face names on collision.
- */
 export function createCardLookup<T extends ClientCard>(cards: Iterable<T>): (name: string) => T | undefined {
   const primary = new Map<string, T>();
   const secondary = new Map<string, T>();
@@ -66,7 +58,7 @@ function resolve(lookup: CardLookup, name: string): ClientCard | undefined {
   const tries = [name, name.trim()];
   const k = normalizeName(name);
   const slash = k.indexOf(' // ');
-  if (slash > 0) tries.push(k.slice(0, slash).trim()); // front face only
+  if (slash > 0) tries.push(k.slice(0, slash).trim());
   tries.push(name.trim().toLowerCase());
   for (const t of tries) {
     const c = lookup(t);
@@ -75,14 +67,12 @@ function resolve(lookup: CardLookup, name: string): ClientCard | undefined {
   return undefined;
 }
 
-/** Resolve a (possibly sloppy) name to a card through `lookup`: tries the full name, then the front face. */
 export function resolveCardName(lookup: CardLookup, name: string): ClientCard | undefined {
   return resolve(lookup, name);
 }
 
 // ------------------------------------------------------------------ parse ----
 
-/** A line that was understood but deliberately not added to the deck. */
 export interface IgnoredLine {
   line: string;
   name?: string;
@@ -93,17 +83,11 @@ export interface IgnoredLine {
 
 export interface ParseResult {
   deck: DeckList;
-  /** Lines that could not be read at all. */
   unknownLines: string[];
-  /** Understood-but-skipped lines: sideboard, maybeboard, companion, tokens, a 3rd+ commander. */
   ignored: IgnoredLine[];
-  /** normalized card name -> category (from "Ramp (3)" headers, `[Ramp]` tags or CSV columns). Commander/ignored sections are not categories. */
   categories: Record<string, string>;
-  /** Names of a bare leading block of 1-2 cards followed by a blank line (MTGA/Moxfield-plain convention); candidate commanders. */
   firstBlock: string[];
-  /** Name found in the text ("Name: X"), else null. */
   detectedName: string | null;
-  /** How the commander(s) were found. */
   commanderSource: 'header' | 'marker' | 'tag' | 'none';
   inputFormat: 'text' | 'csv' | 'dek';
 }
@@ -142,7 +126,6 @@ const SECTION_ALIASES: Record<string, Sec> = {
   about: 'about',
 };
 
-/** Common Archidekt / Moxfield / EDHREC category headers that never carry a count (and are never card names). */
 const KNOWN_CATEGORIES = new Set(
   (
     'ramp,removal,draw,card draw,lands,land,creatures,creature,artifacts,artifact,enchantments,enchantment,instants,instant,sorceries,sorcery,' +
@@ -161,7 +144,6 @@ function sectionOf(key: string): Sec | undefined {
 
 const titleCase = (s: string) => s.replace(/\s+/g, ' ').trim().replace(/^[a-z]/, (c) => c.toUpperCase());
 
-/** Strip counts, markers, set codes, collector numbers, foil/etched flags and trailing tags from a card line remainder. */
 export function cleanCardName(rest: string): { name: string; cmdr: boolean; cmp: boolean; tags: string[]; set?: string } {
   let t = rest.trim();
   let cmdr = false;
@@ -174,7 +156,7 @@ export function cleanCardName(rest: string): { name: string; cmdr: boolean; cmp:
     if (u === 'CMP' || u === 'COMPANION') cmp = true;
     return ' ';
   }); // *F* *E* *CMDR* *CMP*
-  t = t.replace(/\^[^^]*\^/g, ' '); // ^Have,#37d67a^ (Archidekt)
+  t = t.replace(/\^[^^]*\^/g, ' ');
   t = t.trim();
   for (let i = 0; i < 8; i++) {
     let m: RegExpExecArray | null;
@@ -225,7 +207,7 @@ function xmlDecode(s: string): string {
     .replace(/&amp;/g, '&');
 }
 
-/** MTGO .dek XML (`<Cards Quantity="1" Sideboard="false" Name="Sol Ring"/>`) -> text lines (`SB: ` for sideboard). */
+/** Sol Ring */
 function dekToLines(xml: string): string[] {
   const lines: string[] = [];
   const re = /<Cards\b([^>]*?)\/?>/gi;
@@ -243,7 +225,6 @@ function dekToLines(xml: string): string[] {
   return lines;
 }
 
-/** CSV/TSV with a header row (Moxfield "Count,Name,Edition,...", Archidekt "Quantity,Name,...,Category") -> text lines, or null. */
 function csvToLines(text: string): string[] | null {
   const raw = text.split(/\r?\n/).filter((l) => l.trim());
   if (raw.length < 1) return null;
@@ -281,15 +262,7 @@ function toLines(text: string): { lines: string[]; fmt: ParseResult['inputFormat
   return { lines: t.split(/\r?\n/), fmt: 'text' };
 }
 
-/**
- * Parse Moxfield / Archidekt / MTGO / MTGA / CSV / .dek / plain "1 Sol Ring" text.
- *
- * Sections: only `Commander` and `Companion` are special. `Deck`/`Mainboard` are the 99; `Sideboard`, `Maybeboard`, `Considering`,
- * `Tokens` and `SB:` lines are *ignored* (reported in `ignored`). Every other header ("Ramp (3)", "// Lands", "Creatures") is a
- * category: it resets the section to the main deck and tags the following cards. Commanders come from a Commander section,
- * `*CMDR*`, or a `[Commander{top}]` tag; at most 2 are kept. A bare first block of 1-2 cards is reported in `firstBlock` so the
- * caller can resolve it against the card DB (see `inferCommanders`).
- */
+/** Sol Ring */
 export function parseDeckText(text: string, format: FormatId = 'commander'): ParseResult {
   const { lines: srcLines, fmt } = toLines(text);
   const commanders: string[] = [];
@@ -300,7 +273,7 @@ export function parseDeckText(text: string, format: FormatId = 'commander'): Par
   const ignored: IgnoredLine[] = [];
   let name: string | null = null;
 
-  // Pre-scan: is this a "counted" list (most lines start with a quantity)? Used to recognise bare category headers like "Ramp".
+  // Pre-scan
   const nonEmpty = srcLines.map((l) => l.trim()).filter(Boolean);
   const countedLines = nonEmpty.filter((l) => /^(?:SB:\s*)?\d+\s*[xX]?\s+\S/.test(l)).length;
   const countedMode = countedLines >= Math.max(2, nonEmpty.length * 0.5);
@@ -308,7 +281,7 @@ export function parseDeckText(text: string, format: FormatId = 'commander'): Par
   let section: Sec = 'main';
   let category = '';
   let aboutMode = false;
-  let prevBlank = true; // previous non-skipped line was blank / header / start
+  let prevBlank = true;
   let sawHeaderBeforeCards = false;
   let sawAnyCard = false;
   let block = 0;
@@ -484,11 +457,11 @@ export function parseDeckText(text: string, format: FormatId = 'commander'): Par
     addCard(cardName, count, tagCat ? titleCase(tagCat) : category, block);
   }
 
-  // A commander listed in both sections: remove from main
+  // A commander listed in both sections
   const cmdKeys = new Set(commanders.map(normalizeName));
   const cards = [...counts.entries()].filter(([k]) => !cmdKeys.has(k)).map(([, v]) => v);
 
-  // MTGA / Moxfield-plain: a bare first block of 1-2 single cards followed by more cards
+  // MTGA / Moxfield-plain
   let firstBlock: string[] = [];
   if (commanders.length === 0 && !sawHeaderBeforeCards && mainBlocks.length > 1) {
     const b0 = mainBlocks[0]!.block;
@@ -509,7 +482,6 @@ export function parseDeckText(text: string, format: FormatId = 'commander'): Par
   };
 }
 
-/** The format a list says it is for, by the names it has for its command zone; undefined when it does not say. */
 export function formatOfText(text: string): FormatId | undefined {
   return /^\W*(?:oathbreakers?|signature spells?)\W*(?:\(?\d+\)?)?\W*$|\[(?:oathbreaker|signature spell)\b/im.test(text) ? 'oathbreaker' : undefined;
 }
@@ -519,11 +491,6 @@ export interface CommanderInference {
   source: 'explicit' | 'first-block' | 'sideboard' | 'none';
 }
 
-/**
- * Decide the commander(s) of a parsed list using the card DB. Explicit (header / *CMDR* / tag) wins; otherwise a bare first block of
- * 1-2 cards that can all be commanders (and pair legally); otherwise 1-2 sideboard cards that can be commanders (MTGO keeps
- * the commander in the sideboard). Names are returned as typed; the caller moves them out of the 99 with `applyCommanders`.
- */
 export function inferCommanders(parsed: ParseResult, lookup: CardLookup): CommanderInference {
   if (parsed.deck.commanders.length) return { commanders: parsed.deck.commanders, source: 'explicit' };
   const ok = (names: string[]): boolean => {
@@ -536,7 +503,6 @@ export function inferCommanders(parsed: ParseResult, lookup: CardLookup): Comman
   return { commanders: [], source: 'none' };
 }
 
-/** Return a deck whose commanders are exactly `names` (removed from the 99, one copy each). */
 export function applyCommanders(deck: DeckList, names: string[]): DeckList {
   const keys = new Set(names.map(normalizeName));
   const cards: DeckList['cards'] = [];
@@ -548,7 +514,6 @@ export function applyCommanders(deck: DeckList, names: string[]): DeckList {
   return { ...deck, commanders: names.slice(0, commandZoneSize(deck.format)), cards };
 }
 
-/** What a list calls its command zone. An Oathbreaker list says so, and `formatOfText` reads it back. */
 export const zoneHeader = (format: FormatId): string => (format === 'oathbreaker' ? 'Oathbreaker' : 'Commander');
 
 export function exportDeckText(deck: DeckList): string {
@@ -575,7 +540,6 @@ function sameName(a: string, card: ClientCard): boolean {
   return searchableNames(card).some((n) => normalizeName(n) === k);
 }
 
-/** Returns null if the two commanders may share the command zone, else a reason. */
 export function checkPartnerPair(a: ClientCard, b: ClientCard): string | null {
   const pa = a.partner;
   const pb = b.partner;
@@ -613,29 +577,19 @@ function namesForBracket(card: ClientCard | undefined, fallback: string): string
   return card ? searchableNames(card) : [fallback];
 }
 
-/** Whether a card may be played in a format. */
 export const legalityIn = (c: Pick<ClientCard, 'legal'>, format: FormatId): Legality => c.legal[FORMATS[format].legality] ?? 'not_legal';
-/** Legal in the deck, but not as its commander. */
 export const bannedAsCommander = (c: Pick<ClientCard, 'bannedAsCommander'>, format: FormatId): boolean => format === 'duel-commander' && !!c.bannedAsCommander?.duelCommander;
 
 type Typed = Pick<ClientCard, 'types' | 'legendary' | 'canBeCommander'>;
-/** How many cards of a deck can start in the command zone: two commanders, or two Oathbreakers with a signature spell each. */
 export const commandZoneSize = (format: FormatId): number => (format === 'oathbreaker' ? 4 : 2);
-/** Whether a card can lead a deck of this format, going by what it is (its bans are `legalityIn` and `bannedAsCommander`). */
 export function canLead(c: Typed, format: FormatId): boolean {
   const walker = c.types.includes('planeswalker');
   if (format === 'oathbreaker') return walker;
   return c.canBeCommander || (!!FORMATS[format].walkerCommanders && c.legendary && walker);
 }
-/** An instant or sorcery can be an Oathbreaker's signature spell. A creature with an Adventure is a creature card, so it cannot. */
 export const canBeSignature = (c: Pick<ClientCard, 'types'>): boolean => c.types.includes('instant') || c.types.includes('sorcery');
-/** Whether a card can start in the command zone of a deck of this format at all. */
 export const fitsCommandZone = (c: Typed, format: FormatId): boolean => canLead(c, format) || (format === 'oathbreaker' && canBeSignature(c));
 
-/**
- * Which signature spell goes with which Oathbreaker: in the order they are listed, or the other way round if only that fits the colours.
- * null when a spell is outside the colours of its Oathbreaker either way.
- */
 export function pairSignatures<T extends { colorIdentity: Color[] }>(leaders: readonly T[], spells: readonly T[]): { spell: T; leader: T }[] | null {
   for (const order of [leaders, [...leaders].reverse()]) {
     const pairs = spells.flatMap((spell, i) => (order[i] ? [{ spell, leader: order[i]! }] : []));
@@ -644,7 +598,6 @@ export function pairSignatures<T extends { colorIdentity: Color[] }>(leaders: re
   return null;
 }
 
-/** What is wrong with the cards in the command zone. `soFar`: leave out what is only missing yet. */
 export function leaderProblems(cards: readonly ClientCard[], format: FormatId, soFar = false): string[] {
   const out: string[] = [];
   const fmt = FORMATS[format];
@@ -669,8 +622,7 @@ export function leaderProblems(cards: readonly ClientCard[], format: FormatId, s
   return out;
 }
 
-/** Stand-ins for banned cards, best first: mana rocks for artifacts, cheap and simple spells for the rest. The second half is for Brawl, where a
- * deck can need many: cards that are on MTG Arena, creatures among them, because a creature gives way to a creature if there is one. */
+/** Stand-ins for banned cards, best first */
 const STAND_INS: Record<Color | 'rock', string[]> = {
   rock: [
     'Arcane Signet', 'Mind Stone', 'Fellwar Stone', 'Thought Vessel', "Commander's Sphere", "Wayfarer's Bauble", 'Everflowing Chalice', 'Solemn Simulacrum', 'Prismatic Lens', 'Worn Powerstone', 'Hedron Archive',
@@ -698,7 +650,6 @@ const STAND_INS: Record<Color | 'rock', string[]> = {
   ],
 };
 const BASICS: Record<Color, string> = { W: 'Plains', U: 'Island', B: 'Swamp', R: 'Mountain', G: 'Forest' };
-/** Every card `legalVersion` may put in a deck: a lookup that loads cards on demand has to know these too. */
 export const STAND_IN_NAMES: readonly string[] = [...new Set([...Object.values(STAND_INS).flat(), ...Object.values(BASICS), 'Wastes'])];
 
 /** The deck with these cards exchanged. */
@@ -717,10 +668,7 @@ export function applySwaps(cards: DeckList['cards'], swaps: readonly CardSwap[])
   return out;
 }
 
-/**
- * The same deck for another format: cards that are banned there give way to simple stand-ins in the deck's colours, a basic land if
- * nothing else fits. `left`: what is in the way and has no stand-in (the commander). `closest`: another way to pick, asked first.
- */
+/** The same deck for another format */
 export function legalVersion(deck: DeckList, format: FormatId, lookup: CardLookup, closest?: (card: ClientCard, ok: (c: ClientCard) => boolean) => ClientCard | undefined): { deck: DeckList; swaps: CardSwap[]; left: string[] } {
   const leaders = deck.commanders.map((n) => resolve(lookup, n)).filter((c): c is ClientCard => !!c);
   const identity = WUBRG.filter((c) => leaders.some((l) => l.colorIdentity.includes(c)));
@@ -741,7 +689,6 @@ export function legalVersion(deck: DeckList, format: FormatId, lookup: CardLooku
   return { deck: { ...deck, format, cards: applySwaps(deck.cards, swaps) }, swaps, left };
 }
 
-/** A ready-made deck for a format, or null when it cannot be played there. */
 export function preconToDeck(p: PreconDeck, format: FormatId = 'commander'): DeckList | null {
   const made = p.format ?? 'commander';
   const swaps = made === format ? [] : made === 'commander' && format !== 'commander' ? p.swaps?.[format] : undefined;
@@ -796,7 +743,6 @@ export function validateDeck(deck: DeckList, lookup: CardLookup, brackets: Brack
   for (const c of cmdCards) if (deck.format !== 'oathbreaker' || canLead(c, deck.format)) for (const col of c.colorIdentity) idSet.add(col);
   const deckIdentity = WUBRG.filter((c) => idSet.has(c));
 
-  // Legality of every distinct card (commanders too)
   const seen = new Set<string>();
   const checkLegal = (c: ClientCard) => {
     if (seen.has(c.id)) return;
@@ -868,7 +814,6 @@ function lowerMap(names: string[]): Map<string, string> {
   return m;
 }
 
-/** Port of Forge's CommanderBracketCalculator. Bracket 5 is never assigned automatically. */
 export function estimateBracket(cardNames: string[], brackets: BracketData): BracketEstimate {
   const deck = new Set(cardNames.map(normalizeName));
   const find = (list: string[]): string[] => {
@@ -896,9 +841,6 @@ export function estimateBracket(cardNames: string[], brackets: BracketData): Bra
   earlyCombos.sort(sortCombos);
   lateCombos.sort(sortCombos);
 
-  // Base is 2 (Core): per the official Commander Brackets, a deck with no Game Changers, mass land denial,
-  // chained extra turns or two-card combos sits at Core — where the average precon is. Bracket 1 (Exhibition)
-  // is a self-declared, theme-first level that can't be detected from a list, and 5 (cEDH) is declared too.
   let bracket = 2;
   const reasons: string[] = [];
   const raise = (to: number, why: string) => {

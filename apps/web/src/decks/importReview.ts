@@ -1,4 +1,4 @@
-// Pure model for the import review step: resolve a parsed list against the card DB, canonicalise names, decide commanders.
+// Pure model for the import review step
 import {
   applyCommanders,
   canBeSignature,
@@ -26,14 +26,11 @@ export interface UnknownLine {
   count: number;
   /** "did you mean" candidates, best first */
   suggestions: string[];
-  /** the user picked a replacement (canonical name) */
   replacedWith?: string;
 }
 
 export interface ReviewOptions {
-  /** user-chosen commanders (canonical or typed names); null/undefined = auto-detect */
   commanders?: string[] | null;
-  /** typed name -> replacement name picked from the suggestions */
   fixes?: Record<string, string>;
   suggestions?: Record<string, string[]>;
   brackets?: BracketData | null;
@@ -41,9 +38,7 @@ export interface ReviewOptions {
 
 export interface ReviewModel {
   deck: DeckList;
-  /** cards (incl. commanders) that were found in the card DB and will be imported */
   matched: number;
-  /** total cards the list asked for in the deck (matched + not found), incl. commanders */
   requested: number;
   unknown: UnknownLine[];
   unknownCount: number;
@@ -52,15 +47,12 @@ export interface ReviewModel {
   unreadable: string[];
   commanders: string[];
   commanderSource: 'explicit' | 'first-block' | 'sideboard' | 'chosen' | 'none';
-  /** matched cards (deck + ignored lines) that could be a commander, for the picker */
   candidates: string[];
-  /** Oathbreaker: matched cards that could be a signature spell */
+  /** Oathbreaker */
   spells: string[];
   categories: Record<string, string>;
   validation: DeckValidation | null;
-  /** names of replaced / skipped unknown cards, for the deck panel's "needs attention" list */
   skipped: { name: string; count: number }[];
-  /** a companion found in the list (kept in its own slot, not counted in the 100) */
   companion?: string;
 }
 
@@ -71,7 +63,6 @@ export function buildReview(parsed: ParseResult, lookup: Lookup, opts: ReviewOpt
   const sugg = opts.suggestions ?? {};
   const canon = (n: string): string | undefined => resolveCardName(lookup, n)?.name;
 
-  // 1. commanders: user choice > parser/inference
   const inf = inferCommanders(parsed, lookup);
   let wanted: string[];
   let source: ReviewModel['commanderSource'];
@@ -83,7 +74,6 @@ export function buildReview(parsed: ParseResult, lookup: Lookup, opts: ReviewOpt
     source = inf.source;
   }
 
-  // 2. full card pool = the 99 + any parsed commanders (so changing the commander can move them back into the 99)
   const pool = new Map<string, { name: string; count: number }>();
   const add = (n: string, c: number) => {
     const k = keyOf(n);
@@ -94,10 +84,8 @@ export function buildReview(parsed: ParseResult, lookup: Lookup, opts: ReviewOpt
   for (const c of parsed.deck.cards) add(c.name, c.count);
   for (const c of parsed.deck.commanders) add(c, 1);
   const withAll: DeckList = { ...parsed.deck, commanders: [], cards: [...pool.values()] };
-  // sideboard-sourced commanders are not in the pool; applyCommanders just doesn't remove anything for them
   const raw = applyCommanders(withAll, wanted);
 
-  // 3. resolve + canonicalise (merging names that resolve to the same card)
   const cards = new Map<string, { name: string; count: number }>();
   const unknown: UnknownLine[] = [];
   const skipped: { name: string; count: number }[] = [];
@@ -150,7 +138,6 @@ export function buildReview(parsed: ParseResult, lookup: Lookup, opts: ReviewOpt
     if (cat) categories[keyOf(e.name)] = cat;
   }
 
-  // 4. candidates for the commander picker
   const cand = new Map<string, string>();
   const spellCand = new Map<string, string>();
   const { format } = parsed.deck;
@@ -199,7 +186,6 @@ function safeValidate(deck: DeckList, lookup: Lookup, brackets: BracketData): De
   }
 }
 
-/** Can `names` (1 or 2) legally be the commanders? Used by the picker to offer only pairable partners. */
 export function canPairNames(lookup: Lookup, a: string, b: string): boolean {
   const ca = resolveCardName(lookup, a);
   const cb = resolveCardName(lookup, b);
@@ -211,7 +197,6 @@ export function canPairNames(lookup: Lookup, a: string, b: string): boolean {
   }
 }
 
-/** The commanders once the picker's place `idx` holds `name` ('' empties it). A second commander stays only if it can still pair up. */
 export function pickLeader(lookup: Lookup, leaders: string[], idx: 0 | 1, name: string): string[] {
   const [first, second] = leaders;
   if (idx === 1) return first ? (name ? [first, name] : [first]) : [];
@@ -219,7 +204,7 @@ export function pickLeader(lookup: Lookup, leaders: string[], idx: 0 | 1, name: 
   return second && canPairNames(lookup, name, second) ? [name, second] : [name];
 }
 
-/** Short human summary: "97 matched, 2 not found, 3 ignored (Sideboard 1, Maybeboard 2)". */
+/** Short human summary */
 export function summarize(m: ReviewModel): string {
   const parts = [`${m.matched} matched`];
   if (m.unknownCount) parts.push(`${m.unknownCount} not found`);
@@ -239,11 +224,9 @@ export const ignoredLabel = label;
 export interface ValidationNote {
   tone: 'good' | 'info' | 'warn';
   text: string;
-  /** tooltip: the full list of rule problems */
   title: string;
 }
 
-/** Plain-language summary of the live validation for the import review (a short deck is not an "issue" yet). */
 export function describeImportValidation(v: DeckValidation, size: number, format: FormatId = 'commander'): ValidationNote {
   const { name, deckSize, leader } = FORMATS[format];
   if (v.ok) return { tone: 'good', text: `Valid ${name} deck`, title: 'Passes every deck check (size, legality, colour identity).' };

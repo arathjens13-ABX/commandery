@@ -18,7 +18,6 @@ const get = (n: string): CardDef => {
 };
 
 describe('where the pictures are', () => {
-  // Fails after moving Forge to a newer commit: run npm run pictures -w @commandery/carddb
   it('known for every card you can play, and every token', () => {
     const clients = load<ClientCard[]>('cards.client.json');
     expect(clients.filter((c) => c.legal.commander !== 'not_legal' && !c.image?.pic).map((c) => c.name)).toEqual([]);
@@ -120,7 +119,7 @@ describe('generated card data', () => {
   });
 
   it('commander eligibility', () => {
-    expect(get('Aminatou, the Fateshifter').canBeCommander).toBe(true); // Text: can be your commander
+    expect(get('Aminatou, the Fateshifter').canBeCommander).toBe(true); // Text
     expect(get('Sol Ring').canBeCommander).toBe(false);
     expect(get('Delver of Secrets').canBeCommander).toBe(false);
   });
@@ -190,7 +189,6 @@ describe('generated card data', () => {
     expect(sold?.face.power).toBe('1');
     expect(sold?.face.colors).toEqual(['W']);
     expect(tokens.length).toBeGreaterThan(800);
-    // every token has art, from a set Scryfall knows (The List's tokens are in plst, not tplst)
     expect(tokens.filter((t) => !t.image).map((t) => t.id)).toEqual([]);
     expect(tokens.filter((t) => ['tplst', 'tobc', 'tsld'].includes(t.image!.scryfallSet))).toEqual([]);
     expect(tokens.find((t) => t.id === 'g_3_2_cat_shroud')!.image!.borrowed).toBe(true);

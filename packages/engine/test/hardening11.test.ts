@@ -1,4 +1,3 @@
-// Hardening pass batch 11: EachDamage, SkipPhase, EndOfTurn, and more.
 import { describe, it, expect } from 'vitest';
 import type { PlayerId, ObjectId } from '@commandery/shared';
 import type { GameImpl } from '../src/game.js';
@@ -39,7 +38,6 @@ const pickOpt = (want: RegExp): Answer => (d) => {
   const o = d.options.find((x) => want.test(x.label));
   return o ? { kind: 'options', ids: [o.id] } : undefined;
 };
-/** Play on (bots answer everything, no attacks unless `attack`) until `stop` says so. */
 function playUntil(game: GameImpl, stop: (gm: GameImpl) => boolean, attack?: (gm: GameImpl, pid: PlayerId) => { attacker: ObjectId; target: { kind: 'player'; id: string } }[], answer?: Answer) {
   drive(game, (p, gm) => {
     if (p.decision.kind === 'priority' && stop(gm)) return 'stop';
@@ -94,7 +92,6 @@ describe('skipping steps, end-of-turn sacrifice, coin flips', () => {
     playUntil(game, (gm) => gm.g.s.activePlayer === opp && gm.g.s.step === 'main1');
     expect(game.g.player(opp).cardsDrawn).toBe(0);
     expect(game.g.s.log.map((l) => l.text).join('\n')).toMatch(/P\d skips their draw step/);
-    // only the next one
     playUntil(game, (gm) => gm.g.s.activePlayer === opp && gm.g.s.step === 'main1' && gm.g.player(opp).cardsDrawn > 0);
     expect(game.g.player(opp).skipSteps).toBeUndefined();
   });

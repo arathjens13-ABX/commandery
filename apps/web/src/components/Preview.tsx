@@ -1,4 +1,4 @@
-// Global card preview: a large card near the cursor edge on hover, or pinned (tap-to-inspect) on touch devices.
+// Global card preview
 import { useEffect, type MouseEvent } from 'react';
 import { create } from 'zustand';
 import { CardFrame, type CardDisplay, type CardFaceText } from './CardFrame';
@@ -6,7 +6,6 @@ import { GameText, ManaCost, RichText } from './ManaCost';
 import { term } from '../lib/glossary';
 import { useReport } from '../game/ReportCard';
 
-/** Bounding box of the hovered element (viewport coordinates). Optional: only set by anchored hovers (deckbuilder). */
 export interface PreviewAnchor {
   left: number;
   right: number;
@@ -19,7 +18,6 @@ interface PreviewState {
   x: number;
   anchor?: PreviewAnchor | null;
   above?: boolean;
-  /** Pinned previews stay until dismissed (touch "Inspect"). */
   pinned: boolean;
   show(d: CardDisplay, x: number, anchor?: PreviewAnchor | null, above?: boolean): void;
   pin(d: CardDisplay): void;
@@ -40,16 +38,12 @@ export const usePreview = create<PreviewState>((set, get) => ({
 const noHover = () => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(hover: none)').matches;
 
 export interface HoverOptions {
-  /** wait this long before showing (ms); the deckbuilder uses ~250 so a mouse crossing the list does not flash previews */
   delay?: number;
-  /** position beside the hovered element instead of at the screen edge, and keep clear of `[data-preview-avoid]` regions */
   anchored?: boolean;
-  /** hand cards: show the preview right above the hovered card (over my own board), never over the opponents */
   above?: boolean;
 }
 
 let hoverTimer: ReturnType<typeof setTimeout> | null = null;
-/** What the preview is about. A card that is played is taken off the page under the mouse, and then no mouseleave ever comes. */
 let hovered: Element | null = null;
 const clearHoverTimer = () => {
   if (hoverTimer) clearTimeout(hoverTimer);
@@ -88,13 +82,13 @@ export function hoverProps(d: CardDisplay | null | undefined, opts?: HoverOption
   };
 }
 
-/** Deckbuilder preset: delayed, anchored beside the row, never over the search toolbar. */
+/** Deckbuilder preset */
 export const deckHover = (d: CardDisplay | null | undefined) => hoverProps(d, { delay: 250, anchored: true });
 
 const PV_W = 280;
 const PV_H = 410;
 
-/** Pure placement: beside the anchor on the side with more room, clamped to the viewport and below avoid regions it overlaps horizontally. */
+/** Pure placement */
 export function placePreview(a: PreviewAnchor, vw: number, vh: number, avoid: PreviewAnchor[] = [], margin = 10): { left: number; top: number; scale: number } {
   const roomL = a.left - margin;
   const roomR = vw - a.right - margin;
@@ -110,7 +104,7 @@ export function placePreview(a: PreviewAnchor, vw: number, vh: number, avoid: Pr
   return { left: Math.max(margin, left), top, scale };
 }
 
-/** Pure placement for hand cards: centred over the card, bottom edge just above it, scaled to fit under the top of the screen. */
+/** Pure placement for hand cards */
 export function placeAbove(a: PreviewAnchor, vw: number, vh: number, topLimit = 60, margin = 8): { left: number; bottom: number; scale: number } {
   const room = Math.max(120, a.top - topLimit - margin);
   const scale = Math.min(1, room / PV_H);
@@ -132,7 +126,6 @@ export function PreviewHost() {
   }, [d, pinned]);
   if (!d) return null;
   let left = typeof window !== 'undefined' && x > window.innerWidth / 2;
-  // keep the preview off the game table's right-hand dock (decision panel / stack / log)
   let style: { right?: number } | undefined;
   const dock = typeof document !== 'undefined' ? document.querySelector('.table-side') : null;
   const dockLeft = dock ? dock.getBoundingClientRect().left : null;
@@ -232,7 +225,6 @@ function FaceText({ f }: { f: CardFaceText }) {
   );
 }
 
-/** The card's rules text in plain type, so it can be read on non-English, full-art or busy printings. */
 export function CardTextPanel({ d }: { d: CardDisplay }) {
   return (
     <div className="inspect-text" aria-label={`Rules text of ${d.name}`}>

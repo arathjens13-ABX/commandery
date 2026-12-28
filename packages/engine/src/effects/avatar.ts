@@ -1,4 +1,3 @@
-// Avatar mechanics. Airbend: "Exile it. While it's exiled, its owner may cast it for {2} rather than its mana cost."
 import { registerEffect } from '../registry.js';
 import { moveObject } from '../ops.js';
 import { resolveDefined } from '../defined.js';

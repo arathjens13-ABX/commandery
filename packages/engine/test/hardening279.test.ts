@@ -1,4 +1,4 @@
-// Card settings the game listed as handled but never read (found after Call the Spirit Dragons, 2026-12-26).
+// Call the Spirit Dragons
 import { describe, it, expect } from 'vitest';
 import { Play } from './play.js';
 import { botRespond } from '../src/bot.js';

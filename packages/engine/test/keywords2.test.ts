@@ -35,9 +35,8 @@ describe('sagas', () => {
     const saga = findObj(g, me, 'Test Saga', 'battlefield')!;
     expect(g.g.s.objects[saga].counters['LORE']).toBe(1);
     expect(life(g, me)).toBe(l0 + 2); // chapter I
-    // next own turn: chapter II
     const t = g.g.s.turn;
-    advanceTo(g, 'main1', me); // may stop in the same turn; advance to a later one
+    advanceTo(g, 'main1', me);
     drive(g, (p, gm) => (gm.g.s.turn >= t + 2 && gm.g.s.activePlayer === me && gm.g.s.step === 'main1' && p.decision.kind === 'priority' ? 'stop' : undefined));
     resolveStack(g);
     expect(life(g, me)).toBe(l0 + 4);
@@ -51,12 +50,11 @@ describe('sagas', () => {
     g.g.s.objects[id].counters['LORE'] = 2;
     g.g.touch();
     const handBefore = g.g.s.lists[me].hand.length;
-    // the game already sits in this turn's precombat main (default stops skip upkeep): the lore counter arrives on my next turn
     const t = g.g.s.turn;
     drive(g, (p, gm) => (gm.g.s.turn >= t + 2 && gm.g.s.activePlayer === me && gm.g.s.step === 'main1' && p.decision.kind === 'priority' ? 'stop' : undefined));
     resolveStack(g);
     expect(namesIn(g, 'graveyard', me)).toContain('Test Saga');
-    expect(g.g.s.lists[me].hand.length).toBe(handBefore + 2); // chapter III's card + the draw step of the later turn
+    expect(g.g.s.lists[me].hand.length).toBe(handBefore + 2);
   });
 });
 
@@ -89,7 +87,6 @@ describe('ETB tapped unless paid (shock land)', () => {
       advanceTo(g, 'main1');
       const l0 = life(g, me);
       playLand(g, 'Test Sacred Foundry');
-      // the unless-cost question
       respond(g, { kind: 'options', ids: [pay ? 'yes' : 'no'] });
       const id = findObj(g, me, 'Test Sacred Foundry', 'battlefield')!;
       expect(g.g.s.objects[id].tapped).toBe(!pay);
@@ -126,7 +123,7 @@ describe('replacement Untap (CantHappen)', () => {
     put(g, o, 'Test Freeze Field');
     const angel = put(g, me, 'Serra Angel', 'battlefield', { tapped: true });
     const bear = put(g, me, 'Grizzly Bears', 'battlefield', { tapped: true });
-    advanceTo(g, 'main1', o); // opponent's turn: nothing of mine untaps
+    advanceTo(g, 'main1', o);
     drive(g, (p, gm) => (gm.g.s.activePlayer === me && gm.g.s.turn > 1 && gm.g.s.step === 'main1' && p.decision.kind === 'priority' ? 'stop' : undefined));
     expect(g.g.s.objects[angel].tapped).toBe(true);
     expect(g.g.s.objects[bear].tapped).toBe(false);
@@ -257,7 +254,7 @@ describe('Exalted / Evolve / Bushido', () => {
     castSpell(g, 'Grizzly Bears'); resolveStack(g);
     expect(g.g.s.objects[ev].counters['P1P1']).toBe(1);
     castSpell(g, 'Llanowar Elves'); resolveStack(g);
-    expect(g.g.s.objects[ev].counters['P1P1']).toBe(1); // 1/1 elf is not bigger than the now 2/2 evolver
+    expect(g.g.s.objects[ev].counters['P1P1']).toBe(1);
   });
   it('bushido pumps a blocked attacker', () => {
     const g = newGame();
@@ -317,7 +314,6 @@ describe('static AlternativeCost', () => {
     expect(pend(g).player).toBe(opp);
     const l0 = life(g, opp);
     choose(g, (a) => a.type === 'cast' && a.alt === 'altcost', 'alt cost');
-    // choose target (the bears), then the exile choice resolves automatically (single blue card)
     for (let i = 0; i < 4 && ['chooseTargets', 'chooseCards'].includes(pend(g).decision.kind); i++) {
       if (pend(g).decision.kind === 'chooseTargets') targetObj(g, g.g.s.stack[0].id);
       else respond(g, { kind: 'cards', cards: [(pend(g).decision as { from: string[] }).from[0]] });

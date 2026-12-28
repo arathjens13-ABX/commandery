@@ -1,17 +1,9 @@
-// What dropping a dragged card on a zone does. Kept pure (no React, no sockets) so it can be unit tested:
-// GameTable turns the plan into an action, a click, a toast, a confirm dialog or a manual op.
-//
-// Rules:
-// - Hand -> battlefield (and your commander from the command zone) is "play it": the land drop or cast the game offers, never a free move. If the game offers no way
-//   to play the card right now (can't pay, wrong timing, land drop used), say so instead of moving it.
-// - Anything else (battlefield -> graveyard, hand -> exile, ...) is a manual table move. It needs a confirm, except while
-//   you are resolving a manual effect, where moving cards by hand is the point.
 import type { CardView, Decision, ManualOp, ZoneName } from '@commandery/shared';
 
 export type DropPlan =
   | { kind: 'none' }
   | { kind: 'action'; actionId: string }
-  | { kind: 'click' } // show the card's action menu (or the "can't pay" toast) exactly like a click would
+  | { kind: 'click' }
   | { kind: 'refuse'; why: string }
   | { kind: 'manual'; op: ManualOp; confirm?: { title: string; body: string } };
 
@@ -28,11 +20,9 @@ export interface DropInput {
   to: ZoneName;
   decision: Decision | null | undefined;
   readOnly: boolean;
-  /** The card's action menu is already open (it is highlighted 'selected'). */
   menuOpen: boolean;
 }
 
-/** A card that is cast from the command zone: a commander, or an Oathbreaker's signature spell (the only instants and sorceries there). */
 export const castFromCommand = (o: CardView): boolean => o.zone === 'command' && (o.isCommander || !!o.types?.some((t) => t === 'instant' || t === 'sorcery'));
 
 export function planDrop({ obj: o, to, decision: d, readOnly, menuOpen }: DropInput): DropPlan {

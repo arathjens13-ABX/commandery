@@ -1,16 +1,10 @@
-// Is the site up and can somebody play? Runs against the live site after every deploy (live.config.ts), and here with the other
-// browser tests against a server of its own, so a change to the site that would break the check shows up before it is merged.
-//
-// Real players may be on the live site. So: a guest named "SiteCheck" and no account, one practice table that nobody can join,
-// no chat, no queue. Two bots rather than one: with bots left to play on, leaving ends the game without a result, and it stays
-// out of the bot statistics.
 import { expect, test, type Page } from './base';
 import { confirmDialog, decision, mockArt, watchErrors } from './helpers';
 import { health, started } from './live';
 
 const live = !!process.env.LIVE_URL;
 
-/** Card pictures come from Scryfall: worth a remark when they are missing, but not a broken deploy. */
+/** Card pictures come from Scryfall */
 const ours = (errs: string[]) => errs.filter((e) => !/scryfall/i.test(e));
 
 test('the new version is running, with the real engine and cards', async ({ appServer }) => {
@@ -18,7 +12,6 @@ test('the new version is running, with the real engine and cards', async ({ appS
   if (process.env.EXPECT_COMMIT) expect(h.commit || 'an unknown version', 'The site still runs another version than the one just deployed').toBe(process.env.EXPECT_COMMIT);
   expect(h.engine, 'The server runs without the real rules engine').toBe('real');
   expect(h.cardFixture, 'The server runs without the full card list').toBe(false);
-  // games that were running are rebuilt first; the practice game below should not get in their way
   await expect.poll(async () => (h = await health(appServer)).restoring, { message: 'Saved games are still not back', timeout: 180_000, intervals: [3000] }).toBe(0);
 });
 
@@ -50,12 +43,11 @@ test('a visitor can start a game, play and leave', async ({ page }) => {
     await expect(decision(page), 'The game does not deal a hand').toContainText(/Keep this hand/, { timeout: 60_000 });
     await expect(page.locator('.hand-card').first(), 'The hand is empty').toBeVisible();
     await decision(page).getByRole('button', { name: /^Keep hand/ }).click();
-    // the game goes on: my turn, or a bot's
     await expect(decision(page), 'The game does not go on after keeping the hand').not.toContainText(/Keep this hand/);
     await expect(page.locator('.wt-turn-who'), 'The game does not start after keeping the hand').toContainText(/turn/i);
     if (live) await cardPictures(page);
   } catch (e) {
-    await leave(page).catch(() => {}); // what went wrong first is what counts; the server ends a game nobody is in after two minutes
+    await leave(page).catch(() => {});
     throw e;
   }
   await leave(page);
@@ -76,7 +68,6 @@ async function leave(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Leave table' }).first().click();
 }
 
-/** A visitor the other players can tell apart. */
 async function guest(page: Page): Promise<void> {
   if (!live) await mockArt(page);
   await page.addInitScript(() => { if (!localStorage.getItem('commandery.guestName')) localStorage.setItem('commandery.guestName', 'SiteCheck'); });

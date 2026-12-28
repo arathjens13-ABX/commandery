@@ -1,12 +1,8 @@
-// Board motion helpers: damage deltas, which permanents left, and played cards flying from hand to the stack
-// and from the stack to the battlefield. Cards leaving, rows gliding and taps are in BoardMotion.tsx.
-// Attack slide and block clash are CSS (see wartable.css "combat motion"). All of it is skipped when the player
-// turns animations off or the system asks for reduced motion.
+// Board motion helpers
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { GameView, ObjectId } from '@commandery/shared';
 import { useSettings } from '../lib/settings';
 
-/** Damage marked on each permanent since the previous view (positive numbers only). */
 export function damageDeltas(prev: GameView | null, next: GameView): Record<ObjectId, number> {
   const out: Record<ObjectId, number> = {};
   if (!prev || prev.gameId !== next.gameId) return out;
@@ -18,7 +14,6 @@ export function damageDeltas(prev: GameView | null, next: GameView): Record<Obje
   return out;
 }
 
-/** Permanents on the battlefield in `prev` that are gone in `next`. */
 export function leftBattlefield(prev: GameView | null, next: GameView): ObjectId[] {
   if (!prev || prev.gameId !== next.gameId) return [];
   return Object.values(prev.objects)
@@ -28,17 +23,14 @@ export function leftBattlefield(prev: GameView | null, next: GameView): ObjectId
 
 export function useMotionOn(): boolean {
   const on = useSettings((s) => s.animations);
-  const reduced = useReducedMotion(); // always asked for: switching animations in a running game must not change the order of hooks
+  const reduced = useReducedMotion();
   return on && !reduced;
 }
 
-/** This many turns in RUSH_MS is too fast to follow: bots that play on by themselves once every person is out. */
 const RUSH_TURNS = 3;
 const RUSH_MS = 3000;
-/** `turns`: when the last turns began, oldest first. */
 export const isRush = (turns: readonly number[], now: number): boolean => turns.length > RUSH_TURNS && now - turns[turns.length - 1 - RUSH_TURNS]! < RUSH_MS;
 
-/** Whole turns are flying by. Playing out every card and hit then shows nothing and can bring a browser to its knees, so the table only updates. */
 export function useRush(view: GameView): boolean {
   const seen = useRef<{ game: string; turn: number; turns: number[] } | null>(null);
   let s = seen.current;
@@ -50,7 +42,6 @@ export function useRush(view: GameView): boolean {
   return isRush(s.turns, performance.now());
 }
 
-/** The system's reduced-motion request (calm versions of effects that still need to be seen, like dice rolls). */
 export function useReducedMotion(): boolean {
   const [reduced, setReduced] = useState(() => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   useEffect(() => {
@@ -63,7 +54,6 @@ export function useReducedMotion(): boolean {
   return reduced;
 }
 
-/** Damage numbers to float over tiles, held for a moment after each view. */
 export function useDamageFloat(view: GameView, on: boolean): Record<ObjectId, number> {
   const prev = useRef<GameView | null>(null);
   const [st, setSt] = useState<Record<ObjectId, number>>({});
@@ -83,12 +73,10 @@ export function useDamageFloat(view: GameView, on: boolean): Record<ObjectId, nu
 type Rect = { x: number; y: number; w: number; h: number };
 
 // ------------------------------------------------------------------ card play motion ----
-/** Where a played card flies from and to. */
 export type FlightEnd = { kind: 'obj'; id: ObjectId } | { kind: 'stack'; id: ObjectId } | { kind: 'player'; id: string };
 export interface PlayMove {
   key: string;
   name: string;
-  /** Object to draw on the flying card (the new object, or the spell's card on the stack). */
   show?: ObjectId;
   from: FlightEnd;
   to: FlightEnd;
@@ -100,11 +88,6 @@ export interface PlayMotion {
 
 const EMPTY_MOTION: PlayMotion = { moves: [], entered: new Map() };
 
-/**
- * What was played between two views: spells cast onto the stack, permanents that resolved or were played
- * onto the battlefield, and cards drawn into my hand. Matching is by card id because a card gets a new
- * object id each time it changes zone.
- */
 export function playMotion(prev: GameView | null, next: GameView): PlayMotion {
   if (!prev || prev.gameId !== next.gameId || next.version <= prev.version) return EMPTY_MOTION;
   const moves: PlayMove[] = [];
@@ -112,7 +95,6 @@ export function playMotion(prev: GameView | null, next: GameView): PlayMotion {
   const prevStack = new Set(prev.stack.map((s) => s.id));
   const nextStack = new Set(next.stack.map((s) => s.id));
   const usedHand = new Set<ObjectId>();
-  // a card of `pid` that was in their hand before and is gone now, by card id
   const leftHand = (pid: string, cardId: string | undefined): ObjectId | undefined => {
     if (!cardId) return undefined;
     const before = prev.zones[pid]?.hand ?? [];
@@ -136,7 +118,6 @@ export function playMotion(prev: GameView | null, next: GameView): PlayMotion {
       to: { kind: 'stack', id: it.id },
     });
   }
-  // 2) permanents that arrived on the battlefield
   const resolved = prev.stack.filter((s) => s.kind === 'spell' && !nextStack.has(s.id));
   for (const p of next.players) {
     for (const id of next.zones[p.id]?.battlefield ?? []) {
@@ -159,17 +140,14 @@ export function playMotion(prev: GameView | null, next: GameView): PlayMotion {
       entered.set(id, 'drop');
     }
   }
-  // 3) cards that arrived in my hand
   if (next.you) {
     const before = new Set(prev.zones[next.you]?.hand ?? []);
     for (const id of next.zones[next.you]?.hand ?? []) if (!before.has(id)) entered.set(id, 'draw');
   }
-  // a board wipe or a big token batch should not turn into a blizzard
   if (entered.size > 24) for (const [id, k] of [...entered]) if (k === 'drop') entered.delete(id);
   return { moves: moves.slice(0, 6), entered };
 }
 
-/** Play motion for the current view, recomputed once per view. Empty when motion is off. */
 export function usePlayMotion(view: GameView, on: boolean): PlayMotion {
   const last = useRef<{ view: GameView | null; out: PlayMotion }>({ view: null, out: EMPTY_MOTION });
   if (last.current.view !== view) {
@@ -205,11 +183,7 @@ function rectOf(sel: string): Rect | null {
   return r.width ? { x: r.left, y: r.top, w: r.width, h: r.height } : null;
 }
 
-/**
- * Cards in flight: a played card travels from where it was (your hand, an opponent's seat, the stack)
- * to where it lands. Positions of the start points are remembered after every render, because the
- * card is already gone from there when the new view arrives.
- */
+/** Cards in flight */
 export function PlayFlights({ moves, render }: { moves: PlayMove[]; render(show: ObjectId | undefined, name: string): ReactNode }) {
   const mem = useRef<Map<string, Rect>>(new Map());
   const [flights, setFlights] = useState<Flight[]>([]);
@@ -221,7 +195,6 @@ export function PlayFlights({ moves, render }: { moves: PlayMove[]; render(show:
         const src = mem.current.get(fromKey) ?? (m.from.kind === 'player' ? rectOf(endSelector(m.from)) : null);
         const dst = rectOf(endSelector(m.to));
         if (!src || !dst) continue;
-        // land as a card shape even when the target is a wide stack row
         const w = m.to.kind === 'stack' ? Math.min(dst.w, 96) : dst.w;
         const h = m.to.kind === 'stack' ? w * 1.4 : dst.h;
         const x = dst.x + (dst.w - w) / 2;
@@ -234,7 +207,6 @@ export function PlayFlights({ moves, render }: { moves: PlayMove[]; render(show:
       }
     }
   }, [moves]);
-  // remember where everything is now, for the next view's flights
   useLayoutEffect(() => {
     const m = new Map<string, Rect>();
     for (const el of document.querySelectorAll<HTMLElement>('[data-id], [data-stack-id]')) {

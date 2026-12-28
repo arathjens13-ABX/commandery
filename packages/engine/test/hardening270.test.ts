@@ -1,4 +1,3 @@
-// Nightly "possibly does nothing" hints, hand-tested: the ones that turned out to be real.
 import { describe, it, expect } from 'vitest';
 import { Play } from './play.js';
 
@@ -23,7 +22,7 @@ describe('counts that came out as zero', () => {
   });
   it('Herald of the Forgotten returns permanents with cycling', () => {
     const g = new Play({ hand: ['Herald of the Forgotten'], graveyard: ['Krosan Tusker', 'Architects of Will'] });
-    // (Architects of Will asks for a player once it arrives)
+    // Architects of Will
     g.cast('Herald of the Forgotten', { targets: ['Krosan Tusker', 'Architects of Will', 'me'] });
     expect(mine(g)).toEqual(expect.arrayContaining(['Krosan Tusker', 'Architects of Will']));
   });

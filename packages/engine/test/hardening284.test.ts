@@ -1,4 +1,3 @@
-/** what one ability of a permanent remembers ("exiled with CARDNAME") is there for its next one */
 import { describe, expect, it } from 'vitest';
 import { Play } from './play.js';
 

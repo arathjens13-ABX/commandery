@@ -1,5 +1,3 @@
-// "Give a keyword" table tool: pick a keyword (or type one), choose until end of turn or for as long as the
-// permanent stays out, and give it or take it away. Opened from a permanent's right-click menu.
 import { useState } from 'react';
 import { create } from 'zustand';
 import { Modal } from '../components/Modal';
@@ -11,7 +9,6 @@ export interface KeywordChoice {
   remove: boolean;
 }
 
-/** Keywords offered as one-click chips, in the engine's spelling. */
 export const GRANTABLE_KEYWORDS = [
   'Flying', 'First Strike', 'Double Strike', 'Trample', 'Deathtouch', 'Lifelink', 'Vigilance', 'Haste', 'Menace', 'Reach',
   'Hexproof', 'Indestructible', 'Infect', 'Wither', 'Defender', 'Shroud', 'Fear', 'Intimidate', 'Skulk', 'Shadow', 'Unblockable',

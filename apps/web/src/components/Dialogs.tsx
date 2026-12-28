@@ -1,4 +1,3 @@
-// Promise-based prompt/confirm dialogs and a context-menu host.
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type TouchEvent } from 'react';
 import { create } from 'zustand';
 import { symbolWords } from '../lib/mana';
@@ -12,7 +11,6 @@ interface DialogReq {
   min?: number;
   max?: number;
   body?: string;
-  /** return an error message to block OK (inline validation) */
   validate?: (v: string) => string | null;
   resolve(v: string | null): void;
 }
@@ -104,7 +102,6 @@ export function closeMenu(): void {
   useMenu.setState({ at: null });
 }
 
-/** Right-click + long-press trigger props for any element. */
 export function contextTrigger(items: () => MenuItem[], title?: () => string | undefined) {
   let timer: ReturnType<typeof setTimeout> | null = null;
   let start: { x: number; y: number } | null = null;
@@ -157,7 +154,6 @@ export function MenuHost() {
       window.removeEventListener('resize', close);
     };
   }, [at]);
-  // its own size, before it is drawn: not squeezed by the edge it opens at, nor scaled by its opening animation
   useLayoutEffect(() => {
     if (!at || !ref.current) return;
     const { offsetWidth: w, offsetHeight: h } = ref.current;

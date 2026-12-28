@@ -1,6 +1,4 @@
-// Day and night (726) and daybound / nightbound (702.145). Daybound permanents are transforming double-faced cards whose back face is
-// nightbound: while it's night they show their nightbound face, while it's day their daybound face. If a daybound permanent is on the
-// battlefield while it's neither day nor night, it becomes day (726.2, checked with state-based actions here).
+// CR 702.145, 726.2
 import type { G } from './core.js';
 import type { GameObject } from './state.js';
 import { emit } from './events.js';
@@ -26,7 +24,6 @@ export function setDayNight(g: G, v: 'day' | 'night'): void {
   if (was) emit(g, { type: 'DayTimeChanges', extra: { to: v } });
 }
 
-/** Daybound/nightbound permanents show the face that matches day/night (they transform as it changes). Returns true if anything changed. */
 export function syncDayNight(g: G): boolean {
   let changed = false;
   const s = g.s;

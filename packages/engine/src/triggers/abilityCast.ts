@@ -1,6 +1,5 @@
 import { matchesFilter } from '../filters.js';
 import { trigFc } from './common.js';
-// "Whenever you activate an ability ..." (Mode$ AbilityCast): fired by cast.ts activateAbility when a non-mana ability goes on the stack.
 import type { ScriptAbility } from '@commandery/shared';
 import { registerTrigger } from '../registry.js';
 import { validCard, validPlayer } from './common.js';
@@ -8,8 +7,7 @@ import { parseCosts } from '../costs.js';
 import type { G } from '../core.js';
 import type { StackItem } from '../state.js';
 
-/** ValidSA$ for an activated ability: "Activated.Ninjutsu", "SpellAbility.!ManaAbility", "Activated.Loyalty+OppCtrl", ...
- *  `abCtrl` controls the ability; `viewer` is the controller of the card asking. Unknown properties never match. */
+/** ValidSA$ for an activated ability */
 export function saMatches(g: G, spec: string, ab: ScriptAbility, abCtrl: string, viewer: string, manaSpent = 0, paid?: { sacrificed?: boolean; countersRemoved?: number; kinds?: Record<string, number> }): boolean {
   const isMana = (ab.api === 'Mana' || ab.api === 'ManaReflected') && !ab.params.ValidTgts;
   return spec.split(',').some((alt) => {
@@ -32,13 +30,13 @@ export function saMatches(g: G, spec: string, ab: ScriptAbility, abCtrl: string,
         case 'Crew': v = ab.params.Crew === 'True'; break;
         case 'Outlast': case 'Embalm': case 'Eternalize': v = ab.params.OfKeyword === pr; break;
         case 'Boast': v = ab.params.Boast === 'True'; break;
-        // "an ability ... if sacrificing an artifact or creature was part of its cost" (Ashnod the Uncaring)
+        // Ashnod the Uncaring
         case 'ManaFromTreasure': v = (paid?.kinds?.Treasure ?? 0) > 0; break;
         case 'SacrificedToPay': v = !!paid?.sacrificed; break;
         case 'YouCtrl': v = abCtrl === viewer; break;
         case 'OppCtrl': v = g.opponents(viewer).includes(abCtrl); break;
         default: {
-          // "if you removed two or more loyalty counters to activate it" (Way of the Mind Sculptor)
+          // Way of the Mind Sculptor
           const rm = /^CountersRemovedToPayGE(\d+)$/.exec(pr);
           if (rm) { v = (paid?.countersRemoved ?? 0) >= +rm[1]; break; }
           const m = /^ManaSpent ?(GE|LE|EQ)(\d+)$/.exec(pr);
@@ -73,7 +71,7 @@ registerTrigger('AbilityCast', {
   },
 });
 
-// "Whenever ... causes a triggered ability to trigger" (Strict Proctor, Aboleth Spawn, Firebender Ascension, Historian's Boon)
+// Strict Proctor, Aboleth Spawn, Firebender Ascension, Historian's Boon
 registerTrigger('AbilityTriggered', {
   handledParams: ['ValidMode', 'ValidSource', 'ValidDestination', 'TriggeredOwnAbility', 'ValidSpellAbility'],
   events: ['AbilityTriggered'],

@@ -1,4 +1,3 @@
-// What the looks say about a fight, a spell or a trigger.
 import type { CardView } from '@commandery/shared';
 import { whyText, type FightResult } from '../scenes';
 import { bare } from '../stackGroups';

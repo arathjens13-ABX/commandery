@@ -3,7 +3,6 @@ import { consoleLogger } from './util.js';
 import { runtime } from './http.js';
 import { backupDatabase, startBackups } from './backup.js';
 
-/** Hub internals main.ts needs for the restart notice (kept structural so hub.ts stays untouched). */
 type NoticeTarget = { clients?: Set<{ send(m: unknown): void }> };
 
 async function main(): Promise<void> {
@@ -25,7 +24,6 @@ async function main(): Promise<void> {
     runtime.draining = true;
     consoleLogger.info(`${sig} received: draining (notify players, save game inputs, close)`);
     stopBackups();
-    // Hard stop well inside typical orchestrator kill timeouts (Fly 5 s default; deploy/fly sets 30 s).
     const t = setTimeout(() => process.exit(1), cfg.shutdownNoticeMs + 10_000);
     t.unref();
     try {
@@ -34,7 +32,6 @@ async function main(): Promise<void> {
       for (const c of (srv.hub as unknown as NoticeTarget).clients ?? []) c.send(msg);
     } catch (e) { consoleLogger.warn('restart notice failed', e); }
     setTimeout(async () => {
-      // A final snapshot on every stop means each deploy/restart leaves a pre-upgrade backup behind.
       if (cfg.dbPath !== ':memory:' && cfg.backupEveryMs > 0) {
         try {
           const r = await backupDatabase(srv.db.raw, cfg.backupDir, cfg.backupKeep, new Date(), true);

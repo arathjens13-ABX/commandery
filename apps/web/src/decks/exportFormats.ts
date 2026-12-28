@@ -1,4 +1,3 @@
-// Deck export in three flavours. Pure: callers pass a card lookup and optional categories.
 import { normalizeName, zoneHeader, type ClientCard, type DeckList } from '@commandery/shared';
 import { autoCategory } from './analysis';
 
@@ -11,11 +10,8 @@ export const EXPORT_STYLES: { id: ExportStyle; label: string; help: string }[] =
 
 export interface ExportOptions {
   style: ExportStyle;
-  /** set code + collector number (Moxfield / Archidekt styles; ignored for plain) */
   setCodes?: boolean;
-  /** categories as `[Cat]` tags (Archidekt) or `// Cat` groups (plain / Moxfield) */
   categories?: boolean;
-  /** extra category map (normalized name -> category), e.g. from import; else derived from the card text */
   categoryMap?: Record<string, string>;
   companion?: string;
 }

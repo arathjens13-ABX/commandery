@@ -1,4 +1,3 @@
-// Pure card search index (runs inside a Web Worker in the browser, in-process in tests/fallback).
 import { bannedAsCommander, canBeSignature, canLead, legalityIn, normalizeName, type ClientCard, type Color, type FormatId, type SupportLevel } from '@commandery/shared';
 
 export type ColorMode = 'within' | 'includes' | 'exact';
@@ -13,12 +12,9 @@ export interface SearchQuery {
   cmcMin: number | null;
   cmcMax: number | null;
   rarity: string[];
-  /** Whose banlist `legalOnly`, `commanderOnly`, is:legal and is:commander go by. */
   format: FormatId;
   legalOnly: boolean;
-  /** Only cards that can lead a deck of the format. */
   commanderOnly: boolean;
-  /** Only cards that can be a signature spell. */
   signatureOnly?: boolean;
   gameChanger: boolean;
   support: SupportLevel | '';
@@ -52,9 +48,7 @@ export interface SearchResult {
   total: number;
   cards: ClientCard[];
   offset: number;
-  /** Visible notes about the query, e.g. 'Unknown filter "x:", ignored'. */
   hints?: string[];
-  /** "Did you mean" card names when a plain name search found nothing. */
   suggestions?: string[];
 }
 
@@ -77,25 +71,10 @@ export interface Entry {
   tou: number;
 }
 
-/** Folding used for every search haystack and needle: accents, curly quotes, Æ -> ae, "A / B" -> "a // b", lowercase. */
 export const fold = normalizeName;
 
 // ----------------------------------------------------------------- syntax ----
-//
-// A Scryfall-style subset:
-//   plain words / "quoted phrases"   name (also oracle and type) substring
-//   n:/name:  o:/oracle:  t:/type:   substring (o: and n: also accept /regex/)
-//   c:/color:  id:/identity:/ci:     colors; letters wubrgc, words (white..), guilds/shards/wedges (azorius, esper, ...), m = multicolor
-//                                    operators : = >= <= > < != ; for c: ":" means ">=" (contains), for id: ":" means "<=" (fits in)
-//   mv/cmc/manavalue                 numeric: = : < > <= >= !=
-//   pow/power, tou/toughness         numeric on the front face ("*" never matches)
-//   r:/rarity:                       common uncommon rare mythic (also r>=rare)
-//   is:                              commander, gamechanger, legendary, legal, partner, partnerwith, background, choosebackground, friendsforever, doctor,
-//                                    doctorscompanion, full, partial, manual
-//   set:/s:/e:                       the card's primary printing set code
-//   !"Sol Ring"                      exact name
-//   -x, -(...)                       negation;  a OR b, (a b) OR c   grouping (AND is implicit; OR binds looser)
-// Unknown filters produce a visible hint and are ignored.
+// A Scryfall-style subset: Sol Ring
 
 type Cmp = ':' | '=' | '<' | '>' | '<=' | '>=' | '!=';
 type TextField = 'any' | 'name' | 'oracle' | 'type';
@@ -138,7 +117,6 @@ function parseColorValue(v: string): { mask: number; special?: 'colorless' | 'mu
   return { mask: colorMask(s.toUpperCase().replace(/C/g, '').split('')) };
 }
 
-/** Parse a query string to an expression tree plus hints. Never throws. */
 export function parseQuery(text: string): { node: Node; hints: string[] } {
   const hints: string[] = [];
   type Tok = { t: '(' | ')' | 'or' } | { t: 'atom'; neg: boolean; atom: Atom } | { t: 'neg(' };
@@ -242,7 +220,6 @@ export function parseQuery(text: string): { node: Node; hints: string[] } {
     const fv = fold(v);
     if (fv) toks.push({ t: 'atom', neg, atom: { k: 'text', field: 'any', value: fv } });
   }
-  // recursive descent: or > and > unary
   let p = 0;
   const parseOr = (): Node => {
     const kids: Node[] = [parseAnd()];
@@ -278,7 +255,6 @@ interface Term {
   neg: boolean;
 }
 
-/** Flat view of the top-level text terms (kept for callers/tests that only need simple "t:x -o:y word" queries). */
 export function parseTerms(text: string): Term[] {
   const { node } = parseQuery(text);
   const kids = node.t === 'and' ? node.kids : [node];
@@ -398,7 +374,6 @@ export function cardMatches(e: Entry, q: SearchQuery, node: Node, qMask: number)
 
 // ------------------------------------------------------------------ fuzzy ----
 
-/** Levenshtein distance, giving up (returns max+1) once it must exceed `max`. */
 export function editDistance(a: string, b: string, max: number): number {
   if (Math.abs(a.length - b.length) > max) return max + 1;
   let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
@@ -461,7 +436,6 @@ export class CardIndex {
     return this.byName.get(k) ?? this.byName.get(k.split(' // ')[0]!);
   }
 
-  /** "Did you mean": up to `limit` card names closest to `text` (prefix/substring hits, then bounded edit distance). */
   suggest(text: string, limit = 3, legalOnly = true, format: FormatId = 'commander'): string[] {
     const orig = fold(text);
     const q = fold(text.replace(/\s*[\(\[{].*$/, '').replace(/\s+x\d*$/i, '') || text);
@@ -480,7 +454,6 @@ export class CardIndex {
         const parts = full.split(' // ');
         if (parts.length > 1) for (const part of parts) d = Math.min(d, editDistance(q, part, max));
         if (d > max) {
-          // multi-word: compare against the same number of leading words of the name (prefix typos)
           const w = full.split(' ').slice(0, q.split(' ').length).join(' ');
           d = Math.min(d, editDistance(q, w, max) + 0.5);
         }
@@ -518,7 +491,6 @@ export class CardIndex {
     const nameCmp = (a: Entry, b: Entry) => (a.card.name < b.card.name ? -1 : a.card.name > b.card.name ? 1 : 0);
     hits.sort((a, b) => {
       let r = 0;
-      // cards you cannot play (jokes, digital only) go after the ones you can, unless another order was asked for
       if (q.sort === 'relevance') r = Number(b.legal) - Number(a.legal);
       if (r) return r;
       if (sort === 'relevance') r = b.score - a.score || a.e.card.name.length - b.e.card.name.length || nameCmp(a.e, b.e);
@@ -527,7 +499,6 @@ export class CardIndex {
       else if (sort === 'newest') {
         const da = a.e.card.releaseDate ?? '';
         const db = b.e.card.releaseDate ?? '';
-        // default (desc=false) = newest first
         r = (da < db ? 1 : da > db ? -1 : 0) * (q.desc ? -1 : 1) || nameCmp(a.e, b.e);
       }
       return r;

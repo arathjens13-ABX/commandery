@@ -1,5 +1,4 @@
-// Value expression evaluator: ints, X, SVar refs, `Count$...`, `Targeted$CardPower`, ..., with `/Plus.N` style math suffixes.
-// Evaluators are registered with registerValue('Count$Valid', fn). Unknown expression => throws UnsupportedValue.
+// Value expression evaluator
 import { stepMatches } from './phases.js';
 import type { GameObject } from './state.js';
 import type { G } from './core.js';
@@ -15,13 +14,11 @@ import { staticAmount } from './statics.js';
 import { isCreatureType } from './creatureTypes.js';
 
 const BOOL_VALUES = new Set<string>();
-/** A yes/no Count$ (Kicked, Morbid, ...): `Count$Name` = 1/0 and `Count$Name.A.B` = A if true else B. */
 export function registerBoolValue(name: string, pred: (ctx: Ctx, arg: string) => boolean): void {
   BOOL_VALUES.add(name);
   registerValue(name, (ctx, arg) => (pred(ctx, arg) ? 1 : 0));
 }
 interface Found { fn: ValueFn; arg: string; bool: boolean; extra: string; pred?: never }
-/** Lookup `Ns$Key` (key may be dotted: `CardCounters.P1P1`, `Kicked.1.0`): exact, then longest dotted prefix, then wildcard. */
 function findValue(ns: string, key: string, spaceArg: string): Found | undefined {
   const exact = getValue(`${ns}$${key}`);
   if (exact) return { fn: exact, arg: spaceArg, bool: false, extra: '' };
@@ -46,12 +43,11 @@ function evalBool(ctx: Ctx, f: Found, spaceArg: string): number | string {
 }
 
 import type { ValueFn } from './registry.js';
-/** X paid: the resolving spell's / activated ability's own X; anything else on a permanent (its triggers, its statics, targets
- *  being chosen for a trigger) reads the X paid to cast it (107.3m). */
+/** CR 107.3m */
 function xPaidOf(ctx: Ctx): number {
   const k = ctx.item?.kind;
   if (k === 'spell' || k === 'activated' || ctx.x) return ctx.x ?? 0;
-  // "Whenever you cast a spell with {X} ... put X counters" (Zaxara): the X of the spell that triggered it
+  // Zaxara, the Exemplary
   if (ctx.event?.type === 'SpellCast' && typeof ctx.event.extra?.x === 'number') return ctx.event.extra.x;
   return ctx.source?.cast?.x ?? 0;
 }
@@ -83,24 +79,20 @@ function safeName(g: G, o: GameObject): string {
   }
 }
 
-/** Evaluate an expression to a number (strings only for names/types in some Count$ results). */
 export function evalValue(ctx: Ctx, expr: string | number | undefined, depth = 0): number | string {
   if (expr === undefined) return 0;
   if (typeof expr === 'number') return expr;
   let e = expr.trim();
   if (e === '') return 0;
-  // "+Spawner>TriggerCount$LifeAmount" (Hurska Sweet-Tooth): a leading plus changes nothing
+  // Hurska Sweet-Tooth
   if (/^\+[A-Z]/.test(e)) e = e.slice(1);
   if (depth > 12) throw new UnsupportedValue(`${expr} (too deep)`);
   if (/^[+-]?\d+$/.test(e)) return parseInt(e, 10);
-  // math suffix chain: "<base>/Plus.1/Times.2"
   const parts = splitTop(e, '/');
   if (parts.length > 1 && !/^Count\$.*\bValid\w* [^/]*$/.test(parts[0]) === false) {
-    // fall through; handled below
   }
   let base = parts[0];
   const ops = parts.slice(1);
-  // Some Count$ args legitimately contain '/', e.g. "Count$ValidGraveyard Card.YouOwn/Plus.1": only suffixes of the form Name.Arg or bare names are math.
   const mathOps: string[] = [];
   for (const p of ops) {
     if (/^(Plus|Minus|Times|NMinus|DivideEvenlyDown|DivideEvenlyUp|LimitMax|LimitMin|Half(Up|Down)|Third(Up|Down)|Twice|Negative|Thrice|Abs|Mod|Div)(\.|$)/.test(p)) mathOps.push(p);
@@ -162,29 +154,24 @@ function evalBase(ctx: Ctx, base: string, depth: number): number | string {
     if (!ctx.strict) return 0;
     throw new UnsupportedValue(b);
   }
-  // signed SVar reference: Pump's "NumAtt$ +X" / "NumDef$ -X"
   if (/^[+-][A-Za-z_]\w*$/.test(b)) {
     const v = evalBase(ctx, b.slice(1), depth + 1);
     const n = typeof v === 'number' ? v : parseInt(String(v), 10) || 0;
     return b[0] === '-' ? -n : n;
   }
-  // life lost by the LoseLife earlier in this chain (overrides the script's "Number$0" placeholder)
   if (b === 'AFLifeLost' && ctx.scratch.AFLifeLost !== undefined) return Number(ctx.scratch.AFLifeLost) || 0;
   // SVar reference
   const sv = ctx.svars[b];
   if (sv !== undefined) {
-    // SVar X may be "Count$xPaid"
     return evalValue(ctx, sv, depth + 1);
   }
   if (b === 'X' || b === 'xPaid') return xPaidOf(ctx);
-  // "cmcEQChosen": the number chosen for the source (ChooseNumber, Effect SetChosenNumber$)
   if (b === 'Chosen' || b === 'ChosenNumber') return ctx.source?.chosen.number ?? 0;
   if (/^[A-Za-z_]\w*$/.test(b) && ctx.item?.paid && b in ctx.item.paid) return Number(ctx.item.paid[b]);
   if (!ctx.strict) return 0;
   throw new UnsupportedValue(b);
 }
 
-/** Check whether an expression is evaluable (support analysis). Returns the unsupported key or null. */
 export function unsupportedValueKey(expr: string, svars: Record<string, string>, seen = new Set<string>()): string | null {
   const e = expr.trim();
   if (/^[+-]?\d+$/.test(e) || e === 'X' && !svars.X || e === 'xPaid') return null;
@@ -220,9 +207,6 @@ export function unsupportedValueKey(expr: string, svars: Record<string, string>,
   return `value:${base}`;
 }
 
-// ------------------------------------------------------------------------------------------------------------------
-// Conditions (statics, triggers, abilities)
-// ------------------------------------------------------------------------------------------------------------------
 function compare(op: string, l: number, r: number): boolean {
   switch (op) {
     case 'GE': return l >= r;
@@ -234,23 +218,19 @@ function compare(op: string, l: number, r: number): boolean {
   }
   return false;
 }
-/** "GE3" / "LEX" -> evaluates RHS as value. */
 export function compareStr(ctx: Ctx, lhs: number, spec: string): boolean {
   const m = /^(GE|LE|EQ|NE|GT|LT)(.+)$/.exec(spec.trim());
   if (!m) return false;
   return compare(m[1], lhs, evalNum(ctx, m[2]));
 }
 
-/** Evaluate the generic condition params of a script line. prefix '' for statics/triggers, 'Condition' for abilities. */
 const COLOR_SYM: Record<string, Color | 'C'> = { White: 'W', Blue: 'U', Black: 'B', Red: 'R', Green: 'G', Colorless: 'C' };
-/** All the mana spent, or only what came from one kind of source ("Treasure", "Snow"). */
 function manaSpentFrom(item: { total: number; kinds?: Record<string, number> } | undefined, cast: { manaSpent: number; kinds?: Record<string, number> } | undefined, arg?: string): number {
   const kind = (arg ?? '').trim();
   if (!kind) return item?.total ?? cast?.manaSpent ?? 0;
   return (item ? item.kinds : cast?.kinds)?.[kind] ?? 0;
 }
 
-/** Mana of one colour spent to cast the spell being resolved, or the permanent it became (colourless = the rest). */
 export function manaOfColor(ctx: Ctx, sym: Color | 'C'): number {
   const spell = ctx.item?.manaSpent ? { total: ctx.item.manaSpent.total, byColor: ctx.item.manaSpent.byColor } : ctx.source?.cast ? { total: ctx.source.cast.manaSpent, byColor: ctx.source.cast.byColor } : undefined;
   if (!spell) return 0;
@@ -258,7 +238,6 @@ export function manaOfColor(ctx: Ctx, sym: Color | 'C'): number {
   return spell.byColor?.[sym] ?? 0;
 }
 export const revolted = (g: Ctx['g'], player: PlayerId): boolean => g.s.turnInfo.entered.some((e) => e.from === 'battlefield' && e.controller === player);
-/** "ConditionManaSpent$ W U": every listed symbol (with repeats) was spent */
 function manaWasSpent(ctx: Ctx, list: string): boolean {
   const need: Record<string, number> = {};
   for (const s of list.trim().split(/\s+/)) need[s] = (need[s] ?? 0) + 1;
@@ -274,37 +253,35 @@ export function conditionOk(ctx: Ctx, p: Record<string, string>, prefix = ''): b
   if (p.ConditionManaSpent && !manaWasSpent(ctx, p.ConditionManaSpent)) return false;
   if (p.ConditionManaNotSpent && manaWasSpent(ctx, p.ConditionManaNotSpent)) return false;
   if (p.Adamant && !Object.values(COLOR_SYM).some((s) => (p.Adamant === 'Any' ? s !== 'C' : s === COLOR_SYM[p.Adamant]) && manaOfColor(ctx, s) >= 3)) return false;
-  // "STATION 6+": the Spacecraft has at least that many charge counters (702.184)
+  // CR 702.184
   if (prefix === '' && p.Station !== undefined) {
     const src = ctx.source && g.obj(ctx.source.id);
     if (!src || (src.counters.CHARGE ?? 0) < (parseInt(p.Station, 10) || 0)) return false;
   }
-  // "as long as the top card of your library is a creature card" (Mul Daya Channelers, Vampire Nocturnus); the top is the end of the list
+  // Mul Daya Channelers, Vampire Nocturnus
   if (prefix === '' && p.TopCardOfLibraryIs !== undefined) {
     const id = g.s.lists[you].library.at(-1);
     const top = id ? g.obj(id) : undefined;
     if (!top || !matchesFilter(filterCtxFor(g, you, ctx.source), p.TopCardOfLibraryIs, top)) return false;
   }
-  // "ConditionOptionalPaid$ True/False": was the spell's optional additional cost paid (OptionalCost statics)
   if (prefix !== '' && p.ConditionOptionalPaid !== undefined && optionalPaid(ctx) !== (p.ConditionOptionalPaid === 'True')) return false;
-  // "that player: if it's an opponent's turn" (Fevered Visions)
+  // Fevered Visions
   if (prefix !== '' && p.ConditionOpponentTurn === 'True' && !g.opponents(you).includes(g.s.activePlayer)) return false;
-  // "if it's your turn" / "if you cast this spell during your main phase" (Addendum)
   if (prefix !== '' && p.ConditionPlayerTurn !== undefined && (g.s.activePlayer === you) !== (p.ConditionPlayerTurn === 'True')) return false;
   if (prefix !== '' && p.ConditionPhases && !stepMatches(p.ConditionPhases, g.s.step)) return false;
-  // "create a token of the chosen color" (Sarpadian Empires)
+  // Sarpadian Empires, Vol. VII
   if (prefix !== '' && p.ConditionChosenColor && (ctx.source ?? ctx.sourceLki?.obj)?.chosen.color !== COLOR_LETTER[p.ConditionChosenColor.toLowerCase()]) return false;
-  // "unless either one is a color the other isn't" (Dead Ringers)
+  // Dead Ringers
   if (prefix !== '' && p.ConditionNoDifferentColors) {
     const sets = resolveDefined(ctx, p.ConditionNoDifferentColors).objects.map((o) => [...chars(g, o).colors].sort().join(''));
     if (new Set(sets).size > 1) return false;
   }
-  // "if this ability has been activated four or more times this turn" (Dragon Whelp)
+  // Dragon Whelp
   if (prefix !== '' && p.ConditionActivationLimit && ctx.item && !compareStr(ctx, g.s.abilityUses[resolvedKey(g.s.turn, ctx.item.sourceId, ctx.item.trigger?.raw || ctx.item.ability.raw)] ?? 0, p.ConditionActivationLimit)) return false;
   const cond = p.Condition;
   if (cond) {
     switch (cond) {
-      case 'Evolve': break; // sizes are compared when it triggers (events.ts)
+      case 'Evolve': break;
       case 'PlayerTurn': if (g.s.activePlayer !== you) return false; break;
       case 'NotPlayerTurn': if (g.s.activePlayer === you) return false; break;
       case 'Threshold': if (g.s.lists[you].graveyard.length < 7) return false; break;
@@ -333,15 +310,13 @@ export function conditionOk(ctx: Ctx, p: Record<string, string>, prefix = ''): b
       case 'Night': if (g.s.dayNight !== 'night') return false; break;
       case 'Day': if (g.s.dayNight !== 'day') return false; break;
       case 'Solved': if (!ctx.source?.special?.solved) return false; break;
-      default: return false; // unknown condition -> not satisfied (support analysis reports it)
+      default: return false;
     }
   }
-  // "If you have less life than an opponent" (ConditionLifeTotal$ You | ConditionLifeAmount$ LTX)
   if (prefix !== '' && p.ConditionLifeTotal && p.ConditionLifeAmount) {
     const who = p.ConditionLifeTotal === 'You' ? [you] : resolveDefined(ctx, p.ConditionLifeTotal).players;
     if (!who.length || !who.every((pl) => compareStr(ctx, g.player(pl).life, p.ConditionLifeAmount))) return false;
   }
-  // "ConditionPlayerDefined$ Remembered | ConditionPlayerContains$ You": was it you (e.g. the voter / chooser)
   if (prefix !== '' && p.ConditionPlayerDefined && p.ConditionPlayerContains) {
     const have = resolveDefined(ctx, p.ConditionPlayerDefined).players;
     const want = p.ConditionPlayerContains === 'You' ? [you] : resolveDefined(ctx, p.ConditionPlayerContains).players;
@@ -349,23 +324,20 @@ export function conditionOk(ctx: Ctx, p: Record<string, string>, prefix = ''): b
   }
   const chk = p[prefix + 'CheckSVar'] ?? p[prefix === '' ? 'CheckSVar' : 'ConditionCheckSVar'];
   const cmp = p[prefix + 'SVarCompare'] ?? p[prefix === '' ? 'SVarCompare' : 'ConditionSVarCompare'];
-  // CheckSVar$ with no SVarCompare$ means "GE1" (Forge's default): "Activate only if you created a token this turn"
+  // Forge, Neverwinter Charlatan
   if (chk) {
-    // with the implied GE1, a value the engine can't compute yet keeps the old lenient behaviour instead of crashing
     let v: number | undefined;
     try { v = evalNum(ctx, chk); } catch (e) { if (cmp || !(e instanceof UnsupportedValue)) throw e; }
-    // "if X is 1 or if X is 4 or more" (Multiple Choice): OrOtherConditionSVarCompare$ is a second way to pass
+    // Multiple Choice
     const or = p['OrOther' + prefix + 'SVarCompare'] ?? (prefix === '' ? undefined : p.OrOtherConditionSVarCompare);
     if (v !== undefined && !compareStr(ctx, v, cmp ?? 'GE1') && !(or && compareStr(ctx, v, or))) return false;
   }
-  // a second check (Blood Baron: "as long as you have 30 or more life and an opponent has 10 or less": CheckSecondSVar$)
   if (prefix === '' && p.CheckSecondSVar && !compareStr(ctx, evalNum(ctx, p.CheckSecondSVar), p.SecondSVarCompare ?? 'GE1')) return false;
   if (prefix === '' && p.CheckThirdSVar && !compareStr(ctx, evalNum(ctx, p.CheckThirdSVar), p.ThirdSVarCompare ?? 'GE1')) return false;
-  // "ConditionNotPresent$ Card.Self+escaped" (Uro): the same check, wanting none
+  // Uro, Titan of Nature's Wrath
   if (prefix !== '' && p.ConditionNotPresent && !p.ConditionPresent) {
     if (!conditionOk(ctx, { ...p, ConditionNotPresent: '', ConditionPresent: p.ConditionNotPresent, ConditionCompare: 'EQ0' }, prefix)) return false;
   }
-  // a second "is present" check on the same line ("the target has flying and CARDNAME doesn't": ConditionPresent2$)
   const second = p[prefix === '' ? 'IsPresent2' : 'ConditionPresent2'];
   if (second && !conditionOk(ctx, { ConditionPresent: second, ConditionCompare: p[prefix === '' ? 'PresentCompare2' : 'ConditionCompare2'] ?? 'GE1' }, 'Condition')) return false;
   const pres = p[prefix === '' ? 'IsPresent' : 'ConditionPresent'];
@@ -375,20 +347,17 @@ export function conditionOk(ctx: Ctx, p: Record<string, string>, prefix = ''): b
     const pp = p[prefix === '' ? 'PresentPlayer' : 'ConditionPlayer'];
     const fc = filterCtxFor(g, ctx.controller, ctx.source ?? ctx.sourceLki?.obj, ctx.svars); fc.event = ctx.event;
     fc.remembered = ctx.remembered;
-    // "another card sharing a name with the imprinted one" (Hint of Insanity)
+    // Hint of Insanity
     fc.imprinted = ctx.imprinted;
-    // "Creature.targetedBy+withHaste" (Super-Adaptoid): the check looks at what the ability targeted
+    // Super-Adaptoid
     fc.targets = ctx.targets;
     fc.allTargets = ctx.allTargets;
     let cands: GameObject[];
-    // "ConditionDefined$ Self | ConditionPresent$ Creature.powerGE7": the filter is applied to the defined objects only (not to every
-    // permanent in the zone). Ignoring it made "if NICKNAME has power 7 or greater" true whenever anything had power 7.
     const defd = prefix === '' ? undefined : p['ConditionDefined'];
     if (defd !== undefined) cands = resolveDefined(ctx, defd).objects;
     else if (zone === 'battlefield') cands = g.inZone('battlefield');
     else if (zone === 'stack') {
       cands = g.s.stack.filter((i) => i.kind === 'spell').map((i) => g.s.objects[i.id]).filter(Boolean);
-      // the resolving spell itself is already off the stack list but still in the stack zone ("ConditionPresent$ Card.Self+kicked")
       const me = ctx.source && g.s.objects[ctx.source.id];
       if (me && me.zone === 'stack' && !cands.includes(me)) cands.push(me);
     }
@@ -425,7 +394,6 @@ function countZone(zone: GameObject['zone'] | 'any' | GameObject['zone'][]): (ct
     fc.targets = ctx.targets;
     fc.imprinted = ctx.imprinted;
     fc.event = ctx.event;
-    // "Count$Valid Creature.YouCtrl$GreatestCardPower": an aggregate over the matching objects
     const dl = arg.lastIndexOf('$');
     const agg = dl > 0 && /^[A-Za-z]+(\.[A-Za-z0-9_]+)?$/.test(arg.slice(dl + 1)) ? arg.slice(dl + 1) : '';
     const filt = agg ? arg.slice(0, dl) : arg;
@@ -444,7 +412,7 @@ function countZone(zone: GameObject['zone'] | 'any' | GameObject['zone'][]): (ct
       case 'CardToughness': return cs.reduce((a, c) => a + (c.toughness ?? 0), 0);
       case 'CardManaCost': return cs.reduce((a, c) => a + c.cmc, 0);
       case 'DifferentCardNames': return new Set(cs.map((c) => c.name)).size;
-      // "each different color pair among permanents you control that are exactly two colors" (Niv-Mizzet, Guildpact)
+      // Niv-Mizzet, Guildpact
       case 'DifferentColorPair': return new Set(cs.filter((c) => c.colors.length === 2).map((c) => [...c.colors].sort().join(''))).size;
       case 'DifferentCardPower': return new Set(cs.map((c) => c.power ?? 0)).size;
       case 'DifferentCardManaCost': return new Set(cs.map((c) => c.cmc)).size;
@@ -481,21 +449,19 @@ function chInfo(ctx: Ctx, o: GameObject | undefined, what: string): number {
 
 export function registerCoreValues(): void {
   const rv = registerValue;
-  // "PlayerCountPlayers$HighestValidGraveyard,Library,Exile Card.IsRemembered+YouOwn" (Windfall): the greatest count over the players, "You" being each player in turn
+  // Windfall
   rv('PlayerCountPlayers$HighestValidGraveyard,Library,Exile', (ctx, arg) => highestOverPlayers(ctx, arg, ['graveyard', 'library', 'exile']));
   rv('PlayerCountPlayers$HighestValidGraveyard,Library', (ctx, arg) => highestOverPlayers(ctx, arg, ['graveyard', 'library']));
-  // damage tallies (Drain Life, Corrupt, Impact Resonance): per-source totals dealt this turn
+  // Drain Life, Corrupt, Impact Resonance
   rv('Count$TotalDamageDoneByThisTurn', (ctx) => (ctx.source ? ctx.g.s.turnInfo.tally?.[`dmgby:${ctx.source.id}`] ?? 0 : 0));
   rv('Count$SingleMaxDamageThisTurn', (ctx) => Math.max(0, ...Object.entries(ctx.g.s.turnInfo.tally ?? {}).filter(([k]) => k.startsWith('dmgby:')).map(([, v]) => v)));
   rv('CardTriggeredTarget$ExcessDamageReceivedThisTurn', (ctx) => { const t = ctx.event?.target; return t?.kind === 'object' ? ctx.g.s.turnInfo.tally?.[`excessamt:${t.id}`] ?? 0 : 0; });
   rv('TargetedPlayer$DamageThisTurn', (ctx) => { const t = ctx.targets.find((x) => x.kind === 'player'); return t ? ctx.g.s.turnInfo.damageDealtToPlayers[t.id as never] ?? 0 : 0; });
   rv('Count$Valid', countZone('battlefield'));
   rv('Count$ValidBattlefield', countZone('battlefield'));
-  // as countZone('battlefield'): the engine resolves these while the objects are still there
   rv('Count$LastStateBattlefieldWithFallback', countZone('battlefield'));
   rv('Count$TopOfLibraryCMC', (ctx) => { const lib = ctx.g.s.lists[ctx.controller].library; const o = lib.length ? ctx.g.s.objects[lib[lib.length - 1]] : undefined; return o ? chars(ctx.g, o).cmc : 0; });
   rv('Count$EnchantedControllerCreatures', (ctx) => { const host = ctx.source?.attachedTo ? ctx.g.s.objects[ctx.source.attachedTo] : undefined; return host ? ctx.g.battlefieldOf(host.controller).filter((o) => chars(ctx.g, o).types.includes('creature')).length : 0; });
-  // chroma: mana symbols of that color among mana costs of permanents you control
   rv('Count$Chroma', (ctx, arg) => { const col = ({ white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' } as Record<string, string>)[(arg ?? '').replace(/^\./, '').toLowerCase()]; return col ? ctx.g.battlefieldOf(ctx.controller).reduce((n, o) => n + [...(chars(ctx.g, o).manaCost ?? '').matchAll(/\{([^}]+)\}/g)].filter((m) => m[1].includes(col)).length, 0) : 0; });
   registerBoolValue('Count$Landfall', (ctx) => ctx.g.s.turnInfo.entered.some((e) => e.to === 'battlefield' && e.controller === ctx.controller && e.types.includes('land')));
   rv('Count$ValidGraveyard', countZone('graveyard'));
@@ -509,7 +475,6 @@ export function registerCoreValues(): void {
   rv('Count$ValidGraveyard,Battlefield', countZone(['battlefield', 'graveyard']));
   rv('Count$ValidGraveyard,Exile', countZone(['graveyard', 'exile']));
   rv('Count$ValidExile,Graveyard', countZone(['exile', 'graveyard']));
-  // "Count$LeftGraveyardThisTurn Card.YouOwn": cards that left a graveyard this turn (matched as they were)
   rv('Count$LeftGraveyardThisTurn', (ctx, arg) => {
     const fc = filterCtxFor(ctx.g, ctx.controller, ctx.source, ctx.svars); fc.event = ctx.event;
     const spec = arg.trim() || 'Card';
@@ -531,7 +496,7 @@ export function registerCoreValues(): void {
   rv('Count$ValidExile', countZone('exile'));
   rv('Count$ValidAll', countZone('any'));
   rv('Count$ValidStack', countZone('stack'));
-  // a permanent's triggered ability ("When this enters, draw X cards") reads the X paid to cast it (107.3m)
+  // CR 107.3m
   rv('Count$xPaid', (ctx) => xPaidOf(ctx));
   // dungeons (309.7) and the initiative (725)
   rv('DungeonsCompleted$Amount', (ctx) => (ctx.g.player(ctx.controller).dungeonsCompleted ?? []).length);
@@ -539,7 +504,7 @@ export function registerCoreValues(): void {
   registerBoolValue('Count$Initiative', (ctx) => ctx.g.s.initiative === ctx.controller);
   registerBoolValue('Count$Blessing', (ctx) => !!ctx.g.player(ctx.controller).cityBlessing);
   registerBoolValue('Count$Night', (ctx) => ctx.g.s.dayNight === 'night');
-  // Urza's Mine / Power-Plant / Tower: "if you control an Urza's Power-Plant and an Urza's Tower" (the other two Urza lands)
+  // Urza's Mine, Urza's Tower
   registerBoolValue('Count$UrzaLands', (ctx) => {
     const g = ctx.g, me = ctx.source;
     const URZA = ['Mine', 'Power-Plant', 'Tower'];
@@ -548,15 +513,14 @@ export function registerCoreValues(): void {
     return URZA.filter((t) => !mine.includes(t)).every((t) => names.has(t));
   });
   registerBoolValue('Count$Day', (ctx) => ctx.g.s.dayNight === 'day');
-  // Storm: spells cast before the triggering one this turn
+  // Storm
   rv('Count$PermanentsToGraveyardThisTurn', (ctx) => ctx.g.s.turnInfo.tally?.bf2gy ?? 0);
   rv('Count$KWStormBefore', (ctx) => Number((ctx.event?.extra as { stormBefore?: number } | undefined)?.stormBefore ?? 0));
   rv('Count$YourLifeTotal', (ctx) => ctx.g.player(ctx.controller).life);
   rv('Count$OppGreatestLifeTotal', (ctx) => Math.max(0, ...ctx.g.opponents(ctx.controller).map((p) => ctx.g.player(p).life)));
-  // the Ring (701.54): how many times the Ring has tempted you
+  // CR 701.54
   rv('Count$RingTemptedYou', (ctx) => ctx.g.player(ctx.controller).ringTempted ?? 0);
   rv('Count$NumRingTempted', (ctx) => ctx.g.player(ctx.controller).ringTempted ?? 0);
-  // "if this is the second time this ability has resolved this turn" (stack.ts counts resolutions per source + ability)
   rv('Count$ResolvedThisTurn', (ctx) => { const it = ctx.item; if (!it) return 0; return ctx.g.s.abilityUses[resolvedKey(ctx.g.s.turn, it.sourceId, it.trigger?.raw || it.ability.raw)] ?? 0; });
   rv('Count$OppLifeTotal', (ctx) => Math.max(0, ...ctx.g.opponents(ctx.controller).map((p) => ctx.g.player(p).life)));
   rv('Count$YourStartingLife', (ctx) => FORMATS[ctx.g.s.format].startingLife);
@@ -574,7 +538,7 @@ export function registerCoreValues(): void {
     return o.counters[t] ?? 0;
   });
   for (const c of ['Threshold', 'Delirium', 'Hellbent', 'Metalcraft']) registerBoolValue('Count$' + c, (ctx) => conditionOk(ctx, { Condition: c }));
-  // how the spell was cast (Baleful Mastery: AltCostPaid; Avacyn's Judgment: Count$Madness.X.2; Adipose Offspring: Count$Emerged.T.1)
+  // Baleful Mastery, Avacyn's Judgment, Adipose Offspring
   const castAlt = (ctx: Ctx): string | undefined => ctx.item?.alt ?? ctx.source?.cast?.alt;
   registerBoolValue('Count$AltCost', (ctx) => { const a = castAlt(ctx); return !!a && a !== 'cast' && a !== 'mayplay' && a !== 'free'; });
   registerValue('AltCostPaid', (ctx) => { const a = castAlt(ctx); return a && a !== 'cast' && a !== 'mayplay' && a !== 'free' ? 1 : 0; });
@@ -590,13 +554,11 @@ export function registerCoreValues(): void {
   registerBoolValue('CastSA>Count$OptionalGenericCostPaid', (ctx) => optionalPaid(ctx));
   registerBoolValue('Count$Bargained', (ctx) => bargained(ctx));
   registerBoolValue('Count$Teamwork', (ctx) => { const pd = ctx.item?.paid ?? ctx.source?.cast?.paid; return !!pd?.teamwork; });
-  // Void (EOE): a nonland permanent left the battlefield this turn, or a spell was warped this turn
   registerBoolValue('Count$Void', (ctx) => {
     const ti = ctx.g.s.turnInfo;
     if (ti.entered.some((e) => e.from === 'battlefield' && !e.types.includes('land'))) return true;
     return Object.values(ti.cast).flat().some((c) => { const o = ctx.g.s.objects[c.id] ?? ctx.g.s.lki[c.id]?.obj; return o?.cast?.alt === 'warp'; });
   });
-  // a permanent's own "enters" trigger is a new item (kicked 0): the permanent remembers how it was cast
   rv('Count$TimesKicked', (ctx) => ctx.item?.kicked || ctx.source?.cast?.kicked || 0);
   rv('Count$ChosenNumber', (ctx) => ctx.source?.chosen.number ?? 0);
   rv('Count$RememberedSize', (ctx) => ctx.remembered.length);
@@ -656,7 +618,6 @@ export function registerCoreValues(): void {
     }
     return n + (col ? staticAmount(ctx.g, 'Devotion', ctx.controller) : 0);
   });
-  // devotion to two colors (Athreos, Purphoros' Emissary-style gods): a hybrid symbol of both counts once
   rv('Count$DevotionDual', (ctx, arg) => {
     const map: Record<string, string> = { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' };
     const cols = arg.split(/[.\s]/).map((w) => map[w.toLowerCase()]).filter(Boolean);
@@ -666,19 +627,15 @@ export function registerCoreValues(): void {
     for (const o of ctx.g.battlefieldOf(ctx.controller)) n += ((chars(ctx.g, o).manaCost ?? '').match(re) ?? []).length;
     return n + staticAmount(ctx.g, 'Devotion', ctx.controller);
   });
-  // turns you've begun this game, counting this one (Black Tulip, Jace Reawakened)
+  // Black Tulip, Jace Reawakened
   rv('Count$YourTurns', (ctx) => ctx.g.s.turnsTaken?.[ctx.controller] ?? 0);
-  // "if you weren't the starting player" (Desert Cenote): X.<then>.<else>
+  // Desert Cenote
   rv('Count$StartingPlayer', (ctx, arg) => { const m = /^\.?(\d+)\.(\d+)/.exec(arg ?? ''); const yes = ctx.g.s.startingPlayer === ctx.controller; return m ? Number(yes ? m[1] : m[2]) : yes ? 1 : 0; });
-  // "Count$ThisTurnCast_<Type>[.<props>]": spells you cast this turn of that type; extra props (nonLegendary, nonCreature, White...)
-  // are checked against the spell's object or its last-known information
   for (const T of ['Card', 'Instant', 'Sorcery', 'Creature', 'Artifact', 'Enchantment', 'Planeswalker', 'Battle']) {
     rv(`Count$ThisTurnCast_${T}`, (ctx, arg) => {
-      // "... ControlledBy Player.Active / TriggeredPlayer": the casts of that player, not of this card's controller
       const by = /ControlledBy (Player\.Active|TriggeredPlayer|TriggeredActivator)/.exec(arg ?? '');
       const who = !by ? ctx.controller : by[1] === 'Player.Active' ? ctx.g.s.activePlayer : ctx.event?.player ?? ctx.controller;
       const list = (ctx.g.s.turnInfo.cast[who] ?? []).filter((c) => T === 'Card' || c.types.includes(T.toLowerCase()));
-      // "$CardTypes": how many card types those spells had between them (April O'Neil)
       const types = /\$CardTypes$/.test(arg ?? '');
       const count = (cs: typeof list) => (types ? new Set(cs.flatMap((c) => c.types)).size : cs.length);
       const props = (arg ?? '').replace(/\$CardTypes$/, '').replace(/\+?ControlledBy [A-Za-z.]+/, '').split(' ')[0].split('+').filter((x) => x && x !== 'YouCtrl');
@@ -690,7 +647,6 @@ export function registerCoreValues(): void {
   rv('Count$ThisTurnEntered_Battlefield_Creature', (ctx) => ctx.g.s.turnInfo.entered.filter((e) => e.to === 'battlefield' && e.types.includes('creature')).length);
   rv('Count$ThisTurnEntered_Graveyard_from_Battlefield_Creature', (ctx) => ctx.g.s.turnInfo.entered.filter((e) => e.to === 'graveyard' && e.from === 'battlefield' && e.types.includes('creature')).length);
   rv('Count$Compare', (ctx, arg) => {
-    // "X GE3.1.0": if X >= 3 then 1 else 0   (forms: <expr> <OP><n>.<then>.<else>)
     const m = /^(\S+)\s+(GE|LE|EQ|NE|GT|LT)(\w+)\.(\w+)\.(\w+)$/.exec(arg);
     if (!m) throw new UnsupportedValue(`Count$Compare ${arg}`);
     return compare(m[2], evalNum(ctx, m[1]), evalNum(ctx, m[3])) ? evalNum(ctx, m[4]) : evalNum(ctx, m[5]);
@@ -700,7 +656,6 @@ export function registerCoreValues(): void {
     return m ? parseInt(m[1], 10) + ctx.g.int(parseInt(m[2], 10) - parseInt(m[1], 10) + 1) : 0;
   });
 
-  // Targeted$ / Sacrificed$ / Remembered$ / Triggered$ namespaces
   const cardInfo = (getter: (ctx: Ctx) => GameObject[]) => (what: string) => (ctx: Ctx) => {
     const objs = getter(ctx);
     return objs.reduce((a, o) => a + chInfo(ctx, o, what), 0);
@@ -716,19 +671,19 @@ export function registerCoreValues(): void {
     const fc = filterCtxFor(ctx.g, ctx.controller, ctx.source, ctx.svars); fc.event = ctx.event;
     return ctx.targets.filter((t) => t.kind === 'object' && objOrLki(ctx, t.id) && matchesFilter(fc, arg, objOrLki(ctx, t.id)!)).length;
   });
-  // number of different card types among cards (Occult Epiphany, Polluted Cistern)
+  // Occult Epiphany, Polluted Cistern
   const typeCount = (ctx: Ctx, objs: GameObject[]) => new Set(objs.flatMap((o) => (ctx.g.s.lki[o.id]?.chars ?? charsOf(filterCtxFor(ctx.g, ctx.controller, ctx.source), o)).types)).size;
   rv('Remembered$CardTypes', (ctx) => typeCount(ctx, ctx.remembered.filter((r) => !r.startsWith('p:')).map((r) => objOrLki(ctx, r)).filter(Boolean) as GameObject[]));
-  // "X is the greatest mana value among those cards" (Amzu)
+  // Amzu, Swarm's Hunger
   rv('TriggerObjectsCards$GreatestCardManaCost', (ctx) => Math.max(0, ...((ctx.event?.extra?.cards as string[] | undefined) ?? (ctx.event?.card ? [ctx.event.card] : [])).map((id) => objOrLki(ctx, id)).filter(Boolean).map((o) => chars(ctx.g, o!).cmc)));
-  // "X is the total power of those creatures" (The Skullspore Nexus): as they last were on the battlefield
+  // The Skullspore Nexus
   rv('TriggerObjectsCards$CardPower', (ctx) => ((ctx.event?.extra?.oldCards ?? ctx.event?.extra?.cards ?? []) as string[]).reduce((n, id) => { const o = objOrLki(ctx, id); return n + (o ? (ctx.g.s.lki[id]?.chars ?? chars(ctx.g, o)).power ?? 0 : 0); }, 0));
-  // the creature that was exploited (Henry Wu)
+  // Henry Wu, InGen Geneticist
   rv('TriggeredExploited$CardPower', (ctx) => ctx.event?.cardLki?.chars.power ?? 0);
   rv('TriggeredExploited$CardToughness', (ctx) => ctx.event?.cardLki?.chars.toughness ?? 0);
   rv('TriggeredActivator$SpellsCastThisTurn', (ctx) => (ctx.event?.player ? ctx.g.s.turnInfo.cast[ctx.event.player]?.length ?? 0 : 0));
   rv('TriggerObjectsCards$CardTypes', (ctx) => typeCount(ctx, ((ctx.event?.extra?.cards as string[] | undefined) ?? (ctx.event?.card ? [ctx.event.card] : [])).map((id) => objOrLki(ctx, id)).filter(Boolean) as GameObject[]));
-  // "the number of creatures you control that share the most common creature type" (Skemfar Shadowsage)
+  // Skemfar Shadowsage
   rv('Count$MostProminentCreatureType', (ctx, arg) => {
     const fc = filterCtxFor(ctx.g, ctx.controller, ctx.source, ctx.svars); fc.event = ctx.event;
     const tally: Record<string, number> = {};
@@ -743,7 +698,7 @@ export function registerCoreValues(): void {
   });
   rv('SVar$CostCountersRemoved', (ctx) => (ctx.scratch.costCountersRemoved as number | undefined) ?? 0);
   rv('Targeted$CardSumPT', (ctx) => targeted('Power')(ctx) + targeted('Toughness')(ctx));
-  // the chosen card ("Choose a commander you own": Stinging Study)
+  // Stinging Study
   const chosenCard = cardInfo((ctx) => { const ids = new Set([...(ctx.source?.chosen.card ? [ctx.source.chosen.card] : []), ...(ctx.source?.chosen.cards ?? [])]); return [...ids].map((id) => objOrLki(ctx, id)).filter(Boolean) as GameObject[]; });
   rv('ChosenCard$CardManaCost', chosenCard('ManaCost'));
   rv('ChosenCard$CardPower', chosenCard('Power'));
@@ -751,13 +706,13 @@ export function registerCoreValues(): void {
   rv('Remembered$CardPower', remembered('Power'));
   rv('Remembered$CardToughness', remembered('Toughness'));
   rv('Remembered$CardManaCost', remembered('ManaCost'));
-  // "the greatest mana value among the revealed cards" (Alexander, Ship's Fool)
+  // Alexander, Ship's Fool
   rv('Remembered$GreatestCardManaCost', (ctx) => Math.max(0, ...ctx.remembered.filter((r) => !r.startsWith('p:')).map((r) => objOrLki(ctx, r)).filter(Boolean).map((o) => chInfo(ctx, o as GameObject, 'ManaCost'))));
-  // cards only: "each player shuffles their hand into their library, then draws that many cards" (Winds of Change) also remembers whose turn it is
+  // Winds of Change
   rv('Remembered$Amount', (ctx) => ctx.remembered.filter((id) => !id.startsWith('p:') && !id.startsWith('ch:')).length);
   rv('Remembered$Valid', (ctx, arg) => {
     const fc = filterCtxFor(ctx.g, ctx.controller, ctx.source, ctx.svars); fc.event = ctx.event;
-    fc.remembered = ctx.remembered; // "Card.RememberedPlayerCtrl" (Braids: did this opponent sacrifice one?)
+    fc.remembered = ctx.remembered;
     return ctx.remembered.filter((r) => { const o = objOrLki(ctx, r); return o && matchesFilter(fc, arg, o); }).length;
   });
   const sacrificed = cardInfo((ctx) => (ctx.scratch.sacrificed as GameObject[] | undefined) ?? []);
@@ -765,7 +720,7 @@ export function registerCoreValues(): void {
   rv('CastSA>Returned$CardManaCost', (ctx) => Number(ctx.source?.cast?.paid?.returnedCMC ?? 0));
   rv('CastSA>Collected$Amount', (ctx) => Number(ctx.source?.cast?.paid?.collected ?? 0));
   rv('TriggerCount$ScryBottom', (ctx) => Number(ctx.event?.extra?.bottom ?? 0));
-  // "for each creature with power 3 or less among all the targets" (Raft Security Officer)
+  // Raft Security Officer
   rv('AllTargeted$Valid', (ctx, arg) => {
     const fc = filterCtxFor(ctx.g, ctx.controller, ctx.source, ctx.svars); fc.event = ctx.event;
     const all = Object.values(ctx.allTargets ?? {}).flat();
@@ -781,7 +736,7 @@ export function registerCoreValues(): void {
   rv('Sacrificed$CardManaCost', sacrificed('ManaCost'));
   const discarded = cardInfo((ctx) => (ctx.scratch.discarded as GameObject[] | undefined) ?? []);
   rv('Discarded$CardManaCost', discarded('ManaCost'));
-  // "Reveal a creature card from your hand" as a cost (Disaster Radius): X is that card's mana value
+  // Disaster Radius
   const revealedCost = cardInfo((ctx) => (ctx.scratch.revealedCost as GameObject[] | undefined) ?? []);
   rv('Revealed$CardManaCost', revealedCost('ManaCost'));
   rv('Revealed$CardPower', revealedCost('Power'));
@@ -793,8 +748,8 @@ export function registerCoreValues(): void {
   rv('TriggerCount$DamageAmount', (ctx) => ctx.event?.amount ?? 0);
   rv('TriggerCount$LifeAmount', (ctx) => ctx.event?.amount ?? 0);
   rv('TriggerCount$Amount', (ctx) => ctx.event?.amount ?? 0);
-  rv('TriggerCount$Result', (ctx) => ctx.event?.amount ?? 0); // the die roll that triggered it (Steel Squirrel)
-  rv('TriggerCountMax$Result', (ctx) => Number(ctx.event?.extra?.max ?? ctx.event?.amount ?? 0)); // the highest of the dice rolled together (Farideh)
+  rv('TriggerCount$Result', (ctx) => ctx.event?.amount ?? 0); // Steel Squirrel
+  rv('TriggerCountMax$Result', (ctx) => Number(ctx.event?.extra?.max ?? ctx.event?.amount ?? 0)); // Farideh, Devil's Chosen
   rv('TriggerCount$CardPower', (ctx) => { const id = ctx.event?.card ?? ctx.event?.oldId; return chInfo(ctx, id ? objOrLki(ctx, id) : undefined, 'Power'); });
   rv('TriggerCount$CardManaCost', (ctx) => { const id = ctx.event?.card ?? ctx.event?.oldId; return chInfo(ctx, id ? objOrLki(ctx, id) : undefined, 'ManaCost'); });
   rv('Triggered$CardPower', (ctx) => { const id = ctx.event?.card ?? ctx.event?.oldId; return chInfo(ctx, id ? objOrLki(ctx, id) : undefined, 'Power'); });
@@ -812,7 +767,6 @@ export function counterKey(name: string): string {
 }
 registerCoreValues();
 
-/** abilityUses key counting how often an ability of a source resolved this turn (Count$ResolvedThisTurn). */
 export function resolvedKey(turn: number, sourceId: string, raw: string): string {
   let h = 0;
   for (let i = 0; i < raw.length; i++) h = (h * 31 + raw.charCodeAt(i)) | 0;

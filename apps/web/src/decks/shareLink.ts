@@ -1,5 +1,3 @@
-// Client-only deck sharing: the deck is encoded into the URL hash (compressed with CompressionStream when available,
-// then base64url). No server involved; the link is /decks/import#d=<payload>.
 import { commandZoneSize, type DeckList } from '@commandery/shared';
 
 export interface SharedDeck {
@@ -10,9 +8,7 @@ export interface SharedDeck {
   companion?: string;
 }
 
-/** wire format v1: compact arrays, card lines as "<count> <name>" */
 type Wire = [1, string, number, string[], string[], string?];
-/** The number of a format in a link is its place here, so only ever add to the end. */
 const WIRE_FORMATS: DeckList['format'][] = ['commander', 'duel-commander', 'brawl', 'oathbreaker'];
 
 const HASH_KEY = 'd=';
@@ -62,7 +58,7 @@ export function fromWire(raw: unknown): SharedDeck {
   return d;
 }
 
-/** Payload for the URL hash: "z" + deflate-raw base64url (or "r" + plain base64url when compression is unavailable). */
+/** Payload for the URL hash */
 export async function encodeDeck(d: SharedDeck): Promise<string> {
   const bytes = new TextEncoder().encode(JSON.stringify(toWire(d)));
   if (hasCompression()) {
@@ -103,7 +99,6 @@ export async function shareUrl(d: SharedDeck, origin = typeof location !== 'unde
   return `${origin}/decks/import#${HASH_KEY}${await encodeDeck(d)}`;
 }
 
-/** The payload inside a location hash ("#d=..."), or null. */
 export function payloadFromHash(hash: string): string | null {
   const h = hash.replace(/^#/, '');
   return h.startsWith(HASH_KEY) && h.length > HASH_KEY.length ? h.slice(HASH_KEY.length) : null;

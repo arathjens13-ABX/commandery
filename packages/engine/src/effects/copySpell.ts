@@ -1,7 +1,4 @@
-// `CopySpellAbility`: copy a spell on the stack (Twincast, Reverberate, Dualcaster Mage, magecraft "copy that spell", Storm, Double Vision...).
-// A copy is a new stack object controlled by the copier with the same characteristics, choices and targets (707.10); its controller may
-// choose new targets when the effect says so. Spell copies are tokens of a sort: they cease to exist when they leave the stack, and a
-// copy of a permanent spell becomes a token permanent (707.10f / 111.12).
+// CR 707.10, 707.10f, 111.12: Dualcaster Mage, Double Vision
 import { topSlice } from '../util.js';
 import { applyReplacements } from '../replace.js';
 import { applyVarReplacements } from '../replacements/lifeGain.js';
@@ -25,19 +22,18 @@ import { num, yesNo, chooseCards } from './util.js';
 import { matchesFilter, filterCtxOf } from '../filters.js';
 import { EngineUnsupported } from '../resolve.js';
 
-/** Put a copy of the spell `item` on the stack under `controller`. Returns the new stack item (or null). */
 export function* copySpellOnStack(g: G, item: StackItem, controller: PlayerId, opts: { mayChooseTargets?: boolean; ctx?: Ctx; targets?: Record<string, TargetRef[]>; nonLegendary?: boolean; edit?: Record<string, string | undefined> } = {}): Gen<StackItem | null> {
   const orig = g.obj(item.id);
   if (!orig || item.kind !== 'spell') return null;
-  // "This spell can't be copied" (Display of Power, See Double)
+  // Display of Power, See Double
   if (queryStatic(g, 'CantBeCopied', orig)) { g.log(`${g.r(orig)} can't be copied.`); return null; }
   const o: GameObject = newObject(g, {
     owner: controller, controller, zone: 'stack', cardId: orig.cardId, token: orig.token, copyFace: orig.copyFace, faceIndex: orig.faceIndex,
     isToken: true, cast: orig.cast ? { ...orig.cast } : undefined, chosen: { ...orig.chosen },
   });
-  // "copy that spell, except the copy isn't legendary" (Osgood, The Sixth Doctor)
+  // Osgood, Operation Double, The Sixth Doctor
   if (opts.nonLegendary) { const f = structuredClone(g.copiableFace(orig)); f.types.supertypes = f.types.supertypes.filter((t) => t !== 'Legendary'); o.copyFace = f; }
-  // "except the copy is red" (Fork), "except it's a 1/1 Spirit in addition to its other types" (Donal, Herald of Wings)
+  // Fork, Donal, Herald of Wings
   const e = opts.edit;
   if (e && (e.SetColor || e.AddTypes || e.SetPower || e.SetToughness)) {
     const f = structuredClone(o.copyFace ?? g.copiableFace(orig));
@@ -89,7 +85,7 @@ registerEffect('CopySpellAbility', {
     const g = ctx.g;
     const p = ab.params;
     const edit = { SetColor: p.SetColor, AddTypes: p.AddTypes, SetPower: p.SetPower, SetToughness: p.SetToughness };
-    // "then copy all other activated and triggered abilities you control" (Ulalek)
+    // Ulalek, Fused Atrocity
     if (/^ValidStack Ability\.YouCtrl/.test(p.Defined ?? '')) {
       const mine = g.s.stack.filter((i) => i.kind !== 'spell' && i.controller === ctx.controller && i.id !== ctx.item?.id);
       for (const it of mine) yield* copyAbilityOnStack(g, it, ctx.controller, { ctx, mayChooseTargets: p.MayChooseTarget === 'True' });
@@ -98,15 +94,15 @@ registerEffect('CopySpellAbility', {
     let objs: GameObject[];
     if (p.ValidTgts !== undefined) objs = ctx.targets.filter((t) => t.kind === 'object').map((t) => g.obj(t.id)).filter((o): o is GameObject => !!o);
     else objs = resolveDefined(ctx, p.Defined ?? 'Targeted').objects.map((o) => g.obj(o.id)).filter((o): o is GameObject => !!o);
-    const items = objs.map((o) => g.s.stack.find((i) => i.id === o.id && i.kind === 'spell') ?? (ctx.item?.id === o.id && ctx.item.kind === 'spell' ? ctx.item : undefined)).filter((i): i is StackItem => !!i); // the resolving spell copying itself (Chain of Acid)
-    // "copy target triggered ability you control. You may choose new targets for the copy" (Strionic Resonator, Rings of Brighthearth-likes)
+    const items = objs.map((o) => g.s.stack.find((i) => i.id === o.id && i.kind === 'spell') ?? (ctx.item?.id === o.id && ctx.item.kind === 'spell' ? ctx.item : undefined)).filter((i): i is StackItem => !!i); // Chain of Acid
+    // Strionic Resonator
     const abilityTgts = ctx.targets.filter((t) => t.kind === 'object').map((t) => g.s.stack.find((i) => i.id === t.id && i.kind !== 'spell')).filter((i): i is StackItem => !!i);
-    // "whenever you activate an ability ..., copy it" (Rings of Brighthearth): the trigger names the ability on the stack
+    // Rings of Brighthearth
     const triggering = (p.Defined ?? '') === 'TriggeredSpellAbility' && typeof ctx.event?.extra?.stackId === 'string' ? g.s.stack.find((i) => i.id === ctx.event!.extra!.stackId && i.kind !== 'spell') : undefined;
     if (triggering) abilityTgts.push(triggering);
     if (!items.length && abilityTgts.length) {
       const who2: PlayerId = p.Controller ? resolveDefined(ctx, p.Controller).players[0] ?? ctx.controller : ctx.controller;
-      // "copy it twice" (Mister Fantastic): Amount$ copies of each
+      // Mister Fantastic
       const times = p.Amount ? num(ctx, ab, 'Amount', 1) : 1;
       for (const it of abilityTgts) for (let i = 0; i < times; i++) yield* copyAbilityOnStack(g, it, who2, { ctx, mayChooseTargets: p.MayChooseTarget === 'True' });
       return;
@@ -121,8 +117,7 @@ registerEffect('CopySpellAbility', {
     const who: PlayerId = p.Controller ? resolveDefined(ctx, p.Controller).players[0] ?? ctx.controller : ctx.controller;
     const n = applyVarReplacements(ctx.g, 'CopySpell', ctx.controller, { Amount: p.Amount ? num(ctx, ab, 'Amount', 1) : 1 }).Amount;
     if (p.Optional === 'True' && !(yield* yesNo(ctx, who, `${ctx.sourceName}: copy ${g.nameOf(g.mustObj(items[0].id))}?`))) return;
-    // "copy that spell for each other creature it could target; each copy targets a different one of them"
-    // (Mirrorwing Dragon, Zada, Precursor Golem, Ink-Treader Nephilim)
+    // Mirrorwing Dragon, Zada, Hedron Grinder, Precursor Golem, Ink-Treader Nephilim
     if (p.CopyForEachCanTarget) {
       for (const it of items) {
         const orig = g.obj(it.id);
@@ -146,7 +141,7 @@ registerEffect('CopySpellAbility', {
       }
       return;
     }
-    // "for each other opponent, choose that player or a permanent they control; the copy targets that" (Zevlor)
+    // Zevlor, Elturel Exile
     if (p.DefinedTarget === 'OppNonTriggeredSpellAbilityTargetsOrController') {
       for (const it of items) {
         const orig = g.obj(it.id);
@@ -164,7 +159,6 @@ registerEffect('CopySpellAbility', {
           if (legal.length > 1) {
             const perms = legal.filter((x) => x.kind === 'object').map((x) => g.obj(x.id)).filter((o): o is GameObject => !!o);
             const face = legal.find((x) => x.kind === 'player');
-            // picking no permanent means the player, when the spell can target them
             const pick = perms.length ? (yield* chooseCards(ctx, who, perms, face ? 0 : 1, 1, `${ctx.sourceName}: choose a permanent ${g.pn(opp)} controls for the copy${face ? ` (choose none to target ${g.pn(opp)})` : ''}`))[0] : undefined;
             t = (pick ? legal.find((x) => x.id === pick.id) : face) ?? t;
           }
@@ -174,7 +168,7 @@ registerEffect('CopySpellAbility', {
       }
       return;
     }
-    // "for each of those creatures, copy that spell. The copy targets that creature" (Feather, Radiant Arbiter)
+    // Feather, Radiant Arbiter
     if (p.DefinedTarget) {
       const chosen = resolveDefined(ctx, p.DefinedTarget).objects;
       for (const it of items) {
@@ -205,7 +199,6 @@ registerEffect('CopySpellAbility', {
 registerReplacement('Cascade', {
   handledParams: ['ActiveZones', 'ValidPlayer', 'ReplaceWith', 'ReplacementResult', 'Description'],
   applies(rc, ev) { return ev.player === rc.controller; },
-  // the land itself is offered by KWCascade below, once per copy of this ability
   *apply(_rc, ev) { return { ev: { ...ev, amount: (ev.amount ?? 0) + 1 } }; },
 });
 
@@ -230,7 +223,7 @@ registerEffect('KWCascade', {
       if (!c.types.includes('land') && c.cmc < cmc) { hit = moved; break; }
     }
     g.log(`${g.pn(me)} cascades${src ? ` (${g.nameOf(src)})` : ''}, exiling ${exiled.map((o) => g.r(o)).join(', ') || 'nothing'}.`);
-    // "As you cascade, you may put a land card from among the exiled cards onto the battlefield tapped" (Averna): once per such permanent
+    // Averna, the Chaos Bloom
     const lands = (yield* applyReplacements(g, { type: 'Cascade', player: me, amount: 0 })).ev?.amount ?? 0;
     for (let i = 0; i < lands; i++) {
       const pool = exiled.filter((o) => g.obj(o.id)?.zone === 'exile' && chars(g, o).types.includes('land'));
@@ -254,8 +247,7 @@ registerEffect('KWCascade', {
   },
 });
 
-// Discover N (701.57): exile cards from the top of your library until you exile a nonland card with mana value N or less. Cast it without
-// paying its mana cost or put it into your hand; put the rest on the bottom of your library in a random order.
+// CR 701.57
 registerEffect('Discover', {
   handledParams: ['Num', 'Defined', 'RememberDiscovered'],
   aiKind: 'draw',
@@ -295,7 +287,7 @@ registerEffect('Discover', {
   },
 });
 
-/** Put a copy of an activated or triggered ability on the stack (707.10); its controller may choose new targets. */
+/** CR 707.10 */
 export function* copyAbilityOnStack(g: G, item: StackItem, controller: PlayerId, opts: { ctx?: Ctx; mayChooseTargets?: boolean }): Gen<StackItem | null> {
   const copy: StackItem = { ...structuredClone(item), id: g.newMiscId('a'), controller, isCopy: true };
   delete (copy as Partial<StackItem>).sourceLki;
@@ -321,8 +313,7 @@ export function* copyAbilityOnStack(g: G, item: StackItem, controller: PlayerId,
   return copy;
 }
 
-// Ripple N (702.60): when you cast this spell, you may reveal the top N cards of your library. You may cast spells with the same name
-// from among them without paying their mana costs; the rest go on the bottom of your library.
+// CR 702.60
 registerEffect('KWRipple', {
   handledParams: ['Num'],
   aiKind: 'draw',

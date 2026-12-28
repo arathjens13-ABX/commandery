@@ -1,4 +1,3 @@
-// Combat triggers synthesized from keywords: Exalted, Battle cry, Bushido, Evolve.
 import type { ScriptAbility, CardFace } from '@commandery/shared';
 import type { DelayedTrigger } from '../state.js';
 import { registerKeyword, registerEffect, registerFilterProp } from '../registry.js';
@@ -51,9 +50,7 @@ registerKeyword('Evolve', {
   },
 });
 
-// Myriad (702.116): "Whenever this creature attacks, for each opponent other than defending player, you may create a token
-// that's a copy of this creature that's tapped and attacking that player or a planeswalker they control. Exile the
-// tokens at end of combat." The copies attack the player.
+// CR 702.116
 registerKeyword('Myriad', {
   triggers() {
     return [{
@@ -98,8 +95,7 @@ registerEffect('MyriadCopies', {
   },
 });
 
-// Encore (702.141): one token copy per opponent, with haste, that must attack that opponent this turn; sacrificed at the next end step.
-// "attacks that opponent if able": the copy remembers its opponent in special.encoreFor.
+// CR 702.141
 registerEffect('EncoreCopies', {
   handledParams: [],
   *resolve(ctx) {
@@ -117,7 +113,6 @@ registerEffect('EncoreCopies', {
         const tok = yield* createToken(g, face, 'copy', ctx.controller, { like: me });
         if (!tok) continue;
         made.push(tok.id);
-        // it must attack that opponent (not any opponent, and not a planeswalker): combat.ts attackTargetsFor / mustAttack read special.encoreFor
         (tok.special ??= {})['encoreFor'] = opp;
         addEffect(g, { controller: ctx.controller, source: src.id, duration: 'eot', objs: [tok.id], mods: { addKeywords: ['Haste'] } });
         g.log(`${g.pn(ctx.controller)} creates a token copy of ${g.r(me)} for ${g.pn(opp)} (encore).`);
@@ -130,11 +125,10 @@ registerEffect('EncoreCopies', {
   },
 });
 
-// Riot is applied as the permanent enters (ops.ts moveObject), reading granted riot too (Rhythm of the Wild).
+// Rhythm of the Wild
 registerKeyword('Riot', { passive: true });
 
-// Evoke (702.74): cast for the evoke cost (cast.ts castOptionsFor), then "when it enters, if its evoke cost was paid, its
-// controller sacrifices it". The enters triggers it has still trigger (Solitude, Fury, Endurance).
+// CR 702.74
 registerKeyword('Evoke', {
   triggers() {
     return [{
@@ -143,8 +137,7 @@ registerKeyword('Evoke', {
     }];
   },
 });
-// Blitz (702.152): cast for the blitz cost (cast.ts castOptionsFor); the permanent has haste and "When this creature dies,
-// draw a card", and is sacrificed at the beginning of the next end step.
+// CR 702.152
 registerKeyword('Blitz', {
   statics() {
     const st = parseInlineScript('Mode$ Continuous | Affected$ Card.Self+blitzed | AddKeyword$ Haste | Description$ Blitz', 'S');
@@ -173,14 +166,12 @@ registerFilterProp('escaped', (_fc, c) => typeof c !== 'string' && c.cast?.alt =
 registerFilterProp('milledThisTurn', (_fc, c) => typeof c !== 'string' && !!c.flags?.milledThisTurn && c.zone === 'graveyard');
 registerFilterProp('evoked', (_fc, c) => typeof c !== 'string' && c.cast?.alt === 'evoke');
 
-// Cast-time keywords implemented in cast.ts castOptionsFor (no triggers or statics of their own): declared so cards
-// using them are not reported as partly manual.
 registerKeyword('Disturb', { passive: true });
 registerKeyword('More Than Meets the Eye', { passive: true });
 registerKeyword('Overload', { passive: true });
 registerKeyword('Harmonize', { passive: true });
-for (const k of ['Dredge', 'Escape', 'Retrace', 'Jump-start', 'Mayhem', 'Aftermath']) registerKeyword(k, { passive: true }); // cast.ts castOptionsFor (graveyard) // cast.ts castOptionsFor / castSpell
-// Living weapon (702.92): "When this Equipment enters, create a 0/0 black Phyrexian Germ creature token, then attach this to it."
+for (const k of ['Dredge', 'Escape', 'Retrace', 'Jump-start', 'Mayhem', 'Aftermath']) registerKeyword(k, { passive: true });
+// CR 702.92
 registerKeyword('Living Weapon', {
   triggers() {
     return [{
@@ -194,7 +185,7 @@ registerKeyword('Living Weapon', {
   },
 }); // cast.ts castOptionsFor / overloadAbility
 
-// Living metal (702.161): "As long as it's your turn, this Vehicle is also a creature."
+// CR 702.161
 registerKeyword('Living metal', {
   statics() {
     const st = parseInlineScript('Mode$ Continuous | Affected$ Card.Self | AddType$ Creature | Condition$ PlayerTurn | Description$ Living metal', 'S');

@@ -1,6 +1,6 @@
 import type { SVGProps } from 'react';
 
-/** Starfall icon set: 24px grid, 1.5px round strokes in currentColor. Decorative unless a label is given. */
+/** Starfall icon set */
 const PATHS = {
   sigil: (
     <>

@@ -1,4 +1,3 @@
-// Replacement effects (CR 614). Handlers are registered with registerReplacement(event, handler).
 import type { G } from './core.js';
 import type { ScriptAbility } from '@commandery/shared';
 import type { GameEvent, GameObject } from './state.js';
@@ -17,8 +16,7 @@ export interface ReplOutcome {
 }
 
 type Step = 'swap' | 'plus' | 'each' | 'times';
-/** When each kind of step comes. Someone getting tokens, counters or life adds first and doubles last (Hardened Scales, then Doubling
- *  Season); someone being dealt damage has it doubled before anything is added (Torbran with Fiery Emancipation). */
+/** Hardened Scales, Doubling Season, Fiery Emancipation */
 const ORDERED: Partial<Record<GameEvent['type'], Record<Step, number>>> = {
   CreateToken: { plus: 0, swap: 1, each: 2, times: 3 },
   AddCounter: { plus: 0, swap: 1, each: 2, times: 3 },
@@ -47,10 +45,9 @@ export function* applyReplacements(g: G, ev0: GameEvent): Gen<ReplOutcome> {
     for (const id of g.s.battlefield) add(g.obj(id));
     for (const p of g.s.seatOrder) for (const id of g.s.lists[p].command) add(g.obj(id));
     if (ev.source) add(g.obj(ev.source));
-    // self-replacements first, then by timestamp
     cands.sort((a, b) => (a.id === ev.card ? -1 : 0) - (b.id === ev.card ? -1 : 0) || a.ts - b.ts);
     let applied = false;
-    // the affected player orders replacements that add and multiply (616.1): the order that player would want, else by timestamp
+    // CR 616.1
     const ranks = ORDERED[ev.type];
     const rounds = ranks && cands.some((o) => chars(g, o).replacements.some((r) => r.api === ev.type)) ? [0, 1, 2, 3] : [0];
     for (const rank of rounds) {
@@ -59,13 +56,11 @@ export function* applyReplacements(g: G, ev0: GameEvent): Gen<ReplOutcome> {
         for (let i = 0; i < c.replacements.length; i++) {
           const r = c.replacements[i];
           if (r.api !== ev.type) continue;
-          // (what it says is part of the key: a Clone that has become something else has other replacements in the same places)
           const key = `${o.id}#${i}#${r.raw}`;
           if (used.has(key)) continue;
           if (ranks && ranks[stepOf(r, c.svars)] !== rank) continue;
           const h = getReplacement(r.api);
           if (!h) continue;
-          // a commander waiting in the command zone replaces nothing unless the line says it works from there
           const zone = r.params.ActiveZones ?? r.params.EffectZone ?? (o.zone === 'command' && !o.variant && !o.isToken ? 'Battlefield' : undefined);
           if (zone && !zone.toLowerCase().split(',').includes(o.zone) && !(o.id === ev.card)) continue;
           if (!zone && o.zone !== 'battlefield' && o.zone !== 'command' && o.id !== ev.card) continue;
@@ -82,7 +77,6 @@ export function* applyReplacements(g: G, ev0: GameEvent): Gen<ReplOutcome> {
       }
       if (applied) break;
     }
-    // replacement effects created by resolved spells and abilities (Fog, "if it would die this turn, exile it instead", ...)
     if (!applied) {
       for (const e of g.s.effects) {
         if (!e.repl || e.repl.line.api !== ev.type) continue;
@@ -96,7 +90,6 @@ export function* applyReplacements(g: G, ev0: GameEvent): Gen<ReplOutcome> {
         if (!h.applies(rc, ev)) continue;
         used.add(key);
         const res = yield* h.apply(rc, ev);
-        // "the next time ...": the effect exiles itself from the command zone once it has applied (ExileEffect sub-ability)
         if (e.repl.left === 0 || exilesItself(e.repl.svars, e.repl.line.params.ReplaceWith)) removeEffects(g, (x) => x.id === e.id);
         if (res.prevented) return { ev: res.ev, prevented: true };
         ev = res.ev;
@@ -104,7 +97,6 @@ export function* applyReplacements(g: G, ev0: GameEvent): Gen<ReplOutcome> {
         break;
       }
     }
-    // prevention shields ("prevent the next 3 damage that would be dealt to any target this turn")
     if (!applied && ev.type === 'DamageDone' && ev.target && (ev.amount ?? 0) > 0) {
       for (const e of g.s.effects) {
         const sh = e.shield;
@@ -115,7 +107,7 @@ export function* applyReplacements(g: G, ev0: GameEvent): Gen<ReplOutcome> {
         g.log(`${sh.sourceName} prevents ${n} damage.`);
         g.touch();
         const left = (ev.amount ?? 0) - n;
-        // "for each 1 damage prevented this way, ..." (Temper, Candles' Glow)
+        // Temper, Candles' Glow
         const after = sh.then ? svarAbility(sh.then.svars, sh.then.sub) : undefined;
         if (sh.then && after && n > 0) {
           const actx = ctxFor(g, { controller: e.controller, source: e.source ? g.obj(e.source) : undefined, sourceName: sh.sourceName, svars: { ...sh.then.svars, PreventedDamage: `Number$${n}` } });
@@ -139,7 +131,6 @@ function firstObject(g: G): GameObject | undefined {
   return undefined;
 }
 
-/** Does the `ReplaceWith$` chain contain `ChangeZone | Defined$ Self | Origin$ Command` (the Forge effect card leaving)? */
 export function exilesItself(svars: Record<string, string>, name: string | undefined): boolean {
   const seen = new Set<string>();
   let n = name;

@@ -1,4 +1,4 @@
-// AGR's game, Dec 25: a fetchland offered Morophon. Every creature type is not every land type.
+// AGR's game, Dec 25
 import { describe, it, expect } from 'vitest';
 import { Play } from './play.js';
 import { matchesFilter, filterCtxFor } from '../src/filters.js';

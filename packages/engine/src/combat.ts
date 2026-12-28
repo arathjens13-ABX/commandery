@@ -1,6 +1,4 @@
 import { blockerLimits } from './statics/misc.js';
-// Combat (CR 506-511). No damage assignment order (Foundations rules): attackers with several blockers use a
-// `distribute` decision. Commander damage is tracked in ops.dealDamage.
 import { extraBlocks } from './statics/continuous.js';
 import { formBands, spreadBlocks, defenderAssigns } from './banding.js';
 import type { CombatCost, PlayerId, ObjectId, TargetRef } from '@commandery/shared';
@@ -34,11 +32,10 @@ export function canAttackAtAll(g: G, o: GameObject): boolean {
   return true;
 }
 
-/** Players who goaded `o` (effects still running). */
 export function goaders(g: G, o: GameObject): PlayerId[] {
   const out: PlayerId[] = [];
   for (const e of g.s.effects) if (e.mods.goadedBy && e.objs?.includes(o.id) && !out.includes(e.mods.goadedBy)) out.push(e.mods.goadedBy);
-  // "Enchanted creature ... is goaded" (Impetus cycle, Bloodthirsty Blade): a Continuous static with Goad$ True
+  // Bloodthirsty Blade
   if (o.zone === 'battlefield') for (const sc of activeStatics(g, 'Continuous')) {
     const p = sc.st.params;
     if (p.Goad !== 'True' || out.includes(sc.controller)) continue;
@@ -54,10 +51,10 @@ export function goaders(g: G, o: GameObject): PlayerId[] {
 
 export function attackTargetsFor(g: G, o: GameObject): TargetRef[] {
   const all = attackTargetsRaw(g, o);
-  // an encore token copy attacks the opponent it was made for, if able (702.141)
+  // CR 702.141
   const encore = o.special?.['encoreFor'] as string | undefined;
   if (encore) { const only = all.filter((t) => t.kind === 'player' && t.id === encore); if (only.length) return only; }
-  // a goaded creature attacks a player other than the goading players if able (701.15b)
+  // CR 701.15b
   const gs = goaders(g, o);
   if (!gs.length) return all;
   const owner = (t: TargetRef) => (t.kind === 'player' ? t.id : g.obj(t.id)?.controller ?? '');
@@ -71,7 +68,6 @@ function attackTargetsRaw(g: G, o: GameObject): TargetRef[] {
   for (const p of g.alivePlayers()) {
     if (p.id === me) continue;
     if (queryStatic(g, 'CantAttack', o, { defender: p.id })) continue;
-    // a defender that may attack only some players
     if (hasKeyword(chars(g, o), 'Defender') && !queryStatic(g, 'CanAttackDefender', o, { defender: p.id })) continue;
     out.push({ kind: 'player', id: p.id });
     for (const pw of g.battlefieldOf(p.id)) {
@@ -82,7 +78,7 @@ function attackTargetsRaw(g: G, o: GameObject): TargetRef[] {
   return out;
 }
 
-/** "If a creature you control attacks, this creature also attacks if able" (Ekundu Cyclops, Magnetic Web). */
+/** Ekundu Cyclops, Magnetic Web */
 function applyAttackRequirements(g: G, declared: CombatAttacker[], list: { id: ObjectId; canAttack: TargetRef[] }[]): void {
   for (const sc of activeStatics(g, 'AttackRequirement')) {
     const fc = filterCtxFor(g, sc.controller, sc.source, sc.svars);
@@ -99,7 +95,7 @@ function applyAttackRequirements(g: G, declared: CombatAttacker[], list: { id: O
   }
 }
 
-/** AttackRestrict statics (Crawlspace, Silent Arbiter, Tomik's planeswalker): attackers past the limit are removed, last declared first. */
+/** Crawlspace, Silent Arbiter */
 function applyAttackRestrict(g: G, declared: CombatAttacker[]): void {
   for (const sc of activeStatics(g, 'AttackRestrict')) {
     const max = parseInt(sc.st.params.MaxAttackers ?? '', 10);
@@ -116,7 +112,6 @@ function applyAttackRestrict(g: G, declared: CombatAttacker[]): void {
   }
 }
 
-/** Players a MustAttack$ static points this creature at. Words the engine can't read point nowhere (any attack will do). */
 function mustAttackPlayers(g: G, o: GameObject): PlayerId[] {
   const out: PlayerId[] = [];
   for (const sc of activeStatics(g, 'MustAttack')) {
@@ -146,16 +141,16 @@ export function* declareAttackers(g: G): Gen<void> {
   if (cands.length === 0) { s.combat.attackersDeclared = true; return; }
   const list = cands.map((o) => ({ id: o.id, canAttack: attackTargetsFor(g, o), mustAttack: queryStatic(g, 'MustAttack', o) || goaders(g, o).length > 0 || !!o.special?.['encoreFor'] })).filter((x) => x.canAttack.length > 0);
   if (list.length === 0) { s.combat.attackersDeclared = true; return; }
-  // "attacks that player each combat if able" (Public Enemy, Galactus): the other choices go away
+  // Public Enemy, Galactus, Devourer of Worlds
   for (const x of list) {
     const o = g.obj(x.id)!;
     const wanted = mustAttackPlayers(g, o);
-    // "attack CARDNAME if able" (Gideon Jura): the planeswalker that made the effect
+    // Gideon Jura
     const hosts = activeStatics(g, 'MustAttack').filter((sc) => sc.st.params.MustAttack === 'EffectSource' && getStatic('MustAttack')?.applies?.(sc, o, {}));
     const only = x.canAttack.filter((t) => (t.kind === 'player' ? wanted.includes(t.id) : hosts.some((sc) => sc.source.id === t.id)));
     if (only.length) x.canAttack = only;
   }
-  // Master Warcraft: another player declares these attacks
+  // Master Warcraft
   const decider = (g.s.attackDeciders ?? []).filter((d) => d.turn === g.s.turn && d.by !== ap && g.player(d.by)?.status === 'playing').map((d) => d.by).pop();
   const resp = yield { kind: 'declareAttackers', player: decider ?? ap, prompt: 'Declare attackers', attackers: list };
   const attacks = resp.kind === 'attackers' ? resp.attacks : [];
@@ -168,7 +163,7 @@ export function* declareAttackers(g: G): Gen<void> {
   }
   applyAttackRequirements(g, declared, list);
   applyAttackRestrict(g, declared);
-  // "Each opponent must attack with at least one creature each combat if able" (Seeker of Slaanesh)
+  // Seeker of Slaanesh
   if (declared.length === 0 && queryStatic(g, 'PlayerMustAttack', ap)) {
     const pick = list[0];
     const tgt = pick.canAttack[0];
@@ -176,7 +171,7 @@ export function* declareAttackers(g: G): Gen<void> {
     declared.push({ id: pick.id, target: tgt, defender, blockedBy: [], blocked: false });
     g.log(`${g.r(pick.id)} must attack (${g.pn(ap)} must attack with at least one creature each combat).`, { kind: 'game' });
   }
-  // "Each opponent must attack you or a planeswalker you control with at least one creature" (Trove of Temptation)
+  // Trove of Temptation
   for (const sc of activeStatics(g, 'PlayerMustAttack')) {
     const want = sc.st.params.MustAttack;
     if (!want || !matchesFilter(filterCtxFor(g, sc.controller, sc.source, sc.svars), sc.st.params.ValidPlayer ?? 'Player', ap as never)) continue;
@@ -192,16 +187,16 @@ export function* declareAttackers(g: G): Gen<void> {
       break;
     }
   }
-  // "can only attack alone" (Master of Cruelties) and "can't attack unless ... also attacks" (Scarred Puma, Okk, Orcish Conscripts)
+  // Master of Cruelties, Scarred Puma, Orcish Conscripts
   for (let i = declared.length - 1; i >= 0; i--) {
     if (i >= declared.length) continue;
     const o = g.mustObj(declared[i].id);
     const kws = chars(g, o).keywords;
     const others = declared.filter((d) => d.id !== o.id).map((d) => g.mustObj(d.id));
     const why = kws.includes('CARDNAME can only attack alone.') && others.length ? 'can only attack alone' : companionMissing(g, o, others, 'attack');
-    if (why) { g.log(`${g.r(o.id)} ${why}.`, { kind: 'game' }); declared.splice(i, 1); i = declared.length; } // losing one may strand another: check again
+    if (why) { g.log(`${g.r(o.id)} ${why}.`, { kind: 'game' }); declared.splice(i, 1); i = declared.length; }
   }
-  // "CARDNAME can't attack alone" / "can't attack or block alone" (Bonded Construct, Ember Beast): dropped when nothing else attacks
+  // Bonded Construct, Ember Beast
   if (declared.length === 1 && chars(g, g.mustObj(declared[0].id)).keywords.some((k) => /^CARDNAME can't attack (or block )?alone\.?$/.test(k))) {
     g.log(`${g.r(declared[0].id)} can't attack alone.`, { kind: 'game' });
     declared.length = 0;
@@ -221,7 +216,6 @@ export function* declareAttackers(g: G): Gen<void> {
   yield* optionalAttackCosts(g, ap, declared);
   g.touch();
   if (declared.length) {
-    // one clause per defender: "Bot 2 attacks Guest with X, Y; attacks Bot 3 with Z."
     const groups = new Map<string, { label: string; ids: string[] }>();
     for (const a of declared) {
       const key = a.target.kind === 'player' ? 'p:' + a.target.id : 'o:' + a.target.id;
@@ -244,17 +238,13 @@ export function* declareAttackers(g: G): Gen<void> {
 
 type CreatureState = CombatCost['creatures'][number]['state'];
 
-/** Offers the cost of attacking or blocking with some creatures. Every question on the way (pay or not, which lands) says
- *  which creatures it is for. */
 function* offerCombatCost(ctx: Ctx, payer: PlayerId, cost: string, about: CombatCost, what: string): Gen<boolean> {
   const mana = /^\d+$/.test(cost) ? `{${cost}}` : undefined;
   ctx.sourceName = `${about.by.join(' / ') || 'Combat cost'} (${what})`;
   return yield* aboutCombatCost(ctx.g, offerUnlessCost(ctx, payer, cost, true), about, what, mana);
 }
 
-/** Runs a payment, telling every question it asks which creatures it is for. */
 function* aboutCombatCost(g: G, gen: Gen<boolean>, about: CombatCost, what: string, mana?: string): Gen<boolean> {
-  // log lines take [[id]] and turn it into a card link; a question needs the name itself
   const named = (text: string) => text.replace(/\[\[(o\d+)\]\]/g, (_m, id: ObjectId) => { const o = g.obj(id); return !o ? 'that card' : o.faceDown ? 'the face-down creature' : g.nameOf(o); });
   let step = gen.next();
   while (!step.done) {
@@ -268,8 +258,7 @@ function* aboutCombatCost(g: G, gen: Gen<boolean>, about: CombatCost, what: stri
   return step.value;
 }
 
-/** CantAttackUnless (Propaganda, Ghostly Prison, Sphere of Safety): for a generic mana tax on several attackers the player ticks the
- *  ones to pay for and pays once; any other cost is offered per attacker. An attacker whose tax isn't paid is removed from the declaration (508.1d-h). */
+/** CR 508.1d: Ghostly Prison, Sphere of Safety */
 function* payAttackTaxes(g: G, ap: PlayerId, declared: CombatAttacker[]): Gen<void> {
   const statics = activeStatics(g, 'CantAttackUnless');
   if (!statics.length) return;
@@ -283,7 +272,7 @@ function* payAttackTaxes(g: G, ap: PlayerId, declared: CombatAttacker[]): Gen<vo
       const cost = (sc.st.params.Cost ?? '0').trim();
       const ctx = ctxForSource(g, sc.source, sc.svars);
       let n: number | undefined;
-      // "pays {X}, where X is the number of counters on that creature" (Nils, Discipline Enforcer)
+      // Nils, Discipline Enforcer
       if (sc.st.params.RememberingAttacker === 'True') n = Object.values(o.counters).reduce((a, b) => a + Math.max(0, b), 0);
       else if (/^\d+$/.test(cost)) n = parseInt(cost, 10);
       else if (/^[A-Za-z]\w*$/.test(cost) && sc.svars[cost] !== undefined) { try { n = evalNum(ctx, sc.svars[cost]); } catch { n = undefined; } }
@@ -292,7 +281,6 @@ function* payAttackTaxes(g: G, ap: PlayerId, declared: CombatAttacker[]): Gen<vo
     }
   }
   const drop = new Set<ObjectId>();
-  // where every taxed attacker stands, for the player who pays
   const state = new Map<ObjectId, CreatureState>(declared.filter((a) => generic.has(a.id) || other.some((x) => x.id === a.id)).map((a) => [a.id, 'waiting']));
   const about = (now: ObjectId[], from: Tax[]): CombatCost => ({
     doing: 'attack', creatures: [...state].map(([id, st]) => ({ id, state: now.includes(id) ? 'now' : st })),
@@ -306,7 +294,6 @@ function* payAttackTaxes(g: G, ap: PlayerId, declared: CombatAttacker[]): Gen<vo
   function* pickAndPay(ids: ObjectId[], cost: (id: ObjectId) => number): Gen<ObjectId[]> {
     const sum = (of: ObjectId[]) => of.reduce((n, id) => n + cost(id), 0);
     const from = ids.flatMap((id) => generic.get(id)!.from);
-    // taking the payment back returns to the choice; the count only guards against an answer that can never pay
     for (let tries = 0; tries < 20; tries++) {
       let most = sum(ids);
       while (most > 0 && !canAffordSlots(g, ap, parseCosts(String(most)).slots)) most--;
@@ -334,7 +321,6 @@ function* payAttackTaxes(g: G, ap: PlayerId, declared: CombatAttacker[]): Gen<vo
   if (generic.size) {
     const ids = [...generic.keys()];
     const hasOther = (id: ObjectId) => other.some((x) => x.id === id);
-    // several: tick the ones to pay for, then pay once
     const paid = ids.length > 1 ? yield* pickAndPay(ids, (id) => generic.get(id)!.n) : undefined;
     for (const id of ids) {
       const { n, from } = generic.get(id)!;
@@ -352,7 +338,7 @@ function* payAttackTaxes(g: G, ap: PlayerId, declared: CombatAttacker[]): Gen<vo
   for (let i = declared.length - 1; i >= 0; i--) if (drop.has(declared[i].id)) declared.splice(i, 1);
 }
 
-/** CantBlockUnless (Archangel of Tithes, Whipgrass Cleric...): each blocking creature that is taxed needs its cost paid, else its block is dropped. */
+/** Archangel of Tithes */
 function* payBlockTaxes(g: G, defender: PlayerId, blocks: { blocker: ObjectId; attacker: ObjectId }[]): Gen<void> {
   const statics = activeStatics(g, 'CantBlockUnless');
   if (!statics.length || !blocks.length) return;
@@ -389,7 +375,7 @@ function* payBlockTaxes(g: G, defender: PlayerId, blocks: { blocker: ObjectId; a
 }
 
 // ------------------------------------------------------------------------------------------------ block
-/** Can `blocker` legally block `attacker`? (509.1b, 702.9, 702.28 ...) */
+/** CR 509.1b, 702.9, 702.28 */
 export function canBlock(g: G, blocker: GameObject, attacker: GameObject): boolean {
   if ((blocker.tapped && !queryStatic(g, 'BlockTapped', blocker)) || blocker.phasedOut) return false;
   const bc = chars(g, blocker);
@@ -417,7 +403,6 @@ export function canBlock(g: G, blocker: GameObject, attacker: GameObject): boole
   return true;
 }
 
-/** Why `o` can't attack or block with only these companions, or undefined if it can. */
 function companionMissing(g: G, o: GameObject, others: GameObject[], doing: 'attack' | 'block'): string | undefined {
   for (const k of chars(g, o).keywords) {
     const m = new RegExp(`^CARDNAME can't ${doing} unless (a creature with greater power|at least two other creatures|a black or green creature)(?: also)? ${doing}s?\\.?$`).exec(k);
@@ -432,16 +417,11 @@ function companionMissing(g: G, o: GameObject, others: GameObject[], doing: 'att
 
 const LURE = /^(HIDDEN )?All creatures able to block CARDNAME do so\.?\s*$/;
 const MUST_BE_BLOCKED = /^(HIDDEN )?CARDNAME must be blocked if able\.?$/;
-/** "must be blocked by exactly one creature if able" (Nacatl War-Pride): a requirement, so a second blocker isn't allowed either. */
+/** Nacatl War-Pride */
 const EXACTLY_ONE = /^CARDNAME must be blocked by exactly one creature if able\.?$/;
 
-/**
- * Block requirements (509.1c) the declaration left unmet are filled in: an attacker that "must be blocked if able" gets the first
- * free creature that can block it, and a creature that "blocks this turn if able" (MustBlock effects and statics) blocks the attacker
- * it must block, or the first one it can. Attackers needing two or more blockers (menace) are left alone.
- */
+/** CR 509.1c */
 function applyBlockRequirements(g: G, attackers: ObjectId[], entries: { id: ObjectId; canBlock: ObjectId[]; maxBlocks?: number }[], minBlockers: Record<ObjectId, number>, blocks: { blocker: ObjectId; attacker: ObjectId }[]): void {
-  // an attacker that left the battlefield before blockers (removed by a trigger at declare-blockers) has no requirements
   attackers = attackers.filter((a) => !!g.obj(a));
   const busy = new Set(blocks.map((b) => b.blocker));
   const add = (blocker: ObjectId, attacker: ObjectId) => { blocks.push({ blocker, attacker }); busy.add(blocker); g.log(`${g.r(blocker)} blocks ${g.r(attacker)} (required).`, { kind: 'game' }); };
@@ -456,15 +436,14 @@ function applyBlockRequirements(g: G, attackers: ObjectId[], entries: { id: Obje
     const mine = blocks.filter((b) => b.attacker === a);
     for (const extra of mine.slice(1)) { blocks.splice(blocks.indexOf(extra), 1); g.log(`${g.r(extra.blocker)} can't block (${g.r(a)} must be blocked by exactly one creature).`, { kind: 'game' }); }
   }
-  // "must be blocked by two or more creatures if able" (Gorm the Great): only when two can
+  // Gorm the Great
   for (const a of attackers) {
     if (!chars(g, g.mustObj(a)).keywords.includes('CARDNAME must be blocked by two or more creatures if able.')) continue;
     const have = blocks.filter((b) => b.attacker === a).length;
     const free = entries.filter((x) => !busy.has(x.id) && x.canBlock.includes(a));
     if (have < 2 && have + free.length >= 2) for (const e of free.slice(0, 2 - have)) add(e.id, a);
   }
-  // Lure (509.1c): "All creatures able to block CARDNAME do so", and "All Walls able to block CARDNAME do so"
-  // (MustBeBlockedByAll:Creature.Wall). It's a requirement, so it beats whatever else the defender had a blocker doing.
+  // CR 509.1c
   const wanted = (b: GameObject, id: ObjectId): boolean => {
     const att = g.mustObj(id);
     return chars(g, att).keywords.some((k) => {
@@ -476,11 +455,9 @@ function applyBlockRequirements(g: G, attackers: ObjectId[], entries: { id: Obje
   for (const e of entries) {
     const b = g.obj(e.id);
     if (!b) continue;
-    // an attacker that needs more blockers than can reach it (menace with one able creature) asks for nothing
     const lures = e.canBlock.filter((a) => attackers.includes(a) && wanted(b, a) && entries.filter((x) => x.canBlock.includes(a)).length >= (minBlockers[a] ?? 1));
     if (!lures.length) continue;
     const mine = () => blocks.filter((x) => x.blocker === e.id);
-    // a creature that can block several keeps as many of them as it is able to
     const room = e.maxBlocks ?? 1;
     for (const a of lures) {
       if (mine().filter((x) => lures.includes(x.attacker)).length >= room) break;
@@ -494,7 +471,6 @@ function applyBlockRequirements(g: G, attackers: ObjectId[], entries: { id: Obje
     }
   }
   const req = g.s.turnInfo.mustBlock ?? {};
-  // "blocks each attacking creature this turn if able": as many of them as it can
   for (const e of entries) {
     if (req[e.id] !== '*' || !g.obj(e.id)) continue;
     for (const a of e.canBlock) {
@@ -535,7 +511,7 @@ export function* declareBlockers(g: G): Gen<void> {
       min = Math.max(min, blockerLimits(g, g.mustObj(a.id), defender).min);
       if (min > 1) minBlockers[a.id] = min;
     }
-    // Odric, Master Tactician: another player declares this player's blocks
+    // Odric, Master Tactician
     const decider = (g.s.blockDeciders ?? []).filter((d) => d.turn === g.s.turn && d.by !== defender && g.player(d.by)?.status === 'playing')
       .find((d) => matchesFilter(filterCtxFor(g, d.by, undefined, {}), d.affected, defender))?.by;
     const resp = yield {
@@ -543,7 +519,7 @@ export function* declareBlockers(g: G): Gen<void> {
     };
     const blocks = resp.kind === 'blockers' ? [...resp.blocks] : [];
     applyBlockRequirements(g, attacking.map((a) => a.id), entries, minBlockers, blocks);
-    // BlockRestrict (Silent Arbiter, Mirri): no more than N creatures may block this combat; later blockers are dropped
+    // Silent Arbiter, Mirri
     {
       let cap = Infinity;
       for (const sc of activeStatics(g, 'BlockRestrict')) if (getStatic('BlockRestrict')?.applies?.(sc, defender)) cap = Math.min(cap, parseInt(sc.st.params.MaxBlockers ?? '1', 10));
@@ -553,7 +529,6 @@ export function* declareBlockers(g: G): Gen<void> {
         for (let i = blocks.length - 1; i >= 0; i--) if (!keep.has(blocks[i].blocker)) { g.log(`${g.r(blocks[i].blocker)} can't block (blocker limit ${cap}).`, { kind: 'game' }); blocks.splice(i, 1); }
       }
     }
-    // "can't be blocked by more than one creature": later blockers of that attacker are dropped
     for (const a of attacking) {
       const { max } = blockerLimits(g, g.mustObj(a.id), defender);
       let n = blocks.filter((b) => b.attacker === a.id).length;
@@ -563,7 +538,6 @@ export function* declareBlockers(g: G): Gen<void> {
         blocks.splice(i, 1); n--;
       }
     }
-    // "CARDNAME can't block alone" / "can't attack or block alone": its block is dropped when no other creature blocks
     const blockersUsed = new Set(blocks.map((b) => b.blocker));
     if (blockersUsed.size === 1) {
       const only = [...blockersUsed][0];
@@ -573,7 +547,7 @@ export function* declareBlockers(g: G): Gen<void> {
         blocks.length = 0;
       }
     }
-    // "can't block unless a creature with greater power also blocks" (Okk, Orcish Conscripts)
+    // Orcish Conscripts
     for (let i = blocks.length - 1; i >= 0; i--) {
       if (i >= blocks.length) continue;
       const bo = g.obj(blocks[i].blocker);
@@ -601,10 +575,10 @@ export function* declareBlockers(g: G): Gen<void> {
       for (const b of a.blockedBy) emit(g, { type: 'Blocks', card: b, attackers: [a.id], blockers: [b] });
     } else emit(g, { type: 'AttackerUnblocked', card: a.id, attackers: [a.id], defender: a.target.kind === 'player' ? a.target : { kind: 'player', id: a.defender } });
   }
-  // "Whenever one or more creatures block" (Tide of War): once per combat
+  // Tide of War
   const blocked = combat.attackers.filter((a) => a.blockedBy.length);
   if (blocked.length) emit(g, { type: 'BlockersDeclared', blockers: [...new Set(blocked.flatMap((a) => a.blockedBy))], attackers: blocked.map((a) => a.id) });
-  // "Whenever one or more creatures … attack you and aren't blocked" (Coveted Jewel): once per defending player
+  // Coveted Jewel
   const byDef = new Map<string, ObjectId[]>();
   for (const a of combat.attackers) if (!a.blocked) { const d = a.target.kind === 'player' ? a.target.id : a.defender; byDef.set(d, [...(byDef.get(d) ?? []), a.id]); }
   for (const [d, ids] of byDef) emit(g, { type: 'AttackerUnblockedOnce', player: g.s.activePlayer, attackers: ids, defender: { kind: 'player', id: d } });
@@ -632,7 +606,6 @@ function dealsThisStep(c: Chars, id: ObjectId, step: 'first' | 'regular', dealtF
   return ds || !dealtFS.includes(id) && !fs || (!dealtFS.includes(id));
 }
 
-/** Lethal damage amount for `target` from a source with/without deathtouch. */
 export function lethalFor(g: G, target: GameObject, deathtouch: boolean): number {
   const c = chars(g, target);
   if (!c.types.includes('creature')) return 0;
@@ -646,16 +619,15 @@ interface Assignment {
   amount: number;
 }
 
-/** The combat damage a creature assigns: none (AssignNoCombatDamage), its toughness (Doran: CombatDamageToughness) or its power. */
+/** The combat damage a creature assigns */
 function combatPower(g: G, o: GameObject, c: ReturnType<typeof chars>): number {
   if (queryStatic(g, 'AssignNoCombatDamage', o)) return 0;
   if (queryStatic(g, 'CombatDamageToughness', o)) return c.toughness ?? 0;
   const pw = c.power ?? 0;
-  // "if its power is negative, it assigns combat damage as though its power were positive" (Loot, the Anomaly)
+  // Loot, the Anomaly
   return pw < 0 && queryStatic(g, 'CombatDamageNegatePower', o) ? -pw : pw;
 }
 
-/** The damage is exactly what it takes to kill all of them, so only one split is worth making and there is no need to ask. */
 const killsAllExactly = (power: number, need: number[]) => need.every((n) => n > 0) && need.reduce((a, n) => a + n, 0) === power;
 
 export function* combatDamage(g: G, step: 'first' | 'regular'): Gen<void> {
@@ -663,7 +635,7 @@ export function* combatDamage(g: G, step: 'first' | 'regular'): Gen<void> {
   const combat = s.combat;
   if (!combat) return;
   const assignments: Assignment[] = [];
-  // lethal damage counts what other creatures are already assigning in this same step (702.19b, 510.1c)
+  // CR 702.19b, 510.1c
   const lethalLeft = (t: GameObject, deathtouch: boolean): number => {
     const already = assignments.filter((x) => x.to.kind === 'object' && x.to.id === t.id && x.amount > 0);
     if (already.some((x) => { const src = g.obj(x.source); return !!src && hasKeyword(chars(g, src), 'Deathtouch'); })) return 0;
@@ -683,7 +655,7 @@ export function* combatDamage(g: G, step: 'first' | 'regular'): Gen<void> {
     const blockers = a.blockedBy.map((b) => g.obj(b)).filter((b): b is GameObject => !!b);
     const defenderRef: TargetRef = a.target;
     if (!a.blocked) {
-      // "If unblocked, you may have it assign its combat damage to a creature defending player controls" (Cunning Giant)
+      // Cunning Giant
       if (c.keywords.some((k) => /assign its combat damage to a creature defending player controls/.test(k))) {
         const theirs = g.battlefieldOf(a.defender).filter((x) => chars(g, x).types.includes('creature'));
         if (theirs.length) {
@@ -698,7 +670,7 @@ export function* combatDamage(g: G, step: 'first' | 'regular'): Gen<void> {
       if (trample) assignments.push({ source: a.id, to: defenderRef, amount: power });
       continue;
     }
-    // assign combat damage as though it weren't blocked (702.? / Thorn Elemental, Rhox, Indomitable Might)
+    // Thorn Elemental, Indomitable Might
     if (c.keywords.some((k) => /assign its combat damage as though it weren't blocked/.test(k)) || queryStatic(g, 'AssignCombatDamageAsUnblocked', o)) {
       const r = yield {
         kind: 'chooseOption', purpose: 'other', player: o.controller, sourceId: o.id, prompt: `Have ${g.nameOf(o)} assign its combat damage as though it weren't blocked?`,
@@ -706,7 +678,7 @@ export function* combatDamage(g: G, step: 'first' | 'regular'): Gen<void> {
       };
       if (r.kind === 'options' && r.ids[0] === 'yes') { assignments.push({ source: a.id, to: defenderRef, amount: power }); continue; }
     }
-    // banding among the blockers: the defending player divides the damage, among the blockers only (702.22j)
+    // CR 702.22j
     if (defenderAssigns(g, blockers)) {
       if (blockers.length === 1) { assignments.push({ source: a.id, to: { kind: 'object', id: blockers[0].id }, amount: power }); continue; }
       const resp = yield { kind: 'distribute', player: a.defender, prompt: `Banding: assign ${power} combat damage from ${g.nameOf(o)}`, sourceId: o.id, total: power, targets: blockers.map((b) => ({ ref: { kind: 'object', id: b.id } as TargetRef, min: 0, lethal: lethalLeft(b, dt) })) };
@@ -720,7 +692,7 @@ export function* combatDamage(g: G, step: 'first' | 'regular'): Gen<void> {
     if (blockers.length === 1 && trample) {
       const lethal = lethalLeft(blockers[0], dt);
       if (power <= lethal) { assignments.push({ source: a.id, to: { kind: 'object', id: blockers[0].id }, amount: power }); continue; }
-      // 702.19b: lethal damage must go to the blocker first, but the attacker's controller may assign more than lethal to it
+      // CR 702.19b
       const resp1 = yield {
         kind: 'distribute', player: o.controller, prompt: `Assign ${power} trample damage from ${g.nameOf(o)}`, sourceId: o.id, total: power,
         targets: [{ ref: { kind: 'object', id: blockers[0].id } as TargetRef, min: 0, lethal }, { ref: defenderRef, min: 0 }], defender: defenderRef, aux: { lethal: { [blockers[0].id]: lethal }, defender: defenderRef },
@@ -728,14 +700,12 @@ export function* combatDamage(g: G, step: 'first' | 'regular'): Gen<void> {
       if (resp1.kind === 'distribute') for (const x of resp1.amounts) if (x.amount > 0) assignments.push({ source: a.id, to: x.ref, amount: x.amount });
       continue;
     }
-    // several blockers: attacker's controller distributes
     const lethal: Record<string, number> = {};
     for (const b of blockers) lethal[b.id] = lethalLeft(b, dt);
     const targets: { ref: TargetRef; min: number; max?: number; lethal?: number }[] = blockers.map((b) => ({ ref: { kind: 'object', id: b.id } as TargetRef, min: 0, lethal: lethal[b.id] }));
-    // exactly enough to kill every blocker: any other split only spares one, so there is nothing to ask
     if (killsAllExactly(power, Object.values(lethal))) { for (const b of blockers) assignments.push({ source: a.id, to: { kind: 'object', id: b.id }, amount: lethal[b.id] }); continue; }
     if (trample) targets.push({ ref: defenderRef, min: 0 });
-    // aux: with trample, damage may go to the defender only after every blocker has been assigned lethal damage (702.19b)
+    // CR 702.19b
     const resp = yield { kind: 'distribute', player: o.controller, prompt: `Assign ${power} ${trample ? 'trample' : 'combat'} damage from ${g.nameOf(o)}`, sourceId: o.id, total: power, targets, ...(trample ? { defender: defenderRef } : {}), aux: trample ? { lethal, defender: defenderRef } : undefined } as never;
     if (resp.kind === 'distribute') for (const x of resp.amounts) if (x.amount > 0) assignments.push({ source: a.id, to: x.ref, amount: x.amount });
   }
@@ -752,10 +722,9 @@ export function* combatDamage(g: G, step: 'first' | 'regular'): Gen<void> {
     if (atts.length === 0) continue;
     if (atts.length === 1) { assignments.push({ source: bid, to: { kind: 'object', id: atts[0].id }, amount: power }); continue; }
     const need = atts.map((x) => lethalLeft(x, hasKeyword(c, 'Deathtouch')));
-    // with banding the attacking player divides it, and wants as few of these dead as possible
     if (killsAllExactly(power, need) && !defenderAssigns(g, atts)) { atts.forEach((x, i) => assignments.push({ source: bid, to: { kind: 'object', id: x.id }, amount: need[i] })); continue; }
     const resp = yield {
-      // blocking a creature with banding, the attacking player divides this blocker's damage (702.22k)
+      // CR 702.22k
       kind: 'distribute', player: defenderAssigns(g, atts) ? s.activePlayer : b.controller, prompt: `Assign ${power} combat damage from ${g.nameOf(b)}`, sourceId: b.id, total: power,
       targets: atts.map((x, i) => ({ ref: { kind: 'object', id: x.id } as TargetRef, min: 0, lethal: need[i] })),
     };
@@ -769,7 +738,6 @@ export function* combatDamage(g: G, step: 'first' | 'regular'): Gen<void> {
     }
     for (const bid of blockerIds) { const b = g.obj(bid); if (b && dealsThisStep(chars(g, b), bid, 'first', [])) combat.dealtFirstStrike.push(bid); }
   }
-  // deal simultaneously: capture sources' LKI first (dealDamage reads chars live; objects may die only after)
   const dealtLog: { src: string; to: TargetRef; amt: number; cmdr: boolean }[] = [];
   const lifeBefore: Record<string, number> = {};
   for (const p of g.s.players) lifeBefore[p.id] = p.life;
@@ -782,14 +750,13 @@ export function* combatDamage(g: G, step: 'first' | 'regular'): Gen<void> {
     const dealt = yield* dealDamage(g, src, a.to, a.amount, { combat: true });
     s.turnInfo.combatDamageDealtBy.push(src.id);
     if (dealt > 0) {
-      // "hasn't dealt combat damage yet" (Ruric Thar), "didn't deal combat damage to a creature this turn" (Thirsting Axe)
+      // Thirsting Axe
       (src.special ??= {}).dealtCombatDamage = true;
       if (a.to.kind === 'player') (s.turnInfo.tally ??= {})[`cdmp:${src.id}`] = 1;
       if (a.to.kind === 'object') { const hit = g.obj(a.to.id); if (hit && chars(g, hit).types.includes('creature')) (s.turnInfo.tally ??= {})[`cdmcre:${src.id}`] = 1; }
     }
     if (dealt > 0) dealtLog.push({ src: src.id, to: a.to, amt: dealt, cmdr: !!src.commanderKey });
   }
-  // one summary line per damage step (not one per creature), then lifelink and commander damage
   if (dealtLog.length) {
     const merged = new Map<string, { src: string; to: TargetRef; amt: number }>();
     for (const d of dealtLog) {
@@ -826,11 +793,7 @@ export function removeFromCombatCleanup(g: G): void {
 export { filterCtxFor, matchesFilter, keywordArgs };
 export type { PlayerId };
 
-/**
- * Put `o` (already on the battlefield) into combat as an attacking creature (506.3: it was never declared, so "whenever ...
- * attacks" doesn't trigger). It attacks `prefer` if given, else what `like` is attacking, else a player/planeswalker its
- * controller picks.
- */
+/** CR 506.3 */
 export function* enterAttacking(g: G, o: GameObject, opts: { prefer?: TargetRef; like?: ObjectId } = {}): Gen<boolean> {
   const cb = g.s.combat;
   if (!cb || !cb.attackersDeclared || cb.attackers.some((a) => a.id === o.id)) return false;
@@ -857,8 +820,7 @@ export function* enterAttacking(g: G, o: GameObject, opts: { prefer?: TargetRef;
   return true;
 }
 
-/** "You may exert ~ as it attacks. When you do, ..." (Mode$ OptionalAttackCost on the attacker): offered per attacker as attackers
- *  are declared; paying it puts the reflexive Trigger$ on the stack (603.12). */
+/** CR 603.12 */
 function* optionalAttackCosts(g: G, ap: PlayerId, declared: CombatAttacker[]): Gen<void> {
   for (const a of declared) {
     const o = g.obj(a.id);
@@ -881,8 +843,7 @@ function* optionalAttackCosts(g: G, ap: PlayerId, declared: CombatAttacker[]): G
         });
       }
     }
-    // Enlist (702.154): as it attacks, you may tap a nonattacking creature you control without summoning sickness; it gets +X/+0
-    // until end of turn, where X is the tapped creature's power
+    // CR 702.154
     if (hasKeyword(c, 'Enlist')) {
       const pool = g.battlefieldOf(ap).filter((x) => !x.tapped && x.id !== o.id && !g.s.combat?.attackers.some((at) => at.id === x.id) && chars(g, x).types.includes('creature') && !isSummoningSick(g, x));
       if (pool.length) {

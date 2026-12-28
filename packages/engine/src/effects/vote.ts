@@ -1,10 +1,6 @@
 import type { DecisionResponse } from '@commandery/shared';
 import type { DecisionReq } from '../util.js';
-// `Vote` (701.38): Will of the council / Council's dilemma. Starting with the controller, each player votes, in turn order.
-//  - Choices$ A,B: vote for a named choice (the SVar's SpellDescription is its label). With StoreVoteNum$ True (Council's dilemma)
-//    each choice happens once with VoteNum = its votes; otherwise the choice with the most votes happens (a tie runs VoteTiedAbility,
-//    or every tied choice when there is none).
-//  - VoteCard$ filter: vote for a permanent; the permanents with the most votes (ties included) are Remembered for VoteSubAbility.
+// CR 701.38
 import type { PlayerId } from '@commandery/shared';
 import { registerEffect } from '../registry.js';
 import { svarAbility } from '../abilities.js';
@@ -22,20 +18,17 @@ registerEffect('Vote', {
     const g = ctx.g;
     const p = ab.params;
     if (p.VoteType) throw new EngineUnsupported('Vote variant');
-    // Secret council (Secretly$): votes are made one by one but only revealed (logged) once everyone has voted, which is what happens below anyway
     const r = resolveDefined(ctx, p.Defined ?? 'Player');
     const alive = new Set(r.players.filter((x) => g.player(x).status === 'playing'));
-    // starting with you, then in turn order
-    // "While voting, you get an additional vote" (Brago's Representative): that player simply votes again
+    // Brago's Representative
     const order = g.apnap(ctx.controller).filter((x) => alive.has(x)).flatMap((x) => Array<PlayerId>(1 + playerStaticNum(g, x, 'AdditionalVote')).fill(x));
     const votes = new Map<string, number>();
-    // "You choose how each player votes this turn." (Illusion of Choice)
+    // Illusion of Choice
     const voter = (who: PlayerId): PlayerId => (g.s.voteControl?.turn === g.s.turn && g.player(g.s.voteControl.by).status === 'playing' ? g.s.voteControl.by : who);
     const say: string[] = [];
-    // who voted for what, for "whenever players finish voting" triggers (Erestor of the Council, Model of Unity)
+    // Erestor of the Council, Model of Unity
     const ballots: Record<string, string> = {};
     const done = () => emit(g, { type: 'Vote', player: ctx.controller, extra: { ballots } });
-    // "each player secretly votes for another player" (VotePlayer$ Other / Player): the counts go to ctx.scratch.votes for RepeatEach AmountFromVotes
     if (p.VotePlayer) {
       const counts: Record<string, number> = {};
       const everyone = g.apnap(ctx.controller).filter((x) => g.player(x).status === 'playing');
@@ -70,7 +63,6 @@ registerEffect('Vote', {
       g.log(say.join('; ') + '.');
       ctx.scratch.votes = Object.fromEntries(votes);
       done();
-      // "for each creature with one or more votes" (RememberVotedObjects$): every voted-for object, not just the winners
       if (p.RememberVotedObjects === 'True') { ctx.remembered.push(...votes.keys()); return; }
       const top = Math.max(...votes.values());
       const winners = [...votes.entries()].filter(([, n]) => n === top).map(([id]) => id);
@@ -79,7 +71,6 @@ registerEffect('Vote', {
       if (sub) { ensureUntargeted(ctx, sub); yield* runChain(ctx, sub, p.VoteSubAbility!, ctx.targets); }
       return;
     }
-    // "For each time vote, ... For each money vote, choose a permanent owned by the voter" (EachVote$): one outcome per vote, the voter remembered
     const each: { who: PlayerId; name: string }[] = [];
     const names = (p.Choices ?? '').split(',').map((x) => x.trim()).filter(Boolean);
     if (!names.length) throw new EngineUnsupported('Vote without Choices');
@@ -94,7 +85,7 @@ registerEffect('Vote', {
       each.push({ who, name: pick });
       ballots[who] = pick;
       say.push(`${g.pn(who)} votes for ${label(pick)}`);
-      // "While voting, you may vote an additional time" (The Valeyard, Tivit, Seller of Secrets)
+      // The Valeyard, Tivit, Seller of Secrets
       for (let k = playerStaticNum(g, who, 'AdditionalOptionalVote'); k > 0; k--) {
         const r2 = yield {
           kind: 'chooseOption', purpose: 'mode', player: voter(who), sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: you may vote an additional time`,
@@ -135,7 +126,7 @@ registerEffect('Vote', {
     for (const w of winners) { g.log(`${label(w)} wins the vote.`); yield* run(w); }
   },
 });
-// "Each player may bid life ... In turn order, each player may top the high bid." (Pain's Reward, Illicit Auction)
+// Pain's Reward, Illicit Auction
 registerEffect('BidLife', {
   handledParams: ['StartBidding', 'BidSubAbility', 'ValidTgts'],
   *resolve(ctx, ab) {

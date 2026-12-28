@@ -1,4 +1,3 @@
-// "Let all N resolve" and "Pass until stack resolves": one answer covers the items already on the stack, and nothing else.
 import { describe, it, expect } from 'vitest';
 import { DEFAULT_STOPS } from '@commandery/shared';
 import type { GameImpl } from '../src/index.js';
@@ -6,7 +5,7 @@ import { newGame, put, advanceTo, castSpell, pend, pass, choose, actions, life }
 
 const ASK = { ...DEFAULT_STOPS, autoPassNoActions: false };
 
-/** My turn, `n` Soul Wardens in play and their triggers on the stack; I hold priority. */
+/** Soul Warden */
 function wardens(n: number, extra: string[] = []): { g: GameImpl; me: string; opp: string; stack: () => string[] } {
   const g = newGame();
   const me = g.g.s.activePlayer;
@@ -32,7 +31,7 @@ describe('passing for a group of identical stack items', () => {
   it('offers the size of the group on top, and only when there is more than one', () => {
     const { g } = wardens(4);
     expect(group(g)).toMatchObject({ label: 'Let all 4 resolve', count: 4 });
-    expect(actions(g).at(-1)).toBe(group(g)); // last, so it does not shift the ids of other actions
+    expect(actions(g).at(-1)).toBe(group(g));
     expect(group(wardens(1).g)).toBeUndefined();
   });
   it('resolves them all without asking me again', () => {
@@ -41,7 +40,7 @@ describe('passing for a group of identical stack items', () => {
     choose(g, (a) => a.type === 'pass' && a.until === 'groupResolves');
     for (let i = 4; i > 0; i--) {
       expect(stack()).toHaveLength(i);
-      expect(pend(g).player).toBe(opp); // the opponent still gets their chance every time
+      expect(pend(g).player).toBe(opp);
       pass(g);
     }
     expect(life(g, me)).toBe(before + 4);
@@ -58,7 +57,6 @@ describe('passing for a group of identical stack items', () => {
     expect(pend(g).player).toBe(me);
     pass(g);
     if (pend(g).player === opp) pass(g);
-    // the bolt is gone; the agreement does not come back by itself
     expect(stack()).toHaveLength(3);
     expect(pend(g).player).toBe(me);
     expect(group(g)).toMatchObject({ count: 3 });

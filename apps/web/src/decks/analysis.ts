@@ -1,17 +1,4 @@
-// Deck analysis: pure, unit-tested. Everything is a HEURISTIC over oracle text (we have no tag database). The rules are
-// intentionally conservative and are documented here and in the README so players know what the numbers mean:
-//
-//  mana source   a land that taps for a colour (basic land subtypes in the type line, or "{T}: Add {X}" / "any color" text),
-//                or a nonland permanent with a "{T}: Add ..." mana ability (rocks and dorks). One-shot rituals ("Add {B}{B}{B}" with
-//                no {T}) are not sources. Reported per colour, and "lands only" separately.
-//  ramp          a nonland card that is a mana source, OR searches the library for a land and puts it onto the battlefield
-//                (Cultivate, Rampant Growth, Farseek), OR creates Treasure tokens.
-//  draw          a nonland card whose rules text (reminder text removed) says "draw(s) a card / N cards / cards equal to".
-//  removal       a nonland card with "destroy|exile [up to N] [another] target ...", "deals N damage to (any) target", "target creature
-//                gets -N/-N" or "target player/opponent sacrifices". Counterspells and bounce are NOT removal.
-//  board wipe    "destroy|exile all|each ...", "deals N damage to each creature", "all creatures get -N/-N" where the sentence does
-//                not say "you control" / "your".
-//  pips          coloured mana symbols in nonland mana costs, weighted by copies; hybrid symbols count half for each colour.
+// Deck analysis: Rampant Growth
 import type { ClientCard, Color, DeckList } from '@commandery/shared';
 import { parseManaCost } from '../lib/mana';
 
@@ -20,7 +7,6 @@ export type Lookup = (name: string) => ClientCard | undefined;
 
 const BASIC_LAND_COLOR: Record<string, Color> = { plains: 'W', island: 'U', swamp: 'B', mountain: 'R', forest: 'G' };
 
-/** Oracle text of the front face without reminder text, lowercased. */
 function rules(card: ClientCard): string {
   return card.faces
     .map((f) => f.oracle)
@@ -29,7 +15,6 @@ function rules(card: ClientCard): string {
     .toLowerCase();
 }
 
-/** Colours a permanent can tap for. 'any' = any colour. Empty array = none (or colourless only). */
 export function producedColors(card: ClientCard): Color[] {
   const out = new Set<Color>();
   const isLand = card.types.includes('land');
@@ -42,12 +27,10 @@ export function producedColors(card: ClientCard): Color[] {
     const seg = m[1]!;
     if (/any (one )?(color|type)|any color|of the chosen color|color of your commander|a color among|each color/.test(seg)) COLORS.forEach((c) => out.add(c));
     for (const sym of seg.matchAll(/\{([wubrg])\}/g)) out.add(sym[1]!.toUpperCase() as Color);
-    // "{W} or {U}" handled above; "one mana of any color" above
   }
   return COLORS.filter((c) => out.has(c));
 }
 
-/** True when the card taps for mana (any colour or colourless). */
 export function isManaSource(card: ClientCard): boolean {
   if (producedColors(card).length) return true;
   const text = rules(card);
@@ -83,17 +66,14 @@ export interface DeckStats {
   avgMv: number;
   /** coloured pips in nonland costs, by colour */
   pips: Record<Color, number>;
-  /** mana sources by colour: lands + rocks/dorks (commanders excluded) */
   sources: Record<Color, number>;
   /** just lands, by colour */
   landSources: Record<Color, number>;
-  /** total mana sources (rocks, dorks, lands that tap for mana) */
   manaSources: number;
   ramp: number;
   draw: number;
   removal: number;
   wipes: number;
-  /** names not found in the card DB (excluded from every number above) */
   unresolved: number;
 }
 
@@ -135,12 +115,10 @@ export function analyzeDeck(deck: DeckList, lookup: Lookup): DeckStats {
   return s;
 }
 
-/** Colours present in the deck's pips, ordered WUBRG, for the balance bars. */
 export function activeColors(st: DeckStats, identity: Color[]): Color[] {
   return COLORS.filter((c) => identity.includes(c) || st.pips[c] > 0 || st.sources[c] > 0);
 }
 
-/** Category used by the "category" group-by when the user did not tag the card. */
 export function autoCategory(card: ClientCard | undefined): string {
   if (!card) return 'Unknown';
   if (card.types.includes('land')) return 'Lands';

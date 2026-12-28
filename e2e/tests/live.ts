@@ -1,9 +1,6 @@
-// Reading /health of a running site, for live.spec.ts and its setup.
 export interface Health { ok: boolean; engine: string; cardFixture: boolean; uptimeSec: number; games: number; restoring: number; commit?: string }
-/** The report, with when it was asked for and when it came. */
 export interface Answer extends Health { asked: number; came: number }
 
-/** The site's own report. Keeps asking for `forMs`, because the last seconds of a deploy can still drop a request. */
 export async function health(origin: string, forMs = 30_000): Promise<Answer> {
   const until = Date.now() + forMs;
   for (;;) {
@@ -22,5 +19,4 @@ export async function health(origin: string, forMs = 30_000): Promise<Answer> {
   }
 }
 
-/** The server started between these two moments. Uptime is rounded to whole seconds. */
 export const started = (h: Answer): { from: number; to: number } => ({ from: h.asked - h.uptimeSec * 1000 - 1000, to: h.came - h.uptimeSec * 1000 + 1000 });

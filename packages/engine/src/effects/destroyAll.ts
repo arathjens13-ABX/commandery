@@ -15,7 +15,7 @@ registerEffect('DestroyAll', {
     if (!fc.remembered) fc.remembered = ctx.remembered;
     fc.remembered = ctx.remembered;
     const victims = onlyTargetedPlayers(ctx, ab, g.inZone('battlefield').filter((o) => matchesFilter(fc, ab.params.ValidCards ?? 'Permanent', o)));
-    // everything is destroyed at the same time: which permanents are indestructible is decided before any of them leaves (Nevinyrral's Disk vs Eldrazi Monument)
+    // Nevinyrral's Disk, Eldrazi Monument
     const indestructible = indestructibleAmong(g, victims);
     if (ab.params.RememberAllObjects === 'True') ctx.remembered.push(...victims.map((o) => o.id));
     let gone = 0;
@@ -25,7 +25,7 @@ registerEffect('DestroyAll', {
         if (!cur || cur.zone !== 'battlefield') continue;
         const moved = yield* destroyObject(g, cur, { noRegen: ab.params.NoRegen === 'True' || (!!ab.params.NoRegenValid && matchesFilter(fc, ab.params.NoRegenValid, cur)), causer: ctx.controller, indestructible: indestructible.ids.has(o.id) });
         if (moved || !g.obj(cur.id)) gone++;
-        if (ab.params.RememberDestroyed === 'True' && (moved || !g.obj(cur.id))) ctx.remembered.push(moved?.id ?? cur.id); // a destroyed token still counts
+        if (ab.params.RememberDestroyed === 'True' && (moved || !g.obj(cur.id))) ctx.remembered.push(moved?.id ?? cur.id);
       }
     });
     g.log(`${ctx.sourceName} destroys ${gone} permanent${gone === 1 ? '' : 's'}.`);

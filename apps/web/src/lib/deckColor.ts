@@ -1,9 +1,7 @@
-// The color a deck gives the Clean theme: one solid, dark enough for white text, per color identity.
 import { useEffect } from 'react';
 import { create } from 'zustand';
 import { getItem, setItem } from './storage';
 
-/** Keys are identities in WUBRG order; '' is colorless. */
 export const DECK_COLORS: Record<string, string> = {
   '': '#4d5359',
   W: '#77673f', U: '#23587f', B: '#3f3b44', R: '#b23a1e', G: '#1d6a47',
@@ -19,9 +17,8 @@ export function deckColor(identity: readonly string[]): string {
 
 const KEY = 'commandery.deckColor';
 
-/** `lobby` is the color of the deck picked in the lobby; `page` is set while a page shows another deck (the deck builder). */
 export const useDeckTone = create<{ lobby: string; page: string | null }>(() => {
-  const saved = getItem(KEY); // the color from last time, so the page does not change color while card data loads
+  const saved = getItem(KEY);
   return { lobby: saved && /^#[0-9a-f]{6}$/.test(saved) ? saved : DECK_COLORS['']!, page: null };
 });
 
@@ -30,7 +27,6 @@ export function setLobbyTone(color: string): void {
   useDeckTone.setState({ lobby: color });
 }
 
-/** Shows another deck's color for as long as the calling component is on screen. Null = nothing to show yet. */
 export function usePageTone(color: string | null): void {
   useEffect(() => {
     useDeckTone.setState({ page: color });

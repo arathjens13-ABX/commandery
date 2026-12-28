@@ -1,4 +1,3 @@
-// Batch 121: an implied target belongs to the card from the start, so a replay matches the game.
 import { describe, it, expect } from 'vitest';
 import { c } from './boardSetup.js';
 

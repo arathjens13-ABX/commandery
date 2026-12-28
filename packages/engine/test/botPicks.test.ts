@@ -1,4 +1,3 @@
-// "Choose a creature type / color / player": bots answer with what suits their own deck and board, or hurts the other side most.
 import { describe, expect, it } from 'vitest';
 import type { PlayerId } from '@commandery/shared';
 import { botRespond } from '../src/bot.js';

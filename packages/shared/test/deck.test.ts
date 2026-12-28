@@ -75,7 +75,7 @@ const BR: BracketData = {
   ],
 };
 
-/** Build a legal 100-card deck: commanders + Sol Ring + N basics of `land`. */
+/** Build a legal 100-card deck: Sol Ring */
 function deckWith(commanders: string[], land = 'Forest', extra: { name: string; count: number }[] = []) {
   const extraN = extra.reduce((a, e) => a + e.count, 0);
   return {
@@ -143,7 +143,7 @@ describe('validateDeck', () => {
     ]);
     const v = validateDeck(d, lookup, BR);
     expect(v.errors.filter((e) => e.startsWith('Unknown'))).toEqual([]);
-    // Fire // Ice has R in identity, outside WUBG
+    // Fire // Ice
     expect(v.errors.some((e) => e.includes('Fire // Ice') && e.includes('R'))).toBe(true);
   });
 
@@ -169,7 +169,7 @@ describe('validateDeck', () => {
     expect(v.errors.some((e) => e.startsWith('Everythingamajig is not legal'))).toBe(true);
     expect(v.errors.some((e) => e.startsWith('Sol Ring: 2 copies'))).toBe(true);
     expect(v.errors.some((e) => e.startsWith('Lightning Bolt') && e.includes('outside') && e.endsWith('R.'))).toBe(true);
-    expect(v.errors.some((e) => e.startsWith('Relentless Rats'))).toBe(false); // 999 copies; B is in identity
+    expect(v.errors.some((e) => e.startsWith('Relentless Rats'))).toBe(false);
   });
 
   it('commander commander-count, eligibility and singleton includes the commander', () => {
@@ -230,7 +230,6 @@ describe('the same deck for Duel Commander', () => {
 
   it('exchanges banned cards for ones that fit, and is then valid', () => {
     const { deck: duel, swaps, left } = legalVersion(deck, 'duel-commander', lk);
-    // the first stand-in is in the deck already, so the second one; a land gives way to a basic
     expect(swaps).toEqual([{ out: 'Sol Ring', in: 'Mind Stone' }, { out: 'Dig', in: 'Ponder' }, { out: 'Banned Land', in: 'Plains' }]);
     expect(left).toEqual([]);
     expect(duel.format).toBe('duel-commander');

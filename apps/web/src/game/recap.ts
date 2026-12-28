@@ -1,11 +1,8 @@
-// Where "since your last move" starts in the game log, plus view diffs for brief highlights.
 import type { GameView, LogEntry, ObjectId, PlayerId } from '@commandery/shared';
 
 // ---- window tracking -------------------------------------------------------------------------
 export interface RecapMark {
-  /** Entries after this seq belong to the recap shown now. */
   shownBase: number;
-  /** Log seq at the moment of my most recent decision. */
   latest: number;
   lastId: number | null;
 }
@@ -14,7 +11,6 @@ export function initMark(maxSeq: number): RecapMark {
   return { shownBase: maxSeq, latest: maxSeq, lastId: null };
 }
 
-/** Advance after each view. A new decision of mine closes the previous window; while I wait the window stays open. */
 export function advanceMark(m: RecapMark, mineDecisionId: number | null, maxSeq: number): RecapMark {
   if (mineDecisionId != null && mineDecisionId !== m.lastId) return { shownBase: m.latest, latest: maxSeq, lastId: mineDecisionId };
   if (mineDecisionId == null && m.shownBase !== m.latest) return { ...m, shownBase: m.latest };
@@ -27,7 +23,6 @@ export interface ViewDiff {
   life: Record<PlayerId, number>;
 }
 
-/** Permanents that appeared or visibly changed between two views, and per-player life deltas. */
 export function diffViews(prev: GameView | null, next: GameView): ViewDiff {
   const changed: ObjectId[] = [];
   const life: Record<PlayerId, number> = {};

@@ -1,5 +1,4 @@
-// Colour-split mana picker: one tile per allowed colour with a count and -/+, a slot bar that fills as you allot mana, and
-// quick fills (from your hand, even, all of one colour). Used by the chooseMana panel and inline in the Pay box.
+// Colour-split mana picker
 import { useEffect, useRef } from 'react';
 import type { ManaPick, ManaSymbol } from '@commandery/shared';
 import { ManaSymbol as Pip } from '../components/ManaCost';
@@ -11,16 +10,11 @@ export interface ManaPickerProps {
   pick: ManaPick;
   counts: ManaCounts;
   onChange(c: ManaCounts): void;
-  /** instant picks (one colour for all of it): a tile click answers right away */
   onInstant?(sy: ManaSymbol): void;
-  /** coloured pips wanted (cards in hand, or the cost being paid): drives "Suggest" and the "wanted" marks */
   demand?: ManaCounts;
-  /** label of the suggest button ("From hand", "For this cost") */
   suggestLabel?: string;
-  /** W/U/B/R/G/C add one, Shift+key removes one (only the main panel listens, not the Pay box rows) */
   keys?: boolean;
   compact?: boolean;
-  /** the confirm (and cancel) buttons, shown at the start of the tools row so the panel stays short */
   actions?: React.ReactNode;
 }
 
@@ -41,7 +35,6 @@ export function ManaPicker({ pick, counts, onChange, onInstant, demand = {}, sug
       const sy = MANA_KEYS[e.key.toLowerCase()];
       const r = ref.current;
       if (!sy || !r.pick.colors.includes(sy)) return;
-      // the table's own letter shortcuts (U untap all, G graveyard) wait while mana colours are being chosen
       e.preventDefault();
       e.stopImmediatePropagation();
       if (r.instant) r.onInstant!(sy);
@@ -66,7 +59,6 @@ export function ManaPicker({ pick, counts, onChange, onInstant, demand = {}, sug
     );
   }
 
-  // slot bar: one cell per mana (proportional bands once X gets big)
   const cells: (ManaSymbol | null)[] = [];
   for (const sy of pick.colors) for (let i = 0; i < countOf(counts, sy); i++) cells.push(sy);
   while (cells.length < pick.amount) cells.push(null);

@@ -1,4 +1,4 @@
-// Your finished games: "Your last games" in the lobby and the list on the Replays page.
+// Your finished games
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { FORMATS, preconToDeck, type FinishedGame, type ServerMsg } from '@commandery/shared';
@@ -15,7 +15,6 @@ import { useBusy } from './PlayModes';
 import { deckOfGame } from './quickPlay';
 import { CommanderPortrait } from './visuals';
 
-/** Asks again when `again` changes, e.g. because a game just ended. */
 export function useMyGames(again?: string): { games: FinishedGame[] | null; error: string | null } {
   const user = useSession((s) => s.user?.id);
   const open = useSession((s) => s.conn === 'open');
@@ -49,7 +48,6 @@ export function ago(iso: string, now = Date.now()): string {
   return new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
 }
 
-/** "3 hard bots", "Maple, Juno", or "Maple, 2 bots". */
 export function opponents(g: FinishedGame): string {
   const people = g.players.filter((p) => !p.you && !p.bot).map((p) => p.name);
   const bots = g.players.filter((p) => p.bot);
@@ -58,7 +56,6 @@ export function opponents(g: FinishedGame): string {
   return [...people, `${bots.length} ${level ? `${BOT_LEVEL_INFO[level].name.toLowerCase()} ` : ''}bot${bots.length === 1 ? '' : 's'}`].join(', ');
 }
 
-/** Starts a new game against the same bots with the same decks. Only for games that had no other players, and a deck you still have. */
 function PlayAgain({ g }: { g: FinishedGame }) {
   const decks = useDecks((s) => s.decks);
   const precons = usePrecons().data;
@@ -127,7 +124,6 @@ export function MyGameRow({ g, download }: { g: FinishedGame; download?: boolean
   );
 }
 
-/** The games you just played, so one can be played again or watched even if its end screen was closed by accident. */
 export function LastGames({ games, max }: { games: FinishedGame[] | null; max: number }) {
   if (!games?.length) return null;
   return (

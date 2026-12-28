@@ -2,10 +2,7 @@ import { resolveDefined } from '../defined.js';
 import { topSlice } from '../util.js';
 import { chars } from '../characteristics.js';
 import { enterAttacking } from '../combat.js';
-// Library effects added in the Dec 2026 hardening pass:
 import { emit } from '../events.js';
-// PeekAndReveal ("look at / reveal the top card of your library"), DigUntil ("reveal cards until you reveal a creature card"),
-// Poison ("target player gets a poison counter"), RollDice ("roll a d20; 1-9 | ...").
 import type { PlayerId, ZoneName } from '@commandery/shared';
 import { registerEffect } from '../registry.js';
 import type { Ctx } from '../registry.js';
@@ -56,7 +53,7 @@ registerEffect('DigUntil', {
     const g = ctx.g;
     const p = ab.params;
     if (p.FoundDestination === 'PlanarDeck' || p.RevealedDestination === 'PlanarDeck') throw new EngineUnsupported('DigUntil planar deck');
-    // "exile cards until you exile cards with total mana value N or greater" (Dream Harvest)
+    // Dream Harvest
     const minCmc = p.MinTotalCMC !== undefined ? num(ctx, ab, 'MinTotalCMC', 0) : 0;
     const want = minCmc ? Infinity : p.Amount !== undefined ? Math.max(1, num(ctx, ab, 'Amount', 1)) : 1;
     if (p.ForgetOtherRemembered === 'True') ctx.remembered.length = 0;
@@ -77,24 +74,22 @@ registerEffect('DigUntil', {
         g.s.revealed.push({ id: ++g.s.nextReveal, cards: all.map((o) => o.id), by: pl, to: 'all', reason: ctx.sourceName });
         g.log(`${g.pn(pl)} reveals ${all.length} card${all.length === 1 ? '' : 's'}${found.length ? `, finding ${found.map((o) => g.r(o)).join(', ')}` : ''}.`);
       }
-      // found cards
-      // "put that card onto the battlefield attached to that creature" (Rohirrim Chargers)
+      // Rohirrim Chargers
       const host = p.AttachedTo ? resolveDefined(ctx, p.AttachedTo).objects.map((o) => g.obj(o.id)).find((o) => o?.zone === 'battlefield') : undefined;
       const fdest = p.NoMoveFound === 'True' ? undefined : p.FoundDestination ? ZONES[p.FoundDestination.toLowerCase()] : undefined;
       for (const o of found) {
         let id = o.id;
         const declined = !!fdest && p.OptionalFoundMove === 'True' && !(yield* yesNo(ctx, ctx.controller, `${ctx.sourceName}: put ${g.nameOf(o)} into the ${fdest}?`));
-        // "If you don't, put it into your hand." (Songbirds' Blessing)
+        // Songbirds' Blessing
         const other = declined && p.OptionalNoDestination ? ZONES[p.OptionalNoDestination.toLowerCase()] : undefined;
         if (other) { const m = yield* moveObject(g, o.id, other, {}); if (m) { id = m.id; g.log(`${g.pn(pl)} puts ${g.r(m)} into their ${other}.`); } }
         if (fdest && !declined) {
           const m = yield* moveObject(g, o.id, fdest, { tapped: p.Tapped === 'True', controller: fdest === 'battlefield' ? (p.GainControl === 'True' ? ctx.controller : pl) : undefined, position: p.FoundLibraryPosition !== undefined && parseInt(p.FoundLibraryPosition, 10) < 0 ? 'bottom' : 'top', ...(fdest === 'battlefield' && host ? { attachTo: host.id } : {}) });
-          // "put it onto the battlefield tapped and attacking" (Fireflux Squad)
+          // Fireflux Squad
           if (m && fdest === 'battlefield' && p.Attacking === 'True' && g.s.combat) yield* enterAttacking(g, m, {});
           if (m) { id = m.id; if (fdest === 'battlefield') g.log(`${g.r(m)} is put onto the battlefield.`); else if (fdest !== 'hand') g.log(`${g.r(m)} is put into ${fdest === 'exile' ? 'exile' : 'the ' + fdest}.`); else g.log(`${g.pn(pl)} puts ${g.r(m)} into their hand.`); }
         }
-        // the found cards were revealed too ("damage equal to the number of cards revealed this way": Madcap Experiment), unless
-        // the rest is "all other cards": they went to hand (Spoils of the Vault) or stay in exile to be cast (Codie)
+        // Madcap Experiment, Spoils of the Vault
         const apart = fdest === 'hand' || (p.ImprintFound === 'True' && /^DB\$ Effect\b/.test(ctx.svars[p.SubAbility ?? ''] ?? ''));
         if (p.RememberFound === 'True' || (p.RememberRevealed === 'True' && !apart)) ctx.remembered.push(id);
         if (p.ImprintFound === 'True') ctx.imprinted.push(id);
@@ -102,17 +97,16 @@ registerEffect('DigUntil', {
       // the other revealed cards
       if (p.RememberRevealed === 'True') ctx.remembered.push(...revealed.map((o) => o.id));
       const rdest = ZONES[(p.RevealedDestination ?? 'Graveyard').toLowerCase()] ?? 'graveyard';
-      // "If the named card isn't there, the player shuffles" (Tunnel Vision): nothing moves
+      // Tunnel Vision
       const stay = !found.length && p.NoneFoundDestination === 'Library';
-      // with no place of its own the found card goes with the others: "reveals cards until they reveal a land card, then puts
-      // those cards into their graveyard" (Mind Funeral, Undercity Informer, Trepanation Blade)
+      // Mind Funeral, Undercity Informer, Trepanation Blade
       const together = !p.FoundDestination && p.NoMoveFound !== 'True' && p.RevealedDestination !== undefined ? all : revealed;
       const rest = p.RevealRandomOrder === 'True' ? g.shuffleArr([...together]) : together;
       if (p.ImprintRevealed === 'True') ctx.imprinted.push(...revealed.map((o) => o.id));
       for (const o of p.NoMoveRevealed === 'True' || stay ? [] : rest) {
         if (!g.obj(o.id)) continue;
         if (rdest === 'library') {
-          // RevealedLibraryPosition$ -1: bottom (default for "the rest on the bottom")
+          // RevealedLibraryPosition$ -1
           const bottom = p.RevealedLibraryPosition === undefined || parseInt(p.RevealedLibraryPosition, 10) < 0;
           const i = lib.indexOf(o.id);
           if (i >= 0) { lib.splice(i, 1); if (bottom) lib.unshift(o.id); else lib.push(o.id); }
@@ -149,7 +143,7 @@ registerEffect('RollDice', {
     const rv = applyVarReplacements(g, 'RollDice', ctx.controller, { Number: amount0, Ignore: 0 });
     const amount = rv.Number;
     const mod = p.Modifier !== undefined ? evalNum(ctx, p.Modifier) : 0;
-    // "each player rolls a d20. If one or more opponents had the highest result..." (Chaos Dragon)
+    // Chaos Dragon
     if (p.RememberHighestPlayer === 'True') {
       const results = resolveDefined(ctx, p.Defined ?? 'Player').players.filter((pl) => g.player(pl).status === 'playing').map((pl) => ({ pl, r: 1 + g.int(sides) }));
       for (const { pl, r } of results) {
@@ -165,22 +159,21 @@ registerEffect('RollDice', {
     }
     const rolled: number[] = [];
     for (let i = 0; i < amount; i++) rolled.push(1 + g.int(sides));
-    // "ignore the lowest roll" (Pixie Guide, Wyll): the lowest results are dropped before totalling
-    // "roll two d20 and ignore the lower roll" (Berserker's Frenzy), on top of anything else that ignores rolls
+    // Pixie Guide, Berserker's Frenzy
     rv.Ignore += p.IgnoreLower !== undefined ? evalNum(ctx, p.IgnoreLower) : 0;
     const rolls = rv.Ignore > 0 ? [...rolled].sort((a, b) => b - a).slice(0, Math.max(1, amount - rv.Ignore)) : rolled;
     const dropped = rv.Ignore > 0 ? [...rolled].sort((a, b) => b - a).slice(Math.max(1, amount - rv.Ignore)) : [];
     (g.s.turnInfo.tally ??= {})[`roll:${ctx.controller}`] = (g.s.turnInfo.tally[`roll:${ctx.controller}`] ?? 0) + rolls.length;
     for (const r of rolls) emit(g, { type: 'RolledDie', player: ctx.controller, amount: r, extra: { sides } });
-    if (rolls.length) emit(g, { type: 'RolledDieOnce', player: ctx.controller, amount: rolls.reduce((a, b) => a + b, 0), extra: { max: Math.max(...rolls) } }); // "one or more dice"
-    const total = (p.UseHighestRoll === 'True' ? Math.max(...rolls) : rolls.reduce((a, b) => a + b, 0)) + mod; // "ignore all but the highest roll" (Iron Mastiff)
+    if (rolls.length) emit(g, { type: 'RolledDieOnce', player: ctx.controller, amount: rolls.reduce((a, b) => a + b, 0), extra: { max: Math.max(...rolls) } });
+    const total = (p.UseHighestRoll === 'True' ? Math.max(...rolls) : rolls.reduce((a, b) => a + b, 0)) + mod; // Iron Mastiff
     g.log(`${g.pn(ctx.controller)} rolls ${amount > 1 ? `${amount}d${sides}` : `a d${sides}`}: ${rolls.join(' + ')}${dropped.length ? ` (ignoring ${dropped.join(', ')})` : ''}${mod ? ` ${mod > 0 ? '+' : '-'} ${Math.abs(mod)}` : ''}${amount > 1 || mod ? ` = ${total}` : ''}.`);
     if (p.ResultSVar) ctx.svars = { ...ctx.svars, [p.ResultSVar]: String(total) };
-    // "for each odd result ... for each even result" (Clown Car), "each different result" (Circuits Act), "rolled a 6" (Luck Bobblehead)
+    // Clown Car, Circuits Act, Luck Bobblehead
     if (p.EvenOddResults) ctx.svars = { ...ctx.svars, EvenResults: String(rolls.filter((r) => r % 2 === 0).length), OddResults: String(rolls.filter((r) => r % 2 === 1).length) };
     if (p.DifferentResults) ctx.svars = { ...ctx.svars, DifferentResults: String(new Set(rolls).size) };
     if (p.MaxRollsResults) ctx.svars = { ...ctx.svars, MaxRolls: String(rolls.filter((r) => r === sides).length) };
-    // "Roll two d8 and choose one result ... the other result" (Arcane Endeavor and the other Endeavors)
+    // Arcane Endeavor
     if (p.ChosenSVar && rolls.length === 2) {
       let i = 0;
       if (rolls[0] !== rolls[1]) {

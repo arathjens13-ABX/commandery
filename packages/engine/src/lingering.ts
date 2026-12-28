@@ -1,5 +1,3 @@
-// Everything that is still going on after the card that started it resolved, plus what the cards on the table do to the
-// rest of it, as short lines for the "In effect" list. Display only: no rule reads this.
 import type { LingeringEffect, ObjectId, PlayerId, ScriptAbility, ZoneName } from '@commandery/shared';
 import type { G } from './core.js';
 import type { ContEffect, DelayedTrigger, GameObject, Mods } from './state.js';
@@ -15,7 +13,6 @@ const signed = (n: number): string => (n < 0 ? String(n) : `+${n}`);
 const COLOR: Record<string, string> = { W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green' };
 const sentence = (t: string): string => { const s = t.trim(); return s ? s[0].toUpperCase() + s.slice(1) : ''; };
 
-/** "Protection:Card.Red:red" / "Ward:2" / "CARDNAME can't block." as a player would say it. */
 function keywordSay(k: string): string {
   if (/CARDNAME|\s.*\s/.test(k) && !/^[A-Z][\w ]*:/.test(k)) return cleanText(k, { name: 'it' }).replace(/\.$/, '');
   const name = keywordName(k), arg = keywordArg(k);
@@ -29,7 +26,6 @@ function scriptSay(ab: ScriptAbility, name: string): string {
   return cleanText(p.TriggerDescription ?? p.Description ?? p.SpellDescription, { name }).trim();
 }
 
-/** What a continuous effect does to the cards it affects, or '' for bookkeeping that has nothing to say. */
 function modsSay(g: G, m: Mods, name: string): string {
   const out: string[] = [];
   if (m.control) out.push(`${g.player(m.control).name} controls it`);
@@ -57,7 +53,6 @@ function modsSay(g: G, m: Mods, name: string): string {
   return out.join(', ');
 }
 
-/** How long an effect lasts, and whose turn that is about. */
 function lasts(e: ContEffect): Pick<LingeringEffect, 'until' | 'untilPlayer'> {
   if (e.onlyTurnOf) return { until: 'duringTurn', untilPlayer: e.onlyTurnOf };
   if (e.whileCounter) return { until: 'counter' };
@@ -78,18 +73,15 @@ const PHASE: Record<string, string> = {
 };
 const DOES: Record<string, string> = { Sacrifice: 'sacrifice it', SacrificeAll: 'sacrifice them', Destroy: 'destroy it', Draw: 'draw a card', LosesGame: 'lose the game' };
 
-/** An ability waiting for its moment ("at the beginning of the next end step, sacrifice it"). */
 function delayedSay(d: DelayedTrigger): string {
   const t = cleanText(d.params.TriggerDescription ?? d.params.SpellDescription, { name: d.sourceName, ability: cleanText(d.execute.params.SpellDescription, { name: d.sourceName }) });
   if (t) return t;
-  // internal clean-up triggers ("forget the card when it moves") have no words, and are nobody's business
   if (d.params.Static === 'True' || d.mode !== 'Phase') return '';
   const p = d.execute.params;
   const does = cleanText(p.SpellDescription, { name: d.sourceName }) || (d.execute.api === 'ChangeZone' && p.Destination ? (p.Destination === 'Exile' ? 'exile it' : p.Destination === 'Hand' ? "return it to its owner's hand" : p.Destination === 'Battlefield' ? 'return it to the battlefield' : '') : DOES[d.execute.api]);
   return does ? `At the next ${PHASE[d.params.Phase] ?? 'step'}, ${does[0].toLowerCase()}${does.slice(1)}` : '';
 }
 
-/** Lines about the card itself, or about what it is attached to, are read off that card; the rest of the table needs telling. */
 const OWN = /^(Card|Creature|Permanent|Land|Artifact|Enchantment|Planeswalker|Aura|Equipment)\.(Self|EquippedBy|EnchantedBy|AttachedBy|FortifiedBy)\b/;
 const SUBJECTS = ['Affected', 'ValidCard', 'ValidCards', 'ValidSource', 'ValidAttacker', 'ValidAttackers', 'ValidBlocker', 'ValidTarget', 'ValidTgts', 'ValidCause', 'ValidLKI'];
 const wide = (p: Record<string, string>): boolean => {
@@ -99,18 +91,16 @@ const wide = (p: Record<string, string>): boolean => {
 };
 const worksIn = (zones: string | undefined, z: ZoneName): boolean => (zones ?? 'Battlefield').toLowerCase().split(',').some((x) => x.trim() === z || x.trim() === 'all');
 
-/** What a card in play does to the rest of the table, as printed on it. */
 function always(g: G, o: GameObject): string[] {
   const c = chars(g, o);
   const out: string[] = [];
-  // reminder text explains the rules, not what is going on here
   const say = (t: string) => { const s = t.replace(/\s*\([^()]*\)/g, '').trim(); if (/\s/.test(s) && !out.includes(s)) out.push(s); };
   const ctx = ctxForSource(g, o, c.svars);
   const zone = o.variant ? 'battlefield' : o.zone;
   for (const st of c.statics) {
     const p = st.params;
     if (p.CharacteristicDefining === 'True' || p.Secondary === 'True' || !p.Description || !worksIn(p.EffectZone, zone) || !wide(p)) continue;
-    try { if (!conditionOk(ctx, p)) continue; } catch { /* can't be read: show the line as printed */ }
+    try { if (!conditionOk(ctx, p)) continue; } catch {}
     say(scriptSay(st, c.name));
   }
   for (const r of c.replacements) {
@@ -128,7 +118,7 @@ function always(g: G, o: GameObject): string[] {
 
 type Raw = Omit<LingeringEffect, 'id'>;
 
-/** Says which type "the chosen type" is. What a card that asks each time started this turn gets it added at the end (Crippling Fear). */
+/** Crippling Fear */
 function nameType(g: G, source: ObjectId | undefined, text: string, lasting: boolean): string {
   const o = source ? g.s.objects[source] ?? g.s.lki[source]?.obj : undefined;
   if (!o || !text) return text;
@@ -142,7 +132,6 @@ function collect(g: G): LingeringEffect[] {
   const s = g.s;
   const rows: LingeringEffect[] = [];
   const seen = new Map<string, LingeringEffect>();
-  /** Two effects that read the same are one line that names every card they touch. */
   const add = (id: string, r: Raw) => {
     const row: LingeringEffect = { id, ...r, text: sentence(nameType(g, r.sourceId, r.text, r.kind === 'lasting')).replace(/\s*\.$/, '') };
     if (!row.text) return;
@@ -160,7 +149,6 @@ function collect(g: G): LingeringEffect[] {
   const onTable = (ids: string[] | undefined) => still(ids).filter((id) => s.objects[id].zone === 'battlefield');
 
   for (const d of s.delayed) {
-    // an emblem's or a turn-long trigger is a lasting effect; one that waits for its moment and is gone is still to come
     const soon = d.oneShot && !d.expireEndOfTurn || d.mode === 'Phase' && d.oneShot;
     add(`d${d.id}`, { kind: soon ? 'soon' : 'lasting', controller: d.controller, name: d.sourceName, sourceId: d.source, text: delayedSay(d), on: onTable(d.remembered), ...(soon ? {} : { until: d.expireEndOfTurn ? 'turn' as const : 'game' as const }) });
   }
@@ -170,7 +158,6 @@ function collect(g: G): LingeringEffect[] {
     const base = { kind: 'lasting' as const, controller: e.controller, name, sourceId: e.source, ...lasts(e) };
     if (e.objs) {
       const on = still(e.objs);
-      // what a card does to itself for good is part of that card (dash's haste, a manifested card's types)
       if (!on.length || (e.duration === 'forever' && on.length === 1 && on[0] === e.source)) continue;
       add(`e${e.id}`, { ...base, text: modsSay(g, e.mods, name), on });
       continue;
@@ -200,7 +187,6 @@ function collect(g: G): LingeringEffect[] {
     add(`n${n.id}`, { kind: 'lasting', controller: n.controller, name: src ? g.nameOf(src) : 'Next spell', sourceId: n.source, text: `${n.every ? 'Each' : 'The next'} ${spell}${/spell/.test(spell) ? '' : ' spell'} ${g.player(n.controller).name} casts ${n.free ? 'can be cast without paying its mana cost' : `has ${list(n.keywords.map(keywordSay))}`}`, until: n.forever ? 'game' : 'turn' });
   }
 
-  // turns and steps that will not go as usual
   const turns = (id: string, pid: PlayerId, text: string, kind: 'soon' | 'lasting' = 'soon', until?: LingeringEffect['until']) => add(id, { kind, controller: pid, name: 'Turn order', text, until });
   s.extraTurns.forEach((p, i) => turns(`x${i}`, p, `${g.player(p).name} takes an extra turn after this one`));
   for (const p of s.players) {
@@ -229,7 +215,7 @@ function collect(g: G): LingeringEffect[] {
 
 const cache = new WeakMap<G, { ver: number; turn: number; rows: LingeringEffect[] }>();
 
-/** The list for one viewer: `sees` says which cards they may know about. */
+/** The list for one viewer */
 export function lingeringView(g: G, sees: (id: ObjectId) => boolean): LingeringEffect[] {
   let hit = cache.get(g);
   if (!hit || hit.ver !== g.s.ver || hit.turn !== g.s.turn) { hit = { ver: g.s.ver, turn: g.s.turn, rows: collect(g) }; cache.set(g, hit); }

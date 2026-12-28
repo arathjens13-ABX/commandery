@@ -85,6 +85,7 @@ The full design and the review-driven revisions are in [PLAN.md](PLAN.md).
 ```bash
 npm test                                   # all workspaces
 npm run soak -w @commandery/engine -- 200  # bot-vs-bot games with invariant + replay checks
+(cd packages/engine && npx tsx src/tools/probe.ts "Sol Ring")  # cast and activate named cards (none = precon cards); PROBE_ALL=1, PROBE_DEEP=1, PROBE_SHARD=0/3, PROBE_LIMIT, PROBE_JSON=<file>
 ```
 
 Current results:

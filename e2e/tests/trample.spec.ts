@@ -1,5 +1,3 @@
-// Assigning trample (and other divided) damage: starts at the least each blocker needs, always adds up, on the dev fixtures
-// (their answers are logged there).
 import { devices, expect, test, type Page } from './base';
 import type { Decision, DecisionResponse } from '@commandery/shared';
 import { creature, mockArt, seat, watchErrors } from './helpers';
@@ -23,12 +21,10 @@ test('one blocker: lethal by default, Enter sends it', async ({ page }) => {
   const errors = watchErrors(page);
   const sent = amounts(page);
   await page.goto('/dev/fixtures?f=distribute&trample=1');
-  // a 2/3 with 1 damage already on it needs 2
   await expect(panel(page)).toContainText('Assign 9 trample damage from Colossal Dreadmaw');
   expect(await boxes(page)).toEqual([2, 7]);
   await expect(row(page, 0)).toContainText('Lethal');
   await expect(row(page, 1)).toContainText(/Life \d+ → \d+/);
-  // already the least it needs, so it can't go lower and the player can't get more
   await expect(row(page, 0).getByRole('button', { name: /^One less/ })).toBeDisabled();
   await expect(row(page, 1).getByRole('button', { name: /^One more/ })).toBeDisabled();
   await page.keyboard.press('Enter');
@@ -51,14 +47,12 @@ test('several blockers: buttons, typing, Max and Reset keep the total', async ({
   await expect(row(page, 1)).toContainText('4 short of lethal');
   await row(page, 2).getByRole('button', { name: /^As much/ }).click();
   expect(await boxes(page)).toEqual([2, 4, 3]);
-  // typing: Enter only applies the number, a second Enter confirms
   await row(page, 1).locator('.dist-num').fill('6');
   await page.keyboard.press('Enter');
   expect(await boxes(page)).toEqual([2, 6, 1]);
   expect(sent).toEqual([]);
   await panel(page).getByRole('button', { name: 'Reset' }).click();
   expect(await boxes(page)).toEqual([2, 4, 3]);
-  // typing and going straight to Confirm counts what was typed
   await row(page, 0).locator('.dist-num').fill('5');
   await panel(page).getByRole('button', { name: 'Confirm' }).click();
   await expect.poll(() => sent).toEqual([[5, 4, 0]]);
@@ -100,7 +94,6 @@ test.describe('phone', () => {
   });
 });
 
-/** The first player attacks with a 4/4 trampler, the second blocks with a 2/2; stops when the damage has to be assigned. */
 async function blockedTrampler(origin: string) {
   const seats = [await seat(origin), await seat(origin)];
   const deck = { name: 'Forests', format: 'commander', commanders: ['Kenrith, the Returned King'], cards: [{ name: 'Forest', count: 99 }] };

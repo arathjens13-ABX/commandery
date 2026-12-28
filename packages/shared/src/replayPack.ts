@@ -1,8 +1,6 @@
-// Compact replays: every frame after the first is stored as what changed since the frame before it. A long game is about
-// 50 MB of whole views but well under 1 MB of changes, so this is both what goes over the wire and what a replay file holds.
+// Compact replays
 import type { GameView } from './game.js';
 
-/** A change to one JSON value. `v` replaces it; `o`/`x` change and remove object keys; `i` changes array items in place; `s` rebuilds an array from runs of the old one and new items. */
 export type Delta =
   | { v: unknown }
   | { o: Record<string, Delta>; x?: string[] }
@@ -11,7 +9,6 @@ export type Delta =
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
-/** What turns `a` into `b`, or null when they are the same. Both are JSON values; undefined object keys count as absent. */
 export function diffJson(a: unknown, b: unknown): Delta | null {
   if (a === b) return null;
   if (Array.isArray(a) && Array.isArray(b)) return diffArray(a, b);
@@ -33,7 +30,6 @@ function diffArray(a: unknown[], b: unknown[]): Delta | null {
   if (a.length === b.length) {
     const changed = bt.flatMap((t, i) => (t === at[i] ? [] : [i]));
     if (!changed.length) return null;
-    // a few items changed where they stand; more than that is usually a list that scrolled, handled below
     if (changed.length * 2 <= b.length) return { i: Object.fromEntries(changed.map((i) => [i, diffJson(a[i], b[i]) ?? { v: b[i] }])) };
   }
   const where = new Map<string, number>();
@@ -50,7 +46,6 @@ function diffArray(a: unknown[], b: unknown[]): Delta | null {
   return { s };
 }
 
-/** Applies a delta. Unchanged parts are shared with `a`, which is not modified. */
 export function patchJson(a: unknown, d: Delta): unknown {
   if ('v' in d) return d.v;
   if ('o' in d) {
@@ -68,12 +63,11 @@ export function patchJson(a: unknown, d: Delta): unknown {
   return d.s.flatMap((p) => (Array.isArray(p) ? from.slice(p[0], p[0] + p[1]) : p.n));
 }
 
-/** One frame of a packed replay: the change from the frame before it (from nothing, for the first). Null = nothing changed. */
+/** One frame of a packed replay */
 export type ReplayStep = Delta | null;
 
 export const packStep = (prev: GameView | null, next: GameView): ReplayStep => diffJson(prev, next);
 
-/** Rebuilds the frames of `steps`, which follow the frame `prev`. */
 export function unpackSteps(prev: GameView | null, steps: readonly ReplayStep[]): GameView[] {
   let cur: unknown = prev;
   return steps.map((s) => (cur = s ? patchJson(cur, s) : cur) as GameView);

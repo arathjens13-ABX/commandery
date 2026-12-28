@@ -21,7 +21,6 @@ describe('conceded / eliminated players leave the game and table immediately', (
     await a.waitFor((m) => m.t === 'gameView');
     await b.waitFor((m) => m.t === 'gameView');
     const gameId = lastView(a).gameId as string;
-    // still playing: cannot leave
     const early = await a.req({ t: 'leaveTable', tableId: id });
     expect(early.t).toBe('error');
     expect(early.message).toMatch(/concede first/);
@@ -29,13 +28,11 @@ describe('conceded / eliminated players leave the game and table immediately', (
     await new Promise((r) => setTimeout(r, 150));
     const left = await a.req({ t: 'leaveTable', tableId: id });
     expect(left.t).toBe('ok');
-    // the lobby still lists the table with its gameId and without the leaver; the game is running
     const lobby = await b.req({ t: 'listLobby' }).catch(() => null);
     void lobby;
     const created = await a.req({ t: 'createTable', format: 'commander', maxPlayers: 2, bracket: null, rated: false, deck: fixtureDeck() });
     expect(created.t).toBe('table');
     await a.req({ t: 'leaveTable', tableId: created.table.id });
-    // B is still alive: the game has not ended
     expect(b.all((m) => m.t === 'gameOver' && m.gameId === gameId).length).toBe(0);
     concede(b, gameId);
     await b.waitFor((m) => m.t === 'gameOver' && m.gameId === gameId);
@@ -93,7 +90,7 @@ describe('games without humans are ended promptly', () => {
     await new Promise((r) => setTimeout(r, 1300));
     const seen = spy.all((m) => m.t === 'lobby').flatMap((m) => m.games).find((g: any) => g.id === gameId);
     expect(seen).toBeTruthy();
-    expect(seen.turn).toBeGreaterThanOrEqual(1); // never "T0" in the Live games list
+    expect(seen.turn).toBeGreaterThanOrEqual(1);
     a.ws.terminate();
     spy.msgs.length = 0;
     const lobby = await spy.waitFor((m) => m.t === 'lobby' && !m.games.some((g: any) => g.id === gameId), 8000);
