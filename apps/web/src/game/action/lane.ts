@@ -10,6 +10,7 @@ import type { Director, StyleScenes } from './director';
 import { FLIGHT, isBigStrike, lift } from './fight';
 import { elementOf, PALETTE, type Element as Kind } from './fx';
 import type { LaneRow, LaneTile } from './LaneStrip';
+import { joined, kinBlow } from './kinFx';
 import { EASE, mid, type Box, type Pt } from './show';
 
 const small = () => innerWidth < 700;
@@ -69,7 +70,7 @@ async function close(d: Director): Promise<void> {
 const boxOf = (el: Element): Box => { const r = el.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; };
 
 /** Something runs down the lane from one tile to another and lands. `side` keeps the two directions apart. Returns where it landed. */
-async function bolt(d: Director, a: Element | null, b: Element | null, kind: Kind, text: string, hard: number, side = 0): Promise<Pt | null> {
+async function bolt(d: Director, a: Element | null, b: Element | null, kind: Kind, text: string, hard: number, side = 0, by?: CardView, all?: Element[]): Promise<Pt | null> {
   if (!a || !b) { await d.show.wait(BOLT); return null; }
   const [from, to] = [boxOf(a), boxOf(b)];
   const dir = to.x > from.x ? 1 : -1;
@@ -81,11 +82,12 @@ async function bolt(d: Director, a: Element | null, b: Element | null, kind: Kin
   const at = (p: Pt, k: number) => `translate(${p.x}px, ${p.y}px) translate(-50%, -50%) scale(${k})`;
   if (!d.show.over) {
     d.fx.trail(el, PALETTE[kind], BOLT / d.show.rate);
+    if (by) void kinBlow(d.show, d.fx, by, s, joined((all ?? [b]).map(boxOf)), { power: hard > 0.7 ? 1.2 : 0.8, landAt: BOLT });
     d.fx.burst(s, PALETTE[kind], 10, 0.35, { dir: dir > 0 ? 0 : Math.PI, fan: 0.9 });
   }
   await d.show.play(el, [{ transform: at(s, 0.3), opacity: 0 }, { transform: at({ x: s.x - dir * 6, y: s.y }, 1.25), opacity: 1, offset: 0.3 }, { transform: at(e, 1), opacity: 1 }], BOLT, { easing: EASE.in, fill: 'forwards' });
   el.remove();
-  if (!d.show.over) d.fx.hit(e, dir > 0 ? 0 : Math.PI, kind, hard);
+  if (!d.show.over) d.fx.hit(e, dir > 0 ? 0 : Math.PI, kind, by ? hard * 0.5 : hard);
   return e;
 }
 
@@ -140,7 +142,7 @@ async function duel(d: Director, l: Lanes, row: number, f: FightResult): Promise
   const answer = async () => {
     if (!back) return;
     const i = Math.max(0, f.blockers.findIndex((o) => power(o) > 0));
-    await bolt(d, l.el(row, 'right', Math.min(i, r.right.length - 1)), from(), elementOf(f.blockers[i]), `${back}`, big ? 0.6 : 0.45, 1);
+    await bolt(d, l.el(row, 'right', Math.min(i, r.right.length - 1)), from(), elementOf(f.blockers[i]), `${back}`, big ? 0.6 : 0.45, 1, f.blockers[i]);
     wound(d, l, me, from(), back, false);
     l.draw();
   };
@@ -154,7 +156,7 @@ async function duel(d: Director, l: Lanes, row: number, f: FightResult): Promise
       me.big = `${Math.max(0, rest)}`;
       l.draw();
       const to = l.el(row, 'right', i);
-      const at = await bolt(d, from(), to, mine, `${hit}`, Math.min(1, 0.5 + hit * (big ? 0.06 : 0.03)), reply && back ? -1 : 0);
+      const at = await bolt(d, from(), to, mine, `${hit}`, Math.min(1, 0.5 + hit * (big ? 0.06 : 0.03)), reply && back ? -1 : 0, f.attacker, crowd ? r.right.flatMap((_, k) => l.el(row, 'right', k) ?? []) : undefined);
       if (big && at && !show.over) quake(crowd ? 4 : 2, PALETTE[mine][1]);
       for (const [k, t] of (crowd ? r.right : [r.right[i]!]).entries()) {
         const n = f.took[t.card!.id] ?? 0;
@@ -215,7 +217,7 @@ async function strike(d: Director, strikes: Strike[]): Promise<void> {
       const kind = elementOf(h.attacker);
       const last = i === r.left.length - 1;
       const el = l.el(row, 'right', 0);
-      const at = await bolt(d, l.el(row, 'left', i), el, kind, `${h.amount}`, big && last ? 1.1 : 0.6);
+      const at = await bolt(d, l.el(row, 'left', i), el, kind, `${h.amount}`, big && last ? 1.1 : 0.6, 0, h.attacker);
       // the real life total drops now too
       const others = last ? s.hits.slice(MOST_STRIKERS) : [];
       for (const x of [h, ...others]) land(x.attacker.id);

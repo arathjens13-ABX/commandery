@@ -7,6 +7,7 @@ import type { FightResult } from '../scenes';
 import type { Director, StyleScenes } from './director';
 import { cards, hurt, isCrowd, label, playFights, shove, sides, staged, strike, type Run } from './fight';
 import { elementOf, PALETTE } from './fx';
+import { around, kinBlow } from './kinFx';
 import { EASE, mid, type Actor, type Pt } from './show';
 
 export type Move = 'stab' | 'plough' | 'dive' | 'slam' | 'charge';
@@ -74,7 +75,9 @@ function contact(d: Director, at: Pt, dir: number, o: CardView, power: number, w
   const { fx } = d;
   const c = PALETTE[elementOf(o)];
   const move = moveOf(o);
-  fx.hit(at, dir, elementOf(o), power);
+  const reach = w * 0.45;
+  void kinBlow(d.show, fx, o, { x: at.x - Math.cos(dir) * reach, y: at.y - Math.sin(dir) * reach }, around({ x: at.x + Math.cos(dir) * reach, y: at.y + Math.sin(dir) * reach }, w * 1.15, w * 1.5), { power });
+  fx.hit(at, dir, elementOf(o), power * 0.6);
   if (move === 'stab') fx.slash(at, dir + 0.35, w * 2.1, '#ffffff', 260, 16);
   if (move === 'slam' || move === 'dive') { fx.ring(at, c[2], w * 2, 620, 10, 0.42); fx.dust(at, w * 1.5); }
   if (has(o, 'deathtouch')) { fx.smoke(at, 9, w * 0.35, '#1d3a14', 0.55); fx.burst(at, ['#8dff5a', '#b98cff', '#4f1d7a'], 16, 0.35, { g: -0.0001 }); }

@@ -4,6 +4,8 @@ import type { Fight, FightResult, Strike } from '../scenes';
 import { bare, who } from '../stackGroups';
 import { land } from './claims';
 import { elementOf, PALETTE, type Element as Kind } from './fx';
+import { NOISE, wayOf } from './kin';
+import { kinBlow } from './kinFx';
 import { nameOf, names, type Look, type Stage } from './set';
 import { EASE } from './show';
 import { did, doing, outcome, removed } from './words';
@@ -13,7 +15,7 @@ const SOUND: Record<Kind, readonly string[]> = {
   R: ['Krakoom!', 'Fwoosh!', 'Blam!'], U: ['Splash!', 'Kssh!', 'Whap!'], G: ['Crunch!', 'Thoom!', 'Stomp!'],
   B: ['Skrrk!', 'Slash!', 'Thunk!'], W: ['Shing!', 'Wham!', 'Klang!'], M: ['Klonk!', 'Bam!', 'Klang!'],
 };
-const sound = (o: CardView | undefined, i = 0) => { const all = SOUND[elementOf(o)]; return all[i % all.length]!; };
+const sound = (o: CardView | undefined, i = 0) => { const way = o?.types?.includes('creature') ? wayOf(o) : 'breath'; const all = way === 'breath' ? SOUND[elementOf(o)] : NOISE[way]; return all[i % all.length]!; };
 const PAPER = '#fbf6e6';
 const LEAN = 26;
 
@@ -177,6 +179,13 @@ async function meet(s: Stage, f: Fight, fast: boolean): Promise<void> {
   stories.set(s, { page, attacker: a, faces });
   await s.show.wait(fast ? 120 : 300);
 }
+const inPanel = (s: Stage, el: HTMLElement, by: CardView, dir: 1 | -1, power: number, half = true): Promise<void> => {
+  const r = el.getBoundingClientRect();
+  const clip = { x: r.left, y: r.top, w: r.width, h: r.height };
+  const w = r.width * (half ? 0.5 : 0.9);
+  const to = { x: dir > 0 ? r.right - w - r.width * 0.03 : r.left + r.width * 0.03, y: r.top + r.height * 0.1, w, h: r.height * 0.75 };
+  return kinBlow(s.show, s.d.fx, by, { x: dir > 0 ? r.left + r.width * (half ? 0.3 : 0) : r.right - r.width * (half ? 0.3 : 0), y: r.top + r.height * 0.5 }, to, { power, clip });
+};
 async function smack(s: Stage, page: Page, r: Rect, ends: { first: boolean; last: boolean }, x: { by: CardView; on: CardView; n: number; text: string; from: 1 | -1; loud: string; big: boolean }): Promise<void> {
   const p = page.panel(r, { ...ends, cls: 'com-blow com-near' });
   const on = s.put(`com-side com-side-${x.from > 0 ? 'r' : 'l'}`, {}, '', p.in);
@@ -187,6 +196,7 @@ async function smack(s: Stage, page: Page, r: Rect, ends: { first: boolean; last
   void page.look(r, 300);
   await s.show.play(by, [{ transform: `translateX(${-x.from * 105}%)` }, { transform: `translateX(${-x.from * 55}%)`, offset: 0.55, easing: EASE.in }, { transform: `translateX(${x.from * 9}%)` }], 430);
   void s.show.play(by, [{ transform: `translateX(${x.from * 9}%)` }, { transform: 'none' }], 260);
+  await inPanel(s, p.el, x.by, x.from, x.big ? 1.2 : 0.8);
   void s.show.play(on, [{ transform: 'none', filter: 'brightness(1.8)' }, { transform: `translateX(${x.from * 13}%) rotate(${x.from * 5}deg)`, filter: 'none', offset: 0.35 }, { transform: 'none' }], 380);
   page.sound(x.loud, r.x + r.w * (x.from > 0 ? 0.4 : 0.62), r.y + r.h * 0.2, x.big ? 0.62 : 0.5, elementOf(x.by));
   const hurt = s.put('com-num', { [x.from > 0 ? 'right' : 'left']: '9%' }, `−${x.n}`, p.in);
@@ -262,15 +272,17 @@ async function spread(s: Stage, fights: Fight[], results?: FightResult[]): Promi
     const t = all.get(f.attacker.id);
     if (!t) return;
     await s.show.wait(i * 260);
-    const mark = (el: HTMLElement | undefined, n: number | undefined) => {
+    const mark = async (el: HTMLElement | undefined, n: number | undefined, by: CardView, dir: 1 | -1) => {
       if (!el || !n || s.show.over) return;
+      await inPanel(s, el, by, dir, 0.8, false);
+      if (s.show.over) return;
       const num = s.put('com-num com-num-mid', {}, `−${n}`, el.querySelector<HTMLElement>('.com-in') ?? el);
       void s.show.play(num, [{ transform: 'scale(2.4)', opacity: 0 }, { transform: 'none', opacity: 1 }], 160, { easing: EASE.in });
       void s.show.play(el, [{ transform: 'none' }, { transform: 'rotate(2deg) scale(1.04)', offset: 0.3 }, { transform: 'none' }], 260);
     };
     if (Object.values(f.took).some(Boolean)) page.sound(sound(f.attacker, i), t.r.x + t.r.w / 2, t.r.y + t.r.h * 0.5, results.length > 2 ? 0.42 : 0.6, elementOf(f.attacker));
-    for (const o of f.blockers) mark(t.bs.get(o.id), f.took[o.id]);
-    mark(t.a, f.took[f.attacker.id]);
+    for (const o of f.blockers) void mark(t.bs.get(o.id), f.took[o.id], f.attacker, 1);
+    void mark(t.a, f.took[f.attacker.id], f.blockers[0]!, -1);
     s.shake(3);
   }));
   await s.show.wait(700);
@@ -315,6 +327,7 @@ async function splash(s: Stage, x: Strike): Promise<void> {
     from.style.zIndex = '3';
     await s.show.play(from, [{ transform: 'none' }, { transform: 'translateX(-3%) scale(.97)', offset: 0.45, easing: EASE.in }, { transform: 'translateX(16%) scale(1.07) rotate(2deg)' }], 400);
     void s.show.play(from, [{ transform: 'translateX(16%) scale(1.07) rotate(2deg)' }, { transform: 'none' }], 300);
+    await inPanel(s, p.el, h.attacker, 1, last ? 1.3 : 0.8, false);
     for (const y of landed) land(y.attacker.id);
     life -= n;
     b.textContent = `${life}`;

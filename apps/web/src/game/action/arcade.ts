@@ -5,6 +5,8 @@ import type { Fight, FightResult, Strike } from '../scenes';
 import { bare, who } from '../stackGroups';
 import { land } from './claims';
 import { elementOf, PALETTE, type Element as Kind } from './fx';
+import { isRanged, SPECIAL, wayOf } from './kin';
+import { joined, kinBlow } from './kinFx';
 import { nameOf, names, type Look, type Stage } from './set';
 import { EASE, type Pt } from './show';
 import { did, doing, lives, outcome, removed } from './words';
@@ -140,6 +142,14 @@ async function combo(ar: Arena, a: Fighter, ts: { f: Fighter; n: number }[], tot
     const upTo = Math.round((total * i) / blows);
     const n = upTo - done;
     done = upTo;
+    if (last) {
+      const boxes = ts.slice(0, 6).map((x) => { const r = x.f.el.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; });
+      const blast = kinBlow(s.show, s.d.fx, a.o, ar.chest(a), joined(boxes), { power: total >= 3 ? 1.3 : 0.8, clip: s.d.frame() });
+      if (isRanged(a.o)) {
+        void s.show.play(a.el, [{ transform: css(a.at) }, { transform: css({ ...a.at, x: near - a.side * 30, rot: -a.side * 12 }), offset: 0.5 }, { transform: css(a.at) }], 260);
+        await blast;
+      }
+    }
     void s.show.play(a.el, [{ transform: css(a.at) }, { transform: css({ ...a.at, x: near + a.side * ar.w * (last ? 0.32 : 0.16), y: a.at.y + (last ? 24 : i % 2 ? 10 : 0), rot: a.side * (last ? 20 : i % 2 ? 14 : 2) }), offset: 0.4 }, { transform: css(a.at) }], last ? 220 : 120, { easing: 'linear' });
     if (last) await s.show.wait(50);
     step(n);
@@ -147,7 +157,7 @@ async function combo(ar: Arena, a: Fighter, ts: { f: Fighter; n: number }[], tot
     for (const [k, x] of ts.entries()) {
       const p = ar.chest(x.f);
       if (!s.show.over && k < 6) {
-        if (last) { s.d.fx.hit(p, a.side > 0 ? 0 : Math.PI, kind, ts.length > 3 ? 0.6 : Math.min(1.4, 0.8 + total * 0.07)); s.show.number({ x: p.x + a.side * 12, y: p.y - 46 }, `−${x.n}`); }
+        if (last) { s.d.fx.hit(p, a.side > 0 ? 0 : Math.PI, kind, (ts.length > 3 ? 0.6 : Math.min(1.4, 0.8 + total * 0.07)) * 0.6); s.show.number({ x: p.x + a.side * 12, y: p.y - 46 }, `−${x.n}`); }
         else { s.d.fx.slash({ x: p.x + (Math.random() - 0.5) * 30, y: p.y + (Math.random() - 0.5) * 50 }, i % 2 ? -0.7 : 0.8, ar.w * 0.9, PALETTE[kind][1], 160, 12); }
       }
       void s.show.play(x.f.el, [{ transform: css(x.f.at) }, { transform: css({ ...x.f.at, x: x.f.at.x + a.side * (last ? 40 : 11), rot: a.side * (last ? 14 : 5) }), offset: 0.25 }, { transform: css(x.f.at) }], last ? 380 : 110);
@@ -241,7 +251,7 @@ async function boss(s: Stage, x: Strike): Promise<void> {
     const last = i === team.length - 1;
     const landed = last ? x.hits.slice(i) : [h];
     const n = landed.reduce((m, y) => m + y.amount, 0);
-    if (last && n >= 5) { ar.dim(700); await cutIn(s, h.attacker, nameOf(h.attacker), `${n} damage`); }
+    if (last && n >= 5) { ar.dim(700); await cutIn(s, h.attacker, nameOf(h.attacker), `${SPECIAL[wayOf(h.attacker)]}, ${n} damage`); }
     ar.pan(-26 * (i + 1), 500);
     let first = true;
     await combo(ar, fs[i]!, [{ f: b, n }], n, dealt, (m) => {
@@ -282,7 +292,7 @@ export const arcade: Look = {
     if (!ar || !a) return;
     const on = f.blockers.flatMap((o) => { const x = ar.fighters.get(o.id); return x && took(f, o) ? [{ f: x, n: took(f, o) }] : []; });
     const all = sum(f);
-    if (all >= 5) { ar.dim(700); await cutIn(s, f.attacker, nameOf(f.attacker), `${all} damage`); }
+    if (all >= 5) { ar.dim(700); await cutIn(s, f.attacker, nameOf(f.attacker), `${SPECIAL[wayOf(f.attacker)]}, ${all} damage`); }
     let dealt = 0;
     for (const w of on.length > 3 ? [on] : on.map((t) => [t])) {
       const n = on.length > 3 ? all : w[0]!.n;
@@ -353,24 +363,26 @@ export const arcade: Look = {
       const c = all.get(f.attacker.id);
       if (!c) return;
       await s.show.wait(i * 230);
-      const blow = (from: HTMLElement, to: { el: HTMLElement; n: number }[], kind: Kind, dir: 1 | -1) => {
+      const blow = (from: HTMLElement, to: { el: HTMLElement; n: number }[], by: CardView | undefined, dir: 1 | -1) => {
         void s.show.play(from, [{ transform: 'none' }, { transform: `translateX(${dir * 55}%) rotate(${dir * 14}deg)`, offset: 0.4 }, { transform: 'none' }], 320, { easing: 'linear' });
-        return s.show.wait(130).then(() => {
+        const hits = to.filter((t) => t.n);
+        const boxes = hits.map((t) => { const r = t.el.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; });
+        return (boxes.length ? kinBlow(s.show, s.d.fx, by, s.at(from), joined(boxes), { power: 0.8, landAt: 130 }) : s.show.wait(130)).then(() => {
           for (const t of to) {
             if (!t.n || s.show.over) continue;
             const at = s.at(t.el, 0.5, 0.42);
-            s.d.fx.hit(at, dir > 0 ? 0 : Math.PI, kind, 0.6);
+            s.d.fx.hit(at, dir > 0 ? 0 : Math.PI, elementOf(by), 0.35);
             s.show.number(at, `−${t.n}`);
             void s.show.play(t.el, [{ transform: 'none', filter: 'brightness(3)' }, { transform: `translateX(${dir * 14}%) rotate(${dir * 10}deg)`, filter: 'none', offset: 0.3 }, { transform: 'none' }], 340);
           }
           s.shake(3);
         });
       };
-      await blow(c.a, c.bs.map((b) => ({ el: b.el, n: took(f, b.o) })), elementOf(f.attacker), 1);
+      await blow(c.a, c.bs.map((b) => ({ el: b.el, n: took(f, b.o) })), f.attacker, 1);
       c.bs[0]?.bar?.hit(sum(f));
       await s.show.wait(260);
       if (took(f, f.attacker)) {
-        await blow(c.bs[0]!.el, [{ el: c.a, n: took(f, f.attacker) }], elementOf(f.blockers[0]), -1);
+        await blow(c.bs[0]!.el, [{ el: c.a, n: took(f, f.attacker) }], f.blockers[0], -1);
         c.bar.hit(took(f, f.attacker));
       }
     }));

@@ -9,7 +9,7 @@ import { film } from './film';
 import { arcade } from './arcade';
 import { comic } from './comic';
 import { living } from './living';
-import { battlefield } from './looks';
+import { battlefield } from './field';
 import { onStage } from './set';
 
 /** My mix: the cards fight, and when it matters the view moves in on them. */
@@ -41,6 +41,6 @@ export const STYLES: Record<ActionStyle, StyleScenes> = {
   film: onStage(film), arcade: onStage(arcade), comic: onStage(comic), art: onStage(living), field: onStage(battlefield),
 };
 /** Styles that draw the art of a card large, so it has to be there in time. */
-export const NEEDS_ART: ReadonlySet<ActionStyle> = new Set(['lane', 'live', 'film', 'arcade', 'comic', 'art']);
+export const NEEDS_ART: ReadonlySet<ActionStyle> = new Set(['lane', 'live', 'film', 'arcade', 'comic', 'art', 'field']);
 /** Styles that show a chain of triggers as steps in the middle of the table. */
 export const SHOWS_CHAIN: Record<ActionStyle, boolean> = { mix: true, lane: true, live: true, cards: false, film: false, arcade: false, comic: false, art: false, field: false };

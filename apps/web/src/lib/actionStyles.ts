@@ -16,7 +16,7 @@ export const STYLE_INFO: Record<ActionChoice, { name: string; what: string }> = 
   arcade: { name: 'Arcade fighter', what: 'A versus screen, then your cards fight blow by blow with health bars until the K.O.' },
   comic: { name: 'Comic book', what: 'Big fights are drawn as a comic page, panel by panel. Whoever dies is torn out of it.' },
   art: { name: 'Living art', what: 'The art of both sides fills the table and fights over it. Damage pushes the line between them.' },
-  field: { name: 'Standing battlefield', what: 'The table tips back and the cards stand up to fight in 3D.' },
+  field: { name: 'Standing battlefield', what: 'The table tips back into a landscape, and the cards stand up and fight on it in 3D.' },
   none: { name: 'No animations', what: 'Nothing moves. Arrows, labels and short lines of text say what happens.' },
 };
 export const ACTION_CHOICES: readonly ActionChoice[] = [...ACTION_STYLES, 'none'];

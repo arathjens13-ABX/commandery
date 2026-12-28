@@ -6,6 +6,7 @@ import type { Fight, FightResult, Strike } from '../scenes';
 import { bare } from '../stackGroups';
 import { land } from './claims';
 import { elementOf, PALETTE, type Element as Kind } from './fx';
+import { kinBlow } from './kinFx';
 import { nameOf, names, type Look, type Stage } from './set';
 import { EASE, type Pt } from './show';
 import { did, doing, outcome, them } from './words';
@@ -50,10 +51,18 @@ function cut(s: Stage, whip: -1 | 0 | 1 = 0): HTMLElement {
 }
 const white = (s: Stage, k = 1, ms = 260) => void s.show.flash(s.put('film-white'), [{ opacity: k }, { opacity: 0 }], ms);
 
+const lens = (s: Stage, el: Element, by: CardView | undefined, power: number, from = 0): Promise<void> => {
+  const r = el.getBoundingClientRect();
+  const clip = { x: r.left, y: r.top, w: r.width, h: r.height };
+  const to = { x: r.left + r.width * 0.2, y: r.top + r.height * 0.14, w: r.width * 0.6, h: r.height * 0.7 };
+  return kinBlow(s.show, s.d.fx, by, { x: r.left + r.width * (from ? 0.62 : 0.38), y: r.bottom }, to, { power, clip });
+};
+
 /** A shot of its subject taking a blow: the camera is thrown back and time nearly stops. */
-async function struck(s: Stage, shot: Shot, n: number, kind: Kind, from: number, hard: number, at: Pt = s.at(shot.el, 0.5, 0.48)): Promise<void> {
+async function struck(s: Stage, shot: Shot, n: number, by: CardView | undefined, from: number, hard: number, at: Pt = s.at(shot.el, 0.5, 0.48)): Promise<void> {
+  await lens(s, shot.el, by, 1.3, from);
   if (!s.show.over) {
-    s.d.fx.hit(at, from, kind, hard);
+    s.d.fx.hit(at, from, elementOf(by), hard * 0.45);
     s.show.number({ x: at.x + 14, y: at.y - 26 }, `−${n}`, 'hit-num-huge film-num');
   }
   s.shake(4 + hard * 3);
@@ -194,18 +203,20 @@ export const film: Look = {
       await s.show.wait(i * 230);
       void s.show.play(p.a.el, [{ transform: 'none' }, { transform: 'translateY(-28%) scale(1.12)', offset: 0.45 }, { transform: 'none' }], 480, { easing: EASE.io });
       await s.show.wait(200);
-      const hurt = (x: Shot, kind: Kind) => {
+      const hurt = async (x: Shot, by: CardView | undefined) => {
         const n = took(f, x.o!);
         if (!n || s.show.over) return;
+        await lens(s, x.el, by, 0.8);
+        if (s.show.over) return;
         const at = s.at(x.el);
-        s.d.fx.hit(at, 0, kind, 0.6);
+        s.d.fx.hit(at, 0, elementOf(by), 0.35);
         s.show.number(at, `−${n}`, 'film-num');
         void s.show.play(x.front, [{ filter: 'brightness(2.4)' }, { filter: 'none' }], 320);
       };
-      for (const x of p.bs) hurt(x, elementOf(f.attacker));
+      for (const x of p.bs) void hurt(x, f.attacker);
       s.shake(3);
       await s.show.wait(170);
-      hurt(p.a, elementOf(f.blockers[0]));
+      await hurt(p.a, f.blockers[0]);
     }));
     await s.show.wait(450);
     const dead = results.flatMap((f) => [f.attacker, ...f.blockers].filter((o) => f.dead.includes(o.id)));
@@ -248,7 +259,7 @@ export const film: Look = {
         const n = took(f, x.o!);
         if (!n) continue;
         const at = s.at(x.el);
-        if (!s.show.over) { s.d.fx.hit(at, 0, mine, 0.7); s.show.number(at, `−${n}`, 'film-num'); }
+        void lens(s, x.el, f.attacker, 0.8).then(() => { if (!s.show.over) { s.d.fx.hit(at, 0, mine, 0.4); s.show.number(at, `−${n}`, 'film-num'); } });
         s.shake(4);
         await s.show.wait(150);
       }
@@ -258,7 +269,7 @@ export const film: Look = {
       await charge(s, f.attacker, i ? -1 : 0);
       const b = shoot(s, cut(s), o, { scale: [1.5, 1.08], roll: [2.5, 0], ms: 900, easing: EASE.out });
       subtitle(s, `${took(f, o)} damage to ${nameOf(o)}.`);
-      await struck(s, b, took(f, o), mine, 0, Math.min(1.5, 0.85 + took(f, o) * 0.07));
+      await struck(s, b, took(f, o), f.attacker, 0, Math.min(1.5, 0.85 + took(f, o) * 0.07));
       await s.show.wait(hit.length > 2 ? 280 : 420);
     }
     if (back) {
@@ -266,7 +277,7 @@ export const film: Look = {
       const a = shoot(s, cut(s, 1), f.attacker, { scale: [1.4, 1.1], roll: [-2.5, 0], ms: 900, easing: EASE.out });
       subtitle(s, `${nameOf(f.attacker)} takes ${back}.`);
       await s.show.wait(170);
-      await struck(s, a, back, elementOf(from), Math.PI, 0.9);
+      await struck(s, a, back, from, Math.PI, 0.9);
       await s.show.wait(420);
     }
   },
@@ -311,7 +322,7 @@ export const film: Look = {
       subtitle(s, `${doing(view, x.player, 'takes')} ${n}.`);
       for (const y of landed) land(y.attacker.id);
       life -= n;
-      await struck(s, p, n, elementOf(h.attacker), 0, last ? 1.4 : 0.9);
+      await struck(s, p, n, h.attacker, 0, last ? 1.4 : 0.9);
       total.textContent = `${life}`;
       void s.show.play(total, [{ transform: 'scale(1.7)', color: '#ff6a4a' }, { transform: 'none', color: '#fff' }], 420);
       await s.show.wait(last ? 750 : 260);
