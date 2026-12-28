@@ -11,7 +11,7 @@ import type { LaneState } from './LaneStrip';
 
 type Places = ReadonlyMap<ObjectId, Box & { chip?: boolean }>;
 /** `past`: the other triggers of the chain that are done already, first to last. */
-export type Beat = Scene | { kind: 'attack'; attacks: { attacker: CardView; to: string; life?: number; color: string }[] } | { kind: 'step'; step: Step; total: number; past: Step[]; view: GameView };
+export type Beat = Scene | { kind: 'attack'; attacks: { attacker: CardView; to: string; card?: CardView; life?: number; color: string }[] } | { kind: 'step'; step: Step; total: number; past: Step[]; view: GameView };
 interface Job { beat: Beat; before: Places; view: GameView }
 
 /** What a style can do with a beat. A beat it has no scene for keeps the board's own motion. */
