@@ -2,6 +2,12 @@
 import { devices, expect, test, type Page } from './base';
 import { attacked, bodies, open, send } from './attack';
 
+const appears = (page: Page, selector: string) => page.evaluate((sel) => new Promise<void>((done, fail) => {
+  const late = setTimeout(() => fail(new Error(`${sel} never appeared`)), 10_000);
+  const look = new MutationObserver(() => { if (document.querySelector(sel)) { clearTimeout(late); look.disconnect(); done(); } });
+  look.observe(document.body, { childList: true, subtree: true });
+}), selector);
+
 const SHOWS: Record<string, string> = {
   mix: '.ax-card .ax-label', cards: '.ax-card .ax-label', lane: '.ax-lane .ax-tile-dead', film: '.ax-set-film .film-sub', live: '.ax-set-live .live-badge-replay',
   arcade: '.ax-set-arcade .arc-red', comic: '.ax-set-comic .com-rip', art: '.ax-set-living .liv-gone', field: '.ax-set-field .fld-dead',
@@ -50,7 +56,7 @@ for (const [style, phone] of [['mix', false], ['mix', true], ['cards', false], [
     const foe = blocker.view()!.you!;
     const life = page.locator(`[data-player="${foe}"]`).locator('.wt-life, .life, .opp-life').locator('visible=true').first();
     await expect(life).toContainText('40');
-    const seen = style === 'none' ? null : page.waitForSelector(style === 'lane' ? '.ax-bolt' : '.ax-card', { state: 'attached' });
+    const seen = style === 'none' ? null : appears(page, style === 'lane' ? '.ax-bolt' : '.ax-card');
     await send(blocker, { type: 'respond', decisionId: ask.id, response: { kind: 'blockers', blocks: [] } });
     await seen;
     await expect(life).toContainText('36', { timeout: 5000 });
@@ -193,7 +199,7 @@ for (const [style, phone] of cases) {
       w.said = [];
       new MutationObserver(() => { for (const e of document.querySelectorAll('.ax-layer, .ax-lane')) w.said.push((e as HTMLElement).innerText); }).observe(document.body, { childList: true, subtree: true, characterData: true });
     });
-    const seen = page.waitForSelector(HIT_ON_YOU[style] ?? '.ax-card', { state: 'attached' });
+    const seen = appears(page, HIT_ON_YOU[style] ?? '.ax-card');
     await page.getByRole('button', { name: /^(Confirm|No block)/ }).locator('visible=true').first().click();
     await seen;
     await expect(life).toContainText('5', { timeout: 15_000 });
