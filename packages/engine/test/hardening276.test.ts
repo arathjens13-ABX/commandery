@@ -1,4 +1,3 @@
-// Bugs found by the overnight bot games of 2026-12-26.
 import { describe, it, expect } from 'vitest';
 import { Play } from './play.js';
 

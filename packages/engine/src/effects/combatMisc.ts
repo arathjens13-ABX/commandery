@@ -1,4 +1,4 @@
-// RemoveFromCombat (506.4): the creature stops being an attacking / blocking creature.
+// CR 506.4
 import { registerEffect } from '../registry.js';
 import { emit } from '../events.js';
 import { subjects, playersOf } from './util.js';
@@ -15,7 +15,6 @@ registerEffect('RemoveFromCombat', {
     const cb = g.s.combat;
     if (!cb) return;
     const ids = new Set(subjects(ctx, ab, 'Self').objects.map((o) => o.id));
-    // "Creatures blocked only by it become unblocked" (the param names the removed blockers)
     const unblockBy = ab.params.UnblockCreaturesBlockedOnlyBy ? new Set(subjects(ctx, { ...ab, params: { Defined: ab.params.UnblockCreaturesBlockedOnlyBy } }, 'Self').objects.map((o) => o.id)) : undefined;
     for (const id of ids) {
       const wasIn = cb.attackers.some((a) => a.id === id) || !!cb.blocks[id];
@@ -35,7 +34,7 @@ registerEffect('RemoveFromCombat', {
   },
 });
 
-// SkipPhase: "target player skips their next untap step / combat phase [this turn] / all combat phases of their next turn"
+// SkipPhase
 registerEffect('SkipPhase', {
   handledParams: ['Defined', 'ValidTgts', 'Step', 'Phase', 'Duration', 'Start', 'IsCurse', 'TgtPrompt'],
   *resolve(ctx, ab) {
@@ -59,7 +58,7 @@ registerEffect('SkipPhase', {
   },
 });
 
-// EndOfTurn: "sacrifice / exile it at the beginning of the next end step" (Ball Lightning style delayed cleanup)
+// EndOfTurn: Ball Lightning
 registerEffect('EndOfTurn', {
   handledParams: ['Defined', 'AtEOT'],
   *resolve(ctx, ab) {
@@ -70,8 +69,6 @@ registerEffect('EndOfTurn', {
   },
 });
 
-/** "Sacrifice / exile / return it to hand at the beginning of the next end step" for `ids` (AtEOT$ on EndOfTurn, Animate ...). */
-// AtEOT$ values name the action, optionally whose turn ("Your...") and when ("...Combat", "...Upkeep"; else the end step)
 export function atNextEndStep(ctx: import('../registry.js').Ctx, ids: string[], how0: string, unless?: string): void {
     const g = ctx.g;
     const m = /^(Your)?(Sacrifice|Exile|Hand|Destroy|Library)(Ctrl|Combat|Upkeep)?$/.exec(how0);
@@ -81,7 +78,7 @@ export function atNextEndStep(ctx: import('../registry.js').Ctx, ids: string[], 
       : how === 'Destroy' ? { Defined: 'DelayTriggerRememberedLKI' }
       : { Defined: 'DelayTriggerRememberedLKI', Origin: 'Battlefield', Destination: how === 'Exile' ? 'Exile' : how === 'Library' ? 'Library' : 'Hand' };
     const exec: ScriptAbility = { kind: 'DB', api: how === 'Sacrifice' ? 'Sacrifice' : how === 'Destroy' ? 'Destroy' : 'ChangeZone', params, raw: '' };
-    // AtEOTCondition$: "exile those tokens unless you have the city's blessing", checked as the trigger resolves
+    // AtEOTCondition$
     const step = Phase === 'EndCombat' ? 'end of combat' : `the beginning of ${m[1] ? 'your' : 'the'} next ${Phase === 'Upkeep' ? 'upkeep' : 'end step'}`;
     const them = ids.length > 1 ? 'them' : g.obj(ids[0])?.faceDown ? 'that creature' : g.nameOf(g.obj(ids[0])!);
     const verb: Record<string, string> = { Sacrifice: `sacrifice ${them}`, Destroy: `destroy ${them}`, Exile: `exile ${them}`, Hand: `return ${them} to its owner's hand`, Library: `put ${them} into its owner's library` };
@@ -92,14 +89,14 @@ export function atNextEndStep(ctx: import('../registry.js').Ctx, ids: string[], 
     g.touch();
 }
 
-// Debuff: "target creature loses flying until end of turn" / "CARDNAME loses defender"
+// Debuff
 registerEffect('Debuff', {
   handledParams: ['Defined', 'ValidTgts', 'TgtPrompt', 'Keywords', 'AllSuffixKeywords', 'Duration', 'TargetMin', 'TargetMax'],
   aiKind: 'pump',
   *resolve(ctx, ab) {
     const g = ctx.g;
     const kws = (ab.params.Keywords ?? '').split(/\s*&\s*/).map((k) => k.trim()).filter(Boolean);
-    // "loses all landwalk abilities" (Hammerheim: AllSuffixKeywords$ walk)
+    // Hammerheim
     if (ab.params.AllSuffixKeywords === 'walk') kws.push('Landwalk');
     if (!kws.length) return;
     const objs = subjects(ctx, ab, 'Self').objects.filter((o) => g.obj(o.id)?.zone === 'battlefield').map((o) => o.id);
@@ -109,7 +106,7 @@ registerEffect('Debuff', {
   },
 });
 
-// ChangeCombatants (Portal Mage, Gustcloak Cavalier-likes): an attacking creature's controller reselects what it attacks
+// Portal Mage
 registerEffect('ChangeCombatants', {
   handledParams: ['Defined', 'ValidTgts', 'TgtPrompt', 'Attacking', 'Optional', 'TargetMin', 'TargetMax', 'TargetsWithDefinedController', 'ValidTgtsDesc'],
   *resolve(ctx, ab) {
@@ -137,11 +134,10 @@ registerEffect('ChangeCombatants', {
   },
 });
 
-// BlankLine (Path of the Animist & co.): a spacer in Forge's text layout, does nothing
-registerEffect('BlankLine', { handledParams: [], *resolve() { /* nothing */ } });
+// Path of the Animist
+registerEffect('BlankLine', { handledParams: [], *resolve() {} });
 
-// "Target unblocked attacking creature becomes blocked" (Curtain of Light, Fog Patch, Trap Runner): the attacker is blocked
-// even though no creature blocks it, so it deals no combat damage unless it tramples
+// Curtain of Light, Fog Patch, Trap Runner
 registerEffect('BecomesBlocked', {
   handledParams: ['Defined', 'ValidTgts', 'TgtPrompt', 'TargetMin', 'TargetMax', 'RememberTargets', 'ActivationAfterBlockers'],
   *resolve(ctx, ab) {

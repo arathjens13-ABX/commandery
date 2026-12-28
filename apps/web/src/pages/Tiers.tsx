@@ -11,7 +11,6 @@ import { useDeckChoice } from '../lobby/deckChoice';
 
 type SortKey = 'name' | 'games' | 'usagePct' | 'winPct' | 'winDeltaPts' | 'tier';
 
-/** Months with games to look at, newest first: the site opened in December 2026. At most two years. */
 export function monthsSoFar(now: number): string[] {
   const d = new Date(now);
   const last = d.getUTCFullYear() * 12 + d.getUTCMonth();

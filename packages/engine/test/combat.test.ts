@@ -75,7 +75,6 @@ describe('combat', () => {
       blocks: [{ blocker: d[0], attacker: a[0] }, { blocker: d[1], attacker: a[0] }],
       distribute: (dd) => {
         sawDistribute = dd;
-        // deathtouch: 1 damage is lethal to each blocker; the remaining 1 tramples through
         return dd.targets.map((t) => ({ ref: t.ref, amount: t.ref.kind === 'player' ? 1 : 1 }));
       },
     });
@@ -93,7 +92,6 @@ describe('combat', () => {
       if (dd.kind === 'declareAttackers') return { kind: 'attackers', attacks: [{ attacker: a[0], target: { kind: 'player', id: opp } }] };
       if (dd.kind === 'declareBlockers') return { kind: 'blockers', blocks: [{ blocker: d[0], attacker: a[0] }, { blocker: d[1], attacker: a[0] }] };
       if (dd.kind === 'distribute') {
-        // illegal: everything to the player although the blocker has not been assigned lethal damage
         const bad = g.respond(p.player, dd.id, { kind: 'distribute', amounts: dd.targets.map((t) => ({ ref: t.ref, amount: t.ref.kind === 'player' ? dd.total : 0 })) });
         rejected = !bad.ok;
         return { kind: 'distribute', amounts: dd.targets.map((t, i) => ({ ref: t.ref, amount: i < 2 ? 1 : dd.total - 2 })) };
@@ -139,7 +137,7 @@ describe('trample with a single blocker (702.19b)', () => {
         },
       });
       expect(sawDistribute).toBe(true);
-      expect(g.g.player(opp).life).toBe(mode === 'default' ? 38 : 40); // deathtouch: lethal = 1
+      expect(g.g.player(opp).life).toBe(mode === 'default' ? 38 : 40);
     });
   }
 });
@@ -178,7 +176,6 @@ describe('what the player assigning combat damage is told', () => {
   });
 
   it('two tramplers on one blocker: the second needs only what the first left over', () => {
-    // 3 of its 4 toughness is already gone; the first trampler assigns the last point, so nothing is left for the second
     const { g, opp, out } = seen(['Test Trampler', 'Test Trampler'], ['Test Guard'], [[0, 0], [0, 1]], (s) => { s.g.g.obj(s.d[0]!)!.damage = 3; });
     expect(out.filter((d) => d.defender).map((d) => d.targets[0]!.lethal)).toEqual([1, 0]);
     expect(life(g, opp)).toBe(40 - 5 - 6);
@@ -190,7 +187,7 @@ describe('what the player assigning combat damage is told', () => {
       return { asked: r.out.length, dead: namesIn(r.g, 'graveyard', r.opp).filter((n) => ['Test Guard', 'Grizzly Bears'].includes(n)).length, total: r.out[0]?.total, lethal: r.out[0]?.targets.map((t) => t.lethal) };
     };
     const all = [0, 1, 2, 3].map(run);
-    // Test Big deals 5; Test Guard has 4 toughness, Grizzly Bears 2
+    // Grizzly Bears
     expect(all.map((x) => x.lethal ?? 'not asked')).toEqual(all.map((_, m) => (4 - m + 2 === 5 ? 'not asked' : [4 - m, 2])));
     expect(all.filter((x) => !x.asked)).toHaveLength(1);
     expect(all.find((x) => !x.asked)!.dead).toBe(2);

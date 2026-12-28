@@ -14,11 +14,11 @@ export function poolTotal(p: ManaPool): number {
 export type CostSlot =
   | { t: 'generic'; n: number }
   | { t: 'color'; c: Color }
-  | { t: 'colorless' } // {C}: needs colorless mana
-  | { t: 'snow' } // {S}: any mana from a snow source (approximated: any mana)
-  | { t: 'hybrid'; opts: Color[] | ('C' | Color)[] } // {W/U}, {C/W}
-  | { t: 'twobrid'; c: Color } // {2/W}
-  | { t: 'phyrexian'; opts: Color[] } // {G/P}, {G/W/P}
+  | { t: 'colorless' }
+  | { t: 'snow' }
+  | { t: 'hybrid'; opts: Color[] | ('C' | Color)[] }
+  | { t: 'twobrid'; c: Color }
+  | { t: 'phyrexian'; opts: Color[] }
   | { t: 'x' };
 
 export interface ParsedCost {
@@ -29,7 +29,6 @@ export interface ParsedCost {
 
 const SYM_RE = /\{([^}]+)\}/g;
 
-/** Parse "{2}{G}{W/U}{G/P}{X}" style costs (as normalised by the card database). */
 export function parseManaCost(cost: string | null | undefined): ParsedCost {
   const slots: CostSlot[] = [];
   let cmc = 0;
@@ -63,7 +62,6 @@ export function parseManaCost(cost: string | null | undefined): ParsedCost {
       slots.push({ t: 'hybrid', opts: s.split('/') as Color[] });
       cmc += 1;
     } else {
-      // unknown symbol (e.g. {H/P} etc.) treat as generic 1 so nothing silently becomes free
       generic += 1;
       cmc += 1;
     }
@@ -72,7 +70,6 @@ export function parseManaCost(cost: string | null | undefined): ParsedCost {
   return { slots, cmc, hasX };
 }
 
-/** Forge `ManaCost:` / `Cost$` style ("2 G", "X R", "1 W/U") to Scryfall style "{2}{G}". */
 export function forgeManaToBraces(s: string): string {
   return s
     .trim()
@@ -116,7 +113,6 @@ export function slotsToText(slots: CostSlot[], x = 0): string {
 }
 
 /** Replace X slots by generic. */
-/** "Spend only black mana on X" (XColor$ Black / R): the colour X has to be paid with. */
 export function xColor(name: string | undefined): Color | undefined {
   if (!name) return undefined;
   return ({ white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G', w: 'W', u: 'U', b: 'B', r: 'R', g: 'G' } as const)[name.toLowerCase()];

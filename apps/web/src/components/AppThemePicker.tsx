@@ -9,7 +9,6 @@ const INFO: Record<AppTheme, { name: string; note: string; sample: string }> = {
   atlas: { name: "Cartographer's Atlas", note: 'Light parchment and sea-teal ink', sample: 'Take a seat' },
 };
 
-/** Picks the look of the whole app outside the game table. Each preview renders in its own theme's tokens. */
 export function AppThemePicker() {
   const theme = useSettings((s) => s.appTheme);
   const set = useSettings((s) => s.set);
@@ -30,7 +29,7 @@ export function AppThemePicker() {
   );
 }
 
-/** Compact switcher for the lobby: the same setting as the Settings picker. */
+/** Compact switcher for the lobby */
 export function AppThemeSelect() {
   const theme = useSettings((s) => s.appTheme);
   const set = useSettings((s) => s.set);
@@ -72,7 +71,6 @@ const MODES: [LightMode, string, string][] = [
   ['light', 'Light', 'White page'],
 ];
 
-/** Color and Dark/Light, the two settings of the Clean theme. Shown in the footer of every page and in Settings. */
 export function LookSwitches() {
   const { colorLevel, lightMode, set } = useSettings();
   return (

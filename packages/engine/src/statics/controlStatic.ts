@@ -1,6 +1,4 @@
-// "You control enchanted creature" (Control Magic, Mind Control's static cousins, In Bolas's Clutches): a Continuous static
-// with GainControl$ (layer 2). Checked with the state-based actions: an affected permanent's controller becomes the static's
-// controller; when the static stops applying (aura gone, condition off) it goes back to whoever controlled it before.
+// Control Magic, Mind Control, In Bolas's Clutches
 import type { G } from '../core.js';
 import type { GameObject } from '../state.js';
 import { activeStatics } from '../statics.js';
@@ -41,13 +39,12 @@ export function applyControlStatics(g: G): boolean {
     if (!o) continue;
     const w = want.get(id);
     const was = o.special?.ctrlBeforeStatic;
-    // whoever had it before may have left the game since: it then goes to its owner (800.4a)
+    // CR 800.4a
     const base = typeof was === 'string' && !g.s.players.some((pl) => pl.id === was && pl.status === 'playing') ? o.owner : was;
-    // 613.7: control effects apply in timestamp order, so a later one (Act of Treason, Homeward Path) beats an older static
+    // CR 613.7: Act of Treason, Homeward Path
     const later = g.s.effects.filter((e) => e.mods.control !== undefined && e.objs?.includes(id) && e.ts > (w?.ts ?? Infinity));
     if (w && later.length) continue;
     if (!w && typeof base === 'string') {
-      // the static ended underneath a one-shot effect: that effect now falls back to the original controller
       const over = g.s.effects.filter((e) => e.mods.control !== undefined && e.objs?.includes(id) && e.mods.control === o.controller);
       if (over.length) {
         for (const e of over) if (e.mods.prevControl) e.mods.prevControl[id] = base;

@@ -1,4 +1,4 @@
-// Reveal windows in the per-viewer view: revealed library cards become visible, shuffles hide them again.
+// Reveal windows in the per-viewer view
 import { describe, it, expect } from 'vitest';
 import { newGame, put } from './helpers.js';
 import { shuffleLibrary } from '../src/ops.js';

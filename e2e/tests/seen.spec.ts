@@ -1,4 +1,3 @@
-// "Seen this game": hovering a card name shows the full card, clicking pins it. Uses the dev fixtures page.
 import { expect, test } from './base';
 import { mockArt, watchErrors } from './helpers';
 

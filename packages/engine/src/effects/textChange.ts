@@ -1,5 +1,4 @@
-// "Change the text of target spell or permanent by replacing all instances of one color word / basic land type / creature type
-// with another" (Sleight of Mind, Magical Hack, Artificial Evolution, New Blood) and "exchange the text boxes" (Exchange of Words).
+// Sleight of Mind, Magical Hack, Artificial Evolution, New Blood, Exchange of Words
 import { registerEffect } from '../registry.js';
 import type { Ctx } from '../registry.js';
 import type { Gen } from '../util.js';
@@ -28,7 +27,6 @@ registerEffect('ChangeText', {
     if (!a || !b) throw new EngineUnsupported('ChangeText variant');
     const kind = p.ChangeColorWord ? 'color word' : /BasicLand/.test(a) ? 'basic land type' : 'creature type';
     const all = p.ChangeColorWord ? COLORS : kind === 'basic land type' ? BASICS : subtypeLists(ctx).creature;
-    // the words the object really has come first, so the useful answers are on top of a long list
     const text = objs.map((o) => { const f = g.face(o); return [...chars(g, o).subtypes, f.oracle, ...f.keywords, ...Object.values(f.svars)].join(' '); }).join(' ');
     const has = (w: string) => new RegExp(`\\b(non)?(${w}|${w.toLowerCase()})\\b`).test(text);
     const from = a.startsWith('Choose') ? yield* chooseWord(ctx, [...all.filter(has), ...all.filter((w) => !has(w))], `choose the ${kind} to replace`) : a;
@@ -48,7 +46,6 @@ registerEffect('ExchangeTextBox', {
   *resolve(ctx, ab) {
     const g = ctx.g;
     const [a, b] = subjects(ctx, ab, 'Targeted').objects.map((o) => g.obj(o.id)).filter((o) => o?.zone === 'battlefield');
-    // both must still be there, and so must the enchantment the exchange lasts with
     if (!a || !b || ctx.source?.zone !== 'battlefield' || !g.obj(ctx.source.id)) return;
     const fa = structuredClone(g.face(a)), fb = structuredClone(g.face(b));
     a.textBox = { source: ctx.source.id, face: fb };

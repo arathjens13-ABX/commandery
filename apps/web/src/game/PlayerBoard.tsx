@@ -18,10 +18,8 @@ import { CommandSpot, OppCommanders } from './CommandSpot';
 
 const MANA_KEYS = ['W', 'U', 'B', 'R', 'G', 'C'] as const;
 
-/** The most damage a player took from one commander; null in formats where it does not matter. */
 export const worstCommanderDamage = (v: GameView, p: PlayerView): number | null => (FORMATS[v.format].commanderDamageLethal ? Math.max(0, ...Object.values(p.commanderDamageTaken)) : null);
 
-/** Opposing commanders that can deal commander damage to `p`, with their damage so far and current power. */
 export function commanderThreats(v: GameView, p: PlayerView): { key: string; name: string; owner: string; dealt: number; power: number | null }[] {
   return v.players.flatMap((pl) =>
     pl.id === p.id
@@ -252,7 +250,7 @@ export function PlayerBoard({ p, pos, summary = false }: { p: PlayerView; pos: s
   );
 }
 
-/** Phone: one compact, tappable chip per opponent so defenders / player targets are always one tap away. */
+/** Phone */
 export function OppStrip({ opps }: { opps: PlayerView[] }) {
   const g = useGame();
   return (

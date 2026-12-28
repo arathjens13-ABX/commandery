@@ -1,4 +1,3 @@
-// A real game brought to the moment a player has to choose blocks, for the tests that watch what comes of it.
 import { expect, type Browser, type Page } from './base';
 import type { Decision, DecisionResponse, GameView } from '@commandery/shared';
 import { mockArt, seat, watchErrors } from './helpers';
@@ -7,7 +6,6 @@ export type Seat = Awaited<ReturnType<typeof seat>>;
 export const send = (s: Seat, input: object) => s.req({ t: 'game', gameId: s.view()!.gameId, version: s.view()!.version, input });
 export const bodies = (v: GameView, pid: string) => Object.values(v.objects).filter((o) => o.controller === pid && o.zone === 'battlefield' && o.isToken).map((o) => o.id);
 
-/** A 4/4 (or several) attacks a player with 2/2 creatures (two, unless told otherwise); stops when that player has to choose blocks. */
 export async function attacked(origin: string, bears = 2, beasts = 1, life = 40): Promise<{ attacker: Seat; blocker: Seat; ask: Extract<Decision, { kind: 'declareBlockers' }> }> {
   const seats = [await seat(origin), await seat(origin)];
   const deck = { name: 'Forests', format: 'commander', commanders: ['Kenrith, the Returned King'], cards: [{ name: 'Forest', count: 99 }] };
@@ -29,7 +27,6 @@ export async function attacked(origin: string, bears = 2, beasts = 1, life = 40)
         await send(s, { type: 'manual', op: { op: 'createToken', tokenScript: i ? 'g_2_2_bear' : 'g_4_4_beast', count: i ? bears : beasts } });
         continue;
       }
-      // refused when the game has moved on in the meantime, so again until it is so
       const now = v.players.find((x) => x.id === v.you)!.life;
       if (d.kind === 'priority' && i && now !== life) {
         await send(s, { type: 'manual', op: { op: 'life', player: v.you, delta: life - now } });

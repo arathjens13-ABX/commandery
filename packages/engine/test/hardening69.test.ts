@@ -1,4 +1,3 @@
-// Hardening batch 56: WitherDamage, SurveilNum, ability RaiseCost, Recover.
 import { emit } from '../src/events.js';
 import { attackTargetsFor } from '../src/combat.js';
 import { describe, it, expect } from 'vitest';
@@ -49,7 +48,6 @@ const pickOpt = (want: RegExp): Answer => (d) => {
   const o = d.options.find((x) => want.test(x.label));
   return o ? { kind: 'options', ids: [o.id] } : undefined;
 };
-/** Play on (bots answer everything, no attacks unless `attack`) until `stop` says so. */
 function playUntil(game: GameImpl, stop: (gm: GameImpl) => boolean, attack?: (gm: GameImpl, pid: PlayerId) => { attacker: ObjectId; target: { kind: 'player'; id: string } }[], answer?: Answer) {
   drive(game, (p, gm) => {
     if (p.decision.kind === 'priority' && stop(gm)) return 'stop';
@@ -66,7 +64,6 @@ const named = (game: GameImpl, pid: PlayerId, name: string) => game.g.s.battlefi
 const ready = (game: GameImpl, id: ObjectId) => { game.g.s.objects[id].sick = false; game.g.touch(); game.refreshPending(); return id; };
 const put = (game: GameImpl, pid: PlayerId, name: string, zone: 'battlefield' | 'hand' | 'graveyard' | 'library' = 'battlefield') => { const o = createCardObject(game.g, c(name).id, pid, zone); o.sick = false; o.ctrlTs = 0; game.g.touch(); game.refreshPending(); return o.id as ObjectId; };
 const yes: Answer = (d) => d.kind === 'chooseOption' && d.options.some((o) => /^(yes|pay)$/i.test(o.id)) ? { kind: 'options', ids: [d.options.find((o) => /^(yes|pay)$/i.test(o.id))!.id] } : undefined;
-/** Attack `opp` with `ids` this turn and play on until my turn ends. */
 function attackWith(game: GameImpl, me: PlayerId, opp: PlayerId, ids: ObjectId[], answer?: Answer) {
   let done = false;
   playUntil(game, (gm) => gm.g.s.activePlayer !== me, (gm, pid) => { if (pid !== me || done) return []; done = true; return ids.map((a) => ({ attacker: a, target: { kind: 'player' as const, id: opp } })); }, answer);
@@ -87,7 +84,6 @@ const run = (game: GameImpl, me: PlayerId, src: ObjectId | undefined, api: strin
   return ctx as { remembered: string[]; scratch: Record<string, unknown> };
 };
 const tapObjectDirect = (game: GameImpl, id: ObjectId, untapFirst: boolean, attacker = false) => { const o = objOf(game, id); if (untapFirst || o.tapped) o.tapped = false; tapObject(game.g, o, true, { attacker }); game.g.touch(); game.refreshPending(); };
-/** Attack with `ids` in EVERY combat of my turn (until combats exceed the cap), report how many combats happened. */
 function combatsWhenAlwaysAttacking(game: GameImpl, me: PlayerId, opp: PlayerId, ids: ObjectId[], cap = 6) {
   playUntil(game, (gm) => gm.g.s.activePlayer !== me || (gm.g.s.turnInfo.tally?.combats ?? 0) > cap,
     (gm, pid) => pid !== me ? [] : ids.filter((i) => gm.g.obj(i) && !gm.g.obj(i)!.tapped && attackTargetsFor(gm.g, gm.g.obj(i)!).some((t: { kind: string; id: string }) => t.kind === 'player' && t.id === opp)).map((a) => ({ attacker: a, target: { kind: 'player' as const, id: opp } })));
@@ -124,7 +120,7 @@ describe('every extra-combat permanent: bots/humans attacking every combat never
       game.g.touch(); game.refreshPending();
       const n = combatsWhenAlwaysAttacking(game, me, opp, mine, 7);
       if (process.env.DBG) require('fs').appendFileSync('/tmp/combats.txt', name + ' ' + n + '\n');
-      expect(n).toBeLessThanOrEqual(2); // one additional combat at most for every card in this list
+      expect(n).toBeLessThanOrEqual(2);
     });
   }
 });

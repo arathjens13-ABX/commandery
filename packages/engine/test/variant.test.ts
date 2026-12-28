@@ -1,4 +1,3 @@
-// Planechase and Archenemy (variant.ts) on the real card database.
 import { describe, it, expect } from 'vitest';
 import { createGame } from '../src/game.js';
 import type { GameImpl } from '../src/game.js';

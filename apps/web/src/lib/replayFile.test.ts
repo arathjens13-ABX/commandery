@@ -18,7 +18,6 @@ describe('replay files', () => {
     expect(r.result).toEqual(entry.result);
     expect(r.notes).toEqual({ updated: true });
     expect(blob.size).toBeLessThan(JSON.stringify(frames).length / 3);
-    // and can be saved again from what was read
     expect((await readReplay(await writeReplay(r))).frames).toEqual(frames);
   });
   it('also reads one that a browser or mail program unpacked', async () => {

@@ -1,5 +1,3 @@
-// Copies of the real cards leave their places, meet around the middle bar, crash into each other and break apart or go
-// home. My mix is made of these scenes, and the other styles use them for whatever is not worth their full show.
 import type { CardView, ObjectId } from '@commandery/shared';
 import { findEl, quake, tileEl } from '../BoardMotion';
 import type { Exit } from '../boardFlow';
@@ -15,18 +13,14 @@ import { EASE, mid, type Actor, type Box, type Pt } from './show';
 
 const BLUE = '#7cc0ff';
 const small = () => innerWidth < 700;
-/** Up to this many blockers stand side by side at full size and are hit one by one; more than that come as a crowd. */
 const SIDE_BY_SIDE = 4;
 export const isCrowd = (f: Fight): boolean => f.blockers.length > SIDE_BY_SIDE;
-/** The most cards a crowd shows. Further blockers are counted on a label and keep the board's own motion. */
 const MOST_BLOCKERS = () => (small() ? 12 : 16);
 const MOST_FIGHTS = 6;
-/** How many card widths a fight takes up, and how many fit next to each other before the cards get too small to read. */
 const units = (f: Fight): number => (isCrowd(f) ? (small() ? 3.5 : 6) : Math.max(1, f.blockers.length));
 const GAP = 0.5;
 const room = () => (small() ? innerWidth / 84 : (innerWidth * 0.72) / 97);
 
-/** The fights that get the stage: big ones first, as many as fit. The rest keep the board's own motion. */
 export function staged<F extends Fight>(fights: F[]): F[] {
   let used = -GAP;
   return [...fights].sort((a, b) => Number(isBigFight(b)) - Number(isBigFight(a))).slice(0, MOST_FIGHTS).filter((f, i) => {
@@ -58,9 +52,7 @@ export function label(a: Actor, text: string, cls = ''): void {
   a.el.appendChild(l);
 }
 
-/** `size`: the width of the blockers' cards. */
 interface Spot { attacker: Pt; blockers: Pt[]; up: number; size: number }
-/** Attacker on one side of the middle bar, its blockers on the other; several fights stand next to each other. */
 function spots(d: Director, fights: Fight[]): { w: number; at: Spot[] } {
   const { box, top, bottom, phone } = d.room();
   const wide = fights.map(units);
@@ -70,7 +62,6 @@ function spots(d: Director, fights: Fight[]): { w: number; at: Spot[] } {
   let x = box.x + box.w / 2 - (all * w * 1.1) / 2;
   const at = fights.map((f, i): Spot => {
     const span = wide[i]! * w * 1.1;
-    // my creatures always fight from my side of the table
     const below = f.attacker.controller === d.view.you || !f.blockers.some((b) => b.controller === d.view.you);
     const ys = { up: top - h / 2 - 2, down: bottom + h / 2 + 2 };
     const cx = x + span / 2;
@@ -79,7 +70,6 @@ function spots(d: Director, fights: Fight[]): { w: number; at: Spot[] } {
     let size = w;
     let blockers = Array.from({ length: n }, (_, k): Pt => ({ x: x + w * 1.1 * (k + 0.5), y: below ? ys.up : ys.down }));
     if (isCrowd(f)) {
-      // a crowd stands closer together, in two ranks when it is large; the first blockers stand in front
       size = w * 0.74;
       const rear = n > 8 ? Math.floor(n / 2) : 0;
       const front = n - rear;
@@ -96,16 +86,13 @@ function spots(d: Director, fights: Fight[]): { w: number; at: Spot[] } {
   return { w, at };
 }
 
-/** Which element each side fights with: the attacker's, and that of the first blocker. */
 export const sides = (f: Fight): [Element, Element] => [elementOf(f.attacker), elementOf(f.blockers[0])];
 
-/** The ground the fight is fought on: the table goes dark around it, and each side is lit in the colour of its creature. */
 function ground(d: Director, fights: Fight[], w: number, at: Spot[]): void {
   const { box, top, bottom } = d.room();
   const pad = d.show.add('ax-pad', { x: box.x, y: top - w * 1.8 });
   const tall = bottom - top + w * 3.6;
   Object.assign(pad.style, { width: `${box.w}px`, height: `${tall}px` });
-  // the middle bar says what is going on, so it stays bright
   pad.style.setProperty('--gap', `${w * 1.8}px`);
   const lights = fights.flatMap((f, i) => {
     const s = at[i]!;
@@ -126,12 +113,10 @@ function ground(d: Director, fights: Fight[], w: number, at: Spot[]): void {
   });
 }
 
-/** The cards take their places. `fast` when the damage is already in. */
 export async function enter(d: Director, fights: Fight[], fast = false): Promise<void> {
   const { w, at } = spots(d, fights);
   ground(d, fights, w, at);
   const ms = fast ? 260 : 460;
-  /** Up off the table in an arc, tipped into the turn, and down on its spot with some weight. */
   const jump = (a: Actor, p: Pt) => a.path([
     { x: (a.x + p.x) / 2, y: (a.y + p.y) / 2 - 26, s: 1.22, rot: 0, ry: Math.max(-24, Math.min(24, (p.x - a.x) / 14)), rx: 10, lift: 60 },
     { ...p, s: 1, ry: 0, rx: 0, lift: 0 },
@@ -157,7 +142,6 @@ export async function enter(d: Director, fights: Fight[], fast = false): Promise
       await jump(b, s.blockers[k]!);
       if (!crowd) label(b, 'Blocks');
       if (d.show.over) return;
-      // the shield comes down in front of the attacker, which gives way a little
       const edge = { x: b.x, y: b.y - s.up * b.h * 0.5 };
       if (!crowd || k % 3 === 0) d.fx.ring(edge, BLUE, w * 0.95, 420, 8, 0.45);
       d.fx.streaks(edge, [BLUE, '#ffffff', PALETTE[theirs][1]], crowd ? 4 : 9, 0.6, { dir: s.up > 0 ? -Math.PI / 2 : Math.PI / 2, fan: 1.3, size: 2.6 });
@@ -169,7 +153,6 @@ export async function enter(d: Director, fights: Fight[], fast = false): Promise
   }));
 }
 
-/** Everything lying around the blow gives a little, less the further away it is. */
 export function shove(at: Pt, reach: number, px: number): void {
   let n = 0;
   for (const t of document.querySelectorAll<HTMLElement>('.nx-boards .tile, .seats .tile')) {
@@ -183,7 +166,7 @@ export function shove(at: Pt, reach: number, px: number): void {
   }
 }
 
-/** A card takes `n` damage: it flashes, is knocked back and shows the number. */
+/** A card takes `n` damage */
 export function hurt(d: Director, a: Actor, n: number, away: number, big: boolean): void {
   if (d.show.over) return;
   const face = a.el.querySelector(':scope > .card');
@@ -203,16 +186,12 @@ export async function blow(d: Director, f: FightResult, big: boolean): Promise<v
   const up = Math.sign(d.middle(blk.map((b) => b.at)).y - home.y) || -1;
   for (const a of actors) label(a, '');
   const hit = blk.map((b, i) => ({ b, n: f.took[f.blockers[i]!.id] ?? 0 })).filter((x) => x.n > 0);
-  // a big attacker goes for its blockers one after the other, so it is plain who takes how much;
-  // a small one hits them all at once, and so does one that is up against a crowd
   const crowd = isCrowd(f);
   const far = isRanged(f.attacker);
   const turns = big && !crowd && hit.length > 1 ? hit.slice(0, 3).map((x, i) => (i === 2 ? hit.slice(2) : [x])) : [hit.length ? hit : blk.map((b) => ({ b, n: 0 }))];
   for (const [i, who] of turns.entries()) {
-    // the rank that stands closest is the one it runs into
     const goal = { x: d.middle(who.map((x) => x.b.at)).x, y: who.reduce((y, x) => (up < 0 ? Math.max(y, x.b.y) : Math.min(y, x.b.y)), who[0]!.b.y) };
     const lean = Math.max(-16, Math.min(16, (goal.x - att.x) / 8));
-    // back and up, then in
     await att.to({ x: att.x - lean, y: home.y - up * (big ? 30 : 20), s: big ? 1.2 : 1.1, rot: -lean / 2, rx: up * 16, ry: lean, lift: big ? 70 : 36 }, big ? (i ? 200 : 320) : 200, EASE.io);
     const target = joined(who.map((x) => around(x.b.at, x.b.w, x.b.h)));
     if (far) {
@@ -233,7 +212,6 @@ export async function blow(d: Director, f: FightResult, big: boolean): Promise<v
     for (const x of who) {
       if (!x.n) continue;
       if (!crowd) { hurt(d, x.b, x.n, up, big); continue; }
-      // the blow runs through the crowd from where it lands
       void show.wait(Math.hypot(x.b.x - goal.x, x.b.y - goal.y) * 0.7).then(() => {
         if (!show.over) fx.streaks(x.b.at, PALETTE[mine], 6, 0.7);
         hurt(d, x.b, x.n, up, false);
@@ -265,7 +243,6 @@ export async function blow(d: Director, f: FightResult, big: boolean): Promise<v
   await show.wait(big ? 460 : 280);
 }
 
-/** A card breaks along cracks that run out from the blow. Each piece keeps its part of the picture. */
 export function shatter(d: Director, a: Actor, from: Pt = a.at, crowd = false): void {
   const face = a.el.querySelector<HTMLElement>(':scope > .card');
   if (!face || d.show.over) return;
@@ -299,7 +276,6 @@ export function shatter(d: Director, a: Actor, from: Pt = a.at, crowd = false): 
   }
 }
 
-/** A card that is gone leaves its light behind, which is drawn into the pile it went to. */
 async function toPile(d: Director, at: Pt, o: CardView, dest: Exit['dest'], colors: readonly string[], n = 12): Promise<void> {
   const pile = o.isToken ? null : d.pile({ owner: o.owner, dest });
   if (!pile || d.show.over) return d.show.wait(200);
@@ -308,7 +284,6 @@ async function toPile(d: Director, at: Pt, o: CardView, dest: Exit['dest'], colo
   if (!d.show.over) d.fx.ring(mid(pile), colors[1]!, Math.max(30, pile.w), 360, 4);
 }
 
-/** The dead crack and break apart, the others go home. */
 export async function after(d: Director, f: FightResult): Promise<void> {
   const actors = d.standing.fights.get(f.attacker.id);
   if (!actors) return;
@@ -352,7 +327,7 @@ async function goHome(d: Director, a: Actor, o: CardView): Promise<void> {
   d.remove(a.el);
 }
 
-/** No damage came: everyone goes home. */
+/** No damage came */
 export async function standDown(d: Director): Promise<void> {
   const cards = [...d.standing.fights.values()].flat();
   d.standing.fights.clear();
@@ -365,7 +340,6 @@ export async function clearPads(d: Director): Promise<void> {
   await Promise.all(pads.map(async (p) => { await d.show.play(p, [{ opacity: 1 }, { opacity: 0 }], 260); d.remove(p); }));
 }
 
-/** The spell itself flies to its target, and the target goes the way the spell says: it breaks, dissolves in light, or is swept away. */
 export const FLIGHT = 560;
 export async function spellTakes(d: Director, b: Parameters<NonNullable<StyleScenes['removal']>>[1]): Promise<void> {
   const { show, fx } = d;
@@ -374,7 +348,6 @@ export async function spellTakes(d: Director, b: Parameters<NonNullable<StyleSce
   const w = phone ? 92 : 112;
   const kind = elementOf(b.card);
   const c = PALETTE[kind];
-  // the victims come up off the table, so everybody sees who it is
   const victims = b.victims.map((o) => {
     const a = d.card(o, phone ? 84 : 104, d.before.get(o.id) ?? d.seat(o.controller));
     a.el.classList.add('ax-red');
@@ -419,7 +392,6 @@ export async function spellTakes(d: Director, b: Parameters<NonNullable<StyleSce
       d.remove(a.el);
       return toPile(d, { x: at.x, y: at.y - 34 }, o, dest, PALETTE.W);
     }
-    // back to a hand, a library or the command zone: the whole card goes
     const pile = d.pile({ owner: o.owner, dest });
     fx.trail(a.el, PALETTE.U, 480 / show.rate);
     await a.path([{ y: at.y - 40, s: 1.05, ry: 180, lift: 70 }, { ...(pile ? mid(pile) : { x: at.x, y: at.y - 160 }), s: 0.3, ry: 360, op: 0.2, lift: 0 }], [240, 320], EASE.io);
@@ -428,9 +400,7 @@ export async function spellTakes(d: Director, b: Parameters<NonNullable<StyleSce
 }
 
 // ------------------------------------------------------------------ nobody blocked ----
-/** Creatures of one side that get a card of their own when they reach a player. The rest are shown by the board. */
 const MOST_STRIKERS = 4;
-/** The player's life total, if it is on screen. */
 export const face = (pid: string): HTMLElement | null => {
   for (const sel of lifeSel(pid).split(', ')) {
     const el = findEl(sel);
@@ -439,16 +409,13 @@ export const face = (pid: string): HTMLElement | null => {
   }
   return null;
 };
-/** Enough to matter: a third of what the player had left, 8 or more, or the end of them. */
 export const isBigStrike = (s: Strike): boolean => s.total >= 8 || s.life <= 0 || s.total * 3 >= s.life + s.total || s.hits.some((h) => h.attacker.isCommander);
 
 export function claimStrikes(strikes: Strike[]): void {
   for (const s of strikes) if (face(s.player)) for (const h of s.hits.slice(0, MOST_STRIKERS)) claims.strikes.add(h.attacker.id);
 }
 
-/** How a creature gets from its place to the player it hits. */
 export type Run = (d: Director, a: Actor, o: CardView, goal: Pt, big: boolean) => Promise<void>;
-/** Up over its own place, back a little, then straight at the player. */
 const leap: Run = async (d, a, o, goal, big) => {
   const dir = Math.atan2(goal.y - a.y, goal.x - a.x);
   const lean = Math.max(-20, Math.min(20, (goal.x - a.x) / 18));
@@ -457,7 +424,6 @@ const leap: Run = async (d, a, o, goal, big) => {
   await a.to({ x: goal.x - Math.cos(dir) * a.h * 0.56, y: goal.y - Math.sin(dir) * a.h * 0.56, s: 0.9, rot: lean / 2, ry: 0, rx: -20, lift: 8 }, 210, EASE.in);
 };
 
-/** Each unblocked creature goes for the player and strikes their life total, which drops as it lands. */
 export async function strike(d: Director, b: Parameters<NonNullable<StyleScenes['strike']>>[1], run: Run = leap): Promise<void> {
   const { show, fx } = d;
   if (d.isStanding) await standDown(d);
@@ -488,7 +454,6 @@ export async function strike(d: Director, b: Parameters<NonNullable<StyleScenes[
         if (big && last) quake(s.life <= 0 ? 9 : 5, PALETTE[el][1]);
       }
       land(o.id);
-      // beside the life total, so the total stays readable while it drops
       if (!show.over) show.number({ x: goal.x + (goal.x > 150 ? -1 : 1) * (phone ? 58 : 78), y: goal.y + i * (phone ? 22 : 32) }, `−${h.amount}`, h.amount >= 5 ? 'hit-num-huge' : '');
       if (l.length === 1 || last) await show.freeze(s.life <= 0 ? 200 : big ? 90 : 40);
       await a.to({ x: a.x - Math.cos(dir) * 80, y: a.y - Math.sin(dir) * 80, s: 1, rot: 0, rx: 0, lift: 40 }, 180);
@@ -497,7 +462,6 @@ export async function strike(d: Director, b: Parameters<NonNullable<StyleScenes[
   }
 }
 
-/** The card whose trigger resolves steps up for a moment, where it is, in the light of its colour. */
 export async function lift(d: Director, id: ObjectId | undefined): Promise<void> {
   const el = id ? tileEl(id) : null;
   if (!el) return;
@@ -510,7 +474,6 @@ export async function lift(d: Director, id: ObjectId | undefined): Promise<void>
   await d.show.play(el, [{ scale: '1', filter: 'none' }, { scale: '1.5', filter: 'drop-shadow(0 0 14px #ffd257) brightness(1.15)', offset: 0.35 }, { scale: '1.5', filter: 'drop-shadow(0 0 14px #ffd257)', offset: 0.6 }, { scale: '1', filter: 'none' }], 620, { composite: 'add' });
 }
 
-/** Several fights, one just after the other, from taking their places to going home. */
 export async function playFights(d: Director, fights: FightResult[], how: typeof blow): Promise<void> {
   if (!fights.every((f) => d.standing.fights.has(f.attacker.id))) {
     if (d.isStanding) await standDown(d);
@@ -521,7 +484,6 @@ export async function playFights(d: Director, fights: FightResult[], how: typeof
   if (d.isStanding) await standDown(d);
 }
 
-/** The scenes the styles have in common. */
 export const cards: Required<Pick<StyleScenes, 'claim' | 'block' | 'damage' | 'strike' | 'removal' | 'step' | 'rest'>> = {
   claim(b) {
     if (b.kind === 'block' || b.kind === 'damage') claimFight(b.fights, b.kind === 'damage');

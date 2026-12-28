@@ -1,4 +1,3 @@
-// The owner's view lists the cards their deck started with; nobody else gets it.
 import { describe, it, expect } from 'vitest';
 import { newGame } from './helpers.js';
 

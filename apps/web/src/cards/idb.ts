@@ -1,4 +1,3 @@
-// Minimal IndexedDB key/value helper usable from window and workers.
 const DB_NAME = 'commandery';
 const STORES = ['cards', 'images'] as const;
 type StoreName = (typeof STORES)[number];
@@ -45,7 +44,6 @@ export async function idbSet(store: StoreName, key: string, value: unknown): Pro
       tx.onerror = () => reject(tx.error);
     });
   } catch {
-    /* cache is best-effort */
   }
 }
 

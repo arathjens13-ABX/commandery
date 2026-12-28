@@ -1,7 +1,5 @@
-// Log merging and linkification (pure helpers, unit-tested).
 import type { LogEntry, LogRef } from '@commandery/shared';
 
-/** Merge incoming entries into an existing log by `seq`, dedupe, keep ascending order, cap length. */
 export function mergeLog(existing: LogEntry[], incoming: LogEntry[], cap = 2000): LogEntry[] {
   if (!incoming.length) return existing;
   const map = new Map<number, LogEntry>();
@@ -26,7 +24,6 @@ export type LogToken =
 
 const REF_RE = /\[\[([^\[\]]+?)\]\]/g;
 
-/** Split "[[p:alice]] cast [[o12]]" into tokens. Escaped "[​[" never matches. */
 export function linkify(text: string, refs?: Record<string, LogRef>): LogToken[] {
   const out: LogToken[] = [];
   let last = 0;
@@ -43,7 +40,6 @@ export function linkify(text: string, refs?: Record<string, LogRef>): LogToken[]
   return out;
 }
 
-/** Plain-text rendering (for tests / aria labels / copy). */
 export function plainLog(text: string, refs: Record<string, LogRef> | undefined, playerName: (id: string) => string): string {
   return linkify(text, refs)
     .map((t) => (t.type === 'text' ? t.text : t.type === 'player' ? playerName(t.id) : (t.ref?.name ?? t.id)))

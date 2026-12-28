@@ -1,4 +1,3 @@
-// The card you picked must stand out from the ones you could pick: in windows, in your hand and on the table, in every look.
 import { expect, test, type Locator, type Page } from './base';
 import { decision, handNames, mockArt, startPracticeGame, untilMyMain, watchErrors } from './helpers';
 
@@ -8,7 +7,6 @@ const open = async (page: Page, query: string) => {
   await page.goto(`/dev/fixtures?f=${query}`);
   await expect(page.locator('.decision').first()).toBeVisible();
 };
-/** The ring, the check and the screen-reader state all say the same thing. */
 async function expectPicked(tile: Locator, on: boolean): Promise<void> {
   await expect(tile).toHaveAttribute('aria-pressed', String(on));
   await expect(tile.locator('.pick-mark')).toHaveCount(on ? 1 : 0);
@@ -30,7 +28,6 @@ for (const [name, size] of [['computer', { width: 1440, height: 900 }], ['tablet
     await expectPicked(tiles.nth(1), true);
     await expectPicked(tiles.nth(2), true);
     await expectPicked(tiles.nth(0), false);
-    // the footer names the picks, so they are readable after scrolling away
     await expect(page.locator('.modal-foot .picked-names')).toContainText((await tiles.nth(1).getAttribute('aria-label'))!);
     await tiles.nth(1).click();
     await expectPicked(tiles.nth(1), false);
@@ -113,7 +110,6 @@ test('real game: the card marked in a library search is the one that reaches the
   await page.locator('.modal-foot').getByRole('button', { name: /^Confirm/ }).click();
   await expect(page.locator('.modal')).toHaveCount(0);
   await expect.poll(async () => (await handNames(page)).filter((n) => n === name).length).toBe(before.filter((n) => n === name).length + 1);
-  // back to choosing what to play: nothing is left marked
   await expect(decision(page)).toContainText('You have priority');
   await expect(page.locator('.pick-mark')).toHaveCount(0);
   expect(errs).toEqual([]);
@@ -135,13 +131,11 @@ for (const [name, size] of [['computer', { width: 1440, height: 900 }], ['phone'
     await expect(tiles.nth(twin)).toHaveClass(/hl-nofit/);
     await expect(tiles.nth(twin)).toContainText('same name');
     await expect(tiles.nth(other)).not.toHaveClass(/hl-nofit/);
-    // marked as disabled for screen readers, but a click still answers
     await tiles.nth(twin).click({ force: true });
     await expectPicked(tiles.nth(twin), false);
     await expect(page.locator('.toast')).toContainText('same name');
     await tiles.nth(other).click();
     await expectPicked(tiles.nth(other), true);
-    // take the first one back: its twin is free again
     await tiles.nth(0).click();
     await expect(tiles.nth(twin)).not.toHaveClass(/hl-nofit/);
     await tiles.nth(twin).click();
@@ -173,10 +167,8 @@ test('real game: Tiamat finds five Dragons from one window', async ({ page }) =>
   }, { id: 'tia', name: 'Dragons', format: 'commander', commanders: ['Tiamat'], cards: [...dragons.map((name) => ({ name, count: 1 })), ...['Plains', 'Island', 'Swamp', 'Mountain', 'Forest'].map((name, i) => ({ name, count: i ? 19 : 17 }))], updatedAt: Date.now() });
   await startPracticeGame(page, 'Easy');
   await untilMyMain(page);
-  // seven Treasures pay for it on turn one
   await page.getByRole('button', { name: /Table tools|Table kit/ }).first().click();
   const kit = page.locator('.kit');
-  // all seven with one click: a click sent before the last one has come back from the server is dropped as out of date
   await kit.locator('label', { hasText: 'Make' }).locator('input').fill('7');
   await kit.getByRole('button', { name: 'Treasure', exact: true }).first().click();
   await expect(page.locator('.nx-seat-me .tile[aria-label="Treasure Token x7"]')).toBeVisible();
@@ -189,7 +181,6 @@ test('real game: Tiamat finds five Dragons from one window', async ({ page }) =>
     if (await pay.count()) await pay.click({ timeout: 1500 }).catch(() => {});
   }
   await expect(page.locator('.modal .pick-rule')).toHaveText('Each card must have a different name');
-  // those still in the library: one may be in hand, or already discarded when the turn came late
   const offered = await page.locator('.modal .tile').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')));
   const want = dragons.filter((n) => offered.includes(n)).slice(0, 5);
   expect(want.length).toBeGreaterThan(1);

@@ -1,7 +1,7 @@
 import { registerEffect } from '../registry.js';
 import { evalNum } from '../values.js';
 
-// "double the value of X" of a spell that is still on the stack (Unbound Flourishing).
+// Unbound Flourishing
 registerEffect('ChangeX', {
   handledParams: ['Defined', 'Value'],
   *resolve(ctx, ab) {

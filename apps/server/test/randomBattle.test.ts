@@ -1,4 +1,4 @@
-// Random battle: the server deals every seat a different ready-made deck when the game starts, and new ones for a rematch.
+// Random battle
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { PreconDeck } from '@commandery/shared';
 import type { ServerHandle } from '../src/server.js';
@@ -6,7 +6,6 @@ import { TestClient, fixtureDeck, startServer, type Msg } from './helpers.js';
 
 let srv: ServerHandle;
 const [A, B] = ['Fixture Commander', 'Fixture Commander Two'];
-// the fixture has two commanders, so pairs make up the rest; the last deck has the pair of the third, so only one of them may be dealt in a game
 const decks: PreconDeck[] = [[A], [B], [A, B], [A, A], [B, B], [B, A]].map((commanders, i) => ({
   id: `p${i}`, name: `Deck ${i}`, set: 'TST', commanders, cards: [{ name: 'Wastes', count: 99 }],
 }));
@@ -77,7 +76,7 @@ describe('random battle', () => {
   it('queue: random players are matched only with each other, unrated, with different decks', async () => {
     const [a, b, own] = await Promise.all(['RandQA', 'RandQB', 'RandQOwn'].map((n) => TestClient.login(srv, n)));
     const q = { t: 'queue', format: 'commander', podSize: 2, bracket: null };
-    expect((await own!.req({ ...q })).code).toBe('invalid'); // your own deck is still required without randomDecks
+    expect((await own!.req({ ...q })).code).toBe('invalid');
     await own!.req({ ...q, deck: fixtureDeck() });
     const first = await a!.req({ ...q, bracket: 3, randomDecks: true });
     expect(first).toMatchObject({ t: 'queueStatus', queued: true, randomDecks: true, waiting: 1 });

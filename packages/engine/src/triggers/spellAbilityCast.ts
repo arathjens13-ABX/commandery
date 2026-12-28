@@ -1,5 +1,4 @@
-// "Whenever you cast a spell or activate an ability ..." (Mode$ SpellAbilityCast): both SpellCast and AbilityCast events.
-// Feather, Bill Potts, Unbound Flourishing, Lithoform Engine-likes.
+// Bill Potts, Unbound Flourishing
 import { getTrigger, registerTrigger } from '../registry.js';
 import { validCard, validPlayer, trigFc } from './common.js';
 import { matchesFilter } from '../filters.js';
@@ -7,7 +6,7 @@ import { saMatches } from './abilityCast.js';
 import type { TrigCtx } from '../registry.js';
 import type { GameEvent } from '../state.js';
 
-/** ValidSA$ alternatives for a spell: "Instant,Sorcery", "Spell.Permanent", "Spell.nonCreature", "Instant.YouCtrl", "SpellAbility.!ManaAbility". */
+/** ValidSA$ alternatives for a spell */
 function spellMatches(tc: TrigCtx, ev: GameEvent, spec: string): boolean {
   const o = ev.card ? tc.g.obj(ev.card) ?? tc.g.s.lki[ev.card]?.obj : undefined;
   if (!o) return false;
@@ -40,7 +39,6 @@ registerTrigger('SpellAbilityCast', {
     if (p.HasXManaCost === 'True' && !hasX(tc, ev)) return false;
     if (ev.type === 'SpellCast') {
       if (p.ValidSA && !spellMatches(tc, ev, p.ValidSA)) return false;
-      // the SpellCast handler checks ValidCard / player / targets
       const { ValidSA: _v, HasXManaCost: _h, ...rest } = p;
       void _v; void _h;
       return getTrigger('SpellCast')!.matches({ ...tc, trig: { ...tc.trig, params: rest } } as TrigCtx, ev);

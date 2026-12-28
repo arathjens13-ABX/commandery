@@ -1,4 +1,4 @@
-// Seeing everyone's deck after a game: only for its players, and never before the whole game is over.
+// Seeing everyone's deck after a game
 import { afterEach, describe, expect, it } from 'vitest';
 import type { PlayedDeck } from '@commandery/shared';
 import type { ServerHandle } from '../src/server.js';
@@ -22,11 +22,9 @@ describe('getGameDecks', () => {
     expect(await a.req({ t: 'getGameDecks', gameId })).toMatchObject({ t: 'error', code: 'illegal' });
     await concede(a, gameId);
     expect(await a.req({ t: 'getGameDecks', gameId })).toMatchObject({ t: 'error', code: 'illegal' });
-    // leaving the table for good does not open them either
     await a.req({ t: 'leaveTable', tableId: '', gameId });
     expect(await a.req({ t: 'getGameDecks', gameId })).toMatchObject({ t: 'error', code: 'illegal' });
     expect(await spy.req({ t: 'getGameDecks', gameId })).toMatchObject({ t: 'error', code: 'not_found' });
-    // nobody was sent a list on the way (your own is echoed nowhere either)
     for (const c of [a, b, d, spy]) expect(JSON.stringify(c.msgs)).not.toContain('"count":98');
 
     await concede(b, gameId);

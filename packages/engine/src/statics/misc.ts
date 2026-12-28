@@ -21,15 +21,14 @@ registerStatic('CastWithFlash', {
   handledParams: ['ValidCard', 'ValidSpell', 'ValidSA', 'Caster', 'Activator', 'Phases', 'PlayerTurn', ...COND],
   applies(sc, subject, extra) {
     if (!subject || typeof subject === 'string') return false;
-    // "During each opponent's end step, you may cast spells as though they had flash" (Final-Word Phantom)
+    // Final-Word Phantom
     const phases = sc.st.params.Phases;
     if (!stepMatches(phases, sc.g.s.step)) return false;
     if (sc.st.params.PlayerTurn === 'Opponent' && !sc.g.opponents(sc.controller).includes(sc.g.s.activePlayer)) return false;
     const player = extra?.player as string | undefined;
     const who = sc.st.params.Caster ?? sc.st.params.Activator;
     if (who && player && !matchesFilter(staticFc(sc), who, player)) return false;
-    // "you may activate equip / loyalty abilities any time you could cast an instant" says nothing about casting spells
-    // (Leonin Shikari gave every card flash)
+    // Leonin Shikari
     const ab = extra?.ability as ScriptAbility | undefined;
     const sa = sc.st.params.ValidSA;
     if (sa?.startsWith('Activated')) {
@@ -38,9 +37,8 @@ registerStatic('CastWithFlash', {
       return fits && matchSubject(sc, 'ValidCard', subject);
     }
     if (ab) return false;
-    // "You may cast Hero spells as though they had flash"
     if (sa === 'Spell.Hero' && !chars(sc.g, subject).subtypes.includes('Hero')) return false;
-    // 601.3e: Silver Scrutiny, Timely Ward
+    // CR 601.3e: Silver Scrutiny, Timely Ward
     if (sa && FLASH_IF.test(sa) && extra?.conditional !== sa) return false;
     const key = sc.st.params.ValidCard !== undefined ? 'ValidCard' : 'ValidSpell';
     return matchSubject(sc, key, subject);
@@ -50,20 +48,18 @@ registerStatic('CantBeCast', {
   handledParams: ['ValidCard', 'Origin', 'Caster', 'NonCasterTurn', 'Activator', 'NumLimitEachTurn', 'Phases', 'OnlySorcerySpeed', 'cmcGT', ...COND],
   applies(sc, subject, extra) {
     if (!subject || typeof subject === 'string') return false;
-    // "can't cast spells from graveyards or libraries" (Grafdigger's Cage, Experimental Frenzy from hand): only from those zones
+    // Grafdigger's Cage, Experimental Frenzy
     if (sc.st.params.Origin) {
       const o = typeof subject === 'object' ? subject : sc.g.obj(subject as never);
       if (o && !sc.st.params.Origin.split(',').some((z) => z.trim().toLowerCase() === o.zone)) return false;
     }
-    // "Players can't cast spells during combat" (Basandra): Phases$ BeginCombat->EndCombat
+    // Basandra, Battle Seraph
     if (!stepMatches(sc.st.params.Phases, sc.g.s.step)) return false;
     const player = extra?.player as string | undefined;
     if (sc.st.params.Caster && player && !matchesFilter(staticFc(sc), sc.st.params.Caster, player)) return false;
-    // "only any time they could cast a sorcery" (Teferi): at sorcery speed there is no restriction
     if (sc.st.params.OnlySorcerySpeed === 'True' && player && sorceryTiming(sc.g, player as never)) return false;
-    // "noncreature spells with mana value greater than the number of lands that player controls" (Lavinia)
     if (sc.st.params.cmcGT === 'Land' && player && !(chars(sc.g, subject).cmc > sc.g.battlefieldOf(player as never).filter((o) => chars(sc.g, o).types.includes('land')).length)) return false;
-    // "can't cast more than one spell each turn" (Rule of Law, Deafening Silence-likes): only once the limit is reached
+    // Rule of Law
     if (sc.st.params.NumLimitEachTurn !== undefined) {
       if (!player) return false;
       if ((sc.g.s.turnInfo.cast[player] ?? []).length < (parseInt(sc.st.params.NumLimitEachTurn, 10) || 0)) return false;
@@ -71,7 +67,7 @@ registerStatic('CantBeCast', {
     return matchSubject(sc, 'ValidCard', subject);
   },
 });
-// "Players can't pay life to cast spells or activate abilities" (Angel of Jubilation, Yasharn; Karn's Sylex spares mana abilities)
+// Angel of Jubilation, Yasharn, Implacable Earth, Karn's Sylex
 registerStatic('CantPayLife', {
   handledParams: ['ValidPlayer', 'ValidCause', 'ForCost', ...COND],
   applies(sc, subject, extra) {
@@ -80,19 +76,19 @@ registerStatic('CantPayLife', {
     return matchSubject(sc, 'ValidPlayer', subject);
   },
 });
-// "Damage isn't removed from CARDNAME during cleanup steps" (Ancient Adamantoise)
+// Ancient Adamantoise
 registerStatic('NoCleanupDamage', {
   handledParams: ['ValidCard', ...COND],
   applies(sc, subject) { return !!subject && typeof subject !== 'string' && matchSubject(sc, 'ValidCard', subject); },
 });
-// "Enchanted creature can't become suspected" (Airtight Alibi)
+// Airtight Alibi
 registerStatic('CantBeSuspected', {
   handledParams: ['ValidCard', ...COND],
   applies(sc, subject) { return !!subject && typeof subject !== 'string' && matchSubject(sc, 'ValidCard', subject); },
 });
 registerStatic('MustTarget', {
   handledParams: ['ValidSA', 'ValidTarget', 'ValidZone', ...COND],
-  // Flagbearers: while an opponent picks targets for a spell or activated ability, one must be a Flagbearer if it can be
+  // Flagbearers
   applies(sc, subject, extra) {
     if (!subject || typeof subject === 'string' || subject.zone !== 'battlefield') return false;
     const player = extra?.player as string | undefined;
@@ -100,7 +96,7 @@ registerStatic('MustTarget', {
     return matchSubject(sc, 'ValidTarget', subject);
   },
 });
-// "can boast twice", "activate exhaust abilities as though they haven't been activated" (Birgi, Elvish Refueler, Wonder Man)
+// Birgi, God of Storytelling, Elvish Refueler
 registerStatic('Activations', {
   handledParams: ['ValidCard', 'ValidSA', 'ValidPlayer', 'MinLimit', 'PlayerTurn', ...COND],
   applies(sc, subject, extra) {
@@ -113,19 +109,18 @@ registerStatic('Activations', {
     return p.ValidCard ? matchSubject(sc, 'ValidCard', subject) : subject.controller === player;
   },
 });
-// "Spend only mana produced by basic lands to cast this spell" (Imperiosaur, Myr Superion, Hogaak)
+// Myr Superion, Hogaak, Arisen Necropolis
 registerStatic('ManaRestriction', {
   handledParams: ['ValidSource', 'InvertValidSource', ...COND],
-  // applies when this source's mana may NOT be spent on the spell
   applies(sc, subject, extra) {
     const src = extra?.source as GameObject | undefined;
     if (!subject || typeof subject === 'string' || subject.id !== sc.source.id || !src) return false;
-    if (sc.st.params.InvertValidSource === 'True') return true; // "you can't spend mana to cast this spell"
+    if (sc.st.params.InvertValidSource === 'True') return true;
     const types = sc.st.params.ValidSource.replace(/\+inZoneBattlefield/g, '');
     return !matchesFilter(staticFc(sc), types, src);
   },
 });
-/** "AffectedZone$ Graveyard" on a restriction: only objects in those zones (Ashes of the Abhorrent stopped every ability). */
+/** Ashes of the Abhorrent */
 const inAffectedZone = (spec: string | undefined, zone: string) => !spec || spec.split(',').some((z) => z.trim().toLowerCase() === zone);
 registerStatic('CantBeActivated', {
   handledParams: ['ValidCard', 'ValidSA', 'Activator', 'Phases', 'AffectedZone', ...COND],
@@ -135,7 +130,7 @@ registerStatic('CantBeActivated', {
     if (!stepMatches(sc.st.params.Phases, sc.g.s.step)) return false;
     const player = extra?.player as string | undefined;
     if (sc.st.params.Activator && player && !matchesFilter(staticFc(sc), sc.st.params.Activator, player)) return false;
-    // "ValidSA$ Activated.!ManaAbility" (Pithing Needle, Sorcerous Spyglass): which abilities of the card are stopped
+    // Pithing Needle, Sorcerous Spyglass
     if (sc.st.params.ValidSA) {
       const ab = extra?.ability as ScriptAbility | undefined;
       if (!ab || !saMatches(sc.g, sc.st.params.ValidSA, ab, subject.controller, sc.controller)) return false;
@@ -150,18 +145,15 @@ registerStatic('CantTarget', {
     const src = extra?.source as GameObject | undefined;
     const ctrl = extra?.controller as string | undefined;
     const p = sc.st.params;
-    // most cards name what is protected with ValidTarget$ (it was ignored), a few with ValidCard$ / ValidPlayer$
     const own = typeof subject === 'string' ? 'ValidPlayer' : 'ValidCard';
     const key = p[own] !== undefined ? own : p.ValidTarget !== undefined ? 'ValidTarget' : undefined;
-    // "spells that can target only Walls" (Wall of Shadows): there are effectively none, and this stopped every spell
+    // Wall of Shadows
     if (p.SourceCanOnlyTarget) return false;
-    // "cards in graveyards can't be the targets" (Ground Seal) names only the zone
+    // Ground Seal
     if (!key && !(p.AffectedZone && typeof subject !== 'string')) return false;
     if (typeof subject !== 'string' && !inAffectedZone(p.AffectedZone, subject.zone)) return false;
     if (key && !matchSubject(sc, key, subject)) return false;
-    // "your opponents control" spells and abilities: you can still target it yourself
     if (p.Activator && ctrl && !matchesFilter(staticFc(sc), p.Activator, ctrl)) return false;
-    // "can't be the target of Aura spells": abilities of the same source may still target it
     if (p.ValidSA) {
       if (!src) return false;
       const spell = src.zone === 'stack' || src.zone === 'hand';
@@ -175,7 +167,7 @@ registerStatic('CantTarget', {
     return true;
   },
 });
-// "...can be the targets of spells and abilities you control as though they didn't have hexproof / shroud" (Detection Tower, Autumn Willow)
+// Detection Tower, Autumn Willow
 for (const mode of ['IgnoreHexproof', 'IgnoreShroud']) registerStatic(mode, {
   handledParams: ['Activator', 'ValidEntity', ...COND],
   applies(sc, subject, extra) {
@@ -201,9 +193,9 @@ registerStatic('CantGainLife', {
     return matchSubject(sc, 'ValidPlayer', subject);
   },
 });
-// "Your life total can't change" (Teferi's Protection, Platinum Emperion) / "You can't lose life" (Phyrexian Unlife-likes): ops.ts gainLife / loseLife / damage
+// Teferi's Protection, Platinum Emperion
 for (const mode of ['CantChangeLife', 'CantLoseLife']) registerStatic(mode, { handledParams: ['ValidPlayer', ...COND], applies(sc, subject) { return typeof subject === 'string' && matchSubject(sc, 'ValidPlayer', subject); } });
-// "Players can't draw cards" (Maralen of the Mornsong), "Each opponent can't draw more than one card each turn" (Narset, Parter of Veils): ops.ts drawCards
+// Maralen of the Mornsong, Narset, Parter of Veils
 registerStatic('CantDraw', {
   handledParams: ['ValidPlayer', 'DrawLimit', ...COND],
   applies(sc, subject, extra) {
@@ -213,13 +205,12 @@ registerStatic('CantDraw', {
     return lim === undefined || ((extra?.drawn as number) ?? 0) >= (parseInt(lim, 10) || 0);
   },
 });
-// "Counters remain on it as it moves" (Skullbriar): ops.ts finishMove keeps the counters
+// Skullbriar, the Walking Grave
 registerStatic('CountersRemain', { handledParams: ['ValidCard', ...COND], applies(sc, subject) { return !!subject && typeof subject !== 'string' && matchSubject(sc, 'ValidCard', subject); } });
-// "Your devotion to each color and each combination of colors is increased by one" (Altar of the Pantheon): values.ts Count$Devotion*
+// Altar of the Pantheon
 registerStatic('Devotion', { handledParams: ['ValidPlayer', ...COND], amount(sc, subject) { return typeof subject === 'string' && (!sc.st.params.ValidPlayer || matchSubject(sc, 'ValidPlayer', subject)) ? 1 : 0; } });
 registerStatic('MinMaxBlocker', { handledParams: ['ValidCard', 'Min', 'Max', ...COND], applies(sc, subject) { return !!subject && typeof subject !== 'string' && matchSubject(sc, 'ValidCard', subject); } });
 
-/** How many creatures may block this attacker: "except by three or more" (Min$ 3), "by more than one" (Max$ 1), "unless all creatures defending player controls block it" (Min$ All). */
 export function blockerLimits(g: G, attacker: GameObject, defender: PlayerId): { min: number; max: number } {
   let min = 1, max = Infinity;
   for (const sc of activeStatics(g, 'MinMaxBlocker')) {
@@ -234,47 +225,42 @@ export function blockerLimits(g: G, attacker: GameObject, defender: PlayerId): {
 registerStatic('AdditionalLandDrop', { handledParams: ['Num', 'Player', ...COND], amount: (sc) => parseInt(sc.st.params.Num ?? '1', 10) || 1 });
 registerStatic('DoesntUntap', { handledParams: ['ValidCard', ...COND], applies(sc, subject) { return !!subject && typeof subject !== 'string' && matchSubject(sc, 'ValidCard', subject); } });
 
-// Alternative costs are collected by cast.ts (staticAlternativeCosts); this registration declares the params it understands.
 registerStatic('AlternativeCost', { handledParams: ['ValidSA', 'ValidCard', 'ValidPlayer', 'Cost', ...COND] });
 registerStatic('CantRegenerate', { handledParams: ['ValidCard', ...COND], applies(sc, subject) { return !!subject && typeof subject !== 'string' && matchSubject(sc, 'ValidCard', subject); } });
 registerStatic('CantPreventDamage', { handledParams: ['ValidSource', 'ValidTarget', 'IsCombat', ...COND], applies(sc, subject, extra) { if (sc.st.params.IsCombat === 'True' && !extra?.combat) return false; return !sc.st.params.ValidSource || (!!subject && typeof subject !== 'string' && matchSubject(sc, 'ValidSource', subject)); } });
 
-// "As an additional cost to cast this spell, you may ..." on the card itself: offered by cast.ts while casting (paid.optionalCost)
 registerStatic('OptionalCost', {
   handledParams: ['ValidCard', 'ValidSA', 'Activator', 'Cost', 'ReduceColor', 'EffectZone', 'Description'],
   applies() { return false; },
 });
-// "This creature saddles Mounts and crews Vehicles as though its power were 2 greater" (read by costs.tapPowerOf)
 registerStatic('TapPowerValue', {
   handledParams: ['ValidCard', 'ValidSA', 'Value', ...COND],
   applies() { return false; },
 });
-// "You may exert ~ as it attacks" (Mode$ OptionalAttackCost): offered by combat.ts as attackers are declared
 registerStatic('OptionalAttackCost', {
   handledParams: ['ValidCard', 'Cost', 'Trigger', 'Description'],
   applies() { return false; },
 });
-// "~ can attack as though it didn't have defender" (Mode$ CanAttackDefender)
 registerStatic('CanAttackDefender', {
   handledParams: ['ValidCard', 'ValidAttacked', ...COND],
   applies(sc, subject, extra) {
     if (!subject || typeof subject === 'string') return false;
-    // "can attack players who attacked you during their last turn" (Weathered Sentinels): asked per defender
+    // Weathered Sentinels
     const who = extra?.defender as string | undefined;
     if (who !== undefined && sc.st.params.ValidAttacked && !matchSubject(sc, 'ValidAttacked', who)) return false;
     return matchSubject(sc, 'ValidCard', subject);
   },
 });
 
-// "It can't become night." (Angel of Eternal Dawn)
+// Angel of Eternal Dawn
 registerStatic('CantChangeDayTime', {
   handledParams: ['NewTime', ...COND],
   applies(sc, _subject, extra) { return (extra?.to as string | undefined)?.toLowerCase() === sc.st.params.NewTime?.toLowerCase(); },
 });
 
-// "All damage is dealt as though its source had wither." (Everlasting Torment)
+// Everlasting Torment
 registerStatic('WitherDamage', { handledParams: [...COND], applies: () => true });
-// "You may look at an additional two cards each time you surveil." (Enhanced Surveillance)
+// Enhanced Surveillance
 registerStatic('SurveilNum', {
   handledParams: ['Num', 'ValidPlayer', 'Optional', ...COND],
   amount(sc, subject) {
@@ -284,8 +270,6 @@ registerStatic('SurveilNum', {
   },
 });
 
-// "CARDNAME can be attached only to a creature with power 3 or greater", "Enchanted creature can't be enchanted by other Auras",
-// "CARDNAME can't be equipped": attach legality (auras via sba.auraLegal, equip/attach effects via effects/attach.ts)
 registerStatic('CantAttach', {
   handledParams: ['ValidCard', 'ValidCardToTarget', 'Target', ...COND],
   applies(sc, subject, extra) {
@@ -298,23 +282,23 @@ registerStatic('CantAttach', {
   },
 });
 
-// Krark's Thumb: "If you would flip a coin, instead flip two coins and ignore one."
+// Krark's Thumb
 registerStatic('FlipCoinDoubler', {
   handledParams: ['ValidPlayer', ...COND],
   applies(sc, subject) { return typeof subject === 'string' && !!subject && matchSubject(sc, 'ValidPlayer', subject); },
 });
-// Oath of Teferi / The Chain Veil: planeswalkers may activate loyalty abilities twice each turn
+// Oath of Teferi, The Chain Veil
 registerStatic('NumLoyaltyAct', {
   handledParams: ['ValidCard', 'Twice', ...COND],
   applies(sc, subject) { return !!subject && typeof subject !== 'string' && matchSubject(sc, 'ValidCard', subject); },
 });
-// Thousand-Year Elixir: creatures you control can use {T}/{Q} abilities as though they had haste
+// Thousand-Year Elixir
 registerStatic('ActivateAbilityAsIfHaste', {
   handledParams: ['ValidCard', ...COND],
   applies(sc, subject) { return !!subject && typeof subject !== 'string' && matchSubject(sc, 'ValidCard', subject); },
 });
 
-// "You don't lose unspent [green] mana as steps and phases end" (Upwelling, Omnath, Ashling): read by turn.ts emptyPools
+// Upwelling
 registerStatic('UnspentMana', {
   handledParams: ['ValidPlayer', 'ManaType', ...COND],
   applies(sc, subject, extra) {
@@ -325,7 +309,7 @@ registerStatic('UnspentMana', {
   },
 });
 
-// "You draw cards from the bottom of your library rather than the top" (River Song): read by ops.drawCards
+// River Song
 registerStatic('DrawFromBottom', { handledParams: ['ValidPlayer', ...COND], applies(sc, subject) { return typeof subject === 'string' && matchSubject(sc, 'ValidPlayer', subject); } });
 // read by radiation.ts
 registerStatic('GainLifeRadiation', { handledParams: ['ValidPlayer', ...COND], applies(sc, subject) { return typeof subject === 'string' && matchSubject(sc, 'ValidPlayer', subject); } });

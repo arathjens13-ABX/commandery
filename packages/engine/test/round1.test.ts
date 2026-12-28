@@ -1,5 +1,3 @@
-// Round 1 table-review fixes (docs/reviews/round-1-table.md): smart auto-pass, auto-pick, deterministic payment,
-// unaffordable optional costs, combat/death logs, hidden-zone list order, manual commander move, cast-cancel rollback.
 import { describe, it, expect } from 'vitest';
 import { DEFAULT_STOPS } from '@commandery/shared';
 import type { Decision, DecisionResponse } from '@commandery/shared';
@@ -17,9 +15,7 @@ import {
 
 const CMD = 'Isamaru, Hound of Konda';
 const logText = (g: GameImpl) => g.g.s.log.map((l) => l.text).join('\n');
-/** Log text with [[oN]] refs replaced by the names stored in the entry's refs. */
 const logNamed = (g: GameImpl) => g.g.s.log.map((l) => l.text.replace(/\[\[(o\d+)\]\]/g, (_m, id) => l.refs?.[id]?.name ?? id)).join('\n');
-/** Play a land that does not make the (white) commander castable, so "nothing to do" really is nothing to do. */
 const playOffColorLand = (g: GameImpl) => choose(g, (a) => a.type === 'playLand' && nameOf(g, a.card) !== 'Plains');
 const other = (g: GameImpl, me: string) => g.g.s.seatOrder.find((p) => p !== me)!;
 
@@ -30,7 +26,6 @@ describe('smart auto-pass (StopSettings.autoPassNoActions)', () => {
     const opp = other(g, me);
     expect(pend(g).player).toBe(me);
     playOffColorLand(g);
-    // no spell, no ability: upkeep/combat/main2/end stops of mine and all of the opponent's windows are skipped
     expect(pend(g).decision.kind).toBe('priority');
     expect(pend(g).player).toBe(opp);
     expect(g.g.s.activePlayer).toBe(opp);
@@ -41,7 +36,7 @@ describe('smart auto-pass (StopSettings.autoPassNoActions)', () => {
     const g = newGame();
     const me = g.g.s.activePlayer;
     expect(g.g.player(me).stops.autoPassNoActions).toBe(false);
-    g.setStops(me, { ...DEFAULT_STOPS, myTurn: ['main1', 'beginCombat', 'main2'], autoPassNoActions: false, autoPay: 'never' }); // beginCombat is opt-in now
+    g.setStops(me, { ...DEFAULT_STOPS, myTurn: ['main1', 'beginCombat', 'main2'], autoPassNoActions: false, autoPay: 'never' });
     advanceTo(g, 'main1');
     playOffColorLand(g);
     expect(pend(g).player).toBe(me);
@@ -55,7 +50,7 @@ describe('smart auto-pass (StopSettings.autoPassNoActions)', () => {
       const g = newGame({ smart: true });
       const me = g.g.s.activePlayer;
       const opp = other(g, me);
-      expect(DEFAULT_STOPS.opponentsTurn).toContain('end'); // the stop stays in the defaults: with auto-pass it only fires when it matters
+      expect(DEFAULT_STOPS.opponentsTurn).toContain('end');
       put(g, opp, 'Mountain');
       if (withBolt) put(g, opp, 'Lightning Bolt', 'hand');
       playOffColorLand(g);
@@ -85,7 +80,6 @@ describe('smart auto-pass (StopSettings.autoPassNoActions)', () => {
         expect(g.g.s.stack.length).toBe(1);
         expect(actions(g).some((a) => a.type === 'cast' && nameOf(g, a.card) === 'Counterspell')).toBe(true);
       } else {
-        // nobody can respond: the bears resolved without a single pass click and I am back at my main phase
         expect(g.g.s.stack.length).toBe(0);
         expect(namesIn(g, 'battlefield', me)).toContain('Grizzly Bears');
         expect(pend(g).player).toBe(me);
@@ -98,7 +92,7 @@ describe('smart auto-pass (StopSettings.autoPassNoActions)', () => {
     const me = g.g.s.activePlayer;
     const opp = other(g, me);
     put(g, me, 'Forest');
-    put(g, opp, 'Forest'); put(g, opp, 'Forest'); // untapped lands but nothing to cast
+    put(g, opp, 'Forest'); put(g, opp, 'Forest');
     playOffColorLand(g);
     expect(g.g.s.activePlayer).toBe(opp);
   });
@@ -140,7 +134,7 @@ describe('smart auto-pass (StopSettings.autoPassNoActions)', () => {
       const rep = replayGame(cfg, g.inputLog()) as GameImpl;
       expect(JSON.stringify(rep.g.s)).toBe(JSON.stringify(g.g.s));
     }
-  }, 30000); // plays two full bot games and replays them: ~2.7s locally, over 5s on slow CI runners
+  }, 30000);
 });
 
 describe('auto-pick and deterministic payment', () => {
@@ -168,10 +162,8 @@ describe('auto-pick and deterministic payment', () => {
     expect(g.g.s.log.some((l) => l.kind === 'private' && l.visibleTo?.[0] === me && /Auto: Choose 1-3/.test(l.text))).toBe(true);
     must(g.setStops(me, { ...DEFAULT_STOPS, autoPick: false }));
     expect(auto(req)).toBeNull();
-    // a cancellable choice is never auto-answered
     must(g.setStops(me, { ...DEFAULT_STOPS, autoPick: true }));
     expect(auto({ ...req, cancellable: true })).toBeNull();
-    // options: one enabled option out of several disabled ones is forced, "may" purposes never are
     const opts = [{ id: 'a', label: 'A', disabled: true }, { id: 'b', label: 'B' }];
     expect(auto({ kind: 'chooseOption', player: me, prompt: 'x', purpose: 'color', options: opts, min: 1, max: 1, cancellable: false })).toEqual({ kind: 'options', ids: ['b'] });
     expect(auto({ kind: 'chooseOption', player: me, prompt: 'x', purpose: 'optional', options: opts, min: 1, max: 1, cancellable: false })).toBeNull();
@@ -183,7 +175,7 @@ describe('auto-pick and deterministic payment', () => {
     const me = g.g.s.activePlayer;
     must(g.setStops(me, { ...DEFAULT_STOPS, ...settings }));
     for (const l of lands) put(g, me, l);
-    put(g, me, 'Grizzly Bears', 'hand'); // {1}{G}
+    put(g, me, 'Grizzly Bears', 'hand');
     cast(g, 'Grizzly Bears');
     const d = g.pending()?.decision;
     const asked = d?.kind === 'payMana';
@@ -195,9 +187,9 @@ describe('auto-pick and deterministic payment', () => {
   };
 
   it('pays by itself when only one set of sources can pay, asks when the choice matters', () => {
-    expect(payAfterCast(['Forest', 'Mountain'], {})).toBe('auto'); // both lands are needed
-    expect(payAfterCast(['Forest', 'Forest', 'Mountain'], {})).toBe('asked'); // which land stays untapped matters
-    expect(payAfterCast(['Forest', 'Forest', 'Forest'], {})).toBe('auto'); // interchangeable lands: any two are the same
+    expect(payAfterCast(['Forest', 'Mountain'], {})).toBe('auto');
+    expect(payAfterCast(['Forest', 'Forest', 'Mountain'], {})).toBe('asked');
+    expect(payAfterCast(['Forest', 'Forest', 'Forest'], {})).toBe('auto');
   });
 
   it('autoPay: always pays even when ambiguous, never always asks', () => {
@@ -236,7 +228,7 @@ SVar:TrigDmg:AB$ DealDamage | Cost$ R | ValidTgts$ Any | NumDmg$ 2`;
     return { prompts, log: logText(g) };
   };
   it('does not offer "you may pay {R}" with no untapped source, and says so in the log', () => {
-    const r = run(1); // the only Mountain pays for the creature
+    const r = run(1);
     expect(r.prompts.filter((p) => /may pay/.test(p))).toEqual([]);
     expect(r.log).not.toMatch(/can't pay R/);
   });
@@ -295,7 +287,6 @@ describe('hidden-zone choice lists', () => {
     const g = newGame();
     const me = g.g.s.activePlayer;
     advanceTo(g, 'main1');
-    // a library in a known, non-alphabetical order (last element = top)
     for (const id of g.g.s.lists[me].library) delete g.g.s.objects[id];
     g.g.s.lists[me].library = [];
     for (const n of ['Swamp', 'Island', 'Forest', 'Brainstorm', 'Plains', 'Mountain']) createCardObject(g.g, card(n).id, me, 'library');
@@ -325,7 +316,6 @@ describe('manual moves and the commander zone (CR 903.9a)', () => {
       expect(p.player).toBe(me);
       respond(g, { kind: 'options', ids: ['yes'] });
       expect(namesIn(g, 'command', me)).toContain(CMD);
-      // back to the same priority with a working action list
       expect(pend(g).decision.kind).toBe('priority');
       expect(pend(g).player).toBe(me);
     });

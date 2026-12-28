@@ -19,10 +19,10 @@ describe('colour-split picker logic', () => {
     c = stepCount(five, c, 'G', 1);
     expect(countTotal(c)).toBe(6);
     expect(pickReady(five, c)).toBe(true);
-    c = stepCount(five, c, 'U', 1); // full: takes one from R (the biggest)
+    c = stepCount(five, c, 'U', 1);
     expect(c).toMatchObject({ R: 3, G: 2, U: 1 });
     c = stepCount(five, c, 'U', -1);
-    c = stepCount(five, c, 'U', -1); // already 0: unchanged
+    c = stepCount(five, c, 'U', -1);
     expect(c).toMatchObject({ R: 3, G: 2, U: 0 });
     expect(pickReady(five, c)).toBe(false);
   });
@@ -30,7 +30,7 @@ describe('colour-split picker logic', () => {
     const c = setCount(five, { R: 4 }, 'G', 9);
     expect(c).toMatchObject({ R: 4, G: 2 });
     expect(setCount(five, c, 'G', -3)).toMatchObject({ G: 0 });
-    expect(setCount(five, c, 'C', 2)).toBe(c); // not an allowed colour
+    expect(setCount(five, c, 'C', 2)).toBe(c);
   });
   it('all / even / clear-style helpers and symbol order', () => {
     expect(allOf(five, 'B')).toEqual({ B: 6 });
@@ -66,13 +66,12 @@ describe('colour-split picker logic', () => {
     expect(d).toEqual({ U: 3.5, G: 0.5, W: 1 });
     expect(suggestFromHand({ amount: 2, colors: ['W', 'U', 'B', 'R', 'G'] }, d)).toEqual({ U: 2 });
     expect(suggestFromHand({ amount: 6, colors: ['W', 'U', 'B', 'R', 'G'] }, d)).toMatchObject({ U: 4, W: 1, G: 1 });
-    expect(suggestFromHand({ amount: 2, colors: ['B', 'R'] }, d)).toBeNull(); // nothing in hand wants B or R
+    expect(suggestFromHand({ amount: 2, colors: ['B', 'R'] }, d)).toBeNull();
   });
   it('Pay box: costDemand is what the cost still lacks; a split tap counts in producedMana', () => {
     expect(costDemand('{1}{U}{G}', { G: 1 })).toEqual({ U: 1, G: 0 });
     const d = loadFixtures().find((f) => f.name === 'payMana-pick')!.view.pending as { decision: Parameters<typeof producedMana>[0] };
     expect(producedMana(d.decision, [{ id: 'o9', ability: 0, option: 0, mana: ['U', 'G'] }])).toMatchObject({ U: 1, G: 1, W: 0 });
-    // without a split the option index is used (sources that have no `pick`)
     expect(producedMana(d.decision, [{ id: 'o2', ability: 0, option: 0 }])).toMatchObject({ G: 1 });
   });
 });
@@ -93,7 +92,7 @@ describe('colour-split picker renders', () => {
     expect((html.match(/class="mtile /g) ?? []).length + (html.match(/class="mtile"/g) ?? []).length).toBe(5);
     expect((html.match(/mcell/g) ?? []).length).toBeGreaterThanOrEqual(6);
     expect(html).toContain('Spend this mana only to cast spells');
-    expect(html).toContain('From hand'); // the fixture hand has {R} and {2}{G}
+    expect(html).toContain('From hand');
     expect(html).toContain('Even');
     expect(html).not.toContain('{W}{W}');
   });

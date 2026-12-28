@@ -11,7 +11,6 @@ registerEffect('Regenerate', {
       const c = ctx.g.obj(o.id);
       if (!c) continue;
       const exec = svarAbility(ctx.svars, ab.params.RegenerationAbility);
-      // one entry per shield, used in the order made; cleared with the other flags each turn
       const list = [...(c.regenThen ?? [])];
       list.push(exec ? { ability: exec, svars: ctx.svars, controller: ctx.controller, source: ctx.source?.id ?? ctx.sourceLki?.obj.id, remembered: ab.params.RememberObjects ? rememberRefs(ctx, ab.params.RememberObjects) : [] } : null);
       c.regenThen = list;

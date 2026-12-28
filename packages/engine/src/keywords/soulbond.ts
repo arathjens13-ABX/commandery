@@ -1,6 +1,4 @@
-// Soulbond (702.95): "You may pair this creature with another unpaired creature when either enters. They remain paired for
-// as long as you control both of them." The pair is kept as special.pairedWith on both; it counts only while both are on
-// the battlefield under one controller (so leaving or changing control unpairs them, 702.95c).
+// CR 702.95, 702.95c
 import type { ScriptAbility } from '@commandery/shared';
 import type { G } from '../core.js';
 import type { GameObject } from '../state.js';
@@ -15,7 +13,6 @@ function t(line: string): ScriptAbility {
   return s;
 }
 
-/** The creature `o` is paired with, if the pair still holds. */
 export function partnerOf(g: G, o: GameObject): GameObject | undefined {
   const id = o.special?.pairedWith;
   if (typeof id !== 'string' || o.zone !== 'battlefield') return undefined;
@@ -62,7 +59,6 @@ registerEffect('KWSoulbond', {
   },
 });
 
-// "Creature.PairedWith" (the source's partner) and "Creature.Self+Paired" (the source while paired)
 registerFilterProp('PairedWith', (fc, c) => {
   if (isPlayerCand(c) || !fc.source) return false;
   return partnerOf(fc.g, fc.source)?.id === c.id;

@@ -1,26 +1,15 @@
-// The big moments between two views, for their animations (momentFx.ts, played by BoardMotion): a commander
-// arriving, a spell countered, cards drawn or milled, tokens pouring in, equipment attaching, a card transforming,
-// and a player knocked out of the game. Read from the views (and, for counters, the log line the engine writes).
 import type { GameView, ObjectId, PlayerId, StackItemView } from '@commandery/shared';
 
 export interface Moments {
-  /** Commanders that arrived on the battlefield. */
   commanders: ObjectId[];
-  /** Spells and abilities countered: the stack item that left, with its name. */
+  /** Spells and abilities countered */
   countered: { stackId: ObjectId; name: string; owner: PlayerId }[];
-  /** Spells and abilities that left the stack without being countered (they resolved): what flies to their targets. */
   resolved: StackItemView[];
-  /** Cards drawn (hand up, library down) per player. */
   draws: { player: PlayerId; n: number }[];
-  /** Cards milled straight from the library into the graveyard, per player (newest graveyard cards). */
   mills: { player: PlayerId; ids: ObjectId[] }[];
-  /** Tokens that arrived, in board order. */
   tokens: ObjectId[];
-  /** Auras and equipment that became attached to something new. */
   attached: { id: ObjectId; to: ObjectId }[];
-  /** Permanents that turned to another face (transform, flip). */
   flipped: ObjectId[];
-  /** Players knocked out of the game, with why. */
   knockouts: { player: PlayerId; reason: string; conceded: boolean }[];
 }
 
@@ -49,7 +38,6 @@ export function momentsBetween(prev: GameView | null, next: GameView, sinceSeq?:
     }
   }
 
-  // countered: the engine's log line names the card (now in a graveyard or exile) or the ability's source
   const last = sinceSeq ?? prev.log.reduce((m, e) => Math.max(m, e.seq), 0);
   const left = prev.stack.filter((s) => !next.stack.some((t) => t.id === s.id));
   const used = new Set<ObjectId>();
@@ -74,7 +62,6 @@ export function momentsBetween(prev: GameView | null, next: GameView, sinceSeq?:
     if (!libDrop) continue;
     const n = Math.min(libDrop, Math.max(0, p.handCount - q.handCount));
     if (n) out.draws.push({ player: p.id, n });
-    // milled: new graveyard cards that were not on the battlefield, the stack or in hand a moment ago
     const rest = libDrop - n;
     if (rest <= 0) continue;
     const seen = new Set<string>();
@@ -94,7 +81,6 @@ export function momentsBetween(prev: GameView | null, next: GameView, sinceSeq?:
   return out;
 }
 
-/** "life total 0 or less" and friends, said the way a player would. */
 export function knockoutWords(reason: string, conceded: boolean): string {
   if (conceded) return 'Conceded';
   if (/life total/.test(reason)) return 'Life total hit 0';

@@ -1,4 +1,3 @@
-// Found by going through the site as a new player (Dec 27): small things that no other spec looks at.
 import { expect, test, type Page } from './base';
 import { cardsLoaded, decision, mockArt, startPracticeGame, watchErrors } from './helpers';
 
@@ -24,12 +23,12 @@ test('a card preview goes away with its card', async ({ page }) => {
   await card.hover();
   await expect(page.locator('.preview-host')).toBeVisible();
   await card.evaluate((e) => { (e as HTMLElement).style.pointerEvents = 'none'; });
-  await expect(page.locator('.preview-host')).toHaveCount(0); // sanity: the usual way out
+  await expect(page.locator('.preview-host')).toHaveCount(0);
   await card.evaluate((e) => { (e as HTMLElement).style.pointerEvents = ''; });
   await page.mouse.move(5, 5);
   await card.hover();
   await expect(page.locator('.preview-host')).toBeVisible();
-  await page.evaluate(() => document.querySelectorAll('.hand-card').forEach((e) => e.remove())); // as when it is played: no mouseleave
+  await page.evaluate(() => document.querySelectorAll('.hand-card').forEach((e) => e.remove()));
   await expect(page.locator('.preview-host')).toHaveCount(0);
 });
 
@@ -65,7 +64,7 @@ test.describe('phone', () => {
     await expect(decision(page)).toBeVisible();
     const pop = await menu(page);
     const bg = await pop.evaluate((e) => getComputedStyle(e).backgroundColor);
-    expect(bg).toMatch(/^(rgb\(|color\()/); // rgba(...) would let the table shine through
+    expect(bg).toMatch(/^(rgb\(|color\()/);
     await pop.getByRole('button', { name: /^Concede/ }).tap();
     await page.getByRole('dialog').getByRole('button', { name: 'Confirm', exact: true }).tap();
     await expect(page.getByRole('dialog', { name: 'Game over' })).toBeVisible();

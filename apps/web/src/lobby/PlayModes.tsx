@@ -1,4 +1,4 @@
-// The ways into a game: practice against bots, queue for a pod, host a table, or a random battle.
+// The ways into a game
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { FORMATS, GAME_VARIANTS, type FormatId, type GameVariant } from '@commandery/shared';
 import { Explain, ExplainButton, explains } from '../components/Explain';
@@ -30,7 +30,6 @@ export async function call(msg: Parameters<typeof conn.request>[0]): Promise<boo
   }
 }
 
-/** Why a new game cannot be started right now, or null. */
 export function useBusy(): string | null {
   const online = useSession((s) => s.conn === 'open');
   const queued = useLobby((s) => s.queue.queued);
@@ -57,10 +56,8 @@ function Chips<T extends string | number | null>({ label, options, value, onChan
   );
 }
 
-/** A small panel under a button. Closes on Escape, on a click elsewhere, and when focus leaves it. */
 function Options({ label, onClose, children }: { label: string; onClose(): void; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
-  // on a phone it opens below the edge of the screen
   useEffect(() => {
     void ref.current?.scrollIntoView({ block: 'nearest' });
   }, []);
@@ -87,14 +84,14 @@ function Options({ label, onClose, children }: { label: string; onClose(): void;
   );
 }
 
-/** What you play: every format has its own decks, so this also changes the deck above the buttons. */
+/** What you play */
 export function LobbyFormat() {
   const { format } = useLobbyDeck();
   const queued = useLobby((s) => s.queue.queued);
   return <FormatPicker value={format} onChange={chooseFormat} disabled={queued} />;
 }
 
-/** How many bots to play: up to the seats the format has. */
+/** How many bots to play */
 function useBotCount(format: FormatId): [bots: number, options: number[], set: (n: number) => void] {
   const [bots, setBots] = useState(3);
   const max = FORMATS[format].maxPlayers - 1;
@@ -141,7 +138,6 @@ function Practice({ open, setOpen }: { open: boolean; setOpen(v: boolean): void 
   );
 }
 
-/** Everyone gets a random ready-made deck when the game starts: against bots right away, or at a table for people. */
 function RandomBattle({ open, setOpen, onHost, onPod }: { open: boolean; setOpen(v: boolean): void; onHost(): void; onPod(): void }) {
   const busy = useBusy();
   const { format } = useLobbyDeck();
@@ -188,7 +184,6 @@ function RandomBattle({ open, setOpen, onHost, onPod }: { open: boolean; setOpen
   );
 }
 
-/** "Decks" choice shared by the host form and Find a pod. */
 function DecksChoice({ random, setRandom }: { random: boolean; setRandom(v: boolean): void }) {
   return <Chips label="Decks" about="random" options={['own', 'random'] as const} value={random ? 'random' : 'own'} onChange={(v) => setRandom(v === 'random')} fmt={(v) => (v === 'random' ? 'Random for everyone' : 'Bring your own')} />;
 }
@@ -280,7 +275,7 @@ function Searching({ pod, bracket }: { pod: number; bracket: Bracket }) {
 
 type Access = 'public' | 'password' | 'invite';
 
-export function CreateTableDialog({ onClose, random: startRandom = false }: { onClose(): void; /** open with random decks already picked */ random?: boolean }) {
+export function CreateTableDialog({ onClose, random: startRandom = false }: { onClose(): void; random?: boolean }) {
   const [fmt, setFmt] = useState<FormatId>(useLobbyDeck().format);
   const { deck, take } = useLobbyDeck(fmt);
   const me = useSession((s) => s.user);
@@ -375,7 +370,6 @@ export function CreateTableDialog({ onClose, random: startRandom = false }: { on
   );
 }
 
-/** Practice against bots, queue for a pod, or host a table: these play the deck of the lobby's deck block they sit in. A random battle deals one. */
 export function PlayControls() {
   const busy = useBusy();
   const queued = useLobby((s) => s.queue.queued);

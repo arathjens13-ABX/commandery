@@ -1,7 +1,3 @@
-// Spells that look like what they do. When a spell or ability resolves, something in the card's colour flies from
-// where it sat on the stack to each target, and lands as what it does: a shadow bolt and smoke for destroy, a column
-// of light for exile, a swirl for bounce, a rune for a counterspell, rising chevrons for a boost, motes of light to
-// the life total for life gain. Damage is left to HitFx, which already streaks from the source with the hit itself.
 import type { GameView, PlayerId, StackItemView, TargetRef } from '@commandery/shared';
 import { bit, esc, findEl, gone, mid, rectOf, ring, sparks, tileEl, type MomentCtx, type Rect } from './momentFx';
 import { lookOf, type Look } from './spellLook';
@@ -16,7 +12,6 @@ function targetRect(t: TargetRef, old: Map<string, Rect>): Rect | null {
   return rectOf(tileEl(t.id)) ?? old.get(t.id) ?? old.get(`stack:${t.id}`) ?? rectOf(findEl(`[data-stack-id="${esc(t.id)}"]`));
 }
 
-/** A glowing orb along a gentle arc, leaving a short trail; calls back when it lands. */
 function orb(L: HTMLElement, from: Rect, to: Rect, look: Look, delay: number, ms: number, land: () => void): void {
   const a = mid(from);
   const b = mid(to);
@@ -39,7 +34,6 @@ function orb(L: HTMLElement, from: Rect, to: Rect, look: Look, delay: number, ms
       head.remove();
       land();
     }, gone(head));
-  // the trail: small dots dropped along the path, each fading where it was left
   for (let i = 1; i < 10; i++) {
     const q = at(i / 10);
     const d = bit(L, `sp-trail sp-trail-${look.kind}`, q.x, q.y);
@@ -53,7 +47,6 @@ function glowTile(t: TargetRef, color: string, ms = 700): void {
   tileEl(t.id)?.animate([{ filter: 'none' }, { filter: `brightness(1.35) drop-shadow(0 0 14px ${color})`, offset: 0.25 }, { filter: 'none' }], { duration: ms, easing: 'ease-out' });
 }
 
-/** Chevrons rising (a boost) or sinking (a shrink) over a target. */
 function chevrons(L: HTMLElement, r: Rect, color: string, up: boolean): void {
   const c = mid(r);
   for (let i = 0; i < 3; i++) {
@@ -136,7 +129,6 @@ function impact(L: HTMLElement, look: Look, t: TargetRef, r: Rect, ctx: MomentCt
   }
 }
 
-/** Motes of light from the stack to a player's life total. */
 function motes(L: HTMLElement, from: Rect, pid: PlayerId, color: string, delay: number): void {
   const to = rectOf(lifeEl(pid));
   if (!to) return;
@@ -166,7 +158,6 @@ export function playSpells(L: HTMLElement, items: StackItemView[], ctx: MomentCt
       continue;
     }
     if (!it.targets.length) {
-      // no targets: the spell goes off where it was (a wipe's shock wave covers destroy and exile all)
       if (it.kind === 'triggered' || look.kind === 'shadow' || look.kind === 'exile') continue;
       const c = mid(from);
       ring(L, c, Math.max(from.w, from.h) * 1.4, look.color, 560, delay);
@@ -178,7 +169,6 @@ export function playSpells(L: HTMLElement, items: StackItemView[], ctx: MomentCt
       const to = targetRect(t, old);
       if (!to) return;
       if (look.kind === 'exile') {
-        // the light comes down from above rather than flying across
         setTimeout(() => impact(L, look, t, to, ctx), delay + k * 90);
         return;
       }

@@ -5,7 +5,6 @@ import { Modal } from './Modal';
 import { downloadReplay, FILE_REPLAY, openReplayFile } from '../net/replays';
 import { useToasts } from '../net/stores';
 
-/** `played`: it is your own game, so the file can hold your hand; you choose, since files get passed on. */
 export function DownloadReplay({ id, played, className = 'btn', label = 'Download replay' }: { id: string; played: boolean; className?: string; label?: string }) {
   const [busy, setBusy] = useState(false);
   const [asking, setAsking] = useState(false);
@@ -47,7 +46,7 @@ export function DownloadReplay({ id, played, className = 'btn', label = 'Downloa
             </button>
           </div>
         </Modal>,
-        document.body, // the bar it can sit in would hold a fixed window inside itself
+        document.body,
       )}
     </>
   );
@@ -63,7 +62,6 @@ export function OpenReplayFile({ className = 'btn' }: { className?: string }) {
       <button className={className} disabled={busy} onClick={() => input.current?.click()}>
         {busy ? 'Opening...' : 'Open a replay file'}
       </button>
-      {/* no `accept`: phones grey out files whose ending they do not know */}
       <input
         ref={input}
         type="file"

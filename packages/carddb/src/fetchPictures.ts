@@ -1,5 +1,3 @@
-// Writes ../pictures.tsv from Scryfall's daily card file (about 60 MB). Needs data/generated: build the card data first.
-// Run after moving to a newer Forge commit, or to pick up better scans: npm run pictures -w @commandery/carddb
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -38,7 +36,6 @@ interface Found {
   digital: boolean;
 }
 
-/** The address the site builds from an id. A picture that lives anywhere else is left out, and looked up in the browser as before. */
 const addressOf = (id: string, side: 'front' | 'back') => `https://cards.scryfall.io/normal/${side}/${id[0]}/${id[1]}/${id}.jpg`;
 
 function toLine(c: ScryCard): string | null {
@@ -95,7 +92,6 @@ for (const c of cards) {
 const nothing: string[] = [];
 for (const c of without) {
   const own = [...(byName.get(normalizeName(c.name)) ?? [])].sort((a, b) => Number(a.digital) - Number(b.digital) || b.released.localeCompare(a.released))[0];
-  // "A-" is Arena's rebalanced version of a paper card, "P-" a playtest one
   const like = own ?? chosen.get(normalizeName(c.name.replace(/^[AP]-/, '')));
   if (!like) {
     nothing.push(c.name);

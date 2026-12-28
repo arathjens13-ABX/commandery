@@ -1,5 +1,4 @@
-// `TwoPiles` (Fact or Fiction, Steam Augury, Liliana of the Veil -7, Do or Die ...): one player separates cards into two
-// piles, another picks one. ChosenPile$ runs with Remembered = the chosen pile, UnchosenPile$ with the other pile.
+// Fact or Fiction, Steam Augury, Liliana of the Veil, Do or Die
 import type { PlayerId, ObjectId } from '@commandery/shared';
 import { registerEffect } from '../registry.js';
 import type { Ctx } from '../registry.js';
@@ -17,7 +16,6 @@ function* pickPlayer(ctx: Ctx, def: string | undefined, fallback: PlayerId): Gen
   const cands = [...new Set(r.players)].filter((p) => g.player(p).status === 'playing');
   if (!cands.length) return fallback;
   if (cands.length === 1) return cands[0];
-  // "an opponent": the controller picks which one
   const resp = yield { kind: 'chooseOption', purpose: 'player', player: ctx.controller, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: choose a player`, options: cands.map((id) => ({ id, label: g.pn(id) })), min: 1, max: 1, cancellable: false };
   return resp.kind === 'options' && cands.includes(resp.ids[0]) ? resp.ids[0] : cands[0];
 }
@@ -31,14 +29,13 @@ registerEffect('TwoPiles', {
     if (p.LeftRightPile) throw new EngineUnsupported('TwoPiles variant');
     const owners = resolveDefined(ctx, p.Defined ?? 'You').players.filter((x) => g.player(x).status === 'playing');
     const owner = owners[0] ?? ctx.controller;
-    // remembered for "each spell or ability that caused players to group cards into a pile" (The Celestial Toymaker)
+    // The Celestial Toymaker
     (g.s.turnInfo.tally ??= {})[`piled:${ctx.item?.id ?? ctx.source?.id}`] = 1;
-    // piles that already exist ("Remembered,Imprinted": Hostile Negotiations, Abstract Performance): only the choice is made
+    // Hostile Negotiations, Abstract Performance
     if (p.DefinedPiles) {
       const made = p.DefinedPiles.split(',').map((n) => resolveDefined(ctx, n.trim()).objects.map((o) => g.obj(o.id)!).filter(Boolean));
       if (made.length !== 2) throw new EngineUnsupported('TwoPiles variant');
       const who = yield* pickPlayer(ctx, p.Chooser, owner);
-      // you may look at your own face-down exiled cards; an opponent sees only how many there are
       const mine = who === ctx.controller;
       const text = (pile: GameObject[], n: number) => {
         const open = pile.filter((o) => mine || !o.faceDown);
@@ -76,7 +73,6 @@ registerEffect('TwoPiles', {
   },
 });
 
-/** Run ChosenPile$ and UnchosenPile$, each with its pile remembered. */
 function* runPiles(ctx: Ctx, p: Record<string, string>, chosen: GameObject[], other: GameObject[]): Gen<void> {
   const run = function* (name: string | undefined, pile: GameObject[]): Gen<void> {
     if (!name) return;
@@ -85,7 +81,7 @@ function* runPiles(ctx: Ctx, p: Record<string, string>, chosen: GameObject[], ot
     ctx.remembered.length = 0;
     ctx.remembered.push(...pile.map((o) => o.id));
     ensureUntargeted(ctx, sub);
-    // the pile is where it was put, whatever zone the script names (The Celestial Toymaker's piles are exiled, not in the library)
+    // The Celestial Toymaker
     const zones = new Set(pile.map((o) => ctx.g.obj(o.id)?.zone).filter(Boolean));
     const at = [...zones][0];
     const moved = sub.api === 'ChangeZone' && sub.params.Defined === 'Remembered' && zones.size === 1 && at && sub.params.Origin === 'Library' && at === 'exile'
@@ -101,8 +97,7 @@ function* runPiles(ctx: Ctx, p: Record<string, string>, chosen: GameObject[], ot
   if (p.RememberChosen === 'True') ctx.remembered.push(...chosen.map((o) => o.id));
 }
 
-// "Each player separates all permanents they control into three piles, then chooses one at random and sacrifices it" (Whims of the Fates).
-// The piles are all made before any is chosen.
+// Whims of the Fates
 registerEffect('MultiplePiles', {
   handledParams: ['Defined', 'Zone', 'ValidCards', 'RandomChosen', 'Piles', 'ChosenPile'],
   *resolve(ctx, ab) {

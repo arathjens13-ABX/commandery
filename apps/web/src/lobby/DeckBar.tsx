@@ -1,4 +1,3 @@
-// The lobby's deck choice as one line (used where you accept an invite), and the dialog that changes it.
 import { FORMATS, type FormatId } from '@commandery/shared';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -12,7 +11,6 @@ import { chooseSaved, choosePrecon, useLobbyDeck } from './deckChoice';
 import { filterPrecons } from './quickPlay';
 import { CommanderPortrait, identityOf, useCommanderCards } from './visuals';
 
-/** `format`: of the table you are about to join. */
 export function DeckBar({ format }: { format: FormatId }) {
   const { deck, decks, preconsError } = useLobbyDeck(format);
   const [open, setOpen] = useState(false);
@@ -53,7 +51,6 @@ export function DeckBar({ format }: { format: FormatId }) {
 
 export function DeckChooser({ format, onClose }: { format: FormatId; onClose(): void }) {
   const { deck, decks, precons } = useLobbyDeck(format);
-  // a Commander deck becomes a deck for a sister format with one click (nothing of the original changes)
   const others = useDecks((s) => s.decks).filter((d) => hasVersion(format) && d.format === 'commander');
   const [making, setMaking] = useState(false);
   const [tab, setTab] = useState<'mine' | 'precon'>((decks.length && deck?.kind !== 'precon') || (!decks.length && others.length) ? 'mine' : 'precon');

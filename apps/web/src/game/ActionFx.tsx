@@ -1,6 +1,3 @@
-// Plays what happens in the game in the action style the player picked (Settings, "Action style"). It turns each update into
-// scenes (scenes.ts), tells the board's own motion what to leave out (action/claims.ts) and lets the style play them.
-// Drawn before BoardMotion and HitFx, because they read those claims in the same update.
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { CardView, GameView } from '@commandery/shared';
@@ -19,7 +16,6 @@ import { who } from './stackGroups';
 /** How long a finished chain stays readable. */
 const CHAIN_STAYS = 2200;
 
-/** The cards whose large picture or art may be needed next: those fighting or able to block, what is on the stack and what it is aimed at. */
 function soon(v: GameView): CardView[] {
   const ids = new Set<string>();
   for (const a of v.combat?.attackers ?? []) {
@@ -91,14 +87,12 @@ export function ActionFx({ view, on, render, cardOf }: { view: GameView; on: boo
     d.push(plays, view, placesBefore());
   }, [view, on, name]);
 
-  // a finished chain stays for a moment, then goes
   useEffect(() => {
     if (!chain || !chainOver(chain)) return;
     const t = setTimeout(() => setChain(null), CHAIN_STAYS);
     return () => clearTimeout(t);
   }, [chain]);
 
-  // a tap or a key means the player has seen enough. It is never swallowed: the table under it still gets it.
   useEffect(() => {
     if (!on) return;
     const skip = () => { if (dir.current && (dir.current.playing || dir.current.isStanding)) dir.current.skip(); };
@@ -108,11 +102,9 @@ export function ActionFx({ view, on, render, cardOf }: { view: GameView; on: boo
   }, [on]);
   useEffect(() => () => { dir.current?.clear(); dir.current = null; clearClaims(); }, []);
 
-  // the strip would cover cards the player is asked to pick
   const asks = view.pending?.mine ? view.pending.decision.kind : null;
   const inTheWay = asks === 'chooseTargets' || asks === 'declareAttackers' || asks === 'declareBlockers' || asks === 'chooseCards';
   const strip = !on ? null : lane ? <LaneStrip s={lane} cardOf={cardOf} /> : chain && SHOWS_CHAIN[name] && !inTheWay ? <ChainStrip c={chain} v={view} cardOf={cardOf} /> : null;
-  // it opens out of the middle bar; on a phone, out of the bar at the top
   const bar = strip && document.querySelector('.nx-now, .ph-head');
   return (
     <>

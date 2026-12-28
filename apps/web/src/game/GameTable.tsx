@@ -1,4 +1,4 @@
-// The game table: seats, stack, step tracker, hand, decision panel, log/chat, manual tools. Used live, for spectating, replay and the dev harness.
+// The game table
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { CardView, ClockState, DecisionResponse, GameInput, GameResult, GameView, LogEntry, ManualOp, ObjectId, PlayerId, PlayerView, RatingChange } from '@commandery/shared';
 import { Explain } from '../components/Explain';
@@ -60,23 +60,18 @@ export interface GameTableProps {
   onChat?(text: string): void;
   chatLabel?: string;
   result?: GameResult | null;
-  /** Replay viewer: `result` belongs to the last frame only, so it does not mark every frame as finished. */
+  /** Replay viewer */
   replay?: boolean;
   ratingChanges?: Record<string, RatingChange> | null;
   onRematch?(): void;
   onLeave?(): void;
-  /** This is a game on the server, so cards can be reported. */
   reportable?: boolean;
   header?: ReactNode;
-  /** true = rated table, false = casual, null / undefined = unknown. */
   rated?: boolean | null;
-  /** After I conceded or was eliminated: leave the table and go back to the lobby. */
   onLeaveOut?(): void;
-  /** Undo requests (unrated games): the request waiting for answers, and how to ask / answer. */
   undo?: { state: { by: string; byName: string; waitingOn: string[]; waitingNames: string[]; expiresAt: number } | null; send(action: 'request' | 'allow' | 'deny' | 'cancel'): void } | null;
 }
 
-/** True on phones (narrow or very short landscape screens): the table switches to tabs + a bottom sheet. */
 export function useIsPhone(): boolean {
   const q = '(max-width: 760px), (max-height: 520px)';
   const [v, setV] = useState(() => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia(q).matches);
@@ -91,7 +86,6 @@ export function useIsPhone(): boolean {
   return v;
 }
 
-/** Landscape orientation (only meaningful together with useIsPhone). */
 export function useIsLandscape(): boolean {
   const q = '(orientation: landscape)';
   const [v, setV] = useState(() => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia(q).matches);
@@ -106,7 +100,6 @@ export function useIsLandscape(): boolean {
   return v;
 }
 
-/** Changed permanents / life deltas of the latest view, held for a moment so the eye can find them. */
 function useChangeFlash(view: GameView): { changed: ReadonlySet<ObjectId>; life: Record<PlayerId, number> } {
   const prev = useRef<GameView | null>(null);
   const [st, setSt] = useState<{ changed: ReadonlySet<ObjectId>; life: Record<PlayerId, number> }>({ changed: new Set(), life: {} });
@@ -114,7 +107,6 @@ function useChangeFlash(view: GameView): { changed: ReadonlySet<ObjectId>; life:
     const d = diffViews(prev.current, view);
     prev.current = view;
     if (!d.changed.length && !Object.keys(d.life).length) return;
-    // a big rebuild (many objects at once, e.g. the opening hands) is not worth highlighting
     const changed = d.changed.length > 25 ? new Set<ObjectId>() : new Set(d.changed);
     setSt({ changed, life: d.life });
     const t = setTimeout(() => setSt({ changed: new Set(), life: {} }), 1600);
@@ -130,7 +122,6 @@ export function GameTable(props: GameTableProps) {
   const { view, clock, onInput } = props;
   const you = view.you;
   const readOnly = !!props.readOnly || you === null;
-  // The server's gameOver (props.result) is authoritative even when the last view still says 'running' (e.g. everyone left).
   const finished = view.status === 'finished' || !!view.result || (!!props.result && !props.replay);
   const byId = useCardCache((s) => s.byId);
   const ensureIds = useCardCache((s) => s.ensureIds);
@@ -138,7 +129,6 @@ export function GameTable(props: GameTableProps) {
   const tokenMap = useMemo(() => new Map((tokens ?? []).map((t) => [t.id, t])), [tokens]);
   const [zoneView, setZoneView] = useState<{ pid: PlayerId; zone: 'graveyard' | 'exile' | 'library' | 'command' } | null>(null);
   const [attach, setAttach] = useState<ObjectId | null>(null);
-  // seen cards / stats / table tools, opened over the chat and event feed
   const [panel, setPanel] = useState<DrawerTab | 'effects' | null>(null);
   const tableTheme = useSettings((st) => st.tableTheme);
   const myCommanders = useCommanderCards(view.players.find((p) => p.id === view.you)?.commanders.map((c) => c.name) ?? []);
@@ -151,7 +141,6 @@ export function GameTable(props: GameTableProps) {
 
   const draw = (o: CardView) => displayFromView(o, o.cardId ? byId[o.cardId] : undefined, o.tokenScript ? tokenMap.get(o.tokenScript) : undefined, o.artCardId ? byId[o.artCardId] : undefined);
 
-  // make sure card data is loaded for everything on the table
   const idsKey = useMemo(() => {
     const s = new Set<string>();
     for (const o of Object.values(view.objects)) for (const id of [o.cardId, o.artCardId]) if (id) s.add(id);
@@ -207,7 +196,6 @@ export function GameTable(props: GameTableProps) {
   const drawPending = !!decision && decision.kind === 'chooseOption' && decision.purpose === 'turnDraw';
   const lines = useMemo(() => buildCombatLines(view), [view]);
   const attackedBy = useMemo(() => attackedByOf(lines), [lines]);
-  // what happened since my last decision (marked in the feed)
   const mark = useRef<RecapMark | null>(null);
   const logMax = maxSeq(props.log);
   const mineId = !readOnly && view.pending?.mine ? view.pending.decision.id : null;
@@ -260,13 +248,11 @@ export function GameTable(props: GameTableProps) {
     rated,
     resolving,
     changed: flash.changed,
-    // with animations on, hits (HitFx) show life and damage changes as beats; the small pops are for animations off
     lifeDelta: motionOn && !finished ? {} : flash.life,
     attackedBy,
     drawPending,
     drawNow: () => drawPending && respond({ kind: 'options', ids: ['draw'] }),
     dropCard: (id, to) => {
-      // see dropRules.ts: hand -> battlefield is "play it" (never a free move); other drags are confirmed manual moves
       const plan = planDrop({ obj: view.objects[id], to, decision, readOnly, menuOpen: ix.hl[id] === 'selected' });
       switch (plan.kind) {
         case 'action':
@@ -321,12 +307,10 @@ export function GameTable(props: GameTableProps) {
   const ordered = [...players.slice(youIdx), ...players.slice(0, youIdx)];
   const me = ordered[0]!;
   const opps = ordered.slice(1);
-  // the opponent whose turn it is can get a wider column (a setting, off by default); one who is out gives room up
   const oppShare = (p: PlayerView) => (p.status !== 'playing' ? 0.6 : expandActive && p.id === view.activePlayer ? 1.4 : 1);
   const oppColumns = opps.map((p) => `minmax(0, ${oppShare(p)}fr)`).join(' ') || undefined;
   const hand = you ? (view.zones[you]?.hand ?? []).filter((id) => view.objects[id]) : [];
   const stillPlaying = !readOnly && !finished && me.status === 'playing';
-  // "You control target player": while their decision is yours to make, their hand is the one in front of you
   const pend = view.pending;
   const controlling = you && pend && pend.mine && pend.decision.player !== you ? players.find((p) => p.id === pend.decision.player) : undefined;
   const controlledHand = controlling ? (view.zones[controlling.id]?.hand ?? []).filter((id) => view.objects[id]) : [];
@@ -339,7 +323,6 @@ export function GameTable(props: GameTableProps) {
     if (await confirmDialog('Concede the game?', 'You will leave the game and lose.')) send({ type: 'concede' });
   };
 
-  // the hand you act with right now, in a window (mine, or that of a player I control)
   const shownHand = controlling ? controlledHand : hand;
   const handAsk = handChoice(decision, shownHand);
   const canOpenHand = !!you && shownHand.length >= BIG_HAND;
@@ -402,7 +385,6 @@ export function GameTable(props: GameTableProps) {
     </div>
   );
   const menu = <TableMenu canPlay={!readOnly} onConcede={stillPlaying ? concede : null} onLeave={props.onLeave ?? null} />;
-  /** The replay's own controls get a row to themselves; there are too many to share one with the step tracker. */
   const replayBar = props.replay && props.header;
   const topButtons = (
     <div className="row gap">

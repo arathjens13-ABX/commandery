@@ -1,6 +1,3 @@
-// Structural copies of the public contract in packages/engine/src/api.ts. The server never imports the engine
-// package statically (it may not be built / may be absent when the mock is used), so the types live here.
-// KEEP IN SYNC with packages/engine/src/api.ts.
 import type { CardDef, TokenDef, FormatId, PlayerId, GameView, Decision, DecisionResponse, ManualOp, GameResult, LogEntry, StopSettings } from '@commandery/shared';
 
 export type RecordedInput =

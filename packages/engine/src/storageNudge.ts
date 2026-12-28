@@ -1,6 +1,4 @@
-// End-of-turn storage nudge: at the last end step before a player's turn, offer to put a storage / charge counter on each of their
-// untapped storage lands (Crucible of the Spirit Dragon, Mercadian Bazaar, Mana Batteries). One click activates the ability with
-// auto pay; names in StopSettings.autoStore are stored without asking; StopSettings.storeNudge = false turns the offer off.
+// End-of-turn storage nudge: Crucible of the Spirit Dragon, Mercadian Bazaar
 import type { PlayerId, ScriptAbility } from '@commandery/shared';
 import type { G } from './core.js';
 import type { GameObject } from './state.js';
@@ -13,7 +11,6 @@ import { slotsToText } from './mana.js';
 
 const nameIn = (list: readonly string[] | undefined, name: string) => !!list?.length && list.some((n) => n.toLowerCase() === name.toLowerCase());
 
-/** "{1}, {T}: Put a storage counter on CARDNAME" where the same card has "{T}, Remove X <that type> counters: Add ... mana". */
 export function isStorageAdder(c: Chars, ab: ScriptAbility): string | null {
   if (ab.api !== 'PutCounter' || ab.params.ValidTgts || (ab.params.Defined && ab.params.Defined !== 'Self') || ab.params.SubAbility) return null;
   const type = (ab.params.CounterType ?? '').toUpperCase();
@@ -46,9 +43,6 @@ function offers(g: G, pid: PlayerId): Offer[] {
   return out;
 }
 
-/**
- * Called when everyone passed with an empty stack. Returns true when an ability was put on the stack (priority continues).
- */
 export function* storageNudge(g: G): Gen<boolean> {
   const s = g.s;
   if (s.step !== 'end' || s.stack.length) return false;
@@ -69,7 +63,6 @@ export function* storageNudge(g: G): Gen<boolean> {
       };
       if (resp.kind !== 'options' || resp.ids[0] !== 'store') continue;
     }
-    // the mana part of the cost ({1}) is paid with auto pay: this is a one-click action
     const prev = p.stops.autoPay;
     p.stops.autoPay = 'always';
     let ok = false;

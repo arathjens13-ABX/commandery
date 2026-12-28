@@ -1,4 +1,3 @@
-// Hardening pass batch 3: spell copies, Storm, Cascade, Ninjutsu, creatures entering attacking.
 import { describe, it, expect } from 'vitest';
 import type { PlayerId, ObjectId } from '@commandery/shared';
 import type { GameImpl } from '../src/game.js';
@@ -8,7 +7,6 @@ import { pend, respond, drive, addMana, stopAt, nameOf, namesIn } from './helper
 import { setup, c } from './boardSetup.js';
 const find = (game: GameImpl, name: string, pid?: PlayerId) => game.g.s.battlefield.find((id) => game.g.s.objects[id].cardId === c(name).id && (!pid || game.g.s.objects[id].controller === pid)) as ObjectId;
 type Answer = (d: ReturnType<typeof pend>['decision'], gm: GameImpl) => unknown;
-/** Act (cast/activate), then answer decisions until the stack is empty again. `answer` can override any decision. */
 function act(game: GameImpl, pick: (a: { type: string; card?: string; label: string }) => boolean, answer?: Answer, keepStack = false) {
   const d = pend(game).decision;
   if (d.kind !== 'priority') throw new Error('not priority');
@@ -40,7 +38,6 @@ describe('copying spells', () => {
     const life0 = game.g.player(opp).life;
     castName(game, 'Lightning Bolt', targetPlayer(opp), true);
     expect(game.g.s.stack.length).toBe(1);
-    // Reverberate targets the Bolt; then copy keeps its target (answer "no" to new targets)
     castName(game, 'Reverberate', (d) => {
       if (d.kind === 'chooseTargets') { const sp = d.specs[0]; return { kind: 'targets', targets: { [sp.id]: [sp.legal[0]] } }; }
       if (d.kind === 'chooseOption' && d.options.some((o) => o.id === 'no')) return { kind: 'options', ids: ['no'] };
@@ -48,7 +45,7 @@ describe('copying spells', () => {
     });
     expect(game.g.manualReasons.length).toBe(0);
     expect(game.g.player(opp).life).toBe(life0 - 6);
-    // the copy ceased to exist: only one Lightning Bolt in the graveyard
+    // Lightning Bolt
     expect(namesIn(game, 'graveyard', me).filter((n) => n === 'Lightning Bolt').length).toBe(1);
   });
   it('Grapeshot storms for each spell cast before it this turn', () => {
@@ -97,7 +94,6 @@ describe('Ninjutsu and entering attacking', () => {
       return undefined;
     });
     act(game, (a) => a.type === 'activate' && !!a.card && nameOf(game, a.card as ObjectId) === 'Ninja of the Deep Hours', yes);
-    // (combat finishes: the Ninja was unblocked)
     expect(game.g.manualReasons.length).toBe(0);
     expect(namesIn(game, 'hand', me)).toContain('Grizzly Bears');
     const ninja = find(game, 'Ninja of the Deep Hours');
@@ -126,7 +122,6 @@ describe('dungeons and the initiative', () => {
     castName(game, 'White Plume Adventurer', yes);
     expect(game.g.s.initiative).toBe(me);
     expect(game.g.s.log.some((l) => /Undercity: Secret Entrance/.test(l.text))).toBe(true);
-    // four more of my upkeeps walk the marker to Throne of the Dead Three and complete the dungeon
     for (let k = 0; k < 4; k++) {
       const t = game.g.s.turn;
       drive(game, (p, gm) => (gm.g.s.turn > t && gm.g.s.activePlayer === me && gm.g.s.step === 'main1' && p.decision.kind === 'priority' && gm.g.s.stack.length === 0 ? 'stop' : (botRespond(gm, p.player as PlayerId) as never)));
@@ -190,7 +185,6 @@ describe('day/night and the city\'s blessing', () => {
     const { game, me } = setup(['Plains', 'Plains', 'Plains'], ['Brutal Cathar'], ['Grizzly Bears']);
     castName(game, 'Brutal Cathar', (d) => (d.kind === 'chooseTargets' ? { kind: 'targets', targets: Object.fromEntries(d.specs.map((sp) => [sp.id, sp.legal.slice(0, 1)])) } : undefined));
     expect(game.g.s.dayNight).toBe('day');
-    // opponent's turn: the bot may or may not cast; force a quiet turn by passing everything
     const t = game.g.s.turn;
     drive(game, (p, gm) => (gm.g.s.turn > t + 1 ? 'stop' : p.decision.kind === 'priority' ? undefined : (botRespond(gm, p.player as PlayerId) as never)));
     expect(game.g.s.dayNight).toBe('night');

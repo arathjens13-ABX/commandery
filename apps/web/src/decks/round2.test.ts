@@ -33,7 +33,6 @@ describe('share link', () => {
       const d: SharedDeck = { name: 'x', format, commanders, cards: [{ name: 'Island', count: 56 }] };
       expect(await decodeDeck(await encodeDeck(d))).toEqual(d);
     }
-    // from a newer version of the site, with a format this one does not know
     const wire = toBase64Url(new TextEncoder().encode(JSON.stringify([1, 'x', 99, ['A'], ['1 B']])));
     expect((await decodeDeck('r' + wire)).format).toBe('commander');
   });

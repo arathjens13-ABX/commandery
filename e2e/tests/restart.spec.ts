@@ -1,4 +1,4 @@
-// Real restarts under a running game: this file starts and stops a server of its own, with its database on disk.
+// Real restarts under a running game
 import { spawn, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -57,14 +57,12 @@ test('a game goes on after an orderly restart and after the server is killed', a
   expect(await handNames(page)).toEqual(hand);
   expect(await turn(page)).toBe(who);
 
-  // the game takes moves again
   await decision(page).getByRole('button', { name: /^Pass priority/ }).click();
   const sure = decision(page).getByRole('button', { name: /^Yes, pass/ });
   if (await sure.isVisible({ timeout: 1500 }).catch(() => false)) { await page.waitForTimeout(400); await sure.click(); }
   await untilMyMain(page);
   const later = await handNames(page);
 
-  // no warning this time, and the page is loaded afresh
   await stop('SIGKILL');
   await start();
   await page.reload();

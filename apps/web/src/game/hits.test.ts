@@ -43,7 +43,6 @@ describe('hitsBetween', () => {
   it('takes only new log lines', () => {
     const a = view({ p1: 40, p2: 40 }, ['Bolt deals 3 damage to Bot Vex.']);
     const b = view({ p1: 40, p2: 37 }, ['Bolt deals 3 damage to Bot Vex.', 'Ann draws a card.'], {}, 0);
-    // the damage line was already seen, so the change shows as a plain loss with no source
     expect(hitsBetween(a, b, 1)).toEqual([{ kind: 'loss', amount: 3, to: { kind: 'player', id: 'p2' }, life: -3 }]);
     expect(hitsBetween(a, b, 0).map((h) => h.life)).toEqual([-3]);
   });

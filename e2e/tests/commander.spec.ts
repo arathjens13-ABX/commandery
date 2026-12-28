@@ -1,4 +1,4 @@
-// Your commander's place on your board: bigger than your other cards, its cost, and a Cast button only when it can be cast.
+// Your commander's place on your board
 import { expect, test, type Page } from './base';
 import { decision, mockArt, startPracticeGame, untilMyMain, watchErrors } from './helpers';
 
@@ -95,11 +95,9 @@ test('real game: the spot follows the commander from the command zone to the sta
   await untilMyMain(page);
   await expect(spot(page)).toContainText('Not enough mana');
   await expect(castButton(page)).toHaveCount(0);
-  // five of each mana, as the table tools would add it
   toServer!({ t: 'game', ...live, input: { type: 'manual', op: { op: 'addMana', mana: { W: 5, U: 5, B: 5, R: 5, G: 5, C: 5 } } } });
   await expect(castButton(page)).toBeVisible();
   await castButton(page).click();
-  // pay, and answer whatever the commander asks, until it is on the battlefield
   for (let i = 0; i < 40 && !(await spot(page).getByText('On the battlefield').count()); i++) {
     const d = decision(page);
     await d.getByRole('button', { name: /^(Auto pay|Pay|Confirm|Done|OK|Pass(?! until)|Yes, pass)/ }).first().click({ timeout: 1000 }).catch(() => {});

@@ -1,4 +1,3 @@
-// Hardening pass batch 25: reveal, name a card, clash, party, exchange control, speed, ability triggers, roles, mutate.
 import { describe, it, expect } from 'vitest';
 import type { PlayerId, ObjectId } from '@commandery/shared';
 import type { GameImpl } from '../src/game.js';
@@ -39,7 +38,6 @@ const pickOpt = (want: RegExp): Answer => (d) => {
   const o = d.options.find((x) => want.test(x.label));
   return o ? { kind: 'options', ids: [o.id] } : undefined;
 };
-/** Play on (bots answer everything, no attacks unless `attack`) until `stop` says so. */
 function playUntil(game: GameImpl, stop: (gm: GameImpl) => boolean, attack?: (gm: GameImpl, pid: PlayerId) => { attacker: ObjectId; target: { kind: 'player'; id: string } }[], answer?: Answer) {
   drive(game, (p, gm) => {
     if (p.decision.kind === 'priority' && stop(gm)) return 'stop';
@@ -92,7 +90,7 @@ describe('batch 25: reveal, names, clash, party, speed, mutate', () => {
     const o0 = game.g.player(opp).life;
     castName(game, 'Malakir Blood-Priest');
     expect(game.g.manualReasons).toEqual([]);
-    // Blood-Priest is the Cleric, Elvish Warrior the Warrior, the changeling fills Rogue (or Wizard): a party of 3
+    // Elvish Warrior
     expect(game.g.player(opp).life).toBe(o0 - 3);
   });
 

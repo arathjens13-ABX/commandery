@@ -55,9 +55,8 @@ describe('filter mana sources (Signets, filter lands) in affordability and auto-
   });
 
   it('Gruul Signet pays its own {1} from another land and the output covers the cost', () => {
-    // {R}{G} from the Signet + Mountain pays {1}{R}{G}? Cost {R}{G}{1}: Mountain->R? Mountain pays Signet input, Signet R G, total R G = 2 mana only.
     const { game } = setup(['Mountain', 'Mountain', 'Gruul Signet'], ['Beast Within']);
-    // Beast Within {2}{G}: Mountain, Mountain, Signet -> Mountain(1)->Signet(R G) + Mountain(R) = G + R + R
+    // Beast Within
     expect(castable(game, 'Beast Within')).toBeTruthy();
     castAndPay(game, 'Beast Within');
     expect(game.g.s.stack.length).toBe(1);
@@ -72,13 +71,11 @@ describe('filter mana sources (Signets, filter lands) in affordability and auto-
 
   it('a Signet cannot pay for itself: {R}{G} with one Mountain + Signet is not castable when the Mountain is needed for the input', () => {
     const { game } = setup(['Mountain', 'Gruul Signet'], ['Maddening Hex']);
-    // Hex needs {1}{R}{R}: 3 mana, Mountain+Signet gives only 2 (Mountain pays {1}, Signet R G) -> not castable
     expect(castable(game, 'Maddening Hex')).toBeFalsy();
   });
 
   it('filter land (Mystic Gate {W/U},{T}: Add WW/WU/UU) pays a coloured cost using a hybrid input', () => {
     const { game } = setup(['Plains', 'Mystic Gate', 'Island'], ['Wrath of God']);
-    // Wrath {2}{W}{W}: Plains, Island, Gate. Island -> Gate input {W/U} -> WW; Plains W: 3 mana only. need 4 -> not castable
     expect(castable(game, 'Wrath of God')).toBeFalsy();
     const r = setup(['Plains', 'Plains', 'Mystic Gate', 'Island'], ['Wrath of God']);
     expect(castable(r.game, 'Wrath of God')).toBeTruthy();

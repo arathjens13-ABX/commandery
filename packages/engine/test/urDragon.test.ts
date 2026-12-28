@@ -1,4 +1,4 @@
-// The Ur-Dragon precon (Draconic Domination): one scenario per card, checking the card does what it says.
+// The Ur-Dragon
 import { describe, it, expect } from 'vitest';
 import type { PlayerId, ObjectId } from '@commandery/shared';
 import type { GameImpl } from '../src/game.js';
@@ -46,7 +46,6 @@ const pickOpt = (want: RegExp): Answer => (d) => {
   const o = d.options.find((x) => want.test(x.label));
   return o ? { kind: 'options', ids: [o.id] } : undefined;
 };
-/** Play on (bots answer everything, no attacks unless `attack`) until `stop` says so. */
 function playUntil(game: GameImpl, stop: (gm: GameImpl) => boolean, attack?: (gm: GameImpl, pid: PlayerId) => { attacker: ObjectId; target: { kind: 'player'; id: string } }[], answer?: Answer) {
   drive(game, (p, gm) => {
     if (p.decision.kind === 'priority' && stop(gm)) return 'stop';
@@ -63,7 +62,6 @@ const named = (game: GameImpl, pid: PlayerId, name: string) => game.g.s.battlefi
 const ready = (game: GameImpl, id: ObjectId) => { game.g.s.objects[id].sick = false; game.g.touch(); game.refreshPending(); return id; };
 const put = (game: GameImpl, pid: PlayerId, name: string, zone: 'battlefield' | 'hand' | 'graveyard' | 'library' = 'battlefield') => { const o = createCardObject(game.g, c(name).id, pid, zone); o.sick = false; o.ctrlTs = 0; game.g.touch(); game.refreshPending(); return o.id as ObjectId; };
 const yes: Answer = (d) => d.kind === 'chooseOption' && d.options.some((o) => /^(yes|pay)$/i.test(o.id)) ? { kind: 'options', ids: [d.options.find((o) => /^(yes|pay)$/i.test(o.id))!.id] } : undefined;
-/** Attack `opp` with `ids` this turn and play on until my turn ends. */
 function attackWith(game: GameImpl, me: PlayerId, opp: PlayerId, ids: ObjectId[], answer?: Answer) {
   let done = false;
   playUntil(game, (gm) => gm.g.s.activePlayer !== me, (gm, pid) => { if (pid !== me || done) return []; done = true; return ids.map((a) => ({ attacker: a, target: { kind: 'player' as const, id: opp } })); }, answer);
@@ -146,7 +144,6 @@ describe('Ur-Dragon precon: attack triggers', () => {
     const t = put(game, me, "Tyrant's Familiar");
     const cmd = game.g.s.lists[me].command[0];
     void cmd;
-    // lieutenant needs your commander on the battlefield
     const k = game.g.s.lists[me].command.find((id) => game.g.s.objects[id]);
     if (k) { const o = game.g.s.objects[k]; game.g.s.lists[me].command = game.g.s.lists[me].command.filter((x) => x !== k); o.zone = 'battlefield'; o.controller = me; game.g.s.battlefield.push(k); game.g.touch(); }
     attackWith(game, me, opp, [t]);
@@ -340,7 +337,6 @@ describe('Ur-Dragon precon: other effects', () => {
     const { game, me, opp } = setup(['Sunscorch Regent'], []);
     put(game, opp, 'Lightning Bolt', 'hand'); addMana(game, opp, { R: 1 });
     const l0 = life(game, me);
-    // pass to the opponent's turn and let the bot cast it
     playUntil(game, (gm) => gm.g.s.turn >= 3);
     const r = game.g.s.objects[named(game, me, 'Sunscorch Regent')[0]];
     if (logHas(game, /P2 casts/)) expect((r.counters.P1P1 ?? 0)).toBeGreaterThanOrEqual(1);
@@ -378,7 +374,7 @@ describe('Ur-Dragon precon: other effects', () => {
     const { game, me, opp } = setup(['Scalelord Reckoner'], [], ['Sol Ring']);
     const sr = named(game, me, 'Scalelord Reckoner')[0];
     const bolt = put(game, opp, 'Lightning Bolt', 'hand');
-    // the opponent's Lightning Bolt on the stack, targeting the Dragon
+    // Lightning Bolt
     game.g.s.objects[bolt].zone = 'stack'; game.g.s.lists[opp].hand = game.g.s.lists[opp].hand.filter((x) => x !== bolt);
     const item = { id: bolt, kind: 'spell', sourceId: bolt, sourceName: 'Lightning Bolt', controller: opp, ability: { kind: 'SP', api: 'DealDamage', params: {}, raw: '' }, svars: {}, targets: { t: [{ kind: 'object', id: sr }] }, x: 0, modes: [], kicked: 0, isCopy: false, text: '' } as never;
     game.g.s.stack.push(item);
@@ -428,7 +424,6 @@ describe('Ur-Dragon precon: other effects', () => {
     const h = find(game, 'Territorial Hellkite', me);
     ready(game, h);
     const before = life(game, opp);
-    // the random opponent it chose must be attacked
     attackWith(game, me, opp, [h]);
     expect(logHas(game, /chooses/)).toBe(true);
     expect(life(game, opp)).toBeLessThan(before);

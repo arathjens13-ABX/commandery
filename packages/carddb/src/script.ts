@@ -1,4 +1,3 @@
-// Parsing of Forge card script files into the Commandery CardDef contract.
 import { addImplicitTargets } from '@commandery/shared';
 import type { CardFace, CardTypes, Color, Layout, ScriptAbility } from '@commandery/shared';
 
@@ -15,7 +14,6 @@ export function wubrgSort(cs: Iterable<Color>): Color[] {
 // Mana cost
 // ---------------------------------------------------------------------------
 
-/** Convert one Forge mana-cost token ("2", "G", "WU", "2R", "BP", "RWP", "X") to a Scryfall symbol like "{W/U}". */
 export function forgeTokenToSymbol(tok: string): string | null {
   const t = tok.trim().replace(/\//g, '');
   if (!t) return null;
@@ -31,7 +29,6 @@ export function forgeTokenToSymbol(tok: string): string | null {
   return null;
 }
 
-/** "2 G G" -> "{2}{G}{G}"; "no cost"/empty -> null. Unknown tokens are reported via warn and dropped. */
 export function normalizeManaCost(raw: string | undefined, warn?: Warn): string | null {
   if (raw === undefined) return null;
   const s = raw.trim();
@@ -50,7 +47,7 @@ export function symbolsOf(cost: string | null): string[] {
   return cost.match(/\{[^}]+\}/g) ?? [];
 }
 
-/** Mana value contribution of one symbol: X=0, {2/W}=2, phyrexian=1, hybrid=1, generic=n. */
+/** Mana value contribution of one symbol */
 export function symbolCmc(sym: string): number {
   const inner = sym.slice(1, -1);
   if (/^\d+$/.test(inner)) return parseInt(inner, 10);
@@ -65,7 +62,6 @@ export function costCmc(cost: string | null): number {
   return symbolsOf(cost).reduce((a, s) => a + symbolCmc(s), 0);
 }
 
-/** Colors implied by one symbol (hybrid: both; phyrexian: its colour; {2/W}: W; {C} {S} {X} {n}: none). */
 export function symbolColors(sym: string): Color[] {
   const inner = sym.slice(1, -1);
   const out: Color[] = [];
@@ -95,7 +91,6 @@ export const CARD_TYPES = new Set([
   'Planeswalker',
   'Sorcery',
   'Tribal',
-  // non-traditional (kept so subtypes are classified correctly)
   'Plane',
   'Phenomenon',
   'Scheme',
@@ -108,7 +103,6 @@ export const CARD_TYPES = new Set([
   'Emblem',
   'Token',
 ]);
-/** Card types that can never be in a Commander deck. */
 export const NON_TRADITIONAL = new Set([
   'Plane',
   'Phenomenon',
@@ -132,7 +126,6 @@ export function classifyTypes(typesLine: string): CardTypes {
   while (i < toks.length && SUPERTYPES.has(toks[i])) supertypes.push(toks[i++]);
   while (i < toks.length && CARD_TYPES.has(toks[i])) cardTypes.push(toks[i++]);
   const rest = toks.slice(i);
-  // anything remaining that is a super/card type appearing late (odd ordering) is still classified by name
   for (let j = 0; j < rest.length; j++) {
     const two = rest[j] + ' ' + (rest[j + 1] ?? '');
     if (MULTIWORD_SUBTYPES.includes(two)) {
@@ -152,9 +145,7 @@ export function buildTypeLine(t: CardTypes): string {
 // Script lines
 // ---------------------------------------------------------------------------
 
-/** Split "A$ x | B$ y" into pairs. A part without `Key$` is appended to the previous value. */
 export function parseParams(body: string): { head?: { key: string; value: string }; params: Record<string, string> } {
-  // a few scripts drop a space beside the bar ("Card.Self |Execute$")
   const parts = body.split(/ \| |\s?\|\s?(?=[A-Za-z0-9_]+\$ )/);
   const params: Record<string, string> = {};
   let head: { key: string; value: string } | undefined;
@@ -191,11 +182,10 @@ export function parseScriptLine(line: string, prefix: 'A' | 'T' | 'S' | 'R', war
     return null;
   }
   if (prefix === 'R') {
-    // Event$ is the first key; keep it in params as well
     const api = head.key === 'Event' ? head.value : (params.Event ?? '');
     return { kind: 'R', api, params: { [head.key]: head.value, ...params }, raw };
   }
-  // T / S: Mode$ is the first key
+  // T / S
   const api = head.key === 'Mode' ? head.value : (params.Mode ?? '');
   if (!api) warn?.(`${prefix}: line without Mode$: ${line.slice(0, 80)}`);
   return { kind: prefix, api, params: { [head.key]: head.value, ...params }, raw };
@@ -380,7 +370,7 @@ export function parseColorsLine(s: string | undefined): Color[] | null {
   return wubrgSort(out);
 }
 
-/** Oracle text: literal "\n" -> newline; planeswalker "[+1]:" -> "+1:". */
+/** Oracle text */
 export function cleanOracle(s: string): string {
   let t = s.replace(/\\n/g, '\n');
   t = t
@@ -415,7 +405,7 @@ export function buildFace(raw: RawFace, warn: Warn): CardFace {
     typeLine: buildTypeLine(types),
     oracle: cleanOracle(raw.oracle),
     keywords: raw.keywords,
-    // "AlternateCost$ R T" (Granite Shard: "{3}, {T} or {R}, {T}"): the same ability, offered a second time with the other cost
+    // Granite Shard
     abilities: sub(raw.a, 'A').flatMap((x) => (x.params.AlternateCost && x.params.Cost ? [x, { ...x, params: { ...x.params, Cost: x.params.AlternateCost } }] : [x])),
     triggers: sub(raw.t, 'T'),
     statics: sub(raw.s, 'S'),
@@ -454,7 +444,7 @@ export function stripReminder(oracle: string): string {
 export function faceIdentity(face: CardFace): Color[] {
   const set = new Set<Color>();
   for (const c of colorsFromSymbols(symbolsOf(face.manaCost))) set.add(c);
-  for (const c of face.colors) set.add(c); // indicator (or cost-derived; same thing)
+  for (const c of face.colors) set.add(c);
   for (const sym of symbolsOf(stripReminder(face.oracle))) for (const c of symbolColors(sym)) set.add(c);
   if (face.types.cardTypes.includes('Land')) {
     for (const st of face.types.subtypes) {

@@ -1,4 +1,3 @@
-// What a keyword's trigger does, in words, for the stack and the log: "Persist" alone doesn't say why the card came back.
 const SAYS: Record<string, string> = {
   Annihilator: 'when it attacks, defending player sacrifices permanents',
   'Battle cry': 'when it attacks, each other attacking creature gets +1/+0 until end of turn',
@@ -28,7 +27,6 @@ const SAYS: Record<string, string> = {
   Ward: 'when an opponent targets it, counter that spell or ability unless they pay its ward cost',
 };
 
-/** "Persist" -> "Persist: when it dies with no -1/-1 counters on it, ...". Any other text is returned as it is. */
 export function keywordTriggerText(text: string): string {
   const says = SAYS[text.trim()];
   return says ? `${text.trim()}: ${says}.` : text;

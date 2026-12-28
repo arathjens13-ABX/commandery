@@ -9,7 +9,7 @@ import type { Plugin } from 'vite';
 
 const dataDir = path.resolve(here, '../../data/generated');
 
-/** Dev convenience: serve /data/<file>.json straight from data/generated when it exists, else fall through to the proxy. */
+/** Dev convenience */
 function localData(): Plugin {
   const map: Record<string, string> = {
     'cards.client.json': 'cards.client.json',

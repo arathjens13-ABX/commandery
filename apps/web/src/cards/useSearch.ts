@@ -19,7 +19,6 @@ export function useCardDb(): { ready: boolean; count: number; source: string; er
   return st;
 }
 
-/** Debounced paged card search. `loadMore` appends the next page. */
 export function useCardSearch(query: Partial<SearchQuery>, pageSize = 60, enabled = true) {
   const [cards, setCards] = useState<ClientCard[]>([]);
   const [total, setTotal] = useState(0);

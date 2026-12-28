@@ -8,7 +8,6 @@ const HEX = Array.from({ length: 6 }, (_, i) => {
   return `${(12 + 10 * Math.cos(a)).toFixed(2)} ${(12 + 10 * Math.sin(a)).toFixed(2)}`;
 });
 
-/** A rank as a hexagon with one more part filled per rank, so it reads without its colour too. */
 export function RankBadge({ rank, size = 16, label }: { rank: RankId; size?: number; /** show the name beside it */ label?: boolean }) {
   const i = RANKS.findIndex((r) => r.id === rank);
   const name = RANKS[i]!.name;
@@ -26,7 +25,6 @@ export function RankBadge({ rank, size = 16, label }: { rank: RankId; size?: num
 
 export const playerPath = (name: string): string => `/player/${encodeURIComponent(name)}`;
 
-/** A player's name, linked to their page. Only for players with an account. */
 export function PlayerLink({ name }: { name: string }) {
   return (
     <Link className="player-link" to={playerPath(name)}>
@@ -35,10 +33,8 @@ export function PlayerLink({ name }: { name: string }) {
   );
 }
 
-/** Last day of a season, e.g. "March 31, 2027". Seasons turn over at midnight UTC. */
 export const seasonLastDay = (season: number): string => new Date(seasonEnd(season) - 1).toLocaleDateString(undefined, { dateStyle: 'long', timeZone: 'UTC' });
 
-/** What stands between a player and the next rank, or their first one. */
 export function rankNote(s: Standing): string {
   const rank = rankOf(s);
   if (rank) {
@@ -49,7 +45,6 @@ export function rankNote(s: Standing): string {
   return 'No rank yet this season: one rated game brings it back';
 }
 
-/** What a rated game did to your rank; null when nothing changed. */
 export function rankNews(c: RatingChange): string | null {
   const after = rankOf({ rating: c.after, games: c.games, seasonGames: c.seasonGames });
   if (!after) {
@@ -62,12 +57,11 @@ export function rankNews(c: RatingChange): string | null {
   return RANKS.indexOf(after) > RANKS.indexOf(before) ? `You moved up to ${after.name}.` : `You dropped to ${after.name}.`;
 }
 
-/** The rating beside the player's name at the top: Commander pods, else duels, else the first other format with one. All of them are in the tooltip. */
 export function RankLabel({ user }: { user: UserInfo }) {
   const { pod, duel } = user.ratings.commander ?? {};
   const others = (Object.keys(FORMATS) as FormatId[]).filter((f) => f !== 'commander').flatMap((f) => {
     const { pod: p, duel: d } = user.ratings[f] ?? {};
-    const both = FORMATS[f].maxPlayers > 2; // only then does the name have to say which
+    const both = FORMATS[f].maxPlayers > 2;
     return [{ name: `${FORMATS[f].name}${both ? ' pod' : ''} rating`, r: p }, { name: `${FORMATS[f].name}${both ? ' duel' : ''} rating`, r: d }];
   });
   const shown = pod ?? duel ?? others.find((o) => o.r)?.r;
@@ -82,7 +76,6 @@ export function RankLabel({ user }: { user: UserInfo }) {
   );
 }
 
-/** What guests at a rated table mean for the rating. */
 export function guestNote(table: Pick<TableSummary, 'players'>, myId?: string): string {
   const people = table.players.filter((p) => !p.bot);
   const rated = people.filter((p) => !p.guest).length;

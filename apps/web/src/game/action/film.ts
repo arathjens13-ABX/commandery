@@ -1,6 +1,3 @@
-// "Film camera": big fights cut to a film. Every shot has depth (a sharp subject over a soft background that moves at another
-// speed) and a camera that does something: it pushes in, whips round, is thrown back by a blow. The dead burn away like
-// film stuck in the projector.
 import type { CardView } from '@commandery/shared';
 import type { Fight, FightResult, Strike } from '../scenes';
 import { bare } from '../stackGroups';
@@ -11,7 +8,6 @@ import { nameOf, names, type Look, type Stage } from './set';
 import { EASE, type Pt } from './show';
 import { did, doing, outcome, them } from './words';
 
-/** Blockers up to this many get a shot of their own; more stand together in one wide shot. */
 const CLOSE_UPS = 3;
 const ROW = (s: Stage) => (s.phone ? 6 : 10);
 
@@ -23,7 +19,6 @@ const subtitle = (s: Stage, text: string) => {
   s.parts.sub = s.put('film-sub', {}, text);
 };
 
-/** The camera on the move. The subject moves a little more than what is behind it. */
 function dolly(s: Stage, shot: Shot, { scale = [1.08, 1.02], x = [0, 0], y = [0, 0], roll = [0, 0], ms = 2600, easing = 'linear' }: Camera): Promise<void> {
   const at = (i: 0 | 1, deep: number): Keyframe => ({ transform: `translate(${x[i] * deep}%, ${y[i] * deep}%) rotate(${roll[i]}deg) scale(${1 + (scale[i] - 1) * deep})` });
   const go = (el: HTMLElement, deep: number) => s.show.play(el, [at(0, deep), at(1, deep)], ms, { easing, fill: 'forwards' });
@@ -39,7 +34,6 @@ function shoot(s: Stage, scene: HTMLElement, o: CardView | undefined, cam: Camer
   void dolly(s, shot, cam);
   return shot;
 }
-/** The next scene. The one before it is cut away at once, or thrown out of the frame by a whip of the camera. */
 function cut(s: Stage, whip: -1 | 0 | 1 = 0): HTMLElement {
   const old = s.parts.scene;
   const scene = s.put('film-scene');
@@ -58,7 +52,6 @@ const lens = (s: Stage, el: Element, by: CardView | undefined, power: number, fr
   return kinBlow(s.show, s.d.fx, by, { x: r.left + r.width * (from ? 0.62 : 0.38), y: r.bottom }, to, { power, clip });
 };
 
-/** A shot of its subject taking a blow: the camera is thrown back and time nearly stops. */
 async function struck(s: Stage, shot: Shot, n: number, by: CardView | undefined, from: number, hard: number, at: Pt = s.at(shot.el, 0.5, 0.48)): Promise<void> {
   await lens(s, shot.el, by, 1.3, from);
   if (!s.show.over) {
@@ -70,7 +63,6 @@ async function struck(s: Stage, shot: Shot, n: number, by: CardView | undefined,
   await s.show.freeze(110 + hard * 60);
 }
 
-/** Smooth noise from 0 to 1, the same everywhere the picture is burning from the inside out. */
 function noise(w: number, h: number): Float32Array {
   const out = new Float32Array(w * h);
   for (const [cell, weight] of [[46, 0.5], [19, 0.28], [8, 0.14], [3, 0.08]] as const) {
@@ -86,7 +78,7 @@ function noise(w: number, h: number): Float32Array {
   }
   return out;
 }
-/** The picture catches fire and burns away: ragged holes grow, each with a glowing edge. Drawn small and scaled up. */
+/** The picture catches fire and burns away */
 async function burn(s: Stage, el: HTMLElement, ms: number): Promise<void> {
   const r = el.getBoundingClientRect();
   const w = Math.max(60, Math.min(420, Math.round(r.width / 3)));
@@ -106,7 +98,6 @@ async function burn(s: Stage, el: HTMLElement, ms: number): Promise<void> {
       if (!c.isConnected) return;
       const t = 0.1 + Number(getComputedStyle(c).getPropertyValue('--burn')) * 0.95;
       for (let i = 0; i < n.length; i++) {
-        // how far the fire still is from this spot
         const d = n[i]! - t;
         const [red, green, blue, a] = d < 0 ? [5, 5, 7, 255] : d < 0.014 ? [255, 226, 140, 255] : d < 0.04 ? [255, 110, 32, 235] : d < 0.16 ? [30, 8, 0, 230 * (1 - (d - 0.04) / 0.12)] : [0, 0, 0, 0];
         img.data.set([red!, green!, blue!, a!], i * 4);
@@ -119,7 +110,6 @@ async function burn(s: Stage, el: HTMLElement, ms: number): Promise<void> {
   await done;
   el.style.visibility = 'hidden';
 }
-/** Light swallows the picture, then fades. */
 async function bleach(s: Stage, el: HTMLElement, ms: number): Promise<void> {
   const r = el.getBoundingClientRect();
   if (!s.show.over) s.d.fx.motes({ x: r.left, y: r.top, w: r.width, h: r.height }, PALETTE.W, ms);
@@ -128,7 +118,6 @@ async function bleach(s: Stage, el: HTMLElement, ms: number): Promise<void> {
   await s.show.play(el, [{ opacity: 1 }, { opacity: 0 }], ms * 0.45, { easing: 'ease-out', fill: 'forwards' });
 }
 
-/** Attacker on one side of a slanted cut, its blockers on the other, both pushing in. It stays up until something happens. */
 function faceOff(s: Stage, f: { attacker: CardView; blockers: CardView[] }): { a: Shot; bs: Shot[] } {
   const scene = cut(s);
   const n = Math.min(CLOSE_UPS, f.blockers.length);
@@ -142,7 +131,6 @@ function faceOff(s: Stage, f: { attacker: CardView; blockers: CardView[] }): { a
   void s.show.play(r, [{ transform: s.phone ? from! : to! }, { transform: 'none' }], 240);
   return { a, bs };
 }
-/** A whole crowd in one wide shot, with the camera travelling along it. */
 function crowd(s: Stage, scene: HTMLElement, os: CardView[]): Shot[] {
   const line = s.put('film-line', {}, '', scene);
   const n = Math.min(ROW(s), os.length);
@@ -162,7 +150,7 @@ async function charge(s: Stage, o: CardView, whip: -1 | 0 | 1 = 0): Promise<void
 
 const took = (f: FightResult, o: CardView) => f.took[o.id] ?? 0;
 
-/** One frame of the split screen: a fight of its own, attacker below, blockers above. */
+/** One frame of the split screen */
 function pane(s: Stage, scene: HTMLElement, f: Fight, i: number, n: number): { el: HTMLElement; a: Shot; bs: Shot[] } {
   const cols = s.phone ? Math.min(2, n) : n > 3 ? Math.ceil(n / 2) : n;
   const rows = Math.ceil(n / cols);
@@ -196,7 +184,6 @@ export const film: Look = {
     }
     if (!results) return;
     const by = panes.by;
-    // the blows land one frame after the other, then everyone who died burns at the same time
     await Promise.all(results.map(async (f, i) => {
       const p = by.get(f.attacker.id);
       if (!p) return;
@@ -228,7 +215,6 @@ export const film: Look = {
     await s.show.wait(dead.length ? 450 : 600);
   },
   async block(s, f, fast) {
-    // a slow push in on the attacker, then a whip round to whoever stands in its way
     shoot(s, cut(s), f.attacker, { scale: [1.02, 1.2], ms: fast ? 700 : 1100, easing: 'cubic-bezier(.3,0,.4,1)' });
     s.d.fx.motes(s.d.frame(), PALETTE[elementOf(f.attacker)], fast ? 500 : 1200);
     subtitle(s, `${nameOf(f.attacker)} attacks${f.attacker.power === undefined ? '' : ` with ${f.attacker.power} power`}.`);
@@ -265,7 +251,6 @@ export const film: Look = {
       }
       await s.show.wait(420);
     } else for (const [i, o] of hit.entries()) {
-      // straight at the lens, and on the cut it lands on the blocker
       await charge(s, f.attacker, i ? -1 : 0);
       const b = shoot(s, cut(s), o, { scale: [1.5, 1.08], roll: [2.5, 0], ms: 900, easing: EASE.out });
       subtitle(s, `${took(f, o)} damage to ${nameOf(o)}.`);
@@ -290,12 +275,10 @@ export const film: Look = {
       else faceOff(s, f);
       return s.show.wait(850);
     }
-    // one last look at the fallen, side by side
     const scene = cut(s);
     const shots = dead.length > CLOSE_UPS ? crowd(s, scene, dead) : dead.map((o, i, l) => shoot(s, scene, o, { scale: [1.1, 1.02], ms: 1700 }, { left: `${(100 / l.length) * i}%`, width: `${100 / l.length}%` }));
     await s.show.wait(240);
     await Promise.all(shots.map(async (x, i) => { await s.show.wait(i * Math.min(140, 500 / shots.length)); await burn(s, x.el, 950); }));
-    // whoever is left walks out of the smoke
     if (f.dead.includes(f.attacker.id)) return s.show.wait(150);
     subtitle(s, `${nameOf(f.attacker)} survives.`);
     shoot(s, cut(s), f.attacker, { scale: [1, 1.08], ms: 1100 });
@@ -303,7 +286,7 @@ export const film: Look = {
     await s.show.wait(620);
   },
 
-  /** Unblocked and hard: the last thing the player sees. */
+  /** Unblocked and hard */
   async strike(s, x: Strike) {
     const view = s.d.view;
     const face = Object.values(view.objects).find((o) => o.isCommander && o.owner === x.player);
@@ -354,7 +337,6 @@ export const film: Look = {
   },
 
   async step(s, b) {
-    // each trigger of a chain is a cut of its own, whipped to from the other side every time
     const way = b.step.done % 2 ? 1 : -1;
     const x = shoot(s, cut(s, s.parts.scene ? way : 0), b.step.card, { scale: [1.2, 1.04], x: [way * 4, 0], ms: 1300, easing: EASE.out });
     subtitle(s, `${b.step.name}. ${did(b)}.`);

@@ -1,7 +1,6 @@
-// Mana cost parsing helpers (symbols are rendered with CSS, never images).
 export interface ParsedSymbol {
-  raw: string; // "{W/U}"
-  inner: string; // "W/U"
+  raw: string;
+  inner: string;
   kind: 'color' | 'generic' | 'colorless' | 'snow' | 'x' | 'hybrid' | 'phyrexian' | 'twobrid' | 'other';
   colors: string[]; // WUBRG letters involved
   value?: number;
@@ -24,7 +23,6 @@ export function parseSymbol(inner: string): ParsedSymbol {
   return { raw, inner: up, kind: 'other', colors: [] };
 }
 
-/** "{2}{G}{W/U}" -> symbols. Non-symbol text is dropped. */
 export function parseManaCost(cost: string | null | undefined): ParsedSymbol[] {
   if (!cost) return [];
   const out: ParsedSymbol[] = [];
@@ -34,7 +32,6 @@ export function parseManaCost(cost: string | null | undefined): ParsedSymbol[] {
   return out;
 }
 
-// {G}, {10}, {W/U}, {2/R}, {G/U/P}, {T}... Anything else in braces is ordinary text (a player may type it, a script may leave it behind).
 const KNOWN_SYMBOL = /^(?:\d+|[WUBRGCSXYZTQEPH]|TK|CHAOS|(?:[WUBRGC]|\d+)\/[WUBRGC]|[WUBRG](?:\/[WUBRG])?\/P)$/i;
 
 const SYMBOL_WORD: Record<string, string> = {
@@ -43,7 +40,6 @@ const SYMBOL_WORD: Record<string, string> = {
 };
 const COLOR_WORD: Record<string, string> = { W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green', C: 'colorless' };
 
-/** One symbol in words, for tooltips and screen readers: "green mana", "white or blue mana", "tap". */
 export function symbolName(s: ParsedSymbol): string {
   if (s.kind === 'generic' || s.kind === 'x') return `${s.inner} mana`;
   const parts = s.inner.split('/');
@@ -52,7 +48,6 @@ export function symbolName(s: ParsedSymbol): string {
   return SYMBOL_WORD[s.inner] ?? s.inner;
 }
 
-/** Text with its symbols in words, for places that can only hold plain text (tooltips): "Add {G}{G}" -> "Add 2 green mana". */
 export function symbolWords(text: string): string {
   const out: { word: string; n: number; sym: boolean }[] = [];
   for (const seg of splitSymbols(text)) {
@@ -64,7 +59,6 @@ export function symbolWords(text: string): string {
   return out.map((x, i) => (x.sym && out[i - 1]?.sym ? ', ' : '') + (x.n > 1 ? (/^\d/.test(x.word) ? Array(x.n).fill(x.word).join(', ') : `${x.n} ${x.word}`) : x.word)).join('');
 }
 
-/** Split text with embedded symbols into text / symbol segments. */
 export function splitSymbols(text: string): ({ text: string } | { sym: ParsedSymbol })[] {
   const out: ({ text: string } | { sym: ParsedSymbol })[] = [];
   const re = /\{([^}]+)\}/g;
@@ -80,7 +74,6 @@ export function splitSymbols(text: string): ({ text: string } | { sym: ParsedSym
   return out;
 }
 
-/** Total mana value of a cost string (X counts 0). */
 export function costValue(cost: string | null | undefined): number {
   let n = 0;
   for (const s of parseManaCost(cost)) {

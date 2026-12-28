@@ -23,7 +23,6 @@ describe('morph / megamorph', () => {
     advanceTo(g, 'main1');
     choose(g, (a) => a.type === 'cast' && a.alt === 'facedown', 'cast face down');
     respond(g, { kind: 'payMana', auto: true });
-    // on the stack: the opponent sees nothing
     const danceId = g.g.s.stack[0].id;
     const ov = g.view(opp);
     expect(ov.objects[danceId].cardId).toBeUndefined();
@@ -40,8 +39,7 @@ describe('morph / megamorph', () => {
     expect(JSON.stringify(ov2)).not.toMatch(/Stratus Dancer|Megamorph|Djinn/);
     expect(JSON.stringify(g.log(opp))).not.toMatch(/Stratus Dancer/);
     expect(JSON.stringify(g.log(null))).not.toMatch(/Stratus Dancer/);
-    // opponent bolts something (me): bolt my face-down creature, I flip it in response
-    pass(g); // me passes with empty stack -> opponent gets priority? (moves to next step)
+    pass(g);
   });
 
   it('turn face up is a special action that pays the megamorph cost, adds a +1/+1 counter and fires TurnFaceUp', () => {
@@ -56,7 +54,6 @@ describe('morph / megamorph', () => {
     castSpell(g, 'Lightning Bolt', { player: opp });
     expect(g.g.s.stack.length).toBe(1);
     const bolt = g.g.s.stack[0].id;
-    // face-down creature 2/2: special action offered (cost {1}{U})
     const act = actions(g).find((a) => a.type === 'special' && a.special === 'turnFaceUp');
     expect(act).toBeTruthy();
     choose(g, (a) => a.type === 'special', 'turn face up');
@@ -64,7 +61,7 @@ describe('morph / megamorph', () => {
     const now = g.g.s.objects[id];
     expect(now.faceDown).toBe(false);
     expect(now.counters['P1P1']).toBe(1);
-    // TurnFaceUp trigger: counter target instant or sorcery spell
+    // TurnFaceUp trigger
     resolveStack(g, (p) => (p.decision.kind === 'chooseTargets' ? (targetObj(g, bolt), undefined) : undefined));
     expect(namesIn(g, 'graveyard', me)).toContain('Lightning Bolt');
     expect(life(g, opp)).toBe(40);

@@ -1,5 +1,3 @@
-// Card art comes from another company's site (Scryfall). A work VPN, an ad blocker or an outage can block its lookups, its pictures or
-// both, and can refuse them or leave them hanging. Whatever happens, the site has to stay readable and playable.
 import { expect, test, type Page, type Route } from './base';
 import { decision } from './helpers';
 
@@ -20,7 +18,6 @@ const lookup = (artist: string) => (r: Route) => {
   return r.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify({ data }) });
 };
 
-/** Pictures on screen that did not load: what a player sees as a torn or empty card. */
 const torn = (page: Page) => page.locator('img').evaluateAll((els) => (els as HTMLImageElement[]).filter((e) => e.complete && !e.naturalWidth && e.getClientRects().length).length);
 
 async function siteWorksWithoutArt(page: Page): Promise<void> {
@@ -49,7 +46,6 @@ test('Scryfall never answers', async ({ page }) => {
   await siteWorksWithoutArt(page);
 });
 
-/** Card data that does not say where the pictures are, as for a card newer than our list of them. */
 const withoutPictures = (page: Page) => page.route('**/data/cards.client.json', async (r) => {
   const all = (await (await r.fetch()).json()) as { image?: { pic?: object } }[];
   return r.fulfill({ json: all.map((c) => ({ ...c, image: c.image && { ...c.image, pic: undefined } })) });
@@ -87,7 +83,7 @@ test('pictures that never arrive become text, and come back once the network let
   await page.locator('.image-notice').getByRole('button', { name: 'Retry' }).click();
   await expect(page.locator('.card-img img').first()).toBeVisible();
   await expect(page.locator('.image-notice')).toHaveCount(0);
-  await page.waitForTimeout(9_000); // longer than it waits for the first picture
+  await page.waitForTimeout(9_000);
   await expect(page.locator('.card-text')).toHaveCount(0);
 });
 
@@ -128,7 +124,6 @@ test('art saved by an earlier visit still shows when lookups are blocked', async
   await page.goto('/');
   await expect(page.locator('.dh-art img')).toBeVisible();
   await page.waitForTimeout(2500); // saved to the browser a moment later
-  // make it look like art saved before the credit line existed: the site looks those up again
   await page.evaluate(
     () =>
       new Promise<void>((done, fail) => {
@@ -154,7 +149,7 @@ test('art saved by an earlier visit still shows when lookups are blocked', async
   await page.reload();
   await asked;
   await expect(page.locator('.dh-art img')).toBeVisible();
-  await page.waitForTimeout(16_000); // and stays after the site gives up on the lookup
+  await page.waitForTimeout(16_000);
   await expect(page.locator('.dh-art img')).toBeVisible();
 });
 
@@ -166,7 +161,6 @@ test('a card list download that is cut off is tried again, and never swapped for
   await expect(page.getByText(/^\d{2},\d{3} cards/)).toBeVisible({ timeout: 30_000 });
   expect(asked).toBe(2);
 
-  // never comes through: says so, and the next search after the connection is back works without a reload
   let down = true;
   const fresh = await browser.newContext();
   const other = await fresh.newPage();

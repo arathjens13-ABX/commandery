@@ -508,7 +508,6 @@ const MOVES: Record<Way, Move> = {
   },
 };
 
-/** Resolves when the blow lands. */
 export async function attackWith(show: Show, fx: Fx, way: Way, b: Blow): Promise<void> {
   const c = PALETTE[b.kind];
   const size = b.size ?? Math.max(90, Math.min(460, Math.sqrt(b.to.w * Math.max(b.to.h, b.clip.h * 0.4)) * 0.95));
@@ -533,7 +532,6 @@ export const joined = (all: Box[]): Box => {
   const [x, y] = [Math.min(...all.map((b) => b.x)), Math.min(...all.map((b) => b.y))];
   return { x, y, w: Math.max(...all.map((b) => b.x + b.w)) - x, h: Math.max(...all.map((b) => b.y + b.h)) - y };
 };
-/** `clip`: the picture the blow has to stay inside. Resolves when it lands. */
 export function kinBlow(show: Show, fx: Fx, o: CardView | undefined, from: Pt, to: Box, { power = 1.2, clip, size, landAt }: { power?: number; clip?: Box; size?: number; landAt?: number } = {}): Promise<void> {
   const way = wayOf(o);
   const m = mid(to);

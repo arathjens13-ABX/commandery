@@ -1,10 +1,8 @@
-// "Why did this trigger twice?" (AGR, Dec 25): every trigger notes the card that set it off, and an additional trigger notes the card that made it.
 import { describe, expect, it } from 'vitest';
 import { Play, type Board } from './play.js';
 import { buildView } from '../src/view.js';
 
 const HARMONIC = 'Panharmonicon', YARROK = 'Yarok, the Desecrated', VISIONARY = 'Elvish Visionary';
-/** "set off by / made additional by" for each trigger of `card`, in the order they went on the stack. */
 function whys(p: Play, card: string): string[] {
   const s = p.game.g.s;
   return s.log.filter((e) => / triggers: /.test(e.text) && e.refs?.[e.text.slice(2, e.text.indexOf(']]'))]?.name === card).map((e) => {
@@ -40,7 +38,6 @@ describe('why a trigger happened more than once', () => {
     g.s.stack.push({ ...base, id: 'a1', by: trig.by, extraFrom: trig.extraFrom } as never);
     const it1 = buildView(g, p.opp, null).stack.at(-1)!;
     expect([it1.by?.name, it1.extraFrom]).toEqual([VISIONARY, HARMONIC]);
-    // a doubler turned face down keeps its secret
     g.s.objects[trig.extraFrom!.slice(2, -2)]!.faceDown = true;
     expect(buildView(g, p.opp, null).stack.at(-1)!.extraFrom).toBe('a face-down card');
   });

@@ -1,4 +1,4 @@
-// Running an ability chain: conditions, optional / unless-cost, effect handler dispatch, SubAbility links, manual fallback.
+// Running an ability chain
 import { addCounters } from './ops.js';
 import type { ScriptAbility, PlayerId } from '@commandery/shared';
 import { restoreSnapshot, type G } from './core.js';
@@ -24,7 +24,6 @@ export function ctxFromItem(g: G, item: StackItem): Ctx {
   };
 }
 
-/** Context for evaluating targets/choices before the item exists (casting, trigger put on stack). */
 export function ctxFor(g: G, opts: { controller: PlayerId; source?: GameObject; sourceName?: string; svars: Record<string, string>; x?: number; event?: GameEvent; trigger?: ScriptAbility; remembered?: string[]; item?: StackItem }): Ctx {
   const lki = opts.source ? undefined : undefined;
   return {
@@ -40,7 +39,6 @@ export function describe(ctx: Ctx, ab: ScriptAbility): string {
   return cleanText(d, { name: ctx.sourceName, base: ab.params.SpellDescription });
 }
 
-/** Resolve a whole ability chain starting at `ab`. */
 export function* runChain(ctx: Ctx, ab: ScriptAbility, key = '', inherited?: import('@commandery/shared').TargetRef[]): Gen<void> {
   let cur: ScriptAbility | undefined = ab;
   let curKey = key;
@@ -51,18 +49,16 @@ export function* runChain(ctx: Ctx, ab: ScriptAbility, key = '', inherited?: imp
     const own = ctx.allTargets[curKey];
     ctx.parentTargets = inh;
     ctx.targets = cur.params.ValidTgts !== undefined ? own ?? [] : inh;
-    // RememberTargets$ True (Arcane Denial "its controller may draw ..."): remember what it targets before it resolves
+    // Arcane Denial
     if (cur.params.ForgetOtherTargets === 'True') ctx.remembered.length = 0;
     if (cur.params.RememberTargets === 'True') for (const t of ctx.targets) { const k = t.kind === 'player' ? 'p:' + t.id : t.id; if (!ctx.remembered.includes(k)) ctx.remembered.push(k); }
-    // ImprintCards$ (effect.ts reads its own): what the line names is imprinted on the source
     if (cur.params.ImprintCards && cur.api !== 'Effect') for (const n of cur.params.ImprintCards.split(',')) for (const o of resolveDefined(ctx, n.trim()).objects) {
       if (!ctx.imprinted.includes(o.id)) ctx.imprinted.push(o.id);
       if (ctx.source && ctx.imprinted !== ctx.source.imprinted && !ctx.source.imprinted.includes(o.id)) ctx.source.imprinted.push(o.id);
     }
     yield* runOne(ctx, cur);
     if (ctx.scratch.__abortChain) { delete ctx.scratch.__abortChain; break; }
-    // A run of TargetOnly abilities (Decimate, Fumarole, Volcanic Offering...) only collects targets: "Defined$ Targeted" after it means
-    // every target in the run, not just the last one's.
+    // Decimate, Fumarole, Volcanic Offering
     if (cur.api === 'TargetOnly' && prevTargetOnly) inh = [...inh, ...ctx.targets.filter((t) => !inh.some((x) => x.kind === t.kind && x.id === t.id))];
     else inh = ctx.targets;
     prevTargetOnly = cur.api === 'TargetOnly';
@@ -77,7 +73,6 @@ function* runOne(ctx: Ctx, ab: ScriptAbility): Gen<void> {
   try {
     yield* runOneInner(ctx, ab);
   } catch (e) {
-    // anything the interpreter cannot evaluate (conditions, optional/unless checks) falls back to the manual table tools
     if (e instanceof UnsupportedValue || e instanceof UnsupportedDefined || e instanceof EngineUnsupported) yield* manualFallback(ctx, ab, e.message);
     else {
       ctx.g.log(`Engine error while resolving ${ctx.sourceName} (${ab.api}): ${(e as Error).message}`, { kind: 'system' });
@@ -89,33 +84,26 @@ function* runOne(ctx: Ctx, ab: ScriptAbility): Gen<void> {
 const EACH_PLAYER = /^(Player|Opponent)(\.[\w.+]+)?$|^Remembered$/;
 const EACH_MAY = new Set(['Discard', 'Draw', 'Sacrifice', 'Scry', 'Investigate', 'Dig', 'DigMultiple', 'ChooseCard', 'ChangeZone']);
 
-/** Whether a bot should answer no to its own "you may". */
 function botWouldSkip(ctx: Ctx, ab: ScriptAbility, player: PlayerId): boolean {
   if (ab.api === 'Sacrifice') return true;
   if (ab.api !== 'Discard' || ab.params.AnyNumber === 'True') return false;
   const hand = ctx.g.inZone('hand', player).length;
   if (ab.params.Mode === 'Hand') {
-    // "discard their hand and draw N": worth it with fewer cards than it draws
     const next = ab.params.SubAbility ? subAbility(ctx.svars, ab)?.ab : undefined;
     const draws = next?.api === 'Draw' ? Number(next.params.NumCards) || 5 : 0;
     return hand >= draws;
   }
-  // "discard a card, or lose life": only worth it when the life matters
   return ctx.g.player(player).life > 8;
 }
 
 function* runOneInner(ctx: Ctx, ab: ScriptAbility): Gen<void> {
   const g = ctx.g;
   let p = ab.params;
-  // ability-level condition (Condition* params)
-  // "you may pay {1} up to three times" (Hawkeye): the number is chosen as the cost is paid, before anything that reads it
   const times = /^Mana<(\w+)\\(\w+)>$/.exec(p.Cost ?? '');
-  // AddPhase reads its own turn and phase conditions, and says why it added nothing
   const cond = ab.api === 'AddPhase' ? { ...p, ConditionPhases: '', ConditionPlayerTurn: undefined as unknown as string } : p;
   if (!times && hasConditionParams(p) && !conditionOk(ctx, cond, 'Condition')) return;
   if (p.ConditionDefined || p.ConditionPresent) { /* handled in conditionOk */ }
-  // "At the beginning of your upkeep, you may pay {4}. If you do, untap this artifact" (Mana Vault): nothing to ask when it is
-  // untapped as this resolves. Only for plain mana: a sacrifice or discard cost can be worth paying for its own sake.
+  // Mana Vault
   const price = ab.kind === 'AB' ? p.Cost : p.UnlessSwitched === 'True' ? p.UnlessCost : undefined;
   if (ctx.trigger && ab.api === 'Untap' && price && /^[\dWUBRGC ]+$/.test(price) && !p.SubAbility && p.ValidTgts === undefined) {
     const what = resolveDefined(ctx, p.Defined ?? 'Self').objects.map((o) => g.obj(o.id));
@@ -129,7 +117,7 @@ function* runOneInner(ctx: Ctx, ab: ScriptAbility): Gen<void> {
     yield* manualFallback(ctx, ab, `Unsupported effect ${ab.api}`);
     return;
   }
-  // "Each player may ..." / "any opponent may ...": every one of those players answers for themselves (Snort, Desecration Demon)
+  // Snort, Desecration Demon
   const eachKey = p.Optional === 'True' && !p.OptionalDecider && EACH_MAY.has(ab.api) ? (['Defined', 'DefinedPlayer'] as const).find((k) => EACH_PLAYER.test(p[k] ?? '') && (k === 'DefinedPlayer' || p[k] !== 'Remembered')) : undefined;
   if (eachKey) {
     const yes: PlayerId[] = [];
@@ -141,19 +129,15 @@ function* runOneInner(ctx: Ctx, ab: ScriptAbility): Gen<void> {
       if (resp.kind === 'options' && resp.ids[0] === 'yes') yes.push(d);
       else g.log(`${g.pn(d)} declines (${ctx.sourceName}).`, { kind: 'game', player: d });
     }
-    // nobody: the rest of the card still resolves ("each opponent who doesn't loses 1 life")
     if (!yes.length) return;
     ab = { ...ab, params: { ...p, [eachKey]: `PlayerUIDs:${yes.join(';')}` } };
     p = ab.params;
   }
-  // Optional ("you may")
-  // OptionalDecider$ True on Draw: each drawing player decides for themselves (Kwain, Itinerant Meddler); the Draw effect asks
-  // "they may cast that card": the Play effect puts that question to whoever casts (Transforming Flourish, the destroyed permanent's controller)
+  // Kwain, Itinerant Meddler, Transforming Flourish
   if (!eachKey && ((p.OptionalDecider && !(p.OptionalDecider === 'True' && ab.api === 'Draw')) || (p.Optional === 'True' && ab.api !== 'Play'))) {
-    // "target opponent may draw a card" (Phelddagrif): the one targeted decides, not every opponent
+    // Phelddagrif
     const aimed = p.OptionalDecider === 'Opponent' && /^(Player|Opponent)\b/.test(p.ValidTgts ?? '');
     const deciders = aimed ? ctx.targets.flatMap((t) => (t.kind === 'player' ? [t.id as PlayerId] : [])) : p.OptionalDecider ? resolveDefinedPlayers(ctx, p.OptionalDecider) : [ctx.controller];
-    // an effect without words of its own is asked about in the words of its trigger
     const said = ctx.item?.kind === 'triggered' && ctx.item.ability === ab ? ctx.item.text.replace(/[.\s]+$/, '') : '';
     for (const d of deciders) {
       const prompt = describe(ctx, ab) || `${ctx.sourceName}: ${said || 'do you want to do this'}?`;
@@ -161,11 +145,9 @@ function* runOneInner(ctx: Ctx, ab: ScriptAbility): Gen<void> {
       if (!(resp.kind === 'options' && resp.ids[0] === 'yes')) return;
     }
   }
-  // "AB$ ... | Cost$ ..." inside a triggered / delayed / sub-ability chain: "you may pay [cost]. If you do, ..." (the root of an
-  // activated ability has already had its cost paid at activation time, and spells pay at cast time).
   const repeated = /^Mana<(.+)\\NumTimes>$/.exec(p.Cost ?? '');
   if (ab.kind === 'AB' && repeated && ctx.item && ctx.item.kind === 'triggered') {
-    // "you may pay {1}{U} any number of times" (the Adversaries, Tranquil Frillback)
+    // Tranquil Frillback
     const times = yield* offerRepeatedCost(ctx, repeated[1], p.AnnounceMax ? Number(p.AnnounceMax) : 99);
     if (!times) { ctx.scratch.__abortChain = true; return; }
     ctx.svars = { ...ctx.svars, [p.Announce ?? 'NumTimes']: String(times) };
@@ -178,22 +160,20 @@ function* runOneInner(ctx: Ctx, ab: ScriptAbility): Gen<void> {
     } else paid = /^(?=.*\bX\b)([WUBRGX]|\d+)( ([WUBRGX]|\d+))*$/.test(p.Cost.trim()) && /^Count\$xPaid$/.test(ctx.svars.X ?? 'Count$xPaid')
       ? yield* offerAnyAmount(ctx, p.Cost.trim(), xColor(p.XColor), p.XMax ? evalNum(ctx, p.XMax) : 200)
       : yield* offerUnlessCost(ctx, ctx.controller, p.Cost, true, true);
-    if (!paid) { ctx.scratch.__abortChain = true; return; } // "you may pay X. If you do, ...": the sub-abilities are part of "if you do"
+    if (!paid) { ctx.scratch.__abortChain = true; return; }
 
   }
   // UnlessCost
   if (p.UnlessCost) {
-    // Forge's default payer is the targeted object's controller: "counter target spell unless its controller pays {3}"
     const payers = resolveDefinedPlayers(ctx, p.UnlessPayer ?? (ab.api === 'Counter' && ctx.targets.length ? 'TargetedController' : 'You'));
     const switched = p.UnlessSwitched === 'True';
-    // switched: "If [payer] pays [cost], [effect]", and one payment from any of them is enough (Temporal Extortion)
-    // "unless you pay {G} for each wind counter on it" (Cyclone)
+    // Temporal Extortion, Cyclone
     const cost = p.UnlessColor ? Array(Math.max(0, evalNum(ctx, p.UnlessCost))).fill(p.UnlessColor).join(' ') || '0' : p.UnlessCost;
     let paid = false;
     for (const payer of payers) if ((paid = yield* offerUnlessCost(ctx, payer, cost, switched, switched))) break;
-    // UnlessResolveSubs$: "if they pay, ..." / "if they don't, ..." sub-abilities; without it the chain goes on either way
+    // UnlessResolveSubs$
     if (p.UnlessResolveSubs && (p.UnlessResolveSubs === 'WhenPaid') !== paid) ctx.scratch.__abortChain = true;
-    if (paid !== switched) return; // "unless" paid: the effect doesn't happen
+    if (paid !== switched) return;
   }
   try {
     yield* h.resolve(ctx, ab);
@@ -220,7 +200,6 @@ export function resolveDefinedPlayers(ctx: Ctx, def: string): PlayerId[] {
   return [...new Set(out)].filter((x) => ctx.g.s.players.some((pl) => pl.id === x && pl.status === 'playing'));
 }
 
-/** Pay a mana cost any number of times (up to `max`): asks how many, limited to what can be paid. Returns the number paid. */
 function* offerRepeatedCost(ctx: Ctx, cost: string, max: number): Gen<number> {
   const g = ctx.g;
   const pc = parseCosts(cost);
@@ -242,7 +221,7 @@ function* offerRepeatedCost(ctx: Ctx, cost: string, max: number): Gen<number> {
   return n;
 }
 
-/** "You may pay any amount of {R}. When you do, ..." (Leyline Tyrant): X is chosen as the ability resolves. */
+/** Leyline Tyrant */
 function* offerAnyAmount(ctx: Ctx, cost: string, color: ReturnType<typeof xColor>, cap = 200): Gen<boolean> {
   const g = ctx.g;
   const pc = parseCosts(cost);
@@ -263,8 +242,6 @@ function* offerAnyAmount(ctx: Ctx, cost: string, color: ReturnType<typeof xColor
   return true;
 }
 
-/** "...unless [player] pays X": returns true if the payer paid. */
-/** "you may pay {1}{B}", or for a cost that is an action, the action in words ("you may sacrifice a creature"). */
 function plainCost(cost: string, willing: boolean, name: string): string {
   const parts = cost.match(/[A-Za-z]+<[^>]*>|[^\s<]+/g) ?? [];
   if (!parts.some((t) => /^(Sac|Discard)</.test(t)) || !parts.every((t) => !t.includes('<') || /^(Sac|Discard|PayLife)</.test(t))) return `${willing ? 'you may pay' : 'pay'} ${cost.replace(/ /g, '')}`;
@@ -276,19 +253,18 @@ function plainCost(cost: string, willing: boolean, name: string): string {
 export function* offerUnlessCost(ctx: Ctx, payer: PlayerId, costStr: string, willing = false, quiet = false): Gen<boolean> {
   const g = ctx.g;
   let cs = costStr;
-  // "Cost$ Mandatory Sac<1/CARDNAME>": a cost that must be paid if possible ("sacrifice it. If you do, ...")
   let mandatory = false;
   if (/^Mandatory\s+/.test(cs)) { mandatory = true; cs = cs.replace(/^Mandatory\s+/, ''); }
-  // "unless you pay its mana cost" (Pendrell Flux, Tariff): DefinedCost_<Self|ChosenCard|Remembered>[_MinusN]
+  // Pendrell Flux, Tariff
   const dc = /^DefinedCost_(Self|ChosenCard|Remembered)(?:_Minus(\d+))?$/.exec(cs);
   if (dc) {
     const cards = dc[1] === 'Self' ? (ctx.source ? [ctx.source] : []) : resolveDefined(ctx, dc[1]).objects;
     const symbols = cards.flatMap((o) => ((g.face(o).manaCost ?? '').match(/\{[^}]+\}/g) ?? []).map((x) => x.slice(1, -1)));
-    if (!symbols.length) return false; // no mana cost: it can't be paid
+    if (!symbols.length) return false;
     const generic = symbols.filter((x) => /^\d+$/.test(x)).reduce((a, x) => a + Number(x), 0);
     cs = [String(Math.max(0, generic - Number(dc[2] ?? 0))), ...symbols.filter((x) => !/^\d+$/.test(x)).map((x) => x.replace('/', ''))].join(' ');
   }
-  // "you may pay that spell's mana cost" (Ice Cave)
+  // Ice Cave
   if (cs === 'DefinedSACost_TriggeredSpellAbility') {
     const spell = resolveDefined(ctx, 'TriggeredCard').objects[0];
     const symbols = spell ? ((g.face(spell).manaCost ?? '').match(/\{[^}]+\}/g) ?? []).map((x) => x.slice(1, -1)) : [];
@@ -296,7 +272,6 @@ export function* offerUnlessCost(ctx: Ctx, payer: PlayerId, costStr: string, wil
     cs = symbols.map((x) => x.replace('/', '')).join(' ');
   }
   if (/^[A-Za-z]\w*$/.test(cs) && ctx.svars[cs] !== undefined) {
-    // "UnlessCost$ X" with SVar:X:Count$ChosenNumber: the svar is a number of generic mana, not a cost string
     const v = ctx.svars[cs];
     if (parseCosts(v).unsupported.length) {
       try { cs = String(Math.max(0, evalNum(ctx, v))); } catch { cs = v; }
@@ -305,7 +280,7 @@ export function* offerUnlessCost(ctx: Ctx, payer: PlayerId, costStr: string, wil
   if (/^\d+$/.test(cs.trim()) || /^[WUBRGCX\d\s/]+$/.test(cs.trim())) {
     // mana cost "1" or "2 G"
   }
-  // "Ward: get five poison counters" (The Serpent Society): the payer takes counters themselves
+  // The Serpent Society
   const you = /^AddCounterYou<(\d+)\/(\w+)>$/.exec(cs);
   if (you) {
     const resp = yield { kind: 'chooseOption', purpose: 'optional', player: payer, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: get ${you[1]} ${you[2].toLowerCase()} counters?`, options: [{ id: 'yes', label: 'Pay' }, { id: 'no', label: "Don't pay" }], min: 1, max: 1, cancellable: false };
@@ -313,12 +288,12 @@ export function* offerUnlessCost(ctx: Ctx, payer: PlayerId, costStr: string, wil
     addCounters(g, { kind: 'player', id: payer }, you[2], Number(you[1]));
     return true;
   }
-  // "may pay half their life, rounded up" (Temporal Extortion)
+  // Temporal Extortion
   const pc = parseCosts(cs === 'LifeTotalHalfUp' ? `PayLife<${Math.ceil(g.player(payer).life / 2)}>` : cs);
   if (pc.unsupported.length) throw new EngineUnsupported(`unless cost ${cs}`);
-  // "you may sacrifice X Foods. If you do, ..." (Campsite Cuisine, Nyssa of Traken): the payer picks X now
+  // Campsite Cuisine, Nyssa of Traken
   let x = 0;
-  // ("tap any number of artifacts. When you do, ..." is mandatory in the script, but the number is still the player's: Yotia Declares War)
+  // Yotia Declares War
   if ((!mandatory || pc.parts.some((p) => p.n === 'X' && p.t === 'tapXType')) && !ctx.x && pc.parts.some((p) => p.n === 'X') && (!ctx.svars.X || /^Count\$xPaid$/.test(ctx.svars.X))) {
     let most = 0;
     while (most < 100 && canPayParts(g, payer, ctx.source, pc, most + 1, ctx)) most++;
@@ -334,14 +309,12 @@ export function* offerUnlessCost(ctx: Ctx, payer: PlayerId, costStr: string, wil
     ctx.svars = { ...ctx.svars, X: String(x) };
   }
   if (!x && !canPayParts(g, payer, ctx.source, pc, 0, ctx)) return false;
-  // never offer a payment the player can't make (mana included): decline for them and say so
   const slots = resolveX(pc.slots, ctx.x ?? 0);
   if (slots.length && !canAffordSlots(g, payer, slots)) {
     if (!quiet) g.log(`${g.pn(payer)} can't pay ${cs.replace(/ /g, '')} for ${ctx.sourceName}.`, { kind: 'game', player: payer });
     return false;
   }
   if (!mandatory && !x) {
-    // an X that is already settled is shown as its number ("pay 3 life", Tymna)
     const shown = cs.replace(/<X(?=[/>])/g, (m) => { try { return ctx.svars.X && !/^Count\$xPaid$/.test(ctx.svars.X) ? `<${evalNum(ctx, 'X')}` : m; } catch { return m; } });
     const resp = yield {
       kind: 'chooseOption', purpose: 'optional', player: payer, sourceId: ctx.source?.id,
@@ -356,7 +329,7 @@ export function* offerUnlessCost(ctx: Ctx, payer: PlayerId, costStr: string, wil
   const ok2 = yield* payParts(g, payer, ctx.source, pc, x, ctx, scratch, true);
   if (!ok2) { restoreSnapshot(g, snap); return false; }
   for (const [k, v] of Object.entries(scratch)) ctx.scratch[k] = v;
-  // the effect that was paid off never happens, so nothing else would say where the mana or life went (Smothering Tithe, ward, a shock land)
+  // Smothering Tithe
   const life = /^PayLife<(\d+)>$/.exec(cs), mana = /^[WUBRGCX\d\s]+$/.test(cs.trim());
   if (!quiet && (life || mana)) {
     const paid = life ? `${life[1]} life` : cs.trim().split(/\s+/).map((v) => `{${v === 'X' ? ctx.x ?? 0 : v}}`).join('');
@@ -365,11 +338,9 @@ export function* offerUnlessCost(ctx: Ctx, payer: PlayerId, costStr: string, wil
   return true;
 }
 
-/** Cannot automate: hand the controller a manualResolve decision. */
 export function* manualFallback(ctx: Ctx, ab: ScriptAbility, why: string): Gen<void> {
   const g = ctx.g;
   const text = describe(ctx, ab) || `Resolve ${ctx.sourceName} (${ab.api}) manually`;
-  // plain English for the log (the technical reason stays out of it, see g.manualReasons for coverage / debugging)
   g.manualReasons.push({ source: ctx.sourceName, api: ab.api, why });
   if (g.manualReasons.length > 400) g.manualReasons.shift();
   const isBot = !!g.cfg.seats.find((x) => x.id === ctx.controller)?.bot;

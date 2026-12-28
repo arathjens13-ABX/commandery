@@ -1,4 +1,4 @@
-// Brawl and Oathbreaker tables: seats, deck checks, bots, random decks, the queue, challenges, and what counts as the leader in the tiers.
+// Brawl and Oathbreaker tables
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { ServerHandle } from '../src/server.js';
 import { computeMeta } from '../src/meta.js';

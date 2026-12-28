@@ -1,5 +1,3 @@
-// "War Table" pieces: phase bar, portrait, life orb, the fanned hand, the mana pool, side-panel buttons and table themes.
-// The seats and the stack / feed lane are in LaneTable.tsx.
 import { type CSSProperties, type ReactNode } from 'react';
 import { FORMATS, type GameView, type ObjectId, type PlayerView } from '@commandery/shared';
 import { Explain, explains } from '../components/Explain';
@@ -17,7 +15,6 @@ import { useLifeShown } from './HitFx';
 
 const MANA_KEYS = ['W', 'U', 'B', 'R', 'G', 'C'] as const;
 
-/** Phase steps shown on the bar (untap and cleanup never hold priority). */
 const BAR_STEPS = STEP_ORDER.filter((s) => s !== 'cleanup' && s !== 'untap');
 const SHORT: Record<string, string> = { beginCombat: 'Combat', declareAttackers: 'Attack', declareBlockers: 'Block', firstStrikeDamage: 'First strike', combatDamage: 'Damage', endCombat: 'End combat' };
 
@@ -94,7 +91,7 @@ export function Portrait({ p, size }: { p: PlayerView; size: number }) {
     tints.length > 1
       ? `conic-gradient(from 200deg, ${[...tints, tints[0]].join(', ')})`
       : `radial-gradient(circle at 35% 30%, ${tints[0] ?? '#9aa3ad'}, #14191b 78%)`;
-  const bg = url ? `${faceBackground(artFocus(d?.image))} no-repeat url("${url}"), ${plain}` : plain; // the plain one shows while the picture loads, or if it cannot
+  const bg = url ? `${faceBackground(artFocus(d?.image))} no-repeat url("${url}"), ${plain}` : plain;
   const initial = (cmd?.name ?? p.name).slice(0, 1).toUpperCase();
   return (
     <span className="wt-portrait" style={{ width: size, height: size, background: bg }} aria-hidden>
@@ -124,14 +121,12 @@ export function LifeOrb({ p, big }: { p: PlayerView; big?: boolean }) {
 }
 
 // ------------------------------------------------------------------ hand ----
-/** The hand as a fan of overlapping cards; hover lifts a card, playable cards glow. */
 export function HandFan({ ids }: { ids: ObjectId[] }) {
   const g = useGame();
   const drop = useDropZone('hand', !g.readOnly && !!g.you);
   const n = ids.length;
   if (!n) return <div className={cx('wt-hand wt-hand-empty muted small', drop.over && 'drop-over')} {...drop.props}>Your hand is empty</div>;
   const spread = Math.min(3.5, 24 / Math.max(n, 1));
-  // the arc flattens as the hand grows: at 20 cards the outer ones used to hang off the bottom or over the panels below
   const arc = Math.min(1, 30 / Math.max(1, ((n - 1) / 2) ** 2));
   return (
     <div className={cx('wt-hand', drop.over && 'drop-over')} aria-label="Your hand" style={{ ['--n' as string]: n }} {...drop.props}>
@@ -182,7 +177,6 @@ const ICONS: Record<DrawerTab, ReactNode> = {
 };
 const TAB_LABEL: Record<DrawerTab, string> = { seen: 'Cards you have seen', stats: 'Game stats', tools: 'Table tools' };
 
-/** Buttons for the panels that open in place of the chat and event feed. Spectators only get the stats. */
 export function SideRail({ open, onOpen, seenCount = 0, player }: { open: DrawerTab | null; onOpen(t: DrawerTab | null): void; seenCount?: number; player: boolean }) {
   const tabs: DrawerTab[] = player ? ['seen', 'stats', 'tools'] : ['stats'];
   return (
@@ -210,7 +204,6 @@ const THEME_INFO: Record<TableTheme, { name: string; note: string }> = {
 };
 const IDENTITY_ACCENT: Record<string, string> = { W: '#e8d59a', U: '#6aa8f0', B: '#b38ad6', R: '#f07a50', G: '#6cc68a' };
 
-/** Inline CSS variables for the Commander Colors theme: --wt-cmd (and --wt-cmd2 for two or more colors). */
 export function commanderThemeVars(view: GameView): Record<string, string> {
   const me = view.players.find((p) => p.id === view.you);
   const cols: string[] = [];

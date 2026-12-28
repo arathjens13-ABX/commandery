@@ -1,13 +1,11 @@
-// Deck building for the nightly test games: random Commander decks that favour the cards tested least so far, precons,
-// and "focus" decks that hold many copies of one card (to check whether a problem comes back).
+// Deck building for the nightly test games
 import type { BotLevel, CardDef, Color } from '@commandery/shared';
 import type { CardDatabase } from '../../api.js';
 import type { Precon } from '../shared.js';
 import { nextU32, seedFromString } from '../../rng.js';
 
 export interface DeckSpec { commanders: string[]; cards: [name: string, count: number][] }
-/** Everything needed to play the same game again (the engine and the bots are deterministic). */
-export interface GameSpec { seed: string; wild: boolean; decks: DeckSpec[]; focus?: string; /** bot level per seat (normal when missing: games saved before levels existed) */ levels?: BotLevel[] }
+export interface GameSpec { seed: string; wild: boolean; decks: DeckSpec[]; focus?: string; levels?: BotLevel[] }
 
 export type Pick = (n: number) => number;
 export function picker(seed: string): Pick {
@@ -44,7 +42,6 @@ function leastSeen(from: CardDef[], seen: Record<string, number>, pick: Pick, ta
   return best;
 }
 
-/** Basic lands split by the coloured mana symbols of the deck. */
 function basics(cards: CardDef[], identity: Color[], n: number): [string, number][] {
   if (!identity.length) return [['Wastes', n]];
   const pips = identity.map((c) => 1 + cards.reduce((a, x) => a + (x.faces[0].manaCost ?? '').split(c).length - 1, 0));
@@ -60,7 +57,6 @@ export function randomDeck(pool: Pool, seen: Record<string, number>, pick: Pick)
   const id = cmd.colorIdentity;
   const taken = new Set([cmd.name, ...ROCKS]);
   const spells: CardDef[] = [];
-  // mostly cheap spells, so that a lot of cards get played before the game ends
   while (spells.length < 57) {
     const cap = pick(10) < 7 ? 4 : 99;
     const c = leastSeen(pool.spells, seen, pick, taken, (x) => within(x, id) && x.cmc <= cap);
@@ -79,13 +75,13 @@ export function preconDeck(pool: Pool, pick: Pick): DeckSpec | null {
   return { commanders: p.commanders, cards: p.cards.map((c) => [c.name, c.count]) };
 }
 
-/** Mostly hard bots: they use X spells, kicker, board wipes, sacrifice abilities and double blocks that the others rarely do. */
+/** Mostly hard bots */
 function levelsFor(seats: number, seed: string): BotLevel[] {
   const pick = picker(seed + ':levels');
   return Array.from({ length: seats }, () => (['hard', 'hard', 'hard', 'normal', 'easy'] as const)[pick(5)]);
 }
 
-/** Next discovery game: 2-4 seats, one in four a precon, half of the games with bots that try unusual plays. */
+/** Next discovery game */
 export function discoverySpec(pool: Pool, seen: Record<string, number>, seed: string): GameSpec {
   const pick = picker(seed + ':decks');
   const decks: DeckSpec[] = [];
@@ -94,7 +90,6 @@ export function discoverySpec(pool: Pool, seen: Record<string, number>, seed: st
   return { seed, wild: pick(2) === 0, decks, levels: levelsFor(decks.length, seed) };
 }
 
-/** A game in which `card` is drawn and played over and over: 22 copies in the first seat's deck, against a random deck. */
 export function focusSpec(pool: Pool, card: string, seed: string): GameSpec | null {
   const c = pool.byName.get(card.toLowerCase());
   if (!c) return null;

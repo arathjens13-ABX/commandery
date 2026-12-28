@@ -1,9 +1,7 @@
-// Deterministic PRNG: sfc32 seeded from a cyrb128-style hash of the hex seed string.
-// State is four uint32 values stored inside GameState (plain data, clone-safe).
+// Deterministic PRNG
 
 export type RngState = [number, number, number, number];
 
-/** cyrb128 hash -> 4 x uint32. */
 export function seedFromString(str: string): RngState {
   let h1 = 1779033703, h2 = 3144134277, h3 = 1013904242, h4 = 2773480762;
   for (let i = 0; i < str.length; i++) {
@@ -23,7 +21,6 @@ export function seedFromString(str: string): RngState {
   return s;
 }
 
-/** sfc32 step; mutates the state array. */
 export function nextU32(s: RngState): number {
   const t = (((s[0] + s[1]) | 0) + s[3]) | 0;
   s[3] = (s[3] + 1) | 0;

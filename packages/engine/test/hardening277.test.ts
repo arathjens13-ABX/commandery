@@ -1,4 +1,3 @@
-// The last unchecked "does nothing" hints from the overnight bot games (2026-12-26).
 import { describe, it, expect } from 'vitest';
 import { Play } from './play.js';
 

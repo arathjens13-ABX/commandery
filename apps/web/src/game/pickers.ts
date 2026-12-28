@@ -1,11 +1,9 @@
-// Pure helpers for the option / card pickers: filtering, sorting, type grouping.
 import { parseManaCost } from '../lib/mana';
 
 export function norm(s: string): string {
   return s.toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '');
 }
 
-/** Every whitespace-separated word of the query must occur in the label; prefix matches sort first. Stable otherwise. */
 export function filterOptions<T extends { label: string }>(opts: T[], query: string): T[] {
   const words = norm(query).split(/\s+/).filter(Boolean);
   if (!words.length) return opts;
@@ -18,7 +16,6 @@ export function filterOptions<T extends { label: string }>(opts: T[], query: str
   return scored.sort((a, b) => a.s - b.s || a.i - b.i).map((x) => x.o);
 }
 
-/** Move options in `first` (matched case-insensitively against the label) to the front, keeping order otherwise. */
 export function prioritize<T extends { label: string }>(opts: T[], first: Iterable<string>): { top: T[]; rest: T[] } {
   const set = new Set([...first].map(norm));
   const top: T[] = [];
@@ -84,7 +81,6 @@ export function groupByType(cards: PickCard[]): { type: string; cards: PickCard[
   return [...m.entries()].sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0])).map(([type, cs]) => ({ type, cards: cs }));
 }
 
-/** Types present in `cards`, in canonical order, with counts (for the filter chips). */
 export function typeCounts(cards: PickCard[]): { type: string; n: number }[] {
   return groupByType(cards).map((g) => ({ type: g.type, n: g.cards.length }));
 }

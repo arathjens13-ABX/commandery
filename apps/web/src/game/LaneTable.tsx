@@ -1,5 +1,3 @@
-// The table layout. Everything has one fixed home: boards on the left, and a lane on the right with the
-// stack, the table feed (chat + events) and your controls. Nothing on the boards moves when the stack fills up.
 import { Fragment, useLayoutEffect, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { GameView, LogEntry, PlayerId, PlayerView, StackItemView } from '@commandery/shared';
 import { Explain, explains } from '../components/Explain';
@@ -37,7 +35,6 @@ import { pendingVerb } from './turnCues';
 import { nextStep, SIZE_STEPS, steadyWidth } from './steadySize';
 import { Piles, ZonedBattlefield } from './Zones';
 
-/** One colour per seat, used everywhere that player is named. Blue / orange / pink stay apart for colour-blind players. */
 const SEAT_COLORS = ['var(--nx-you)', 'var(--nx-s1)', 'var(--nx-s2)', 'var(--nx-s3)'];
 export function seatColor(v: GameView, id: PlayerId | undefined): string {
   if (!id) return 'var(--wt-dim)';
@@ -55,13 +52,10 @@ function useStackCard() {
   return (it: StackItemView): CardDisplay => {
     const o = (it.sourceId && g.view.objects[it.sourceId]) || g.view.objects[it.id];
     if (o) return g.cardOf(o);
-    // the source may have left the table already (a creature that died): fall back to the card of that name
     const c = byId[it.cardId ?? byName[fold(it.name)] ?? ''];
     return c ? displayFromClient(c) : { key: 'st' + it.id, name: it.name, oracle: it.text, colors: [], faceIndex: 0 };
   };
 }
-
-/** The notes on a seat that have an explanation, by their first word. */
 
 const KIND: Record<StackItemView['kind'], string> = { spell: 'Spell', activated: 'Ability', triggered: 'Trigger' };
 
@@ -70,7 +64,6 @@ function Tags({ it }: { it: StackItemView }) {
   return t.length ? <span className="nx-tags">{t.map((x) => <span key={x}><GameText text={x} /></span>)}</span> : null;
 }
 
-/** Standing answers for a card on the stack: never stop for this trigger, or always stop for this spell. */
 function StackTools({ it }: { it: StackItemView }) {
   const v = useGame().view;
   const stops = useSettings((s) => s.stops);
@@ -90,20 +83,17 @@ function StackTools({ it }: { it: StackItemView }) {
 
 const LINGER_MS = 3500;
 
-/** The latest opponent spell or ability, kept for a few seconds so it can be read even if it resolved at once. */
 export function useLastCast(v: GameView): StackItemView | null {
   const on = useSettings((s) => s.castSpotlight);
   const seen = useRef<Set<string> | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [last, setLast] = useState<StackItemView | null>(null);
   useEffect(() => {
-    // what was already on the stack when the table opened is not news
     if (seen.current === null) { seen.current = new Set(v.stack.map((s) => s.id)); return; }
     const it = newSpotlightItems(seen.current, v).at(-1);
     for (const s of v.stack) seen.current.add(s.id);
     if (!on || !it || v.status !== 'playing') return;
     setLast(it);
-    // the timer outlives this effect: the next view must not cancel it
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(() => setLast((l) => (l?.id === it.id ? null : l)), LINGER_MS);
   }, [v, on]);
@@ -114,7 +104,7 @@ export function useLastCast(v: GameView): StackItemView | null {
 const lastSay = (v: GameView, it: StackItemView) => `${it.kind === 'spell' ? (it.isCopy ? 'copied' : 'cast') : 'activated'} ${it.name}${it.targets.length ? `, aimed at ${nameList(targetNames(v, it.targets))}` : ''}`;
 
 // ------------------------------------------------------------------ stack ----
-/** The stack in resolution order: the next item in full, then one line per group of identical items. */
+/** The stack in resolution order */
 export function StackLane({ letAll, last }: { letAll?: { count: number; go(): void } | null; last?: StackItemView | null }) {
   const g = useGame();
   const v = g.view;
@@ -179,7 +169,6 @@ export function StackLane({ letAll, last }: { letAll?: { count: number; go(): vo
   );
 }
 
-/** Why a trigger is on the stack more than once. */
 const timesOf = (gr: StackGroup) => (gr.pattern.length === 1 && gr.pattern[0]!.kind === 'triggered' ? timesWhy([...gr.items].reverse()) : undefined);
 
 function GroupRow({ gr, open, toggle, hover, card, skipTop }: { gr: StackGroup; open: boolean; toggle(): void; hover(id: string): object; card(it: StackItemView): CardDisplay; skipTop: boolean }) {
@@ -207,7 +196,6 @@ function GroupRow({ gr, open, toggle, hover, card, skipTop }: { gr: StackGroup; 
   );
 }
 
-/** What is going on; with an empty stack, a spell that just went by is worth more than the name of the step. */
 function useNowLine(last?: StackItemView | null): NowLine & { news?: boolean } {
   const v = useGame().view;
   const picked = useLastPicks(v);
@@ -216,14 +204,13 @@ function useNowLine(last?: StackItemView | null): NowLine & { news?: boolean } {
   return nowLine(v);
 }
 
-/** What just happened, in a few words; it stays long enough to read even when the game has moved on. */
 function JustNow({ x }: { x: News }) {
   const v = useGame().view;
   const { subject, rest } = newsText(v, x);
   return <><i>Just now</i> {subject && <b style={{ color: seatColor(v, x.player) }}>{subject}</b>} {rest}</>;
 }
 
-/** Phones: the stack in one line. While others play, what just happened takes its place. */
+/** Phones */
 export function StackBar({ onOpen, last, news }: { onOpen(): void; last?: StackItemView | null; news?: News | null }) {
   const v = useGame().view;
   const going = lingeringNow(v).length;
@@ -237,7 +224,6 @@ export function StackBar({ onOpen, last, news }: { onOpen(): void; last?: StackI
   );
 }
 
-/** One sentence in the middle of the table, always in the same place, and next to it what just happened. */
 export function NowStrip({ last, news }: { last?: StackItemView | null; news?: News | null }) {
   const v = useGame().view;
   const n = useNowLine(last);
@@ -252,7 +238,6 @@ export function NowStrip({ last, news }: { last?: StackItemView | null; news?: N
   );
 }
 
-/** Lights up the permanent whose ability is next on the stack. */
 export function SourceGlow() {
   const v = useGame().view;
   const top = v.stack.at(-1);
@@ -288,11 +273,9 @@ function EventLine({ text, e }: { text: string; e: FeedEvent }) {
 type FeedTab = 'all' | 'chat' | 'game';
 const PAGE = 90;
 
-/** Chat and game events in one place. People talk in bubbles in their seat colour; the game speaks in short plain lines. */
 export function TableFeed({ lines, log, since, label, onSend, onPing, onTab, extra, extraBody }: {
   lines: (ChatLine & { seq?: number })[];
   log: LogEntry[];
-  /** events after this log number happened since my last decision */
   since?: number;
   label?: string;
   onSend?(t: string): void;
@@ -312,7 +295,6 @@ export function TableFeed({ lines, log, since, label, onSend, onPing, onTab, ext
   const touched = useRef(0);
   const touch = () => { touched.current = Date.now(); };
   const [unread, setUnread] = useState(0);
-  // chat has no place in the game log, so remember how far the log was when each line arrived
   const at = useRef<number[]>([]);
   const maxSeq = log.at(-1)?.seq ?? 0;
   lines.forEach((l, i) => { at.current[i] = l.seq ?? at.current[i] ?? maxSeq; });
@@ -329,7 +311,6 @@ export function TableFeed({ lines, log, since, label, onSend, onPing, onTab, ext
         else out.push({ t: 'chat', from: l.from, lines: [{ text: l.text, k: c }], system: l.system });
       }
     };
-    // chat from before the oldest event on show waits behind "Show earlier events" too
     if (tab === 'all' && evs.length < all.length) while (c < lines.length && at.current[c]! < evs[0]!.entry.seq) c++;
     let marked = since == null || (evs[0]?.entry.seq ?? 0) > since;
     if (tab !== 'chat') for (const e of evs) {
@@ -342,7 +323,6 @@ export function TableFeed({ lines, log, since, label, onSend, onPing, onTab, ext
   }, [evs, all, lines, tab, since]);
   const nLines = lines.length;
   const lastN = useRef(nLines);
-  // messages that arrived while something other than the chat was on show
   const chatShown = !extraBody && tab !== 'game';
   const readN = useRef(nLines);
   if (chatShown) readN.current = nLines;
@@ -354,7 +334,6 @@ export function TableFeed({ lines, log, since, label, onSend, onPing, onTab, ext
     lastN.current = nLines;
   }, [rows, nLines]);
   useEffect(() => {
-    // the stack above grows and shrinks: keep the newest line in sight
     const el = box.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
     const ro = new ResizeObserver(() => { if (stick.current) el.scrollTop = el.scrollHeight; });
@@ -377,7 +356,6 @@ export function TableFeed({ lines, log, since, label, onSend, onPing, onTab, ext
       )}
       {extraBody ? <div className="nx-extra">{extraBody}</div> : (
         <div className="nx-feed-box" ref={box} role="log" tabIndex={0} onWheel={touch} onTouchMove={touch} onPointerDown={touch} onKeyDown={touch} onScroll={(e) => { const el = e.currentTarget;
-            // only the reader's own scrolling lets go of the newest line; the box resizing does not
             if (el.scrollHeight - el.scrollTop - el.clientHeight < 40) { stick.current = true; setUnread(0); } else if (Date.now() - touched.current < 800) stick.current = false; }}>
           {tab !== 'chat' && all.length > evs.length && <button type="button" className="nx-older" onClick={() => { stick.current = false; setShown((n) => n + 200); }}>Show earlier events</button>}
           {!rows.length && <p className="nx-ev">{tab === 'chat' ? 'No messages yet.' : 'Nothing to show.'}</p>}
@@ -403,7 +381,6 @@ export function TableFeed({ lines, log, since, label, onSend, onPing, onTab, ext
 }
 
 // ------------------------------------------------------------------ seats ----
-/** Holds a board's cards at one size (see steadySize.ts). */
 function FitField({ children, dep, max, zones = false, min = 30 }: { children: ReactNode; dep: unknown; max: number; zones?: boolean; min?: number }) {
   const ref = useRef<HTMLDivElement>(null);
   const held = useRef({ screen: '', room: 0, across: 0, step: 0, chips: 0, before: 0, until: 0 });
@@ -416,11 +393,9 @@ function FitField({ children, dep, max, zones = false, min = 30 }: { children: R
       const screen = `${window.innerWidth}x${window.innerHeight}`;
       if (h.screen !== screen) held.current = { screen, room: 0, across: 0, step: 0, chips: 0, before: 0, until: 0 };
       const st = held.current;
-      // hand cards you have seen take room for good; a banner or an extra line in the header is brief, so it does not count
       const known = el.parentElement?.querySelector<HTMLElement>(':scope > .known-hand');
       const taken = known ? known.offsetHeight + 6 : 0;
       st.room = Math.max(st.room, el.clientHeight - 6 + taken);
-      // boards share the row evenly; the narrowest this one has been, so a wider turn doesn't enlarge it
       st.across = st.across ? Math.min(st.across, el.offsetWidth) : el.offsetWidth;
       const room = st.room - taken;
       const width = steadyWidth(st.room, st.across, zones, Math.round(max * Math.max(1, window.innerHeight / 960)), min);
@@ -430,13 +405,10 @@ function FitField({ children, dep, max, zones = false, min = 30 }: { children: R
         el.style.setProperty('--sw', `${w}px`);
         el.style.setProperty('--sh', `${Math.round(w * 1.4)}px`);
       };
-      // offsets, not scroll sizes: a card that lunges or flies must not count as a fuller board
       const height = () => {
         const box = el.querySelector<HTMLElement>('.bf, .bzones');
         return box ? Math.max(0, ...[...box.children].map((c) => ((c as HTMLElement).offsetHeight ? (c as HTMLElement).offsetTop + (c as HTMLElement).offsetHeight - box.offsetTop : 0))) : 0;
       };
-      // a card stands in as text, at another height, until its art loads: give the art a moment before stepping down, and take a
-      // step back if the art comes later than that
       const chips = el.querySelectorAll('.tile-chip').length;
       if (chips < st.chips) st.step = Math.min(st.step, st.before);
       if (!chips || !st.chips) st.before = st.step;
@@ -452,13 +424,11 @@ function FitField({ children, dep, max, zones = false, min = 30 }: { children: R
       }
       st.step = step;
       apply(st.step);
-      // when the smallest cards still don't fit, drop the zone boxes and labels to win back their space
       if (st.step === SIZE_STEPS.length - 1 && height() > room + 1) el.classList.add('nx-tight');
     };
     fit();
     const ro = new ResizeObserver(fit);
     ro.observe(el);
-    // card art arrives later and changes the height
     if (el.firstElementChild) ro.observe(el.firstElementChild);
     return () => { ro.disconnect(); clearTimeout(retry); };
   }, [dep, max, min, zones]);
@@ -473,7 +443,6 @@ const ICON: Record<string, ReactNode> = {
 };
 const Ico = ({ k }: { k: string }) => <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" aria-hidden>{ICON[k]}</svg>;
 
-/** A player's place at the table. Opponents get a two-line header and give the rest to their cards. */
 export function Seat({ p, me = false }: { p: PlayerView; me?: boolean }) {
   const g = useGame();
   const v = g.view;

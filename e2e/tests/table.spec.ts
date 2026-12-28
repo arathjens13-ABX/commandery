@@ -1,4 +1,4 @@
-// The game table in a real browser: drag to play, the action rules behind it, and that the pay panel fits.
+// The game table in a real browser
 import { expect, test } from './base';
 import { cardData, decision, handNames, mockArt, startPracticeGame, untilMyMain, watchErrors } from './helpers';
 
@@ -26,7 +26,7 @@ test('dragging a playable land plays it through the land drop', async ({ page })
   await startPracticeGame(page);
   await untilMyMain(page);
 
-  // a land that asks for a choice as it enters (Secluded Courtyard) stays in hand until that is answered
+  // Secluded Courtyard
   const asks = new Set((await cardData(page)).filter((c) => /As .* enters/.test(c.faces[0]!.oracle)).map((c) => c.name));
   const lands = await page.locator('.hand-card.hl-playable[data-land]').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')!));
   const name = lands.filter((n) => !asks.has(n)).at(-1);
@@ -43,7 +43,6 @@ test('dragging a permanent to the graveyard asks first', async ({ page }) => {
   await mockArt(page);
   await startPracticeGame(page);
   await untilMyMain(page);
-  // the commander in the command zone is not draggable; use a land once one is out, else a hand card to the graveyard pile
   const handCard = page.locator('.hand-card').first();
   await handCard.dragTo(page.locator('.zpile-gy').last()).catch(() => {});
   const dialog = page.locator('.modal').filter({ hasText: /^Move .* to your graveyard\?/ });

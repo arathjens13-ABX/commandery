@@ -139,7 +139,7 @@ describe('your last games', () => {
     const decks = [{ ...saved('1', 1), name: 'Wet Toast' }, { ...saved('2', 2), name: 'Dragons' }, { ...saved('3', 3), name: 'Alone', commanders: ['A'] }];
     expect(deckOfGame(decks, [], 'Dragons', ['C'])).toEqual({ kind: 'saved', id: '2' });
     expect(deckOfGame(decks, [], 'Renamed since', ['A'])).toEqual({ kind: 'saved', id: '3' });
-    expect(deckOfGame(decks, [], 'Deleted', ['C'])).toBeNull(); // two others share its commander: do not guess
+    expect(deckOfGame(decks, [], 'Deleted', ['C'])).toBeNull();
     expect(deckOfGame([], [precon('p')], 'p', ['p cmdr'])).toEqual({ kind: 'precon', id: 'p' });
   });
 });

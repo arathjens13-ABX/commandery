@@ -1,5 +1,4 @@
-// Replacement `Event$ GainLife` that changes the amount (Boon Reflection, Rhox Faithmender, Alhammarret's Archive: "twice that much")
-// or prevents the gain. ops.gainLife is synchronous, so these are applied there (no choices are involved), one per source.
+// Boon Reflection, Rhox Faithmender, Alhammarret's Archive
 import type { PlayerId, ScriptAbility } from '@commandery/shared';
 import type { G } from '../core.js';
 import type { GameObject } from '../state.js';
@@ -19,12 +18,11 @@ registerValue('ReplaceCount$Amount', (ctx) => ctx.event?.amount ?? 0);
 registerValue('ReplaceCount$Num', (ctx) => ctx.event?.amount ?? 0);
 registerValue('ReplaceCount$Ignore', (ctx) => ctx.event?.amount ?? 0);
 
-/** `ReplaceWith$ X` = `DB$ ReplaceEffect | VarName$ LifeGained | VarValue$ Y` with nothing after it. */
 export function lifeGainReplacer(svars: Record<string, string>, name: string | undefined, varName = 'LifeGained'): ScriptAbility | undefined {
   const sub = svarAbility(svars, name);
   return sub && sub.api === 'ReplaceEffect' && sub.params.VarName === varName && !sub.params.SubAbility ? sub : undefined;
 }
-/** `Event$ Mill` with `VarName$ Number` (Bruvac the Grandiloquent, The Water Crystal). */
+/** Bruvac the Grandiloquent, The Water Crystal */
 export function millReplacer(svars: Record<string, string>, name: string | undefined): ScriptAbility | undefined {
   return lifeGainReplacer(svars, name, 'Number');
 }
@@ -32,19 +30,16 @@ export function millReplacer(svars: Record<string, string>, name: string | undef
 const LIFE_PARAMS = ['ActiveZones', 'ValidSource', 'SourceController', 'ValidPlayer', 'ReplaceWith', 'Prevent', 'Description', 'EffectZone', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone'];
 registerReplacement('Mill', {
   handledParams: LIFE_PARAMS,
-  // applied by applyAmountReplacements from ops.millCards
   applies() { return false; },
   *apply(_rc, ev) { return { ev }; },
 });
 registerReplacement('LifeReduced', {
   handledParams: [...LIFE_PARAMS, 'Result', 'IsDamage', 'PlayerTurn', 'Monarch', 'Layer'],
-  // applied by applyLifeReduced from ops.loseLife / ops.dealDamage
   applies() { return false; },
   *apply(_rc, ev) { return { ev }; },
 });
 registerReplacement('GainLife', {
   handledParams: LIFE_PARAMS,
-  // applied by applyLifeGainReplacements (gainLife is not a generator)
   applies() { return false; },
   *apply(_rc, ev) { return { ev }; },
 });
@@ -54,19 +49,17 @@ function playerOk(g: G, spec: string | undefined, you: PlayerId, who: PlayerId, 
   return spec.split(',').map((s) => s.replace(/^Player\.(You|Opponent)$/, '$1')).some((s) => (s === 'You' ? who === you : s === 'Opponent' ? g.opponents(you).includes(who) : s === 'Player' ? true : s === 'Player.IsRemembered' ? remembered.includes(who) || remembered.includes('p:' + who) : false));
 }
 
-/** The amount `player` actually gains after "twice that much" / "can't gain life" replacements. */
 export function applyLifeGainReplacements(g: G, player: PlayerId, n: number): number {
   return applyAmountReplacements(g, 'GainLife', 'LifeGained', player, n);
 }
 
-/** Synchronous "that many instead" replacements keyed on a player and an amount. */
 export function applyAmountReplacements(g: G, api: string, varName: string, player: PlayerId, n: number): number {
   let amount = n;
   const apply = (src: GameObject, ctrl: PlayerId, line: ScriptAbility, svars: Record<string, string>, remembered?: string[]): boolean => {
     const p = line.params;
     if (!playerOk(g, p.ValidPlayer, ctrl, player, remembered)) return false;
     if (p.Prevent === 'True') { amount = 0; return true; }
-    // "if a spell or ability would cause its controller to gain life, that player loses that much life instead" (Rain of Gore)
+    // Rain of Gore
     if (p.ValidSource === 'SpellAbility' && p.SourceController === 'True') {
       if (g.resolvingCtrl !== player) return false;
       const lost = amount;
@@ -101,8 +94,7 @@ export function applyAmountReplacements(g: G, api: string, varName: string, play
   return amount;
 }
 
-/** "If an opponent would lose life during your turn, they lose twice that much" and "damage that would reduce your life total
- * to less than 1 reduces it to 1 instead" (Bloodletter of Aclazotz, Ali from Cairo, Worship). Returns the life actually lost. */
+/** Bloodletter of Aclazotz, Ali from Cairo */
 export function applyLifeReduced(g: G, player: PlayerId, n: number, isDamage: boolean): number {
   let amount = n;
   const apply = (src: GameObject, ctrl: PlayerId, line: ScriptAbility, svars: Record<string, string>): void => {
@@ -115,7 +107,7 @@ export function applyLifeReduced(g: G, player: PlayerId, n: number, isDamage: bo
     if (p.PlayerTurn === 'True' && g.s.activePlayer !== ctrl) return;
     const lt = /^LT(\d+)$/.exec(p.Result ?? '');
     if (lt && !(life - amount < parseInt(lt[1], 10))) return;
-    // Layer$ CantHappen: "damage doesn't cause you to lose life" while you're the monarch (Archon of Coronation)
+    // Layer$ CantHappen: Archon of Coronation
     if (p.Layer === 'CantHappen') {
       if (p.Monarch === 'True' && g.s.monarch !== ctrl) return;
       amount = 0;
@@ -141,7 +133,7 @@ export function applyLifeReduced(g: G, player: PlayerId, n: number, isDamage: bo
   return amount;
 }
 
-/** A `ReplaceWith$` chain made only of `DB$ ReplaceEffect` steps (Pixie Guide: Number+1 then Ignore+1). */
+/** Pixie Guide */
 export function replaceChain(svars: Record<string, string>, name: string | undefined): ScriptAbility[] | undefined {
   const out: ScriptAbility[] = [];
   const seen = new Set<string>();
@@ -156,8 +148,6 @@ export function replaceChain(svars: Record<string, string>, name: string | undef
   return out.length ? out : undefined;
 }
 
-/** Multi-variable replacements ("roll that many dice plus one and ignore the lowest", "proliferate twice", "scry that many plus one",
- * "copy it that many times plus one"). `vars` holds the event's numbers; the returned object has them after every matching replacement. */
 export function applyVarReplacements(g: G, api: string, player: PlayerId, vars: Record<string, number>): Record<string, number> {
   const out = { ...vars };
   const apply = (src: GameObject, ctrl: PlayerId, line: ScriptAbility, svars: Record<string, string>): void => {
@@ -184,8 +174,7 @@ export function applyVarReplacements(g: G, api: string, player: PlayerId, vars: 
   }
   return out;
 }
-/** "If you would gain life, draw that many cards instead" (Lich, Tainted Remedy, Eligeth): a whole other action takes the event's place.
- *  Runs it and returns true when there is one. */
+/** Tainted Remedy, Eligeth, Crossroads Augur */
 export function* replaceWithAction(g: G, api: string, player: PlayerId, amount: number): Gen<boolean> {
   if (amount <= 0) return false;
   const objs = [...g.s.battlefield, ...g.s.seatOrder.flatMap((p) => g.s.lists[p].command)].map((id) => g.obj(id)).filter((o): o is GameObject => !!o);
@@ -204,7 +193,7 @@ export function* replaceWithAction(g: G, api: string, player: PlayerId, amount: 
       return true;
     }
   }
-  // "the next time you would lose the game this turn, instead ..." (Stunning Reversal, Nira, Puresteel Angel's emblem)
+  // Stunning Reversal, Nira, Hellkite Duelist, Puresteel Angel
   for (const e of [...g.s.effects]) {
     if (!e.repl || e.repl.line.api !== api) continue;
     const p = e.repl.line.params;
@@ -223,14 +212,14 @@ export function* replaceWithAction(g: G, api: string, player: PlayerId, amount: 
   }
   return false;
 }
-/** "If you would lose the game, instead ..." (Exquisite Archangel, Lich's Mirror). */
+/** Exquisite Archangel, Lich's Mirror */
 export function* replaceGameLoss(g: G, player: PlayerId): Gen<boolean> {
   const p = g.player(player);
   if (!(yield* replaceWithAction(g, 'GameLoss', player, 1))) return false;
   p.triedDrawEmpty = false;
   return true;
 }
-/** "If your life total would be reduced to 0 or less, instead transform CARDNAME and your life total becomes 3" (Enduring Angel). */
+/** Enduring Angel */
 export function* replaceLifeAtZero(g: G, player: PlayerId): Gen<boolean> {
   for (const id of [...g.s.battlefield]) {
     const o = g.obj(id);
@@ -239,7 +228,6 @@ export function* replaceLifeAtZero(g: G, player: PlayerId): Gen<boolean> {
     const r = c.replacements.find((x) => x.api === 'LifeReduced' && x.params.Result === 'LE0');
     const sub = r && svarAbility(c.svars, r.params.ReplaceWith);
     if (!r || !sub) continue;
-    // the total stops at the new number: going there from below isn't gaining life
     const next = sub.params.SubAbility ? svarAbility(c.svars, sub.params.SubAbility) : undefined;
     if (next?.api === 'SetLife') g.player(player).life = parseInt(next.params.LifeAmount ?? '1', 10);
     yield* runChain(ctxForSource(g, o, c.svars), sub, r.params.ReplaceWith);
@@ -247,7 +235,6 @@ export function* replaceLifeAtZero(g: G, player: PlayerId): Gen<boolean> {
   }
   return false;
 }
-/** "If you would pay life while your library has at least that many cards in it, exile that many from the top instead" (Ashiok). */
 export function lifePaidByLibrary(g: G, player: PlayerId, n: number): GameObject | undefined {
   if (n <= 0 || g.s.lists[player].library.length < n) return undefined;
   return g.s.battlefield.map((id) => g.obj(id)).find((o) => !!o && o.controller === player && chars(g, o).replacements.some((r) => r.api === 'PayLife'));
@@ -261,12 +248,11 @@ registerReplacement('PayLife', {
 for (const api of ['RollDice', 'RollPlanarDice', 'Proliferate', 'Scry', 'CopySpell']) {
   registerReplacement(api, {
     handledParams: [...LIFE_PARAMS, 'ValidSpell', 'AILogic'],
-    // applied by applyVarReplacements from the effect itself
     applies() { return false; },
     *apply(_rc, ev) { return { ev }; },
   });
 }
-// Event$ RemoveCounter | Layer$ CantHappen: consulted by ops.removeCounters
+// Event$ RemoveCounter | Layer$ CantHappen
 registerReplacement('RemoveCounter', {
   handledParams: ['ActiveZones', 'ValidCard', 'ValidCounterType', 'Layer', 'Description', 'EffectZone', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone'],
   applies() { return false; },

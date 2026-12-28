@@ -1,5 +1,4 @@
-// EndTurn (Time Stop, Sundial of the Infinite, Discontinuity; 724.1) and EndCombatPhase (Mandate of Peace):
-// exile every spell and ability on the stack (this one too), then skip straight to the cleanup step / past combat.
+// CR 724.1: Time Stop, Sundial of the Infinite, Mandate of Peace
 import { registerEffect } from '../registry.js';
 
 import { resolveDefined } from '../defined.js';
@@ -29,7 +28,7 @@ registerEffect('EndTurn', {
   handledParams: ['Defined', 'Optional'],
   *resolve(ctx, ab) {
     const g = ctx.g;
-    // "The player whose turn it is may end the turn" (Sundial of the Infinite)
+    // Sundial of the Infinite
     if (ab.params.Optional === 'True') {
       const who = ab.params.Defined ? resolveDefined(ctx, ab.params.Defined).players[0] ?? ctx.controller : ctx.controller;
       const resp = yield { kind: 'chooseOption', purpose: 'other', player: who, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: end the turn?`, options: [{ id: 'yes', label: 'End the turn' }, { id: 'no', label: 'Don\'t' }], min: 1, max: 1, cancellable: false };
@@ -52,7 +51,7 @@ registerEffect('EndCombatPhase', {
   },
 });
 
-// ChooseDirection (Pramikon, Order of Succession, Aminatou): left (the next player in turn order) or right
+// Pramikon, Sky Rampart, Order of Succession
 registerEffect('ChooseDirection', {
   handledParams: [],
   *resolve(ctx) {
@@ -68,14 +67,13 @@ registerEffect('ChooseDirection', {
   },
 });
 
-/** The next player after `p` in direction `dir` (left = turn order). */
 export function nextInDirection(g: import('../core.js').G, p: string, dir: 'left' | 'right'): string {
   if ((dir === 'left') !== !!g.s.reversed) return g.nextPlayer(p);
   const order = g.apnap(p);
   return order[order.length - 1] ?? p;
 }
 
-// "Exchange target opponent's life total with CARDNAME's toughness" (Tree of Perdition, Tree of Redemption)
+// Tree of Perdition, Tree of Redemption
 registerEffect('ExchangeLifeVariant', {
   handledParams: ['ValidTgts', 'Defined', 'Mode'],
   *resolve(ctx, ab) {
@@ -96,12 +94,12 @@ registerEffect('ExchangeLifeVariant', {
   },
 });
 
-// "Exchange life totals with target opponent" (Axis of Mortality, Magus of the Mirror)
+// Axis of Mortality, Magus of the Mirror
 registerEffect('ExchangeLife', {
   handledParams: ['ValidTgts', 'Defined', 'Defined2', 'RememberOwnLoss', 'RememberDifference'],
   *resolve(ctx, ab) {
     const g = ctx.g;
-    // "two target players exchange life totals" (Profane Transfusion)
+    // Profane Transfusion
     const picked = ctx.targets.flatMap((t) => (t.kind === 'player' ? [t.id] : []));
     const two = ab.params.TargetMax === '2' && !ab.params.Defined;
     if (two && picked.length < 2) return;
@@ -112,10 +110,9 @@ registerEffect('ExchangeLife', {
     if (pa.status !== 'playing' || pb.status !== 'playing') return;
     const la = pa.life, lb = pb.life;
     if (la === lb) return;
-    // each player gains or loses the difference (life gain/loss replacements and "can't" statics apply)
     if (lb > la) { yield* gainLifeOrInstead(g, a, lb - la, ctx.source); loseLife(g, b, lb - la, ctx.source); }
     else { yield* gainLifeOrInstead(g, b, la - lb, ctx.source); loseLife(g, a, la - lb, ctx.source); }
-    // "draw a card for each 1 life you lost this way" (Mister Negative); "where X is the difference" (Profane Transfusion)
+    // Mister Negative, Profane Transfusion
     if (ab.params.RememberOwnLoss === 'True') ctx.scratch.rememberedNumber = Math.max(0, la - g.player(a).life);
     if (ab.params.RememberDifference === 'True') ctx.scratch.rememberedNumber = Math.abs(la - lb);
     g.log(`${g.pn(a)} and ${g.pn(b)} exchange life totals.`);
@@ -123,7 +120,7 @@ registerEffect('ExchangeLife', {
   },
 });
 
-// "Reverse the game's turn order." (Aeon Engine)
+// Aeon Engine
 registerEffect('ReverseTurnOrder', {
   handledParams: [],
   *resolve(ctx) {
@@ -133,7 +130,7 @@ registerEffect('ReverseTurnOrder', {
   },
 });
 
-// "exchange its power and the power of target creature it's blocking until end of combat" (Serene Master)
+// Serene Master
 registerEffect('ExchangePower', {
   handledParams: ['ValidTgts', 'Defined', 'TgtPrompt', 'Duration'],
   *resolve(ctx, ab) {

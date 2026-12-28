@@ -1,18 +1,4 @@
-// Casual variants: Planechase (901) and Archenemy (904).
-//
-// Planechase: one shared planar deck. The face-up plane sits in the active player's command zone and that player is its
-// controller (the planar controller, 901.6). The active player may roll the planar die as a special action any time they
-// could cast a sorcery (901.9); each extra roll in the same turn costs {1} more. Chaos (1 in 6) makes "whenever chaos
-// ensues" abilities trigger; planeswalk (1 in 6) puts the plane on the bottom and turns the next one face up.
-//
-// Archenemy: one player (the archenemy) has a scheme deck, takes the first turn and starts with more life. At the start of
-// their precombat main phase they set the top scheme in motion (904.9). A non-ongoing scheme goes to the bottom once its
-// abilities have left the stack; an ongoing scheme stays face up until it is abandoned. If the archenemy loses, every other
-// player still in the game wins together.
-//
-// Plane and scheme cards are kept as card ids in the deck; the face-up one is a real object in a command list so the
-// ordinary trigger and static scans find it. A plane or scheme that leaves the command zone stays in `objects` (out of
-// every list) so abilities it already triggered can still read it, as with last-known information.
+// CR 901.6, 901.9, 904.9
 import type { PlayerId, ObjectId } from '@commandery/shared';
 import type { G } from './core.js';
 import type { GameObject } from './state.js';
@@ -26,9 +12,8 @@ import { cardSupport } from './support.js';
 export type VariantKind = 'planechase' | 'archenemy';
 export interface VariantConfig {
   kind: VariantKind;
-  /** Archenemy: the archenemy's seat (default: the first seat). */
+  /** Archenemy */
   archenemy?: PlayerId;
-  /** Card ids for the planar or scheme deck (default: picked at random from the card database). */
   deck?: string[];
 }
 
@@ -38,14 +23,12 @@ export interface VariantState {
   deck: string[];
   /** The face-up plane (planechase). */
   plane?: ObjectId;
-  /** Planar die rolls this turn (each roll after the first costs {N}). */
   rolls: number;
   rollsTurn: number;
   lastRoll?: 'chaos' | 'planeswalk' | 'blank';
   archenemy?: PlayerId;
   /** Face-up schemes (archenemy). */
   schemes: ObjectId[];
-  /** The scheme most recently set in motion (card id). */
   lastScheme?: string;
 }
 
@@ -59,10 +42,8 @@ function isOngoing(g: G, o: GameObject): boolean {
   return !!g.def(o)?.faces[0]?.types.supertypes.includes('Ongoing');
 }
 
-/** Pick `n` distinct cards of a card type from the database, using the game's RNG (replays stay identical). */
 function randomDeck(g: G, type: 'Plane' | 'Scheme', n: number): string[] {
   const pool: string[] = [];
-  // only cards the rules engine fully automates, so nobody has to resolve a plane or scheme by hand
   for (const [id, c] of g.db.byId) {
     if (!c.faces[0]?.types.cardTypes.includes(type) || c.faces[0].types.cardTypes.includes('Phenomenon')) continue;
     if (cardSupport(c).level === 'full') pool.push(id);
@@ -73,7 +54,6 @@ function randomDeck(g: G, type: 'Plane' | 'Scheme', n: number): string[] {
   return out;
 }
 
-/** Game setup (after seats and libraries, before the starting player is announced). Returns the life bonus map. */
 export function setupVariant(g: G, v: VariantConfig): void {
   const s = g.s;
   const type = v.kind === 'planechase' ? 'Plane' : 'Scheme';
@@ -87,14 +67,14 @@ export function setupVariant(g: G, v: VariantConfig): void {
   if (v.kind === 'archenemy') {
     const ae = v.archenemy && s.players.some((p) => p.id === v.archenemy) ? v.archenemy : s.players[0].id;
     s.variant.archenemy = ae;
-    // 904.5 (adapted for Commander pods): the archenemy goes first and starts with half again as much life
+    // CR 904.5
     const p = g.player(ae);
     p.life = Math.round(p.life * 1.5);
     s.startingPlayer = ae;
   }
 }
 
-/** 901.5: the starting player turns the top plane face up (no planeswalk trigger). */
+/** CR 901.5 */
 export function revealFirstPlane(g: G): void {
   const v = g.s.variant;
   if (!v || v.kind !== 'planechase' || v.plane) return;
@@ -121,7 +101,7 @@ function detach(g: G, o: GameObject): void {
   }
 }
 
-/** Start of each turn: the active player becomes the planar controller (901.6). */
+/** CR 901.6 */
 export function variantTurnStart(g: G): void {
   const s = g.s;
   const v = s.variant;
@@ -139,7 +119,7 @@ export function variantTurnStart(g: G): void {
   g.touch();
 }
 
-/** 701.31: planeswalk. The current plane goes to the bottom of the planar deck and the next one is turned face up. */
+/** CR 701.31 */
 export function* planeswalk(g: G, player: PlayerId): Gen<void> {
   const s = g.s;
   const v = s.variant;
@@ -159,7 +139,6 @@ export function* planeswalk(g: G, player: PlayerId): Gen<void> {
   yield* [];
 }
 
-/** Rolling the planar die is a special action for the active player at sorcery speed. */
 export function canRollPlanarDie(g: G, player: PlayerId): boolean {
   const s = g.s;
   const v = s.variant;
@@ -170,7 +149,7 @@ export function planarDieCost(g: G): number {
   return v && v.rollsTurn === g.s.turn ? v.rolls : 0;
 }
 
-/** 901.9: roll the planar die (mana already paid). */
+/** CR 901.9 */
 export function* rollPlanarDie(g: G, player: PlayerId): Gen<void> {
   const s = g.s;
   const v = s.variant!;
@@ -191,7 +170,7 @@ export function chaosEnsues(g: G, player: PlayerId): void {
   emit(g, { type: 'ChaosEnsues', player, card: v?.plane });
 }
 
-/** 904.9: set the top scheme in motion. */
+/** CR 904.9 */
 export function setSchemeInMotion(g: G, player: PlayerId): void {
   const s = g.s;
   const v = s.variant;
@@ -215,7 +194,7 @@ function schemeToBottom(g: G, o: GameObject): void {
   g.touch();
 }
 
-/** 701.32: abandon an ongoing scheme. */
+/** CR 701.32 */
 export function abandonScheme(g: G, o: GameObject): void {
   const v = g.s.variant;
   if (!v || !v.schemes.includes(o.id)) return;
@@ -224,7 +203,7 @@ export function abandonScheme(g: G, o: GameObject): void {
   emit(g, { type: 'Abandoned', card: o.id, player: o.controller });
 }
 
-/** 904.6 state-based action: a face-up non-ongoing scheme whose abilities have all left the stack goes to the bottom. */
+/** CR 904.6 */
 export function variantSBA(g: G): boolean {
   const s = g.s;
   const v = s.variant;
@@ -241,7 +220,7 @@ export function variantSBA(g: G): boolean {
   return changed;
 }
 
-/** Archenemy team result: when the archenemy is out, everyone still playing wins together. */
+/** Archenemy team result */
 export function archenemyDefeated(g: G): PlayerId[] | null {
   const s = g.s;
   const v = s.variant;

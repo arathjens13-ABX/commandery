@@ -2,7 +2,6 @@ import { canBlock } from '../src/combat.js';
 import { attackTargetsFor } from '../src/combat.js';
 import { tapObject } from '../src/ops.js';
 import { chars } from '../src/characteristics.js';
-// Hardening batch 188: cards the bot games still handed to the player.
 import { emit } from '../src/events.js';
 import { createCardObject, addCounters } from '../src/ops.js';
 import { destroyObject } from '../src/ops.js';
@@ -58,7 +57,6 @@ const pickOpt = (want: RegExp): Answer => (d) => {
   const o = d.options.find((x) => want.test(x.label));
   return o ? { kind: 'options', ids: [o.id] } : undefined;
 };
-/** Play on (bots answer everything, no attacks unless `attack`) until `stop` says so. */
 function playUntil(game: GameImpl, stop: (gm: GameImpl) => boolean, attack?: (gm: GameImpl, pid: PlayerId) => { attacker: ObjectId; target: { kind: 'player'; id: string } }[], answer?: Answer) {
   drive(game, (p, gm) => {
     if (p.decision.kind === 'priority' && stop(gm)) return 'stop';
@@ -77,7 +75,6 @@ const named = (game: GameImpl, pid: PlayerId, name: string) => game.g.s.battlefi
 const ready = (game: GameImpl, id: ObjectId) => { game.g.s.objects[id].sick = false; game.g.touch(); game.refreshPending(); return id; };
 const put = (game: GameImpl, pid: PlayerId, name: string, zone: 'battlefield' | 'hand' | 'graveyard' | 'library' = 'battlefield') => { const o = createCardObject(game.g, c(name).id, pid, zone); o.sick = false; o.ctrlTs = 0; game.g.touch(); game.refreshPending(); return o.id as ObjectId; };
 const yes: Answer = (d) => d.kind === 'chooseOption' && d.options.some((o) => /^(yes|pay)$/i.test(o.id)) ? { kind: 'options', ids: [d.options.find((o) => /^(yes|pay)$/i.test(o.id))!.id] } : undefined;
-/** Attack `opp` with `ids` this turn and play on until my turn ends. */
 function attackWith(game: GameImpl, me: PlayerId, opp: PlayerId, ids: ObjectId[], answer?: Answer) {
   let done = false;
   playUntil(game, (gm) => gm.g.s.activePlayer !== me, (gm, pid) => { if (pid !== me || done) return []; done = true; return ids.map((a) => ({ attacker: a, target: { kind: 'player' as const, id: opp } })); }, answer);
@@ -130,7 +127,6 @@ const bare = (perms: string[], hand: string[], lib: string[]) => {
 const noManual = (game: GameImpl) => expect(game.g.manualReasons.map((m) => `${m.source}: ${m.why}`)).toEqual([]);
 
 
-// Batch 253: "that much / that many" counted the wrong number.
 const poke = (game: GameImpl, me: PlayerId, opp: PlayerId) => { addMana(game, me, { R: 1 }); game.refreshPending(); castName(game, 'Shock', targetIs({ kind: 'player', id: opp })); };
 
 describe('Batch 253', () => {

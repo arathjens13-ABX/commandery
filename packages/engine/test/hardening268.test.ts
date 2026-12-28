@@ -1,10 +1,8 @@
-// Batch 268: found by playing every card automatically.
 import { describe, expect, it } from 'vitest';
 import { Play } from './play.js';
 import { drive } from './helpers.js';
 import { botRespond } from '../src/bot.js';
 
-/** Play on with the bot answering everything, to my next main phase. */
 function botTurns(p: Play): void {
   const turn = p.game.g.s.turn;
   drive(p.game, (x, gm) => {

@@ -1,6 +1,4 @@
-// Table talk: quick messages, pointing at a card so everyone sees it,
-// and [[Card Name]] links in chat. Everything rides on ordinary game chat, so the server needs no new messages:
-// a ping is a "/me points at [[Name]]" line ending in a marker with the object id.
+// Table talk
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { ObjectId } from '@commandery/shared';
 import { displayFromClient } from '../components/CardFrame';
@@ -13,18 +11,16 @@ const PING_MARK = '⌖';
 const PING_RE = new RegExp(`\\s*${PING_MARK}([A-Za-z0-9_:.-]{1,40})$`);
 const LINK_RE = /\[\[([^\]]{1,80})\]\]/g;
 
-/** Chat text that points at a card: "/me points at [[Sol Ring]] ⌖o12". */
+/** Sol Ring */
 export function pingText(name: string, id: ObjectId): string {
   return `/me points at [[${name.replace(/[[\]]/g, '')}]] ${PING_MARK}${id}`;
 }
 
-/** Split a chat line into its text and the object it points at, if any. */
 export function parsePing(text: string): { text: string; ping: ObjectId | null } {
   const m = PING_RE.exec(text);
   return m ? { text: text.slice(0, m.index), ping: m[1]! } : { text, ping: null };
 }
 
-/** Card names written as [[Name]] in a chat line. */
 export function chatCardNames(text: string): string[] {
   return [...text.matchAll(LINK_RE)].map((m) => m[1]!);
 }
@@ -54,7 +50,6 @@ function CardLink({ name }: { name: string }) {
   );
 }
 
-/** Chat text with [[Card Name]] links (hover to preview) and a "show" button for pings. */
 export function ChatText({ text, onPing }: { text: string; onPing?(id: ObjectId): void }) {
   const p = parsePing(text);
   const out: ReactNode[] = [];
@@ -92,7 +87,6 @@ interface Mark {
   label: string;
 }
 
-/** Pulsing rings on pinged cards. (What people say is in the feed, never over the boards.) */
 export function PingOverlay({ lines, localPing }: { lines: ChatLine[]; localPing: { id: ObjectId; n: number } | null }) {
   const seen = useRef(lines.length);
   const [rings, setRings] = useState<Mark[]>([]);

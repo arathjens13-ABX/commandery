@@ -1,7 +1,3 @@
-// The one deck the lobby plays with. Everything on the lobby page (practice, queue, host, join, challenges,
-// the table room) reads it from here, so the deck is chosen in exactly one place.
-// A choice is either a saved deck or a ready-made precon; a precon is saved to the user's decks the first time it is played.
-// Every format keeps its own choice: a deck belongs to one format, so switching formats switches decks.
 import { useMemo } from 'react';
 import { create } from 'zustand';
 import { FORMATS, preconToDeck, type DeckList, type FormatId, type PreconDeck } from '@commandery/shared';
@@ -17,7 +13,6 @@ import { defaultPrecon, findSavedPrecon, pinKey } from './quickPlay';
 export const PICK_KIND_KEY = 'commandery.lobbyPickKind';
 export const PRECON_KEY = 'commandery.playNowPrecon';
 const FORMAT_KEY = 'commandery.lobbyFormat';
-/** Where the pick of each format besides Commander is kept: its name in the choice, and its key in storage. */
 const PICKS = [
   { format: 'duel-commander', field: 'duel', key: 'commandery.lobbyDuelPick' },
   { format: 'brawl', field: 'brawl', key: 'commandery.lobbyBrawlPick' },
@@ -33,7 +28,6 @@ export interface DeckPick {
   savedId: string | null;
   preconId: string | null;
 }
-/** The pick for Commander, and beside it the format the lobby is set to and the picks for the other formats. */
 export interface ChoiceState extends DeckPick, Record<PickField, DeckPick> {
   format: FormatId;
 }
@@ -46,7 +40,6 @@ export const mapPicks = (c: ChoiceState, f: (p: DeckPick) => DeckPick): ChoiceSt
   ...f({ kind: c.kind, savedId: c.savedId, preconId: c.preconId }), format: c.format, duel: f(c.duel), brawl: f(c.brawl), oathbreaker: f(c.oathbreaker),
 });
 
-/** A pick from storage or from the account, whatever it holds. */
 export function readPick(raw: unknown): DeckPick {
   const p = (raw && typeof raw === 'object' ? raw : {}) as Partial<Record<keyof DeckPick, unknown>>;
   const id = (v: unknown) => (typeof v === 'string' ? v : null);
@@ -62,7 +55,6 @@ const stored = (): ChoiceState => ({
 
 export const useDeckChoice = create<ChoiceState>(stored);
 
-/** The whole choice at once, e.g. from the account. */
 export function setDeckChoice(c: ChoiceState): void {
   const put = (k: string, v: string | null) => (v === null ? removeItem(k) : setItem(k, v));
   put(PICK_KIND_KEY, c.kind);
@@ -90,12 +82,11 @@ function pick(format: FormatId, p: Partial<DeckPick>): void {
 
 export const chooseFormat = (format: FormatId): void => pick(format, {});
 
-/** Play this saved deck, in the format it is made for. */
 export const chooseSaved = (id: string): void => pick(useDecks.getState().decks.find((d) => d.id === id)?.format ?? 'commander', { kind: 'saved', savedId: id });
 
 export const choosePrecon = (id: string, format: FormatId = 'commander'): void => pick(format, { kind: 'precon', preconId: id });
 
-/** Re-read storage: another tab may have picked a deck while the lobby was not mounted. */
+/** Re-read storage */
 export function syncDeckChoice(): void {
   useDeckChoice.setState(stored());
 }
@@ -110,10 +101,8 @@ export interface LobbyDeck {
 }
 
 const inFormat = (decks: SavedDeck[], format: FormatId) => decks.filter((d) => d.format === format);
-/** The ready-made decks that can be played in a format. */
 const playable = (precons: PreconDeck[], format: FormatId) => precons.filter((p) => preconToDeck(p, format));
 
-/** Pure resolution of the stored choice, so it can be tested without React. */
 export function resolveChoice(st: ChoiceState, allDecks: SavedDeck[], allPrecons: PreconDeck[], format: FormatId = st.format): LobbyDeck | null {
   const decks = inFormat(allDecks, format), precons = playable(allPrecons, format), want = pickOf(st, format);
   const recent = [...decks].sort((a, b) => b.updatedAt - a.updatedAt)[0];
@@ -125,10 +114,8 @@ export function resolveChoice(st: ChoiceState, allDecks: SavedDeck[], allPrecons
   return null;
 }
 
-/** The deck chosen right now, for code that runs after a choice was made in the same click. */
 export const currentLobbyDeck = (precons: PreconDeck[], format?: FormatId): LobbyDeck | null => resolveChoice(useDeckChoice.getState(), useDecks.getState().decks, precons, format);
 
-/** Turn the current choice into a deck list, saving a precon to the user's decks (once) so it can be edited later. */
 export function takeDeck(d: LobbyDeck | null, format: FormatId): DeckList | null {
   if (!d) return null;
   if (d.saved) return toDeckList(d.saved);
@@ -138,13 +125,12 @@ export function takeDeck(d: LobbyDeck | null, format: FormatId): DeckList | null
   const store = useDecks.getState();
   const existing = findSavedPrecon(store.decks, p, format);
   const id = existing?.id ?? store.createFrom({ ...list, name: p.format ? list.name : versionName(list.name, format), check: { ok: true, errors: 0, at: Date.now() } });
-  chooseSaved(id); // from here on it is your copy, so the ready-made one is not listed beside it
+  chooseSaved(id);
   movePin(pinKey({ kind: 'precon', id: p.id }), pinKey({ kind: 'saved', id }));
   const saved = useDecks.getState().decks.find((x) => x.id === id);
   return saved ? toDeckList(saved) : list;
 }
 
-/** What the copy of a Commander deck for another format is called. */
 export const versionName = (name: string, format: FormatId): string => (format === 'commander' ? name : `${name} (${format === 'duel-commander' ? 'Duel' : FORMATS[format].name})`);
 
 export interface LobbyDecks {
@@ -152,13 +138,11 @@ export interface LobbyDecks {
   deck: LobbyDeck | null;
   /** Your decks of this format. */
   decks: SavedDeck[];
-  /** Ready-made decks that can be played in this format. */
   precons: PreconDeck[];
   preconsError: string | null;
   take(): DeckList | null;
 }
 
-/** The deck you play with in `format`; without one, in the format of the table you sit at or the queue you are in, else the one picked in the lobby. */
 export function useLobbyDeck(format?: FormatId): LobbyDecks {
   const st = useDeckChoice();
   const here = useLobby((s) => (s.myTable?.status === 'open' ? s.myTable.format : s.queue.queued ? s.queue.format : undefined));

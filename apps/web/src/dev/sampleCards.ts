@@ -1,4 +1,4 @@
-// Dev fixture: a small slice of cards.client.json used when /data/cards.client.json is unavailable.
+// Dev fixture
 import type { ClientCard } from '@commandery/shared';
 
 export const SAMPLE_CARDS: ClientCard[] = [

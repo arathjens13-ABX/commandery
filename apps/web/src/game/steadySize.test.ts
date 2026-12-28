@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { nextStep, SIZE_STEPS, steadyWidth } from './steadySize';
 
-/** Height of a board with this many rows at the normal size (two rows just fit in 100). */
 const rows = (n: number) => (step: number) => n * 48 * SIZE_STEPS[step]!;
 
 describe('steady card size', () => {

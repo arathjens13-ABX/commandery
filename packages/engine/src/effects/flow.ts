@@ -1,4 +1,4 @@
-// Control-flow / bookkeeping effects: ImmediateTrigger (reflexive triggers), RepeatEach, Repeat, Branch, Bookkeeping, StoreSVar.
+// Control-flow / bookkeeping effects
 import type { ScriptAbility } from '@commandery/shared';
 import { registerEffect } from '../registry.js';
 import type { Ctx } from '../registry.js';
@@ -29,10 +29,9 @@ registerEffect('ImmediateTrigger', {
     const sourceId = ctx.source?.id ?? ctx.sourceLki?.obj.id;
     if (!sourceId) throw new EngineUnsupported('ImmediateTrigger without source');
     const remembered = ab.params.RememberObjects ? rememberRefs(ctx, ab.params.RememberObjects) : [...ctx.remembered];
-    // "When you do, ... X damage": the amount is fixed now and read back by Count$TriggerRememberAmount
     const svars = { ...ctx.svars };
     if (ab.params.RememberSVarAmount) svars.__TriggerRememberAmount = String(evalNum(ctx, ab.params.RememberSVarAmount));
-    // what the ability's own cost sacrificed, for "Spawner>Sacrificed$CardPower" in the reflexive trigger (Heart-Piercer Manticore)
+    // Heart-Piercer Manticore
     const sac = (ctx.scratch.sacrificed as import('../state.js').GameObject[] | undefined) ?? [];
     if (sac.length) {
       const ch = (o: import('../state.js').GameObject) => ctx.g.s.lki[o.id]?.chars ?? chars(ctx.g, o);
@@ -40,13 +39,11 @@ registerEffect('ImmediateTrigger', {
       svars.__SpawnerSacT = String(sac.reduce((a, o) => a + (ch(o).toughness ?? 0), 0));
       svars.__SpawnerSacMC = String(sac.reduce((a, o) => a + ch(o).cmc, 0));
     }
-    // TriggerAmount$: "When you do, ... (that many times)": the reflexive trigger triggers N times (0 = not at all)
+    // TriggerAmount$
     const times = ab.params.TriggerAmount !== undefined ? Math.max(0, evalNum(ctx, ab.params.TriggerAmount)) : 1;
-    // without a text of its own it is the "When you do, ..." half of the ability that made it
     const own = ab.params.TriggerDescription;
     const desc = own ?? /When (?:you|they) do, .*/i.exec(ctx.trigger?.params.TriggerDescription ?? ab.params.SpellDescription ?? '')?.[0];
-    // CR 603.12: a reflexive trigger goes on the stack the next time a player would receive priority
-    // RememberEach$: each of them is about one of the remembered things (one trigger per Food made: Dáin Ironfoot)
+    // CR 603.12
     for (let k = 0; k < times; k++) g.s.pending.push({
       id: ++g.s.nextMisc, source: sourceId, lki: ctx.sourceLki, controller: ctx.controller, ability: exec,
       trigger: { kind: 'T', api: 'Immediate', params: {}, raw: '' }, svars, event: ctx.event ?? { type: 'Immediate' },
@@ -56,7 +53,6 @@ registerEffect('ImmediateTrigger', {
   },
 });
 
-/** Run the SVar chain `name` once with `ctx.remembered`/`imprinted` extended by `ref`. */
 function* runWithBase(ctx: Ctx, subName: string, ref: string, useImprinted: boolean): Generator<any, void, any> {
   const sub = svarAbility(ctx.svars, subName);
   if (!sub) throw new EngineUnsupported(`missing SVar ${subName}`);
@@ -77,7 +73,6 @@ registerEffect('RepeatEach', {
     const g = ctx.g;
     const p = ab.params;
     const sub = p.RepeatSubAbility;
-    // "for each vote a player received" (secret council): SVar Votes is the number of votes the current player or card got
     const votes = p.AmountFromVotes === 'True' ? ((ctx.scratch.votes as Record<string, number> | undefined) ?? {}) : undefined;
     const runWith = function* (c: Ctx, s: string, ref: string, im: boolean) {
       if (!votes) { yield* runWithBase(c, s, ref, im); return; }
@@ -85,15 +80,13 @@ registerEffect('RepeatEach', {
       c.svars = { ...saved, Votes: String(votes[ref.replace(/^p:/, '')] ?? 0) };
       try { yield* runWithBase(c, s, ref, im); } finally { c.svars = saved; }
     };
-    // the script runs the last step once more outside the loop (Círdan): no player's votes are in play there
     if (votes && !('Votes' in ctx.svars)) ctx.svars = { ...ctx.svars, Votes: '0' };
     if (!sub) throw new EngineUnsupported('RepeatEach without RepeatSubAbility');
-    // the players are read before the memory is cleared ("RepeatPlayers$ Remembered" with ClearRememberedBeforeLoop$, Khorvath's Fury)
+    // Khorvath's Fury
     const looped = p.RepeatPlayers ? [...new Set(resolveDefined(ctx, p.RepeatPlayers).players)] : [];
     if (p.ClearRememberedBeforeLoop === 'True') ctx.remembered.length = 0;
     const imp = p.UseImprinted === 'True';
-    // "for each card type among them, you may ..." (Atraxa): the type is chosen for that pass
-    // "Valid <spec>" reads the battlefield, "Valid<Zone> <spec>" that zone, and "ThisTurnCast_<spec>" your spells this turn (Hurkyl)
+    // Hurkyl, Master Wizard
     const types = /^Valid(\w*) (.+)$/.exec(p.RepeatTypesFrom ?? '');
     const castSpec = /^ThisTurnCast_(.+)$/.exec(p.RepeatTypesFrom ?? '')?.[1];
     if (types || castSpec) {
@@ -107,7 +100,7 @@ registerEffect('RepeatEach', {
       for (const t of found) { src.chosen.type = t[0].toUpperCase() + t.slice(1); ctx.source = src; yield* runChain(ctx, svarAbility(ctx.svars, sub)!, sub, ctx.targets); }
       src.chosen.type = before;
     } else if (p.RepeatSpellAbilities) {
-      // "for each spell and ability your opponents control" (Whirlwind Denial): one pass per matching item on the stack
+      // Whirlwind Denial
       const fc = filterCtxOf(ctx);
       const theirs = g.opponents(ctx.controller);
       const items = g.s.stack.filter((i) => i.id !== ctx.item?.id && p.RepeatSpellAbilities!.split(',').some((spec) => {
@@ -119,21 +112,18 @@ registerEffect('RepeatEach', {
       })).map((i) => i.id);
       for (const id of items) if (g.s.stack.some((i) => i.id === id)) yield* runWith(ctx, sub, id, imp);
     } else if (p.RepeatTargeted) {
-      // "for each of those players" (Kaboom!): one pass per target
+      // Kaboom!
       for (const t of [...ctx.targets]) yield* runWith(ctx, sub, t.kind === 'player' ? 'p:' + t.id : t.id, imp);
     } else if (p.RepeatPlayers) {
       let players = looped.filter((x) => g.player(x).status === 'playing');
-      // turn order starting with the active player (APNAP), or "StartingWith"
       const start = p.StartingWith ? resolveDefined(ctx, p.StartingWith).players[0] : g.s.activePlayer;
       const order = g.apnap(start ?? g.s.activePlayer);
       players = order.filter((x) => players.includes(x));
       for (const pl of players) {
-        // "each opponent may ..." (the Tempting offers): each one answers for themselves
         if (p.RepeatOptionalForEachPlayer === 'True') {
           const resp = yield { kind: 'chooseOption', purpose: 'optional', player: pl, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: ${p.RepeatOptionalMessage ?? 'do you want to do this?'}`, options: [{ id: 'yes', label: 'Yes' }, { id: 'no', label: 'No' }], min: 1, max: 1, cancellable: false };
           if (!(resp.kind === 'options' && resp.ids[0] === 'yes')) { g.log(`${g.pn(pl)} declines (${ctx.sourceName}).`, { kind: 'game', player: pl }); continue; }
         }
-        // "during each opponent's next turn": the effect made for them sleeps until then (effects/effect.ts)
         if (p.NextTurnForEachPlayer === 'True') ctx.scratch.nextTurnOf = pl;
         yield* runWith(ctx, sub, 'p:' + pl, imp);
         delete ctx.scratch.nextTurnOf;
@@ -147,7 +137,7 @@ registerEffect('RepeatEach', {
         const pool = zone === 'battlefield' ? g.inZone('battlefield') : g.inZone(zone as GameObject['zone']);
         cards = pool.filter((o) => matchesFilter(fc, p.RepeatCards, o));
       } else throw new EngineUnsupported('RepeatEach without players or cards');
-      // the cards may have moved on since they were targeted (Divergent Transformations exiles them first): no order to pick then
+      // Divergent Transformations
       if (p.ChooseOrder === 'True' && cards.length > 1 && cards.every((c) => g.obj(c.id))) {
         const ordered: GameObject[] = [];
         let rest = [...cards];
@@ -171,16 +161,13 @@ registerEffect('Repeat', {
     const sub = svarAbility(ctx.svars, p.RepeatSubAbility);
     if (!sub) throw new EngineUnsupported('Repeat without RepeatSubAbility');
     ensureUntargeted(ctx, sub);
-    // "You may repeat this process any number of times" (Ad Nauseam): only the player's choice ends the loop
-    // "Repeat the following process X times" (Torment of Hailfire, Full Flowering): a plain counted loop
-    // a check without a compare means "while it's nonzero" (Eureka); RepeatPresent$ counts the RepeatDefined$ cards matching it
+    // Ad Nauseam, Torment of Hailfire, Full Flowering
     const looping = !!p.RepeatCheckSVar || !!p.RepeatPresent;
     const counted = !looping && p.RepeatOptional !== 'True' && p.MaxRepeat !== undefined;
     if (!looping && p.RepeatOptional !== 'True' && !counted) throw new EngineUnsupported('Repeat without a loop condition');
     const max = p.MaxRepeat !== undefined ? evalNum(ctx, p.MaxRepeat) : 1000;
     for (let i = 0; i < Math.min(max, 200); i++) {
       yield* runChain(ctx, sub, p.RepeatSubAbility, ctx.targets);
-      // "repeat this process until / while": loop again while the compare holds
       if (p.RepeatCheckSVar && !compareStr(ctx, evalNum(ctx, p.RepeatCheckSVar), p.RepeatSVarCompare ?? 'GE1')) break;
       if (p.RepeatPresent) {
         const fc = filterCtxOf(ctx);
@@ -227,7 +214,6 @@ registerEffect('Bookkeeping', {
       const pool = zone === 'battlefield' ? g.inZone('battlefield') : g.inZone(zone as GameObject['zone']);
       for (const o of pool) if (matchesFilter(fc, p.RememberAll, o) && !ctx.remembered.includes(o.id)) ctx.remembered.push(o.id);
     }
-    // "NoteCards$ Self | NoteCardsFor$ Discard": note cards for the Defined players; Player.NotedForDiscard reads it
     if (p.NoteCardsFor || p.ClearNotedCardsFor) {
       const players = resolveDefined(ctx, p.Defined ?? 'You').players;
       for (const pid of players) {
@@ -247,13 +233,13 @@ registerEffect('Bookkeeping', {
 });
 
 registerEffect('StoreSVar', {
-  // XColor$: the colour {X} must be paid with is read at casting time (cast.ts)
+  // XColor$
   handledParams: ['SVar', 'Type', 'Expression', 'XColor'],
   *resolve(ctx, ab) {
     const p = ab.params;
     if (!p.SVar || !p.Expression) throw new EngineUnsupported('StoreSVar without SVar/Expression');
     let v: number;
-    // Plague of Vermin: what each player chose to pay is kept per player until the tokens are made
+    // Plague of Vermin
     const each = ((ctx.scratch.eachPlayer ??= {}) as Record<string, number>);
     const who = p.SVar === 'EachPlayer' ? resolveDefined(ctx, 'Remembered').players[0] : undefined;
     if (p.Type === 'AdditiveForEach') {
@@ -274,7 +260,7 @@ registerEffect('StoreSVar', {
   },
 });
 
-// AssignGroup: "for each player, choose friend or foe" (Pir's Whim): each group then gets its own instructions, with its players remembered
+// AssignGroup: Pir's Whim
 registerEffect('AssignGroup', {
   handledParams: ['Defined', 'Choices', 'AILogic'],
   *resolve(ctx, ab) {

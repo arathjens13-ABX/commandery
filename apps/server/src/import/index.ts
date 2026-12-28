@@ -1,9 +1,3 @@
-// GET /api/import?url=<archidekt or moxfield deck link or id>  ->  { ok, site, id, name, text, cards }
-//
-// SSRF / abuse controls: the client never supplies a URL we fetch. We parse out (site, id) with strict regexes and build the
-// upstream URL ourselves against a fixed host allow-list; redirects are followed manually and only to allow-listed hosts;
-// responses are size-capped and time-limited; per-IP rate limit; short in-memory cache by (site, id).
-// Disable with IMPORT_URL=off.
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Config } from '../config.js';
 import { clientIp } from '../ip.js';
@@ -90,7 +84,6 @@ export class ImportService {
         try {
           return JSON.parse(text);
         } catch {
-          // Cloudflare challenge pages are HTML
           throw new ImportError('blocked', `The deck site did not return a deck (likely a bot check). ${HINT}`, 502);
         }
       } catch (e) {

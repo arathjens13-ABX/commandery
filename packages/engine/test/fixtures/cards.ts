@@ -1,5 +1,3 @@
-// Hand-maintained Forge-script fixtures (same text format as Forge's card files) parsed with parseScript.
-// Used so the engine tests do not depend on the generated database.
 import type { CardDef } from '@commandery/shared';
 import { parseScript } from '../../src/load/parseScript.js';
 import { buildDatabase } from '../../src/load/database.js';
@@ -291,7 +289,6 @@ export function card(name: string): CardDef {
   return c;
 }
 
-/** Register an extra test card from Forge script text (visible to every later `card()` / `put()` call). */
 export function defineCard(text: string, opts: { commander?: boolean } = {}): CardDef {
   const c = parseScript(text, opts);
   FIXTURE_DB.byId.set(c.id, c);

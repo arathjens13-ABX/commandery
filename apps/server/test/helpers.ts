@@ -3,7 +3,6 @@ import type { DeckList } from '@commandery/shared';
 import { createServer, type ServerHandle } from '../src/server.js';
 import { silentLogger } from '../src/util.js';
 import type { Config } from '../src/config.js';
-// The mock's scripted answer function doubles as the test "player".
 import { mockRespond } from '../../../packages/engine/src/mock.js';
 
 export type Msg = Record<string, any> & { t: string };
@@ -12,8 +11,7 @@ export async function startServer(over: Partial<Config> = {}): Promise<ServerHan
   return createServer(
     {
       port: 0, host: '127.0.0.1', dbPath: ':memory:', dataDir: '/nonexistent-commandery-test-data', engine: 'mock', dev: true,
-      botMinMs: 0, botMaxMs: 0, heartbeatMs: 60_000, ratedMinTurnsEach: 0, // 0: instant-concede tests still rate; round3 tests set it explicitly
-      // per-IP budgets are for abuse tests only: every test client shares 127.0.0.1
+      botMinMs: 0, botMaxMs: 0, heartbeatMs: 60_000, ratedMinTurnsEach: 0,
       authPerIpPerMin: 100_000, guestsPerIpPerHour: 100_000, replayCooldownMs: 0, ...over,
     },
     silentLogger,
@@ -80,7 +78,6 @@ export class TestClient {
     return this.waitFor((x) => x.rid === rid, ms, true);
   }
 
-  /** Find the next unread message matching pred (or wait for it). */
   waitFor(pred: (m: Msg) => boolean, ms = 5000, fromStart = false): Promise<Msg> {
     return new Promise((resolve, reject) => {
       const check = (): boolean => {
@@ -106,7 +103,6 @@ export class TestClient {
   }
 }
 
-/** Create a table with `host`, have `others` join, everyone ready; returns table id. */
 export async function seatTable(host: TestClient, others: TestClient[], opts: { rated?: boolean; maxPlayers?: number } = {}): Promise<string> {
   const created = await host.req({ t: 'createTable', format: 'commander', maxPlayers: opts.maxPlayers ?? others.length + 1, bracket: null, rated: opts.rated ?? true, deck: fixtureDeck() });
   if (created.t !== 'table') throw new Error(`createTable failed: ${JSON.stringify(created)}`);

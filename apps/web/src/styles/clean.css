@@ -1,10 +1,8 @@
-/* ===== Clean, the default theme: what tokens alone cannot say =====
-   Boxes become sections split by hairlines, labels are plain words, nothing glows. Loaded last. */
+/* ===== Clean, the default theme: what tokens alone cannot say ===== */
 [data-app-theme='clean'] {
   --mana-b: #a99db5;
 }
 [data-app-theme='clean'] body { font-size: 14.5px; -webkit-font-smoothing: antialiased; }
-/* Mona Sans draws tabular figures as typewriter digits with a slashed zero */
 [data-app-theme='clean'] * { font-variant-numeric: normal !important; }
 [data-app-theme='clean'] :is(h1, h2, h3) { letter-spacing: var(--display-tracking); }
 [data-app-theme='clean'] h1 { font-size: 34px; letter-spacing: -.035em; }
@@ -44,7 +42,6 @@
 [data-app-theme='clean'] :is(.modal, .play-pop, .ctx-menu) select.input { background: var(--panel); }
 [data-app-theme='clean'] .badge-active { color: var(--text); }
 
-/* sections instead of boxes */
 [data-app-theme='clean'] .page { max-width: 1160px; padding: 20px 12px 40px; }
 [data-app-theme='clean'] .page .panel { border: 0; border-top: 1px solid var(--border-soft); padding: 22px 0; }
 [data-app-theme='clean'] .panel-title { font-size: 14.5px; font-weight: 600; color: var(--text); }
@@ -79,9 +76,7 @@
   [data-app-theme='clean'] .page { padding: 10px 8px 30px; } [data-app-theme='clean'] h1 { font-size: 28px; }
 }
 
-/* ===== the game table: Clean table theme =====
-   Takes its surfaces from the site theme, so it is black, white or tinted along with every other page.
-   Player colours stay apart in every setting: you are ink, opponents are blue, orange and pink. */
+/* ===== the game table: Clean table theme ===== */
 .wt[data-wt-theme='clean'], .wt-theme-swatch[data-wt-theme='clean'] {
   --wt-bg: var(--bg); --wt-felt2: var(--bg); --wt-panel: var(--bg); --wt-panel-solid: var(--bg);
   --wt-mat: var(--bg); --wt-mat-me: var(--bg);
@@ -98,12 +93,10 @@
   --nx-back: repeating-linear-gradient(45deg, #2b2b2b 0 3px, #1c1c1c 3px 6px);
 }
 .nx[data-wt-theme='clean'] { --nx-r: 8px; }
-/* light pages need darker player colours */
 [data-app-theme='atlas'] .nx[data-wt-theme='clean'], [data-app-theme='clean'][data-mode='light'] :is(.nx[data-wt-theme='clean'], .nx-phone) {
   --nx-you: #0a0a0a; --nx-s1: #1c5f96; --nx-s2: #8f4e06; --nx-s3: #9c2f68; --nx-on: #fff; --nx-warn: #a5321f; --nx-note: #7a5200;
   --nx-back: repeating-linear-gradient(45deg, #cfcfcf 0 3px, #dedede 3px 6px);
 }
-/* color from your deck: your nameplate and your main button */
 [data-app-theme='clean']:is([data-color='deck'], [data-color='full']) .nx[data-wt-theme='clean'] { --wt-accent-hi: var(--deck); --wt-accent-lo: var(--deck); --wt-on-accent: #fff; }
 [data-app-theme='clean']:is([data-color='deck'], [data-color='full']) .nx[data-wt-theme='clean'] .nx-seat-me > .nx-id {
   --wt-ink: #fff; --wt-dim: #ffffffd9; --wt-faint: #ffffffd9; --wt-edge: #ffffff47; --wt-edge2: #ffffff59; --wt-edge3: #ffffff73; --wt-track: #ffffff40; --wt-orb-core: var(--deck); --wt-brass: #fff; --wt-chip-ink: #fff; --seat: #fff; --nx-on: #0a0a0a; --nx-warn: #ffe1d6; --nx-note: #ffedc4;
@@ -169,16 +162,13 @@ body.in-game:not(.phone-table):has(.wt[data-wt-theme='clean']) { background: var
 .nx[data-wt-theme='clean'] .zpile:not(.zpile-none) .zpile-face { box-shadow: none; }
 .nx[data-wt-theme='clean'] .tile-chip { color: var(--wt-ink); } .nx[data-wt-theme='clean'] .kbd { background: none; border-color: var(--wt-edge2); color: var(--wt-dim); }
 .nx[data-wt-theme='clean'] .wt-dock .btn-primary .kbd { color: inherit; border-color: currentColor; opacity: .8; }
-/* badges printed over a card picture keep their own colours, whatever the page is */
 .nx[data-wt-theme='clean'] :is(.pt-badge, .chip-pt):not(.pt-up, .pt-down, .pt-mixed, .hurt) { color: #f2f2f2; }
 .nx[data-wt-theme='clean'] :is(.pt-badge, .chip-pt).hurt { color: #ff8a80; }
 .nx[data-wt-theme='clean'] .grp-count { background: #f2f2f2; color: #0a0a0a; border-radius: 5px; } .nx[data-wt-theme='clean'] .tap-glyph { color: #ffd98a; }
 .nx[data-wt-theme='clean'] :is(.ctr-other, .chip-ctr.ctr-other) { background: #333; color: #fff; border-color: #999; }
 .nx[data-wt-theme='clean'] .wt-orb { box-shadow: none; }
-/* nameplate: the colour block adds its own padding, so the numbers keep their room */
 [data-app-theme='clean']:is([data-color='deck'], [data-color='full']) .nx[data-wt-theme='clean'] .nx-seat-me > .nx-id { box-sizing: content-box; }
 
-/* parts of the game screen (phone layout, prompts, logs) that had fixed navy backgrounds */
 [data-app-theme='clean'] :is(.decision, .action-box, .source, .mtile, .spec-cur) { background: var(--panel); border-color: var(--border); }
 [data-app-theme='clean'] :is(.mtile-on, .mtile-btn:hover, .pick-list li.picking) { background: var(--sel-bg); }
 [data-app-theme='clean'] :is(.ph-tab-on, .step-on) { background: var(--chip-on-bg); color: var(--chip-on-ink); border-color: var(--chip-on-bg); }

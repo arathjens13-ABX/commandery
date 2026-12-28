@@ -1,4 +1,3 @@
-// Synthetic effect used by the Ward keyword: counter the targeting spell/ability unless its controller pays.
 import { registerEffect } from '../registry.js';
 import { moveObject } from '../ops.js';
 import { offerUnlessCost } from '../resolve.js';
@@ -10,7 +9,7 @@ registerEffect('WardCounter', {
     const itemId = ctx.event?.extra?.itemId as string | undefined;
     const item = g.s.stack.find((i) => i.id === itemId);
     if (!item) return;
-    // "Ward: discard a card or pay {2}" is written as two costs with a colon between them (Titania, Rugged Rumbler)
+    // Titania, Rugged Rumbler
     const costs = (ab.params.WardCost ?? '1').split(':');
     let paid = false;
     for (const [i, cost] of costs.entries()) {

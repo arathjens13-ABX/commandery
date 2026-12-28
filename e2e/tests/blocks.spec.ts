@@ -1,9 +1,7 @@
-// Blocks can be seen: in a real game where the block, the damage and the deaths arrive in one update, the table first shows
-// who blocks whom, then what came of it. Damage that exactly kills every blocker is not asked about.
+// Blocks can be seen
 import { devices, expect, test, type Page } from './base';
 import { attacked, bodies, open, send } from './attack';
 
-/** Everything the table says while the blocks are on show, read in one go: they are gone again after a moment. */
 const theBlocks = (page: Page) =>
   page.waitForFunction(() => {
     const labels = [...document.querySelectorAll('.blk-badge')].map((e) => e.textContent);
@@ -23,9 +21,7 @@ for (const phone of [false, true]) {
     const foe = blocker.view()!.you!;
     const seen = theBlocks(page);
     await send(blocker, { type: 'respond', decisionId: ask.id, response: { kind: 'blockers', blocks: bodies(blocker.view()!, foe).map((b) => ({ blocker: b, attacker: ask.attackers[0]! })) } });
-    // the server is past the damage already, and nobody was asked to divide it
     await expect.poll(() => bodies(blocker.view()!, foe).length).toBe(0);
-    // the lines of the two bears share one place: they are one tile
     expect(await seen).toEqual({ say: expect.stringMatching(/blocks Beast with Bear ×2/), labels: expect.arrayContaining(['Blocked ×2']), blocks: phone ? 0 : 2, attacks: 0 });
     await expect(page.locator('.decision-distribute')).toHaveCount(0);
     await expect(page.locator('.blk-badge')).toHaveCount(0, { timeout: 5000 });

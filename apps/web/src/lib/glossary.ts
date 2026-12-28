@@ -1,14 +1,10 @@
-// What the words on this site mean, in one place: the hover explainers (components/Explain.tsx), the word list in the table menu and the
-// Formats page all read this. Keep a text to two or three short sentences; numbers come from FORMATS so they cannot go out of date.
 import { FORMATS, GAME_VARIANTS, PROVISIONAL_GAMES, RANKS, type FormatId, type GameVariant } from '@commandery/shared';
 import { COUNTERS, KEYWORDS, counterText, knownKeyword } from './effectWords';
 
 export interface Term {
   title: string;
   text: string;
-  /** Short facts, one per line. A pair is a name with what it means. */
   points?: (string | [name: string, text: string])[];
-  /** The part of the Formats page that says more. */
   more?: string;
 }
 
@@ -177,18 +173,14 @@ export function term(id: string): Term | undefined {
 export const bracketTerm = (b: number | null): TermId => (b === null ? 'bracket-any' : (`bracket-${b}` as TermId));
 export const variantTerm = (v: GameVariant | null): TermId => v ?? 'standard';
 export const stepTerm = (step: string): TermId => `step-${step}` as TermId;
-/** Any counter, on a player or a card, by its key in the game ("RAD", "P1P1", "loyalty"). */
 export const counterTerm = (key: string): TermId => `counter-${key}`;
-/** A keyword of a card ("Ward:2"), when there is a text for it. */
 export const keywordTerm = (line: string): TermId | undefined => {
   if (/^Ring-bearer\b/.test(line)) return 'ring';
   const k = knownKeyword(line);
   return k ? `keyword-${k}` : undefined;
 };
-/** Under a step that is in the player's stops. */
 export const STOP_NOTE = 'The game stops here for you when you have something to play.';
 
-/** The words of a game, for the list in the table menu and on the Formats page. */
 export const GAME_WORDS: { title: string; ids: TermId[] }[] = [
   { title: 'Playing', ids: ['priority', 'stack', 'mulligan', 'autoPass', 'stops', 'autoPay'] },
   { title: 'Commanders', ids: ['commandZone', 'commanderTax', 'commanderDamage', 'signatureSpell', 'colorIdentity'] },
@@ -199,5 +191,5 @@ export const GAME_WORDS: { title: string; ids: TermId[] }[] = [
   { title: 'The whole table', ids: ['inEffect', 'day', 'night', ...GAME_VARIANTS] },
 ];
 
-/** Checked by the tests: every id that can be asked for has a text. */
+/** Checked by the tests */
 export const ALL_TERMS: string[] = [...Object.keys(TERMS), ...BRACKET_INFO.map((b) => `bracket-${b.n}`), ...Object.keys(COUNTERS).map(counterTerm), ...Object.keys(KEYWORDS).map((k) => `keyword-${k}`)];

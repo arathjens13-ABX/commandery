@@ -1,13 +1,9 @@
-// Ready-made Oathbreaker decks. No product was ever printed for the format, so these are made here: for bots, for random battles and for
-// people without a deck. Plain, playable themes of well-known cards the engine fully automates (packages/carddb/test/formats.test.ts checks
-// that each deck is legal). Basic lands fill a deck up to 60 cards.
 import { FORMATS, type PreconDeck } from '@commandery/shared';
 
 interface Made {
   name: string;
   oathbreaker: string;
   signature: string;
-  /** Basic lands that fill up the deck, in equal shares. */
   basics: string[];
   cards: string;
 }

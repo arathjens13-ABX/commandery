@@ -23,7 +23,6 @@ export function periodRange(period: string): { from: number | null; to: number |
   return { from: Date.UTC(y, mo - 1, 1), to: Date.UTC(y, mo, 1) };
 }
 
-/** PLAN §5.2 tiers: Bayesian win rate (prior = expected, weight 20) x ln(1+games), percentile cuts 5/15/30/30/rest. */
 export function assignTiers(rows: (UsageRow & { _exp: number })[]): void {
   const eligible = rows.filter((r) => r.games >= 10);
   const scored = eligible

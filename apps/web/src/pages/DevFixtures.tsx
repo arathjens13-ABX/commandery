@@ -1,4 +1,4 @@
-// Dev harness: render the table against the orchestrator's GameView fixtures without a server.
+// Dev harness
 import { useEffect, useMemo, useState } from 'react';
 import type { CardView, Color, GameInput, GameView, PickRule, PlayerView, TargetRef, ZoneName } from '@commandery/shared';
 import { withBlockBeats } from '../game/combatBeat';
@@ -21,7 +21,6 @@ export function loadFixtures(): Fixture[] {
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
-/** `?combat=1`: mark opponent creatures as attacking (opponent vs opponent and at me) so the combat arrows can be eyeballed. */
 export function withDemoCombat(view: GameView): GameView {
   const others = view.players.filter((p) => p.id !== view.you);
   const mine = view.you;
@@ -40,7 +39,6 @@ export function withDemoCombat(view: GameView): GameView {
   return { ...view, objects, combat: { attackers } };
 }
 
-/** `?stack=1`: put an opponent spell and a trigger on the stack and some mana in my pool, to eyeball the center of the table. */
 export function withDemoStack(view: GameView): GameView {
   const opp = view.players.find((p) => p.id !== view.you);
   if (!opp || !view.you) return view;
@@ -61,7 +59,6 @@ export function withDemoStack(view: GameView): GameView {
   return { ...view, stack, players };
 }
 
-/** `?symbols=1`: mana, hybrid, Phyrexian and tap symbols in the log, on the stack, in the prompt and in its choices. */
 export function withDemoSymbols(view: GameView): GameView {
   const me = view.you ?? view.players[0]!.id;
   const seq = view.log.at(-1)?.seq ?? 0;
@@ -81,7 +78,6 @@ export function withDemoSymbols(view: GameView): GameView {
   return { ...view, log, stack, pending: { ...p, decision: d } };
 }
 
-/** `?going=1`: an end step about to take a creature, a few effects that last, and cards that change the table for everyone. */
 export function withLingering(view: GameView): GameView {
   const opp = view.players.find((p) => p.id !== view.you);
   if (!opp || !view.you) return view;
@@ -98,7 +94,6 @@ export function withLingering(view: GameView): GameView {
   return { ...view, lingering };
 }
 
-/** `?bigstack=1`: 46 items of three kinds waiting, with "Let all resolve" on offer, for a very large stack. */
 export function withBigStack(view: GameView): GameView {
   const [opp, opp2 = opp] = view.players.filter((p) => p.id !== view.you);
   if (!opp || !opp2 || !view.you) return view;
@@ -116,7 +111,6 @@ export function withBigStack(view: GameView): GameView {
   return { ...view, stack, pending };
 }
 
-/** `?duel=1`: the same game as Duel Commander; `&locked=1`: with my other commander cast first. */
 export function asDuel(view: GameView, locked: boolean): GameView {
   const players = view.players.map((p) => ({
     ...p,
@@ -126,7 +120,6 @@ export function asDuel(view: GameView, locked: boolean): GameView {
   return { ...view, format: 'duel-commander', players };
 }
 
-/** `?oath=ready|waits|cast`: a game of Oathbreaker with my signature spell castable, waiting for my Oathbreaker, or on the stack; `&partner=1` with two of each. */
 export function asOathbreaker(view: GameView, state: string, two: boolean): GameView {
   const me = view.players.find((p) => p.id === view.you);
   const like = me && Object.values(view.objects).find((o) => o.isCommander && o.owner === me.id);
@@ -158,7 +151,6 @@ export function asOathbreaker(view: GameView, state: string, two: boolean): Game
   };
 }
 
-/** `?cmdr=ready|mana|timing|away`: my commander in each state, `&tax=N` with commander tax, `&partner=1` with a second commander. */
 export function withCommander(view: GameView, state: string, tax: number, partner: boolean): GameView {
   const me = view.players.find((p) => p.id === view.you);
   const first = me?.commanders[0];
@@ -188,7 +180,6 @@ export function withCommander(view: GameView, state: string, tax: number, partne
   };
 }
 
-/** `?foes=1-3`: that many opponents, each with a commander of their own: one waiting, one cast twice before, one away in `&at=battlefield|graveyard|hand...`; `&pair=1`: each with two. */
 export function withFoes(view: GameView, count: number, at: ZoneName, pair: boolean): GameView {
   const base = view.players.flatMap((p) => p.commanders).map((c) => c.objectId && view.objects[c.objectId]).find((o): o is CardView => !!o);
   if (!base) return view;
@@ -218,14 +209,13 @@ export function withFoes(view: GameView, count: number, at: ZoneName, pair: bool
   return { ...view, players: out, objects, zones };
 }
 
-/** `?wait=1`: the game is waiting on the first opponent (choosing targets), to eyeball the "waiting for" cues. */
 export function withWaitOnOpponent(view: GameView): GameView {
   const opp = view.players.find((p) => p.id !== view.you);
   if (!opp) return view;
   return { ...view, priorityPlayer: opp.id, pending: { player: opp.id, mine: false, kind: 'chooseTargets', prompt: `${opp.name} is choosing targets` } };
 }
 
-/** `?reveal=1`: I look at the first opponent's hand (Gitaxian Probe) and the second reveals their top card. */
+/** Gitaxian Probe */
 export function withDemoReveal(view: GameView): GameView {
   const [opp, opp2] = view.players.filter((p) => p.id !== view.you);
   if (!opp || !view.you) return view;
@@ -247,7 +237,6 @@ export function withDemoReveal(view: GameView): GameView {
   return { ...view, objects, zones, revealed };
 }
 
-/** `?motion=1` step 2: my creature blocks the first attacker, takes 2 damage, and another opponent's creature leaves the battlefield. */
 export function withDemoAftermath(view: GameView): GameView {
   const objects = { ...view.objects };
   const me = view.you;
@@ -268,7 +257,6 @@ export function withDemoAftermath(view: GameView): GameView {
   return { ...view, objects, zones, combat: combat2, version: view.version + 1 };
 }
 
-/** `&variant=planechase|archenemy`: a face-up plane with the planar die, or the archenemy's schemes. */
 export function withDemoVariant(view: GameView, kind: string): GameView {
   const base = Object.values(view.objects)[0]!;
   const objects = { ...view.objects };
@@ -290,7 +278,6 @@ export function withDemoVariant(view: GameView, kind: string): GameView {
   };
 }
 
-/** `?board=1`: a fuller board (artifacts, an enchantment, a planeswalker, more lands, graveyard and exile) to eyeball the zones. */
 export function withDemoBoard(view: GameView): GameView {
   const objects = { ...view.objects };
   const zones = { ...view.zones };
@@ -311,7 +298,6 @@ export function withDemoBoard(view: GameView): GameView {
     for (let k = 0; k < (i === 0 ? 4 : 2); k++) add(p.id, 'battlefield', k % 2 ? 'Island' : 'Forest', 'Basic Land', ['land'], { tapped: k === 0 });
     add(p.id, 'graveyard', 'Lightning Bolt', 'Instant', ['instant']);
     if (i < 2) add(p.id, 'exile', 'Swords to Plowshares', 'Instant', ['instant']);
-    // exiled face down by someone else: the server sends no name, card or type for it
     if (i === 2) {
       const id = `bd${n++}`;
       objects[id] = { id, owner: p.id, controller: p.id, zone: 'exile', faceIndex: 0, faceDown: true, tapped: false, summoningSick: false, isToken: false, isCommander: false, damage: 0, counters: {}, keywords: [], attachments: [] };
@@ -321,7 +307,6 @@ export function withDemoBoard(view: GameView): GameView {
   return { ...view, objects, zones };
 }
 
-/** `?stats=1`: eight turns of life changes and this-turn stats, to eyeball the trackers. */
 export function withDemoStats(view: GameView, step: number): GameView {
   const drops = [[0, 3, 0, 2], [5, 0, 4, 0], [0, 7, 0, 3], [2, 0, 9, 0], [0, 4, 0, 6], [6, 0, 3, 0], [0, 5, 0, 8], [3, 0, 6, 0]];
   const players = view.players.map((p, i) => {
@@ -341,13 +326,11 @@ export function withDemoStats(view: GameView, step: number): GameView {
   return { ...view, players, objects, turn: 1 + step, version: view.version + step, zones: { ...view.zones, [me]: { ...view.zones[me]!, graveyard: gy } } };
 }
 
-/** `?draw=1`: the game asks me to draw my card for the turn (manual draw setting). */
 export function withDrawPrompt(view: GameView): GameView {
   if (!view.you) return view;
   return { ...view, step: 'draw', pending: { player: view.you, mine: true, decision: { id: 'd-draw', player: view.you, prompt: 'Draw your card for the turn', kind: 'chooseOption', purpose: 'turnDraw', options: [{ id: 'draw', label: 'Draw a card' }], min: 1, max: 1, cancellable: false } as never } };
 }
 
-/** `&rule=names` or `&rule=total` with it: the picks must have different names, or stay within a total. `&search=N`: a library search window over 14 cards, pick up to N (a tutor or fetch land). Use with f=chooseCards. */
 export function withDemoSearch(view: GameView, max: number, rule?: string): GameView {
   if (!view.you || !view.pending?.mine) return view;
   const base = Object.values(view.objects).filter((o) => o.cardId && !o.isToken);
@@ -367,7 +350,7 @@ export function withDemoSearch(view: GameView, max: number, rule?: string): Game
   return { ...view, objects, pending: { ...view.pending, decision } };
 }
 
-/** `?play=1` step 2: I play a land and cast Lightning Bolt; an opponent's Sol Ring resolves onto their battlefield. */
+/** Lightning Bolt, Sol Ring */
 export function withDemoPlay(view: GameView, step: number): GameView {
   const me = view.you;
   if (!me) return view;
@@ -378,7 +361,7 @@ export function withDemoPlay(view: GameView, step: number): GameView {
   const bolt = hand.find((id) => objects[id]?.name === 'Lightning Bolt');
   let stack = view.stack;
   if (step >= 1 && ring) {
-    // Sol Ring "played" straight onto my battlefield (as if it resolved)
+    // Sol Ring
     objects.pl1 = { ...objects[ring]!, id: 'pl1', zone: 'battlefield' };
     zones[me] = { ...zones[me]!, hand: zones[me]!.hand.filter((x) => x !== ring), battlefield: [...zones[me]!.battlefield, 'pl1'] };
     delete objects[ring];
@@ -399,7 +382,6 @@ export function withDemoPlay(view: GameView, step: number): GameView {
   return view;
 }
 
-/** `&hits=1`: a bolt on the stack resolves into a player, then a combat step with lifelink and a creature hit. */
 export function withDemoHits(view: GameView, step: number): GameView {
   const me = view.you ?? view.players[0]!.id;
   const opps = view.players.filter((p) => p.id !== me);
@@ -434,10 +416,7 @@ export function withDemoHits(view: GameView, step: number): GameView {
   return { ...view, objects, players, stack, log, version: view.version + step + 1 };
 }
 
-/**
- * `&battle=1`: combat as a scene and a board wipe, a step every 2.5s: (1) opponents attack you, (2) one of your
- * creatures blocks, (3) combat damage, one of them for 6, (4) Wrath of God goes on the stack, (5) it resolves.
- */
+/** Wrath of God */
 export function withDemoBattle(view: GameView, step: number): GameView {
   const me = view.you ?? view.players[0]!.id;
   const opps = view.players.filter((p) => p.id !== me);
@@ -487,13 +466,9 @@ export function withDemoBattle(view: GameView, step: number): GameView {
   return { ...view, objects, zones, players, stack, combat, log, version: view.version + step + 1 };
 }
 
-/** The spells of `&spells=1`, cast and resolved one after another: each waits on the stack (lines to its targets), then resolves. */
 export const DEMO_SPELLS = ['Doom Blade', 'Swords to Plowshares', 'Unsummon', 'Giant Growth', 'Lightning Bolt', 'Counterspell', 'Reviving Dose'] as const;
 
-/**
- * `&spells=1`: spells that look like what they do. Step 2k+1 puts spell k on the stack (Counterspell goes on top of
- * your Rampant Growth), step 2k+2 resolves it and changes the table to match.
- */
+/** Rampant Growth */
 export function withDemoSpells(view: GameView, step: number): GameView {
   const me = view.you ?? view.players[0]!.id;
   const opps = view.players.filter((p) => p.id !== me);
@@ -561,7 +536,6 @@ export function withDemoSpells(view: GameView, step: number): GameView {
     const sp = spells[name];
     const src = `sp-src-${k}`;
     if (k < done) {
-      // resolved: apply it once, and log it only on the step it resolves (the log is rebuilt each step)
       const before = log.length;
       sp.resolve();
       if (k !== done - 1 || step % 2 === 1) log.length = before;
@@ -584,10 +558,7 @@ export function withDemoSpells(view: GameView, step: number): GameView {
   return { ...view, objects, zones, players, stack, log, version: view.version + step + 1 };
 }
 
-/**
- * `&moments=1`: the big moments, a step every 3s: (1) your commander arrives, (2) Bob casts Cyclonic Rift, (3) it is
- * countered, (4) you draw 4 while Cara mills 4, (5) five tokens, an equipment attaches, a card transforms, (6) Dan is out.
- */
+/** Cyclonic Rift */
 export function withDemoMoments(view: GameView, step: number): GameView {
   const me = view.you ?? view.players[0]!.id;
   const opps = view.players.filter((p) => p.id !== me);
@@ -601,7 +572,6 @@ export function withDemoMoments(view: GameView, step: number): GameView {
   const add = (text: string) => log.push({ seq: ++seq, turn: view.turn, text, kind: 'game' });
   const creatures = (pid: string) => zones[pid]!.battlefield.filter((id) => objects[id]?.types?.includes('creature'));
   const base = objects[creatures(me)[0] ?? Object.keys(objects)[0]!]!;
-  // an equipment on your side from the start, attached in step 5
   objects['mo-eq'] = { ...base, id: 'mo-eq', cardId: undefined, name: 'Lightning Greaves', types: ['artifact'], subtypes: ['equipment'], power: undefined, toughness: undefined, counters: {}, attachments: [], isToken: false, isCommander: false, tapped: false };
   zones[me]!.battlefield.push('mo-eq');
   if (step >= 1) {
@@ -645,10 +615,7 @@ export function withDemoMoments(view: GameView, step: number): GameView {
   return { ...view, objects, zones, players, stack, log, version: view.version + step + 1 };
 }
 
-/**
- * `&dice=1`: dice rolls and coin flips, a step every 3.2s: (1) your Ancient Silver Dragon d20, (2) a bot's Contact
- * Other Plane with its results table, (3) two d20s keeping the higher, (4) a natural 20, (5) a bot's coin flip.
- */
+/** Ancient Silver Dragon, Contact Other Plane */
 export function withDemoDice(view: GameView, step: number): GameView {
   const me = view.you ?? view.players[0]!.id;
   const meName = view.players.find((p) => p.id === me)!.name;
@@ -668,7 +635,6 @@ export function withDemoDice(view: GameView, step: number): GameView {
   return { ...view, stack, log, version: view.version + step + 1 };
 }
 
-/** `&marks=1`: everything that can sit on a player or a card at once, to check the explainers. */
 export function withDemoMarks(view: GameView): GameView {
   const me = view.you ?? view.players[0]!.id;
   const objects = { ...view.objects };
@@ -686,7 +652,6 @@ export function withDemoMarks(view: GameView): GameView {
   return { ...view, objects, players, dayNight: 'night', zones: { ...view.zones, [me]: { ...view.zones[me]!, battlefield: field } } };
 }
 
-/** `&effects=1`: poison, energy, the monarch moving, counters, a pump and nightfall, a step at a time. */
 export function withDemoEffects(view: GameView, step: number): GameView {
   const me = view.you ?? view.players[0]!.id;
   const opps = view.players.filter((p) => p.id !== me);
@@ -708,8 +673,6 @@ export function withDemoEffects(view: GameView, step: number): GameView {
   return { ...view, objects, players, dayNight, version: view.version + step + 1 };
 }
 
-/** `&blocks=1` (declareBlockers fixture): attackers with deathtouch, first strike, menace, gained keywords and combat text,
- *  and several blockers, to eyeball the block-step readout and outcome previews. */
 export function withDemoBlocks(view: GameView): GameView {
   const p = view.pending;
   if (!p?.mine || p.decision.kind !== 'declareBlockers' || !view.you) return view;
@@ -722,7 +685,7 @@ export function withDemoBlocks(view: GameView): GameView {
     objects[id] = { ...base, id, controller, owner: controller, name, power, toughness, keywords, cardId: undefined, isToken: true, typeLine: 'Creature', text: '', ...extra } as never;
   };
   const att = base.controller;
-  // Grizzly Bears pumped and given deathtouch + trample this turn (printed 2/2, no keywords)
+  // Grizzly Bears
   objects[base.id] = { ...base, power: 4, toughness: 4, keywords: ['Deathtouch', 'Trample'], attacking: atkTo, tapped: true };
   mk('dx1', att, 'Skyblade Duelist', 2, 2, ['Flying', 'First Strike'], { text: 'Flying, first strike\nWhenever Skyblade Duelist becomes blocked, it gets +1/+1 until end of turn.', attacking: atkTo, tapped: true });
   mk('dx2', att, 'Ogre Bruiser', 3, 3, ['Menace'], { text: 'Menace', attacking: atkTo, tapped: true });
@@ -755,8 +718,6 @@ export function withDemoBlocks(view: GameView): GameView {
   };
 }
 
-/** `&trample=N` (distribute fixture): my 9/9 trampler attacks an opponent and is blocked by N creatures (first one hurt).
- *  `&total=M` changes the damage; `&walker=1` attacks a planeswalker; `&plain=1` has no trample. */
 export function withDemoTrample(view: GameView, n: number, opts: { total?: number; walker?: boolean; plain?: boolean } = {}): GameView {
   const p = view.pending;
   const opp = view.players.find((x) => x.id !== view.you);
@@ -779,10 +740,6 @@ export function withDemoTrample(view: GameView, n: number, opts: { total?: numbe
   return { ...view, objects, zones, combat: { attackers: [{ id: 'ta', target: defender, blockedBy: ids }] }, pending: { ...p, decision } };
 }
 
-/**
- * `&glide=1`: the battlefield in motion, a step every 2.5s: (1) tokens arrive in the first opponent's row and you tap two
- * lands to cast a spell, (2) a creature dies, one is exiled and yours is bounced to hand, (3) the untap step.
- */
 export function withDemoGlide(view: GameView, step: number): GameView {
   const me = view.you ?? view.players[0]!.id;
   const opps = view.players.filter((p) => p.id !== me);
@@ -795,7 +752,6 @@ export function withDemoGlide(view: GameView, step: number): GameView {
   const o1 = opps[0]!;
   const o2 = opps[1] ?? o1;
   const o3 = opps[2] ?? o2;
-  // tokens for the first opponent, put in front so the rest of the row has to move over
   if (step >= 1) {
     const base = objects[first(o1.id, 'creature')!]!;
     const ids = [0, 1, 2].map((i) => `gl-tok${i}`);
@@ -831,7 +787,6 @@ export function withDemoGlide(view: GameView, step: number): GameView {
   }
   if (step >= 3) {
     for (const id of bf(me)) if (objects[id]) objects[id] = { ...objects[id]!, tapped: false };
-    // and one of your creatures goes back to your hand
     const back = first(me, 'creature');
     if (back) {
       const h = { ...objects[back]!, id: 'gl-hand', zone: 'hand' as const, tapped: false };
@@ -845,7 +800,6 @@ export function withDemoGlide(view: GameView, step: number): GameView {
   return { ...view, objects, zones, players, stack, version: view.version + step + 1 };
 }
 
-/** `&hand=N`: my hand holds N different cards; a pending chooseCards asks to discard down to seven. `&theirs=1`: it is the hand of an opponent I control. `&theirs=pick`: I choose from an opponent's hand (and hold a big one too). */
 export function withBigHand(view: GameView, n: number, theirs = false): GameView {
   const me = theirs ? view.players.find((p) => p.id !== view.you)?.id : view.you;
   if (!me || !view.you) return view;
@@ -862,7 +816,7 @@ export function withBigHand(view: GameView, n: number, theirs = false): GameView
   return { ...view, objects, players, pending, zones: { ...view.zones, [me]: { ...view.zones[me]!, hand } } };
 }
 
-/** Duress and the like, for two cards: my decision, over cards in an opponent's hand. */
+/** Duress and the like, for two cards */
 function withPickFromTheirs(view: GameView): GameView {
   const opp = view.players.find((p) => p.id !== view.you);
   const pd = view.pending;
@@ -876,7 +830,6 @@ function withPickFromTheirs(view: GameView): GameView {
   return { ...view, objects, zones: { ...view.zones, [opp.id]: { ...view.zones[opp.id]!, hand: from } }, pending: { ...pd, decision } };
 }
 
-/** `&chosen=1`: cards on both sides with a picked creature type (tapped, untapped, attached, several); `&chosen=2` adds two players picking for a spell. */
 export function withChosenTypes(view: GameView, said: boolean): GameView {
   const opp = view.players.find((p) => p.id !== view.you);
   if (!opp || !view.you) return view;
@@ -889,7 +842,7 @@ export function withChosenTypes(view: GameView, said: boolean): GameView {
     lands.forEach((o, i) => { objects[o.id] = { ...o, tapped: i === 1, chosenTypes: TYPES[i % 2]! }; });
     rest.forEach((o, i) => { objects[o.id] = { ...objects[o.id]!, chosenTypes: TYPES[(i + 1) % 4]! }; });
   }
-  // an Aura with a picked type (Traveler's Cloak), tucked under one of my creatures
+  // Traveler's Cloak
   const mine = Object.values(objects).filter((o) => o.controller === view.you && o.zone === 'battlefield');
   const [host, aura] = [mine.find((o) => o.types?.includes('creature')), mine.find((o) => o.types?.includes('enchantment'))];
   if (host && aura) { objects[aura.id] = { ...aura, attachedTo: host.id, chosenTypes: ['Merfolk'] }; objects[host.id] = { ...objects[host.id]!, attachments: [aura.id] }; }
@@ -898,11 +851,7 @@ export function withChosenTypes(view: GameView, said: boolean): GameView {
   return { ...view, objects, log: said ? [...view.log, pick(1, view.you, 'Elf'), pick(2, opp.id, 'Goblin')] : view.log };
 }
 
-/**
- * `&prison=N` (with f=chooseOption or f=payMana): five attackers into Ghostly Prison, and the ask is about the Nth. The ones
- * before it are paid, except the second. `&prison=all`: paying for all five together. The third also makes mana.
- * `&prison=pick` (with f=chooseCards): tick which ones to pay for, with `&mana=N` (10) to spend.
- */
+/** Ghostly Prison */
 export function withPrison(view: GameView, which: string, mana = 10): GameView {
   const pd = view.pending;
   const me = view.you;
@@ -986,7 +935,6 @@ export function DevFixturesPage() {
     return () => clearTimeout(t);
   }, [demoStats, statStep]);
   if (fx4 && demoStats) fx4 = { ...fx4, view: withDemoStats(fx4.view, statStep) };
-  // `&over=1`: the game has ended (after the stats demo has run), to eyeball the game-over summary
   if (fx4 && params.get('over') === '1' && (!demoStats || statStep >= 8)) {
     const v = fx4.view;
     const ids = v.players.map((p) => p.id);
@@ -999,7 +947,6 @@ export function DevFixturesPage() {
   if (fx4 && params.get('marks') === '1') fx4 = { ...fx4, view: withDemoMarks(fx4.view) };
   if (fx4 && params.get('duel')) fx4 = { ...fx4, view: asDuel(fx4.view, params.get('locked') === '1') };
   if (fx4 && params.get('oath')) fx4 = { ...fx4, view: asOathbreaker(fx4.view, params.get('oath')!, params.get('partner') === '1') };
-  // `&active=N`: make seat N (0 = you) the active player, to eyeball the enlarged board of the opponent whose turn it is
   if (fx4 && params.get('active')) {
     const who = fx4.view.players[Number(params.get('active'))];
     if (who) fx4 = { ...fx4, view: { ...fx4.view, activePlayer: who.id } };
@@ -1010,7 +957,6 @@ export function DevFixturesPage() {
   if (fx4 && Number(params.get('trample')) > 0) fx4 = { ...fx4, view: withDemoTrample(fx4.view, Number(params.get('trample')), { total: Number(params.get('total')) || undefined, walker: params.get('walker') === '1', plain: params.get('plain') === '1' }) };
   if (fx4 && Number(params.get('search')) > 0) fx4 = { ...fx4, view: withDemoSearch(fx4.view, Number(params.get('search')), params.get('rule') ?? undefined) };
   if (fx4 && Number(params.get('hand')) > 0) fx4 = { ...fx4, view: withBigHand(fx4.view, Number(params.get('hand')), params.get('theirs') === '1') };
-  // `&hand=N&rule=total`: pick any cards from my big hand, within a total mana value of 6 (each counts as 2)
   if (fx4 && Number(params.get('hand')) > 0 && params.get('rule') === 'total' && fx4.view.pending?.mine && fx4.view.pending.decision.kind === 'chooseCards') {
     const d = fx4.view.pending.decision;
     const rule = { text: 'Total mana value 6 or less', total: { what: 'mana value', max: 6, value: Object.fromEntries(d.from.map((id) => [id, 2])) } };
@@ -1018,12 +964,10 @@ export function DevFixturesPage() {
   }
   if (fx4 && params.get('theirs') === 'pick') fx4 = { ...fx4, view: withPickFromTheirs(fx4.view) };
   if (fx4 && params.get('draw') === '1') fx4 = { ...fx4, view: withDrawPrompt(fx4.view) };
-  // `&plan=1`: the pay-mana fixture says what auto pay would tap (the first two sources)
   if (fx4 && params.get('plan') === '1' && fx4.view.pending?.mine && fx4.view.pending.decision.kind === 'payMana' && 'sources' in fx4.view.pending.decision) {
     const d = fx4.view.pending.decision;
     fx4 = { ...fx4, view: { ...fx4.view, pending: { ...fx4.view.pending, decision: { ...d, autoPlan: d.sources.slice(0, 2).map((x) => ({ id: x.id, ability: x.ability, option: 0 })) } } } };
   }
-  // `&sources=N`: the pay-mana fixture gets N extra mana sources (copies of its first land), to check that a long list fits
   const extraSources = Number(params.get('sources') ?? 0);
   if (fx4 && extraSources > 0 && fx4.view.pending?.mine && fx4.view.pending.decision.kind === 'payMana' && 'sources' in fx4.view.pending.decision) {
     const d = fx4.view.pending.decision;
@@ -1094,7 +1038,6 @@ export function DevFixturesPage() {
     return () => clearTimeout(t);
   }, [demoSpells, spellStep]);
   if (fx4 && demoSpells) fx4 = { ...fx4, view: withDemoSpells(fx4.view, spellStep) };
-  // `&replay=<url>`: play back a list of real engine views (JSON array of GameView), one every `&every=` ms (default 1500); `&stop=N` holds on view N
   const replayUrl = params.get('replay');
   const [replay, setReplay] = useState<{ views: GameView[]; i: number } | null>(null);
   useEffect(() => {
@@ -1113,7 +1056,6 @@ export function DevFixturesPage() {
   }, [replay]);
   if (fx4 && replay) fx4 = { ...fx4, view: replay.views[replay.i]! };
   if (fx4 && chosen) fx4 = { ...fx4, view: withChosenTypes(fx4.view, picked) };
-  // `?src=1`: the pending decision names a card in my hand as its source (to eyeball the source thumbnail)
   const demoSrc = typeof location !== 'undefined' && new URLSearchParams(location.search).get('src') === '1';
   const fx = fx4 && demoSrc && fx4.view.pending?.mine && fx4.view.you ? { ...fx4, view: { ...fx4.view, pending: { ...fx4.view.pending, decision: { ...fx4.view.pending.decision, sourceId: fx4.view.zones[fx4.view.you]?.hand.at(-1) } } } } : fx4;
   const ensure = useCardCache((s) => s.put);

@@ -22,7 +22,6 @@ describe('import review', () => {
     const r = review(FMTS.typos_unknown!, { suggestions: { 'Sol Rng': ['Sol Ring'] } });
     expect(r.unknown.map((u) => u.name)).toEqual(['Sol Rng', 'Totally Fake Card', 'Cultivate x', 'Rhystic Study (invalid']);
     expect(r.unknown[0]!.suggestions).toEqual(['Sol Ring']);
-    // canonical: "command tower" / "Swords To Plowshares"
     const names = r.deck.cards.map((c) => c.name);
     expect(names).toContain('Command Tower');
     expect(names).toContain('Swords to Plowshares');

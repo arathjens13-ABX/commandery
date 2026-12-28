@@ -2,7 +2,7 @@ import { topSlice } from './util.js';
 import { bent } from './bend.js';
 import { addEffect } from './effectsUtil.js';
 import { queryStatic } from './statics.js';
-// Forge `Cost$` parsing and non-mana cost payment (CR 118, 601.2h).
+// CR 601.2h
 import type { PlayerId, ObjectId } from '@commandery/shared';
 import type { G } from './core.js';
 import type { GameObject } from './state.js';
@@ -21,33 +21,30 @@ import { activeStatics } from './statics.js';
 import { staticFc, staticNum } from './statics/common.js';
 
 export interface CostPart {
-  /** 'reveal' that may instead choose a permanent you control */
   orChoose?: boolean;
   t: 'sac' | 'discard' | 'life' | 'exileFromGrave' | 'exileAnyGrave' | 'exiledToGrave' | 'exileCtrlOrGrave' | 'exileFromHand' | 'exile' | 'subCounter' | 'addCounter' | 'tapXType' | 'untapXType' | 'return' | 'mill' | 'gainLife' | 'unattach' | 'reveal' | 'energy' | 'draw' | 'exert' | 'removeAnyCounter' | 'exileFromTop' | 'waterbend' | 'tapPower' | 'collectEvidence' | 'blight' | 'rollDice' | 'behold' | 'forage' | 'revealChosen' | 'damageYou' | 'graveToBottom' | 'handToTop' | 'addMana' | 'flipCoin' | 'exileFromStack' | 'gainControl';
   n: string; // count expression (int or 'X')
-  filter?: string; // valid-card filter ('CARDNAME' => self)
+  filter?: string;
   desc?: string;
   counter?: string;
   raw: string;
 }
 export interface ParsedCosts {
-  manaText: string; // "{2}{G}" (may be '')
+  manaText: string;
   slots: CostSlot[];
   hasX: boolean;
   tap: boolean;
   untap: boolean;
   parts: CostPart[];
   unsupported: string[];
-  /** this is the cost of a mana ability (Karn's Sylex lets life be paid for those) */
+  /** Karn's Sylex */
   mana?: boolean;
-  /** "XMin1": X must be at least this much */
   xMin?: number;
 }
 
 const MANA_TOKEN = /^(\d+|[WUBRGCSXYZ]|[WUBRGC]\/[WUBRGC]|2\/[WUBRG]|[WUBRG](\/[WUBRG])?\/P)$/;
 const cache = new Map<string, ParsedCosts>();
 
-/** Forge writes hybrid / Phyrexian symbols in `Cost$` lines without slashes: "UR" = {U/R}, "WP" = {W/P}, "2W" = {2/W}. */
 function normalizeManaToken(t: string): string {
   let m = /^([WUBRG])([WUBRG])$/.exec(t);
   if (m && m[1] !== m[2]) return `${m[1]}/${m[2]}`;
@@ -69,8 +66,8 @@ export function parseCosts(cost: string | undefined): ParsedCosts {
     if (tok === 'T') out.tap = true;
     else if (tok === 'Q') out.untap = true;
     else if (MANA_TOKEN.test(tok)) manaTokens.push(tok);
-    else if (tok === 'Forage') out.parts.push({ t: 'forage', n: '1', raw: tok }); // Forage (Bloomburrow): exile three cards from your graveyard or sacrifice a Food
-    else if (tok === 'Mandatory') continue; // "must be paid if able": handled by resolve.offerUnlessCost
+    else if (tok === 'Forage') out.parts.push({ t: 'forage', n: '1', raw: tok });
+    else if (tok === 'Mandatory') continue;
     else if (/^XMin\d+$/.test(tok)) out.xMin = parseInt(tok.slice(4), 10);
     else {
       const m = /^(\w+)<(.*)>$/.exec(tok);
@@ -82,9 +79,9 @@ export function parseCosts(cost: string | undefined): ParsedCosts {
         case 'Sac': part('sac', { filter: a[1] ?? 'CARDNAME', desc: a[2] }); break;
         case 'Discard': part('discard', { filter: a[1] ?? 'Card', desc: a[2] }); break;
         case 'PayLife': part('life'); break;
-        // "unless ... has CARDNAME deal 6 damage to them" (Browbeat, Book Burning)
+        // Browbeat, Book Burning
         case 'DamageYou': part('damageYou'); break;
-        // "gain control of a land you don't control" (Herald of Leshrac's cumulative upkeep)
+        // Herald of Leshrac
         case 'GainControl': part('gainControl', { filter: a[1] ?? 'Permanent', desc: a[2] }); break;
         case 'ExileFromGrave': part('exileFromGrave', { filter: a[1] ?? 'Card', desc: a[2] }); break;
         case 'ExileAnyGrave': part('exileAnyGrave', { filter: a[1] ?? 'Card', desc: a[2] }); break;
@@ -92,7 +89,6 @@ export function parseCosts(cost: string | undefined): ParsedCosts {
         case 'ExileCtrlOrGrave': part('exileCtrlOrGrave', { filter: a[1] ?? 'Permanent', desc: a[2] }); break;
         case 'ExileFromHand': part('exileFromHand', { filter: a[1] === 'All' ? 'Hand' : a[1] ?? 'Card', desc: a[2] }); break;
         case 'Exile': part('exile', { filter: a[1] ?? 'CARDNAME', desc: a[2] }); break;
-        // "remove a +1/+1 counter from a creature you control": the counter comes off something else
         case 'SubCounter': if (a[2] && !/^(CARDNAME|NICKNAME|OriginalHost)$/.test(a[2])) part('removeAnyCounter', { counter: a[1], filter: a[2], desc: a[3] }); else part('subCounter', { counter: a[1], filter: a[2] }); break;
         case 'AddCounter': part('addCounter', { counter: a[1], filter: a[2] }); break;
         case 'tapXType': part('tapXType', { filter: a[1] ?? 'Creature', desc: a[2] }); break;
@@ -102,35 +98,29 @@ export function parseCosts(cost: string | undefined): ParsedCosts {
         case 'GainLife': part('gainLife'); break;
         case 'Unattach': out.parts.push({ t: 'unattach', n: '1', raw: tok }); break;
         case 'PayEnergy': part('energy'); break;
-        // "{6}, roll a d8: monstrosity X" (Clay Golem): RollDice<count/sides/X>
+        // Clay Golem
         case 'RollDice': out.parts.push({ t: 'rollDice', n: a[1] ?? '6', raw: tok }); break;
         case 'Reveal': part('reveal', { filter: (a[1] ?? 'Card').replace(/;/g, ','), desc: a[2] }); break;
-        // "choose a creature you control or reveal a creature card from your hand" (Monstrous Emergence)
+        // Monstrous Emergence
         case 'RevealOrChoose': part('reveal', { filter: (a[1] ?? 'Card').replace(/;/g, ','), desc: a[2], orChoose: true }); break;
         case 'Draw': part('draw'); break;
         case 'tapPower': part('tapPower', { filter: a[1] ?? 'Creature', desc: a[2] }); break;
         case 'Exert': part('exert', { filter: a[1] ?? 'CARDNAME' }); break;
-        // Collect evidence N (701.59): exile cards with total mana value N or more from your graveyard
+        // CR 701.59
         case 'CollectEvidence': out.parts.push({ t: 'collectEvidence', n: a[0] ?? '1', raw: tok }); break;
-        // Blight N (Lorwyn Eclipsed): put N -1/-1 counters on a creature you control
-        // RevealChosen<Player|Type>: reveal the secretly chosen player / creature type (Stalking Leonin, Guardian Archon)
+        // Stalking Leonin, Guardian Archon
         case 'RevealChosen': out.parts.push({ t: 'revealChosen', n: '1', raw: tok, filter: a[0] }); break;
         case 'Blight': out.parts.push({ t: 'blight', n: a[0] ?? '1', raw: tok }); break;
-        // Behold a <type> (Lorwyn Eclipsed): choose a <type> you control or reveal one from your hand
         case 'Behold': part('behold', { filter: a[1] ?? 'Card', desc: a[2] }); break;
-        // "behold a Goblin and exile it" (the Champions): the card is exiled with the spell, and comes back when it leaves
         case 'BeholdExile': part('behold', { filter: a[1] ?? 'Card', desc: a[2], counter: 'exile' }); break;
-        // "choose a creature you control or a warped creature card you own in exile" (Close Encounter)
+        // Close Encounter
         case 'ChooseCard': part('behold', { filter: (a[1] ?? 'Card').replace(/;/g, ','), desc: a[2], counter: 'choose' }); break;
-        // Waterbend N (Avatar): pay {N}, and you may tap untapped artifacts and creatures you control to pay for {1} each
         case 'Waterbend': part('waterbend'); break;
-        // "Exile the top N cards of your library" as a cost (Arc-Slogger, Phyrexian Devourer)
+        // Arc-Slogger, Phyrexian Devourer
         case 'ExileFromTop': part('exileFromTop'); break;
-        // cumulative upkeeps and "unless" costs that aren't a payment from your side of the board
-        // "... unless they put a card from their hand on top of their library" (Tainted Specter)
-        // "Put CARDNAME on the bottom of its owner's library" (Timestream Navigator)
+        // Tainted Specter, Timestream Navigator
         case 'PutCardToLibFromBattlefield': part('return', { filter: a[2] ?? 'CARDNAME', counter: a[1] === '-1' ? 'libBottom' : 'libTop' }); break;
-        // "exile two creature cards from a single graveyard" (Night Soil)
+        // Night Soil
         case 'ExileSameGrave': part('exileAnyGrave', { filter: a[1] ?? 'Card', counter: 'sameGrave' }); break;
         case 'PutCardToLibFromHand': part('handToTop', { filter: a[2] ?? 'Card' }); break;
         case 'PutCardToLibFromGrave': part('graveToBottom', { filter: a[2] ?? 'Card' }); break;
@@ -169,12 +159,12 @@ function costFc(g: G, ctrl: PlayerId, source: GameObject | undefined, ctx?: Ctx)
 }
 
 function nOf(ctx: Ctx | undefined, g: G, ctrl: PlayerId, n: string, x: number): number {
-  // "unless you pay an amount of {E} equal to its mana value" (Satya): an X that is a value expression, not the announced X
+  // Satya, Aetherflux Genius
   if (n === 'X' && !x && ctx && ctx.svars.X && !/^Count\$xPaid$/.test(ctx.svars.X)) { try { return evalNum(ctx, 'X'); } catch { return 0; } }
-  if (n === 'All') return 0; // SubCounter<All/KIND>: handled where the counters are read
+  if (n === 'All') return 0; // SubCounter<All/KIND>
   if (n === 'X') return x;
   if (/^\d+$/.test(n)) return parseInt(n, 10);
-  // "pay life equal to its mana value" (Bolas's Citadel, PlayCost$ PayLife<ConvertedManaCost>): the spell being paid for
+  // Bolas's Citadel
   if (n === 'ConvertedManaCost' && ctx?.source) return chars(g, ctx.source).cmc;
   if (ctx) return evalNum(ctx, n);
   void g; void ctrl;
@@ -184,7 +174,7 @@ function nOf(ctx: Ctx | undefined, g: G, ctrl: PlayerId, n: string, x: number): 
 /** Candidate objects for a cost part. */
 export function costCandidates(g: G, ctrl: PlayerId, source: GameObject | undefined, part: CostPart, ctx?: Ctx): GameObject[] {
   const fc = costFc(g, ctrl, source, ctx);
-  // "exile an artifact card with mana value X" (Osgir): X is the announced X; before it is known any card may qualify
+  // Osgir, the Reconstructor
   const f = (part.filter ?? 'Card').replace(/\bcmcEQX\b/g, !ctx?.x ? 'cmcGE0' : `cmcEQ${ctx.x}`);
   const self = f === 'CARDNAME';
   switch (part.t) {
@@ -196,23 +186,21 @@ export function costCandidates(g: G, ctrl: PlayerId, source: GameObject | undefi
     case 'tapXType': case 'untapXType': {
       const wantTapped = part.t === 'untapXType';
       const base = g.battlefieldOf(ctrl).filter((o) => o.tapped === wantTapped && matchesFilter(fc, f.replace(/\bUntapped\b/g, 'Card'), o));
-      // convoke-like exclusion of source when "Other" in filter is handled by filter itself
       return base.filter((o) => !(part.t === 'tapXType' && isSummoningSick(g, o) && chars(g, o).types.includes('creature') && false));
     }
     case 'discard': {
       if (self) return source && source.zone === 'hand' ? [source] : [];
-      // "Discard<1/Hand>": the whole hand, however many cards that is (Forgotten Creation)
+      // Forgotten Creation
       return g.inZone('hand', ctrl).filter((o) => (f === 'Hand' || matchesFilter(fc, f, o)) && o.id !== source?.id);
     }
     case 'exileFromGrave': return g.inZone('graveyard', ctrl).filter((o) => (f === 'CARDNAME' ? o.id === source?.id : matchesFilter(fc, f, o)));
     case 'exileAnyGrave': {
       const all = g.s.players.map((pl) => g.inZone('graveyard', pl.id).filter((o) => matchesFilter(fc, f, o)));
-      // from a single graveyard: only the ones holding enough of them
       return (part.counter === 'sameGrave' ? all.filter((l) => l.length >= (parseInt(part.n, 10) || 1)) : all).flat();
     }
     case 'exiledToGrave': return g.s.players.flatMap((pl) => g.inZone('exile', pl.id)).filter((o) => matchesFilter(fc, f, o));
     case 'exileFromHand': return g.inZone('hand', ctrl).filter((o) => (f === 'Hand' || matchesFilter(fc, f, o)) && o.id !== source?.id);
-    // Craft: "exile [N things] you control and/or from your graveyard"
+    // Craft
     case 'exileCtrlOrGrave': return [...g.battlefieldOf(ctrl), ...g.inZone('graveyard', ctrl)].filter((o) => o.id !== source?.id && matchesFilter(fc, f, o));
     case 'gainControl': return g.inZone('battlefield').filter((o) => o.controller !== ctrl && !o.phasedOut && matchesFilter(fc, f, o));
     case 'tapPower': return g.battlefieldOf(ctrl).filter((o) => !o.tapped && matchesFilter(fc, f, o));
@@ -221,20 +209,17 @@ export function costCandidates(g: G, ctrl: PlayerId, source: GameObject | undefi
   }
 }
 
-/** Cards in one player's graveyard that a "put a card from a graveyard on the bottom of its owner's library" cost may take. */
 function graveCards(g: G, owner: PlayerId, source: GameObject | undefined, part: CostPart, ctx?: Ctx): GameObject[] {
   const fc = filterCtxFor(g, owner, source, ctx?.svars);
   return g.inZone('graveyard', owner).filter((o) => matchesFilter(fc, part.filter ?? 'Card', o));
 }
 
-/** Whose graveyards can pay it: your own, or (Jötun Grunt) any single graveyard with enough cards. */
+/** Whose graveyards can pay it */
 function graveOwners(g: G, ctrl: PlayerId, source: GameObject | undefined, part: CostPart, n: number, ctx?: Ctx): PlayerId[] {
   const who = part.counter === 'sameGrave' ? g.alivePlayers().map((p) => p.id) : [ctrl];
   return who.filter((id) => graveCards(g, id, source, part, ctx).length >= n);
 }
 
-/** Can the non-mana parts of the cost be paid right now? */
-/** Life can't be paid for a spell or ability; costs paid while something resolves ("unless you pay 3 life") are unaffected. */
 export function cantPayLife(g: G, player: PlayerId, manaAbility?: boolean): boolean {
   return g.resolvingCtrl === undefined && queryStatic(g, 'CantPayLife', player, { manaAbility });
 }
@@ -279,7 +264,7 @@ export function canPayParts(g: G, ctrl: PlayerId, source: GameObject | undefined
         if (total < n) return false;
         break;
       }
-      case 'draw': if (g.s.lists[ctrl].library.length < n) return false; break; // allowed to try; drawing from an empty library loses later
+      case 'draw': if (g.s.lists[ctrl].library.length < n) return false; break;
       case 'exert': if (!source || source.zone !== 'battlefield') return false; break;
       case 'reveal': {
         if (costCandidates(g, ctrl, source, p, ctx).length < n) return false;
@@ -313,7 +298,6 @@ function removableCounterObjects(g: G, ctrl: PlayerId, source: GameObject | unde
   return g.battlefieldOf(ctrl).filter((o) => matchesFilter(fc, f, o) && totalRemovable(o, part.counter ?? 'Any') > 0);
 }
 
-/** Pay the non-mana parts. Returns false if the player cancelled. Records sacrificed etc. in `scratch`. */
 export function* payParts(g: G, ctrl: PlayerId, source: GameObject | undefined, pc: ParsedCosts, x: number, ctx: Ctx | undefined, scratch: Record<string, unknown>, cancellable = true): Gen<boolean> {
   if (pc.tap && source) tapObject(g, source, true);
   if (pc.untap && source) tapObject(g, source, false);
@@ -331,19 +315,18 @@ export function* payParts(g: G, ctrl: PlayerId, source: GameObject | undefined, 
         break;
       }
       case 'tapPower': {
-        // Crew / Saddle style: tap any number of untapped creatures with total power N or more (summoning-sick creatures may be tapped)
+        // Crew / Saddle style
         const cands = costCandidates(g, ctrl, source, p, ctx).filter((o) => !taken.has(o.id) && !(source && chars(g, source).subtypes.includes('Vehicle') && queryStatic(g, 'CantCrew', o)));
         const power = (o: GameObject) => tapPowerOf(g, o, source);
         let chosen: GameObject[] = [];
         for (let attempt = 0; attempt < 5; attempt++) {
           const resp = yield { kind: 'chooseCards', purpose: 'additionalCost', player: ctrl, prompt: `Tap any number of untapped ${p.desc ?? 'creatures'} with total power ${n} or more`, sourceId: source?.id, from: cands.map((o) => o.id), min: 1, max: cands.length, cancellable };
           if (resp.kind === 'cancel') return false;
-          chosen = resp.kind === 'cards' ? resp.cards.map((id) => cands.find((o) => o.id === id)).filter((o): o is GameObject => !!o) : []; // ignore ids that aren't candidates (stale or gone)
+          chosen = resp.kind === 'cards' ? resp.cards.map((id) => cands.find((o) => o.id === id)).filter((o): o is GameObject => !!o) : [];
           if (chosen.reduce((a, o) => a + power(o), 0) >= n) break;
           chosen = [];
         }
         if (!chosen.length) {
-          // no valid selection made: take the strongest creatures greedily so a non-cancellable payment still completes
           let tot = 0;
           for (const o of [...cands].sort((a, b) => power(b) - power(a))) { if (tot >= n) break; chosen.push(o); tot += power(o); }
         }
@@ -351,9 +334,8 @@ export function* payParts(g: G, ctrl: PlayerId, source: GameObject | undefined, 
         if (source) (source.special ??= {}).crewedBy = chosen.length;
         const list = (scratch['tapped'] ??= []) as GameObject[];
         for (const o of chosen) list.push(structuredClone(o));
-        // "for each creature that crewed it this turn" (Count$CrewSize)
         if (source) { const t = (g.s.turnInfo.tally ??= {}); t[`crew:${source.id}`] = (t[`crew:${source.id}`] ?? 0) + chosen.length; }
-        // who crewed (or saddled) what this turn, for "creature that crewed it this turn" (Getaway Car)
+        // Getaway Car
         if (source) for (const o of chosen) { const sp = (o.special ??= {}); sp.crewed = `${sp.crewed?.toString().startsWith(`${g.s.turn}|`) ? sp.crewed : `${g.s.turn}|`}${source.id}|`; }
         break;
       }
@@ -393,7 +375,7 @@ export function* payParts(g: G, ctrl: PlayerId, source: GameObject | undefined, 
       case 'collectEvidence': {
         const gy = g.inZone('graveyard', ctrl);
         let chosen: GameObject[] = [];
-        // the amount can depend on what was targeted (Urgent Necropsy), so it may only now be out of reach: the cost can't be paid
+        // Urgent Necropsy
         if (gy.reduce((t, o) => t + chars(g, o).cmc, 0) < n) { g.log(`${g.pn(ctrl)} can't collect evidence ${n}.`); return false; }
         if (n <= 0) break;
         for (let attempt = 0; ; attempt++) {
@@ -566,13 +548,13 @@ export function* payParts(g: G, ctrl: PlayerId, source: GameObject | undefined, 
       }
       case 'exileFromTop': {
         const top = topSlice(g.s.lists[ctrl].library, n).reverse();
-        // "X is the exiled card's mana value" (Phyrexian Devourer) reads the cards paid with
+        // Phyrexian Devourer
         for (const id of top) { const was = structuredClone(g.mustObj(id)); ((scratch.exiled ??= []) as GameObject[]).push(was); yield* moveObject(g, id, 'exile'); }
         if (top.length) g.log(`${g.pn(ctrl)} exiles the top ${top.length} card${top.length === 1 ? '' : 's'} of their library.`);
         break;
       }
       case 'subCounter': if (source) {
-        // "remove all eyeball counters" (Jar of Eyeballs, Geometric Nexus): X reads how many came off
+        // Jar of Eyeballs, Geometric Nexus
         const nn = p.n === 'All' ? source.counters[counterKey(p.counter ?? '')] ?? 0 : n;
         scratch.costCountersRemoved = nn;
         removeCounters(g, { kind: 'object', id: source.id }, counterKey(p.counter ?? ''), nn);
@@ -593,12 +575,12 @@ export function* payParts(g: G, ctrl: PlayerId, source: GameObject | undefined, 
           if (resp.kind === 'cancel') return false;
           chosen = resp.kind === 'cards' ? resp.cards.map((id) => g.mustObj(id)) : cands.slice(0, n);
         }
-        // "from a single graveyard" (Night Soil): cards picked across two graveyards are replaced by ones from the first
+        // Night Soil
         if (p.counter === 'sameGrave' && p.t === 'exileAnyGrave' && chosen.some((o) => o.owner !== chosen[0].owner)) chosen = cands.filter((o) => o.owner === chosen[0].owner).slice(0, n);
         for (const o of chosen) taken.add(o.id);
         const discBatch: (string | undefined)[] = [];
         const list = (scratch[p.t === 'sac' ? 'sacrificed' : p.t === 'discard' ? 'discarded' : p.t === 'tapXType' ? 'tapped' : 'exiled'] ??= []) as GameObject[];
-        // cards returned to hand are read back as "Returned$" (Scarlet Spider, Ben Reilly)
+        // Scarlet Spider, Ben Reilly
         if (p.t === 'return') ((scratch.returned ??= []) as GameObject[]).push(...chosen.map((o) => structuredClone(o)));
         for (const o of chosen) {
           list.push(structuredClone(o));
@@ -618,7 +600,7 @@ export function* payParts(g: G, ctrl: PlayerId, source: GameObject | undefined, 
             if (p.t === 'sac') emit(g, { type: 'Sacrificed', card: moved?.id, oldId: o.id, player: ctrl, cardLki: g.s.lki[o.id] });
             if (p.t === 'discard') { emit(g, { type: 'Discarded', card: moved?.id, oldId: o.id, player: ctrl, cardLki: g.s.lki[o.id], extra: { asCost: true } }); discBatch.push(moved?.id); }
             void lkiBefore;
-            // "a card exiled with it" includes the ones exiled to pay its cost (Gorex)
+            // Gorex, the Tombshell
             const host = source && source.id !== o.id ? g.obj(source.id) : undefined;
             if (host && moved?.zone === 'exile' && !(host.linked ??= []).includes(moved.id)) host.linked.push(moved.id);
           }
@@ -640,7 +622,6 @@ function beholdCands(g: G, ctrl: PlayerId, source: GameObject | undefined, p: Co
   return [...g.battlefieldOf(ctrl), ...more].filter((o) => o.id !== source?.id && matchesFilter(fc, f, o));
 }
 
-/** What a creature counts for when tapped for a total-power cost: TapPowerValue statics change it for crewing and saddling. */
 export function tapPowerOf(g: G, o: GameObject, source: GameObject | undefined, station = false): number {
   let value = chars(g, o).power ?? 0;
   if (source && chars(g, source).subtypes.some((t) => t === 'Vehicle' || t === 'Mount' || (station && (t === 'Spacecraft' || t === 'Planet')))) {
@@ -655,7 +636,6 @@ export function tapPowerOf(g: G, o: GameObject, source: GameObject | undefined, 
   return Math.max(0, value);
 }
 
-/** Untapped artifacts and creatures that may be tapped to help pay a Waterbend cost (not the ability's own source when it taps itself). */
 function waterbendCands(g: G, ctrl: PlayerId, source: GameObject | undefined, pc: ParsedCosts, taken: Set<string>): GameObject[] {
   return g.battlefieldOf(ctrl).filter((o) => !o.tapped && !taken.has(o.id) && !(source && o.id === source.id && pc.tap) && chars(g, o).types.some((t) => t === 'artifact' || t === 'creature'));
 }

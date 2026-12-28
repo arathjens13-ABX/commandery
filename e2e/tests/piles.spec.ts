@@ -1,4 +1,3 @@
-// Anyone's graveyard, exile and command zone can be looked through at any time, also while the game waits for your answer.
 import { expect, test, type Locator, type Page } from './base';
 import { mockArt, startPracticeGame, untilMyMain, watchErrors } from './helpers';
 
@@ -40,7 +39,6 @@ for (const [name, size] of SIZES) {
     await page.locator('.modal').getByRole('button', { name: 'Look at the table' }).click();
     await expect(page.locator('.modal')).toHaveCount(0);
     if (name === 'phone') await page.getByRole('tab', { name: /^Opps/ }).click();
-    // Space while reading a pile must not answer the search behind it
     await pile(page, 0, 'Graveyard').click();
     await expect(page.locator('.modal')).toBeVisible();
     await page.keyboard.press('Space');

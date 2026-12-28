@@ -1,5 +1,4 @@
-// Replacement `Event$ Destroy`: "if CARDNAME would be destroyed, regenerate it" (the Holy Nimbus), "... instead sacrifice this Aura and
-// that land gains indestructible" (the Emergences), Dr. McCoy's counters. Asked by ops.destroyObject before any shield is used.
+// Replacement `Event$ Destroy`
 import { registerReplacement, registerEffect } from '../registry.js';
 import { svarAbility } from '../abilities.js';
 import { ctxFor, runChain } from '../resolve.js';
@@ -34,7 +33,7 @@ registerEffect('Regeneration', {
   },
 });
 
-// "remove all damage marked on it" (Dr. McCoy, Pyramids)
+// Pyramids
 registerEffect('HealDamage', {
   handledParams: ['Defined'],
   *resolve(ctx, ab) {

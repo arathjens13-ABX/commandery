@@ -1,4 +1,3 @@
-// "You and target opponent each ..." (Defined$ TargetedAndYou): both players are affected, not just the target.
 import { describe, it, expect } from 'vitest';
 import type { PlayerId } from '@commandery/shared';
 import type { GameImpl } from '../src/game.js';

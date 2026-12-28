@@ -1,4 +1,4 @@
-// MoveCounter (701.? "move a counter"), Incubate (701.53), Manifest (701.40) and Manifest dread (701.62).
+// CR 701.53, 701.40, 701.62
 import { emit } from '../events.js';
 import { topSlice } from '../util.js';
 import type { PlayerId } from '@commandery/shared';
@@ -29,17 +29,15 @@ registerEffect('MoveCounter', {
       sources = g.inZone('battlefield').filter((o) => matchesFilter(fc, p.ValidSource!, o));
       dests = p.Defined ? objsOf(ctx, p.Defined) : tgts;
     } else if (p.Defined) { sources = tgts; dests = objsOf(ctx, p.Defined); }
-    else { sources = tgts.slice(0, 1); dests = tgts.slice(1, 2); } // "from target creature onto a second target creature"
-    // "move any number of +1/+1 counters onto other creatures" (Forgotten Ancient): pick which creatures, then how many each gets
+    else { sources = tgts.slice(0, 1); dests = tgts.slice(1, 2); }
+    // Forgotten Ancient
     if (p.ValidDefined && dests.length > 1) dests = yield* chooseCards(ctx, ctx.controller, dests, 0, dests.length, `${ctx.sourceName}: choose the creatures to move counters onto`);
     else if (!p.ValidDefined) dests = dests.slice(0, 1);
-    // CounterType$ Any / All / EachNotOn are not counter names: they pick from the kinds the source has
     const raw = p.CounterType ?? 'Any';
     for (const dest of dests) for (const src of sources) {
       if (src.id === dest.id) continue;
       const have = Object.entries(src.counters).filter(([, n]) => n > 0).map(([k]) => k);
       let kinds: string[];
-      // "move all counters" / "a counter of each kind not on CARDNAME" / "any number of counters": every kind in turn
       if (raw === 'All') kinds = have;
       else if (raw === 'EachNotOn') kinds = have.filter((k) => !((dest.counters[k] ?? 0) > 0));
       else if (raw === 'Any' && (p.CounterNum === 'Any' || p.CounterNum === 'All')) kinds = have;
@@ -58,7 +56,6 @@ registerEffect('MoveCounter', {
         let n: number;
         if (p.CounterNum === 'All' || (raw === 'All' && !p.CounterNum)) n = avail;
         else if (p.CounterNum === 'Any') {
-          // "Move one or more counters" (NonZero$): zero is not offered on the last kind if nothing was moved yet
           const least = p.NonZero === 'True' && total === 0 && i === kinds.length - 1 ? 1 : 0;
           const opts = Array.from({ length: avail + 1 - least }, (_, k) => ({ id: String(k + least), label: String(k + least) }));
           const resp = yield { kind: 'chooseOption', purpose: 'other', player: ctx.controller, prompt: `Move how many ${type} counters from ${g.nameOf(src)} to ${g.nameOf(dest)}?`, sourceId: ctx.source?.id, options: opts, min: 1, max: 1, cancellable: false };
@@ -112,14 +109,13 @@ registerEffect('Manifest', {
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;
-    // "Manifest a card from your hand" (Scroll of Fate); "up to two target players each manifest two cards from their hands" (Kozilek)
+    // Scroll of Fate
     if (p.Choices || p.ChoiceZone) {
       const zone = (p.ChoiceZone ?? 'Hand').toLowerCase() as GameObject['zone'];
       const players = p.ValidTgts ? ctx.targets.filter((t) => t.kind === 'player').map((t) => t.id) : [p.DefinedPlayer ? resolveDefined(ctx, p.DefinedPlayer).players[0] ?? ctx.controller : ctx.controller];
       const n = num(ctx, ab, 'Amount', 1);
       for (const who of players) {
         const fc = filterCtxOf(ctx);
-        // the cards come from that player's own zone, so ownership words in Choices$ are already satisfied
         const spec = (p.Choices ?? 'Card').replace(/[.+](TargetedPlayerOwn|YouCtrl|YouOwn)\b/g, '');
         const pool = g.inZone(zone, who).filter((o) => spec === 'Card' || matchesFilter(fc, spec, o));
         if (!pool.length) continue;
@@ -133,7 +129,7 @@ registerEffect('Manifest', {
     let cards: GameObject[];
     if (p.Defined) {
       cards = resolveDefined(ctx, p.Defined).objects.map((o) => g.obj(o.id)).filter((o): o is GameObject => !!o);
-      // "shuffle those cards, then manifest them" (Ghastly Conscription): nobody knows which face-down card is which
+      // Ghastly Conscription
       if (p.Shuffle === 'True') cards = g.shuffleArr([...cards]);
     }
     else {
@@ -144,7 +140,7 @@ registerEffect('Manifest', {
   },
 });
 
-// Cloak (701.58): manifest, and the face-down 2/2 has ward {2}
+// CR 701.58
 registerEffect('Cloak', {
   handledParams: ['Amount', 'Defined', 'DefinedPlayer', 'RememberCloaked', 'Choices', 'ChoiceZone', 'Shuffle', 'Tapped'],
   aiKind: 'token',
@@ -164,7 +160,6 @@ registerEffect('Cloak', {
       return;
     }
     const n = num(ctx, ab, 'Amount', 1);
-    // "its controller cloaks the top card of their library": DefinedPlayer names whose library
     if (p.DefinedPlayer && (!p.Defined || p.Defined === 'TopOfLibrary')) {
       for (const who of resolveDefined(ctx, p.DefinedPlayer).players) {
         for (const id of topSlice(g.s.lists[who].library, n).reverse()) yield* manifestOne(ctx, who, g.mustObj(id), remember, true, tapped);

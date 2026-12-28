@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SaveItem, UserInfo } from '@commandery/shared';
 
-// The account, as the server keeps it (apps/server/src/saves.ts has its own tests).
 let rows: Map<string, SaveItem & { rev: number }>;
 let rev = 0;
 let pageSize = 1000;
@@ -41,7 +40,7 @@ function serve(msg: unknown): any {
   return structuredClone({ t: 'synced', rev: more ? page.at(-1)!.rev : rev, now: Date.now(), items: [...items.values()].map(({ key, at, data }) => ({ key, at, data })), more, rejected, reset });
 }
 
-/** A browser of its own: every module, and the storage they fall back to in tests, loaded afresh. */
+/** A browser of its own */
 async function device(skew = 0) {
   vi.resetModules();
   const sync = await import('./sync');
@@ -92,7 +91,6 @@ describe('decks and settings across devices', () => {
     expect(b.usePins.getState().pins).toEqual([`saved:${id}`]);
     expect(b.useDeckChoice.getState().savedId).toBe(id);
     expect(b.useSettings.getState()).toMatchObject({ turnBanner: 'off', sound: false });
-    // nothing changed, so a visit sends nothing
     sentKeys = [];
     await b.welcome('ann');
     expect(sentKeys).toEqual([[]]);
@@ -112,7 +110,6 @@ describe('decks and settings across devices', () => {
     await b.welcome('ann');
     expect(b.useDeckChoice.getState()).toEqual({ kind: 'saved', savedId: id, preconId: null, format: 'duel-commander', duel: { kind: 'saved', savedId: duel, preconId: null }, brawl: none, oathbreaker: none });
     expect(b.decks().decks.find((d) => d.id === duel)?.format).toBe('duel-commander');
-    // the newer formats come along the same way
     const oath = b.decks().create('Oath deck', 'oathbreaker');
     b.chooseSaved(oath);
     await settle();
@@ -301,7 +298,7 @@ describe('when saving fails', () => {
     full = false;
     a.decks().remove(a.decks().create('Another'));
     await settle();
-    expect(stored()).toEqual(['No room']); // making room is enough
+    expect(stored()).toEqual(['No room']);
     a.decks().rename(id, 'Fits now');
     await settle();
     expect(a.state()).toEqual({ state: 'saved', problem: null });

@@ -1,4 +1,4 @@
-// The formats: the same switch in the lobby and on the ladder, tier and player pages.
+// The formats
 import { FORMATS, type FormatId } from '@commandery/shared';
 import { ExplainButton, explains } from './Explain';
 import { cx } from '../lib/util';

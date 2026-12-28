@@ -1,5 +1,3 @@
-// What a "choose a creature type / color / player ..." question is for. Kept beside the question (aux, never sent to players),
-// so that a bot can tell "your creatures get +1/+1" from "their creatures get -1/-1".
 import type { ScriptAbility, TargetRef } from '@commandery/shared';
 import type { Ctx } from './registry.js';
 import { svarAbility } from './abilities.js';
@@ -8,11 +6,8 @@ import { chars } from './characteristics.js';
 export type PickKind = 'creatureType' | 'landType' | 'cardType' | 'planeswalkerType' | 'otherType' | 'color' | 'player' | 'tapUntap';
 export interface PickAsk {
   pick: PickKind;
-  /** the card script's own hint: MostProminentInComputerDeck, MostProminentOppControls, Curse ... */
   logic: string;
-  /** what the ability says it does, or the whole card where the question only comes "as it enters" */
   text: string;
-  /** the effect that uses the answer (Draw, Token, DealDamage ...) */
   next: string;
   targets: TargetRef[];
 }

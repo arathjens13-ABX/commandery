@@ -1,16 +1,10 @@
-// Which cards Brawl is played with: the ones on MTG Arena (https://magic.wizards.com/en/formats/brawl). Forge's Brawl format file lists the
-// Arena sets, the single cards beside them and the bans. The bans were checked on 2026-12-26 against the official list
-// (https://magic.wizards.com/en/banned-restricted-list) and the two cards banned before their release on Arena (Disruptor Flute, Eye of Ugin).
-// The pool was compared with Scryfall's list (legal:brawl) the same day; the two lists below are what Forge had wrong.
-// To update: move Forge to a newer commit, then compare and correct these lists, and the date.
+// Disruptor Flute, Eye of Ugin
 export const BRAWL_BANLIST_DATE = '2026-09-29';
 
-/** A Commander precon is offered as a ready-made Brawl deck when no more cards than this have to be exchanged. */
 export const BRAWL_MAX_SWAPS = 25;
 
 const lines = (s: string): string[] => s.trim().split('\n').map((x) => x.trim());
 
-/** In an Arena set's file, but not on Arena as a card of its own (cards from spellbooks, paper Jumpstart cards that Arena replaced). */
 export const BRAWL_NOT_ON_ARENA = new Set(lines(`
 Ajani's Chosen
 All Good Things . . .
@@ -44,7 +38,6 @@ Timetwister
 Tropical Island
 `));
 
-/** On Arena, but missing from Forge's list. */
 export const BRAWL_ALSO_ON_ARENA = new Set(lines(`
 Badgey, Malicious Glitch
 Baloth Prime

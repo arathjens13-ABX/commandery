@@ -69,7 +69,6 @@ describe('nightly: the list', () => {
     expect(settle(st, f, day1, 4)).toBe(false);
     f.clean = 4;
     expect(settle(st, f, day2, 4)).toBe(false);
-    // clean on the new code: no longer listed among the open ones
     const list = renderList(st, day2, new Set(), 100);
     expect(list).toContain('## Probably fixed (1)');
     expect(list).not.toContain('## Crashes');

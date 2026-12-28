@@ -19,7 +19,6 @@ export function buildDatabase(cards: CardDef[], tokens: TokenDef[]): CardDatabas
   return db;
 }
 
-/** Load data/generated/cards.full.json + tokens.json from `dir`. */
 export async function loadCardDatabase(dir: string): Promise<CardDatabase> {
   const cards = JSON.parse(await readFile(join(dir, 'cards.full.json'), 'utf8')) as CardDef[];
   let tokens: TokenDef[] = [];

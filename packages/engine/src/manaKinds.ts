@@ -1,5 +1,3 @@
-// "Mana from a Treasure / snow source / Cave / Desert / this card": the pool only counts colours, so the units that came
-// from those sources are tallied beside it and spent first (that is what the player wants from them).
 import type { ManaSymbol, PlayerId } from '@commandery/shared';
 import type { G } from './core.js';
 import type { GameObject } from './state.js';
@@ -7,14 +5,12 @@ import { chars } from './characteristics.js';
 
 export type ManaKindTally = Record<string, Partial<Record<ManaSymbol, number>>>;
 
-/** The kinds of source `o` is, as far as any card cares. Read before activating: a Treasure is gone afterwards. */
 export function manaKindsOf(g: G, o: GameObject): string[] {
   const c = chars(g, o);
   const out: string[] = [];
   for (const t of ['Treasure', 'Cave', 'Desert']) if (c.subtypes.includes(t)) out.push(t);
   if (c.supertypes.some((s) => s.toLowerCase() === 'snow')) out.push('Snow');
   if (c.types.includes('creature')) out.push('Creature');
-  // "if mana from CARDNAME was spent to cast it"
   if (c.triggers.some((t) => t.raw.includes('ManaFromCard'))) out.push(`card:${o.id}`);
   return out;
 }
@@ -28,7 +24,6 @@ export function tagMana(g: G, player: PlayerId, kinds: string[], before: Record<
   }
 }
 
-/** Take the spent units off the tallies. Call with the pool as it was just before paying. */
 export function spendKinds(g: G, player: PlayerId, pool: Record<ManaSymbol, number>, used: Record<ManaSymbol, number>): Record<string, number> | undefined {
   const p = g.player(player);
   if (!p.manaKinds) return undefined;

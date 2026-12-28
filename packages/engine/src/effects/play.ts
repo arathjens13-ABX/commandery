@@ -1,6 +1,4 @@
-// `Play`: cast (or play) a card right now, during the resolution of this ability (Etali, Mind's Desire-style "you may cast it
-// without paying its mana cost", "cast a spell with mana value X or less from your hand", "cast target instant from your graveyard").
-// Timing restrictions are ignored (608.2g). The spell goes on the stack above whatever is resolving.
+// CR 608.2g
 import { extraLandPlays } from '../statics/continuous.js';
 import type { PlayerId } from '@commandery/shared';
 import { registerEffect } from '../registry.js';
@@ -20,7 +18,6 @@ import type { Gen } from '../util.js';
 
 function saOk(ctx: Ctx, spec: string | undefined, o: GameObject): boolean {
   if (!spec) return true;
-  // ValidSA$ Spell.cmcLE8 / Spell.Instant,Spell.Sorcery: judge the card ("Spell" = any card that can be cast as a spell)
   const fc = filterCtxOf(ctx);
   const card = spec.split(',').map((x) => x.trim().replace(/^SpellAbility\.Land$/, 'Land').replace(/^Spell\b/, 'Card').replace(/^Card\.(Instant|Sorcery|Artifact|Creature|Enchantment|Planeswalker|Battle)\b/, '$1')).join(',');
   try { return matchesFilter(fc, card, o); } catch { return true; }
@@ -43,20 +40,18 @@ registerEffect('Play', {
       cands = zones.flatMap((z) => g.inZone(z as 'hand')).filter((o) => matchesFilter(fc, p.Valid ?? 'Card.YouOwn', o));
     }
     const isLand = (o: GameObject) => (g.def(o)?.faces[0]?.types.cardTypes.map((x) => x.toLowerCase()) ?? chars(g, o).types).includes('land');
-    // "play" (not "cast") may put a land onto the battlefield, if it's your turn and you have a land drop left (305.1)
+    // CR 305.1
     const landOk = ab.api === 'Play' && (!p.ValidSA || /\bSpellAbility\.Land\b/.test(p.ValidSA)) && g.s.activePlayer === who && landDropLeft(g, who);
     cands = cands.filter((o) => o.zone !== 'battlefield' && o.zone !== 'stack' && (!isLand(o) || (landOk && landDropLeft(g, who, o))) && saOk(ctx, p.ValidSA, o));
-    // "players can't cast spells from graveyards or libraries" also stops casting one during a resolution
     cands = cands.filter((o) => isLand(o) || !queryStatic(g, 'CantBeCast', o, { player: who }));
     if (!cands.length) return;
     const amount = p.Amount === 'All' ? cands.length : p.Amount !== undefined ? Math.max(0, evalNum(ctx, p.Amount)) : 1;
     const optional = p.Optional === 'True';
     const free = p.WithoutManaCost === 'True';
     let played = 0;
-    // "with total mana value N or less" (Primeval Spawn, Rod of Absorption): each cast spends from the budget
+    // Primeval Spawn, Rod of Absorption
     let budget = p.WithTotalCMC !== undefined ? Math.max(0, evalNum(ctx, p.WithTotalCMC)) : Infinity;
     const mv = (o: GameObject) => chars(g, o).cmc;
-    // "you may cast any number of spells from among them": pick them all at once, cast in the order they were picked
     let queue: GameObject[] = [];
     let batch = false;
     let missed = false;
@@ -66,7 +61,6 @@ registerEffect('Play', {
       let pick: GameObject | undefined;
       const left = Math.min(amount - played, cands.length);
       if (batch && !queue.length) {
-        // everything picked was cast; ask again only if something wasn't
         if (!missed) break;
         batch = false;
       }
@@ -90,7 +84,7 @@ registerEffect('Play', {
         pick = ch[0];
       }
       if (!pick) break;
-      // "copy it three times": the same card stays on offer (Chandra, Pyromaster)
+      // Chandra, Pyromaster
       if (p.AllowRepeats !== 'True') cands = cands.filter((o) => o.id !== pick!.id);
       if (isLand(pick)) {
         if (!landDropLeft(g, who)) { missed = true; continue; }
@@ -99,17 +93,15 @@ registerEffect('Play', {
         played++;
         continue;
       }
-      // a face-down exiled card (Hideaway) is turned face up as it's cast
       if (pick.faceDown && pick.zone === 'exile') { pick.faceDown = false; g.touch(); }
       if (p.CopyCard === 'True') {
-        // 707.12: cast a copy of the card (Isochron Scepter, Mizzix's Mastery): the copy is created in exile and cast from there;
-        // if it isn't cast it ceases to exist, and once cast it's a copy (a permanent spell becomes a token)
+        // CR 707.12: Isochron Scepter, Mizzix's Mastery
         const copy = newObject(g, { owner: who, controller: who, zone: 'exile', cardId: pick.cardId, faceIndex: pick.faceIndex, copyFace: pick.copyFace });
         g.s.lists[who].exile.push(copy.id);
         const before = g.s.stack.length;
         const ok = yield* castNow(ctx, ab, who, copy, free);
         const item = g.s.stack.length > before ? g.s.stack[g.s.stack.length - 1] : undefined;
-        // marked a copy once cast: it ceases to exist off the stack, and a permanent spell copy becomes a token (707.10, 111.12)
+        // CR 707.10, 111.12
         if (ok && item) { item.isCopy = true; const so = g.obj(item.id); if (so) so.isToken = true; played++; }
         else if (g.s.objects[copy.id]?.zone === 'exile') {
           g.s.lists[who].exile = g.s.lists[who].exile.filter((x) => x !== copy.id);
@@ -129,8 +121,7 @@ registerEffect('Play', {
 function* castNow(ctx: Ctx, ab: ScriptAbility, who: PlayerId, card: GameObject, free: boolean): Gen<boolean> {
   const g = ctx.g;
   const name = g.nameOf(card);
-  // PlayCost$: "cast it by paying {E} equal to its mana value / life / {3} rather than its mana cost" (Amped Raptor, Mind's Dilation...)
-  // "pay its suspend cost rather than its mana cost" (The Face of Boe): read off the card's own Suspend
+  // PlayCost$: Amped Raptor, Mind's Dilation, The Face of Boe
   const asked = !free && ab.params.PlayCost ? ab.params.PlayCost.trim() : undefined;
   const cost = asked === 'SuspendCost' ? chars(g, card).keywords.find((k) => k.startsWith('Suspend:'))?.split(':')[2] : asked;
   if (asked && !cost) return false;
@@ -156,7 +147,7 @@ function* castNow(ctx: Ctx, ab: ScriptAbility, who: PlayerId, card: GameObject, 
   }
   if (ab.params.RememberPlayed === 'True' && item) ctx.remembered.push(item.id);
   if (ab.params.ForgetPlayed === 'True') { const i = ctx.remembered.indexOf(card.id); if (i >= 0) ctx.remembered.splice(i, 1); }
-  // "if you don't cast it, draw a card" (Yennett): once it's cast, nothing is left for that
+  // Yennett, Cryptic Sovereign
   if (ab.params.ForgetRemembered === 'True') ctx.remembered.length = 0;
   if (ab.params.ImprintPlayed === 'True') ctx.imprinted.push(item?.id ?? card.id);
   return true;
@@ -168,7 +159,7 @@ function landDropLeft(g: Ctx['g'], who: PlayerId, card?: GameObject): boolean {
   return p.landsPlayed < 1 + p.landsPlayableExtra + staticAmount(g, 'AdditionalLandDrop', who) + extraLandPlays(g, who);
 }
 
-/** Cast `card` now with an alternative cost (madness) or for free (suspend), ignoring timing (608.2g). Returns true if it was cast. */
+/** CR 608.2g */
 export function* castSpecial(g: Ctx['g'], who: PlayerId, card: GameObject, o: { free?: boolean; cost?: string; alt: string }): Gen<boolean> {
   const set = () => { forcedPlay.objId = card.id; forcedPlay.free = !!o.free; forcedPlay.cost = o.cost; forcedPlay.alt = o.alt; };
   const clear = () => { forcedPlay.objId = null; forcedPlay.more = undefined; forcedPlay.less = undefined; forcedPlay.cost = undefined; forcedPlay.alt = undefined; };
@@ -180,7 +171,7 @@ export function* castSpecial(g: Ctx['g'], who: PlayerId, card: GameObject, o: { 
   try { return yield* castSpell(g, who, card.id, 0); } finally { clear(); }
 }
 
-// Suspend (702.62): remove a time counter from the suspended card; when the last is removed, its owner casts it without paying its mana cost
+// CR 702.62
 registerEffect('SuspendTick', {
   handledParams: [],
   *resolve(ctx) {
@@ -197,7 +188,7 @@ registerEffect('SuspendTick', {
   },
 });
 
-// Miracle (702.94): the revealed card may be cast for its miracle cost while the trigger resolves
+// CR 702.94
 registerEffect('MiracleCast', {
   handledParams: ['MiracleCost'],
   *resolve(ctx, ab) {
@@ -211,7 +202,7 @@ registerEffect('MiracleCast', {
   },
 });
 
-// Madness (702.35): the owner may cast the exiled card for its madness cost; if they don't, it goes to their graveyard
+// CR 702.35
 registerEffect('MadnessCast', {
   handledParams: ['MadnessCost'],
   *resolve(ctx, ab) {
@@ -228,8 +219,7 @@ registerEffect('MadnessCast', {
   },
 });
 
-// Time travel (701.55): for each suspended card you own and each permanent you control with a time counter, you may add or
-// remove a time counter. A suspended card that loses its last counter is cast for free (the suspend trigger, done inline).
+// CR 701.55
 registerEffect('TimeTravel', {
   handledParams: ['Amount'],
   *resolve(ctx, ab) {

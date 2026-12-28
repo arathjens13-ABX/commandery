@@ -1,12 +1,10 @@
-// Getting hold of replays: from the server, into a file, and back out of one.
+// Getting hold of replays
 import { readReplay, replayFileName, writeReplay } from '../lib/replayFile';
 import { saveFile } from '../lib/util';
 import { conn, RequestError } from './socket';
 import { putReplay, replayKey, useReplays, useSession, type ReplayEntry } from './stores';
 
-/** Where a replay opened from a file is kept (and its address: /replay/file). */
 export const FILE_REPLAY = 'file';
-/** A long game takes the server a while to rebuild. */
 const REBUILD_MS = 120_000;
 
 const complete = (id: string): ReplayEntry | null => {
@@ -16,7 +14,6 @@ const complete = (id: string): ReplayEntry | null => {
 
 const loading = new Map<string, Promise<ReplayEntry>>();
 
-/** The whole replay of a finished game. Asks the server only when it is not in memory; waits out its "one at a time" limit. */
 export function loadReplay(gameId: string, hideHands = false): Promise<ReplayEntry> {
   const key = replayKey(gameId, hideHands);
   const have = complete(key);
@@ -40,7 +37,6 @@ async function fetchReplay(gameId: string, hideHands: boolean): Promise<ReplayEn
       await new Promise((r) => setTimeout(r, wait + 100));
     }
   }
-  // the first part has arrived; the rest follows on its own
   return new Promise((resolve, reject) => {
     const done = (fn: () => void) => {
       clearTimeout(timer);
@@ -66,7 +62,6 @@ export async function downloadReplay(id: string, hideHands = false): Promise<voi
   saveFile(await writeReplay(entry), replayFileName(entry, hideHands));
 }
 
-/** Reads a replay file and keeps it for the /replay/file page. */
 export async function openReplayFile(file: Blob): Promise<void> {
   putReplay(FILE_REPLAY, await readReplay(file));
 }

@@ -1,4 +1,4 @@
-// Table menu: keyboard shortcuts, auto-confirm, stop settings, concede / leave. A popover next to the step bar.
+// Table menu
 import { ActionStylePicker } from '../components/ActionStylePicker';
 import { ThemePicker } from './WarTable';
 import { useEffect, useRef, useState } from 'react';

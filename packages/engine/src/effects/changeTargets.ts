@@ -1,4 +1,4 @@
-// ChangeTargets (Redirect, Misdirection, Deflecting Swat): "change the target of target spell" / "you may choose new targets for it".
+// Redirect, Misdirection, Deflecting Swat
 import type { StackItem } from '../state.js';
 import { registerEffect } from '../registry.js';
 import { ctxFor } from '../resolve.js';
@@ -13,7 +13,7 @@ registerEffect('ChangeTargets', {
     const g = ctx.g;
     const ids = new Set<string>();
     for (const t of ctx.targets) if (t.kind === 'object') ids.add(t.id);
-    // "any number of other spells and abilities" (Boltbender): everything else on the stack
+    // Boltbender
     if (ab.params.Defined?.startsWith('ValidStack ')) {
       for (const i of g.s.stack) if (i.id !== ctx.item?.id) ids.add(i.id);
     } else if (ab.params.Defined) {
@@ -27,14 +27,12 @@ registerEffect('ChangeTargets', {
       if (!item) continue;
       const cur = Object.values(item.targets).flat();
       if (!cur.length || (single && cur.length !== 1)) continue;
-      // "if target spell has only one target and that target is a creature, ..."
       if (ab.params.ConditionTargetsSingleTarget === 'True' && cur.length !== 1) continue;
       if (ab.params.ConditionTargetValidTargeting && !targetingOk(ctx, item, { TargetValidTargeting: ab.params.ConditionTargetValidTargeting })) continue;
       const src = g.obj(item.sourceId) ?? g.obj(item.id);
       const cx = ctxFor(g, { controller: item.controller, source: src, svars: item.svars, x: item.x, item });
       cx.modes = item.modes;
       let needs = collectNeeds(cx, item.ability, item.modes).filter((n) => (item.targets[n.key] ?? []).length);
-      // "the new target must be another creature / a player"
       const only = ab.params.TargetRestriction;
       if (only) {
         const fc = filterCtxFor(g, ctx.controller, ctx.source, ctx.svars); fc.event = ctx.event;
@@ -42,7 +40,7 @@ registerEffect('ChangeTargets', {
         if (needs.some((n) => !n.legal.length)) continue;
       }
       if (!needs.length || needs.every((n) => n.legal.every((t) => (item.targets[n.key] ?? []).some((c) => c.id === t.id)))) continue;
-      // "change a target of that spell to CARDNAME" (Spellskite): the new target is fixed, and only one of them changes
+      // Spellskite
       if (ab.params.DefinedMagnet) {
         const magnet = resolveDefined(ctx, ab.params.DefinedMagnet).objects[0]?.id;
         const slots = needs.flatMap((n) => (n.legal.some((t) => t.id === magnet) && !(item.targets[n.key] ?? []).some((t) => t.id === magnet) ? (item.targets[n.key] ?? []).map((t, i) => ({ key: n.key, i, t })) : []));
@@ -59,7 +57,7 @@ registerEffect('ChangeTargets', {
         announceTargets(g, item, false, ctx.source ? g.nameOf(ctx.source) : ctx.item?.sourceName);
         continue;
       }
-      // "change the target of each to another target chosen at random" (Grip of Chaos, Chef's Kiss)
+      // Grip of Chaos, Chef's Kiss
       if (ab.params.RandomTarget === 'True') {
         const only2 = ab.params.RandomTargetRestriction;
         const fc = filterCtxFor(g, ctx.controller, ctx.source, ctx.svars); fc.event = ctx.event;

@@ -1,4 +1,4 @@
-// Nightly run, Dec 25: cards that resolved and did nothing.
+// Nightly run, Dec 25
 import { describe, it, expect } from 'vitest';
 import { Play } from './play.js';
 

@@ -1,23 +1,17 @@
-// Combat readout for the block step: what each attacker can do to a blocker (keywords, pumps, combat text, including
-// abilities gained this turn), and a preview of who dies when given blockers are assigned. Client-side estimate only:
-// the engine resolves the real combat; tricks, triggers and replacement effects can change the outcome.
+// Combat readout for the block step
 import type { CardView, ObjectId } from '@commandery/shared';
 import { readableKeyword } from './forgeText';
 import { ptShift } from './readability';
 
-/** How a trait reads at a glance: lethal (kills blockers), strike (hits first / harder), evasion (who may block),
- *  tough (hard to kill), drain (life / poison), other. */
+/** How a trait reads at a glance */
 export type TraitTone = 'lethal' | 'strike' | 'evasion' | 'tough' | 'drain' | 'other';
 
 export interface CombatTrait {
-  /** Stable key, e.g. "deathtouch", "pump". */
   key: string;
-  /** What the pill says: "Deathtouch", "Bushido 2", "+2/+2". */
+  /** What the pill says */
   label: string;
   tone: TraitTone;
-  /** One plain sentence on what it means for a blocker. */
   why: string;
-  /** Not on the printed card: granted by an aura, equipment, anthem or a spell this turn. */
   gained: boolean;
 }
 
@@ -26,7 +20,6 @@ interface KwSpec {
   why: (n: string) => string;
 }
 
-/** Combat-relevant keywords in display order (most dangerous for a blocker first). Keys are lowercase keyword names. */
 const COMBAT_KW: [string, KwSpec][] = [
   ['deathtouch', { tone: 'lethal', why: () => 'Any damage it deals to a creature destroys it.' }],
   ['infect', { tone: 'lethal', why: () => 'Deals damage to creatures as -1/-1 counters and to players as poison.' }],
@@ -68,13 +61,11 @@ function kwArg(k: string): string {
   return m?.[1] ?? '';
 }
 
-/** Lowercase keyword names printed on the card (raw K: lines when known). */
 function printedNames(face: PrintedFace | undefined): Set<string> | null {
   if (!face) return null;
   return new Set((face.keywords ?? []).map(kwName));
 }
 
-/** The printed face as the client knows it: oracle text and P/T (raw keywords when the full card def is at hand). */
 export interface PrintedFace {
   keywords?: string[];
   oracle?: string;
@@ -82,7 +73,6 @@ export interface PrintedFace {
   toughness?: string;
 }
 
-/** True when the keyword is not part of the printed card (or of a line in its own oracle text, like "has flying as long as"). */
 function isGained(name: string, printed: Set<string> | null, oracle: string | undefined): boolean {
   if (!printed || (!printed.size && oracle == null)) return false;
   if (printed.has(name)) return false;
@@ -90,7 +80,6 @@ function isGained(name: string, printed: Set<string> | null, oracle: string | un
   return true;
 }
 
-/** The combat traits of a permanent, most dangerous first. */
 export function combatTraits(o: Pick<CardView, 'keywords' | 'power' | 'toughness' | 'faceDown'>, face?: PrintedFace): CombatTrait[] {
   const printed = o.faceDown ? null : printedNames(face);
   const oracle = o.faceDown ? undefined : face?.oracle;
@@ -112,7 +101,6 @@ export function combatTraits(o: Pick<CardView, 'keywords' | 'power' | 'toughness
       out.push({ key: name, label: cap(name), tone: 'evasion', why: `Cannot be blocked while you control a ${name.replace(/walk$/, '')}.`, gained: isGained(name, printed, oracle) });
     }
   }
-  // a pump (aura, equipment, anthem, a spell this turn): show the printed size so the blocker knows it grew
   if (face && !o.faceDown && o.power != null && o.toughness != null) {
     const shift = ptShift(o, face);
     if (shift) {
@@ -127,14 +115,12 @@ export function combatTraits(o: Pick<CardView, 'keywords' | 'power' | 'toughness
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-/** Sentences of the card's current text that matter in combat ("Whenever ~ becomes blocked ...", "can't be blocked except by ..."). */
 export function combatLines(text: string | undefined, max = 3): string[] {
   if (!text) return [];
   const out: string[] = [];
   for (const raw of text.split(/\n+/)) {
     const line = raw.replace(/\([^)]*\)/g, '').replace(/\s+/g, ' ').trim();
     if (!line) continue;
-    // keyword-only lines ("Flying, deathtouch") are already pills
     if (/^[A-Za-z ,{}0-9—-]+$/.test(line) && line.split(/,\s*/).every((w) => w.split(' ').length <= 3)) continue;
     if (!/\b(attack|attacks|attacking|block|blocks|blocked|blocking|combat damage|deals damage)\b/i.test(line)) continue;
     out.push(line.length > 140 ? line.slice(0, 137).replace(/\{[^}]*$/, '') + '…' : line);
@@ -143,7 +129,6 @@ export function combatLines(text: string | undefined, max = 3): string[] {
   return out;
 }
 
-/** Why a picked blocker may not block this attacker, from the attacker's evasion (best guess; the engine has the final say). */
 export function cantBlockReason(attacker: Pick<CardView, 'keywords'>, blocker: Pick<CardView, 'keywords'>): string {
   const a = new Set(attacker.keywords.map(kwName));
   const b = new Set(blocker.keywords.map(kwName));
@@ -166,13 +151,10 @@ export type Fate = 'dies' | 'lives';
 export interface BlockOutcome {
   attacker: Fate;
   blockers: Record<ObjectId, Fate>;
-  /** Damage that tramples over to the defending player. */
   trample: number;
-  /** Life the attacker's controller gains from lifelink. */
   lifeGain: number;
   /** Life the defending player loses to afflict. */
   afflict: number;
-  /** Something the preview cannot account for (combat triggers on either side). */
   caveat: boolean;
 }
 
@@ -229,12 +211,10 @@ function protectedFrom(target: Fighter, source: Fighter): boolean {
 
 const dead = (f: Fighter) => f.toughness - f.minus <= 0 || (!f.kw.has('indestructible') && ((f.toughness > 0 && f.damage >= f.toughness - f.minus) || f.touchedByDeathtouch));
 
-/** Damage still needed to kill f (1 against deathtouch; Infinity when it won't die from damage). */
 function lethalNeed(f: Fighter, src: Fighter): number {
   if (protectedFrom(f, src)) return Infinity;
   const left = Math.max(0, f.toughness - f.minus - f.damage);
   if (src.kw.has('deathtouch') && !f.kw.has('indestructible')) return 1;
-  // -1/-1 counters kill through indestructible; marked damage doesn't count against them
   if (src.kw.has('infect') || src.kw.has('wither')) return Math.max(1, f.toughness - f.minus);
   if (f.kw.has('indestructible')) return Infinity;
   return Math.max(1, left);
@@ -247,15 +227,10 @@ function hit(target: Fighter, src: Fighter, n: number) {
   if (src.kw.has('deathtouch')) target.touchedByDeathtouch = true;
 }
 
-/**
- * Who dies if these blockers block this attacker and nothing else happens. Assumes the attacker splits its damage to kill
- * as many blockers as it can (the worst case for you), deathtouch needs 1, trample sends the rest through.
- */
 export function previewBlock(attacker: CV, blockers: CV[], hasCombatText?: (o: CV) => boolean): BlockOutcome {
   const A = fighter(attacker);
   const B = blockers.map(fighter);
   const num = (k: string, o: CV) => Number(kwArg(o.keywords.find((x) => kwName(x) === k) ?? '')) || 0;
-  // static combat keywords that change sizes when blocks are declared
   const bushA = num('bushido', attacker);
   if (bushA && B.length) { A.power += bushA; A.toughness += bushA; }
   B.forEach((b, i) => {
@@ -270,7 +245,6 @@ export function previewBlock(attacker: CV, blockers: CV[], hasCombatText?: (o: C
   const strikes = (f: Fighter, first: boolean) => (first ? f.kw.has('first strike') || f.kw.has('double strike') : !f.kw.has('first strike') || f.kw.has('double strike'));
   const anyFirst = [A, ...B].some((f) => f.kw.has('first strike') || f.kw.has('double strike'));
   for (const first of anyFirst ? [true, false] : [false]) {
-    // simultaneous damage within the step: decide everything from the state at the start of it
     const aliveA = !dead(A);
     const aliveB = B.filter((b) => !dead(b));
     if (aliveA && strikes(A, first) && A.power > 0) {
@@ -288,7 +262,6 @@ export function previewBlock(attacker: CV, blockers: CV[], hasCombatText?: (o: C
         if (A.kw.has('trample') || !aliveB.length) {
           if (A.kw.has('trample')) trample += left;
         } else {
-          // no trample: the rest has to go on a blocker; pile it on the first one
           const tgt = plan[0]?.[0] ?? aliveB[0]!;
           const p = plan.find(([b]) => b === tgt);
           if (p) p[1] += left;
@@ -314,12 +287,10 @@ export function previewBlock(attacker: CV, blockers: CV[], hasCombatText?: (o: C
   };
 }
 
-/** True when the card has combat text the preview cannot simulate (triggers on attack / block / combat damage). */
 export function hasCombatTriggers(o: Pick<CardView, 'text'>): boolean {
   return combatLines(o.text, 1).length > 0;
 }
 
-/** "Bears dies, Ogre survives · 2 tramples over" */
 export function outcomeText(out: BlockOutcome, nameOf: (id: ObjectId) => string, attackerId: ObjectId): string {
   const parts: string[] = [];
   const bl = Object.entries(out.blockers);

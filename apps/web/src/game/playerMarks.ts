@@ -1,4 +1,3 @@
-// What sits on a player besides their life: counters, the monarch, the Ring and so on, with the explainer for each. Both tables show these.
 import type { PlayerView } from '@commandery/shared';
 import { counterTerm, type TermId } from '../lib/glossary';
 import { counterName } from './readability';
@@ -7,7 +6,7 @@ export interface PlayerMark {
   say: string;
   id?: TermId;
   note?: string;
-  /** How it stands out: an honor, or something to worry about. */
+  /** How it stands out */
   tone?: 'gold' | 'warn' | 'bad';
 }
 

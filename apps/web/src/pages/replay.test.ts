@@ -12,8 +12,8 @@ describe('replay turn navigation', () => {
     expect(stepTurn(s, 0, 1)).toBe(3);
     expect(stepTurn(s, 4, 1)).toBe(5);
     expect(stepTurn(s, 7, 1)).toBe(7);
-    expect(stepTurn(s, 6, -1)).toBe(5); // middle of turn 3: back to its start
-    expect(stepTurn(s, 5, -1)).toBe(3); // start of turn 3: back to turn 2
+    expect(stepTurn(s, 6, -1)).toBe(5);
+    expect(stepTurn(s, 5, -1)).toBe(3);
     expect(stepTurn(s, 0, -1)).toBe(0);
   });
 });

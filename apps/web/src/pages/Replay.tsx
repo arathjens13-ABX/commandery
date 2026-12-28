@@ -10,7 +10,6 @@ import { useReplays, useSession, useToasts } from '../net/stores';
 
 const SPEEDS = [0.5, 1, 2, 4] as const;
 
-/** Index of the first frame of each turn, in order: [{ turn, at }]. */
 export function turnStarts(frames: readonly Pick<GameView, 'turn'>[]): { turn: number; at: number }[] {
   const out: { turn: number; at: number }[] = [];
   frames.forEach((f, i) => {
@@ -19,12 +18,10 @@ export function turnStarts(frames: readonly Pick<GameView, 'turn'>[]): { turn: n
   return out;
 }
 
-/** The turn-start frame before / after frame `i` (stays put at the ends). */
 export function stepTurn(starts: readonly { at: number }[], i: number, dir: -1 | 1): number {
   if (dir > 0) return starts.find((s) => s.at > i)?.at ?? i;
   const cur = [...starts].reverse().find((s) => s.at <= i);
   if (!cur) return 0;
-  // from the middle of a turn, "previous" first goes to the start of this turn
   if (cur.at < i) return cur.at;
   return [...starts].reverse().find((s) => s.at < cur.at)?.at ?? 0;
 }
@@ -45,7 +42,6 @@ function Replay({ id }: { id: string }) {
   useEffect(() => {
     if (connState !== 'open' || fromFile) return;
     setErr(null);
-    // losing the connection is not an error here: this runs again once it is back
     loadReplay(id).catch((e) => useSession.getState().conn === 'open' && setErr(String(e.message ?? e)));
   }, [id, connState, fromFile]);
   const raw = rep?.frames;
@@ -119,7 +115,6 @@ function Replay({ id }: { id: string }) {
       result={rep.result ?? null}
       header={
         <div className="row gap replay-ctl">
-          {/* the table itself shows the turn and step */}
           <span className="sr-only" aria-live="polite">
             {frame.turn === 0 ? (
               'Mulligans'

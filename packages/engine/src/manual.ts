@@ -1,4 +1,3 @@
-// Cockatrice-style manual table tools (PLAN §4.7) with the permission rules documented above ManualOp in shared/game.ts.
 import type { PlayerId, ObjectId, ManualOp, Decision, ZoneName } from '@commandery/shared';
 import type { G } from './core.js';
 import type { GameObject } from './state.js';
@@ -24,7 +23,6 @@ function ownerOfScope(g: G, o: GameObject): PlayerId {
   return o.zone === 'battlefield' || o.zone === 'stack' ? o.controller : o.owner;
 }
 
-/** Players (other than the actor) whose objects / life this op touches, and the objects/players touched. */
 function affectedBy(g: G, actor: PlayerId, op: ManualOp): { players: Set<PlayerId>; objects: Set<ObjectId>; error?: string } {
   const players = new Set<PlayerId>();
   const objects = new Set<ObjectId>();
@@ -71,7 +69,7 @@ function affectedBy(g: G, actor: PlayerId, op: ManualOp): { players: Set<PlayerI
     case 'createCopyToken': {
       const o = needObj(op.of);
       if (!o) return { players, objects, error: 'no such card' };
-      touchObj(o); // copying reads the card: another player's hand/library/face-down card must go through their scope (rated: refused)
+      touchObj(o);
       break;
     }
     case 'reveal': {
@@ -91,9 +89,6 @@ export function checkManualPermission(g: G, pend: PendLike, actor: PlayerId, op:
   if (!me || me.status !== 'playing') return { ok: false, error: 'you are not in the game' };
   const k = pend.decision.kind;
   if (pend.player !== actor || (k !== 'priority' && k !== 'manualResolve')) return { ok: false, error: 'manual tools are only available while you hold priority or a manual resolution' };
-  // Rated games are automation-first: at plain priority only bookkeeping-safe tools are allowed, so the table tools
-  // can't be used to gain resources (life, cards, mana, tokens, searches). During a manualResolve (an effect the engine
-  // can't automate) the full toolset is available, scoped as below.
   if (s.rated && k === 'priority' && !RATED_PRIORITY_OPS.has(op.op)) {
     return { ok: false, error: 'in rated games, table tools other than tap/attach/transform/reveal/note are only available while resolving an effect manually' };
   }
@@ -101,7 +96,6 @@ export function checkManualPermission(g: G, pend: PendLike, actor: PlayerId, op:
   if (a.error) return { ok: false, error: a.error };
   const others = [...a.players].filter((p) => p !== actor && s.players.find((x) => x.id === p)?.status === 'playing');
   if (others.length === 0) return { ok: true, consent: [] };
-  // during a manualResolve the ability's affected objects/players may be touched freely
   if (k === 'manualResolve' && g.manualAffected) {
     const aff = g.manualAffected;
     const okObjs = [...a.objects].every((id) => aff.objects.includes(id) || g.obj(id)?.owner === actor && g.obj(id)?.controller === actor);
@@ -112,7 +106,6 @@ export function checkManualPermission(g: G, pend: PendLike, actor: PlayerId, op:
   return { ok: true, consent: others };
 }
 
-/** Describe an op for the consent prompt shown to `viewer`: card names only for cards that player can see. */
 function describeOp(g: G, op: ManualOp, viewer: PlayerId): string {
   const nm = (id: ObjectId) => { const o = g.obj(id); return o && canSee(g, viewer, o) ? g.nameOf(o) : 'a card'; };
   switch (op.op) {
@@ -154,7 +147,6 @@ function* applyManual(g: G, actor: PlayerId, op: ManualOp): Gen<void> {
       const from = o.zone;
       const hiddenFrom = from === 'hand' || from === 'library';
       const hiddenTo = op.to === 'hand' || op.to === 'library';
-      // hidden -> hidden, or hidden -> face-down on the table: the identity stays private to the actor
       const secret = hiddenFrom && (hiddenTo || (!!op.faceDown && (op.to === 'battlefield' || op.to === 'exile')));
       const pubName = secret ? 'a card' : g.r(o);
       const moved = yield* moveObject(g, o.id, op.to, { position: op.position, faceDown: op.faceDown, tapped: op.tapped, controller: op.to === 'battlefield' ? actor : undefined, raw: true, cause: 'manual' });
@@ -267,7 +259,6 @@ function* applyManual(g: G, actor: PlayerId, op: ManualOp): Gen<void> {
       const topList = resp.piles['top'] ?? [];
       for (const id of gy) yield* moveObject(g, id, 'graveyard', { raw: true, cause: 'manual' });
       for (const id of [...bottom].reverse()) { const o = g.obj(id); if (o) { const arr = s.lists[actor].library; const i = arr.indexOf(id); if (i >= 0) arr.splice(i, 1); arr.unshift(id); } }
-      // top pile: first card = top
       const arr = s.lists[actor].library;
       for (const id of topList) { const i = arr.indexOf(id); if (i >= 0) arr.splice(i, 1); }
       for (const id of [...topList].reverse()) arr.push(id);

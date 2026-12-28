@@ -1,4 +1,4 @@
-// Independent review: hidden-information probes. Every assertion here is a property that must hold for a fair game.
+// Independent review
 import { describe, it, expect } from 'vitest';
 import type { GameView, PlayerId } from '@commandery/shared';
 import { createGame } from '../src/game.js';
@@ -9,7 +9,6 @@ import { botRespond as respondBot } from '../src/bot.js';
 const SECRET_KEYS = /"(seed|rng|rngState|aux|passwordHash)"/;
 
 function hiddenFor(game: GameImpl, viewer: PlayerId | null): Set<string> {
-  // objects whose identity the viewer must not be able to see right now (white-box)
   const s = game.g.s;
   const out = new Set<string>();
   const pend = game.pending();
@@ -48,16 +47,12 @@ describe('review: view redaction over full bot games', () => {
                 expect(c.name, `${viewer} sees name of hidden ${id}`).toBeUndefined();
               }
             }
-            // zone lists must not list hidden ids at all for hand (library has only a count)
             for (const p of Object.keys(v.zones)) {
               for (const id of v.zones[p].hand) expect(hidden.has(id), `hand id ${id} of ${p} leaked to ${viewer}`).toBe(false);
               expect((v.zones[p] as unknown as { library?: unknown }).library).toBeUndefined();
             }
-            // pending decisions of other players carry no payload
             if (v.pending && !v.pending.mine) expect(Object.keys(v.pending).sort()).toEqual(['kind', 'mine', 'player', 'prompt']);
-            // private log lines are filtered
             for (const e of v.log) if (e.visibleTo) expect(viewer && e.visibleTo.includes(viewer)).toBeTruthy();
-            // public log refs must not resolve a hidden-zone object that is STILL hidden
             for (const e of v.log) for (const [oid, ref] of Object.entries(e.refs ?? {})) if (hidden.has(oid)) expect(ref.cardId, `log ref ${oid} leaks to ${viewer}: ${e.text}`).toBeUndefined();
           }
         }
@@ -66,7 +61,7 @@ describe('review: view redaction over full bot games', () => {
         if (!game.respond(p.player, p.decision.id, resp).ok) game.timeoutDefault();
       }
     }
-  }, 60_000); // two full 4-player bot games: ~2s locally, over 5s on CI runners since the bots got smarter (#28)
+  }, 60_000);
 });
 
 describe('review: log leaks', () => {
@@ -96,8 +91,7 @@ describe('review: log leaks', () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------------------------------
-// Real card database + precon decks: scan every public log line at the moment it is written.
+// Real card database + precon decks
 import { loadDbSync, loadPrecons, seatFromPrecon } from '../src/tools/shared.js';
 import { nextU32, seedFromString } from '../src/rng.js';
 
@@ -129,10 +123,7 @@ describe('review: real precon games never publish hidden-zone identities in the 
             const o = game.g.s.objects[oid];
             if (!o) continue;
             const revealed = game.g.s.revealed.some((rv) => rv.to === 'all' && rv.cards.includes(oid));
-            // a land bounced from the battlefield by a "return a land you control" ETB is public information (it was on the table)
             const bouncedLand = /into the hand\.$/.test(e.text) && !!db.byId.get(e.refs![oid].cardId ?? '')?.faces[0]?.typeLine?.includes('Land');
-            // ChangeZone names a card moving to a hand / library only when it came from a public zone (a milled card put into hand,
-            // "put target permanent on top of its owner's library"); hidden-origin moves are logged as "a card" (approved by AGR, Dec 2026)
             const publicOrigin = /^\w+ puts \[\[o\d+\]\] into the hand\.$|^\[\[o\d+\]\] moves to the (library|hand)\.$/.test(e.text);
             if ((o.zone === 'hand' || o.zone === 'library') && !revealed && e.refs![oid].cardId && !bouncedLand && !publicOrigin) offenders.set(e.text.replace(/\[\[o\d+\]\]/g, 'X'), `${o.zone}: ${e.refs![oid].name}`);
           }
@@ -154,7 +145,6 @@ describe('review: manual tools must not read other players\' hidden cards', () =
       for (const id of targets) {
         const bfBefore = g.g.s.battlefield.length;
         const r = g.manual(me, { op: 'createCopyToken', of: id, count: 1 });
-        // either refused outright, or (unrated) routed through the owner's consent prompt - never executed silently
         if (r.ok) {
           const p = g.pending()!;
           expect(p.player).toBe(opp);
@@ -179,7 +169,6 @@ describe('review: manual move face-down keeps the identity secret', () => {
     expect(ov).not.toMatch(/Serra Angel/);
     expect(JSON.stringify(g.log(opp))).not.toMatch(/Serra Angel/);
     expect(JSON.stringify(g.log(null))).not.toMatch(/Serra Angel/);
-    // the owner can still see it
     const bf = g.g.s.battlefield.find((x) => g.g.s.objects[x].faceDown)!;
     expect(g.view(me).objects[bf].cardId).toBe('serra-angel');
     expect(g.view(opp).objects[bf].cardId).toBeUndefined();

@@ -1,8 +1,6 @@
 import { changedFace } from './textChange.js';
 import { NOT_CREATURE_TYPES } from './creatureTypes.js';
 import { stepMatches } from './phases.js';
-// Layered characteristic computation (CR 613; PLAN §4.1). Dependencies are not modelled (documented simplification).
-// Results are memoised per state `ver` (bumped by G.touch()).
 import { addImplicitTargets } from '@commandery/shared';
 import { sharedKeywords } from './sharedKeywords.js';
 import { renameClashes } from './abilities.js';
@@ -28,14 +26,13 @@ export interface Chars {
   loyalty: number | null;
   defense: number | null;
   keywords: string[];
-  abilities: ScriptAbility[]; // SP/AB incl. keyword-granted synthetic abilities
+  abilities: ScriptAbility[];
   triggers: ScriptAbility[];
   statics: ScriptAbility[];
   replacements: ScriptAbility[];
   svars: Record<string, string>;
   controller: string;
   text: string;
-  /** which extra scripts came from effects (index start) -- informational */
   abilitiesLost: boolean;
   /** Changeling / "is every creature type" */
   allCreatureTypes?: boolean;
@@ -59,7 +56,7 @@ export function baseChars(g: G, o: GameObject): Chars {
   if (room) return room;
   const face: CardFace = g.face(o);
   if (o.faceDown) {
-    // FaceDownSetType$ "Land & Forest" / "Artifact & Creature & Cyberman" (Missy, Yedora): face down as something other than a 2/2
+    // Missy, Yedora, Grave Gardener
     const fdt = typeof o.special?.fdTypes === 'string' ? o.special.fdTypes.split(/\s*&\s*/).filter(Boolean) : undefined;
     const fdCard = fdt?.filter((t) => CARD_TYPES.has(t.toLowerCase())).map((t) => t.toLowerCase());
     const isCre = fdCard ? fdCard.includes('creature') : true;
@@ -70,7 +67,7 @@ export function baseChars(g: G, o: GameObject): Chars {
       text: '', abilitiesLost: true, faceDown: true,
     };
   }
-  // Prototype (702.160): cast prototyped, it has the prototype mana cost, power and toughness (and the colors of that cost)
+  // CR 702.160
   let proto: { cost: string; p: string; t: string } | undefined;
   if (o.cast?.alt === 'prototype' && (o.zone === 'stack' || o.zone === 'battlefield')) {
     const k = face.keywords.find((x) => keywordName(x) === 'Prototype');
@@ -104,8 +101,7 @@ export function baseChars(g: G, o: GameObject): Chars {
   return res;
 }
 
-/** A Room on the battlefield (709.5): the characteristics of its unlocked doors together, plus "unlock" special actions for the locked
- *  ones (pay that door's mana cost, as a sorcery). */
+/** CR 709.5 */
 function roomChars(g: G, o: GameObject): Chars | null {
   if (o.zone !== 'battlefield' || o.faceDown || o.copyFace || o.token) return null;
   const d = g.def(o);
@@ -125,7 +121,6 @@ function roomChars(g: G, o: GameObject): Chars | null {
     Object.assign(c.svars, f.svars);
     c.text = `${c.text}\n${f.oracle}`;
   }
-  // locked doors: their "When you unlock this door" triggers still matter (they trigger as the door unlocks), so keep them
   d.faces.forEach((f, i) => {
     if (open.includes(i)) return;
     const cost = (f.manaCost ?? '').replace(/\{([^}]+)\}/g, ' $1').trim().replace(/\//g, '/') || '0';
@@ -136,7 +131,6 @@ function roomChars(g: G, o: GameObject): Chars | null {
   return c;
 }
 
-// ---------------------------------------------------------------------------------------------------------------
 interface EffInst {
   ts: number;
   controller: string;
@@ -166,13 +160,10 @@ function gatherEffects(g: G): EffInst[] {
   }
   const scan = (o: GameObject) => {
     if (o.phasedOut || o.faceDown) return;
-    // statics come from the printed face plus script lines granted by effects (addScripts kind 'S')
     const face = g.face(o);
     for (const st of face.statics) {
       if (st.api !== 'Continuous' || !worksFrom(o, st.params)) continue;
       list.push(instFromStatic(g, o, st, face.svars));
-      // "STATION 6+ ... Artifact creatures you control have flying": a static the permanent grants itself carries its own
-      // continuous effect too, under the same condition (Station$, Condition$, IsPresent$ ...)
       if (st.params.AddStaticAbility && (st.params.AffectedDefined === 'Self' || st.params.Affected === 'Card.Self')) {
         const cond: Record<string, string> = {};
         for (const k of ['Station', 'TopCardOfLibraryIs', 'Condition', 'CheckSVar', 'SVarCompare', 'CheckSecondSVar', 'SecondSVarCompare', 'IsPresent', 'IsPresent2', 'PresentCompare', 'PresentCompare2', 'PresentZone', 'PresentPlayer']) if (st.params[k] !== undefined) cond[k] = st.params[k];
@@ -182,7 +173,6 @@ function gatherEffects(g: G): EffInst[] {
         }
       }
     }
-    // continuous statics a printed keyword stands for (living metal); granted keywords can't add layer effects here
     for (const k of face.keywords) {
       const impl = getKeyword(keywordName(k));
       if (!impl?.statics) continue;
@@ -203,7 +193,6 @@ function gatherEffects(g: G): EffInst[] {
     const o = s.objects[id];
     if (o) scan(o);
   }
-  // "As long as Anger is in your graveyard ...": statics that name another zone as the one they work from
   for (const p of s.seatOrder) for (const z of ['graveyard', 'hand', 'exile'] as const) for (const id of s.lists[p][z]) {
     const o = s.objects[id];
     if (!o || o.faceDown) continue;
@@ -213,17 +202,12 @@ function gatherEffects(g: G): EffInst[] {
   return list;
 }
 
-/**
- * A card in the command zone is not on the battlefield: a commander's anthem does nothing from there unless the line
- * says it works there (eminence: EffectZone$ Battlefield,Command). Planes, schemes and emblem-like objects live there,
- * and characteristic-defining abilities work in every zone.
- */
 function worksFrom(o: GameObject, p: Record<string, string>): boolean {
   if (o.zone !== 'command' || o.variant || o.isToken || p.CharacteristicDefining === 'True') return true;
   const zones = (p.EffectZone ?? 'Battlefield').toLowerCase().split(',').map((z) => z.trim());
   return zones.includes('command') || zones.includes('all');
 }
-/** "Phases$ Main1,Main2" / "End of Turn" on a continuous static (Scotty, Zurgo): only during those steps. */
+/** Zurgo, Thunder's Decree */
 function instFromStatic(g: G, o: GameObject, st: ScriptAbility, svars: Record<string, string>): EffInst {
   const p = st.params;
   const mods: Mods = {};
@@ -234,13 +218,12 @@ function instFromStatic(g: G, o: GameObject, st: ScriptAbility, svars: Record<st
     const n = evalValue(ctxFor(), v);
     return typeof n === 'number' ? n : parseInt(String(n), 10) || 0;
   };
-  // Evaluate lazily where values may depend on the board: store expressions and evaluate at apply time (see applyInst).
   if (p.AddPower !== undefined) mods.addPowerExpr = p.AddPower;
   if (p.AddToughness !== undefined) mods.addToughnessExpr = p.AddToughness;
   if (p.SetPower !== undefined) (mods as Mods & { setPowerExpr?: string }).setPowerExpr = p.SetPower;
   if (p.SetToughness !== undefined) (mods as Mods & { setToughnessExpr?: string }).setToughnessExpr = p.SetToughness;
   if (p.AddKeyword) mods.addKeywords = p.AddKeyword.split(/\s*&\s*/).map((s) => s.trim()).filter(Boolean);
-  // "has soulshift X, where X is the number of Spirits you control" (Kodama of the Center Tree)
+  // Kodama of the Center Tree
   if (p.CalcKeywordN !== undefined) { const n = num('CalcKeywordN') ?? 0; mods.addKeywords = mods.addKeywords?.map((k) => k.replace(/:N$/, `:${n}`)); }
   if (p.KeywordDefined) mods.addKeywords = mods.addKeywords?.map((k) => k.replace('EachCMCAmongDefined', `EachCMCAmong:${p.KeywordDefined}`));
   if (p.RemoveKeyword) mods.removeKeywords = p.RemoveKeyword.split(/\s*&\s*/).map((s) => s.trim());
@@ -250,7 +233,7 @@ function instFromStatic(g: G, o: GameObject, st: ScriptAbility, svars: Record<st
   if (p.AddType) {
     const items = p.AddType.split(/\s*&\s*/).flatMap((s) => {
       s = s.trim();
-      // Omo, Queen of Vesuva: "every land type" (CR 205.3i)
+      // CR 205.3i: Omo, Queen of Vesuva
       if (s === 'AllBasicLandType') return ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest'];
       if (s === 'AllNonBasicLandType') return ['Desert', 'Gate', 'Lair', 'Locus', 'Cave', 'Sphere', 'Mine', 'Power-Plant', 'Tower', 'Town', "Urza's"];
       return [s];
@@ -263,18 +246,18 @@ function instFromStatic(g: G, o: GameObject, st: ScriptAbility, svars: Record<st
   if (p.RemoveType) {
     const items = p.RemoveType.split(/\s*&\s*/).map((s) => s.trim());
     mods.removeTypes = items.filter((t) => CARD_TYPES.has(t.toLowerCase())).map((t) => t.toLowerCase());
-    // "except it isn't legendary" (Aeve's storm copies)
+    // Aeve, Progenitor Ooze
     if (items.includes('Legendary')) mods.removeSupertypes = ['Legendary'];
     mods.removeSubtypes = items.filter((t) => !CARD_TYPES.has(t.toLowerCase()));
   }
   if (p.RemoveCreatureTypes === 'True') mods.removeCreatureTypes = true;
   if (p.AddAllCreatureTypes === 'True') mods.allCreatureTypes = true;
-  // "it loses all other card types" (Darksteel Mutation, Kenrith's Transformation)
+  // Darksteel Mutation, Kenrith's Transformation
   if (p.RemoveCardTypes === 'True') mods.removeTypes = [...(mods.removeTypes ?? []), ...[...CARD_TYPES].filter((t) => !(mods.addTypes ?? []).includes(t))];
   if (p.RemoveLandTypes === 'True') mods.removeSubtypes = [...(mods.removeSubtypes ?? []), 'Plains', 'Island', 'Swamp', 'Mountain', 'Forest', 'Desert', 'Gate', 'Lair', 'Locus', 'Mine', 'Power-Plant', 'Tower', 'Urza\'s', 'Cave', 'Sphere', 'Town'];
-  // "is a Treasure artifact ... (loses its other artifact types)" (Minimus Containment, Swift Reconfiguration)
+  // Minimus Containment, Swift Reconfiguration
   if (p.RemoveArtifactTypes === 'True') mods.removeSubtypes = [...(mods.removeSubtypes ?? []), 'Equipment', 'Vehicle', 'Fortification', 'Clue', 'Food', 'Gold', 'Blood', 'Powerstone', 'Map', 'Incubator', 'Contraption', 'Attraction', 'Bobblehead', 'Junk', 'Spacecraft', 'Lander', 'Terminus'];
-  // CR 305.7: SETTING a land's basic type (Blood Moon, Song of the Dryads), unlike adding one (Urborg), strips its rules-text abilities
+  // CR 305.7: Blood Moon, Song of the Dryads
   if (p.RemoveLandTypes === 'True' && (mods.addSubtypes ?? []).some((t) => t in BASIC_LAND_MANA)) mods.landTypeSet = true;
   if (p.CantHaveKeyword) mods.cantHaveKeywords = p.CantHaveKeyword.split(/\s*&\s*/).map((x) => x.trim());
   if (p.SetColor) mods.setColors = parseColors(p.SetColor, o);
@@ -294,7 +277,6 @@ function parseColors(s: string, o: GameObject): Color[] {
   return out;
 }
 
-/** Does effect instance `e` apply to `o` given its (partial) characteristics? */
 function affects(g: G, e: EffInst, o: GameObject): boolean {
   if (e.explicit) {
     const ex = e.explicit;
@@ -308,13 +290,12 @@ function affects(g: G, e: EffInst, o: GameObject): boolean {
   }
   const st = e.st!;
   const src = e.source!;
-  // activation conditions (once per gather, memoised)
   if (e.active === undefined) {
     if (e.evaluating) return false;
     e.evaluating = true;
     try {
       e.active = conditionOk(ctxForSource(g, src, e.svars!), st.params) && stepMatches(st.params.Phases, g.s.step);
-      // a source that has lost all abilities (Darksteel Mutation, Humility, Blood Moon) stops generating its static effects (Benalish Marshal, Urborg)
+      // Darksteel Mutation, Blood Moon, Benalish Marshal
       if (e.active && !e.cda && !e.explicit) {
         for (const x of gatherEffects(g)) {
           if (x === e || x.evaluating || !(x.mods.removeAllAbilities || x.mods.landTypeSet) || x.source?.id === src.id) continue;
@@ -342,15 +323,13 @@ function affects(g: G, e: EffInst, o: GameObject): boolean {
     return true;
   }
   const spec = p.Affected ?? 'Card.Self';
-  // statics on the battlefield normally only affect the battlefield, unless AffectedZone says otherwise
-  // "As long as Grist isn't on the battlefield, it's a 1/1 Insect creature": ExcludeZone$ names where it does NOT apply
   if (p.ExcludeZone && p.ExcludeZone.split(',').map((z) => z.trim().toLowerCase()).includes(o.zone)) return false;
   const zone = p.AffectedZone ?? (p.ExcludeZone ? 'All' : 'Battlefield');
   if (zone !== 'All' && !zone.split(',').map((z) => z.trim().toLowerCase()).includes(o.zone)) return false;
   return matchesFilter(fc, spec, o);
 }
 
-/** GainsValidAbilities$: "all loyalty abilities of ...", "... activated abilities that aren't mana abilities". */
+/** GainsValidAbilities$ */
 function gainable(ab: ScriptAbility, spec: string | undefined): boolean {
   const want = /^Activated\.(!)?(Loyalty|ManaAbility)$/.exec(spec ?? '');
   if (!want) return true;
@@ -380,7 +359,7 @@ function gainAbilitiesOf(g: G, e: EffInst, o: GameObject, c: Chars, p: Record<st
     const f = g.face(x);
     if (p.GainsAbilitiesOf || p.GainsAbilitiesOfDefined) for (const ab of f.abilities) if (ab.kind === 'AB' && gainable(ab, p.GainsValidAbilities) && !c.abilities.some((a) => a.raw === ab.raw)) {
       const got = grant(c, ab, f.svars, x.id);
-      // "activate each of those abilities only once each turn" (Mairsil)
+      // Mairsil, the Pretender
       c.abilities.push(p.GainsAbilitiesLimitPerTurn ? { ...got, params: { ...got.params, ActivationLimit: p.GainsAbilitiesLimitPerTurn } } : got);
     }
     if (p.GainsTriggerAbsOf) for (const t of f.triggers) if (!c.triggers.some((a) => a.raw === t.raw)) c.triggers.push(grant(c, t, f.svars, x.id));
@@ -391,13 +370,13 @@ const COLOR_WORD: Record<string, string> = { W: 'White', U: 'Blue', B: 'Black', 
 function applyInstLayerPart(g: G, e: EffInst, o: GameObject, c: Chars, layer: string): void {
   const m = e.mods as Mods & { setPowerExpr?: string; setToughnessExpr?: string };
   const ev = (expr: string): number => {
-    // "AddPower$ AffectedX" (Coat of Arms, Alpha Status): the SVar is evaluated from the point of view of the affected creature
+    // Coat of Arms, Alpha Status
     const src = /^[+-]?AffectedX$/.test(expr) ? o : e.source ?? o;
     try {
       const v = evalValue(ctxForSource(g, src, e.svars ?? (e.source ?? o) ? (e.svars ?? g.face(e.source ?? o).svars) : {}), expr);
       return typeof v === 'number' ? v : parseInt(String(v), 10) || 0;
     } catch (err) {
-      if (err instanceof UnsupportedValue) return 0; // characteristics never throw: unknown expressions read 0 outside resolution (REGISTRY rule 7)
+      if (err instanceof UnsupportedValue) return 0;
       throw err;
     }
   };
@@ -419,7 +398,7 @@ function applyInstLayerPart(g: G, e: EffInst, o: GameObject, c: Chars, layer: st
       if (m.allCreatureTypes) c.allCreatureTypes = true;
       if (m.removeSupertypes) c.supertypes = c.supertypes.filter((t) => !m.removeSupertypes!.includes(t));
       if (m.removeTypes) c.types = c.types.filter((t) => !m.removeTypes!.includes(t));
-      // no longer a creature: its creature types go too (Song of the Dryads makes a Forest land, not a Bear Forest)
+      // Song of the Dryads
       if (m.removeTypes && !c.types.includes('creature')) c.subtypes = c.subtypes.filter((t) => !isCreatureSubtype(t, c));
       if (m.removeSubtypes) c.subtypes = c.subtypes.filter((t) => !m.removeSubtypes!.includes(t));
       if (m.addTypes) for (const t of m.addTypes) if (!c.types.includes(t)) c.types.push(t);
@@ -436,7 +415,7 @@ function applyInstLayerPart(g: G, e: EffInst, o: GameObject, c: Chars, layer: st
       if (m.removeAllAbilities) {
         c.keywords = []; c.abilities = []; c.triggers = []; c.statics = []; c.replacements = []; c.abilitiesLost = true; c.text = '';
       }
-      // "All lands lose all abilities except mana abilities." (Blood Sun)
+      // Blood Sun
       if (m.removeNonMana) { c.keywords = []; c.abilities = c.abilities.filter((a) => a.api === 'Mana' || a.api === 'ManaReflected'); c.triggers = []; c.statics = []; c.replacements = []; }
       if (m.removeAbilityRaw) c.abilities = c.abilities.filter((a) => !m.removeAbilityRaw!.includes(a.raw));
       if (m.removeKeywords) {
@@ -444,7 +423,7 @@ function applyInstLayerPart(g: G, e: EffInst, o: GameObject, c: Chars, layer: st
       }
       const sp = e.st?.params;
       const addKw = m.addKeywords && sp?.SharedKeywordsZone ? sharedKeywords(g, e.controller, e.source, e.svars, m.addKeywords, sp.SharedKeywordsZone, sp.SharedRestrictions ?? 'Card') : m.addKeywords;
-      // "protection from the last chosen color" (Sanctuary Blade): the color chosen by the card granting it, not the one receiving it
+      // Sanctuary Blade
       const picked = addKw?.some((k) => k.includes('ChosenColor')) && e.source?.chosen.color;
       const kwList = addKw && picked ? addKw.map((k) => k.replaceAll('Card.ChosenColor', `Card.${COLOR_WORD[picked]}`)) : addKw;
       if (kwList) for (const k of kwList) if (k === 'Cascade' || !c.keywords.some((x) => x.toLowerCase() === k.toLowerCase())) c.keywords.push(k);
@@ -461,7 +440,6 @@ function applyInstLayerPart(g: G, e: EffInst, o: GameObject, c: Chars, layer: st
         }
       }
       if (e.st) {
-        // AddTrigger$/AddAbility$/AddStaticAbility$ from static lines: names of SVars holding the script
         const p = e.st.params;
         const gain = (key: string, kind: 'T' | 'AB' | 'S' | 'R') => {
           if (!p[key]) return;
@@ -483,8 +461,7 @@ function applyInstLayerPart(g: G, e: EffInst, o: GameObject, c: Chars, layer: st
           if (v !== undefined && !(nm.trim() in c.svars)) c.svars[nm.trim()] = v;
         }
         gain('AddTrigger', 'T'); gain('AddAbility', 'AB'); gain('AddStaticAbility', 'S'); gain('AddReplacementEffects', 'R'); gain('AddReplacementEffect', 'R');
-        // GainsAbilitiesOf$ / GainsAbilitiesOfDefined$ (Myr Welder, Quicksilver Elemental, Mairsil): all activated (and with
-        // GainsTriggerAbsOf$, triggered) abilities of other cards, read from their printed faces
+        // Myr Welder, Quicksilver Elemental, Mairsil, the Pretender
         if (p.GainsAbilitiesOf || p.GainsAbilitiesOfDefined || p.GainsTriggerAbsOf) gainAbilitiesOf(g, e, o, c, p);
         if (p.AddHiddenKeyword) for (const k of p.AddHiddenKeyword.split(/\s*&\s*/)) if (!c.keywords.includes(k)) c.keywords.push(k);
       }
@@ -515,9 +492,8 @@ function applyInstLayerPart(g: G, e: EffInst, o: GameObject, c: Chars, layer: st
   }
 }
 
-/** Parse "Mode$ X | k$ v" / "DB$ ..." inline script text into a ScriptAbility. */
 export function parseInlineScript(line: string, kind: 'T' | 'AB' | 'S' | 'R' | 'DB' | 'SP'): ScriptAbility | null {
-  // a script line may miss the blank after a bar ("DigUntil |Valid$ Card": Exploratory Mission)
+  // Exploratory Mission
   const parts = splitTop(line.replace(/ \|(?=[A-Za-z]+\$)/g, ' | '), ' | ').map((x) => x.trim());
   const params: Record<string, string> = {};
   let api = '';
@@ -559,14 +535,13 @@ export function chars(g: G, o: GameObject): Chars {
   g.computing.set(o.id, c);
   try {
     const effs = gatherEffects(g).slice();
-    // a card's own characteristic-defining statics apply in every zone (604.3), not only from the battlefield
+    // CR 604.3
     if (o.zone !== 'battlefield' && o.zone !== 'command' && !o.faceDown) {
       const face = g.face(o);
       for (const st of face.statics) if (st.api === 'Continuous' && st.params.CharacteristicDefining === 'True' && (st.params.Affected ?? 'Card.Self') === 'Card.Self') effs.push(instFromStatic(g, o, st, face.svars));
     }
     effs.sort((a, b) => a.ts - b.ts);
-    // Which effects apply: determined per layer against partially computed characteristics (rule 613.6-ish)
-    // Changeling is a characteristic-defining ability (604.3): it holds before other effects look at the object's types
+    // CR 613.6, 604.3
     if (c.keywords.includes('Changeling')) c.allCreatureTypes = true;
     const cantHave: string[] = [];
     for (const layer of LAYERS) {
@@ -575,18 +550,18 @@ export function chars(g: G, o: GameObject): Chars {
         if (affects(g, e, o)) { applyInstLayerPart(g, e, o, c, layer); if (layer === 'ability' && e.mods?.cantHaveKeywords) cantHave.push(...e.mods.cantHaveKeywords); }
       }
       if (layer === 'ability') {
-        // the Ring-bearer (701.54c): legendary, plus the Ring's abilities for its controller's temptation level
+        // CR 701.54c
         const pl = o.zone === 'battlefield' ? g.s.players.find((p) => p.id === c.controller) : undefined;
         if (pl?.ringBearer === o.id && (pl.ringTempted ?? 0) > 0 && c.types.includes('creature')) {
           if (!c.supertypes.includes('Legendary')) c.supertypes.push('Legendary');
           c.keywords.push(`Ring-bearer:${Math.min(4, pl.ringTempted ?? 1)}`);
         }
-        // suspected (701.60): menace and "this creature can't block"
+        // CR 701.60
         if (o.special?.suspected && o.zone === 'battlefield' && c.types.includes('creature')) {
           if (!c.keywords.includes('Menace')) c.keywords.push('Menace');
           c.keywords.push("CARDNAME can't block.");
         }
-        // keyword counters (122.1b): a flying / deathtouch / hexproof … counter gives the permanent that keyword
+        // CR 122.1b
         for (const [k, n] of Object.entries(o.counters)) {
           const kw = n > 0 ? KEYWORD_COUNTERS[k] : undefined;
           if (kw && !c.keywords.includes(kw)) c.keywords.push(kw);
@@ -595,7 +570,6 @@ export function chars(g: G, o: GameObject): Chars {
         if (cantHave.length) c.keywords = c.keywords.filter((k) => !cantHave.some((r) => r.toLowerCase() === keywordName(k).toLowerCase()));
       }
       if (layer === 'modpt') {
-        // counters (7c): +1/+1, -1/-1 and every other power/toughness counter ("P1P0" is +1/+0, "M0M2" is -0/-2)
         for (const [k, n] of Object.entries(o.counters)) {
           const m = /^([PM])(\d)([PM])(\d)$/.exec(k);
           if (!m) continue;
@@ -638,7 +612,7 @@ function layerRelevant(e: EffInst, layer: string): boolean {
 }
 
 const BASIC_LAND_MANA: Record<string, string> = { Plains: 'W', Island: 'U', Swamp: 'B', Mountain: 'R', Forest: 'G' };
-/** CR 305.6: a land with a basic land type has the intrinsic "{T}: Add {X}" ability (unless an effect already gave it). */
+/** CR 305.6 */
 function addIntrinsicLandAbilities(c: Chars): void {
   if (!c.types.includes('land')) return;
   for (const st of c.subtypes) {
@@ -650,20 +624,19 @@ function addIntrinsicLandAbilities(c: Chars): void {
   }
 }
 
-/** Keywords may grant synthetic activated abilities / triggers / statics (Equip, Cycling, Prowess...). */
 function synthesizeKeywordScripts(g: G, o: GameObject, c: Chars): void {
   if (c.faceDown && c.keywords.length === 0) return;
   if (o.zone === 'battlefield' && o.cast?.alt === 'impending' && (o.counters.TIME ?? 0) > 0) c.types = c.types.filter((t) => t !== 'creature');
-  // a granted offspring/squad cost that was paid (Zinnia): the permanent still has the linked enters ability (702.175b)
+  // CR 702.175b: Zinnia, Valley's Voice
   if (o.zone === 'battlefield' && o.cast && !c.abilitiesLost) {
     const paid = [['Offspring', !!o.cast.paid?.offspring], ['Squad', !!o.cast.paid?.squad], ['Evoke', o.cast.alt === 'evoke'], ['Dash', o.cast.alt === 'dash'], ['Blitz', o.cast.alt === 'blitz'], ['Warp', o.cast.alt === 'warp'], ['Impending', o.cast.alt === 'impending']] as const;
     for (const [kw, used] of paid) if (used && !c.keywords.some((k) => keywordName(k) === kw)) c.keywords.push(kw);
-    if ((o.cast.alt === 'blitz' || o.cast.alt === 'dash') && !c.keywords.includes('Haste')) c.keywords.push('Haste'); // their haste is a static gathered from printed keywords only
+    if ((o.cast.alt === 'blitz' || o.cast.alt === 'dash') && !c.keywords.includes('Haste')) c.keywords.push('Haste');
   }
   for (const k of c.keywords) {
     const impl = getKeyword(keywordName(k));
     if (!impl) continue;
-    // "Encore:CardManaCost" / "Scavenge:CardManaCost" (Wire Surgeons, Young Deathclaws): the card's own mana cost
+    // Wire Surgeons, Young Deathclaws
     const arg = keywordArg(k).replace(/\bCardManaCost\b/, (c.manaCost ?? '').replace(/\{([^}]+)\}/g, ' $1').trim() || '0');
     if (impl.abilities) for (const a of impl.abilities(g, o, arg, c)) c.abilities.push(a);
     if (impl.triggers) for (const t of impl.triggers(g, o, arg)) { c.triggers.push(grant(c, t.trigger, t.svars, 'kw')); }
@@ -677,7 +650,6 @@ export function hasKeyword(c: Chars, name: string): boolean {
   const n = name.toLowerCase();
   return c.keywords.some((k) => keywordName(k).toLowerCase() === n || k.toLowerCase() === n);
 }
-/** Ids of the other cards that give `o` this keyword right now (none when it is its own). */
 export function keywordGivers(g: G, o: GameObject, name: string): string[] {
   const out = new Set<string>();
   for (const e of gatherEffects(g)) {
@@ -701,9 +673,6 @@ export function cardChars(g: G, id: string): Chars | undefined {
   return o ? chars(g, o) : undefined;
 }
 
-/** A granted ability that names its grantor ("OriginalHost") carries that card's id. */
-/** An ability another card gives this one, with that card's SVars. Names both use (TrigToken, X...) are renamed on the granted side,
- *  so each ability keeps running its own script. */
 function grant(c: { svars: Record<string, string> }, ab: ScriptAbility, svars: Record<string, string> | undefined, source: string | undefined): ScriptAbility {
   if (!svars) return ab;
   const f = renameClashes({ abilities: [ab], triggers: [], statics: [], replacements: [], svars } as unknown as CardFace, c.svars, `g${source ?? ''}`);

@@ -1,5 +1,4 @@
 import { queryStatic } from './statics.js';
-// Additional Forge filter props (WS-C1). Each prop here has real semantics; unknown ones stay unregistered so cards report them.
 import { registerFilterProp, registerFilterPropPrefix } from './registry.js';
 import { matchesFilter, definedSetHas, DEFINED_WORDS, definedSet, isPlayerCand, charsOf, asObject as obj, type FilterCtx } from './filters.js';
 import type { GameObject } from './state.js';
@@ -22,7 +21,6 @@ const linked = (fc: FilterCtx, o: GameObject) => !!fc.source?.linked?.includes(o
 r('ExiledWithSource', (fc, c) => { const o = obj(c); return !!o && o.zone === 'exile' && linked(fc, o); });
 r('ExiledWithSourceLKI', (fc, c) => { const o = obj(c); return !!o && o.zone === 'exile' && linked(fc, o); });
 
-// cast information (lands are played, never cast)
 const castInfo = (fc: FilterCtx, o: GameObject) => (o.cast && !charsOf(fc, o).types.includes('land') && (o.zone === 'stack' || o.zone === 'battlefield') ? o.cast : undefined);
 const caster = (o: GameObject) => o.controller;
 r('wasCast', (fc, c) => { const o = obj(c); return !!o && !!castInfo(fc, o); });
@@ -44,12 +42,10 @@ r('wasCastFromTheirHand', castFrom('hand', 'their', false));
 r('wasCastFromExile', castFrom('exile', 'any', false));
 r('wasCastFromLibrary', castFrom('library', 'any', false));
 r('wasCastFromYourLibrary', castFrom('library', 'you', false));
-// "if it was kicked with its {W} kicker" (two-kicker cards: Kicker:W:2 B)
 for (const n of [1, 2]) r(`kicked ${n}`, (fc, c) => { const o = obj(c); return !!o && !!castInfo(fc, o)?.paid?.[`kicker${n}`]; });
 r('madness', (fc, c) => { const o = obj(c); return !!o && castInfo(fc, o)?.alt === 'madness'; });
 r('prowled', (fc, c) => { const o = obj(c); return !!o && castInfo(fc, o)?.alt === 'prowl'; });
 r('AllColors', (fc, c) => { const o = obj(c); return !!o && charsOf(fc, o).colors.length >= 5; });
-// "creature an opponent controls ... controlled by the defending player" (the source's defending player in combat)
 r('DefendingPlayerCtrl', (fc, c) => {
   const o = obj(c); const src = fc.source; const cb = fc.g.s.combat;
   if (!o || !src || !cb) return false;
@@ -70,7 +66,7 @@ registerFilterPropPrefix('ManaSpent ', (fc, c, arg) => {
 });
 
 r('HasCounters', (_fc, c) => { const o = obj(c); return !!o && Object.values(o.counters).some((n) => n > 0); });
-// a player who is remembered, or controls something that is (Cut a Deal)
+// Cut a Deal
 r('IsRememberedOrController', (fc, c) => !!fc.remembered?.some((id) => (isPlayerCand(c) ? id === 'p:' + c || fc.g.obj(id)?.controller === c : id === c.id)));
 r('IsTriggerRemembered', (fc, c) => !!fc.remembered?.includes(isPlayerCand(c) ? 'p:' + c : c.id));
 r('sameName', (fc, c) => { const o = obj(c); return !!o && !!fc.source && charsOf(fc, o).name === charsOf(fc, fc.source).name; });
@@ -97,8 +93,7 @@ r('dealtDamageToYouThisTurn', (fc, c) => { const o = obj(c); return !!o && !!fc.
 // combat relations
 r('blockingSource', (fc, c) => { const o = obj(c); return !!o && !!fc.source && !!fc.g.s.combat?.blocks[o.id]?.includes(fc.source.id); });
 r('blockedBySource', (fc, c) => { const o = obj(c); return !!o && !!fc.source && !!fc.g.s.combat?.attackers.find((a) => a.id === o.id)?.blockedBy.includes(fc.source.id); });
-// controller / owner relations
-// "Activator$ Player.Owner" (Personal Incarnation): the player who owns the source card
+// Personal Incarnation
 r('Owner', (fc, c) => !obj(c) && fc.source?.owner === c);
 r('EnchantedController', (fc, c) => { const o = obj(c); const a = fc.source?.attachedTo ? fc.g.obj(fc.source.attachedTo) : undefined; return !!o && !!a && o.controller === a.controller; });
 r('ChosenCtrl', (fc, c) => { const o = obj(c); return !!o && !!fc.source?.chosen.player && o.controller === fc.source.chosen.player; });
@@ -107,7 +102,6 @@ r('TargetedPlayerOwn', (fc, c) => { const o = obj(c); return !!o && !!fc.targets
 r('RememberedPlayerCtrl', (fc, c) => { const o = obj(c); return !!o && !!fc.remembered?.includes('p:' + o.controller); });
 r('RememberedPlayerOwn', (fc, c) => { const o = obj(c); return !!o && !!fc.remembered?.includes('p:' + o.owner); });
 
-// "ControlledBy <Defined>" / "OwnedBy <Defined>": only well-understood Defined words are registered.
 const playersOfDefined = (fc: FilterCtx, word: string): PlayerId[] => {
   const w = word.toLowerCase();
   const out: PlayerId[] = [];
@@ -130,7 +124,7 @@ const playersOfDefined = (fc: FilterCtx, word: string): PlayerId[] => {
     case 'targeted': case 'targetedplayer': case 'thistargetedplayer': case 'parenttargetedcontroller':
       for (const t of fc.targets ?? []) { if (t.kind === 'player') out.push(t.id); else { const o = lookup(t.id); if (o) out.push(o.controller); } } break;
     case 'chosenplayer': if (fc.source?.chosen.player) out.push(fc.source.chosen.player); break;
-    // the opponent who made this spell's choice (Misfortune), else the player chosen for the permanent
+    // Misfortune
     case 'choosingplayer': { const id = (fc.scratch?.choosingPlayer as PlayerId | undefined) ?? fc.source?.chosen.player; if (id) out.push(id); break; }
     case 'activeplayer': out.push(fc.g.s.activePlayer); break;
     case 'triggeredtargetcontroller': { const t = ev?.target; if (t) { if (t.kind === 'player') out.push(t.id); else { const o = lookup(t.id); if (o) out.push(o.controller); } } break; }
@@ -140,12 +134,11 @@ const playersOfDefined = (fc: FilterCtx, word: string): PlayerId[] => {
       out.push(a ? lookup(a.id)?.controller ?? fc.g.s.activePlayer : fc.g.s.activePlayer);
       break;
     }
-    // the player on the left is the next one in turn order
     case 'nextopponenttoyourleft': case 'nextplayertoyourleft': out.push(fc.g.nextPlayer(fc.controller)); break;
-    // "the enchanted creature's owner" (Become the Pilot)
+    // Become the Pilot
     case 'enchantedcontroller': { const a = fc.source?.attachedTo; const o = typeof a === 'string' ? lookup(a) : undefined; if (o) out.push(o.controller); break; }
     case 'enchantedowner': { const a = fc.source?.attachedTo; const o = typeof a === 'string' ? lookup(a) : undefined; if (o) out.push(o.owner); break; }
-    // "that player" = the controller of the spell or ability that triggered this (Black Bolt)
+    // Black Bolt, Inhuman King
     case 'triggeredsourcesacontroller': { const o = lookup(ev?.source ?? ev?.card); if (o) out.push(o.controller); else if (ev?.player) out.push(ev.player); break; }
   }
   return out;
@@ -158,23 +151,22 @@ for (const w of ['TriggeredTarget', 'TriggeredDefendingPlayer', 'TriggeredPlayer
 }
 r('OwnedBy TriggeredDefendingPlayer', (fc, c) => { const o = obj(c); return !!o && playersOfDefined(fc, 'TriggeredDefendingPlayer').includes(o.owner); });
 
-// Defined-set identity props: "Card.TriggeredNewCard", "Creature.!TriggeredCard", "Permanent.Targeted"
+// Defined-set identity props
 for (const w of DEFINED_WORDS) {
   const name = w === 'triggeredcard' ? 'TriggeredCard' : w === 'triggerednewcard' ? 'TriggeredNewCard' : w === 'triggeredcards' ? 'TriggeredCards' : w === 'triggered' ? 'Triggered' : w === 'triggeredtarget' ? 'TriggeredTarget' : w === 'triggeredsource' ? 'TriggeredSource' : w === 'parenttarget' ? 'ParentTarget' : w === 'targetedcard' ? 'TargetedCard' : w === 'chosencard' ? 'ChosenCard2' : w[0].toUpperCase() + w.slice(1);
   if (['Remembered', 'Imprinted', 'Targeted'].includes(name) || name.startsWith('Triggered') || name === 'ParentTarget' || name === 'TargetedCard') r(name, (fc, c) => definedSetHas(fc, w, c, false) === true);
 }
 
-// "sacrifice one of them" (Descendants' Fury): the creatures that dealt the damage
+// Descendants' Fury
 r('TriggeredSources', (fc, c) => { const o = obj(c); const ids = (fc.event?.extra?.sources as string[] | undefined) ?? (fc.event?.source ? [fc.event.source] : []); return !!o && ids.includes(o.id); });
 
-// "Creature.!TriggeredAttacker+attacking Opponent" (Martial Impetus): the attacking creature of the Attacks event
+// Martial Impetus
 r('TriggeredAttacker', (fc, c) => definedSetHas(fc, 'triggeredcard', c, false) === true);
 
-// "sharesXWith <Defined>": only registered for well-understood Defined words.
 type Shares = (fc: FilterCtx, a: GameObject, b: GameObject) => boolean;
 export const SHARES: Record<string, Shares> = {
   sharesNameWith: (fc, a, b) => charsOf(fc, a).name === charsOf(fc, b).name,
-  // creature types only (a shared "Forest" doesn't count); Changeling / Maskwood Nexus are every creature type
+  // Maskwood Nexus
   sharesCreatureTypeWith: (fc, a, b) => {
     const x = charsOf(fc, a); const y = charsOf(fc, b);
     if (!x.types.includes('creature')) return false;
@@ -194,7 +186,6 @@ export const SHARES: Record<string, Shares> = {
 };
 SHARES.SharesColorWith = SHARES.sharesColorWith;
 
-/** The cards a "shares … with <what>" phrase compares against. */
 function sharedWith(fc: FilterCtx, what: string): GameObject[] {
   const s = fc.g.s;
   const get = (id?: string) => (id ? s.objects[id] ?? s.lki[id]?.obj : undefined);
@@ -218,7 +209,6 @@ function sharedWith(fc: FilterCtx, what: string): GameObject[] {
     }
     case 'NonToken': return fc.g.inZone('battlefield').filter((o) => !o.isToken);
   }
-  // "Valid Creature", "ValidExile Card", "ValidGraveyard Creature", "ValidLibrary Creature": every card there that matches
   const m = /^Valid(Battlefield|Exile|Graveyard|Hand|Library)? (.+)$/.exec(what);
   if (!m) return [];
   const zone = (m[1] ?? 'Battlefield').toLowerCase() as GameObject['zone'];
@@ -239,34 +229,30 @@ for (const [name, fn] of Object.entries(SHARES)) {
       return objs.some((b) => fn(fc, o, b));
     });
   }
-  // every other wording is read by sharedWith; a card never counts as sharing with itself
   registerFilterPropPrefix(`${name} `, (fc, c, arg) => { const o = obj(c); return !!o && sharedWith(fc, arg).some((b) => b.id !== o.id && fn(fc, o, b)); });
   registerFilterPropPrefix(`doesNotShare${name.slice(6)} `, (fc, c, arg) => { const o = obj(c); return !!o && !sharedWith(fc, arg).some((b) => b.id !== o.id && fn(fc, o, b)); });
-  // "shares a creature type with your commander" (Path of Ancestry, Herald's Horn-likes): wherever the commander is
+  // Path of Ancestry
   r(`${name} Commander`, (fc, c) => {
     const o = obj(c);
     if (!o) return false;
     return Object.values(fc.g.s.objects).some((b) => !!b.commanderKey && b.owner === fc.controller && b.id !== o.id && fn(fc, o, b));
   });
 }
-// "As CARDNAME enters, choose Khans or Dragons" (GenericChoice SetChosenMode$ True stores the pick on the object)
 registerFilterPropPrefix('ChosenMode', (_fc, c, arg) => { const o = obj(c); return !!o && o.chosen?.mode === arg; });
 
-// the Ring (701.54): this creature is its controller's Ring-bearer
+// CR 701.54
 r('IsRingbearer', (fc, c) => { const o = obj(c); return !!o && fc.g.s.players.some((p) => p.ringBearer === o.id); });
 
 // ---- props that used to be read as subtypes (so matched nothing) ----
-// "StrictlyOther"/"StrictlySelf": Other/Self that never look through copies (Deathbringer Regent, 221 cards).
+// Deathbringer Regent
 r('StrictlyOther', (fc, c) => { const o = obj(c); return o ? !fc.selfIds.includes(o.id) : c !== fc.controller; });
 r('StrictlySelf', (fc, c) => { const o = obj(c); return !!o && fc.selfIds.includes(o.id); });
-// "AttachedBy": the permanent the source is attached to ("Whenever enchanted creature dies").
 r('AttachedBy', (fc, c) => { const o = obj(c); const src = fc.source; return !!o && !!src && (src.attachedTo === o.id || (src.lastAttachedTo === o.id && !fc.g.s.objects[o.id])); });
 r('YouDontOwn', (fc, c) => { const o = obj(c); return !!o && o.owner !== fc.controller; });
 r('YourTeam', (fc, c) => { const o = obj(c); return o ? o.controller === fc.controller : c === fc.controller; });
 r('YourTeamCtrl', (fc, c) => { const o = obj(c); return o ? o.controller === fc.controller : c === fc.controller; });
 r('ActivePlayerCtrl', (fc, c) => { const o = obj(c); return o ? o.controller === fc.g.s.activePlayer : c === fc.g.s.activePlayer; });
-// controlled by the player the source is attacking (or the triggering event's defender)
-// "each creature that player controls", for the attacker being repeated over (Holga)
+// Holga, Relentless Rager
 r('DefenderCtrlForRemembered', (fc, c) => {
   const o = obj(c);
   if (!o) return false;
@@ -286,37 +272,31 @@ r('DefenderCtrl', (fc, c) => {
 });
 r('NotDefinedTargeted', (fc, c) => { const o = obj(c); return !!o && !(fc.targets ?? []).some((t) => t.kind === 'object' && t.id === o.id); });
 r('IsGoaded', (fc, c) => { const o = obj(c); return !!o && goaders(fc.g, o).length > 0; });
-// "Outlaw": Assassin, Mercenary, Pirate, Rogue or Warlock (OTJ)
 r('Outlaw', (fc, c) => { const o = obj(c); return !!o && (charsOf(fc, o).allCreatureTypes || charsOf(fc, o).subtypes.some((t) => ['Assassin', 'Mercenary', 'Pirate', 'Rogue', 'Warlock'].includes(t))); });
-// "AttachedTo Creature" / "AttachedTo Targeted": attached to an object matching the spec
 registerFilterPropPrefix('AttachedTo ', (fc, c, arg) => {
   const o = obj(c); const to = o?.attachedTo; if (!to) return false;
-  // a Curse is attached to a player (Curse of Thirst counts the Curses on the enchanted player)
+  // Curse of Thirst
   const host = fc.g.s.objects[to] ?? (fc.g.s.players.some((p) => p.id === to) ? (to as PlayerId) : undefined);
   return !!host && matchesFilter(fc, arg.replace(/LKICopy\b/, '').replace(/~/g, '.'), host);
 });
-// "ControlledBy Player.wasDealtCombatDamageThisTurnBySource": the controller matches a player filter (Steel Hellkite)
+// Steel Hellkite
 registerFilterPropPrefix('ControlledBy Player~', (fc, c, arg) => { const o = obj(c); return !!o && matchesFilter(fc, `Player.${arg}`, o.controller); });
 registerFilterPropPrefix('ControlledBy Opponent~', (fc, c, arg) => { const o = obj(c); return !!o && matchesFilter(fc, `Opponent.${arg}`, o.controller); });
-// "a card an opponent owns ... who isn't the active player" (Tataru Taru)
+// Tataru Taru
 registerFilterPropPrefix('OwnedBy Opponent~', (fc, c, arg) => { const o = obj(c); return !!o && o.owner !== fc.controller && matchesFilter(fc, `Player.${arg}`, o.owner); });
 registerFilterPropPrefix('OwnedBy Player~', (fc, c, arg) => { const o = obj(c); return !!o && matchesFilter(fc, `Player.${arg}`, o.owner); });
 
-// "attacking Opponent" / "attacking Player~EnchantedBy" (curses): the creature attacks a player (or that player's permanent) matching the filter
 registerFilterPropPrefix('attacking ', (fc, c, arg) => {
   if (typeof c === 'string') return false;
   const a = fc.g.s.combat?.attackers.find((x) => x.id === c.id);
   if (!a) return false;
   const spec = arg.replace(/~/g, '.');
-  // "attacking Player": any player, not their planeswalkers
   if (spec === 'Player') return !!fc.g.s.lists[a.defender as never];
-  // "the number of creatures attacking them" (Within Range), asked once per remembered opponent
+  // Within Range
   if (spec === 'RememberedPlayer') return !!fc.remembered?.includes('p:' + a.defender);
 return matchesFilter(fc, spec.includes('.') ? spec : `Player.${spec}`, a.defender);
 });
 
-// "Card.CastSa Spell.MayPlaySource": the spell was cast with the permission this object grants (Edgar, Jaya's emblem);
-// other CastSa words are about how it was cast (alt cost name, mana spent).
 registerFilterPropPrefix('CastSa ', (fc, c, arg) => {
   if (typeof c === 'string' || !c.cast) return false;
   const want = arg.replace(/^Spell~?/, '');
@@ -330,11 +310,9 @@ registerFilterPropPrefix('CastSa ', (fc, c, arg) => {
     default: return false;
   }
 });
-// curses: "creatures enchanted player controls" (Curse of Conformity, Curse of the Nightly Hunt)
-// "Card.suspended": an exiled card with suspend and a time counter (Clockspinning)
+// Curse of Conformity, Curse of the Nightly Hunt
 r('suspended', (fc, c) => { const o = obj(c); return !!o && o.zone === 'exile' && (o.counters.TIME ?? 0) > 0 && charsOf(fc, o).keywords.some((k) => k.startsWith('Suspend')); });
-// "Creature.FortifiedBy" (C.A.M.P.): the land this Fortification is attached to
-// "creature of the noted type" (Banescale Serpent, Favored Enemy): a type noted on the permanent asking
+// C.A.M.P., Banescale Serpent, Favored Enemy
 r('NotedType', (fc, c) => {
   const o = obj(c);
   const noted = fc.source?.chosen.noted ?? [];
@@ -346,8 +324,7 @@ r('CardOwner', (fc, c) => isPlayerCand(c) && !!fc.source && fc.source.owner === 
 r('EnchantedPlayerCtr', (fc, c) => { const o = obj(c); const at = fc.source?.attachedTo; return !!o && !!at && !fc.g.s.objects[at] && o.controller === at; });
 r('EnchantedPlayerCtrl', (fc, c) => { const o = obj(c); const at = fc.source?.attachedTo; return !!o && !!at && !fc.g.s.objects[at] && o.controller === at; });
 
-// "Aura.CanEnchantEquippedBy" (Holy Avenger, Mantle of the Ancients): an Aura / Equipment card that could be attached to
-// the permanent this object is attached to.
+// Holy Avenger, Mantle of the Ancients
 registerFilterProp('CanEnchantEquippedBy', (fc, c) => {
   const o = obj(c);
   const src = fc.source;
@@ -358,9 +335,9 @@ registerFilterProp('CanEnchantEquippedBy', (fc, c) => {
   return auraLegal(fc.g, o, host);
 });
 
-// "planeswalker that was activated this turn" (Cut Short): a loyalty or other ability of it was activated this turn
+// Cut Short
 r('activated', (fc, c) => { const o = obj(c); return !!o && (fc.g.s.turnInfo.activatedLog ?? []).some((e) => e.id === o.id); });
-// "a land enters under an opponent's control, if that player controls more lands than you" (Archaeomancer's Map)
+// Archaeomancer's Map
 r('ControllerControlsMoreLand', (fc, c) => {
   const o = obj(c);
   if (!o) return false;
@@ -368,7 +345,7 @@ r('ControllerControlsMoreLand', (fc, c) => {
   return lands(o.controller) > lands(fc.controller);
 });
 
-// "the creature with the greatest power among creatures target opponent controls" (Consumed by Greed)
+// Consumed by Greed
 r('greatestPowerControlledByTargeted', (fc, c) => {
   const o = obj(c);
   if (!o) return false;
@@ -378,22 +355,21 @@ r('greatestPowerControlledByTargeted', (fc, c) => {
   const mine = fc.g.battlefieldOf(o.controller).filter((x) => charsOf(fc, x).types.includes('creature'));
   return mine.every((x) => pw(x) <= pw(o));
 });
-// "if it enlisted a creature this combat" (Aradesh, the Founder)
+// Aradesh, the Founder
 r('enlistedThisCombat', (fc, c) => { const o = obj(c); return !!o && o.special?.enlistedTurn === fc.g.s.turn; });
 
-// "a card discarded this turn" (Ghost of Ramirez DePietro) / "cards put into your graveyard by surveil this turn" (Eye of Duskmantle)
+// Ghost of Ramirez DePietro, Eye of Duskmantle
 r('DiscardedThisTurn', (fc, c) => { const o = obj(c); return !!o && fc.g.s.turnInfo.entered.some((e) => e.id === o.id && e.cause === 'discard'); });
 r('surveilledThisTurn', (fc, c) => { const o = obj(c); return !!o && fc.g.s.turnInfo.entered.some((e) => e.id === o.id && e.cause === 'surveil'); });
-// "a creature whose power differs from its base power" (Jason Bright)
+// Jason Bright, Glowing Prophet
 r('powerNOTbasePower', (fc, c) => { const o = obj(c); if (!o) return false; return (charsOf(fc, o).power ?? 0) !== (baseChars(fc.g, o).power ?? 0); });
 
-// "if it doesn't have the same name as another creature you control or a creature card in your graveyard" (Guardian Project)
+// Guardian Project
 r('doesNotShareNameWith YourGraveyard', (fc, c) => { const o = obj(c); if (!o) return false; const n = charsOf(fc, o).name; return !fc.g.inZone('graveyard', fc.controller).some((x) => x.id !== o.id && charsOf(fc, x).types.includes('creature') && charsOf(fc, x).name === n); });
 r('doesNotShareNameWith OtherYourBattlefield', (fc, c) => { const o = obj(c); if (!o) return false; const n = charsOf(fc, o).name; return !fc.g.battlefieldOf(fc.controller).some((x) => x.id !== o.id && charsOf(fc, x).types.includes('creature') && charsOf(fc, x).name === n); });
-// "each creature with mana value of the chosen quality" (Extinction Event; zero is even)
+// Extinction Event
 r('cmcChosenEvenOdd', (fc, c) => { const o = obj(c); const q = fc.source?.special?.evenOdd; return !!o && !!q && (charsOf(fc, o).cmc % 2 === 0) === (q === 'Even'); });
 r('cmcNotChosenEvenOdd', (fc, c) => { const o = obj(c); const q = fc.source?.special?.evenOdd; return !!o && !!q && (charsOf(fc, o).cmc % 2 === 0) !== (q === 'Even'); });
-// "Equipment.Attached" / "Card.Equipment+Attached": attached to the source (the defined-set form "Targeted.Equipment+Attached" is handled in filters.ts matchesAlt)
 r('Attached', (fc, c) => { const o = obj(c); return !!o && !!fc.source && o.attachedTo === fc.source.id; });
 
 // --- batch 81: small numeric / relational props
@@ -401,7 +377,7 @@ r('powerLTtoughness', (fc, c) => { const o = obj(c); if (!o) return false; const
 r('powerGTtoughness', (fc, c) => { const o = obj(c); if (!o) return false; const x = charsOf(fc, o); return x.power !== null && x.toughness !== null && x.power > x.toughness; });
 r('powerEven', (fc, c) => { const o = obj(c); const p = o ? charsOf(fc, o).power : null; return p !== null && p !== undefined && Math.abs(p) % 2 === 0; });
 r('powerOdd', (fc, c) => { const o = obj(c); const p = o ? charsOf(fc, o).power : null; return p !== null && p !== undefined && Math.abs(p) % 2 === 1; });
-// "numTypesGE2": the card has at least N card types (Rendmaw: artifact creature, Dryad Arbor-like lands)
+// Rendmaw, Creaking Nest
 for (const op of ['GE', 'LE', 'EQ', 'GT', 'LT']) registerFilterPropPrefix('numTypes' + op, (fc, c, arg) => {
   const o = obj(c);
   if (!o) return false;
@@ -409,14 +385,14 @@ for (const op of ['GE', 'LE', 'EQ', 'GT', 'LT']) registerFilterPropPrefix('numTy
   const k = parseInt(arg, 10);
   return op === 'GE' ? n >= k : op === 'LE' ? n <= k : op === 'EQ' ? n === k : op === 'GT' ? n > k : n < k;
 });
-// "blockingEquipped": a creature blocking an equipped creature (Plasma Caster)
+// Plasma Caster
 r('blockingEquipped', (fc, c) => {
   const o = obj(c);
   const cb = fc.g.s.combat;
   if (!o || !cb) return false;
   return (cb.blocks[o.id] ?? []).some((aid) => fc.g.inZone('battlefield').some((e) => e.attachedTo === aid && charsOf(fc, e).subtypes.includes('Equipment')));
 });
-// "EnteredUnder You": entered the battlefield this turn under the filter controller's control (Shaile: Creature.ThisTurnEntered+EnteredUnder You)
+// Shaile, Dean of Radiance
 registerFilterPropPrefix('EnteredUnder', (fc, c, arg) => {
   const o = obj(c);
   if (!o) return false;
@@ -424,7 +400,7 @@ registerFilterPropPrefix('EnteredUnder', (fc, c, arg) => {
   return fc.g.s.turnInfo.entered.some((e) => e.id === o.id && e.to === 'battlefield' && e.controller === who);
 });
 
-// "Player.OpponentOf Remembered" (Palace Jailer), "OpponentOf TriggeredPlayer": a player who is an opponent of the named player(s)
+// Palace Jailer
 registerFilterPropPrefix('OpponentOf ', (fc, c, arg) => {
   if (typeof c !== 'string') return false;
   let who: string[] = [];
@@ -434,13 +410,12 @@ registerFilterPropPrefix('OpponentOf ', (fc, c, arg) => {
   return who.length > 0 && who.every((p) => p !== c);
 });
 
-// "Spell.IsTargeting Valid Permanent" / "Spell.IsTargeting Player" (Shiko and Narset, Unified): the spell on the stack has a matching target
+// Shiko and Narset, Unified
 registerFilterPropPrefix('IsTargeting ', (fc, c, arg) => {
   const o = obj(c);
   if (!o) return false;
   const spec = arg.replace(/~/g, '.');
   const item = fc.g.s.stack.find((it) => it.id === o.id);
-  // a resolving spell is already off the stack: its targets are kept while it resolves (damage prevention reads them)
   if (!item) return spec === 'Self' && fc.g.resolvingSource === o.id && !!fc.source && (fc.g.resolvingTargets ?? []).includes(fc.source.id);
   const tgts = Object.values((item as { targets?: Record<string, { kind: string; id: string }[]> }).targets ?? {}).flat();
   return tgts.some((t) => {
@@ -455,7 +430,6 @@ registerFilterPropPrefix('IsTargeting ', (fc, c, arg) => {
   });
 });
 
-// "Creature.EnchantedBy Aura.YouCtrl" / "EnchantedBy Aura.Other": the permanent is enchanted by an Aura (with that property) other than the filter's own source when Other
 registerFilterPropPrefix('EnchantedBy Aura', (fc, c, arg) => {
   const o = obj(c);
   if (!o) return false;
@@ -469,7 +443,6 @@ registerFilterPropPrefix('EnchantedBy Aura', (fc, c, arg) => {
   return false;
 });
 
-// "Creature.HauntedBySource": the creature this (exiled) card haunts; a creature that just died is matched through its old id
 registerFilterProp('HauntedBySource', (fc, c) => {
   const o = obj(c);
   const h = fc.source?.special?.haunting;
@@ -477,8 +450,6 @@ registerFilterProp('HauntedBySource', (fc, c) => {
   return o.id === h || fc.g.s.turnInfo.entered.some((e) => e.id === o.id && e.oldId === h);
 });
 
-// "the creature with the greatest power / least toughness / lowest mana value", optionally among what one player controls
-// ("greatestPowerControlledByRemembered", "greatestCMC_Artifact", "leastPowerControlledByTriggeredDefendingPlayer")
 const EXTREMES = [
   'greatestPower', 'leastPower', 'leastToughness', 'lowestCMC', 'yardGreatestPower', 'greatestRememberedCMC', 'lowestRememberedCMC',
   'greatestPowerControlledByRemembered', 'greatestPowerControlledByYou', 'greatestPowerControlledByCardController',
@@ -518,8 +489,7 @@ for (const name of EXTREMES) {
   });
 }
 
-// "the top creature card of your graveyard" (Shallow Grave, Bone Dancer). The top is the end of the list.
-// "the top two cards of your graveyard" (Phyrexian Grimoire)
+// Shallow Grave, Bone Dancer, Phyrexian Grimoire
 registerFilterProp('TopGraveyard2', (fc, c) => typeof c !== 'string' && c.zone === 'graveyard' && fc.g.s.lists[c.zoneOwner].graveyard.slice(-2).includes(c.id));
 
 for (const [word, onlyCreature] of [['TopGraveyardCreature', true], ['TopGraveyard', false]] as const) {
@@ -550,16 +520,15 @@ r('BottomLibrary', (fc, c) => { const o = obj(c); return !!o && o.zone === 'libr
 r('ChosenColorSource', (fc, c) => { const o = obj(c); const want = fc.source?.chosen.color; return !!o && !!want && chars(fc.g, o).colors.includes(want as never); });
 r('NotDefinedTriggeredCard', (fc, c) => { const o = obj(c); const t = (fc as { event?: { card?: string; oldId?: string } }).event; return !!o && (!t || (o.id !== t.card && o.id !== t.oldId)); });
 
-// "Time Lord" is one creature type with a space in it (TARDIS)
+// TARDIS
 r('Time Lord', (fc, c) => { const o = obj(c); return !!o && (charsOf(fc, o).allCreatureTypes || charsOf(fc, o).subtypes.includes('Time Lord')); });
-// "creature card in your graveyard" counted while this card is still entering (Dermotaxi, Ashiok): itself doesn't count
+// Dermotaxi
 r('NotDefinedReplacedSimultaneousETB', (fc, c) => { const o = obj(c); return !!o && o.id !== fc.source?.id; });
-// "sacrifice a permanent other than the triggered attacker" (Saw)
 r('NotDefinedTriggeredAttacker', (fc, c) => { const o = obj(c); const ev = (fc as { event?: { card?: string; attackers?: string[] } }).event; return !!o && o.id !== (ev?.card ?? ev?.attackers?.[0]); });
 r('NotDefinedTriggeredAttackers', (fc, c) => { const o = obj(c); const ev = (fc as { event?: { attackers?: string[] } }).event; return !!o && !(ev?.attackers ?? []).includes(o.id); });
-// "destroy the creature the enchanted Equipment is attached to" (Artificer's Hex)
+// Artificer's Hex
 r('EquippedByEnchanted', (fc, c) => { const o = obj(c); const eq = fc.source?.attachedTo ? fc.g.s.objects[fc.source.attachedTo] : undefined; return !!o && eq?.attachedTo === o.id; });
-// "any number of other creatures that spell could target" (Feather, Radiant Arbiter)
+// Feather, Radiant Arbiter
 r('CanBeTargetedByTriggeredSpellAbility', (fc, c) => {
   const o = obj(c); if (!o) return false;
   const ev = (fc as { event?: { stackId?: string; card?: string } }).event;
@@ -574,7 +543,7 @@ r('CanBeTargetedByTriggeredSpellAbility', (fc, c) => {
 // "when CARDNAME phases out" (Ertai's Familiar)
 r('phasedOutSelf', (fc, c) => !!fc.source && obj(c)?.id === fc.source.id);
 
-// "if CARDNAME and at least two other creatures attacked this combat" (Kytheon: attackedThisCombat GE3)
+// Kytheon, Hero of Akros
 registerFilterPropPrefix('attackedThisCombat ', (fc, c, arg) => {
   const o = obj(c); const atk = fc.g.s.combat?.attackers ?? [];
   const m = /^(GE|GT|EQ)(\d+)$/.exec(arg);
@@ -588,13 +557,12 @@ r('dealtCombatDamagetoAny', (_fc, c) => !!obj(c)?.special?.['dealtCombatDamage']
 r('dealtCombatDamageThisTurn Creature', (fc, c) => { const o = obj(c); return !!o && !!fc.g.s.turnInfo.tally?.[`cdmcre:${o.id}`]; });
 r('copiedSpell', (_fc, c) => { const o = obj(c); return !!o && !!o.isToken && !!o.cardId; });
 r('HasDevoured', (_fc, c) => Number(obj(c)?.special?.['devoured'] ?? 0) > 0);
-// "creatures that dealt damage to CARDNAME this turn" (Brine Hag, Giant Albatross)
+// Brine Hag, Giant Albatross
 r('Damaged', (fc, c) => { const o = obj(c); return !!o && !!fc.source && !!fc.g.s.turnInfo.damageTo?.[fc.source.id]?.includes(o.id); });
-// "countersReceivedThisTurn_GE1_P1P1_You" (Kid Loki)
+// Kid Loki
 registerFilterPropPrefix('countersReceivedThisTurn_', (fc, c, arg) => {
   const o = obj(c); const m = /^GE(\d+)_(\w+?)_(You|Any)$/.exec(arg);
   if (!o || !m) return false;
-  // "Any": counters of whatever kind, put by anyone (La Forge)
   const tally = fc.g.s.turnInfo.tally ?? {};
   const got = m[2] === 'Any' || m[3] === 'Any'
     ? Object.entries(tally).reduce((a, [k, v]) => { const [ns, id, type, who] = k.split(':'); return ns === 'ctrOn' && id === o.id && (m[2] === 'Any' || type === m[2]) && (m[3] === 'Any' || who === fc.controller) ? a + v : a; }, 0)
@@ -603,54 +571,52 @@ registerFilterPropPrefix('countersReceivedThisTurn_', (fc, c, arg) => {
 });
 
 r('FoughtThisTurn', (fc, c) => { const o = obj(c); return !!o && !!fc.g.s.turnInfo.tally?.[`fought:${o.id}`]; });
-// "When a player other than CARDNAME's owner controls it" (Bronze Bombshell)
+// Bronze Bombshell
 r('OwnerDoesntControl', (_fc, c) => { const o = obj(c); return !!o && o.controller !== o.owner; });
-// "choose a creature it could enchant" (Takklemaggot, Infectious Rage): the source is the Aura
+// Takklemaggot, Infectious Rage
 r('CanBeEnchantedBy', (fc, c) => { const o = obj(c); const aura = fc.source; return !!o && !!aura && o.zone === 'battlefield' && auraLegal(fc.g, aura, o); });
-// Curse of Misfortunes: "a Curse card that doesn't have the same name as a Curse attached to enchanted player"
+// Curse of Misfortunes
 r('NameNotEnchantingEnchantedPlayer', (fc, c) => {
   const o = obj(c); const who = fc.source?.attachedTo;
   return !!o && !!who && !fc.g.inZone('battlefield').some((x) => x.attachedTo === who && fc.g.nameOf(x) === fc.g.nameOf(o));
 });
 
-// "with three or more creature cards above it" (Ashen Ghoul, Death Spark): later graveyard arrivals are above
+// Ashen Ghoul, Death Spark
 const graveAt = (fc: { g: G }, id: string | undefined) => { const o = id ? fc.g.obj(id) : undefined; return o?.zone === 'graveyard' ? { o, i: fc.g.s.lists[o.owner].graveyard.indexOf(o.id) } : undefined; };
 r('Above', (fc, c) => { const me = graveAt(fc, fc.source?.id), x = graveAt(fc, typeof c === 'string' ? c : c.id); return !!me && !!x && x.o.owner === me.o.owner && x.i > me.i; });
 r('DirectlyAbove', (fc, c) => { const me = graveAt(fc, fc.source?.id), x = graveAt(fc, typeof c === 'string' ? c : c.id); return !!me && !!x && x.o.owner === me.o.owner && x.i === me.i + 1; });
 r('ThisTurnCast', (fc, c) => { const o = typeof c === 'string' ? undefined : c; return !!o?.cast && fc.g.s.turnInfo.entered.some((e) => e.id === o.id); });
 r('FortifiedBy', (fc, c) => { const o = typeof c === 'string' ? undefined : c; const src = fc.source; return !!o && !!src && (src.attachedTo === o.id || (src.lastAttachedTo === o.id && !fc.g.s.objects[o.id])); });
 
-// excluded while targets are chosen (targeting.ts otherThanParent)
 r('NotDefinedParentTarget', () => true);
-// Staff Room: "turn it face up if it can be", "put a counter on it if it can have one"
+// Staff Room
 r('canBeTurnedFaceUp', (fc, c) => { const o = obj(c); if (!o?.faceDown) return false; const f = fc.g.def(o)?.faces[0]; return !!f && ((f.types.cardTypes.includes('Creature') && !!f.manaCost) || f.keywords.some((k) => /^(Morph|Megamorph|Disguise)\b/.test(k))); });
 registerFilterPropPrefix('canReceiveCounters ', (fc, c, arg) => { const o = obj(c); return !!o && o.zone === 'battlefield' && !queryStatic(fc.g, 'CantPutCounter', o, { counter: arg }); });
 
-// "one or more other permanents phase out" (The War Doctor): read as the event happens, so only "other" is checked
+// The War Doctor
 registerFilterProp('phasedOutOther', (fc, c) => obj(c)?.id !== fc.source?.id);
 
-// ValidSpell$ Static.Plotting (Doc Aurlock): matched by the plot ability itself in statics/costs.ts
+// Doc Aurlock, Grizzled Genius
 registerFilterProp('Plotting', () => true);
 registerFilterProp('Foretelling', () => true);
-// the creature a Beam me up cost returns: "can't be beamed up" (Marooned, Scotty)
+// Marooned
 registerFilterProp('canBeBeamedUp', (fc, c) => typeof c !== 'string' && !queryStatic(fc.g, 'CantBeBeamedUp', c));
-// "each battle they protect": a Siege is protected by an opponent of its controller, so these are the battles I control
 registerFilterProp('OppProtect', (fc, c) => { const o = obj(c); return !!o && o.controller === fc.controller && chars(fc.g, o).types.includes('Battle'); });
 
 
-// "Creatures that crewed it this turn" (Adrestia, Balthier and Fran)
+// Adrestia, Balthier and Fran
 registerFilterProp('CrewedBySourceThisTurn', (fc, c) => { const o = obj(c); return !!o && !!fc.source && !!fc.g.s.turnInfo.tally?.[`crewedby:${fc.source.id}:${o.id}`]; });
-// "Permanents can't phase in" (Disciple of Caelus Nin): a phased-out permanent
+// Disciple of Caelus Nin
 registerFilterProp('phasedOutPermanent', (_fc, c) => !!obj(c)?.phasedOut);
 
-// "creatures banded with CARDNAME" (Camel, Urza's Engine, Icatian Skirmishers): the others in the source's attacking band
+// Camel, Urza's Engine, Icatian Skirmishers
 registerFilterProp('attackersBandedWith', (fc, c) => {
   const o = obj(c);
   const atk = fc.g.s.combat?.attackers ?? [];
   const mine = atk.find((a) => a.id === fc.source?.id)?.band;
   return !!o && mine !== undefined && o.id !== fc.source?.id && atk.some((a) => a.id === o.id && a.band === mine);
 });
-// "blocking the same attacker as CARDNAME" (Wall of Caltrops)
+// Wall of Caltrops
 registerFilterProp('sharesBlockingAssignmentWith', (fc, c) => {
   const o = obj(c);
   const blocks = fc.g.s.combat?.blocks ?? {};
@@ -658,29 +624,28 @@ registerFilterProp('sharesBlockingAssignmentWith', (fc, c) => {
   return !!o && (blocks[o.id] ?? []).some((a) => mine.includes(a));
 });
 
-// "Activated.Cycling+nonLand" (Unpredictable Cyclone)
+// Unpredictable Cyclone
 r('nonLand', (fc, c) => { const o = obj(c); return !!o && !charsOf(fc, o).types.includes('land'); });
-// "with a name originally printed in the Antiquities expansion" (Golgothian Sylex, City in a Bottle, Apocalypse Chime)
+// Golgothian Sylex, City in a Bottle, Apocalypse Chime
 for (const code of ['ATQ', 'ARN', 'HML']) r(`set${code}`, (fc, c) => { const o = obj(c); return !!o && fc.g.def(o)?.firstSet === code.toLowerCase(); });
 r('DoubleFaced', (fc, c) => { const o = obj(c); return !!o && ['transform', 'modal_dfc', 'meld', 'reversible_card'].includes(fc.g.def(o)?.layout ?? ''); });
 r('ColorlessSource', (fc, c) => { const o = obj(c); return !!o && charsOf(fc, o).colors.length === 0; });
-// "if it's at least one of the chosen colors" (Tablet of the Guilds)
+// Tablet of the Guilds
 r('AnyChosenColor', (fc, c) => {
   const o = obj(c); const ch = fc.source?.chosen;
   const want = ch?.colors ?? (ch?.color ? [ch.color] : []);
   return !!o && charsOf(fc, o).colors.some((x) => want.includes(x));
 });
 r('BottomGraveyard', (fc, c) => { const o = obj(c); return !!o && o.zone === 'graveyard' && fc.g.s.lists[o.owner].graveyard[0] === o.id; });
-// "the second spell cast this turn" (Second Guess): counted over all players, stamped as each spell is cast
+// Second Guess
 r('SecondSpellCastThisTurn', (fc, c) => { const o = obj(c); return !!o && fc.g.s.turnInfo.tally?.[`nth:${o.id}`] === 2; });
-// "target player other than that creature's controller" (Lucy MacLean)
+// Lucy MacLean, Positively Armed
 r('TriggeredCardController', (fc, c) => playersOfDefined(fc, 'TriggeredCardController').includes(obj(c)?.controller ?? (c as PlayerId)));
-// "creature that entered since your last turn ended" (Premature Burial)
+// Premature Burial
 r('EnteredSinceYourLastTurn', (fc, c) => { const o = obj(c); return !!o && o.zone === 'battlefield' && o.ts > (fc.g.s.turnEndTs?.[fc.controller] ?? 0); });
-// "a creature that has an activated ability with {T} in its cost" (Magewright's Stone)
-// (the parser splits "hasAbility Activated.hasTapCost" at the dot)
+// Magewright's Stone
 r('hasTapCost', (fc, c) => { const o = obj(c); return !!o && charsOf(fc, o).abilities.some((a) => a.kind === 'AB' && !!a.params.Cost && parseCosts(a.params.Cost).tap); });
-// "an opponent who controls at least as many lands as you do" (Land Equilibrium)
+// Land Equilibrium
 r('ControllerControlsAtLeastAsManyLand', (fc, c) => {
   const o = obj(c);
   const lands = (p: PlayerId) => fc.g.battlefieldOf(p).filter((x) => charsOf(fc, x).types.includes('land')).length;

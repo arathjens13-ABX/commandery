@@ -5,7 +5,6 @@ import { GameText, RichText } from './ManaCost';
 
 const html = (text: string) => renderToStaticMarkup(<GameText text={text} />);
 const names = (text: string) => [...html(text).matchAll(/aria-label="([^"]+)"/g)].map((m) => m[1]);
-/** What is left to read once the symbols are taken out. */
 const words = (text: string) => splitSymbols(text).map((s) => ('text' in s ? s.text : '')).join('');
 
 describe('symbols in game text', () => {

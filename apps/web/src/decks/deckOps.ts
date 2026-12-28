@@ -5,23 +5,17 @@ import { autoCategory } from './analysis';
 export interface SavedDeck extends DeckList {
   id: string;
   updatedAt: number;
-  /** normalized card name -> category (from import tags / headers). Web-only, additive. */
   categories?: Record<string, string>;
   /** simple folder / tag for the library */
   folder?: string;
-  /** where the deck was imported from, for "re-import" */
   source?: { site: 'archidekt' | 'moxfield'; id: string; url?: string };
-  /** last known validation result, so the library can show a badge without resolving every deck */
   check?: { ok: boolean; errors: number; at: number };
-  /** cards from an import that were not found in the card DB (shown in the deck panel with a one-click fix) */
   skipped?: { name: string; count: number }[];
-  /** companion: its own slot, never counted in the 100 and never sent to the server (web-only, additive) */
   companion?: string;
 }
 
 export type ImportedDeck = DeckList & { categories?: Record<string, string>; source?: SavedDeck['source']; check?: SavedDeck['check']; folder?: string; skipped?: SavedDeck['skipped']; companion?: string };
 
-/** A deck from outside this page (backup file, account), or null when it is not one. Unknown fields are dropped. */
 export function readDeck(raw: unknown, id: string): SavedDeck | null {
   const r = raw as Partial<SavedDeck> | null;
   if (!r || typeof r !== 'object' || typeof r.name !== 'string' || !Array.isArray(r.commanders) || !Array.isArray(r.cards)) return null;
@@ -53,9 +47,7 @@ export function deckSize(d: DeckList): number {
   return d.commanders.length + d.cards.reduce((n, c) => n + c.count, 0);
 }
 
-/** The same cards and commanders, whatever the order or the deck's name. */
 export function sameDeck(a: DeckList, b: DeckList): boolean {
-  // two-faced cards may be stored by their front name or by both
   const key = (n: string) => normalizeName(n.split('//')[0]!);
   const list = (d: DeckList) => {
     const counts = new Map<string, number>();
@@ -70,7 +62,6 @@ export function countOf(d: DeckList, name: string): number {
   return d.cards.find((c) => c.name.toLowerCase() === k)?.count ?? 0;
 }
 
-/** Add `count` copies, capped at `maxCopies` (999 = unlimited). Returns the same deck if unchanged. */
 export function addCard<T extends DeckList>(d: T, name: string, count = 1, maxCopies = 1): T {
   const k = name.toLowerCase();
   const idx = d.cards.findIndex((c) => c.name.toLowerCase() === k);
@@ -105,21 +96,12 @@ export function setCardCount<T extends DeckList>(d: T, name: string, count: numb
 
 export interface CommanderPlan {
   action: 'noop' | 'set' | 'pair' | 'replace';
-  /** what the command zone holds then */
   commanders: string[];
-  /** cards that would be removed from it (only for 'replace') */
   replaced: string[];
 }
 
 const no = () => false;
 
-/**
- * What putting a card in the command zone would do, so the UI can say so or offer Undo before it replaces something.
- * `canPair(a, b)`: two commanders may lead a deck together. `isSpell`: this card can only be an Oathbreaker's signature spell; there is
- * one for each Oathbreaker, and they are listed after them.
- * - an empty place: the card takes it ('pair' beside a first commander)
- * - otherwise it replaces what is there: commanders replace commanders, signature spells replace signature spells
- */
 export function planSetCommander(d: DeckList, name: string, canPair: (existing: string, next: string) => boolean, isSpell: (name: string) => boolean = no): CommanderPlan {
   const k = name.toLowerCase();
   if (d.commanders.some((c) => c.toLowerCase() === k)) return { action: 'noop', commanders: d.commanders, replaced: [] };
@@ -136,7 +118,6 @@ export function planSetCommander(d: DeckList, name: string, canPair: (existing: 
   return { action: leaders.length ? 'replace' : 'set', commanders: [name, ...kept], replaced: [...leaders, ...spells.slice(1)] };
 }
 
-/** Put a card in the command zone as `planSetCommander` says. Any copy of it in the rest of the deck is removed. */
 export function setCommander<T extends DeckList>(d: T, name: string, canPair: (existing: string, next: string) => boolean, isSpell?: (name: string) => boolean): T {
   const plan = planSetCommander(d, name, canPair, isSpell);
   if (plan.action === 'noop') return d;
@@ -155,7 +136,7 @@ export type TypeGroup = (typeof TYPE_ORDER)[number];
 export function primaryType(card: ClientCard | undefined): TypeGroup {
   if (!card) return 'Other';
   const t = card.types;
-  if (t.includes('land')) return 'Land'; // MDFC land/spell and artifact lands go with lands
+  if (t.includes('land')) return 'Land';
   for (const g of ['creature', 'planeswalker', 'battle', 'instant', 'sorcery', 'artifact', 'enchantment'] as const) {
     if (t.includes(g)) return (g[0]!.toUpperCase() + g.slice(1)) as TypeGroup;
   }
@@ -163,7 +144,6 @@ export function primaryType(card: ClientCard | undefined): TypeGroup {
 }
 
 export interface DeckGroup {
-  /** group label (a card type, a mana value, or a category) */
   type: string;
   count: number;
   rows: { name: string; count: number; card?: ClientCard }[];
@@ -196,7 +176,7 @@ function rank(k: string): number {
   return k === 'Lands' ? 98 : k === 'Unknown' ? 99 : k === '7+' ? 7 : Number(k);
 }
 
-/** Mana curve of nonland cards: index 0..7 (7 = 7+). */
+/** Mana curve of nonland cards */
 export function manaCurve(d: DeckList, lookup: (name: string) => ClientCard | undefined): number[] {
   const curve = new Array(8).fill(0) as number[];
   for (const c of d.cards) {
@@ -211,7 +191,7 @@ export function sanitizeDeckName(name: string): string {
   return name.replace(/\s+/g, ' ').trim().slice(0, 120) || 'Untitled deck';
 }
 
-/** Goldfish helper: deterministic shuffle (mulberry32) so tests are stable; seed random in the UI. */
+/** Goldfish helper */
 export function seededShuffle<T>(arr: readonly T[], seed: number): T[] {
   const a = arr.slice();
   let s = seed >>> 0;
@@ -229,18 +209,12 @@ export function seededShuffle<T>(arr: readonly T[], seed: number): T[] {
   return a;
 }
 
-/** Expand a deck into a flat list of names (no commanders) for goldfishing. */
 export function expandDeck(d: DeckList): string[] {
   const out: string[] = [];
   for (const c of d.cards) for (let i = 0; i < c.count; i++) out.push(c.name);
   return out;
 }
 
-/** "Name", "Name (2)", "Name (3)"... — case-insensitive unique among `existing`. */
-/**
- * A deck still carrying its default name ("New deck", "New deck (2)") or the name we gave it from its previous commander(s)
- * is renamed after its new commander(s); a name the user typed is never touched.
- */
 export function autoNameAfterCommander<T extends { name: string; commanders: string[] }>(before: T, after: T, otherNames: string[]): string {
   if (after.commanders.length === 0) return after.name;
   const generic = /^new deck(?: \(\d+\))?$/i.test(before.name.trim());
@@ -263,7 +237,7 @@ export function uniqueDeckName(existing: string[], base: string): string {
 }
 
 const GENERIC_NAMES = new Set(['', 'imported deck', 'new deck', 'untitled deck', 'deck']);
-/** Default name for an imported list: its own name, else the commander(s), else "Imported deck". */
+/** Default name for an imported list */
 export function defaultDeckName(list: DeckList): string {
   const n = (list.name ?? '').trim();
   if (!GENERIC_NAMES.has(n.toLowerCase())) return n;
@@ -283,7 +257,6 @@ export function timeAgo(ts: number, now = Date.now()): string {
   return new Date(ts).toLocaleDateString();
 }
 
-/** Search query (in our syntax) that lists cards the given commander can be paired with, or null if it has no pairing ability. */
 export function partnerQuery(card: ClientCard | undefined): { query: string; label: string } | null {
   const p = card?.partner;
   if (!p) return null;

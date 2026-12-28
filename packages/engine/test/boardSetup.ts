@@ -1,4 +1,3 @@
-// Shared board setup for white-box card tests: two players, Commander format, given permanents/hand/library cards.
 import type { PlayerId, CardDef } from '@commandery/shared';
 import { createGame } from '../src/game.js';
 import type { GameImpl } from '../src/game.js';

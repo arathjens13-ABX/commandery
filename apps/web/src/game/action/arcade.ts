@@ -1,5 +1,3 @@
-// "Arcade fighter": a versus screen, then the cards fight it out in an arena made of the defender's art. Damage lands blow by
-// blow, with a counter and health bars that show one block for each point of toughness, until the K.O.
 import type { CardView } from '@commandery/shared';
 import type { Fight, FightResult, Strike } from '../scenes';
 import { bare, who } from '../stackGroups';
@@ -28,14 +26,12 @@ const band = (s: Stage, o: CardView | undefined, big: string, small: string, dir
   void s.show.play(b, [{ transform: `rotate(-4deg) translateX(${-110 * dir}%)` }, { transform: 'rotate(-4deg) translateX(0)' }], 220, { easing: EASE.out });
   return b;
 };
-/** The picture of a special move cuts in, and is gone again. */
 async function cutIn(s: Stage, o: CardView | undefined, big: string, small: string, dir = 1): Promise<void> {
   const b = band(s, o, big, small, dir);
   await s.show.wait(620);
   await s.show.play(b, [{ transform: 'rotate(-4deg) translateX(0)' }, { transform: `rotate(-4deg) translateX(${115 * dir}%)` }], 180, { easing: EASE.in, fill: 'forwards' });
   s.d.remove(b);
 }
-/** "3 damage", counting up while the blows land. */
 function count(s: Stage, side: 'l' | 'r', n: number): void {
   s.parts.combo?.remove();
   const c = (s.parts.combo = s.put(`arc-combo arc-combo-${side}`));
@@ -46,7 +42,6 @@ function count(s: Stage, side: 'l' | 'r', n: number): void {
 
 // ---------------------------------------------------------------- health ----
 interface Bar { el: HTMLElement; now: number; full: number; hit(n: number): void }
-/** One block for each point, up to where they would be too thin to count. A pale rest shows what the last blows took. */
 function bar(s: Stage, name: string, full: number, side: 'l' | 'r', row = 0, parent = s.el, cls = ''): Bar {
   const el = s.put(`arc-bar arc-bar-${side} ${cls}`, { '--row': row }, '', parent);
   s.put('arc-name', {}, name, el);
@@ -120,12 +115,10 @@ class Arena {
       void this.s.show.wait(i * 25).then(() => this.s.show.flash(g, [{ opacity: 0.7 }, { opacity: 0 }], 300));
     }
   }
-  /** Everything but the fighters goes dark for a moment. */
   dim(ms: number): void { void this.s.show.flash(this.s.put('arc-dim', {}, '', this.scene), [{ opacity: 0 }, { opacity: 1, offset: 0.15 }, { opacity: 1, offset: 0.8 }, { opacity: 0 }], ms); }
 }
 const arenas = new WeakMap<Stage, Arena>();
 
-/** `a` goes for `t` and lands `n` damage in quick blows, the last one heavy. */
 async function combo(ar: Arena, a: Fighter, ts: { f: Fighter; n: number }[], total: number, start: number, step: (n: number) => void): Promise<void> {
   const { s } = ar;
   const kind = elementOf(a.o);
@@ -161,14 +154,12 @@ async function combo(ar: Arena, a: Fighter, ts: { f: Fighter; n: number }[], tot
         else { s.d.fx.slash({ x: p.x + (Math.random() - 0.5) * 30, y: p.y + (Math.random() - 0.5) * 50 }, i % 2 ? -0.7 : 0.8, ar.w * 0.9, PALETTE[kind][1], 160, 12); }
       }
       void s.show.play(x.f.el, [{ transform: css(x.f.at) }, { transform: css({ ...x.f.at, x: x.f.at.x + a.side * (last ? 40 : 11), rot: a.side * (last ? 14 : 5) }), offset: 0.25 }, { transform: css(x.f.at) }], last ? 380 : 110);
-      // only the last blow lights up: a flash with every quick one would flicker
       if (last) void s.show.play(x.f.body, [{ filter: 'brightness(2.2)' }, { filter: 'none' }], 240);
     }
     if (last) { s.shake(9); await s.show.freeze(130); await s.show.wait(110); } else { s.shake(2); await s.show.wait(95); }
   }
   await ar.to(a, home, 220, EASE.io);
 }
-/** Thrown through the air, down on the floor, and blinking out. */
 async function knockOut(ar: Arena, f: Fighter): Promise<void> {
   const { s } = ar;
   f.el.classList.add('arc-ko');
@@ -203,7 +194,6 @@ const half = (s: Stage, o: CardView | undefined, side: 'l' | 'r', i = 0, n = 1) 
 const took = (f: FightResult, o: CardView) => f.took[o.id] ?? 0;
 const sum = (f: FightResult) => f.blockers.reduce((n, o) => n + took(f, o), 0);
 
-/** The versus screen slides apart, and there they stand. */
 async function versus(s: Stage, f: Fight, fast: boolean): Promise<void> {
   const l = half(s, f.attacker, 'l');
   const ln = s.put('arc-title arc-title-l', {}, nameOf(f.attacker));
@@ -231,7 +221,6 @@ async function versus(s: Stage, f: Fight, fast: boolean): Promise<void> {
   void s.show.flash(go, [{ transform: 'rotate(-5deg) scale(1)', opacity: 1 }, { transform: 'rotate(-5deg) scale(1.6)', opacity: 0 }], 160);
 }
 
-/** The boss at the end of the game: a player nobody stands in front of. */
 async function boss(s: Stage, x: Strike): Promise<void> {
   const view = s.d.view;
   const name = who(view, x.player);
@@ -269,7 +258,7 @@ async function boss(s: Stage, x: Strike): Promise<void> {
   await s.show.wait(750);
 }
 
-/** Several fights: a row of machines, each with its own game on. */
+/** Several fights */
 interface Cabinet { f: Fight; a: HTMLElement; bs: { o: CardView; el: HTMLElement; bar?: Bar }[]; bar: Bar }
 const halls = new WeakMap<Stage, Map<string, Cabinet>>();
 function cabinet(s: Stage, grid: HTMLElement, f: Fight): Cabinet {
@@ -334,7 +323,7 @@ export const arcade: Look = {
     s.put('arc-line', {}, outcome(f));
     await Promise.all([f.attacker, ...f.blockers].filter((o) => f.dead.includes(o.id)).flatMap((o) => ar.fighters.get(o.id) ?? []).map(async (x, i) => { await s.show.wait(Math.min(400, i * 110)); await knockOut(ar, x); }));
     const left = f.blockers.filter((o) => !f.dead.includes(o.id));
-    if (mine === !left.length) return s.show.wait(250); // nobody left, or both sides still there
+    if (mine === !left.length) return s.show.wait(250);
     const winners = [...(mine ? left : [f.attacker])].flatMap((o) => ar.fighters.get(o.id) ?? []);
     s.el.querySelectorAll('.arc-line').forEach((e) => e.remove());
     word(s, mine ? (left.length > 1 ? 'The blockers win' : `${nameOf(left[0]!)} wins`) : took(f, f.attacker) ? `${nameOf(f.attacker)} wins` : 'Perfect!', 'arc-win');
@@ -401,7 +390,6 @@ export const arcade: Look = {
     await s.show.wait(450);
   },
   strike: boss,
-  /** The spell cuts in as a special move, and its target takes it standing. */
   async removal(s, b) {
     const ar = new Arena(s, b.victims[0]);
     const n = Math.min(b.victims.length, s.phone ? 4 : 7);
@@ -427,7 +415,6 @@ export const arcade: Look = {
     await Promise.all(fs.map(async (f, i) => {
       await s.show.wait(i * 70);
       if (!light) return knockOut(ar, f);
-      // out of the ring: straight up and away
       f.el.classList.add('arc-ko');
       await ar.to(f, { y: 30, rot: -8 }, 130, 'ease-out');
       ar.ghosts(f, f.at.x, 1);

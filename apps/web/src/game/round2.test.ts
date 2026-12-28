@@ -24,10 +24,10 @@ describe('since your last move', () => {
   it('window: a new decision of mine closes the previous window, waiting keeps it', () => {
     let m = initMark(10);
     expect(m).toEqual({ shownBase: 10, latest: 10, lastId: null });
-    m = advanceMark(m, 1, 12); // first decision: window starts at the initial mark
+    m = advanceMark(m, 1, 12);
     expect(m).toEqual({ shownBase: 10, latest: 12, lastId: 1 });
-    expect(advanceMark(m, 1, 13)).toBe(m); // same decision: unchanged
-    const waiting = advanceMark(m, null, 20); // opponents act: window now starts at my last decision
+    expect(advanceMark(m, 1, 13)).toBe(m);
+    const waiting = advanceMark(m, null, 20);
     expect(waiting.shownBase).toBe(12);
     const next = advanceMark(waiting, 2, 30);
     expect(next).toEqual({ shownBase: 12, latest: 30, lastId: 2 });

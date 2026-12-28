@@ -1,5 +1,4 @@
-// The decks of a finished game: look through anyone's list and copy it to your own decks.
-// The server only hands them out once the whole game is over, and only to the people who played it.
+// The decks of a finished game
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
@@ -17,7 +16,6 @@ import { ColorPips, ManaCost } from './ManaCost';
 import { Modal } from './Modal';
 import { deckHover } from './Preview';
 
-/** `open(player)` shows that player's deck first, or without one the first opponent's. Render `dialog` anywhere. */
 export function useDeckViewer(gameId: string): { open(player?: string): void; dialog: ReactNode } {
   const [shown, setShown] = useState<{ player?: string } | null>(null);
   return {

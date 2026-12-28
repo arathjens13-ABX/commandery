@@ -1,4 +1,3 @@
-// Priority rounds (CR 117): the loop that gives players priority, handles passes, stops/yields, stack resolution.
 import type { PlayerId, StopSettings, Step, ObjectId } from '@commandery/shared';
 import type { G } from './core.js';
 import type { Gen } from './util.js';
@@ -15,7 +14,7 @@ import { emit } from './events.js';
 import { cardSupport } from './support.js';
 import { storageNudge } from './storageNudge.js';
 
-/** SBA + trigger placement until nothing changes (117.5). */
+/** CR 117.5 */
 export function* checkpoint(g: G): Gen<void> {
   for (let i = 0; i < 1000; i++) {
     const a = yield* performSBA(g);
@@ -24,17 +23,14 @@ export function* checkpoint(g: G): Gen<void> {
     emit(g, { type: 'Always' }); // state triggers (603.8)
     const waiting = g.s.pending.length > 0;
     const b = yield* putPendingTriggers(g);
-    // a trigger with no legal target is dropped here, which can free its source to leave (a Saga after its last chapter)
     if (!a && !b && !(waiting && (yield* performSBA(g)))) return;
   }
   throw new Error('checkpoint did not converge');
 }
 
-/** Remove continuous effects whose duration ended because their source left. */
 export function cleanupEffects(g: G): void {
   const s = g.s;
   removeEffects(g, (e) => {
-    // "until end of turn or until CARDNAME leaves": the turn's cleanup handles the first half
     if (e.ends?.leaves && (!e.source || s.objects[e.source]?.zone !== 'battlefield')) return true;
     if (e.ends?.check) {
       const o = e.objs?.[0] ? g.obj(e.objs[0]) : undefined;
@@ -64,7 +60,6 @@ function stopsFor(g: G, pid: PlayerId): StopSettings {
   return g.player(pid).stops;
 }
 
-/** Does something on the stack target `pid` or their permanents (forces priority)? */
 function stackTargetsPlayer(g: G, pid: PlayerId): boolean {
   for (const it of g.s.stack) {
     if (it.controller === pid) continue;
@@ -76,16 +71,10 @@ function stackTargetsPlayer(g: G, pid: PlayerId): boolean {
   return false;
 }
 
-/** Is there anything for `pid` to do besides passing (mana abilities alone don't count)? */
 export function hasRealAction(acts: ActionAux[]): boolean {
   return acts.some((a) => a.kind !== 'pass' && !(a.kind === 'activate' && a.action.type === 'activate' && a.action.isManaAbility));
 }
 
-/**
- * Manual table tools are only usable while holding priority, and the engine can't offer actions for parts of a card it doesn't
- * automate (a permanent whose abilities are partly or fully manual). So on their own main phase (empty stack, step in their
- * `myTurn` stops) a player who controls such a permanent still gets the stop: that is where they would reach for the tools.
- */
 function manualToolsRelevant(g: G, pid: PlayerId): boolean {
   const s = g.s;
   if (s.activePlayer !== pid || s.stack.length > 0 || (s.step !== 'main1' && s.step !== 'main2')) return false;
@@ -98,20 +87,17 @@ function manualToolsRelevant(g: G, pid: PlayerId): boolean {
   return false;
 }
 
-/** Smart auto-pass (StopSettings.autoPassNoActions, default on). Derived purely from state + the recorded setStops input. */
 export function autoPassEnabled(g: G, pid: PlayerId): boolean {
   return g.player(pid).stops.autoPassNoActions !== false && !manualToolsRelevant(g, pid);
 }
 
 const nameIn = (list: readonly string[] | undefined, name: string) => !!list?.length && list.some((n) => n.toLowerCase() === name.toLowerCase());
 
-/** An opponent's spell on top of the stack is on `pid`'s watch list: they get priority even when they would auto-pass or yield. */
 export function watchHit(g: G, pid: PlayerId): boolean {
   const top = g.s.stack[g.s.stack.length - 1];
   return !!top && top.kind === 'spell' && top.controller !== pid && nameIn(g.player(pid).stops.watchFor, top.sourceName);
 }
 
-/** Should `pid` be considered for a priority decision right now (yields, stack, stops)? Auto-pass for "nothing to do" is applied by the caller. */
 export function wantsPriority(g: G, pid: PlayerId): boolean {
   const s = g.s;
   const p = g.player(pid);
@@ -126,7 +112,6 @@ export function wantsPriority(g: G, pid: PlayerId): boolean {
     else if (y.kind === 'endOfTurn') active = y.turn === s.turn;
     else if (y.kind === 'myTurn') active = !(s.activePlayer === pid && s.turn > y.turn);
     if (!active) p.yieldUntil = undefined;
-    // letting a named group resolve is a decision about those very items, so it holds even when they target this player
     else if (y.kind === 'groupResolves' || !stackTargetsPlayer(g, pid)) return false;
   }
   if (s.stack.length > 0) return true;
@@ -135,8 +120,6 @@ export function wantsPriority(g: G, pid: PlayerId): boolean {
   return list.includes(stepName(s.step));
 }
 
-/** An attacker of `pid`'s got through and a card in hand (or a commander) can trade places with it: Ninjutsu, Sneak. That chance only
- *  exists after blocks, so the player is asked even without a stop there. */
 function swapMoment(g: G, pid: PlayerId): boolean {
   const s = g.s;
   if (s.step !== 'declareBlockers' || s.activePlayer !== pid || s.stack.length || g.player(pid).yieldUntil) return false;
@@ -145,10 +128,6 @@ function swapMoment(g: G, pid: PlayerId): boolean {
   return swaps.length > 0 && legalActions(g, pid).some((a) => (a.kind === 'activate' || a.kind === 'cast') && !!a.objId && swaps.includes(a.objId) && (a.kind === 'activate' || /sneak/i.test(a.action.label)));
 }
 
-/**
- * Run one priority round (a step's worth): returns when the step ends (everyone passed in succession with an empty stack)
- * or the game/turn ended.
- */
 export function* priorityRound(g: G): Gen<void> {
   const s = g.s;
   let passes = 0;
@@ -171,7 +150,7 @@ export function* priorityRound(g: G): Gen<void> {
     if (!watched && !wantsPriority(g, pid) && !swapMoment(g, pid)) {
       passes++;
     } else if (!watched && autoPassEnabled(g, pid) && !hasRealAction((acts = legalActions(g, pid)))) {
-      passes++; // smart auto-pass: no spell, ability or special action available, so passing is the only possible answer
+      passes++;
     } else {
       acts ??= legalActions(g, pid);
       const resp = yield {
@@ -204,7 +183,6 @@ export function* priorityRound(g: G): Gen<void> {
     }
     if (passes >= alive) {
       if (g.s.stack.length === 0) {
-        // last end step before a player's turn: offer to store a counter on their storage lands
         if (g.s.step === 'end' && (yield* storageNudge(g))) {
           passes = 0;
           g.s.priority = g.nextPlayer(g.s.activePlayer);

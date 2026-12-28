@@ -13,7 +13,6 @@ export const EMPTY_VALIDATION: DeckValidation = {
   bracket: { bracket: 1, label: 'Exhibition', gameChangers: [], massLandDenial: [], extraTurns: [], chainedExtraTurns: [], earlyCombos: [], lateCombos: [], reasons: [] },
 };
 
-/** Resolve the deck's cards via the card worker, then validate synchronously with the shared validator. */
 export function useDeckAnalysis(deck: DeckList | null, brackets?: BracketData | null) {
   const rev = useCardCache((s) => s.rev);
   const ensureNames = useCardCache((s) => s.ensureNames);
@@ -31,7 +30,6 @@ export function useDeckAnalysis(deck: DeckList | null, brackets?: BracketData | 
       return { ...EMPTY_VALIDATION, errors: ['Validation unavailable: ' + String((e as Error)?.message ?? e)] };
     }
   }, [deck, lookup, bd.data, brackets]);
-  // names the card worker has not answered for yet (the card DB is still loading): not "unknown", just pending
   const pending = useMemo(() => {
     const st = useCardCache.getState();
     return names.some((n) => !st.byName[normalizeName(n)] && !st.missing[normalizeName(n)]);
@@ -52,7 +50,6 @@ export function canPairFactory(lookup: (n: string) => ClientCard | undefined) {
   };
 }
 
-/** Whether a card can only be a signature spell in a deck of this format (see `planSetCommander`). */
 export function isSpellFactory(lookup: (n: string) => ClientCard | undefined, format: FormatId) {
   return (name: string): boolean => {
     const c = format === 'oathbreaker' ? lookup(name) : undefined;

@@ -1,4 +1,4 @@
-// The site's look: the default theme, its Color and Dark/Light switches, the deck block, and every way to play from it.
+// The site's look
 import { expect, test, type Page } from './base';
 import { decision, mockArt, watchErrors } from './helpers';
 
@@ -109,7 +109,7 @@ test('dialogs open in the middle of the window, also when the page is long and s
       expect(box.y, `${name} at ${w}px`).toBeGreaterThanOrEqual(0);
       expect(box.y + box.height, `${name} at ${w}px`).toBeLessThanOrEqual(h);
       expect(Math.abs(box.y + box.height / 2 - h / 2), `${name} is centred at ${w}px`).toBeLessThan(8);
-      await dialog.getByRole('button', { name: 'Close dialog' }).click(); // not under the top bar
+      await dialog.getByRole('button', { name: 'Close dialog' }).click();
       await expect(dialog).toHaveCount(0);
     }
   }
@@ -129,8 +129,8 @@ test("the commander's whole painting shows on every screen size, on the lobby an
       if (path === '/decks') await expect(page.getByRole('button', { name: 'Play this deck' })).toBeVisible();
       if (path === '/decks' && width > 700) await expect(page.getByRole('combobox', { name: /^Search cards/ })).toBeFocused();
       const box = (await page.locator('.dh-arts').boundingBox())!;
-      expect(box.width / box.height, `${path} at ${width}`).toBeGreaterThan(1.2); // a little narrower where the text beside it is tall
-      expect(box.width / box.height, `${path} at ${width}`).toBeLessThan(path === '/' ? 1.45 : 2.4); // the phone deck page shows a shorter strip
+      expect(box.width / box.height, `${path} at ${width}`).toBeGreaterThan(1.2);
+      expect(box.width / box.height, `${path} at ${width}`).toBeLessThan(path === '/' ? 1.45 : 2.4);
       expect(await page.evaluate(() => scrollY), `${path} at ${width} opens at the top`).toBe(0);
     }
     await page.close();

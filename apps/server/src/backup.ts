@@ -11,16 +11,14 @@ const sqlite = require_('node:sqlite') as typeof import('node:sqlite') & {
   backup?: (src: DatabaseSync, dest: string) => Promise<number>;
 };
 
-/** Finished backups are gzipped; a plain .db is one that has not been compressed yet (written on shutdown, or by an older version). */
 const NAME_RE = /^commandery-(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)(\d\d)Z\.db(\.gz)?$/;
-/** Besides the newest `keep`: the last one of each day for a week, and of each week for four weeks. */
+/** Besides the newest `keep` */
 const KEEP_DAYS = 7;
 const KEEP_WEEKS = 4;
 const DAY = 86_400_000;
 
 export interface BackupResult { file: string; bytes: number; pruned: number }
 
-/** Timestamped file name, sortable lexicographically. */
 export function backupName(now = new Date()): string {
   return `commandery-${now.toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z')}.db`;
 }
@@ -30,7 +28,6 @@ function backupTime(name: string): number | null {
   return m ? Date.UTC(+m[1]!, +m[2]! - 1, +m[3]!, +m[4]!, +m[5]!, +m[6]!) : null;
 }
 
-/** The backups to delete, out of any list of file names. Other files are never named. */
 export function backupsToDrop(names: string[], keep: number, now = Date.now()): string[] {
   const all = names.flatMap((name) => { const at = backupTime(name); return at === null ? [] : [{ name, at }]; }).sort((a, b) => b.at - a.at || (a.name < b.name ? 1 : -1));
   const stay = new Set(all.slice(0, Math.max(1, keep)).map((b) => b.name));
@@ -48,7 +45,6 @@ export function backupsToDrop(names: string[], keep: number, now = Date.now()): 
   return all.filter((b) => !stay.has(b.name)).map((b) => b.name);
 }
 
-/** Replaces a file by its .gz. The .gz appears only once it is complete. */
 async function compress(file: string): Promise<string> {
   const tmp = `${file}.gz.tmp`;
   await pipeline(fs.createReadStream(file), zlib.createGzip(), fs.createWriteStream(tmp));
@@ -57,15 +53,8 @@ async function compress(file: string): Promise<string> {
   return `${file}.gz`;
 }
 
-/**
- * Online, consistent snapshot of a live database (safe while the server is writing, WAL mode).
- * Uses node:sqlite `backup()` (Node >= 22.16) and falls back to `VACUUM INTO`. Writes to a .tmp file and renames,
- * so a crash never leaves a half-written file that looks like a backup. Then drops old backups (backupsToDrop) and compresses
- * what is not compressed yet. `quick` leaves compressing to the next run, for a server that is about to be stopped.
- */
 export async function backupDatabase(db: DatabaseSync, dir: string, keep: number, now = new Date(), quick = false): Promise<BackupResult> {
   fs.mkdirSync(dir, { recursive: true });
-  // left behind by a crash, or by a full disk
   for (const f of fs.readdirSync(dir)) if (/^commandery-.*\.tmp$/.test(f)) fs.rmSync(path.join(dir, f), { force: true });
   let file = path.join(dir, backupName(now));
   const tmp = `${file}.tmp`;
@@ -82,7 +71,6 @@ export async function backupDatabase(db: DatabaseSync, dir: string, keep: number
   return { file, bytes: fs.statSync(file).size, pruned: old.length };
 }
 
-/** Starts the periodic backup loop; returns a stop function. First run 30 s after boot, then every `everyMs` (0 = disabled). */
 export function startBackups(
   db: DatabaseSync, opts: { dir: string; everyMs: number; keep: number }, log: Logger, onDone?: (r: BackupResult) => void,
 ): () => void {

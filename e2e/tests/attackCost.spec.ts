@@ -1,4 +1,4 @@
-// Ghostly Prison and the like: with several attackers, each ask shows which one it is for, on the table and in the prompt.
+// Ghostly Prison
 import { expect, test, type Page } from './base';
 import { mockArt, watchErrors } from './helpers';
 
@@ -17,7 +17,6 @@ for (const kind of ['chooseOption', 'payMana']) {
     const row = page.getByTestId('combat-cost');
     await expect(row).toContainText('Attacker 4 of 5 for Ghostly Prison');
     await expect(row.locator('.cc-word')).toHaveText(['Paid', 'Not paid', 'Paid', 'Paying now', 'Next']);
-    // two Goblins: the one being paid for is taken out of the pile
     await expect(mine(page)).toHaveCount(1);
     await expect(mine(page)).toHaveAttribute('data-id', 'pr3');
     await expect(mine(page).locator('.tag-badge')).toHaveText('Paying');
@@ -77,7 +76,6 @@ test('pick which attackers to pay for: in the panel or on the table, up to what 
   await expect(panel).toContainText('Which attackers do you pay for?');
   await expect(panel.locator('.btn-primary')).toBeDisabled();
   await expect(panel.getByRole('button', { name: 'Tick all' })).toHaveCount(0);
-  // the big picture goes away with the mouse
   await box(page, 1).click();
   await expect(page.locator('.preview-host')).toBeVisible();
   await page.mouse.move(1250, 300);
@@ -86,7 +84,6 @@ test('pick which attackers to pay for: in the panel or on the table, up to what 
   await expect(panel).toContainText('2 of 5 attack');
   await expect(box(page, 0)).toBeChecked();
   await expect(page.locator('.tile[data-id=pr1] .tag-badge')).toHaveText('Pay 2');
-  // the mana is spent: a third one can't be ticked
   await expect(page.locator('.tile[data-id=pr2] .tag-badge')).toHaveText('Too much mana');
   await box(page, 2).click({ force: true });
   await expect(box(page, 2)).not.toBeChecked();
@@ -109,7 +106,7 @@ test.describe('phone picker', () => {
   test.use({ viewport: { width: 390, height: 844 } });
   test('ticks and the pay button fit', async ({ page }) => {
     await open(page, 'f=chooseCards&prison=pick&mana=6');
-    await page.addStyleTag({ content: '.dev-bar { display: none !important }' }); // only the test page has it, and it takes a third of a phone
+    await page.addStyleTag({ content: '.dev-bar { display: none !important }' });
     await box(page, 4).click();
     await expect(box(page, 4)).toBeChecked();
     await expect(page.locator('.decision-payfor .btn-primary')).toBeInViewport({ ratio: 0.9 });

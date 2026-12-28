@@ -1,5 +1,3 @@
-// What is still going on that the stack doesn't show: effects that last, abilities waiting for their moment, and what the
-// cards on the table do to the rest of it. A short strip under the stack, and the whole list in the feed's place.
 import { explains } from '../components/Explain';
 import { useEffect, useState, type CSSProperties } from 'react';
 import type { GameView, LingeringEffect } from '@commandery/shared';
@@ -14,10 +12,8 @@ import { seatColor } from './LaneTable';
 import { nameList, who, whose } from './stackGroups';
 
 const all = (v: GameView): LingeringEffect[] => v.lingering ?? [];
-/** What is about to happen or in force for a while, leaving out what is simply printed on the cards in play. */
 export const lingeringNow = (v: GameView): LingeringEffect[] => all(v).filter((r) => r.kind !== 'always');
 
-/** "until end of turn", from the viewer's side of the table. */
 export function endsWhen(v: GameView, r: LingeringEffect): string {
   const turn = `${whose(v, r.untilPlayer ?? r.controller).replace(/^Your$/, 'your')} next turn`;
   switch (r.until) {
@@ -35,7 +31,7 @@ export function endsWhen(v: GameView, r: LingeringEffect): string {
   }
 }
 
-/** The cards an effect is about: "Llanowar Elves and 3 Soldier Tokens". The card that made it is already named. */
+/** Llanowar Elves */
 export function aboutCards(v: GameView, r: LingeringEffect): string {
   const n = new Map<string, number>();
   const ids = (r.on ?? []).filter((id) => !(id === r.sourceId && r.on!.length === 1));
@@ -64,7 +60,6 @@ function Row({ r, onPoint, brief = false }: { r: LingeringEffect; onPoint(ids: s
   );
 }
 
-/** Rings the cards on the table that a line is about while the pointer is on it. */
 function Pointed({ ids }: { ids: string[] | null }) {
   const safe = (ids ?? []).filter((id) => /^[\w:.-]+$/.test(id));
   if (!safe.length) return null;
@@ -73,14 +68,12 @@ function Pointed({ ids }: { ids: string[] | null }) {
 
 function usePoint(v: GameView) {
   const [ids, set] = useState<string[] | null>(null);
-  // a line that goes away under the pointer never says the pointer left
   useEffect(() => { set(null); }, [v.lingering?.length]);
   return [ids, set] as const;
 }
 
 const STRIP = 3;
 
-/** Always in the same place under the stack; takes no room while nothing is going on. */
 export function EffectsStrip({ open, onOpen }: { open: boolean; onOpen(): void }) {
   const v = useGame().view;
   const [ids, point] = usePoint(v);

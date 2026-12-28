@@ -1,4 +1,3 @@
-// The deck block at the top of the lobby and the deck builder: name, commander, art, and whatever actions the page offers.
 import type { ReactNode } from 'react';
 import type { ClientCard } from '@commandery/shared';
 import { artFocus, artPosition } from '../cards/artFocus';
@@ -27,14 +26,11 @@ const plain = (s: string) => s.trim().toLowerCase();
 export function DeckHero({ name, commanders, cards, identity, meta, facts, aside, slim, className, children }: {
   name: string;
   commanders: string[];
-  /** Card data of the commanders, for the art. */
   cards: ClientCard[];
   identity: string[];
   /** Extra words after the commander line. */
   meta?: ReactNode;
-  /** One line of numbers under the commander line. */
   facts?: ReactNode;
-  /** Shown on the right where there is room. */
   aside?: ReactNode;
   slim?: boolean;
   className?: string;
@@ -58,7 +54,6 @@ export function DeckHero({ name, commanders, cards, identity, meta, facts, aside
           {name}
         </h2>
         <p className="dh-sub">
-          {/* a deck is often named after its commander: say it once */}
           {leaders && plain(leaders) !== plain(name) && <span className="dh-leaders">{leaders}</span>}
           {identity.length > 0 && <ColorPips colors={identity} size="sm" />}
           {meta}

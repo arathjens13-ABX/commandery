@@ -1,6 +1,3 @@
-// Hidden information the rules let you see: reveal windows ("Bob reveals his hand", "you look at Bob's hand",
-// "reveal the top three"), opponents' known hand cards on their mat, a known top of library, and a list of
-// everything you were shown this game.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { CardView, GameView, ObjectId, PlayerId, RevealWindow } from '@commandery/shared';
 import { hoverProps, usePreview } from '../components/Preview';
@@ -11,7 +8,6 @@ import { playerName } from './helpers';
 
 const ZONE_WORD: Record<string, string> = { hand: 'in hand', library: 'in library', graveyard: 'in graveyard', exile: 'in exile', battlefield: 'on battlefield', stack: 'on the stack', command: 'in command zone' };
 
-/** Heading for a reveal window, from the viewer's side of the table. */
 export function revealTitle(view: GameView, r: RevealWindow): string {
   const me = view.you;
   const by = r.by === me ? 'You' : playerName(view, r.by);
@@ -26,7 +22,7 @@ export function revealTitle(view: GameView, r: RevealWindow): string {
   return `${by} shows you ${what}`;
 }
 
-/** Windows worth showing: skip ones that only show me cards I can already see (my own revealed hand cards, permanents). */
+/** Windows worth showing */
 export function interestingReveals(view: GameView): RevealWindow[] {
   return view.revealed.filter((r) => {
     const objs = r.cards.map((id) => view.objects[id]);
@@ -36,7 +32,6 @@ export function interestingReveals(view: GameView): RevealWindow[] {
   });
 }
 
-/** Reveals in a row by one player for the same reason share a window: seven creatures exploring would cover the whole table. */
 export function mergeReveals(wins: RevealWindow[]): (RevealWindow & { ids: number[] })[] {
   const out: (RevealWindow & { ids: number[] })[] = [];
   for (const r of wins) {
@@ -51,7 +46,6 @@ export function mergeReveals(wins: RevealWindow[]): (RevealWindow & { ids: numbe
 
 export interface SeenCard {
   key: string;
-  /** the object it was when seen (it may have moved or gone since) */
   objId?: ObjectId;
   cardId?: string;
   name: string;
@@ -61,7 +55,6 @@ export interface SeenCard {
   from: string;
 }
 
-/** Remembers every card you were shown from a hidden zone (hand / library) this game. */
 export function useSeenCards(view: GameView): SeenCard[] {
   const [seen, setSeen] = useState<SeenCard[]>([]);
   const keys = useRef(new Set<string>());
@@ -89,7 +82,6 @@ export function useSeenCards(view: GameView): SeenCard[] {
 }
 
 // ------------------------------------------------------------------ tray ----
-/** Floating panel for reveal windows. Opens on its own for each new window; dismissed windows stay listed under "Seen". */
 export function RevealTray() {
   const g = useGame();
   const v = g.view;
@@ -136,7 +128,6 @@ export function RevealTray() {
 }
 
 // ------------------------------------------------------------ opponent hand ----
-/** Known cards in an opponent's hand, plus card backs for the rest. Only rendered when something is known. */
 export function KnownHand({ pid }: { pid: PlayerId }) {
   const g = useGame();
   const v = g.view;
@@ -162,7 +153,6 @@ export function KnownHand({ pid }: { pid: PlayerId }) {
   );
 }
 
-/** "Top: Island" chip for a library whose top card is known to you. */
 export function LibraryTop({ pid }: { pid: PlayerId }) {
   const g = useGame();
   const id = g.view.zones[pid]?.libraryTopKnown;
@@ -176,7 +166,7 @@ export function LibraryTop({ pid }: { pid: PlayerId }) {
 }
 
 // ------------------------------------------------------------------ seen list ----
-/** The card's name: hover for the full card preview, click to pin it. */
+/** The card's name */
 function SeenName({ s }: { s: SeenCard }) {
   const g = useGame();
   const live = s.objId ? g.view.objects[s.objId] : undefined;

@@ -1,4 +1,3 @@
-// Hardening batch 56: WitherDamage, SurveilNum, ability RaiseCost, Recover.
 import { describe, it, expect } from 'vitest';
 import type { PlayerId, ObjectId } from '@commandery/shared';
 import type { GameImpl } from '../src/game.js';
@@ -49,7 +48,6 @@ const pickOpt = (want: RegExp): Answer => (d) => {
   const o = d.options.find((x) => want.test(x.label));
   return o ? { kind: 'options', ids: [o.id] } : undefined;
 };
-/** Play on (bots answer everything, no attacks unless `attack`) until `stop` says so. */
 function playUntil(game: GameImpl, stop: (gm: GameImpl) => boolean, attack?: (gm: GameImpl, pid: PlayerId) => { attacker: ObjectId; target: { kind: 'player'; id: string } }[], answer?: Answer) {
   drive(game, (p, gm) => {
     if (p.decision.kind === 'priority' && stop(gm)) return 'stop';
@@ -66,7 +64,6 @@ const named = (game: GameImpl, pid: PlayerId, name: string) => game.g.s.battlefi
 const ready = (game: GameImpl, id: ObjectId) => { game.g.s.objects[id].sick = false; game.g.touch(); game.refreshPending(); return id; };
 const put = (game: GameImpl, pid: PlayerId, name: string, zone: 'battlefield' | 'hand' | 'graveyard' | 'library' = 'battlefield') => { const o = createCardObject(game.g, c(name).id, pid, zone); o.sick = false; o.ctrlTs = 0; game.g.touch(); game.refreshPending(); return o.id as ObjectId; };
 const yes: Answer = (d) => d.kind === 'chooseOption' && d.options.some((o) => /^(yes|pay)$/i.test(o.id)) ? { kind: 'options', ids: [d.options.find((o) => /^(yes|pay)$/i.test(o.id))!.id] } : undefined;
-/** Attack `opp` with `ids` this turn and play on until my turn ends. */
 function attackWith(game: GameImpl, me: PlayerId, opp: PlayerId, ids: ObjectId[], answer?: Answer) {
   let done = false;
   playUntil(game, (gm) => gm.g.s.activePlayer !== me, (gm, pid) => { if (pid !== me || done) return []; done = true; return ids.map((a) => ({ attacker: a, target: { kind: 'player' as const, id: opp } })); }, answer);
@@ -97,7 +94,7 @@ describe('X-less cost reductions', () => {
       const { game, me } = setup(['Forest', 'Forest', 'Forest', 'Forest', 'Forest', 'Forest', 'Forest', 'Forest'], []);
       const gt = put(game, me, 'Ghoultree', 'hand');
       for (let i = 0; i < n; i++) put(game, me, 'Grizzly Bears', 'graveyard');
-      put(game, me, 'Lightning Bolt', 'graveyard'); // not a creature card
+      put(game, me, 'Lightning Bolt', 'graveyard');
       game.refreshPending();
       if (process.env.DBG) { const o = objOf(game, gt); console.log('ZONE', o?.zone, activeStatics(game.g, 'ReduceCost', o).length, evalNum({ ...(ctxForSource(game.g, o, chars(game.g, o).svars)) } as never, 'X'), staticAmount(game.g, 'ReduceCost', o, { player: me })); }
       expect(costOf(game, 'Ghoultree')).toMatch(n === 0 ? /^\{7\}\{G\}$/ : n === 3 ? /^\{4\}\{G\}$/ : /^\{G\}$/);
@@ -105,7 +102,6 @@ describe('X-less cost reductions', () => {
   });
   it('Blasphemous Act: affordability and actual payment both use the reduced cost', () => {
     const forests = (n: number) => Array(n).fill('Mountain') as string[];
-    // 4 creatures on the battlefield: cost {8}{R} - 4 = {4}{R}, so 5 lands is enough and 4 is not
     for (const [lands, castable] of [[4, false], [5, true], [9, true]] as const) {
       const { game, me } = setup([...forests(lands)], [], ['Grizzly Bears', 'Grizzly Bears', 'Grizzly Bears', 'Grizzly Bears']);
       put(game, me, 'Blasphemous Act', 'hand');

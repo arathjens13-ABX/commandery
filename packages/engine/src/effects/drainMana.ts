@@ -1,4 +1,4 @@
-// DrainMana (Mana Short, Drain Power): a player loses all unspent mana; with DrainMana$ True the controller gets it.
+// Mana Short, Drain Power
 import { activateManaAbility, activatedAbilities } from '../cast.js';
 import { chars } from '../characteristics.js';
 import { registerEffect } from '../registry.js';

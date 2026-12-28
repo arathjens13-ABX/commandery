@@ -1,6 +1,3 @@
-// Helpers for the `distribute` decision (divided damage / counters / combat damage assignment).
-// The amounts always add up to the total: giving one target more takes it from the others, and the other way round,
-// so there is never a "2 left to assign" state to fix by hand.
 import type { Decision, TargetRef } from '@commandery/shared';
 
 export type DistributeDecision = Extract<Decision, { kind: 'distribute' }>;
@@ -14,7 +11,6 @@ interface Slot {
   key: string;
   min: number;
   max: number;
-  /** Damage it takes before trample lets any through; its minimum when nothing tramples over it. */
   floor: number;
 }
 
@@ -24,8 +20,6 @@ function slotsOf(d: DistributeDecision): { others: Slot[]; defender: Slot | null
   return { others: all.filter((s) => s.key !== defKey), defender: all.find((s) => s.key === defKey) ?? null };
 }
 
-/** Lethal damage and no more to as many creatures as it can kill (cheapest first); the rest goes to the player behind a
- *  trampler, else to the first target with room. */
 export function initDistribute(d: DistributeDecision): Amounts {
   const { others, defender } = slotsOf(d);
   const a: Amounts = {};
@@ -38,19 +32,16 @@ export function initDistribute(d: DistributeDecision): Amounts {
   for (const s of defender ? [...others, defender] : others) give(s, s.min);
   for (const s of [...others].sort((x, y) => x.floor - y.floor)) if (s.floor - a[s.key]! <= left) give(s, s.floor - a[s.key]!);
   if (defender && others.every((s) => a[s.key]! >= s.floor)) give(defender, left);
-  // damage left over that can't kill anything else: onto a creature it doesn't kill yet, else the first with room
   for (const s of [...others.filter((o) => a[o.key]! < o.floor), ...others]) give(s, left);
   return a;
 }
 
-/** Give `ref` as close to `want` as the rules allow, taking from or handing to the other targets. */
 export function setAmount(d: DistributeDecision, a: Amounts, ref: TargetRef, want: number): Amounts {
   const { others, defender } = slotsOf(d);
   const key = refKey(ref);
   const cur = a[key] ?? 0;
   if (!Number.isFinite(want)) return a;
   const out = { ...a };
-  /** Move up to n off a target, never below `keep`; returns how much moved. */
   const take = (s: Slot, n: number, keep: number) => {
     const x = Math.max(0, Math.min(n, out[s.key]! - keep));
     out[s.key]! -= x;
@@ -73,7 +64,6 @@ export function setAmount(d: DistributeDecision, a: Amounts, ref: TargetRef, wan
       out[key]! += n;
       return out;
     }
-    // every creature gets its lethal damage first; whatever is above that pays for the player's share
     let n = next - cur;
     for (const s of others) n += put(s, Infinity, s.floor);
     for (const s of [...others].reverse()) n -= take(s, n, s.floor);
@@ -92,7 +82,6 @@ export function setAmount(d: DistributeDecision, a: Amounts, ref: TargetRef, wan
     out[key] = next - n;
     return out;
   }
-  // while the player is being hit, or there is no other creature to take it, a blocker keeps its lethal damage
   const low = defender && (out[defender.key]! > 0 || !rest.length) ? Math.min(cur, Math.max(next, me.floor)) : next;
   out[key] = low;
   let n = cur - low;

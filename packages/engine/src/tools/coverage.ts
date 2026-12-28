@@ -1,5 +1,3 @@
-// `npm run coverage -w @commandery/engine`: measures how much of every Commander-legal card the interpreter automates.
-// Writes data/generated/support.json and data/generated/coverage-report.md.
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { cardSupport } from '../support.js';
@@ -27,7 +25,6 @@ for (const c of legal) {
 writeFileSync(join(DATA_DIR, 'support.json'), JSON.stringify(support));
 
 const pct = (n: number, d: number) => (d ? ((100 * n) / d).toFixed(1) : '0.0') + '%';
-// precon coverage (what players actually meet first)
 const pre = loadPrecons();
 const pc = { full: 0, partial: 0, manual: 0, total: 0 };
 for (const p of pre) for (const e of p.cards) {

@@ -98,7 +98,6 @@ class Field {
   chest(u: Unit): Pt { return this.s.at(u.el, 0.5, 0.4); }
   box(u: Unit): Box { return rectOf(u.el); }
 
-  /** Resolves when the blow lands. */
   async charge(u: Unit, ts: Unit[], power: number): Promise<void> {
     const { s } = this;
     const mid = ts.reduce((n, t) => n + t.at.x, 0) / ts.length;

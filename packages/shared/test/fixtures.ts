@@ -1,4 +1,3 @@
-// Reviewer's real-world export fixtures (docs/reviews/round-1-decks.md), ported from /tmp/r1/fmts.py.
 export const FMTS: Record<string, string> = {
   "moxfield": "1 Atraxa, Praetors' Voice (C16) 28 *CMDR*\n1 Sol Ring (CMM) 400\n1 Arcane Signet (CMM) 297 *F*\n1 Command Tower (CMM) 436\n1 Swords to Plowshares (STA) 7 *F*\n1 Lim-Dûl's Vault (ALL) 108\n1 Esika's Chariot (KHM) 168\n1 Delver of Secrets // Insectile Aberration (ISD) 51\n1 Fire // Ice (APC) 128\n",
   "moxfield_sections": "Commander\n1 Atraxa, Praetors' Voice (C16) 28\n\nDeck\n1 Sol Ring (CMM) 400\n1 Arcane Signet (CMM) 297 *F*\n1 Cultivate (C21) 150\n\nSideboard\n1 Lurrus of the Dream-Den (IKO) 226\n\nMaybeboard\n1 Doubling Season (CMR) 291\n",

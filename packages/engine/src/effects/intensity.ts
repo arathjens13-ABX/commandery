@@ -1,4 +1,3 @@
-// Intensity (Alchemy): "Starting intensity:N" on the card, raised by Intensify, kept by the card wherever it goes.
 import { registerEffect, registerValue } from '../registry.js';
 import { matchesFilter, filterCtxOf } from '../filters.js';
 import { chars } from '../characteristics.js';

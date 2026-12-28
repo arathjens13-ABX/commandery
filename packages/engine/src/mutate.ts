@@ -1,6 +1,4 @@
-// Mutate (702.140): cast a creature spell for its mutate cost targeting a non-Human creature you own. As it resolves, it merges with
-// that creature, on top or underneath. The merged permanent has the top card's characteristics plus every card's abilities
-// (here: a merged face set as copyFace, so copy effects copy the merged permanent too). When it leaves, every card goes along.
+// CR 702.140
 import type { CardFace } from '@commandery/shared';
 import type { G } from './core.js';
 import type { GameObject } from './state.js';
@@ -27,7 +25,6 @@ export function mergedFace(top: CardFace, under: CardFace[]): CardFace {
   return out;
 }
 
-/** Merge the resolving mutating spell `spell` with `target` (both already checked). */
 export function* mutateOnto(g: G, spell: GameObject, target: GameObject, over: boolean): Gen<void> {
   const spellFace = g.copiableFace(spell);
   const curFace = g.copiableFace(target);
@@ -35,7 +32,6 @@ export function* mutateOnto(g: G, spell: GameObject, target: GameObject, over: b
   const face = over ? mergedFace(spellFace, [curFace]) : mergedFace(curFace, [spellFace]);
   target.copyFace = face;
   (target.mergedParts ??= []).push({ cardId: spell.cardId, faceIndex: spell.faceIndex, isToken: spell.isToken });
-  // the spell card stops existing as a separate object: it's part of the merged permanent now
   delete g.s.objects[spell.id];
   g.charCache.clear();
   g.touch();
@@ -43,18 +39,17 @@ export function* mutateOnto(g: G, spell: GameObject, target: GameObject, over: b
   emit(g, { type: 'Mutates', card: target.id, player: target.controller });
 }
 
-/** finishMove hook: the other cards of a merged permanent go to the same zone (tokens and copies just cease to exist). */
 export function scatterMerged(g: G, old: GameObject, dest: 'battlefield' | 'graveyard' | 'hand' | 'library' | 'exile' | 'command' | 'stack', create: (cardId: string, faceIndex: number) => void): void {
   if (!old.mergedParts?.length || dest === 'stack') return;
   for (const p of old.mergedParts) if (!p.isToken && p.cardId) create(p.cardId, dest === 'battlefield' ? p.faceIndex : 0);
 }
 
-registerKeyword('Mutate', { passive: true }); // cast.ts castOptionsFor / castSpell; stack.ts resolveSpell
+registerKeyword('Mutate', { passive: true });
 registerTrigger('Mutates', { handledParams: ['ValidCard'], events: ['Mutates'], matches(tc, ev) { return validCard(tc, ev); } });
 registerValue('Count$TimesMutated', (ctx) => ctx.source?.mergedParts?.length ?? 0);
 registerFilterProp('IsMutated', (_fc, c) => typeof c !== 'string' && !!c.mergedParts?.length);
 
-// Meld (701.42): exile both cards of the pair, then one permanent with the back face comes back; when it leaves, both cards go along.
+// CR 701.42
 registerEffect('Meld', {
   handledParams: ['Name', 'Primary', 'Secondary', 'SecondaryType', 'Tapped', 'Attacking'],
   *resolve(ctx, ab) {
@@ -64,7 +59,7 @@ registerEffect('Meld', {
     const first = ctx.source && g.obj(ctx.source.id)?.zone === 'battlefield' && ctx.source.owner === ctx.controller && g.nameOf(g.obj(ctx.source.id)!) === p.Primary ? g.obj(ctx.source.id)! : mine(p.Primary);
     const second = first ? mine(p.Secondary, first) : undefined;
     if (!first || !second) return;
-    // tokens and copies can't meld: they are exiled and stay there (701.42b)
+    // CR 701.42b
     const real = !first.isToken && !second.isToken && !first.copyFace && !second.copyFace;
     let a: GameObject | null = null, b: GameObject | null = null;
     yield* simultaneous(g, function* () {
@@ -75,12 +70,11 @@ registerEffect('Meld', {
     const def = top ? g.def(top) : undefined;
     const back = def?.faces[1];
     if (!real || !top || !under || !def || !back) return;
-    // the melded permanent's mana value is the two front faces added together (712.4a)
+    // CR 712.4a
     top.copyFace = { ...structuredClone(back), manaCost: `${def.faces[0].manaCost ?? ''}${g.def(under)?.faces[0]?.manaCost ?? ''}` || null } as CardFace;
     const melded = yield* moveObject(g, top.id, 'battlefield', { controller: ctx.controller, tapped: p.Tapped === 'True' });
     if (!melded) return;
     melded.mergedParts = [{ cardId: under.cardId, faceIndex: 0, isToken: false }];
-    // the other card is part of the melded permanent now
     const pile = g.s.lists[under.zoneOwner].exile;
     const i = pile.indexOf(under.id);
     if (i >= 0) pile.splice(i, 1);
