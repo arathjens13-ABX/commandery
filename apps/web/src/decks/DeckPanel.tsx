@@ -9,7 +9,7 @@ import { ColorPips, ManaCost } from '../components/ManaCost';
 import { deckHover } from '../components/Preview';
 import { isTouchLike, useCardSheet } from '../components/CardSheet';
 import { handPlayed, handPlayedTitle } from './byHand';
-import { HandPlayedCards } from './HandPlayed';
+import { Fold, HandPlayedCards } from './HandPlayed';
 import { SupportBadge } from '../components/SupportBadge';
 import { cx } from '../lib/util';
 import { activeColors, analyzeDeck, COLORS, type DeckStats } from './analysis';
@@ -287,10 +287,9 @@ function HandPlayedNote({ deck, lookup }: Pick<DeckPanelProps, 'deck' | 'lookup'
   const cards = useMemo(() => handPlayed(deck, lookup), [deck, lookup]);
   if (!cards.length) return null;
   return (
-    <details className="panel by-hand-note">
-      <summary>{handPlayedTitle(cards.length)}</summary>
+    <Fold className="panel by-hand-note" summary={<summary>{handPlayedTitle(cards.length)}</summary>}>
       <HandPlayedCards cards={cards} format={deck.format} />
-    </details>
+    </Fold>
   );
 }
 

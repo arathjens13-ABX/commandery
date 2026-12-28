@@ -50,6 +50,8 @@ for (const [size, viewport] of Object.entries(SIZES))
     await expect(note(page).getByText('Restart the game')).toBeVisible();
     await fits(page);
     await shot(page, `deck-open-${size}`);
+    await note(page).locator('summary').first().click();
+    await expect(note(page).getByText('Restart the game')).toBeHidden();
     if (!shots) expect(errs).toEqual([]);
   });
 
@@ -100,6 +102,7 @@ test('a ready-made deck with such a card says so on its page', async ({ page }) 
   await dialog(page).getByPlaceholder(/^Search precons/).fill('Blast from the Past');
   await dialog(page).locator('.precon-row').getByRole('button', { name: 'Import' }).click();
   await expect(note(page)).toContainText("1 card the game can't fully play for you");
+  await note(page).locator('summary').first().click();
   await expect(note(page)).toContainText('Susan Foreman');
 });
 

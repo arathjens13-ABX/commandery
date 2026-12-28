@@ -1,3 +1,4 @@
+import { useState, type ReactNode } from 'react';
 import type { FormatId } from '@commandery/shared';
 import { displayFromClient } from '../components/CardFrame';
 import { deckHover } from '../components/Preview';
@@ -6,6 +7,16 @@ import type { HandPlayed } from './byHand';
 import { leaderRole, roleName } from './leaders';
 
 const OPEN_UP_TO = 3;
+
+export function Fold({ summary, start = false, className, children }: { summary: ReactNode; start?: boolean; className?: string; children: ReactNode }) {
+  const [open, setOpen] = useState(start);
+  return (
+    <details className={className} open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
+      {summary}
+      {open && children}
+    </details>
+  );
+}
 
 export function HandPlayedCards({ cards, format }: { cards: HandPlayed[]; format: FormatId }) {
   return (
@@ -16,13 +27,17 @@ export function HandPlayedCards({ cards, format }: { cards: HandPlayed[]; format
       <ul className="plain-list by-hand">
         {cards.map(({ card, role, parts }) => (
           <li key={card.id}>
-            <details open={cards.length <= OPEN_UP_TO}>
-              <summary {...deckHover(displayFromClient(card))}>
-                <strong>{card.name}</strong>
-                {role && <span className="badge by-hand-role">{role === 'companion' ? 'Companion' : roleName(leaderRole(card, format) ?? 'leader', format)}</span>}
-              </summary>
+            <Fold
+              start={cards.length <= OPEN_UP_TO}
+              summary={
+                <summary {...deckHover(displayFromClient(card))}>
+                  <strong>{card.name}</strong>
+                  {role && <span className="badge by-hand-role">{role === 'companion' ? 'Companion' : roleName(leaderRole(card, format) ?? 'leader', format)}</span>}
+                </summary>
+              }
+            >
               {parts.length ? parts.map((t) => <p key={t}><RichText text={t} size="in" /></p>) : <p>Part of this card. Read its text when you play it.</p>}
-            </details>
+            </Fold>
           </li>
         ))}
       </ul>
