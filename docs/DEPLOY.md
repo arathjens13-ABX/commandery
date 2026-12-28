@@ -5,8 +5,8 @@ State is one **SQLite** file (WAL mode) on a persistent volume at `/data`. That 
 **one instance, one volume**. Do not run two instances against the same database.
 
 > **Scaling note (not implemented).** Games live in the memory of the one server process and SQLite is a single file, so the app cannot
-> be scaled horizontally yet. Multi-instance scale needs Postgres (shared state), sticky/sharded game rooms and a shared lobby. That is a later
-> roadmap step. Capacity has not been load-tested: size for friends-scale (tens of concurrent players) and measure before promising more.
+> be scaled horizontally yet. Multi-instance scale needs Postgres (shared state), sticky/sharded game rooms and a shared lobby. That is
+> not planned. Capacity has not been load-tested: size for friends-scale (tens of concurrent players) and measure before promising more.
 
 Legend used below: **[verified]** = exercised in the build sandbox; **[unverified]** = could not be run there (no Docker daemon, no hosting accounts,
 no outbound access beyond npm and GitHub). Treat every [unverified] item as "check on first deploy".

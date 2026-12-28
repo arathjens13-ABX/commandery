@@ -1,10 +1,9 @@
 # Changelog
 
 All notable changes to Commandery. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow SemVer (pre-1.0: minor = feature round).
-The shared progress doc mirrors this file: https://claude.ai/artifact/WZYRAqupeAawkN9DmNxgqw
+What comes next is in [ROADMAP.md](ROADMAP.md).
 
 ## [Unreleased]
-_Next: owner go-live on a host (see docs/DEPLOY.md), then the next improvement loop._
 
 ### Arcade fighter, reworked
 - **The cards really fight now:** after the versus screen they stand in an arena made of the defender's art, dash at each other and trade quick blows, with a counter for the damage.
