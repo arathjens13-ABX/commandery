@@ -1,7 +1,3 @@
-// What happened on the battlefield between two views, for the board's motion (BoardMotion.tsx):
-// where each permanent that left went, which permanents tapped or untapped, and where tapped mana went.
-// A card gets a new object id each time it changes zone, so a departed permanent is matched to its new
-// home by card id among the cards that newly showed up in its owner's zones.
 import type { CardView, GameView, ObjectId, PlayerId } from '@commandery/shared';
 
 export type ExitDest = 'graveyard' | 'exile' | 'hand' | 'library' | 'command' | 'gone';
@@ -12,12 +8,10 @@ export interface Exit {
   dest: ExitDest;
 }
 
-/** Permanents that left the battlefield, and where each one went. */
 export function exitsBetween(prev: GameView | null, next: GameView): Exit[] {
   if (!prev || prev.gameId !== next.gameId) return [];
   const out: Exit[] = [];
   const used = new Set<ObjectId>();
-  // objects that are new in a zone of `pid` (not there before), for matching by card id
   const fresh = (pid: PlayerId, zone: 'graveyard' | 'exile' | 'hand' | 'command') => {
     const before = new Set(prev.zones[pid]?.[zone] ?? []);
     return (next.zones[pid]?.[zone] ?? []).filter((id) => !before.has(id));
@@ -50,7 +44,6 @@ export function exitsBetween(prev: GameView | null, next: GameView): Exit[] {
       }
     }
     if (!dest) {
-      // hidden zones: an opponent's hand only shows as a count, the library as a count
       const taken = handsTaken.get(owner) ?? 0;
       if (handGrew(owner, taken + 1)) {
         handsTaken.set(owner, taken + 1);
@@ -73,7 +66,6 @@ function zoneDest(z: string): ExitDest {
   return z === 'graveyard' || z === 'exile' || z === 'hand' || z === 'library' || z === 'command' ? z : 'gone';
 }
 
-/** Permanents that stayed on the battlefield and changed tapped state. */
 export function tapsBetween(prev: GameView | null, next: GameView): { tapped: ObjectId[]; untapped: ObjectId[] } {
   const tapped: ObjectId[] = [];
   const untapped: ObjectId[] = [];
@@ -90,7 +82,6 @@ export function tapsBetween(prev: GameView | null, next: GameView): { tapped: Ob
 
 const BASIC: Record<string, string> = { plains: 'W', island: 'U', swamp: 'B', mountain: 'R', forest: 'G', wastes: 'C' };
 
-/** The mana colour a land most likely made, from its basic land types (else colourless). */
 export function landColor(o: CardView): string {
   for (const s of o.subtypes ?? []) {
     const c = BASIC[s.toLowerCase()];
@@ -103,15 +94,14 @@ export function landColor(o: CardView): string {
 
 export interface ManaFlow {
   player: PlayerId;
-  /** Lands (and other mana sources) that tapped, with the colour each sends. */
   from: { id: ObjectId; color: string }[];
-  /** Where the mana went: straight into a spell or ability that went on the stack, or into the pool. */
+  /** Where the mana went */
   to: { kind: 'stack'; id: ObjectId } | { kind: 'pool' };
 }
 
 const POOL_KEYS = ['W', 'U', 'B', 'R', 'G', 'C'] as const;
 
-/** Mana tapped between two views: which sources and where it went. Nothing when no new spell or pool mana explains a tap. */
+/** Mana tapped between two views */
 export function manaBetween(prev: GameView | null, next: GameView, tapped: ObjectId[]): ManaFlow[] {
   if (!prev || prev.gameId !== next.gameId || !tapped.length) return [];
   const out: ManaFlow[] = [];
@@ -133,7 +123,6 @@ export function manaBetween(prev: GameView | null, next: GameView, tapped: Objec
   return out;
 }
 
-/** Four or more cards dying or exiled in one go: a board wipe, played as one shock wave. */
 export function isWipe(exits: Exit[]): boolean {
   return exits.filter((e) => e.dest === 'graveyard' || e.dest === 'exile' || e.dest === 'gone').length >= 4;
 }
@@ -143,7 +132,6 @@ export interface Charge {
   target: NonNullable<CardView['attacking']>;
 }
 
-/** Creatures that started attacking between two views, with what each attacks. */
 export function chargesBetween(prev: GameView | null, next: GameView): Charge[] {
   if (!prev || prev.gameId !== next.gameId) return [];
   const out: Charge[] = [];
@@ -156,7 +144,6 @@ export function chargesBetween(prev: GameView | null, next: GameView): Charge[] 
   return out;
 }
 
-/** Creatures that started blocking between two views: one entry per attacker they newly block. */
 export function blocksBetween(prev: GameView | null, next: GameView): { id: ObjectId; attacker: ObjectId }[] {
   if (!prev || prev.gameId !== next.gameId) return [];
   const out: { id: ObjectId; attacker: ObjectId }[] = [];

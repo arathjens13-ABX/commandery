@@ -1,4 +1,3 @@
-// Keywords implemented by synthesizing ordinary Forge script lines (triggers / activated abilities / replacements).
 import type { ScriptAbility } from '@commandery/shared';
 import { registerKeyword } from '../registry.js';
 import { parseInlineScript } from '../characteristics.js';
@@ -21,7 +20,7 @@ registerKeyword('Equip', {
   },
 });
 
-// Fortify (702.67): Equip for Fortifications, onto a land
+// CR 702.67
 registerKeyword('Fortify', {
   abilities(_g, _o, arg) {
     const cost = arg.split(':')[0];
@@ -89,7 +88,6 @@ registerKeyword('Persist', {
 registerKeyword('etbCounter', {
   replacements(_g, _o, arg) {
     const [type, num, cond] = arg.split(':');
-    // the optional third field is a condition: "CheckSVar$ X | SVarCompare$ LT2", "Revolt$ True", "Adamant$ Blue", "ValidCard$ Card.Self+escaped"
     const c = Object.fromEntries((cond ?? '').split('|').map((x) => x.split('$')).filter((x) => x.length >= 2).map((x) => [x[0].trim(), x.slice(1).join('$').trim()]));
     const svars: Record<string, string> = {};
     let extra = '';
@@ -104,7 +102,7 @@ registerKeyword('etbCounter', {
   },
 });
 
-// Ravenous (702.156): "This creature enters with X +1/+1 counters on it. If X is 5 or more, draw a card when it enters."
+// CR 702.156
 registerKeyword('Ravenous', {
   replacements() {
     return [{
@@ -120,7 +118,6 @@ registerKeyword('Ravenous', {
   },
 });
 
-// Job select (Final Fantasy equipment): "When this Equipment enters, create a 1/1 colorless Hero creature token, then attach this to it."
 registerKeyword('Job select', {
   triggers() {
     return [{
@@ -134,8 +131,7 @@ registerKeyword('Job select', {
   },
 });
 
-// Hideaway N: when this enters, look at the top N cards, exile one face down (linked to this permanent), the rest go to the
-// bottom in a random order. "Defined$ ExiledWith" on its other abilities finds that card.
+// Hideaway N
 registerKeyword('Hideaway', {
   triggers(_g, _o, arg) {
     const n = parseInt(arg, 10) || 4;
@@ -146,8 +142,6 @@ registerKeyword('Hideaway', {
   },
 });
 
-// Ninjutsu {cost}: {cost}, return an unblocked attacker you control to hand: put this card onto the battlefield from your hand
-// tapped and attacking (what the returned creature was attacking). "Commander ninjutsu" also works from the command zone.
 registerKeyword('Ninjutsu', {
   abilities(_g, _o, arg) {
     const [cost, extra] = arg.split(':');
@@ -156,14 +150,14 @@ registerKeyword('Ninjutsu', {
   },
 });
 
-// Aura swap (702.65): {cost}: exchange this Aura with an Aura card in your hand.
+// CR 702.65
 registerKeyword('Aura swap', {
   abilities(_g, _o, arg) {
     return [ab(`AB$ AuraSwap | Cost$ ${arg} | SpellDescription$ Aura swap ${arg}`)];
   },
 });
 
-// Storm: when you cast this spell, copy it for each other spell cast before it this turn.
+// Storm
 registerKeyword('Storm', {
   triggers() {
     return [{
@@ -173,7 +167,7 @@ registerKeyword('Storm', {
   },
 });
 
-// Gravestorm (702.69): when you cast this spell, copy it for each permanent put into a graveyard from the battlefield this turn.
+// CR 702.69
 registerKeyword('Gravestorm', {
   triggers() {
     return [{
@@ -183,8 +177,7 @@ registerKeyword('Gravestorm', {
   },
 });
 
-// Cascade: when you cast this spell, exile cards from the top of your library until you exile a nonland card with lesser mana value.
-// You may cast it without paying its mana cost. Put the exiled cards on the bottom in a random order.
+// Cascade
 registerKeyword('Cascade', {
   triggers() {
     return [{
@@ -194,7 +187,7 @@ registerKeyword('Cascade', {
   },
 });
 
-// Decayed (702.147): can't block (combat.ts canBlock); when it attacks, sacrifice it at end of combat
+// CR 702.147
 registerKeyword('Decayed', {
   triggers() {
     return [{
@@ -204,8 +197,7 @@ registerKeyword('Decayed', {
   },
 });
 
-// Echo {cost} (702.30): at the beginning of your upkeep, if this came under your control since your last upkeep, sacrifice it unless
-// you pay its echo cost. Cumulative upkeep {cost} (702.24): put an age counter on it, then sacrifice it unless you pay the cost for each.
+// CR 702.30, 702.24
 registerKeyword('Echo', {
   triggers(_g, _o, arg) {
     return [{
@@ -223,16 +215,14 @@ registerKeyword('Cumulative upkeep', {
   },
 });
 
-// Foretell (702.143): during your turn, pay {2} and exile this card from your hand face down. (A special action in the rules; here it
-// uses the stack like an activated ability.) Casting it later for its foretell cost is a cast option (cast.ts castOptionsFor).
+// CR 702.143
 registerKeyword('Foretell', {
   abilities() {
     return [ab('AB$ ChangeZone | Cost$ 2 | ActivationZone$ Hand | PlayerTurn$ True | Origin$ Hand | Destination$ Exile | Defined$ Self | FaceDown$ True | Foretold$ True | SpellDescription$ Foretell (pay {2} and exile this card face down; cast it on a later turn for its foretell cost)')];
   },
 });
 
-// Suspend N—{cost} (702.62): any time you could cast it, pay the cost and exile it from your hand with N time counters. At the beginning
-// of your upkeep, remove a time counter; when the last is removed, cast it without paying its mana cost (a creature gains haste).
+// CR 702.62
 registerKeyword('Suspend', {
   abilities(_g, o, arg, ch) {
     const [n, cost] = arg.split(':');
@@ -249,7 +239,7 @@ registerKeyword('Suspend', {
     }];
   },
 });
-// Miracle {cost} (702.94): when you draw it as the first card you drew this turn, you may reveal it and cast it for its miracle cost
+// CR 702.94
 registerKeyword('Miracle', {
   triggers(_g, _o, arg) {
     return [{
@@ -258,7 +248,7 @@ registerKeyword('Miracle', {
     }];
   },
 });
-// Madness {cost} (702.35): if you discard it, exile it instead; you may cast it for its madness cost, or put it into your graveyard.
+// CR 702.35
 registerKeyword('Madness', {
   triggers(_g, _o, arg) {
     return [{
@@ -268,7 +258,7 @@ registerKeyword('Madness', {
   },
 });
 
-// The Ring's abilities on your Ring-bearer (701.54c), by temptation level
+// CR 701.54c
 registerKeyword('Ring-bearer', {
   statics(_g, _o, arg) {
     const st = parseInlineScript('Mode$ CantBlockBy | ValidAttacker$ Card.Self | ValidBlocker$ Creature.powerGTX | Description$ Your Ring-bearer can\'t be blocked by creatures with greater power.', 'S');
@@ -285,16 +275,14 @@ registerKeyword('Ring-bearer', {
   },
 });
 
-// Unearth {cost} (702.84): return this card from your graveyard to the battlefield; it gains haste; exile it at the beginning of the next
-// end step or if it would leave the battlefield. Activate only as a sorcery.
+// CR 702.84
 registerKeyword('Unearth', {
   abilities(_g, _o, arg) {
     return [ab(`AB$ ChangeZone | Cost$ ${arg.split(':')[0]} | ActivationZone$ Graveyard | SorcerySpeed$ True | Origin$ Graveyard | Destination$ Battlefield | Defined$ Self | Unearth$ True | SpellDescription$ Unearth ${arg.split(':')[0]}`)];
   },
 });
 
-// Embalm / Eternalize (702.128, 702.129): exile this card from your graveyard to create a token copy of it with no mana cost;
-// embalm makes it a white Zombie, eternalize a 4/4 black Zombie. Activate only as a sorcery.
+// CR 702.128, 702.129
 registerKeyword('Embalm', {
   abilities(_g, _o, arg) {
     const cost = arg.split(':')[0];
@@ -307,24 +295,23 @@ registerKeyword('Eternalize', {
     return [ab(`AB$ CopyPermanent | Cost$ ${cost} ExileFromGrave<1/CARDNAME> | ActivationZone$ Graveyard | OfKeyword$ Eternalize | SorcerySpeed$ True | Defined$ Self | SetColor$ Black | AddTypes$ Zombie | SetPower$ 4 | SetToughness$ 4 | SetManaCost$ no cost | SpellDescription$ Eternalize ${cost}`)];
   },
 });
-// Encore (702.141): exile this card from your graveyard: for each opponent, create a token copy that attacks that opponent this turn
-// if able; they gain haste; sacrifice them at the beginning of the next end step. Activate only as a sorcery.
+// CR 702.141
 registerKeyword('Encore', {
   abilities(_g, _o, arg, ch) {
-    // "Encore:X:XAlternative$ Number$ConvertedManaCost" (Sliver Gravemother grants encore {X}, X = its mana value)
+    // Sliver Gravemother
     let cost = arg.split(':')[0];
     if (cost === 'X' && /ConvertedManaCost/.test(arg)) cost = String(ch.cmc ?? 0);
     return [ab(`AB$ EncoreCopies | Cost$ ${cost} ExileFromGrave<1/CARDNAME> | ActivationZone$ Graveyard | SorcerySpeed$ True | SpellDescription$ Encore ${cost}`)];
   },
 });
-// Scavenge (702.97): exile this card from your graveyard: put +1/+1 counters equal to its power on target creature. Sorcery speed.
+// CR 702.97
 registerKeyword('Scavenge', {
   abilities(_g, _o, arg) {
     const cost = arg.split(':')[0];
     return [ab(`AB$ PutCounter | Cost$ ${cost} ExileFromGrave<1/CARDNAME> | ActivationZone$ Graveyard | SorcerySpeed$ True | ValidTgts$ Creature | TgtPrompt$ Select target creature | CounterType$ P1P1 | CounterNum$ Count$CardPower | SpellDescription$ Scavenge ${cost}`)];
   },
 });
-// Soulshift N (702.46): when this dies, you may return target Spirit card with mana value N or less from your graveyard to your hand
+// CR 702.46
 registerKeyword('Soulshift', {
   triggers(_g, _o, arg) {
     const n = parseInt(arg, 10) || 0;
@@ -335,8 +322,7 @@ registerKeyword('Soulshift', {
   },
 });
 
-// Craft (702.167): "<cost>, Exile this artifact, Exile <N things> you control and/or from your graveyard: Return this card
-// transformed under its owner's control. Activate only as a sorcery." (the X versions are left to the table tools)
+// CR 702.167
 registerKeyword('Craft', {
   abilities(_g, _o, arg) {
     const cost = arg.split(':')[0];
@@ -345,8 +331,7 @@ registerKeyword('Craft', {
   },
 });
 
-// Champion a <type> (702.72): when it enters, sacrifice it unless you exile another <type> you control; when it leaves, the exiled
-// card returns to the battlefield under its owner's control (effects/more.ts ChampionExile / ChampionReturn)
+// CR 702.72
 registerKeyword('Champion', {
   triggers(_g, _o, arg) {
     return [
@@ -356,8 +341,7 @@ registerKeyword('Champion', {
   },
 });
 
-// Tribute N (702.104): as it enters, an opponent of your choice may put N +1/+1 counters on it; "when it enters, if tribute wasn't
-// paid" runs the card's TrigNotTribute (effects/more.ts TributeOffer / TributeCheck; paid is marked as chosen.mode 'tributePaid')
+// CR 702.104
 registerKeyword('Tribute', {
   replacements(_g, _o, arg) {
     const repl = parseInlineScript('Event$ Moved | ValidCard$ Card.Self | Destination$ Battlefield | ReplaceWith$ KWTributeOffer | ReplacementResult$ Updated | Description$ Tribute', 'R');
@@ -368,8 +352,7 @@ registerKeyword('Tribute', {
   },
 });
 
-// Recover [cost] (702.59): "When a creature is put into your graveyard from the battlefield, you may pay [cost]. If you do, return this
-// card from your graveyard to your hand. Otherwise, exile this card."
+// CR 702.59
 registerKeyword('Recover', {
   triggers(_g, _o, arg) {
     return [{
@@ -382,7 +365,7 @@ registerKeyword('Recover', {
   },
 });
 
-// Provoke (702.39): "Whenever this creature attacks, you may have target creature defending player controls untap and block it if able."
+// CR 702.39
 registerKeyword('Provoke', {
   triggers() {
     return [{
@@ -395,10 +378,8 @@ registerKeyword('Provoke', {
   },
 });
 
-// Haunt (702.55): "When this creature dies / this spell is put into a graveyard from the stack, exile it haunting target creature."
-// "When the creature it haunts dies" (and, for a creature, when this enters) the card's own effect happens.
+// CR 702.55
 registerKeyword('Haunt', {
-  // an instant or sorcery with haunt does the same thing as its haunt effect when it resolves (the card's only spell ability)
   abilities(g, o, arg) {
     const f = g.def(o)?.faces[0];
     if (!f || f.types.cardTypes.includes('Creature') || !f.svars[arg]) return [];

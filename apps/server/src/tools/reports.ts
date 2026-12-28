@@ -1,7 +1,3 @@
-// Reads in-game card reports and replays them. See docs/CARD-REPORTS.md.
-//   npm run reports -w @commandery/server -- pull --url https://<site> --key <private.pem> --dir <folder>
-//   npm run reports -w @commandery/server -- list --dir <folder>
-//   npm run reports -w @commandery/server -- show <report.json> [--end]
 import fs from 'node:fs';
 import path from 'node:path';
 import { sign } from 'node:crypto';
@@ -33,13 +29,11 @@ export interface Replayed {
   /** Inputs applied, of how many. */
   applied: number;
   total: number;
-  /** Set when the replay stopped early: the engine no longer accepts what was played. */
   error?: string;
-  /** Does the replayed table equal the one saved in the report? Null when there is nothing to compare. */
   matches: boolean | null;
 }
 
-/** Rebuilds the reported game: up to what was on the reporter's screen, or (`end`) to the last input. */
+/** Rebuilds the reported game */
 export function replayReport(adapter: EngineAdapter, r: CardReport, end = false): Replayed {
   const make = () => adapter.createGame({
     gameId: r.game.id, format: r.game.format as never, seed: r.game.seed, rated: r.game.rated, randomizeFirst: r.game.config.randomizeFirst,
@@ -51,7 +45,6 @@ export function replayReport(adapter: EngineAdapter, r: CardReport, end = false)
     const game = make();
     let applied = 0;
     let error: string | undefined;
-    // the last position whose view the reporter could already have had on screen
     let seenAt = 0;
     const seen = r.seen ? r.seen.version - (r.seen.replay ? 0 : r.live?.versionOffset ?? 0) : Infinity;
     try {
@@ -99,7 +92,6 @@ function table(game: Game, r: CardReport): string {
 const name = (r: CardReport, id: string) => r.seats.find((s) => s.id === id)?.name ?? id;
 
 function logTail(game: Game, r: CardReport, n: number): string {
-  // refs read "[[o12]]" / "[[p:id]]": show names instead, and keep the object id so it can be found on the table
   return game.log(r.reporter).slice(-n).map((e) => `  T${e.turn} ${e.text.replace(/\[\[p:([^\]]+)\]\]/g, (_, id: string) => name(r, id)).replace(/\[\[([^\]]+)\]\]/g, (_, id: string) => `${e.refs?.[id]?.name ?? '?'} [${id}]`)}`).join('\n');
 }
 
@@ -114,7 +106,6 @@ async function main(argv: string[]): Promise<void> {
     else if (a.startsWith('--')) flags.set(a.slice(2), argv[++i] ?? '');
     else rest.push(a);
   }
-  // npm runs this in apps/server: relative paths are meant from where the person typed the command
   const at = (p: string) => path.resolve(process.env.INIT_CWD ?? process.cwd(), p);
   const need = (k: string) => { const v = flags.get(k); if (!v) throw new Error(`--${k} is needed`); return v; };
   const files = (dir: string) => fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => /^report-\d+\.json$/.test(f)).sort() : [];

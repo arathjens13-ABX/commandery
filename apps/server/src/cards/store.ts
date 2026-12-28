@@ -7,7 +7,6 @@ import {
 import { FIXTURE_BRACKETS, FIXTURE_CARDS, FIXTURE_PRECONS } from './fixture.js';
 import type { Logger } from '../util.js';
 
-/** Files the HTTP layer serves under /data/<name>. */
 export const DATA_FILES = [
   'cards.client.json', 'tokens.client.json', 'precons.json', 'brackets.json', 'formats.json', 'support.json', 'meta.json',
 ] as const;
@@ -51,7 +50,7 @@ export class CardStore {
     } else {
       const full = await this.readMaybe('cards.full.json');
       if (full) {
-        this.cards = JSON.parse(full.toString('utf8')) as ClientCard[]; // CardDef is a superset of ClientCard for lookup purposes
+        this.cards = JSON.parse(full.toString('utf8')) as ClientCard[];
         this.log.warn('cards.client.json missing; using cards.full.json for lookups');
       }
     }
@@ -78,7 +77,6 @@ export class CardStore {
         this.version = 'unknown';
       }
     }
-    // Detect the declare-stub (validateDeck not implemented yet).
     try {
       sharedValidateDeck({ name: 'probe', format: 'commander', commanders: [], cards: [] }, this.lookup, this.brackets);
     } catch (e) {
@@ -112,7 +110,6 @@ export class CardStore {
     return fallbackResult(errors, size);
   }
 
-  /** Precons playable in a format whose every card name resolves; prefer the fully valid ones. */
   botPrecons(format: FormatId = 'commander'): PreconDeck[] {
     const known = this.resolvablePrecons.get(format);
     if (known) return known;
@@ -133,12 +130,10 @@ export class CardStore {
     return this.precons.find((p) => p.id === id);
   }
 
-  /** Canonical commander display names for a deck (falls back to what was typed). */
   commanderNames(deck: DeckList): string[] {
     return deck.commanders.map((n) => this.lookup(n)?.name ?? n);
   }
 
-  /** The cards that lead a deck, without the signature spells beside an Oathbreaker. */
   leaderNames(deck: DeckList): string[] {
     const names = this.commanderNames(deck);
     if (deck.format !== 'oathbreaker') return names;
@@ -146,7 +141,6 @@ export class CardStore {
     return leaders.length ? leaders : names;
   }
 
-  /** Union color identity as a sorted WUBRG string ('C' when colorless). */
   identityOf(commanders: string[]): string {
     const set = new Set<string>();
     for (const n of commanders) for (const c of this.lookup(n)?.colorIdentity ?? []) set.add(c);

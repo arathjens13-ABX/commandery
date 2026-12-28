@@ -1,4 +1,3 @@
-// Round 3: concede / game-over delivery, practice-table lifecycle, ghost tables, "game ended" lookup, rating policy.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { ServerHandle } from '../src/server.js';
 import { TestClient, fixtureDeck, seatTable, startServer } from './helpers.js';
@@ -26,17 +25,14 @@ describe('conceding a bot game', () => {
     const a = await TestClient.login(srv, 'Conceder', { register: true });
     const { id, gameId } = await practice(a);
     concede(a, gameId);
-    // the "You're out" state arrives first, while the bots still play
     const outView = await a.waitFor((m) => m.t === 'gameView' && m.gameId === gameId && m.view.players.some((p: any) => p.id === a.userId && p.status === 'conceded'), 3000);
     expect(outView.view.you).toBe(a.userId);
     expect(a.all((m) => m.t === 'gameOver' && m.gameId === gameId).length).toBe(0);
-    // ... and when the game ends (grace period) there is a gameOver flagged as abandoned
     const over = await a.waitFor((m) => m.t === 'gameOver' && m.gameId === gameId, 4000);
     expect(over.result.abandoned).toBe(true);
     expect(over.ratingChanges).toEqual({});
     const closed = await a.waitFor((m) => m.t === 'tableClosed' && m.tableId === id, 2000);
     expect(closed.silent).toBe(true);
-    // a clean slate: can create a table at once, and no table is seated
     const t = await a.req({ t: 'createTable', format: 'commander', maxPlayers: 2, bracket: null, rated: false, deck: fixtureDeck() });
     expect(t.t).toBe('table');
     await a.close();
@@ -50,7 +46,6 @@ describe('conceding a bot game', () => {
     const r = await a.req({ t: 'leaveTable', tableId: '', gameId });
     expect(r.t).toBe('ok');
     await a.waitFor((m) => m.t === 'gameOver' && m.gameId === gameId, 2000);
-    // a second leave (nothing to leave) is not an error
     expect((await a.req({ t: 'leaveTable', tableId: '', gameId })).t).toBe('ok');
     await a.close();
   });
@@ -93,14 +88,13 @@ describe('ghost tables', () => {
     const created = await a.req({ t: 'createTable', format: 'commander', maxPlayers: 4, bracket: null, rated: false, deck: fixtureDeck(), practice: true });
     const pid = created.table.id as string;
     const open = await a.req({ t: 'createTable', format: 'commander', maxPlayers: 4, bracket: null, rated: false, deck: fixtureDeck() }).catch((e) => e);
-    void open; // busy: one table at a time
+    void open;
     const b = await TestClient.login(srv, 'Host3b', { register: true });
     const normal = await b.req({ t: 'createTable', format: 'commander', maxPlayers: 4, bracket: null, rated: false, deck: fixtureDeck() });
     const nid = normal.table.id as string;
     const lobby = await spy.waitFor((m) => m.t === 'lobby' && m.tables.some((t: any) => t.id === nid), 3000);
     expect(lobby.tables.some((t: any) => t.id === pid)).toBe(false);
     expect((await spy.req({ t: 'joinTable', tableId: pid, deck: fixtureDeck() })).code).toBe('illegal');
-    // the host of the normal table closes the tab: after the table grace period it is gone
     srv.hub.cfg.tableDisconnectMs = 200;
     b.ws.terminate();
     const gone = await spy.waitFor((m) => m.t === 'lobby' && !m.tables.some((t: any) => t.id === nid), 4000);
@@ -141,9 +135,8 @@ describe('guest names', () => {
     expect(a.name).toBe('Wanderer');
     await a.close();
     await new Promise((r) => setTimeout(r, 100));
-    const b = await TestClient.login(srv, 'Wanderer'); // no token: a fresh guest asking for the stored name
+    const b = await TestClient.login(srv, 'Wanderer');
     expect(b.name).toBe('Wanderer');
-    // ...but not while the first one is online
     const c = await TestClient.login(srv, 'Wanderer');
     expect(c.name).not.toBe('Wanderer');
     await b.close(); await c.close();

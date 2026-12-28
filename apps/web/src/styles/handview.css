@@ -1,4 +1,3 @@
-/* The "Open hand" button beside a big hand, and the window it opens (HandView.tsx). */
 .hv-btn { display: grid; justify-items: center; gap: 3px; min-width: 92px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--wt-felt2, var(--panel)); color: inherit; font: inherit; font-size: 14px; cursor: pointer; }
 .hv-btn svg { width: 20px; height: 20px; }
 .hv-btn b { font-size: 13px; font-weight: 500; opacity: .8; }

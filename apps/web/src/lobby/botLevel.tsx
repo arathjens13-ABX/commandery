@@ -1,4 +1,4 @@
-// How hard the practice bots play: one saved choice for the whole site, and the picker shown wherever bots can be added.
+// How hard the practice bots play
 import { create } from 'zustand';
 import { BOT_LEVELS, type BotLevel } from '@commandery/shared';
 import { Explain } from '../components/Explain';
@@ -19,7 +19,6 @@ const saved = (): BotLevel => {
 };
 
 export const useBotLevelStore = create<{ level: BotLevel }>(() => ({ level: saved() }));
-/** The chosen level, for code outside components (playActions). */
 export const botLevel = (): BotLevel => useBotLevelStore.getState().level;
 export const useBotLevel = (): BotLevel => useBotLevelStore((s) => s.level);
 export function setBotLevel(level: BotLevel): void {

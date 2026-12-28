@@ -1,5 +1,4 @@
-// Lands that give back or cost another land when they enter: a bot must not play one with nothing to offer. AGR's report of
-// 2026-12-26: a bot played Dimir Aqueduct onto an empty table every turn, returned it to its own hand, and never cast a card.
+// Dimir Aqueduct
 import { describe, it, expect } from 'vitest';
 import { BOT_LEVELS, type BotLevel, type PlayerId } from '@commandery/shared';
 import type { GameImpl } from '../src/game.js';
@@ -10,7 +9,6 @@ import { drive } from './helpers.js';
 import { c, setup } from './boardSetup.js';
 
 const lands = (game: GameImpl, me: PlayerId) => game.g.battlefieldOf(me).map((o) => game.g.nameOf(o)).filter((n) => c(n).faces[0].types.cardTypes.some((t) => t.toLowerCase() === 'land')).sort();
-/** Bots play until `turns` more of my turns have ended. My hand is exactly `hand` and my library has no lands. */
 function play(mine: string[], hand: string[], level: BotLevel, turns = 1) {
   const { game, me } = setup(mine, hand);
   const held = game.g.s.lists[me].hand;

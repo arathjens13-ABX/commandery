@@ -1,4 +1,4 @@
-// Ghostly Prison and friends: every ask says which creature it is for (AGR 2026-12-27).
+// Ghostly Prison
 import { describe, expect, it } from 'vitest';
 import type { Decision, ObjectId, PlayerId } from '@commandery/shared';
 import type { GameImpl } from '../src/game.js';
@@ -9,7 +9,6 @@ import { setup } from './boardSetup.js';
 const all = (game: GameImpl, pid: PlayerId, name: string) => game.g.s.battlefield.filter((id) => game.g.s.objects[id].controller === pid && nameOf(game, id as ObjectId) === name) as ObjectId[];
 const logged = (game: GameImpl, re: RegExp) => game.g.s.log.some((l) => re.test(l.text));
 
-/** `me` attacks with `ids`; every ask about combat costs goes through `answer` (yes / no) and is returned. */
 function attack(game: GameImpl, me: PlayerId, opp: PlayerId, ids: ObjectId[], answer: (d: Decision, n: number) => boolean, blocks: { blocker: ObjectId; attacker: ObjectId }[] = [], pick: (d: Decision & { kind: 'chooseCards' }, n: number) => ObjectId[] = (d) => d.from) {
   const asks: Decision[] = [];
   game.g.player(me).stops.autoPay = 'never';
@@ -45,7 +44,7 @@ describe('paying to attack', () => {
     expect(asks.map((d) => d.prompt)).toEqual(['Which attackers do you pay for?', 'Pay {4} for 2 creatures to attack']);
     const [ask] = asks;
     expect(ask).toMatchObject({ kind: 'chooseCards', from: [b1, giant, b2], min: 0, max: 3, rule: { total: { max: 5, value: { [b1]: 2, [giant]: 2, [b2]: 2 } } }, combatCost: { by: ['Ghostly Prison'] } });
-    expect(ask.kind === 'chooseCards' && ask.suggested).toBeUndefined(); // 6 to pay, 5 lands (one played this turn)
+    expect(ask.kind === 'chooseCards' && ask.suggested).toBeUndefined();
     expect(states(asks[1])).toEqual(['now', 'unpaid', 'now']);
     expect(attackers(game)).toEqual([b1, b2]);
     expect(logged(game, new RegExp(`doesn't pay the attack tax, so \\[\\[${giant}\\]\\] doesn't attack`))).toBe(true);

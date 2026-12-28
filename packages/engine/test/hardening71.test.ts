@@ -1,4 +1,3 @@
-// Hardening batch 56: WitherDamage, SurveilNum, ability RaiseCost, Recover.
 import { describe, it, expect } from 'vitest';
 import type { PlayerId, ObjectId } from '@commandery/shared';
 import type { GameImpl } from '../src/game.js';
@@ -47,7 +46,6 @@ const pickOpt = (want: RegExp): Answer => (d) => {
   const o = d.options.find((x) => want.test(x.label));
   return o ? { kind: 'options', ids: [o.id] } : undefined;
 };
-/** Play on (bots answer everything, no attacks unless `attack`) until `stop` says so. */
 function playUntil(game: GameImpl, stop: (gm: GameImpl) => boolean, attack?: (gm: GameImpl, pid: PlayerId) => { attacker: ObjectId; target: { kind: 'player'; id: string } }[], answer?: Answer) {
   drive(game, (p, gm) => {
     if (p.decision.kind === 'priority' && stop(gm)) return 'stop';
@@ -64,7 +62,6 @@ const named = (game: GameImpl, pid: PlayerId, name: string) => game.g.s.battlefi
 const ready = (game: GameImpl, id: ObjectId) => { game.g.s.objects[id].sick = false; game.g.touch(); game.refreshPending(); return id; };
 const put = (game: GameImpl, pid: PlayerId, name: string, zone: 'battlefield' | 'hand' | 'graveyard' | 'library' = 'battlefield') => { const o = createCardObject(game.g, c(name).id, pid, zone); o.sick = false; o.ctrlTs = 0; game.g.touch(); game.refreshPending(); return o.id as ObjectId; };
 const yes: Answer = (d) => d.kind === 'chooseOption' && d.options.some((o) => /^(yes|pay)$/i.test(o.id)) ? { kind: 'options', ids: [d.options.find((o) => /^(yes|pay)$/i.test(o.id))!.id] } : undefined;
-/** Attack `opp` with `ids` this turn and play on until my turn ends. */
 function attackWith(game: GameImpl, me: PlayerId, opp: PlayerId, ids: ObjectId[], answer?: Answer) {
   let done = false;
   playUntil(game, (gm) => gm.g.s.activePlayer !== me, (gm, pid) => { if (pid !== me || done) return []; done = true; return ids.map((a) => ({ attacker: a, target: { kind: 'player' as const, id: opp } })); }, answer);
@@ -116,11 +113,9 @@ describe('Mana Drain end to end', () => {
     expect(game.g.s.battlefield.some((id) => nameOf(game, id as ObjectId) === 'Serra Angel')).toBe(false);
     expect(game.g.s.lists[me].graveyard.some((id) => nameOf(game, id as ObjectId) === 'Serra Angel')).toBe(true);
     void spell;
-    // the delayed trigger waits for the next main phase of mine; main2 this turn counts
     expect(game.g.s.delayed.length).toBeGreaterThan(0);
     let c = 0;
     { const m = game.g.player(me).mana as unknown as Record<string, number>; let v = m.C ?? 0; Object.defineProperty(m, 'C', { get: () => v, set: (x: number) => { v = x; c = Math.max(c, x); }, configurable: true, enumerable: true }); }
-    // main2 priority is not always surfaced: remember the biggest colourless pool seen at any decision while my turn plays out
     playUntil(game, (gm) => { c = Math.max(c, gm.g.player(me).mana.C ?? 0); return gm.g.s.activePlayer !== me; });
     if (process.env.DBG) require('fs').writeFileSync('/tmp/drain.txt', JSON.stringify({ c, step: game.g.s.step, ap: game.g.s.activePlayer, log: game.g.s.log.map((l) => l.text) }, null, 1));
     expect(c).toBe(5);
@@ -131,7 +126,7 @@ describe('Mana Drain end to end', () => {
     // run to the opponent's first main phase
     drive(game, (p, gm) => (gm.g.s.activePlayer === opp && gm.g.s.step === 'main1' && p.decision.kind === 'priority' && p.player === opp ? 'stop' : undefined));
     expect(game.g.s.activePlayer).toBe(opp);
-    const angel = put(game, opp, 'Serra Angel', 'hand'); // {3}{W}{W}
+    const angel = put(game, opp, 'Serra Angel', 'hand');
     addMana(game, opp, { W: 5 });
     game.refreshPending();
     const a = actions(game).find((x) => x.type === 'cast' && x.card === angel);

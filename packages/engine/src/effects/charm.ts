@@ -7,7 +7,6 @@ import { runChain } from '../resolve.js';
 import { collectNeeds } from '../targeting.js';
 import { evalNum } from '../values.js';
 
-/** "Whenever you face a dilemma": you do as you choose modes for a spell or ability. */
 const faced = (ctx: Ctx) => {
   const t = (ctx.g.s.turnInfo.tally ??= {});
   t[`dilemma:${ctx.controller}`] = (t[`dilemma:${ctx.controller}`] ?? 0) + 1;
@@ -18,10 +17,9 @@ registerEffect('Charm', {
   handledParams: ['Choices', 'CharmNum', 'MinCharmNum', 'CanRepeatModes', 'Defined', 'ChoiceRestriction', 'AdditionalDescription', 'Random', 'RandomCompare', 'RandomCompareSVar', 'Pawprint', 'Chooser', 'XColor'],
   *castTimeAbilities(ctx, ab) {
     const names = (ab.params.Choices ?? '').split(',').map((s) => s.trim()).filter(Boolean);
-    const max = Math.max(1, ab.params.CharmNum ? evalNum(ctx, ab.params.CharmNum) : 1); // an unevaluable CharmNum reads 0: treat as 1
+    const max = Math.max(1, ab.params.CharmNum ? evalNum(ctx, ab.params.CharmNum) : 1);
     const min = Math.min(max, ab.params.MinCharmNum ? evalNum(ctx, ab.params.MinCharmNum) : max);
     const modes = names.map((n) => ({ n, ab: svarAbility(ctx.svars, n) })).filter((m) => m.ab);
-    // "choose one that hasn't been chosen [this turn]": remembered for the permanent
     const restrict = ab.params.ChoiceRestriction;
     const tally = (ctx.g.s.turnInfo.tally ??= {});
     const turnKey = (m: string) => `mode:${ctx.source?.id}:${m}`;
@@ -33,16 +31,14 @@ registerEffect('Charm', {
     const options = modes.map((m) => {
       const needs = collectNeeds(ctx, m.ab!);
       const base = cleanText(m.ab!.params.SpellDescription ?? m.n, { name: ctx.sourceName });
-      // Spree / Tiered: show the mode's name and its extra cost ("Omnislash {3}{W} — Destroy all tapped creatures.")
+      // Spree / Tiered
       const pre = m.ab!.params.PrecostDesc;
       const label = pre ? `${pre.trim()}${m.ab!.params.ModeCost ? ' ' + m.ab!.params.ModeCost.trim().split(/\s+/).map((x) => `{${x}}`).join('') : ''} — ${base}` : base;
-      // the Season cards: each mode costs some pawprints
       const paws = Number(m.ab!.params.Pawprint ?? 0);
       return { id: m.n, paws, label: paws ? `${'🐾'.repeat(paws)} — ${label}` : label, disabled: used.includes(m.n) || needs.some((x) => x.legal.length < x.min) };
     });
     const avail = options.filter((o) => !o.disabled).length;
     if (avail === 0) return [];
-    // Entwine paid (cast.ts): all modes are chosen
     if (ctx.item?.paid?.entwine) {
       ctx.modes = options.filter((o) => !o.disabled).map((o) => o.id);
       faced(ctx);
@@ -50,8 +46,7 @@ registerEffect('Charm', {
     }
     const lo = Math.min(min, avail);
     const hi = Math.min(max, avail);
-    // "choose one at random" (Cult of Skaro, Umaro): the modes are picked by the game
-    // Random$ Compare (Typhoid Mary): at random while the comparison holds, your choice otherwise
+    // Cult of Skaro, Umaro, Raging Yeti, Typhoid Mary, Fractured
     const rc = ab.params.Random === 'Compare' ? /^(EQ|GE|LE|GT|LT)(\d+)$/.exec(ab.params.RandomCompare ?? '') : null;
     if (ab.params.Random === 'True' || (rc && cmp(rc[1], evalNum(ctx, ab.params.RandomCompareSVar ?? '0'), +rc[2]))) {
       const pool = ctx.g.shuffleArr(options.filter((o) => !o.disabled).map((o) => o.id));
@@ -59,10 +54,9 @@ registerEffect('Charm', {
       ctx.g.log(`${ctx.sourceName}: randomly chosen mode: ${ctx.modes.map((id) => options.find((o) => o.id === id)?.label ?? id).join('; ')}.`);
       return ctx.modes.map((id) => svarAbility(ctx.svars, id)!);
     }
-    // "you may choose the same mode more than once": one pick at a time
     if (ab.params.CanRepeatModes === 'True') {
       const picks: string[] = [];
-      let paws = ab.params.Pawprint ? evalNum(ctx, ab.params.Pawprint) : Infinity; // "up to five {P} worth of modes"
+      let paws = ab.params.Pawprint ? evalNum(ctx, ab.params.Pawprint) : Infinity;
       for (let i = 0; i < max; i++) {
         const fits = options.filter((o) => o.paws <= paws);
         if (!fits.some((o) => !o.disabled)) break;
@@ -79,7 +73,7 @@ registerEffect('Charm', {
       if (picks.length) faced(ctx);
       return picks.map((id) => svarAbility(ctx.svars, id)!);
     }
-    // "An opponent chooses one" (Misfortune, Fatal Lore): the controller says which opponent when there are several
+    // Misfortune, Fatal Lore
     let chooser = ctx.controller;
     if (ab.params.Chooser === 'Opponent') {
       const opps = ctx.g.opponents(ctx.controller).filter((p) => ctx.g.player(p).status === 'playing');

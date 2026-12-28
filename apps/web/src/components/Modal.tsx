@@ -1,10 +1,9 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 
 const FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]):not([type=hidden]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
-/** open modals, topmost last: only the topmost reacts to Escape / Tab */
 const stack: symbol[] = [];
 
-export function Modal({ title, onClose, children, wide, footer, label }: { title?: ReactNode; onClose?: () => void; children: ReactNode; wide?: boolean; footer?: ReactNode; /** accessible name when there is no title */ label?: string }) {
+export function Modal({ title, onClose, children, wide, footer, label }: { title?: ReactNode; onClose?: () => void; children: ReactNode; wide?: boolean; footer?: ReactNode; label?: string }) {
   const titleId = useId();
   const box = useRef<HTMLDivElement>(null);
   const closeRef = useRef(onClose);
@@ -14,7 +13,6 @@ export function Modal({ title, onClose, children, wide, footer, label }: { title
     stack.push(me);
     const opener = document.activeElement as HTMLElement | null;
     const el = box.current;
-    // focus: an autofocus field if the content has one, else the dialog itself
     if (el && !el.contains(document.activeElement)) {
       const first = el.querySelector<HTMLElement>('.modal-body input:not([type=hidden]), .modal-body textarea, .modal-body select, .modal-body button');
       (first ?? el).focus({ preventScroll: true });

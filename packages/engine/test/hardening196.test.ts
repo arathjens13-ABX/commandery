@@ -1,5 +1,3 @@
-// Batch 196: popular cards that were still resolved by hand.
-// Hardening batch 188: cards the bot games still handed to the player.
 import { emit } from '../src/events.js';
 import { createCardObject } from '../src/ops.js';
 import { destroyObject } from '../src/ops.js';
@@ -57,7 +55,6 @@ const pickOpt = (want: RegExp): Answer => (d) => {
   const o = d.options.find((x) => want.test(x.label));
   return o ? { kind: 'options', ids: [o.id] } : undefined;
 };
-/** Play on (bots answer everything, no attacks unless `attack`) until `stop` says so. */
 function playUntil(game: GameImpl, stop: (gm: GameImpl) => boolean, attack?: (gm: GameImpl, pid: PlayerId) => { attacker: ObjectId; target: { kind: 'player'; id: string } }[], answer?: Answer) {
   drive(game, (p, gm) => {
     if (p.decision.kind === 'priority' && stop(gm)) return 'stop';
@@ -76,7 +73,6 @@ const named = (game: GameImpl, pid: PlayerId, name: string) => game.g.s.battlefi
 const ready = (game: GameImpl, id: ObjectId) => { game.g.s.objects[id].sick = false; game.g.touch(); game.refreshPending(); return id; };
 const put = (game: GameImpl, pid: PlayerId, name: string, zone: 'battlefield' | 'hand' | 'graveyard' | 'library' = 'battlefield') => { const o = createCardObject(game.g, c(name).id, pid, zone); o.sick = false; o.ctrlTs = 0; game.g.touch(); game.refreshPending(); return o.id as ObjectId; };
 const yes: Answer = (d) => d.kind === 'chooseOption' && d.options.some((o) => /^(yes|pay)$/i.test(o.id)) ? { kind: 'options', ids: [d.options.find((o) => /^(yes|pay)$/i.test(o.id))!.id] } : undefined;
-/** Attack `opp` with `ids` this turn and play on until my turn ends. */
 function attackWith(game: GameImpl, me: PlayerId, opp: PlayerId, ids: ObjectId[], answer?: Answer) {
   let done = false;
   playUntil(game, (gm) => gm.g.s.activePlayer !== me, (gm, pid) => { if (pid !== me || done) return []; done = true; return ids.map((a) => ({ attacker: a, target: { kind: 'player' as const, id: opp } })); }, answer);
@@ -128,7 +124,6 @@ const bare = (perms: string[], hand: string[], lib: string[]) => {
 };
 const noManual = (game: GameImpl) => expect(game.g.manualReasons.map((m) => `${m.source}: ${m.why}`)).toEqual([]);
 const named2 = (game: GameImpl, p: PlayerId, name: string, token = false) => game.g.inZone('battlefield').filter((o) => o.controller === p && game.g.nameOf(o) === name && !!o.isToken === token).length;
-/** Make `n` treasure tokens through the Treasure effect, copying `want` when offered (or declining). */
 function makeTokens(game: GameImpl, me: PlayerId, n: number, want: string | null) {
   let asked = 0;
   const id = game.g.inZone('battlefield').find((o) => o.controller === me)!.id;
@@ -165,7 +160,6 @@ describe('tokens made as copies instead', () => {
     for (const aura of ['Moonlit Meditation', 'Mirrormind Crown']) {
       const { game, me } = bare([aura, 'Grizzly Bears', 'Hill Giant'], [], ['Forest']);
       expect(makeTokens(game, me, 1, 'Hill Giant')).toBe(0);
-      // second turn's worth: a fresh game, now attached
       const s = bare([aura, 'Grizzly Bears', 'Hill Giant'], [], ['Forest']);
       const att = find(s.game, aura, s.me), host = find(s.game, 'Hill Giant', s.me);
       s.game.g.s.objects[att].attachedTo = host; s.game.g.s.objects[host].attachments = [att]; s.game.g.touch(); s.game.refreshPending();
@@ -181,7 +175,6 @@ describe('tokens made as copies instead', () => {
     makeTokens(c.game, c.me, 2, 'Grizzly Bears');
     expect(named2(c.game, c.me, 'Grizzly Bears', true)).toBe(2);
     expect(c.game.g.inZone('battlefield').filter((o) => o.isToken && /Squirrel/.test(c.game.g.nameOf(o))).length).toBe(2);
-    // a copy effect makes tokens too: they become copies of the chosen creature instead
     const k = bare(['Esix, Fractal Bloom', 'Grizzly Bears', 'Hill Giant'], [], ['Forest']);
     const id = find(k.game, 'Esix, Fractal Bloom', k.me);
     const ctx = { g: k.game.g, controller: k.me, source: objOf(k.game, id), sourceName: 'test', svars: {}, targets: [{ kind: 'object', id: find(k.game, 'Grizzly Bears', k.me) }], allTargets: {}, x: 0, remembered: [], imprinted: [], abKey: '', scratch: {}, depth: 0 } as never;
@@ -306,7 +299,6 @@ describe('permissions for other players', () => {
       objOf(game, src).linked = [theirs.id, mine.id];
       game.g.touch(); game.refreshPending();
       const got = mayPlayGrants(game.g, me);
-      // Ian Malcolm never lets you cast your own cards on your turn
       expect([...got.keys()].sort()).toEqual(name === 'Share the Spoils' ? [theirs.id, mine.id].sort() : [theirs.id]);
       expect(mayPlayGrants(game.g, opp).size).toBe(0);
       expect(labels(game).join('|')).toMatch(/Cast Grizzly Bears/);
@@ -341,7 +333,6 @@ describe('hands revealed and played from', () => {
     const theirs = game.g.inZone('hand', opp);
     const view = buildView(game.g, me);
     expect(theirs.every((o) => view.objects[o.id]?.name)).toBe(true);
-    // a card that arrives later is covered too
     const late = createCardObject(game.g, c('Swamp').id, opp, 'hand');
     game.g.touch(); game.refreshPending();
     expect(mayPlayGrants(game.g, me).has(late.id)).toBe(true);

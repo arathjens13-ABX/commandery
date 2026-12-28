@@ -1,4 +1,3 @@
-// Where each card's picture is on Scryfall (../pictures.tsv), so browsers can load it without asking Scryfall for its address first.
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -12,9 +11,7 @@ export interface PrintingRef {
   collectorNumber: string;
 }
 
-/** Another printing to show for a card whose own printings have no picture. */
 export interface StandIn extends PrintingRef {
-  /** It is the picture of a different card (the paper version of an Arena rebalance): show only its painting. */
   borrowed?: boolean;
 }
 
@@ -25,11 +22,7 @@ export interface Pictures {
 
 export const printingKey = (set: string, collector: string): string => `${set}/${collector}`.toLowerCase();
 
-/**
- * Two kinds of lines, tab-separated:
- *   set/number, Scryfall id, marks (2 = has a back, W = planeswalker frame, S = showcase frame), artist
- *   =card name, set/number to show instead, B when borrowed
- */
+/** Two kinds of lines, tab-separated */
 export function parsePictures(text: string): Pictures {
   const out: Pictures = { printings: new Map(), standIns: new Map() };
   for (const line of text.split(/\r?\n/)) {

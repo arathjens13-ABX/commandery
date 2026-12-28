@@ -1,8 +1,4 @@
-// The battlefield in motion: rows glide instead of snapping when cards arrive or leave, cards that leave
-// go somewhere you can see (dying cards crack and drop into the graveyard, exile burns away, bounced
-// cards fly back to the hand), lands turn with a little settle and send their mana to the pool or the
-// stack, and the untap step ripples across the board. A board wipe sends a shock wave out from the spell
-// and breaks each card as it passes; attackers charge their target and blockers step in to meet them. Only with animations on and no reduced-motion request.
+// The battlefield in motion
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { CardView, GameView, ObjectId, PlayerId } from '@commandery/shared';
 import { seatColor } from './LaneTable';
@@ -11,7 +7,6 @@ import { playMoments } from './momentFx';
 import { claims } from './action/claims';
 import { blocksBetween, chargesBetween, exitsBetween, isWipe, manaBetween, tapsBetween, type Exit, type ExitDest } from './boardFlow';
 
-/** A box on screen; `chip` marks a text-only tile (drawn as a name, never turned when tapped). */
 type Rect = { x: number; y: number; w: number; h: number; chip?: boolean };
 
 const esc = (s: string) => (typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(s) : s);
@@ -24,7 +19,6 @@ export function rectOf(el: Element | null): Rect | null {
   const r = el.getBoundingClientRect();
   return r.width ? { x: r.left, y: r.top, w: r.width, h: r.height } : null;
 }
-/** First visible match, trying each comma-separated selector in order. */
 export function findEl(sel: string): HTMLElement | null {
   for (const part of sel.split(', ')) for (const el of document.querySelectorAll<HTMLElement>(part)) if (el.getBoundingClientRect().width) return el;
   return null;
@@ -33,7 +27,6 @@ export function tileEl(id: ObjectId): HTMLElement | null {
   return findEl(`.tile[data-id="${esc(id)}"], .tile[data-members~="${esc(id)}"]`);
 }
 
-/** Where a card that left lands: its owner's pile for that zone (my seat and opponents' seats draw them differently). */
 export function pileSelector(owner: PlayerId, dest: ExitDest, you: PlayerId | null): string {
   const s = `[data-player="${esc(owner)}"]`;
   switch (dest) {
@@ -52,10 +45,7 @@ export function pileSelector(owner: PlayerId, dest: ExitDest, you: PlayerId | nu
   }
 }
 
-/** Snapshot of where every battlefield tile is, keyed by object id (group members share their tile's rect),
- *  plus each stack item under `stack:<id>` (a wipe's shock wave starts where its spell was). */
 let lastSeen: Map<ObjectId, Rect> = new Map();
-/** Where everything was before the update that is being drawn. */
 export const placesBefore = (): ReadonlyMap<ObjectId, Rect> => lastSeen;
 
 function snapshot(): Map<ObjectId, Rect> {
@@ -85,7 +75,6 @@ function bit(layer: HTMLElement, cls: string, x: number, y: number): HTMLDivElem
 }
 const gone = (d: Element) => () => d.remove();
 
-/** Shards thrown off a breaking card, falling with a bit of gravity. */
 function shards(layer: HTMLElement, r: Rect, n: number): void {
   const c = mid(r);
   for (let i = 0; i < n; i++) {
@@ -129,9 +118,6 @@ function jolt(el: Element | null, amt: number): void {
   el?.animate([{ translate: '0 0' }, { translate: `${-amt}px ${amt / 2}px` }, { translate: `${amt}px ${-amt / 2}px` }, { translate: `${-amt / 2}px 0` }, { translate: '0 0' }], { duration: 300, easing: 'ease-out', composite: 'add' });
 }
 
-/** The whole table shakes and flashes (a wipe, a huge hit). */
-/** Shakes are kept gentle (AGR, Dec 27: "tone down the screen shake"): every shake is scaled by this, and a new
- * table shake within 600ms of the last one only flashes, so blows in a row don't pile up into a long rattle. */
 export const SHAKE = 0.5;
 let lastQuake = 0;
 
@@ -141,8 +127,6 @@ export function quake(amt: number, color = '#fff'): void {
   const shake = now - lastQuake > 600;
   if (shake) lastQuake = now;
   amt *= SHAKE;
-  // the parts of the table shake, not the table: moving that would take the layers fixed to the window with it, and
-  // everything flying over the table would jump down by the height of the header
   if (shake) for (const part of root?.children ?? []) if (getComputedStyle(part).position !== 'fixed') part.animate(
     [{ translate: '0 0' }, { translate: `${-amt}px ${amt * 0.6}px` }, { translate: `${amt * 0.8}px ${-amt * 0.5}px` }, { translate: `${-amt * 0.5}px ${amt * 0.3}px` }, { translate: `${amt * 0.3}px 0` }, { translate: '0 0' }],
     { duration: 460, easing: 'ease-out', composite: 'add' },
@@ -154,7 +138,6 @@ export function quake(amt: number, color = '#fff'): void {
   f.animate([{ opacity: 0 }, { opacity: 1, offset: 0.12 }, { opacity: 0 }], { duration: 520, easing: 'ease-out' }).finished.then(gone(f), gone(f));
 }
 
-/** A shock wave rolling out across the table from one point. */
 function wave(layer: HTMLElement, at: { x: number; y: number }, reach: number, ms: number): void {
   for (const [cls, lag] of [['bm-wave', 0], ['bm-wave bm-wave-2', 110]] as const) {
     const d = bit(layer, cls, at.x, at.y);
@@ -191,12 +174,9 @@ interface Ghost {
   o: CardView;
   rect: Rect;
   exit: Exit;
-  /** false when many leave at once: lighter, no seat shake. */
   big: boolean;
-  /** broken by a wipe's shock wave: breaks when the wave reaches it, then goes to its pile. */
   wiped?: boolean;
   delay: number;
-  /** Stays in sight while it waits: the spell that takes it is still on its way. */
   held?: boolean;
 }
 
@@ -222,7 +202,6 @@ function ExitGhost({ g, layer, you, done, render }: { g: Ghost; layer: HTMLEleme
       const endScale = to ? Math.max(0.22, Math.min(1, to.h / r.h)) : 0.6;
       el.style.opacity = '1';
       if (dest === 'graveyard' || dest === 'gone') {
-        // white flash, crack, grey; then it drops into the graveyard (a token just shatters where it was)
         await el.animate([{ filter: 'none', transform: 'none' }, { filter: 'brightness(2.4)', transform: 'scale(1.07)' }, { filter: 'grayscale(1) brightness(.6)', transform: 'scale(1)' }], { duration: g.big ? 360 : 220, easing: 'ease-out', fill: 'forwards' }).finished;
         el.classList.add('bm-cracked');
         shards(layer, r, g.big ? 9 : g.wiped ? 6 : 3);
@@ -245,7 +224,6 @@ function ExitGhost({ g, layer, you, done, render }: { g: Ghost; layer: HTMLEleme
           { duration: g.big ? 560 : 440, easing: 'cubic-bezier(.45,0,.4,1)', fill: 'forwards' },
         ).finished;
       } else if (dest === 'exile') {
-        // bleaches to white and burns away upward, then a mote of light drops into exile
         embers(layer, r, g.big ? 18 : g.wiped ? 12 : 6);
         await el.animate(
           [
@@ -263,7 +241,6 @@ function ExitGhost({ g, layer, you, done, render }: { g: Ghost; layer: HTMLEleme
           m.remove();
         }
       } else {
-        // hand, library, command zone: lifts off and flies there (to the library face down)
         const flip = dest === 'library' ? ' scaleX(0)' : '';
         await el.animate(
           [
@@ -288,7 +265,6 @@ function ExitGhost({ g, layer, you, done, render }: { g: Ghost; layer: HTMLEleme
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  // a tapped card is drawn turned, inside a box the size of its (sideways) tile
   const turned = g.o.tapped && !g.rect.chip;
   const inner = turned ? { width: g.rect.h, height: g.rect.w, left: (g.rect.w - g.rect.h) / 2, top: (g.rect.h - g.rect.w) / 2, rotate: '90deg' } : { inset: 0 };
   return (
@@ -321,8 +297,6 @@ export function BoardMotion({ view, on, render }: { view: GameView; on: boolean;
     }
     const L = layer.current;
 
-    // 1) cards that left: a ghost of each plays out its exit where the tile was. A wipe (4+ dying or exiled
-    //    at once) starts with a shock wave from the spell; each card breaks as the wave reaches it.
     const exits = exitsBetween(before, view).filter((e) => old.has(e.id) && claims.exits.get(e.id) !== false);
     if (exits.length && exits.length <= 40) {
       const wiped = isWipe(exits);
@@ -335,7 +309,7 @@ export function BoardMotion({ view, on, render }: { view: GameView; on: boolean;
         const field = rectOf(document.querySelector('.nx-boards') ?? document.querySelector('.seats'));
         origin = fromSpell ? mid(fromSpell) : field ? mid(field) : { x: innerWidth / 2, y: innerHeight / 2 };
         const reach = Math.max(...exits.map((e) => Math.hypot(mid(old.get(e.id)!).x - origin!.x, mid(old.get(e.id)!).y - origin!.y))) + 120;
-        speed = Math.max(1.4, reach / 900); // px per ms: the farthest card breaks within about 0.9s
+        speed = Math.max(1.4, reach / 900);
         wave(L, origin, reach, reach / speed);
         quake(9);
       }
@@ -350,7 +324,6 @@ export function BoardMotion({ view, on, render }: { view: GameView; on: boolean;
       setGhosts((g) => [...g, ...add]);
     }
 
-    // 2) the rest of the board glides from where it was to where it is now
     const now = snapshot();
     const moving: [HTMLElement, number, number][] = [];
     for (const el of document.querySelectorAll<HTMLElement>(TILE)) {
@@ -365,7 +338,6 @@ export function BoardMotion({ view, on, render }: { view: GameView; on: boolean;
       for (const [el, dx, dy] of moving) el.animate([{ translate: `${dx}px ${dy}px` }, { translate: '0 0' }], { duration: 420, easing: 'cubic-bezier(.2,.8,.2,1)', composite: 'add' });
     }
 
-    // 3) taps turn with a small settle; the untap step ripples from left to right
     const { tapped, untapped } = tapsBetween(before, view);
     if (tapped.length <= 40) {
       for (const id of tapped) {
@@ -397,7 +369,6 @@ export function BoardMotion({ view, on, render }: { view: GameView; on: boolean;
       });
     }
 
-    // 4) mana: a pip flies from each land that tapped to the spell it paid for, or to the pool
     for (const f of manaBetween(before, view, tapped)) {
       const dest = f.to.kind === 'stack' ? findEl(`[data-stack-id="${esc(f.to.id)}"]`) : findEl(f.player === view.you ? '.nx-hand .wt-pool, .wt-pool' : `[data-player="${esc(f.player)}"] .pool, [data-player="${esc(f.player)}"] .wt-portrait`);
       const to = rectOf(dest);
@@ -422,7 +393,6 @@ export function BoardMotion({ view, on, render }: { view: GameView; on: boolean;
       });
     }
 
-    // 5) combat: attackers charge at what they attack, blockers step in to meet their attacker
     const charges = claims.charges ? [] : chargesBetween(before, view);
     if (charges.length && charges.length <= 30) {
       charges.forEach((c, i) => {
@@ -437,7 +407,6 @@ export function BoardMotion({ view, on, render }: { view: GameView; on: boolean;
         const delay = i * 130;
         const ux = (b.x - a.x) * k;
         const uy = (b.y - a.y) * k;
-        // rears back and crouches, then snaps forward hard, overshoots, and settles back home
         el.animate(
           [
             { translate: '0 0', scale: '1', filter: 'none' },
@@ -448,7 +417,6 @@ export function BoardMotion({ view, on, render }: { view: GameView; on: boolean;
           ],
           { duration: 820, delay, easing: 'cubic-bezier(.5,0,.2,1)', composite: 'add', fill: 'backwards' },
         );
-        // a kick of dust where it pushed off
         setTimeout(() => {
           if (!L.isConnected) return;
           const d = bit(L, 'bm-dust', a.x, a.y);
@@ -481,7 +449,6 @@ export function BoardMotion({ view, on, render }: { view: GameView; on: boolean;
         const delay = i * 180;
         const ux = (b.x - a.x) * k;
         const uy = (b.y - a.y) * k;
-        // the blocker slams into its attacker; both are knocked back by the hit
         el.animate(
           [
             { translate: '0 0', scale: '1', filter: 'none' },
@@ -505,15 +472,12 @@ export function BoardMotion({ view, on, render }: { view: GameView; on: boolean;
       });
     }
 
-    // 6) the big moments: a commander arriving, a spell countered, draws and mills, tokens, equip, transform, knockouts
-    // a spell's own effect waits until the spell has reached its target, when the action style lets it fly there
     const lands = Math.max(claims.flight, ...[...claims.exits.values()].map(Number));
     const moments = () => playMoments(L, momentsBetween(before, view), { view, prev: before, old, quake, seatColor: (pid) => seatColor(view, pid) });
     if (lands) setTimeout(() => L.isConnected && moments(), lands);
     else moments();
 
     remember(now);
-    // card sizes refit a moment after a change (the board shrinks or grows to fit): remember the settled spots
     const v = view.version;
     const t = setTimeout(() => {
       if (prev.current?.version === v) remember(snapshot());

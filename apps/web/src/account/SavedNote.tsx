@@ -1,4 +1,3 @@
-// Where the player's decks and settings are kept, in one line.
 import { useSession } from '../net/stores';
 import { useSignIn, useSync } from './sync';
 

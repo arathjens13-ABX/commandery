@@ -1,7 +1,3 @@
-// The hard practice bot. Same information as a player at the table (its own hand, the board, how many cards others hold),
-// but it plans: it spends its mana well, reads what an ability really does before aiming it, holds back exactly the blockers
-// it needs, sees lethal through blockers, gang-blocks, and saves board wipes for when they help.
-// `hardDecide` returns null for decisions where the normal bot's answer is already fine.
 import type { Decision, DecisionResponse, ObjectId, PlayerId, ScriptAbility, TargetRef } from '@commandery/shared';
 import { FORMATS } from '@commandery/shared';
 import { chainOf, svarAbility } from './abilities.js';
@@ -24,7 +20,6 @@ interface View { g: G; me: PlayerId; pol: Politics }
 
 // ------------------------------------------------------------------------------------------------ what things are worth
 const EVASION = ['Flying', 'Trample', 'Menace', 'Shadow', 'Horsemanship', 'Fear', 'Intimidate', 'Skulk'];
-/** How much a permanent matters on the board, in rough "mana's worth" points. */
 export function worth(g: G, o: GameObject): number {
   const c = chars(g, o);
   if (c.types.includes('land')) return 2.5 + (c.supertypes.includes('Basic') ? 0 : 1);
@@ -41,7 +36,6 @@ export function worth(g: G, o: GameObject): number {
   if (o.commanderKey) v += 1.5;
   return v;
 }
-/** Worth of a card in hand or library: what it would add to the board. */
 const cardWorth = (g: G, id: ObjectId): number => { const o = g.s.objects[id]; return o ? worth(g, o) : 0; };
 const landsOf = (g: G, p: PlayerId) => g.battlefieldOf(p).filter((o) => chars(g, o).types.includes('land')).length;
 const boardWorth = (g: G, p: PlayerId, f: (o: GameObject) => boolean) => g.battlefieldOf(p).reduce((a, o) => a + (f(o) ? worth(g, o) : 0), 0);
@@ -50,17 +44,15 @@ const boardWorth = (g: G, p: PlayerId, f: (o: GameObject) => boolean) => g.battl
 type Aim = 'hurt' | 'help' | 'best';
 const HELPFUL = new Set(['PutCounter', 'Untap', 'Animate', 'Protection', 'GainLife', 'Draw', 'Regenerate', 'PreventDamage', 'Token', 'MoveCounter', 'Attach', 'Dig', 'Scry', 'AddTurn']);
 const HURTFUL = new Set(['Destroy', 'DealDamage', 'Tap', 'GainControl', 'ExchangeControl', 'Counter', 'Sacrifice', 'SacrificeAll', 'LoseLife', 'Discard', 'Mill', 'Fight', 'Debuff', 'Goad', 'MustBlock', 'MustAttack', 'RemoveCounter', 'Poison', 'RevealHand', 'EachDamage']);
-/** The lasting rules an Effect puts on its target ("target creature can't be blocked this turn"). */
 const targetStatics = (ab: ScriptAbility, svars: Record<string, string>): string[] =>
   ab.api === 'Effect' && ab.params.ValidTgts !== undefined ? (ab.params.StaticAbilities ?? '').split(',').map((n) => svars[n.trim()] ?? '') : [];
-/** "Target creature can't be blocked this turn" (Rogue's Passage): only worth paying for just before I attack. */
+/** Rogue's Passage */
 export const givesEvasion = (ab: ScriptAbility, svars: Record<string, string>): boolean => ab.api === 'Effect' && aimOf(ab, svars) === 'help';
-/** Should this ability's target be something of mine, something of an opponent's, or simply the best one there is? */
 export function aimOf(ab: ScriptAbility, svars: Record<string, string>): Aim | null {
   const p = ab.params;
-  // "untap target creature and gain control of it" (Word of Seizing): it is about taking theirs
+  // Word of Seizing
   if (ab.api !== 'GainControl' && chainOf(svars, ab).slice(1).some((x) => x.ab.api === 'GainControl' && /^(Targeted|ParentTarget)$/.test(x.ab.params.Defined ?? ''))) return 'hurt';
-  // "target player gains control of ..." (Domineering Will): the target is who gets it
+  // Domineering Will
   if (ab.api === 'GainControl' && /^(Player|Opponent)/.test(p.ValidTgts ?? '')) return null;
   if (ab.api === 'Animate' && p.RemoveAllAbilities === 'True') return 'hurt'; // Turn to Frog
   if (ab.api === 'Pump') {
@@ -68,7 +60,6 @@ export function aimOf(ab: ScriptAbility, svars: Record<string, string>): Aim | n
     return minus || /can't|Defender|HIDDEN .*(not|doesn't)/i.test(p.KW ?? '') ? 'hurt' : 'help';
   }
   if (ab.api === 'PutCounter') return /M1M1|STUN|BOUNTY|SLUMBER/i.test(p.CounterType ?? '') ? 'hurt' : 'help';
-  // an Aura spell (its target comes from "Enchant ...") says in a hint what it is for; without one, only its wording can tell
   if (ab.api === '__Aura' && !svars.AttachAILogic) return null;
   if (ab.api === 'Attach' || ab.api === '__Aura') return /Curse|GainControl|KeepTapped/.test(svars.AttachAILogic ?? '') ? 'hurt' : 'help';
   if (ab.api === 'CopyPermanent') return 'best';
@@ -79,7 +70,6 @@ export function aimOf(ab: ScriptAbility, svars: Record<string, string>): Aim | n
   }
   if (ab.api === 'ChangeZone') {
     if (/Battlefield/.test(p.Origin ?? '')) {
-      // "exile it, then return it": good for my own things
       const back = chainOf(svars, ab).slice(1).some((x) => x.ab.api === 'ChangeZone' && x.ab.params.Destination === 'Battlefield' && !x.ab.params.ChangeType);
       return back ? 'help' : 'hurt';
     }
@@ -94,7 +84,6 @@ const amountOf = (g: G, src: GameObject | undefined, svars: Record<string, strin
   try { const ctx = ctxForSource(g, src, svars); ctx.x = x; return evalNum(ctx, expr); } catch { return undefined; }
 };
 
-/** How good it is to aim `ab` at `t`. Negative: better not. `num` is the damage or -X/-X the ability deals, when known. */
 function hurtScore(v: View, ab: ScriptAbility, t: TargetRef, num: number | undefined, prefs: Map<PlayerId, number>): number {
   const { g, me } = v;
   const p = whoseTarget(g, t);
@@ -129,8 +118,7 @@ function helpScore(v: View, ab: ScriptAbility, t: TargetRef): number {
   if (!o) return 0;
   if (o.zone !== 'battlefield') return cardWorth(g, o.id) * mine;
   if (ab.api === 'Untap') return (o.tapped ? 3 + worth(g, o) : 0.1) * mine;
-  if (ab.api === 'Effect') return canAttackNow(g, p, o) ? pw(g, o) * mine : 0; // unblockable: whoever hits hardest right now
-  // upgrades go on something that will use them: big, hard to block, and already able to attack
+  if (ab.api === 'Effect') return canAttackNow(g, p, o) ? pw(g, o) * mine : 0;
   const sick = o.ctrlTs > (g.s.turnStartTs[o.controller] ?? 0) && !kw(g, o, 'Haste');
   const evasive = EVASION.some((k) => kw(g, o, k)) ? 2 : 0;
   return (worth(g, o) + evasive - (sick ? 1.5 : 0) + (o.commanderKey ? 1 : 0)) * mine;
@@ -148,14 +136,13 @@ function chooseTargets(v: View, d: D<'chooseTargets'>, aux: TargetAux | undefine
     if (!aim) return null;
     const score = (t: TargetRef) => (aim === 'hurt' ? hurtScore(v, need.ab, t, need.num, prefs) : aim === 'help' ? helpScore(v, need.ab, t) : worthOfTarget(g, t));
     const ranked = sp.legal.map((t) => ({ t, s: score(t) })).sort((a, b) => b.s - a.s);
-    // a target that costs extra, or shares the damage, is only worth it once
     const single = need.ab.params.DivideEvenly || aux.svars.IncreaseCost;
     const most = single ? Math.max(sp.min, Math.min(1, sp.max)) : sp.max;
     let good = ranked.filter((x) => x.s > 0).slice(0, most);
     if (need.ab.params.DividedAsYouChoose && need.num !== undefined) good = good.slice(0, Math.max(sp.min, 1, Math.min(good.length, Math.floor(need.num / 2))));
     if (good.length < sp.min) {
       if (d.cancellable) return { kind: 'cancel' };
-      good = ranked.slice(0, sp.min); // forced: the least bad ones
+      good = ranked.slice(0, sp.min);
     }
     targets[sp.id] = good.map((x) => x.t);
   }
@@ -163,7 +150,6 @@ function chooseTargets(v: View, d: D<'chooseTargets'>, aux: TargetAux | undefine
 }
 
 // ------------------------------------------------------------------------------------------------ spending mana
-/** Mana I could make right now (one tap per permanent). */
 function manaAvailable(g: G, me: PlayerId): number {
   const best = new Map<string, number>();
   for (const s of manaSources(g, me)) {
@@ -174,14 +160,12 @@ function manaAvailable(g: G, me: PlayerId): number {
   }
   return [...best.values()].reduce((a, b) => a + b, 0) + Object.values(g.player(me).mana).reduce((a: number, b) => a + (typeof b === 'number' ? b : 0), 0);
 }
-/** Mana value of a printed cost such as "{2}{G} (incl. {2} tax)" (tax is already in the first part). X counts as 0. */
 export function costSize(text: string): number {
   let n = 0;
   for (const m of text.replace(/\(incl\..*?\)/, '').matchAll(/\{([^}]+)\}/g)) { const s = m[1]; if (/^\d+$/.test(s)) n += +s; else if (s !== 'X' && s !== 'T' && s !== 'Q') n += 1; }
   return n;
 }
 
-/** A symmetrical or one-sided effect on "all ..." permanents: what the opponents lose against what I lose. */
 function sweepScore(v: View, ab: ScriptAbility, src: GameObject, svars: Record<string, string>, x: number): number {
   const { g, me } = v;
   const p = ab.params;
@@ -194,12 +178,10 @@ function sweepScore(v: View, ab: ScriptAbility, src: GameObject, svars: Record<s
     return num === undefined || num >= tough(g, o);
   };
   const theirs = foes(g, me).map((q) => boardWorth(g, q, hit));
-  // at a full table each opponent's loss is only partly my gain
   const gain = theirs.reduce((a, b) => a + b, 0) * (theirs.length > 1 ? 1.4 / theirs.length : 1);
   return (gain - boardWorth(g, me, hit)) * (ab.api === 'ChangeZoneAll' && p.Destination === 'Hand' ? 0.5 : 1);
 }
 
-/** What an ability and everything chained to it would do for me. `blocked`: it has nothing worth doing now, so hold it (never for an optional extra). */
 function effectValue(v: View, o: GameObject, svars: Record<string, string>, root: ScriptAbility, optional: boolean, x: number): { val: number; known: boolean; blocked: boolean } {
   const { g, me, pol } = v;
   const prefs = targetPreference(g, pol, me);
@@ -217,7 +199,6 @@ function effectValue(v: View, o: GameObject, svars: Record<string, string>, root
       try { legal = legalTargetsFor(ctx, ab); } catch { continue; }
       const num = amountOf(g, o, svars, p.NumDmg ?? p.NumDef ?? p.LifeAmount, x);
       const best = Math.max(0, ...legal.map((t) => (aim === 'hurt' ? hurtScore(v, ab, t, num, prefs) : aim === 'help' ? helpScore(v, ab, t) * (ab.api === 'Pump' ? 0.15 : ab.api === 'Effect' ? 0.4 : 0.6) : worthOfTarget(g, t))));
-      // a removal spell waits for something worth removing
       if (!optional && aim === 'hurt' && best < 3.5 && p.TargetMin !== '0') blocked = true;
       if (!optional && best <= 0 && p.TargetMin !== '0') blocked = true;
       val += Math.min(best, 30);
@@ -247,7 +228,6 @@ function effectValue(v: View, o: GameObject, svars: Record<string, string>, root
   return { val, known, blocked };
 }
 
-/** What casting this card now would do for me; 0 or less means hold it. */
 function castValue(v: View, o: GameObject, x: number): number {
   const { g, me } = v;
   const c = chars(g, o);
@@ -259,7 +239,6 @@ function castValue(v: View, o: GameObject, x: number): number {
   if (permanent) {
     known = true;
     val += worth(g, o) + (c.types.includes('creature') ? 1 : 0);
-    // mana early is worth more than anything else
     if (c.abilities.some((a) => a.kind === 'AB' && a.api === 'Mana')) val += Math.max(0, 7 - myLands) * 1.2;
     for (const t of c.triggers) if (t.api === 'ChangesZone' && t.params.Destination === 'Battlefield' && /Self/.test(t.params.ValidCard ?? '')) { const ab = svarAbility(svars, t.params.Execute ?? ''); if (ab) roots.push({ ab, optional: true }); }
     if (c.subtypes.includes('Equipment') && !g.battlefieldOf(me).some((q) => isCreature(g, q))) val -= 3;
@@ -272,7 +251,6 @@ function castValue(v: View, o: GameObject, x: number): number {
   return known ? val : 2.5 + c.cmc;
 }
 
-/** The set of spells that uses this turn's mana best; returns the one to cast first. */
 function bestPlay(cands: { a: Action; cost: number; val: number; ramp: boolean }[], mana: number): Action | null {
   const list = cands.filter((x) => x.val > 0 && x.cost <= mana).sort((x, y) => y.val - x.val).slice(0, 12);
   if (!list.length) return null;
@@ -282,14 +260,12 @@ function bestPlay(cands: { a: Action; cost: number; val: number; ramp: boolean }
     for (let k = i; k < list.length; k++) if (list[k].cost <= left) walk(k + 1, left - list[k].cost, score + list[k].val + list[k].cost * 0.5, [...take, k]);
   };
   walk(0, mana, 0, []);
-  // mana first (it may pay for more), then the biggest play while its colours are still free
   return best.map((k) => list[k]).sort((x, y) => Number(y.ramp) - Number(x.ramp) || y.cost - x.cost)[0]?.a ?? null;
 }
 
 function attackingMe(g: G, me: PlayerId): boolean { return !!g.s.combat?.attackers.some((a) => a.defender === me); }
 const counterTarget = (o: GameObject, g: G) => chars(g, o).abilities.some((a) => a.kind === 'SP' && a.api === 'Counter');
 
-/** Which action to take, or null to pass. `ok` filters out what was already tried at this point. */
 export function hardAction(v: View, d: D<'priority'>, ok: (a: Action) => boolean): Action | null {
   const { g, me } = v;
   const s = g.s;
@@ -321,13 +297,13 @@ export function hardAction(v: View, d: D<'priority'>, ok: (a: Action) => boolean
     const x = /\{X\}/.test(a.costText) ? Math.max(0, mana - cost) : 0;
     if (/\{X\}/.test(a.costText) && x < 2) continue;
     const removal = c.abilities.some((ab) => ab.kind === 'SP' && ab.params.ValidTgts !== undefined && aimOf(ab, c.svars) === 'hurt');
-    if (inst && mine && !(removal && s.step === 'main1')) continue; // everything else waits for the end of the turn before mine
+    if (inst && mine && !(removal && s.step === 'main1')) continue;
     if (inst && !mine) {
       const now = attackingMe(g, me) && removal && (s.step === 'declareAttackers' || s.step === 'declareBlockers');
       if (!now && s.step !== 'end') continue;
     }
     let val = castValue(v, o, x);
-    if (a.alt && a.alt !== 'commander' && a.alt !== 'prepared') val -= 0.5; // the printed way unless the other one is what we can afford
+    if (a.alt && a.alt !== 'commander' && a.alt !== 'prepared') val -= 0.5;
     const ramp = c.abilities.some((ab) => ab.api === 'Mana' && ab.kind === 'AB');
     const prev = perCard.get(a.card);
     if (prev !== undefined) { const p = cands[prev]; if (val - cost * 0.3 > p.val - p.cost * 0.3) cands[prev] = { a, cost: cost + x, val, ramp }; continue; }
@@ -335,7 +311,6 @@ export function hardAction(v: View, d: D<'priority'>, ok: (a: Action) => boolean
     cands.push({ a, cost: cost + x, val, ramp });
   }
   if (land.length) {
-    // keep the colours my hand needs; a tapped land is best on a turn that does not need the mana
     const need = new Set(g.s.lists[me].hand.concat(g.s.lists[me].command ?? []).flatMap((id) => (g.obj(id) ? chars(g, g.obj(id)!).colors : [])));
     const have = new Set(manaSources(g, me).flatMap((x) => x.options.flat()));
     const landScore = (a: Action) => {
@@ -361,13 +336,12 @@ export function hardAction(v: View, d: D<'priority'>, ok: (a: Action) => boolean
     const cost = costSize(a.costText);
     const life = +(/pay (\d+) life/i.exec(a.costText)?.[1] ?? 0);
     if (/discard/i.test(a.costText) || (life > 1 && lifeOf(g, me) < FORMATS[g.s.format].startingLife / 2) || (life && lifeOf(g, me) <= 5)) return -1;
-    // giving up the permanent itself (Wayfarer's Bauble, fetchlands) is a price like any other; giving up something else is not for bots
+    // Wayfarer's Bauble
     const self = /Sac<1\/CARDNAME/.test(ab.params.Cost ?? '');
     if (/sacrifice/i.test(a.costText) && !self) return -1;
     if (land && self && cost === 0) return 9; // fetchlands
     if (!mine && s.step !== 'end') return -1;
     if (ab.api === 'Attach') {
-      // equipment already on a creature stays there; moving it around every turn wastes the mana
       if (s.step !== 'main1' || (o.attachedTo && s.objects[o.attachedTo]?.controller === me)) return -1;
       return 5;
     }
@@ -382,7 +356,6 @@ export function hardAction(v: View, d: D<'priority'>, ok: (a: Action) => boolean
 }
 
 // ------------------------------------------------------------------------------------------------ combat
-/** Damage that gets through when `att` all attack a player with these blockers, each blocker stopping the most it can. */
 function throughDamage(g: G, att: GameObject[], blockers: GameObject[]): number {
   const free = new Set(blockers);
   let total = 0;
@@ -398,7 +371,6 @@ function throughDamage(g: G, att: GameObject[], blockers: GameObject[]): number 
 }
 const creaturesOf = (g: G, p: PlayerId) => g.battlefieldOf(p).filter((o) => isCreature(g, o) && !o.phasedOut);
 const cmdrLimit = (g: G) => FORMATS[g.s.format].commanderDamageLethal || Infinity;
-/** Life `p` can still lose to `o`: ordinary life, or what is left of the commander damage limit. */
 const roomFor = (g: G, p: PlayerId, o: GameObject) => Math.min(lifeOf(g, p), o.commanderKey ? cmdrLimit(g) - (g.player(p).cmdrDamage[o.commanderKey] ?? 0) : Infinity);
 
 export function hardAttacks(v: View, d: D<'declareAttackers'>): { attacker: ObjectId; target: TargetRef }[] {
@@ -409,7 +381,6 @@ export function hardAttacks(v: View, d: D<'declareAttackers'>): { attacker: Obje
   const at = (a: (typeof cand)[number]['a'], p: PlayerId) => a.canAttack.find((t) => t.kind === 'player' && t.id === p);
   const blockersOf = new Map(opps.map((p) => [p, creaturesOf(g, p).filter((o) => !o.tapped)]));
   const out: { attacker: ObjectId; target: TargetRef }[] = [];
-  // 1) can somebody be finished now, whatever they block with?
   for (const p of [...opps].sort((x, y) => lifeOf(g, x) - lifeOf(g, y))) {
     const can = cand.filter((c) => at(c.a, p));
     const wall = blockersOf.get(p)!;
@@ -419,7 +390,6 @@ export function hardAttacks(v: View, d: D<'declareAttackers'>): { attacker: Obje
       return [...can.map((c) => ({ attacker: c.a.id, target: at(c.a, p)! })), ...rest.map((c) => ({ attacker: c.a.id, target: c.a.canAttack[0] }))];
     }
   }
-  // 2) otherwise attack where it pays
   const plan: { c: (typeof cand)[number]; target: TargetRef; gain: number }[] = [];
   const spare = new Map(opps.map((p) => [p, blockersOf.get(p)!.length]));
   for (const c of [...cand].sort((x, y) => worth(g, y.o) - worth(g, x.o))) {
@@ -428,7 +398,6 @@ export function hardAttacks(v: View, d: D<'declareAttackers'>): { attacker: Obje
       const wall = blockersOf.get(p)!.filter((b) => canBlock(g, b, c.o));
       const walkers = c.a.canAttack.filter((t) => t.kind === 'object' && whoseTarget(g, t) === p);
       const tgts = [at(c.a, p), ...walkers].filter((t): t is TargetRef => !!t);
-      // what the defender's best block does to me
       let block = 0;
       for (const b of wall) {
         const dies = !survives(g, c.o, b), takes = !survives(g, b, c.o);
@@ -449,7 +418,6 @@ export function hardAttacks(v: View, d: D<'declareAttackers'>): { attacker: Obje
     if (best && (best.gain > 0 || c.a.mustAttack)) plan.push({ c, target: best.target, gain: best.gain });
     else if (c.a.mustAttack && c.a.canAttack[0]) plan.push({ c, target: c.a.canAttack[0], gain: 0 });
   }
-  // 3) keep home exactly the blockers needed to live through the next round
   const home = creaturesOf(g, me).filter((o) => !plan.some((x) => x.c.o === o && !kw(g, o, 'Vigilance')) && !o.tapped);
   const danger = (def: GameObject[]) => {
     const each = opps.map((p) => throughDamage(g, creaturesOf(g, p).filter((o) => !kw(g, o, 'Defender')), def)).sort((x, y) => y - x);
@@ -460,7 +428,7 @@ export function hardAttacks(v: View, d: D<'declareAttackers'>): { attacker: Obje
   while (order.length && lifeOf(g, me) - danger(home) < floor) {
     const stay = order.shift()!;
     const less = danger([...home, stay.c.o]) < danger(home);
-    if (!less) continue; // it would not stop anything anyway
+    if (!less) continue;
     plan.splice(plan.indexOf(stay), 1);
     home.push(stay.c.o);
   }
@@ -481,12 +449,10 @@ export function hardBlocks(v: View, d: D<'declareBlockers'>): { blocker: ObjectI
   const incoming = () => [...open].filter(atMe).reduce((x, a) => x + dmgOf(g, a), 0);
   const put = (a: GameObject, bs: GameObject[]) => { for (const b of bs) { used.add(b.id); blocks.push({ blocker: b.id, attacker: a.id }); } open.delete(a); };
   const poisoned = (a: GameObject) => (kw(g, a, 'Infect') && g.player(me).poison + dmgOf(g, a) >= 10) || dmgOf(g, a) >= roomFor(g, me, a);
-  /** What a block by `bs` is worth: what dies on each side, plus the damage it stops (dearer the lower my life). */
   const score = (a: GameObject, bs: GameObject[]): number => {
     const first = kw(g, a, 'First Strike') || kw(g, a, 'Double Strike');
     const total = bs.reduce((x, b) => x + pw(g, b), 0);
     const dead = !kw(g, a, 'Indestructible') && (total >= tough(g, a) || bs.some((b) => kills(g, b, a)));
-    // the attacker spreads its damage: it kills my best blockers first
     let dmg = pw(g, a), lost = 0;
     for (const b of [...bs].sort((x, y) => worth(g, y) - worth(g, x))) {
       const need = kw(g, a, 'Deathtouch') ? 1 : tough(g, b);
@@ -497,7 +463,6 @@ export function hardBlocks(v: View, d: D<'declareBlockers'>): { blocker: ObjectI
     const price = life <= 10 ? 0.8 : life <= 20 ? 0.45 : 0.2;
     return (dead ? worth(g, a) : 0) - lost + stopped * price + (atMe(a) ? 0 : 2);
   };
-  // good blocks first, best one at a time
   for (;;) {
     let best: { a: GameObject; bs: GameObject[]; s: number } | null = null;
     for (const a of open) {
@@ -512,7 +477,6 @@ export function hardBlocks(v: View, d: D<'declareBlockers'>): { blocker: ObjectI
     if (!best) break;
     put(best.a, best.bs);
   }
-  // still dying? throw the cheapest creatures in front of whatever hurts most
   for (const a of [...open].filter(atMe).sort((x, y) => Number(poisoned(y)) - Number(poisoned(x)) || dmgOf(g, y) - dmgOf(g, x))) {
     if (incoming() < life && !poisoned(a)) continue;
     const need = Math.max(1, d.minBlockers?.[a.id] ?? 1);
@@ -538,10 +502,8 @@ function chooseCards(v: View, d: D<'chooseCards'>): DecisionResponse | null {
   const mine = objs.every((o) => (o!.zone === 'battlefield' ? o!.controller : o!.owner) === me);
   const theirs = objs.every((o) => !friendly(g, me, o!.zone === 'battlefield' ? o!.controller : o!.owner));
   const take = (n: number, by: (id: ObjectId) => number) => ({ kind: 'cards' as const, cards: [...d.from].sort((a, b) => by(b) - by(a)).slice(0, n) });
-  // taking or getting rid of an opponent's cards: as many as allowed, best first
   if (theirs && /discard|exile|sacrifice|destroy|gain control|onto the battlefield/i.test(d.prompt)) return take(d.max, (id) => cardWorth(g, id));
   if (mine && objs.every((o) => o!.zone === 'hand') && /discard|bottom/i.test(d.prompt)) {
-    // throw away spare lands once there are plenty, else what I am furthest from casting
     const lands = landsOf(g, me);
     const inHand = objs.filter((o) => chars(g, o!).types.includes('land')).length;
     const keep = (id: ObjectId) => { const c = chars(g, g.s.objects[id]); return c.types.includes('land') ? (lands + inHand > 7 ? 0 : lands < 5 ? 9 : 4) : 3 + Math.min(c.cmc, 6) * 0.7 - Math.max(0, c.cmc - lands - 2) * 2; };
@@ -551,7 +513,6 @@ function chooseCards(v: View, d: D<'chooseCards'>): DecisionResponse | null {
   return null;
 }
 
-/** Points for one mode of a "choose one" card, read from its text. */
 function modeScore(v: View, text: string): number {
   const { g, me } = v;
   const bodies = foes(g, me).some((p) => creaturesOf(g, p).some((o) => worth(g, o) >= 5));
@@ -595,7 +556,6 @@ export function hardDecide(v: View, d: Decision, aux: unknown): DecisionResponse
       if (d.purpose === 'mode' && ok.length > 1 && !/vote/i.test(d.prompt)) {
         const ranked = ok.map((o) => ({ id: o.id, s: modeScore(v, `${o.label} ${o.hint ?? ''}`) })).sort((a, b) => b.s - a.s);
         const n = Math.max(d.min, Math.min(d.max, ranked.filter((x) => x.s >= 1).length));
-        // modes are listed in printed order
         const pick = new Set(ranked.slice(0, n).map((x) => x.id));
         return { kind: 'options', ids: ok.filter((o) => pick.has(o.id)).map((o) => o.id) };
       }
@@ -614,7 +574,6 @@ export function hardDecide(v: View, d: Decision, aux: unknown): DecisionResponse
       const c = chars(g, o);
       if (o.zone === 'battlefield') return { kind: 'number', value: Math.max(d.min, Math.min(d.max, manaAvailable(g, me))) };
       if (!parseManaCost(c.manaCost).slots.some((s) => s.t === 'x') && !/\{X\}/.test(c.manaCost ?? '')) {
-        // X is paid with life, cards or creatures: enough to clear the biggest threats, never dangerously much
         const big = Math.max(0, ...foes(g, me).flatMap((p) => creaturesOf(g, p).map((x) => tough(g, x))));
         return { kind: 'number', value: Math.max(d.min, Math.min(d.max, /life/i.test(c.text) ? Math.min(big, Math.floor(lifeOf(g, me) / 3)) : 1)) };
       }

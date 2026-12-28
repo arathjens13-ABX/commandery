@@ -8,7 +8,7 @@ registerEffect('Cleanup', {
     const p = ab.params;
     if (p.ClearRemembered === 'True') { ctx.remembered.length = 0; delete ctx.scratch.rememberedNumber; if (ctx.source && asksForMemory(ctx.g, ctx.source)) ctx.source.remembered = []; }
     if (p.ClearImprinted === 'True') ctx.imprinted.length = 0;
-    // "forget" one object only (Hint of Insanity, Arboria): in place, so a RepeatEach loop's caller sees it
+    // Hint of Insanity, Arboria
     if (p.ForgetDefined) {
       const gone = new Set(rememberRefs(ctx, p.ForgetDefined));
       for (let i = ctx.remembered.length - 1; i >= 0; i--) if (gone.has(ctx.remembered[i])) ctx.remembered.splice(i, 1);
@@ -25,5 +25,5 @@ registerEffect('Cleanup', {
     }
   },
 });
-registerEffect('TargetOnly', { handledParams: ['ValidTgts', 'Choices'], *resolve() { /* targets were chosen; nothing happens */ } });
+registerEffect('TargetOnly', { handledParams: ['ValidTgts', 'Choices'], *resolve() {} });
 registerEffect('Dummy', { handledParams: [], *resolve() { /* no-op */ } });

@@ -1,6 +1,3 @@
-// The tools every action style is made of: a clock that can run faster or be skipped, things that move, and the sparks,
-// numbers and rings around them. Everything is drawn on one layer over the table and never holds up the game.
-
 export const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 export interface Pt { x: number; y: number }
 export interface Box extends Pt { w: number; h: number }
@@ -8,11 +5,9 @@ export const mid = (r: Box): Pt => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 });
 
 export const EASE = { out: 'cubic-bezier(.2,.8,.2,1)', in: 'cubic-bezier(.6,0,.9,.4)', io: 'cubic-bezier(.5,0,.2,1)', back: 'cubic-bezier(.3,1.5,.5,1)', lin: 'linear' };
 
-/** One run of a scene. Its clock can be sped up, and skipping it ends everything on it at once. */
 export class Show {
   rate = 1;
   over = false;
-  /** Down to a crawl for the instant of a big hit (see `freeze`). */
   private slow = 1;
   private anims = new Set<Animation>();
   private waits = new Set<() => void>();
@@ -26,7 +21,6 @@ export class Show {
       this.waits.add(end);
     });
   }
-  /** Plays keyframes; resolves when they are done, or right away once the scene is skipped. */
   play(el: Element, frames: Keyframe[], ms: number, opts: KeyframeAnimationOptions = {}): Promise<void> {
     if (this.over) return Promise.resolve();
     const a = el.animate(frames, { duration: ms, easing: EASE.out, ...opts });
@@ -40,13 +34,11 @@ export class Show {
     for (const a of [...this.anims]) a.finish();
     for (const w of [...this.waits]) w();
   }
-  /** How fast things on this clock move right now. */
   get pace(): number { return this.rate * this.slow; }
   speed(rate: number): void {
     this.rate = rate;
     for (const a of this.anims) a.playbackRate = this.pace;
   }
-  /** The blow lands and time holds for a moment: that is what makes it feel heavy. */
   async freeze(ms: number): Promise<void> {
     if (this.over) return;
     this.slow = 0.04;
@@ -65,7 +57,6 @@ export class Show {
     parent.appendChild(d);
     return d;
   }
-  /** Something short that removes itself. Not waited for by most scenes. */
   async flash(d: HTMLElement, frames: Keyframe[], ms: number, opts?: KeyframeAnimationOptions): Promise<void> {
     await this.play(d, frames, ms, opts);
     d.remove();
@@ -91,19 +82,16 @@ export class Show {
       { opacity: 1, transform: 'translateY(-10px)', offset: 0.78 }, { opacity: 0, transform: 'translateY(-26px)' },
     ], 1150);
   }
-  /** A short line under or over a card, such as "Exiled by Swords to Plowshares". */
+  /** Swords to Plowshares */
   tag(at: Pt, text: string, ms = 2200): void {
     const t = this.add('ax-why', at, text);
-    // kept inside the window: long names near the edge
     const half = t.offsetWidth / 2 + 8;
     t.style.left = `${Math.min(Math.max(at.x, half), innerWidth - half)}px`;
     void this.flash(t, [{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none', offset: 0.08 }, { opacity: 1, offset: 0.85 }, { opacity: 0 }], ms);
   }
 }
 
-/** `rx` and `ry` tip a card away from the player; `lift` is how far it hangs over the table, which moves its shadow. */
 interface Pose { x: number; y: number; s: number; rot: number; op: number; rx: number; ry: number; lift: number }
-/** Something with a place on the layer that moves from pose to pose. (x, y) is its middle. */
 export class Actor implements Pose {
   x = 0; y = 0; s = 1; rot = 0; op = 1; rx = 0; ry = 0; lift = 0;
   private readonly shade: HTMLElement;
@@ -130,7 +118,6 @@ export class Actor implements Pose {
   to(pose: Partial<Pose>, ms: number, easing: string = EASE.out, show = this.show): Promise<void> {
     return this.path([pose], [ms], easing, show);
   }
-  /** Through several poses without a stop in between; `ms` for each part. */
   path(poses: Partial<Pose>[], ms: number[], easing: string = EASE.out, show = this.show): Promise<void> {
     const card = [this.css()];
     const dark = [this.shadow()];

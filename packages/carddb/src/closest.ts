@@ -1,10 +1,8 @@
-// "What else does about the same?": the card that is closest to a given one, for ready-made decks of a format that lacks some of its cards.
 import type { ClientCard } from '@commandery/shared';
 
 const KINDS = ['land', 'creature', 'planeswalker', 'battle', 'instant', 'sorcery', 'artifact', 'enchantment'];
 const kindOf = (c: ClientCard) => KINDS.find((k) => c.types.includes(k)) ?? 'other';
 
-/** The words of the rules text, with the card's own name taken out, its keywords and creature types, and the kind of permanent it is. */
 function words(c: ClientCard): Set<string> {
   const out = new Set<string>();
   for (const f of c.faces) {
@@ -20,7 +18,6 @@ function words(c: ClientCard): Set<string> {
   return out;
 }
 
-/** Picks from `cards`. Always the same answer for the same cards, so the decks do not change from build to build. */
 export function closestCard(cards: readonly ClientCard[]): (card: ClientCard, ok: (c: ClientCard) => boolean) => ClientCard | undefined {
   const pool = cards.filter((c) => c.maxCopies === 1 && c.image).map((card) => ({ card, kind: kindOf(card), words: words(card) }));
   const seen = new Map<string, number>();

@@ -1,4 +1,4 @@
-// Ladder fairness: who is rated, repeated opponents, duels and pods apart; and the statistics of games between people.
+// Ladder fairness
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -18,7 +18,7 @@ const client = async (name: string, register = true) => { const c = await TestCl
 const create = (c: TestClient, o = {}) => c.req({ t: 'createTable', format: 'commander', maxPlayers: 2, bracket: null, rated: true, deck: fixtureDeck(), ...o });
 const ladder = async (c: TestClient, kind?: string) => (await c.req({ t: 'getLadder', format: 'commander', ...(kind ? { kind } : {}) })).rows as { name: string; rating: number; games: number; wins: number }[];
 
-/** The game just started: everyone but the first concedes. Returns the gameOver message. */
+/** The game just started */
 async function firstWins(cs: TestClient[], not?: string) {
   const { gameId } = await cs[0]!.waitFor((m) => m.t === 'gameStart' && m.gameId !== not);
   for (const c of cs.slice(1)) {
@@ -127,7 +127,7 @@ describe('repeated opponents', () => {
     record(d, 'casual', ['a', 'b'], false);
     expect(record(d, 'g1', ['a', 'b']).a!.counted).toBeUndefined();
     expect(record(d, 'g2', ['b', 'a']).a!.counted).toBeUndefined();
-    const pod = record(d, 'g3', ['a', 'b', 'c', 'd']); // only a against b is a repeat
+    const pod = record(d, 'g3', ['a', 'b', 'c', 'd']);
     expect(pod.a!.counted).toBeCloseTo((0.5 + 1 + 1) / 3);
     expect(pod.c!.counted).toBeUndefined();
   });

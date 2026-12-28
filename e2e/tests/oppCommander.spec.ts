@@ -1,4 +1,4 @@
-// Opponents' commanders: a real card in every seat, in every zone, at every size, that never pushes the board out of place.
+// Opponents' commanders
 import { expect, test, type Page } from './base';
 import { mockArt, watchErrors } from './helpers';
 
@@ -60,7 +60,7 @@ test('a wider column for whose turn it is does not change the size of the comman
   const normal = await size(0);
   expect(await size(1)).toBe(normal);
   const seats = await page.locator('.pos-opp').evaluateAll((e) => e.map((x) => (x as HTMLElement).offsetWidth));
-  expect(seats[0]!).toBeGreaterThan(seats[1]! + 50); // the setting is really on
+  expect(seats[0]!).toBeGreaterThan(seats[1]! + 50);
 });
 
 test('with card pictures off the name is written out', async ({ page }) => {

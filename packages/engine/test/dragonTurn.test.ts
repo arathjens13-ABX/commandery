@@ -1,4 +1,4 @@
-// AGR's Dragon turn (2026-12-27): Miirym, two Lathlisses, Sarkhan, Temur Ascendancy and Roaming Throne all watching the same Dragons enter.
+// Temur Ascendancy, Roaming Throne
 import { describe, expect, it } from 'vitest';
 import { chars } from '../src/characteristics.js';
 import { Play } from './play.js';
@@ -22,7 +22,6 @@ describe('a turn full of Dragons', () => {
     expect(treasures(p)).toBe(rolled[0] + rolled[1]);
 
     p.cast('Lathliss, Dragon Queen', { option: /^Yes$/ });
-    // the copy isn't legendary, so both stay; a token doesn't set the first one off
     expect(p.all('Lathliss, Dragon Queen')).toHaveLength(2);
     expect(p.all('Dragon Token')).toHaveLength(0);
     p.cast('Sarkhan, Soul Aflame');
@@ -33,13 +32,12 @@ describe('a turn full of Dragons', () => {
     expect(p.all('Ancient Gold Dragon')).toHaveLength(2);
     expect(p.all('Dragon Token')).toHaveLength(2);
     expect(times(p, at, /^Temur Ascendancy triggers/)).toBe(4);
-    // as a copy of Ancient Gold Dragon Sarkhan has no ability of his own to see the two 5/5s enter
+    // Ancient Gold Dragon
     expect(times(p, at, /^Sarkhan, Soul Aflame triggers/)).toBe(2);
     expect(p.size('Sarkhan, Soul Aflame')).toBe('7/10');
 
     at = p.log().length;
     p.cast('Roaming Throne', { option: /^(Yes|Dragon)$/ });
-    // it is a Dragon as it enters, and already doubles the triggers it causes
     expect(times(p, at, /^Lathliss, Dragon Queen triggers/)).toBe(4);
     expect(times(p, at, /^Miirym, Sentinel Wyrm triggers/)).toBe(2);
     expect(times(p, at, /^Temur Ascendancy triggers/)).toBe(7);
@@ -48,7 +46,6 @@ describe('a turn full of Dragons', () => {
     expect(isDragon(p, 'Roaming Throne')).toBe(true);
     expect(p.all('Dragon Token')).toHaveLength(6);
 
-    // the next turn: Sarkhan is himself again, and three Thrones make each Copper Dragon trigger four times
     p.toMyNextTurn();
     expect(p.size('Sarkhan, Soul Aflame')).toBe('2/4');
     at = p.log().length;
@@ -80,7 +77,6 @@ describe('a turn full of Dragons', () => {
   });
 
   it('with three Thrones, every Scourge of Valkas sees every Dragon four times', () => {
-    // the report of turn 25, resolved to the end
     const p = new Play({ mine: ['Miirym, Sentinel Wyrm', 'Lathliss, Dragon Queen', 'Roaming Throne', 'Roaming Throne', 'Roaming Throne', 'Temur Ascendancy', 'Sarkhan, Soul Aflame'],
       hand: ['Scourge of Valkas'], library: Array(60).fill('Opt') });
     for (const t of p.all('Roaming Throne')) t.chosen.type = 'Dragon';
@@ -96,8 +92,7 @@ describe('a turn full of Dragons', () => {
     expect(p.all('Dragon Token')).toHaveLength(4);
     expect(dragons).toBe(9);
     expect(times(p, at, /^Scourge of Valkas triggers/)).toBe(expected);
-    expect(times(p, at, / deals \d+ damage to P2/)).toBe(expected); // the Dragon that entered deals it
-    // an enchantment and a Human are not doubled
+    expect(times(p, at, / deals \d+ damage to P2/)).toBe(expected);
     expect(times(p, at, /^Temur Ascendancy triggers/)).toBe(dragons);
     expect(times(p, at, /^Sarkhan, Soul Aflame triggers/)).toBe(dragons);
   });
@@ -116,7 +111,6 @@ describe('a turn full of Dragons', () => {
     expect(ventures(new Play({ mine: ['Sefris of the Hidden Ways'], hand: ['Murder'] }).cast('Murder', { targets: ['Sefris of the Hidden Ways'] }))).toBe(0);
     expect(ventures(new Play({ mine: ['Sefris of the Hidden Ways', 'Grizzly Bears'], hand: ['Wrath of God'] }).cast('Wrath of God'))).toBe(0);
     expect(ventures(new Play({ mine: ['Sefris of the Hidden Ways', 'Grizzly Bears'], hand: ['Murder'] }).cast('Murder', { targets: ['Grizzly Bears'] }))).toBe(1);
-    // ordinary "dies" abilities still look back at a wipe
     const p = new Play({ mine: ['Blood Artist', 'Grizzly Bears'], hand: ['Wrath of God'] }).cast('Wrath of God', { targets: ['opp'] });
     expect(times(p, 0, /^Blood Artist triggers/)).toBe(2);
   });

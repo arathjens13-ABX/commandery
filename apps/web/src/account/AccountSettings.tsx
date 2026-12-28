@@ -1,4 +1,4 @@
-// The Account part of the Settings page: where things are saved, password, recovery code, deleting the account.
+// The Account part of the Settings page
 import { useState, type ReactNode } from 'react';
 import { Modal } from '../components/Modal';
 import { conn } from '../net/socket';
@@ -22,7 +22,6 @@ function AccountDialog({ title, action, danger, onClose, submit, children }: { t
           void run(submit);
         }}
       >
-        {/* tells password managers whose password this is */}
         <input type="text" name="username" autoComplete="username" value={name} readOnly hidden />
         {children}
         <FormError text={error} />

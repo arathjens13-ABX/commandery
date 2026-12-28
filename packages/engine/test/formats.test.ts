@@ -1,4 +1,4 @@
-// Brawl and Oathbreaker: the rules that differ from Commander (CR 903.12; oathbreakermtg.org/rules, rule numbers 906.x).
+// CR 903.12
 import { describe, it, expect } from 'vitest';
 import { DEFAULT_STOPS, type FormatId, type ZoneName } from '@commandery/shared';
 import { createGame, type GameImpl } from '../src/game.js';
@@ -63,7 +63,7 @@ describe('oathbreaker', () => {
     expect(offered()).toEqual([CHANDRA]);
     expect(shown(BOLT)).toMatchObject({ cost: '{R}', castWait: 'oathbreaker', tax: 0 });
     castSpell(g, CHANDRA);
-    expect(offered()).not.toContain(BOLT); // still on the stack
+    expect(offered()).not.toContain(BOLT);
     resolveStack(g);
     mana();
     expect(shown(BOLT).castWait).toBeUndefined();
@@ -77,7 +77,7 @@ describe('oathbreaker', () => {
       expect(shown(BOLT)).toMatchObject({ timesCastFromCommandZone: n, tax: 2 * n, cost });
       mana();
     }
-    expect(shown(CHANDRA).tax).toBe(2); // each has its own tax
+    expect(shown(CHANDRA).tax).toBe(2);
   });
 
   it('the signature spell waits again when the Oathbreaker is gone or someone else has it', () => {
@@ -140,12 +140,10 @@ describe('oathbreaker', () => {
     expect(isCommander(findObj(g, me, CHANDRA, 'battlefield')!)).toBe(true);
     expect(isCommander(findObj(g, me, BOLT, 'command')!)).toBe(false);
     expect(g.view(me).objects[findObj(g, me, BOLT, 'command')!]!.isCommander).toBe(false);
-    // the deck list a player sees leaves both out
     expect(g.view(me).players.find((p) => p.id === me)!.deckList!.map((c) => c.name)).toEqual(['Mountain']);
   });
 
   it('906.4b: two Oathbreakers have a signature spell each, and only the one on the battlefield allows its own', () => {
-    // listed the other way round: only Rowan can have the red spell
     const { g, me, mana, offered, shown } = game('oathbreaker', ['Will Kenrith', 'Rowan Kenrith', BOLT, 'Opt']);
     expect(objs(g, 'command', me)).toHaveLength(4);
     expect(shown(BOLT).signatureOf).toBe(shown('Rowan Kenrith').key);

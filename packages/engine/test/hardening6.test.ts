@@ -1,4 +1,4 @@
-// Hardening pass batch 6: damage replacement (Torbran), Vorinclex, werewolves, Tom Bombadil, Earthbend, "return it transformed".
+// Torbran, Thane of Red Fell, Tom Bombadil
 import { describe, it, expect } from 'vitest';
 import type { PlayerId, ObjectId } from '@commandery/shared';
 import type { GameImpl } from '../src/game.js';
@@ -39,7 +39,6 @@ const pickOpt = (want: RegExp): Answer => (d) => {
   const o = d.options.find((x) => want.test(x.label));
   return o ? { kind: 'options', ids: [o.id] } : undefined;
 };
-/** Play on (bots answer everything, no attacks unless `attack`) until `stop` says so. */
 function playUntil(game: GameImpl, stop: (gm: GameImpl) => boolean, attack?: (gm: GameImpl, pid: PlayerId) => { attacker: ObjectId; target: { kind: 'player'; id: string } }[], answer?: Answer) {
   drive(game, (p, gm) => {
     if (p.decision.kind === 'priority' && stop(gm)) return 'stop';
@@ -88,14 +87,14 @@ describe("AGR's bug list", () => {
   it('werewolves transform only after a turn with no spells, and back only after a player casts two', () => {
     const { game, me } = setup(['Gatstaf Shepherd'], []);
     const wolf = find(game, 'Gatstaf Shepherd');
-    myMain(game, me, 2); // nobody casts spells: it transforms at the next upkeep and stays transformed
+    myMain(game, me, 2);
     expect(game.g.nameOf(game.g.mustObj(wolf))).toBe('Gatstaf Howler');
     expect(game.g.s.log.filter((l) => /transforms/.test(l.text)).length).toBe(1);
   });
   it('Tom Bombadil triggers when the final chapter of a Saga resolves', () => {
     const { game, me } = setup(['Tom Bombadil', 'Plains', 'Plains', 'Plains'], ['History of Benalia'], [], ['The Eldest Reborn']);
     const lib = game.g.s.lists[me].library;
-    lib.unshift(lib.pop()!); // The Eldest Reborn to the bottom, so it isn't drawn first
+    lib.unshift(lib.pop()!); // The Eldest Reborn
     castName(game, 'History of Benalia');
     myMain(game, me, 4);
     expect(game.g.manualReasons.length).toBe(0);

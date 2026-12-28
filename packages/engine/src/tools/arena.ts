@@ -1,6 +1,4 @@
-// Bot arena: how often does each difficulty level win? `npm run arena -w @commandery/engine -- hard,normal,normal,normal 200 [seed]`; FORMAT=duel-commander, brawl (two levels) or oathbreaker for another format
-// Plays precon games between the given levels, one per seat. The same decks are played once per seat rotation, so every
-// level gets every deck and every seat equally often. Splits the games over worker threads (ARENA_JOBS, default: all cores).
+// Bot arena
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { availableParallelism } from 'node:os';
 import type { PlayerId } from '@commandery/shared';
@@ -49,7 +47,6 @@ function run(job: Job): Tally {
       const won = game.result()?.winner;
       if (won) add(out.wins, level[won], 1);
       if (!game.isOver()) out.capped++;
-      // who leads at the end counts games that hit the turn cap too (the survivor with the most life)
       const lead = won ?? game.g.s.players.filter((x) => x.status === 'playing').sort((a, b) => b.life - a.life)[0]?.id;
       if (lead) add(out.ahead, level[lead], 1);
     } catch (e) { out.errors.push(`game ${i}: ${e instanceof Error ? (e.stack ?? e.message).split('\n').slice(0, 3).join(' | ') : String(e)}`); }
@@ -68,7 +65,6 @@ else {
   const jobs = Math.min(games, parseInt(process.env.ARENA_JOBS ?? '', 10) || availableParallelism());
   const t0 = Date.now();
   const parts = await Promise.all(Array.from({ length: jobs }, (_, k) => new Promise<Tally>((ok, no) => {
-    // tsx does not reach worker threads by itself
     const w = new Worker(`import('tsx/esm/api').then((t) => { t.register(); return import(${JSON.stringify(import.meta.url)}); })`, { eval: true, workerData: { levels, from: k, to: games, seed, step: jobs } satisfies Job });
     w.once('message', ok); w.once('error', no);
   })));

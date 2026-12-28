@@ -1,4 +1,4 @@
-// Call the Spirit Dragons did nothing at all: its "for each color" was never read (AGR, 2026-12-26).
+// Call the Spirit Dragons
 import { describe, it, expect } from 'vitest';
 import { Play } from './play.js';
 const DRAGONS = ['Yosei, the Morning Star', 'Keiga, the Tide Star', 'Kokusho, the Evening Star', 'Ryusei, the Falling Star', 'Jugan, the Rising Star'];

@@ -1,4 +1,4 @@
-// Cockatrice-style manual tools: context-menu builders, toolbar, token picker, zone viewer.
+// Cockatrice-style manual tools
 import { useMemo, useState } from 'react';
 import { FORMATS, type CardView, type GameView, type ManualOp, type ObjectId, type PlayerId, type ZoneName } from '@commandery/shared';
 import { askNumber, askText, type MenuItem } from '../components/Dialogs';
@@ -18,7 +18,6 @@ export interface ManualCtx {
   you: PlayerId | null;
   allowed: boolean;
   why: string;
-  /** Per-tool availability (rated games allow only a few tools outside manual resolution). */
   can(op: ManualOp['op']): { ok: boolean; why?: string };
   op(op: ManualOp): void;
   startAttach(card: ObjectId): void;
@@ -26,7 +25,6 @@ export interface ManualCtx {
 
 export { MANUAL_WHY };
 
-/** Which manual op a menu item performs, from its label. */
 function opOfLabel(label: string): ManualOp['op'] | null {
   if (/^(Move to|Exile|Library|Battlefield|Command zone)/.test(label)) return 'move';
   if (/^(Tap|Untap)$/.test(label)) return 'tap';
@@ -41,7 +39,6 @@ function opOfLabel(label: string): ManualOp['op'] | null {
   return null;
 }
 
-/** Disable (with the reason) the menu items whose tool is not allowed right now, so nothing is click-then-refuse. */
 export function gateItems(c: ManualCtx, items: MenuItem[]): MenuItem[] {
   return items.map((it) => {
     if (it.header || it.separator || !it.label || it.disabled) return it;
@@ -83,7 +80,6 @@ function objectMenuRaw(c: ManualCtx, o: CardView): MenuItem[] {
   }
   const tgt = { kind: 'object', id: o.id } as const;
   if (o.zone !== 'battlefield') {
-    // counters / transform / attach only make sense for permanents
     if (o.faceDown) items.push({ label: 'Turn face up', disabled: d, title: t, onClick: () => c.op({ op: 'turnFaceUp', card: o.id }) });
     items.push({
       label: 'Create copy token',
@@ -304,7 +300,6 @@ export function ZoneViewer({ pid, zone, onClose }: { pid: PlayerId; zone: 'grave
   const z = g.view.zones[pid];
   const p = g.view.players.find((x) => x.id === pid);
   const ids = zone === 'library' ? (z?.libraryTopKnown ? [z.libraryTopKnown] : []) : ((z?.[zone] ?? []) as ObjectId[]);
-  // a card you may play from here acts and gets out of the way; a card you may choose is marked; anything else opens large to read
   const pick = (id: ObjectId) => {
     const hl = g.hl[id];
     const o = g.view.objects[id];

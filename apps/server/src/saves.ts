@@ -1,11 +1,7 @@
-// Decks and settings saved to an account. The browser keeps its own copy and works without us; this is the shared copy its
-// devices meet at. Every item carries the time of its last edit and the newest edit wins, item by item.
 import { SAVE_ITEM_MAX, SAVE_KEY_RE, type SaveItem } from '@commandery/shared';
 import type { Db, SaveRow } from './db.js';
 
-/** Per account. A deck is about 5 KB. */
 export const SAVE_LIMITS = { items: 1000, bytes: 4 * 1024 * 1024, deleted: 1000 };
-/** A device whose clock runs ahead must not win every later edit. */
 const MAX_AHEAD_MS = 60_000;
 const PAGE_ITEMS = 200;
 const PAGE_BYTES = 512 * 1024;
@@ -14,7 +10,6 @@ export interface SyncResult { rev: number; items: SaveItem[]; more: boolean; rej
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
-/** The change as it will be stored, or why it is refused. Only shape and size: the items go back to their owner alone, and a deck is fully checked when it is played. */
 function readChange(raw: unknown): { key: string; at: number; data: string | null } | string {
   if (!isObj(raw) || typeof raw.key !== 'string' || !SAVE_KEY_RE.test(raw.key)) return 'Unknown item.';
   if (typeof raw.at !== 'number' || !Number.isSafeInteger(raw.at) || raw.at < 0) return 'Bad edit time.';
@@ -29,7 +24,6 @@ function readChange(raw: unknown): { key: string; at: number; data: string | nul
 export function syncSaves(db: Db, userId: string, since: number, changes: unknown[], now = Date.now()): SyncResult {
   return db.tx(() => {
     const totals = db.saveTotals(userId);
-    // The client has seen more than we have: this database was restored from a backup.
     const reset = since > totals.rev;
     const from = reset ? 0 : since;
     const rejected: SyncResult['rejected'] = [];

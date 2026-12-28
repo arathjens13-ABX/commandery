@@ -1,4 +1,3 @@
-// Continuous-effect bookkeeping helpers (creation and expiry, including control-change reverts).
 import type { PlayerId, ObjectId } from '@commandery/shared';
 import type { G } from './core.js';
 import type { ContEffect, Mods } from './state.js';
@@ -15,13 +14,13 @@ export function durationFromForge(d: string | undefined): Duration {
     case 'UntilNextEndStep': return 'nextEndStep';
     case 'ThisTurnAndNextTurn': return 'nextTurnEnd';
     case 'UntilHostLeavesPlay': case 'WhileHostRemains': case 'AsLongAsInPlay': return 'whileSource';
-    // "for as long as you control CARDNAME" (Dungeon Geists, Icefall Regent, Dragonlord Silumgar-style effects): the source is on the battlefield under that player's control
+    // Dungeon Geists, Icefall Regent
     case 'AsLongAsControl': return 'whileControl';
     default: return 'eot';
   }
 }
 
-/** A duration and what ends it early: "for as long as this remains tapped" (Tawnos's Weaponry), "until it becomes unattached". */
+/** A duration and what ends it early: Tawnos's Weaponry */
 export function lasting(d: string | undefined): { duration: Duration; ends?: ContEffect['ends'] } {
   if (d?.trim() === 'UntilUntaps') return { duration: 'whileSource', ends: { untap: true } };
   if (d?.trim() === 'UntilUnattached') return { duration: 'whileSource', ends: { unattach: true } };
@@ -36,7 +35,6 @@ export function addEffect(g: G, e: { controller: PlayerId; source?: ObjectId; du
   return eff;
 }
 
-/** Remove effects matching `pred`; reverts control changes. */
 export function removeEffects(g: G, pred: (e: ContEffect) => boolean): void {
   const keep: ContEffect[] = [];
   let changed = false;

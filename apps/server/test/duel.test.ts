@@ -1,4 +1,4 @@
-// Duel Commander tables: two seats, their own ladder, decks checked against their own banlist, bots with Duel versions of the ready-made decks.
+// Duel Commander tables
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { ServerHandle } from '../src/server.js';
 import { TestClient, fixtureDeck, startServer } from './helpers.js';

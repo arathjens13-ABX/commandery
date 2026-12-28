@@ -1,4 +1,4 @@
-// A readable card sheet for touch devices: tap a card row to read its text, with the actions next to it.
+// A readable card sheet for touch devices
 import { createPortal } from 'react-dom';
 import { create } from 'zustand';
 import type { ReactNode } from 'react';
@@ -23,7 +23,6 @@ export function CardSheetHost() {
   if (!sheet) return null;
   const c = sheet.card;
   const text = c.faces.map((f) => `${f.name}${f.manaCost ? ' ' + f.manaCost : ''}\n${f.typeLine}\n${f.oracle}${f.power ? `\n${f.power}/${f.toughness}` : ''}`).join('\n\n');
-  // at the end of the page, so it also covers a window that opened it
   return createPortal(
     <Modal title={c.name} onClose={close}>
       <div className="card-sheet">

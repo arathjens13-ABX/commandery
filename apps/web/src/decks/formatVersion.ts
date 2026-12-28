@@ -1,4 +1,3 @@
-// "Make a Duel version" and "Make a Brawl version": a copy of a Commander deck for another format, with the cards that may not be played there exchanged.
 import { FORMATS, STAND_IN_NAMES, legalVersion, type CardSwap, type DeckList, type FormatId } from '@commandery/shared';
 import { cacheLookup, useCardCache } from '../cards/store';
 import { versionName } from '../lobby/deckChoice';
@@ -6,13 +5,12 @@ import { useToasts } from '../net/stores';
 import type { SavedDeck } from './deckOps';
 import { useDecks } from './deckStore';
 
-/** The formats a Commander deck can be copied to: the ones with 100 cards and a commander. */
 export const VERSION_FORMATS = ['duel-commander', 'brawl'] as const satisfies FormatId[];
 export const hasVersion = (format: FormatId): boolean => (VERSION_FORMATS as readonly FormatId[]).includes(format);
 
 const list = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
 
-/** "Sol Ring became Mind Stone, and 3 more cards changed." */
+/** Sol Ring, Mind Stone */
 export function swapText(swaps: CardSwap[], max = 3): string {
   if (!swaps.length) return 'No card had to change.';
   const shown = list(swaps.slice(0, max).map((s) => `${s.out} became ${s.in}`));
@@ -28,7 +26,6 @@ async function convert(deck: DeckList, format: DeckList['format']): Promise<Retu
   return legalVersion(deck, format, lookup);
 }
 
-/** The deck's copy for `format`, made now unless you have the same one already. Returns its id; says what changed, or why it cannot be. */
 export async function makeVersion(deck: SavedDeck, format: FormatId): Promise<string | null> {
   const { push } = useToasts.getState();
   try {
@@ -50,7 +47,6 @@ export async function makeVersion(deck: SavedDeck, format: FormatId): Promise<st
   }
 }
 
-/** Exchange the cards of this deck that are not legal in its own format. */
 export async function swapBanned(deck: SavedDeck): Promise<void> {
   const { push } = useToasts.getState();
   try {

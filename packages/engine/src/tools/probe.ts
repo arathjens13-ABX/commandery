@@ -1,12 +1,4 @@
-// Card probe: cast each card on a prepared board (plenty of mana, creatures / artifacts / enchantments on both sides,
-// cards in graveyards), resolve it with bot answers, then activate each of its non-mana abilities once.
-// Reports, per card: manual fallbacks, silent no-ops, rejected inputs and exceptions.
-//
-//   npx tsx src/tools/probe.ts                 # precon cards (all) + staples
-//   npx tsx src/tools/probe.ts "Sol Ring" "Cultivate"
-//   PROBE_DEEP=1   also attack with it, play a turn cycle (upkeep / end step / draw triggers) and then kill it
-//   PROBE_SHARD=0/3 one third of the list, to run several side by side
-//   PROBE_LIMIT=300 PROBE_JSON=/tmp/probe.json npx tsx src/tools/probe.ts
+// Card probe: Sol Ring
 import { writeFileSync } from 'node:fs';
 import type { PlayerId, CardDef, ObjectId } from '@commandery/shared';
 import { DEFAULT_STOPS } from '@commandery/shared';
@@ -52,7 +44,7 @@ export const STAPLES = [
 const db = loadDbSync();
 const precons = loadPrecons();
 const argNames = process.argv.slice(2);
-// PROBE_ALL=1: every card in the database (slower; use PROBE_JSON to read the results)
+// PROBE_ALL=1
 let names: string[];
 if (argNames.length) names = argNames;
 else if (process.env.PROBE_ALL) names = [...db.byName.values()].map((d) => d.name);
@@ -107,7 +99,6 @@ function refill(game: GameImpl, me: PlayerId) {
   game.refreshPending();
 }
 
-/** Answer decisions (bot for choices, pass for priority) until the stack and pending triggers are empty. */
 function settle(game: GameImpl, issues: string[], label: string): void {
   for (let i = 0; i < 400; i++) {
     const p = game.pending();
@@ -131,7 +122,6 @@ function settle(game: GameImpl, issues: string[], label: string): void {
   issues.push(`${label}: did not settle in 400 steps (${game.pending()?.decision.kind}: ${game.pending()?.decision.prompt})`);
 }
 
-/** Attack with the card (or a bear beside it), play round to my next main phase, then deal it lethal damage. */
 function deeper(game: GameImpl, me: PlayerId, onBf: ObjectId, issues: string[]): void {
   const g = game.g;
   let attacked = false;
@@ -194,7 +184,6 @@ function probe(name: string, alt = 0): Result {
       if (!r.ok) issues.push('cast rejected: ' + r.error);
       settle(game, issues, 'cast');
     }
-    // activated abilities of the permanent (non-mana), once each
     const onBf = g.s.battlefield.find((id) => g.s.objects[id].cardId === def.id && g.s.objects[id].controller === me) as ObjectId | undefined;
     if (onBf) {
       g.s.objects[onBf].ctrlTs = 0;
@@ -238,10 +227,8 @@ names = names.filter((_, i) => i % shards === shard);
 let done = 0;
 for (const n of names) {
   if (!db.byName.get(n.toLowerCase())) continue;
-  // the name goes out first, so a freeze can be traced to its card
   if (process.env.PROBE_TRACE) writeFileSync(process.env.PROBE_TRACE, n);
   results.push(probe(n));
-  // the other ways to cast it (adventure, omen, the second half, an alternative cost)
   if (process.env.PROBE_DEEP) for (let alt = 1; alt <= 2; alt++) { const r = probe(n, alt); if (r.issues.length) results.push({ ...r, name: `${n} (way ${alt + 1})` }); }
   if (++done % 2000 === 0) { console.error(`  ${done}/${names.length}`); if (process.env.PROBE_JSON) writeFileSync(process.env.PROBE_JSON, JSON.stringify(results.filter((r) => r.issues.length))); }
 }

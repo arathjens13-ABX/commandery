@@ -45,7 +45,6 @@ export function sortBy<T>(arr: T[], key: (t: T) => string | number, dir: 1 | -1 
 
 export const COLOR_NAMES: Record<string, string> = { W: 'White', U: 'Blue', B: 'Black', R: 'Red', G: 'Green', C: 'Colorless' };
 
-/** False when the browser refuses (no permission, or a page that is not https). */
 export async function copyText(text: string): Promise<boolean> {
   try {
     await navigator.clipboard.writeText(text);

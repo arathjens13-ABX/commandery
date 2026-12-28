@@ -4,7 +4,6 @@ import { noResultText } from './noResult';
 const ended = (reason: string, turns = 0) => ({ winner: null, placements: [], turns, reason });
 
 describe('why a game has no result', () => {
-  // the reasons are the ones apps/server stores (db.ts abortOrphans, gameRoom.ts finish)
   it('a server restart is not blamed on the players', () => {
     const t = noResultText(ended('Server restarted'));
     expect(t).toContain('The server restarted');

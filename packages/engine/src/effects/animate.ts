@@ -9,7 +9,6 @@ import { atNextEndStep } from './combatMisc.js';
 const LAND_TYPES = ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest', 'Desert', 'Gate', 'Lair', 'Locus', 'Mine', 'Power-Plant', 'Tower', 'Urza\'s', 'Cave', 'Sphere', 'Town'];
 const ENCHANTMENT_TYPES = ['Aura', 'Background', 'Cartouche', 'Case', 'Class', 'Curse', 'Role', 'Room', 'Rune', 'Saga', 'Shard', 'Shrine'];
 
-/** The named SVars plus every SVar they mention, transitively (Execute$, SubAbility$, values ...). */
 export function svarClosure(all: Record<string, string>, names: string[]): Record<string, string> {
   const out: Record<string, string> = {};
   const todo = [...names];
@@ -44,11 +43,9 @@ function build(ctx: Parameters<typeof num>[0], ab: Parameters<typeof num>[1]): M
   if (p.RemoveAllAbilities === 'True') m.removeAllAbilities = true;
   if (p.Name) m.setName = p.Name.replace(/; /g, ', ');
   if (p.AddAllCreatureTypes === 'True') m.allCreatureTypes = true;
-  // "loses all other card types" (Kenrith's Transformation-likes): every card type it doesn't gain
   if (p.RemoveCardTypes === 'True') m.removeTypes = [...CARD_TYPES].filter((t) => !(m.addTypes ?? []).includes(t));
   if (p.RemoveLandTypes === 'True') m.removeSubtypes = [...(m.removeSubtypes ?? []), ...LAND_TYPES];
   if (p.RemoveEnchantmentTypes === 'True') m.removeSubtypes = [...(m.removeSubtypes ?? []), ...ENCHANTMENT_TYPES];
-  // granted script lines: Triggers$ / Abilities$ / staticAbilities$ / Replacements$ name SVars of the source
   const scripts: NonNullable<Mods['addScripts']> = [];
   const grant = (key: string, kind: 'T' | 'AB' | 'S' | 'R') => {
     if (!p[key]) return;
@@ -62,13 +59,13 @@ function build(ctx: Parameters<typeof num>[0], ab: Parameters<typeof num>[1]): M
   grant('Triggers', 'T'); grant('Abilities', 'AB'); grant('staticAbilities', 'S'); grant('StaticAbilities', 'S'); grant('Replacements', 'R');
   if (scripts.length) m.addScripts = scripts;
   if (p.Keywords) m.addKeywords = p.Keywords.split(/\s*&\s*/).map((x) => x.trim());
-  // "HiddenKeywords$ CARDNAME can't attack or block." (Opportunistic Dragon): only the ones combat.ts enforces
+  // Opportunistic Dragon
   if (p.HiddenKeywords) {
     const hk = p.HiddenKeywords.split(/\s*&\s*/).map((x) => x.trim());
     if (!hk.every((k) => /^CARDNAME (can't (attack or block|block|attack)|must be blocked if able)\.?$/.test(k))) throw new EngineUnsupported(`Animate hidden keyword ${p.HiddenKeywords}`);
     m.addKeywords = [...(m.addKeywords ?? []), ...hk];
   }
-  // Licids: "loses this ability" and "you may pay {cost} to end this effect"
+  // Licids
   if (p.RemoveThisAbility === 'True') m.removeAbilityRaw = [ab.raw];
   if (p.RevertCost) {
     const rv = parseInlineScript(`AB$ KWLicidRevert | Cost$ ${p.RevertCost} | SpellDescription$ Pay ${p.RevertCost} to end this effect.`, 'AB');
@@ -83,7 +80,7 @@ const PARAMS = ['Name', 'AtEOT', 'AddAllCreatureTypes', 'RemoveAllAbilities', 'R
 registerEffect('Animate', {
   handledParams: PARAMS,
   *resolve(ctx, ab) {
-    // "Whenever CARDNAME becomes crewed" (Ghost Ark, Mobilizer Mech)
+    // Ghost Ark, Mobilizer Mech
     if (ab.params.Crew === 'True' && ctx.source) emit(ctx.g, { type: 'BecomesCrewed', card: ctx.source.id, player: ctx.controller, extra: { crew: ctx.g.obj(ctx.source.id)?.special?.crewedBy } });
     const objs = subjects(ctx, ab, 'Self').objects.filter((o) => ctx.g.obj(o.id));
     if (!objs.length) return;
@@ -108,7 +105,6 @@ registerEffect('AnimateAll', {
   },
 });
 
-// Licid (and friends): pay the revert cost to end the Animate effect; it stops being an Aura and becomes a creature again, unattached.
 registerEffect('KWLicidRevert', {
   handledParams: [],
   *resolve(ctx) {

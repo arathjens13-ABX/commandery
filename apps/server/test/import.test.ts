@@ -3,7 +3,6 @@ import { ImportError, ImportService, deckToText, parseArchidekt, parseDeckRef, p
 import type { ServerHandle } from '../src/server.js';
 import { startServer } from './helpers.js';
 
-// Hand-authored fixtures (no network in the sandbox). See the uncertainty note in src/import/sites.ts.
 const ARCHIDEKT = {
   id: 123456,
   name: 'Atraxa Counters',

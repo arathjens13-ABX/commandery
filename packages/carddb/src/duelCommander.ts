@@ -1,7 +1,3 @@
-// The Duel Commander banlist of https://www.duelcommander.org/banlist/ ("Last Updated: November 30, 2026", read 2026-12-26).
-// Kept here because the Forge data is pinned to a commit and lags behind the announcements, which come about every two months.
-// To update: change the two lists and the date, run `npm run build:cards`, and check the counts in packages/carddb/test/duel.test.ts.
-// Conspiracies, attractions, stickers, silver-border and digital-only cards are not legal in any format here, so they need no entry.
 export const DUEL_BANLIST_DATE = '2026-11-30';
 
 const lines = (s: string): string[] => s.trim().split('\n').map((x) => x.trim());
@@ -88,7 +84,6 @@ Wasteland
 White Plume Adventurer
 `);
 
-/** Banned for what they are (offensive cards, ante, dexterity, subgames), not for their strength. */
 export const DUEL_BANNED_OTHER = lines(`
 Amulet of Quoz
 Bronze Tablet
@@ -111,7 +106,6 @@ Tempest Efreet
 Timmerian Fiends
 `);
 
-/** Legal in the 99, but not as your commander. */
 export const DUEL_BANNED_AS_COMMANDER = lines(`
 Ajani, Nacatl Pariah
 Arahbo, Roar of the World

@@ -22,7 +22,6 @@ describe('mulligans (PLAN 0.3, CR 103.5)', () => {
     respond(g, { kind: 'mulligan', keep: false });
     expect(g.pending()!.decision.kind).toBe('mulligan');
     respond(g, { kind: 'mulligan', keep: true });
-    // other player now chooses; keep
     let guard = 0;
     while (pend(g).decision.kind === 'mulligan' && guard++ < 4) respond(g, { kind: 'mulligan', keep: true });
     const arr = pend(g);
@@ -61,7 +60,6 @@ describe('land drops', () => {
     choose(g, (a) => a.type === 'playLand');
     expect(objs(g, 'battlefield', me).length).toBe(before + 1);
     expect(actions(g).some((a) => a.type === 'playLand')).toBe(false);
-    // next turn we can play again
     advanceToTurn(g, g.g.s.turn + 2); // opponent's turn passes through
     expect(g.g.s.activePlayer).toBe(me);
     expect(actions(g).some((a) => a.type === 'playLand')).toBe(true);

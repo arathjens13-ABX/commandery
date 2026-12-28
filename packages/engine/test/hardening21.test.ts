@@ -1,4 +1,3 @@
-// Hardening pass batch 21: graveyard cards (cast from graveyard, graveyard abilities, counts, costs).
 import { describe, it, expect } from 'vitest';
 import type { PlayerId, ObjectId } from '@commandery/shared';
 import type { GameImpl } from '../src/game.js';
@@ -40,7 +39,6 @@ const pickOpt = (want: RegExp): Answer => (d) => {
   const o = d.options.find((x) => want.test(x.label));
   return o ? { kind: 'options', ids: [o.id] } : undefined;
 };
-/** Play on (bots answer everything, no attacks unless `attack`) until `stop` says so. */
 function playUntil(game: GameImpl, stop: (gm: GameImpl) => boolean, attack?: (gm: GameImpl, pid: PlayerId) => { attacker: ObjectId; target: { kind: 'player'; id: string } }[], answer?: Answer) {
   drive(game, (p, gm) => {
     if (p.decision.kind === 'priority' && stop(gm)) return 'stop';
@@ -169,7 +167,6 @@ describe('batch 21: graveyard cards', () => {
     const toks = mine(game, me, 'Briarblade Adept');
     expect(toks.length).toBe(2);
     expect(chars(game.g, game.g.s.objects[toks[0]]).keywords).toContain('Haste');
-    // each copy may only attack the opponent it was made for
     const opps = game.g.opponents(me);
     for (const t of toks) {
       const only = attackTargetsFor(game.g, game.g.s.objects[t]);
@@ -177,7 +174,6 @@ describe('batch 21: graveyard cards', () => {
       expect(opps).toContain(only[0].id);
     }
     expect(new Set(toks.map((t) => attackTargetsFor(game.g, game.g.s.objects[t])[0].id)).size).toBe(2);
-    // goaded copies must attack: send each at a different opponent
     playUntil(game, (gm) => gm.g.s.activePlayer !== me, (gm, pid) => (pid === me ? mine(gm, me, 'Briarblade Adept').map((id, i) => ({ attacker: id, target: { kind: 'player' as const, id: gm.g.opponents(me)[i % 2] } })) : []));
     expect(mine(game, me, 'Briarblade Adept').length).toBe(0);
   });

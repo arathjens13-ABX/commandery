@@ -1,4 +1,4 @@
-// Bot difficulty: easy slips up, hard plans. No level may use cards it can't see.
+// Bot difficulty
 import { describe, it, expect } from 'vitest';
 import { BOT_LEVELS, type BotLevel, type DecisionResponse, type ObjectId, type PlayerId } from '@commandery/shared';
 import type { GameImpl } from '../src/game.js';
@@ -11,7 +11,6 @@ import { c, setup } from './boardSetup.js';
 
 const names = (game: GameImpl, ids: ObjectId[]) => ids.map((id) => game.g.nameOf(game.g.s.objects[id]));
 const idOf = (game: GameImpl, name: string, pid: PlayerId) => game.g.battlefieldOf(pid).find((o) => game.g.nameOf(o) === name)!.id as ObjectId;
-/** Runs bots until `level`'s bot `who` gives an answer of this kind, and returns it. */
 function answer<K extends DecisionResponse['kind']>(game: GameImpl, who: PlayerId, level: BotLevel, kind: K): Extract<DecisionResponse, { kind: K }> {
   let got: DecisionResponse | undefined;
   drive(game, (p, gm) => {
@@ -22,7 +21,7 @@ function answer<K extends DecisionResponse['kind']>(game: GameImpl, who: PlayerI
   });
   return got as Extract<DecisionResponse, { kind: K }>;
 }
-/** The opponent's turn: they attack with everything named, and my bot (at `level`) answers. */
+/** The opponent's turn */
 function blocksAgainst(mine: string[], theirs: string[], level: BotLevel, life = 40) {
   const { game, me, opp } = setup(mine, [], theirs);
   game.g.player(me).life = life;
@@ -61,7 +60,7 @@ describe('hard bot', () => {
     expect(blocks).toEqual([['Hill Giant', 'Rumbling Baloth'], ['Hill Giant', 'Rumbling Baloth']]);
   });
   it('keeps a board wipe while it is the one ahead, and casts it when behind', () => {
-    const lands = ['Plains', 'Plains', 'Plains']; // four mana with this turn's land: the commander costs five
+    const lands = ['Plains', 'Plains', 'Plains'];
     const cast = (mine: string[], theirs: string[]) => {
       const { game, me } = setup([...lands, ...mine], ['Wrath of God'], theirs);
       const turn = game.g.s.turn;
@@ -92,7 +91,6 @@ describe('easy bot', () => {
 });
 
 describe('every level', () => {
-  // The same game twice, except for what is in the opponent's hand and library. The bot must play both the same way.
   for (const level of BOT_LEVELS) it(`${level}: plays the same whatever the opponent secretly holds`, () => {
     const play = (secret: string[]) => {
       const { game, me, opp } = setup(['Forest', 'Forest', 'Forest', 'Mountain', 'Mountain', 'Serra Angel', 'Hill Giant'], ['Lightning Bolt', 'Craw Wurm', 'Hill Giant', 'Grizzly Bears', 'Shivan Dragon'], ['Grizzly Bears', 'Craw Wurm', 'Hypnotic Specter']);

@@ -35,11 +35,9 @@ export function ImportDialog({
   title,
 }: {
   onClose(): void;
-  /** `mode: 'replace'` replaces the contents of `current` */
   onImport(deck: ImportedDeck, mode: ImportMode): void;
   current?: SavedDeck | null;
   existingNames?: string[];
-  /** open straight on the review step with this list (share links) */
   initialText?: string;
   initialName?: string;
   initialCompanion?: string;
@@ -58,7 +56,7 @@ export function ImportDialog({
   const [q, setQ] = useState('');
   const [mode, setMode] = useState<ImportMode>('new');
   const [picked, setFormat] = useState<FormatId>(current?.format ?? initialFormat);
-  const format = mode === 'replace' && current ? current.format : picked; // a deck keeps its format when its cards are replaced
+  const format = mode === 'replace' && current ? current.format : picked;
   const precons = usePrecons();
   const toast = useToasts((s) => s.push);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -100,7 +98,6 @@ export function ImportDialog({
       try {
         body = JSON.parse(await r.text());
       } catch {
-        /* not JSON: old server or proxy */
       }
       if (!r.ok || !body.ok || !body.text) {
         setLinkErr({ message: body.error ?? (r.status === 404 ? 'This server does not support link import yet. Use Export -> "Copy as text" on the deck site and paste it instead.' : `Import failed (${r.status}). Use Export -> "Copy as text" on the deck site and paste it instead.`), code: body.code });
@@ -120,7 +117,6 @@ export function ImportDialog({
   const onPasteText = (v: string) => {
     setText(v);
     if (LINK_RE.test(v) && !v.trim().includes('\n')) {
-      // smart paste: a deck link in the text box switches to the link flow
       setUrl(v.trim());
       setTab('link');
       setText('');
@@ -247,7 +243,7 @@ export function ImportDialog({
                     <button
                       className="btn btn-sm btn-primary"
                       onClick={() => {
-                        const d = preconToDeck(p, format)!; // the list only has decks that can be played in it
+                        const d = preconToDeck(p, format)!;
                         onImport({ ...d, check: { ok: true, errors: 0, at: Date.now() } }, mode);
                         toast(`Imported ${p.name}: ${d.commanders.length + d.cards.reduce((n, c) => n + c.count, 0)} cards`, 'good');
                         onClose();
@@ -573,7 +569,6 @@ function ignoredSummary(m: ReviewModel): string {
   return [...by.entries()].map(([k, v]) => `${ignoredLabel(k)} ${v}`).join(', ');
 }
 
-/** Copy a /decks/import#... link for this deck (client-only; the deck lives in the URL hash). */
 export async function copyShareLink(d: { name: string; format: DeckList['format']; commanders: string[]; cards: DeckList['cards']; companion?: string }): Promise<void> {
   const toast = useToasts.getState().push;
   try {

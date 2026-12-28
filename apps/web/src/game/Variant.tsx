@@ -1,4 +1,3 @@
-// Planechase / Archenemy plaque in the table centre: the face-up plane with the planar die, or the archenemy's schemes.
 import type { CardView, GameView, LegalAction } from '@commandery/shared';
 import { Explain } from '../components/Explain';
 import { useImageSet } from '../cards/images';
@@ -10,12 +9,11 @@ import { cx } from '../lib/util';
 
 const ROLL_TEXT = { chaos: 'Chaos ensued', planeswalk: 'Planeswalked', blank: 'Blank' } as const;
 
-/** The planar-die action in a priority decision, if the player may roll now. */
 export function planarDieAction(actions: LegalAction[] | undefined): Extract<LegalAction, { type: 'special' }> | undefined {
   return actions?.find((a): a is Extract<LegalAction, { type: 'special' }> => a.type === 'special' && a.special === 'planarDie');
 }
 
-/** Short status line for the die: "Free roll" / "Next roll {2}" / whose turn it is. */
+/** Short status line for the die */
 export function dieStatus(view: GameView, canRoll: boolean): string {
   const v = view.variant;
   if (!v || v.kind !== 'planechase') return '';

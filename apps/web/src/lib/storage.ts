@@ -1,4 +1,3 @@
-// localStorage wrapper that never throws and falls back to memory (SSR, tests, private mode).
 const mem = new Map<string, string>();
 
 function ls(): Storage | null {
@@ -28,7 +27,6 @@ export function setItem(key: string, value: string): void {
       return;
     }
   } catch {
-    /* quota etc. fall through to memory */
   }
   mem.set(key, value);
 }
@@ -58,9 +56,7 @@ export function saveJSON(key: string, value: unknown): void {
 }
 
 let reloading = false;
-/** True while onOtherTab brings in another tab's change: it is not an edit made here. */
 export const fromOtherTab = (): boolean => reloading;
-/** Another tab of this browser changed `key`. Tabs share one storage, so a tab that kept its old copy would write it back later. */
 export function onOtherTab(key: string, reload: () => void): void {
   if (typeof window === 'undefined' || !window.addEventListener) return;
   window.addEventListener('storage', (e) => {

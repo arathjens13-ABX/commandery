@@ -1,4 +1,3 @@
-// Hardening pass batch 17: untap-step Untaps triggers, ExcludeZone CDAs (Grist), d20 dragons.
 import { describe, it, expect } from 'vitest';
 import type { PlayerId, ObjectId } from '@commandery/shared';
 import type { GameImpl } from '../src/game.js';
@@ -39,7 +38,6 @@ const pickOpt = (want: RegExp): Answer => (d) => {
   const o = d.options.find((x) => want.test(x.label));
   return o ? { kind: 'options', ids: [o.id] } : undefined;
 };
-/** Play on (bots answer everything, no attacks unless `attack`) until `stop` says so. */
 function playUntil(game: GameImpl, stop: (gm: GameImpl) => boolean, attack?: (gm: GameImpl, pid: PlayerId) => { attacker: ObjectId; target: { kind: 'player'; id: string } }[], answer?: Answer) {
   drive(game, (p, gm) => {
     if (p.decision.kind === 'priority' && stop(gm)) return 'stop';
@@ -104,7 +102,7 @@ describe('batch 17', () => {
     playUntil(game, (gm) => gm.g.s.activePlayer === me && gm.g.s.step === 'main1');
     playUntil(game, (gm) => gm.g.s.activePlayer !== me, (gm, pid) => (pid === me ? [{ attacker: dragon, target: { kind: 'player' as const, id: opp } }] : []));
     expect(game.g.manualReasons).toEqual([]);
-    // the bot then spends the Treasures (Kenrith), so read the creation off the log
+    // Kenrith, the Returned King
     const line = game.g.s.log.map((l) => String((l as { text?: string }).text ?? l)).find((l) => /creates \d+ Treasure/.test(l));
     expect(line).toBeTruthy();
     const n = parseInt(/creates (\d+) Treasure/.exec(line!)![1], 10);

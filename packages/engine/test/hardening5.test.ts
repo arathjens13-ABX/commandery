@@ -1,4 +1,3 @@
-// Hardening pass batch 5: modal activated abilities, Fog/prevention, extra combats, protection, Echo, cumulative upkeep, Unearth.
 import { describe, it, expect } from 'vitest';
 import type { PlayerId, ObjectId } from '@commandery/shared';
 import type { GameImpl } from '../src/game.js';
@@ -39,7 +38,6 @@ const pickOpt = (want: RegExp): Answer => (d) => {
   const o = d.options.find((x) => want.test(x.label));
   return o ? { kind: 'options', ids: [o.id] } : undefined;
 };
-/** Play on (bots answer everything, no attacks unless `attack`) until `stop` says so. */
 function playUntil(game: GameImpl, stop: (gm: GameImpl) => boolean, attack?: (gm: GameImpl, pid: PlayerId) => { attacker: ObjectId; target: { kind: 'player'; id: string } }[], answer?: Answer) {
   drive(game, (p, gm) => {
     if (p.decision.kind === 'priority' && stop(gm)) return 'stop';
@@ -96,7 +94,7 @@ describe('extra combat and protection', () => {
     const bears = find(game, 'Grizzly Bears');
     const life0 = game.g.player(opp).life;
     const t = game.g.s.turn;
-    // attack in the first combat, then cast Relentless Assault in the second main phase and attack again
+    // Relentless Assault
     playUntil(game, (gm) => gm.g.s.turn === t && gm.g.s.step === 'main2', (gm, pid) => (pid === me ? [{ attacker: bears, target: { kind: 'player', id: opp } }] : []));
     expect(game.g.player(opp).life).toBe(life0 - 2);
     castName(game, 'Relentless Assault');

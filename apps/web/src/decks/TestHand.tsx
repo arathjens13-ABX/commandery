@@ -10,7 +10,7 @@ import { MAX_TURNS, bottomCard, bottomNeeded, canDraw, handCards, handHints, kee
 
 const rnd = () => Math.floor(Math.random() * 2 ** 31);
 
-/** Goldfish: your commander, a 7-card hand, Keep / Mulligan (London, first one free), then draw turns 1-5 with land and curve hints. */
+/** Goldfish */
 export function TestHand({ deck, onClose }: { deck: DeckList; onClose(): void }) {
   const rev = useCardCache((s) => s.rev);
   const lookup = useMemo(() => cacheLookup(), [rev]); // eslint-disable-line react-hooks/exhaustive-deps

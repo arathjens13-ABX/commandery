@@ -18,10 +18,8 @@ describe('commander rules', () => {
     g.g.touch();
     expect(mine()).toMatchObject({ cost: '{W}' });
     expect(mine().castWait).toBeUndefined();
-    // the reason is only the owner's business; the cost is public
     expect(mine(opp)).toMatchObject({ cost: '{W}' });
     expect(mine(opp).castWait).toBeUndefined();
-    // tax is part of the cost
     const p = g.g.player(me);
     p.cmdrCasts[p.commanderKeys[0]!] = 2;
     g.g.touch();
@@ -65,7 +63,6 @@ describe('commander rules', () => {
     expect(askedZone).toBe(true);
     expect(namesIn(g, 'command', me)).toContain(CMD);
     expect(namesIn(g, 'graveyard', me)).not.toContain(CMD);
-    // next turn of the owner: the cost is now {2}{W}
     advanceToTurn(g, g.g.s.turn + 2);
     expect(g.g.s.activePlayer).toBe(me);
     expect(castAct().costText).toMatch(/\{2\}\{W\}/);
@@ -77,7 +74,6 @@ describe('commander rules', () => {
     const me = g.g.s.activePlayer;
     const opp = me === 'p1' ? 'p2' : 'p1';
     const cmd = put(g, me, CMD, 'battlefield');
-    // mark the freshly made object as the commander (setup helper puts a second copy; use the real one instead)
     g.g.s.objects[cmd].commanderKey = g.g.player(me).commanderKeys[0];
     put(g, opp, 'Mountain'); put(g, opp, 'Lightning Bolt', 'hand');
     stopAt(g, opp, ['main1']);
@@ -112,13 +108,12 @@ describe('commander rules', () => {
     put(g, victim, 'Forest', 'hand');
     advanceTo(g, 'main1');
     setLife(g, victim, 0);
-    pass(g); // any priority pass reaches a checkpoint (CR 704.3)
+    pass(g); // CR 704.3
     expect(status(g, victim)).toBe('lost');
     expect(g.g.s.objects[bears]).toBeUndefined();
     expect(g.g.s.lists[victim].hand.length).toBe(0);
     expect(g.g.s.lists[victim].library.length).toBe(0);
     expect(g.isOver()).toBe(false);
-    // turn order skips the dead player over a whole round
     const seen = new Set<string>();
     const t0 = g.g.s.turn;
     drive(g, (p) => {

@@ -1,24 +1,16 @@
-// Reading "who hurt whom" out of a view update, so the table can show each hit as its own beat:
-// a streak from the source to the target, an impact, and the life total draining.
-// The engine has no structured damage events yet, so this reads the public log lines it already writes
-// ("X deals 3 damage to Y", "Combat damage: X deals 3 to Y; ...", "Y loses 2 life", "Y gains 3 life
-// (lifelink from X)"), then adds a sourceless beat for any life or damage change the log did not explain
-// (manual life changes, paying life, prevention that the log does not spell out ...).
 import type { GameView, LogEntry, ObjectId, PlayerId } from '@commandery/shared';
 import { damageDeltas } from './motion';
 
-/** Where a hit comes from: an object id ([[oN]] in the log), or only a name (a resolved spell is logged by name). */
+/** Where a hit comes from */
 export type HitSource = { kind: 'object'; id: ObjectId } | { kind: 'name'; name: string };
 export type HitTarget = { kind: 'player'; id: PlayerId } | { kind: 'object'; id: ObjectId };
 
 export interface Hit {
-  /** damage: dealt by a source; loss / gain: life changes without damage. */
   kind: 'damage' | 'loss' | 'gain';
   amount: number;
   to: HitTarget;
   src?: HitSource;
   combat?: boolean;
-  /** Life change the beat shows on a player's total (negative for loss). 0 = no change to show (e.g. infect). */
   life: number;
 }
 
@@ -36,10 +28,9 @@ function who(text: string, players: Map<string, PlayerId>): HitTarget | { kind: 
 function asSource(w: ReturnType<typeof who>): HitSource | undefined {
   if (w.kind === 'object') return w;
   if (w.kind === 'name') return w;
-  return undefined; // a player is never the source of damage in these lines
+  return undefined;
 }
 
-/** The hits one log line describes, in order. Lines that are not about damage or life give []. */
 export function hitsFromLine(text: string, players: Map<string, PlayerId>): Hit[] {
   const out: Hit[] = [];
   const combat = /^(?:First-strike combat damage|Combat damage): (.*?)\.(?: Life: .*)?$/.exec(text);
@@ -80,10 +71,6 @@ export function hitsFromLine(text: string, players: Map<string, PlayerId>): Hit[
   return out;
 }
 
-/**
- * Every hit between two views, in log order, plus sourceless beats for changes the log does not explain.
- * `sinceSeq` is the last log seq already shown.
- */
 export function hitsBetween(prev: GameView | null, next: GameView, sinceSeq: number): Hit[] {
   if (!prev || prev.gameId !== next.gameId) return [];
   const players = new Map(next.players.map((p) => [p.name, p.id] as [string, PlayerId]));
@@ -91,8 +78,6 @@ export function hitsBetween(prev: GameView | null, next: GameView, sinceSeq: num
   const hits: Hit[] = [];
   for (const e of fresh) hits.push(...hitsFromLine(e.text, players));
 
-  // life: does the log add up to what actually happened? If not, keep the beats but let one
-  // sourceless beat carry the real change, so the total never drains to a wrong number.
   for (const p of next.players) {
     const before = prev.players.find((x) => x.id === p.id)?.life;
     if (before === undefined) continue;
@@ -104,7 +89,6 @@ export function hitsBetween(prev: GameView | null, next: GameView, sinceSeq: num
     if (actual !== 0) hits.push({ kind: actual < 0 ? 'loss' : 'gain', amount: Math.abs(actual), to: { kind: 'player', id: p.id }, life: actual });
   }
 
-  // creature damage the log did not mention (fights, manual damage ...)
   const dd = damageDeltas(prev, next);
   for (const [id, n] of Object.entries(dd)) {
     const told = hits.filter((h) => h.to.kind === 'object' && h.to.id === id).reduce((s, h) => s + h.amount, 0);
@@ -113,12 +97,11 @@ export function hitsBetween(prev: GameView | null, next: GameView, sinceSeq: num
   return hits;
 }
 
-/** How long to wait between beats: slower when there are only a few, quicker when a big combat queues many. */
+/** How long to wait between beats */
 export function beatGap(queued: number): number {
   if (queued <= 2) return 380;
   if (queued <= 6) return 260;
   return 150;
 }
 
-/** More than this many beats waiting means the table is far behind (bots play fast): skip the oldest. */
 export const MAX_QUEUE = 14;

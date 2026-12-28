@@ -1,4 +1,4 @@
-// Ladder and tiers: which tables can be rated, guests, a rated duel from the lobby to the ladder, and games with bots kept apart.
+// Ladder and tiers
 import { expect, test, type Browser, type BrowserContext, type Page } from './base';
 import { cardsLoaded, confirmDialog, decision, mockArt, watchErrors, signIn } from './helpers';
 
@@ -67,7 +67,6 @@ test('a rated duel reaches the duel ladder, repeats count less, and the tiers sh
   await form.getByRole('button', { name: 'Open the table' }).click();
   await expect(a.page.locator('.room .tt-tags')).toContainText('Rated');
 
-  // a guest sits down: both are told it will not count
   const link = await a.page.locator('.invite-url').innerText();
   await g.page.goto(new URL(link).pathname);
   await expect(g.page.getByRole('dialog')).toContainText('You are a guest, so this game will not count');
@@ -118,7 +117,7 @@ test('a rated duel reaches the duel ladder, repeats count less, and the tiers sh
   await page.goto('/tiers');
   await expect(page.getByText(/^[1-9]\d* games, \d+ decks$/)).toBeVisible();
   await expect(page.getByLabel('Period').locator('option').first()).toHaveText('All time');
-  await page.getByLabel('Period').selectOption({ index: 1 }); // this month: the same games
+  await page.getByLabel('Period').selectOption({ index: 1 });
   await expect(page.getByText(/^[1-9]\d* games, \d+ decks$/)).toBeVisible();
   await page.getByLabel('Bracket', { exact: true }).selectOption('5');
   await expect(page.getByText('0 games, 0 decks')).toBeVisible();

@@ -1,5 +1,4 @@
 import { chars } from '../src/characteristics.js';
-// Hardening batch 188: cards the bot games still handed to the player.
 import { emit } from '../src/events.js';
 import { createCardObject } from '../src/ops.js';
 import { destroyObject } from '../src/ops.js';
@@ -55,7 +54,6 @@ const pickOpt = (want: RegExp): Answer => (d) => {
   const o = d.options.find((x) => want.test(x.label));
   return o ? { kind: 'options', ids: [o.id] } : undefined;
 };
-/** Play on (bots answer everything, no attacks unless `attack`) until `stop` says so. */
 function playUntil(game: GameImpl, stop: (gm: GameImpl) => boolean, attack?: (gm: GameImpl, pid: PlayerId) => { attacker: ObjectId; target: { kind: 'player'; id: string } }[], answer?: Answer) {
   drive(game, (p, gm) => {
     if (p.decision.kind === 'priority' && stop(gm)) return 'stop';
@@ -74,7 +72,6 @@ const named = (game: GameImpl, pid: PlayerId, name: string) => game.g.s.battlefi
 const ready = (game: GameImpl, id: ObjectId) => { game.g.s.objects[id].sick = false; game.g.touch(); game.refreshPending(); return id; };
 const put = (game: GameImpl, pid: PlayerId, name: string, zone: 'battlefield' | 'hand' | 'graveyard' | 'library' = 'battlefield') => { const o = createCardObject(game.g, c(name).id, pid, zone); o.sick = false; o.ctrlTs = 0; game.g.touch(); game.refreshPending(); return o.id as ObjectId; };
 const yes: Answer = (d) => d.kind === 'chooseOption' && d.options.some((o) => /^(yes|pay)$/i.test(o.id)) ? { kind: 'options', ids: [d.options.find((o) => /^(yes|pay)$/i.test(o.id))!.id] } : undefined;
-/** Attack `opp` with `ids` this turn and play on until my turn ends. */
 function attackWith(game: GameImpl, me: PlayerId, opp: PlayerId, ids: ObjectId[], answer?: Answer) {
   let done = false;
   playUntil(game, (gm) => gm.g.s.activePlayer !== me, (gm, pid) => { if (pid !== me || done) return []; done = true; return ids.map((a) => ({ attacker: a, target: { kind: 'player' as const, id: opp } })); }, answer);
@@ -127,7 +124,7 @@ const bare = (perms: string[], hand: string[], lib: string[]) => {
 const noManual = (game: GameImpl) => expect(game.g.manualReasons.map((m) => `${m.source}: ${m.why}`)).toEqual([]);
 
 
-// Batch 225: Leonin Arbiter, Leyline Tyrant, Selective Adaptation, Durnan, Doc Aurlock, Joyful Stormsculptor
+// Leonin Arbiter, Leyline Tyrant, Selective Adaptation, Joyful Stormsculptor
 describe('batch 225', () => {
   it('these precon cards are now fully supported', () => {
     for (const n of ['Leonin Arbiter', 'Leyline Tyrant', 'Selective Adaptation', 'Durnan of the Yawning Portal', 'Doc Aurlock, Grizzled Genius', 'Joyful Stormsculptor']) expect([n, cardSupport(c(n)).unsupported]).toEqual([n, []]);
@@ -157,7 +154,7 @@ describe('batch 225', () => {
       if (d.kind === 'chooseTargets') return { kind: 'targets', targets: Object.fromEntries(d.specs.map((s: any) => [s.id, s.legal.filter((t: any) => t.id === opp)])) };
       return undefined;
     });
-    expect(offered).toBe(4); // 0..3: only the Mountains make red
+    expect(offered).toBe(4);
     expect(game.g.player(opp).life).toBe(life0 - 3);
   });
 
@@ -176,14 +173,12 @@ describe('batch 225', () => {
     const { game, me, opp } = bare(['Durnan of the Yawning Portal', 'Forest'], [], ['Grizzly Bears']);
     const durnan = ready(game, find(game, 'Durnan of the Yawning Portal', me));
     attackWith(game, me, opp, [durnan], (d: any) => (d.kind === 'chooseCards' ? { kind: 'cards', cards: d.from.slice(0, 1) } : undefined));
-    // {1}{G} with one Forest: only castable because of undaunted (the auto player casts it as soon as it can)
     expect(logHas(game, /puts 1 card into the exile/)).toBe(true);
     expect(game.g.inZone('battlefield').some((o) => o.controller === me && game.g.nameOf(o) === 'Grizzly Bears')).toBe(true);
   });
 
   for (const doc of [true, false]) it(`Doc Aurlock: plotting ${doc ? 'costs {2} less' : 'costs the full price without them'}`, () => {
     const { game } = bare([...(doc ? ['Doc Aurlock, Grizzled Genius'] : []), 'Forest', 'Forest'], ['Outcaster Trailblazer'], []);
-    // plot {2}{G}
     expect(actions(game).some((a: any) => a.type === 'activate' && /Plot/.test(a.label))).toBe(doc);
   });
 });

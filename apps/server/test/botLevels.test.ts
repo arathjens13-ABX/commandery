@@ -1,4 +1,4 @@
-// Bot difficulty on the server: set when a bot is added, changed by the host only, and kept through a rematch.
+// Bot difficulty on the server
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { StoredSeat } from '../src/db.js';
 import type { ServerHandle } from '../src/server.js';
@@ -21,7 +21,7 @@ describe('bot levels', () => {
     expect((await a.req({ t: 'addBot', tableId: id, level: 'godlike' as never })).code).toBe('invalid');
     const t = await a.req({ t: 'addBot', tableId: id, level: 'easy' });
     expect(levels(t.table)).toEqual(['normal', 'hard', 'easy']);
-    expect(t.table.players[0].level).toBeUndefined(); // people have no level
+    expect(t.table.players[0].level).toBeUndefined();
     await a.close();
   });
 
@@ -49,7 +49,7 @@ describe('bot levels', () => {
     const v = await a.waitFor((m) => m.t === 'gameView');
     const gameId = v.gameId as string;
     expect(storedLevels(gameId)).toEqual(['hard', 'easy']);
-    expect((await a.req({ t: 'setBotLevel', tableId: id, botId: 'b_00000000', level: 'easy' })).code).toBe('illegal'); // not during the game
+    expect((await a.req({ t: 'setBotLevel', tableId: id, botId: 'b_00000000', level: 'easy' })).code).toBe('illegal');
     a.send({ t: 'game', gameId, version: v.view.version, input: { type: 'concede' } });
     await a.waitFor((m) => m.t === 'gameView' && m.view.players.some((p: any) => p.status === 'conceded'), 3000);
     await a.req({ t: 'leaveTable', tableId: '', gameId });

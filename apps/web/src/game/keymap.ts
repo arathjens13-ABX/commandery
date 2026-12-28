@@ -1,4 +1,3 @@
-// Keyboard shortcut map for the table (pure so it can be unit tested).
 export type KeyIntent = 'primary' | 'cancel' | 'attackAll' | 'passEnd' | 'passStack' | 'passTurn';
 
 export interface KeyLike {
@@ -8,11 +7,6 @@ export interface KeyLike {
   altKey?: boolean;
 }
 
-/**
- * Space / Enter = the primary action of the current panel (pass priority, confirm, auto-pay, keep hand ...).
- * Esc = cancel / deselect. A = attack with everything (attackers panel).
- * F2 = pass until end of turn, F4 = pass until the stack resolves, F6 = pass until my next turn.
- */
 export function mapKey(e: KeyLike, kind: string | null, typing = false): KeyIntent | null {
   if (typing || e.ctrlKey || e.metaKey || e.altKey) return null;
   switch (e.key) {
@@ -50,7 +44,6 @@ export const SHORTCUT_HELP: { keys: string; what: string }[] = [
   { keys: 'R', what: 'Report the card under the pointer' },
 ];
 
-/** Horizontal swipe detector for the phone tabs: -1 = next tab (swipe left), 1 = previous, 0 = none. */
 export function swipeDir(dx: number, dy: number, min = 60): -1 | 0 | 1 {
   if (Math.abs(dx) < min || Math.abs(dy) > Math.abs(dx) * 0.6) return 0;
   return dx < 0 ? -1 : 1;

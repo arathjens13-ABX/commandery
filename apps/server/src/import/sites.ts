@@ -1,14 +1,3 @@
-// Deck-site parsers for URL import. Pure functions: JSON in, plain decklist text out (the web client's parser does the rest).
-//
-// UNCERTAINTY NOTE: this sandbox has no outbound network, so none of these shapes was verified against a live response.
-// They are written from memory of the public JSON APIs and tested against hand-authored fixtures (test/import.test.ts).
-//   Archidekt  GET https://archidekt.com/api/decks/<id>/
-//              { id, name, categories: [{ name, includedInDeck, ... }], cards: [{ quantity, categories: ["Commander"], card: { oracleCard: { name } } }] }
-//   Moxfield   GET https://api2.moxfield.com/v3/decks/all/<publicId>   (v2 `.../v2/decks/all/<id>` has the same data with the boards at the top level)
-//              { name, boards: { mainboard: { cards: { <key>: { quantity, card: { name } } } }, commanders: {...}, sideboard, maybeboard, companions } }
-// Both parsers accept the alternative shapes we know about and degrade to "no cards" (-> an error), never to garbage.
-// If a field name is wrong in production, the failure mode is a clear "unrecognised response" error pointing at copy-as-text.
-
 export type Site = 'archidekt' | 'moxfield';
 
 export interface SiteDeck {
@@ -16,7 +5,6 @@ export interface SiteDeck {
   id: string;
   name: string;
   commanders: { name: string; count: number }[];
-  /** It has a signature spell, so it is an Oathbreaker deck. */
   oathbreaker?: boolean;
   main: { name: string; count: number; category?: string }[];
   side: { name: string; count: number }[];
@@ -27,7 +15,6 @@ export interface SiteDeck {
 type Json = Record<string, any>;
 const isObj = (v: unknown): v is Json => !!v && typeof v === 'object' && !Array.isArray(v);
 
-/** Accepts a deck URL or a bare id. Numeric -> Archidekt; otherwise a Moxfield public id. Returns null for anything else. */
 export function parseDeckRef(input: string): { site: Site; id: string } | null {
   const raw = input.trim();
   if (!raw || raw.length > 300) return null;
@@ -61,7 +48,6 @@ export function apiUrl(site: Site, id: string): string {
   return site === 'archidekt' ? `https://archidekt.com/api/decks/${id}/` : `https://api2.moxfield.com/v3/decks/all/${id}`;
 }
 
-/** Hosts we are willing to talk to (the API hosts we build URLs for, and their redirect targets). */
 export const API_HOSTS = new Set(['archidekt.com', 'www.archidekt.com', 'api2.moxfield.com']);
 
 const qty = (v: unknown): number => {
@@ -69,12 +55,10 @@ const qty = (v: unknown): number => {
   return Number.isFinite(n) && n > 0 ? Math.min(n, 999) : 1;
 };
 
-/** Categories whose cards start in the command zone. */
 const COMMAND_ZONE = new Set(['commander', 'oathbreaker', 'signature spell']);
 
 export function parseArchidekt(json: unknown, id: string): SiteDeck {
   if (!isObj(json) || !Array.isArray(json.cards)) throw new Error('unrecognised Archidekt response');
-  // Deck-level category definitions say which categories are NOT part of the deck (Maybeboard, Sideboard, ...).
   const excluded = new Set<string>(['maybeboard', 'sideboard', 'considering']);
   if (Array.isArray(json.categories)) {
     for (const c of json.categories) if (isObj(c) && typeof c.name === 'string' && c.includedInDeck === false) excluded.add(c.name.toLowerCase());
@@ -103,7 +87,7 @@ export function parseArchidekt(json: unknown, id: string): SiteDeck {
 function mxBoard(b: unknown): { name: string; count: number }[] {
   const res: { name: string; count: number }[] = [];
   if (!isObj(b)) return res;
-  const cards = isObj(b.cards) ? b.cards : b; // v3: { count, cards: {...} }, v2: { <key>: {...} }
+  const cards = isObj(b.cards) ? b.cards : b;
   for (const e of Object.values(cards)) {
     if (!isObj(e) || !isObj(e.card)) continue;
     const name = String(e.card.name ?? '').trim();
@@ -120,7 +104,6 @@ export function parseMoxfield(json: unknown, id: string): SiteDeck {
     site: 'moxfield',
     id,
     name: String(json.name ?? '').trim(),
-    // An Oathbreaker deck keeps its signature spell on a board of its own; it starts in the command zone too.
     commanders: [...mxBoard(boards.commanders), ...mxBoard(boards.signatureSpells)].map((c) => ({ name: c.name, count: 1 })),
     oathbreaker: mxBoard(boards.signatureSpells).length > 0,
     main: mxBoard(boards.mainboard),
@@ -130,12 +113,11 @@ export function parseMoxfield(json: unknown, id: string): SiteDeck {
   };
 }
 
-/** Plain decklist text in the format the web parser reads best (sections + `[Category]` tags). */
 export function deckToText(d: SiteDeck): string {
   const lines: string[] = [];
   if (d.name) lines.push(`Name: ${d.name.replace(/[\r\n]+/g, ' ')}`);
   if (d.commanders.length) {
-    lines.push(d.oathbreaker ? 'Oathbreaker' : 'Commander'); // the web client goes by this for the format
+    lines.push(d.oathbreaker ? 'Oathbreaker' : 'Commander');
     for (const c of d.commanders) lines.push(`1 ${c.name}`);
     lines.push('');
   }

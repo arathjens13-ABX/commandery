@@ -1,4 +1,3 @@
-// Hardening pass batch 19: precon gaps (hand size, attack taxes, two piles, overload, mana riders, monstrosity, living weapon).
 import { pickProblem } from '@commandery/shared';
 import { describe, it, expect } from 'vitest';
 import type { PlayerId, ObjectId } from '@commandery/shared';
@@ -40,7 +39,6 @@ const pickOpt = (want: RegExp): Answer => (d) => {
   const o = d.options.find((x) => want.test(x.label));
   return o ? { kind: 'options', ids: [o.id] } : undefined;
 };
-/** Play on (bots answer everything, no attacks unless `attack`) until `stop` says so. */
 function playUntil(game: GameImpl, stop: (gm: GameImpl) => boolean, attack?: (gm: GameImpl, pid: PlayerId) => { attacker: ObjectId; target: { kind: 'player'; id: string } }[], answer?: Answer) {
   drive(game, (p, gm) => {
     if (p.decision.kind === 'priority' && stop(gm)) return 'stop';
@@ -93,7 +91,6 @@ describe('batch 19', () => {
     addMana(game, me, { C: 2 }); game.refreshPending();
     const life0 = game.g.player(opp).life;
     playUntil(game, (gm) => gm.g.s.activePlayer !== me, () => [{ attacker: bears, target: { kind: 'player', id: opp } }, { attacker: giant, target: { kind: 'player', id: opp } }]);
-    // {2} floats in main1 only, so it's gone by combat: nothing can be paid, both attacks are dropped
     expect(game.g.player(opp).life).toBe(life0);
     expect(logText(game).some((e) => /doesn't pay the attack tax/.test(e))).toBe(true);
   });
@@ -111,7 +108,7 @@ describe('batch 19', () => {
     const h0 = game.g.s.lists[me].hand.length; const gy0 = game.g.s.lists[me].graveyard.length;
     castName(game, 'Fact or Fiction');
     expect(game.g.manualReasons).toEqual([]);
-    // -1 for Fact or Fiction itself (it goes to the graveyard)
+    // Fact or Fiction
     expect(game.g.s.lists[me].hand.length - (h0 - 1) + game.g.s.lists[me].graveyard.length - gy0 - 1).toBe(5);
     expect(logText(game).some((e) => /separates the cards into two piles/.test(e))).toBe(true);
   });
@@ -134,7 +131,6 @@ describe('batch 19', () => {
     playUntil(game, (gm) => gm.g.s.activePlayer !== me && gm.g.s.step === 'main1');
     expect(game.g.manualReasons).toEqual([]);
     expect(game.g.s.delayed.length).toBe(0);
-    // the bot played a land in between; then 1 + up to 2 draws
     expect(game.g.s.lists[me].hand.length).toBe(h1 - 1 + 3);
   });
 

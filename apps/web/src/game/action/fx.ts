@@ -1,10 +1,7 @@
-// The sparks, smoke, splinters and light of the action styles, drawn on one canvas over the table. The canvas is only there
-// while something on it moves. What a hit looks like follows the colour of the creature or spell behind it.
 import type { CardView } from '@commandery/shared';
 import type { Box, Pt } from './show';
 
 export type Element = 'R' | 'U' | 'G' | 'B' | 'W' | 'M';
-/** Dark to light. M is plain steel, for cards without a colour. */
 export const PALETTE: Record<Element, readonly [string, string, string]> = {
   R: ['#ff5a1f', '#ff9d2e', '#ffd257'], U: ['#2f8be6', '#5fc3ff', '#d6f3ff'], G: ['#4fc34a', '#a6e34f', '#e6ffb0'],
   B: ['#7a3fd1', '#b98cff', '#e2ccff'], W: ['#ffd766', '#fff2b8', '#ffffff'], M: ['#ffb057', '#ffe2b0', '#ffffff'],
@@ -24,7 +21,6 @@ const rnd = (a: number, b: number) => a + Math.random() * (b - a);
 const pick = <T,>(a: readonly T[], i: number): T => a[i % a.length]!;
 
 const sprites = new Map<string, HTMLCanvasElement>();
-/** A soft dot, painted once for each colour: far cheaper than a new gradient for every spark. */
 function sprite(c: string, core: boolean): HTMLCanvasElement {
   const key = c + core;
   let s = sprites.get(key);
@@ -73,7 +69,6 @@ export class Fx {
     this.raf = requestAnimationFrame(this.tick);
   }
   private tick = (now: number): void => {
-    // a frame can carry a time from just before the effect began: a negative age would break the drawing
     const dt = Math.max(0, Math.min(48, now - this.last)) * this.pace();
     this.last = now;
     for (const b of this.bits) {
@@ -150,7 +145,6 @@ export class Fx {
     this.shapes.push({ age: 0, life, draw });
     this.wake();
   }
-  /** `n` bits thrown out of a point, all round or in one direction. Speed `v` in px per ms. */
   burst(at: Pt, colors: readonly string[], n: number, v: number, { dir, fan = 0.8, ...o }: Spray = {}): void {
     const many = innerWidth < 700 ? 0.6 : 1;
     for (let i = 0; i < n * many; i++) {
@@ -168,7 +162,6 @@ export class Fx {
   smoke(at: Pt, n: number, wide = 30, c = '#6d655e', al = 0.24): void {
     for (let i = 0; i < n; i++) this.bit({ kind: 'smoke', x: at.x + rnd(-wide, wide), y: at.y + rnd(-10, 10), vx: rnd(-0.1, 0.1), vy: rnd(-0.09, 0), life: rnd(600, 1300), size: rnd(50, 110), c, al, drag: 0.001 });
   }
-  /** Dust pushed out to both sides by something that lands. */
   dust(at: Pt, wide: number, c = '#a08a70'): void {
     for (let i = 0; i < 16; i++) this.bit({ kind: 'smoke', x: at.x + (i % 2 ? 1 : -1) * wide * 0.3, y: at.y, vx: (i % 2 ? 1 : -1) * rnd(0.05, 0.4) * (wide / 130), vy: rnd(-0.07, 0.01), life: rnd(380, 800), size: rnd(18, 52), c, al: 0.26, drag: 0.004 });
   }
@@ -183,7 +176,6 @@ export class Fx {
       g.stroke();
     });
   }
-  /** A curved cut that opens and closes along its length. */
   slash(at: Pt, angle: number, len: number, c: string, ms = 280, thick = 22): void {
     this.shape(ms, (g, k) => {
       const a = -len / 2 + len * Math.max(0, k * 1.6 - 0.6);
@@ -222,7 +214,6 @@ export class Fx {
       }
     });
   }
-  /** A flash at the point of contact, there for a few frames. */
   flash(at: Pt, r: number, c = '#fff4d8', ms = 150): void {
     this.shape(ms, (g, k) => {
       const s = r * (0.7 + k * 0.6);
@@ -230,7 +221,6 @@ export class Fx {
       g.drawImage(sprite(c, true), at.x - s, at.y - s, s * 2, s * 2);
     });
   }
-  /** Sparks shed by something on the move, for as long as it moves. */
   trail(el: HTMLElement, colors: readonly string[], ms: number): void {
     let had: Pt | null = null;
     this.shape(ms, () => {
@@ -244,7 +234,6 @@ export class Fx {
       had = p;
     });
   }
-  /** Light drawn along a curve into a pile: what is left of a card. */
   wisps(from: Pt, to: Pt, colors: readonly string[], n = 12, ms = 520): void {
     for (let i = 0; i < n; i++) {
       const a = { x: from.x + rnd(-45, 45), y: from.y + rnd(-60, 60) };
@@ -256,7 +245,6 @@ export class Fx {
         const e = k * k * (3 - 2 * k);
         const s = s0 * (1 - k * 0.5);
         g.globalAlpha = Math.min(1, (1 - k) * 4) * 0.9;
-        // the head and a short tail behind it
         for (let j = 0; j < 4; j++) {
           const q = Math.max(0, e - j * 0.035);
           const x = (1 - q) ** 2 * a.x + 2 * q * (1 - q) * c.x + q * q * to.x;
@@ -267,7 +255,6 @@ export class Fx {
       });
     }
   }
-  /** Slow motes rising in a part of the table, while two sides face each other. */
   motes(box: Box, colors: readonly string[], ms: number): void {
     let next = 0;
     let t = 0;
@@ -282,7 +269,6 @@ export class Fx {
     });
   }
 
-  /** The moment of contact. `dir` is where the blow is going, `power` about 0.6 for a small one to 1.6 for a huge one. */
   hit(at: Pt, dir: number, el: Element, power: number): void {
     const c = PALETTE[el];
     const p = Math.min(1.6, power);

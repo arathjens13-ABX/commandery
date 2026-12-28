@@ -122,7 +122,7 @@ describe('Scryfall-style syntax', () => {
     const a = all('c:r or c:u t:instant');
     expect(a).toContain('Lightning Bolt'); // c:r
     expect(a).toContain('Counterspell'); // c:u t:instant
-    expect(a).not.toContain('Mulldrifter'); // blue creature, not an instant
+    expect(a).not.toContain('Mulldrifter');
     expect(all('(c:r or c:u) t:instant')).not.toContain('Mulldrifter');
     expect(all('-(c:g or c:u) t:instant')).toEqual(expect.arrayContaining(['Lightning Bolt', 'Swords to Plowshares']));
     expect(all('-(c:g or c:u) t:instant')).not.toContain('Counterspell');
@@ -162,11 +162,11 @@ describe('Scryfall-style syntax', () => {
     expect(q('sol rng').total).toBe(0);
     expect(q('sol rng').suggestions?.[0]).toBe('Sol Ring');
     expect(q('rhystic stduy').suggestions).toContain('Rhystic Study');
-    expect(q('swords to plowshare').total).toBeGreaterThan(0); // substring still matches
+    expect(q('swords to plowshare').total).toBeGreaterThan(0);
     expect(q('zzzzqqqq').suggestions).toBeUndefined();
-    expect(q('t:creature zzzz').suggestions).toBeUndefined(); // only for plain name searches
+    expect(q('t:creature zzzz').suggestions).toBeUndefined();
     expect(idx.suggest('Cultivat', 2)[0]).toBe('Cultivate');
-    expect(idx.suggest('Rhystic Stduy (invalid', 2)[0]).toBe('Rhystic Study'); // trailing junk is ignored
+    expect(idx.suggest('Rhystic Stduy (invalid', 2)[0]).toBe('Rhystic Study');
   });
 
   it('lists cards you can play before jokes and digital ones, unless another order was asked for', () => {

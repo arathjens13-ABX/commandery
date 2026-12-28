@@ -1,4 +1,4 @@
-// Pure helpers for the game log: classification, turn grouping, filtering, jargon clean-up.
+// Pure helpers for the game log
 import type { LogEntry } from '@commandery/shared';
 
 export type LogClass = 'damage' | 'death' | 'life' | 'combat' | 'other';
@@ -39,7 +39,6 @@ const JARGON: [RegExp, string][] = [
   [/\bABILITY\b/g, 'ability'],
 ];
 
-/** Replace engine jargon in a log line (text parts only; refs are untouched). */
 export function friendlyLog(text: string): string {
   let t = text;
   for (const [re, to] of JARGON) t = t.replace(re, to);

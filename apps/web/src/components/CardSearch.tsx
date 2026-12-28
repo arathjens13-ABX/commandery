@@ -47,7 +47,6 @@ export function CardRow({ card, actions, onClick, selected, inDeck, id, format }
   );
 }
 
-/** What the F / P / M badges next to cards mean. */
 export function AutomationLegend() {
   return (
     <div className="legend muted small" aria-label="Automation legend">
@@ -76,19 +75,16 @@ export function CardSearch({
   actions?: (c: ClientCard) => ReactNode;
   onPick?: (c: ClientCard) => void;
   defaultQuery?: Partial<SearchQuery>;
-  /** Deck identity: adds a quick "limit to deck identity" toggle. */
+  /** Deck identity */
   identity?: Color[] | null;
   storageKey?: string;
   gridDefault?: boolean;
-  /** Put this text in the search box (and drop the deck-identity limit), e.g. a partner query. Bump `nonce` to re-apply. */
   injectText?: { text: string; nonce: number } | null;
-  /** How many copies of a card are already in the deck (shows an "xN" badge). */
   deckCount?: (c: ClientCard) => number;
-  /** Shift+Enter on a result: make it the commander (only offered for cards that can be one). */
+  /** Shift+Enter on a result */
   onCommander?: (c: ClientCard) => void;
-  /** What the deck needs first: show only cards that can be its commander (or Oathbreaker), or its signature spell. */
   step?: LeaderStep | null;
-  /** Format of the deck: whose banlist counts. */
+  /** Format of the deck */
   format?: FormatId;
 }) {
   const [q, setQ] = useState<SearchQuery>(() => ({ ...EMPTY_QUERY, ...defaultQuery, ...loadJSONSafe<Partial<SearchQuery>>(storageKey, {}), text: '' }));
@@ -106,7 +102,6 @@ export function CardSearch({
   const only = step === 'spell' ? { commanderOnly: false, signatureOnly: true } : { commanderOnly: true };
   const eff: SearchQuery = stepActive ? { ...base, ...only } : base;
   const { cards, total, loading, loadMore, hasMore, hints, suggestions } = useCardSearch(eff);
-  // how many results the colour-identity limit is hiding (same query without it)
   const wide = useCardSearch(stepActive ? { ...own, ...only } : own, 1, limitId && q.text.trim().length > 0);
   const hidden = limitId && q.text.trim().length > 0 && !wide.loading ? Math.max(0, wide.total - total) : 0;
   const [nav, setNav] = useState<NavState>(NAV_INITIAL);
@@ -116,11 +111,9 @@ export function CardSearch({
   const optId = (c: ClientCard) => `${listId}-${c.id}`.replace(/[^\w-]/g, '_');
   const touch = isTouchLike();
   const openSheet = (c: ClientCard) => useCardSheet.getState().open({ card: c, actions: actions?.(c) });
-  // ready to type on arrival, without scrolling past the deck when the search box sits below it (tablet widths)
   useEffect(() => {
     if (!touch) inputRef.current?.focus({ preventScroll: true });
   }, []);
-  // "/" focuses the search box from anywhere on the page
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
       if (!isSlashFocus(e)) return;
@@ -138,7 +131,7 @@ export function CardSearch({
   const onKey = (e: React.KeyboardEvent<HTMLInputElement>) => {
     const a = searchKeyAction(e, nav, cards.length);
     if (!a) return;
-    if ((a.kind === 'add' || a.kind === 'commander') && nav.active < 0 && !q.text.trim()) return; // nothing typed: do not add the first card of the whole database
+    if ((a.kind === 'add' || a.kind === 'commander') && nav.active < 0 && !q.text.trim()) return;
     e.preventDefault();
     if (a.kind === 'nav') setNav((s) => navReduce(s, a.key, cards.length));
     else {

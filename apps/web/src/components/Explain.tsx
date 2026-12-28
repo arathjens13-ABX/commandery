@@ -1,12 +1,3 @@
-// Explains the site's own words where they stand: point at one, reach it with Tab, or tap it. The texts are in lib/glossary.ts.
-//
-//   <Explain id="rated">Rated</Explain>        a word in the page (dotted underline)
-//   <ExplainButton id="formats" />             a small "?" beside a control, for touch screens and anything a tap already does something else on
-// Inside a <label>, put the "?" after the field: a label belongs to the first button or field in it.
-//   <button {...explains('brawl')}>            a control that explains itself on hover and keyboard focus; a click still does its own job
-//
-// A text that opened by pointing never gets in the way of a click: only one opened by a click or tap can be clicked itself, and has the link.
-// One set of listeners on the window and one bubble (ExplainHost) serve them all.
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { create } from 'zustand';
@@ -17,11 +8,9 @@ const SHOW_MS = 300;
 const HIDE_MS = 100;
 const GAP = 8;
 
-/** Attributes for an element that explains itself. `tap`: a tap or click opens the text (only for things that do nothing else). `note`: a line of its own below. */
 export const explains = (id: TermId, opts: { tap?: boolean; note?: string } = {}) => ({ 'data-explain': id, ...(opts.tap ? { 'data-explain-tap': '' } : {}), ...(opts.note ? { 'data-explain-note': opts.note } : {}) });
 
 export function Explain({ id, note, className, children }: { id: TermId; note?: string; className?: string; children: ReactNode }) {
-  // the click is handled on the window; here it only must not reach a row or a header that reacts to clicks as well
   return (
     <button type="button" className={cx('explain', className)} onClick={(e) => e.stopPropagation()} {...explains(id, { tap: true, note })}>
       {children}
@@ -46,12 +35,10 @@ const hide = () => useShown.getState().shown && useShown.setState({ shown: null 
 const owner = (t: EventTarget | null) => (t instanceof Element ? t.closest<HTMLElement>('[data-explain]') : null);
 const inBubble = (t: EventTarget | null) => t instanceof Element && !!t.closest('.explain-pop');
 
-/** Listens on the window, before anything on the page does. Returns the way to stop. */
 function listen(): () => void {
   let timer: ReturnType<typeof setTimeout> | undefined;
   /** what the pending timer will show */
   let next: HTMLElement | null = null;
-  /** pressed with the mouse: quiet until the pointer has left it */
   let quiet: HTMLElement | null = null;
   let lastKey = '';
   let at = '';
@@ -70,7 +57,6 @@ function listen(): () => void {
   };
   const over = (e: PointerEvent) => {
     if (e.pointerType === 'touch') return;
-    // only when the pointer itself moves, not when a window opens or the board shifts under a resting one
     const here = `${e.clientX},${e.clientY}`;
     if (here === at) return;
     at = here;
@@ -85,7 +71,7 @@ function listen(): () => void {
     else cancel();
   };
   const out = (e: PointerEvent) => {
-    if (e.relatedTarget || e.pointerType === 'touch') return; // only when the pointer leaves the window
+    if (e.relatedTarget || e.pointerType === 'touch') return;
     cancel();
     if (now()?.how === 'hover') hide();
   };
@@ -127,7 +113,6 @@ function listen(): () => void {
       const back = inBubble(document.activeElement);
       hide();
       if (back) cur.el.focus();
-      // opened on purpose: this Escape closes the text and nothing behind it
       if (cur.how === 'pinned') {
         e.preventDefault();
         e.stopImmediatePropagation();
@@ -138,7 +123,6 @@ function listen(): () => void {
         e.preventDefault();
         link.focus();
       } else if (link && document.activeElement === link) {
-        // on from the word itself, as if the bubble were not there
         cur.el.focus();
         if (e.shiftKey) e.preventDefault();
         else hide();
@@ -168,7 +152,6 @@ function Bubble({ shown }: { shown: Shown }) {
   const t = term(id);
   const inGame = useLocation().pathname.startsWith('/game/');
   const pinned = shown.how === 'pinned';
-  // a link would leave a running game, or throw away a half-filled window
   const more = pinned && t?.more && !inGame && !el.closest('.modal') ? t.more : null;
   useLayoutEffect(() => {
     const place = () => {
@@ -188,7 +171,7 @@ function Bubble({ shown }: { shown: Shown }) {
     el.setAttribute('aria-describedby', 'explain-pop');
     addEventListener('scroll', place, true);
     addEventListener('resize', place);
-    const poll = setInterval(place, 250); // the page can move or drop the word at any time, above all in a game
+    const poll = setInterval(place, 250);
     return () => {
       if (before) el.setAttribute('aria-describedby', before);
       else el.removeAttribute('aria-describedby');
@@ -214,7 +197,6 @@ function Bubble({ shown }: { shown: Shown }) {
   );
 }
 
-/** Goes first in the app, so that its Escape comes before that of the windows. */
 export function ExplainHost() {
   const shown = useShown((s) => s.shown);
   const { pathname } = useLocation();
@@ -223,7 +205,6 @@ export function ExplainHost() {
   return shown ? <Bubble key={shown.id} shown={shown} /> : null;
 }
 
-/** The words of a game with their meaning, as a list. `fold`: one group open at a time to start with, for a page that holds more. */
 export function WordList({ fold }: { fold?: boolean }) {
   return (
     <div className="word-list">

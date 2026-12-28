@@ -1,4 +1,3 @@
-/* Ranks (shown all over the site) and the player page */
 .rank { --rank: #808b9a; display: inline-flex; align-items: center; gap: 6px; vertical-align: -0.15em; }
 .rank-bronze { --rank: #b0703c; } .rank-gold { --rank: #b8860b; } .rank-platinum { --rank: #2f9690; } .rank-diamond { --rank: #3f86e8; } .rank-mythic { --rank: #d4502a; }
 .rank svg { flex: none; }

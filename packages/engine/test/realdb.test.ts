@@ -5,7 +5,7 @@ import { createCardObject } from '../src/ops.js';
 import { loadDbSync } from '../src/tools/shared.js';
 import { advanceTo, castSpell, resolveStack, keepAll } from './helpers.js';
 
-// Regression: spells paid with lands from the REAL card database (incl. a utility land with a costed mana ability) must resolve.
+// Regression
 describe('real database mana', () => {
   it('casts Llanowar Elves and Cultivate using Forest and Opal Palace', () => {
     const db = loadDbSync();

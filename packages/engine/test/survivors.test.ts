@@ -1,4 +1,3 @@
-// A board wipe says what it could not destroy, and why (AGR's report 6, 2026-12-27: "I still have some creatures left").
 import { describe, it, expect } from 'vitest';
 import { Play } from './play.js';
 const told = (g: Play) => g.log().filter((l) => l.startsWith('Survived'));

@@ -6,7 +6,7 @@ import { filterCtxFor, matchesFilter } from '../filters.js';
 registerEffect('Tap', {
   handledParams: ['Defined', 'ValidTgts', 'RememberTapped', 'ETB', 'CardChoices', 'AnyNumber', 'ChoiceAmount', 'ChoicePrompt', 'Tapper'],
   *resolve(ctx, ab) {
-    // CardChoices$: "tap any number of untapped creatures you control" / "tap N ..." chosen as it resolves
+    // CardChoices$
     if (ab.params.CardChoices) {
       const g = ctx.g;
       const fc = filterCtxFor(g, ctx.controller, ctx.source ?? ctx.sourceLki?.obj, ctx.svars); fc.event = ctx.event;
@@ -23,7 +23,7 @@ registerEffect('Tap', {
 registerEffect('Untap', {
   handledParams: ['Defined', 'ValidTgts', 'Amount', 'UntapExactly', 'UntapType', 'UntapUpTo', 'ETB', 'ShowCurrentCard'],
   *resolve(ctx, ab) {
-    // "Untap up to N lands" (Frantic Search, Snap) / "untap N creatures you control": the Defined player chooses among tapped permanents
+    // Frantic Search, Snap
     if (ab.params.UntapType) {
       const g = ctx.g;
       const n = num(ctx, ab, 'Amount', 1);

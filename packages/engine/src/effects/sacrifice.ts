@@ -17,12 +17,12 @@ registerEffect('Sacrifice', {
       const o = g.obj(id);
       if (!o || o.zone !== 'battlefield') return;
       if (queryStatic(g, 'CantSacrifice', o, { causeController: ctx.controller, triggered: !!ctx.trigger })) return;
-      // "You destroy four lands you control" (Imperial Edict): the player chooses, but it is destruction, not sacrifice
+      // Imperial Edict
       if (ab.params.Destroy === 'True') { yield* destroyObject(g, o, { causer: ctx.controller }); return; }
       const moved = yield* moveObject(g, id, 'graveyard', { cause: 'sacrifice' });
       emitSacrificed(g, id, moved?.id, who as never);
       g.log(`${g.pn(who)} sacrifices ${g.r(moved ?? id)}.`);
-      if (ab.params.RememberSacrificed === 'True') ctx.remembered.push(moved?.id ?? id); // a sacrificed token has no graveyard object, but it still counts as sacrificed
+      if (ab.params.RememberSacrificed === 'True') ctx.remembered.push(moved?.id ?? id);
     };
     if (valid === 'Self') { if (ctx.source) yield* doSac(ctx.source.id, ctx.source.controller); return; }
     if (valid === 'DelayTriggerRememberedLKI' || valid === 'Remembered') {
@@ -30,7 +30,7 @@ registerEffect('Sacrifice', {
       return;
     }
     if (valid === 'Targeted') { for (const r of resolveDefined(ctx, 'Targeted').objects) yield* doSac(r.id, r.controller); return; }
-    // 101.4: everyone chooses first (APNAP), then all the permanents are sacrificed at once (Innocent Blood with Blood Artist)
+    // CR 101.4: Innocent Blood, Blood Artist
     const picks: Array<[string, string]> = [];
     for (const p of playersOf(ctx, ab, 'You')) {
       const fc = filterCtxFor(g, p, ctx.source, ctx.svars); fc.event = ctx.event;
@@ -38,12 +38,12 @@ registerEffect('Sacrifice', {
       if (!fc.targets) fc.targets = ctx.targets;
       fc.imprinted ??= ctx.imprinted;
       if (!fc.remembered) fc.remembered = ctx.remembered;
-      // "sacrifices an artifact and a land" (Structural Collapse): one pick per kind
+      // Structural Collapse
       for (const want of ab.params.SacEachValid === 'True' ? valid.split(' & ') : [valid]) {
         const cands = g.battlefieldOf(p).filter((o) => matchesFilter(fc, want, o) && !picks.some(([id]) => id === o.id) && !queryStatic(g, 'CantSacrifice', o, { causeController: ctx.controller, triggered: !!ctx.trigger }));
-        // "sacrifice two Swamps": if you can't sacrifice both, you sacrifice none (Infernal Denizen)
+        // Infernal Denizen
         if (ab.params.StrictAmount === 'True' && cands.length < n) continue;
-        // "chooses a permanent they control at random and sacrifices it" (Tyrant of Discord)
+        // Tyrant of Discord
         if (ab.params.Random === 'True') {
           const pool = [...cands];
           for (let i = 0; i < n && pool.length; i++) picks.push([pool.splice(g.int(pool.length), 1)[0].id, p]);
@@ -57,8 +57,7 @@ registerEffect('Sacrifice', {
   },
 });
 
-// Balance-style effects (Balance, Magus of the Balance): each player keeps as many of the matching permanents (or hand cards) as the
-// player with the fewest has, choosing which; the rest are sacrificed (or discarded).
+// Balance, Magus of the Balance
 registerEffect('Balance', {
   handledParams: ['Valid', 'Zone'],
   *resolve(ctx, ab) {

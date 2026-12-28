@@ -1,6 +1,4 @@
-/* ===== game table =====
-   Desktop: [ seats + hand | dock: decision, stack, log ]. Seats are sized by content; only the seats area scrolls (never a single seat).
-   Phone (.table-phone): tabs (You / Opponents / Stack+Log) + a bottom sheet (decision + hand). */
+/* ===== game table ===== Desktop */
 .table-root { display: grid; grid-template-columns: minmax(0, 1fr) clamp(300px, 25vw, 380px); gap: 8px; height: calc(100vh - 62px); height: calc(100dvh - 62px); min-height: 520px; }
 .table-main { display: flex; flex-direction: column; gap: 6px; min-height: 0; min-width: 0; }
 .table-side { display: flex; flex-direction: column; gap: 6px; min-height: 0; min-width: 0; }
@@ -24,7 +22,6 @@
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 .table-menu { position: relative; }
 .table-menu-pop { position: absolute; right: 0; top: calc(100% + 4px); z-index: 60; width: 360px; max-width: 92vw; display: flex; flex-direction: column; gap: 6px; box-shadow: 0 8px 24px #000c; max-height: 80vh; overflow: auto; }
-/* a panel can be see-through (Clean theme); this one lies on top of the table */
 .table-menu-pop.panel { background: var(--panel); }
 .table-menu-pop .panel-title { margin: 4px 0 0; font-size: 11px; }
 .table-menu-pop label.chip { user-select: none; }
@@ -89,11 +86,9 @@ button.zone-chip { cursor: pointer; color: var(--accent); }
 .btn.btn-unaffordable { opacity: .55; }
 .tile.hl-legal { box-shadow: 0 0 0 2px #3fbf7f55; }
 .tile.hl-target { box-shadow: 0 0 0 3px var(--good), 0 0 12px var(--good); }
-/* no longer goes with the cards already picked (same name, over the total...) */
 .tile.hl-nofit > :not(.tag-badge, .chip-tag) { opacity: .38; filter: grayscale(.7); } .tile.hl-nofit { cursor: not-allowed; }
 .pick-rule { font-weight: 600; margin: 0 0 8px; }
 .tile.hl-selected { z-index: 4; }
-/* the card you picked: one look everywhere, in a colour no other highlight uses, with dark edges so it reads on any theme */
 .tile.tile.tile.hl-selected { box-shadow: 0 0 0 2px #05070c, 0 0 0 5px var(--pick), 0 0 0 6px #05070c, 0 0 22px 7px var(--pick); }
 .pick-mark { position: absolute; left: 50%; top: 32%; z-index: 7; width: 36px; height: 36px; margin: -18px 0 0 -18px; display: grid; place-items: center; border-radius: 50%; background: var(--pick); color: #05070c; border: 2px solid #05070c; pointer-events: none; }
 .pick-mark svg { width: 22px; height: 22px; }
@@ -101,7 +96,7 @@ button.zone-chip { cursor: pointer; color: var(--accent); }
 .tile.tapped > .pick-mark { transform: rotate(-90deg); }
 .tile-chip > .pick-mark { left: auto; right: -7px; top: -7px; width: 20px; height: 20px; margin: 0; transform: none; } .tile-chip > .pick-mark svg { width: 12px; height: 12px; }
 .tile.hl-picking { box-shadow: 0 0 0 3px #ff9a3c, 0 0 12px #ff9a3c; }
-/* paying for attackers one at a time (Ghostly Prison): the one this payment is for stands out, the others say where they are */
+/* Ghostly Prison */
 .tile.tile.tile.pay-now { z-index: 6; box-shadow: 0 0 0 2px #05070c, 0 0 0 6px #ff9a3c, 0 0 26px 9px #ff9a3c !important; }
 .pay-now > .tag-badge, .pay-now .chip-tag { background: #ff9a3c; color: #1a0d00; font-weight: 800; }
 .pay-paid > .tag-badge, .pay-paid .chip-tag { background: #1f7a4a; color: #fff; }
@@ -115,7 +110,6 @@ button.zone-chip { cursor: pointer; color: var(--accent); }
 .cc-word { font-size: 11px; line-height: 1.2; white-space: nowrap; }
 .cc-now .card { box-shadow: 0 0 0 3px #ff9a3c; } .cc-now .cc-word { padding: 0 5px; border-radius: 4px; background: #ff9a3c; color: #1a0d00; font-weight: 800; }
 .tile[class*='pay-'] > .tag-badge { white-space: normal; line-height: 1.15; }
-/* the buttons come first where room is short: the creature itself is already beside the question */
 .decision-pay .combat-cost, .table-phone .combat-cost { display: contents; } .decision-pay .combat-cost-row, .table-phone .combat-cost .combat-cost-row { order: 9; }
 .cc-pick { padding: 4px 6px; border: 0; border-radius: 8px; background: none; color: inherit; font: inherit; cursor: pointer; min-width: 52px; }
 .cc-pick:not(.cc-on) .card { filter: grayscale(.6) brightness(.65); } .cc-pick.cc-over { opacity: .45; cursor: not-allowed; }
@@ -126,24 +120,19 @@ button.zone-chip { cursor: pointer; color: var(--accent); }
 .tile.is-blocking { box-shadow: 0 0 0 2px #6aa0ff; }
 .picking-attach .tile.hl-target { cursor: crosshair; }
 
-/* the type picked for a card ("choose a creature type"): a plate across the card, always in full and upright. The slot
-   grows to the label when the card is smaller, so it never runs over the next card. */
 .chosen-type, .chosen-room { box-sizing: border-box; padding: 2px 4px; border: 1px solid #1d1405; font: 800 12px/1.15 var(--font); white-space: nowrap; }
 .chosen-type { position: absolute; left: 50%; top: 52%; z-index: 4; display: flex; align-items: baseline; justify-content: center; gap: 3px; min-width: calc(100% + 4px); width: max-content; transform: translateX(-50%); border-radius: 4px; background: #fff4d6; color: #1d1405; box-shadow: 0 1px 4px #000c; pointer-events: none; }
 .chosen-type b { font-weight: inherit; }
 .chosen-type small, .chosen-room small, .chip-chosen small { flex: none; margin-left: 1px; font-size: .85em; font-weight: 700; }
 .chosen-room { display: block; height: 0; padding-block: 0; border-block: 0; overflow: hidden; visibility: hidden; }
 .perm-labelled > .perm-host { display: grid; justify-items: center; } .perm-labelled > .perm-att { left: 50%; transform: translateX(-50%); }
-/* clear of the power and toughness, loyalty and counters */
 .chosen-type.chosen-over { top: auto; bottom: 21px; } .chosen-type.chosen-over-shield { bottom: 29px; }
 .tile-md > .chosen-type, .tile-lg > .chosen-type { font-size: 16px; }
 .tile.tapped:not(.tile-chip) > .chosen-type { left: 100%; top: 50%; bottom: auto; min-width: 0; transform: translate(-50%, -50%) rotate(-90deg); }
 .tile.tapped:not(.tile-chip) > .chosen-type.chosen-over { left: 9px; }
-/* under the card it is attached to, only the bottom edge shows */
 .perm-att .tile:not(.tapped) > .chosen-type { top: auto; bottom: 0; font-size: 11px; line-height: 13px; padding-block: 0; }
 .chip-chosen { display: inline-flex; align-items: baseline; gap: 3px; padding: 0 5px; border-radius: 4px; background: #fff4d6; color: #1d1405; font-weight: 800; }
 
-/* compact "chip" tiles for text mode: no rotated text; tapped = dimmed + hatched + glyph */
 .tile-chip { min-width: 84px; max-width: 176px; background: #2a2e39; border: 1px solid #565c6e; border-left: 4px solid #98a0b0; border-radius: 5px; padding: 2px 6px; font-size: 12px; line-height: 1.3; color: #e8e8ee; }
 .tile-chip.stacked { box-shadow: 2px 2px 0 #565c6e; }
 .tile-chip.chip-land { min-width: 0; padding: 1px 6px; font-size: 11px; background: #302b22; }
@@ -239,11 +228,9 @@ button.zone-chip { cursor: pointer; color: var(--accent); }
 .source-on { border-color: var(--accent); } .source-pick { border-color: #ff9a3c; }
 .paychip { margin-right: 6px; }
 
-/* divide damage or counters (DistributePanel): a row per target, amounts that always add up */
 .dist { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; max-width: 560px; }
 .dist-row { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; padding: 5px 6px 5px 10px; border: 1px solid var(--border); border-radius: 8px; }
 [data-app-theme='clean'] .decision { --dist-bg: var(--panel); } .wt .wt-dock .decision { --dist-bg: var(--wt-panel-solid); }
-/* a long list of blockers scrolls under the buttons */
 .dist-actions { position: sticky; bottom: 0; z-index: 1; padding: 6px 0; background: var(--dist-bg); }
 .dist-who { display: flex; flex-direction: column; flex: 1 1 110px; min-width: 0; }
 .dist-name { font-weight: 600; overflow-wrap: anywhere; }
@@ -273,9 +260,7 @@ button.zone-chip { cursor: pointer; color: var(--accent); }
 .replay-ctl input[type='range'] { width: 220px; }
 
 
-/* ===== phone / small screens =====
-   Portrait: [step + menu / tabs] [board] [decision "peek" (title + primary buttons, tap to expand) + hand].
-   Landscape: board on the left, decision + hand docked on the right; the global nav is hidden in both. */
+/* ===== phone / small screens ===== Portrait */
 body.phone-table .navbar { display: none; }
 body.phone-table .conn-banner { top: 0; }
 body.phone-table .main { padding: 4px; }
@@ -300,7 +285,6 @@ body.phone-table .main { padding: 4px; }
 .ph-dock .hand-bar .tile { scroll-snap-align: start; }
 .ph-dock .hand-bar .card-md { width: 70px; height: 98px; font-size: 7px; }
 .ph-dock .hand-card:hover { transform: none; }
-/* decision "peek": one line of title + the primary buttons; everything else after a tap */
 .decision-titlebtn { background: none; border: 0; color: inherit; font: inherit; text-align: left; padding: 0; min-width: 0; flex: 1; cursor: pointer; }
 .decision-titlebtn .decision-title { display: block; }
 .decision-peek .decision-titlebtn .decision-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -366,7 +350,6 @@ body.in-game .footer { display: none; }
 .auto-toggles { gap: 4px; }
 
 
-/* ===== round 2: ticker, combat arrows, out banner, change flashes, badges ===== */
 .badge-rated { background: #3a2a10; color: #ffcf6a; border-color: #8a6a20; font-weight: 700; }
 .badge-casual { background: #14301f; color: #9be3b4; border-color: #2b6a4d; }
 .table-top { position: relative; }

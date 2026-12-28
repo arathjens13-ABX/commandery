@@ -17,12 +17,10 @@ export function useNow(ms = 500): number {
   return now;
 }
 
-/** `small` is the phone's: whose turn it is, and one quiet line under it. */
 export function StepTracker({ view, small }: { view: GameView; small?: boolean }) {
   const stops = useSettings((st) => st.stops);
   const pv = view.players.find((p) => p.id === view.activePlayer);
   const pend = view.pending;
-  // who the game is waiting on right now (never a stale priority holder; never me, I get a badge instead)
   const waitOn = pend && !pend.mine && pend.player !== view.activePlayer ? view.players.find((p) => p.id === pend.player) : null;
   const kind = view.pending?.mine ? view.pending.decision.kind : null;
   const declaring = kind === 'declareAttackers' || kind === 'declareBlockers';

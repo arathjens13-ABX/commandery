@@ -19,7 +19,6 @@ describe('chat', () => {
     expect((await a.req({ t: 'chat', room: 'lobby', text: '/ban b' })).code).toBe('invalid');
     await a.req({ t: 'chat', room: 'lobby', text: 'x'.repeat(500) });
     expect((await b.waitFor((m) => m.t === 'chat' && m.text.startsWith('xxx'))).text.length).toBe(300);
-    // 5 per 5s: 3 used so far (hello, /me, long) -> 2 more allowed, then limited
     await a.req({ t: 'chat', room: 'lobby', text: 'four' });
     await a.req({ t: 'chat', room: 'lobby', text: 'five' });
     expect((await a.req({ t: 'chat', room: 'lobby', text: 'six' })).code).toBe('rate_limited');
@@ -46,9 +45,7 @@ describe('chat', () => {
     const sv = await spec!.waitFor((m) => m.t === 'gameView' && m.gameId === gameId);
     expect(sv.view.you).toBeNull();
     for (const z of Object.values<any>(sv.view.zones)) expect(z.hand).toEqual([]);
-    // spectators can't send game input
     expect((await spec!.req({ t: 'game', gameId, version: 0, input: { type: 'concede' } })).code).toBe('illegal');
-    // players cannot be spectators of their own game
     expect((await p1!.req({ t: 'spectate', gameId })).code).toBe('illegal');
 
     await spec!.req({ t: 'chat', room: `spectate:${gameId}`, text: 'spectator secret' });
@@ -61,7 +58,6 @@ describe('chat', () => {
     expect(spec!.find((m) => m.t === 'chat' && m.text === 'players only')).toBeUndefined();
     expect(other!.find((m) => m.t === 'chat' && (m.text === 'players only' || m.text === 'spectator secret'))).toBeUndefined();
 
-    // after the game, players join the spectator room
     p1!.send({ t: 'game', gameId, version: 0, input: { type: 'concede' } });
     await spec!.waitFor((m) => m.t === 'gameOver');
     await p2!.waitFor((m) => m.t === 'gameOver');
@@ -79,10 +75,10 @@ describe('chat', () => {
     expect((await j!.req({ t: 'joinTable', tableId: id, deck: fixtureDeck(), password: 'wrong' })).code).toBe('auth');
     expect((await j!.req({ t: 'joinTable', tableId: id, deck: fixtureDeck(), password: 'pw123' })).t).toBe('table');
     await k!.req({ t: 'joinTable', tableId: id, deck: fixtureDeck(), password: 'pw123' });
-    expect((await j!.req({ t: 'kick', tableId: id, userId: k!.userId })).code).toBe('illegal'); // not host
+    expect((await j!.req({ t: 'kick', tableId: id, userId: k!.userId })).code).toBe('illegal');
     expect((await h!.req({ t: 'kick', tableId: id, userId: k!.userId })).t).toBe('ok');
     expect((await k!.waitFor((m) => m.t === 'tableClosed')).reason).toMatch(/Kicked/);
-    expect((await h!.req({ t: 'startTable', tableId: id })).code).toBe('illegal'); // not everyone ready
+    expect((await h!.req({ t: 'startTable', tableId: id })).code).toBe('illegal');
     expect((await h!.req({ t: 'leaveTable', tableId: id })).t).toBe('ok');
     const upd = await j!.waitFor((m) => m.t === 'table' && m.table.host === 'JoinJ');
     expect(upd.table.players.length).toBe(1);

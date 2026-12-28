@@ -1,4 +1,4 @@
-// What somebody new meets: a deck builder with nothing in it, a sign-in window, the rules page, and the top of the game on a phone.
+// What somebody new meets
 import { expect, test, type Page } from './base';
 import { cardsLoaded, mockArt, startPracticeGame, watchErrors } from './helpers';
 
@@ -26,7 +26,6 @@ for (const [size, viewport] of Object.entries(SIZES)) {
       await expect(page.locator('.deck-cards')).toBeVisible();
       await cardsLoaded(page);
 
-      // back to nothing, then the list of ready-made decks and an empty one
       if (size === 'phone') await page.getByRole('button', { name: 'Decks', exact: true }).click();
       await page.getByRole('button', { name: 'Delete' }).click();
       await page.getByRole('dialog').getByRole('button', { name: 'Confirm', exact: true }).click();

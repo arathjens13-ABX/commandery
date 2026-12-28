@@ -1,6 +1,4 @@
 import { cleanText } from './sanitize.js';
-// Per-viewer redaction (PLAN §0.1): never leaks library order, other hands, face-down identity, the seed, or another
-// player's pending decision details.
 import type { PlayerId, ObjectId, GameView, CardView, PlayerView, StackItemView, LogEntry, PendingView, Decision, ZoneName, CommanderState, TargetRef } from '@commandery/shared';
 import type { G } from './core.js';
 import type { GameObject, StackItem } from './state.js';
@@ -28,24 +26,20 @@ function supportOf(g: G, o: GameObject): 'full' | 'partial' | 'manual' | undefin
   return level;
 }
 
-/** Is `id` in a reveal window shown to `viewer` (or revealed by them)? */
 function revealedTo(g: G, viewer: PlayerId | null, id: ObjectId): boolean {
   return g.s.revealed.some((r) => r.cards.includes(id) && (r.to === 'all' || (viewer !== null && (r.to.includes(viewer) || r.by === viewer))));
 }
 
-/** Can `viewer` see the identity of object `o`? */
 export function canSee(g: G, viewer: PlayerId | null, o: GameObject, extra?: Set<ObjectId>): boolean {
   if (extra?.has(o.id)) return true;
   const s = g.s;
   switch (o.zone) {
-    // a library card is only known while it is in a reveal window shown to the viewer ("reveal the top three", explore ...)
     case 'library': return revealedTo(g, viewer, o.id);
     case 'hand': {
       if (viewer && o.owner === viewer) return true;
       return revealedTo(g, viewer, o.id);
     }
     case 'battlefield': return !o.faceDown || (viewer !== null && (o.controller === viewer || !!g.s.turnInfo.lookFaceDown?.includes(viewer)));
-    // face-down exile: its owner may look, unless the exiling effect said who may ("you may look at those cards": WithMayLook)
     case 'exile': return !o.faceDown || (viewer !== null && (o.special?.lookBy !== undefined ? o.special.lookBy === viewer : o.owner === viewer));
     case 'stack': return !o.faceDown || (viewer !== null && o.controller === viewer);
     default: return true;
@@ -94,8 +88,7 @@ function cardView(g: G, viewer: PlayerId | null, o: GameObject, known: boolean):
   if (c.defense !== null) base.defense = c.defense;
   base.keywords = c.keywords.map((k) => keywordName(k) === k ? k : k);
   base.text = c.text;
-  // a face-down permanent you control (manifest, morph, disguise, cloak): you may look at it (708.5). Show it as the 2/2 it is,
-  // named after the real card, so the table draws the real card marked "face down" instead of a nameless blank.
+  // CR 708.5
   if (o.faceDown && o.cardId) {
     const real = g.def(o)?.faces[0]?.name;
     if (real) {
@@ -123,7 +116,6 @@ function cardView(g: G, viewer: PlayerId | null, o: GameObject, known: boolean):
   return base;
 }
 
-/** A card's name as everybody at the table may know it. */
 function publicName(g: G, id: string): string {
   const o = g.obj(id), lki = g.s.lki[id];
   if ((o ?? lki?.obj)?.faceDown) return 'a face-down card';
@@ -181,14 +173,13 @@ export function visibleLog(g: G, viewer: PlayerId | null): LogEntry[] {
 export function buildView(g: G, viewer: PlayerId | null, pend: { player: PlayerId; decision: Decision } | null): GameView {
   const s = g.s;
   const extra = new Set<ObjectId>();
-  // hidden candidates / arranged cards are shown to the chooser while the decision is pending
   if (pend && viewer !== null && pend.player === viewer) {
     const d = pend.decision;
     if (d.kind === 'chooseCards') for (const id of d.from) extra.add(id);
     if (d.kind === 'arrange') for (const id of d.cards) extra.add(id);
     if (d.kind === 'mulligan') for (const id of d.hand) extra.add(id);
   }
-  // whoever controls a player sees everything that player could see (723.4)
+  // CR 723.4
   if (viewer !== null && s.controlled?.by === viewer && actorFor(g, s.controlled.player) === viewer) for (const id of s.lists[s.controlled.player].hand) extra.add(id);
   if (viewer !== null) for (const id of lookGrants(g, viewer)) extra.add(id);
   const objects: Record<ObjectId, CardView> = {};
@@ -262,7 +253,7 @@ export function buildView(g: G, viewer: PlayerId | null, pend: { player: PlayerI
   return view;
 }
 
-/** The cards a player's deck started with: every non-token, non-commander card they own, by name. */
+/** The cards a player's deck started with */
 function deckListOf(g: G, pid: PlayerId): NonNullable<PlayerView['deckList']> {
   const by = new Map<string, { name: string; count: number; types: string[]; cmc: number }>();
   for (const o of Object.values(g.s.objects)) {
@@ -276,8 +267,6 @@ function deckListOf(g: G, pid: PlayerId): NonNullable<PlayerView['deckList']> {
   return [...by.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
 
-/** Cards a static lets `viewer` look at: "You may look at the top card of your library any time" (MayLookAt$ You),
- *  "Play with the top card of your library revealed" (MayLookAt$ Player), "You may look at cards exiled with ~". */
 export function lookGrants(g: G, viewer: PlayerId): ObjectId[] {
   const out: ObjectId[] = [];
   let statics;
@@ -291,11 +280,10 @@ export function lookGrants(g: G, viewer: PlayerId): ObjectId[] {
     for (const z of (p.AffectedZone ?? 'Battlefield').toLowerCase().split(',').map((x) => x.trim())) {
       for (const pid of g.s.seatOrder) {
         const l = g.s.lists[pid];
-        // libraries: only the top card can be affected in practice ("TopLibrary"); don't filter a whole library per view
         const ids = z === 'library' ? l.library.slice(-1) : z === 'hand' ? l.hand : z === 'exile' ? l.exile : z === 'battlefield' && pid === g.s.seatOrder[0] ? g.s.battlefield : [];
         for (const id of ids) {
           const o = g.s.objects[id];
-          try { if (o && matchesFilter(fc, p.Affected, o)) out.push(id); } catch { /* unsupported filter: show nothing */ }
+          try { if (o && matchesFilter(fc, p.Affected, o)) out.push(id); } catch {}
         }
       }
     }

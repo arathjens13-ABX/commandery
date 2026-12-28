@@ -8,7 +8,6 @@ import { joinQueue, openTable, playVsBots } from '../lobby/playActions';
 import { chooseSaved } from '../lobby/deckChoice';
 import { useSession } from '../net/stores';
 
-/** "Play this deck": vs bots (one click), find players (queue), or open a table others can join. */
 export function PlayDeckDialog({ deck, valid, onClose }: { deck: SavedDeck; valid: boolean; onClose(): void }) {
   const nav = useNavigate();
   const online = useSession((s) => s.conn === 'open');
@@ -24,7 +23,7 @@ export function PlayDeckDialog({ deck, valid, onClose }: { deck: SavedDeck; vali
     setBusy(null);
     if (!ok) return;
     onClose();
-    if (what !== 'bots') nav('/'); // the game view opens by itself once a game starts
+    if (what !== 'bots') nav('/');
   };
   const Opt = ({ id, title, text, primary }: { id: 'bots' | 'queue' | 'table'; title: string; text: string; primary?: boolean }) => (
     <button className={`play-opt btn${primary ? ' btn-primary' : ''}`} disabled={!online || busy !== null} onClick={() => void run(id)}>

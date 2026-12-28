@@ -1,7 +1,4 @@
-/* ===== the table: fixed places for everything (game/LaneTable.tsx) =====
-   [ top bar                       | lane: stack          ]
-   [ boards: opponents, now, you   |       feed (chat+events) ]
-   [ hand                          |       your controls  ]   */
+/* ===== the table: fixed places for everything (game/LaneTable.tsx) ===== */
 .nx, .nx-phone { --nx-you: #c3b4ff; --nx-s1: #7cc0ff; --nx-s2: #ffb067; --nx-s3: #ff9ccf; --nx-lane: clamp(290px, 25vw, 470px); --nx-r: 12px; }
 .table-root.nx { grid-template: 'top lane' auto 'boards lane' minmax(0, 1fr) 'hand lane' auto / minmax(0, 1fr) var(--nx-lane); gap: 8px; padding: 6px 10px 8px; min-height: 0; font-size: 14px; }
 .nx-topbar { grid-area: top; min-width: 0; }
@@ -29,7 +26,6 @@
 .nx-line { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 3px 12px; align-items: center; font-size: 13px; }
 .nx-stat { display: inline-flex; align-items: center; gap: 4px; color: var(--wt-ink); font: 600 13px var(--font); font-variant-numeric: tabular-nums; background: none; border: 0; padding: 2px 0; }
 .nx-stat svg { color: var(--wt-dim); } button.nx-stat { cursor: pointer; } button.nx-stat:hover { color: var(--seat); }
-/* piles anyone may look through read as buttons, not as counters */
 .nx-stat.nx-pile { padding: 1px 7px; min-height: 22px; border: 1px solid var(--wt-edge2); border-radius: 6px; background: var(--wt-btn); } .nx-stat.nx-pile:hover { border-color: var(--seat); background: var(--wt-btn-hover); }
 .nx-pile:has(.nx-pile-name) svg { display: none; }
 @media (pointer: coarse) { .nx-stat.nx-pile { min-height: 34px; padding: 2px 10px; } }
@@ -39,7 +35,6 @@
 .nx-fit .bf { display: flex; flex-flow: row wrap; gap: 6px 14px; align-content: flex-start; } .nx-fit .bf-lands { flex: 1 1 100%; } .nx-fit .bf-row { display: flex; flex-wrap: wrap; gap: 6px; }
 .nx .bf-lands { padding-top: 6px; border-top: 1px solid color-mix(in srgb, var(--wt-edge2) 60%, transparent); }
 .nx .bf-lands, .nx-seat-me .bz-lands { --sw: calc(var(--fw) * .74px); --sh: calc(var(--fw) * 1.036px); }
-/* a row where every card is tapped only needs the height of a card on its side */
 .nx .bf-lands:not(:has(.perm-img:not(.perm-tapped))) .perm-tapped, .nx .bz-lands:not(:has(.perm-img:not(.perm-tapped))) .perm-tapped { margin-block: calc((var(--sw) - var(--sh)) / 2 + 2px); }
 .nx .atk-badge { display: none; }
 .nx .bf-empty { font-size: 14px; }
@@ -101,7 +96,6 @@
 .nx-row-more { padding: 0 10px 8px 50px; font-size: 13.500px; } .nx-row-more p { margin: 4px 0 0; }
 @keyframes nx-tick { from { transform: scale(1.5); } }
 
-/* what is in effect (game/InEffect.tsx) */
 .nx-going { flex: 0 1 auto; min-height: 30px; max-height: 26%; display: flex; flex-direction: column; gap: 4px; padding: 5px 9px 6px; background: var(--wt-panel); border: 1px solid var(--wt-edge); border-radius: var(--nx-r); overflow: hidden; }
 .nx-going-head { all: unset; box-sizing: border-box; cursor: pointer; display: flex; align-items: baseline; gap: 8px; width: 100%; flex: none; font: 400 13px var(--font); color: var(--wt-dim); } .nx-going-head:focus-visible { outline: 2px solid var(--nx-you); outline-offset: 2px; border-radius: 4px; }
 .nx-going .nx-going-head h2 { margin: 0; font: 700 15px var(--wt-display); color: var(--wt-ink); white-space: nowrap; } .nx-going-head i { margin-left: auto; font-style: normal; font-weight: 600; white-space: nowrap; text-decoration: underline; text-underline-offset: 2px; }
@@ -152,14 +146,11 @@
 .nx-quiet { color: var(--wt-dim); font-weight: 500; } .nx-hover { cursor: help; }
 .nx-line .wt-badge { font-size: 12px; padding: 0 7px; } .nx-line .wt-chip { font-size: 12px; }
 
-/* shorter windows: drop what repeats elsewhere before shrinking any text */
 @media (max-height: 820px) { .nx-lane .nx-going { max-height: 92px; } .nx-lane .nx-going .nx-tool { display: none; } .nx .wt-dock .decision-hint { display: none; } .nx-seat-me .zpile-face, .nx-seat-me .nx-id-text span { display: none; } .nx-seat-me .nx-cmd { --sw: 40px; --sh: 56px; } .nx .nx-cmd .cmd-tile .card-sm { width: var(--sw); height: var(--sh); } .nx-stack { max-height: 48%; } .nx-row-fx { -webkit-line-clamp: 1; } .nx-now { min-height: 34px; font-size: 15px; padding: 3px 12px; } }
-/* step names when the bar has room for them, dots otherwise */
 .nx-topbar { container-type: inline-size; } .nx .wt-phase { gap: 10px; } .nx .wt-step { padding: 4px 8px; }
 @container (max-width: 1180px) { .nx .wt-step:not(.wt-step-on) { font-size: 0; width: 8px; height: 8px; padding: 0; border-radius: 50%; background: var(--wt-edge3); align-self: center; margin: 0 3px; } .nx .wt-step-stop::after { display: none; } }
 @media (max-width: 1400px) { .nx-seat-me .nx-id { width: 206px; } }
 
-/* tablets held upright: the lane becomes a row under the hand */
 @media (max-width: 1000px) and (min-height: 700px) {
   .table-root.nx { grid-template: 'top' auto 'boards' minmax(0, 1fr) 'hand' auto 'lane' minmax(340px, 38%) / minmax(0, 1fr); }
   .nx-seat-me .nx-id-text span, .nx-seat-me .zpile-face { display: none; } .nx-hand { overflow-x: clip; overflow-y: visible; }
@@ -167,39 +158,31 @@
   .nx-lane .nx-stack { grid-area: stack; max-height: none; } .nx-lane .nx-feed { grid-area: feed; } .nx-lane .nx-going { grid-area: going; max-height: 76px; } .nx-lane .nx-going .nx-tool { display: none; } .nx-lane .wt-dock { grid-area: dock; max-height: 170px; }
 }
 
-/* phone: same stack and feed, plus one line that never leaves the screen */
 .nx-bar { display: flex; width: 100%; box-sizing: border-box; justify-content: space-between; gap: 10px; align-items: center; text-align: left; font: 500 14px/1.25 var(--font); color: var(--text); background: color-mix(in srgb, var(--seat) 16%, var(--panel)); border: 0; border-left: 4px solid var(--seat); padding: 7px 10px; border-radius: 8px; margin-top: 4px; }
 .nx-bar b { color: var(--seat); } .nx-bar i { font-style: normal; flex: none; font-size: 13px; color: var(--muted); }
-/* phones follow the app theme, not the desktop table theme */
 .nx-phone { --wt-felt2: var(--panel); --wt-panel: var(--panel); --wt-edge: var(--border-soft, var(--border)); --wt-edge2: var(--border); --wt-edge3: var(--border); --wt-ink: var(--text); --wt-dim: var(--muted); --wt-btn: var(--panel2); --wt-btn-hover: var(--sel-bg); --wt-chip-bg: var(--input-bg); --wt-ember: var(--bad); --wt-display: var(--display); }
 [data-app-theme='atlas'] .nx-phone { --nx-you: #5b3f9e; --nx-s1: #1c5f96; --nx-s2: #8f4e06; --nx-s3: #9c2f68; --nx-on: #fff; }
 .nx-phone .ph-side { display: flex; flex-direction: column; gap: 8px; height: 100%; min-height: 0; } .nx-phone .nx-stack { max-height: 60%; flex: none; } .nx-phone .nx-going { flex: none; max-height: 30%; } .nx-phone .nx-going-head { min-height: 32px; align-items: center; } .nx-phone .nx-feed { min-height: 0; } .nx-phone .nx-top-art { display: none; } .nx-phone .nx-top { grid-template-columns: minmax(0, 1fr); } .nx-phone .nx-say input { font-size: 16px; }
 @media (prefers-reduced-motion: reduce) { .nx-times, .nx-n, .nx-msg { animation: none; } }
 
-/* narrow seats: one line of numbers instead of two */
 .nx-opps > .nx-seat { container-type: inline-size; }
-/* room for a second line of notes, so the cards below don't move when one appears */
 @media (min-width: 1001px) { @container (max-width: 620px) { .nx-line { min-height: 47px; align-content: flex-start; } } }
 @container (max-width: 350px) { .nx-line { gap: 3px 9px; } .nx-stat { gap: 3px; } .nx-cmdr { display: none; } }
 @container (max-width: 380px) { .nx-line { gap: 3px 6px; } .nx-stat.nx-pile { padding-inline: 5px; } }
 @container (max-width: 300px) { .nx-line { gap: 3px 5px; } .nx-pile-name { display: none; } .nx-pile:has(.nx-pile-name) svg { display: block; } }
 @container (max-width: 270px) { .nx-line { gap: 2px 5px; } .nx-stat { font-size: 12px; } .nx-stat svg { width: 14px; height: 14px; } }
 .nx-seat-me .zpile { flex: 1 1 auto; white-space: nowrap; }
-/* the whole of your board takes a dropped card, also when it is empty */
 .nx-seat-me .nx-fit, .nx-seat-me .nx-fit > div { display: flex; flex-direction: column; } .nx-seat-me .nx-fit > div, .nx-seat-me .nx-fit > div > .bzones, .nx-seat-me .nx-fit > div > .bf { flex: 1 0 auto; }
 .nx-seat-me .bzones:not(:has(> .bz:not(.bz-empty)))::before { content: 'Nothing on your board yet'; margin: auto; color: var(--wt-dim); }
-/* your own name gets a full line; life sits beside your numbers */
 .nx-seat-me .nx-id { grid-template-columns: auto auto minmax(0, 1fr); } .nx-seat-me .nx-id-text { grid-column: 2 / -1; } .nx-seat-me .nx-life { grid-column: 1 / 3; } .nx-seat-me .nx-line { grid-column: 3; }
 .nx-seat-me .zpiles, .nx-seat-me .nx-cmd { grid-column: 1 / -1; }
 .nx-one > button { grid-template-columns: minmax(0, 1fr) auto; padding-left: 12px; } .nx-one .nx-row-fx { grid-column: 1 / -1; } .nx-one .nx-row-more { padding-left: 12px; }
 .nx-tight .tile-chip { zoom: .86; }
 @media (max-width: 1000px) and (min-height: 700px) { .nx-boards.wt-board { grid-template-rows: minmax(0, 1fr) auto minmax(0, 1fr); } .nx-boards:has(> .nx-banners) { grid-template-rows: auto minmax(0, 1fr) auto minmax(0, 1fr); } .nx-seat-me .nx-id { gap: 2px 8px; } .nx-seat-me .nx-cmd { margin-top: -2px; } }
 .nx-seat-me .nx-id { padding: 3px 0 0 3px; }
-/* notices sit over the opponents' boards: the corner they use on other pages holds the Pass button here */
 body:has(.table-root) .toasts { top: 112px; right: auto; bottom: auto; left: calc((100vw - clamp(290px, 25vw, 470px)) / 2); transform: translateX(-50%); width: max-content; max-width: min(420px, calc(100vw - 24px)); }
 @media (max-width: 1000px) { body:has(.table-root) .toasts { left: 50%; } }
 
-/* your commander's own place (game/CommandSpot.tsx): --sw is set from the height the seat has */
 .cz { --cz-gold: #f3c66b; display: flex; gap: 10px; min-width: 0; }
 .cz-one { display: flex; flex-direction: column; align-items: center; gap: 5px; width: max(var(--sw), 98px); }
 .cz .tile { flex: none; cursor: pointer; } .cz .tile-chip { width: 100%; max-width: none; }
@@ -215,17 +198,14 @@ body:has(.table-root) .toasts { top: 112px; right: auto; bottom: auto; left: cal
 .cz-role { font-size: 11px; white-space: nowrap; color: var(--wt-ink); } .cz-sig .cz-why { white-space: normal; }
 .cz-locked .cz-why { white-space: normal; } .cz-locked .tile { opacity: .55; }
 .cz-row { --sw: 92px; --sh: 129px; flex-wrap: wrap; width: 100%; padding: 5px 3px; } .cz-row .cz-one { flex: 1 1 210px; flex-direction: row; gap: 12px; width: auto; } .cz-row .cz-info { align-items: flex-start; text-align: left; gap: 7px; font-size: 14px; } .cz-row .cz-tax { font-size: 13px; } .cz-row .cz-cast { min-height: 44px; max-width: 200px; font-size: 17px; }
-/* two commanders on a phone: side by side, cost and button under each card */
 .cz-row:has(.cz-one + .cz-one) .cz-one { flex: 1 1 0; flex-direction: column; gap: 6px; } .cz-row:has(.cz-one + .cz-one) .cz-info { align-items: center; text-align: center; gap: 4px; font-size: 13px; }
 @media (prefers-reduced-motion: reduce) { .cz-ready .tile:not(.hl-selected) { animation: none; } }
-/* narrow windows: the spot is only as wide as it must be, and the zones beside it use their short names */
 @media (max-width: 1200px) {
   .nx-seat-me.nx-seat:has(> .cz) { gap: 8px; } .nx-seat-me:has(> .cz) .nx-id { width: 196px; }
   .nx-seat-me > .cz { gap: 6px; } .nx-seat-me > .cz .cz-one { width: max(var(--sw), 78px); } .nx-seat-me > .cz :is(.cz-tax, .cz-why) { font-size: 11px; letter-spacing: -.02em; }
   .nx .nx-seat-me .bz { min-width: 74px; } .nx-seat-me .bz-long { display: none; } .nx-seat-me .bz-short { display: inline; }
 }
 
-/* an opponent's commander (game/CommandSpot.tsx): a real card beside their name, and beside the whole board where there is room */
 .nx .nx-has-oc { display: grid; grid-template: auto auto minmax(0, 1fr) / auto minmax(0, 1fr); gap: 0 8px; }
 .nx-has-oc > .nx-id { grid-area: 1 / 2; margin-bottom: 6px; align-content: start; grid-template-columns: minmax(0, 1fr) auto; }
 .nx-has-oc > .known-hand { grid-area: 2 / 1 / auto / -1; margin-bottom: 6px; } .nx-has-oc > .nx-fit { grid-area: 3 / 1 / auto / -1; }
@@ -241,6 +221,5 @@ body:has(.table-root) .toasts { top: 112px; right: auto; bottom: auto; left: cal
 .oc-where { position: absolute; left: 0; right: 0; bottom: 12%; padding: 3px 2px; background: #000d; color: #fff; font: 700 11px/1.15 var(--font); text-align: center; } .oc-long { display: none; } .oc:is(.oc-beside, .oc-row) .oc-long { display: inline; } .oc:is(.oc-beside, .oc-row) .oc-short { display: none; } .oc:is(.oc-beside, .oc-row) .oc-where { font-size: 13px; padding: 5px 3px; }
 .oc-tax { position: absolute; right: -4px; bottom: -4px; min-width: 20px; padding: 1px 4px; border-radius: 9px; background: #f3c66b; color: #1c1403; font: 800 12px/1.3 var(--font); }
 .oc-cost { display: none; } .oc-beside .oc-cost { display: block; } .oc-cost .mana-cost { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px; }
-/* phones: name, cost and tax beside the card */
 .oc-row { --sw: 80px; --sh: 112px; flex-wrap: wrap; gap: 8px; width: 100%; } .oc-row .oc-one { display: grid; grid-template-columns: auto minmax(0, 1fr); align-content: center; justify-items: start; gap: 5px 12px; flex: 1 1 100%; width: auto; } .oc-row .oc-card { grid-row: 1 / span 4; }
 .oc-row .oc-name { align-self: end; font-size: 16px; line-height: 1.2; overflow-wrap: anywhere; } .oc-row .oc-cost { display: block; } .oc-row .cz-tax { font-size: 13px; font-weight: 600; } .oc-row .oc-tax { display: none; }

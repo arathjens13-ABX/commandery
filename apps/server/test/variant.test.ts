@@ -1,4 +1,4 @@
-// Planechase / Archenemy tables: casual only, shown on the table, passed to the engine (the host is the archenemy).
+// Planechase / Archenemy tables
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { ServerHandle } from '../src/server.js';
 import { TestClient, fixtureDeck, startServer } from './helpers.js';
@@ -30,7 +30,6 @@ describe('variant tables', () => {
     await host.req({ t: 'ready', tableId: id, ready: true });
     expect((await host.req({ t: 'startTable', tableId: id })).t).toBe('ok');
     const gs = await host.waitFor((m) => m.t === 'gameStart');
-    // the test server runs the scripted mock engine, so check the config the room hands to the engine
     const room = (srv as any).hub.rooms.get(gs.gameId);
     expect(room.variantKind).toBe('archenemy');
     expect(room.config.variant.archenemy).toBe(room.seats.find((s: any) => !s.bot).id);

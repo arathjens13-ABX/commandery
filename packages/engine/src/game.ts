@@ -1,4 +1,4 @@
-// The public `Game` implementation: decision pump around the root generator, input recording, concede, timeouts.
+// The public `Game` implementation
 import type { PlayerId, Decision, DecisionResponse, GameView, GameResult, LogEntry, ManualOp, StopSettings } from '@commandery/shared';
 import type { Game, GameConfig, InputResult, RecordedInput } from './api.js';
 import type { G } from './core.js';
@@ -33,7 +33,6 @@ export class GameImpl implements Game {
   private suspended: Pending | null = null;
   private inputs: RecordedInput[] = [];
   private ended = false;
-  /** Everyone who has conceded, from the recorded inputs. Kept outside the state, which a cancelled cast puts back. */
   private readonly conceded = new Set<PlayerId>();
 
   constructor(cfg: GameConfig) {
@@ -55,7 +54,6 @@ export class GameImpl implements Game {
       return { kind: 'cards', cards: [...req.from] };
     }
     if (req.kind === 'chooseCards' && req.from.length === 0) return { kind: 'cards', cards: [] };
-    // exactly `min` candidates: the only legal answer is all of them (e.g. "choose 1-3" with a single candidate)
     if (autoPick && req.kind === 'chooseCards' && !req.cancellable && req.min > 0 && req.from.length === req.min) {
       say(req.from.map((id) => this.g.r(id)).join(', '));
       return { kind: 'cards', cards: [...req.from] };
@@ -70,12 +68,10 @@ export class GameImpl implements Game {
     }
     if (req.kind === 'arrange' && req.cards.length === 0) return { kind: 'arrange', piles: {} };
     if (req.kind === 'chooseNumber' && req.min === req.max) return { kind: 'number', value: req.min };
-    // one colour to choose from (or nothing to make): no question
     if (req.kind === 'chooseMana' && (req.colors.length === 1 || req.amount <= 0)) return { kind: 'mana', mana: Array(Math.max(0, req.amount)).fill(req.colors[0]) };
     return null;
   }
 
-  /** Advance `gen` until it needs input; exposes the pending decision. */
   private drive(gen: Gen<void>, resp: DecisionResponse | undefined, isRoot: boolean): void {
     const g = this.g;
     let r = resp === undefined ? gen.next() : gen.next(resp);
@@ -89,17 +85,14 @@ export class GameImpl implements Game {
           this.sub = null;
           this.pend = this.suspended;
           this.suspended = null;
-          // the table changed under a pending priority decision: rebuild its action list (same decision id)
           this.refreshPending();
         }
         g.touch();
         return;
       }
       const req = r.value;
-      // defensive: a request whose bounds are inconsistent (unevaluable counts read as 0) is clamped so it stays answerable
       const rq = req as { min?: number; max?: number };
       if (typeof rq.min === 'number' && typeof rq.max === 'number' && rq.min > rq.max) rq.min = rq.max;
-      // hidden-zone candidate lists never expose library order: present them sorted by name
       if (req.kind === 'chooseCards' && req.from.length > 1 && req.from.some((id) => g.obj(id)?.zone === 'library')) {
         const nm = (id: string): string => { const o = g.obj(id); try { return o ? g.nameOf(o).toLowerCase() : ''; } catch { return ''; } };
         req.from = [...req.from].sort((a, b) => { const x = nm(a), y = nm(b); return x < y ? -1 : x > y ? 1 : parseInt(a.slice(1), 10) - parseInt(b.slice(1), 10); });
@@ -115,13 +108,10 @@ export class GameImpl implements Game {
     }
   }
 
-  /** Rebuild the action list of a pending priority decision after the table changed under it (same decision id). */
   refreshPending(): void {
     if (this.pend && this.pend.decision.kind === 'priority') {
       const acts = legalActions(this.g, this.pend.decision.player);
       (this.pend.decision as Extract<Decision, { kind: 'priority' }>).actions = acts.map((a) => a.action);
-      // the priority loop keeps its own reference to this array and maps the answer's actionId through it: update it IN
-      // PLACE (replacing it left the loop with a stale list, so a click on a refreshed action id ran whatever the OLD list had at that id)
       const aux = this.pend.aux as ActionAux[] | undefined;
       if (Array.isArray(aux)) aux.splice(0, aux.length, ...acts);
       else this.pend.aux = acts;
@@ -140,7 +130,7 @@ export class GameImpl implements Game {
   pending(): { player: PlayerId; decision: Decision } | null {
     return this.pend ? { player: this.pend.player, decision: this.pend.decision } : null;
   }
-  /** Internal: aux data of the pending decision (for the bot). */
+  /** Internal */
   pendingAux(): unknown {
     return this.pend?.aux;
   }
@@ -178,7 +168,7 @@ export class GameImpl implements Game {
     if (same(cur.myTurn, next.myTurn) && same(cur.opponentsTurn, next.opponentsTurn) && (cur.autoPassNoActions ?? true) === next.autoPassNoActions
       && (cur.autoPay ?? 'whenUnambiguous') === next.autoPay && (cur.autoPick ?? true) === next.autoPick && (cur.manualDraw ?? false) === next.manualDraw
       && same(cur.autoYield ?? [], next.autoYield) && same(cur.watchFor ?? [], next.watchFor)
-      && (cur.storeNudge ?? true) === next.storeNudge && same(cur.autoStore ?? [], next.autoStore)) return { ok: true }; // unchanged: no log entry, no version bump
+      && (cur.storeNudge ?? true) === next.storeNudge && same(cur.autoStore ?? [], next.autoStore)) return { ok: true };
     pl.stops = next;
     this.inputs.push({ player, type: 'setStops', stops });
     this.g.touch();
@@ -198,11 +188,9 @@ export class GameImpl implements Game {
     const perm = checkManualPermission(this.g, p, player, op);
     if (perm.ok === false) return { ok: false, error: perm.error };
     this.inputs.push({ player, type: 'manual', op });
-    // run the op as a sub-generator so it can ask questions (consent, lookAtTop, search)
     this.suspended = p;
     this.pend = null;
-    // a table op may have made state-based actions apply (e.g. a commander moved to a graveyard/exile, 903.9a): when the
-    // actor was at plain priority, run the checkpoint right away instead of at the next priority pass
+    // CR 903.9a
     const atPriority = p.decision.kind === 'priority';
     const g = this.g;
     const run = function* (): Gen<void> {
@@ -226,18 +214,12 @@ export class GameImpl implements Game {
     return { ok: true };
   }
 
-  /**
-   * Take everyone who conceded out of the game. Runs after every input, because cancelling a half-cast spell puts back the
-   * state from before the cast, and with it a player who conceded since (the caster, whose cast is cancelled by conceding, or
-   * an opponent who gave up while the caster was still paying).
-   */
   private applyConcessions(): void {
     for (let i = 0; i < 10 && !this.ended; i++) {
       const back = this.g.s.players.filter((p) => p.status === 'playing' && this.conceded.has(p.id)).map((p) => p.id);
       if (!back.length) return;
       for (const id of back) eliminate(this.g, [id], 'conceded', 'conceded');
       if (this.g.finished()) { this.pend = null; this.suspended = null; this.sub = null; this.ended = true; return; }
-      // the pending decision may belong to the conceding player: answer it by default so the game continues
       this.settleAfterElimination();
     }
   }
@@ -247,9 +229,7 @@ export class GameImpl implements Game {
       const p = this.pend;
       if (!p) return;
       const owner = this.g.s.players.find((x) => x.id === p.player);
-      // A live player's decision stands, unless the active player just left and aborted the turn (CR 800.4a; v1 ends
-      // the turn at once): then any decision still pending in that dead turn is settled by default (priority -> pass),
-      // so nobody acts in a turn that is already over. Derived from the recorded concede, so replays agree.
+      // CR 800.4a
       if (owner && owner.status === 'playing' && !this.g.s.turnAborted) return;
       this.pend = null;
       this.step(defaultResponse(p.decision, p.aux));
@@ -288,7 +268,7 @@ export class GameImpl implements Game {
     return stateDigest(this.g.s);
   }
 
-  /** Replay support: apply a recorded input. */
+  /** Replay support */
   applyRecorded(inp: RecordedInput): InputResult {
     switch (inp.type) {
       case 'respond': return this.respond(inp.player, inp.decisionId, inp.response);

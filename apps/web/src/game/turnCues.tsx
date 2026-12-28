@@ -1,5 +1,3 @@
-// "Whose move is it?" cues: the turn banner, what passing priority will do, what an opponent is busy with,
-// the browser-tab title while you are away, and an optional chime.
 import { pageTitle } from '../lib/pageTitle';
 import { useEffect, useRef, useState } from 'react';
 import { useDiceBusy } from './DiceFx';
@@ -7,7 +5,6 @@ import type { Decision, GameView, PlayerId } from '@commandery/shared';
 import { useSettings } from '../lib/settings';
 import { STEP_ORDER } from './helpers';
 
-/** Steps the game actually stops in (untap and cleanup never hold priority). */
 const PRIORITY_STEPS = STEP_ORDER.filter((s) => s !== 'untap' && s !== 'cleanup');
 
 const STEP_PHRASE: Record<string, string> = {
@@ -15,7 +12,6 @@ const STEP_PHRASE: Record<string, string> = {
   firstStrikeDamage: 'first-strike damage', combatDamage: 'combat damage', endCombat: 'end of combat', main2: 'Main 2', end: 'end step',
 };
 
-/** The next living player after `pid` in seat order. */
 export function nextPlayer(view: GameView, pid: PlayerId): PlayerId {
   const ps = view.players;
   const i = ps.findIndex((p) => p.id === pid);
@@ -31,7 +27,6 @@ function nameOf(view: GameView, pid: PlayerId): string {
   return `${view.players.find((p) => p.id === pid)?.name ?? pid}'s`;
 }
 
-/** What happens if every player passes in a row now. Shown on the Pass button. */
 export function passOutcome(view: GameView): string {
   const top = view.stack[view.stack.length - 1];
   if (top) return `${top.name} resolves`;
@@ -40,12 +35,10 @@ export function passOutcome(view: GameView): string {
     const n = nextPlayer(view, view.activePlayer);
     return n === view.you ? 'your turn starts' : `${nameOf(view, n)} turn starts`;
   }
-  // without attackers the game skips blocks and damage, but still stops at the end of combat
   if (['declareAttackers', 'declareBlockers', 'firstStrikeDamage'].includes(step) && !view.combat?.attackers.length) return 'go to end of combat (no attackers)';
   if (step === 'beginCombat') return view.activePlayer === view.you ? 'declare attackers' : 'attackers are declared';
   const i = PRIORITY_STEPS.indexOf(step as (typeof PRIORITY_STEPS)[number]);
   let next = PRIORITY_STEPS[i + 1];
-  // first-strike damage only happens when a creature in combat has first or double strike
   if (next === 'firstStrikeDamage') {
     const fs = (view.combat?.attackers ?? []).some((a) => [a.id, ...a.blockedBy].some((id) => (view.objects[id]?.keywords ?? []).some((k) => /^(first|double) strike$/i.test(k))));
     if (!fs) next = 'combatDamage';
@@ -69,7 +62,6 @@ const VERB: Record<Decision['kind'], string> = {
   distribute: 'dividing damage',
 };
 
-/** Short "what is this player doing" text for the mat of the player the game is waiting on. */
 export function pendingVerb(kind: Decision['kind']): string {
   return VERB[kind] ?? 'thinking';
 }
@@ -82,7 +74,6 @@ interface Herald {
   sub: string;
 }
 
-/** Big "Your turn" / small "Bot 2's turn" banner whenever the turn changes hands. */
 export function TurnHerald({ view, readOnly }: { view: GameView; readOnly: boolean }) {
   const mode = useSettings((s) => s.turnBanner);
   const key = view.status === 'playing' && view.turn > 0 ? `${view.turn}:${view.activePlayer}` : '';
@@ -101,8 +92,6 @@ export function TurnHerald({ view, readOnly }: { view: GameView; readOnly: boole
     if (timer.current) clearTimeout(timer.current);
     timer.current = null;
   }, [key, mode, readOnly, view.activePlayer, view.you, view.players, view.turn]);
-  // a dice roll on screen goes first (it happened before the turn passed); the banner shows once it's done.
-  // The timer lives outside the effect above: later views (same turn) must not cancel it.
   useEffect(() => {
     if (!h || diceBusy || timer.current) return;
     const k = h.key;
@@ -123,7 +112,6 @@ export function TurnHerald({ view, readOnly }: { view: GameView; readOnly: boole
 // ------------------------------------------------------------- tab + chime ----
 let audio: AudioContext | null = null;
 
-/** A soft two-note chime made with WebAudio (no sound files to ship). */
 export function chime(): void {
   try {
     const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
@@ -146,16 +134,11 @@ export function chime(): void {
       o.stop(s + 0.65);
     });
   } catch {
-    /* audio blocked: ignore */
   }
 }
 
 const TITLE_MARK = '● ';
 
-/**
- * While the game waits on you and the tab is in the background, the tab title says so.
- * With sound on, a chime plays when your turn starts and when a decision arrives while the tab is hidden.
- */
 export function useTurnAlerts(view: GameView, mineDecisionId: number | null, readOnly: boolean): void {
   const sound = useSettings((s) => s.sound);
   const myTurnKey = !readOnly && view.status === 'playing' && view.turn > 0 && view.activePlayer === view.you ? `${view.turn}` : null;

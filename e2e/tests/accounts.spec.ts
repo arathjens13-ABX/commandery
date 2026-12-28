@@ -1,4 +1,4 @@
-// Accounts: decks and settings that follow a player, password change, recovery code, deleting the account.
+// Accounts
 import { expect, test, type Browser, type BrowserContext, type Page } from './base';
 import { cardsLoaded, confirmDialog, mockArt, startPracticeGame, watchErrors, signIn } from './helpers';
 
@@ -16,13 +16,11 @@ async function device(browser: Browser, viewport = COMPUTER): Promise<Page> {
   await mockArt(page);
   return page;
 }
-// Left open, these pages would stay online, and use the computer, during every later test.
 test.afterEach(async () => {
   for (const ctx of opened.splice(0)) await ctx.close();
 });
 const dialog = (page: Page, name: string) => page.getByRole('dialog', { name });
 
-/** From the Account section of the Settings page. Returns the recovery code when registering. */
 async function enter(page: Page, name: string, how: 'Register' | 'Log in', password = PW): Promise<string> {
   await openSettings(page);
   await page.getByRole('button', { name: 'Sign in or register' }).click();
@@ -40,7 +38,6 @@ async function enter(page: Page, name: string, how: 'Register' | 'Log in', passw
   return code;
 }
 
-/** Lets a download of the card list finish, if this page needs one: WebKit logs an error for one that is cut off. */
 async function calm(page: Page): Promise<void> {
   if (await page.locator('.deck-item').count()) await cardsLoaded(page);
 }
@@ -53,7 +50,6 @@ async function openDecks(page: Page): Promise<void> {
   await page.goto('/decks');
   await listOfDecks(page);
 }
-/** On a phone the list is one of four tabs. */
 async function listOfDecks(page: Page): Promise<void> {
   await expect(page.locator('.deck-tabs, .deck-list').first()).toBeAttached();
   const tab = page.locator('.dtab', { hasText: 'Decks' });
@@ -94,7 +90,6 @@ test('decks, stars and settings made as a guest follow the player to a phone and
   await expect(deckNames(phone)).toHaveText(['Guest brew']);
   await saved(phone);
 
-  // the computer now waits; an edit on the phone is there once it is used again
   await expect(pc.getByText('on another device')).toBeVisible();
   await rename(phone, 'Edited on the phone');
   await newDeck(phone, 'Second');
@@ -103,7 +98,6 @@ test('decks, stars and settings made as a guest follow the player to a phone and
   await openDecks(pc);
   await expect(deckNames(pc)).toHaveText(['Second', 'Edited on the phone']);
 
-  // deleting on the computer deletes on the phone
   await pc.locator('.deck-item', { hasText: 'Second' }).click();
   await pc.getByRole('button', { name: 'Delete', exact: true }).click();
   await pc.getByRole('button', { name: 'Confirm' }).click();
@@ -202,7 +196,6 @@ for (const [size, viewport] of [['computer', COMPUTER], ['phone', PHONE]] as con
     await next.getByRole('button', { name: 'I saved it' }).click();
     await expect(other.locator('.account-panel')).toContainText(`Signed in as ${name}`);
 
-    // the first device was signed out; it says so and keeps its decks
     await page.getByRole('button', { name: 'Use here' }).click();
     await expect(page.getByText('You are signed out.')).toBeVisible();
 
@@ -245,7 +238,7 @@ for (const [size, viewport] of [['computer', COMPUTER], ['phone', PHONE]] as con
     await expect(page.locator('.account-panel')).toContainText('playing as a guest');
     await openDecks(page);
     await expect(deckNames(page)).toHaveText(['Mine']); // kept in this browser
-    await enter(page, name, 'Register'); // the name is free again
+    await enter(page, name, 'Register');
     expect(errs).toEqual([]);
   });
 }

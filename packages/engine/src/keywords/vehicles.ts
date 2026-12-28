@@ -1,5 +1,4 @@
-// Crew N (CR 702.122): tap any number of untapped creatures you control with total power N or more: this Vehicle becomes an
-// artifact creature until end of turn.
+// CR 702.122
 import type { ScriptAbility } from '@commandery/shared';
 import { registerKeyword } from '../registry.js';
 import { parseInlineScript } from '../characteristics.js';

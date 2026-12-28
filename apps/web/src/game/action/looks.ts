@@ -1,5 +1,3 @@
-// The looks that take the stage. Each says, in its own way, the same few things: who blocks whom, who takes how much, who dies,
-// what a spell took, and what each trigger of a chain did.
 import type { CardView } from '@commandery/shared';
 import type { FightResult } from '../scenes';
 import { whyText } from '../scenes';
@@ -17,7 +15,6 @@ const bloom = (s: Stage, o: CardView | undefined, css: Record<string, string>, u
   void s.show.play(e, [{ scale: '1' }, { scale: '1.05' }, { scale: '1' }], 3200, { easing: 'ease-in-out' });
   return e;
 };
-/** A stream of sparks from one place to another. */
 const breath = (s: Stage, from: HTMLElement, to: HTMLElement, color: string, n = 34): Promise<unknown> => {
   const a = s.at(from, 0.5, 0.4);
   const b = s.at(to, 0.5, 0.5);
@@ -86,7 +83,6 @@ export const living: Look = {
 
 // ------------------------------------------------------------------ standing battlefield ----
 const stand = (s: Stage, o: CardView, x: number, z: number, side: number) => {
-  // the ground lies flat; a standing card has its foot on it at (x, z)
   const c = s.card(o, 'fld-card', { '--x': `${x}px`, '--z': `${z}px` }, s.parts.ground!);
   void s.show.play(c, [{ transform: `translate3d(${x}px, 0, ${z}px) rotateX(${side * 88}deg)`, opacity: 0 }, { transform: `translate3d(${x}px, 0, ${z}px) rotateX(0deg)`, opacity: 1 }], 420, { easing: EASE.back });
   return c;

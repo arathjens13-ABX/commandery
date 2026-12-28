@@ -1,7 +1,5 @@
-// Tokens that were never printed (or whose printing is not listed) borrow a painting, so no token is without art.
 import { normalizeName, type CardDef, type TokenDef } from '@commandery/shared';
 
-/** How alike two tokens look. 0 = nothing in common worth showing. */
 export function likeness(a: TokenDef, b: TokenDef): number {
   const shared = (x: string[], y: string[]) => x.filter((v) => y.includes(v)).length;
   const kinds = shared(a.face.types.subtypes, b.face.types.subtypes);
@@ -12,7 +10,7 @@ export function likeness(a: TokenDef, b: TokenDef): number {
   return kinds * 20 + types * 6 - unshared * 3 + (a.face.name === b.face.name ? 8 : 0) + (colors ? 5 : 0) + (a.face.power === b.face.power && a.face.toughness === b.face.toughness ? 1 : 0);
 }
 
-/** Gives every token without a picture one: the card it is named after, or else the most similar token's painting. */
+/** Gives every token without a picture one */
 export function fillTokenImages(tokens: TokenDef[], cards: CardDef[]): void {
   const printed = tokens.filter((t) => t.image);
   const byName = new Map(cards.filter((c) => c.image).map((c) => [normalizeName(c.name), c]));

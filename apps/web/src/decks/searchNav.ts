@@ -1,6 +1,4 @@
-// Keyboard navigation over a list of search results (roving highlight, aria-activedescendant).
 export interface NavState {
-  /** index of the highlighted row, -1 = none (Enter then acts on the first row) */
   active: number;
 }
 export type NavKey = 'ArrowDown' | 'ArrowUp' | 'Home' | 'End' | 'PageDown' | 'PageUp' | 'Escape';
@@ -22,13 +20,11 @@ export function navReduce(s: NavState, key: NavKey | 'reset', count: number): Na
   }
 }
 
-/** The row Enter should act on: the highlighted one, else the top result. */
 export function targetIndex(s: NavState, count: number): number {
   if (count <= 0) return -1;
   return s.active >= 0 ? Math.min(s.active, count - 1) : 0;
 }
 
-/** What a keypress in the search box does. */
 export type SearchKeyAction = { kind: 'nav'; key: NavKey } | { kind: 'add'; index: number } | { kind: 'commander'; index: number } | null;
 
 export function searchKeyAction(e: { key: string; shiftKey?: boolean; ctrlKey?: boolean; metaKey?: boolean; altKey?: boolean }, s: NavState, count: number): SearchKeyAction {
@@ -46,7 +42,6 @@ export function searchKeyAction(e: { key: string; shiftKey?: boolean; ctrlKey?: 
   }
 }
 
-/** Should the "/" shortcut focus the search box (not while typing in a field)? */
 export function isSlashFocus(e: { key: string; target: unknown; ctrlKey?: boolean; metaKey?: boolean; altKey?: boolean }): boolean {
   if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey) return false;
   const t = e.target as { tagName?: string; isContentEditable?: boolean } | null;

@@ -1,4 +1,3 @@
-// Round-2 table extras: event ticker (what happened while the game advanced), who fights whom, "you're out" banner.
 import { useEffect, useState, type RefObject } from 'react';
 import type { GameView, PlayerView } from '@commandery/shared';
 import { type AttackLine } from './combat';
@@ -13,11 +12,9 @@ interface Arrow {
   a: Pt;
   b: Pt;
   c: Pt;
-  /** A blocker's line rather than an attack. */
   block: boolean;
 }
 
-/** Point on the rectangle border in the direction of `toward` from its centre. */
 export function edgePoint(r: { x: number; y: number; w: number; h: number }, toward: Pt): Pt {
   const cx = r.x + r.w / 2;
   const cy = r.y + r.h / 2;
@@ -32,11 +29,8 @@ export function edgePoint(r: { x: number; y: number; w: number; h: number }, tow
 
 type Box = { x: number; y: number; w: number; h: number };
 const centre = (r: Box): Pt => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 });
-/** More separate attackers than this at one player would be a tangle: they share one line from the middle of the board. */
 const OWN_LINES = 8;
 
-/** Who fights whom, drawn on the boards: a red arrow from each attacker to what it attacks, and once creatures block, a blue
- *  line with a shield from each blocker to the attacker it stops. Blocked attackers lose their arrow. Never blocks clicks. */
 export function CombatLines({ lines, container, version }: { lines: AttackLine[]; container: RefObject<HTMLElement | null>; version: number }) {
   const [state, setState] = useState<{ w: number; h: number; arrows: Arrow[] }>({ w: 0, h: 0, arrows: [] });
   const key = lines.map((l) => `${l.attacker}>${l.target.id}:${l.blockedBy.join(',')}`).join('|');
@@ -73,7 +67,6 @@ export function CombatLines({ lines, container, version }: { lines: AttackLine[]
         const board = seat(ls[0]!.from!);
         const goal = centre(def);
         const own = tiles.length > 0 && tiles.length <= OWN_LINES;
-        // opponents sit side by side: go under the row of creatures instead of across every card in it
         if (own && !target && board && board.y < def.y + def.h && def.y < board.y + board.h) {
           const right = def.x > board.x;
           tiles.forEach((t, i) => {
@@ -85,7 +78,6 @@ export function CombatLines({ lines, container, version }: { lines: AttackLine[]
         }
         const starts: Pt[] = own ? tiles.map((t) => edgePoint(t, goal)) : board ? [{ x: board.x + board.w / 2, y: board.y + Math.min(board.h / 2, 70) }] : [];
         starts.forEach((a, i) => {
-          // to the card itself, or just inside the border of the player's board
           const e = edgePoint(def, a);
           const d = Math.hypot(goal.x - e.x, goal.y - e.y) || 1;
           add(`${k}:${i}`, a, target ? e : { x: e.x + ((goal.x - e.x) / d) * 22, y: e.y + ((goal.y - e.y) / d) * 22 }, starts.length > 1 ? 14 : 26, false);
@@ -96,13 +88,11 @@ export function CombatLines({ lines, container, version }: { lines: AttackLine[]
         const to = card(l.attacker);
         if (!from || !to) continue;
         const [x, y] = [centre(from), centre(to)];
-        // edge to edge, so the cards and their labels stay readable
         add(`${b}>${l.attacker}`, edgePoint(from, y), edgePoint(to, x), 0, true);
       }
       setState({ w: el.scrollWidth, h: el.scrollHeight, arrows: [...arrows.values()] });
     };
     measure();
-    // creatures lunge when they attack and block: measure again once they stand still
     const later = [500, 1000].map((ms) => setTimeout(measure, ms));
     const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
     ro?.observe(el);
@@ -127,7 +117,6 @@ export function CombatLines({ lines, container, version }: { lines: AttackLine[]
       {state.arrows.map(({ key: k, a, b, c, block }) => {
         const d = `M${a.x},${a.y} Q${c.x},${c.y} ${b.x},${b.y}`;
         if (!block) return <path key={k} className="cl-attack" d={d} markerEnd="url(#cm-arrow)" />;
-        // near the blocker, where the lines of several blockers are still apart
         const m = { x: a.x + (b.x - a.x) * 0.2, y: a.y + (b.y - a.y) * 0.2 };
         return (
           <g key={k} className="cl-block">

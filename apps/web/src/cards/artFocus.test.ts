@@ -9,7 +9,6 @@ const cards = new Map(load<ClientCard[]>('cards.client.json').map((c) => [c.name
 const commanders = [...new Set(load<PreconDeck[]>('precons.json').flatMap((d) => d.commanders))].map((n) => ({ name: n, image: cards.get(n)?.image }));
 const usual = artFocus(undefined);
 
-/** The part of the picture's height on show, in percent, when a frame shows `shown` percent of it. */
 const window = (pos: string, shown: number) => {
   const start = (parseFloat(pos.split(' ')[1]!) / 100) * (100 - shown);
   return [start, start + shown] as const;
@@ -18,7 +17,6 @@ const window = (pos: string, shown: number) => {
 describe('commander art framing', () => {
   it('knows where the face is for nearly every ready-made commander', () => {
     const missing = commanders.filter((c) => JSON.stringify(artFocus(c.image)) === JSON.stringify(usual)).map((c) => c.name);
-    // new decks arrive with card updates and use the usual spot until their art has been looked at
     expect(missing.length, missing.join(', ')).toBeLessThan(commanders.length * 0.1);
   });
 

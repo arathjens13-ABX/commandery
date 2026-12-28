@@ -1,6 +1,3 @@
-// Clone (CR 707): "You may have CARDNAME enter as a copy of any creature on the battlefield" (as an ETB replacement), and
-// "CARDNAME becomes a copy of target creature [until end of turn]". Copiable values are the copied object's face (its own
-// copy effects included), plus the listed exceptions (AddTypes / AddKeywords / SetPower / NonLegendary / NewName / AddTriggers).
 import type { CardFace, ScriptAbility } from '@commandery/shared';
 import { registerEffect } from '../registry.js';
 import type { Ctx } from '../registry.js';
@@ -12,7 +9,7 @@ import { filterCtxOf, matchesFilter } from '../filters.js';
 import type { GameObject } from '../state.js';
 import { chooseCards, num } from './util.js';
 
-// "until CARDNAME is turned face down" (Vesuvan Shapeshifter): lasts until setState turns it over, not until end of turn
+// Vesuvan Shapeshifter
 const cloneLasts = (d: string) => (d === 'UntilFacedown' ? { duration: 'forever' as const, ends: { faceDown: true } } : lasting(d));
 
 export function copiedFace(ctx: Ctx, ab: ScriptAbility, from: GameObject): CardFace {
@@ -21,7 +18,7 @@ export function copiedFace(ctx: Ctx, ab: ScriptAbility, from: GameObject): CardF
   const face: CardFace = structuredClone(g.copiableFace(from));
   if (p.NewName) face.name = p.NewName;
   if (p.NonLegendary === 'True') face.types.supertypes = face.types.supertypes.filter((t) => t !== 'Legendary');
-  // "he's a legendary Human Mercenary Villain creature" (Taskmaster): the copied types are replaced, not added to
+  // Taskmaster, Mercenary Mimic
   if (p.RemoveCardTypes === 'True') { face.types.cardTypes = []; face.types.supertypes = []; }
   if (p.RemoveSubTypes === 'True') face.types.subtypes = [];
   if (p.AddTypes) for (const t of p.AddTypes.split(/\s*[&,]\s*/).map((x) => x.trim()).filter(Boolean)) {
@@ -32,7 +29,6 @@ export function copiedFace(ctx: Ctx, ab: ScriptAbility, from: GameObject): CardF
   if (p.AddKeywords) face.keywords.push(...p.AddKeywords.split(/\s*&\s*/).map((x) => x.trim()));
   if (p.SetPower !== undefined) face.power = String(num(ctx, ab, 'SetPower', 0));
   if (p.SetToughness !== undefined) face.toughness = String(num(ctx, ab, 'SetToughness', 0));
-  // "except it's a blue Bird / it's black in addition to its other colors"
   const colorsOf = (v: string) => v.split(/\s*[,&]\s*/).map((c) => COLOR_NAME[c.trim().toLowerCase()]).filter(Boolean);
   if (p.SetColor) face.colors = colorsOf(p.SetColor);
   if (p.AddColors) face.colors = [...new Set([...face.colors, ...colorsOf(p.AddColors)])];
@@ -45,7 +41,7 @@ export function copiedFace(ctx: Ctx, ab: ScriptAbility, from: GameObject): CardF
     const ex = t.params.Execute;
     if (ex && ctx.svars[ex] !== undefined && face.svars[ex] === undefined) face.svars[ex] = ctx.svars[ex];
   }
-  // "except it's 1/4 and has 'This creature can't be blocked'" (Cephalid Facetaker)
+  // Cephalid Facetaker
   if (p.AddStaticAbilities) for (const n of p.AddStaticAbilities.split(',').map((x) => x.trim())) {
     const st = ctx.svars[n] ? parseInlineScript(ctx.svars[n], 'S') : null;
     if (!st) throw new EngineUnsupported(`Clone AddStaticAbilities ${n}`);
@@ -73,8 +69,7 @@ registerEffect('Clone', {
       from = t ? g.obj(t.id) : undefined;
     } else if (p.Defined) from = resolveDefined(ctx, p.Defined).objects[0];
     if (!from) return;
-    // what becomes the copy
-    // "each other token you control becomes a copy of that token" (Brudiclad): CloneTarget can name several; ExcludeChosen skips the original
+    // Brudiclad, Telchor Engineer
     if (p.CloneTarget && p.ExcludeChosen === 'True') {
       const others = resolveDefined(ctx, p.CloneTarget).objects.filter((o) => o.id !== from!.id && g.obj(o.id));
       for (const o of others) {
@@ -85,15 +80,14 @@ registerEffect('Clone', {
       if (others.length) g.log(`${ctx.sourceName}: ${others.length} permanent${others.length > 1 ? 's become copies' : ' becomes a copy'} of ${g.nameOf(from)}.`);
       return;
     }
-    // "each other nontoken creature you control becomes a copy" (Infinite Reflection): CloneTarget$ Valid ... names several
+    // Infinite Reflection
     const tgts = p.CloneTarget ? resolveDefined(ctx, p.CloneTarget).objects : [(ctx.scratch.replacedCard as GameObject | undefined) ?? ctx.source];
     for (const tgt of p.CloneTarget?.startsWith('Valid ') ? tgts : tgts.slice(0, 1)) {
     const live = tgt ? g.obj(tgt.id) ?? (tgt === ctx.scratch.replacedCard ? tgt : undefined) : undefined;
     if (!live) continue;
-    // "when you do, exile that card" (Superior Spider-Man), "if you control that creature" (Undercover Operative)
+    // Superior Spider-Man, Undercover Operative
     if (p.RememberCloneOrigin === 'True') ctx.remembered.push(from.id);
     const face = copiedFace(ctx, ab, from);
-    // "except it has this ability": the activated ability (or the trigger) that made the copy carries over, with its SVars
     if (p.GainThisAbility === 'True') {
       const own = ab.kind === 'AB' ? ab : ctx.trigger;
       if (own) {

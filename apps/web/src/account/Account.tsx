@@ -1,4 +1,3 @@
-// The account button in the top bar (on every page but the game table), and the windows for signing in and for a new recovery code.
 import { useState, type FormEvent } from 'react';
 import { PASSWORD_MAX, PASSWORD_MIN } from '@commandery/shared';
 import { Modal } from '../components/Modal';
@@ -7,7 +6,6 @@ import { conn } from '../net/socket';
 import { useSession, useToasts } from '../net/stores';
 import { register, signOut, useSignIn } from './sync';
 
-/** One request at a time, with its error shown in the form that sent it. */
 export function useAct(onDone: () => void) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -29,7 +27,7 @@ export function useAct(onDone: () => void) {
 
 export const FormError = ({ text }: { text: string | null }) => (text ? <div className="warn-line small" role="alert">{text}</div> : null);
 
-export function PasswordInput({ label, value, onChange, fresh }: { label: string; value: string; onChange(v: string): void; /** a new password, not the one they have */ fresh?: boolean }) {
+export function PasswordInput({ label, value, onChange, fresh }: { label: string; value: string; onChange(v: string): void; fresh?: boolean }) {
   return (
     <label className="account-field">
       {label}

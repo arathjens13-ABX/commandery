@@ -1,9 +1,4 @@
-// Card reports: a player presses "Report" at the table and the server files everything needed to replay the game up to
-// that moment (seed, decks, every recorded input), plus what the reporter saw.
-//
-// A report holds hidden information (the seed, every hand and library), so it is never sent to a player, not even the one
-// who filed it, and never written to the log. The only way out is GET /api/reports, which needs a request signed with the
-// private half of REPORTS_PUBLIC_KEY. Player names and chat are left out.
+// Card reports
 import zlib from 'node:zlib';
 import { createPublicKey, verify, type KeyObject } from 'node:crypto';
 import { promisify } from 'node:util';
@@ -14,17 +9,12 @@ import type { RecordedInput } from './engine/types.js';
 export const gzip = promisify(zlib.gzip);
 export const gunzip = promisify(zlib.gunzip);
 
-/** What a running (or just finished) game adds to its stored row. */
 export interface LiveReportState {
   inputs: RecordedInput[];
-  /** The engine's own version, and what the server adds to it in the views it sends (after an undo). */
   engineVersion: number;
   versionOffset: number;
-  /** The table as the reporter sees it (spectator view when they are not seated). */
   view: GameView | null;
-  /** What undo requests took back, newest last: the misplay may be in here and no longer in `inputs`. */
   undone: { at: number; inputs: RecordedInput[] }[];
-  /** Why the game was aborted, when the engine failed. */
   abortReason?: string;
 }
 
@@ -33,7 +23,6 @@ export interface CardReport {
   at: number;
   card: CardReportRef | null;
   note: string;
-  /** View version, turn and step on the reporter's screen when they opened the report. */
   seen: ReportSeen | null;
   reporter: string | null;
   build: string;
@@ -47,7 +36,6 @@ export interface CardReport {
   live: Omit<LiveReportState, 'inputs'> | null;
 }
 
-/** The view with player names replaced by their seat labels and chat lines dropped. */
 export function scrubView(view: GameView, label: Map<string, string>): GameView {
   const real = view.players.map((p) => [p.name, label.get(p.id) ?? p.id] as const).filter(([n]) => n.length > 0).sort((a, b) => b[0].length - a[0].length);
   const text = (s: string): string => {
@@ -84,10 +72,9 @@ export function buildReport(o: { row: GameRow; live: LiveReportState | null; rep
 // ------------------------------------------------------------------- reading ----
 const MAX_SKEW_MS = 5 * 60_000;
 
-/** The bytes a reader signs: ties the signature to this request and to a short time window. */
+/** The bytes a reader signs */
 export const signedText = (pathAndQuery: string, ts: string): string => `commandery-reports\nGET\n${pathAndQuery}\n${ts}`;
 
-/** `v` is a base64 SPKI (DER) Ed25519 public key. Null when unset or not such a key: reading is then switched off. */
 export function parseReportsKey(v: string | null): KeyObject | null {
   if (!v) return null;
   try {

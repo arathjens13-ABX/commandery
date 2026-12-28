@@ -1,4 +1,3 @@
-// Validation of every DecisionResponse against the pending Decision (the decision stays pending on rejection).
 import { pickMissing, pickProblem, validManaPick, type Decision, type DecisionResponse, type ManaPool } from '@commandery/shared';
 import type { G } from './core.js';
 import { solveCost } from './manaSolver.js';
@@ -128,7 +127,6 @@ export function validateResponse(g: G, d: Decision, aux: unknown, r: DecisionRes
         if (!src) return 'illegal mana source';
         const key = `${t.id}/${t.ability}`;
         if (src.unit) {
-          // storage mana: up to one unit per counter, all from one activation
           const n = r.tap.filter((t2) => t2.id === t.id && t2.ability === t.ability).length;
           if (n > src.unit.max) return 'not enough counters';
           if (r.tap.some((t2) => t2.id === t.id && t2.ability !== t.ability)) return 'source tapped twice';

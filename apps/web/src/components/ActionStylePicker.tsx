@@ -1,7 +1,6 @@
 import { ACTION_CHOICES, choiceOf, choicePatch, STYLE_INFO, type ActionChoice } from '../lib/actionStyles';
 import { useSettings } from '../lib/settings';
 
-/** One selector for the style and for "No animations", with a line on what the chosen one does. */
 export function ActionStylePicker({ small }: { small?: boolean }) {
   const s = useSettings();
   const choice = choiceOf(s);

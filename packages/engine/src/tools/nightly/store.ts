@@ -1,26 +1,20 @@
-// The nightly findings list: merges problems from many games into one entry per root cause, decides when an entry is
-// confirmed or fixed, and writes the list people read (fix-list.md).
+// The nightly findings list
 import type { GameSpec } from './decks.js';
 import type { GameReport, Kind, Problem } from './play.js';
 
 export interface Finding {
   id: string; kind: Kind; sig: string;
-  /** cards it was seen with -> number of games */
   cards: Record<string, number>;
   games: number; detail: string; spec: GameSpec; turn: number;
   firstSeen: string; lastSeen: string; commit: string;
-  /** came back in a repeat of the same game / in a game built around the card */
   repeats?: boolean; focusHits: number; focusRuns: number;
-  /** last commit it was re-tested on, and how that went since it was last seen */
   tested?: string; clean: number; cleanNights: string[];
   status: 'open' | 'fixed'; fixedOn?: string; fixedCommit?: string; reopened?: number;
 }
 export interface Tally { ok: number; bad: number; games: number; detail?: string }
 export interface State {
   version: 1; nextId: number;
-  /** games in which each card was played, over all nights */
   seen: Record<string, number>;
-  /** "kind|card|what" -> how often the result was right / wrong, on the current commit's code or earlier */
   tallies: Record<string, Tally>;
   findings: Record<string, Finding>;
   nights: { date: string; commit: string; games: number; minutes: number; found: number; fixed: number; cards: number }[];
@@ -31,12 +25,10 @@ export interface Job { purpose: 'discover' | 'repeat' | 'focus'; spec: GameSpec;
 export interface Now { date: string; commit: string }
 
 const FOCUS_RUNS = 3;
-/** entries that could not be reproduced at will count as gone after this many nights without them */
 const QUIET_NIGHTS = 5;
 
 export const keyOf = (p: { kind: Kind; sig: string }): string => `${p.kind}|${p.sig}`;
 
-/** wrong / nothing: a card is reported once it has been wrong in 2 (nothing: 6) games, and in most of the games it was tested in. */
 export function suspicious(kind: 'wrong' | 'nothing', t: Tally): boolean {
   return kind === 'wrong' ? t.bad >= 2 && t.bad >= 0.6 * t.games : t.bad >= 6 && t.ok === 0;
 }
@@ -55,7 +47,6 @@ export function absorb(st: State, job: Job, r: GameReport, now: Now): { fresh: F
       Object.assign(f, { status: 'open', reopened: (f.reopened ?? 0) + 1, detail: p.detail, spec: job.spec, turn: p.turn, fixedOn: undefined, fixedCommit: undefined, tested: undefined, repeats: undefined, focusHits: 0, focusRuns: 0 });
       fresh.push(f);
     } else if (f.commit !== now.commit && job.purpose !== 'focus') {
-      // keep an example that still happens on today's code
       Object.assign(f, { spec: job.spec, detail: p.detail, turn: p.turn });
     }
     if (p.card && !hit.has(`${k}@${p.card}`)) { f.cards[p.card] = (f.cards[p.card] ?? 0) + 1; hit.add(`${k}@${p.card}`); }
@@ -63,14 +54,12 @@ export function absorb(st: State, job: Job, r: GameReport, now: Now): { fresh: F
     f.lastSeen = now.date; f.commit = now.commit; f.clean = 0; f.cleanNights = [];
   };
   for (const p of r.problems) record(p);
-  // results that don't match the card text, and abilities that did nothing: counted per card, one vote per game
   const vote = (kind: 'wrong' | 'nothing', key: string, ok: boolean, detail: string | undefined) => {
     const t = (st.tallies[`${kind}|${key}`] ??= { ok: 0, bad: 0, games: 0 });
     t.games++;
     if (ok) t.ok++; else { t.bad++; t.detail = detail; }
     const sig = kind === 'wrong' ? key.replace('|', ': ') : `${key.replace('|', ' [')}]`;
     const known = st.findings[keyOf({ kind, sig })];
-    // more games have shown that it usually works: something else on the table caused the odd results
     if (known?.status === 'open' && !suspicious(kind, t)) { delete st.findings[keyOf(known)]; return; }
     if (ok || !suspicious(kind, t)) return;
     const card = key.slice(0, key.indexOf('|'));
@@ -88,9 +77,7 @@ export function absorb(st: State, job: Job, r: GameReport, now: Now): { fresh: F
   return { fresh };
 }
 
-/** Games that show whether a finding is still there on this commit: the same game again, then games built around its card. */
 export function retestJobs(f: Finding, focus: (card: string, seed: string) => GameSpec | null, commit: string): Job[] {
-  // too uncertain to spend games on: one game in which it works withdraws the entry
   if (f.kind === 'nothing') return [];
   const k = keyOf(f);
   const jobs: Job[] = f.kind === 'wrong' ? [] : [{ purpose: 'repeat', spec: f.spec, finding: k }];
@@ -99,13 +86,11 @@ export function retestJobs(f: Finding, focus: (card: string, seed: string) => Ga
   return jobs;
 }
 
-/** After all re-tests of `f` on this commit are in. Returns true when the entry is now considered fixed. */
 export function settle(st: State, f: Finding, now: Now, runs: number): boolean {
   f.tested = now.commit;
   if (f.status !== 'open' || f.commit === now.commit) return false;
   if (!f.cleanNights.includes(now.date) && f.clean > 0) f.cleanNights.push(now.date);
   const atWill = f.repeats === true || f.focusHits > 0;
-  // came back when built around the card before, and now the saved game and at least two such games are clean
   const gone = (atWill && f.focusHits > 0 && f.clean >= Math.min(runs, 3)) || f.cleanNights.length >= QUIET_NIGHTS;
   if (!gone) return false;
   close(st, f, now);
@@ -113,11 +98,9 @@ export function settle(st: State, f: Finding, now: Now, runs: number): boolean {
 }
 function close(st: State, f: Finding, now: Now): void {
   Object.assign(f, { status: 'fixed', fixedOn: now.date, fixedCommit: now.commit });
-  // old votes were cast on the broken code
   for (const c of Object.keys(f.cards)) for (const k of Object.keys(st.tallies)) if (k.startsWith(`${f.kind}|${c}|`)) delete st.tallies[k];
 }
 
-/** Clean in every re-test on the newest code, but not (yet) proven fixed. */
 const quiet = (f: Finding): boolean => f.clean > 0 && f.cleanNights.length > 0;
 
 const GROUPS: [string, Kind[], string][] = [

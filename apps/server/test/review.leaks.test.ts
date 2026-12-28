@@ -1,4 +1,4 @@
-// Independent review: server-level hidden-information, authorization and malformed-input probes.
+// Independent review
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { ServerHandle } from '../src/server.js';
 import { TestClient, fixtureDeck, seatTable, startServer, type Msg } from './helpers.js';
@@ -50,9 +50,8 @@ describe('authorization', () => {
     expect((await spy.req({ t: 'chat', room: `game:${gameId}`, text: 'x' })).code).toBe('illegal');
     expect((await spy.req({ t: 'chat', room: `spectate:${gameId}`, text: 'x' })).code).toBe('illegal');
     expect((await spy.req({ t: 'game', gameId, version: view.view.version, input: { type: 'concede' } })).message).toMatch(/not a player/i);
-    expect((await spy.req({ t: 'getReplay', gameId })).code).toBe('not_found'); // running game: no replay
+    expect((await spy.req({ t: 'getReplay', gameId })).code).toBe('not_found');
     expect((await spy.req({ t: 'rematch', gameId })).code).toBe('not_found');
-    // the lobby never lists the private game for spectating
     const lobby = (await spy.waitFor((m) => m.t === 'lobby', 3000, true));
     expect(lobby.games.some((g: Msg) => g.id === gameId)).toBe(false);
     for (const c of [host, guest, spy]) await c.close();
@@ -134,14 +133,12 @@ describe('real engine over the wire', () => {
       expect((await spec.req({ t: 'spectate', gameId })).t).toBe('ok');
       expect((await a.req({ t: 'getReplay', gameId })).code).toBe('not_found');
 
-      // Malformed game input must be answered with an error, not abort the (possibly rated) game.
       for (const input of [{ type: 'setStops', stops: { myTurn: 5, opponentsTurn: 5 } }, { type: 'setStops', stops: {} }, { type: 'manual', op: { op: 'reveal', cards: 'x', to: null } }, { type: 'respond', decisionId: room.engineGame.pending()!.decision.id, response: { kind: 'attackers' } }]) {
         const r = await a.req({ t: 'game', gameId, version: room.engineGame.version(), input });
         expect(r.t, JSON.stringify(input)).toBe('error');
         expect(r.code, JSON.stringify(input)).not.toBe('internal');
         expect(room.state).toBe('running');
       }
-      // Drive both players through the wire for a while, with the engine's own bot as the "human".
       const idOf: Record<string, string> = { [a.userId]: a.userId, [b.userId]: b.userId };
       for (let i = 0; i < 400 && room.state === 'running'; i++) {
         const p = room.engineGame.pending();
@@ -150,7 +147,6 @@ describe('real engine over the wire', () => {
         const resp = real.adapter.botRespond(room.engineGame, p.player);
         const r = await c.req({ t: 'game', gameId, version: room.engineGame.version(), input: { type: 'respond', decisionId: p.decision.id, response: resp } });
         if (r.t === 'error' && r.code !== 'stale') {
-          // fall back to the default so the loop keeps moving
           room.engineGame.timeoutDefault();
         }
       }
@@ -163,9 +159,6 @@ describe('real engine over the wire', () => {
         for (const v of views) {
           expect(v.view.you).toBe(you);
           for (const [pid, z] of Object.entries<any>(v.view.zones)) {
-            // An opponent's hand ids may only appear while the engine deliberately exposes them: an open reveal window
-            // (lasts until the next step; this made the test flaky when a random game happened to reveal a card), or the
-            // viewer's own pending choice offering those very cards. Anything else is a leak.
             if (pid !== you) {
               const pend = v.view.pending?.mine ? v.view.pending.decision : null;
               const offered = new Set<string>([...(pend?.from ?? []), ...(pend?.cards ?? [])]);
@@ -175,19 +168,15 @@ describe('real engine over the wire', () => {
             expect(z.library).toBeUndefined();
           }
         }
-        // the last view the client got must be exactly the engine's view for that viewer (the server adds nothing)
         const last = views[views.length - 1]!;
         if (last.view.version === room.engineGame.version()) expect(last.view).toEqual(JSON.parse(JSON.stringify(room.engineGame.view(you))));
       }
-      // spectator never receives a player's decision payload
       for (const v of spec.all((m) => m.t === 'gameView')) expect(v.view.pending === null || v.view.pending.mine === false).toBe(true);
 
-      // finish: b concedes -> replay becomes available, as spectator frames for a spectator
       const last = [...b.msgs].reverse().find((m) => m.t === 'gameView')!;
       b.send({ t: 'game', gameId, version: room.engineGame.version(), input: { type: 'concede' } });
       void last;
       await a.waitFor((m) => m.t === 'gameOver', 8000);
-      // a long game arrives in several parts: wait for all of them
       const framesOf = async (c: TestClient, hideHands?: boolean) => {
         const before = c.all((x) => x.t === 'replay').length;
         const first = await c.req({ t: 'getReplay', gameId, ...(hideHands ? { hideHands } : {}) }, 20_000);
@@ -199,10 +188,8 @@ describe('real engine over the wire', () => {
       expect(JSON.stringify(allFrames)).not.toMatch(/"seed"|"rng"/i);
       for (const f of allFrames) {
         expect(f.you).toBeNull();
-        // only cards in an open public reveal window may show up in a hand (see the live-view check above)
         for (const z of Object.values<any>(f.zones)) expect(z.hand.filter((id: string) => !(f.revealed ?? []).some((r: any) => r.to === 'all' && r.cards.includes(id)))).toEqual([]);
       }
-      // the players get their own seat's view: their own hand and nobody else's; with hideHands exactly what a spectator gets
       for (const [c, other] of [[a, b.userId], [b, a.userId]] as const) {
         const own = await framesOf(c);
         expect(own.length).toBe(allFrames.length);

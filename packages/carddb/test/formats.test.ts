@@ -1,4 +1,3 @@
-// The card pools and banlists of Brawl and Oathbreaker (src/brawl.ts, src/oathbreaker.ts) and the ready-made decks for them.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';

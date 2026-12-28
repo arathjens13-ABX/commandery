@@ -1,12 +1,9 @@
-// "Just now": what the last few updates did, in short sentences, shown one after the other in the middle of the table. Bots
-// answer in a fraction of a second and one update can hold a dozen log lines, so repeats are counted up instead of listed.
 import { useEffect, useRef, useState } from 'react';
 import type { GameView, PlayerId } from '@commandery/shared';
 import { whyLeft } from './scenes';
 import { bare, nameList, who } from './stackGroups';
 
 export interface News {
-  /** News with the same key is one line that counts up. */
   key: string;
   player?: PlayerId;
   /** What it counts, by name. */
@@ -17,7 +14,6 @@ export interface News {
 const DAMAGE = /^(?:First-strike combat damage|Combat damage): (.*?)\.(?: Life: .*)?$/;
 const sum = (n: Record<string, number>) => Object.values(n).reduce((a, x) => a + x, 0);
 
-/** The news in the log lines after `after`, in the order it happened. */
 export function newsBetween(v: GameView, after: number, prev?: GameView): News[] {
   const out = new Map<string, News>();
   const add = (key: string, player: PlayerId | undefined, count: string, by = 1, name?: string) => {
@@ -47,7 +43,6 @@ export function newsBetween(v: GameView, after: number, prev?: GameView): News[]
     } else if ((m = /^(\[\[o\d+\]\]) dies\.?$/.exec(e.text))) {
       add('died', undefined, 'cards', 1, nameOf(m[1]!));
     } else if ((m = /^Survived, indestructible(?: from (.+?))?: (.+)\.$/.exec(e.text))) {
-      // "[[o1]], [[o2]] ×4"
       const from = m[1] ? nameList(m[1].split(' and ').map(nameOf)) : '';
       for (const x of m[2]!.matchAll(/(\[\[o\d+\]\])(?: ×(\d+))?/g)) for (let i = 0; i < Number(x[2] ?? 1); i++) add(`survived:${from}`, undefined, 'cards', 1, nameOf(x[1]!));
     } else if ((m = /^(.+?) deals (\d+) damage to (.+?)\.$/.exec(e.text))) {
@@ -58,7 +53,6 @@ export function newsBetween(v: GameView, after: number, prev?: GameView): News[]
       add(`draw:${playerOf(m[1]!)}`, playerOf(m[1]!), 'cards', Number(m[2]));
     }
   }
-  // a card that left says which spell or ability did it, when that is certain; then it needs no "died" as well
   if (prev) {
     const died = out.get('died');
     for (const [oid, w] of whyLeft(prev, v)) {
@@ -69,16 +63,13 @@ export function newsBetween(v: GameView, after: number, prev?: GameView): News[]
       if (died && i >= 0) { died.names.splice(i, 1); died.n.cards!--; if (!died.n.cards) out.delete('died'); }
     }
   }
-  // creatures dying says it better than "no damage to any player"
   if (out.has('died') && !sum(out.get('combat')?.n ?? { x: 1 })) out.delete('combat');
   return [...out.values()];
 }
 
-/** One trigger or one card put into play is easy to see for yourself; a pile of them is not. */
 const LEAST: Record<string, number> = { trigger: 2, put: 2, draw: 3 };
 export const worthSaying = (x: News): boolean => sum(x.n) >= (LEAST[x.key.split(':')[0]!] ?? 0);
 
-/** "Bear ×2 and Wolf", or the first two and how many more. */
 function counted(all: string[]): string {
   const by = new Map<string, number>();
   for (const n of all) by.set(n, (by.get(n) ?? 0) + 1);
@@ -86,7 +77,7 @@ function counted(all: string[]): string {
   return names.length > 3 ? `${names.slice(0, 2).join(', ')} and ${all.length - names.slice(0, 2).reduce((a, _, i) => a + [...by.values()][i]!, 0)} more` : nameList(names);
 }
 
-/** The line for it: whose doing first (drawn in their colour), then the rest. */
+/** The line for it */
 export function newsText(v: GameView, x: News): { subject: string; rest: string } {
   const [kind] = x.key.split(':');
   const total = sum(x.n);
@@ -112,7 +103,6 @@ export function newsText(v: GameView, x: News): { subject: string; rest: string 
     }
     case 'survived': {
       const from = x.key.slice('survived:'.length);
-      // short, so that the reason is not cut off; the log has all the names
       return { subject: '', rest: `${new Set(x.names).size > 1 ? cards(total) : counted(x.names)} survived: indestructible${from && ` from ${from}`}` };
     }
     case 'hit': {
@@ -127,7 +117,6 @@ export function newsText(v: GameView, x: News): { subject: string; rest: string 
   }
 }
 
-/** Counts `more` into the line it belongs to, or adds it at the end. */
 export function foldNews(list: News[], more: News[]): News[] {
   const out = [...list];
   for (const x of more) {
@@ -142,18 +131,14 @@ export function foldNews(list: News[], more: News[]): News[] {
   return out;
 }
 
-/** Long enough to read, and the last line stays a little longer. */
 export const EACH_MS = 1900;
 const LAST_MS = 5000;
-/** More waiting than this and the table is far ahead: the oldest are left to the log. */
 const MAX_WAITING = 4;
 
-/** The line to show now. What happened before the table opened is not news. */
 export function useJustNow(v: GameView): News | null {
   const seen = useRef<{ game: string; seq: number; step: string; view: GameView } | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const shown = useRef<{ x: News; at: number; grew: number } | null>(null);
-  /** Still to be shown. Quiet news (a single trigger) waits here for the rest of the step in case it becomes a pile. */
   const waiting = useRef<News[]>([]);
   const [now, setNow] = useState<News | null>(null);
   useEffect(() => {
@@ -162,7 +147,6 @@ export function useJustNow(v: GameView): News | null {
     seen.current = { game: v.gameId, seq: v.log.at(-1)?.seq ?? 0, step, view: v };
     if (!before || before.game !== v.gameId || v.status !== 'playing') return;
     if (before.step !== step) waiting.current = waiting.current.filter(worthSaying);
-    // a trigger that is still on the stack is counted there already
     const fresh = newsBetween(v, before.seq, before.view).filter((x) => !v.stack.some((it) => x.key === `trigger:${it.sourceId}`));
     if (!fresh.length) return;
     const on = shown.current;
@@ -179,7 +163,6 @@ export function useJustNow(v: GameView): News | null {
       timer.current = null;
       const next = waiting.current.find(worthSaying);
       const t = Date.now();
-      // with more waiting a line gets its turn and no longer; the last one stays, counted from when it last changed
       const until = !shown.current ? 0 : next ? shown.current.at + EACH_MS : shown.current.grew + LAST_MS;
       if (t >= until) {
         shown.current = next ? { x: next, at: t, grew: t } : null;

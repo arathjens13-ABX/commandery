@@ -6,7 +6,6 @@ import { replaceGameLoss } from '../replacements/lifeGain.js';
 import { gameOutcomeBlocked } from '../replacements/cantHappen.js';
 import { unlockDoor, unlockedDoors } from '../cast.js';
 import { setDayNight } from '../daynight.js';
-// Hardening batch 1 (2026-12): small effects that showed up as "not automated" in bot games and the card probe.
 import { venture, takeInitiative } from '../dungeon.js';
 import { registerEffect, registerReplacement } from '../registry.js';
 import type { GameObject, DelayedTrigger } from '../state.js';
@@ -28,15 +27,11 @@ import type { PickAsk } from '../pickAsk.js';
 import { chooseCards } from './util.js';
 import type { Gen } from '../util.js';
 
-// "DB$ Nothing": placeholder ability (the Siege cards' Khans / Dragons choices, "choose one" labels). Does nothing by design.
 registerEffect('Nothing', { handledParams: [], *resolve() { /* intentionally empty */ } });
 
-// The ReplaceWith$ ability of `R:Event$ ProduceMana` (applied in cast.ts applyProduceManaReplacements); never resolved on its own.
 registerEffect('ReplaceMana', { handledParams: ['ReplaceAmount', 'ReplaceMana', 'ReplaceType', 'ReplaceColor'], *resolve() { /* see cast.ts */ } });
 
-// Phasing (702.26): "All permanents you control phase out" (Teferi's Protection), "target creature phases out". Phased-out permanents
-// are skipped by g.inZone('battlefield'); they phase in during their controller's next untap step (turn.ts untapStep). Anything
-// attached to a permanent that phases out phases out with it (indirectly).
+// CR 702.26: Teferi's Protection
 registerEffect('Phases', {
   handledParams: ['PhaseInOrOut', 'Defined', 'ValidTgts', 'TgtPrompt', 'TargetMin', 'TargetMax', 'AllValid', 'Announce', 'AnnounceTitle', 'PrecostDesc', 'UnlessCost', 'UnlessPayer', 'WontPhaseInNormal', 'AnyNumber', 'RememberAffected', 'RememberValids'],
   *resolve(ctx, ab) {
@@ -45,18 +40,17 @@ registerEffect('Phases', {
     if (ab.params.AllValid) {
       const fc = filterCtxOf(ctx);
       objs = g.inZone('battlefield').filter((o) => matchesFilter(fc, ab.params.AllValid, o));
-      // "Simultaneously, all phased-out creatures phase in and all creatures with phasing phase out" (Time and Tide)
+      // Time and Tide
       if (ab.params.PhaseInOrOut === 'True') {
         const back = g.s.battlefield.map((id) => g.s.objects[id]).filter((o) => o?.phasedOut && chars(g, o).types.includes('creature'));
         for (const o of back) for (const x of [o, ...g.s.battlefield.map((id) => g.s.objects[id]).filter((a) => a?.phasedOut && a.attachedTo === o.id)]) x.phasedOut = false;
         if (back.length) { g.touch(); g.log(`${back.map((o) => g.nameOf(o)).join(', ')} phase${back.length === 1 ? 's' : ''} in.`); }
       }
     } else objs = subjects(ctx, ab, 'Self').objects.filter((o) => g.obj(o.id)?.zone === 'battlefield');
-    // "You may have any number of them phase out" (Change of Plans)
+    // Change of Plans
     if (ab.params.AnyNumber === 'True' && objs.length) objs = yield* chooseCards(ctx, ctx.controller, objs.map((o) => g.mustObj(o.id)), 0, objs.length, `${ctx.sourceName}: choose any number to phase out`);
     if (ab.params.RememberAffected === 'True' || ab.params.RememberValids === 'True') for (const o of objs) if (!ctx.remembered.includes(o.id)) ctx.remembered.push(o.id);
-    // "phases out until CARDNAME leaves the battlefield" (Oubliette, The Moment, Out of Time): it doesn't phase in during its
-    // controller's untap step; sba.ts phases it in once the source is gone (tapped, if the card says so)
+    // Oubliette, The Moment, Out of Time
     if (ab.params.WontPhaseInNormal === 'True' && ctx.source) {
       const tapped = Object.values(ctx.svars).some((v) => /PhaseInOrOut\$ True/.test(v) && /Tapped\$ True/.test(v));
       for (const o of objs) { const m = g.obj(o.id); if (m) { (m.special ??= {}).phaseLock = ctx.source.id; if (tapped) m.special.phaseInTapped = true; } }
@@ -78,12 +72,12 @@ registerEffect('BecomeMonarch', {
   },
 });
 
-// Goad (701.15): until your next turn, the creature attacks each combat if able and attacks a player other than you if able (combat.ts goaders)
+// CR 701.15
 registerEffect('Goad', {
   handledParams: ['Defined', 'ValidTgts', 'TgtPrompt', 'TargetMin', 'TargetMax', 'Duration', 'TargetUnique', 'TargetsWithDifferentControllers', 'NoLonger', 'RememberGoaded'],
   *resolve(ctx, ab) {
     const g = ctx.g;
-    // "Then each creature you control is no longer goaded." (Serene Sleuth)
+    // Serene Sleuth
     if (ab.params.NoLonger === 'True') {
       const ids = new Set(subjects(ctx, ab, 'Self').objects.map((o) => o.id));
       for (const e of g.s.effects) if (e.mods.goadedBy && e.objs) e.objs = e.objs.filter((id) => !ids.has(id));
@@ -99,13 +93,13 @@ registerEffect('Goad', {
   },
 });
 
-// MustBlock: "target creature blocks CARDNAME this turn if able" (Lure-likes on one creature; combat.ts applyBlockRequirements)
+// MustBlock
 registerEffect('MustBlock', {
   handledParams: ['Choices', 'Chooser', 'Defined', 'ValidTgts', 'TgtPrompt', 'DefinedAttacker', 'BlockAllDefined', 'Duration'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     let blockers = ab.params.Choices ? [] : subjects(ctx, ab, 'Self').objects.filter((o) => g.obj(o.id)?.zone === 'battlefield');
-    // "defending player chooses an untapped creature they control. That creature blocks CARDNAME" (Crashing Boars)
+    // Crashing Boars
     if (ab.params.Choices) {
       const who = resolveDefined(ctx, ab.params.Chooser ?? 'You').players[0] ?? ctx.controller;
       const fc = filterCtxOf(ctx);
@@ -118,14 +112,14 @@ registerEffect('MustBlock', {
       attacker = d?.id ?? '';
     }
     const req = (g.s.turnInfo.mustBlock ??= {});
-    // BlockAllDefined$: "it blocks each attacking creature this turn if able" (Blaze of Glory)
+    // BlockAllDefined$: Blaze of Glory
     if (ab.params.BlockAllDefined === 'True') attacker = '*' as typeof attacker;
     for (const b of blockers) { req[b.id] = attacker as string; g.log(`${g.r(b)} must block${attacker === ('*' as string) ? ' each attacking creature' : attacker ? ' ' + g.r(attacker) : ''} this turn if able.`); }
     g.touch();
   },
 });
 
-// Detain (701.35): until your next turn, it can't attack or block and its activated abilities can't be activated
+// CR 701.35
 registerEffect('Detain', {
   handledParams: ['Defined', 'ValidTgts', 'ValidTgtsDesc', 'TgtPrompt', 'TargetMin', 'TargetMax'],
   *resolve(ctx, ab) {
@@ -137,7 +131,7 @@ registerEffect('Detain', {
   },
 });
 
-// UnlockDoor: only reached by "unlock a door" effects (the Room's own unlock is a special action in cast.ts)
+// UnlockDoor
 registerEffect('UnlockDoor', {
   handledParams: ['Door', 'Defined', 'ValidTgts', 'Mode'],
   *resolve(ctx, ab) {
@@ -153,14 +147,14 @@ registerEffect('UnlockDoor', {
   },
 });
 
-// Learn (701.48): with no sideboard in Commander, learning means "you may discard a card. If you do, draw a card" (701.48a)
+// CR 701.48, 701.48a
 registerEffect('Learn', {
   handledParams: ['Defined'],
   aiKind: 'draw',
   *resolve(ctx, ab) {
     const g = ctx.g;
     for (const who of playersOf(ctx, ab, 'You')) {
-      // "As long as CARDNAME is in your graveyard, if you would learn, you may instead return it to the battlefield" (Retriever Phoenix)
+      // Retriever Phoenix
       const back = g.inZone('graveyard', who).filter((o) => chars(g, o).replacements.some((r) => r.api === 'Learn'));
       if (back.length) {
         const [bird] = yield* chooseCards(ctx, who, back, 0, 1, 'Learn: you may return this card to the battlefield instead');
@@ -183,7 +177,7 @@ registerEffect('Learn', {
 // applied by the Learn effect above
 registerReplacement('Learn', { handledParams: ['ActiveZones', 'ValidPlayer', 'Optional', 'ReplaceWith', 'IsPresent', 'PresentZone', 'Description'], applies() { return false; }, *apply(_rc, ev) { return { ev }; } });
 
-// Venture into the dungeon (701.49) / take the initiative (725): dungeon.ts
+// CR 701.49
 registerEffect('Venture', {
   handledParams: ['Defined', 'Dungeon'],
   aiKind: 'draw',
@@ -210,7 +204,7 @@ registerEffect('DayTime', {
   },
 });
 
-// Fog: "Prevent all combat damage that would be dealt this turn."
+// Fog
 registerEffect('Fog', {
   handledParams: ['AILogic'],
   aiKind: 'pump',
@@ -224,7 +218,7 @@ registerEffect('Fog', {
   },
 });
 
-// PreventDamage: "Prevent the next N damage that would be dealt to any target this turn." (a shield per target)
+// PreventDamage
 registerEffect('PreventDamage', {
   handledParams: ['Amount', 'ValidTgts', 'Defined', 'TgtPrompt', 'TargetMin', 'TargetMax', 'AILogic', 'PrecostDesc', 'DividedAsYouChoose', 'PreventionSubAbility', 'ShieldEffectTarget', 'CombatDamage'],
   aiKind: 'pump',
@@ -234,7 +228,6 @@ registerEffect('PreventDamage', {
     if (p.PreventionEffect || (p.ShieldEffectTarget && !['Targeted', 'ParentTarget', 'You'].includes(p.ShieldEffectTarget))) throw new EngineUnsupported('PreventDamage variant');
     const n = p.Amount === 'All' ? 1e9 : num(ctx, ab, 'Amount', 1);
     const refs: TargetRef[] = p.ValidTgts !== undefined ? ctx.targets : (() => { const r = resolveDefined(ctx, p.Defined ?? 'Self'); return [...r.players.map((id) => ({ kind: 'player' as const, id })), ...r.objects.map((o) => ({ kind: 'object' as const, id: o.id }))]; })();
-    // "prevent the next N damage, divided as you choose": each target gets its own part of the shield
     const amounts = new Map<TargetRef, number>(refs.map((t) => [t, n]));
     if (p.DividedAsYouChoose !== undefined && refs.length > n) refs.forEach((t, i) => amounts.set(t, i < n ? 1 : 0));
     else if (p.DividedAsYouChoose !== undefined && refs.length > 1) {
@@ -253,20 +246,20 @@ registerEffect('PreventDamage', {
   },
 });
 
-// AddPhase: additional combat phases (Relentless Assault, Aurelia, Moraug, Hellkite Charger)
+// AddPhase: Relentless Assault, Moraug, Fury of Akoum, Hellkite Charger
 registerEffect('AddPhase', {
   handledParams: ['ExtraPhase', 'NumPhases', 'AfterPhase', 'FollowedBy', 'ConditionPhases', 'ConditionPlayerTurn', 'ConditionFirstCombat', 'ExtraPhaseDelayedTrigger', 'ExtraPhaseDelayedTriggerExecute', 'BeforeFirstPostCombatMainEnd'],
   aiKind: 'pump',
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;
-    // besides combat phases: additional beginning phases and upkeep / end steps (Sphinx of the Second Sun, Obeka, Y'shtola)
+    // Sphinx of the Second Sun, Y'shtola, Night's Blessed
     const kind = p.ExtraPhase ?? 'Combat';
     const steps = ({ Combat: undefined, Beginning: ['untap', 'upkeep', 'draw'], Upkeep: ['upkeep'], 'End of Turn': ['end'] } as Record<string, import('@commandery/shared').Step[] | undefined>)[kind];
     if (kind !== 'Combat' && !steps) throw new EngineUnsupported(`AddPhase ${kind}`);
     const times = p.NumPhases ? num(ctx, ab, 'NumPhases', 1) : 1;
     if (p.ConditionPlayerTurn === 'True' && g.s.activePlayer !== ctx.controller) return;
-    // "If it's the first combat phase of the turn, there is an additional combat phase" (Tifa, Martial Artist): later combats add none, or it never ends
+    // Tifa, Martial Artist
     if (p.ConditionFirstCombat === 'True' && (g.s.turnInfo.tally?.combats ?? 1) > 1) { g.log(`${ctx.sourceName}: no additional combat (not the first combat phase).`); return; }
     if (p.ConditionPhases) {
       const ok = p.ConditionPhases.split(',').map((x) => x.trim().toLowerCase()).some((x) => x === g.s.step.toLowerCase());
@@ -274,8 +267,7 @@ registerEffect('AddPhase', {
     }
     const after = p.AfterPhase ? (/combat/i.test(p.AfterPhase) ? 'endCombat' : p.AfterPhase === 'End of Turn' ? 'end' : p.AfterPhase.toLowerCase())
       : steps || g.s.step === 'main1' || g.s.step === 'main2' ? g.s.step : 'endCombat';
-    // "At the beginning of that combat, untap all creatures you control" (Moraug, World at War): a delayed trigger armed when
-    // the extra combat is queued, so it fires at that combat's beginning
+    // Moraug, Fury of Akoum, World at War
     let delayed: DelayedTrigger | undefined;
     if (p.ExtraPhaseDelayedTrigger) {
       const trig = ctx.svars[p.ExtraPhaseDelayedTrigger] ? parseInlineScript(ctx.svars[p.ExtraPhaseDelayedTrigger], 'T') : null;
@@ -290,7 +282,7 @@ registerEffect('AddPhase', {
   },
 });
 
-// Protection: "target creature gains protection from the color of your choice until end of turn" (Gains$ Choice | Choices$ AnyColor)
+// Protection
 registerEffect('SkipTurn', {
   handledParams: ['NumTurns', 'Defined'],
   *resolve(ctx, ab) {
@@ -302,14 +294,12 @@ registerEffect('SkipTurn', {
   },
 });
 
-/** The protection colors an effect gives: chosen, from a chosen color, or from a targeted card's colors. */
+/** The protection colors an effect gives */
 function* protectionGains(ctx: import('../registry.js').Ctx, p: Record<string, string>): Gen<string[]> {
   const COLORS = ['white', 'blue', 'black', 'red', 'green'];
   if (p.Gains === 'Choice') {
-    // whatever the card is called, this is about being safe from something
     const ask: PickAsk = { pick: 'color', logic: 'Protection', text: 'protection', next: '', targets: [] };
     const extra = (p.Choices ?? 'AnyColor').split(',').map((x) => x.trim()).filter((x) => x !== 'AnyColor').map((x) => (x.toLowerCase() === 'artifact' ? 'artifacts' : x.toLowerCase()));
-    // "protection from the card type of your choice" (Pippin)
     if (p.Choices === 'CardType') {
       const types = ['artifact', 'creature', 'enchantment', 'instant', 'land', 'planeswalker', 'sorcery'];
       const r = yield { kind: 'chooseOption', purpose: 'other', player: ctx.controller, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: choose a card type for protection`, options: types.map((t) => ({ id: t, label: t[0].toUpperCase() + t.slice(1) })), min: 1, max: 1, cancellable: false, aux: { ...ask, pick: 'cardType' } satisfies PickAsk };
@@ -326,7 +316,7 @@ function* protectionGains(ctx: import('../registry.js').Ctx, p: Record<string, s
     if (!COLORS.includes(c)) throw new EngineUnsupported('Protection from ChosenColor without a chosen color');
     return [c];
   }
-  // "protection from each of that card's colors" (Opal Titan)
+  // Opal Titan
   if (p.Gains === 'Defined TriggeredCard') {
     const names: Record<string, string> = { W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green' };
     return resolveDefined(ctx, 'TriggeredCard').objects.flatMap((o) => chars(ctx.g, o).colors.map((c) => names[c])).filter(Boolean);
@@ -350,7 +340,7 @@ registerEffect('ProtectionAll', {
     if (p.ValidPlayers && p.ValidPlayers !== 'You') throw new EngineUnsupported('player protection');
     const gains = yield* protectionGains(ctx, p as Record<string, string>);
     if (!gains.length) return;
-    // "You and permanents you control gain protection from that color" (Seht's Tiger)
+    // Seht's Tiger
     if (p.ValidPlayers) {
       addEffect(g, { controller: ctx.controller, source: ctx.source?.id, duration: p.Duration === 'Permanent' ? 'forever' : 'eot', mods: {} });
       const e = g.s.effects[g.s.effects.length - 1];
@@ -375,7 +365,7 @@ registerEffect('Protection', {
     const p = ab.params;
     const objs = p.ValidTgts !== undefined ? ctx.targets.filter((t) => t.kind === 'object').map((t) => t.id) : resolveDefined(ctx, p.Defined ?? 'Self').objects.map((o) => o.id);
     if (!objs.length) return;
-    // "protection from the color of its controller's choice" (Wishmonger): the creature's controller picks
+    // Wishmonger
     const picker = p.Choser === 'Controller' ? g.obj(objs[0])?.controller : undefined;
     const gains = yield* protectionGains(picker ? { ...ctx, controller: picker } : ctx, p as Record<string, string>);
     if (!gains.length) return;
@@ -385,15 +375,13 @@ registerEffect('Protection', {
   },
 });
 
-/** "1 1" x3 / "PayLife<1>" x3 / "Sac<1/Land>" x3: a cost paid once for each age counter (cumulative upkeep). */
 function multiplyCost(cost: string, n: number): string {
   const c = cost.trim();
-  // "B PayLife<2>" (Infernal Darkness): the mana and each other part are repeated on their own
+  // Infernal Darkness
   const parts = c.match(/\w+<[^>]*>/g) ?? [];
   const mana = c.replace(/\w+<[^>]*>/g, ' ').trim();
   if (mana && !/^[WUBRGCS\d\s/]+$/.test(mana)) throw new EngineUnsupported(`cumulative upkeep cost ${c}`);
   const out: string[] = [];
-  // mana: hybrid pairs like "WU" are single symbols in Forge cost syntax
   if (mana) out.push(...Array.from({ length: n }, () => mana));
   for (const part of parts) {
     const m = /^(\w+)<(\d+)(\/.*)?>$/.exec(part);
@@ -433,8 +421,6 @@ registerEffect('KWUpkeepCost', {
   },
 });
 
-// Earthbend N (Avatar: The Last Airbender): target land you control becomes a 0/0 creature with haste that's still a land; put N +1/+1
-// counters on it; when it dies or is exiled, return it to the battlefield tapped. (The target is implied: see targeting.ts IMPLICIT_TARGETS.)
 const EARTHBEND_RETURN = parseInlineScript('Mode$ ChangesZone | Origin$ Battlefield | Destination$ Graveyard,Exile | ValidCard$ Card.Self | Execute$ EarthbendReturn | TriggerDescription$ When this land dies or is exiled, return it to the battlefield tapped.', 'T')!;
 registerEffect('Earthbend', {
   handledParams: ['Num', 'ValidTgts', 'TgtPrompt', 'RememberObjects'],
@@ -457,8 +443,7 @@ registerEffect('Earthbend', {
   },
 });
 
-// The Ring tempts you (701.54): your Ring gains its next ability (up to four), then you choose a creature you control as your Ring-bearer.
-// The Ring-bearer's abilities come from the synthetic "Ring-bearer:N" keyword (characteristics.ts, keywords/synth.ts).
+// CR 701.54
 registerEffect('RingTemptsYou', {
   handledParams: ['Defined'],
   *resolve(ctx, ab) {
@@ -482,7 +467,7 @@ registerEffect('RingTemptsYou', {
   },
 });
 
-// "You win the game" (Triskaidekaphile, Simic Ascendancy, Thassa's Oracle) / "you lose the game" (104.2a, 104.3a)
+// CR 104.2a, 104.3a: Simic Ascendancy, Thassa's Oracle
 registerEffect('WinsGame', {
   handledParams: ['Defined'],
   *resolve(ctx, ab) {
@@ -507,8 +492,6 @@ registerEffect('LosesGame', {
   },
 });
 
-// Empower <Type> N (Marvel/Jace cards): put N loyalty counters on a <Type> token you control; if you control none, first
-// create the "empower" planeswalker token for that type (tokenscripts u_empower_jace: "[-1]: Surveil 1", "[-3]: Draw a card").
 registerEffect('Empower', {
   handledParams: ['Type', 'Num'],
   *resolve(ctx, ab) {
@@ -519,7 +502,7 @@ registerEffect('Empower', {
     if (!tok) {
       const td = [...g.db.tokens.values()].find((t) => t.id.startsWith('u_empower_') && t.face.types.subtypes.includes(type)) ?? g.db.tokens.get(`u_empower_${type.toLowerCase()}`);
       if (!td) throw new EngineUnsupported(`Empower ${type}: no token script`);
-      // created with no loyalty, then given N right away (still mid-resolution, so no state check in between; 122.6 counts it as "put")
+      // CR 122.6
       const made = yield* createToken(g, td.face, td.id, ctx.controller);
       if (!made) return;
       g.log(`${g.pn(ctx.controller)} creates a ${type} planeswalker token.`);
@@ -530,8 +513,6 @@ registerEffect('Empower', {
   },
 });
 
-// "SP$ PermanentCreature | Cost$ ..." only carries the permanent spell's additional costs: cast.ts spellRoot casts it as a plain
-// permanent spell, so these never resolve as effects themselves.
 for (const api of ['PermanentCreature', 'PermanentNoncreature']) registerEffect(api, { handledParams: ['Cost'], *resolve() { /* see spellRoot */ } });
 
 registerEffect('ChampionExile', {
@@ -600,7 +581,7 @@ registerEffect('TributeCheck', {
   },
 });
 
-// "If two or more players are tied for highest life total, the game is a draw" (Celestial Convergence)
+// Celestial Convergence
 registerEffect('GameDrawn', {
   handledParams: [],
   *resolve(ctx) {

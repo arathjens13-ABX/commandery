@@ -1,5 +1,4 @@
-// Bot difficulty: the choice has to reach the server from every place a bot can be added, and be remembered.
-// Each place is checked twice: normally, and with the card art service blocked (a work VPN, an ad blocker).
+// Bot difficulty
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from './base';
 import { decision, mockArt, watchErrors } from './helpers';
@@ -8,7 +7,7 @@ interface Sent { t: string; level?: string; botId?: string }
 /** Everything the page sends to the server. */
 function sent(page: Page): Sent[] {
   const out: Sent[] = [];
-  page.on('websocket', (ws) => ws.on('framesent', (f) => { try { out.push(JSON.parse(String(f.payload)) as Sent); } catch { /* not ours */ } }));
+  page.on('websocket', (ws) => ws.on('framesent', (f) => { try { out.push(JSON.parse(String(f.payload)) as Sent); } catch {} }));
   return out;
 }
 const added = (msgs: Sent[]) => msgs.filter((m) => m.t === 'addBot').map((m) => m.level);
@@ -16,7 +15,6 @@ const pick = (page: Page, name: 'Easy' | 'Normal' | 'Hard', group: string | RegE
 const inGame = async (page: Page) => { await page.waitForURL(/\/game\//); await expect(decision(page)).toContainText(/Keep this hand/, { timeout: 30_000 }); };
 
 const blockArt = (page: Page) => page.route(/scryfall\.(com|io)/, (r) => r.abort());
-/** A blocked request is itself logged as a console error by the browser; anything else is ours. */
 const ours = (errs: string[]) => errs.filter((e) => !/^console: .*(Failed to load resource|Cross-Origin Request Blocked|access control checks|scryfall)/i.test(e));
 
 for (const [name, art] of [['art loads', mockArt], ['art blocked', blockArt]] as const) test.describe(name, () => {
@@ -77,7 +75,7 @@ for (const [name, art] of [['art loads', mockArt], ['art blocked', blockArt]] as
     await pick(page, 'Hard', 'New bots difficulty');
     await page.getByRole('button', { name: 'Add bot', exact: true }).click();
     await expect(page.getByLabel('Bot 2 difficulty')).toHaveValue('hard');
-    await expect(page.getByLabel('Bot 1 difficulty')).toHaveValue('easy'); // only new bots follow the picker
+    await expect(page.getByLabel('Bot 1 difficulty')).toHaveValue('easy');
     await pick(page, 'Normal', 'New bots difficulty');
     await page.getByRole('button', { name: 'Fill with bots' }).click();
     await expect(page.getByLabel('Bot 3 difficulty')).toHaveValue('normal');

@@ -9,7 +9,6 @@ import type { PlayerId } from '@commandery/shared';
 
 const LIB = ['Forest', 'Forest', 'Forest', 'Forest', 'Forest', 'Forest'];
 
-/** Cast `card` at the first chance on the opponent's turn, answering X with the most allowed. */
 function castOnTheirTurn(g: Play, card: string): { offered: boolean; max?: number } {
   const out: { offered: boolean; max?: number } = { offered: false };
   drive(g.game, (p, gm) => {

@@ -1,4 +1,3 @@
-// "Choose a creature type": the pick is on the card for everyone at the table, for as long as the card uses it.
 import { describe, expect, it } from 'vitest';
 import type { CardView } from '@commandery/shared';
 import { createCardObject } from '../src/ops.js';

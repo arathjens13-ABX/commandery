@@ -9,8 +9,8 @@ import { RankBadge, seasonLastDay } from '../lib/ratings';
 import { useBanlists, useBrackets } from '../lib/data';
 import { cx } from '../lib/util';
 
-/** Card names: the first few, and the rest on demand, so that a list of 90 does not push the page away. */
-function Names({ names, all, bad }: { names: string[]; /** show every one, e.g. while filtering */ all?: boolean; bad?: boolean }) {
+/** Card names */
+function Names({ names, all, bad }: { names: string[]; all?: boolean; bad?: boolean }) {
   const [open, setOpen] = useState(false);
   const FEW = 18;
   const cut = !all && !open && names.length > FEW + 4;
@@ -42,7 +42,6 @@ const GLANCE: [label: string, of: (f: FormatInfo) => string][] = [
   ['Brackets', (f) => (f.brackets ? 'Yes, 1 to 5' : 'No')],
 ];
 
-/** The formats side by side. A phone shows only the chosen one. */
 function AtAGlance({ format }: { format: FormatId }) {
   return (
     <table className="glance">
@@ -82,7 +81,6 @@ const PARTS: [id: string, name: string][] = [
   ['sources', 'Official sources'],
 ];
 
-/** The banned cards of a format, with the date of the list and a filter. */
 function Banlist({ name, list, children }: { name: string; list?: { banned: string[]; updated?: string }; children?: (shown: (xs?: string[]) => ReactNode) => ReactNode }) {
   const [q, setQ] = useState('');
   const k = q.trim().toLowerCase();
@@ -103,14 +101,13 @@ function Banlist({ name, list, children }: { name: string; list?: { banned: stri
 export function FormatsPage() {
   const { hash, key } = useLocation();
   const at = hash.slice(1);
-  // /formats#brawl opens on Brawl; a click on another format holds until the next link
   const [picked, setPicked] = useState<{ key: string; format: FormatId } | null>(null);
   const format = picked?.key === key ? picked.format : isFormat(at) ? at : 'commander';
   const season = seasonAt(Date.now());
   const brackets = useBrackets();
   const lists = useBanlists();
   const duel = lists.data?.duelCommander;
-  // Links such as /formats#rated-games: go there once the lists above it are in.
+  // Links such as /formats#rated-games
   const ready = !!(brackets.data || brackets.error) && !!(lists.data || lists.error);
   useEffect(() => {
     if (at && ready) document.getElementById(at)?.scrollIntoView();

@@ -1,6 +1,3 @@
-// "Middle lane": the board stays where it is, and a lane opens over the middle bar with the attacker at one end and whoever
-// it meets at the other. Damage runs down the lane as a bolt that carries its number, toughness breaks away where it lands,
-// and what comes back runs the other way.
 import type { CardView } from '@commandery/shared';
 import { placesBefore, quake, tileEl } from '../BoardMotion';
 import { isBigFight, whyText, type Fight, type FightResult, type Strike } from '../scenes';
@@ -13,7 +10,6 @@ import type { LaneRow, LaneTile } from './LaneStrip';
 import { EASE, mid, type Box, type Pt } from './show';
 
 const small = () => innerWidth < 700;
-/** More blockers than this are shown as small pictures. */
 const SIDE_BY_SIDE = 3;
 const MOST_SMALL = () => (small() ? 12 : 20);
 const MOST_ROWS = () => (small() ? 3 : 6);
@@ -24,22 +20,18 @@ const name = (o: CardView) => bare(o.name ?? 'Face-down creature');
 const left = (o: CardView) => Math.max(0, (o.toughness ?? 0) - o.damage);
 const power = (o: CardView) => Math.max(0, o.power ?? 0);
 
-/** The fights that get a lane: big ones first. The order must not change once damage is known, or the lanes would jump. */
 export function laned<F extends Fight>(fights: F[]): F[] {
   const big = (f: Fight) => Number(isBigFight({ attacker: f.attacker, target: f.target, blockers: f.blockers }));
   const all = [...fights].sort((a, b) => big(b) - big(a)).slice(0, MOST_ROWS());
   return all.some((f) => f.blockers.length > SIDE_BY_SIDE) ? all.slice(0, small() ? 1 : 2) : all;
 }
-/** Blockers are dealt with one after the other, a crowd in one sweep. */
 const turnsOf = (f: Fight) => (f.blockers.length > SIDE_BY_SIDE ? 1 : f.blockers.length);
 
-// How long the parts of a fight take (ms). The board is told when the dead fall, so these are fixed.
 const OPEN = 280;
 const BOLT = 330;
 const PAUSE = 170;
 const VERDICT = 300;
 const STAGGER = 160;
-/** From the start of the scene until the dead of the `i`th lane fall. */
 export const fallsAt = (f: Fight, i: number): number => OPEN + i * STAGGER + turnsOf(f) * (BOLT + PAUSE) + VERDICT;
 
 const fightRow = (f: Fight, many: boolean): LaneRow => {
@@ -54,7 +46,6 @@ const fightRow = (f: Fight, many: boolean): LaneRow => {
   };
 };
 
-/** The lanes that are open. The scenes change the tiles and draw them again. */
 class Lanes {
   constructor(readonly d: Director, readonly rows: LaneRow[]) { this.draw(); d.standing.fights.set('lane', []); }
   draw(): void { this.d.hands.lane({ rows: this.rows.map((r) => ({ ...r })) }); }
@@ -68,7 +59,6 @@ async function close(d: Director): Promise<void> {
 }
 const boxOf = (el: Element): Box => { const r = el.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; };
 
-/** Something runs down the lane from one tile to another and lands. `side` keeps the two directions apart. Returns where it landed. */
 async function bolt(d: Director, a: Element | null, b: Element | null, kind: Kind, text: string, hard: number, side = 0): Promise<Pt | null> {
   if (!a || !b) { await d.show.wait(BOLT); return null; }
   const [from, to] = [boxOf(a), boxOf(b)];
@@ -89,7 +79,7 @@ async function bolt(d: Director, a: Element | null, b: Element | null, kind: Kin
   return e;
 }
 
-/** A tile takes damage: its toughness breaks off and the number stands over it. */
+/** A tile takes damage */
 function wound(d: Director, l: Lanes, t: LaneTile, el: Element | null, n: number, tiny: boolean): void {
   t.hurt = n;
   t.state = 'hit';
@@ -101,7 +91,6 @@ function wound(d: Director, l: Lanes, t: LaneTile, el: Element | null, n: number
   d.show.number({ x: r.x + r.w * (tiny ? 0.5 : 0.82), y: r.y + r.h / 2 }, `−${n}`, tiny ? 'ax-num-small' : '');
 }
 
-/** The tile itself falls to pieces, and its place in the lane stays empty. */
 function crumble(d: Director, el: HTMLElement | null, colors: readonly string[]): void {
   if (!el || d.show.over) return;
   const r = boxOf(el);
@@ -126,7 +115,6 @@ function crumble(d: Director, el: HTMLElement | null, colors: readonly string[])
   d.fx.smoke(mid(r), n, r.w * 0.3);
 }
 
-/** One lane from the first bolt to the verdict. */
 async function duel(d: Director, l: Lanes, row: number, f: FightResult): Promise<void> {
   const r = l.rows[row]!;
   const me = r.left[0]!;
@@ -136,7 +124,6 @@ async function duel(d: Director, l: Lanes, row: number, f: FightResult): Promise
   const from = () => l.el(row, 'left', 0);
   let rest = Math.max(power(f.attacker), f.blockers.reduce((n, o) => n + (f.took[o.id] ?? 0), 0));
   const back = f.took[f.attacker.id] ?? 0;
-  /** Everything the blockers deal comes back in one go, while the last bolt is still under way. */
   const answer = async () => {
     if (!back) return;
     const i = Math.max(0, f.blockers.findIndex((o) => power(o) > 0));
@@ -149,7 +136,6 @@ async function duel(d: Director, l: Lanes, row: number, f: FightResult): Promise
     const hit = crowd ? f.blockers.reduce((n, o) => n + (f.took[o.id] ?? 0), 0) : (f.took[f.blockers[i]!.id] ?? 0);
     const reply = i === turns - 1 ? answer() : null;
     if (hit) {
-      // what is left of its power, after what this blocker gets
       rest -= hit;
       me.big = `${Math.max(0, rest)}`;
       l.draw();
@@ -159,7 +145,6 @@ async function duel(d: Director, l: Lanes, row: number, f: FightResult): Promise
       for (const [k, t] of (crowd ? r.right : [r.right[i]!]).entries()) {
         const n = f.took[t.card!.id] ?? 0;
         if (!n) continue;
-        // through a crowd the blow runs on from the first to the last
         if (crowd) void show.wait(k * 22).then(() => { wound(d, l, t, l.el(row, 'right', k), n, true); l.draw(); });
         else wound(d, l, t, to, n, !!r.small);
       }
@@ -216,7 +201,6 @@ async function strike(d: Director, strikes: Strike[]): Promise<void> {
       const last = i === r.left.length - 1;
       const el = l.el(row, 'right', 0);
       const at = await bolt(d, l.el(row, 'left', i), el, kind, `${h.amount}`, big && last ? 1.1 : 0.6);
-      // the real life total drops now too
       const others = last ? s.hits.slice(MOST_STRIKERS) : [];
       for (const x of [h, ...others]) land(x.attacker.id);
       life -= h.amount + others.reduce((n, x) => n + x.amount, 0);
@@ -244,9 +228,7 @@ async function strike(d: Director, strikes: Strike[]): Promise<void> {
   await close(d);
 }
 
-/** Cards the board leaves to the lane; the others go to their pile in the board's own way. */
 const under = new Set<string>();
-/** The lane lies over this card's place on the board, so the lane alone shows it falling. */
 function covered(id: string): boolean {
   const l = document.querySelector('.ax-lane')?.getBoundingClientRect();
   const r = placesBefore().get(id);
@@ -283,7 +265,6 @@ export const lane: StyleScenes = {
     const fights = laned(b.fights);
     const l = new Lanes(d, fights.map((f) => fightRow(f, fights.length > 2)));
     await d.show.wait(320);
-    // the shields go up in front of the blockers
     for (const [row, r] of l.rows.entries()) for (const i of r.right.keys()) {
       const el = l.el(row, 'right', i);
       if (!el || d.show.over || i % (r.small ? 4 : 1)) continue;
@@ -334,7 +315,6 @@ export const lane: StyleScenes = {
     await close(d);
   },
   async step(d, b) {
-    // a light runs from the step to the card on the table that did it
     const id = b.step.card?.id;
     const from = document.querySelector('.ax-chain [data-at-work]');
     const to = id ? tileEl(id) : null;

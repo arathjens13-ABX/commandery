@@ -1,4 +1,3 @@
-// Prepared (Secrets of Strixhaven): every card with a prepare spell, every way to become prepared, and casting the spell.
 import { describe, expect, it } from 'vitest';
 import type { ObjectId } from '@commandery/shared';
 import { Play } from './play.js';
@@ -29,14 +28,13 @@ describe('every card with a prepare spell', () => {
     prepare(p, name);
     expect(isPrepared(p, name)).toBe(true);
     const from = p.game.g.s.log.length;
-    p.cast(name, name === 'Lorehold Archivist' ? { targets: ['Serra Angel'] } : {}); // (a bot won't exile its own card)
+    p.cast(name, name === 'Lorehold Archivist' ? { targets: ['Serra Angel'] } : {});
     const log = p.log().slice(from).join('\n');
     expect(log).toContain(spell);
     expect(log).not.toMatch(/by hand|manual|not automated|unsupported/i);
     expect(p.zone('graveyard')).not.toContain(name);
     expect(p.zone('exile')).not.toContain(name);
     const o = p.all(name)[0];
-    // (blinked by its own spell or drawn into a new cast trigger, it may be prepared afresh)
     if (o && !o.special?.prepared) expect(offer(p, name)).toBeUndefined();
     expect(log).toMatch(/no longer prepared/);
   });
@@ -72,7 +70,7 @@ describe('Adventurous Eater', () => {
     respond(p.game, { kind: 'targets', targets: { [d.specs[0].id]: [{ kind: 'object', id: p.find('Adventurous Eater').id as ObjectId }] } });
     if (pend(p.game).decision.kind === 'payMana') respond(p.game, { kind: 'payMana', auto: true });
     expect(swamps()).toBe(before - 1);
-    expect(isPrepared(p, 'Adventurous Eater')).toBe(false); // as it is cast, not when it resolves
+    expect(isPrepared(p, 'Adventurous Eater')).toBe(false);
     for (const o of g.battlefieldOf(p.me)) o.tapped = g.nameOf(o) !== 'Adventurous Eater';
     p.find('Adventurous Eater').special = { prepared: 'adventurous-eater#1' };
     g.touch(); p.game.refreshPending();

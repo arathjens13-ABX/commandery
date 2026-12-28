@@ -1,5 +1,3 @@
-// The strip that opens over the middle bar: who hits whom and for how much, a spell and what it took, or a chain of triggers
-// as steps. Drawn from plain state, so it is also what the smaller styles use for their text.
 import { type CSSProperties, type ReactNode } from 'react';
 import type { CardView, GameView } from '@commandery/shared';
 import { artCropUrl, useImageSet } from '../../cards/images';
@@ -9,15 +7,13 @@ import { cx } from '../../lib/util';
 import { seatColor } from '../LaneTable';
 import { chainFrom, chainLength, type Chain } from '../scenes';
 
-/** `big`: the number that counts, such as power or life. */
 export type LaneTile = { card?: CardView; name: string; says: string; big?: string; tough?: number; hurt?: number; state?: 'hit' | 'dead' | 'gone'; color?: string };
-/** One lane: who comes from the left, what the lane is about, and who stands at its end. `from` and `to` colour the ground. */
-export interface LaneRow { key: string; left: LaneTile[]; right: LaneTile[]; sign: string; from: string; to: string; more?: number; leftMore?: number; /** Small pictures in place of full tiles, for a crowd. */ small?: boolean }
+/** One lane */
+export interface LaneRow { key: string; left: LaneTile[]; right: LaneTile[]; sign: string; from: string; to: string; more?: number; leftMore?: number; small?: boolean }
 export type LaneState = { rows: LaneRow[] };
 
 type CardOf = (o: CardView) => CardDisplay;
 
-/** A card's picture without its frame. Plain colour while it loads, or with art switched off. */
 export function Art({ o, cardOf, className }: { o?: CardView; cardOf: CardOf; className?: string }) {
   const d = o && cardOf(o);
   const set = useImageSet(d && !d.hidden ? d.image : undefined);
@@ -66,7 +62,6 @@ export function LaneStrip({ s, cardOf }: { s: LaneState; cardOf: CardOf }) {
 }
 
 const MOST_STEPS = 4;
-/** A chain of triggers, in the order they resolve: what is done, what is next and what waits. */
 export function ChainStrip({ c, v, cardOf }: { c: Chain; v: GameView; cardOf: CardOf }) {
   // the top of the stack resolves first
   const order = [...c.steps].reverse();

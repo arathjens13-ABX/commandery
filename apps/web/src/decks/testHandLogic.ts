@@ -1,4 +1,3 @@
-// Pure test-hand ("goldfish") logic: London mulligan (first one free) and turn-by-turn draws with land / curve hints.
 import { seededShuffle } from './deckOps';
 
 export const HAND_SIZE = 7;
@@ -8,11 +7,8 @@ export interface HandState {
   names: string[];
   order: string[];
   mulligans: number;
-  /** deciding: keep or mulligan; bottoming: pick cards to put on the bottom; kept: playing turns */
   phase: 'deciding' | 'bottoming' | 'kept';
-  /** indexes into `order` (< HAND_SIZE) that went to the bottom */
   bottomed: number[];
-  /** number of turns drawn so far (Commander: you draw on turn 1) */
   turn: number;
 }
 
@@ -24,7 +20,6 @@ export function mulligan(s: HandState, seed: number): HandState {
   return newHand(s.names, seed, s.mulligans + 1);
 }
 
-/** Cards to put on the bottom after keeping: the first mulligan is free. */
 export function bottomNeeded(s: HandState): number {
   return Math.max(0, s.mulligans - 1);
 }
@@ -48,7 +43,7 @@ export function nextTurn(s: HandState): HandState {
   return canDraw(s) ? { ...s, turn: s.turn + 1 } : s;
 }
 
-/** Cards currently in hand: the opening seven minus the bottomed ones, then the draws. */
+/** Cards currently in hand */
 export function handCards(s: HandState): { name: string; index: number; drawnOnTurn: number }[] {
   const out: { name: string; index: number; drawnOnTurn: number }[] = [];
   for (let i = 0; i < Math.min(HAND_SIZE, s.order.length); i++) if (!s.bottomed.includes(i)) out.push({ name: s.order[i]!, index: i, drawnOnTurn: 0 });
@@ -67,13 +62,10 @@ export interface CardInfo {
 export interface TurnRow {
   turn: number;
   drew: string | null;
-  /** lands you could have played by this turn (one land drop per turn) */
   landDrops: number;
-  /** nonland cards in hand at that point whose mana value fits in `landDrops` */
   castable: number;
 }
 
-/** Land drops and castable spells for turns 1..s.turn (a simple goldfish: one land per turn, no ramp). */
 export function turnRows(s: HandState, info: (name: string) => CardInfo): TurnRow[] {
   const rows: TurnRow[] = [];
   for (let t = 1; t <= s.turn; t++) {
@@ -91,7 +83,6 @@ export interface HandHint {
   text: string;
 }
 
-/** Plain-language advice about the current cards in hand. */
 export function handHints(cards: { name: string }[], info: (name: string) => CardInfo, turn = 0): HandHint[] {
   const hints: HandHint[] = [];
   const infos = cards.map((c) => info(c.name));

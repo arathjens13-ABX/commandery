@@ -15,7 +15,7 @@ for (const [api, tapped] of [['TapAll', true], ['UntapAll', false]] as const) {
       fc.imprinted ??= ctx.imprinted;
       if (!fc.remembered) fc.remembered = ctx.remembered;
       const remember = ab.params.RememberTapped === 'True' || ab.params.RememberUntapped === 'True';
-      // "tap all lands with mana abilities that player controls" (Power Sink): Defined$ names the player
+      // Power Sink
       const theirs = ab.params.Defined !== undefined ? new Set<string>(resolveDefined(ctx, ab.params.Defined).players) : undefined;
       for (const o of onlyTargetedPlayers(ctx, ab, ctx.g.inZone('battlefield').filter((x) => (!theirs || theirs.has(x.controller)) && matchesFilter(fc, ab.params.ValidCards ?? 'Permanent', x)))) {
         const changed = o.tapped !== tapped;
@@ -26,7 +26,7 @@ for (const [api, tapped] of [['TapAll', true], ['UntapAll', false]] as const) {
   });
 }
 
-// "Tap or untap all artifacts, creatures, or lands target player controls" (Turnabout)
+// Turnabout
 for (const api of ['TapOrUntapAll', 'TaporUntapAll']) registerEffect(api, {
   handledParams: ['ValidCards', 'ValidTgts', 'ValidMessage', 'Defined', 'TgtPrompt'],
   *resolve(ctx, ab) {

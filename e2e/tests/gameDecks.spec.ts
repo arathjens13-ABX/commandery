@@ -1,4 +1,4 @@
-// Decks after a game: look at everyone's list and copy it, from every place a finished game is shown.
+// Decks after a game
 import { expect, test, type Page } from './base';
 import { cardsLoaded, confirmDialog, decision, mockArt, startPracticeGame, watchErrors } from './helpers';
 
@@ -13,7 +13,6 @@ async function concede(page: Page): Promise<void> {
   await confirmDialog(page);
 }
 
-/** The open window shows a whole deck; close it again. */
 async function seesDecks(page: Page): Promise<void> {
   await expect(viewer(page)).toContainText('100 cards');
   await expect(viewer(page).locator('.gd-players button')).toHaveCount(2);
@@ -31,7 +30,7 @@ test('computer: view and copy a deck from the end screen, the lobby, Replays, th
   await expect(over).toBeVisible();
   if (process.env.SHOTS) await page.waitForTimeout(600);
   await shot(page, 'decks-end-screen');
-  await over.getByRole('button', { name: /^View (?!your).*'s deck$/i }).first().click(); // the winner's: the bot
+  await over.getByRole('button', { name: /^View (?!your).*'s deck$/i }).first().click();
   await expect(viewer(page).getByRole('button', { name: 'You', exact: true })).toHaveAttribute('aria-pressed', 'false');
   await expect(viewer(page).locator('.dr-name').first()).toBeVisible();
   await expect(viewer(page)).toContainText(/100 cards, bracket \d/);
@@ -41,14 +40,12 @@ test('computer: view and copy a deck from the end screen, the lobby, Replays, th
   await viewer(page).getByRole('button', { name: 'Copy to my decks' }).click();
   await expect(viewer(page).getByRole('button', { name: 'Copy to my decks' })).toHaveCount(0); // no second copy
   await expect(viewer(page)).toContainText('In your decks');
-  // my own deck is there too, already mine
   await viewer(page).getByRole('button', { name: 'You', exact: true }).click();
   await expect(viewer(page)).toContainText('In your decks');
-  await page.keyboard.press('Escape'); // closes only the top window
+  await page.keyboard.press('Escape');
   await expect(viewer(page)).toHaveCount(0);
   await expect(over).toBeVisible();
 
-  // the copy is a normal deck in the builder, card for card
   await over.getByRole('button', { name: /'s deck$/ }).first().click();
   await viewer(page).getByRole('button', { name: 'Open in deck builder' }).click();
   await page.waitForURL(/\/decks$/);
@@ -77,7 +74,6 @@ test('computer: view and copy a deck from the end screen, the lobby, Replays, th
   await over.getByRole('button', { name: /'s deck$/ }).first().click();
   await seesDecks(page);
 
-  // somebody who was not in the game can watch the replay but gets no decks
   const ctx = await browser.newContext();
   const other = await ctx.newPage();
   await mockArt(other);
@@ -104,7 +100,6 @@ test('computer: knocked out of a game that goes on, there is no deck to see unti
   await concede(page);
   await expect(page.getByRole('button', { name: /leave table/i }).first()).toBeVisible();
   await expect(page.getByRole('button', { name: /deck/i })).toHaveCount(0);
-  // leaving ends it, since only bots are left; the lobby then has the decks
   await page.getByRole('button', { name: /leave table/i }).first().click();
   await page.waitForURL((u) => u.pathname === '/');
   await page.getByRole('region', { name: 'Your last games' }).getByRole('button', { name: 'View decks' }).click();
@@ -131,10 +126,10 @@ test('phone: the same window, a tap reads a card, and nothing scrolls sideways',
   if (browserName !== 'firefox') {
     const row = viewer(page).locator('.deck-row').first();
     const card = await row.locator('.dr-name').innerText();
-    await expect(row.locator('.mana-cost')).toBeVisible(); // the card's data is in: before that there is nothing to read
+    await expect(row.locator('.mana-cost')).toBeVisible();
     await row.tap();
     const sheet = page.getByRole('dialog', { name: card });
-    await sheet.getByRole('button', { name: 'Close', exact: true }).tap(); // on top of the deck, not behind it
+    await sheet.getByRole('button', { name: 'Close', exact: true }).tap();
     await expect(sheet).toHaveCount(0);
   }
   await viewer(page).getByRole('button', { name: 'Copy to my decks' }).click();
@@ -159,7 +154,6 @@ test('three people: the one knocked out first sees the decks only when the whole
   for (let i = 0; i < 3; i++) {
     const page = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
     await mockArt(page);
-    // the first time anybody asks for decks, the request fails
     await page.routeWebSocket(/\/ws$/, (ws) => {
       const server = ws.connectToServer();
       ws.onMessage((m) => {
@@ -205,7 +199,6 @@ test('three people: the one knocked out first sees the decks only when the whole
   await expect(viewer(c)).toContainText('In your decks');
   await shot(c, 'decks-three-people');
   await viewer(c).getByRole('button', { name: 'Close dialog' }).click();
-  // a copy does not swap the deck chosen for the next game
   await c.getByRole('button', { name: 'Back to lobby' }).first().click();
   await expect(c.locator('.dh-name')).toHaveText(names[2]!);
   for (const p of pages) await p.context().close();

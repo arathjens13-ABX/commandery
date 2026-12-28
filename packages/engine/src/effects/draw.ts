@@ -13,7 +13,6 @@ registerEffect('Draw', {
         const resp = yield { kind: 'chooseOption', purpose: 'optional', player: p, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: draw ${n === 1 ? 'a card' : n + ' cards'}?`, options: [{ id: 'yes', label: 'Yes' }, { id: 'no', label: 'No' }], min: 1, max: 1, cancellable: false };
         if (!(resp.kind === 'options' && resp.ids[0] === 'yes')) continue;
       }
-      // "draw up to N cards"
       if (ab.params.Upto === 'True' && n > 0) {
         const resp = yield { kind: 'chooseNumber', purpose: 'other', player: p, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: draw how many cards? (up to ${n})`, min: 0, max: n, cancellable: false };
         k = resp.kind === 'number' ? Math.max(0, Math.min(n, resp.value)) : n;

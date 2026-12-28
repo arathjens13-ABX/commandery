@@ -1,4 +1,4 @@
-// The explainers: hover, keyboard and tap, in every place a format or another word of this site shows, on a computer and a phone.
+// The explainers
 import { expect, test, type Locator, type Page } from './base';
 import { cardsLoaded, decision, mockArt, startPracticeGame, watchErrors } from './helpers';
 
@@ -16,7 +16,6 @@ async function inView(page: Page): Promise<void> {
   expect(b.y + b.height).toBeLessThanOrEqual(v.height);
 }
 const away = (page: Page) => page.mouse.move(2, page.viewportSize()!.height - 2);
-/** Points at something, reads the text, and leaves again. */
 async function says(page: Page, what: Locator, text: RegExp | string): Promise<void> {
   await what.scrollIntoViewIfNeeded();
   await what.hover();
@@ -44,12 +43,10 @@ test('lobby: hover, click and keyboard', async ({ page }) => {
   await expect(bubble(page)).toBeVisible();
   await shot(page, 'lobby-hover');
 
-  // it covers the buttons below, but does not get in the way of them
   await page.getByRole('button', { name: 'Practice options' }).click();
   await expect(page.getByRole('group', { name: 'Practice options' })).toBeVisible();
   await expect(bubble(page)).toHaveCount(0);
   await page.keyboard.press('Escape');
-  // choosing a format puts it away and it stays away
   const brawl = f.getByRole('button', { name: 'Brawl' });
   await brawl.click();
   await expect(brawl).toHaveAttribute('aria-pressed', 'true');
@@ -57,14 +54,12 @@ test('lobby: hover, click and keyboard', async ({ page }) => {
   await expect(bubble(page)).toHaveCount(0);
   await f.getByRole('button', { name: 'Commander', exact: true }).click();
 
-  // keyboard: Tab shows it, screen readers get it, Escape closes it
   await page.keyboard.press('Tab');
   await expect(bubble(page)).toContainText('Duel Commander');
   await expect(f.getByRole('button', { name: 'Duel Commander' })).toHaveAccessibleDescription(/20 life/);
   await page.keyboard.press('Escape');
   await expect(bubble(page)).toHaveCount(0);
 
-  // the "?" stays open until it is closed, and its link can be reached
   const q = page.getByRole('button', { name: 'What do these mean?' }).first();
   await q.focus();
   await page.keyboard.press('Enter');
@@ -87,7 +82,6 @@ test('the ways to play, a table and the lists', async ({ page, browser }) => {
   await says(page, box.getByRole('button', { name: 'Variant' }), 'Extra rules');
   await says(page, box.getByRole('button', { name: 'Archenemy' }), '60 life');
   await says(page, box.getByRole('button', { name: 'Planechase' }), 'planar die');
-  // reading a text by click leaves the panel open, also when Escape closes the text
   await box.getByRole('button', { name: 'Variant' }).click();
   await bubble(page).click();
   await expect(bubble(page)).toBeVisible();
@@ -106,13 +100,12 @@ test('the ways to play, a table and the lists', async ({ page, browser }) => {
 
   await page.getByRole('button', { name: 'Host a table' }).first().click();
   const form = page.getByRole('dialog', { name: 'Set up a table' });
-  // the window opened under a resting pointer: nothing pops up by itself
   await page.waitForTimeout(600);
   await expect(bubble(page)).toHaveCount(0);
   await says(page, form.getByLabel('Format'), '40 life');
   await form.getByRole('button', { name: 'What do these mean?' }).click();
   await expect(bubble(page)).toContainText('Oathbreaker');
-  await expect(bubble(page).getByRole('link')).toHaveCount(0); // it would throw the form away
+  await expect(bubble(page).getByRole('link')).toHaveCount(0);
   await shot(page, 'host-form');
   await page.keyboard.press('Escape');
   await expect(bubble(page)).toHaveCount(0);
@@ -131,7 +124,6 @@ test('the ways to play, a table and the lists', async ({ page, browser }) => {
   await says(page, tags.getByRole('button', { name: 'Casual' }), 'does not change');
   await says(page, tags.getByRole('button', { name: 'Planechase' }), 'planar die');
 
-  // the open list and the invite window, seen by somebody else
   const other = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   try {
     const p2 = await other.newPage();
@@ -194,7 +186,7 @@ test('in a game: steps, stack, priority and the word list', async ({ page }) => 
   await expect(ask).toBeVisible({ timeout: 30_000 });
   await ask.click();
   await expect(bubble(page)).toContainText('Your chance to act');
-  await expect(bubble(page).getByRole('link')).toHaveCount(0); // nothing in it leads away from a running game
+  await expect(bubble(page).getByRole('link')).toHaveCount(0);
   await page.keyboard.press('Escape');
   await expect(bubble(page)).toHaveCount(0);
   await page.getByRole('button', { name: 'Menu', exact: true }).click();
@@ -279,7 +271,6 @@ test('phone: a tap opens and closes it', async ({ browser }) => {
   try {
     const page = await ctx.newPage();
     const errs = await lobby(page);
-    // a tap on a format chooses it and nothing covers the page
     await formats(page).getByRole('button', { name: 'Brawl' }).tap();
     await expect(formats(page).getByRole('button', { name: 'Brawl' })).toHaveAttribute('aria-pressed', 'true');
     await page.waitForTimeout(500);

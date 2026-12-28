@@ -2,7 +2,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-/** Repo root: apps/server/{src,dist} -> ../../.. */
+/** Repo root */
 export const REPO_ROOT = path.resolve(here, '../../..');
 
 export interface Config {
@@ -18,11 +18,8 @@ export interface Config {
   clockDecisionMs: number;
   botMinMs: number;
   botMaxMs: number;
-  /** Disconnected with an empty bank for this long -> auto concede. */
   disconnectConcedeMs: number;
-  /** A running game whose human players are all disconnected for this long is ended (unrated). Players who conceded / left count as gone at once. */
   abandonGameMs: number;
-  /** A rated game counts only once every player has had this many turns (global turn >= N * this); shorter games are unrated. */
   ratedMinTurnsEach: number;
   maxConsecutiveTimeouts: number;
   queueWidenMs: number;
@@ -37,48 +34,34 @@ export interface Config {
   helloTimeoutMs: number;
   sessionTtlMs: number;
   tableDisconnectMs: number;
-  /** After a restart a game waits this long for a player to come back. */
   resumeWaitMs: number;
-  /** Time added to the clock of the first decisions once somebody is back. */
   resumeSlackMs: number;
-  /** Games that were saved longer ago than this are not brought back. */
   resumeMaxAgeMs: number;
   finishedRoomTtlMs: number;
   maxConnsPerIp: number;
-  /** false = use the socket address; n = trust n proxy hops; string[] = trusted proxy addresses (X-Forwarded-For, right-most untrusted wins). */
   trustProxy: false | number | string[];
-  /** Failed logins per (name, ip) before lockout (lockout 5 min, other IPs unaffected). */
   loginMaxFails: number;
-  /** scrypt-costing operations (login, register, password-table create/join) per IP per minute. */
   authPerIpPerMin: number;
-  /** New guest sessions (tokenless hello / logout) per IP per hour. */
   guestsPerIpPerHour: number;
-  /** Periodic cleanup of expired sessions and stale guests. */
   cleanupEveryMs: number;
   guestRetentionMs: number;
-  /** Min gap between two setStops changes of one player. */
   setStopsMinMs: number;
-  /** How long other players have to answer an undo request. */
   undoTimeoutMs: number;
   replayCooldownMs: number;
   replayMaxConcurrent: number;
   serverVersion: string;
-  /** Git commit this server was built from ('' when unknown): on /health, where the check after a deploy looks for it, and stored with card reports so they can be replayed on the same code. */
   buildSha: string;
-  /** Base64 SPKI Ed25519 public key whose owner may read card reports at /api/reports. Null = nobody can. */
   reportsPublicKey: string | null;
-  /** Card reports one player / one address may file per hour, how many are kept, and for how long. */
   reportsPerUserPerHour: number;
   reportsPerIpPerHour: number;
   reportsKeep: number;
   reportsRetentionMs: number;
-  /** Canonical public origin (e.g. https://commandery.example.com); automatically allowed for WebSocket upgrades. */
   publicOrigin: string | null;
-  /** Online SQLite backups: directory (default <dir of DB_PATH>/backups), interval (0 = off), number of newest files kept (daily and weekly ones are kept besides, see backup.ts). */
+  /** Online SQLite backups */
   backupDir: string;
   backupEveryMs: number;
   backupKeep: number;
-  /** On SIGTERM: how long players see the "server restarting" notice before sockets close. */
+  /** On SIGTERM */
   shutdownNoticeMs: number;
 }
 
@@ -88,7 +71,7 @@ function num(v: string | undefined, d: number): number {
   return Number.isFinite(n) ? n : d;
 }
 
-/** TRUST_PROXY: unset/0/false = off; true/1 = one proxy hop; N = N hops; otherwise a comma list of trusted proxy IPs. */
+/** TRUST_PROXY */
 export function parseTrustProxy(v: string | undefined): false | number | string[] {
   const t = (v ?? '').trim().toLowerCase();
   if (t === '' || t === '0' || t === 'false' || t === 'off' || t === 'no') return false;
@@ -97,7 +80,7 @@ export function parseTrustProxy(v: string | undefined): false | number | string[
   return t.split(',').map((x) => x.trim()).filter(Boolean);
 }
 
-/** PUBLIC_ORIGIN: scheme + host[:port] only. Returns null when unset or not a valid http(s) origin. */
+/** PUBLIC_ORIGIN */
 export function parsePublicOrigin(v: string | undefined): string | null {
   const t = (v ?? '').trim();
   if (!t) return null;
@@ -108,7 +91,6 @@ export function parsePublicOrigin(v: string | undefined): string | null {
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env, overrides: Partial<Config> = {}): Config {
-  // Dev mode (any-localhost origins) is explicit: only NODE_ENV=development|test. Unset or production = strict.
   const dev = env.NODE_ENV === 'development' || env.NODE_ENV === 'test' || (env.NODE_ENV === undefined && process.argv.includes('--dev'));
   const publicOrigin = parsePublicOrigin(env.PUBLIC_ORIGIN);
   const dbPath = env.DB_PATH ?? path.join(REPO_ROOT, 'data', 'commandery.db');

@@ -1,4 +1,3 @@
-// Plays one nightly test game from its spec and reports everything that went wrong. Deterministic: same spec, same game.
 import type { CardDef, Decision, DecisionResponse, PlayerId, TargetRef } from '@commandery/shared';
 import { createGame, replayGame } from '../../game.js';
 import type { GameImpl } from '../../game.js';
@@ -12,23 +11,17 @@ import { cardCounts, noteSpell, snapshot, tableProblems, verify, wrongTargets, t
 import type { StackItem } from '../../state.js';
 
 export type Kind = 'crash' | 'hang' | 'loop' | 'stuck' | 'rules' | 'replay' | 'undo' | 'manual' | 'wrong' | 'nothing';
-/** One problem seen in a game. `sig` identifies the root cause: problems with the same kind and sig are the same entry. */
 export interface Problem { kind: Kind; sig: string; card: string; detail: string; turn: number }
 export interface GameReport {
   problems: Problem[];
-  /** cards that were played or whose abilities resolved */
   played: string[];
-  /** per "card|check": did the result match the text (1) or not (0) in this game */
   checks: Record<string, { ok: number; bad: number; detail?: string }>;
-  /** per "card|api": abilities that did something / nothing */
   effects: Record<string, { did: number; nothing: number; text?: string }>;
   turns: number; decisions: number; ended: 'win' | 'turn cap' | 'broken'; ms: number;
 }
 
 const TURN_CAP = 40;
-/** effects that only prepare something for later, so nothing visible happens when they resolve */
 const SETUP = new Set(['PermanentCreature', 'PermanentNoncreature', 'DelayedTrigger', 'ImmediateTrigger', 'Effect', 'Regenerate', 'Fog', 'Cleanup', 'StoreSVar', 'RollPlanarDice']);
-/** decisions in one turn: far beyond any real turn, so the game is going round in circles */
 const LOOP_CAP = 6000;
 
 export function configOf(db: CardDatabase, spec: GameSpec) {
@@ -39,7 +32,6 @@ export function configOf(db: CardDatabase, spec: GameSpec) {
 
 export const normalise = (s: string): string => s.replace(/\bo\d+\b/g, 'oN').replace(/\d+/g, 'N').replace(/\s+/g, ' ').slice(0, 140);
 
-/** "TypeError: x is undefined" + the engine function it happened in, without line numbers (they move with every change). */
 export function errorSig(e: unknown): { sig: string; detail: string } {
   if (!(e instanceof Error)) return { sig: normalise(String(e)), detail: String(e) };
   const frames = (e.stack ?? '').split('\n').filter((l) => /^\s+at /.test(l));
@@ -47,7 +39,6 @@ export function errorSig(e: unknown): { sig: string; detail: string } {
   return { sig: `${normalise(e.message)}${own ? ` in ${own[1]} (${own[2]})` : ''}`, detail: [e.message, ...frames.slice(0, 6).map((l) => l.trim().replace(/\(?(?:file:\/\/)?\/.*\/src\//, '(src/'))].join(' | ') };
 }
 
-/** A random legal-looking answer, to reach plays the practice bot never makes. The caller validates it. */
 function wildResponse(d: Decision, pick: Pick): DecisionResponse | null {
   const some = <T>(from: T[], min: number, max: number): T[] => {
     const a = [...from]; const n = Math.min(a.length, min + pick(Math.max(1, Math.min(max, a.length) - min + 1)));
@@ -67,7 +58,7 @@ function wildResponse(d: Decision, pick: Pick): DecisionResponse | null {
   }
 }
 
-export interface PlayOptions { /** called often with what the game is doing, so a hang can be pinned on a card */ beat?: (what: string) => void }
+export interface PlayOptions { beat?: (what: string) => void }
 
 export function playGame(db: CardDatabase, spec: GameSpec, opt: PlayOptions = {}): GameReport {
   const t0 = Date.now();
@@ -106,7 +97,6 @@ export function playGame(db: CardDatabase, spec: GameSpec, opt: PlayOptions = {}
         if (!b) return;
         for (const c of verify(g, item, b.snap)) { const e = (rep.checks[`${c.card}|${c.check}`] ??= { ok: 0, bad: 0 }); if (c.ok) e.ok++; else { e.bad++; e.detail ??= `turn ${g.s.turn}: ${c.detail}. Text: "${b.snap.text.slice(0, 200)}"`; } }
         const p = item.ability?.params ?? {};
-        // abilities with a printed condition often do nothing, rightly
         if (item.kind !== 'spell' || !Object.values(item.targets).flat().length) {
           const conditional = Object.keys(p).some((k) => /^Condition|^CheckSVar|^IsPresent|^Unless/.test(k));
           const api = item.ability?.api;
@@ -143,7 +133,6 @@ export function playGame(db: CardDatabase, spec: GameSpec, opt: PlayOptions = {}
         const m = g.manualReasons[g.manualReasons.length - 1];
         const src = p.decision.sourceId ? g.obj(p.decision.sourceId) ?? s.lki[p.decision.sourceId]?.obj : undefined;
         const def = (src ? g.def(src) : undefined) ?? db.byName.get((m?.source ?? '').toLowerCase());
-        // cards the coverage report already calls partial or manual are on the card-fix list anyway
         if (def && cardSupport(def).level === 'full') problem('manual', `${m?.api}: ${normalise(m?.why ?? '')}`, m?.source ?? '?', p.decision.text);
       }
       const src = p.decision.sourceId ? g.obj(p.decision.sourceId) : undefined;
@@ -191,7 +180,6 @@ export function playGame(db: CardDatabase, spec: GameSpec, opt: PlayOptions = {}
   return rep;
 }
 
-/** The card in this game whose script contains the expression an "unsupported ..." error complains about. */
 function scriptOwner(game: GameImpl, message: string): string {
   const expr = /unsupported (?:value expression: |Defined\$ )(.+?) \|/.exec(message)?.[1];
   if (!expr) return '';

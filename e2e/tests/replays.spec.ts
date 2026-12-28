@@ -1,4 +1,4 @@
-// Replays: every place a finished game can be watched or downloaded from, and opening a downloaded one.
+// Replays
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from './base';
 import { cardsLoaded, confirmDialog, mockArt, startPracticeGame, watchErrors } from './helpers';
@@ -17,7 +17,6 @@ async function finishGame(page: Page): Promise<string> {
   return id;
 }
 
-/** Presses the download button inside `scope`, picks which copy, and returns the saved file. */
 async function download(page: Page, scope = page.locator('body'), copy = 'With my hand'): Promise<{ name: string; path: string }> {
   await scope.getByRole('button', { name: 'Download replay' }).first().click();
   const ask = page.getByRole('dialog', { name: 'Download this replay' });
@@ -42,7 +41,6 @@ test('computer: the end screen, the lobby, the Replays page, the ended page and 
   await shot(page, 'end-screen');
   await download(page, page.getByRole('dialog', { name: 'Game over' }));
 
-  // leave without looking: the lobby still has it, also after a reload
   await page.getByRole('button', { name: 'Back to lobby' }).first().click();
   await page.waitForURL((u) => u.pathname === '/');
   await page.reload();
@@ -64,7 +62,6 @@ test('computer: the end screen, the lobby, the Replays page, the ended page and 
   await expect(page.locator('.hand-card')).toHaveCount(7);
   await shot(page, 'viewer');
   await download(page, page.locator('.replay-ctl'));
-  // in the open window, Space presses its button instead of playing the replay
   await page.locator('.replay-ctl').getByRole('button', { name: 'Download replay' }).click();
   await page.getByRole('dialog', { name: 'Download this replay' }).getByRole('button', { name: 'With my hand' }).focus();
   await Promise.all([page.waitForEvent('download'), page.keyboard.press('Space')]);
@@ -74,7 +71,6 @@ test('computer: the end screen, the lobby, the Replays page, the ended page and 
   await expect(page.getByText('This game has ended')).toBeVisible();
   await download(page);
 
-  // the file opens for somebody else, who never saw the game and can no longer reach the server
   const ctx = await browser.newContext();
   const friend = await ctx.newPage();
   await mockArt(friend);
@@ -93,13 +89,11 @@ test('computer: the end screen, the lobby, the Replays page, the ended page and 
   await cardsLoaded(friend);
   await friend.reload();
   await expect(friend.getByRole('heading', { name: 'Open a replay file' })).toBeVisible();
-  // the copy to share shows no hand at all
   expect(shared.name).toMatch(/-hands-hidden\.cmdreplay$/);
   await friend.getByLabel('Replay file').setInputFiles(shared.path);
   await expect(friend.locator('.replay-ctl')).toBeVisible();
   await expect(friend.locator('.hand-card')).toHaveCount(0);
   await cardsLoaded(friend);
-  // someone who did not play gets no choice, and no hand
   await friend.goto(`/replay/${id}`);
   await expect(friend.locator('.replay-ctl')).toBeVisible();
   await expect(friend.locator('.hand-card')).toHaveCount(0);

@@ -1,7 +1,3 @@
-// Keeps this browser's decks and settings in step with the account.
-// The browser's own copy stays the one the site reads and writes, so everything works offline and for guests. For a signed-in
-// player this file notices what changed (by comparing hashes, so no page has to report its edits), sends it, and puts in what
-// other devices changed. Item by item, the newest edit wins. The server's half is apps/server/src/saves.ts.
 import { create } from 'zustand';
 import { BOT_LEVELS, SAVE_ITEM_MAX, SAVE_KEY_RE, type BotLevel, type SaveItem, type ServerMsg, type UserInfo } from '@commandery/shared';
 import { confirmDialog } from '../components/Dialogs';
@@ -19,39 +15,31 @@ import { useLobby, useSession, useToasts } from '../net/stores';
 const KEY = 'commandery.account.v1';
 const HINT_KEY = 'commandery.recoveryHint';
 const SAVE_DELAY = 800;
-/** A message may be 64 KB. */
 const BATCH_BYTES = SAVE_ITEM_MAX;
 const BATCH_ITEMS = 100;
 
-/** What this browser knows about one item: when it was last edited, and a hash of it ('' = deleted). */
+/** What this browser knows about one item */
 interface Mark {
   at: number;
   h: string;
-  /** The account does not have this edit yet. */
   dirty?: true;
-  /** Why the account refused it. */
   bad?: string;
 }
-/** The account this browser's decks belong to. Stays after the player was signed out, so signing in again picks up where it was. */
 interface Link {
   user: string;
-  /** Everything up to here has arrived. */
   rev: number;
   /** Server clock minus ours. */
   skew: number;
-  /** Still joining: what is in the browser has not been compared with the account yet. */
   fresh?: true;
   items: Record<string, Mark>;
 }
 type Synced = Extract<ServerMsg, { t: 'synced' }>;
 
-/** off: guest. waiting: there are edits the account does not have, and it cannot be reached right now. */
-export const useSync = create<{ state: 'off' | 'saving' | 'saved' | 'waiting'; /** Why some items could not be saved. */ problem: string | null }>(() => ({ state: 'off', problem: null }));
+export const useSync = create<{ state: 'off' | 'saving' | 'saved' | 'waiting'; problem: string | null }>(() => ({ state: 'off', problem: null }));
 
 /** Replaced in tests. */
 export const link = { request: (m: OutMsg): Promise<ServerMsg> => conn.request(m) };
 
-// Always read from storage: the tabs of a browser share it.
 const load = (): Link | null => {
   const l = loadJSON<Link | null>(KEY, null);
   return l && typeof l.user === 'string' && l.items && typeof l.items === 'object' ? l : null;
@@ -62,11 +50,9 @@ const store = (l: Link) => saveJSON(KEY, l);
 interface Item {
   data: unknown;
   h: string;
-  /** Last edit as far as the item itself knows. */
   at: number;
 }
 
-/** cyrb53: small, fast, and good enough to tell two versions of a deck apart. */
 function hash(s: string): string {
   let a = 0xdeadbeef;
   let b = 0x41c6ce57;
@@ -81,7 +67,6 @@ function hash(s: string): string {
 }
 
 const deckHashes = new WeakMap<SavedDeck, string>();
-/** Leaves out the validation result and the edit time: neither is an edit. */
 function deckHash(d: SavedDeck): string {
   let h = deckHashes.get(d);
   if (!h) deckHashes.set(d, (h = hash(JSON.stringify([d.name, d.format, d.commanders, d.cards, d.categories, d.folder, d.source, d.skipped, d.companion]))));
@@ -96,26 +81,21 @@ function snapshot(): Map<string, Item> {
     const { id, ...data } = d;
     out.set(`deck:${id}`, { data, h: deckHash(d), at: d.updatedAt || 1 });
   }
-  // `at` 1: older than any real edit, so a value nobody chose never replaces one somebody did
   const put = (key: string, data: unknown) => out.set(key, { data, h: hash(JSON.stringify(data)), at: 1 });
   const { set: _set, ...settings } = useSettings.getState();
   for (const [k, v] of Object.entries(settings)) if (!DEVICE_SETTINGS.includes(k as keyof SettingsData)) put(`set:${k}`, v);
   put('pins', usePins.getState().pins);
   const { kind, savedId, preconId, format, duel, ...others } = useDeckChoice.getState();
-  // the other formats only once they are used, so nothing looks edited for everyone else
   put('choice', { kind, savedId, preconId, ...(format !== 'commander' || duel.kind ? { format, duel } : {}), ...Object.fromEntries(Object.entries(others).filter(([, p]) => p.kind)) });
   put('bots', botLevel());
   return out;
 }
 
 // ------------------------------------------------------ noticing local edits ----
-/** True while items from the account are being put in. */
 let applying = false;
 
-/** Our time in the server's terms, and always after the version being edited, so a slow clock cannot lose edits. */
 const stamp = (l: Link, prev?: Mark): number => Math.max(Date.now() + l.skew, (prev?.at ?? 0) + 1);
 
-/** Compares everything with its mark. Returns whether anything is new. */
 function mark(l: Link, snap = snapshot()): boolean {
   let changed = false;
   for (const [key, it] of snap) {
@@ -126,7 +106,6 @@ function mark(l: Link, snap = snapshot()): boolean {
   }
   for (const [key, m] of Object.entries(l.items)) {
     if (!isDeck(key) || !m.h || snap.has(key)) continue;
-    // Gone, but nobody deleted it (that goes through deckRemoved): the browser lost it. Fetch it again.
     delete l.items[key];
     l.rev = 0;
     pull = true;
@@ -141,7 +120,7 @@ function retryRefused(l: Link): void {
 
 function touch(): void {
   if (applying) return;
-  if (fromOtherTab()) return schedule(SAVE_DELAY); // that tab has marked it
+  if (fromOtherTab()) return schedule(SAVE_DELAY);
   const l = load();
   if (!l || !mark(l)) return;
   store(l);
@@ -153,7 +132,7 @@ function onDeckRemoved(id: string): void {
   if (!l) return;
   const key = `deck:${id}`;
   l.items[key] = { at: stamp(l, l.items[key]), h: '', dirty: true };
-  retryRefused(l); // there may be room now
+  retryRefused(l);
   store(l);
   schedule(SAVE_DELAY);
 }
@@ -162,7 +141,6 @@ function onDeckRemoved(id: string): void {
 let timer: ReturnType<typeof setTimeout> | undefined;
 let running: Promise<void> | null = null;
 let again = false;
-/** Ask the account for news, even with nothing to send. */
 let pull = false;
 let failures = 0;
 
@@ -209,12 +187,11 @@ async function talk(): Promise<void> {
       } catch (e) {
         pull = true;
         failures++;
-        // offline: the next welcome starts over
         if (useSession.getState().conn === 'open') timer = setTimeout(() => void syncNow(), Math.max((e as { retryAfterMs?: number }).retryAfterMs ?? 0, Math.min(60_000, 2000 * 2 ** failures)));
         return;
       }
       failures = 0;
-      const now = load(); // edits go on while we wait
+      const now = load();
       if (now?.user !== l.user || useSession.getState().user?.id !== l.user) return;
       receive(now, changes, res);
     }
@@ -252,13 +229,13 @@ function receive(l: Link, sent: SaveItem[], res: Synced): void {
   if (res.reset) for (const m of Object.values(l.items)) if (!m.bad) m.dirty = true;
   for (const s of sent) {
     const m = l.items[s.key];
-    if (!m || m.at !== s.at || incoming.has(s.key)) continue; // edited again meanwhile, or the account has a newer one
+    if (!m || m.at !== s.at || incoming.has(s.key)) continue;
     delete m.dirty;
     if (refused.has(s.key)) m.bad = refused.get(s.key);
   }
   for (const [key, i] of incoming) {
     const m = l.items[key];
-    if (m?.dirty && m.at > i.at) incoming.delete(key); // ours is newer and on its way
+    if (m?.dirty && m.at > i.at) incoming.delete(key);
   }
   l.rev = res.rev;
   if (res.more) pull = true;
@@ -288,7 +265,6 @@ function quietly(f: () => void): void {
 
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
 
-/** Puts items from the account into the browser and marks them as known. */
 function putIn(l: Link, incoming: Map<string, SaveItem>): void {
   let union = false;
   quietly(() => {
@@ -305,7 +281,6 @@ function putIn(l: Link, incoming: Map<string, SaveItem>): void {
       }
       decks.push(d);
       if (!l.fresh || local.some((x) => x.id === id)) continue;
-      // The same deck was saved on both devices before they shared an account: keep one.
       const twin = local.find((x) => !drop.has(x.id) && !incoming.has(`deck:${x.id}`) && l.items[`deck:${x.id}`]?.dirty && x.name.toLowerCase() === d.name.toLowerCase() && sameDeck(x, d));
       if (!twin) continue;
       drop.add(twin.id);
@@ -333,14 +308,14 @@ function putIn(l: Link, incoming: Map<string, SaveItem>): void {
   });
   const snap = snapshot();
   for (const [key, i] of incoming) l.items[key] = { at: i.at, h: snap.get(key)?.h ?? '' };
-  if (union) l.items.pins!.h = '-'; // not what the account has: mark() sees an edit
+  if (union) l.items.pins!.h = '-';
   mark(l, snap);
 }
 
 // ------------------------------------------------- signing in and out ----
-/** Registering: the decks in the browser go to the new account, whoever they belonged to. */
+/** Registering */
 let registering = false;
-/** Leaving on purpose: no "you were signed out". */
+/** Leaving on purpose */
 let leaving = false;
 let toldSignedOut = false;
 
@@ -357,7 +332,7 @@ function onWelcome(user: UserInfo): void {
   failures = 0;
   if (l && l.user !== user.id) {
     if (!registering) {
-      // Another player's decks: they are safe in that account. Edits that never reached it stay, rather than being lost.
+      // Another player's decks
       const safe = new Set(Object.entries(l.items).filter(([k, m]) => isDeck(k) && !m.dirty && !m.bad).map(([k]) => k.slice(5)));
       quietly(() => {
         applySavedDecks([], safe);
@@ -380,7 +355,6 @@ function onWelcome(user: UserInfo): void {
   show();
 }
 
-/** The window for signing in, opened from anywhere. */
 export const useSignIn = create<{ open: boolean }>(() => ({ open: false }));
 
 export async function register(name: string, password: string): Promise<void> {
@@ -392,7 +366,6 @@ export async function register(name: string, password: string): Promise<void> {
   }
 }
 
-/** Runs a request that turns this connection into a new guest, then empties the browser of what belongs to the account. */
 async function leave(msg: OutMsg, keepDecks: boolean): Promise<void> {
   leaving = true;
   try {
@@ -434,7 +407,6 @@ export function startSync(): void {
     if (s.user && s.user !== prev.user) onWelcome(s.user);
     else if (s.conn !== prev.conn) show();
   });
-  // about to be closed, or the player is picking up their other device
   if (typeof document !== 'undefined')
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'hidden' && unsaved(load())) void syncNow();

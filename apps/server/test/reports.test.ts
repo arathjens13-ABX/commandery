@@ -1,4 +1,4 @@
-// Card reports: filing one from a live, undone, crashed, finished and private game; who may read them; and replaying one.
+// Card reports
 import { generateKeyPairSync, sign } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { ServerHandle } from '../src/server.js';
@@ -39,7 +39,6 @@ describe('filing a card report', () => {
     await keep(a, gameId);
     const r = await a.req({ t: 'reportCard', gameId, card: { name: 'Sol Ring', cardId: 'sol-ring', objectId: 'o1' }, note: '  did nothing ', seen: seenOf(lastView(a, gameId)) });
     expect(r.t).toBe('cardReported');
-    // nothing about the game goes back to the player
     expect(Object.keys(r).sort()).toEqual(['number', 'rid', 't']);
     const { number, report } = await newest();
     expect(number).toBe(r.number);
@@ -97,7 +96,7 @@ describe('filing a card report', () => {
     const { a, b, gameId } = await game(['PrivA', 'PrivB']);
     const x = await TestClient.login(srv, 'Outsider');
     const send = (over: Record<string, unknown>, c = a) => c.req({ t: 'reportCard', gameId, card: null, note: 'n', seen: null, ...over });
-    expect((await send({}, x)).t).toBe('cardReported'); // an open game can be watched, so it can be reported
+    expect((await send({}, x)).t).toBe('cardReported');
     expect((await newest()).report.reporter).toBeNull();
     srv.hub.roomById(gameId)!.isPrivate = true;
     expect((await send({}, x)).code).toBe('not_found');

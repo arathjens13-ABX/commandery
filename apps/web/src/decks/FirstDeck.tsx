@@ -1,4 +1,3 @@
-// The deck builder while no deck is open: three ways to get one, instead of empty panes.
 import { useState } from 'react';
 import { preconToDeck, type FormatId, type PreconDeck } from '@commandery/shared';
 import { FormatPicker } from '../components/FormatPicker';
@@ -7,7 +6,7 @@ import { StarterPicks } from '../lobby/StarterDecks';
 import { useToasts } from '../net/stores';
 import { useDecks } from './deckStore';
 
-export function FirstDeck({ onOpen, onImport }: { /** a deck was made and is now open; a new one starts at the card search */ onOpen(at: 'deck' | 'search'): void; onImport(tab?: 'precon', format?: FormatId): void }) {
+export function FirstDeck({ onOpen, onImport }: { onOpen(at: 'deck' | 'search'): void; onImport(tab?: 'precon', format?: FormatId): void }) {
   const store = useDecks();
   const [format, setFormat] = useState<FormatId>(useLobbyDeck().format);
   const { precons } = useLobbyDeck(format);

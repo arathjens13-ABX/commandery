@@ -1,4 +1,4 @@
-// Web Worker: loads cards.client.json (IndexedDB-cached by cardDbVersion), builds the search index, answers queries.
+// Web Worker
 import type { ClientCard, SupportLevel } from '@commandery/shared';
 import { CardIndex, type SearchQuery } from './search';
 import { idbGet, idbSet } from './idb';
@@ -13,7 +13,6 @@ async function init(): Promise<{ count: number; source: string }> {
     const meta = await fetchJson<{ builtAt?: string; cardCount?: number; forgeCommit?: string }>('/data/meta.json');
     version = `${meta.builtAt ?? ''}:${meta.cardCount ?? ''}:${meta.forgeCommit ?? ''}`;
   } catch {
-    /* offline or not generated yet */
   }
   let cards: ClientCard[] | undefined;
   let source = 'network';
@@ -54,7 +53,6 @@ async function init(): Promise<{ count: number; source: string }> {
   return { count: cards.length, source };
 }
 
-/** One load for every request; a failed one is tried again by the next request. */
 function load() {
   ready ??= init().catch((e) => {
     ready = null;

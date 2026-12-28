@@ -30,7 +30,6 @@ describe('recovery code', () => {
     expect(rec).toMatchObject({ t: 'welcome', user: { id: a.userId, name: 'Ann', registered: true } });
     expect(rec.recoveryCode).not.toBe(reg.recoveryCode);
     expect(await closed).toBe(4001);
-    // the old session, password and code are all dead
     const c = await TestClient.connect(srv.wsUrl); clients.push(c);
     expect((await c.req({ t: 'hello', token: a.token })).user.registered).toBe(false);
     expect(await c.req({ t: 'login', name: 'Ann', password: 'secret-pass' })).toMatchObject({ code: 'auth' });
@@ -94,7 +93,7 @@ describe('account deletion', () => {
     a.autoplay = b.autoplay = true;
     await a.req({ t: 'startTable', tableId: table });
     const start = await a.waitFor((m) => m.t === 'gameView');
-    expect(await a.req({ t: 'deleteAccount', password: 'secret-pass' })).toMatchObject({ code: 'invalid' }); // still playing
+    expect(await a.req({ t: 'deleteAccount', password: 'secret-pass' })).toMatchObject({ code: 'invalid' });
     b.send({ t: 'game', gameId: start.gameId, version: b.msgs.findLast((m) => m.t === 'gameView')!.view.version, input: { type: 'concede' } });
     await a.waitFor((m) => m.t === 'gameOver', 15_000);
     await sync(a, 0, { key: 'deck:x', at: 1, data: deck() });
@@ -106,14 +105,13 @@ describe('account deletion', () => {
     expect(out.user.id).not.toBe(a.userId);
     expect(text()).not.toContain('Ann');
     for (const t of ['saves', 'sessions', 'ratings', 'game_players']) expect(srv.db.raw.prepare(`SELECT * FROM ${t} WHERE user_id=?`).all(a.userId), t).toEqual([]);
-    // Bob still has the game and its replay
     const mine = await b.req({ t: 'myGames' });
     expect(mine.games[0].players.map((p: any) => p.name).sort()).toEqual(['Bob', 'Deleted player']);
     expect(await b.req({ t: 'getReplay', gameId: start.gameId })).toMatchObject({ t: 'replay' });
     expect((await signIn('Ann')).r).toMatchObject({ code: 'auth' });
     expect((await guest()).userId).toBeTruthy();
     const again = await guest();
-    expect(await again.req({ t: 'register', name: 'Ann', password: 'secret-pass' })).toMatchObject({ t: 'welcome' }); // the name is free again
+    expect(await again.req({ t: 'register', name: 'Ann', password: 'secret-pass' })).toMatchObject({ t: 'welcome' });
   });
 
   it('after conceding a game that goes on, nothing of the player is written back', async () => {
@@ -141,12 +139,10 @@ describe('sync', () => {
     const s2 = await sync(b, 0);
     expect(s2.items.map((i: any) => i.key)).toEqual(['deck:one', 'set:sound']);
     expect(s2.items[0].data).toEqual(deck('One'));
-    // b edits; an older edit made elsewhere comes in afterwards and loses
     await sync(b, 2, { key: 'deck:one', at: 3000, data: deck('Newer') });
     const { c } = await signIn('Ann');
     const s3 = await sync(c, 2, { key: 'deck:one', at: 2000, data: deck('Older') });
     expect(s3.items).toEqual([{ key: 'deck:one', at: 3000, data: deck('Newer') }]);
-    // deleting is an edit like any other
     await sync(c, 3, { key: 'deck:one', at: 4000, data: null });
     expect((await sync(c, 3)).items).toEqual([{ key: 'deck:one', at: 4000, data: null }]);
     expect((await sync(c, 4, { key: 'deck:one', at: 3500, data: deck() })).items[0].data).toBeNull();

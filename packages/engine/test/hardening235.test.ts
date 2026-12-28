@@ -1,5 +1,4 @@
 import { chars } from '../src/characteristics.js';
-// Hardening batch 188: cards the bot games still handed to the player.
 import { emit } from '../src/events.js';
 import { createCardObject } from '../src/ops.js';
 import { destroyObject } from '../src/ops.js';
@@ -55,7 +54,6 @@ const pickOpt = (want: RegExp): Answer => (d) => {
   const o = d.options.find((x) => want.test(x.label));
   return o ? { kind: 'options', ids: [o.id] } : undefined;
 };
-/** Play on (bots answer everything, no attacks unless `attack`) until `stop` says so. */
 function playUntil(game: GameImpl, stop: (gm: GameImpl) => boolean, attack?: (gm: GameImpl, pid: PlayerId) => { attacker: ObjectId; target: { kind: 'player'; id: string } }[], answer?: Answer) {
   drive(game, (p, gm) => {
     if (p.decision.kind === 'priority' && stop(gm)) return 'stop';
@@ -74,7 +72,6 @@ const named = (game: GameImpl, pid: PlayerId, name: string) => game.g.s.battlefi
 const ready = (game: GameImpl, id: ObjectId) => { game.g.s.objects[id].sick = false; game.g.touch(); game.refreshPending(); return id; };
 const put = (game: GameImpl, pid: PlayerId, name: string, zone: 'battlefield' | 'hand' | 'graveyard' | 'library' = 'battlefield') => { const o = createCardObject(game.g, c(name).id, pid, zone); o.sick = false; o.ctrlTs = 0; game.g.touch(); game.refreshPending(); return o.id as ObjectId; };
 const yes: Answer = (d) => d.kind === 'chooseOption' && d.options.some((o) => /^(yes|pay)$/i.test(o.id)) ? { kind: 'options', ids: [d.options.find((o) => /^(yes|pay)$/i.test(o.id))!.id] } : undefined;
-/** Attack `opp` with `ids` this turn and play on until my turn ends. */
 function attackWith(game: GameImpl, me: PlayerId, opp: PlayerId, ids: ObjectId[], answer?: Answer) {
   let done = false;
   playUntil(game, (gm) => gm.g.s.activePlayer !== me, (gm, pid) => { if (pid !== me || done) return []; done = true; return ids.map((a) => ({ attacker: a, target: { kind: 'player' as const, id: opp } })); }, answer);
@@ -128,7 +125,7 @@ const noManual = (game: GameImpl) => expect(game.g.manualReasons.map((m) => `${m
 
 
 import { dealDamage, addCounters } from '../src/ops.js';
-// Batch 235: card types of spells cast this turn (Hurkyl), and piles counted for The Celestial Toymaker
+// Hurkyl, Master Wizard, The Celestial Toymaker
 describe('Batch 235: Hurkyl and The Celestial Toymaker', () => {
   it('Hurkyl puts one card of each type you cast into your hand', () => {
     const { game, me } = bare(['Hurkyl, Master Wizard', 'Mountain'], ['Lightning Bolt'], ['Forest', 'Forest', 'Shock', 'Sol Ring', 'Grizzly Bears']);
@@ -148,7 +145,6 @@ describe('Batch 235: Hurkyl and The Celestial Toymaker', () => {
     attackWith(game, me, opp, [toy]);
     playUntil(game, (gm) => gm.g.s.activePlayer !== me);
     expect(logHas(game, /manually/)).toBe(false);
-    // the defending player picked the first pile (all three exiled face down, the bot default): it goes to hand
     expect(game.g.s.lists[me].hand.length + game.g.s.lists[me].exile.length).toBe(3);
     expect(game.g.s.lists[me].hand.length).toBeGreaterThan(0);
     expect(life - game.g.player(opp).life).toBe(2 + 2);
@@ -171,7 +167,7 @@ describe('Batch 235: counts that left a card to be resolved by hand', () => {
     move(game, put(game, me, 'Runeclaw Bear'), 'graveyard');
     move(game, put(game, me, 'Grizzly Bears'), 'graveyard');
     expect(evalNum(ctx, 'Count$LastStateGraveyard Creature.YouCtrl')).toBe(3);
-    // Hill Giant {3}{R}; Runeclaw Bear and Grizzly Bears are both {1}{G}
+    // Hill Giant, Runeclaw Bear, Grizzly Bears
     expect(evalNum(ctx, 'Count$ExactManaCostGraveyard Card.nonLand+YouOwn')).toBe(2);
     expect(evalNum(ctx, 'Count$ChromaInGrave.Green')).toBe(2);
     expect(evalNum(ctx, 'Count$ChromaSource.Green')).toBe(1);
@@ -228,7 +224,7 @@ describe('Batch 235: counts that left a card to be resolved by hand', () => {
     expect(chars(game.g, objOf(game, omnath)).power).toBe(4);
     const knight = put(game, me, 'White Knight');
     put(game, me, 'Light from Within');
-    // +1/+1 for each white symbol in the creature's own cost: none on the bear, two on White Knight
+    // White Knight
     expect([chars(game.g, objOf(game, bear)).power, chars(game.g, objOf(game, knight)).power]).toEqual([2, 4]);
     put(game, me, 'Moraug, Fury of Akoum');
     game.g.s.turnInfo.tally = { ...game.g.s.turnInfo.tally, [`atkcount:${bear}`]: 2 }; game.g.touch();

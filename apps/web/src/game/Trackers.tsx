@@ -1,5 +1,4 @@
-// Game trackers: storm count, what each player did this turn, graveyard thresholds (threshold, delirium),
-// and a life history per player with a small chart. All from public information in the view.
+// Game trackers
 import { Explain } from '../components/Explain';
 import { useRef } from 'react';
 import { DeckStats } from './DeckStats';
@@ -7,14 +6,12 @@ import { worstCommanderDamage } from './PlayerBoard';
 import { FORMATS, type GameView, type PlayerId, type PlayerView } from '@commandery/shared';
 import { cx } from '../lib/util';
 
-/** Spells cast this turn by everyone (the storm count). */
 export function stormCount(v: GameView): number {
   return v.players.reduce((n, p) => n + (p.turnStats?.spellsCast ?? 0), 0);
 }
 
 const CARD_TYPES = ['artifact', 'battle', 'creature', 'enchantment', 'instant', 'kindred', 'land', 'planeswalker', 'sorcery'] as const;
 
-/** Card types among the cards in a player's graveyard (for delirium), and how many cards are there (threshold). */
 export function graveyardInfo(v: GameView, pid: PlayerId): { count: number; types: string[] } {
   const ids = v.zones[pid]?.graveyard ?? [];
   const types = new Set<string>();
@@ -22,7 +19,6 @@ export function graveyardInfo(v: GameView, pid: PlayerId): { count: number; type
   return { count: ids.length, types: CARD_TYPES.filter((t) => types.has(t)) };
 }
 
-/** A short "this turn" line for a player, or null when they have done nothing counted yet. */
 export function turnLine(p: PlayerView): string | null {
   const t = p.turnStats;
   const parts: string[] = [];
@@ -36,7 +32,6 @@ export function turnLine(p: PlayerView): string | null {
 
 export type LifeHistory = Record<PlayerId, { turn: number; life: number }[]>;
 
-/** Record each player's life at every change, tagged with the turn, so it can be charted. */
 export function nextLifeHistory(h: LifeHistory, v: GameView): LifeHistory {
   let out = h;
   for (const p of v.players) {
@@ -58,7 +53,6 @@ export function useLifeHistory(v: GameView): LifeHistory {
 
 const LINE_COLORS = ['#b8a8ff', '#6ec9c0', '#f0a35e', '#f07a9a', '#9fd36a', '#e8d59a'];
 
-/** Evenly spaced "nice" tick values from lo to hi (inclusive), about `count` of them. */
 export function niceTicks(lo: number, hi: number, count = 5): number[] {
   const span = Math.max(1, hi - lo);
   const raw = span / Math.max(1, count - 1);
@@ -72,10 +66,10 @@ export function niceTicks(lo: number, hi: number, count = 5): number[] {
 function LifeChart({ v, h }: { v: GameView; h: LifeHistory }) {
   const W = 320;
   const H = 170;
-  const L = 30; // left margin: life ticks + "Life" label
-  const R = 26; // right margin: end-of-line life values
+  const L = 30;
+  const R = 26;
   const T = 8;
-  const B = 28; // bottom margin: turn ticks + "Turn" label
+  const B = 28;
   const all = v.players.flatMap((p) => h[p.id] ?? []);
   if (all.length < 2) return <p className="muted small">The chart fills in as life totals change.</p>;
   const maxT = Math.max(1, v.turn, ...all.map((x) => x.turn));
@@ -86,7 +80,6 @@ function LifeChart({ v, h }: { v: GameView; h: LifeHistory }) {
   const Y = (l: number) => H - B - ((l - minL) / Math.max(1, maxL - minL)) * (H - T - B);
   const lifeTicks = niceTicks(minL, maxL, 5);
   const turnTicks = niceTicks(minT, maxT, Math.min(8, maxT - minT + 1)).filter((t) => t >= minT && t <= maxT);
-  // end labels: nudge apart so equal totals don't overprint
   const ends = v.players
     .map((p, i) => ({ p, i, y: Y(p.life) }))
     .filter((e) => (h[e.p.id] ?? []).length)
@@ -119,7 +112,6 @@ function LifeChart({ v, h }: { v: GameView; h: LifeHistory }) {
         {v.players.map((p, i) => {
           const pts = h[p.id] ?? [];
           if (!pts.length) return null;
-          // step line: life holds until the next change; spread changes within a turn across the turn
           const byTurn = new Map<number, number>();
           const d = pts
             .map((pt) => {
@@ -150,7 +142,7 @@ function LifeChart({ v, h }: { v: GameView; h: LifeHistory }) {
   );
 }
 
-/** The Stats drawer: storm count, per-player this-turn stats, graveyard thresholds and the life chart. */
+/** The Stats drawer */
 export function StatsPanel({ v, history }: { v: GameView; history: LifeHistory }) {
   const storm = stormCount(v);
   return (
@@ -204,7 +196,7 @@ export function StatsPanel({ v, history }: { v: GameView; history: LifeHistory }
   );
 }
 
-/** Badges for a mat: threshold and delirium when reached. */
+/** Badges for a mat */
 export function GraveyardBadges({ v, pid }: { v: GameView; pid: PlayerId }) {
   const gy = graveyardInfo(v, pid);
   return (
@@ -233,7 +225,6 @@ export interface PlayerSummary {
   worstTurn: number;
 }
 
-/** Per-player totals for the whole game, from the public log and the life history. */
 export function gameSummary(v: GameView, log: readonly { kind: string; player?: PlayerId; text: string }[], h: LifeHistory): PlayerSummary[] {
   return v.players.map((p) => {
     let spells = 0;

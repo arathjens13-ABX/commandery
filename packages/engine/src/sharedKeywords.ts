@@ -1,5 +1,4 @@
-// "SharedKeywordsZone$ / SharedRestrictions$": of the listed keywords, only those some matching card in the zone has
-// (Cairn Wanderer: creature cards in graveyards; Rayami / Soulflayer: exiled cards; Odric / Concerted Effort: creatures you control).
+// Cairn Wanderer, Rayami, First of the Fallen, Concerted Effort
 import type { G } from './core.js';
 import type { GameObject } from './state.js';
 import type { PlayerId } from '@commandery/shared';

@@ -1,4 +1,3 @@
-// Effects that let you take several cards ask once, for all of them, and check the picks as a set (shared/pickRule.ts).
 import { describe, it, expect } from 'vitest';
 import { fitPicks, pickMissing, pickProblem, type Decision, type ObjectId, type PlayerId } from '@commandery/shared';
 import type { GameImpl } from '../src/game.js';
@@ -14,7 +13,6 @@ const put = (game: GameImpl, me: PlayerId, name: string, zone: 'hand' | 'graveya
 type Pick = Extract<Decision, { kind: 'chooseCards' }>;
 type Want = string[] | ((d: Pick, game: GameImpl) => ObjectId[] | undefined);
 
-/** Cast `name` for free mana; answer my card choices with `want`, and record them. */
 function cast(game: GameImpl, me: PlayerId, name: string, want: Want): Pick[] {
   put(game, me, name, 'hand');
   addMana(game, me, { W: 4, U: 4, B: 4, R: 4, G: 4, C: 8 });
@@ -31,7 +29,6 @@ function cast(game: GameImpl, me: PlayerId, name: string, want: Want): Pick[] {
     if (q.kind === 'payMana') return { kind: 'payMana', auto: true };
     if (q.kind === 'chooseCards' && p.player === me && q.purpose !== 'additionalCost') {
       asked.push(q);
-      // whatever the bot or the timeout would answer is always legal
       expect(validateResponse(gm.g, q, undefined, botRespond(gm, me))).toBeNull();
       expect(validateResponse(gm.g, q, undefined, defaultResponse(q))).toBeNull();
       const ids = typeof want === 'function' ? want(q, gm) : ids4(gm, q, want);
@@ -41,7 +38,6 @@ function cast(game: GameImpl, me: PlayerId, name: string, want: Want): Pick[] {
   });
   return asked;
 }
-/** The candidates with these names, a different card for each. */
 function ids4(game: GameImpl, d: Pick, names: string[]): ObjectId[] {
   const left = [...d.from];
   return names.map((n) => { const i = left.findIndex((id) => nameOf(game, id) === n); if (i < 0) throw new Error(`${n} is not on offer: ${d.from.map((x) => nameOf(game, x))}`); return left.splice(i, 1)[0]; });

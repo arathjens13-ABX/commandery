@@ -72,7 +72,7 @@ describe('accounts', () => {
     expect(r).toMatchObject({ t: 'welcome', user: { name: 'Zed Wolf', registered: true } });
 
     const d = await TestClient.connect(srv.wsUrl);
-    const h = await d.req({ t: 'hello', name: 'zed wolf' }); // reserved (registered) -> gets a generated guest name
+    const h = await d.req({ t: 'hello', name: 'zed wolf' });
     expect(h.user.name).toMatch(/^Guest\d+$/);
     expect((await d.req({ t: 'register', name: 'Zed Wolf', password: 'abcdef' })).message).toMatch(/taken/);
     expect((await d.req({ t: 'register', name: 'a', password: 'abcdef' })).code).toBe('invalid');
@@ -82,8 +82,7 @@ describe('accounts', () => {
     const l = await d.req({ t: 'login', name: 'zed wolf', password: 'hunter22' });
     expect(l).toMatchObject({ t: 'welcome', user: { id: c.userId, registered: true } });
     expect(l.token).not.toBe(c.token);
-    expect(await c.closed()).toBe(4001); // old connection was replaced
-    // tokens are stored hashed
+    expect(await c.closed()).toBe(4001);
     const rows = srv.db.raw.prepare('SELECT token_hash FROM sessions').all() as { token_hash: string }[];
     expect(rows.every((x) => x.token_hash.length === 64 && x.token_hash !== l.token)).toBe(true);
     const pass = (srv.db.raw.prepare("SELECT pass FROM users WHERE name='Zed Wolf'").get() as { pass: string }).pass;
@@ -113,12 +112,11 @@ describe('static endpoints', () => {
     expect(r304.status).toBe(304);
     for (const f of ['precons.json', 'brackets.json']) expect((await fetch(`${srv.url}/data/${f}`)).status).toBe(200);
     expect((await fetch(`${srv.url}/data/support.json`)).status).toBe(404);
-    // Traversal must never return a file outside the web root (SPA fallback or 403/404 are both acceptable).
     for (const p of ['/../../etc/passwd', '/%2e%2e/%2e%2e/etc/passwd', '/..%2f..%2fetc%2fpasswd']) {
       const t = await (await fetch(`${srv.url}${p}`)).text();
       expect(t).not.toMatch(/root:.*:0:0:/);
     }
-    expect([200, 404]).toContain((await fetch(`${srv.url}/some/spa/route`)).status); // index.html if web built, else explanatory 404
+    expect([200, 404]).toContain((await fetch(`${srv.url}/some/spa/route`)).status);
   });
   it('speaks gzip when asked', async () => {
     const big = await startServer();

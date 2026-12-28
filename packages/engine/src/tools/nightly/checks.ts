@@ -1,15 +1,9 @@
-// "Does the result look right?" checks for the nightly test games. They compare the table before and after each spell or
-// ability resolves with what the printed text plainly says, independently of the card script. Only sentences with one fixed
-// meaning are read ("Draw two cards."), everything conditional is skipped. Another card on the table can legitimately change
-// a single result (a token doubler, "can't gain life"), so one mismatch proves nothing: the runner counts passes and failures
-// per card and only reports cards that are wrong most of the time.
 import type { G } from '../../core.js';
 import type { StackItem, GameObject } from '../../state.js';
 import { chars, hasKeyword } from '../../characteristics.js';
 
 export interface Check { card: string; check: string; ok: boolean; detail?: string }
 export interface Snap {
-  /** what resolves, and the whole card (an ability's own text can leave out part of what it does) */
   text: string; printed: string; name: string;
   life: Record<string, number>; hand: Record<string, number>; library: Record<string, number>; tokens: Record<string, number>;
   targets: { id: string; kind: 'player' | 'object'; zone?: string; damage: number; p1p1: number; power: number | null; toughness: number | null; loyalty: number; safe: boolean; tapped: boolean; types: string[]; name: string }[];
@@ -21,7 +15,6 @@ const num = (s: string): number => WORDS[s.toLowerCase()] ?? parseInt(s, 10);
 const N = '(an?|one|two|three|four|five|six|seven|eight|nine|ten|\\d+)';
 const re = (s: string) => new RegExp('^' + s.replace(/<N>/g, N) + '$', 'i');
 
-/** Rules text with reminder text dropped and the card's own name replaced by "~". */
 export function plainText(text: string, name: string): string {
   const short = name.split(',')[0];
   let t = text.replace(/\([^)]*\)/g, '').replace(/\[\[o\d+\]\]/g, '~').split(name).join('~');
@@ -29,12 +22,9 @@ export function plainText(text: string, name: string): string {
   return t.replace(/CARDNAME/g, '~').trim();
 }
 
-/** The unconditional sentences of what happens when this resolves. Empty when the text as a whole can't be read plainly. */
 export function sentences(text: string, setsUp = false): string[] {
-  // "Whenever you cast a creature spell this turn, draw a card" on a sorcery or activated ability only sets that up
   if (setsUp && /^(When|Whenever|At)\b/i.test(text)) return [];
   if (/\binstead\b|\bchoose\b|[•]|\bunless\b|\bX\b|\bif\b|\brepeat\b|\bwould\b|\bkicke[rd]\b|\bfor each\b|\bequal to\b|\bthat many\b|\bmay\b/i.test(text)) return [];
-  // "When ... , effect" and "cost: effect"
   const body = text.replace(/^(When|Whenever|At)\b[^,]*, /i, '').replace(/^[^."]*?: /, '');
   return body.split(/\.\s+|\.$|\n|, then /).map((s) => s.trim().replace(/^then /i, '')).filter(Boolean);
 }
@@ -49,9 +39,7 @@ export function snapshot(g: G, item: StackItem): Snap {
     name = g.nameOf(o);
     const c = chars(g, o);
     text = c.types.some((t) => t === 'instant' || t === 'sorcery') && !o.copyFace ? g.face(o).oracle : '';
-    // cast for an alternative cost, spliced, fused, awakened: the printed text is not the whole story
     if (item.alt || item.kicked || item.scratch?.splices) text = '';
-    // an Omen shuffles itself into the library, which throws the card counts off by one
     if (g.face(o).types.subtypes.includes('Omen')) text = '';
   }
   const srcObj = g.obj(item.sourceId) ?? item.sourceLki?.obj;
@@ -72,7 +60,6 @@ export function snapshot(g: G, item: StackItem): Snap {
   };
 }
 
-/** Compare the table with what the text says. `item` has just finished resolving; triggers it caused are still waiting. */
 export function verify(g: G, item: StackItem, b: Snap): Check[] {
   const out: Check[] = [];
   const add = (check: string, ok: boolean, detail: string) => { out.push({ card: b.name, check, ok, ...(ok ? {} : { detail }) }); };
@@ -81,7 +68,6 @@ export function verify(g: G, item: StackItem, b: Snap): Check[] {
   const me = item.controller;
   const alive = (p: string) => s.players.find((x) => x.id === p)?.status === 'playing';
   if (!alive(me) || s.status === 'finished') return out;
-  // a target that has become illegal makes the outcome partly or wholly void
   if (b.targets.some((t) => t.kind === 'object' ? t.zone === undefined : !alive(t.id))) return out;
   const last = s.log.slice(-6).map((l) => l.text).join('\n');
   if (/fizzles|no longer true|chooses not to use|not automated/.test(last)) return out;
@@ -93,7 +79,6 @@ export function verify(g: G, item: StackItem, b: Snap): Check[] {
   const opps = s.players.filter((p) => p.status === 'playing' && p.id !== me).map((p) => p.id);
   const libOnly = !/library|mill|surveil|shuffle|cascade|discover|manifest|cloak|explore|connive|investigate/i.test(b.text);
   for (const raw of list) {
-    // an ability another card gave it (Plains: draw a card) says nothing about this card
     if (item.kind !== 'spell' && !b.printed.toLowerCase().includes(raw.toLowerCase())) continue;
     const sen = raw.replace(/^you /i, '');
     let m: RegExpExecArray | null;
@@ -139,14 +124,11 @@ export function verify(g: G, item: StackItem, b: Snap): Check[] {
   return out;
 }
 
-/** With a single "target <type>" in the text, whatever was targeted must be of that type. */
 export function wrongTargets(item: StackItem, b: Snap): { sig: string; card: string; detail: string }[] {
   const out: { sig: string; card: string; detail: string }[] = [];
-  // a modal card may be on a mode whose target only the reminder text names ("Earthbend 2")
   if (b.text.includes('•')) return out;
   const m = [...b.text.matchAll(/\b(any target|target (?:tapped |untapped |attacking |blocking |nontoken |legendary )*(creature|artifact|enchantment|land|planeswalker|player|opponent))\b(?! (?:or|and|card|cards|spell|creature|land|enchantment|artifact|planeswalker)\b)(?!,)/gi)];
   if (m.length !== 1 || (b.text.match(/\btargets?\b/gi) ?? []).length !== 1 || !b.targets.length || item.alt) return out;
-  // "target planeswalker that was activated this turn or tapped creature"
   if (/^[^.\n]*\bor\b/i.test(b.text.slice(m[0].index + m[0][0].length))) return out;
   const want = (m[0][2] ?? 'any').toLowerCase();
   for (const t of b.targets) {
@@ -159,14 +141,12 @@ const what = t.kind === 'player' ? 'a player' : want === 'any' ? 'permanents tha
   return out;
 }
 
-/** A permanent spell that has just resolved: enters tapped / with counters, and its enters trigger is waiting. */
 function enters(g: G, item: StackItem, add: (check: string, ok: boolean, detail: string) => void): void {
   const id = newest(g, item);
   if (!id) return;
   const o = g.s.objects[id];
   if (o.faceDown || o.copyFace || item.alt) return;
   const text = plainText(g.face(o).oracle, g.nameOf(o));
-  // a trigger with a condition of its own ("if you control an enchantment") is right not to happen without it
   const conditional = g.face(o).triggers.some((t) => Object.keys(t.params).some((k) => /^(IsPresent|CheckSVar|Condition)/.test(k)));
   for (const line of text.split('\n').map((l) => l.trim())) {
     if (/^(~|this \w+) enters tapped\.?$/i.test(line)) add('enters tapped', o.tapped, 'it entered untapped');
@@ -185,10 +165,8 @@ function newest(g: G, item: StackItem): string | undefined {
   return last && cardId && g.s.objects[last]?.cardId === cardId ? last : undefined;
 }
 const cardIds = new WeakMap<StackItem, string>();
-/** Remember which card a spell is before it leaves the stack (it gets a new object id on the battlefield). */
 export function noteSpell(g: G, item: StackItem): void { const id = item.kind === 'spell' ? g.obj(item.id)?.cardId : null; if (id) cardIds.set(item, id); }
 
-/** Rules that must hold whenever a player has priority. Each problem names the card (or player rule) involved. */
 export function tableProblems(g: G): { sig: string; card: string; detail: string }[] {
   const out: { sig: string; card: string; detail: string }[] = [];
   const s = g.s;
@@ -212,7 +190,6 @@ export function tableProblems(g: G): { sig: string; card: string; detail: string
   return out;
 }
 
-/** Real cards per owner (not tokens or copies): a card must never vanish from the game. */
 export function cardCounts(g: G): Record<string, number> {
   const n: Record<string, number> = {};
   for (const o of Object.values(g.s.objects)) if (!o.variant) n[o.owner] = (n[o.owner] ?? 0) + (!o.isToken && o.cardId ? 1 : 0) + (o.mergedParts?.filter((m) => !m.isToken && m.cardId).length ?? 0);

@@ -3,15 +3,13 @@ import { parseManaCost, splitSymbols, symbolName, type ParsedSymbol } from '../l
 
 const COLOR_CLASS: Record<string, string> = { W: 'w', U: 'u', B: 'b', R: 'r', G: 'g' };
 
-/** Symbols that are pictures on a real card, not letters. Drawn here so they never depend on a font or a download. */
 const GLYPH: Record<string, React.ReactNode> = {
   T: <path d="M4.6 12.4A4.6 4.6 0 1 1 12 7.2M12.9 3.6 12.2 8 8 6.7" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />,
   Q: <path d="M11.4 12.4A4.6 4.6 0 1 0 4 7.2M3.1 3.6 3.8 8 8 6.7" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />,
   E: <path d="M9.6 1.8 3.8 9h3.4L6.2 14.2 12.2 6.8H8.6z" fill="currentColor" />,
 };
 
-/** `in` sizes the symbol to the text around it. */
-export function ManaSymbol({ sym, size = 'md', decorative }: { sym: ParsedSymbol; size?: 'in' | 'sm' | 'md' | 'lg'; /** inside a control that already names the mana */ decorative?: boolean }) {
+export function ManaSymbol({ sym, size = 'md', decorative }: { sym: ParsedSymbol; size?: 'in' | 'sm' | 'md' | 'lg'; decorative?: boolean }) {
   let cls = 'pip';
   let label: React.ReactNode = sym.inner;
   let style: React.CSSProperties | undefined;
@@ -76,12 +74,11 @@ export function ManaCost({ cost, size = 'md' }: { cost: string | null | undefine
   );
 }
 
-/** One line of game text (a log line, a prompt, a button) with its {symbols} drawn, sized to the words around them. */
 export function GameText({ text, size = 'in' }: { text: string; size?: 'in' | 'sm' | 'md' }) {
   return <>{splitSymbols(text).map((seg, i) => ('text' in seg ? <Fragment key={i}>{seg.text}</Fragment> : <ManaSymbol key={i} sym={seg.sym} size={size} />))}</>;
 }
 
-/** Rules text: like GameText, and keeps its line breaks. */
+/** Rules text */
 export function RichText({ text, size = 'sm' }: { text: string; size?: 'in' | 'sm' | 'md' }) {
   return (
     <>

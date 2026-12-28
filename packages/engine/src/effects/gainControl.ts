@@ -9,24 +9,22 @@ registerEffect('GainControl', {
   handledParams: ['AllValid', 'Defined', 'ValidTgts', 'NewController', 'LoseControl', 'StaticCommandCheckSVar', 'StaticCommandSVarCompare', 'Untap', 'AddKWs', 'Duration', 'Tap', 'Choices', 'Chooser', 'ChoiceTitle', 'RememberControlled'],
   *resolve(ctx, ab) {
     const g = ctx.g;
-    // "target opponent gains control of CARDNAME" (Witch Hunt): the target is the new controller, Defined$ is what changes hands
+    // Witch Hunt
     const recipient = !ab.params.NewController && !ab.params.AllValid && !ab.params.Choices && ab.params.Defined && ab.params.ValidTgts ? ctx.targets.find((t) => t.kind === 'player') : undefined;
     const newCtrl = recipient ? recipient.id : ab.params.NewController ? resolveDefined(ctx, ab.params.NewController).players[0] : ctx.controller;
-    // nobody gets it if the player who would have has left the game (800.4)
+    // CR 800.4
     if (!newCtrl || g.player(newCtrl).status !== 'playing') return;
-    // "Gain control of all artifacts your opponents control" (AllValid$): every matching permanent, no targets
     let objs = (ab.params.AllValid
       ? g.inZone('battlefield').filter((o) => matchesFilter(filterCtxOf(ctx), ab.params.AllValid, o))
       : ab.params.Choices ? [] : (recipient ? resolveDefined(ctx, ab.params.Defined).objects : subjects(ctx, ab, 'Self').objects).map((o) => g.obj(o.id))
-    // a creature you already control still gets untapped and gains haste (Act of Treason on your own)
+    // Act of Treason
     ).filter((o): o is NonNullable<typeof o> => !!o && o.zone === 'battlefield' && (o.controller !== newCtrl || ab.params.Untap === 'True' || !!ab.params.AddKWs));
-    // "You gain control of a creature of your choice that player controls" (Choices$, Chooser$): picked, not targeted
     if (ab.params.Choices) {
       const pool = g.inZone('battlefield').filter((o) => o.controller !== newCtrl && matchesFilter(filterCtxOf(ctx), ab.params.Choices, o));
       const chooser = ab.params.Chooser ? resolveDefined(ctx, ab.params.Chooser).players[0] ?? ctx.controller : ctx.controller;
       objs = pool.length ? yield* chooseCards(ctx, chooser, pool, 1, 1, ab.params.ChoiceTitle ?? `${ctx.sourceName}: choose a permanent to gain control of`) : [];
     }
-    // "other players can't gain control of them" (Guardian Beast)
+    // Guardian Beast
     objs = objs.filter((o) => o.controller === newCtrl || !queryStatic(g, 'CantGainControl', o));
     if (!objs.length) return;
     const prev: Record<string, string> = {};
@@ -42,12 +40,11 @@ registerEffect('GainControl', {
     }
     if (ab.params.RememberControlled === 'True') for (const o of objs) if (!ctx.remembered.includes(o.id)) ctx.remembered.push(o.id);
     g.touch();
-    // LoseControl$ lists ("LeavesPlay,LoseControl": Dragonlord Silumgar; "Untap,LeavesPlay,LoseControl": Rubinia Soulsinger): ends when the source leaves,
-    // changes controller, or (Untap) untaps
+    // Dragonlord Silumgar, Rubinia Soulsinger
     const lc = (ab.params.LoseControl ?? '').split(',').map((x) => x.trim()).filter(Boolean);
     const sourceBound = lc.some((x) => x === 'LeavesPlay' || x === 'LoseControl' || x === 'Untap') && !(lc.length === 1 && lc[0] === 'Untap') && ctx.source;
     const dur = sourceBound ? 'whileSource' as const : ab.params.LoseControl ? durationFromForge(ab.params.LoseControl === 'EOT' ? 'EndOfTurn' : ab.params.LoseControl === 'Untap' ? 'UntilYourNextTurn' : ab.params.LoseControl === 'UntilTheEndOfYourNextTurn' ? 'UntilTheEndOfYourNextTurn' : ab.params.LoseControl === 'EndOfCombat' ? 'UntilEndOfCombat' : 'Permanent') : durationFromForge(ab.params.Duration ?? 'Permanent');
-    // "... and that creature's power remains less than or equal to CARDNAME's power" (Old Man of the Sea), "for as long as it's enchanted"
+    // Old Man of the Sea
     const check = lc.includes('StaticCommandCheck') && ab.params.StaticCommandCheckSVar
       ? { value: ctx.svars[ab.params.StaticCommandCheckSVar] ?? ab.params.StaticCommandCheckSVar, compare: ab.params.StaticCommandSVarCompare ?? 'GE1', svars: ctx.svars } : undefined;
     const ends = sourceBound || check ? { loseControl: lc.includes('LoseControl'), untap: lc.includes('Untap'), check } : undefined;
@@ -55,7 +52,7 @@ registerEffect('GainControl', {
   },
 });
 
-// "Each player gains control of …" (Homeward Path, Scrambleverse, Inniaz, Order of Succession)
+// Homeward Path, Inniaz, the Gale Force, Order of Succession
 registerEffect('GainControlVariant', {
   handledParams: ['AllValid', 'ChangeController'],
   *resolve(ctx, ab) {
@@ -72,7 +69,7 @@ registerEffect('GainControlVariant', {
       for (const o of pool()) moves.push([o.id, order[g.int(order.length)]]);
     } else {
       let dirNext = (p: string) => g.nextPlayer(p);
-      // "…in the chosen direction" (Order of Succession, Aminatou): the ChooseDirection earlier in this ability
+      // Order of Succession
       const chosenDir = /InChosenDirection$/.test(mode) ? ((ctx.scratch.direction as string | undefined) ?? ctx.source?.chosen?.direction ?? g.s.lastDirection ?? 'left') : undefined;
       if (mode === 'ChooseFromPlayerToTheirRight') dirNext = prevOf;
       else if (chosenDir) { if (chosenDir === 'right') dirNext = prevOf; }
@@ -81,7 +78,6 @@ registerEffect('GainControlVariant', {
         if (resp.kind === 'options' && resp.ids[0] === 'right') dirNext = prevOf;
       }
       if (order.length < 2) return;
-      // "Each player gains control of all nonland permanents ... controlled by the next player in the chosen direction"
       if (mode === 'NextPlayerInChosenDirection') {
         const snap = pool();
         for (const p of order) for (const o of snap) if (o.controller === dirNext(p)) moves.push([o.id, p]);
@@ -109,8 +105,7 @@ registerEffect('GainControlVariant', {
   },
 });
 
-// "Gain control of target spell" (Commandeer, Sudden Substitution, Aethersnatch): the spell's controller changes; a permanent
-// spell enters under the new controller.
+// Commandeer, Sudden Substitution, Aethersnatch
 registerEffect('ControlSpell', {
   handledParams: ['Defined', 'ValidTgts', 'TargetType', 'Mode', 'NewController', 'TgtPrompt'],
   *resolve(ctx, ab) {

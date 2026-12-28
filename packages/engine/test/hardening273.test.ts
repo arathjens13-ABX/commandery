@@ -1,4 +1,4 @@
-// AGR's game, Dec 25: Franklin's Finality (Annie Joins Up). Doublers that name no trigger kind doubled nothing.
+// AGR's game, Dec 25: Annie Joins Up
 import { describe, it, expect } from 'vitest';
 import { Play } from './play.js';
 

@@ -21,7 +21,6 @@ describe('mana sources', () => {
     expect(producedColors(get('Birds of Paradise'))).toEqual(['W', 'U', 'B', 'R', 'G']);
     expect(producedColors(get('Llanowar Elves'))).toEqual(['G']);
     expect(isManaSource(get('Lightning Bolt'))).toBe(false);
-    // one-shot rituals are not sources
     expect(isManaSource(mk('Dark Ritual', 'Add {B}{B}{B}.', { types: ['instant'] }))).toBe(false);
   });
 });
@@ -49,7 +48,7 @@ describe('tags', () => {
     expect(tags('Beast Within')).toContain('removal');
     expect(tags('Wrath of God')).toEqual(['wipe']);
     expect(tags('Blasphemous Act')).toContain('wipe');
-    expect(tags('Counterspell')).toEqual([]); // not removal
+    expect(tags('Counterspell')).toEqual([]);
     expect(cardTags(mk('Nope', 'Destroy all Zombies you control.')).has('wipe')).toBe(false);
   });
 });
@@ -67,7 +66,7 @@ describe('analyzeDeck', () => {
     expect(s.sources.G).toBe(10 + 1); // forests + tower
     expect(s.landSources.G).toBe(11);
     expect(s.sources.U).toBe(5 + 1);
-    expect(s.pips.G).toBe(3); // Cultivate {2}{G} + Harmonize {2}{G}{G}
+    expect(s.pips.G).toBe(3);
     expect([s.ramp, s.draw, s.removal, s.wipes]).toEqual([2, 1, 1, 1]);
     expect(s.avgMv).toBeCloseTo((1 + 3 + 1 + 4 + 4) / 5);
   });

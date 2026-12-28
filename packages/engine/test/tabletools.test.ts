@@ -1,4 +1,4 @@
-// Table tools: dice, coin, random player, reveal the top card. Seeded, logged for everyone, allowed in rated games.
+// Table tools
 import { describe, it, expect } from 'vitest';
 import { newGame, put, must, advanceToTurn } from './helpers.js';
 

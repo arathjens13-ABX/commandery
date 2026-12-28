@@ -1,5 +1,4 @@
-// Independent review: malformed client input must be rejected (ok:false), never throw out of the engine
-// (the server aborts the whole game on an engine exception, which would let a losing player dodge a rated loss).
+// Independent review
 import { describe, it, expect } from 'vitest';
 import type { DecisionResponse, ManualOp } from '@commandery/shared';
 import type { GameImpl } from '../src/game.js';
@@ -94,7 +93,6 @@ describe('review: malformed manual() ops and setStops()', () => {
         gg.manual(m, ob as ManualOp);
         const pl = gg.g.player(m);
         if (typeof pl.life !== 'number' || !Number.isFinite(pl.life)) failures.push(`state corrupt after ${JSON.stringify(op)}: life=${String(pl.life)}`);
-        // drive any follow-up prompt to completion with the default response so state can be inspected
         for (const k of Object.keys(pl.mana)) { const v = (pl.mana as unknown as Record<string, unknown>)[k]; if (typeof v !== 'number' || !Number.isFinite(v)) failures.push(`mana corrupt after ${JSON.stringify(op)}: ${k}=${String(v)}`); }
         gg.view(m);
       } catch (e) {
@@ -137,7 +135,6 @@ describe('review: shape-valid but nonsensical manual ops', () => {
         ];
         try {
           g.manual(me, ops[rnd(ops.length)] as ManualOp);
-          // answer any consent / arrange / search prompt with defaults
           for (let k = 0; k < 5 && g.pending() && g.pending()!.decision.kind !== 'priority'; k++) {
             const d = g.pending()!;
             const { defaultResponse } = await import('../src/defaults.js');
@@ -168,7 +165,6 @@ describe('review: manual tools in RATED games (documented design, see PLAN 0.2)'
     expect(g.manual(me, { op: 'note', text: 'ok' }).ok).toBe(true);
     expect(g.g.player(me).life).toBe(before);
     const opp = me === 'p1' ? 'p2' : 'p1';
-    // ...but another player's life/cards are refused in rated games
     expect(g.manual(me, { op: 'life', player: opp, delta: -100 }).ok).toBe(false);
     const oppHand = g.g.s.lists[opp].hand[0];
     expect(g.manual(me, { op: 'move', card: oppHand, to: 'graveyard' }).ok).toBe(false);

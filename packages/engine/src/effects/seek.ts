@@ -1,4 +1,3 @@
-// Seek (Alchemy): a random card matching the filter goes from your library to your hand. Nothing is revealed or shuffled.
 import { registerEffect } from '../registry.js';
 import { moveObject } from '../ops.js';
 import { matchesFilter, filterCtxOf } from '../filters.js';
@@ -12,13 +11,11 @@ registerEffect('Seek', {
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;
-    // "Types$ A,B": one card of each; otherwise Num$ cards of Type$
     const specs = p.Types ? p.Types.split(',').map((x) => x.trim()) : Array.from({ length: p.Num ? num(ctx, ab, 'Num', 1) : 1 }, () => p.Type ?? 'Card');
     const who = p.Defined ? (playersOf(ctx, ab, 'You') as PlayerId[]) : [ctx.controller];
     const fc = filterCtxOf(ctx);
     for (const pid of who) {
       let found = 0;
-      // "from among the top ten cards of your library"
       const among = p.DefinedCards ? new Set(resolveDefined(ctx, p.DefinedCards).objects.map((o) => o.id)) : undefined;
       for (const spec of specs) {
         const pool = g.inZone('library', pid).filter((o) => (!among || among.has(o.id)) && matchesFilter(fc, spec, o));
