@@ -14,6 +14,7 @@ What comes next is in [ROADMAP.md](ROADMAP.md).
 - My mix, Cards that fight, Middle lane, Film camera, Arcade fighter and Comic book now use the 14 ways of fighting from Living art.
 - Creatures that fight from afar (dragons, archers, wizards) stay back and let fly in My mix.
 - Arcade fighter names the special move, and Comic book has a sound for each way of fighting.
+- Wizards' spells fly as separate orbs, and frost breath no longer hides the card it hits.
 
 ### Living art, reworked
 - **Two paintings fight for the table:** the art of both sides fills it and meets at a moving line. Damage pushes the line back, and whoever dies is painted over.

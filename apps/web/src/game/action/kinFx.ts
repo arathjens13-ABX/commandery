@@ -61,6 +61,7 @@ const MOVES: Record<Way, Move> = {
   breath: (fx, b, c, size) => {
     const puffs = Array.from({ length: b.power > 1 ? 84 : 46 }, (_, i) => ({ to: inside(b.to, -0.02), at: (i / (b.power > 1 ? 84 : 46)) * 0.5, z: rnd(0.75, 1.25), up: rnd(-0.1, 0.1) * size, turn: rnd(0, 6) }));
     const lick = b.kind === 'R' ? -0.16 : 0;
+    const thick = b.kind === 'R' ? 1 : b.kind === 'U' || b.kind === 'W' ? 0.4 : 0.65;
     return {
       ms: 1050, hit: 0.26,
       draw(g, k, ms) {
@@ -72,7 +73,7 @@ const MOVES: Record<Way, Move> = {
           const y = mix(b.from.y, p.to.y, go) + p.up * go + lick * size * t * t;
           const z = size * p.z * mix(0.09, 0.62, go);
           const col = t < 0.16 ? c[2] : t < 0.5 ? c[1] : c[0];
-          g.globalAlpha = Math.min(1, (1 - t) * 1.5) * (t < 0.16 ? 0.5 : 0.62);
+          g.globalAlpha = Math.min(1, (1 - t) * 1.5) * (t < 0.16 ? 0.5 : 0.62) * thick;
           g.drawImage(sprite(col, false), x - z / 2, y - z / 2, z, z);
         }
         if (Math.random() < 0.6 && k < 0.8) fx.smoke(inside(b.to), 1, 30, b.kind === 'B' ? '#1c0d2c' : b.kind === 'U' ? '#cfe6f5' : '#3b332f', 0.3);
@@ -209,10 +210,10 @@ const MOVES: Record<Way, Move> = {
   spell: (fx, b, c, size) => {
     const m = { x: mix(b.from.x, b.to.x + b.to.w / 2, 0.25), y: mix(b.from.y, b.to.y + b.to.h / 2, 0.25) };
     const r = size * 0.34;
-    const orbs = Array.from({ length: b.power > 1 ? 7 : 4 }, (_, i) => ({ to: inside(b.to, 0.18), c: { x: m.x + (i % 2 ? 1 : -1) * rnd(0.5, 1.2) * size * 0.6, y: mix(m.y, b.to.y + b.to.h / 2, rnd(0.1, 0.6)) }, at: 0.24 + i * 0.03, done: false }));
+    const orbs = Array.from({ length: b.power > 1 ? 7 : 4 }, (_, i, n = b.power > 1 ? 7 : 4) => ({ from: { x: m.x + Math.cos((i / n) * Math.PI * 2) * r * 0.8, y: m.y + Math.sin((i / n) * Math.PI * 2) * r * 0.4 }, to: inside(b.to, 0.18), c: { x: m.x + (i % 2 ? 1 : -1) * rnd(0.5, 1.2) * size * 0.6, y: mix(m.y, b.to.y + b.to.h / 2, rnd(0.1, 0.6)) }, at: 0.24 + i * 0.03, done: false }));
     const marks = Array.from({ length: 14 }, () => [rnd(-1, 1), rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)]);
     return {
-      ms: 1150, hit: 0.42,
+      ms: 1150, hit: 0.46,
       draw(g, k, ms) {
         const open = smooth(clamp(k / 0.2)) * (1 - clamp((k - 0.62) / 0.2));
         if (open > 0) {
@@ -242,8 +243,16 @@ const MOVES: Record<Way, Move> = {
         for (const o of orbs) {
           const t = clamp((k - o.at) / 0.22);
           if (!t || o.done) continue;
-          const p = curve(m, o.c, o.to, t * t);
-          for (let i = 0; i < 3; i++) fx.bit({ ...p, x: p.x + rnd(-5, 5), y: p.y + rnd(-5, 5), life: rnd(160, 340), size: rnd(0.05, 0.15) * size, c: c[i]!, g: 0 });
+          const e = t ** 1.5;
+          g.save();
+          g.globalCompositeOperation = 'lighter';
+          for (let i = 9; i >= 0; i--) {
+            const p = curve(o.from, o.c, o.to, Math.max(0, e - i * 0.03));
+            const z = size * (i ? 0.1 * (1 - i / 11) : 0.15) * (0.5 + 0.5 * Math.min(1, t * 4));
+            g.globalAlpha = i ? 0.45 * (1 - i / 10) : 1;
+            g.drawImage(sprite(c[i % 2]!, !i), p.x - z / 2, p.y - z / 2, z, z);
+          }
+          g.restore();
           if (t >= 1) { o.done = true; fx.ring(o.to, c[1], size * 0.24, 380, 7); fx.burst(o.to, c, 10, 0.4); }
         }
       },
