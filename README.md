@@ -4,29 +4,24 @@ A Pokémon-Showdown-style site for **Magic: The Gathering Commander**. Build a d
 
 > Commandery is unofficial Fan Content permitted under the Fan Content Policy. Not approved/endorsed by Wizards. Portions of the materials used are property of Wizards of the Coast. ©Wizards of the Coast LLC.
 
-## What's in v1
+## What's in it
 
 | Area | What you get |
 |---|---|
 | **Cards** | All 34,482 cards, 32,517 of them Commander-legal. Legality, color identity, Game Changer flags, commander and partner eligibility. Images load in your browser from Scryfall (never hosted by us); a text-only mode is available. |
-| **Deckbuilder** | Fast search with filters and syntax (`t:`, `o:`, `n:`, `-`), commander + partner/background slots, live validation (100 cards, singleton, color identity, banlist), bracket estimate with reasons, mana curve, text import/export (Moxfield/Archidekt style), **188 official precons** importable in one click, a goldfish test hand. Decks are stored in your browser. |
-| **Play** | Lobby with chat. Open tables (2–4 seats, bracket tag, rated/unrated, password). A matchmaking queue (pod size + bracket, widening after 60s), 1v1 challenges, spectating, reconnect, rematch, and a chess clock (10-minute bank + 30s per decision). |
+| **Deckbuilder** | Fast search with filters and syntax (`t:`, `o:`, `n:`, `-`), commander + partner/background slots, live validation (100 cards, singleton, color identity, banlist), bracket estimate with reasons, mana curve, text import/export (Moxfield/Archidekt style), **188 official precons** importable in one click, a goldfish test hand. Decks are stored in your browser, and with an account they follow you to every device. |
+| **Play** | Four formats: Commander, Duel Commander, Brawl and Oathbreaker. Lobby with chat. Open tables (2–4 seats, bracket tag, rated/unrated, password). A matchmaking queue (pod size + bracket, widening after 60s), 1v1 challenges, spectating, reconnect, rematch, and a chess clock (10-minute bank + 30s per decision). |
 | **Rules engine** | Server-authoritative: turn structure, priority and the stack, mana with an auto-pay solver, combat (first/double strike, trample, deathtouch, lifelink, menace…), state-based actions and layers. Commander rules: 40 life, command zone, commander tax, 21 commander damage, the command-zone choice (CR 903.9a/b), free first mulligan, multiplayer elimination (CR 800.4a). |
 | **Card automation** | Cards run on Forge's open card scripts through a TypeScript interpreter. Anything it can't automate becomes a **"Resolve manually"** step with Cockatrice-style table tools, never a dead end. Every card shows a support badge: Full / Partial / Manual. |
 | **Ladder & meta** | Multiplayer Elo (pairwise by placement), with separate ladders for duels and pods, ranks, three-month seasons and a page per player. Commander and card usage and win rates, S–D tiers, and color-identity breakdowns, filterable by month, bracket, and games between people or with bots. |
 | **Reference** | Commander rules, the five Commander Brackets, the live Game Changers list, and the banlist, all generated from the same data the validator uses. |
 | **Practice bot** | Fill empty seats with bots running precons, so one person can play and test. |
 
-### Automation coverage (measured, not claimed)
+### Automation coverage
 
-From `npm run coverage` (written to `data/generated/coverage-report.md`):
+As of December 28, 2026, 99.7% of the 32,536 Commander-legal cards are fully automatic. Of the 96 that are not, 56 have one part done by hand and 40 are resolved by hand; five of the 96 are in the official precons.
 
-| | Full | Partial | Manual |
-|---|---:|---:|---:|
-| All Commander-legal cards (32,536) | **70.4%** | 18.8% | 10.9% |
-| Card slots in the 188 official precons | **80.0%** | 13.4% | 6.6% |
-
-"Partial" means some of the card's abilities are automated and the rest fall back to manual resolution. The report lists the remaining gaps, ranked by how many cards each one would unlock.
+`npm run coverage` measures this and writes `data/generated/coverage-report.md`, with what is missing ranked by how many cards each gap would unlock. It shows that a card's script is handled, not that every result is right: tests, reports from real games and overnight bot games check that.
 
 ## Quick start
 
@@ -58,7 +53,7 @@ Behind a reverse proxy, set `TRUST_PROXY=1` and `PUBLIC_ORIGIN=https://your.doma
 
 ## Deploy
 
-Commandery is deploy-ready as a single container with SQLite on a persistent volume (friends scale; Postgres is a later step for multi-instance scale). Ready-made recipes live in `deploy/`:
+Commandery runs as a single container with SQLite on a persistent volume, on one server. Ready-made recipes live in `deploy/`:
 Fly.io (`deploy/fly/fly.toml`, recommended), Render (`deploy/render/render.yaml`) and a VPS with Docker + Caddy automatic HTTPS (`deploy/compose/`).
 **[docs/DEPLOY.md](docs/DEPLOY.md)** has the exact commands, environment variables, backups and restore, upgrading, monitoring, cost notes and a pre-launch checklist, and says what was and was not verifiable without a hosting account.
 Running games survive a deploy or restart: they are saved move by move and rebuilt at start-up (see docs/DEPLOY.md).
@@ -76,9 +71,9 @@ apps/web          React 19 + Vite SPA: lobby, deckbuilder, game table, ladder, t
 - **Authoritative, deterministic engine.** A game is its config (with a 128-bit secret seed) plus its input log. That gives exact replays and crash recovery, and every soak game is re-simulated and compared.
 - **One pending decision at a time**, with ids, so double-clicks and late answers are rejected as stale.
 - **Hidden information** is redacted per viewer. Opponents' hands, library order, face-down identities, the seed, other players' choices and private log lines never leave the server. This is covered by leak tests, including over the wire.
-- **Engine behind an interface** (`packages/engine/src/api.ts`), so an XMage-backed implementation could be plugged in later.
+- **Engine behind an interface** (`packages/engine/src/api.ts`).
 
-The full design and the review-driven revisions are in [PLAN.md](PLAN.md).
+The full design is in [PLAN.md](PLAN.md). What is planned is in [ROADMAP.md](ROADMAP.md).
 
 ## Testing
 
@@ -87,12 +82,7 @@ npm test                                   # all workspaces
 npm run soak -w @commandery/engine -- 200  # bot-vs-bot games with invariant + replay checks
 ```
 
-Current results:
-- Engine: 96 tests.
-- Server: 41 tests, including a 4-client network game, reconnect, stale input, origin, rate limits, chat isolation, auth throttling, replay privacy, and leak checks over the wire.
-- Web: 37 tests.
-- Card DB: 19 tests. Deck validation: 17 tests.
-- Soak: 0 exceptions, 0 invariant failures, 0 replay mismatches; about 0.6 spells cast per player-turn.
+The soak fails on any exception, broken invariant or replay mismatch. `npm run e2e` runs the browser tests in `e2e/tests`.
 
 ## Deck import, search syntax and analysis
 
@@ -100,11 +90,11 @@ Current results:
 - **Search syntax** (card search): words, `"phrases"`, `c:`/`color:`, `id:`/`identity:` (`:` means "within" for identity, "contains" for colour), `t:`, `o:` (also `/regex/`), `n:`, `mv`/`cmc` with `= < > <= >= !=`, `pow`/`tou`, `r:`, `is:commander|gamechanger|partner|background|legendary|...`, `set:` (primary printing only), `!"exact name"`, `-negation`, `or`, parentheses. Unknown filters show a hint and are ignored; an empty plain-name search offers "Did you mean ...".
 - **Analysis heuristics** (deck editor, `apps/web/src/decks/analysis.ts`): there is no tag database, so *ramp / draw / removal / board wipe* counts are regexes over oracle text (mana rocks/dorks with `{T}: Add`, land-search onto the battlefield and Treasure makers; "draw a card / N cards"; "destroy/exile target", "damage to any target", `-N/-N`, edicts; "destroy/exile all/each", damage to each creature) and *sources by colour* are lands with basic land types or "Add {X}"/any-colour text plus rocks and dorks. Treat them as a sanity check, not a verdict.
 
-## Known limitations (v1)
+## Known limitations
 
-- **Automation gaps.** About 30% of cards need some manual resolution (see the coverage report). The largest gaps are cast-without-paying (`Play`), spell copying, `DigUntil`, damage prevention, Clone, Suspend, Cumulative upkeep, Cascade and Storm.
+- **Automation gaps.** About 100 cards need some manual resolution. Most are old one-offs and draft cards.
 - **Auto-pay** uses Signets and filter lands (it pays their cost from other sources first); variable-output sources such as Cabal Coffers stay manual. Restricted mana ("only for Dragon spells") is never used automatically.
-- **Layer dependencies** aren't modelled (timestamp order within each layer). Cards like Humility and Opalescence are marked partial.
+- **Layer dependencies** aren't modelled: effects in one layer apply in timestamp order.
 - **Rated games are automation-first.** Outside a manual-resolution step, table tools are limited to tap/attach/transform/reveal/note. In unrated games, changes to another player's things need that player's consent.
 - **What is rated.** Only the queue and tables anyone can join, between at least two registered players; guests at the table are left out of the rating. From the third rated game between the same two players within 7 days, each counts half as much as the one before (`repeatWeight` in `apps/server/src/ladder.ts`). Two accounts of one person are not detected.
 - **Seasons and ranks** are plain numbers in `packages/shared/src/ranks.ts`: when seasons turn over, the soft reset, and the rating each rank starts at. A new season needs no job on the server; ratings are brought forward when they are read.

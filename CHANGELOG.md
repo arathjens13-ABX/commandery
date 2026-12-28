@@ -1,10 +1,9 @@
 # Changelog
 
 All notable changes to Commandery. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow SemVer (pre-1.0: minor = feature round).
-The shared progress doc mirrors this file: https://claude.ai/artifact/WZYRAqupeAawkN9DmNxgqw
+What comes next is in [ROADMAP.md](ROADMAP.md).
 
 ## [Unreleased]
-_Next: owner go-live on a host (see docs/DEPLOY.md), then the next improvement loop._
 
 ### Living art, reworked
 - **Two paintings fight for the table:** the art of both sides fills it and meets at a moving line. Damage pushes the line back, and whoever dies is painted over.
