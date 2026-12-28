@@ -141,7 +141,9 @@ export function quake(amt: number, color = '#fff'): void {
   const shake = now - lastQuake > 600;
   if (shake) lastQuake = now;
   amt *= SHAKE;
-  if (shake) root?.animate(
+  // the parts of the table shake, not the table: moving that would take the layers fixed to the window with it, and
+  // everything flying over the table would jump down by the height of the header
+  if (shake) for (const part of root?.children ?? []) if (getComputedStyle(part).position !== 'fixed') part.animate(
     [{ translate: '0 0' }, { translate: `${-amt}px ${amt * 0.6}px` }, { translate: `${amt * 0.8}px ${-amt * 0.5}px` }, { translate: `${-amt * 0.5}px ${amt * 0.3}px` }, { translate: `${amt * 0.3}px 0` }, { translate: '0 0' }],
     { duration: 460, easing: 'ease-out', composite: 'add' },
   );

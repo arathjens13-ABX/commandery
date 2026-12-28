@@ -78,7 +78,7 @@ export function ActionFx({ view, on, render, cardOf }: { view: GameView; on: boo
       const attacks = charges.map((c) => {
         const p = c.target.kind === 'player' ? view.players.find((x) => x.id === c.target.id) : undefined;
         const o = view.objects[c.target.id];
-        return { attacker: view.objects[c.id]!, to: p ? who(view, p.id) : (o?.name ?? 'a permanent'), life: p?.life, color: seatColor(view, p?.id ?? o?.controller) };
+        return { attacker: view.objects[c.id]!, to: p ? who(view, p.id) : (o?.name ?? 'a permanent'), card: p ? Object.values(view.objects).find((x) => x.isCommander && x.owner === p.id) : o, life: p?.life, color: seatColor(view, p?.id ?? o?.controller) };
       });
       beats.push({ kind: 'attack', attacks });
     }

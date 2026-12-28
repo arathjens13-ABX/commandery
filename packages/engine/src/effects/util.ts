@@ -1,5 +1,5 @@
 // Shared helpers for effect handlers.
-import { chars } from '../characteristics.js';
+import { chars, hasKeyword, keywordGivers } from '../characteristics.js';
 import { fitPicks, mostPicks, type PickRule, type PlayerId, type ScriptAbility } from '@commandery/shared';
 import type { GameObject } from '../state.js';
 import type { Ctx } from '../registry.js';
@@ -10,6 +10,25 @@ import { evalNum } from '../values.js';
 import { chainOf } from '../abilities.js';
 import { EngineUnsupported } from '../resolve.js';
 import { filterCtxOf, matchesFilter } from '../filters.js';
+
+/** Which of `objs` are indestructible, and the log lines that say so and why. Ask before anything is destroyed: what makes them
+ * indestructible may be destroyed at the same time (Call the Spirit Dragons under Nevinyrral's Disk). */
+export function indestructibleAmong(g: G, objs: GameObject[]): { ids: Set<string>; tell: () => void } {
+  const ids = new Set<string>();
+  const why = new Map<string, Map<string, { ref: string; n: number }>>();
+  for (const o of objs) {
+    if (!hasKeyword(chars(g, o), 'Indestructible')) continue;
+    ids.add(o.id);
+    const from = keywordGivers(g, o, 'Indestructible').map((id) => g.r(id)).join(' and ');
+    const group = why.get(from) ?? new Map<string, { ref: string; n: number }>();
+    why.set(from, group);
+    // equal tokens are counted; anything face down stays on its own, so that nobody learns which ones are alike
+    const key = o.token && !o.faceDown ? `token:${g.nameOf(o)}` : o.id;
+    const same = group.get(key);
+    if (same) same.n++; else group.set(key, { ref: g.r(o), n: 1 });
+  }
+  return { ids, tell: () => { for (const [from, group] of why) g.log(`Survived, indestructible${from && ` from ${from}`}: ${[...group.values()].map((x) => (x.n > 1 ? `${x.ref} ×${x.n}` : x.ref)).join(', ')}.`); } };
+}
 
 /** Objects and players an effect applies to: targets when the ability targets, else `Defined$` (default given). */
 export function subjects(ctx: Ctx, ab: ScriptAbility, defaultDef?: string): { objects: GameObject[]; players: PlayerId[] } {

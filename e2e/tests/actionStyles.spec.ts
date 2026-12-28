@@ -25,16 +25,29 @@ for (const [style, phone] of cases) {
     await expect(page.locator(phone ? '.nx-bar' : '.nx-now')).toContainText(/You attack .+ with Beast/);
     const foe = blocker.view()!.you!;
     const seen = page.waitForSelector(SHOWS[style]!, { state: 'attached' });
+    // a big hit shakes the table, but never the layer the show is drawn on
+    await page.evaluate(() => {
+      const w = window as unknown as { drift: number };
+      w.drift = 0;
+      const look = () => {
+        const layer = document.querySelector('.ax-layer');
+        // My mix moves the layer itself, to come closer
+        if (layer && getComputedStyle(layer).transform === 'none') w.drift = Math.max(w.drift, Math.abs(layer.getBoundingClientRect().top));
+        requestAnimationFrame(look);
+      };
+      look();
+    });
     await send(blocker, { type: 'respond', decisionId: ask.id, response: { kind: 'blockers', blocks: bodies(blocker.view()!, foe).map((b) => ({ blocker: b, attacker: ask.attackers[0]! })) } });
     await seen;
     await clean(page);
+    expect(await page.evaluate(() => (window as unknown as { drift: number }).drift)).toBeLessThan(1);
     expect(errors).toEqual([]);
     attacker.close(); blocker.close();
     await page.close();
   });
 }
 
-for (const [style, phone] of [['mix', false], ['mix', true], ['lane', false], ['comic', false], ['none', false]] as [string, boolean][]) {
+for (const [style, phone] of [['mix', false], ['mix', true], ['cards', false], ['cards', true], ['lane', false], ['lane', true], ['comic', false], ['none', false]] as [string, boolean][]) {
   test(`${style} shows an attack nobody blocks and the life total drops${phone ? ' on a phone' : ''}`, async ({ browser, baseURL }) => {
     const { attacker, blocker, ask } = await attacked(baseURL!);
     const { page, errors } = await open(browser, baseURL!, attacker, phone ? devices['Pixel 7'] : { viewport: { width: 1440, height: 900 } }, (p) => setStyle(p, style));
@@ -42,11 +55,29 @@ for (const [style, phone] of [['mix', false], ['mix', true], ['lane', false], ['
     const foe = blocker.view()!.you!;
     const life = page.locator(`[data-player="${foe}"]`).locator('.wt-life, .life, .opp-life').locator('visible=true').first();
     await expect(life).toContainText('40');
-    // Middle lane tells it in the middle bar, and No animations in words
-    const seen = ['lane', 'none'].includes(style) ? null : page.waitForSelector('.ax-card', { state: 'attached' });
+    // Middle lane sends a bolt down the lane, and No animations tells it in words
+    const seen = style === 'none' ? null : page.waitForSelector(style === 'lane' ? '.ax-bolt' : '.ax-card', { state: 'attached' });
     await send(blocker, { type: 'respond', decisionId: ask.id, response: { kind: 'blockers', blocks: [] } });
     await seen;
     await expect(life).toContainText('36', { timeout: 5000 });
+    await clean(page);
+    expect(errors).toEqual([]);
+    attacker.close(); blocker.close();
+    await page.close();
+  });
+}
+
+for (const phone of [false, true]) {
+  test(`Middle lane shows every creature of a large block${phone ? ' on a phone' : ''}`, async ({ browser, baseURL }) => {
+    const { attacker, blocker, ask } = await attacked(baseURL!, 9);
+    const { page, errors } = await open(browser, baseURL!, attacker, phone ? devices['Pixel 7'] : { viewport: { width: 1440, height: 900 } }, (p) => setStyle(p, 'lane'));
+    await expect(page.locator(phone ? '.nx-bar' : '.nx-now')).toContainText(/You attack .+ with Beast/);
+    const crowd = page.waitForFunction(() => document.querySelectorAll('.ax-crowd .ax-tile').length);
+    await send(blocker, { type: 'respond', decisionId: ask.id, response: { kind: 'blockers', blocks: bodies(blocker.view()!, blocker.view()!.you!).map((b) => ({ blocker: b, attacker: ask.attackers[0]! })) } });
+    expect(await (await crowd).jsonValue()).toBe(9);
+    const fallen = page.waitForFunction(() => document.querySelectorAll('.ax-crowd .ax-tile-dead').length, undefined, { timeout: 15_000 });
+    await page.getByRole('button', { name: 'Confirm', exact: true }).click();
+    expect(await (await fallen).jsonValue()).toBe(2);
     await clean(page);
     expect(errors).toEqual([]);
     attacker.close(); blocker.close();
@@ -69,6 +100,57 @@ for (const phone of [false, true]) {
     if (phone) await expect(page.locator('.ax-card')).toHaveCount(0, { timeout: 1400 });
     await confirm.click();
     await expect(page.locator(phone ? '.nx-bar' : '.nx-now')).toContainText(phone ? 'second main phase' : /Bear ×2.* died/);
+    await clean(page);
+    expect(errors).toEqual([]);
+    attacker.close(); blocker.close();
+    await page.close();
+  });
+}
+
+for (const phone of [false, true]) {
+  const size = phone ? devices['Pixel 7'] : { viewport: { width: 1440, height: 900 } };
+  const where = phone ? ' on a phone' : '';
+  test(`Film camera films a hit nobody blocks when it matters${where}`, async ({ browser, baseURL }) => {
+    const { attacker, blocker, ask } = await attacked(baseURL!, 2, 1, 9);
+    const foe = blocker.view()!.you!;
+    const { page, errors } = await open(browser, baseURL!, attacker, size, (p) => setStyle(p, 'film'));
+    const life = page.locator(`[data-player="${foe}"]`).locator('.wt-life, .life, .opp-life').locator('visible=true').first();
+    await expect(life).toContainText('9');
+    const total = page.waitForFunction(() => document.querySelector('.ax-set-film .film-life')?.textContent === '5');
+    await send(blocker, { type: 'respond', decisionId: ask.id, response: { kind: 'blockers', blocks: [] } });
+    await total;
+    await expect(life).toContainText('5');
+    await clean(page);
+    expect(errors).toEqual([]);
+    attacker.close(); blocker.close();
+    await page.close();
+  });
+
+  test(`Film camera shows a crowd in one shot and makes way for the damage question${where}`, async ({ browser, baseURL }) => {
+    const { attacker, blocker, ask } = await attacked(baseURL!, 9);
+    const { page, errors } = await open(browser, baseURL!, attacker, size, (p) => setStyle(p, 'film'));
+    await expect(page.locator(phone ? '.nx-bar' : '.nx-now')).toContainText(/You attack .+ with Beast/);
+    const crowd = page.waitForFunction(() => document.querySelectorAll('.ax-set-film .film-line .film-shot').length);
+    await send(blocker, { type: 'respond', decisionId: ask.id, response: { kind: 'blockers', blocks: bodies(blocker.view()!, blocker.view()!.you!).map((b) => ({ blocker: b, attacker: ask.attackers[0]! })) } });
+    expect(await (await crowd).jsonValue()).toBe(phone ? 6 : 9);
+    await page.getByRole('button', { name: 'Confirm', exact: true }).click();
+    await page.waitForSelector('.ax-set-film .film-burn', { state: 'attached' });
+    await clean(page);
+    expect(errors).toEqual([]);
+    attacker.close(); blocker.close();
+    await page.close();
+  });
+
+  test(`Film camera splits the screen for several fights${where}`, async ({ browser, baseURL }) => {
+    const { attacker, blocker, ask } = await attacked(baseURL!, 3, 2);
+    const { page, errors } = await open(browser, baseURL!, attacker, size, (p) => setStyle(p, 'film'));
+    await expect(page.locator(phone ? '.nx-bar' : '.nx-now')).toContainText(/You attack/);
+    const panes = page.waitForFunction(() => document.querySelectorAll('.ax-set-film .film-pane').length);
+    const burnt = page.waitForSelector('.film-pane .film-burn', { state: 'attached' });
+    // two Bears on the first Beast, one on the second
+    await send(blocker, { type: 'respond', decisionId: ask.id, response: { kind: 'blockers', blocks: bodies(blocker.view()!, blocker.view()!.you!).map((b, i) => ({ blocker: b, attacker: ask.attackers[i ? i - 1 : 0]! })) } });
+    expect(await (await panes).jsonValue()).toBe(2);
+    await burnt;
     await clean(page);
     expect(errors).toEqual([]);
     attacker.close(); blocker.close();
@@ -129,6 +211,12 @@ test('the style is picked in the settings and in the menu of a game', async ({ p
   await game.page.getByRole('button', { name: 'Menu', exact: true }).click();
   await game.page.getByLabel('Action style').selectOption('film');
   await expect(game.page.locator('.ax-layer')).toHaveAttribute('data-style', 'film');
+  // off and on again in the same game: the table has to survive both
+  for (const [choice, moving] of [['none', false], ['mix', true]] as const) {
+    await game.page.getByLabel('Action style').selectOption(choice);
+    await expect(game.page.locator('.table-root.wt-motion')).toHaveCount(moving ? 1 : 0);
+    await expect(game.page.locator('.table-root')).toHaveCount(1);
+  }
   expect(game.errors).toEqual([]);
   attacker.close(); blocker.close();
   await game.page.close();

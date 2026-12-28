@@ -28,7 +28,26 @@ export function leftBattlefield(prev: GameView | null, next: GameView): ObjectId
 
 export function useMotionOn(): boolean {
   const on = useSettings((s) => s.animations);
-  return on && !useReducedMotion();
+  const reduced = useReducedMotion(); // always asked for: switching animations in a running game must not change the order of hooks
+  return on && !reduced;
+}
+
+/** This many turns in RUSH_MS is too fast to follow: bots that play on by themselves once every person is out. */
+const RUSH_TURNS = 3;
+const RUSH_MS = 3000;
+/** `turns`: when the last turns began, oldest first. */
+export const isRush = (turns: readonly number[], now: number): boolean => turns.length > RUSH_TURNS && now - turns[turns.length - 1 - RUSH_TURNS]! < RUSH_MS;
+
+/** Whole turns are flying by. Playing out every card and hit then shows nothing and can bring a browser to its knees, so the table only updates. */
+export function useRush(view: GameView): boolean {
+  const seen = useRef<{ game: string; turn: number; turns: number[] } | null>(null);
+  let s = seen.current;
+  if (!s || s.game !== view.gameId) s = seen.current = { game: view.gameId, turn: view.turn, turns: [] };
+  if (s.turn !== view.turn) {
+    s.turn = view.turn;
+    s.turns = [...s.turns, performance.now()].slice(-RUSH_TURNS - 1);
+  }
+  return isRush(s.turns, performance.now());
 }
 
 /** The system's reduced-motion request (calm versions of effects that still need to be seen, like dice rolls). */

@@ -9,8 +9,11 @@ import { cx } from '../../lib/util';
 import { seatColor } from '../LaneTable';
 import { chainFrom, chainLength, type Chain } from '../scenes';
 
-export type LaneTile = { card?: CardView; name: string; says: string; tough?: number; hurt?: number; state?: 'hit' | 'dead' | 'gone'; color?: string };
-export type LaneState = { rows: { key: string; left: LaneTile; sign: string; right: LaneTile[]; more?: number }[] };
+/** `big`: the number that counts, such as power or life. */
+export type LaneTile = { card?: CardView; name: string; says: string; big?: string; tough?: number; hurt?: number; state?: 'hit' | 'dead' | 'gone'; color?: string };
+/** One lane: who comes from the left, what the lane is about, and who stands at its end. `from` and `to` colour the ground. */
+export interface LaneRow { key: string; left: LaneTile[]; right: LaneTile[]; sign: string; from: string; to: string; more?: number; leftMore?: number; /** Small pictures in place of full tiles, for a crowd. */ small?: boolean }
+export type LaneState = { rows: LaneRow[] };
 
 type CardOf = (o: CardView) => CardDisplay;
 
@@ -23,16 +26,17 @@ export function Art({ o, cardOf, className }: { o?: CardView; cardOf: CardOf; cl
   return <span className={cx('ax-art', className)} style={url ? { backgroundImage: `url("${url}")`, backgroundPosition: `${f.x}% ${f.top}%` } : undefined} />;
 }
 
-function Tile({ t, cardOf, cls }: { t: LaneTile; cardOf: CardOf; cls: string }) {
+function Tile({ t, cardOf, cls, at, busy }: { t: LaneTile; cardOf: CardOf; cls: string; at?: string; busy?: boolean }) {
   const pips = t.tough && t.tough > 0 && t.tough <= 12 ? t.tough : 0;
   return (
-    <div className={cx('ax-tile', cls, t.state && `ax-tile-${t.state}`)} style={t.color ? ({ '--c': t.color } as CSSProperties) : undefined}>
+    <div className={cx('ax-tile', cls, t.state && `ax-tile-${t.state}`)} data-lane={at} data-at-work={busy || undefined} style={t.color ? ({ '--c': t.color } as CSSProperties) : undefined}>
       {t.card && <Art o={t.card} cardOf={cardOf} />}
       <span className="ax-tile-text">
         <b>{t.name}</b>
         {t.says && <span className="ax-tile-says">{t.says}</span>}
-        {pips > 0 && <span className="ax-pips">{Array.from({ length: pips }, (_, i) => <i key={i} className={cx(i < (t.hurt ?? 0) && 'off')} style={{ transitionDelay: `${i * 60}ms` }} />)}</span>}
+        {pips > 0 && <span className="ax-pips">{Array.from({ length: pips }, (_, i) => <i key={i} className={cx(i >= pips - (t.hurt ?? 0) && 'off')} />)}</span>}
       </span>
+      {t.big !== undefined && <span className="ax-big" key={t.big}>{t.big}</span>}
     </div>
   );
 }
@@ -43,13 +47,16 @@ function Strip({ children, cls }: { children: ReactNode; cls?: string }) {
 
 export function LaneStrip({ s, cardOf }: { s: LaneState; cardOf: CardOf }) {
   return (
-    <Strip>
-      {s.rows.map((r) => (
-        <div className="ax-row" key={r.key}>
-          <Tile t={r.left} cardOf={cardOf} cls="ax-from" />
-          <span className="ax-sign" key={r.sign}>{r.sign}</span>
-          <span className="ax-right">
-            {r.right.map((t, i) => <Tile key={t.card?.id ?? i} t={t} cardOf={cardOf} cls="ax-to" />)}
+    <Strip cls={s.rows.length > 2 ? 'ax-lane-many' : undefined}>
+      {s.rows.map((r, n) => (
+        <div className="ax-row" key={r.key} style={{ '--from': r.from, '--to': r.to } as CSSProperties}>
+          <span className="ax-left">
+            {r.left.map((t, i) => <Tile key={t.card?.id ?? i} t={t} cardOf={cardOf} cls="ax-from" at={`${n}-left-${i}`} />)}
+            {!!r.leftMore && <span className="ax-more">+{r.leftMore} more</span>}
+          </span>
+          <span className="ax-track"><i /><span className="ax-sign" key={r.sign}>{r.sign}</span></span>
+          <span className={cx('ax-right', r.small && 'ax-crowd')}>
+            {r.right.map((t, i) => <Tile key={t.card?.id ?? i} t={t} cardOf={cardOf} cls="ax-to" at={`${n}-right-${i}`} />)}
             {!!r.more && <span className="ax-more">+{r.more}</span>}
           </span>
         </div>
@@ -75,7 +82,7 @@ export function ChainStrip({ c, v, cardOf }: { c: Chain; v: GameView; cardOf: Ca
       <span className="ax-steps">
         {first > 0 && <span className="ax-more">+{first}</span>}
         {shown.map((s) => (
-          <Tile key={s.key} cardOf={cardOf} cls={cx('ax-step', s.done >= s.n ? 'ax-step-done' : s.key === c.now && 'ax-step-now')} t={{ card: s.card, name: s.n > 1 ? `${s.name} ×${s.n}` : s.name, says: s.says || (s.done >= s.n ? 'Done' : s.key === c.now ? 'Next' : 'Waiting'), color: seatColor(v, s.controller) }} />
+          <Tile key={s.key} cardOf={cardOf} busy={s.key === c.now} cls={cx('ax-step', s.done >= s.n ? 'ax-step-done' : s.key === c.now && 'ax-step-now')} t={{ card: s.card, name: s.n > 1 ? `${s.name} ×${s.n}` : s.name, says: s.says || (s.done >= s.n ? 'Done' : s.key === c.now ? 'Next' : 'Waiting'), color: seatColor(v, s.controller) }} />
         ))}
         {first + MOST_STEPS < order.length && <span className="ax-more">+{order.length - first - MOST_STEPS}</span>}
       </span>

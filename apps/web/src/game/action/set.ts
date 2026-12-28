@@ -2,10 +2,10 @@
 // boards but never the hand, the stack or the buttons, and one tap closes it. Only big moments get it: every small fight in
 // full costume would get old quickly, so those are played as "cards that fight".
 import type { CardView } from '@commandery/shared';
-import { isBigFight, type FightResult, type Fight } from '../scenes';
+import { isBigFight, type FightResult, type Fight, type Strike } from '../scenes';
 import { bare } from '../stackGroups';
 import type { Beat, Director, StyleScenes } from './director';
-import { cards, standDown } from './fight';
+import { cards, isBigStrike, staged, standDown } from './fight';
 import { EASE, type Pt } from './show';
 
 type Css = Partial<Record<string, string | number>>;
@@ -81,6 +81,10 @@ export interface Look {
   block(s: Stage, f: Fight, fast: boolean): Promise<void>;
   hit(s: Stage, f: FightResult): Promise<void>;
   end(s: Stage, f: FightResult): Promise<void>;
+  /** Several fights at once: first how they line up, then (with `results`) how they end. Without it they fight as cards. */
+  together?(s: Stage, fights: Fight[], results?: FightResult[]): Promise<void>;
+  /** A player takes a big hit from creatures nobody blocked. Calls `land` for each as it lands. Without it they fight as cards. */
+  strike?(s: Stage, x: Strike): Promise<void>;
   removal(s: Stage, b: Extract<Beat, { kind: 'removal' }>): Promise<void>;
   /** One trigger of a chain resolved. The stage stays open for the next one. */
   step(s: Stage, b: Extract<Beat, { kind: 'step' }>): Promise<void>;
@@ -90,7 +94,12 @@ const bigCard = (o: CardView) => o.isCommander || (o.power ?? 0) >= 4 || !!o.typ
 /** The one fight that gets the stage. Several at once are easier to follow side by side, as cards. */
 const lead = <F extends Fight>(fights: F[]): F | null => (fights.length === 1 && isBigFight(fights[0]!) ? fights[0]! : null);
 
+/** From here on a hit nobody blocked is worth a look of its own, when a style has one. */
+const FILMED_HIT = 6;
+
 export function onStage(look: Look): StyleScenes {
+  /** All of these fights fit on the stage together, and at least one of them matters. */
+  const fits = (fights: Fight[]) => !!look.together && fights.length > 1 && staged(fights).length === fights.length && fights.some(isBigFight);
   const open = async (d: Director, keep = false): Promise<Stage> => {
     if (d.stage instanceof Stage && keep) return d.stage;
     await rest(d);
@@ -106,21 +115,30 @@ export function onStage(look: Look): StyleScenes {
     claim: cards.claim,
     async block(d, b) {
       const f = lead(b.fights);
+      if (fits(b.fights)) return look.together!(await open(d), b.fights);
       if (!f) { await rest(d); return cards.block(d, b); }
       await look.block(await open(d), f, false);
     },
     async damage(d, b) {
       const f = lead(b.fights);
-      if (!f) { await d.stage?.close(); return cards.damage(d, b); }
       let s = d.stage as Stage | null;
+      if (fits(b.fights)) {
+        s ??= await open(d);
+        await look.together!(s, b.fights, b.fights);
+        return s.close();
+      }
+      if (!f) { await s?.close(); return cards.damage(d, b); }
       if (!s) await look.block((s = await open(d)), f, true);
       await look.hit(s, f);
       await look.end(s, f);
       await s.close();
     },
     async strike(d, b) {
-      await rest(d);
-      await cards.strike(d, b);
+      const [x] = b.strikes;
+      if (!look.strike || b.strikes.length !== 1 || !x || !(isBigStrike(x) || x.total >= FILMED_HIT)) { await rest(d); return cards.strike(d, b); }
+      const s = await open(d);
+      await look.strike(s, x);
+      await s.close();
     },
     async removal(d, b) {
       if (!b.victims.some(bigCard)) { await rest(d); return cards.removal(d, b); }

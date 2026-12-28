@@ -1,10 +1,12 @@
 import type { ActionStyle } from '../../lib/actionStyles';
 import { isBigFight } from '../scenes';
+import { brawlers } from './brawl';
 import type { StyleScenes } from './director';
 import { after, blow, cards, clearPads, enter, staged, standDown } from './fight';
 import { lane } from './lane';
 import { live } from './live';
-import { arcade, battlefield, comic, film, living } from './looks';
+import { film } from './film';
+import { arcade, battlefield, comic, living } from './looks';
 import { onStage } from './set';
 
 /** My mix: the cards fight, and when it matters the view moves in on them. */
@@ -32,7 +34,7 @@ const mix: StyleScenes = {
 };
 
 export const STYLES: Record<ActionStyle, StyleScenes> = {
-  mix, cards, lane, live,
+  mix, cards: brawlers, lane, live,
   film: onStage(film), arcade: onStage(arcade), comic: onStage(comic), art: onStage(living), field: onStage(battlefield),
 };
 /** Styles that draw the art of a card large, so it has to be there in time. */

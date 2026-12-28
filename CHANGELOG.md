@@ -6,6 +6,23 @@ The shared progress doc mirrors this file: https://claude.ai/artifact/WZYRAqupeA
 ## [Unreleased]
 _Next: owner go-live on a host (see docs/DEPLOY.md), then the next improvement loop._
 
+### Film camera, reworked
+- **The camera moves:** it pushes in on the attacker, whips round to the blockers and shows both sides across a slanted cut. For each blow the attacker charges straight at the lens, and on the cut it lands.
+- **Creatures that die burn away** like film stuck in a projector, and what is exiled is swallowed by light.
+- **New scenes:** a big hit nobody blocked, with the life total on screen; a large block in one wide shot; several fights at once in a split screen.
+- A player who is knocked out no longer has their whole board repainted through a filter, which was heavy for Safari.
+- Sparks and rings no longer freeze on the table now and then: the first frame of an effect could break the drawing, in every style.
+
+### A board wipe says what survived, and why
+- When something can't be destroyed because it is indestructible, the line in the middle of the table now says so and names the card that protected it: "6 cards survived: indestructible from Call the Spirit Dragons". The log lists which ones. This also covers a spell that destroys just one permanent.
+
+### Dragon game check: Sefris and clearer log lines
+- **Sefris of the Hidden Ways no longer sees her own death.** "Put into a graveyard from anywhere" abilities don't look back, so she no longer ventures when she dies, or for what dies with her. About 25 cards with that wording had the same mistake.
+- **Payments are in the log:** "pays {2} for Smothering Tithe", ward and Rhystic Study likewise. It used to repeat the card text, so it looked as if a Treasure should have appeared. Cards drawn as part of "you may draw. If you do, ..." (Champion of Wits) are logged too.
+- **Answering No** to an ability such as Sarkhan, Soul Aflame's now logs "chooses not to use Sarkhan, Soul Aflame's ability". It used to repeat the card text, as if he had become the copy. The question itself now quotes the card.
+- **Doubled triggers** say how many were doubled: with two Lathlisses and Roaming Throne, "triggers 4 times: 2, and 2 more because of Roaming Throne".
+- Paying 2 life for a shock land put onto the battlefield (Overgrown Tomb) is now in the log.
+
 ### Card pictures without lookups
 - **Card pictures load even where Scryfall lookups are blocked**, as on some work networks and VPNs. The site now knows where every playable card's and token's picture is, so your browser goes straight to it. Pictures also appear sooner, without the wait for a lookup.
 - 32 tokens and about 230 Arena-only card versions that had no picture now show a fitting painting.
@@ -21,6 +38,20 @@ _Next: owner go-live on a host (see docs/DEPLOY.md), then the next improvement l
 - Only creatures with such a spell can become prepared. Token copies and Clones of one enter prepared.
 - A prepared creature carries a **PREP** tag, and its preview says which spell is waiting.
 - **Clone and the like** also get what the copied creature enters with, such as its +1/+1 counters.
+
+### Middle lane: damage you can see travelling
+- **The strip is now a lane**, lit in the colours of both sides. Damage runs down it from attacker to blocker with the number on it, the attacker's power counts down as it is shared out, and what comes back runs the other way.
+- Toughness breaks off where a hit lands, and a creature that dies falls to pieces and leaves its place empty.
+- Attacks nobody blocks have a scene too: the player's life stands at the end of the lane and drops as each hit lands.
+- Room for up to 20 blockers in one lane, and for six fights at once (12 and three on a phone).
+- In every style, effects no longer jump down for a moment when a big hit shakes the table.
+- When bots play on by themselves after you are out, turns fly by several a second. The table then only updates, instead of trying to play out every card, which could freeze Safari.
+
+### Cards that fight: every card in its own way
+- **How a card fights follows from its abilities:** flyers rise and dive, tramplers plough on and push the blocker back, first strike and double strike are over before the other side has moved, and heavy creatures jump and land on top.
+- Lifelink draws light to your life total, deathtouch leaves poison smoke, and the card names the abilities at work.
+- Both sides come forward and take their damage in the same clash. Survivors show cracks until they are back in place.
+- A card whose trigger resolves jumps and thumps down on the table.
 
 ### My mix: fights with more weight
 - **Hits land:** a big attacker winds up, leaps and strikes its blockers one after the other, so it is plain who takes how much. The contact looks like the creature's colour, holds for an instant and pushes the cards around it.
