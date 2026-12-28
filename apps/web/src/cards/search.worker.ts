@@ -1,5 +1,5 @@
 // Web Worker
-import type { ClientCard, SupportLevel } from '@commandery/shared';
+import type { ClientCard } from '@commandery/shared';
 import { CardIndex, type SearchQuery } from './search';
 import { idbGet, idbSet } from './idb';
 import { fetchJson, NoDataFile } from './fetchData';
@@ -36,13 +36,16 @@ async function init(): Promise<{ count: number; source: string }> {
   }
   if (source !== 'sample') {
     try {
-      const sup = await fetchJson<Record<string, unknown>>('/data/support.json');
+      const sup = await fetchJson<Record<string, unknown>>('/data/support.json', [1000, 3000]);
       const map = (sup && typeof sup === 'object' && 'cards' in sup ? (sup as any).cards : sup) as Record<string, unknown>;
       if (map && !Array.isArray(map)) {
         for (const c of cards) {
           const v = map[c.id];
           const lvl = typeof v === 'string' ? v : v && typeof v === 'object' ? (v as any).level : undefined;
-          if (!c.support && (lvl === 'full' || lvl === 'partial' || lvl === 'manual')) c.support = lvl as SupportLevel;
+          if (lvl !== 'full' && lvl !== 'partial' && lvl !== 'manual') continue;
+          c.support = lvl;
+          const parts = v && typeof v === 'object' ? (v as { byHand?: unknown }).byHand : undefined;
+          c.byHand = Array.isArray(parts) ? parts.filter((x): x is string => typeof x === 'string') : undefined;
         }
       }
     } catch {

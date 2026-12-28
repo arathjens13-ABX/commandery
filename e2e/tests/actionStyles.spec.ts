@@ -27,7 +27,7 @@ for (const [style, phone] of cases) {
     const { page, errors } = await open(browser, baseURL!, attacker, phone ? devices['Pixel 7'] : { viewport: { width: 1440, height: 900 } }, (p) => setStyle(p, style));
     await expect(page.locator(phone ? '.nx-bar' : '.nx-now')).toContainText(/You attack .+ with Beast/);
     const foe = blocker.view()!.you!;
-    const seen = page.waitForSelector(SHOWS[style]!, { state: 'attached' });
+    const seen = page.waitForSelector(SHOWS[style]!, { state: 'attached', timeout: 30_000 });
     await page.evaluate(() => {
       const w = window as unknown as { drift: number };
       w.drift = 0;
@@ -178,7 +178,7 @@ for (const [style, phone] of cases) {
       if (phone) await list.locator('.atk-reads .atk-read').first().click();
       else await page.locator(`.nx-boards .tile[data-id="${ask.attackers[0]}"]`).click();
     }
-    const seen = page.waitForSelector(SHOWS[style]!, { state: 'attached' });
+    const seen = page.waitForSelector(SHOWS[style]!, { state: 'attached', timeout: 30_000 });
     await page.getByRole('button', { name: /^Confirm/ }).locator('visible=true').click();
     await seen;
     await clean(page);

@@ -42,6 +42,13 @@ describe('cardSupport', () => {
     expect(cardSupport(k).unsupported).toContain('keyword:Somefuturekeyword');
     expect(cardSupport(k).level).toBe('partial');
   });
+  it('names the printed lines played by hand, and only those', () => {
+    const c = parseScript(['Name:Weird3', 'ManaCost:1', 'Types:Creature Dude', 'PT:1/1', 'K:Flying', 'K:MadeUpKeyword:DBx',
+      'A:AB$ SomeFutureEffect | Cost$ T | SpellDescription$ Restart the game with CARDNAME.', 'A:AB$ Draw | Cost$ 1 | SpellDescription$ Draw a card.',
+      'Oracle:Flying\\n{T}: Restart the game with Weird3.\\n{1}: Draw a card.'].join('\n'));
+    expect(cardSupport(c).byHand).toEqual(['{T}: Restart the game with Weird3.']);
+    expect(cardSupport(card('Sol Ring')).byHand).toBeUndefined();
+  });
   it('every fixture produces a report', () => {
     for (const c of FIXTURE_CARDS) expect(['full', 'partial', 'manual']).toContain(cardSupport(c).level);
   });
@@ -51,6 +58,7 @@ describe('cardSupport', () => {
     let full = 0, n = 0;
     for (const c of db.byId.values()) { if (c.legal.commander !== 'legal') continue; n++; if (cardSupport(c).level === 'full') full++; }
     expect(full / n).toBeGreaterThan(0.4);
+    for (const c of db.byId.values()) for (const t of cardSupport(c).byHand ?? []) expect(t, c.name).not.toMatch(/CARDNAME|NICKNAME|^\w+:\w/);
     void readFileSync;
   });
 });

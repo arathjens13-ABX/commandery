@@ -14,6 +14,8 @@ import { leadersTitle, mainSize } from './leaders';
 import { shareUrl } from './shareLink';
 import { isSpellFactory } from './useDeckAnalysis';
 import { getItem, setItem } from '../lib/storage';
+import { handPlayed, handPlayedTitle } from './byHand';
+import { HandPlayedCards } from './HandPlayed';
 import { buildReview, canPairNames, describeImportValidation, ignoredLabel, pickLeader, type ReviewModel } from './importReview';
 
 const MAX_FILE = 2 * 1024 * 1024;
@@ -326,8 +328,9 @@ function ReviewStep({
       ...parsed.deck.cards.map((c) => c.name),
       ...parsed.firstBlock,
       ...parsed.ignored.filter((i) => i.name && i.section !== 'tokens').map((i) => i.name!),
+      ...(initialCompanion ? [initialCompanion] : []),
     ],
-    [parsed],
+    [parsed, initialCompanion],
   );
   useEffect(() => {
     let live = true;
@@ -356,6 +359,9 @@ function ReviewStep({
       live = false;
     };
   }, [unknownKey]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const companion = model.companion ?? initialCompanion;
+  const byHand = useMemo(() => handPlayed({ ...model.deck, companion }, lookup), [model.deck, companion, lookup]);
 
   const defaultName = useMemo(() => defaultDeckName({ ...model.deck, name: siteName || parsed.detectedName || '' }), [model.deck, siteName, parsed.detectedName]);
   const chosenName = (nameEdit ?? defaultName).trim() || 'Imported deck';
@@ -389,7 +395,7 @@ function ReviewStep({
       source,
       check: model.validation ? { ok: model.validation.ok, errors: model.validation.errors.length, at: Date.now() } : undefined,
       skipped: model.skipped,
-      companion: model.companion ?? initialCompanion,
+      companion,
     };
     const parts = [`Imported ${model.matched}/${model.requested} cards`];
     if (model.unknownCount) parts.push(`${model.unknownCount} not found`);
@@ -412,7 +418,8 @@ function ReviewStep({
               const note = describeImportValidation(model.validation, model.matched, format);
               return <span className={cx('badge', note.tone === 'good' ? 'badge-good' : note.tone === 'warn' ? 'badge-warn' : '')} title={note.title}>{note.text}</span>;
             })()}
-            {(model.companion ?? initialCompanion) && <span className="badge" title={`Kept in its own slot; not counted in the ${FORMATS[format].deckSize}`}>Companion: {model.companion ?? initialCompanion}</span>}
+            {byHand.length > 0 && <span className="badge badge-warn">{byHand.length} not fully automatic</span>}
+            {companion && <span className="badge" title={`Kept in its own slot; not counted in the ${FORMATS[format].deckSize}`}>Companion: {companion}</span>}
           </div>
 
           <div className="imp-section">
@@ -517,6 +524,13 @@ function ReviewStep({
                   </li>
                 ))}
               </ul>
+            </div>
+          )}
+
+          {byHand.length > 0 && (
+            <div className="imp-section imp-by-hand">
+              <div className="imp-label">{handPlayedTitle(byHand.length)}</div>
+              <HandPlayedCards cards={byHand} format={format} />
             </div>
           )}
 

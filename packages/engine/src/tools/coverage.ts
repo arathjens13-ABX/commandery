@@ -5,12 +5,12 @@ import { DATA_DIR, loadDbSync, loadPrecons } from './shared.js';
 
 const db = loadDbSync();
 const legal = [...db.byId.values()].filter((c) => c.legal.commander === 'legal' || c.legal.duelCommander === 'legal');
-const support: Record<string, { level: string; unsupported: string[] }> = {};
+const support: Record<string, { level: string; unsupported: string[]; byHand?: string[] }> = {};
 const counts = { full: 0, partial: 0, manual: 0 };
 const reason = new Map<string, { n: number; manual: number }>();
 for (const c of db.byId.values()) {
   const r = cardSupport(c);
-  support[c.id] = { level: r.level, unsupported: r.unsupported };
+  support[c.id] = { level: r.level, unsupported: r.unsupported, ...(r.byHand ? { byHand: r.byHand } : {}) };
 }
 for (const c of legal) {
   const r = support[c.id];
