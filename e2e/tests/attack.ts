@@ -29,9 +29,10 @@ export async function attacked(origin: string, bears = 2, beasts = 1, life = 40)
         await send(s, { type: 'manual', op: { op: 'createToken', tokenScript: i ? 'g_2_2_bear' : 'g_4_4_beast', count: i ? bears : beasts } });
         continue;
       }
-      if (d.kind === 'priority' && i && made[i] === 1 && life !== 40) {
-        made[i]!++;
-        await send(s, { type: 'manual', op: { op: 'life', player: v.you, delta: life - 40 } });
+      // refused when the game has moved on in the meantime, so again until it is so
+      const now = v.players.find((x) => x.id === v.you)!.life;
+      if (d.kind === 'priority' && i && now !== life) {
+        await send(s, { type: 'manual', op: { op: 'life', player: v.you, delta: life - now } });
         continue;
       }
       const foe = v.players.find((x) => x.id !== v.you)!.id;
