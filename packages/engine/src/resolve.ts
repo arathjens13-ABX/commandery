@@ -10,7 +10,7 @@ import { subAbility } from './abilities.js';
 import { conditionOk, evalNum, UnsupportedValue } from './values.js';
 import { resolveDefined, UnsupportedDefined } from './defined.js';
 import { parseCosts, payParts, canPayParts } from './costs.js';
-import { payManaCostFor, canAffordSlots } from './cast.js';
+import { payManaCostFor, canAffordSlots, costLabel } from './cast.js';
 import { resolveX, xColor } from './mana.js';
 import { cleanText } from './sanitize.js';
 
@@ -264,6 +264,15 @@ function* offerAnyAmount(ctx: Ctx, cost: string, color: ReturnType<typeof xColor
 }
 
 /** "...unless [player] pays X": returns true if the payer paid. */
+/** "you may pay {1}{B}", or for a cost that is an action, the action in words ("you may sacrifice a creature"). */
+function plainCost(cost: string, willing: boolean, name: string): string {
+  const parts = cost.match(/[A-Za-z]+<[^>]*>|[^\s<]+/g) ?? [];
+  if (!parts.some((t) => /^(Sac|Discard)</.test(t)) || !parts.every((t) => !t.includes('<') || /^(Sac|Discard|PayLife)</.test(t))) return `${willing ? 'you may pay' : 'pay'} ${cost.replace(/ /g, '')}`;
+  const mana = parts.filter((t) => !t.includes('<')).join('');
+  const acts = [...(mana ? [`pay ${mana}`] : []), ...parts.filter((t) => t.includes('<')).map((t) => costLabel(t).replace(/^./, (c) => c.toLowerCase()).replace(/CARDNAME/g, name))];
+  return `${willing ? 'you may ' : ''}${acts.join(' and ')}`;
+}
+
 export function* offerUnlessCost(ctx: Ctx, payer: PlayerId, costStr: string, willing = false, quiet = false): Gen<boolean> {
   const g = ctx.g;
   let cs = costStr;
@@ -336,7 +345,7 @@ export function* offerUnlessCost(ctx: Ctx, payer: PlayerId, costStr: string, wil
     const shown = cs.replace(/<X(?=[/>])/g, (m) => { try { return ctx.svars.X && !/^Count\$xPaid$/.test(ctx.svars.X) ? `<${evalNum(ctx, 'X')}` : m; } catch { return m; } });
     const resp = yield {
       kind: 'chooseOption', purpose: 'optional', player: payer, sourceId: ctx.source?.id,
-      prompt: `${ctx.sourceName}: ${willing ? 'you may pay' : 'pay'} ${shown.replace(/ /g, '')}?`, options: [{ id: 'yes', label: 'Pay' }, { id: 'no', label: "Don't pay" }], min: 1, max: 1, cancellable: false,
+      prompt: `${ctx.sourceName}: ${plainCost(shown, willing, ctx.sourceName)}?`, options: [{ id: 'yes', label: 'Pay' }, { id: 'no', label: "Don't pay" }], min: 1, max: 1, cancellable: false,
     };
     if (!(resp.kind === 'options' && resp.ids[0] === 'yes')) return false;
   }

@@ -554,6 +554,8 @@ r('NotDefinedTriggeredCard', (fc, c) => { const o = obj(c); const t = (fc as { e
 r('Time Lord', (fc, c) => { const o = obj(c); return !!o && (charsOf(fc, o).allCreatureTypes || charsOf(fc, o).subtypes.includes('Time Lord')); });
 // "creature card in your graveyard" counted while this card is still entering (Dermotaxi, Ashiok): itself doesn't count
 r('NotDefinedReplacedSimultaneousETB', (fc, c) => { const o = obj(c); return !!o && o.id !== fc.source?.id; });
+// "sacrifice a permanent other than the triggered attacker" (Saw)
+r('NotDefinedTriggeredAttacker', (fc, c) => { const o = obj(c); const ev = (fc as { event?: { card?: string; attackers?: string[] } }).event; return !!o && o.id !== (ev?.card ?? ev?.attackers?.[0]); });
 r('NotDefinedTriggeredAttackers', (fc, c) => { const o = obj(c); const ev = (fc as { event?: { attackers?: string[] } }).event; return !!o && !(ev?.attackers ?? []).includes(o.id); });
 // "destroy the creature the enchanted Equipment is attached to" (Artificer's Hex)
 r('EquippedByEnchanted', (fc, c) => { const o = obj(c); const eq = fc.source?.attachedTo ? fc.g.s.objects[fc.source.attachedTo] : undefined; return !!o && eq?.attachedTo === o.id; });

@@ -353,6 +353,10 @@ function playerLeaves(g: G, pid: PlayerId): void {
   }
   // remaining objects they still control are exiled (800.4a final sentence)
   for (const o of Object.values(s.objects)) if (o.controller === pid && o.zone === 'battlefield') gone.add(o.id);
+  // what was on the table keeps its last known information, so a trigger still waiting can name it
+  const leaving = [...gone].map((id) => s.objects[id]).filter((o): o is GameObject => !!o && o.zone === 'battlefield');
+  const known = leaving.map((o) => [o, structuredClone(chars(g, o))] as const);
+  for (const [o, c] of known) g.saveLki(o, c, 'battlefield');
   for (const id of gone) {
     const o = s.objects[id];
     if (!o) continue;

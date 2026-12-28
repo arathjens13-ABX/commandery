@@ -89,7 +89,9 @@ export function parseFilter(spec: string): ParsedAlt[] {
   // a comma inside a card name is written "; " ("namedBruna; the Fading Light"): that is not another alternative
   // "TriggeredCard.canProduceSameManaTypeWith+Land" (Mana Web): lands compared with that card, not the card itself
   const spec0 = spec.replace(/^TriggeredCard\.canProduceSameManaTypeWith\+Land$/, 'Land.canProduceSameManaTypeWithTriggered')
-    .replace('HasCardsInExile_Card.ExiledWithSource_', 'HasCardsInExile_Card~ExiledWithSource_');
+    .replace('HasCardsInExile_Card.ExiledWithSource_', 'HasCardsInExile_Card~ExiledWithSource_')
+    // "TriggeredCard.sharesCardTypeWith" (Martyr's Bond): permanents compared with that card, not the card itself
+    .replace(/^TriggeredCard\.(shares\w+With|SharesColorWith)(?=\+|$)/, 'Card.$1 TriggeredCard');
   // "dealt damage this turn by a Spider you controlled" (Shelob) / "by a Giant, Wizard, or spell you controlled" (Aegar): YouCtrl
   // belongs to what dealt the damage, not to the damaged creature
   const spec1 = spec0.replace(/\bDamagedBy(\w+\.YouCtrl(?:;\w+\.YouCtrl)*)/g, (_m, by: string) => `DamagedByYour ${by.replace(/\.YouCtrl/g, '').replace(/;/g, '|')}`);

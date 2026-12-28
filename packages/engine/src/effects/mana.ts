@@ -66,6 +66,20 @@ function pick(ctx: Ctx, ab: ScriptAbility): ManaPick | null {
   return { amount, colors: [...colors], ...(oneColor ? { oneColor } : {}), ...(different ? { different } : {}), ...(note ? { note } : {}) };
 }
 
+/** "Add mana equal to enchanted permanent's mana cost" (Elemental Resonance): generic as colorless, a choice for each hybrid. */
+function enchantedCost(ctx: Ctx): ManaSymbol[][] | null {
+  const host = typeof ctx.source?.attachedTo === 'string' ? ctx.g.obj(ctx.source.attachedTo) : undefined;
+  if (!host) return null;
+  let out: ManaSymbol[][] = [[]];
+  for (const [, sym] of (ctx.g.face(host).manaCost ?? '').matchAll(/\{([^}]+)\}/g)) {
+    const colors = COLORS.filter((c) => sym.split('/').includes(c));
+    const generic = /^\d+$/.test(sym) ? Number(sym) : colors.length ? 0 : sym === 'X' ? 0 : 1;
+    const add: ManaSymbol[][] = colors.length ? colors.map((c) => [c]) : [Array(generic).fill('C') as ManaSymbol[]];
+    out = out.flatMap((have) => add.map((a) => [...have, ...a])).slice(0, MAX_OPTIONS);
+  }
+  return out[0].length ? out : null;
+}
+
 /** Most colour combinations listed for one mana ability; bigger choices are made with `pick`. */
 const MAX_OPTIONS = 260;
 
@@ -75,6 +89,7 @@ function options(ctx: Ctx, ab: ScriptAbility): ManaSymbol[][] | null {
   const amount = p.Amount !== undefined ? Math.max(0, evalNum(ctx, p.Amount)) : 1;
   const repeat = (sy: ManaSymbol[]): ManaSymbol[][] => sy.map((x) => Array(amount).fill(x) as ManaSymbol[]);
   if (!prod) return null;
+  if (prod === 'Special EnchantedManaCost') return enchantedCost(ctx);
   if (prod === 'Any') return repeat(COLORS);
   if (prod.startsWith('Combo')) {
     const rest = prod.slice(5).trim();

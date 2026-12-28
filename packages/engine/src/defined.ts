@@ -426,6 +426,11 @@ export function resolveDefined(ctx: Ctx, def: string | undefined, ownTargets?: T
           const spec = d.slice(6);
           const fc = filterCtxOf(ctx);
           for (const o of g.inZone('battlefield')) if (matchesFilter(fc, spec, o)) out.objects.push(o);
+        } else if (/^(Player|Opponent)\.OpponentOf \w+$/.test(d)) {
+          // "each opponent of that creature's controller" (Bounty Board)
+          const of = resolveDefined(ctx, d.slice(d.indexOf(' ') + 1), ownTargets);
+          const them = of.players.length ? of.players : of.objects.map((o) => o.controller);
+          for (const p of g.alivePlayers()) if (them.some((x) => g.opponents(x).includes(p.id))) out.players.push(p.id);
         } else if (d.startsWith('Player.') || d.startsWith('Opponent.')) {
           const fc = filterCtxOf(ctx);
           for (const p of g.alivePlayers()) if (matchesFilter(fc, d, p.id)) out.players.push(p.id);
