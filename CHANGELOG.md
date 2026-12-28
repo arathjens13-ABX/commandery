@@ -6,6 +6,11 @@ The shared progress doc mirrors this file: https://claude.ai/artifact/WZYRAqupeA
 ## [Unreleased]
 _Next: owner go-live on a host (see docs/DEPLOY.md), then the next improvement loop._
 
+### Living art, reworked
+- **Two paintings fight for the table:** the art of both sides fills it and meets at a moving line. Damage pushes the line back, and whoever dies is painted over.
+- The paintings pour out of their cards, breathe, and lunge when they strike.
+- **New scenes:** a big hit nobody blocked, removal, crowds of blockers and several fights side by side.
+
 ### Comic book, reworked
 - **A fight is drawn as a page** and the view reads along panel by panel: who attacks, who stands in the way, and every blow with its own sound and damage, in both directions.
 - **Deaths and exile:** a creature that dies is torn out of the page, an exiled one is rubbed out with an eraser.

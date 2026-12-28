@@ -8,7 +8,8 @@ import { live } from './live';
 import { film } from './film';
 import { arcade } from './arcade';
 import { comic } from './comic';
-import { battlefield, living } from './looks';
+import { living } from './living';
+import { battlefield } from './looks';
 import { onStage } from './set';
 
 /** My mix: the cards fight, and when it matters the view moves in on them. */
