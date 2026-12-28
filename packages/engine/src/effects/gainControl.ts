@@ -11,7 +11,9 @@ registerEffect('GainControl', {
     const g = ctx.g;
     // "target opponent gains control of CARDNAME" (Witch Hunt): the target is the new controller, Defined$ is what changes hands
     const recipient = !ab.params.NewController && !ab.params.AllValid && !ab.params.Choices && ab.params.Defined && ab.params.ValidTgts ? ctx.targets.find((t) => t.kind === 'player') : undefined;
-    const newCtrl = recipient ? recipient.id : ab.params.NewController ? resolveDefined(ctx, ab.params.NewController).players[0] ?? ctx.controller : ctx.controller;
+    const newCtrl = recipient ? recipient.id : ab.params.NewController ? resolveDefined(ctx, ab.params.NewController).players[0] : ctx.controller;
+    // nobody gets it if the player who would have has left the game (800.4)
+    if (!newCtrl || g.player(newCtrl).status !== 'playing') return;
     // "Gain control of all artifacts your opponents control" (AllValid$): every matching permanent, no targets
     let objs = (ab.params.AllValid
       ? g.inZone('battlefield').filter((o) => matchesFilter(filterCtxOf(ctx), ab.params.AllValid, o))

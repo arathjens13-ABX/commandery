@@ -2626,7 +2626,7 @@ export function powerUpSlots(g: G, o: GameObject, ab: ScriptAbility, slots: Cost
 }
 
 /** "Sac<1/Creature>" -> "Sacrifice a creature", "Blight<1>" -> "Blight 1", "Discard<1/Card>" -> "Discard a card" (decision labels). */
-function costLabel(raw: string): string {
+export function costLabel(raw: string): string {
   const m = /^([A-Za-z]+)<([^>]*)>$/.exec(raw.trim());
   if (!m) return raw;
   const [n, f, desc] = m[2].split('/');

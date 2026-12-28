@@ -193,9 +193,16 @@ function* runLogged(g: G, ctx: ReturnType<typeof ctxFromItem>, root: ScriptAbili
  */
 function keepMemory(g: G, sourceId: string, added: string[]): void {
   const source = g.obj(sourceId);
-  if (!added.length || !source || source.zone !== 'battlefield' || !asksForMemory(g, source)) return;
+  if (!added.length || !source || source.zone !== 'battlefield' || !(asksForMemory(g, source) || asksOnLeaving(g, source))) return;
   source.remembered = [...new Set([...source.remembered, ...added])];
   g.touch();
+}
+/** "When this leaves the battlefield, that player gains 3 life" (Soul Scourge): what entering remembered is read on leaving. */
+function asksOnLeaving(g: G, source: GameObject): boolean {
+  let face;
+  try { face = g.face(source); } catch { return false; }
+  return face.triggers.some((t) => t.params.Mode === 'ChangesZone' && t.params.Origin === 'Battlefield' && t.params.ValidCard === 'Card.Self'
+    && /Defined\$ (Remembered|Player\.IsRemembered)\b/.test(face.svars[t.params.Execute ?? ''] ?? ''));
 }
 export function asksForMemory(g: G, source: GameObject): boolean {
   let face;
@@ -252,6 +259,11 @@ function* resolveTopInner(g: G): Gen<void> {
     }
   }
   const chain = chainOf(item.svars, item.ability);
+  // a mode's targets are rechecked too (Retreat to Coralhelm's "tap or untap target creature")
+  for (const m of item.modes ?? []) {
+    const mab = svarAbility(item.svars, m);
+    if (mab) for (const e of chainOf(item.svars, mab)) chain.push({ key: e.key === '' ? m : e.key, ab: e.ab });
+  }
   const { fizzled } = recheckTargets(ctx, chain);
   // CantFizzle$: the rest still happens with its target gone (Gilded Drake sacrifices itself)
   if (fizzled && !chain.some((e) => e.ab.params.CantFizzle === 'True')) {
