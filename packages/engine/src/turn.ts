@@ -561,6 +561,8 @@ function* cleanupStep(g: G): Gen<void> {
     for (const o of Object.values(s.objects)) if (o.textMods?.some((m) => m.eot)) { o.textMods = o.textMods.filter((m) => !m.eot); if (!o.textMods.length) delete o.textMods; }
     s.delayed = s.delayed.filter((d) => !d.expireEndOfTurn);
     g.touch();
+    // Vodalian War Machine
+    if (round === 0) emit(g, { type: 'Phase', phase: 'Cleanup', player: pid });
     // CR 514.3a
     yield* checkpoint(g);
     if (g.finished()) return;

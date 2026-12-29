@@ -50,7 +50,7 @@ registerEffect('Discard', {
         chosen = [];
         for (let i = 0; i < n && pool.length; i++) chosen.push(pool.splice(g.int(pool.length), 1)[0]);
       } else if (ab.params.UnlessType && !youChoose) {
-        const fcU = filterCtxFor(g, p, ctx.source, ctx.svars); fcU.event = ctx.event;
+        const fcU = filterCtxFor(g, p, ctx.source ?? ctx.sourceLki?.obj, ctx.svars); fcU.event = ctx.event;
         const typed = hand.filter((o) => matchesFilter(fcU, ab.params.UnlessType!, o));
         let one = false;
         if (typed.length && hand.length > 1) {

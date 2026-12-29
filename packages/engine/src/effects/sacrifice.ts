@@ -33,7 +33,7 @@ registerEffect('Sacrifice', {
     // CR 101.4: Innocent Blood, Blood Artist
     const picks: Array<[string, string]> = [];
     for (const p of playersOf(ctx, ab, 'You')) {
-      const fc = filterCtxFor(g, p, ctx.source, ctx.svars); fc.event = ctx.event;
+      const fc = filterCtxFor(g, p, ctx.source ?? ctx.sourceLki?.obj, ctx.svars); fc.event = ctx.event;
       fc.x = ctx.x; fc.scratch = ctx.scratch;
       if (!fc.targets) fc.targets = ctx.targets;
       fc.imprinted ??= ctx.imprinted;

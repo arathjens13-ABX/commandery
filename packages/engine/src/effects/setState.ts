@@ -17,7 +17,7 @@ registerEffect('SetState', {
     if (mode !== 'Transform' && mode !== 'Flip' && mode !== 'TurnFaceUp' && mode !== 'TurnFaceDown') throw new EngineUnsupported(`SetState ${mode}`);
     let picked = ab.params.Choices ? [] : subjects(ctx, ab, 'Self').objects;
     if (ab.params.Choices) {
-      const fc = filterCtxFor(g, ctx.controller, ctx.source, ctx.svars); fc.event = ctx.event;
+      const fc = filterCtxFor(g, ctx.controller, ctx.source ?? ctx.sourceLki?.obj, ctx.svars); fc.event = ctx.event;
       const cands = g.inZone('battlefield').filter((o) => matchesFilter(fc, ab.params.Choices!, o));
       const most = ab.params.Amount !== undefined ? evalNum(ctx, ab.params.Amount) : 1;
       const least = ab.params.MinAmount !== undefined ? evalNum(ctx, ab.params.MinAmount) : ab.params.Mandatory === 'True' ? 1 : 0;

@@ -311,7 +311,7 @@ registerEffect('ChangeZone', {
     const kindText = (spec: string | undefined) => describeFilter(spec?.replace(/\b((?:cmc|power|toughness)(?:LE|LT|GE|GT|EQ))X\b/g, (_m, k: string) => k + evalNum(ctx, 'X')), 'card', origins.includes('battlefield'));
     for (const owner of owners.length ? owners : [ctx.controller]) {
       const searcher = !p.Chooser && (p.DefinedPlayer || theyPick) ? owner : chooser;
-      const fc = filterCtxFor(g, p.DefinedPlayer || theyPick ? owner : chooser, ctx.source, ctx.svars);
+      const fc = filterCtxFor(g, p.DefinedPlayer || theyPick ? owner : chooser, ctx.source ?? ctx.sourceLki?.obj, ctx.svars);
       fc.x = ctx.x; fc.scratch = ctx.scratch; fc.event = ctx.event;
       if (!fc.targets) fc.targets = ctx.targets;
       fc.imprinted ??= ctx.imprinted;

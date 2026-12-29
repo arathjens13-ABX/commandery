@@ -81,7 +81,7 @@ export function playGame(db: CardDatabase, spec: GameSpec, opt: PlayOptions = {}
     beat(doing);
     game = createGame(cfg) as GameImpl;
     const g = game.g;
-    const snaps = new WeakMap<StackItem, { snap: Snap; noops: number }>();
+    const snaps = new WeakMap<StackItem, { snap: Snap; noops: number; seq: number }>();
     g.watch = {
       before(item) {
         card = item.sourceName;
@@ -89,12 +89,13 @@ export function playGame(db: CardDatabase, spec: GameSpec, opt: PlayOptions = {}
         else { const o = g.obj(item.sourceId) ?? item.sourceLki?.obj; const d = o && !o.copyFace ? g.def(o) : undefined; if (d) played.add(d.name); }
         beat(`resolving ${card}${item.kind === 'spell' ? '' : ` (${item.text})`}`);
         const snap = snapshot(g, item);
-        for (const t of wrongTargets(item, snap)) problem('rules', t.sig, t.card, t.detail);
-        snaps.set(item, { snap, noops: g.noops.length });
+        snaps.set(item, { snap, noops: g.noops.length, seq: g.s.log.at(-1)?.seq ?? 0 });
       },
       after(item) {
         const b = snaps.get(item);
         if (!b) return;
+        // a target may have changed since it was chosen (a manifested land turned face up): fizzling is then right
+        if (!g.s.log.some((l) => l.seq > b.seq && l.text.includes('fizzles'))) for (const t of wrongTargets(item, b.snap)) problem('rules', t.sig, t.card, t.detail);
         for (const c of verify(g, item, b.snap)) { const e = (rep.checks[`${c.card}|${c.check}`] ??= { ok: 0, bad: 0 }); if (c.ok) e.ok++; else { e.bad++; e.detail ??= `turn ${g.s.turn}: ${c.detail}. Text: "${b.snap.text.slice(0, 200)}"`; } }
         const p = item.ability?.params ?? {};
         if (item.kind !== 'spell' || !Object.values(item.targets).flat().length) {
