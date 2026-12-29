@@ -297,11 +297,12 @@ body.phone-table .main { padding: 4px; }
 .table-phone .decision-fold { min-width: 62px; font-size: 13px; }
 @media (orientation: landscape) {
   .table-root.table-landscape { display: grid; grid-template-columns: minmax(0, 1fr) 272px; grid-template-rows: auto minmax(0, 1fr); gap: 4px 6px; }
-  .table-landscape .ph-head { grid-column: 1; grid-row: 1; flex-direction: row; align-items: center; }
+  .table-landscape .ph-head { grid-column: 1; grid-row: 1; flex-flow: row wrap; align-items: center; }
   .table-landscape .ph-head { min-width: 0; }
-  .table-landscape .ph-head .ph-bar { flex: 0 1 auto; min-width: 0; }
+  .table-landscape .ph-head .ph-bar { flex: 1 1 230px; min-width: 0; }
   .table-landscape .ph-tab { font-size: 13px; padding: 0 4px; }
-  .table-landscape .ph-head .ph-tabs { flex: 1; }
+  .table-landscape .ph-head .ph-tabs { flex: 1 1 230px; }
+  .table-landscape .ph-head > :not(.ph-bar, .ph-tabs, .ax-lane, .replay-ctl) { flex: 1 0 100%; }
   .table-landscape .ph-bar .steps-info { flex-wrap: nowrap; white-space: nowrap; gap: 6px; }
   .table-landscape .decision-hint { display: none; }
   .table-landscape .ph-content { grid-column: 1; grid-row: 2; }

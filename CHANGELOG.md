@@ -5,6 +5,13 @@ What comes next is in [ROADMAP.md](ROADMAP.md).
 
 ## [Unreleased]
 
+### A guided first game
+- **Learn while you play:** a real game against one bot, with a coach beside the buttons that says what to do and why, and lights up what to click.
+- The draws are prepared, so the first turns bring up every basic: opening hand, lands, spells, your commander, attacking, ending the turn and blocking. After that you can keep playing or stop.
+- There is no clock. The coach can be hidden, and brought back from the table menu.
+- Start it from the lobby (new players see it first), the ready-made decks, the Practice options or the Formats page.
+- **Phone held sideways:** the You, Opps and Stack/Log tabs are readable again in every game, no longer hidden under the line that says what is happening.
+
 ### Importing a deck says which cards are not fully automatic
 - The import review lists the cards the game can't fully play for you, each with the printed text of the part to watch. You can still import and play the deck.
 - The deck page keeps the same list, so ready-made and copied decks have it too.

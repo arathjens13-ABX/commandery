@@ -33,6 +33,16 @@ export async function playVsBots(deck: DeckList | null, bots: number | BotSeat[]
   }
 }
 
+/** Guided first game */
+export async function playGuided(): Promise<boolean> {
+  try {
+    await conn.request({ t: 'guidedGame' });
+    return true;
+  } catch (e) {
+    return fail(e);
+  }
+}
+
 export async function fillWithBots(table: TableSummary, readyHost = true): Promise<boolean> {
   try {
     for (let i = table.players.length; i < table.maxPlayers; i++) await conn.request({ t: 'addBot', tableId: table.id, level: botLevel() });

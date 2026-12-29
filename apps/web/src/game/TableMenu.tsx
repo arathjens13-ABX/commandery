@@ -21,7 +21,7 @@ export function toggleStop(list: Step[], step: Step): Step[] {
   return list.includes(step) ? list.filter((s) => s !== step) : [...list, step];
 }
 
-export function TableMenu({ onConcede, onLeave, canPlay }: { onConcede?: (() => void) | null; onLeave?: (() => void) | null; canPlay: boolean }) {
+export function TableMenu({ onConcede, onLeave, canPlay, coach }: { coach?: { hidden: boolean; setHidden(v: boolean): void }; onConcede?: (() => void) | null; onLeave?: (() => void) | null; canPlay: boolean }) {
   const [open, setOpen] = useState(false);
   const [words, setWords] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -107,6 +107,11 @@ export function TableMenu({ onConcede, onLeave, canPlay }: { onConcede?: (() => 
           <label className="row gap small">
             <input type="checkbox" checked={expandActive} onChange={(e) => set({ expandActive: e.target.checked })} /> Widen the board of whoever's turn it is
           </label>
+          {coach && (
+            <label className="row gap small">
+              <input type="checkbox" checked={!coach.hidden} onChange={(e) => coach.setHidden(!e.target.checked)} /> Show the coach
+            </label>
+          )}
           {canPlay && (
             <>
               <label className="row gap small">

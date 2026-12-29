@@ -1,0 +1,33 @@
+/* Guided first game */
+:root { --coach: #ffb020; }
+:is([data-app-theme='clean'][data-mode='light'], [data-app-theme='atlas']) { --coach: #b86a00; }
+.coach { flex: none; border: 1px solid var(--border); border-left: 4px solid var(--coach); border-radius: 12px; background: var(--panel); color: var(--text); padding: 10px 12px; font-size: 14.5px; line-height: 1.45; }
+.coach p { margin: 6px 0 0; }
+.coach-head { display: flex; align-items: center; gap: 8px; }
+.coach-title { flex: 1 1 auto; font-size: 16px; }
+.coach-count { color: var(--muted); font-size: 12.5px; white-space: nowrap; }
+.coach-why { color: var(--muted); }
+.coach-now { font-weight: 650; }
+.coach-wait { color: var(--muted); font-weight: 400; }
+.coach-more { margin-left: 8px; font-weight: 400; }
+.coach-list { list-style: none; margin: 8px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 2px 12px; }
+.coach-list li::before { content: '✓ '; color: var(--good); }
+.coach-done .row { margin-top: 10px; }
+@keyframes coach-glow { 50% { outline-color: color-mix(in srgb, var(--coach) 35%, transparent); } }
+@media (prefers-reduced-motion: reduce) { :root .tile, :root [data-coach], :root [data-coach-card] { animation: none !important; } }
+.ph-dock .coach { margin: 2px 2px 4px; padding: 7px 10px; font-size: 14px; line-height: 1.35; max-height: 32vh; overflow: auto; }
+.ph-dock .coach p { margin-top: 3px; }
+.ph-dock .coach-title { font-size: 15px; }
+
+.table-root .pick-list li[data-coach-card] { outline-offset: -2px !important; }
+
+.guided-start { display: flex; align-items: center; justify-content: space-between; gap: 16px 32px; padding: 20px 24px; margin-bottom: 32px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); }
+.guided-start h2 { margin: 0; }
+.guided-start p { margin: 6px 0 0; max-width: 68ch; }
+.guided-start .btn { flex: none; }
+@media (max-width: 760px) { .guided-start { flex-direction: column; align-items: stretch; padding: 16px; } }
+.guided-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+@media (max-width: 1000px) and (min-height: 700px) { .nx-lane:has(.coach) { grid-template: 'stack feed' minmax(0, 1fr) 'going coach' auto 'dock coach' auto / minmax(0, 1fr) minmax(0, 1fr); } .nx-lane .coach { grid-area: coach; } }
+.table-landscape .ph-dock .coach { display: flex; flex-direction: column; max-height: 36vh; }
+.table-landscape .coach-head { flex: none; }
+.table-landscape .coach-why { order: 2; }

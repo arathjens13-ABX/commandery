@@ -13,6 +13,7 @@ import { GameRoom, replayConfigFor, replayable, type RoomDeps, type RoomSeat } f
 import { RESTARTED, planResume, rebuild, type LiveState, type ResumePlan } from './journal.js';
 import { buildReport, gzip } from './reports.js';
 import { currentSeason, getLadder, seasonsOf, standings } from './ladder.js';
+import { GUIDED } from './guided.js';
 import { MetaService, periodRange } from './meta.js';
 import { profileGames } from './profile.js';
 import { checkName, checkPassword, hashPassword, hashRecoveryCode, hashToken, isReservedName, newRecoveryCode, newToken, verifyPassword } from './auth.js';
@@ -34,6 +35,8 @@ interface Table {
   invite: string;
   unlisted?: boolean;
   practice?: boolean;
+  /** Guided first game */
+  guided?: boolean;
   variant?: GameVariant;
   randomDecks?: boolean;
 }
@@ -374,6 +377,7 @@ export class Hub {
         return this.reply(c, m, { t: 'deckValidation', result: this.adapter.validateDeck(d) });
       }
       case 'createTable': return this.onCreateTable(c, u, m);
+      case 'guidedGame': return this.onGuidedGame(c, u, m);
       case 'joinTable': return this.onJoinTable(c, u, m);
       case 'peekTable': return this.onPeekTable(c, u, m);
       case 'newInvite': return this.onNewInvite(c, u, m);
@@ -935,6 +939,31 @@ export class Hub {
     this.pushTable(t, { c, m });
   }
 
+  private onGuidedGame(c: Client, u: UserState, m: Extract<ClientMsg, { t: 'guidedGame' }>): void {
+    const busy = this.busyReason(u);
+    if (busy) return this.err(c, m, 'illegal', busy);
+    const seats: TableSeat[] = [];
+    for (const [i, side] of [GUIDED.you, GUIDED.bot].entries()) {
+      const precon = this.store.precon(side.precon);
+      const deck = precon && preconToDeck(precon, 'commander');
+      if (!deck) return this.err(c, m, 'internal', 'The guided game is not available right now.');
+      seats.push(i === 0 ? { id: u.id, name: u.name, ready: true, bot: false, deck } : { id: `b_${randHex(4)}`, name: 'Bot 1', ready: true, bot: true, level: 'normal', deck, preconId: side.precon });
+    }
+    const t: Table = {
+      id: `t${randHex(4)}`, format: 'commander', title: 'Guided first game', host: u.id, maxPlayers: 2, bracket: null, rated: false, passwordHash: null,
+      status: 'open', rematch: false, createdAt: Date.now(), invite: randHex(5), practice: true, guided: true, seats,
+    };
+    this.tables.set(t.id, t);
+    u.tableId = t.id;
+    let failed: string | null = null;
+    this.startTable(t, (msg) => { failed = msg; });
+    if (failed) {
+      this.removeFromTable(t, u.id, 'left');
+      return this.err(c, m, 'internal', failed);
+    }
+    this.ok(c, m);
+  }
+
   private async onJoinTable(c: Client, u: UserState, m: Extract<ClientMsg, { t: 'joinTable' }>): Promise<void> {
     if (typeof m.tableId !== 'string' || !idRe.test(m.tableId)) return this.err(c, m, 'invalid', 'tableId required.');
     const busy = this.busyReason(u);
@@ -1114,7 +1143,7 @@ export class Hub {
     const seats: RoomSeat[] = t.seats.map((s) => ({ id: s.id, name: s.name, bot: s.bot, level: s.level, userId: s.bot ? undefined : s.id, deck: s.deck, preconId: s.preconId }));
     const rated = t.rated && !seats.some((s) => s.bot);
     try {
-      const room = this.createRoom({ format: t.format, rated, bracket: t.bracket, seats, tableId: t.id, source: 'table', variant: t.variant ? { kind: t.variant, archenemy: t.host } : undefined, randomDecks: t.randomDecks });
+      const room = this.createRoom({ format: t.format, rated, bracket: t.bracket, seats, tableId: t.id, source: 'table', variant: t.variant ? { kind: t.variant, archenemy: t.host } : undefined, randomDecks: t.randomDecks, ...(t.guided ? { opening: { [seats[0]!.id]: GUIDED.you.top, [seats[1]!.id]: GUIDED.bot.top } } : {}) });
       room.isPrivate = !!t.passwordHash;
       if (room.isPrivate) this.db.setGamePrivate(room.id);
       t.status = 'playing';
@@ -1524,7 +1553,8 @@ export class Hub {
     const games = this.db.endedGamesOf(u.id, Date.now() - 30 * DAY, 20).filter(replayable).map((row): FinishedGame => {
       const result = JSON.parse(row.result!) as import('@commandery/shared').GameResult;
       const seats = JSON.parse(row.seats) as StoredSeat[];
-      const variant = (JSON.parse(row.config) as { variant?: { kind: GameVariant } }).variant?.kind;
+      const config = JSON.parse(row.config) as { variant?: { kind: GameVariant }; opening?: unknown };
+      const variant = config.variant?.kind;
       return {
         gameId: row.id, format: row.format as FormatId, at: new Date(row.ended_at!).toISOString(), turns: result.turns,
         winner: result.winner, abandoned: !!result.abandoned,
@@ -1534,6 +1564,7 @@ export class Hub {
           ...(s.bot ? { bot: true, ...(s.level ? { level: s.level } : {}), ...(s.preconId ? { preconId: s.preconId } : {}) } : {}),
         })),
         ...(variant ? { variant } : {}),
+        ...(config.opening ? { guided: true } : {}),
       };
     });
     this.reply(c, m, { t: 'myGames', games });

@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { FORMATS, PROVISIONAL_GAMES, RANKS, REPEAT_FREE, REPEAT_WINDOW_DAYS, seasonAt, type FormatId, type FormatInfo } from '@commandery/shared';
 import { WordList } from '../components/Explain';
+import { GuidedButton } from '../lobby/GuidedStart';
 import { FormatPicker } from '../components/FormatPicker';
 import { BRACKET_INFO } from '../lib/glossary';
 import { ManaCost } from '../components/ManaCost';
@@ -132,6 +133,9 @@ export function FormatsPage() {
 
       {format === 'commander' && <section id="commander">
         <h2>Commander</h2>
+        <p className="guided-line">
+          <span>The quickest way to learn is a real game with a coach beside you.</span> <GuidedButton />
+        </p>
         <ul>
           <li>
             <strong>Pods of 2 to 4 players</strong>, free-for-all. Everyone starts at <strong>40 life</strong>.

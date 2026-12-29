@@ -28,6 +28,7 @@ export interface GameConfig {
   seats: SeatConfig[];
   randomizeFirst?: boolean;
   variant?: { kind: 'planechase' | 'archenemy'; archenemy?: PlayerId; deck?: string[] };
+  opening?: Record<PlayerId, string[]>;
   cards: CardDatabase;
 }
 

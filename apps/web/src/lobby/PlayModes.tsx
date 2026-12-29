@@ -10,6 +10,7 @@ import { bracketTerm, variantTerm, type TermId } from '../lib/glossary';
 import { conn } from '../net/socket';
 import { useActiveGame, useLobby, useSession, useToasts } from '../net/stores';
 import { BOT_LEVEL_INFO, BotLevelPicker, useBotLevel } from './botLevel';
+import { GuidedButton } from './GuidedStart';
 import { chooseFormat, useLobbyDeck } from './deckChoice';
 import { playVsBots, queueExplain, VARIANT_INFO } from './playActions';
 
@@ -132,6 +133,7 @@ function Practice({ open, setOpen }: { open: boolean; setOpen(v: boolean): void 
           <BotLevelPicker disabled={starting} />
           {FORMATS[format].variants && <Chips label="Variant" about="variants" each={(v) => variantTerm(v as GameVariant | null)} options={[null, ...GAME_VARIANTS] as const} value={variant} onChange={(v) => setVariant(v as GameVariant | null)} fmt={(v) => variantLabel(v as GameVariant | null)} disabled={starting} />}
           <p className="small muted">{variant ? VARIANT_INFO[variant].blurb.replace('The host is', 'You are') : `${BOT_LEVEL_INFO[level].blurb} Practice games never touch your rating.`}</p>
+          <GuidedButton label="Guided game with a coach" />
         </Options>
       )}
     </div>

@@ -259,7 +259,7 @@ function MulliganPanel({ d, title, respond }: { d: DecisionOf<'mulligan'>; title
         </div>
       )}
       <div className="row gap">
-        <button className="btn btn-primary" onClick={keep} autoFocus>
+        <button className="btn btn-primary" data-coach="keep" onClick={keep} autoFocus>
           Keep hand
         </button>
         <button className="btn" onClick={() => respond({ kind: 'mulligan', keep: false })} title={d.freeMulligan ? 'Draw a new seven. This mulligan is free: you keep seven cards.' : 'Draw a new seven, then put cards from it on the bottom of your library.'}>
@@ -285,6 +285,7 @@ function ActionButton({ a, onGo, keyHint, hero, leadsTo }: { a: LegalAction; onG
     <button
       className={cx('btn', a.type === 'pass' ? '' : 'btn-action', hero && 'btn-primary btn-hero', unaffordable && 'btn-unaffordable')}
       data-peek={a.type === 'pass' ? '' : undefined}
+      data-coach={a.type === 'pass' ? (a.until ?? 'pass') : undefined}
       onClick={onGo}
       title={symbolWords(leadsTo ? `If everyone passes: ${leadsTo}` : unaffordable ? `${a.label} — you can't pay for this right now (you can still start and cancel)` : a.label)}
     >
@@ -407,12 +408,12 @@ function AttackersPanel({ d, title, ix, respond, view }: { d: DecisionOf<'declar
     <Shell kind="attackers" title={title || 'Declare attackers'} hint={ix.st.atkPick ? `Click a defending player (or planeswalker) for ${objName(view, ix.st.atkPick)}` : 'Click a creature (again = next defender), or use Attack all. Space = confirm, A = attack all.'}>
       <Keys onPrimary={confirm} onAttackAll={defenders[0] ? () => attackAll(defenders[0]!.id) : null} />
       <div className="row gap wrap">
-        <button className="btn btn-primary" onClick={confirm}>
+        <button className="btn btn-primary" data-coach="attack" onClick={confirm}>
           {n ? `Attack with ${n}` : 'No attackers'}
           <kbd className="kbd">Space</kbd>
         </button>
         {defenders.map((r, i) => (
-          <button key={r.id} className="btn" onClick={() => attackAll(r.id)} title={`Attack ${label(r)} with everything`}>
+          <button key={r.id} className="btn" data-coach={i === 0 ? 'attackAll' : undefined} onClick={() => attackAll(r.id)} title={`Attack ${label(r)} with everything`}>
             Attack all → {label(r)}
             {i === 0 && <kbd className="kbd">A</kbd>}
           </button>
@@ -426,7 +427,7 @@ function AttackersPanel({ d, title, ix, respond, view }: { d: DecisionOf<'declar
           const cur = attacks[a.id];
           const o = view.objects[a.id];
           return (
-            <li key={a.id} className={cx(cur && 'on')} {...flashProps(a.id)}>
+            <li key={a.id} data-coach-card={a.id} className={cx(cur && 'on')} {...flashProps(a.id)}>
               <button className="btn-link" onClick={() => ix.onObjectClick(a.id)}>
                 {labels[a.id]}
               </button>{' '}
@@ -474,7 +475,7 @@ function BlockersPanel({ d, title, ix, respond, view }: { d: DecisionOf<'declare
     <Shell kind="blockers" title={title || 'Declare blockers'} hint={ix.st.blkPick ? `Click an attacker (here or on the table) for ${labels[ix.st.blkPick] ?? objName(view, ix.st.blkPick)} to block` : 'Click a blocker, then the attacker it blocks. Space = confirm.'}>
       <Keys onPrimary={confirm} onCancel={() => ix.patch(() => ({ blkPick: null }))} />
       <div className="row gap wrap">
-        <button className="btn btn-primary" disabled={errs.length > 0} onClick={confirm}>
+        <button className="btn btn-primary" data-coach="block" disabled={errs.length > 0} onClick={confirm}>
           {n ? `Confirm ${n} block${n === 1 ? '' : 's'}` : 'No blocks'}
           <kbd className="kbd">Space</kbd>
         </button>
@@ -512,7 +513,7 @@ function BlockersPanel({ d, title, ix, respond, view }: { d: DecisionOf<'declare
       </div>
       <ul className="plain-list small pick-list">
         {d.blockers.map((b) => (
-          <li key={b.id} className={cx(!!blocks[b.id]?.length && 'on', ix.st.blkPick === b.id && 'picking')} {...flashProps(b.id)}>
+          <li key={b.id} data-coach-card={b.id} className={cx(!!blocks[b.id]?.length && 'on', ix.st.blkPick === b.id && 'picking')} {...flashProps(b.id)}>
             <button className="btn-link" onClick={() => ix.onObjectClick(b.id)}>
               {labels[b.id]}
             </button>{' '}
@@ -586,7 +587,7 @@ function TargetsPanel({ d, title, ix, respond, view }: { d: DecisionOf<'chooseTa
         );
       })}
       <div className="row gap">
-        <button className="btn btn-primary" disabled={!ok} onClick={confirm}>
+        <button className="btn btn-primary" data-coach="targets" disabled={!ok} onClick={confirm}>
           Confirm targets
           <kbd className="kbd">Space</kbd>
         </button>
@@ -1244,7 +1245,7 @@ function PayManaPanel({ d, title, ix, respond, view }: { d: DecisionOf<'payMana'
       </div>
       <div className="row gap wrap pay-actions">
         {d.canAutoPay && (
-          <button className="btn btn-primary" onClick={auto} title={d.autoPlan?.length ? `Taps ${autoPlanText(d, view)}` : undefined}>
+          <button className="btn btn-primary" data-coach="pay" onClick={auto} title={d.autoPlan?.length ? `Taps ${autoPlanText(d, view)}` : undefined}>
             Auto pay
             <kbd className="kbd">Space</kbd>
           </button>
@@ -1257,7 +1258,7 @@ function PayManaPanel({ d, title, ix, respond, view }: { d: DecisionOf<'payMana'
           Reset
         </button>
         {cancel && (
-          <button className="btn" onClick={cancel}>
+          <button className="btn" data-coach="cancel" onClick={cancel}>
             Cancel
           </button>
         )}

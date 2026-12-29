@@ -10,6 +10,7 @@ import { cx } from '../lib/util';
 import { usePreview } from '../components/Preview';
 import type { ChatLine } from '../net/stores';
 import { CardTile } from './BFCard';
+import { Coach, useCoach } from './Coach';
 import { DecisionPanel } from './DecisionPanel';
 import { GameCtx, type GameCtxValue } from './ctx';
 import { useInteraction } from './interaction';
@@ -69,6 +70,8 @@ export interface GameTableProps {
   header?: ReactNode;
   rated?: boolean | null;
   onLeaveOut?(): void;
+  /** Guided first game: stop before the end */
+  onFinishGuided?(): void;
   undo?: { state: { by: string; byName: string; waitingOn: string[]; waitingNames: string[]; expiresAt: number } | null; send(action: 'request' | 'allow' | 'deny' | 'cancel'): void } | null;
 }
 
@@ -171,9 +174,12 @@ export function GameTable(props: GameTableProps) {
       }
     : null;
   const respond = (response: DecisionResponse) => {
-    if (decision) send({ type: 'respond', decisionId: decision.id, response });
+    if (!decision) return;
+    coach.answered(decision, response);
+    send({ type: 'respond', decisionId: decision.id, response });
   };
   const ix = useInteraction(view, decision, attachPick, respond);
+  const coach = useCoach(view, ix.st, !readOnly && !finished && !props.replay);
   const phone = useIsPhone();
   const landscape = useIsLandscape();
   useEffect(() => {
@@ -384,7 +390,8 @@ export function GameTable(props: GameTableProps) {
       </span>
     </div>
   );
-  const menu = <TableMenu canPlay={!readOnly} onConcede={stillPlaying ? concede : null} onLeave={props.onLeave ?? null} />;
+  const coachBox = <Coach c={coach} view={view} tab={phone ? ptab : undefined} onFinish={props.onFinishGuided} />;
+  const menu = <TableMenu coach={coach.on ? coach : undefined} canPlay={!readOnly} onConcede={stillPlaying ? concede : null} onLeave={props.onLeave ?? null} />;
   const replayBar = props.replay && props.header;
   const topButtons = (
     <div className="row gap">
@@ -477,7 +484,7 @@ export function GameTable(props: GameTableProps) {
             {replayBar}
             <nav className="ph-tabs" role="tablist">
               {tabs.map(([k, label, badge]) => (
-                <button key={k} role="tab" aria-selected={ptab === k} className={cx('ph-tab', ptab === k && 'ph-tab-on')} onClick={() => setPtab(k)}>
+                <button key={k} role="tab" aria-selected={ptab === k} data-coach={k === 'log' ? undefined : k} className={cx('ph-tab', ptab === k && 'ph-tab-on')} onClick={() => setPtab(k)}>
                   {label}
                   {badge && <span className="ph-badge">{badge}</span>}
                 </button>
@@ -513,10 +520,11 @@ export function GameTable(props: GameTableProps) {
                 <PlayerBoard key={me.id} p={me} pos="me" />
               </>
             )}
-            {ptab === 'opps' && opps.map((p) => <PlayerBoard key={p.id} p={p} pos="opp" summary />)}
+            {ptab === 'opps' && opps.map((p) => <PlayerBoard key={p.id} p={p} pos="opp" summary={!view.guided} />)}
             {ptab === 'log' && <div className="ph-side">{stack}{inEffect}<CombatSummary view={view} />{plaque}{feed}</div>}
           </div>
           <div className="ph-dock">
+            {coachBox}
             <DecisionPanel view={view} ix={ix} respond={respond} openHand={canOpenHand ? openHand : undefined} />
             {handBtn}
             {handBar}
@@ -571,6 +579,7 @@ export function GameTable(props: GameTableProps) {
           <CombatSummary view={view} />
           {plaque}
           {feed}
+          {coachBox}
           <div className="wt-dock dock">
             <DecisionPanel view={view} ix={ix} respond={respond} openHand={canOpenHand ? openHand : undefined} />
           </div>

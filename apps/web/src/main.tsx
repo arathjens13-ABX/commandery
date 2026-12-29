@@ -19,6 +19,7 @@ import './styles/report.css';
 import './styles/account.css';
 import './styles/profile.css';
 import './styles/explain.css';
+import './styles/coach.css';
 import './styles/clean.css';
 
 startSync();
